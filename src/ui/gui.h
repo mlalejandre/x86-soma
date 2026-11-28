@@ -24,6 +24,12 @@ void gui_open_agenda(void);                     /* SOMA_272_AGENDA */
 extern const int gui_app_correo;                /* SOMA_295_CORREO */
 void gui_open_correo(void);                     /* SOMA_295_CORREO */
 void gui_open_contactos(void);                  /* SOMA_357_CONTACTOS */
+void gui_open_ssh(const char *equipo);          /* SOMA_370_SSH: la aplicacion SSH (y conectar con ese equipo) */
+void gui_open_vpn(void);                        /* SOMA_371_VPN: la aplicacion VPN */
+void gui_open_megadrive(const char *rom);       /* SOMA_372_MEGADRIVE: la consola (y jugar esa ROM) */
+void gui_open_calculadora(const char *expr);    /* SOMA_373_MATEMATICO: la calculadora (y calcular esa expresion) */
+void gui_open_vpn_importa(const char *ruta, const char *nombre);   /* SOMA_371_VPN: con ese .conf listo para guardar */
+void gui_open_documento(const char *ruta);      /* SOMA_368_DOCUMENTOS: el procesador de textos (ruta 0 = el documento actual) */
 void gui_open_hoja(const char *ruta);           /* SOMA_359_HOJA_VENTANA: la ventana de la hoja (ruta 0 = el libro actual) */
 extern const int gui_app_contactos;             /* SOMA_357_CONTACTOS */
 /* PARCHE 091: el agente corre en su hilo; para tocar la pantalla pide turno (0 = no hacia falta) */
@@ -64,6 +70,7 @@ void        gui_soma_win_get_mouse(int *out_rx, int *out_ry, int *out_btn, int *
 int         gui_soma_win_get_key(void);
 void        gui_soma_win_push_key(int key);
 void        gui_soma_win_record_click(void);
+void        gui_soma_win_sim_click(int x, int y);       /* SOMA_365_CODER_VISUAL: clic simulado en (x, y) del contenido */
 void        gui_soma_win_get_size(int *out_w, int *out_h);
 uint32_t    gui_soma_win_snapshot(uint32_t **px, int *w, int *h);   /* SOMA_248_DOC: captura de la ventana del programa (kmalloc) */
 uint32_t    gui_soma_win_presents(void);                             /* SOMA_248_DOC: fotogramas presentados */

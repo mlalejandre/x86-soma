@@ -1,0 +1,23 @@
+/* SOMA_372_MEGADRIVE: la aplicacion Mega Drive (al estilo de Gens). Biblioteca de juegos (busca .md .bin .gen .smd en tus carpetas),
+ * jugar a pantalla ajustada o a pixel exacto, sonido, pausa, reinicio, 10 ranuras de partida guardada (F5 guardar, F8 cargar, F6/F7
+ * ranura), la memoria del cartucho se guarda sola, mando de 3 o 6 botones y la region (Japon, America, Europa) automatica.
+ * Teclado como en Gens: flechas, Intro = Start, A S D = A B C, Q W E = X Y Z, Mayus derecha = Modo, Tab = reiniciar, Esc = pausa.
+ * La consola se emula en su propio hilo (md_core.h); la ventana solo pinta el ultimo cuadro. */
+#ifndef MD_APP_H
+#define MD_APP_H
+#include <stdint.h>
+void md_app_init(void);
+void md_app_render(uint32_t x, uint32_t y, uint32_t w, uint32_t h, int focused);
+int  md_app_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h);
+int  md_app_key(char c);                          /* 0 = Esc en la biblioteca (cerrar la ventana) */
+int  md_app_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h, int wheel, int held, int rclick);
+int  md_app_tick(void);
+uint32_t md_app_version(void);
+int  md_app_clip_op(int op);
+void md_app_abre(const char *ruta);               /* juega esa ROM */
+int  md_cmd(const char *args, char *out, uint32_t max);   /* la orden `megadrive` */
+/* piezas puras (pruebas) */
+int  md_es_rom(const char *nombre);               /* por la extension */
+int  md_cabecera_ok(const uint8_t *cab, uint32_t n, uint32_t tam);   /* los primeros 0x200 bytes parecen de Mega Drive (.md tambien es Markdown) */
+void md_base(const char *ruta, char *o, uint32_t cap);   /* "/usuario/roms/Sonic (W).md" -> "Sonic (W)" (para los guardados) */
+#endif

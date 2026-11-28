@@ -102,7 +102,36 @@ int sbx_run_caps(struct sbx_call *c, const void *elf, size_t elf_len, uint32_t m
     return sbx_run_caps_cancel(c, elf, elf_len, max_ms, extra_sysmask, 0);
 }
 /* SOMA_317_DESCARGAS_AISLADAS: lo mismo, y si *cancel se pone a 1 el proceso se para (la llamada devuelve un error) */
+/* SOMA_364_CHAT_VIVO */
+struct sbx_pa { struct sbx_call *c; void (*prog)(struct sbx_call *, void *); void *arg; };
+static void sbx_pa_cb(void *a) { struct sbx_pa *p = (struct sbx_pa *)a; p->prog(p->c, p->arg); }
+int sbx_progreso(const struct sbx_call *c, uint64_t *va, uint32_t *len)
+{
+    if (!c->r_out.frames || !c->r_out.frames[0]) return -1;
+    const volatile struct sbx_out *o = (const volatile struct sbx_out *)(uintptr_t)c->r_out.frames[0];
+    uint32_t s1 = (uint32_t)o->val[SBX_PROG_SEQ];
+    if (!s1 || (s1 & 1)) return -1;                                /* nada aun, o a medias */
+    uint32_t n = (uint32_t)o->val[SBX_PROG_LEN];
+    uint64_t v = (uint64_t)(uint32_t)o->val[SBX_PROG_VA] | ((uint64_t)(uint32_t)o->val[SBX_PROG_VA + 1] << 32);
+    if ((uint32_t)o->val[SBX_PROG_SEQ] != s1) return -1;
+    if (v < c->r_heap.va || n > SBX_HEAP_MAX || v - c->r_heap.va + n > (uint64_t)c->r_heap.npages * 4096u) return -1;
+    *va = v; *len = n;
+    return 0;
+}
+int sbx_lee_monton(const struct sbx_call *c, uint64_t va, void *dst, uint32_t n)
+{
+    if (!c->r_heap.frames || va < c->r_heap.va) return -1;
+    return region_read(&c->r_heap, va - c->r_heap.va, dst, n);
+}
+static int sbx_run_impl(struct sbx_call *c, const void *elf, size_t elf_len, uint32_t max_ms, uint32_t extra_sysmask, const volatile int *cancel,
+                        void (*prog)(struct sbx_call *, void *), void *arg);
 int sbx_run_caps_cancel(struct sbx_call *c, const void *elf, size_t elf_len, uint32_t max_ms, uint32_t extra_sysmask, const volatile int *cancel)
+{ return sbx_run_impl(c, elf, elf_len, max_ms, extra_sysmask, cancel, 0, 0); }
+int sbx_run_caps_prog(struct sbx_call *c, const void *elf, size_t elf_len, uint32_t max_ms, uint32_t extra_sysmask, const volatile int *cancel,
+                      void (*prog)(struct sbx_call *, void *), void *arg)
+{ return sbx_run_impl(c, elf, elf_len, max_ms, extra_sysmask, cancel, prog, arg); }
+static int sbx_run_impl(struct sbx_call *c, const void *elf, size_t elf_len, uint32_t max_ms, uint32_t extra_sysmask, const volatile int *cancel,
+                        void (*prog)(struct sbx_call *, void *), void *arg)
 {
     st.runs++;
     if (!c || !elf || (c->len && !c->data) || c->len > SBX_IN_MAX || c->in.heap_bytes == 0 || c->in.heap_bytes > SBX_HEAP_MAX) return SBX_E_ARGS;
@@ -127,7 +156,8 @@ int sbx_run_caps_cancel(struct sbx_call *c, const void *elf, size_t elf_len, uin
         thread_sleep(5);
     }
     if (idx < 0) { st.spawn_fail++; return SBX_E_SPAWN; }
-    c->exit_code = usermode_wait_cancel(idx, cancel);
+    struct sbx_pa pa = { c, prog, arg };                     /* SOMA_364_CHAT_VIVO */
+    c->exit_code = usermode_wait_cancel_cb(idx, cancel, prog ? sbx_pa_cb : 0, &pa);
     uint64_t dt = timer_get_uptime_ms() - t0;
     st.last_ms = dt; st.total_ms += dt; if (dt > st.max_ms) st.max_ms = dt;
 

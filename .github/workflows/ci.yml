@@ -40,6 +40,11 @@ jobs:
         run: make ARCH=x86_64 size-check SIZE_FALLAR=90   # SOMA_310_PRESUPUESTO
       - name: Arranque en QEMU
         run: make ARCH=${{ matrix.arch }} boot-smoke BOOT_MAX_S=30   # SOMA_300_CI: QEMU sin KVM es lento
+      # SOMA_377_GITHUB: la imagen aarch64 arrancada recibe ordenes por la consola serie (motor matematico, VPN, SSH, Mega Drive, hoja
+      # y abrir ventanas sin pantalla, que antes acababa en panico porque la imagen del nucleo pisaba el heap)
+      - name: Ordenes por la consola serie (solo aarch64)
+        if: matrix.arch == 'aarch64'
+        run: python3 tools/prueba_aarch64.py --sin-compilar
       - name: Arranque con varias CPU (qemu64 sin RDRAND, Nehalem, max) (solo x86_64)
         if: matrix.arch == 'x86_64'
         run: make ARCH=x86_64 cpu-matrix

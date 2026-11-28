@@ -11,6 +11,9 @@
 #include "bigfs.h"
 #include "bigfs_glue.h"
 #include "micrec.h"
+#include "wav.h"          /* SOMA_366: importar archivos de voz */
+#include "llm.h"          /* SOMA_366_AGENDA_IA */
+#include "agenda_ia.h"
 #include "web_img.h"
 #include "jpeg_enc.h"
 #include "web_net.h"
@@ -206,11 +209,32 @@ int contactos_toca(uint32_t id)
     if (!c->uid[0]) { uint32_t p = 0; put(c->uid, CT_UID, &p, "soma-"); putn(c->uid, CT_UID, &p, c->id); put(c->uid, CT_UID, &p, "-"); put(c->uid, CT_UID, &p, rev); }
     return contactos_guarda();
 }
+static int anade_ficha(struct ct_contacto *nn, char *res, uint32_t cap, const char *cabecera);
 int contactos_anade_texto(const char *txt, char *res, uint32_t cap)
+{
+    struct ct_contacto n; if (ct_parsea_texto(txt, &n)) return -1;
+    return anade_ficha(&n, res, cap, 0);
+}
+/* SOMA_366_AGENDA_IA: la frase la entiende el modelo (si lo hay); lo que el modelo no da, lo completan las reglas (emails, telefonos) */
+int contactos_anade_texto_ia(const char *txt, char *res, uint32_t cap)
+{
+    static struct ct_contacto n, r; static char resp[2048];
+    char *z = (char *)&n; for (uint32_t k = 0; k < sizeof n; k++) z[k] = 0;
+    int reglas = ct_parsea_texto(txt, &r) == 0;
+    llm_trace_tag("contactos");
+    if (llm_chat_ex(AIA_SYS_CONTACTO, txt, 0, 0, 700, resp, sizeof resp, 40000) == 1 && aia_contacto(resp, &n) > 0) {
+        if (reglas) aia_completa_contacto(&n, &r);
+        ct_sanea(&n);
+        return anade_ficha(&n, res, cap, "(entendido con IA) ");
+    }
+    if (!reglas) return -1;
+    return anade_ficha(&r, res, cap, 0);
+}
+static int anade_ficha(struct ct_contacto *nn, char *res, uint32_t cap, const char *cabecera)
 {
     struct ct_libreta *l = contactos_libreta(); if (!l) return -3;
     if (g_err_carga[0]) { if (res) cpy(res, cap, g_err_carga); return -3; }
-    struct ct_contacto n; if (ct_parsea_texto(txt, &n)) return -1;
+    struct ct_contacto n = *nn;
     /* si ya estaba (mismo nombre completo o mismo email) se completa su ficha en vez de duplicarla; lo dicho ahora manda */
     struct ct_contacto *c = 0; struct ct_contacto copia; int r = ct_fusiona_ex(l, &n, &c, 1);
     if (r < 0 || !c) return -2;
@@ -219,7 +243,7 @@ int contactos_anade_texto(const char *txt, char *res, uint32_t cap)
     if (r != 0 && contactos_toca(id)) { if (r == 1) ct_borra(l, id); else *c = copia; return -3; }
     if (res) {
         char f[1200]; int y, m, d; contactos_hoy(&y, &m, &d);
-        uint32_t p = 0; res[0] = 0; put(res, cap, &p, r == 1 ? "Contacto guardado:\n" : r == 2 ? "Ya lo ten\303\255as: he completado su ficha:\n" : "Ya lo ten\303\255as, con esos mismos datos:\n");
+        uint32_t p = 0; res[0] = 0; if (cabecera) put(res, cap, &p, cabecera); put(res, cap, &p, r == 1 ? "Contacto guardado:\n" : r == 2 ? "Ya lo ten\303\255as: he completado su ficha:\n" : "Ya lo ten\303\255as, con esos mismos datos:\n");
         ct_ficha_txt(c, y, m, d, f, sizeof f); put(res, cap, &p, f);
     }
     return (int)id;
@@ -345,7 +369,7 @@ int contactos_imagenes(char rutas[][96], int max)
     }
     char *b = (char *)kmalloc(8192);
     if (b) {
-        static const char *const D[] = { "/usuario", "/usuario/fotos", "/usuario/Fotos", "/usuario/Im\303\241genes", 0 };
+        static const char *const D[] = { "/usuario/Im\303\241genes/Fotos", "/usuario", "/usuario/fotos", "/usuario/Fotos", "/usuario/Im\303\241genes", 0 };   /* SOMA_366: + Fotos (363) */
         for (int dd = 0; D[dd] && n < max; ++dd) {
             b[0] = 0; (void)vfs_format_list_ext(0, D[dd], b, 8192);
             const char *s = b; if (emp(s, "archivos: ")) s += 10;
@@ -399,6 +423,68 @@ int contactos_voz_escucha(uint32_t id, char *msg, uint32_t cap)
     char r[64]; ruta_voz(id, r, sizeof r);
     if (micrec_load(r) || micrec_play()) { cpy(msg, cap, "No se pudo reproducir la voz."); return -1; }
     g_voz = CTV_ESCUCHANDO; g_voz_id = id; ++g_ver; msg[0] = 0; return 0;
+}
+/* SOMA_366_AGENDA_IA: un archivo de voz como muestra (WAV PCM de 16 bits, mono o estereo, cualquier frecuencia): se pasa a 16 kHz mono
+ * y se queda con los 30 primeros segundos, como las grabadas */
+int contactos_voz_importa(uint32_t id, const char *ruta, char *msg, uint32_t cap)
+{
+    struct ct_libreta *l = contactos_libreta(); struct ct_contacto *c = l ? ct_busca_id(l, id) : 0;
+    if (!c) { cpy(msg, cap, "No existe ese contacto."); return -1; }
+    if (!bfs()) { cpy(msg, cap, "No hay almac\303\251n BIGFS para guardar la voz (big format yes)."); return -19; }
+    uint32_t n = 0; uint8_t *d = (uint8_t *)vfs_read_alloc(ruta, &n);
+    if (!d) { cpy(msg, cap, "No encuentro ese archivo."); return -2; }
+    struct wav_info wi; int e = wav_parse(d, n, &wi);
+    if (e != WAV_OK) {
+        int mp3 = n > 3 && ((d[0] == 'I' && d[1] == 'D' && d[2] == '3') || (d[0] == 0xFF && (d[1] & 0xE0) == 0xE0));
+        kfree(d);
+        cpy(msg, cap, mp3 ? "Solo se importan archivos WAV (PCM de 16 bits); este parece MP3: convi\303\251rtelo a WAV." : "Ese archivo no es un WAV PCM de 16 bits.");
+        return -3;
+    }
+    uint32_t datos = wi.data_size; if (wi.data_offset > n) datos = 0; else if (datos > n - wi.data_offset) datos = n - wi.data_offset;
+    uint32_t marcos = datos / (2u * wi.channels);
+    if (marcos < wi.rate / 4) { kfree(d); cpy(msg, cap, "El audio es demasiado corto (menos de un cuarto de segundo)."); return -3; }
+    uint32_t sale = (uint32_t)((uint64_t)marcos * 16000u / wi.rate), tope = 16000u * (CT_VOZ_MS / 1000u);
+    if (sale > tope) sale = tope;
+    uint8_t *w = (uint8_t *)kmalloc(44u + sale * 2u);
+    if (!w) { kfree(d); cpy(msg, cap, "Sin memoria."); return -12; }
+    const int16_t *s = (const int16_t *)(d + wi.data_offset); int16_t *o = (int16_t *)(w + 44);
+    for (uint32_t i = 0; i < sale; i++) {                                /* re-muestreo lineal y mezcla a mono */
+        uint64_t pos = (uint64_t)i * wi.rate * 256u / 16000u; uint32_t a = (uint32_t)(pos >> 8), f = (uint32_t)(pos & 255);
+        if (a + 1 >= marcos) { a = marcos - 2; f = 255; }
+        int32_t v0 = 0, v1 = 0;
+        for (uint32_t ch = 0; ch < wi.channels; ch++) { v0 += s[a * wi.channels + ch]; v1 += s[(a + 1) * wi.channels + ch]; }
+        v0 /= (int32_t)wi.channels; v1 /= (int32_t)wi.channels;
+        o[i] = (int16_t)(v0 + (v1 - v0) * (int32_t)f / 256);
+    }
+    kfree(d);
+    wav_make_header(w, 1, 16000, sale * 2u);
+    char r[64]; ruta_voz(id, r, sizeof r);
+    struct bigfs *fs = bfs(); dirs(fs);
+    int ok = big_escribe(r, w, 44u + sale * 2u) == 0;
+    kfree(w);
+    if (!ok) { cpy(msg, cap, "No se pudo guardar la voz."); return -5; }
+    c->voz = 1; (void)contactos_toca(id); ++g_ver;
+    uint32_t p = 0; msg[0] = 0; put(msg, cap, &p, "Voz importada: "); putn(msg, cap, &p, (int)(sale / 16000u)); put(msg, cap, &p, " s.");
+    return 0;
+}
+/* audios (.wav) de la persona para elegir: Audio, Descargas, Mi unidad */
+int contactos_audios(char rutas[][96], int max)
+{
+    int n = 0; char *b = (char *)kmalloc(8192);
+    if (!b) return 0;
+    static const char *const D[] = { "/usuario/Audio", "/usuario/Descargas", "/usuario", 0 };
+    for (int dd = 0; D[dd] && n < max; ++dd) {
+        b[0] = 0; (void)vfs_format_list_ext(0, D[dd], b, 8192);
+        const char *s = b; if (emp(s, "archivos: ")) s += 10;
+        while (*s && n < max) {
+            const char *e = s; while (*e && !(e[0] == ',' && e[1] == ' ')) ++e;
+            char r[96]; uint32_t L = (uint32_t)(e - s); if (L > 95) L = 95; for (uint32_t i = 0; i < L; ++i) r[i] = s[i]; r[L] = 0;
+            if (L > 4 && r[0] == '/' && r[L - 4] == '.' && (r[L - 3] | 32) == 'w' && (r[L - 2] | 32) == 'a' && (r[L - 1] | 32) == 'v') cpy(rutas[n++], 96, r);
+            s = *e ? e + 2 : e;
+        }
+    }
+    kfree(b);
+    return n;
 }
 int contactos_voz_borra(uint32_t id)
 {

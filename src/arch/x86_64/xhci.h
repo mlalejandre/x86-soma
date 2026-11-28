@@ -13,7 +13,7 @@ struct usb_dev_info {
     uint8_t  root_port, parent, is_hub, hub_ports, hub_note, hub_err, hub_cc, hub_cc2;   /* parent: indice del hub padre (0xFF = puerto raiz); hub_note: 1 hub SS no soportado, 2-4 fallo de configuracion */
     uint32_t route;                                              /* cadena de ruta (un nibble por nivel de hub) */
     uint16_t vid, pid, bcd_usb, bcd_dev;
-    struct usb_if_info ifs[4];
+    struct usb_if_info ifs[USB_MAX_IFS];
     int      err;                                  /* 0 = bien; si no, codigo del fallo de este dispositivo */
 };
 struct xhci_port_info { uint8_t num, ccs, ped, speed, major; uint32_t portsc; };
@@ -31,7 +31,7 @@ struct xhci_info {
     struct usb_dev_info dev[XHCI_MAX_DEVS];
     int      err;
 };
-struct xhci_hid_status { int active, nkbd, nmouse; uint32_t reports, keys, mouse_ev, errors, recovered; int dead; };
+struct xhci_hid_status { int active, nkbd, nmouse; uint32_t reports, keys, mouse_ev, errors, recovered; int dead; int npad; };   /* SOMA_382_MANDOS: npad */
 /* PARCHE 049: almacenamiento masivo USB (Bulk-Only, SCSI transparente, sectores de 512 bytes, < 2 TiB), por sondeo. */
 struct xhci_msc_info { char vendor[9], product[17]; uint64_t sectors; uint8_t sector0[16]; };
 int xhci_msc_start(const struct xhci_info *o, struct xhci_msc_info *out);   /* 0 = disco listo (tras xhci_probe) */

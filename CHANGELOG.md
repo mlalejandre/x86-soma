@@ -6,6 +6,195 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_383_DUALSENSE -->
+### Consolas: mando de PS5 (DualSense) y DualShock 4 (383)
+- El **DualSense** (y el Edge) y el **DualShock 4** se reconocen por USB: son dispositivos compuestos, con tres interfaces de
+  audio (y sus ajustes alternativos) delante del HID, que antes se quedaba fuera de las 4 interfaces que se guardaban. Ahora los
+  ajustes alternativos no ocupan sitio, caben 8 interfaces y el descriptor de configuración se lee hasta 1024 bytes.
+- La **barra de luz** dice el jugador: azul el 1, roja el 2 (en el DualSense, además, uno o dos LED de jugador); se cambia sola
+  al intercambiar jugadores. El menú **Mandos** lo indica y nombra los botones como en el mando (Cruz, Círculo, Create, PS...).
+<!-- SOMA_382_MANDOS -->
+### Consolas: mandos USB (382)
+- Las consolas se juegan con **mandos USB**: HID (genéricos, DualShock 4, DualSense, 8BitDo, clones de SNES...) leyendo su
+  descriptor de informe, y Xbox 360 y Xbox One / Series por cable. Dos jugadores; se reconocen al enchufarlos. En PC y en Raspberry Pi 5.
+- Menú **Mandos**: los conectados, el mando en vivo y la tabla para cambiar cada botón pulsándolo en el mando. Se guarda en
+  `/etc/mandos.conf`.
+<!-- SOMA_381_GITHUB -->
+### Listo para GitHub: parches 378 a 380 (381)
+- README: la sección **Consolas** con las cinco consolas en una tabla (qué se emula y cómo se ha comprobado), las teclas de cada
+  una, dónde se guardan las partidas y cómo pasar las pruebas públicas de la NES y de la Super Nintendo.
+- CI repetida en local (gcc 13 y 12, clang, `-Werror` en x86_64, aarch64 y Raspberry Pi 5, arranques, presupuesto): en verde.
+<!-- SOMA_380_SNES -->
+### Consolas: la Super Nintendo (380)
+- **Consolas** juega a la **Super Nintendo / Super Famicom** (`.sfc`, `.smc`): 65C816 y SPC700 que pasan todas las pruebas de
+  SingleStepTests (5,3 millones), DMA y HDMA, PPU con los modos 0 a 7 (modo 7, mosaico, desplazamiento por columna, ventanas,
+  suma y resta de colores, alta resolución y entrelazado) y el DSP de 8 voces con eco.
+- Cartuchos LoROM, HiROM y ExHiROM con su memoria; NTSC y PAL; partidas guardadas. Los chips especiales (Super FX, SA-1,
+  DSP-1) se nombran en el aviso: llegarán en otro parche.
+<!-- SOMA_379_NES -->
+### Consolas: la NES (379)
+- **Consolas** juega a la **NES / Famicom** (`.nes`): 6502 con todas sus instrucciones, PPU punto a punto (desplazamientos a
+  mitad de pantalla, impacto del sprite 0), sonido con sus cinco canales y la mezcla de la consola, NTSC y PAL.
+- Mapeadores 0, 1, 2, 3, 4 (MMC3 con su IRQ de líneas), 7, 11, 66 y 71; la memoria del cartucho y las partidas guardadas.
+- Pasa nestest, instr_test, instr_timing, ppu_vbl_nmi, apu_test, mmc3_test y sprite_hit (las pruebas públicas de la comunidad).
+<!-- SOMA_378_MASTER_SYSTEM -->
+### Consolas: Master System y Game Gear (378)
+- La aplicación de la Mega Drive pasa a llamarse **Consolas** y juega también a la **Master System** (`.sms`) y a la **Game Gear**
+  (`.gg`): VDP en modo 4 (desplazamientos con sus bloqueos, sprites con zoom, interrupciones de línea), mapeadores Sega y
+  Codemasters con la memoria del cartucho, sonido PSG (estéreo en la Game Gear), pausa, región y partidas guardadas.
+- Cada consola es una pieza aparte (`emu_sis`): la NES, la Super Nintendo y las recreativas irán igual.
+<!-- SOMA_377_GITHUB -->
+### Listo para GitHub: parches 364 a 376 (377)
+- README con las aplicaciones nuevas (Contactos y Calendario con IA, Hoja de cálculo, Procesador de textos, Calculadora con
+  gráficas y el matemático, SSH, VPN, Mega Drive, Mi unidad) y cómo pasar las pruebas.
+- CI repetida en local paso a paso (gcc 13 y 12, clang, sin herramientas opcionales, `-Werror` en x86_64 y aarch64, arranques,
+  servicios aislados, presupuesto): todo en verde. Para macOS, las referencias débiles sin definir pasan a ser definiciones
+  débiles (su enlazador no las acepta). Paso nuevo en la CI: órdenes por la consola serie de la imagen aarch64.
+- Exportadores con los temas nuevos (`hoja`, `textos`, `matematico`, `ssh`, `vpn`, `megadrive`, `contactos`...).
+<!-- SOMA_376_GRAFICAS -->
+### Gráficas de funciones (376)
+- **Calculadora**: modo **Gráfica** con varias funciones, zoom con la rueda, arrastrar y los valores bajo el ratón; las gráficas
+  del historial se ven en miniatura y se abren con un clic.
+- **Motor**: `grafica(f, x, a, b)` analiza la función: cortes con los ejes, máximos y mínimos, asíntotas, dominio y límites en ±∞,
+  con valores exactos (`-sqrt(10)/2`, `3*pi/2`).
+- **Orbe**: «dibuja x² − 4», «representa sin(x) y cos(x) entre −π y π» abren la Calculadora con la gráfica y responden con el análisis.
+<!-- SOMA_375_ORBE_APPS -->
+### El orbe abre las aplicaciones nuevas (375)
+- «Abre la calculadora», «conecta la VPN», «abre el terminal SSH», «quiero jugar a la Mega Drive», «abre la hoja de cálculo»,
+  «abre el procesador de textos», «pon las noticias» y «cierra la calculadora» llegan a su orden (antes, el modelo del LCM no conocía
+  estas aplicaciones). «Crea una calculadora» o «¿qué es una VPN?» siguen yendo al programador y al modelo.
+- La VPN dice desde el orbe si se ha conectado o por qué no; frases de abrir y cerrar sin errores de concordancia.
+<!-- SOMA_374_PRUEBAS_RAPIDAS -->
+### Pruebas rápidas, límite de tiempo del motor y aarch64 al día (374)
+- **`make test-rapido`**: la batería de `make test` en paralelo (grupos independientes por hilo) y con caché de compilación de las
+  pruebas del anfitrión; los fallos se repiten a solas antes de contarlos. En esta máquina (2 núcleos): 1178 s en frío, 379 s con caché.
+- **Motor matemático**: límite de tiempo por cálculo (20 s) en todos sus bucles largos; `factorial`, `comb` y `fib` enormes al
+  momento; los enteros que no caben se resumen («entero de 77338 cifras ≈ 1.8192e+77337») y se puede seguir operando con ellos.
+- **aarch64**: compila de nuevo (QEMU virt y Raspberry Pi 5); la imagen del núcleo ya no pisa el heap (mapa de memoria nuevo y
+  comprobación en el enlazador); las órdenes que responden por búfer (`calc`, `vpn`, `ssh`, `megadrive`, `hoja`) ya se ven en la
+  consola serie; `make test-aarch64` lo prueba arrancando la imagen.
+<!-- SOMA_373_MATEMATICO -->
+### El matemático: motor matemático exacto para todo el sistema (373)
+- **Motor exacto y determinista** compartido por la hoja de cálculo, la nueva Calculadora, la orden `calc` y el agente: enteros sin
+  límite, fracciones, radicales, complejos; simplificar, factorizar, resolver ecuaciones y sistemas, derivar, integrar (primitivas
+  comprobadas derivando, definidas exactas o numéricas), límites, series, Taylor, **ecuaciones diferenciales** (con condiciones
+  iniciales; verificadas en la ecuación), matrices (det, inversa, autovalores), primos y factorización, 50 cifras de π o √2.
+- **Hoja de cálculo**: función `=MATE("...")`; y en el motor, las funciones de la hoja (`PAGO`, `VNA`, `TIR`…) y `excel("...")`.
+- **Calculadora** (aplicación nueva): básica, científica y de matemáticas, historial, variables, grados/radianes; calcula en un hilo.
+- **Agente «el matemático»**: las preguntas de matemáticas al orbe se calculan con el motor sin modelo; en los problemas el modelo
+  plantea y pide cada operación al motor, y un verificador rechaza las cifras que no salgan del motor. Orden `calc`.
+<!-- SOMA_372_MEGADRIVE -->
+### Emulador de Mega Drive (372)
+- Aplicación nueva **Mega Drive** (icono de mando), al estilo de Gens: biblioteca con lo que encuentra en tus carpetas y recientes,
+  pantalla ajustada o a píxel exacto, sonido, pausa, reinicio, **10 ranuras de partida** (F5/F8, F6/F7), la memoria del cartucho se
+  guarda sola, mando de 3 o 6 botones, región automática o forzada. Teclado como en Gens (flechas, Intro, A S D, Q W E).
+- Consola escrita para SOMA: **68000** y **Z80** exactos contra las colecciones de SingleStepTests (821 970 y 1 096 000 instrucciones,
+  ciclos incluidos), **VDP** igual píxel a píxel a Genesis Plus GX en todas sus funciones (planos, desplazamientos, ventana,
+  sprites, sombra y brillo, DMA, interrupciones), **YM2612 + PSG**, SRAM, ROM SMD y de más de 4 MB, partidas guardadas.
+- El gestor de archivos abre las ROM (un `.md` de Markdown sigue abriéndose como texto); orden `megadrive`.
+
+<!-- SOMA_371_VPN -->
+### VPN WireGuard (371)
+- Aplicación nueva **VPN** (escudo con candado): se **pega o importa el `.conf`** del proveedor o del router (Mullvad, Proton,
+  Fritz!Box, OpenWrt, wg-easy…) y se ve al momento lo entendido o el error en claro; o se **crea a mano** con una clave nueva cuya
+  parte pública se copia para el servidor. Un botón para conectar; estado con tu dirección, último saludo y tráfico.
+- Todo lo que va a AllowedIPs sale cifrado por el túnel (navegador, correo, IA, `curl`, `ping`…); **la red de casa sigue directa**;
+  con DNS en el perfil, los nombres se preguntan por el túnel; si el servidor se pierde, el tráfico no se escapa por fuera.
+- WireGuard escrito para SOMA: Noise_IKpsk2 (X25519, ChaCha20-Poly1305, BLAKE2s), ventana contra repeticiones, renovación de claves
+  y keepalive; MSS de TCP ajustado al túnel. Probado contra **wireguard-go** de verdad (con y sin clave compartida) y con SOMA
+  arrancado en QEMU (ping, HTTP de 165 KB y DNS por el túnel).
+- Orden `vpn`: `vpn`, `vpn conecta [perfil]`, `vpn desconecta`, `vpn importa <archivo.conf> [nombre]`, `vpn clave <perfil>`,
+  `vpn ventana`. Abrir un `.conf` de WireGuard en el gestor de archivos lo lleva a la VPN.
+
+<!-- SOMA_370_SSH -->
+### Cliente SSH para los equipos de la red (370)
+- Aplicación nueva **SSH** (icono con «>_»): lista de equipos, **Buscar en mi red** (pregunta a toda la red local y prueba el puerto
+  22; enseña lo que contesta cada uno: OpenSSH, Dropbear…), formulario sencillo y una **terminal xterm completa**: colores de 16, 256
+  y 24 bits, nano, vim, htop, tmux, mc, líneas de caja, pantalla alternativa, historial con la rueda, copiar arrastrando y pegar.
+- Seguridad: la primera vez se enseña la **huella** del equipo (igual que `ssh-keygen -lf`) y se recuerda; si cambia, **no se
+  entra** y se avisa. Todo el SSH corre en un **proceso aislado de ring 3** (sshtun); el núcleo solo ve el texto de la terminal.
+- Protocolo propio: curve25519-sha256 con *strict KEX* (Terrapin), claves de servidor Ed25519, ECDSA P-256 y RSA (rsa-sha2-512/256),
+  cifrado aes128-gcm@openssh.com o aes128-ctr + hmac-sha2-256 (routers con Dropbear), renegociación de claves.
+- Entrar con contraseña, keyboard-interactive o la **clave de SOMA** (Ed25519, se crea sola); «Instalar clave» la pone en el
+  equipo y ya no hace falta la contraseña. La contraseña nunca se guarda.
+- Orden `ssh` para la consola: `ssh` (equipos), `ssh <equipo|usuario@ip> <orden>` (con la clave de SOMA, solo en equipos cuya
+  huella ya se confirmó), `ssh buscar`, `ssh clave`, `ssh ventana [equipo]`. El agente no puede usarla.
+
+<!-- SOMA_369_OFICINA -->
+### SOMA usa la hoja de cálculo y el procesador de textos cuando hacen falta (369)
+- «Escribe una carta a la comunidad en Word», «redacta un documento sobre…», «hazme un informe en el procesador de textos»: el modelo
+  lo redacta y queda en el **Procesador de textos** con sus estilos, guardado en /usuario/Documentos (DOCX, u ODT si se pide para
+  LibreOffice) y abierto para revisarlo; lo que no sabe lo deja [entre corchetes].
+- «Hazme una hoja de cálculo con los gastos del mes», «crea un excel con las notas…»: el modelo da la tabla (con fórmulas en
+  castellano) y queda en la **Hoja de cálculo** con títulos en negrita, anchos y la primera fila fija, guardada (XLSX u ODS) y abierta.
+- «Corrige / mejora / traduce el documento»: se hace sobre el documento abierto (Ctrl+Z lo deshace); «resume el documento» lo
+  resume en el chat sin tocarlo.
+- El agente con herramientas recibe siempre (con o sin memoria) el documento y el libro abiertos con sus órdenes (`textos …`,
+  `hoja …`) cuando la misión habla de ellos, y esas misiones ya no se contestan «de memoria» sin usarlas.
+
+<!-- SOMA_368_PROCESADOR -->
+### Procesador de textos, hecho como la hoja de cálculo (368)
+- Aplicación nueva **Procesador de textos** (icono TEXTOS, bajo la Hoja): páginas A4 como en Word o LibreOffice, estilos (Normal,
+  Título 1-3, Viñetas, Numerada, Cita), negrita, cursiva, subrayado y tachado (con selección o para lo que se escriba), alineación
+  (izquierda, centro, derecha, justificado), listas, deshacer/rehacer por palabras, buscar y reemplazar (sin mayúsculas ni tildes),
+  copiar y pegar con formato, clic/doble clic/triple clic, Mayús+flechas, zoom con Ctrl+rueda y cuenta de palabras y páginas.
+- Abre y guarda **DOCX** (Word) y **ODT** (LibreOffice), Markdown y texto; **exporta a PDF** con la misma maquetación que se ve en
+  pantalla. Los DOCX/ODT que llegan de fuera se leen en el servicio aislado mimesvc (ring 3); el núcleo vuelve a validar lo que
+  devuelve. Probado en ambos sentidos con LibreOffice y con python-docx. Los documentos nuevos van a /usuario/Documentos.
+- **IA** en el documento: Corregir, Mejorar, Resumir, Más formal, Continuar, Esquema, Inglés, o lo que se pida; trabaja con lo
+  elegido (o el documento entero) y la respuesta se inserta o sustituye con su formato (Ctrl+Z lo deshace).
+- Orden `textos` (ver, escribe en Markdown, inserta, cambia, borra, estilo, alinea, buscar, reemplazar, guardar…) para la consola
+  y el agente; `textos ventana [archivo]` abre la ventana. El Gestor de archivos abre los .docx/.odt con el procesador.
+
+
+<!-- SOMA_367_NOTICIAS_ORBE -->
+### El orbe responde a las noticias con la aplicación Noticias, y titulares con imagen (367)
+- «¿Qué noticias locales hay?», «dime las noticias de España», «noticias tecnológicas», «qué ha pasado hoy en el mundo», «noticias de
+  deportes»…: el orbe (y el chat en modo Agente) usa la **aplicación Noticias**: carga la categoría, la resume con IA citando cada
+  titular [n] con sus fuentes, y lo dice. Antes iba a una búsqueda general en Internet.
+- «Noticias de Villafranca del Bierzo», «qué pasa en León»: noticias de ese lugar en una consulta puntual, sin cambiar el lugar de Local.
+- Lo que no es «dame las noticias» sigue como antes: investigar, un tema concreto («noticias sobre la vivienda»), escribir un informe…
+- **Imágenes**: los titulares de canales que traen imagen (`media:content`, `media:thumbnail`, `enclosure` o una imagen en la entradilla)
+  llevan su miniatura en la aplicación. Se piden solo cuando el texto está cargado y no se está haciendo el resumen, y se decodifican
+  aisladas (imgdec). Google Noticias no manda imágenes en sus canales: salen en los canales propios que las incluyan.
+- Ver `docs/PARCHE_367_NOTICIAS_ORBE.md`.
+
+<!-- SOMA_366_AGENDA_IA -->
+### Contactos y Calendario entienden frases libres con IA, y voces desde archivo (366)
+- **Contactos**: «mi tía Ana García vive en Cacabelos en el número 12 de la calle Melancolía, nació el 22 de noviembre de 1970» se
+  convierte en la ficha (nombre, apellidos, dirección, localidad, nacimiento, grupo Familia y la relación en la nota). Lo entiende el
+  modelo de lenguaje si hay uno configurado; lo que se le escape (emails, teléfonos) lo completan las reglas de siempre, y sin modelo
+  funcionan solo las reglas. Si la persona ya está en la libreta, se completa su ficha en vez de duplicarla.
+- **Calendario**: igual para las citas («el jueves que viene a las cinco y media dentista en la calle Ancha, avísame una hora antes»):
+  fecha, hora, duración, lugar, aviso, repetición y categoría.
+- Las dos ventanas no esperan al modelo: mientras lo entiende dicen «Entendiendo la frase…» y luego enseñan el resultado.
+- **Voz de un contacto desde un archivo**: en la pestaña Voz, «Importar un archivo de voz (.wav)» (sugiere los de Audio, Descargas y Mi
+  unidad). Se pasa a 16 kHz mono y se queda con los 30 primeros segundos, como las grabadas.
+- Las fotos de la cámara (Imágenes/Fotos, desde el 363) también se sugieren al poner la foto de un contacto.
+- Ver `docs/PARCHE_366_AGENDA_IA.md`.
+
+<!-- SOMA_365_CODER_VISUAL -->
+### El Coder prueba de verdad sus programas con IA y los corrige (365)
+- Nuevo botón **Comprobación visual IA** en el Coder (se recuerda). Con él activado y un modelo con visión, después de compilar un
+  programa con ventana SOMA lo **abre**, el modelo hace de **probador**: mira la ventana, escribe una prueba corta (clics, teclas y
+  qué debería verse), SOMA la **ejecuta de verdad** sobre el programa (clics simulados, sin mover tu ratón) y captura otra vez; el
+  modelo compara y dice **FUNCIONA** o **FALLA** con los problemas. Si falla, el programador corrige y se vuelve a probar (hasta 3
+  rondas; la corrección solo se queda si compila).
+- Las capturas quedan en `/agent/coder_prueba_antes.png` y `_despues.png`; la prueba y el veredicto, en `/agent/coder_ultimo.txt`.
+- Desactivado, queda la revisión de diseño de siempre (parche 248). Vale también para los programas que pide el agente.
+- Ver `docs/PARCHE_365_CODER_VISUAL.md`.
+
+<!-- SOMA_364_CHAT_VIVO -->
+### SOMA responde en tiempo real y enseña lo que piensa (364)
+- **La respuesta aparece según llega**, con su formato (títulos, listas, fórmulas, código), en vez de esperar al final: con el
+  motor local («En SOMA»), con un servidor local (llama-server, LM Studio, Ollama…) y con ChatGPT, Claude y Gemini (se piden en
+  streaming; si el servidor no lo hace, todo sigue como antes).
+- **El razonamiento del modelo, a un clic:** pulsando en la cabecera «Pensando…» se despliega lo que va pensando (los modelos que lo
+  dan: `reasoning_content`, *thinking* de Claude, partes *thought* de Gemini o `<think>…</think>`). En modo Agente se ven los
+  pensamientos de cada paso. Al terminar, la respuesta lleva un botón **Razonamiento** para volver a verlo. Se queda en la
+  conversación mientras SOMA está encendido (no se guarda en el historial).
+- Por dentro: `netsvc` publica lo que va recibiendo (`SBX_NET_F_STREAM`, `sbx_progreso`) y el núcleo lo descodifica
+  (`src/agent/llm_vivo.c`: chunked + SSE de OpenAI, Claude y Gemini). Ver `docs/PARCHE_364_CHAT_VIVO.md`.
 
 <!-- SOMA_363_ACCESO -->
 ### Un solo sitio para tus archivos: Mi unidad y los USB (363)

@@ -85,10 +85,10 @@ int medios_info(int i, struct medio_info *o)
 }
 
 /* ---------------------------------------------------------------- FAT (solo lectura) */
-int medios_fat_es(const char *r) { lk(); const char *x; int i = de_ruta(r, &x); int s = i >= 0 && g_m[i].tipo == MEDIO_FAT; ulk(); return s; }
+int medios_fat_es(const char *r) { lk(); const char *x = 0; int i = de_ruta(r, &x); int s = i >= 0 && g_m[i].tipo == MEDIO_FAT; ulk(); return s; }
 int medios_fat_tam(const char *r, uint64_t *tam, int *dir)
 {
-    lk(); const char *x; int i = de_ruta(r, &x);
+    lk(); const char *x = 0; int i = de_ruta(r, &x);
     if (i < 0 || g_m[i].tipo != MEDIO_FAT || !g_m[i].fat) { ulk(); return -1; }
     int e;
     if (x[0] == '/' && !x[1]) { if (tam) *tam = 0; if (dir) *dir = 1; e = 0; }
@@ -97,7 +97,7 @@ int medios_fat_tam(const char *r, uint64_t *tam, int *dir)
 }
 int medios_fat_leer(const char *r, uint64_t off, void *buf, uint32_t n)
 {
-    lk(); const char *x; int i = de_ruta(r, &x);
+    lk(); const char *x = 0; int i = de_ruta(r, &x);
     if (i < 0 || g_m[i].tipo != MEDIO_FAT || !g_m[i].fat || off > 0xFFFFFFFFu) { ulk(); return -1; }
     uint32_t hecho = 0; int e = 0;
     while (hecho < n) { e = fat_read(g_m[i].fat, x, (uint32_t)off + hecho, (uint8_t *)buf + hecho, n - hecho); if (e <= 0) break; hecho += (uint32_t)e; }
@@ -106,7 +106,7 @@ int medios_fat_leer(const char *r, uint64_t off, void *buf, uint32_t n)
 }
 int medios_fat_listar(const char *r, struct fat_dirent *out, int max, int *total)
 {
-    lk(); const char *x; int i = de_ruta(r, &x);
+    lk(); const char *x = 0; int i = de_ruta(r, &x);
     if (i < 0 || g_m[i].tipo != MEDIO_FAT || !g_m[i].fat) { ulk(); return -1; }
     int e = fat_readdir(g_m[i].fat, x, out, max, total);
     ulk(); return e;

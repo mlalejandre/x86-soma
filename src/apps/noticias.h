@@ -28,4 +28,7 @@ int  noticias_guarda_pide(int cat);                          /* lo mismo en el h
 uint32_t noticias_version(void);                             /* cambia cuando hay algo nuevo */
 int64_t noticias_ahora(void);                                /* minutos UTC (para "hace 5 min") */
 int  noticias_cmd(const char *args, char *out, uint32_t cap);
+/* SOMA_367_NOTICIAS_ORBE: la respuesta para el orbe y el agente (Markdown): titulares de la app resumidos con IA, citando cada uno.
+ * lugar: para NTC_LOCAL, uno distinto del de la configuracion se consulta una vez sin cambiarla. 1 = hay respuesta; 0 = solo un aviso en o */
+int  noticias_responde(int cat, const char *lugar, char *o, uint32_t cap);
 #endif

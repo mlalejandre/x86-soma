@@ -41,6 +41,13 @@ int  sbx_lanza(struct sbx_call *c, const void *elf, size_t elf_len, uint32_t max
 void sbx_termina(struct sbx_call *c, int idx, struct uregion *sh);                                                                                 /* SOMA_326 */
 int  sbx_run_caps_cancel(struct sbx_call *c, const void *elf, size_t elf_len, uint32_t max_ms, uint32_t extra_sysmask, const volatile int *cancel);   /* SOMA_317 */
 int  sbx_copy_data(const struct sbx_call *c, void *dst, uint64_t n);   /* copia out.data (ya validado) */
+/* SOMA_364_CHAT_VIVO: como sbx_run_caps_cancel, llamando a prog(c, arg) cada ~30 ms mientras el proceso trabaja. El proceso puede
+ * publicar un progreso en su pagina de salida (sbx_abi.h, SBX_PROG_*): sbx_progreso lo lee (0 = hay uno estable) y sbx_lee_monton
+ * copia bytes de su monton (NUNCA se usa como resultado: solo para ensenar lo que va llegando). */
+int  sbx_run_caps_prog(struct sbx_call *c, const void *elf, size_t elf_len, uint32_t max_ms, uint32_t extra_sysmask, const volatile int *cancel,
+                       void (*prog)(struct sbx_call *c, void *arg), void *arg);
+int  sbx_progreso(const struct sbx_call *c, uint64_t *va, uint32_t *len);
+int  sbx_lee_monton(const struct sbx_call *c, uint64_t va, void *dst, uint32_t n);
 void sbx_release(struct sbx_call *c);
 
 /* PARCHE 139: SERVICIOS PERSISTENTES. Mismo programa y mismas garantias, pero el proceso no se crea en cada llamada: espera en

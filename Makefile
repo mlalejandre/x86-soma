@@ -147,9 +147,9 @@ OBJS_CORE = \
 	$(BUILD)/nano.o \
 	$(BUILD)/agent.o \
 	$(BUILD)/agent_net.o \
-	$(BUILD)/llm_proto.o \
+	$(BUILD)/llm_proto.o $(BUILD)/llm_vivo.o \
 	$(BUILD)/docagent.o $(BUILD)/docgen.o $(BUILD)/pdfw.o \
-	$(BUILD)/agent_ruta.o $(BUILD)/busca_web.o $(BUILD)/inv_tema.o $(BUILD)/web_lee.o $(BUILD)/web_aislado.o $(BUILD)/prog_voz.o \
+	$(BUILD)/agent_ruta.o $(BUILD)/matematico.o $(BUILD)/busca_web.o $(BUILD)/inv_tema.o $(BUILD)/web_lee.o $(BUILD)/web_aislado.o $(BUILD)/prog_voz.o \
 	$(BUILD)/memoria.o $(BUILD)/memoria_core.o \
 	$(BUILD)/shell.o \
 	$(BUILD)/httpd.o \
@@ -165,7 +165,7 @@ OBJS_CORE = \
 	$(BUILD)/memview.o \
 	$(BUILD)/chat.o $(BUILD)/chat_core.o $(BUILD)/chat_md.o \
 	$(BUILD)/correo.o $(BUILD)/correo_core.o $(BUILD)/correo_red.o $(BUILD)/correo_sbx.o $(BUILD)/tun_tls.o \
-	$(BUILD)/layout.o $(BUILD)/tex.o $(BUILD)/settings.o $(BUILD)/savedlg.o $(BUILD)/codeedit.o $(BUILD)/textfield.o $(BUILD)/coder_core.o $(BUILD)/coder_demo.o $(BUILD)/pdf_sbx.o $(BUILD)/pdfview.o $(BUILD)/sysmon.o $(BUILD)/zona.o $(BUILD)/hora.o $(BUILD)/noticias_rss.o $(BUILD)/noticias.o $(BUILD)/noticias_gui.o $(BUILD)/agentes_reg.o $(BUILD)/agentes_gui.o $(BUILD)/discos_core.o $(BUILD)/discos.o $(BUILD)/discos_gui.o $(BUILD)/agenda_core.o $(BUILD)/agenda.o $(BUILD)/agenda_gui.o $(BUILD)/hoja_core.o $(BUILD)/hoja_graf.o $(BUILD)/hoja_zip.o $(BUILD)/hoja_xlsx.o $(BUILD)/hoja_ods.o $(BUILD)/hoja.o $(BUILD)/hoja_gui.o $(BUILD)/hoja_integra.o $(BUILD)/hoja_ia.o $(BUILD)/contactos_core.o $(BUILD)/contactos.o $(BUILD)/contactos_gui.o $(BUILD)/recorder.o $(BUILD)/camapp.o $(BUILD)/capapp.o $(BUILD)/sysicon.o \
+	$(BUILD)/layout.o $(BUILD)/tex.o $(BUILD)/settings.o $(BUILD)/savedlg.o $(BUILD)/codeedit.o $(BUILD)/textfield.o $(BUILD)/coder_core.o $(BUILD)/coder_visual.o $(BUILD)/coder_demo.o $(BUILD)/pdf_sbx.o $(BUILD)/pdfview.o $(BUILD)/sysmon.o $(BUILD)/zona.o $(BUILD)/hora.o $(BUILD)/noticias_rss.o $(BUILD)/noticias.o $(BUILD)/noticias_gui.o $(BUILD)/agentes_reg.o $(BUILD)/agentes_gui.o $(BUILD)/discos_core.o $(BUILD)/discos.o $(BUILD)/discos_gui.o $(BUILD)/agenda_core.o $(BUILD)/agenda_ia.o $(BUILD)/agenda.o $(BUILD)/agenda_gui.o $(BUILD)/hoja_core.o $(BUILD)/hoja_graf.o $(BUILD)/hoja_zip.o $(BUILD)/hoja_xlsx.o $(BUILD)/hoja_ods.o $(BUILD)/hoja.o $(BUILD)/hoja_gui.o $(BUILD)/hoja_integra.o $(BUILD)/hoja_ia.o $(BUILD)/doc_core.o $(BUILD)/doc_fmt.o $(BUILD)/doc.o $(BUILD)/doc_gui.o $(BUILD)/doc_ia.o $(BUILD)/oficina.o $(BUILD)/vt_core.o $(BUILD)/ssh_tun.o $(BUILD)/ssh_app.o $(BUILD)/ssh_proto.o $(BUILD)/ed25519.o $(BUILD)/wgcrypto.o $(BUILD)/wg_core.o $(BUILD)/vpn.o $(BUILD)/vpn_app.o $(BUILD)/mandos.o $(BUILD)/md_m68k.o $(BUILD)/md_z80.o $(BUILD)/md_vdp.o $(BUILD)/md_son.o $(BUILD)/md_core.o $(BUILD)/sms.o $(BUILD)/cpu6502.o $(BUILD)/nes.o $(BUILD)/cpu65816.o $(BUILD)/spc700.o $(BUILD)/snes.o $(BUILD)/snes_ppu.o $(BUILD)/snes_apu.o $(BUILD)/emu_sis.o $(BUILD)/md_app.o $(BUILD)/mate_num.o $(BUILD)/mate_expr.o $(BUILD)/mate_alg.o $(BUILD)/mate_cal.o $(BUILD)/mate.o $(BUILD)/calc_app.o $(BUILD)/contactos_core.o $(BUILD)/contactos.o $(BUILD)/contactos_gui.o $(BUILD)/recorder.o $(BUILD)/camapp.o $(BUILD)/capapp.o $(BUILD)/sysicon.o \
 	$(BUILD)/paint.o $(BUILD)/paint_svg.o \
 	$(BUILD)/coder_app.o $(BUILD)/coder_run.o \
 	$(BUILD)/vm.o \
@@ -250,7 +250,8 @@ OBJS_ARCH += $(BUILD)/web_r3.o
 MIMESVC_SRCS = src/user/mimesvc.c src/apps/correo_core.c src/apps/contactos_core.c   # SOMA_357_CONTACTOS: + el lector de vCard
 # SOMA_358_HOJA: + los lectores de hojas de calculo (XLSX, ODS, CSV)
 MIMESVC_SRCS += src/apps/hoja_core.c src/apps/hoja_graf.c src/apps/hoja_zip.c src/apps/hoja_zip_lee.c src/apps/hoja_xlsx.c src/apps/hoja_xlsx_lee.c src/apps/hoja_ods.c src/apps/hoja_ods_lee.c src/apps/web_f64.c src/apps/web_inflate.c src/core/png_enc.c
-$(BUILD)/user/mimesvc.elf: $(MIMESVC_SRCS) src/user/sbxrt.h src/core/sbx_abi.h src/user/user.ld src/apps/correo_core.h src/apps/contactos_core.h src/apps/hoja_core.h src/apps/hoja_fmt.h src/apps/hoja_util.h src/apps/hoja_formula.inc src/apps/hoja_ops.inc | $(BUILD)
+MIMESVC_SRCS += src/apps/doc_core.c src/apps/doc_fmt.c src/apps/doc_fmt_lee.c   # SOMA_368_DOCUMENTOS: + los lectores de documentos (DOCX, ODT)
+$(BUILD)/user/mimesvc.elf: $(MIMESVC_SRCS) src/user/sbxrt.h src/core/sbx_abi.h src/user/user.ld src/apps/correo_core.h src/apps/contactos_core.h src/apps/hoja_core.h src/apps/hoja_fmt.h src/apps/hoja_util.h src/apps/hoja_formula.inc src/apps/hoja_ops.inc src/apps/doc_core.h src/apps/doc_fmt.h | $(BUILD)
 	mkdir -p $(BUILD)/user/mimesvc
 	+@$(LOTE) $(BUILD)/user/mimesvc mimesvc_srcs - base $(CC) $(USER_CFLAGS) -Isrc/apps ::: $(MIMESVC_SRCS)
 	$(CC) $(USER_CFLAGS) -Wl,-T,src/user/user.ld -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/mimesvc/*.o -o $@
@@ -267,9 +268,15 @@ $(BUILD)/user/tlstun.elf: $(TLSTUN_SRCS) src/user/sbxrt.h src/core/sbx_abi.h src
 	+@$(LOTE) $(BUILD)/user/tlstun tlstun_srcs - base $(CC) $(USER_CFLAGS) -DSOMA_NETSVC=1 -Isrc/net -Isrc/arch/x86_64 ::: $(TLSTUN_SRCS)
 	$(CC) $(USER_CFLAGS) -Wl,-T,src/user/user.ld -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/tlstun/*.o -o $@
 $(BUILD)/user/imgdec.elf $(BUILD)/user/zdec.elf $(BUILD)/user/pdfsvc.elf $(BUILD)/user/netsvc.elf $(BUILD)/user/mimesvc.elf: $(HEADERS_R3)
-$(BUILD)/user/leesvc.elf $(BUILD)/user/tlstun.elf $(BUILD)/user/jsrun.elf: $(HEADERS_R3)
-$(BUILD)/sbxprogs.o: $(BUILD)/user/imgdec.elf $(BUILD)/user/sbxevil.elf $(BUILD)/user/zdec.elf $(BUILD)/user/pdfsvc.elf $(BUILD)/user/netsvc.elf $(BUILD)/user/mimesvc.elf $(BUILD)/user/leesvc.elf $(BUILD)/user/tlstun.elf
-	cd $(BUILD)/user && $(LD) -z noexecstack -r -b binary -o ../sbxprogs.o imgdec.elf sbxevil.elf zdec.elf pdfsvc.elf netsvc.elf mimesvc.elf leesvc.elf tlstun.elf
+$(BUILD)/user/leesvc.elf $(BUILD)/user/tlstun.elf $(BUILD)/user/sshtun.elf $(BUILD)/user/jsrun.elf: $(HEADERS_R3)
+# SOMA_370_SSH: sshtun, el cliente SSH de ring 3 (una conexion por proceso)
+SSHTUN_SRCS = src/user/sshtun.c src/user/unet.c src/net/ssh_proto.c src/core/ed25519.c src/core/tlscrypto.c src/core/crypto.c src/core/x509.c
+$(BUILD)/user/sshtun.elf: $(SSHTUN_SRCS) src/user/sbxrt.h src/core/sbx_abi.h src/core/ssh_abi.h src/user/user.ld src/arch/x86_64/usermode.h src/net/ssh_proto.h src/core/ed25519.h src/core/x509.h src/core/tlscrypto.h | $(BUILD)
+	mkdir -p $(BUILD)/user/sshtun
+	+@$(LOTE) $(BUILD)/user/sshtun sshtun_srcs - base $(CC) $(USER_CFLAGS) -DSOMA_NETSVC=1 -Isrc/net -Isrc/core -Isrc/arch/x86_64 ::: $(SSHTUN_SRCS)
+	$(CC) $(USER_CFLAGS) -Wl,-T,src/user/user.ld -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/sshtun/*.o -o $@
+$(BUILD)/sbxprogs.o: $(BUILD)/user/imgdec.elf $(BUILD)/user/sbxevil.elf $(BUILD)/user/zdec.elf $(BUILD)/user/pdfsvc.elf $(BUILD)/user/netsvc.elf $(BUILD)/user/mimesvc.elf $(BUILD)/user/leesvc.elf $(BUILD)/user/tlstun.elf $(BUILD)/user/sshtun.elf
+	cd $(BUILD)/user && $(LD) -z noexecstack -r -b binary -o ../sbxprogs.o imgdec.elf sbxevil.elf zdec.elf pdfsvc.elf netsvc.elf mimesvc.elf leesvc.elf tlstun.elf sshtun.elf
 $(BUILD)/websvcprog.o: $(BUILD)/user/websvc.elf.z
 	cd $(BUILD)/user && $(LD) -z noexecstack -r -b binary -o ../websvcprog.o websvc.elf.z
 $(BUILD)/sandbox_test.o: src/arch/x86_64/sbx_testimg.h
@@ -444,8 +451,9 @@ ifneq ($(ARCH),x86_64)
 OBJS_CORE += $(BUILD)/web_img.o $(BUILD)/web_jpeg.o $(BUILD)/bmp_dec.o $(BUILD)/web_inflate.o $(BUILD)/jpeg.o   # PARCHE 139
 OBJS_CORE += $(BUILD)/pdf.o   # PARCHE 141: en x86_64 el analizador PDF vive en pdfsvc.elf
 OBJS_CORE += $(BUILD)/hoja_zip_lee.o $(BUILD)/hoja_xlsx_lee.o $(BUILD)/hoja_ods_lee.o   # SOMA_358_HOJA: en x86_64 los lectores viven en mimesvc.elf
+OBJS_CORE += $(BUILD)/doc_fmt_lee.o   # SOMA_368_DOCUMENTOS: en x86_64 el lector de DOCX/ODT vive en mimesvc.elf
 endif
-$(BUILD)/web_font.o: src/apps/web_dejavu.ttf src/apps/web_libsans.ttf src/apps/web_libsansb.ttf src/apps/web_libserif.ttf src/apps/web_libserifb.ttf src/fonts/vfont.h
+$(BUILD)/web_font.o: src/apps/web_dejavu_mat.ttf src/apps/web_libsans.ttf src/apps/web_libsansb.ttf src/apps/web_libserif.ttf src/apps/web_libserifb.ttf src/fonts/vfont.h
 
 # PARCHE 030: protector de pila opcional (make SSP=1). Detecta desbordamientos que pisan la direccion de retorno y
 # detiene el sistema con un mensaje en lugar de seguir con la pila corrupta.
@@ -592,7 +600,7 @@ $(BUILD)/%.o: src/%.c $(KDEPS) | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 ifeq ($(ARCH)-$(PLATFORM),aarch64-rpi5)
-LDEXTRA = --defsym=SOMA_BASE=0x80000 --build-id=none
+LDEXTRA = --defsym=SOMA_BASE=0x80000 --defsym=SOMA_LIMITE=0x10000000 --build-id=none   # SOMA_374: tope de la imagen
 endif
 $(BUILD)/soma.elf: $(OBJS) linker_$(ARCH).ld
 	$(LD) $(LDEXTRA) -T linker_$(ARCH).ld -o $@ $(OBJS)
@@ -690,6 +698,16 @@ fuzz-hw:
 	@mkdir -p build/fuzz
 	$(HOST_CC) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined tests/test_hwinfo.c src/core/hwinfo.c -o build/fuzz/test_hwinfo
 	./build/fuzz/test_hwinfo 50000
+
+# SOMA_374_PRUEBAS_RAPIDAS: la misma bateria que `make test`, en paralelo y con cache de compilacion de las pruebas del anfitrion
+# (tools/pruebas_rapidas.py; -j N hilos, --filtro texto, --sin-cache). Solo cuenta como fallo lo que vuelve a fallar a solas.
+.PHONY: test-rapido test-aarch64
+test-rapido:
+	python3 tools/pruebas_rapidas.py $(RAPIDO)
+
+# SOMA_374_PRUEBAS_RAPIDAS: compila la imagen aarch64 (QEMU virt), la arranca y le escribe ordenes por la consola serie
+test-aarch64:
+	python3 tools/prueba_aarch64.py
 
 test:
 	$(MAKE) browser-boundary-test
@@ -876,6 +894,38 @@ test:
 	./build/tests/test_pic_irq
 	./build/tests/test_agent_policy
 	./build/tests/test_acceso_363
+	$(HOST_CC) $(TEST_CFLAGS) -Isrc/agent tests/test_llm_vivo_364.c src/agent/llm_vivo.c -o build/tests/test_llm_vivo_364   # SOMA_364_CHAT_VIVO
+	./build/tests/test_llm_vivo_364
+	$(HOST_CC) $(TEST_CFLAGS) -Isrc/apps tests/test_coder_visual_365.c src/apps/coder_visual.c -o build/tests/test_coder_visual_365   # SOMA_365_CODER_VISUAL
+	./build/tests/test_coder_visual_365
+	$(HOST_CC) $(TEST_CFLAGS) -Isrc/apps tests/test_agenda_ia_366.c src/apps/agenda_ia.c src/apps/contactos_core.c src/apps/agenda_core.c -o build/tests/test_agenda_ia_366   # SOMA_366_AGENDA_IA
+	./build/tests/test_agenda_ia_366
+	$(HOST_CC) $(TEST_CFLAGS) -Isrc/apps tests/test_noticias_orbe_367.c src/apps/noticias_rss.c -o build/tests/test_noticias_orbe_367   # SOMA_367_NOTICIAS_ORBE
+	./build/tests/test_noticias_orbe_367
+	@echo "[prueba] test_doc_368"; $(HOST_CC) $(TEST_CFLAGS) -DWEB_HOST_TEST -Isrc/apps -Isrc/core tests/test_doc_368.c src/apps/doc_core.c src/apps/doc_ia.c -o build/tests/test_doc_368 && ./build/tests/test_doc_368   # SOMA_368_DOCUMENTOS: nucleo del procesador de textos
+	HOST_CC="$(HOST_CC)" python3 tests/test_doc_fmt_368.py   # SOMA_368_DOCUMENTOS: DOCX/ODT/Markdown, ida y vuelta con LibreOffice y python-docx, fuzz
+	@echo "[prueba] test_textos_368"; $(HOST_CC) -Itests/stubs_textos $(TEST_CFLAGS) -DWEB_HOST_TEST -Isrc/apps -Isrc/core tests/test_textos_368.c src/apps/doc.c src/apps/doc_core.c src/apps/doc_fmt.c src/apps/doc_fmt_lee.c src/apps/hoja_zip.c src/apps/hoja_zip_lee.c src/apps/web_f64.c src/apps/web_inflate.c src/core/png_enc.c -o build/tests/test_textos_368 && ./build/tests/test_textos_368   # SOMA_368_DOCUMENTOS: la orden `textos`
+	@echo "[prueba] test_vt_370"; $(HOST_CC) $(TEST_CFLAGS) -Isrc/apps tests/test_vt_370.c src/apps/vt_core.c -o build/tests/test_vt_370 && ./build/tests/test_vt_370   # SOMA_370_SSH: el emulador de terminal
+	HOST_CC="$(HOST_CC)" python3 tests/test_ssh_370.py   # SOMA_370_SSH: el cliente SSH contra OpenSSH de verdad (si hay sshd y se es root), Ed25519 contra OpenSSL y servidor falso
+	@echo "[prueba] test_sshapp_370"; if $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DPLATFORM_X86 -DWEB_HOST_TEST -Itests/stubs_textos -Itests -Isrc -Isrc/core -Isrc/drivers -Isrc/fs -Isrc/net -Isrc/ui -Isrc/apps -Isrc/agent -Isrc/lang -Isrc/arch/x86_64 -Isrc/fonts -Isrc/icons tests/test_sshapp_370.c src/apps/vt_core.c src/net/ssh_proto.c src/core/ed25519.c src/core/x509.c src/core/tlscrypto.c src/core/crypto.c src/core/png_enc.c src/ui/textfield.c tests/layhost/fbhost.c src/apps/web_font.c src/ui/soma_fonts.c -lm -o build/tests/test_sshapp_370; then ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_sshapp_370; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_sshapp_370: no compila en este equipo: SE OMITE"; fi   # SOMA_370_SSH: la aplicacion pintada de verdad
+	HOST_CC="$(HOST_CC)" python3 tests/test_vpn_371.py   # SOMA_371_VPN: ChaCha20-Poly1305/BLAKE2s contra OpenSSL y hashlib, el .conf, la ruta, el transporte y contra wireguard-go de verdad (si hay y se es root)
+	@echo "[prueba] test_vpnapp_371"; if $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DPLATFORM_X86 -DWEB_HOST_TEST -Itests/stubs_textos -Itests -Isrc -Isrc/core -Isrc/drivers -Isrc/fs -Isrc/net -Isrc/ui -Isrc/apps -Isrc/agent -Isrc/lang -Isrc/arch/x86_64 -Isrc/fonts -Isrc/icons tests/test_vpnapp_371.c src/net/wg_core.c src/core/wgcrypto.c src/core/tlscrypto.c src/core/crypto.c src/core/png_enc.c src/ui/textfield.c tests/layhost/fbhost.c src/apps/web_font.c src/ui/soma_fonts.c -lm -o build/tests/test_vpnapp_371; then ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_vpnapp_371; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_vpnapp_371: no compila en este equipo: SE OMITE"; fi   # SOMA_371_VPN: la aplicacion pintada de verdad
+	@echo "[prueba] test_md_372"; $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -Itests -Isrc/apps -Isrc/core tests/test_md_372.c src/apps/md_core.c src/apps/md_m68k.c src/apps/md_z80.c src/apps/md_vdp.c src/apps/md_son.c src/core/tlscrypto.c src/core/crypto.c -lm -o build/tests/test_md_372 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_md_372   # SOMA_372_MEGADRIVE: la consola: imagen igual a Genesis Plus GX, sonido, mandos, partidas, ROM al azar
+	HOST_CC="$(HOST_CC)" python3 tests/test_cpu_372.py   # SOMA_372_MEGADRIVE: 68000 y Z80 contra SingleStepTests (muestra incluida; SST_DIR=... para todas)
+	@echo "[prueba] test_mdapp_372"; python3 tests/sms_rom_378.py build/tests/sms_prueba_378.sms; python3 tests/nes_rom_379.py build/tests/nes_prueba_379.nes; python3 tests/snes_rom_380.py build/tests/snes_prueba_380.sfc; if $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DPLATFORM_X86 -DWEB_HOST_TEST -Itests/stubs_textos -Itests -Isrc -Isrc/core -Isrc/drivers -Isrc/fs -Isrc/net -Isrc/ui -Isrc/apps -Isrc/agent -Isrc/lang -Isrc/arch/x86_64 -Isrc/fonts -Isrc/icons tests/test_mdapp_372.c src/apps/md_core.c src/apps/md_m68k.c src/apps/md_z80.c src/apps/md_vdp.c src/apps/md_son.c src/apps/sms.c src/apps/cpu6502.c src/apps/nes.c src/apps/cpu65816.c src/apps/spc700.c src/apps/snes.c src/apps/snes_ppu.c src/apps/snes_apu.c src/apps/emu_sis.c src/core/mandos.c src/core/png_enc.c src/ui/textfield.c tests/layhost/fbhost.c src/apps/web_font.c src/ui/soma_fonts.c -lm -o build/tests/test_mdapp_372; then ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_mdapp_372; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_mdapp_372: no compila en este equipo: SE OMITE"; fi   # SOMA_372_MEGADRIVE: la aplicacion pintada de verdad
+	@echo "[prueba] test_sms_378"; python3 tests/sms_rom_378.py build/tests/sms_prueba_378.sms && $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/apps tests/test_sms_378.c src/apps/sms.c src/apps/md_z80.c -o build/tests/test_sms_378 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_sms_378 build/tests/sms_prueba_378.sms   # SOMA_378_MASTER_SYSTEM: VDP, mapeadores, PSG, mandos, pausa, Game Gear y estados
+	@echo "[prueba] test_nes_379"; python3 tests/nes_rom_379.py build/tests/nes_prueba_379.nes && $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/apps tests/test_nes_379.c src/apps/nes.c src/apps/cpu6502.c src/apps/emu_sis.c src/apps/cpu65816.c src/apps/spc700.c src/apps/snes.c src/apps/snes_ppu.c src/apps/snes_apu.c src/apps/sms.c src/apps/md_z80.c src/apps/md_core.c src/apps/md_m68k.c src/apps/md_vdp.c src/apps/md_son.c -lm -o build/tests/test_nes_379 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_nes_379 build/tests/nes_prueba_379.nes $(NES_PRUEBAS)   # SOMA_379_NES: 6502, PPU, APU, mapeadores, mandos, estados y Consolas (NES_PRUEBAS=carpeta de nes-test-roms para las publicas)
+	@echo "[prueba] test_snes_380"; python3 tests/snes_rom_380.py build/tests/snes_prueba_380.sfc && $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/apps tests/test_snes_380.c src/apps/cpu65816.c src/apps/spc700.c src/apps/snes.c src/apps/snes_ppu.c src/apps/snes_apu.c src/apps/emu_sis.c src/apps/nes.c src/apps/cpu6502.c src/apps/sms.c src/apps/md_z80.c src/apps/md_core.c src/apps/md_m68k.c src/apps/md_vdp.c src/apps/md_son.c -lm -o build/tests/test_snes_380 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_snes_380 build/tests/snes_prueba_380.sfc $(SNES_PRUEBAS)   # SOMA_380_SNES: 65816, SPC700, PPU, DMA/HDMA, DSP, mandos, estados y Consolas (SNES_PRUEBAS="--sst65 dir --sstspc dir": SingleStepTests convertidas con tools/sst_convierte.py)
+	@echo "[prueba] test_mandos_382"; $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/core tests/test_mandos_382.c src/core/mandos.c -o build/tests/test_mandos_382 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_mandos_382   # SOMA_382_MANDOS: descriptores HID, Xbox 360 y One, perfiles, captura y guardado
+	@echo "[prueba] test_mate_373"; $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=undefined -DWEB_HOST_TEST -Isrc/apps -Isrc/core tests/mate_cli_373.c src/apps/mate.c src/apps/mate_num.c src/apps/mate_expr.c src/apps/mate_alg.c src/apps/mate_cal.c src/apps/hoja_core.c src/apps/web_f64.c -lpthread -o build/tests/mate_cli && python3 tests/test_mate_373.py build/tests/mate_cli && python3 tests/fuzz_mate_373.py build/tests/mate_cli 40   # SOMA_373_MATEMATICO: el motor contra sympy (casos escogidos y aleatorios)
+	@echo "[prueba] test_mate_hoja_373"; $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=undefined -DWEB_HOST_TEST -Isrc/apps -Isrc/core tests/test_mate_hoja_373.c src/apps/mate.c src/apps/mate_num.c src/apps/mate_expr.c src/apps/mate_alg.c src/apps/mate_cal.c src/apps/hoja_core.c src/apps/web_f64.c -o build/tests/test_mate_hoja_373 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_mate_hoja_373   # SOMA_373_MATEMATICO: MATE() en la hoja y las funciones de la hoja en el motor
+	@echo "[prueba] test_matematico_373"; $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=undefined -DWEB_HOST_TEST -Isrc/apps -Isrc/core -Isrc/agent tests/test_matematico_373.c src/agent/matematico.c src/apps/mate.c src/apps/mate_num.c src/apps/mate_expr.c src/apps/mate_alg.c src/apps/mate_cal.c src/apps/hoja_core.c src/apps/web_f64.c -o build/tests/test_matematico_373 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_matematico_373   # SOMA_373_MATEMATICO: el agente (calculo directo y el modelo guionizado pidiendo cada cuenta al motor)
+	@echo "[prueba] test_calc_373"; if $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DPLATFORM_X86 -DWEB_HOST_TEST -Itests/stubs_textos -Itests -Isrc -Isrc/core -Isrc/drivers -Isrc/fs -Isrc/net -Isrc/ui -Isrc/apps -Isrc/agent -Isrc/lang -Isrc/arch/x86_64 -Isrc/fonts -Isrc/icons tests/test_calc_373.c src/apps/mate.c src/apps/mate_num.c src/apps/mate_expr.c src/apps/mate_alg.c src/apps/mate_cal.c src/apps/hoja_core.c src/apps/web_f64.c src/core/png_enc.c src/ui/textfield.c tests/layhost/fbhost.c src/apps/web_font.c src/ui/soma_fonts.c -lm -o build/tests/test_calc_373; then ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_calc_373; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_calc_373: no compila en este equipo: SE OMITE"; fi   # SOMA_373_MATEMATICO: la calculadora pintada de verdad
+	@echo "[prueba] test_mate_tiempo_374"; $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=undefined -DWEB_HOST_TEST -Isrc/apps -Isrc/core tests/test_mate_tiempo_374.c src/apps/mate.c src/apps/mate_num.c src/apps/mate_expr.c src/apps/mate_alg.c src/apps/mate_cal.c src/apps/hoja_core.c src/apps/web_f64.c -o build/tests/test_mate_tiempo_374 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_mate_tiempo_374   # SOMA_374_PRUEBAS_RAPIDAS: limite de tiempo del motor y enteros enormes
+	@echo "[prueba] test_graf_agente_376"; $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=undefined -DWEB_HOST_TEST -Isrc/apps -Isrc/core -Isrc/agent tests/test_graf_agente_376.c src/agent/matematico.c src/apps/mate.c src/apps/mate_num.c src/apps/mate_expr.c src/apps/mate_alg.c src/apps/mate_cal.c src/apps/hoja_core.c src/apps/web_f64.c -o build/tests/test_graf_agente_376 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_graf_agente_376   # SOMA_376_GRAFICAS: el analisis del motor y "dibuja x^2 - 4" desde el orbe
+	@echo "[prueba] test_graf_376"; if $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DPLATFORM_X86 -DWEB_HOST_TEST -Itests/stubs_textos -Itests -Isrc -Isrc/core -Isrc/drivers -Isrc/fs -Isrc/net -Isrc/ui -Isrc/apps -Isrc/agent -Isrc/lang -Isrc/arch/x86_64 -Isrc/fonts -Isrc/icons tests/test_graf_376.c src/apps/mate.c src/apps/mate_num.c src/apps/mate_expr.c src/apps/mate_alg.c src/apps/mate_cal.c src/apps/hoja_core.c src/apps/web_f64.c src/core/png_enc.c src/ui/textfield.c tests/layhost/fbhost.c src/apps/web_font.c src/ui/soma_fonts.c -lm -o build/tests/test_graf_376; then ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_graf_376; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_graf_376: no compila en este equipo: SE OMITE"; fi   # SOMA_376_GRAFICAS: las graficas de la calculadora (historial, modo Grafica, zoom, arrastrar)
+	@echo "[prueba] test_docgui_368"; if $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DPLATFORM_X86 -DWEB_HOST_TEST -Itests/stubs_textos -Itests -Isrc -Isrc/core -Isrc/drivers -Isrc/fs -Isrc/net -Isrc/ui -Isrc/apps -Isrc/agent -Isrc/lang -Isrc/arch/x86_64 -Isrc/fonts -Isrc/icons tests/test_docgui_368.c src/apps/doc.c src/apps/doc_core.c src/apps/doc_fmt.c src/apps/doc_fmt_lee.c src/apps/hoja_zip.c src/apps/hoja_zip_lee.c src/apps/web_f64.c src/apps/web_inflate.c src/core/png_enc.c src/core/pdfw.c src/ui/textfield.c tests/layhost/fbhost.c src/apps/web_font.c src/ui/soma_fonts.c -lm -o build/tests/test_docgui_368; then ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_docgui_368; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_docgui_368: no compila en este equipo: SE OMITE"; fi   # SOMA_368_DOCUMENTOS: la ventana pintada de verdad
+	@echo "[prueba] test_oficina_369"; $(HOST_CC) -Itests/stubs_oficina -Itests/stubs_textos $(TEST_CFLAGS) -DWEB_HOST_TEST -include tests/stubs_textos/acceso.h -Isrc/apps -Isrc/agent -Isrc/core tests/test_oficina_369.c src/apps/oficina.c src/agent/agent_ruta.c src/apps/doc.c src/apps/doc_core.c src/apps/doc_fmt.c src/apps/doc_fmt_lee.c src/apps/doc_ia.c src/apps/hoja.c src/apps/hoja_core.c src/apps/hoja_graf.c src/apps/hoja_xlsx.c src/apps/hoja_ods.c src/apps/hoja_xlsx_lee.c src/apps/hoja_ods_lee.c src/apps/hoja_zip.c src/apps/hoja_zip_lee.c src/apps/web_f64.c src/apps/web_inflate.c src/core/png_enc.c -o build/tests/test_oficina_369 && ./build/tests/test_oficina_369   # SOMA_369_OFICINA: la hoja y el procesador al servicio de SOMA
 	./build/tests/test_user_path
 	./build/tests/test_pmm_scan
 	./build/tests/test_pila_canario_306
@@ -1065,6 +1115,7 @@ pruebas-lcm:
 	$(HOST_CC) $(LCM_TEST_CFLAGS) -O1 -Isrc/agent tests/test_aviso_266.c -o build/tests/test_aviso_266   # SOMA_266_AVISO
 	$(HOST_CC) $(LCM_TEST_CFLAGS) -O1 -Isrc/ui tests/test_orbe_266.c -o build/tests/test_orbe_266
 	$(HOST_CC) $(LCM_TEST_CFLAGS) -O1 -Isrc/agent tests/test_lcm_286.c -o build/tests/test_lcm_286   # SOMA_286_YOUTUBE
+	$(HOST_CC) $(LCM_TEST_CFLAGS) -O1 -Isrc/agent tests/test_lcm_375.c -o build/tests/test_lcm_375   # SOMA_375_ORBE_APPS
 	$(HOST_CC) -ffreestanding -mgeneral-regs-only -O2 -Wall -Wextra -Werror -Wno-unused-function -Isrc/agent -c tests/test_lcm_257_nucleo.c -o build/tests/lcm_nucleo_257.o
 	$(HOST_CC) -ffreestanding -mgeneral-regs-only -O2 -Wall -Wextra -Werror -Wno-unused-function -Isrc/ui -Isrc/apps -c tests/test_orbe_259_nucleo.c -o build/tests/orbe_nucleo_259.o
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_lcm_ordenes_253
@@ -1075,6 +1126,7 @@ pruebas-lcm:
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_aviso_266
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_orbe_266
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_lcm_286
+	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_lcm_375
 
 # SOMA_265_CC: el compilador de C en el anfitrion (solo Linux x86_64: ejecuta los .elf de SOMA con tests/somaemu_265.c; en macOS
 # avisa y no hace nada) y el programador en modo C. En QEMU: python3 tests/prueba_cc_265.py

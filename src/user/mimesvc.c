@@ -6,6 +6,7 @@
 #include "../apps/correo_core.h"
 #include "../apps/contactos_core.h"     /* SOMA_357_CONTACTOS */
 #include "../apps/hoja_fmt.h"           /* SOMA_358_HOJA */
+#include "../apps/doc_fmt.h"            /* SOMA_368_DOCUMENTOS */
 
 void *co_alloc(uint32_t n) { return kmalloc(n ? n : 1); }
 void  co_free(void *p) { if (p) kfree(p); }
@@ -98,6 +99,24 @@ static int hoja(const struct sbx_in *in, const uint8_t *data, struct sbx_out *ou
     return 0;
 }
 
+/* SOMA_368_DOCUMENTOS: lee un DOCX, ODT, Markdown o texto que llega de fuera y lo devuelve en "SOMA-DOC 1" */
+static int documento(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
+{
+    struct dc_doc d; char err[192]; err[0] = 0;
+    int r = dc_lee_archivo(&d, data, in->len, in->arg[0] >= 0 && in->arg[0] <= DCF_SOMA ? in->arg[0] : 0, err, sizeof err);
+    out->status = 0;
+    if (r) {
+        uint32_t k = 0; while (err[k] && k + 1 < sizeof err && k < SBX_OUT_INLINE) { out->inline_data[k] = (uint8_t)err[k]; ++k; }
+        out->inline_len = k; out->val[0] = r < 0 ? r : -1; dc_libera(&d); return 0;
+    }
+    uint32_t cap = dc_serializa_tam(&d); char *b = (char *)kmalloc(cap);
+    uint32_t n = b ? dc_serializa(&d, b, cap) : 0;
+    dc_libera(&d);
+    if (!n) { out->val[0] = -2; return 0; }
+    out->val[0] = 0; out->data_va = (uint64_t)(uintptr_t)b; out->data_len = n;
+    return 0;
+}
+
 /* SOMA_357_CONTACTOS: lee un .vcf que llega de fuera (Google, el movil...). Fichas de tamano fijo y, detras, las fotos en bytes. */
 static int vcard(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
 {
@@ -121,6 +140,7 @@ int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
 {
     if (in->op == SBX_MIME_VCARD) return vcard(in, data, out);
     if (in->op == SBX_MIME_HOJA) return hoja(in, data, out);
+    if (in->op == SBX_MIME_DOC) return documento(in, data, out);   /* SOMA_368_DOCUMENTOS */
     if (in->op == SBX_MIME_LEE) return lee(in, data, out);
     if (in->op == SBX_MIME_ADJ) return adjunto(in, data, out);
     if (in->op == SBX_MIME_FICHA) return ficha(in, data, out);

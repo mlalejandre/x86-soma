@@ -62,6 +62,9 @@ static uint32_t  soma_app_bg_col = 0x000F172A;
 static char      soma_app_title_buf[64] = "SOMA App";
 static volatile int soma_app_active_flag = 0;
 static volatile int soma_app_clicked_flag = 0;
+/* SOMA_365_CODER_VISUAL: clic simulado (la comprobacion visual del Coder prueba el programa sin mover el raton de verdad) */
+static volatile int sim_on, sim_x, sim_y; static volatile uint64_t sim_t0;
+void gui_soma_win_sim_click(int x, int y) { sim_x = x; sim_y = y; sim_t0 = timer_get_uptime_ms(); sim_on = 1; soma_app_clicked_flag = 1; }
 static int       soma_app_key_queue[32];
 static int       soma_app_key_head = 0;
 static int       soma_app_key_tail = 0;
@@ -441,9 +444,14 @@ void gui_soma_win_get_mouse(int *out_rx, int *out_ry, int *out_btn, int *out_ins
         int ch = (int)win->h - HER_TITLE_H - 3;
         int rx = g_mouse_x_s - cx;
         int ry = g_mouse_y_s - cy;
+        int btn = mouse_left_held();
+        if (sim_on) {                                           /* SOMA_365: el raton simulado, ~350 ms (pulsado los primeros 120) */
+            uint64_t dt = timer_get_uptime_ms() - sim_t0;
+            if (dt < 350) { rx = sim_x; ry = sim_y; btn = dt < 120; } else sim_on = 0;
+        }
         *out_rx = rx;
         *out_ry = ry;
-        *out_btn = mouse_left_held();
+        *out_btn = btn;
         *out_inside = (rx >= 0 && ry >= 0 && rx < cw && ry < ch);
         *out_clicked = soma_app_clicked_flag;
         soma_app_clicked_flag = 0;

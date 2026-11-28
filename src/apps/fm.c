@@ -1828,6 +1828,29 @@ static int fm_open_item(struct fm_item *it, char *out_path, uint32_t max_out) {
         else fm_goto(it->store == ST_BIG ? FV_BIG : FV_RAM, it->full_path, 0);
         return 0;
     }
+    {   /* SOMA_372_MEGADRIVE: ROM de Mega Drive (.md .gen .smd; .bin solo con la cabecera SEGA) */
+        int rom = 0;                                            /* .md tambien es Markdown: manda la cabecera */
+        if ((fm_has_ext(it->name, "md") || fm_has_ext(it->name, "gen") || fm_has_ext(it->name, "smd") || fm_has_ext(it->name, "bin")) && it->size >= 0x200 && it->size <= (8u << 20)) {
+            extern int md_cabecera_ok(const uint8_t *cab, uint32_t n, uint32_t tam);
+            char cab[0x110]; int64_t r = fm_read_head(it->store, it->full_path, cab, sizeof cab);
+            rom = r >= 0x105 && md_cabecera_ok((const uint8_t *)cab, (uint32_t)r, (uint32_t)it->size);
+        }
+        if (!rom && (fm_has_ext(it->name, "sms") || fm_has_ext(it->name, "gg") || fm_has_ext(it->name, "nes")) && it->size >= 0x2000 && it->size <= (4u << 20) + 528) rom = 1;   /* SOMA_378: Master System y Game Gear (SOMA_379: y NES) */
+        if (!rom && (fm_has_ext(it->name, "sfc") || fm_has_ext(it->name, "smc")) && it->size >= 0x8000 && it->size <= (8u << 20)) rom = 1;   /* SOMA_380: Super Nintendo */
+        if (rom) { extern void gui_open_megadrive(const char *rom); gui_open_megadrive(it->full_path); return FM_ACT_EXT; }
+    }
+    if (fm_has_ext(it->name, "conf") && it->size > 40 && it->size < 8192) {          /* SOMA_371_VPN: un .conf de WireGuard abre la VPN */
+        char cab[8192]; int64_t r = fm_read_head(it->store, it->full_path, cab, (uint32_t)it->size);
+        int wg = 0;
+        if (r > 0) { cab[r] = 0; int i = 0, p = 0; for (const char *s = cab; *s; s++) { if (!i && s[0] == '[' && (s[1] == 'I' || s[1] == 'i') && (s[2] == 'n' || s[2] == 'N')) i = 1; if (!p && s[0] == '[' && (s[1] == 'P' || s[1] == 'p') && (s[2] == 'e' || s[2] == 'E')) p = 1; } wg = i && p; }
+        for (int k = 0; k < (int)sizeof cab; k++) ((volatile char *)cab)[k] = 0;
+        if (wg) {
+            extern void gui_open_vpn_importa(const char *ruta, const char *nombre);
+            char p[FM_PATH];
+            if (fm_stage(it, p, sizeof(p)) < 0) return 0;
+            gui_open_vpn_importa(p, it->name); return FM_ACT_EXT;
+        }
+    }
     switch (it->cat) {
     case FC_AUD:
     case FC_VID:
@@ -1856,6 +1879,9 @@ static int fm_open_item(struct fm_item *it, char *out_path, uint32_t max_out) {
         return 0;
     default:
         break;
+    }
+    if (fm_has_ext(it->name, "docx") || fm_has_ext(it->name, "odt") || fm_has_ext(it->name, "sdoc") || fm_has_ext(it->name, "dotx") || fm_has_ext(it->name, "ott")) {
+        gui_open_documento(it->full_path); return FM_ACT_EXT;                                                       /* SOMA_368_DOCUMENTOS */
     }
     if (fm_has_ext(it->name, "xlsx") || fm_has_ext(it->name, "xlsm") || fm_has_ext(it->name, "ods") || fm_has_ext(it->name, "csv") || fm_has_ext(it->name, "tsv") || fm_has_ext(it->name, "hoja")) {
         gui_open_hoja(it->full_path); return FM_ACT_EXT;                                                             /* SOMA_359_HOJA_VENTANA */

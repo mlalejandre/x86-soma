@@ -9,6 +9,7 @@
 #include "tcp.h"
 #include "tcp_policy.h"
 #include "rng.h"
+#include "vpn.h"                      /* SOMA_371_VPN */
 
 uint64_t timer_get_uptime_ms(void);
 
@@ -157,10 +158,10 @@ static void tcp_emit_raw(const uint8_t *dst_ip, uint16_t sport, uint16_t dport, 
     wr16(seg, sport); wr16(seg + 2, dport); wr32(seg + 4, seq); wr32(seg + 8, ack);
     seg[12] = (uint8_t)((hlen / 4) << 4); seg[13] = flags; wr16(seg + 14, window);
     wr16(seg + 16, 0); wr16(seg + 18, 0);
-    if (mss_opt) { seg[20] = 2; seg[21] = 4; wr16(seg + 22, TCP_MSS_MAX); }
+    if (mss_opt) { seg[20] = 2; seg[21] = 4; wr16(seg + 22, vpn_mss(dst_ip)); }   /* SOMA_371_VPN: por el tunel caben menos */
     if (plen > 0) memcpy(seg + hlen, payload, plen);
     uint16_t total = (uint16_t)(hlen + plen);
-    wr16(seg + 16, tcp_checksum(net_ip, dst_ip, seg, total));
+    wr16(seg + 16, tcp_checksum(vpn_origen(dst_ip), dst_ip, seg, total));
     ip_send(dst_ip, IP_PROTO_TCP, seg, total);
 }
 
@@ -258,6 +259,7 @@ void tcp_input(const uint8_t *src_ip, const uint8_t *dst_ip, const uint8_t *tcp,
                 nc->owner_tid = l->owner_tid;
                 uint16_t peer_mss = parse_peer_mss(tcp, hlen);
                 nc->mss = (peer_mss > 0 && peer_mss < TCP_MSS_MAX) ? peer_mss : TCP_MSS_DEFAULT;
+                if (nc->mss > vpn_mss(src_ip)) nc->mss = vpn_mss(src_ip);    /* SOMA_371_VPN */
                 nc->rcv_nxt = seq + 1;
                 nc->snd_wnd = rd16(tcp + 14);
                 uint32_t iss = make_isn(src_ip, sport, dport);                 /* PARCHE 133: imprevisible */
@@ -286,6 +288,7 @@ void tcp_input(const uint8_t *src_ip, const uint8_t *dst_ip, const uint8_t *tcp,
         if ((flags & TCP_SYN) && (flags & TCP_ACK)) {
             uint16_t peer_mss = parse_peer_mss(tcp, hlen);
             c->mss = (peer_mss > 0 && peer_mss < TCP_MSS_MAX) ? peer_mss : TCP_MSS_DEFAULT;
+            if (c->mss > vpn_mss(src_ip)) c->mss = vpn_mss(src_ip);          /* SOMA_371_VPN */
             c->rcv_nxt = seq + 1; c->snd_una = ack; c->snd_wnd = rd16(tcp + 14); c->state = TCP_ESTABLISHED;
             conn_emit(c, TCP_ACK, c->snd_nxt, 0, 0, 0);
         }

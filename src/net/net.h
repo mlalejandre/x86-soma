@@ -34,5 +34,8 @@ int arp_format_cache(char *out, uint32_t max);
 /* Prueba de la capa Ethernet/ARP. */
 void net_run_arp_test(void);
 
+/* SOMA_370_SSH: pregunta por ARP a toda la red local (una /24 como mucho) y devuelve cuantos equipos contestaron en ms */
+int arp_barrido(uint8_t ips[][4], int max, uint32_t ms);
+
 const char *net_describe(void);          /* SOMA_162: IP y tarjeta, para la portada */
 #endif

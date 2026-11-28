@@ -78,15 +78,19 @@ void xhci_build_addr_input(uint8_t *ctx, int csz64, uint8_t speed, uint8_t root_
 
 int xhci_parse_config(const uint8_t *d, uint32_t len, struct usb_if_info *out, int max)
 {
-    int n = 0; uint32_t i = 0;
+    int n = 0, salta = 0; uint32_t i = 0;
     if (len < 4 || d[1] != 2) return 0;                              /* debe empezar por un descriptor de configuracion */
     while (i + 2 <= len) {
         uint32_t l = d[i];
         if (l < 2 || i + l > len) break;                             /* longitud imposible: se corta aqui */
+        if (d[i + 1] == 4 && l >= 9) salta = d[i + 3] != 0 || n >= max;   /* SOMA_383_DUALSENSE: los ajustes alternativos (audio, video) no ocupan sitio */
+        if (salta) { i += l; continue; }
         if (d[i + 1] == 4 && l >= 9 && n < max) {                    /* interfaz */
             struct usb_if_info *f = &out[n++];
-            f->num = d[i + 2]; f->alt = d[i + 3]; f->n_ep = 0; f->cls = d[i + 5]; f->sub = d[i + 6]; f->proto = d[i + 7];
+            f->num = d[i + 2]; f->alt = d[i + 3]; f->n_ep = 0; f->cls = d[i + 5]; f->sub = d[i + 6]; f->proto = d[i + 7]; f->hid_len = 0;
             for (int k = 0; k < 4; k++) { f->ep[k].addr = f->ep[k].attr = f->ep[k].interval = 0; f->ep[k].mps = 0; }
+        } else if (d[i + 1] == 0x21 && l >= 9 && n > 0 && d[i + 6] == 0x22) {   /* SOMA_382_MANDOS: descriptor HID: longitud del de informe */
+            out[n - 1].hid_len = (uint16_t)(d[i + 7] | (d[i + 8] << 8));
         } else if (d[i + 1] == 5 && l >= 7 && n > 0) {               /* extremo: pertenece a la ultima interfaz */
             struct usb_if_info *f = &out[n - 1];
             if (f->n_ep < 4) {

@@ -4,9 +4,11 @@
 static char g_clip[TC_CLIP_MAX + 1];
 static int g_clip_n;
 
-extern int clip_set_text(const char *, uint32_t) __attribute__((weak));
-extern const char *clip_text(uint32_t *) __attribute__((weak));
-extern uint32_t clip_seq(void) __attribute__((weak));
+/* SOMA_377_GITHUB: definiciones debiles (sin portapapeles no hacen nada; clipboard.c pone las buenas). Antes eran referencias
+ * debiles sin definir, que en macOS no enlazan en la prueba del anfitrion. */
+__attribute__((weak)) int clip_set_text(const char *t, uint32_t n) { (void)t; (void)n; return -1; }
+__attribute__((weak)) const char *clip_text(uint32_t *n) { if (n) *n = 0; return 0; }
+__attribute__((weak)) uint32_t clip_seq(void) { return 0; }
 static uint32_t g_seen;
 
 void tc_clip_set(const char *s, int n)
@@ -16,11 +18,11 @@ void tc_clip_set(const char *s, int n)
     for (int i = 0; i < n; ++i) g_clip[i] = s[i];
     g_clip[n] = 0; g_clip_n = n;
     /* SOMA_PARCHE_PORTAPAPELES: compartir con el portapapeles global */
-    if (clip_set_text && n > 0) { clip_set_text(g_clip, (uint32_t)n); g_seen = clip_seq(); }
+    if (n > 0) { clip_set_text(g_clip, (uint32_t)n); g_seen = clip_seq(); }
 }
 const char *tc_clip_get(int *n)
 {
-    if (clip_seq && clip_text && clip_seq() != g_seen) {      /* algo se copio en otra aplicacion */
+    if (clip_seq() != g_seen) {      /* algo se copio en otra aplicacion */
         uint32_t m = 0; const char *t = clip_text(&m); g_seen = clip_seq();
         if (t && m) { if (m > TC_CLIP_MAX) m = TC_CLIP_MAX; for (uint32_t i = 0; i < m; ++i) g_clip[i] = t[i]; g_clip[m] = 0; g_clip_n = (int)m; }
     }

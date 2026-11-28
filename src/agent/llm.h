@@ -50,6 +50,10 @@ int  llm_vision_unsupported(void);
 struct llm_msg;
 int  llm_chat_hist(const char *system, const struct llm_msg *msgs, int nmsg, const struct llm_img *img, int nimg, int max_tokens,
                    char *reply_out, uint32_t reply_max, uint32_t timeout_ms, const volatile int *cancel);
+/* SOMA_364_CHAT_VIVO: las llm_chat_hist del hilo que llama van rellenando v con la respuesta y el razonamiento mientras llegan
+ * (0 = dejar de hacerlo). Al acabar, el texto de la respuesta queda sin <think>...</think>; el razonamiento, en v->pen. */
+struct llm_vivo;
+void llm_vivo_pon(struct llm_vivo *v);
 /* SOMA_251_RUTAS: quien hace la proxima llamada (para /agent/traza.txt: tiempo, tamanos y tokens de cada llamada) */
 void llm_trace_tag(const char *tag);
 

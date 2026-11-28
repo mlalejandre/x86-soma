@@ -422,7 +422,8 @@ static const char *const LCM_VACIAS[] = { "de", "del", "la", "el", "los", "las",
 static const char *const LCM_APPS[] = { "navegador", "internet", "browser", "web", "chrome", "firefox", "terminal", "consola", "shell", "archivos", "explorador", "carpetas",
     "ficheros", "imagen", "visor", "foto", "notas", "bloc", "editor", "notepad", "codigo", "studio", "coder", "programador", "memoria", "agentes", "maquetador", "latex", "paint",
     "dibujo", "pintar", "media", "reproductor", "video", "musica", "pelicula", "ajustes", "configuracion", "preferencias", "pdf", "lector", "monitor", "rendimiento", "grabadora",
-    "microfono", "camara", "webcam", "captura", "youtube", "chat", "agente", "programa", "app", 0 };
+    "microfono", "camara", "webcam", "captura", "youtube", "chat", "agente", "programa", "app",
+    "calculadora", "vpn", "ssh", "megadrive", "mega drive", "sega", "hoja", "excel", "procesador", "word", "noticias", "calendario", "correo", 0 };   /* SOMA_375_ORBE_APPS */
 /* cortesias del final, de la mas larga a la mas corta */
 static const char *const LCM_CORTESIA[] = { "si no es molestia", "de una vez", "por favor", "muchas gracias", "ahora mismo", "si puedes", "cuando puedas", "porfa", "xfa", "plis",
     "gracias", "ya", "ahora", "anda", "venga", "rapido", "porfavor", 0 };

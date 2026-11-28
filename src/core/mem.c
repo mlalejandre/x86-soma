@@ -35,7 +35,7 @@
 #define KHEAP_FRAME()      pmm_alloc_frame_high()
 #else
 #include "platform.h"
-#define KHEAP_START        SOMA_HEAP_START /* PARCHE 060: por plataforma (QEMU virt: 0x41000000; Pi 5: 0x18000000) */
+#define KHEAP_START        SOMA_HEAP_START /* PARCHE 060: por plataforma (QEMU virt: 0x42000000 desde SOMA_374; Pi 5: 0x18000000) */
 #endif
 #endif
 #ifndef KHEAP_FRAME

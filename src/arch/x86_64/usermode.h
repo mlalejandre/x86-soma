@@ -144,7 +144,9 @@ int  usermode_exec_region(const char *name, const void *img, size_t len, uint32_
  * El reloj puede quitar la CPU a un proceso SOLO mientras esta en ring 3 (el kernel sigue siendo cooperativo). */
 int     usermode_spawn(const char *name, const void *code, size_t len, uint32_t max_ms);   /* >=0: indice; <0 error */
 int64_t usermode_wait(int idx);
-int64_t usermode_wait_cancel(int idx, const volatile int *cancel);   /* SOMA_317_DESCARGAS_AISLADAS: *cancel = 1 lo para */
+int64_t usermode_wait_cancel(int idx, const volatile int *cancel);
+/* SOMA_364_CHAT_VIVO: como usermode_wait_cancel, llamando a cb(arg) cada ~30 ms mientras el proceso vive (cb puede ser 0) */
+int64_t usermode_wait_cancel_cb(int idx, const volatile int *cancel, void (*cb)(void *), void *arg);   /* SOMA_317_DESCARGAS_AISLADAS: *cancel = 1 lo para */
 
 /* SOMA_PARCHE_016_EXEC: carga un ejecutable ELF64 estatico (validado por elf_parse) como proceso nuevo.
  * Devuelve el indice o <0; *err recibe el codigo ELF_E_* si el archivo no es valido. */

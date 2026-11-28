@@ -26,6 +26,7 @@ const char *chat_url(void);
 const char *chat_path(void);
 /* desde el agente (cualquier hilo): fases del trabajo y ordenes; desde el bucle de la GUI: fin del turno del agente */
 void chat_fase(const char *que);
+void chat_pensamiento(const char *pensamiento);   /* SOMA_364_CHAT_VIVO: lo que piensa el agente en cada paso (el clic en "pensando" lo ensena) */
 void chat_fase_orden(const char *linea);
 int  chat_agente_fin(const char *respuesta);   /* 1 = el turno era del chat */
 #endif

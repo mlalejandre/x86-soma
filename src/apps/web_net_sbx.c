@@ -26,7 +26,38 @@ static void cpy(char *d, uint32_t max, const uint8_t *s, uint32_t avail)
     d[i] = 0;
 }
 
-int wn_fetch_isolated(const struct wn_req *rq, struct wn_resp *rs)
+/* SOMA_364_CHAT_VIVO: lo que va llegando de una respuesta en streaming, copiado del monton del proceso netsvc */
+struct wn_vivo_st { void (*cb)(const char *raw, uint32_t n, void *a); void *a; char *raw; uint32_t cap, got; };
+static void vivo_prog(struct sbx_call *c, void *arg)
+{
+    struct wn_vivo_st *v = (struct wn_vivo_st *)arg;
+    uint64_t va; uint32_t len;
+    if (sbx_progreso(c, &va, &len) != 0) return;
+    if (len < v->got) v->got = 0;                                 /* empezo otra vez (redireccion o reintento) */
+    if (len == v->got) return;
+    if (len > (4u << 20)) return;                                 /* respuestas enormes: solo al final */
+    if (len + 1 > v->cap) {
+        uint32_t nc = v->cap ? v->cap : 16384; while (nc < len + 1) nc *= 2;
+        char *nb = (char *)kmalloc(nc); if (!nb) return;
+        if (v->raw) { memcpy(nb, v->raw, v->got); kfree(v->raw); }
+        v->raw = nb; v->cap = nc;
+    }
+    if (sbx_lee_monton(c, va + v->got, v->raw + v->got, len - v->got) != 0) return;
+    uint64_t va2; uint32_t len2;                                  /* el proceso no corre mientras se copia, pero por si acaso */
+    if (sbx_progreso(c, &va2, &len2) != 0 || va2 != va || len2 < len) return;
+    v->got = len; v->raw[len] = 0;
+    v->cb(v->raw, v->got, v->a);
+}
+static int fetch_iso(const struct wn_req *rq, struct wn_resp *rs, struct wn_vivo_st *viv);
+int wn_fetch_isolated(const struct wn_req *rq, struct wn_resp *rs) { return fetch_iso(rq, rs, 0); }
+int wn_fetch_isolated_vivo(const struct wn_req *rq, struct wn_resp *rs, void (*cb)(const char *raw, uint32_t n, void *a), void *a)
+{
+    struct wn_vivo_st v = { cb, a, 0, 0, 0 };
+    int r = fetch_iso(rq, rs, cb ? &v : 0);
+    if (v.raw) kfree(v.raw);
+    return r;
+}
+static int fetch_iso(const struct wn_req *rq, struct wn_resp *rs, struct wn_vivo_st *viv)
 {
     uint8_t *z = (uint8_t *)rs; for (uint32_t i = 0; i < sizeof *rs; ++i) z[i] = 0;
     uint32_t ul = sl(rq->url), ml = sl(rq->method), cl = sl(rq->ctype), bl = rq->body ? rq->body_len : 0, al = sl(rq->accept), hl = sl(rq->extra_headers);
@@ -54,7 +85,8 @@ int wn_fetch_isolated(const struct wn_req *rq, struct wn_resp *rs)
     q->timeout_ms = rq->timeout_ms ? rq->timeout_ms : 15000; if (q->timeout_ms > 600000) q->timeout_ms = 600000;   /* SOMA_327: hasta 10 min (un modelo local tarda en responder) */
     q->max_body = rq->max_body ? rq->max_body : (32u << 20); if (q->max_body > (128u << 20)) q->max_body = 128u << 20;
     q->flags = (rq->want_binary ? 1u : 0u) | (rq->no_redirect ? 2u : 0u) | (rq->via_gateway ? 4u : 0u)
-             | (rq->direct ? SBX_NET_F_DIRECT : 0u) | (wn_https_directo() ? SBX_NET_F_REAL : 0u) | (tls13_verify ? SBX_NET_F_VERIFICA : 0u);
+             | (rq->direct ? SBX_NET_F_DIRECT : 0u) | (wn_https_directo() ? SBX_NET_F_REAL : 0u) | (tls13_verify ? SBX_NET_F_VERIFICA : 0u)
+             | (viv || rq->stream ? SBX_NET_F_STREAM : 0u);   /* SOMA_364_CHAT_VIVO */
     uint8_t *p = (uint8_t *)(q + 1);
     for (uint32_t i = 0; i < ul; ++i) *p++ = (uint8_t)rq->url[i];
     for (uint32_t i = 0; i < ml; ++i) *p++ = (uint8_t)rq->method[i];
@@ -66,7 +98,8 @@ int wn_fetch_isolated(const struct wn_req *rq, struct wn_resp *rs)
     for (uint32_t i = 0; i < hl; ++i) *p++ = (uint8_t)rq->extra_headers[i];      /* SOMA_325_LLM_AISLADO */
     sbx_prepare(c, SBX_NET_FETCH, buf, n, SBX_HEAP_MAX);
     const uint32_t caps = USER_SYS_NET_MASK | (1u << SYS_SLEEP) | (1u << SYS_UPTIME_MS);          /* lo mismo que el servicio netsvc */
-    int r = sbx_run_caps_cancel(c, _binary_netsvc_elf_start, (size_t)(_binary_netsvc_elf_end - _binary_netsvc_elf_start), q->timeout_ms * 3u + 5000u, caps, rq->cancel), ret = -1;
+    int r = viv ? sbx_run_caps_prog(c, _binary_netsvc_elf_start, (size_t)(_binary_netsvc_elf_end - _binary_netsvc_elf_start), q->timeout_ms * 3u + 5000u, caps, rq->cancel, vivo_prog, viv)
+                : sbx_run_caps_cancel(c, _binary_netsvc_elf_start, (size_t)(_binary_netsvc_elf_end - _binary_netsvc_elf_start), q->timeout_ms * 3u + 5000u, caps, rq->cancel), ret = -1;
     if (rq->cancel && *rq->cancel) {                                   /* SOMA_317: cancelada (aunque llegara a terminar) */
         sbx_release(c); kfree(c); borra_y_libera(buf, n);
         cpy(rs->err, sizeof rs->err, (const uint8_t *)"cancelada", 64);
@@ -114,5 +147,6 @@ int wn_http_simple(const char *url, const char *body, char *buf, uint32_t cap, s
 }
 #else   /* SOMA_316_RED_AISLADA: aarch64 (sin EL0) y pruebas del anfitrion: el cliente de siempre */
 int wn_fetch_isolated(const struct wn_req *rq, struct wn_resp *rs) { return wn_fetch(rq, rs); }
+int wn_fetch_isolated_vivo(const struct wn_req *rq, struct wn_resp *rs, void (*cb)(const char *raw, uint32_t n, void *a), void *a) { (void)cb; (void)a; return wn_fetch(rq, rs); }   /* SOMA_364 */
 void wn_free_isolated(struct wn_resp *rs) { wn_free(rs); }
 #endif

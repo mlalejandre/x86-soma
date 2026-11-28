@@ -21,7 +21,11 @@ struct wn_req {
     /* SOMA_195 (cliente del LLM): cabeceras propias ("Nombre: valor\r\n...", p. ej. la clave de una API) y https SIEMPRE con el TLS propio
      * y certificado verificado, tambien en QEMU. Las cabeceras propias nunca se envian a la pasarela del anfitrion. */
     const char *extra_headers; int direct;
+    int stream;                                           /* SOMA_364_CHAT_VIVO: respuesta en streaming (SSE): sin compresion */
 };
+/* SOMA_364_CHAT_VIVO: si no es 0, se llama mientras llega una respuesta con lo recibido hasta ahora (cabeceras + cuerpo en bruto):
+ * fase 0 justo ANTES de anadir bytes (el bufer puede moverse) y fase 1 despues, con el bufer y su longitud. */
+extern void (*wn_prog_hook)(const char *raw, uint32_t len, int fase);
 struct wn_resp {
     int status; char *body; uint32_t len;
     char ctype[96]; char charset[24]; char final_url[WN_URL_MAX]; int redirects; int via_gateway;
@@ -41,6 +45,8 @@ int  wn_fetch(const struct wn_req *rq, struct wn_resp *rs);                  /* 
 int32_t wn_cache_secs(const char *hdrs, uint32_t len, int status);
 /* PARCHE 142: lo mismo pero en el servicio aislado netsvc (x86_64; src/apps/web_net_sbx.c). Lo usa el kernel. */
 int  wn_fetch_isolated(const struct wn_req *rq, struct wn_resp *rs);
+/* SOMA_364_CHAT_VIVO: igual, en streaming: cb(raw, n, a) con lo recibido hasta ahora (cabeceras + cuerpo en bruto) cada ~30 ms */
+int  wn_fetch_isolated_vivo(const struct wn_req *rq, struct wn_resp *rs, void (*cb)(const char *raw, uint32_t n, void *a), void *a);
 void wn_free_isolated(struct wn_resp *rs);
 /* SOMA_327_RED_FUERA (solo x86_64): GET (body = 0) o POST JSON por netsvc, con el contrato de http_get / http_post_json */
 struct http_response;

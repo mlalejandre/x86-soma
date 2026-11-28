@@ -2,3 +2,5 @@
 #include "netif.h"
 const struct netif_ops *netif_active(void) { return 0; }
 int netif_count(void) { return 0; }
+
+#include "stubs_vpn_off.c"   /* SOMA_371_VPN */

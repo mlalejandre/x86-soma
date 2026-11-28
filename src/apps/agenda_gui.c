@@ -10,6 +10,10 @@
 #if defined(__x86_64__)
 #include "voz_sys.h"
 #endif
+#include "thread.h"         /* SOMA_366_AGENDA_IA (SOMA_374: tambien en aarch64) */
+/* SOMA_366_AGENDA_IA: la frase la entiende el modelo en un hilo aparte (puede tardar unos segundos); la ventana no espera */
+static volatile int g_ia; static char g_ia_in[170], g_ia_res[300]; static volatile int g_ia_id;
+static void ia_hilo(void *a) { (void)a; g_ia_id = agenda_anade_texto_ia(g_ia_in, g_ia_res, sizeof g_ia_res); g_ia = 2; }
 
 #define KC_WIN  0x000C111B
 #define KC_BAR  0x00131A27
@@ -172,6 +176,10 @@ void agenda_gui_handle_key(char ch)
     int c = (uint8_t)ch; g_ver++;
     if (c == 10 || c == 13) {
         if (!g_nin) return;
+        if (g_ia == 1) { cpy(g_msg, "Espera: a\303\272n estoy entendiendo la anterior\342\200\246", sizeof g_msg); return; }
+        cpy(g_ia_in, g_in, sizeof g_ia_in); g_ia = 1;                  /* SOMA_366_AGENDA_IA */
+        if (thread_create("agenda-ia", ia_hilo, 0)) { cpy(g_msg, "Entendiendo la frase\342\200\246", sizeof g_msg); g_nin = 0; g_in[0] = 0; return; }
+        g_ia = 0;
         char r[300]; int id = agenda_anade_texto(g_in, r, sizeof r);
         if (id > 0) { cpy(g_msg, r, sizeof g_msg); g_nin = 0; g_in[0] = 0; g_sel_ev = -1; }
         else cpy(g_msg, id == -2 ? "La agenda est\303\241 llena." : id == -3 ? "No se pudo guardar." : "No entiendo cu\303\241ndo es: di el d\303\255a o la hora.", sizeof g_msg);
@@ -188,6 +196,13 @@ void agenda_gui_handle_key(char ch)
 /* ---- avisos activos: se llaman desde el bucle de la GUI aunque la ventana este cerrada */
 int agenda_gui_aviso(void)
 {
+    if (g_ia == 2) {                                                     /* SOMA_366: el modelo ya contesto */
+        int id = g_ia_id; g_ia = 0;
+        if (id > 0) { cpy(g_msg, g_ia_res, sizeof g_msg); g_sel_ev = id; }
+        else { cpy(g_msg, id == -2 ? "La agenda est\303\241 llena." : id == -3 ? "No se pudo guardar." : "No entiendo cu\303\241ndo es: di el d\303\255a o la hora.", sizeof g_msg);
+               if (!g_nin) { cpy(g_in, g_ia_in, sizeof g_in); g_nin = (int)sl(g_in); } }
+        g_ver++; return 1;
+    }
     char t[260]; if (!agenda_tick(t, sizeof t)) return 0;
     struct agenda_conf c; agenda_conf_get(&c);
     if (c.visual) clip_toast_ms(t, 9000);

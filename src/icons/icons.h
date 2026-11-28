@@ -42,7 +42,12 @@ enum soma_icon_id {
     ICON_NOTICIAS = 22,    /* SOMA_337_NOTICIAS: periodico (vectorial) */
     ICON_CONTACTOS = 23,   /* SOMA_357_CONTACTOS: ficha con una persona (vectorial) */
     ICON_HOJA = 24,        /* SOMA_359_HOJA_VENTANA: hoja de calculo (vectorial) */
-    ICON_COUNT = 25
+    ICON_DOCUMENTO = 25,   /* SOMA_368_DOCUMENTOS: procesador de textos (vectorial) */
+    ICON_SSH = 26,         /* SOMA_370_SSH: terminal SSH (vectorial) */
+    ICON_VPN = 27,         /* SOMA_371_VPN: escudo con candado (vectorial) */
+    ICON_MEGADRIVE = 28,   /* SOMA_372_MEGADRIVE: mando (vectorial) */
+    ICON_CALCULADORA = 29, /* SOMA_373_MATEMATICO: calculadora (vectorial) */
+    ICON_COUNT = 30
 };
 
 static inline const uint8_t (*icon_get_data(int id))[16]

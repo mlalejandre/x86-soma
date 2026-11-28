@@ -139,3 +139,5 @@ int main(void)
     printf("test_arp_191: %d comprobaciones, %d fallos\n", checks, fails);
     return fails ? 1 : 0;
 }
+
+#include "stubs_vpn_off.c"   /* SOMA_371_VPN */

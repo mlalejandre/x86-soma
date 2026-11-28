@@ -13,6 +13,9 @@
 #include "hora.h"
 #include "zona.h"
 #include "agenda_core.h"
+#include "thread.h"        /* SOMA_367_NOTICIAS_ORBE: miniaturas */
+#include "web_net.h"
+#include "web_img.h"
 
 #define C_WIN   0x000C111B
 #define C_CARD  0x00111827
@@ -173,9 +176,62 @@ void noticias_gui_init(void)
     if (g_cat < 0 || !(g_c.cats & (1u << g_cat))) elige(primera_cat());
     else noticias_carga(g_cat, 0);
 }
-uint32_t noticias_gui_version(void) { return g_ver + noticias_version() * 7u; }
+/* ---------------------------------------------------------------- SOMA_367_NOTICIAS_ORBE: miniaturas de los titulares que traen imagen.
+ * Lo primero es el texto: solo se piden cuando los titulares estan cargados y no se esta haciendo el resumen. Se descargan por netsvc y
+ * se decodifican en imgdec (ring 3), en un hilo aparte, de una en una. */
+#define MINI_N 24
+#define MINI_W 96
+#define MINI_H 72
+struct mini { char url[NT_URL]; struct wimg im; volatile int estado; };     /* 0 libre, 1 pedida, 2 lista, 3 fallo */
+static struct mini g_mini[MINI_N]; static volatile int g_mini_hilo; static volatile uint32_t g_mini_ver;
+static void mini_hilo(void *a)
+{
+    (void)a;
+    for (int vacio = 0; vacio < 50; ) {
+        int hecho = 0;
+        for (int i = 0; i < MINI_N; i++) {
+            if (g_mini[i].estado != 1) continue;
+            hecho = 1;
+            static struct wn_resp rs; struct wn_req rq; memset(&rq, 0, sizeof rq); memset(&rs, 0, sizeof rs);
+            rq.url = g_mini[i].url; rq.accept = "image/*"; rq.timeout_ms = 8000; rq.max_body = 4u << 20; rq.direct = 1; rq.want_binary = 1;
+            struct wimg im; memset(&im, 0, sizeof im); int ok = 0;
+            if (wn_fetch_isolated(&rq, &rs) == 0 && rs.status == 200 && rs.body && rs.len) ok = wi_decode_fit((const uint8_t *)rs.body, rs.len, &im, MINI_W, MINI_H) == 0 && im.px && im.w > 0 && im.h > 0;
+            wn_free_isolated(&rs);
+            if (ok) { g_mini[i].im = im; g_mini[i].estado = 2; } else { if (im.px) wi_free(&im); g_mini[i].estado = 3; }
+            g_mini_ver++;
+        }
+        if (!hecho) { vacio++; thread_sleep(200); } else vacio = 0;
+    }
+    g_mini_hilo = 0;
+}
+static int s_cmp_(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return (unsigned char)*a - (unsigned char)*b; }
+static const struct mini *mini_de(const char *url)
+{
+    if (!url || !url[0]) return 0;
+    for (int i = 0; i < MINI_N; i++) if (g_mini[i].estado && !s_cmp_(g_mini[i].url, url)) return &g_mini[i];
+    return 0;
+}
+static void mini_pide(const char *url)
+{
+    if (!url || !url[0] || mini_de(url)) return;
+    int k = -1;
+    for (int i = 0; i < MINI_N && k < 0; i++) if (!g_mini[i].estado) k = i;
+    if (k < 0) for (int i = 0; i < MINI_N && k < 0; i++) if (g_mini[i].estado == 2 || g_mini[i].estado == 3) k = i;   /* se recicla la mas vieja */
+    if (k < 0) return;
+    if (g_mini[k].estado == 2 && g_mini[k].im.px) wi_free(&g_mini[k].im);
+    s_cpy(g_mini[k].url, url, sizeof g_mini[k].url); memset(&g_mini[k].im, 0, sizeof g_mini[k].im); g_mini[k].estado = 1;
+    if (!__atomic_exchange_n(&g_mini_hilo, 1, __ATOMIC_ACQ_REL) && !thread_create("noticias-img", mini_hilo, 0)) g_mini_hilo = 0;
+}
+static void minis_categoria(void)
+{
+    struct nt_vista v; noticias_vista(g_cat, &v);
+    if (v.estado != NTE_BIEN || v.res_estado == NTE_CARGANDO) return;            /* primero el texto y el resumen */
+    for (int i = 0, pedidas = 0; i < v.n && pedidas < 12; i++) { struct nt_item x; if (!noticias_item(g_cat, i, &x)) break; if (x.img[0]) { mini_pide(x.img); pedidas++; } }
+}
+uint32_t noticias_gui_version(void) { return g_ver + noticias_version() * 7u + g_mini_ver * 13u; }
 int noticias_gui_tick(void)
 {
+    {   static uint64_t t_min; uint64_t t0 = timer_get_uptime_ms(); if (t0 - t_min > 700) { t_min = t0; minis_categoria(); } }   /* SOMA_367 */
     uint32_t v = noticias_version(); uint64_t t = timer_get_uptime_ms();
     if (v != g_visto) { g_visto = v; g_ver++; return 1; }
     if (t - g_t_reloj > 30000u) { g_t_reloj = t; g_ver++; return 1; }   /* "hace 5 min" al dia */
@@ -232,6 +288,12 @@ static void pinta_lista(const struct lay *L)
         char n[8]; n[0] = 0; s_num(n, sizeof n, i + 1);
         tx(L->lx + 14, y + 6, 22, n, 11, C_FAINT, 1);
         int tx0 = L->lx + 40, tw0 = L->lw - 56;
+        {   const struct mini *mi = mini_de(x.img);                          /* SOMA_367: la miniatura, a la derecha */
+            if (mi && mi->estado == 2) {
+                int mw = mi->im.w, mh = mi->im.h, mx = L->lx + L->lw - 16 - MINI_W + (MINI_W - mw) / 2, my = y + (L->item_h - 6 - mh) / 2;
+                fb_blit(mx, my, mi->im.px, mw, mh, mw);
+                tw0 -= MINI_W + 12;
+            } else if (x.img[0]) tw0 -= MINI_W + 12; }
         lineas(tx0, y + 4, 21, x.tit, 14, 1, C_TXT, tw0, 2);
         char m[120]; m[0] = 0; s_cat(m, x.fuente, sizeof m);
         char h[24]; nt_hace(ya, x.t, h, sizeof h);

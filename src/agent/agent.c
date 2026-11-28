@@ -12,6 +12,7 @@
 #include "coder_core.h"  /* SOMA_266_AVISO: en que lenguaje se va a programar (para el aviso) */
 #include "prog_voz.h"    /* SOMA_290_VOZ_CODIGO */
 #include "paint.h"       /* SOMA_292_PAINT_IA */
+#include "matematico.h"  /* SOMA_373_MATEMATICO */
 #include "paint_svg.h"
 #include "thread.h"
 #include "lcm_ordenes.inc"   /* SOMA_253_LCM: traductor del LCM (solo enteros) */
@@ -105,6 +106,14 @@ static const struct agent_profile AGENT_REGISTRY[] = {
         "modelo la tiene) y los exporta a PDF. Las misiones de documentos las resuelve el modulo docagent; si te llega una aqui, responde solo con el documento completo.",
         "/agent/maquetador.txt",
         "/agent/maquetador_stm.txt"
+    },
+    {
+        "matematico",                                                     /* SOMA_373_MATEMATICO */
+        "EL MATEMATICO - MOTOR MATEMATICO EXACTO",
+        "Eres el Matematico de SOMA. Resuelves problemas de matematicas sin calcular nunca de memoria: cada operacion la hace el motor "
+        "exacto del sistema (calc), el mismo de la hoja de calculo y la calculadora; tu planteas el problema y razonas con sus resultados.",
+        "/agent/matematico.txt",
+        "/agent/matematico_stm.txt"
     }
 };
 
@@ -327,6 +336,7 @@ static void inject_agent_memory(const struct agent_profile *agent, char *dst, ui
     if (g_chat_sinmem) { }                                                   /* SOMA_285_CHAT: el usuario apago la memoria en esta conversacion */
     else if (!memoria_activa()) stm_load_into_prompt(agent, dst, max, pos);  /* SOMA_277_MEMORIA: con la memoria nueva, esto lo pone memoria_contexto */
     else memoria_contexto(mission, dst, max, pos);
+    { extern void oficina_contexto(const char *m, char *d, uint32_t mx, uint32_t *ps); oficina_contexto(mission, dst, max, pos); }   /* SOMA_369_OFICINA: el documento y el libro abiertos y sus ordenes, con o sin memoria */
 }
 
 /* ====================================================================
@@ -1985,6 +1995,65 @@ static void agent_run_core(const char *agent_name, const char *mission)
             return;
         }
     }
+    /* SOMA_367_NOTICIAS_ORBE: "noticias locales", "que ha pasado hoy en Espana", "noticias tecnologicas": las da la aplicacion Noticias
+     * (sus canales, su resumen con IA citando cada titular), no una busqueda general */
+    if (str_eq_ci(requested_agent, "soma") && delegation_depth == 0 && *mission) {
+        extern int nt_intencion(const char *peticion, int *cat, char *lugar, uint32_t lcap);
+        extern int noticias_responde(int cat, const char *lugar, char *o, uint32_t cap);
+        int ncat; char nlugar[64];
+        if (nt_intencion(mission, &ncat, nlugar, sizeof nlugar)) {
+            agent_aviso(LCM_AV_AGENTE, mission);
+            kprint("\n\033[1;36m[NOTICIAS] Lo miro en la aplicacion Noticias y te lo resumo.\033[0m\n");
+            { extern void chat_fase(const char *que); chat_fase("noticias"); }
+            agent_last_response[0] = '\0';
+            int ok = noticias_responde(ncat, nlugar, agent_last_response, sizeof agent_last_response);
+            mayordomo_store_reply(agent_last_response, 1);
+            agent_aviso_fin(ok);
+            return;
+        }
+    }
+    /* SOMA_369_OFICINA: "escribe una carta ... en Word", "hazme una hoja de calculo con ...", "corrige el documento": el Procesador de textos
+     * y la Hoja de calculo (el modelo redacta o da la tabla; queda guardado en Documentos y abierto en su ventana) */
+    if (str_eq_ci(requested_agent, "soma") && delegation_depth == 0 && *mission) {
+        extern int doc_actual(void);
+        extern int oficina_texto(const char *m, char *o, uint32_t c), oficina_hoja(const char *m, char *o, uint32_t c), oficina_edita(const char *m, char *o, uint32_t c);
+        int of = ar_oficina(mission);
+        if (of == AR_OF_EDITA && doc_actual() < 0) of = 0;
+        if (of) {
+            const char *av = of == AR_OF_TEXTO ? "Lo redacto con la IA y te lo dejo en el Procesador de textos." : of == AR_OF_HOJA ? "Preparo la tabla con la IA y te la dejo en la Hoja de c\303\241lculo." : "Lo hago con la IA sobre el documento abierto.";
+            agent_aviso(LCM_AV_DOCUMENTO, mission);
+            kprint("\n\033[1;36m[OFICINA] "); kprint(av); kprint("\033[0m\n");
+            gui_fase("escribir"); gui_aviso(av);
+            agent_last_response[0] = '\0';
+            int r = of == AR_OF_TEXTO ? oficina_texto(mission, agent_last_response, sizeof agent_last_response)
+                  : of == AR_OF_HOJA ? oficina_hoja(mission, agent_last_response, sizeof agent_last_response)
+                  : oficina_edita(mission, agent_last_response, sizeof agent_last_response);
+            mayordomo_store_reply(agent_last_response, 1);
+            agent_aviso_fin(r == 0);
+            return;
+        }
+    }
+    /* SOMA_373_MATEMATICO: las matematicas las hace el motor exacto. Un calculo directo ("cuanto es 2+2", "integral de x^2 entre 0 y 3")
+     * no pasa por el modelo; un problema con enunciado lo plantea el modelo pidiendo cada operacion al motor (agente "el matematico"). */
+    if (str_eq_ci(requested_agent, "matematico") || (str_eq_ci(requested_agent, "soma") && delegation_depth == 0 && *mission && matematico_should_handle(mission))) {
+        while (*mission == ' ') mission++;
+        if (*mission) {
+            gui_fase("matematico");
+            agent_last_response[0] = '\0';
+            if (matematico_directo(mission, agent_last_response, sizeof agent_last_response)) {   /* sin modelo: al momento */
+                kprint(agent_last_response); kprint("\n");
+                mayordomo_store_reply(agent_last_response, 1);
+                return;
+            }
+            agent_aviso(LCM_AV_AGENTE, mission);
+            kprint("\n\033[1;36m[MATEMATICO] El modelo plantea el problema; las cuentas las hace el motor matematico exacto de SOMA.\033[0m\n");
+            int ok = matematico_run(mission, agent_last_response, sizeof agent_last_response);
+            kprint(agent_last_response); kprint("\n");
+            mayordomo_store_reply(agent_last_response, 1);
+            agent_aviso_fin(ok);
+            return;
+        }
+    }
     /* SOMA_288_INVESTIGA: investigar en internet de verdad (varias busquedas, leer las paginas, informe con fuentes) */
     int inv_modo = (str_eq_ci(requested_agent, "soma") && delegation_depth == 0 && *mission) ? ar_investiga(mission) : 0;
     if (inv_modo) {
@@ -2158,6 +2227,7 @@ static void agent_run_core(const char *agent_name, const char *mission)
                             "  win.*                     Primitivas de ventanas y raton en .soma (create, clear, rect, text, present, mouse).\n" /*PL5_TOOL_WIN*/
                             "  search <consulta>         Busca informacion web en vivo (noticias, eventos, fechas, datos).\n"
                             "  investiga <pregunta>      Investiga en internet: varias busquedas, lee las paginas y devuelve un informe con fuentes [n].\n"   /* SOMA_288_INVESTIGA */
+                            "  calc <expresion>          Motor matematico EXACTO (2^100, 1/3+1/6, resuelve(x^2-2=0), deriva(f,x), integra(f,x,a,b), PAGO(...)).\n"   /* SOMA_373_MATEMATICO */
                             "  mem_search <termino>      Busca conceptos o palabras clave en el arbol de memoria /mem/.\n"
                             "  mem_tree                  Muestra el arbol general de memoria estructurada.\n"
                             "  mem_read <nodo>           Lee el contenido de una rama/nodo del arbol de memoria.\n"
@@ -2184,7 +2254,9 @@ static void agent_run_core(const char *agent_name, const char *mission)
                             "1) RUTA PREFERENTE PARA AGENTES: Si creas notas, informes o borradores generados por la IA, usa preferentemente '/workspace/' (ej. '/workspace/notas.txt' o '/workspace/informe.txt') salvo que el usuario pida otra ruta explicita.\n"
                             "2) ARCHIVOS DE USUARIO: Los documentos y notas personales del usuario se encuentran en '/mis_archivos/'.\n"
                             "3) Si la mision pide expresamente guardar el resultado en un archivo, SOMA guarda el texto de verdict por ti: no repitas el texto en un write.\n" /*PL7_SOMA_PROMPT SOMA_251_RUTAS*/
-                            "4) Solo emite action='final' cuando TODOS los objetivos de la mision esten completamente cumplidos en el hardware.\n";
+                            "4) Solo emite action='final' cuando TODOS los objetivos de la mision esten completamente cumplidos en el hardware.\n"
+                            "MATEMATICAS (SOMA_373): NUNCA calcules de memoria, ni siquiera 2+2: toda operacion se hace con la herramienta calc y en la "
+                            "respuesta solo van cifras que haya devuelto calc o que esten en la mision.\n";
         fb_puts(agent_prompt_buf, TP, &ap_len, p_ctx);
         /* SOMA_CODER_DYNAMIC_GATE_V3 */
         /* SOMA_CODER_CONTEXT_INJECTION: Inyectar el codigo actual del archivo al Coder */
@@ -2298,6 +2370,7 @@ static void agent_run_core(const char *agent_name, const char *mission)
 
         llm_json_get(agent_reply_buf, "action", act, sizeof(act));
         llm_json_get(agent_reply_buf, "thought", th, TR);
+        { extern void chat_pensamiento(const char *t); chat_pensamiento(th); }   /* SOMA_364_CHAT_VIVO: el chat lo ensena al pulsar "pensando" */
         llm_json_get(agent_reply_buf, "cmd", cmd_f, TR);
         llm_json_get(agent_reply_buf, "patch", patch_f, 8192);
         llm_json_get(agent_reply_buf, "verdict", verdict, TR);

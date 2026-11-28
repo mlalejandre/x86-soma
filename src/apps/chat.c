@@ -17,6 +17,7 @@
 #include "memoria.h"
 #include "llm.h"
 #include "llm_proto.h"
+#include "llm_vivo.h"      /* SOMA_364_CHAT_VIVO */
 #include "web_net.h"
 #include "web_img.h"
 #include "agenda.h"
@@ -231,7 +232,7 @@ static void orbe(int cx, int cy, int r, int fase)
 /* ---------------------------------------------------------------- zonas de clic */
 enum { A_NADA, A_FOCO, A_NUEVA, A_CONV, A_CONV_MENU, A_SIDE, A_MODO, A_MEMT, A_ENVIAR, A_PARAR, A_ADJ, A_ADJ_QUITA, A_COPIA_MSG, A_REGEN, A_VOZ, A_EDITA,
        A_ZONA, A_SUGIERE, A_ABAJO, A_TITULO, A_EXPORTA, A_M_REN, A_M_BORRA, A_M_FIJA, A_M_EXPORTA, A_OK, A_CANCELA, A_AR_ITEM, A_AR_SUBE, A_AR_DIR, A_REINTENTA,
-       A_CERRAR_MENU, A_EDIT_NO, A_VACIAR, A_SCROLLBAR, A_SSCROLL };
+       A_CERRAR_MENU, A_EDIT_NO, A_VACIAR, A_SCROLLBAR, A_SSCROLL, A_PENSAR, A_PEN_MSG };   /* SOMA_364: razonamiento */
 struct hit { int x, y, w, h, act; int32_t a, b; struct tfield *f; };
 #define NHIT 400
 static struct hit H[NHIT]; static int nH;
@@ -411,6 +412,7 @@ static int lay_mem(void)                                 /* la memoria de trabaj
     if (g_scr) kfree(g_scr);
     g_ops = 0; g_pool = 0; g_zs = 0; g_scr = 0; return 0;
 }
+static struct lay *lay_texto(struct lay *l, const char *txt, uint32_t n, int w);
 static struct lay *lay_msg(const struct cc_conv *c, uint32_t i, int w)
 {
     if (!lay_mem()) return 0;
@@ -423,17 +425,23 @@ static struct lay *lay_msg(const struct cc_conv *c, uint32_t i, int w)
     }
     struct lay *l = &g_lay[i]; const struct cc_msg *m = &c->m[i];
     if (l->txt == m->txt && l->n == m->n && l->w == w && (l->gen == g_img_gen || !l->nz)) return l;
+    return lay_texto(l, m->txt, m->n, w);
+}
+/* SOMA_364_CHAT_VIVO: maqueta un texto cualquiera (un mensaje, la respuesta que llega o un razonamiento) */
+static struct lay *lay_texto(struct lay *l, const char *txt, uint32_t n, int w)
+{
+    if (!lay_mem()) return 0;
     lay_libera(l);
     struct md_out o; o.ops = g_ops; o.cap = LOPS; o.pool = g_pool; o.poolcap = LPOOL; o.z = g_zs; o.zcap = LZON;
-    md_layout(m->txt, m->n, w, base_px(), &MET, &TEMA, &o, g_scr);
-    l->txt = m->txt; l->n = m->n; l->w = w; l->h = o.height; l->cw = o.width; l->gen = g_img_gen;
+    md_layout(txt, n, w, base_px(), &MET, &TEMA, &o, g_scr);
+    l->txt = txt; l->n = n; l->w = w; l->h = o.height; l->cw = o.width; l->gen = g_img_gen;
     if (o.nops) { l->ops = (struct md_op *)kmalloc((uint32_t)o.nops * sizeof(struct md_op)); if (l->ops) { mcpy(l->ops, g_ops, (uint32_t)o.nops * sizeof(struct md_op)); l->nops = o.nops; } }
     if (o.npool) { l->pool = (char *)kmalloc(o.npool); if (l->pool) mcpy(l->pool, g_pool, o.npool); else l->nops = 0; }
     if (o.nz) { l->z = (struct md_zone *)kmalloc((uint32_t)o.nz * sizeof(struct md_zone)); if (l->z) { mcpy(l->z, g_zs, (uint32_t)o.nz * sizeof(struct md_zone)); l->nz = o.nz; } }
     if (!l->ops) l->nops = 0;
     return l;
 }
-static void trunca(struct cc_conv *c, uint32_t desde) { cc_trunca(c, desde); if (c->id == g_lay_conv) lay_reset(); }
+static void trunca(struct cc_conv *c, uint32_t desde);
 static int g_hz_msg = -1, g_hz_zone = -1;
 /* SOMA_286_YOUTUBE: barras de desplazamiento que se arrastran (antes solo se pintaban, y pegadas al borde de la ventana, donde el
  * clic lo coge el redimensionado). Se agarra el tirador donde se pulsa; pulsar fuera de el lo centra ahi. */
@@ -505,6 +513,36 @@ static char *g_w_resp; static int g_w_ok; static char g_w_err[220];
 static char g_fase_txt[8][72]; static volatile int g_nfase; static volatile uint32_t g_fase_ver;
 static char g_ag_hist[6144];
 static uint32_t g_rev_conv; static int g_rev_idx = -1; static uint64_t g_rev_t0;   /* respuesta que se esta desvelando */
+/* SOMA_364_CHAT_VIVO: la respuesta y el razonamiento mientras llegan (los rellena llm_chat_hist en el hilo chat-llm, o el agente con
+ * chat_pensamiento). La ventana maqueta una copia como mucho cada ~90 ms. */
+#define VIVO_CAP (192u * 1024u)
+#define PEN_CAP  (48u * 1024u)
+#define PEN_VIS  260                                     /* alto maximo del razonamiento desplegado mientras llega */
+static struct llm_vivo g_vivo;
+static char *g_vtxt, *g_vpen;                            /* copias de la ventana */
+static uint32_t g_vver_lay = 0xFFFFFFFFu; static uint64_t g_vt_lay; static int g_vw_lay;
+static int g_ver_pen;                                    /* 1 = razonamiento desplegado (se recuerda entre turnos) */
+static int g_pen_msg = -1; static uint32_t g_pen_conv;   /* razonamiento desplegado de un mensaje ya respondido */
+static int vivo_prepara(void)
+{
+    if (!g_vivo.txt) { g_vivo.txt = (char *)kmalloc(VIVO_CAP); g_vtxt = (char *)kmalloc(VIVO_CAP); if (g_vivo.txt) g_vivo.cap = VIVO_CAP; }
+    if (!g_vivo.pen) { g_vivo.pen = (char *)kmalloc(PEN_CAP); g_vpen = (char *)kmalloc(PEN_CAP); if (g_vivo.pen) g_vivo.pcap = PEN_CAP; }
+    if (!g_vivo.txt || !g_vivo.pen || !g_vtxt || !g_vpen) return 0;
+    g_vivo.n = g_vivo.pn = 0; g_vivo.txt[0] = g_vivo.pen[0] = 0; g_vivo.vivo = 0; g_vivo.ver++;
+    return 1;
+}
+static int g_pm_idx_inval;
+static struct lay g_vlay, g_plao, g_pmlay; static uint32_t g_pm_conv; static int g_pm_idx = -1, g_pm_w;   /* SOMA_364 */
+static void trunca(struct cc_conv *c, uint32_t desde) { cc_trunca(c, desde); if (c->id == g_lay_conv) lay_reset(); g_pen_msg = -1; g_pm_idx_inval = 1; }
+void chat_pensamiento(const char *t)                     /* SOMA_364: el "thought" de cada paso del agente */
+{
+    if (g_turno != T_AGENTE || !t || !t[0] || !g_vivo.pen) return;
+    uint32_t n = g_vivo.pn;
+    const char *pre = n ? "\n\n" : "";
+    while (*pre && n + 1 < g_vivo.pcap) g_vivo.pen[n++] = *pre++;
+    for (const char *s = t; *s && n + 1 < g_vivo.pcap; s++) g_vivo.pen[n++] = *s;
+    g_vivo.pen[n] = 0; g_vivo.pn = n; g_vivo.ver++;
+}
 
 static const char SYS_CHAT[] =
     "Eres SOMA, la inteligencia artificial del sistema operativo SOMA. Conversas con el usuario en una aplicaci\303\263n de chat que muestra "
@@ -581,11 +619,13 @@ static void llm_una(void)                               /* una peticion del modo
         }
         llm_trace_tag("chat");
         {
+            if (g_vivo.txt && g_vivo.pen) llm_vivo_pon(&g_vivo);   /* SOMA_364_CHAT_VIVO: la respuesta en tiempo real */
             int r = llm_chat_hist(sys, g_w_msgs, g_w_nm, imgs, nimg, 0, g_w_resp, RESP_CAP, 600000, &g_w_cancel);
             if (r == -2 && nimg) {
                 r = llm_chat_hist(sys, g_w_msgs, g_w_nm, 0, 0, 0, g_w_resp, RESP_CAP - 200, 600000, &g_w_cancel);
                 if (r == 1) scat(g_w_resp, "\n\n> [!NOTE]\n> El modelo actual no admite im\303\241genes: he respondido sin verlas.", (int)RESP_CAP);
             }
+            llm_vivo_pon(0);
             if (r == 1) g_w_ok = 1;
             else if (g_w_cancel) scpy(g_w_err, "Respuesta detenida.", sizeof g_w_err);
             else { scpy(g_w_err, llm_last_error[0] ? llm_last_error : "El modelo de lenguaje no ha contestado.", sizeof g_w_err); }
@@ -621,6 +661,7 @@ static void turno_empieza(struct cc_conv *c)
     const struct cc_msg *q = &c->m[hasta - 1];
     g_turno_conv = c->id; g_turno_t0 = ms(); g_nfase = 0; g_fase_ver++;
     g_pegado = 1;
+    (void)vivo_prepara();                                /* SOMA_364_CHAT_VIVO */
     if (c->modo == CC_MODO_AGENTE) {
         if (gui_agent_busy()) { falla(c, "El agente est\303\241 ocupado con otra misi\303\263n (desde el orbe o una aplicaci\303\263n). Espera a que termine y pulsa Reintentar."); return; }
         (void)cc_contexto(c, hasta - 1, g_ag_hist, sizeof g_ag_hist);
@@ -681,7 +722,10 @@ static void turno_acaba(const char *txt, int ok, const char *err)
     struct cc_msg *m = cc_anade(c, CC_ASIS, t, (uint32_t)slen(t), 0, ahora());
     if (m) {
         m->dur = dur; m->estado = ok ? CC_OK : (err && pre(err, "Respuesta detenida") ? CC_CORTADA : CC_ERROR); m->modo = (uint8_t)modo;
-        if (c->id == g_cur && ok) { g_rev_conv = c->id; g_rev_idx = (int)c->nm - 1; g_rev_t0 = ms(); }
+        if (g_vivo.pen && g_vivo.pn) (void)cc_pon_pen(m, g_vivo.pen, g_vivo.pn);      /* SOMA_364_CHAT_VIVO */
+        int visto = g_vivo.n > 0 && modo == CC_MODO_LLM;                               /* ya se leyo mientras llegaba: sin desvelar */
+        if (c->id == g_cur && ok && !visto) { g_rev_conv = c->id; g_rev_idx = (int)c->nm - 1; g_rev_t0 = ms(); }
+        if (g_vivo.txt) { g_vivo.n = g_vivo.pn = 0; g_vivo.ver++; }
     }
     ensucia(); cambia();
 }
@@ -728,7 +772,7 @@ void chat_fase(const char *que)
     static const struct { const char *k, *t; } F[] = {
         { "lcm", "Entendiendo la petici\303\263n" }, { "mayordomo", "El mayordomo prepara las \303\263rdenes" }, { "buscar", "Buscando en la web" },
         { "documento", "Maquetando un documento" }, { "programador", "Programando" }, { "orden", "Ejecutando \303\263rdenes" }, { "pensar", "Pensando" },
-        { "escribir", "Escribiendo la respuesta" }, { 0, 0 } };
+        { "escribir", "Escribiendo la respuesta" }, { "noticias", "Leyendo la aplicaci\303\263n Noticias" }, { 0, 0 } };   /* SOMA_367 */
     if (g_turno != T_AGENTE || !que) return;
     const char *t = 0; for (int i = 0; F[i].k; i++) { int j = 0; while (F[i].k[j] && F[i].k[j] == que[j]) j++; if (!F[i].k[j] && !que[j]) { t = F[i].t; break; } }
     if (!t) return;
@@ -874,6 +918,13 @@ static void pinta_lateral(int x, int y, int w, int h)
 
 /* ---------------------------------------------------------------- pintado: mensajes */
 struct geo { int x, w, cx, cw; };                       /* columna de mensajes */
+static struct lay *pen_msg_lay(const struct cc_conv *c, uint32_t i, int w)       /* SOMA_364: el razonamiento de un mensaje */
+{
+    const struct cc_msg *m = &c->m[i];
+    if (!g_pm_idx_inval && g_pm_conv == c->id && g_pm_idx == (int)i && g_pm_w == w && g_pmlay.txt == m->pen) return &g_pmlay;
+    g_pm_idx_inval = 0; g_pm_conv = c->id; g_pm_idx = (int)i; g_pm_w = w;
+    return lay_texto(&g_pmlay, m->pen, m->pn, w);
+}
 static int alto_msg(const struct cc_conv *c, uint32_t i, const struct geo *g, struct lay **lo)
 {
     const struct cc_msg *m = &c->m[i];
@@ -887,6 +938,10 @@ static int alto_msg(const struct cc_conv *c, uint32_t i, const struct geo *g, st
     struct lay *l = lay_msg(c, i, g->cw - 46); *lo = l;
     int h = 28 + (l ? l->h : 20) + 40;
     if (m->estado != CC_OK) h = 28 + 70 + 40;
+    if (m->pen && m->pn && m->estado == CC_OK) {                       /* SOMA_364: "Razonamiento" y, si esta abierto, el texto */
+        h += 34;
+        if (g_pen_conv == c->id && g_pen_msg == (int)i) { struct lay *pl = pen_msg_lay(c, i, g->cw - 46 - 32); h += (pl ? pl->h : 20) + 20; }
+    }
     return h + 14;
 }
 static void pinta_msg(const struct cc_conv *c, uint32_t i, const struct geo *g, int y, struct lay *l, int y0, int y1)
@@ -946,6 +1001,23 @@ static void pinta_msg(const struct cc_conv *c, uint32_t i, const struct geo *g, 
         if (ultimo && !ocupado()) { int bw = tw("Reintentar", 12, WF_BOLD) + 26; int rx = hx + ew - bw - 12; rr(rx, cy + 16, bw, 30, 15, col); txc(rx, bw, cy + 16, 30, "Reintentar", 12, 0xFFFFFF, WF_BOLD); hit(rx, cy + 16, bw, 30, A_REINTENTA, (int32_t)i, 0); }
         cy += 70;
     } else if (l) {
+        if (m->pen && m->pn) {                                            /* SOMA_364: el razonamiento, plegado */
+            int abierto = g_pen_conv == c->id && g_pen_msg == (int)i;
+            char d[48] = "Razonamiento"; if (m->dur) { char q[32]; seg_txt(q, sizeof q, m->dur); scat(d, " \302\267 ", sizeof d); scat(d, q, sizeof d); }
+            int w = tw(d, 12, WF_BOLD) + 44, over = sobre(hx, cy, w, 26);
+            rra(hx, cy, w, 26, 13, C_CYAN, over || abierto ? 0x30 : 0x16); rs(hx, cy, w, 26, 13, C_CYAN, 0x70);
+            tx(hx + 12, cy, 26, d, 12, C_CYAN, WF_BOLD);
+            icono(abierto ? I_UP : I_DOWN, hx + w - 16, cy + 13, C_CYAN, 11);
+            hit(hx, cy, w, 26, A_PEN_MSG, (int32_t)i, 0);
+            cy += 34;
+            if (abierto) {
+                struct lay *pl = pen_msg_lay(c, i, g->cw - 46 - 32);
+                int ph = (pl ? pl->h : 20) + 12;
+                rra(hx, cy, g->cw - 46, ph, 8, C_CYAN, 0x0A); fb_fill_rect_alpha(hx, cy, 2, ph, 0xA0000000u | C_CYAN);
+                if (pl) pinta_md(pl, hx + 16, cy + 6, -2, y0, y1);
+                cy += ph + 8;
+            }
+        }
         int rev = (c->id == g_rev_conv && (int)i == g_rev_idx);
         if (rev) {
             uint64_t dt = ms() - g_rev_t0; int dur = l->h * 2 + 300; if (dur > 1600) dur = 1600;
@@ -971,8 +1043,29 @@ static void pinta_msg(const struct cc_conv *c, uint32_t i, const struct geo *g, 
         if (m->dur) { char d[32]; seg_txt(d, sizeof d, m->dur); tx(ax + 6, ay, 28, d, 11, C_FAINT, 0); }
     }
 }
+/* SOMA_364_CHAT_VIVO: la respuesta que llega y el razonamiento, maquetados como mucho cada ~90 ms */
+static void vivo_lay(int w)
+{
+    uint32_t v = g_vivo.ver;
+    if (v == g_vver_lay && w == g_vw_lay) return;
+    if (ms() - g_vt_lay < 90 && w == g_vw_lay && g_vivo.vivo) return;
+    g_vver_lay = v; g_vt_lay = ms(); g_vw_lay = w;
+    uint32_t n = g_vivo.n < VIVO_CAP - 1 ? g_vivo.n : VIVO_CAP - 1, pn = g_vivo.pn < PEN_CAP - 1 ? g_vivo.pn : PEN_CAP - 1;
+    if (g_vtxt) { mcpy(g_vtxt, g_vivo.txt, n); g_vtxt[n] = 0; if (n) lay_texto(&g_vlay, g_vtxt, n, w); else lay_libera(&g_vlay); if (!n) g_vlay.h = 0; }
+    if (g_vpen) { mcpy(g_vpen, g_vivo.pen, pn); g_vpen[pn] = 0; if (pn) lay_texto(&g_plao, g_vpen, pn, w - 56); else lay_libera(&g_plao); if (!pn) g_plao.h = 0; }
+}
+static int pen_vivo_alto(void) { int h = g_vivo.pn ? g_plao.h : 22; return (h > PEN_VIS ? PEN_VIS : h) + 18; }
+static int caja_alto(void) { return 44 + (g_turno == T_AGENTE ? g_nfase * 24 : 0) + (g_ver_pen ? pen_vivo_alto() : 0); }
+static int alto_pensando(const struct geo *g)
+{
+    vivo_lay(g->cw - 46);
+    int h = 34 + caja_alto() + 8;
+    if (g_turno == T_LLM && g_vivo.n && g_vlay.h) h += g_vlay.h + 14;
+    return h + 20;
+}
 static void pinta_pensando(const struct geo *g, int y)
 {
+    vivo_lay(g->cw - 46);
     uint64_t t = ms() - g_turno_t0;
     orbe(g->cx + 15, y + 14, 14, (int)(t / 8));
     int hx = g->cx + 46;
@@ -980,22 +1073,45 @@ static void pinta_pensando(const struct geo *g, int y)
     int ph = (int)((t / 120) % 12);
     for (int k = 0; k < 3; k++) { int a = ph - k * 2; int up = (a >= 0 && a < 4) ? (a < 2 ? a : 4 - a) : 0; punto(hx + tw("SOMA", 14, WF_BOLD) + 18 + k * 11, y + 15 - up * 2, 3, mezcla(C_FAINT, C_CYAN, 80 + up * 80), 255); }
     char s[48]; seg_txt(s, sizeof s, (uint32_t)t);
-    const char *que = g_turno == T_AGENTE ? "El agente est\303\241 trabajando" : "Pensando";
+    int escribe = g_turno == T_LLM && g_vivo.n > 0;
+    const char *que = g_turno == T_AGENTE ? "El agente est\303\241 trabajando" : escribe ? "Escribiendo" : "Pensando";
     int ly = y + 34;
-    int sh = 44 + (g_turno == T_AGENTE ? g_nfase * 24 : 0);
-    rra(hx, ly, g->cw - 46, sh, 12, 0x00FFFFFFu, 0x08); rs(hx, ly, g->cw - 46, sh, 12, C_BD, 255);
+    int bw = g->cw - 46, sh = caja_alto();
+    rra(hx, ly, bw, sh, 12, 0x00FFFFFFu, 0x08); rs(hx, ly, bw, sh, 12, C_BD, 255);
     /* barra de luz que recorre */
-    { int bw = g->cw - 46 - 24, pos = (int)((t / 6) % (uint64_t)(bw + 120)) - 60; for (int k = 0; k < 60; k++) { int xx = hx + 12 + pos + k; if (xx >= hx + 12 && xx < hx + 12 + bw) fb_fill_rect_alpha(xx, ly + sh - 3, 1, 2, ((uint32_t)(k < 30 ? k * 6 : (60 - k) * 6) << 24) | C_CYAN); } }
+    { int lw = bw - 24, pos = (int)((t / 6) % (uint64_t)(lw + 120)) - 60; for (int k = 0; k < 60; k++) { int xx = hx + 12 + pos + k; if (xx >= hx + 12 && xx < hx + 12 + lw) fb_fill_rect_alpha(xx, ly + sh - 3, 1, 2, ((uint32_t)(k < 30 ? k * 6 : (60 - k) * 6) << 24) | C_CYAN); } }
     tx(hx + 16, ly + 8, 28, que, 13, C_TX2, WF_BOLD);
     tx(hx + 16 + tw(que, 13, WF_BOLD) + 10, ly + 8, 28, s, 12, C_FAINT, 0);
+    /* SOMA_364: clic en la cabecera = ver u ocultar el razonamiento */
+    {   const char *ver = g_ver_pen ? "Ocultar razonamiento" : (g_vivo.pn ? "Ver razonamiento" : "Ver qu\303\251 piensa");
+        int vw = tw(ver, 12, WF_BOLD);
+        int over = sobre(hx, ly, bw, 40);
+        tx(hx + bw - vw - 34, ly + 8, 28, ver, 12, over || g_ver_pen ? C_CYAN : C_FAINT, WF_BOLD);
+        icono(g_ver_pen ? I_UP : I_DOWN, hx + bw - 20, ly + 20, over || g_ver_pen ? C_CYAN : C_FAINT, 12);
+        hit(hx, ly, bw, 40, A_PENSAR, 0, 0); }
+    int py = ly + 44;
     if (g_turno == T_AGENTE) {
         for (int k = 0; k < g_nfase; k++) {
             int yy = ly + 40 + k * 24, last = k + 1 == g_nfase;
             if (last) { int a = (int)((t / 40) % 1024); for (int q = 0; q < 6; q++) punto(hx + 24 + cs(a + q * 170) * 5 / 256, yy + 10 + sn(a + q * 170) * 5 / 256, 1, C_CYAN, (uint32_t)(80 + q * 30)); }
             else icono(I_CHECK, hx + 24, yy + 10, C_GREEN, 12);
-            txe(hx + 40, yy, 20, g_fase_txt[k], 12, last ? C_TX2 : C_MU, g_fase_txt[k][0] == '$' ? WF_MONO : 0, g->cw - 46 - 56);
+            txe(hx + 40, yy, 20, g_fase_txt[k], 12, last ? C_TX2 : C_MU, g_fase_txt[k][0] == '$' ? WF_MONO : 0, bw - 56);
+        }
+        py += g_nfase * 24;
+    }
+    if (g_ver_pen) {                                     /* el razonamiento, con lo ultimo a la vista */
+        int vh = pen_vivo_alto() - 18;
+        rra(hx + 12, py, bw - 24, vh + 8, 8, C_CYAN, 0x0A);
+        fb_fill_rect_alpha(hx + 12, py, 2, vh + 8, 0xA0000000u | C_CYAN);
+        if (!g_vivo.pn) tx(hx + 26, py + 2, 22, g_turno == T_AGENTE ? "A\303\272n no hay pensamientos del agente" : "El modelo a\303\272n no ha mostrado su razonamiento (no todos lo hacen)", 12, C_FAINT, 0);
+        else {
+            int off = g_plao.h > vh ? g_plao.h - vh : 0;
+            int a0 = py + 4 > g_view_y0 ? py + 4 : g_view_y0, a1 = py + 4 + vh < g_view_y1 ? py + 4 + vh : g_view_y1;
+            if (a1 > a0) { fb_set_clip(hx + 20, a0, bw - 40, a1 - a0); pinta_md(&g_plao, hx + 24, py + 4 - off, -2, a0, a1); fb_set_clip(g_mx0, g_view_y0, g_mw0, g_view_y1 - g_view_y0); }
+            if (off) for (int k = 0; k < 18; k++) fb_fill_rect_alpha(hx + 14, py + 4 + k, bw - 28, 1, ((uint32_t)(170 - k * 9) << 24) | C_BG);
         }
     }
+    if (escribe && g_vlay.h) pinta_md(&g_vlay, hx, ly + sh + 12, -2, g_view_y0, g_view_y1);   /* la respuesta segun llega */
 }
 static const char *const SUG_T[4] = { "Expl\303\255came la relatividad", "Escribe una funci\303\263n en Python", "\302\277Qu\303\251 recuerdas de m\303\255?", "Noticias de tecnolog\303\255a" };
 static const char *const SUG_S[4] = { "con las f\303\263rmulas importantes", "que ordene una lista sin sort()", "lo que sabe la memoria de SOMA", "busca en la web lo m\303\241s reciente" };
@@ -1247,7 +1363,7 @@ void chat_render_window(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int 
         /* alturas */
         int tot = 24;
         for (uint32_t i = 0; i < c->nm; i++) { struct lay *l; tot += alto_msg(c, i, &g, &l); }
-        if (ocupado() && g_turno_conv == c->id) tot += 80 + (g_turno == T_AGENTE ? g_nfase * 24 : 0) + 20;
+        if (ocupado() && g_turno_conv == c->id) tot += alto_pensando(&g);   /* SOMA_364 */
         tot += 16;
         int vis = vy1 - vy0;
         g_max_scroll = tot - vis; if (g_max_scroll < 0) g_max_scroll = 0;
@@ -1375,6 +1491,8 @@ static int accion(const struct hit *z)
     case A_ADJ_QUITA: if (z->a >= 0 && z->a < g_nadj) { for (int i = z->a; i + 1 < g_nadj; i++) scpy(g_adj[i], g_adj[i + 1], 160); g_nadj--; } return 1;
     case A_COPIA_MSG: if (c && (uint32_t)z->a < c->nm) copia_texto(c->m[z->a].txt, c->m[z->a].n); return 1;
     case A_REGEN: case A_REINTENTA: regenera((uint32_t)z->a); return 1;
+    case A_PENSAR: g_ver_pen = !g_ver_pen; g_vver_lay = 0xFFFFFFFFu; return 1;                       /* SOMA_364_CHAT_VIVO */
+    case A_PEN_MSG: if (c) { if (g_pen_conv == c->id && g_pen_msg == z->a) g_pen_msg = -1; else { g_pen_conv = c->id; g_pen_msg = z->a; } } return 1;
     case A_VOZ:
 #ifdef CHAT_VOZ
         if (voz_speaking()) { voz_speak_stop(); return 1; }

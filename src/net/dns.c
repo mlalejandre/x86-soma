@@ -7,6 +7,7 @@
 #include "udp.h"
 #include "idt.h"
 #include "mem.h"
+#include "vpn.h"                            /* SOMA_371_VPN: con la VPN, el DNS del perfil (por el tunel) */
 #include "dns_proto.h"                      /* SOMA_340_RED_HOSTIL: la respuesta se lee con una funcion pura probada con datos hostiles */
 
 
@@ -118,7 +119,8 @@ static int dns_resolve_unlocked(const char *name, uint8_t *ip_out, uint32_t time
             return 0;
         }
 
-        if (udp_sendto(net_dns, DNS_PORT, lport, query,
+        const uint8_t *srv = vpn_dns() ? vpn_dns() : net_dns;
+        if (udp_sendto(srv, DNS_PORT, lport, query,
                        (uint16_t)qlen) != 0)
         {
             kprint("DNS: send failed\n");
@@ -134,7 +136,7 @@ static int dns_resolve_unlocked(const char *name, uint8_t *ip_out, uint32_t time
                 break;
             }
 
-            if (from_port != DNS_PORT || memcmp(from_ip, net_dns, 4) != 0) {
+            if (from_port != DNS_PORT || memcmp(from_ip, srv, 4) != 0) {
                 continue;       /* no viene del servidor DNS configurado */
             }
 

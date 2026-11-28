@@ -376,6 +376,7 @@ void wn_keepalive_prune(void)
 }
 void wn_keepalive_stats(uint32_t *reused, uint32_t *nuevas) { if (reused) *reused = ka_reused; if (nuevas) *nuevas = ka_new; }
 /* Una conexion completa: envia `req` y recoge la respuesta (cabeceras + cuerpo en bruto, completo segun CL/chunked/EOF). */
+void (*wn_prog_hook)(const char *raw, uint32_t len, int fase);     /* SOMA_364_CHAT_VIVO */
 static int http_exchange(const uint8_t *ip, uint16_t port, const char *req, uint32_t reqlen, const char *body, uint32_t blen,
                          struct wb *out, uint32_t max_total, uint32_t timeout_ms, int *hdr_len_out,
                          const volatile int *cancel, const char *tls_sni)
@@ -447,7 +448,9 @@ conectada:;
         if (tls) { if (n == TLS_IO_EOF) n = TCP_EOF; else if (n == TLS_IO_ERR) n = TCP_ERR; }
         if (n > 0) {
             if (out->len + (uint32_t)n > max_total) { rc = 0; break; }
+            if (wn_prog_hook) wn_prog_hook(out->p, out->len, 0);          /* SOMA_364_CHAT_VIVO */
             wb_addn(out, tmp, (uint32_t)n); if (out->err) { rc = -3; break; }
+            if (wn_prog_hook) wn_prog_hook(out->p, out->len, 1);
             wu_tick();                 /* SOMA_PARCHE_028_UI: con datos llegando sin pausa el bucle no cedia nunca la CPU */
             if (hl < 0) {
                 hl = find_hdr_end(out->p, out->len);
@@ -607,9 +610,9 @@ static int do_hop(const struct wn_req *rq, const char *url_in, const char *metho
     append_hdr(&req, "Accept", rq->accept ? rq->accept : "text/html,application/xhtml+xml,application/xml;q=0.9,image/*;q=0.8,*/*;q=0.5");
     append_hdr(&req, "Accept-Language", "es-ES,es;q=0.9,en;q=0.8");
 #if defined(SOMA_WEBSVC) && !defined(WEB_HOST_TEST)
-    append_hdr(&req, "Accept-Encoding", legacy ? "identity" : (gateway ? "gzip, deflate" : "gzip, deflate, br"));   /* SOMA_348: Brotli sin pasarela */
+    append_hdr(&req, "Accept-Encoding", legacy || rq->stream ? "identity" : (gateway ? "gzip, deflate" : "gzip, deflate, br"));   /* SOMA_348: Brotli sin pasarela */
 #else
-    append_hdr(&req, "Accept-Encoding", legacy ? "identity" : "gzip, deflate");
+    append_hdr(&req, "Accept-Encoding", legacy || rq->stream ? "identity" : "gzip, deflate");
 #endif
     if (rq->referer && *rq->referer) append_hdr(&req, "Referer", rq->referer);
     if (rq->extra_headers && !gateway) wb_add(&req, rq->extra_headers);   /* SOMA_195 */

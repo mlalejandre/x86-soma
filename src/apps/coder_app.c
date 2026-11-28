@@ -32,6 +32,11 @@
 #include "png_enc.h"
 #include "docagent.h"   /* SOMA_248_DOC */
 #include "coder_run.h"  /* SOMA_333_SALIDA */
+#include "coder_visual.h"   /* SOMA_365_CODER_VISUAL */
+#include "llm_proto.h"      /* struct llm_img */
+static int coder_cv_activa(void);
+static void coder_cv_pon(int on);
+static void cm_log(const char *s);
 
 /* PARCHE 094: toda la interfaz del Coder con la fuente antialiasada del sistema (antes: mapa de bits 8x8) */
 static int cdr_wf(void) { static int v = -1; if (v < 0) v = wf_init() ? 1 : 0; return v; }
@@ -1663,7 +1668,7 @@ static void ide_key(char c)
  * ======================================================================== */
 enum { UB_GEN = 1, UB_CANCEL, UB_RUN, UB_EDIT, UB_TPL0, UB_TPL_END = UB_TPL0 + 8, UB_AUTO, UB_LSOMA, UB_LPY, UB_LC, UB_LJS, UB_LHTML,
        UB_PRUN, UB_PEDIT, UB_PNOTES, UB_PDUP, UB_PREN, UB_PDEL, UB_PDELOK, UB_PROW0 = 100, UB_PROW_END = 400,
-       UB_LCOPY = 500, UB_LTRACE, UB_LCLEAR };
+       UB_LCOPY = 500, UB_LTRACE, UB_LCLEAR, UB_CVIS = 600 };   /* SOMA_365: UB_CVIS = comprobacion visual */
 struct ui_hit { int x, y, w, h, id; };
 static struct ui_hit ui_hits[96]; static int ui_nh;
 static void ui_reg(int x, int y, int w, int h, int id) { if (ui_nh < 96) { ui_hits[ui_nh].x = x; ui_hits[ui_nh].y = y; ui_hits[ui_nh].w = w; ui_hits[ui_nh].h = h; ui_hits[ui_nh].id = id; ui_nh++; } }
@@ -1793,6 +1798,8 @@ static void ui_render_new(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, co
         bx += ui_btn_i(bx, by, SI_CLOSE, "Cancelar", UB_CANCEL, 0x003A121Du, CDR_C_RED, 0x00FECDD3u) + 8;
     } else {
         bx += ui_btn_i(bx, by, SI_AUTO, "Generar con IA", UB_GEN, 0x00065F46u, CDR_C_GREEN, CDR_C_WHITE) + 8;
+        {   int on = coder_cv_activa();                                   /* SOMA_365_CODER_VISUAL */
+            bx += ui_btn_i(bx, by, on ? SI_CHECK : SI_IMAGE, "Comprobaci\303\263n visual IA", UB_CVIS, on ? 0x00122B57u : CDR_C_PANEL, on ? 0x0060A5FAu : CDR_C_BORDER2, on ? 0x00BFDBFEu : CDR_C_SOFT) + 8; }
         if (sn->state == CODER_JOB_SUCCESS) {
             bx += ui_btn_i(bx, by, SI_PLAY, "Probar", UB_RUN, 0x00173A7Au, 0x0060A5FAu, CDR_C_WHITE) + 8;
             bx += ui_btn_i(bx, by, SI_EDIT, "Abrir en el editor", UB_EDIT, CDR_C_PANEL, CDR_C_BORDER2, CDR_C_SOFT) + 8;
@@ -2034,6 +2041,12 @@ static int ui_click(int mx, int my, const struct cdr_snap *sn)
             }
             return 1;
         }
+        case UB_CVIS:                                                     /* SOMA_365_CODER_VISUAL */
+            coder_cv_pon(!coder_cv_activa());
+            cm_log(coder_cv_activa() ? "Comprobacion visual por IA ACTIVADA: tras compilar, SOMA abre el programa, lo prueba con clics y teclas, "
+                                       "y si algo falla lo corrige (hasta 3 rondas). Necesita un modelo con vision."
+                                     : "Comprobacion visual por IA desactivada (queda la revision de diseno de siempre).");
+            return 1;
         case UB_AUTO: { char t[96]; cdr_sync_inputs(); coder_pick_target(input_create_prompt[0] ? input_create_prompt : "app", t, sizeof t); tf_set(&tf_cfile, t); ui_focus = &tf_cfile; return 1; }
         case UB_PRUN: if (pp) cdr_run_app(pp); return 1;
         case UB_PEDIT: if (pp) cdr_open_in_editor(pp); return 1;
@@ -2383,6 +2396,113 @@ static void coder_ui_review(struct cc_env *env, const char *target, const char *
     else cm_log("Revision visual: la mejora no compilo; se queda la version anterior");
 }
 
+/* ---------------------------------------------------------------- SOMA_365_CODER_VISUAL: comprobacion visual por IA (opcional) */
+static int g_cv_on = -1;
+static int coder_cv_activa(void)
+{
+    if (g_cv_on < 0) { char b[32]; int n = vfs_read("/etc/coder_visual.conf", b, sizeof b - 1); g_cv_on = n > 0 && b[0] == '1'; }
+    return g_cv_on == 1;
+}
+static void coder_cv_pon(int on) { g_cv_on = on ? 1 : 0; (void)vfs_write("/etc/coder_visual.conf", on ? "1\n" : "0\n", 2); }
+static int cv_espera_fotogramas(int k, int ms)
+{
+    uint32_t p0 = gui_soma_win_presents();
+    for (int i = 0; i < ms; i++) { if (!gui_soma_win_is_active()) return -1; if (gui_soma_win_presents() - p0 >= (uint32_t)k) return 0; thread_sleep(1); }
+    return 0;
+}
+static int cv_abre(const char *target)
+{
+    if (gui_soma_win_is_active()) return -1;                        /* hay otro programa abierto: no se toca */
+    cdr_copy(uiv_target, sizeof uiv_target, target); uiv_done = 0;
+    uint32_t p0 = gui_soma_win_presents();
+    if (!thread_create("cv_prueba", uiv_main, 0)) return -1;
+    for (int i = 0; i < 5000 && !uiv_done; i++) { if (gui_soma_win_is_active() && gui_soma_win_presents() - p0 >= 3) break; thread_sleep(1); }
+    if (!gui_soma_win_is_active()) { for (int i = 0; i < 3000 && !uiv_done; i++) thread_sleep(1); return -2; }   /* no abrio ventana (o se cerro) */
+    thread_sleep(300);
+    return 0;
+}
+static void cv_cierra(void)
+{
+    if (gui_soma_win_is_active()) gui_soma_win_close();
+    for (int i = 0; i < 3000 && !uiv_done; i++) thread_sleep(1);
+}
+static int cv_captura(const char *guarda, uint8_t **png, uint32_t *pn, int *w, int *h)
+{
+    *png = 0; *pn = 0;
+    uint32_t *px = 0;
+    (void)gui_soma_win_snapshot(&px, w, h);
+    if (!px) return -1;
+    size_t cap = (size_t)*w * (size_t)*h * 3u + 65536u, wk = png_work_size(*w, *h);
+    uint8_t *b = (uint8_t *)kmalloc(cap); void *work = kmalloc(wk);
+    size_t n = (b && work) ? png_encode_rgb(px, *w, *h, b, cap, work) : 0;
+    kfree(px); if (work) kfree(work);
+    if (!n) { if (b) kfree(b); return -1; }
+    if (guarda) (void)vfs_write(guarda, (const char *)b, (uint32_t)n);
+    *png = b; *pn = (uint32_t)n;
+    return 0;
+}
+static void cv_hace(const struct cv_paso *p, int n)
+{
+    for (int i = 0; i < n && gui_soma_win_is_active(); i++) {
+        if (p[i].tipo == CV_CLIC) { gui_soma_win_sim_click(p[i].x, p[i].y); thread_sleep(380); (void)cv_espera_fotogramas(2, 600); }
+        else if (p[i].tipo == CV_TECLAS) { for (int k = 0; k < p[i].nteclas; k++) { gui_soma_win_push_key((int)(unsigned char)p[i].teclas[k]); thread_sleep(70); } (void)cv_espera_fotogramas(2, 600); }
+        else if (p[i].tipo == CV_ESPERA) thread_sleep((uint32_t)p[i].x);
+    }
+    thread_sleep(250);
+}
+static void cv_paso_log(int ronda, const char *t) { char b[160] = "Comprobacion visual "; char r[4] = { (char)('0' + ronda), 0 }; cdr_cat(b, sizeof b, r); cdr_cat(b, sizeof b, "/"); r[0] = (char)('0' + CV_RONDAS); cdr_cat(b, sizeof b, r); cdr_cat(b, sizeof b, ": "); cdr_cat(b, sizeof b, t); cm_log(b); }
+static void coder_visual_check(struct cc_env *env, const char *target, const char *mission, struct cc_result *cr)
+{
+    extern int gui_is_running(void);
+    if (!cr->ok) return;
+    if (cdr_is_ext(target) || !cc_mission_is_gui(mission)) { cm_log("Comprobacion visual: el programa no abre ventana (se omite)"); return; }
+    if (!gui_is_running()) return;
+    if (llm_vision_unsupported()) { cm_log("Comprobacion visual: el modelo actual no ve imagenes (elige uno con vision en Ajustes > IA)"); return; }
+    static char plan_r[4096], juicio[4096], prob[2048], prompt[6000], m2[6144], verse[400];
+    struct cv_paso pasos[CV_PASOS];
+    for (int ronda = 1; ronda <= CV_RONDAS; ronda++) {
+        int np = 0;
+        cv_paso_log(ronda, "abro el programa");
+        int a = cv_abre(target);
+        if (a == -1) { cm_log("Comprobacion visual: hay otro programa abierto; cierralo y vuelve a probar"); return; }
+        if (a == -2) { prob[0] = 0; cdr_cat(prob, sizeof prob, "- el programa no llega a abrir su ventana (o se cierra nada mas abrirse)"); goto corrige; }
+        uint8_t *png0 = 0, *png1 = 0; uint32_t n0 = 0, n1 = 0; int w = 0, h = 0, w1 = 0, h1 = 0;
+        if (cv_captura("/agent/coder_prueba_antes.png", &png0, &n0, &w, &h) != 0) { cv_cierra(); cm_log("Comprobacion visual: no se pudo capturar la ventana"); return; }
+        cv_prompt_plan(prompt, sizeof prompt, mission, w, h);
+        struct llm_img im[2] = { { png0, n0, "image/png" }, { 0, 0, "image/png" } };
+        cv_paso_log(ronda, "el probador mira la ventana y prepara la prueba");
+        int r = llm_chat_ex(CV_SYS_PROBADOR, prompt, im, 1, 900, plan_r, sizeof plan_r, 180000);
+        if (r != 1) { cv_cierra(); kfree(png0); cm_log(r == -2 ? "Comprobacion visual: el modelo no admite imagenes (se omite)" : "Comprobacion visual: el modelo no contesta (se omite)"); return; }
+        np = cv_plan(plan_r, w, h, pasos, CV_PASOS, verse, sizeof verse);
+        cm_tr_add("\nComprobacion visual, prueba:\n", 40); cm_tr_add(plan_r, 1200);
+        cv_paso_log(ronda, np ? "hago la prueba (clics y teclas)" : "miro la ventana");
+        cv_hace(pasos, np);
+        if (!gui_soma_win_is_active()) { kfree(png0); prob[0] = 0; cdr_cat(prob, sizeof prob, "- el programa se cierra (o falla) durante la prueba"); cv_cierra(); goto corrige; }
+        if (cv_captura("/agent/coder_prueba_despues.png", &png1, &n1, &w1, &h1) != 0) { cv_cierra(); kfree(png0); cm_log("Comprobacion visual: no se pudo capturar la ventana"); return; }
+        cv_cierra();
+        cv_prompt_juicio(prompt, sizeof prompt, mission, pasos, np, verse);
+        im[1].data = png1; im[1].len = n1;
+        r = llm_chat_ex(CV_SYS_JUEZ, prompt, im, 2, 900, juicio, sizeof juicio, 180000);
+        kfree(png0); kfree(png1);
+        if (r != 1) { cm_log("Comprobacion visual: el modelo no contesta al juzgar (se omite)"); return; }
+        cm_tr_add("\nComprobacion visual, veredicto:\n", 40); cm_tr_add(juicio, 1600);
+        {   int v = cv_veredicto(juicio, prob, sizeof prob);
+            if (v == 1) { cv_paso_log(ronda, "FUNCIONA (capturas en /agent/coder_prueba_*.png)"); return; }
+            if (v < 0) { cm_log("Comprobacion visual: el veredicto no esta claro (se deja asi; mira /agent/coder_ultimo.txt)"); return; } }
+    corrige:
+        {   char l[200] = "FALLA: "; uint32_t k = 7; for (const char *s = prob; *s && *s != '\n' && k + 1 < sizeof l; s++) l[k++] = *s; l[k] = 0; cv_paso_log(ronda, l); }
+        if (ronda == CV_RONDAS) { cm_log("Comprobacion visual: tras las correcciones aun quedan problemas (detalles en /agent/coder_ultimo.txt)"); return; }
+        cv_mision_arreglo(m2, sizeof m2, mission, prob, pasos, np);
+        {   static struct cc_result cr2;
+            int fn = env->force_new; env->force_new = 0;
+            cv_paso_log(ronda, "el programador corrige lo que fallo");
+            cc_run(env, target, m2, &cr2);
+            env->force_new = fn;
+            if (!cr2.ok) { cm_log("Comprobacion visual: la correccion no compilo; se queda la version anterior"); return; }
+            cr2.llm_calls += cr->llm_calls; cr2.repairs += cr->repairs; cr2.auto_fixes += cr->auto_fixes; *cr = cr2; }
+    }
+}
+
 int coder_run_mission(const char *target_in, const char *mission, char *out, uint32_t max)
 {
     static struct cc_result cr;
@@ -2401,7 +2521,8 @@ int coder_run_mission(const char *target_in, const char *mission, char *out, uin
     env.force_new = (vfs_size(target) > 0 && !cdr_has_ci(mission, "modific") && !cdr_has_ci(mission, "mejora") && !cdr_has_ci(mission, "corrige")
                      && !cdr_has_ci(mission, "arregla") && !cdr_has_ci(mission, "cambia") && !cdr_has_ci(mission, "anade") && !cdr_has_ci(mission, "añade")) ? 1 : 0;
     cc_run(&env, target, mission, &cr);
-    coder_ui_review(&env, target, mission, &cr);                              /* SOMA_248_DOC */
+    if (coder_cv_activa()) coder_visual_check(&env, target, mission, &cr);    /* SOMA_365_CODER_VISUAL: prueba real y corrige */
+    else coder_ui_review(&env, target, mission, &cr);                         /* SOMA_248_DOC */
     vfs_write("/agent/coder_ultimo.txt", cm_trace, cm_trace_n);
     cdr_copy(mod_current_file, sizeof mod_current_file, target);
     g_need_rescan = 1; g_need_reload = 1;

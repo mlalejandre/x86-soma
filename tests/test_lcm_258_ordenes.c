@@ -38,7 +38,8 @@ int main(void)
     cmd_cerrar("", o, sizeof o);                CK(!strcmp(o, "Cerrada: YouTube") && nab == 2, "cerrar (la de delante): %s", o);
     cmd_cerrar("internet", o, sizeof o);        CK(!strcmp(o, "Cerrada: Navegador"), "sinonimo: %s", o);
     cmd_cerrar("cámara", o, sizeof o);          CK(strstr(o, "No hay ninguna") != 0, "no abierta: %s", o);
-    cmd_cerrar("la calculadora", o, sizeof o);  CK(strstr(o, "no se que aplicacion") != 0, "desconocida: %s", o);
+    cmd_cerrar("la tostadora", o, sizeof o);  CK(strstr(o, "no se que aplicacion") != 0, "desconocida: %s", o);   /* SOMA_375_ORBE_APPS: la calculadora ya existe */
+    cmd_cerrar("la calculadora", o, sizeof o);  CK(strstr(o, "No hay ninguna ventana") != 0, "calculadora sin abrir: %s", o);
     cmd_cerrar("todo", o, sizeof o);            CK(nab == 0 && strstr(o, "Cerradas"), "todo: %s", o);
     cmd_cerrar("", o, sizeof o);                CK(strstr(o, "No hay ninguna ventana abierta") != 0, "sin ventanas: %s", o);
     cmd_contiene("casa", o, sizeof o);          CK(strstr(o, "compra.txt") && strstr(o, "notas.txt") && !strstr(o, "viaje") && strstr(o, "2 archivo"), "contiene casa: %s", o);

@@ -435,7 +435,7 @@ static int cmd_nvme(const char *args, char *out_buf, uint32_t max_out)
 static void usb_hid_print(char *b, uint32_t m, uint32_t *p, const struct xhci_hid_status *h)
 {
     soma_str_put(b, m, p, "USB HID: "); soma_str_put(b, m, p, h->active ? "ACTIVO" : "inactivo");
-    soma_str_put(b, m, p, " | teclados "); soma_str_put_dec(b, m, p, h->nkbd); soma_str_put(b, m, p, " | ratones "); soma_str_put_dec(b, m, p, h->nmouse);
+    soma_str_put(b, m, p, " | teclados "); soma_str_put_dec(b, m, p, h->nkbd); soma_str_put(b, m, p, " | ratones "); soma_str_put_dec(b, m, p, h->nmouse); soma_str_put(b, m, p, " | mandos "); soma_str_put_dec(b, m, p, h->npad);   /* SOMA_382_MANDOS */
     soma_str_put(b, m, p, " | informes "); soma_str_put_dec(b, m, p, h->reports); soma_str_put(b, m, p, " | scancodes "); soma_str_put_dec(b, m, p, h->keys);
     soma_str_put(b, m, p, " | movimientos de raton "); soma_str_put_dec(b, m, p, h->mouse_ev); soma_str_put(b, m, p, " | errores "); soma_str_put_dec(b, m, p, h->errors); soma_str_put(b, m, p, " | recuperados "); soma_str_put_dec(b, m, p, h->recovered);
     soma_str_putc(b, m, p, '\n');

@@ -701,3 +701,20 @@ int x509_verify_tls_cv(const struct x509_key *leaf, const uint8_t *cv, uint32_t 
     if (!der_expect(&d, 0x30, &seq) || !der_expect(&seq, 0x02, &r) || !der_expect(&seq, 0x02, &s) || der_len(&seq)) return X509_E_CV;
     return ecdsa_verify(leaf->type == X509_K_P256 ? &CURVE_P256 : &CURVE_P384, leaf->a, leaf->alen, h, h_len(alg), r.p, der_len(&r), s.p, der_len(&s)) ? X509_OK : X509_E_CV;
 }
+
+/* SOMA_370_SSH: las firmas de las claves de servidor de SSH (rsa-sha2-256/512 y ecdsa-sha2-nistp256). Los enteros vienen como
+ * mpint de SSH (pueden llevar ceros delante). 1 = firma buena. */
+static void sin_ceros(const uint8_t **p, uint32_t *n) { while (*n > 1 && !**p) { (*p)++; (*n)--; } }
+int x509_ssh_rsa(const uint8_t *n, uint32_t nlen, const uint8_t *e, uint32_t elen, int sha512_, const uint8_t *hash, const uint8_t *sig, uint32_t siglen)
+{
+    sin_ceros(&n, &nlen); sin_ceros(&e, &elen);
+    if (!nlen || nlen > 512 || !elen) return 0;
+    struct x509_key k = { X509_K_RSA, n, nlen, e, elen };
+    return rsa_pkcs1_verify(&k, sha512_ ? H_SHA512 : H_SHA256, hash, sig, siglen);
+}
+int x509_ssh_p256(const uint8_t *pub, uint32_t publen, const uint8_t hash[32], const uint8_t *r, uint32_t rlen, const uint8_t *s, uint32_t slen)
+{
+    sin_ceros(&r, &rlen); sin_ceros(&s, &slen);
+    if (rlen > 32 || slen > 32) return 0;
+    return ecdsa_verify(&CURVE_P256, pub, publen, hash, 32, r, rlen, s, slen);
+}

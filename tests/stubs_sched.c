@@ -34,3 +34,5 @@ volatile unsigned char kheap_owner;
 
 /* SOMA_192: thread.c llama a cpu_idle() desde el parche 166 (cpupower.c, que estas pruebas no enlazan): test_sched y test_mutex no enlazaban */
 void cpu_idle(void) { }
+
+void vpn_tick(void) { }   /* SOMA_371_VPN: el hilo de red llama al tunel */

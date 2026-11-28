@@ -114,7 +114,7 @@ int cam_hw_probe(struct cam_hw_info *o)
         for (int i = 0; i < g_xi.ndev && d < 0; i++) {
             const struct usb_dev_info *dv = &g_xi.dev[i];
             if (dv->err) continue;
-            for (int k = 0; k < dv->n_if && k < 4; k++) if (dv->ifs[k].cls == 14) { d = i; break; }
+            for (int k = 0; k < dv->n_if && k < USB_MAX_IFS; k++) if (dv->ifs[k].cls == 14) { d = i; break; }
         }
         if (d < 0) { cam_err("no hay ninguna camara USB (clase video) conectada"); goto done; }
         const struct usb_dev_info *dv = &g_xi.dev[d];

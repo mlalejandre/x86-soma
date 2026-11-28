@@ -8,6 +8,7 @@
 #include "udp.h"
 #include "tcp.h"
 #include "virtio_net.h"
+#include "vpn.h"                      /* SOMA_371_VPN */
 
 
 #define ETH_HLEN          14
@@ -141,6 +142,7 @@ int ip_send(
         static const uint8_t bc[6] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
         return ip_send_to_mac(bc, dst_ip, proto, payload, len);
     }
+    if (vpn_ruta(dst_ip)) return vpn_envia(dst_ip, proto, payload, len);   /* SOMA_371_VPN: por el tunel */
     const uint8_t *next_hop = is_on_link(dst_ip) ? dst_ip : net_gateway;
 
     uint8_t mac[6];
@@ -197,7 +199,8 @@ static void icmp_input(
         kprint_ip(src_ip);
         kprint(", replying\n");
 
-        ip_send_to_mac(src_mac, src_ip, IP_PROTO_ICMP, reply, len);
+        if (src_mac) ip_send_to_mac(src_mac, src_ip, IP_PROTO_ICMP, reply, len);
+        else ip_send(src_ip, IP_PROTO_ICMP, reply, len);     /* SOMA_371_VPN: llego por el tunel, vuelve por el tunel */
 
         return;
     }
@@ -270,6 +273,21 @@ void ip_input(const uint8_t *frame, uint16_t len)
         tcp_input(ip + 12, ip + 16, ip + ihl,
                   (uint16_t)(total - ihl));
     }
+}
+
+
+/* SOMA_371_VPN: un paquete IP que salio descifrado del tunel (sin cabecera Ethernet). Las mismas comprobaciones que ip_input y
+ * tiene que ir a la IP del tunel. */
+void ip_entrada_tunel(const uint8_t *ip, uint16_t len)
+{
+    const uint8_t *yo = vpn_ip();
+    if (!yo || len < IP_HLEN || (ip[0] >> 4) != 4) return;
+    uint16_t ihl = (uint16_t)((ip[0] & 0x0F) * 4), total = rd16(ip + 2);
+    if (ihl < IP_HLEN || total < ihl || total > len || ip_checksum(ip, ihl) != 0) return;
+    if ((rd16(ip + 6) & 0x3FFF) != 0 || memcmp(ip + 16, yo, 4) != 0) return;
+    if (ip[9] == IP_PROTO_ICMP) icmp_input(0, ip + 12, ip[8], ip + ihl, (uint16_t)(total - ihl));
+    else if (ip[9] == 17) udp_input(ip + 12, ip + 16, ip + ihl, (uint16_t)(total - ihl));
+    else if (ip[9] == 6) tcp_input(ip + 12, ip + 16, ip + ihl, (uint16_t)(total - ihl));
 }
 
 

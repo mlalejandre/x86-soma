@@ -729,6 +729,11 @@ static int64_t shell_espera_proc(int idx)
 #include "shell_agenda.c"          /* SOMA_272_AGENDA: calendario */
 #include "shell_contactos.c"       /* SOMA_357_CONTACTOS: libreta de contactos */
 #include "shell_hoja.c"            /* SOMA_358_HOJA: hoja de calculo */
+#include "shell_textos.c"          /* SOMA_368_DOCUMENTOS: procesador de textos */
+#include "shell_ssh.c"             /* SOMA_370_SSH: equipos de la red por SSH */
+#include "shell_vpn.c"             /* SOMA_371_VPN: la VPN WireGuard */
+#include "shell_mate.c"            /* SOMA_373_MATEMATICO: el motor matematico (calc) */
+#include "shell_megadrive.c"       /* SOMA_372_MEGADRIVE: la consola Mega Drive */
 #include "shell_correo.c"          /* SOMA_295_CORREO: correo electronico */
 #include "shell_js.c"              /* SOMA_274_JS: JavaScript (orden js) */
 #include "shell_html.c"            /* SOMA_275_HTML: webs (orden html) */
@@ -955,6 +960,14 @@ static const struct command_entry cmd_table[] = {
     { "discos",       cmd_discos,       CMD_F_NORMAL, "Discos: discos (abre la aplicacion) | lista | desbloquear | formatear | nueva | borrar | formatear-part | grabar" },   /* SOMA_331_DISCOS */
     { "monitor",      cmd_monitor,      CMD_F_SAFE,   "Monitor del sistema: CPU, memoria, procesos, graficos, discos, red y hardware" },
     { "agenda",       cmd_agenda,       CMD_F_SAFE,   "Calendario: agenda a\xC3\xB1" "adir el miercoles dia 6 a las 13 horas futbol | hoy | ma\xC3\xB1" "ana | semana | mes | borrar N | abrir | avisos | exportar | importar" },
+    { "megadrive",    cmd_megadrive,    CMD_F_NORMAL, "Consolas (Mega Drive, Master System, Game Gear, NES, Super Nintendo): megadrive (juegos encontrados) | megadrive <rom o nombre> | megadrive ventana | megadrive pausa | megadrive guarda [n] | megadrive carga [n] | megadrive para" },   /* SOMA_372_MEGADRIVE */
+    { "consolas",     cmd_megadrive,    CMD_F_ALIAS,  "Igual que megadrive (SOMA_378)" },
+    { "calc",         cmd_calc,         CMD_F_NORMAL | CMD_F_SAFE, "Motor matematico exacto (el de la hoja y la calculadora): calc 2^100 | calc resuelve(x^2-2=0) | calc integra(x*e^x, x) | calc deriva(sin(x)^2) | calc a := 3 | calc --ayuda. Usalo SIEMPRE para cualquier calculo: nunca de memoria" },   /* SOMA_373_MATEMATICO */
+    { "mate",         cmd_calc,         CMD_F_ALIAS | CMD_F_SAFE, "Igual que calc" },   /* SOMA_373_MATEMATICO */
+    { "calculadora",  cmd_calculadora,  CMD_F_NORMAL, "Abre la Calculadora (basica, cientifica y de matematicas; el mismo motor exacto): calculadora [expresion]" },   /* SOMA_373_MATEMATICO */
+    { "vpn",          cmd_vpn,          CMD_F_NORMAL, "VPN WireGuard: vpn (estado y perfiles) | vpn conecta [perfil] | vpn desconecta | vpn importa <archivo.conf> [nombre] | vpn clave <perfil> | vpn ventana" },   /* SOMA_371_VPN */
+    { "ssh",          cmd_ssh,          CMD_F_NORMAL, "SSH a los equipos de la red: ssh (equipos) | ssh <equipo|usuario@ip> <orden> | ssh ventana [equipo] | ssh buscar (en la red local) | ssh clave (la publica de SOMA)" },   /* SOMA_370_SSH */
+    { "textos",       cmd_textos,       CMD_F_SAFE,   "Procesador de textos (DOCX, ODT, PDF, Markdown): textos ventana [archivo] | nuevo [nombre] | abrir <archivo> | ver [n-m] | escribe <markdown> | inserta <n> <texto> | cambia <n> <texto> | borra <n-m> | estilo <n> titulo1 | alinea <n> centro | buscar | reemplazar <a> por <b> | guardar [archivo.docx|.odt|.pdf]" },   /* SOMA_368_DOCUMENTOS */
     { "hoja",         cmd_hoja,         CMD_F_SAFE,   "Hoja de c\xC3\xA1lculo (XLSX, ODS, CSV): hoja ventana [archivo] | hoja contactos | hoja agenda [mes] | hoja enviar [email] | hoja grafico columnas A1:D5 | hoja nueva | abrir <archivo> | ver [rango] | pon B5 =SUMA(B1:B4) | calcula <f\xC3\xB3rmula> | guardar [archivo] | ordenar | filtrar | buscar" },   /* SOMA_358_HOJA */
     { "contactos",    cmd_contactos,    CMD_F_SAFE,   "Contactos: contactos <nombre> | ver N | a\xC3\xB1" "adir Ana L\xC3\xB3" "pez, m\xC3\xB3" "vil 600.., email .. | editar N campo valor | telefono|email|cumplea\xC3\xB1" "os <nombre> | grupos | cumplea\xC3\xB1" "os | importar|exportar .vcf | abrir" },   /* SOMA_357_CONTACTOS */
     { "correo",       cmd_correo,       CMD_F_SAFE,   "Correo electr\xC3\xB3nico (IMAP/SMTP con IA): correo [abrir] | estado | sincroniza | busca <texto>" },   /* SOMA_295_CORREO */
@@ -1764,8 +1777,10 @@ void shell_run(void)
          * silencio: se espera hasta 30 s a que la suelte y, si no, se dice. Antes se descartaba sin mensaje. */
         static const char ocupada[] = "El agente SOMA esta usando la consola";
         int r_disp = 0;
+        uint32_t kp0 = kprint_cuenta;
         for (int intento = 0; ; ++intento) {
             shell_buf[0] = 0;
+            kp0 = kprint_cuenta;
             r_disp = dispatch_command_usuario(s0, shell_buf, sizeof(shell_buf));
             int busy = r_disp;
             for (uint32_t k = 0; busy && ocupada[k]; ++k) if (shell_buf[k] != ocupada[k]) busy = 0;
@@ -1773,6 +1788,10 @@ void shell_run(void)
             if (intento >= 300) { kprint(shell_buf); kprint("\n"); break; }
             thread_sleep(100);
         }
+        /* SOMA_374_PRUEBAS_RAPIDAS: las ordenes nuevas (calc, vpn, ssh, megadrive, hoja...) dejan su respuesta en el bufer, que la
+         * terminal grafica y el agente muestran, pero aqui no se imprimia: en la consola serie salian mudas. Si la orden no ha
+         * escrito nada por su cuenta, se imprime su bufer. */
+        if (r_disp && shell_buf[0] && kprint_cuenta == kp0) { kprint(shell_buf); if (shell_buf[shell_strlen(shell_buf) - 1] != '\n') kprint("\n"); }
         if (!r_disp) {
             extern int lcm_terminal(const char *linea);   /* SOMA_253_LCM: una frase en vez de una orden */
             if (!lcm_terminal(s0)) { kprint("Comando desconocido: '"); kprint(s0); kprint("'. Escribe 'help'.\n"); }

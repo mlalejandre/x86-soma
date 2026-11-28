@@ -210,6 +210,45 @@ static void arp_input(uint16_t op, const uint8_t *sha, const uint8_t *spa, const
     arp_insert(spa, sha, solicited);
 }
 
+/* SOMA_370_SSH: barrido ARP de la red local (para buscar equipos con SSH). Solo se anota quien contesta a nuestras preguntas del
+ * barrido; NO entra en la cache (las conexiones de despues resuelven la MAC como siempre, con las defensas de SOMA_191). */
+#define ARP_BARR_MAX 64
+static volatile int arp_barr_on;
+static uint8_t arp_barr_ip[ARP_BARR_MAX][4], arp_barr_red[4], arp_barr_masc[4];
+static volatile int arp_barr_n;
+static void arp_barr_anota(uint16_t op, const uint8_t *spa, const uint8_t *tpa)
+{
+    if (!arp_barr_on || op != ARP_OP_REPLY || memcmp(tpa, net_ip, 4) != 0) return;
+    for (int i = 0; i < 4; i++) if ((spa[i] & arp_barr_masc[i]) != arp_barr_red[i]) return;
+    int n = arp_barr_n;
+    for (int i = 0; i < n; i++) if (memcmp(arp_barr_ip[i], spa, 4) == 0) return;
+    if (n < ARP_BARR_MAX) { memcpy(arp_barr_ip[n], spa, 4); arp_barr_n = n + 1; }
+}
+int arp_barrido(uint8_t ips[][4], int max, uint32_t ms)
+{
+    static const uint8_t broadcast[6] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+    static const uint8_t zero_mac[6] = { 0, 0, 0, 0, 0, 0 };
+    if (!net_ip[0] && !net_ip[1] && !net_ip[2] && !net_ip[3]) return 0;
+    /* la subred, como mucho una /24 (con una mascara mas ancha se mira la /24 propia) */
+    uint8_t m[4]; for (int i = 0; i < 4; i++) m[i] = net_netmask[i];
+    if (m[0] != 255 || m[1] != 255 || m[2] != 255) { m[0] = m[1] = m[2] = 255; m[3] = 0; }
+    for (int i = 0; i < 4; i++) { arp_barr_masc[i] = m[i]; arp_barr_red[i] = (uint8_t)(net_ip[i] & m[i]); }
+    arp_barr_n = 0; arp_barr_on = 1;
+    int hosts = 255 - m[3];
+    for (int h = 1; h < hosts; h++) {
+        uint8_t ip[4] = { arp_barr_red[0], arp_barr_red[1], arp_barr_red[2], (uint8_t)(arp_barr_red[3] | h) };
+        if (memcmp(ip, net_ip, 4) == 0) continue;
+        net_lock(); arp_send(ARP_OP_REQUEST, broadcast, zero_mac, ip); net_unlock();
+        if (h % 8 == 0) net_wait_step();                                    /* sin inundar la red; se atienden las respuestas */
+    }
+    uint64_t t0 = arch_cycle_counter(), fin = arp_ticks(ms);
+    while (arch_cycle_counter() - t0 < fin) net_wait_step();
+    arp_barr_on = 0;
+    int n = arp_barr_n; if (n > max) n = max;
+    for (int i = 0; i < n; i++) memcpy(ips[i], arp_barr_ip[i], 4);
+    return n;
+}
+
 static void handle_arp(const uint8_t *a, uint16_t len)
 {
     if (len < ARP_LEN) return;
@@ -219,6 +258,7 @@ static void handle_arp(const uint8_t *a, uint16_t len)
     const uint8_t *spa = a + 14;
     const uint8_t *tpa = a + 24;
     arp_input(op, sha, spa, tpa);                                   /* SOMA_191 */
+    arp_barr_anota(op, spa, tpa);                                   /* SOMA_370_SSH */
     if (op == ARP_OP_REQUEST && memcmp(tpa, net_ip, 4) == 0) {
         arp_send(ARP_OP_REPLY, sha, sha, spa);
     }
