@@ -6,6 +6,19 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_385_ROMS_MODELOS -->
+### Consolas: las ROM van en MODELOS/roms del pendrive (385)
+- El sitio de las ROM es la carpeta **`roms`** de la partición **MODELOS** del pendrive de SOMA (`/modelos/roms` en SOMA): se
+  llena desde el ordenador (en SOMA es de solo lectura) y es lo primero que mira Consolas, con dos niveles de subcarpetas
+  (`roms/snes/`, `roms/nes/`...). `/usuario/roms` y los pendrives externos siguen valiendo.
+- Los pendrives nuevos traen `MODELOS/roms`; `construyeimagen.py --grabar` la crea en los que ya tienes (sin tocar nada más), y
+  SOMA la crea al agrandar MODELOS.
+<!-- SOMA_384_ROMS_USB -->
+### Consolas: los juegos del pendrive salen en la lista (384)
+- La lista **En tus carpetas** de Consolas solo buscaba en el disco interno (BIGFS): las ROM de un pendrive (`/usb/<etiqueta>`,
+  FAT o exFAT) y las de **Mi unidad** cuando es exFAT no aparecían, aunque se podían abrir desde Archivos. Ahora se buscan
+  también ahí, en cualquier carpeta del pendrive hasta dos niveles por debajo (`/usb/PENDRIVE/roms/snes/juego.sfc`).
+- La lista se rehace sola al enchufar o quitar un pendrive, y una ROM que se alcanza por dos carpetas sale una sola vez.
 <!-- SOMA_383_DUALSENSE -->
 ### Consolas: mando de PS5 (DualSense) y DualShock 4 (383)
 - El **DualSense** (y el Edge) y el **DualShock 4** se reconocen por USB: son dispositivos compuestos, con tres interfaces de

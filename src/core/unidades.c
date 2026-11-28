@@ -11,7 +11,7 @@
 #define AGRANDAR_MIN (64u * MIB)
 
 const char *const UNID_CARPETAS_USUARIO[] = { "Documentos", "Im\xC3\xA1genes", "Audio", "V\xC3\xAD" "deos", "Descargas", "Proyectos", 0 };
-const char *const UNID_CARPETAS_MODELOS[] = { "voz", "llm", 0 };
+const char *const UNID_CARPETAS_MODELOS[] = { "voz", "llm", "roms", 0 };   /* SOMA_385_ROMS_MODELOS: roms/ para las Consolas */
 
 static struct exfat_vol g_vol[UNID_N];
 static char g_ext[UNID_N][48];                         /* SOMA_363_ACCESO: "usb/NOMBRE" de los medios externos */
