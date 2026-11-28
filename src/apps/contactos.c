@@ -40,7 +40,8 @@ static uint32_t g_ver = 1;
 
 /* ---------------------------------------------------------------- cadenas */
 static uint32_t sl(const char *s) { uint32_t n = 0; while (s[n]) ++n; return n; }
-static void put(char *o, uint32_t cap, uint32_t *p, const char *s) { while (*s && *p + 1 < cap) o[(*p)++] = *s++; if (cap) o[*p < cap ? *p : cap - 1] = 0; }
+/* SOMA_386_CI_GCC15: el indice se lleva en una variable que siempre es < cap (gcc 15 no lo veia con *p y daba -Wstringop-overflow) */
+static void put(char *o, uint32_t cap, uint32_t *p, const char *s) { if (!cap) return; uint32_t i = *p < cap ? *p : cap - 1; while (*s && i + 1 < cap) o[i++] = *s++; o[i] = 0; *p = i; }
 static void putn(char *o, uint32_t cap, uint32_t *p, int64_t v) { char b[24]; int n = 0; uint64_t u = v < 0 ? (uint64_t)(-v) : (uint64_t)v; if (v < 0) put(o, cap, p, "-"); do { b[n++] = (char)('0' + u % 10); u /= 10; } while (u && n < 22); while (n) { char c[2] = { b[--n], 0 }; put(o, cap, p, c); } }
 static void cpy(char *d, uint32_t cap, const char *s) { uint32_t p = 0; if (cap) d[0] = 0; put(d, cap, &p, s); }
 static char baja(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c; }

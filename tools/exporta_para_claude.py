@@ -110,7 +110,7 @@ TEMAS = {
     "vpn": (["src/apps/vpn_*.[ch]", "src/net/vpn.[ch]", "src/net/wg_core.[ch]", "src/agent/shell_vpn.c", "tests/*vpn*_371*", "tests/wg_cli_371.c", "docs/PARCHE_371_VPN.md"],
             "la VPN WireGuard"),
     "megadrive": (["src/apps/md_*.[ch]", "src/apps/sms.[ch]", "src/apps/emu_sis.[ch]", "src/apps/nes.[ch]", "src/apps/cpu6502.[ch]", "src/apps/snes*.[ch]", "src/apps/cpu65816.[ch]", "src/apps/spc700.[ch]",
-                   "src/agent/shell_megadrive.c", "tests/*_372*", "tests/*sms*_378*", "tests/*nes*_379*", "tests/*snes*_380*", "tools/sst_convierte.py", "src/core/mandos.[ch]", "tests/*mandos*_382*", "docs/PARCHE_382_MANDOS.md", "docs/PARCHE_383_DUALSENSE.md", "docs/PARCHE_384_ROMS_USB.md", "docs/PARCHE_385_ROMS_MODELOS.md",
+                   "src/agent/shell_megadrive.c", "tests/*_372*", "tests/*sms*_378*", "tests/*nes*_379*", "tests/*snes*_380*", "tools/sst_convierte.py", "src/core/mandos.[ch]", "tests/*mandos*_382*", "docs/PARCHE_382_MANDOS.md", "docs/PARCHE_383_DUALSENSE.md", "docs/PARCHE_384_ROMS_USB.md", "docs/PARCHE_385_ROMS_MODELOS.md", "docs/PARCHE_386_CI_GCC15.md",
                    "docs/PARCHE_372_MEGADRIVE.md", "docs/PARCHE_378_MASTER_SYSTEM.md", "docs/PARCHE_379_NES.md", "docs/PARCHE_380_SNES.md"],
                   "Consolas: Mega Drive, Master System, Game Gear, NES y Super Nintendo"),
     "matematico": (["src/apps/mate*.[ch]", "src/apps/calc_app.[ch]", "src/agent/matematico.[ch]", "src/agent/shell_mate.c", "tests/*mate*_37[34]*",
