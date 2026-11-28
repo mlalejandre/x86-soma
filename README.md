@@ -35,7 +35,7 @@ El pendrive lleva **cuatro particiones** en una tabla **MBR** (las prepara `cons
 |---|---|---|---|---|
 | 1 | FAT32 | `SOMA` | 1 GiB | El **sistema**: `EFI/BOOT/BOOTX64.EFI` (GRUB + núcleo + firmware WiFi) e `INFORME.TXT`. Es lo único que cambia al actualizar |
 | 2 | propio de SOMA | `DATOS` | 2 GiB | **Configuración, memoria y programas instalados**. No cambia al actualizar. Dentro de SOMA solo la tocan sus programas; desde fuera, `python3 tools/datos.py` (Windows y macOS no la abren: es normal) |
-| 3 | exFAT | `MODELOS` | 16 GiB | **Modelos de IA** (`voz/`, `llm/`). En SOMA se ve en `/modelos`, de solo lectura. En pendrives de menos de 32 GB, menos |
+| 3 | exFAT | `MODELOS` | 16 GiB | **Modelos de IA** (`voz/`, `llm/`) y las **ROM** de las Consolas (`roms/`). En SOMA se ve en `/modelos`, de solo lectura. En pendrives de menos de 32 GB, menos |
 | 4 | exFAT | `USUARIO` | el resto | **Tus archivos**: `Documentos`, `Imágenes`, `Audio`, `Vídeos`, `Descargas`, `Proyectos`. En SOMA es `/usuario`; se abre desde cualquier ordenador |
 
 Al grabar, `construyeimagen.py` **mira primero lo que tiene el pendrive**: si ya es de SOMA **solo reescribe el sistema**
@@ -373,6 +373,10 @@ Xbox One / Series por cable; dos jugadores). El botón **Mandos** muestra los co
 botón pulsándolo en el mando (se guarda en `/etc/mandos.conf`).  <!-- SOMA_382_MANDOS -->
 El **mando de PS5 (DualSense)** y el DualShock 4 van por cable USB con sus nombres de botones, y su barra de luz dice el
 jugador (azul el 1, roja el 2).  <!-- SOMA_383_DUALSENSE -->
+Las ROM se copian desde el ordenador en la carpeta **`roms`** de la partición **MODELOS** del pendrive de SOMA (en SOMA,
+`/modelos/roms`; se pueden hacer subcarpetas como `roms/snes`). También valen `/usuario/roms` y cualquier carpeta de otro
+pendrive (`/usb/<etiqueta>`, FAT32 o exFAT). Consolas las lista solas en «En tus carpetas»; también se abren con
+`megadrive <ruta>`.  <!-- SOMA_384_ROMS_USB --> <!-- SOMA_385_ROMS_MODELOS -->
 
 Todas tienen **10 ranuras de partidas** (F5 guardar, F8 cargar, F6/F7 cambiar de ranura), la **memoria del cartucho** que se
 guarda sola (en `/md`, `/sms`, `/gg`, `/nes` o `/snes`), **región** automática o forzada (Japón, América, Europa = PAL), pausa

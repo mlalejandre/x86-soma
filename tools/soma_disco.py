@@ -4,7 +4,7 @@
     1  SISTEMA   FAT32   1 GiB   arranque (EFI/BOOT/BOOTX64.EFI) + INFORME.TXT. Se rehace entera en cada grabacion.
     2  DATOS     SOMA    2 GiB   configuracion, memoria, programas instalados (formato propio de SOMA: SOMAFS02 + BIGFS, con su
                                  marca "SOMADATA-DISCO-1"). No se toca al actualizar. Desde fuera: python3 tools/datos.py
-    3  MODELOS   exFAT  16 GiB   modelos de IA (voz/, llm/). En pendrives pequenos, menos (plan_particiones).
+    3  MODELOS   exFAT  16 GiB   modelos de IA (voz/, llm/) y las ROM de las Consolas (roms/). En pendrives pequenos, menos (plan_particiones).
     4  USUARIO   exFAT   resto   los archivos del usuario: Documentos, Imagenes, Audio, Videos, Descargas, Proyectos.
 
 Aqui esta todo lo que hace falta para eso y lo usan construyeimagen.py, ejecutar.py, tools/datos.py y las pruebas:
@@ -35,7 +35,7 @@ TIPO_EXFAT = 0x07
 IMAGEN_SECT = P1_LBA + SISTEMA_SECT + DATOS_SECT + GIB + GIB      # la imagen del repositorio: 5 GiB + 1 MiB (cabe en 8 GB)
 SERIE_IMAGEN = (0x50AA0003, 0x50AA0004)      # MODELOS y USUARIO de la imagen: SOMA las agranda en el primer arranque si estan vacias
 CARPETAS_USUARIO = ["Documentos", "Imágenes", "Audio", "Vídeos", "Descargas", "Proyectos"]
-CARPETAS_MODELOS = ["voz", "llm"]
+CARPETAS_MODELOS = ["voz", "llm", "roms"]                   # SOMA_385_ROMS_MODELOS: roms/ para las Consolas
 UD_MARK = b"SOMADATA-DISCO-1"
 UD_DATA_OFF = 8
 UD_ZERO_SECT = 16392
@@ -1383,6 +1383,16 @@ def _actualizar(dev, info, efi, leeme, informe_vacio, modelos_equipo, log, res):
         raise ErrorDisco("la particion SISTEMA es demasiado pequena")
     _sistema(dev, p, efi, leeme, informe)
     res["conservado"] = ["DATOS", "MODELOS", "USUARIO"]
+    if info.get("modelos"):                                    # SOMA_385_ROMS_MODELOS: las carpetas de MODELOS que falten (roms/)
+        try:
+            ex = ExFat(dev, info["modelos"].lba, info["modelos"].n)
+            falta = [c for c in CARPETAS_MODELOS if not ex.existe("/" + c)]
+            for c in falta:
+                ex.mkdir("/" + c)
+                log(f"  carpeta MODELOS/{c} creada")
+            ex.cierra()
+        except ErrorDisco as e:
+            log(f"  (no se pudieron crear las carpetas de MODELOS: {e})")
     if modelos_equipo:
         _modelos(dev, info["modelos"], modelos_equipo, log)
     dev.vacia()

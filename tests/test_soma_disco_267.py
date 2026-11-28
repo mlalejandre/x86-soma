@@ -174,7 +174,7 @@ def comprueba_nuevo(img, tmp, que):
         m = sd.lee_marca(d, ps[1].lba)
         ck(m is not None and m[0] == ps[1].lba and m[1] == ps[1].n and m[2] == i["sig"], f"{que}: DATOS con su marca (inicio, tamano y firma del disco)")
         mo, us = sd.ExFat(d, ps[2].lba, ps[2].n), sd.ExFat(d, ps[3].lba, ps[3].n)
-        ck(mo.etiqueta == "MODELOS" and all(mo.es_carpeta("/" + c) for c in sd.CARPETAS_MODELOS), f"{que}: MODELOS con voz/ y llm/")
+        ck(mo.etiqueta == "MODELOS" and all(mo.es_carpeta("/" + c) for c in sd.CARPETAS_MODELOS), f"{que}: MODELOS con voz/, llm/ y roms/")
         ck(us.etiqueta == "USUARIO" and all(us.es_carpeta("/" + c) for c in sd.CARPETAS_USUARIO), f"{que}: USUARIO con sus carpetas")
     finally:
         img.cierra()

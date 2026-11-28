@@ -18,6 +18,10 @@
 #include "thread.h"
 #include "audio_sys.h"
 #include "mandos.h"         /* SOMA_382_MANDOS: mandos USB */
+#ifndef WEB_HOST_TEST
+#include "unidades.h"       /* SOMA_384_ROMS_USB: Mi unidad (exFAT) y los pendrives */
+#include "medios.h"
+#endif
 
 extern int keyboard_ctrl_held(void);
 extern int keyboard_shift_held(void);
@@ -292,7 +296,63 @@ static void arranca_hilo(void)
 #define LIB_MAX 64
 struct juego { char ruta[220], nombre[80]; uint32_t tam; };
 static struct juego g_lib[LIB_MAX]; static int g_nlib, g_lib_hecha;
+static uint32_t g_lib_medios;                                                      /* SOMA_384_ROMS_USB: los medios cuando se busco */
 #ifndef WEB_HOST_TEST
+/* SOMA_384_ROMS_USB: una ROM encontrada (una sola vez aunque se llegue por dos carpetas) */
+static void lib_anade(const char *r, uint64_t tam, int bigfs_ok)
+{
+    if (g_nlib >= LIB_MAX || !emu_es_rom(r) || tam < 0x200 || tam > MD_ROM_MAX) return;
+    for (int i = 0; i < g_nlib; i++) { const char *a = g_lib[i].ruta, *b = r; while (*a && *a == *b) { a++; b++; } if (!*a && !*b) return; }
+    uint8_t cab[0x200];                                                          /* .md tambien es Markdown: se mira la cabecera */
+    if (!bigfs_ok && vfs_read_at(r, 0, cab, sizeof cab) != (int)sizeof cab) return;
+    if (bigfs_ok) { int e = 0; struct bigfs *fs = bigfs_sys(&e); uint32_t ino;
+        if (!fs || bigfs_lookup(fs, r, &ino) != (int)BIGFS_T_FILE || bigfs_read(fs, ino, 0, cab, sizeof cab) != (int64_t)sizeof cab) return; }
+    if (!emu_detecta(r, cab, sizeof cab, (uint32_t)tam)) return;
+    struct juego *j = &g_lib[g_nlib++];
+    cpy(j->ruta, r, sizeof j->ruta); md_base(r, j->nombre, sizeof j->nombre); j->tam = (uint32_t)tam;
+}
+static int lib_ruta(char *r, uint32_t cap, const char *dir, const char *nom)
+{
+    if (sl(dir) + sl(nom) + 2 >= cap) return 0;
+    r[0] = 0; cat(r, dir, cap); if (r[sl(r) - 1] != '/') cat(r, "/", cap); cat(r, nom, cap);
+    return 1;
+}
+/* SOMA_384_ROMS_USB: Mi unidad en exFAT y los pendrives (exFAT o FAT) no estan en BIGFS: se leen por sus unidades */
+static void lib_dir_unid(const char *dir, int prof)
+{
+    if (g_nlib >= LIB_MAX) return;
+    if (medios_es_raiz(dir)) {                                                   /* /usb: cada medio, desde su raiz */
+        for (int i = 0; i < medios_n() && g_nlib < LIB_MAX; i++) {
+            struct medio_info mi; if (medios_info(i, &mi) || mi.tipo == MEDIO_OTRO) continue;
+            lib_dir_unid(mi.ruta, 0);
+        }
+        return;
+    }
+    char r[220];
+    if (unid_ruta(dir, 0) >= 0) {
+        int cap = 96, tot = 0;
+        struct exfat_dirent *d = (struct exfat_dirent *)kmalloc((size_t)cap * sizeof *d);
+        if (!d) return;
+        int n = unid_listar(dir, d, cap, &tot);
+        for (int i = 0; i < n && g_nlib < LIB_MAX; i++) {
+            if (d[i].name[0] == '.' || !lib_ruta(r, sizeof r, dir, d[i].name)) continue;
+            if (d[i].is_dir) { if (prof < 2) lib_dir_unid(r, prof + 1); }
+            else lib_anade(r, d[i].size, 0);
+        }
+        kfree(d);
+    } else if (medios_fat_es(dir)) {
+        int cap = 128, tot = 0;
+        struct fat_dirent *d = (struct fat_dirent *)kmalloc((size_t)cap * sizeof *d);
+        if (!d) return;
+        int n = medios_fat_listar(dir, d, cap, &tot);
+        for (int i = 0; i < n && g_nlib < LIB_MAX; i++) {
+            if (d[i].name[0] == '.' || !lib_ruta(r, sizeof r, dir, d[i].name)) continue;
+            if (d[i].is_dir) { if (prof < 2) lib_dir_unid(r, prof + 1); }
+            else lib_anade(r, d[i].size, 0);
+        }
+        kfree(d);
+    }
+}
 static void lib_dir(struct bigfs *fs, const char *dir, int prof)
 {
     uint32_t ino;
@@ -302,11 +362,7 @@ static void lib_dir(struct bigfs *fs, const char *dir, int prof)
         if (st.name[0] == '.') continue;
         char r[220]; r[0] = 0; cat(r, dir, sizeof r); if (r[sl(r) - 1] != '/') cat(r, "/", sizeof r); cat(r, st.name, sizeof r);
         if (st.type == BIGFS_T_DIR) { if (prof < 2) lib_dir(fs, r, prof + 1); continue; }
-        if (!emu_es_rom(st.name) || st.size < 0x200 || st.size > MD_ROM_MAX) continue;
-        {   uint8_t cab[0x200]; uint32_t ino2;                                  /* .md tambien es Markdown: se mira la cabecera */
-            if (bigfs_lookup(fs, r, &ino2) != (int)BIGFS_T_FILE || bigfs_read(fs, ino2, 0, cab, sizeof cab) != (int64_t)sizeof cab || !emu_detecta(r, cab, sizeof cab, (uint32_t)st.size)) continue; }
-        struct juego *j = &g_lib[g_nlib++];
-        cpy(j->ruta, r, sizeof j->ruta); md_base(r, j->nombre, sizeof j->nombre); j->tam = (uint32_t)st.size;
+        lib_anade(r, st.size, 1);
     }
 }
 #endif
@@ -314,10 +370,15 @@ static void lib_busca(void)
 {
     g_lib_hecha = 1; g_nlib = 0;
 #ifndef WEB_HOST_TEST
+    g_lib_medios = medios_version();
+    /* SOMA_385_ROMS_MODELOS: lo primero, MODELOS/roms del pendrive de SOMA (se llenan desde el ordenador; en SOMA es de solo lectura) */
+    static const char *const D[] = { "/modelos/roms", "/usuario/roms", "/usuario/megadrive", "/usuario/juegos", "/usuario/consolas", "/usuario/Descargas", "/usuario", "/usb", "/tmp" };
     int e = 0; struct bigfs *fs = bigfs_sys(&e);
-    if (!fs) return;
-    static const char *const D[] = { "/usuario/roms", "/usuario/megadrive", "/usuario/juegos", "/usuario/consolas", "/usuario/Descargas", "/usuario", "/usb", "/tmp" };
-    for (unsigned i = 0; i < sizeof D / sizeof D[0]; i++) lib_dir(fs, D[i], i < 5 ? 0 : 1);
+    for (unsigned i = 0; i < sizeof D / sizeof D[0]; i++) {
+        int prof = i < 6 ? 0 : 1;
+        if (unid_ruta(D[i], 0) >= 0 || vfs_es_usb(D[i])) lib_dir_unid(D[i], prof);
+        else if (fs) lib_dir(fs, D[i], prof);
+    }
 #endif
 }
 
@@ -360,7 +421,7 @@ void md_app_init(void)
     if (g_init) return;
     g_init = 1;
     tf_init(&g_tf, g_bf, sizeof g_bf, 0);
-    tf_set(&g_tf, "/usuario/roms/");
+    tf_set(&g_tf, "/modelos/roms/");
     rec_carga();
 }
 uint32_t md_app_version(void) { return g_ver; }
@@ -631,11 +692,14 @@ static void pinta_biblio(int x, int y, int w, int h)
 {
     int cx = x + 24, cw = w - 48; if (cw > 860) { cx = x + (w - 860) / 2; cw = 860; }
     int yy = y + 16;
+#ifndef WEB_HOST_TEST
+    if (g_lib_hecha && g_lib_medios != medios_version()) lib_busca();            /* SOMA_384_ROMS_USB: se ha enchufado o quitado un pendrive */
+#endif
     if (!g_lib_hecha) lib_busca();
     /* abrir por ruta */
     fb_fill_rrect_aa(cx, yy, cw, 74, 12, 0xFF151E2Eu);
     tx(cx + 16, yy + 6, 22, "Abrir una ROM de Mega Drive, Master System, Game Gear, NES o Super Nintendo (.md .sms .gg .nes .sfc .smc...):", 12, K_DIM, 0);
-    tf_render(&g_tf, cx + 16, yy + 30, cw - 150, 30, g_foco, "/usuario/roms/juego.md", K_TXT);
+    tf_render(&g_tf, cx + 16, yy + 30, cw - 150, 30, g_foco, "/modelos/roms/juego.sfc", K_TXT);
     hit(cx + 16, yy + 30, cw - 150, 30, H_CAMPO, 0);
     boton(cx + cw - 124, yy + 30, 110, "Jugar", 1, A_ABRIR, 0);
     yy += 90;
@@ -655,7 +719,7 @@ static void pinta_biblio(int x, int y, int w, int h)
     boton(cx + cw - 104, yy - 2, 104, "Buscar otra vez", 0, A_BUSCAR, 0);
     yy += 32;
     if (!g_nlib) {
-        txc(cx, yy, cw, 22, "No he encontrado juegos. Copia tus ROM en /usuario/roms (o en una memoria USB) y pulsa \302\253Buscar otra vez\302\273.", 12, K_DIM, 0);
+        txc(cx, yy, cw, 22, "No he encontrado juegos. Copia tus ROM en la carpeta roms de la partici\303\263n MODELOS del pendrive (o en /usuario/roms) y pulsa \302\253Buscar otra vez\302\273.", 12, K_DIM, 0);
         yy += 24;
         txc(cx, yy, cw, 22, "Tambi\303\251n puedes abrirlas desde el gestor de archivos.", 12, K_DIM, 0);
         return;
@@ -845,7 +909,7 @@ int md_cmd(const char *args, char *out, uint32_t max)
     if (!*args || palabra(args, "juegos") || palabra(args, "lista")) {
         lib_busca();
         if (g_jugando) { put(out, max, &p, "Jugando: "); put(out, max, &p, g_titulo); put(out, max, &p, g_pausa ? " (en pausa)\n" : "\n"); }
-        if (!g_nlib) put(out, max, &p, "No he encontrado juegos en /usuario/roms, /usuario, /usb ni /tmp.\n");
+        if (!g_nlib) put(out, max, &p, "No he encontrado juegos en /modelos/roms, /usuario/roms, /usuario, /usb ni /tmp.\n");
         for (int i = 0; i < g_nlib; i++) { put(out, max, &p, "  "); put(out, max, &p, g_lib[i].ruta); put(out, max, &p, "\n"); }
         put(out, max, &p, "Consolas: Mega Drive, Master System, Game Gear, NES y Super Nintendo.\nUso: megadrive <rom> | megadrive ventana | megadrive pausa | megadrive guarda [n] | megadrive carga [n] | megadrive para\n");
         return 1;
