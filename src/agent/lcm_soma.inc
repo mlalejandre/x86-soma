@@ -290,6 +290,9 @@ static int lcm_clase(const char *nom, const char *resto)
                                         "python", "run", "fs-sync", "rollback", "dhcp", "escritorio", "informe", 0 };
     if (str_eq_ci(nom, "energia")) return *resto ? LCM_C_AJUSTA : LCM_C_LEE;
     if (str_eq_ci(nom, "wifi")) return (lcm_empieza(resto, "conectar") || lcm_empieza(resto, "desconectar")) ? LCM_C_HACE : LCM_C_MUESTRA;
+    static const char *const abre_v[] = { "vpn", "ssh", "megadrive", "hoja", "textos", 0 };   /* SOMA_375_ORBE_APPS: "<orden> ventana" abre */
+    if (str_eq_ci(nom, "calculadora") || str_eq_ci(nom, "noticias") || (lcm_es(nom, abre_v) && str_eq_ci(resto, "ventana"))) return LCM_C_ABRE;
+    if (str_eq_ci(nom, "vpn") && (lcm_empieza(resto, "conecta") || lcm_empieza(resto, "desconecta"))) return LCM_C_HACE;
     if (lcm_es(nom, lee)) return LCM_C_LEE;
     if (lcm_es(nom, abre)) return LCM_C_ABRE;
     if (lcm_es(nom, ajusta)) return LCM_C_AJUSTA;
@@ -329,6 +332,13 @@ static const char *lcm_app_nombre(const char *nom, const char *resto)
     if (str_eq_ci(nom, "media")) return "el reproductor";
     if (str_eq_ci(nom, "memview")) return "la memoria de los agentes";
     if (str_eq_ci(nom, "app")) return "la aplicación";
+    if (str_eq_ci(nom, "calculadora")) return "la calculadora";          /* SOMA_375_ORBE_APPS */
+    if (str_eq_ci(nom, "vpn")) return "la VPN";
+    if (str_eq_ci(nom, "ssh")) return "el terminal SSH";
+    if (str_eq_ci(nom, "megadrive")) return "Consolas";   /* SOMA_378: la Mega Drive, la Master System y la Game Gear */
+    if (str_eq_ci(nom, "hoja")) return "la hoja de cálculo";
+    if (str_eq_ci(nom, "textos")) return "el procesador de textos";
+    if (str_eq_ci(nom, "noticias")) return "las noticias";
     return "la aplicación";
 }
 
@@ -475,7 +485,7 @@ static void lcm_frase(char *o, uint32_t cap, const char *orden, const char *sali
         uint32_t nc = 0; const char *q = lcm_busca(salida, "Cerradas:");
         if (q && lcm_num(q, &nc, 0)) { char nn[12] = ""; lcm_catn(nn, sizeof nn, nc); static const char *const f[] = { "He cerrado {1} ventanas.", "Listo, {1} ventanas cerradas.", "Todo cerrado: {1} ventanas." }; static const char *const f1[] = { "He cerrado la ventana.", "Ventana cerrada." }; if (nc == 1) lcm_cpy(o, cap, LCM_UNA(f1)); else lcm_forma(o, cap, LCM_UNA(f), nn, 0, 0); return; }
         q = lcm_busca(salida, "Cerrada:");
-        if (q) { char t2[64]; q += 8; while (*q == ' ') ++q; lcm_primera_linea(t2, sizeof t2, q); static const char *const f[] = { "Cierro {1}.", "Listo, {1} cerrado.", "Fuera {1}.", "{1}, cerrado." }; lcm_forma(o, cap, LCM_UNA(f), t2, 0, 0); return; }
+        if (q) { char t2[64]; q += 8; while (*q == ' ') ++q; lcm_primera_linea(t2, sizeof t2, q); static const char *const f[] = { "Cierro {1}.", "Listo, he cerrado {1}.", "Fuera {1}.", "He cerrado {1}." };   /* SOMA_375: sin concordancia (la Calculadora, el Navegador) */ lcm_forma(o, cap, LCM_UNA(f), t2, 0, 0); return; }
     }
     if (str_eq_ci(nom, "dhcp")) { static const char *const f[] = { "Le pido una dirección nueva al router.", "Renuevo la IP." }; lcm_cpy(o, cap, LCM_UNA(f)); return; }
     if (str_eq_ci(nom, "fs-sync")) { static const char *const f[] = { "Todo guardado en el disco.", "Listo, ya está todo escrito en el disco." }; lcm_cpy(o, cap, LCM_UNA(f)); return; }
@@ -515,7 +525,7 @@ static void lcm_frase(char *o, uint32_t cap, const char *orden, const char *sali
         if (str_eq_ci(nom, "navegador") && *a) { static const char *const f[] = { "Abro {1}.", "Vamos a {1}.", "Te llevo a {1}." }; lcm_forma(o, cap, LCM_UNA(f), a, 0, 0); return; }
         if (*a && (str_eq_ci(nom, "pdf") || str_eq_ci(nom, "imagen") || str_eq_ci(nom, "nano") || str_eq_ci(nom, "studio") || str_eq_ci(nom, "latex"))) {
             static const char *const f[] = { "Abro {1}.", "Aquí tienes {1}.", "Te abro {1}." }; lcm_forma(o, cap, LCM_UNA(f), a, 0, 0); return; }
-        static const char *const f[] = { "Abro {1}.", "Ahí tienes {1}.", "Te abro {1}.", "Listo, {1} abierto.", "Un momento... ya está {1}." };
+        static const char *const f[] = { "Abro {1}.", "Ahí tienes {1}.", "Te abro {1}.", "Listo, ya tienes {1}.", "Un momento... ya está {1}." };
         lcm_forma(o, cap, LCM_UNA(f), ap, 0, 0); return;
     }
     if (str_eq_ci(nom, "brillo")) {
@@ -531,6 +541,15 @@ static void lcm_frase(char *o, uint32_t cap, const char *orden, const char *sali
     if (str_eq_ci(nom, "habla")) { o[0] = 0; return; }                    /* ya lo dice la voz: sin frase encima */
     if (str_eq_ci(nom, "clear")) { lcm_cpy(o, cap, "Pantalla limpia."); return; }
     if (str_eq_ci(nom, "energia")) { static const char *const f[] = { "Cambio el perfil a {1}.", "Listo, modo {1}." }; lcm_forma(o, cap, LCM_UNA(f), a, 0, 0); return; }
+    /* SOMA_375_ORBE_APPS: la VPN dice como ha ido (conectada, sin perfiles, el error del tunel): su primera linea */
+    if (str_eq_ci(nom, "vpn") && cl == LCM_C_HACE) {
+        uint32_t k = 0; const char *q = salida ? salida : ""; while (*q == ' ' || *q == '\n') ++q;
+        while (q[k] && q[k] != '\n' && k + 1 < cap) { o[k] = q[k]; ++k; }
+        o[k] = 0;
+        if (!k) lcm_cpy(o, cap, rc ? "Hecho." : "No se pudo.");
+        else if (o[k - 1] != '.' && o[k - 1] != ')' && k + 2 < cap) { o[k] = '.'; o[k + 1] = 0; }
+        return;
+    }
     /* ---- hechas (tras confirmar) */
     if (cl == LCM_C_HACE) {
         char a1[100] = "", a2[100] = ""; { const char *q = a; uint32_t k = 0; while (*q && *q != ' ' && k + 1 < sizeof a1) a1[k++] = *q++; a1[k] = 0; while (*q == ' ') ++q; lcm_cpy(a2, sizeof a2, q); }
@@ -553,7 +572,7 @@ static void lcm_frase(char *o, uint32_t cap, const char *orden, const char *sali
                 static const char *const f[] = { "Conectando a {3}.", "Me conecto a {3}.", "Intento entrar en {3}." }; lcm_forma(o, cap, LCM_UNA(f), 0, 0, r); return; }
             tp = "WiFi desconectada.";
         }
-        else if (str_eq_ci(nom, "cerrar")) { if (*a) { static const char *const f[] = { "Cierro {1}.", "Listo, {1} cerrado.", "Fuera {1}." }; tp = LCM_UNA(f); } else tp = "Cerrada."; }
+        else if (str_eq_ci(nom, "cerrar")) { if (*a) { static const char *const f[] = { "Cierro {1}.", "Listo, he cerrado {1}.", "Fuera {1}." }; tp = LCM_UNA(f); } else tp = "Cerrada."; }
         lcm_forma(o, cap, tp, a1, a2, 0);
         return;
     }
@@ -1171,6 +1190,76 @@ static void lcm_vid_resto(const char *orig, int k, char *o, uint32_t cap)
 /* SOMA_293_MAC: hay un video abierto en YouTube. Lo pone src/apps/youtube.c al arrancar la app (en las pruebas no existe y queda a 0).
  * Antes era un simbolo debil: en macOS el enlazador no admite uno sin definir y las pruebas del LCM no enlazaban alli. */
 int (*lcm_youtube_activo)(void);
+/* SOMA_375_ORBE_APPS: abrir (y conectar) las aplicaciones de los parches 359-373, que el modelo del LCM no conoce: la Calculadora,
+ * la VPN, el terminal SSH, la Mega Drive, la hoja de calculo, el procesador de textos y las noticias. Solo frases cortas en las que
+ * TODAS las palabras son de abrir ("abre", "me abres", "pon", "quiero usar"...), relleno ("la", "app", "de"...) o el nombre de la
+ * aplicacion: "abre la calculadora", "¿me abres la VPN?", "conecta la vpn", "quiero jugar a la mega drive". Lo demas ("crea una
+ * calculadora", "que es una vpn", "calcula 2+2") sigue su camino de siempre. 1 = orden en ord. */
+static int lcm_app_nueva(const char *orig, char *ord, uint32_t cap)
+{
+    char f[512]; lcm_pliega(orig, f, sizeof f);
+    const char *g = lcm_sin_llamada(f);
+    char w[20][32]; int n = 0;
+    { const char *z = g; while (*z && n < 20) { uint32_t k = 0; while (*z && *z != ' ') { if (k + 1 < sizeof w[0]) w[n][k++] = *z; ++z; } w[n][k] = 0; ++n; while (*z == ' ') ++z; } if (*z) return 0; }
+    while (n && (str_eq_ci(w[n - 1], "favor") || str_eq_ci(w[n - 1], "porfa") || str_eq_ci(w[n - 1], "porfavor") || str_eq_ci(w[n - 1], "gracias") || str_eq_ci(w[n - 1], "ya")))
+    { if (str_eq_ci(w[n - 1], "favor") && n >= 2 && str_eq_ci(w[n - 2], "por")) --n; --n; }
+    if (!n || n > 9) return 0;
+    static const char *const abre[] = { "abre", "abreme", "abrir", "abras", "abres", "abrirme", "lanza", "lanzame", "arranca", "arrancame", "inicia", "iniciame", "ejecuta",
+        "pon", "ponme", "muestra", "muestrame", "ensename", "saca", "sacame", "quiero", "usar", "utilizar", "necesito", "ver", "entra", "entrar", "ir", "ve", "vamos",
+        "jugar", "juega", "echar", "partida", 0 };
+    static const char *const con[] = { "conecta", "conectame", "conectar", "conectes", "activa", "activame", "activar", "enciende", "encender", "levanta", 0 };
+    static const char *const des[] = { "desconecta", "desconectame", "desconectar", "desconectes", "desactiva", "desactivar", "apaga", "apagar", "corta", "quita", "tumba", 0 };
+    static const char *const rel[] = { "la", "el", "las", "los", "mi", "una", "un", "app", "aplicacion", "ventana", "de", "del", "a", "al", "en", "me", "puedes",
+        "podrias", "quieres", "nos", "con", "que", "se", "le", "lo", "ahora", "otra", "vez", 0 };
+    static const char *const cie[] = { "cierra", "cierrame", "cerrar", "cierres", "cierras", "sal", "salte", "salir", 0 };
+    int vab = 0, vco = 0, vde = 0, vci = 0; const char *app = 0; int extra = 0, i = 0;
+    while (i < n) {
+        const char *x = w[i];
+        if (lcm_es(x, cie)) { vci = 1; ++i; continue; }
+        if (lcm_es(x, con)) { vco = 1; ++i; continue; }
+        if (lcm_es(x, des)) { vde = 1; ++i; continue; }
+        if (lcm_es(x, abre)) { vab = 1; ++i; continue; }
+        if (str_eq_ci(x, "calculadora") || str_eq_ci(x, "calcu")) { app = "calculadora"; ++i; continue; }
+        if (str_eq_ci(x, "vpn") || str_eq_ci(x, "wireguard") || (str_eq_ci(x, "tunel") && app == 0)) { app = "vpn"; ++i; continue; }
+        if (str_eq_ci(x, "ssh")) { app = "ssh"; ++i; continue; }
+        if (str_eq_ci(x, "megadrive") || str_eq_ci(x, "sega") || str_eq_ci(x, "genesis") || str_eq_ci(x, "emulador")) { app = "megadrive"; ++i; continue; }
+        if (str_eq_ci(x, "mega") && i + 1 < n && str_eq_ci(w[i + 1], "drive")) { app = "megadrive"; i += 2; continue; }
+        if (str_eq_ci(x, "master") && i + 1 < n && str_eq_ci(w[i + 1], "system")) { app = "megadrive"; i += 2; continue; }   /* SOMA_378 */
+        if (str_eq_ci(x, "game") && i + 1 < n && str_eq_ci(w[i + 1], "gear")) { app = "megadrive"; i += 2; continue; }
+        if (str_eq_ci(x, "consolas") || str_eq_ci(x, "gamegear") || str_eq_ci(x, "mastersystem")) { app = "megadrive"; ++i; continue; }
+        if (str_eq_ci(x, "nes") || str_eq_ci(x, "nintendo") || str_eq_ci(x, "famicom")) { app = "megadrive"; ++i; continue; }   /* SOMA_379_NES */
+        if (str_eq_ci(x, "snes") || str_eq_ci(x, "supernintendo")) { app = "megadrive"; ++i; continue; }   /* SOMA_380_SNES */
+        if (str_eq_ci(x, "super") && i + 1 < n && (str_eq_ci(w[i + 1], "nintendo") || str_eq_ci(w[i + 1], "famicom") || str_eq_ci(w[i + 1], "nes"))) { app = "megadrive"; i += 2; continue; }
+        if ((str_eq_ci(x, "hoja") || str_eq_ci(x, "hojas")) && i + 2 < n && str_eq_ci(w[i + 1], "de") && lcm_empieza(w[i + 2], "calculo")) { app = "hoja"; i += 3; continue; }
+        if (str_eq_ci(x, "excel") || str_eq_ci(x, "hoja")) { app = "hoja"; ++i; continue; }
+        if (str_eq_ci(x, "procesador") && i + 2 < n && str_eq_ci(w[i + 1], "de") && lcm_empieza(w[i + 2], "texto")) { app = "textos"; i += 3; continue; }
+        if (str_eq_ci(x, "word") || str_eq_ci(x, "writer") || str_eq_ci(x, "procesador")) { app = "textos"; ++i; continue; }
+        if (str_eq_ci(x, "noticias") || str_eq_ci(x, "periodico")) { app = "noticias"; ++i; continue; }
+        if (app && str_eq_ci(app, "ssh") && (str_eq_ci(x, "terminal") || str_eq_ci(x, "cliente") || str_eq_ci(x, "consola"))) { ++i; continue; }
+        if (app && str_eq_ci(app, "megadrive") && (str_eq_ci(x, "juegos") || str_eq_ci(x, "juego") || str_eq_ci(x, "consola"))) { ++i; continue; }
+        if (lcm_es(x, rel)) { ++i; continue; }
+        if ((str_eq_ci(x, "terminal") || str_eq_ci(x, "cliente") || str_eq_ci(x, "consola") || str_eq_ci(x, "juegos")) && i + 1 < n) { ++i; continue; }   /* "el terminal ssh" */
+        ++extra; break;
+    }
+    if (extra || !app) return 0;
+    if (vci) {                                            /* "cierra la calculadora": la orden cerrar con el nombre de su ventana */
+        if (vab || vco || vde) return 0;
+        static const char *const nc[][2] = { { "calculadora", "calculadora" }, { "vpn", "vpn" }, { "ssh", "ssh" }, { "megadrive", "mega drive" }, { "hoja", "hoja" },
+                                             { "textos", "procesador" }, { "noticias", "noticias" } };
+        for (unsigned k = 0; k < sizeof nc / sizeof nc[0]; ++k) if (str_eq_ci(app, nc[k][0])) { lcm_cpy(ord, cap, "cerrar "); lcm_cat(ord, cap, nc[k][1]); return 1; }
+        return 0;
+    }
+    if (str_eq_ci(app, "vpn")) {
+        if (vde) { lcm_cpy(ord, cap, "vpn desconecta"); return 1; }
+        if (vco) { lcm_cpy(ord, cap, "vpn conecta"); return 1; }
+    } else if (vco || vde) return 0;
+    if (!vab) return 0;                                   /* "la calculadora" a secas: que decida el camino de siempre */
+    if (str_eq_ci(app, "calculadora")) lcm_cpy(ord, cap, "calculadora");
+    else if (str_eq_ci(app, "noticias")) lcm_cpy(ord, cap, "noticias");
+    else { lcm_cpy(ord, cap, app); lcm_cat(ord, cap, " ventana"); }
+    return 1;
+}
+
 static int lcm_video(const char *orig, char *ord, uint32_t cap)
 {
     char f[512]; lcm_pliega(orig, f, sizeof f);
@@ -1414,6 +1503,14 @@ pide_correccion:
     {
         char ord[512]; uint32_t fl = 0;
         if (lcm_video(m, ord, sizeof ord) && shell_command_info("youtube", &fl, 0)) { lcm_cpy(lcm_ult_frase, sizeof lcm_ult_frase, m); lcm_actua(ord, 0, m); ret = 1; goto fin; }
+    }
+    /* 4c. SOMA_375_ORBE_APPS: las aplicaciones nuevas (calculadora, VPN, SSH, Mega Drive, hoja, procesador, noticias) */
+    {
+        char ord[64], nom[32]; uint32_t fl = 0; const char *resto;
+        if (lcm_app_nueva(m, ord, sizeof ord)) {
+            lcm_partes(ord, nom, sizeof nom, &resto);
+            if (shell_command_info(nom, &fl, 0)) { lcm_cpy(lcm_ult_frase, sizeof lcm_ult_frase, m); lcm_actua(ord, 0, m); ret = 1; goto fin; }
+        }
     }
 
     /* 5. la red */

@@ -227,7 +227,7 @@ int nt_rss(const char *xml, uint32_t n, struct nt_item *it, int max, const char 
         const char *fin = busca(t, e, atom ? "</entry>" : "</item>"), *sig = busca(t, e, atom ? "<entry" : "<item");
         if (!fin || (sig && sig < fin)) fin = sig ? sig : e;
         struct nt_item *x = &it[k];
-        x->tit[0] = x->url[0] = x->fuente[0] = x->desc[0] = 0; x->t = 0;
+        x->tit[0] = x->url[0] = x->fuente[0] = x->desc[0] = x->img[0] = 0; x->t = 0;
         const char *f, *c, *at, *af;
         if ((c = elemento(t, fin, "title", &f, 0, 0)) != 0) campo(c, f, x->tit, sizeof x->tit, 1);
         if (!atom) {
@@ -248,6 +248,22 @@ int nt_rss(const char *xml, uint32_t n, struct nt_item *it, int max, const char 
         x->t = nt_fecha(fe);
         if ((c = elemento(t, fin, "description", &f, 0, 0)) || (c = elemento(t, fin, "summary", &f, 0, 0)) || (c = elemento(t, fin, "content:encoded", &f, 0, 0)) || (c = elemento(t, fin, "content", &f, 0, 0)))
             campo(c, f, x->desc, sizeof x->desc, 1);
+        {   /* SOMA_367_NOTICIAS_ORBE: la imagen, si la trae: media:content / media:thumbnail / enclosure de imagen / <img> del resumen */
+            if ((c = elemento(t, fin, "media:content", &f, &at, &af)) != 0 || (c = elemento(t, fin, "media:thumbnail", &f, &at, &af)) != 0) {
+                char ty[32], me[16]; atributo(at, af, "type", ty, sizeof ty); atributo(at, af, "medium", me, sizeof me);
+                if ((!ty[0] && !me[0]) || (ty[0] == 'i' && ty[1] == 'm') || (me[0] == 'i' && me[1] == 'm')) atributo(at, af, "url", x->img, sizeof x->img);
+            }
+            if (!url_ok(x->img) && (c = elemento(t, fin, "enclosure", &f, &at, &af)) != 0) {
+                char ty[32]; atributo(at, af, "type", ty, sizeof ty);
+                if (ty[0] == 'i' && ty[1] == 'm') atributo(at, af, "url", x->img, sizeof x->img);
+            }
+            if (!url_ok(x->img) && ((c = elemento(t, fin, "content:encoded", &f, 0, 0)) || (c = elemento(t, fin, "description", &f, 0, 0)) || (c = elemento(t, fin, "content", &f, 0, 0)))) {
+                static char h[4096]; uint32_t L = decodifica(c, f, h, sizeof h, 0); h[L < sizeof h ? L : sizeof h - 1] = 0;
+                const char *im = busca(h, h + L, "<img");
+                if (im) { const char *sr = busca(im, h + L, "src="); if (sr && sr < h + L - 5) { sr += 4; char q = *sr == '"' || *sr == '\'' ? *sr++ : ' '; uint32_t k2 = 0; while (sr < h + L && *sr != q && *sr != '>' && k2 + 1 < sizeof x->img) x->img[k2++] = *sr++; x->img[k2] = 0; } }
+            }
+            if (!url_ok(x->img)) x->img[0] = 0;
+        }
         if ((c = elemento(t, fin, "source", &f, 0, 0)) || (c = elemento(t, fin, "dc:creator", &f, 0, 0))) campo(c, f, x->fuente, sizeof x->fuente, 1);
         else if (atom && (c = elemento(t, fin, "author", &f, 0, 0)) != 0) { const char *f2, *c2 = elemento(c, f, "name", &f2, 0, 0); if (c2) campo(c2, f2, x->fuente, sizeof x->fuente, 1); }
         {   /* Google Noticias: "Titular - Medio" */
@@ -273,9 +289,10 @@ int nt_rss(const char *xml, uint32_t n, struct nt_item *it, int max, const char 
 void nt_sanea(struct nt_item *it, int n)
 {
     for (int i = 0; i < n; i++) {
-        it[i].tit[NT_TIT - 1] = 0; it[i].url[NT_URL - 1] = 0; it[i].fuente[NT_FTE - 1] = 0; it[i].desc[NT_DESC - 1] = 0;
+        it[i].tit[NT_TIT - 1] = 0; it[i].url[NT_URL - 1] = 0; it[i].fuente[NT_FTE - 1] = 0; it[i].desc[NT_DESC - 1] = 0; it[i].img[NT_URL - 1] = 0;
         if (it[i].t < 0) it[i].t = 0;
         if (!url_ok(it[i].url)) it[i].url[0] = 0;
+        if (!url_ok(it[i].img)) it[i].img[0] = 0;                /* SOMA_367 */
     }
 }
 static void clave(const char *t, char *o, uint32_t cap)
@@ -413,4 +430,87 @@ uint32_t nt_conf_escribe(const struct nt_conf *c, char *o, uint32_t cap)
     pon(o, cap, &p, "\nlugar="); pon(o, cap, &p, c->lugar); pon(o, cap, &p, "\n");
     for (int i = 0; i < c->nextra && i < NT_EXTRA; i++) { pon(o, cap, &p, "fuente="); pon(o, cap, &p, c->extra[i]); pon(o, cap, &p, "\n"); }
     return p;
+}
+
+/* ---------------------------------------------------------------- SOMA_367_NOTICIAS_ORBE: de que noticias habla una peticion */
+/* minusculas sin tildes, para buscar palabras */
+static void pliega(const char *s, char *o, uint32_t cap)
+{
+    uint32_t n = 0;
+    while (*s && n + 1 < cap) {
+        unsigned char c = (unsigned char)*s;
+        if (c == 0xC3 && s[1]) { unsigned char d = (unsigned char)s[1] | 0x20; o[n++] = d == 0xA1 ? 'a' : d == 0xA9 ? 'e' : d == 0xAD ? 'i' : d == 0xB3 ? 'o' : d == 0xBA || d == 0xBC ? 'u' : d == 0xB1 ? 'n' : '?'; s += 2; continue; }
+        if (c == 0xC2 && s[1]) { o[n++] = ' '; s += 2; continue; }                  /* signos de apertura */
+        o[n++] = minus((char)c); s++;
+    }
+    o[n] = 0;
+}
+static int tiene(const char *f, const char *w)                     /* w esta en f empezando palabra */
+{
+    uint32_t wl = 0; while (w[wl]) wl++;
+    for (const char *p = f; *p; p++) {
+        if (p != f && ((p[-1] >= 'a' && p[-1] <= 'z') || (p[-1] >= '0' && p[-1] <= '9'))) continue;
+        uint32_t k = 0; while (k < wl && p[k] == w[k]) k++;
+        if (k == wl) return 1;
+    }
+    return 0;
+}
+static const char *strstr_n(const char *h, const char *a) { for (; *h; h++) { const char *x = h, *y = a; while (*y && *x == *y) { x++; y++; } if (!*y) return h; } return 0; }
+static int tiene_alguno(const char *f, const char *const *l) { for (int i = 0; l[i]; i++) if (tiene(f, l[i])) return 1; return 0; }
+static int mayus(const char *s) { unsigned char c = (unsigned char)s[0]; return (c >= 'A' && c <= 'Z') || (c == 0xC3 && s[1] && (unsigned char)s[1] >= 0x80 && (unsigned char)s[1] <= 0x9E); }
+int nt_intencion(const char *pet, int *cat, char *lugar, uint32_t lcap)
+{
+    char f[600]; if (!pet) return 0;
+    pliega(pet, f, sizeof f);
+    if (lugar && lcap) lugar[0] = 0;
+    static const char *const NOT[] = { "noticia", "titulares", "titular de", "actualidad", "ultima hora", "que ha pasado hoy", "que ha pasado en",
+                                       "que pasa en el mundo", "que se cuenta", "periodico", "la prensa", "informativo", "telediario", 0 };
+    if (!tiene_alguno(f, NOT)) return 0;
+    /* lo que no es "dime las noticias": investigar a fondo, guardar, escribir sobre, o un tema concreto ("noticias sobre la vivienda") */
+    static const char *const NO[] = { "investiga", "investigacion", "informe", "redacta", "escribe un", "escribe una", "guarda", "sobre la", "sobre el",
+                                      "sobre los", "sobre las", "acerca de", "relacionadas con", "relacionada con", "noticia de que", "la noticia de", 0 };
+    if (tiene_alguno(f, NO)) return 0;
+    static const struct { const char *w; int c; } K[] = {
+        { "locales", NTC_LOCAL }, { "local", NTC_LOCAL }, { "de mi ciudad", NTC_LOCAL }, { "de mi pueblo", NTC_LOCAL }, { "de mi zona", NTC_LOCAL },
+        { "de mi provincia", NTC_LOCAL }, { "de mi region", NTC_LOCAL }, { "de aqui", NTC_LOCAL }, { "de por aqui", NTC_LOCAL }, { "cercanas", NTC_LOCAL },
+        { "espana", NTC_ESPANA }, { "nacional", NTC_ESPANA }, { "nacionales", NTC_ESPANA }, { "espanolas", NTC_ESPANA },
+        { "internacional", NTC_MUNDO }, { "internacionales", NTC_MUNDO }, { "del mundo", NTC_MUNDO }, { "mundiales", NTC_MUNDO }, { "mundo", NTC_MUNDO },
+        { "economia", NTC_ECONOMIA }, { "economicas", NTC_ECONOMIA }, { "bolsa", NTC_ECONOMIA }, { "negocios", NTC_ECONOMIA }, { "financieras", NTC_ECONOMIA },
+        { "tecnologia", NTC_TECNO }, { "tecnologias", NTC_TECNO }, { "tecnologicas", NTC_TECNO }, { "tecnologica", NTC_TECNO }, { "tecno", NTC_TECNO }, { "informatica", NTC_TECNO },
+        { "ciencia", NTC_CIENCIA }, { "cientificas", NTC_CIENCIA }, { "salud", NTC_SALUD }, { "sanidad", NTC_SALUD }, { "medicina", NTC_SALUD },
+        { "deportes", NTC_DEPORTES }, { "deportivas", NTC_DEPORTES }, { "futbol", NTC_DEPORTES }, { "baloncesto", NTC_DEPORTES }, { "tenis", NTC_DEPORTES },
+        { "cultura", NTC_CULTURA }, { "culturales", NTC_CULTURA }, { "cine", NTC_CULTURA }, { "espectaculos", NTC_CULTURA }, { "musica", NTC_CULTURA },
+        { "portada", NTC_PORTADA }, { "principales", NTC_PORTADA }, { "mas importantes", NTC_PORTADA }, { 0, 0 } };
+    int c = -1;
+    for (int i = 0; K[i].w && c < 0; i++) if (tiene(f, K[i].w)) c = K[i].c;
+    /* "noticias de Villafranca del Bierzo", "que pasa en Leon": un lugar (con mayuscula en el texto original) */
+    if (c < 0 || c == NTC_LOCAL) {
+        static const char *const PRE[] = { " de ", " en ", " del ", 0 };
+        for (int k = 0; PRE[k] && lugar && lcap && !lugar[0]; k++) {
+            for (const char *p = pet; (p = strstr_n(p, PRE[k])) != 0; p++) {
+                uint32_t pl = 0; while (PRE[k][pl]) pl++;
+                const char *q = p + pl;
+                if (!mayus(q)) continue;
+                uint32_t n = 0; const char *s = q;
+                for (int pal = 0; pal < 5 && *s; ) {                      /* palabras con mayuscula, y "de", "del", "la" entre medias */
+                    const char *e = s; while (*e && *e != ' ' && *e != ',' && *e != '.' && *e != '?' && *e != '!' && *e != ';' && *e != ':') e++;
+                    int conector = (e - s == 2 && s[0] == 'd' && s[1] == 'e') || (e - s == 3 && s[0] == 'd' && s[1] == 'e' && s[2] == 'l') || (e - s == 2 && s[0] == 'l' && s[1] == 'a');
+                    if (!mayus(s) && !conector) break;
+                    if (conector && !(*e == ' ' && mayus(e + 1))) break;
+                    if (n) { if (n + 1 < lcap) lugar[n++] = ' '; }
+                    while (s < e && n + 1 < lcap) lugar[n++] = *s++;
+                    pal++;
+                    if (*e != ' ') break;
+                    s = e + 1;
+                }
+                lugar[n] = 0;
+                /* un lugar que es una categoria ("de Espana") no es un lugar */
+                if (lugar[0] && nt_cat_busca(lugar) >= 0 && nt_cat_busca(lugar) != NTC_LOCAL) { int cc = nt_cat_busca(lugar); lugar[0] = 0; if (c < 0) c = cc; break; }
+                if (lugar[0]) { c = NTC_LOCAL; break; }
+            }
+        }
+    }
+    if (c < 0) c = NTC_PORTADA;
+    *cat = c;
+    return 1;
 }

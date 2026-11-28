@@ -5,7 +5,8 @@
 /* SOMA ASYNC MATERIALIZE PATCH v4 */
 /* SOMA ORBITAL CALM PATCH v3 */
 /* SOMA ORBITAL ICONS PATCH v2: iconos como cuerpos en orbita estable. */
-#define HER_DOCK_ITEM_COUNT 25     /* SOMA_272_AGENDA: +1 (la agenda va al final para no mover las posiciones guardadas); SOMA_295_CORREO: +1 (el correo, tambien al final) */
+#define HER_DOCK_ITEM_COUNT 30     /* SOMA_373_MATEMATICO: +1, la calculadora; SOMA_368_DOCUMENTOS: +1, el procesador de textos (al final); SOMA_370_SSH: +1, SSH; SOMA_371_VPN: +1, VPN; SOMA_372_MEGADRIVE: +1 */
+/* antes: 25 */     /* SOMA_272_AGENDA: +1 (la agenda va al final para no mover las posiciones guardadas); SOMA_295_CORREO: +1 (el correo, tambien al final) */
 #define HER_ICON_ANIM_MAX   256u
 #define HER_ICON_BOX_SIZE   44
 
@@ -42,6 +43,11 @@ static const struct her_dock_item her_dock_items[HER_DOCK_ITEM_COUNT] = {
     { ICON_NOTICIAS, 0x00E2E8F0,  "NOTICIAS", APP_NOTICIAS },       /* SOMA_337_NOTICIAS: noticias (al final) */
     { ICON_CONTACTOS, 0x00F472B6, "CONTACTOS", APP_CONTACTOS },     /* SOMA_357_CONTACTOS: libreta de contactos (al final, junto al calendario) */
     { ICON_HOJA,     0x0022C55E,  "HOJA",    APP_HOJA },            /* SOMA_359_HOJA_VENTANA: hoja de calculo (al final) */
+    { ICON_DOCUMENTO, 0x003B82F6, "TEXTOS",  APP_DOCUMENTO },       /* SOMA_368_DOCUMENTOS: procesador de textos (al final, bajo la hoja) */
+    { ICON_SSH,      0x0010B981,  "SSH",     APP_SSH },             /* SOMA_370_SSH: terminal SSH (al final, con la red) */
+    { ICON_VPN,      0x0022C55E,  "VPN",     APP_VPN },             /* SOMA_371_VPN: escudo con candado (al final) */
+    { ICON_MEGADRIVE, 0x00E11D48, "CONSOLAS", APP_MEGADRIVE },    /* SOMA_372_MEGADRIVE: un mando (al final) */
+    { ICON_CALCULADORA, 0x00FACC15, "CALCULADORA", APP_CALCULADORA }, /* SOMA_373_MATEMATICO: la calculadora (al final) */
 };
 
 /* La aparicion se escalona ligeramente para que los iconos escapen uno tras
@@ -115,10 +121,10 @@ static void her_place_window_corner(uint32_t cur_w, uint32_t cur_h, int corner)
  * 0: asistentes, 1: sistema/desarrollo, 2: trabajo,
  * 3: multimedia, 4: captura/red. Posiciones estaticas en el escritorio. */
 static const uint8_t her_group_col[HER_DOCK_ITEM_COUNT] = {
-    0,1,4,2,3,2,0,2,1,3,0,3,2,1,3,4,4,1,4,0,2,1,4,0,3   /* SOMA_359_HOJA_VENTANA: en el unico hueco libre (columna 3, abajo); SOMA_357_CONTACTOS: con los asistentes, bajo el calendario; SOMA_295_CORREO: el correo, con el trabajo; SOMA_331_DISCOS: discos, con el sistema; SOMA_337_NOTICIAS: con la red */
+    0,1,4,2,3,2,0,2,1,3,0,3,2,1,3,4,4,1,4,0,2,1,4,0,3,3,4,1,2,0   /* SOMA_373_MATEMATICO: con los asistentes (columna 0, fila 5); SOMA_372_MEGADRIVE: columna 2, fila 5; SOMA_371_VPN: con el sistema (columna 1, fila 5); SOMA_370_SSH: en la columna de la red (fila 5); SOMA_368_DOCUMENTOS: bajo la hoja de calculo (fila 5); SOMA_359_HOJA_VENTANA: en el unico hueco libre (columna 3, abajo); SOMA_357_CONTACTOS: con los asistentes, bajo el calendario; SOMA_295_CORREO: el correo, con el trabajo; SOMA_331_DISCOS: discos, con el sistema; SOMA_337_NOTICIAS: con la red */
 };
 static const uint8_t her_group_row[HER_DOCK_ITEM_COUNT] = {
-    0,0,2,0,0,1,2,2,1,1,1,2,3,2,3,1,0,3,3,3,4,4,4,4,4
+    0,0,2,0,0,1,2,2,1,1,1,2,3,2,3,1,0,3,3,3,4,4,4,4,4,5,5,5,5,5
 };
 /* SOMA_208_ESCRITORIO: disposicion del usuario. Cada icono guarda su posicion en milesimas de pantalla (+1; 0 = la del grupo) para
  * que sirva a cualquier resolucion. Se guarda en /etc/escritorio.conf. */
@@ -184,6 +190,7 @@ static void her_icon_orbit_target(int i, uint32_t cur_w, uint32_t cur_h,
     int32_t x = col < 2 ? margin + col * gap : w - margin - (4 - col) * gap;
     *out_x = x;
     *out_y = y0 + row * dy;
+    if (row >= 5 && *out_y > (int32_t)cur_h - 56) { *out_y = y0 + 4 * dy; *out_x = x - gap / 2; }   /* SOMA_368_DOCUMENTOS: pantalla baja: junto a la fila de abajo */
 }
 
 /* Destello corto de materia expulsada/absorbida. No usa arrays ni memoria
@@ -431,6 +438,35 @@ static void her_icon_dist(int icon, int32_t X, int32_t Y, int32_t *dm, int32_t *
         IC_A(ic_seg(X, Y, 13, 21, 51, 21, 22));
         IC_M(ic_seg(X, Y, 25, 22, 25, 49, 14)); IC_M(ic_seg(X, Y, 38, 22, 38, 49, 14)); IC_M(ic_seg(X, Y, 13, 31, 51, 31, 14)); IC_M(ic_seg(X, Y, 13, 40, 51, 40, 14));
         IC_A(ic_circ(X, Y, 45, 44, 3));
+        break;
+    case ICON_DOCUMENTO:                                 /* SOMA_368_DOCUMENTOS: pagina con la esquina doblada, titulo y renglones (uno justificado) */
+        IC_M(ic_seg(X, Y, 17, 11, 39, 11, 22)); IC_M(ic_seg(X, Y, 17, 11, 17, 53, 22)); IC_M(ic_seg(X, Y, 17, 53, 47, 53, 22));
+        IC_M(ic_seg(X, Y, 47, 53, 47, 19, 22)); IC_M(ic_seg(X, Y, 39, 11, 47, 19, 22)); IC_M(ic_seg(X, Y, 39, 11, 39, 19, 18)); IC_M(ic_seg(X, Y, 39, 19, 47, 19, 18));
+        IC_A(ic_seg(X, Y, 23, 23, 34, 23, 24));
+        IC_M(ic_seg(X, Y, 23, 31, 41, 31, 14)); IC_M(ic_seg(X, Y, 23, 37, 41, 37, 14)); IC_M(ic_seg(X, Y, 23, 43, 35, 43, 14));
+        break;
+    case ICON_CALCULADORA:                               /* SOMA_373_MATEMATICO: cuerpo, pantalla y teclas (la de igual, en acento) */
+        IC_M(ic_seg(X, Y, 18, 10, 46, 10, 20)); IC_M(ic_seg(X, Y, 46, 10, 46, 54, 20)); IC_M(ic_seg(X, Y, 46, 54, 18, 54, 20)); IC_M(ic_seg(X, Y, 18, 54, 18, 10, 20));
+        IC_A(ic_seg(X, Y, 23, 17, 41, 17, 20)); IC_A(ic_seg(X, Y, 41, 17, 41, 24, 20)); IC_A(ic_seg(X, Y, 41, 24, 23, 24, 20)); IC_A(ic_seg(X, Y, 23, 24, 23, 17, 20));
+        IC_M(ic_circ(X, Y, 25, 32, 2)); IC_M(ic_circ(X, Y, 32, 32, 2)); IC_M(ic_circ(X, Y, 39, 32, 2));
+        IC_M(ic_circ(X, Y, 25, 39, 2)); IC_M(ic_circ(X, Y, 32, 39, 2)); IC_M(ic_circ(X, Y, 39, 39, 2));
+        IC_M(ic_circ(X, Y, 25, 46, 2)); IC_M(ic_circ(X, Y, 32, 46, 2)); IC_A(ic_seg(X, Y, 37, 45, 41, 45, 18)); IC_A(ic_seg(X, Y, 37, 48, 41, 48, 18));
+        break;
+    case ICON_MEGADRIVE:                                 /* SOMA_372_MEGADRIVE: un mando: cuerpo, cruceta y tres botones */
+        IC_M(ic_seg(X, Y, 12, 26, 52, 26, 20)); IC_M(ic_seg(X, Y, 52, 26, 56, 42, 20)); IC_M(ic_seg(X, Y, 56, 42, 46, 46, 20)); IC_M(ic_seg(X, Y, 46, 46, 40, 40, 20));
+        IC_M(ic_seg(X, Y, 40, 40, 24, 40, 20)); IC_M(ic_seg(X, Y, 24, 40, 18, 46, 20)); IC_M(ic_seg(X, Y, 18, 46, 8, 42, 20)); IC_M(ic_seg(X, Y, 8, 42, 12, 26, 20));
+        IC_A(ic_seg(X, Y, 15, 33, 25, 33, 18)); IC_A(ic_seg(X, Y, 20, 28, 20, 38, 18));
+        IC_A(ic_circ(X, Y, 38, 34, 2)); IC_A(ic_circ(X, Y, 44, 31, 2)); IC_A(ic_circ(X, Y, 50, 29, 2));
+        break;
+    case ICON_VPN:                                       /* SOMA_371_VPN: escudo con un candado */
+        IC_M(ic_seg(X, Y, 15, 13, 49, 13, 20)); IC_M(ic_seg(X, Y, 49, 13, 49, 31, 20)); IC_M(ic_seg(X, Y, 49, 31, 32, 54, 20));
+        IC_M(ic_seg(X, Y, 32, 54, 15, 31, 20)); IC_M(ic_seg(X, Y, 15, 31, 15, 13, 20));
+        IC_A(ic_seg(X, Y, 24, 32, 40, 32, 18)); IC_A(ic_seg(X, Y, 40, 32, 40, 43, 18)); IC_A(ic_seg(X, Y, 40, 43, 24, 43, 18)); IC_A(ic_seg(X, Y, 24, 43, 24, 32, 18));
+        IC_A(ic_seg(X, Y, 27, 32, 27, 26, 16)); IC_A(ic_seg(X, Y, 27, 26, 32, 22, 16)); IC_A(ic_seg(X, Y, 32, 22, 37, 26, 16)); IC_A(ic_seg(X, Y, 37, 26, 37, 32, 16));
+        break;
+    case ICON_SSH:                                       /* SOMA_370_SSH: pantalla de terminal con el indicador ">_" */
+        IC_M(ic_seg(X, Y, 10, 15, 54, 15, 20)); IC_M(ic_seg(X, Y, 54, 15, 54, 49, 20)); IC_M(ic_seg(X, Y, 54, 49, 10, 49, 20)); IC_M(ic_seg(X, Y, 10, 49, 10, 15, 20));
+        IC_A(ic_seg(X, Y, 18, 25, 27, 32, 22)); IC_A(ic_seg(X, Y, 27, 32, 18, 39, 22)); IC_A(ic_seg(X, Y, 31, 40, 44, 40, 22));
         break;
     case ICON_NOTICIAS:                                  /* SOMA_337_NOTICIAS: hoja de periodico: titular, foto y columnas */
         IC_M(ic_seg(X, Y, 12, 14, 52, 14, 20)); IC_M(ic_seg(X, Y, 52, 14, 52, 50, 20)); IC_M(ic_seg(X, Y, 52, 50, 12, 50, 20)); IC_M(ic_seg(X, Y, 12, 50, 12, 14, 20));

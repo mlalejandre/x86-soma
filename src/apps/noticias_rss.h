@@ -15,6 +15,7 @@
 #define NT_DESC 360
 struct nt_item {
     char tit[NT_TIT], url[NT_URL], fuente[NT_FTE], desc[NT_DESC];
+    char img[NT_URL];                            /* SOMA_367: imagen del titular si el canal la trae (media:content, enclosure, <img>) */
     int64_t t;                                   /* minutos desde 1970 (UTC); 0 = sin fecha */
 };
 
@@ -44,6 +45,10 @@ struct nt_conf {
     int nextra; char extra[NT_EXTRA][NT_URL];    /* canales RSS anadidos por la persona (salen en Portada) */
 };
 void nt_conf_defecto(struct nt_conf *c);
+/* SOMA_367_NOTICIAS_ORBE: 1 si la peticion pide noticias de una categoria (cat) o de un lugar (lugar, con cat = NTC_LOCAL): "noticias locales",
+ * "que ha pasado hoy en Espana", "noticias tecnologicas", "noticias de Villafranca del Bierzo". 0 si no habla de noticias o pide otra cosa
+ * (investigar, un tema concreto "sobre la vivienda", escribir un informe...): eso sigue por la busqueda en Internet. */
+int  nt_intencion(const char *peticion, int *cat, char *lugar, uint32_t lcap);
 void nt_conf_lee(struct nt_conf *c, const char *txt);
 uint32_t nt_conf_escribe(const struct nt_conf *c, char *o, uint32_t cap);
 #endif

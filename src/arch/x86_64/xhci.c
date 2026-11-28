@@ -8,6 +8,12 @@
 #include "console.h"
 #include "mouse.h"
 #include "hid_proto.h"
+#include "mandos.h"                                       /* SOMA_382_MANDOS */
+#ifdef XHCI_SECOND
+#define XHCI_DUENO 2                                     /* los mandos de cada controlador (la Pi 5 tiene dos) */
+#else
+#define XHCI_DUENO 1
+#endif
 #include "fs.h"
 #include "msc_proto.h"
 #include <xhci_arch.h>                                   /* PARCHE 062: partes dependientes de la arquitectura (x86_64 / aarch64) */
@@ -50,9 +56,9 @@ static inline void wr64(volatile uint8_t *b, uint32_t off, uint64_t v) { wr32(b,
 #define PG_INCTX   5
 #define PG_DATA    6
 #define PG_DEV0    7                              /* por dispositivo: contexto de salida (+0) y anillo de EP0 (+1) */
-#define XHCI_MAX_HID 2
-#define PG_HID0    (PG_DEV0 + 2 * XHCI_MAX_DEVS)          /* por dispositivo HID: anillo del extremo (+0) y buffer del informe (+1) */
-#define DMA_FRAMES (PG_HID0 + 2 * XHCI_MAX_HID)
+#define XHCI_MAX_HID 4                             /* SOMA_382_MANDOS: teclado, raton y dos mandos */
+#define PG_HID0    (PG_DEV0 + 2 * XHCI_MAX_DEVS)          /* por dispositivo HID: anillo IN (+0), buffer del informe (+1), anillo OUT (+2) y su buffer (+3) */
+#define DMA_FRAMES (PG_HID0 + 4 * XHCI_MAX_HID)
 #define CMD_TRBS   64
 #define EV_TRBS    256                       /* SOMA_178_T480S: la camara isocrona genera hasta 8000 eventos por segundo */
 #define EP_TRBS    64
@@ -221,12 +227,12 @@ static int enum_device(struct xhci_info *o, const struct enum_req *q)
     if ((r = ctrl_in(d, slot, 0x0200, 9)) == 0) {
         uint32_t total = (uint32_t)(x[2] | x[3] << 8);
         if (total < 9) total = 9;
-        if (total > 512) total = 512;
-        zero_ctx(pg(PG_DATA), 1024);
+        if (total > 1024) total = 1024;                                    /* SOMA_383_DUALSENSE: los mandos con audio pasan de 512 */
+        zero_ctx(pg(PG_DATA), 2048);
         if ((r = ctrl_in(d, slot, 0x0200, (uint16_t)total)) == 0) {
-            static uint8_t cfg[512];
+            static uint8_t cfg[1024];
             copy_bytes(cfg, pg(PG_DATA), total);
-            dv->n_if = (uint8_t)xhci_parse_config(cfg, total, dv->ifs, 4);
+            dv->n_if = (uint8_t)xhci_parse_config(cfg, total, dv->ifs, USB_MAX_IFS);
             dv->cfg_value = cfg[5];
         }
     }
@@ -454,7 +460,8 @@ int xhci_probe(struct xhci_info *o)
 
 /* ---------------------------------------------------------------- PARCHE 047: HID (teclado / raton) ---------------------------------- */
 struct hid {
-    uint8_t used, kind, slot, dci, dead, devi, need_reset, resets, iface; uint16_t mps;                 /* kind: 1 teclado, 2 raton */
+    uint8_t used, kind, slot, dci, dead, devi, need_reset, resets, iface; uint16_t mps;                 /* kind: 1 teclado, 2 raton, 3 mando HID, 4 Xbox 360, 5 Xbox One */
+    uint8_t dci_out; uint16_t mps_out; struct xhci_ring rout; int ranura, luz; uint16_t vid, pid;    /* SOMA_383_DUALSENSE (luz: jugador que muestra el mando) */
     struct xhci_ring ring; uint8_t prev[8]; uint8_t rep_u; uint64_t rep_t0, rep_t;
 };
 static struct hid hd[XHCI_MAX_HID];
@@ -474,8 +481,8 @@ static int ctrl_nodata(int d, uint8_t slot, uint8_t rtype, uint8_t req, uint16_t
 static void hid_queue(int i)
 {
     struct hid *h = &hd[i];
-    uint64_t buf = pgp(PG_HID0 + 2 * i + 1);
-    xhci_ring_push(&h->ring, pgp(PG_HID0 + 2 * i), (uint32_t)buf, (uint32_t)(buf >> 32), h->mps, TRB_TYPE(TRB_NORMAL) | (1u << 5) | (1u << 2));   /* IOC + ISP */
+    uint64_t buf = pgp(PG_HID0 + 4 * i + 1);
+    xhci_ring_push(&h->ring, pgp(PG_HID0 + 4 * i), (uint32_t)buf, (uint32_t)(buf >> 32), h->mps, TRB_TYPE(TRB_NORMAL) | (1u << 5) | (1u << 2));   /* IOC + ISP */
     XHCI_MB();
     wr32(db, 4u * h->slot, h->dci);
 }
@@ -484,6 +491,7 @@ static void hid_report(int i, const uint8_t *rep, uint32_t len)
 {
     struct hid *h = &hd[i];
     hst.reports++;
+    if (h->kind >= 3) { mandos_informe(h->ranura, rep, len); return; }   /* SOMA_382_MANDOS */
     if (h->kind == 1) {
         if (len < 8) return;
         uint8_t out[64];
@@ -513,14 +521,17 @@ static int hid_event(const struct xhci_trb *t)
     uint8_t slot = (uint8_t)(t->d3 >> 24), ep = (uint8_t)((t->d3 >> 16) & 0x1F), code = (uint8_t)(t->d2 >> 24);
     for (int i = 0; i < XHCI_MAX_HID; i++) {
         struct hid *h = &hd[i];
-        if (!h->used || h->slot != slot || h->dci != ep) continue;
+        if (!h->used || h->slot != slot) continue;
+        if (h->dci_out && ep == h->dci_out) return 1;                         /* SOMA_382_MANDOS: lo enviado al mando (Xbox One) */
+        if (h->dci != ep) continue;
         if (h->dead) return 1;
         if (code == 1 || code == 13) {                                        /* exito / paquete corto */
             uint32_t resid = t->d2 & 0xFFFFFFu, len = resid > h->mps ? 0 : h->mps - resid;
-            uint8_t rep[8] = {0};
-            const volatile uint8_t *b = pg(PG_HID0 + 2 * i + 1);
-            for (uint32_t k = 0; k < len && k < 8; k++) rep[k] = b[k];
-            hid_report(i, rep, len < 8 ? len : 8);
+            uint8_t rep[64] = {0};
+            uint32_t lim = h->kind >= 3 ? 64u : 8u;                           /* SOMA_382_MANDOS: los mandos mandan hasta 64 bytes */
+            const volatile uint8_t *b = pg(PG_HID0 + 4 * i + 1);
+            for (uint32_t k = 0; k < len && k < lim; k++) rep[k] = b[k];
+            hid_report(i, rep, len < lim ? len : lim);
             hid_queue(i);
         } else {                                                                  /* STALL/errores de transaccion: lo recupera el hilo usbd (aqui no se puede esperar) */
             hst.errors++;
@@ -538,7 +549,7 @@ static void hid_recover(int i)
     h->need_reset = 0; h->resets++;
     int ok = command(0, 0, TRB_TYPE(TRB_RESET_EP) | ((uint32_t)h->dci << 16) | ((uint32_t)h->slot << 24), &ev) == 0;
     if (ok) {
-        uint64_t deq = (pgp(PG_HID0 + 2 * i) + (uint64_t)h->ring.enq * 16u) | (h->ring.cycle & 1u);
+        uint64_t deq = (pgp(PG_HID0 + 4 * i) + (uint64_t)h->ring.enq * 16u) | (h->ring.cycle & 1u);
         ok = command((uint32_t)deq, (uint32_t)(deq >> 32), TRB_TYPE(TRB_SET_TR_DEQ) | ((uint32_t)h->dci << 16) | ((uint32_t)h->slot << 24), &ev) == 0;
     }
     if (ok) {
@@ -548,9 +559,19 @@ static void hid_recover(int i)
     } else { h->dead = 1; hst.dead++; }
 }
 
+static void mando_envia(int i, const uint8_t *p, uint32_t n);
 static void hid_poll(void)
 {
     ev_pump();
+    for (int i = 0; i < XHCI_MAX_HID; i++) {                                      /* SOMA_383_DUALSENSE: la luz de los mandos de PlayStation dice el jugador */
+        struct hid *h = &hd[i];
+        if (!h->used || h->dead || h->kind != 3 || !h->dci_out) continue;
+        int j = mandos_jugador_de(h->ranura);
+        if (j == h->luz) continue;
+        uint8_t o[64]; int n = mandos_informe_luz(h->vid, h->pid, j, o, sizeof o);
+        if (n > 0) mando_envia(i, o, (uint32_t)n);
+        h->luz = j;
+    }
     for (int i = 0; i < XHCI_MAX_HID; i++) if (hd[i].used && hd[i].need_reset && !hd[i].dead) hid_recover(i);
     for (int i = 0; i < XHCI_MAX_HID; i++) {                                      /* repeticion tras 500 ms, cada 35 ms */
         struct hid *h = &hd[i];
@@ -577,7 +598,8 @@ int xhci_hid_active(void) { return hid_run; }
 void xhci_hid_status(struct xhci_hid_status *st)
 {
     *st = hst; st->active = hid_run; st->nkbd = st->nmouse = 0;
-    for (int i = 0; i < XHCI_MAX_HID; i++) if (hd[i].used) { if (hd[i].kind == 1) st->nkbd++; else st->nmouse++; }
+    st->npad = 0;
+    for (int i = 0; i < XHCI_MAX_HID; i++) if (hd[i].used) { if (hd[i].kind == 1) st->nkbd++; else if (hd[i].kind == 2) st->nmouse++; else st->npad++; }
 }
 
 void xhci_hid_stop(void)
@@ -586,6 +608,41 @@ void xhci_hid_stop(void)
     hid_run = 0;
     for (int i = 0; i < 100 && hid_thread_alive; i++) thread_sleep(5);
     for (int i = 0; i < XHCI_MAX_HID; i++) hd[i].used = 0;
+    mandos_desconecta_dueno(XHCI_DUENO);                                          /* SOMA_382_MANDOS */
+}
+
+/* SOMA_382_MANDOS: configura el extremo OUT de interrupcion de un mando (Xbox One) en el mismo contexto de entrada */
+static void cfg_anade_out(uint8_t *ctx, uint8_t dci, uint16_t mps, uint8_t interval, uint64_t ring_phys)
+{
+    uint32_t cs = csz == 64 ? 64u : 32u;
+    uint32_t *icc = (uint32_t *)ctx, *slot = (uint32_t *)(ctx + cs);
+    icc[1] |= 1u << dci;
+    if (((slot[0] >> 27) & 0x1Fu) < dci) slot[0] = (slot[0] & 0x07FFFFFFu) | ((uint32_t)dci << 27);
+    uint32_t *ep = (uint32_t *)(ctx + (uint32_t)(dci + 1) * cs);
+    ep[0] = (uint32_t)interval << 16;
+    ep[1] = (3u << 1) | (3u << 3) | ((uint32_t)mps << 16);                       /* CErr 3, tipo Interrupt OUT */
+    ep[2] = (uint32_t)ring_phys | 1u; ep[3] = (uint32_t)(ring_phys >> 32);
+    ep[4] = (uint32_t)mps | ((uint32_t)mps << 16);
+}
+/* envia un paquete por el extremo OUT del mando (sin esperar: el evento lo consume hid_event) */
+static void mando_envia(int i, const uint8_t *p, uint32_t n)
+{
+    struct hid *h = &hd[i];
+    if (!h->dci_out || n > 64) return;
+    volatile uint8_t *b = pg(PG_HID0 + 4 * i + 3);
+    for (uint32_t k = 0; k < n; k++) b[k] = p[k];
+    uint64_t buf = pgp(PG_HID0 + 4 * i + 3);
+    xhci_ring_push(&h->rout, pgp(PG_HID0 + 4 * i + 2), (uint32_t)buf, (uint32_t)(buf >> 32), n, TRB_TYPE(TRB_NORMAL) | (1u << 5));
+    XHCI_MB();
+    wr32(db, 4u * h->slot, h->dci_out);
+}
+static const char *nombre_mando(uint16_t vid, uint16_t pid, int tipo)
+{
+    if (vid == 0x054C) return pid == 0x0CE6 || pid == 0x0DF2 ? "DualSense" : "DualShock 4";
+    if (vid == 0x2DC8) return "8BitDo";
+    if (vid == 0x0810 || vid == 0x081F || vid == 0x12BD) return "Mando estilo SNES";
+    if (vid == 0x046D) return "Logitech";
+    return mandos_nombre_tipo(tipo);
 }
 
 int xhci_hid_start(const struct xhci_info *o, struct xhci_hid_status *st)
@@ -594,38 +651,76 @@ int xhci_hid_start(const struct xhci_info *o, struct xhci_hid_status *st)
     if (!o->ready) return E_NO_CTRL;
     for (unsigned i = 0; i < sizeof hd; i++) ((uint8_t *)hd)[i] = 0;
     for (unsigned i = 0; i < sizeof hst; i++) ((uint8_t *)&hst)[i] = 0;
-    int nh = 0, nk = 0, nm = 0, last_err = 0;
+    mandos_desconecta_dueno(XHCI_DUENO);
+    int nh = 0, nk = 0, nm = 0, np = 0, last_err = 0;
+    static uint8_t desc[1024];
     for (int d = 0; d < o->ndev && nh < XHCI_MAX_HID; d++) {
         const struct usb_dev_info *dv = &o->dev[d];
         if (dv->err) continue;
-        for (int k = 0; k < dv->n_if && k < 4 && nh < XHCI_MAX_HID; k++) {
+        for (int k = 0; k < dv->n_if && k < USB_MAX_IFS && nh < XHCI_MAX_HID; k++) {
             const struct usb_if_info *f = &dv->ifs[k];
-            if (f->cls != 3 || f->sub != 1 || (f->proto != 1 && f->proto != 2)) continue;
-            if ((f->proto == 1 && nk) || (f->proto == 2 && nm)) continue;           /* un teclado y un raton bastan */
-            const struct usb_ep_info *e = 0;
-            for (int j = 0; j < f->n_ep; j++) if ((f->ep[j].attr & 3) == 3 && (f->ep[j].addr & 0x80)) { e = &f->ep[j]; break; }
+            int kind = 0;
+            if (f->cls == 3 && f->sub == 1 && (f->proto == 1 || f->proto == 2)) {
+                if ((f->proto == 1 && nk) || (f->proto == 2 && nm)) continue;       /* un teclado y un raton bastan */
+                kind = f->proto;
+            } else if (f->cls == 0xFF && f->sub == 0x5D && f->proto == 0x01) kind = 4;   /* SOMA_382_MANDOS: Xbox 360 (XInput) */
+            else if (f->cls == 0xFF && f->sub == 0x47 && f->proto == 0xD0) kind = 5;      /* Xbox One / Series (GIP) */
+            else if (f->cls == 3) kind = 3;                                               /* HID: si su descriptor dice que es un mando */
+            if (!kind || (kind >= 3 && np >= 2)) continue;
+            const struct usb_ep_info *e = 0, *eo = 0;
+            for (int j = 0; j < f->n_ep; j++) {
+                if ((f->ep[j].attr & 3) != 3) continue;
+                if (f->ep[j].addr & 0x80) { if (!e) e = &f->ep[j]; } else if (!eo) eo = &f->ep[j];
+            }
             if (!e) continue;
             uint16_t mps = e->mps & 0x7FF;
             if (mps == 0 || mps > 64) continue;
+            uint32_t dlen = 0;
+            if (kind == 3) {                                                              /* el descriptor de informe */
+                dlen = f->hid_len ? f->hid_len : 512;
+                if (dlen > sizeof desc) dlen = sizeof desc;
+                zero_pg(PG_DATA);
+                if (ctrl_in_ex(d, dv->slot, 0x81, 6, 0x2200, f->num, (uint16_t)dlen) != 0) continue;
+                for (uint32_t q = 0; q < dlen; q++) desc[q] = pg(PG_DATA)[q];
+                if (!mandos_es_mando(desc, dlen)) continue;
+            }
+            if (kind == 5 && (!eo || (eo->mps & 0x7FF) == 0 || (eo->mps & 0x7FF) > 64)) continue;
+            int con_out = kind == 5 || (kind == 3 && dv->vid == 0x054C && eo && (eo->mps & 0x7FF) && (eo->mps & 0x7FF) <= 64);   /* PlayStation: su luz */
             struct hid *h = &hd[nh];
-            h->kind = f->proto; h->devi = (uint8_t)d; h->iface = f->num; h->slot = dv->slot; h->dci = (uint8_t)((e->addr & 0xF) * 2 + 1); h->mps = mps;
-            zero_pg(PG_HID0 + 2 * nh); zero_pg(PG_HID0 + 2 * nh + 1);
-            xhci_ring_init(&h->ring, (struct xhci_trb *)pg(PG_HID0 + 2 * nh), EP_TRBS, pgp(PG_HID0 + 2 * nh));
+            h->kind = (uint8_t)kind; h->devi = (uint8_t)d; h->iface = f->num; h->slot = dv->slot; h->dci = (uint8_t)((e->addr & 0xF) * 2 + 1); h->mps = mps;
+            zero_pg(PG_HID0 + 4 * nh); zero_pg(PG_HID0 + 4 * nh + 1); zero_pg(PG_HID0 + 4 * nh + 2); zero_pg(PG_HID0 + 4 * nh + 3);
+            xhci_ring_init(&h->ring, (struct xhci_trb *)pg(PG_HID0 + 4 * nh), EP_TRBS, pgp(PG_HID0 + 4 * nh));
             zero_ctx(pg(PG_INCTX), 4096);
-            xhci_build_cfgep_input(pg(PG_INCTX), csz == 64, pg(PG_DEV0 + 2 * d), h->dci, mps, xhci_ep_interval(dv->speed, e->interval), pgp(PG_HID0 + 2 * nh));
+            xhci_build_cfgep_input(pg(PG_INCTX), csz == 64, pg(PG_DEV0 + 2 * d), h->dci, mps, xhci_ep_interval(dv->speed, e->interval), pgp(PG_HID0 + 4 * nh));
+            h->vid = dv->vid; h->pid = dv->pid; h->luz = -2;
+            if (con_out) {
+                h->dci_out = (uint8_t)((eo->addr & 0xF) * 2); h->mps_out = eo->mps & 0x7FF;
+                xhci_ring_init(&h->rout, (struct xhci_trb *)pg(PG_HID0 + 4 * nh + 2), EP_TRBS, pgp(PG_HID0 + 4 * nh + 2));
+                cfg_anade_out(pg(PG_INCTX), h->dci_out, h->mps_out, xhci_ep_interval(dv->speed, eo->interval), pgp(PG_HID0 + 4 * nh + 2));
+            }
             struct xhci_trb ev;
             int r = command((uint32_t)pgp(PG_INCTX), (uint32_t)(pgp(PG_INCTX) >> 32), TRB_TYPE(TRB_CONFIG_EP) | ((uint32_t)dv->slot << 24), &ev);
             if (r != 0) { last_err = r; continue; }
             if ((r = ctrl_nodata(d, dv->slot, 0x00, 9, dv->cfg_value ? dv->cfg_value : 1, 0)) != 0) { last_err = r; continue; }
-            ctrl_nodata(d, dv->slot, 0x21, 0x0B, 0, f->num);                       /* SET_PROTOCOL(boot): si falla, se sigue */
-            ctrl_nodata(d, dv->slot, 0x21, 0x0A, 0, f->num);                       /* SET_IDLE(0) */
+            if (kind <= 2) ctrl_nodata(d, dv->slot, 0x21, 0x0B, 0, f->num);              /* SET_PROTOCOL(boot): si falla, se sigue */
+            if (kind <= 3) ctrl_nodata(d, dv->slot, 0x21, 0x0A, 0, f->num);              /* SET_IDLE(0) */
+            if (kind >= 3) {
+                h->ranura = mandos_conecta(XHCI_DUENO, kind == 3 ? MT_HID : kind == 4 ? MT_XBOX360 : MT_XBOXONE, dv->vid, dv->pid, nombre_mando(dv->vid, dv->pid, kind == 3 ? MT_HID : kind == 4 ? MT_XBOX360 : MT_XBOXONE), desc, dlen);
+                if (h->ranura < 0) continue;
+                kprint("USB: mando "); kprint(nombre_mando(dv->vid, dv->pid, kind == 3 ? MT_HID : kind == 4 ? MT_XBOX360 : MT_XBOXONE)); kprint(" ("); kprint_hex16(dv->vid); kprint(":"); kprint_hex16(dv->pid); kprint(")\n");
+                np++;
+            }
             h->used = 1;
-            if (f->proto == 1) nk++; else nm++;
+            if (kind == 1) nk++; else if (kind == 2) nm++;
             nh++;
         }
     }
     if (!nh) { xhci_hid_status(st); return last_err ? last_err : E_NO_CTRL; }
     for (int i = 0; i < nh; i++) hid_queue(i);                                    /* los TRB se encolan al final: asi no se pierden eventos durante la configuracion */
+    for (int i = 0; i < nh; i++) if (hd[i].kind == 5) {                           /* SOMA_382_MANDOS: el Xbox One no manda nada hasta que se le enciende (GIP) */
+        static const uint8_t ENCIENDE[5] = { 0x05, 0x20, 0x00, 0x01, 0x00 };
+        mando_envia(i, ENCIENDE, sizeof ENCIENDE);
+    }
     hid_run = 1;
     if (!thread_create("usbd", usbd_main, 0)) { hid_run = 0; xhci_hid_status(st); return E_MEM; }
     xhci_hid_status(st);
@@ -652,7 +747,7 @@ static void usb_print_devs(const struct xhci_info *o)
         kprint(": "); kprint_hex16(d->vid); kprint(":"); kprint_hex16(d->pid);
         kprint(" clase "); kprint_dec(d->cls);
         if (d->is_hub) { kprint(" HUB "); if (d->hub_ports) { kprint_dec(d->hub_ports); kprint(" puertos"); } else { kprint("(no configurable: paso "); kprint_dec(d->hub_note); kprint(", err "); kprint_dec(d->hub_err); kprint(", cc "); kprint_dec(d->hub_cc); kprint("/"); kprint_dec(d->hub_cc2); kprint(")"); } }
-        for (int k = 0; k < d->n_if && k < 4; k++) { kprint(" if"); kprint_dec(d->ifs[k].num); kprint("="); kprint(usb_class_str(d->ifs[k].cls, d->ifs[k].sub, d->ifs[k].proto)); }
+        for (int k = 0; k < d->n_if && k < USB_MAX_IFS; k++) { kprint(" if"); kprint_dec(d->ifs[k].num); kprint("="); kprint(usb_class_str(d->ifs[k].cls, d->ifs[k].sub, d->ifs[k].proto)); }
         kprint("\n");
     }
 }
@@ -670,7 +765,7 @@ static int usb_bring_up(void)
     if (r != 0) { kprint("USB: xHCI no inicializado - "); kprint(xhci_err_str(r)); kprint("\n"); return r; }
     usb_print_devs(&g_xi);
     if (xhci_hid_start(&g_xi, &hs) != 0) kprint("USB: xHCI activo, sin teclado ni raton HID conectado\n");
-    else { kprint("USB: teclado/raton HID activos (teclados "); kprint_dec((uint32_t)hs.nkbd); kprint(", ratones "); kprint_dec((uint32_t)hs.nmouse); kprint(")\n"); }
+    else { kprint("USB: teclado/raton HID activos (teclados "); kprint_dec((uint32_t)hs.nkbd); kprint(", ratones "); kprint_dec((uint32_t)hs.nmouse); kprint(", mandos "); kprint_dec((uint32_t)hs.npad); kprint(")\n"); }
     int msr = xhci_msc_start(&g_xi, &mi);
     xhci_msc_report();                                                              /* SOMA_172B: que se probo y por que */
     if (msr == 0) {
@@ -907,7 +1002,7 @@ static int msc_start_one(const struct xhci_info *o, int want, struct xhci_msc_in
     int seen = 0;
     for (int d = 0; d < o->ndev && dix < 0; d++) {
         if (o->dev[d].err) continue;
-        for (int k = 0; k < o->dev[d].n_if && k < 4 && dix < 0; k++) {
+        for (int k = 0; k < o->dev[d].n_if && k < USB_MAX_IFS && dix < 0; k++) {
             const struct usb_if_info *f = &o->dev[d].ifs[k];
             if (f->cls != 8 || f->sub != 6 || f->proto != 0x50) continue;                           /* SCSI transparente, Bulk-Only */
             const struct usb_ep_info *a = 0, *b = 0;

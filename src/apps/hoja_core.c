@@ -2,6 +2,10 @@
 #include "hoja_core.h"
 
 int64_t (*hj_ahora_fn)(void);
+/* SOMA_373_MATEMATICO: la funcion MATE usa el motor matematico si esta enlazado (en el kernel lo esta; el puntero lo define mate.c) */
+/* SOMA_377_GITHUB: definicion debil (vale 0 sin el motor matematico; mate.c pone la buena). Antes era una referencia debil sin
+ * definir, que en macOS no enlaza en las pruebas de la hoja sin el motor. */
+__attribute__((weak)) int (*hj_mate_fn)(const char *expr, const f64 *vals, int nvals, f64 *num, char *txt, uint32_t cap) = 0;
 
 /* ================================================================ utilidades */
 uint32_t hj_slen(const char *s) { uint32_t n = 0; if (!s) return 0; while (s[n]) ++n; return n; }

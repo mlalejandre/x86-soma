@@ -140,7 +140,7 @@ static int cmd_usb(const char *args, char *out_buf, uint32_t max_out)
                 else soma_str_put(b, sizeof b, &p, d->hub_note == 1 ? "no soportado (SuperSpeed o demasiado profundo)" : "no se pudo configurar");
             }
             soma_str_putc(b, sizeof b, &p, '\n');
-            for (int k = 0; k < d->n_if && k < 4; k++) {
+            for (int k = 0; k < d->n_if && k < USB_MAX_IFS; k++) {
                 const struct usb_if_info *f = &d->ifs[k];
                 soma_str_put(b, sizeof b, &p, "    interfaz "); soma_str_put_dec(b, sizeof b, &p, f->num); soma_str_put(b, sizeof b, &p, ": "); soma_str_put(b, sizeof b, &p, usb_class_str(f->cls, f->sub, f->proto));
                 soma_str_put(b, sizeof b, &p, " (clase "); soma_str_put_hex(b, sizeof b, &p, f->cls, 2, 0); soma_str_putc(b, sizeof b, &p, '/'); soma_str_put_hex(b, sizeof b, &p, f->sub, 2, 0); soma_str_putc(b, sizeof b, &p, '/'); soma_str_put_hex(b, sizeof b, &p, f->proto, 2, 0); soma_str_putc(b, sizeof b, &p, ')');

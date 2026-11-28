@@ -151,7 +151,7 @@ const char *gui_app_title(int app)
     case APP_FILE_MANAGER: return "Archivos"; case APP_IMAGE_VIEWER: return "Imagenes"; case APP_NOTEPAD: return "Bloc de notas";
     case APP_AGENT_MEMORY: return "Memoria de agentes"; case APP_LAYOUT: return "Maquetador"; case APP_AGENTS: return "Agentes";
     case APP_PAINT: return "Paint"; case APP_CODER_APP: return "Coder"; case APP_MEDIA: return "Media"; case APP_SETTINGS: return "Ajustes";
-    case APP_PDF: return "Lector PDF"; case APP_SYSMON: return "Monitor del sistema"; case APP_DISCOS: return "Discos"; case APP_NOTICIAS: return "Noticias"; case APP_CONTACTOS: return "Contactos"; case APP_HOJA: return "Hoja de c\303\241lculo"; case APP_AGENDA: return "Calendario"; case APP_CORREO: return "Correo"; case APP_RECORDER: return "Grabadora"; case APP_CAMERA: return "Camara"; case APP_CAPTURE: return "Captura"; case APP_YOUTUBE: return "YouTube"; case APP_SOMA_APP: return "Programa SOMA"; case APP_DESKTOP: return "Escritorio";
+    case APP_PDF: return "Lector PDF"; case APP_SYSMON: return "Monitor del sistema"; case APP_DISCOS: return "Discos"; case APP_NOTICIAS: return "Noticias"; case APP_CONTACTOS: return "Contactos"; case APP_HOJA: return "Hoja de c\303\241lculo"; case APP_DOCUMENTO: return "Procesador de textos"; case APP_SSH: return "SSH"; case APP_VPN: return "VPN"; case APP_MEGADRIVE: return "Consolas"; case APP_CALCULADORA: return "Calculadora"; case APP_AGENDA: return "Calendario"; case APP_CORREO: return "Correo"; case APP_RECORDER: return "Grabadora"; case APP_CAMERA: return "Camara"; case APP_CAPTURE: return "Captura"; case APP_YOUTUBE: return "YouTube"; case APP_SOMA_APP: return "Programa SOMA"; case APP_DESKTOP: return "Escritorio";
     default: return "Aplicacion";
     }
 }
@@ -219,6 +219,68 @@ void gui_open_hoja(const char *ruta)
     }
     int tok = gui_enter();
     gui_open_hoja__impl();
+    gui_leave(tok);
+}
+static void gui_open_documento__impl(void)   /* SOMA_368_DOCUMENTOS */
+{
+    if (gui_win_open(APP_DOCUMENTO)) return;
+    ensure_window_geom();
+    g_pending_app = APP_DOCUMENTO;
+    cmd_vsoma("", 0, 0);
+    g_pending_app = APP_DESKTOP;
+}
+void gui_open_documento(const char *ruta)
+{
+    if (ruta && ruta[0]) {
+        char m[200]; int k = doc_abre(ruta, m, sizeof m);
+        if (k < 0) { clip_toast(m); return; }
+        doc_pon_actual(k);
+    }
+    int tok = gui_enter();
+    gui_open_documento__impl();
+    gui_leave(tok);
+}
+static void gui_open_megadrive__impl(void)   /* SOMA_372_MEGADRIVE */
+{
+    if (gui_win_open(APP_MEGADRIVE)) return;
+    ensure_window_geom();
+    g_pending_app = APP_MEGADRIVE;
+    cmd_vsoma("", 0, 0);
+    g_pending_app = APP_DESKTOP;
+}
+void gui_open_megadrive(const char *rom) { int tok = gui_enter(); md_app_init(); gui_open_megadrive__impl(); if (rom && rom[0]) md_app_abre(rom); gui_leave(tok); }
+static void gui_open_calculadora__impl(void)   /* SOMA_373_MATEMATICO */
+{
+    if (gui_win_open(APP_CALCULADORA)) return;
+    ensure_window_geom();
+    g_pending_app = APP_CALCULADORA;
+    cmd_vsoma("", 0, 0);
+    g_pending_app = APP_DESKTOP;
+}
+void gui_open_calculadora(const char *expr) { int tok = gui_enter(); calc_app_init(); gui_open_calculadora__impl(); if (expr && expr[0]) calc_app_pon(expr, 1); gui_leave(tok); }
+static void gui_open_vpn__impl(void)   /* SOMA_371_VPN */
+{
+    if (gui_win_open(APP_VPN)) return;
+    ensure_window_geom();
+    g_pending_app = APP_VPN;
+    cmd_vsoma("", 0, 0);
+    g_pending_app = APP_DESKTOP;
+}
+void gui_open_vpn(void) { int tok = gui_enter(); vpn_app_init(); gui_open_vpn__impl(); gui_leave(tok); }
+void gui_open_vpn_importa(const char *ruta, const char *nombre) { int tok = gui_enter(); gui_open_vpn__impl(); vpn_app_importa(ruta, nombre); gui_leave(tok); }
+static void gui_open_ssh__impl(void)   /* SOMA_370_SSH */
+{
+    if (gui_win_open(APP_SSH)) return;
+    ensure_window_geom();
+    g_pending_app = APP_SSH;
+    cmd_vsoma("", 0, 0);
+    g_pending_app = APP_DESKTOP;
+}
+void gui_open_ssh(const char *equipo)
+{
+    int tok = gui_enter();
+    gui_open_ssh__impl();
+    if (equipo && equipo[0]) ssh_app_conecta(equipo);
     gui_leave(tok);
 }
 void gui_open_contactos(void)

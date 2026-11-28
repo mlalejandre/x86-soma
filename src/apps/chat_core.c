@@ -11,7 +11,7 @@ static char *dup_n(const char *s, uint32_t n)
 }
 
 void cc_init(struct cc_hist *h) { h->c = 0; h->n = h->cap = 0; h->sig_id = 1; }
-static void msg_libera(struct cc_msg *m) { if (m->txt) cc_free(m->txt); if (m->adj) cc_free(m->adj); m->txt = m->adj = 0; m->n = 0; }
+static void msg_libera(struct cc_msg *m) { if (m->txt) cc_free(m->txt); if (m->adj) cc_free(m->adj); if (m->pen) cc_free(m->pen); m->txt = m->adj = m->pen = 0; m->n = m->pn = 0; }
 static void conv_libera(struct cc_conv *c)
 {
     for (uint32_t i = 0; i < c->nm; i++) msg_libera(&c->m[i]);
@@ -66,9 +66,19 @@ struct cc_msg *cc_anade(struct cc_conv *c, int rol, const char *txt, uint32_t n,
     if (adj && adj[0]) { a = dup_n(adj, slen(adj)); if (!a) { cc_free(d); return 0; } }
     struct cc_msg *m = &c->m[c->nm++];
     m->rol = (uint8_t)rol; m->modo = c->modo; m->mem = c->mem; m->estado = CC_OK; m->t = t; m->dur = 0;
-    m->txt = d; m->n = txt ? n : 0; m->adj = a;
+    m->txt = d; m->n = txt ? n : 0; m->adj = a; m->pen = 0; m->pn = 0;
     if (t > c->t1) c->t1 = t;
     return m;
+}
+int cc_pon_pen(struct cc_msg *m, const char *pen, uint32_t n)
+{
+    if (!m) return -1;
+    if (m->pen) { cc_free(m->pen); m->pen = 0; m->pn = 0; }
+    if (!pen || !n) return 0;
+    if (n > CC_TXT_MAX) n = CC_TXT_MAX;
+    char *d = dup_n(pen, n); if (!d) return -1;
+    m->pen = d; m->pn = n;
+    return 0;
 }
 void cc_trunca(struct cc_conv *c, uint32_t desde)
 {

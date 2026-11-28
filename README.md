@@ -199,6 +199,13 @@ SOMA incorpora un servidor visual con doble búfer, recorte por tijera (clipping
 - Agentes: panel en vivo de la misión en curso, los ocho especialistas, las misiones recientes y la actividad; «Detener» y «Probar».
 - Discos: discos y particiones, tablas GPT/MBR, formato exFAT/FAT32 y grabar imágenes `.img`/`.iso` (ver *Discos*).
 - Ajustes → Fecha y hora: zona horaria con su horario de verano (ver *Fecha y hora*).
+- Contactos y Calendario: fichas con fotos, voz y vCard; altas y citas escritas como se dirían, con IA (ver *Contactos y Calendario*).  <!-- SOMA_377_GITHUB -->
+- Hoja de cálculo: XLSX, ODS y CSV, unas 130 funciones, gráficos e IA (ver *Hoja de cálculo*).
+- Procesador de textos: DOCX, ODT, PDF y Markdown con páginas A4 y la IA dentro (ver *Procesador de textos*).
+- Calculadora: básica, científica, de matemáticas y **gráficas de funciones**, con el motor exacto de SOMA (ver *El matemático*).
+- SSH: terminal xterm completa para los equipos de tu red, con huellas y claves (ver *SSH y VPN*).
+- VPN: WireGuard con los `.conf` de cualquier proveedor (ver *SSH y VPN*).
+- Consolas: Mega Drive, Master System, Game Gear, NES y Super Nintendo, con partidas guardadas, mando de 3 o 6 botones y sonido (ver *Consolas*).
 
 Todas usan los **iconos vectoriales del sistema** (`src/ui/sysicon.h`): se dibujan con antialiasing a cualquier tamaño y se
 pueden ver todos en *Ajustes → Iconos*. Para añadir uno: una entrada nueva en `enum si_icon` (antes de `SI_COUNT`), su dibujo en
@@ -220,6 +227,8 @@ SOMA elige el camino más corto para cada petición (ver *Cómo decide SOMA el c
 - buscador: investigación web (Wikipedia y DuckDuckGo por HTTPS) y búsqueda en la memoria interna (BM25). `investiga` detecta
   el tema (deportes, salud, ciencia, tecnología, actualidad), lee primero las fuentes fiables de ese tema y adapta el informe.  <!-- SOMA_339_GITHUB -->
 - maquetador: documentos con acabado profesional y PDF.
+- el matemático: todas las matemáticas las hace el motor exacto de SOMA; un cálculo directo no pasa por el modelo y en un
+  problema el modelo plantea y pide cada operación al motor (ver *El matemático*).  <!-- SOMA_377_GITHUB -->
 - Pizarra (/agent/blackboard.txt): contexto compartido solo entre los agentes de una misma delegación.
 
 La aplicación **Agentes** (orden `agentes`) enseña qué especialista está trabajando ahora, por cuáles ha pasado la misión y cómo
@@ -287,6 +296,108 @@ SOMA guarda la hora del equipo en UTC y la enseña en tu zona, con su horario de
 hora* o con `hora zona Madrid` (`hora zonas` las lista). Si el equipo también arranca Windows, que guarda la hora local:
 `hora reloj local`.
 
+## 📁 Mi unidad y los USB  <!-- SOMA_377_GITHUB -->
+
+Todos los programas guardan y abren en **Mi unidad** (`/usuario`): Documentos, Imágenes (con Fotos, Dibujos y Capturas), Audio,
+Vídeos, Descargas y Proyectos. Los pendrives y discos USB que se enchufan aparecen en `/usb/<etiqueta>`, en Archivos y en los
+cuadros de abrir y guardar: en exFAT se lee y se escribe; en FAT, de momento, solo se lee.
+
+## 📇 Contactos y Calendario  <!-- SOMA_377_GITHUB -->
+
+**Contactos** guarda nombre, teléfonos, correos, dirección, cumpleaños, grupos, hasta 6 fotos y una muestra de voz (vCard 3.0 en
+DATOS). Una ficha nueva se puede escribir como se diría («Ana López, móvil 600 123 456, vive en Valencia, nació el 3 de mayo
+de 1990»): la IA la rellena. En el **Calendario**, igual con las citas («el miércoles a las 13 h fútbol con Ana»).
+
+## 📊 Hoja de cálculo  <!-- SOMA_377_GITHUB -->
+
+Abre y guarda **XLSX, ODS, CSV** y su formato propio. Unas 130 funciones en castellano o en inglés (`SUMA`/`SUM`, `PAGO`,
+`BUSCARV`, `SI.ERROR`...), insertar y borrar filas y columnas, ordenar, filtrar, buscar, formatos de número y gráficos de columnas,
+barras, líneas, tarta, área y dispersión, que se guardan dentro del XLSX. Lo que llega de fuera se lee aislado en ring 3. SOMA
+la usa como agente: «hazme una hoja de cálculo con mis gastos del mes» la prepara y la deja abierta. `=MATE("x^2+1"; A1)` usa el
+motor matemático exacto.
+
+```
+hoja ventana /usuario/cuentas.xlsx      hoja pon B5 =SUMA(B1:B4)      hoja grafico columnas A1:D5
+```
+
+## 📝 Procesador de textos  <!-- SOMA_377_GITHUB -->
+
+Documentos con páginas A4, negrita, cursiva, subrayado, títulos, listas, citas y búsqueda; abre **DOCX, ODT, Markdown** y
+texto (leídos aislados en ring 3) y guarda DOCX, ODT, PDF, Markdown y texto. Con la IA dentro: «escribe una carta de reclamación en Word» la redacta
+y la deja en el procesador; «corrige el documento» trabaja sobre el que tienes abierto. Orden `textos`.
+
+## 🧮 El matemático: motor exacto, Calculadora y gráficas  <!-- SOMA_377_GITHUB -->
+
+Un solo motor de cálculo **exacto** (enteros de cualquier tamaño, fracciones, radicales, complejos, π) para todo el sistema: la
+hoja de cálculo, la **Calculadora**, la orden `calc` y el agente «el matemático». Simplifica, factoriza, resuelve ecuaciones y
+sistemas, deriva, integra (cada primitiva se comprueba derivándola), límites, series, Taylor, ecuaciones diferenciales, matrices y
+primos; cada cálculo tiene un límite de tiempo.
+
+```
+calc integra(x*e^x, x)          = x*e^x - e^x + C
+calc resuelve(x^2 - 5x + 6 = 0)  = [x = 2, x = 3]
+calc edo(y'' + y = 0, y(0) = 1, y'(0) = 0)   = y = cos(x)
+calc grafica(x^3 - 3x, x, -3, 3) = cortes, máximo en (-1, 2), mínimo en (1, -2)...
+```
+
+La Calculadora tiene un modo **Gráfica**: varias funciones a la vez, zoom con la rueda, arrastrar para moverse y los valores bajo
+el ratón. Desde el orbe: «¿cuánto es 37 por 48?», «integral de x² entre 0 y 3» o «dibuja x² − 4» se resuelven sin modelo; en un
+problema con enunciado el modelo plantea y **cada cuenta la hace el motor**.
+
+## 🔐 SSH y VPN  <!-- SOMA_377_GITHUB -->
+
+- **SSH**: cliente para los equipos de tu red con una terminal xterm completa (colores, vim, tmux, htop). Busca los equipos con
+  SSH de la red local, enseña la huella la primera vez y avisa si cambia, e instala la clave de SOMA para entrar sin contraseña
+  (la contraseña nunca se guarda). `ssh <equipo> <orden>` desde la consola.
+- **VPN**: WireGuard. Se pega o se importa el `.conf` del proveedor o del router (Mullvad, Proton, Fritz!Box, OpenWrt, wg-easy...),
+  o se crea a mano con una clave nueva. `vpn conecta`, `vpn desconecta`, o «conecta la VPN» al orbe.
+
+## 🎮 Consolas: Mega Drive, Master System, Game Gear, NES y Super Nintendo  <!-- SOMA_377_GITHUB --> <!-- SOMA_381_GITHUB -->
+
+La aplicación **Consolas** (icono «CONSOLAS», orden `megadrive` o `consolas`, o «abre la super nintendo» al orbe) juega a cinco
+consolas. Cada una es una pieza aparte (`src/apps/emu_sis.[ch]`): la aplicación reconoce la ROM por su cabecera y su
+extensión, reserva la consola que toca y la mueve en su propio hilo, con sonido, partidas guardadas y la memoria del cartucho.
+Todo está escrito desde cero para SOMA, en C sin coma flotante, y funciona igual en x86_64 y en AArch64. **Las ROM no vienen
+con SOMA**: se usan las tuyas (o juegos caseros libres) desde cualquier carpeta; la biblioteca las encuentra sola.
+
+| Consola | Archivos | Qué se emula | Cómo se ha comprobado |
+|---|---|---|---|
+| **Mega Drive / Genesis** | `.md` `.bin` `.gen` `.smd` | 68000, Z80, VDP (planos, sprites, ventana, DMA, entrelazado), sonido FM YM2612 y PSG; mando de 3 o 6 botones | 68000 y Z80 contra **SingleStepTests** (ciclos incluidos); imagen igual píxel a píxel a la de Genesis Plus GX |
+| **Master System** | `.sms` | Z80, VDP en modo 4 (desplazamientos, sprites con zoom, interrupciones de línea), mapeadores Sega y Codemasters, PSG, pausa | ROM de prueba propia en Z80; juegos caseros (Astro Hunter, Food Fighter) |
+| **Game Gear** | `.gg` | lo mismo con su paleta de 12 bits, su ventana de 160×144 y sonido estéreo | ROM de prueba propia |
+| **NES / Famicom** | `.nes` | 6502 con todas sus instrucciones, PPU punto a punto, los 5 canales de sonido, mapeadores 0, 1, 2, 3, 4, 7, 11, 66 y 71 | **nestest**, **instr_test**, **ppu_vbl_nmi**, **apu_test**, **mmc3_test**, **sprite_hit** (pruebas públicas de la comunidad) |
+| **Super Nintendo / Super Famicom** | `.sfc` `.smc` `.swc` `.fig` | 65C816, SPC700, DMA y HDMA, PPU con los modos 0 a 7 (modo 7, mosaico, ventanas, suma de colores, alta resolución, entrelazado), DSP de 8 voces con eco; LoROM, HiROM y ExHiROM | **5,3 millones** de pruebas de **SingleStepTests** (las dos CPU, ciclo a ciclo), las demos de PeterLemon contra sus capturas, el DSP contra el de blargg |
+
+Se juegan con el teclado o con **mandos USB** (los HID, como DualShock 4, DualSense, 8BitDo o los genéricos, y los Xbox 360 y
+Xbox One / Series por cable; dos jugadores). El botón **Mandos** muestra los conectados, el mando en vivo y deja cambiar cada
+botón pulsándolo en el mando (se guarda en `/etc/mandos.conf`).  <!-- SOMA_382_MANDOS -->
+El **mando de PS5 (DualSense)** y el DualShock 4 van por cable USB con sus nombres de botones, y su barra de luz dice el
+jugador (azul el 1, roja el 2).  <!-- SOMA_383_DUALSENSE -->
+
+Todas tienen **10 ranuras de partidas** (F5 guardar, F8 cargar, F6/F7 cambiar de ranura), la **memoria del cartucho** que se
+guarda sola (en `/md`, `/sms`, `/gg`, `/nes` o `/snes`), **región** automática o forzada (Japón, América, Europa = PAL), pausa
+(Esc), reinicio (Tab), «Ajustar» a la ventana y el botón **Controles** con las teclas de cada consola:
+
+| Tecla | Mega Drive | Master System / Game Gear | NES | Super Nintendo |
+|---|---|---|---|---|
+| Flechas | cruceta | cruceta | cruceta | cruceta |
+| S | B | botón 1 | B | B |
+| D | C | botón 2 | A | A |
+| A | A | botón 1 | B | Y |
+| W / Q / E | Y / X / Z (mando de 6) | — | — | X / L / R |
+| Intro | Start | pausa (Start en Game Gear) | Start | Start |
+| Mayús derecha | Modo | reset | Select | Select |
+
+Lo que aún no: los cartuchos de Super Nintendo con chips especiales (Super FX, SA-1, DSP-1...), que al abrirlos dicen qué chip
+llevan, los mapeadores de NES menos comunes (MMC5, VRC...) y las recreativas.
+
+Para pasar también las pruebas públicas (no van en el repositorio):
+
+        make test NES_PRUEBAS=/ruta/a/nes-test-roms
+        python3 tools/sst_convierte.py 65816  SingleStepTests/65816/v1  /tmp/sst65
+        python3 tools/sst_convierte.py spc700 SingleStepTests/spc700/v1 /tmp/sstspc
+        make test SNES_PRUEBAS="--sst65 /tmp/sst65 --sstspc /tmp/sstspc"
+
 ---
 
 ## 💾 Almacenamiento Persistente (SOMAFS02)
@@ -346,7 +457,16 @@ Para compilar sin Docker hacen falta `gcc`, `g++` (con su `libstdc++` estática)
 
 3. Dashboard web (x86_64 y `pi5-rp1`): http://localhost:8090/
 
-4. Controles básicos de la interfaz:
+4. Pruebas (en el anfitrión, con ASan/UBSan):  <!-- SOMA_377_GITHUB -->
+
+        make test              # toda la batería, en serie (la referencia)
+        make test-rapido       # la misma batería en paralelo y con caché de compilación
+        make ci                # lo que comprueba GitHub: make test STRICT=1 y la auditoría
+        make test-aarch64      # arranca la imagen aarch64 y le escribe órdenes por la consola serie
+
+   Las de las consolas aceptan además las pruebas públicas de la comunidad (`NES_PRUEBAS`, `SNES_PRUEBAS`; ver *Consolas*).  <!-- SOMA_381_GITHUB -->
+
+5. Controles básicos de la interfaz:
     - Escribir en cualquier momento: el orquestador captura el texto directamente.
     - Tecla X: alterna la visibilidad del dock orbital de iconos.
     - ESC: cierra o minimiza la ventana activa hacia el escritorio cósmico.
@@ -405,7 +525,8 @@ La pantalla se abre en el navegador (http://localhost:6080/) y la consola serie 
     │   ├── fs/             # SOMAFS02, VFS virtual, BM25 y SRCFS
     │   ├── net/            # Pila IP, TCP, UDP, ARP, DNS, cliente HTTP y HTTPD
     │   ├── ui/             # Escritorio Her-Aura, compositor 2D y consola
-    │   ├── apps/           # Browser, Paint, Notepad, File Manager, MemView, Layout, Noticias, Discos, Agentes
+    │   ├── apps/           # Browser, Paint, Notepad, File Manager, MemView, Layout, Noticias, Discos, Agentes,
+    │   │                   # Contactos, Hoja, Procesador, Calculadora (motor mate_*), SSH, VPN, Mega Drive (md_*)
     │   ├── user/           # Programas de ring 3: servicios aislados (netsvc, leesvc, mimesvc...), python, cc, js, ia
     │   ├── fonts/          # Rasterizador vectorial TrueType e iconos
     │   └── agent/          # Agentes ReAct, integración LLM, shell y LCM (lcm_*.inc)

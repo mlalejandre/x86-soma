@@ -89,6 +89,26 @@ static const char RESP_REL[] =
     "```python\nfrom math import sqrt\n\nC = 299_792_458  # m/s\n\ndef gamma(v):\n    \"\"\"Factor de Lorentz para una velocidad v en m/s.\"\"\"\n    return 1 / sqrt(1 - (v / C) ** 2)\n\nprint(round(gamma(0.9 * C), 3))  # 2.294\n```\n\n"
     "M\303\241s en la [Wikipedia](https://es.wikipedia.org/wiki/Relatividad_especial) o en <https://einsteinpapers.press.princeton.edu>.\n";
 static const char RESP_CORTA[] = "\302\241Claro! El **mergesort** divide la lista en dos, ordena cada mitad y las mezcla. Es $O(n \\log n)$ siempre.";
+/* SOMA_364_CHAT_VIVO: la respuesta en tiempo real. El modelo de mentira va soltando razonamiento y texto y la ventana se pinta entre medias */
+#include "llm_vivo.h"
+static struct llm_vivo *g_tv; static int g_vivo_fotos, g_vivo_alto_texto[3];
+void llm_vivo_pon(struct llm_vivo *v) { g_tv = v; }
+static void foto(const char *nombre);
+static int pulsa(int act, int a);
+static void avanza(int ms_);
+static int vivo_pulsa_pensar(void);           /* (despues de incluir chat.c) */
+static int vivo_alto_texto(void);
+static void tv_pon(const char *txt, const char *pen)
+{
+    snprintf(g_tv->txt, g_tv->cap, "%s", txt); g_tv->n = (uint32_t)strlen(g_tv->txt);
+    snprintf(g_tv->pen, g_tv->pcap, "%s", pen); g_tv->pn = (uint32_t)strlen(g_tv->pen);
+    g_tv->vivo = 1; g_tv->ver++;
+}
+static const char PEN_VIVO[] = "El usuario pregunta por los agujeros negros. Conviene empezar por la definici\303\263n (regi\303\263n de la que ni la luz escapa), "
+    "luego el horizonte de sucesos y el radio de Schwarzschild $r_s = 2GM/c^2$, y terminar con c\303\263mo se observan (ondas gravitacionales, la foto de M87*).";
+static const char RESP_VIVO[] = "## Agujeros negros\n\nUn **agujero negro** es una regi\303\263n del espacio donde la gravedad es tan intensa que nada, ni la luz, puede escapar.\n\n"
+    "- **Horizonte de sucesos:** la frontera sin retorno, a $r_s = \\frac{2GM}{c^2}$.\n- **Singularidad:** el centro, donde la teor\303\255a deja de valer.\n\n"
+    "Se han *visto* gracias a las ondas gravitacionales (LIGO, 2015) y a la imagen de M87* (2019).";
 int llm_chat_hist(const char *system, const struct llm_msg *m, int n, const struct llm_img *img, int nimg, int max_tokens, char *out, uint32_t max, uint32_t to, const volatile int *cancel)
 {
     (void)img; (void)max_tokens; (void)to; (void)cancel;
@@ -96,6 +116,20 @@ int llm_chat_hist(const char *system, const struct llm_msg *m, int n, const stru
     snprintf(g_sys, sizeof g_sys, "%s", system); g_nmsg = n; g_nimg = nimg;
     for (int i = 0; i < n && i < 64; i++) g_roles[i] = m[i].rol;
     snprintf(g_last_user, sizeof g_last_user, "%s", n ? m[n - 1].text : "");
+    if (g_tv && strstr(g_last_user, "en vivo")) {
+        char a[400];
+        tv_pon("", "El usuario pregunta por los agujeros negros."); avanza(200); foto("20_vivo_pensando_plegado");
+        g_vivo_fotos += vivo_pulsa_pensar(); avanza(200); foto("21_vivo_razonamiento_desplegado");
+        tv_pon("", PEN_VIVO); avanza(200);
+        for (int k = 0; k < 3; k++) {
+            int len = (int)strlen(RESP_VIVO) * (k + 1) / 3; snprintf(a, sizeof a, "%.*s", len, RESP_VIVO);
+            tv_pon(a, PEN_VIVO); avanza(200); g_vivo_alto_texto[k] = vivo_alto_texto();
+            foto(k == 0 ? "22_vivo_escribiendo_1" : k == 1 ? "23_vivo_escribiendo_2" : "24_vivo_escribiendo_3");
+        }
+        g_vivo_fotos += vivo_pulsa_pensar(); avanza(200); foto("25_vivo_razonamiento_plegado");
+        snprintf(out, max, "%s", RESP_VIVO);
+        return 1;
+    }
     if (g_falla) { g_falla--; snprintf(llm_last_error, sizeof llm_last_error, "LLM: no responde el servidor (192.168.1.200:8087)"); return 0; }
     const char *r = strstr(g_last_user, "relatividad") ? RESP_REL : RESP_CORTA;
     snprintf(out, max, "%s", r);
@@ -210,6 +244,8 @@ static int hay(int act) { for (int i = 0; i < nH; i++) if (H[i].act == act) retu
 static void avanza(int ms_) { for (int t = 0; t < ms_; t += 40) { g_ms += 40; chat_tick(); } pinta(); }
 static void atiende_llm(void) { if (g_w_estado == 1) llm_una(); avanza(2000); }
 static struct cc_conv *cur(void) { return conv_actual(); }
+static int vivo_pulsa_pensar(void) { return pulsa(A_PENSAR, -999) > 0; }
+static int vivo_alto_texto(void) { return g_vlay.h; }
 static void sobre_msg(uint32_t idx)                                     /* pone el raton encima de un mensaje (sus botones aparecen) */
 {
     struct cc_conv *c = cur(); pinta();
@@ -394,6 +430,31 @@ int main(int argc, char **argv)
         CK(k >= 0 && g_smax > 0);
         if (k >= 0) { chat_handle_click(H[k].x + 4, H[k].y + H[k].h - 3, 0, 0, (uint32_t)WW, (uint32_t)HH); CK(g_sscroll > g_smax * 9 / 10); chat_mouse(H[k].x + 4, H[k].y + H[k].h - 3, 0, 0, (uint32_t)WW, (uint32_t)HH, 0, 0); }
         chat_mouse(100, 400, 0, 0, (uint32_t)WW, (uint32_t)HH, -2, 0); }
+    /* ---- 14. SOMA_364_CHAT_VIVO: la respuesta llega en tiempo real y el razonamiento se ve al pulsar en "Pensando" */
+    {   WW = 1280; g_ver_pen = 0;
+        CK(pulsa(A_NUEVA, -999)); CK(pulsa(A_MODO, CC_MODO_LLM)); CK(g_modo == CC_MODO_LLM);
+        escribe("Expl\303\255came en vivo los agujeros negros"); tecla('\n');
+        CK(g_turno == T_LLM && g_vivo.txt && g_vivo.pen);
+        llm_una(); avanza(100);
+        CK(g_vivo_fotos == 2);                                                    /* las dos pulsaciones encontraron el boton */
+        CK(g_vivo_alto_texto[0] > 0 && g_vivo_alto_texto[1] > g_vivo_alto_texto[0] && g_vivo_alto_texto[2] > g_vivo_alto_texto[1]);   /* crece segun llega */
+        CK(g_tv == 0);                                                            /* se quita al acabar */
+        struct cc_conv *c = cur(); CK(c && c->nm == 2 && c->m[1].estado == CC_OK);
+        CK(c->m[1].pen && strstr(c->m[1].pen, "Schwarzschild"));                  /* el razonamiento queda con el mensaje */
+        CK(g_rev_idx == -1);                                                      /* ya se leyo al llegar: no se vuelve a desvelar */
+        avanza(200); foto("26_vivo_terminada");
+        CK(hay(A_PEN_MSG)); CK(pulsa(A_PEN_MSG, 1)); CK(g_pen_msg == 1); foto("27_razonamiento_del_mensaje");
+        CK(pulsa(A_PEN_MSG, 1)); CK(g_pen_msg == -1);
+        /* un turno del agente: sus pensamientos por pasos */
+        CK(pulsa(A_MODO, CC_MODO_AGENTE));
+        escribe("Organiza mis notas"); tecla('\n'); CK(g_turno == T_AGENTE);
+        chat_fase("lcm"); chat_pensamiento("Hay que leer /usuario/notas.txt antes de ordenarlo.");
+        chat_fase_orden("leer /usuario/notas.txt"); chat_pensamiento("Son 14 notas; las agrupo por tema.");
+        g_ver_pen = 1; avanza(300); foto("28_agente_pensamientos");
+        CK(g_vivo.pn > 40 && strstr(g_vivo.pen, "14 notas"));
+        CK(chat_agente_fin("Listo: tus notas quedan en cuatro temas."));
+        CK(cur()->m[cur()->nm - 1].pen && strstr(cur()->m[cur()->nm - 1].pen, "agrupo por tema"));
+        g_ver_pen = 0; }
     printf("test_chatapp_285: %d comprobaciones, %d fallos, %d capturas\n", checks, fails, g_shots);
     if (fails) { printf("HAY FALLOS\n"); return 1; }
     printf("TODO BIEN\n");

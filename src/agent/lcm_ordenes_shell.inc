@@ -43,6 +43,9 @@ static const struct { const char *clave, *titulo; } CERRAR_ALIAS[] = {
     { "monitor", "Monitor del sistema" }, { "rendimiento", "Monitor del sistema" },
     { "grabadora", "Grabadora" }, { "microfono", "Grabadora" },
     { "camara", "Camara" }, { "webcam", "Camara" }, { "captura", "Captura" },
+    { "calculadora", "Calculadora" }, { "vpn", "VPN" }, { "ssh", "SSH" }, { "mega drive", "Consolas" }, { "megadrive", "Consolas" }, { "sega", "Consolas" }, { "master system", "Consolas" }, { "game gear", "Consolas" }, { "super nintendo", "Consolas" }, { "snes", "Consolas" }, { "super famicom", "Consolas" }, { "nintendo", "Consolas" }, { "famicom", "Consolas" }, { "consola", "Consolas" }, { "emulador", "Consolas" },   /* SOMA_375_ORBE_APPS */
+    { "hoja", "Hoja de c\303\241lculo" }, { "excel", "Hoja de c\303\241lculo" }, { "procesador", "Procesador de textos" }, { "word", "Procesador de textos" },
+    { "noticias", "Noticias" }, { "calendario", "Calendario" }, { "agenda", "Calendario" }, { "correo", "Correo" },
     { "youtube", "YouTube" }, { "chat", "SOMA (agente)" }, { "agente", "SOMA (agente)" }, { "programa", "Programa SOMA" }, { "app", "Programa SOMA" },
 };
 static int cmd_cerrar(const char *args, char *out_buf, uint32_t max_out)

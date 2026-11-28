@@ -64,6 +64,20 @@ int main(void)
         static const uint8_t cfg[] = { 9,2,34,0,1,1,0,0xA0,50,  9,4,0,0,1,3,1,1,0,  9,0x21,0x11,1,0,1,0x22,63,0,  7,5,0x81,3,8,0,10 };
         struct usb_if_info f[4];
         CHECK(xhci_parse_config(cfg, sizeof cfg, f, 4) == 1);
+        {   /* SOMA_382_MANDOS: la longitud del descriptor de informe HID (para los mandos) */
+            static const uint8_t hidcfg[] = { 9, 2, 34, 0, 1, 1, 0, 0x80, 50,  9, 4, 0, 0, 1, 3, 0, 0, 0,  9, 0x21, 0x11, 0x01, 0, 1, 0x22, 0x89, 0x00,  7, 5, 0x81, 3, 8, 0, 10 };
+            struct usb_if_info g[4];
+            CHECK(xhci_parse_config(hidcfg, sizeof hidcfg, g, 4) == 1 && g[0].cls == 3 && g[0].hid_len == 0x89 && g[0].n_ep == 1);
+            /* como el de un DualSense: audio (control y dos de streaming con su ajuste alternativo) y el HID en la interfaz 3 */
+            static const uint8_t ds[] = { 9, 2, 0, 0, 4, 1, 0, 0xC0, 250,
+                9, 4, 0, 0, 0, 1, 1, 0, 0,
+                9, 4, 1, 0, 0, 1, 2, 0, 0,  9, 4, 1, 1, 1, 1, 2, 0, 0,  7, 5, 0x01, 9, 0x88, 1, 4,
+                9, 4, 2, 0, 0, 1, 2, 0, 0,  9, 4, 2, 1, 1, 1, 2, 0, 0,  7, 5, 0x82, 5, 0x44, 0, 4,
+                9, 4, 3, 0, 2, 3, 0, 0, 0,  9, 0x21, 0x11, 0x01, 0, 1, 0x22, 0x11, 0x01,  7, 5, 0x84, 3, 64, 0, 6,  7, 5, 0x03, 3, 64, 0, 6 };
+            struct usb_if_info h4[4];
+            int nn = xhci_parse_config(ds, sizeof ds, h4, 4);
+            CHECK(nn == 4 && h4[3].num == 3 && h4[3].cls == 3 && h4[3].hid_len == 0x0111 && h4[3].n_ep == 2 && h4[1].n_ep == 0);
+        }
         CHECK(f[0].cls == 3 && f[0].sub == 1 && f[0].proto == 1 && f[0].n_ep == 1 && f[0].ep[0].addr == 0x81 && f[0].ep[0].attr == 3 && f[0].ep[0].mps == 8 && f[0].ep[0].interval == 10);
         CHECK(xhci_parse_config(cfg, 5, f, 4) == 0 || 1);                /* truncado: no debe salirse del buffer (ASAN lo vigila) */
         for (uint32_t cut = 0; cut <= sizeof cfg; cut++) xhci_parse_config(cfg, cut, f, 4);

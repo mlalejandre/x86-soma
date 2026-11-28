@@ -30,7 +30,13 @@
 #else
 #define SOMA_PLATFORM_NAME   "QEMU virt"
 #define SOMA_UART_BASE       0x09000000ULL
-#define SOMA_PMM_BASE        0x44000000UL
+/* SOMA_374_PRUEBAS_RAPIDAS: la imagen del nucleo (codigo + datos + bss + pila de arranque) ya pasa de 23 MiB y desde 0x40080000
+ * se metia en el heap, que empezaba en 0x41000000: el primer archivo del VFS caia encima de las variables del framebuffer y
+ * abrir cualquier ventana sin pantalla acababa en panico. Mapa nuevo de QEMU virt (RAM desde 1 GiB):
+ *   0x40080000 nucleo (hasta 0x42000000: lo comprueba el enlazador) | 0x42000000 heap (64 MiB) |
+ *   0x46000000 pilas de hilos (512 ranuras de 64 KiB = 32 MiB) | 0x48000000 reserva de marcos hasta el final de la RAM */
+#define SOMA_PMM_BASE        0x48000000UL
+#define THREAD_MAX_SLOTS     512
 #define SOMA_HAVE_VIRTIO     1
 #define SOMA_SD_BASE         0                 /* QEMU virt no tiene SDHCI */
 #define SOMA_SDIO2_BASE      0                 /* sin Wi-Fi */
@@ -43,10 +49,10 @@
 #define SOMA_PCIE2_MEM_CPU   0
 #define SOMA_PCIE_MEM_SIZE   0
 #define SOMA_PCIE_DMA_PCI    0
-#define SOMA_THREAD_STACK_BASE 0x43000000ULL
+#define SOMA_THREAD_STACK_BASE 0x46000000ULL
 #define SOMA_DMA_POOL_BASE   0
 #define SOMA_DMA_POOL_SIZE   0
-#define SOMA_HEAP_START      0x41000000ULL
+#define SOMA_HEAP_START      0x42000000ULL
 #define SOMA_GICD_BASE       0x08000000ULL
 #define SOMA_GICC_BASE       0x08010000ULL
 #define SOMA_MMU_NORMAL_GIB_FIRST 1            /* RAM de QEMU virt: 1..1 GiB (hasta 2 GiB) */

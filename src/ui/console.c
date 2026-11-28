@@ -358,9 +358,12 @@ static int kp_puede_ceder(void)
     return 0;
 #endif
 }
+volatile uint32_t kprint_cuenta;   /* SOMA_374_PRUEBAS_RAPIDAS: cuantas veces se ha llamado a kprint (la consola serie lo usa para saber si
+                                    * una orden ya ha escrito algo o solo dejo su respuesta en el bufer) */
 void kprint(const char *s)
 {
     uint32_t k = 0;
+    kprint_cuenta++;
     for (; *s; ++s) {
         kputc(*s);
         if ((++k & 127u) == 0 && kp_puede_ceder()) {
@@ -683,12 +686,17 @@ uint32_t console_inject_text(const char *t)
 #endif
     return n;
 }
+/* SOMA_372_MEGADRIVE: que teclas estan pulsadas ahora (los juegos necesitan saber cuanto tiempo se mantiene una tecla, no solo que se
+ * pulso). Indice: codigo del juego 1 sin el bit de soltar, + 0x80 si venia con E0 (flechas, Intro del teclado numerico...). */
+static volatile uint8_t kbd_fisico[256];
+int teclado_pulsada(uint8_t codigo) { return kbd_fisico[codigo]; }
 static void keyboard_scancode(uint8_t sc)
 {
     if (sc == 0xE0) {
         e0_prefix = 1;
         return;
     }
+    if (sc != 0xE1 && sc != 0xFA && sc != 0xFE) kbd_fisico[(uint8_t)((e0_prefix ? 0x80 : 0) | (sc & 0x7F))] = (uint8_t)!(sc & 0x80);
     if (lalt_down && !(sc & 0x80) && (sc != 0x38 || e0_prefix)) { lalt_other = 1; kbd_ptt_other = 1; }   /* SOMA_168B: Option acompanada */
     if (e0_prefix) {
         e0_prefix = 0;
@@ -837,6 +845,7 @@ static void keyboard_scancode(uint8_t sc)
 
 void keyboard_reset_state(void)
 {
+    for (int i = 0; i < 256; i++) kbd_fisico[i] = 0;   /* SOMA_372_MEGADRIVE */
 #if defined(__x86_64__) || defined(__aarch64__)
     shift_active = 0;
     caps_active = 0;

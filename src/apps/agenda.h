@@ -20,6 +20,7 @@ uint32_t       agenda_version(void);         /* cambia con cada modificacion (pa
 void           agenda_conf_get(struct agenda_conf *c);
 void           agenda_conf_set(const struct agenda_conf *c);
 int            agenda_anade_texto(const char *txt, char *resumen, uint32_t cap);   /* "mañana a las 9 reunion": 0 bien, <0 no entiendo */
+int            agenda_anade_texto_ia(const char *txt, char *resumen, uint32_t cap);   /* SOMA_366: igual, con el modelo si lo hay (tarda) */
 int            agenda_borra(uint32_t id);
 /* Lo llama la GUI cada segundo: 1 si hay un aviso que dar ahora (texto = lo que se dice y se muestra). */
 int            agenda_tick(char *texto, uint32_t cap);

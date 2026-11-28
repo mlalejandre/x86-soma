@@ -10,6 +10,9 @@ int  ia_disponible(const char **why);              /* 1 = se puede usar (x86_64 
  * Devuelve los bytes escritos en out (con NUL) o < 0; en err, el motivo. cancel (puede ser 0) corta una generacion. */
 int  ia_orden(int cmd, const char *modelo, const char *in, uint32_t in_len, char *out, uint32_t cap, uint32_t plazo_ms,
               const volatile int *cancel, char *err, uint32_t ecap);
+/* SOMA_364_CHAT_VIVO: igual, llamando a cb(texto, n, arg) con lo que lleva generado el chat (cada ~40 ms, en el hilo que llama) */
+int  ia_orden_cb(int cmd, const char *modelo, const char *in, uint32_t in_len, char *out, uint32_t cap, uint32_t plazo_ms,
+                 const volatile int *cancel, char *err, uint32_t ecap, void (*cb)(const char *txt, uint32_t n, void *a), void *arg);
 int  ia_parcial(char *out, uint32_t cap);          /* el texto que lleva generado el chat en curso (o -1) */
 void ia_para(void);                                /* para el proceso y libera su memoria */
 int  ia_estado(char *out, uint32_t cap);           /* resumen para la orden "ia" */

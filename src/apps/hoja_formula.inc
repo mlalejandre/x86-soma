@@ -14,7 +14,7 @@ enum {
     FN_CONCATENATE, FN_CONCAT, FN_TEXTJOIN, FN_LEFT, FN_RIGHT, FN_MID, FN_LEN, FN_UPPER, FN_LOWER, FN_PROPER, FN_TRIM, FN_SUBSTITUTE,
     FN_REPLACE, FN_FIND, FN_SEARCH, FN_TEXT, FN_VALUE, FN_REPT, FN_EXACT, FN_CHAR, FN_CODE, FN_TODAY, FN_NOW, FN_DATE, FN_YEAR, FN_MONTH,
     FN_DAY, FN_HOUR, FN_MINUTE, FN_SECOND, FN_WEEKDAY, FN_DAYS, FN_EDATE, FN_EOMONTH, FN_NETWORKDAYS, FN_DATEDIF, FN_WEEKNUM, FN_TIME,
-    FN_PMT, FN_FV, FN_PV, FN_NPV, FN_IRR, FN_N_
+    FN_PMT, FN_FV, FN_PV, FN_NPV, FN_IRR, FN_MATE, FN_N_
 };
 struct hj_fn { const char *es, *en; uint8_t id, min, max, xlfn; };
 static const struct hj_fn FNS[] = {
@@ -54,6 +54,7 @@ static const struct hj_fn FNS[] = {
     { "FIN.MES", "EOMONTH", FN_EOMONTH, 2, 2, 0 }, { "DIAS.LAB", "NETWORKDAYS", FN_NETWORKDAYS, 2, 3, 0 }, { "SIFECHA", "DATEDIF", FN_DATEDIF, 3, 3, 0 },
     { "NUM.DE.SEMANA", "WEEKNUM", FN_WEEKNUM, 1, 2, 0 }, { "NSHORA", "TIME", FN_TIME, 3, 3, 0 },
     { "PAGO", "PMT", FN_PMT, 3, 5, 0 }, { "VF", "FV", FN_FV, 3, 5, 0 }, { "VA", "PV", FN_PV, 3, 5, 0 }, { "VNA", "NPV", FN_NPV, 2, 255, 0 }, { "TIR", "IRR", FN_IRR, 1, 2, 0 },
+    { "MATE", "MATE", FN_MATE, 1, 7, 0 },     /* SOMA_373_MATEMATICO: el motor matematico del sistema */
     { 0, 0, 0, 0, 0, 0 } };
 static int fn_busca(const char *s, uint32_t n)                    /* indice en FNS por nombre (castellano o ingles), o -1 */
 {
@@ -1213,6 +1214,18 @@ static void llama(struct ectx *e, int id, struct ev *a, int argc, struct ev *r)
         f64 s = 0, d = F(1); for (uint32_t i = 0; i < g.nv; ++i) { d = f64_mul(d, f64_add(F(1), x)); s = f64_add(s, f64_div(g.vals[i], d)); }
         if (g.vals) hj_free(g.vals);
         v_num(r, s); return;
+    }
+    case FN_MATE: {
+        /* SOMA_373_MATEMATICO: MATE("expresion"; x; y; ...) con el motor exacto del sistema */
+        const char *s = a_txt(e, &a[0]); if (!s) { *r = a[0]; return; }
+        f64 vals[6]; int nv = 0;
+        for (int i = 1; i < argc && nv < 6; ++i) { NUM(i, vals[nv]); nv++; }
+        if (!hj_mate_fn) { v_err(r, HJE_NOMBRE); return; }   /* SOMA_377: hj_mate_fn ya esta siempre definido (vale 0 sin el motor) */
+        f64 num; char txt[1024];
+        int k = hj_mate_fn(s, vals, nv, &num, txt, sizeof txt);
+        if (k == 0) { v_num(r, num); return; }
+        if (k == 1) { v_txt(e, r, txt, hj_slen(txt)); return; }
+        v_err(r, HJE_VALOR); return;
     }
     case FN_IRR: {
         struct agg g; zero(&g, sizeof g); g.prod = F(1); g.guardar = 1;

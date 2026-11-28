@@ -66,6 +66,12 @@
 #include "agenda_gui.h"                            /* SOMA_272_AGENDA */
 #include "contactos_gui.h"                         /* SOMA_357_CONTACTOS */
 #include "hoja_gui.h"                              /* SOMA_359_HOJA_VENTANA */
+#include "doc_gui.h"                               /* SOMA_368_DOCUMENTOS */
+#include "ssh_app.h"                               /* SOMA_370_SSH */
+#include "vpn_app.h"                               /* SOMA_371_VPN */
+#include "calc_app.h"                              /* SOMA_373_MATEMATICO */
+#include "md_app.h"                                /* SOMA_372_MEGADRIVE */
+#include "doc.h"
 #include "hoja.h"
 #include "contactos.h"
 #include "correo.h"                                /* SOMA_295_CORREO */
@@ -118,7 +124,12 @@ enum app_mode {
     APP_DISCOS,    /* SOMA_331_DISCOS: discos, particiones, formato e imagenes */
     APP_NOTICIAS,  /* SOMA_337_NOTICIAS: noticias por categorias, con resumen de la IA */
     APP_CONTACTOS, /* SOMA_357_CONTACTOS: libreta de contactos (fotos y voz) */
-    APP_HOJA       /* SOMA_359_HOJA_VENTANA: hoja de calculo */
+    APP_HOJA,      /* SOMA_359_HOJA_VENTANA: hoja de calculo */
+    APP_DOCUMENTO, /* SOMA_368_DOCUMENTOS: procesador de textos */
+    APP_SSH,       /* SOMA_370_SSH: terminal SSH con los equipos de la red */
+    APP_VPN,       /* SOMA_371_VPN: VPN WireGuard */
+    APP_MEGADRIVE, /* SOMA_372_MEGADRIVE: emulador de Mega Drive */
+    APP_CALCULADORA /* SOMA_373_MATEMATICO: la calculadora (el motor matematico del sistema) */
 };
 
 static enum app_mode current_app = APP_DESKTOP;
@@ -127,7 +138,7 @@ static enum app_mode current_app = APP_DESKTOP;
 static int her_esc_propio(enum app_mode a)
 {
     return a == APP_AGENTS || a == APP_CAPTURE || a == APP_CAMERA || a == APP_RECORDER || a == APP_AGENDA || a == APP_SYSMON ||
-           a == APP_DISCOS || a == APP_CONTACTOS || a == APP_NOTICIAS || a == APP_HOJA;
+           a == APP_DISCOS || a == APP_CONTACTOS || a == APP_NOTICIAS || a == APP_HOJA || a == APP_DOCUMENTO || a == APP_SSH || a == APP_VPN || a == APP_MEGADRIVE || a == APP_CALCULADORA;   /* SOMA_368_DOCUMENTOS; SOMA_370_SSH; SOMA_371_VPN; SOMA_372_MEGADRIVE; SOMA_373_MATEMATICO */
 }
 static enum app_mode g_pending_app = APP_DESKTOP;   /* SOMA_PARCHE_023_MEDIA: app que debe abrirse al arrancar la GUI (orden de shell previa a ella) */
 
@@ -339,6 +350,11 @@ static uint32_t her_app_min_w(enum app_mode app)
     case APP_AGENDA:         return 860u;   /* SOMA_272_AGENDA */
     case APP_CONTACTOS:      return 900u;   /* SOMA_357_CONTACTOS: lista + ficha */
     case APP_HOJA:           return 1000u;  /* SOMA_359_HOJA_VENTANA: barra de herramientas entera */
+    case APP_DOCUMENTO:      return 1040u;  /* SOMA_368_DOCUMENTOS: barra de herramientas y la pagina */
+    case APP_SSH:            return 820u;   /* SOMA_370_SSH */
+    case APP_VPN:            return 760u;   /* SOMA_371_VPN */
+    case APP_MEGADRIVE:      return 700u;   /* SOMA_372_MEGADRIVE */
+    case APP_CALCULADORA:    return 520u;   /* SOMA_373_MATEMATICO */
     case APP_CORREO:         return 960u;   /* SOMA_295_CORREO: carpetas + lista + lectura */
     case APP_RECORDER:       return 800u;   /* SOMA_177_T480S; SOMA_210: con la lista de grabaciones a la vista */
     case APP_CAMERA:         return 760u;   /* SOMA_178_T480S; SOMA_210 */
@@ -449,6 +465,11 @@ static int soma_clip_apply(int op)
     case APP_AGENT_CHAT:   if (chat_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_285_CHAT */
     case APP_CORREO:       if (correo_clip_op(op)) { her_refresh_all(); fb_present(); return 1; } return 0;   /* SOMA_295_CORREO */
     case APP_HOJA:         if (hoja_gui_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_359_HOJA_VENTANA */
+    case APP_DOCUMENTO:    if (doc_gui_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_368_DOCUMENTOS */
+    case APP_SSH:          if (ssh_app_clip_op(op)) { her_refresh_all(); fb_present(); return 1; } return 0;   /* SOMA_370_SSH: sin seleccion, Ctrl+C va al equipo */
+    case APP_VPN:          if (vpn_app_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_371_VPN: los campos y el .conf pegado */
+    case APP_MEGADRIVE:    if (md_app_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_372_MEGADRIVE: la ruta de la ROM */
+    case APP_CALCULADORA:  if (calc_app_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_373_MATEMATICO: la entrada; sin seleccion, Ctrl+C copia el resultado */
     case APP_YOUTUBE:      if (youtube_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_250_YOUTUBE: la caja de busqueda */
     case APP_LAYOUT:       if (layout_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;     /* SOMA_254: ruta y descripcion del Maquetador */
     case APP_WEB_BROWSER:
@@ -672,6 +693,21 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         } else if (current_app != APP_CONTACTOS) (void)contactos_tick();
         if (current_app == APP_HOJA && !her_dragging && !her_resizing && hoja_gui_tick()) {   /* SOMA_359_HOJA_VENTANA: avisos y cambios hechos con la orden `hoja` */
             HER_SYNC_WIN(); hoja_gui_render(win_x, win_y, win_w, win_h, 1); fb_present();
+        }
+        if (current_app == APP_MEGADRIVE && !her_dragging && !her_resizing && md_app_tick()) {   /* SOMA_372_MEGADRIVE: el cuadro nuevo del juego */
+            HER_SYNC_WIN(); md_app_render(win_x, win_y, win_w, win_h, 1); fb_present();
+        }
+        if (current_app == APP_CALCULADORA && !her_dragging && !her_resizing && calc_app_tick()) {   /* SOMA_373_MATEMATICO: el resultado del hilo de calculo */
+            HER_SYNC_WIN(); calc_app_render(win_x, win_y, win_w, win_h, 1); fb_present();
+        }
+        if (current_app == APP_VPN && !her_dragging && !her_resizing && vpn_app_tick()) {   /* SOMA_371_VPN: el estado del tunel y los contadores */
+            HER_SYNC_WIN(); vpn_app_render(win_x, win_y, win_w, win_h, 1); fb_present();
+        }
+        if (!her_dragging && !her_resizing && ssh_app_tick() && current_app == APP_SSH) {   /* SOMA_370_SSH: la salida del equipo (la sesion sigue aunque la ventana no este delante) */
+            HER_SYNC_WIN(); ssh_app_render(win_x, win_y, win_w, win_h, 1); fb_present();
+        }
+        if (current_app == APP_DOCUMENTO && !her_dragging && !her_resizing && doc_gui_tick()) {   /* SOMA_368_DOCUMENTOS: avisos, la IA y cambios hechos con la orden `documento` */
+            HER_SYNC_WIN(); doc_gui_render(win_x, win_y, win_w, win_h, 1); fb_present();
         }   /* la voz se guarda y las fotos de la nube llegan aunque la ventana no este delante */
         if (current_app == APP_NOTICIAS && !her_dragging && !her_resizing && noticias_gui_tick()) {   /* SOMA_337_NOTICIAS: titulares y resumen al llegar */
             HER_SYNC_WIN(); noticias_gui_render(win_x, win_y, win_w, win_h, 1); fb_present();
@@ -1127,6 +1163,21 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 if (current_app == APP_HOJA && !her_dragging && !her_resizing) {   /* SOMA_359_HOJA_VENTANA: rueda, arrastres y menu del boton derecho */
                     if (hoja_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { hoja_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
                 }
+                if (current_app == APP_MEGADRIVE && !her_dragging && !her_resizing) {   /* SOMA_372_MEGADRIVE: rueda en la biblioteca */
+                    if (md_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { md_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                }
+                if (current_app == APP_CALCULADORA && !her_dragging && !her_resizing) {   /* SOMA_373_MATEMATICO: rueda en el historial, seleccion, teclas bajo el raton */
+                    if (calc_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { calc_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                }
+                if (current_app == APP_VPN && !her_dragging && !her_resizing) {   /* SOMA_371_VPN: seleccion arrastrando y rueda en el .conf */
+                    if (vpn_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { vpn_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                }
+                if (current_app == APP_SSH && !her_dragging && !her_resizing) {   /* SOMA_370_SSH: elegir arrastrando, rueda, boton derecho */
+                    if (ssh_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { ssh_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                }
+                if (current_app == APP_DOCUMENTO && !her_dragging && !her_resizing) {   /* SOMA_368_DOCUMENTOS: rueda, seleccion arrastrando y menu del boton derecho */
+                    if (doc_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { doc_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                }
                 if (current_app == APP_NOTICIAS && !her_dragging && !her_resizing) {   /* SOMA_337_NOTICIAS: rueda y resaltado */
                     if (noticias_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel)) { noticias_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
                 }
@@ -1331,6 +1382,26 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     if (current_app == APP_AGENTS) {                 /* SOMA_338_AGENTES: Detener, Probar */
                         agentes_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
                         agentes_gui_render(win_x, win_y, win_w, win_h, 1);
+                    } else
+                    if (current_app == APP_MEGADRIVE) {              /* SOMA_372_MEGADRIVE */
+                        (void)md_app_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
+                        md_app_render(win_x, win_y, win_w, win_h, 1);
+                    } else
+                    if (current_app == APP_CALCULADORA) {            /* SOMA_373_MATEMATICO */
+                        (void)calc_app_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
+                        calc_app_render(win_x, win_y, win_w, win_h, 1);
+                    } else
+                    if (current_app == APP_VPN) {                    /* SOMA_371_VPN */
+                        (void)vpn_app_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
+                        vpn_app_render(win_x, win_y, win_w, win_h, 1);
+                    } else
+                    if (current_app == APP_SSH) {                    /* SOMA_370_SSH */
+                        (void)ssh_app_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
+                        ssh_app_render(win_x, win_y, win_w, win_h, 1);
+                    } else
+                    if (current_app == APP_DOCUMENTO) {              /* SOMA_368_DOCUMENTOS */
+                        (void)doc_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
+                        doc_gui_render(win_x, win_y, win_w, win_h, 1);
                     } else
                     if (current_app == APP_HOJA) {                   /* SOMA_359_HOJA_VENTANA */
                         int rc = hoja_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
@@ -1653,6 +1724,26 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             if (current_app == APP_DISCOS) {                     /* SOMA_331_DISCOS: Esc cierra el dialogo; sin dialogo, la ventana */
                 if (!discos_gui_key(c) && c == 27) { her_close_current_app_vortex(); continue; }
                 discos_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+            }
+            if (current_app == APP_CALCULADORA) {                /* SOMA_373_MATEMATICO: Esc borra la entrada; vacia, cierra */
+                if (!calc_app_key(c) && c == 27) { her_close_current_app_vortex(); continue; }
+                calc_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+            }
+            if (current_app == APP_MEGADRIVE) {                  /* SOMA_372_MEGADRIVE: jugando, el teclado es el mando (Esc = pausa) */
+                if (!md_app_key(c) && c == 27) { her_close_current_app_vortex(); continue; }
+                md_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+            }
+            if (current_app == APP_VPN) {                        /* SOMA_371_VPN: Esc vuelve a la lista; en la lista, cierra */
+                if (!vpn_app_key(c) && c == 27) { her_close_current_app_vortex(); continue; }
+                vpn_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+            }
+            if (current_app == APP_SSH) {                        /* SOMA_370_SSH: en la terminal todas las teclas van al equipo (Esc tambien) */
+                if (!ssh_app_key(c) && c == 27) { her_close_current_app_vortex(); continue; }
+                ssh_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+            }
+            if (current_app == APP_DOCUMENTO) {                  /* SOMA_368_DOCUMENTOS: Esc cierra menus, barras y la IA; sin nada, la ventana */
+                if (!doc_gui_key(c) && c == 27) { her_close_current_app_vortex(); continue; }
+                doc_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_HOJA) {                       /* SOMA_359_HOJA_VENTANA: Esc cancela la edicion, cierra menus y barras; sin nada, la ventana */
                 if (!hoja_gui_key(c) && c == 27) { her_close_current_app_vortex(); continue; }

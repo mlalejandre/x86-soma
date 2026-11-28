@@ -77,7 +77,8 @@ void     usb_decode_port_status(uint32_t st, struct usb_port_status *o);        
 
 /* Analizador del descriptor de configuracion USB: interfaces y sus extremos (para localizar teclados/ratones HID). */
 struct usb_ep_info { uint8_t addr, attr, interval; uint16_t mps; };
-struct usb_if_info { uint8_t num, alt, cls, sub, proto, n_ep; struct usb_ep_info ep[4]; };
+#define USB_MAX_IFS 8   /* SOMA_383_DUALSENSE: interfaces (ajuste 0) por dispositivo: los mandos de PlayStation traen tres de audio delante */
+struct usb_if_info { uint8_t num, alt, cls, sub, proto, n_ep; struct usb_ep_info ep[4]; uint16_t hid_len; };   /* SOMA_382_MANDOS: hid_len = longitud del descriptor de informe HID */
 /* Devuelve el numero de interfaces escritas en out (maximo max); ignora descriptores mal formados sin salirse de len. */
 int xhci_parse_config(const uint8_t *d, uint32_t len, struct usb_if_info *out, int max);
 const char *usb_class_str(uint8_t cls, uint8_t sub, uint8_t proto);

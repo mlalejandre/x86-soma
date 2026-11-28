@@ -35,4 +35,11 @@ int ar_dibujo(const char *mission);
  * AR_CO_BUSCA "busca el correo de Amazon del pedido"; AR_CO_ABRE "abre el correo". No cuenta lo que es de internet, de programar o de explicar. */
 enum { AR_CO_REDACTA = 1, AR_CO_ENVIA = 2, AR_CO_LEE = 3, AR_CO_BUSCA = 4, AR_CO_ABRE = 5 };
 int ar_correo(const char *mission);
+/* SOMA_369_OFICINA: la mision es del procesador de textos o de la hoja de calculo.
+ * AR_OF_TEXTO "escribe una carta a la comunidad en Word", "redacta un documento sobre...", "hazme un informe en el procesador de textos";
+ * AR_OF_HOJA  "hazme una hoja de calculo con los gastos del mes", "crea un excel con...";
+ * AR_OF_EDITA "corrige el documento", "traduce mi documento al ingles", "resume el documento abierto" (con un documento abierto).
+ * No cuenta programar, explicar como se hace, ni lo que pide PDF/maquetar (eso es del Maquetador). */
+enum { AR_OF_TEXTO = 1, AR_OF_HOJA = 2, AR_OF_EDITA = 3 };
+int ar_oficina(const char *mission);
 #endif

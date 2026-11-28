@@ -7,6 +7,7 @@
 
 void kputc(char c);
 void kprint(const char *s);
+extern volatile uint32_t kprint_cuenta;   /* SOMA_374_PRUEBAS_RAPIDAS */
 void kprint_hex8(uint8_t value);
 void kprint_hex16(uint16_t value);
 void kprint_hex32(uint32_t value);

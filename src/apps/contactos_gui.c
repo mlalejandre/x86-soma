@@ -12,6 +12,10 @@
 #include "clipboard.h"
 #include "mem.h"
 #include "idt.h"
+#include "thread.h"         /* SOMA_366_AGENDA_IA */
+/* SOMA_366_AGENDA_IA: el alta en lenguaje natural la entiende el modelo en un hilo aparte (la ventana no espera) */
+static volatile int g_ia; static char g_ia_in[600], g_ia_res[1400]; static volatile int g_ia_id;
+static void ia_hilo(void *a) { (void)a; g_ia_id = contactos_anade_texto_ia(g_ia_in, g_ia_res, sizeof g_ia_res); g_ia = 2; }
 #include "web_img.h"
 #include "fs.h"
 #include "hoja_integra.h"   /* SOMA_360_HOJA_GRAFICOS */
@@ -38,7 +42,7 @@ extern int keyboard_shift_held(void);
 #define GRANDE  112
 
 enum { H_NADA, H_BUSCA, H_NUEVO, H_IMPORTAR, H_EXPORTAR, H_A_HOJA, H_CHIP, H_FILA, H_FAV, H_BORRAR, H_CORREO, H_PESTANA, H_CAMPO, H_TIPO, H_BARRA, H_BARRA_OK,
-       H_BARRA_NO, H_SUGIERE, H_FOTO, H_FOTO_ANADIR, H_FOTO_CAMARA, H_FOTO_PRINC, H_FOTO_QUITAR, H_VOZ_GRABAR, H_VOZ_ESCUCHAR, H_VOZ_BORRAR, H_CAMPO_OK };
+       H_BARRA_NO, H_SUGIERE, H_FOTO, H_FOTO_ANADIR, H_FOTO_CAMARA, H_FOTO_PRINC, H_FOTO_QUITAR, H_VOZ_GRABAR, H_VOZ_ESCUCHAR, H_VOZ_BORRAR, H_CAMPO_OK, H_VOZ_IMPORTAR };   /* SOMA_366 */
 struct hit { int x, y, w, h, tipo, val; };
 #define MAXH 200
 static struct hit g_hit[MAXH]; static int g_nh;
@@ -58,7 +62,7 @@ static int g_foco;
 static struct tfield g_tbusca, g_tcampo, g_tbarra;
 static char g_bbusca[96], g_bcampo[CT_NOTA], g_bbarra[400];
 static int g_campo = -1;                              /* campo en edicion */
-enum { B_NADA, B_NUEVO, B_IMPORTAR, B_FOTOS };
+enum { B_NADA, B_NUEVO, B_IMPORTAR, B_FOTOS, B_VOZ };   /* SOMA_366: B_VOZ = importar un archivo de voz */
 static int g_barra;                                   /* barra de abajo: nada, alta rapida, importar, elegir foto */
 static char g_sug[12][96]; static int g_nsug;
 static uint16_t *g_idx; static int g_n;               /* la lista visible */
@@ -362,7 +366,8 @@ static void pinta_voz(const struct ct_contacto *c, int x, int y, int w, int h)
         fb_fill_rrect_aa(ix, cy - 6, mw, 12, 6, 0xFF1C2638u);
         int lv = nivel * mw / 100; if (lv > 0) fb_fill_rrect_aa(ix, cy - 6, lv, 12, 6, 0xFF000000u | (grabando ? K_RED : K_ACC2));
     }
-    if (c->voz && !grabando) { int bx = ix; bx += boton_auto(bx, cy + 18, oyendo ? "Parar" : "\342\226\266  Escuchar", 1, H_VOZ_ESCUCHAR, 0) + 8; boton_auto(bx, cy + 18, "Borrar la voz", 0, H_VOZ_BORRAR, 0); }
+    if (c->voz && !grabando) { int bx = ix; bx += boton_auto(bx, cy + 18, oyendo ? "Parar" : "\342\226\266  Escuchar", 1, H_VOZ_ESCUCHAR, 0) + 8; bx += boton_auto(bx, cy + 18, "Borrar la voz", 0, H_VOZ_BORRAR, 0) + 8; boton_auto(bx, cy + 18, "Importar archivo\342\200\246", 0, H_VOZ_IMPORTAR, 0); }
+    else if (!grabando) boton_auto(ix, cy + 18, "Importar un archivo de voz (.wav)\342\200\246", 0, H_VOZ_IMPORTAR, 0);   /* SOMA_366 */
     (void)h;
 }
 static void pinta_detalle(int x, int y, int w, int h)
@@ -406,13 +411,15 @@ static void pinta_barra(int x, int y, int w)
 {
     /* barra de abajo: alta rapida en lenguaje natural, importar (ruta) o elegir foto */
     fb_fill_rect((uint32_t)x, (uint32_t)y, (uint32_t)w, 1, K_LINE);
-    const char *et = g_barra == B_NUEVO ? "Nuevo contacto: escribe como lo dir\303\255as (\302\253Ana L\303\263pez, m\303\263vil 600 11 22 33, email ana@x.es, naci\303\263 el 3 de mayo\302\273)"
-                   : g_barra == B_IMPORTAR ? "Importar un .vcf (en Google Contactos: Exportar > vCard). Ruta del archivo:" : "Elige una imagen o escribe su ruta:";
+    const char *et = g_barra == B_NUEVO ? "Nuevo contacto: d\303\255lo como quieras (\302\253mi t\303\255a Ana Garc\303\255a vive en Cacabelos, calle Melancol\303\255a 12, naci\303\263 el 22 de noviembre de 1970\302\273)"
+                   : g_barra == B_IMPORTAR ? "Importar un .vcf (en Google Contactos: Exportar > vCard). Ruta del archivo:"
+                   : g_barra == B_VOZ ? "Muestra de voz desde un archivo WAV (se pasa a 16 kHz y se queda con 30 s). Elige uno o escribe su ruta:"
+                   : "Elige una imagen o escribe su ruta:";
     txc(x + 20, y + 6, w - 40, 22, et, 12, K_DIM, 0);
     int fy = y + 30;
     tf_render(&g_tbarra, x + 20, fy, w - 220, 34, g_foco == F_BARRA, g_barra == B_NUEVO ? "Nombre, email, tel\303\251fono\342\200\246" : "/usuario/\342\200\246", K_TXT);
     hit(x + 20, fy, w - 220, 34, H_BARRA, 0);
-    boton(x + w - 190, fy + 3, 90, 28, g_barra == B_NUEVO ? "Crear" : g_barra == B_IMPORTAR ? "Importar" : "A\303\261adir", 1, H_BARRA_OK, 0);
+    boton(x + w - 190, fy + 3, 90, 28, g_barra == B_NUEVO ? "Crear" : g_barra == B_IMPORTAR || g_barra == B_VOZ ? "Importar" : "A\303\261adir", 1, H_BARRA_OK, 0);
     boton(x + w - 94, fy + 3, 74, 28, "Cancelar", 0, H_BARRA_NO, 0);
     if (g_nsug) {
         int sx = x + 20, sy = fy + 40;
@@ -485,6 +492,12 @@ static void abre_barra(int tipo)
             }
         }
         if (g_nsug) tf_set(&g_tbarra, g_sug[0]);
+    } else if (tipo == B_VOZ) {                                         /* SOMA_366: los .wav de Audio, Descargas y Mi unidad */
+        tf_set(&g_tbarra, "/usuario/Audio/");
+        static char r[12][96]; int n = contactos_audios(r, 12);
+        for (int i = 0; i < n; ++i) cpy(g_sug[i], r[i], 96);
+        g_nsug = n;
+        if (n) tf_set(&g_tbarra, g_sug[0]);
     } else if (tipo == B_FOTOS) {
         tf_set(&g_tbarra, "/usuario/Im\303\241genes/");                         /* SOMA_363_ACCESO */
         static char r[12][96]; int n = contactos_imagenes(r, 12);
@@ -498,6 +511,10 @@ static void barra_ok(void)
     char res[600];
     if (g_barra == B_NUEVO) {
         if (!g_bbarra[0]) return;
+        if (g_ia == 1) { avisa("Espera: a\303\272n estoy entendiendo la frase anterior\342\200\246"); return; }
+        cpy(g_ia_in, g_bbarra, sizeof g_ia_in); g_ia = 1;               /* SOMA_366_AGENDA_IA */
+        if (thread_create("contactos-ia", ia_hilo, 0)) { avisa("Entendiendo la frase\342\200\246"); g_barra = B_NADA; g_foco = F_NADA; ++g_ver; return; }
+        g_ia = 0;
         int id = contactos_anade_texto(g_bbarra, 0, 0);
         if (id > 0) { g_sel = (uint32_t)id; g_pest = 0; g_lista_ok = 0; g_filtro = 0; tf_set(&g_tbusca, ""); g_dscroll = 0; avisa("Contacto creado: completa la ficha pulsando en cada dato."); g_barra = B_NADA; g_foco = F_NADA; }
         else avisa(id == -2 ? "La libreta est\303\241 llena." : id == -3 ? "No se pudo guardar." : "Escribe al menos un nombre, un email o un tel\303\251fono.");
@@ -506,6 +523,10 @@ static void barra_ok(void)
         for (char *z = res; *z; ++z) if (*z == '\n') *z = ' ';
         avisa(res);
         if (r >= 0) { g_barra = B_NADA; g_foco = F_NADA; g_lista_ok = 0; if (!g_sel) { rehace_lista(); if (g_n) g_sel = contactos_libreta()->c[g_idx[0]].id; } }
+    } else if (g_barra == B_VOZ) {                                       /* SOMA_366 */
+        struct ct_contacto *c = elegido(); if (!c) return;
+        int r = contactos_voz_importa(c->id, g_bbarra, res, sizeof res); avisa(res);
+        if (r == 0) { g_barra = B_NADA; g_foco = F_NADA; }
     } else if (g_barra == B_FOTOS) {
         struct ct_contacto *c = elegido(); if (!c) return;
         int r = contactos_foto_anade(c->id, g_bbarra, res, sizeof res); avisa(res);
@@ -558,6 +579,7 @@ int contactos_gui_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32
         case H_VOZ_GRABAR: if (c) { uint32_t vid; int st = contactos_voz_estado(&vid, 0, 0); char m[160]; if (st == CTV_GRABANDO) contactos_voz_para(); else if (contactos_voz_graba(c->id, m, sizeof m)) avisa(m); } break;
         case H_VOZ_ESCUCHAR: if (c) { uint32_t vid; int st = contactos_voz_estado(&vid, 0, 0); char m[160]; if (st == CTV_ESCUCHANDO) contactos_voz_para(); else if (contactos_voz_escucha(c->id, m, sizeof m)) avisa(m); } break;
         case H_VOZ_BORRAR: if (c) { contactos_voz_para(); if (contactos_voz_borra(c->id) == 0) avisa("Voz borrada."); } break;
+        case H_VOZ_IMPORTAR: if (c) abre_barra(B_VOZ); break;                                                /* SOMA_366 */
         default: break;
         }
         return 0;
@@ -632,6 +654,14 @@ int contactos_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t
 int contactos_gui_tick(void)
 {
     int r = contactos_tick();
+    if (g_ia == 2) {                                                     /* SOMA_366: el modelo ya contesto */
+        int id = g_ia_id; g_ia = 0; r = 1;
+        if (id > 0) { g_sel = (uint32_t)id; g_pest = 0; g_lista_ok = 0; g_filtro = 0; tf_set(&g_tbusca, ""); g_dscroll = 0;
+                      char m[200]; uint32_t k = 0; for (const char *s = g_ia_res; *s && *s != '\n' && k + 1 < sizeof m; s++) m[k++] = *s; m[k] = 0;
+                      avisa(m[0] ? m : "Contacto guardado."); }
+        else { avisa(id == -2 ? "La libreta est\303\241 llena." : id == -3 ? "No se pudo guardar." : "No he entendido a qui\303\251n te refieres: di al menos un nombre, un email o un tel\303\251fono.");
+               abre_barra(B_NUEVO); tf_set(&g_tbarra, g_ia_in); }
+    }
     if (g_msg[0] && timer_get_uptime_ms() - g_msg_t > 9000) { g_msg[0] = 0; r = 1; }
     if (g_pend) r = 1;
     if (r) ++g_ver;

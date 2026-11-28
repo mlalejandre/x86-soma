@@ -21,6 +21,7 @@ struct cc_msg {
     uint32_t dur;                        /* ms que tardo la respuesta (SOMA) */
     char    *txt; uint32_t n;
     char    *adj;                        /* rutas de los adjuntos separadas por '\n' (NULL = ninguno) */
+    char    *pen; uint32_t pn;           /* SOMA_364_CHAT_VIVO: el razonamiento del modelo (solo en memoria; NULL = ninguno) */
 };
 struct cc_conv {
     uint32_t id, t0, t1;                 /* creada, ultimo mensaje */
@@ -41,6 +42,7 @@ struct cc_conv *cc_por_id(struct cc_hist *h, uint32_t id);
 int  cc_indice(const struct cc_hist *h, uint32_t id);                         /* -1 = no esta */
 int  cc_borra(struct cc_hist *h, uint32_t id);                                /* 1 = borrada */
 struct cc_msg *cc_anade(struct cc_conv *c, int rol, const char *txt, uint32_t n, const char *adj, uint32_t t);
+int  cc_pon_pen(struct cc_msg *m, const char *pen, uint32_t n);              /* SOMA_364: guarda el razonamiento; 0 = bien */
 void cc_trunca(struct cc_conv *c, uint32_t desde);                            /* quita los mensajes desde ese */
 void cc_titulo_auto(struct cc_conv *c);                                       /* de la primera pregunta (si no lo puso el usuario) */
 void cc_titulo_pon(struct cc_conv *c, const char *t);

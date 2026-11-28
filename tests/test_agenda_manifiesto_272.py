@@ -20,7 +20,7 @@ ck(all("?)" not in f and ")?" not in f for o in ordenes for f in o["frases"]), "
 # ejecutar con la orden real
 exe = "/tmp/agenda_cli_272"
 r = subprocess.run(["gcc", "-std=gnu11", "-g", "-w", "-Itests/stubs_agenda", "-Isrc/apps",
-                    "tests/agenda_cli_272.c", "src/apps/agenda.c", "src/apps/agenda_core.c", "-o", exe], cwd=RAIZ, capture_output=True, text=True)
+                    "tests/agenda_cli_272.c", "src/apps/agenda.c", "src/apps/agenda_core.c", "src/apps/agenda_ia.c", "src/apps/contactos_core.c", "-o", exe], cwd=RAIZ, capture_output=True, text=True)
 ck(r.returncode == 0, "compila el probador: " + r.stderr[:300])
 if r.returncode == 0:
     lineas = []

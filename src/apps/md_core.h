@@ -1,0 +1,54 @@
+/* SOMA_372_MEGADRIVE: la consola entera: el mapa de memoria de la 68000 y del Z80, la cesion del bus al Z80, el banco, los mandos
+ * (3 y 6 botones), la memoria de partidas del cartucho (SRAM), la ROM (bin, md, gen y smd entrelazada), los cuadros (lineas,
+ * interrupciones, reparto de ciclos entre 68000, Z80 y VDP), el sonido y las partidas guardadas (estados).
+ * Puro: sin memoria dinamica ni sistema; se prueba en el anfitrion (tests/test_md_372.py). */
+#ifndef SOMA_MD_CORE_H
+#define SOMA_MD_CORE_H
+#include <stdint.h>
+#include "md_m68k.h"
+#include "md_z80.h"
+#include "md_vdp.h"
+#include "md_son.h"
+
+enum { MD_ARRIBA = 1, MD_ABAJO = 2, MD_IZQ = 4, MD_DCHA = 8, MD_B = 16, MD_C = 32, MD_A = 64, MD_START = 128,
+       MD_Z = 256, MD_Y = 512, MD_X = 1024, MD_MODO = 2048 };
+struct md_mando { uint16_t botones; uint8_t datos, ctrl; int seis, cont, th_ant; int linea_th; };
+
+#define MD_ROM_MAX (8u << 20)
+struct md {
+    struct m68k cpu;
+    struct z80 z;
+    struct vdp vdp;
+    struct md_son son;
+    uint8_t *rom; uint32_t rom_tam;
+    uint8_t ram[65536];
+    uint8_t zram[8192];
+    uint8_t sram[65536]; uint32_t sram_ini, sram_fin; int hay_sram, sram_on, sram_sucia;
+    int z80_busreq, z80_reset;          /* el 68000 tiene el bus del Z80 / el Z80 esta en reset */
+    uint32_t banco;
+    struct md_mando pad[2];
+    int pal, extranjera;                /* region: PAL; fuera de Japon */
+    uint32_t ssf2[8]; int hay_ssf2;      /* mapeador de Super Street Fighter II (ROM de mas de 4 MB) */
+    int64_t mclk_68k, mclk_z80, mclk_linea;
+    int lineas_hechas;
+    uint64_t cuadros;
+    uint32_t pantalla[VDP_ANCHO * VDP_ALTO];
+    char titulo[49];
+};
+/* rom: buffer de MD_ROM_MAX bytes (se puede desentrelazar en el sitio). Devuelve 0 si es una ROM de Mega Drive. */
+int  md_carga(struct md *m, uint8_t *rom, uint32_t tam, int region);   /* region: -1 auto, 0 Japon, 1 America, 2 Europa */
+void md_reinicia(struct md *m);
+void md_cuadro(struct md *m);                    /* un cuadro entero (1/60 o 1/50 s) con su sonido */
+int  md_ancho(const struct md *m);
+int  md_alto(const struct md *m);
+/* estados: tamano y guardar/cargar en un buffer */
+uint32_t md_estado_tam(void);
+uint32_t md_estado_guarda(const struct md *m, uint8_t *b, uint32_t cap);
+int  md_estado_carga(struct md *m, const uint8_t *b, uint32_t n);
+/* piezas puras (pruebas) */
+uint32_t md_prepara_rom(uint8_t *rom, uint32_t tam);     /* quita la cabecera SMD y desentrelaza; da la vuelta a las ROM con los bytes cambiados */
+uint8_t  md_lee8(struct md *m, uint32_t a);
+uint16_t md_lee16(struct md *m, uint32_t a);
+void md_esc8(struct md *m, uint32_t a, uint8_t v);
+void md_esc16(struct md *m, uint32_t a, uint16_t v);
+#endif

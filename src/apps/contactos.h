@@ -38,6 +38,9 @@ int  contactos_voz_graba(uint32_t id, char *msg, uint32_t cap);          /* 0 = 
 void contactos_voz_para(void);                                           /* para (y guarda si grababa) */
 int  contactos_voz_escucha(uint32_t id, char *msg, uint32_t cap);
 int  contactos_voz_borra(uint32_t id);
+int  contactos_voz_importa(uint32_t id, const char *ruta, char *msg, uint32_t cap);   /* SOMA_366: un .wav como muestra (0 = bien) */
+int  contactos_audios(char rutas[][96], int max);                                    /* SOMA_366: .wav de Audio, Descargas, Mi unidad */
+int  contactos_anade_texto_ia(const char *txt, char *res, uint32_t cap);             /* SOMA_366: como la de arriba, con el modelo si lo hay */
 int  contactos_voz_estado(uint32_t *id, uint32_t *ms, int *nivel);       /* CTV_* */
 
 int  contactos_tick(void);                          /* la GUI, en cada vuelta: voz (corte a los 30 s y guardado) y fotos de la nube. 1 = repintar */

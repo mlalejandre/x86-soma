@@ -23,3 +23,6 @@ SECTIONS
     /* PARCHE 058: pila del arranque dentro de la imagen (ya no en una direccion fija de QEMU virt) */
     .boot_stack (NOLOAD) : { . = ALIGN(4096); . += 0x40000; __stack_top = .; }
 }
+/* SOMA_374_PRUEBAS_RAPIDAS: la imagen no puede entrar en el heap (SOMA_HEAP_START de platform.h). Antes crecio en silencio por
+ * encima y el VFS escribia sobre el bss. --defsym=SOMA_LIMITE=... lo cambia por plataforma (Pi 5: las pilas en 0x10000000). */
+ASSERT(__stack_top <= (DEFINED(SOMA_LIMITE) ? SOMA_LIMITE : 0x42000000), "SOMA: la imagen del nucleo aarch64 invade el heap: sube SOMA_HEAP_START en src/arch/aarch64/platform.h")

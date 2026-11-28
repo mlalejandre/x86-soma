@@ -1232,13 +1232,15 @@ int64_t usermode_wait(int idx)
 }
 /* SOMA_317_DESCARGAS_AISLADAS: como usermode_wait, pero si *cancel se pone a 1 el proceso se para (usermode_stop) y se espera a que
  * termine. Lo usan las descargas que se cancelan (el visor de documentos al cerrarse). */
-int64_t usermode_wait_cancel(int idx, const volatile int *cancel)
+int64_t usermode_wait_cancel(int idx, const volatile int *cancel) { return usermode_wait_cancel_cb(idx, cancel, 0, 0); }
+int64_t usermode_wait_cancel_cb(int idx, const volatile int *cancel, void (*cb)(void *), void *arg)
 {
     if (idx < 0 || idx >= USER_MAX_PROCS || procs[idx].state == 0) return -3000;
     struct uproc *up = &procs[idx];
-    int parado = 0;
+    int parado = 0; uint64_t t_cb = 0;
     while (up->state != 2) {
         if (cancel && *cancel && !parado) { usermode_stop(idx); parado = 1; }
+        if (cb && !parado) { uint64_t t = timer_get_uptime_ms(); if (t - t_cb >= 30) { t_cb = t; cb(arg); } }   /* SOMA_364_CHAT_VIVO */
         thread_sleep(1);
     }
     int64_t code = up->exit_code;

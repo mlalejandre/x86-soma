@@ -5,6 +5,7 @@
 #include "mem.h"
 #include "net.h"
 #include "udp.h"
+#include "vpn.h"                      /* SOMA_371_VPN */
 
 
 #define IP_PROTO_UDP      17
@@ -158,7 +159,7 @@ int udp_sendto(
 
     memcpy(pkt + UDP_HLEN, data, len);
 
-    uint16_t ck = udp_checksum(net_ip, dst_ip, pkt, total);
+    uint16_t ck = udp_checksum(vpn_origen(dst_ip), dst_ip, pkt, total);   /* SOMA_371_VPN: por el tunel, el origen es la IP del tunel */
 
     if (ck == 0) {
         ck = 0xFFFF;
@@ -194,6 +195,8 @@ void udp_input(
     if (!dhcp_rx && rd16(udp + 6) != 0 && udp_checksum(src_ip, dst_ip, udp, ulen) != 0) {
         return;
     }
+
+    if (vpn_udp_entrada(src_ip, rd16(udp), rd16(udp + 2), udp + UDP_HLEN, (uint16_t)(ulen - UDP_HLEN))) return;   /* SOMA_371_VPN */
 
     struct udp_socket *s = find_socket(rd16(udp + 2));
 

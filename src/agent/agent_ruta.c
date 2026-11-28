@@ -122,7 +122,10 @@ int ar_direct_ok(const char *m)
         "wifi", "direccion ip", "ping", "ejecuta", "ejecutar", "abre", "abrir", "lanza", "instala", "comando", "terminal", "procesos", "estado del sistema",
         "informacion del sistema", "ajustes", "volumen", "brillo", "captura de pantalla", "graba", "grabar", "camara", "microfono",
         /* agentes y programas */
-        "delega", "agente", "agentes", "mayordomo", "buscador", "compila", "codigo soma", "memoria de soma", "recuerda", "recuerdas", 0 };
+        "delega", "agente", "agentes", "mayordomo", "buscador", "compila", "codigo soma", "memoria de soma", "recuerda", "recuerdas",
+        /* SOMA_369_OFICINA: lo que esta en el procesador de textos o en la hoja de calculo se toca con sus ordenes */
+        "el documento", "al documento", "del documento", "mi documento", "este documento", "documento abierto", "procesador de textos", "hoja de calculo", "hojas de calculo", "excel",
+        "celda", "celdas", "la hoja", "mi hoja", "el libro", 0 };
     return !ar_any(m, tools);
 }
 
@@ -240,5 +243,31 @@ int ar_correo(const char *m)
         "mis emails", "mis mails", "mi email", "bandeja de entrada", "lee", "leeme", "resume", "resumeme", "resumen", "que correos", "hay correos", "algun correo",
         "revisa", "revisame", "mira", "comprueba", "ha llegado", "han llegado", "he recibido", "me ha escrito", "sin leer", 0 };
     if (ar_any(m, lee)) return AR_CO_LEE;
+    return 0;
+}
+
+/* SOMA_369_OFICINA: ver agent_ruta.h */
+int ar_oficina(const char *m)
+{
+    if (!m || !*m) return 0;
+    static const char *const no[] = { "programa", "programame", "codigo", "script", "html", "javascript", "app", "aplicacion de", "explica", "explicame",
+        "que es", "que son", "como se", "como hago", "como funciona", "como puedo", "ensename", "pdf", "maqueta", "maquetar", "maquetado", "una presentacion", "la presentacion", "presentaciones", "diapositivas",
+        "correo", "email", "e-mail", "mail", "en internet", "busca en", 0 };
+    if (ar_any(m, no)) return 0;
+    static const char *const edita[] = { "corrige", "corrigeme", "corregir", "revisa", "revisame", "mejora", "mejorame", "traduce", "traducelo", "traduceme",
+        "reescribe", "reescribelo", "resume", "resumeme", "resumelo", "acorta", "acortalo", "alarga", "alargalo", "amplia", "amplialo", "formaliza", "pasalo a limpio", 0 };
+    static const char *const doc_abierto[] = { "el documento", "mi documento", "este documento", "ese documento", "el documento abierto", "el texto del procesador",
+        "el procesador", "lo que tengo en el procesador", "el word", "mi word", 0 };
+    if (ar_any(m, edita) && ar_any(m, doc_abierto)) return AR_OF_EDITA;
+    static const char *const crea[] = { "escribe", "escribeme", "redacta", "redactame", "haz", "hazme", "crea", "creame", "prepara", "preparame", "genera",
+        "generame", "elabora", "elaborame", "monta", "montame", "pon", "ponme", "dame", "quiero", "necesito", 0 };
+    if (!ar_any(m, crea)) return 0;
+    static const char *const hoja[] = { "hoja de calculo", "hojas de calculo", "en excel", "un excel", "de excel", "el excel", "xlsx", "ods", "en una hoja",
+        "una hoja con", "libro de calculo", "en la hoja", "calc", 0 };
+    if (ar_any(m, hoja)) return AR_OF_HOJA;
+    static const char *const texto[] = { "en word", "un word", "de word", "documento word", "docx", "odt", "procesador de textos", "en el procesador",
+        "con el procesador", "libreoffice writer", "writer", "documento de texto", "en un documento", "un documento", "en documento", "como documento",
+        "documento editable", 0 };
+    if (ar_any(m, texto)) return AR_OF_TEXTO;
     return 0;
 }

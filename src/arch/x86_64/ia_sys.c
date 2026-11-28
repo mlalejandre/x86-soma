@@ -188,6 +188,9 @@ static int lanza(char *err, uint32_t ecap)
 
 int ia_orden(int cmd, const char *modelo, const char *in, uint32_t in_len, char *out, uint32_t cap, uint32_t plazo_ms,
              const volatile int *cancel, char *err, uint32_t ecap)
+{ return ia_orden_cb(cmd, modelo, in, in_len, out, cap, plazo_ms, cancel, err, ecap, 0, 0); }
+int ia_orden_cb(int cmd, const char *modelo, const char *in, uint32_t in_len, char *out, uint32_t cap, uint32_t plazo_ms,
+                const volatile int *cancel, char *err, uint32_t ecap, void (*cb)(const char *txt, uint32_t n, void *a), void *arg)
 {
     uint32_t p = 0;
     if (err && ecap) err[0] = 0;
@@ -208,7 +211,14 @@ int ia_orden(int cmd, const char *modelo, const char *in, uint32_t in_len, char 
     uint32_t s = __atomic_add_fetch(&c->cmd_seq, 1, __ATOMIC_RELEASE);
     uint64_t t0 = timer_get_uptime_ms();
     int r = 0, cancelado = 0, vencido = 0;
+    uint32_t visto = 0; uint64_t t_cb = 0; char *parc = 0;           /* SOMA_364_CHAT_VIVO: el texto que va generando */
     while (__atomic_load_n(&c->cmd_hecho, __ATOMIC_ACQUIRE) != s) {
+        if (cb && cmd == IA_CMD_CHAT && timer_get_uptime_ms() - t_cb >= 40) {
+            t_cb = timer_get_uptime_ms();
+            uint32_t pn = __atomic_load_n(&c->parcial_len, __ATOMIC_ACQUIRE);
+            if (pn > IA_PARCIAL_MAX - 1) pn = IA_PARCIAL_MAX - 1;
+            if (pn != visto && (parc || (parc = (char *)kmalloc(IA_PARCIAL_MAX)) != 0)) { sh_lee(IA_PARCIAL_OFF, parc, pn); parc[pn] = 0; visto = pn; cb(parc, pn, arg); }
+        }
         if (!usermode_proc_alive(g_idx)) { r = -2; break; }
         if (cancel && *cancel && !cancelado) { c->cancela = 1; cancelado = 1; t0 = timer_get_uptime_ms(); plazo_ms = 5000; }
         if (timer_get_uptime_ms() - t0 > plazo_ms) {
@@ -218,6 +228,7 @@ int ia_orden(int cmd, const char *modelo, const char *in, uint32_t in_len, char 
         }
         thread_sleep(cancelado ? 2 : 5);
     }
+    if (parc) kfree(parc);
     if (r == 0 && vencido) { sput(err, ecap, &p, "el motor de IA no ha terminado a tiempo (se ha cortado la respuesta)"); r = -5; }
     g_ordenes++;
     if (r == -2) {

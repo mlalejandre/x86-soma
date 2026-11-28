@@ -298,6 +298,7 @@ static void netd_thread_func(void *arg)
         net_lock();
         while (net_poll()) got = 1;                     /* vaciar la cola de recepcion */
         net_unlock();
+        { extern void vpn_tick(void); vpn_tick(); }     /* SOMA_371_VPN: saludos, keepalive y caducidad del tunel */
         uint64_t now = timer_get_uptime_ms();
         if (got) ultimo = now;
         thread_sleep(now - ultimo < 200 ? 1 : 10);

@@ -20,6 +20,9 @@ int ip_send(
 /* Trama Ethernet completa recibida (llamada desde net.c). */
 void ip_input(const uint8_t *frame, uint16_t len);
 
+/* SOMA_371_VPN: un paquete IP descifrado del tunel WireGuard */
+void ip_entrada_tunel(const uint8_t *ip, uint16_t len);
+
 /* Un ping. 1 = respuesta, 0 = timeout, -1 = error al enviar. */
 int icmp_ping(const uint8_t *dst_ip, uint16_t seq, uint32_t timeout_ms);
 

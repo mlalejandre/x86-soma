@@ -214,6 +214,11 @@ static void her_draw_one_window_chrome(struct her_win_node *win, int is_active)
         case APP_NOTICIAS:       title = "Noticias"; break;        /* SOMA_337_NOTICIAS */
         case APP_CONTACTOS:      title = "Contactos"; break;       /* SOMA_357_CONTACTOS */
         case APP_HOJA:           title = "Hoja de c\303\241lculo"; break;   /* SOMA_359_HOJA_VENTANA */
+        case APP_DOCUMENTO:      title = "Procesador de textos"; break;   /* SOMA_368_DOCUMENTOS */
+        case APP_SSH:            title = "SSH"; break;                    /* SOMA_370_SSH */
+        case APP_VPN:            title = "VPN"; break;                    /* SOMA_371_VPN */
+        case APP_CALCULADORA:    title = "Calculadora"; break;            /* SOMA_373_MATEMATICO */
+        case APP_MEGADRIVE:      title = "Consolas"; break;               /* SOMA_372_MEGADRIVE (SOMA_378: varias consolas) */
         case APP_AGENDA:         title = "Calendario"; break;                /* SOMA_272_AGENDA */
         case APP_CORREO:         title = "Correo"; break;                    /* SOMA_295_CORREO */
         case APP_RECORDER:       title = "Grabadora"; break;

@@ -1,5 +1,7 @@
 /* SOMA_272_AGENDA: ver agenda.h */
 #include "agenda.h"
+#include "llm.h"          /* SOMA_366_AGENDA_IA */
+#include "agenda_ia.h"
 #include "fs.h"
 #include "mem.h"
 #include "rtc.h"
@@ -92,14 +94,33 @@ void agenda_conf_set(const struct agenda_conf *c)
     vfs_write(AG_CONF, b, p); ++g_ver;
 }
 
+static int anade_ev(const struct ag_ev *ev0, int64_t ahora, char *resumen, uint32_t cap, const char *cabecera);
 int agenda_anade_texto(const char *txt, char *resumen, uint32_t cap)
 {
     struct ag_ev ev; int64_t ahora = agenda_ahora();
     if (ag_parsea(txt, ahora, &ev)) return -1;
+    return anade_ev(&ev, ahora, resumen, cap, 0);
+}
+/* SOMA_366_AGENDA_IA: la frase la entiende el modelo (con la fecha y hora de ahora); si no hay modelo o no se entiende, las reglas */
+int agenda_anade_texto_ia(const char *txt, char *resumen, uint32_t cap)
+{
+    static char pr[1200], resp[1500];
+    int64_t ahora = agenda_ahora();
+    int y, mo, d, h, mi; ag_desde_min(ahora, &y, &mo, &d, &h, &mi);
+    aia_prompt_cita(pr, sizeof pr, txt, y, mo, d, h, mi, ag_dia_semana(ag_dia_de(ahora)));
+    llm_trace_tag("agenda");
+    struct ag_ev ev;
+    if (llm_chat_ex(AIA_SYS_CITA, pr, 0, 0, 500, resp, sizeof resp, 40000) == 1 && aia_cita(resp, &ev) == 0) return anade_ev(&ev, ahora, resumen, cap, "(entendido con IA) ");
+    if (ag_parsea(txt, ahora, &ev)) return -1;
+    return anade_ev(&ev, ahora, resumen, cap, 0);
+}
+static int anade_ev(const struct ag_ev *ev0, int64_t ahora, char *resumen, uint32_t cap, const char *cabecera)
+{
+    struct ag_ev ev = *ev0;
     struct ag_ev *e = ag_nuevo(agenda_cal()); if (!e) return -2;
     uint32_t id = e->id; *e = ev; e->id = id; e->activo = 1;
     if (agenda_guarda()) { ag_borra(agenda_cal(), id); return -3; }
-    if (resumen) { char d[240]; uint32_t p = 0; resumen[0] = 0; put(resumen, cap, &p, "Apuntado ["); putn(resumen, cap, &p, id); put(resumen, cap, &p, "]: "); ag_describe(e, e->ini, ahora, d, sizeof d); put(resumen, cap, &p, d);
+    if (resumen) { char d[240]; uint32_t p = 0; resumen[0] = 0; if (cabecera) put(resumen, cap, &p, cabecera); put(resumen, cap, &p, "Apuntado ["); putn(resumen, cap, &p, id); put(resumen, cap, &p, "]: "); ag_describe(e, e->ini, ahora, d, sizeof d); put(resumen, cap, &p, d);
         if (e->rep) put(resumen, cap, &p, e->rep == AG_REP_DIA ? " (se repite cada d\303\255a)" : e->rep == AG_REP_SEM ? " (se repite cada semana)" : e->rep == AG_REP_MES ? " (se repite cada mes)" : e->rep == AG_REP_ANO ? " (se repite cada a\303\261o)" : " (de lunes a viernes)"); }
     return (int)id;
 }

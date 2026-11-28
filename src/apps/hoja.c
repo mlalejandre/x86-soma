@@ -10,8 +10,8 @@
 #include "bigfs_glue.h"
 #if defined(__x86_64__) && !defined(WEB_HOST_TEST)
 #include "sandbox.h"
-#include "acceso.h"      /* SOMA_363_ACCESO */
 #endif
+#include "acceso.h"      /* SOMA_363_ACCESO (SOMA_374: en las dos arquitecturas) */
 
 void *hj_alloc(uint32_t n) { return kmalloc(n ? n : 1); }
 void  hj_free(void *p) { if (p) kfree(p); }

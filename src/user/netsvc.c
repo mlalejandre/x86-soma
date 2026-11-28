@@ -44,6 +44,17 @@ static void put(struct sbx_out *out, uint32_t *pos, const char *s)
     out->inline_data[(*pos)++] = 0;
 }
 
+/* SOMA_364_CHAT_VIVO: lo recibido hasta ahora, para que el nucleo lo vaya ensenando (sbx_progreso). SEQ impar mientras cambia. */
+static volatile struct sbx_out *s_out;
+static void progreso(const char *raw, uint32_t len, int fase)
+{
+    volatile struct sbx_out *o = s_out;
+    if (!o) return;
+    if (fase == 0) { if (!(o->val[SBX_PROG_SEQ] & 1)) o->val[SBX_PROG_SEQ]++; return; }
+    o->val[SBX_PROG_LEN] = (int32_t)len;
+    o->val[SBX_PROG_VA] = (int32_t)(uint32_t)(uintptr_t)raw; o->val[SBX_PROG_VA + 1] = (int32_t)(uint32_t)((uint64_t)(uintptr_t)raw >> 32);
+    if (o->val[SBX_PROG_SEQ] & 1) o->val[SBX_PROG_SEQ]++; else o->val[SBX_PROG_SEQ] += 2;
+}
 int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
 {
     if (in->op != SBX_NET_FETCH || in->len < sizeof(struct sbx_net_req)) { out->status = -1; return 0; }
@@ -79,6 +90,7 @@ int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
     rq.want_binary = q->flags & 1; rq.no_redirect = (q->flags >> 1) & 1; rq.via_gateway = (q->flags >> 2) & 1;
     rq.direct = (q->flags & SBX_NET_F_DIRECT) ? 1 : 0;
     rq.extra_headers = hdr;
+    if (q->flags & SBX_NET_F_STREAM) { rq.stream = 1; s_out = out; out->val[SBX_PROG_SEQ] = 0; wn_prog_hook = progreso; }   /* SOMA_364 */
     struct wn_resp rs; memset(&rs, 0, sizeof rs);
     int r = wn_fetch(&rq, &rs);
     if (r == -14 && wn_tls_last_error()[0]) {                    /* SOMA_316_RED_AISLADA: el motivo del fallo de TLS, para el usuario */
@@ -92,6 +104,7 @@ int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
     put(out, &pos, rs.ctype); put(out, &pos, rs.charset); put(out, &pos, rs.final_url); put(out, &pos, rs.err);
     out->inline_len = pos;
     out->status = r == 0 ? 0 : -1;
+    wn_prog_hook = 0; s_out = 0;
     out->val[0] = rs.status; out->val[1] = rs.redirects; out->val[2] = rs.via_gateway;
     if (r == 0 && rs.body && rs.len) { out->data_va = (uint64_t)(uintptr_t)rs.body; out->data_len = rs.len; }
     return 0;

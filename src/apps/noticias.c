@@ -26,7 +26,7 @@ struct cat_est {
     struct nt_item *it; int n;
     volatile int estado; char err[120]; uint64_t cargada;
     volatile int pide_carga, pide_res, forzar;
-    char *res; volatile int res_estado; uint32_t res_ver; char res_err[120];
+    char *res; volatile int res_estado; uint32_t res_ver; char res_err[120]; uint64_t res_t;   /* SOMA_367: res_t = cuando se hizo */
     volatile int pide_guarda, guarda_estado; char guarda_msg[200];
 };
 static struct cat_est g_cat[NTC_N];
@@ -95,6 +95,25 @@ static int rss_aislado(const char *xml, uint32_t len, struct nt_item *it, int ma
 
 static int hay_red(void) { return netif_active() && (net_ip[0] || net_ip[1] || net_ip[2] || net_ip[3]); }
 
+/* un canal: titulares en dst (hasta max). >0 cuantos; 0 ninguno; <0 fallo (motivo en err) */
+static int baja_canal(const char *url, struct nt_item *dst, int max, char *err, uint32_t ecap)
+{
+    static struct wn_resp rs; struct wn_req rq;
+    memset(&rq, 0, sizeof rq); memset(&rs, 0, sizeof rs);
+    rq.url = url; rq.accept = "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5";
+    rq.timeout_ms = 12000; rq.max_body = 3u << 20; rq.direct = 1;
+    int k = -1;
+    if (wn_fetch_isolated(&rq, &rs) == 0 && rs.status == 200 && rs.body && rs.len) {
+        k = rss_aislado(rs.body, rs.len, dst, max, "");
+        if (k <= 0) { scpy(err, k == 0 ? "El canal no trae noticias (o no es RSS)." : "No se pudo leer el canal.", ecap); k = k == 0 ? 0 : -1; }
+    } else {
+        uint32_t p = 0; err[0] = 0;
+        if (rs.status > 0) { put(err, ecap, &p, "El servidor de noticias respondio "); putd(err, ecap, &p, rs.status); put(err, ecap, &p, "."); }
+        else put(err, ecap, &p, "No se pudo descargar (sin red, DNS o tiempo agotado).");
+    }
+    wn_free_isolated(&rs);
+    return k;
+}
 static void carga(int cat)
 {
     struct cat_est *e = &g_cat[cat];
@@ -109,21 +128,8 @@ static void carga(int cat)
     if (!tmp) { lk(); e->estado = NTE_ERROR; scpy(e->err, "Sin memoria.", sizeof e->err); ulk(); g_ver++; return; }
     int n = 0, fallos = 0; char err[120]; err[0] = 0;
     for (int i = 0; i < nu && n < NT_TMP; i++) {
-        static struct wn_resp rs; struct wn_req rq;
-        memset(&rq, 0, sizeof rq); memset(&rs, 0, sizeof rs);
-        rq.url = urls[i]; rq.accept = "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5";
-        rq.timeout_ms = 12000; rq.max_body = 3u << 20; rq.direct = 1;
-        if (wn_fetch_isolated(&rq, &rs) == 0 && rs.status == 200 && rs.body && rs.len) {
-            int k = rss_aislado(rs.body, rs.len, tmp + n, NT_TMP - n, "");
-            if (k > 0) n += k;
-            else { fallos++; scpy(err, k == 0 ? "El canal no trae noticias (o no es RSS)." : "No se pudo leer el canal.", sizeof err); }
-        } else {
-            fallos++;
-            uint32_t p = 0; err[0] = 0;
-            if (rs.status > 0) { put(err, sizeof err, &p, "El servidor de noticias respondio "); putd(err, sizeof err, &p, rs.status); put(err, sizeof err, &p, "."); }
-            else put(err, sizeof err, &p, "No se pudo descargar (sin red, DNS o tiempo agotado).");
-        }
-        wn_free_isolated(&rs);
+        int k = baja_canal(urls[i], tmp + n, NT_TMP - n, err, sizeof err);
+        if (k > 0) n += k; else fallos++;
     }
     n = nt_limpia(tmp, n);
     if (n > NT_MAX) n = NT_MAX;
@@ -144,6 +150,23 @@ static const char SYS_RES[] =
     "temas con ### y vinetas breves. Pon la cita [n] detras de cada dato. No inventes nada que no este en los titulares ni lo completes "
     "con lo que sepas; si algo solo lo cuenta un medio, dilo. Termina con una seccion '## Fuentes' con la lista numerada: medio, "
     "titular y enlace de las que hayas usado.";
+static void pon_titulares(char *pr, uint32_t pc, uint32_t *p, const struct nt_item *it, int n)
+{
+    int64_t ya = noticias_ahora();
+    for (int i = 0; i < n; i++) {
+        const struct nt_item *x = &it[i]; char h[32]; nt_hace(ya, x->t, h, sizeof h);
+        put(pr, pc, p, "["); putd(pr, pc, p, i + 1); put(pr, pc, p, "] ("); put(pr, pc, p, x->fuente[0] ? x->fuente : "?");
+        if (h[0]) { put(pr, pc, p, ", "); put(pr, pc, p, h); }
+        put(pr, pc, p, ") "); put(pr, pc, p, x->tit);
+        if (x->desc[0]) { put(pr, pc, p, ". "); put(pr, pc, p, x->desc); }
+        if (x->url[0]) { put(pr, pc, p, " <"); put(pr, pc, p, x->url); put(pr, pc, p, ">"); }
+        put(pr, pc, p, "\n");
+    }
+}
+static void pon_fecha(char *pr, uint32_t pc, uint32_t *p)
+{
+    struct rtc_time t; hora_local(&t); put(pr, pc, p, "\nFecha de hoy: "); putd(pr, pc, p, t.year); put(pr, pc, p, "-"); if (t.month < 10) put(pr, pc, p, "0"); putd(pr, pc, p, t.month); put(pr, pc, p, "-"); if (t.day < 10) put(pr, pc, p, "0"); putd(pr, pc, p, t.day);
+}
 static void resume(int cat)
 {
     struct cat_est *e = &g_cat[cat];
@@ -153,20 +176,12 @@ static void resume(int cat)
     uint32_t pc = 2048u + (uint32_t)n * (NT_TIT + NT_URL + NT_FTE + NT_DESC + 64u);
     char *pr = (char *)kmalloc(pc);
     if (!pr) { e->res_estado = NTE_ERROR; scpy(e->res_err, "Sin memoria.", sizeof e->res_err); ulk(); g_ver++; return; }
-    uint32_t p = 0; int64_t ya = noticias_ahora();
+    uint32_t p = 0;
     put(pr, pc, &p, "Categoria: "); put(pr, pc, &p, nt_cat_nombre(cat));
     if (cat == NTC_LOCAL) { put(pr, pc, &p, " ("); put(pr, pc, &p, g_c.lugar); put(pr, pc, &p, ")"); }
-    {   struct rtc_time t; hora_local(&t); put(pr, pc, &p, "\nFecha de hoy: "); putd(pr, pc, &p, t.year); put(pr, pc, &p, "-"); if (t.month < 10) put(pr, pc, &p, "0"); putd(pr, pc, &p, t.month); put(pr, pc, &p, "-"); if (t.day < 10) put(pr, pc, &p, "0"); putd(pr, pc, &p, t.day); }
+    pon_fecha(pr, pc, &p);
     put(pr, pc, &p, "\n\nTitulares:\n");
-    for (int i = 0; i < n; i++) {
-        const struct nt_item *x = &e->it[i]; char h[32]; nt_hace(ya, x->t, h, sizeof h);
-        put(pr, pc, &p, "["); putd(pr, pc, &p, i + 1); put(pr, pc, &p, "] ("); put(pr, pc, &p, x->fuente[0] ? x->fuente : "?");
-        if (h[0]) { put(pr, pc, &p, ", "); put(pr, pc, &p, h); }
-        put(pr, pc, &p, ") "); put(pr, pc, &p, x->tit);
-        if (x->desc[0]) { put(pr, pc, &p, ". "); put(pr, pc, &p, x->desc); }
-        if (x->url[0]) { put(pr, pc, &p, " <"); put(pr, pc, &p, x->url); put(pr, pc, &p, ">"); }
-        put(pr, pc, &p, "\n");
-    }
+    pon_titulares(pr, pc, &p, e->it, n);
     e->res_estado = NTE_CARGANDO;
     ulk(); g_ver++;
     char *r = (char *)kmalloc(NT_RES);
@@ -177,7 +192,7 @@ static void resume(int cat)
     kfree(pr);
     if (ok == 1 && it_sin_razonamiento(r) == 0) ok = 0;            /* solo el resumen, sin el razonamiento */
     lk();
-    if (ok == 1) { if (e->res) kfree(e->res); e->res = r; r = 0; e->res_estado = NTE_BIEN; e->res_ver++; e->res_err[0] = 0; }
+    if (ok == 1) { if (e->res) kfree(e->res); e->res = r; r = 0; e->res_estado = NTE_BIEN; e->res_ver++; e->res_err[0] = 0; e->res_t = timer_get_uptime_ms(); }
     else { e->res_estado = NTE_ERROR; scpy(e->res_err, llm_last_error[0] ? llm_last_error : "El modelo de lenguaje no ha respondido.", sizeof e->res_err); }
     ulk();
     if (r) kfree(r);
@@ -414,5 +429,78 @@ int noticias_cmd(const char *a, char *o, uint32_t cap)
     if (v.res_estado != NTE_BIEN) { put(o, cap, &p, "Sin resumen: "); put(o, cap, &p, v.res_err[0] ? v.res_err : "el modelo no ha respondido"); put(o, cap, &p, "\n"); lista(cat, o, cap, &p, 12); return 1; }
     char *r = (char *)kmalloc(NT_RES); if (!r) return 1;
     noticias_resumen(cat, r, NT_RES); put(o, cap, &p, r); put(o, cap, &p, "\n"); kfree(r);
+    return 1;
+}
+
+/* ---------------------------------------------------------------- SOMA_367_NOTICIAS_ORBE: respuesta para el orbe y el agente */
+static int igual_pliegue(const char *a, const char *b)
+{
+    char x[80], y[80]; uint32_t i = 0, j = 0;
+    for (; *a && i + 1 < sizeof x; a++) x[i++] = (*a >= 'A' && *a <= 'Z') ? (char)(*a + 32) : *a;
+    for (; *b && j + 1 < sizeof y; b++) y[j++] = (*b >= 'A' && *b <= 'Z') ? (char)(*b + 32) : *b;
+    x[i] = 0; y[j] = 0;
+    if (i != j) return 0;
+    for (uint32_t k = 0; k < i; k++) if (x[k] != y[k]) return 0;
+    return 1;
+}
+static void cabecera(char *o, uint32_t cap, uint32_t *p, int cat, const char *lugar, int n)
+{
+    put(o, cap, p, "**Noticias \302\267 "); put(o, cap, p, nt_cat_nombre(cat));
+    if (lugar && lugar[0]) { put(o, cap, p, " ("); put(o, cap, p, lugar); put(o, cap, p, ")"); }
+    put(o, cap, p, "** \342\200\224 de la aplicaci\303\263n Noticias, "); putd(o, cap, p, n); put(o, cap, p, " titulares.\n\n");
+}
+/* un lugar que no es el de la configuracion: se consulta una vez, sin tocar Local */
+static int responde_puntual(const char *lugar, char *o, uint32_t cap)
+{
+    uint32_t p = 0; char url[NT_URL], err[120]; err[0] = 0;
+    if (!nt_cat_url(NTC_LOCAL, lugar, url, sizeof url)) { put(o, cap, &p, "No s\303\251 buscar noticias de ese lugar."); return 0; }
+    if (!hay_red()) { put(o, cap, &p, "Sin conexi\303\263n a Internet: no puedo traer las noticias."); return 0; }
+    struct nt_item *it = (struct nt_item *)kmalloc(NT_TMP * sizeof *it);
+    if (!it) return 0;
+    int n = baja_canal(url, it, NT_TMP, err, sizeof err);
+    if (n <= 0) { put(o, cap, &p, "No he podido traer las noticias de "); put(o, cap, &p, lugar); put(o, cap, &p, ": "); put(o, cap, &p, err); kfree(it); return 0; }
+    n = nt_limpia(it, n); if (n > 25) n = 25;
+    uint32_t pc = 2048u + (uint32_t)n * (NT_TIT + NT_URL + NT_FTE + NT_DESC + 64u), q = 0;
+    char *pr = (char *)kmalloc(pc), *r = (char *)kmalloc(NT_RES);
+    if (!pr || !r) { if (pr) kfree(pr); if (r) kfree(r); kfree(it); return 0; }
+    put(pr, pc, &q, "Categoria: Local ("); put(pr, pc, &q, lugar); put(pr, pc, &q, ")");
+    pon_fecha(pr, pc, &q); put(pr, pc, &q, "\n\nTitulares:\n"); pon_titulares(pr, pc, &q, it, n);
+    llm_trace_tag("noticias");
+    int ok = llm_chat_ex(SYS_RES, pr, 0, 0, 0, r, NT_RES, 300000u);
+    if (ok == 1 && it_sin_razonamiento(r) == 0) ok = 0;
+    cabecera(o, cap, &p, NTC_LOCAL, lugar, n);
+    if (ok == 1) put(o, cap, &p, r);
+    else {
+        put(o, cap, &p, "(Sin resumen: el modelo no ha respondido. Los titulares:)\n");
+        int64_t ya = noticias_ahora();
+        for (int i = 0; i < n && i < 10; i++) { char h[24]; nt_hace(ya, it[i].t, h, sizeof h); put(o, cap, &p, "- "); put(o, cap, &p, it[i].tit); put(o, cap, &p, " ("); put(o, cap, &p, it[i].fuente); if (h[0]) { put(o, cap, &p, ", "); put(o, cap, &p, h); } put(o, cap, &p, ")\n"); }
+    }
+    kfree(pr); kfree(r); kfree(it);
+    return 1;
+}
+int noticias_responde(int cat, const char *lugar, char *o, uint32_t cap)
+{
+    uint32_t p = 0; if (cap) o[0] = 0;
+    if (!cat_ok(cat)) cat = NTC_PORTADA;
+    struct nt_conf c; noticias_conf(&c);
+    if (cat == NTC_LOCAL && lugar && lugar[0] && !igual_pliegue(lugar, c.lugar)) return responde_puntual(lugar, o, cap);
+    if (cat == NTC_LOCAL && !c.lugar[0]) { put(o, cap, &p, "Para las noticias locales necesito tu ciudad o tu provincia: preg\303\272ntame por ejemplo \302\253noticias de Le\303\263n\302\273, o d\303\255mela en la aplicaci\303\263n Noticias (Local)."); return 0; }
+    noticias_carga(cat, 0);
+    int st = espera(cat, 0, 30000);
+    struct nt_vista v; noticias_vista(cat, &v);
+    if (st == NTE_CARGANDO) { put(o, cap, &p, "Las noticias siguen cargando: vuelve a preguntarme en un momento."); return 0; }
+    if (v.estado == NTE_ERROR || !v.n) { put(o, cap, &p, "No he podido traer las noticias: "); put(o, cap, &p, v.err[0] ? v.err : "no hay titulares."); return 0; }
+    struct cat_est *e = &g_cat[cat];
+    int fresco = e->res && e->res_estado == NTE_BIEN && e->res_t >= e->cargada && timer_get_uptime_ms() - e->res_t < NT_FRESCO_MS;
+    if (!fresco) { noticias_resume(cat); st = espera(cat, 1, 300000); noticias_vista(cat, &v); }
+    cabecera(o, cap, &p, cat, cat == NTC_LOCAL ? c.lugar : 0, v.n);
+    if (e->res && (fresco || v.res_estado == NTE_BIEN)) {
+        char *r = (char *)kmalloc(NT_RES);
+        if (r) { noticias_resumen(cat, r, NT_RES); put(o, cap, &p, r); kfree(r); }
+    } else {
+        put(o, cap, &p, "(Sin resumen: "); put(o, cap, &p, v.res_err[0] ? v.res_err : "el modelo no ha respondido"); put(o, cap, &p, ". Los titulares:)\n");
+        lista(cat, o, cap, &p, 10);
+    }
+    put(o, cap, &p, "\n\n_Todos los titulares, en la aplicaci\303\263n Noticias._");
     return 1;
 }

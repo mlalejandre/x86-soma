@@ -12,6 +12,7 @@
 #include "net.h"
 #include "sysinfo.h"
 #include "llm_limites.inc"        /* SOMA_260_LLM_TAM: tamanos segun el contexto del modelo */
+#include "llm_vivo.h"             /* SOMA_364_CHAT_VIVO */
 
 /* SOMA_195: el servidor y el modelo ya no estan fijos en el codigo. Se leen de /etc/llm.conf (Ajustes > IA o la orden llm-config):
  * un servidor local o de la red local, o las API de ChatGPT, Claude o Gemini (llm_proto.h). Sin archivo vale lo de siempre
@@ -78,7 +79,11 @@ int llm_http_local(const uint8_t ip[4], uint16_t port, const char *path, const c
 #include "ia_sys.h"
 #include "ia_abi.h"
 #endif
-static int llm_soma(const struct llm_conf *c, const char *body, uint32_t blen, char *resp, uint32_t cap, uint32_t ms, const volatile int *cancel)
+struct vivo_ctx { struct llm_vivo *v; struct lv_res *r; int fmt; uint64_t t; };        /* SOMA_364_CHAT_VIVO (ver mas abajo) */
+static int vivo_res(struct lv_res *r, uint32_t tcap, uint32_t pcap);
+static void vivo_res_libera(struct lv_res *r);
+static void vivo_soma_cb(const char *t, uint32_t n, void *a);
+static int llm_soma(const struct llm_conf *c, const char *body, uint32_t blen, char *resp, uint32_t cap, uint32_t ms, const volatile int *cancel, struct llm_vivo *viv)
 {
 #if defined(__x86_64__)
     static char ruta[160], err[220];
@@ -89,11 +94,14 @@ static int llm_soma(const struct llm_conf *c, const char *body, uint32_t blen, c
             return -1;
         }
     }
-    int n = ia_orden(IA_CMD_CHAT, ruta, body, blen, resp, cap, ms, cancel, err, sizeof err);
+    struct lv_res r; struct vivo_ctx x = { viv, &r, 0, 0 }; int con = 0;   /* SOMA_364_CHAT_VIVO: el texto mientras se genera */
+    if (viv) { con = vivo_res(&r, viv->cap ? viv->cap : 4096, viv->pcap ? viv->pcap : 4096); if (!con) vivo_res_libera(&r); else { viv->vivo = 1; viv->n = viv->pn = 0; viv->ver++; } }
+    int n = ia_orden_cb(IA_CMD_CHAT, ruta, body, blen, resp, cap, ms, cancel, err, sizeof err, con ? vivo_soma_cb : 0, &x);
+    if (con) vivo_res_libera(&r);
     if (n < 0) { set_err(n == -2 && !cancel ? "LLM: el modelo no admite imagenes: " : "LLM (motor local): ", err); return n == -2 ? -2 : -1; }
     return n;
 #else
-    (void)c; (void)body; (void)blen; (void)resp; (void)cap; (void)ms; (void)cancel;
+    (void)c; (void)body; (void)blen; (void)resp; (void)cap; (void)ms; (void)cancel; (void)viv;
     set_err("LLM: el motor local solo esta en x86_64", "");
     return -1;
 #endif
@@ -542,7 +550,7 @@ static int llm_request(const char *prompt, int json_mode, char *reply_out, uint3
     if (blen < 0) { set_err("LLM: ", llm_proto_strerror(blen)); kprint(llm_last_error); kprint("\n"); goto out; }
     uint8_t ip[4]; uint16_t port;
     if (c->prov == LLM_SOMA) {                                                              /* SOMA_329_IA_LOCAL */
-        int n = llm_soma(c, payload_buf, (uint32_t)blen, http_resp_buf, g_resp_cap, timeout_ms, 0);
+        int n = llm_soma(c, payload_buf, (uint32_t)blen, http_resp_buf, g_resp_cap, timeout_ms, 0, 0);
         if (n >= 0 && !llm_proto_reply(c, http_resp_buf, reply_out, reply_max)) set_err("LLM: la respuesta del motor local no trae texto", "");
         else if (n >= 0) ok = 1;
         if (!ok) { kprint(llm_last_error); kprint("\n"); }
@@ -594,13 +602,148 @@ int llm_chat_ex(const char *system, const char *prompt, const struct llm_img *im
     return llm_chat_hist(system, &m, 1, img, nimg, max_tokens, reply_out, reply_max, timeout_ms, 0);
 }
 /* SOMA_285_CHAT: conversacion de varios turnos (la aplicacion de chat). cancel != NULL: se puede cortar la espera (*cancel = 1). */
+/* ---------------------------------------------------------------- SOMA_364_CHAT_VIVO: la respuesta mientras llega */
+static struct { uint32_t tid; struct llm_vivo *v; } g_vreg[4];
+void llm_vivo_pon(struct llm_vivo *v)
+{
+    struct tcb *t = thread_current(); if (!t) return;
+    int libre = -1;
+    for (int i = 0; i < 4; i++) {
+        if (g_vreg[i].v && g_vreg[i].tid == t->tid) { g_vreg[i].v = v; return; }
+        if (!g_vreg[i].v && libre < 0) libre = i;
+    }
+    if (v && libre >= 0) { g_vreg[libre].tid = t->tid; g_vreg[libre].v = v; }
+}
+static struct llm_vivo *vivo_hilo(void)
+{
+    struct tcb *t = thread_current(); if (!t) return 0;
+    for (int i = 0; i < 4; i++) if (g_vreg[i].v && g_vreg[i].tid == t->tid) return g_vreg[i].v;
+    return 0;
+}
+static void vivo_copia(char *d, uint32_t cap, volatile uint32_t *dn, const char *s, uint32_t n)
+{
+    if (!d || !cap) return;
+    if (n > cap - 1) n = cap - 1;
+    for (uint32_t i = 0; i < n; i++) d[i] = s[i];
+    d[n] = 0; *dn = n;
+}
+/* el nucleo es cooperativo: mientras se copia, la ventana (otro hilo del nucleo 0) no puede leer a medias */
+static void vivo_publica(struct llm_vivo *v, const struct lv_res *r)
+{
+    vivo_copia(v->txt, v->cap, &v->n, r->txt ? r->txt : "", r->tn);
+    vivo_copia(v->pen, v->pcap, &v->pn, r->pen ? r->pen : "", r->pn);
+    v->vivo = 1; v->ver++;
+}
+static int vivo_res(struct lv_res *r, uint32_t tcap, uint32_t pcap)
+{
+    r->txt = (char *)kmalloc(tcap); r->pen = (char *)kmalloc(pcap); r->lin = (char *)kmalloc(65536);
+    r->tcap = tcap; r->pcap = pcap; r->lcap = 65536; r->tn = r->pn = 0; r->err[0] = 0;
+    if (r->txt && r->pen && r->lin) { r->txt[0] = r->pen[0] = 0; return 1; }
+    return 0;
+}
+static void vivo_res_libera(struct lv_res *r) { if (r->txt) kfree(r->txt); if (r->pen) kfree(r->pen); if (r->lin) kfree(r->lin); r->txt = r->pen = r->lin = 0; }
+/* al acabar: el <think> de la respuesta va al razonamiento (motor local, servidores sin streaming) */
+static void vivo_final(struct llm_vivo *v, char *reply, uint32_t reply_max, int ok)
+{
+    v->vivo = 0;
+    if (ok == 1 && reply) {
+        struct lv_res r;
+        if (vivo_res(&r, reply_max, v->pcap ? v->pcap : 4096)) {
+            lv_think(reply, slen_(reply), &r);
+            if (r.pn) { vivo_copia(reply, reply_max, &r.tn, r.txt, r.tn); vivo_copia(v->pen, v->pcap, &v->pn, r.pen, r.pn); }
+        }
+        vivo_res_libera(&r);
+        vivo_copia(v->txt, v->cap, &v->n, reply, slen_(reply));
+    }
+    v->ver++;
+}
+static void vivo_soma_cb(const char *t, uint32_t n, void *a)            /* motor local: el texto acumulado */
+{
+    struct vivo_ctx *x = (struct vivo_ctx *)a;
+    x->r->tn = x->r->pn = 0; x->r->txt[0] = x->r->pen[0] = 0;
+    lv_think(t, n, x->r);
+    vivo_publica(x->v, x->r);
+}
+static void vivo_http_cb(const char *raw, uint32_t n, void *a)          /* servidor: lo recibido en bruto (cabeceras incluidas) */
+{
+    struct vivo_ctx *x = (struct vivo_ctx *)a;
+    uint64_t t = timer_get_uptime_ms();
+    if (t - x->t < 80) return;
+    x->t = t;
+    if (lv_sse(x->fmt, raw, n, 1, 0, x->r) == 1) vivo_publica(x->v, x->r);
+}
+/* Peticion en streaming a un servidor (compatible con OpenAI, Claude o Gemini). 1 bien, 0 fallo (motivo en llm_last_error), -2 sin
+ * vision, -9 = no se puede pedir asi (se hace como siempre). */
+static int chat_hist_vivo(const struct llm_conf *c, const struct llm_http *h, char *body, uint32_t blen, uint32_t bcap, struct llm_vivo *v,
+                          char *reply_out, uint32_t reply_max, uint32_t timeout_ms, const volatile int *cancel, int nimg, uint32_t pchars)
+{
+    int fmt = c->prov == LLM_CLAUDE ? LV_CLAUDE : c->prov == LLM_GEMINI ? LV_GEMINI : LV_OPENAI;
+    static char url[480]; uint32_t q = 0; url[0] = 0;
+    uint8_t lip[4]; uint16_t lport; int legacy = conf_legacy(lip, &lport);
+    if (legacy) {
+        tput(url, sizeof url, &q, "http://");
+        for (int i = 0; i < 4; i++) { tnum(url, sizeof url, &q, lip[i]); if (i < 3) tput(url, sizeof url, &q, "."); }
+        tput(url, sizeof url, &q, ":"); tnum(url, sizeof url, &q, lport); tput(url, sizeof url, &q, "/v1/chat/completions");
+    } else if (fmt == LV_GEMINI) {
+        const char *u = h->url, *g = strstr_simple(u, ":generateContent");
+        if (!g) return -9;
+        for (const char *s = u; s < g && q + 1 < sizeof url; s++) url[q++] = *s;
+        url[q] = 0;
+        tput(url, sizeof url, &q, ":streamGenerateContent");
+        const char *rest = g + 16;
+        tput(url, sizeof url, &q, rest);
+        tput(url, sizeof url, &q, rest[0] == '?' ? "&alt=sse" : "?alt=sse");
+    } else tput(url, sizeof url, &q, h->url);
+    if (q + 2 >= sizeof url) return -9;
+    if (fmt != LV_GEMINI && lv_pide_stream(body, &blen, bcap) != 0) return -9;
+    struct lv_res r;
+    if (!vivo_res(&r, reply_max, v->pcap ? v->pcap : 4096)) { vivo_res_libera(&r); return -9; }
+    struct vivo_ctx x = { v, &r, fmt, 0 };
+    static struct wn_resp rs;
+    struct wn_req rq; memset(&rq, 0, sizeof rq); memset(&rs, 0, sizeof rs);
+    rq.url = url; rq.method = legacy ? "POST" : h->method; rq.body = body; rq.body_len = blen; rq.ctype = "application/json"; rq.accept = "text/event-stream";
+    rq.timeout_ms = timeout_ms; rq.max_body = tam_max(1u << 20, llm_tam()->http); rq.no_redirect = 1; rq.extra_headers = legacy ? 0 : h->headers;
+    rq.direct = 1; rq.cancel = cancel; rq.stream = 1;
+    uint64_t t_start = timer_get_uptime_ms();
+    int ok = 0;
+    v->vivo = 1; v->n = v->pn = 0; v->ver++;
+    int rc = wn_fetch_isolated_vivo(&rq, &rs, vivo_http_cb, &x);
+    if (cancel && *cancel) set_err("LLM: cancelado", "");
+    else if (rc != 0 || rs.status != 200 || !rs.body) {
+        static char m[200]; m[0] = 0;
+        if (rc == 0 && rs.body) (void)llm_proto_error(rs.body, m, sizeof m);
+        if (rc == 0 && nimg > 0 && llm_proto_no_vision(rs.status, m[0] ? m : rs.body)) {
+            g_novis_prov = c->prov; for (int i = 0; i < LLM_MODEL_MAX; i++) { g_novis_model[i] = c->model[c->prov][i]; if (!g_novis_model[i]) break; }
+            set_err("LLM: el modelo no admite imagenes: ", m); ok = -2;
+        } else if (rc == 0 && m[0]) set_err("LLM: el servidor responde: ", m);
+        else llm_fetch_error(rc, &rs);
+        kprint(llm_last_error); kprint("\n");
+    } else {
+        int k = lv_sse(fmt, rs.body, rs.len, 0, 1, &r);
+        if (k == 0) {                                                  /* el servidor contesto sin streaming: JSON normal */
+            if (llm_proto_reply(c, rs.body, reply_out, reply_max) || (legacy && extract_json_content(rs.body, reply_out, reply_max))) ok = 1;
+            else set_err("LLM: la respuesta no trae texto (", llm_prov_label(c->prov));
+        } else if (r.tn) { uint32_t dn = 0; vivo_copia(reply_out, reply_max, &dn, r.txt, r.tn); vivo_publica(v, &r); ok = 1; }
+        else if (r.err[0]) set_err("LLM: el servidor responde: ", r.err);
+        else if (r.pn) { vivo_publica(v, &r); set_err("LLM: el modelo solo ha razonado (sin respuesta); prueba a darle mas salida", ""); }
+        else set_err("LLM: respuesta vacia", "");
+        if (!ok) { kprint(llm_last_error); kprint("\n"); }
+    }
+    if (ok == 1) llm_marca_recorte(reply_out, reply_max);
+    trace_record(t_start, pchars, rc == 0 ? rs.body : 0, ok == 1 ? slen_(reply_out) : 0, ok == 1);
+    wn_free_isolated(&rs);
+    vivo_res_libera(&r);
+    return ok;
+}
+
 int llm_chat_hist(const char *system, const struct llm_msg *msgs, int nmsg, const struct llm_img *img, int nimg, int max_tokens,
                   char *reply_out, uint32_t reply_max, uint32_t timeout_ms, const volatile int *cancel)
 {
     const struct llm_conf *c = llm_conf_get();
     if (nimg > 0 && llm_vision_unsupported()) { set_err("LLM: el modelo no admite imagenes", ""); return -2; }
     uint32_t cap = llm_proto_chat_hist_size(system, msgs, nmsg, img, nimg);
-    char *body = (char *)kmalloc(cap);
+    struct llm_vivo *viv = vivo_hilo();                                  /* SOMA_364_CHAT_VIVO */
+    char *body = (char *)kmalloc(cap + 64);
     if (!body) { set_err("LLM: sin memoria para la peticion", ""); return 0; }
     static struct llm_http h;
     while (__atomic_test_and_set(&g_llm_busy, __ATOMIC_ACQUIRE)) thread_sleep(5);
@@ -611,6 +754,13 @@ int llm_chat_hist(const char *system, const struct llm_msg *msgs, int nmsg, cons
       if (max_tokens <= 0) max_tokens = (int)t->salida; else if (t->salida_fijada && (uint32_t)max_tokens < t->salida) max_tokens = (int)t->salida; }
     int blen = llm_proto_chat_hist(c, system, msgs, nmsg, img, nimg, max_tokens, body, cap, &h);
     if (blen < 0) { set_err("LLM: ", llm_proto_strerror(blen)); goto out; }
+    if (viv && c->prov != LLM_SOMA) {                                    /* SOMA_364_CHAT_VIVO: los servidores, en streaming */
+        uint32_t pchars = slen_(system); for (int k = 0; k < nmsg; k++) pchars += slen_(msgs[k].text);
+        if (ensure_llm_buffers_ex(1)) {
+            int r = chat_hist_vivo(c, &h, body, (uint32_t)blen, cap + 64, viv, reply_out, reply_max, timeout_ms, cancel, nimg, pchars);
+            if (r != -9) { ok = r; goto out; }
+        }
+    }
     {   /* SOMA_286_YOUTUBE: el servidor local (http://IP:puerto sin clave) va por el mismo camino que el agente (llm_request), el que
          * funciona en la red de casa. Antes iba por el cliente del navegador y YouTube y el chat decian "sin conexion con el servidor". */
         uint8_t lip[4]; uint16_t lport;
@@ -618,7 +768,7 @@ int llm_chat_hist(const char *system, const struct llm_msg *msgs, int nmsg, cons
             uint64_t t_start = timer_get_uptime_ms();
             uint32_t pchars = slen_(system); for (int k = 0; k < nmsg; k++) pchars += slen_(msgs[k].text);
             if (!ensure_llm_buffers_ex(1)) { set_err("LLM: sin memoria para la respuesta", ""); goto out; }
-            int n = llm_soma(c, body, (uint32_t)blen, http_resp_buf, g_resp_cap, timeout_ms, cancel);
+            int n = llm_soma(c, body, (uint32_t)blen, http_resp_buf, g_resp_cap, timeout_ms, cancel, viv);
             if (cancel && *cancel) { set_err("LLM: cancelado", ""); ok = 0; }
             else if (n == -2) {
                 g_novis_prov = c->prov; for (int i = 0; i < LLM_MODEL_MAX; i++) { g_novis_model[i] = c->model[c->prov][i]; if (!g_novis_model[i]) break; }
@@ -678,6 +828,7 @@ int llm_chat_hist(const char *system, const struct llm_msg *msgs, int nmsg, cons
         wn_free_isolated(&rs);
     }
 out:
+    if (viv) vivo_final(viv, reply_out, reply_max, ok);                  /* SOMA_364_CHAT_VIVO */
     __atomic_clear(&g_llm_busy, __ATOMIC_RELEASE);
     kfree(body);
     return ok;
