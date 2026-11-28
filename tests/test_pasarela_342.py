@@ -116,8 +116,11 @@ def main():
     ck(st == 200 and ct == "image/svg+xml" and data.startswith(b"<svg"), "SVG: se guarda el original (no se convierte al descargar)")
     ct2, d2 = gw.adapt_for_client(ct, data, "image/webp,image/svg+xml,image/png,image/jpeg,image/gif,image/*;q=0.8")
     ck(ct2 == "image/svg+xml" and d2 == data, "SVG: a un cliente que anuncia image/svg+xml se le da el SVG")
-    ct3, d3 = gw.adapt_for_client(ct, data, "image/png,image/jpeg,image/gif")
-    ck(ct3 == "image/png" and d3[:8] == b"\x89PNG\r\n\x1a\n", "SVG: a un cliente que no lo anuncia se le da PNG")
+    if gw.HAVE_PIL or gw.cairosvg is not None:
+        ct3, d3 = gw.adapt_for_client(ct, data, "image/png,image/jpeg,image/gif")
+        ck(ct3 == "image/png" and d3[:8] == b"\x89PNG\r\n\x1a\n", "SVG: a un cliente que no lo anuncia se le da PNG")
+    else:                                           # SOMA_386_CI_GCC15: macos-latest ya no trae Pillow
+        print("  (se salta) SVG a PNG: no hay Pillow ni cairosvg en este equipo")
     srv.shutdown()
     print("test_pasarela_342:", "todo bien" if not fallos else "%d fallos" % fallos)
     return 1 if fallos else 0

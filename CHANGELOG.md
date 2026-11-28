@@ -6,6 +6,14 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_386_CI_GCC15 -->
+### CI de GitHub en verde con Ubuntu 26.04 (386)
+- `ubuntu-latest` es ya Ubuntu 26.04 con **gcc 15**: daba un falso `-Wstringop-overflow` en `contactos.c` que, con `-Werror`,
+  paraba la compilación x86_64 y aarch64. `put()` se reescribe para que el compilador vea que no se sale del búfer.
+- Los ejecutores de Ubuntu y macOS ya no traen **Pillow**: `test_pasarela_342` salta la conversión de SVG a PNG si no hay con
+  qué hacerla, en vez de fallar.
+- Comprobado en un Ubuntu 26.04 montado con `debootstrap` (gcc 15.2, Python 3.14): compilación sin avisos, arranques, `cpu-matrix`,
+  `sbx-check`, `idle-check`, `fault-check`, las 22 órdenes de aarch64 y `make ci`, también sin Pillow ni QEMU.
 <!-- SOMA_385_ROMS_MODELOS -->
 ### Consolas: las ROM van en MODELOS/roms del pendrive (385)
 - El sitio de las ROM es la carpeta **`roms`** de la partición **MODELOS** del pendrive de SOMA (`/modelos/roms` en SOMA): se
