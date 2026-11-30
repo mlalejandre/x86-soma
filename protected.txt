@@ -122,3 +122,5 @@ src/core/hora.c
 src/core/hora.h
 src/core/zona.c
 src/core/zona.h
+# SOMA_387_LECTURA: lo que un agente no puede leer (secretos y discos en crudo)
+src/agent/agent_lectura.h

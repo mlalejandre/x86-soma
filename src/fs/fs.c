@@ -21,6 +21,8 @@
 #include "virtio_net.h"
 #include "disk_layout.h"
 #include "agent_policy.h"  /* SOMA_268_ACCESO */
+#include "agent_lectura.h"  /* SOMA_387_LECTURA */
+#include "llavero.h"        /* SOMA_395_LLAVERO */
 #include "unidades.h"      /* SOMA_267_DISCOS: /usuario y /modelos (las unidades exFAT del pendrive) */
 
 #define FS_SUPER_LBA         SOMA_LBA_FS_SUPER
@@ -175,17 +177,14 @@ int vfs_is_hidden(const char *name)
 
 /* SOMA_193 (seguridad): archivos con secretos que un AGENTE no puede LEER por ninguna via (cat, grep, cp, head, source, busquedas...):
  * la clave de la WiFi (/etc/wifi.conf guarda la PMK, equivalente a la contrasena), el historial del terminal (puede llevar
- * contrasenas tecleadas), la configuracion del LLM y todo lo que el usuario ponga en /etc/secreto/. Se decide aqui, en el VFS, y no
+ * contrasenas tecleadas), la configuracion del LLM, la cuenta de correo (SOMA_387) y todo lo que el usuario ponga en /etc/secreto/. Se decide aqui, en el VFS, y no
  * en cada orden: asi no hay orden que se lo salte. El usuario (terminal, aplicaciones) no se ve afectado. */
 int vfs_agent_secret(const char *name)
 {
-    static const char *const secret[] = { "/etc/wifi.conf", "/etc/history.txt", "/etc/llm.conf", 0 };
     struct tcb *t = thread_current();
     if (!t || !name) return 0;
     if (!t->agent_mode && t->owner != ACCT_WEB) return 0;                  /* SOMA_198: tampoco el motor del navegador (file:///etc/llm.conf) */
-    if (fs_strstr(name, "/etc/secreto/") == name) return 1;
-    for (int i = 0; secret[i]; ++i) if (vfs_names_equal(secret[i], name)) return 1;
-    return 0;
+    return agent_nombre_secreto(name);                                      /* SOMA_387_LECTURA: lista y normalizacion en agent_lectura.h */
 }
 
 /* SOMA_268_ACCESO: hilos en sesion de usuario (el terminal y el terminal de texto; a lo sumo unos pocos a la vez) */
@@ -226,7 +225,7 @@ static int agent_path_denied(const char *name)
         return 0;
     }
 
-    int deny = (fs_strstr(name, "/agent/") == name);
+    int deny = (fs_strstr(name, "/agent/") == name) || agent_no_modifica(name);   /* SOMA_394_BLOQUEO: ni los secretos ni el bloqueo */
     for (int i = 0; !deny && deny_exact[i]; ++i) {
         if (str_eq(name, deny_exact[i])) deny = 1;
     }
@@ -832,8 +831,26 @@ int vfs_unid_borrar_rec(const char *name) { return unid_es(name) && unid_borrar_
 
 static int vfs_write_core(const char *name, const char *data, uint32_t len);
 
+/* SOMA_395_LLAVERO: los archivos del llavero se guardan cifrados (llavero.c pone los ganchos; nulos en las pruebas de fs). */
+int (*vfs_llv_ruta)(const char *name);
+int (*vfs_llv_lee)(const uint8_t *in, uint32_t n, uint8_t *out);
+int (*vfs_llv_escribe)(const uint8_t *in, uint32_t n, uint8_t *out);
+int vfs_write_crudo(const char *name, const char *data, uint32_t len) { return vfs_write_core(name, data, len); }
+
 int vfs_write(const char *name, const char *data, uint32_t len)
 {
+    if (name && vfs_llv_ruta && vfs_llv_escribe && vfs_llv_ruta(name)) {          /* SOMA_395_LLAVERO: se guarda cifrado */
+        if (agent_path_denied(name)) return -1;
+        uint8_t *e = (uint8_t *)kmalloc(len + LLV_EXTRA + 1u);
+        if (!e) return -1;
+        int n = vfs_llv_escribe((const uint8_t *)data, len, e);
+        int r = n < 0 ? -1 : vfs_write_core(name, (const char *)e, (uint32_t)n);
+        for (int i = 0; i < n; i++) e[i] = 0;
+        kfree(e);
+        if (n < 0) { kprint("[LLAVERO] el llavero esta cerrado: no se guarda "); kprint(name); kprint(" (desbloquea primero)\n"); return -1; }
+        if (r >= 0 && vfs_live_hook) vfs_live_hook(name, data, len);
+        return r < 0 ? -1 : (int)len;
+    }
     int r = vfs_write_core(name, data, len);
     if (r >= 0 && vfs_live_hook) vfs_live_hook(name, data, len);
     return r;
@@ -909,10 +926,53 @@ int vfs_read(const char *name, char *buf_out, uint32_t max_len)
         return r;
     }
 
+    if (vfs_llv_ruta && vfs_llv_lee && vfs_llv_ruta(name)) {                      /* SOMA_395_LLAVERO: se descifra al leer */
+        int t = vfs_size(name);
+        if (t < 0) { buf_out[0] = '\0'; return -1; }
+        uint8_t *a = (uint8_t *)kmalloc((uint32_t)t + 1u), *o = (uint8_t *)kmalloc((uint32_t)t + 1u);
+        int r = -1;
+        if (a && o) {
+            kmutex_lock(&vfs_mutex);
+            int n = vfs_read_unlocked(name, (char *)a, (uint32_t)t + 1u);
+            kmutex_unlock(&vfs_mutex);
+            if (n >= 0 && llv_es_cifrado(a, (uint32_t)n)) r = vfs_llv_lee(a, (uint32_t)n, o);
+            else if (n >= 0) { for (int i = 0; i < n; i++) o[i] = a[i]; r = n; }     /* aun sin cifrar (antes del llavero) */
+            if (r >= 0) {
+                if ((uint32_t)r > max_len - 1u) r = (int)(max_len - 1u);
+                for (int i = 0; i < r; i++) buf_out[i] = (char)o[i];
+                buf_out[r] = '\0';
+            }
+            for (int i = 0; i < t; i++) { a[i] = 0; o[i] = 0; }
+        }
+        if (a) kfree(a);
+        if (o) kfree(o);
+        if (r < 0) buf_out[0] = '\0';
+        return r;
+    }
     kmutex_lock(&vfs_mutex);
     int r = vfs_read_unlocked(name, buf_out, max_len);
     kmutex_unlock(&vfs_mutex);
     return r;
+}
+
+int vfs_read_crudo(const char *name, char *buf, uint32_t max)                     /* SOMA_395_LLAVERO: lo guardado, sin descifrar */
+{
+    if (!fs_initialized) vfs_init();
+    if (!name || !buf || !max) return -1;
+    kmutex_lock(&vfs_mutex);
+    int r = vfs_read_unlocked(name, buf, max);
+    kmutex_unlock(&vfs_mutex);
+    return r;
+}
+
+int vfs_nombre_i(int i, char *out, uint32_t cap)                                  /* SOMA_395_LLAVERO */
+{
+    if (i < 0 || i >= FS_MAX_FILES || !out || !cap) return -1;
+    kmutex_lock(&vfs_mutex);
+    out[0] = 0;
+    if (files[i].used) { uint32_t k = 0; while (files[i].name[k] && k + 1u < cap) { out[k] = files[i].name[k]; k++; } out[k] = 0; }
+    kmutex_unlock(&vfs_mutex);
+    return 0;
 }
 
 int vfs_delete(const char *name)
@@ -1500,6 +1560,13 @@ char *vfs_read_alloc(const char *name, uint32_t *len_out)
         return b;
     }
     if (vfs_agent_secret(name)) return 0;                                    /* SOMA_193 */
+    if (vfs_llv_ruta && vfs_llv_ruta(name)) {                                /* SOMA_395_LLAVERO: descifrado por vfs_read */
+        int t = vfs_size(name); if (t < 0) return 0;
+        char *b = (char *)kmalloc((uint32_t)t + 1u); if (!b) return 0;
+        int r = vfs_read(name, b, (uint32_t)t + 1u); if (r < 0) { kfree(b); return 0; }
+        if (len_out) *len_out = (uint32_t)r;
+        return b;
+    }
     if (unid_es(name)) {                                                    /* SOMA_267_DISCOS: como mucho FS_FILE_MAX */
         uint64_t t = 0; int d = 0;
         if (unid_tam(name, &t, &d) || d || t > FS_FILE_MAX) return 0;

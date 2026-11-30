@@ -148,6 +148,8 @@ __asm__(
 "    movq %rax, %rdi\n"
 "    cld\n"
 "    call usermode_syscall\n"
+"    cli\n"                   /* SOMA_389_NUCLEO: tras popq %rsp la pila es la del usuario: ni una IRQ hasta sysretq (alguna llamada podria */
+                           /* volver con IF=1 por una ventana de espera; la IRQ se apilaria en la direccion que puso el proceso) */
 "    addq $8, %rsp\n"
 "    popq %r11\n"
 "    popq %rcx\n"

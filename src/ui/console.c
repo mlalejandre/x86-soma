@@ -1,3 +1,4 @@
+#include "medidas.h"   /* SOMA_396_RENDIMIENTO */
 #ifdef __x86_64__
 #include "bootfb.h"   /* SOMA_154_T480S */
 #endif
@@ -453,6 +454,7 @@ uint32_t console_kbd_events(void) { return kbd_events; }
 static void kbd_push_byte(char ch)
 {
     kbd_events++;
+    med_entrada();                                   /* SOMA_396_RENDIMIENTO: tecla -> pantalla */
     uint32_t next = (kbd_head + 1) % KBD_BUF_SIZE;
     if (next != kbd_tail) {
         kbd_mod[kbd_head] = (uint8_t)((ctrl_active ? 1 : 0) | (shift_active ? 2 : 0));

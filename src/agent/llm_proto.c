@@ -518,3 +518,87 @@ int llm_proto_model_list(const struct llm_conf *c, const char *json, char *out, 
     if (max) out[b.n] = 0;
     return n;
 }
+
+/* ---------------------------------------------------------------- SOMA_410_IA_EQUIPO */
+int llm_semilla_aplica(struct llm_conf *c, const char *txt, uint32_t n)
+{
+    static struct llm_conf t;                  /* se aplica sobre una copia: si un valor no vale, no cambia nada */
+    t = *c;
+    int hecho = 0, malo = 0;
+    uint32_t i = 0;
+    while (i < n && txt[i]) {
+        char line[LLM_KEY_MAX + 40]; uint32_t k = 0;
+        while (i < n && txt[i] && txt[i] != '\n') { if (k + 1 < sizeof line) line[k++] = txt[i]; i++; }
+        if (i < n && txt[i] == '\n') i++;
+        while (k && (line[k - 1] == '\r' || line[k - 1] == ' ' || line[k - 1] == '\t')) k--;
+        line[k] = 0;
+        char *p = line; while (*p == ' ' || *p == '\t') p++;
+        if (!*p || *p == '#') continue;
+        char *eq = p; while (*eq && *eq != '=') eq++;
+        if (!*eq) continue;
+        *eq = 0; const char *v = eq + 1;
+        while (*v == ' ' || *v == '\t') v++;
+        if (!*v) continue;
+        if (seq(p, "servidor")) { if (llm_conf_set(&t, LLM_LOCAL, "servidor", v) != 0) malo = 1; else hecho |= LLM_S_SERVIDOR; }
+        else if (seq(p, "clave-lanzador")) { if (llm_conf_set(&t, LLM_LOCAL, "clave-lanzador", v) != 0) malo = 1; else hecho |= LLM_S_CLAVE; }
+        else if (seq(p, "lanzador")) { if (llm_conf_set(&t, LLM_LOCAL, "lanzador", v) != 0) malo = 1; else hecho |= LLM_S_LANZADOR; }
+        else if (seq(p, "modelo")) {
+            if (!c->model[LLM_LOCAL][0]) { if (llm_conf_set(&t, LLM_LOCAL, "modelo", v) != 0) malo = 1; else hecho |= LLM_S_MODELO; }
+        }
+    }
+    if (malo) return -2;
+    if (!hecho) return -1;
+    int p = t.prov;
+    int usable = (p == LLM_LOCAL) || (p == LLM_SOMA && t.model[LLM_SOMA][0]) || (p != LLM_SOMA && p >= 0 && p < LLM_NPROV && t.key[p][0]);
+    if (!usable) { t.prov = LLM_LOCAL; hecho |= LLM_S_PROVEEDOR; }
+    *c = t;
+    return hecho;
+}
+
+static void host_de(const char *base, char *out, uint32_t max)
+{
+    uint32_t hl = 0; int https = 0; const char *h = base ? base_host(base, &hl, &https) : 0;
+    uint32_t k = 0;
+    if (h) for (; k < hl && k + 1 < max; k++) out[k] = h[k];
+    if (max) out[k] = 0;
+}
+int llm_diag_texto(const struct llm_diag *d, char *out, uint32_t max)
+{
+    struct sb b = { out, 0, max, 0 };
+    char host[80]; host_de(d->base, host, sizeof host);
+    const char *base = d->base ? d->base : "", *lb = d->lbase ? d->lbase : "";
+    int r;
+    if (!d->ip) {
+        r = LLM_D_SIN_RED;
+        sb_s(&b, "Sin red: SOMA no tiene direccion IP. Conecta el cable o la WiFi (Ajustes > Redes).");
+    } else if (d->llama == 200) {
+        r = LLM_D_LISTO;
+        sb_s(&b, "El servidor de IA responde en "); sb_s(&b, base); sb_s(&b, ".");
+    } else if (d->llama == 503) {
+        r = LLM_D_CARGANDO;
+        sb_s(&b, "El servidor de IA esta cargando un modelo: espera un poco.");
+    } else if (d->lanz == 200) {
+        r = LLM_D_APAGADO;
+        sb_s(&b, "El servidor de IA esta apagado, pero el lanzador responde: pulsa Arrancar servidor y elige un modelo.");
+    } else if (d->lanz == 401 && !d->con_clave) {
+        r = LLM_D_FALTA_CLAVE;
+        sb_s(&b, "El servidor de IA esta apagado y falta la clave del lanzador. En el servidor: python3 soma_lanzador.py --clave, y escribela en Lanzador.");
+        sb_s(&b, " O pulsa Preparar por SSH.");                                       /* SOMA_412_IA_SSH */
+    } else if (d->lanz == 401) {
+        r = LLM_D_CLAVE_MALA;
+        sb_s(&b, "La clave del lanzador no es la del servidor. En el servidor: python3 soma_lanzador.py --clave, y escribela en Lanzador.");
+    } else if (d->lanz == 403) {
+        r = LLM_D_RECHAZA;
+        sb_s(&b, "El lanzador rechaza a este equipo: solo atiende a la red local.");
+    } else if (d->llama) {
+        r = LLM_D_SIN_LANZADOR;
+        sb_s(&b, "En "); sb_s(&b, base); sb_s(&b, " responde algo que no es un servidor de IA listo, y no hay lanzador en "); sb_s(&b, lb); sb_s(&b, ".");
+    } else {
+        r = LLM_D_NADIE;
+        sb_s(&b, "Nada responde en "); sb_s(&b, host[0] ? host : base);
+        sb_s(&b, " (ni el servidor de IA ni el lanzador). Esta encendido? La primera vez, en el Mac: python ejecutar.py --preparar-ia");
+        sb_s(&b, " (o aqui: Preparar por SSH)");                                     /* SOMA_412_IA_SSH */
+    }
+    if (max) out[b.n < max ? b.n : max - 1] = 0;
+    return r;
+}

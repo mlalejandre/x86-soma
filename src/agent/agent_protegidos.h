@@ -29,6 +29,7 @@ static const char *const agent_protegidos[] = {
     "ia.cpp", "ia_rt.cpp", "ia_extra.c", "ia_libc2.c", "ia.ld", "ia_abi.h", "ia_sys.c", "ia_sys.h",   /* SOMA_329_IA_LOCAL */
     "discos_core.c", "discos_core.h", "discos.c", "discos.h",   /* SOMA_331_DISCOS */
     "hora.c", "hora.h", "zona.c", "zona.h",         /* SOMA_332_HORA */
+    "agent_lectura.h",                              /* SOMA_387_LECTURA */
     0
 };
 

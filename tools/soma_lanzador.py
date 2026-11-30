@@ -667,11 +667,28 @@ def install_service() -> int:
     return 0
 
 
+def update_service() -> int:
+    """SOMA_412_IA_SSH: como --instalar-servicio, pero con las variables que ya tuviera el servicio (lo llama SOMA por SSH al subir
+    una version nueva: no sabe las rutas de llama-server ni de los modelos que puso el Mac, y no las tiene que perder)."""
+    unit = Path.home() / ".config" / "systemd" / "user" / "soma-lanzador.service"
+    try:
+        for line in unit.read_text().splitlines():
+            line = line.strip()
+            if line.startswith('Environment="') and line.endswith('"') and "=" in line[13:]:
+                n, v = line[13:-1].split("=", 1)
+                if n.replace("_", "").isalnum() and n not in os.environ:
+                    os.environ[n] = v
+    except OSError:
+        pass
+    return install_service()
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Lanzador de llama-server para SOMA (se ejecuta en el servidor)")
     ap.add_argument("--clave", action="store_true", help="muestra la clave y sale")
     ap.add_argument("--nueva-clave", action="store_true", help="cambia la clave y sale")
     ap.add_argument("--instalar-servicio", action="store_true", help="instala el servicio de usuario de systemd")
+    ap.add_argument("--actualizar-servicio", action="store_true", help="lo mismo, conservando las variables del servicio que ya hubiera")   # SOMA_412_IA_SSH
     a = ap.parse_args()
     if a.nueva_clave:
         print(new_key())
@@ -679,6 +696,8 @@ def main() -> int:
     if a.clave:
         print(read_key())
         return 0
+    if a.actualizar_servicio:                                     # SOMA_412_IA_SSH
+        return update_service()
     if a.instalar_servicio:
         return install_service()
     key = read_key()

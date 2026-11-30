@@ -28,6 +28,7 @@
 #include "arch.h"
 #include "mem.h"
 #include "rng.h"
+#include "wifi_politica.h"   /* SOMA_388_WIFI_REBAJA */
 
 /* ------------------------------------------------------------------ placa */
 static struct rpi_board g_board; static int g_board_ok; static uint32_t g_board_rev;
@@ -864,11 +865,17 @@ static int wifi_connect(const char *ssid, const char *pass)
     /* seguridad de la red segun el escaneo */
     wifi_scan(1);
     const struct wifi_bss *t = 0;
-    for (int i = 0; i < g_nbss; i++) if (g_bss[i].ssid_len == sl) { int d = 0; for (size_t k = 0; k < sl; k++) if (g_bss[i].ssid[k] != ssid[k]) d = 1; if (!d) { t = &g_bss[i]; break; } }
+    for (int i = 0; i < g_nbss; i++) if (g_bss[i].ssid_len == sl) {
+        int d = 0; for (size_t k = 0; k < sl; k++) if (g_bss[i].ssid[k] != ssid[k]) d = 1;
+        if (d) continue;
+        if (!t) t = &g_bss[i];                                                  /* SOMA_388_WIFI_REBAJA: con contrasena, el que tenga cifrado */
+        else if (pass && *pass && t->sec == SEC_OPEN && g_bss[i].sec != SEC_OPEN) t = &g_bss[i];
+    }
     int sec = t ? t->sec : (pass && *pass ? SEC_WPA2_PSK : SEC_OPEN);
     if (!t) kprint("  (la red no aparece en el escaneo: se intenta igualmente)\n");
     else { kprint("  red "); kprint(t->ssid); kprint(": "); kprint(wpa_sec_name(sec)); kprint(", canal "); kprint_dec(t->channel); kprint("\n"); }
     if (sec == SEC_WPA3_SAE || sec == SEC_ENTERPRISE || sec == SEC_WEP || sec == SEC_WPA) { kprint("  esa seguridad aun no esta soportada (solo abierta y WPA2-PSK)\n"); return W_CMD; }
+    if (!wifi_ap_valido(sec == SEC_OPEN, wifi_espera_clave(pass, 0, 0))) { kprint("  " WIFI_REBAJA_MOTIVO "\n"); return W_CMD; }   /* SOMA_388_WIFI_REBAJA */
     int psk = sec != SEC_OPEN;
     uint8_t pmk[32];
     if (psk && wpa_psk_to_pmk(pass ? pass : "", (const uint8_t *)ssid, sl, pmk)) { kprint("  contrasena no valida (8 a 63 caracteres)\n"); return W_CMD; }

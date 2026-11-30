@@ -21,6 +21,7 @@ void mouse_shutdown(void);
 int  mouse_poll(int32_t *out_dx, int32_t *out_dy, int *out_left_click);
 int  mouse_set_speed(int pct);   /* SOMA_225_AJUSTES: velocidad del puntero en % (25..300); devuelve la aplicada */
 int  mouse_left_held(void);
+int  mouse_pendiente(void);         /* SOMA_405_ENTRADA_ATENTA: 1 si ha llegado movimiento o un clic sin leer todavia (no lo consume) */
 /* SOMA_PARCHE_024_TERM: rueda y boton derecho */
 void mouse_inject(int32_t dx, int32_t dy, uint8_t buttons, int wheel);   /* PARCHE 047: raton USB (x86_64) */
 int  mouse_wheel_take(void);        /* muescas acumuladas desde la ultima llamada (positivo = hacia arriba) */

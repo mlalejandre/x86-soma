@@ -598,6 +598,10 @@ static void web_fault_after(void)
     if (s_wkf_vec == 14) { wkf_cat(s_wkf_text, sizeof s_wkf_text, ", direccion "); wkf_hex(s_wkf_text, sizeof s_wkf_text, s_wkf_addr); }
     kprint("\n[WEB] El motor del navegador ha fallado ("); kprint(s_wkf_text); kprint("). Pagina: "); kprint(s_pg ? s_pg->url : "?");
     kprint("\n[WEB] Se cierra la pagina y el sistema sigue (recuperacion "); kprint_dec(s_wk_faults); kprint(" de "); kprint_dec(WEB_FAULT_MAX); kprint(" en este arranque).\n");
+    if (kheap_check() != 0) {                                    /* SOMA_391_RESCATE_SANO: con el monticulo danado no se sigue */
+        kprint("[WEB] tras el fallo, la memoria del nucleo esta danada: el sistema se detiene para no estropear tus datos\n");
+        __builtin_trap();
+    }
     s_job_busy = 0; s_move_pending = 0; s152_tgt = -1; s_dd_hl = -1; s_hover_href[0] = 0;
     struct wpage *old = s_pg, *np = wp_new();
     if (np) {

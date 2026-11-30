@@ -345,6 +345,8 @@ def opcion_grabar(args):
             cmd.append(op)
     if args.temporal:
         cmd += ["--temporal", args.temporal]
+    if getattr(args, "ia_txt", None):                         # SOMA_410_IA_EQUIPO: la configuracion de la IA para el primer arranque
+        cmd += ["--ia-txt", str(Path(args.ia_txt).resolve())]
     if os.geteuid() != 0:
         print("Hacen falta permisos de administrador para escribir en el pendrive: se pedira tu contrasena (sudo).")
         cmd = ["sudo"] + cmd
@@ -392,6 +394,9 @@ def _grabar_dispositivo(a):
             if not a.si and preguntar("Pulsa Intro para continuar (o escribe NO para cancelar): ").upper() == "NO":
                 sys.exit("Cancelado: no se ha tocado el pendrive.")
         titulo(f"3/3  GRABANDO EN {dev}")
+        if getattr(a, "ia_txt", None):                            # SOMA_410_IA_EQUIPO: IA.TXT en SISTEMA (SOMA lo importa y lo borra)
+            sd.SISTEMA_EXTRA["IA.TXT"] = Path(a.ia_txt).read_bytes()
+            print("  Con IA.TXT: Ajustes > IA del portatil queda configurado con el servidor de la red local.")
         t0 = time.time()
         res = sd.grabar(disco, EFI.read_bytes(), leeme_sistema(), informe_vacio(), modelos_equipo=modelos_proyecto(), formatear=a.formatear,
                         temporal=a.temporal, log=lambda m: print(m), confirmar=_confirmar_borrar(a.si))
@@ -424,6 +429,7 @@ def main():
     ap.add_argument("--formatear", action="store_true", help="borrar el pendrive entero aunque ya sea de SOMA")
     ap.add_argument("--temporal", help="carpeta para la copia temporal al migrar un pendrive antiguo")
     ap.add_argument("--si", action="store_true", help="no preguntar")
+    ap.add_argument("--ia-txt", help="(con --grabar) IA.TXT con el servidor de IA y la clave de su lanzador (lo prepara ejecutar.py)")   # SOMA_410_IA_EQUIPO
     ap.add_argument("--_grabar-dispositivo", dest="dispositivo", help=argparse.SUPPRESS)
     ap.add_argument("--_tamano", dest="tamano", help=argparse.SUPPRESS)
     a = ap.parse_args()

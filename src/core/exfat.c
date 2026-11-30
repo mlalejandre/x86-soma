@@ -671,6 +671,33 @@ int exfat_append(struct exfat_vol *v, const char *path, const void *data, uint32
     g_walk_first = 0;
     return update_stream(v, n, first, nsize, nofat, 1);
 }
+int exfat_fecha(struct exfat_vol *v, const char *path, uint32_t dos, uint8_t utc)   /* SOMA_419_MINERO */
+{
+    if (!v->writable) return EXFAT_E_RO;
+    struct node *n = &g_n[2];
+    int r = resolve(v, path, n, 0); if (r) return r;
+    if (n->root) return EXFAT_E_ARG;
+    if (!n->cnt) return EXFAT_E_UNSUP;
+    p32(n->set + 12, dos); n->set[21] = 0; n->set[23] = utc;
+    set_finish(n);
+    return write_set(v, n);
+}
+int exfat_pwrite(struct exfat_vol *v, const char *path, uint64_t off, const void *data, uint32_t len)   /* SOMA_416_MINERO */
+{
+    if (!v->writable) return EXFAT_E_RO;
+    if ((off & 511u) || (len & 511u) || (!data && len)) return EXFAT_E_ARG;
+    struct node *n = &g_n[2];
+    int r = resolve(v, path, n, 0); if (r) return r;
+    if (n->attr & 0x10) return EXFAT_E_ISDIR;
+    if (!n->cnt) return EXFAT_E_UNSUP;
+    if (off > n->valid || len > n->valid - off) return EXFAT_E_ARG;
+    if (!len) return 0;
+    struct node t = *n;
+    g_walk_first = 0;
+    r = put_data(v, &t, off, data, len);
+    g_walk_first = 0;
+    return r;
+}
 int exfat_mkdir(struct exfat_vol *v, const char *path)
 {
     if (!v->writable) return EXFAT_E_RO;

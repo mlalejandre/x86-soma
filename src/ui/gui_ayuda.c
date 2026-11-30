@@ -239,6 +239,8 @@ static void her_ay_dibuja_tarjeta(uint32_t sw, uint32_t sh)
 static void her_ayuda_draw(void)
 {
     her_ay_dibujada = 0;
+    if (gui_bloqueo_activo) return;                                    /* SOMA_394_BLOQUEO: nada encima de la pantalla de bloqueo */
+    if (gui_pp_activo) return;                                         /* SOMA_406_ASISTENTE: ni del asistente */
     if (her_ay.modo != AY_RECORRIDO && her_ay.modo != AY_TARJETA) return;
     if (her_ay.modo == AY_RECORRIDO && her_voz_shown_kind) return;      /* la pastilla del dictado va en ese sitio */
     uint32_t sw = fb_get_width(), sh = fb_get_height();

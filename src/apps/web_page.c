@@ -17,6 +17,7 @@
 #include "web_img.h"
 #include "web_font.h"
 #include "web_tipo.h"   /* SOMA_289_VISOR */
+#include "web_cors.h"   /* SOMA_390_NAVEGADOR_ORIGEN */
 
 #define WP_UA "Mozilla/5.0 (X11; SOMA) AppleWebKit/537.36 (KHTML, like Gecko) SOMA-Browser/2.0 Safari/537.36"
 #define WP_MAX_HTML (3u << 20)
@@ -279,6 +280,11 @@ static int hc_fetch(const struct wn_req *rq, struct wn_resp *rs)
 #endif
 }
 static int load_res_c(struct wpage *p, const char *url, const char *method, const char *body, uint32_t blen, const char *ctype, int binary, uint32_t maxb, uint32_t tmo, struct wn_resp *rs, int cached);
+/* SOMA_390_NAVEGADOR_ORIGEN: lo que se pasa en `cached` de load_res_c */
+#define WPF_CACHE  1     /* puede salir de la cache de subrecursos */
+#define WPF_NAV    2     /* navegacion de la pagina (no es un subrecurso) */
+#define WPF_CORS   4     /* fetch/XHR a otro origen: con la cabecera Origin y sin cookies... */
+#define WPF_CRED   8     /* ...salvo que la pagina pida credenciales */
 static int load_sub(struct wpage *p, const char *url, const char *method, const char *body, uint32_t blen, const char *ctype, int binary, uint32_t maxb, uint32_t tmo, struct wn_resp *rs)
 {
     if (wp_url_is_local(url) && !wp_doc_is_local(p)) {
@@ -286,11 +292,11 @@ static int load_sub(struct wpage *p, const char *url, const char *method, const 
         wlog(1, "bloqueado: la pagina intento leer un archivo local");
         return -12;
     }
-    return load_res_c(p, url, method, body, blen, ctype, binary, maxb, tmo, rs, 1);   /* SOMA_353: subrecurso: puede salir de la cache */
+    return load_res_c(p, url, method, body, blen, ctype, binary, maxb, tmo, rs, WPF_CACHE);   /* SOMA_353: subrecurso: puede salir de la cache */
 }
 static int load_res(struct wpage *p, const char *url, const char *method, const char *body, uint32_t blen, const char *ctype, int binary, uint32_t maxb, uint32_t tmo, struct wn_resp *rs)
 {
-    return load_res_c(p, url, method, body, blen, ctype, binary, maxb, tmo, rs, 0);
+    return load_res_c(p, url, method, body, blen, ctype, binary, maxb, tmo, rs, WPF_NAV);
 }
 static int load_res_c(struct wpage *p, const char *url, const char *method, const char *body, uint32_t blen, const char *ctype, int binary, uint32_t maxb, uint32_t tmo, struct wn_resp *rs, int cached)
 {
@@ -301,7 +307,10 @@ static int load_res_c(struct wpage *p, const char *url, const char *method, cons
     struct wn_req rq; memset(&rq, 0, sizeof rq);
     rq.url = url; rq.method = method; rq.body = body; rq.body_len = blen; rq.ctype = ctype; rq.referer = p->url; rq.timeout_ms = tmo; rq.max_body = maxb; rq.want_binary = binary;
     if (binary) rq.accept = img_accept347();
-    return cached ? hc_fetch(&rq, rs) : wb_network_fetch(&rq, rs);
+    char org[160]; org[0] = 0;                                                     /* SOMA_390_NAVEGADOR_ORIGEN */
+    rq.top_level = (cached & WPF_NAV) != 0;
+    if (cached & (WPF_CORS | WPF_CRED)) { wn_url_origin(p->url, org, sizeof org); rq.origin = org; rq.no_cookies = !(cached & WPF_CRED); }
+    return (cached & WPF_CACHE) ? hc_fetch(&rq, rs) : wb_network_fetch(&rq, rs);
 }
 
 /* Convierte el cuerpo a UTF-8 segun el juego de caracteres declarado. Devuelve un bloque nuevo (kmalloc) y libera el original. */
@@ -1985,11 +1994,25 @@ static void host_navigate(void *ud, const char *url, int mode)
     }
     queue_nav(p, url, mode == 4 ? 4 : mode);
 }
-static int host_fetch(void *ud, const char *method, const char *url, const char *body, uint32_t blen, const char *rct, int *status, char **out, uint32_t *outlen, char *ctype, uint32_t ctmax)
+static int host_fetch(void *ud, const char *method, const char *url, const char *body, uint32_t blen, const char *rct, int with_cred, int *status, char **out, uint32_t *outlen, char *ctype, uint32_t ctmax)
 {
     struct wpage *p = (struct wpage *)ud; struct wn_resp rs;
-    int rc = load_sub(p, url, method, body, blen, rct, 1, 4u << 20, 15000, &rs);   /* SOMA_191: fetch/XHR de la pagina */
+    /* SOMA_390_NAVEGADOR_ORIGEN: a otro origen, con Origin, sin cookies si no se piden y sin la cache (la respuesta guardada no
+     * tiene las cabeceras CORS); y la pagina solo ve la respuesta si el servidor lo permite */
+    char o_doc[160], o_dst[160]; wn_url_origin(p->url, o_doc, sizeof o_doc); wn_url_origin(url, o_dst, sizeof o_dst);
+    int cross = (wu_startsi(p->url, "http://") || wu_startsi(p->url, "https://")) && !web_mismo_origen(o_doc, o_dst) && !wu_startsi(url, "data:");
+    int rc;
+    if (!cross) rc = load_sub(p, url, method, body, blen, rct, 1, 4u << 20, 15000, &rs);   /* SOMA_191: fetch/XHR de la pagina */
+    else if (wp_url_is_local(url)) { memset(&rs, 0, sizeof rs); rc = -12; }
+    else rc = load_res_c(p, url, method, body, blen, rct, 1, 4u << 20, 15000, &rs, with_cred ? WPF_CRED : WPF_CORS);
     if (rc != 0) { wn_free(&rs); return -1; }
+    if (cross) {
+        char o_fin[160]; wn_url_origin(rs.final_url[0] ? rs.final_url : url, o_fin, sizeof o_fin);
+        if (!web_mismo_origen(o_doc, o_fin) && !web_cors_permite(o_doc, rs.acao, rs.acac, with_cred)) {
+            wlog(1, "bloqueado: fetch/XHR a otro sitio sin permiso del servidor (Access-Control-Allow-Origin)");
+            wn_free(&rs); return -1;
+        }
+    }
     *status = rs.status; *out = rs.body; *outlen = rs.len; rs.body = 0; wu_copy(ctype, rs.ctype, ctmax);
     return 0;
 }

@@ -190,6 +190,30 @@ def is_target_protected(path: Path) -> bool:
     return False
 
 
+# SOMA_392_PARCHES_IA_INICIO: sin confirmacion humana (--sin-aprobar) la IA solo puede cambiar las aplicaciones, la interfaz y el
+# lenguaje. El resto de src/ (core, arch, fs, net, drivers, user, agent...) es el nucleo en ring 0 o los servicios aislados: un parche
+# ahi equivale a darle el sistema entero, y protected.txt es una lista negra (lo que no esta en ella se podia cambiar). Con la
+# confirmacion por defecto todo sigue igual: decide la persona que ve el diff.
+ZONAS_DESATENDIDAS = ("apps/", "ui/", "lang/")
+
+
+def ruta_desatendida(rel: str) -> bool:
+    """1 si un parche de la IA puede tocar src/<rel> sin que nadie lo confirme."""
+    rel = rel.replace("\\", "/").lstrip("/")
+    if rel.startswith("src/"):
+        rel = rel[4:]
+    partes = [x for x in rel.split("/") if x]
+    if not partes or any(x in (".", "..") for x in partes):
+        return False
+    return any(rel.startswith(z) for z in ZONAS_DESATENDIDAS) and len(partes) >= 2
+
+
+def fuera_de_zona(rels) -> list:
+    """Las rutas (relativas a src/) que un parche desatendido no puede tocar."""
+    return [r for r in rels if not ruta_desatendida(r)]
+# SOMA_392_PARCHES_IA_FIN
+
+
 def safe_target(name: str) -> Path | None:
     if "\x00" in name:
         return None
@@ -305,6 +329,15 @@ def handle_mailbox(approve: bool) -> bool | None:
 
     show_diff(changes)
 
+    if not approve:                                     # SOMA_392_PARCHES_IA: modo desatendido, solo apps/, ui/ y lang/
+        fuera = fuera_de_zona([p.resolve().relative_to(SRC_DIR.resolve()).as_posix() for p in changes])
+        if fuera:
+            why = ("modo desatendido: sin confirmacion la IA solo cambia src/apps, src/ui y src/lang; "
+                   "para " + ", ".join(fuera) + " hace falta que una persona lo apruebe (ejecutar.py sin --sin-aprobar)")
+            print(f"[RECHAZADO] {why}")
+            write_result("REJECTED", why)
+            return False
+
     if approve:
         # SOMA_191: sin terminal nadie puede confirmar -> se rechaza (para el modo desatendido existe --sin-aprobar)
         if not sys.stdin.isatty():
@@ -340,6 +373,55 @@ SRCFS_LIMIT_LBA = 16384
 SRCFS_DATA_SECTORS = SRCFS_LIMIT_LBA - (SRCFS_LBA + SRCFS_INDEX_SECTORS)
 # Tablas de datos (no son codigo): si las fuentes no caben, se omiten primero, las mas grandes antes.
 SRCFS_LOW_PRIORITY = ("fonts/", "icons/", "cursors/", "arch/x86_64/sbx_testimg.h")   # PARCHE 138: imagenes de prueba (datos)
+# SOMA_426_SRCFS: los archivos van seguidos, sin rellenar cada uno hasta el final de su sector (con ~800 fuentes se perdian ~200 KiB
+# y la region volvia a estar llena). El byte donde empieza cada uno dentro de su primer sector va en los bits 8..16 de flags: srcfs.c
+# lo sabe leer, y un indice sin esos bits se lee como antes.
+SRCFS_JUNTO = True
+
+
+def _pack_junto(files, stored) -> None:
+    datos_max = SRCFS_DATA_SECTORS * SECTOR
+    need = sum(len(stored[f][1]) for f in files)
+    if need > datos_max:
+        bajos = sorted((f for f in files if f.relative_to(SRC_DIR).as_posix().startswith(SRCFS_LOW_PRIORITY)),
+                       key=lambda f: -len(stored[f][1]))
+        for f in bajos:
+            if need <= datos_max:
+                break
+            files.remove(f)
+            need -= len(stored[f][1])
+            print(f"[SRCFS] sin espacio para todo: se omite {f.relative_to(SRC_DIR).as_posix()}")
+    while need > datos_max and files:                  # ultimo recurso: nunca escribir fuera de la region
+        f = files.pop()
+        need -= len(stored[f][1])
+        print(f"[SRCFS] sin espacio: se omite {f.relative_to(SRC_DIR).as_posix()}")
+    index = bytearray(SRCFS_INDEX_SECTORS * SECTOR)
+    index[0:8] = b"SRCFSv02"
+    index[8:12] = len(files).to_bytes(4, "little")
+    base = (SRCFS_LBA + SRCFS_INDEX_SECTORS) * SECTOR
+    datos = bytearray()
+    total_orig = total_stored = 0
+    for i, p in enumerate(files, 1):
+        data, blob, flags = stored[p]
+        name = str(p.relative_to(SRC_DIR)).replace("\\", "/").encode("utf-8")[:47]
+        pos = base + len(datos)
+        off = i * SRCFS_ENTRY
+        index[off:off + len(name)] = name
+        index[off + 48:off + 52] = (pos // SECTOR).to_bytes(4, "little")
+        index[off + 52:off + 56] = len(data).to_bytes(4, "little")
+        index[off + 56:off + 60] = len(blob).to_bytes(4, "little")
+        index[off + 60:off + 64] = (flags | (pos % SECTOR) << 8).to_bytes(4, "little")
+        datos += blob
+        total_orig += len(data); total_stored += len(blob)
+    datos += b"\0" * (-len(datos) % SECTOR)
+    fin = base // SECTOR + len(datos) // SECTOR
+    with open(HDD, "rb+") as f:
+        f.seek(SRCFS_LBA * SECTOR)
+        f.write(index)
+        f.seek(base)
+        f.write(datos)
+    print(f"[SRCFS] {len(files)} fuentes empaquetadas en LBA {SRCFS_LBA}..{fin - 1} "
+          f"({total_orig // 1024} KiB -> {total_stored // 1024} KiB comprimidas, {(SRCFS_LIMIT_LBA - fin) * SECTOR // 1024} KiB libres, seguidas)")
 
 
 # PARCHE 047: el indice SRCFS solo admite 63 entradas; no empaquetar la otra arquitectura.
@@ -370,6 +452,8 @@ def pack_sources() -> None:
         data = p.read_bytes()
         z = zlib.compress(data, 9)
         stored[p] = (data, z, 1) if len(z) < len(data) else (data, data, 0)
+    if SRCFS_JUNTO:                                    # SOMA_426_SRCFS: seguidos, sin huecos
+        return _pack_junto(files, stored)
 
     def _sectors(f: Path) -> int:
         return (len(stored[f][1]) + SECTOR - 1) // SECTOR
@@ -797,11 +881,37 @@ def t480s_usb_grabar(args) -> int:
     cmd = [sys.executable, str(ROOT / "construyeimagen.py"), "--grabar", "--sin-compilar"]
     if args.disco:
         cmd += ["--disco", args.disco]
+    if getattr(args, "ia_txt", None):                              # SOMA_410_IA_EQUIPO
+        cmd += ["--ia-txt", str(args.ia_txt)]
     if args.formatear:
         cmd.append("--formatear")
     if args.si:
         cmd.append("--si")
     return subprocess.run(cmd, cwd=ROOT).returncode
+
+
+def preparar_ia_pendrive(args) -> Path | None:
+    """SOMA_410_IA_EQUIPO: en el portatil nadie arranca llama-server (en QEMU lo hace este script por SSH y lo para al salir). Se deja
+    el lanzador del servidor en marcha y su clave en IA.TXT del pendrive: SOMA la importa al arrancar (y la borra de alli)."""
+    if getattr(args, "sin_ia", False):
+        return None
+    print("\n" + "=" * 72 + "\nIA DEL PORTATIL (lanzador del servidor de la red local)\n" + "=" * 72)
+    try:
+        import ia_equipo
+        d = ia_equipo.preparar()
+    except Exception as e:                                           # noqa: BLE001
+        print(f"  No se pudo preparar ({e}). El pendrive se graba igual; en SOMA: Ajustes > IA.")
+        return None
+    if not d:
+        print("  El pendrive se graba sin IA.TXT. Cuando lo arregles: python ejecutar.py --preparar-ia (y la clave en Ajustes > IA).")
+        return None
+    dst = BUILD_DIR / "t480s" / "IA.TXT"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(ia_equipo.ia_txt(d["servidor"], d["clave"], d["modelo"]))
+    print(f"  IA.TXT listo: el portatil arrancara con el servidor {d['servidor']} y la clave del lanzador puestos.")
+    return dst
 
 
 def run_t480s_usb(args) -> int:
@@ -815,7 +925,13 @@ def run_t480s_usb(args) -> int:
     if not T480S_EFI.is_file():
         print(f"ERROR: no existe {T480S_EFI.relative_to(ROOT)} (ejecuta sin --sin-compilar).")
         return 1
+    args.ia_txt = preparar_ia_pendrive(args)                        # SOMA_410_IA_EQUIPO
     rc = t480s_usb_grabar(args)
+    if getattr(args, "ia_txt", None):                              # SOMA_410_IA_EQUIPO: la clave no se queda en el Mac
+        try:
+            args.ia_txt.unlink()
+        except OSError:
+            pass
     if rc == 0:
         print("\nEn el portatil: enciende pulsando F12, elige el USB y despues 'SOMA - Lenovo ThinkPad T480s'.")
         print("SOMA_267_DISCOS: tus archivos estan en la unidad USUARIO y los modelos en MODELOS (las dos se ven desde el Mac). Si")
@@ -966,7 +1082,7 @@ def main() -> int:
     ap.add_argument("--aprobar", action="store_true",
                     help="(por defecto desde el parche 191) mostrar el diff y pedir confirmacion antes de aplicar")
     ap.add_argument("--sin-aprobar", dest="sin_aprobar", action="store_true",
-                    help="PELIGROSO: aplicar los parches de la IA sin confirmacion humana (modo desatendido)")
+                    help="PELIGROSO: aplicar los parches de la IA sin confirmacion humana (modo desatendido; desde el 392 solo en src/apps, src/ui y src/lang)")
     ap.add_argument("--max-ciclos", type=int, default=10,
                     help="maximo de ciclos compilar/arrancar (por defecto 10)")
     ap.add_argument("--snapshot", type=str, metavar="NAME",
@@ -985,7 +1101,14 @@ def main() -> int:
                     help="t480s-usb: copiar el BOOTX64.EFI ya compilado, sin volver a compilar")
     llm_server.add_arguments(ap)
     search_proxy.add_arguments(ap)
+    ap.add_argument("--preparar-ia", action="store_true",          # SOMA_410_IA_EQUIPO
+                    help="instala/actualiza el lanzador de IA en el servidor (SSH) y muestra su clave; no arranca SOMA")
+    ap.add_argument("--sin-ia", action="store_true",               # SOMA_410_IA_EQUIPO
+                    help="t480s-usb: no preparar el lanzador del servidor ni poner IA.TXT en el pendrive")
     args = ap.parse_args()
+    if args.preparar_ia:                                           # SOMA_410_IA_EQUIPO
+        import ia_equipo
+        return ia_equipo.main()
 
     SNAPSHOT_DIR = ROOT / "snapshots"
 

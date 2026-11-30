@@ -52,6 +52,10 @@ void fb_damage(int32_t x, int32_t y, int32_t w, int32_t h) { (void)x; (void)y; (
 void fb_fill_circle(int32_t cx, int32_t cy, int32_t r, uint32_t c) { (void)cx; (void)cy; (void)r; (void)c; }   /* SOMA_376: el cursor de la grafica */
 
 #include "../src/apps/calc_app.c"
+/* SOMA_404_GRAFICA_FLUIDA: la grafica se pinta en una imagen aparte (fb_target_begin/end del nucleo) */
+static uint32_t *s404_fb; static int s404_w, s404_h; static int32_t s404_c[4];
+void fb_target_begin(uint32_t *buf, uint32_t w, uint32_t h) { s404_fb = g_fb; s404_w = g_fbw; s404_h = g_fbh; fb_get_clip(&s404_c[0], &s404_c[1], &s404_c[2], &s404_c[3]); g_fb = buf; g_fbw = (int)w; g_fbh = (int)h; fb_set_clip(0, 0, (int32_t)w, (int32_t)h); }
+void fb_target_end(void) { g_fb = s404_fb; g_fbw = s404_w; g_fbh = s404_h; fb_set_clip(s404_c[0], s404_c[1], s404_c[2] - s404_c[0], s404_c[3] - s404_c[1]); }
 
 static int fails, checks;
 #define CK(c, m) do { checks++; if (!(c)) { fails++; printf("FALLO %d: %s\n", __LINE__, m); } } while (0)

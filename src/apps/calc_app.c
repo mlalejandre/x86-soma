@@ -105,6 +105,14 @@ static void lanza(const char *texto)
 /* ---------------------------------------------------------------- SOMA_376_GRAFICAS: las curvas */
 #define GNS 360                                        /* muestras de una grafica del historial */
 #define GMAXF 4
+/* SOMA_404_GRAFICA_FLUIDA: hasta 3 muestras por pixel (sin(x) en [-1000, 1000] son 318 periodos: con 1 muestra cada 2 pixeles
+ * se dibujaba una onda falsa mucho mas lenta). Mientras se arrastra o se hace zoom se muestrea como antes (1 cada 2 pixeles) y al
+ * parar se afina. La rejilla, las etiquetas y las curvas se pintan en una imagen aparte y solo se rehacen si cambia la vista:
+ * mover el raton por encima ya no las vuelve a pintar (eran 13-17 ms en cada movimiento). */
+#define GNS_MAX 4800
+static uint64_t g_gtoque;                               /* la ultima vez que se movio o se hizo zoom (ms) */
+static uint32_t *g_gcache; static int g_gc_w, g_gc_h, g_gc_ns, g_gc_nf; static f64 g_gc_v[4]; static uint32_t g_gc_dat, g_gdat;
+static int graf_ns_obj(int w);
 static const uint32_t GCOL[GMAXF] = { K_ACC, K_ACC2, 0x00F472B6u, 0x0034D399u };
 static f64 Dv(const char *t) { return f64_parse(t, 0); }
 /* el estado del modo Grafica */
@@ -147,7 +155,7 @@ static int muestrea(const char *funs, const char *var, f64 x0, f64 x1, int ns, f
 /* el rango de y que se ve bien: del percentil 3 al 97 de las muestras (los polos no aplastan la curva), con margen; el 0 si esta cerca */
 static void rango_y(const f64 *ys, int n, f64 *y0, f64 *y1)
 {
-    static f64 v[GMAXF * 1600]; int m = 0;
+    static f64 v[GMAXF * GNS_MAX]; int m = 0;                          /* SOMA_404: GNS_MAX (antes 1600) */
     for (int i = 0; i < n && m < (int)(sizeof v / sizeof v[0]); i++) if (f64_is_finite(ys[i])) v[m++] = ys[i];
     if (!m) { *y0 = Dv("-10"); *y1 = Dv("10"); return; }
     /* ordenar (shell sort) */
@@ -243,6 +251,7 @@ int calc_app_tick(void)
     if (!g_init) return 0;
     if (g_estado == 2) { apunta_resultado(); g_estado = 0; ++g_ver; return 1; }
     if (g_modo == 3 && g_gsucio && g_estado == 0) { ++g_ver; return 1; }   /* SOMA_376_GRAFICAS: el motor estaba ocupado al dibujar */
+    if (g_modo == 3 && g_gfun[0] && g_lw > 1 && g_gns && g_gns != graf_ns_obj(g_lw) && g_estado == 0) { ++g_ver; return 1; }   /* SOMA_404: afinar al parar */
     if (g_estado == 1) {
         static uint64_t ult;
         uint64_t t = timer_get_uptime_ms();
@@ -379,6 +388,40 @@ static void pinta_curvas(int x, int y, int w, int h, const f64 *ys, int nf, int 
     /* curvas: tramos entre muestras definidas; se cortan en los saltos (asintotas) */
     for (int f = 0; f < nf; f++) {
         const f64 *v = ys + f * ns;
+        if (ns > w + w / 2) {                                           /* SOMA_404_GRAFICA_FLUIDA: varias muestras por columna */
+            int ok_ant = 0, x_ant = 0, y_ant = 0;
+            for (int c = 0; c < w; c++) {
+                int i0 = (int)(((int64_t)c * ns) / w), i1 = (int)(((int64_t)(c + 1) * ns) / w);
+                if (i1 <= i0) i1 = i0 + 1;
+                if (i1 > ns) i1 = ns;
+                int lo = 0x7FFFFFFF, hi = -0x7FFFFFFF, n = 0, pri = 0, ult = 0, arriba = 0, abajo = 0, corte = 0;
+                for (int i = i0; i < i1; i++) {
+                    if (!f64_is_finite(v[i])) { corte = 1; continue; }
+                    int py = a_px(v[i], y0, y1, y, h, 1);
+                    if (py < y - h) arriba = 1;
+                    if (py > y + 2 * h) abajo = 1;
+                    if (py < y - 4 * h) py = y - 4 * h;
+                    if (py > y + 5 * h) py = y + 5 * h;
+                    if (!n) pri = py;
+                    ult = py; n++;
+                    if (py < lo) lo = py;
+                    if (py > hi) hi = py;
+                }
+                if (!n || (arriba && abajo)) { ok_ant = 0; continue; }     /* sin valores o una asintota dentro de la columna */
+                int px = x + c;
+                if (ok_ant && !corte) {
+                    int salto = (y_ant < y - h && pri > y + 2 * h) || (pri < y - h && y_ant > y + 2 * h);
+                    int fuera = (y_ant < y && pri < y) || (y_ant > y + h && pri > y + h);
+                    if (!salto && !fuera) fb_line_aa(x_ant * 16, y_ant * 16, px * 16, pri * 16, 32, 0xFF000000u | GCOL[f]);
+                }
+                if (hi - lo >= 2) {                                         /* oscila dentro de la columna: la banda que cubre */
+                    int a0 = lo < y ? y : lo, a1 = hi > y + h - 1 ? y + h - 1 : hi;
+                    if (a1 >= a0) rect(px, a0, 1, a1 - a0 + 1, GCOL[f]);
+                }
+                ok_ant = 1; x_ant = px; y_ant = ult;
+            }
+            continue;
+        }
         int px_ant = 0, py_ant = 0, hay = 0;
         for (int i = 0; i < ns; i++) {
             if (!f64_is_finite(v[i])) { hay = 0; continue; }
@@ -408,14 +451,21 @@ static void graf_activa(const struct entrada *e)
 static void graf_muestrea(int ns)
 {
     if (!g_gfun[0] || ns < 2) return;
-    if (ns > 1600) ns = 1600;
-    if (!g_gys) g_gys = (f64 *)kmalloc(sizeof(f64) * 1600 * GMAXF);
+    if (ns > GNS_MAX) ns = GNS_MAX;                                     /* SOMA_404_GRAFICA_FLUIDA (antes 1600) */
+    if (!g_gys) g_gys = (f64 *)kmalloc(sizeof(f64) * GNS_MAX * GMAXF);
     if (!g_gys) return;
     int nf = 0;
     if (muestrea(g_gfun, g_gvar, g_vx0, g_vx1, ns, g_gys, &nf)) return;          /* ocupado: se reintenta en el siguiente tick */
-    g_gnf = nf; g_gns = ns;
+    g_gnf = nf; g_gns = ns; ++g_gdat;                                  /* SOMA_404: datos nuevos (rehacer la imagen) */
     if (g_gsucio == 2) { rango_y(g_gys, nf * ns, &g_vy0, &g_vy1); g_hy0 = g_vy0; g_hy1 = g_vy1; }
     g_gsucio = 0;
+}
+/* SOMA_404_GRAFICA_FLUIDA: las muestras que tocan para un lienzo de w pixeles (pocas mientras se mueve la vista) */
+static int graf_ns_obj(int w)
+{
+    int ns = (g_garr || timer_get_uptime_ms() - g_gtoque < 350u) ? w / 2 : w * 3;
+    if (ns < 2) ns = 2;
+    return ns > GNS_MAX ? GNS_MAX : ns;
 }
 /* zoom alrededor de (fx, fy) en [0,1]: factor > 1 aleja */
 static void graf_zoom(f64 fac, f64 fx, f64 fy)
@@ -426,6 +476,7 @@ static void graf_zoom(f64 fac, f64 fx, f64 fy)
     g_vx0 = f64_sub(cx, f64_mul(fx, nx)); g_vx1 = f64_add(g_vx0, nx);
     g_vy0 = f64_sub(cy, f64_mul(fy, ny)); g_vy1 = f64_add(g_vy0, ny);
     if (!g_gsucio) g_gsucio = 1;
+    g_gtoque = timer_get_uptime_ms();                                    /* SOMA_404_GRAFICA_FLUIDA */
 }
 static void pinta_lienzo(int x, int y, int w, int h)
 {
@@ -441,9 +492,27 @@ static void pinta_lienzo(int x, int y, int w, int h)
         return;
     }
     hit(x, y, w, h, H_LIENZO, 0);                                       /* primero: los botones de encima ganan el clic */
-    int ns = w / 2 > 2 ? w / 2 : 2;
+    int ns = graf_ns_obj(w);                                            /* SOMA_404_GRAFICA_FLUIDA */
     if (g_gsucio || ns != g_gns) graf_muestrea(ns);
-    if (g_gys && g_gns) pinta_curvas(x, y, w, h, g_gys, g_gnf, g_gns, g_vx0, g_vx1, g_vy0, g_vy1, 1);
+    if (g_gys && g_gns) {
+        f64 v[4] = { g_vx0, g_vx1, g_vy0, g_vy1 };
+        int igual = g_gcache && g_gc_w == w && g_gc_h == h && g_gc_ns == g_gns && g_gc_nf == g_gnf && g_gc_dat == g_gdat;
+        for (int k = 0; igual && k < 4; k++) { const uint8_t *a = (const uint8_t *)&v[k], *b = (const uint8_t *)&g_gc_v[k]; for (uint32_t j = 0; j < sizeof v[k]; j++) if (a[j] != b[j]) igual = 0; }
+        if (!igual) {
+            if (!g_gcache || g_gc_w != w || g_gc_h != h) {
+                if (g_gcache) kfree(g_gcache);
+                g_gcache = (uint32_t *)kmalloc((uint32_t)w * (uint32_t)h * 4u); g_gc_w = g_gcache ? w : 0; g_gc_h = g_gcache ? h : 0;
+            }
+            if (g_gcache) {
+                fb_target_begin(g_gcache, (uint32_t)w, (uint32_t)h);
+                pinta_curvas(0, 0, w, h, g_gys, g_gnf, g_gns, g_vx0, g_vx1, g_vy0, g_vy1, 1);
+                fb_target_end();
+                g_gc_ns = g_gns; g_gc_nf = g_gnf; g_gc_dat = g_gdat; for (int k = 0; k < 4; k++) g_gc_v[k] = v[k];
+            }
+        }
+        if (g_gcache) fb_blit(x, y, g_gcache, w, h, w);
+        else pinta_curvas(x, y, w, h, g_gys, g_gnf, g_gns, g_vx0, g_vx1, g_vy0, g_vy1, 1);
+    }
     else rect(x, y, w, h, 0x00070A12u);
     /* leyenda */
     {
@@ -759,6 +828,7 @@ int calc_app_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww
             f64 ddy = f64_div(f64_mul(f64_from_i64(my - g_garr_y), f64_sub(g_vy1, g_vy0)), f64_from_i64(g_lh));
             g_vx0 = f64_sub(g_vx0, ddx); g_vx1 = f64_sub(g_vx1, ddx); g_vy0 = f64_add(g_vy0, ddy); g_vy1 = f64_add(g_vy1, ddy);
             g_garr_x = mx; g_garr_y = my; if (!g_gsucio) g_gsucio = 1; r = 1;
+            g_gtoque = timer_get_uptime_ms();                            /* SOMA_404_GRAFICA_FLUIDA */
         }
         if (wheel && dentro_l && g_gfun[0]) {
             f64 fx = f64_div(f64_from_i64(mx - g_lx), f64_from_i64(g_lw)), fy = f64_sub(F64_ONE, f64_div(f64_from_i64(my - g_ly), f64_from_i64(g_lh)));

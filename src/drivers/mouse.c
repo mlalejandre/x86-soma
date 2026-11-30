@@ -1,3 +1,4 @@
+#include "medidas.h"   /* SOMA_396_RENDIMIENTO */
 #include "mouse.h"
 #include "fb.h"
 #include "io.h"
@@ -519,9 +520,20 @@ int point_in_rect(int32_t px, int32_t py, uint32_t rx, uint32_t ry, uint32_t rw,
 static int g_mouse_speed = 100;
 static int32_t g_mouse_rx, g_mouse_ry;
 int mouse_set_speed(int pct) { if (pct < 25) pct = 25; if (pct > 300) pct = 300; g_mouse_speed = pct; g_mouse_rx = g_mouse_ry = 0; return pct; }
+/* SOMA_405_ENTRADA_ATENTA: hay entrada del raton esperando (la cola de la IRQ 12 en x86_64 o lo inyectado por el USB) */
+int mouse_pendiente(void)
+{
+    if (inj_dirty) return 1;
+#if defined(__x86_64__)
+    if (i8042_aux_pending()) return 1;
+#endif
+    return 0;
+}
+
 int mouse_poll(int32_t *out_dx, int32_t *out_dy, int *out_left_click)
 {
     int r = mouse_poll_raw(out_dx, out_dy, out_left_click);
+    if (r) med_entrada();                            /* SOMA_396_RENDIMIENTO: raton -> pantalla */
     if (r && g_mouse_speed != 100) {
         int32_t ax = *out_dx * g_mouse_speed + g_mouse_rx, ay = *out_dy * g_mouse_speed + g_mouse_ry;
         *out_dx = ax / 100; *out_dy = ay / 100;

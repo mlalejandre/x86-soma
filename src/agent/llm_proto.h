@@ -70,5 +70,29 @@ int  llm_proto_launcher(const struct llm_conf *c, int what, const char *model, c
 int  llm_proto_launcher_status(const char *json, char *state, uint32_t smax, char *model, uint32_t mmax, char *detail, uint32_t dmax);
 /* 1 si la URL base es http(s) hacia este equipo o una red privada (10.x, 172.16-31.x, 192.168.x, 127.x, 169.254.x, localhost, *.local) */
 int  llm_base_is_private(const char *base);
+/* SOMA_410_IA_EQUIPO: la IA en un equipo real (el portatil que arranca del pendrive).
+ * IA.TXT de la particion de arranque del pendrive: lo escribe ejecutar.py al grabarlo (instala el lanzador en el servidor por SSH y
+ * le pide su clave); SOMA lo aplica al arrancar (o al abrir el llavero) y lo deja en blanco. Lineas "campo=valor":
+ *     servidor=http://192.168.1.200:8087     clave-lanzador=...     lanzador=http://...:8086 (opcional)     modelo=... (opcional)
+ * El servidor y la clave se ponen siempre; el modelo solo si no habia uno elegido; el proveedor pasa a "local" solo si el que habia
+ * no se puede usar (sin clave o sin modelo). Devuelve los campos puestos (LLM_S_*), -1 si no trae nada o -2 si un valor no vale
+ * (entonces no cambia nada). */
+#define LLM_S_SERVIDOR  1
+#define LLM_S_CLAVE     2
+#define LLM_S_MODELO    4
+#define LLM_S_LANZADOR  8
+#define LLM_S_PROVEEDOR 16
+int  llm_semilla_aplica(struct llm_conf *c, const char *txt, uint32_t n);
+/* Diagnostico del servidor de la red local: que se sabe (lo prueba llm.c) y el texto para el usuario. */
+struct llm_diag {
+    int ip;                                    /* 1 = SOMA tiene direccion IP */
+    int llama;                                 /* /health del servidor: 200 listo, 503 cargando, otro codigo, 0 = no responde */
+    int lanz;                                  /* /v1/estado del lanzador: 200, 401 (sin clave o mala), 403, 0 = no responde */
+    int con_clave;                             /* el lanzador se probo con la clave puesta */
+    const char *base, *lbase;                  /* direcciones del servidor y del lanzador */
+};
+enum { LLM_D_SIN_RED = 1, LLM_D_LISTO, LLM_D_CARGANDO, LLM_D_APAGADO, LLM_D_FALTA_CLAVE, LLM_D_CLAVE_MALA, LLM_D_RECHAZA,
+       LLM_D_SIN_LANZADOR, LLM_D_NADIE };
+int  llm_diag_texto(const struct llm_diag *d, char *out, uint32_t max);   /* devuelve el LLM_D_* */
 #endif
 extern uint32_t llm_proto_max_tokens;                 /* SOMA_260_LLM_TAM: max_tokens de llm_proto_chat (8192 como antes; lo fija llm.c) */

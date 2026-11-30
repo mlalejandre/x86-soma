@@ -1,3 +1,4 @@
+#include "medidas.h"   /* SOMA_396_RENDIMIENTO */
 #ifdef __x86_64__
 #include "bootfb.h"   /* SOMA_154_T480S */
 #endif
@@ -715,6 +716,9 @@ void fb_present(void)
 {
     if (!fb_mapped) return;
     fb_presents++;
+#ifndef SOMA_WEBSVC
+    med_presente();                                  /* SOMA_396_RENDIMIENTO (no en el proceso del navegador) */
+#endif
     if (!fb_user_exclusive()) tr_present();          /* PARCHE 085: antes que las esquinas y los avisos (esos van opacos) */
     if (!fb_user_exclusive()) fb_cguard_present();   /* SOMA_PARCHE_028_UI: esquinas redondeadas de la ventana activa */
     if (!fb_user_exclusive()) clip_overlay_draw();   /* SOMA_PARCHE_PORTAPAPELES: avisos y panel del portapapeles */

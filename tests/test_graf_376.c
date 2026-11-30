@@ -59,6 +59,10 @@ void fb_damage(int32_t x, int32_t y, int32_t w, int32_t h) { (void)x; (void)y; (
 void fb_fill_circle(int32_t cx, int32_t cy, int32_t r, uint32_t c) { fb_fill_rect_alpha(cx - r, cy - r, 2 * r, 2 * r, 0xFF000000u | c); }
 
 #include "../src/apps/calc_app.c"
+/* SOMA_404_GRAFICA_FLUIDA: la grafica se pinta en una imagen aparte (fb_target_begin/end del nucleo) */
+static uint32_t *s404_fb; static int s404_w, s404_h; static int32_t s404_c[4];
+void fb_target_begin(uint32_t *buf, uint32_t w, uint32_t h) { s404_fb = g_fb; s404_w = g_fbw; s404_h = g_fbh; fb_get_clip(&s404_c[0], &s404_c[1], &s404_c[2], &s404_c[3]); g_fb = buf; g_fbw = (int)w; g_fbh = (int)h; fb_set_clip(0, 0, (int32_t)w, (int32_t)h); }
+void fb_target_end(void) { g_fb = s404_fb; g_fbw = s404_w; g_fbh = s404_h; fb_set_clip(s404_c[0], s404_c[1], s404_c[2] - s404_c[0], s404_c[3] - s404_c[1]); }
 
 static int fails, checks;
 #define CK(c, m) do { checks++; if (!(c)) { fails++; printf("FALLO %d: %s\n", __LINE__, m); } } while (0)
@@ -160,6 +164,32 @@ int main(int argc, char **argv)
     clic(H_BOTON, A_GRAF); tf_set(&g_tf, ""); teclea("g(x)"); calcula(); pinta();
     CK(strstr(g_ganal, "corta el eje X en x = 0 y x = 2") != 0, "g(x) de la sesion");
     CK(cuenta(K_ACC, g_lx, g_ly, g_lx + g_lw, g_ly + g_lh) > 800, "y se dibuja");
+    /* ---- SOMA_404_GRAFICA_FLUIDA: sin(x) en [-1000, 1000] son 318 periodos. Con 1 muestra cada 2 pixeles salia una onda falsa
+     *      (unas 20 ondas limpias); ahora, parada la vista, 3 muestras por pixel y la banda que cubre en cada columna. */
+    clic(H_BOTON, A_GRAF); tf_set(&g_tf, ""); calc_app_pon("grafica(sin(x), x, -1000, 1000)", 1); corre_hilo(); calc_app_tick();
+    g_ms += 1000; pinta(); corre_hilo(); calc_app_tick(); pinta();
+    CK(g_gns >= g_lw * 2, "parada la vista, varias muestras por pixel");
+    {
+        int llenas = 0, cols = 0;
+        for (int x = g_lx + 4; x < g_lx + g_lw - 4; x += 3) {
+            cols++;
+            int n = cuenta(K_ACC, x, g_ly, x + 1, g_ly + g_lh);
+            if (n > g_lh / 3) llenas++;
+        }
+        CK(cols > 50 && llenas * 10 > cols * 8, "sin(x) en [-1000, 1000]: la curva cubre su banda en casi todas las columnas (no una onda falsa)");
+    }
+    {   /* moverse por encima no rehace la imagen de la grafica */
+        uint32_t d = g_gc_dat; pinta(); calc_app_mouse(g_lx + 50, g_ly + 50, 0, 0, (uint32_t)WW, (uint32_t)HH, 0, 0, 0); pinta();
+        calc_app_mouse(g_lx + 80, g_ly + 60, 0, 0, (uint32_t)WW, (uint32_t)HH, 0, 0, 0); pinta();
+        CK(g_gc_dat == d && g_gcache != 0, "mover el raton sobre la grafica usa la imagen guardada");
+    }
+    {   /* mientras se hace zoom, pocas muestras (rapido); al parar, se afina sola */
+        calc_app_mouse(g_lx + g_lw / 2, g_ly + g_lh / 2, 0, 0, (uint32_t)WW, (uint32_t)HH, 1, 0, 0); pinta();
+        CK(g_gns <= g_lw / 2 + 1, "haciendo zoom: 1 muestra cada 2 pixeles");
+        g_ms += 1000; CK(calc_app_tick() == 1, "al parar, el tick pide repintar"); pinta();
+        CK(g_gns >= g_lw * 2, "y se afina");
+    }
+    foto("graf_404_seno_amplio");
     /* ---- 10. limpiar libera las graficas */
     clic(H_BOTON, A_MATE); clic(H_BOTON, A_LIMPIAR); CK(g_nh == 0, "limpiar");
     printf("graficas de la calculadora: %d/%d bien, %d capturas\n", checks - fails, checks, g_shots);

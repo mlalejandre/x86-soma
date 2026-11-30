@@ -156,6 +156,18 @@ int unid_anadir(const char *ruta, const void *datos, uint32_t n, int priv)
     int e = u < 0 ? u : !escribible(u, priv) ? EXFAT_E_RO : exfat_append(&g_vol[u], r, datos, n);
     ulk(); return e;
 }
+int unid_fecha(const char *ruta, uint32_t dos, uint8_t utc, int priv)   /* SOMA_419_MINERO */
+{
+    const char *r; lk(); int u = prep(ruta, &r);
+    int e = u < 0 ? u : !escribible(u, priv) ? EXFAT_E_RO : exfat_fecha(&g_vol[u], r, dos, utc);
+    ulk(); return e;
+}
+int unid_pwrite(const char *ruta, uint64_t off, const void *datos, uint32_t n, int priv)   /* SOMA_416_MINERO */
+{
+    const char *r; lk(); int u = prep(ruta, &r);
+    int e = u < 0 ? u : !escribible(u, priv) ? EXFAT_E_RO : exfat_pwrite(&g_vol[u], r, off, datos, n);
+    ulk(); return e;
+}
 int unid_borrar(const char *ruta, int priv)
 {
     const char *r; lk(); int u = prep(ruta, &r);

@@ -30,6 +30,7 @@ MODELOS_MAX = 16 * GIB
 USUARIO_MIN_GRANDE = 8 * GIB                 # con mas de 24 GiB libres, MODELOS se lleva 16 y USUARIO el resto (al menos 8)
 PARTE_MIN = 512 * MIB                        # MODELOS y USUARIO, como poco 512 MiB cada una
 TIPO_FAT32 = 0x0C
+SISTEMA_EXTRA = {}                           # SOMA_410_IA_EQUIPO: archivos de mas en SISTEMA (IA.TXT, que pone construyeimagen.py --ia-txt)
 TIPO_DATOS = 0xDA                            # "datos sin sistema de archivos": Windows y macOS no la montan ni ofrecen formatearla
 TIPO_EXFAT = 0x07
 IMAGEN_SECT = P1_LBA + SISTEMA_SECT + DATOS_SECT + GIB + GIB      # la imagen del repositorio: 5 GiB + 1 MiB (cabe en 8 GB)
@@ -1316,6 +1317,7 @@ def grabar(dev, efi, leeme=b"", informe_vacio=b"", modelos_equipo=(), formatear=
 
 def _sistema(dev, p, efi, leeme, informe):
     archivos = {"EFI/BOOT/BOOTX64.EFI": efi, "LEEME.TXT": leeme, "INFORME.TXT": informe}
+    archivos.update(SISTEMA_EXTRA)                                      # SOMA_410_IA_EQUIPO
     escribir_regiones(dev, fat32_regiones(p.lba, p.n, "SOMA", archivos, 0x50AA0001))
 
 

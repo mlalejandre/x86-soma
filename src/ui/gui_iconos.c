@@ -5,8 +5,10 @@
 /* SOMA ASYNC MATERIALIZE PATCH v4 */
 /* SOMA ORBITAL CALM PATCH v3 */
 /* SOMA ORBITAL ICONS PATCH v2: iconos como cuerpos en orbita estable. */
-#define HER_DOCK_ITEM_COUNT 30     /* SOMA_373_MATEMATICO: +1, la calculadora; SOMA_368_DOCUMENTOS: +1, el procesador de textos (al final); SOMA_370_SSH: +1, SSH; SOMA_371_VPN: +1, VPN; SOMA_372_MEGADRIVE: +1 */
+#define HER_DOCK_ITEM_COUNT 31     /* SOMA_406_ASISTENTE: +1, el asistente de primeros pasos (al final); antes: SOMA_373_MATEMATICO: +1, la calculadora; SOMA_368_DOCUMENTOS: +1, el procesador de textos (al final); SOMA_370_SSH: +1, SSH; SOMA_371_VPN: +1, VPN; SOMA_372_MEGADRIVE: +1 */
 /* antes: 25 */     /* SOMA_272_AGENDA: +1 (la agenda va al final para no mover las posiciones guardadas); SOMA_295_CORREO: +1 (el correo, tambien al final) */
+#undef  HER_DOCK_ITEM_COUNT
+#define HER_DOCK_ITEM_COUNT 32     /* SOMA_415_MINERO: +1, El Minero (al final) */
 #define HER_ICON_ANIM_MAX   256u
 #define HER_ICON_BOX_SIZE   44
 
@@ -48,6 +50,8 @@ static const struct her_dock_item her_dock_items[HER_DOCK_ITEM_COUNT] = {
     { ICON_VPN,      0x0022C55E,  "VPN",     APP_VPN },             /* SOMA_371_VPN: escudo con candado (al final) */
     { ICON_MEGADRIVE, 0x00E11D48, "CONSOLAS", APP_MEGADRIVE },    /* SOMA_372_MEGADRIVE: un mando (al final) */
     { ICON_CALCULADORA, 0x00FACC15, "CALCULADORA", APP_CALCULADORA }, /* SOMA_373_MATEMATICO: la calculadora (al final) */
+    { ICON_PRIMEROS, 0x0038BDF8,  "ASISTENTE", APP_PRIMEROS },      /* SOMA_406_ASISTENTE: vuelve a abrir los primeros pasos (al final) */
+    { ICON_MINERO,   0x00FB923C,  "MINERO",  APP_MINERO },          /* SOMA_415_MINERO: un pico sobre un disco (al final) */
 };
 
 /* La aparicion se escalona ligeramente para que los iconos escapen uno tras
@@ -121,10 +125,12 @@ static void her_place_window_corner(uint32_t cur_w, uint32_t cur_h, int corner)
  * 0: asistentes, 1: sistema/desarrollo, 2: trabajo,
  * 3: multimedia, 4: captura/red. Posiciones estaticas en el escritorio. */
 static const uint8_t her_group_col[HER_DOCK_ITEM_COUNT] = {
-    0,1,4,2,3,2,0,2,1,3,0,3,2,1,3,4,4,1,4,0,2,1,4,0,3,3,4,1,2,0   /* SOMA_373_MATEMATICO: con los asistentes (columna 0, fila 5); SOMA_372_MEGADRIVE: columna 2, fila 5; SOMA_371_VPN: con el sistema (columna 1, fila 5); SOMA_370_SSH: en la columna de la red (fila 5); SOMA_368_DOCUMENTOS: bajo la hoja de calculo (fila 5); SOMA_359_HOJA_VENTANA: en el unico hueco libre (columna 3, abajo); SOMA_357_CONTACTOS: con los asistentes, bajo el calendario; SOMA_295_CORREO: el correo, con el trabajo; SOMA_331_DISCOS: discos, con el sistema; SOMA_337_NOTICIAS: con la red */
+    0,1,4,2,3,2,0,2,1,3,0,3,2,1,3,4,4,1,4,0,2,1,4,0,3,3,4,1,2,0,1   /* SOMA_406_ASISTENTE: con el sistema (columna 1, fila 6); SOMA_373_MATEMATICO: con los asistentes (columna 0, fila 5); SOMA_372_MEGADRIVE: columna 2, fila 5; SOMA_371_VPN: con el sistema (columna 1, fila 5); SOMA_370_SSH: en la columna de la red (fila 5); SOMA_368_DOCUMENTOS: bajo la hoja de calculo (fila 5); SOMA_359_HOJA_VENTANA: en el unico hueco libre (columna 3, abajo); SOMA_357_CONTACTOS: con los asistentes, bajo el calendario; SOMA_295_CORREO: el correo, con el trabajo; SOMA_331_DISCOS: discos, con el sistema; SOMA_337_NOTICIAS: con la red */
+    ,2   /* SOMA_415_MINERO: con el trabajo (columna 2, fila 6) */
 };
 static const uint8_t her_group_row[HER_DOCK_ITEM_COUNT] = {
-    0,0,2,0,0,1,2,2,1,1,1,2,3,2,3,1,0,3,3,3,4,4,4,4,4,5,5,5,5,5
+    0,0,2,0,0,1,2,2,1,1,1,2,3,2,3,1,0,3,3,3,4,4,4,4,4,5,5,5,5,5,6   /* SOMA_406_ASISTENTE: fila 6 */
+    ,6   /* SOMA_415_MINERO */
 };
 /* SOMA_208_ESCRITORIO: disposicion del usuario. Cada icono guarda su posicion en milesimas de pantalla (+1; 0 = la del grupo) para
  * que sirva a cualquier resolucion. Se guarda en /etc/escritorio.conf. */
@@ -444,6 +450,19 @@ static void her_icon_dist(int icon, int32_t X, int32_t Y, int32_t *dm, int32_t *
         IC_M(ic_seg(X, Y, 47, 53, 47, 19, 22)); IC_M(ic_seg(X, Y, 39, 11, 47, 19, 22)); IC_M(ic_seg(X, Y, 39, 11, 39, 19, 18)); IC_M(ic_seg(X, Y, 39, 19, 47, 19, 18));
         IC_A(ic_seg(X, Y, 23, 23, 34, 23, 24));
         IC_M(ic_seg(X, Y, 23, 31, 41, 31, 14)); IC_M(ic_seg(X, Y, 23, 37, 41, 37, 14)); IC_M(ic_seg(X, Y, 23, 43, 35, 43, 14));
+        break;
+    case ICON_PRIMEROS:                                  /* SOMA_406_ASISTENTE: una lista con tres pasos marcados y una estrella */
+        IC_M(ic_seg(X, Y, 14, 12, 42, 12, 20)); IC_M(ic_seg(X, Y, 42, 12, 42, 26, 20)); IC_M(ic_seg(X, Y, 14, 12, 14, 52, 20)); IC_M(ic_seg(X, Y, 14, 52, 36, 52, 20));
+        IC_A(ic_seg(X, Y, 19, 21, 22, 24, 18)); IC_A(ic_seg(X, Y, 22, 24, 27, 18, 18)); IC_M(ic_seg(X, Y, 30, 21, 37, 21, 14));
+        IC_A(ic_seg(X, Y, 19, 32, 22, 35, 18)); IC_A(ic_seg(X, Y, 22, 35, 27, 29, 18)); IC_M(ic_seg(X, Y, 30, 32, 36, 32, 14));
+        IC_M(ic_circ(X, Y, 22, 44, 3)); IC_M(ic_seg(X, Y, 30, 44, 34, 44, 14));
+        IC_A(ic_seg(X, Y, 46, 32, 46, 56, 20)); IC_A(ic_seg(X, Y, 34, 44, 58, 44, 20)); IC_A(ic_seg(X, Y, 38, 36, 54, 52, 16)); IC_A(ic_seg(X, Y, 54, 36, 38, 52, 16));
+        break;
+    case ICON_MINERO:                                    /* SOMA_415_MINERO: un disco con su luz y un pico encima (la cabeza, en acento) */
+        IC_M(IC_RING(ic_rbox(X, Y, 32, 44, 21, 10, 5), 22));
+        IC_M(ic_seg(X, Y, 18, 44, 34, 44, 14)); IC_A(ic_circ(X, Y, 44, 44, 3));
+        IC_M(ic_seg(X, Y, 20, 32, 42, 12, 22));
+        IC_A(ic_seg(X, Y, 28, 10, 40, 6, 22)); IC_A(ic_seg(X, Y, 40, 6, 52, 14, 22)); IC_A(ic_seg(X, Y, 52, 14, 54, 20, 18));
         break;
     case ICON_CALCULADORA:                               /* SOMA_373_MATEMATICO: cuerpo, pantalla y teclas (la de igual, en acento) */
         IC_M(ic_seg(X, Y, 18, 10, 46, 10, 20)); IC_M(ic_seg(X, Y, 46, 10, 46, 54, 20)); IC_M(ic_seg(X, Y, 46, 54, 18, 54, 20)); IC_M(ic_seg(X, Y, 18, 54, 18, 10, 20));

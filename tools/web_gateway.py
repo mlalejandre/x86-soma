@@ -1081,6 +1081,10 @@ def get_resource(url, method, body, h, want_image):
         extra.append(("Location", urllib.parse.urljoin(url, location)))
     for c in cookies:
         extra.append(("X-Soma-Set-Cookie", c.replace("\r", " ").replace("\n", " ")))
+    for k in ("Access-Control-Allow-Origin", "Access-Control-Allow-Credentials"):   # SOMA_390: el navegador decide si la pagina lo ve
+        v = hdrs.get(k)
+        if v:
+            extra.append((k, v.replace("\r", " ").replace("\n", " ")))
     low = ctype.lower()
     kind = None
     if 200 <= status < 300 and data and (low.startswith("image/") or want_image or low.startswith("application/octet-stream") or not low):
@@ -1356,11 +1360,12 @@ class Handler(BaseHTTPRequestHandler):
             "Accept-Language": self.headers.get("Accept-Language") or "es-ES,es;q=0.9,en;q=0.8",
             "Referer": self.headers.get("X-Soma-Referer"),
             "Cookie": self.headers.get("X-Soma-Cookie"),
+            "Origin": self.headers.get("X-Soma-Origin"),        # SOMA_390_NAVEGADOR_ORIGEN: fetch/XHR a otro origen
         }
         if method == "POST":
             h["Content-Type"] = self.headers.get("Content-Type") or "application/x-www-form-urlencoded"
 
-        key = (url, _akind(accept)) if method == "GET" else None
+        key = (url, _akind(accept)) if method == "GET" and not h.get("Origin") else None   # SOMA_390: CORS depende del Origin
         if key:
             with _lock:
                 ev = _inflight.get(key)

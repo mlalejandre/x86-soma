@@ -56,10 +56,14 @@ static const char *mt_motivo;
 static uint64_t ahora_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000u + (uint64_t)t.tv_nsec / 1000000u; }
 #else
 #include "idt.h"
+#include "thread.h"   /* SOMA_405_HILOS_JUSTOS */
 static uint64_t ahora_ms(void) { return timer_get_uptime_ms(); }
 #endif
 void mt_vigila(void)
 {
+#ifndef WEB_HOST_TEST
+    thread_preempt_point();          /* SOMA_405_HILOS_JUSTOS: un calculo largo (hasta 20 s) cede la CPU cada rodaja de 10 ms */
+#endif
     if (!mt_salto_listo || !mate_limite_ms) return;
     if (ahora_ms() - mt_t0 > mate_limite_ms) {
         mt_motivo = "tiempo";

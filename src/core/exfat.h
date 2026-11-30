@@ -74,6 +74,11 @@ int  exfat_pread(struct exfat_vol *v, const struct exfat_file *f, uint64_t off, 
 int  exfat_write(struct exfat_vol *v, const char *path, const void *data, uint64_t len);
 /* anade al final (lo crea si no existe) */
 int  exfat_append(struct exfat_vol *v, const char *path, const void *data, uint32_t len);
+/* SOMA_416_MINERO: sobrescribe dentro de un archivo que ya existe (off y len multiplos de 512, off + len <= su tamano); no cambia
+ * ni el tamano ni la fecha. Para rellenar los huecos de una imagen de disco cuando se rescatan sectores que fallaron. */
+int  exfat_pwrite(struct exfat_vol *v, const char *path, uint64_t off, const void *data, uint32_t len);
+/* SOMA_419_MINERO: pone la fecha de modificacion (DOS: fecha << 16 | hora) de un archivo o carpeta; utc: 0 = hora local, 0x80 = UTC */
+int  exfat_fecha(struct exfat_vol *v, const char *path, uint32_t dos, uint8_t utc);
 int  exfat_mkdir(struct exfat_vol *v, const char *path);                   /* EXFAT_E_EXIST si ya esta */
 int  exfat_remove(struct exfat_vol *v, const char *path);                  /* archivo, o carpeta vacia */
 int  exfat_rename(struct exfat_vol *v, const char *from, const char *to);  /* tambien mueve de carpeta; el destino no puede existir */

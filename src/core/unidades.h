@@ -47,6 +47,8 @@ int  unid_tam(const char *ruta, uint64_t *tam, int *es_carpeta);
 int  unid_leer(const char *ruta, uint64_t off, void *buf, uint32_t n);
 int  unid_escribir(const char *ruta, const void *datos, uint64_t n, int priv);
 int  unid_anadir(const char *ruta, const void *datos, uint32_t n, int priv);
+int  unid_pwrite(const char *ruta, uint64_t off, const void *datos, uint32_t n, int priv);   /* SOMA_416_MINERO: exfat_pwrite */
+int  unid_fecha(const char *ruta, uint32_t dos, uint8_t utc, int priv);   /* SOMA_419_MINERO: exfat_fecha */
 int  unid_borrar(const char *ruta, int priv);
 int  unid_mkdir(const char *ruta, int priv);
 int  unid_renombrar(const char *de, const char *a, int priv);

@@ -29,6 +29,7 @@ int  llm_json_get(const char *json, const char *key, char *out, uint32_t max);
 struct llm_conf;
 const struct llm_conf *llm_conf_get(void);
 int  llm_conf_save(const struct llm_conf *c);                 /* 0 = guardado */
+void llm_conf_recarga(void);                                  /* SOMA_395_LLAVERO: volver a leer /etc/llm.conf (tras desbloquear) */
 int  llm_list_models(char *out, uint32_t max);                /* modelos del proveedor activo, uno por linea; devuelve cuantos o -1 */
 /* SOMA_196: lanzador del servidor local (tools/soma_lanzador.py en el equipo que aloja llama.cpp) */
 int  llm_launcher_models(char *out, uint32_t max);            /* modelos que puede arrancar, uno por linea; cuantos o -1 */
@@ -73,5 +74,10 @@ const struct llm_tam *llm_tam(void);
 void llm_tam_calcula(struct llm_tam *t);
 int  llm_tam_fija(uint32_t contexto, uint32_t salida);  /* 0 = guardado */
 extern int llm_recortada;                               /* la ultima respuesta no cabia y se recorto (con aviso al final) */
+/* SOMA_410_IA_EQUIPO: por que no se llega al servidor de la red local (texto para el usuario en out; devuelve un LLM_D_*), y la
+ * configuracion que deja ejecutar.py en IA.TXT del pendrive (1 = importada y borrada de alli; 0 = nada que hacer o el llavero aun
+ * cerrado: se reintenta al abrirlo; -1 = error, motivo en llm_last_error) */
+int  llm_diagnostico(char *out, uint32_t max);
+int  llm_semilla_usb(void);
 
 #endif
