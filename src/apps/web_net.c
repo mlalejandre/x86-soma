@@ -8,6 +8,7 @@
 #endif
 #include "dns.h"
 #include "net.h"
+#include "web_cors.h"   /* SOMA_390_NAVEGADOR_ORIGEN */
 #if SOMA_WEB_ASYNC_IMAGES
 #include "mutex.h"
 #include "thread.h"
@@ -527,7 +528,33 @@ void wn_free(struct wn_resp *rs) { if (rs && rs->body) { kfree(rs->body); rs->bo
 static void append_hdr(struct wb *r, const char *k, const char *v) { wb_add(r, k); wb_add(r, ": "); wb_add(r, v); wb_add(r, "\r\n"); }
 
 /* un salto de peticion: devuelve 0 con status/cuerpo/cabeceras de interes */
-struct hop { int status; char location[WN_URL_MAX]; struct wb body; char ctype[96]; int32_t cache_s; };   /* SOMA_353: cache_s */
+/* SOMA_390_NAVEGADOR_ORIGEN: origenes de la red local que se han abierto como pagina (un nombre como nas.lan solo se sabe que es local
+ * al resolverlo). Sus subrecursos de la red local se permiten. */
+#define WN_LOCALES 16
+static char wn_locales[WN_LOCALES][128]; static uint32_t wn_locales_rr;
+static void wn_local_marca(const char *url)
+{
+    char o[160]; wn_url_origin(url, o, sizeof o);
+    if (!o[0] || wu_strlen(o) >= sizeof wn_locales[0]) return;
+    soma151_http_lock();
+    int ya = 0; for (int i = 0; i < WN_LOCALES; i++) if (web_mismo_origen(wn_locales[i], o)) ya = 1;
+    if (!ya) { wu_copy(wn_locales[wn_locales_rr % WN_LOCALES], o, sizeof wn_locales[0]); wn_locales_rr++; }
+    soma151_http_unlock();
+}
+/* 1 si `ref` es una pagina de Internet (http o https, ni de la red local por su nombre ni abierta antes desde la red local) */
+static int wn_ref_publica(const char *ref)
+{
+    char h[130], o[160];
+    if (!ref || !(wu_startsi(ref, "http://") || wu_startsi(ref, "https://"))) return 0;
+    if (!web_url_host(ref, h, sizeof h)) return 0;
+    if (web_host_privado(h)) return 0;
+    wn_url_origin(ref, o, sizeof o);
+    soma151_http_lock();
+    int local = 0; for (int i = 0; i < WN_LOCALES; i++) if (web_mismo_origen(wn_locales[i], o)) local = 1;
+    soma151_http_unlock();
+    return !local;
+}
+struct hop { int status; char location[WN_URL_MAX]; struct wb body; char ctype[96]; int32_t cache_s; char acao[200]; int acac, ip_private; };   /* SOMA_353: cache_s; SOMA_390: CORS y red local */
 int32_t wn_cache_secs(const char *hdrs, uint32_t len, int status)
 {
     int32_t max_age = -1, age = 0; int no_store = 0, cookie = 0, vary = 0;
@@ -581,6 +608,10 @@ static int do_hop(const struct wn_req *rq, const char *url_in, const char *metho
     if (raw_gw_state == 0 && web_now_ms() - raw_gw_t > 20000) raw_gw_state = -1;   /* la pasarela pudo arrancar despues */
     char cookie[900]; wn_cookie_header(url, cookie, sizeof cookie, 0);
     if (rq->extra_headers) cookie[0] = 0;                               /* SOMA_195: las peticiones del LLM no llevan las cookies del navegador */
+    if (rq->no_cookies) cookie[0] = 0;                                  /* SOMA_390: fetch/XHR a otro origen sin credenciales */
+    int priv = !gwcmd && web_host_privado(u.host);                      /* SOMA_390: localhost, 192.168.x.x escritos tal cual... */
+    int ref_pub = !rq->top_level && wn_ref_publica(rq->referer);        /* ...pedido por una pagina de Internet (no es navegacion) */
+    if (priv && ref_pub) return -15;
     uint8_t ip[4]; const char *connect_host = u.host; uint16_t port = (uint16_t)u.port; char path[WN_URL_MAX * 3 + 64];
     int gateway = 0; int legacy = 0; int direct_tls = 0;
     if (gwcmd || wu_streq(u.scheme, "https")) {
@@ -600,6 +631,8 @@ static int do_hop(const struct wn_req *rq, const char *url_in, const char *metho
         if (raw_gw_state == 0) { legacy = 1; port = 8095; if (rq->want_binary) { wu_copy(path, "/fetch?url=", sizeof path); n = wu_strlen(path); wu_copy(path + n, enc, sizeof path - n); } else { wu_copy(path, "/web?q=", sizeof path); n = wu_strlen(path); wu_copy(path + n, url, sizeof path - n); } }
     } else {
         if (!resolve_host(u.host, ip)) { wb_free(&req); return -12; }
+        if (web_ip_privada(ip)) priv = 1;                               /* SOMA_390: ... o un nombre que resuelve a la red local */
+        if (priv && ref_pub) { wb_free(&req); return -15; }
         if (soma151_is_cancelled(rq->cancel)) { wb_free(&req); return -13; }
         wu_copy(path, u.path, sizeof path);
     }
@@ -615,6 +648,7 @@ static int do_hop(const struct wn_req *rq, const char *url_in, const char *metho
     append_hdr(&req, "Accept-Encoding", legacy || rq->stream ? "identity" : "gzip, deflate");
 #endif
     if (rq->referer && *rq->referer) append_hdr(&req, "Referer", rq->referer);
+    if (rq->origin && *rq->origin) append_hdr(&req, gateway && !legacy ? "X-Soma-Origin" : "Origin", rq->origin);   /* SOMA_390 */
     if (rq->extra_headers && !gateway) wb_add(&req, rq->extra_headers);   /* SOMA_195 */
     if (gateway && !legacy) {
         append_hdr(&req, "X-Soma-Method", method);
@@ -643,7 +677,7 @@ static int do_hop(const struct wn_req *rq, const char *url_in, const char *metho
     if (gateway && rc == 0 && !legacy) raw_gw_state = 1;
     if (rc < 0) { wb_free(&raw); return rc; }
     /* analisis de cabeceras */
-    H->status = 0; H->location[0] = 0; H->ctype[0] = 0; int chunked = 0, enc_gz = 0, enc_df = 0, enc_br = 0;
+    H->status = 0; H->location[0] = 0; H->ctype[0] = 0; H->acao[0] = 0; H->acac = 0; H->ip_private = priv; int chunked = 0, enc_gz = 0, enc_df = 0, enc_br = 0;
     const char *p = raw.p; if (raw.len < 12 || !wu_starts(p, "HTTP/1.")) { wb_free(&raw); return -7; }
     const char *sp = p; while (*sp && *sp != ' ') sp++; H->status = wu_atoi(sp);
     const char *he = p + hl;
@@ -652,8 +686,10 @@ static int do_hop(const struct wn_req *rq, const char *url_in, const char *metho
         if (wu_startsi(l, "location:")) { const char *v = l + 9; while (*v == ' ') v++; wu_copyn(H->location, v, (uint32_t)(e - v), sizeof H->location); }
         else if (wu_startsi(l, "content-type:")) { const char *v = l + 13; while (*v == ' ') v++; wu_copyn(H->ctype, v, (uint32_t)(e - v), sizeof H->ctype); }
         else if (wu_startsi(l, "transfer-encoding:")) { if (wu_findi(l, "chunked")) chunked = 1; }
+        else if (wu_startsi(l, "access-control-allow-origin:")) { const char *v = l + 28; while (*v == ' ') v++; wu_copyn(H->acao, v, (uint32_t)(e - v), sizeof H->acao); }   /* SOMA_390 */
+        else if (wu_startsi(l, "access-control-allow-credentials:")) { const char *v = l + 33; while (*v == ' ') v++; H->acac = (e - v) >= 4 && wu_strnieq(v, "true", 4); }
         else if (wu_startsi(l, "content-encoding:")) { char t[40]; wu_copyn(t, l + 17, (uint32_t)(e - l - 17), sizeof t); if (wu_findi(t, "gzip")) enc_gz = 1; else if (wu_findi(t, "deflate")) enc_df = 1; else if (wu_findi(t, "br")) enc_br = 1; }
-        else if (wu_startsi(l, "set-cookie:") || wu_startsi(l, "x-soma-set-cookie:")) { const char *v = l + (l[0] == 'x' || l[0] == 'X' ? 18 : 11); while (*v == ' ') v++; char t[512]; wu_copyn(t, v, (uint32_t)(e - v), sizeof t); wn_cookie_store(url, t); }
+        else if (!rq->no_cookies && (wu_startsi(l, "set-cookie:") || wu_startsi(l, "x-soma-set-cookie:"))) {   /* SOMA_390: sin credenciales tampoco se guardan */ const char *v = l + (l[0] == 'x' || l[0] == 'X' ? 18 : 11); while (*v == ' ') v++; char t[512]; wu_copyn(t, v, (uint32_t)(e - v), sizeof t); wn_cookie_store(url, t); }
         else if (gateway && !legacy && wu_startsi(l, "x-soma-status:")) H->status = wu_atoi(l + 14);
         else if (gateway && !legacy && wu_startsi(l, "x-soma-gateway:")) {
             char t[96]; wu_copyn(t, l + 15, (uint32_t)(e - l - 15), sizeof t);
@@ -695,7 +731,7 @@ static int wn_fetch_impl(const struct wn_req *rq, struct wn_resp *rs)
         struct hop H; memset(&H, 0, sizeof H); int via = 0;
         int rc = do_hop(rq, cur, method, use_body, &H, &via);
         if (rc < 0) {
-            const char *m = rc == -13 ? "cancelada" : rc == -1 ? "no se pudo conectar" : rc == -12 ? "no se pudo resolver el nombre" : rc == -4 ? "tiempo agotado" : rc == -14 ? "no se pudo establecer la conexion segura (TLS)" : rc == -11 ? "protocolo no soportado" : "error de red";
+            const char *m = rc == -13 ? "cancelada" : rc == -1 ? "no se pudo conectar" : rc == -12 ? "no se pudo resolver el nombre" : rc == -4 ? "tiempo agotado" : rc == -14 ? "no se pudo establecer la conexion segura (TLS)" : rc == -11 ? "protocolo no soportado" : rc == -15 ? "bloqueado: una pagina de Internet no puede pedir nada a la red local" : "error de red";   /* SOMA_390 */
             wu_copy(rs->err, m, sizeof rs->err); wu_copy(rs->final_url, cur, sizeof rs->final_url); return rc;
         }
         rs->via_gateway = via;
@@ -705,6 +741,8 @@ static int wn_fetch_impl(const struct wn_req *rq, struct wn_resp *rs)
             wu_copy(cur, nxt, sizeof cur); rs->redirects++; continue;
         }
         rs->status = H.status; wu_copy(rs->final_url, cur, sizeof rs->final_url); wu_copy(rs->ctype, H.ctype, sizeof rs->ctype);
+        wu_copy(rs->acao, H.acao, sizeof rs->acao); rs->acac = H.acac; rs->ip_private = H.ip_private;   /* SOMA_390 */
+        if (rq->top_level && H.ip_private) wn_local_marca(cur);
         const char *cs = wu_findi(H.ctype, "charset="); if (cs) { cs += 8; if (*cs == '"') cs++; uint32_t k = 0; while (cs[k] && cs[k] != ';' && cs[k] != '"' && k + 1 < sizeof rs->charset) { rs->charset[k] = (char)wu_lower(cs[k]); k++; } rs->charset[k] = 0; }
         for (char *q = rs->ctype; *q; q++) if (*q == ';') { *q = 0; break; }
         for (char *q = rs->ctype; *q; q++) *q = (char)wu_lower(*q);

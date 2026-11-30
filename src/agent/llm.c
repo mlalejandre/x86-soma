@@ -42,6 +42,7 @@ static void conf_load(void)
     g_conf_loaded = 1;
 }
 const struct llm_conf *llm_conf_get(void) { conf_load(); return &g_conf; }
+void llm_conf_recarga(void) { g_conf_loaded = 0; }            /* SOMA_395_LLAVERO */
 int llm_conf_save(const struct llm_conf *c)
 {
     static char t[4096];
@@ -994,6 +995,86 @@ int llm_list_models(char *out, uint32_t max)
     __atomic_clear(&g_llm_busy, __ATOMIC_RELEASE);
     return n;
 }
+
+/* ---------------------------------------------------------------- SOMA_410_IA_EQUIPO */
+static int prueba_get(const char *base, const char *ruta, const char *clave)   /* codigo HTTP, 0 = no responde */
+{
+    static struct llm_http h; static struct wn_resp rs;
+    uint32_t k = 0;
+    for (const char *p = base; *p && k + 1 < sizeof h.url; p++) h.url[k++] = *p;
+    for (const char *p = ruta; *p && k + 1 < sizeof h.url; p++) h.url[k++] = *p;
+    h.url[k] = 0; h.method = "GET"; h.headers[0] = 0;
+    if (clave && clave[0]) {
+        uint32_t q = 0; const char *pre = "Authorization: Bearer ";
+        while (*pre && q + 3 < sizeof h.headers) h.headers[q++] = *pre++;
+        while (*clave && q + 3 < sizeof h.headers) h.headers[q++] = *clave++;
+        h.headers[q++] = '\r'; h.headers[q++] = '\n'; h.headers[q] = 0;
+    }
+    int rc = llm_fetch(&h, 0, 0, 5000, &rs);
+    int st = rc == 0 ? rs.status : 0;
+    wn_free_isolated(&rs);
+    for (uint32_t i = 0; i < sizeof h.headers; i++) h.headers[i] = 0;          /* la clave no se queda en memoria */
+    return st;
+}
+int llm_diagnostico(char *out, uint32_t max)
+{
+    static struct llm_conf c; c = *llm_conf_get();
+    static char lb[LLM_BASE_MAX];
+    llm_launcher_base(&c, lb, sizeof lb);
+    struct llm_diag d;
+    d.ip = (net_ip[0] | net_ip[1] | net_ip[2] | net_ip[3]) != 0;
+    d.base = c.base[LLM_LOCAL]; d.lbase = lb; d.con_clave = c.launcher_key[0] != 0; d.llama = 0; d.lanz = 0;
+    if (d.ip) {
+        while (__atomic_test_and_set(&g_llm_busy, __ATOMIC_ACQUIRE)) thread_sleep(5);
+        d.llama = prueba_get(c.base[LLM_LOCAL], "/health", 0);
+        if (d.llama == 404 && prueba_get(c.base[LLM_LOCAL], "/v1/models", 0) == 200) d.llama = 200;   /* Strata no tiene /health */
+        if (d.llama != 200) d.lanz = prueba_get(lb, "/v1/estado", c.launcher_key);
+        __atomic_clear(&g_llm_busy, __ATOMIC_RELEASE);
+    }
+    for (uint32_t i = 0; i < sizeof c.launcher_key; i++) c.launcher_key[i] = 0;
+    return llm_diag_texto(&d, out, max);
+}
+#if defined(__x86_64__)
+#include "usbdisk.h"
+#include "llavero.h"
+int llm_semilla_usb(void)
+{
+    static char t[4100]; static struct llm_conf c;
+    uint32_t tam = 0; const char *why = "";
+    int n = usbdisk_bootfile_read("IA.TXT", 0, t, 4096, &tam, &why);
+    if (n <= 0) return 0;                                                       /* sin pendrive o sin IA.TXT */
+    t[n] = 0;
+    int hay = 0;
+    for (int i = 0; i < n; i++) if (t[i] == '=') { hay = 1; break; }
+    if (!hay) return 0;                                                         /* ya importado (en blanco) */
+    if (llavero_existe() && !llavero_abierto()) return 0;                       /* con contrasena: tras desbloquear (gui_bloqueo.c) */
+    c = *llm_conf_get();
+    int r = llm_semilla_aplica(&c, t, (uint32_t)n);
+    for (uint32_t i = 0; i < sizeof t; i++) t[i] = 0;
+    if (r == -1) return 0;
+    static const char vacio[] = "# IA.TXT: SOMA ya ha importado la configuracion de la IA que ejecutar.py dejo aqui (servidor y clave del\r\n"
+                                "# lanzador) y la ha borrado del pendrive. Se vuelve a escribir cada vez que se graba el pendrive.\r\n";
+    if (r < 0) {
+        set_err("IA.TXT del pendrive: tiene un valor que no vale; no se ha importado", "");
+        kprint("IA: "); kprint(llm_last_error); kprint("\n");
+        (void)usbdisk_bootfile_write("IA.TXT", vacio, sizeof vacio - 1, &why);
+        return -1;
+    }
+    if (llm_conf_save(&c) != 0) { set_err("IA: no se pudo guardar /etc/llm.conf con lo de IA.TXT", ""); kprint(llm_last_error); kprint("\n"); return -1; }
+    for (uint32_t i = 0; i < sizeof c.launcher_key; i++) c.launcher_key[i] = 0;
+    int b = usbdisk_bootfile_write("IA.TXT", vacio, sizeof vacio - 1, &why);
+    kprint("IA: configuracion importada del pendrive (IA.TXT):");
+    if (r & LLM_S_SERVIDOR) { kprint(" servidor "); kprint(llm_conf_get()->base[LLM_LOCAL]); }
+    if (r & LLM_S_CLAVE) kprint(", clave del lanzador");
+    if (r & LLM_S_MODELO) { kprint(", modelo "); kprint(llm_conf_get()->model[LLM_LOCAL]); }
+    if (r & LLM_S_PROVEEDOR) kprint(", proveedor local");
+    kprint(b == 0 ? ". IA.TXT queda en blanco.\n" : ". AVISO: no se pudo dejar IA.TXT en blanco: ");
+    if (b != 0) { kprint(why); kprint("\n"); }
+    return 1;
+}
+#else
+int llm_semilla_usb(void) { return 0; }                                         /* la Raspberry no arranca del pendrive de SOMA */
+#endif
 
 void net_run_llm_test(void)
 {

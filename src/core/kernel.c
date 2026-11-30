@@ -1,3 +1,5 @@
+#include "llavero.h"   /* SOMA_395_LLAVERO */
+#include "primeros_logica.h"   /* SOMA_400_PRIMEROS_PASOS */
 #include "fb.h"
 #include "arch.h"
 #include <stdint.h>
@@ -89,6 +91,7 @@ static void serial_init(void)
 static void llm_selftest_thread(void *arg)
 {
     (void)arg;
+    (void)llm_semilla_usb();       /* SOMA_410_IA_EQUIPO: lo que dejo ejecutar.py en IA.TXT del pendrive (servidor y clave del lanzador) */
     net_run_llm_test();
 }
 
@@ -304,6 +307,15 @@ static void step_disk(void)
 static void step_files(void)
 {
     vfs_init();
+    llavero_init();                 /* SOMA_395_LLAVERO: los archivos del llavero, cifrados hasta el desbloqueo */
+    {   /* SOMA_400_PRIMEROS_PASOS: la distribucion de teclado elegida (/etc/teclado.conf), salvo que GRUB diga otra */
+        char tk[32]; int tn = vfs_read(PP_TECLADO_CONF, tk, sizeof tk - 1);
+        int tes = tn > 0 ? (tk[tn] = 0, pp_teclado_de_conf(tk)) : -1;
+#ifdef __x86_64__
+        if (bootinfo_has_option("soma.teclado=us") || bootinfo_has_option("soma.teclado=es")) tes = -1;
+#endif
+        if (tes >= 0) { keyboard_set_layout(tes); kprint(tes ? "TECLADO: espanol (/etc/teclado.conf)\n" : "TECLADO: EE. UU. (/etc/teclado.conf)\n"); }
+    }
     /* SOMA_269_RAM: "soma.ram=1" (entrada del menu de GRUB): las fuentes pasan a memoria y RamFS solo se guarda al apagar o con `disco sync` */
 #ifdef __x86_64__   /* SOMA_299_CI: la opcion de GRUB solo existe en x86_64 */
     if (bootinfo_has_option("soma.ram=1")) {

@@ -335,9 +335,12 @@ static int cmd_teclado(const char *args, char *out_buf, uint32_t max_out)
     while (args && *args == ' ') args++;
     if (args && args[0] == 'e' && args[1] == 's') keyboard_set_layout(1);
     else if (args && args[0] == 'u' && args[1] == 's') keyboard_set_layout(0);
+    if (args && ((args[0] == 'e' && args[1] == 's') || (args[0] == 'u' && args[1] == 's')))   /* SOMA_400_PRIMEROS_PASOS: se recuerda */
+        (void)vfs_write("/etc/teclado.conf", keyboard_get_layout() ? "es\n" : "us\n", 3);
     i8042_print_info();
     kprint("  Distribucion: "); kprint(keyboard_get_layout() ? "espanola (es)\n" : "la de siempre (us + n y tildes)\n");
     kprint("  Cambiar: teclado es | teclado us   (al arrancar: soma.teclado=es|us en la linea de GRUB)\n");
+    kprint("  Se recuerda en /etc/teclado.conf (SOMA_400); la linea de GRUB manda si la hay.\n");
     soma_str_put(out_buf, max_out, &p, "");
     return 1;
 }
@@ -477,12 +480,14 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
 #if defined(__x86_64__)
     else if (args && args[0] == 'f') {                       /* SOMA_221_RESCATE: escritorio fallo memoria|cuelgue */
         const char *q = args; while (*q && *q != ' ') ++q; while (*q == ' ') ++q;
-        gui_rescue_inject = (*q == 'c') ? 2 : 1;
+        int mont = q[0] == 'm' && q[1] == 'o' && q[2] == 'n';                  /* SOMA_391_RESCATE_SANO: escritorio fallo monticulo */
+        gui_rescue_inject = (*q == 'c') ? 2 : mont ? 3 : 1;
         kprint(*q == 'c' ? "escritorio: la proxima aplicacion que se dibuje entra en un bucle sin fin (se rescata a los 10 s)\n"
-                         : "escritorio: la proxima aplicacion que se dibuje hace un acceso a memoria no valido\n");
+               : mont ? "escritorio: la proxima aplicacion que se dibuje estropea el monticulo y falla (el sistema debe detenerse)\n"
+                      : "escritorio: la proxima aplicacion que se dibuje hace un acceso a memoria no valido\n");
     }
 #endif
-    else kprint("uso: escritorio reiniciar | escritorio prueba [n] | escritorio fallo memoria|cuelgue   (arrastra iconos y gadget con el raton para colocarlos; se guardan en /etc/escritorio.conf)\n");
+    else kprint("uso: escritorio reiniciar | escritorio prueba [n] | escritorio fallo memoria|cuelgue|monticulo   (arrastra iconos y gadget con el raton para colocarlos; se guardan en /etc/escritorio.conf)\n");
     if (out_buf && max_out) out_buf[0] = 0;
     return 1;
 }

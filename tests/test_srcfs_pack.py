@@ -70,6 +70,8 @@ def read_image(hdd: Path, ns):
         lba, size = struct.unpack_from("<II", e, 48)
         csize, flags = struct.unpack_from("<II", e, 56) if v2 else (size, 0)
         raw = d[lba * SECTOR:lba * SECTOR + csize]
+        if flags >> 8 & 511:                    # SOMA_426_SRCFS: empieza a mitad de su sector
+            raw = d[lba * SECTOR + (flags >> 8 & 511):lba * SECTOR + (flags >> 8 & 511) + csize]
         data = zlib.decompress(raw) if flags & 1 else raw
         out[name] = (lba, csize, data)          # PARCHE 140: (lba, bytes guardados en disco, contenido original)
     return out
@@ -171,6 +173,8 @@ def test_fuentes_reales():
     cap = ns["SRCFS_DATA_SECTORS"] * SECTOR
     usado = sum(-(-c // SECTOR) * SECTOR for (_, c, _) in img.values())
     print(f"  srcfs: {usado // 1024} KiB usados de {cap // 1024} KiB (comprimido)")
+    seguidos = sum(c for (_, c, _) in img.values())                     # SOMA_426_SRCFS: lo que de verdad ocupan, uno tras otro
+    print(f"  srcfs: seguidos, sin huecos: {seguidos // 1024} KiB de {cap // 1024} KiB ({(cap - seguidos) // 1024} KiB libres)")
     check(len(img) == len(reales), f"PARCHE 140: con compresion caben TODAS las fuentes, tablas incluidas ({len(img)} de {len(reales)})")
     bad = [n for n, (_, _, data) in img.items() if data != (src / n).read_bytes()]
     check(not bad, f"contenido distinto en {bad[:3]}")

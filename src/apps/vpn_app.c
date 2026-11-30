@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "vpn_app.h"
+#include "llavero.h"
 #include "vpn.h"
 #include "wg_core.h"
 #include "fb.h"
@@ -63,6 +64,7 @@ static void pf_carga(void)
     if (g_pf_listo) return;
     g_pf_listo = 1; g_npf = 0;
     uint32_t n = 0; char *b = vfs_read_alloc(ARCHIVO, &n);
+    if (!b && llavero_existe() && !llavero_abierto()) { g_pf_listo = 0; return; }   /* SOMA_397_CLAVES_RED: se vuelve a leer al desbloquear */
     if (!b) return;
     g_npf = wg_perfiles_lee(b, g_pf, WG_PERF_MAX);
     for (uint32_t i = 0; i < n; i++) ((volatile char *)b)[i] = 0;
@@ -77,8 +79,10 @@ static void pf_guarda(void)
 }
 static int pf_busca(const char *nombre) { pf_carga(); for (int i = 0; i < g_npf; i++) if (iguales_ci(g_pf[i].nombre, nombre)) return i; return -1; }
 /* guarda (o reemplaza el del mismo nombre). -1 si no cabe */
+/* SOMA_397_CLAVES_RED: -2 si el llavero esta cerrado (no se guardaria) */
 static int pf_pon(const char *nombre, const struct wg_conf *c, int sustituye)
 {
+    if (llavero_existe() && !llavero_abierto()) return -2;
     pf_carga();
     int i = sustituye >= 0 ? sustituye : pf_busca(nombre);
     if (i < 0) { if (g_npf >= WG_PERF_MAX) return -1; i = g_npf++; }
@@ -432,6 +436,7 @@ static void guarda(void)
     }
     int i = pf_pon(nombre, &c, g_modo == MO_FORM ? g_editando : -1);
     for (uint32_t k = 0; k < sizeof c; k++) ((volatile uint8_t *)&c)[k] = 0;
+    if (i == -2) { error("Los perfiles est\303\241n en el llavero: desbloquea la sesi\303\263n."); return; }   /* SOMA_397_CLAVES_RED */
     if (i < 0) { error("Hay 16 perfiles: borra alguno."); return; }
     if (g_modo == MO_PEGAR) { tf_set(&g_tf[F_CONF], ""); for (uint32_t k = 0; k < sizeof g_conf_txt; k++) ((volatile char *)g_conf_txt)[k] = 0; }
     g_modo = MO_LISTA; avisa("Perfil guardado.");
@@ -584,6 +589,7 @@ int vpn_cmd(const char *args, char *out, uint32_t max)
         char nombre[48]; if (*nm) cpy(nombre, nm, sizeof nombre); else wg_nombre_de_ruta(ruta, nombre, sizeof nombre);
         int i = pf_pon(nombre, &c, -1);
         for (uint32_t z = 0; z < sizeof c; z++) ((volatile uint8_t *)&c)[z] = 0;
+        if (i == -2) { put(out, max, &p, "Los perfiles est\303\241n en el llavero: desbloquea la sesi\303\263n.\n"); return 1; }   /* SOMA_397_CLAVES_RED */
         if (i < 0) { put(out, max, &p, "Hay 16 perfiles: borra alguno.\n"); return 1; }
         ++g_ver;
         put(out, max, &p, "Perfil guardado: "); put(out, max, &p, nombre); put(out, max, &p, " (vpn conecta "); put(out, max, &p, nombre); put(out, max, &p, ")\n");

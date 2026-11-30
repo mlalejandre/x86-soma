@@ -16,6 +16,7 @@
 #include "idt.h"           /* timer_get_uptime_ms */
 #include "llm.h"           /* SOMA_195: pagina IA */
 #include "llm_proto.h"
+#include "ia_prepara.h"     /* SOMA_412_IA_SSH: Preparar por SSH */
 #include "thread.h"
 #include "mouse.h"          /* SOMA_225_AJUSTES: velocidad del puntero */
 #include "sysicon.h"         /* SOMA_225_AJUSTES: pagina Iconos */
@@ -335,12 +336,43 @@ static void ia_progress(uint32_t secs)                 /* SOMA_196: el modelo es
     g_ia_msg[0] = 0; s_cat(g_ia_msg, "Arrancando ", sizeof g_ia_msg); s_cat(g_ia_msg, g_ia_pick, sizeof g_ia_msg); s_cat(g_ia_msg, ": cargando el modelo en el servidor... ", sizeof g_ia_msg);
     s_num(g_ia_msg, sizeof g_ia_msg, (int)secs); s_cat(g_ia_msg, " s", sizeof g_ia_msg); g_ia_msg_ok = -1; g_ia_ver++;
 }
+/* SOMA_410_IA_EQUIPO: el servidor de la red local no contesta. Se averigua por que (sin red, apagado, lanzador sin instalar, falta la
+ * clave o no es la buena) y, si esta apagado pero el lanzador contesta, se ofrecen sus modelos para arrancar uno (con_lista). */
+static void ia_sin_servidor(int con_lista)
+{
+    static char d[400];
+    int k = llm_diagnostico(d, sizeof d);
+    g_ia_msg[0] = 0;
+    if (k == LLM_D_APAGADO && con_lista) {
+        int n = llm_launcher_models(g_ia_models, sizeof g_ia_models);
+        if (n > 0) {
+            g_ia_nmodels = n; g_ia_first = 0; g_ia_listmode = 1;
+            s_cat(g_ia_msg, "El servidor de IA esta apagado. Pulsa el modelo que quieres arrancar en el (cargarlo tarda un poco).", sizeof g_ia_msg);
+            g_ia_msg_ok = -1;
+            return;
+        }
+    }
+    s_cat(g_ia_msg, d, sizeof g_ia_msg);
+    g_ia_msg_ok = (k == LLM_D_LISTO || k == LLM_D_CARGANDO || k == LLM_D_APAGADO) ? -1 : 0;
+}
 static void ia_worker(void *arg)                       /* la red va en su hilo: el escritorio no se queda parado esperando al modelo */
 {
     (void)arg;
     static char reply[400];
+    if (g_ia_job == 5) {                               /* SOMA_412_IA_SSH: subir e instalar el lanzador por SSH y quedarse con su clave */
+        static char m[300]; int r = ia_prepara_ssh(m, sizeof m);
+        g_ia = *llm_conf_get(); ia_fields_from();
+        g_ia_msg[0] = 0; s_cat(g_ia_msg, m, sizeof g_ia_msg); g_ia_msg_ok = r > 0 ? 1 : 0;
+        if (r == 1) {                                  /* y los modelos que puede arrancar, para elegir uno */
+            int n = llm_launcher_models(g_ia_models, sizeof g_ia_models);
+            if (n > 0) { g_ia_nmodels = n; g_ia_first = 0; g_ia_listmode = 1; }
+        }
+        g_ia_busy = 0; g_ia_ver++;
+        thread_exit();
+    }
     if (g_ia_job == 3) {                               /* SOMA_196: que modelos puede arrancar el lanzador */
         int n = llm_launcher_models(g_ia_models, sizeof g_ia_models);
+        if (n < 0) { ia_sin_servidor(0); g_ia_busy = 0; g_ia_ver++; thread_exit(); }   /* SOMA_410_IA_EQUIPO: por que no */
         g_ia_nmodels = n > 0 ? n : 0; g_ia_first = 0; g_ia_listmode = 1; g_ia_msg[0] = 0;
         if (n < 0) { s_cat(g_ia_msg, llm_last_error, sizeof g_ia_msg); g_ia_msg_ok = 0; }
         else if (!n) { s_cat(g_ia_msg, "El lanzador no encuentra modelos .gguf en el servidor.", sizeof g_ia_msg); g_ia_msg_ok = 0; }
@@ -363,11 +395,16 @@ static void ia_worker(void *arg)                       /* la red va en su hilo: 
         g_ia_msg[0] = 0;
         if (ok) { s_cat(g_ia_msg, "Funciona (", sizeof g_ia_msg); s_num(g_ia_msg, sizeof g_ia_msg, (int)(timer_get_uptime_ms() - t0)); s_cat(g_ia_msg, " ms). El modelo responde: ", sizeof g_ia_msg); s_cat(g_ia_msg, reply, sizeof g_ia_msg); }
         else { s_cat(g_ia_msg, "No funciona. ", sizeof g_ia_msg); s_cat(g_ia_msg, llm_last_error, sizeof g_ia_msg); if (g_ia.prov == LLM_LOCAL) s_cat(g_ia_msg, ". Si esta apagado: Arrancar servidor.", sizeof g_ia_msg); }   /* SOMA_329: el motor local explica que falta en llm_last_error */
+        if (!ok && g_ia.prov == LLM_LOCAL) {                                     /* SOMA_410_IA_EQUIPO: el motivo de verdad */
+            static char d[400]; int k = llm_diagnostico(d, sizeof d);
+            if (k != LLM_D_LISTO) { g_ia_msg[0] = 0; s_cat(g_ia_msg, "No funciona. ", sizeof g_ia_msg); s_cat(g_ia_msg, d, sizeof g_ia_msg); }
+        }
         for (int i = 0; g_ia_msg[i]; i++) if (g_ia_msg[i] == '\n' || g_ia_msg[i] == '\r') g_ia_msg[i] = ' ';
         g_ia_msg_ok = ok;
     } else {
         int n = llm_list_models(g_ia_models, sizeof g_ia_models);
         g_ia_nmodels = n > 0 ? n : 0; g_ia_first = 0; g_ia_msg[0] = 0;
+        if (n < 0 && g_ia.prov == LLM_LOCAL) { ia_sin_servidor(1); g_ia_busy = 0; g_ia_ver++; thread_exit(); }   /* SOMA_410_IA_EQUIPO */
         if (n < 0 && g_ia.prov == LLM_LOCAL) { s_cat(g_ia_msg, "El servidor no responde. Si esta apagado, pulsa Arrancar servidor.", sizeof g_ia_msg); g_ia_msg_ok = 0; }
         else if (n < 0) { s_cat(g_ia_msg, "No se pudo pedir la lista. ", sizeof g_ia_msg); s_cat(g_ia_msg, llm_last_error, sizeof g_ia_msg); g_ia_msg_ok = 0; }
         else if (!n) { s_cat(g_ia_msg, "El servidor no devolvio ningun modelo: escribe el nombre a mano.", sizeof g_ia_msg); g_ia_msg_ok = 0; }
@@ -384,6 +421,7 @@ static void ia_start(int job)
     if (llm_conf_save(&g_ia) != 0) s_cat(g_ia_msg, "(no se pudo guardar /etc/llm.conf: vale hasta reiniciar) ", sizeof g_ia_msg);
     ia_fields_from();
     s_cat(g_ia_msg, job == 1 ? "Guardado. Probando el modelo..." : job == 2 ? "Guardado. Pidiendo la lista de modelos..." : job == 3 ? "Preguntando al lanzador del servidor..." : "Pidiendo al servidor que arranque el modelo...", sizeof g_ia_msg);
+    if (job == 5) { g_ia_msg[0] = 0; s_cat(g_ia_msg, "Entrando por SSH en el servidor para instalar el lanzador...", sizeof g_ia_msg); }   /* SOMA_412_IA_SSH */
     g_ia_job = job; g_ia_busy = 1;
     if (!thread_create("ajustes_ia", ia_worker, 0)) { g_ia_busy = 0; g_ia_msg[0] = 0; s_cat(g_ia_msg, "No se pudo crear el hilo de la prueba", sizeof g_ia_msg); g_ia_msg_ok = 0; }
 }
@@ -601,6 +639,8 @@ static void ia_lay(const struct sl *L, struct ial *A)
     A->list_y = A->c2_y + 36; A->rows = (A->c2_h - 44) / 24; if (A->rows < 0) A->rows = 0;
     A->pg_x = L->cx + L->cw - 20 - 150;
 }
+#define IA_B4_W 170                                    /* SOMA_412_IA_SSH: Preparar por SSH, si cabe en la fila de botones */
+static int ia_b4_cabe(const struct sl *L, const struct ial *A) { return A->b3_x + A->b3_w + 10 + IA_B4_W <= L->cx + L->cw - 20; }
 static const char *ia_model_at(int idx, char *out, int max)
 {
     const char *m = g_ia_models; int k = 0;
@@ -640,9 +680,11 @@ static void render_ia(const struct sl *L)
             if (k == 2) tx(A.eye_x + 4, A.f_y[k], 30, g_ia_show ? "ocultar" : "ver", 11, KC_ACC, 0);
         } else ia_field(A.f_x, A.f_y[k], A.f_w, g_ia_f[k], g_ia_focus == k, g_ia.prov == LLM_SOMA ? (k == 0 ? "no hace falta: corre en este equipo" : "nombre del .gguf (p. ej. lfm2)") : hint[k]);
     }
+    if (A.nf == 4 && !ia_b4_cabe(L, &A)) tx(A.eye_x - 4, A.f_y[3], 30, g_ia_busy && g_ia_job == 5 ? "..." : "por SSH", 11, KC_ACC, 0);   /* SOMA_412_IA_SSH: sin sitio para el boton, junto a Lanzador */
     button(A.b1_x, A.btn_y, A.b1_w, g_ia_busy && g_ia_job == 1 ? "Probando..." : "Guardar y probar", 1);
     button(A.b2_x, A.btn_y, A.b2_w, g_ia_busy && g_ia_job == 2 ? "Pidiendo..." : "Ver modelos", 0);
     if (A.nf == 4) button(A.b3_x, A.btn_y, A.b3_w, g_ia_busy && g_ia_job >= 3 ? "Arrancando..." : "Arrancar servidor", 0);   /* SOMA_196 */
+    if (A.nf == 4 && ia_b4_cabe(L, &A)) button(A.b3_x + A.b3_w + 10, A.btn_y, IA_B4_W, g_ia_busy && g_ia_job == 5 ? "Preparando..." : "Preparar por SSH", 0);   /* SOMA_412_IA_SSH */
     fb_set_clip(L->cx + 20, A.msg_y, L->cw - 40, 40);
     {   /* el mensaje en dos renglones como mucho */
         uint32_t col = g_ia_msg_ok == 1 ? 0x004ADE80 : g_ia_msg_ok == 0 ? 0x00F87171 : KC_DIM;
@@ -688,6 +730,7 @@ static int click_ia(const struct sl *L, int32_t mx, int32_t my)
                                          : "Hace falta la clave de la API de ese proveedor. Lo que preguntes viajara a sus servidores.", sizeof g_ia_msg); g_ia_msg_ok = -1; }
         return 1;
     }
+    if (A.nf == 4 && !ia_b4_cabe(L, &A) && my >= A.f_y[3] && my < A.f_y[3] + 30 && mx >= A.eye_x - 8 && mx < A.f_x + A.f_w) { ia_start(5); return 1; }   /* SOMA_412_IA_SSH */
     for (int k = 0; k < A.nf; k++) if (my >= A.f_y[k] && my < A.f_y[k] + 30 && mx >= A.f_x && mx < A.f_x + A.f_w) {
         if (k == 2 && mx >= A.eye_x) { g_ia_show = !g_ia_show; g_ia_focus = was; return 1; }
         g_ia_focus = k; return 1;
@@ -696,6 +739,7 @@ static int click_ia(const struct sl *L, int32_t mx, int32_t my)
         if (mx >= A.b1_x && mx < A.b1_x + A.b1_w) { ia_start(1); return 1; }
         if (mx >= A.b2_x && mx < A.b2_x + A.b2_w) { g_ia_listmode = 0; ia_start(2); return 1; }
         if (A.nf == 4 && mx >= A.b3_x && mx < A.b3_x + A.b3_w) { ia_start(3); return 1; }     /* SOMA_196 */
+        if (A.nf == 4 && ia_b4_cabe(L, &A) && mx >= A.b3_x + A.b3_w + 10 && mx < A.b3_x + A.b3_w + 10 + IA_B4_W) { ia_start(5); return 1; }   /* SOMA_412_IA_SSH */
     }
     if (g_ia_nmodels > A.rows && my >= A.c2_y + 4 && my < A.c2_y + 34) {
         if (mx >= A.pg_x && mx < A.pg_x + 70) { g_ia_first -= A.rows; if (g_ia_first < 0) g_ia_first = 0; return 1; }

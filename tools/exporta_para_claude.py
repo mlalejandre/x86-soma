@@ -120,6 +120,26 @@ TEMAS = {
                 "las pruebas: make test-rapido (paralelo y con cache) y make test-aarch64"),
     "compilar": (["Makefile", "ejecutar.py", "construyeimagen.py", "Dockerfile", "linker_*.ld", "protected.txt"],
                  "compilacion y arranque"),
+    # SOMA_430_GITHUB: temas de los parches 387 a 429
+    "minero": (["src/core/minero_*.[ch]", "src/core/ntfs.[ch]", "src/core/ntfsw.[ch]", "src/core/ext4.[ch]", "src/core/ext4w.[ch]", "src/core/fat.[ch]",
+                "src/core/exfat.[ch]", "src/core/exfat_upcase.inc", "src/core/unidades.[ch]", "src/apps/minero*.[ch]", "tests/test_minero_*", "tests/prueba_minero_*",
+                "tests/test_ntfs_408.*", "tests/test_ext4_409.*", "tests/test_ext4w_*", "tests/test_ntfsw_428.*", "tests/ntfs_revisa.py",
+                "docs/PARCHE_40[89]_*.md", "docs/PARCHE_41[3-9]_*.md", "docs/PARCHE_42[0-57-9]_*.md"],
+               "El Minero: discos internos (NTFS, ext4, FAT, exFAT), copiar, borrados, firmas, imagenes, clonar y escribir en ext4 y NTFS"),
+    "seguridad": (["src/core/sesion.[ch]", "src/core/llavero.[ch]", "src/ui/gui_bloqueo.c", "src/agent/shell_seguridad.c", "src/agent/agent_lectura.h",
+                   "src/agent/agent_ordenes.h", "src/agent/agent_protegidos.h", "src/core/wifi_politica.h", "src/apps/web_cors.h",
+                   "tests/test_agent_lectura_387.c", "tests/test_wifi_politica_388.c", "tests/test_web_origen_390.c", "tests/test_parches_ia_392.py",
+                   "tests/test_sesion_394.c", "tests/test_llavero_395.c", "tests/test_claves_red_397.c", "tests/test_ordenes_agente_398.c",
+                   "docs/PARCHE_38[7-9]_*.md", "docs/PARCHE_39[0-2457-8]_*.md"],
+                  "seguridad: bloqueo, llavero y lo que un agente no puede leer ni cambiar"),
+    "primeros": (["src/ui/gui_primeros.c", "src/ui/primeros_logica.h", "tests/test_primeros_40*", "docs/PARCHE_40[0-36]_*.md"],
+                 "el asistente de primeros pasos"),
+    "iaservidor": (["tools/soma_lanzador.py", "tools/ia_equipo.py", "src/agent/llm_proto.[ch]", "src/agent/ia_ssh.[ch]", "src/apps/ia_prepara.[ch]",
+                    "src/net/dns_ip.h", "tests/test_ia_equipo_410.*", "tests/test_ia_ssh_412.*", "tests/test_dns_ip_411.c", "docs/PARCHE_41[0-2]_*.md"],
+                   "la IA de un servidor de la red: lanzador, IA.TXT y Preparar por SSH"),
+    "fluidez": (["src/core/medidas.[ch]", "src/ui/gui_fotograma.c", "tests/test_medidas_396.c", "tests/test_soak_393.py",
+                 "docs/PARCHE_39[36]_*.md", "docs/PARCHE_40[4-57]_*.md"],
+                "fluidez del escritorio y la prueba larga"),
 }
 
 

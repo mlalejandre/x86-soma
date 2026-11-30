@@ -29,6 +29,7 @@
 #define SMP_MAX     16
 #define SMP_STACK   (32 * 1024)
 #define SMP_IST     (16 * 1024)
+#define SMP_IST_NMI (16 * 1024)     /* SOMA_389_NUCLEO: IST2 (NMI) e IST3 (#MC) de cada nucleo; la IDT es comun y las pide */
 #define WAKE_VECTOR 0xF0
 #define KICK_VECTOR 0xF1           /* SOMA_244_HILOS: parar un hilo de usuario */
 #define SPIN_BEFORE_HLT 400            /* pausas antes de dormir: dos volcados seguidos no pagan el despertar */
@@ -322,12 +323,15 @@ static int boot_one(int idx, uint32_t apic_id)
 {
     struct slot *s = &g_slot[idx];
     uint8_t *stk = (uint8_t *)kmalloc(SMP_STACK), *ist = (uint8_t *)kmalloc(SMP_IST);
+    uint8_t *ist_nmi = (uint8_t *)kmalloc(SMP_IST_NMI), *ist_mc = (uint8_t *)kmalloc(SMP_IST_NMI);   /* SOMA_389_NUCLEO */
     struct apcpu *pc = (struct apcpu *)kmalloc(sizeof *pc + 16);
-    if (!stk || !ist || !pc) { g_why = "sin memoria para las pilas"; return -1; }
+    if (!stk || !ist || !ist_nmi || !ist_mc || !pc) { g_why = "sin memoria para las pilas"; return -1; }
     pc = (struct apcpu *)(((uintptr_t)pc + 15) & ~(uintptr_t)15);
     for (unsigned i = 0; i < sizeof *pc; i++) ((uint8_t *)pc)[i] = 0;
     for (int i = 0; i < 5; i++) pc->gdt[i] = gdt64[i];
     pc->tss.ist[0] = (uint64_t)(uintptr_t)(ist + SMP_IST) & ~15ULL;
+    pc->tss.ist[1] = (uint64_t)(uintptr_t)(ist_nmi + SMP_IST_NMI) & ~15ULL;   /* SOMA_389_NUCLEO: sin ellas, una NMI aqui saltaria a la pila 0 */
+    pc->tss.ist[2] = (uint64_t)(uintptr_t)(ist_mc + SMP_IST_NMI) & ~15ULL;
     pc->tss.iomap = (uint16_t)sizeof pc->tss;
     uint64_t base = (uint64_t)(uintptr_t)&pc->tss, limit = sizeof pc->tss - 1;
     pc->gdt[5] = (limit & 0xFFFFULL) | ((base & 0xFFFFFFULL) << 16) | (0x89ULL << 40) | (((limit >> 16) & 0x0FULL) << 48) | (((base >> 24) & 0xFFULL) << 56);

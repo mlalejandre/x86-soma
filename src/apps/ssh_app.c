@@ -18,6 +18,7 @@
 #include "tcp.h"
 #include "net.h"
 #include "rng.h"
+#include "llavero.h"
 
 extern int keyboard_ctrl_held(void);
 extern int keyboard_shift_held(void);
@@ -143,6 +144,7 @@ static void clave_asegura(void)
     }
     if (b) { for (uint32_t i = 0; i < n; i++) ((volatile char *)b)[i] = 0; kfree(b); }
     if (g_hay_semilla) return;
+    if (llavero_existe() && !llavero_abierto()) return;             /* SOMA_397_CLAVES_RED: esta en el llavero cerrado: no inventar otra */
     rng_bytes(g_semilla, 32);
     char h[65]; static const char X[] = "0123456789abcdef";
     for (int i = 0; i < 32; i++) { h[2 * i] = X[g_semilla[i] >> 4]; h[2 * i + 1] = X[g_semilla[i] & 15]; }
@@ -153,6 +155,7 @@ static void clave_asegura(void)
 static void clave_publica(char *o, uint32_t cap)
 {
     clave_asegura();
+    if (!g_hay_semilla) { cpy(o, "(la clave de SOMA esta en el llavero: desbloquea la sesion)", (int)cap); return; }   /* SOMA_397_CLAVES_RED */
     uint8_t pub[32]; ed25519_publica(g_semilla, pub);
     ssh_linea_publica(pub, "soma@SOMA", o, cap);
 }
@@ -262,6 +265,7 @@ static void conecta(const char *host, uint16_t puerto, const char *usuario, cons
     vt_reinicia(&g_vt);
     g_instalar = instalar; g_terminada = 0; g_salida = -1; g_salida_n = 0; g_salida_txt[0] = 0; g_err[0] = 0; g_banner[0] = 0; g_huella[0] = 0;
     char exec[600]; exec[0] = 0;
+    if (instalar && !g_hay_semilla) { error("La clave de SOMA est\303\241 en el llavero: desbloquea la sesi\303\263n."); return; }   /* SOMA_397_CLAVES_RED */
     if (instalar) {
         char pub[160]; clave_publica(pub, sizeof pub);
         cpy(exec, "umask 077; mkdir -p ~/.ssh && touch ~/.ssh/authorized_keys && (grep -qxF '", sizeof exec); cat(exec, pub, sizeof exec);
@@ -821,6 +825,45 @@ static int ejecuta(const char *host, uint16_t puerto, const char *usuario, const
     if (*p > ini && out[*p - 1] != '\n') put(out, max, p, "\n");
     char s[48]; s[0] = 0; cat(s, "(c\303\263digo de salida ", sizeof s); num(s, sizeof s, salida); cat(s, ")\n", sizeof s);
     put(out, max, p, s);
+    return 0;
+}
+/* SOMA_412_IA_SSH: una orden en el equipo guardado que tiene esa direccion, con la clave de SOMA y mandandole n bytes por su entrada
+ * (la orden los lee con head -c n). Lo que contesta va a out. Ver ssh_app.h (SSH_OD_*). */
+int ssh_orden_datos(const char *host, const char *orden, const void *datos, uint32_t n, char *out, uint32_t max, char *usuario, uint32_t ucap)
+{
+    uint32_t p = 0; out[0] = 0; if (usuario && ucap) usuario[0] = 0;
+    eq_carga();
+    int i = -1;
+    for (int k = 0; k < g_neq; k++) if (iguales_ci(g_eq[k].host, host)) { i = k; break; }
+    if (i < 0) return SSH_OD_SIN_EQUIPO;
+    struct equipo e = g_eq[i];
+    if (usuario) cpy(usuario, e.usuario, (int)ucap);
+    char hu[64];
+    if (!conocido(e.host, e.puerto, hu)) return SSH_OD_HUELLA;
+    clave_asegura();
+    if (!g_hay_semilla) return SSH_OD_LLAVERO;
+    struct ssht_param pr = { e.host, e.puerto, e.usuario, "", g_semilla, hu, orden, 0, 0 };
+    char err[200]; struct ssht *t = ssht_abre(&pr, err, sizeof err);
+    if (!t) { put(out, max, &p, err); return SSH_OD_ERROR; }
+    const uint8_t *d = datos; uint32_t enviado = 0;
+    uint64_t t0 = timer_get_uptime_ms(); int es = 0; static char b[4096];
+    for (;;) {
+        es = ssht_estado(t);
+        if (es == SSHT_E_LISTO && enviado < n) {
+            int k = ssht_envia(t, d + enviado, n - enviado);
+            if (k > 0) enviado += (uint32_t)k;
+        }
+        int r = ssht_recibe(t, b, sizeof b - 1);
+        if (r > 0) { for (int j = 0; j < r; j++) if (p + 2 < max) { char c = b[j]; out[p++] = (uint8_t)c < 32 && c != '\n' ? ' ' : c; } out[p] = 0; continue; }
+        if (es == SSHT_E_CERRADO || es == SSHT_E_ERROR || es == SSHT_E_HUELLA || es == SSHT_E_CLAVE) break;
+        if (timer_get_uptime_ms() - t0 > 90000) { put(out, max, &p, "\n(tarda mas de minuto y medio: se corta)"); es = SSHT_E_ERROR; break; }
+        thread_sleep(5);
+    }
+    char er[160]; ssht_info(t, 0, 0, 0, er, 0);
+    ssht_cierra(t);
+    if (es == SSHT_E_CLAVE) return SSH_OD_CLAVE;
+    if (es == SSHT_E_HUELLA) return SSH_OD_HUELLA;
+    if (es == SSHT_E_ERROR) { if (!p) put(out, max, &p, er[0] ? er : "fall\303\263 la conexi\303\263n"); return SSH_OD_ERROR; }
     return 0;
 }
 int ssh_cmd(const char *args, char *out, uint32_t max)

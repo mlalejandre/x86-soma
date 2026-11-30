@@ -25,9 +25,9 @@ int g_jsco_off = 1;                                         /* con ASan las pila
 extern int g_ju16_off, g_jbin_off, g_jstream_off;
 static void jlog(void *ud, int level, const char *msg) { (void)ud; (void)level; (void)msg; }
 static void dirty(void *ud, int v) { (void)ud; (void)v; }
-static int h_fetch(void *ud, const char *m, const char *url, const char *body, uint32_t blen, const char *rct, int *status, char **out, uint32_t *outlen, char *ctype, uint32_t ctmax)
+static int h_fetch(void *ud, const char *m, const char *url, const char *body, uint32_t blen, const char *rct, int with_cred, int *status, char **out, uint32_t *outlen, char *ctype, uint32_t ctmax)
 {
-    (void)ud; (void)m; (void)url; (void)body; (void)blen; (void)rct;
+    (void)ud; (void)m; (void)url; (void)body; (void)blen; (void)rct; (void)with_cred;
     static const char R[] = "{\"a\":[1,2,3],\"b\":\"x\"}";
     char *o = (char *)kmalloc(sizeof R); if (!o) return -1;
     memcpy(o, R, sizeof R); *out = o; *outlen = sizeof R - 1; *status = 200; if (ctmax > 17) strcpy(ctype, "application/json");

@@ -1,6 +1,7 @@
 /* shell_seguridad.c: modelo de lenguaje (llm-config), navegador aislado, membench, red de los agentes, rng, memprot y criptografia WPA.
  * SOMA_233_SHELL_PARTIDO: NO se compila por separado. Lo incluye src/agent/shell.c en su sitio (una sola unidad de
  * compilacion: usa las funciones auxiliares y la tabla de ordenes de shell.c, y el nucleo compilado sale identico). */
+#include "ia_prepara.h"                /* SOMA_412_IA_SSH: llm-config preparar */
 /* SOMA_195: "llm-config" - con que modelo de lenguaje habla SOMA (solo el usuario: no es una orden de agente) */
 static char llmcfg_models[4096]; static int llmcfg_nmodels;
 static void llmcfg_show(const struct llm_conf *c)
@@ -26,6 +27,21 @@ static int cmd_llm_config(const char *args, char *out_buf, uint32_t max_out)
     while (*args == ' ') args++;
     const char *field = shell_starts_with(args, "servidor") ? "servidor" : shell_starts_with(args, "modelos") ? 0 : shell_starts_with(args, "modelo") ? "modelo" : shell_starts_with(args, "clave") ? "clave" : 0;
     if (!*args) { llmcfg_show(&c); return 1; }
+    if (shell_starts_with(args, "diagnostico")) {                                /* SOMA_410_IA_EQUIPO: por que no se llega al servidor */
+        static char d[400]; int k = llm_diagnostico(d, sizeof d);
+        kprint("llm-config diagnostico ("); kprint_dec((uint32_t)k); kprint("): "); kprint(d); kprint("\n"); return 1;
+    }
+    if (shell_starts_with(args, "preparar")) {                                   /* SOMA_412_IA_SSH: el lanzador al servidor, por SSH */
+        static char m[300]; int r = ia_prepara_ssh(m, sizeof m);
+        kprint("llm-config preparar ("); kprint(r == 1 ? "listo" : r == 2 ? "instalado, aun no responde" : "no se pudo"); kprint("): "); kprint(m); kprint("\n");
+        return 1;
+    }
+    if (shell_starts_with(args, "semilla")) {                                    /* SOMA_410_IA_EQUIPO: importar IA.TXT del pendrive ahora */
+        int r = llm_semilla_usb();
+        kprint(r > 0 ? "llm-config: IA.TXT importado\n" : r == 0 ? "llm-config: IA.TXT no trae nada que importar (o el llavero esta cerrado)\n" : llm_last_error);
+        if (r < 0) kprint("\n");
+        return 1;
+    }
     if (shell_starts_with(args, "lanzador")) {                                   /* SOMA_196: lanzador del servidor local */
         const char *a = args + 8; while (*a == ' ') a++;
         const char *lf = shell_starts_with(a, "clave") ? "clave-lanzador" : shell_starts_with(a, "servidor") ? "lanzador" : 0;
@@ -303,6 +319,80 @@ static int cmd_memprot(const char *args, char *out_buf, uint32_t max_out)
 #endif
 
 static void hexline(const uint8_t *b, int n) { static const char *h = "0123456789abcdef"; char t[3] = { 0, 0, 0 }; for (int i = 0; i < n; i++) { t[0] = h[b[i] >> 4]; t[1] = h[b[i] & 15]; kprint(t); } kprint("\n"); }
+/* SOMA_394_BLOQUEO: orden bloqueo. La contrasena nunca se escribe aqui (ni queda en el historial): se pide en la pantalla de
+ * bloqueo, con puntos. Solo una persona (CMD_F_NORMAL: un agente no puede usarla). */
+static int blq_palabra(const char *a, const char *w) { while (*w && *a == *w) { a++; w++; } return !*w && (!*a || *a == ' '); }
+static int cmd_bloqueo(const char *args, char *out_buf, uint32_t max_out)
+{
+    (void)max_out;
+    if (out_buf) out_buf[0] = 0;
+    while (args && *args == ' ') args++;
+    const char *a = args ? args : "";
+    int hay = gui_bloqueo_hay_clave(), vivo = gui_bloqueo_escritorio_vivo();
+    if (blq_palabra(a, "estado")) {
+        kprint("Contrase\303\261a de la sesi\303\263n: "); kprint(hay ? "puesta" : "sin poner");
+        kprint(" | bloqueo sin actividad: ");
+        if (!gui_bloqueo_minutos()) kprint("nunca"); else { kprint_dec(gui_bloqueo_minutos()); kprint(" min"); }
+        kprint(hay ? "\n" : " (sin contrase\303\261a no se bloquea)\n");
+        return 1;
+    }
+    if (blq_palabra(a, "minutos")) {
+        const char *q = a + 7; while (*q == ' ') q++;
+        uint32_t v = 0; int d = 0; while (*q >= '0' && *q <= '9' && d < 5) { v = v * 10u + (uint32_t)(*q - '0'); q++; d++; }
+        if (!d || *q) { kprint("uso: bloqueo minutos <N>   (0 = no bloquear por inactividad; hasta 1440)\n"); return 1; }
+        if (v > 1440u) v = 1440u;
+        char c[32] = "minutos="; int p = 8; char t[8]; int n = 0; do { t[n++] = (char)('0' + v % 10u); v /= 10u; } while (v);
+        while (n) c[p++] = t[--n];
+        c[p++] = '\n'; c[p] = 0;
+        vfs_write(SESION_AJUSTES, c, (uint32_t)p);
+        gui_bloqueo_recarga = 1;
+        c[p - 1] = 0;
+        kprint("Bloqueo sin actividad: "); kprint(str_eq(c + 8, "0") ? "nunca\n" : c + 8); if (!str_eq(c + 8, "0")) kprint(" min\n");
+        return 1;
+    }
+    if (!vivo) { kprint("bloqueo: el escritorio no est\303\241 en marcha\n"); return 1; }
+    if (blq_palabra(a, "contrasena") || blq_palabra(a, "contrase\303\261a")) {
+        gui_bloqueo_req = GUI_BLQ_PONER;
+        kprint(hay ? "Cambia la contrase\303\261a en la pantalla (primero la actual).\n"
+                   : "Escribe la nueva contrase\303\261a en la pantalla (dos veces).\n");
+        return 1;
+    }
+    if (blq_palabra(a, "quitar")) {
+        if (!hay) { kprint("No hay contrase\303\261a puesta.\n"); return 1; }
+        gui_bloqueo_req = GUI_BLQ_QUITAR;
+        kprint("Escribe la contrase\303\261a actual en la pantalla para quitarla.\n");
+        return 1;
+    }
+    if (*a) { kprint("uso: bloqueo | bloqueo contrasena | bloqueo quitar | bloqueo minutos <N> | bloqueo estado\n"); return 1; }
+    if (!hay) { kprint("A\303\272n no hay contrase\303\261a: p\303\263nla con 'bloqueo contrasena'.\n"); return 1; }
+    gui_bloqueo_req = GUI_BLQ_BLOQUEAR;
+    kprint("Pantalla bloqueada.\n");
+    return 1;
+}
+
+/* SOMA_400_PRIMEROS_PASOS: abre el asistente de primeros pasos en el escritorio */
+static int cmd_primeros_pasos(const char *args, char *out_buf, uint32_t max_out)
+{
+    (void)args;
+    if (out_buf && max_out) out_buf[0] = 0;
+    if (!gui_bloqueo_escritorio_vivo()) { kprint("primeros_pasos: el escritorio no est\303\241 en marcha\n"); return 1; }
+    gui_pp_req = 1;
+    kprint("Abriendo los primeros pasos en la pantalla.\n");
+    return 1;
+}
+
+/* SOMA_396_RENDIMIENTO: fluidez del escritorio (medidas.h) */
+static int cmd_rendimiento(const char *args, char *out_buf, uint32_t max_out)
+{
+    while (args && *args == ' ') args++;
+    if (args && args[0] == 'r') { med_reinicia(); kprint("rendimiento: medidas a cero\n"); if (out_buf && max_out) out_buf[0] = 0; return 1; }
+    static char t[640];
+    med_informe(t, sizeof t);
+    kprint(t);
+    if (out_buf && max_out) { uint32_t i = 0; while (t[i] && i + 1u < max_out) { out_buf[i] = t[i]; i++; } out_buf[i] = 0; }
+    return 1;
+}
+
 static int cmd_wpa(const char *args, char *out_buf, uint32_t max_out)
 {
     (void)max_out;

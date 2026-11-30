@@ -11,6 +11,8 @@
 void *hj_alloc(uint32_t n) { return malloc(n ? n : 1); }
 void *kmalloc(size_t n) { return malloc(n ? n : 1); }
 void kfree(void *p) { free(p); }
+int llavero_existe(void) { return 0; }            /* SOMA_400_PRIMEROS_PASOS: el 397 llama al llavero (aqui no hay) */
+int llavero_abierto(void) { return 0; }
 uint64_t web_now_ms(void) { return 0; }
 void web_yield(void) { }
 uint32_t web_stack_left(void) { return 1 << 20; }

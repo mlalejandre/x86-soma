@@ -86,6 +86,11 @@ struct tss_entry {
 extern uint64_t gdt64[];
 static struct tss_entry kernel_tss __attribute__((aligned(16)));
 static uint8_t ist1_emergency_stack[16384] __attribute__((aligned(16)));
+/* SOMA_389_NUCLEO: NMI y #MC con pila propia (IST2 e IST3). Pueden llegar en CUALQUIER instruccion, tambien en las tres primeras
+ * de usermode_syscall_entry, cuando RSP todavia es el que puso el programa de usuario: sin IST la CPU apilaria el marco de la
+ * interrupcion ahi (una direccion elegida por el proceso, tambien una del nucleo). Linux hace lo mismo (NMI, #MC, #DB y #DF en IST). */
+static uint8_t ist2_nmi_stack[16384] __attribute__((aligned(16)));
+static uint8_t ist3_mc_stack[16384] __attribute__((aligned(16)));
 
 void tss_init(void)
 {
@@ -94,6 +99,8 @@ void tss_init(void)
     }
     uint64_t ist1_top = (uint64_t)&ist1_emergency_stack[sizeof(ist1_emergency_stack)];
     kernel_tss.ist1 = ist1_top;
+    kernel_tss.ist2 = (uint64_t)&ist2_nmi_stack[sizeof(ist2_nmi_stack)];   /* SOMA_389_NUCLEO */
+    kernel_tss.ist3 = (uint64_t)&ist3_mc_stack[sizeof(ist3_mc_stack)];
     kernel_tss.iomap_base = sizeof(kernel_tss);
 
     uint64_t base = (uint64_t)&kernel_tss;
@@ -108,7 +115,7 @@ void tss_init(void)
     gdt64[6] = (base >> 32) & 0xFFFFFFFFULL;
 
     __asm__ volatile ("ltr %0" : : "r"((uint16_t)0x28));
-    kprint("TSS: 64-bit activo con IST1 de emergencia (16 KiB en selector 0x28)\n");
+    kprint("TSS: 64-bit activo con IST1 de emergencia (16 KiB en selector 0x28), IST2 para NMI e IST3 para #MC\n");
 }
 
 /* SOMA_PARCHE_014_RING3: pila a la que salta la CPU al entrar desde ring 3 (interrupciones) */
@@ -253,6 +260,7 @@ static void irq_dispatch(struct trap_frame *tf)
     irq_vec_count[tf->vector & 47]++;
     if (tf->vector == 32) {
         timer_ticks++;
+        if (timer_ticks % SCHED_SLICE_MS == 0) sched_need_resched = 1;   /* SOMA_405_HILOS_JUSTOS: como en aarch64 (gic.c); en x86_64 faltaba */
         outb(0x20, 0x20);
         apic_eoi();                                                /* PARCHE 039: no hace nada si la IRQ viene del PIC */
         watchdog_tick(timer_ticks, tf->rip, tf->rbp, tf->rsp);   /* SOMA_PARCHE_008_PANIC */
@@ -404,12 +412,14 @@ void idt_init(void)
     /* Blindaje anti-Triple Fault: #DF (8) y #PF (14) conmutan a pila IST1 */
     idt_set_gate_ist(8,  (uint64_t)isr_stub_table[8],  0x08, 0x8E, 1);
     idt_set_gate_ist(14, (uint64_t)isr_stub_table[14], 0x08, 0x8E, 1);
+    idt_set_gate_ist(2,  (uint64_t)isr_stub_table[2],  0x08, 0x8E, 2);   /* SOMA_389_NUCLEO: NMI (smp.c da la suya a cada nucleo) */
+    idt_set_gate_ist(18, (uint64_t)isr_stub_table[18], 0x08, 0x8E, 3);   /* SOMA_389_NUCLEO: #MC */
 
     idtr_desc.limit = (uint16_t)(sizeof(idt) - 1);
     idtr_desc.base  = (uint64_t)&idt;
 
     __asm__ volatile ("lidt %0" : : "m"(idtr_desc));
-    kprint("IDT: 32 excepciones + 16 IRQ del PIC registradas (IST1 activo en #DF/#PF)\n");
+    kprint("IDT: 32 excepciones + 16 IRQ del PIC registradas (IST1 en #DF/#PF, IST2 en NMI, IST3 en #MC)\n");
     /* PARCHE 108: autoprueba. Un 'int' de software a los vectores 39 y 47 recorre la misma ruta que una IRQ espuria del 8259 (ISR sin
      * bit activo): debe absorberse sin panico y quedar contada. Antes de este parche habria acabado en #NP (puerta ausente). */
     uint64_t antes = irq_spurious_count;

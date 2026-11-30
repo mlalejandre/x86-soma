@@ -65,6 +65,8 @@ int usermode_avx2_ok(void) { return 1; }
 enum { APP_DESKTOP = 0, APP_NOTAS = 3 };
 static int current_app, agent_global_focus = 1;
 static int her_voz_shown_kind;
+volatile int gui_bloqueo_activo;            /* SOMA_394_BLOQUEO: el escritorio no esta bloqueado en esta prueba */
+volatile int gui_pp_activo;                 /* SOMA_406_ASISTENTE: ni el asistente abierto */
 #define SOMA_SYSTEM_BAR_H 44u
 #include "../src/ui/gui_ayuda.c"
 

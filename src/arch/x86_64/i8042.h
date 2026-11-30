@@ -10,6 +10,7 @@ void i8042_irq(int irq);                            /* desde idt.c: IRQ 1 o 12 *
 void i8042_tick(uint64_t ticks);                    /* desde el reloj (1 kHz): respaldo cada 2 ms */                           /* IRQ 1, IRQ 12 y respaldo desde el reloj: vacia el buffer del controlador */
 int  i8042_aux_get(uint8_t *b, uint64_t *t_ms);     /* siguiente byte del raton/trackpad (1) o nada (0) */
 int  i8042_aux_present(void);
+int  i8042_aux_pending(void);                       /* SOMA_405_ENTRADA_ATENTA: 1 si hay bytes del raton sin leer (no los saca) */
 int  i8042_touchpad(void);                          /* 1 si el puerto auxiliar es un trackpad Synaptics */
 int  i8042_aux_wheel(void);                         /* 1 si el raton envia paquetes IntelliMouse (rueda, 4 bytes) */
 void i8042_aux_stream(int on);                      /* activa/para el envio de movimientos (GUI) */

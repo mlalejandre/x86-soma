@@ -1959,6 +1959,7 @@ static void agent_run_core(const char *agent_name, const char *mission)
     /* SOMA_193: las URL que escribe el USUARIO en su mision son destinos permitidos. Las de una mision delegada por otro agente no
      * (las redacta el modelo: podrian llevar datos pegados). */
     { extern int shell_agent_mode(void); if (!shell_agent_mode()) agent_net_observe(mission); }
+    { extern int shell_agent_mode(void); extern void agent_ordenes_mision(const char *m); if (!shell_agent_mode()) agent_ordenes_mision(mission); }   /* SOMA_398_ORDENES_AGENTE */
     const char *requested_agent = agent_name ? agent_name : "soma";
     if (str_eq_ci(requested_agent, "maquetador") || (str_eq_ci(requested_agent, "soma") && docagent_should_handle(mission))) {   /* SOMA_248_DOC */
         while (*mission == ' ') mission++;

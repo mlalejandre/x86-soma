@@ -34,6 +34,7 @@ def boot(root: Path, qemu: str, td: Path, tag: str, extra=(), disk_tag=None, dis
     out = open(log, "wb")
     proc = subprocess.Popen(
         [qemu, "-machine", "pc", "-m", "256M", "-no-reboot", "-cdrom", str(root / "build" / "soma.iso"),
+         "-fw_cfg", "name=opt/soma/sin_asistente,string=1",   # SOMA_400_PRIMEROS_PASOS: sin el asistente del primer arranque
          "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0",
          "-drive", f"file={disk},format=raw,if=virtio",
          "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",

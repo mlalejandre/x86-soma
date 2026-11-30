@@ -16,6 +16,14 @@ lo justo para trabajar (ver *Red: el núcleo no habla con Internet*).
 > [CHANGELOG.md](CHANGELOG.md). Para informar de un fallo, abre una *issue* con lo que hiciste, el equipo y, si puedes, la
 > salida de la consola serie (las líneas `[ESCRITORIO]`, `[WATCHDOG]` o el informe de pánico).
 
+<!-- SOMA_430_GITHUB -->
+> **⛏️ Nuevo en esta publicación (parches 387 a 429): El Minero.** Arranca SOMA desde el pendrive en cualquier PC y rescata los
+> archivos de sus discos internos: Windows (NTFS), Linux (ext2/3/4), FAT y exFAT. Explora y copia comprobando cada archivo,
+> recupera borrados, busca fotos y documentos por su firma, hace imágenes como ddrescue, restaura y clona, y puede escribir con
+> cuidado en otro disco interno con ext4 o NTFS (ver *El Minero*). Además: **pantalla de bloqueo con contraseña y llavero
+> cifrado**, un **asistente de primeros pasos**, agentes con menos alcance (no leen los discos por debajo ni tus claves, y no
+> cambian el equipo si no se lo pides), y un escritorio más fluido. Todo, parche a parche, en [CHANGELOG.md](CHANGELOG.md).
+
 ---
 
 ## 💽 Novedad de la v0.3: arrancar SOMA desde un pendrive en un PC x86_64
@@ -176,6 +184,9 @@ SOMA incorpora un servidor visual con doble búfer, recorte por tijera (clipping
 - Respuestas del orbe como un teleprompter: zona fija bajo el orbe con letra fija (Ajustes → LCM), que sube sola mientras
   se escribe y se recorre moviendo el ratón arriba y abajo o con la rueda; negrita, cursiva, subrayado, código, listas y
   fórmulas (`$...$`). Entre el orbe y la respuesta, una barra de fases con iconos dice qué está haciendo SOMA.
+- Fluidez: un programa en segundo plano ya no congela la pantalla (el reloj cede la CPU cada 10 ms también en x86_64), las
+  ventanas se arrastran a unas 56 posiciones por segundo en QEMU y las gráficas se repintan solo cuando cambia la vista. La orden
+  `rendimiento` mide los fotogramas por segundo, cuánto tarda cada uno (p50, p95, p99) y el retraso de una tecla o del ratón.  <!-- SOMA_430_GITHUB -->
 
 ---
 
@@ -206,6 +217,8 @@ SOMA incorpora un servidor visual con doble búfer, recorte por tijera (clipping
 - SSH: terminal xterm completa para los equipos de tu red, con huellas y claves (ver *SSH y VPN*).
 - VPN: WireGuard con los `.conf` de cualquier proveedor (ver *SSH y VPN*).
 - Consolas: Mega Drive, Master System, Game Gear, NES y Super Nintendo, con partidas guardadas, mando de 3 o 6 botones y sonido (ver *Consolas*).
+- El Minero: los discos internos del PC (NTFS, ext4, FAT, exFAT) para rescatar archivos, recuperar borrados, hacer imágenes y clonar (ver *El Minero*).  <!-- SOMA_430_GITHUB -->
+- Asistente: los primeros pasos (teclado, red, contraseña, IA, memoria y zona horaria), en cualquier momento (ver *Primeros pasos: el asistente*).  <!-- SOMA_430_GITHUB -->
 
 Todas usan los **iconos vectoriales del sistema** (`src/ui/sysicon.h`): se dibujan con antialiasing a cualquier tamaño y se
 pueden ver todos en *Ajustes → Iconos*. Para añadir uno: una entrada nueva en `enum si_icon` (antes de `SI_COUNT`), su dibujo en
@@ -260,6 +273,21 @@ Si un servicio no arranca o se cae, la petición falla y se dice; nunca se vuelv
 
 ---
 
+## 🔒 Bloqueo, llavero y lo que un agente no puede hacer  <!-- SOMA_430_GITHUB -->
+
+- **Pantalla de bloqueo con contraseña** (`bloqueo contrasena`): el escritorio arranca bloqueado y se bloquea solo tras 10 minutos
+  sin actividad (`bloqueo minutos N`). Se guarda PBKDF2-HMAC-SHA256 con sal, nunca la contraseña.
+- **Llavero de la sesión**: con contraseña, las claves de la IA, la cuenta de correo, la identidad SSH de SOMA, las claves de la VPN
+  y todo `/etc/secreto/` van cifrados (AES-128-GCM) y se abren al desbloquear.
+- **Lo que un agente no puede**: leer los discos por debajo del sistema de archivos (`blk`, `ahci`, `nvme`, `fat`), leer o cambiar
+  los secretos (también lo impide el propio sistema de archivos), ni cambiar el equipo (WiFi, USB, brillo, red, servidor web...)
+  si **tu misión** no lo pide: lo que diga una página o un correo no cuenta. La orden `minero` es solo para la persona.
+- **WiFi**: si una red está guardada con clave, SOMA no se conecta a un punto de acceso abierto con el mismo nombre.
+- **Navegador**: mismo origen y CORS como en Chrome y Firefox (otro sitio no lee tus sesiones), y una página de Internet no puede
+  pedir nada a tu red local (router, NAS, `localhost`).
+- **Núcleo**: pilas propias para la NMI y la #MC, y si una aplicación falla dentro del núcleo se comprueba el montículo antes de
+  seguir. Los parches que propone la IA sin nadie delante (`--sin-aprobar`) solo pueden tocar `src/apps`, `src/ui` y `src/lang`.
+
 ## 🧠 IA local: modelos pequeños sin servidor  <!-- SOMA_339_GITHUB -->
 
 SOMA trae un motor de IA (llama.cpp en ring 3, con AVX2 y varios hilos) para usar modelos GGUF sin ningún servidor:
@@ -272,6 +300,17 @@ SOMA trae un motor de IA (llama.cpp en ring 3, con AVX2 y varios hilos) para usa
   queda en memoria mientras se usa y se descarga solo tras 10 minutos sin uso.
 
 El núcleo sigue sin coma flotante: toda la aritmética del modelo está en el proceso de ring 3.
+
+## 🖧 La IA de un servidor de tu red, sin teclear claves  <!-- SOMA_430_GITHUB -->
+
+Si el modelo grande está en otro equipo de tu red (llama.cpp con el lanzador `tools/soma_lanzador.py`), SOMA lo maneja solo:
+
+- Al grabar el pendrive (`ejecutar.py` → t480s-usb) se instala o actualiza el lanzador en el servidor por SSH y su clave viaja en
+  `IA.TXT`, que SOMA importa a su llavero en el primer arranque y deja en blanco.
+- Desde el propio portátil: *Ajustes → IA → Preparar por SSH* (o `llm-config preparar`) entra con la clave SSH de SOMA, sube el
+  lanzador y lo deja como servicio.
+- *Ajustes → IA* y `llm-config diagnostico` dicen qué falla de verdad: sin red, servidor apagado o cargando, clave del lanzador
+  que falta o no vale. Con `llama-server` apagado, **Ver modelos** enseña los que el lanzador puede arrancar: basta con tocar uno.
 
 ## 📰 Noticias  <!-- SOMA_339_GITHUB -->
 
@@ -289,6 +328,53 @@ noticias categorias portada,local,ciencia                       noticias fuente 
 La aplicación **Discos** (y la orden `discos`) enseña los discos y sus particiones, crea tablas GPT o MBR, crea, borra y formatea
 particiones (exFAT o FAT32) y graba imágenes `.img`/`.iso` comprobando lo escrito. Para escribir en un disco hay que
 desbloquearlo tecleando su nombre dos veces; el disco del sistema no se desbloquea nunca.
+
+## ⛏️ El Minero: rescatar archivos de los discos del PC  <!-- SOMA_430_GITHUB -->
+
+Arranca SOMA desde el pendrive en un PC que no arranca, o del que quieres sacar algo, y abre **El Minero** (el pico sobre un
+disco en el escritorio, o `minero ventana`). A la izquierda salen sus discos internos (SATA, NVMe y USB externos, con MBR, GPT o
+sin tabla) y, debajo, dónde guardar: el pendrive de SOMA (`/usuario`) y los USB externos (`/usb/NOMBRE`). **El disco del
+sistema y el pendrive de SOMA no salen nunca, y los discos internos solo se leen** salvo el que desbloquees tú.
+
+| Sistema de archivos | Explorar y copiar | Recuperar borrados | Escribir en él (desbloqueado) |
+|---|---|---|---|
+| NTFS (Windows) | Sí: comprimidos (LZNT1), fragmentados, dispersos, `$ATTRIBUTE_LIST`, Unicode | Del MFT, con su carpeta | Carpetas y archivos nuevos |
+| ext2, ext3, ext4 (Linux) | Sí: htree, extensiones, bloques indirectos, datos en línea; el diario a medias se repasa en memoria | Por firmas | Carpetas y archivos nuevos, y borrar al cortar |
+| FAT12, FAT16, FAT32 | Sí | Con el nombre largo | — |
+| exFAT | Sí | Si el archivo estaba seguido | Es el formato del pendrive y de los USB de destino |
+
+Lo que no se puede abrir se reconoce y se dice: BitLocker y LUKS (cifrados), LVM, intercambio de Linux, XFS, ReFS, APFS y HFS+.
+Avisa también si Windows está hibernado o con inicio rápido y si un ext4 no se apagó bien.
+
+Qué hace:
+
+- **Copiar** (Ctrl+C, abrir el destino, Ctrl+V): cada archivo se comprueba leyéndolo otra vez del destino y conserva su fecha.
+  Los sectores malos se reintentan de 4 KiB en 4 KiB y luego de uno en uno; solo lo ilegible queda a ceros y el archivo sale como
+  PARCIAL. Nada se pisa (`foto (2).jpg`), los nombres que el destino no admite se arreglan y queda `INFORME_MINERO.txt`.
+- **Borrados**: los archivos borrados de NTFS, FAT y exFAT con la carpeta donde estaban y si están buenos, dudosos o perdidos;
+  se recuperan a su carpeta de antes, comprobados.
+- **Por firmas**: recorre el disco, o solo lo libre, buscando unos 35 tipos (fotos, también RAW; documentos de Office y
+  OpenDocument, PDF, vídeo, música, SQLite, 7z...) y sigue la estructura de cada uno hasta su final exacto.
+- **Crear imagen**: copia sector a sector a un `.img` como ddrescue (primero lo que se lee bien, luego los sectores malos), con
+  mapa, SHA-256 e informe; se puede cortar y seguir otro día. **Restaurar** una imagen y **Clonar** un disco a otro, comprobando
+  el destino entero, tecleando su nombre para confirmar.
+- **Otro disco interno como destino** (ext4 o NTFS): *Permitir escribir* en la ventana o `minero desbloquea sda2`. Solo se crean
+  carpetas y archivos nuevos; se respeta lo reservado para root (ext4) o un 2 % para Windows (NTFS), y no se escribe si el
+  sistema de ese disco no se apagó del todo. Después de escribir en un disco de Windows, pásale `chkdsk /scan` desde Windows
+  (solo mira). **Cortar** desde un ext4 desbloqueado copia, comprueba y solo entonces borra del origen.
+
+```
+minero                                  minero ls sda2:/Users/Ana              minero cp sda2:"/Users/Ana/Mis fotos" /usb/RESCATE
+minero borrados sda2 foto               minero recupera sda2 /usb/RESCATE      minero firmas sda2 libre
+minero imagen sda /usb/RESCATE          minero restaura /usb/RESCATE/sda.img sdb sdb     minero clona sda sdb sdb
+minero desbloquea sdb1                  minero cp sda2:/Users/Ana sdb1:/RESCATE          minero bloquea sdb1
+```
+
+Los motores están en `src/core` (`ntfs.c`, `ext4.c`, `fat.c` y `exfat.c` para leer; `ext4w.c` y `ntfsw.c` para escribir;
+`minero_*.c` para copiar, recuperar, buscar por firmas y hacer imágenes) y la aplicación en `src/apps/minero*.c`. Cada pieza se
+prueba en el anfitrión contra volúmenes de verdad (`mkntfs` y ntfs-3g, `mke2fs`, mtools), comprobados después con `e2fsck -fn`,
+`ntfsfix -n`, `ntfsresize -i -n` y `tests/ntfs_revisa.py`. Además hay una prueba de punta a punta en QEMU para cada paso
+(`tests/prueba_minero_4NN.py`), que también comprueba que los discos que no se tocan no cambian ni un byte.
 
 ## 🕐 Fecha y hora  <!-- SOMA_339_GITHUB -->
 
@@ -409,7 +495,8 @@ Para pasar también las pruebas públicas (no van en el repositorio):
 - VirtIO-BLK: Controlador de bloques de bajo nivel sobre disco físico virtual de 16 MiB.
 - SOMAFS02: Sistema de archivos con 64 inodos, hasta 16 KiB por archivo, sincronización transaccional (dirty tracking) y partición de fábrica.
 - SRCFS: Empaquetador que almacena el código fuente del kernel en sectores reservados para auto-inspección en tiempo de ejecución.
-- Singularity Loop: Mecanismo donde el agente puede proponer parches de código C (SEARCH / REPLACE), reiniciar en modo prueba canaria y validar o revertir el parche automáticamente.
+- SRCFS: desde el 426 los archivos van seguidos, sin empezar cada uno en un sector nuevo (los discos antiguos se siguen leyendo).  <!-- SOMA_430_GITHUB -->
+- Singularity Loop: Mecanismo donde el agente puede proponer parches de código C (SEARCH / REPLACE), reiniciar en modo prueba canaria y validar o revertir el parche automáticamente. Cada parche se enseña y se confirma; con `--sin-aprobar` (sin nadie delante) solo se admiten cambios en `src/apps`, `src/ui` y `src/lang`.  <!-- SOMA_392_PARCHES_IA -->
 
 ---
 
@@ -469,6 +556,9 @@ Para compilar sin Docker hacen falta `gcc`, `g++` (con su `libstdc++` estática)
         make test-aarch64      # arranca la imagen aarch64 y le escribe órdenes por la consola serie
 
    Las de las consolas aceptan además las pruebas públicas de la comunidad (`NES_PRUEBAS`, `SNES_PRUEBAS`; ver *Consolas*).  <!-- SOMA_381_GITHUB -->
+   Las de El Minero que escriben en NTFS necesitan las herramientas de ntfs-3g (`mkntfs`, `ntfscat`, `ntfsfix`, `ntfsresize`) y
+   las de ext4, e2fsprogs; sin ellas, en un Mac, se omiten. `make ARCH=x86_64 soak-check` usa SOMA un rato seguido en QEMU y
+   falla si se pierde o se corrompe memoria (también en la CI).  <!-- SOMA_430_GITHUB -->
 
 5. Controles básicos de la interfaz:
     - Escribir en cualquier momento: el orquestador captura el texto directamente.
@@ -525,12 +615,14 @@ La pantalla se abre en el navegador (http://localhost:6080/) y la consola serie 
     ├── src/
     │   ├── arch/           # HAL: arranque, IDT/GIC, MMU, PMM; aarch64: PCIe, RP1, xHCI, GEM, SDHCI, HDMI
     │   ├── core/           # Kernel, planificador KThreads, mutex, heap
+│   │                   # ntfs, ext4, fat, exfat (leer), ext4w y ntfsw (escribir con cuidado), minero_* y llavero  <!-- SOMA_430_GITHUB -->
     │   ├── drivers/        # VirtIO-NET, VirtIO-BLK, Framebuffer BGA, Ratón
     │   ├── fs/             # SOMAFS02, VFS virtual, BM25 y SRCFS
     │   ├── net/            # Pila IP, TCP, UDP, ARP, DNS, cliente HTTP y HTTPD
     │   ├── ui/             # Escritorio Her-Aura, compositor 2D y consola
     │   ├── apps/           # Browser, Paint, Notepad, File Manager, MemView, Layout, Noticias, Discos, Agentes,
     │   │                   # Contactos, Hoja, Procesador, Calculadora (motor mate_*), SSH, VPN, Mega Drive (md_*)
+│   │                   # El Minero (minero, minero_gui)  <!-- SOMA_430_GITHUB -->
     │   ├── user/           # Programas de ring 3: servicios aislados (netsvc, leesvc, mimesvc...), python, cc, js, ia
     │   ├── fonts/          # Rasterizador vectorial TrueType e iconos
     │   └── agent/          # Agentes ReAct, integración LLM, shell y LCM (lcm_*.inc)
@@ -796,6 +888,14 @@ llm-limites como-antes          vuelve a los de siempre
 Con 250 000 tokens el agente le manda hasta 700 KB de prompt y 29 000 caracteres de cada orden ejecutada. Las respuestas finales
 pueden ocupar 384 KB, y si algo no cabe termina con «[... respuesta recortada ...]» en vez de cortarse en silencio. El maquetador
 y el programador también lo usan. Se guarda en `/etc/llm_limites.conf`.
+
+## 🧭 Primeros pasos: el asistente  <!-- SOMA_430_GITHUB -->
+
+En el primer arranque de un SOMA sin configurar se abre un asistente a pantalla completa: **teclado** (español o EE. UU.),
+**conexión** (cable, móvil por USB o las WiFi cercanas con su clave), **contraseña de la sesión** (activa el llavero), **IA** (en
+este equipo, en un servidor de tu red o un proveedor, con una prueba de verdad), **memoria** y **detalles** (zona horaria, si el
+reloj guarda UTC o la hora local, y la voz). Todo se puede saltar (AvPag o «Ahora no») y volver atrás, con el teclado o el ratón.
+Se vuelve a abrir con el icono **ASISTENTE** del escritorio o la orden `primeros_pasos`.
 
 ## ⌨️ Primeros pasos: la ayuda rápida (F1)  <!-- SOMA_297_GITHUB -->
 

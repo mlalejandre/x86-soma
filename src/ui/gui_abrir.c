@@ -152,6 +152,7 @@ const char *gui_app_title(int app)
     case APP_AGENT_MEMORY: return "Memoria de agentes"; case APP_LAYOUT: return "Maquetador"; case APP_AGENTS: return "Agentes";
     case APP_PAINT: return "Paint"; case APP_CODER_APP: return "Coder"; case APP_MEDIA: return "Media"; case APP_SETTINGS: return "Ajustes";
     case APP_PDF: return "Lector PDF"; case APP_SYSMON: return "Monitor del sistema"; case APP_DISCOS: return "Discos"; case APP_NOTICIAS: return "Noticias"; case APP_CONTACTOS: return "Contactos"; case APP_HOJA: return "Hoja de c\303\241lculo"; case APP_DOCUMENTO: return "Procesador de textos"; case APP_SSH: return "SSH"; case APP_VPN: return "VPN"; case APP_MEGADRIVE: return "Consolas"; case APP_CALCULADORA: return "Calculadora"; case APP_AGENDA: return "Calendario"; case APP_CORREO: return "Correo"; case APP_RECORDER: return "Grabadora"; case APP_CAMERA: return "Camara"; case APP_CAPTURE: return "Captura"; case APP_YOUTUBE: return "YouTube"; case APP_SOMA_APP: return "Programa SOMA"; case APP_DESKTOP: return "Escritorio";
+    case APP_MINERO: return "El Minero";   /* SOMA_415_MINERO */
     default: return "Aplicacion";
     }
 }
@@ -258,6 +259,15 @@ static void gui_open_calculadora__impl(void)   /* SOMA_373_MATEMATICO */
     g_pending_app = APP_DESKTOP;
 }
 void gui_open_calculadora(const char *expr) { int tok = gui_enter(); calc_app_init(); gui_open_calculadora__impl(); if (expr && expr[0]) calc_app_pon(expr, 1); gui_leave(tok); }
+static void gui_open_minero__impl(void)   /* SOMA_415_MINERO */
+{
+    if (gui_win_open(APP_MINERO)) return;
+    ensure_window_geom();
+    g_pending_app = APP_MINERO;
+    cmd_vsoma("", 0, 0);
+    g_pending_app = APP_DESKTOP;
+}
+void gui_open_minero(void) { int tok = gui_enter(); minero_gui_init(); gui_open_minero__impl(); gui_leave(tok); }
 static void gui_open_vpn__impl(void)   /* SOMA_371_VPN */
 {
     if (gui_win_open(APP_VPN)) return;

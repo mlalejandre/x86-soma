@@ -143,6 +143,26 @@ TEMAS = {
     "ci":         ("CI de GitHub y comprobaciones: workflow, auditoria, arranque en QEMU y fallos",
                    [".github/*", "Makefile", "tools/audit.py", "tools/boot_smoke.py", "tools/fault_check.py", "tools/cpu_matrix.py",
                     "tools/sbx_check.py", "tools/idle_check.py", "protected.txt", "docs/PARCHE_29[89]_*", "docs/PARCHE_30*"]),
+    # SOMA_430_GITHUB: temas de los parches 387 a 429
+    "minero":     ("El Minero: leer NTFS, ext4, FAT y exFAT, copiar, recuperar borrados, firmas, imagenes, clonar y escribir en ext4 y NTFS",
+                   ["src/core/minero_*", "src/core/ntfs.*", "src/core/ntfsw.*", "src/core/ext4.*", "src/core/ext4w.*", "src/core/fat.*",
+                    "src/core/exfat*", "src/core/unidades.*", "src/apps/minero*", "tests/test_minero_*", "tests/prueba_minero_*",
+                    "tests/test_ntfs_408.*", "tests/test_ext4_409.*", "tests/test_ext4w_*", "tests/test_ntfsw_428.*", "tests/ntfs_revisa.py",
+                    "docs/PARCHE_40[89]_*", "docs/PARCHE_41[3-9]_*", "docs/PARCHE_42[0-57-9]_*"]),
+    "seguridad":  ("seguridad: bloqueo y llavero, lo que un agente no puede leer ni cambiar, WiFi, mismo origen del navegador, nucleo",
+                   ["src/core/sesion.*", "src/core/llavero.*", "src/ui/gui_bloqueo.c", "src/agent/shell_seguridad.c", "src/agent/agent_lectura.h",
+                    "src/agent/agent_ordenes.h", "src/agent/agent_protegidos.h", "src/core/wifi_politica.h", "src/apps/web_cors.h",
+                    "tests/test_agent_lectura_387.c", "tests/test_wifi_politica_388.c", "tests/test_web_origen_390.c", "tests/test_parches_ia_392.py",
+                    "tests/test_sesion_394.c", "tests/test_llavero_395.c", "tests/test_claves_red_397.c", "tests/test_ordenes_agente_398.c",
+                    "docs/PARCHE_38[7-9]_*", "docs/PARCHE_39[0-2457-8]_*"]),
+    "primeros":   ("Primeros pasos: el asistente (teclado, red, contrasena, IA, memoria y detalles)",
+                   ["src/ui/gui_primeros.c", "src/ui/primeros_logica.h", "tests/test_primeros_40*", "docs/PARCHE_40[0-36]_*"]),
+    "iaservidor": ("la IA de un servidor de la red: lanzador, IA.TXT, Preparar por SSH y diagnostico",
+                   ["tools/soma_lanzador.py", "tools/ia_equipo.py", "src/agent/llm_proto.*", "src/agent/ia_ssh.*", "src/apps/ia_prepara.*",
+                    "src/net/dns_ip.h", "tests/test_ia_equipo_410.*", "tests/test_ia_ssh_412.*", "tests/test_dns_ip_411.c", "docs/PARCHE_41[0-2]_*"]),
+    "fluidez":    ("fluidez del escritorio: rendimiento, cesion de la CPU, arrastre y graficas; prueba larga",
+                   ["src/core/medidas.*", "src/ui/gui_fotograma.c", "tests/test_medidas_396.c", "tests/test_soak_393.py", "tools/soak*",
+                    "docs/PARCHE_39[36]_*", "docs/PARCHE_40[4-57]_*"]),
 }
 SECRET_RE = re.compile(r"(sk-ant-[A-Za-z0-9_\-]{16,}|sk-[A-Za-z0-9_\-]{20,}|AIza[0-9A-Za-z_\-]{30,}|gh[pousr]_[A-Za-z0-9]{30,}"
                        r"|xox[abpr]-[A-Za-z0-9\-]{10,}|(?i:bearer)\s+[A-Za-z0-9_\-\.=]{20,}"

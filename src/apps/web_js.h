@@ -14,7 +14,7 @@ struct wjs_host {
     void (*navigate)(void *ud, const char *url, int replace);                  /* mode: 0 navegar, 1 reemplazar, 2 pushState (solo actualizar URL), 3 replaceState, 4 recargar */
     /* sincrono; 0 = OK. *out se reserva con kmalloc (lo libera el motor con kfree) */
     int  (*fetch)(void *ud, const char *method, const char *url, const char *body, uint32_t blen, const char *req_ctype,
-                  int *status, char **out, uint32_t *outlen, char *ctype, uint32_t ctmax);
+                  int with_cred, int *status, char **out, uint32_t *outlen, char *ctype, uint32_t ctmax);   /* SOMA_390: with_cred */
     void (*submit)(void *ud, struct wnode *form);                              /* form.submit() */
     void (*activate)(void *ud, struct wnode *n);                               /* el.click(): accion por defecto (enlaces, casillas, envio) */
     void (*focus)(void *ud, struct wnode *n);                                  /* el.focus()/blur() (NULL = quitar foco) */

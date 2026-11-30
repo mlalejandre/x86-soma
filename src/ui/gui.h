@@ -28,6 +28,7 @@ void gui_open_ssh(const char *equipo);          /* SOMA_370_SSH: la aplicacion S
 void gui_open_vpn(void);                        /* SOMA_371_VPN: la aplicacion VPN */
 void gui_open_megadrive(const char *rom);       /* SOMA_372_MEGADRIVE: la consola (y jugar esa ROM) */
 void gui_open_calculadora(const char *expr);    /* SOMA_373_MATEMATICO: la calculadora (y calcular esa expresion) */
+void gui_open_minero(void);                     /* SOMA_415_MINERO: El Minero */
 void gui_open_vpn_importa(const char *ruta, const char *nombre);   /* SOMA_371_VPN: con ese .conf listo para guardar */
 void gui_open_documento(const char *ruta);      /* SOMA_368_DOCUMENTOS: el procesador de textos (ruta 0 = el documento actual) */
 void gui_open_hoja(const char *ruta);           /* SOMA_359_HOJA_VENTANA: la ventana de la hoja (ruta 0 = el libro actual) */
@@ -78,4 +79,14 @@ const char *gui_soma_win_get_title(void);
 void        gui_terminal_run(const char *cmd);   /* SOMA_239: ejecuta una orden en el Terminal del escritorio (lo abre si hace falta) */
 void        gui_soma_win_render_body(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh);
 
+/* SOMA_394_BLOQUEO: pantalla de bloqueo (src/ui/gui_bloqueo.c). La orden bloqueo deja la peticion; la atiende el escritorio. */
+#define GUI_BLQ_BLOQUEAR 1
+#define GUI_BLQ_PONER    2
+#define GUI_BLQ_QUITAR   3
+extern volatile int gui_bloqueo_req, gui_bloqueo_recarga, gui_bloqueo_activo;
+extern volatile int gui_pp_req;            /* SOMA_400_PRIMEROS_PASOS: 1 = abrir el asistente (src/ui/gui_primeros.c) */
+extern volatile int gui_pp_activo;         /* SOMA_406_ASISTENTE: 1 mientras el asistente esta en pantalla */
+int      gui_bloqueo_hay_clave(void);
+uint32_t gui_bloqueo_minutos(void);
+int      gui_bloqueo_escritorio_vivo(void);
 #endif

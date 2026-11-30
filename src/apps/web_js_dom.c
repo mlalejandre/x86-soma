@@ -1032,7 +1032,8 @@ static jv g_fetch(struct jrt *rt, jv t, jv *args, int argc, int magic)
     jstr *m = js_tostr(rt, ARG(0)), *u = js_tostr(rt, ARG(1)), *b = js_tostr(rt, ARG(2)), *ct = js_tostr(rt, ARG(3));
     if (!HOST(rt)->fetch) return jnull();
     int status = 0; char *out = 0; uint32_t olen = 0; char ctype[96]; ctype[0] = 0;
-    int rc = HOST(rt)->fetch(HOST(rt)->ud, m->d, u->d, b->len ? b->d : 0, b->len, ct->len ? ct->d : 0, &status, &out, &olen, ctype, sizeof ctype);
+    int cred = argc > 4 && js_truthy(args[4]);                                     /* SOMA_390: credentials 'include' / withCredentials */
+    int rc = HOST(rt)->fetch(HOST(rt)->ud, m->d, u->d, b->len ? b->d : 0, b->len, ct->len ? ct->d : 0, cred, &status, &out, &olen, ctype, sizeof ctype);
     if (rc != 0) { if (out) kfree(out); return jnull(); }
     jobj *o = js_obj_new(rt, rt->p_object);
     js_set_c(rt, o, "status", jint(status)); js_set_c(rt, o, "ctype", S(rt, ctype)); js_set_c(rt, o, "url", jstrv(u));
@@ -1255,7 +1256,7 @@ void js_dom_init(struct jrt *rt)
     static const char *WP[] = { "innerWidth", "innerHeight", "outerWidth", "outerHeight", "scrollX", "scrollY", "pageXOffset", "pageYOffset", "devicePixelRatio" };
     for (int i = 0; i < 9; i++) js_getter(rt, rt->global, WP[i], win_prop, 0, i);
     reg_g(rt, "__resolve", g_resolve, 2); reg_g(rt, "__url", g_url, 0); reg_g(rt, "__nav", g_nav, 2); reg_g(rt, "__rnd32", g_rnd32, 0); reg_g(rt, "__hist", g_hist, 1); reg_g(rt, "__ua", g_ua, 0);
-    reg_g(rt, "__alert", g_alert, 1); reg_g(rt, "__now", g_now, 0); reg_g(rt, "__scrollTo", g_scroll, 2); reg_g(rt, "__fetch", g_fetch, 4); reg_g(rt, "__cstyle", g_cstyle, 1);
+    reg_g(rt, "__alert", g_alert, 1); reg_g(rt, "__now", g_now, 0); reg_g(rt, "__scrollTo", g_scroll, 2); reg_g(rt, "__fetch", g_fetch, 5); reg_g(rt, "__cstyle", g_cstyle, 1);
     reg_g(rt, "__attrfn", g_attrfn, 2); reg_g(rt, "__parseFrag", g_parsefrag, 1); reg_g(rt, "__activate", g_activate, 1); reg_g(rt, "__focus", g_focus, 1); reg_g(rt, "__attachShadow", g_attachshadow, 2); reg_g(rt, "__shadowHost", g_shadowhost, 1); reg_g(rt, "__adoptCss", g_adoptcss, 2); reg_g(rt, "__feat", g_feat, 1); reg_g(rt, "__setready", g_setready, 1);
     /* prelude en JS */
     int ok = 0; jv r = js_eval_string(rt, WEB_PRELUDE, (uint32_t)wu_strlen(WEB_PRELUDE), &ok);

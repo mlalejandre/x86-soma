@@ -441,6 +441,19 @@ OBJS_CORE += $(BUILD)/yt_aislado.o                # SOMA_315_YOUTUBE_AISLADO: lo
 OBJS_CORE += $(BUILD)/term_core.o $(BUILD)/term_ui.o
 # SOMA_PARCHE_PORTAPAPELES: portapapeles global del sistema
 OBJS_CORE += $(BUILD)/clipboard.o
+OBJS_CORE += $(BUILD)/ntfs.o   # SOMA_408_NTFS: lector de NTFS (solo lectura) para El Minero
+OBJS_CORE += $(BUILD)/ext4.o   # SOMA_409_EXT4: lector de ext2/ext3/ext4 (solo lectura, repasa el diario en memoria)
+OBJS_CORE += $(BUILD)/ia_ssh.o $(BUILD)/ia_prepara.o   # SOMA_412_IA_SSH: preparar el servidor de IA desde SOMA por SSH
+$(BUILD)/ia_prepara.o: tools/soma_lanzador.py   # SOMA_412_IA_SSH: lo lleva dentro (.incbin)
+OBJS_CORE += $(BUILD)/minero_core.o   # SOMA_413_MINERO: NTFS, ext4, FAT y exFAT de una sola forma, y la copia que rescata
+OBJS_CORE += $(BUILD)/minero.o   # SOMA_414_MINERO: los discos internos, los destinos, la copia en su hilo y la orden minero
+OBJS_CORE += $(BUILD)/minero_gui.o   # SOMA_415_MINERO: la ventana (explorar, copiar y pegar) y su icono
+OBJS_CORE += $(BUILD)/minero_img.o   # SOMA_416_MINERO: imagen de disco con mapa (como ddrescue) y SHA-256
+OBJS_CORE += $(BUILD)/minero_rec.o   # SOMA_417_MINERO: recuperar archivos borrados (NTFS, FAT, exFAT)
+OBJS_CORE += $(BUILD)/minero_firmas.o   # SOMA_418_MINERO: buscar archivos por su firma (fotos, documentos, videos)
+OBJS_CORE += $(BUILD)/ext4w.o   # SOMA_420_EXT4W: escribir en ext4 con cuidado (para copiar a otro disco interno)
+OBJS_CORE += $(BUILD)/minero_libre.o   # SOMA_425_MINERO: lo libre de un volumen, para buscar por firmas solo ahi
+OBJS_CORE += $(BUILD)/ntfsw.o   # SOMA_428_NTFSW: escribir en NTFS con cuidado (para copiar a un disco de Windows)
 # SOMA_PARCHE_NAVEGADOR: motor web (HTML5/CSS3/JavaScript) para el navegador
 # SOMA_275_HTML: comprobador/empaquetador de webs (orden html y Programador)
 OBJS_CORE += $(BUILD)/htmlproj.o $(BUILD)/web_regex.o $(BUILD)/web_js_regex.o $(BUILD)/web_js_run.o $(BUILD)/web_js_co.o $(BUILD)/web_js_u16.o $(BUILD)/web_js_bin.o $(BUILD)/web_js_proxy.o $(BUILD)/web_js_big.o $(BUILD)/web_js_gc.o $(BUILD)/web_js_module.o $(BUILD)/web_js_lib.o $(BUILD)/web_js_lib2.o $(BUILD)/web_js_lib3.o $(BUILD)/web_js_lib4.o $(BUILD)/web_js_parse.o $(BUILD)/web_js_api.o $(BUILD)/web_js_dom.o $(BUILD)/web_f64.o $(BUILD)/web_net.o $(BUILD)/web_html.o $(BUILD)/web_css.o $(BUILD)/web_layout.o $(BUILD)/web_font.o $(BUILD)/web_img_sbx.o $(BUILD)/web_inflate_sbx.o $(BUILD)/web_net_sbx.o $(BUILD)/web_page.o
@@ -501,6 +514,9 @@ CFLAGS += $(KFRAME_FLAG)
 $(BUILD)/web_net.o $(BUILD)/web_page.o $(BUILD)/web_layout.o $(BUILD)/web_js_dom.o: KFRAME_FLAG =
 
 OBJS_CORE += $(BUILD)/rng.o         # SOMA_192: generador aleatorio unico del nucleo (ChaCha20)
+OBJS_CORE += $(BUILD)/sesion.o      # SOMA_394_BLOQUEO: contrasena de la sesion (PBKDF2-HMAC-SHA256)
+OBJS_CORE += $(BUILD)/llavero.o     # SOMA_395_LLAVERO: claves de la IA, del correo y /etc/secreto cifradas con la sesion
+OBJS_CORE += $(BUILD)/medidas.o     # SOMA_396_RENDIMIENTO: fluidez del escritorio (orden rendimiento)
 OBJS_CORE += $(BUILD)/x509.o $(BUILD)/tls_roots.o $(BUILD)/tls_trust.o   # SOMA_194: validacion de certificados del TLS propio
 
 # PARCHE 032: descripcion del hardware (ACPI / FDT)
@@ -742,6 +758,17 @@ test:
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_pmm_scan.c -o build/tests/test_pmm_scan
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_pila_canario_306.c -o build/tests/test_pila_canario_306      # SOMA_306_PILAS
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_agent_protegidos_307.c -o build/tests/test_agent_protegidos_307      # SOMA_307_SEGURIDAD
+	$(HOST_CC) $(TEST_CFLAGS) tests/test_agent_lectura_387.c -o build/tests/test_agent_lectura_387      # SOMA_387_LECTURA
+	$(HOST_CC) $(TEST_CFLAGS) tests/test_wifi_politica_388.c -o build/tests/test_wifi_politica_388      # SOMA_388_WIFI_REBAJA
+	$(HOST_CC) $(TEST_CFLAGS) tests/test_sesion_394.c src/core/sesion.c src/core/tlscrypto.c src/core/crypto.c -o build/tests/test_sesion_394      # SOMA_394_BLOQUEO
+	$(HOST_CC) $(TEST_CFLAGS) -DLLV_HOST_TEST -D_GNU_SOURCE tests/test_llavero_395.c src/core/llavero.c src/core/sesion.c src/core/tlscrypto.c src/core/crypto.c -o build/tests/test_llavero_395      # SOMA_395_LLAVERO
+	$(HOST_CC) $(TEST_CFLAGS) -DMED_HOST_TEST tests/test_medidas_396.c src/core/medidas.c -o build/tests/test_medidas_396      # SOMA_396_RENDIMIENTO
+	$(HOST_CC) $(TEST_CFLAGS) -DLLV_HOST_TEST -D_GNU_SOURCE tests/test_claves_red_397.c src/core/llavero.c src/core/sesion.c src/core/tlscrypto.c src/core/crypto.c -o build/tests/test_claves_red_397      # SOMA_397_CLAVES_RED
+	$(HOST_CC) $(TEST_CFLAGS) tests/test_ordenes_agente_398.c -o build/tests/test_ordenes_agente_398      # SOMA_398_ORDENES_AGENTE
+	$(HOST_CC) $(TEST_CFLAGS) tests/test_primeros_400.c -o build/tests/test_primeros_400      # SOMA_400_PRIMEROS_PASOS
+	$(HOST_CC) $(TEST_CFLAGS) tests/test_primeros_401.c -o build/tests/test_primeros_401      # SOMA_401_PRIMEROS_RED
+	$(HOST_CC) $(TEST_CFLAGS) tests/test_primeros_402.c -o build/tests/test_primeros_402      # SOMA_402_PRIMEROS_IA
+	$(HOST_CC) $(TEST_CFLAGS) tests/test_primeros_403.c -o build/tests/test_primeros_403      # SOMA_403_PRIMEROS_MEMORIA
 	$(HOST_CC) -std=gnu11 -O2 $(TEST_WARN) -g -fsanitize=address,undefined -fno-sanitize-recover=undefined $(if $(filter 1,$(STRICT)),-Werror) tests/test_memfn_gen_308.c -o build/tests/test_memfn_gen_308      # SOMA_308_EFICIENCIA
 	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined $(TEST_INC) tests/test_tcp_reap.c tests/stubs_netif.c src/net/net.c src/net/ip.c src/net/udp.c src/net/tcp.c -o build/tests/test_tcp_reap
 	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined $(TEST_INC) tests/test_tcp_send.c tests/stubs_netif.c src/net/net.c src/net/ip.c src/net/udp.c src/net/tcp.c -o build/tests/test_tcp_send
@@ -755,6 +782,7 @@ test:
 	@if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then echo "$(HOST_CC) -O2 -g -Wall -Wextra -fsanitize=address,undefined tests/test_memfn_199.c -o build/tests/test_memfn_199"; $(HOST_CC) -O2 -g -Wall -Wextra -fsanitize=address,undefined tests/test_memfn_199.c -o build/tests/test_memfn_199; else echo "test_memfn_199: memfn.h es ensamblador x86 y este equipo es $(HOST_MACHINE): se omite (se prueba en Linux x86_64 y en QEMU)"; fi   # SOMA_267_DISCOS
 	$(HOST_CC) -O1 -g -w -fsanitize=address,undefined -DWEB_HOST_TEST -Isrc/apps -Isrc/core tests/test_f64_200.c src/apps/web_f64.c -o build/tests/test_f64_200
 	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -fwrapv -fno-sanitize=signed-integer-overflow,shift,nonnull-attribute -DWEB_HOST_TEST -Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 -Isrc/drivers -Isrc/fs -Isrc/lang -Isrc/ui -Isrc/net -Itests tests/fuzz_http_201.c src/apps/web_net.c src/apps/web_inflate.c -o build/tests/fuzz_http_201
+	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -fwrapv -fno-sanitize=signed-integer-overflow,shift,nonnull-attribute -DWEB_HOST_TEST -Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 -Isrc/drivers -Isrc/fs -Isrc/lang -Isrc/ui -Isrc/net -Itests tests/test_web_origen_390.c src/apps/web_net.c src/apps/web_inflate.c -o build/tests/test_web_origen_390      # SOMA_390_NAVEGADOR_ORIGEN
 	$(HOST_CC) -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DWEB_HOST_TEST -Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 tests/test_sbx_ref.c src/apps/web_img.c src/apps/bmp_dec.c src/apps/web_jpeg.c src/apps/web_inflate.c src/core/jpeg.c src/apps/pdf.c -o build/tests/test_sbx_ref
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_disk_layout.c -o build/tests/test_disk_layout
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_httpd_policy.c -o build/tests/test_httpd_policy
@@ -924,12 +952,38 @@ test:
 	@echo "[prueba] test_mate_tiempo_374"; $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=undefined -DWEB_HOST_TEST -Isrc/apps -Isrc/core tests/test_mate_tiempo_374.c src/apps/mate.c src/apps/mate_num.c src/apps/mate_expr.c src/apps/mate_alg.c src/apps/mate_cal.c src/apps/hoja_core.c src/apps/web_f64.c -o build/tests/test_mate_tiempo_374 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_mate_tiempo_374   # SOMA_374_PRUEBAS_RAPIDAS: limite de tiempo del motor y enteros enormes
 	@echo "[prueba] test_graf_agente_376"; $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=undefined -DWEB_HOST_TEST -Isrc/apps -Isrc/core -Isrc/agent tests/test_graf_agente_376.c src/agent/matematico.c src/apps/mate.c src/apps/mate_num.c src/apps/mate_expr.c src/apps/mate_alg.c src/apps/mate_cal.c src/apps/hoja_core.c src/apps/web_f64.c -o build/tests/test_graf_agente_376 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_graf_agente_376   # SOMA_376_GRAFICAS: el analisis del motor y "dibuja x^2 - 4" desde el orbe
 	@echo "[prueba] test_graf_376"; if $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DPLATFORM_X86 -DWEB_HOST_TEST -Itests/stubs_textos -Itests -Isrc -Isrc/core -Isrc/drivers -Isrc/fs -Isrc/net -Isrc/ui -Isrc/apps -Isrc/agent -Isrc/lang -Isrc/arch/x86_64 -Isrc/fonts -Isrc/icons tests/test_graf_376.c src/apps/mate.c src/apps/mate_num.c src/apps/mate_expr.c src/apps/mate_alg.c src/apps/mate_cal.c src/apps/hoja_core.c src/apps/web_f64.c src/core/png_enc.c src/ui/textfield.c tests/layhost/fbhost.c src/apps/web_font.c src/ui/soma_fonts.c -lm -o build/tests/test_graf_376; then ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_graf_376; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_graf_376: no compila en este equipo: SE OMITE"; fi   # SOMA_376_GRAFICAS: las graficas de la calculadora (historial, modo Grafica, zoom, arrastrar)
+	@echo "[prueba] test_ntfs_408"; HOST_CC="$(HOST_CC)" HOST_REF="$(HOST_REF)" python3 tests/test_ntfs_408.py   # SOMA_408_NTFS: el lector de NTFS contra volumenes de mkntfs/ntfs-3g o la imagen guardada
+	@echo "[prueba] test_ext4_409"; HOST_CC="$(HOST_CC)" HOST_REF="$(HOST_REF)" python3 tests/test_ext4_409.py   # SOMA_409_EXT4: el lector de ext2/3/4 contra volumenes de mke2fs/debugfs/e2fsck o la imagen guardada
+	@echo "[prueba] test_ia_equipo_410"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent tests/test_ia_equipo_410.c src/agent/llm_proto.c -o build/tests/test_ia_equipo_410 && ./build/tests/test_ia_equipo_410 && python3 tests/test_ia_equipo_410.py   # SOMA_410_IA_EQUIPO: IA.TXT, diagnostico y el lanzador preparado por SSH
+	@echo "[prueba] test_dns_ip_411"; $(HOST_CC) -std=gnu11 -O1 $(TEST_WARN) -g -fsanitize=address,undefined -fno-sanitize-recover=undefined $(if $(filter 1,$(STRICT)),-Werror) -Itests/stubs_dns_411 -Isrc/net tests/test_dns_ip_411.c src/net/dns.c -o build/tests/test_dns_ip_411 && ./build/tests/test_dns_ip_411   # SOMA_411_DNS_IP: una IP escrita no se pregunta al DNS
+	@echo "[prueba] test_ia_ssh_412"; HOST_CC="$(HOST_CC)" HOST_REF="$(HOST_REF)" python3 tests/test_ia_ssh_412.py   # SOMA_412_IA_SSH: la orden que sube e instala el lanzador, ejecutada de verdad con sh
+	@echo "[prueba] test_minero_413"; HOST_CC="$(HOST_CC)" HOST_REF="$(HOST_REF)" python3 tests/test_minero_413.py   # SOMA_413_MINERO: leer los cuatro sistemas de archivos y copiar con sectores malos, sin sitio, cancelando
+	@echo "[prueba] test_minero_416"; HOST_CC="$(HOST_CC)" HOST_REF="$(HOST_REF)" python3 tests/test_minero_416.py   # SOMA_416_MINERO: imagen de disco con sectores malos, cortada y seguida, mapas rotos; exfat_pwrite
+	@echo "[prueba] test_minero_417"; HOST_CC="$(HOST_CC)" HOST_REF="$(HOST_REF)" python3 tests/test_minero_417.py   # SOMA_417_MINERO: borrados de NTFS, FAT y exFAT, recuperados iguales; imagenes estropeadas
+	@echo "[prueba] test_minero_418"; HOST_CC="$(HOST_CC)" HOST_REF="$(HOST_REF)" python3 tests/test_minero_418.py   # SOMA_418_MINERO: fotos, documentos y videos encontrados por su firma, enteros
+	@echo "[prueba] test_minero_419"; HOST_CC="$(HOST_CC)" HOST_REF="$(HOST_REF)" python3 tests/test_minero_419.py   # SOMA_419_MINERO: lo copiado conserva la fecha del original
+	@echo "[prueba] test_ext4w_420"; HOST_CC="$(HOST_CC)" HOST_REF="$(HOST_REF)" python3 tests/test_ext4w_420.py   # SOMA_420_EXT4W: escribir en ext4, comprobado con e2fsck -fn y debugfs
+	@echo "[prueba] test_ext4w_422"; HOST_CC="$(HOST_CC)" HOST_REF="$(HOST_REF)" python3 tests/test_ext4w_422.py   # SOMA_422_EXT4W: borrar cualquier cosa de un ext4 de Linux, con e2fsck -fn
+	@echo "[prueba] test_minero_424"; HOST_CC="$(HOST_CC)" HOST_REF="$(HOST_REF)" python3 tests/test_minero_424.py   # SOMA_424_MINERO: mas tipos al buscar por firmas
+	@echo "[prueba] test_minero_425"; HOST_CC="$(HOST_CC)" HOST_REF="$(HOST_REF)" python3 tests/test_minero_425.py   # SOMA_425_MINERO: por firmas solo en lo libre (ext4, NTFS, FAT, exFAT)
+	@echo "[prueba] test_ntfsw_428"; HOST_CC="$(HOST_CC)" HOST_REF="$(HOST_REF)" python3 tests/test_ntfsw_428.py   # SOMA_428_NTFSW: escribir en NTFS, comprobado con ntfs-3g (ntfsfix, ntfsresize, ntfscat) y tests/ntfs_revisa.py
 	@echo "[prueba] test_docgui_368"; if $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DPLATFORM_X86 -DWEB_HOST_TEST -Itests/stubs_textos -Itests -Isrc -Isrc/core -Isrc/drivers -Isrc/fs -Isrc/net -Isrc/ui -Isrc/apps -Isrc/agent -Isrc/lang -Isrc/arch/x86_64 -Isrc/fonts -Isrc/icons tests/test_docgui_368.c src/apps/doc.c src/apps/doc_core.c src/apps/doc_fmt.c src/apps/doc_fmt_lee.c src/apps/hoja_zip.c src/apps/hoja_zip_lee.c src/apps/web_f64.c src/apps/web_inflate.c src/core/png_enc.c src/core/pdfw.c src/ui/textfield.c tests/layhost/fbhost.c src/apps/web_font.c src/ui/soma_fonts.c -lm -o build/tests/test_docgui_368; then ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_docgui_368; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_docgui_368: no compila en este equipo: SE OMITE"; fi   # SOMA_368_DOCUMENTOS: la ventana pintada de verdad
 	@echo "[prueba] test_oficina_369"; $(HOST_CC) -Itests/stubs_oficina -Itests/stubs_textos $(TEST_CFLAGS) -DWEB_HOST_TEST -include tests/stubs_textos/acceso.h -Isrc/apps -Isrc/agent -Isrc/core tests/test_oficina_369.c src/apps/oficina.c src/agent/agent_ruta.c src/apps/doc.c src/apps/doc_core.c src/apps/doc_fmt.c src/apps/doc_fmt_lee.c src/apps/doc_ia.c src/apps/hoja.c src/apps/hoja_core.c src/apps/hoja_graf.c src/apps/hoja_xlsx.c src/apps/hoja_ods.c src/apps/hoja_xlsx_lee.c src/apps/hoja_ods_lee.c src/apps/hoja_zip.c src/apps/hoja_zip_lee.c src/apps/web_f64.c src/apps/web_inflate.c src/core/png_enc.c -o build/tests/test_oficina_369 && ./build/tests/test_oficina_369   # SOMA_369_OFICINA: la hoja y el procesador al servicio de SOMA
 	./build/tests/test_user_path
 	./build/tests/test_pmm_scan
 	./build/tests/test_pila_canario_306
 	./build/tests/test_agent_protegidos_307
+	./build/tests/test_agent_lectura_387
+	./build/tests/test_wifi_politica_388
+	./build/tests/test_sesion_394
+	./build/tests/test_llavero_395
+	./build/tests/test_medidas_396
+	./build/tests/test_claves_red_397
+	./build/tests/test_ordenes_agente_398
+	./build/tests/test_primeros_400
+	./build/tests/test_primeros_401
+	./build/tests/test_primeros_402
+	./build/tests/test_primeros_403
 	./build/tests/test_memfn_gen_308
 	./build/tests/test_tcp_reap
 	./build/tests/test_tcp_send
@@ -964,6 +1018,7 @@ test:
 	@if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then ./build/tests/test_memfn_199; fi
 	./build/tests/test_f64_200
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/fuzz_http_201 3000 1
+	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_web_origen_390
 	./build/tests/test_sbx_ref
 	./build/tests/test_disk_layout
 	./build/tests/test_httpd_policy
@@ -994,6 +1049,8 @@ test:
 	python3 tests/test_wavcheck.py
 	python3 tests/test_fpcheck.py
 	python3 tests/test_srcfs_pack.py
+	python3 tests/test_parches_ia_392.py   # SOMA_392_PARCHES_IA
+	python3 tests/test_soak_393.py   # SOMA_393_PRUEBA_LARGA (la decision; la prueba en QEMU es make soak-check)
 	python3 tests/test_size_check_310.py      # SOMA_310_PRESUPUESTO
 	python3 tests/test_srcfs_pack.py --emit build/tests/srcfs.img build/tests/srcfs.manifest
 	./build/tests/test_srcfs build/tests/srcfs.img build/tests/srcfs.manifest
@@ -1083,6 +1140,11 @@ size-check:
 # Falla si el SO vuelve a consumir CPU en reposo (solo Linux + QEMU, x86_64)
 idle-check:
 	python3 tools/idle_check.py
+
+# SOMA_393_PRUEBA_LARGA: uso prolongado en QEMU (ventanas, Python, JS, C, hoja, archivos) buscando fugas y corrupcion del monticulo.
+# Requiere la imagen x86_64 compilada. SOAK_RONDAS=20 para una pasada mas larga (cada ronda tarda unos segundos).
+soak-check:
+	python3 tools/soak_check.py --rondas $(or $(SOAK_RONDAS),12)
 
 # Provoca un panic y un cuelgue en QEMU y comprueba backtrace + vigilante (x86_64)
 fault-check:

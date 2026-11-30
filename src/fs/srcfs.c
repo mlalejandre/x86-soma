@@ -22,6 +22,8 @@
  * Un disco antiguo (indice de 64 sectores) se sigue leyendo: sus entradas estan en los primeros 64 y cada una lleva su LBA.
  * PARCHE 140: "SRCFSv02": entrada = name[48], u32 lba, u32 tamano original, u32 tamano guardado, u32 flags (bit 0 = zlib). El codigo C
  * ocupa ~4 veces menos y vuelve a caber todo. Se siguen leyendo discos "SRCFSv01" (sin comprimir).
+ * SOMA_426_SRCFS: los archivos pueden ir seguidos, sin empezar en sector nuevo: el byte donde empieza cada uno dentro de su sector
+ * va en los bits 8..16 de flags (si son 0, como antes).
  */
 #define SRCFS_LBA            8192
 #define SRCFS_INDEX_SECTORS  128   /* SOMA_267_SRCFS: 1023 entradas (con el compilador de C del 265 hay mas de 511 fuentes) */
@@ -52,14 +54,25 @@ static uint32_t le32(const uint8_t *p)
  * no vuelve a leer ni a descomprimir. Devuelve 0 o <0 (-1 E/S o memoria, -2 datos comprimidos corruptos). */
 static uint8_t *cache_buf;
 static uint32_t cache_lba, cache_size, cache_ok;
+static uint32_t cache_off;                                             /* SOMA_426_SRCFS: dos archivos pueden empezar en el mismo sector */
 static int srcfs_file(const uint8_t *e, const uint8_t **data, uint32_t *size)
 {
     uint32_t lba = le32(e + 48), osize = le32(e + 52);
     uint32_t csize = srcfs_v2 ? le32(e + 56) : osize, flags = srcfs_v2 ? le32(e + 60) : 0;
+    uint32_t off = (flags >> 8) & 511u;                                  /* SOMA_426_SRCFS */
+    if (cache_ok && cache_off != off) cache_ok = 0;
     if (cache_ok && cache_lba == lba && cache_size == osize) { *data = cache_buf; *size = osize; return 0; }
     if (csize > (16u << 20) || osize > (64u << 20)) return -2;
     uint8_t *raw = (uint8_t *)kmalloc(csize ? csize : 1);
     if (!raw) return -1;
+    if (off) {                                                          /* SOMA_426_SRCFS: empieza a mitad de un sector */
+        for (uint32_t p = 0; p < csize;) {
+            uint32_t a = off + p, o = a % 512u, take = 512u - o < csize - p ? 512u - o : csize - p;
+            if (srcfs_rd((uint64_t)(lba + a / 512u), srcfs_sec) != 0) { kfree(raw); return -1; }
+            memcpy(raw + p, srcfs_sec + o, take);
+            p += take;
+        }
+    } else
     for (uint32_t p = 0; p < csize; p += 512) {
         if (srcfs_rd((uint64_t)(lba + p / 512), srcfs_sec) != 0) { kfree(raw); return -1; }
         uint32_t take = csize - p < 512 ? csize - p : 512;
@@ -76,6 +89,7 @@ static int srcfs_file(const uint8_t *e, const uint8_t **data, uint32_t *size)
     } else if (csize != osize) { kfree(raw); return -2; }
     if (cache_buf) kfree(cache_buf);
     cache_buf = buf; cache_lba = lba; cache_size = osize; cache_ok = 1;
+    cache_off = off;                                                    /* SOMA_426_SRCFS */
     *data = buf; *size = osize;
     return 0;
 }
@@ -200,6 +214,7 @@ int srcfs_a_ram(void)
         const uint8_t *e = srcfs_index + i * SRCFS_ENTRY_SIZE;
         uint32_t lba = le32(e + 48), osize = le32(e + 52), csize = srcfs_v2 ? le32(e + 56) : osize;
         uint32_t f = lba + (csize + 511) / 512;
+        if (srcfs_v2) f = lba + (((le32(e + 60) >> 8) & 511u) + csize + 511) / 512;   /* SOMA_426_SRCFS */
         if (lba >= SRCFS_LBA && f > fin && f <= SOMA_LBA_SRCFS_LIMIT) fin = f;
     }
     uint32_t n = fin - SRCFS_LBA;

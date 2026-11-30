@@ -27,6 +27,7 @@
 #include "netif.h"
 #include "fs.h"
 #include "rng.h"
+#include "wifi_politica.h"   /* SOMA_388_WIFI_REBAJA */
 
 #define CSR_HW_IF_CONFIG   0x000
 #define CSR_INT_COALESCING 0x004
@@ -1455,19 +1456,26 @@ static void mgr_connect(const char *ssid, const char *pass, int save)
     const struct iwl_bss *b = pick_bss(ssid);
     if (!b) { wl("la red no esta en la lista: buscando"); scanning = 1; scan_locked(); scanning = 0; b = pick_bss(ssid); }
     /* candidatos con ese nombre (varios AP o 2,4 y 5 GHz): primero los que no son canales DFS (52-144), por senal */
+    int si = saved_find(ssid);
+    int espera = wifi_espera_clave(pass, si >= 0, si >= 0 && saved[si].open);   /* SOMA_388_WIFI_REBAJA: con clave, nunca un AP abierto */
     const struct iwl_bss *cand[4]; int nc = 0;
     for (int pass = 0; pass < 2; pass++)
         for (int i = 0; i < nbss && nc < 4; i++) {
             const struct iwl_bss *e = &bss[i];
             int dfs = e->chan >= 52 && e->chan <= 144;
             if (!sseq(e->ssid, ssid) || !sec_ok(e->sec) || (e->sec != SEC_OPEN && e->group != 4) || dfs != pass) continue;
+            if (!wifi_ap_valido(e->sec == SEC_OPEN, espera)) continue;                   /* SOMA_388_WIFI_REBAJA */
             int k = nc++; while (k > 0 && ((cand[k - 1]->chan >= 52 && cand[k - 1]->chan <= 144) == dfs) && cand[k - 1]->rssi < e->rssi) { cand[k] = cand[k - 1]; k--; }
             cand[k] = e;
         }
     if (!b) { cn.state = W_FAIL; cn.why = "no se encuentra esa red (fuera de alcance o nombre distinto)"; unlock(); connecting = 0; return; }
+    if (!wifi_ap_valido(b->sec == SEC_OPEN, espera)) {                             /* SOMA_388_WIFI_REBAJA: el mejor era abierto */
+        if (nc > 0) b = cand[0];                                                   /* hay otro del mismo nombre con cifrado */
+        else { cn.state = W_FAIL; cn.why = WIFI_REBAJA_MOTIVO; wl(WIFI_REBAJA_MOTIVO); unlock(); connecting = 0; return; }
+    }
     if (!sec_ok(b->sec)) { cn.state = W_FAIL; cn.why = b->sec == SEC_WPA3_SAE ? "la red es solo WPA3 (SAE): aun no soportado" : b->sec == SEC_ENTERPRISE ? "la red es WPA2-Enterprise: no soportado" : "seguridad no soportada (WEP o WPA antiguo)"; unlock(); connecting = 0; return; }
     if (b->sec != SEC_OPEN && b->group != 4) { cn.state = W_FAIL; cn.why = "la red usa TKIP para el grupo: no soportado"; unlock(); connecting = 0; return; }
-    uint8_t pmk[32]; int si = saved_find(ssid);
+    uint8_t pmk[32];
     if (b->sec != SEC_OPEN) {
         if (pass && pass[0]) {
             uint32_t sl = 0; while (ssid[sl]) sl++;
@@ -1564,7 +1572,7 @@ static void mgr_thread(void *a)
             scanning = 1; lock(); int r = scan_locked(); unlock(); scanning = 0;
             if (r == 0) {
                 const struct iwl_bss *best = 0; int bi = -1;
-                for (int i = 0; i < nbss; i++) { int k = saved_find(bss[i].ssid); if (k >= 0 && bss[i].ssid[0] && sec_ok(bss[i].sec) && (!best || bss[i].rssi > best->rssi)) { best = &bss[i]; bi = k; } }
+                for (int i = 0; i < nbss; i++) { int k = saved_find(bss[i].ssid); if (k >= 0 && bss[i].ssid[0] && sec_ok(bss[i].sec) && wifi_ap_valido(bss[i].sec == SEC_OPEN, !saved[k].open) && (!best || bss[i].rssi > best->rssi)) { best = &bss[i]; bi = k; } }   /* SOMA_388 */
                 if (best) { wl("conexion automatica a una red guardada"); char s[33]; for (int i = 0; i < 33; i++) s[i] = saved[bi].ssid[i]; mgr_connect(s, 0, 0); if (cn.state != W_UP) next_auto = timer_get_uptime_ms() + 30000; }
             }
         }

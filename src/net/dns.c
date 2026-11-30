@@ -8,6 +8,7 @@
 #include "idt.h"
 #include "mem.h"
 #include "vpn.h"                            /* SOMA_371_VPN: con la VPN, el DNS del perfil (por el tunel) */
+#include "dns_ip.h"                         /* SOMA_411_DNS_IP */
 #include "dns_proto.h"                      /* SOMA_340_RED_HOSTIL: la respuesta se lee con una funcion pura probada con datos hostiles */
 
 
@@ -175,6 +176,7 @@ static int dns_resolve_unlocked(const char *name, uint8_t *ip_out, uint32_t time
 
 int dns_resolve(const char *name, uint8_t *ip_out, uint32_t timeout_ms)
 {
+    if (dns_ip_literal(name, ip_out)) return 1;    /* SOMA_411_DNS_IP: una IP escrita no se pregunta al DNS */
     net_client_lock();
     int r = dns_resolve_unlocked(name, ip_out, timeout_ms);
     net_client_unlock();

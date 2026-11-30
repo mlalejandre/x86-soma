@@ -381,6 +381,7 @@ int i8042_aux_get(uint8_t *b, uint64_t *t_ms)
 }
 
 int i8042_aux_present(void) { return g_aux_ok; }
+int i8042_aux_pending(void) { return auxq_tail != auxq_head; }   /* SOMA_405_ENTRADA_ATENTA */
 int i8042_touchpad(void) { return g_synaptics; }
 int i8042_aux_wheel(void) { return g_wheel; }
 

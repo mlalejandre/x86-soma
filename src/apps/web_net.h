@@ -22,6 +22,10 @@ struct wn_req {
      * y certificado verificado, tambien en QEMU. Las cabeceras propias nunca se envian a la pasarela del anfitrion. */
     const char *extra_headers; int direct;
     int stream;                                           /* SOMA_364_CHAT_VIVO: respuesta en streaming (SSE): sin compresion */
+    /* SOMA_390_NAVEGADOR_ORIGEN (web_cors.h): sin cookies (fetch/XHR a otro origen sin credenciales) y cabecera Origin.
+     * top_level = navegacion de la pagina (barra, enlace, formulario). Lo que no es navegacion y lleva como Referer una pagina de
+     * Internet no puede ir a la red local (do_hop lo rechaza con -15). */
+    int no_cookies; const char *origin; int top_level;
 };
 /* SOMA_364_CHAT_VIVO: si no es 0, se llama mientras llega una respuesta con lo recibido hasta ahora (cabeceras + cuerpo en bruto):
  * fase 0 justo ANTES de anadir bytes (el bufer puede moverse) y fase 1 despues, con el bufer y su longitud. */
@@ -31,6 +35,8 @@ struct wn_resp {
     char ctype[96]; char charset[24]; char final_url[WN_URL_MAX]; int redirects; int via_gateway;
     char err[96];
     int32_t cache_s;   /* SOMA_353_CACHE_HTTP: segundos que la respuesta sigue fresca y se puede guardar (0 = no se guarda) */
+    char acao[200]; int acac;   /* SOMA_390: Access-Control-Allow-Origin y Access-Control-Allow-Credentials: true de la respuesta final */
+    int ip_private;             /* SOMA_390: la respuesta final llego de la red local (direccion privada o nombre local) */
 };
 
 int  wn_url_parse(const char *url, struct wn_url *u);                        /* 0 = OK */

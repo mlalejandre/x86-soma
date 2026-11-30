@@ -47,7 +47,9 @@ enum soma_icon_id {
     ICON_VPN = 27,         /* SOMA_371_VPN: escudo con candado (vectorial) */
     ICON_MEGADRIVE = 28,   /* SOMA_372_MEGADRIVE: mando (vectorial) */
     ICON_CALCULADORA = 29, /* SOMA_373_MATEMATICO: calculadora (vectorial) */
-    ICON_COUNT = 30
+    ICON_PRIMEROS = 30,    /* SOMA_406_ASISTENTE: el asistente de primeros pasos (vectorial) */
+    ICON_MINERO = 31,      /* SOMA_415_MINERO: un pico sobre un disco (vectorial); ICON_COUNT no se usa en ningun sitio */
+    ICON_COUNT = 31
 };
 
 static inline const uint8_t (*icon_get_data(int id))[16]

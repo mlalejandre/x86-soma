@@ -6,6 +6,436 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_430_GITHUB -->
+### Listo para GitHub: parches 387 a 429 (430)
+- README al día: el aviso de lo nuevo arriba y secciones nuevas **El Minero**, **Bloqueo, llavero y lo que un agente no puede
+  hacer**, **Primeros pasos: el asistente** y **La IA de un servidor de tu red**; la fluidez en el escritorio, El Minero y el
+  Asistente en las aplicaciones, las herramientas que piden sus pruebas y `soak-check` en *Pruebas*, y la estructura.
+- CI: el trabajo `make ci` de Ubuntu instala ntfs-3g (`tests/test_ntfsw_428.py` lo exige en Linux x86_64; en macOS se omite).
+- Exportadores: temas nuevos `minero`, `seguridad`, `primeros`, `iaservidor` y `fluidez`.
+- Repetidos en local todos los pasos de `.github/workflows/ci.yml`. Ver `docs/PARCHE_430_GITHUB.md`.
+<!-- SOMA_429_MINERO -->
+### El Minero (15): copiar a un disco de Windows (429)
+- Un disco interno con **NTFS** sirve de destino, como los de ext4: Permitir escribir, y pegar o recuperar ahí. Solo carpetas y
+  archivos nuevos; nombres que chocan en mayúsculas salen con (2). Cortar desde NTFS todavía no. El informe recuerda pasar
+  `chkdsk /scan` en Windows.
+- Prueba: `tests/prueba_minero_429.py` (QEMU). Ver `docs/PARCHE_429_MINERO.md`.
+<!-- SOMA_428_NTFSW -->
+### Escribir en NTFS con cuidado (428)
+- Un motor que crea carpetas y archivos nuevos en un disco de Windows sin tocar lo que ya hay: índices en orden (árbol B+), el
+  `$MFT` y su copia, lo libre, la seguridad de la carpeta, y deja un 2 % libre para Windows. No escribe si Windows no se apagó
+  del todo (sucio, diario pendiente, hibernado o inicio rápido). Lo usará El Minero en el 429.
+- Pruebas: `tests/test_ntfsw_428.py` (ntfs-3g y `tests/ntfs_revisa.py`, que revisa un NTFS sin nada de fuera). Ver
+  `docs/PARCHE_428_NTFSW.md`.
+<!-- SOMA_427_MINERO -->
+### El Minero (14): restaurar una imagen y clonar (427)
+- **Restaurar** una imagen `.img` en un disco o partición y **Clonar** un disco o partición a otro, comprobando al final el destino
+  entero (SHA-256). Hay que escribir el nombre del destino para confirmar; nunca el disco del sistema ni encima del origen.
+- Órdenes: `minero restaura <imagen> <destino> <destino>` y `minero clona <origen> <destino> <destino>`.
+- Prueba: `tests/prueba_minero_427.py` (QEMU). Ver `docs/PARCHE_427_MINERO.md`.
+<!-- SOMA_426_SRCFS -->
+### SRCFS: las fuentes, seguidas y sin huecos (426)
+- La copia del código que SOMA lleva dentro estaba llena (4032 KiB de 4032): cada archivo empezaba en un sector nuevo. Ahora van
+  seguidos (el byte de inicio va en `flags`) y quedan 207 KiB libres. Los discos ya empaquetados se siguen leyendo.
+- Pruebas: `tests/test_srcfs_pack.py`, `tests/test_srcfs.c` y `make sbx-check`. Ver `docs/PARCHE_426_SRCFS.md`.
+
+<!-- SOMA_425_MINERO -->
+### El Minero (13): buscar por firmas solo en lo libre (425)
+- **Firmas en lo libre** (o `minero firmas sda1 libre`): solo donde quedan los borrados, según el mapa de ocupación de NTFS, ext4,
+  FAT o exFAT. Más rápido y sin los archivos que siguen ahí.
+- Pruebas: `tests/test_minero_425.py` (en `make test`) y `tests/prueba_minero_425.py` (QEMU). Ver `docs/PARCHE_425_MINERO.md`.
+
+<!-- SOMA_424_MINERO -->
+### El Minero (12): más tipos al buscar por firmas (424)
+- WAV, AVI, WebP, TIFF y RAW (CR2, NEF, ARW, DNG), DOC, XLS, PPT, MSG, SQLite, 7z, MP3, Ogg y Opus, MKV y WebM, y PSD; cada uno hasta
+  su final exacto. Grupo nuevo **musica**; fotos, documentos y videos incluyen los nuevos.
+- Prueba: `tests/test_minero_424.py` (en `make test`). Ver `docs/PARCHE_424_MINERO.md`.
+
+<!-- SOMA_423_MINERO -->
+### El Minero (11): cortar (423)
+- **Cortar** (botón y Ctrl+X, o `minero corta sda2:/Fotos /usb/MINERO/Rescate`) en un disco interno ext4 desbloqueado: copia, comprueba
+  y solo si todo salió bien lo quita del origen. Si algo falló o había enlaces que no se copian, el origen queda entero y se dice.
+- Prueba: `tests/prueba_minero_423.py` (QEMU, con `e2fsck -fn`). Ver `docs/PARCHE_423_MINERO.md`.
+
+<!-- SOMA_422_EXT4W -->
+### Borrar en ext4 con cuidado (422)
+- `ext4w_elimina()`: borra archivos, enlaces y carpetas enteras de un ext4 hecho por Linux (extensiones de cualquier profundidad o
+  bloques indirectos, datos en línea, enlaces duros, atributos en su bloque, carpetas con índice). Es lo que hace falta para cortar.
+- Prueba: `tests/test_ext4w_422.py` (en `make test`, con `e2fsck -fn` después de cada paso). Ver `docs/PARCHE_422_EXT4W.md`.
+
+<!-- SOMA_421_MINERO -->
+### El Minero (10): copiar a otro disco interno (421)
+- Un disco interno con ext4 sirve de destino si se desbloquea a mano (**Permitir escribir** en la ventana, o `minero desbloquea
+  sda2`): solo se crean carpetas y archivos nuevos. Se pega como en un USB; también los borrados recuperados.
+- Destino como `sda2:/RESCATE`. No deja copiar dentro del mismo volumen ni recuperar al mismo disco de donde salen los borrados.
+- Prueba: `tests/prueba_minero_421.py` (QEMU, con `e2fsck -fn`). Ver `docs/PARCHE_421_MINERO.md`.
+
+<!-- SOMA_420_EXT4W -->
+### Escribir en ext4 con cuidado (420)
+- Motor para crear carpetas y archivos en un ext4 (con su fecha, sumas de control, contadores y lo reservado para root intactos),
+  base de copiar a otro disco interno con El Minero. No toca un ext4 mal desmontado, con errores o con funciones que no conoce.
+- `src/core/ext4w.c`. Prueba: `tests/test_ext4w_420.py` (en `make test`, comprobada con `e2fsck -fn`). Ver `docs/PARCHE_420_EXT4W.md`.
+
+<!-- SOMA_419_MINERO -->
+### El Minero (9): con la fecha del original (419)
+- Lo que se copia o se recupera queda con su fecha de modificación de siempre, no con la de la copia. Desde NTFS y ext4 se
+  guarda en UTC y marcada como tal; desde FAT y exFAT, la hora local tal cual.
+- `exfat_fecha()` y `unid_fecha()`. Prueba: `tests/test_minero_419.py` (en `make test`). Ver `docs/PARCHE_419_MINERO.md`.
+
+<!-- SOMA_418_MINERO -->
+### El Minero (8): buscar archivos por su firma (418)
+- Para lo que ya no tiene entrada (borrado hace tiempo, disco formateado, ext4, tabla rota): se recorre el disco sector a sector
+  buscando fotos (JPEG, PNG, GIF, BMP), documentos (PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, EPUB, ZIP) y vídeos (MP4, MOV), y se
+  sigue la estructura de cada uno hasta su final exacto.
+- En la ventana: Borrados > **Por firmas**; se recupera igual que los borrados. Órdenes: `minero firmas sda [jpg,pdf | fotos |
+  documentos | videos]` (un volumen o el disco entero) y `minero recupera`.
+- Pruebas: `tests/test_minero_418.py` (en `make test`) y `tests/prueba_minero_418.py` (QEMU). Ver `docs/PARCHE_418_MINERO.md`.
+
+<!-- SOMA_417_MINERO -->
+### El Minero (7): recuperar archivos borrados (417)
+- **Borrados** en la ventana: busca los archivos borrados de un disco NTFS, FAT o exFAT y los lista con la carpeta donde estaban,
+  su tamaño y si están buenos, dudosos (parte de su sitio ya es de otro) o perdidos. Se filtra escribiendo, se elige, Copiar, se
+  abre el pendrive o un USB y Pegar aquí: cada archivo vuelve a su carpeta de antes, comprobado.
+- Órdenes: `minero borrados sda1 [trozo del nombre]` y `minero recupera sda1 /usb/RESCATE [trozo del nombre]`.
+- NTFS: del MFT, con la ruta, los archivos pequeños dentro del registro y `$Bitmap` para saber qué está ocupado. FAT: con el
+  nombre largo (y la primera letra perdida averiguada con su suma de control). exFAT: exacto si el archivo era seguido.
+- Pruebas: `tests/test_minero_417.py` (en `make test`, con imágenes de ntfs-3g y mtools) y `tests/prueba_minero_417.py` (QEMU).
+  Ver `docs/PARCHE_417_MINERO.md`.
+
+<!-- SOMA_416_MINERO -->
+### El Minero (6): imágenes de disco (416)
+- **Crear imagen** en la ventana (Ctrl+I) o `minero imagen sda2 /usb/RESCATE` (`sda` para el disco entero). Es una copia exacta,
+  sector a sector, a un `.img`.
+- Funciona como ddrescue: primero se salva lo que se lee bien, después se rescatan los sectores malos de uno en uno y lo que no
+  sale queda a ceros y apuntado. Al final se lee la imagen otra vez y se calcula su SHA-256. Si no hubo sectores malos, se compara
+  con lo leído del disco.
+- **Se puede cortar** (cancelar, quitar el USB, apagar) y seguir luego donde iba, en cualquier fase. El origen se reconoce aunque
+  cambie de nombre.
+- Junto a la imagen quedan el mapa, el `.sha256` (para `sha256sum -c`) y un informe con los sectores ilegibles y cómo devolverla a
+  un disco (la de un disco entero, en SOMA con Discos > Grabar imagen).
+- exFAT: `exfat_pwrite` para escribir dentro de un archivo que ya existe.
+- Pruebas: `tests/test_minero_416.py` (en `make test`) y `tests/prueba_minero_416.py` (QEMU). Ver
+  `docs/PARCHE_416_MINERO.md`.
+
+<!-- SOMA_415_MINERO -->
+### El Minero (5): la ventana (415)
+- Icono nuevo en el escritorio (un pico sobre un disco) y la orden `minero ventana`.
+- A la izquierda, los discos del equipo con sus avisos y, debajo, dónde guardar: el pendrive de SOMA y los USB externos.
+- A la derecha, la carpeta abierta. Se elige con clic, Ctrl+clic, Mayús+clic o Ctrl+A, se copia (Ctrl+C), se abre el destino y
+  se pega (Ctrl+V). Se puede crear una carpeta en el destino (Ctrl+N).
+- Abajo, la copia en marcha: progreso, velocidad, lo que se está copiando, Cancelar, y al final el resultado y el informe.
+- Todo se puede hacer con el teclado (Tab, flechas, Intro, Retroceso, una letra para saltar).
+- Las carpetas se leen en otro hilo, así que la ventana no se para con un disco lento.
+- Prueba en QEMU manejada con el teclado: `python3 tests/prueba_minero_415.py`. Ver `docs/PARCHE_415_MINERO.md`.
+
+<!-- SOMA_414_MINERO -->
+### El Minero (4): los discos del equipo y la orden `minero` (414)
+- Busca los discos internos (SATA y NVMe, y un USB externo enchufado) y abre sus particiones, con MBR, GPT o sin tabla. **Nunca**
+  el disco del sistema ni el pendrive del que arrancó SOMA. Sobre ellos no se escribe nada.
+- Avisos: Windows hibernado o con inicio rápido, ext4 que no se apagó bien (el diario se repasa en memoria), BitLocker y LUKS.
+- La orden `minero`: `minero` (los volúmenes), `minero destinos`, `minero ls sda1:/ruta [-a]`,
+  `minero cp sda1:/Users/Ana /usb/RESCATE/Ana`, `minero estado`, `minero cancelar`. Las rutas con espacios van entre comillas.
+- La copia va en su hilo y se puede seguir explorando. Los destinos son el pendrive (`/usuario`) y los USB externos
+  (`/usb/NOMBRE`). Antes de crear nada se mira que el origen exista. Queda `INFORME_MINERO.txt` con lo saltado, lo renombrado
+  (y cómo quedó) y lo que no se pudo leer.
+- Solo la persona: los agentes no tienen esta orden.
+- Prueba en QEMU: `python3 tests/prueba_minero_414.py` (NTFS, ext4, FAT32, BitLocker, NVMe exFAT y un USB de destino). Comprueba
+  que los discos internos no cambian ni un byte y que lo copiado coincide archivo por archivo. Ver `docs/PARCHE_414_MINERO.md`.
+
+<!-- SOMA_413_MINERO -->
+### El Minero (3): un solo modo de leer los cuatro y la copia que rescata (413)
+- `src/core/minero_core.c`: NTFS, ext2/3/4, FAT12/16/32 y exFAT con la misma interfaz: abrir una partición, listar, leer. Lo que no
+  se puede abrir se reconoce y se dice con su nombre: BitLocker y LUKS (cifrados), LVM, intercambio de Linux, XFS, ReFS, APFS y
+  HFS+.
+- La copia: un archivo, una carpeta o el volumen entero a un destino (en SOMA, el pendrive o un USB externo, que son exFAT).
+  - Los nombres que exFAT no admite se arreglan (`:` `*` `?` `"` `<` `>` `|` `\`, punto o espacio al final, `CON`, `LPT1`…,
+    más de 255 caracteres, UTF-8 roto).
+  - Lo que ya existe no se pisa: `foto (2).jpg`. exFAT no distingue mayúsculas, así que `Mayus.txt` y `mayus.txt` de un ext4
+    quedan los dos.
+  - Enlaces simbólicos y archivos especiales se saltan y se apuntan.
+  - **Sectores malos**: se reintentan de 4 KiB en 4 KiB y luego de sector en sector. Solo lo que de verdad no se lee queda a ceros,
+    y el archivo se marca como PARCIAL en el informe.
+  - Cada archivo se **verifica** leyéndolo otra vez del destino (CRC-32). Se para si no cabe o si el destino falla, se puede
+    cancelar, y no deja archivos a medias. Queda un informe con el resumen.
+- En FAT, los archivos grandes se leen siguiendo la cadena de clusters con un cursor, juntando los clusters seguidos en una sola
+  lectura (`fat_read` la recorría desde el principio en cada trozo).
+- Aún sin ventana ni orden: los discos del equipo y la orden `minero` llegan en el 414. Ver `docs/PARCHE_413_MINERO.md`.
+
+<!-- SOMA_412_IA_SSH -->
+### Ajustes > IA: «Preparar por SSH», sin pasar por el Mac (412)
+- Desde el propio portátil: SOMA entra con su clave SSH en el servidor de IA (el equipo guardado en la aplicación SSH con esa
+  dirección), le sube el lanzador (`tools/soma_lanzador.py` va dentro del núcleo, siempre la misma versión), lo instala o
+  actualiza como servicio de usuario sin perder sus variables (`--actualizar-servicio`, nuevo) y lo reinicia. Sin systemd de
+  usuario lo arranca con `nohup`. Intenta que arranque solo con el servidor (linger) y se queda con su clave, que guarda cifrada.
+- Después enseña los modelos que el servidor puede arrancar: basta con tocar uno.
+- Si falta algo, lo dice con el paso concreto: el equipo no está guardado en la aplicación SSH, su huella está sin confirmar, pide
+  contraseña (Instalar clave), el llavero está cerrado, no tiene python3, no hay sitio, o el puerto 8086 no contesta.
+- Con la ventana ancha es un botón junto a «Arrancar servidor»; con la ventana estrecha, el enlace «por SSH» junto a *Lanzador*.
+  También `llm-config preparar`.
+- Probado contra un `sshd` real desde QEMU (orden y clic en Ajustes): sube el lanzador, lo arranca, guarda la clave, arranca un
+  modelo y la prueba responde. Ver `docs/PARCHE_412_IA_SSH.md`.
+
+<!-- SOMA_411_DNS_IP -->
+### SSH (y lo demás) conecta con una IP en el equipo real (411)
+- **Lo que pasaba**: la aplicación SSH encontraba `192.168.1.99` con «Buscar en mi red», pero al conectar decía «no encuentro el
+  equipo 192.168.1.99». La función del núcleo que traduce nombres a direcciones (`dns_resolve`) preguntaba al servidor DNS por
+  «192.168.1.99» como si fuera un nombre. En QEMU funcionaba por casualidad (el DNS de QEMU se lo pregunta al Mac, que sí lo
+  entiende); el router de casa contesta «no existe».
+- Ahora una IPv4 escrita (`a.b.c.d`) se usa tal cual, sin salir a la red: arregla la aplicación SSH («Conectar» e «Instalar
+  clave») y cualquier otro sitio que pase una IP sin mirarla antes (YouTube, las órdenes `dns` y `http`, los programas de ring 3).
+- Prueba `tests/test_dns_ip_411.c`: el `dns.c` de verdad con una red falsa que cuenta paquetes. Con una IP no sale ninguno y con un
+  nombre sale la consulta de siempre. Ver `docs/PARCHE_411_DNS_IP.md`.
+
+<!-- SOMA_410_IA_EQUIPO -->
+### La IA funciona en el portátil (T480s) sin teclear nada (410)
+- **Lo que pasaba**: en QEMU, `ejecutar.py` arranca `llama-server` en el servidor por SSH y lo para al salir. En el portátil nadie
+  lo arranca: SOMA tiene que pedírselo al lanzador del servidor (`soma_lanzador.py`, puerto 8086), que necesita una clave que no
+  estaba puesta (y el lanzador puede que ni estuviera instalado). Ajustes > IA solo decía «falta la clave del lanzador».
+- **Al grabar el pendrive** (`ejecutar.py` → t480s-usb), `ejecutar.py` instala o actualiza el lanzador en el servidor por SSH
+  como servicio de usuario de systemd, con las mismas rutas de `llama-server` y de los modelos que usa en QEMU, y lo reinicia.
+  Después lee su clave, comprueba desde el Mac que responde con ella y la deja en `IA.TXT` de la partición SISTEMA del pendrive.
+  La copia local se borra.
+- **SOMA importa `IA.TXT` al arrancar** (o al abrir el llavero, si hay contraseña) a su configuración cifrada y lo deja en blanco
+  en el pendrive. Ajustes > IA aparece ya con el servidor y la clave del lanzador.
+- **Diagnóstico de verdad** cuando el servidor no contesta (Ajustes > IA y `llm-config diagnostico`). Distingue si no hay red, si
+  el servidor está cargando o apagado, si falta la clave del lanzador o no es la buena, si el lanzador rechaza al equipo, y si no
+  responde nada (con la orden para instalarlo).
+- Si `llama-server` está apagado pero el lanzador contesta, **Ver modelos** enseña los modelos que el lanzador puede arrancar:
+  basta con tocar uno.
+- `python ejecutar.py --preparar-ia` prepara el servidor y muestra la clave sin grabar nada; `--sin-ia` graba el pendrive sin tocar
+  el servidor. `llm-config semilla` importa `IA.TXT` a mano. Ver `docs/PARCHE_410_IA_EQUIPO.md`.
+
+<!-- SOMA_409_EXT4 -->
+### El Minero (2): SOMA lee discos de Linux (ext2, ext3, ext4) (409)
+- Segunda pieza de **El Minero**: un lector de ext2/ext3/ext4 de solo lectura (`src/core/ext4.c`), sin libc, en el núcleo de
+  x86_64 y de la Raspberry Pi. La aplicación llega en el 410.
+- Lee bloques de 1 a 64 KiB, 32 y 64 bits, `meta_bg`, carpetas con índice htree y carpetas en línea, árboles de extensiones de
+  cualquier profundidad, extensiones sin inicializar, los bloques indirectos de ext2/ext3 (hasta el triple), archivos
+  dispersos, datos en línea, enlaces simbólicos (no se siguen) y enlaces duros. Distingue mayúsculas, como Linux.
+- **Discos que no se apagaron bien**: si el diario quedó a medias, SOMA lo repasa *en memoria* (transacciones completas,
+  revocaciones, bloques escapados, sumas v1, v2 y v3) y lee lo que habría tras recuperarlo, sin escribir nada en el disco. Con
+  un diario dañado por el corte hace lo mismo que `e2fsck`: una transacción rota es el final, y un bloque con la suma mala no se
+  aplica.
+- Probado contra 6 tipos de volumen creados con `mke2fs -d` (3.038 archivos, todos iguales byte a byte), 10 diarios a medias
+  comparados con lo que deja `e2fsck` al recuperarlos, y 420 imágenes estropeadas con ASan/UBSan. Ver `docs/PARCHE_409_EXT4.md`.
+
+<!-- SOMA_408_NTFS -->
+### El Minero (1): SOMA lee discos de Windows (NTFS) (408)
+- Primera pieza de **El Minero**, el explorador de los discos internos cuando SOMA arranca desde un USB: un lector de NTFS
+  de solo lectura (`src/core/ntfs.c`), sin nada de libc, que entra en el núcleo de x86_64 y de la Raspberry Pi. Aún no
+  tiene ventana ni orden: la aplicación llega en el 410.
+- Lee carpetas pequeñas y grandes (índices B+ con bloques INDX), nombres largos y Unicode (tildes, sinogramas, emoji),
+  archivos residentes, fragmentados, dispersos y comprimidos (LZNT1), enlaces duros, registros con `$ATTRIBUTE_LIST` y
+  clústeres de 512 a 64 KiB. Oculta los nombres cortos de MS-DOS y los archivos de sistema (`$MFT`, `$LogFile`...).
+  Los cifrados con EFS se listan pero no se leen.
+- Un disco dañado no lo tumba: un bloque de índice roto se salta y el resto de la carpeta se lista.
+- Probado contra volúmenes de verdad creados con `mkntfs` y llenados con `ntfs-3g` (1.197 archivos, todos iguales byte a
+  byte) y contra 450 imágenes estropeadas al azar con ASan/UBSan: ningún fallo de memoria. Ver `docs/PARCHE_408_NTFS.md`.
+
+<!-- SOMA_407_ARRASTRE -->
+### Fluidez: arrastrar una ventana va más fino (407)
+- Al arrastrar, la ventana solo se movía en pantalla con cada fotograma completo del escritorio, que redibuja el orbe (en
+  QEMU, 20-40 ms cada uno). Ahora, en cada movimiento del ratón, se recompone sobre el fondo guardado (la capa del 207), y
+  mientras dura el arrastre el orbe se anima a 10 fps.
+- La capa no se usaba cuando el orbe tenía una respuesta en pantalla (casi siempre, empezando por el saludo). Durante el
+  arrastre ahora también: la caja guardada incluye el texto. Además, mientras se arrastra no se recorta el orbe bajo la
+  ventana, porque se va a destapar.
+- Medido en QEMU (1 núcleo) arrastrando la Calculadora: la ventana pasa de 38 a 56 posiciones por segundo, y el orbe usa
+  4 veces menos CPU mientras se arrastra. Ver `docs/PARCHE_407_ARRASTRE.md`.
+
+<!-- SOMA_406_ASISTENTE -->
+### Primeros pasos: el ratón va bien y hay un icono para volver al asistente (406)
+- **El puntero del asistente iba al revés en vertical** (con el trackpad del ThinkPad y con cualquier ratón PS/2): el ratón
+  da «arriba» en positivo y el escritorio lo resta; el asistente lo sumaba. Ahora va igual que en el escritorio y empieza
+  donde estaba el puntero.
+- **Icono ASISTENTE en el escritorio** (columna Sistema, debajo de la VPN): una lista con pasos marcados. Abre los primeros
+  pasos en cualquier momento, igual que la orden `primeros_pasos`.
+- Los consejos de la ayuda ya no se pintan encima del asistente (como no se pintan encima de la pantalla de bloqueo).
+- Ver `docs/PARCHE_406_ASISTENTE.md`.
+
+<!-- SOMA_405_HILOS_JUSTOS -->
+### Fluidez: un programa en segundo plano ya no congela la pantalla (405)
+- **En x86_64 el desalojo cooperativo no funcionaba.** Los puntos donde un hilo del núcleo cede la CPU (072, y el 098 en la
+  máquina de SOMA-LANG: «un programa sin pausas no congela el sistema») solo actúan si el reloj levanta
+  `sched_need_resched` cada 10 ms, y eso solo lo hacía el reloj de aarch64. En el T480s y en QEMU, un bucle en un hilo de
+  ring 0 se quedaba la CPU hasta acabar. Medido en QEMU con un programa de 4 millones de vueltas en segundo plano
+  (`spawn run`): antes, 73 fotogramas en 12 s y 35 movimientos del ratón atendidos; ahora, 951 fotogramas en 16 s,
+  498 movimientos y el ratón a 1 ms como mucho. El programa termina igual.
+- El motor matemático (Calculadora, hoja de cálculo, `calc`) también cede la CPU en cada rodaja: un cálculo largo puede
+  durar hasta 20 s (su límite, del 374) y hasta ahora no la soltaba.
+- **El escritorio ya no duerme a ciegas.** Cuando cede la CPU (a la página que carga, o tras un fotograma que no cabe en su
+  periodo) lo hace en tramos de 2 ms y se despierta en cuanto llega una tecla o el ratón se mueve. Antes podía estar hasta
+  150 ms sin ver nada.
+- Ver `docs/PARCHE_405_HILOS_JUSTOS.md`.
+
+<!-- SOMA_404_GRAFICA_FLUIDA -->
+### Fluidez: gráficas correctas y sin tirones; el escritorio ya no duerme de más (404)
+- **La gráfica de sin(x) entre −1000 y 1000 salía mal**: una onda limpia de unos 20 periodos en vez de 318. La Calculadora
+  tomaba 1 muestra cada 2 píxeles y el seno se «plegaba» (aliasing). Ahora, con la vista quieta, toma 3 por píxel y, en las
+  columnas donde la curva oscila, dibuja la banda que cubre. Mientras arrastras o haces zoom muestrea como antes (rápido) y
+  al parar se afina sola.
+- **Mover el ratón sobre una gráfica repintaba toda la gráfica** (rejilla, etiquetas y curvas: 13-17 ms en QEMU por cada
+  movimiento). Ahora se guarda como imagen y solo se rehace si cambia la vista; encima se pintan la línea guía y los
+  valores. En QEMU, el contenido de la ventana pasa de ~15 ms a 1 ms por fotograma y la latencia del ratón con la gráfica,
+  de 28 ms a 5 ms como mucho.
+- **El escritorio dormía tanto como había tardado cada fotograma** (190), aunque cupiese en su periodo: un fotograma de 30 ms
+  dejaba la pantalla quieta 60 ms. Ahora solo duerme si el fotograma no cabe en su periodo (para no encadenarlos).
+- Pruebas: `test_graf_376` comprueba la banda del seno, que mover el ratón no rehace la imagen y que se afina al parar.
+  Ver `docs/PARCHE_404_GRAFICA_FLUIDA.md`.
+
+<!-- SOMA_403_PRIMEROS_MEMORIA -->
+### Primeros pasos: memoria y detalles (403)
+- Paso **Memoria**: recordar lo que habláis (sí o no), aprender de lo que le cuentas y el **motor de embeddings**
+  (automático, en este equipo o un servidor, con su dirección). Se guarda como `memoria config`.
+- Paso **Detalles**: la **zona horaria**, si el reloj del equipo guarda UTC (Linux, Mac) o la hora local (si compartes disco
+  con Windows) y, en el portátil, si el orbe **lee en voz alta** sus respuestas.
+- Filas con interruptores y selectores: flechas para moverse y cambiar, Espacio para activar o desactivar, o clic.
+- En todos los pasos, **AvPag salta el paso** (antes, con el teclado, no había forma de saltar la IA sin cerrar el
+  asistente). El resumen añade memoria y zona horaria y junta las filas si no caben.
+- Prueba nueva: `tests/test_primeros_403.c`. Ver `docs/PARCHE_403_PRIMEROS_MEMORIA.md`.
+
+<!-- SOMA_402_PRIMEROS_IA -->
+### Primeros pasos: la inteligencia artificial (402)
+- Paso nuevo después de la contraseña (así la clave de la IA ya se guarda cifrada en el llavero): **¿Dónde está el modelo?**
+  Tres tarjetas: **En este equipo** (los `.gguf` de `/modelos`, privado y sin internet), **En mi red local** (un servidor
+  llama.cpp u otro compatible con OpenAI: se escribe la dirección) y **Un proveedor** (Claude, OpenAI o Gemini: se elige
+  con Tab y se pega la clave, que se ve con puntos).
+- Después, la lista de modelos que ofrece ese sitio (flechas e Intro) y una **prueba** de verdad: «Funciona (responde en
+  N ms)» o el motivo del fallo. Esc vuelve una fase atrás; «Saltar» deja la IA para luego.
+- Todo va a `/etc/llm.conf`, como en Ajustes > IA. La red y la prueba van en su propio hilo: la pantalla no se queda
+  parada. El resumen añade la fila «IA».
+- Prueba nueva: `tests/test_primeros_402.c`. Ver `docs/PARCHE_402_PRIMEROS_IA.md`.
+
+<!-- SOMA_401_PRIMEROS_RED -->
+### Primeros pasos: la red (401)
+- Paso nuevo en el asistente, justo después del teclado: **Conexión a internet**. Arriba, cómo está conectado SOMA ahora
+  (cable, móvil por USB o WiFi, con la IP), con un punto verde, ámbar (conectando) o gris.
+- En el portátil, debajo, las redes WiFi cercanas: una por nombre, de mejor a peor señal, con las barras, si es abierta,
+  WPA2/WPA3, guardada o la conectada. Flechas arriba y abajo (o clic) para elegir e Intro para conectar; si hace falta la
+  clave, se escribe ahí mismo (se ve con puntos; Esc vuelve a la lista). Se guarda como cualquier red de Ajustes > Redes.
+  Busca de nuevo cada 15 s mientras no hay conexión.
+- Sin tarjeta WiFi (QEMU) o en la Pi, lo dice y se sigue con el cable.
+- El resumen añade la fila «Red». Prueba nueva: `tests/test_primeros_401.c`. Ver `docs/PARCHE_401_PRIMEROS_RED.md`.
+
+<!-- SOMA_400_PRIMEROS_PASOS -->
+### Primeros pasos: el asistente de configuración (400)
+- En el primer arranque de un SOMA sin configurar se abre un asistente a pantalla completa, con el estilo de la pantalla de
+  bloqueo: bienvenida, **teclado** (español o EE. UU., con una caja para probar la ñ y los acentos), **contraseña de la
+  sesión** (activa el llavero) y un resumen. Todo se puede saltar («Ahora no» o Esc) y volver atrás; se maneja con el
+  teclado o con el ratón.
+- La distribución de teclado ahora se recuerda (`/etc/teclado.conf`), también con la orden `teclado es|us`. La línea de
+  GRUB (`soma.teclado=`) sigue mandando si está.
+- Orden nueva: `primeros_pasos` lo vuelve a abrir cuando quieras.
+- No se abre solo en un arranque de prueba (QEMU con `opt/soma/cmds`, `openurl`, `selftest`, `url` o el nuevo
+  `opt/soma/sin_asistente`, que ahora pasan `boot_smoke`, `cpu_matrix`, `idle_check`, `fault_check` y `killtest`), ni en
+  aarch64 (allí aún no hay forma de distinguir una prueba: se abre con la orden).
+- Prueba nueva: `tests/test_primeros_400.c`. Ver `docs/PARCHE_400_PRIMEROS_PASOS.md`.
+- Arreglo de la CI del 397: `test_sshapp_370` y `test_vpnapp_371` compilan las aplicaciones SSH y VPN sin el núcleo y les
+  faltaban `llavero_existe` y `llavero_abierto` (en Linux x86_64 el `make ci` fallaba al enlazar; en el Mac se omiten).
+
+<!-- SOMA_399_RELOJ_FANTASMA -->
+### Arreglo: la hora que parpadeaba abajo a la izquierda (399)
+- Desde las primeras versiones, de vez en cuando salían unos milisegundos la hora (y en el portátil, «Batería N %») abajo a
+  la izquierda. Era el código de la antigua barra inferior, que ya no existe: cada segundo seguía pintando la hora en
+  x=140 y la batería en x=270, y el fotograma siguiente lo tapaba. Se quita; la hora y la batería siguen en el cuadro de
+  estado del escritorio. Ver `docs/PARCHE_399_RELOJ_FANTASMA.md`.
+
+<!-- SOMA_398_ORDENES_AGENTE -->
+### Seguridad: el agente consulta el equipo, pero solo lo cambia si se lo pides tú (398)
+- Varias órdenes que el agente puede usar tenían una suborden que cambia el equipo: `wifi conectar/desconectar/olvidar`,
+  `usb hid on/off` (el teclado y el ratón USB), `httpd on/off`, `cpus 1|todos`, `netif usar`, `fan`, `gpio N <valor>`,
+  `hdmi swap`, `energia`, `brillo`, `trackpad`, `teclado es|us` y `escritorio reiniciar|prueba`. Una página o un correo con
+  instrucciones escondidas podía pedírselas.
+- Ahora el agente solo puede hacer ese cambio si **tu misión** habla de ello, como ya pasaba con las direcciones de red
+  (193): «baja el brillo» deja `brillo -`; «conéctate a la WiFi Casa» deja `wifi conectar Casa`, pero no otra red. Lo que
+  dice una página, un correo o un resultado de búsqueda no cuenta, ni la misión que un agente delega a otro.
+- Consultar sigue igual: `wifi`, `wifi buscar`, `usb hid status`, `httpd`, `cpus prueba`, `gpio N`...
+- Prueba nueva: `tests/test_ordenes_agente_398.c`. Ver `docs/PARCHE_398_ORDENES_AGENTE.md`.
+
+<!-- SOMA_397_CLAVES_RED -->
+### Seguridad: las claves de SSH y de la VPN, fuera del alcance del agente (397)
+- Un agente ya no puede leer `/etc/ssh_clave_soma` (la identidad SSH de SOMA, con la que entra en tus equipos) ni
+  `/etc/vpn_perfiles.conf` (las claves privadas WireGuard). Hasta ahora `cat` las mostraba: llegaron con el 370 y el 371,
+  después de la lista de secretos.
+- Con contraseña de sesión, las dos van **cifradas en el llavero** como las claves de la IA y del correo. Si ya tenías
+  llavero, se cifran solas la próxima vez que desbloqueas.
+- Con el llavero cerrado, SSH no se inventa otra identidad y la VPN no guarda perfiles a medias: avisan de que hay que
+  desbloquear.
+- Segunda barrera en el VFS: el agente no puede cambiar las autoridades TLS de confianza (`/etc/tls_confianza.pem`), las
+  huellas SSH conocidas (`/etc/ssh_conocidos`) ni sus propios destinos de red (`/etc/agente_red.conf`), aunque alguna orden
+  futura olvide la comprobación de `/etc`. Leerlos sí puede.
+- Prueba nueva: `tests/test_claves_red_397.c`. Ver `docs/PARCHE_397_CLAVES_RED.md`.
+
+<!-- SOMA_396_RENDIMIENTO -->
+### Fluidez: la orden `rendimiento` (396)
+- `rendimiento` dice cuántos fotogramas por segundo da el escritorio mientras se usa, cuánto tarda cada uno (p50, p95, p99 y
+  máximo) y cuánto pasa desde una tecla o un movimiento del ratón hasta la pantalla. `rendimiento reiniciar` pone las medidas a
+  cero. Siempre activa y sin coste en reposo. Ver `docs/PARCHE_396_RENDIMIENTO.md`.
+
+<!-- SOMA_395_LLAVERO -->
+### Seguridad: el llavero de la sesión (395)
+- Con contraseña de sesión, las claves de la IA (`/etc/llm.conf`), la cuenta de correo (`/etc/correo.conf`) y todo
+  `/etc/secreto/` se guardan cifrados (AES-128-GCM) y se abren al desbloquear, como el llavero de macOS o GNOME Keyring. La WiFi
+  queda como secreto del sistema y se conecta al arrancar. Cambiar la contraseña no recifra nada y `bloqueo quitar` lo descifra
+  todo. Ver `docs/PARCHE_395_LLAVERO.md`.
+
+<!-- SOMA_394_BLOQUEO -->
+### Pantalla de bloqueo con contraseña (394)
+- `bloqueo contrasena` pone la contraseña de la sesión, escrita en la propia pantalla de bloqueo. Con contraseña, el escritorio
+  arranca bloqueado y se bloquea solo tras 10 minutos sin actividad (`bloqueo minutos N`). También `bloqueo` (ya),
+  `bloqueo quitar` y `bloqueo estado`. Se guarda PBKDF2-HMAC-SHA256 con sal, nunca la contraseña.
+- Seguridad: el sistema de archivos rechaza a un agente cualquier escritura o borrado de los secretos (`/etc/secreto/`,
+  `/etc/llm.conf`, `/etc/wifi.conf`…) y de los ajustes del bloqueo; antes solo lo comprobaban las órdenes del shell una a una.
+  Ver `docs/PARCHE_394_BLOQUEO.md`.
+
+<!-- SOMA_393_PRUEBA_LARGA -->
+### Estabilidad: prueba de uso prolongado en la CI (393)
+- `make soak-check` usa SOMA en QEMU un rato seguido (ventanas, Python, JavaScript, C, hoja de cálculo, archivos) y falla si el
+  montículo pierde memoria, se corrompe o hay un pánico. Corre en la CI de GitHub en cada `push` (x86_64). Ver
+  `docs/PARCHE_393_PRUEBA_LARGA.md`.
+
+<!-- SOMA_392_PARCHES_IA -->
+### Seguridad: los parches de la IA sin confirmar, solo en apps, interfaz y lenguaje (392)
+- Con `ejecutar.py --sin-aprobar` (modo desatendido) un parche que propone el agente solo se aplica si todos sus archivos están en
+  `src/apps`, `src/ui` o `src/lang`; el núcleo, los controladores y los servicios aislados piden siempre una persona. Con la
+  confirmación de siempre, nada cambia. Ver `docs/PARCHE_392_PARCHES_IA.md`.
+
+<!-- SOMA_391_RESCATE_SANO -->
+### Estabilidad: el rescate de aplicaciones comprueba la memoria (391)
+- Cuando una aplicación del escritorio o el motor del navegador fallan dentro del núcleo, SOMA comprueba el montículo antes de
+  seguir. Si el fallo lo dejó dañado, el sistema se detiene con el informe de pánico en vez de seguir y estropear datos más tarde.
+  `escritorio fallo monticulo` lo prueba. Ver `docs/PARCHE_391_RESCATE_SANO.md`.
+
+<!-- SOMA_390_NAVEGADOR_ORIGEN -->
+### Seguridad: el navegador aplica el mismo origen y protege la red local (390)
+- `fetch` y `XMLHttpRequest` a otro sitio van sin cookies (salvo `credentials: 'include'` o `withCredentials`) y la página solo
+  ve la respuesta si el servidor la autoriza con `Access-Control-Allow-Origin`, como en Chrome y Firefox. Antes, cualquier página
+  podía leer tu correo web o tu banco con tu sesión.
+- Una página de Internet ya no puede pedir nada a la red local (tu router, tu NAS, `localhost`): ni imágenes, ni scripts, ni
+  `fetch`. Navegar a esas direcciones sigue funcionando, y las páginas de la red local cargan lo suyo. Ver
+  `docs/PARCHE_390_NAVEGADOR_ORIGEN.md`.
+
+<!-- SOMA_389_NUCLEO -->
+### Seguridad: núcleo más robusto en la frontera con ring 3 (389)
+- La NMI y la excepción de verificación de máquina (#MC) tienen pila propia (IST2 e IST3) en todos los núcleos, y la salida de las
+  llamadas al sistema cierra las interrupciones antes de volver a la pila del usuario. Antes, una interrupción en esos instantes se
+  apilaba en la dirección que hubiera puesto el programa de usuario. Ver `docs/PARCHE_389_NUCLEO.md`.
+
+<!-- SOMA_388_WIFI_REBAJA -->
+### Seguridad: la WiFi no se rebaja a abierta (388)
+- Si una red está guardada con clave (o se da la contraseña), SOMA ya no se conecta a un punto de acceso **abierto** con el mismo
+  nombre: antes elegía el de más señal y un atacante con un móvil se quedaba con todo el tráfico sin cifrar, también en la
+  conexión automática. Si solo queda el abierto, no se conecta y `wifi` dice por qué. En el T480s y en la Pi 5. Ver
+  `docs/PARCHE_388_WIFI_REBAJA.md`.
+
+<!-- SOMA_387_LECTURA -->
+### Seguridad: lo que un agente no puede leer (387)
+- Un agente ya no lee los discos por debajo del sistema de archivos: `blk read|copy|test`, `ahci read|test`, `nvme read|test` y
+  `fat ls|cat|get` le devuelven `AGENT_DENIED` (con ellas se leía cualquier sector del disco del sistema: la clave de la WiFi, las
+  del LLM y del correo, la memoria). Sin suborden siguen enseñando los discos. Desde el terminal todo sigue igual.
+- `/etc/correo.conf` (la contraseña del correo va en base64) pasa a la lista de secretos que un agente no puede leer, y la lista se
+  compara con la ruta normalizada: `etc/secreto/x` (sin barra) se saltaba el filtro. Ver `docs/PARCHE_387_LECTURA.md`.
+
 <!-- SOMA_386_CI_GCC15 -->
 ### CI de GitHub en verde con Ubuntu 26.04 (386)
 - `ubuntu-latest` es ya Ubuntu 26.04 con **gcc 15**: daba un falso `-Wstringop-overflow` en `contactos.c` que, con `-Werror`,

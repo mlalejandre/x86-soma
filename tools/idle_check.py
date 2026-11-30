@@ -50,6 +50,7 @@ def main() -> int:
         out = open(log, "wb")
         proc = subprocess.Popen(
             [qemu, "-machine", "pc", "-m", "256M", "-no-reboot", "-cdrom", str(iso),
+             "-fw_cfg", "name=opt/soma/sin_asistente,string=1",   # SOMA_400_PRIMEROS_PASOS: sin el asistente del primer arranque
              "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0",
              "-drive", f"file={disk},format=raw,if=virtio",
              "-vga", "none", "-serial", "stdio", "-display", "none"],

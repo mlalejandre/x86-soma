@@ -15,6 +15,10 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
+      # SOMA_430_GITHUB: tests/test_ntfsw_428.py se exige en Linux x86_64 y necesita mkntfs, ntfscat, ntfsfix y ntfsresize (en macOS se omite)
+      - name: 'Herramientas de ntfs-3g (solo Ubuntu)'
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ntfs-3g
       - name: make ci (tests con ASan/UBSan, -Werror y auditoria estricta)
         run: make ci
 
@@ -33,6 +37,7 @@ jobs:
           sudo apt-get install -y gcc g++ make binutils grub-pc-bin grub-common xorriso mtools \
             qemu-system-x86 qemu-system-arm gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu \
             python3-pil   # SOMA_302_CI: tools/mkavi.py (video de prueba de fault-check) usa Pillow
+          sudo apt-get install -y ntfs-3g   # SOMA_428_NTFSW: mkntfs, ntfscat, ntfsfix y ntfsresize para tests/test_ntfsw_428.py
       - name: 'Compilar (sin warnings: -Werror)'
         run: make ARCH=${{ matrix.arch }} WERROR=1
       - name: Presupuesto de la imagen del nucleo (solo x86_64; falla desde el 90 % del limite)
@@ -57,6 +62,9 @@ jobs:
       - name: Panic con backtrace y vigilante (solo x86_64)
         if: matrix.arch == 'x86_64'
         run: make ARCH=x86_64 fault-check
+      - name: Uso prolongado sin fugas ni corrupcion de memoria (solo x86_64)   # SOMA_393_PRUEBA_LARGA
+        if: matrix.arch == 'x86_64'
+        run: make ARCH=x86_64 soak-check
 
   # SOMA_339_GITHUB: lo mismo que hace ejecutar.py: compilar dentro del contenedor del Dockerfile (Debian, otro gcc y otra glibc).
   # El motor de IA del 329 enlazaba en Ubuntu y no en Debian, y la CI de arriba (Ubuntu) no lo vio.

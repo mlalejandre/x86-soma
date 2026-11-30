@@ -70,6 +70,7 @@
 #include "ssh_app.h"                               /* SOMA_370_SSH */
 #include "vpn_app.h"                               /* SOMA_371_VPN */
 #include "calc_app.h"                              /* SOMA_373_MATEMATICO */
+#include "minero_gui.h"                            /* SOMA_415_MINERO */
 #include "md_app.h"                                /* SOMA_372_MEGADRIVE */
 #include "doc.h"
 #include "hoja.h"
@@ -129,7 +130,9 @@ enum app_mode {
     APP_SSH,       /* SOMA_370_SSH: terminal SSH con los equipos de la red */
     APP_VPN,       /* SOMA_371_VPN: VPN WireGuard */
     APP_MEGADRIVE, /* SOMA_372_MEGADRIVE: emulador de Mega Drive */
-    APP_CALCULADORA /* SOMA_373_MATEMATICO: la calculadora (el motor matematico del sistema) */
+    APP_CALCULADORA, /* SOMA_373_MATEMATICO: la calculadora (el motor matematico del sistema) */
+    APP_PRIMEROS     /* SOMA_406_ASISTENTE: no es una ventana: abre el asistente de primeros pasos (gui_primeros.c) */
+    , APP_MINERO     /* SOMA_415_MINERO: El Minero (rescatar archivos de los discos del equipo) */
 };
 
 static enum app_mode current_app = APP_DESKTOP;
@@ -137,6 +140,7 @@ static enum app_mode current_app = APP_DESKTOP;
  * cerrar la ventana). Antes Esc pasaba por el bloque general y sacaba del escritorio al modo texto. */
 static int her_esc_propio(enum app_mode a)
 {
+    if (a == APP_MINERO) return 1;   /* SOMA_415_MINERO: Esc quita lo elegido y los avisos; sin nada, cierra */
     return a == APP_AGENTS || a == APP_CAPTURE || a == APP_CAMERA || a == APP_RECORDER || a == APP_AGENDA || a == APP_SYSMON ||
            a == APP_DISCOS || a == APP_CONTACTOS || a == APP_NOTICIAS || a == APP_HOJA || a == APP_DOCUMENTO || a == APP_SSH || a == APP_VPN || a == APP_MEGADRIVE || a == APP_CALCULADORA;   /* SOMA_368_DOCUMENTOS; SOMA_370_SSH; SOMA_371_VPN; SOMA_372_MEGADRIVE; SOMA_373_MATEMATICO */
 }
@@ -355,6 +359,7 @@ static uint32_t her_app_min_w(enum app_mode app)
     case APP_VPN:            return 760u;   /* SOMA_371_VPN */
     case APP_MEGADRIVE:      return 700u;   /* SOMA_372_MEGADRIVE */
     case APP_CALCULADORA:    return 520u;   /* SOMA_373_MATEMATICO */
+    case APP_MINERO:         return 880u;   /* SOMA_415_MINERO */
     case APP_CORREO:         return 960u;   /* SOMA_295_CORREO: carpetas + lista + lectura */
     case APP_RECORDER:       return 800u;   /* SOMA_177_T480S; SOMA_210: con la lista de grabaciones a la vista */
     case APP_CAMERA:         return 760u;   /* SOMA_178_T480S; SOMA_210 */
@@ -385,11 +390,27 @@ static uint32_t her_app_min_w(enum app_mode app)
 #include "gui_abrir.c"           /* abrir aplicaciones */
 #include "gui_orbe_frente.c"     /* el orbe al frente */
 #include "gui_ayuda.c"           /* SOMA_294_AYUDA: bienvenida del orbe, consejos al iniciar y ayuda con F1 */
+#include "gui_bloqueo.c"         /* SOMA_394_BLOQUEO: pantalla de bloqueo con contrasena */
+#include "gui_primeros.c"        /* SOMA_400_PRIMEROS_PASOS: asistente de primeros pasos */
 
 static int gui_desktop_live;
 /* SOMA_225_AJUSTES: cambio de resolucion de trabajo pedido por Ajustes; se aplica al principio de una vuelta del bucle del escritorio */
 static volatile int gui_res_req; static volatile uint32_t gui_res_w, gui_res_h;
 void gui_request_resolution(uint32_t w, uint32_t h) { gui_res_w = w; gui_res_h = h; gui_res_req = 1; }
+int gui_bloqueo_escritorio_vivo(void) { return gui_desktop_live; }   /* SOMA_394_BLOQUEO */
+/* SOMA_405_ENTRADA_ATENTA: dormir `ms` para dejar la CPU a otros hilos (la pagina que carga, el agente), pero en tramos de 2 ms y
+ * despertando en cuanto llega una tecla o el raton se mueve: antes el escritorio dormia a ciegas hasta 150 ms y en ese rato ni el
+ * puntero ni lo que se escribia aparecian. Sin nadie tocando nada, duerme lo mismo que antes. */
+static void her_duerme_atento(uint32_t ms)
+{
+    uint32_t kev = console_kbd_events();
+    uint64_t fin = timer_get_uptime_ms() + ms;
+    while (timer_get_uptime_ms() < fin) {
+        if (kgetc_ready() || mouse_pendiente() || console_kbd_events() != kev) return;
+        uint64_t r = fin - timer_get_uptime_ms();
+        thread_sleep(r < 2u ? (uint32_t)r : 2u);
+    }
+}
 static void her_after_resize(uint32_t cw, uint32_t ch)
 {
     for (int i = 0; i < her_num_windows; i++) {                  /* las ventanas siguen dentro de la pantalla */
@@ -470,6 +491,7 @@ static int soma_clip_apply(int op)
     case APP_VPN:          if (vpn_app_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_371_VPN: los campos y el .conf pegado */
     case APP_MEGADRIVE:    if (md_app_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_372_MEGADRIVE: la ruta de la ROM */
     case APP_CALCULADORA:  if (calc_app_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_373_MATEMATICO: la entrada; sin seleccion, Ctrl+C copia el resultado */
+    case APP_MINERO:       if (minero_gui_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_415_MINERO: Ctrl+C copia lo elegido, Ctrl+V lo pega aqui */
     case APP_YOUTUBE:      if (youtube_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_250_YOUTUBE: la caja de busqueda */
     case APP_LAYOUT:       if (layout_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;     /* SOMA_254: ruta y descripcion del Maquetador */
     case APP_WEB_BROWSER:
@@ -541,6 +563,13 @@ static void her_after_rescue(void)
     kprint("\n[ESCRITORIO] "); kprint(her_rescue_msg); kprint(" | rip "); her_rc_khex(her_rescue_rip);
     if (her_rescue_vec == 14) { kprint(" direccion "); her_rc_khex(her_rescue_addr); }
     kprint(" | rescate "); kprint_dec(her_rescues); kprint(" de "); kprint_dec(HER_RESCUE_MAX); kprint("\n");
+    /* SOMA_391_RESCATE_SANO: el rescate solo vale si lo que fallo no ha estropeado la memoria del nucleo. Si el monticulo esta danado,
+     * seguir es peor que parar: el siguiente kmalloc o kfree escribiria encima de datos de otro (archivos, la red, otra ventana). Con el
+     * rescate ya desarmado, ud2 lleva al informe de panico normal (pantalla y serie). */
+    if (kheap_check() != 0) {
+        kprint("[ESCRITORIO] tras el fallo, la memoria del nucleo esta danada: el sistema se detiene para no estropear tus datos\n");
+        __builtin_trap();
+    }
     int slot = 0, w = -1;
     for (int i = her_num_windows - 1; i >= 0; --i) if (her_windows[i].app == app) { w = i; break; }   /* la de arriba de esa aplicacion */
     if (w >= 0) {
@@ -700,6 +729,9 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         if (current_app == APP_CALCULADORA && !her_dragging && !her_resizing && calc_app_tick()) {   /* SOMA_373_MATEMATICO: el resultado del hilo de calculo */
             HER_SYNC_WIN(); calc_app_render(win_x, win_y, win_w, win_h, 1); fb_present();
         }
+        if (current_app == APP_MINERO && !her_dragging && !her_resizing && minero_gui_tick()) {   /* SOMA_415_MINERO: la carpeta leida y el progreso de la copia */
+            HER_SYNC_WIN(); minero_gui_render(win_x, win_y, win_w, win_h, 1); fb_present();
+        }
         if (current_app == APP_VPN && !her_dragging && !her_resizing && vpn_app_tick()) {   /* SOMA_371_VPN: el estado del tunel y los contadores */
             HER_SYNC_WIN(); vpn_app_render(win_x, win_y, win_w, win_h, 1); fb_present();
         }
@@ -799,6 +831,10 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 /* SOMA_164D_T480S: arrastrando o cambiando de tamano una ventana, el fotograma ES la respuesta: tan rapido como
                  * cueste (16..33 ms, hasta 60 fps), no al ritmo del fondo. Antes iba a ~15 fps y el arrastre daba saltos. */
                 if (her_dragging || her_resizing) { p = h155_cost + 2u; if (p < 16u) p = 16u; if (p > 33u) p = 33u; }
+                /* SOMA_407_ARRASTRE: arrastrando, la ventana se recompone en cada movimiento sobre el fondo guardado (la capa del 207) y
+                 * el orbe se anima a 10 fps: con un nucleo, recalcular el orbe a 50 fps (20-40 ms por fotograma en QEMU) dejaba el raton
+                 * esperando y la ventana iba a saltos. */
+                if (her_dragging || her_resizing) { p = h155_cost * 2u; if (p < 100u) p = 100u; if (p > 250u) p = 250u; }
                 her152_period = (uint32_t)p;
             }
         }
@@ -844,6 +880,18 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             if (ay == 2) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }
             else if (ay == 1) fb_present();
         }
+        if (her_bloqueo_tick(cur_w, cur_h)) {                   /* SOMA_394_BLOQUEO: al arrancar, por la orden bloqueo o sin actividad */
+            HER_SYNC_WIN(); her_refresh_all();
+            if (her_cursor_should_show()) mouse_draw_cursor(mouse_x, mouse_y);
+            fb_present();
+            continue;
+        }
+        if (her_pp_tick(cur_w, cur_h)) {                        /* SOMA_400_PRIMEROS_PASOS: primer arranque o la orden primeros_pasos */
+            HER_SYNC_WIN(); her_refresh_all();
+            if (her_cursor_should_show()) mouse_draw_cursor(mouse_x, mouse_y);
+            fb_present();
+            continue;
+        }
         if (console_take_super()) {                             /* SOMA_168B_ORBE: tecla Windows / Option */
             her_ay_ev(AYEV_SUPER);                              /* SOMA_294_AYUDA: el consejo de la tecla Windows, aprendido */
             if (her_num_windows > 0) {
@@ -884,7 +932,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     uint64_t fc = timer_get_uptime_ms() - wf0;
                     uint64_t d = fc * (browser_loading() ? 3u : 1u);
                     if (d > 150u) d = 150u;
-                    if (d >= 2u) thread_sleep((uint32_t)d); else thread_yield();
+                    if (d >= 2u) her_duerme_atento((uint32_t)d); else thread_yield();   /* SOMA_405_ENTRADA_ATENTA */
                 }
             }
         }
@@ -941,7 +989,11 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             {   /* SOMA_190: el bucle siempre cede la CPU tras un fotograma completo (antes, con fotogramas mas caros que su plazo,
                  * encadenaba uno tras otro y el vigilante saltaba: 'Ningun hilo cedio la CPU') */
                 uint64_t fc = timer_get_uptime_ms() - pf0;
-                if (fc >= 8u && !her_dragging && !her_resizing) thread_sleep((uint32_t)(fc > 100u ? 100u : fc)); else thread_yield();
+                /* SOMA_404_GRAFICA_FLUIDA: dormir tanto como el fotograma solo hace falta si el fotograma no cabe en su periodo (si no, se
+                 * encadenarian). Si cabe, el periodo ya limita la CPU del escritorio y dormir solo retrasaba el raton y las teclas: un
+                 * fotograma de 30 ms dejaba la pantalla quieta 60 ms. */
+                if (fc >= her152_period && fc >= 8u && !her_dragging && !her_resizing) { her_duerme_atento((uint32_t)(fc > 100u ? 100u : fc)); fc = 0; }   /* SOMA_405_HILOS_JUSTOS: dormir atento (y abajo solo cede) */
+                if (fc >= her152_period && fc >= 8u && !her_dragging && !her_resizing) thread_sleep((uint32_t)(fc > 100u ? 100u : fc)); else thread_yield();
             }
 #if SOMA_WEB_PERF_LOG
             if (her_num_windows > 0 && !her152_full) her153_note(her153_cycles() - c153);   /* fotogramas del fondo con ventana */
@@ -949,33 +1001,10 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         }
 
         if (now - last_clock_time >= 1000) {
+            /* SOMA_399_RELOJ_FANTASMA: aqui se pintaban cada segundo la hora y la bateria de la antigua barra de abajo (x=140 y x=270),
+             * que ya no existe: salian unos milisegundos abajo a la izquierda hasta que el siguiente fotograma las tapaba. La hora y
+             * la bateria estan en el cuadro de estado del escritorio (hst_dibujar, gui_iconos.c). */
             last_clock_time = now;
-            struct rtc_time t; hora_local(&t);           /* SOMA_332_HORA */
-            char cstr[16]; uint32_t cp = 0;
-            cstr[cp++] = (char)('0' + (t.hour / 10)); cstr[cp++] = (char)('0' + (t.hour % 10)); cstr[cp++] = ':';
-            cstr[cp++] = (char)('0' + (t.min / 10)); cstr[cp++] = (char)('0' + (t.min % 10)); cstr[cp++] = ':';
-            cstr[cp++] = (char)('0' + (t.sec / 10)); cstr[cp++] = (char)('0' + (t.sec % 10)); cstr[cp] = '\0';
-            uint32_t system_y = cur_h > SOMA_SYSTEM_BAR_H ? cur_h - SOMA_SYSTEM_BAR_H : 0;
-            fb_fill_rect(140, system_y + 10, 120, 20, 0x000B0F19);
-            font_draw_string(140, system_y + 14, cstr, 0x00F8FAFC, 1);
-#ifdef __x86_64__
-            {   /* SOMA_165_T480S: bateria junto al reloj (copia que renueva el hilo del ACPI; aqui no se espera al EC) */
-                struct acpi_power_state ps; acpi_power_state(&ps);
-                if (ps.valid && ps.percent != 0xFFFFFFFF) {
-                    char bs[40]; uint32_t bp = 0; const char *pre = "Bateria ";
-                    while (*pre) bs[bp++] = *pre++;
-                    if (ps.percent >= 100) bs[bp++] = '1';
-                    if (ps.percent >= 10) bs[bp++] = (char)('0' + (ps.percent / 10) % 10);
-                    bs[bp++] = (char)('0' + ps.percent % 10); bs[bp++] = '%';
-                    const char *suf = ps.charging ? " cargando" : (ps.ac == 1 ? " enchufado" : "");
-                    while (*suf) bs[bp++] = *suf++;
-                    bs[bp] = 0;
-                    uint32_t col = (ps.discharging && ps.percent <= 10) ? 0x00F87171 : (ps.charging || ps.ac == 1) ? 0x0086EFAC : 0x00CBD5E1;
-                    fb_fill_rect(270, system_y + 10, 240, 20, 0x000B0F19);
-                    font_draw_string(270, system_y + 14, bs, col, 1);
-                }
-            }
-#endif
         }
         if (!her_dragging && !her_resizing) {   /* SOMA_179_T480S: Captura, Camara y Grabadora se repintan solas (hora, nivel, imagen) aunque no se mueva el raton:
                                                  * sus tick() estaban dentro de mouse_poll y no corrian sin actividad del puntero */
@@ -1108,6 +1137,11 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 if (her_dragging || her_resizing) {
                     her_win_apply_motion(mouse_x, mouse_y, cur_w, cur_h);
                     HER_SYNC_WIN();
+                    {   /* SOMA_407_ARRASTRE: la ventana sigue a la mano (como mucho cada 16 ms) */
+                        static uint64_t her407_ult;
+                        uint64_t t407 = timer_get_uptime_ms();
+                        if (t407 - her407_ult >= 16u) { her407_ult = t407; her_refresh_all(); }
+                    }
                     if (her_cursor_should_show())
                         mouse_draw_cursor(mouse_x, mouse_y);
                     fb_present();
@@ -1168,6 +1202,9 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 }
                 if (current_app == APP_CALCULADORA && !her_dragging && !her_resizing) {   /* SOMA_373_MATEMATICO: rueda en el historial, seleccion, teclas bajo el raton */
                     if (calc_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { calc_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                }
+                if (current_app == APP_MINERO && !her_dragging && !her_resizing) {   /* SOMA_415_MINERO: rueda y resaltado en la lista */
+                    if (minero_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { minero_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
                 }
                 if (current_app == APP_VPN && !her_dragging && !her_resizing) {   /* SOMA_371_VPN: seleccion arrastrando y rueda en el .conf */
                     if (vpn_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { vpn_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
@@ -1386,6 +1423,10 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     if (current_app == APP_MEGADRIVE) {              /* SOMA_372_MEGADRIVE */
                         (void)md_app_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
                         md_app_render(win_x, win_y, win_w, win_h, 1);
+                    } else
+                    if (current_app == APP_MINERO) {                 /* SOMA_415_MINERO */
+                        (void)minero_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
+                        minero_gui_render(win_x, win_y, win_w, win_h, 1);
                     } else
                     if (current_app == APP_CALCULADORA) {            /* SOMA_373_MATEMATICO */
                         (void)calc_app_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
@@ -1724,6 +1765,10 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             if (current_app == APP_DISCOS) {                     /* SOMA_331_DISCOS: Esc cierra el dialogo; sin dialogo, la ventana */
                 if (!discos_gui_key(c) && c == 27) { her_close_current_app_vortex(); continue; }
                 discos_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+            }
+            if (current_app == APP_MINERO) {                     /* SOMA_415_MINERO: Esc quita lo elegido; sin nada, cierra */
+                if (!minero_gui_key(c) && c == 27) { her_close_current_app_vortex(); continue; }
+                minero_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_CALCULADORA) {                /* SOMA_373_MATEMATICO: Esc borra la entrada; vacia, cierra */
                 if (!calc_app_key(c) && c == 27) { her_close_current_app_vortex(); continue; }
