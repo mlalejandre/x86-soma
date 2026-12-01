@@ -1,0 +1,52 @@
+{
+ "manifiesto": 1,
+ "origen": "noticias (parche 362: buscar con IA las noticias recientes de lo que se pida)",
+ "ordenes": [
+  {
+   "id": "noticias_busca",
+   "orden": "noticias busca {T}",
+   "peligrosa": false,
+   "frases": [
+    "(busca|búscame|buscame|encuentra|encuéntrame|encuentrame) [las] (últimas|ultimas) noticias (sobre|de) {T}",
+    "(dame|dime|tráeme|traeme|enséñame|muéstrame) [las] (últimas|ultimas) noticias (sobre|de) {T}",
+    "(qué|que) noticias hay (sobre|de) {T}",
+    "(quiero|necesito) [las] (últimas|ultimas) noticias (sobre|de) {T}",
+    "(qué|que) se (sabe|dice) (hoy|ahora) de {T}",
+    "noticias recientes (sobre|de) {T}",
+    "(haz|hazme) una búsqueda de noticias (sobre|de) {T}",
+    "(última|ultima) hora (sobre|de) {T}",
+    "noticias busca {T}"
+   ],
+   "infinitivos": [
+    "buscar las últimas noticias sobre {T}",
+    "ver las noticias de {T}"
+   ],
+   "preguntas": [
+    "las últimas noticias de {T}",
+    "qué está pasando con {T}"
+   ],
+   "valores_propios": {
+    "T": [
+     "Apple",
+     "el Real Madrid",
+     "inteligencia artificial",
+     "la DANA",
+     "Tesla",
+     "las elecciones en Estados Unidos",
+     "el precio de la vivienda",
+     "Nvidia",
+     "la Fórmula 1",
+     "el cambio climático"
+    ]
+   },
+   "pruebas": [
+    ["búscame las últimas noticias sobre Apple", "noticias busca Apple"],
+    ["qué noticias hay de Tesla", "noticias busca Tesla"],
+    ["dime las últimas noticias de Nvidia", "noticias busca Nvidia"],
+    ["quiero las últimas noticias sobre inteligencia artificial", "noticias busca inteligencia artificial"],
+    ["noticias recientes sobre la DANA", "noticias busca la DANA"],
+    ["última hora sobre la Fórmula 1", "noticias busca la Fórmula 1"]
+   ]
+  }
+ ]
+}

@@ -53,6 +53,7 @@ _Static_assert(sizeof(struct sbx_out) == 4096, "sbx_out debe ocupar una pagina")
                                                ancho, alto, ncomp, hmax, vmax, restart}; data = stride*alto pixeles 0x00RRGGBB (solo si OK) */
 
 /* ---- PARCHE 139: servicio zdec: inflate (deflate crudo, zlib, gzip) ---- */
+#define SBX_ZSTD_DECODE  2                  /* SOMA_438_WIKIPEDIA: zstd (clusters de las ZIM): arg = {max_out}; val = {bytes o error}; data = lo descomprimido */
 #define SBX_ZLIB_INFLATE 1                  /* arg = {fmt (0 crudo,1 zlib,2 gzip,3 auto), max_out}; val = {codigo wz_inflate}; data = lo
                                                decodificado (aunque haya error: el PNG y el PDF aprovechan lo parcial) */
 /* respuesta: status 0 OK / -1 imagen no valida / -2 sin memoria; val = {w, h, nw, nh, oom}; data = w*h pixeles ARGB */
@@ -120,6 +121,11 @@ struct sbx_net_req {          /* al principio de los datos; detras: url, metodo,
 #define SBX_LEE_YT_BUSCA 4    /* SOMA_315: datos = JSON de la busqueda de YouTube; arg = {cap, max} -> val = {n, estimatedResults}; data = struct yt_item[n] */
 #define SBX_LEE_YT_FICHA 5    /* SOMA_315: datos = JSON del reproductor; arg = {cap, dmax, any_host} -> val = {1 si es de YouTube}; data = struct yti_player + descripcion */
 #define SBX_LEE_RSS     6     /* SOMA_337_NOTICIAS: datos = fuente por defecto (64 bytes, con NUL) + XML RSS/Atom; arg = {cap, max} -> val = {n}; data = struct nt_item[n] */
+#define SBX_LEE_GN_FIRMA 7    /* SOMA_432_NOTICIAS_ENLACE: datos = pagina del articulo de Google Noticias; arg = {cap} -> val = {1 si la trae}; inline = firma NUL hora NUL */
+#define SBX_LEE_GN_URL  8     /* SOMA_432_NOTICIAS_ENLACE: datos = respuesta de batchexecute; arg = {cap} -> val = {1 si la trae}; inline = direccion del medio NUL */
+#define SBX_LEE_ZIMMD   9     /* SOMA_438_WIKIPEDIA: datos = HTML de un articulo (ZIM); arg = {cap, max_img} -> val = {bytes, nimg}; data = Markdown,
+                                 NUL y nimg rutas de imagen de WMD_IMG_RUTA bytes; inline = titulo */
+#define SBX_LEE_KIWIX   10    /* SOMA_438_WIKIPEDIA: datos = listado de download.kiwix.org/zim/wikipedia/; arg = {cap} -> val = {n}; data = struct wmd_var[3] */
 
 /* ---- servicio sbxevil (solo pruebas): ataques al propio mecanismo ---- */
 #define SBX_EVIL_SYSCALL    1   /* intenta write/open/fb: debe morir DENIED */

@@ -7,6 +7,7 @@
 #include "../agent/busca_web.h"
 #include "../apps/yt_inner.h"   /* SOMA_315_YOUTUBE_AISLADO */
 #include "../apps/noticias_rss.h"   /* SOMA_337_NOTICIAS */
+#include "../apps/wiki_md.h"        /* SOMA_438_WIKIPEDIA */
 
 #define LEE_CAP_MAX (4u << 20)
 
@@ -71,6 +72,52 @@ int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
         out->val[0] = n;
         out->status = 0;
         if (n > 0) { out->data_va = (uint64_t)(uintptr_t)o; out->data_len = (uint32_t)n * (uint32_t)sizeof(struct nt_item); }
+        return 0;
+    }
+    if (in->op == SBX_LEE_GN_FIRMA || in->op == SBX_LEE_GN_URL) {        /* SOMA_432_NOTICIAS_ENLACE: lo que responde Google Noticias */
+        int ok;
+        out->val[0] = 0;
+        if (in->op == SBX_LEE_GN_FIRMA) {
+            char sg[NT_GN_SG], ts[NT_GN_TS];
+            ok = nt_gn_firma((const char *)data, in->len, sg, sizeof sg, ts, sizeof ts);
+            if (ok) {
+                uint32_t k = 0, i = 0;
+                while (sg[i] && k + 1 < SBX_OUT_INLINE) out->inline_data[k++] = (uint8_t)sg[i++];
+                out->inline_data[k++] = 0; i = 0;
+                while (ts[i] && k + 1 < SBX_OUT_INLINE) out->inline_data[k++] = (uint8_t)ts[i++];
+                out->inline_data[k++] = 0; out->inline_len = k;
+            }
+        } else {
+            char u[NT_URL];
+            ok = nt_gn_respuesta((const char *)data, in->len, u, sizeof u);
+            if (ok) { uint32_t k = 0; while (u[k] && k + 1 < SBX_OUT_INLINE) { out->inline_data[k] = (uint8_t)u[k]; k++; } out->inline_data[k++] = 0; out->inline_len = k; }
+        }
+        out->val[0] = ok;
+        out->status = 0;
+        return 0;
+    }
+    if (in->op == SBX_LEE_ZIMMD) {                                       /* SOMA_438_WIKIPEDIA: un articulo de la ZIM en Markdown */
+        int maxi = in->arg[1];
+        if (maxi < 0 || maxi > 64 || cap < (uint32_t)maxi * WMD_IMG_RUTA + 2u) { out->status = -1; return 0; }
+        uint32_t mcap = cap - (uint32_t)maxi * WMD_IMG_RUTA - 1u;
+        char (*img)[WMD_IMG_RUTA] = (char (*)[WMD_IMG_RUTA])(void *)kmalloc((size_t)(maxi ? maxi : 1) * WMD_IMG_RUTA);
+        char tit[256];
+        if (!img) { out->status = -2; return 0; }
+        int ni = 0;
+        uint32_t k = wmd_convierte((const char *)data, in->len, o, mcap, img, &ni, maxi, tit, sizeof tit);
+        o[k] = 0;
+        for (int i = 0; i < ni; i++) { img[i][WMD_IMG_RUTA - 1] = 0; memcpy(o + k + 1 + (uint32_t)i * WMD_IMG_RUTA, img[i], WMD_IMG_RUTA); }
+        uint32_t t = 0; while (tit[t] && t + 1 < sizeof tit && t + 1 < SBX_OUT_INLINE) { out->inline_data[t] = (uint8_t)tit[t]; t++; }
+        out->inline_data[t] = 0; out->inline_len = t;
+        out->val[0] = (int32_t)k; out->val[1] = ni; out->status = 0;
+        out->data_va = (uint64_t)(uintptr_t)o; out->data_len = k + 1u + (uint32_t)ni * WMD_IMG_RUTA;
+        return 0;
+    }
+    if (in->op == SBX_LEE_KIWIX) {                                       /* SOMA_438_WIKIPEDIA: que versiones ofrece Kiwix */
+        if (cap < 3u * (uint32_t)sizeof(struct wmd_var)) { out->status = -1; return 0; }
+        struct wmd_var *v = (struct wmd_var *)(void *)o;
+        out->val[0] = wmd_kiwix((const char *)data, in->len, v, 3); out->status = 0;
+        out->data_va = (uint64_t)(uintptr_t)o; out->data_len = 3u * (uint32_t)sizeof(struct wmd_var);
         return 0;
     }
     if (in->op == SBX_LEE_YT_BUSCA) {                                    /* SOMA_315_YOUTUBE_AISLADO */

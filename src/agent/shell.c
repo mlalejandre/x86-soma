@@ -498,8 +498,10 @@ static void system_poweroff(void)
     vfs_sync();
 #ifdef __x86_64__
     usbdisk_flush();                                                 /* SOMA_164_T480S */
+    xhci_apagar();                                                   /* SOMA_434_APAGADO: sin despertar por USB */
+    acpi_s5_prepara();                                               /* SOMA_434_APAGADO: sin PME en los PCI */
     {   int r = acpi_poweroff();
-        if (r != -1) { kprint("[POWEROFF] ACPI S5 fallo ("); kprint_dec((uint32_t)-r); kprint("); probando las salidas de emulador\n"); } }
+        kprint("[POWEROFF] ACPI S5 fallo ("); kprint_dec((uint32_t)-r); kprint("); probando las salidas de emulador\n"); }
     outw(0x604, 0x2000);
     outw(0xB004, 0x2000);
     outw(0x4004, 0x3400);
@@ -972,7 +974,9 @@ static const struct command_entry cmd_table[] = {
     { "media",        cmd_media,        CMD_F_SAFE,   "Reproductor multimedia (video AVI y audio WAV del almacen BIGFS): media gui|list|play|pause|stop|seek|status" },
     { "youtube",      cmd_youtube,      CMD_F_NORMAL, "YouTube: youtube [busqueda] | servidor <ip[:puerto]>|auto | clave <texto> | calidad 240|360|480 | fps N | modo nativo|servicio | mp4 <direccion> | ia on|off | ver N | transcribir | subtitulos | resumen | pregunta <texto> | idioma X | minutos N | contexto N | estado" },
     { "agentes",      cmd_agentes,      CMD_F_SAFE,   "Agentes: la mision en curso, los especialistas, las misiones recientes y la actividad" },   /* SOMA_338_AGENTES */
-    { "noticias",     cmd_noticias,     CMD_F_SAFE,   "Noticias: noticias (abre la aplicacion) | <categoria> | resumen <categoria> | guardar <categoria> | categorias a,b,c | lugar <ciudad> | fuente anadir <url>" },   /* SOMA_337_NOTICIAS */
+    { "archivos",     cmd_archivos,     CMD_F_SAFE,   "Abre Archivos en una carpeta: archivos [carpeta] (por defecto /usuario)" },   /* SOMA_436_EJECUTAR */
+    { "noticias",     cmd_noticias,     CMD_F_SAFE,   "Noticias: noticias (abre la aplicacion) | <categoria> | resumen <categoria> | busca <lo que quieras> (con IA) | guardar <categoria> | categorias a,b,c | lugar <ciudad> | fuente anadir <url>" },   /* SOMA_337_NOTICIAS; SOMA_433_NOTICIAS_IA: busca */
+    { "wiki",         cmd_wiki,         CMD_F_SAFE,   "Wikipedia sin conexion (ZIM de Kiwix): wiki | wiki <titulo> | wiki buscar <texto> | wiki pregunta <pregunta> (la IA responde con ella) | wiki estado" },   /* SOMA_438_WIKIPEDIA */
     { "discos",       cmd_discos,       CMD_F_NORMAL, "Discos: discos (abre la aplicacion) | lista | desbloquear | formatear | nueva | borrar | formatear-part | grabar" },   /* SOMA_331_DISCOS */
     { "monitor",      cmd_monitor,      CMD_F_SAFE,   "Monitor del sistema: CPU, memoria, procesos, graficos, discos, red y hardware" },
     { "agenda",       cmd_agenda,       CMD_F_SAFE,   "Calendario: agenda a\xC3\xB1" "adir el miercoles dia 6 a las 13 horas futbol | hoy | ma\xC3\xB1" "ana | semana | mes | borrar N | abrir | avisos | exportar | importar" },
@@ -1005,7 +1009,7 @@ static const struct command_entry cmd_table[] = {
     { "energia",      cmd_energia,      CMD_F_SAFE,   "Procesador: perfil (rendimiento/equilibrado/ahorro), temperatura, frecuencia real y consumo" },
     { "brillo",       cmd_brillo,       CMD_F_SAFE,   "Brillo de la pantalla y teclas Fn del ThinkPad: brillo | brillo 0-100 | brillo + | brillo -" },
     { "trackpad",     cmd_trackpad,     CMD_F_SAFE,   "Trackpad del portatil: gestos (dos dedos), toque, desplazamiento natural, velocidad" },
-    { "red",          cmd_red,          CMD_F_SAFE,   "Conexion de red: cable Ethernet, movil por USB, direccion IP y estado de las tarjetas" },
+    { "red",          cmd_red,          CMD_F_SAFE,   "Conexion de red: cable Ethernet, movil por USB, direccion IP y estado de las tarjetas | red escanea / red equipos / red mapa: los equipos de la red local" },
     { "acpi",         cmd_acpi,         CMD_F_SAFE,   "Firmware ACPI (uACPI): estado, EC, eventos y dispositivos (bateria, tapa, botones): acpi | acpi todos" },
     { "informe",      cmd_informe,      CMD_F_SAFE,   "Informe de arranque y hardware para compartir: lo guarda en INFORME.TXT del pendrive y /informe.txt (informe ver lo muestra)" },
     { "disco",        cmd_disco,        CMD_F_SAFE,   "Donde se guardan los archivos: particion SOMADATA del pendrive, virtio o solo RAM (disco sync)" },

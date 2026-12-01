@@ -5,6 +5,7 @@
 static void dz(void *p, uint32_t n) { uint8_t *q = (uint8_t *)p; while (n--) *q++ = 0; }
 static void dm(void *d, const void *s, uint32_t n) { uint8_t *a = (uint8_t *)d; const uint8_t *b = (const uint8_t *)s; if (a < b) while (n--) *a++ = *b++; else { a += n; b += n; while (n--) *--a = *--b; } }
 static uint32_t ds(const char *s) { uint32_t n = 0; while (s && s[n]) n++; return n; }
+static void dmf(uint16_t *d, const uint16_t *s, uint32_t n) { dm(d, s, n * 2u); }   /* SOMA_431_FORMATO: atributos de 2 bytes */
 static const char *const ESTILOS[DCE_N] = { "Normal", "T\303\255tulo 1", "T\303\255tulo 2", "T\303\255tulo 3", "Vi\303\261etas", "Numerada", "Cita" };
 const char *dc_nombre_estilo(int e) { return e >= 0 && e < DCE_N ? ESTILOS[e] : ESTILOS[0]; }
 
@@ -14,9 +15,9 @@ static int par_hueco(struct dc_par *p, uint32_t extra)
     if (p->n + extra > DC_MAXN) return 0;
     if (p->n + extra + 1 <= p->cap) return 1;
     uint32_t nc = p->cap ? p->cap : 32; while (nc < p->n + extra + 1) nc *= 2;
-    char *t = (char *)hj_alloc(nc); uint8_t *f = (uint8_t *)hj_alloc(nc);
+    char *t = (char *)hj_alloc(nc); uint16_t *f = (uint16_t *)hj_alloc(nc * 2u);
     if (!t || !f) { if (t) hj_free(t); if (f) hj_free(f); return 0; }
-    if (p->t) { dm(t, p->t, p->n); dm(f, p->f, p->n); hj_free(p->t); hj_free(p->f); }
+    if (p->t) { dm(t, p->t, p->n); dmf(f, p->f, p->n); hj_free(p->t); hj_free(p->f); }
     t[p->n] = 0; p->t = t; p->f = f; p->cap = nc;
     return 1;
 }
@@ -53,20 +54,41 @@ void dc_libera(struct dc_doc *d)
 {
     for (uint32_t i = 0; i < d->np; i++) par_libera(&d->p[i]);
     if (d->p) hj_free(d->p);
+    if (d->at) hj_free(d->at);
+    for (int z = 0; z < DCZ_N; z++) if (d->zona[z]) { dc_libera(d->zona[z]); hj_free(d->zona[z]); }   /* SOMA_440_PAGINA */
+    if (d->tb) hj_free(d->tb);                                        /* SOMA_444_TABLAS */
     dz(d, sizeof *d);
 }
 int dc_copia(struct dc_doc *dst, const struct dc_doc *src)
 {
     dz(dst, sizeof *dst);
     if (!doc_hueco(dst, src->np ? src->np : 1)) return -1;
+    if (src->nat) {                                               /* SOMA_431_FORMATO: la tabla de atributos tal cual */
+        dst->at = (struct dc_atr *)hj_alloc(src->nat * (uint32_t)sizeof *dst->at);
+        if (!dst->at) { hj_free(dst->p); dz(dst, sizeof *dst); return -1; }
+        dm(dst->at, src->at, src->nat * (uint32_t)sizeof *dst->at); dst->nat = dst->capat = src->nat;
+    }
     for (uint32_t i = 0; i < src->np; i++) {
         struct dc_par *p = &dst->p[i]; dz(p, sizeof *p);
         if (!par_hueco(p, src->p[i].n)) { dst->np = i; dc_libera(dst); return -1; }
-        dm(p->t, src->p[i].t, src->p[i].n); dm(p->f, src->p[i].f, src->p[i].n); p->n = src->p[i].n; p->t[p->n] = 0;
-        p->estilo = src->p[i].estilo; p->alin = src->p[i].alin;
+        dm(p->t, src->p[i].t, src->p[i].n); dmf(p->f, src->p[i].f, src->p[i].n); p->n = src->p[i].n; p->t[p->n] = 0;
+        p->estilo = src->p[i].estilo; p->alin = src->p[i].alin; p->fm = src->p[i].fm; p->pf = src->p[i].pf;   /* SOMA_439_PARRAFO */
+        p->tabla = src->p[i].tabla; p->fila = src->p[i].fila; p->col = src->p[i].col; p->fondo = src->p[i].fondo;   /* SOMA_444_TABLAS */
         dst->np = i + 1;
     }
-    if (!dst->np) return dc_nuevo(dst);
+    if (!dst->np) { dc_libera(dst); if (dc_nuevo(dst)) return -1; }   /* SOMA_431_FORMATO: sin perder la tabla */
+    if (src->ntb) {                                                   /* SOMA_444_TABLAS */
+        dst->tb = (struct dc_tbl *)hj_alloc(src->ntb * (uint32_t)sizeof *dst->tb);
+        if (!dst->tb) { dc_libera(dst); return -1; }
+        dm(dst->tb, src->tb, src->ntb * (uint32_t)sizeof *dst->tb); dst->ntb = dst->captb = src->ntb;
+    }
+    dst->pag = src->pag;                                              /* SOMA_440_PAGINA: la pagina y los encabezados y pies */
+    for (int z = 0; z < DCZ_N; z++) {
+        if (!src->zona[z]) continue;
+        struct dc_doc *x = (struct dc_doc *)hj_alloc((uint32_t)sizeof *x);
+        if (!x || dc_copia(x, src->zona[z])) { if (x) hj_free(x); dc_libera(dst); return -1; }
+        dst->zona[z] = x;
+    }
     return 0;
 }
 
@@ -93,8 +115,12 @@ static struct dc_pos parte(struct dc_doc *d, struct dc_pos at, int est)
     struct dc_par *b = par_nuevo(d, at.p + 1, est, d->p[at.p].alin);
     if (!b) return at;
     struct dc_par *a = &d->p[at.p];
+    uint16_t marca = at.o > 0 ? a->f[at.o - 1] : a->n ? a->f[0] : a->fm;   /* SOMA_431_FORMATO: el parrafo nuevo sigue con ese formato */
+    b->fm = marca; if (at.o == 0) a->fm = marca;
+    b->pf = a->pf; b->pf.marcas &= (uint8_t)~DCM_SALTO;                /* SOMA_439_PARRAFO: el nuevo sigue con el formato (sin el salto) */
+    b->tabla = a->tabla; b->fila = a->fila; b->col = a->col; b->fondo = a->fondo;   /* SOMA_444_TABLAS: en la misma celda */
     uint32_t k = a->n - at.o;
-    if (k && par_hueco(b, k)) { dm(b->t, a->t + at.o, k); dm(b->f, a->f + at.o, k); b->n = k; b->t[k] = 0; a->n = at.o; a->t[a->n] = 0; }
+    if (k && par_hueco(b, k)) { dm(b->t, a->t + at.o, k); dmf(b->f, a->f + at.o, k); b->n = k; b->t[k] = 0; a->n = at.o; a->t[a->n] = 0; }
     struct dc_pos r = { at.p + 1, 0 };
     return r;
 }
@@ -107,9 +133,10 @@ struct dc_pos dc_parte(struct dc_doc *d, struct dc_pos at)
     int sig = (est == DCE_T1 || est == DCE_T2 || est == DCE_T3) && at.o >= a->n ? DCE_NORMAL : est;   /* tras un titulo, texto normal */
     return parte(d, at, sig);
 }
-struct dc_pos dc_inserta(struct dc_doc *d, struct dc_pos at, const char *s, uint32_t n, uint8_t f)
+struct dc_pos dc_inserta(struct dc_doc *d, struct dc_pos at, const char *s, uint32_t n, uint16_t f)
 {
     at = dc_ajusta(d, at);
+    if (f >= DC_ATR_FIJOS + d->nat) f = 0;                        /* SOMA_431_FORMATO: solo atributos de este documento */
     for (uint32_t i = 0; i < n; ) {
         if (s[i] == '\r') { i++; continue; }
         if (s[i] == '\n') { at = parte(d, at, d->p[at.p].estilo); i++; continue; }
@@ -117,82 +144,624 @@ struct dc_pos dc_inserta(struct dc_doc *d, struct dc_pos at, const char *s, uint
         struct dc_par *p = &d->p[at.p];
         uint32_t k = j - i;
         if (!par_hueco(p, k)) break;
-        dm(p->t + at.o + k, p->t + at.o, p->n - at.o); dm(p->f + at.o + k, p->f + at.o, p->n - at.o);
-        for (uint32_t q = 0; q < k; q++) { char c = s[i + q]; p->t[at.o + q] = (uint8_t)c < 32 && c != '\t' ? ' ' : c; p->f[at.o + q] = f & DCF_TODO; }
+        dm(p->t + at.o + k, p->t + at.o, p->n - at.o); dmf(p->f + at.o + k, p->f + at.o, p->n - at.o);
+        for (uint32_t q = 0; q < k; q++) { char c = s[i + q]; p->t[at.o + q] = (uint8_t)c < 32 && c != '\t' ? ' ' : c; p->f[at.o + q] = f; }
         p->n += k; p->t[p->n] = 0; at.o += k;
         i = j;
     }
     return at;
 }
-struct dc_pos dc_borra(struct dc_doc *d, struct dc_pos a, struct dc_pos b)
+static int mismo_sitio(const struct dc_par *a, const struct dc_par *b) { return a->tabla == b->tabla && (!a->tabla || (a->fila == b->fila && a->col == b->col)); }
+static struct dc_pos borra_tramo(struct dc_doc *d, struct dc_pos a, struct dc_pos b)
 {
-    a = dc_ajusta(d, a); b = dc_ajusta(d, b);
-    if (dc_pos_cmp(a, b) > 0) { struct dc_pos t = a; a = b; b = t; }
     if (!dc_pos_cmp(a, b)) return a;
     struct dc_par *pa = &d->p[a.p], *pb = &d->p[b.p];
+    uint16_t f0 = a.o < pa->n ? pa->f[a.o] : pa->n ? pa->f[pa->n - 1] : pa->fm;   /* SOMA_431_FORMATO: si queda vacio, lo recuerda */
     if (a.p == b.p) {
-        dm(pa->t + a.o, pa->t + b.o, pa->n - b.o); dm(pa->f + a.o, pa->f + b.o, pa->n - b.o);
-        pa->n -= b.o - a.o; pa->t[pa->n] = 0; return a;
+        dm(pa->t + a.o, pa->t + b.o, pa->n - b.o); dmf(pa->f + a.o, pa->f + b.o, pa->n - b.o);
+        pa->n -= b.o - a.o; pa->t[pa->n] = 0; if (!pa->n) pa->fm = f0; return a;
     }
     uint32_t cola = pb->n - b.o;                                 /* lo de detras de b se une a a */
     if (!par_hueco(pa, cola)) return a;
     pb = &d->p[b.p];
-    dm(pa->t + a.o, pb->t + b.o, cola); dm(pa->f + a.o, pb->f + b.o, cola);
+    dm(pa->t + a.o, pb->t + b.o, cola); dmf(pa->f + a.o, pb->f + b.o, cola);
     pa->n = a.o + cola; pa->t[pa->n] = 0;
+    if (!pa->n) pa->fm = f0;
     for (uint32_t i = a.p + 1; i <= b.p; i++) par_libera(&d->p[i]);
     dm(&d->p[a.p + 1], &d->p[b.p + 1], (d->np - b.p - 1) * (uint32_t)sizeof d->p[0]);
     d->np -= b.p - a.p;
     return a;
 }
-int dc_formato(struct dc_doc *d, struct dc_pos a, struct dc_pos b, uint8_t mask, int on)
+/* SOMA_444_TABLAS: lo que cruza celdas (o entra o sale de una tabla) se borra por tramos del mismo sitio, sin unir celdas */
+struct dc_pos dc_borra(struct dc_doc *d, struct dc_pos a, struct dc_pos b)
 {
     a = dc_ajusta(d, a); b = dc_ajusta(d, b);
     if (dc_pos_cmp(a, b) > 0) { struct dc_pos t = a; a = b; b = t; }
-    int c = 0;
+    if (!dc_pos_cmp(a, b)) return a;
+    uint32_t fin = b.p;
+    for (;;) {
+        uint32_t ini = fin; while (ini > a.p && mismo_sitio(&d->p[ini - 1], &d->p[fin])) ini--;
+        struct dc_pos x = { ini, ini == a.p ? a.o : 0 }, y = { fin, fin == b.p ? b.o : d->p[fin].n };
+        (void)borra_tramo(d, x, y);
+        if (ini == a.p) break;
+        fin = ini - 1;
+    }
+    return a;
+}
+/* ---------------------------------------------------------------- SOMA_431_FORMATO: atributos */
+static const struct dc_atr CERO;
+static struct dc_atr g_fijo[DC_ATR_FIJOS];
+const struct dc_atr *dc_atr_de(const struct dc_doc *d, uint16_t id)
+{
+    if (id < DC_ATR_FIJOS) { struct dc_atr *a = &g_fijo[id]; a->fl = (uint8_t)id; return a; }   /* la mascara es el numero */
+    if (d && (uint32_t)(id - DC_ATR_FIJOS) < d->nat) return &d->at[id - DC_ATR_FIJOS];
+    return &CERO;
+}
+int dc_atr_igual(const struct dc_atr *a, const struct dc_atr *b) { return a->fl == b->fl && a->fuente == b->fuente && a->tam == b->tam && a->color == b->color && a->fondo == b->fondo; }
+void dc_atr_norma(struct dc_atr *a)
+{
+    a->fl &= DCF_MARCAS;
+    if ((a->fl & DCF_SUP) && (a->fl & DCF_SUB)) a->fl &= (uint8_t)~DCF_SUB;
+    if (a->fuente >= DCL_N) a->fuente = DCL_ESTILO;
+    if (a->tam && a->tam < DC_TAM_MIN) a->tam = DC_TAM_MIN;
+    if (a->tam > DC_TAM_MAX) a->tam = DC_TAM_MAX;
+    if (a->color) a->color = DC_RGB(a->color);
+    if (a->fondo) a->fondo = DC_RGB(a->fondo);
+}
+/* quita de la tabla los atributos que ya no usa ningun caracter (y renumera) */
+static void compacta(struct dc_doc *d)
+{
+    uint16_t *nuevo = (uint16_t *)hj_alloc(d->nat * 2u + 2u); if (!nuevo) return;
+    for (uint32_t k = 0; k < d->nat; k++) nuevo[k] = 0;
+    for (uint32_t i = 0; i < d->np; i++) { for (uint32_t o = 0; o < d->p[i].n; o++) { uint16_t f = d->p[i].f[o]; if (f >= DC_ATR_FIJOS && (uint32_t)(f - DC_ATR_FIJOS) < d->nat) nuevo[f - DC_ATR_FIJOS] = 1; }
+        uint16_t f = d->p[i].fm; if (f >= DC_ATR_FIJOS && (uint32_t)(f - DC_ATR_FIJOS) < d->nat) nuevo[f - DC_ATR_FIJOS] = 1; }
+    uint32_t m = 0;
+    for (uint32_t k = 0; k < d->nat; k++) if (nuevo[k]) { d->at[m] = d->at[k]; nuevo[k] = (uint16_t)(DC_ATR_FIJOS + m); m++; }
+    for (uint32_t i = 0; i < d->np; i++) for (uint32_t o = 0; o < d->p[i].n; o++) { uint16_t f = d->p[i].f[o]; if (f >= DC_ATR_FIJOS) d->p[i].f[o] = (uint32_t)(f - DC_ATR_FIJOS) < d->nat ? nuevo[f - DC_ATR_FIJOS] : 0; }
+    for (uint32_t i = 0; i < d->np; i++) { uint16_t f = d->p[i].fm; if (f >= DC_ATR_FIJOS) d->p[i].fm = (uint32_t)(f - DC_ATR_FIJOS) < d->nat && nuevo[f - DC_ATR_FIJOS] ? nuevo[f - DC_ATR_FIJOS] : 0; }
+    d->nat = m;
+    hj_free(nuevo);
+}
+uint16_t dc_atr_id(struct dc_doc *d, const struct dc_atr *a0)
+{
+    struct dc_atr a = *a0; dc_atr_norma(&a);
+    if (!a.fuente && !a.tam && !a.color && !a.fondo) return a.fl;    /* solo marcas */
+    for (uint32_t k = 0; k < d->nat; k++) if (dc_atr_igual(&d->at[k], &a)) return (uint16_t)(DC_ATR_FIJOS + k);
+    if (d->nat >= DC_MAXATR) { compacta(d); if (d->nat >= DC_MAXATR) return a.fl; }
+    if (d->nat == d->capat) {
+        uint32_t nc = d->capat ? d->capat * 2 : 16; if (nc > DC_MAXATR) nc = DC_MAXATR;
+        struct dc_atr *x = (struct dc_atr *)hj_alloc(nc * (uint32_t)sizeof *x); if (!x) return a.fl;
+        if (d->at) { dm(x, d->at, d->nat * (uint32_t)sizeof *x); hj_free(d->at); }
+        d->at = x; d->capat = nc;
+    }
+    d->at[d->nat] = a;
+    return (uint16_t)(DC_ATR_FIJOS + d->nat++);
+}
+void dc_atr_campo(struct dc_atr *a, int campo, uint32_t v)
+{
+    if (campo == DCC_FUENTE) a->fuente = (uint8_t)(v < DCL_N ? v : 0);
+    else if (campo == DCC_TAM) a->tam = (uint16_t)(v > DC_TAM_MAX ? DC_TAM_MAX : v);
+    else if (campo == DCC_COLOR) a->color = v ? DC_RGB(v) : 0;
+    else if (campo == DCC_FONDO) a->fondo = v ? DC_RGB(v) : 0;
+    else if (campo == DCC_VERT) a->fl = (uint8_t)((a->fl & ~(DCF_SUP | DCF_SUB)) | (v & (DCF_SUP | DCF_SUB)));
+    dc_atr_norma(a);
+}
+/* cambia cada atributo de [a, b) con cambia(); recuerda las ultimas traducciones (el mismo atributo, el mismo resultado) */
+struct cambio_atr { int modo; uint8_t mask; int on; int campo; uint32_t v; const struct dc_atr *x; };
+static void aplica_cambio(const struct cambio_atr *c, struct dc_atr *a)
+{
+    if (c->modo == 0) { if (c->on) { a->fl |= c->mask; if (c->mask & DCF_SUP) a->fl &= (uint8_t)~DCF_SUB; if (c->mask & DCF_SUB) a->fl &= (uint8_t)~DCF_SUP; } else a->fl &= (uint8_t)~c->mask; }
+    else if (c->modo == 1) dc_atr_campo(a, c->campo, c->v);
+    else *a = c->x ? *c->x : CERO;
+    dc_atr_norma(a);
+}
+static int cambia_rango(struct dc_doc *d, struct dc_pos a, struct dc_pos b, const struct cambio_atr *c)
+{
+    a = dc_ajusta(d, a); b = dc_ajusta(d, b);
+    if (dc_pos_cmp(a, b) > 0) { struct dc_pos t = a; a = b; b = t; }
+    uint16_t de[16], a_[16]; int nm = 0; uint32_t nat0 = d->nat;
+    int r = 0;
     for (uint32_t i = a.p; i <= b.p && i < d->np; i++) {
         struct dc_par *p = &d->p[i];
         uint32_t o0 = i == a.p ? a.o : 0, o1 = i == b.p ? b.o : p->n;
-        for (uint32_t o = o0; o < o1; o++) { uint8_t v = on ? (uint8_t)(p->f[o] | mask) : (uint8_t)(p->f[o] & ~mask); if (v != p->f[o]) { p->f[o] = v; c = 1; } }
+        if (!p->n && (a.p != b.p || !dc_pos_cmp(a, b))) {               /* vacio (en el tramo o donde esta el cursor): su marca */
+            struct dc_atr x = *dc_atr_de(d, p->fm); aplica_cambio(c, &x); uint16_t g = dc_atr_id(d, &x);
+            if (g != p->fm) { p->fm = g; r = 1; }
+            nm = 0; nat0 = d->nat;
+            continue;
+        }
+        for (uint32_t o = o0; o < o1; o++) {
+            uint16_t f = p->f[o], g = 0; int hay = 0;
+            if (d->nat < nat0) nm = 0;                               /* se compacto: lo recordado ya no vale */
+            nat0 = d->nat;
+            for (int k = 0; k < nm; k++) if (de[k] == f) { g = a_[k]; hay = 1; break; }
+            if (!hay) {
+                struct dc_atr x = *dc_atr_de(d, f); aplica_cambio(c, &x); g = dc_atr_id(d, &x);
+                if (d->nat < nat0) { nm = 0; nat0 = d->nat; f = p->f[o]; }  /* compactado al anadir: f ya esta renumerado */
+                if (nm < 16) { de[nm] = f; a_[nm] = g; nm++; } else { de[0] = f; a_[0] = g; }
+            }
+            if (g != p->f[o]) { p->f[o] = g; r = 1; }
+        }
     }
-    return c;
+    return r;
 }
-uint8_t dc_formato_en(const struct dc_doc *d, struct dc_pos x)
+int dc_formato(struct dc_doc *d, struct dc_pos a, struct dc_pos b, uint8_t mask, int on)
+{
+    struct cambio_atr c; dz(&c, sizeof c); c.modo = 0; c.mask = (uint8_t)(mask & DCF_MARCAS); c.on = on;
+    return cambia_rango(d, a, b, &c);
+}
+int dc_pon(struct dc_doc *d, struct dc_pos a, struct dc_pos b, int campo, uint32_t v)
+{
+    struct cambio_atr c; dz(&c, sizeof c); c.modo = 1; c.campo = campo; c.v = v;
+    return cambia_rango(d, a, b, &c);
+}
+int dc_aplica(struct dc_doc *d, struct dc_pos a, struct dc_pos b, const struct dc_atr *x)
+{
+    struct cambio_atr c; dz(&c, sizeof c); c.modo = 2; c.x = x;
+    return cambia_rango(d, a, b, &c);
+}
+uint32_t dc_atr_rango(const struct dc_doc *d, struct dc_pos a, struct dc_pos b, struct dc_atr *o)
+{
+    a = dc_ajusta(d, a); b = dc_ajusta(d, b);
+    if (dc_pos_cmp(a, b) > 0) { struct dc_pos t = a; a = b; b = t; }
+    *o = *dc_atr_de(d, dc_formato_en(d, a)); if (!dc_pos_cmp(a, b)) return 0;
+    uint32_t mezcla = 0; int primero = 1;
+    for (uint32_t i = a.p; i <= b.p && i < d->np; i++) {
+        const struct dc_par *p = &d->p[i];
+        uint32_t o0 = i == a.p ? a.o : 0, o1 = i == b.p ? b.o : p->n; uint16_t ult = 0xFFFF;
+        for (uint32_t q = o0; q < o1; q++) {
+            if (p->f[q] == ult) continue;
+            ult = p->f[q]; const struct dc_atr *x = dc_atr_de(d, ult);
+            if (primero) { *o = *x; primero = 0; continue; }
+            if (x->fuente != o->fuente) mezcla |= DCC_FUENTE;
+            if (x->tam != o->tam) mezcla |= DCC_TAM;
+            if (x->color != o->color) mezcla |= DCC_COLOR;
+            if (x->fondo != o->fondo) mezcla |= DCC_FONDO;
+            if ((x->fl ^ o->fl) & (DCF_SUP | DCF_SUB)) mezcla |= DCC_VERT;
+        }
+    }
+    return mezcla;
+}
+static const char *const FUENTES[DCL_N] = { "Del estilo", "Liberation Sans", "Liberation Serif", "Liberation Mono" };
+const char *dc_nombre_fuente(int f) { return f >= 0 && f < DCL_N ? FUENTES[f] : FUENTES[0]; }
+uint16_t dc_formato_en(const struct dc_doc *d, struct dc_pos x)
 {
     x = dc_ajusta(d, x);
     const struct dc_par *p = &d->p[x.p];
     if (x.o > 0) return p->f[dc_ant(p, x.o)];
-    return p->n ? p->f[0] : 0;
+    return p->n ? p->f[0] : p->fm;
 }
 int dc_tiene(const struct dc_doc *d, struct dc_pos a, struct dc_pos b, uint8_t mask)
 {
     a = dc_ajusta(d, a); b = dc_ajusta(d, b);
     if (dc_pos_cmp(a, b) > 0) { struct dc_pos t = a; a = b; b = t; }
-    if (!dc_pos_cmp(a, b)) return (dc_formato_en(d, a) & mask) == mask;
+    if (!dc_pos_cmp(a, b)) return (dc_atr_de(d, dc_formato_en(d, a))->fl & mask) == mask;
     int alguno = 0;
     for (uint32_t i = a.p; i <= b.p && i < d->np; i++) {
         const struct dc_par *p = &d->p[i];
         uint32_t o0 = i == a.p ? a.o : 0, o1 = i == b.p ? b.o : p->n;
-        for (uint32_t o = o0; o < o1; o++) { if ((p->f[o] & mask) != mask) return 0; alguno = 1; }
+        for (uint32_t o = o0; o < o1; o++) { if ((dc_atr_de(d, p->f[o])->fl & mask) != mask) return 0; alguno = 1; }
     }
     return alguno;
 }
 void dc_estilo(struct dc_doc *d, uint32_t pa, uint32_t pb, int e) { if (e < 0 || e >= DCE_N) return; for (uint32_t i = pa; i <= pb && i < d->np; i++) d->p[i].estilo = (uint8_t)e; }
+/* ---------------------------------------------------------------- SOMA_440_PAGINA: la pagina, el encabezado y el pie */
+void dc_pag_defecto(struct dc_pag *g)
+{
+    dz(g, sizeof *g);
+    g->ancho = 11906; g->alto = 16838; g->sup = g->inf = 1417; g->izq = g->der = 1701; g->cab = g->pie = 708; g->inicio = 1;
+}
+void dc_pag_norma(struct dc_pag *g)
+{
+    if (!g->ancho) { uint8_t m = g->marcas; uint16_t ini = g->inicio; dc_pag_defecto(g); g->marcas = m; g->inicio = ini ? ini : 1; }
+    if (g->ancho < DC_PAG_MIN) g->ancho = DC_PAG_MIN;
+    if (g->ancho > DC_MAXMED) g->ancho = DC_MAXMED;
+    if (g->alto < DC_PAG_MIN) g->alto = DC_PAG_MIN;
+    if (g->alto > DC_MAXMED) g->alto = DC_MAXMED;
+    int32_t libre_h = (int32_t)g->ancho - 1134, libre_v = (int32_t)g->alto - 1134;    /* quedan al menos 2 cm de texto */
+    if ((int32_t)g->izq + g->der > libre_h) { int32_t t = (int32_t)g->izq + g->der; g->izq = (uint16_t)((int64_t)g->izq * libre_h / t); g->der = (uint16_t)(libre_h - g->izq); }
+    if ((int32_t)g->sup + g->inf > libre_v) { int32_t t = (int32_t)g->sup + g->inf; g->sup = (uint16_t)((int64_t)g->sup * libre_v / t); g->inf = (uint16_t)(libre_v - g->sup); }
+    if (g->cab > g->alto / 3) g->cab = (uint16_t)(g->alto / 3);
+    if (g->pie > g->alto / 3) g->pie = (uint16_t)(g->alto / 3);
+    if (g->inicio > 9999) g->inicio = 9999;
+    g->marcas &= DCG_TODO;
+}
+int dc_pag_igual(const struct dc_pag *a, const struct dc_pag *b)
+{
+    return a->ancho == b->ancho && a->alto == b->alto && a->sup == b->sup && a->inf == b->inf && a->izq == b->izq && a->der == b->der
+        && a->cab == b->cab && a->pie == b->pie && a->inicio == b->inicio && a->marcas == b->marcas;
+}
+void dc_pag_de(const struct dc_doc *d, struct dc_pag *g) { *g = d->pag; dc_pag_norma(g); }
+int dc_pag_pon(struct dc_doc *d, const struct dc_pag *g)
+{
+    struct dc_pag n = *g, v; dc_pag_norma(&n); dc_pag_de(d, &v);
+    if (dc_pag_igual(&n, &v)) return 0;
+    d->pag = n; return 1;
+}
+struct dc_doc *dc_zona(struct dc_doc *d, int z, int crear)
+{
+    if (z < 0 || z >= DCZ_N) return 0;
+    if (d->zona[z] || !crear) return d->zona[z];
+    struct dc_doc *x = (struct dc_doc *)hj_alloc((uint32_t)sizeof *x);
+    if (!x) return 0;
+    if (dc_nuevo(x)) { hj_free(x); return 0; }
+    d->zona[z] = x; return x;
+}
+int dc_zona_vacia(const struct dc_doc *z) { return !z || !z->np || (z->np == 1 && !z->p[0].n); }
+void dc_zona_quita(struct dc_doc *d, int z) { if (z >= 0 && z < DCZ_N && d->zona[z]) { dc_libera(d->zona[z]); hj_free(d->zona[z]); d->zona[z] = 0; } }
+int dc_campo(const struct dc_par *p, uint32_t o)
+{
+    if (o + 3 > p->n) return DCK_NADA;
+    const uint8_t *t = (const uint8_t *)p->t + o;
+    if (t[0] != 0xEE || t[1] != 0x80) return DCK_NADA;
+    return t[2] == 0x80 ? DCK_PAG : t[2] == 0x81 ? DCK_NPAG : DCK_NADA;
+}
+/* ---------------------------------------------------------------- SOMA_444_TABLAS: tablas */
+static int tabla_def_ok(const struct dc_tbl *t)
+{
+    if (!t->ncol || t->ncol > DC_MAXCOL || (t->marcas & 3) >= DCB_N || (t->marcas & ~(3u | DCT_CAB))) return 0;
+    for (uint32_t c = 0; c < t->ncol; c++) if (t->ancho[c] < DC_COL_MIN || t->ancho[c] > DC_MAXMED) return 0;
+    for (uint32_t c = t->ncol; c < DC_MAXCOL; c++) if (t->ancho[c]) return 0;
+    return 1;
+}
+int dc_tablas_ok(const struct dc_doc *d)
+{
+    for (uint32_t k = 0; k < d->ntb; k++) if (!tabla_def_ok(&d->tb[k])) return 0;
+    uint8_t vista[DC_MAXTB / 8 + 1]; dz(vista, sizeof vista);
+    for (uint32_t i = 0; i < d->np; ) {
+        const struct dc_par *p = &d->p[i];
+        if (p->fondo && (p->fondo < 0x01000000u || p->fondo > 0x01FFFFFFu)) return 0;
+        if (!p->tabla) { if (p->fila || p->col || p->fondo) return 0; i++; continue; }
+        uint32_t t = p->tabla;
+        if (t > d->ntb || (vista[t / 8] & (1u << (t % 8)))) return 0;   /* cada tabla, un tramo */
+        vista[t / 8] |= (uint8_t)(1u << (t % 8));
+        uint32_t nc = d->tb[t - 1].ncol, f = 0, c = 0;
+        if (p->fila || p->col) return 0;                               /* empieza en (0, 0) */
+        uint32_t j = i;
+        while (j < d->np && d->p[j].tabla == t) {
+            const struct dc_par *q = &d->p[j];
+            if (q->fila == f && q->col == c) { if (j > i && d->p[j - 1].fondo != q->fondo && mismo_sitio(&d->p[j - 1], q)) return 0; j++; continue; }
+            uint32_t sf = c + 1 < nc ? f : f + 1, sc = c + 1 < nc ? c + 1 : 0;   /* la celda siguiente */
+            if (q->fila != sf || q->col != sc) return 0;
+            f = sf; c = sc;
+            if (q->fondo && (q->fondo < 0x01000000u || q->fondo > 0x01FFFFFFu)) return 0;
+            j++;
+        }
+        if (c != nc - 1) return 0;                                      /* la ultima fila, entera */
+        i = j;
+    }
+    return 1;
+}
+const struct dc_tbl *dc_tabla_de(const struct dc_doc *d, uint32_t p) { return p < d->np && d->p[p].tabla && d->p[p].tabla <= d->ntb ? &d->tb[d->p[p].tabla - 1] : 0; }
+void dc_tabla_rango(const struct dc_doc *d, uint32_t p, uint32_t *ini, uint32_t *fin)
+{
+    uint32_t a = p, b = p; uint16_t t = p < d->np ? d->p[p].tabla : 0;
+    if (t) { while (a > 0 && d->p[a - 1].tabla == t) a--; while (b + 1 < d->np && d->p[b + 1].tabla == t) b++; }
+    *ini = a; *fin = b;
+}
+void dc_celda_rango(const struct dc_doc *d, uint32_t p, uint32_t *ini, uint32_t *fin)
+{
+    uint32_t a = p, b = p;
+    if (p < d->np && d->p[p].tabla) { while (a > 0 && mismo_sitio(&d->p[a - 1], &d->p[p])) a--; while (b + 1 < d->np && mismo_sitio(&d->p[b + 1], &d->p[p])) b++; }
+    *ini = a; *fin = b;
+}
+uint32_t dc_tabla_filas(const struct dc_doc *d, uint32_t p) { uint32_t a, b; dc_tabla_rango(d, p, &a, &b); return d->p[b].tabla ? (uint32_t)d->p[b].fila + 1 : 0; }
+uint32_t dc_celda_busca(const struct dc_doc *d, uint32_t p, uint32_t fila, uint32_t col)
+{
+    uint32_t a, b; dc_tabla_rango(d, p, &a, &b);
+    for (uint32_t i = a; i <= b && d->p[i].tabla; i++) if (d->p[i].fila == fila && d->p[i].col == col) return i;
+    return 0xFFFFFFFFu;
+}
+int dc_tabla_def(struct dc_doc *d, const struct dc_tbl *t0)
+{
+    struct dc_tbl t = *t0;
+    if (!t.ncol) return 0;
+    if (t.ncol > DC_MAXCOL) t.ncol = DC_MAXCOL;
+    t.marcas &= (uint8_t)(3u | DCT_CAB); if ((t.marcas & 3) >= DCB_N) t.marcas &= (uint8_t)~3u;
+    for (uint32_t c = 0; c < DC_MAXCOL; c++) t.ancho[c] = c >= t.ncol ? 0 : t.ancho[c] < DC_COL_MIN ? DC_COL_MIN : t.ancho[c] > DC_MAXMED ? DC_MAXMED : t.ancho[c];
+    if (d->ntb >= DC_MAXTB) return 0;
+    if (d->ntb == d->captb) {
+        uint32_t nc = d->captb ? d->captb * 2 : 4; if (nc > DC_MAXTB) nc = DC_MAXTB;
+        struct dc_tbl *x = (struct dc_tbl *)hj_alloc(nc * (uint32_t)sizeof *x); if (!x) return 0;
+        if (d->tb) { dm(x, d->tb, d->ntb * (uint32_t)sizeof *x); hj_free(d->tb); }
+        d->tb = x; d->captb = nc;
+    }
+    d->tb[d->ntb++] = t;
+    return (int)d->ntb;
+}
+/* parrafos [a, b] fuera (siempre queda uno en el documento) */
+static void quita_pars(struct dc_doc *d, uint32_t a, uint32_t b)
+{
+    for (uint32_t i = a; i <= b; i++) par_libera(&d->p[i]);
+    dm(&d->p[a], &d->p[b + 1], (d->np - b - 1) * (uint32_t)sizeof d->p[0]);
+    d->np -= b - a + 1;
+    if (!d->np) (void)par_nuevo(d, 0, DCE_NORMAL, DCA_IZQ);
+}
+/* un parrafo de celda nuevo en i, con el aspecto de ref (o el de una tabla nueva: sin espacio detras, interlineado sencillo) */
+static struct dc_par *celda_nueva(struct dc_doc *d, uint32_t i, uint16_t t, uint16_t fila, uint8_t col, const struct dc_par *ref)
+{
+    struct dc_par r0; if (ref) r0 = *ref;
+    struct dc_par *q = par_nuevo(d, i, ref ? r0.estilo : DCE_NORMAL, ref ? r0.alin : DCA_IZQ); if (!q) return 0;
+    if (ref) { q->pf = r0.pf; q->pf.marcas &= (uint8_t)~DCM_SALTO; q->fm = r0.fm; q->fondo = r0.fondo; }
+    else { q->pf.pon = DCP_DESPUES | DCP_INTER; q->pf.despues = 0; q->pf.inter_modo = DCI_MULT; q->pf.inter = 100; }
+    q->tabla = t; q->fila = fila; q->col = col;
+    return q;
+}
+static int tabla_nueva(struct dc_doc *d, uint32_t en, int filas, int cols, int32_t ancho, int cola)
+{
+    if (filas < 1 || filas > 500 || cols < 1 || cols > DC_MAXCOL || en > d->np) return -1;
+    if (en > 0 && en < d->np && d->p[en].tabla && d->p[en - 1].tabla == d->p[en].tabla) return -1;   /* dentro de otra */
+    if (!doc_hueco(d, (uint32_t)(filas * cols))) return -1;
+    struct dc_tbl t; dz(&t, sizeof t); t.ncol = (uint8_t)cols; t.marcas = DCB_TODOS;
+    if (ancho < cols * DC_COL_MIN) ancho = cols * DC_COL_MIN;
+    for (int c = 0; c < cols; c++) t.ancho[c] = (uint16_t)(ancho / cols);
+    t.ancho[cols - 1] = (uint16_t)(t.ancho[cols - 1] + ancho % cols);     /* lo que sobra, en la ultima: la tabla mide justo eso */
+    int id = dc_tabla_def(d, &t); if (!id) return -1;
+    for (int k = 0; k < filas * cols; k++)
+        if (!celda_nueva(d, en + (uint32_t)k, (uint16_t)id, (uint16_t)(k / cols), (uint8_t)(k % cols), 0)) { if (k) quita_pars(d, en, en + (uint32_t)k - 1); return -1; }
+    if (cola && en + (uint32_t)(filas * cols) == d->np && !par_nuevo(d, d->np, DCE_NORMAL, DCA_IZQ)) { quita_pars(d, en, d->np - 1); return -1; }   /* detras, un parrafo para seguir */
+    return (int)en;
+}
+int dc_tabla_nueva(struct dc_doc *d, uint32_t en, int filas, int cols, int32_t ancho) { return tabla_nueva(d, en, filas, cols, ancho, 1); }
+int dc_tabla_fila(struct dc_doc *d, uint32_t p, int abajo)
+{
+    const struct dc_tbl *t = dc_tabla_de(d, p); if (!t) return -1;
+    uint32_t a, b; dc_tabla_rango(d, p, &a, &b);
+    uint32_t r = d->p[p].fila, nr = abajo ? r + 1 : r, nc = t->ncol;
+    if (d->p[b].fila >= 65534u || !doc_hueco(d, nc)) return -1;
+    struct dc_par ref[DC_MAXCOL];
+    for (uint32_t c = 0; c < nc; c++) { uint32_t i = dc_celda_busca(d, p, r, c); ref[c] = d->p[i]; }
+    uint32_t en = a; while (en <= b && d->p[en].fila < nr) en++;        /* delante de la fila nr (o al final) */
+    for (uint32_t i = a; i <= b; i++) if (d->p[i].fila >= nr) d->p[i].fila++;
+    uint16_t id = d->p[p].tabla;
+    for (uint32_t c = 0; c < nc; c++) if (!celda_nueva(d, en + c, id, (uint16_t)nr, (uint8_t)c, &ref[c])) { if (c) quita_pars(d, en, en + c - 1); for (uint32_t i = a; i < d->np && d->p[i].tabla == id; i++) if (d->p[i].fila > nr) d->p[i].fila--; return -1; }
+    return (int)en;
+}
+int dc_tabla_col(struct dc_doc *d, uint32_t p, int derecha)
+{
+    const struct dc_tbl *t0 = dc_tabla_de(d, p); if (!t0 || t0->ncol >= DC_MAXCOL) return -1;
+    uint16_t id = d->p[p].tabla; uint32_t c = d->p[p].col, nc = c + (derecha ? 1u : 0u), filas = dc_tabla_filas(d, p), mi = d->p[p].fila;
+    if (!doc_hueco(d, filas)) return -1;
+    struct dc_tbl *t = &d->tb[id - 1];
+    uint32_t w = t->ancho[c], nw = w / 2 < DC_COL_MIN ? DC_COL_MIN : w / 2;
+    t->ancho[c] = (uint16_t)(w - nw < DC_COL_MIN ? DC_COL_MIN : w - nw);
+    for (uint32_t k = t->ncol; k > nc; k--) t->ancho[k] = t->ancho[k - 1];
+    t->ancho[nc] = (uint16_t)nw; t->ncol++;
+    uint32_t a, b; dc_tabla_rango(d, p, &a, &b); (void)b;
+    int res = -1;
+    for (uint32_t r = filas; r-- > 0; ) {                               /* de abajo arriba: los indices de arriba no se mueven */
+        uint32_t ref = dc_celda_busca(d, a, r, c), en;
+        if (nc < (uint32_t)t->ncol - 1) en = dc_celda_busca(d, a, r, nc);
+        else { uint32_t x, y; dc_celda_rango(d, dc_celda_busca(d, a, r, nc - 1), &x, &y); en = y + 1; }
+        struct dc_par rf = d->p[ref];
+        for (uint32_t i = en; i < d->np && d->p[i].tabla == id && d->p[i].fila == r; i++) d->p[i].col++;
+        if (!celda_nueva(d, en, id, (uint16_t)r, (uint8_t)nc, &rf)) return -1;
+        if (r == mi) res = (int)en;
+        else if (r < mi && res >= 0) res++;
+    }
+    return res;
+}
+int dc_tabla_quita(struct dc_doc *d, uint32_t p)
+{
+    if (!dc_tabla_de(d, p)) return -1;
+    uint32_t a, b; dc_tabla_rango(d, p, &a, &b); quita_pars(d, a, b);
+    return 0;
+}
+int dc_tabla_quita_fila(struct dc_doc *d, uint32_t p)
+{
+    if (!dc_tabla_de(d, p)) return -1;
+    if (dc_tabla_filas(d, p) <= 1) return dc_tabla_quita(d, p);
+    uint16_t id = d->p[p].tabla; uint32_t r = d->p[p].fila, a, b; dc_tabla_rango(d, p, &a, &b);
+    uint32_t x = a; while (d->p[x].fila < r) x++;
+    uint32_t y = x; while (y + 1 <= b && d->p[y + 1].fila == r) y++;
+    quita_pars(d, x, y);
+    for (uint32_t i = x; i < d->np && d->p[i].tabla == id; i++) d->p[i].fila--;
+    return 0;
+}
+int dc_tabla_quita_col(struct dc_doc *d, uint32_t p)
+{
+    const struct dc_tbl *t0 = dc_tabla_de(d, p); if (!t0) return -1;
+    if (t0->ncol <= 1) return dc_tabla_quita(d, p);
+    uint16_t id = d->p[p].tabla; uint32_t c = d->p[p].col, filas = dc_tabla_filas(d, p), a, b; dc_tabla_rango(d, p, &a, &b); (void)b;
+    for (uint32_t r = filas; r-- > 0; ) {
+        uint32_t x, y; dc_celda_rango(d, dc_celda_busca(d, a, r, c), &x, &y);
+        for (uint32_t i = y + 1; i < d->np && d->p[i].tabla == id && d->p[i].fila == r; i++) d->p[i].col--;
+        quita_pars(d, x, y);
+    }
+    struct dc_tbl *t = &d->tb[id - 1];
+    for (uint32_t k = c; k + 1 < t->ncol; k++) t->ancho[k] = t->ancho[k + 1];
+    t->ncol--; t->ancho[t->ncol] = 0;
+    return 0;
+}
+int dc_tabla_bordes(struct dc_doc *d, uint32_t p, int modo)
+{
+    if (!dc_tabla_de(d, p) || modo < 0 || modo >= DCB_N) return 0;
+    struct dc_tbl *t = &d->tb[d->p[p].tabla - 1]; uint8_t m = (uint8_t)((t->marcas & ~3u) | (uint32_t)modo);
+    if (m == t->marcas) return 0;
+    t->marcas = m; return 1;
+}
+int dc_tabla_cab(struct dc_doc *d, uint32_t p, int on)
+{
+    if (!dc_tabla_de(d, p)) return 0;
+    struct dc_tbl *t = &d->tb[d->p[p].tabla - 1]; uint8_t m = (uint8_t)(on ? t->marcas | DCT_CAB : t->marcas & ~DCT_CAB);
+    if (m == t->marcas) return 0;
+    t->marcas = m; return 1;
+}
+int dc_tabla_ancho(struct dc_doc *d, uint32_t p, int col, int32_t tw)
+{
+    if (!dc_tabla_de(d, p)) return 0;
+    struct dc_tbl *t = &d->tb[d->p[p].tabla - 1];
+    if (col < 0 || col >= t->ncol) return 0;
+    if (tw < DC_COL_MIN) tw = DC_COL_MIN;
+    if (tw > DC_MAXMED) tw = DC_MAXMED;
+    int32_t dlt = tw - t->ancho[col];
+    if (col + 1 < t->ncol) {                                            /* la de al lado cede o toma: el ancho total no cambia */
+        int32_t v = (int32_t)t->ancho[col + 1] - dlt;
+        if (v < DC_COL_MIN) { dlt -= DC_COL_MIN - v; v = DC_COL_MIN; }
+        t->ancho[col + 1] = (uint16_t)v;
+    }
+    if (!dlt) return 0;
+    t->ancho[col] = (uint16_t)(t->ancho[col] + dlt);
+    return 1;
+}
+int dc_celda_fondo(struct dc_doc *d, uint32_t pa, uint32_t pb, uint32_t color)
+{
+    if (color && (color < 0x01000000u || color > 0x01FFFFFFu)) return 0;
+    int r = 0;
+    for (uint32_t i = pa; i <= pb && i < d->np; i++) {
+        if (!d->p[i].tabla) continue;
+        uint32_t x, y; dc_celda_rango(d, i, &x, &y);
+        for (uint32_t k = x; k <= y; k++) if (d->p[k].fondo != color) { d->p[k].fondo = color; r = 1; }
+    }
+    return r;
+}
 void dc_alin(struct dc_doc *d, uint32_t pa, uint32_t pb, int a) { if (a < 0 || a >= DCA_N) return; for (uint32_t i = pa; i <= pb && i < d->np; i++) d->p[i].alin = (uint8_t)a; }
+
+/* ---------------------------------------------------------------- SOMA_439_PARRAFO: formato de parrafo */
+/* lo de cada estilo, en twips: lo mismo que dicen los estilos que se escriben en DOCX y ODT (asi lo de fuera vale lo mismo) */
+static const struct { int16_t izq, der, pri; uint16_t antes, despues; } EPF[DCE_N] = {
+    { 0, 0, 0, 0, 120 }, { 0, 0, 0, 240, 120 }, { 0, 0, 0, 200, 100 }, { 0, 0, 0, 160, 80 }, { 720, 0, -360, 0, 40 }, { 720, 0, -360, 0, 40 }, { 567, 567, 0, 120, 120 } };
+void dc_pfmt_estilo(int e, struct dc_pfmt *o)
+{
+    dz(o, sizeof *o); if (e < 0 || e >= DCE_N) e = 0;
+    o->izq = EPF[e].izq; o->der = EPF[e].der; o->pri = EPF[e].pri; o->antes = EPF[e].antes; o->despues = EPF[e].despues; o->inter_modo = DCI_MULT; o->inter = 115;
+}
+void dc_pfmt_efectivo(const struct dc_par *p, struct dc_pfmt *o)
+{
+    dc_pfmt_estilo(p->estilo, o);
+    const struct dc_pfmt *f = &p->pf;
+    if (f->pon & DCP_IZQ) o->izq = f->izq;
+    if (f->pon & DCP_DER) o->der = f->der;
+    if (f->pon & DCP_PRI) o->pri = f->pri;
+    if (f->pon & DCP_ANTES) o->antes = f->antes;
+    if (f->pon & DCP_DESPUES) o->despues = f->despues;
+    if (f->pon & DCP_INTER) { o->inter_modo = f->inter_modo; o->inter = f->inter; }
+    o->pon = f->pon; o->marcas = f->marcas; o->ntab = f->ntab; dm(o->tab, f->tab, sizeof o->tab);
+}
+static int32_t entre(int32_t v, int32_t a, int32_t b) { return v < a ? a : v > b ? b : v; }
+void dc_pfmt_norma(struct dc_pfmt *f)
+{
+    f->pon &= DCP_TODO; f->marcas &= DCM_TODO;
+    f->izq = (int16_t)((f->pon & DCP_IZQ) ? entre(f->izq, -DC_MAXMED, DC_MAXMED) : 0);
+    f->der = (int16_t)((f->pon & DCP_DER) ? entre(f->der, -DC_MAXMED, DC_MAXMED) : 0);
+    f->pri = (int16_t)((f->pon & DCP_PRI) ? entre(f->pri, -DC_MAXMED, DC_MAXMED) : 0);
+    f->antes = (uint16_t)((f->pon & DCP_ANTES) ? entre(f->antes, 0, DC_MAXMED) : 0);
+    f->despues = (uint16_t)((f->pon & DCP_DESPUES) ? entre(f->despues, 0, DC_MAXMED) : 0);
+    if (f->pon & DCP_INTER) {
+        if (f->inter_modo >= DCI_N) f->inter_modo = DCI_MULT;
+        f->inter = (uint16_t)(f->inter_modo == DCI_MULT ? entre(f->inter, 25, 1000) : entre(f->inter, 20, DC_MAXMED));
+    } else { f->inter_modo = 0; f->inter = 0; }
+    if (f->ntab > DC_MAXTAB) f->ntab = DC_MAXTAB;
+    for (uint32_t k = 0; k < f->ntab; k++) { struct dc_tab *t = &f->tab[k]; t->pos = (int16_t)entre(t->pos, 0, DC_MAXMED); if (t->tipo >= DCT_N) t->tipo = DCT_IZQ; if (t->relleno >= DCR_N) t->relleno = DCR_NADA; }
+    for (uint32_t k = 1; k < f->ntab; k++) for (uint32_t j = k; j > 0 && f->tab[j - 1].pos > f->tab[j].pos; j--) { struct dc_tab t = f->tab[j]; f->tab[j] = f->tab[j - 1]; f->tab[j - 1] = t; }
+    uint32_t m = 0; for (uint32_t k = 0; k < f->ntab; k++) if (!m || f->tab[m - 1].pos != f->tab[k].pos) f->tab[m++] = f->tab[k];   /* sin repetir */
+    f->ntab = (uint8_t)m;
+    for (uint32_t k = m; k < DC_MAXTAB; k++) dz(&f->tab[k], sizeof f->tab[k]);
+}
+int dc_pfmt_igual(const struct dc_pfmt *a, const struct dc_pfmt *b)
+{
+    if (a->pon != b->pon || a->marcas != b->marcas || a->inter_modo != b->inter_modo || a->ntab != b->ntab || a->izq != b->izq || a->der != b->der || a->pri != b->pri
+        || a->antes != b->antes || a->despues != b->despues || a->inter != b->inter) return 0;
+    for (uint32_t k = 0; k < a->ntab; k++) if (a->tab[k].pos != b->tab[k].pos || a->tab[k].tipo != b->tab[k].tipo || a->tab[k].relleno != b->tab[k].relleno) return 0;
+    return 1;
+}
+/* cambia el formato de los parrafos [pa, pb] con quehacer(); 1 si alguno cambio */
+struct cambio_pf { int que; int campo; int32_t v, w; int x, y; };
+static void pf_cambia(struct dc_pfmt *f, const struct cambio_pf *c)
+{
+    switch (c->que) {
+    case 0:
+        if (c->campo == DCP_IZQ) f->izq = (int16_t)entre(c->v, -DC_MAXMED, DC_MAXMED);
+        else if (c->campo == DCP_DER) f->der = (int16_t)entre(c->v, -DC_MAXMED, DC_MAXMED);
+        else if (c->campo == DCP_PRI) f->pri = (int16_t)entre(c->v, -DC_MAXMED, DC_MAXMED);
+        else if (c->campo == DCP_ANTES) f->antes = (uint16_t)entre(c->v, 0, DC_MAXMED);
+        else if (c->campo == DCP_DESPUES) f->despues = (uint16_t)entre(c->v, 0, DC_MAXMED);
+        else if (c->campo == DCP_INTER) { f->inter_modo = (uint8_t)c->w; f->inter = (uint16_t)entre(c->v, 0, DC_MAXMED); }
+        else return;
+        f->pon |= (uint8_t)c->campo; break;
+    case 1: if (c->x) f->marcas |= (uint8_t)c->v; else f->marcas &= (uint8_t)~c->v; break;
+    case 2: {
+        int32_t pos = entre(c->v, 0, DC_MAXMED); uint32_t k = 0;
+        for (; k < f->ntab; k++) if (f->tab[k].pos == pos) break;
+        if (k == f->ntab) { if (f->ntab >= DC_MAXTAB) return; f->ntab++; }
+        f->tab[k].pos = (int16_t)pos; f->tab[k].tipo = (uint8_t)c->x; f->tab[k].relleno = (uint8_t)c->y; break; }
+    case 3: {
+        uint32_t m = 0; for (uint32_t k = 0; k < f->ntab; k++) { int32_t dd = f->tab[k].pos - c->v; if (dd < -57 || dd > 57) f->tab[m++] = f->tab[k]; }
+        f->ntab = (uint8_t)m; break; }
+    case 4: dz(f, sizeof *f); break;
+    }
+    dc_pfmt_norma(f);
+}
+static int pf_rango(struct dc_doc *d, uint32_t pa, uint32_t pb, const struct cambio_pf *c)
+{
+    int r = 0;
+    if (pa > pb) { uint32_t t = pa; pa = pb; pb = t; }
+    for (uint32_t i = pa; i <= pb && i < d->np; i++) { struct dc_pfmt x = d->p[i].pf; pf_cambia(&x, c); if (!dc_pfmt_igual(&x, &d->p[i].pf)) { d->p[i].pf = x; r = 1; } }
+    return r;
+}
+int dc_pfmt_pon(struct dc_doc *d, uint32_t pa, uint32_t pb, int campo, int32_t v) { struct cambio_pf c; dz(&c, sizeof c); c.que = 0; c.campo = campo; c.v = v; if (campo == DCP_INTER) c.w = DCI_MULT; return pf_rango(d, pa, pb, &c); }
+int dc_pfmt_inter(struct dc_doc *d, uint32_t pa, uint32_t pb, int modo, int32_t v) { struct cambio_pf c; dz(&c, sizeof c); c.que = 0; c.campo = DCP_INTER; c.v = v; c.w = modo >= 0 && modo < DCI_N ? modo : DCI_MULT; return pf_rango(d, pa, pb, &c); }
+int dc_pfmt_marca(struct dc_doc *d, uint32_t pa, uint32_t pb, uint8_t mask, int on) { struct cambio_pf c; dz(&c, sizeof c); c.que = 1; c.v = mask & DCM_TODO; c.x = on; return pf_rango(d, pa, pb, &c); }
+int dc_pfmt_tab(struct dc_doc *d, uint32_t pa, uint32_t pb, int32_t pos, int tipo, int relleno) { struct cambio_pf c; dz(&c, sizeof c); c.que = 2; c.v = pos; c.x = tipo >= 0 && tipo < DCT_N ? tipo : 0; c.y = relleno >= 0 && relleno < DCR_N ? relleno : 0; return pf_rango(d, pa, pb, &c); }
+int dc_pfmt_quita_tab(struct dc_doc *d, uint32_t pa, uint32_t pb, int32_t pos) { struct cambio_pf c; dz(&c, sizeof c); c.que = 3; c.v = pos; return pf_rango(d, pa, pb, &c); }
+int dc_pfmt_quita(struct dc_doc *d, uint32_t pa, uint32_t pb) { struct cambio_pf c; dz(&c, sizeof c); c.que = 4; return pf_rango(d, pa, pb, &c); }
+/* SOMA_444_TABLAS: el texto y el formato de s, detras de at.o en el parrafo at.p (los atributos traducidos a los de d) */
+static int pega_par(struct dc_doc *d, struct dc_pos at, const struct dc_doc *src, const struct dc_par *s)
+{
+    struct dc_par *p = &d->p[at.p];
+    if (!par_hueco(p, s->n)) return -1;
+    dm(p->t + at.o + s->n, p->t + at.o, p->n - at.o); dmf(p->f + at.o + s->n, p->f + at.o, p->n - at.o);
+    dm(p->t + at.o, s->t, s->n);
+    p->n += s->n; p->t[p->n] = 0;
+    uint16_t de = 0, a_ = 0; int hay = 0; uint32_t nat0 = d->nat;
+    for (uint32_t q = 0; q < s->n; q++) {
+        uint16_t f = s->f[q];
+        if (f < DC_ATR_FIJOS) { p->f[at.o + q] = f; continue; }
+        if (d->nat < nat0) hay = 0;
+        if (!hay || de != f) { de = f; a_ = dc_atr_id(d, dc_atr_de(src, f)); hay = 1; if (d->nat < nat0) hay = 0; nat0 = d->nat; }
+        p->f[at.o + q] = a_;
+    }
+    return 0;
+}
 int dc_inserta_doc(struct dc_doc *d, struct dc_pos at, const struct dc_doc *src, struct dc_pos *fin)
 {
     at = dc_ajusta(d, at);
+    int con_tablas = 0; for (uint32_t i = 0; i < src->np; i++) if (src->p[i].tabla) con_tablas = 1;
+    if (con_tablas && !d->p[at.p].tabla) {                           /* SOMA_444_TABLAS: sus tablas, enteras, entre dos parrafos */
+        if (!doc_hueco(d, src->np + 1)) return -1;
+        uint32_t en = at.p;
+        if (at.o > 0) { struct dc_pos r = parte(d, at, d->p[at.p].estilo); if (r.p == at.p) return -1; en = r.p; }
+        uint16_t mapa[DC_MAXTB + 1]; for (uint32_t k = 0; k <= src->ntb && k <= DC_MAXTB; k++) mapa[k] = 0;
+        for (uint32_t i = 0; i < src->np; i++) {
+            const struct dc_par *s = &src->p[i];
+            struct dc_par *q = par_nuevo(d, en + i, s->estilo, s->alin); if (!q) return -1;
+            q->pf = s->pf; q->fm = s->fm < DC_ATR_FIJOS ? s->fm : dc_atr_id(d, dc_atr_de(src, s->fm));
+            if (s->tabla && s->tabla <= src->ntb) {
+                if (!mapa[s->tabla]) mapa[s->tabla] = (uint16_t)dc_tabla_def(d, &src->tb[s->tabla - 1]);
+                q = &d->p[en + i];
+                if (mapa[s->tabla]) { q->tabla = mapa[s->tabla]; q->fila = s->fila; q->col = s->col; q->fondo = s->fondo; }
+            }
+            struct dc_pos x = { en + i, 0 }; if (pega_par(d, x, src, s)) return -1;
+        }
+        if (fin) { fin->p = en + src->np - 1; fin->o = d->p[fin->p].n; }
+        return 0;
+    }
     for (uint32_t i = 0; i < src->np; i++) {
         const struct dc_par *s = &src->p[i];
         if (i) at = parte(d, at, s->estilo);
-        if (i || d->p[at.p].n == 0) { d->p[at.p].estilo = s->estilo; d->p[at.p].alin = s->alin; }
-        struct dc_par *p = &d->p[at.p];
-        if (!par_hueco(p, s->n)) return -1;
-        dm(p->t + at.o + s->n, p->t + at.o, p->n - at.o); dm(p->f + at.o + s->n, p->f + at.o, p->n - at.o);
-        dm(p->t + at.o, s->t, s->n); dm(p->f + at.o, s->f, s->n);
-        p->n += s->n; p->t[p->n] = 0; at.o += s->n;
+        if (i || d->p[at.p].n == 0) { d->p[at.p].estilo = s->estilo; d->p[at.p].alin = s->alin; d->p[at.p].pf = s->pf; }
+        if (pega_par(d, at, src, s)) return -1;                       /* SOMA_431_FORMATO: los atributos, traducidos */
+        at.o += s->n;
     }
     if (fin) *fin = at;
     return 0;
+}
+static char dc_sep_tras(const struct dc_doc *d, uint32_t i)       /* lo que va entre el parrafo i y el siguiente, en texto */
+{
+    if (i + 1 >= d->np) return '\n';
+    const struct dc_par *a = &d->p[i], *b = &d->p[i + 1];
+    if (a->tabla && a->tabla == b->tabla && a->fila == b->fila) return a->col == b->col ? ' ' : '\t';
+    return '\n';
 }
 uint32_t dc_texto(const struct dc_doc *d, struct dc_pos a, struct dc_pos b, char *o, uint32_t cap)
 {
@@ -203,7 +772,7 @@ uint32_t dc_texto(const struct dc_doc *d, struct dc_pos a, struct dc_pos b, char
         const struct dc_par *p = &d->p[i];
         uint32_t o0 = i == a.p ? a.o : 0, o1 = i == b.p ? b.o : p->n;
         for (uint32_t q = o0; q < o1 && k + 1 < cap; q++) o[k++] = p->t[q];
-        if (i < b.p && k + 1 < cap) o[k++] = '\n';
+        if (i < b.p && k + 1 < cap) o[k++] = dc_sep_tras(d, i);         /* SOMA_444_TABLAS: entre celdas, tabulador */
     }
     if (cap) o[k] = 0;
     return k;
@@ -247,7 +816,7 @@ int dc_reemplaza_todo(struct dc_doc *d, const char *q, const char *r)
         for (uint32_t o = 0; o < d->p[i].n; ) {
             uint32_t f;
             if (coincide(&d->p[i], o, q, qn, &f)) {
-                uint8_t fm = d->p[i].f[o];
+                uint16_t fm = d->p[i].f[o];
                 struct dc_pos a = { i, o }, b = { i, f };
                 dc_borra(d, a, b);
                 dc_inserta(d, a, r, rn, fm);
@@ -278,18 +847,87 @@ void dc_cuenta(const struct dc_doc *d, uint32_t *pal, uint32_t *car)
 /* ---------------------------------------------------------------- formato propio */
 static void sput(char *o, uint32_t cap, uint32_t *k, const char *s, uint32_t n) { for (uint32_t i = 0; i < n; i++) { if (*k + 1 < cap) o[*k] = s[i]; (*k)++; } }
 static void sputn(char *o, uint32_t cap, uint32_t *k, uint32_t v) { char b[12]; int i = 11; b[i] = 0; do { b[--i] = (char)('0' + v % 10); v /= 10; } while (v); sput(o, cap, k, b + i, (uint32_t)(11 - i)); }
-uint32_t dc_serializa_tam(const struct dc_doc *d) { uint32_t n = 32; for (uint32_t i = 0; i < d->np; i++) n += 32 + 2 * d->p[i].n; return n; }
-uint32_t dc_serializa(const struct dc_doc *d, char *o, uint32_t cap)
+/* SOMA_431_FORMATO: "SOMA-DOC 2": la tabla de atributos ("A marcas fuente tamano color fondo") y cada parrafo con su texto y,
+ * en la linea siguiente, sus tramos de formato ("atributo largo ..."). Se lee tambien el 1 (un byte de formato por byte). */
+static uint32_t tramos(const struct dc_par *p) { uint32_t r = 0; for (uint32_t q = 0; q < p->n; q++) if (!q || p->f[q] != p->f[q - 1]) r++; return r; }
+uint32_t dc_serializa_tam(const struct dc_doc *d)
 {
-    uint32_t k = 0;
-    sput(o, cap, &k, "SOMA-DOC 1\n", 11);
+    uint32_t n = 32 + d->nat * 64; for (uint32_t i = 0; i < d->np; i++) n += 40 + 2 * d->p[i].n + 14 * tramos(&d->p[i]) + 80 + 24 * d->p[i].pf.ntab;
+    n += 80; for (int z = 0; z < DCZ_N; z++) if (d->zona[z]) n += 32 + dc_serializa_tam(d->zona[z]);   /* SOMA_440_PAGINA */
+    n += d->ntb * (16 + 6 * DC_MAXCOL) + 48 * d->np;                 /* SOMA_444_TABLAS */
+    return n;
+}
+/* SOMA_440_PAGINA: "SOMA-DOC 4" = el 3 con, detras de la cabecera, la pagina ("G ancho alto sup inf izq der cab pie inicio marcas")
+ * si no es la de siempre y cada encabezado o pie con texto ("Z zona largo", y ese documento entero, que no lleva ni G ni Z). Sin
+ * nada de eso se sigue escribiendo el 3. */
+static int pag_es_defecto(const struct dc_doc *d) { struct dc_pag a, b; dc_pag_de(d, &a); dc_pag_defecto(&b); return dc_pag_igual(&a, &b); }
+static int hay_zonas(const struct dc_doc *d) { for (int z = 0; z < DCZ_N; z++) if (!dc_zona_vacia(d->zona[z])) return 1; return 0; }
+static void sputs(char *o, uint32_t cap, uint32_t *k, int32_t v) { if (v < 0) { sput(o, cap, k, "-", 1); sputn(o, cap, k, (uint32_t)(-v)); } else sputn(o, cap, k, (uint32_t)v); }
+/* SOMA_444_TABLAS: "SOMA-DOC 5" = el 4 con, detras de las zonas, cada tabla ("T ncol marcas ancho...", numeradas por orden de
+ * aparicion) y, detras de cada parrafo de una celda (y de su Q), "C tabla fila col fondo". */
+static void ser(const struct dc_doc *d, char *o, uint32_t cap, uint32_t *kk)
+{
+    uint32_t k = *kk;
+    int v5 = 0; for (uint32_t i = 0; i < d->np; i++) if (d->p[i].tabla) v5 = 1;
+    int v4 = !pag_es_defecto(d) || hay_zonas(d);                    /* SOMA_440_PAGINA */
+    sput(o, cap, &k, v5 ? "SOMA-DOC 5\n" : v4 ? "SOMA-DOC 4\n" : "SOMA-DOC 3\n", 11);    /* SOMA_439_PARRAFO: el 2 con el formato de parrafo ("Q ...") */
+    if (!pag_es_defecto(d)) {
+        struct dc_pag g; dc_pag_de(d, &g);
+        uint32_t v[10] = { g.ancho, g.alto, g.sup, g.inf, g.izq, g.der, g.cab, g.pie, g.inicio, g.marcas };
+        sput(o, cap, &k, "G", 1); for (int z = 0; z < 10; z++) { sput(o, cap, &k, " ", 1); sputn(o, cap, &k, v[z]); } sput(o, cap, &k, "\n", 1);
+    }
+    for (int z = 0; z < DCZ_N; z++) {
+        if (dc_zona_vacia(d->zona[z])) continue;
+        uint32_t largo = 0; ser(d->zona[z], 0, 0, &largo);             /* lo que mide, sin escribir */
+        sput(o, cap, &k, "Z ", 2); sputn(o, cap, &k, (uint32_t)z); sput(o, cap, &k, " ", 1); sputn(o, cap, &k, largo); sput(o, cap, &k, "\n", 1);
+        ser(d->zona[z], o, cap, &k); sput(o, cap, &k, "\n", 1);
+    }
+    uint16_t nuevo = 0, ult = 0;                                     /* SOMA_444_TABLAS: las tablas, en el orden en que salen */
     for (uint32_t i = 0; i < d->np; i++) {
-        const struct dc_par *p = &d->p[i];
-        sput(o, cap, &k, "P ", 2); sputn(o, cap, &k, p->estilo); sput(o, cap, &k, " ", 1); sputn(o, cap, &k, p->alin); sput(o, cap, &k, " ", 1); sputn(o, cap, &k, p->n); sput(o, cap, &k, "\n", 1);
-        sput(o, cap, &k, p->t, p->n);
-        for (uint32_t q = 0; q < p->n; q++) { char c = (char)('a' + (p->f[q] & DCF_TODO)); sput(o, cap, &k, &c, 1); }
+        uint16_t t = d->p[i].tabla; if (!t || t == ult || t > d->ntb) continue;
+        ult = t; nuevo++;
+        const struct dc_tbl *x = &d->tb[t - 1];
+        sput(o, cap, &k, "T ", 2); sputn(o, cap, &k, x->ncol); sput(o, cap, &k, " ", 1); sputn(o, cap, &k, x->marcas);
+        for (uint32_t c = 0; c < x->ncol; c++) { sput(o, cap, &k, " ", 1); sputn(o, cap, &k, x->ancho[c]); }
         sput(o, cap, &k, "\n", 1);
     }
+    nuevo = 0; ult = 0;
+    for (uint32_t a = 0; a < d->nat; a++) {
+        const struct dc_atr *x = &d->at[a];
+        sput(o, cap, &k, "A ", 2); sputn(o, cap, &k, x->fl); sput(o, cap, &k, " ", 1); sputn(o, cap, &k, x->fuente); sput(o, cap, &k, " ", 1); sputn(o, cap, &k, x->tam);
+        sput(o, cap, &k, " ", 1); sputn(o, cap, &k, x->color); sput(o, cap, &k, " ", 1); sputn(o, cap, &k, x->fondo); sput(o, cap, &k, "\n", 1);
+    }
+    for (uint32_t i = 0; i < d->np; i++) {
+        const struct dc_par *p = &d->p[i];
+        sput(o, cap, &k, "P ", 2); sputn(o, cap, &k, p->estilo); sput(o, cap, &k, " ", 1); sputn(o, cap, &k, p->alin); sput(o, cap, &k, " ", 1); sputn(o, cap, &k, p->n); sput(o, cap, &k, " ", 1); sputn(o, cap, &k, p->fm); sput(o, cap, &k, "\n", 1);
+        sput(o, cap, &k, p->t, p->n);
+        sput(o, cap, &k, "\n", 1);
+        for (uint32_t q = 0; q < p->n; ) {
+            uint32_t e = q; while (e < p->n && p->f[e] == p->f[q]) e++;
+            if (q) sput(o, cap, &k, " ", 1);
+            sputn(o, cap, &k, p->f[q]); sput(o, cap, &k, " ", 1); sputn(o, cap, &k, e - q);
+            q = e;
+        }
+        sput(o, cap, &k, "\n", 1);
+        const struct dc_pfmt *f = &p->pf;
+        if (f->pon || f->marcas || f->ntab) {                          /* "Q pon marcas modo izq der pri antes despues inter ntab (pos tipo relleno)*" */
+            int32_t v[10] = { f->pon, f->marcas, f->inter_modo, f->izq, f->der, f->pri, f->antes, f->despues, f->inter, f->ntab };
+            sput(o, cap, &k, "Q", 1);
+            for (int z = 0; z < 10; z++) { sput(o, cap, &k, " ", 1); sputs(o, cap, &k, v[z]); }
+            for (uint32_t z = 0; z < f->ntab; z++) { sput(o, cap, &k, " ", 1); sputn(o, cap, &k, (uint32_t)f->tab[z].pos); sput(o, cap, &k, " ", 1); sputn(o, cap, &k, f->tab[z].tipo); sput(o, cap, &k, " ", 1); sputn(o, cap, &k, f->tab[z].relleno); }
+            sput(o, cap, &k, "\n", 1);
+        }
+        if (p->tabla && p->tabla <= d->ntb) {                          /* SOMA_444_TABLAS */
+            if (p->tabla != ult) { ult = p->tabla; nuevo++; }
+            sput(o, cap, &k, "C ", 2); sputn(o, cap, &k, nuevo); sput(o, cap, &k, " ", 1); sputn(o, cap, &k, p->fila); sput(o, cap, &k, " ", 1); sputn(o, cap, &k, p->col);
+            sput(o, cap, &k, " ", 1); sputn(o, cap, &k, p->fondo); sput(o, cap, &k, "\n", 1);
+        }
+    }
+    *kk = k;
+}
+uint32_t dc_serializa(const struct dc_doc *d, char *o, uint32_t cap)
+{
+    uint32_t k = 0; ser(d, o, cap, &k);
     if (k + 1 > cap) return 0;
     o[k] = 0;
     return k;
@@ -298,6 +936,12 @@ static int lnum(const char *s, uint32_t n, uint32_t *i, uint32_t *v)
 {
     uint32_t x = 0, k = 0; while (*i < n && s[*i] >= '0' && s[*i] <= '9' && k < 9) { x = x * 10 + (uint32_t)(s[*i] - '0'); (*i)++; k++; }
     *v = x; return k > 0;
+}
+static int lnums(const char *s, uint32_t n, uint32_t *i, int32_t *v)   /* con signo */
+{
+    int neg = *i < n && s[*i] == '-'; if (neg) (*i)++;
+    uint32_t u; if (!lnum(s, n, i, &u) || u > 1000000u) return 0;
+    *v = neg ? -(int32_t)u : (int32_t)u; return 1;
 }
 static int utf8_ok(const char *t, uint32_t n)
 {
@@ -310,31 +954,123 @@ static int utf8_ok(const char *t, uint32_t n)
     }
     return 1;
 }
-int dc_carga(struct dc_doc *d, const char *s, uint32_t n)
+static int carga(struct dc_doc *d, const char *s, uint32_t n, int zona)
 {
     dz(d, sizeof *d);
     if (n < 11) return -1;
-    const char *H = "SOMA-DOC 1\n"; for (int i = 0; i < 11; i++) if (s[i] != H[i]) return -1;
+    const char *H = "SOMA-DOC 1\n"; for (int i = 0; i < 9; i++) if (s[i] != H[i]) return -1;
+    if (s[10] != '\n' || s[9] < '1' || s[9] > '5') return -1;
+    int v2 = s[9] >= '2', v3 = s[9] >= '3', v4 = s[9] >= '4', v5 = s[9] == '5';   /* SOMA_439_PARRAFO: el 3; SOMA_440_PAGINA: el 4; SOMA_444_TABLAS: el 5 */
     uint32_t i = 11;
+    if (v4 && !zona && i + 1 < n && s[i] == 'G' && s[i + 1] == ' ') {   /* SOMA_440_PAGINA: la pagina, ya en rango */
+        uint32_t v[10]; i++;
+        for (int z = 0; z < 10; z++) if (i >= n || s[i++] != ' ' || !lnum(s, n, &i, &v[z]) || v[z] > 65535u) { dc_libera(d); return -2; }
+        if (i >= n || s[i++] != '\n') { dc_libera(d); return -2; }
+        struct dc_pag g; dz(&g, sizeof g);
+        g.ancho = (uint16_t)v[0]; g.alto = (uint16_t)v[1]; g.sup = (uint16_t)v[2]; g.inf = (uint16_t)v[3]; g.izq = (uint16_t)v[4]; g.der = (uint16_t)v[5];
+        g.cab = (uint16_t)v[6]; g.pie = (uint16_t)v[7]; g.inicio = (uint16_t)v[8]; g.marcas = (uint8_t)(v[9] > 255 ? 255 : v[9]);
+        struct dc_pag h = g; dc_pag_norma(&h);
+        if (!g.ancho || !dc_pag_igual(&g, &h)) { dc_libera(d); return -2; }
+        d->pag = g;
+    }
+    while (v4 && !zona && i + 1 < n && s[i] == 'Z' && s[i + 1] == ' ') {   /* los encabezados y pies, cada uno una vez */
+        uint32_t z, largo; i += 2;
+        if (!lnum(s, n, &i, &z) || i >= n || s[i++] != ' ' || !lnum(s, n, &i, &largo) || i >= n || s[i++] != '\n') { dc_libera(d); return -2; }
+        if (z >= DCZ_N || d->zona[z] || largo > n - i || i + largo >= n || s[i + largo] != '\n') { dc_libera(d); return -2; }
+        struct dc_doc *x = (struct dc_doc *)hj_alloc((uint32_t)sizeof *x);
+        if (!x) { dc_libera(d); return -4; }
+        int r = carga(x, s + i, largo, 1);
+        if (r) { hj_free(x); dc_libera(d); return r; }
+        d->zona[z] = x; i += largo + 1;
+    }
+    while (v5 && i + 1 < n && s[i] == 'T' && s[i + 1] == ' ') {       /* SOMA_444_TABLAS: las tablas, ya en rango */
+        uint32_t nc, m; i += 1; struct dc_tbl t; dz(&t, sizeof t);
+        if (i >= n || s[i++] != ' ' || !lnum(s, n, &i, &nc) || nc < 1 || nc > DC_MAXCOL || i >= n || s[i++] != ' ' || !lnum(s, n, &i, &m) || m > 255) { dc_libera(d); return -2; }
+        t.ncol = (uint8_t)nc; t.marcas = (uint8_t)m;
+        for (uint32_t c = 0; c < nc; c++) { uint32_t w; if (i >= n || s[i++] != ' ' || !lnum(s, n, &i, &w) || w > 65535u) { dc_libera(d); return -2; } t.ancho[c] = (uint16_t)w; }
+        if (i >= n || s[i++] != '\n' || !tabla_def_ok(&t)) { dc_libera(d); return -2; }
+        if (!dc_tabla_def(d, &t)) { dc_libera(d); return -4; }
+    }
+    while (v2 && i + 1 < n && s[i] == 'A' && s[i + 1] == ' ') {           /* SOMA_431_FORMATO: la tabla de atributos */
+        uint32_t fl, fu, ta, co, fo; i += 2;
+        if (!lnum(s, n, &i, &fl) || i >= n || s[i++] != ' ' || !lnum(s, n, &i, &fu) || i >= n || s[i++] != ' ' || !lnum(s, n, &i, &ta) || i >= n || s[i++] != ' '
+            || !lnum(s, n, &i, &co) || i >= n || s[i++] != ' ' || !lnum(s, n, &i, &fo) || i >= n || s[i++] != '\n') { dc_libera(d); return -2; }
+        if (fl > DCF_MARCAS || fu >= DCL_N || ta > DC_TAM_MAX || (ta && ta < DC_TAM_MIN) || co > 0x01FFFFFFu || (co && co < 0x01000000u) || fo > 0x01FFFFFFu || (fo && fo < 0x01000000u) || d->nat >= DC_MAXATR) { dc_libera(d); return -2; }
+        if (d->nat == d->capat) {
+            uint32_t nc = d->capat ? d->capat * 2 : 16; if (nc > DC_MAXATR) nc = DC_MAXATR;
+            struct dc_atr *x = (struct dc_atr *)hj_alloc(nc * (uint32_t)sizeof *x); if (!x) { dc_libera(d); return -4; }
+            if (d->at) { dm(x, d->at, d->nat * (uint32_t)sizeof *x); hj_free(d->at); }
+            d->at = x; d->capat = nc;
+        }
+        struct dc_atr *x = &d->at[d->nat++]; x->fl = (uint8_t)fl; x->fuente = (uint8_t)fu; x->tam = (uint16_t)ta; x->color = co; x->fondo = fo;
+    }
     while (i < n) {
-        uint32_t e, a, len;
-        if (i + 2 > n || s[i] != 'P' || s[i + 1] != ' ') break;
+        uint32_t e, a, len, fm = 0;
+        if (i + 2 > n || s[i] != 'P' || s[i + 1] != ' ') { if (v2) { dc_libera(d); return -2; } break; }   /* SOMA_439_PARRAFO: del 2 en adelante, nada que sobre */
         i += 2;
-        if (!lnum(s, n, &i, &e) || i >= n || s[i++] != ' ' || !lnum(s, n, &i, &a) || i >= n || s[i++] != ' ' || !lnum(s, n, &i, &len) || i >= n || s[i++] != '\n') { dc_libera(d); return -2; }
-        if (e >= DCE_N || a >= DCA_N || len > DC_MAXN || (uint64_t)i + 2ull * len + 1 > n) { dc_libera(d); return -2; }
+        if (!lnum(s, n, &i, &e) || i >= n || s[i++] != ' ' || !lnum(s, n, &i, &a) || i >= n || s[i++] != ' ' || !lnum(s, n, &i, &len)) { dc_libera(d); return -2; }
+        if (v2 && (i >= n || s[i++] != ' ' || !lnum(s, n, &i, &fm) || fm >= DC_ATR_FIJOS + d->nat)) { dc_libera(d); return -2; }   /* SOMA_431_FORMATO: la marca */
+        if (i >= n || s[i++] != '\n') { dc_libera(d); return -2; }
+        if (e >= DCE_N || a >= DCA_N || len > DC_MAXN || (uint64_t)i + (v2 ? 1ull : 2ull) * len + 1 > n) { dc_libera(d); return -2; }
         if (!utf8_ok(s + i, len)) { dc_libera(d); return -3; }
         struct dc_par *p = par_nuevo(d, d->np, (int)e, (int)a);
         if (!p || !par_hueco(p, len)) { dc_libera(d); return -4; }
+        p->fm = (uint16_t)fm;
         for (uint32_t q = 0; q < len; q++) { char c = s[i + q]; p->t[q] = (uint8_t)c < 32 && c != '\t' ? ' ' : c; }
-        for (uint32_t q = 0; q < len; q++) { char c = s[i + len + q]; if (c < 'a' || c > 'a' + 15) { dc_libera(d); return -2; } p->f[q] = (uint8_t)(c - 'a'); }
+        if (v2) {                                                     /* texto, salto y los tramos "atributo largo" */
+            i += len; p->n = len; p->t[len] = 0;
+            if (i >= n || s[i++] != '\n') { dc_libera(d); return -2; }
+            uint32_t q = 0;
+            while (q < len) {
+                uint32_t id, l;
+                if (q && (i >= n || s[i++] != ' ')) { dc_libera(d); return -2; }
+                if (!lnum(s, n, &i, &id) || i >= n || s[i++] != ' ' || !lnum(s, n, &i, &l)) { dc_libera(d); return -2; }
+                if (id >= DC_ATR_FIJOS + d->nat || !l || l > len - q || (q + l < len && cont((unsigned char)p->t[q + l]))) { dc_libera(d); return -2; }   /* sin partir un caracter */
+                for (uint32_t z = 0; z < l; z++) p->f[q + z] = (uint16_t)id;
+                q += l;
+            }
+            if (i >= n || s[i] != '\n') { dc_libera(d); return -2; }
+            i++;
+            if (v3 && i + 1 < n && s[i] == 'Q' && s[i + 1] == ' ') {     /* SOMA_439_PARRAFO: su formato, que tiene que venir ya en orden */
+                int32_t v[10]; i += 1;
+                for (int z = 0; z < 10; z++) if (i >= n || s[i++] != ' ' || !lnums(s, n, &i, &v[z])) { dc_libera(d); return -2; }
+                if (v[0] < 0 || v[0] > DCP_TODO || v[1] < 0 || v[1] > (int32_t)DCM_TODO || v[2] < 0 || v[2] >= DCI_N || v[9] < 0 || v[9] > DC_MAXTAB) { dc_libera(d); return -2; }
+                for (int z = 3; z <= 8; z++) if (v[z] < -DC_MAXMED || v[z] > DC_MAXMED || (z >= 6 && v[z] < 0)) { dc_libera(d); return -2; }
+                struct dc_pfmt f; dz(&f, sizeof f);
+                f.pon = (uint8_t)v[0]; f.marcas = (uint8_t)v[1]; f.inter_modo = (uint8_t)v[2]; f.izq = (int16_t)v[3]; f.der = (int16_t)v[4]; f.pri = (int16_t)v[5];
+                f.antes = (uint16_t)v[6]; f.despues = (uint16_t)v[7]; f.inter = (uint16_t)v[8]; f.ntab = (uint8_t)v[9];
+                for (int z = 0; z < v[9]; z++) {
+                    int32_t a, b, c;
+                    if (i >= n || s[i++] != ' ' || !lnums(s, n, &i, &a) || i >= n || s[i++] != ' ' || !lnums(s, n, &i, &b) || i >= n || s[i++] != ' ' || !lnums(s, n, &i, &c)) { dc_libera(d); return -2; }
+                    if (a < 0 || a > DC_MAXMED || b < 0 || b >= DCT_N || c < 0 || c >= DCR_N) { dc_libera(d); return -2; }
+                    f.tab[z].pos = (int16_t)a; f.tab[z].tipo = (uint8_t)b; f.tab[z].relleno = (uint8_t)c;
+                }
+                struct dc_pfmt g = f; dc_pfmt_norma(&g);
+                if (!dc_pfmt_igual(&f, &g) || i >= n || s[i] != '\n') { dc_libera(d); return -2; }
+                i++; p->pf = f;
+            }
+            if (v5 && i + 1 < n && s[i] == 'C' && s[i + 1] == ' ') {     /* SOMA_444_TABLAS: su celda */
+                uint32_t v[4]; i += 1;
+                for (int z = 0; z < 4; z++) if (i >= n || s[i++] != ' ' || !lnum(s, n, &i, &v[z])) { dc_libera(d); return -2; }
+                if (!v[0] || v[0] > d->ntb || v[1] > 65535u || v[2] >= DC_MAXCOL || (v[3] && (v[3] < 0x01000000u || v[3] > 0x01FFFFFFu)) || i >= n || s[i] != '\n') { dc_libera(d); return -2; }
+                i++; p = &d->p[d->np - 1]; p->tabla = (uint16_t)v[0]; p->fila = (uint16_t)v[1]; p->col = (uint8_t)v[2]; p->fondo = v[3];
+            }
+            continue;
+        }
+        for (uint32_t q = 0; q < len; q++) { char c = s[i + len + q]; if (c < 'a' || c > 'a' + 15) { dc_libera(d); return -2; } p->f[q] = (uint16_t)(c - 'a'); }
         p->n = len; p->t[len] = 0;
         i += 2 * len;
         if (i >= n || s[i] != '\n') { dc_libera(d); return -2; }
         i++;
     }
-    if (!d->np) return dc_nuevo(d);
+    if (!d->np) {                                                 /* SOMA_431_FORMATO: sin perder la tabla */
+        struct dc_par *p = par_nuevo(d, 0, DCE_NORMAL, DCA_IZQ);
+        if (!p) { dc_libera(d); return -4; }
+    }
+    if (!dc_tablas_ok(d)) { dc_libera(d); return -2; }              /* SOMA_444_TABLAS: cada tabla, entera y en orden */
     return 0;
 }
+int dc_carga(struct dc_doc *d, const char *s, uint32_t n) { return carga(d, s, n, 0); }
 
 /* ---------------------------------------------------------------- texto y Markdown */
 int dc_de_texto(struct dc_doc *d, const char *s, uint32_t n)
@@ -348,7 +1084,7 @@ int dc_de_texto(struct dc_doc *d, const char *s, uint32_t n)
 uint32_t dc_a_texto(const struct dc_doc *d, char *o, uint32_t cap)
 {
     uint32_t k = 0;
-    for (uint32_t i = 0; i < d->np; i++) { sput(o, cap, &k, d->p[i].t, d->p[i].n); sput(o, cap, &k, "\n", 1); }
+    for (uint32_t i = 0; i < d->np; i++) { char c = dc_sep_tras(d, i); sput(o, cap, &k, d->p[i].t, d->p[i].n); sput(o, cap, &k, &c, 1); }   /* SOMA_444_TABLAS */
     if (cap) o[k < cap ? k : cap - 1] = 0;
     return k < cap ? k : cap - 1;
 }
@@ -356,13 +1092,15 @@ static int alnum(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z
 /* una linea de Markdown en linea -> texto con formato al final del parrafo i */
 static void md_linea(struct dc_doc *d, uint32_t i, const char *s, uint32_t n)
 {
-    uint8_t f = 0;
+    uint16_t f = 0;                                                  /* SOMA_431_FORMATO: solo marcas (el numero es la mascara) */
     for (uint32_t j = 0; j < n; ) {
         if (s[j] == '\\' && j + 1 < n) { struct dc_pos x = { i, d->p[i].n }; dc_inserta(d, x, s + j + 1, 1, f); j += 2; continue; }
         if (j + 1 < n && ((s[j] == '*' && s[j + 1] == '*') || (s[j] == '_' && s[j + 1] == '_'))) { f ^= DCF_B; j += 2; continue; }
         if (j + 1 < n && s[j] == '~' && s[j + 1] == '~') { f ^= DCF_S; j += 2; continue; }
         if (j + 2 < n && s[j] == '<' && (s[j + 1] == 'u' || s[j + 1] == 'U') && s[j + 2] == '>') { f |= DCF_U; j += 3; continue; }
-        if (j + 3 < n && s[j] == '<' && s[j + 1] == '/' && (s[j + 2] == 'u' || s[j + 2] == 'U') && s[j + 3] == '>') { f &= (uint8_t)~DCF_U; j += 4; continue; }
+        if (j + 3 < n && s[j] == '<' && s[j + 1] == '/' && (s[j + 2] == 'u' || s[j + 2] == 'U') && s[j + 3] == '>') { f &= (uint16_t)~DCF_U; j += 4; continue; }
+        if (j + 4 < n && s[j] == '<' && s[j + 1] == 's' && s[j + 2] == 'u' && (s[j + 3] == 'p' || s[j + 3] == 'b') && s[j + 4] == '>') { f = (uint16_t)((f & ~(DCF_SUP | DCF_SUB)) | (s[j + 3] == 'p' ? DCF_SUP : DCF_SUB)); j += 5; continue; }   /* SOMA_431_FORMATO */
+        if (j + 5 < n && s[j] == '<' && s[j + 1] == '/' && s[j + 2] == 's' && s[j + 3] == 'u' && (s[j + 4] == 'p' || s[j + 4] == 'b') && s[j + 5] == '>') { f &= (uint16_t)~(DCF_SUP | DCF_SUB); j += 6; continue; }
         if (s[j] == '*' || (s[j] == '_' && ((f & DCF_I) ? !(j + 1 < n && alnum(s[j + 1])) : !(j > 0 && alnum(s[j - 1]))))) {   /* _ dentro de una palabra no es cursiva */
             /* cursiva: solo si hay una pareja (un '*' suelto se deja) */
             int pareja = (f & DCF_I) != 0;
@@ -373,6 +1111,57 @@ static void md_linea(struct dc_doc *d, uint32_t i, const char *s, uint32_t n)
         struct dc_pos x = { i, d->p[i].n }; dc_inserta(d, x, s + j, k - j, f);
         j = k;
     }
+}
+/* SOMA_444_TABLAS: las celdas de una linea "| a | b |" (sin las barras de los extremos; una barra escapada no corta) */
+static uint32_t md_celdas(const char *s, uint32_t a, uint32_t b, uint32_t *ca, uint32_t *cb, uint32_t max)
+{
+    while (a < b && s[a] == ' ') a++;
+    while (b > a && s[b - 1] == ' ') b--;
+    if (a < b && s[a] == '|') a++;
+    if (b > a && s[b - 1] == '|' && !(b - 2 >= a && s[b - 2] == '\\')) b--;
+    uint32_t k = 0, x = a;
+    for (uint32_t j = a; j <= b && k < max; j++) {
+        if (j < b && s[j] == '\\') { j++; continue; }
+        if (j == b || s[j] == '|') {
+            uint32_t u = x, v = j; while (u < v && s[u] == ' ') u++; while (v > u && s[v - 1] == ' ') v--;
+            ca[k] = u; cb[k] = v; k++; x = j + 1;
+        }
+    }
+    return k;
+}
+static int md_tabla(struct dc_doc *d, const char *s, uint32_t n, uint32_t a, uint32_t b, uint32_t *ii)   /* 1 hecha, 0 no es, -1 sin memoria */
+{
+    uint32_t i = *ii, e = i; while (e < n && s[e] != '\n') e++;      /* la segunda linea: | --- | :---: | */
+    uint32_t sa = i, sb = e; while (sb > sa && (s[sb - 1] == '\r' || s[sb - 1] == ' ')) sb--;
+    int guion = 0; for (uint32_t j = sa; j < sb; j++) { if (s[j] == '-') guion = 1; else if (s[j] != '|' && s[j] != ':' && s[j] != ' ') return 0; }
+    if (!guion) return 0;
+    uint32_t ca[DC_MAXCOL], cb[DC_MAXCOL], xa[DC_MAXCOL], xb[DC_MAXCOL];
+    uint32_t nc = md_celdas(s, a, b, ca, cb, DC_MAXCOL), ns = md_celdas(s, sa, sb, xa, xb, DC_MAXCOL);
+    if (!nc || ns != nc) return 0;
+    int al[DC_MAXCOL];
+    for (uint32_t c = 0; c < nc; c++) { int iz = xb[c] > xa[c] && s[xa[c]] == ':', de = xb[c] > xa[c] && s[xb[c] - 1] == ':'; al[c] = iz && de ? DCA_CENTRO : de ? DCA_DER : DCA_IZQ; }
+    uint32_t filas = 1, j = e < n ? e + 1 : e;                         /* las filas que siguen, hasta una linea sin '|' */
+    for (uint32_t q = j; q < n && filas < 500; ) {
+        uint32_t qe = q; while (qe < n && s[qe] != '\n') qe++;
+        uint32_t c0 = q; while (c0 < qe && s[c0] == ' ') c0++;
+        if (c0 >= qe || s[c0] != '|') break;
+        filas++; q = qe < n ? qe + 1 : qe;
+    }
+    int t0 = tabla_nueva(d, d->np, (int)filas, (int)nc, 8504, 0);     /* el ancho del texto de la pagina de siempre */
+    if (t0 < 0) return -1;
+    uint32_t base = (uint32_t)t0;
+    for (uint32_t c = 0; c < nc; c++) { md_linea(d, base + c, s + ca[c], cb[c] - ca[c]); struct dc_pos x = { base + c, 0 }, y = { base + c, d->p[base + c].n }; dc_formato(d, x, y, DCF_B, 1); d->p[base + c].fm = DCF_B; }
+    d->tb[d->p[base].tabla - 1].marcas |= DCT_CAB;                      /* la de arriba es la de encabezado */
+    for (uint32_t r = 1; r < filas; r++) {
+        uint32_t qe = j; while (qe < n && s[qe] != '\n') qe++;
+        uint32_t qb = qe; while (qb > j && (s[qb - 1] == '\r')) qb--;
+        uint32_t k = md_celdas(s, j, qb, ca, cb, nc);
+        for (uint32_t c = 0; c < k; c++) md_linea(d, base + r * nc + c, s + ca[c], cb[c] - ca[c]);
+        j = qe < n ? qe + 1 : qe;
+    }
+    for (uint32_t r = 0; r < filas; r++) for (uint32_t c = 0; c < nc; c++) d->p[base + r * nc + c].alin = (uint8_t)al[c];
+    *ii = j;
+    return 1;
 }
 int dc_de_markdown(struct dc_doc *d, const char *s, uint32_t n)
 {
@@ -385,6 +1174,11 @@ int dc_de_markdown(struct dc_doc *d, const char *s, uint32_t n)
         if (b - a >= 3 && s[a] == '`' && s[a + 1] == '`' && s[a + 2] == '`') { en_codigo = !en_codigo; continue; }
         int estilo = DCE_NORMAL, alin = DCA_IZQ;
         uint32_t c = a; while (c < b && s[c] == ' ') c++;
+        if (!en_codigo && c < b && s[c] == '|' && i < n) {              /* SOMA_444_TABLAS: una tabla (con su fila de separacion) */
+            int r = md_tabla(d, s, n, c, b, &i);
+            if (r > 0) continue;
+            if (r < 0) break;
+        }
         if (!en_codigo) {
             if (c == b) continue;                                     /* linea en blanco: separa parrafos */
             if (s[c] == '#') { uint32_t h = 0; while (c < b && s[c] == '#') { h++; c++; } while (c < b && s[c] == ' ') c++; estilo = h == 1 ? DCE_T1 : h == 2 ? DCE_T2 : DCE_T3; }
@@ -399,35 +1193,72 @@ int dc_de_markdown(struct dc_doc *d, const char *s, uint32_t n)
         else md_linea(d, d->np - 1, s + c, b - c);
     }
     if (!d->np) return dc_nuevo(d);
+    if (d->p[d->np - 1].tabla && !par_nuevo(d, d->np, DCE_NORMAL, DCA_IZQ)) return -1;   /* SOMA_444_TABLAS: detras de la ultima tabla, un parrafo */
     return 0;
+}
+/* el texto de un parrafo con sus marcas en Markdown (en una tabla, '|' escapado y los tabuladores como espacios) */
+static void md_en_linea(const struct dc_doc *d, const struct dc_par *p, char *o, uint32_t cap, uint32_t *kk, int tabla)
+{
+    uint32_t k = *kk; uint8_t f = 0;
+    for (uint32_t q = 0; q <= p->n; q++) {
+        uint8_t g = q < p->n ? dc_atr_de(d, p->f[q])->fl : 0;        /* SOMA_431_FORMATO: en Markdown solo las marcas */
+        if (g != f) {                                                /* se cierran y abren las marcas que cambian */
+            if ((f & DCF_SUP) && !(g & DCF_SUP)) sput(o, cap, &k, "</sup>", 6);
+            if ((f & DCF_SUB) && !(g & DCF_SUB)) sput(o, cap, &k, "</sub>", 6);
+            if ((f & DCF_U) && !(g & DCF_U)) sput(o, cap, &k, "</u>", 4);
+            if ((f & DCF_S) && !(g & DCF_S)) sput(o, cap, &k, "~~", 2);
+            if ((f & DCF_I) && !(g & DCF_I)) sput(o, cap, &k, "*", 1);
+            if ((f & DCF_B) && !(g & DCF_B)) sput(o, cap, &k, "**", 2);
+            if (!(f & DCF_B) && (g & DCF_B)) sput(o, cap, &k, "**", 2);
+            if (!(f & DCF_I) && (g & DCF_I)) sput(o, cap, &k, "*", 1);
+            if (!(f & DCF_S) && (g & DCF_S)) sput(o, cap, &k, "~~", 2);
+            if (!(f & DCF_U) && (g & DCF_U)) sput(o, cap, &k, "<u>", 3);
+            if (!(f & DCF_SUB) && (g & DCF_SUB)) sput(o, cap, &k, "<sub>", 5);
+            if (!(f & DCF_SUP) && (g & DCF_SUP)) sput(o, cap, &k, "<sup>", 5);
+            f = g;
+        }
+        if (q < p->n) {
+            char c = p->t[q];
+            if (tabla && c == '\t') c = ' ';
+            if (c == '*' || c == '_' || c == '~' || c == '\\' || c == '<' || (c == '#' && q == 0) || (tabla && c == '|')) sput(o, cap, &k, "\\", 1);
+            sput(o, cap, &k, &c, 1);
+        }
+    }
+    *kk = k;
 }
 uint32_t dc_a_markdown(const struct dc_doc *d, char *o, uint32_t cap)
 {
     uint32_t k = 0; uint32_t num = 0;
     for (uint32_t i = 0; i < d->np; i++) {
         const struct dc_par *p = &d->p[i];
+        if (p->tabla && dc_tabla_de(d, i)) {                          /* SOMA_444_TABLAS: | celda | celda | */
+            uint32_t a, b; dc_tabla_rango(d, i, &a, &b); const struct dc_tbl *t = dc_tabla_de(d, i);
+            if (i) sput(o, cap, &k, "\n", 1);
+            for (uint32_t j = a; j <= b; j++) {
+                const struct dc_par *q = &d->p[j];
+                if (j == a || d->p[j - 1].fila != q->fila) sput(o, cap, &k, "|", 1);
+                if (j == a || !mismo_sitio(&d->p[j - 1], q)) sput(o, cap, &k, " ", 1); else sput(o, cap, &k, " ", 1);
+                md_en_linea(d, q, o, cap, &k, 1);
+                if (j == b || !mismo_sitio(&d->p[j + 1], q)) sput(o, cap, &k, " |", 2);
+                if (j == b || d->p[j + 1].fila != q->fila) {
+                    sput(o, cap, &k, "\n", 1);
+                    if (q->fila == 0) {                                  /* la fila de separacion, con la alineacion de la primera */
+                        sput(o, cap, &k, "|", 1);
+                        for (uint32_t c = 0; c < t->ncol; c++) { uint32_t x = dc_celda_busca(d, a, 0, c); int al = x < d->np ? d->p[x].alin : 0;
+                            sput(o, cap, &k, al == DCA_CENTRO ? " :---: |" : al == DCA_DER ? " ---: |" : " --- |", al == DCA_CENTRO ? 8 : al == DCA_DER ? 7 : 6); }
+                        sput(o, cap, &k, "\n", 1);
+                    }
+                }
+            }
+            i = b; num = 0; continue;
+        }
         int lista = p->estilo == DCE_VINETA || p->estilo == DCE_NUMERADA;
         if (p->estilo == DCE_NUMERADA) num++; else num = 0;
         if (i && !(lista && (d->p[i - 1].estilo == DCE_VINETA || d->p[i - 1].estilo == DCE_NUMERADA))) sput(o, cap, &k, "\n", 1);
         if (p->estilo == DCE_T1) sput(o, cap, &k, "# ", 2); else if (p->estilo == DCE_T2) sput(o, cap, &k, "## ", 3); else if (p->estilo == DCE_T3) sput(o, cap, &k, "### ", 4);
         else if (p->estilo == DCE_VINETA) sput(o, cap, &k, "- ", 2); else if (p->estilo == DCE_CITA) sput(o, cap, &k, "> ", 2);
         else if (p->estilo == DCE_NUMERADA) { sputn(o, cap, &k, num); sput(o, cap, &k, ". ", 2); }
-        uint8_t f = 0;
-        for (uint32_t q = 0; q <= p->n; q++) {
-            uint8_t g = q < p->n ? p->f[q] : 0;
-            if (g != f) {                                            /* se cierran y abren las marcas que cambian */
-                if ((f & DCF_U) && !(g & DCF_U)) sput(o, cap, &k, "</u>", 4);
-                if ((f & DCF_S) && !(g & DCF_S)) sput(o, cap, &k, "~~", 2);
-                if ((f & DCF_I) && !(g & DCF_I)) sput(o, cap, &k, "*", 1);
-                if ((f & DCF_B) && !(g & DCF_B)) sput(o, cap, &k, "**", 2);
-                if (!(f & DCF_B) && (g & DCF_B)) sput(o, cap, &k, "**", 2);
-                if (!(f & DCF_I) && (g & DCF_I)) sput(o, cap, &k, "*", 1);
-                if (!(f & DCF_S) && (g & DCF_S)) sput(o, cap, &k, "~~", 2);
-                if (!(f & DCF_U) && (g & DCF_U)) sput(o, cap, &k, "<u>", 3);
-                f = g;
-            }
-            if (q < p->n) { char c = p->t[q]; if (c == '*' || c == '_' || c == '~' || c == '\\' || c == '<' || (c == '#' && q == 0)) sput(o, cap, &k, "\\", 1); sput(o, cap, &k, &c, 1); }
-        }
+        md_en_linea(d, p, o, cap, &k, 0);
         sput(o, cap, &k, "\n", 1);
     }
     if (cap) o[k < cap ? k : cap - 1] = 0;

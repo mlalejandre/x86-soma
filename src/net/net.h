@@ -37,5 +37,10 @@ void net_run_arp_test(void);
 /* SOMA_370_SSH: pregunta por ARP a toda la red local (una /24 como mucho) y devuelve cuantos equipos contestaron en ms */
 int arp_barrido(uint8_t ips[][4], int max, uint32_t ms);
 
+/* SOMA_437_RED: barrido ARP de la red local (red24 = los tres primeros octetos). No toca la cache ARP. */
+void arp_barrido_empieza(const uint8_t red24[3]);
+void arp_barrido_pide(uint8_t ultimo);
+int  arp_barrido_visto(uint8_t ultimo, uint8_t mac[6]);
+void arp_barrido_acaba(void);
 const char *net_describe(void);          /* SOMA_162: IP y tarjeta, para la portada */
 #endif

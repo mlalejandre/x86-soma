@@ -59,6 +59,7 @@ const char *xhci_err_str(int err);
  * entrega los scancodes PS/2 a la consola (keyboard_inject_scancode) y el movimiento al raton (mouse_inject). */
 int xhci_hid_start(const struct xhci_info *o, struct xhci_hid_status *st);   /* 0 = al menos un dispositivo en marcha */
 void xhci_hid_stop(void);
+void xhci_apagar(void);                          /* SOMA_434_APAGADO: sin despertar en los puertos y controlador parado */
 void xhci_hid_status(struct xhci_hid_status *st);
 int xhci_hid_active(void);
 /* PARCHE 052: hot-plug de puertos raiz (hilo usbmon) y reexploracion manual. */

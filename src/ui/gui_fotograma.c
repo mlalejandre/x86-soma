@@ -568,6 +568,8 @@ static void her_render_app_body(enum app_mode app, uint32_t wx, uint32_t wy, uin
     case APP_MEGADRIVE:     md_app_render(wx, wy, ww, wh, is_focused); break;              /* SOMA_372_MEGADRIVE */
     case APP_CALCULADORA:   calc_app_render(wx, wy, ww, wh, is_focused); break;            /* SOMA_373_MATEMATICO */
     case APP_MINERO:        minero_gui_render(wx, wy, ww, wh, is_focused); break;          /* SOMA_415_MINERO */
+    case APP_RED:           red_gui_render(wx, wy, ww, wh, is_focused); break;             /* SOMA_437_RED */
+    case APP_WIKI:          wiki_gui_render(wx, wy, ww, wh, is_focused); break;            /* SOMA_438_WIKIPEDIA */
     case APP_CORREO:        correo_render_window(wx, wy, ww, wh, is_focused); break;       /* SOMA_295_CORREO */
     case APP_RECORDER:      recorder_render_window(wx, wy, ww, wh, is_focused); break;  /* SOMA_177_T480S */
     case APP_CAMERA:        camapp_render_window(wx, wy, ww, wh, is_focused); break;     /* SOMA_178_T480S */
@@ -701,7 +703,7 @@ struct her_bc { int used; enum app_mode app; int slot; uint32_t x, y, w, h; int 
 static int her_app_version(enum app_mode a, uint32_t *v)
 {
     if (a == APP_MINERO) { *v = minero_gui_version(); return 1; }   /* SOMA_415_MINERO */
-    switch (a) { case APP_SYSMON: *v = sysmon_version(); return 1; case APP_DISCOS: *v = discos_gui_version(); return 1; case APP_NOTICIAS: *v = noticias_gui_version(); return 1; case APP_AGENTS: *v = agentes_gui_version(); return 1; case APP_AGENDA: *v = agenda_gui_version(); return 1; case APP_CONTACTOS: *v = contactos_gui_version(); return 1; case APP_HOJA: *v = hoja_gui_version(); return 1; case APP_DOCUMENTO: *v = doc_gui_version(); return 1; case APP_SSH: *v = ssh_app_version(); return 1; case APP_VPN: *v = vpn_app_version(); return 1; case APP_MEGADRIVE: *v = md_app_version(); return 1; case APP_CALCULADORA: *v = calc_app_version(); return 1; case APP_AGENT_MEMORY: *v = memview_version(); return 1; case APP_AGENT_CHAT: *v = chat_version(); return 1; case APP_CORREO: *v = correo_version(); return 1; default: return 0; }   /* SOMA_295_CORREO */   /* SOMA_283_MEMORIA_APP; SOMA_285_CHAT */
+    switch (a) { case APP_WIKI: *v = wiki_gui_version(); return 1; case APP_RED: *v = red_gui_version(); return 1; case APP_SYSMON: *v = sysmon_version(); return 1; case APP_DISCOS: *v = discos_gui_version(); return 1; case APP_NOTICIAS: *v = noticias_gui_version(); return 1; case APP_AGENTS: *v = agentes_gui_version(); return 1; case APP_AGENDA: *v = agenda_gui_version(); return 1; case APP_CONTACTOS: *v = contactos_gui_version(); return 1; case APP_HOJA: *v = hoja_gui_version(); return 1; case APP_DOCUMENTO: *v = doc_gui_version(); return 1; case APP_SSH: *v = ssh_app_version(); return 1; case APP_VPN: *v = vpn_app_version(); return 1; case APP_MEGADRIVE: *v = md_app_version(); return 1; case APP_CALCULADORA: *v = calc_app_version(); return 1; case APP_AGENT_MEMORY: *v = memview_version(); return 1; case APP_AGENT_CHAT: *v = chat_version(); return 1; case APP_CORREO: *v = correo_version(); return 1; default: return 0; }   /* SOMA_295_CORREO */   /* SOMA_283_MEMORIA_APP; SOMA_285_CHAT */
 }
 static uint32_t her_bc_gen(void) { return wf_ui_gen() ^ ((uint32_t)settings_opacity() << 20) ^ ((uint32_t)settings_active_opaque() << 28); }
 static struct her_bc her_bcs[HER_MAX_WINDOWS];
@@ -873,6 +875,11 @@ static void her_open_app(enum app_mode app, uint32_t cur_w, uint32_t cur_h)
     int existing = her_multi_app(app) ? -1 : her_find_window(app);
     if (existing >= 0) {
         her_bring_to_front(existing);
+        /* SOMA_433_VENTANAS: la geometria activa pasa a ser la de la ventana que se trae delante. Antes se quedaba la de la ventana
+         * desde la que se abria: con el Navegador ya abierto, un clic en otra noticia pintaba el Navegador dentro del marco de
+         * Noticias (y lo mismo Contactos -> Correo, Camara u Hoja). */
+        { const struct her_win_node *t = &her_windows[her_num_windows - 1];
+          her_win_x = t->x; her_win_y = t->y; her_win_w = t->w; her_win_h = t->h; her_active_win_idx = her_num_windows - 1; }
         agent_global_focus = 0;   /* SOMA_285_CHAT: el chat tiene su propio cuadro de texto (el orbe no se queda las teclas) */
         return;
     }
@@ -907,10 +914,10 @@ static void her_open_app(enum app_mode app, uint32_t cur_w, uint32_t cur_h)
     her_windows[idx].w = her_win_w;
     her_windows[idx].h = her_win_h;
     {   /* SOMA_PARCHE_V2_GUI: tamano minimo por aplicacion al abrir */
-        uint32_t mw = her_app_min_w(app), mh = (app == APP_PAINT || app == APP_LAYOUT || app == APP_SETTINGS || app == APP_PDF || app == APP_SYSMON || app == APP_AGENDA || app == APP_CONTACTOS || app == APP_HOJA || app == APP_DOCUMENTO || app == APP_SSH || app == APP_MEGADRIVE || app == APP_CALCULADORA || app == APP_CODER_APP || app == APP_RECORDER || app == APP_CAMERA || app == APP_CAPTURE || app == APP_MEDIA || app == APP_YOUTUBE) ? 600u : HER_MIN_H + 60u;
+        uint32_t mw = her_app_min_w(app), mh = (app == APP_PAINT || app == APP_LAYOUT || app == APP_SETTINGS || app == APP_PDF || app == APP_SYSMON || app == APP_AGENDA || app == APP_CONTACTOS || app == APP_HOJA || app == APP_WIKI || app == APP_RED || app == APP_DOCUMENTO || app == APP_SSH || app == APP_MEGADRIVE || app == APP_CALCULADORA || app == APP_CODER_APP || app == APP_RECORDER || app == APP_CAMERA || app == APP_CAPTURE || app == APP_MEDIA || app == APP_YOUTUBE) ? 600u : HER_MIN_H + 60u;
         if (app == APP_MINERO) mh = 600u;   /* SOMA_415_MINERO */
         if (cur_w > 64u && mw > cur_w - 32u) mw = cur_w - 32u;
-        if ((app == APP_PAINT || app == APP_LAYOUT || app == APP_SETTINGS || app == APP_PDF || app == APP_SYSMON || app == APP_AGENDA || app == APP_CONTACTOS || app == APP_HOJA || app == APP_DOCUMENTO || app == APP_SSH || app == APP_MEGADRIVE || app == APP_CALCULADORA || app == APP_CODER_APP || app == APP_RECORDER || app == APP_CAMERA || app == APP_CAPTURE || app == APP_MEDIA || app == APP_YOUTUBE) && cur_h > 96u && mh > cur_h - 60u) mh = cur_h - 60u;
+        if ((app == APP_PAINT || app == APP_LAYOUT || app == APP_SETTINGS || app == APP_PDF || app == APP_SYSMON || app == APP_AGENDA || app == APP_CONTACTOS || app == APP_HOJA || app == APP_WIKI || app == APP_RED || app == APP_DOCUMENTO || app == APP_SSH || app == APP_MEGADRIVE || app == APP_CALCULADORA || app == APP_CODER_APP || app == APP_RECORDER || app == APP_CAMERA || app == APP_CAPTURE || app == APP_MEDIA || app == APP_YOUTUBE) && cur_h > 96u && mh > cur_h - 60u) mh = cur_h - 60u;
         if (app == APP_MINERO && cur_h > 96u && mh > cur_h - 60u) mh = cur_h - 60u;   /* SOMA_415_MINERO */
         if (her_windows[idx].w < mw) her_windows[idx].w = mw;
         if (cur_h > 96u && mh <= cur_h - 48u && her_windows[idx].h < mh) her_windows[idx].h = mh;
@@ -981,6 +988,8 @@ static void her_open_app(enum app_mode app, uint32_t cur_w, uint32_t cur_h)
     case APP_MEGADRIVE:    md_app_init(); break;            /* SOMA_372_MEGADRIVE */
     case APP_CALCULADORA:  calc_app_init(); break;          /* SOMA_373_MATEMATICO */
     case APP_MINERO:       minero_gui_init(); break;        /* SOMA_415_MINERO */
+    case APP_RED:          red_gui_init(); break;           /* SOMA_437_RED */
+    case APP_WIKI:         wiki_gui_init(); break;          /* SOMA_438_WIKIPEDIA */
     case APP_CORREO:       correo_init(); break;            /* SOMA_295_CORREO */
     case APP_RECORDER:     recorder_init(); break;          /* SOMA_177_T480S */
     case APP_CAMERA:       camapp_init(); break;            /* SOMA_178_T480S */

@@ -151,7 +151,7 @@ const char *gui_app_title(int app)
     case APP_FILE_MANAGER: return "Archivos"; case APP_IMAGE_VIEWER: return "Imagenes"; case APP_NOTEPAD: return "Bloc de notas";
     case APP_AGENT_MEMORY: return "Memoria de agentes"; case APP_LAYOUT: return "Maquetador"; case APP_AGENTS: return "Agentes";
     case APP_PAINT: return "Paint"; case APP_CODER_APP: return "Coder"; case APP_MEDIA: return "Media"; case APP_SETTINGS: return "Ajustes";
-    case APP_PDF: return "Lector PDF"; case APP_SYSMON: return "Monitor del sistema"; case APP_DISCOS: return "Discos"; case APP_NOTICIAS: return "Noticias"; case APP_CONTACTOS: return "Contactos"; case APP_HOJA: return "Hoja de c\303\241lculo"; case APP_DOCUMENTO: return "Procesador de textos"; case APP_SSH: return "SSH"; case APP_VPN: return "VPN"; case APP_MEGADRIVE: return "Consolas"; case APP_CALCULADORA: return "Calculadora"; case APP_AGENDA: return "Calendario"; case APP_CORREO: return "Correo"; case APP_RECORDER: return "Grabadora"; case APP_CAMERA: return "Camara"; case APP_CAPTURE: return "Captura"; case APP_YOUTUBE: return "YouTube"; case APP_SOMA_APP: return "Programa SOMA"; case APP_DESKTOP: return "Escritorio";
+    case APP_PDF: return "Lector PDF"; case APP_SYSMON: return "Monitor del sistema"; case APP_DISCOS: return "Discos"; case APP_NOTICIAS: return "Noticias"; case APP_WIKI: return "Wikipedia"; case APP_RED: return "Red local"; case APP_CONTACTOS: return "Contactos"; case APP_HOJA: return "Hoja de c\303\241lculo"; case APP_DOCUMENTO: return "Procesador de textos"; case APP_SSH: return "SSH"; case APP_VPN: return "VPN"; case APP_MEGADRIVE: return "Consolas"; case APP_CALCULADORA: return "Calculadora"; case APP_AGENDA: return "Calendario"; case APP_CORREO: return "Correo"; case APP_RECORDER: return "Grabadora"; case APP_CAMERA: return "Camara"; case APP_CAPTURE: return "Captura"; case APP_YOUTUBE: return "YouTube"; case APP_SOMA_APP: return "Programa SOMA"; case APP_DESKTOP: return "Escritorio";
     case APP_MINERO: return "El Minero";   /* SOMA_415_MINERO */
     default: return "Aplicacion";
     }
@@ -293,6 +293,25 @@ void gui_open_ssh(const char *equipo)
     if (equipo && equipo[0]) ssh_app_conecta(equipo);
     gui_leave(tok);
 }
+static char g_wiki_tit[200];
+static void gui_open_wiki__impl(void)   /* SOMA_438_WIKIPEDIA */
+{
+    if (!gui_win_open(APP_WIKI)) {
+        ensure_window_geom();
+        g_pending_app = APP_WIKI;
+        cmd_vsoma("", 0, 0);
+        g_pending_app = APP_DESKTOP;
+    }
+    if (g_wiki_tit[0]) { wiki_gui_muestra(g_wiki_tit); g_wiki_tit[0] = 0; }
+}
+void gui_open_wiki(const char *titulo)
+{
+    int tok = gui_enter();
+    uint32_t k = 0; if (titulo) while (titulo[k] && k + 1 < sizeof g_wiki_tit) { g_wiki_tit[k] = titulo[k]; k++; }
+    g_wiki_tit[k] = 0;
+    gui_open_wiki__impl();
+    gui_leave(tok);
+}
 void gui_open_contactos(void)
 {
     int tok = gui_enter();
@@ -317,6 +336,20 @@ void gui_open_agentes(void)
 {
     int tok = gui_enter();
     gui_open_agentes__impl();
+    gui_leave(tok);
+}
+static void gui_open_red__impl(void)   /* SOMA_437_RED */
+{
+    if (gui_win_open(APP_RED)) return;
+    ensure_window_geom();
+    g_pending_app = APP_RED;
+    cmd_vsoma("", 0, 0);
+    g_pending_app = APP_DESKTOP;
+}
+void gui_open_red(void)
+{
+    int tok = gui_enter();
+    gui_open_red__impl();
     gui_leave(tok);
 }
 static void gui_open_noticias__impl(void)   /* SOMA_337_NOTICIAS */

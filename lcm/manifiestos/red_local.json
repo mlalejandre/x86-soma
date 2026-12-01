@@ -1,0 +1,48 @@
+{
+ "manifiesto": 1,
+ "origen": "red local (parche 367: mapa de los equipos de la red, con su tipo, nombre, servicios y acceso)",
+ "ordenes": [
+  {
+   "id": "red_escanea",
+   "orden": "red escanea",
+   "peligrosa": false,
+   "frases": [
+    "(qué|que) (dispositivos|equipos|aparatos) hay (en|conectados a) mi (red|wifi)",
+    "(escanea|analiza|rastrea|revisa) (mi|la) red [local]",
+    "(quién|quien) (está|esta) conectado a mi (wifi|red)",
+    "(busca|encuentra) (los dispositivos|los equipos|dispositivos|equipos) de mi red",
+    "(cuántos|cuantos) (dispositivos|equipos) hay en (mi|la) red",
+    "red escanea"
+   ],
+   "pruebas": [
+    ["qué dispositivos hay en mi red", "red escanea"],
+    ["escanea mi red", "red escanea"],
+    ["quién está conectado a mi wifi", "red escanea"],
+    ["busca los equipos de mi red", "red escanea"],
+    ["cuántos dispositivos hay en mi red", "red escanea"],
+    ["analiza la red local", "red escanea"]
+   ]
+  },
+  {
+   "id": "red_mapa",
+   "orden": "red mapa",
+   "peligrosa": false,
+   "frases": [
+    "(abre|ábreme|abreme|enséñame|muestra) el mapa de (mi|la) red",
+    "(abre|lanza) (la red local|el explorador de red|el explorador de la red)",
+    "(quiero ver|enséñame|ensename) (mi red|la red local|los equipos de mi red)",
+    "(explora|explorar) (mi|la) red",
+    "mapa de (mi|la) red",
+    "red mapa"
+   ],
+   "pruebas": [
+    ["abre el mapa de la red", "red mapa"],
+    ["enséñame el mapa de mi red", "red mapa"],
+    ["abre el explorador de red", "red mapa"],
+    ["quiero ver mi red", "red mapa"],
+    ["explora la red", "red mapa"],
+    ["mapa de mi red", "red mapa"]
+   ]
+  }
+ ]
+}

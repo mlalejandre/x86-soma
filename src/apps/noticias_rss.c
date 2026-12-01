@@ -242,6 +242,10 @@ int nt_rss(const char *xml, uint32_t n, struct nt_item *it, int max, const char 
             }
         }
         if (!url_ok(x->url)) x->url[0] = 0;
+        {   /* SOMA_432_NOTICIAS_ENLACE: si el enlace de Google Noticias lleva dentro la direccion del medio, esa */
+            static char id[NT_GN_ID], real[NT_URL];
+            if (nt_gn_id(x->url, id, sizeof id) && nt_gn_directo(id, real, sizeof real)) { uint32_t q = 0; while (real[q] && q + 1 < sizeof x->url) { x->url[q] = real[q]; q++; } x->url[q] = 0; }
+        }
         char fe[64]; fe[0] = 0;
         if ((c = elemento(t, fin, "pubDate", &f, 0, 0)) || (c = elemento(t, fin, "dc:date", &f, 0, 0)) || (c = elemento(t, fin, "published", &f, 0, 0)) || (c = elemento(t, fin, "updated", &f, 0, 0)))
             campo(c, f, fe, sizeof fe, 0);
@@ -413,7 +417,7 @@ void nt_conf_lee(struct nt_conf *c, const char *t)
     for (const char *s = t; *s && c->nextra < NT_EXTRA; ) {
         if (pre(s, s + 7, "fuente=")) {
             const char *a = s + 7; uint32_t n = 0; char *d = c->extra[c->nextra];
-            while (*a && *a != '\n' && *a != '\r' && *a != ' ' && n + 1 < NT_URL) d[n++] = *a++;
+            while (*a && *a != '\n' && *a != '\r' && *a != ' ' && n + 1 < NT_FURL) d[n++] = *a++;   /* SOMA_432: NT_FURL */
             d[n] = 0;
             if (url_ok(d)) c->nextra++;
         }
@@ -513,4 +517,372 @@ int nt_intencion(const char *pet, int *cat, char *lugar, uint32_t lcap)
     if (c < 0) c = NTC_PORTADA;
     *cat = c;
     return 1;
+}
+/* ---------------------------------------------------------------- SOMA_432_NOTICIAS_ENLACE: la direccion real de la noticia */
+static int id_car(char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_'; }
+int nt_url_medio(const char *u)
+{
+    if (!u || !url_ok(u)) return 0;
+    const char *h = u + (u[4] == 's' ? 8 : 7);
+    if (!id_car(*h) && *h != '[') return 0;                         /* hay que tener servidor */
+    for (const unsigned char *q = (const unsigned char *)u; *q; q++) if (*q <= ' ' || *q == 127 || *q == '"' || *q == '<' || *q == '>' || *q == '\\') return 0;
+    return 1;
+}
+static int es_google(const char *u)                                  /* servidor news.google.com (o www.) */
+{
+    if (!url_ok(u)) return 0;
+    const char *h = u + (u[4] == 's' ? 8 : 7);
+    if (pre(h, h + 4, "www.")) h += 4;
+    if (!pre(h, h + 15, "news.google.com")) return 0;
+    return h[15] == '/' || h[15] == 0 || h[15] == ':' || h[15] == '?';
+}
+int nt_gn_id(const char *url, char *id, uint32_t cap)
+{
+    if (cap) id[0] = 0;
+    if (!url || !cap || !es_google(url)) return 0;
+    const char *h = url + (url[4] == 's' ? 8 : 7), *p = h; while (*p && *p != '/' && *p != '?') p++;
+    const char *e = p; while (*e && *e != '?' && *e != '#') e++;
+    /* .../articles/<id> o .../read/<id> (con /rss delante o sin el) */
+    const char *ult = 0, *pen = 0;
+    for (const char *q = p; q < e; q++) if (*q == '/') { pen = ult; ult = q; }
+    if (!ult || !pen || ult + 1 >= e) return 0;
+    uint32_t k = (uint32_t)(ult - pen - 1);
+    if (!((k == 8 && pre(pen + 1, ult, "articles")) || (k == 4 && pre(pen + 1, ult, "read")))) return 0;
+    uint32_t n = (uint32_t)(e - ult - 1);
+    if (n < 8 || n + 1 > cap) return 0;
+    for (uint32_t i = 0; i < n; i++) { if (!id_car(ult[1 + i])) { id[0] = 0; return 0; } id[i] = ult[1 + i]; }
+    id[n] = 0;
+    return 1;
+}
+static int b64v(char c)
+{
+    if (c >= 'A' && c <= 'Z') return c - 'A';
+    if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+    if (c >= '0' && c <= '9') return c - '0' + 52;
+    if (c == '-' || c == '+') return 62;
+    if (c == '_' || c == '/') return 63;
+    return -1;
+}
+int nt_gn_directo(const char *id, char *o, uint32_t cap)
+{
+    static unsigned char b[NT_GN_ID];
+    uint32_t n = 0, acc = 0; int bits = 0;
+    if (cap) o[0] = 0;
+    if (!id || cap < 16) return 0;
+    for (const char *s = id; *s && *s != '='; s++) {
+        int v = b64v(*s); if (v < 0) return 0;
+        acc = (acc << 6) | (uint32_t)v; bits += 6;
+        if (bits >= 8) { bits -= 8; if (n >= sizeof b) return 0; b[n++] = (unsigned char)(acc >> bits); acc &= (1u << bits) - 1u; }
+    }
+    /* 08 13 22 <largo en varint> <direccion> [d2 01 <largo> <direccion AMP>] */
+    if (n < 5 || b[0] != 0x08 || b[1] != 0x13 || b[2] != 0x22) return 0;
+    uint32_t i = 3, L = 0; int sh = 0;
+    while (i < n && sh <= 21) { L |= (uint32_t)(b[i] & 0x7F) << sh; sh += 7; if (!(b[i++] & 0x80)) break; }
+    if (sh > 28 || L < 11 || i + L > n || L + 1 > cap) return 0;
+    for (uint32_t j = 0; j < L; j++) o[j] = (char)b[i + j];
+    o[L] = 0;
+    if (!nt_url_medio(o) || es_google(o)) { o[0] = 0; return 0; }    /* "AU_yqL..." (id nuevo): no lleva la direccion */
+    return 1;
+}
+uint32_t nt_gn_pagina(const char *id, char *o, uint32_t cap)
+{
+    uint32_t p = 0; if (cap) o[0] = 0;
+    if (!id || !*id) return 0;
+    for (const char *s = id; *s; s++) if (!id_car(*s)) return 0;
+    pon(o, cap, &p, "https://news.google.com/rss/articles/"); pon(o, cap, &p, id); pon(o, cap, &p, "?hl=es&gl=ES&ceid=ES:es");
+    return p + 1 < cap ? p : 0;
+}
+/* valor de nom="..." en el HTML (la primera vez que sale); solo caracteres de id (o cifras, si cifras) */
+static int attr_html(const char *h, const char *e, const char *nom, char *o, uint32_t cap, int cifras)
+{
+    uint32_t k = nlen(nom);
+    for (const char *s = h; (s = busca(s, e, nom)) != 0; s += k) {
+        const char *v = s + k; if (v + 2 > e || v[0] != '=' || (v[1] != '"' && v[1] != '\'')) continue;
+        char q = v[1]; v += 2; uint32_t n = 0;
+        while (v < e && *v != q) { if (n + 1 >= cap || !(cifras ? (*v >= '0' && *v <= '9') : id_car(*v))) { n = 0; break; } o[n++] = *v++; }
+        if (v >= e || !n) { o[0] = 0; continue; }
+        o[n] = 0; return 1;
+    }
+    if (cap) o[0] = 0;
+    return 0;
+}
+int nt_gn_firma(const char *html, uint32_t n, char *sg, uint32_t sgcap, char *ts, uint32_t tscap)
+{
+    if (sgcap) sg[0] = 0;
+    if (tscap) ts[0] = 0;
+    if (!html || !sgcap || !tscap) return 0;
+    const char *e = html + n;
+    for (uint32_t i = 0; i < n; i++) if (!html[i]) { e = html + i; break; }
+    if (attr_html(html, e, "data-n-a-sg", sg, sgcap, 0) && attr_html(html, e, "data-n-a-ts", ts, tscap, 1)) return 1;
+    sg[0] = 0; ts[0] = 0;
+    return 0;
+}
+/* f.req=[[["Fbv4je","[\"garturlreq\",[...],\"<id>\",<ts>,\"<sg>\"]",null,"generic"]]] en x-www-form-urlencoded */
+uint32_t nt_gn_peticion(const char *id, const char *ts, const char *sg, char *o, uint32_t cap)
+{
+    static const char HX[] = "0123456789ABCDEF";
+    static const char CTX[] = "[[\"X\",\"X\",[\"X\",\"X\"],null,null,1,1,\"US:en\",null,1,null,null,null,null,null,0,1],\"X\",\"X\",1,[1,1,1],1,1,null,0,0,null,0]";
+    uint32_t p = 0; if (cap) o[0] = 0;
+    if (!id || !ts || !sg || !*id || !*ts || !*sg) return 0;
+    for (const char *s = id; *s; s++) if (!id_car(*s)) return 0;
+    for (const char *s = sg; *s; s++) if (!id_car(*s)) return 0;
+    for (const char *s = ts; *s; s++) if (*s < '0' || *s > '9') return 0;
+    if (nlen(ts) > 15) return 0;
+    static char j[2 * NT_GN_ID + 2 * NT_GN_SG + 400];
+    uint32_t q = 0;
+    pon(j, sizeof j, &q, "[[[\"Fbv4je\",\"[\\\"garturlreq\\\",");
+    for (const char *s = CTX; *s; s++) { if (*s == '"') pon(j, sizeof j, &q, "\\\""); else { char c[2] = { *s, 0 }; pon(j, sizeof j, &q, c); } }
+    pon(j, sizeof j, &q, ",\\\""); pon(j, sizeof j, &q, id); pon(j, sizeof j, &q, "\\\","); pon(j, sizeof j, &q, ts);
+    pon(j, sizeof j, &q, ",\\\""); pon(j, sizeof j, &q, sg); pon(j, sizeof j, &q, "\\\"]\",null,\"generic\"]]]");
+    if (q + 1 >= sizeof j) return 0;
+    pon(o, cap, &p, "f.req=");
+    for (uint32_t i = 0; i < q; i++) {
+        unsigned char c = (unsigned char)j[i];
+        if (p + 4 >= cap) { o[0] = 0; return 0; }
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~') o[p++] = (char)c;
+        else { o[p++] = '%'; o[p++] = HX[c >> 4]; o[p++] = HX[c & 15]; }
+    }
+    o[p] = 0;
+    return p;
+}
+static int hexv(char c) { return c >= '0' && c <= '9' ? c - '0' : (minus(c) >= 'a' && minus(c) <= 'f') ? minus(c) - 'a' + 10 : -1; }
+/* cadena JSON que empieza en s (tras la comilla) -> o (UTF-8). Devuelve donde acaba (tras la comilla de cierre) o 0. */
+static const char *json_cad(const char *s, const char *e, char *o, uint32_t cap, uint32_t *n)
+{
+    *n = 0;
+    while (s < e) {
+        char c = *s++;
+        if (c == '"') { o[*n] = 0; return s; }
+        if ((unsigned char)c < 32) return 0;
+        if (c == '\\') {
+            if (s >= e) return 0;
+            char d = *s++; uint32_t cp;
+            switch (d) {
+            case '"': case '\\': case '/': cp = (uint32_t)(unsigned char)d; break;
+            case 'n': cp = '\n'; break; case 't': cp = '\t'; break; case 'r': cp = '\r'; break; case 'b': cp = 8; break; case 'f': cp = 12; break;
+            case 'u': {
+                if (e - s < 4) return 0;
+                int a = hexv(s[0]), b = hexv(s[1]), cc = hexv(s[2]), dd = hexv(s[3]); if (a < 0 || b < 0 || cc < 0 || dd < 0) return 0;
+                cp = (uint32_t)((a << 12) | (b << 8) | (cc << 4) | dd); s += 4;
+                if (cp >= 0xD800 && cp <= 0xDBFF && e - s >= 6 && s[0] == '\\' && s[1] == 'u') {
+                    int a2 = hexv(s[2]), b2 = hexv(s[3]), c2 = hexv(s[4]), d2 = hexv(s[5]);
+                    if (a2 >= 0 && b2 >= 0 && c2 >= 0 && d2 >= 0) { uint32_t lo = (uint32_t)((a2 << 12) | (b2 << 8) | (c2 << 4) | d2); if (lo >= 0xDC00 && lo <= 0xDFFF) { cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00); s += 6; } }
+                }
+                break; }
+            default: return 0;
+            }
+            uint32_t m = utf8_pon(o, cap, *n, cp); if (m == *n) return 0; *n = m;
+            continue;
+        }
+        if (*n + 2 > cap) return 0;
+        o[(*n)++] = c;
+    }
+    return 0;
+}
+int nt_gn_respuesta(const char *txt, uint32_t n, char *o, uint32_t cap)
+{
+    static char in[8192];
+    if (cap) o[0] = 0;
+    if (!txt || cap < 16) return 0;
+    const char *e = txt + n;
+    for (uint32_t i = 0; i < n; i++) if (!txt[i]) { e = txt + i; break; }
+    /* la respuesta es JSON con la respuesta de Fbv4je dentro como cadena: "[\"garturlres\",\"https://...\",1]" */
+    for (const char *s = txt; (s = busca(s, e, "\"[\\\"garturlres\\\"")) != 0; s++) {
+        uint32_t k; const char *f = json_cad(s + 1, e, in, sizeof in, &k);
+        if (!f) continue;
+        const char *a = in, *z = in + k;
+        if (!pre(a, z, "[\"garturlres\"")) continue;
+        a += 13; while (a < z && (*a == ' ' || *a == ',')) a++;
+        if (a >= z || *a != '"') continue;
+        uint32_t m; if (!json_cad(a + 1, z, o, cap, &m)) { o[0] = 0; continue; }
+        if (nt_url_medio(o) && !es_google(o)) return 1;
+        o[0] = 0;
+    }
+    return 0;
+}
+
+/* ---------------------------------------------------------------- SOMA_433_NOTICIAS_IA: buscar con IA */
+/* minusculas y sin tildes (UTF-8 de las vocales con tilde, la ene y la u con dieresis); el resto, igual */
+/* (y los signos de dos bytes como el de abrir pregunta o las comillas angulares, a espacio). mapa (si no es 0, cap entradas): de
+ * cada caracter plegado, donde empieza en s; mapa[n] = donde acaba. */
+static uint32_t pliega_m(const char *s, char *o, uint32_t cap, uint32_t *mapa)
+{
+    uint32_t n = 0;
+    if (!cap) return 0;
+    const unsigned char *p = (const unsigned char *)s;
+    while (*p && n + 1 < cap) {
+        unsigned char c = *p; uint32_t ini = (uint32_t)(p - (const unsigned char *)s);
+        if (c == 0xC3 && p[1]) {
+            unsigned char d = p[1] | 0x20; char r = 0;
+            if (d == 0xA1 || d == 0xA0 || d == 0xA4) r = 'a'; else if (d == 0xA9 || d == 0xA8) r = 'e'; else if (d == 0xAD || d == 0xAC || d == 0xAF) r = 'i';
+            else if (d == 0xB3 || d == 0xB2 || d == 0xB6) r = 'o'; else if (d == 0xBA || d == 0xB9 || d == 0xBC) r = 'u'; else if (d == 0xB1) r = 'n'; else if (d == 0xA7) r = 'c';
+            if (r) { if (mapa) mapa[n] = ini; o[n++] = r; p += 2; continue; }
+        }
+        if (c == 0xC2 && p[1] >= 0xA0 && p[1] <= 0xBF) { if (mapa) mapa[n] = ini; o[n++] = ' '; p += 2; continue; }
+        if (mapa) mapa[n] = ini;
+        o[n++] = minus((char)c); p++;
+    }
+    if (mapa) mapa[n] = (uint32_t)(p - (const unsigned char *)s);
+    o[n] = 0;
+    return n;
+}
+static uint32_t plg(const char *s, char *o, uint32_t cap) { return pliega_m(s, o, cap, 0); }   /* (pliega es la de SOMA_367) */
+static int es_letra(char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || (unsigned char)c >= 0x80; }
+/* la palabra (o palabras) w esta en t (ya plegado) como palabra entera: posicion o -1 */
+static int palabra_en(const char *t, const char *w)
+{
+    uint32_t k = nlen(w), n = nlen(t);
+    for (uint32_t i = 0; i + k <= n; i++)
+        if ((i == 0 || !es_letra(t[i - 1])) && pre(t + i, t + n, w) && (i + k == n || !es_letra(t[i + k]))) return (int)i;
+    return -1;
+}
+/* copia una busqueda saneada: sin comillas, <, >, \, ni control; espacios juntados; corta sin partir un caracter */
+static void q_limpia(const char *a, const char *e, char *o, uint32_t cap)
+{
+    uint32_t n = 0; int esp = 1;
+    for (; a < e && n + 1 < cap; a++) {
+        unsigned char c = (unsigned char)*a;
+        if (c < 32 || c == 127 || c == '"' || c == '<' || c == '>' || c == '\\' || c == '`' || c == '*' || c == '#' || c == '[' || c == ']' || c == '{' || c == '}' || c == '|') c = ' ';
+        if (c == ' ') { if (!esp) { o[n++] = ' '; esp = 1; } continue; }
+        o[n++] = (char)c; esp = 0;
+    }
+    if (n + 1 >= cap) while (n && ((unsigned char)o[n] & 0xC0) == 0x80) n--;
+    while (n && (o[n - 1] == ' ' || o[n - 1] == '.' || o[n - 1] == ',' || o[n - 1] == ';' || o[n - 1] == ':')) n--;
+    o[n] = 0;
+}
+static int plan_tiene(const struct nt_plan *p, const char *q, int en)
+{
+    char a[NT_PLAN_Q], b[NT_PLAN_Q]; plg(q, a, sizeof a);
+    for (int i = 0; i < p->n; i++) { plg(p->q[i], b, sizeof b); if (p->en[i] == en && igual(a, b)) return 1; }
+    return 0;
+}
+static void plan_pon(struct nt_plan *p, const char *q, int en)
+{
+    if (p->n >= NT_PLAN_MAX || !q[0] || plan_tiene(p, q, en)) return;
+    uint32_t i = 0; while (q[i] && i + 1 < NT_PLAN_Q) { p->q[p->n][i] = q[i]; i++; }
+    p->q[p->n][i] = 0; p->en[p->n] = (uint8_t)(en ? 1 : 0); p->n++;
+}
+static int dias_ok(int d) { return d < 1 ? 1 : d > 90 ? 90 : d; }
+int nt_busca_plan(const char *txt, struct nt_plan *p)
+{
+    p->tema[0] = 0; p->dias = 7; p->n = 0;
+    if (!txt) return 0;
+    const char *s = txt;
+    while (*s) {
+        const char *e = s; while (*e && *e != '\n') e++;
+        const char *a = s;
+        while (a < e && (*a == ' ' || *a == '\t' || *a == '-' || *a == '*' || *a == '#' || *a == '>' || (*a >= '0' && *a <= '9' && a + 1 < e && (a[1] == '.' || a[1] == ')')))) {
+            if (*a >= '0' && *a <= '9') a++;
+            a++;
+        }
+        const char *dp = a; while (dp < e && *dp != ':') dp++;
+        if (dp < e && dp - a <= 8) {
+            char k[12]; uint32_t kn = 0; for (const char *q = a; q < dp && kn + 1 < sizeof k; q++) if (*q != '*' && *q != ' ') k[kn++] = minus(*q);
+            k[kn] = 0;
+            const char *v = dp + 1; while (v < e && (*v == ' ' || *v == '*')) v++;
+            char val[NT_PLAN_TEMA]; q_limpia(v, e, val, sizeof val);
+            if (pre(k, k + kn + 1, "tema") && !k[4]) { uint32_t i = 0; while (val[i] && i + 1 < sizeof p->tema) { p->tema[i] = val[i]; i++; } p->tema[i] = 0; }
+            else if ((pre(k, k + kn + 1, "dias") && !k[4]) || (pre(k, k + kn + 1, "periodo") && !k[7])) {
+                int d = 0, h = 0; for (const char *q = val; *q >= '0' && *q <= '9' && d < 1000; q++) { d = d * 10 + (*q - '0'); h = 1; }
+                if (h) p->dias = dias_ok(d);
+            }
+            else if (kn == 2 && (pre(k, k + 3, "es") || pre(k, k + 3, "en"))) { char q[NT_PLAN_Q]; q_limpia(val, val + nlen(val), q, sizeof q); plan_pon(p, q, k[1] == 'n'); }
+        }
+        s = *e ? e + 1 : e;
+    }
+    return p->n;
+}
+void nt_busca_completa(struct nt_plan *p)
+{
+    if (!p->tema[0] || plan_tiene(p, p->tema, 0)) return;
+    if (p->n >= NT_PLAN_MAX) p->n = NT_PLAN_MAX - 1;
+    for (int i = p->n; i > 0; i--) { uint32_t k = 0; while ((p->q[i][k] = p->q[i - 1][k]) != 0) k++; p->en[i] = p->en[i - 1]; }
+    uint32_t i = 0; while (p->tema[i] && i + 1 < NT_PLAN_Q) { p->q[0][i] = p->tema[i]; i++; }
+    p->q[0][i] = 0; p->en[0] = 0; p->n++;
+}
+void nt_busca_heur(const char *peticion, struct nt_plan *p)
+{
+    static const char *const MARCAS[] = { "noticias relacionadas con", "noticias relacionados con", "noticias acerca de", "noticias recientes sobre",
+        "noticias hay de", "noticias hay sobre", "se sabe de", "se dice de",
+        "noticias recientes de", "acerca de", "sobre", "relacionadas con", "relacionado con", "noticias del", "noticias de", "noticia de",
+        "ultima hora de", "titulares de", "novedades de", "news about", "news on", 0 };
+    static const char *const RELLENO[] = { "el", "la", "los", "las", "lo", "un", "una", "unos", "unas", "hoy", "ayer", "esta", "este", "semana", "mes", "ano",
+        "ultima", "ultimas", "ultimo", "ultimos", "hora", "horas", "dia", "dias", "ahora", "mismo", "reciente", "recientes", "recientemente", "actualidad",
+        "de", "del", "forma", "por", "favor", "que", "hay", "en", "y", "noticias", "noticia", "titulares", "novedades", 0 };
+    static const char *const PEDIR[] = { "quiero", "que", "me", "encuentres", "encuentra", "encuentrame", "busca", "buscame", "buscar", "busques", "dame", "dime",
+        "muestrame", "ensename", "traeme", "haz", "hazme", "una", "busqueda", "intensa", "por", "favor", "puedes", "podrias", "informacion", "info", "sobre",
+        "acerca", "las", "los", "el", "la", "de", "del", "ultimas", "ultimos", "ultima", "noticias", "noticia", "titulares", "novedades", "recientes", "reciente",
+        "hoy", "ayer", "esta", "este", "semana", "mes", "ano", "hora", "horas", "en", "internet", "relacionadas", "relacionados", "con", "forma", "y",
+        "hay", "se", "sabe", "dice", "pasa", "esta pasando", 0 };
+    char t[600], f[600]; uint32_t n = 0;
+    p->tema[0] = 0; p->dias = 7; p->n = 0;
+    if (!peticion) return;
+    while (*peticion && n + 1 < sizeof t) t[n++] = *peticion++;
+    t[n] = 0;
+    uint32_t mapa[601];                                           /* se trabaja con el texto plegado; las posiciones, al original */
+    pliega_m(t, f, sizeof f, mapa);
+    if (palabra_en(f, "hoy") >= 0 || palabra_en(f, "ultima hora") >= 0 || palabra_en(f, "ultimas horas") >= 0 || palabra_en(f, "24 horas") >= 0) p->dias = 1;
+    else if (palabra_en(f, "ayer") >= 0) p->dias = 2;
+    else if (palabra_en(f, "este mes") >= 0 || palabra_en(f, "ultimo mes") >= 0 || palabra_en(f, "30 dias") >= 0 || palabra_en(f, "mes") >= 0) p->dias = 30;
+    else if (palabra_en(f, "este ano") >= 0 || palabra_en(f, "ultimo ano") >= 0 || palabra_en(f, "ultimos meses") >= 0) p->dias = 90;
+    /* lo que va detras de la ultima marca, hasta el primer signo */
+    int pos = -1, len = 0;
+    for (int i = 0; MARCAS[i]; i++) {
+        uint32_t k = nlen(MARCAS[i]);
+        for (uint32_t z = 0; f[z]; z++) if ((z == 0 || !es_letra(f[z - 1])) && pre(f + z, f + nlen(f), MARCAS[i]) && (!f[z + k] || !es_letra(f[z + k])) && (int)z > pos) { pos = (int)z; len = (int)k; }
+    }
+    char tema[NT_PLAN_TEMA]; tema[0] = 0;
+    if (pos >= 0) {
+        uint32_t a = (uint32_t)(pos + len), b = a;
+        while (f[b] && f[b] != ',' && f[b] != '.' && f[b] != ';' && f[b] != '?' && f[b] != '!' && f[b] != '(' && f[b] != '\n' && f[b] != ':') b++;
+        /* fuera palabras de relleno al principio y al final */
+        for (;;) {
+            while (a < b && f[a] == ' ') a++;
+            uint32_t e = a; while (e < b && es_letra(f[e])) e++;
+            int rel = 0; for (int i = 0; RELLENO[i] && e > a; i++) if (nlen(RELLENO[i]) == e - a && pre(f + a, f + e, RELLENO[i])) rel = 1;
+            if (!rel || e == a) break;
+            a = e;
+        }
+        for (;;) {
+            while (b > a && (f[b - 1] == ' ' || f[b - 1] == '\'' || f[b - 1] == '"')) b--;
+            uint32_t e = b; while (e > a && es_letra(f[e - 1])) e--;
+            int rel = 0; for (int i = 0; RELLENO[i] && b > e; i++) if (nlen(RELLENO[i]) == b - e && pre(f + e, f + b, RELLENO[i])) rel = 1;
+            if (!rel || e == b) break;
+            b = e;
+        }
+        if (b > a) q_limpia(t + mapa[a], t + mapa[b], tema, sizeof tema);
+    }
+    if (!tema[0]) {                                               /* sin marca: la frase sin las palabras de pedir */
+        uint32_t q = 0, z = 0, L = nlen(f);
+        while (z < L) {
+            while (z < L && !es_letra(f[z])) z++;
+            uint32_t e = z; while (e < L && es_letra(f[e])) e++;
+            if (e == z) break;
+            int fuera = 0; for (int i = 0; PEDIR[i]; i++) if (nlen(PEDIR[i]) == e - z && pre(f + z, f + e, PEDIR[i])) fuera = 1;
+            if (!fuera) { if (q && q + 1 < sizeof tema) tema[q++] = ' '; for (uint32_t i = mapa[z]; i < mapa[e] && q + 1 < sizeof tema; i++) tema[q++] = t[i]; }
+            z = e;
+        }
+        tema[q] = 0;
+        char c2[NT_PLAN_TEMA]; q_limpia(tema, tema + q, c2, sizeof c2); uint32_t i = 0; while ((tema[i] = c2[i]) != 0) i++;
+    }
+    { uint32_t i = 0; while (tema[i] && i + 1 < sizeof p->tema) { p->tema[i] = tema[i]; i++; } p->tema[i] = 0; }
+    if (p->tema[0]) { plan_pon(p, p->tema, 0); plan_pon(p, p->tema, 1); }
+}
+uint32_t nt_busca_url(const char *q, int en, int dias, char *o, uint32_t cap)
+{
+    static const char HX[] = "0123456789ABCDEF";
+    uint32_t p = 0; if (cap) o[0] = 0;
+    if (!q || !*q) return 0;
+    pon(o, cap, &p, "https://news.google.com/rss/search?q=");
+    for (const char *s = q; *s; s++) {
+        unsigned char b = (unsigned char)*s;
+        if (p + 4 >= cap) { if (cap) o[0] = 0; return 0; }
+        if ((b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '-' || b == '.' || b == '_') o[p++] = (char)b;
+        else if (b == ' ') o[p++] = '+';
+        else { o[p++] = '%'; o[p++] = HX[b >> 4]; o[p++] = HX[b & 15]; }
+    }
+    o[p] = 0;
+    pon(o, cap, &p, "+when%3A"); pond(o, cap, &p, dias_ok(dias)); pon(o, cap, &p, "d");
+    pon(o, cap, &p, en ? "&hl=en-US&gl=US&ceid=US:en" : "&hl=es&gl=ES&ceid=ES:es");
+    return p + 1 < cap ? p : 0;
 }

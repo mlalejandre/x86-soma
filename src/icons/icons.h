@@ -49,7 +49,9 @@ enum soma_icon_id {
     ICON_CALCULADORA = 29, /* SOMA_373_MATEMATICO: calculadora (vectorial) */
     ICON_PRIMEROS = 30,    /* SOMA_406_ASISTENTE: el asistente de primeros pasos (vectorial) */
     ICON_MINERO = 31,      /* SOMA_415_MINERO: un pico sobre un disco (vectorial); ICON_COUNT no se usa en ningun sitio */
-    ICON_COUNT = 31
+    ICON_RED = 32,         /* SOMA_437_RED: red local (vectorial) */
+    ICON_WIKI = 33,        /* SOMA_438_WIKIPEDIA: globo (vectorial) */
+    ICON_COUNT = 33
 };
 
 static inline const uint8_t (*icon_get_data(int id))[16]

@@ -220,6 +220,8 @@ static void her_draw_one_window_chrome(struct her_win_node *win, int is_active)
         case APP_CALCULADORA:    title = "Calculadora"; break;            /* SOMA_373_MATEMATICO */
         case APP_MINERO:         title = "El Minero"; break;              /* SOMA_415_MINERO */
         case APP_MEGADRIVE:      title = "Consolas"; break;               /* SOMA_372_MEGADRIVE (SOMA_378: varias consolas) */
+        case APP_RED:            title = "Red local"; break;        /* SOMA_437_RED */
+        case APP_WIKI:           title = "Wikipedia"; break;        /* SOMA_438_WIKIPEDIA */
         case APP_AGENDA:         title = "Calendario"; break;                /* SOMA_272_AGENDA */
         case APP_CORREO:         title = "Correo"; break;                    /* SOMA_295_CORREO */
         case APP_RECORDER:       title = "Grabadora"; break;

@@ -62,7 +62,7 @@ static uint8_t *lee_archivo(const char *ruta, uint32_t *n, uint32_t max)
     if (r != (int64_t)st.size) { kfree(b); return 0; }
     b[st.size] = 0; *n = (uint32_t)st.size; return b;
 }
-/* el archivo de fuera -> texto "SOMA-DOC 1" (leido aislado en x86_64). 0 = bien */
+/* el archivo de fuera -> texto "SOMA-DOC 4" (leido aislado en x86_64). 0 = bien */
 static int a_texto_propio(const uint8_t *d, uint32_t n, int tipo, char **txt, uint32_t *tn, char *err, uint32_t cap)
 {
     *txt = 0; *tn = 0;
@@ -201,7 +201,7 @@ int doc_cierra(int i)
 }
 
 /* ---------------------------------------------------------------- deshacer */
-static uint32_t peso(const struct dc_doc *d) { uint32_t b = d->np * (uint32_t)sizeof(struct dc_par) + 64; for (uint32_t i = 0; i < d->np; ++i) b += d->p[i].cap * 2; return b; }
+static uint32_t peso(const struct dc_doc *d) { uint32_t b = d->np * (uint32_t)sizeof(struct dc_par) + 64; for (uint32_t i = 0; i < d->np; ++i) b += d->p[i].cap * 3; return b + d->nat * (uint32_t)sizeof(struct dc_atr); }   /* SOMA_431_FORMATO: 2 bytes de atributo por byte */
 static void empuja(struct paso *p, int *n, const struct dc_doc *d)
 {
     if (*n == NPASOS) { dc_libera(&p[0].d); memmove(&p[0], &p[1], (NPASOS - 1) * sizeof p[0]); --*n; }
@@ -249,6 +249,10 @@ static const char *AYUDA =
     "  textos inserta <n> <texto> | cambia <n> <texto> | borra <n[-m]>\n"
     "  textos estilo <n[-m]> normal|titulo1|titulo2|titulo3|vinetas|numerada|cita\n"
     "  textos alinea <n[-m]> izquierda|centro|derecha|justificado\n"
+    "  textos formato <n[-m]> [negrita] [cursiva] [subrayado] [tachado] [superindice|subindice] [serif|sans|mono]\n"
+    "                 [<tamano>pt] [color <nombre|#RRGGBB>] [resaltado <nombre|#RRGGBB>] | sin   (sin = quita el formato)\n"
+    "  textos pagina [a4|a5|carta|oficio] [vertical|horizontal] [margenes <cm> [<cm> <cm> <cm>]] [empieza <n>] [primera si|no]\n"
+    "  textos encabezado|pie [izquierda|centro|derecha] <texto> | quitar   ({pagina} y {paginas}: los numeros) | pie numero\n"
     "  textos buscar <texto> | reemplazar <texto> por <otro> | cuenta | deshacer | rehacer\n";
 static const char *ruta_entera(const char *r, char *b, uint32_t cap)
 {
@@ -281,7 +285,7 @@ static void ver(const struct dc_doc *d, uint32_t a, uint32_t b, char *out, uint3
 {
     char *tmp = (char *)kmalloc(DC_MAXN * 2 + 64); if (!tmp) return;
     for (uint32_t i = a; i <= b && i < d->np; ++i) {
-        struct dc_doc uno; uno.p = (struct dc_par *)&d->p[i]; uno.np = 1; uno.cap = 1;
+        struct dc_doc uno = *d; uno.p = (struct dc_par *)&d->p[i]; uno.np = 1; uno.cap = 1;   /* SOMA_431_FORMATO: con la tabla de atributos */
         uint32_t k = dc_a_markdown(&uno, tmp, DC_MAXN * 2 + 64);
         while (k && (tmp[k - 1] == '\n')) tmp[--k] = 0;
         if (k > 600) { tmp[600] = 0; cpy(tmp + 597, 4, "\342\200\246"); }
@@ -290,6 +294,53 @@ static void ver(const struct dc_doc *d, uint32_t a, uint32_t b, char *out, uint3
         if (*p + 700 >= max) { put(out, max, p, "\342\200\246 (textos ver <n-m> para el resto)\n"); break; }
     }
     kfree(tmp);
+}
+/* SOMA_440_PAGINA: la pagina, el encabezado y el pie */
+static void cm_put(char *out, uint32_t max, uint32_t *p, uint32_t tw) { uint32_t v = (tw * 127 + 360) / 720;   /* centesimas de cm */ putn(out, max, p, v / 100); put(out, max, p, ","); char c[3] = { (char)('0' + v / 10 % 10), (char)('0' + v % 10), 0 }; put(out, max, p, c); }
+static void pag_ver(const struct dc_doc *d, char *out, uint32_t max, uint32_t *p)
+{
+    struct dc_pag g; dc_pag_de(d, &g);
+    static const struct { uint16_t w, h; const char *n; } T[] = { { 11906, 16838, "A4" }, { 8391, 11906, "A5" }, { 12240, 15840, "Carta" }, { 12240, 20160, "Oficio" } };
+    const char *nom = 0; for (uint32_t k = 0; k < 4; ++k) if ((g.ancho == T[k].w && g.alto == T[k].h) || (g.ancho == T[k].h && g.alto == T[k].w)) nom = T[k].n;
+    put(out, max, p, "P\303\241gina: "); if (nom) put(out, max, p, nom); else { cm_put(out, max, p, g.ancho); put(out, max, p, " x "); cm_put(out, max, p, g.alto); put(out, max, p, " cm"); }
+    put(out, max, p, g.ancho > g.alto ? ", horizontal" : ", vertical"); put(out, max, p, ". M\303\241rgenes (cm): arriba "); cm_put(out, max, p, g.sup);
+    put(out, max, p, ", abajo "); cm_put(out, max, p, g.inf); put(out, max, p, ", izquierda "); cm_put(out, max, p, g.izq); put(out, max, p, ", derecha "); cm_put(out, max, p, g.der); put(out, max, p, ".\n");
+    static const char *const ZN[DCZ_N] = { "Encabezado", "Pie", "Encabezado de la primera", "Pie de la primera" };
+    for (int z = 0; z < DCZ_N; ++z) {
+        const struct dc_doc *x = d->zona[z]; if (dc_zona_vacia(x)) continue;
+        if (z >= DCZ_CAB1 && !(g.marcas & DCG_PRIMERA)) continue;
+        put(out, max, p, ZN[z]); put(out, max, p, ": ");
+        for (uint32_t i = 0; i < x->np && i < 4; ++i) { if (i) put(out, max, p, " / "); const struct dc_par *q = &x->p[i];
+            for (uint32_t o = 0; o < q->n && *p + 16 < max; ) { int k = dc_campo(q, o); if (k) { put(out, max, p, k == DCK_PAG ? "{pagina}" : "{paginas}"); o += 3; continue; } char c[2] = { q->t[o], 0 }; put(out, max, p, c); ++o; } }
+        put(out, max, p, "\n");
+    }
+    if (g.marcas & DCG_PRIMERA) put(out, max, p, "La primera p\303\241gina lleva su propio encabezado y pie.\n");
+    if (g.inicio != 1) { put(out, max, p, "La numeraci\303\263n empieza en el "); putn(out, max, p, g.inicio); put(out, max, p, ".\n"); }
+}
+static int cm_lee(const char **t, uint16_t *v)                    /* "2,5" o "2.5" (cm) -> twips */
+{
+    const char *s = sin_blancos(*t); uint32_t e = 0, f = 0, div = 1; int hay = 0;
+    while (*s >= '0' && *s <= '9' && e < 1000) { e = e * 10 + (uint32_t)(*s++ - '0'); hay = 1; }
+    if (*s == ',' || *s == '.') { ++s; while (*s >= '0' && *s <= '9') { if (div < 1000) { f = f * 10 + (uint32_t)(*s - '0'); div *= 10; } ++s; hay = 1; } }
+    if (!hay) return 0;
+    if (s[0] == 'c' && s[1] == 'm') s += 2;
+    uint64_t tw = (((uint64_t)e * div + f) * 72000u + 63u * div) / (127u * div);
+    *v = (uint16_t)(tw > DC_MAXMED ? DC_MAXMED : tw); *t = s; return 1;
+}
+static int zona_texto(struct dc_doc *d, int z, const char *t)    /* el texto de la orden -> el encabezado o pie z */
+{
+    int al = DCA_IZQ; const char *q;
+    if ((q = palabra(t, "izquierda"))) { al = DCA_IZQ; t = q; } else if ((q = palabra(t, "centro")) || (q = palabra(t, "centrado"))) { al = DCA_CENTRO; t = q; } else if ((q = palabra(t, "derecha"))) { al = DCA_DER; t = q; }
+    char b[400]; uint32_t k = 0;
+    for (; *t && k + 4 < sizeof b; ++t) {
+        if (emp(t, "{paginas}") || emp(t, "{p\303\241ginas}")) { b[k++] = (char)0xEE; b[k++] = (char)0x80; b[k++] = (char)0x81; t += emp(t, "{paginas}") ? 8 : 9; continue; }
+        if (emp(t, "{pagina}") || emp(t, "{p\303\241gina}")) { b[k++] = (char)0xEE; b[k++] = (char)0x80; b[k++] = (char)0x80; t += emp(t, "{pagina}") ? 7 : 8; continue; }
+        b[k++] = *t;
+    }
+    dc_zona_quita(d, z);
+    struct dc_doc *x = dc_zona(d, z, 1); if (!x) return -1;
+    struct dc_pos o = { 0, 0 }; dc_inserta(x, o, b, k, 0); dc_alin(x, 0, x->np - 1, al);
+    return 0;
 }
 static int estilo_de(const char *s)
 {
@@ -404,6 +455,85 @@ int doc_cmd(const char *args, char *out, uint32_t max)
         if (al < 0) { put(out, max, &p, "Uso: textos alinea <n[-m]> izquierda|centro|derecha|justificado\n"); return 1; }
         doc_paso(i, 0); dc_alin(d, a, b, al); doc_toca(i); put(out, max, &p, "Alineado.\n"); return 1;
     }
+    if ((r = palabra(args, "formato"))) {                            /* SOMA_431_FORMATO */
+        uint32_t a, b; const char *t = rango(r, d->np, &a, &b);
+        static const char *const USO = "Uso: textos formato <n[-m]> negrita|cursiva|subrayado|tachado|superindice|subindice|serif|sans|mono|<tama\303\261o>pt|color <c>|resaltado <c>|sin\n";
+        if (!t || !*t) { put(out, max, &p, USO); return 1; }
+        struct dc_pos pa = { a, 0 }, pb = { b, d->p[b].n };
+        doc_paso(i, 0); int hechos = 0;
+        while (*t) {
+            char w[40]; uint32_t k = 0; t = sin_blancos(t); while (*t && *t != ' ') { if (k + 1 < sizeof w) w[k++] = baja(*t); ++t; } w[k] = 0;
+            if (!k) break;
+            int campo = 0; uint32_t v = 0;
+            if (emp(w, "neg")) { dc_formato(d, pa, pb, DCF_B, 1); ++hechos; continue; }
+            if (emp(w, "cur")) { dc_formato(d, pa, pb, DCF_I, 1); ++hechos; continue; }
+            if (emp(w, "subr")) { dc_formato(d, pa, pb, DCF_U, 1); ++hechos; continue; }
+            if (emp(w, "tach")) { dc_formato(d, pa, pb, DCF_S, 1); ++hechos; continue; }
+            if (emp(w, "super")) { dc_formato(d, pa, pb, DCF_SUP, 1); ++hechos; continue; }
+            if (emp(w, "subi")) { dc_formato(d, pa, pb, DCF_SUB, 1); ++hechos; continue; }
+            if (iguales(w, "sin") || emp(w, "quita") || emp(w, "normal")) { dc_aplica(d, pa, pb, 0); ++hechos; continue; }
+            if (iguales(w, "serif")) { campo = DCC_FUENTE; v = DCL_SERIF; }
+            else if (iguales(w, "sans")) { campo = DCC_FUENTE; v = DCL_SANS; }
+            else if (iguales(w, "mono")) { campo = DCC_FUENTE; v = DCL_MONO; }
+            else if (w[0] >= '0' && w[0] <= '9') {                       /* 14, 14pt, 10,5, 10.5pt */
+                uint32_t e = 0, q = 0; while (w[q] >= '0' && w[q] <= '9' && e < 1000) e = e * 10 + (uint32_t)(w[q++] - '0');
+                v = e * 2; if ((w[q] == ',' || w[q] == '.') && w[q + 1] >= '5' && w[q + 1] <= '9') v++;
+                if (v < DC_TAM_MIN || v > DC_TAM_MAX) { put(out, max, &p, "El tama\303\261o va de 1 a 200 puntos.\n"); return 1; }
+                campo = DCC_TAM;
+            }
+            else if (iguales(w, "color") || emp(w, "resal")) {
+                campo = iguales(w, "color") ? DCC_COLOR : DCC_FONDO;
+                char c[40]; uint32_t j = 0; t = sin_blancos(t); while (*t && *t != ' ') { if (j + 1 < sizeof c) c[j++] = baja(*t); ++t; } c[j] = 0;
+                static const struct { const char *n; uint32_t c; } NOM[] = { { "negro", 0x000000 }, { "blanco", 0xFFFFFF }, { "gris", 0x7F7F7F }, { "rojo", 0xFF0000 },
+                    { "granate", 0xC00000 }, { "naranja", 0xFFC000 }, { "amarillo", 0xFFFF00 }, { "verde", 0x00B050 }, { "azul", 0x0070C0 },
+                    { "marino", 0x002060 }, { "morado", 0x7030A0 }, { "rosa", 0xFF66CC }, { "cian", 0x00FFFF }, { "turquesa", 0x00B0F0 } };
+                int hay = 0;
+                if (iguales(c, "auto") || iguales(c, "automatico") || iguales(c, "ninguno") || iguales(c, "no")) { v = 0; hay = 1; }
+                for (uint32_t z = 0; !hay && z < sizeof NOM / sizeof NOM[0]; ++z) if (iguales(c, NOM[z].n)) { v = DC_RGB(NOM[z].c); hay = 1; }
+                if (!hay) { const char *h = c[0] == '#' ? c + 1 : c; uint32_t x = 0; int n = 0;
+                    for (; h[n]; ++n) { char q = h[n]; int dv = q >= '0' && q <= '9' ? q - '0' : q >= 'a' && q <= 'f' ? q - 'a' + 10 : -1; if (dv < 0) { n = -1; break; } x = x << 4 | (uint32_t)dv; }
+                    if (n == 6) { v = DC_RGB(x); hay = 1; } }
+                if (!hay) { put(out, max, &p, "No conozco ese color: escribe #RRGGBB o rojo, azul, verde, amarillo...\n"); return 1; }
+                if (campo == DCC_FONDO && v == DC_RGB(0x00B050)) v = DC_RGB(0x00FF00);   /* el verde de resaltar es el de Word */
+            }
+            else { put(out, max, &p, "No s\303\251 qu\303\251 es \302\253"); put(out, max, &p, w); put(out, max, &p, "\302\273.\n"); put(out, max, &p, USO); return 1; }
+            dc_pon(d, pa, pb, campo, v); ++hechos;
+        }
+        if (!hechos) { put(out, max, &p, USO); return 1; }
+        doc_toca(i); put(out, max, &p, "Formato puesto.\n"); return 1;
+    }
+    if ((r = palabra(args, "pagina")) || (r = palabra(args, "p\303\241gina"))) {   /* SOMA_440_PAGINA */
+        if (!*r) { pag_ver(d, out, max, &p); return 1; }
+        struct dc_pag g; dc_pag_de(d, &g); int hechos = 0;
+        static const struct { const char *n; uint16_t w, h; } T[] = { { "a4", 11906, 16838 }, { "a5", 8391, 11906 }, { "carta", 12240, 15840 }, { "oficio", 12240, 20160 }, { "legal", 12240, 20160 } };
+        while (*(r = sin_blancos(r))) {
+            const char *q; int ok = 0;
+            for (uint32_t k = 0; k < 5 && !ok; ++k) if ((q = palabra(r, T[k].n))) { int hz = g.ancho > g.alto; g.ancho = hz ? T[k].h : T[k].w; g.alto = hz ? T[k].w : T[k].h; r = q; ok = 1; }
+            if (!ok && ((q = palabra(r, "vertical")) || (q = palabra(r, "horizontal")) || (q = palabra(r, "apaisada")))) { int hz = !emp(r, "vertical"); if ((g.ancho > g.alto) != hz) { uint16_t t = g.ancho; g.ancho = g.alto; g.alto = t; } r = q; ok = 1; }
+            if (!ok && ((q = palabra(r, "margenes")) || (q = palabra(r, "m\303\241rgenes")))) {
+                uint16_t v[4]; int nv = 0; while (nv < 4 && cm_lee(&q, &v[nv])) ++nv;
+                if (nv == 1) g.sup = g.inf = g.izq = g.der = v[0]; else if (nv == 2) { g.sup = g.inf = v[0]; g.izq = g.der = v[1]; } else if (nv == 4) { g.sup = v[0]; g.inf = v[1]; g.izq = v[2]; g.der = v[3]; }
+                else { put(out, max, &p, "Uso: textos pagina margenes <cm> | <arriba y abajo> <lados> | <arriba> <abajo> <izquierda> <derecha>\n"); return 1; }
+                r = q; ok = 1;
+            }
+            if (!ok && ((q = palabra(r, "empieza")) || (q = palabra(r, "inicio")))) { q = sin_blancos(q); uint32_t v = 0; int k = 0; while (*q >= '0' && *q <= '9' && k < 5) { v = v * 10 + (uint32_t)(*q++ - '0'); ++k; } if (!k) { put(out, max, &p, "Uso: textos pagina empieza <n>\n"); return 1; } g.inicio = (uint16_t)v; r = q; ok = 1; }
+            if (!ok && (q = palabra(r, "primera"))) { const char *w; if ((w = palabra(q, "si")) || (w = palabra(q, "s\303\255"))) { g.marcas |= DCG_PRIMERA; r = w; ok = 1; } else if ((w = palabra(q, "no"))) { g.marcas &= (uint8_t)~DCG_PRIMERA; r = w; ok = 1; } }
+            if (!ok) { put(out, max, &p, "No s\303\251 qu\303\251 es \302\253"); put(out, max, &p, r); put(out, max, &p, "\302\273.\n"); put(out, max, &p, AYUDA); return 1; }
+            ++hechos;
+        }
+        if (hechos) { doc_paso(i, 0); if (dc_pag_pon(d, &g)) doc_toca(i); }
+        pag_ver(d, out, max, &p); return 1;
+    }
+    { int pie = 0;
+      if ((r = palabra(args, "encabezado")) || (r = palabra(args, "cabecera")) || ((r = palabra(args, "pie")) && (pie = 1))) {   /* SOMA_440_PAGINA */
+        int z = pie ? DCZ_PIE : DCZ_CAB;
+        if (!*r) { pag_ver(d, out, max, &p); return 1; }
+        doc_paso(i, 0);
+        if (palabra(r, "quitar") || palabra(r, "quita") || palabra(r, "nada")) { dc_zona_quita(d, z); doc_toca(i); put(out, max, &p, pie ? "Pie quitado.\n" : "Encabezado quitado.\n"); return 1; }
+        if (pie && (palabra(r, "numero") || palabra(r, "n\303\272mero"))) r = "centro {pagina}";
+        if (zona_texto(d, z, r)) { put(out, max, &p, "Sin memoria.\n"); return 1; }
+        doc_toca(i); pag_ver(d, out, max, &p); return 1;
+      } }
     if ((r = palabra(args, "buscar")) || (r = palabra(args, "busca"))) {
         if (!*r) { put(out, max, &p, "Uso: textos buscar <texto>\n"); return 1; }
         struct dc_pos a = { 0, 0 }, b, x0 = { 0, 0 }; int n = 0;

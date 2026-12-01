@@ -137,7 +137,7 @@ static void doc_contexto(const char *mision, char *dst, uint32_t max, uint32_t *
     char *t = (char *)kmalloc(DC_MAXN * 2 + 64);
     if (t) {
         for (uint32_t k = 0; k < d->np && k < 20 && *pos + 400 < max; ++k) {
-            struct dc_doc uno; uno.p = &d->p[k]; uno.np = 1; uno.cap = 1;
+            struct dc_doc uno = *d; uno.p = &d->p[k]; uno.np = 1; uno.cap = 1;   /* SOMA_431_FORMATO: con la tabla de atributos */
             uint32_t L = dc_a_markdown(&uno, t, DC_MAXN * 2 + 64); while (L && t[L - 1] == '\n') t[--L] = 0;
             if (L > 220) { uint32_t z = 217; while (z && ((uint8_t)t[z] & 0xC0) == 0x80) --z; t[z] = 0; put(t + z, 8, &z, "\342\200\246"); }
             for (char *z = t; *z; ++z) if (*z == '\n' || *z == ']') *z = ' ';

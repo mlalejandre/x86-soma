@@ -1996,6 +1996,51 @@ static void agent_run_core(const char *agent_name, const char *mission)
             return;
         }
     }
+    /* SOMA_433_NOTICIAS_IA: "ultimas noticias sobre Apple": busqueda a fondo de noticias recientes (la IA hace varias busquedas en
+     * Google Noticias y escribe un informe con las fuentes). Se ve tambien en la aplicacion Noticias, pestana "Buscar con IA". */
+    /* (las de una categoria o un lugar, "noticias de tecnologia", "noticias de Leon", las da la aplicacion: ver SOMA_367 abajo) */
+    int nt_tema = 0;
+    if (str_eq_ci(requested_agent, "soma") && delegation_depth == 0 && *mission && ar_noticias(mission)) {
+        extern int nt_intencion(const char *peticion, int *cat, char *lugar, uint32_t lcap);
+        int c0 = 0; char l0[64]; l0[0] = 0;                        /* c0 = 0: NTC_PORTADA (no dice categoria) */
+        nt_tema = !(nt_intencion(mission, &c0, l0, sizeof l0) && (c0 != 0 || l0[0]));
+    }
+    if (nt_tema) {
+        agent_aviso(LCM_AV_AGENTE, mission);
+        extern int noticias_busca_espera(const char *peticion, int ver, char *out, uint32_t cap);
+        kprint("\n\033[1;36m[NOTICIAS] Busco las noticias mas recientes (varias busquedas) y te preparo un informe con las fuentes.\033[0m\n");
+        gui_fase("buscar");
+        agent_last_response[0] = '\0';
+        int ok = noticias_busca_espera(mission, 1, agent_last_response, sizeof agent_last_response);
+        mayordomo_store_reply(agent_last_response, 1);
+        agent_aviso_fin(ok);
+        return;
+    }
+    /* SOMA_438_WIKIPEDIA: "abre la wikipedia" y "busca en la wikipedia..." / "segun la wikipedia...": con una Wikipedia descargada,
+     * responde la IA con ella (sin conexion); sin descargar, lo de siempre (buscar en internet) */
+    if (str_eq_ci(requested_agent, "soma") && delegation_depth == 0 && *mission) {
+        int wr = ar_wiki(mission);
+        extern int wiki_disponible(void);
+        extern int wiki_pregunta(const char *pregunta, char *out, uint32_t cap);
+        extern void gui_open_wiki(const char *titulo);
+        extern int gui_is_running(void);
+        if (wr == AR_WI_ABRE || (wr == AR_WI_PREGUNTA && wiki_disponible())) {
+            uint32_t p = 0; agent_last_response[0] = 0;
+            if (wr == AR_WI_ABRE) {
+                if (gui_is_running()) { gui_open_wiki(0); fb_puts(agent_last_response, sizeof agent_last_response, &p, "Wikipedia abierta. Desde Biblioteca puedes descargarla o actualizarla para usarla sin conexi\303\263n."); }
+                else fb_puts(agent_last_response, sizeof agent_last_response, &p, "La Wikipedia es una ventana del escritorio (vsoma); desde aqu\303\255: wiki pregunta <pregunta>.");
+                mayordomo_store_reply(agent_last_response, 1); return;
+            }
+            static const char av[] = "Busco en la Wikipedia descargada (sin conexi\303\263n) y la IA te responde con el art\303\255culo.";
+            agent_aviso(LCM_AV_AGENTE, mission);
+            kprint("\n\033[1;36m[WIKIPEDIA] "); kprint(av); kprint("\033[0m\n");
+            gui_fase("buscar"); gui_aviso(av);
+            int ok = wiki_pregunta(mission, agent_last_response, sizeof agent_last_response);
+            mayordomo_store_reply(agent_last_response, 1);
+            agent_aviso_fin(ok);
+            return;
+        }
+    }
     /* SOMA_367_NOTICIAS_ORBE: "noticias locales", "que ha pasado hoy en Espana", "noticias tecnologicas": las da la aplicacion Noticias
      * (sus canales, su resumen con IA citando cada titular), no una busqueda general */
     if (str_eq_ci(requested_agent, "soma") && delegation_depth == 0 && *mission) {
@@ -2111,6 +2156,29 @@ static void agent_run_core(const char *agent_name, const char *mission)
         } else fb_puts(agent_last_response, sizeof agent_last_response, &p, "El modelo esta tardando mucho con el dibujo; si termina, aparecera solo en Paint.");
         mayordomo_store_reply(agent_last_response, 1);
         return;
+    }
+    /* SOMA_437_RED: "que dispositivos hay en mi red" (barrido y resumen; se ve en el mapa de la ventana Red) y "abre el mapa de la red" */
+    if (str_eq_ci(requested_agent, "soma") && delegation_depth == 0 && *mission) {
+        int re = ar_red(mission);
+        if (re) {
+            extern int gui_is_running(void);
+            extern void gui_open_red(void);
+            extern int red_cmd(const char *args, char *out, uint32_t cap);
+            uint32_t p = 0; agent_last_response[0] = 0;
+            if (re == AR_RE_ABRE) {
+                if (gui_is_running()) { gui_open_red(); fb_puts(agent_last_response, sizeof agent_last_response, &p, "Mapa de la red abierto: los equipos aparecen seg\303\272n contestan. Elige uno para ver qu\303\251 es y entrar en \303\251l."); }
+                else red_cmd("escanea", agent_last_response, sizeof agent_last_response);
+                mayordomo_store_reply(agent_last_response, 1); return;
+            }
+            static const char av[] = "Busco los equipos de tu red local, les pregunto el nombre y miro qu\303\251 servicios tienen (lo ves en el mapa de la Red).";
+            agent_aviso(LCM_AV_AGENTE, mission);
+            kprint("\n\033[1;36m[RED] "); kprint(av); kprint("\033[0m\n");
+            gui_fase("buscar"); gui_aviso(av);
+            red_cmd("escanea", agent_last_response, sizeof agent_last_response);
+            mayordomo_store_reply(agent_last_response, 1);
+            agent_aviso_fin(1);
+            return;
+        }
     }
     int lcm_v = str_eq_ci(requested_agent, "soma") ? lcm_soma(mission) : LCM_SIGUE;   /* SOMA_253_LCM */
     if (lcm_v == LCM_HECHO) return;
@@ -2229,6 +2297,7 @@ static void agent_run_core(const char *agent_name, const char *mission)
                             "  search <consulta>         Busca informacion web en vivo (noticias, eventos, fechas, datos).\n"
                             "  investiga <pregunta>      Investiga en internet: varias busquedas, lee las paginas y devuelve un informe con fuentes [n].\n"   /* SOMA_288_INVESTIGA */
                             "  calc <expresion>          Motor matematico EXACTO (2^100, 1/3+1/6, resuelve(x^2-2=0), deriva(f,x), integra(f,x,a,b), PAGO(...)).\n"   /* SOMA_373_MATEMATICO */
+                            "  noticias busca <tema>     Noticias recientes de un tema: varias busquedas en Google Noticias e informe con fuentes [n].\n"   /* SOMA_433_NOTICIAS_IA */
                             "  mem_search <termino>      Busca conceptos o palabras clave en el arbol de memoria /mem/.\n"
                             "  mem_tree                  Muestra el arbol general de memoria estructurada.\n"
                             "  mem_read <nodo>           Lee el contenido de una rama/nodo del arbol de memoria.\n"

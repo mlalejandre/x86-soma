@@ -31,6 +31,8 @@ void gui_open_calculadora(const char *expr);    /* SOMA_373_MATEMATICO: la calcu
 void gui_open_minero(void);                     /* SOMA_415_MINERO: El Minero */
 void gui_open_vpn_importa(const char *ruta, const char *nombre);   /* SOMA_371_VPN: con ese .conf listo para guardar */
 void gui_open_documento(const char *ruta);      /* SOMA_368_DOCUMENTOS: el procesador de textos (ruta 0 = el documento actual) */
+void gui_open_red(void);                        /* SOMA_437_RED: el mapa de la red local */
+void gui_open_wiki(const char *titulo);         /* SOMA_438_WIKIPEDIA: la Wikipedia (y ese articulo) */
 void gui_open_hoja(const char *ruta);           /* SOMA_359_HOJA_VENTANA: la ventana de la hoja (ruta 0 = el libro actual) */
 extern const int gui_app_contactos;             /* SOMA_357_CONTACTOS */
 /* PARCHE 091: el agente corre en su hilo; para tocar la pantalla pide turno (0 = no hacia falta) */

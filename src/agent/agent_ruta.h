@@ -25,6 +25,10 @@ int ar_direct_ok(const char *mission);
 /* SOMA_288_INVESTIGA: la mision pide investigar o informarse en internet ("investiga...", "busca informacion sobre...", "averigua...",
  * "busca X en internet", "ultimas noticias de..."). No cuenta lo que es de archivos, del disco, de YouTube o de la memoria de SOMA. */
 int ar_investiga(const char *mission);              /* 0 = no; 1 = una busqueda ("busca X en internet"); 2 = investigacion a fondo */
+/* SOMA_433_NOTICIAS_IA: la mision pide las noticias de un TEMA ("ultimas noticias sobre Apple", "que noticias hay de la DANA",
+ * "titulares sobre el Barcelona"): 1 = busqueda de noticias con IA (aplicacion Noticias, pestana "Buscar con IA"). Sin tema
+ * ("noticias de hoy", "ultima hora") o si es de archivos, del correo, de YouTube o de la memoria: 0. */
+int ar_noticias(const char *mission);
 /* La consulta para el buscador sin las palabras de la peticion: "buscame en internet recetas de pasta" -> "recetas de pasta". */
 void ar_consulta(const char *mission, char *out, uint32_t cap);
 /* SOMA_292_PAINT_IA: la mision pide un DIBUJO ("dibujame un faro", "pinta un gato en paint", "haz un dibujo de..."). No cuentan
@@ -42,4 +46,12 @@ int ar_correo(const char *mission);
  * No cuenta programar, explicar como se hace, ni lo que pide PDF/maquetar (eso es del Maquetador). */
 enum { AR_OF_TEXTO = 1, AR_OF_HOJA = 2, AR_OF_EDITA = 3 };
 int ar_oficina(const char *mission);
+/* SOMA_437_RED: la mision es de la red local. AR_RE_ABRE "abre el mapa de la red", "red local"; AR_RE_ESCANEA "que dispositivos hay
+ * en mi red", "escanea mi red", "quien esta conectado a mi wifi". No cuentan las redes sociales ni las neuronales. */
+enum { AR_RE_ABRE = 1, AR_RE_ESCANEA = 2 };
+int ar_red(const char *mission);
+/* SOMA_438_WIKIPEDIA: AR_WI_ABRE "abre la wikipedia", "actualiza la wikipedia"; AR_WI_PREGUNTA "busca en la wikipedia...", "segun la
+ * wikipedia...", "...en la wikipedia offline" (la IA responde con la Wikipedia descargada). */
+enum { AR_WI_ABRE = 1, AR_WI_PREGUNTA = 2 };
+int ar_wiki(const char *mission);
 #endif

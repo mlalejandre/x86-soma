@@ -165,7 +165,7 @@ int main(int argc, char **argv)
     CK(g_scroll > 0, "el cursor al final: la vista baja");
     /* clic en la primera linea del parrafo 1 */
     g_scroll = 0; pinta();
-    { const struct lin *l = &g_maq.l[g_maq.l0[1]]; int x = g_px0 + zs(MAR_X, g_z) + pos_x(&D()->p[1], l, 5) + 1, y = g_ay + pag_y(0) + zs(MAR_Y, g_z) + l->y + l->h / 2;
+    { const struct lin *l = &g_maq.l[g_maq.l0[1]]; int x = regla_x0() + pos_x(&D()->p[1], l, 5) + 1, y = lin_y(l) + l->h / 2;   /* SOMA_440_PAGINA: los margenes salen de la pagina */
       doc_gui_click(x, y, 0, 0, WW, HH); pinta(); CK(g_cur.p == 1 && g_cur.o == 5 && !dc_pos_cmp(g_cur, g_anc), "clic pone el cursor donde se pulsa");
       g_ms += 100; doc_gui_click(x, y, 0, 0, WW, HH); pinta(); { struct dc_pos a, b; CK(sel(&a, &b) && a.o == 5 && b.o == 14, "doble clic elige la palabra (trimestre)"); }
       g_ms += 2000; doc_gui_click(x, y, 0, 0, WW, HH); }

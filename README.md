@@ -408,9 +408,16 @@ hoja ventana /usuario/cuentas.xlsx      hoja pon B5 =SUMA(B1:B4)      hoja grafi
 
 ## 📝 Procesador de textos  <!-- SOMA_377_GITHUB -->
 
-Documentos con páginas A4, negrita, cursiva, subrayado, títulos, listas, citas y búsqueda; abre **DOCX, ODT, Markdown** y
-texto (leídos aislados en ring 3) y guarda DOCX, ODT, PDF, Markdown y texto. Con la IA dentro: «escribe una carta de reclamación en Word» la redacta
-y la deja en el procesador; «corrige el documento» trabaja sobre el que tienes abierto. Orden `textos`.
+Documentos con títulos, listas, citas y búsqueda; la página que quieras (A4, A5, Carta, Oficio, vertical u horizontal, márgenes)
+con encabezado y pie de página editables en su sitio, número de página y de páginas, primera página distinta y numeración desde
+cualquier número; formato de letra completo: fuente (Sans, Serif, Mono), tamaño,
+color, resaltado, negrita, cursiva, subrayado, tachado, superíndice y subíndice, quitar el formato y brocha; formato de párrafo
+completo: sangrías (primera línea y francesa), espaciado, interlineado, saltos de página, tabulaciones con relleno y una regla;
+**tablas** como en Word (insertar con una rejilla, Tab entre celdas, filas y columnas, anchos arrastrando, bordes, sombreado,
+fila de encabezado repetida en cada página, también en ODT, DOCX y Markdown).  <!-- SOMA_444_TABLAS --> Abre **DOCX, ODT,
+Markdown** y texto (leídos aislados en ring 3) y guarda DOCX, ODT, PDF, Markdown y texto. Con la IA dentro: «escribe una carta de reclamación en Word» la redacta
+y la deja en el procesador; «corrige el documento» trabaja sobre el que tienes abierto. Orden `textos` (`textos pagina a4 horizontal
+margenes 2`, `textos pie numero`).
 
 ## 🧮 El matemático: motor exacto, Calculadora y gráficas  <!-- SOMA_377_GITHUB -->
 

@@ -6,6 +6,169 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_444_TABLAS -->
+### Procesador de textos (4): tablas (444)
+- Botón **Tabla**: una rejilla para elegir columnas × filas (sigue al ratón) e insertarla en el cursor, del ancho del texto. Las
+  celdas son párrafos normales: todo el formato de letra y de párrafo, listas y varios párrafos por celda.
+- **Tab** pasa a la celda siguiente con su texto elegido (en la última, una fila nueva); **Mayús+Tab**, a la anterior. Las flechas
+  arriba y abajo van por la columna; un clic pone el cursor en la celda; la regla es la de la celda.
+- Panel de tabla (y botón derecho): filas arriba y abajo, columnas a izquierda y derecha, quitarlas o quitar la tabla; bordes
+  **todos, exterior o ninguno** (sin bordes, una rejilla de puntos en pantalla); **sombreado** de las celdas elegidas; **repetir la
+  primera fila en cada página**. El ancho de una columna se cambia **arrastrando su borde** (la de al lado cede).
+- Una fila no se parte entre páginas. Borrar no junta celdas; copiar filas enteras y pegarlas fuera crea otra tabla.
+- Archivos: tablas en **ODT** (columnas, filas de encabezado, celdas con bordes y fondo) y **DOCX** (rejilla, anchos fijos,
+  tblHeader, sombreado, bordes), con ida y vuelta exacta y por LibreOffice; **Markdown** con tablas de barras (y su alineación).
+  Las de Word y LibreOffice con celdas combinadas se leen rellenando; una tabla dentro de otra, aplanada en su celda. SOMA-DOC 5.
+- Pruebas: `tests/test_doc_444.c`, `tests/test_doc_fmt_444.py`, `tests/test_docgui_444.c`. Ver `docs/PARCHE_444_TABLAS.md`.
+<!-- SOMA_443_I219_RESCATE -->
+### Ethernet Intel I219 que recibe y no envía: lo que faltaba de Linux y dos rescates; el DSDT del Dell (443)
+- El Dell OptiPlex 5090 seguía recibiendo sin enviar nada (`TDH 0`). Ahora, como Linux: TCTL sobre su valor de fábrica (antes se
+  borraban MULR y los bits reservados), KABGTXD tras el reinicio, GCR con *snoop*, PBA de 26 KiB, las dos colas iguales y la
+  latencia LTR con el enlace; los descriptores se llevan a memoria antes de avisar a la tarjeta y el anillo deja un hueco libre.
+- Si la transmisión aún no avanza con el enlace arriba, dos rescates: montarla de nuevo y, si no basta, reiniciar el MAC y el
+  PHY a la vez. `red` dice cuántos hubo y si funcionaron, con una línea `TX2` para seguir.
+- ACPI: en ese Dell el DSDT no cargaba (`CNVW.CWAR: failed to map memory`) porque se rechazaba toda la ventana de 256 a 512 GiB,
+  donde ese equipo pone el MMIO del PCI. Ahora solo lo que ocupa el montón; lo imposible se lee como hardware ausente.
+- Pruebas: `tests/test_e1000e_443.c`, `tests/test_acpi_mapa_443.c`. Ver `docs/PARCHE_443_I219_RESCATE.md`.
+<!-- SOMA_442_I219_TX -->
+### Ethernet Intel I219: la transmisión arranca como en Linux (442)
+- En el Dell OptiPlex 5090 (I219-LM 8086:15F9) la tarjeta ya se reconocía y había enlace a 1000 Mbit/s, pero no salía ninguna
+  trama («enviadas 32 (errores 512)»): el router no recibía la petición de DHCP.
+- El arranque de las I219 hace ahora lo mismo que Linux: los bits obligatorios de TXDCTL y CTRL_EXT, los de arbitraje (TARC0 y
+  TARC1), escribir los descriptores de uno en uno, avisar al firmware de gestión de que manda el driver (DRV_LOAD), quitar el
+  filtro NFS y encender el ECC; la errata de transmisión de Sunrise/Kaby Point con 2 peticiones pendientes (se ponían 3, al
+  revés que Linux), y vaciar los anillos si el firmware dejó la DMA a medias (PCICFG_DESC_RING_STATUS).
+- Si la transmisión aún no avanza, `red` y el informe enseñan TDH, TDT, TCTL, TXDCTL, TARC0 y CTRL_EXT, y `dmesg e1000e` lo dice
+  la primera vez.
+- Prueba: `tests/test_e1000e_442.c`. Ver `docs/PARCHE_442_I219_TX.md`.
+<!-- SOMA_441_I219 -->
+### Ethernet Intel I219 de las generaciones nuevas (441)
+- El driver del Ethernet Intel (el del T480s) reconoce las I219 de Comet Lake (12), Tiger Lake (13 a 15), Alder Lake (16, 17
+  y 19), Raptor Lake (22 y 23), Meteor Lake (18) y Lunar Lake (20 y 21): Linux las lleva con el mismo código. Entre ellas, la
+  8086:15F9 del **Dell OptiPlex 5090**, que se quedaba sin red con el cable puesto.
+- Si hay un Ethernet Intel que aún no conoce, `red` y el informe lo dicen con su número.
+- Prueba: `tests/test_e1000e_441.c`. Ver `docs/PARCHE_441_I219.md`.
+<!-- SOMA_440_PAGINA -->
+### Procesador de textos (3): la página, el encabezado y el pie (440)
+- Panel **Página** (botón *Página*, *Archivo > Configurar página…* o botón derecho): tamaño **A4, A5, Carta u Oficio**,
+  **vertical u horizontal**, **márgenes** de un toque (Normal, Estrecho, Moderado, Ancho) o uno a uno. La página se pinta tal
+  cual y el PDF sale de ese tamaño.
+- **Encabezado y pie de página** editables en su sitio: doble clic en el margen de arriba o de abajo; se escriben con todo el
+  formato; Esc o un clic en el texto vuelve. Con **número de página** y **número de páginas** (de un toque: abajo, arriba a la
+  derecha o «Página X de Y»), **primera página diferente** y **empezar la numeración** en cualquier número.
+- ODT y DOCX lo guardan y lo leen como campos de verdad (LibreOffice y Word ponen cada número en su página); lo que LibreOffice
+  reescribe vuelve idéntico; python-docx lo entiende. Formato propio «SOMA-DOC 4» (sin página ni encabezados se sigue
+  escribiendo el 3).
+- La página de siempre se ve ya con los márgenes que se escribían en los archivos (2,5 / 3 cm): lo de la pantalla es lo que sale
+  en el PDF, Word y LibreOffice. El ODT lleva el interlineado 1,15 por defecto, como el DOCX.
+- Orden `textos pagina …`, `textos encabezado …` y `textos pie …` (también para la IA).
+- Arreglado: un ODT o DOCX dañado con texto UTF-8 roto ya no se rechaza entero; lo roto sale como «?».
+- Pruebas: `tests/test_doc_440.c`, `tests/test_doc_fmt_440.py`, `tests/test_docgui_440.c`. Ver `docs/PARCHE_440_PAGINA.md`.
+<!-- SOMA_439_PARRAFO -->
+### Procesador de textos (2): formato de párrafo y regla (439)
+- **Sangrías**: izquierda, derecha y primera línea (hacia dentro o francesa), con los botones de aumentar y disminuir (a la
+  tabulación siguiente, cada 1,25 cm), el panel **Párrafo** (¶; sigue abierto mientras se cambia) o arrastrando en la **regla**.
+- **Espaciado** antes y después, e **interlineado** sencillo, 1,15, 1,5, doble, múltiple, mínimo o exacto (menú, panel y
+  Ctrl+1 / Ctrl+5 / Ctrl+2).
+- **Saltos**: Ctrl+Intro pasa a una página nueva; *salto de página antes*, *conservar con el siguiente* y *conservar las líneas
+  juntas* deciden dónde se corta la página (también en el PDF).
+- **Tabulaciones** izquierda, centro, derecha y decimal, con relleno de puntos, guiones o raya: un clic en la regla pone una del
+  tipo del cuadro de la izquierda, se arrastran y, sacándolas de la regla, se quitan. Las listas usan la sangría francesa.
+- ODT y DOCX lo guardan y lo leen (también los saltos de página de Word en medio o al final de un párrafo); LibreOffice y
+  python-docx lo entienden y lo que LibreOffice reescribe vale lo mismo en SOMA. Los estilos que se escriben dicen lo mismo que
+  los de dentro. Formato propio «SOMA-DOC 3» (lee también el 1 y el 2).
+- Arreglado: con el documento bajado, una página tapaba la barra de herramientas y un clic en un botón ponía el cursor.
+- Pruebas: `tests/test_doc_439.c`, `tests/test_doc_fmt_439.py`, `tests/test_docgui_439.c`. Ver `docs/PARCHE_439_PARRAFO.md`.
+<!-- SOMA_438_WIKIPEDIA -->
+### Wikipedia en español sin conexión, con imágenes y para la IA (438)
+- Nueva aplicación **Wikipedia** (icono WIKI, «abre la wikipedia» en el orbe o la orden `wiki`). Usa los archivos **ZIM de
+  Kiwix**: la Wikipedia en español entera en el disco (mini, sin imágenes o completa con imágenes), que Kiwix rehace cada mes.
+- **Descargar y mantener al día**: la Biblioteca consulta en Kiwix qué versiones hay, descarga por partes (sigue donde se quedó
+  si se corta o se pausa) y, cuando la nueva funciona, borra la vieja. «Comprobar versiones» avisa si hay una más nueva.
+- **Leer**: buscador con sugerencias por título (sin distinguir tildes ni mayúsculas), artículos con sus títulos, listas,
+  tablas, pies de foto e **imágenes**, y la página principal.
+- **La IA sin conexión**: «Preguntar a la IA» (o «busca en la wikipedia…», «según la wikipedia…» en el orbe, o
+  `wiki pregunta …`) busca el artículo y el modelo responde con él, citando la fuente.
+- Seguridad: la estructura de la ZIM se lee con límites; los clusters (zstd, con un descompresor propio), el HTML de cada
+  artículo y el listado de Kiwix se procesan en servicios aislados de ring 3, y las imágenes en el de imágenes.
+
+<!-- SOMA_437_RED -->
+### Red local: mapa de los equipos de tu red (437)
+- Nueva aplicación **Red local** (icono RED, «¿qué dispositivos hay en mi red?» u «abre el mapa de la red» en el orbe, o
+  `red escanea` / `red equipos` / `red mapa` en el terminal).
+- **Detección**: barrido ARP de la red local (la /24 de SOMA o menos), sin tocar la caché ARP del sistema.
+- **Clasificación**: nombre del equipo (DNS del router, mDNS o NetBIOS), fabricante por la MAC, MAC privada de los móviles,
+  y los servicios que tiene abiertos (web, impresora, carpetas compartidas, Chromecast, escritorio remoto, cámara RTSP…).
+  Con todo eso dice qué es: router, ordenador, móvil, impresora, televisión, altavoz, cámara, NAS, domótica, consola…
+- **Mapa visual**: Internet arriba, el router en el centro y cada equipo alrededor con su icono y su color; mientras busca,
+  un radar gira y los equipos aparecen según contestan.
+- **Acceso**: ficha de cada equipo (IP, MAC, fabricante, ping, servicios) con «Abrir su web» (su panel en el navegador),
+  «Volver a probar», «Ponerle nombre» (se guarda en `/etc/red_equipos.conf`) y «Copiar la IP».
+
+<!-- SOMA_436_EJECUTAR -->
+### Los programas .py, .c y .js se ejecutan con doble clic (436)
+- En **Archivos**, doble clic (o Intro) en un `.py`, `.c` o `.js` lo **ejecuta**: se abre en SOMA Studio y corre allí, con lo
+  que imprime en el panel Salida (y lo que pida por teclado, también allí). Antes se abría en el Bloc de notas.
+- **Botón derecho** en esos archivos: «Ejecutar», «Abrir con el editor de código» y «Abrir con el Bloc de notas».
+- Orden nueva `archivos [carpeta]`: abre Archivos en esa carpeta (por defecto `/usuario`). Ver `docs/PARCHE_436_EJECUTAR.md`.
+
+<!-- SOMA_435_MEDIA -->
+### SOMA Media abre tus vídeos de la carpeta Vídeos (435)
+- **SOMA Media** lista ahora las carpetas **Vídeos, Audio y Descargas** de `/usuario` (con sus subcarpetas, hasta 160 archivos),
+  además del almacén BIGFS. Antes solo veía BIGFS, así que un vídeo copiado a Vídeos no aparecía. Cada archivo dice su carpeta;
+  los formatos que no se pueden reproducir (MP4, MKV, MP3...) salen marcados en rojo y avisan al pulsarlos.
+- Un **.avi** (o .wav) se abre con SOMA Media desde Archivos esté donde esté: `/usuario`, el sistema o BIGFS (antes: «El
+  reproductor solo abre audio/video del almacén BIGFS»). `media play` también acepta esas rutas. Ver `docs/PARCHE_435_MEDIA.md`.
+
+<!-- SOMA_434_RATON_APAGADO -->
+### Rueda de los ratones USB y apagado en sobremesa (434)
+- **Rueda del ratón USB**: SOMA ponía los ratones USB en el protocolo «boot», en el que muchos no mandan la rueda. Ahora lee el
+  descriptor de informe del ratón (dónde van los botones, X, Y y la rueda, con Report ID y ejes de 12 o 16 bits) y lo usa en
+  protocolo «report»; si no lo entiende, sigue como antes. La consola dice cuál usa («USB: ratón en protocolo report (con rueda)»).
+- **Apagado en sobremesa**: si el intérprete de ACPI no arrancaba o su S5 no apagaba, solo se probaban las salidas de los
+  emuladores. Ahora SOMA apaga «a mano» (FADT, `\_S5` de la DSDT o de una SSDT, paso a modo ACPI por SMI_CMD, PM1a/PM1b o el
+  registro de las placas hardware-reduced). Antes de apagar quita el «despertar» de los puertos USB y el PME de los dispositivos
+  PCI (un ratón, un teclado o la tarjeta de red volvían a encender el equipo). `acpi` enseña con qué se apagaría. Ver
+  `docs/PARCHE_434_RATON_APAGADO.md`.
+
+<!-- SOMA_433_NOTICIAS_IA -->
+### Noticias: buscar con IA lo que quieras y la ventana que se pintaba encima (433)
+- **Buscar con IA**: pestaña nueva (la primera) de Noticias. Se escribe lo que se quiere («las últimas noticias sobre Apple», «qué se
+  sabe hoy de la DANA», «noticias de inteligencia artificial de este mes») y la IA prepara de 3 a 8 búsquedas en español y en
+  inglés (el tema, sus nombres alternativos, productos, personas o hechos relacionados), las lanza en Google Noticias, junta lo
+  que llega sin repetidos y solo del periodo pedido (1, 3, 7, 30 o 90 días), y escribe un informe que cita cada titular [n]. Se ve
+  la fase en curso («Buscando «iPhone 18» (2/6)…»). Sin modelo de IA también busca, sacando el tema de la propia frase.
+- **Integrado en SOMA**: el orbe y el agente mandan ahí las peticiones de noticias de un tema («encuéntrame las últimas noticias
+  sobre Tesla») y abren la pestaña; orden `noticias busca <lo que quieras>`; el modelo la tiene como herramienta; manifiesto del
+  LCM `lcm/manifiestos/noticias.json` (hay que reentrenar para que el LCM la aprenda). «Guardar en memoria» también vale.
+- Arreglado: con el Navegador abierto, un clic en otra noticia pintaba el Navegador **dentro del marco de Noticias**. Al traer
+  delante una ventana que ya estaba abierta no se cambiaba la geometría activa; pasaba también de Contactos a Correo, Cámara u
+  Hoja. Ver `docs/PARCHE_433_NOTICIAS_IA.md`.
+
+<!-- SOMA_432_PANTALLA_NOTICIAS -->
+### 1920x1080 en Ajustes y las noticias se abren en el medio (432)
+- **Ajustes > Pantalla** ofrece **1920x1080** cuando la pantalla es mayor (en la de 2560x1440 del T480s son 3/4 y no salía:
+  solo 2132x1200, 1706x960 y 1280x720). Se guarda como las demás y se escala con suavizado. Con una pantalla de 1920x1080 es la
+  nativa.
+- **Noticias**: un clic en un titular abría `news.google.com/rss/articles/...` en el Navegador, y Google pedía aceptar cookies o
+  iniciar sesión y no dejaba pasar. Ahora se abre **la noticia en la web del medio**: si el enlace la lleva dentro (enlaces
+  antiguos) se usa al leer el canal; si no, se le pide a Google en un hilo aparte (pie: «Buscando la dirección de la noticia
+  en…») y se recuerdan las últimas 12. Lo que responde Google se lee en leesvc (ring 3) y el núcleo vuelve a validar la
+  dirección. Si Google no la da, se dice por qué y otro clic en el mismo titular lo busca en DuckDuckGo; nunca se abre Google.
+- Arreglado: los enlaces de Google Noticias de más de 320 caracteres se cortaban (ahora caben 768). Ver
+  `docs/PARCHE_432_PANTALLA_NOTICIAS.md`.
+
+<!-- SOMA_431_FORMATO -->
+### Procesador de textos (1): formato de letra completo (431)
+- Fuente (Liberation Sans, Serif y Mono), tamaño (lista, A+ y A−, Ctrl+Mayús+> y <), color de letra y resaltado con sus paletas,
+  el último color a un toque y «Otro color…» en #RRGGBB, superíndice y subíndice (Ctrl+Mayús+P / B), quitar el formato
+  (Ctrl+Espacio) y brocha para copiar el formato. Sin selección vale para lo que se escribe y sigue tras Intro; un párrafo vacío
+  lo recuerda.
+- La barra enseña lo que hay donde está el cursor (en blanco si lo elegido está mezclado) y, si no cabe, sigue en otra fila.
+- Cada carácter lleva un atributo de una tabla del documento; formato propio «SOMA-DOC 2» (el 1 se sigue leyendo).
+- ODT y DOCX lo guardan y lo leen: LibreOffice y python-docx entienden lo de SOMA y SOMA lo de ellos. También el PDF y el
+  Markdown (sup/sub). Orden `textos formato <n[-m]> serif 14pt color rojo resaltado amarillo negrita | sin`.
+- Pruebas: `tests/test_doc_431.c`, `tests/test_doc_fmt_431.py`, `tests/test_docgui_431.c`. Ver `docs/PARCHE_431_FORMATO.md`.
 <!-- SOMA_430_GITHUB -->
 ### Listo para GitHub: parches 387 a 429 (430)
 - README al día: el aviso de lo nuevo arriba y secciones nuevas **El Minero**, **Bloqueo, llavero y lo que un agente no puede
