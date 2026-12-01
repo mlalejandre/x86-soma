@@ -27,6 +27,9 @@
 #include "hwscan.h"
 #include "bootfb.h"
 #include "sysinfo.h"
+#include "acpi_s5.h"   /* SOMA_434_APAGADO */
+#include "acpi_mapa.h" /* SOMA_443_I219_RESCATE */
+#include "pci.h"
 #include "apic.h"
 #include "io.h"
 #include "fb.h"
@@ -67,17 +70,30 @@ uacpi_status uacpi_kernel_get_rsdp(uacpi_phys_addr *out)
 
 /* Memoria fisica del firmware (tablas, regiones de operacion SystemMemory) en identidad y con escritura. El primer GiB ya
  * esta en identidad. Por encima: la RAM normal (en el mapa del firmware) con cache, el resto (MMIO, ACPI NVS) sin cache. */
+static int mapa_avisos;                                  /* SOMA_443_I219_RESCATE: lo que no se pudo proyectar, en dmesg (unos pocos) */
+static void mapa_aviso(const char *que, uint64_t addr, uint64_t len)
+{
+    if (mapa_avisos >= 8) return;
+    mapa_avisos++;
+    kprint("ACPI: region 0x"); kprint_hex32((uint32_t)(addr >> 32)); kprint_hex32((uint32_t)addr); kprint(" ("); kprint_dec((uint32_t)len); kprint(" bytes) "); kprint(que); kprint("\n");
+}
 void *uacpi_kernel_map(uacpi_phys_addr addr, uacpi_size len)
 {
     if (!len) len = 1;
-    if (addr + len < addr || addr + len > (1ULL << 46)) return UACPI_MAP_FAILED;
+    int cl = acpi_mapa_clase(addr, len, 0x0000004000000000ULL, kheap_max_bytes());   /* SOMA_443_I219_RESCATE */
+    if (cl == ACPI_MAPA_AUSENTE) {                           /* fuera de lo que direcciona la CPU: un dispositivo ausente lee FF */
+        static uint8_t ausente[8192] __attribute__((aligned(4096))); static int lleno;
+        if (!lleno) { for (unsigned i = 0; i < sizeof ausente; i++) ausente[i] = 0xFF; lleno = 1; }
+        mapa_aviso("fuera de la memoria fisica: se lee como hardware ausente (FF)", addr, len);
+        return ausente + (addr & 0xFFFu);
+    }
+    if (cl == ACPI_MAPA_NO) { mapa_aviso("no se puede proyectar (choca con el monton del nucleo)", addr, len); return UACPI_MAP_FAILED; }
     uint64_t a = addr & ~0xFFFULL, e = (addr + len + 0xFFFULL) & ~0xFFFULL;
     for (uint64_t va = a; va < e; va += 4096) {
         if (va < 0x40000000ULL) continue;
-        if (va >= FB_VIRT_ADDR && va < FB_VIRT_ADDR + 0x4000000ULL) return UACPI_MAP_FAILED;
-        if (va >= 0x0000004000000000ULL && va < 0x0000008000000000ULL) return UACPI_MAP_FAILED;   /* ventana del montón */
+        if (va >= FB_VIRT_ADDR && va < FB_VIRT_ADDR + 0x4000000ULL) { mapa_aviso("no se puede proyectar (choca con la pantalla)", addr, len); return UACPI_MAP_FAILED; }
         uint64_t cur = vmm_virt_to_phys(va);
-        if (cur != 0 && cur != va) return UACPI_MAP_FAILED;                                       /* ocupada por otra cosa */
+        if (cur != 0 && cur != va) { mapa_aviso("no se puede proyectar (ocupada)", addr, len); return UACPI_MAP_FAILED; }   /* ocupada por otra cosa */
         uint64_t fl = VMM_FLAG_PRESENT | VMM_FLAG_WRITABLE | VMM_FLAG_NX;
         if (!pmm_range_is_ram(va, 4096)) fl |= (1ULL << 3) | (1ULL << 4);                        /* PWT | PCD */
         if (vmm_map_page(va, va, fl) != 0) return UACPI_MAP_FAILED;
@@ -352,15 +368,164 @@ const struct acpi_sys_info *acpi_sys_info(void)
     return &g_info;
 }
 
-/* Apagado S5: prepara (\_PTS, \_S5) con interrupciones abiertas y entra con ellas cerradas. Solo vuelve si fallo. */
+/* ---------------------------------------------------------------- SOMA_434_APAGADO: S5 sin el interprete
+ * En algunos sobremesa SOMA no se apagaba: el interprete no arrancaba con su DSDT (y entonces solo se probaban las salidas de
+ * los emuladores), o su S5 volvia sin apagar. Ahora, si uACPI no esta o falla, se apaga "a mano": FADT, \_S5 de la DSDT o de una
+ * SSDT, paso a modo ACPI por SMI_CMD si hace falta, WAK_STS limpio y SLP_TYP + SLP_EN en PM1a y PM1b (o en el SLEEP_CONTROL_REG
+ * de las placas hardware-reduced). */
+static uint32_t s5le32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+static const uint8_t *s5_tabla(uint64_t phys, uint32_t *len)
+{
+    if (!phys) return 0;
+    const uint8_t *h = uacpi_kernel_map(phys, 36);
+    if (!h) return 0;
+    uint32_t l = s5le32(h + 4);
+    if (l < 36 || l > (8u << 20)) return 0;
+    *len = l;
+    return uacpi_kernel_map(phys, l);
+}
+struct s5_todo { struct s5_fadt f; uint8_t ta, tb; int fadt_ok, s5_ok; const char *s5_de; };
+static void s5_busca(struct s5_todo *o)
+{
+    o->fadt_ok = o->s5_ok = 0; o->s5_de = "";
+    uint64_t rp = hw_find_rsdp();
+    const uint8_t *r = rp ? uacpi_kernel_map(rp, 36) : 0;
+    if (!r) return;
+    int x = r[15] >= 2 && (s5le32(r + 24) || s5le32(r + 28));
+    uint64_t sdt = x ? ((uint64_t)s5le32(r + 24) | (uint64_t)s5le32(r + 28) << 32) : s5le32(r + 16);
+    uint32_t sl; const uint8_t *s = s5_tabla(sdt, &sl);
+    if (!s) return;
+    uint32_t es = x ? 8u : 4u, n = (sl - 36) / es;
+    uint64_t ssdt[24]; int nss = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        const uint8_t *e = s + 36 + i * es;
+        uint64_t a = x ? ((uint64_t)s5le32(e) | (uint64_t)s5le32(e + 4) << 32) : s5le32(e);
+        uint32_t tl; const uint8_t *t = s5_tabla(a, &tl);
+        if (!t) continue;
+        if (t[0] == 'F' && t[1] == 'A' && t[2] == 'C' && t[3] == 'P' && !o->fadt_ok) o->fadt_ok = s5_fadt_parse(t, tl, &o->f) == 0;
+        else if (t[0] == 'S' && t[1] == 'S' && t[2] == 'D' && t[3] == 'T' && nss < 24) ssdt[nss++] = a;
+    }
+    if (!o->fadt_ok) return;
+    uint32_t dl; const uint8_t *d = s5_tabla(o->f.dsdt, &dl);
+    if (d && s5_aml_find(d + 36, dl - 36, &o->ta, &o->tb)) { o->s5_ok = 1; o->s5_de = "DSDT"; return; }
+    for (int i = 0; i < nss; i++) { uint32_t tl; const uint8_t *t = s5_tabla(ssdt[i], &tl); if (t && s5_aml_find(t + 36, tl - 36, &o->ta, &o->tb)) { o->s5_ok = 1; o->s5_de = "SSDT"; return; } }
+}
+static uint16_t s5_rd16(const struct s5_gas *g)
+{
+    if (!g->addr) return 0;
+    if (g->space == 1) return inw((uint16_t)g->addr);
+    volatile uint16_t *m = acpi_sys_map_mmio(g->addr, 2); return m ? *m : 0;
+}
+static void s5_wr16(const struct s5_gas *g, uint16_t v)
+{
+    if (!g->addr) return;
+    if (g->space == 1) { outw((uint16_t)g->addr, v); return; }
+    volatile uint16_t *m = acpi_sys_map_mmio(g->addr, 2); if (m) *m = v;
+}
+static void s5_wr8(const struct s5_gas *g, uint8_t v)
+{
+    if (!g->addr) return;
+    if (g->space == 1) { outb((uint16_t)g->addr, v); return; }
+    volatile uint8_t *m = acpi_sys_map_mmio(g->addr, 1); if (m) *m = v;
+}
+static void s5_espera(uint32_t ms) { uint64_t e = rdtsc_() + tpm() * ms; while (rdtsc_() < e) __asm__ volatile ("pause"); }
+/* Antes de apagar: sin PME en los dispositivos PCI (una tarjeta de red o un USB con "despertar" armado por la BIOS encendia el
+ * sobremesa otra vez al momento) y con su estado limpio. Se pierde el Wake-on-LAN, que SOMA no usa. */
+void acpi_s5_prepara(void)
+{
+    uint32_t n = 0;
+    for (uint32_t bus = 0; bus < 256; bus++)
+        for (uint8_t dev = 0; dev < 32; dev++)
+            for (uint8_t fn = 0; fn < 8; fn++) {
+                uint32_t id = pci_config_read32((uint8_t)bus, dev, fn, 0);
+                if ((id & 0xFFFF) == 0xFFFF) { if (fn == 0) break; continue; }
+                uint32_t hdr = pci_config_read32((uint8_t)bus, dev, fn, 0x0C);
+                uint32_t st = pci_config_read32((uint8_t)bus, dev, fn, 0x04) >> 16;
+                if (st & 0x10) {                                         /* lista de capacidades */
+                    uint8_t c = (uint8_t)(pci_config_read32((uint8_t)bus, dev, fn, 0x34) & 0xFC);
+                    for (int g = 0; c >= 0x40 && g < 48; g++) {
+                        uint32_t h = pci_config_read32((uint8_t)bus, dev, fn, c);
+                        if ((h & 0xFF) == 0x01) {                            /* gestion de energia: PMCSR en +4 */
+                            uint32_t pm = pci_config_read32((uint8_t)bus, dev, fn, (uint8_t)(c + 4));
+                            if (pm & 0x8100u) { pci_config_write32((uint8_t)bus, dev, fn, (uint8_t)(c + 4), (pm & ~0x0100u) | 0x8000u); n++; }
+                            break;
+                        }
+                        c = (uint8_t)((h >> 8) & 0xFC);
+                    }
+                }
+                if (fn == 0 && !(hdr & 0x00800000u)) break;              /* no es multifuncion */
+            }
+    if (n) { kprint("[POWEROFF] PME desactivado en "); kprint_dec(n); kprint(" dispositivos PCI\n"); }
+}
+int acpi_s5_directo(void)
+{
+    static struct s5_todo o;
+    s5_busca(&o);
+    if (!o.fadt_ok) { kprint("[POWEROFF] S5 directo: no hay FADT\n"); return -1; }
+    if (!o.s5_ok) { kprint("[POWEROFF] S5 directo: no hay \\_S5 en la DSDT ni en las SSDT; se prueba SLP_TYP 7 (Intel) y 5 (AMD)\n"); o.ta = o.tb = 7; }
+    uint64_t f = irq_off();
+    if (!o.f.hw_reduced && o.f.smi_cmd && o.f.acpi_enable && !(s5_rd16(&o.f.pm1a) & 1u)) {   /* a modo ACPI (SCI_EN) */
+        outb((uint16_t)o.f.smi_cmd, o.f.acpi_enable);
+        for (int i = 0; i < 300 && !(s5_rd16(&o.f.pm1a) & 1u); i++) s5_espera(10);
+    }
+    s5_wr16(&o.f.evta, 0x8000); s5_wr16(&o.f.evtb, 0x8000);            /* WAK_STS (escribir 1 lo limpia) */
+    for (int vez = 0; vez < (o.s5_ok ? 1 : 2); vez++) {
+        uint8_t ta = vez ? 5 : o.ta, tb = vez ? 5 : o.tb;
+        if (o.f.sleep_ctl.addr) s5_wr8(&o.f.sleep_ctl, s5_sleepctl_valor(ta));
+        if (o.f.pm1a.addr) {
+            uint16_t a = s5_rd16(&o.f.pm1a), b = s5_rd16(&o.f.pm1b);
+            s5_wr16(&o.f.pm1a, s5_pm1_valor(a, ta, 0)); s5_wr16(&o.f.pm1b, s5_pm1_valor(b, tb, 0));
+            s5_wr16(&o.f.pm1a, s5_pm1_valor(a, ta, 1)); s5_wr16(&o.f.pm1b, s5_pm1_valor(b, tb, 1));
+        }
+        s5_espera(1500);
+    }
+    irq_on(f);
+    return -2;
+}
+void acpi_s5_info(char *out, uint32_t cap)
+{
+    static struct s5_todo o; uint32_t p = 0;
+    static const char hx[] = "0123456789ABCDEF";
+#define S5P(s) do { const char *z_ = (s); while (*z_ && p + 1 < cap) out[p++] = *z_++; } while (0)
+#define S5H(v) do { uint64_t v_ = (v); char b_[17]; int k_ = 0; do { b_[k_++] = hx[v_ & 15]; v_ >>= 4; } while (v_ && k_ < 16); S5P("0x"); while (k_) { char c_[2] = { b_[--k_], 0 }; S5P(c_); } } while (0)
+    if (!cap) return;
+    s5_busca(&o);
+    S5P("  Apagado S5: ");
+    if (!o.fadt_ok) S5P("sin FADT");
+    else {
+        if (o.s5_ok) { S5P("\\_S5 en la "); S5P(o.s5_de); S5P(" (SLP_TYP "); char c[4] = { (char)('0' + o.ta), '/', (char)('0' + o.tb), 0 }; S5P(c); S5P(")"); }
+        else S5P("sin \\_S5");
+        S5P(" | PM1a "); S5H(o.f.pm1a.addr); S5P(o.f.pm1a.space ? " E/S" : " mem");
+        if (o.f.pm1b.addr) { S5P(" | PM1b "); S5H(o.f.pm1b.addr); }
+        if (o.f.smi_cmd) { S5P(" | SMI_CMD "); S5H(o.f.smi_cmd); S5P(" ACPI_ENABLE "); S5H(o.f.acpi_enable); }
+        if (o.f.hw_reduced) S5P(" | hardware-reduced");
+        if (o.f.sleep_ctl.addr) { S5P(" | SLEEP_CONTROL "); S5H(o.f.sleep_ctl.addr); }
+        S5P(" | modo ACPI: "); S5P((s5_rd16(&o.f.pm1a) & 1u) ? "si" : "no");
+    }
+    S5P("\n");
+    out[p] = 0;
+#undef S5P
+#undef S5H
+}
+
+/* Apagado S5: prepara (\_PTS, \_S5) con interrupciones abiertas y entra con ellas cerradas. Solo vuelve si fallo.
+ * SOMA_434_APAGADO: si el interprete no esta o su S5 no apaga, se intenta a mano (acpi_s5_directo). */
 int acpi_poweroff(void)
 {
-    if (!g_info.active) return -1;
-    if (uacpi_prepare_for_sleep_state(UACPI_SLEEP_STATE_S5) != UACPI_STATUS_OK) return -2;
-    uint64_t f = irq_off();
-    uacpi_status st = uacpi_enter_sleep_state(UACPI_SLEEP_STATE_S5);
-    irq_on(f);
-    return st == UACPI_STATUS_OK ? 0 : -3;
+    int r = -1;
+    if (g_info.active) {
+        if (uacpi_prepare_for_sleep_state(UACPI_SLEEP_STATE_S5) != UACPI_STATUS_OK) r = -2;
+        else {
+            uint64_t f = irq_off();
+            uacpi_status st = uacpi_enter_sleep_state(UACPI_SLEEP_STATE_S5);
+            if (st == UACPI_STATUS_OK) s5_espera(1500);              /* hay placas que tardan en cortar */
+            irq_on(f);
+            r = st == UACPI_STATUS_OK ? -4 : -3;                       /* si se llega aqui, no se ha apagado */
+        }
+        kprint("[POWEROFF] S5 del interprete sin apagar ("); kprint_dec((uint32_t)-r); kprint("): se intenta a mano\n");
+    }
+    int d = acpi_s5_directo();
+    return r == -1 ? (d == -1 ? -1 : -5) : r;
 }
 int acpi_reboot(void)
 {

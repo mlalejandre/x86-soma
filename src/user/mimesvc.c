@@ -99,7 +99,7 @@ static int hoja(const struct sbx_in *in, const uint8_t *data, struct sbx_out *ou
     return 0;
 }
 
-/* SOMA_368_DOCUMENTOS: lee un DOCX, ODT, Markdown o texto que llega de fuera y lo devuelve en "SOMA-DOC 1" */
+/* SOMA_368_DOCUMENTOS: lee un DOCX, ODT, Markdown o texto que llega de fuera y lo devuelve en "SOMA-DOC 4" (SOMA_440_PAGINA: con la pagina, el encabezado y el pie) */
 static int documento(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
 {
     struct dc_doc d; char err[192]; err[0] = 0;

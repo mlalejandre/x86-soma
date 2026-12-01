@@ -35,11 +35,17 @@ static int g_scroll, g_rscroll, g_hover = -1;
 static uint32_t g_ver = 1, g_visto; static uint64_t g_t_reloj;
 static char g_msg[200]; static uint32_t g_msg_col = C_DIM;
 static char g_url[NT_URL];
-static char g_f_lugar[64], g_f_rss[NT_URL];
+static char g_f_lugar[64], g_f_rss[NT_FURL];                   /* SOMA_432: NT_FURL */
+/* SOMA_432_NOTICIAS_ENLACE: si no se pudo averiguar la direccion en el medio, otro clic en el mismo titular lo busca en DuckDuckGo */
+static char g_fallo_tit[NT_TIT]; static uint64_t g_fallo_t; static int g_ab_i = -1;
+/* SOMA_433_NOTICIAS_IA: la pestana "Buscar con IA" (g_cat == NTC_BUSCA): el cuadro de lo que se quiere (g_foco == 3) */
+static char g_f_busca[400]; static volatile int g_ir_busca;
+#define C_IA 0x00A78BFA
 static struct nt_conf g_c;
 
 static int s_len(const char *s) { int n = 0; while (s && s[n]) n++; return n; }
 static void s_cpy(char *d, const char *s, int max) { int i = 0; while (s && s[i] && i + 1 < max) { d[i] = s[i]; i++; } d[i] = 0; }
+static int s_cmp(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return (unsigned char)*a - (unsigned char)*b; }   /* SOMA_361 */
 static void s_cat(char *d, const char *s, int max) { int i = s_len(d), j = 0; while (s && s[j] && i + 1 < max) d[i++] = s[j++]; d[i] = 0; }
 static void s_num(char *d, int max, int64_t v) { char t[24]; int n = 0; if (v < 0) v = 0; do { t[n++] = (char)('0' + v % 10); v /= 10; } while (v && n < 23); char r[24]; for (int i = 0; i < n; i++) r[i] = t[n - 1 - i]; r[n] = 0; s_cat(d, r, max); }
 static int g_wf = -1;
@@ -169,11 +175,26 @@ static void rm_pinta(int ox, int oy, int y0, int y1)
 /* ---------------------------------------------------------------- estado */
 static int primera_cat(void) { for (int i = 0; i < NTC_N; i++) if (g_c.cats & (1u << i)) return i; return NTC_PORTADA; }
 static void elige(int c) { g_cat = c; g_scroll = 0; g_rscroll = 0; g_hover = -1; g_msg[0] = 0; noticias_carga(c, 0); g_ver++; }
+static void lanza_busca(void)                                    /* SOMA_433_NOTICIAS_IA */
+{
+    int n = s_len(g_f_busca); while (n && g_f_busca[n - 1] == ' ') g_f_busca[--n] = 0;
+    if (!g_f_busca[0]) { s_cpy(g_msg, "Escribe qu\303\251 noticias quieres, por ejemplo: las \303\272ltimas noticias sobre Apple.", sizeof g_msg); g_msg_col = C_AMBAR; g_foco = 3; return; }
+    noticias_busca_pide(g_f_busca); g_foco = 0; g_scroll = 0; g_rscroll = 0; g_hover = -1; g_msg[0] = 0;
+}
+void noticias_gui_muestra_busca(void) { g_ir_busca = 1; g_ver++; }
+static void mira_ir_busca(void)
+{
+    if (!g_ir_busca) return;
+    g_ir_busca = 0;
+    noticias_busca_peticion(g_f_busca, sizeof g_f_busca);
+    g_cat = NTC_BUSCA; g_panel = 0; g_scroll = 0; g_rscroll = 0; g_hover = -1; g_msg[0] = 0; g_foco = 0; g_ajustes = 0; g_ver++;
+}
 void noticias_gui_init(void)
 {
     noticias_conf(&g_c);
     if (!g_ini) { g_ini = 1; s_cpy(g_f_lugar, g_c.lugar, sizeof g_f_lugar); }
-    if (g_cat < 0 || !(g_c.cats & (1u << g_cat))) elige(primera_cat());
+    mira_ir_busca();
+    if (g_cat < 0 || (g_cat != NTC_BUSCA && !(g_c.cats & (1u << g_cat)))) elige(primera_cat());
     else noticias_carga(g_cat, 0);
 }
 /* ---------------------------------------------------------------- SOMA_367_NOTICIAS_ORBE: miniaturas de los titulares que traen imagen.
@@ -232,6 +253,19 @@ uint32_t noticias_gui_version(void) { return g_ver + noticias_version() * 7u + g
 int noticias_gui_tick(void)
 {
     {   static uint64_t t_min; uint64_t t0 = timer_get_uptime_ms(); if (t0 - t_min > 700) { t_min = t0; minis_categoria(); } }   /* SOMA_367 */
+    if (g_ir_busca) { mira_ir_busca(); return 1; }                 /* SOMA_433: el agente o la orden piden noticias */
+    {   /* SOMA_432_NOTICIAS_ENLACE: ya se sabe la direccion de la noticia en el medio (3 = abrirla) */
+        char err[160]; int r = noticias_abre_listo(g_url, sizeof g_url, err, sizeof err);
+        if (r == 1) { g_msg[0] = 0; g_fallo_tit[0] = 0; g_ver++; return 3; }
+        if (r < 0) {
+            struct nt_item it;
+            g_fallo_tit[0] = 0; g_fallo_t = timer_get_uptime_ms();
+            if (g_ab_i >= 0 && noticias_item(g_cat, g_ab_i, &it)) s_cpy(g_fallo_tit, it.tit, sizeof g_fallo_tit);
+            s_cpy(g_msg, "No se pudo averiguar el enlace de la noticia en el medio (", sizeof g_msg); s_cat(g_msg, err, sizeof g_msg);
+            s_cat(g_msg, g_fallo_tit[0] ? "). Otro clic en el titular lo busca en DuckDuckGo." : ").", sizeof g_msg);
+            g_msg_col = C_AMBAR; g_ver++; return 1;
+        }
+    }
     uint32_t v = noticias_version(); uint64_t t = timer_get_uptime_ms();
     if (v != g_visto) { g_visto = v; g_ver++; return 1; }
     if (t - g_t_reloj > 30000u) { g_t_reloj = t; g_ver++; return 1; }   /* "hace 5 min" al dia */
@@ -240,7 +274,7 @@ int noticias_gui_tick(void)
 const char *noticias_gui_url(void) { return g_url; }
 
 /* ---------------------------------------------------------------- geometria */
-struct lay { int x, y, w, h, tab_y, body_y, body_h, lx, lw, rx, rw, ancho, bt_act, bt_aj, item_h; };
+struct lay { int x, y, w, h, tab_y, body_y, body_h, lx, lw, rx, rw, ancho, bt_act, bt_aj, item_h, bus_y, bus_bx; };
 static void lay(struct lay *L, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
 {
     L->x = (int)x; L->y = (int)y; L->w = (int)w; L->h = (int)h;
@@ -250,10 +284,15 @@ static void lay(struct lay *L, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
     if (L->ancho) { L->lx = L->x + 16; L->lw = (L->w - 44) * 54 / 100; L->rx = L->lx + L->lw + 12; L->rw = L->x + L->w - 16 - L->rx; }
     else { L->lx = L->x + 16; L->lw = L->w - 32; L->rx = L->lx; L->rw = L->lw; }
     L->bt_aj = L->x + L->w - 16 - 100; L->bt_act = L->bt_aj - 10 - 110;
+    L->bus_y = L->body_y; L->bus_bx = L->x + L->w - 16 - 110;
+    if (g_cat == NTC_BUSCA) { L->body_y += 44; L->body_h -= 44; }   /* SOMA_433: el cuadro de "Buscar con IA" encima */
 }
 static int tab_x(const struct lay *L, int i, int *w)        /* pestana de la categoria i (activa) */
 {
     int x = L->x + 16;
+    {   int tb = tw("Buscar con IA", 12, 1) + 28;                 /* SOMA_433_NOTICIAS_IA: la primera, siempre */
+        if (i == NTC_BUSCA) { *w = tb; return x; }
+        x += tb + 8; }
     for (int c = 0; c < NTC_N; c++) {
         if (!(g_c.cats & (1u << c))) continue;
         int tw_ = tw(nt_cat_nombre(c), 12, 1) + 28;
@@ -269,9 +308,22 @@ static void pinta_lista(const struct lay *L)
     struct nt_vista v; noticias_vista(g_cat, &v);
     int y0 = L->body_y, y1 = L->body_y + L->body_h;
     fb_fill_rrect_aa(L->lx, y0, L->lw, L->body_h, 12, 0xFF000000u | C_CARD2);
+    if (g_cat == NTC_BUSCA && v.estado == NTE_CARGANDO && !v.n) {   /* SOMA_433: que se esta haciendo */
+        uint32_t t = (uint32_t)(timer_get_uptime_ms() / 400) % 4; char s[200]; s_cpy(s, v.fase[0] ? v.fase : "Buscando\342\200\246", sizeof s);
+        tx(L->lx + 20, y0 + 20, 24, "Buscando noticias", 14, C_IA, 1); for (uint32_t k = 0; k < t; k++) tx(L->lx + 20 + tw("Buscando noticias", 14, 1) + 2 + (int)k * 6, y0 + 20, 24, ".", 14, C_IA, 1);
+        lineas(L->lx + 20, y0 + 50, 20, s, 12, 0, C_DIM, L->lw - 40, 3);
+        lineas(L->lx + 20, y0 + 120, 20, "La IA prepara varias b\303\272squedas (en espa\303\261ol y en ingl\303\251s), junta lo que encuentran sin repetidos y escribe un informe con las fuentes.", 12, 0, C_FAINT, L->lw - 40, 4);
+        return;
+    }
+    if (g_cat == NTC_BUSCA && v.estado == NTE_NADA && !v.n) {
+        tx(L->lx + 20, y0 + 20, 24, "Pide las noticias que quieras", 14, C_TXT, 1);
+        lineas(L->lx + 20, y0 + 52, 20, "Escribe arriba lo que quieres saber y pulsa Intro: \302\253las \303\272ltimas noticias sobre Apple\302\273, \302\253qu\303\251 se sabe hoy de la DANA\302\273, \302\253noticias de inteligencia artificial de este mes\302\273. La IA hace una b\303\272squeda a fondo de lo reciente y te escribe un informe con las fuentes.", 12, 0, C_DIM, L->lw - 40, 6);
+        lineas(L->lx + 20, y0 + 160, 20, "Tambi\303\251n se le puede pedir al orbe o en el terminal: noticias busca <lo que quieras>.", 12, 0, C_FAINT, L->lw - 40, 2);
+        return;
+    }
     if (v.estado == NTE_CARGANDO && !v.n) { tx(L->lx + 20, y0 + 20, 24, "Cargando titulares\342\200\246", 14, C_DIM, 0); return; }
     if (!v.n) {
-        tx(L->lx + 20, y0 + 20, 24, v.estado == NTE_ERROR ? "No se han podido cargar las noticias" : "Sin noticias todav\303\255a", 14, v.estado == NTE_ERROR ? C_ROJO : C_DIM, 1);
+        tx(L->lx + 20, y0 + 20, 24, v.estado == NTE_ERROR ? (g_cat == NTC_BUSCA ? "No se han encontrado noticias" : "No se han podido cargar las noticias") : "Sin noticias todav\303\255a", 14, v.estado == NTE_ERROR ? C_ROJO : C_DIM, 1);
         if (v.err[0]) lineas(L->lx + 20, y0 + 50, 20, v.err, 12, 0, C_DIM, L->lw - 40, 3);
         return;
     }
@@ -314,7 +366,7 @@ static void pinta_resumen(const struct lay *L)
     struct nt_vista v; noticias_vista(g_cat, &v);
     int x = L->rx, y0 = L->body_y, w = L->rw, h = L->body_h;
     fb_fill_rrect_aa(x, y0, w, h, 12, 0xFF000000u | C_CARD);
-    tx(x + 18, y0 + 12, 24, "Resumen con IA", 15, C_TXT, 1);
+    tx(x + 18, y0 + 12, 24, g_cat == NTC_BUSCA ? "Informe con IA" : "Resumen con IA", 15, C_TXT, 1);
     int bx = x + w - 16;
     int b1 = tw("Guardar en memoria", 12, 1) + 26; bx -= b1; boton(bx, y0 + 10, b1, "Guardar en memoria", v.res_estado == NTE_BIEN ? 0 : -1);
     int b2 = tw(v.res_estado == NTE_BIEN ? "Rehacer" : "Resumir", 12, 1) + 26; bx -= b2 + 8;
@@ -322,11 +374,16 @@ static void pinta_resumen(const struct lay *L)
     int cy = y0 + 52, ch = h - 60;
     fb_fill_rect((uint32_t)(x + 14), (uint32_t)(cy - 6), (uint32_t)(w - 28), 1, C_LINE);
     if (v.res_estado == NTE_CARGANDO) {
-        uint32_t t = (uint32_t)(timer_get_uptime_ms() / 400) % 4; char s[48]; s_cpy(s, "El modelo est\303\241 leyendo los titulares", sizeof s); for (uint32_t k = 0; k < t; k++) s_cat(s, ".", sizeof s);
+        uint32_t t = (uint32_t)(timer_get_uptime_ms() / 400) % 4; char s[64]; s_cpy(s, g_cat == NTC_BUSCA ? "La IA est\303\241 escribiendo el informe" : "El modelo est\303\241 leyendo los titulares", sizeof s); for (uint32_t k = 0; k < t; k++) s_cat(s, ".", sizeof s);
         tx(x + 18, cy + 4, 24, s, 13, C_DIM, 0);
         return;
     }
     if (v.res_estado == NTE_ERROR) { tx(x + 18, cy + 4, 24, "No se pudo resumir", 13, C_ROJO, 1); lineas(x + 18, cy + 30, 20, v.res_err, 12, 0, C_DIM, w - 36, 4); return; }
+    if (v.res_estado != NTE_BIEN && g_cat == NTC_BUSCA) {           /* SOMA_433 */
+        lineas(x + 18, cy + 4, 22, v.estado == NTE_CARGANDO ? "El informe llegar\303\241 cuando acaben las b\303\272squedas." : v.n ? "Pulsa Resumir para que la IA escriba el informe de estos titulares."
+                                   : "Aqu\303\255 saldr\303\241 el informe de la IA: lo m\303\241s importante y lo m\303\241s reciente, con cada dato citado [n] (el n\303\272mero del titular de la izquierda).", 13, 0, C_DIM, w - 36, 4);
+        return;
+    }
     if (v.res_estado != NTE_BIEN) {
         lineas(x + 18, cy + 4, 22, v.n ? "Pulsa Resumir: el modelo de lenguaje lee los titulares de esta categoria y escribe lo m\303\241s importante, citando cada medio."
                                      : "Cuando lleguen los titulares, podras pedir un resumen.", 13, 0, C_DIM, w - 36, 4);
@@ -387,6 +444,14 @@ void noticias_gui_render(uint32_t x, uint32_t y, uint32_t w, uint32_t h, int foc
     boton(L.bt_act, L.y + 14, 110, v.estado == NTE_CARGANDO ? "Cargando\342\200\246" : "Actualizar", v.estado == NTE_CARGANDO ? -1 : 0);
     boton(L.bt_aj, L.y + 14, 100, "Ajustes", 0);
     /* pestanas */
+    {   int wt; int xt = tab_x(&L, NTC_BUSCA, &wt); int on = g_cat == NTC_BUSCA && !(g_panel && !L.ancho);   /* SOMA_433_NOTICIAS_IA */
+        fb_fill_rrect_aa(xt, L.tab_y, wt, 32, 16, on ? 0xFF6D28D9u : 0xFF1E1638u);
+        fb_stroke_rrect_aa(xt, L.tab_y, wt, 32, 16, on ? 0xFF8B5CF6u : 0xFF4C3A86u);
+        tx(xt + 14, L.tab_y, 32, "Buscar con IA", 12, on ? 0x00FFFFFF : C_IA, 1); }
+    if (g_cat == NTC_BUSCA) {                                     /* el cuadro de lo que se busca */
+        campo(L.x + 16, L.bus_y, L.bus_bx - 10 - (L.x + 16), g_f_busca, g_foco == 3, "\302\277Qu\303\251 noticias quieres? Por ejemplo: las \303\272ltimas noticias sobre Apple");
+        boton(L.bus_bx, L.bus_y, 110, v.estado == NTE_CARGANDO ? "Buscando\342\200\246" : "Buscar", v.estado == NTE_CARGANDO ? -1 : 1);
+    }
     for (int c = 0; c < NTC_N; c++) {
         int wt; int xt = tab_x(&L, c, &wt); if (xt < 0) continue;
         if (xt + wt > L.x + L.w - 16 - (L.ancho ? 0 : 130)) break;
@@ -407,6 +472,11 @@ void noticias_gui_render(uint32_t x, uint32_t y, uint32_t w, uint32_t h, int foc
         if (v.guarda_estado == NTE_CARGANDO) { s_cpy(s, "Guardando en el cartucho de memoria Noticias\342\200\246", sizeof s); col = C_DIM; }
         else if (v.guarda_estado != NTE_NADA && v.guarda_msg[0] && !g_msg[0]) { s_cpy(s, v.guarda_msg, sizeof s); col = v.guarda_estado == NTE_BIEN ? C_VERDE : C_ROJO; }
         else if (g_msg[0]) s_cpy(s, g_msg, sizeof s);
+        else if (v.n && g_cat == NTC_BUSCA) {                         /* SOMA_433 */
+            struct nt_plan pl; noticias_busca_plan(&pl);
+            s_num(s, sizeof s, v.n); s_cat(s, " titulares de ", sizeof s); s_num(s, sizeof s, pl.n); s_cat(s, " b\303\272squedas sobre \302\253", sizeof s); s_cat(s, pl.tema, sizeof s);
+            s_cat(s, "\302\273 (\303\272ltimos ", sizeof s); s_num(s, sizeof s, pl.dias); s_cat(s, " d\303\255as)  \302\267  un clic abre la noticia", sizeof s);
+            if (v.err[0]) { s_cat(s, "  \302\267  ", sizeof s); s_cat(s, v.err, sizeof s); } }
         else if (v.n) { s_num(s, sizeof s, v.n); s_cat(s, " titulares de Google Noticias", sizeof s); if (v.err[0]) { s_cat(s, "  \302\267  ", sizeof s); s_cat(s, v.err, sizeof s); }
                         s_cat(s, "  \302\267  un clic abre la noticia en el Navegador", sizeof s); }
         if (!g_msg[0] && v.guarda_estado == NTE_NADA) col = C_FAINT;
@@ -427,7 +497,7 @@ static void anade_rss(void)
 {
     if (!(g_f_rss[0] == 'h' && g_f_rss[1] == 't' && g_f_rss[2] == 't' && g_f_rss[3] == 'p')) { s_cpy(g_msg, "La direcci\303\263n del canal empieza por http:// o https://", sizeof g_msg); g_msg_col = C_ROJO; return; }
     if (g_c.nextra >= NT_EXTRA) return;
-    s_cpy(g_c.extra[g_c.nextra], g_f_rss, NT_URL); g_c.nextra++;
+    s_cpy(g_c.extra[g_c.nextra], g_f_rss, NT_FURL); g_c.nextra++;
     noticias_pon_conf(&g_c); g_f_rss[0] = 0;
     s_cpy(g_msg, "Canal a\303\261adido: sale en Portada.", sizeof g_msg); g_msg_col = C_VERDE;
     if (g_cat == NTC_PORTADA) noticias_carga(NTC_PORTADA, 1);
@@ -442,7 +512,7 @@ static int click_ajustes(const struct lay *L, int mx, int my)
         if (mx >= cx && mx < cx + cw && my >= cy && my < cy + 32) {
             uint32_t m = g_c.cats ^ (1u << c); if (!m) return 1;     /* al menos una */
             g_c.cats = m; noticias_pon_conf(&g_c);
-            if (!(g_c.cats & (1u << g_cat))) elige(primera_cat());
+            if (g_cat != NTC_BUSCA && !(g_c.cats & (1u << g_cat))) elige(primera_cat());
             return 1;
         }
     }
@@ -453,7 +523,7 @@ static int click_ajustes(const struct lay *L, int mx, int my)
     for (int i = 0; i < g_c.nextra && i < 4; i++) {
         int ry = aj_y + 268 + i * 26;
         if (my >= ry && my < ry + 24 && mx >= aj_x + aj_w - 24 - 60) {
-            for (int k = i; k + 1 < g_c.nextra; k++) s_cpy(g_c.extra[k], g_c.extra[k + 1], NT_URL);
+            for (int k = i; k + 1 < g_c.nextra; k++) s_cpy(g_c.extra[k], g_c.extra[k + 1], NT_FURL);
             g_c.nextra--; noticias_pon_conf(&g_c); return 1;
         }
     }
@@ -475,9 +545,15 @@ int noticias_gui_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t 
     }
     if (my >= L.tab_y && my < L.tab_y + 32) {
         if (!L.ancho) { int wt = tw("Resumen IA", 12, 1) + 28; if (mx >= L.x + L.w - 16 - wt) { g_panel = 1; return 1; } }
-        for (int c = 0; c < NTC_N; c++) { int wt; int xt = tab_x(&L, c, &wt); if (xt >= 0 && mx >= xt && mx < xt + wt) { g_panel = 0; if (c != g_cat) elige(c); return 1; } }
+        for (int c = 0; c <= NTC_BUSCA; c++) { int wt; int xt = tab_x(&L, c, &wt); if (xt >= 0 && mx >= xt && mx < xt + wt) { g_panel = 0; if (c != g_cat) { elige(c); if (c == NTC_BUSCA && !g_f_busca[0]) g_foco = 3; } return 1; } }
         return 1;
     }
+    if (g_cat == NTC_BUSCA && my >= L.bus_y && my < L.bus_y + 30) {   /* SOMA_433_NOTICIAS_IA: el cuadro y Buscar */
+        if (mx >= L.bus_bx && mx < L.bus_bx + 110) { struct nt_vista v; noticias_vista(NTC_BUSCA, &v); if (v.estado != NTE_CARGANDO) lanza_busca(); }
+        else if (mx >= L.x + 16 && mx < L.bus_bx - 10) g_foco = 3;
+        return 1;
+    }
+    if (g_foco == 3) g_foco = 0;
     int en_res = L.ancho ? (mx >= L.rx) : g_panel;
     if (en_res && my >= L.body_y + 10 && my < L.body_y + 40) {    /* botones del resumen */
         struct nt_vista v; noticias_vista(g_cat, &v);
@@ -493,7 +569,29 @@ int noticias_gui_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t 
     }
     if (!en_res && mx >= L.lx && mx < L.lx + L.lw && my >= L.body_y && my < L.body_y + L.body_h) {
         int i = (my - L.body_y - 8 + g_scroll) / L.item_h;
-        struct nt_item it; if (i >= 0 && noticias_item(g_cat, i, &it) && it.url[0]) { s_cpy(g_url, it.url, sizeof g_url); return 3; }
+        struct nt_item it; if (i >= 0 && noticias_item(g_cat, i, &it) && it.url[0]) {
+            /* SOMA_432_NOTICIAS_ENLACE: la noticia en el medio, no en Google Noticias (que pide cookies o cuenta y no deja pasar) */
+            if (g_fallo_tit[0] && !s_cmp(g_fallo_tit, it.tit) && timer_get_uptime_ms() - g_fallo_t < 120000u) {
+                static const char HX[] = "0123456789ABCDEF";
+                char q[NT_TIT + NT_FTE + 2]; s_cpy(q, it.tit, sizeof q); if (it.fuente[0]) { s_cat(q, " ", sizeof q); s_cat(q, it.fuente, sizeof q); }
+                s_cpy(g_url, "https://lite.duckduckgo.com/lite/?q=", sizeof g_url);
+                int p = s_len(g_url);
+                for (int k = 0; q[k] && p + 4 < (int)sizeof g_url; k++) {
+                    unsigned char c = (unsigned char)q[k];
+                    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_') g_url[p++] = (char)c;
+                    else if (c == ' ') g_url[p++] = '+';
+                    else { g_url[p++] = '%'; g_url[p++] = HX[c >> 4]; g_url[p++] = HX[c & 15]; }
+                }
+                g_url[p] = 0; g_fallo_tit[0] = 0; g_msg[0] = 0;
+                return 3;
+            }
+            g_fallo_tit[0] = 0;
+            if (noticias_abre(it.url, g_url, sizeof g_url)) return 3;
+            g_ab_i = i;
+            s_cpy(g_msg, "Buscando la direcci\303\263n de la noticia en ", sizeof g_msg); s_cat(g_msg, it.fuente[0] ? it.fuente : "el medio", sizeof g_msg); s_cat(g_msg, "\342\200\246", sizeof g_msg);
+            g_msg_col = C_DIM;
+            return 1;
+        }
     }
     return 1;
 }
@@ -517,6 +615,14 @@ int noticias_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t 
 int noticias_gui_key(char c)
 {
     g_ver++;
+    if (!g_ajustes && g_cat == NTC_BUSCA) {                        /* SOMA_433_NOTICIAS_IA: lo que se escribe va al cuadro */
+        if (c == 27) { if (g_foco == 3) { g_foco = 0; return 1; } return 0; }
+        int n = s_len(g_f_busca);
+        if (c == '\n' || c == '\r') { struct nt_vista v; noticias_vista(NTC_BUSCA, &v); if (v.estado != NTE_CARGANDO) lanza_busca(); return 1; }
+        if (c == 8 || c == 127) { g_foco = 3; while (n > 0 && ((unsigned char)g_f_busca[n - 1] & 0xC0) == 0x80) n--; if (n > 0) n--; g_f_busca[n] = 0; return 1; }
+        if ((unsigned char)c >= 32 && n + 1 < (int)sizeof g_f_busca) { g_foco = 3; g_f_busca[n] = c; g_f_busca[n + 1] = 0; return 1; }
+        return 1;
+    }
     if (!g_ajustes) {
         if (c == 'r' || c == 'R') { noticias_carga(g_cat, 1); return 1; }
         return 0;

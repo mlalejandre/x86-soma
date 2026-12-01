@@ -131,7 +131,7 @@ TEMAS = {
     "contactos":  ("Contactos: libreta con fotos, vCard, cumpleanos y la IA", ["src/apps/contactos*", "src/agent/shell_contactos.c", "tests/*contactos*_357*"]),
     "hoja":       ("Hoja de calculo: motor, XLSX/ODS/CSV, ventana, graficos e IA", ["src/apps/hoja*", "src/agent/shell_hoja.c", "tests/*hoja*_35[89]*", "tests/*hoja*_360*"]),
     "textos":     ("Procesador de textos (DOCX, ODT, PDF, Markdown) y la oficina con IA", ["src/apps/doc.*", "src/apps/doc_*", "src/apps/oficina.*",
-                   "src/agent/shell_textos.c", "tests/*doc*_368*", "tests/*textos_368*", "tests/*oficina_369*"]),
+                   "src/agent/shell_textos.c", "tests/*doc*_368*", "tests/*textos_368*", "tests/*oficina_369*", "tests/*doc*_431*", "tests/*doc*_439*", "tests/*doc*_440*", "tests/*doc*_444*"]),
     "ssh":        ("cliente SSH: protocolo, terminal VT y la ventana", ["src/apps/ssh_*", "src/apps/vt_core.*", "src/net/ssh_proto.*", "src/core/ssh_abi.h",
                    "src/agent/shell_ssh.c", "tests/*ssh*_370*", "tests/test_vt_370.c"]),
     "vpn":        ("VPN WireGuard: tunel, perfiles y la ventana", ["src/apps/vpn_*", "src/net/vpn.*", "src/net/wg_core.*", "src/agent/shell_vpn.c", "tests/*vpn*_371*", "tests/wg_cli_371.c"]),

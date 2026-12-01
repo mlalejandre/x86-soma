@@ -63,6 +63,19 @@ static int cmd_noticias(const char *args, char *out_buf, uint32_t max_out)
     if ((!args || !*args) && gui_is_running()) gui_open_noticias();
     return noticias_cmd(args, out_buf, max_out);
 }
+/* SOMA_438_WIKIPEDIA: "wiki" - la Wikipedia sin conexion (y que la IA la use) */
+#include "wiki.h"
+static int cmd_wiki(const char *args, char *out_buf, uint32_t max_out) { return wiki_cmd(args, out_buf, max_out); }
+/* SOMA_436_EJECUTAR: "archivos [carpeta]" abre Archivos en esa carpeta (por defecto /usuario) */
+void gui_open_file_manager(const char *folder);
+static int cmd_archivos(const char *args, char *out_buf, uint32_t max_out)
+{
+    (void)max_out; if (out_buf) out_buf[0] = 0;
+    while (args && *args == ' ') args++;
+    if (!gui_is_running()) { kprint("archivos: hace falta el escritorio (vsoma)\n"); return 1; }
+    gui_open_file_manager(args && *args ? args : "/usuario");
+    return 1;
+}
 
 /* SOMA_331_DISCOS: "discos" - gestor de discos (sin argumentos abre la aplicacion y da la lista) */
 void gui_open_discos(void);
@@ -759,6 +772,7 @@ static int cmd_acpi(const char *args, char *out_buf, uint32_t max_out)
     kprint("ACPI: "); kprint(a->active ? "interprete uACPI activo" : a->why);
     if (!a->active && a->status) { kprint(" ("); kprint(a->status); kprint(")"); }
     kprint("\n");
+    {   char s5[400]; acpi_s5_info(s5, sizeof s5); kprint(s5); }          /* SOMA_434_APAGADO: con que se apagaria */
     if (!a->active) return 1;
     kprint("  arranque "); kprint_dec(a->init_ms); kprint(" ms | avisos "); kprint_dec(a->warnings); kprint(", errores "); kprint_dec(a->errors); kprint("\n");
     kprint("  EC: ");

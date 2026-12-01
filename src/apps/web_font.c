@@ -73,7 +73,7 @@ static int wf_serif_ready(void)
     }
     return wf_serif_state == 1;
 }
-static inline int wf_web_serif(int fl) { return (fl & WF_SERIF) && (fl & WF_WEB) && g_wf182_on && !(fl & WF_MONO) && wf_serif_ready(); }
+static inline int wf_web_serif(int fl) { return (fl & WF_SERIF) && (((fl & WF_WEB) && g_wf182_on) || (fl & WF_LIB)) && !(fl & WF_MONO) && wf_serif_ready(); }   /* SOMA_431_FORMATO: con WF_LIB (los documentos), tambien sin el ajuste web */
 /* SOMA_348_FUENTES_WEB: caras de @font-face. Se guardan para toda la sesion del navegador (la misma URL en otra pagina no se vuelve a
  * descargar); como mucho WF_MAXWEB caras y WF_WEB_BYTES en total. Los datos (sfnt) son de la cara: no se liberan mientras exista. */
 #define WF_WEB_BYTES (48u << 20)

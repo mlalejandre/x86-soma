@@ -1,0 +1,49 @@
+{
+ "manifiesto": 1,
+ "origen": "wikipedia (parche 369: la Wikipedia en español sin conexión, con imágenes, también para la IA)",
+ "ordenes": [
+  {
+   "id": "wiki_abrir",
+   "orden": "wiki",
+   "peligrosa": false,
+   "frases": [
+    "(abre|ábreme|abreme|lanza|inicia) la wikipedia",
+    "(abre|enséñame|muestra) la wikipedia (sin conexión|offline|descargada)",
+    "(descarga|descárgame|actualiza) la wikipedia",
+    "(quiero|necesito) la wikipedia sin conexión",
+    "(pon|saca) la wikipedia",
+    "wikipedia sin conexión"
+   ],
+   "pruebas": [
+    ["abre la wikipedia", "wiki"],
+    ["actualiza la wikipedia", "wiki"],
+    ["quiero la wikipedia sin conexión", "wiki"],
+    ["descarga la wikipedia", "wiki"],
+    ["enséñame la wikipedia offline", "wiki"],
+    ["pon la wikipedia", "wiki"]
+   ]
+  },
+  {
+   "id": "wiki_pregunta",
+   "orden": "wiki pregunta {T}",
+   "peligrosa": false,
+   "frases": [
+    "(busca|mira|consulta) en la wikipedia {T}",
+    "según la wikipedia[,] {T}",
+    "(qué|que) dice la wikipedia (de|sobre) {T}",
+    "(pregúntale|preguntale) a la wikipedia {T}",
+    "{T} en la wikipedia (offline|sin conexión)",
+    "wiki pregunta {T}"
+   ],
+   "valores_propios": {
+    "T": [ "quién fue Cervantes", "cuántos habitantes tiene Madrid", "la teoría de la relatividad", "el río Ebro", "qué es la fotosíntesis", "la Guerra Civil española" ]
+   },
+   "pruebas": [
+    ["busca en la wikipedia quién fue Cervantes", "wiki pregunta quién fue Cervantes"],
+    ["qué dice la wikipedia sobre el río Ebro", "wiki pregunta el río Ebro"],
+    ["consulta en la wikipedia qué es la fotosíntesis", "wiki pregunta qué es la fotosíntesis"],
+    ["según la wikipedia, cuántos habitantes tiene Madrid", "wiki pregunta cuántos habitantes tiene Madrid"]
+   ]
+  }
+ ]
+}

@@ -30,4 +30,5 @@
 #define xhci_msc_sync_n       xhci2_msc_sync_n
 #define xhci_msc_primario     xhci2_msc_primario
 #define xhci_msc_pon_primario xhci2_msc_pon_primario
+#define xhci_apagar           xhci2_apagar           /* SOMA_434_APAGADO */
 #include "../x86_64/xhci.c"

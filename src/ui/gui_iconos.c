@@ -9,6 +9,10 @@
 /* antes: 25 */     /* SOMA_272_AGENDA: +1 (la agenda va al final para no mover las posiciones guardadas); SOMA_295_CORREO: +1 (el correo, tambien al final) */
 #undef  HER_DOCK_ITEM_COUNT
 #define HER_DOCK_ITEM_COUNT 32     /* SOMA_415_MINERO: +1, El Minero (al final) */
+#undef  HER_DOCK_ITEM_COUNT
+#define HER_DOCK_ITEM_COUNT 33     /* SOMA_437_RED: +1, la red local (al final) */
+#undef  HER_DOCK_ITEM_COUNT
+#define HER_DOCK_ITEM_COUNT 34     /* SOMA_438_WIKIPEDIA: +1, la Wikipedia (al final) */
 #define HER_ICON_ANIM_MAX   256u
 #define HER_ICON_BOX_SIZE   44
 
@@ -52,6 +56,8 @@ static const struct her_dock_item her_dock_items[HER_DOCK_ITEM_COUNT] = {
     { ICON_CALCULADORA, 0x00FACC15, "CALCULADORA", APP_CALCULADORA }, /* SOMA_373_MATEMATICO: la calculadora (al final) */
     { ICON_PRIMEROS, 0x0038BDF8,  "ASISTENTE", APP_PRIMEROS },      /* SOMA_406_ASISTENTE: vuelve a abrir los primeros pasos (al final) */
     { ICON_MINERO,   0x00FB923C,  "MINERO",  APP_MINERO },          /* SOMA_415_MINERO: un pico sobre un disco (al final) */
+    { ICON_RED,      0x0038BDF8,  "RED",     APP_RED },             /* SOMA_437_RED: mapa de la red local (al final) */
+    { ICON_WIKI,     0x00E5E7EB,  "WIKI",    APP_WIKI },            /* SOMA_438_WIKIPEDIA: la Wikipedia sin conexion (al final) */
 };
 
 /* La aparicion se escalona ligeramente para que los iconos escapen uno tras
@@ -127,10 +133,14 @@ static void her_place_window_corner(uint32_t cur_w, uint32_t cur_h, int corner)
 static const uint8_t her_group_col[HER_DOCK_ITEM_COUNT] = {
     0,1,4,2,3,2,0,2,1,3,0,3,2,1,3,4,4,1,4,0,2,1,4,0,3,3,4,1,2,0,1   /* SOMA_406_ASISTENTE: con el sistema (columna 1, fila 6); SOMA_373_MATEMATICO: con los asistentes (columna 0, fila 5); SOMA_372_MEGADRIVE: columna 2, fila 5; SOMA_371_VPN: con el sistema (columna 1, fila 5); SOMA_370_SSH: en la columna de la red (fila 5); SOMA_368_DOCUMENTOS: bajo la hoja de calculo (fila 5); SOMA_359_HOJA_VENTANA: en el unico hueco libre (columna 3, abajo); SOMA_357_CONTACTOS: con los asistentes, bajo el calendario; SOMA_295_CORREO: el correo, con el trabajo; SOMA_331_DISCOS: discos, con el sistema; SOMA_337_NOTICIAS: con la red */
     ,2   /* SOMA_415_MINERO: con el trabajo (columna 2, fila 6) */
+    ,4   /* SOMA_437_RED: con la red (columna 4, fila 6) */
+    ,0   /* SOMA_438_WIKIPEDIA: con los asistentes (columna 0, fila 6) */
 };
 static const uint8_t her_group_row[HER_DOCK_ITEM_COUNT] = {
     0,0,2,0,0,1,2,2,1,1,1,2,3,2,3,1,0,3,3,3,4,4,4,4,4,5,5,5,5,5,6   /* SOMA_406_ASISTENTE: fila 6 */
     ,6   /* SOMA_415_MINERO */
+    ,6   /* SOMA_437_RED */
+    ,6   /* SOMA_438_WIKIPEDIA */
 };
 /* SOMA_208_ESCRITORIO: disposicion del usuario. Cada icono guarda su posicion en milesimas de pantalla (+1; 0 = la del grupo) para
  * que sirva a cualquier resolucion. Se guarda en /etc/escritorio.conf. */
@@ -438,6 +448,16 @@ static void her_icon_dist(int icon, int32_t X, int32_t Y, int32_t *dm, int32_t *
         IC_M(ic_seg(X, Y, 12, 14, 52, 14, 20)); IC_M(ic_seg(X, Y, 52, 14, 52, 50, 20)); IC_M(ic_seg(X, Y, 52, 50, 12, 50, 20)); IC_M(ic_seg(X, Y, 12, 50, 12, 14, 20));
         IC_A(ic_circ(X, Y, 26, 27, 5)); IC_A(ic_seg(X, Y, 19, 42, 33, 42, 24));
         IC_M(ic_seg(X, Y, 38, 26, 46, 26, 14)); IC_M(ic_seg(X, Y, 38, 33, 46, 33, 14)); IC_M(ic_seg(X, Y, 38, 40, 44, 40, 14));
+        break;
+    case ICON_WIKI:                                      /* SOMA_438_WIKIPEDIA: un globo terraqueo (la esfera de piezas) */
+        IC_M(ic_circ(X, Y, 32, 32, 20)); IC_M(ic_seg(X, Y, 12, 32, 52, 32, 18)); IC_M(ic_seg(X, Y, 32, 12, 32, 52, 18));
+        IC_M(ic_seg(X, Y, 16, 22, 48, 22, 16)); IC_M(ic_seg(X, Y, 16, 42, 48, 42, 16));
+        IC_A(ic_circ(X, Y, 32, 32, 8));
+        break;
+    case ICON_RED:                                       /* SOMA_437_RED: un nodo central unido a cuatro equipos */
+        IC_M(ic_seg(X, Y, 32, 32, 14, 16, 22)); IC_M(ic_seg(X, Y, 32, 32, 50, 16, 22)); IC_M(ic_seg(X, Y, 32, 32, 14, 48, 22)); IC_M(ic_seg(X, Y, 32, 32, 50, 48, 22));
+        IC_M(ic_circ(X, Y, 14, 16, 5)); IC_M(ic_circ(X, Y, 50, 16, 5)); IC_M(ic_circ(X, Y, 14, 48, 5)); IC_M(ic_circ(X, Y, 50, 48, 5));
+        IC_A(ic_circ(X, Y, 32, 32, 8));
         break;
     case ICON_HOJA:                                      /* SOMA_359_HOJA_VENTANA: hoja con la fila de titulos y la rejilla */
         IC_M(ic_seg(X, Y, 12, 14, 52, 14, 20)); IC_M(ic_seg(X, Y, 52, 14, 52, 50, 20)); IC_M(ic_seg(X, Y, 52, 50, 12, 50, 20)); IC_M(ic_seg(X, Y, 12, 50, 12, 14, 20));

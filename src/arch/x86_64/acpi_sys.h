@@ -14,7 +14,10 @@ struct acpi_sys_info {
 };
 int acpi_sys_init(void);                          /* 0 = interprete en marcha */
 const struct acpi_sys_info *acpi_sys_info(void);
-int acpi_poweroff(void);                          /* solo vuelve si fallo (<0) */
+int acpi_poweroff(void);                          /* solo vuelve si fallo (<0); -1 = sin ACPI de ningun tipo */
+int acpi_s5_directo(void);                        /* SOMA_434_APAGADO: S5 sin el interprete (FADT + \_S5); solo vuelve si fallo */
+void acpi_s5_prepara(void);                       /* SOMA_434_APAGADO: sin PME en los PCI (no se vuelve a encender) */
+void acpi_s5_info(char *out, uint32_t cap);       /* SOMA_434_APAGADO: lo que se usaria para apagar (orden acpi) */
 int acpi_reboot(void);
 int acpi_for_each_device(void (*cb)(const char *path, const char *hid, uint32_t sta, void *u), void *u);
 /* SOMA_165_T480S: energia. Valores 0xFFFFFFFF = desconocido. Capacidades en mWh (o mAh si unit_ma). */

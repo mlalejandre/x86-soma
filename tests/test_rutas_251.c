@@ -40,6 +40,21 @@ int main(void)
     CK(!ar_direct_ok("lee /workspace/nota.txt"), "ruta: herramientas");
     CK(!ar_direct_ok("¿quién es el presidente actual de Francia?"), "actual: herramientas");
     CK(!ar_direct_ok("abre el navegador"), "abrir: herramientas");
+    /* SOMA_437_RED */
+    CK(ar_red("¿Qué dispositivos hay en mi red?") == AR_RE_ESCANEA, "red: que dispositivos");
+    CK(ar_red("escanea mi red") == AR_RE_ESCANEA, "red: escanea");
+    CK(ar_red("¿quién está conectado a mi wifi?") == AR_RE_ESCANEA, "red: quien wifi");
+    CK(ar_red("abre el mapa de la red") == AR_RE_ABRE, "red: mapa");
+    CK(ar_red("red local") == AR_RE_ABRE, "red: red local");
+    CK(!ar_red("explícame qué es una red neuronal"), "red: neuronal no");
+    CK(!ar_red("cuántos seguidores tengo en redes sociales"), "red: redes sociales no");
+    CK(!ar_red("¿cuánta RAM libre hay?"), "red: ram no");
+    /* SOMA_438_WIKIPEDIA */
+    CK(ar_wiki("abre la Wikipedia") == AR_WI_ABRE, "wiki: abre");
+    CK(ar_wiki("actualiza la wikipedia") == AR_WI_ABRE, "wiki: actualiza");
+    CK(ar_wiki("busca en la Wikipedia quién fue Cervantes") == AR_WI_PREGUNTA, "wiki: busca en");
+    CK(ar_wiki("según la Wikipedia, ¿cuántos habitantes tiene Madrid?") == AR_WI_PREGUNTA, "wiki: segun");
+    CK(!ar_wiki("¿cuánta RAM libre hay?"), "wiki: ram no");
     printf("rutas 251: %d/%d correctas\n", n - f, n);
     return f ? 1 : 0;
 }

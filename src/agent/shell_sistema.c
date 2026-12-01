@@ -607,6 +607,16 @@ static int cmd_dhcp(const char *args, char *out_buf, uint32_t max_out)
 #endif
 static int cmd_red(const char *args, char *out_buf, uint32_t max_out)
 {
+    {   /* SOMA_437_RED: los equipos de la red local (red escanea | red equipos | red mapa | red nombre <n> <nombre>) */
+        extern int red_cmd(const char *a, char *o, uint32_t cap);
+        const char *a = args; while (a && *a == ' ') a++;
+        if (a && (shell_starts_with(a, "escanea") || shell_starts_with(a, "equipos") || shell_starts_with(a, "lista") ||
+                  shell_starts_with(a, "mapa") || shell_starts_with(a, "nombre"))) {
+            if (a[0] == 'm') return red_cmd("", out_buf, max_out);
+            if (a[0] == 'e' && a[1] == 'q') return red_cmd("lista", out_buf, max_out);
+            return red_cmd(a, out_buf, max_out);
+        }
+    }
     (void)args; (void)max_out;
     if (out_buf) out_buf[0] = 0;
     const struct netif_ops *act = netif_active();
@@ -622,7 +632,7 @@ static int cmd_red(const char *args, char *out_buf, uint32_t max_out)
     e1000e_info();
     { extern void usbnet_info(void) __attribute__((weak)); if (usbnet_info) usbnet_info(); }
 #endif
-    kprint("uso: red | netif (interfaces) | netif usar <nombre> | dhcp | ping <ip>\n");
+    kprint("uso: red | red escanea (equipos de la red local) | red equipos | red mapa | netif (interfaces) | netif usar <nombre> | dhcp | ping <ip>\n");
     return 1;
 }
 

@@ -183,6 +183,41 @@ static void arp_send(uint16_t op, const uint8_t *eth_dst, const uint8_t *target_
     virtio_net_send(f, sizeof(f));
 }
 
+/* SOMA_437_RED: barrido ARP de la red local (aplicacion Red). Las respuestas se apuntan APARTE (no tocan la cache ni sus reglas
+ * del 191) y solo las de una IP a la que hemos preguntado en este barrido, dirigidas a nosotros. */
+static struct { uint8_t pedido, visto; uint8_t mac[6]; } rb_tab[256];
+static uint8_t rb_red[3];
+static volatile int rb_on;
+void arp_barrido_empieza(const uint8_t red24[3])
+{
+    net_lock();
+    memset(rb_tab, 0, sizeof rb_tab); memcpy(rb_red, red24, 3); rb_on = 1;
+    net_unlock();
+}
+void arp_barrido_pide(uint8_t ultimo)
+{
+    static const uint8_t broadcast[6] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF }, zero_mac[6] = { 0, 0, 0, 0, 0, 0 };
+    uint8_t ip[4] = { rb_red[0], rb_red[1], rb_red[2], ultimo };
+    net_lock();
+    rb_tab[ultimo].pedido = 1;
+    arp_send(ARP_OP_REQUEST, broadcast, zero_mac, ip);
+    net_unlock();
+}
+int arp_barrido_visto(uint8_t ultimo, uint8_t mac[6])
+{
+    net_lock();
+    int v = rb_tab[ultimo].visto; if (v) memcpy(mac, rb_tab[ultimo].mac, 6);
+    net_unlock();
+    return v;
+}
+void arp_barrido_acaba(void) { rb_on = 0; }
+static void arp_barrido_input(uint16_t op, const uint8_t *sha, const uint8_t *spa, const uint8_t *tpa)
+{
+    if (!rb_on || op != ARP_OP_REPLY || memcmp(tpa, net_ip, 4) != 0 || memcmp(spa, rb_red, 3) != 0) return;
+    if (!rb_tab[spa[3]].pedido || rb_tab[spa[3]].visto) return;
+    memcpy(rb_tab[spa[3]].mac, sha, 6); rb_tab[spa[3]].visto = 1;
+}
+
 /* SOMA_191: decide si una trama ARP puede tocar la cache (ver el comentario de arp_wait/arp_chal). */
 static void arp_input(uint16_t op, const uint8_t *sha, const uint8_t *spa, const uint8_t *tpa)
 {
@@ -190,6 +225,7 @@ static void arp_input(uint16_t op, const uint8_t *sha, const uint8_t *spa, const
     arp_chal_settle();
     if (memcmp(spa, zero_ip, 4) == 0 || memcmp(spa, net_ip, 4) == 0) return;            /* sondas, o alguien que dice tener NUESTRA IP */
     if ((sha[0] & 1) || memcmp(sha, zero_mac, 6) == 0) return;                          /* MAC de origen de difusion/grupo o nula */
+    arp_barrido_input(op, sha, spa, tpa);                                               /* SOMA_437_RED */
     struct arp_entry *e = arp_find(spa);
     if (e) {
         if (memcmp(e->mac, sha, 6) == 0) {

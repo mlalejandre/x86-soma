@@ -1307,7 +1307,7 @@ static int fm_item_at(const struct fl *L, int32_t mx, int32_t my) {
 }
 
 /* ---- menu contextual ---- */
-enum { FMI_OPEN = 1, FMI_CUT, FMI_COPY, FMI_PASTE, FMI_REN, FMI_DEL, FMI_NFOL, FMI_NFIL, FMI_ORG, FMI_REF, FMI_VIEW, FMI_PATH };
+enum { FMI_OPEN = 1, FMI_CUT, FMI_COPY, FMI_PASTE, FMI_REN, FMI_DEL, FMI_NFOL, FMI_NFIL, FMI_ORG, FMI_REF, FMI_VIEW, FMI_PATH, FMI_CODE, FMI_NOTE };
 struct fm_mi { const char *label; const char *key; int id; };
 static const struct fm_mi fm_menu_item[] = {
     { "Abrir", "Intro", FMI_OPEN }, { 0, 0, 0 },
@@ -1316,6 +1316,15 @@ static const struct fm_mi fm_menu_item[] = {
     { "Copiar ruta", 0, FMI_PATH }, { 0, 0, 0 },
     { "Nueva carpeta", "F", FMI_NFOL }, { "Nuevo archivo", "N", FMI_NFIL },
 };
+/* SOMA_436_EJECUTAR: Python, C y JavaScript se ejecutan (Intro o doble clic); el editor de codigo y el Bloc de notas, aqui */
+static const struct fm_mi fm_menu_prog[] = {
+    { "Ejecutar", "Intro", FMI_OPEN }, { "Abrir con el editor de c\303\263digo", 0, FMI_CODE }, { "Abrir con el Bloc de notas", 0, FMI_NOTE }, { 0, 0, 0 },
+    { "Cortar", "Ctrl+X", FMI_CUT }, { "Copiar", "Ctrl+C", FMI_COPY }, { "Pegar", "Ctrl+V", FMI_PASTE }, { 0, 0, 0 },
+    { "Renombrar", "E", FMI_REN }, { "Eliminar", "Supr", FMI_DEL }, { 0, 0, 0 },
+    { "Copiar ruta", 0, FMI_PATH }, { 0, 0, 0 },
+    { "Nueva carpeta", "F", FMI_NFOL }, { "Nuevo archivo", "N", FMI_NFIL },
+};
+static int fm_es_prog(const struct fm_item *it);
 static const struct fm_mi fm_menu_bg[] = {
     { "Nueva carpeta", "F", FMI_NFOL }, { "Nuevo archivo", "N", FMI_NFIL }, { 0, 0, 0 },
     { "Pegar", "Ctrl+V", FMI_PASTE }, { 0, 0, 0 },
@@ -1326,6 +1335,7 @@ static const struct fm_mi fm_menu_bg[] = {
 #define FM_CTX_IH 26
 #define FM_CTX_SH 9
 static const struct fm_mi *fm_menu(int *n) {
+    if (fm_ctx_kind == 0 && fm_es_prog(fm_sel_item())) { *n = (int)(sizeof(fm_menu_prog) / sizeof(fm_menu_prog[0])); return fm_menu_prog; }   /* SOMA_436_EJECUTAR */
     if (fm_ctx_kind == 0) { *n = (int)(sizeof(fm_menu_item) / sizeof(fm_menu_item[0])); return fm_menu_item; }
     *n = (int)(sizeof(fm_menu_bg) / sizeof(fm_menu_bg[0])); return fm_menu_bg;
 }
@@ -1336,7 +1346,7 @@ extern int clip_set_text(const char *s, uint32_t n) __attribute__((weak));
 static int fm_menu_enabled(int id) {
     struct fm_item *it = fm_sel_item();
     switch (id) {
-    case FMI_OPEN: case FMI_PATH: return it != 0;
+    case FMI_OPEN: case FMI_PATH: case FMI_CODE: case FMI_NOTE: return it != 0;
     case FMI_CUT: case FMI_COPY: case FMI_REN: case FMI_DEL: return it && it->store != ST_VIRT;
     case FMI_PASTE: return fm_real() && clip_kind && clip_kind() != 0;
     case FMI_NFOL: case FMI_NFIL: case FMI_ORG: return fm_real();
@@ -1822,7 +1832,35 @@ static int fm_stage(const struct fm_item *it, char *out, uint32_t max) {
 extern void gui_open_imgview(const char *path) __attribute__((weak));
 #define FM_ACT_EXT 5     /* la GUI ya ha abierto otra ventana: que repinte todo en vez de dibujar el explorador encima */
 
+/* ---- SOMA_436_EJECUTAR: los programas en Python, C y JavaScript se ejecutan con doble clic (o Intro): se abren en el editor de
+ * codigo y corren alli, con su salida en el panel Salida (y lo que pidan por teclado, tambien alli). Con el boton derecho: abrirlos
+ * en el editor de codigo o en el Bloc de notas sin ejecutarlos. */
+int coder_app_run_path(const char *path);
+void gui_open_coder_file(const char *path);
+static int fm_es_prog(const struct fm_item *it)
+{
+    return it && !it->is_dir && it->store != ST_VIRT && (fm_has_ext(it->name, "py") || fm_has_ext(it->name, "c") || fm_has_ext(it->name, "js"));
+}
+static int fm_stage(const struct fm_item *it, char *out, uint32_t max);
+static int fm_abre_con(struct fm_item *it, int codigo)
+{
+    char p[FM_PATH];
+    if (it->is_dir || fm_stage(it, p, sizeof(p)) < 0) return 0;
+    if (codigo) gui_open_coder_file(p); else gui_open_notepad(p);
+    return FM_ACT_EXT;
+}
+static int fm_ejecuta(struct fm_item *it)
+{
+    char p[FM_PATH];
+    if (fm_stage(it, p, sizeof(p)) < 0) return 0;
+    gui_open_coder_file(p);
+    int r = coder_app_run_path(p);
+    if (r == -1) fm_say("Ya hay un programa en marcha: paralo en el editor de codigo (Esc o Parar) y vuelve a probar");
+    else if (r < 0) fm_say("No se puede ejecutar ahora: el Terminal tiene una orden en marcha");
+    return FM_ACT_EXT;
+}
 static int fm_open_item(struct fm_item *it, char *out_path, uint32_t max_out) {
+    if (fm_es_prog(it)) return fm_ejecuta(it);                       /* SOMA_436_EJECUTAR */
     if (it->is_dir) {
         if (it->store == ST_VIRT) fm_goto(FV_CAT, 0, it->cat);
         else fm_goto(it->store == ST_BIG ? FV_BIG : FV_RAM, it->full_path, 0);
@@ -1854,8 +1892,8 @@ static int fm_open_item(struct fm_item *it, char *out_path, uint32_t max_out) {
     switch (it->cat) {
     case FC_AUD:
     case FC_VID:
-        if (it->store != ST_BIG) { fm_say("El reproductor solo abre audio/video del almacen BIGFS"); return 0; }
-        if (!fm_has_ext(it->name, "avi") && !fm_has_ext(it->name, "wav")) { fm_say("El reproductor solo admite AVI (MJPG+PCM) y WAV"); return 0; }
+        /* SOMA_435_MEDIA: tambien desde /usuario (Videos, Descargas...) y desde los archivos del sistema, no solo del almacen BIGFS */
+        if (!fm_has_ext(it->name, "avi") && !fm_has_ext(it->name, "wav")) { fm_say("SOMA Media reproduce video AVI (MJPEG + PCM) y audio WAV: este formato todavia no"); return 0; }
         gui_open_media(it->full_path);
         return FM_ACT_EXT;
     case FC_PRG: {
@@ -2131,6 +2169,7 @@ static int fm_menu_exec(int id, char *out_path, uint32_t max_out) {
     struct fm_item *it = fm_sel_item();
     switch (id) {
     case FMI_OPEN: if (it) return fm_open_item(it, out_path, max_out); break;
+    case FMI_CODE: case FMI_NOTE: if (it) return fm_abre_con(it, id == FMI_CODE); break;   /* SOMA_436_EJECUTAR */
     case FMI_CUT: fm_clip_op(1); break;
     case FMI_COPY: fm_clip_op(0); break;
     case FMI_PASTE: fm_clip_op(2); break;

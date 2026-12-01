@@ -463,6 +463,7 @@ struct hid {
     uint8_t used, kind, slot, dci, dead, devi, need_reset, resets, iface; uint16_t mps;                 /* kind: 1 teclado, 2 raton, 3 mando HID, 4 Xbox 360, 5 Xbox One */
     uint8_t dci_out; uint16_t mps_out; struct xhci_ring rout; int ranura, luz; uint16_t vid, pid;    /* SOMA_383_DUALSENSE (luz: jugador que muestra el mando) */
     struct xhci_ring ring; uint8_t prev[8]; uint8_t rep_u; uint64_t rep_t0, rep_t;
+    struct hid_mouse_map map;                                                   /* SOMA_434_RUEDA: protocolo report (map.ok) */
 };
 static struct hid hd[XHCI_MAX_HID];
 static volatile int hid_run, hid_thread_alive;
@@ -509,7 +510,7 @@ static void hid_report(int i, const uint8_t *rep, uint32_t len)
         for (int k = 0; k < 8; k++) h->prev[k] = rep[k];
     } else {
         struct hid_mouse m;
-        if (!hid_mouse_parse(rep, len, &m)) return;
+        if (h->map.ok ? !hid_mouse_parse_map(&h->map, rep, len, &m) : !hid_mouse_parse(rep, len, &m)) return;   /* SOMA_434_RUEDA */
         mouse_inject(m.dx, -(int32_t)m.dy, (uint8_t)(m.buttons & 3u), m.wheel);
         hst.mouse_ev++;
     }
@@ -528,7 +529,7 @@ static int hid_event(const struct xhci_trb *t)
         if (code == 1 || code == 13) {                                        /* exito / paquete corto */
             uint32_t resid = t->d2 & 0xFFFFFFu, len = resid > h->mps ? 0 : h->mps - resid;
             uint8_t rep[64] = {0};
-            uint32_t lim = h->kind >= 3 ? 64u : 8u;                           /* SOMA_382_MANDOS: los mandos mandan hasta 64 bytes */
+            uint32_t lim = h->kind >= 3 || (h->kind == 2 && h->map.ok) ? 64u : 8u;   /* SOMA_382_MANDOS: los mandos mandan hasta 64 bytes; SOMA_434_RUEDA: y el raton en protocolo report */
             const volatile uint8_t *b = pg(PG_HID0 + 4 * i + 1);
             for (uint32_t k = 0; k < len && k < lim; k++) rep[k] = b[k];
             hid_report(i, rep, len < lim ? len : lim);
@@ -645,6 +646,20 @@ static const char *nombre_mando(uint16_t vid, uint16_t pid, int tipo)
     return mandos_nombre_tipo(tipo);
 }
 
+/* SOMA_434_APAGADO: antes de apagar, sin "despertar" en los puertos (WCE/WDE/WOE) y con el controlador parado: en algunos sobremesa
+ * un raton o un teclado USB con el despertar armado volvia a encender el equipo nada mas apagarlo. */
+void xhci_apagar(void)
+{
+    if (!op) return;
+    hid_run = 0;
+    uint32_t np = cap ? rd32(cap, 0x04) >> 24 : 0;                                    /* HCSPARAMS1.MaxPorts */
+    for (uint32_t p = 1; p <= np && p <= 255; p++) {
+        uint32_t sc = rd32(op, 0x400 + 0x10u * (p - 1u));
+        wr32(op, 0x400 + 0x10u * (p - 1u), sc & ~0x00FE0002u & ~(7u << 25));   /* sin los bits RW1C ni PED; WCE/WDE/WOE a 0 */
+    }
+    wr32(op, 0x00, rd32(op, 0x00) & ~1u);                                            /* RS = 0 */
+    (void)wait_bits(op, 0x04, 1u, 1u, 20);                                           /* HCH */
+}
 int xhci_hid_start(const struct xhci_info *o, struct xhci_hid_status *st)
 {
     if (hid_run) { xhci_hid_status(st); return 0; }
@@ -702,7 +717,18 @@ int xhci_hid_start(const struct xhci_info *o, struct xhci_hid_status *st)
             int r = command((uint32_t)pgp(PG_INCTX), (uint32_t)(pgp(PG_INCTX) >> 32), TRB_TYPE(TRB_CONFIG_EP) | ((uint32_t)dv->slot << 24), &ev);
             if (r != 0) { last_err = r; continue; }
             if ((r = ctrl_nodata(d, dv->slot, 0x00, 9, dv->cfg_value ? dv->cfg_value : 1, 0)) != 0) { last_err = r; continue; }
-            if (kind <= 2) ctrl_nodata(d, dv->slot, 0x21, 0x0B, 0, f->num);              /* SET_PROTOCOL(boot): si falla, se sigue */
+            /* SOMA_434_RUEDA: el raton, con su descriptor de informe y en protocolo report (asi manda la rueda); si no se entiende, boot */
+            int report = 0;
+            if (kind == 2) {
+                zero_pg(PG_DATA);
+                if (ctrl_in_ex(d, dv->slot, 0x81, 6, 0x2200, f->num, 1024) == 0 && hid_mouse_map_parse(pg(PG_DATA), 1024, &h->map)
+                    && (uint32_t)h->map.bytes + h->map.has_id <= mps) report = 1;
+                else h->map.ok = 0;
+                {   static int dicho = -1; int est = report ? (h->map.w_sz ? 2 : 1) : 0;   /* una vez (se repite en cada reexploracion) */
+                    if (est != dicho) { dicho = est; kprint(est == 2 ? "USB: raton en protocolo report (con rueda)\n" : est == 1 ? "USB: raton en protocolo report (sin rueda en su descriptor)\n"
+                                                                                  : "USB: raton en protocolo boot (descriptor de informe no entendido)\n"); } }
+            }
+            if (kind <= 2) ctrl_nodata(d, dv->slot, 0x21, 0x0B, (uint16_t)report, f->num);   /* SET_PROTOCOL(boot o report): si falla, se sigue */
             if (kind <= 3) ctrl_nodata(d, dv->slot, 0x21, 0x0A, 0, f->num);              /* SET_IDLE(0) */
             if (kind >= 3) {
                 h->ranura = mandos_conecta(XHCI_DUENO, kind == 3 ? MT_HID : kind == 4 ? MT_XBOX360 : MT_XBOXONE, dv->vid, dv->pid, nombre_mando(dv->vid, dv->pid, kind == 3 ? MT_HID : kind == 4 ? MT_XBOX360 : MT_XBOXONE), desc, dlen);

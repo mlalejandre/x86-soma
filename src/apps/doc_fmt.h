@@ -1,5 +1,5 @@
 /* SOMA_368_DOCUMENTOS: formatos del procesador de textos: DOCX (Word), ODT (LibreOffice/OpenDocument), Markdown, texto y el propio
- * de SOMA (".sdoc", "SOMA-DOC 1"). Leer DOCX/ODT se hace SOLO en el servicio aislado mimesvc (ring 3): alli se construye el
+ * de SOMA (".sdoc", "SOMA-DOC 4"). Leer DOCX/ODT se hace SOLO en el servicio aislado mimesvc (ring 3): alli se construye el
  * documento con dc_lee_archivo() y vuelve en el formato propio, que el nucleo valida con dc_carga(). Escribir se hace en el nucleo.
  * Usa el ZIP y el lector de XML de la hoja de calculo (hoja_fmt.h). */
 #ifndef DOC_FMT_H

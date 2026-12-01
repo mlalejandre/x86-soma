@@ -149,6 +149,44 @@ int ar_investiga(const char *m)
     return ar_any(m, ver) && ar_any(m, red);
 }
 
+/* SOMA_433_NOTICIAS_IA: ver agent_ruta.h */
+int ar_noticias(const char *m)
+{
+    if (!m || !*m) return 0;
+    for (const char *p = m; *p; p++) if (p[0] == '/' && p[1] != '/' && (p == m || p[-1] == ' ')) return 0;    /* una ruta del sistema */
+    static const char *const no[] = { "archivo", "archivos", "fichero", "ficheros", "carpeta", "carpetas", "disco", "pendrive", "youtube", "video", "videos",
+                                      "memoria de soma", "en tu memoria", "recuerdas", "mis notas", "correo", "correos", "email", "mail", "abre", "abrir",
+                                      "guarda", "guardar", "categoria", "categorias", "ajustes", "canal rss", "fuente rss", "programa", "codigo", 0 };
+    if (ar_any(m, no)) return 0;
+    static const char *const marca[] = { "noticias relacionadas con", "noticias acerca de", "noticias recientes sobre", "noticias recientes de",
+        "noticias sobre", "noticias de", "noticias del", "noticia sobre", "noticias que hay sobre", "noticias que hay de", "noticias hay de",
+        "noticias hay sobre", "ultima hora sobre",
+        "ultima hora de", "titulares sobre", "titulares de", "novedades sobre", "news about", "news on", 0 };
+    static const char *const relleno[] = { "el", "la", "los", "las", "lo", "un", "una", "hoy", "ayer", "esta", "este", "estos", "semana", "semanas", "mes",
+        "meses", "ano", "ultima", "ultimas", "ultimo", "ultimos", "hora", "horas", "dia", "dias", "ahora", "mismo", "forma", "reciente", "recientes",
+        "recientemente", "actualidad", "que", "hay", "de", "del", "en", "y", "por", "favor", "porfa", "manana", "tarde", "noche", "portada", "hoy en dia", 0 };
+    char t[AR_MAX]; norm(m, t, sizeof t);
+    int pos = -1, len = 0;
+    for (int i = 0; marca[i]; i++) {
+        char ph[64]; uint32_t k = norm(marca[i], ph, sizeof ph);    /* " noticias de " -> "noticias de" */
+        if (k < 3) continue;
+        ph[k - 1] = 0;
+        for (uint32_t z = 0; t[z]; z++) if (t[z] == ' ' && t[z + 1] && match_at(t + z + 1, ph + 1) && (int)z > pos) { pos = (int)z; len = (int)k - 1; }
+    }
+    if (pos < 0) return 0;
+    /* tiene que quedar alguna palabra que no sea de tiempo ni de relleno: "noticias de hoy" no es un tema */
+    for (const char *w = t + pos + len; *w; ) {
+        while (*w == ' ') w++;
+        if (!*w) break;
+        const char *e = w; while (*e && *e != ' ') e++;
+        int rel = 0;
+        for (int i = 0; relleno[i] && !rel; i++) { uint32_t k = 0; while (relleno[i][k] && w + k < e && relleno[i][k] == w[k]) k++; if (!relleno[i][k] && w + k == e) rel = 1; }
+        if (!rel) return 1;
+        w = e;
+    }
+    return 0;
+}
+
 void ar_consulta(const char *m, char *out, uint32_t cap)
 {
     /* por palabras: se comparan normalizadas pero se copian las originales (con sus tildes y enes: "ano" no es "año") */
@@ -269,5 +307,38 @@ int ar_oficina(const char *m)
         "con el procesador", "libreoffice writer", "writer", "documento de texto", "en un documento", "un documento", "en documento", "como documento",
         "documento editable", 0 };
     if (ar_any(m, texto)) return AR_OF_TEXTO;
+    return 0;
+}
+
+/* SOMA_437_RED: ver agent_ruta.h */
+int ar_red(const char *m)
+{
+    if (!m || !*m) return 0;
+    static const char *const no[] = { "red social", "redes sociales", "red neuronal", "redes neuronales", "programa", "codigo", "internet sobre",
+                                      "noticias", "correo", 0 };
+    if (ar_any(m, no)) return 0;
+    static const char *const abre[] = { "abre la red local", "abreme la red local", "abre el mapa de la red", "abre el mapa de red", "mapa de mi red",
+        "mapa de la red", "explorador de red", "explorador de la red", "explora mi red", "explora la red", "red local", 0 };
+    static const char *const escanea[] = { "escanea mi red", "escanea la red", "analiza mi red", "analiza la red", "rastrea mi red", "busca equipos en mi red",
+        "busca dispositivos en mi red", "que dispositivos hay en mi red", "que equipos hay en mi red", "que hay en mi red", "que hay conectado a mi red",
+        "que hay conectado a mi wifi", "quien esta conectado a mi wifi", "quien esta conectado a mi red", "quien hay en mi red", "dispositivos conectados a mi red",
+        "dispositivos conectados a mi wifi", "equipos conectados a mi red", "equipos conectados a mi wifi", "dispositivos de mi red", "equipos de mi red",
+        "cuantos dispositivos hay en mi red", "cuantos equipos hay en mi red", 0 };
+    if (ar_any(m, escanea)) return AR_RE_ESCANEA;
+    if (ar_any(m, abre)) return AR_RE_ABRE;
+    return 0;
+}
+/* SOMA_438_WIKIPEDIA: ver agent_ruta.h */
+int ar_wiki(const char *m)
+{
+    if (!m || !*m) return 0;
+    static const char *const no[] = { "programa", "codigo", "edita la wikipedia", "editar la wikipedia", "noticias", 0 };
+    if (ar_any(m, no)) return 0;
+    static const char *const abre[] = { "abre la wikipedia", "abreme la wikipedia", "abre wikipedia", "descarga la wikipedia", "descargar la wikipedia",
+        "actualiza la wikipedia", "actualizar la wikipedia", 0 };
+    if (ar_any(m, abre)) return AR_WI_ABRE;
+    static const char *const preg[] = { "en la wikipedia", "segun la wikipedia", "de la wikipedia", "wikipedia offline", "wikipedia sin conexion",
+        "wikipedia local", "con la wikipedia", "mira en la wikipedia", "consulta la wikipedia", 0 };
+    if (ar_any(m, preg)) return AR_WI_PREGUNTA;
     return 0;
 }

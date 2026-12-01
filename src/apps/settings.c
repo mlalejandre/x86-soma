@@ -56,24 +56,41 @@ static char g_msg[96] = "Los cambios se aplican al momento y se guardan en /etc/
 static const int SCALES[4] = { 90, 100, 110, 120 };
 static const char *const SCALE_NAME[4] = { "Pequena", "Normal", "Grande", "Muy grande" };
 /* SOMA_225_AJUSTES: pagina Pantalla (resolucion de trabajo y velocidad del puntero) */
-static int g_res;                                  /* 0 nativa, 1 = 5/6, 2 = 2/3, 3 = 1/2 de la pantalla */
+static int g_res;                                  /* 0 nativa, 1 = 5/6, 2 = 2/3, 3 = 1/2 de la pantalla, 4 = 1920x1080 (SOMA_432_PANTALLA) */
 static int g_speed = 100;                          /* % */
 static const int SPEEDS[6] = { 50, 75, 100, 140, 180, 240 };
 static const char *const SPEED_NAME[6] = { "Muy lenta", "Lenta", "Normal", "Rapida", "Muy rapida", "Maxima" };
 static int g_icon_tab;                             /* pagina Iconos: 0 del sistema, 1 de las aplicaciones */
 void gui_request_resolution(uint32_t w, uint32_t h);   /* gui.c: se aplica en el bucle del escritorio */
+/* SOMA_432_PANTALLA: ademas de las fracciones de la pantalla, 1920x1080 fijo (k = 4) cuando la pantalla es mayor en los dos sentidos
+ * (en la de 2560x1440 del T480s es 3/4, que no salia) y no coincide ya con una fraccion (en 3840x2160 es la mitad). */
+#define RES_FHD 4
 static void res_of(int k, uint32_t *w, uint32_t *h)
 {
     uint32_t hw = fb_hw_width(), hh = fb_hw_height();
     static const int NUM[4] = { 6, 5, 4, 3 }, DEN = 6;
+    if (k == RES_FHD) { *w = 1920u; *h = 1080u; return; }
+    if (k < 0 || k > 3) k = 0;
     *w = hw * (uint32_t)NUM[k] / DEN & ~1u; *h = hh * (uint32_t)NUM[k] / DEN & ~1u;
 }
-static int res_count(void)
+/* opciones que se ofrecen (k de res_of), de mayor a menor; devuelve cuantas */
+static int res_opts(int *ks)
 {
-    int n = 1; for (int k = 1; k < 4; k++) { uint32_t w, h; res_of(k, &w, &h); if (w >= 640u && h >= 400u) n = k + 1; }
+    int n = 0; uint32_t hw = fb_hw_width(), hh = fb_hw_height();
+    int fhd = hw > 1920u && hh > 1080u;
+    ks[n++] = 0;
+    for (int k = 1; k < 4; k++) {
+        uint32_t w, h; res_of(k, &w, &h);
+        if (w < 640u || h < 400u) break;
+        if (w == 1920u && h == 1080u) fhd = 0;
+        if (fhd && w < 1920u) { ks[n++] = RES_FHD; fhd = 0; }
+        ks[n++] = k;
+    }
+    if (fhd) ks[n++] = RES_FHD;
     return n;
 }
-static void res_apply(void) { uint32_t w, h; if (g_res >= res_count()) g_res = 0; res_of(g_res, &w, &h); gui_request_resolution(g_res ? w : 0, g_res ? h : 0); }
+static int res_slot(int k) { int ks[5], n = res_opts(ks); for (int i = 0; i < n; i++) if (ks[i] == k) return i; return -1; }
+static void res_apply(void) { uint32_t w, h; if (res_slot(g_res) < 0) g_res = 0; res_of(g_res, &w, &h); gui_request_resolution(g_res ? w : 0, g_res ? h : 0); }
 
 static int s_len(const char *s) { int n = 0; while (s && s[n]) n++; return n; }
 static void s_cat(char *d, const char *s, int max) { int i = s_len(d), j = 0; while (s && s[j] && i + 1 < max) d[i++] = s[j++]; d[i] = 0; }
@@ -151,7 +168,7 @@ void settings_load(void)
     g_editor_face = val_of(b, "editor", 0); if (g_editor_face < 0 || g_editor_face >= FFACE_COUNT || g_editor_face == FFACE_LIBERATION_BOLD || (off && g_editor_face)) g_editor_face = FFACE_MONO;
     if (!off && str_of(b, "escritorio", g_desk, sizeof g_desk) && !font_set_by_name(g_desk)) g_desk[0] = 0;
     g_speed = mouse_set_speed(val_of(b, "raton", 100));                  /* SOMA_225_AJUSTES */
-    g_res = val_of(b, "resolucion", 0); if (g_res < 0 || g_res > 3) g_res = 0;
+    g_res = val_of(b, "resolucion", 0); if (g_res < 0 || g_res > RES_FHD) g_res = 0;   /* SOMA_432_PANTALLA: + 4 = 1920x1080 */
     if (g_res) res_apply();
 }
 static void snd_load(void);
@@ -906,9 +923,10 @@ static void render_pantalla(const struct sl *L)
     b[0] = 0; s_cat(b, "Pantalla: ", sizeof b); s_num(b, sizeof b, (int)fb_hw_width()); s_cat(b, " x ", sizeof b); s_num(b, sizeof b, (int)fb_hw_height());
     s_cat(b, ". Menos resolucion = todo mas grande y menos trabajo para el procesador.", sizeof b);
     tx(L->cx + 20, y1 + 34, 18, b, 11, KC_DIM, 0);
-    int n = res_count(); char lab[4][24]; const char *lp[4];
-    for (int k = 0; k < n; k++) { uint32_t w, h; res_of(k, &w, &h); lab[k][0] = 0; s_num(lab[k], 24, (int)w); s_cat(lab[k], "x", 24); s_num(lab[k], 24, (int)h); lp[k] = lab[k]; }
-    seg(L->cx + 20, P.seg1_y, L->seg_w, n, g_res < n ? g_res : 0, lp);
+    int ks[5], n = res_opts(ks); char lab[5][24]; const char *lp[5];   /* SOMA_432_PANTALLA */
+    for (int i = 0; i < n; i++) { uint32_t w, h; res_of(ks[i], &w, &h); lab[i][0] = 0; s_num(lab[i], 24, (int)w); s_cat(lab[i], "x", 24); s_num(lab[i], 24, (int)h); lp[i] = lab[i]; }
+    int sel = res_slot(g_res);
+    seg(L->cx + 20, P.seg1_y, L->seg_w, n, sel < 0 ? 0 : sel, lp);
     b[0] = 0; s_cat(b, "Ahora: ", sizeof b); s_num(b, sizeof b, (int)fb_get_width()); s_cat(b, " x ", sizeof b); s_num(b, sizeof b, (int)fb_get_height());
     s_cat(b, fb_scaled() ? "  (escalada con suavizado)" : "  (nativa, pixel a pixel)", sizeof b);
     tx(L->cx + 20, y1 + 104, 28, b, 12, KC_TXT, 0);
@@ -931,7 +949,7 @@ static int click_pantalla(const struct sl *L, int32_t mx, int32_t my)
     }
     if (mx < L->cx + 20 || mx >= L->cx + 20 + L->seg_w) return 0;
     if (my >= P.seg1_y && my < P.seg1_y + 32) {
-        int k = seg_index(L, mx, res_count());
+        int ks[5], n = res_opts(ks), k = ks[seg_index(L, mx, n)];   /* SOMA_432_PANTALLA */
         if (k != g_res) { g_res = k; res_apply(); save(); g_msg[0] = 0; s_cat(g_msg, "Resolucion cambiada", sizeof g_msg); }
         return 1;
     }
