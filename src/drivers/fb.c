@@ -709,6 +709,135 @@ int fb_set_logical(uint32_t lw, uint32_t lh)
 #endif
 }
 
+
+/* SOMA_452_BORDE_VIVO: destellos que recorren el borde de las ventanas cuyo programa esta trabajando (cargando una web,
+ * ejecutando una orden, tocando una partitura...). Como el puntero, se pintan en la pantalla al volcar y NUNCA en el bufer de
+ * dibujo: cada volcado repone desde el bufer la franja del borde del volcado anterior y pinta el destello en su nueva posicion,
+ * asi que no hace falta repintar la ventana para animarlo. */
+#define FB_HALOS 6
+#define FB_HALO_FUERA 8                                  /* px de brillo hacia fuera del borde */
+#define FB_HALO_DENTRO 3                                 /* y hacia dentro */
+struct fb_halo { int on; int32_t x, y, w, h, r; uint32_t rgb, fase; int nex; int32_t ex[8][4]; };
+static struct fb_halo fb_halos[FB_HALOS];
+static struct { int on; int32_t x, y, w, h; } fb_halo_ant[FB_HALOS];
+static uint32_t halo_isqrt(uint32_t v) { uint32_t r = 0, b = 1u << 30; while (b > v) b >>= 2; while (b) { if (v >= r + b) { v -= r + b; r = (r >> 1) + b; } else r >>= 1; b >>= 2; } return r; }
+void fb_halo(int i, int on, int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, uint32_t rgb, uint32_t fase16, const int32_t (*ex)[4], int nex)
+{
+    if (i < 0 || i >= FB_HALOS) return;
+    struct fb_halo *H = &fb_halos[i];
+    H->on = on && w > 2 * r + 4 && h > 2 * r + 4; if (!H->on) return;
+    H->x = x; H->y = y; H->w = w; H->h = h; H->r = r < 0 ? 0 : r; H->rgb = rgb & 0xFFFFFFu; H->fase = fase16 & 0xFFFFu;
+    H->nex = 0; for (int k = 0; k < nex && k < 8; k++) { for (int q = 0; q < 4; q++) H->ex[k][q] = ex[k][q]; H->nex++; }
+}
+int fb_halo_activos(void) { int n = 0; for (int i = 0; i < FB_HALOS; i++) n += fb_halos[i].on || fb_halo_ant[i].on; return n; }
+static void halo_repone(void)                            /* la franja del destello anterior vuelve a copiarse del bufer */
+{
+    for (int i = 0; i < FB_HALOS; i++) {
+        if (!fb_halo_ant[i].on) continue;
+        int32_t x = fb_halo_ant[i].x - FB_HALO_FUERA - 2, y = fb_halo_ant[i].y - FB_HALO_FUERA - 2, w = fb_halo_ant[i].w + 2 * FB_HALO_FUERA + 4, h = fb_halo_ant[i].h + 2 * FB_HALO_FUERA + 4, b = FB_HALO_FUERA + FB_HALO_DENTRO + 4;
+        fb_damage(x, y, w, b); fb_damage(x, y + h - b, w, b); fb_damage(x, y + b, b, h - 2 * b); fb_damage(x + w - b, y + b, b, h - 2 * b);
+        fb_halo_ant[i].on = 0;
+    }
+}
+/* posicion a lo largo del borde (0..P, en el sentido de las agujas del reloj desde la esquina de arriba a la izquierda) y distancia
+ * con signo al borde (positiva fuera), en la geometria (x, y, w, h, r) dada */
+static int halo_sitio(int32_t px, int32_t py, int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, int32_t *s, int32_t *d)
+{
+    int32_t a = w - 2 * r, b = h - 2 * r, q = r * 1571 / 1000;   /* cuarto de circunferencia */
+    int32_t cx, cy, base, giro;                         /* esquina: centro, inicio en el recorrido */
+    if (px >= x + r && px < x + w - r) {
+        if (py < y + h / 2) { *s = px - (x + r); *d = y - py; return 1; }
+        *s = a + q + b + q + (x + w - r - 1 - px); *d = py - (y + h - 1); return 1;
+    }
+    if (py >= y + r && py < y + h - r) {
+        if (px >= x + w / 2) { *s = a + q + (py - (y + r)); *d = px - (x + w - 1); return 1; }
+        *s = 2 * a + 3 * q + b + (y + h - r - 1 - py); *d = x - px; return 1;
+    }
+    if (px >= x + w - r && py < y + r) { cx = x + w - r; cy = y + r; base = a; giro = 0; }
+    else if (px >= x + w - r) { cx = x + w - r; cy = y + h - r; base = a + q + b; giro = 1; }
+    else if (py >= y + h - r) { cx = x + r; cy = y + h - r; base = 2 * a + 2 * q + b; giro = 2; }
+    else { cx = x + r; cy = y + r; base = 2 * a + 3 * q + 2 * b; giro = 3; }
+    int32_t dx = px - cx, dy = py - cy, adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy;
+    if (adx + ady == 0) { *s = base; *d = -r; return 1; }
+    int32_t t = (giro == 0 || giro == 2) ? adx * 1000 / (adx + ady) : ady * 1000 / (adx + ady);   /* angulo aproximado (rombo) */
+    *s = base + q * t / 1000;
+    *d = (int32_t)halo_isqrt((uint32_t)(dx * dx + dy * dy)) - r;
+    return 1;
+}
+static uint32_t halo_mezcla(uint32_t bg, uint32_t c, uint32_t a)
+{
+    uint32_t r = (((c >> 16) & 255u) * a + ((bg >> 16) & 255u) * (255u - a)) / 255u, g = (((c >> 8) & 255u) * a + ((bg >> 8) & 255u) * (255u - a)) / 255u, b = ((c & 255u) * a + (bg & 255u) * (255u - a)) / 255u;
+    return (bg & 0xFF000000u) | r << 16 | g << 8 | b;
+}
+/* pinta un destello; (sx, sy) en 1/256: de coordenadas de pantalla a las del bufer (escalado) */
+static void halo_pinta(const struct fb_halo *H, int escalado)
+{
+    int32_t x = H->x, y = H->y, w = H->w, h = H->h, r = H->r, sw = (int32_t)fb_cur_w, sh = (int32_t)fb_cur_h;
+#if defined(__x86_64__)
+    if (escalado) { x = (int32_t)((int64_t)x * fb_hw_w / fb_cur_w); y = (int32_t)((int64_t)y * fb_hw_h / fb_cur_h); w = (int32_t)((int64_t)w * fb_hw_w / fb_cur_w); h = (int32_t)((int64_t)h * fb_hw_h / fb_cur_h); r = (int32_t)((int64_t)r * fb_hw_w / fb_cur_w); sw = (int32_t)fb_hw_w; sh = (int32_t)fb_hw_h; }
+#else
+    (void)escalado;
+#endif
+    int32_t P = 2 * (w - 2 * r) + 2 * (h - 2 * r) + 4 * (r * 1571 / 1000); if (P < 64) return;
+    int32_t cabeza = (int32_t)((int64_t)H->fase * P >> 16), cola = P / 3 > 900 ? 900 : P / 3 < 160 ? 160 : P / 3;
+    int32_t F = FB_HALO_FUERA, D = FB_HALO_DENTRO;
+    for (int lado = 0; lado < 4; lado++) {                /* las cuatro franjas: arriba, abajo, izquierda, derecha */
+        int32_t x0, y0, x1, y1;
+        if (lado == 0) { x0 = x - F; x1 = x + w + F; y0 = y - F; y1 = y + D + (r > D ? r : D); }
+        else if (lado == 1) { x0 = x - F; x1 = x + w + F; y0 = y + h - D - (r > D ? r : D); y1 = y + h + F; }
+        else if (lado == 2) { x0 = x - F; x1 = x + D + 1; y0 = y + (r > D ? r : D) + D; y1 = y + h - (r > D ? r : D) - D; }
+        else { x0 = x + w - D - 1; x1 = x + w + F; y0 = y + (r > D ? r : D) + D; y1 = y + h - (r > D ? r : D) - D; }
+        if (x0 < 0) x0 = 0;
+        if (y0 < 0) y0 = 0;
+        if (x1 > sw) x1 = sw;
+        if (y1 > sh) y1 = sh;
+        for (int32_t py = y0; py < y1; py++) for (int32_t px = x0; px < x1; px++) {
+            int32_t s, d; if (!halo_sitio(px, py, x, y, w, h, r, &s, &d)) continue;
+            if (d > F || d < -D) continue;
+            int fuera = 0;
+            for (int k = 0; k < H->nex && !fuera; k++) {        /* tapado por una ventana de delante */
+                int32_t ex0 = H->ex[k][0], ey0 = H->ex[k][1], ex1 = ex0 + H->ex[k][2], ey1 = ey0 + H->ex[k][3];
+#if defined(__x86_64__)
+                if (escalado) { ex0 = (int32_t)((int64_t)ex0 * fb_hw_w / fb_cur_w); ex1 = (int32_t)((int64_t)ex1 * fb_hw_w / fb_cur_w); ey0 = (int32_t)((int64_t)ey0 * fb_hw_h / fb_cur_h); ey1 = (int32_t)((int64_t)ey1 * fb_hw_h / fb_cur_h); }
+#endif
+                if (px >= ex0 && px < ex1 && py >= ey0 && py < ey1) fuera = 1;
+            }
+            if (fuera) continue;
+            int32_t atras = cabeza - s; while (atras < 0) atras += P;
+            int32_t I = 40;                                 /* un brillo tenue por todo el borde */
+            if (atras < cola) { int32_t t = (cola - atras) * 255 / cola; t = t * t / 255; if (t > I) I = t; }
+            else if (P - atras < 10) I = 255 - (P - atras) * 20;   /* la punta, suave por delante */
+            int32_t f = d >= -1 && d <= 1 ? 255 : d > 1 ? (F - d) * 255 / (F - 1) : (D + d) * 255 / (D - 1);
+            if (d > 1) f = f * f / 255;
+            if (f <= 0) continue;
+            uint32_t al = (uint32_t)(I * f / 255); if (!al) continue;
+            uint32_t col = H->rgb;
+            if (atras < 40 || P - atras < 6) { uint32_t bl = atras < 40 ? (uint32_t)(40 - atras) * 170u / 40u : 170u; col = halo_mezcla(col, 0xFFFFFFu, bl); }
+            uint32_t bg, px2;
+#if defined(__x86_64__)
+            if (escalado) {
+                bg = sc_px(px, py); px2 = halo_mezcla(bg, col, al);
+                if (fb_hw_bpp == 32 && !fb_swap_rb()) ((volatile uint32_t *)((volatile uint8_t *)fb_vram + (uint64_t)py * fb_hw_pitch))[px] = px2;
+                else fb_hw_put_span(px, py, &px2, 1);
+                continue;
+            }
+#endif
+            uint32_t off = (uint32_t)(py * (int32_t)fb_cur_w + px);
+            bg = fb_backbuffer[off]; px2 = halo_mezcla(bg, col, al);
+            if (!FB_HW_NATIVE()) { fb_hw_put_span(px, py, &px2, 1); continue; }
+            fb_vram[off] = px2;
+            FB_SYNC(&fb_vram[off], 4);
+        }
+    }
+}
+static void halo_pinta_todos(int escalado)
+{
+    for (int i = 0; i < FB_HALOS; i++) {
+        if (!fb_halos[i].on) continue;
+        halo_pinta(&fb_halos[i], escalado);
+        fb_halo_ant[i].on = 1; fb_halo_ant[i].x = fb_halos[i].x; fb_halo_ant[i].y = fb_halos[i].y; fb_halo_ant[i].w = fb_halos[i].w; fb_halo_ant[i].h = fb_halos[i].h;
+    }
+}
 #ifndef SOMA_WEBSVC
 void voz_ptt_overlay_draw(void) __attribute__((weak));   /* SOMA_245_PTT: pastilla del dictado (src/ui/gui_voz.c) */
 #endif
@@ -726,8 +855,10 @@ void fb_present(void)
     if (!fb_user_exclusive() && voz_ptt_overlay_draw) voz_ptt_overlay_draw();   /* SOMA_245_PTT */
 #endif
 
+    int halos = !fb_user_exclusive() && fb_backbuffer;   /* SOMA_452_BORDE_VIVO */
+    if (halos) halo_repone();
 #if defined(__x86_64__)
-    if (fb_backbuffer && fb_sc_on) { fb_present_scaled(); return; }   /* SOMA_225_AJUSTES */
+    if (fb_backbuffer && fb_sc_on) { fb_present_scaled(); if (halos) halo_pinta_todos(1); return; }   /* SOMA_225_AJUSTES */
 #endif
     if (fb_backbuffer) {
         /* Si el cursor cambió de posición o visibilidad, restaurar el fondo viejo en VRAM */
@@ -761,6 +892,7 @@ void fb_present(void)
             dirty_count = 0;
         }
 
+        if (halos) halo_pinta_todos(0);                   /* SOMA_452_BORDE_VIVO: debajo del puntero */
         /* 2. Superponer el cursor en VRAM sin tocar el backbuffer */
         if (cursor_visible && cursor_overlay_img && cursor_overlay_w > 0 && cursor_overlay_h > 0) {
             for (int32_t r = 0; r < cursor_overlay_h; ++r) {

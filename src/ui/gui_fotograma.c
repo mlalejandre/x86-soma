@@ -570,6 +570,8 @@ static void her_render_app_body(enum app_mode app, uint32_t wx, uint32_t wy, uin
     case APP_MINERO:        minero_gui_render(wx, wy, ww, wh, is_focused); break;          /* SOMA_415_MINERO */
     case APP_RED:           red_gui_render(wx, wy, ww, wh, is_focused); break;             /* SOMA_437_RED */
     case APP_WIKI:          wiki_gui_render(wx, wy, ww, wh, is_focused); break;            /* SOMA_438_WIKIPEDIA */
+    case APP_PARTITURA:     partitura_gui_render(wx, wy, ww, wh, is_focused); break;       /* SOMA_451_PARTITURAS */
+    case APP_COMPRESOR:     arc_gui_render(wx, wy, ww, wh, is_focused); break;             /* SOMA_460_COMPRESOR */
     case APP_CORREO:        correo_render_window(wx, wy, ww, wh, is_focused); break;       /* SOMA_295_CORREO */
     case APP_RECORDER:      recorder_render_window(wx, wy, ww, wh, is_focused); break;  /* SOMA_177_T480S */
     case APP_CAMERA:        camapp_render_window(wx, wy, ww, wh, is_focused); break;     /* SOMA_178_T480S */
@@ -703,6 +705,8 @@ struct her_bc { int used; enum app_mode app; int slot; uint32_t x, y, w, h; int 
 static int her_app_version(enum app_mode a, uint32_t *v)
 {
     if (a == APP_MINERO) { *v = minero_gui_version(); return 1; }   /* SOMA_415_MINERO */
+    if (a == APP_PARTITURA) { *v = partitura_gui_version(); return 1; }   /* SOMA_451_PARTITURAS */
+    if (a == APP_COMPRESOR) { *v = arc_gui_version(); return 1; }   /* SOMA_460_COMPRESOR */
     switch (a) { case APP_WIKI: *v = wiki_gui_version(); return 1; case APP_RED: *v = red_gui_version(); return 1; case APP_SYSMON: *v = sysmon_version(); return 1; case APP_DISCOS: *v = discos_gui_version(); return 1; case APP_NOTICIAS: *v = noticias_gui_version(); return 1; case APP_AGENTS: *v = agentes_gui_version(); return 1; case APP_AGENDA: *v = agenda_gui_version(); return 1; case APP_CONTACTOS: *v = contactos_gui_version(); return 1; case APP_HOJA: *v = hoja_gui_version(); return 1; case APP_DOCUMENTO: *v = doc_gui_version(); return 1; case APP_SSH: *v = ssh_app_version(); return 1; case APP_VPN: *v = vpn_app_version(); return 1; case APP_MEGADRIVE: *v = md_app_version(); return 1; case APP_CALCULADORA: *v = calc_app_version(); return 1; case APP_AGENT_MEMORY: *v = memview_version(); return 1; case APP_AGENT_CHAT: *v = chat_version(); return 1; case APP_CORREO: *v = correo_version(); return 1; default: return 0; }   /* SOMA_295_CORREO */   /* SOMA_283_MEMORIA_APP; SOMA_285_CHAT */
 }
 static uint32_t her_bc_gen(void) { return wf_ui_gen() ^ ((uint32_t)settings_opacity() << 20) ^ ((uint32_t)settings_active_opaque() << 28); }
@@ -710,7 +714,7 @@ static struct her_bc her_bcs[HER_MAX_WINDOWS];
 static int her_bc_base_ok; static uint64_t her_bc_input_ms;
 static int her_bc_app_ok(enum app_mode a)
 {
-    if (a == APP_MINERO) return 1;   /* SOMA_415_MINERO */
+    if (a == APP_MINERO || a == APP_PARTITURA || a == APP_COMPRESOR) return 1;   /* SOMA_415_MINERO; SOMA_451_PARTITURAS; SOMA_460_COMPRESOR */
     return a == APP_TERMINAL_SHELL || a == APP_NOTEPAD || a == APP_FILE_MANAGER || a == APP_IMAGE_VIEWER || a == APP_AGENT_CHAT ||
            a == APP_AGENT_MEMORY || a == APP_AGENTS || a == APP_SETTINGS || a == APP_PDF || a == APP_LAYOUT || a == APP_SYSMON || a == APP_AGENDA || a == APP_CORREO || a == APP_CONTACTOS || a == APP_HOJA || a == APP_DOCUMENTO || a == APP_SSH || a == APP_VPN || a == APP_MEGADRIVE || a == APP_CALCULADORA;   /* SOMA_295_CORREO; SOMA_357_CONTACTOS; SOMA_359_HOJA_VENTANA; SOMA_368_DOCUMENTOS; SOMA_370_SSH */
 }
@@ -914,14 +918,16 @@ static void her_open_app(enum app_mode app, uint32_t cur_w, uint32_t cur_h)
     her_windows[idx].w = her_win_w;
     her_windows[idx].h = her_win_h;
     {   /* SOMA_PARCHE_V2_GUI: tamano minimo por aplicacion al abrir */
-        uint32_t mw = her_app_min_w(app), mh = (app == APP_PAINT || app == APP_LAYOUT || app == APP_SETTINGS || app == APP_PDF || app == APP_SYSMON || app == APP_AGENDA || app == APP_CONTACTOS || app == APP_HOJA || app == APP_WIKI || app == APP_RED || app == APP_DOCUMENTO || app == APP_SSH || app == APP_MEGADRIVE || app == APP_CALCULADORA || app == APP_CODER_APP || app == APP_RECORDER || app == APP_CAMERA || app == APP_CAPTURE || app == APP_MEDIA || app == APP_YOUTUBE) ? 600u : HER_MIN_H + 60u;
+        uint32_t mw = her_app_min_w(app), mh = (app == APP_PAINT || app == APP_LAYOUT || app == APP_SETTINGS || app == APP_PDF || app == APP_SYSMON || app == APP_AGENDA || app == APP_CONTACTOS || app == APP_HOJA || app == APP_WIKI || app == APP_RED || app == APP_DOCUMENTO || app == APP_SSH || app == APP_MEGADRIVE || app == APP_CALCULADORA || app == APP_CODER_APP || app == APP_RECORDER || app == APP_CAMERA || app == APP_CAPTURE || app == APP_MEDIA || app == APP_YOUTUBE || app == APP_PARTITURA) ? 600u : HER_MIN_H + 60u;   /* SOMA_451_PARTITURAS */
         if (app == APP_MINERO) mh = 600u;   /* SOMA_415_MINERO */
+        if (app == APP_COMPRESOR) mh = 520u;   /* SOMA_460_COMPRESOR */
         if (cur_w > 64u && mw > cur_w - 32u) mw = cur_w - 32u;
-        if ((app == APP_PAINT || app == APP_LAYOUT || app == APP_SETTINGS || app == APP_PDF || app == APP_SYSMON || app == APP_AGENDA || app == APP_CONTACTOS || app == APP_HOJA || app == APP_WIKI || app == APP_RED || app == APP_DOCUMENTO || app == APP_SSH || app == APP_MEGADRIVE || app == APP_CALCULADORA || app == APP_CODER_APP || app == APP_RECORDER || app == APP_CAMERA || app == APP_CAPTURE || app == APP_MEDIA || app == APP_YOUTUBE) && cur_h > 96u && mh > cur_h - 60u) mh = cur_h - 60u;
+        if ((app == APP_PAINT || app == APP_LAYOUT || app == APP_SETTINGS || app == APP_PDF || app == APP_SYSMON || app == APP_AGENDA || app == APP_CONTACTOS || app == APP_HOJA || app == APP_WIKI || app == APP_RED || app == APP_DOCUMENTO || app == APP_SSH || app == APP_MEGADRIVE || app == APP_CALCULADORA || app == APP_CODER_APP || app == APP_RECORDER || app == APP_CAMERA || app == APP_CAPTURE || app == APP_MEDIA || app == APP_YOUTUBE || app == APP_PARTITURA) && cur_h > 96u && mh > cur_h - 60u) mh = cur_h - 60u;
         if (app == APP_MINERO && cur_h > 96u && mh > cur_h - 60u) mh = cur_h - 60u;   /* SOMA_415_MINERO */
+        if (app == APP_COMPRESOR && cur_h > 96u && mh > cur_h - 60u) mh = cur_h - 60u;   /* SOMA_460_COMPRESOR */
         if (her_windows[idx].w < mw) her_windows[idx].w = mw;
         if (cur_h > 96u && mh <= cur_h - 48u && her_windows[idx].h < mh) her_windows[idx].h = mh;
-        if ((app == APP_WEB_BROWSER || app == APP_PDF || app == APP_IMAGE_VIEWER || app == APP_SYSMON || app == APP_CODER_APP || app == APP_YOUTUBE || app == APP_AGENT_CHAT || app == APP_CORREO || app == APP_HOJA || app == APP_DOCUMENTO || app == APP_SSH || app == APP_MEGADRIVE) && cur_w > 400u && cur_h > 300u) {   /* SOMA_285_CHAT: el chat tambien abre grande */   /* PARCHE 088: tambien PDF e imagenes */   /* PARCHE 086: el navegador abre grande (2/3 de ancho, 85 % de alto) */
+        if ((app == APP_WEB_BROWSER || app == APP_PDF || app == APP_IMAGE_VIEWER || app == APP_SYSMON || app == APP_CODER_APP || app == APP_YOUTUBE || app == APP_AGENT_CHAT || app == APP_CORREO || app == APP_HOJA || app == APP_DOCUMENTO || app == APP_SSH || app == APP_MEGADRIVE || app == APP_PARTITURA) && cur_w > 400u && cur_h > 300u) {   /* SOMA_451_PARTITURAS: grande */   /* SOMA_285_CHAT: el chat tambien abre grande */   /* PARCHE 088: tambien PDF e imagenes */   /* PARCHE 086: el navegador abre grande (2/3 de ancho, 85 % de alto) */
             uint32_t bw = cur_w * 2u / 3u, bh = cur_h * 85u / 100u;
             if (bw > 1400u) bw = 1400u;
             if (bw < mw) bw = mw;
@@ -990,6 +996,8 @@ static void her_open_app(enum app_mode app, uint32_t cur_w, uint32_t cur_h)
     case APP_MINERO:       minero_gui_init(); break;        /* SOMA_415_MINERO */
     case APP_RED:          red_gui_init(); break;           /* SOMA_437_RED */
     case APP_WIKI:         wiki_gui_init(); break;          /* SOMA_438_WIKIPEDIA */
+    case APP_PARTITURA:    partitura_gui_init(); break;     /* SOMA_451_PARTITURAS */
+    case APP_COMPRESOR:    arc_gui_init(); break;           /* SOMA_460_COMPRESOR */
     case APP_CORREO:       correo_init(); break;            /* SOMA_295_CORREO */
     case APP_RECORDER:     recorder_init(); break;          /* SOMA_177_T480S */
     case APP_CAMERA:       camapp_init(); break;            /* SOMA_178_T480S */

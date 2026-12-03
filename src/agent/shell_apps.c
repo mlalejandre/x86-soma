@@ -64,6 +64,7 @@ static int cmd_noticias(const char *args, char *out_buf, uint32_t max_out)
     return noticias_cmd(args, out_buf, max_out);
 }
 /* SOMA_438_WIKIPEDIA: "wiki" - la Wikipedia sin conexion (y que la IA la use) */
+#include "gui.h"   /* SOMA_448_ICONOS */
 #include "wiki.h"
 static int cmd_wiki(const char *args, char *out_buf, uint32_t max_out) { return wiki_cmd(args, out_buf, max_out); }
 /* SOMA_436_EJECUTAR: "archivos [carpeta]" abre Archivos en esa carpeta (por defecto /usuario) */
@@ -163,7 +164,7 @@ static int cmd_documento(const char *args, char *out_buf, uint32_t max_out)
         rp[j] = 0; while (*a == ' ') a++;
         if (!rp[0]) { shell_emit("documento: falta la ruta\n", out_buf, max_out); return 1; }
         char path[96]; doc_resolve(rp, path, sizeof path);
-        if (str_eq(w, "abrir")) { gui_open_layout_file(path); soma_str_put(rep, sizeof rep, &p, "Abierto en el Maquetador: "); soma_str_put(rep, sizeof rep, &p, path); soma_str_put(rep, sizeof rep, &p, "\n"); }
+        if (str_eq(w, "abrir")) { gui_open_layout_file(path); soma_str_put(rep, sizeof rep, &p, "Abierto en el Procesador de textos: "); soma_str_put(rep, sizeof rep, &p, path); soma_str_put(rep, sizeof rep, &p, "\n"); }
         else if (str_eq(w, "exportar")) {
             char fmt[12]; j = 0; while (*a && *a != ' ' && j < sizeof fmt - 1) fmt[j++] = *a++;
             fmt[j] = 0; while (*a == ' ') a++;
@@ -481,6 +482,32 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
 {
     while (args && *args == ' ') args++;
     if (args && args[0] == 'r') { gui_desktop_layout_reset(); kprint("escritorio: iconos y gadget en su posicion original\n"); }
+    else if (args && args[0] == 'b') {                       /* SOMA_452_BORDE_VIVO: escritorio borde on|off */
+        extern int her_borde_on;
+        const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
+        if (q[0] == 'o' && q[1] == 'f') her_borde_on = 0; else if (q[0] == 'o' && q[1] == 'n') her_borde_on = 1;
+        kprint(her_borde_on ? "escritorio: el borde de las ventanas brilla mientras su programa trabaja (escritorio borde off para quitarlo)\n" : "escritorio: borde sin destello (escritorio borde on para volver a ponerlo)\n");
+    }
+    else if (args && args[0] == 'i') {                       /* SOMA_448_ICONOS: escritorio iconos [muy] pequenos|normales|grandes | mas | menos */
+        const char *q = args; while (*q && *q != ' ') q++;
+        while (*q == ' ') q++;
+        int muy = q[0] == 'm' && q[1] == 'u' && q[2] == 'y'; if (muy) { q += 3; while (*q == ' ') q++; }
+        int lvl = gui_icon_size(), ok = 1;
+        if (q[0] == 'p') lvl = muy ? 0 : 1;
+        else if (q[0] == 'n') lvl = 2;
+        else if (q[0] == 'g') lvl = muy ? 4 : 3;
+        else if (q[0] == 'm' && q[1] == 'a') lvl++;
+        else if (q[0] == 'm' && q[1] == 'e') lvl--;
+        else if (q[0] == '+') lvl++;
+        else if (q[0] == '-') lvl--;
+        else if (q[0]) ok = 0;
+        if (!ok) kprint("uso: escritorio iconos [muy pequenos | pequenos | normales | grandes | muy grandes | mas | menos]\n");
+        else {
+            if (q[0]) lvl = gui_icon_size_set(lvl);
+            kprint("escritorio: iconos "); kprint(gui_icon_size_name(lvl)); kprint(" (");
+            kprint_dec((uint32_t)gui_icon_size_percent(lvl)); kprint(" %)  |  tambien con Ctrl + rueda sobre el escritorio\n");
+        }
+    }
     else if (args && args[0] == 'p') {                       /* SOMA_220_PRUEBA: escritorio prueba [n] */
         int n = 0; const char *q = args; while (*q && *q != ' ') ++q; while (*q == ' ') ++q;
         while (*q >= '0' && *q <= '9') n = n * 10 + (*q++ - '0');
@@ -500,7 +527,7 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
                       : "escritorio: la proxima aplicacion que se dibuje hace un acceso a memoria no valido\n");
     }
 #endif
-    else kprint("uso: escritorio reiniciar | escritorio prueba [n] | escritorio fallo memoria|cuelgue|monticulo   (arrastra iconos y gadget con el raton para colocarlos; se guardan en /etc/escritorio.conf)\n");
+    else kprint("uso: escritorio reiniciar | escritorio iconos [muy pequenos|pequenos|normales|grandes|muy grandes|mas|menos] | escritorio borde on|off | escritorio prueba [n] | escritorio fallo memoria|cuelgue|monticulo   (arrastra iconos y gadget con el raton para colocarlos; se guardan en /etc/escritorio.conf)\n");
     if (out_buf && max_out) out_buf[0] = 0;
     return 1;
 }
@@ -910,9 +937,8 @@ static int cmd_latex(const char *args, char *out_buf, uint32_t max_out)
 {
     while (*args == ' ') args++;
     uint32_t p = 0;
-    kprint("Iniciando el maquetador LaTeX...\n");
-    if (*args) gui_open_layout_file(args); else gui_open_layout();
-    soma_str_put(out_buf, max_out, &p, "Maquetador abierto.");
+    if (*args) gui_open_layout_file(args); else gui_open_layout();   /* SOMA_457_MAQUETA: en el Procesador de textos */
+    soma_str_put(out_buf, max_out, &p, "Procesador de textos abierto (maquetaci\303\263n).");
     return 1;
 }
 

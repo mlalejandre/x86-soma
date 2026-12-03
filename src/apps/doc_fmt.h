@@ -7,7 +7,7 @@
 #include <stdint.h>
 #include "doc_core.h"
 
-enum { DCF_DESCONOCIDO = 0, DCF_DOCX, DCF_ODT, DCF_MD, DCF_TXT, DCF_SOMA };
+enum { DCF_DESCONOCIDO = 0, DCF_DOCX, DCF_ODT, DCF_MD, DCF_TXT, DCF_SOMA, DCF_HTML, DCF_TEX };   /* SOMA_458_CONVIERTE: HTML y LaTeX (los del maquetador) */
 #define DC_MAX_ENTRADA (48u << 20)
 
 int      dc_formato_de(const uint8_t *d, uint32_t n, const char *nombre);   /* por el contenido y, si no, por la extension */
@@ -16,4 +16,8 @@ int      dc_formato_nombre(const char *nombre);                             /* s
 int      dc_lee_archivo(struct dc_doc *d, const uint8_t *s, uint32_t n, int tipo, char *err, uint32_t cap);
 uint8_t *dc_escribe_docx(const struct dc_doc *d, const char *titulo, uint32_t *n);   /* hj_alloc; 0 si no hay memoria */
 uint8_t *dc_escribe_odt(const struct dc_doc *d, const char *titulo, uint32_t *n);
+/* SOMA_458_CONVIERTE: para el maquetador. HTML con las imagenes dentro (data:); LaTeX con las imagenes aparte, "base-imgN.png"
+ * (N = su numero + 1; las escribe quien guarda, junto al .tex) */
+uint8_t *dc_escribe_html(const struct dc_doc *d, const char *titulo, uint32_t *n);
+uint8_t *dc_escribe_latex(const struct dc_doc *d, const char *titulo, const char *base, uint32_t *n);
 #endif

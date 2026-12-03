@@ -40,7 +40,7 @@ struct entrada { char expr[480]; char res[1600]; char aprox[400]; char nota[240]
 static struct entrada *g_h; static int g_nh, g_scroll;
 static struct mate_sesion *g_ses;
 static struct tfield g_tf; static char g_buf[1200];
-static int g_init, g_modo = 1, g_hpos = -1;          /* 0 basica, 1 cientifica, 2 matematicas, 3 grafica (SOMA_376) */
+static int g_init, g_modo = 1, g_hpos = -1;          /* 0 basica, 1 cientifica, 2 matematicas, 3 grafica (SOMA_376), 4 problemas (SOMA_464) */
 static uint32_t g_ver = 1;
 static char g_msg[200];
 /* el calculo, en un hilo */
@@ -61,7 +61,7 @@ static void lee_conf(void)
     uint32_t n = 0; char *b = vfs_read_alloc(CONF, &n);
     if (!b) return;
     for (uint32_t i = 0; i + 6 < n; i++) {
-        if (b[i] == 'm' && b[i + 1] == 'o' && b[i + 2] == 'd' && b[i + 3] == 'o' && b[i + 4] == '=' && b[i + 5] >= '0' && b[i + 5] <= '3') g_modo = b[i + 5] - '0';
+        if (b[i] == 'm' && b[i + 1] == 'o' && b[i + 2] == 'd' && b[i + 3] == 'o' && b[i + 4] == '=' && b[i + 5] >= '0' && b[i + 5] <= '4') g_modo = b[i + 5] - '0';
         if (b[i] == 'g' && b[i + 1] == 'r' && b[i + 6] == '=' && i + 7 < n && g_ses) g_ses->grados = b[i + 7] == '1';
     }
     kfree(b);
@@ -80,7 +80,8 @@ void calc_app_init(void)
     lee_conf();
 }
 uint32_t calc_app_version(void) { return g_ver; }
-int calc_app_ocupada(void) { return g_estado == 1; }
+int problema_ocupado(void);
+int calc_app_ocupada(void) { return g_estado == 1 || problema_ocupado(); }   /* SOMA_464: o resolviendo un problema */
 
 static void calcula_hilo(void *a)
 {
@@ -246,10 +247,12 @@ static void lanza_grafica(const char *t)
     }
     lanza(b);
 }
+static int p_tick(void);                                  /* SOMA_464_PROBLEMAS (calc_problema.inc) */
 int calc_app_tick(void)
 {
     if (!g_init) return 0;
     if (g_estado == 2) { apunta_resultado(); g_estado = 0; ++g_ver; return 1; }
+    if (g_modo == 4) { if (p_tick()) { ++g_ver; return 1; } return 0; }    /* SOMA_464_PROBLEMAS */
     if (g_modo == 3 && g_gsucio && g_estado == 0) { ++g_ver; return 1; }   /* SOMA_376_GRAFICAS: el motor estaba ocupado al dibujar */
     if (g_modo == 3 && g_gfun[0] && g_lw > 1 && g_gns && g_gns != graf_ns_obj(g_lw) && g_estado == 0) { ++g_ver; return 1; }   /* SOMA_404: afinar al parar */
     if (g_estado == 1) {
@@ -271,7 +274,7 @@ void calc_app_pon(const char *expr, int calcula)
 
 /* ---------------------------------------------------------------- dibujo */
 struct hit { int x, y, w, h, tipo, val; };
-enum { H_BOTON = 1, H_TECLA, H_HIST, H_HIST_EXPR, H_CAMPO, H_GRAF, H_LIENZO };
+enum { H_BOTON = 1, H_TECLA, H_HIST, H_HIST_EXPR, H_CAMPO, H_GRAF, H_LIENZO, H_PBTN, H_PEJ, H_PCAMPO };   /* SOMA_464: las tres ultimas, Problemas */
 #define MAXH 160
 static struct hit g_hit[MAXH]; static int g_nhit;
 static void hit(int x, int y, int w, int h, int tipo, int val) { if (g_nhit < MAXH) { struct hit *t = &g_hit[g_nhit++]; t->x = x; t->y = y; t->w = w; t->h = h; t->tipo = tipo; t->val = val; } }
@@ -292,7 +295,7 @@ static void txn(int x, int top, int h, const char *s, uint32_t n, int px, uint32
 }
 static int twn(const char *s, uint32_t n, int px, int fl) { return has_wf() ? wf_width(s, n, px, fl) : (int)n * 8; }
 static void rect(int x, int y, int w, int h, uint32_t c) { if (w > 0 && h > 0) { if (x < 0) { w += x; x = 0; } if (y < 0) { h += y; y = 0; } if (w > 0 && h > 0) fb_fill_rect((uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h, c); } }
-enum { A_BASICA = 1, A_CIENT, A_MATE, A_GRADOS, A_COPIAR, A_LIMPIAR, A_VARS, A_GRAF, A_G_MAS, A_G_MENOS, A_G_INICIO };
+enum { A_BASICA = 1, A_CIENT, A_MATE, A_GRADOS, A_COPIAR, A_LIMPIAR, A_VARS, A_GRAF, A_G_MAS, A_G_MENOS, A_G_INICIO, A_PROB };
 static int boton(int x, int y, int w, const char *t, int on, int val)
 {
     if (!w) w = tw(t, 13, 0) + 22;
@@ -338,6 +341,7 @@ static void tecla(int x, int y, int w, int h, const struct tecla *t, int id)
     tx(x + (w - ww) / 2, y, h, t->etq, px, col, t->estilo == 3 ? WF_BOLD : 0);
     hit(x, y, w, h, H_TECLA, id);
 }
+#include "calc_problema.inc"                           /* SOMA_464_PROBLEMAS */
 /* ---------------------------------------------------------------- SOMA_376_GRAFICAS: dibujo */
 static int a_px(f64 v, f64 v0, f64 v1, int p0, int len, int inv)
 {
@@ -631,7 +635,9 @@ static void pinta_barra(int x, int y, int w)
     bx += boton(bx, by, 0, "B\xC3\xA1sica", g_modo == 0, A_BASICA) + 6;
     bx += boton(bx, by, 0, "Cient\xC3\xAD" "fica", g_modo == 1, A_CIENT) + 6;
     bx += boton(bx, by, 0, "Matem\xC3\xA1ticas", g_modo == 2, A_MATE) + 6;
-    bx += boton(bx, by, 0, "Gr\xC3\xA1" "fica", g_modo == 3, A_GRAF) + 14;   /* SOMA_376_GRAFICAS */
+    bx += boton(bx, by, 0, "Gr\xC3\xA1" "fica", g_modo == 3, A_GRAF) + 6;    /* SOMA_376_GRAFICAS */
+    bx += boton(bx, by, 0, "Problemas", g_modo == 4, A_PROB) + 14;         /* SOMA_464_PROBLEMAS */
+    if (g_modo == 4) return;
     int ex = x + w - 10;
     ex -= 80; boton(ex, by, 80, "Limpiar", 0, A_LIMPIAR); ex -= 6;
     ex -= 56; boton(ex, by, 56, g_ses && g_ses->grados ? "DEG" : "RAD", g_ses && g_ses->grados, A_GRADOS); ex -= 6;
@@ -646,6 +652,7 @@ void calc_app_render(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int foc
     fb_fill_rect(wx, wy, ww, wh, K_WIN);
     if (!g_init) { tx(x + 20, y + 20, 30, "Sin memoria para la calculadora.", 14, K_RED, 0); return; }
     pinta_barra(x, y, w);
+    if (g_modo == 4) { p_render(x, y + TB_H, w, h - TB_H, focused); return; }   /* SOMA_464_PROBLEMAS */
     if (g_modo == 3) {                                    /* SOMA_376_GRAFICAS: el lienzo, la entrada y el analisis */
         int pie = 46, campo_h = 44;
         int lh = h - TB_H - campo_h - pie - 6;
@@ -762,6 +769,7 @@ static void accion(int a)
     case A_CIENT: g_modo = 1; guarda_conf(); break;
     case A_MATE: g_modo = 2; guarda_conf(); break;
     case A_GRAF: g_modo = 3; guarda_conf(); if (g_gfun[0] && !g_gsucio) g_gsucio = 1; break;           /* SOMA_376_GRAFICAS */
+    case A_PROB: g_modo = 4; guarda_conf(); g_pfoco = 1; break;                                         /* SOMA_464_PROBLEMAS */
     case A_G_MAS: graf_zoom(Dv("0.8"), Dv("0.5"), Dv("0.5")); break;
     case A_G_MENOS: graf_zoom(Dv("1.25"), Dv("0.5"), Dv("0.5")); break;
     case A_G_INICIO: if (g_gfun[0]) { g_vx0 = g_hx0; g_vx1 = g_hx1; g_vy0 = g_hy0; g_vy1 = g_hy1; g_gsucio = 1; } break;
@@ -783,6 +791,7 @@ static void accion(int a)
 int calc_app_clip_op(int op)
 {
     calc_app_init(); if (!g_init) return 1;
+    if (g_modo == 4) { if (p_mem()) tf_clip(&g_tp, op); ++g_ver; return 1; }   /* SOMA_464_PROBLEMAS */
     if (op == CLIP_OP_COPY && g_tf.cur == g_tf.anc && g_nh) { clip_set_text(g_h[g_nh - 1].res, 0); cpy(g_msg, "Resultado copiado.", sizeof g_msg); ++g_ver; return 1; }
     tf_clip(&g_tf, op); ++g_ver;
     return 1;
@@ -802,7 +811,11 @@ int calc_app_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww
         if (t->tipo == H_CAMPO) { tf_press(&g_tf, mx, my, keyboard_shift_held()); return 0; }
         if (t->tipo == H_GRAF && t->val < g_nh && g_h[t->val].graf) { graf_activa(&g_h[t->val]); g_modo = 3; guarda_conf(); tf_set(&g_tf, g_h[t->val].gfun); return 0; }
         if (t->tipo == H_LIENZO) { g_garr = 1; g_garr_x = mx; g_garr_y = my; return 0; }
+        if (t->tipo == H_PBTN) { p_accion(t->val); return 0; }                                            /* SOMA_464_PROBLEMAS */
+        if (t->tipo == H_PEJ && t->val < P_NEJ) { tf_set(&g_tp, P_EJ[t->val]); g_pfoco = 1; return 0; }
+        if (t->tipo == H_PCAMPO) { g_pfoco = 1; tf_press(&g_tp, mx, my, keyboard_shift_held()); return 0; }
     }
+    if (g_modo == 4) g_pfoco = 0;                                          /* clic en el cuaderno: las flechas lo mueven */
     return 0;
 }
 static int g_held_ant;
@@ -811,6 +824,19 @@ int calc_app_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww
     (void)wx; (void)wy; (void)ww; (void)wh; (void)rclick;
     int r = 0;
     if (!g_init) return 0;
+    if (g_modo == 4) {                                                     /* SOMA_464_PROBLEMAS */
+        if (held && g_tp.dragging && tf_drag(&g_tp, mx, my, held)) r = 1;
+        if (!held && g_held_ant) tf_drag(&g_tp, mx, my, 0);
+        g_held_ant = held;
+        if (wheel && mx >= g_pcx && mx < g_pcx + g_pcw && my >= g_pcy && my < g_pcy + g_pch) {
+            int maxsc = g_ph + 40 - g_pch; if (maxsc < 0) maxsc = 0;
+            g_psc -= wheel * 60; if (g_psc < 0) g_psc = 0;
+            g_pauto = g_psc >= maxsc; if (g_psc > maxsc) g_psc = maxsc;
+            r = 1;
+        }
+        if (r) ++g_ver;
+        return r;
+    }
     if (held && g_tf.dragging && tf_drag(&g_tf, mx, my, held)) r = 1;
     if (!held && g_held_ant) tf_drag(&g_tf, mx, my, 0);
     g_held_ant = held;
@@ -847,6 +873,7 @@ int calc_app_key(char ch)
     int c = (uint8_t)ch, ctrl = keyboard_ctrl_held(), shift = keyboard_shift_held();
     calc_app_init(); if (!g_init) return 0;
     ++g_ver;
+    if (g_modo == 4) return p_mem() ? p_key(ch, ctrl, shift) : 0;          /* SOMA_464_PROBLEMAS */
     if (c == 27) { if (!g_buf[0]) return 0; tf_set(&g_tf, ""); g_hpos = -1; return 1; }
     if ((c == 13 || c == 10) && g_modo == 3) { lanza_grafica(g_buf); return 1; }   /* SOMA_376_GRAFICAS */
     if (c == 13 || c == 10) { if (!g_buf[0] && g_nh) tf_set(&g_tf, g_h[g_nh - 1].expr); lanza(g_buf); return 1; }

@@ -25,7 +25,7 @@ struct tex_metrics {
     void *u;
 };
 
-enum { TS_BOLD = 1, TS_ITALIC = 2, TS_MONO = 4, TS_UNDER = 8 };
+enum { TS_BOLD = 1, TS_ITALIC = 2, TS_MONO = 4, TS_UNDER = 8, TS_STRIKE = 16 };   /* SOMA_458_CONVIERTE: tachado (\sout) */
 enum { TOP_TEXT = 0, TOP_RECT, TOP_LINE, TOP_IMAGE };
 struct tex_op {
     uint8_t type, style; int16_t px;      /* TEXT: tamano en px y estilo; LINE: grosor en 1/16 px; RECT con style 1: fondo (pintarlo antes) */

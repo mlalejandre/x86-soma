@@ -12,6 +12,9 @@
 const char *doc_carpeta(void);                                  /* "/usuario/Documentos/" (sin unidad: "/tmp/") */
 int   doc_nuevo(const char *nombre);                            /* indice o -1; ruta <doc_carpeta()><nombre>.docx */
 int   doc_abre(const char *ruta, char *msg, uint32_t cap);      /* indice (si ya estaba abierto, ese) o <0 */
+/* SOMA_458_CONVIERTE: LaTeX o HTML (por la extension de ruta) -> un documento editable nuevo "<nombre>.docx", sin guardar (las imagenes
+ * de al lado, leidas de la carpeta de ruta). Indice o <0 y msg. doc_abre() de un .tex/.html hace esto. */
+int   doc_convierte(const uint8_t *src, uint32_t n, const char *ruta, char *msg, uint32_t cap);
 int   doc_guarda(int i, const char *ruta, char *msg, uint32_t cap);   /* ruta 0 = la suya; el formato sale de la extension (.pdf exporta) */
 int   doc_cierra(int i);
 struct dc_doc *doc_doc(int i);
@@ -23,6 +26,7 @@ int   doc_actual(void);
 void  doc_pon_actual(int i);
 uint32_t doc_version(void);
 int   doc_ruta_valida(const char *ruta, int escribir);
+uint8_t *doc_lee_imagen(const char *ruta, uint32_t *n, char *msg, uint32_t cap);   /* SOMA_445_IMAGENES: kmalloc; 0 y msg si no */
 /* deshacer: doc_paso guarda el estado ANTES de un cambio (tipo: 0 suelto; >0 los seguidos del mismo tipo se juntan, p. ej. escribir) */
 void  doc_paso(int i, int tipo);
 int   doc_deshace(int i);                                       /* 1 = hecho */

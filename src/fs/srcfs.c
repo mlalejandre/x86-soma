@@ -5,6 +5,11 @@
 #include "srcfs.h"
 #include "sysdisk.h"
 #include "web_inflate.h"   /* PARCHE 140: SRCFS v02 comprimido (en x86_64 se descomprime en el servicio aislado zdec) */
+#if defined(__x86_64__) && !defined(SRCFS_LZMA_DIRECTO)
+#include "sandbox.h"       /* SOMA_453_SRCFS_LZMA: los bloques LZMA tambien se descomprimen en zdec */
+#else
+#include "lzma_dec.h"
+#endif
 
 /*
  * Formato (lo escribe ejecutar.py::pack_sources):
@@ -24,6 +29,12 @@
  * ocupa ~4 veces menos y vuelve a caber todo. Se siguen leyendo discos "SRCFSv01" (sin comprimir).
  * SOMA_426_SRCFS: los archivos pueden ir seguidos, sin empezar en sector nuevo: el byte donde empieza cada uno dentro de su sector
  * va en los bits 8..16 de flags (si son 0, como antes).
+ * SOMA_453_SRCFS_LZMA: "SRCFSv03": las fuentes van juntas en BLOQUES de ~512 KiB comprimidos con LZMA (el de xz y 7-Zip): un archivo
+ * comprimido solo no aprovecha lo que se parece a sus vecinos y la region (4 MiB, pegada a BIGFS) se habia llenado. Con bloques
+ * caben con mas de 800 KiB de sobra. Cabecera: "SRCFSv03" u32 count, u32 nbloques, u32 lba de la tabla, u32 sectores de la tabla.
+ * Tabla: por bloque (32 bytes), u32 byte del disco donde empieza, u32 tamano guardado, u32 tamano original, u32 metodo (0 tal cual,
+ * 1 zlib, 2 LZMA) | propiedades LZMA << 8, u32 CRC-32 de lo descomprimido (un sector estropeado se detecta) y 12 de reserva. Entrada: name[48], u32 bloque, u32 tamano, u32 donde empieza dentro del bloque, u32 flags (4).
+ * En x86_64 los bloques se descomprimen en el servicio aislado zdec (como el zlib); se guardan los dos ultimos en memoria.
  */
 #define SRCFS_LBA            8192
 #define SRCFS_INDEX_SECTORS  128   /* SOMA_267_SRCFS: 1023 entradas (con el compilador de C del 265 hay mas de 511 fuentes) */
@@ -43,11 +54,96 @@ static int srcfs_rd(uint64_t lba, void *buf)
 }
 static uint8_t srcfs_sec[512];
 static int srcfs_v2;
+static int srcfs_v3;                                                   /* SOMA_453_SRCFS_LZMA */
+#define SRCFS_BLOQUES_MAX 256
+#define SRCFS_TE 32                                                    /* bytes por bloque en la tabla */
+static uint8_t srcfs_tabla[SRCFS_BLOQUES_MAX * SRCFS_TE]; static uint32_t srcfs_nb;
 
 static uint32_t le32(const uint8_t *p)
 {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
            ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+/* SOMA_453_SRCFS_LZMA: un bloque LZMA, en el servicio aislado (x86_64) o aqui (aarch64 y pruebas del anfitrion). 0 = bien */
+static int lz_bloque(const uint8_t *in, uint32_t n, uint32_t props, uint8_t *out, uint32_t tam)
+{
+#if defined(__x86_64__) && !defined(SRCFS_LZMA_DIRECTO)
+    struct sbx_call *c = (struct sbx_call *)kmalloc(sizeof *c);
+    if (!c) return -1;
+    sbx_prepare(c, SBX_LZMA_DECODE, in, n, 0);
+    c->in.arg[0] = (int32_t)tam; c->in.arg[1] = (int32_t)props;
+    int r = -2;
+    if (sbx_svc_call(SBX_SVC_ZLIB, c, 20000u) == 0 && c->out.status == 0 && c->out.val[0] == (int32_t)tam && c->out.data_len == (uint64_t)tam)
+        r = sbx_copy_data(c, out, tam) == 0 ? 0 : -1;
+    sbx_release(c); kfree(c);
+    return r;
+#else
+    void *w = kmalloc(LZMA_TRABAJO);
+    if (!w) return -1;
+    int64_t r = lzma_descomprime(in, n, props, out, tam, w, LZMA_TRABAJO);
+    kfree(w);
+    return r == (int64_t)tam ? 0 : -2;
+#endif
+}
+/* lee `n` bytes del disco a partir del byte `pos` (las fuentes van seguidas, sin alinear a sector) */
+static int srcfs_bytes(uint32_t pos, uint8_t *dst, uint32_t n)
+{
+    for (uint32_t p = 0; p < n;) {
+        uint32_t a = pos + p, o = a % 512u, take = 512u - o < n - p ? 512u - o : n - p;
+        if (srcfs_rd((uint64_t)(a / 512u), srcfs_sec) != 0) return -1;
+        memcpy(dst + p, srcfs_sec + o, take);
+        p += take;
+    }
+    return 0;
+}
+static uint32_t srcfs_crc32(const uint8_t *p, uint32_t n)
+{
+    static uint32_t T[256]; static int hecha;
+    if (!hecha) { for (uint32_t i = 0; i < 256u; i++) { uint32_t x = i; for (int k = 0; k < 8; k++) x = (x & 1u) ? 0xEDB88320u ^ (x >> 1) : x >> 1; T[i] = x; } hecha = 1; }
+    uint32_t c = 0xFFFFFFFFu;
+    for (uint32_t i = 0; i < n; i++) c = T[(c ^ p[i]) & 255u] ^ (c >> 8);
+    return c ^ 0xFFFFFFFFu;
+}
+struct srcfs_bc { uint8_t *buf; uint32_t pos, csize, osize, uso; };
+static struct srcfs_bc srcfs_bcache[2]; static uint32_t srcfs_reloj;
+/* el bloque b descomprimido (de la cache si esta). 0 o <0 como srcfs_file */
+static int srcfs_bloque(uint32_t b, const uint8_t **data, uint32_t *size)
+{
+    if (b >= srcfs_nb) return -2;
+    const uint8_t *t = srcfs_tabla + b * SRCFS_TE;
+    uint32_t pos = le32(t), csize = le32(t + 4), osize = le32(t + 8), met = le32(t + 12), crc = le32(t + 16);
+    for (int i = 0; i < 2; ++i) {
+        struct srcfs_bc *c = &srcfs_bcache[i];
+        if (c->buf && c->pos == pos && c->csize == csize && c->osize == osize) { c->uso = ++srcfs_reloj; *data = c->buf; *size = osize; return 0; }
+    }
+    uint64_t ini = (uint64_t)(SRCFS_LBA + SRCFS_INDEX_SECTORS) * 512u, fin = (uint64_t)SOMA_LBA_SRCFS_LIMIT * 512u;
+    if (pos < ini || (uint64_t)pos + csize > fin || osize > (64u << 20) || ((met & 255u) == 0 && csize != osize) || (met & 255u) > 2) return -2;
+    uint8_t *raw = (uint8_t *)kmalloc(csize ? csize : 1);
+    if (!raw) return -1;
+    if (srcfs_bytes(pos, raw, csize) != 0) { kfree(raw); return -1; }
+    uint8_t *buf;
+    if ((met & 255u) == 0) buf = raw;
+    else if ((met & 255u) == 1) {
+        struct wb o; o.p = 0; o.len = o.cap = 0; o.err = 0;
+        int r = wz_inflate(raw, csize, 1, &o, osize);
+        kfree(raw);
+        if (r < 0 || o.len != osize) { if (o.p) kfree(o.p); return o.err ? -1 : -2; }
+        buf = (uint8_t *)o.p;
+        if (!buf) { buf = (uint8_t *)kmalloc(1); if (!buf) return -1; }
+    } else {
+        buf = (uint8_t *)kmalloc(osize ? osize : 1);
+        if (!buf) { kfree(raw); return -1; }
+        int r = lz_bloque(raw, csize, met >> 8, buf, osize);
+        kfree(raw);
+        if (r) { kfree(buf); return r; }
+    }
+    if (srcfs_crc32(buf, osize) != crc) { kfree(buf); return -2; }  /* datos estropeados en el disco */
+    struct srcfs_bc *v = srcfs_bcache[0].uso <= srcfs_bcache[1].uso ? &srcfs_bcache[0] : &srcfs_bcache[1];   /* se va el mas viejo */
+    if (v->buf) kfree(v->buf);
+    v->buf = buf; v->pos = pos; v->csize = csize; v->osize = osize; v->uso = ++srcfs_reloj;
+    *data = buf; *size = osize;
+    return 0;
 }
 
 /* PARCHE 140: contenido COMPLETO de una entrada (descomprimido si hace falta). Se guarda el ultimo en cache: paginar con src_cat
@@ -57,6 +153,15 @@ static uint32_t cache_lba, cache_size, cache_ok;
 static uint32_t cache_off;                                             /* SOMA_426_SRCFS: dos archivos pueden empezar en el mismo sector */
 static int srcfs_file(const uint8_t *e, const uint8_t **data, uint32_t *size)
 {
+    if (srcfs_v3) {                                                     /* SOMA_453_SRCFS_LZMA: un trozo de su bloque */
+        const uint8_t *bd; uint32_t bn;
+        uint32_t osize = le32(e + 52), off = le32(e + 56);
+        int r = srcfs_bloque(le32(e + 48), &bd, &bn);
+        if (r) return r;
+        if (off > bn || osize > bn - off) return -2;
+        *data = bd + off; *size = osize;
+        return 0;
+    }
     uint32_t lba = le32(e + 48), osize = le32(e + 52);
     uint32_t csize = srcfs_v2 ? le32(e + 56) : osize, flags = srcfs_v2 ? le32(e + 60) : 0;
     uint32_t off = (flags >> 8) & 511u;                                  /* SOMA_426_SRCFS */
@@ -191,8 +296,15 @@ static int srcfs_load_index(void)
         }
     }
 
+    srcfs_v3 = 0;
     if (memcmp(srcfs_index, "SRCFSv01", 8) == 0) srcfs_v2 = 0;
     else if (memcmp(srcfs_index, "SRCFSv02", 8) == 0) srcfs_v2 = 1;
+    else if (memcmp(srcfs_index, "SRCFSv03", 8) == 0) {               /* SOMA_453_SRCFS_LZMA: y su tabla de bloques */
+        uint32_t nb = le32(srcfs_index + 12), tl = le32(srcfs_index + 16), ts = le32(srcfs_index + 20);
+        if (nb > SRCFS_BLOQUES_MAX || ts > SRCFS_BLOQUES_MAX * SRCFS_TE / 512u || nb * SRCFS_TE > ts * 512u || tl < SRCFS_LBA + SRCFS_INDEX_SECTORS || tl + ts > SOMA_LBA_SRCFS_LIMIT) return -2;
+        for (uint32_t i = 0; i < ts; ++i) if (srcfs_rd((uint64_t)(tl + i), srcfs_tabla + i * 512u) != 0) return -1;
+        srcfs_nb = nb; srcfs_v2 = 1; srcfs_v3 = 1;
+    }
     else return -2;
 
     uint32_t count = le32(srcfs_index + 8);
@@ -210,6 +322,13 @@ int srcfs_a_ram(void)
     int count = srcfs_load_index();
     if (count < 0) return -1;
     uint32_t fin = SRCFS_LBA + SRCFS_INDEX_SECTORS;
+    if (srcfs_v3) {                                                     /* SOMA_453_SRCFS_LZMA: hasta el final del ultimo bloque */
+        for (uint32_t b = 0; b < srcfs_nb; ++b) {
+            uint64_t f = ((uint64_t)le32(srcfs_tabla + b * SRCFS_TE) + le32(srcfs_tabla + b * SRCFS_TE + 4) + 511u) / 512u;
+            if (f > fin && f <= SOMA_LBA_SRCFS_LIMIT) fin = (uint32_t)f;
+        }
+        count = 0;
+    }
     for (int i = 1; i <= count; ++i) {
         const uint8_t *e = srcfs_index + i * SRCFS_ENTRY_SIZE;
         uint32_t lba = le32(e + 48), osize = le32(e + 52), csize = srcfs_v2 ? le32(e + 56) : osize;

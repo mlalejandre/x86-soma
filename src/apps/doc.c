@@ -62,6 +62,17 @@ static uint8_t *lee_archivo(const char *ruta, uint32_t *n, uint32_t max)
     if (r != (int64_t)st.size) { kfree(b); return 0; }
     b[st.size] = 0; *n = (uint32_t)st.size; return b;
 }
+/* SOMA_445_IMAGENES: los bytes de una imagen para insertarla (de /usuario, un USB o /tmp; se comprueba despues que lo sea) */
+uint8_t *doc_lee_imagen(const char *ruta, uint32_t *n, char *msg, uint32_t cap)
+{
+    *n = 0; if (cap) msg[0] = 0;
+    int ok = ruta && ruta[0] == '/';
+    for (const char *z = ruta; ok && *z; ++z) if (z[0] == '.' && z[1] == '.') ok = 0;
+    if (!ok) { cpy(msg, cap, "Escribe la ruta entera de la imagen (/usuario/...)."); return 0; }
+    uint8_t *b = lee_archivo(ruta, n, DC_IMG_BYTES);
+    if (!b) { cpy(msg, cap, *n ? "La imagen es demasiado grande (32 MB como mucho)." : "No encuentro esa imagen."); *n = 0; return 0; }
+    return b;
+}
 /* el archivo de fuera -> texto "SOMA-DOC 4" (leido aislado en x86_64). 0 = bien */
 static int a_texto_propio(const uint8_t *d, uint32_t n, int tipo, char **txt, uint32_t *tn, char *err, uint32_t cap)
 {
@@ -134,15 +145,85 @@ int doc_nuevo(const char *nombre)
     g_doc[i] = a; g_actual = i; ++g_ver;
     return i;
 }
+/* SOMA_458_CONVIERTE: las imagenes de fuera que dejo el lector ("[imagen: ruta, N mm]"), leidas junto al documento */
+static void resuelve_imagenes(struct dc_doc *d, const char *ruta)
+{
+    char dir[192]; cpy(dir, sizeof dir, ruta); { uint32_t k = sl(dir); while (k && dir[k - 1] != '/') --k; dir[k] = 0; }
+    int hechas = 0;
+    for (uint32_t i = 0; i < d->np && hechas < 64; ++i) {
+        struct dc_par *p = &d->p[i];
+        for (uint32_t o = 0; o + 10 < p->n && hechas < 64; ++o) {
+            if (p->t[o] != '[' || !emp(p->t + o, "[imagen: ")) continue;
+            uint32_t a = o + 9, e = a; while (e < p->n && p->t[e] != ']' && e - a < 160) ++e;
+            if (e >= p->n || p->t[e] != ']') continue;
+            uint32_t ce = e, mm = 0;                                     /* ", 26 mm" */
+            for (uint32_t q = a; q + 1 < e; ++q) if (p->t[q] == ',' && p->t[q + 1] == ' ') { ce = q; for (uint32_t z = q + 2; z < e && p->t[z] >= '0' && p->t[z] <= '9' && mm < 1000; ++z) mm = mm * 10 + (uint32_t)(p->t[z] - '0'); }
+            char r[384]; uint32_t k = 0;
+            if (p->t[a] != '/') { cpy(r, sizeof r, dir); k = sl(r); }
+            if (k + (ce - a) + 1 >= sizeof r) continue;
+            for (uint32_t q = a; q < ce; ++q) r[k++] = p->t[q];
+            r[k] = 0;
+            int ok = 1; for (const char *z = r; *z; ++z) if ((z[0] == '.' && z[1] == '.') || (uint8_t)*z < 32) ok = 0;
+            if (!ok || !(emp(r, "/usuario/") || emp(r, "/usb/") || emp(r, "/tmp/") || emp(r, "/workspace/"))) continue;
+            uint32_t n = 0; uint8_t *b = lee_archivo(r, &n, DC_IMG_BYTES);
+            if (!b) continue;
+            int w = 0, h = 0, f = dc_img_medidas(b, n, &w, &h);
+            int32_t an = mm ? (int32_t)(mm * 5669u / 100u) : 0, al = an && w > 0 ? (int32_t)((int64_t)an * h / w) : 0;
+            int img = f ? dc_img_nueva(d, b, n, an, al) : -1;
+            kfree(b);
+            if (img < 0) continue;
+            uint16_t at = p->f[o];
+            struct dc_pos x = { i, o }, y = { i, e + 1 };
+            dc_borra(d, x, y);
+            dc_inserta_img(d, x, img, at);
+            p = &d->p[i]; ++hechas;
+        }
+    }
+}
+/* SOMA_458_CONVIERTE: un documento maquetado (LaTeX o HTML) -> uno editable nuevo, sin guardar, "<nombre>.docx" junto a el */
+int doc_convierte(const uint8_t *src, uint32_t n, const char *ruta, char *msg, uint32_t cap)
+{
+    if (cap) msg[0] = 0;
+    int tipo = dc_formato_nombre(ruta);
+    if (tipo != DCF_HTML && tipo != DCF_TEX) { cpy(msg, cap, "Solo se convierten documentos LaTeX (.tex) o HTML (.html)."); return -1; }
+    if (!src || !n) { cpy(msg, cap, "El documento maquetado est\303\241 vac\303\255o."); return -1; }
+    if (n > DC_MAX_ENTRADA) { cpy(msg, cap, "El archivo es demasiado grande (48 MB como mucho)."); return -1; }
+    int i = hueco(); if (i < 0) { cpy(msg, cap, "Hay 8 documentos abiertos: cierra alguno."); return -3; }
+    char *txt; uint32_t tn;
+    int r = a_texto_propio(src, n, tipo, &txt, &tn, msg, cap);
+    if (r) return r;
+    struct doc_abierto *a = nuevo_abierto();
+    if (!a) { kfree(txt); cpy(msg, cap, "Sin memoria."); return -2; }
+    r = dc_carga(&a->d, txt, tn);
+    kfree(txt);
+    if (r) { kfree(a); cpy(msg, cap, r == -4 ? "Sin memoria para el documento." : "El lector aislado devolvi\303\263 algo que no es un documento."); return -2; }
+    resuelve_imagenes(&a->d, ruta);
+    char base[192]; cpy(base, sizeof base, ruta);
+    for (uint32_t k = sl(base); k > 0 && base[k - 1] != '/'; --k) if (base[k - 1] == '.') { base[k - 1] = 0; break; }
+    for (int v = 1; v < 100; ++v) {                                    /* un nombre que no este abierto */
+        uint32_t p = 0; a->ruta[0] = 0; put(a->ruta, sizeof a->ruta, &p, base);
+        if (v > 1) { put(a->ruta, sizeof a->ruta, &p, "-"); putn(a->ruta, sizeof a->ruta, &p, v); }
+        put(a->ruta, sizeof a->ruta, &p, ".docx");
+        int usado = 0; for (int k = 0; k < DOC_ABIERTOS; ++k) if (g_doc[k] && iguales(g_doc[k]->ruta, a->ruta)) usado = 1;
+        if (!usado) break;
+    }
+    a->version = 2; a->ver_guardada = 1;                               /* sin guardar */
+    g_doc[i] = a; g_actual = i; ++g_ver;
+    uint32_t p = 0; put(msg, cap, &p, tipo == DCF_TEX ? "LaTeX convertido en un documento editable: " : "HTML convertido en un documento editable: ");
+    { const char *t = a->ruta; for (const char *z = a->ruta; *z; ++z) if (*z == '/') t = z + 1; put(msg, cap, &p, t); }
+    put(msg, cap, &p, " (sin guardar).");
+    return i;
+}
 int doc_abre(const char *ruta, char *msg, uint32_t cap)
 {
     if (cap) msg[0] = 0;
     for (int i = 0; i < DOC_ABIERTOS; ++i) if (g_doc[i] && iguales(g_doc[i]->ruta, ruta)) { g_actual = i; ++g_ver; return i; }
-    if (!doc_ruta_valida(ruta, 0)) { cpy(msg, cap, "Solo abro documentos: .docx, .odt, .md, .txt o .sdoc (con la ruta entera, /usuario/...)."); return -1; }
+    if (!doc_ruta_valida(ruta, 0)) { cpy(msg, cap, "Solo abro documentos: .docx, .odt, .md, .txt, .sdoc, .tex o .html (con la ruta entera, /usuario/...)."); return -1; }
     int i = hueco(); if (i < 0) { cpy(msg, cap, "Hay 8 documentos abiertos: cierra alguno."); return -3; }
     uint32_t n = 0; uint8_t *d = lee_archivo(ruta, &n, DC_MAX_ENTRADA);
     if (!d) { cpy(msg, cap, n ? "El archivo es demasiado grande (48 MB como mucho)." : "No encuentro ese archivo."); return -1; }
     int tipo = dc_formato_de(d, n, ruta);
+    if (tipo == DCF_TEX || tipo == DCF_HTML) { int k = doc_convierte(d, n, ruta, msg, cap); kfree(d); return k; }   /* SOMA_458_CONVIERTE */
     if (!tipo) { kfree(d); cpy(msg, cap, termina(ruta, ".docx") || termina(ruta, ".odt") ? "Ese archivo no es un DOCX/ODT de verdad (\302\277un .doc antiguo renombrado?)." : "No s\303\251 leer ese archivo."); return -1; }
     char *txt; uint32_t tn;
     int r = a_texto_propio(d, n, tipo, &txt, &tn, msg, cap);
@@ -164,22 +245,40 @@ int doc_guarda(int i, const char *ruta, char *msg, uint32_t cap)
     if (!d) { cpy(msg, cap, "No hay ning\303\272n documento abierto."); return -1; }
     const char *dst = ruta && ruta[0] ? ruta : g_doc[i]->ruta;
     int f = formato_guardar(dst);
-    if (!f) { cpy(msg, cap, "Pon la extensi\303\263n: .docx (Word), .odt (LibreOffice), .pdf, .md, .txt o .sdoc."); return -1; }
+    if (!f) { cpy(msg, cap, "Pon la extensi\303\263n: .docx (Word), .odt (LibreOffice), .pdf, .html, .tex, .md, .txt o .sdoc."); return -1; }
     if (termina(dst, ".docm")) { cpy(msg, cap, "Gu\303\241rdalo como .docx (SOMA no escribe macros)."); return -1; }
     if (!doc_ruta_valida(dst, 1)) { cpy(msg, cap, "Solo se guarda en /usuario/, en un USB o en /tmp/."); return -1; }
+    dc_img_limpia(d);                                                  /* SOMA_445_IMAGENES: las borradas no se guardan */
+    dc_notas_limpia(d);                                                /* SOMA_459_NOTAS: ni las notas sin llamada */
     char tit[128]; { const char *t = dst; for (const char *z = dst; *z; ++z) if (*z == '/') t = z + 1; cpy(tit, sizeof tit, t); for (char *z = tit + sl(tit); z > tit; --z) if (*z == '.') { *z = 0; break; } }
     uint8_t *b = 0; uint32_t n = 0; int pags = 0;
     if (f == DCF_DOCX) b = dc_escribe_docx(d, tit, &n);
     else if (f == DCF_ODT) b = dc_escribe_odt(d, tit, &n);
     else if (f == 100) b = doc_gui_pdf(d, tit, &n, &pags);
+    else if (f == DCF_HTML) b = dc_escribe_html(d, tit, &n);           /* SOMA_458_CONVIERTE */
+    else if (f == DCF_TEX) {
+        b = dc_escribe_latex(d, tit, tit, &n);
+        char base[192]; cpy(base, sizeof base, dst); for (uint32_t k = sl(base); k > 0 && base[k - 1] != '/'; --k) if (base[k - 1] == '.') { base[k - 1] = 0; break; }
+        for (uint32_t k = 0; b && k < d->nimg; ++k) if (d->img[k].dat) {     /* las imagenes, aparte: <nombre>-imgN.png */
+            char ri[224]; uint32_t p = 0; put(ri, sizeof ri, &p, base); put(ri, sizeof ri, &p, "-img"); putn(ri, sizeof ri, &p, k + 1);
+            put(ri, sizeof ri, &p, d->img[k].fmt == DCIM_PNG ? ".png" : d->img[k].fmt == DCIM_GIF ? ".gif" : ".jpg");
+            if (vfs_write(ri, (const char *)d->img[k].dat->b, d->img[k].dat->n) < 0) { kfree(b); b = 0; n = 0; break; }
+            ++pags;
+        }
+    }
     else {
         uint32_t c = dc_serializa_tam(d) * 2 + 256; b = (uint8_t *)kmalloc(c);
-        if (b) n = f == DCF_MD ? dc_a_markdown(d, (char *)b, c) : f == DCF_TXT ? dc_a_texto(d, (char *)b, c) : dc_serializa(d, (char *)b, c);
+        if (b) n = f == DCF_MD ? dc_a_markdown_img(d, (char *)b, c) : f == DCF_TXT ? dc_a_texto(d, (char *)b, c) : dc_serializa(d, (char *)b, c);
     }
     if (!b || !n) { if (b) kfree(b); cpy(msg, cap, "Sin memoria para escribir el archivo."); return -2; }
     int w = vfs_write(dst, (const char *)b, n); kfree(b);
     if (w < 0) { cpy(msg, cap, emp(dst, "/usuario/") ? "No se pudo escribir en /usuario (\302\277est\303\241 conectada tu unidad de usuario?). Prueba en /tmp/." : "No se pudo escribir el archivo."); return -1; }
     uint32_t p = 0;
+    if (f == DCF_HTML || f == DCF_TEX) {                               /* SOMA_458_CONVIERTE: se exporta (el documento sigue siendo el suyo) */
+        put(msg, cap, &p, f == DCF_HTML ? "Exportado a HTML: " : "Exportado a LaTeX: "); put(msg, cap, &p, dst);
+        if (pags) { put(msg, cap, &p, " (y "); putn(msg, cap, &p, pags); put(msg, cap, &p, pags == 1 ? " imagen aparte)" : " im\303\241genes aparte)"); }
+        put(msg, cap, &p, "."); ++g_ver; return 0;
+    }
     if (f == 100) { put(msg, cap, &p, "PDF exportado a "); put(msg, cap, &p, dst); put(msg, cap, &p, " ("); putn(msg, cap, &p, pags); put(msg, cap, &p, pags == 1 ? " p\303\241gina)." : " p\303\241ginas)."); ++g_ver; return 0; }
     if (dst != g_doc[i]->ruta) cpy(g_doc[i]->ruta, sizeof g_doc[i]->ruta, dst);
     g_doc[i]->ver_guardada = g_doc[i]->version;
@@ -253,7 +352,11 @@ static const char *AYUDA =
     "                 [<tamano>pt] [color <nombre|#RRGGBB>] [resaltado <nombre|#RRGGBB>] | sin   (sin = quita el formato)\n"
     "  textos pagina [a4|a5|carta|oficio] [vertical|horizontal] [margenes <cm> [<cm> <cm> <cm>]] [empieza <n>] [primera si|no]\n"
     "  textos encabezado|pie [izquierda|centro|derecha] <texto> | quitar   ({pagina} y {paginas}: los numeros) | pie numero\n"
-    "  textos buscar <texto> | reemplazar <texto> por <otro> | cuenta | deshacer | rehacer\n";
+    "  textos buscar <texto> | reemplazar <texto> por <otro> | cuenta | deshacer | rehacer\n"
+    "  textos ortografia [palabra...] | ortografia anadir|quitar <palabra> | ortografia personal\n"   /* SOMA_454_ORTOGRAFIA */
+    "  textos vinculos               los vinculos (con textos escribe: [texto](https://...))\n"   /* SOMA_455_VINCULOS */
+    "  textos indice [n]             el indice de los titulos (delante del parrafo n; si ya hay uno, lo actualiza)\n"   /* SOMA_456_INDICE */
+    "  textos nota <n> <texto>       una nota al pie al final del parrafo n (con textos escribe: texto[^1] y [^1]: la nota)\n";   /* SOMA_459_NOTAS */
 static const char *ruta_entera(const char *r, char *b, uint32_t cap)
 {
     if (!*r || *r == '/') return r;
@@ -311,7 +414,7 @@ static void pag_ver(const struct dc_doc *d, char *out, uint32_t max, uint32_t *p
         if (z >= DCZ_CAB1 && !(g.marcas & DCG_PRIMERA)) continue;
         put(out, max, p, ZN[z]); put(out, max, p, ": ");
         for (uint32_t i = 0; i < x->np && i < 4; ++i) { if (i) put(out, max, p, " / "); const struct dc_par *q = &x->p[i];
-            for (uint32_t o = 0; o < q->n && *p + 16 < max; ) { int k = dc_campo(q, o); if (k) { put(out, max, p, k == DCK_PAG ? "{pagina}" : "{paginas}"); o += 3; continue; } char c[2] = { q->t[o], 0 }; put(out, max, p, c); ++o; } }
+            for (uint32_t o = 0; o < q->n && *p + 16 < max; ) { int k = dc_campo(q, o); if (k) { put(out, max, p, k == DCK_PAG ? "{pagina}" : "{paginas}"); o += 3; continue; } if (dc_img_en(q, o)) { put(out, max, p, "[imagen]"); o += 3; continue; } char c[2] = { q->t[o], 0 }; put(out, max, p, c); ++o; } }
         put(out, max, p, "\n");
     }
     if (g.marcas & DCG_PRIMERA) put(out, max, p, "La primera p\303\241gina lleva su propio encabezado y pie.\n");
@@ -436,6 +539,34 @@ int doc_cmd(const char *args, char *out, uint32_t max)
         put(out, max, &p, cambiar ? "Cambiado (" : "Insertado ("); putn(out, max, &p, nn); put(out, max, &p, nn == 1 ? " p\303\241rrafo).\n" : " p\303\241rrafos).\n");
         return 1;
     }
+    if ((r = palabra(args, "nota")) || (r = palabra(args, "notas"))) {     /* SOMA_459_NOTAS */
+        uint32_t a, b; const char *t = rango(r, d->np, &a, &b);
+        if (!t || !*t) {
+            uint32_t nn = dc_notas_hay(d);
+            if (!nn) { put(out, max, &p, "No hay notas. Uso: textos nota <n> <texto>   (al final del p\303\241rrafo n)\n"); return 1; }
+            uint32_t c = 0; char *tmp = (char *)kmalloc(4096); if (!tmp) return 1;
+            for (uint32_t i2 = 0; i2 < d->np; ++i2) for (uint32_t q = 0; q + 3 <= d->p[i2].n; ++q) {
+                int x = dc_nota_en(&d->p[i2], q); if (!x) continue; q += 2;
+                if ((uint32_t)x > d->nnota || !d->nota[x - 1]) continue;
+                struct dc_pos z0 = { 0, 0 }; uint32_t k = dc_texto(d->nota[x - 1], z0, dc_fin(d->nota[x - 1]), tmp, 4096);
+                for (uint32_t z = 0; z < k; ++z) if (tmp[z] == '\n') tmp[z] = ' ';
+                put(out, max, &p, "["); putn(out, max, &p, ++c); put(out, max, &p, "] (p\303\241rrafo "); putn(out, max, &p, (int64_t)i2 + 1); put(out, max, &p, ") "); put(out, max, &p, tmp); put(out, max, &p, "\n");
+                if (p + 300 >= max) break;
+            }
+            kfree(tmp); return 1;
+        }
+        if (d->p[a].tabla) { put(out, max, &p, "Ese p\303\241rrafo est\303\241 en una tabla: elige uno del texto.\n"); return 1; }
+        doc_paso(i, 0);
+        int k = dc_nota_nueva(d); if (k < 0) { put(out, max, &p, "No cabe otra nota.\n"); return 1; }
+        struct dc_doc x; if (de_orden(&x, t)) { put(out, max, &p, "Sin memoria.\n"); return 1; }
+        struct dc_pos z0 = { 0, 0 }; dc_libera(d->nota[k]); if (dc_nuevo(d->nota[k])) { dc_libera(&x); put(out, max, &p, "Sin memoria.\n"); return 1; }
+        for (uint32_t q = 0; q < x.np; ++q) x.p[q].tabla = 0;           /* (en una nota no hay tablas) */
+        x.ntb = 0; (void)dc_inserta_doc(d->nota[k], z0, &x, 0); dc_libera(&x);
+        struct dc_pos fin = { a, d->p[a].n }; while (fin.o > 0 && d->p[a].t[fin.o - 1] == ' ') fin.o--;
+        (void)dc_inserta_nota(d, fin, k, d->p[a].n ? d->p[a].f[fin.o ? fin.o - 1 : 0] : 0);
+        doc_toca(i); put(out, max, &p, "Nota "); putn(out, max, &p, dc_nota_orden(d, k)); put(out, max, &p, " al final del p\303\241rrafo "); putn(out, max, &p, (int64_t)a + 1); put(out, max, &p, ".\n");
+        return 1;
+    }
     if ((r = palabra(args, "borra")) || (r = palabra(args, "borrar"))) {
         uint32_t a, b; if (!rango(r, d->np, &a, &b)) { put(out, max, &p, "Uso: textos borra <n[-m]>\n"); return 1; }
         doc_paso(i, 0);
@@ -558,6 +689,29 @@ int doc_cmd(const char *args, char *out, uint32_t max)
     if (palabra(args, "cuenta") || palabra(args, "palabras")) {
         uint32_t w, c; dc_cuenta(d, &w, &c);
         putn(out, max, &p, w); put(out, max, &p, " palabras, "); putn(out, max, &p, c); put(out, max, &p, " caracteres, "); putn(out, max, &p, d->np); put(out, max, &p, " p\303\241rrafos.\n"); return 1;
+    }
+    if (palabra(args, "vinculos") || palabra(args, "v\303\255nculos") || palabra(args, "enlaces")) {   /* SOMA_455_VINCULOS: los vinculos del documento */
+        uint32_t nv = 0;
+        for (uint32_t k = 0; k < d->np; k++) {
+            const struct dc_par *q = &d->p[k];
+            for (uint32_t o = 0; o < q->n; ) {
+                uint16_t e = dc_atr_de(d, q->f[o])->enl;
+                if (!e) { o++; continue; }
+                uint32_t b = o; while (b < q->n && dc_atr_de(d, q->f[b])->enl == e) b++;
+                if (nv < 40) {
+                    put(out, max, &p, "  "); putn(out, max, &p, k + 1); put(out, max, &p, ": \302\253");
+                    char t[120]; uint32_t n = b - o < sizeof t - 1 ? b - o : sizeof t - 1;
+                    while (n > 0 && n < b - o && (q->t[o + n] & 0xC0) == 0x80) n--;   /* sin partir un caracter */
+                    for (uint32_t z = 0; z < n; z++) t[z] = q->t[o + z];
+                    t[n] = 0;
+                    put(out, max, &p, t); put(out, max, &p, "\302\273 -> "); put(out, max, &p, dc_url(e)); put(out, max, &p, "\n");
+                }
+                nv++; o = b;
+            }
+        }
+        if (!nv) put(out, max, &p, "El documento no tiene v\303\255nculos. (En Markdown: textos escribe [texto](https://...))\n");
+        else { putn(out, max, &p, nv); put(out, max, &p, nv == 1 ? " v\303\255nculo.\n" : " v\303\255nculos.\n"); }
+        return 1;
     }
     if (palabra(args, "deshacer") || palabra(args, "deshaz")) { put(out, max, &p, doc_deshace(i) ? "Deshecho.\n" : "No hay nada que deshacer.\n"); return 1; }
     if (palabra(args, "rehacer") || palabra(args, "rehaz")) { put(out, max, &p, doc_rehace(i) ? "Rehecho.\n" : "No hay nada que rehacer.\n"); return 1; }

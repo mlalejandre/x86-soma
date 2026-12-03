@@ -35,11 +35,11 @@ uint8_t net_netmask[4] = { 255, 255, 255, 0 };   /* PARCHE 081: la fija DHCP */
 
 static uint16_t ip_ident;
 
-static volatile int      ping_got;
-static volatile uint16_t ping_seq;
-static volatile uint8_t  ping_ttl;
-static volatile uint16_t ping_len;
-static uint8_t           ping_from[4];
+/* SOMA_450_RED_SIN_FRENAR: las ultimas respuestas de ping (quien espera ya no tiene el cerrojo de los clientes: dos pings a la vez
+ * no se pisan la respuesta) */
+#define PING_R 8
+static struct { uint16_t seq, len; uint8_t ttl, from[4]; } ping_r[PING_R];
+static volatile uint32_t ping_rn;
 
 
 static uint16_t rd16(const uint8_t *p)
@@ -207,11 +207,10 @@ static void icmp_input(
 
     if (type == ICMP_ECHO_REPLY && rd16(icmp + 4) == PING_ID) {
 
-        memcpy(ping_from, src_ip, 4);
-        ping_seq = rd16(icmp + 6);
-        ping_ttl = ttl;
-        ping_len = len;
-        ping_got = 1;
+        uint32_t k = ping_rn % PING_R;                                  /* SOMA_450 */
+        memcpy(ping_r[k].from, src_ip, 4); ping_r[k].seq = rd16(icmp + 6); ping_r[k].ttl = ttl; ping_r[k].len = len;
+        __asm__ volatile ("" ::: "memory");
+        ping_rn++;
     }
 }
 
@@ -295,7 +294,9 @@ void ip_entrada_tunel(const uint8_t *ip, uint16_t len)
 /* Ping                                                             */
 /* ---------------------------------------------------------------- */
 
-static int icmp_ping_unlocked(const uint8_t *dst_ip, uint16_t seq, uint32_t timeout_ms)
+/* SOMA_450_RED_SIN_FRENAR: el cerrojo de los clientes solo para enviar; la respuesta se espera sin el (antes se tenia hasta 2 s
+ * y, mientras, ni el navegador ni el correo podian abrir una conexion ni preguntar al DNS). */
+int icmp_ping_ex(const uint8_t *dst_ip, uint16_t seq, uint32_t timeout_ms, int quiet)
 {
     uint8_t req[ICMP_HLEN + PING_DATA_LEN];
 
@@ -311,9 +312,12 @@ static int icmp_ping_unlocked(const uint8_t *dst_ip, uint16_t seq, uint32_t time
 
     wr16(req + 2, ip_checksum(req, sizeof(req)));
 
-    ping_got = 0;
+    uint32_t vistas = ping_rn;
 
-    if (ip_send(dst_ip, IP_PROTO_ICMP, req, sizeof(req)) != 0) {
+    net_client_lock();
+    int e = ip_send(dst_ip, IP_PROTO_ICMP, req, sizeof(req));
+    net_client_unlock();
+    if (e != 0) {
         return -1;
     }
 
@@ -322,24 +326,27 @@ static int icmp_ping_unlocked(const uint8_t *dst_ip, uint16_t seq, uint32_t time
 
     while ((rdtsc() - start) < limit) {
 
-        net_wait_step();
+        net_wait_step();                                                /* duerme 1 ms si no llega nada */
 
-        if (ping_got && ping_seq == seq) {
+        for (; vistas != ping_rn; vistas++) {
+            uint32_t k = vistas % PING_R;
+            if (ping_rn - vistas > PING_R) continue;                    /* se las salto: ya se han sobrescrito */
+            if (ping_r[k].seq != seq || memcmp(ping_r[k].from, dst_ip, 4) != 0) continue;
 
             uint64_t us = (rdtsc() - start) / TSC_PER_US;
-
-            kprint("Reply from ");
-            kprint_ip(ping_from);
-            kprint(": bytes=");
-            kprint_dec((uint32_t)(ping_len - ICMP_HLEN));
-            kprint(" ttl=");
-            kprint_dec(ping_ttl);
-            kprint(" seq=");
-            kprint_dec(seq);
-            kprint(" time~");
-            kprint_dec((uint32_t)us);
-            kprint("us\n");
-
+            if (!quiet) {
+                kprint("Reply from ");
+                kprint_ip(ping_r[k].from);
+                kprint(": bytes=");
+                kprint_dec((uint32_t)(ping_r[k].len - ICMP_HLEN));
+                kprint(" ttl=");
+                kprint_dec(ping_r[k].ttl);
+                kprint(" seq=");
+                kprint_dec(seq);
+                kprint(" time~");
+                kprint_dec((uint32_t)us);
+                kprint("us\n");
+            }
             return 1;
         }
 
@@ -348,13 +355,7 @@ static int icmp_ping_unlocked(const uint8_t *dst_ip, uint16_t seq, uint32_t time
 
     return 0;
 }
-
-
-
 int icmp_ping(const uint8_t *dst_ip, uint16_t seq, uint32_t timeout_ms)
 {
-    net_client_lock();
-    int r = icmp_ping_unlocked(dst_ip, seq, timeout_ms);
-    net_client_unlock();
-    return r;
+    return icmp_ping_ex(dst_ip, seq, timeout_ms, 0);
 }

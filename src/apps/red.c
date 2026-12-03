@@ -91,12 +91,17 @@ int red_renombra(int i, const char *alias)
 }
 
 /* ---------------------------------------------------------------- nombres de la red */
+/* SOMA_450_RED_SIN_FRENAR: el cerrojo de los clientes de red solo para abrir el puerto, enviar y cerrarlo; la respuesta se espera
+ * sin el (antes se tenia toda la espera: hasta 400 ms por pregunta, y la mayoria de los equipos no contestan a todas). */
 static int udp_pregunta(const uint8_t ip[4], uint16_t puerto, const uint8_t *q, int qn, uint8_t *r, int cap, uint32_t ms)
 {
+    if (qn <= 0) return 0;
     uint16_t lp = (uint16_t)(30000u + rng_u32() % 30000u);
-    if (udp_bind(lp) != 0) return 0;
-    int n = 0;
-    if (udp_sendto(ip, puerto, lp, q, (uint16_t)qn) == 0) {
+    net_client_lock();
+    if (udp_bind(lp) != 0) { net_client_unlock(); return 0; }
+    int n = 0, env = udp_sendto(ip, puerto, lp, q, (uint16_t)qn) == 0;
+    net_client_unlock();
+    if (env) {
         uint64_t fin = timer_get_uptime_ms() + ms;
         while (timer_get_uptime_ms() < fin) {
             uint8_t de[4]; uint16_t dp;
@@ -105,7 +110,7 @@ static int udp_pregunta(const uint8_t ip[4], uint16_t puerto, const uint8_t *q, 
             if (igual(de, ip, 4) && dp == puerto) { n = k; break; }       /* solo lo que contesta ese equipo, desde ese puerto */
         }
     }
-    udp_unbind(lp);
+    net_client_lock(); udp_unbind(lp); net_client_unlock();
     return n;
 }
 static int en_mi_red(const uint8_t ip[4])
@@ -122,20 +127,20 @@ static void busca_nombre(int i)
      *    DNS de internet por las IP de casa no sirve y las ensena fuera. */
     if (en_mi_red(g_v.dns)) {
         int qn = red_ptr_consulta(id, d.ip, q, sizeof q);
-        net_client_lock(); int n = qn > 0 ? udp_pregunta(g_v.dns, 53, q, qn, r, sizeof r, 400) : 0; net_client_unlock();
+        int n = udp_pregunta(g_v.dns, 53, q, qn, r, sizeof r, 400);
         if (n > 0 && red_ptr_respuesta(r, n, id, nm, sizeof nm)) via = "DNS";
     }
     /* 2. mDNS directo al equipo (Apple, Android, Linux con Avahi, impresoras) */
     if (!nm[0]) {
         id++; int qn = red_ptr_consulta(id, d.ip, q, sizeof q);
         if (qn > 0) { q[2] = 0; q[3] = 0; }                               /* mDNS: sin recursion */
-        net_client_lock(); int n = qn > 0 ? udp_pregunta(d.ip, 5353, q, qn, r, sizeof r, 300) : 0; net_client_unlock();
+        int n = udp_pregunta(d.ip, 5353, q, qn, r, sizeof r, 300);
         if (n > 0 && red_ptr_respuesta(r, n, id, nm, sizeof nm)) via = "mDNS";
     }
     /* 3. NetBIOS (Windows, Samba, muchos NAS) */
     if (!nm[0]) {
         id++; int qn = red_nbstat_consulta(id, q, sizeof q);
-        net_client_lock(); int n = qn > 0 ? udp_pregunta(d.ip, 137, q, qn, r, sizeof r, 300) : 0; net_client_unlock();
+        int n = udp_pregunta(d.ip, 137, q, qn, r, sizeof r, 300);
         if (n > 0 && red_nbstat_respuesta(r, n, id, nm, sizeof nm)) via = "NetBIOS";
     }
     lk();
@@ -153,8 +158,9 @@ static uint32_t prueba_puertos(const uint8_t ip[4])
     uint32_t m = 0;
     for (int a = 0; a < RED_NPUERTOS && !g_cancel; a += 6) {
         int h[6], z = a + 6 > RED_NPUERTOS ? RED_NPUERTOS - a : 6;
-        net_client_lock();
+        net_client_lock();                                              /* SOMA_450: solo para abrir (como sys_tcp_open); */
         for (int k = 0; k < z; k++) h[k] = tcp_connect_start(ip, RED_PUERTOS[a + k]);
+        net_client_unlock();                                            /* la espera de hasta 900 ms, sin el */
         uint64_t fin = timer_get_uptime_ms() + 900;
         for (;;) {
             int pend = 0;
@@ -169,7 +175,6 @@ static uint32_t prueba_puertos(const uint8_t ip[4])
             thread_sleep(5);
         }
         for (int k = 0; k < z; k++) if (h[k] >= 0) tcp_abort(h[k]);              /* sin respuesta: filtrado */
-        net_client_unlock();
     }
     return m;
 }
@@ -177,7 +182,7 @@ static int mide_ping(const uint8_t ip[4])
 {
     static uint16_t seq = 3670;
     uint64_t t0 = timer_get_uptime_ms();
-    int r = icmp_ping(ip, seq++, 600);
+    int r = icmp_ping_ex(ip, seq++, 600, 1);                             /* SOMA_450: sin "Reply from" en la consola */
     return r == 1 ? (int)(timer_get_uptime_ms() - t0) : -1;
 }
 static void clasifica(int i)

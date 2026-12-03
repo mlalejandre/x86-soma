@@ -605,6 +605,7 @@ static int cmd_dhcp(const char *args, char *out_buf, uint32_t max_out)
 #include "e1000e.h"
 #include "netmgr.h"
 #endif
+#include "tcp.h"   /* SOMA_446_RED_RAPIDA */
 static int cmd_red(const char *args, char *out_buf, uint32_t max_out)
 {
     {   /* SOMA_437_RED: los equipos de la red local (red escanea | red equipos | red mapa | red nombre <n> <nombre>) */
@@ -627,6 +628,11 @@ static int cmd_red(const char *args, char *out_buf, uint32_t max_out)
 #endif
     kprint(" | interfaz "); kprint(act ? act->name : "ninguna");
     kprint(" | IP "); kprint_ip(net_ip); kprint(" puerta "); kprint_ip(net_gateway); kprint(" DNS "); kprint_ip(net_dns); kprint("\n");
+    {   /* SOMA_446_RED_RAPIDA: la recepcion TCP rapida */
+        uint32_t oo, du, fr, cn, ws, sk; tcp_get_stats2(&oo, &du, &fr, &cn, &ws, &sk);
+        kprint("  TCP: "); kprint_dec(cn); kprint(" conexiones, "); kprint_dec(ws); kprint(" con ventana de 1 MiB, "); kprint_dec(sk); kprint(" con SACK");
+        kprint(" | segmentos fuera de orden "); kprint_dec(oo); kprint(", repetidos "); kprint_dec(du); kprint(", reenvios rapidos "); kprint_dec(fr); kprint("\n");
+    }
 #ifdef __x86_64__
     { uint32_t sw, ok, fl; netmgr_counts(&sw, &ok, &fl); kprint("  cambios de interfaz "); kprint_dec(sw); kprint(", DHCP bien "); kprint_dec(ok); kprint(", fallidos "); kprint_dec(fl); kprint("\n"); }
     e1000e_info();

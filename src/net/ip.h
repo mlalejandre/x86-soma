@@ -25,5 +25,6 @@ void ip_entrada_tunel(const uint8_t *ip, uint16_t len);
 
 /* Un ping. 1 = respuesta, 0 = timeout, -1 = error al enviar. */
 int icmp_ping(const uint8_t *dst_ip, uint16_t seq, uint32_t timeout_ms);
+int icmp_ping_ex(const uint8_t *dst_ip, uint16_t seq, uint32_t timeout_ms, int quiet);   /* SOMA_450: quiet = sin "Reply from" */
 
 #endif

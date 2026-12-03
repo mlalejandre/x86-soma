@@ -119,6 +119,11 @@ int main(int argc, char **argv)
     detecta("abre el correo", 0); detecta("pon una alarma a las 7:30", 0); detecta("cuánto cuesta un iphone 15", 0);
     detecta("hazme una hoja de cálculo con los gastos de 2025", 0); detecta("escribe un programa en python que sume 2 y 3", 0);
     detecta("hola, ¿qué tal?", 0); detecta("noticias de hoy", 0); detecta("busca en internet la poblacion de Madrid en 2020", 0);
+    /* SOMA_464_PROBLEMAS: enunciados de fisica con un solo numero, y "resuelve este problema" */
+    detecta("Se deja caer una piedra desde una altura de 20 m. ¿Cuánto tarda en llegar al suelo?", 1);
+    detecta("se lanza un proyectil a 30 m/s, que altura maxima alcanza", 1);
+    detecta("resuelve este problema: un grifo llena un deposito en 3 horas", 1);
+    detecta("¿cuánto tarda el tren de las 8 en llegar a Madrid?", 0); detecta("pon la gravedad de la película a 2", 0);
     /* ---- calculo directo, sin modelo */
     directo("cuánto es 2 más 2", "= 4"); directo("2+2", "= 4"); directo("raíz cuadrada de 144", "= 12"); directo("el 15% de 80", "= 12");
     directo("derivada de x^3", "3*x^2"); directo("integral de x^2 entre 0 y 3", "= 9"); directo("límite de sin(x)/x cuando x tiende a 0", "= 1");

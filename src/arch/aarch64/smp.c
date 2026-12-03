@@ -129,6 +129,11 @@ int smp_parallel_n(smp_fn fn, void *arg, int n)
     return n;
 }
 void smp_parallel(smp_fn fn, void *arg) { (void)smp_parallel_n(fn, arg, SMP_MAX); }
+/* SOMA_449_CONSOLAS: en aarch64 todavia no hay nucleo reservado: el trabajo se hace en el momento */
+int smp_kjob_reserve(void) { return -1; }
+void smp_kjob_start(int c, smp_fn fn, void *arg) { (void)c; fn(0, 1, arg); }
+int smp_kjob_done(int c) { (void)c; return 1; }
+void smp_kjob_release(int c) { (void)c; }
 
 int smp_core_info(int i, struct smp_core_info *o)
 {

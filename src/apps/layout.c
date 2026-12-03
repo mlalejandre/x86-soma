@@ -78,7 +78,8 @@ static int s_len(const char *s) { int n = 0; while (s && s[n]) n++; return n; }
 static void s_cpy(char *d, const char *s, int max) { int i = 0; while (s && s[i] && i + 1 < max) { d[i] = s[i]; i++; } d[i] = 0; }
 static void s_cat(char *d, const char *s, int max) { int i = s_len(d), j = 0; while (s && s[j] && i + 1 < max) d[i++] = s[j++]; d[i] = 0; }
 static void s_num(char *d, int max, int v) { char t[12]; int n = 0; do { t[n++] = (char)('0' + v % 10); v /= 10; } while (v && n < 11); char r[12]; for (int i = 0; i < n; i++) r[i] = t[n - 1 - i]; r[n] = 0; s_cat(d, r, max); }
-static void status(const char *m, int ok) { s_cpy(ly_status, m, sizeof ly_status); ly_status_ok = ok; }
+static volatile uint32_t ly_ver = 1;                                  /* SOMA_457_MAQUETA: cambia con el estado (el procesador repinta) */
+static void status(const char *m, int ok) { s_cpy(ly_status, m, sizeof ly_status); ly_status_ok = ok; ly_ver++; }
 static int find(const char *h, const char *n) { if (!h || !n || !*n) return -1; for (int i = 0; h[i]; i++) { int j = 0; while (n[j] && h[i + j] == n[j]) j++; if (!n[j]) return i; } return -1; }
 
 /* ---------------------------------------------------------------- texto de la interfaz */
@@ -392,6 +393,22 @@ static void pg_free(void)
 }
 static int pg_loader(const char *url, uint8_t **data, uint32_t *len)
 {
+    if ((url[0] | 32) == 'd' && (url[1] | 32) == 'a' && (url[2] | 32) == 't' && (url[3] | 32) == 'a' && url[4] == ':') {   /* SOMA_458_CONVIERTE: data:image/...;base64, */
+        const char *z = url + 5; while (*z && *z != ',') z++;
+        if (!*z || z - url < 12 || !(z[-6] == 'b' && z[-5] == 'a' && z[-4] == 's' && z[-3] == 'e' && z[-2] == '6' && z[-1] == '4')) return -1;
+        z++; uint32_t n = (uint32_t)s_len(z);
+        uint8_t *o = (uint8_t *)kmalloc(n / 4 * 3 + 4); if (!o) return -1;
+        uint32_t k = 0, v = 0; int bits = 0;
+        for (uint32_t i = 0; i < n; i++) {
+            char ch = z[i]; int x = ch >= 'A' && ch <= 'Z' ? ch - 'A' : ch >= 'a' && ch <= 'z' ? ch - 'a' + 26 : ch >= '0' && ch <= '9' ? ch - '0' + 52 : ch == '+' ? 62 : ch == '/' ? 63 : -1;
+            if (ch == '=') break;
+            if (x < 0) continue;
+            v = v << 6 | (uint32_t)x; bits += 6;
+            if (bits >= 8) { bits -= 8; o[k++] = (uint8_t)(v >> bits); }
+        }
+        if (!k) { kfree(o); return -1; }
+        *data = o; *len = k; return 0;
+    }
     char full[160] = "";
     if (url[0] != '/') {                                   /* relativa a la carpeta del documento */
         s_cpy(full, ly_path, sizeof full);
@@ -755,4 +772,141 @@ void layout_handle_key(char c)
     else if (c == 'p') { ly_focus = F_PATH; tf_select_all(&ly_ptf); }
     else if (c == 'g' || c == '\r' || c == '\n' || c == '/') ly_focus = F_PROMPT;
     if (ly_scroll < 0) ly_scroll = 0;
+}
+
+/* ---------------------------------------------------------------- SOMA_457_MAQUETA: dentro del Procesador de textos */
+/* El Maquetador ya no es una ventana aparte: el Procesador de textos pinta su zona (paginas o fuente) con su propia barra y usa
+ * estas funciones. Lo de dentro (docgen, tex.c, el agente de documentos, la exportacion en un hilo) es el mismo. */
+static void area_ll(struct ll *L, int x, int y, int w, int h)
+{
+    for (unsigned i = 0; i < sizeof *L; i++) ((char *)L)[i] = 0;
+    L->x = x; L->y = y; L->w = w; L->h = h;
+    L->area_x = x; L->area_y = y; L->area_w = w - 12; L->area_h = h; L->sb_x = x + w - 12; L->pr_y = y + h; L->st_y = y + h;
+    L->paper_w = L->area_w - 40; if (L->paper_w > 860) L->paper_w = 860;
+    if (L->paper_w < 200) L->paper_w = L->area_w - 8;
+    L->paper_x = L->area_x + (L->area_w - L->paper_w) / 2;
+    int pad = L->paper_w > 600 ? 56 : L->paper_w > 400 ? 32 : 14;
+    L->col_x = L->paper_x + pad; L->col_w = L->paper_w - 2 * pad;
+}
+int  layout_hay(void) { return ly_src_len > 0; }
+uint32_t layout_version(void) { return ly_ver + (uint32_t)ly_job * 7u; }
+const char *layout_ruta(void) { return ly_path; }
+const char *layout_estado(int *ok) { if (ok) *ok = ly_status_ok; return ly_status; }
+const char *layout_fuente(uint32_t *n) { if (n) *n = ly_src_len; return ly_src; }
+int  layout_viendo_fuente(void) { return ly_view; }
+void layout_ver(int fuente) { if ((fuente != 0) != (ly_view != 0)) { ly_view = fuente != 0; ly_scroll = 0; ly_ver++; } }
+void layout_zoom(int d) { if (pg_doc && !ly_view) set_scale(d * 10); else set_px(ly_px + d); ly_ver++; }
+void layout_zoom_txt(char *o, int cap) { o[0] = 0; if (pg_doc && !ly_view) { s_num(o, cap, pg_zoom); s_cat(o, " %", cap); } else { s_num(o, cap, ly_px); s_cat(o, " px", cap); } }
+void layout_recargar(void) { if (ly_src_len) { load_path(); ly_ver++; } }
+void layout_editar(void) { press(B_EDIT); }
+void layout_copiar(void) { copy_source(); }
+int  layout_ocupado(void) { return ly_job; }
+int  layout_exportar(const char *fmt) { if (ly_job) { status("Ya hay una exportaci\303\263n en marcha", 0); return -1; } if (!ly_src_len) return -1; do_export(fmt); return 0; }
+int  layout_generar(const char *desc)
+{
+    fields();
+    tf_set(&ly_tf, desc ? desc : "");
+    char d[LY_PROMPT_MAX]; mission_text(d, sizeof d);
+    if (!d[0]) { status("Escribe primero qu\303\251 documento quieres (tipo, tema, p\303\272blico, extensi\303\263n...)", 0); return -2; }
+    do_generate();
+    return ly_status_ok ? 0 : -1;
+}
+int  layout_revisar(const char *deseos)
+{
+    if (!ly_src_len) return -2;
+    fields(); tf_set(&ly_tf, deseos ? deseos : "");
+    do_review();
+    tf_set(&ly_tf, "");
+    return ly_status_ok ? 0 : -1;
+}
+void layout_info(char *b, int cap)                                    /* lo que dice el pie: paginas, formato, motor */
+{
+    b[0] = 0;
+    if (!ly_src_len) return;
+    if (!ly_view && pg_doc) { s_num(b, cap, pg_n); s_cat(b, pg_n == 1 ? " p\303\241gina  \302\267  " : " p\303\241ginas  \302\267  ", cap); s_cat(b, dg_format_name(pg_doc), cap); s_cat(b, dg_kind(pg_doc) == DG_TEX ? "  \302\267  LaTeX" : "  \302\267  HTML", cap); }
+    else if (!ly_view) { s_num(b, cap, ly_out.sections); s_cat(b, " secciones  \302\267  ", cap); s_num(b, cap, ly_out.equations); s_cat(b, " ecuaciones", cap); }
+    else { s_num(b, cap, src_lines()); s_cat(b, " l\303\255neas  \302\267  ", cap); s_num(b, cap, (int)ly_src_len); s_cat(b, " bytes", cap); }
+}
+void layout_area(int x, int y, int w, int h)
+{
+    if (w < 120 || h < 80) return;
+    struct ll L; area_ll(&L, x, y, w, h);
+    fb_fill_rect((uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h, KC_AREA);
+    if (!ly_src_len) {
+        tx(x + 40, y + 40, 30, "No hay ning\303\272n documento maquetado.", 16, KC_TXT, 1);
+        tx(x + 40, y + 74, 24, "Abre un .tex o un .html (Archivo > Abrir) o p\303\255deselo a la IA: \302\253Crear con IA\302\273.", 13, KC_DIM, 0);
+        return;
+    }
+    if (!ly_view) { pg_ensure(&L); if (!pg_doc) typeset_if_needed(&L); }
+    int ms = max_scroll(&L, content_height(&L));
+    if (ly_scroll > ms) ly_scroll = ms;
+    if (ly_scroll < 0) ly_scroll = 0;
+    fb_set_clip(L.area_x, L.area_y, L.area_w, L.area_h);
+    if (ly_view) draw_source(&L, ly_scroll);
+    else if (pg_doc) pg_draw(&L, ly_scroll);
+    else {
+        int py = L.area_y + 20 - ly_scroll, ph = ly_doc_h;
+        fb_draw_shadow(L.paper_x, py, L.paper_w, ph, 4, 26, 10, 0xA0000000u);
+        int top = py > L.area_y ? py : L.area_y, alto = py + ph - top;
+        if (alto > 0) fb_fill_rect((uint32_t)L.paper_x, (uint32_t)top, (uint32_t)L.paper_w, (uint32_t)alto, 0x00FFFFFF);
+        draw_ops(L.col_x, py + 56, L.area_y, L.area_y + L.area_h);
+    }
+    fb_reset_clip();
+    if (!ly_view && pg_doc && pg_n > 1) {                             /* la pagina que se ve */
+        int cur = (ly_scroll + L.area_h / 2 - PG_GAP) / (pg_h + PG_GAP) + 1; if (cur < 1) cur = 1; if (cur > pg_n) cur = pg_n;
+        char t[40] = "P\303\241gina "; s_num(t, sizeof t, cur); s_cat(t, " de ", sizeof t); s_num(t, sizeof t, pg_n);
+        int cw = si_chip_w(24, t, 0);
+        fb_set_clip(L.area_x, L.area_y, L.area_w, L.area_h);
+        si_chip(L.area_x + (L.area_w - cw) / 2, L.area_y + L.area_h - 36, 24, t, 0x0094A3B8, 0);
+        fb_reset_clip();
+    }
+    int ty, th; sb_geom(&L, &ty, &th);                                /* la barra de desplazamiento */
+    fb_fill_rect((uint32_t)L.sb_x, (uint32_t)L.area_y, 12, (uint32_t)L.area_h, KC_AREA);
+    if (th) fb_fill_rounded_rect(L.sb_x + 3, ty, 6, th, 3, ly_drag_sb ? 0x005B6B85 : 0x00334155);
+}
+int layout_area_raton(int32_t mx, int32_t my, int x, int y, int w, int h, int wheel, int held, int clic)   /* 1 = repintar */
+{
+    struct ll L; area_ll(&L, x, y, w, h);
+    int old = ly_scroll, ms = max_scroll(&L, content_height(&L));
+    int dentro = mx >= x && mx < x + w && my >= y && my < y + h;
+    if (clic && dentro && mx >= L.sb_x) {                             /* el carril: el tirador salta alli; y se arrastra */
+        int ty, th; sb_geom(&L, &ty, &th);
+        if (th && (my < ty || my >= ty + th)) { int track = L.area_h - 8; ly_scroll = (my - L.area_y - 4 - th / 2) * ms / (track - th > 0 ? track - th : 1); }
+        ly_drag_sb = 1; ly_drag_y0 = my; ly_drag_s0 = ly_scroll;
+    }
+    if (wheel && dentro) ly_scroll += wheel * 48;
+    if (ly_drag_sb && !clic) {
+        if (!held) ly_drag_sb = 0;
+        else { int track = L.area_h - 8, ch = content_height(&L); if (ch > 0 && track > 0) ly_scroll = ly_drag_s0 + (my - ly_drag_y0) * ch / track; }
+    }
+    if (ly_scroll > ms) ly_scroll = ms;
+    if (ly_scroll < 0) ly_scroll = 0;
+    return ly_scroll != old || ly_drag_sb || clic;
+}
+int layout_area_tecla(char c, int ctrl)                               /* moverse por el documento; 1 si la uso */
+{
+    int u = 1;
+    if (ctrl && c == 3) copy_source();                                /* Ctrl+C */
+    else if (ctrl) u = 0;
+    else if (c == 16 || c == 'k') ly_scroll -= 40;                    /* flechas */
+    else if (c == 14 || c == 'j') ly_scroll += 40;
+    else if (c == 29 || c == ' ') ly_scroll += 300;                   /* Av Pag */
+    else if (c == 28 || c == 'b') ly_scroll -= 300;
+    else if (c == 1) ly_scroll = 0;                                   /* Inicio */
+    else if (c == 5) ly_scroll = 1 << 24;                             /* Fin (se recorta al pintar) */
+    else if (c == '+' || c == '=') layout_zoom(1);
+    else if (c == '-') layout_zoom(-1);
+    else if (c == '\t' || c == 'f') { ly_view = !ly_view; ly_scroll = 0; }
+    else if (c == 'r') load_path();
+    else u = 0;
+    if (ly_scroll < 0) ly_scroll = 0;
+    if (u) ly_ver++;
+    return u;
+}
+void layout_abre_fuente_ruta(const char *ruta) { layout_open_file(ruta); ly_ver++; }
+void layout_abre_fuente(const char *src, uint32_t len, const char *ruta)   /* un documento que llega (el agente, una vista en vivo) */
+{
+    fields();
+    if (ruta && ruta[0]) { s_cpy(ly_path, ruta, sizeof ly_path); tf_set(&ly_ptf, ly_path); }
+    layout_set_source(src, len); ly_view = 0; ly_ver++;
 }

@@ -16,6 +16,8 @@ int dc_formato_nombre(const char *r)
     if (termina(r, ".md") || termina(r, ".markdown")) return DCF_MD;
     if (termina(r, ".txt") || termina(r, ".text")) return DCF_TXT;
     if (termina(r, ".sdoc")) return DCF_SOMA;
+    if (termina(r, ".html") || termina(r, ".htm")) return DCF_HTML;     /* SOMA_458_CONVIERTE */
+    if (termina(r, ".tex")) return DCF_TEX;
     return DCF_DESCONOCIDO;
 }
 static int empieza(const uint8_t *d, uint32_t n, const char *p) { uint32_t k = sl(p); if (n < k) return 0; for (uint32_t i = 0; i < k; i++) if (d[i] != (uint8_t)p[i]) return 0; return 1; }
@@ -74,9 +76,11 @@ static uint8_t *usados(const struct dc_doc *d, uint32_t *n)
 
 /* ---------------------------------------------------------------- DOCX */
 static const char *jc(int a) { return a == DCA_CENTRO ? "center" : a == DCA_DER ? "right" : a == DCA_JUST ? "both" : 0; }
+static int g_en_indice;                                            /* SOMA_456_INDICE: se escribe una linea del indice */
 static void docx_rpr(struct gb *b, const struct dc_atr *a)       /* SOMA_431_FORMATO: en el orden que pide el esquema */
 {
     gb_s(b, "<w:rPr>");
+    if (a->enl && !g_en_indice) gb_s(b, "<w:rStyle w:val=\"Hyperlink\"/>");   /* SOMA_456_INDICE: en el indice, sin (como Word) */             /* SOMA_455_VINCULOS: el estilo de los vinculos (azul y subrayado) */
     const char *fu = nombre_fuente(a->fuente);
     if (fu) { gb_s(b, "<w:rFonts w:ascii=\""); gb_s(b, fu); gb_s(b, "\" w:hAnsi=\""); gb_s(b, fu); gb_s(b, "\" w:cs=\""); gb_s(b, fu); gb_s(b, "\"/>"); }
     if (a->fl & DCF_B) gb_s(b, "<w:b/>");
@@ -124,9 +128,41 @@ static void docx_ppr(struct gb *b, const struct dc_pfmt *pf)
         gb_s(b, "/>");
     }
 }
+/* SOMA_445_IMAGENES: una imagen en linea (w:drawing / wp:inline), con r:embed="rIdI<k>" en las relaciones de su parte */
+static uint32_t g_docpr;
+static const char *g_rid_img = "";                                 /* SOMA_459_NOTAS: el prefijo de las relaciones de las imagenes (las de cada nota) */
+static uint32_t g_docx_nota, g_docx_ref;                           /* SOMA_459_NOTAS: la ultima nota escrita; 1 = la primera linea de una nota (lleva su numero) */
+static const char *img_ext(int fmt) { return fmt == DCIM_PNG ? "png" : fmt == DCIM_GIF ? "gif" : "jpeg"; }
+static void docx_img(struct gb *b, const struct dc_doc *d, int k, uint16_t f)
+{
+    const struct dc_img *m = &d->img[k]; uint32_t id = ++g_docpr;
+    int64_t cx = (int64_t)m->ancho * 635, cy = (int64_t)m->alto * 635;
+    gb_s(b, "<w:r>"); if (f) docx_rpr(b, dc_atr_de(d, f));
+    gb_s(b, "<w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\"><wp:extent cx=\""); gb_n(b, cx); gb_s(b, "\" cy=\""); gb_n(b, cy);
+    gb_s(b, "\"/><wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/><wp:docPr id=\""); gb_n(b, id); gb_s(b, "\" name=\"Imagen "); gb_n(b, id);
+    gb_s(b, "\"/><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" noChangeAspect=\"1\"/></wp:cNvGraphicFramePr>"
+            "<a:graphic xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">"
+            "<pic:pic xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:nvPicPr><pic:cNvPr id=\""); gb_n(b, id);
+    gb_s(b, "\" name=\"imagen"); gb_n(b, k); gb_s(b, "."); gb_s(b, img_ext(m->fmt)); gb_s(b, "\"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=\"rIdI"); gb_s(b, g_rid_img); gb_n(b, k);
+    gb_s(b, "\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\""); gb_n(b, cx); gb_s(b, "\" cy=\""); gb_n(b, cy);
+    gb_s(b, "\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>");
+}
+static int especial(const struct dc_par *p, uint32_t a) { return dc_campo(p, a) || dc_img_en(p, a) || dc_nota_en(p, a); }
+/* SOMA_455_VINCULOS: un vinculo es <w:hyperlink r:id="rIdU<numero>"> (la relacion, externa) o w:anchor="marca" (#marca) alrededor
+ * de sus tramos */
+static void docx_enl_abre(struct gb *b, uint16_t e)
+{
+    const char *u = dc_url(e);
+    if (u[0] == '#') { char nm[16]; dc_ancla_nombre(u, nm); gb_s(b, "<w:hyperlink w:anchor=\""); gb_s(b, nm); gb_s(b, "\" w:history=\"1\">"); }   /* SOMA_456_INDICE: la marca del titulo */
+    else { gb_s(b, "<w:hyperlink r:id=\"rIdU"); gb_n(b, e); gb_s(b, "\" w:history=\"1\">"); }
+}
 static void docx_runs(struct gb *b, const struct dc_doc *d, const struct dc_par *p)
 {
-    for (uint32_t i = 0; i < p->n; ) {
+    uint16_t ve = 0; g_en_indice = DCE_ES_INDICE(p->estilo);
+    for (uint32_t i = 0; i <= p->n; ) {
+        uint16_t e = i < p->n ? dc_atr_de(d, p->f[i])->enl : 0;
+        if (e != ve) { if (ve) gb_s(b, "</w:hyperlink>"); if (e) docx_enl_abre(b, e); ve = e; }
+        if (i == p->n) break;
         uint16_t f = p->f[i];
         uint32_t j = i; while (j < p->n && p->f[j] == f) j++;
         /* el tramo [i, j) con el mismo formato; dentro, los tabuladores son <w:tab/> y los campos, un w:fldSimple aparte */
@@ -137,11 +173,17 @@ static void docx_runs(struct gb *b, const struct dc_doc *d, const struct dc_par 
                 if (f) docx_rpr(b, dc_atr_de(d, f));
                 gb_s(b, "<w:t>1</w:t></w:r></w:fldSimple>"); a += 3; continue;
             }
+            int im = dc_img_en(p, a);                                    /* SOMA_445_IMAGENES */
+            if (im) { if ((uint32_t)im <= d->nimg) docx_img(b, d, im - 1, f); a += 3; continue; }
+            if (dc_nota_en(p, a)) {                                      /* SOMA_459_NOTAS: la llamada (su numero es su id en footnotes.xml) */
+                gb_s(b, "<w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\"/></w:rPr><w:footnoteReference w:id=\""); gb_n(b, ++g_docx_nota); gb_s(b, "\"/></w:r>");
+                a += 3; continue;
+            }
             gb_s(b, "<w:r>");
             if (f) docx_rpr(b, dc_atr_de(d, f));
-            while (a < j && !dc_campo(p, a)) {
+            while (a < j && !especial(p, a)) {
                 if (p->t[a] == '\t') { gb_s(b, "<w:tab/>"); a++; continue; }
-                uint32_t e = a; while (e < j && p->t[e] != '\t' && !dc_campo(p, e)) e++;
+                uint32_t e = a; while (e < j && p->t[e] != '\t' && !especial(p, e)) e++;
                 gb_s(b, "<w:t xml:space=\"preserve\">"); esc_n(b, p->t + a, e - a); gb_s(b, "</w:t>");
                 a = e;
             }
@@ -158,7 +200,8 @@ static void docx_par(struct gb *b, const struct dc_doc *d, uint32_t i, uint32_t 
         const struct dc_par *p = &d->p[i];
         if (p->estilo == DCE_NUMERADA && (i == 0 || d->p[i - 1].estilo != DCE_NUMERADA)) (*lista)++;
         gb_s(b, "<w:p>");
-        const char *st = p->estilo == DCE_T1 ? "Heading1" : p->estilo == DCE_T2 ? "Heading2" : p->estilo == DCE_T3 ? "Heading3" : p->estilo == DCE_CITA ? "Quote" : (p->estilo == DCE_VINETA || p->estilo == DCE_NUMERADA) ? "ListParagraph" : 0;
+        const char *st = g_docx_ref && p->estilo == DCE_NORMAL ? "FootnoteText" : p->estilo == DCE_T1 ? "Heading1" : p->estilo == DCE_T2 ? "Heading2" : p->estilo == DCE_T3 ? "Heading3" : p->estilo == DCE_CITA ? "Quote" : (p->estilo == DCE_VINETA || p->estilo == DCE_NUMERADA) ? "ListParagraph"
+                       : p->estilo == DCE_IND1 ? "TOC1" : p->estilo == DCE_IND2 ? "TOC2" : p->estilo == DCE_IND3 ? "TOC3" : 0;   /* SOMA_456_INDICE */
         const struct dc_pfmt *pf = &p->pf;
         if (st || jc(p->alin) || pf->pon || pf->marcas || pf->ntab) {
             gb_s(b, "<w:pPr>");                                          /* en el orden del esquema */
@@ -172,7 +215,15 @@ static void docx_par(struct gb *b, const struct dc_doc *d, uint32_t i, uint32_t 
             if (jc(p->alin)) { gb_s(b, "<w:jc w:val=\""); gb_s(b, jc(p->alin)); gb_s(b, "\"/>"); }
             gb_s(b, "</w:pPr>");
         }
+        /* SOMA_456_INDICE: el indice, dentro de un campo TOC (Word lo puede actualizar); cada titulo, con su marca */
+        int ind = DCE_ES_INDICE(p->estilo), ind_ini = ind && (i == 0 || !DCE_ES_INDICE(d->p[i - 1].estilo)), ind_fin = ind && (i + 1 >= d->np || !DCE_ES_INDICE(d->p[i + 1].estilo));
+        if (ind_ini) gb_s(b, "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText xml:space=\"preserve\"> TOC \\o \"1-3\" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>");
+        char an[420]; uint32_t la = DCE_ES_TITULO(p->estilo) ? dc_ancla(d, i, an, sizeof an) : 0;
+        if (la) { char nm[16]; dc_ancla_nombre(an, nm); gb_s(b, "<w:bookmarkStart w:id=\""); gb_n(b, i + 1); gb_s(b, "\" w:name=\""); gb_s(b, nm); gb_s(b, "\"/>"); }
+        if (g_docx_ref == 1) { gb_s(b, "<w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\"/></w:rPr><w:footnoteRef/></w:r><w:r><w:t xml:space=\"preserve\"> </w:t></w:r>"); g_docx_ref = 2; }   /* SOMA_459_NOTAS */
         docx_runs(b, d, p);
+        if (la) { gb_s(b, "<w:bookmarkEnd w:id=\""); gb_n(b, i + 1); gb_s(b, "\"/>"); }
+        if (ind_fin) gb_s(b, "<w:r><w:fldChar w:fldCharType=\"end\"/></w:r>");
         gb_s(b, "</w:p>");
     }
 }
@@ -223,19 +274,70 @@ static int docx_zona_sale(const struct dc_doc *d, const struct dc_pag *g, int z)
     return !dc_zona_vacia(d->zona[z]) || !dc_zona_vacia(d->zona[z - 2]);
 }
 static const char *const ZONA_DOCX[DCZ_N] = { "word/header1.xml", "word/footer1.xml", "word/header2.xml", "word/footer2.xml" };
+/* SOMA_445_IMAGENES: word/media/<pre>imagen<k>.<ext> y su relacion rIdI<k> */
+static void media_nombre(char *o, const char *dir, const char *pre, uint32_t k, int fmt)
+{
+    uint32_t q = 0; while (*dir) o[q++] = *dir++; while (*pre) o[q++] = *pre++;
+    const char *s = "imagen"; while (*s) o[q++] = *s++;
+    char t[12]; int n = 0; do { t[n++] = (char)('0' + k % 10); k /= 10; } while (k); while (n) o[q++] = t[--n];
+    o[q++] = '.'; s = img_ext(fmt); while (*s) o[q++] = *s++; o[q] = 0;
+}
+static int tiene_enl(const struct dc_doc *d) { for (uint32_t a = 0; a < d->nat; a++) if (d->at[a].enl) return 1; return 0; }
+static void docx_rels_enl(struct gb *b, const struct dc_doc *d)    /* SOMA_455_VINCULOS: una relacion por direccion (sin repetir) */
+{
+    for (uint32_t a = 0; a < d->nat; a++) {
+        uint16_t e = d->at[a].enl; if (!e || dc_url(e)[0] == '#') continue;
+        int ya = 0; for (uint32_t z = 0; z < a; z++) if (d->at[z].enl == e) { ya = 1; break; }
+        if (ya) continue;
+        gb_s(b, "<Relationship Id=\"rIdU"); gb_n(b, e); gb_s(b, "\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"");
+        gb_esc(b, dc_url(e)); gb_s(b, "\" TargetMode=\"External\"/>");
+    }
+}
+static void docx_rels_img(struct gb *b, const struct dc_doc *d, const char *pre)
+{
+    for (uint32_t k = 0; k < d->nimg; k++) {
+        char nom[64]; media_nombre(nom, "media/", pre, k, d->img[k].fmt);
+        gb_s(b, "<Relationship Id=\"rIdI"); gb_s(b, g_rid_img); gb_n(b, k); gb_s(b, "\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\""); gb_s(b, nom); gb_s(b, "\"/>");
+    }
+}
+static int docx_media(struct zw *z, const struct dc_doc *d, const char *pre, uint32_t k)
+{
+    char nom[64]; media_nombre(nom, "word/media/", pre, k, d->img[k].fmt);
+    return zw_pon(z, nom, d->img[k].dat->b, d->img[k].dat->n, 0) != 0;
+}
+/* SOMA_459_NOTAS: la nota n (1, 2...) del texto, por orden: su documento (0 si no hay) */
+static const struct dc_doc *nota_n(const struct dc_doc *d, uint32_t n)
+{
+    uint32_t c = 0;
+    for (uint32_t i = 0; i < d->np; i++) for (uint32_t q = 0; q + 3 <= d->p[i].n; q++) {
+        int x = dc_nota_en(&d->p[i], q); if (!x) continue;
+        q += 2; if (++c == n) return (uint32_t)x <= d->nnota ? d->nota[x - 1] : 0;
+    }
+    return 0;
+}
+static void nota_pre(char *o, uint32_t n) { char t[12]; int k = 0; uint32_t q = 0; o[q++] = 'n'; do { t[k++] = (char)('0' + n % 10); n /= 10; } while (n); while (k) o[q++] = t[--k]; o[q++] = '_'; o[q] = 0; }
 uint8_t *dc_escribe_docx(const struct dc_doc *d, const char *titulo, uint32_t *nout)
 {
+    uint32_t nnotas = dc_notas_hay(d);                                  /* SOMA_459_NOTAS */
     *nout = 0;
     struct zw *z = zw_nuevo(); if (!z) return 0;
     int mal = 0; struct gb b; zero(&b, sizeof b);
     struct dc_pag g; dc_pag_de(d, &g);                                 /* SOMA_440_PAGINA */
     int sale[DCZ_N]; for (int k = 0; k < DCZ_N; k++) sale[k] = docx_zona_sale(d, &g, k);
-#define XW "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\""
+#define XW "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\""
+    g_docpr = 0;                                                       /* SOMA_445_IMAGENES */
+    int fmts = 0; for (uint32_t k = 0; k < d->nimg; k++) fmts |= 1 << d->img[k].fmt;
+    for (int k = 0; k < DCZ_N; k++) if (sale[k] && d->zona[k]) for (uint32_t q = 0; q < d->zona[k]->nimg; q++) fmts |= 1 << d->zona[k]->img[q].fmt;
+    for (uint32_t k = 0; k < d->nnota; k++) if (d->nota[k]) for (uint32_t q = 0; q < d->nota[k]->nimg; q++) fmts |= 1 << d->nota[k]->img[q].fmt;   /* SOMA_459_NOTAS */
     gb_s(&b, "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
-        "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/>"
-        "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>"
+        "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/>");
+    if (fmts & (1 << DCIM_PNG)) gb_s(&b, "<Default Extension=\"png\" ContentType=\"image/png\"/>");
+    if (fmts & (1 << DCIM_JPEG)) gb_s(&b, "<Default Extension=\"jpeg\" ContentType=\"image/jpeg\"/>");
+    if (fmts & (1 << DCIM_GIF)) gb_s(&b, "<Default Extension=\"gif\" ContentType=\"image/gif\"/>");
+    gb_s(&b, "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>"
         "<Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>"
         "<Override PartName=\"/word/numbering.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml\"/>");
+    if (nnotas) gb_s(&b, "<Override PartName=\"/word/footnotes.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml\"/>");   /* SOMA_459_NOTAS */
     for (int k = 0; k < DCZ_N; k++) if (sale[k]) {
         gb_s(&b, "<Override PartName=\"/"); gb_s(&b, ZONA_DOCX[k]); gb_s(&b, k & 1 ? "\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>" : "\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>");
     }
@@ -255,6 +357,12 @@ uint8_t *dc_escribe_docx(const struct dc_doc *d, const char *titulo, uint32_t *n
         "<w:style w:type=\"paragraph\" w:styleId=\"Heading2\"><w:name w:val=\"heading 2\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before=\"200\" w:after=\"100\"/><w:outlineLvl w:val=\"1\"/></w:pPr><w:rPr><w:b/><w:sz w:val=\"30\"/></w:rPr></w:style>"
         "<w:style w:type=\"paragraph\" w:styleId=\"Heading3\"><w:name w:val=\"heading 3\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before=\"160\" w:after=\"80\"/><w:outlineLvl w:val=\"2\"/></w:pPr><w:rPr><w:b/><w:sz w:val=\"26\"/></w:rPr></w:style>"
         "<w:style w:type=\"paragraph\" w:styleId=\"ListParagraph\"><w:name w:val=\"List Paragraph\"/><w:basedOn w:val=\"Normal\"/><w:qFormat/><w:pPr><w:spacing w:after=\"40\"/><w:ind w:left=\"720\"/></w:pPr></w:style>"
+        "<w:style w:type=\"paragraph\" w:styleId=\"TOC1\"><w:name w:val=\"toc 1\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:uiPriority w:val=\"39\"/><w:unhideWhenUsed/><w:pPr><w:spacing w:after=\"60\"/></w:pPr></w:style>"   /* SOMA_456_INDICE */
+        "<w:style w:type=\"paragraph\" w:styleId=\"TOC2\"><w:name w:val=\"toc 2\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:uiPriority w:val=\"39\"/><w:unhideWhenUsed/><w:pPr><w:spacing w:after=\"40\"/><w:ind w:left=\"240\"/></w:pPr></w:style>"
+        "<w:style w:type=\"paragraph\" w:styleId=\"TOC3\"><w:name w:val=\"toc 3\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:uiPriority w:val=\"39\"/><w:unhideWhenUsed/><w:pPr><w:spacing w:after=\"40\"/><w:ind w:left=\"480\"/></w:pPr></w:style>"
+        "<w:style w:type=\"character\" w:styleId=\"Hyperlink\"><w:name w:val=\"Hyperlink\"/><w:uiPriority w:val=\"99\"/><w:unhideWhenUsed/><w:rPr><w:color w:val=\"0563C1\"/><w:u w:val=\"single\"/></w:rPr></w:style>"   /* SOMA_455_VINCULOS */
+        "<w:style w:type=\"paragraph\" w:styleId=\"FootnoteText\"><w:name w:val=\"footnote text\"/><w:basedOn w:val=\"Normal\"/><w:uiPriority w:val=\"99\"/><w:unhideWhenUsed/><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:rPr><w:sz w:val=\"18\"/></w:rPr></w:style>"   /* SOMA_459_NOTAS */
+        "<w:style w:type=\"character\" w:styleId=\"FootnoteReference\"><w:name w:val=\"footnote reference\"/><w:uiPriority w:val=\"99\"/><w:unhideWhenUsed/><w:rPr><w:vertAlign w:val=\"superscript\"/></w:rPr></w:style>"
         "<w:style w:type=\"paragraph\" w:styleId=\"Quote\"><w:name w:val=\"Quote\"/><w:basedOn w:val=\"Normal\"/><w:qFormat/><w:pPr><w:spacing w:before=\"120\" w:after=\"120\"/><w:ind w:left=\"567\" w:right=\"567\"/></w:pPr><w:rPr><w:i/><w:color w:val=\"555555\"/></w:rPr></w:style>"
         "</w:styles>";
     if (!mal && zw_pon(z, "_rels/.rels", (const uint8_t *)RELS, sizeof RELS - 1, 1)) mal = 1;
@@ -266,8 +374,21 @@ uint8_t *dc_escribe_docx(const struct dc_doc *d, const char *titulo, uint32_t *n
             gb_s(&b, "<Relationship Id=\"rId"); gb_n(&b, 10 + k); gb_s(&b, k & 1 ? "\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer\" Target=\"" : "\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" Target=\"");
             gb_s(&b, ZONA_DOCX[k] + 5); gb_s(&b, "\"/>");
         }
+        docx_rels_img(&b, d, "");
+        docx_rels_enl(&b, d);                                            /* SOMA_455_VINCULOS */
+        if (nnotas) gb_s(&b, "<Relationship Id=\"rIdF\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes\" Target=\"footnotes.xml\"/>");   /* SOMA_459_NOTAS */
         gb_s(&b, "</Relationships>");
         if (pon(z, "word/_rels/document.xml.rels", &b)) mal = 1;
+    }
+    for (uint32_t k = 0; k < d->nimg && !mal; k++) if (docx_media(z, d, "", k)) mal = 1;   /* SOMA_445_IMAGENES: sus bytes, tal cual */
+    for (int k = 0; k < DCZ_N && !mal; k++) {                           /* y las de los encabezados y pies, con sus relaciones */
+        if (!sale[k] || !d->zona[k] || (!d->zona[k]->nimg && !tiene_enl(d->zona[k]))) continue;   /* SOMA_455_VINCULOS: tambien por sus vinculos */
+        char pre[4] = { 'z', (char)('0' + k), '_', 0 }, nom[48];
+        gb_s(&b, "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
+        docx_rels_img(&b, d->zona[k], pre); docx_rels_enl(&b, d->zona[k]); gb_s(&b, "</Relationships>");
+        uint32_t q = 0; const char *r = "word/_rels/"; while (*r) nom[q++] = *r++; r = ZONA_DOCX[k] + 5; while (*r) nom[q++] = *r++; r = ".rels"; while (*r) nom[q++] = *r++; nom[q] = 0;
+        if (pon(z, nom, &b)) mal = 1;
+        for (uint32_t m = 0; m < d->zona[k]->nimg && !mal; m++) if (docx_media(z, d->zona[k], pre, m)) mal = 1;
     }
     if (!mal && (pon_s(z, "word/styles.xml", STY) || pon_s(z, "docProps/app.xml", APP))) mal = 1;
     if (!mal) {
@@ -279,6 +400,7 @@ uint8_t *dc_escribe_docx(const struct dc_doc *d, const char *titulo, uint32_t *n
      * los encabezados y pies */
     uint32_t listas = docx_listas(d);
     for (int k = 0; k < DCZ_N; k++) if (sale[k] && d->zona[k]) listas += docx_listas(d->zona[k]);
+    for (uint32_t k = 1; k <= nnotas; k++) { const struct dc_doc *x = nota_n(d, k); if (x) listas += docx_listas(x); }   /* SOMA_459_NOTAS */
     if (!mal) {
         gb_s(&b, "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:numbering xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">"
             "<w:abstractNum w:abstractNumId=\"0\"><w:multiLevelType w:val=\"singleLevel\"/><w:lvl w:ilvl=\"0\"><w:start w:val=\"1\"/><w:numFmt w:val=\"bullet\"/><w:lvlText w:val=\"\342\200\242\"/><w:lvlJc w:val=\"left\"/><w:pPr><w:ind w:left=\"720\" w:hanging=\"360\"/></w:pPr></w:lvl></w:abstractNum>"
@@ -291,6 +413,7 @@ uint8_t *dc_escribe_docx(const struct dc_doc *d, const char *titulo, uint32_t *n
     uint32_t lista = 1;
     if (!mal) {
         gb_s(&b, "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:document " XW "><w:body>");
+        g_docx_nota = 0;                                                   /* SOMA_459_NOTAS */
         docx_parrafos(&b, d, &lista);
         gb_s(&b, "<w:sectPr>");                                            /* SOMA_440_PAGINA: la pagina */
         static const char *const TIPO[DCZ_N] = { "<w:headerReference w:type=\"default\" r:id=\"rId", "<w:footerReference w:type=\"default\" r:id=\"rId", "<w:headerReference w:type=\"first\" r:id=\"rId", "<w:footerReference w:type=\"first\" r:id=\"rId" };
@@ -309,6 +432,41 @@ uint8_t *dc_escribe_docx(const struct dc_doc *d, const char *titulo, uint32_t *n
         if (!dc_zona_vacia(d->zona[k])) docx_parrafos(&b, d->zona[k], &lista); else gb_s(&b, "<w:p/>");
         gb_s(&b, k & 1 ? "</w:ftr>" : "</w:hdr>");
         if (pon(z, ZONA_DOCX[k], &b)) mal = 1;
+    }
+    if (!mal && nnotas) {                                               /* SOMA_459_NOTAS: word/footnotes.xml (los separadores, -1 y 0; las notas, 1..n) */
+        gb_s(&b, "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:footnotes " XW ">"
+            "<w:footnote w:type=\"separator\" w:id=\"-1\"><w:p><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:r><w:separator/></w:r></w:p></w:footnote>"
+            "<w:footnote w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>");
+        for (uint32_t k = 1; k <= nnotas && !b.err; k++) {
+            const struct dc_doc *x = nota_n(d, k); char pre[16]; nota_pre(pre, k);
+            gb_s(&b, "<w:footnote w:id=\""); gb_n(&b, k); gb_s(&b, "\">");
+            g_docx_ref = 1; g_rid_img = pre;
+            if (x) for (uint32_t i = 0; i < x->np && !b.err; i++) docx_par(&b, x, i, &lista);
+            else gb_s(&b, "<w:p><w:pPr><w:pStyle w:val=\"FootnoteText\"/></w:pPr><w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\"/></w:rPr><w:footnoteRef/></w:r></w:p>");
+            g_docx_ref = 0; g_rid_img = "";
+            gb_s(&b, "</w:footnote>");
+        }
+        gb_s(&b, "</w:footnotes>");
+        if (pon(z, "word/footnotes.xml", &b)) mal = 1;
+        int con_rels = 0;
+        for (uint32_t k = 1; k <= nnotas; k++) { const struct dc_doc *x = nota_n(d, k); if (x && (x->nimg || tiene_enl(x))) con_rels = 1; }
+        if (!mal && con_rels) {                                         /* sus imagenes (n<k>_imagen<i>) y sus vinculos, sin repetir */
+            gb_s(&b, "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
+            uint8_t *visto = (uint8_t *)hj_alloc(DC_URL_N / 8 + 1); if (visto) zero(visto, DC_URL_N / 8 + 1);
+            for (uint32_t k = 1; k <= nnotas && visto; k++) {
+                const struct dc_doc *x = nota_n(d, k); if (!x) continue;
+                char pre[16]; nota_pre(pre, k); g_rid_img = pre; docx_rels_img(&b, x, pre); g_rid_img = "";
+                for (uint32_t a = 0; a < x->nat; a++) {
+                    uint16_t e = x->at[a].enl; if (!e || e > DC_URL_N || dc_url(e)[0] == '#' || (visto[e / 8] & (1u << (e % 8)))) continue;
+                    visto[e / 8] |= (uint8_t)(1u << (e % 8));
+                    gb_s(&b, "<Relationship Id=\"rIdU"); gb_n(&b, e); gb_s(&b, "\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\""); gb_esc(&b, dc_url(e)); gb_s(&b, "\" TargetMode=\"External\"/>");
+                }
+            }
+            if (visto) hj_free(visto); else mal = 1;
+            gb_s(&b, "</Relationships>");
+            if (pon(z, "word/_rels/footnotes.xml.rels", &b)) mal = 1;
+        }
+        for (uint32_t k = 1; k <= nnotas && !mal; k++) { const struct dc_doc *x = nota_n(d, k); char pre[16]; nota_pre(pre, k); for (uint32_t m = 0; x && m < x->nimg && !mal; m++) if (docx_media(z, x, pre, m)) mal = 1; }
     }
 #undef XW
     gb_libera(&b);
@@ -399,6 +557,10 @@ static void odt_ppr(struct gb *b, const struct dc_par *p, uint32_t num_pag)   /*
 }
 /* SOMA_440_PAGINA: los nombres de los estilos automaticos llevan delante el de su documento ("" el cuerpo; "Z0".."Z3" cada
  * encabezado o pie, en styles.xml); pm: este parrafo lleva el estilo "PM" (el primero: la pagina maestra y su numero) */
+static int g_odt_nota;                                              /* SOMA_459_NOTAS: se escriben los estilos de una nota */
+static struct odt_q *g_odt_qn; static uint32_t g_odt_n, g_odt_nn;  /* los de cada nota (por orden), la ultima escrita y cuantas */
+static void pre_nota(char *pn, uint32_t k) { uint32_t z = 0; char t2[12]; int m = 0; pn[z++] = 'N'; do { t2[m++] = (char)('0' + k % 10); k /= 10; } while (k); while (m) pn[z++] = t2[--m]; pn[z++] = '_'; pn[z] = 0; }
+static void odt_cuerpo(struct gb *b, const struct dc_doc *d, const char *pre, const struct odt_q *q, int pm);
 static void odt_par(struct gb *b, const struct dc_doc *d, const struct dc_par *p, uint32_t q, const char *pre, int pm)
 {
     int h = p->estilo == DCE_T1 ? 1 : p->estilo == DCE_T2 ? 2 : p->estilo == DCE_T3 ? 3 : 0;
@@ -406,18 +568,53 @@ static void odt_par(struct gb *b, const struct dc_doc *d, const struct dc_par *p
     if (pm) gb_s(b, " text:style-name=\"PM\">");
     else if (q) { gb_s(b, " text:style-name=\""); gb_s(b, pre); gb_s(b, "Q"); gb_n(b, q); gb_s(b, "\">"); }
     else { gb_s(b, " text:style-name=\""); gb_s(b, pre); gb_s(b, "P"); gb_n(b, p->estilo); gb_n(b, p->alin); gb_s(b, "\">"); }
-    int esp = 1;
-    for (uint32_t i = 0; i < p->n; ) {
+    if (h && p >= d->p && p < d->p + d->np) {                         /* SOMA_456_INDICE: la marca del titulo (para el indice) */
+        char an[420]; if (dc_ancla(d, (uint32_t)(p - d->p), an, sizeof an)) { char nm[16]; dc_ancla_nombre(an, nm); gb_s(b, "<text:bookmark text:name=\""); gb_s(b, nm); gb_s(b, "\"/>"); }
+    }
+    int esp = 1; uint16_t ve = 0;
+    for (uint32_t i = 0; i <= p->n; ) {
+        uint16_t e = i < p->n ? dc_atr_de(d, p->f[i])->enl : 0;    /* SOMA_455_VINCULOS: <text:a> alrededor de sus tramos */
+        if (e != ve) {
+            if (ve) gb_s(b, "</text:a>");
+            if (e && dc_url(e)[0] == '#') { char nm[16]; dc_ancla_nombre(dc_url(e), nm); gb_s(b, "<text:a xlink:type=\"simple\" xlink:href=\"#"); gb_s(b, nm); gb_s(b, "\" text:style-name=\"Index_20_Link\">"); }   /* SOMA_456_INDICE */
+            else if (e) { gb_s(b, "<text:a xlink:type=\"simple\" xlink:href=\""); gb_esc(b, dc_url(e)); gb_s(b, "\" text:style-name=\"Internet_20_link\" text:visited-style-name=\"Visited_20_Internet_20_Link\">"); }
+            ve = e;
+        }
+        if (i == p->n) break;
         uint16_t f = p->f[i]; uint32_t j = i; while (j < p->n && p->f[j] == f) j++;
         if (f >= DC_ATR_FIJOS + d->nat) f = 0;
         if (f) { gb_s(b, "<text:span text:style-name=\""); gb_s(b, pre); gb_s(b, "T"); gb_n(b, f); gb_s(b, "\">"); }
-        odt_texto(b, p->t + i, j - i, &esp);
+        for (uint32_t a = i; a < j; ) {                                  /* SOMA_445_IMAGENES: las imagenes, como marcos en linea */
+            uint32_t e = a; while (e < j && !dc_img_en(p, e) && !dc_nota_en(p, e)) e++;
+            if (e > a) odt_texto(b, p->t + a, e - a, &esp);
+            if (e >= j) break;
+            int nk = dc_nota_en(p, e);
+            if (nk) {                                                    /* SOMA_459_NOTAS: text:note, con su texto dentro */
+                if ((uint32_t)nk <= d->nnota && d->nota[nk - 1] && g_odt_n < g_odt_nn) {
+                    uint32_t n = ++g_odt_n; char pn[16]; pre_nota(pn, n);
+                    gb_s(b, "<text:note text:id=\"ftn"); gb_n(b, n); gb_s(b, "\" text:note-class=\"footnote\"><text:note-citation>"); gb_n(b, n); gb_s(b, "</text:note-citation><text:note-body>");
+                    odt_cuerpo(b, d->nota[nk - 1], pn, &g_odt_qn[n - 1], 0);
+                    gb_s(b, "</text:note-body></text:note>");
+                }
+                esp = 0; a = e + 3; continue;
+            }
+            int k = dc_img_en(p, e) - 1;
+            if ((uint32_t)k < d->nimg) {
+                char nom[64]; media_nombre(nom, "Pictures/", pre, (uint32_t)k, d->img[k].fmt);
+                gb_s(b, "<draw:frame draw:name=\""); gb_s(b, pre); gb_s(b, "Imagen"); gb_n(b, ++g_docpr); gb_s(b, "\" text:anchor-type=\"as-char\" svg:width=\"");
+                cm_odt(b, d->img[k].ancho); gb_s(b, "\" svg:height=\""); cm_odt(b, d->img[k].alto);
+                gb_s(b, "\" draw:z-index=\"0\"><draw:image xlink:href=\""); gb_s(b, nom); gb_s(b, "\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/></draw:frame>");
+                esp = 0;
+            }
+            a = e + 3;
+        }
         if (f) gb_s(b, "</text:span>");
         i = j;
     }
     gb_s(b, h ? "</text:h>" : "</text:p>");
 }
-static const char *odt_padre(int e) { return e == DCE_T1 ? "Heading_20_1" : e == DCE_T2 ? "Heading_20_2" : e == DCE_T3 ? "Heading_20_3" : e == DCE_CITA ? "Quotations" : e == DCE_VINETA || e == DCE_NUMERADA ? "List_20_Paragraph" : "Standard"; }
+static const char *odt_padre(int e) { return g_odt_nota && e == DCE_NORMAL ? "Footnote" : e == DCE_T1 ? "Heading_20_1" : e == DCE_T2 ? "Heading_20_2" : e == DCE_T3 ? "Heading_20_3" : e == DCE_CITA ? "Quotations" : e == DCE_VINETA || e == DCE_NUMERADA ? "List_20_Paragraph"
+                                            : e == DCE_IND1 ? "Contents_20_1" : e == DCE_IND2 ? "Contents_20_2" : e == DCE_IND3 ? "Contents_20_3" : "Standard"; }   /* SOMA_456_INDICE */
 /* los estilos automaticos de un documento: P<estilo><alin>, T<atributo> (los usados), Q<n> y las listas L1 y L2 */
 /* SOMA_444_TABLAS: los bordes de una celda (1 izquierda, 2 derecha, 4 arriba, 8 abajo). Con todos, como los escribe
  * LibreOffice: izquierda y abajo siempre, arriba en la primera fila y derecha en la ultima columna (sin rayas dobles) */
@@ -581,6 +778,7 @@ uint8_t *dc_escribe_odt(const struct dc_doc *d, const char *titulo, uint32_t *no
 {
     *nout = 0;
     struct zw *z = zw_nuevo(); if (!z) return 0;
+    g_docpr = 0;                                                       /* SOMA_445_IMAGENES */
     static const char MIME[] = "application/vnd.oasis.opendocument.text";
     int mal = zw_pon(z, "mimetype", (const uint8_t *)MIME, sizeof MIME - 1, 0) != 0;     /* el primero y sin comprimir */
     struct gb b; zero(&b, sizeof b); struct odt_q q; zero(&q, sizeof q);
@@ -591,10 +789,20 @@ uint8_t *dc_escribe_odt(const struct dc_doc *d, const char *titulo, uint32_t *no
 #define FUENTES_ODT "<office:font-face-decls><style:font-face style:name=\"Liberation Sans\" svg:font-family=\"&apos;Liberation Sans&apos;\" style:font-family-generic=\"swiss\" style:font-pitch=\"variable\"/>" \
     "<style:font-face style:name=\"Liberation Serif\" svg:font-family=\"&apos;Liberation Serif&apos;\" style:font-family-generic=\"roman\" style:font-pitch=\"variable\"/>" \
     "<style:font-face style:name=\"Liberation Mono\" svg:font-family=\"&apos;Liberation Mono&apos;\" style:font-family-generic=\"modern\" style:font-pitch=\"fixed\"/></office:font-face-decls>"
-#define NS " xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" office:version=\"1.2\""
+#define NS " xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" office:version=\"1.2\""
     if (!mal) {
         gb_s(&b, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-content" NS ">" FUENTES_ODT "<office:automatic-styles>");
         if (odt_auto(&b, d, "", &q, pm && d->p[0].tabla ? (primera ? "First_20_Page" : "Standard") : 0, g.inicio)) mal = 1;   /* SOMA_444_TABLAS: si empieza con una tabla, la abre ella */
+        g_odt_nn = dc_notas_hay(d); g_odt_n = 0; g_odt_qn = 0;            /* SOMA_459_NOTAS: los estilos de cada nota, N<k>_... */
+        if (!mal && g_odt_nn) {
+            g_odt_qn = (struct odt_q *)hj_alloc(g_odt_nn * (uint32_t)sizeof *g_odt_qn);
+            if (!g_odt_qn) mal = 1; else zero(g_odt_qn, g_odt_nn * (uint32_t)sizeof *g_odt_qn);
+            for (uint32_t k = 1; k <= g_odt_nn && !mal; k++) {
+                const struct dc_doc *x = nota_n(d, k); if (!x) continue;
+                char pn[16]; pre_nota(pn, k);
+                g_odt_nota = 1; if (odt_auto(&b, x, pn, &g_odt_qn[k - 1], 0, 0)) mal = 1; g_odt_nota = 0;
+            }
+        }
         if (!mal && pm && !d->p[0].tabla) {                              /* SOMA_440_PAGINA: el primer parrafo abre la pagina maestra */
             const struct dc_par *p = &d->p[0];
             gb_s(&b, "<style:style style:name=\"PM\" style:family=\"paragraph\" style:parent-style-name=\""); gb_s(&b, odt_padre(p->estilo)); gb_s(&b, "\"");
@@ -616,6 +824,10 @@ uint8_t *dc_escribe_odt(const struct dc_doc *d, const char *titulo, uint32_t *no
             "<style:style style:name=\"Heading_20_2\" style:display-name=\"Heading 2\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:next-style-name=\"Standard\" style:default-outline-level=\"2\" style:class=\"text\"><style:paragraph-properties fo:margin-top=\"0.353cm\" fo:margin-bottom=\"0.176cm\"/><style:text-properties fo:font-size=\"15pt\" fo:font-weight=\"bold\"/></style:style>"
             "<style:style style:name=\"Heading_20_3\" style:display-name=\"Heading 3\" style:family=\"paragraph\" style:parent-style-name=\"Heading\" style:next-style-name=\"Standard\" style:default-outline-level=\"3\" style:class=\"text\"><style:paragraph-properties fo:margin-top=\"0.282cm\" fo:margin-bottom=\"0.141cm\"/><style:text-properties fo:font-size=\"13pt\" fo:font-weight=\"bold\"/></style:style>"
             "<style:style style:name=\"List_20_Paragraph\" style:display-name=\"List Paragraph\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"list\"><style:paragraph-properties fo:margin-bottom=\"0.071cm\"/></style:style>"
+            "<style:style style:name=\"Contents_20_1\" style:display-name=\"Contents 1\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"index\"><style:paragraph-properties fo:margin-left=\"0cm\" fo:margin-bottom=\"0.106cm\"/></style:style>"   /* SOMA_456_INDICE */
+            "<style:style style:name=\"Contents_20_2\" style:display-name=\"Contents 2\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"index\"><style:paragraph-properties fo:margin-left=\"0.423cm\" fo:margin-bottom=\"0.071cm\"/></style:style>"
+            "<style:style style:name=\"Contents_20_3\" style:display-name=\"Contents 3\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"index\"><style:paragraph-properties fo:margin-left=\"0.847cm\" fo:margin-bottom=\"0.071cm\"/></style:style>"
+            "<style:style style:name=\"Footnote\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"extra\"><style:paragraph-properties fo:margin-left=\"0.598cm\" fo:text-indent=\"-0.598cm\" fo:margin-bottom=\"0cm\" fo:line-height=\"100%\"/><style:text-properties fo:font-size=\"10pt\"/></style:style>"   /* SOMA_459_NOTAS */
             "<style:style style:name=\"Quotations\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"html\"><style:paragraph-properties fo:margin-left=\"1cm\" fo:margin-right=\"1cm\" fo:margin-top=\"0.212cm\" fo:margin-bottom=\"0.212cm\"/><style:text-properties fo:font-style=\"italic\" fo:color=\"#555555\"/></style:style>"
             "</office:styles><office:automatic-styles>");
         static const char *const PRE[DCZ_N] = { "Z0", "Z1", "Z2", "Z3" };   /* SOMA_440_PAGINA: los estilos de los encabezados y pies */
@@ -641,18 +853,372 @@ uint8_t *dc_escribe_odt(const struct dc_doc *d, const char *titulo, uint32_t *no
         if (pon(z, "meta.xml", &b)) mal = 1;
     }
     if (!mal) {
-        static const char MAN[] = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.2\">"
+        gb_s(&b, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.2\">"
             "<manifest:file-entry manifest:full-path=\"/\" manifest:version=\"1.2\" manifest:media-type=\"application/vnd.oasis.opendocument.text\"/>"
             "<manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/>"
-            "<manifest:file-entry manifest:full-path=\"meta.xml\" manifest:media-type=\"text/xml\"/></manifest:manifest>";
-        if (zw_pon(z, "META-INF/manifest.xml", (const uint8_t *)MAN, sizeof MAN - 1, 1)) mal = 1;
+            "<manifest:file-entry manifest:full-path=\"meta.xml\" manifest:media-type=\"text/xml\"/>");
+        for (uint32_t k = 1; k <= g_odt_nn && !mal; k++) {                 /* SOMA_459_NOTAS: las imagenes de las notas */
+            const struct dc_doc *x = nota_n(d, k); if (!x) continue;
+            char pn[16]; pre_nota(pn, k);
+            for (uint32_t m = 0; m < x->nimg && !mal; m++) {
+                char nom[64]; media_nombre(nom, "Pictures/", pn, m, x->img[m].fmt);
+                if (zw_pon(z, nom, x->img[m].dat->b, x->img[m].dat->n, 0)) mal = 1;
+                gb_s(&b, "<manifest:file-entry manifest:full-path=\""); gb_s(&b, nom); gb_s(&b, "\" manifest:media-type=\"image/"); gb_s(&b, img_ext(x->img[m].fmt)); gb_s(&b, "\"/>");
+            }
+        }
+        static const char *const PREZ[DCZ_N + 1] = { "", "Z0", "Z1", "Z2", "Z3" };   /* SOMA_445_IMAGENES: Pictures/ */
+        for (int k = 0; k <= DCZ_N && !mal; k++) {
+            const struct dc_doc *x = k ? (hay[k - 1] ? d->zona[k - 1] : 0) : d;
+            for (uint32_t m = 0; x && m < x->nimg && !mal; m++) {
+                char nom[64]; media_nombre(nom, "Pictures/", PREZ[k], m, x->img[m].fmt);
+                if (zw_pon(z, nom, x->img[m].dat->b, x->img[m].dat->n, 0)) mal = 1;
+                gb_s(&b, "<manifest:file-entry manifest:full-path=\""); gb_s(&b, nom); gb_s(&b, "\" manifest:media-type=\"image/"); gb_s(&b, img_ext(x->img[m].fmt)); gb_s(&b, "\"/>");
+            }
+        }
+        gb_s(&b, "</manifest:manifest>");
+        if (!mal && pon(z, "META-INF/manifest.xml", &b)) mal = 1;
     }
 #undef NS
 #undef FUENTES_ODT
     odt_q_libera(&q);
     for (int k = 0; k < DCZ_N; k++) odt_q_libera(&qz[k]);
+    if (g_odt_qn) { for (uint32_t k = 0; k < g_odt_nn; k++) odt_q_libera(&g_odt_qn[k]); hj_free(g_odt_qn); g_odt_qn = 0; }   /* SOMA_459_NOTAS */
+    g_odt_nn = g_odt_n = 0;
     gb_libera(&b);
     uint8_t *r = zw_cierra(z, nout);
     if (mal && r) { hj_free(r); r = 0; *nout = 0; }
     return r;
+}
+
+/* ---------------------------------------------------------------- SOMA_458_CONVIERTE: HTML y LaTeX (los del maquetador) */
+static const char B64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+static void gb_b64(struct gb *b, const uint8_t *s, uint32_t n)
+{
+    char t[4];
+    for (uint32_t i = 0; i < n && !b->err; i += 3) {
+        uint32_t v = (uint32_t)s[i] << 16 | (i + 1 < n ? (uint32_t)s[i + 1] << 8 : 0) | (i + 2 < n ? s[i + 2] : 0);
+        t[0] = B64[v >> 18]; t[1] = B64[(v >> 12) & 63]; t[2] = i + 1 < n ? B64[(v >> 6) & 63] : '='; t[3] = i + 2 < n ? B64[v & 63] : '=';
+        for (int k = 0; k < 4; k++) gb_c(b, t[k]);
+    }
+}
+static void gb_esc_n(struct gb *b, const char *t, uint32_t n) { esc_n(b, t, n); }
+static uint32_t mm_de(uint32_t tw) { return (tw * 254u + 7200u) / 14400u; }
+/* la pagina, para el maquetador: "A4; margen=25" (y apaisado, A5 o carta) */
+static void pagina_meta(struct gb *b, const struct dc_doc *d)
+{
+    struct dc_pag g; dc_pag_de(d, &g);
+    uint32_t w = g.ancho < g.alto ? g.ancho : g.alto;
+    gb_s(b, g.ancho > g.alto ? "A4 apaisado" : w < 9500 ? "A5" : w > 12000 && w < 12500 ? "carta" : "A4");
+    gb_s(b, "; margen="); gb_n(b, mm_de(g.izq));
+}
+static int lista_de(int e) { return e == DCE_VINETA ? 1 : e == DCE_NUMERADA ? 2 : 0; }
+static uint32_t fin_indice(const struct dc_par *p) { if (!DCE_ES_INDICE(p->estilo)) return p->n; for (uint32_t q = 0; q < p->n; q++) if (p->t[q] == '\t') return q; return p->n; }   /* las lineas del indice, sin su pagina */
+
+/* ---- HTML */
+static void html_atr_abre(struct gb *b, const struct dc_atr *a)
+{
+    if (a->fl & DCF_B) gb_s(b, "<strong>");
+    if (a->fl & DCF_I) gb_s(b, "<em>");
+    if (a->fl & DCF_U) gb_s(b, "<u>");
+    if (a->fl & DCF_S) gb_s(b, "<s>");
+    if (a->fl & DCF_SUP) gb_s(b, "<sup>"); else if (a->fl & DCF_SUB) gb_s(b, "<sub>");
+    if (a->fuente == DCL_MONO) gb_s(b, "<code>");
+    if (a->color || a->fondo || a->tam || a->fuente == DCL_SANS || a->fuente == DCL_SERIF) {
+        gb_s(b, "<span style=\"");
+        if (a->color) { gb_s(b, "color:#"); hex6(b, a->color); gb_s(b, ";"); }
+        if (a->fondo) { gb_s(b, "background:#"); hex6(b, a->fondo); gb_s(b, ";"); }
+        if (a->tam) { gb_s(b, "font-size:"); medios_pt(b, a->tam); gb_s(b, ";"); }
+        if (a->fuente == DCL_SANS || a->fuente == DCL_SERIF) gb_s(b, a->fuente == DCL_SANS ? "font-family:'Liberation Sans',sans-serif;" : "font-family:'Liberation Serif',serif;");
+        gb_s(b, "\">");
+    }
+}
+static void html_atr_cierra(struct gb *b, const struct dc_atr *a)
+{
+    if (a->color || a->fondo || a->tam || a->fuente == DCL_SANS || a->fuente == DCL_SERIF) gb_s(b, "</span>");
+    if (a->fuente == DCL_MONO) gb_s(b, "</code>");
+    if (a->fl & DCF_SUP) gb_s(b, "</sup>"); else if (a->fl & DCF_SUB) gb_s(b, "</sub>");
+    if (a->fl & DCF_S) gb_s(b, "</s>");
+    if (a->fl & DCF_U) gb_s(b, "</u>");
+    if (a->fl & DCF_I) gb_s(b, "</em>");
+    if (a->fl & DCF_B) gb_s(b, "</strong>");
+}
+static void html_img(struct gb *b, const struct dc_doc *d, int k)
+{
+    const struct dc_img *x = &d->img[k];
+    if (!x->dat) return;
+    gb_s(b, "<img src=\"data:image/"); gb_s(b, x->fmt == DCIM_PNG ? "png" : x->fmt == DCIM_GIF ? "gif" : "jpeg"); gb_s(b, ";base64,");
+    gb_b64(b, x->dat->b, x->dat->n);
+    gb_s(b, "\" width=\""); gb_n(b, (x->ancho + 7) / 15); gb_s(b, "\" height=\""); gb_n(b, (x->alto + 7) / 15); gb_s(b, "\" alt=\"imagen\">");
+}
+static uint32_t g_html_nota;                                        /* SOMA_459_NOTAS: las llamadas escritas */
+static void html_texto(struct gb *b, const struct dc_doc *d, const struct dc_par *p)   /* el texto del parrafo, por tramos del mismo formato */
+{
+    uint32_t n = fin_indice(p);
+    for (uint32_t q = 0; q < n; ) {
+        if (dc_nota_en(p, q)) {                                          /* SOMA_459_NOTAS: <sup class="nota"><a href="#nota-1" id="llamada-1">1</a></sup> */
+            uint32_t k = ++g_html_nota;
+            gb_s(b, "<sup class=\"nota\"><a href=\"#nota-"); gb_n(b, k); gb_s(b, "\" id=\"llamada-"); gb_n(b, k); gb_s(b, "\">"); gb_n(b, k); gb_s(b, "</a></sup>");
+            q += 3; continue;
+        }
+        uint16_t f = p->f[q]; const struct dc_atr *a = dc_atr_de(d, f);
+        uint32_t e = q; while (e < n && p->f[e] == f && !dc_img_en(p, e) && !dc_nota_en(p, e)) e++;
+        int im = e == q ? dc_img_en(p, q) : 0;
+        if (im) e = q + 3 <= n ? q + 3 : n;
+        const char *u = a->enl ? dc_url(a->enl) : "";
+        if (u[0]) { gb_s(b, "<a href=\""); gb_esc(b, u); gb_s(b, "\">"); }
+        html_atr_abre(b, a);
+        if (im && (uint32_t)im <= d->nimg) html_img(b, d, im - 1);
+        else for (uint32_t z = q; z < e; ) {
+            uint32_t y = z; while (y < e && p->t[y] != '\t') y++;
+            gb_esc_n(b, p->t + z, y - z);
+            if (y < e) { gb_s(b, "&emsp;"); y++; }
+            z = y;
+        }
+        html_atr_cierra(b, a);
+        if (u[0]) gb_s(b, "</a>");
+        q = e;
+    }
+}
+static int todo_mono(const struct dc_doc *d, const struct dc_par *p)   /* un parrafo de codigo: todo en Liberation Mono, sin mas (en HTML, <pre>) */
+{
+    if (!p->n || p->tabla || p->estilo != DCE_NORMAL || p->alin != DCA_IZQ || (p->pf.marcas & DCM_SALTO)) return 0;
+    for (uint32_t q = 0; q < p->n; q++) { const struct dc_atr *a = dc_atr_de(d, p->f[q]); if (a->fuente != DCL_MONO || a->fl || a->enl || a->color || a->fondo || a->tam || dc_img_en(p, q)) return 0; }
+    return 1;
+}
+#define SALTO_CSS "break-before:page;page-break-before:always;"
+static void html_alin(struct gb *b, const struct dc_par *p, int def, int salto)   /* style="..." con la alineacion (si no es def) y el salto de pagina */
+{
+    if (p->alin == def && !salto) return;
+    gb_s(b, " style=\"");
+    if (p->alin != def) gb_s(b, p->alin == DCA_CENTRO ? "text-align:center;" : p->alin == DCA_DER ? "text-align:right;" : p->alin == DCA_JUST ? "text-align:justify;" : "text-align:left;");
+    if (salto) gb_s(b, SALTO_CSS);
+    gb_c(b, '"');
+}
+static void html_tabla(struct gb *b, const struct dc_doc *d, uint32_t a, uint32_t z)
+{
+    const struct dc_tbl *t = dc_tabla_de(d, a);
+    gb_s(b, (t->marcas & 3) == DCB_NADA ? "<table class=\"sin-bordes\"" : "<table");
+    gb_s(b, (d->p[a].pf.marcas & DCM_SALTO) ? " style=\"" SALTO_CSS "\">\n" : ">\n");
+    int cab = (t->marcas & DCT_CAB) != 0;
+    for (uint32_t i = a; i <= z; ) {
+        uint32_t fila = d->p[i].fila;
+        if (cab && fila == 0) gb_s(b, "<thead>");
+        gb_s(b, "<tr>");
+        while (i <= z && d->p[i].fila == fila) {
+            uint32_t ca, cz; dc_celda_rango(d, i, &ca, &cz); if (cz > z) cz = z;
+            const struct dc_par *p = &d->p[ca];
+            const char *et = cab && fila == 0 ? "th" : "td";
+            gb_c(b, '<'); gb_s(b, et);
+            if (p->alin != DCA_IZQ || p->fondo) {
+                gb_s(b, " style=\"");
+                if (p->alin != DCA_IZQ) gb_s(b, p->alin == DCA_CENTRO ? "text-align:center;" : p->alin == DCA_DER ? "text-align:right;" : "text-align:justify;");
+                if (p->fondo) { gb_s(b, "background:#"); hex6(b, p->fondo); gb_s(b, ";"); }
+                gb_c(b, '"');
+            }
+            gb_c(b, '>');
+            for (uint32_t k = ca; k <= cz; k++) { if (k > ca) gb_s(b, "<br>"); html_texto(b, d, &d->p[k]); }
+            gb_s(b, "</"); gb_s(b, et); gb_s(b, ">");
+            i = cz + 1;
+        }
+        gb_s(b, "</tr>");
+        if (cab && fila == 0) gb_s(b, "</thead>");
+        gb_c(b, '\n');
+    }
+    gb_s(b, "</table>\n");
+}
+uint8_t *dc_escribe_html(const struct dc_doc *d, const char *titulo, uint32_t *nout)
+{
+    *nout = 0;
+    struct gb b; zero(&b, sizeof b);
+    gb_s(&b, "<!DOCTYPE html>\n<html lang=\"es\">\n<head>\n<meta charset=\"utf-8\">\n<title>"); gb_esc(&b, titulo && titulo[0] ? titulo : "Documento"); gb_s(&b, "</title>\n");
+    gb_s(&b, "<meta name=\"generator\" content=\"SOMA OS\">\n<meta name=\"soma-pagina\" content=\""); pagina_meta(&b, d); gb_s(&b, "\">\n");
+    g_html_nota = 0;                                                  /* SOMA_459_NOTAS */
+    gb_s(&b, "<style>\nbody{font-family:'Liberation Serif',serif;line-height:1.4}\ntable{border-collapse:collapse;margin:6pt 0}\ntd,th{border:1px solid #9ca3af;padding:3pt 6pt;vertical-align:top}\n"
+             "sup.nota a{text-decoration:none}\nsection.notas{font-size:0.85em;border-top:1px solid #9ca3af;margin-top:2em}\n"
+             "table.sin-bordes td,table.sin-bordes th{border:0}\n.indice-2{margin-left:2em}.indice-3{margin-left:4em}\n</style>\n</head>\n<body>\n");
+    for (uint32_t i = 0; i < d->np && !b.err; i++) {
+        const struct dc_par *p = &d->p[i];
+        int salto = (p->pf.marcas & DCM_SALTO) != 0;                /* en el estilo del bloque (un <div> vacio no lo ve el maquetador) */
+        if (p->tabla && dc_tabla_de(d, i)) { uint32_t a, z; dc_tabla_rango(d, i, &a, &z); html_tabla(&b, d, a, z); i = z; continue; }
+        int l = lista_de(p->estilo);
+        if (l) {                                                     /* las vinetas o numeros seguidos, una lista */
+            gb_s(&b, l == 1 ? "<ul" : "<ol"); gb_s(&b, salto ? " style=\"" SALTO_CSS "\">\n" : ">\n");
+            for (uint32_t k0 = i; i < d->np && !d->p[i].tabla && lista_de(d->p[i].estilo) == l; i++) {
+                if (i > k0 && (d->p[i].pf.marcas & DCM_SALTO)) break;
+                gb_s(&b, "<li"); html_alin(&b, &d->p[i], DCA_IZQ, 0); gb_c(&b, '>'); html_texto(&b, d, &d->p[i]); gb_s(&b, "</li>\n");
+            }
+            i--;
+            gb_s(&b, l == 1 ? "</ul>\n" : "</ol>\n");
+            continue;
+        }
+        if (todo_mono(d, p)) {                                       /* las lineas de codigo seguidas, un <pre> (con sus blancos) */
+            gb_s(&b, "<pre>");
+            for (uint32_t k = i; k < d->np && todo_mono(d, &d->p[k]); k++) { if (k > i) gb_c(&b, '\n'); gb_esc_n(&b, d->p[k].t, d->p[k].n); i = k; }
+            gb_s(&b, "</pre>\n");
+            continue;
+        }
+        if (DCE_ES_TITULO(p->estilo)) {
+            char h[4] = { 'h', (char)('0' + p->estilo), 0, 0 }, an[300];
+            gb_c(&b, '<'); gb_s(&b, h);
+            uint32_t k = dc_ancla(d, i, an, sizeof an);
+            if (k > 1) { gb_s(&b, " id=\""); gb_esc(&b, an + 1); gb_c(&b, '"'); }
+            html_alin(&b, p, DCA_IZQ, salto); gb_c(&b, '>'); html_texto(&b, d, p); gb_s(&b, "</"); gb_s(&b, h); gb_s(&b, ">\n");
+            continue;
+        }
+        if (p->estilo == DCE_CITA) { gb_s(&b, salto ? "<blockquote style=\"" SALTO_CSS "\"><p" : "<blockquote><p"); html_alin(&b, p, DCA_IZQ, 0); gb_c(&b, '>'); html_texto(&b, d, p); gb_s(&b, "</p></blockquote>\n"); continue; }
+        if (DCE_ES_INDICE(p->estilo)) { gb_s(&b, "<p class=\"indice-"); gb_c(&b, (char)('1' + p->estilo - DCE_IND1)); gb_c(&b, '"'); html_alin(&b, p, DCA_IZQ, salto); gb_c(&b, '>'); html_texto(&b, d, p); gb_s(&b, "</p>\n"); continue; }
+        gb_s(&b, "<p"); html_alin(&b, p, DCA_IZQ, salto); gb_c(&b, '>');
+        if (!p->n) gb_s(&b, "<br>"); else html_texto(&b, d, p);
+        gb_s(&b, "</p>\n");
+    }
+    if (g_html_nota) {                                                /* SOMA_459_NOTAS: el texto de las notas, al final */
+        gb_s(&b, "<section class=\"notas nota-pie\">\n<ol>\n");
+        for (uint32_t k = 1; k <= g_html_nota && !b.err; k++) {
+            const struct dc_doc *x = nota_n(d, k);
+            gb_s(&b, "<li id=\"nota-"); gb_n(&b, k); gb_s(&b, "\">");
+            for (uint32_t i = 0; x && i < x->np; i++) { if (i) gb_s(&b, "<br>"); html_texto(&b, x, &x->p[i]); }
+            gb_s(&b, " <a href=\"#llamada-"); gb_n(&b, k); gb_s(&b, "\">\342\206\251</a></li>\n");
+        }
+        gb_s(&b, "</ol>\n</section>\n");
+    }
+    gb_s(&b, "</body>\n</html>\n");
+    if (b.err) { gb_libera(&b); return 0; }
+    *nout = b.n; return (uint8_t *)b.p;
+}
+
+/* ---- LaTeX: solo lo que entiende el motor del maquetador (tex.c) y compila con pdflatex */
+static void tex_esc(struct gb *b, const char *t, uint32_t n)
+{
+    for (uint32_t i = 0; i < n; i++) {
+        char c = t[i];
+        switch (c) {
+        case '#': case '$': case '%': case '&': case '_': case '{': case '}': gb_c(b, '\\'); gb_c(b, c); break;
+        case '\\': gb_s(b, "\\textbackslash{}"); break;
+        case '~': gb_s(b, "\\textasciitilde{}"); break;
+        case '^': gb_s(b, "\\textasciicircum{}"); break;
+        case '\t': gb_s(b, " "); break;
+        case '<': gb_s(b, "\\textless{}"); break;                   /* SOMA_459: sin pasar por las formulas */
+        case '>': gb_s(b, "\\textgreater{}"); break;
+        case '|': gb_s(b, "\\textbar{}"); break;
+        default: if ((uint8_t)c >= 32 || c == '\n') gb_c(b, c);
+        }
+    }
+}
+static void tex_url(struct gb *b, const char *u)
+{
+    for (; *u; u++) { if (*u == '#' || *u == '%') gb_c(b, '\\'); if (*u != '\\' && *u != '{' && *u != '}') gb_c(b, *u); }   /* en \\href, solo # y % */
+}
+static void tex_texto(struct gb *b, const struct dc_doc *d, const struct dc_par *p, const char *base, int celda)
+{
+    (void)celda;
+    uint32_t n = fin_indice(p);
+    for (uint32_t q = 0; q < n; ) {
+        int nk = dc_nota_en(p, q);
+        if (nk) {                                                        /* SOMA_459_NOTAS: \footnote{...} (sin sus imagenes) */
+            if ((uint32_t)nk <= d->nnota && d->nota[nk - 1]) {
+                const struct dc_doc *x = d->nota[nk - 1];
+                gb_s(b, "\\footnote{");
+                for (uint32_t i = 0; i < x->np; i++) { if (i) gb_c(b, ' '); tex_texto(b, x, &x->p[i], 0, 1); }
+                gb_c(b, '}');
+            }
+            q += 3; continue;
+        }
+        uint16_t f = p->f[q]; const struct dc_atr *a = dc_atr_de(d, f);
+        uint32_t e = q; while (e < n && p->f[e] == f && !dc_img_en(p, e) && !dc_nota_en(p, e)) e++;
+        int im = e == q ? dc_img_en(p, q) : 0;
+        if (im) {
+            e = q + 3 <= n ? q + 3 : n;
+            if ((uint32_t)im <= d->nimg && d->img[im - 1].dat && base) {
+                const struct dc_img *x = &d->img[im - 1];
+                gb_s(b, "\\includegraphics[width="); gb_n(b, mm_de((uint32_t)x->ancho)); gb_s(b, "mm]{"); gb_s(b, base); gb_s(b, "-img"); gb_n(b, im);
+                gb_s(b, x->fmt == DCIM_PNG ? ".png}" : x->fmt == DCIM_GIF ? ".gif}" : ".jpg}");
+            }
+            q = e; continue;
+        }
+        uint32_t z = q; while (z < e && (p->t[z] == ' ')) z++;           /* los blancos de fuera, sin marcas */
+        if (z > q) gb_c(b, ' ');
+        uint32_t y = e; while (y > z && p->t[y - 1] == ' ') y--;
+        if (y > z) {
+            const char *u = a->enl ? dc_url(a->enl) : "";
+            int cierra = 0;
+            if (u[0] && u[0] != '#') { gb_s(b, "\\href{"); tex_url(b, u); gb_s(b, "}{"); cierra++; }
+            if (a->fl & (DCF_SUP | DCF_SUB)) { gb_s(b, a->fl & DCF_SUP ? "$^{\\text{" : "$_{\\text{"); tex_esc(b, p->t + z, y - z); gb_s(b, "}}$"); }
+            else {
+                int k = 0;
+                if (a->color) { gb_s(b, "\\textcolor[HTML]{"); hex6(b, a->color); gb_s(b, "}{"); k++; }
+                if (a->fl & DCF_B) { gb_s(b, "\\textbf{"); k++; }
+                if (a->fl & DCF_I) { gb_s(b, "\\textit{"); k++; }
+                if (a->fl & DCF_U) { gb_s(b, "\\uline{"); k++; }
+                if (a->fl & DCF_S) { gb_s(b, "\\sout{"); k++; }
+                if (a->fuente == DCL_MONO) { gb_s(b, "\\texttt{"); k++; }
+                tex_esc(b, p->t + z, y - z);
+                while (k--) gb_c(b, '}');
+            }
+            while (cierra--) gb_c(b, '}');
+        }
+        if (e > y && y >= z) gb_c(b, ' ');
+        q = e;
+    }
+}
+static void tex_tabla(struct gb *b, const struct dc_doc *d, uint32_t a, uint32_t z, const char *base)
+{
+    const struct dc_tbl *t = dc_tabla_de(d, a);
+    int bordes = (t->marcas & 3) != DCB_NADA;
+    gb_s(b, "\n\\begin{center}\n\\begin{tabular}{");
+    if (bordes) gb_c(b, '|');
+    for (uint32_t c = 0; c < t->ncol; c++) {
+        uint32_t mm = mm_de(t->ancho[c]); mm = mm > 10 ? mm - 5 : 5;
+        gb_s(b, "p{"); gb_n(b, mm); gb_s(b, "mm}"); if (bordes) gb_c(b, '|');
+    }
+    gb_s(b, "}\n"); if (bordes) gb_s(b, "\\hline\n");
+    int cab = (t->marcas & DCT_CAB) != 0;
+    for (uint32_t i = a; i <= z; ) {
+        uint32_t fila = d->p[i].fila; int col = 0;
+        while (i <= z && d->p[i].fila == fila) {
+            uint32_t ca, cz; dc_celda_rango(d, i, &ca, &cz); if (cz > z) cz = z;
+            if (col++) gb_s(b, " & ");
+            if (cab && fila == 0) gb_s(b, "\\textbf{");
+            for (uint32_t k = ca; k <= cz; k++) { if (k > ca) gb_s(b, " \\newline "); tex_texto(b, d, &d->p[k], base, 1); }
+            if (cab && fila == 0) gb_c(b, '}');
+            i = cz + 1;
+        }
+        gb_s(b, " \\\\\n"); if (bordes) gb_s(b, "\\hline\n");
+    }
+    gb_s(b, "\\end{tabular}\n\\end{center}\n");
+}
+uint8_t *dc_escribe_latex(const struct dc_doc *d, const char *titulo, const char *base, uint32_t *nout)
+{
+    *nout = 0;
+    struct gb b; zero(&b, sizeof b);
+    struct dc_pag g; dc_pag_de(d, &g);
+    uint32_t w = g.ancho < g.alto ? g.ancho : g.alto;
+    gb_s(&b, "% "); gb_s(&b, titulo && titulo[0] ? titulo : "Documento"); gb_s(&b, " (SOMA OS)\n");
+    gb_s(&b, "\\documentclass[11pt]{article}\n\\usepackage[utf8]{inputenc}\n\\usepackage[T1]{fontenc}\n\\usepackage{amsmath}\n\\usepackage{graphicx}\n\\IfFileExists{ulem.sty}{\\usepackage[normalem]{ulem}}{\\providecommand{\\uline}[1]{\\underline{##1}}\\providecommand{\\sout}[1]{##1}}\n\\usepackage{xcolor}\n");
+    gb_s(&b, "\\usepackage["); gb_s(&b, w < 9500 ? "a5paper" : w > 12000 && w < 12500 ? "letterpaper" : "a4paper"); if (g.ancho > g.alto) gb_s(&b, ",landscape");
+    gb_s(&b, ",left="); gb_n(&b, mm_de(g.izq)); gb_s(&b, "mm,right="); gb_n(&b, mm_de(g.der)); gb_s(&b, "mm,top="); gb_n(&b, mm_de(g.sup)); gb_s(&b, "mm,bottom="); gb_n(&b, mm_de(g.inf)); gb_s(&b, "mm]{geometry}\n");
+    gb_s(&b, "\\usepackage{hyperref}\n\\setlength{\\parindent}{0pt}\n\\setlength{\\parskip}{6pt}\n\\begin{document}\n");
+    for (uint32_t i = 0; i < d->np && !b.err; i++) {
+        const struct dc_par *p = &d->p[i];
+        if (p->pf.marcas & DCM_SALTO) gb_s(&b, "\n\\newpage\n");
+        if (p->tabla && dc_tabla_de(d, i)) { uint32_t a, z; dc_tabla_rango(d, i, &a, &z); tex_tabla(&b, d, a, z, base); i = z; continue; }
+        int l = lista_de(p->estilo);
+        if (l) {
+            gb_s(&b, l == 1 ? "\n\\begin{itemize}\n" : "\n\\begin{enumerate}\n");
+            for (; i < d->np && !d->p[i].tabla && lista_de(d->p[i].estilo) == l; i++) { gb_s(&b, "\\item "); tex_texto(&b, d, &d->p[i], base, 0); gb_c(&b, '\n'); }
+            i--;
+            gb_s(&b, l == 1 ? "\\end{itemize}\n" : "\\end{enumerate}\n");
+            continue;
+        }
+        int centro = p->alin == DCA_CENTRO, der = p->alin == DCA_DER;
+        gb_c(&b, '\n');
+        if (centro || der) gb_s(&b, centro ? "\\begin{center}\n" : "\\begin{flushright}\n");
+        if (DCE_ES_TITULO(p->estilo)) { gb_s(&b, p->estilo == DCE_T1 ? "\\section*{" : p->estilo == DCE_T2 ? "\\subsection*{" : "\\subsubsection*{"); tex_texto(&b, d, p, base, 1); gb_s(&b, "}\n"); }
+        else if (p->estilo == DCE_CITA) { gb_s(&b, "\\begin{quote}\n"); tex_texto(&b, d, p, base, 0); gb_s(&b, "\n\\end{quote}\n"); }
+        else if (!p->n) gb_s(&b, "\\medskip\n");
+        else { tex_texto(&b, d, p, base, 0); gb_c(&b, '\n'); }
+        if (centro || der) gb_s(&b, centro ? "\\end{center}\n" : "\\end{flushright}\n");
+    }
+    gb_s(&b, "\n\\end{document}\n");
+    if (b.err) { gb_libera(&b); return 0; }
+    *nout = b.n; return (uint8_t *)b.p;
 }

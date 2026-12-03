@@ -13,6 +13,10 @@
 #define HER_DOCK_ITEM_COUNT 33     /* SOMA_437_RED: +1, la red local (al final) */
 #undef  HER_DOCK_ITEM_COUNT
 #define HER_DOCK_ITEM_COUNT 34     /* SOMA_438_WIKIPEDIA: +1, la Wikipedia (al final) */
+#undef  HER_DOCK_ITEM_COUNT
+#define HER_DOCK_ITEM_COUNT 35     /* SOMA_451_PARTITURAS: +1, las partituras (al final) */
+#undef  HER_DOCK_ITEM_COUNT
+#define HER_DOCK_ITEM_COUNT 36     /* SOMA_460_COMPRESOR: +1, el Compresor (al final) */
 #define HER_ICON_ANIM_MAX   256u
 #define HER_ICON_BOX_SIZE   44
 
@@ -58,6 +62,8 @@ static const struct her_dock_item her_dock_items[HER_DOCK_ITEM_COUNT] = {
     { ICON_MINERO,   0x00FB923C,  "MINERO",  APP_MINERO },          /* SOMA_415_MINERO: un pico sobre un disco (al final) */
     { ICON_RED,      0x0038BDF8,  "RED",     APP_RED },             /* SOMA_437_RED: mapa de la red local (al final) */
     { ICON_WIKI,     0x00E5E7EB,  "WIKI",    APP_WIKI },            /* SOMA_438_WIKIPEDIA: la Wikipedia sin conexion (al final) */
+    { ICON_PARTITURA, 0x00A78BFA, "PARTITURAS", APP_PARTITURA },   /* SOMA_451_PARTITURAS: editor de partituras (al final) */
+    { ICON_COMPRESOR, 0x00F59E0B, "COMPRESOR", APP_COMPRESOR },    /* SOMA_460_COMPRESOR: comprimir y descomprimir (al final) */
 };
 
 /* La aparicion se escalona ligeramente para que los iconos escapen uno tras
@@ -66,6 +72,7 @@ static const struct her_dock_item her_dock_items[HER_DOCK_ITEM_COUNT] = {
 static uint32_t her_icon_item_progress(int i)
 {
     if (i < 0 || i >= HER_DOCK_ITEM_COUNT) return 0;
+    if (her_dock_items[i].app == APP_LAYOUT) return 0;   /* SOMA_457_MAQUETA: el Maquetador ya esta dentro del Procesador de textos (TEXTOS) */
     uint32_t delay = (uint32_t)i * 6u; /* Velocidad 2x */
     if (her_icons_anim_phase <= delay) return 0;
     return ((her_icons_anim_phase - delay) * HER_ICON_ANIM_MAX) /
@@ -135,16 +142,22 @@ static const uint8_t her_group_col[HER_DOCK_ITEM_COUNT] = {
     ,2   /* SOMA_415_MINERO: con el trabajo (columna 2, fila 6) */
     ,4   /* SOMA_437_RED: con la red (columna 4, fila 6) */
     ,0   /* SOMA_438_WIKIPEDIA: con los asistentes (columna 0, fila 6) */
+    ,3   /* SOMA_451_PARTITURAS: con lo multimedia (columna 3, fila 6) */
 };
 static const uint8_t her_group_row[HER_DOCK_ITEM_COUNT] = {
     0,0,2,0,0,1,2,2,1,1,1,2,3,2,3,1,0,3,3,3,4,4,4,4,4,5,5,5,5,5,6   /* SOMA_406_ASISTENTE: fila 6 */
     ,6   /* SOMA_415_MINERO */
     ,6   /* SOMA_437_RED */
     ,6   /* SOMA_438_WIKIPEDIA */
+    ,6   /* SOMA_451_PARTITURAS */
 };
 /* SOMA_208_ESCRITORIO: disposicion del usuario. Cada icono guarda su posicion en milesimas de pantalla (+1; 0 = la del grupo) para
  * que sirva a cualquier resolucion. Se guarda en /etc/escritorio.conf. */
 static int16_t  her_icon_ux[HER_DOCK_ITEM_COUNT], her_icon_uy[HER_DOCK_ITEM_COUNT];
+/* SOMA_448_ICONOS: tamano de los iconos del escritorio (Ctrl + rueda sobre el escritorio, Ajustes > Pantalla y raton o "escritorio
+ * iconos"). La rejilla crece con ellos; con "normales" todo queda exactamente como antes. Se guarda en /etc/escritorio.conf. */
+static const int her_icon_pct[5] = { 60, 80, 100, 125, 150 };
+static int her_icon_lvl = 2;
 static int      her_icon_custom_n;                 /* iconos movidos por el usuario (oculta los rotulos de grupo) */
 static uint32_t her_desk_ver;                      /* sube con cada cambio; entra en la firma de la capa de fondo */
 static int      her_dp_kind, her_dp_moved;         /* arrastre en curso: 0 nada, 1 icono, 2 gadget */
@@ -153,15 +166,43 @@ static int32_t  her_idrag_x, her_idrag_y;
 /* SOMA_218_CUADRICULA: rejilla virtual del escritorio. Es la misma de la disposicion por grupos: columnas cada `gap` px
  * contadas desde el margen izquierdo en la mitad izquierda y desde el derecho en la derecha, y filas cada `dy` px a partir
  * de y0 (hacia arriba y hacia abajo). Asi un icono soltado por el usuario queda alineado con los que siguen en su sitio. */
-static void her_grid_params(uint32_t cur_w, uint32_t cur_h, int32_t *margin, int32_t *gap, int32_t *y0, int32_t *dy)
-{
-    *margin = cur_w < 960u ? 54 : 68;
-    *gap = cur_w < 960u ? 77 : 96;
+static void her_grid_for(int32_t k, uint32_t cur_w, uint32_t cur_h, int32_t *margin, int32_t *gap, int32_t *y0, int32_t *dy)
+{                                                                        /* SOMA_448_ICONOS: la rejilla a la escala k (%) de los iconos */
+    *margin = (cur_w < 960u ? 54 : 68) * k / 100;
+    if (*margin < 44) *margin = 44;
+    *gap = (cur_w < 960u ? 77 : 96) * k / 100;
+    if (k < 100 && *gap < 80) *gap = 80;                                 /* pequenos: que no se pisen los rotulos de los grupos */
     *y0 = cur_h < 650u ? 165 : 172;
+    if (k > 100) *y0 += ((cur_h < 650u ? 64 : 88) * k / 100 - (cur_h < 650u ? 64 : 88)) / 2;   /* grandes: el borde de arriba no sube */
     int32_t usable = (int32_t)cur_h - *y0 - 164;
     if (usable < 114) usable = 114;
     *dy = usable / 3;
-    if (*dy > 104) *dy = 104;
+    if (*dy > 104 * k / 100) *dy = 104 * k / 100;
+}
+/* SOMA_448_ICONOS: la escala que se usa de verdad: la elegida si cabe en esta pantalla (sin pisarse en vertical; lo que no cabe
+ * encima de los botones de apagar, como mucho en una columna mas hacia dentro por grupo, sin juntarse los de la izquierda con los
+ * de la derecha ni tapar el orbe); si no, la mayor que quepa; y si ninguna, la normal con su disposicion de siempre. */
+static int32_t her_icon_k(uint32_t cur_w, uint32_t cur_h)
+{
+    int32_t w = (int32_t)cur_w, h = (int32_t)cur_h;
+    for (int l = her_icon_lvl; l >= 0; --l) {
+        int32_t k = her_icon_pct[l], m, g, y0, dy, s = (cur_h < 650u ? 64 : 88) * k / 100, half = s / 2;
+        if (k == 100) return 100;                                       /* normales: siempre como antes */
+        her_grid_for(k, cur_w, cur_h, &m, &g, &y0, &dy);
+        if (dy < s + s / 16) continue;
+        int32_t fit = (h - 124 - half - y0) / dy + 1;
+        if (fit >= 7) return k;
+        if (fit < 4) continue;
+        int32_t xl = m + 3 * g + half, xr = w - m - 5 * g - half, ybot = y0 + (6 - fit) * dy + half;
+        if (xl + 16 >= xr) continue;                                     /* se juntarian los dos lados */
+        if (ybot > h / 2 - h * 11 / 100 && (xl > w / 2 - w * 16 / 100 || xr < w / 2 + w * 16 / 100)) continue;   /* taparian el orbe */
+        return k;
+    }
+    return 100;
+}
+static void her_grid_params(uint32_t cur_w, uint32_t cur_h, int32_t *margin, int32_t *gap, int32_t *y0, int32_t *dy)
+{
+    her_grid_for(her_icon_k(cur_w, cur_h), cur_w, cur_h, margin, gap, y0, dy);
 }
 static void her_grid_snap(uint32_t cur_w, uint32_t cur_h, int32_t *x, int32_t *y)
 {
@@ -188,6 +229,7 @@ static void her_grid_snap(uint32_t cur_w, uint32_t cur_h, int32_t *x, int32_t *y
     while (ry > h - 36 && ry - dy >= 36) ry -= dy;
     *x = bx; *y = ry;
 }
+static int her_icon_canvas(uint32_t cur_h);
 static void her_icon_orbit_target(int i, uint32_t cur_w, uint32_t cur_h,
                                   uint64_t now_ms, int32_t *out_x, int32_t *out_y)
 {
@@ -204,6 +246,14 @@ static void her_icon_orbit_target(int i, uint32_t cur_w, uint32_t cur_h,
     int32_t margin, gap, y0, dy;
     her_grid_params(cur_w, cur_h, &margin, &gap, &y0, &dy);
     int32_t x = col < 2 ? margin + col * gap : w - margin - (4 - col) * gap;
+    if (her_icon_k(cur_w, cur_h) != 100) {                             /* SOMA_448_ICONOS: a otra escala: las filas que no caben encima de */
+        int32_t bottom = (int32_t)cur_h - 124 - her_icon_canvas(cur_h) / 2;   /* los botones de apagar pasan a columnas hacia dentro */
+        int32_t fit = dy > 0 ? (bottom - y0) / dy + 1 : 7;
+        if (fit < 3) fit = 3;
+        if (row >= fit) { int32_t extra = row / fit; row %= fit; x += col < 2 ? extra * 2 * gap : -extra * 3 * gap; }
+        *out_x = x; *out_y = y0 + row * dy;
+        return;
+    }
     *out_x = x;
     *out_y = y0 + row * dy;
     if (row >= 5 && *out_y > (int32_t)cur_h - 56) { *out_y = y0 + 4 * dy; *out_x = x - gap / 2; }   /* SOMA_368_DOCUMENTOS: pantalla baja: junto a la fila de abajo */
@@ -276,9 +326,10 @@ static void her_draw_icon_materialization(int i, int32_t px, int32_t py,
 }
 
 /* SOMA VECTOR ICONS PATCH v1: iconos vectoriales suavizados, sin recuadro. */
-#define HER_ICON_MAX_S 96
+#define HER_ICON_MAX_S 144   /* SOMA_448_ICONOS: 96 -> 144 (88 px al 150 %) */
 
 static uint32_t *her_icon_sprites = 0;
+static int       her_icon_stride;                 /* SOMA_448_ICONOS: lado reservado para cada sprite */
 #define HER_ICON_SLOTS 3
 static int       her_icon_slot_s[HER_ICON_SLOTS];
 static int       her_icon_slot_next;
@@ -286,7 +337,9 @@ static uint8_t   her_icon_ready2[HER_ICON_SLOTS][HER_DOCK_ITEM_COUNT];
 
 static int her_icon_canvas(uint32_t cur_h)
 {
-    return (cur_h < 650u) ? 64 : 88;   /* lado del sprite en pixeles */
+    int s = ((cur_h < 650u) ? 64 : 88) * her_icon_k(fb_get_width(), cur_h) / 100;   /* lado del sprite en pixeles (SOMA_448_ICONOS: a escala) */
+    if (s > HER_ICON_MAX_S) s = HER_ICON_MAX_S;
+    return s;
 }
 
 /* Geometria en una rejilla de diseno de 64x64 unidades.
@@ -449,6 +502,17 @@ static void her_icon_dist(int icon, int32_t X, int32_t Y, int32_t *dm, int32_t *
         IC_A(ic_circ(X, Y, 26, 27, 5)); IC_A(ic_seg(X, Y, 19, 42, 33, 42, 24));
         IC_M(ic_seg(X, Y, 38, 26, 46, 26, 14)); IC_M(ic_seg(X, Y, 38, 33, 46, 33, 14)); IC_M(ic_seg(X, Y, 38, 40, 44, 40, 14));
         break;
+    case ICON_COMPRESOR:                                 /* SOMA_460_COMPRESOR: una caja cerrada con una cremallera en medio */
+        IC_M(ic_seg(X, Y, 12, 20, 52, 20, 20)); IC_M(ic_seg(X, Y, 52, 20, 52, 52, 20)); IC_M(ic_seg(X, Y, 52, 52, 12, 52, 20)); IC_M(ic_seg(X, Y, 12, 52, 12, 20, 20));
+        IC_M(ic_seg(X, Y, 12, 20, 18, 11, 18)); IC_M(ic_seg(X, Y, 18, 11, 46, 11, 18)); IC_M(ic_seg(X, Y, 46, 11, 52, 20, 18));
+        IC_A(ic_seg(X, Y, 32, 21, 32, 51, 14)); IC_A(ic_seg(X, Y, 28, 25, 36, 25, 12)); IC_A(ic_seg(X, Y, 28, 31, 36, 31, 12)); IC_A(ic_seg(X, Y, 28, 37, 36, 37, 12));
+        IC_A(ic_circ(X, Y, 32, 45, 4));
+        break;
+    case ICON_PARTITURA:                                 /* SOMA_451_PARTITURAS: dos corcheas unidas sobre un pentagrama */
+        IC_M(ic_seg(X, Y, 8, 22, 56, 22, 12)); IC_M(ic_seg(X, Y, 8, 32, 56, 32, 12)); IC_M(ic_seg(X, Y, 8, 42, 56, 42, 12));
+        IC_A(ic_circ(X, Y, 21, 46, 6)); IC_A(ic_circ(X, Y, 43, 41, 6));
+        IC_M(ic_seg(X, Y, 26, 46, 26, 15, 20)); IC_M(ic_seg(X, Y, 48, 41, 48, 10, 20)); IC_M(ic_seg(X, Y, 26, 15, 48, 10, 30));
+        break;
     case ICON_WIKI:                                      /* SOMA_438_WIKIPEDIA: un globo terraqueo (la esfera de piezas) */
         IC_M(ic_circ(X, Y, 32, 32, 20)); IC_M(ic_seg(X, Y, 12, 32, 52, 32, 18)); IC_M(ic_seg(X, Y, 32, 12, 32, 52, 18));
         IC_M(ic_seg(X, Y, 16, 22, 48, 22, 16)); IC_M(ic_seg(X, Y, 16, 42, 48, 42, 16));
@@ -599,9 +663,11 @@ static const uint32_t *her_icon_get(int i, int S)
     /* SOMA_208: 3 tamanos a la vez (dock, orbita, auxiliar). Antes habia uno solo y con un icono minimizado en orbita los 18
      * sprites se rasterizaban de nuevo en cada fotograma (109 ms medidos en QEMU). */
     if (S > HER_ICON_MAX_S) S = HER_ICON_MAX_S;
-    if (!her_icon_sprites) {
-        her_icon_sprites = (uint32_t *)kmalloc((size_t)HER_ICON_SLOTS * HER_DOCK_ITEM_COUNT *
-                           HER_ICON_MAX_S * HER_ICON_MAX_S * sizeof(uint32_t));
+    if (!her_icon_sprites || S > her_icon_stride) {                    /* SOMA_448_ICONOS: hueco de 96 px; de 144 solo con iconos grandes */
+        int ns = S <= 96 ? 96 : HER_ICON_MAX_S;
+        if (her_icon_sprites) kfree(her_icon_sprites);
+        her_icon_sprites = (uint32_t *)kmalloc((size_t)HER_ICON_SLOTS * HER_DOCK_ITEM_COUNT * (size_t)ns * (size_t)ns * sizeof(uint32_t));
+        her_icon_stride = her_icon_sprites ? ns : 0;
         if (!her_icon_sprites) return 0;
         for (int z = 0; z < HER_ICON_SLOTS; ++z) { her_icon_slot_s[z] = 0; for (int k = 0; k < HER_DOCK_ITEM_COUNT; ++k) her_icon_ready2[z][k] = 0; }
     }
@@ -612,7 +678,7 @@ static const uint32_t *her_icon_get(int i, int S)
         her_icon_slot_s[z] = S;
         for (int k = 0; k < HER_DOCK_ITEM_COUNT; ++k) her_icon_ready2[z][k] = 0;
     }
-    uint32_t *spr = her_icon_sprites + ((size_t)z * HER_DOCK_ITEM_COUNT + (size_t)i) * HER_ICON_MAX_S * HER_ICON_MAX_S;
+    uint32_t *spr = her_icon_sprites + ((size_t)z * HER_DOCK_ITEM_COUNT + (size_t)i) * (size_t)her_icon_stride * (size_t)her_icon_stride;
     if (!her_icon_ready2[z][i]) {
         her_icon_render(her_dock_items[i].icon, her_dock_items[i].color, S, spr);
         her_icon_ready2[z][i] = 1;
@@ -1208,7 +1274,7 @@ static void her_draw_dock(uint32_t cur_w, uint32_t cur_h)
             int32_t n = 0;
             while (labels[g][n]) n++;
             int32_t labelx = gx - n * 4;
-            font_draw_string((uint32_t)(labelx > 0 ? labelx : 0), (uint32_t)(gy - 38), labels[g], 0x005B7691u, 1);
+            font_draw_string((uint32_t)(labelx > 0 ? labelx : 0), (uint32_t)(gy - 38 * her_icon_k(cur_w, cur_h) / 100), labels[g], 0x005B7691u, 1);
         }
     }
     for (int i = 0; i < HER_DOCK_ITEM_COUNT; ++i) {

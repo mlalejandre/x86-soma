@@ -5,6 +5,12 @@
 static void her_desk_save(void)
 {
     char b[640]; int n = 0;
+    if (her_icon_lvl != 2) {                                             /* SOMA_448_ICONOS: el tamano, lo primero */
+        const char *t = "TAMANO "; while (*t) b[n++] = *t++;
+        int x = her_icon_pct[her_icon_lvl]; char d[4]; int m = 0; do { d[m++] = (char)('0' + x % 10); x /= 10; } while (x && m < 3);
+        while (m) b[n++] = d[--m];
+        b[n++] = '\n';
+    }
     for (int i = 0; i < HER_DOCK_ITEM_COUNT && n < 560; ++i) if (her_icon_ux[i]) {
         for (const char *t = her_dock_items[i].label; *t && n < 560; ++t) b[n++] = *t;
         int v[2] = { her_icon_ux[i] - 1, her_icon_uy[i] - 1 };
@@ -48,6 +54,7 @@ static void her_desk_load(void)
             if (v[0] > 1000) v[0] = 1000;
             if (v[1] > 1000) v[1] = 1000;
             if (l[0] == 'G' && l[1] == 'A' && l[2] == 'D') { hst_ux = (int16_t)(v[0] + 1); hst_uy = (int16_t)(v[1] + 1); }
+            else if (l[0] == 'T' && l[1] == 'A' && l[2] == 'M') { for (int k = 0; k < 5; ++k) if (her_icon_pct[k] == v[0]) her_icon_lvl = k; }   /* SOMA_448_ICONOS */
             else for (int i = 0; i < HER_DOCK_ITEM_COUNT; ++i) {
                 const char *a = her_dock_items[i].label; const char *c = l;
                 while (*a && *a == *c) { ++a; ++c; }
@@ -58,6 +65,30 @@ static void her_desk_load(void)
         l = e + 1;
     }
     her_desk_count();
+}
+/* SOMA_448_ICONOS: tamano de los iconos del escritorio */
+static const char *const her_icon_lvl_name[5] = { "muy peque\303\261os", "peque\303\261os", "normales", "grandes", "muy grandes" };
+static const char *const her_icon_lvl_hint[5] = {
+    "Iconos muy peque\303\261os (Ctrl + rueda para cambiarlos)", "Iconos peque\303\261os (Ctrl + rueda para cambiarlos)",
+    "Iconos normales (Ctrl + rueda para cambiarlos)", "Iconos grandes (Ctrl + rueda para cambiarlos)", "Iconos muy grandes (Ctrl + rueda para cambiarlos)" };
+int gui_icon_size(void) { return her_icon_lvl; }
+const char *gui_icon_size_name(int lvl) { return lvl >= 0 && lvl < 5 ? her_icon_lvl_name[lvl] : "?"; }
+int gui_icon_size_percent(int lvl) { return lvl >= 0 && lvl < 5 ? her_icon_pct[lvl] : 100; }
+int gui_icon_size_set(int lvl)
+{
+    if (lvl < 0) lvl = 0;
+    if (lvl > 4) lvl = 4;
+    if (lvl != her_icon_lvl) { her_icon_lvl = lvl; her_desk_ver++; her_desk_save(); }
+    her_hint_msg = her_icon_lvl_hint[lvl]; her_hint_until = timer_get_uptime_ms() + 2500u;
+    return lvl;
+}
+static int her_desk_libre(int32_t x, int32_t y)                          /* el puntero esta sobre el escritorio (ninguna ventana encima) */
+{
+    for (int i = 0; i < her_num_windows; ++i) {
+        const struct her_win_node *w = &her_windows[i];
+        if (x >= (int32_t)w->x && x < (int32_t)(w->x + w->w) && y >= (int32_t)w->y && y < (int32_t)(w->y + w->h)) return 0;
+    }
+    return 1;
 }
 void gui_desktop_layout_reset(void)
 {
@@ -222,6 +253,8 @@ static void her_draw_one_window_chrome(struct her_win_node *win, int is_active)
         case APP_MEGADRIVE:      title = "Consolas"; break;               /* SOMA_372_MEGADRIVE (SOMA_378: varias consolas) */
         case APP_RED:            title = "Red local"; break;        /* SOMA_437_RED */
         case APP_WIKI:           title = "Wikipedia"; break;        /* SOMA_438_WIKIPEDIA */
+        case APP_PARTITURA:      title = "Partituras"; break;       /* SOMA_451_PARTITURAS */
+        case APP_COMPRESOR:      title = "Compresor"; break;        /* SOMA_460_COMPRESOR */
         case APP_AGENDA:         title = "Calendario"; break;                /* SOMA_272_AGENDA */
         case APP_CORREO:         title = "Correo"; break;                    /* SOMA_295_CORREO */
         case APP_RECORDER:       title = "Grabadora"; break;

@@ -5,6 +5,10 @@
 
 int  cmd_vsoma(const char *args, char *out_buf, uint32_t max_out);
 void gui_open_browser(const char *url);
+int  gui_icon_size(void);                    /* SOMA_448_ICONOS: tamano de los iconos del escritorio, 0..4 (2 = normales) */
+int  gui_icon_size_set(int lvl);             /* lo aplica y lo guarda (/etc/escritorio.conf); devuelve el nivel */
+const char *gui_icon_size_name(int lvl);     /* "muy pequenos" .. "muy grandes" */
+int  gui_icon_size_percent(int lvl);         /* 60, 80, 100, 125, 150 */
 void gui_open_file_manager(const char *folder);
 void gui_open_memview(void);
 void gui_open_layout(void);
@@ -28,11 +32,13 @@ void gui_open_ssh(const char *equipo);          /* SOMA_370_SSH: la aplicacion S
 void gui_open_vpn(void);                        /* SOMA_371_VPN: la aplicacion VPN */
 void gui_open_megadrive(const char *rom);       /* SOMA_372_MEGADRIVE: la consola (y jugar esa ROM) */
 void gui_open_calculadora(const char *expr);    /* SOMA_373_MATEMATICO: la calculadora (y calcular esa expresion) */
+void gui_open_problema(const char *enunciado);  /* SOMA_464_PROBLEMAS: la calculadora en modo Problemas con ese enunciado */
 void gui_open_minero(void);                     /* SOMA_415_MINERO: El Minero */
 void gui_open_vpn_importa(const char *ruta, const char *nombre);   /* SOMA_371_VPN: con ese .conf listo para guardar */
 void gui_open_documento(const char *ruta);      /* SOMA_368_DOCUMENTOS: el procesador de textos (ruta 0 = el documento actual) */
 void gui_open_red(void);                        /* SOMA_437_RED: el mapa de la red local */
 void gui_open_wiki(const char *titulo);         /* SOMA_438_WIKIPEDIA: la Wikipedia (y ese articulo) */
+void gui_open_partitura(const char *ruta);      /* SOMA_451_PARTITURAS: el editor de partituras (y ese archivo .spt, .mid o .musicxml) */
 void gui_open_hoja(const char *ruta);           /* SOMA_359_HOJA_VENTANA: la ventana de la hoja (ruta 0 = el libro actual) */
 extern const int gui_app_contactos;             /* SOMA_357_CONTACTOS */
 /* PARCHE 091: el agente corre en su hilo; para tocar la pantalla pide turno (0 = no hacia falta) */

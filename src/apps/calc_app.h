@@ -15,4 +15,6 @@ uint32_t calc_app_version(void);
 int  calc_app_clip_op(int op);
 void calc_app_pon(const char *expr, int calcula);   /* deja una expresion en la entrada (y la calcula) */
 int  calc_app_ocupada(void);                         /* calculando */
+void calc_app_problema(const char *enunciado);        /* SOMA_464_PROBLEMAS: abre el modo Problemas con ese enunciado */
+void calc_app_pon_maquetador(void (*f)(const char *ruta));   /* SOMA_465: quien abre el .tex exportado (pruebas) */
 #endif

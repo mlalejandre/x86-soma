@@ -1,0 +1,222 @@
+/* SOMA_447_WIFI_HT: el camino de recepcion de la WiFi Intel 8265 de verdad (src/arch/x86_64/iwl.c entero, sin la tarjeta): las
+ * tramas entran como las entrega el firmware (REPLY_RX_MPDU) y se mira lo que llega a la pila IP.
+ *   - balizas con HT/VHT/WMM: la lista de redes guarda lo que anuncia cada AP
+ *   - el contador de repeticion (PN) es por TID: tramas buenas de dos TID no se pisan; una repetida se tira
+ *   - con Block Ack, las tramas de un A-MPDU desordenadas salen en orden y pasan la comprobacion del PN
+ *   - Block Ack Request (trama de control de 20 bytes) y espera agotada
+ *   - A-MSDU (tambien de 3800 bytes) y el A-MSDU inyectado
+ *   - ADDBA y DELBA del AP
+ *   - la velocidad de lo recibido (RX_PHY)
+ *     cc -w ... tests/test_iwl_rx_447.c src/drivers/wifi_ht.c src/core/ccmp.c src/core/crypto.c src/core/wpa.c src/core/iwl_fw.c src/net/dhcp_proto.c */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include "../src/arch/x86_64/iwl.c"
+
+/* ---- lo que iwl.c usa del resto del nucleo ---- */
+uint64_t tsc_ticks_per_ms = 1000000;
+static uint64_t g_ms = 5000;
+uint64_t timer_get_uptime_ms(void) { return g_ms; }
+void thread_sleep(uint32_t ms) { g_ms += ms; }
+struct tcb *thread_create(const char *n, thread_func_t f, void *a) { (void)n; (void)f; (void)a; return 0; }
+void kprint(const char *s) { (void)s; } void kprint_dec(uint32_t v) { (void)v; } void kprint_hex8(uint8_t v) { (void)v; } void kprint_hex16(uint16_t v) { (void)v; }
+void kprint_hex32(uint32_t v) { (void)v; } void kprint_ip(const uint8_t *p) { (void)p; }
+void *acpi_sys_map_mmio(uint64_t p, uint64_t l) { (void)p; (void)l; return 0; }
+int bootinfo_disabled(const char *f) { (void)f; return 0; }
+int bootinfo_module(const char *n, uint64_t *s, uint64_t *l) { (void)n; (void)s; (void)l; return -1; }
+uint8_t net_ip[4], net_gateway[4], net_dns[4], net_mac[6], net_netmask[4];
+const struct netif_ops *netif_active(void) { return 0; }
+const char *netmgr_state(void) { return "-"; }
+void net_arp_flush(void) { }
+int dhcp_run(int v) { (void)v; return -1; }
+uint32_t pci_config_read32(uint8_t b, uint8_t s, uint8_t f, uint8_t o) { (void)b; (void)s; (void)f; (void)o; return 0xFFFFFFFFu; }
+void pci_config_write32(uint8_t b, uint8_t s, uint8_t f, uint8_t o, uint32_t v) { (void)b; (void)s; (void)f; (void)o; (void)v; }
+uint16_t pci_vendor_id(uint8_t b, uint8_t d, uint8_t f) { (void)b; (void)d; (void)f; return 0xFFFF; }
+uint16_t pci_device_id(uint8_t b, uint8_t d, uint8_t f) { (void)b; (void)d; (void)f; return 0xFFFF; }
+uintptr_t pmm_alloc_contig(size_t n) { return (uintptr_t)aligned_alloc(4096, n * 4096); }
+uintptr_t pmm_alloc_frame(void) { return pmm_alloc_contig(1); }
+int vmm_map_page(uint64_t v, uint64_t p, uint64_t f) { (void)v; (void)p; (void)f; return -1; }
+int vfs_read(const char *p, char *b, uint32_t m) { (void)p; (void)b; (void)m; return -1; }
+int vfs_write(const char *n, const char *d, uint32_t l) { (void)n; (void)d; (void)l; return 0; }
+
+static int fails, checks;
+#define CK(c, ...) do { checks++; if (!(c)) { fails++; printf("FALLO: " __VA_ARGS__); printf("\n"); } } while (0)
+static const uint8_t ME[6] = { 0x02, 0x11, 0x22, 0x33, 0x44, 0x55 }, AP[6] = { 0x02, 0xAA, 0xBB, 0xCC, 0xDD, 0x01 }, SRC[6] = { 0x02, 0x99, 0, 0, 0, 7 };
+static uint8_t pkt[8192];
+static void entra(const uint8_t *f, uint32_t n, uint32_t stat)       /* REPLY_RX_MPDU: largo, reservado, la trama, estado */
+{
+    pkt[0] = (uint8_t)n; pkt[1] = (uint8_t)(n >> 8); pkt[2] = pkt[3] = 0;
+    memcpy(pkt + 4, f, n); memcpy(pkt + 4 + n, &stat, 4);
+    rx_mpdu(pkt, 4 + n + 4);
+}
+#define HW_OK (0x200u | 0x40u | 3u)
+/* trama de datos QoS cifrada (la tarjeta ya la descifro: cabecera CCMP y MIC siguen ahi). Cuerpo: LLC + IPv4 + marca */
+static uint32_t qos(uint8_t *f, int tid, uint16_t seq, uint64_t pn, uint32_t marca, int amsdu, const uint8_t *body, uint32_t bl)
+{
+    uint32_t n = 0;
+    f[n++] = 0x88; f[n++] = 0x02 | 0x40; f[n++] = 0; f[n++] = 0;
+    memcpy(f + n, ME, 6); n += 6; memcpy(f + n, AP, 6); n += 6; memcpy(f + n, SRC, 6); n += 6;
+    f[n++] = (uint8_t)(seq << 4); f[n++] = (uint8_t)(seq >> 4);
+    f[n++] = (uint8_t)(tid | (amsdu ? 0x80 : 0)); f[n++] = 0;
+    f[n++] = (uint8_t)pn; f[n++] = (uint8_t)(pn >> 8); f[n++] = 0; f[n++] = 0x20; f[n++] = (uint8_t)(pn >> 16); f[n++] = (uint8_t)(pn >> 24); f[n++] = (uint8_t)(pn >> 32); f[n++] = (uint8_t)(pn >> 40);
+    if (body) { memcpy(f + n, body, bl); n += bl; }
+    else {
+        const uint8_t llc[8] = { 0xAA, 0xAA, 0x03, 0, 0, 0, 0x08, 0x00 }; memcpy(f + n, llc, 8); n += 8;
+        memset(f + n, 0, 28); f[n] = 0x45; memcpy(f + n + 20, &marca, 4); n += 28;
+    }
+    memset(f + n, 0xEE, 8); n += 8;                                      /* MIC */
+    return n;
+}
+static int sale(uint32_t *marca, uint8_t *da)                          /* lo siguiente que recogeria la pila */
+{
+    if (rxq_tail == rxq_head) return 0;
+    uint8_t *b = rxq_buf[rxq_tail % rxq_cap]; uint16_t n = rxq_len[rxq_tail % rxq_cap]; rxq_tail++;
+    if (da) memcpy(da, b, 6);
+    if (marca) { *marca = 0; if (n >= 14 + 24) memcpy(marca, b + 14 + 20, 4); }
+    return n;
+}
+static int cuantas(void) { return (int)(rxq_head - rxq_tail); }
+static void vacia(void) { while (sale(0, 0)) { } }
+
+static void t_baliza(void)
+{
+    uint8_t f[300]; uint32_t n = 0;
+    f[n++] = 0x80; f[n++] = 0; f[n++] = 0; f[n++] = 0; memset(f + n, 0xFF, 6); n += 6; memcpy(f + n, AP, 6); n += 6; memcpy(f + n, AP, 6); n += 6; f[n++] = 0; f[n++] = 0;
+    memset(f + n, 0, 8); n += 8; f[n++] = 100; f[n++] = 0; f[n++] = 0x11; f[n++] = 0x04;
+    const uint8_t ies[] = { 0, 4, 'c', 'a', 's', 'a', 1, 4, 0x8C, 0x12, 0x98, 0x24, 3, 1, 36,
+        45, 26, 0xEF, 0x09, 0x17, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        61, 22, 36, 0x05, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        191, 12, 0xB2, 0x01, 0x80, 0x33, 0xFA, 0xFF, 0, 0, 0xFA, 0xFF, 0, 0,
+        192, 5, 1, 42, 0, 0, 0,
+        221, 7, 0x00, 0x50, 0xF2, 2, 0, 1, 0 };
+    memcpy(f + n, ies, sizeof ies); n += sizeof ies;
+    last_phy_chan = 36;
+    entra(f, n, 3);
+    CK(nbss == 1 && bss[0].chan == 36 && bss[0].ht.ht && bss[0].ht.vht && bss[0].ht.wmm && bss[0].ht.vht_seg0 == 42, "la red guarda HT, VHT y WMM del AP");
+    struct wifi_ht_link l; wifi_ht_negotiate(&bss[0].ht, 36, 1, 2, 1, &l);
+    CK(l.vht && l.width == WHT_W80 && l.nss == 2, "y con eso SOMA se asociaria en 802.11ac a 80 MHz con 2 flujos");
+}
+
+static void t_pn(void)
+{
+    uint8_t f[4200]; uint32_t n, m;
+    vacia();
+    n = qos(f, 0, 1, 100, 1, 0, 0, 0); entra(f, n, HW_OK);
+    n = qos(f, 5, 1, 50, 2, 0, 0, 0); entra(f, n, HW_OK);
+    CK(cuantas() == 2, "TID 0 con PN 100 y TID 5 con PN 50: llegan las dos (el PN es por TID)");
+    sale(&m, 0); CK(m == 1, "la del TID 0 primero"); sale(&m, 0); CK(m == 2, "luego la del TID 5");
+    n = qos(f, 0, 1, 100, 3, 0, 0, 0); entra(f, n, HW_OK);
+    CK(cuantas() == 0, "la misma PN otra vez en el TID 0: repetida, fuera");
+    n = qos(f, 0, 2, 101, 4, 0, 0, 0); entra(f, n, HW_OK); CK(cuantas() == 1, "la siguiente si"); vacia();
+    n = qos(f, 0, 3, 102, 5, 0, 0, 0); f[0] = 0x08; memmove(f + 24, f + 26, n - 26); n -= 2; entra(f, n, HW_OK);
+    CK(cuantas() == 1, "una sin QoS lleva su propio contador"); vacia();
+    n = qos(f, 0, 4, 103, 6, 0, 0, 0); entra(f, n, 0x200u | 3u);
+    CK(cuantas() == 0 && cn.rx_hw_bad > 0, "si la tarjeta no la dio por buena (MIC) y no hay clave de verdad: fuera");
+}
+
+static uint8_t robm[WIFI_ROB_MAX * WIFI_ROB_SLOT];
+static void t_reordena(void)
+{
+    uint8_t f[4200]; uint32_t n, m;
+    vacia(); mzero(cn.pn_rx_uc, sizeof cn.pn_rx_uc);
+    wifi_rob_start(&rob[0], robm, 10, 64);                              /* lo que deja ba_work tras aceptar el ADDBA */
+    const int orden[] = { 10, 12, 13, 11, 14, 17, 16, 15 };
+    for (int i = 0; i < 8; i++) { n = qos(f, 0, (uint16_t)orden[i], 200u + (uint32_t)orden[i], (uint32_t)orden[i], 0, 0, 0); entra(f, n, HW_OK); }
+    int ok = cuantas() == 8;
+    for (int s = 10; s < 18; s++) { sale(&m, 0); if (m != (uint32_t)s) ok = 0; }
+    CK(ok, "A-MPDU desordenado (10 12 13 11 14 17 16 15): salen 10..17 en orden y todas pasan el PN");
+    /* sin reordenacion la 11 (PN 211) llegaria despues de la 13 (PN 213) y se tiraria como repetida */
+    n = qos(f, 0, 20, 220, 20, 0, 0, 0); entra(f, n, HW_OK); n = qos(f, 0, 21, 221, 21, 0, 0, 0); entra(f, n, HW_OK);
+    CK(cuantas() == 0 && rob[0].stored == 2, "faltan la 18 y la 19: se esperan");
+    uint8_t bar[20] = { 0x84, 0, 0, 0 }; memcpy(bar + 4, ME, 6); memcpy(bar + 10, AP, 6); bar[16] = 0x04; bar[17] = 0x00; bar[18] = (uint8_t)(20 << 4); bar[19] = (uint8_t)(20 >> 4);
+    entra(bar, 20, 3);
+    CK(cuantas() == 2 && cn.bar_n == 1, "Block Ack Request con SSN 20 (trama de control de 20 bytes): salen la 20 y la 21");
+    vacia();
+    n = qos(f, 0, 24, 224, 24, 0, 0, 0); entra(f, n, HW_OK);
+    g_ms += 50; rob_tick_all(); CK(cuantas() == 0, "a los 50 ms la 24 aun espera");
+    g_ms += 60; rob_tick_all(); CK(cuantas() == 1 && rob[0].head == 25, "a los 110 ms sale sola (la 22 y la 23 se dan por perdidas)");
+    vacia();
+    uint8_t g[4200]; n = qos(g, 0, 30, 230, 30, 0, 0, 0); g[4] = 0x01; entra(g, n, HW_OK);
+    CK(cuantas() == 1 && rob[0].stored == 0, "una de grupo no pasa por la reordenacion");
+    vacia();
+    n = qos(f, 3, 7, 300, 77, 0, 0, 0); entra(f, n, HW_OK);
+    CK(cuantas() == 1, "otro TID sin sesion: tal cual"); vacia();
+}
+
+static void t_amsdu(void)
+{
+    uint8_t f[4400], b[4400]; uint32_t n, k = 0, m; uint8_t da[6];
+    vacia();
+    for (int i = 0; i < 3; i++) {
+        uint8_t *s = b + k; memset(s, 0, 6); s[0] = 0x02; s[5] = (uint8_t)(i + 1); memcpy(s + 6, SRC, 6);
+        uint32_t l = 8 + 28 + (uint32_t)i; s[12] = (uint8_t)(l >> 8); s[13] = (uint8_t)l;
+        const uint8_t llc[8] = { 0xAA, 0xAA, 0x03, 0, 0, 0, 0x08, 0x00 }; memcpy(s + 14, llc, 8); memset(s + 22, 0, 28 + (uint32_t)i); s[22] = 0x45;
+        uint32_t mk = 100u + (uint32_t)i; memcpy(s + 22 + 20, &mk, 4);
+        k += 14 + l; if (i < 2) while (k & 3) b[k++] = 0;
+    }
+    n = qos(f, 6, 1, 400, 0, 1, b, k); entra(f, n, HW_OK);
+    CK(cuantas() == 3 && cn.amsdu_n == 1, "A-MSDU de 3: tres tramas a la pila (%d)", cuantas());
+    int ok = 1; for (int i = 0; i < 3; i++) { sale(&m, da); if (m != 100u + (uint32_t)i || da[5] != i + 1) ok = 0; }
+    CK(ok, "cada una con su destino y su contenido");
+    k = 0;
+    for (int i = 0; i < 2; i++) {                                       /* 2 x 1880 = un A-MSDU de 3800 bytes */
+        uint8_t *s = b + k; memcpy(s, ME, 6); memcpy(s + 6, SRC, 6); uint32_t l = 1880; s[12] = (uint8_t)(l >> 8); s[13] = (uint8_t)l;
+        const uint8_t llc[8] = { 0xAA, 0xAA, 0x03, 0, 0, 0, 0x08, 0x00 }; memcpy(s + 14, llc, 8); memset(s + 22, 0x11, l - 8);
+        k += 14 + l; if (!i) while (k & 3) b[k++] = 0;
+    }
+    n = qos(f, 6, 2, 401, 0, 1, b, k); entra(f, n, HW_OK);
+    CK(k > 3700 && cuantas() == 0 && cn.amsdu_bad == 0 && cn.rx_qfull == 0, "un A-MSDU de %u bytes no desborda nada (tramas de 1880: mas grandes que Ethernet, la pila no las coge)", k);
+    vacia();
+    memset(b, 0, 64); const uint8_t snap[6] = { 0xAA, 0xAA, 0x03, 0, 0, 0 }; memcpy(b, snap, 6); memcpy(b + 6, SRC, 6); b[13] = 36; memset(b + 14, 0, 36);
+    n = qos(f, 6, 3, 402, 0, 1, b, 50); entra(f, n, HW_OK);
+    CK(cuantas() == 0 && cn.amsdu_bad == 1, "A-MSDU inyectado (DA = cabecera LLC): fuera entero");
+    n = qos(f, 6, 4, 403, 0, 0, b, 4096 + 40 - 8); entra(f, n, HW_OK);
+    CK(cuantas() == 0 && cn.rx_big == 1, "una trama mas grande que el bufer de descifrado: fuera (sin desbordar)");
+}
+
+static void t_addba(void)
+{
+    uint8_t f[64]; uint32_t n = 0;
+    f[n++] = 0xD0; f[n++] = 0; f[n++] = 0; f[n++] = 0; memcpy(f + n, ME, 6); n += 6; memcpy(f + n, AP, 6); n += 6; memcpy(f + n, AP, 6); n += 6; f[n++] = 0; f[n++] = 0;
+    uint16_t pa = (uint16_t)((1u << 1) | (2u << 2) | (64u << 6));
+    f[n++] = 3; f[n++] = 0; f[n++] = 9; f[n++] = (uint8_t)pa; f[n++] = (uint8_t)(pa >> 8); f[n++] = 0; f[n++] = 0; f[n++] = (uint8_t)(77 << 4); f[n++] = (uint8_t)(77 >> 4);
+    entra(f, n, 3);
+    CK(ba_start[2].pend && ba_start[2].a.ssn == 77 && ba_start[2].a.bufsz == 64 && cn.ba_req == 1 && ba_pending(), "ADDBA Request del AP (TID 2, SSN 77): queda para el hilo de la WiFi");
+    ba_start[2].pend = 0;
+    wifi_rob_start(&rob[2], robm, 77, 64);
+    uint8_t g[64]; memcpy(g, f, 24); n = 24;
+    g[n++] = 3; g[n++] = 2; g[n++] = 0; g[n++] = (uint8_t)((2u << 4) | 0x08); g[n++] = 39; g[n++] = 0;
+    entra(g, n, 3);
+    CK(!rob[2].on && ba_stop_pend[2] && cn.ba_del == 1, "DELBA del AP: la sesion se cierra y se avisa a la tarjeta");
+    ba_stop_pend[2] = 0;
+    g[24 + 3] = (uint8_t)(2u << 4); entra(g, n, 3);
+    CK(cn.ba_del == 1, "un DELBA de nuestro lado de envio (que no existe) no cierra nada");
+    f[1] = 0x40; ba_start[2].pend = 0; entra(f, 24 + 9, 3);
+    CK(!ba_start[2].pend, "una accion protegida (sin PMF no deberia llegar) se ignora");
+    ba_reset(); CK(!ba_pending() && !rob[0].on, "al reconectar no queda ninguna sesion");
+}
+
+static void t_velocidad(void)
+{
+    uint8_t p[64]; memset(p, 0, sizeof p);
+    uint32_t r = 9u | (1u << 4) | WIFI_RATE_VHT | (2u << 11) | WIFI_RATE_SGI; memcpy(p + 56, &r, 4);
+    rx_phy(p, 60);
+    uint8_t f[200]; uint32_t n = qos(f, 0, 100, 900, 9, 0, 0, 0); entra(f, n, HW_OK);
+    CK(cn.rx_rate == r && wifi_rate_kbps(cn.rx_rate) / 1000 == 866, "la velocidad de lo recibido: %u Mbit/s", wifi_rate_kbps(cn.rx_rate) / 1000);
+    rx_phy(p, 40); CK(last_phy_rate == r, "un RX_PHY corto no se lee fuera");
+    cn.lk.ht = 1; cn.lk.vht = 1; cn.lk.width = WHT_W80; cn.lk.nss = 2; ht_print();
+    cn.rate_lvl = 7; CK(tx_mbps() == 65 && rate_flags(0) == (7u | WIFI_RATE_HT | WIFI_RATE_ANT_A), "envio de datos en HT MCS 7");
+    tx_pm_mgmt = 1; CK(!(rate_flags(0) & WIFI_RATE_HT), "EAPOL en 11a/g"); tx_pm_mgmt = 0;
+    CK(rate_flags(1) == (13u | (1u << 14)) || rate_flags(1) == (10u | (1u << 9) | (1u << 14)), "gestion en 11a/g");
+    cn.lk.ht = 0; CK(tx_mbps() == 54 && !(rate_flags(0) & WIFI_RATE_HT), "sin HT: 54 como mucho");
+}
+
+int main(void)
+{
+    memcpy(st.mac, ME, 6); memcpy(cn.bssid, AP, 6);
+    cn.configured = 1; cn.state = W_UP; cn.keys = 1; cn.open = 0; cn.lk.ht = 1; cn.band5 = 1;
+    t_baliza(); t_pn(); t_reordena(); t_amsdu(); t_addba(); t_velocidad();
+    printf("%s: %d comprobaciones, %d fallos\n", fails ? "FALLO" : "OK", checks, fails);
+    return fails != 0;
+}

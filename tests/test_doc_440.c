@@ -72,7 +72,7 @@ int main(void)
     CK(carga(&e, "SOMA-DOC 4\nZ 0 71\nSOMA-DOC 4\nG 11906 16838 1417 1417 1701 1701 708 708 1 0\nP 0 0 1 0\na\n0 1\n\nP 0 0 3 0\nabc\n0 3\n") != 0, "una zona con su propia pagina");
     CK(carga(&e, "SOMA-DOC 4\nZ 0 52\nSOMA-DOC 4\nZ 0 0\n\nP 0 0 1 0\na\n0 1\n\nP 0 0 3 0\nabc\n0 3\n") != 0, "una zona con zonas");
     CK(carga(&e, "SOMA-DOC 4\nZ 0 27\nSOMA-DOC 3\nP 0 0 1 0\na\n0 1\n\nP 0 0 3 0\nabc\n0 3\n") == 0 && e.zona[DCZ_CAB] && !strcmp(e.zona[DCZ_CAB]->p[0].t, "a"), "una zona bien escrita a mano"); dc_libera(&e);
-    CK(carga(&e, "SOMA-DOC 6\nP 0 0 3 0\nabc\n0 3\n") != 0, "el 6 no existe (todavia; el 5 es el de las tablas, desde el 444)");
+    CK(carga(&e, "SOMA-DOC 9\nP 0 0 3 0\nabc\n0 3\n") != 0, "el 9 no existe (todavia; el 6 es el de las imagenes, desde el 445, el 7 el de los vinculos, desde el 455, y el 8 el de las notas, desde el 459)");
     /* fuzz: el 4 roto */
     n = dc_serializa(&d, b, sizeof b);
     srand(440);

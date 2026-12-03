@@ -6,6 +6,291 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_467_GITHUB -->
+### Listo para GitHub: parches 431 a 466 (467)
+- README al día: el aviso de lo nuevo arriba (431 a 467) y secciones nuevas **Wikipedia sin conexión** y **Red local**; en las
+  aplicaciones, Media, los archivos .py/.c/.js, Wikipedia, Red local y las consolas en el núcleo; Noticias que busca con IA; el
+  hardware nuevo (I219, WiFi n/ac, rueda, apagado); la estructura con los archivos nuevos.
+- `CLAUDE.md`: guía para seguir el proyecto en una conversación nueva con Claude (qué es, mapa del código, cómo se compila y se
+  prueba, la CI, las reglas de macOS, cómo son los parches, el estado y lo pendiente).
+- `docs/INDICE.md`: un renglón por documento de parche, generado por `tools/indice_docs.py` (`--comprobar` dice si está al día).
+- Exportadores: temas nuevos `compresor`, `partituras`, `problemas`, `wiki`, `redlocal` y `procesador`.
+- Arreglos para que la CI no falle: `fault-check` esperaba el texto viejo de `media list` (cambió en el 435); las pruebas de la
+  I219 (441 a 443) llevan ensamblador x86 y solo corren en x86_64 (el Mac de la CI es ARM); dos pruebas de Partituras pasaban a
+  `pt_carga` una partitura sin inicializar (con clang se caían).
+- Repetidos en local todos los pasos de `.github/workflows/ci.yml`. Ver `docs/PARCHE_467_GITHUB.md`.
+<!-- SOMA_466_UNIDADES -->
+### Problemas: análisis dimensional de las unidades (466)
+- `magnitudes.c`: las unidades como las escriben los modelos (m/s^2, km/h, kg·m/s², J/(kg*K), cm³, kWh, ºC, %, €, con prefijos y en
+  palabras) como exponentes de las magnitudes del SI y un factor; la unidad de cada fórmula de la calculadora (sumas de cosas
+  distintas, senos y logaritmos con unidades, raíces y potencias, ángulos en grados sin pasar a radianes).
+- El resolutor comprueba, sin IA, que cada paso da la unidad que dice y que no falta (o sobra) un cambio de unidades; las
+  comprobaciones, con los dos lados iguales. Si algo no cuadra se le devuelve al modelo una vez con el fallo exacto; si sigue, se
+  calcula y se avisa. El cuaderno pone «Unidades: ✓ m/s» en cada paso y el análisis dimensional entre las comprobaciones.
+- Pruebas: `test_unidades_466` (81). Ver `docs/PARCHE_466_UNIDADES.md`.
+<!-- SOMA_465_PROBLEMAS_MAQUETA -->
+### Problemas con gráficas y figuras, y al Maquetador (465)
+- El plan puede pedir **gráficas** (`GRAFICA: h - g*x^2/2 | 0 | t | altura frente al tiempo`: con los símbolos del problema y el
+  intervalo calculado) y **figuras** (`FIGURA: polígono | A(0, 0), B(a, 0), C(0, b) | ...`, circunferencias, segmentos y puntos):
+  la calculadora las muestrea y calcula sus coordenadas, y el cuaderno las pinta (las figuras a escala real, con sus vértices).
+- **Maquetar**: el problema resuelto como documento LaTeX (enunciado, las siete fases, tabla de datos, cada paso con su sustitución,
+  valor exacto y aproximado, figuras con pie y la respuesta) en Documentos/Problemas, con las figuras en PNG para imprimir; se
+  abre en el Maquetador y de ahí a PDF. Las unidades en el texto, con superíndices (m/s²).
+- Pruebas: `test_problema_465` (gráficas con símbolos, asíntotas, intervalos sin valores, triángulo con lados calculados,
+  circunferencia, segmento, el documento maquetado por tex.c sin errores) y `test_calc_problema_464` ampliado (las imágenes en el
+  cuaderno, Maquetar escribe el .tex y los PNG y lo abre). Ver `docs/PARCHE_465_PROBLEMAS_MAQUETA.md`.
+<!-- SOMA_464_PROBLEMAS -->
+### La Calculadora resuelve problemas paso a paso (464)
+- Nuevo modo **Problemas**: el enunciado de un problema de matemáticas o de física y, en directo, siete fases (planteamiento,
+  datos, plan, cómo se comprobará, cálculo, comprobación y respuesta) en una línea de tiempo que late y un cuaderno con las
+  fórmulas en LaTeX; ocho ejemplos de un clic, copiar el cuaderno en Markdown con LaTeX.
+- **La IA no calcula nada.** Escribe el plan como fórmulas (`t = sqrt(2*h/g)`); SOMA lo revisa (símbolos que existen, fórmulas que se
+  leen, ninguna cifra que no salga del enunciado) y, si algo falla, se lo devuelve con los fallos exactos. La calculadora exacta
+  hace cada paso (fórmula, fórmula con los datos y resultado exacto y decimal), elige la solución con sentido de una ecuación,
+  resuelve sistemas y comprueba el resultado; la IA redacta la respuesta escribiendo `{t}` y SOMA pone el valor calculado.
+- Mientras la IA escribe el plan se ve llegar (streaming); entre paso y paso, una pausa breve para seguirlo. Desde el orbe, los
+  problemas con enunciado (también los de física con un solo dato) van a este resolutor y se abren en la Calculadora.
+- `mate_tex.c`: de la sintaxis del motor a LaTeX (fracciones, raíces, griegas, subíndices, coma decimal, integrales, límites,
+  sumatorios, matrices). Pruebas: `test_problema_464` (68, con planes mutados y ASan), `test_calc_problema_464` (pintado) y
+  `test_matematico_373` ampliado. Ver `docs/PARCHE_464_PROBLEMAS.md`.
+<!-- SOMA_463_PARTITURA_IA -->
+### Partituras compone con la IA (463)
+- Menú **IA** (tecla **I**) y orbe: «crea una melodía allegro en do mayor con un compás de 3 por 4 y doce compases y que se escriba
+  en el pentagrama» deja la obra escrita y lista para oírla (desde el orbe se guarda en Audio y se abre la ventana). Peticiones
+  de un clic sobre la que hay: continuar, acompañamiento de piano, cifrado, segunda voz, variación. Ctrl+Z lo deshace.
+- El modelo escribe **ABC**; SOMA lo lee tolerando lo que suelen añadir (charla, vallas de código, líneas de prosa), comprueba
+  la suma de cada compás y el número de compases pedido (cifras o palabras, «ocho compases más» cuenta los que ya hay) y, si
+  falla, le devuelve la obra una vez con los errores exactos; se queda la mejor y lo que aún no cuadra se rellena y se avisa.
+- Nuevo formato **ABC**: abrir (`.abc` con doble clic), exportar y la orden `partitura ia <petición>`. Mientras compone, el pie
+  de la ventana lo dice con notas que saltan, la fase y los segundos. Pruebas: `test_partitura_abc_463` (114 comprobaciones con
+  ASan, mutaciones incluidas) y `test_partitura_gui_451` ampliado. Ver `docs/PARCHE_463_PARTITURA_IA.md`.
+<!-- SOMA_462_RAR -->
+### El Compresor abre RAR (462)
+- **RAR 5** (WinRAR 5-7) y **RAR 2.9/3.x/4.x** (WinRAR 3-4): LZ, **PPMd** (RAR 4), los filtros (x86, ARM y Delta en RAR 5; x86,
+  Itanium, Delta, RGB y audio en RAR 4), sólidos, **contraseña** (AES-256 y AES-128, también con los nombres cifrados: la
+  ventana la pide al abrirlo), sumas CRC-32 y BLAKE2sp, nombres Unicode y autoextraíbles. Crear RAR no (licencia de WinRAR).
+- Los descompresores van por trozos en el servicio aislado zdec; el modelo PPMd viaja con el estado (hasta 40 MiB) con cada
+  acceso comprobado. Los filtros se aplican en el núcleo, sobre bloques acotados.
+- Se dice que no: varios volúmenes, RAR 1.5/2.0. Pruebas: `test_arc_462.py` (21 muestras de rar 5.50, el estado estropeado,
+  datos dañados con ASan y, si está, el `rar` del equipo) y `test_arc_gui_460` ampliado. Ver `docs/PARCHE_462_RAR.md`.
+<!-- SOMA_461_FORMATOS -->
+### El Compresor abre 7Z, XZ, BZ2, ZST y LZMA (461)
+- **7-Zip**: LZMA, LZMA2, BZip2, Deflate y copia, filtros BCJ/ARM/PowerPC/SPARC/Delta, sólido o no, cabeceras comprimidas y
+  **contraseña AES-256** (también con los nombres cifrados: la ventana la pide al abrirlo).
+- **xz** (varios flujos y bloques, CRC32/CRC64/SHA-256), **bzip2** (varios flujos), **Zstandard** (varias tramas, XXH64) y
+  **lzma**, sueltos o con un TAR dentro (`.tar.xz`, `.tar.bz2`, `.tar.zst`, `.txz`, `.tbz2`, `.tzst`, `.tlz`).
+- Los tres descompresores nuevos van por trozos en el servicio aislado zdec, sin estado entre llamadas: el estado y la ventana
+  de historia (hasta 40 MiB) viajan con cada trozo y el núcleo comprueba lo que vuelve.
+- Pruebas: `test_arc_461.py` (contra liblzma, bz2, zstandard, py7zr, `xz` y `7z`; estado estropeado y archivos dañados con
+  ASan) y `test_arc_gui_460` ampliado. Ver `docs/PARCHE_461_FORMATOS.md`.
+<!-- SOMA_460_COMPRESOR -->
+### El Compresor: ZIP, TAR, GZ y TAR.GZ (460)
+- Aplicación nueva **Compresor**: ver lo que hay dentro por carpetas, extraer todo o lo elegido (si ya existe: guardar los dos,
+  reemplazar o saltar), **probar**, y crear comprimidos (formato, compresión de rápida a máxima y contraseña). Trabaja en un hilo
+  con barra de progreso y Cancelar.
+- Lee ZIP (guardado y deflate, ZIP64, nombres UTF-8 y CP437, autoextraíbles, **contraseña ZipCrypto y AES** de WinZip), TAR
+  (ustar, GNU y pax), GZ (varios miembros) y TAR.GZ. Escribe ZIP (con **AES-256** si se pone contraseña), TAR, TAR.GZ y GZ. 7Z,
+  XZ, BZ2 y ZST llegan en el 461 y RAR en el 462.
+- Lo que llega de fuera se descomprime en el servicio aislado (deflate por trozos con el estado en una estructura plana: entradas
+  de cualquier tamaño con memoria fija). Los nombres se sanean (nada fuera de la carpeta), los enlaces no se crean y las bombas se
+  paran. El compresor deflate propio comprime como zlib.
+- Gestor de archivos: doble clic en un comprimido lo abre; botón derecho: **Extraer aquí**, **Extraer en una carpeta**,
+  **Comprimir en ZIP** y **Comprimir...**; las ventanas se actualizan solas al acabar.
+- Órdenes `comprimir`, `extraer` (`-c` contraseña, `-s` reemplazar, `-p` probar), `comprimido` y `compresor`. Pruebas:
+  `test_arc_460` (C), `test_arc_460.py` (contra zip, tar, zipfile, tarfile, gzip y pyzipper) y `test_arc_gui_460`. Ver
+  `docs/PARCHE_460_COMPRESOR.md`.
+<!-- SOMA_459_NOTAS -->
+### Notas al pie en el Procesador de textos (459)
+- Botón **Nota al pie** (o el botón derecho): la llamada numerada en el texto y su nota abajo de la página, con su raya, como en
+  Word. Se escribe en la nota con formato, vínculos e imágenes; Esc o un clic en el texto vuelve. Un clic en una nota la edita;
+  doble clic o Ctrl+clic en la llamada lleva a ella.
+- Se numeran solas por orden; borrar la llamada borra la nota y copiar texto con llamadas copia sus notas. La página guarda sitio
+  para sus notas (una línea que no cabe con su nota pasa a la siguiente). Salen en el PDF.
+- **Archivos**: DOCX (`footnotes.xml`, también las de Word y LibreOffice), ODT (`text:note`), Markdown (`[^1]`), HTML (también las
+  de pandoc), LaTeX (`\footnote`), SOMA-DOC 8 y, en texto, `[1]` con las notas al final.
+- `textos nota <n> <texto>` y `textos notas`. Pruebas: `test_doc_459`, `test_doc_fmt_459` (con LibreOffice y pdflatex si están) y
+  `test_docgui_459`. Ver `docs/PARCHE_459_NOTAS.md`.
+<!-- SOMA_458_CONVIERTE -->
+### Convertir entre el documento editable y el maquetado (458)
+- En la vista de maquetación, **Convertir en editable** (o *Archivo*): un LaTeX o un HTML pasa a ser un documento del Procesador
+  (`<nombre>.docx`, sin guardar; el original no se toca), con títulos, marcas, color, vínculos, listas, citas, tablas (con su fila
+  de encabezado), imágenes (las de al lado del archivo también), saltos de página, la página y las fórmulas como texto (griegas,
+  símbolos, superíndices y subíndices). Se lee aislado en ring 3, como DOCX y ODT. `textos abrir archivo.tex|.html` hace lo mismo.
+- Al revés: *Archivo > Maquetar en HTML* o *Maquetar en LaTeX*, o **Maquetar el editable** en la vista de maquetación: se escribe
+  junto al documento y se abre maquetado (de ahí, PDF o revisar con IA). El HTML lleva las imágenes dentro; el LaTeX las deja
+  aparte (`<nombre>-img1.png`), usa solo lo que entiende el motor del maquetador y compila con `pdflatex`. También
+  `textos guardar archivo.html|.tex`.
+- El motor LaTeX del maquetador entiende `\sout` (tachado), `\textcolor[HTML]{…}`, `\textasciitilde` y `\textasciicircum`;
+  los HTML maquetados muestran imágenes `data:` y un `<div class="salto-pagina">` vacío también salta de página.
+- Pruebas: `test_doc_fmt_458` (ida y vuelta, `pdflatex`, un LaTeX y un HTML de verdad, basura con ASan), `test_tex_458` y
+  `test_docgui_458`. Ver `docs/PARCHE_458_CONVIERTE.md`.
+<!-- SOMA_457_MAQUETA -->
+### El Maquetador, dentro del Procesador de textos: una sola aplicación (457)
+- El Procesador de textos reúne lo de las dos aplicaciones. Además de editar DOCX, ODT y Markdown, **abre, crea con IA, revisa y
+  exporta documentos maquetados** en HTML y LaTeX (con fórmulas): informes, artículos, presentaciones 16:9, revistas, cartas,
+  currículos y correos, paginados como en papel (A4, A5, carta, 16:9, email).
+- Botón **Maquetación** (segunda fila) o *Archivo*: la vista del documento maquetado en la misma ventana, con **Documento** /
+  **Fuente** (con colores), zoom, **Recargar**, **Editar la fuente** (en el Bloc de notas), **Copiar la fuente**, **PDF**, **HTML**,
+  **Revisar con IA** (con visión si el modelo la tiene), **Crear con IA** y **Volver al documento editable**. El pie dice lo que
+  hace el motor (exportando, revisando, abierto…) y las páginas, el formato y si es HTML o LaTeX.
+- **Crear con IA**: eliges el tipo (Informe, Artículo, Presentación, Revista, Carta, Currículum, Correo) y lo describes; el agente
+  de documentos lo redacta, maqueta, revisa y exporta (el progreso, en el orbe) y el resultado se abre aquí.
+- *Archivo > Abrir* (y la lista de archivos) abre también `.tex`, `.html` y `.htm`, en la vista de maquetación. En las dos vistas,
+  *Archivo* lleva a la otra (los documentos editables abiertos y el maquetado).
+- El icono **LAYOUT** del escritorio desaparece; `latex`, `documento abrir`, `textos ventana archivo.tex`, el orbe y el agente
+  abren el Procesador de textos. Teclas en la vista de maquetación: flechas, Av Pág/Re Pág, Inicio/Fin, + y −, Tab (Documento /
+  Fuente), Ctrl+C (la fuente), Ctrl+O, Ctrl+N y Ctrl+P (PDF).
+- Lo de dentro es el mismo motor (docgen, `tex.c`, el agente de documentos y la exportación en un hilo aparte): solo cambia dónde se
+  ve. Prueba: `test_docgui_457` (con un maquetador de mentira que apunta lo que se le pide, `tests/stubs_textos/layout_host.c`).
+  Ver `docs/PARCHE_457_MAQUETA.md`.
+<!-- SOMA_456_INDICE -->
+### Índice (tabla de contenido) en el Procesador de textos (456)
+- Botón **Índice** (segunda fila) o el botón derecho («Insertar un índice»): en el cursor, una línea por cada título (estilos
+  Título 1, 2 y 3), con su sangría por nivel, un tabulador a la derecha con puntos y **su página**. Dentro de un índice, el mismo
+  botón o «Actualizar el índice» lo rehace en su sitio (títulos nuevos, cambiados o movidos, páginas); Ctrl+Z lo deshace.
+- **Ctrl+clic** en una línea lleva a su título. Si el título ha cambiado y no se ha actualizado el índice, lo dice.
+- **El PDF siempre sale con las páginas al día**: se imprime una copia con el índice puesto al día, sin tocar el documento.
+- Cada título tiene una marca (`#` + su texto; el segundo título igual, `#…#2`) y cada línea del índice es un vínculo a ella
+  (con lo del parche 455). Intro al final de una línea del índice sigue con texto normal; los estilos del índice no salen en el
+  menú de estilos (los pone el índice).
+- **Archivos**: en DOCX el índice va dentro de un campo `TOC \o "1-3" \h \z \u` (Word lo actualiza con F9), con los estilos
+  `toc 1..3` y cada título con su marca `_Toc…`; en ODT, estilos *Contents 1..3* y `text:bookmark`. Se leen los índices de Word
+  (vínculos a `_Toc…` y números en campos `PAGEREF`) y de LibreOffice (`__RefHeading___Toc…`): sus líneas llevan a los títulos.
+  Lo comprueban LibreOffice (ida y vuelta) y python-docx. Arreglado de paso: los ODT que LibreOffice hace a partir de un DOCX
+  cuentan los tabuladores desde el margen (`TabsRelativeToIndent`), y ahora se leen bien.
+- Orden: `textos indice [n]` (lo pone delante del párrafo n, o actualiza el que hay).
+- Pruebas: `test_doc_456` (núcleo), `test_doc_fmt_456.py` (DOCX, ODT, el de Word, LibreOffice, python-docx) y `test_docgui_456`
+  (la ventana, Ctrl+clic, actualizar, el PDF, la orden). Ver `docs/PARCHE_456_INDICE.md`.
+<!-- SOMA_455_VINCULOS -->
+### Vínculos en el Procesador de textos (455)
+- **Ctrl+K**, el botón **Vínculo** o el botón derecho («Insertar un vínculo…»): una barra con el *Texto* y la *Dirección*. Con
+  texto elegido, ese texto se convierte en vínculo; sin nada elegido, se escribe (o la dirección misma, si no se pone texto). Se
+  escribe como sea: `www.soma.es`, `soma.es/ayuda`, `https://…`, `nombre@correo.es` (se guarda como `mailto:`).
+- Se ven **azules y subrayados**. Sobre uno, el botón derecho da *Abrir el vínculo*, *Editar el vínculo…*, *Copiar la dirección* y
+  *Quitar el vínculo*; Ctrl+K lo edita (cambiar la dirección, o el texto conservando su formato); el pie dice adónde lleva.
+- **Ctrl+clic** lo abre: las webs en el navegador de SOMA y los correos en Correo. Solo se abren `http`, `https` y `mailto`
+  (un `javascript:` o un `file:` que venga en un documento no se abre). Un clic normal pone el cursor, como en Word.
+- **Al escribir**, una dirección (`www.…`, `http(s)://…`) o un correo se convierte en vínculo al pulsar espacio o Intro, sin los
+  signos de alrededor (comas, puntos, paréntesis, comillas); Ctrl+Z lo deshace y deja lo escrito. Escribir detrás de un vínculo no lo
+  alarga; dentro, sí. Quitar el formato no quita el vínculo.
+- **Archivos**: DOCX (`w:hyperlink` con su relación externa, también en los encabezados y pies, y el estilo *Hyperlink*; se leen
+  también los campos `HYPERLINK` de Word, partidos en trozos o en `w:fldSimple`, y los de una marca, `w:anchor`), ODT (`text:a`),
+  Markdown (`[texto](dirección)` y `<https://…>`) y SOMA-DOC 7. Lo comprueban LibreOffice (ida y vuelta) y python-docx.
+- **PDF**: cada vínculo es una zona que se pulsa (anotación `/Link` con su dirección).
+- Orden: `textos vinculos` (los del documento); `textos escribe` acepta `[texto](https://…)`.
+- Pruebas: `test_doc_455` (núcleo, SOMA-DOC 7, Markdown, fuzz), `test_doc_fmt_455.py` (DOCX, ODT, LibreOffice, python-docx, los
+  campos de Word, fuzz) y `test_docgui_455` (la ventana y el PDF). Ver `docs/PARCHE_455_VINCULOS.md`.
+<!-- SOMA_454_ORTOGRAFIA -->
+### Corrector ortográfico en el Procesador de textos (454)
+- Mientras escribes, las palabras mal escritas salen **subrayadas con una línea ondulada roja**; la que estás escribiendo no se marca
+  hasta que sales de ella. El pie cuenta las faltas («3 faltas de ortografía») y un clic ahí lleva a la siguiente.
+- **Botón derecho** sobre una palabra subrayada: hasta seis sugerencias (la buena casi siempre la primera: «cancion» → canción,
+  «aciendo» → haciendo, «ke» → que, «yamar» → llamar, «estacasa» → esta casa); elegir una la cambia conservando su formato, y se
+  deshace con Ctrl+Z. También **Añadir «palabra» al diccionario** (el personal, en `/usuario/.diccionario_personal`) y **Omitir todo**.
+- *Archivo*: **Revisar la ortografía al escribir** (sí/no) y **Siguiente falta de ortografía**.
+- No se revisan los enlaces, correos y rutas (`www.algo.com`, `pepe@correo.es`, `C:\Windows`), lo que lleva cifras, las siglas y
+  lo escrito TODO EN MAYÚSCULAS, ni lo escrito en letra de máquina (código).
+- El diccionario es el **es_ES 2.9 de LibreOffice** (RLA-ES, unas 58.000 entradas con sus prefijos, sufijos y pronombres: «dímelo»,
+  «haciéndolo»), en `third_party/ortografia_es` sin cambios (licencia MPL 1.1, una de las tres que ofrece). El corrector
+  (`src/apps/ortografia.c`) lee el formato de Hunspell y coincide con Hunspell (spylls) en 40.000 palabras de prueba. Va incrustado
+  en el núcleo: funciona sin conexión y no manda el texto a ningún sitio.
+- **Velocidad**: se carga la primera vez (unos milisegundos) y cada palabra comprobada se recuerda: pintar con el corrector cuesta lo mismo
+  que sin él; en un documento largo las faltas se cuentan como mucho cada 0,7 s.
+- Orden: `textos ortografia` (las faltas del documento abierto, con sugerencias), `textos ortografia PALABRA...`, `textos ortografia
+  anadir|quitar PALABRA` y `textos ortografia personal`.
+- Pruebas: `test_ortografia_454` (400 palabras frente a Hunspell, formas, sugerencias, diccionario personal, entradas rotas,
+  tiempos) y `test_docgui_454` (la ventana). Ver `docs/PARCHE_454_ORTOGRAFIA.md`.
+<!-- SOMA_453_SRCFS_LZMA -->
+### Las fuentes del sistema vuelven a caber, con sitio de sobra (453)
+- La región de las fuentes (SRCFS, 4 MiB pegados a BIGFS: no puede crecer sin mover los archivos grandes de todos los discos) se
+  había llenado: comprimidas archivo a archivo con zlib, a la imagen de x86_64 le quedaban 3 KiB. Ahora van **juntas en bloques de
+  ~512 KiB comprimidos con LZMA** (el de xz y 7-Zip; el empaquetador usa `lzma`, de la biblioteca estándar de Python): ocupan
+  3,1 MiB y quedan **~870 KiB libres** en x86_64 (1 MiB en aarch64). No se deja fuera nada: tampoco la tabla de la fuente vectorial.
+- **Seguridad**: el LZMA es un descompresor propio (`src/apps/lzma_dec.c`, todo acceso comprobado) que en x86_64 corre en el
+  servicio aislado **zdec** (ring 3), como el zlib y el zstd; el núcleo de x86_64 no gana código de descompresión. Cada bloque lleva
+  su **CRC-32** (LZMA no tiene suma propia): un sector estropeado da error, nunca texto cambiado.
+- **Velocidad**: leer una fuente descomprime su bloque (~6 ms) y se guardan los dos últimos; paginar o buscar en archivos vecinos no
+  vuelve a descomprimir. Empaquetar usa un hilo por bloque (liblzma suelta el GIL). Los discos con el formato anterior se siguen leyendo.
+- Pruebas: `test_lzma_453` (el descompresor frente al de xz, con datos rotos y recortados), `test_srcfs` (el lector del núcleo lee
+  todo lo que escribe el empaquetador; nuevo `--roto`: disco estropeado) y `test_srcfs_pack.py` (bloques, sitio libre). Ver
+  `docs/PARCHE_453_SRCFS_LZMA.md`.
+<!-- SOMA_452_BORDE_VIVO -->
+### El borde de la ventana brilla mientras su programa trabaja (452)
+- Un destello luminoso (cabeza blanca y estela de color) recorre el borde de la ventana, en el sentido de las agujas del reloj, mientras
+  el programa trabaja: el navegador cargando una web, el terminal con una orden en marcha, el chat esperando a la IA, Red local
+  buscando equipos, la Wikipedia cargando o descargando, la calculadora calculando, el documento o la hoja esperando a la IA y
+  Partituras tocando o grabando. Azul en la ventana activa y violeta en las de detrás (sin pintar encima de las de delante).
+- Se pinta al volcar la pantalla, como el puntero (`fb_halo` en `src/drivers/fb.c`): no repinta la ventana ni toca el bufer de
+  dibujo, así que no frena al programa. `escritorio borde off` lo quita (`on` lo vuelve a poner). Ver `docs/PARCHE_452_BORDE_VIVO.md`.
+<!-- SOMA_451_PARTITURAS -->
+### Partituras: editor de partituras con sintetizador MIDI (451)
+- Aplicación nueva **Partituras** (como Encore): menús, paleta y la partitura grabada de verdad (claves, armaduras, compases,
+  plicas, corchetes y barras por pulsos, alteraciones, puntillos, ligaduras, tresillos, silencios, articulaciones, dinámicas,
+  cifrado, letra y tablatura), con los signos dibujados con contornos y antialiasing a cualquier tamaño (zoom).
+- Escribir con el ratón (modo escritura, nota fantasma) o el teclado (A–G, 1–7, puntillo, silencio, acordes, alteraciones,
+  flechas, ligaduras), deshacer y rehacer, grabar en tiempo real con el teclado del ordenador como piano y metrónomo, reproducir con
+  tempo, volumen, repeticiones y dinámicas.
+- Transportar (también el cifrado), compases por sistema, ver y extraer partes, 24 instrumentos y batería; `.spt`, MIDI y
+  MusicXML (abrir y guardar; MusicXML ahora también lee cifrado, dinámicas y articulaciones). Orden `partitura`.
+- Sintetizador de 32 voces solo con enteros (`src/apps/sinte.c`): piano, órgano, cuerda pulsada (Karplus-Strong), cuerdas, coro,
+  metales, lengüetas, flauta, sintetizador y batería. Arreglado un desbordamiento de 64 bits en la tabla del seno.
+- Pruebas: `test_partitura_451` (el modelo), `test_sinte_451` (el sonido) y `test_partitura_gui_451` (la ventana pintada, el
+  teclado, el ratón, los archivos, reproducir y grabar con el hilo de sonido de verdad). Ver `docs/PARCHE_451_PARTITURAS.md`.
+- `test_srcfs_pack.py` comprueba la imagen de fuentes de cada arquitectura por separado (como la hace `ejecutar.py`): las dos
+  juntas ya no cabían en los 4 MiB. La de x86_64 queda casi llena.
+<!-- SOMA_450_RED_SIN_FRENAR -->
+### Explorar la red ya no frena el sistema (450)
+- Mientras **Red local** buscaba los equipos, el navegador, el correo, las noticias y el agente se quedaban esperando: el explorador
+  tenía el cerrojo de los clientes de red durante cada espera (900 ms por tanda de puertos, hasta 400 ms por pregunta de nombre,
+  600 ms por ping). Medido: 63 de los 74 s de un barrido. Ahora solo lo tiene para enviar; las respuestas se esperan sin él.
+- `icmp_ping` espera la respuesta sin el cerrojo (dos pings a la vez no se pisan) y el ping del explorador ya no llena la consola.
+- Prueba: `tests/test_red_450.c` (el explorador de verdad en una red y un tiempo simulados). Ver `docs/PARCHE_450_RED_SIN_FRENAR.md`.
+<!-- SOMA_449_CONSOLAS_NUCLEO -->
+### Consolas: el juego en su propio núcleo (449)
+- El emulador competía por el núcleo 0 con el escritorio, la red y todo lo demás, y se ralentizaba. Ahora, mientras se juega, cada
+  cuadro se emula en un **núcleo secundario reservado** (en otro núcleo físico que el 0) y el 0 queda para el escritorio; al
+  pausar o dejar la ventana, el núcleo vuelve al reparto. Sin núcleos libres, como antes.
+- `megadrive` dice los cuadros por segundo y el núcleo; `megadrive nucleo off|on` para comparar. API `smp_kjob_*` en el núcleo.
+- Ver `docs/PARCHE_449_CONSOLAS_NUCLEO.md`.
+<!-- SOMA_448_ICONOS_TAMANO -->
+### Tamaño de los iconos del escritorio (448)
+- Cinco tamaños (muy pequeños, pequeños, normales, grandes, muy grandes: del 60 al 150 %) con **Ctrl + rueda** sobre el escritorio,
+  en **Ajustes > Pantalla y ratón** o con `escritorio iconos grandes|pequenos|...|mas|menos`. Se guarda en `/etc/escritorio.conf`.
+- La rejilla crece con los iconos; con los grandes, lo que no cabe encima de los botones de apagar pasa a una columna hacia el
+  centro. Si la pantalla no da para el tamaño elegido, se usa el mayor que quepa. Con los normales, todo como antes.
+- Ver `docs/PARCHE_448_ICONOS_TAMANO.md`.
+<!-- SOMA_447_WIFI_HT -->
+### WiFi 802.11n/ac en el ThinkPad (447)
+- La Intel 8265 se asociaba como 802.11a/g (54 Mbit/s en el aire como mucho). Ahora, si el AP tiene 802.11n/ac y WMM, se asocia
+  con **HT/VHT**: canal de 20, 40 u 80 MHz y 2 flujos al recibir (hasta 866 Mbit/s en el aire), con el EDCA y la protección del AP.
+- **Block Ack**: acepta las sesiones de A-MPDU del AP y reordena por TID (64 tramas, 100 ms); Block Ack Request y DELBA. Separa
+  los **A-MSDU** (y tira los inyectados, CVE-2020-24588). El contador de repetición pasa a ser por TID, como pide 802.11.
+- Envío de datos en HT MCS 0-7. Si el AP rechaza HT, el siguiente intento es sin HT. `wifi` muestra el modo y la velocidad a la
+  que llegan los datos; **`wifi ht off`** deja la WiFi como antes (se guarda).
+- Pruebas: `tests/test_wifi_ht_447.c` y `tests/test_iwl_rx_447.c` (el driver entero con tramas como las del firmware). Solo se
+  puede probar la asociación de verdad en el portátil. Ver `docs/PARCHE_447_WIFI_HT.md`.
+<!-- SOMA_446_RED_RAPIDA -->
+### Red rápida: ventana TCP de 1 MiB, SACK y WiFi sin cuellos (446)
+- TCP anunciaba 64 KiB sin escala de ventana: a 10 ms de RTT eso son ~52 Mbit/s como mucho, que es lo que se veía en el T480s.
+  Ahora el SYN ofrece **escala de ventana** y la ventana es de **1 MiB** (419 Mbit/s a 20 ms); si el servidor no la acepta, 64 KiB
+  como antes.
+- **SACK**: lo que llega fuera de orden se guarda (hasta 4 tramos) y se anuncia, y el servidor reenvía solo lo que falta.
+  **ACK retrasado** (uno cada dos segmentos), copias con `memcpy`, y en el envío reenvío rápido y NewReno.
+- La pila vacía hasta 64 tramas por espera (antes una). WiFi Intel 8265: 248 búferes de recepción (antes 64) y 512 tramas hacia
+  la pila (antes 128). `red` muestra las conexiones con ventana grande y SACK y lo que llegó fuera de orden.
+- Pruebas: `tests/test_tcp_446.c` (la pila real contra un servidor y una red simulados: ~290 Mbit/s a 20 ms, pérdidas con SACK,
+  servidores sin escala o sin SACK). Ver `docs/PARCHE_446_RED_RAPIDA.md`.
+<!-- SOMA_445_IMAGENES -->
+### Procesador de textos (5): imágenes (445)
+- Botón **Imagen** (o *Archivo > Insertar una imagen…*): una barra con las imágenes de Imágenes, Documentos, Descargas y los USB
+  para elegir de un clic, o su ruta. PNG, JPEG y GIF, en línea con el texto, a 96 ppp y sin pasar del ancho del texto.
+- **Un clic** la elige; **arrastrando su esquina** cambia de tamaño con su proporción; con el botón derecho, un cuarto, la mitad o
+  todo el ancho, o su tamaño. Se mueve, se copia, se pega y se deshace como una letra; la línea crece para ella.
+- Se decodifican en el proceso aislado de las imágenes (nunca en el núcleo) y salen en el PDF.
+- Archivos: **DOCX** (`w:drawing`, `word/media`, también en encabezados y pies; lee `wp:anchor`, VML y `mc:AlternateContent`),
+  **ODT** (`draw:frame` y `Pictures/`), **Markdown** (`data:`) y SOMA-DOC 6, con los mismos bytes; ida y vuelta exacta, también
+  por LibreOffice.
+- Pruebas: `tests/test_doc_445.c`, `tests/test_doc_fmt_445.py`, `tests/test_docgui_445.c`. Ver `docs/PARCHE_445_IMAGENES.md`.
 <!-- SOMA_444_TABLAS -->
 ### Procesador de textos (4): tablas (444)
 - Botón **Tabla**: una rejilla para elegir columnas × filas (sigue al ratón) e insertarla en el cursor, del ancho del texto. Las

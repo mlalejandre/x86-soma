@@ -195,8 +195,65 @@ static void test_src_tool(void)
     CHECK(strstr(host_out(), "core/") == 0);
 }
 
+/* SOMA_453_SRCFS_LZMA: un disco estropeado (bytes cambiados en los bloques, la tabla de bloques con valores imposibles) da error al
+ * leer, nunca basura ni un fallo de memoria (ASan). Proceso aparte, sin la copia en memoria: test_srcfs IMG MANIFEST --roto */
+static uint8_t *lee_img(const char *p, long *n)
+{
+    FILE *f = fopen(p, "rb"); if (!f) return 0;
+    fseek(f, 0, SEEK_END); *n = ftell(f); fseek(f, 0, SEEK_SET);
+    uint8_t *b = (uint8_t *)malloc((size_t)*n); if (fread(b, 1, (size_t)*n, f) != (size_t)*n) { fclose(f); free(b); return 0; }
+    fclose(f); return b;
+}
+static uint32_t rd32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+static void wr32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
+static int carga_variante(const uint8_t *b, long n)
+{
+    FILE *f = fopen("build/tests/srcfs_roto.img", "wb"); if (!f) return -1;
+    fwrite(b, 1, (size_t)n, f); fclose(f);
+    return host_disk_load("build/tests/srcfs_roto.img");
+}
+static int lee_todo_falla(void)                       /* cuantos archivos se leen "bien" */
+{
+    static char page[2048]; int bien = 0;
+    for (int i = 0; i < nent; ++i) { int r = srcfs_cat(ent[i].name, 0, page, sizeof page); if (r > 0 && strstr(page, "\n--- ")) bien++; }
+    return bien;
+}
+static int prueba_roto(const char *img)
+{
+    long n; uint8_t *b = lee_img(img, &n), *c;
+    CHECK(b != 0 && n > 9000L * 512 && !memcmp(b + 8192L * 512, "SRCFSv03", 8));
+    if (!b) return 1;
+    uint32_t nb = rd32(b + 8192L * 512 + 12), tl = rd32(b + 8192L * 512 + 16);
+    CHECK(nb > 4);
+    c = (uint8_t *)malloc((size_t)n);
+    /* 1: un byte cambiado en medio de cada bloque: ningun archivo se lee (LZMA no tiene suma propia: lo pilla el CRC-32) */
+    memcpy(c, b, (size_t)n);
+    for (uint32_t k = 0; k < nb; ++k) { const uint8_t *t = b + (long)tl * 512 + k * 32u; uint32_t pos = rd32(t), cs = rd32(t + 4); c[pos + cs / 2] ^= 0x5A; }
+    CHECK_EQ_INT(carga_variante(c, n), 0);
+    CHECK_EQ_INT(lee_todo_falla(), 0);
+    /* 2: tabla imposible: un bloque fuera de la region, otro enorme, otro con metodo desconocido; el resto se lee bien */
+    memcpy(c, b, (size_t)n);
+    uint8_t *t = c + (long)tl * 512;
+    wr32(t, 16384u * 512u); wr32(t + 32 + 8, 0x7FFFFFFFu); wr32(t + 64 + 12, 7u);
+    CHECK_EQ_INT(carga_variante(c, n), 0);
+    int bien = lee_todo_falla();
+    CHECK(bien > nent / 2 && bien < nent);
+    /* 3: cabecera con mas bloques de los que caben: el indice se rechaza */
+    memcpy(c, b, (size_t)n); wr32(c + 8192L * 512 + 12, 100000u);
+    CHECK_EQ_INT(carga_variante(c, n), 0);
+    static char out[256];
+    CHECK(srcfs_ls_filter(0, out, sizeof out) < 0);
+    free(c); free(b);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
+    if (argc >= 4 && !strcmp(argv[3], "--roto")) {     /* SOMA_453_SRCFS_LZMA */
+        if (!load_manifest(argv[2])) return 2;
+        prueba_roto(argv[1]);
+        TEST_MAIN_END("srcfs con el disco estropeado (SOMA_453)");
+    }
     if (argc < 3 || !load_manifest(argv[2]) || host_disk_load(argv[1]) != 0) {
         printf("uso: test_srcfs IMG MANIFEST (generados por tests/test_srcfs_pack.py --emit)\n");
         return 2;

@@ -783,7 +783,7 @@ int sbx_webtest(const char *url)
     return bad;
 }
 
-/* ---- PARCHE 140: el kernel lee las fuentes COMPRIMIDAS del disco (SRCFS v02); la descompresion ocurre en el servicio zdec ---- */
+/* ---- PARCHE 140: el kernel lee las fuentes COMPRIMIDAS del disco (SRCFS v02; SOMA_453: v03, bloques LZMA); la descompresion ocurre en el servicio zdec ---- */
 #include "srcfs.h"
 static int has(const char *h, const char *n) { for (; *h; ++h) { const char *a = h, *b = n; while (*a && *b && *a == *b) { ++a; ++b; } if (!*b) return 1; } return 0; }
 int sbx_srcfstest(void)
@@ -794,7 +794,7 @@ int sbx_srcfstest(void)
     struct sbx_stats s0, s1; sbx_get_stats(&s0);
     int n = srcfs_ls_filter(0, out, sizeof out);
     kprint("  fuentes en el disco: "); kprint_dec((uint32_t)n); kprint("\n");
-    ck(n > 300, "indice SRCFS v02 leido");
+    ck(n > 300, "indice SRCFS leido (v03: bloques LZMA)");
     int r = srcfs_cat("core/mem.c", 0, out, sizeof out);
     ck(r > 0 && has(out, "#include") && has(out, "siguiente OFFSET"), "src_cat core/mem.c (primera pagina)");
     int r2 = srcfs_cat("core/mem.c", (uint32_t)r, out, sizeof out);

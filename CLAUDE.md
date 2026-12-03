@@ -1,0 +1,121 @@
+# CLAUDE.md — guía para trabajar en SOMA con Claude
+
+<!-- SOMA_467_GITHUB -->
+Este archivo resume lo que hace falta saber para seguir mejorando SOMA en una conversación nueva: qué es, dónde está cada cosa,
+cómo se compila y se prueba, cómo son los parches y en qué punto está el proyecto. Lo más fiable siempre es el código, el
+[CHANGELOG.md](CHANGELOG.md) (un apartado por parche) y [docs/INDICE.md](docs/INDICE.md) (el documento de cada parche).
+
+## Qué es
+
+**SOMA** (Sistema Operativo Multi-Agente) es un sistema operativo de 64 bits escrito desde cero en C *freestanding* y ensamblador
+para **x86_64** (QEMU, PC con UEFI desde un pendrive; probado a fondo en un ThinkPad T480s) y **AArch64** (QEMU `virt` y Raspberry
+Pi 5). No usa Linux, glibc ni bibliotecas externas en el núcleo. Tiene escritorio gráfico propio, red TCP/IP con TLS 1.3, sistemas
+de archivos (SOMAFS, FAT, exFAT, ext4, NTFS), un agente de IA que usa un modelo de lenguaje (local o de la red) y ~50 aplicaciones.
+Lo que llega de fuera (web, correo, documentos, archivos comprimidos...) se analiza en **servicios aislados de ring 3**.
+
+**Idioma:** todo en castellano: interfaz, mensajes, comentarios del código, documentación y conversación con el autor.
+
+## Mapa del código
+
+| Carpeta | Qué hay |
+|---|---|
+| `src/arch/x86_64`, `src/arch/aarch64` | arranque, interrupciones, MMU, SMP, drivers de cada plataforma (xHCI, NVMe, AHCI, WiFi Intel, Pi 5) |
+| `src/core` | núcleo: memoria (`mem.c`, `kmalloc`), hilos (`thread.c`), ACPI, USB, sistemas de archivos de disco, El Minero, llavero |
+| `src/drivers` | framebuffer (`fb.c`), ratón, teclado, VirtIO, Ethernet Intel (`e1000e`) |
+| `src/fs` | VFS (`fs.c`: `vfs_read_alloc`, `vfs_write`), SOMAFS, SRCFS |
+| `src/net` | IP, TCP, UDP, DNS, HTTP, TLS, SSH, WireGuard |
+| `src/ui` | escritorio (`gui.c`, `gui_abrir.c` abre las ventanas), orbe, ventanas, fuentes, `textfield.c` |
+| `src/apps` | las aplicaciones: navegador (`web_*`), Procesador de textos (`doc*`, con el Maquetador `layout.c`, `docgen.c`, `tex.c`), Hoja (`hoja*`), Calculadora y motor matemático (`mate*`, `calc_app.c`, problemas: `problema.c`, `magnitudes.c`, `mate_tex.c`), Compresor (`arc*`), Partituras (`partitura*`, `sinte.c`), Wikipedia (`wiki*`, `zim.c`), Red local (`red*`), Consolas (`md_*`, `nes`, `snes*`), Correo, Noticias, YouTube, Paint... |
+| `src/agent` | el agente: rutas de las peticiones (`agent.c`, `agent_ruta.c`), LLM (`llm.c`, `llm_proto.c`), el LCM (`lcm_*.inc`: entiende órdenes sin modelo), shell (`shell*.c`), el matemático, el maquetador con IA |
+| `src/user` | programas de ring 3: servicios aislados (`netsvc`, `leesvc`, `zdec`, ...), Python, TinyCC, JavaScript, IA local |
+| `tests/` | pruebas en el anfitrión (C con ASan/UBSan y Python); muchas pintan las ventanas y guardan capturas |
+| `tools/` | herramientas del anfitrión: comprobaciones de la CI, exportadores, LCM, Pi 5, lanzador de IA |
+| `docs/` | un `PARCHE_NNN_NOMBRE.md` por parche (índice en `docs/INDICE.md`) |
+
+Piezas que se repiten: `kmalloc`/`kfree`; `thread_create(nombre, fn, arg)`; texto con `wf_draw`/`wf_width` (`web_font.h`);
+dibujo con `fb_*` (`fb.h`); campos de texto `tf_*` (`textfield.h`); coma flotante **por software** con `f64` (`web_f64.h`: el núcleo
+se compila con `-mgeneral-regs-only`, no hay `double`); Markdown y LaTeX con `md_layout` (`chat_md.c`) y `tex_typeset` (`tex.c`);
+el modelo de lenguaje con `llm_chat_ex`/`llm_chat_hist` y lo que va llegando con `llm_vivo_pon`; abrir una ventana desde otro hilo
+con las funciones `gui_open_*` de `gui_abrir.c` (piden turno con `gui_enter`/`gui_leave`). Las aplicaciones tienen
+`*_init`, `*_render`, `*_click`, `*_key`, `*_mouse`, `*_tick` y una orden de consola.
+
+## Compilar, arrancar y probar
+
+```
+make                          # núcleo x86_64 (build/soma.elf)
+make ARCH=aarch64             # AArch64
+make WERROR=1                 # sin un aviso (lo exige la CI)
+python3 ejecutar.py           # compilar y arrancar en QEMU (con Docker si hace falta)
+python3 construyeimagen.py    # imagen del pendrive (o --carpeta para imagen/)
+make test                     # todas las pruebas del anfitrión (ASan/UBSan)
+make test-rapido              # en paralelo y con caché
+make ci                       # lo que hace la CI: make test STRICT=1 + tools/audit.py --strict
+make boot-smoke size-check cpu-matrix sbx-check idle-check fault-check soak-check   # arranques en QEMU
+```
+
+Las pruebas se declaran **en el Makefile** (objetivo `test`), una línea por prueba: `@echo "[prueba] nombre"; $(HOST_CC) ... &&
+./build/tests/nombre`. Las que dependen de un programa del equipo (LibreOffice, sympy, unrar...) lo buscan y, si falta, se omiten.
+
+**GitHub Actions** (`.github/workflows/ci.yml`): `make ci` en Ubuntu **y macOS** (clang), compilar x86_64 y aarch64 con
+`WERROR=1`, `size-check`, `boot-smoke`, órdenes por la consola serie en aarch64 (`tools/prueba_aarch64.py`), `cpu-matrix`,
+`sbx-check`, `idle-check`, `fault-check`, `soak-check` y compilar en el contenedor del `Dockerfile` (Debian, otro gcc).
+
+### Lo que rompe la CI de macOS (clang con `-Werror`) y hay que evitar
+
+- Texto no ASCII en cadenas de C: con **escapes octales de 3 cifras** (`"\303\241"` para «á»), nunca UTF-8 tal cual.
+- Nada de símbolos débiles (`__attribute__((weak))`) sin definir: el enlazador de macOS no los acepta (usa punteros a función).
+- Nada de funciones anidadas (extensión de gcc).
+- Ningún `char x[N] = "..."` con la cadena justa de N caracteres; nada sin declarar; comentarios en ASCII mejor.
+- `printf` con formatos que cuadren; sin variables sin usar.
+- El Mac de la CI es **ARM** (Apple Silicon): una prueba que incluya código con ensamblador x86 (drivers, `memfn.h`, `io.h`) va
+  dentro de `if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then ...; else echo "...: SE OMITE"; fi`.
+- Lo que gcc perdona y clang no: estructuras sin inicializar que una función libera (`pt_carga` sustituye la partitura).
+  Para probar sin Mac: `clang --target=aarch64-linux-gnu -fsigned-char` compila las pruebas como allí.
+
+## Cómo son los parches
+
+El autor aplica los cambios con **parches autocontenidos** en Python: `parche_NNN_nombre.py` (no se suben al repositorio).
+
+- `python3 parche_NNN_nombre.py` lo aplica; `--comprobar` dice si está aplicado (sin compilador); `--revertir` lo quita y deja los
+  archivos **idénticos** a como estaban. Requiere el parche anterior. Después hace falta `make`.
+- Cada parche trae su `docs/PARCHE_NNN_NOMBRE.md` (qué hace, archivos, pruebas), su apartado en `CHANGELOG.md` precedido de
+  `<!-- SOMA_NNN_NOMBRE -->` y, si cambia algo visible, una línea o sección en el `README.md` con la misma marca.
+- En el código, los cambios llevan un comentario con la marca `SOMA_NNN_NOMBRE`; así se encuentra qué parche introdujo qué
+  (`grep -rn SOMA_463 src`).
+- Antes de entregar uno: aplicarlo sobre una copia limpia, `make ci` en verde, compilar las dos arquitecturas sin avisos, probar
+  en QEMU lo que se ve, y comprobar que `--revertir` deja todo igual.
+- Los exportadores (`exportar_txt.py`, `tools/exporta_para_claude.py`) **nunca** incluyen claves ni archivos `.conf`.
+
+## Reglas de diseño que se mantienen
+
+- **La IA no calcula ni inventa datos**: el modelo dirige, las cuentas las hace el motor matemático exacto (`mate*.c`) y cada cifra
+  se comprueba (el matemático, los problemas paso a paso, la hoja). En lo que escribe el modelo (ABC de las partituras, planes de
+  los problemas, documentos), SOMA valida el resultado y, si algo falla, se lo devuelve con el fallo exacto una o dos veces.
+- Todo lo que llega de fuera se lee **con límites** y, si es complejo (HTML, imágenes, descompresión, documentos), en ring 3.
+- Las ventanas no se bloquean: lo lento va en un hilo y la ventana enseña en qué fase está.
+- Las pruebas no necesitan red ni modelo: el modelo se sustituye por uno falso (`pt_ia_modelo`, `pb_modelo`...).
+- Las comprobaciones en QEMU (`tools/fault_check.py`, `tools/soak_check.py`, `tools/prueba_aarch64.py`, `tests/prueba_*.py`)
+  esperan **textos exactos** de la consola serie y de las órdenes: antes de cambiar un mensaje, buscarlo en `tools/` y `tests/`
+  (el 435 cambió el de `media list` y `fault-check` dejó de pasar hasta el 467).
+
+## Estado del proyecto (diciembre de 2026, parche 467)
+
+Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
+
+- **460-462** Compresor: ZIP (AES), TAR, GZ, 7Z, XZ, BZ2, ZST, LZMA y RAR 5/4 (PPMd, filtros, contraseña).
+- **463** Partituras compone con IA (notación ABC validada compás a compás).
+- **464-466** Calculadora: problemas de matemáticas y física paso a paso en siete fases (la IA dirige, la calculadora calcula),
+  fórmulas LaTeX, gráficas y figuras, documento al Maquetador y análisis dimensional de las unidades.
+- **454-459** Procesador de textos: corrector, vínculos, índice, el Maquetador dentro, convertir editable/maquetado, notas al pie.
+- **467** esta puesta al día para GitHub (README, este archivo, el índice de documentos, los temas de los exportadores).
+
+Ideas pendientes que ha pedido el autor: notas al final, comentarios y control de cambios en el Procesador de textos; seguir
+ampliando la Calculadora (más tipos de figura, explicaciones por paso) y las demás aplicaciones con IA.
+
+## Para empezar una tarea
+
+1. Leer el apartado de `CHANGELOG.md` y el `docs/PARCHE_*.md` de lo que se va a tocar (o `python3 tools/exporta_para_claude.py
+   --tema <tema>`; `--temas` los lista).
+2. Buscar la marca del parche que lo introdujo y las pruebas que lo cubren (`grep -n "nombre" Makefile`).
+3. Hacer el cambio con su marca `SOMA_NNN_...`, su prueba en el Makefile, su documento y su apartado del CHANGELOG.
+4. `make ci`, `make ARCH=x86_64 WERROR=1`, `make ARCH=aarch64 WERROR=1` y, si se ve en pantalla, probarlo en QEMU.

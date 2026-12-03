@@ -21,12 +21,18 @@ uint64_t timer_get_uptime_ms(void);
 #define TCP_ACK          0x10
 
 #define TCP_HDR_MIN      20
-#define TCP_HDR_MAX      24
+#define TCP_HDR_MAX      60     /* SOMA_446_RED_RAPIDA: con opciones (MSS, escala de ventana, SACK) */
 #define TCP_MSS_MAX      1460
 #define TCP_MSS_DEFAULT  536
-#define TCP_RX_BUFFER    65535  /* SOMA_344_RED: 32 KiB -> 64 KiB, la ventana maxima sin escalado (RFC 7323). Con 32 KiB y 30 ms hasta el
-                                 * servidor, una conexion no pasaba de ~1 MB/s; con 64 KiB, el doble. El anillo se recorre con %, no hace
-                                 * falta potencia de 2 */
+/* SOMA_446_RED_RAPIDA: la ventana de recepcion ya no se queda en 64 KiB. Con 64 KiB, una conexion no pasa de 64 KiB por cada viaje de
+ * ida y vuelta: a 10 ms son unos 50 Mbit/s, a 30 ms unos 17, aunque la WiFi o el cable den mucho mas. Ahora cada ranura tiene un anillo
+ * de 1 MiB (se pide la primera vez que se usa y se queda), se anuncia con escala de ventana (RFC 7323) y lo que llega fuera de orden se
+ * guarda en hasta 4 rangos que se le dicen al otro con SACK (RFC 2018): ante una perdida solo reenvia lo que falta. Los ACK van cada dos
+ * segmentos o al acabar cada tanda de tramas (no uno por segmento). Si no hay memoria, el anillo de 64 KiB de la ranura, como antes. */
+#define TCP_RX_BIG       (1u << 20)
+#define TCP_RX_BUFFER    65536u /* el de reserva (potencia de 2: el anillo se recorre con una mascara) */
+#define TCP_WSCALE       5      /* nuestra escala: hasta 2 MiB anunciables */
+#define TCP_OOO_MAX      4
 #define TCP_MAX_CONN     24     /* PARCHE 133: antes 4 (un solo cliente lento ocupaba la cuarta parte); SOMA_343_DESCARGAS: 8 -> 16 (el
                                  * navegador descarga 4 recursos a la vez y guarda hasta 4 conexiones abiertas; el resto del sistema sigue
                                  * teniendo sitio para el correo, el LLM, netsvc y el panel web); SOMA_345_NAVEGADOR_REAL: 16 -> 24, el
@@ -68,20 +74,42 @@ struct tcp_conn {
     uint16_t          remote_port;
     uint16_t          local_port;
     uint16_t          mss;
-    uint16_t          snd_wnd;       /* PARCHE 134: ventana que anuncia el par (sin escalado) */
+    uint8_t           snd_ws, rcv_ws; /* SOMA_446: escalas de ventana (la del par y la nuestra; 0 = sin escalado) */
+    uint8_t           sack_ok;       /* SOMA_446: los dos admiten SACK */
+    uint8_t           ooo_n;         /* SOMA_446: rangos fuera de orden guardados */
+    volatile uint8_t  ack_pend;      /* SOMA_446: segmentos en orden sin confirmar todavia (ACK retrasado) */
+    uint8_t           in_rec;        /* SOMA_446: recuperacion rapida en curso (envio) */
+    uint32_t          snd_wnd;       /* PARCHE 134: ventana que anuncia el par (SOMA_446: ya escalada) */
 
     volatile uint32_t snd_una;
     uint32_t          snd_nxt;
     uint32_t          rcv_nxt;
-    uint16_t          ooo_off, ooo_len; /* PARCHE 135: un unico rango fuera de orden ya guardado en el anillo (relativo a rcv_nxt) */
+    struct { uint32_t s, e; } ooo[TCP_OOO_MAX];   /* SOMA_446: lo guardado fuera de orden (numeros de secuencia); el [0], el ultimo tocado */
     uint32_t          cwnd;          /* PARCHE 134: ventana de congestion en bytes (arranque lento) */
+    uint32_t          ssthresh, recover;   /* SOMA_446: umbral del arranque lento y fin de la recuperacion rapida */
+    volatile uint16_t dupacks;       /* SOMA_446: ACK repetidos seguidos (3 = se perdio un segmento) */
 
-    uint16_t          rx_head;
-    volatile uint16_t rx_count;
+    uint32_t          rx_head;
+    volatile uint32_t rx_count;
+    uint32_t          rx_cap;        /* SOMA_446: tamano del anillo (potencia de 2) */
+    uint32_t          last_adv;      /* SOMA_446: la ventana anunciada en el ultimo ACK (bytes) */
+    uint8_t          *rxb;           /* SOMA_446: el anillo (el grande de la ranura o rx) */
     uint8_t           rx[TCP_RX_BUFFER];
 } __attribute__((aligned(8)));
 
 static struct tcp_conn conns[TCP_MAX_CONN] __attribute__((aligned(8)));
+static uint8_t *rx_big[TCP_MAX_CONN];             /* SOMA_446: el anillo de 1 MiB de cada ranura (se queda: nadie lo esta leyendo al liberarla) */
+static uint32_t stat_ooo, stat_dup, stat_fastrx;  /* SOMA_446: segmentos fuera de orden, repetidos y reenvios rapidos */
+static uint32_t stat_conns, stat_ws, stat_sack;    /* SOMA_446: conexiones abiertas, y cuantas con escala de ventana y con SACK */
+/* el anillo de una conexion recien puesta a cero */
+static void conn_bufs(struct tcp_conn *c)
+{
+    int i = (int)(c - conns);
+    if (i >= 0 && i < TCP_MAX_CONN && !rx_big[i]) rx_big[i] = (uint8_t *)kmalloc(TCP_RX_BIG);
+    if (i >= 0 && i < TCP_MAX_CONN && rx_big[i]) { c->rxb = rx_big[i]; c->rx_cap = TCP_RX_BIG; }
+    else { c->rxb = c->rx; c->rx_cap = TCP_RX_BUFFER; }
+    c->ssthresh = 0xFFFFFFFFu;
+}
 static uint16_t next_port = 49152;
 static uint64_t isn_secret;                       /* PARCHE 133: secreto por arranque para los ISN (RFC 6528) */
 static uint32_t stat_reaped, stat_syn_dropped;
@@ -150,26 +178,59 @@ static uint16_t tcp_checksum(const uint8_t *src_ip, const uint8_t *dst_ip, const
     return (uint16_t)~sum;
 }
 
-static void tcp_emit_raw(const uint8_t *dst_ip, uint16_t sport, uint16_t dport, uint32_t seq, uint32_t ack, uint8_t flags, uint16_t window, int mss_opt, const uint8_t *payload, uint16_t plen)
+static void tcp_emit_opt(const uint8_t *dst_ip, uint16_t sport, uint16_t dport, uint32_t seq, uint32_t ack, uint8_t flags, uint16_t window, const uint8_t *opt, uint8_t olen, const uint8_t *payload, uint16_t plen)
 {
-    if (plen > TCP_MSS_MAX) return;
+    if (plen > TCP_MSS_MAX || olen > TCP_HDR_MAX - TCP_HDR_MIN || (olen & 3)) return;
     uint8_t seg[TCP_HDR_MAX + TCP_MSS_MAX];
-    uint16_t hlen = mss_opt ? TCP_HDR_MAX : TCP_HDR_MIN;
+    uint16_t hlen = (uint16_t)(TCP_HDR_MIN + olen);
     wr16(seg, sport); wr16(seg + 2, dport); wr32(seg + 4, seq); wr32(seg + 8, ack);
     seg[12] = (uint8_t)((hlen / 4) << 4); seg[13] = flags; wr16(seg + 14, window);
     wr16(seg + 16, 0); wr16(seg + 18, 0);
-    if (mss_opt) { seg[20] = 2; seg[21] = 4; wr16(seg + 22, vpn_mss(dst_ip)); }   /* SOMA_371_VPN: por el tunel caben menos */
+    if (olen) memcpy(seg + TCP_HDR_MIN, opt, olen);
     if (plen > 0) memcpy(seg + hlen, payload, plen);
     uint16_t total = (uint16_t)(hlen + plen);
     wr16(seg + 16, tcp_checksum(vpn_origen(dst_ip), dst_ip, seg, total));
     ip_send(dst_ip, IP_PROTO_TCP, seg, total);
 }
-
-static uint16_t rx_window(const struct tcp_conn *c) { return (uint16_t)(TCP_RX_BUFFER - c->rx_count); }
-
-static void conn_emit(struct tcp_conn *c, uint8_t flags, uint32_t seq, int mss_opt, const uint8_t *payload, uint16_t plen)
+static void tcp_emit_raw(const uint8_t *dst_ip, uint16_t sport, uint16_t dport, uint32_t seq, uint32_t ack, uint8_t flags, uint16_t window, int mss_opt, const uint8_t *payload, uint16_t plen)
 {
-    tcp_emit_raw(c->remote_ip, c->local_port, c->remote_port, seq, (flags & TCP_ACK) ? c->rcv_nxt : 0, flags, rx_window(c), mss_opt, payload, plen);
+    uint8_t o[4] = { 2, 4, 0, 0 };
+    if (mss_opt) wr16(o + 2, vpn_mss(dst_ip));                         /* SOMA_371_VPN: por el tunel caben menos */
+    tcp_emit_opt(dst_ip, sport, dport, seq, ack, flags, window, o, mss_opt ? 4 : 0, payload, plen);
+}
+
+/* SOMA_446: lo que cabe desde rcv_nxt (bytes) */
+static uint32_t rx_window(const struct tcp_conn *c) { return c->rx_cap - c->rx_count; }
+
+/* syn: el SYN o SYN+ACK, con MSS, escala de ventana y SACK permitido (el nuestro siempre; el de respuesta, lo que ofrecio el otro) */
+static void conn_emit(struct tcp_conn *c, uint8_t flags, uint32_t seq, int syn, const uint8_t *payload, uint16_t plen)
+{
+    uint8_t o[40]; uint8_t k = 0; uint32_t w = rx_window(c); uint16_t wf;
+    if (syn) {
+        o[k++] = 2; o[k++] = 4; wr16(o + k, vpn_mss(c->remote_ip)); k += 2;   /* SOMA_371_VPN */
+        int act = !(flags & TCP_ACK);                                   /* el SYN nuestro ofrece todo */
+        if (act || c->rcv_ws) { o[k++] = 1; o[k++] = 3; o[k++] = 3; o[k++] = TCP_WSCALE; }
+        if (act || c->sack_ok) { o[k++] = 1; o[k++] = 1; o[k++] = 4; o[k++] = 2; }
+        wf = (uint16_t)(w > 65535u ? 65535u : w);                       /* en el SYN la ventana nunca va escalada */
+    } else {
+        uint32_t a = w >> c->rcv_ws; if (a > 65535u) a = 65535u;
+        wf = (uint16_t)a;
+        if ((flags & TCP_ACK) && c->sack_ok && c->ooo_n) {              /* SACK: lo que ya tenemos de mas alla del hueco (el ultimo, primero) */
+            uint8_t nb = c->ooo_n > 3 ? 3 : c->ooo_n;
+            o[k++] = 1; o[k++] = 1; o[k++] = 5; o[k++] = (uint8_t)(2 + 8 * nb);
+            for (uint8_t b = 0; b < nb; b++) { wr32(o + k, c->ooo[b].s); wr32(o + k + 4, c->ooo[b].e); k += 8; }
+        }
+    }
+    if (flags & TCP_ACK) { c->ack_pend = 0; c->last_adv = (uint32_t)wf << (syn ? 0 : c->rcv_ws); }
+    tcp_emit_opt(c->remote_ip, c->local_port, c->remote_port, seq, (flags & TCP_ACK) ? c->rcv_nxt : 0, flags, wf, o, k, payload, plen);
+}
+/* SOMA_446: los ACK retrasados, al acabar cada tanda de tramas (net_poll sin nada mas) */
+void tcp_flush_acks(void)
+{
+    for (int i = 0; i < TCP_MAX_CONN; ++i) {
+        struct tcp_conn *c = &conns[i];
+        if (c->used && c->ack_pend && c->state != TCP_CLOSED && c->state != TCP_SYN_SENT && c->state != TCP_LISTEN) conn_emit(c, TCP_ACK, c->snd_nxt, 0, 0, 0);
+    }
 }
 
 static void send_reset_unknown(const uint8_t *remote_ip, uint16_t remote_port, uint16_t local_port, uint32_t seq, uint32_t ack, uint8_t flags, uint16_t plen)
@@ -197,32 +258,66 @@ static struct tcp_conn *find_conn(const uint8_t *remote_ip, uint16_t remote_port
     return 0;
 }
 
-static uint16_t rx_store(struct tcp_conn *c, const uint8_t *p, uint16_t n)
+/* SOMA_446: n bytes en el anillo, rel bytes despues de rcv_nxt (con la vuelta del anillo) */
+static void rx_put(struct tcp_conn *c, uint32_t rel, const uint8_t *p, uint32_t n)
 {
-    uint16_t space = rx_window(c);
-    if (n > space) n = space;
-    for (uint16_t i = 0; i < n; ++i) c->rx[(uint16_t)((c->rx_head + c->rx_count + i) % TCP_RX_BUFFER)] = p[i];
-    c->rx_count = (uint16_t)(c->rx_count + n);
-    return n;
+    uint32_t m = c->rx_cap - 1u, pos = (c->rx_head + c->rx_count + rel) & m, a = c->rx_cap - pos;
+    if (a > n) a = n;
+    memcpy(c->rxb + pos, p, a);
+    if (n > a) memcpy(c->rxb, p + a, n - a);
+}
+/* un rango [s, e) fuera de orden: se une a los que toca y queda el primero; si no caben, se olvida el mas viejo (se volvera a pedir) */
+static void ooo_add(struct tcp_conn *c, uint32_t s, uint32_t e)
+{
+    for (int i = 0; i < c->ooo_n; ) {
+        if (seq_le(c->ooo[i].s, e) && seq_le(s, c->ooo[i].e)) {
+            if (seq_lt(c->ooo[i].s, s)) s = c->ooo[i].s;
+            if (seq_lt(e, c->ooo[i].e)) e = c->ooo[i].e;
+            for (int j = i; j + 1 < c->ooo_n; j++) c->ooo[j] = c->ooo[j + 1];
+            c->ooo_n--;
+        } else i++;
+    }
+    int n = c->ooo_n < TCP_OOO_MAX ? c->ooo_n : TCP_OOO_MAX - 1;
+    for (int j = n; j > 0; j--) c->ooo[j] = c->ooo[j - 1];
+    c->ooo[0].s = s; c->ooo[0].e = e; c->ooo_n = (uint8_t)(n + 1);
+}
+/* tras avanzar rcv_nxt: lo guardado que ya va seguido pasa a estar en orden. Devuelve los bytes que se sumaron */
+static uint32_t ooo_merge(struct tcp_conn *c)
+{
+    uint32_t add = 0; int otra = 1;
+    while (otra) {
+        otra = 0;
+        for (int i = 0; i < c->ooo_n; i++) {
+            if (!seq_le(c->ooo[i].s, c->rcv_nxt)) continue;
+            if (seq_lt(c->rcv_nxt, c->ooo[i].e)) { uint32_t x = c->ooo[i].e - c->rcv_nxt; __sync_fetch_and_add(&c->rx_count, x); c->rcv_nxt = c->ooo[i].e; add += x; }
+            for (int j = i; j + 1 < c->ooo_n; j++) c->ooo[j] = c->ooo[j + 1];
+            c->ooo_n--; otra = 1; break;
+        }
+    }
+    return add;
 }
 
 static int conn_alive(const struct tcp_conn *c) { return c->state != TCP_CLOSED && c->state != TCP_SYN_SENT; }
 
-static uint16_t parse_peer_mss(const uint8_t *tcp, uint16_t hlen)
+/* las opciones del SYN del otro: MSS, escala de ventana (-1 = no la ofrece) y SACK permitido */
+static uint16_t parse_opts(const uint8_t *tcp, uint16_t hlen, int *ws, int *sackp)
 {
-    uint16_t i = TCP_HDR_MIN;
+    uint16_t i = TCP_HDR_MIN, mss = 0; *ws = -1; *sackp = 0;
     while (i < hlen) {
         uint8_t kind = tcp[i];
         if (kind == 0) break;
         if (kind == 1) { ++i; continue; }
         if (i + 1 >= hlen) break;
         uint8_t l = tcp[i + 1];
-        if (l < 2) break;
-        if (kind == 2 && l == 4 && i + 4 <= hlen) return rd16(tcp + i + 2);
+        if (l < 2 || i + l > hlen) break;
+        if (kind == 2 && l == 4) mss = rd16(tcp + i + 2);
+        else if (kind == 3 && l == 3) *ws = tcp[i + 2] > 14 ? 14 : tcp[i + 2];
+        else if (kind == 4 && l == 2) *sackp = 1;
         i = (uint16_t)(i + l);
     }
-    return 0;
+    return mss;
 }
+static uint16_t parse_peer_mss(const uint8_t *tcp, uint16_t hlen) { int ws, sp; return parse_opts(tcp, hlen, &ws, &sp); }
 
 void tcp_input(const uint8_t *src_ip, const uint8_t *dst_ip, const uint8_t *tcp, uint16_t len)
 {
@@ -252,6 +347,8 @@ void tcp_input(const uint8_t *src_ip, const uint8_t *dst_ip, const uint8_t *tcp,
             if (free_idx >= 0) {
                 struct tcp_conn *nc = &conns[free_idx];
                 memset(nc, 0, sizeof(*nc));
+                conn_bufs(nc);                                                  /* SOMA_446 */
+                { int ws, sp; parse_opts(tcp, hlen, &ws, &sp); if (ws >= 0) { nc->snd_ws = (uint8_t)ws; nc->rcv_ws = TCP_WSCALE; stat_ws++; } nc->sack_ok = (uint8_t)sp; stat_conns++; if (sp) stat_sack++; }
                 nc->used = 1;
                 memcpy(nc->remote_ip, src_ip, 4);
                 nc->remote_port = sport;
@@ -289,6 +386,7 @@ void tcp_input(const uint8_t *src_ip, const uint8_t *dst_ip, const uint8_t *tcp,
             uint16_t peer_mss = parse_peer_mss(tcp, hlen);
             c->mss = (peer_mss > 0 && peer_mss < TCP_MSS_MAX) ? peer_mss : TCP_MSS_DEFAULT;
             if (c->mss > vpn_mss(src_ip)) c->mss = vpn_mss(src_ip);          /* SOMA_371_VPN */
+            { int ws, sp; parse_opts(tcp, hlen, &ws, &sp); if (ws >= 0) { c->snd_ws = (uint8_t)ws; c->rcv_ws = TCP_WSCALE; stat_ws++; } else { c->snd_ws = c->rcv_ws = 0; } c->sack_ok = (uint8_t)sp; stat_conns++; if (sp) stat_sack++; }   /* SOMA_446 */
             c->rcv_nxt = seq + 1; c->snd_una = ack; c->snd_wnd = rd16(tcp + 14); c->state = TCP_ESTABLISHED;
             conn_emit(c, TCP_ACK, c->snd_nxt, 0, 0, 0);
         }
@@ -296,15 +394,20 @@ void tcp_input(const uint8_t *src_ip, const uint8_t *dst_ip, const uint8_t *tcp,
     }
 
     if (flags & TCP_RST) {
-        if (seq_le(c->rcv_nxt, seq) && seq_lt(seq, c->rcv_nxt + TCP_RX_BUFFER)) { c->reset = 1; c->state = TCP_CLOSED; }
+        if (seq_le(c->rcv_nxt, seq) && seq_lt(seq, c->rcv_nxt + c->rx_cap)) { c->reset = 1; c->state = TCP_CLOSED; }
         return;
     }
     if (flags & TCP_SYN) { conn_emit(c, TCP_ACK, c->snd_nxt, 0, 0, 0); return; }
     if (!(flags & TCP_ACK)) return;
 
     if (c->state == TCP_SYN_RCVD) { if (ack != c->snd_nxt) return; c->snd_una = ack; c->state = TCP_ESTABLISHED; }
+    {   /* SOMA_446: tres ACK iguales sin datos con algo en vuelo = se perdio el primero (lo reenvia tcp_send) */
+        uint32_t nw = (uint32_t)rd16(tcp + 14) << c->snd_ws;
+        if (ack == c->snd_una && plen == 0 && !(flags & (TCP_SYN | TCP_FIN)) && c->snd_nxt != c->snd_una && nw == c->snd_wnd) { if (c->dupacks < 1000) c->dupacks++; }
+        else if (seq_lt(c->snd_una, ack)) c->dupacks = 0;
+    }
     if (seq_lt(c->snd_una, ack) && !seq_lt(c->snd_nxt, ack)) c->snd_una = ack;
-    if (!seq_lt(ack, c->snd_una) && !seq_lt(c->snd_nxt, ack)) c->snd_wnd = rd16(tcp + 14);     /* PARCHE 134: la ventana del par solo se acepta de un ACK valido */
+    if (!seq_lt(ack, c->snd_una) && !seq_lt(c->snd_nxt, ack)) c->snd_wnd = (uint32_t)rd16(tcp + 14) << c->snd_ws;     /* PARCHE 134: la ventana del par solo se acepta de un ACK valido (SOMA_446: escalada) */
 
     if (c->fin_sent && c->snd_una == c->snd_nxt) {
         if (c->state == TCP_FIN_WAIT_1) c->state = TCP_FIN_WAIT_2;
@@ -314,48 +417,39 @@ void tcp_input(const uint8_t *src_ip, const uint8_t *dst_ip, const uint8_t *tcp,
     if (plen == 0 && !(flags & TCP_FIN)) return;
 
     int can_rx = (c->state == TCP_ESTABLISHED || c->state == TCP_FIN_WAIT_1 || c->state == TCP_FIN_WAIT_2);
+    int ya = 1;                                                       /* SOMA_446: ACK ahora (o retrasado) */
     if (can_rx) {
-        /* PARCHE 135: recorte del tramo ya recibido, un rango fuera de orden y union al llegar el hueco */
-        const uint8_t *pp = payload; uint16_t pl = plen; int fin = (flags & TCP_FIN) != 0;
+        /* PARCHE 135 / SOMA_446: recorte de lo ya recibido; en orden al anillo (y lo guardado detras que ya va seguido); fuera de orden, a su
+         * sitio en el anillo y a un rango (SACK) */
+        const uint8_t *pp = payload; uint32_t pl = plen; int fin = (flags & TCP_FIN) != 0;
         if (seq_lt(seq, c->rcv_nxt)) {
             uint32_t skip = c->rcv_nxt - seq;
-            if (skip > (uint32_t)pl) { fin = 0; pl = 0; }
-            else { pp += skip; pl = (uint16_t)(pl - skip); }
+            if (skip > pl) { fin = 0; pl = 0; }
+            else { pp += skip; pl -= skip; }
             seq = c->rcv_nxt;
+            if (!pl) stat_dup++;
         }
-        if (seq == c->rcv_nxt) {
-            uint16_t n = rx_store(c, pp, pl);
-            c->rcv_nxt += n;
-            if (c->ooo_len) {
-                if (n >= c->ooo_off) {
-                    uint32_t end = (uint32_t)c->ooo_off + c->ooo_len;
-                    if (end > n) { uint16_t extra = (uint16_t)(end - n); c->rx_count = (uint16_t)(c->rx_count + extra); c->rcv_nxt += extra; }
-                    c->ooo_off = c->ooo_len = 0;
-                    n = pl;                                    /* lo guardado fuera de orden ya esta; el FIN solo cuenta si no sobra nada */
-                    fin = 0;                                   /* con datos posteriores el FIN no puede ser este: se espera su retransmision */
-                } else { c->ooo_off = (uint16_t)(c->ooo_off - n); fin = 0; }
-            }
-            if (n == pl && fin) {
+        uint32_t win = rx_window(c);
+        if (seq == c->rcv_nxt && (pl || fin)) {
+            uint32_t n = pl > win ? win : pl;
+            if (n) { rx_put(c, 0, pp, n); __sync_fetch_and_add(&c->rx_count, n); c->rcv_nxt += n; }
+            int tenia = c->ooo_n != 0;
+            uint32_t extra = tenia ? ooo_merge(c) : 0;
+            if (n == pl && fin && !extra) {
                 c->rcv_nxt += 1; c->peer_fin = 1;
                 if (c->state == TCP_ESTABLISHED) c->state = TCP_CLOSE_WAIT;
                 else if (c->state == TCP_FIN_WAIT_1) c->state = TCP_CLOSING;
                 else if (c->state == TCP_FIN_WAIT_2) c->state = TCP_CLOSED;
             }
+            /* ACK retrasado: cada dos segmentos o al acabar la tanda; ahora si se lleno un hueco, con FIN, o si no cabia todo */
+            if (!tenia && !fin && n == pl && n) { c->ack_pend++; ya = c->ack_pend >= 2; }
         } else if (pl > 0) {
-            uint32_t rel = seq - c->rcv_nxt, win = rx_window(c);
-            if (rel < win) {
-                uint32_t len = pl; if (len > win - rel) len = win - rel;
-                int ok = 1;
-                if (c->ooo_len) {
-                    uint32_t o0 = c->ooo_off, o1 = o0 + c->ooo_len;
-                    if (rel > o1 || rel + len < o0) ok = 0;                         /* hueco con el rango ya guardado: se descarta (solo un rango) */
-                    else { uint32_t n0 = rel < o0 ? rel : o0, n1 = rel + len > o1 ? rel + len : o1; c->ooo_off = (uint16_t)n0; c->ooo_len = (uint16_t)(n1 - n0); }
-                } else { c->ooo_off = (uint16_t)rel; c->ooo_len = (uint16_t)len; }
-                if (ok) for (uint32_t i = 0; i < len; ++i) c->rx[(uint16_t)((c->rx_head + c->rx_count + rel + i) % TCP_RX_BUFFER)] = pp[i];
-            }
+            uint32_t rel = seq - c->rcv_nxt;
+            stat_ooo++;
+            if (rel < win) { uint32_t len = pl; if (len > win - rel) len = win - rel; rx_put(c, rel, pp, len); ooo_add(c, seq, seq + len); }
         }
     }
-    conn_emit(c, TCP_ACK, c->snd_nxt, 0, 0, 0);
+    if (ya) conn_emit(c, TCP_ACK, c->snd_nxt, 0, 0, 0);
 }
 
 /* PARCHE 142: conexion NO bloqueante (la usan los procesos de ring 3 por syscall: el navegador aislado no se congela mientras conecta).
@@ -369,6 +463,7 @@ int tcp_connect_start(const uint8_t *dst_ip, uint16_t dst_port)
     if (h < 0) return -1;
     struct tcp_conn *c = &conns[h];
     memset(c, 0, sizeof(*c));
+    conn_bufs(c);                                                      /* SOMA_446 */
     c->used = 1; memcpy(c->remote_ip, dst_ip, 4); c->remote_port = dst_port;
     c->local_port = next_port++;
     if (next_port >= 65000) next_port = 49152;
@@ -407,6 +502,7 @@ int tcp_connect(const uint8_t *dst_ip, uint16_t dst_port, uint32_t timeout_ms)
 
     struct tcp_conn *c = &conns[h];
     memset(c, 0, sizeof(*c));
+    conn_bufs(c);                                                      /* SOMA_446 */
     c->used = 1; memcpy(c->remote_ip, dst_ip, 4); c->remote_port = dst_port;
     c->local_port = next_port++;
     if (next_port >= 65000) next_port = 49152;
@@ -437,7 +533,7 @@ int tcp_connect(const uint8_t *dst_ip, uint16_t dst_port, uint32_t timeout_ms)
 /* PARCHE 134: envio con ventana. Antes cada segmento esperaba su ACK (parada y espera: ~1 segmento por RTT, ignorando la ventana del par).
  * Ahora se mantienen en vuelo hasta min(ventana del par, ventana de congestion, TCP_SEND_CAP) bytes; ante un tiempo agotado se retransmite desde el
  * primer byte sin confirmar (retroceder N) y la ventana de congestion vuelve a un segmento. Con ventana cero se envia un sondeo de 1 byte cada RTO. */
-#define TCP_SEND_CAP   (16u * 1024u)
+#define TCP_SEND_CAP   (256u * 1024u)                              /* SOMA_446: 16 -> 256 KiB en vuelo */
 static uint32_t tcp_flight_limit(const struct tcp_conn *c)
 {
     uint32_t w = c->snd_wnd, cw = c->cwnd ? c->cwnd : 2u * c->mss;
@@ -468,8 +564,19 @@ int tcp_send(int h, const void *data, uint32_t len)
         if (acked >= len) return (int)len;
         if (c->snd_una != last_una) {            /* hubo progreso: arranque lento y se reinicia el temporizador */
             uint32_t d = c->snd_una - last_una;
-            if (d < 0x10000000u) { c->cwnd += d; if (c->cwnd > TCP_SEND_CAP) c->cwnd = TCP_SEND_CAP; }
+            /* SOMA_446: por encima del umbral, crecimiento lineal (un segmento por ventana: RFC 5681) */
+            if (d < 0x10000000u) { if (c->cwnd < c->ssthresh) c->cwnd += d; else c->cwnd += (uint32_t)((uint64_t)c->mss * c->mss / (c->cwnd ? c->cwnd : 1)) + 1u; if (c->cwnd > TCP_SEND_CAP) c->cwnd = TCP_SEND_CAP; }
             last_una = c->snd_una; retries = 0; t_prog = arch_cycle_counter();
+            if (c->in_rec) {                                     /* NewReno: un ACK parcial reenvia el siguiente hueco; el completo acaba */
+                if (seq_le(c->recover, c->snd_una)) { c->in_rec = 0; c->cwnd = c->ssthresh; }
+                else if (seq_lt(c->snd_una, base + sent)) { uint32_t o = c->snd_una - base, k = sent - o; if (k > c->mss) k = c->mss; conn_emit(c, TCP_PSH | TCP_ACK, c->snd_una, 0, p + o, (uint16_t)k); stat_fastrx++; }
+            }
+        }
+        if (c->dupacks >= 3 && !c->in_rec && seq_lt(c->snd_una, base + sent) && !seq_lt(c->snd_una, base)) {   /* SOMA_446: reenvio rapido */
+            uint32_t fl = sent - (c->snd_una - base), o = c->snd_una - base, k = fl > c->mss ? c->mss : fl;
+            c->ssthresh = fl / 2 > 2u * c->mss ? fl / 2 : 2u * c->mss; c->cwnd = c->ssthresh + 3u * c->mss;
+            c->in_rec = 1; c->recover = base + sent; c->dupacks = 0;
+            conn_emit(c, TCP_PSH | TCP_ACK, c->snd_una, 0, p + o, (uint16_t)k); stat_fastrx++;
         }
         uint32_t lim = tcp_flight_limit(c);
         while (sent < len && sent - acked < lim) {
@@ -484,7 +591,8 @@ int tcp_send(int h, const void *data, uint32_t len)
         }
         if (arch_cycle_counter() - t_prog >= rto) {
             if (++retries > TCP_MAX_RETRIES) return -1;
-            c->cwnd = c->mss;                                  /* perdida: vuelta al arranque lento */
+            { uint32_t fl = sent - acked; c->ssthresh = fl / 2 > 2u * c->mss ? fl / 2 : 2u * c->mss; }   /* SOMA_446 */
+            c->cwnd = c->mss; c->in_rec = 0;                   /* perdida: vuelta al arranque lento */
             if (sent - acked == 0 || c->snd_wnd == 0) {         /* ventana cero: sondeo de 1 byte (no cuenta como enviado) */
                 uint32_t seq = base + acked;
                 if (seq_lt(c->snd_nxt, seq + 1)) c->snd_nxt = seq + 1;
@@ -508,13 +616,19 @@ int tcp_recv(int h, void *buf, uint16_t max, uint32_t timeout_ms)
 
     for (;;) {
         if (c->rx_count > 0) {
-            uint16_t free_before = rx_window(c);
-            uint16_t n = c->rx_count < max ? c->rx_count : max;
-            for (uint16_t i = 0; i < n; ++i) out[i] = c->rx[(uint16_t)((c->rx_head + i) % TCP_RX_BUFFER)];
-            c->rx_head = (uint16_t)((c->rx_head + n) % TCP_RX_BUFFER);
-            c->rx_count = (uint16_t)(c->rx_count - n);
-            if (free_before < TCP_MSS_MAX && conn_alive(c)) conn_emit(c, TCP_ACK, c->snd_nxt, 0, 0, 0);
-            return n;
+            uint32_t cnt = c->rx_count, n = cnt < max ? cnt : max, m = c->rx_cap - 1u, a = c->rx_cap - c->rx_head;
+            if (a > n) a = n;
+            memcpy(out, c->rxb + c->rx_head, a);                        /* SOMA_446: de golpe (antes, byte a byte con %) */
+            if (n > a) memcpy(out + a, c->rxb, n - a);
+            c->rx_head = (c->rx_head + n) & m;
+            __sync_fetch_and_sub(&c->rx_count, n);
+            /* la ventana que se abre se anuncia si crecio mucho desde la ultima vez (o estaba casi cerrada) */
+            uint32_t w = rx_window(c) >> c->rcv_ws, tope = 65535u << c->rcv_ws;
+            if (w > 65535u) w = 65535u;
+            w <<= c->rcv_ws;                                            /* lo que se puede anunciar de verdad (el campo es de 16 bits) */
+            uint32_t paso = (tope < c->rx_cap ? tope : c->rx_cap) / 4u;
+            if (conn_alive(c) && w > c->last_adv && (c->last_adv < 2u * TCP_MSS_MAX || w - c->last_adv >= paso)) conn_emit(c, TCP_ACK, c->snd_nxt, 0, 0, 0);
+            return (int)n;
         }
         if (c->reset) return TCP_ERR;
         if (c->peer_fin || c->state == TCP_CLOSED) return TCP_EOF;
@@ -638,6 +752,17 @@ void tcp_reap_tick(void)
     tcp_reap();
 }
 
+/* SOMA_446: lo de la recepcion rapida (para "red"), desde el arranque: segmentos fuera de orden, repetidos, reenvios rapidos, y de las
+ * conexiones abiertas, cuantas llevaban escala de ventana (ventana de 1 MiB) y SACK */
+void tcp_get_stats2(uint32_t *ooo, uint32_t *dup, uint32_t *fastrx, uint32_t *conns_n, uint32_t *ws, uint32_t *sack)
+{
+    if (ooo) *ooo = stat_ooo;
+    if (dup) *dup = stat_dup;
+    if (fastrx) *fastrx = stat_fastrx;
+    if (conns_n) *conns_n = stat_conns;
+    if (ws) *ws = stat_ws;
+    if (sack) *sack = stat_sack;
+}
 void tcp_get_stats(uint32_t *reaped, uint32_t *syn_dropped, int *halfopen, int *in_use)
 {
     int h = 0, u = 0;

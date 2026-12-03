@@ -122,6 +122,10 @@ void fb_tr_exclude(int32_t x, int32_t y, int32_t w, int32_t h);                /
 uint32_t *fb_rect_save(int32_t x, int32_t y, int32_t w, int32_t h);
 void fb_rect_blend_saved(uint32_t *saved, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t alpha);
 void fb_cursor_show(int32_t x, int32_t y);
+/* SOMA_452_BORDE_VIVO: destello que gira por el borde de una ventana (i = 0..5), pintado solo en pantalla al volcar. fase16: donde va
+ * la cabeza (0..65535 = una vuelta); ex: rectangulos (x, y, w, h) de las ventanas de delante, donde no se pinta. */
+void fb_halo(int i, int on, int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, uint32_t rgb, uint32_t fase16, const int32_t (*ex)[4], int nex);
+int  fb_halo_activos(void);
 void fb_cursor_hide(void);
 
 #include "gui_font.h"

@@ -536,8 +536,8 @@ static void gui_live_file_hook_body(const char *name, const char *data, uint32_t
 
     if (live_has(data, "#SOMA-LAYOUT") || live_has(name, "_layout.txt") ||
         live_has(name, "layout.txt") || live_has(name, ".tex") || live_has(data, "\\documentclass")) {   /* PARCHE 084: LaTeX */
-        her_open_app(APP_LAYOUT, cw, ch);
-        layout_set_source(data, len);
+        doc_gui_maquetado_fuente(data, len, 0);                   /* SOMA_457_MAQUETA: en el Procesador de textos */
+        her_open_app(APP_DOCUMENTO, cw, ch);
         gui_live_paint();
         g_live_busy = 0;
         return;

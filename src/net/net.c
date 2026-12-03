@@ -326,7 +326,7 @@ int net_init(void)
 int net_poll(void)
 {
     uint16_t len = 0;
-    if (!virtio_net_poll(rx_frame, sizeof(rx_frame), &len)) return 0;
+    if (!virtio_net_poll(rx_frame, sizeof(rx_frame), &len)) { tcp_flush_acks(); return 0; }   /* SOMA_446_RED_RAPIDA: fin de la tanda: los ACK pendientes */
     net_rx_depth++;
     rng_add_event(((uint64_t)len << 48) ^ rx_frame[len ? len - 1 : 0]);   /* SOMA_192: el instante de llegada de cada trama alimenta el generador aleatorio */
     handle_frame(rx_frame, len);
@@ -337,7 +337,9 @@ int net_poll(void)
 void net_wait_step(void)
 {
     net_lock();
-    int got = net_poll();
+    int got = 0;
+    while (got < 64 && net_poll()) got++;     /* SOMA_446_RED_RAPIDA: una tanda (antes una sola trama por llamada) */
+    if (got == 64) tcp_flush_acks();
     net_unlock();
     tcp_reap_tick();                         /* PARCHE 133 */
     if (net_rx_depth == 0) {

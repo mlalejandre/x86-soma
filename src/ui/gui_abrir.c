@@ -151,8 +151,9 @@ const char *gui_app_title(int app)
     case APP_FILE_MANAGER: return "Archivos"; case APP_IMAGE_VIEWER: return "Imagenes"; case APP_NOTEPAD: return "Bloc de notas";
     case APP_AGENT_MEMORY: return "Memoria de agentes"; case APP_LAYOUT: return "Maquetador"; case APP_AGENTS: return "Agentes";
     case APP_PAINT: return "Paint"; case APP_CODER_APP: return "Coder"; case APP_MEDIA: return "Media"; case APP_SETTINGS: return "Ajustes";
-    case APP_PDF: return "Lector PDF"; case APP_SYSMON: return "Monitor del sistema"; case APP_DISCOS: return "Discos"; case APP_NOTICIAS: return "Noticias"; case APP_WIKI: return "Wikipedia"; case APP_RED: return "Red local"; case APP_CONTACTOS: return "Contactos"; case APP_HOJA: return "Hoja de c\303\241lculo"; case APP_DOCUMENTO: return "Procesador de textos"; case APP_SSH: return "SSH"; case APP_VPN: return "VPN"; case APP_MEGADRIVE: return "Consolas"; case APP_CALCULADORA: return "Calculadora"; case APP_AGENDA: return "Calendario"; case APP_CORREO: return "Correo"; case APP_RECORDER: return "Grabadora"; case APP_CAMERA: return "Camara"; case APP_CAPTURE: return "Captura"; case APP_YOUTUBE: return "YouTube"; case APP_SOMA_APP: return "Programa SOMA"; case APP_DESKTOP: return "Escritorio";
+    case APP_PDF: return "Lector PDF"; case APP_SYSMON: return "Monitor del sistema"; case APP_DISCOS: return "Discos"; case APP_NOTICIAS: return "Noticias"; case APP_WIKI: return "Wikipedia"; case APP_PARTITURA: return "Partituras"; case APP_RED: return "Red local"; case APP_CONTACTOS: return "Contactos"; case APP_HOJA: return "Hoja de c\303\241lculo"; case APP_DOCUMENTO: return "Procesador de textos"; case APP_SSH: return "SSH"; case APP_VPN: return "VPN"; case APP_MEGADRIVE: return "Consolas"; case APP_CALCULADORA: return "Calculadora"; case APP_AGENDA: return "Calendario"; case APP_CORREO: return "Correo"; case APP_RECORDER: return "Grabadora"; case APP_CAMERA: return "Camara"; case APP_CAPTURE: return "Captura"; case APP_YOUTUBE: return "YouTube"; case APP_SOMA_APP: return "Programa SOMA"; case APP_DESKTOP: return "Escritorio";
     case APP_MINERO: return "El Minero";   /* SOMA_415_MINERO */
+    case APP_COMPRESOR: return "Compresor";   /* SOMA_460_COMPRESOR */
     default: return "Aplicacion";
     }
 }
@@ -259,6 +260,7 @@ static void gui_open_calculadora__impl(void)   /* SOMA_373_MATEMATICO */
     g_pending_app = APP_DESKTOP;
 }
 void gui_open_calculadora(const char *expr) { int tok = gui_enter(); calc_app_init(); gui_open_calculadora__impl(); if (expr && expr[0]) calc_app_pon(expr, 1); gui_leave(tok); }
+void gui_open_problema(const char *enun) { int tok = gui_enter(); calc_app_init(); gui_open_calculadora__impl(); calc_app_problema(enun); gui_leave(tok); }   /* SOMA_464_PROBLEMAS */
 static void gui_open_minero__impl(void)   /* SOMA_415_MINERO */
 {
     if (gui_win_open(APP_MINERO)) return;
@@ -293,6 +295,26 @@ void gui_open_ssh(const char *equipo)
     if (equipo && equipo[0]) ssh_app_conecta(equipo);
     gui_leave(tok);
 }
+static void gui_open_partitura__impl(void)   /* SOMA_451_PARTITURAS */
+{
+    if (gui_win_open(APP_PARTITURA)) return;
+    ensure_window_geom();
+    g_pending_app = APP_PARTITURA;
+    cmd_vsoma("", 0, 0);
+    g_pending_app = APP_DESKTOP;
+}
+void gui_open_partitura(const char *ruta) { int tok = gui_enter(); partitura_gui_init(); gui_open_partitura__impl(); if (ruta && ruta[0]) partitura_gui_abre(ruta); gui_leave(tok); }
+static void gui_open_compresor__impl(void)   /* SOMA_460_COMPRESOR */
+{
+    if (gui_win_open(APP_COMPRESOR)) return;
+    ensure_window_geom();
+    g_pending_app = APP_COMPRESOR;
+    cmd_vsoma("", 0, 0);
+    g_pending_app = APP_DESKTOP;
+}
+void gui_open_compresor(const char *ruta) { int tok = gui_enter(); arc_gui_init(); gui_open_compresor__impl(); if (ruta && ruta[0]) arc_gui_abre(ruta); gui_leave(tok); }
+void gui_compresor_extrae(const char *ruta, const char *dest) { int tok = gui_enter(); arc_gui_init(); gui_open_compresor__impl(); arc_gui_extrae(ruta, dest); gui_leave(tok); }
+void gui_compresor_comprime(const char *const *fuentes, int n, const char *salida, int directo) { int tok = gui_enter(); arc_gui_init(); gui_open_compresor__impl(); arc_gui_comprime(fuentes, n, salida, directo); gui_leave(tok); }
 static char g_wiki_tit[200];
 static void gui_open_wiki__impl(void)   /* SOMA_438_WIKIPEDIA */
 {
@@ -430,12 +452,13 @@ void gui_open_camera(void)   /* SOMA_178_T480S: orden "camara" */
     gui_leave(tok);
 }
 
+/* SOMA_457_MAQUETA: el Maquetador vive dentro del Procesador de textos: abrirlo es abrir el Procesador en la vista de maquetacion */
 static void gui_open_layout__impl(void)
 {
-    if (gui_win_open(APP_LAYOUT)) return;
+    doc_gui_maquetado(0);
+    if (gui_win_open(APP_DOCUMENTO)) { gui_live_paint(); return; }
     ensure_window_geom();
-    layout_init();
-    g_pending_app = APP_LAYOUT;                         /* PARCHE 084: abre de verdad la ventana al arrancar la GUI */
+    g_pending_app = APP_DOCUMENTO;
     cmd_vsoma("", 0, 0);
     g_pending_app = APP_DESKTOP;
 }
@@ -448,11 +471,10 @@ void gui_open_layout(void)   /* PARCHE 091: el hilo del agente pide turno de pan
 
 static void gui_open_layout_file__impl(const char *path)
 {
-    if (gui_win_open(APP_LAYOUT)) { layout_open_file(path); gui_live_paint(); return; }
+    doc_gui_maquetado(path);
+    if (gui_win_open(APP_DOCUMENTO)) { gui_live_paint(); return; }
     ensure_window_geom();
-    layout_init();
-    layout_open_file(path);
-    g_pending_app = APP_LAYOUT;
+    g_pending_app = APP_DOCUMENTO;
     cmd_vsoma("", 0, 0);
     g_pending_app = APP_DESKTOP;
 }

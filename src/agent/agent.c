@@ -2058,6 +2058,20 @@ static void agent_run_core(const char *agent_name, const char *mission)
             return;
         }
     }
+    /* SOMA_463_PARTITURA_IA: "crea una melodia allegro en do mayor, 3/4, doce compases": la IA la escribe (en ABC), se comprueba y
+     * queda en Partituras (guardada en Audio y abierta, lista para oirla) */
+    if (str_eq_ci(requested_agent, "soma") && delegation_depth == 0 && *mission && ar_partitura(mission)) {
+        extern int partitura_ia_orbe(const char *m, char *o, uint32_t c);
+        const char *av = "La compongo con la IA y te la dejo escrita en Partituras.";
+        agent_aviso(LCM_AV_PARTITURA, mission);
+        kprint("\n\033[1;36m[PARTITURA] "); kprint(av); kprint("\033[0m\n");
+        gui_fase("escribir"); gui_aviso(av);
+        agent_last_response[0] = '\0';
+        int r = partitura_ia_orbe(mission, agent_last_response, sizeof agent_last_response);
+        mayordomo_store_reply(agent_last_response, 1);
+        agent_aviso_fin(r == 0);
+        return;
+    }
     /* SOMA_369_OFICINA: "escribe una carta ... en Word", "hazme una hoja de calculo con ...", "corrige el documento": el Procesador de textos
      * y la Hoja de calculo (el modelo redacta o da la tabla; queda guardado en Documentos y abierto en su ventana) */
     if (str_eq_ci(requested_agent, "soma") && delegation_depth == 0 && *mission) {

@@ -17,6 +17,12 @@ void smp_parallel(smp_fn fn, void *arg);
 /* Igual pero con n trozos concretos (n <= smp_cpus()); devuelve los trozos usados. */
 int  smp_parallel_n(smp_fn fn, void *arg, int n);
 int  smp_busy(void);                     /* SOMA_221_RESCATE: 1 = hay un reparto en curso (x86_64) */
+/* SOMA_449_CONSOLAS: un nucleo secundario para un trabajo largo que corre mientras el 0 sigue (las consolas). reserve: el nucleo
+ * (>0) o -1 si no hay; start lo lanza sin esperar (si c no es el reservado, lo ejecuta aqui mismo); done = 1 si termino. */
+int  smp_kjob_reserve(void);
+void smp_kjob_start(int c, smp_fn fn, void *arg);
+int  smp_kjob_done(int c);
+void smp_kjob_release(int c);
 /* Informacion para 'cpus' */
 struct smp_core_info { int online; uint32_t mpidr; uint64_t jobs; uint64_t busy_ticks; };
 int  smp_core_info(int i, struct smp_core_info *o);

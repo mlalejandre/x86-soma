@@ -74,6 +74,7 @@ int main(int argc, char **argv)
     CK(strstr(t, "momento") || strstr(t, "Enseguida"), "directa: pide un momento: %s", t);
     CK(aviso(LCM_AV_PROGRAMA, "hazme un juego de la serpiente en C", "C", 0) && limpio(t) && strstr(t, " en C ") && (strstr(t, "planifico") || strstr(t, "plan")) && (strstr(t, "pruebo") || strstr(t, "pruebas")), "programa: %s", t);
     CK(strstr(t, "paciencia") || strstr(t, "momento") || strstr(t, "aviso") || strstr(t, "cuento") || strstr(t, "rato") || strstr(t, "tiempo"), "programa: paciencia: %s", t);
+    CK(aviso(LCM_AV_PARTITURA, "componme un vals para piano", 0, 0) && limpio(t) && (strstr(t, "pentagrama") || strstr(t, "Partituras")) && strstr(t, "comp"), "partitura: %s", t);   /* SOMA_463_PARTITURA_IA */
     CK(aviso(LCM_AV_PROGRAMA, "corrige el programa reloj.py", "Python", 1) && limpio(t) && strstr(t, " en Python") && (strstr(t, "cambi") || strstr(t, "arreglo")), "editar programa: %s", t);
     CK(aviso(LCM_AV_DOCUMENTO, "hazme un informe sobre el reciclaje", 0, 0) && limpio(t) && strstr(t, "redact") && strstr(t, "maquet") && strstr(t, "export"), "documento: %s", t);
     CK(aviso(LCM_AV_AGENTE, "busca las noticias de hoy sobre la ESA", 0, 0) && limpio(t) && strstr(t, "internet"), "con herramientas, en la web: %s", t);

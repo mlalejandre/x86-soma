@@ -119,7 +119,7 @@ static int huf_lee(struct zctx *z, const uint8_t *p, uint32_t n)
     } else {                                                      /* pesos comprimidos con FSE (dos estados) */
         usado = 1 + h;
         if ((uint32_t)usado > n || !h) return -1;
-        static struct fse_t t;
+        struct fse_t t;                                           /* SOMA_461_FORMATOS: en la pila (antes static: dos hilos del nucleo lo compartian) */
         int k = fse_lee_desc(p + 1, (uint32_t)h, &t, 255, 6);
         if (k < 0 || k >= h) return -1;
         struct bbits b; if (bb_ini(&b, p + 1 + k, (uint32_t)(h - k))) return -1;
@@ -327,4 +327,70 @@ int64_t zstd_descomprime(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t c
         if (chk) i += 4;
     }
     return (int64_t)z->o;
+}
+
+/* ---------------------------------------------------------------- SOMA_461_FORMATOS: por bloques, con historia */
+struct zest_int {
+    uint32_t rep[3];
+    int hay_ll, hay_of, hay_ml, hay_huf, huf_log;
+    struct fse_t ll, of, ml;
+    struct huf_e huf[1 << 11];
+};
+_Static_assert(sizeof(struct zest_int) <= ZSTD_EST_DATOS, "zstd_est se queda corto");
+_Static_assert(sizeof(struct zctx) <= ZSTD_TRABAJO, "ZSTD_TRABAJO se queda corto");
+void zstd_est_ini(struct zstd_est *e)
+{
+    uint8_t *z = (uint8_t *)e; for (uint32_t i = 0; i < sizeof *e; i++) z[i] = 0;
+    e->magic = ZSTD_EST_MAGIC;
+    struct zest_int *s = (struct zest_int *)(void *)e->d;
+    s->rep[0] = 1; s->rep[1] = 4; s->rep[2] = 8;
+}
+static int fse_sana(const struct fse_t *t)
+{
+    if (t->al < 0 || t->al > MAXAL) return -1;
+    uint32_t tam = 1u << t->al;
+    for (uint32_t i = 0; i < tam; i++) { uint32_t b = t->e[i].bits; if ((int)b > t->al || t->e[i].base + (1u << b) > tam) return -1; }
+    return 0;
+}
+int zstd_bloques(struct zstd_est *e, uint8_t *buf, uint32_t hist, uint32_t cap, const uint8_t *in, uint32_t n, uint32_t *usados, uint32_t *hechos,
+                 void *trabajo, uint32_t trabajo_tam)
+{
+    *usados = 0; *hechos = 0;
+    if (e->magic != ZSTD_EST_MAGIC || hist > cap || !trabajo || trabajo_tam < sizeof(struct zctx)) return ZSTD_E_DATOS;
+    struct zest_int *s = (struct zest_int *)(void *)e->d;
+    struct zctx *z = (struct zctx *)trabajo;
+    if (s->hay_ll && fse_sana(&s->ll)) return ZSTD_E_DATOS;
+    if (s->hay_of && fse_sana(&s->of)) return ZSTD_E_DATOS;
+    if (s->hay_ml && fse_sana(&s->ml)) return ZSTD_E_DATOS;
+    if (s->hay_huf) { if (s->huf_log < 1 || s->huf_log > 11) return ZSTD_E_DATOS; for (int i = 0; i < (1 << s->huf_log); i++) if (s->huf[i].bits > s->huf_log) return ZSTD_E_DATOS; }
+    z->in = in; z->n = n; z->out = buf; z->cap = cap; z->o = hist;
+    z->ll = s->ll; z->of = s->of; z->ml = s->ml; z->hay_ll = s->hay_ll; z->hay_of = s->hay_of; z->hay_ml = s->hay_ml;
+    for (int i = 0; i < (1 << 11); i++) z->huf[i] = s->huf[i];
+    z->huf_log = s->huf_log; z->hay_huf = s->hay_huf;
+    z->rep[0] = s->rep[0]; z->rep[1] = s->rep[1]; z->rep[2] = s->rep[2];
+    uint32_t i = 0; int r = 0;
+    while (!e->fin) {
+        if (n - i < 3) break;
+        uint32_t bh = in[i] | ((uint32_t)in[i + 1] << 8) | ((uint32_t)in[i + 2] << 16);
+        int ult = bh & 1, tipo = (bh >> 1) & 3; uint32_t tam = bh >> 3;
+        if (tipo == 3) { r = ZSTD_E_DATOS; break; }
+        uint32_t datos = tipo == 1 ? 1u : tam, sale = tipo == 2 ? (128u << 10) : tam;
+        if (tipo == 2 && tam > (128u << 10)) { r = ZSTD_E_DATOS; break; }
+        if (tipo != 2 && tam > (128u << 10)) { r = ZSTD_E_DATOS; break; }
+        if (n - i - 3 < datos) break;                                   /* falta entrada */
+        if (cap - z->o < sale) break;                                   /* falta sitio */
+        const uint8_t *p = in + i + 3;
+        if (tipo == 0) { for (uint32_t q = 0; q < tam; q++) buf[z->o++] = p[q]; }
+        else if (tipo == 1) { for (uint32_t q = 0; q < tam; q++) buf[z->o++] = p[0]; }
+        else if (bloque(z, p, tam)) { r = ZSTD_E_DATOS; break; }
+        i += 3 + datos;
+        if (ult) e->fin = 1;
+    }
+    s->ll = z->ll; s->of = z->of; s->ml = z->ml; s->hay_ll = z->hay_ll; s->hay_of = z->hay_of; s->hay_ml = z->hay_ml;
+    for (int k = 0; k < (1 << 11); k++) s->huf[k] = z->huf[k];
+    s->huf_log = z->huf_log; s->hay_huf = z->hay_huf;
+    s->rep[0] = z->rep[0]; s->rep[1] = z->rep[1]; s->rep[2] = z->rep[2];
+    *usados = i; *hechos = z->o - hist;
+    if (r) return r;
+    return e->fin ? 1 : 0;
 }

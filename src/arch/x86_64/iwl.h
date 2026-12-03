@@ -2,6 +2,7 @@
 #define SOMA_IWL_H
 /* SOMA_175A_T480S: WiFi Intel 8265. Ver iwl.c. */
 #include <stdint.h>
+#include "wifi_ht.h"   /* SOMA_447_WIFI_HT */
 struct iwl_info {
     int ok, alive, rfkill, fail_section;
     const char *stage, *why;
@@ -17,7 +18,8 @@ struct iwl_info {
 };
 /* SOMA_175B2: red encontrada. SOMA_175C: sec es SEC_* de wpa.h (wpa_sec_name); datos para asociarse. */
 #define IWL_MAX_BSS 64
-struct iwl_bss { uint8_t bssid[6]; char ssid[33]; uint8_t chan; int8_t rssi; uint8_t sec, group, nrates, nxrates; uint16_t capab, bi; uint8_t rates[8], xrates[8]; };
+struct iwl_bss { uint8_t bssid[6]; char ssid[33]; uint8_t chan; int8_t rssi; uint8_t sec, group, nrates, nxrates; uint16_t capab, bi; uint8_t rates[8], xrates[8];
+                 struct wifi_ap_ht ht; };   /* SOMA_447_WIFI_HT: lo que anuncia de 802.11n/ac */
 /* SOMA_175C: estado de la conexion para Ajustes y el terminal */
 struct iwl_wifi_status {
     int present, ready, enabled, state, scanning, connecting, nbss, rssi, rate_mbps;

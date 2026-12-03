@@ -26,6 +26,13 @@ void gui_open_calculadora(const char *expr);
 static void (*abre_calculadora)(const char *expr) = gui_open_calculadora;
 #endif
 void matematico_pon_abre_calculadora(void (*f)(const char *expr)) { abre_calculadora = f; }
+#ifdef WEB_HOST_TEST
+static int (*resuelve_problema)(const char *m, char *o, uint32_t c) = 0;
+#else
+int problema_orbe(const char *m, char *o, uint32_t c);
+static int (*resuelve_problema)(const char *m, char *o, uint32_t c) = problema_orbe;   /* SOMA_464_PROBLEMAS */
+#endif
+void matematico_pon_problemas(int (*f)(const char *mision, char *out, uint32_t cap)) { resuelve_problema = f; }
 
 /* ---------------------------------------------------------------- texto */
 static uint32_t slen(const char *s) { uint32_t n = 0; while (s && s[n]) n++; return n; }
@@ -117,7 +124,14 @@ static const char *const VERBOS[] = { "calcula", "calcular", "calculame", "calcu
 static const char *const PREGUNTAS[] = { "que distancia", "que velocidad", "que tiempo", "cuanto tiempo", "que area", "que superficie", "cuanto mide",
     "cuanto miden", "cuanto pesa", "que porcentaje", "en total", "precio final", "cuanto pago", "cuanto me queda", "cuanto queda", "cuanto falta",
     "cuanto tarda", "cuanto tardan", "recorre", "a que hora se cruzan", "cuantos dias", "que fraccion", "que probabilidad", "que capital",
-    "cuanto gana", "cuanto ahorra", "cuanto cuesta en total", "cuanto le toca", "cuanto corresponde", "que interes", "que cuota", 0 };
+    "cuanto gana", "cuanto ahorra", "cuanto cuesta en total", "cuanto le toca", "cuanto corresponde", "que interes", "que cuota",
+    "que altura", "altura maxima", "que alcance", "que fuerza", "que energia", "que intensidad", "que potencia", "que trabajo", "que aceleracion",
+    "con que velocidad", "que masa", "que presion", 0 };   /* SOMA_464_PROBLEMAS: las de fisica */
+/* SOMA_464_PROBLEMAS: los enunciados de fisica suelen traer un solo numero ("se deja caer desde 20 m: cuanto tarda?") */
+static const char *const FISICA[] = { "se deja caer", "se lanza", "desde una altura", "caida libre", "plano inclinado", "rozamiento", "m/s", "km/h",
+    "newton", "julios", "vatios", "ohmios", "resistencia de", "intensidad", "energia cinetica", "energia potencial", "movimiento rectilineo",
+    "movimiento uniforme", "proyectil", "masa de", "gravedad", "aceleracion", "fuerza de", "una fuerza", "un muelle", "pendulo", "frecuencia de",
+    "periodo de", "longitud de onda", "presion de", "densidad", "temperatura de", "calor especifico", "carga electrica", "campo electrico", 0 };
 static int de_lista(const char *s, const char *const *l) { for (int i = 0; l[i]; i++) if (tiene(s, l[i])) return 1; return 0; }
 static int palabra_ok(const char *w)
 {
@@ -181,6 +195,8 @@ int matematico_should_handle(const char *mision)
         if (fuerte && !explica && (nnum || expr || verbo)) r = 1;
         else if (verbo && expr) r = 1;
         else if (nnum >= 2 && (verbo || de_lista(s, PREGUNTAS))) r = 1;
+        else if (nnum >= 1 && de_lista(s, FISICA) && (verbo || de_lista(s, PREGUNTAS) || tiene(s, "?"))) r = 1;          /* SOMA_464_PROBLEMAS */
+        else if (nnum >= 1 && verbo && tiene(s, "problema")) r = 1;
         else if (nnum >= 1 && (tiene(s, "cuanto es") || tiene(s, "cuanto son") || tiene(s, "cuanto da") || tiene(s, "cuanto vale") || tiene(s, "cuanto sale"))) r = 1;
     }
     kfree(s);
@@ -569,6 +585,9 @@ int matematico_run(const char *mision, char *out, uint32_t cap)
     out[0] = 0;
     /* 1) calculo directo, sin modelo */
     if (matematico_directo(mision, out, cap)) return 1;
+    /* SOMA_464_PROBLEMAS: un problema con enunciado, por fases y a la vista en la Calculadora */
+    if (resuelve_problema && resuelve_problema(mision, out, cap) == 1) return 1;
+    out[0] = 0;
     struct trabajo *w = (struct trabajo *)kmalloc(sizeof *w);
     if (!w) { cpy(out, "No hay memoria para el matematico.", cap); return 0; }
     uint8_t *z = (uint8_t *)w; for (uint32_t i = 0; i < sizeof *w; i++) z[i] = 0;

@@ -19,6 +19,7 @@
 #include "ia_prepara.h"     /* SOMA_412_IA_SSH: Preparar por SSH */
 #include "thread.h"
 #include "mouse.h"          /* SOMA_225_AJUSTES: velocidad del puntero */
+#include "gui.h"            /* SOMA_448_ICONOS: tamano de los iconos del escritorio */
 #include "sysicon.h"         /* SOMA_225_AJUSTES: pagina Iconos */
 #include "hwmon.h"           /* SOMA_226_SISTEMA: pagina Sistema */
 #include "audio_sys.h"        /* SOMA_250_TTS: pagina Sonido */
@@ -904,13 +905,15 @@ static void render_fuentes(const struct sl *L)
 #define PAGE_PANTALLA 4
 #define PAGE_ICONOS   5
 /* SOMA_232_GEOMETRIA: cada pagina calcula su geometria UNA vez; el dibujo y el clic usan la misma */
-struct pant_lay { int y1, h1, seg1_y, y2, h2, seg2_y, reset_y; };
+struct pant_lay { int y1, h1, seg1_y, y2, h2, seg2_y, y3, h3, seg3_y, reset_y; };
 static void pant_lay(const struct sl *L, struct pant_lay *P)
 {
     P->y1 = L->y + 84; P->h1 = 150; P->seg1_y = P->y1 + 62;              /* resolucion */
     P->y2 = P->y1 + P->h1 + 12; P->h2 = 130; P->seg2_y = P->y2 + 62;    /* velocidad del puntero */
-    P->reset_y = P->y2 + P->h2 + 14;
+    P->y3 = P->y2 + P->h2 + 12; P->h3 = 106; P->seg3_y = P->y3 + 62;    /* SOMA_448_ICONOS: tamano de los iconos del escritorio */
+    P->reset_y = P->y3 + P->h3 + 14;
 }
+static const char *const ICON_SZ_NAME[5] = { "Muy peque\303\261os", "Peque\303\261os", "Normales", "Grandes", "Muy grandes" };
 static void render_pantalla(const struct sl *L)
 {
     char b[140];
@@ -938,14 +941,20 @@ static void render_pantalla(const struct sl *L)
     seg(L->cx + 20, P.seg2_y, L->seg_w, 6, si, SPEED_NAME);
     b[0] = 0; s_num(b, sizeof b, g_speed); s_cat(b, " % de la velocidad normal", sizeof b);
     tx(L->cx + 20, y2 + 98, 24, b, 12, KC_DIM, 0);
+    card(L->cx, P.y3, L->cw, P.h3);                                      /* SOMA_448_ICONOS */
+    tx(L->cx + 20, P.y3 + 14, 22, "Iconos del escritorio", 14, KC_TXT, 1);
+    fb_set_clip(L->cx + 20, P.y3 + 34, L->cw - 40, 18);
+    tx(L->cx + 20, P.y3 + 34, 18, "Su tama\303\261o. Tambi\303\251n con Ctrl + rueda del rat\303\263n sobre el escritorio.", 11, KC_DIM, 0);
+    fb_reset_clip();
+    seg(L->cx + 20, P.seg3_y, L->seg_w, 5, gui_icon_size(), ICON_SZ_NAME);
     render_reset(L, P.reset_y);
 }
 static int click_pantalla(const struct sl *L, int32_t mx, int32_t my)
 {
     struct pant_lay P; pant_lay(L, &P);
     if (mx >= L->reset_x && mx < L->reset_x + 130 && my >= P.reset_y && my < P.reset_y + 32) {
-        g_res = 0; g_speed = mouse_set_speed(100); res_apply(); save();
-        g_msg[0] = 0; s_cat(g_msg, "Resolucion nativa y velocidad normal", sizeof g_msg); return 1;
+        g_res = 0; g_speed = mouse_set_speed(100); res_apply(); save(); gui_icon_size_set(2);
+        g_msg[0] = 0; s_cat(g_msg, "Resolucion nativa, velocidad normal e iconos normales", sizeof g_msg); return 1;
     }
     if (mx < L->cx + 20 || mx >= L->cx + 20 + L->seg_w) return 0;
     if (my >= P.seg1_y && my < P.seg1_y + 32) {
@@ -954,6 +963,7 @@ static int click_pantalla(const struct sl *L, int32_t mx, int32_t my)
         return 1;
     }
     if (my >= P.seg2_y && my < P.seg2_y + 32) { g_speed = mouse_set_speed(SPEEDS[seg_index(L, mx, 6)]); save(); return 1; }
+    if (my >= P.seg3_y && my < P.seg3_y + 32) { gui_icon_size_set(seg_index(L, mx, 5)); return 1; }   /* SOMA_448_ICONOS */
     return 0;
 }
 static const char *const SI_NAMES[SI_COUNT] = { "", "Grabar", "Detener", "Reproducir", "Pausa", "Microfono", "Mic. apagado", "Camara",

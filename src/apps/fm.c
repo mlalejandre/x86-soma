@@ -21,6 +21,7 @@
 #include "sysinfo.h"
 #include "idt.h"
 #include "shell.h"
+#include "arc.h"            /* SOMA_460_COMPRESOR */
 #include "bigfs_glue.h"
 #include "media.h"
 #include "gui.h"
@@ -64,7 +65,8 @@ static const struct { const char *e; uint8_t c; } ext_tab[] = {
     {"soma", FC_PRG}, {"elf", FC_PRG}, {"exe", FC_PRG}, {"app", FC_PRG},
     {"html", FC_WEB}, {"htm", FC_WEB}, {"css", FC_WEB}, {"js", FC_WEB},
     {"zip", FC_ZIP}, {"tar", FC_ZIP}, {"gz", FC_ZIP}, {"tgz", FC_ZIP}, {"7z", FC_ZIP}, {"rar", FC_ZIP},
-    {"xz", FC_ZIP}, {"bz2", FC_ZIP}
+    {"xz", FC_ZIP}, {"bz2", FC_ZIP},
+    {"zst", FC_ZIP}, {"lzma", FC_ZIP}, {"txz", FC_ZIP}, {"tbz", FC_ZIP}, {"tbz2", FC_ZIP}, {"tzst", FC_ZIP}, {"tlz", FC_ZIP}   /* SOMA_461_FORMATOS */
 };
 
 /* ---- tipos ---- */
@@ -128,6 +130,7 @@ struct fm_inst {
     int g_vis_cols;
     struct fm_hist fm_histv[16]; int fm_hn, fm_hpos;
     struct fm_crumb crumbs[24]; int ncr, cr_first;
+    uint32_t visto_cambio;     /* SOMA_460_COMPRESOR: el ultimo aviso de cambio atendido */
 };
 #define FM_INST_MAX 8
 static void fm_inst_defaults(struct fm_inst *p)
@@ -1307,10 +1310,19 @@ static int fm_item_at(const struct fl *L, int32_t mx, int32_t my) {
 }
 
 /* ---- menu contextual ---- */
-enum { FMI_OPEN = 1, FMI_CUT, FMI_COPY, FMI_PASTE, FMI_REN, FMI_DEL, FMI_NFOL, FMI_NFIL, FMI_ORG, FMI_REF, FMI_VIEW, FMI_PATH, FMI_CODE, FMI_NOTE };
+enum { FMI_OPEN = 1, FMI_CUT, FMI_COPY, FMI_PASTE, FMI_REN, FMI_DEL, FMI_NFOL, FMI_NFIL, FMI_ORG, FMI_REF, FMI_VIEW, FMI_PATH, FMI_CODE, FMI_NOTE,
+       FMI_ARC_AQUI, FMI_ARC_CARPETA, FMI_ARC_ZIP, FMI_ARC_DLG };   /* SOMA_460_COMPRESOR */
 struct fm_mi { const char *label; const char *key; int id; };
 static const struct fm_mi fm_menu_item[] = {
     { "Abrir", "Intro", FMI_OPEN }, { 0, 0, 0 },
+    { "Cortar", "Ctrl+X", FMI_CUT }, { "Copiar", "Ctrl+C", FMI_COPY }, { "Pegar", "Ctrl+V", FMI_PASTE }, { 0, 0, 0 },
+    { "Renombrar", "E", FMI_REN }, { "Eliminar", "Supr", FMI_DEL }, { 0, 0, 0 },
+    { "Copiar ruta", 0, FMI_PATH }, { "Comprimir en ZIP", 0, FMI_ARC_ZIP }, { "Comprimir...", 0, FMI_ARC_DLG }, { 0, 0, 0 },
+    { "Nueva carpeta", "F", FMI_NFOL }, { "Nuevo archivo", "N", FMI_NFIL },
+};
+/* SOMA_460_COMPRESOR: los comprimidos se abren con el Compresor y se extraen desde aqui */
+static const struct fm_mi fm_menu_arc[] = {
+    { "Abrir con el Compresor", "Intro", FMI_OPEN }, { "Extraer aqu\303\255", 0, FMI_ARC_AQUI }, { "Extraer en una carpeta", 0, FMI_ARC_CARPETA }, { 0, 0, 0 },
     { "Cortar", "Ctrl+X", FMI_CUT }, { "Copiar", "Ctrl+C", FMI_COPY }, { "Pegar", "Ctrl+V", FMI_PASTE }, { 0, 0, 0 },
     { "Renombrar", "E", FMI_REN }, { "Eliminar", "Supr", FMI_DEL }, { 0, 0, 0 },
     { "Copiar ruta", 0, FMI_PATH }, { 0, 0, 0 },
@@ -1336,6 +1348,7 @@ static const struct fm_mi fm_menu_bg[] = {
 #define FM_CTX_SH 9
 static const struct fm_mi *fm_menu(int *n) {
     if (fm_ctx_kind == 0 && fm_es_prog(fm_sel_item())) { *n = (int)(sizeof(fm_menu_prog) / sizeof(fm_menu_prog[0])); return fm_menu_prog; }   /* SOMA_436_EJECUTAR */
+    if (fm_ctx_kind == 0 && fm_sel_item() && !fm_sel_item()->is_dir && arc_es_comprimido(fm_sel_item()->name)) { *n = (int)(sizeof(fm_menu_arc) / sizeof(fm_menu_arc[0])); return fm_menu_arc; }   /* SOMA_460_COMPRESOR */
     if (fm_ctx_kind == 0) { *n = (int)(sizeof(fm_menu_item) / sizeof(fm_menu_item[0])); return fm_menu_item; }
     *n = (int)(sizeof(fm_menu_bg) / sizeof(fm_menu_bg[0])); return fm_menu_bg;
 }
@@ -1350,6 +1363,7 @@ static int fm_menu_enabled(int id) {
     case FMI_CUT: case FMI_COPY: case FMI_REN: case FMI_DEL: return it && it->store != ST_VIRT;
     case FMI_PASTE: return fm_real() && clip_kind && clip_kind() != 0;
     case FMI_NFOL: case FMI_NFIL: case FMI_ORG: return fm_real();
+    case FMI_ARC_AQUI: case FMI_ARC_CARPETA: case FMI_ARC_ZIP: case FMI_ARC_DLG: return it && it->store == ST_RAM;   /* SOMA_460_COMPRESOR */
     default: return 1;
     }
 }
@@ -1595,8 +1609,15 @@ static int fm_undo_x(const struct fl *L) { return L->x + L->w - 10 - 92; }
 /* ====================================================================
  * RENDERIZADO
  * ==================================================================== */
+/* SOMA_460_COMPRESOR: otra aplicacion (el Compresor) ha creado archivos: las ventanas que ven esa carpeta (o todas) se releen */
+static volatile uint32_t fm_cambio_n; static char fm_cambio_dir[FM_PATH];
+void fm_avisa_cambio(const char *carpeta) { str_copy(fm_cambio_dir, carpeta ? carpeta : "", sizeof(fm_cambio_dir)); fm_cambio_n++; }
 void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int show_cursor) {
     fm_gt_budget = 1;
+    if (FMI->visto_cambio != fm_cambio_n) {
+        FMI->visto_cambio = fm_cambio_n;
+        if (fm_view == FV_RAM && (!fm_cambio_dir[0] || str_eq(current_folder, fm_cambio_dir))) fm_refresh();
+    }
     (void)show_cursor;
     struct fl L; fl_make(&L, win_x, win_y, win_w, win_h);
     fm_hist_sync();
@@ -1837,6 +1858,9 @@ extern void gui_open_imgview(const char *path) __attribute__((weak));
  * en el editor de codigo o en el Bloc de notas sin ejecutarlos. */
 int coder_app_run_path(const char *path);
 void gui_open_coder_file(const char *path);
+void gui_open_compresor(const char *ruta);                                              /* SOMA_460_COMPRESOR */
+void gui_compresor_extrae(const char *ruta, const char *dest);
+void gui_compresor_comprime(const char *const *fuentes, int n, const char *salida, int directo);
 static int fm_es_prog(const struct fm_item *it)
 {
     return it && !it->is_dir && it->store != ST_VIRT && (fm_has_ext(it->name, "py") || fm_has_ext(it->name, "c") || fm_has_ext(it->name, "js"));
@@ -1859,12 +1883,41 @@ static int fm_ejecuta(struct fm_item *it)
     else if (r < 0) fm_say("No se puede ejecutar ahora: el Terminal tiene una orden en marcha");
     return FM_ACT_EXT;
 }
+/* SOMA_460_COMPRESOR: Extraer aqui / en una carpeta / Comprimir: el trabajo lo hace la ventana del Compresor (con su progreso) */
+static int fm_compresor(struct fm_item *it, int id)
+{
+    if (it->store != ST_RAM) { fm_say("El Compresor trabaja con Mi unidad, los USB y los archivos del sistema"); return 0; }
+    if (id == FMI_ARC_AQUI || id == FMI_ARC_CARPETA) {
+        char d[FM_PATH]; d[0] = '\0';
+        if (id == FMI_ARC_AQUI) {
+            str_copy(d, it->full_path, sizeof(d));
+            uint32_t n = str_len(d); while (n && d[n - 1] != '/') n--;
+            if (n > 1) d[n - 1] = '\0'; else d[0] = '\0';
+            if (!d[0] || !arc_puede_escribir(d)) { fm_say("Aqui no se puede escribir: usa Extraer en una carpeta (se crea en Mi unidad)"); return 0; }
+        } else d[0] = '\0';                                      /* la decide el Compresor: <nombre> al lado (o en Mi unidad) */
+        gui_compresor_extrae(it->full_path, d[0] ? d : 0);
+        return FM_ACT_EXT;
+    }
+    const char *f[1] = { it->full_path };
+    if (id == FMI_ARC_DLG) { gui_compresor_comprime(f, 1, 0, 0); return FM_ACT_EXT; }
+    char s[FM_PATH + 8], t[FM_PATH + 8];
+    str_copy(t, it->full_path, sizeof(t));
+    { uint32_t n = str_len(t); while (n > 1 && t[n - 1] == '/') t[--n] = '\0'; }
+    if (!arc_puede_escribir(t)) { str_copy(t, "/usuario/", sizeof(t)); ap(t, sizeof(t), it->name); }
+    ap(t, sizeof(t), ".zip");
+    arc_libre(t, s, sizeof(s));
+    gui_compresor_comprime(f, 1, s, 1);
+    return FM_ACT_EXT;
+}
 static int fm_open_item(struct fm_item *it, char *out_path, uint32_t max_out) {
     if (fm_es_prog(it)) return fm_ejecuta(it);                       /* SOMA_436_EJECUTAR */
     if (it->is_dir) {
         if (it->store == ST_VIRT) fm_goto(FV_CAT, 0, it->cat);
         else fm_goto(it->store == ST_BIG ? FV_BIG : FV_RAM, it->full_path, 0);
         return 0;
+    }
+    if (fm_has_ext(it->name, "spt") || fm_has_ext(it->name, "mid") || fm_has_ext(it->name, "midi") || fm_has_ext(it->name, "musicxml") || fm_has_ext(it->name, "abc")) {   /* SOMA_451_PARTITURAS: partituras y MIDI (SOMA_463: y ABC) */
+        extern void gui_open_partitura(const char *ruta); gui_open_partitura(it->full_path); return FM_ACT_EXT;
     }
     {   /* SOMA_372_MEGADRIVE: ROM de Mega Drive (.md .gen .smd; .bin solo con la cabecera SEGA) */
         int rom = 0;                                            /* .md tambien es Markdown: manda la cabecera */
@@ -1912,9 +1965,10 @@ static int fm_open_item(struct fm_item *it, char *out_path, uint32_t max_out) {
         } else fm_say("Solo se pueden ejecutar desde aqui los .soma y los ELF de BIGFS");
         return 0;
     }
-    case FC_ZIP:
-        fm_say("Archivo comprimido: no hay descompresor en SOMA todavia");
-        return 0;
+    case FC_ZIP:                                                    /* SOMA_460_COMPRESOR: con el Compresor */
+        if (it->store != ST_RAM) { fm_say("El Compresor abre los comprimidos de Mi unidad, de los USB y del sistema"); return 0; }
+        gui_open_compresor(it->full_path);
+        return FM_ACT_EXT;
     default:
         break;
     }
@@ -2170,6 +2224,7 @@ static int fm_menu_exec(int id, char *out_path, uint32_t max_out) {
     switch (id) {
     case FMI_OPEN: if (it) return fm_open_item(it, out_path, max_out); break;
     case FMI_CODE: case FMI_NOTE: if (it) return fm_abre_con(it, id == FMI_CODE); break;   /* SOMA_436_EJECUTAR */
+    case FMI_ARC_AQUI: case FMI_ARC_CARPETA: case FMI_ARC_ZIP: case FMI_ARC_DLG: if (it) return fm_compresor(it, id); break;   /* SOMA_460_COMPRESOR */
     case FMI_CUT: fm_clip_op(1); break;
     case FMI_COPY: fm_clip_op(0); break;
     case FMI_PASTE: fm_clip_op(2); break;

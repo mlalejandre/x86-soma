@@ -15,6 +15,7 @@ import sys
 import random
 import tempfile
 import zlib
+import lzma
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -43,10 +44,11 @@ def load_packer(src_dir: Path, hdd: Path):
     return ns
 
 
-def pack(src_dir: Path):
+def pack(src_dir: Path, arch=None):
     hdd = src_dir.parent / "hdd.img"
     hdd.write_bytes(b"\0" * DISK)
     ns = load_packer(src_dir, hdd)
+    ns["PACK_ARCH"] = arch                                          # SOMA_451_PARTITURAS: la de la imagen (None = todas)
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         ns["pack_sources"]()
@@ -58,6 +60,32 @@ def read_image(hdd: Path, ns):
     d = hdd.read_bytes()
     base = ns["SRCFS_LBA"] * SECTOR
     idx = d[base:base + ns["SRCFS_INDEX_SECTORS"] * SECTOR]
+    if idx[:8] == b"SRCFSv03":                  # SOMA_453_SRCFS_LZMA: bloques LZMA
+        count, nb, tl, ts = struct.unpack_from("<IIII", idx, 8)
+        tabla = d[tl * SECTOR:(tl + ts) * SECTOR]
+        bloques = []
+        for b in range(nb):
+            pos, cs, os_, met, crc = struct.unpack_from("<IIIII", tabla, b * 32)
+            raw = d[pos:pos + cs]
+            if met & 255 == 2:
+                pr = met >> 8
+                f = [{"id": lzma.FILTER_LZMA1, "lc": pr % 9, "lp": pr // 9 % 5, "pb": pr // 45, "dict_size": 1 << 26}]
+                data = lzma.LZMADecompressor(format=lzma.FORMAT_RAW, filters=f).decompress(raw, max_length=os_)
+            elif met & 255 == 1:
+                data = zlib.decompress(raw)
+            else:
+                data = raw
+            if zlib.crc32(data[:os_]) != crc:
+                return None                     # el kernel tambien lo rechaza
+            bloques.append((pos, cs, data[:os_]))
+        out = {}
+        for i in range(1, min(count, ns["SRCFS_INDEX_SECTORS"] * SECTOR // 64 - 1) + 1):
+            e = idx[i * 64:(i + 1) * 64]
+            name = e[:48].split(b"\0")[0].decode()
+            b, size, off, flags = struct.unpack_from("<IIII", e, 48)
+            pos, cs, data = bloques[b]
+            out[name] = (pos // SECTOR, cs + pos % SECTOR, data[off:off + size])   # (lba del bloque, bytes desde ese sector, contenido)
+        return out
     if idx[:8] not in (b"SRCFSv01", b"SRCFSv02"):
         return None
     v2 = idx[:8] == b"SRCFSv02"
@@ -95,7 +123,8 @@ def test_muchos_archivos():
         bad = [n for n, (_, _, data) in (img or {}).items() if data != files[n]]
         check(not bad, f"contenido distinto en {bad[:3]}")
         first = min(l for l, _, _ in img.values())
-        check(first == ns["SRCFS_LBA"] + ns["SRCFS_INDEX_SECTORS"], "los datos empiezan justo tras el indice")
+        tsec = struct.unpack_from("<I", hdd.read_bytes(), ns["SRCFS_LBA"] * SECTOR + 20)[0]   # SOMA_453_SRCFS_LZMA: tras el indice va la tabla de bloques
+        check(first == ns["SRCFS_LBA"] + ns["SRCFS_INDEX_SECTORS"] + tsec, "los datos empiezan justo tras el indice y la tabla de bloques")
 
 
 def test_tope_de_entradas():
@@ -138,25 +167,57 @@ def test_nunca_fuera_de_la_region():
 
 
 def test_compresion():
-    """PARCHE 140: lo compresible se guarda comprimido (y se recupera igual); lo incompresible, tal cual."""
+    """PARCHE 140 / SOMA_453_SRCFS_LZMA: lo compresible se guarda comprimido (y se recupera igual); un bloque incompresible, tal cual."""
     with tempfile.TemporaryDirectory() as td:
         r = random.Random(7)
         files = {"a/texto.c": b"int x = 1; /* comentario */\n" * 4000, "a/ruido.h": r.randbytes(5000), "a/vacio.c": b""}
         ns, hdd, log = pack(tree(Path(td), files))
         img = read_image(hdd, ns)
         check(img is not None and all(img[n][2] == files[n] for n in files), "contenido identico tras comprimir")
-        check(img["a/texto.c"][1] < len(files["a/texto.c"]) // 10, f"el texto se comprime ({img['a/texto.c'][1]} bytes)")
-        check(img["a/ruido.h"][1] == 5000, "lo incompresible se guarda sin comprimir")
-        check(hdd.read_bytes()[ns["SRCFS_LBA"] * SECTOR:][:8] == b"SRCFSv02", "formato v02")
+        check(img["a/texto.c"][1] < 5000 + len(files["a/texto.c"]) // 10, f"el texto se comprime (su bloque: {img['a/texto.c'][1]} bytes)")
+        check(hdd.read_bytes()[ns["SRCFS_LBA"] * SECTOR:][:8] == b"SRCFSv03", "formato v03 (bloques LZMA)")
+    with tempfile.TemporaryDirectory() as td:
+        r = random.Random(8)
+        files = {"a/ruido.h": r.randbytes(5000)}
+        ns, hdd, log = pack(tree(Path(td), files))
+        img = read_image(hdd, ns)
+        check(img["a/ruido.h"][2] == files["a/ruido.h"] and img["a/ruido.h"][1] == 5000, "un bloque incompresible se guarda tal cual")
+
+
+def test_bloques():
+    """SOMA_453_SRCFS_LZMA: los archivos van en bloques de ~512 KiB por orden de ruta; uno mayor, solo en el suyo."""
+    with tempfile.TemporaryDirectory() as td:
+        r = random.Random(9)
+        files = {f"b/f{i:03d}.c": (b"/* archivo %d */ int f%d(void) { return %d; }\n" % (i, i, i)) * (200 + r.randrange(4000)) for i in range(60)}
+        files["fonts/grande.h"] = b"0x12, 0x34, 0x56,\n" * 70000
+        ns, hdd, log = pack(tree(Path(td), files))
+        img = read_image(hdd, ns)
+        check(all(img[n][2] == files[n] for n in files), "todo se recupera igual")
+        d = hdd.read_bytes(); base = ns["SRCFS_LBA"] * SECTOR
+        nb = struct.unpack_from("<I", d, base + 12)[0]
+        total = sum(len(v) for v in files.values())
+        check(nb >= total // (512 * 1024) and nb <= total // (512 * 1024) + 3, f"bloques de ~512 KiB ({nb} para {total // 1024} KiB)")
+        grande = [n for n in img if img[n][:2] == img["fonts/grande.h"][:2]]
+        check(grande == ["fonts/grande.h"], "el archivo grande va solo en su bloque")
+        check("LZMA" in log, "lo dice")
 
 
 def test_fuentes_reales():
+    # SOMA_451_PARTITURAS: como ejecutar.py (PARCHE 047), la imagen de cada arquitectura lleva solo su arch/; con las dos juntas
+    # (una imagen que no se hace nunca) ya no cabia todo
+    for arch in ("x86_64", "aarch64"):
+        fuentes_reales_arch(arch)
+
+
+def fuentes_reales_arch(arch):
     src = ROOT / "src"
     if not src.is_dir():
         return
-    ns, hdd, log = pack(src)
+    ns, hdd, log = pack(src, arch)
     img = read_image(hdd, ns)
-    reales = [p for p in src.rglob("*") if p.is_file() and p.suffix.lower() in {".c", ".h", ".s"}]
+    reales = [p for p in src.rglob("*") if p.is_file() and p.suffix.lower() in {".c", ".h", ".s"}
+              and not (len(p.relative_to(src).parts) >= 2 and p.relative_to(src).parts[0] == "arch" and p.relative_to(src).parts[1] != arch)]
+    print(f"  srcfs ({arch}):")
     # PARCHE 138: la region SRCFS (~4 MiB, pegada a BIGFS) ya estaba llena: lo que garantiza el empaquetador es que TODO EL CODIGO cabe y que solo
     # ceden las tablas de datos de SRCFS_LOW_PRIORITY (fuentes tipograficas, iconos, imagenes de prueba). Antes se toleraban "5 omitidos" sin mirar cuales.
     bajos = ns["SRCFS_LOW_PRIORITY"]
@@ -171,10 +232,9 @@ def test_fuentes_reales():
     en_img = {n.split("/")[0] for n in img if "/" in n}
     check(en_src <= en_img, f"todas las carpetas de codigo de src/ estan en la imagen (faltan {sorted(en_src - en_img)})")
     cap = ns["SRCFS_DATA_SECTORS"] * SECTOR
-    usado = sum(-(-c // SECTOR) * SECTOR for (_, c, _) in img.values())
-    print(f"  srcfs: {usado // 1024} KiB usados de {cap // 1024} KiB (comprimido)")
-    seguidos = sum(c for (_, c, _) in img.values())                     # SOMA_426_SRCFS: lo que de verdad ocupan, uno tras otro
-    print(f"  srcfs: seguidos, sin huecos: {seguidos // 1024} KiB de {cap // 1024} KiB ({(cap - seguidos) // 1024} KiB libres)")
+    seguidos = sum(c for (_, c) in {(l, c) for (l, c, _) in img.values()})   # SOMA_453_SRCFS_LZMA: cada bloque una vez
+    print(f"  srcfs: {seguidos // 1024} KiB de {cap // 1024} KiB en bloques LZMA ({(cap - seguidos) // 1024} KiB libres)")
+    check(cap - seguidos >= 512 * 1024, f"SOMA_453_SRCFS_LZMA: queda sitio de sobra (al menos 512 KiB; quedan {(cap - seguidos) // 1024})")
     check(len(img) == len(reales), f"PARCHE 140: con compresion caben TODAS las fuentes, tablas incluidas ({len(img)} de {len(reales)})")
     bad = [n for n, (_, _, data) in img.items() if data != (src / n).read_bytes()]
     check(not bad, f"contenido distinto en {bad[:3]}")
@@ -182,7 +242,7 @@ def test_fuentes_reales():
 
 def emit(img_path: Path, manifest: Path):
     src = ROOT / "src"
-    ns, hdd, log = pack(src)
+    ns, hdd, log = pack(src, "x86_64")                              # SOMA_453_SRCFS_LZMA: como la imagen de x86_64 de ejecutar.py
     img_path.parent.mkdir(parents=True, exist_ok=True)
     img_path.write_bytes(hdd.read_bytes())
     img = read_image(hdd, ns)
@@ -195,7 +255,7 @@ def main():
         emit(Path(sys.argv[2]), Path(sys.argv[3]))
         return 0
     for t in (test_muchos_archivos, test_tope_de_entradas, test_tablas_de_datos_se_omiten_primero,
-              test_nunca_fuera_de_la_region, test_compresion, test_fuentes_reales):
+              test_nunca_fuera_de_la_region, test_compresion, test_bloques, test_fuentes_reales):
         t()
     print(f"[srcfs-pack] {checks} comprobaciones, {fails} fallos")
     return 1 if fails else 0

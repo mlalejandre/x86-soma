@@ -377,6 +377,112 @@ SRCFS_LOW_PRIORITY = ("fonts/", "icons/", "cursors/", "arch/x86_64/sbx_testimg.h
 # y la region volvia a estar llena). El byte donde empieza cada uno dentro de su primer sector va en los bits 8..16 de flags: srcfs.c
 # lo sabe leer, y un indice sin esos bits se lee como antes.
 SRCFS_JUNTO = True
+# SOMA_453_SRCFS_LZMA: SRCFS v03. Comprimido archivo a archivo (zlib) ya no cabia todo en los 4 MiB (pegados a BIGFS: no pueden
+# crecer). Las fuentes van ahora juntas, por orden de ruta (las de una carpeta se parecen), en bloques de ~512 KiB comprimidos con
+# LZMA (el de xz; lzma es de la biblioteca estandar de Python): ~22 % menos que zlib archivo a archivo. El kernel descomprime un
+# bloque (unos 6 ms) en el servicio aislado zdec y guarda los dos ultimos. Un archivo mayor que un bloque va solo en el suyo.
+# Tabla de bloques: 32 bytes cada uno, con el CRC-32 de lo descomprimido (LZMA no lleva suma propia: asi un sector roto se nota).
+SRCFS_BLOQUES = True
+SRCFS_BLOQUE = 512 * 1024
+
+
+def _comprime_bloque(raw: bytes):
+    """(metodo, props, guardado): 2 = LZMA crudo (lc=3, lp=0, pb=0: texto), 1 = zlib si no hay lzma, 0 = tal cual si no gana."""
+    try:
+        import lzma
+        dic = 4096
+        while dic < len(raw) and dic < (64 << 20):
+            dic <<= 1
+        f = [{"id": lzma.FILTER_LZMA1, "preset": 9 | lzma.PRESET_EXTREME, "dict_size": dic, "lc": 3, "lp": 0, "pb": 0}]
+        z, met, props = lzma.compress(raw, format=lzma.FORMAT_RAW, filters=f), 2, 3
+    except ImportError:
+        import zlib
+        z, met, props = zlib.compress(raw, 9), 1, 0
+    if len(z) >= len(raw):
+        return 0, 0, raw
+    return met, props, z
+
+
+def _pack_bloques(files) -> None:
+    import struct
+    import os
+    import zlib
+    datos_max = SRCFS_DATA_SECTORS * SECTOR
+    datos = {f: f.read_bytes() for f in files}
+
+    def agrupa(fs):
+        bloques, cur, n = [], [], 0
+        for f in fs:
+            d = len(datos[f])
+            if d >= SRCFS_BLOQUE:                          # uno grande (la tabla de la fuente vectorial): en su propio bloque
+                if cur:
+                    bloques.append(cur)
+                bloques.append([f]); cur, n = [], 0
+                continue
+            if cur and n + d > SRCFS_BLOQUE:
+                bloques.append(cur); cur, n = [], 0
+            cur.append(f); n += d
+        if cur:
+            bloques.append(cur)
+        return bloques
+
+    cache = {}
+
+    def comprime(bl):
+        clave = tuple(bl)
+        if clave not in cache:
+            cache[clave] = _comprime_bloque(b"".join(datos[f] for f in bl))
+        return cache[clave]
+
+    def comprime_todos(bls):                           # liblzma suelta el GIL: un hilo por bloque (en un Mac de 8 nucleos, <1 s)
+        from concurrent.futures import ThreadPoolExecutor
+        nuevos = [b for b in bls if tuple(b) not in cache]
+        with ThreadPoolExecutor(max_workers=max(1, min(16, os.cpu_count() or 1))) as ex:
+            for b, r in zip(nuevos, ex.map(lambda b: _comprime_bloque(b"".join(datos[f] for f in b)), nuevos)):
+                cache[tuple(b)] = r
+
+    while True:
+        bloques = agrupa(files)
+        comprime_todos(bloques)
+        tsec = -(-len(bloques) * 32 // SECTOR)
+        need = tsec * SECTOR + sum(len(comprime(b)[2]) for b in bloques)
+        if need <= datos_max and len(bloques) <= 256:
+            break
+        bajos = sorted((f for f in files if f.relative_to(SRC_DIR).as_posix().startswith(SRCFS_LOW_PRIORITY)), key=lambda f: -len(datos[f]))
+        f = bajos[0] if bajos else files[-1]               # primero las tablas de datos, las mas grandes antes; nunca fuera de la region
+        files.remove(f)
+        print(f"[SRCFS] sin espacio para todo: se omite {f.relative_to(SRC_DIR).as_posix()}")
+    base_lba = SRCFS_LBA + SRCFS_INDEX_SECTORS
+    tabla = bytearray(tsec * SECTOR)
+    cuerpo = bytearray()
+    index = bytearray(SRCFS_INDEX_SECTORS * SECTOR)
+    index[0:8] = b"SRCFSv03"
+    index[8:24] = struct.pack("<IIII", len(files), len(bloques), base_lba, tsec)
+    i, total_orig = 0, 0
+    for nb, bl in enumerate(bloques):
+        met, props, z = comprime(bl)
+        pos = (base_lba + tsec) * SECTOR + len(cuerpo)
+        osize = sum(len(datos[f]) for f in bl)
+        tabla[nb * 32:nb * 32 + 32] = struct.pack("<IIIII12x", pos, len(z), osize, met | props << 8, zlib.crc32(b"".join(datos[f] for f in bl)))
+        cuerpo += z
+        off = 0
+        for f in bl:
+            i += 1
+            name = str(f.relative_to(SRC_DIR)).replace("\\", "/").encode("utf-8")[:47]
+            e = i * SRCFS_ENTRY
+            index[e:e + len(name)] = name
+            index[e + 48:e + 64] = struct.pack("<IIII", nb, len(datos[f]), off, 4)
+            off += len(datos[f]); total_orig += len(datos[f])
+    cuerpo += b"\0" * (-len(cuerpo) % SECTOR)
+    fin = base_lba + tsec + len(cuerpo) // SECTOR
+    with open(HDD, "rb+") as fh:
+        fh.seek(SRCFS_LBA * SECTOR)
+        fh.write(index)
+        fh.seek(base_lba * SECTOR)
+        fh.write(tabla)
+        fh.write(cuerpo)
+    print(f"[SRCFS] {len(files)} fuentes en {len(bloques)} bloques LZMA, LBA {SRCFS_LBA}..{fin - 1} "
+          f"({total_orig // 1024} KiB -> {(tsec * SECTOR + len(cuerpo)) // 1024} KiB, {(SRCFS_LIMIT_LBA - fin) * SECTOR // 1024} KiB libres)")
 
 
 def _pack_junto(files, stored) -> None:
@@ -446,6 +552,8 @@ def pack_sources() -> None:
     if len(files) > max_entries:
         print(f"[SRCFS] AVISO: {len(files)} archivos; solo caben {max_entries}")
         files = files[:max_entries]
+    if SRCFS_BLOQUES:                                  # SOMA_453_SRCFS_LZMA: v03, en bloques LZMA
+        return _pack_bloques(files)
 
     stored = {}
     for p in files:
