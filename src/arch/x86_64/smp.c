@@ -415,7 +415,8 @@ static void smt_detecta(void)
 }
 static uint32_t fisico(int c) { return g_slot[c].apic_id >> g_smt_shift; }
 
-int smp_cpus(void) { return g_enabled ? g_ncpu : 1; }
+static volatile int g_kres = -1;   /* SOMA_449_CONSOLAS: nucleo reservado para un trabajo largo (smp_kjob_*); -1 = ninguno */
+int smp_cpus(void) { int r = __atomic_load_n(&g_kres, __ATOMIC_ACQUIRE); return g_enabled ? (r > 0 ? r : g_ncpu) : 1; }
 int smp_enabled(void) { return g_enabled; }
 void smp_set_enabled(int on) { g_enabled = on ? 1 : 0; }
 const char *smp_method(void) { return g_method; }
@@ -490,7 +491,7 @@ int smp_user_free(void)
 {
     if (!g_enabled) return 0;
     int n = 0;
-    for (int c = 1; c < g_ncpu; c++) if (g_slot[c].online && g_ujob[c].state == 0) n++;
+    for (int c = 1; c < g_ncpu; c++) if (g_slot[c].online && g_ujob[c].state == 0 && c != g_kres) n++;
     return n;
 }
 /* SOMA_361_HILOS_IA: como de bueno es el nucleo libre c para un hilo de calculo nuevo.
@@ -511,7 +512,7 @@ int smp_user_free_fisicos(void)
     if (!g_smt_shift) return smp_user_free();
     uint32_t vistos[SMP_MAX]; int nv = 0, n = 0;
     for (int c = 1; c < g_ncpu; c++) {
-        if (!g_slot[c].online || g_ujob[c].state != 0 || user_score(c) != 2) continue;
+        if (!g_slot[c].online || g_ujob[c].state != 0 || c == g_kres || user_score(c) != 2) continue;
         int rep = 0; for (int i = 0; i < nv; i++) if (vistos[i] == fisico(c)) rep = 1;
         if (rep) continue;
         vistos[nv++] = fisico(c); n++;
@@ -522,19 +523,20 @@ int smp_smt_shift(void) { return (int)g_smt_shift; }
 /* Lanza un hilo de usuario en un nucleo libre. Devuelve el nucleo (>0) o <0 (-11 = no hay nucleo libre, -12 sin memoria). */
 int smp_user_start(uint64_t cr3, uint64_t rip, uint64_t rsp, uint64_t arg, uint64_t exit_rip, uint32_t owner, uint64_t fs)
 {
-    if (!g_enabled || g_ncpu < 2 || __atomic_load_n(&g_busy, __ATOMIC_ACQUIRE)) return -11;
-    int c = -1, best = -1;                                       /* SOMA_361_HILOS_IA: el mejor nucleo libre, no el primero */
+    if (!g_enabled || g_ncpu < 2 || __atomic_exchange_n(&g_busy, 1, __ATOMIC_ACQUIRE)) return -11;   /* SOMA_449: el reparto, tomado (ni */
+    int c = -1, best = -1;                                       /* otro reparto ni una reserva a la vez); SOMA_361_HILOS_IA: el mejor nucleo libre */
     for (int k = 1; k < g_ncpu; k++) {
-        if (!g_slot[k].online || g_ujob[k].state != 0) continue;
+        if (!g_slot[k].online || g_ujob[k].state != 0 || k == g_kres) continue;
         int sc = user_score(k);
         if (sc > best) { best = sc; c = k; if (sc == 2) break; }
     }
-    if (c < 1) return -11;
+    if (c < 1) { __atomic_store_n(&g_busy, 0, __ATOMIC_RELEASE); return -11; }
     struct ujob *j = &g_ujob[c];
-    if (!j->trap_stack) { j->trap_stack = (uint8_t *)kmalloc(UJOB_TRAP); if (!j->trap_stack) return -12; }
+    if (!j->trap_stack) { j->trap_stack = (uint8_t *)kmalloc(UJOB_TRAP); if (!j->trap_stack) { __atomic_store_n(&g_busy, 0, __ATOMIC_RELEASE); return -12; } }
     j->cr3 = cr3; j->rip = rip; j->rsp = rsp; j->arg = arg; j->exit_rip = exit_rip; j->owner = owner;
     j->status = 0; j->in_user = 0; j->fault_vec = -1; j->fs = fs;
     j->state = 1;
+    __atomic_store_n(&g_busy, 0, __ATOMIC_RELEASE);
     __atomic_add_fetch(&g_user_cores, 1, __ATOMIC_SEQ_CST);
     struct slot *s = &g_slot[c];
     s->fn = smp_user_job; s->arg = j; s->idx = c; s->n = 1;
@@ -575,11 +577,11 @@ void smp_user_kill_owner(uint32_t owner)
 
 int smp_parallel_n(smp_fn fn, void *arg, int n)
 {
-    int cpus = smp_cpus();
     if (__atomic_load_n(&g_user_cores, __ATOMIC_ACQUIRE)) { fn(0, 1, arg); return 1; }   /* SOMA_244: nucleos ocupados por hilos de usuario */
+    if (n <= 1 || __atomic_exchange_n(&g_busy, 1, __ATOMIC_ACQUIRE)) { fn(0, 1, arg); return 1; }   /* sin anidar */
+    int cpus = smp_cpus();                                              /* SOMA_449: ya con el reparto tomado (el nucleo reservado no cuenta) */
     if (n > cpus) n = cpus;
-    if (n < 1) n = 1;
-    if (n == 1 || __atomic_exchange_n(&g_busy, 1, __ATOMIC_ACQUIRE)) { fn(0, 1, arg); return 1; }   /* sin anidar */
+    if (n < 2) { __atomic_store_n(&g_busy, 0, __ATOMIC_RELEASE); fn(0, 1, arg); return 1; }
     uint32_t seq[SMP_MAX];
     for (int c = 1; c < n; c++) {
         struct slot *s = &g_slot[c];
@@ -604,6 +606,44 @@ int smp_parallel_n(smp_fn fn, void *arg, int n)
 }
 void smp_parallel(smp_fn fn, void *arg) { (void)smp_parallel_n(fn, arg, SMP_MAX); }
 int smp_busy(void) { return __atomic_load_n(&g_busy, __ATOMIC_ACQUIRE) != 0; }   /* SOMA_221_RESCATE */
+
+/* ================================================================ SOMA_449_CONSOLAS: un nucleo para un trabajo largo
+ * Las consolas emulan cada cuadro en un nucleo secundario mientras el 0 sigue con el escritorio, la red y lo demas (antes todo
+ * iba en el 0 y el juego se ralentizaba en cuanto el escritorio o la red tenian trabajo). Se reserva el de indice mas alto que
+ * este en otro nucleo fisico que el 0 y sin hilos de usuario; smp_parallel deja de usarlo (y los de encima) mientras dure. Un
+ * trabajo, como en smp_parallel: solo calculo sobre su memoria (nada de kprint, kmalloc, red ni ficheros). */
+int smp_kjob_reserve(void)
+{
+    if (!g_enabled || g_ncpu < 3 || __atomic_load_n(&g_kres, __ATOMIC_ACQUIRE) > 0) return -1;
+    if (__atomic_exchange_n(&g_busy, 1, __ATOMIC_ACQUIRE)) return -1;  /* nada repartido ahora mismo */
+    int c = -1;
+    for (int k = g_ncpu - 1; k >= 2 && c < 0; k--)
+        if (g_slot[k].online && g_ujob[k].state == 0 && (!g_smt_shift || fisico(k) != fisico(0))) c = k;
+    if (c > 0) __atomic_store_n(&g_kres, c, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_busy, 0, __ATOMIC_RELEASE);
+    return c;
+}
+void smp_kjob_start(int c, smp_fn fn, void *arg)
+{
+    if (c < 1 || c != g_kres) { fn(0, 1, arg); return; }
+    struct slot *s = &g_slot[c];
+    s->fn = fn; s->arg = arg; s->idx = 0; s->n = 1;
+    uint32_t q = s->seq + 1;
+    __atomic_store_n(&s->seq, q, __ATOMIC_SEQ_CST);
+    __asm__ volatile ("mfence" ::: "memory");
+    if (__atomic_load_n(&s->sleeping, __ATOMIC_SEQ_CST)) apic_send_ipi(s->apic_id, WAKE_VECTOR);
+}
+int smp_kjob_done(int c)
+{
+    if (c < 1 || c != g_kres) return 1;
+    return __atomic_load_n(&g_slot[c].done, __ATOMIC_ACQUIRE) == __atomic_load_n(&g_slot[c].seq, __ATOMIC_ACQUIRE);
+}
+void smp_kjob_release(int c)
+{
+    if (c < 1 || c != g_kres) return;
+    while (!smp_kjob_done(c)) __asm__ volatile ("pause");
+    __atomic_store_n(&g_kres, -1, __ATOMIC_RELEASE);
+}
 
 int smp_core_info(int i, struct smp_core_info *o)
 {

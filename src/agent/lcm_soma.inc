@@ -29,7 +29,8 @@ static int  lcm_letra = -1;                         /* SOMA_259_ORBE: letra del 
 #define LCM_AV_PROGRAMA    3      /* el programador */
 #define LCM_AV_DOCUMENTO   4      /* el maquetador */
 #define LCM_AV_HERRAMIENTA 5      /* la respuesta directa pidio herramientas: se sigue con ellas */
-#define LCM_AV_N           6
+#define LCM_AV_PARTITURA   6      /* SOMA_463_PARTITURA_IA: componer en Partituras */
+#define LCM_AV_N           7
 static int  lcm_aviso = 1;                                                       /* Ajustes > LCM > Avisos */
 static uint32_t lcm_av_ms[LCM_AV_N], lcm_av_n[LCM_AV_N];                         /* media (ms) y cuantas, por tipo */
 /* SOMA_261_ARREGLO: definiciones debiles que no hacen nada; las de src/ui/gui_prompter.c mandan en el nucleo. Antes eran
@@ -992,6 +993,10 @@ static int lcm_aviso_texto(int tipo, const char *mission, const char *lenguaje, 
                                                "Lo hago con el modelo de IA en cuatro pasos: redactar el contenido, maquetarlo, revisarlo y exportarlo." };
             lcm_cat(o, cap, LCM_UNA(f1));
         }
+    } else if (tipo == LCM_AV_PARTITURA) {                                    /* SOMA_463_PARTITURA_IA */
+        static const char *const f1[] = { "Voy a componerla con el modelo de IA: la escribe en notaci\303\263n musical, compruebo que cada comp\303\241s cuadre (si no, se la devuelvo para que la corrija) y te la dejo escrita en el pentagrama.",
+                                           "La compongo con el modelo de IA en tres pasos: la escribe, compruebo los compases y te la dejo en Partituras, lista para o\303\255rla." };
+        lcm_cat(o, cap, LCM_UNA(f1));
     } else {                                                                    /* con herramientas */
         if (tipo == LCM_AV_HERRAMIENTA) { static const char *const f0[] = { "Para responderte bien necesito usar herramientas.", "El modelo necesita algo más que pensar: va a usar herramientas." }; lcm_cat(o, cap, LCM_UNA(f0)); lcm_cat(o, cap, " "); }
         else { static const char *const f0[] = { "Para esto necesito al modelo de IA y algunas herramientas.", "Esto lo hago con el modelo de IA y las herramientas del sistema." }; lcm_cat(o, cap, LCM_UNA(f0)); lcm_cat(o, cap, " "); }

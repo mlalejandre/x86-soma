@@ -46,6 +46,9 @@ int ar_correo(const char *mission);
  * No cuenta programar, explicar como se hace, ni lo que pide PDF/maquetar (eso es del Maquetador). */
 enum { AR_OF_TEXTO = 1, AR_OF_HOJA = 2, AR_OF_EDITA = 3 };
 int ar_oficina(const char *mission);
+/* SOMA_463_PARTITURA_IA: "crea una melodia allegro en do mayor en 3/4 de doce compases", "componme un vals para piano": la IA la
+ * escribe y queda en Partituras (1); 0 = no es eso (la letra de una cancion, poner musica, buscarla...) */
+int ar_partitura(const char *mission);
 /* SOMA_437_RED: la mision es de la red local. AR_RE_ABRE "abre el mapa de la red", "red local"; AR_RE_ESCANEA "que dispositivos hay
  * en mi red", "escanea mi red", "quien esta conectado a mi wifi". No cuentan las redes sociales ni las neuronales. */
 enum { AR_RE_ABRE = 1, AR_RE_ESCANEA = 2 };

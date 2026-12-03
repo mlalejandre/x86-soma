@@ -36,6 +36,13 @@ static thread_func_t g_hilo_f;
 struct tcb *thread_create(const char *name, thread_func_t f, void *a) { (void)name; (void)a; g_hilo_f = f; return (struct tcb *)1; }
 void thread_sleep(uint32_t ms) { g_ms += ms; }
 void thread_yield(void) { }
+/* SOMA_449_CONSOLAS: un nucleo reservado de mentira: el trabajo se hace en la primera consulta (como si tardara un poco) */
+typedef void (*smp_fn)(int idx, int n, void *arg);
+static smp_fn g_kfn; static void *g_karg; static int g_kres_n, g_ksueltas, g_kjobs;
+int smp_kjob_reserve(void) { g_kres_n++; return 3; }
+void smp_kjob_start(int c, smp_fn fn, void *arg) { (void)c; g_kfn = fn; g_karg = arg; }
+int smp_kjob_done(int c) { (void)c; if (g_kfn) { smp_fn f = g_kfn; g_kfn = 0; f(0, 1, g_karg); g_kjobs++; return 0; } return 1; }
+void smp_kjob_release(int c) { (void)c; g_ksueltas++; }
 int audio_sys_available(void) { return 0; }
 int audio_sys_open(uint32_t r, uint32_t o) { (void)r; (void)o; return -19; }
 int audio_sys_write(const void *p, uint32_t n) { (void)p; return (int)n; }
@@ -89,7 +96,7 @@ static void foto(const char *nombre)
 }
 static int busca_hit(int tipo, int val, int *x, int *y) { for (int i = g_nh - 1; i >= 0; i--) if (g_hit[i].tipo == tipo && g_hit[i].val == val) { *x = g_hit[i].x + g_hit[i].w / 2; *y = g_hit[i].y + g_hit[i].h / 2; return 1; } return 0; }
 static int pulsa(int val) { int x, y; pinta(); if (!busca_hit(H_BOTON, val, &x, &y)) return 0; md_app_click(x, y, 0, 0, WW, HH); pinta(); return 1; }
-static void juega(int n) { for (int i = 0; i < n; i++) { g_ms += 16; md_app_tick(); S->mandos(E, g_botones | g_pad[0], g_pad[1], g_seis); S->cuadro(E, 1); copia_frente(); } }   /* SOMA_378: por la consola elegida (SOMA_382: y los mandos USB) */
+static void juega(int n) { for (int i = 0; i < n; i++) { g_ms += 16; md_app_tick(); S->mandos(E, g_botones | g_pad[0], g_pad[1], g_seis); emu_cuadro(1); copia_frente(); } }   /* SOMA_449: por el nucleo reservado */   /* SOMA_378: por la consola elegida (SOMA_382: y los mandos USB) */
 
 int main(int argc, char **argv)
 {
@@ -265,6 +272,10 @@ int main(int argc, char **argv)
           CK(g_jugando && S == &EMU_MD && M != 0 && !strcmp(g_titulo, "PRUEBA SOMA"), "vuelta a la Mega Drive");
       } else printf("   (sin build/tests/sms_prueba_378.sms: se omite la Master System)\n");
     }
+    /* SOMA_449_CONSOLAS: los cuadros van por el nucleo reservado, se reserva una vez y se suelta al dejar de jugar */
+    CK(g_kres_n == 1 && g_nucleo == 3 && g_kjobs > 10 && (uint64_t)g_kjobs == g_cuadros_nucleo, "cada cuadro, en el nucleo reservado (una reserva)"); printf("   cuadros por el nucleo reservado: %d\n", g_kjobs);
+    { char o2[300]; md_cmd("", o2, sizeof o2); CK(strstr(o2, "emulando en el n\303\272cleo 3") != 0, "megadrive dice en que nucleo"); }
+    { char o2[200]; md_cmd("nucleo off", o2, sizeof o2); int k0 = g_kjobs; juega(2); CK(g_kjobs == k0 && g_nucleo < 0 && g_ksueltas == 1, "megadrive nucleo off: en el 0 y el nucleo se suelta"); md_cmd("nucleo on", o2, sizeof o2); }
     printf("test_mdapp_372: %d comprobaciones, %d fallos, %d capturas\n", checks, fails, g_shots);
     return fails != 0;
 }

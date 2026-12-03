@@ -102,8 +102,8 @@ TEMAS = {
     "hoja": (["src/apps/hoja*.[ch]", "src/apps/hoja*.inc", "src/agent/shell_hoja.c", "tests/*hoja*_35[89]*", "tests/*hoja*_360*", "docs/PARCHE_3[56][890]_HOJA*.md"],
              "la Hoja de calculo: motor, formatos, ventana, graficos e IA"),
     "textos": (["src/apps/doc.[ch]", "src/apps/doc_*.[ch]", "src/apps/oficina.[ch]", "src/agent/shell_textos.c", "tests/*doc*_368*", "tests/*textos_368*",
-                "tests/*oficina_369*", "tests/*doc*_431*", "tests/*doc*_439*", "tests/*doc*_440*", "tests/*doc*_444*", "docs/PARCHE_368_PROCESADOR.md", "docs/PARCHE_369_OFICINA.md", "docs/PARCHE_431_FORMATO.md", "docs/PARCHE_439_PARRAFO.md",
-                "docs/PARCHE_440_PAGINA.md", "docs/PARCHE_444_TABLAS.md"],
+                "tests/*oficina_369*", "tests/*doc*_431*", "tests/*doc*_439*", "tests/*doc*_440*", "tests/*doc*_444*", "tests/*doc*_445*", "tests/stubs_textos/*", "docs/PARCHE_368_PROCESADOR.md", "docs/PARCHE_369_OFICINA.md", "docs/PARCHE_431_FORMATO.md", "docs/PARCHE_439_PARRAFO.md",
+                "docs/PARCHE_440_PAGINA.md", "docs/PARCHE_444_TABLAS.md", "docs/PARCHE_445_IMAGENES.md"],
                "el Procesador de textos y la oficina con IA"),
     "ssh": (["src/apps/ssh_*.[ch]", "src/apps/vt_core.[ch]", "src/net/ssh_proto.[ch]", "src/core/ssh_abi.h", "src/agent/shell_ssh.c", "tests/*ssh*_370*",
              "tests/test_vt_370.c", "docs/PARCHE_370_SSH.md"],
@@ -141,6 +141,22 @@ TEMAS = {
     "fluidez": (["src/core/medidas.[ch]", "src/ui/gui_fotograma.c", "tests/test_medidas_396.c", "tests/test_soak_393.py",
                  "docs/PARCHE_39[36]_*.md", "docs/PARCHE_40[4-57]_*.md"],
                 "fluidez del escritorio y la prueba larga"),
+    # SOMA_467_GITHUB: temas de los parches 431 a 466
+    "compresor": (["src/apps/arc*.[ch]", "src/user/zdec.c", "tests/*arc*_46[0-2]*", "docs/PARCHE_46[0-2]_*.md"],
+                  "el Compresor: ZIP, TAR, GZ, 7Z, XZ, BZ2, ZST, LZMA y RAR"),
+    "partituras": (["src/apps/partitura*.[ch]", "src/apps/partitura_dibujo.inc", "src/apps/sinte.[ch]", "tests/*partitura*", "tests/test_sinte_451.c",
+                    "docs/PARCHE_451_*.md", "docs/PARCHE_463_*.md"],
+                   "Partituras: editor, sintetizador MIDI, MIDI/MusicXML/ABC y componer con la IA"),
+    "problemas": (["src/apps/problema.[ch]", "src/apps/magnitudes.[ch]", "src/apps/mate_tex.[ch]", "src/apps/calc_problema.inc", "src/apps/calc_app.[ch]",
+                   "src/agent/matematico.[ch]", "tests/test_problema_46*.c", "tests/test_calc_problema_464.c", "tests/test_unidades_466.c", "docs/PARCHE_46[4-6]_*.md"],
+                  "problemas paso a paso: la IA dirige y la calculadora calcula (LaTeX, graficas, figuras, unidades, Maquetador)"),
+    "wiki": (["src/apps/wiki*.[ch]", "src/apps/zim.[ch]", "src/apps/zstd_dec.[ch]", "tests/test_wiki_438.c", "docs/PARCHE_438_*.md"],
+             "Wikipedia sin conexion (ZIM de Kiwix)"),
+    "redlocal": (["src/apps/red.[ch]", "src/apps/red_gui.[ch]", "src/net/red_proto.[ch]", "tests/test_red_4*.c", "docs/PARCHE_437_*.md", "docs/PARCHE_450_*.md"],
+                 "Red local: el mapa de los equipos de la red"),
+    "procesador": (["src/apps/doc*.[ch]", "src/apps/ortografia*.[ch]", "src/apps/layout.[ch]", "tests/*doc*_4[3-5]*", "docs/PARCHE_43[19]_*.md",
+                    "docs/PARCHE_44[05]_*.md", "docs/PARCHE_45[4-9]_*.md"],
+                   "el Procesador de textos desde el 431 (y el Maquetador dentro)"),
 }
 
 

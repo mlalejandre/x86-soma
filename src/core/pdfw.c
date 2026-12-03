@@ -3,7 +3,7 @@
 #include "png_enc.h"
 #include "mem.h"
 
-#define PDFW_MAX_OBJ 1024
+#define PDFW_MAX_OBJ 8192                 /* SOMA_455_VINCULOS: tambien las anotaciones de los vinculos */
 
 struct pdfw {
     uint8_t *buf; uint32_t n, cap; int bad;
@@ -61,10 +61,14 @@ size_t pdfw_png_idat(const uint8_t *png, size_t n, uint8_t *out, size_t cap)
     return o;
 }
 
-int pdfw_page(struct pdfw *p, const uint32_t *argb, int w, int h, int w_pt, int h_pt)
+int pdfw_page(struct pdfw *p, const uint32_t *argb, int w, int h, int w_pt, int h_pt) { return pdfw_page_enl(p, argb, w, h, w_pt, h_pt, 0, 0); }
+static void put_hex(struct pdfw *p, const char *s) { static const char hx[] = "0123456789ABCDEF"; puts_(p, "<"); for (const uint8_t *u = (const uint8_t *)s; *u; u++) { char b[2] = { hx[*u >> 4], hx[*u & 15] }; put(p, b, 2); } puts_(p, ">"); }
+int pdfw_page_enl(struct pdfw *p, const uint32_t *argb, int w, int h, int w_pt, int h_pt, const struct pdfw_enl *e, int ne)
 {
     if (!p || p->bad || !argb || w <= 0 || h <= 0 || w_pt <= 0 || h_pt <= 0) return -22;
-    if (p->nobj + 3 >= PDFW_MAX_OBJ || p->npages >= PDFW_MAX_OBJ / 3) return -28;
+    if (ne < 0 || !e) ne = 0;
+    if (ne > PDFW_ENL) ne = PDFW_ENL;
+    if (p->nobj + 3 + ne >= PDFW_MAX_OBJ || p->npages >= PDFW_MAX_OBJ / 3) return -28;
     size_t cap = (size_t)w * (size_t)h * 3u + (size_t)h + 65536u, wk = png_work_size(w, h);
     uint8_t *png = (uint8_t *)kmalloc(cap); void *work = kmalloc(wk);
     int rc = -12;
@@ -88,9 +92,22 @@ int pdfw_page(struct pdfw *p, const uint32_t *argb, int w, int h, int w_pt, int 
 #undef CU
             c[q] = 0;
             if (obj_begin(p, cnt)) { puts_(p, "<< /Length "); putu(p, q); puts_(p, " >>\nstream\n"); put(p, c, q); puts_(p, "endstream\nendobj\n"); }
+            int an0 = p->nobj + 1, na = 0;                        /* SOMA_455_VINCULOS: las anotaciones, en puntos (y hacia arriba) */
+            for (int k = 0; k < ne; k++) {
+                const struct pdfw_enl *x = &e[k];
+                if (!x->url || !x->url[0] || x->x1 <= x->x0 || x->y1 <= x->y0) continue;
+                int a = obj_new(p); if (!a || !obj_begin(p, a)) break;
+                int64_t X0 = (int64_t)(x->x0 < 0 ? 0 : x->x0) * w_pt / w, X1 = (int64_t)(x->x1 > w ? w : x->x1) * w_pt / w;
+                int64_t Y0 = h_pt - (int64_t)(x->y1 > h ? h : x->y1) * h_pt / h, Y1 = h_pt - (int64_t)(x->y0 < 0 ? 0 : x->y0) * h_pt / h;
+                puts_(p, "<< /Type /Annot /Subtype /Link /Rect ["); putu(p, (uint32_t)X0); puts_(p, " "); putu(p, (uint32_t)Y0); puts_(p, " ");
+                putu(p, (uint32_t)X1); puts_(p, " "); putu(p, (uint32_t)Y1); puts_(p, "] /Border [0 0 0] /A << /S /URI /URI "); put_hex(p, x->url); puts_(p, " >> >>\nendobj\n");
+                na++;
+            }
             if (obj_begin(p, pg)) {
                 puts_(p, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "); putu(p, (uint32_t)w_pt); puts_(p, " "); putu(p, (uint32_t)h_pt);
-                puts_(p, "] /Resources << /XObject << /Im0 "); putu(p, (uint32_t)img); puts_(p, " 0 R >> >> /Contents "); putu(p, (uint32_t)cnt); puts_(p, " 0 R >>\nendobj\n");
+                puts_(p, "] /Resources << /XObject << /Im0 "); putu(p, (uint32_t)img); puts_(p, " 0 R >> >> /Contents "); putu(p, (uint32_t)cnt); puts_(p, " 0 R");
+                if (na) { puts_(p, " /Annots ["); for (int k = 0; k < na; k++) { if (k) puts_(p, " "); putu(p, (uint32_t)(an0 + k)); puts_(p, " 0 R"); } puts_(p, "]"); }
+                puts_(p, " >>\nendobj\n");
             }
             p->page_obj[p->npages++] = pg;
             rc = p->bad ? -12 : 0;

@@ -19,6 +19,10 @@
 #include "fs.h"
 #include "medios.h"
 #include "pdfw.h"
+#include "web_img.h"                                                /* SOMA_445_IMAGENES: los decodificadores (aislados en x86_64) */
+#include "acceso.h"
+#include "ortografia_sis.h"                                        /* SOMA_454_ORTOGRAFIA */
+#include "layout.h"                                                 /* SOMA_457_MAQUETA: el Maquetador, dentro */
 
 extern int keyboard_ctrl_held(void);
 extern int keyboard_shift_held(void);
@@ -66,7 +70,9 @@ static void rect(int x, int y, int w, int h, uint32_t c) { if (w > 0 && h > 0) {
 enum { H_NADA, H_BOTON, H_MENU_IT, H_PAG, H_BARRA, H_BARRA2, H_BARRA_OK, H_BARRA_ALT, H_SUG, H_CHIP, H_IA_BTN, H_IA_TXT, H_VBAR,
        H_REGLA, H_REGLA_M, H_REGLA_TIPO,                                /* SOMA_439_PARRAFO: la regla */
        H_ZONA_BTN,                                                      /* SOMA_440_PAGINA: los botones de la pestana del encabezado o pie */
-       H_TB_COL };                                                      /* SOMA_444_TABLAS: el borde derecho de una columna (se arrastra) */
+       H_TB_COL,                                                        /* SOMA_444_TABLAS: el borde derecho de una columna (se arrastra) */
+       H_IMG_ASA,                                                       /* SOMA_445_IMAGENES: la esquina de la imagen elegida (se arrastra) */
+       H_NOTA };                                                        /* SOMA_459_NOTAS: una nota en el pie de su pagina */
 struct hit { int x, y, w, h, tipo, val; };
 #define MAXH 900                                                  /* SOMA_444_TABLAS: 300 + los bordes de las columnas */
 static struct hit g_hit[MAXH]; static int g_nh;
@@ -76,7 +82,13 @@ enum { B_ARCHIVO = 1, B_DESHACER, B_REHACER, B_ESTILO, B_NEGRITA, B_CURSIVA, B_S
        B_FUENTE, B_TAM, B_CRECE, B_MENGUA, B_SUP, B_SUB, B_COLOR, B_COLOR_M, B_FONDO, B_FONDO_M, B_LIMPIA, B_BROCHA,   /* SOMA_431_FORMATO */
        B_SANG_MENOS, B_SANG_MAS, B_INTER, B_PARRAFO,                                                           /* SOMA_439_PARRAFO */
        B_PAGINA,                                                                                                /* SOMA_440_PAGINA */
-       B_TABLA };                                                                                               /* SOMA_444_TABLAS */
+       B_TABLA,                                                                                                 /* SOMA_444_TABLAS */
+       B_IMAGEN,                                                                                                /* SOMA_445_IMAGENES */
+       B_VINCULO,                                                                                               /* SOMA_455_VINCULOS */
+       B_INDICE,                                                                                                /* SOMA_456_INDICE */
+       B_MAQUETA, B_MQ_DOC, B_MQ_SRC, B_MQ_ZM, B_MQ_ZP, B_MQ_RECARGA, B_MQ_EDITA, B_MQ_COPIA, B_MQ_PDF, B_MQ_HTML, B_MQ_REVISA, B_MQ_CREA, B_MQ_VUELVE,   /* SOMA_457_MAQUETA */
+       B_MQ_EDITABLE, B_MQ_DESDE,
+       B_NOTA };                                                                                                /* SOMA_459_NOTAS */                                                                                         /* SOMA_458_CONVIERTE */
 enum { M_NADA, M_ARCHIVO, M_ESTILO, M_CTX, M_FUENTE, M_TAM, M_COLOR, M_FONDO, M_INTER, M_PARRAFO, M_PAGINA, M_TABLA };
 enum { A_NUEVO = 1, A_ABRIR, A_GUARDAR, A_GUARDAR_COMO, A_PDF, A_EXP_DOCX, A_EXP_ODT, A_EXP_MD, A_EXP_TXT, A_CERRAR, A_DOC0 = 20,
        A_ESTILO0 = 40, A_CORTAR = 60, A_COPIAR, A_PEGAR, A_TODO, A_IA_CORRIGE, A_QUITA_FMT, A_BROCHA,
@@ -96,11 +108,20 @@ enum { ZB_PAG = 1, ZB_NPAG, ZB_CERRAR };
  * quitar la tabla) */
 enum { A_TABLA = 300, A_TB_REJ0 = 310, A_TB_FILA_ARR = 400, A_TB_FILA_ABA, A_TB_COL_IZQ, A_TB_COL_DER, A_TB_QUITA_FILA, A_TB_QUITA_COL, A_TB_QUITA,
        A_TB_BORDE0, A_TB_BORDE1, A_TB_BORDE2, A_TB_CAB, A_TB_FONDO0, A_TB_FIN = A_TB_FONDO0 + 11 };
+/* SOMA_445_IMAGENES: insertar una imagen; su ancho (en % del texto, o su tamano a 96 ppp) */
+enum { A_IMAGEN = 430, A_IMG_25, A_IMG_50, A_IMG_100, A_IMG_ORIG };
+/* SOMA_454_ORTOGRAFIA: las sugerencias de la palabra mal escrita, anadirla, omitirla, revisar si/no, la siguiente */
+enum { A_ORT_SUG0 = 450, A_ORT_ANADE = 460, A_ORT_OMITE, A_ORT_ONOFF, A_ORT_SIG };
+/* SOMA_455_VINCULOS: insertar o editar, abrir, copiar la direccion, quitar */
+enum { A_VINCULO = 470, A_VIN_ABRE, A_VIN_COPIA, A_VIN_QUITA };
+enum { A_INDICE = 480, A_IND_ACT };
+enum { A_MAQV = 490, A_MQ_SALE, A_MQ_PDF, A_MQ_HTML, A_MQ_CREA, A_MQ_EDITABLE, A_EXP_HTML, A_EXP_TEX };
+enum { A_NOTA = 500, A_NOTA_SAL, A_NOTA_IR };                       /* SOMA_459_NOTAS */   /* SOMA_458_CONVIERTE: los tres ultimos */       /* SOMA_457_MAQUETA */                                  /* SOMA_456_INDICE: insertar el indice, actualizarlo */
 #define TB_REJ_F 8
 static int g_tb_rej = -1;                                          /* la casilla de la rejilla bajo el raton */
 #define TB_REJ_C 10
 static const uint32_t TB_FONDOS[10] = { 0xD9E2F3, 0xDEEAF6, 0xE2EFD9, 0xFFF2CC, 0xFBE4D5, 0xF2F2F2, 0xD9D9D9, 0x1F4E79, 0x548235, 0xC00000 };
-enum { BA_NADA, BA_ABRIR, BA_GUARDAR, BA_BUSCAR, BA_IA, BA_COLOR };
+enum { BA_NADA, BA_ABRIR, BA_GUARDAR, BA_BUSCAR, BA_IA, BA_COLOR, BA_IMAGEN, BA_VINCULO, BA_CREA };   /* SOMA_457_MAQUETA: crear un documento maquetado con IA */   /* SOMA_445_IMAGENES: insertar una imagen; SOMA_455_VINCULOS: un vinculo */
 /* SOMA_431_FORMATO: las paletas (los resaltados son los de Word, que asi van y vuelven igual en DOCX) */
 static const uint32_t COLORES[20] = { 0x000000, 0x595959, 0x7F7F7F, 0xBFBFBF, 0xFFFFFF, 0xC00000, 0xFF0000, 0xFFC000, 0xFFFF00, 0x92D050,
                                       0x00B050, 0x00B0F0, 0x0070C0, 0x002060, 0x7030A0, 0x1F4E79, 0x833C0B, 0x375623, 0x7F6000, 0xC55A11 };
@@ -127,10 +148,10 @@ static struct { struct dc_pos cur, anc; int scroll; } g_vista[DOC_ABIERTOS];
 static int g_scroll, g_seguir, g_zoom = 100, g_z = 100;
 static int g_menu, g_menu_x, g_menu_y;
 struct mitem { char t[72]; int id; int on; int fl; };
-static struct mitem g_mi[36]; static int g_nmi;
+static struct mitem g_mi[48]; static int g_nmi;
 static int g_barra, g_foco;
 static struct tfield g_tbarra, g_tbarra2;
-static char g_bbarra[400], g_bbarra2[400];
+static char g_bbarra[DC_URL_MAX + 100], g_bbarra2[400];          /* SOMA_455_VINCULOS: cabe una direccion larga */
 static char g_sug[10][160]; static int g_nsug;
 static int g_cerrar_armado;
 static int g_racha = 1;                                 /* deshacer: cada palabra que se escribe es un paso */
@@ -146,6 +167,22 @@ static int g_wx, g_wy, g_ww, g_wh, g_ax, g_ay, g_aw, g_ah, g_px0;    /* g_px0: x
 
 /* SOMA_440_PAGINA: el encabezado o pie que se esta editando (-1: el cuerpo), en que pagina, y el cursor del cuerpo mientras */
 static int g_zona = -1, g_zona_pag; static struct dc_pos g_cur_c, g_anc_c;
+/* SOMA_454_ORTOGRAFIA: el corrector. Cada palabra que se pinta se mira en una cache (lo que se comprueba no se repite en cada
+ * fotograma); se vacia si cambia el diccionario personal. La palabra que se esta escribiendo no se marca hasta salir de ella. */
+static int g_ort_on = 1, g_ort_teclea;
+/* SOMA_457_MAQUETA: el documento maquetado (HTML o LaTeX, el del antiguo Maquetador) se ve en esta misma ventana: g_maqv */
+static int g_maqv; static uint32_t g_maqv_ver; static int g_mq_x, g_mq_y, g_mq_w, g_mq_h;
+static int es_maquetado(const char *r) { return termina(r, ".tex") || termina(r, ".html") || termina(r, ".htm"); }
+/* SOMA_455_VINCULOS: la direccion que hay que abrir (la abre gui.c con doc_gui_url_pendiente), el vinculo que se edita en la barra
+ * y, al hacer el PDF, donde estan los vinculos de la pagina (pixeles de la pagina) */
+static char g_url_pend[DC_URL_MAX + 1]; static int g_url_hay;
+static struct dc_pos g_vin_a, g_vin_b; static int g_vin_edita, g_vin_rango;
+static struct pdfw_enl g_pdf_enl[PDFW_ENL]; static int g_npdf_enl;
+#define ORTC 8192
+static struct { uint32_t h; uint16_t n; uint8_t usado, mal; } g_ortc[ORTC]; static uint32_t g_ortc_gen;
+static char g_omit[64][48]; static int g_nomit;
+static struct dc_pos g_ort_a, g_ort_b; static char g_ort_sug[6][OR_SUGW]; static int g_ort_nsug;
+static uint32_t g_ort_cuenta, g_ort_cuenta_ver = 0xFFFFFFFFu, g_ort_cuenta_gen, g_ort_mira; static uint64_t g_ort_cuenta_ms; static int g_ort_pend;
 static void avisa_t(const char *m, int err) { cpy(g_msg, m, sizeof g_msg); for (char *z = g_msg; *z; ++z) if (*z == '\n') *z = ' '; g_msg_t = timer_get_uptime_ms(); g_msg_err = err; ++g_ver; }
 static void avisa(const char *m) { avisa_t(m, 0); }
 static void error(const char *m) { avisa_t(m, 1); }
@@ -153,6 +190,7 @@ static struct dc_doc *DM(void) { return doc_doc(g_doc); }          /* SOMA_440_P
 static struct dc_doc *D(void)                                      /* lo que se edita: el cuerpo o el encabezado o pie */
 {
     struct dc_doc *d = doc_doc(g_doc);
+    if (d && g_zona >= DCZ_N) { uint32_t k = (uint32_t)(g_zona - DCZ_N); if (k < d->nnota && d->nota[k]) return d->nota[k]; g_zona = -1; return d; }   /* SOMA_459_NOTAS: una nota */
     if (d && g_zona >= 0) { struct dc_doc *z = dc_zona(d, g_zona, 1); if (z) return z; g_zona = -1; }
     return d;
 }
@@ -161,7 +199,8 @@ static struct dc_doc *D(void)                                      /* lo que se 
 struct est { int px, antes, despues, izq, der, fl; };
 static const struct est EST[DCE_N] = {
     { 15, 0, 9, 0, 0, 0 }, { 28, 16, 10, 0, 0, WF_BOLD }, { 22, 14, 8, 0, 0, WF_BOLD }, { 18, 12, 6, 0, 0, WF_BOLD },
-    { 15, 0, 4, 34, 0, 0 }, { 15, 0, 4, 34, 0, 0 }, { 15, 6, 12, 40, 40, WF_ITALIC } };
+    { 15, 0, 4, 34, 0, 0 }, { 15, 0, 4, 34, 0, 0 }, { 15, 6, 12, 40, 40, WF_ITALIC },
+    { 15, 0, 4, 0, 0, 0 }, { 15, 0, 3, 0, 0, 0 }, { 15, 0, 3, 0, 0, 0 } };   /* SOMA_456_INDICE: las lineas del indice */
 static int zs(int v, int z) { return (v * z + 50) / 100; }
 /* SOMA_431_FORMATO: la letra de cada tramo sale de su atributo (fuente, tamano, sup/sub) y, si no lo dice, del estilo */
 static int fl_de(const struct dc_doc *d, uint16_t f, int estilo)
@@ -190,6 +229,24 @@ static int px_de(const struct dc_doc *d, uint16_t f, int estilo, int z)
 /* SOMA_440_PAGINA: los campos se pintan con su valor: el de la pagina que se pinta (o se maqueta) */
 static int g_campo_pag = 1, g_campo_tot = 1;
 static void campo_txt(int k, char *t) { int v = k == DCK_PAG ? g_campo_pag : g_campo_tot; char r[12]; int n = 0; if (v < 0) v = 0; do { r[n++] = (char)('0' + v % 10); v /= 10; } while (v && n < 10); for (int i = 0; i < n; i++) t[i] = r[n - 1 - i]; t[n] = 0; }
+/* SOMA_459_NOTAS: el numero de cada nota (por orden en el texto) del documento que se maqueta; la llamada se pinta como ese numero,
+ * en pequeno y arriba */
+static uint16_t g_nnum[DC_NOTA_MAX]; static const struct dc_doc *g_nnum_d; static uint32_t g_nnum_n;
+static void numera_notas(const struct dc_doc *d)
+{
+    g_nnum_d = d; g_nnum_n = 0;
+    for (uint32_t k = 0; k < d->nnota && k < DC_NOTA_MAX; k++) g_nnum[k] = 0;
+    for (uint32_t i = 0; i < d->np && d->nnota; i++) for (uint32_t q = 0; q + 3 <= d->p[i].n; q++) {
+        int x = dc_nota_en(&d->p[i], q); if (!x) continue;
+        q += 2; if ((uint32_t)x <= d->nnota && x <= DC_NOTA_MAX && !g_nnum[x - 1]) g_nnum[x - 1] = (uint16_t)++g_nnum_n;
+    }
+}
+static int nota_num(const struct dc_doc *d, int k) { if (g_nnum_d != d) numera_notas(d); return k >= 0 && (uint32_t)k < d->nnota && k < DC_NOTA_MAX ? g_nnum[k] : 0; }
+static void nota_txt(const struct dc_doc *d, int k, char *t) { int v = nota_num(d, k); char r[8]; int n = 0; do { r[n++] = (char)('0' + v % 10); v /= 10; } while (v && n < 6); for (int i = 0; i < n; i++) t[i] = r[n - 1 - i]; t[n] = 0; }
+static int nota_px(const struct dc_doc *d, uint16_t f, int estilo, int z) { int v = (px_lleno(d, f, estilo, z) * 62 + 50) / 100; return v < 1 ? 1 : v; }
+/* SOMA_445_IMAGENES: lo que mide una imagen en la pantalla (o en el PDF) */
+static int img_w(const struct dc_img *m, int z) { int v = (int)(((int64_t)m->ancho * z + 750) / 1500); return v < 1 ? 1 : v; }
+static int img_h(const struct dc_img *m, int z) { int v = (int)(((int64_t)m->alto * z + 750) / 1500); return v < 1 ? 1 : v; }
 /* ancho de [a, b) en 1/64 px (tabulador = hasta 4 espacios de ancho fijo) */
 static int32_t mide(const struct dc_doc *d, const struct dc_par *p, uint32_t a, uint32_t b, int z)
 {
@@ -198,7 +255,11 @@ static int32_t mide(const struct dc_doc *d, const struct dc_par *p, uint32_t a, 
         if (p->t[a] == '\t') { w += zs(EST[p->estilo].px, z) * 64 * 2; a++; continue; }
         int k = dc_campo(p, a);
         if (k) { char t[12]; campo_txt(k, t); uint16_t ff = p->f[a]; w += has_wf() ? wf_width64(t, sl(t), px_de(d, ff, p->estilo, z), fl_de(d, ff, p->estilo)) : (int32_t)sl(t) * 8 * 64; a += 3; continue; }
-        uint16_t f = p->f[a]; uint32_t e = a; while (e < b && p->f[e] == f && p->t[e] != '\t' && !dc_campo(p, e)) e++;
+        int im = dc_img_en(p, a);                                        /* SOMA_445_IMAGENES: lo que mide la imagen */
+        if (im) { if ((uint32_t)im <= d->nimg) w += img_w(&d->img[im - 1], z) * 64; a += 3; continue; }
+        int nk = dc_nota_en(p, a);                                       /* SOMA_459_NOTAS: el numero de la nota, pequeno */
+        if (nk) { char t[8]; nota_txt(d, nk - 1, t); uint16_t ff = p->f[a]; w += (has_wf() ? wf_width64(t, sl(t), nota_px(d, ff, p->estilo, z), fl_de(d, ff, p->estilo) & ~WF_ITALIC) : (int32_t)sl(t) * 6 * 64) + 64; a += 3; continue; }
+        uint16_t f = p->f[a]; uint32_t e = a; while (e < b && p->f[e] == f && p->t[e] != '\t' && !dc_campo(p, e) && !dc_img_en(p, e) && !dc_nota_en(p, e)) e++;
         w += has_wf() ? wf_width64(p->t + a, e - a, px_de(d, f, p->estilo, z), fl_de(d, f, p->estilo)) : (int32_t)(e - a) * 8 * 64;
         a = e;
     }
@@ -238,13 +299,17 @@ static int32_t mide_l(const struct dc_doc *d, const struct dc_par *p, const stru
 
 /* ---------------------------------------------------------------- maquetacion */
 struct lin { uint32_t p, o0, o1; int32_t y, pag, x0, ancho, w; int16_t h, asc, px, z; uint8_t ultima, corte; };
-#define CL 5                                                    /* SOMA_431_FORMATO: por linea, ademas, el tamano mayor */
-struct pcache { uint64_t h; uint32_t nl; uint32_t *c; };         /* c: nl x (o0, o1, w, corte, px mayor) */
+#define CL 6                                                    /* SOMA_431_FORMATO: por linea, ademas, el tamano mayor; SOMA_445: y la imagen mas alta */
+struct pcache { uint64_t h; uint32_t nl; uint32_t *c; };         /* c: nl x (o0, o1, w, corte, px mayor, alto de imagen) */
 /* SOMA_444_TABLAS: cada celda pintada (px desde la esquina del texto de su pagina) y cada fila de encabezado repetida */
 struct celpx { int32_t pag, x, y, w, h; uint32_t fondo, p0; uint8_t bordes, col, ultima_col; };   /* bordes: 1 izq 2 der 4 arr 8 aba 16 rejilla */
 struct repcab { int32_t pag, dy; uint32_t l0, l1; };              /* las lineas [l0, l1) se pintan tambien en pag, dy mas abajo */
 #define CELDA_PAD 108                                              /* el margen de las celdas a cada lado (0,19 cm, el de Word) */
+/* SOMA_459_NOTAS: cada nota en el pie de su pagina: su numero en d->nota, la pagina, donde empieza (px desde arriba del texto de la
+ * pagina) y lo que mide; y donde va la raya de encima de las notas de cada pagina */
+struct notpx { int32_t pag, y, h; uint32_t k; };
 struct maq {
+    struct notpx *nt; uint32_t nnt, capnt;                       /* SOMA_459_NOTAS */
     struct celpx *cel; uint32_t ncel, capcel; struct repcab *rep; uint32_t nrep, caprep;   /* SOMA_444_TABLAS */
     int z, cw, ch, ch1, alto; uint32_t ver; int doc;               /* SOMA_440_PAGINA: ch la primera pagina, ch1 las demas; alto: lo que ocupa (zonas) */
     struct lin *l; uint32_t nl, capl;
@@ -263,7 +328,9 @@ static uint64_t resumen(const struct dc_doc *d, const struct dc_par *p, const st
 {
     uint64_t h = 1469598103934665603ull ^ g_resumen_extra;
     { const uint8_t *b = (const uint8_t *)pf; for (uint32_t k = 0; k < sizeof *pf; k++) { h ^= b[k]; h *= 1099511628211ull; } }   /* SOMA_439_PARRAFO */
-    for (uint32_t i = 0; i < p->n; i++) { h ^= (uint8_t)p->t[i]; h *= 1099511628211ull; if (!i || p->f[i] != p->f[i - 1]) h = mezcla_atr(h, dc_atr_de(d, p->f[i])); h ^= i; }
+    for (uint32_t i = 0; i < p->n; i++) { h ^= (uint8_t)p->t[i]; h *= 1099511628211ull; if (!i || p->f[i] != p->f[i - 1]) h = mezcla_atr(h, dc_atr_de(d, p->f[i])); h ^= i;
+        int im = dc_img_en(p, i); if (im && (uint32_t)im <= d->nimg) { h ^= (uint64_t)(uint32_t)d->img[im - 1].ancho << 20 ^ (uint64_t)(uint32_t)d->img[im - 1].alto << 40; h *= 1099511628211ull; }   /* SOMA_445_IMAGENES: su tamano */
+        int nk = dc_nota_en(p, i); if (nk) { h ^= (uint64_t)(uint32_t)nota_num(d, nk - 1) << 24; h *= 1099511628211ull; } }   /* SOMA_459_NOTAS: su numero */
     if (!p->n) h = mezcla_atr(h, dc_atr_de(d, p->fm));
     h ^= (uint64_t)p->estilo << 40 ^ (uint64_t)(uint32_t)cw << 8 ^ (uint64_t)(uint32_t)z << 48 ^ p->n;
     return h * 1099511628211ull;
@@ -294,6 +361,9 @@ static int corta(const struct dc_doc *d, const struct dc_par *p, const struct dc
         int mayor = 0;                                               /* la letra mas grande de la linea (sup/sub a tamano entero) */
         for (uint32_t q = ini; q < fin; q++) if (q == ini || p->f[q] != p->f[q - 1]) { int v = px_lleno(d, p->f[q], p->estilo, z); if (v > mayor) mayor = v; }
         if (!mayor) mayor = px_lleno(d, p->n ? p->f[p->n - 1] : p->fm, p->estilo, z);
+        int ih = 0;                                                  /* SOMA_445_IMAGENES: la imagen mas alta de la linea */
+        for (uint32_t q = ini; q + 3 <= fin; q++) { int im = dc_img_en(p, q); if (!im) continue; if ((uint32_t)im <= d->nimg) { int v = img_h(&d->img[im - 1], z); if (v > ih) ih = v; } q += 2; }
+        c[nl * CL + 5] = (uint32_t)ih;
         c[nl * CL] = ini; c[nl * CL + 1] = fin; c[nl * CL + 2] = (uint32_t)((mide_l(d, p, pf, ini, e, org, fin, z) + 63) / 64); c[nl * CL + 3] = (uint32_t)corte; c[nl * CL + 4] = (uint32_t)mayor; nl++;
         if (fin >= p->n || fin == ini) break;
         o = fin;
@@ -309,6 +379,7 @@ static int maq_hueco(struct maq *m, uint32_t nl, uint32_t np)
 }
 static void maq_libera(struct maq *m)
 {
+    if (m->nt) kfree(m->nt);                                          /* SOMA_459_NOTAS */
     if (m->cel) kfree(m->cel);
     if (m->rep) kfree(m->rep);
     for (uint32_t i = 0; i < m->npc; i++) pc_libera(&m->pc[i]);
@@ -338,6 +409,15 @@ static int alto_linea(const struct dc_pfmt *pf, int mayor, int z)
     if (pf->inter_modo == DCI_MINIMO) { int v = tw_px(pf->inter, z); return v > sencillo ? v : sencillo; }
     int v = (int)((int64_t)mayor * 122 * pf->inter / 10000); return v < mayor + 2 ? mayor + 2 : v;   /* 115 % (el de siempre) = 1,4 */
 }
+/* SOMA_445_IMAGENES: alto de la linea (y donde va la base de la letra) con su letra mayor y su imagen mas alta, que apoya en la base */
+static void mide_linea(const struct dc_pfmt *pf, const uint32_t *c, int px, int z, int *lh, int *asc, int *mayor_)
+{
+    int mayor = (int)c[4]; if (mayor < 1) mayor = px;
+    int h = alto_linea(pf, mayor, z), a = (has_wf() ? wf_ascent(mayor) : mayor) + (h - mayor) / 2, ih = (int)c[5];
+    if (ih + 1 > a) { h += ih + 1 - a; a = ih + 1; }
+    *lh = h; *asc = a; if (mayor_) *mayor_ = mayor;
+}
+static int alto_lin(const struct dc_pfmt *pf, const uint32_t *c, int px, int z) { int h, a; mide_linea(pf, c, px, z, &h, &a, 0); return h; }
 /* SOMA_444_TABLAS: el ancho para cortar las lineas de un parrafo: el del texto o, en una celda, el de la celda sin sus margenes */
 static int ancho_par(const struct dc_doc *d, uint32_t i, int cw, int z)
 {
@@ -378,7 +458,7 @@ static int maq_tabla(struct maq *m, const struct dc_doc *d, struct pcache *nc, u
             const struct dc_par *p = &d->p[q]; struct dc_pfmt pf; dc_pfmt_efectivo(p, &pf);
             int primero = q == k || d->p[q - 1].col != p->col, px = zs(EST[p->estilo < DCE_N ? p->estilo : 0].px, z);
             if (primero) cel = 2 * vpad; else cel += tw_px(pf.antes, z);
-            for (uint32_t l = 0; l < nc[q].nl; l++) { int my = (int)nc[q].c[l * CL + 4]; cel += alto_linea(&pf, my < 1 ? px : my, z); }
+            for (uint32_t l = 0; l < nc[q].nl; l++) cel += alto_lin(&pf, nc[q].c + l * CL, px, z);
             cel += tw_px(pf.despues, z);
             if (q == ff || d->p[q + 1].col != p->col) { if (cel > rh) rh = cel; }
         }
@@ -408,11 +488,10 @@ static int maq_tabla(struct maq *m, const struct dc_doc *d, struct pcache *nc, u
             } else cy += tw_px(pf.antes, z);
             m->l0[q] = L;
             for (uint32_t k2 = 0; k2 < nc[q].nl; k2++) {
-                int mayor = (int)nc[q].c[k2 * CL + 4]; if (mayor < 1) mayor = px;
-                int lh = alto_linea(&pf, mayor, z), asc = has_wf() ? wf_ascent(mayor) : mayor;
+                int lh, asc; mide_linea(&pf, nc[q].c + k2 * CL, px, z, &lh, &asc, 0);
                 struct lin *l = &m->l[L++];
                 l->p = q; l->o0 = nc[q].c[k2 * CL]; l->o1 = nc[q].c[k2 * CL + 1]; l->w = (int32_t)nc[q].c[k2 * CL + 2]; l->corte = (uint8_t)nc[q].c[k2 * CL + 3];
-                l->y = cy; l->pag = pag; l->h = (int16_t)lh; l->asc = (int16_t)(asc + (lh - mayor) / 2); l->px = (int16_t)px; l->z = (int16_t)z;
+                l->y = cy; l->pag = pag; l->h = (int16_t)lh; l->asc = (int16_t)asc; l->px = (int16_t)px; l->z = (int16_t)z;
                 l->x0 = colx[c] + pad + (k2 ? x1 : x0); l->ancho = k2 ? W1 : W0; l->ultima = k2 + 1 == nc[q].nl;
                 cy += lh;
             }
@@ -426,13 +505,59 @@ static int maq_tabla(struct maq *m, const struct dc_doc *d, struct pcache *nc, u
     return 0;
 }
 /* cw: ancho del texto; ch0 / ch1: alto del texto en la primera pagina y en las demas; zona: un encabezado o pie (sin paginas) */
+/* SOMA_459_NOTAS: las notas, con su sangria (el numero va delante) y la raya de encima */
+#define NOTA_SANG 22
+#define NOTA_SEP 14
+#define NOTA_GAP 3
+static struct maq g_mnota;                                       /* para medir y pintar las notas */
+static int nota_cw(int cw, int z) { int w = cw - zs(NOTA_SANG, z); return w < 40 ? 40 : w; }
+static int nota_z(int z) { int v = z * 82 / 100; return v < 10 ? 10 : v; }   /* las notas, mas pequenas (como el texto de nota de Word) */
+static int maqueta(struct maq *m, const struct dc_doc *d, int z, int cw, int ch0, int ch1, int zona);
+static int32_t *notas_altos(const struct dc_doc *d, int z, int cw)  /* lo que mide cada nota (kmalloc; 0 si no hay o sin memoria) */
+{
+    if (!d->nnota) return 0;
+    int32_t *a = (int32_t *)kmalloc(d->nnota * 4u); if (!a) return 0;
+    uint64_t ex = g_resumen_extra;
+    for (uint32_t k = 0; k < d->nnota; k++) { a[k] = zs(16, z); if (d->nota[k] && nota_num(d, (int)k) && !maqueta(&g_mnota, d->nota[k], nota_z(z), nota_cw(cw, z), 0, 0, 1)) a[k] = g_mnota.alto; }
+    g_md = d; g_resumen_extra = ex;
+    return a;
+}
+static int nota_px_pon(struct maq *m, int32_t pag, uint32_t k, int32_t h)
+{
+    if (m->nnt == m->capnt) { uint32_t nc = m->capnt ? m->capnt * 2 : 16; struct notpx *x = (struct notpx *)kmalloc(nc * sizeof *x); if (!x) return -1;
+        if (m->nt) { memcpy(x, m->nt, m->nnt * sizeof *x); kfree(m->nt); } m->nt = x; m->capnt = nc; }
+    struct notpx *q = &m->nt[m->nnt++]; q->pag = pag; q->k = k; q->h = h; q->y = 0; return 0;
+}
+/* lo que piden en el pie las notas de [o0, o1) del parrafo p (la raya, si es la primera de la pagina) */
+static int32_t notas_de(const struct dc_par *p, uint32_t o0, uint32_t o1, const int32_t *alto, uint32_t nnota, int primera, int z)
+{
+    int32_t h = 0;
+    for (uint32_t q = o0; q + 3 <= o1; q++) { int x = dc_nota_en(p, q); if (!x) continue; q += 2; if ((uint32_t)x > nnota || !alto) continue; if (!h && primera) h += zs(NOTA_SEP, z); h += alto[x - 1] + zs(NOTA_GAP, z); }
+    return h;
+}
+static void notas_apunta(struct maq *m, const struct dc_par *p, uint32_t o0, uint32_t o1, const int32_t *alto, uint32_t nnota, int32_t pag)
+{
+    for (uint32_t q = o0; q + 3 <= o1; q++) { int x = dc_nota_en(p, q); if (!x) continue; q += 2; if ((uint32_t)x > nnota || !alto) continue; if (nota_px_pon(m, pag, (uint32_t)x - 1, alto[x - 1])) return; }
+}
+/* donde va cada nota: abajo del todo de su pagina, una detras de otra */
+static void notas_coloca(struct maq *m, int ch0, int ch1, int z)
+{
+    for (uint32_t a = 0; a < m->nnt; ) {
+        uint32_t b = a; int32_t tot = 0; while (b < m->nnt && m->nt[b].pag == m->nt[a].pag) { tot += m->nt[b].h + zs(NOTA_GAP, z); b++; }
+        int32_t y = (m->nt[a].pag ? ch1 : ch0) - tot;
+        for (uint32_t k = a; k < b; k++) { m->nt[k].y = y; y += m->nt[k].h + zs(NOTA_GAP, z); }
+        a = b;
+    }
+}
 static int maqueta(struct maq *m, const struct dc_doc *d, int z, int cw, int ch0, int ch1, int zona)
 {
+    int32_t *nalto = 0; m->nnt = 0;                                   /* SOMA_459_NOTAS: lo que mide cada nota (antes de nada: usa g_md) */
+    if (!zona && d->nnota) { numera_notas(d); nalto = notas_altos(d, z, cw); }
     g_md = d;
     if (zona) { ch0 = ch1 = 1 << 28; g_resumen_extra = (uint64_t)(uint32_t)g_campo_pag << 32 ^ (uint32_t)g_campo_tot; } else g_resumen_extra = 0;
     int ch = ch0;
     /* cortes: se reaprovechan los de los parrafos que no han cambiado (aunque se hayan movido uno o dos sitios) */
-    struct pcache *nc = (struct pcache *)kmalloc((d->np ? d->np : 1) * sizeof *nc); if (!nc) return -1;
+    struct pcache *nc = (struct pcache *)kmalloc((d->np ? d->np : 1) * sizeof *nc); if (!nc) { if (nalto) kfree(nalto); return -1; }
     memset(nc, 0, (d->np ? d->np : 1) * sizeof *nc);
     uint32_t j = 0, total = 0;
     for (uint32_t i = 0; i < d->np; i++) {
@@ -442,20 +567,28 @@ static int maqueta(struct maq *m, const struct dc_doc *d, int z, int cw, int ch0
         uint64_t h = resumen(d, p, &pf, W0 ^ (W1 << 12) ^ (x0 << 24), z);
         int hecho = 0;
         for (uint32_t k = j; k < m->npc && k < j + 3; k++) if (m->pc[k].c && m->pc[k].h == h) { nc[i] = m->pc[k]; m->pc[k].c = 0; j = k + 1; hecho = 1; break; }
-        if (!hecho) { if (corta(d, p, &pf, W0, W1, x0, x1, z, &nc[i])) { for (uint32_t k = 0; k < i; k++) pc_libera(&nc[k]); kfree(nc); return -1; } nc[i].h = h; }
+        if (!hecho) { if (corta(d, p, &pf, W0, W1, x0, x1, z, &nc[i])) { for (uint32_t k = 0; k < i; k++) pc_libera(&nc[k]); kfree(nc); if (nalto) kfree(nalto); return -1; } nc[i].h = h; }
         total += nc[i].nl;
     }
     for (uint32_t k = 0; k < m->npc; k++) pc_libera(&m->pc[k]);
     if (m->pc) kfree(m->pc);
     m->pc = nc; m->npc = d->np; m->cappc = d->np;
-    if (maq_hueco(m, total, d->np)) return -1;
+    if (maq_hueco(m, total, d->np)) { if (nalto) kfree(nalto); return -1; }
     m->ncel = 0; m->nrep = 0;
     /* lineas y paginas */
     int32_t y = 0, pag = 0; uint32_t L = 0, n = 0;
+    int32_t res = 0, res_pag = 0;                                     /* SOMA_459_NOTAS: lo que ocupan las notas en el pie de la pagina res_pag */
     for (uint32_t i = 0; i < d->np; i++) {
         const struct dc_par *p = &d->p[i];
         if (p->tabla && dc_tabla_de(d, i)) {                             /* SOMA_444_TABLAS: la tabla entera, fila a fila */
-            if (maq_tabla(m, d, nc, i, z, &y, &pag, &ch, ch1, &L, &n, &i)) return -1;
+            uint32_t L0 = L;
+            if (maq_tabla(m, d, nc, i, z, &y, &pag, &ch, ch1, &L, &n, &i)) { if (nalto) kfree(nalto); return -1; }
+            for (uint32_t k = L0; nalto && k < L; k++) {                 /* SOMA_459_NOTAS: las de las celdas, en el pie de la pagina de su fila */
+                const struct lin *l = &m->l[k]; int32_t h = notas_de(&d->p[l->p], l->o0, l->o1, nalto, d->nnota, res_pag != l->pag || !res, z);
+                if (!h) continue;
+                if (res_pag != l->pag) { res_pag = l->pag; res = 0; }
+                res += h; notas_apunta(m, &d->p[l->p], l->o0, l->o1, nalto, d->nnota, l->pag);
+            }
             continue;
         }
         const struct est *e = &EST[p->estilo < DCE_N ? p->estilo : 0];
@@ -468,22 +601,24 @@ static int maqueta(struct maq *m, const struct dc_doc *d, int z, int cw, int ch0
         if ((pf.marcas & DCM_SALTO) && y > 0) { pag++; y = 0; ch = ch1; }
         if (y > 0 && (pf.marcas & (DCM_ENTERO | DCM_JUNTO))) {
             int32_t alto = tw_px(pf.antes, z);
-            for (uint32_t k = 0; k < nc[i].nl; k++) { int my = (int)nc[i].c[k * CL + 4]; alto += alto_linea(&pf, my < 1 ? px : my, z); }
+            for (uint32_t k = 0; k < nc[i].nl; k++) alto += alto_lin(&pf, nc[i].c + k * CL, px, z);
             if ((pf.marcas & DCM_JUNTO) && i + 1 < d->np && nc[i + 1].nl) {
-                struct dc_pfmt sg; dc_pfmt_efectivo(&d->p[i + 1], &sg); int my = (int)nc[i + 1].c[4];
-                alto += tw_px(pf.despues, z) + tw_px(sg.antes, z) + alto_linea(&sg, my < 1 ? px : my, z);
+                struct dc_pfmt sg; dc_pfmt_efectivo(&d->p[i + 1], &sg);
+                alto += tw_px(pf.despues, z) + tw_px(sg.antes, z) + alto_lin(&sg, nc[i + 1].c, px, z);
             }
             if (y + alto > ch && alto <= ch1) { pag++; y = 0; ch = ch1; }
         }
         if (y > 0) y += tw_px(pf.antes, z);
         m->l0[i] = L;
         for (uint32_t k = 0; k < nc[i].nl; k++) {
-            int mayor = (int)nc[i].c[k * CL + 4]; if (mayor < 1) mayor = px;   /* SOMA_431_FORMATO: la linea mide lo que su letra mayor */
-            int lh = alto_linea(&pf, mayor, z), asc = has_wf() ? wf_ascent(mayor) : mayor;
-            if (y + lh > ch && y > 0) { pag++; y = 0; ch = ch1; }
+            int lh, asc; mide_linea(&pf, nc[i].c + k * CL, px, z, &lh, &asc, 0);   /* SOMA_431_FORMATO: la linea mide lo que su letra mayor (SOMA_445: o su imagen) */
+            int32_t nh = nalto ? notas_de(p, nc[i].c[k * CL], nc[i].c[k * CL + 1], nalto, d->nnota, res_pag != pag || !res, z) : 0;   /* SOMA_459_NOTAS */
+            if (res_pag != pag) { res_pag = pag; res = 0; }
+            if (y + lh + res + nh > ch && y > 0) { pag++; y = 0; ch = ch1; res_pag = pag; res = 0; nh = notas_de(p, nc[i].c[k * CL], nc[i].c[k * CL + 1], nalto, d->nnota, 1, z); }
+            if (nh) { res += nh; notas_apunta(m, p, nc[i].c[k * CL], nc[i].c[k * CL + 1], nalto, d->nnota, pag); }
             struct lin *l = &m->l[L++];
             l->p = i; l->o0 = nc[i].c[k * CL]; l->o1 = nc[i].c[k * CL + 1]; l->w = (int32_t)nc[i].c[k * CL + 2]; l->corte = (uint8_t)nc[i].c[k * CL + 3];
-            l->y = y; l->pag = pag; l->h = (int16_t)lh; l->asc = (int16_t)(asc + (lh - mayor) / 2); l->px = (int16_t)px; l->z = (int16_t)z;
+            l->y = y; l->pag = pag; l->h = (int16_t)lh; l->asc = (int16_t)asc; l->px = (int16_t)px; l->z = (int16_t)z;
             l->x0 = k ? x1 : x0; l->ancho = k ? W1 : W0; l->ultima = k + 1 == nc[i].nl;
             y += lh;
         }
@@ -492,6 +627,7 @@ static int maqueta(struct maq *m, const struct dc_doc *d, int z, int cw, int ch0
     m->l0[d->np] = L;
     m->nl = L; m->npag = pag + 1; m->z = z; m->cw = cw; m->ch = ch0; m->ch1 = ch1; m->alto = y;
     g_resumen_extra = 0;
+    if (nalto) { notas_coloca(m, ch0, ch1, z); kfree(nalto); }        /* SOMA_459_NOTAS */
     return 0;
 }
 /* SOMA_440_PAGINA: la geometria de la pagina a un zoom (px): tamano, margenes, sitio del encabezado y del pie y, por eso, donde
@@ -588,7 +724,120 @@ static int sel(struct dc_pos *a, struct dc_pos *b)
     if (dc_pos_cmp(*a, *b) > 0) { struct dc_pos t = *a; *a = *b; *b = t; }
     return dc_pos_cmp(*a, *b) != 0;
 }
+static int img_sel(int *k, struct dc_pos *a_)                       /* SOMA_445_IMAGENES: lo elegido es una imagen sola */
+{
+    struct dc_pos a, b; struct dc_doc *d = D();
+    if (!d || !sel(&a, &b) || a.p != b.p || b.o != a.o + 3 || a.p >= d->np) return 0;
+    int im = dc_img_en(&d->p[a.p], a.o);
+    if (!im || (uint32_t)im > d->nimg) return 0;
+    if (k) *k = im - 1;
+    if (a_) *a_ = a;
+    return 1;
+}
 /* una linea con su origen en (ox, oy) = esquina del texto de la pagina */
+/* ---- SOMA_445_IMAGENES: las imagenes, decodificadas (en el proceso aislado) y a su tamano en pantalla, en una cache pequena */
+#define NIMGC 16
+#define IMGC_PIX (24u << 20)                                       /* pixeles de todas juntas */
+struct imgc { const struct dc_imgdat *dat; uint32_t n, firma; int w, h, mal; uint32_t *px, uso; };
+static struct imgc g_imgc[NIMGC]; static uint32_t g_imgc_t;
+static uint32_t firma_de(const struct dc_imgdat *x) { uint32_t h = 2166136261u; for (uint32_t i = 0; i < x->n && i < 256; i++) { h ^= x->b[i]; h *= 16777619u; } for (uint32_t i = x->n > 64 ? x->n - 64 : 0; i < x->n; i++) { h ^= x->b[i]; h *= 16777619u; } return h; }
+/* a dw x dh, cada pixel la media de los suyos (al reducir) o el mas cercano (al ampliar) */
+static void escala(const uint32_t *s, int sw, int sh, uint32_t *o, int dw, int dh)
+{
+    for (int y = 0; y < dh; y++) {
+        int y0 = (int)((int64_t)y * sh / dh), y1 = (int)((int64_t)(y + 1) * sh / dh); if (y1 <= y0) y1 = y0 + 1; if (y1 > sh) y1 = sh;
+        for (int x = 0; x < dw; x++) {
+            int x0 = (int)((int64_t)x * sw / dw), x1 = (int)((int64_t)(x + 1) * sw / dw); if (x1 <= x0) x1 = x0 + 1; if (x1 > sw) x1 = sw;
+            uint32_t a = 0, r = 0, g = 0, b = 0, n = 0;
+            for (int yy = y0; yy < y1; yy++) for (int xx = x0; xx < x1; xx++) { uint32_t c = s[yy * sw + xx], al = c >> 24; a += al; r += ((c >> 16) & 255) * al; g += ((c >> 8) & 255) * al; b += (c & 255) * al; n++; }
+            o[y * dw + x] = !a ? 0 : (a / n) << 24 | (r / a) << 16 | (g / a) << 8 | b / a;
+        }
+    }
+}
+static const uint32_t *img_px(const struct dc_img *m, int w, int h)
+{
+    uint32_t fi = firma_de(m->dat), total = 0; int libre = -1, viejo = 0;
+    for (int i = 0; i < NIMGC; i++) {
+        struct imgc *c = &g_imgc[i];
+        if (c->dat == m->dat && c->n == m->dat->n && c->firma == fi && c->w == w && c->h == h) { c->uso = ++g_imgc_t; return c->mal ? 0 : c->px; }
+        if (!c->dat) { if (libre < 0) libre = i; } else { total += (uint32_t)(c->w * c->h); if (g_imgc[viejo].dat && c->uso < g_imgc[viejo].uso) viejo = i; }
+    }
+    if ((uint64_t)w * (uint64_t)h > IMGC_PIX) return 0;
+    while (total + (uint32_t)(w * h) > IMGC_PIX || libre < 0) {       /* fuera las que hace mas que no se pintan */
+        int v = -1; for (int i = 0; i < NIMGC; i++) if (g_imgc[i].dat && (v < 0 || g_imgc[i].uso < g_imgc[v].uso)) v = i;
+        if (v < 0) break;
+        total -= (uint32_t)(g_imgc[v].w * g_imgc[v].h); if (g_imgc[v].px) kfree(g_imgc[v].px); memset(&g_imgc[v], 0, sizeof g_imgc[v]); libre = v;
+    }
+    (void)viejo;
+    if (libre < 0) return 0;
+    struct imgc *c = &g_imgc[libre]; c->dat = m->dat; c->n = m->dat->n; c->firma = fi; c->w = w; c->h = h; c->uso = ++g_imgc_t; c->mal = 1; c->px = 0;
+    struct wimg im; memset(&im, 0, sizeof im);
+    if (wi_decode_fit(m->dat->b, m->dat->n, &im, w, h) == 0 && im.px && im.w > 0 && im.h > 0) {
+        c->px = (uint32_t *)kmalloc((size_t)w * (size_t)h * 4u);
+        if (c->px) { escala(im.px, im.w, im.h, c->px, w, h); c->mal = 0; }
+    }
+    wi_free(&im);
+    return c->mal ? 0 : c->px;
+}
+static void img_olvida(void) { for (int i = 0; i < NIMGC; i++) { if (g_imgc[i].px) kfree(g_imgc[i].px); memset(&g_imgc[i], 0, sizeof g_imgc[i]); } }
+static int img_sel(int *k, struct dc_pos *a_);                      /* la imagen elegida sola (su numero) */
+struct imgpos { int x, y, w, h; uint32_t p, o; };                   /* donde se ha pintado cada imagen del documento que se edita */
+#define NIMGPOS 64
+static struct imgpos g_imgpos[NIMGPOS]; static int g_nimgpos;
+/* la imagen k de d con su esquina de arriba a la izquierda en (x, y); elegida: con un borde y la esquina para cambiar el tamano */
+static void pinta_img(const struct dc_doc *d, int k, int x, int y, int z, int elegida, int en_sel)
+{
+    const struct dc_img *m = &d->img[k]; int w = img_w(m, z), h = img_h(m, z);
+    const uint32_t *px = img_px(m, w, h);
+    if (px) fb_blit_alpha(x, y, px, w, h, w);
+    else { rect(x, y, w, h, 0x00E5E7EBu); rect(x, y, w, 1, 0x009CA3AFu); rect(x, y + h - 1, w, 1, 0x009CA3AFu); rect(x, y, 1, h, 0x009CA3AFu); rect(x + w - 1, y, 1, h, 0x009CA3AFu);
+           if (has_wf() && w > 70 && h > 20) wf_draw(x + 6, y + h / 2 + 5, "imagen", 6, 12, 0x006B7280u, WF_RAW | WF_LIB, 255); }
+    if (g_en_pdf) return;
+    if (en_sel && !elegida) fb_fill_rect_alpha(x, y, w, h, 0x60000000u | P_SEL);
+    if (elegida) {
+        rect(x - 1, y - 1, w + 2, 2, K_ACC); rect(x - 1, y + h - 1, w + 2, 2, K_ACC); rect(x - 1, y - 1, 2, h + 2, K_ACC); rect(x + w - 1, y - 1, 2, h + 2, K_ACC);
+        rect(x + w - 5, y + h - 5, 10, 10, 0x00FFFFFFu); rect(x + w - 4, y + h - 4, 8, 8, K_ACC);
+        hit(x + w - 7, y + h - 7, 14, 14, H_IMG_ASA, k);
+    }
+}
+/* ---- SOMA_454_ORTOGRAFIA ---- */
+static int ort_mal(const char *w, uint32_t n)                       /* 1 = mal escrita (sin diccionario o apagado: nunca) */
+{
+    if (!g_ort_on || !n || n > 4 * OR_MAXW) return 0;
+    struct or_dic *dic = ort_sistema(); if (!dic) return 0;
+    if (g_ortc_gen != ort_generacion()) { memset(g_ortc, 0, sizeof g_ortc); g_ortc_gen = ort_generacion(); }
+    uint32_t h = 2166136261u; for (uint32_t i = 0; i < n; i++) { h ^= (uint8_t)w[i]; h *= 16777619u; }
+    uint32_t k = h & (ORTC - 1);
+    if (g_ortc[k].usado && g_ortc[k].h == h && g_ortc[k].n == n) return g_ortc[k].mal;
+    int mal = !or_bien(dic, w, n);
+    if (mal) for (int i = 0; i < g_nomit; i++) { uint32_t j = 0; if (sl(g_omit[i]) != n) continue; while (j < n && g_omit[i][j] == w[j]) j++; if (j == n) { mal = 0; break; } }
+    g_ortc[k].usado = 1; g_ortc[k].h = h; g_ortc[k].n = (uint16_t)n; g_ortc[k].mal = (uint8_t)mal;
+    return mal;
+}
+/* la siguiente palabra de p desde o (hasta lim): [*a, *b). Lo que lleva cifras, @, /, \ o un punto entre letras (correos,
+ * enlaces, rutas: www.algo.com) no es
+ * una palabra que revisar; tampoco lo escrito en letra de maquina (codigo). 0 si no hay mas */
+static int ort_palabra(const struct dc_doc *d, const struct dc_par *p, uint32_t o, uint32_t lim, uint32_t *a, uint32_t *b)
+{
+    while (o < lim) {
+        uint32_t i = o, c = or_utf8(p->t, p->n, &i);
+        if (!or_es_letra(c)) { o = i; continue; }
+        uint32_t ini = o, fin = o, j = o; int raro = 0;
+        while (j < p->n) { uint32_t k = j, c2 = or_utf8(p->t, p->n, &k); if (!or_es_letra(c2)) break; j = k; fin = j; }
+        /* el "token" entero (hasta los espacios): si es un correo, un enlace o lleva cifras, fuera */
+        uint32_t t0 = ini; while (t0 > 0 && p->t[t0 - 1] != ' ' && p->t[t0 - 1] != '\t') t0--;
+        uint32_t t1 = fin; while (t1 < p->n && p->t[t1] != ' ' && p->t[t1] != '\t') t1++;
+        for (uint32_t q = t0; q < t1; q++) { char c3 = p->t[q]; if (c3 == '@' || c3 == '/' || c3 == '\\' || (c3 >= '0' && c3 <= '9') || c3 == '_' || (c3 == '.' && q + 1 < t1 && ((uint8_t)p->t[q + 1] >= 0x80 || ((p->t[q + 1] | 32) >= 'a' && (p->t[q + 1] | 32) <= 'z')))) { raro = 1; break; } }
+        if (!raro && dc_atr_de(d, p->f[ini])->fuente == DCL_MONO) raro = 1;
+        if (!raro) { *a = ini; *b = fin; return 1; }
+        o = t1 > fin ? t1 : fin;
+    }
+    return 0;
+}
+static void ort_subraya(int x0, int x1, int y)                      /* la linea ondulada roja */
+{
+    for (int x = x0; x < x1; x += 2) { int up = ((x - x0) / 2) & 1; rect(x, y + (up ? 0 : 1), x + 2 <= x1 ? 2 : x1 - x, 1, 0x00E0202Au); }
+}
 static void pinta_linea(const struct dc_doc *d, const struct maq *m, const struct lin *l, int ox, int oy, int con_sel)
 {
     g_md = d;                                                        /* SOMA_440_PAGINA: el cuerpo o un encabezado */
@@ -651,21 +900,58 @@ static void pinta_linea(const struct dc_doc *d, const struct maq *m, const struc
             if (at->fl & DCF_U) { int g = px / 14 < 1 ? 1 : px / 14; rect(x, bl + g + 1, ox + pos_x(p, l, a + 3) - x, g, c); }
             a += 3; continue;
         }
-        uint16_t f = p->f[a]; uint32_t e = a; while (e < l->o1 && p->f[e] == f && p->t[e] != ' ' && p->t[e] != '\t' && !dc_campo(p, e)) e = dc_sig(p, e);
+        int nk = dc_nota_en(p, a);                                       /* SOMA_459_NOTAS: la llamada, su numero arriba */
+        if (nk) {
+            uint16_t ff = p->f[a]; const struct dc_atr *at = dc_atr_de(d, ff); char t[8]; nota_txt(d, nk - 1, t);
+            int x = ox + pos_x(p, l, a), lleno = px_lleno(d, ff, p->estilo, m->z), spx = nota_px(d, ff, p->estilo, m->z);
+            uint32_t c = at->color ? (at->color & 0xFFFFFFu) : col;
+            if (has_wf()) wf_draw(x, by - lleno * 38 / 100, t, sl(t), spx, c, fl_de(d, ff, p->estilo) & ~WF_ITALIC, 255);
+            a += 3; continue;
+        }
+        int im = dc_img_en(p, a);                                        /* SOMA_445_IMAGENES: apoyada en la base de la linea */
+        if (im) {
+            if ((uint32_t)im <= d->nimg) {
+                int ks = -1; struct dc_pos sa, sb; int elegida = con_sel && img_sel(&ks, 0) && g_cur.p == l->p && (g_cur.o == a || g_anc.o == a) && ks == im - 1;
+                int dentro = con_sel && sel(&sa, &sb) && dc_pos_cmp(sa, (struct dc_pos){ l->p, a }) <= 0 && dc_pos_cmp(sb, (struct dc_pos){ l->p, a + 3 }) >= 0;
+                int ix = ox + pos_x(p, l, a), iy = by - img_h(&d->img[im - 1], m->z);
+                pinta_img(d, im - 1, ix, iy, m->z, elegida, dentro);
+                if (con_sel && !g_en_pdf && g_nimgpos < NIMGPOS) { struct imgpos *q = &g_imgpos[g_nimgpos++]; q->x = ix; q->y = iy; q->w = img_w(&d->img[im - 1], m->z); q->h = img_h(&d->img[im - 1], m->z); q->p = l->p; q->o = a; }
+            }
+            a += 3; continue;
+        }
+        uint16_t f = p->f[a]; uint32_t e = a; while (e < l->o1 && p->f[e] == f && p->t[e] != ' ' && p->t[e] != '\t' && !dc_campo(p, e) && !dc_img_en(p, e) && !dc_nota_en(p, e)) e = dc_sig(p, e);
         const struct dc_atr *at = dc_atr_de(d, f);
         int x = ox + pos_x(p, l, a);
         int px = px_de(d, f, p->estilo, m->z), lleno = px_lleno(d, f, p->estilo, m->z);
         int bl = by - ((at->fl & DCF_SUP) ? lleno * 35 / 100 : 0) + ((at->fl & DCF_SUB) ? lleno * 15 / 100 : 0);   /* SOMA_431_FORMATO: sup/sub */
-        uint32_t c = at->color ? (at->color & 0xFFFFFFu) : col;
+        int azul = at->enl && !DCE_ES_INDICE(p->estilo);              /* SOMA_456_INDICE: las lineas del indice, en negro (como Word) */
+        uint32_t c = at->color ? (at->color & 0xFFFFFFu) : azul ? 0x000563C1u : col;   /* SOMA_455_VINCULOS: azul y subrayado */
         if (has_wf()) wf_draw(x, bl, p->t + a, e - a, px, c, fl_de(d, f, p->estilo), 255);
         else font_draw_string((uint32_t)(x < 0 ? 0 : x), (uint32_t)(bl - 10 < 0 ? 0 : bl - 10), p->t + a, c, 1);
-        if (at->fl & (DCF_U | DCF_S)) {
+        if (at->enl && g_en_pdf && g_npdf_enl < PDFW_ENL && dc_url_segura(dc_url(at->enl))) {   /* en el PDF, una zona que se pulsa */
+            uint32_t e2 = e; while (e2 < l->o1 && p->t[e2] == ' ' && e2 + 1 < l->o1 && p->f[e2 + 1] == f) e2++;
+            struct pdfw_enl *q = &g_pdf_enl[g_npdf_enl];
+            if (g_npdf_enl && g_pdf_enl[g_npdf_enl - 1].url == dc_url(at->enl) && g_pdf_enl[g_npdf_enl - 1].y0 == bl - px && g_pdf_enl[g_npdf_enl - 1].x1 >= x - px) q = &g_pdf_enl[g_npdf_enl - 1];   /* sigue el de antes */
+            else { q->x0 = x; q->y0 = bl - px; q->y1 = bl + px / 4 + 1; q->url = dc_url(at->enl); g_npdf_enl++; }
+            q->x1 = ox + pos_x(p, l, e2);
+        }
+        if ((at->fl & (DCF_U | DCF_S)) || azul) {
             uint32_t e2 = e; while (e2 < l->o1 && p->t[e2] == ' ' && e2 + 1 < l->o1 && p->f[e2] == f && p->f[e2 + 1] == f && p->t[e2 + 1] != ' ') e2++;   /* la raya sigue por el espacio entre palabras con el mismo formato */
             int x1 = ox + pos_x(p, l, e2), g = px / 14 < 1 ? 1 : px / 14;
-            if (at->fl & DCF_U) rect(x, bl + g + 1, x1 - x, g, c);
+            if ((at->fl & DCF_U) || azul) rect(x, bl + g + 1, x1 - x, g, c);
             if (at->fl & DCF_S) rect(x, bl - px * 3 / 10, x1 - x, g, c);
         }
         a = e;
+    }
+    if (!g_en_pdf && g_ort_on && ort_sistema()) {                      /* SOMA_454_ORTOGRAFIA: las palabras mal escritas, subrayadas */
+        struct dc_pos sa, sb; int haysel = sel(&sa, &sb);
+        for (uint32_t o = l->o0, a, b; ort_palabra(d, p, o, l->o1, &a, &b); o = b) {
+            if (g_ort_teclea && !haysel && d == D() && g_cur.p == l->p && g_cur.o == b) continue;   /* la que se esta escribiendo */
+            if (!ort_mal(p->t + a, b - a)) continue;
+            uint32_t bb = b < l->o1 ? b : l->o1;
+            int px = px_de(d, p->f[a], p->estilo, m->z), g = px / 7 < 2 ? 2 : px / 7;
+            ort_subraya(ox + pos_x(p, l, a), ox + pos_x(p, l, bb), by + g);
+        }
     }
 }
 /* SOMA_444_TABLAS: el sombreado de las celdas (debajo) o sus bordes (encima); sin bordes, en la pantalla, una rejilla de puntos */
@@ -692,6 +978,32 @@ static void pinta_celdas(const struct maq *m, int pag, int ox, int oy, int borde
         if (c->bordes & 8) rect(x, y + c->h, c->w + g, g, P_TXT);
     }
 }
+/* SOMA_459_NOTAS: las notas del pie de la pagina pag (la raya, el numero y su texto); la que se edita, con su seleccion */
+static struct maq g_mz; static int g_mz_ok;
+static void pinta_notas(const struct dc_doc *d, const struct maq *m, int pag, int ox, int oy, int clipy0, int clipy1)
+{
+    uint32_t a = 0; while (a < m->nnt && m->nt[a].pag < pag) a++;
+    if (a >= m->nnt || m->nt[a].pag != pag) return;
+    int z = m->z, nz = nota_z(z), pantalla = !g_en_pdf && d == DM();
+    int g = z >= 150 ? 2 : 1, sy = oy + m->nt[a].y - zs(NOTA_SEP, z) / 2 - 1;
+    if (sy >= clipy0 && sy <= clipy1) rect(ox, sy, m->cw / 3, g, P_TXT);
+    for (uint32_t k = a; k < m->nnt && m->nt[k].pag == pag; k++) {
+        const struct notpx *q = &m->nt[k];
+        if (q->k >= d->nnota || !d->nota[q->k]) continue;
+        const struct dc_doc *x = d->nota[q->k];
+        int ny = oy + q->y; if (ny > clipy1 || ny + q->h < clipy0) continue;
+        int activa = pantalla && g_zona == DCZ_N + (int)q->k;
+        const struct maq *mm = &g_mz;
+        if (!activa || !g_mz_ok) { if (maqueta(&g_mtmp, x, nz, nota_cw(m->cw, z), 0, 0, 1)) continue; mm = &g_mtmp; }
+        char t[8]; nota_txt(d, (int)q->k, t);
+        int npx = zs(10, z) < 6 ? 6 : zs(10, z), base = ny + (mm->nl ? mm->l[0].asc : npx);
+        if (has_wf()) wf_draw(ox + zs(4, z), base - npx * 35 / 100, t, sl(t), npx, P_TXT, WF_RAW | WF_LIB, 255);
+        for (uint32_t i = 0; i < mm->nl; i++) pinta_linea(x, mm, &mm->l[i], ox + zs(NOTA_SANG, z), ny, activa);
+        if (activa) { int yy = ny - 2; for (int xx = ox - zs(6, z); xx < ox + m->cw + zs(6, z); xx += 6) { rect(xx, yy, 3, 1, K_ACC); rect(xx, yy + q->h + 4, 3, 1, K_ACC); } }
+        if (pantalla) { int hy0 = ny < clipy0 ? clipy0 : ny, hy1 = ny + q->h > clipy1 ? clipy1 : ny + q->h; if (hy1 > hy0) hit(ox, hy0, m->cw, hy1 - hy0, H_NOTA, (int)q->k); }
+        g_md = d;
+    }
+}
 static void pinta_pagina(const struct dc_doc *d, const struct maq *m, const struct geo *G, int pag, int px, int py, int clipy0, int clipy1, int con_sel)
 {
     int ox = px + G->izq, oy = py + G->top[pag ? 1 : 0];             /* SOMA_440_PAGINA */
@@ -708,23 +1020,35 @@ static void pinta_pagina(const struct dc_doc *d, const struct maq *m, const stru
         pinta_linea(d, m, l, ox, oy, con_sel);
     }
     pinta_celdas(m, pag, ox, oy, 1, clipy0, con_sel && !g_en_pdf ? clipy1 : clipy0);
+    if (m->nnt) pinta_notas(d, m, pag, ox, oy, clipy0, clipy1);       /* SOMA_459_NOTAS */
 }
 /* SOMA_440_PAGINA: el encabezado o pie que se edita, maquetado para su pagina (con sus campos), y donde queda en la pantalla */
-static struct maq g_mz; static int g_mz_ok;
 static struct maq *MQ(void) { return g_zona >= 0 ? &g_mz : &g_maq; }
 static int zona_activa(int z)                                       /* la maquetacion de la zona que se edita, al dia */
 {
     if (g_zona < 0) return 0;
-    if (g_mz_ok && g_mz.z == z && g_mz.ver == doc_version() && g_mz.doc == g_doc) return 0;
+    if (g_mz_ok && g_mz.z == (g_zona >= DCZ_N ? nota_z(z) : z) && g_mz.ver == doc_version() && g_mz.doc == g_doc) return 0;   /* SOMA_459_NOTAS: (las notas, a su tamano) */
     struct dc_doc *x = D();
     g_campo_pag = g_zona_pag + g_geo.g.inicio; g_campo_tot = g_maq.npag;
-    if (maqueta(&g_mz, x, z, g_geo.cw, 0, 0, 1)) { g_mz_ok = 0; return -1; }
+    if (g_zona >= DCZ_N) { if (maqueta(&g_mz, x, nota_z(z), nota_cw(g_geo.cw, z), 0, 0, 1)) { g_mz_ok = 0; return -1; } }   /* SOMA_459_NOTAS */
+    else if (maqueta(&g_mz, x, z, g_geo.cw, 0, 0, 1)) { g_mz_ok = 0; return -1; }
     g_mz.ver = doc_version(); g_mz.doc = g_doc; g_mz_ok = 1;
     return 0;
 }
 static int pagina_x0(void) { return g_px0; }
+static int nota_origen(int *ox, int *oy)                            /* SOMA_459_NOTAS: esquina del texto de la nota que se edita (0 si no se ve) */
+{
+    uint32_t k = (uint32_t)(g_zona - DCZ_N);
+    for (uint32_t i = 0; i < g_maq.nnt; i++) if (g_maq.nt[i].k == k) {
+        int pg = g_maq.nt[i].pag; g_zona_pag = pg;
+        *ox = g_px0 + g_geo.izq + zs(NOTA_SANG, g_z); *oy = g_ay - g_scroll + pag_y(pg) + g_geo.top[pg ? 1 : 0] + g_maq.nt[i].y;
+        return 1;
+    }
+    *ox = g_px0 + g_geo.izq; *oy = g_ay - g_scroll; return 0;
+}
 static void zona_origen(int pg, int pie, int alto, int *ox, int *oy)  /* esquina del texto del encabezado (o pie) de la pagina pg */
 {
+    if (g_zona >= DCZ_N) { (void)nota_origen(ox, oy); return; }     /* SOMA_459_NOTAS */
     int py = g_ay - g_scroll + pag_y(pg);
     *ox = pagina_x0() + g_geo.izq;
     *oy = pie ? py + g_geo.H - g_geo.pie - alto : py + g_geo.cab;
@@ -740,11 +1064,14 @@ static void cursor_xy(const struct dc_doc *d, int *cx, int *cy, int *chh)
     const struct lin *l = &m->l[lin_de(m, c)];
     if (g_zona >= 0) {                                               /* SOMA_440_PAGINA */
         int ox, oy; zona_origen(g_zona_pag, g_zona & 1, m->alto, &ox, &oy);
-        *cx = ox + pos_x(&d->p[l->p], l, c.o); *cy = oy + l->y; *chh = l->h; return;
+        *cx = ox + pos_x(&d->p[l->p], l, c.o); *cy = oy + l->y; *chh = l->h;
+    } else {
+        *cx = g_px0 + g_geo.izq + pos_x(&d->p[l->p], l, c.o);
+        *cy = lin_y(l);
+        *chh = l->h;
     }
-    *cx = g_px0 + g_geo.izq + pos_x(&d->p[l->p], l, c.o);
-    *cy = lin_y(l);
-    *chh = l->h;
+    int t = l->px * 14 / 10;                                         /* SOMA_445_IMAGENES: en una linea alta por una imagen, del alto de la letra */
+    if (l->h > t + 4 && l->asc > l->px) { *cy += l->asc - l->px; *chh = t; }
 }
 /* los encabezados y pies de la pagina pg (atenuados si se edita el cuerpo; la pestana del que se edita) */
 static void pinta_zonas(const struct dc_doc *d, const struct geo *G, int npag, int pg, int px, int py, int clip0, int clip1, int pantalla)
@@ -756,7 +1083,9 @@ static void pinta_zonas(const struct dc_doc *d, const struct geo *G, int npag, i
         g_campo_pag = pg + G->g.inicio; g_campo_tot = npag;
         if (maqueta(&g_mtmp, x, G->z, G->cw, 0, 0, 1)) continue;
         int ox = px + G->izq, oy = pie ? py + G->H - G->pie - g_mtmp.alto : py + G->cab;
+        pinta_celdas(&g_mtmp, 0, ox, oy, 0, 0, 0);                    /* SOMA_445: las tablas de los encabezados (de Word) */
         for (uint32_t k = 0; k < g_mtmp.nl; k++) { const struct lin *l = &g_mtmp.l[k]; if (oy + l->y + l->h < clip0 || oy + l->y > clip1) continue; pinta_linea(x, &g_mtmp, l, ox, oy, activa && pg == g_zona_pag); }
+        pinta_celdas(&g_mtmp, 0, ox, oy, 1, 0, 0);
         if (pantalla && g_zona < 0) fb_fill_rect_alpha(px, oy, G->W, g_mtmp.alto, 0x80FFFFFFu);   /* como en Word: el encabezado, en gris */
     }
 }
@@ -821,7 +1150,7 @@ static void pinta_documento(int x, int y, int w, int h, int focused)
         { int hy0 = py < y ? y : py, hy1 = py + PH > y + h ? y + h : py + PH; if (hy1 > hy0) hit(g_px0, hy0, PW, hy1 - hy0, H_PAG, pg); }   /* SOMA_439_PARRAFO: solo lo que se ve (una pagina subida no tapa la barra) */
         pinta_zonas(d, &g_geo, g_maq.npag, pg, g_px0, py, y, y + h, 1);  /* SOMA_440_PAGINA */
         pinta_pagina(d, &g_maq, &g_geo, pg, g_px0, py, y, y + h, g_zona < 0);
-        if (g_zona >= 0) {                                             /* editando el encabezado: el cuerpo, en gris */
+        if (g_zona >= 0 && g_zona < DCZ_N) {                           /* editando el encabezado: el cuerpo, en gris (SOMA_459_NOTAS: una nota, no) */
             int k = pg ? 1 : 0; fb_fill_rect_alpha(g_px0, py + g_geo.top[k], PW, g_geo.bot[k] - g_geo.top[k], 0x80FFFFFFu);
             pinta_pestana(pg, g_px0, py);
         }
@@ -839,7 +1168,45 @@ static void pinta_documento(int x, int y, int w, int h, int focused)
 }
 
 /* ---------------------------------------------------------------- PDF */
+static uint8_t *doc_gui_pdf_(const struct dc_doc *d, const char *titulo, uint32_t *n, int *paginas);
+/* SOMA_456_INDICE: las paginas de las lineas de los indices de d, como salen en el PDF (la maquetacion a 192 ppp); dos vueltas por si
+ * un numero mas largo mueve algo. Devuelve cuantas cambio */
+static int indice_numeros(struct dc_doc *d)
+{
+    int hay = 0; for (uint32_t p = 0; p < d->np; p++) if (DCE_ES_INDICE(d->p[p].estilo)) { hay = 1; break; }
+    if (!hay) return 0;
+    const struct dc_doc *md0 = g_md; int cp = g_campo_pag, ct = g_campo_tot, enp = g_en_pdf, cambios = 0;
+    for (int vuelta = 0; vuelta < 2; vuelta++) {
+        struct maq m; memset(&m, 0, sizeof m); struct geo G; g_en_pdf = 1;
+        if (maq_cuerpo(&m, d, 200, &G)) { maq_libera(&m); break; }
+        uint32_t *pag = (uint32_t *)kmalloc((d->np + 1) * 4u);
+        if (!pag) { maq_libera(&m); break; }
+        for (uint32_t p = 0; p < d->np; p++) pag[p] = (m.l0[p] < m.nl ? (uint32_t)m.l[m.l0[p]].pag : 0) + G.g.inicio;
+        maq_libera(&m);
+        int c = 0;
+        for (uint32_t p = 0; p < d->np; p++) {
+            if (!DCE_ES_INDICE(d->p[p].estilo) || (p && DCE_ES_INDICE(d->p[p - 1].estilo))) continue;
+            c += dc_indice_paginas(d, p, pag);
+        }
+        kfree(pag); cambios += c;
+        if (!c) break;
+    }
+    g_md = md0; g_campo_pag = cp; g_campo_tot = ct; g_en_pdf = enp; g_mz_ok = 0;
+    return cambios;
+}
 uint8_t *doc_gui_pdf(const struct dc_doc *d, const char *titulo, uint32_t *n, int *paginas)
+{
+    *n = 0; if (paginas) *paginas = 0;
+    {   /* SOMA_456_INDICE: con un indice, se imprime una copia con sus paginas al dia (el documento no se toca) */
+        int hay = 0; for (uint32_t p = 0; p < d->np; p++) if (DCE_ES_INDICE(d->p[p].estilo)) { hay = 1; break; }
+        if (hay) {
+            struct dc_doc c;
+            if (!dc_copia(&c, d)) { indice_numeros(&c); uint8_t *r = doc_gui_pdf_(&c, titulo, n, paginas); dc_libera(&c); return r; }
+        }
+    }
+    return doc_gui_pdf_(d, titulo, n, paginas);
+}
+static uint8_t *doc_gui_pdf_(const struct dc_doc *d, const char *titulo, uint32_t *n, int *paginas)
 {
     *n = 0; if (paginas) *paginas = 0;
     const struct dc_doc *md0 = g_md;                                 /* SOMA_431_FORMATO: se mide este; luego, el de la pantalla */
@@ -855,11 +1222,12 @@ uint8_t *doc_gui_pdf(const struct dc_doc *d, const char *titulo, uint32_t *n, in
     for (int pg = 0; ok && pg < m.npag; pg++) {
         fb_target_begin(px, (uint32_t)W, (uint32_t)H);
         fb_fill_rect(0, 0, (uint32_t)W, (uint32_t)H, 0x00FFFFFFu);
+        g_npdf_enl = 0;                                                   /* SOMA_455_VINCULOS: los vinculos de esta pagina */
         pinta_zonas(d, &G, m.npag, pg, 0, 0, 0, H, 0);                  /* SOMA_440_PAGINA: el encabezado y el pie, con sus campos */
         pinta_pagina(d, &m, &G, pg, 0, 0, 0, H, 0);
         fb_target_end();
         for (int i = 0; i < W * H; i++) px[i] |= 0xFF000000u;
-        if (pdfw_page(pdf, px, W, H, (G.g.ancho + 10) / 20, (G.g.alto + 10) / 20) != 0) ok = 0;   /* en puntos */
+        if (pdfw_page_enl(pdf, px, W, H, (G.g.ancho + 10) / 20, (G.g.alto + 10) / 20, g_pdf_enl, g_npdf_enl) != 0) ok = 0;   /* en puntos */
     }
     if (paginas) *paginas = m.npag;
     maq_libera(&m); g_md = md0; g_campo_pag = cp; g_campo_tot = ct; g_mz_ok = 0; g_en_pdf = 0;
@@ -898,13 +1266,15 @@ void doc_gui_init(void)
     g_init = 1; memset(g_vista, 0, sizeof g_vista);
     tf_init(&g_tbarra, g_bbarra, sizeof g_bbarra, 0); tf_init(&g_tbarra2, g_bbarra2, sizeof g_bbarra2, 0);
 }
-uint32_t doc_gui_version(void) { return g_ver + doc_version() * 7u + doc_ia_version() * 13u; }
+uint32_t doc_gui_version(void) { return g_ver + doc_version() * 7u + doc_ia_version() * 13u + (g_maqv ? layout_version() * 17u : 0); }   /* SOMA_457_MAQUETA */
 int doc_gui_tick(void)
 {
     int r = 0;
     if (g_msg[0] && timer_get_uptime_ms() - g_msg_t > (g_msg_err ? 12000u : 6000u)) { g_msg[0] = 0; r = 1; }
     if (doc_version() != g_ver_doc) { g_ver_doc = doc_version(); r = 1; }
     if (doc_ia_version() != g_ia_ver_vista) { g_ia_ver_vista = doc_ia_version(); r = 1; }
+    if (g_ort_pend && timer_get_uptime_ms() - g_ort_cuenta_ms >= 700) r = 1;
+    if (g_maqv && layout_version() != g_maqv_ver) r = 1;              /* SOMA_457_MAQUETA: el motor o el agente han dicho algo */   /* SOMA_454_ORTOGRAFIA: toca contar las faltas */
     if (r) ++g_ver;
     return r;
 }
@@ -913,12 +1283,37 @@ int doc_gui_tick(void)
 static int g_tipo_paso;
 static void cambio(void) { doc_toca(g_doc); g_seguir = 1; g_xdeseado = -1; ++g_ver; }
 static void paso(int tipo) { doc_paso(g_doc, tipo); g_tipo_paso = tipo; }
-static void mueve_a(struct dc_pos x, int extiende) { g_cur = dc_ajusta(D(), x); if (!extiende) g_anc = g_cur; g_fmt_ok = 0; g_seguir = 1; ++g_ver; }
+static void mueve_a(struct dc_pos x, int extiende) { g_ort_teclea = 0; g_cur = dc_ajusta(D(), x); if (!extiende) g_anc = g_cur; g_fmt_ok = 0; g_seguir = 1; ++g_ver; }
 static int borra_sel(void)
 {
     struct dc_pos a, b; if (!sel(&a, &b)) return 0;
     g_cur = g_anc = dc_borra(D(), a, b);
     return 1;
+}
+/* SOMA_455_VINCULOS: la direccion o el correo que acaba en (p, fin) se convierte en vinculo (como Word): "www.algo.es", "http://...",
+ * "https://...", "nombre@dominio.es"; sin los signos del final ni lo que ya es un vinculo ni la letra de maquina. Es un paso aparte: Ctrl+Z
+ * deja el texto como se escribio */
+static void auto_vinculo(uint32_t pi, uint32_t fin)
+{
+    struct dc_doc *d = D(); if (pi >= d->np) return;
+    const struct dc_par *p = &d->p[pi]; if (fin > p->n) return;
+    uint32_t a = fin; while (a > 0 && p->t[a - 1] != ' ' && p->t[a - 1] != '\t' && fin - a < DC_URL_MAX) a--;
+    uint32_t b = fin; while (b > a && (p->t[b - 1] == '.' || p->t[b - 1] == ',' || p->t[b - 1] == ';' || p->t[b - 1] == ':' || p->t[b - 1] == ')' || p->t[b - 1] == '!' || p->t[b - 1] == '?' || p->t[b - 1] == '"' || p->t[b - 1] == '\'')) b--;
+    while (a < b && (p->t[a] == '(' || p->t[a] == '"' || p->t[a] == '\'' || (uint8_t)p->t[a] == 0xC2)) { if ((uint8_t)p->t[a] == 0xC2) a++; a++; }   /* ( " ' y las comillas latinas */
+    if (b <= a || b - a < 5) return;
+    const char *t = p->t + a; uint32_t n = b - a;
+    int web = (n > 7 && (t[0] | 32) == 'h' && ((t[1] | 32) == 't') && ((t[2] | 32) == 't') && ((t[3] | 32) == 'p') && (t[4] == ':' || ((t[4] | 32) == 's' && t[5] == ':')))
+              || (n > 4 && (t[0] | 32) == 'w' && (t[1] | 32) == 'w' && (t[2] | 32) == 'w' && t[3] == '.');
+    int arroba = 0, punto_tras = 0; for (uint32_t i = 0; i < n; i++) { if (t[i] == '@') arroba++; else if (t[i] == '.' && arroba == 1 && i + 1 < n) punto_tras = 1; }
+    int correo = !web && arroba == 1 && punto_tras && t[0] != '@';
+    if (!web && !correo) return;
+    for (uint32_t i = a; i < b; i++) { const struct dc_atr *x = dc_atr_de(d, p->f[i]); if (x->enl || x->fuente == DCL_MONO) return; if (dc_campo(p, i) || dc_img_en(p, i)) return; }
+    char u[DC_URL_MAX + 1]; if (!dc_url_normal(t, n, u, sizeof u)) return;
+    uint16_t id = dc_url_id(u, sl(u)); if (!id) return;
+    paso(0);
+    struct dc_pos x0 = { pi, a }, x1 = { pi, b };
+    dc_pon(d, x0, x1, DCC_ENL, id);
+    g_fmt_ok = 0;
 }
 static void escribe(const char *s, uint32_t n)
 {
@@ -928,13 +1323,21 @@ static void escribe(const char *s, uint32_t n)
     paso(haysel ? 0 : 100 + g_racha);
     if (espacio) g_racha++;                                           /* la palabra siguiente es otro paso */
     uint16_t f = g_fmt_ok ? dc_atr_id(d, &g_fmt) : dc_formato_en(d, haysel ? a : g_cur);
+    if (dc_atr_de(d, f)->enl) {                                       /* SOMA_455_VINCULOS: escribir detras de un vinculo no lo alarga (dentro, si) */
+        struct dc_pos x = haysel ? a : g_cur; const struct dc_par *q = &d->p[x.p];
+        if (x.o >= q->n || dc_atr_de(d, q->f[x.o])->enl != dc_atr_de(d, f)->enl || haysel) { struct dc_atr z = *dc_atr_de(d, f); z.enl = 0; f = dc_atr_id(d, &z); }
+    }
     if (haysel) borra_sel();
     g_cur = g_anc = dc_inserta(d, g_cur, s, n, f);
+    { uint32_t i = 0, c = 0; while (i < n) c = or_utf8(s, n, &i); g_ort_teclea = or_es_letra(c); }   /* SOMA_454_ORTOGRAFIA */
+    if (espacio && !haysel) auto_vinculo(g_cur.p, g_cur.o - 1);      /* SOMA_455_VINCULOS: www... o un correo, al pasar de palabra */
     cambio();
 }
 static void intro(void)
 {
-    struct dc_doc *d = D(); paso(0); g_racha++;
+    struct dc_doc *d = D();
+    { struct dc_pos a, b; if (!sel(&a, &b)) auto_vinculo(g_cur.p, g_cur.o); }   /* SOMA_455_VINCULOS */
+    paso(0); g_racha++;
     borra_sel();
     g_cur = g_anc = dc_parte(d, g_cur);
     if (g_fmt_ok && !d->p[g_cur.p].n) d->p[g_cur.p].fm = dc_atr_id(d, &g_fmt);   /* SOMA_431_FORMATO: lo pendiente sigue en la linea nueva */
@@ -1038,7 +1441,7 @@ static void sangria(int dir)                                       /* a la tabul
 }
 static void salto_pagina(void)                                     /* Ctrl+Intro: lo que sigue, en una pagina nueva */
 {
-    if (g_zona >= 0) { avisa("En el encabezado y en el pie no hay saltos de p\303\241gina."); return; }   /* SOMA_440_PAGINA */
+    if (g_zona >= 0) { avisa(g_zona >= DCZ_N ? "En una nota no hay saltos de p\303\241gina." : "En el encabezado y en el pie no hay saltos de p\303\241gina."); return; }   /* SOMA_440_PAGINA, SOMA_459_NOTAS */
     struct dc_doc *d = D(); paso(0); g_racha++;
     borra_sel();
     g_cur = g_anc = dc_parte(d, g_cur);
@@ -1099,8 +1502,40 @@ static void sale_zona(void)
 {
     if (g_zona < 0) return;
     struct dc_doc *d = DM(); int zi = g_zona; g_zona = -1; g_mz_ok = 0; g_maq.ver = 0;
-    if (d) { if (dc_zona_vacia(d->zona[zi])) dc_zona_quita(d, zi); g_cur = dc_ajusta(d, g_cur_c); g_anc = dc_ajusta(d, g_anc_c); }
+    if (d) { if (zi < DCZ_N && dc_zona_vacia(d->zona[zi])) dc_zona_quita(d, zi); g_cur = dc_ajusta(d, g_cur_c); g_anc = dc_ajusta(d, g_anc_c); }   /* SOMA_459_NOTAS: de una nota, detras de su llamada */
     g_fmt_ok = 0; g_xdeseado = -1; g_seguir = 1; ++g_ver;
+}
+/* SOMA_459_NOTAS: editar la nota k (el cursor del cuerpo, detras de su llamada); insertar una nota en el cursor */
+static int nota_llamada(const struct dc_doc *d, uint32_t k, struct dc_pos *x)
+{
+    for (uint32_t i = 0; i < d->np; i++) for (uint32_t q = 0; q + 3 <= d->p[i].n; q++) { int n = dc_nota_en(&d->p[i], q); if (!n) continue; if ((uint32_t)n - 1 == k) { x->p = i; x->o = q + 3; return 1; } q += 2; }
+    return 0;
+}
+static void entra_nota(uint32_t k, int al_final)
+{
+    struct dc_doc *d = DM(); if (!d || k >= d->nnota || !d->nota[k]) return;
+    struct dc_pos tras; if (!nota_llamada(d, k, &tras)) return;
+    if (g_zona >= 0) sale_zona();
+    g_cur_c = g_anc_c = tras;
+    g_zona = DCZ_N + (int)k; g_mz_ok = 0; g_maq.ver = 0;
+    struct dc_pos z0 = { 0, 0 }; g_cur = g_anc = al_final ? dc_fin(d->nota[k]) : z0; g_fmt_ok = 0; g_xdeseado = -1; g_brocha_on = 0; g_seguir = 1; ++g_ver;
+    char t[120]; cpy(t, "Nota ", sizeof t); { char n[12]; num(n, sizeof n, (uint32_t)dc_nota_orden(d, (int)k)); cat(t, n, sizeof t); } cat(t, ": escribe aqu\303\255. Esc o un clic en el texto para volver.", sizeof t);
+    avisa(t);
+}
+static void inserta_nota(void)
+{
+    if (g_zona >= DCZ_N) { avisa("Una nota no puede llevar otra nota."); return; }
+    if (g_zona >= 0) { avisa("Las notas van en el texto, no en el encabezado ni en el pie."); return; }
+    struct dc_doc *d = DM(); if (!d) return;
+    if (d->nnota >= DC_NOTA_MAX) { error("No caben m\303\241s notas en este documento."); return; }
+    paso(0);
+    struct dc_pos a, b; if (sel(&a, &b)) g_cur = b;                    /* (como Word: detras de lo elegido, sin borrarlo) */
+    g_anc = g_cur;
+    struct dc_atr f = *dc_atr_de(d, dc_formato_en(d, g_cur)); f.fl &= (uint8_t)~(DCF_SUP | DCF_SUB); f.enl = 0;
+    int k = dc_nota_nueva(d); if (k < 0) { error("Sin memoria."); return; }
+    g_cur = g_anc = dc_inserta_nota(d, g_cur, k, dc_atr_id(d, &f));
+    cambio(); prepara(g_z);
+    entra_nota((uint32_t)k, 1);
 }
 static int pag_cursor(void) { return g_zona >= 0 ? g_zona_pag : g_maq.nl ? g_maq.l[lin_de(&g_maq, g_cur)].pag : 0; }
 static void edita_zona(int pie) { int pg = pag_cursor(); entra_zona(zona_de(&g_geo.g, pg, pie), pg); }
@@ -1179,7 +1614,12 @@ static int sub_doc(const struct dc_doc *d, struct dc_pos a, struct dc_pos b, str
         x->p[w.p].estilo = p->estilo; x->p[w.p].alin = p->alin;
         uint32_t o0 = i == a.p ? a.o : 0, o1 = i == b.p ? b.o : p->n;
         x->p[w.p].fm = dc_atr_id(x, dc_atr_de(d, p->fm));            /* SOMA_431_FORMATO: los atributos, traducidos a los de x */
-        for (uint32_t o = o0; o < o1; ) { uint16_t f = p->f[o]; uint32_t e = o; while (e < o1 && p->f[e] == f) e++; w = dc_inserta(x, w, p->t + o, e - o, dc_atr_id(x, dc_atr_de(d, f))); o = e; }
+        for (uint32_t o = o0; o < o1; ) {
+            int im = dc_img_en(p, o);                                    /* SOMA_445_IMAGENES: la imagen, copiada a x (los mismos bytes) */
+            if (im) { int k = dc_img_copia(x, d, im - 1); if (k >= 0) w = dc_inserta_img(x, w, k, dc_atr_id(x, dc_atr_de(d, p->f[o]))); o += 3; continue; }
+            uint16_t f = p->f[o]; uint32_t e = o; while (e < o1 && p->f[e] == f && !dc_img_en(p, e)) e++;
+            w = dc_inserta(x, w, p->t + o, e - o, dc_atr_id(x, dc_atr_de(d, f))); o = e;
+        }
         /* SOMA_444_TABLAS: las celdas, con su tabla copiada (filas desde 0); si lo elegido no son filas enteras, solo el texto */
         x->p[w.p].tabla = 0; x->p[w.p].fila = 0; x->p[w.p].col = 0; x->p[w.p].fondo = 0;
         const struct dc_tbl *t = p->tabla ? dc_tabla_de(d, i) : 0;
@@ -1228,6 +1668,7 @@ int doc_gui_clip_op(int op)
     doc_gui_init(); if (asegura_doc() < 0) return 1;
     if (g_foco == F_BARRA) { tf_clip(&g_tbarra, op); ++g_ver; return 1; }
     if (g_foco == F_BARRA2) { tf_clip(&g_tbarra2, op); ++g_ver; return 1; }
+    if (g_maqv) { if (op == CLIP_OP_COPY) layout_copiar(); ++g_ver; return 1; }   /* SOMA_457_MAQUETA: la fuente */
     if (op == CLIP_OP_COPY) copia(0); else if (op == CLIP_OP_CUT) copia(1); else pega();
     ++g_ver; return 1;
 }
@@ -1284,11 +1725,15 @@ static void palabra_en(struct dc_pos x, struct dc_pos *a, struct dc_pos *b)
 }
 
 /* ---------------------------------------------------------------- barra de abajo */
-static void lista_archivos(void)
+static void inserta_imagen(const char *ruta);                       /* SOMA_445_IMAGENES */
+static int32_t ancho_texto_tw(void);
+static int es_imagen(const char *r) { return termina(r, ".png") || termina(r, ".jpg") || termina(r, ".jpeg") || termina(r, ".gif"); }   /* SOMA_445_IMAGENES */
+static void lista_archivos(int imagenes)
 {
     g_nsug = 0;
     static char lista[8192];
-    static char D_[9][64]; int nd = 0;
+    static char D_[10][64]; int nd = 0;
+    if (imagenes) { char c[64]; acceso_carpeta(ACC_IMAGENES, c, sizeof c); if (c[0]) cpy(D_[nd++], c, 64); }   /* SOMA_445_IMAGENES: primero, Imagenes */
     { const char *c = doc_carpeta(); uint32_t k = 0; while (c[k] && k < 63) { D_[nd][k] = c[k]; k++; } if (k && D_[nd][k - 1] == '/') k--; D_[nd][k] = 0; nd++; }
     cpy(D_[nd++], "/usuario", 64); cpy(D_[nd++], "/usuario/Descargas", 64);
     for (int i = 0; i < medios_n() && nd < 8; ++i) { struct medio_info mi; if (!medios_info(i, &mi) && mi.tipo != MEDIO_OTRO) cpy(D_[nd++], mi.ruta, 64); }
@@ -1300,7 +1745,7 @@ static void lista_archivos(void)
             const char *e = s; while (*e && !(e[0] == ',' && e[1] == ' ')) ++e;
             int L2 = (int)(e - s); if (L2 > 159) L2 = 159;
             char r[160]; for (int i = 0; i < L2; ++i) r[i] = s[i]; r[L2] = 0;
-            if (r[0] == '/' && (termina(r, ".docx") || termina(r, ".odt") || termina(r, ".sdoc") || termina(r, ".md"))) { int rep = 0; for (int q = 0; q < g_nsug; ++q) { const char *a = g_sug[q], *b = r; while (*a && *a == *b) { ++a; ++b; } if (!*a && !*b) rep = 1; } if (!rep) cpy(g_sug[g_nsug++], r, 160); }
+            if (r[0] == '/' && (imagenes ? es_imagen(r) : (termina(r, ".docx") || termina(r, ".odt") || termina(r, ".sdoc") || termina(r, ".md") || es_maquetado(r)))) { int rep = 0; for (int q = 0; q < g_nsug; ++q) { const char *a = g_sug[q], *b = r; while (*a && *a == *b) { ++a; ++b; } if (!*a && !*b) rep = 1; } if (!rep) cpy(g_sug[g_nsug++], r, 160); }
             s = *e ? e + 2 : e;
         }
     }
@@ -1309,7 +1754,8 @@ static void abre_barra(int tipo)
 {
     g_barra = tipo; g_foco = F_BARRA; g_nsug = 0; g_menu = M_NADA;
     tf_init(&g_tbarra, g_bbarra, sizeof g_bbarra, 0); tf_init(&g_tbarra2, g_bbarra2, sizeof g_bbarra2, 0);
-    if (tipo == BA_ABRIR) { tf_set(&g_tbarra, doc_carpeta()); lista_archivos(); }
+    if (tipo == BA_ABRIR) { tf_set(&g_tbarra, doc_carpeta()); lista_archivos(0); }
+    else if (tipo == BA_IMAGEN) { char c[64]; acceso_carpeta(ACC_IMAGENES, c, sizeof c - 1); uint32_t n = sl(c); if (n && c[n - 1] != '/') { c[n] = '/'; c[n + 1] = 0; } tf_set(&g_tbarra, c[0] ? c : "/usuario/"); lista_archivos(1); }   /* SOMA_445_IMAGENES */
     else if (tipo == BA_GUARDAR) { tf_set(&g_tbarra, doc_ruta(g_doc)); }
     else if (tipo == BA_BUSCAR) {
         sale_zona();                                                    /* SOMA_440_PAGINA: se busca en el cuerpo */
@@ -1318,12 +1764,26 @@ static void abre_barra(int tipo)
         tf_set(&g_tbarra, t); tf_select_all(&g_tbarra);
     }
     else if (tipo == BA_IA) tf_set(&g_tbarra, "");
+    else if (tipo == BA_CREA) tf_set(&g_tbarra, "");                   /* SOMA_457_MAQUETA */
+    else if (tipo == BA_VINCULO) {                                      /* SOMA_455_VINCULOS: el del cursor (para editarlo) o lo elegido */
+        struct dc_doc *d = D(); struct dc_pos a, b; char t[400]; t[0] = 0; g_vin_edita = 0; g_vin_rango = 0;
+        int haysel = sel(&a, &b);
+        uint16_t e = haysel ? 0 : dc_enlace_rango(d, g_cur, &a, &b);
+        if (haysel && a.p == b.p) { struct dc_pos x, y; uint16_t e2 = dc_enlace_rango(d, a, &x, &y); if (e2 && dc_enlace_rango(d, (struct dc_pos){ b.p, b.o ? b.o - 1 : 0 }, 0, 0) == e2) { e = e2; a = x; b = y; } }
+        if (e || (haysel && a.p == b.p)) { g_vin_a = a; g_vin_b = b; g_vin_rango = 1; g_vin_edita = e != 0; if (b.o - a.o < 390) dc_texto(d, a, b, t, sizeof t); }
+        tf_set(&g_tbarra2, t);
+        if (e) tf_set(&g_tbarra, dc_url(e));
+        else if (t[0] && dc_url_normal(t, sl(t), g_bbarra, sizeof g_bbarra) && (t[0] == 'w' || t[0] == 'h' || dc_url_normal(t, sl(t), g_bbarra, sizeof g_bbarra) > 7)) { char u[DC_URL_MAX + 1]; cpy(u, g_bbarra, sizeof u); int sp = 0; for (const char *z = t; *z; z++) if (*z == ' ') sp = 1; tf_set(&g_tbarra, sp ? "" : u); }
+        else tf_set(&g_tbarra, "");
+        tf_select_all(&g_tbarra);
+    }
     ++g_ver;
 }
 static void cierra_barra(void) { g_barra = BA_NADA; g_foco = F_NADA; g_nsug = 0; ++g_ver; }
 static void guarda(const char *ruta)
 {
     char m[300];
+    if (g_zona >= DCZ_N) sale_zona();                                 /* SOMA_459_NOTAS: al guardar, las notas se ordenan */
     if (doc_guarda(g_doc, ruta, m, sizeof m) == 0) { avisa(m); if (g_barra == BA_GUARDAR) cierra_barra(); }
     else error(m);
 }
@@ -1334,8 +1794,33 @@ static void exporta(const char *ext)
     cat(r, ext, sizeof r);
     guarda(r);
 }
+void doc_gui_maquetado(const char *ruta);
+/* SOMA_458_CONVIERTE: de editable a maquetado (se exporta junto al documento y se abre en la vista de maquetacion) y al reves */
+static void a_maquetado(const char *ext)
+{
+    if (!D()) return;
+    if (g_zona >= DCZ_N) sale_zona();                                 /* SOMA_459_NOTAS */
+    char r[200]; cpy(r, doc_ruta(g_doc), sizeof r);
+    int n = (int)sl(r); for (int i = n - 1; i > 0 && r[i] != '/'; --i) if (r[i] == '.') { r[i] = 0; break; }
+    cat(r, ext, sizeof r);
+    char m[300];
+    if (doc_guarda(g_doc, r, m, sizeof m) != 0) { error(m); return; }
+    doc_gui_maquetado(r);
+    avisa(m);
+}
+static void a_editable(void)
+{
+    uint32_t n = 0; const char *src = layout_hay() ? layout_fuente(&n) : 0;
+    if (!src || !n) { error("No hay ning\303\272n documento maquetado."); return; }
+    char m[300]; int k = doc_convierte((const uint8_t *)src, n, layout_ruta(), m, sizeof m);
+    if (k < 0) { error(m); return; }
+    g_maqv = 0; cierra_barra(); g_menu = M_NADA;
+    memset(&g_vista[k], 0, sizeof g_vista[k]); pon_doc(k); { struct dc_pos z = { 0, 0 }; g_cur = g_anc = z; } g_scroll = 0;
+    avisa(m);
+}
 static void abre(const char *r)
 {
+    if (es_maquetado(r)) { cierra_barra(); doc_gui_maquetado(r); return; }   /* SOMA_457_MAQUETA: LaTeX o HTML, en la vista de maquetacion */
     char m[220]; int k = doc_abre(r, m, sizeof m);
     if (k < 0) { error(m); return; }
     pon_doc(k); g_cur = g_anc = dc_ajusta(D(), g_cur); cierra_barra();
@@ -1398,6 +1883,11 @@ static const char *const CHIPS[][2] = {
     { "Ingl\303\251s", "Trad\303\272celo al ingl\303\251s." },
 };
 #define NCHIPS 7
+/* SOMA_457_MAQUETA: los tipos de documento maquetado (lo que se pone delante de la descripcion) */
+static const char *const TIPOS_MQ[][2] = {
+    { "Informe", "Un informe sobre " }, { "Art\303\255culo", "Un art\303\255culo cient\303\255fico en LaTeX sobre " }, { "Presentaci\303\263n", "Una presentaci\303\263n de diapositivas 16:9 sobre " },
+    { "Revista", "Una revista a dos columnas sobre " }, { "Carta", "Una carta formal para " }, { "Curr\303\255culum", "Un curr\303\255culum de " }, { "Correo", "Un correo electr\303\263nico para " } };
+#define NTIPOS_MQ 7
 static void ia_aplica(int reemplazar)
 {
     const char *t = doc_ia_texto(); if (!t[0] || g_ia_doc != g_doc) return;
@@ -1411,9 +1901,113 @@ static void ia_aplica(int reemplazar)
     g_ia_panel = 0; doc_ia_olvida();
     avisa(reemplazar ? "Hecho (Ctrl+Z lo deshace)." : "Insertado (Ctrl+Z lo deshace).");
 }
+/* SOMA_455_VINCULOS: la barra Vinculo: "Texto" (g_tbarra2) y "Direccion" (g_tbarra). alt = 1: quitar el vinculo */
+static int vin_rango_ok(void) { struct dc_doc *d = D(); return g_vin_rango && g_vin_a.p == g_vin_b.p && g_vin_a.p < d->np && g_vin_b.o <= d->p[g_vin_a.p].n && g_vin_a.o <= g_vin_b.o; }
+static void vinculo_ok(int alt)
+{
+    struct dc_doc *d = D();
+    if (alt == 1) {
+        if (vin_rango_ok() && g_vin_edita) { paso(0); dc_pon(d, g_vin_a, g_vin_b, DCC_ENL, 0); cierra_barra(); cambio(); avisa("V\303\255nculo quitado."); }
+        else cierra_barra();
+        return;
+    }
+    char u[DC_URL_MAX + 1];
+    if (!dc_url_normal(g_bbarra, sl(g_bbarra), u, sizeof u)) { error("Escribe la direcci\303\263n as\303\255: https://www.ejemplo.es, www.ejemplo.es o nombre@correo.es"); return; }
+    uint16_t id = dc_url_id(u, sl(u)); if (!id) { error("No caben m\303\241s v\303\255nculos."); return; }
+    const char *t = g_bbarra2; uint32_t tn = sl(t);
+    char tt[DC_URL_MAX + 1];
+    if (!tn) {                                                          /* sin texto: la direccion como se escribio (sin "mailto:") */
+        const char *v = g_bbarra; while (*v == ' ') v++; cpy(tt, v, sizeof tt); uint32_t k = sl(tt); while (k && tt[k - 1] == ' ') tt[--k] = 0;
+        if (k > 7 && tt[0] == 'm' && tt[6] == ':') { cpy(tt, v + 7, sizeof tt); k = sl(tt); }
+        t = tt; tn = k;
+    }
+    for (uint32_t i = 0; i < tn; i++) if (t[i] == '\n' || t[i] == '\r') { error("El texto del v\303\255nculo va en una l\303\255nea."); return; }
+    paso(0);
+    if (vin_rango_ok()) {
+        char ahora[400]; ahora[0] = 0; if (g_vin_b.o - g_vin_a.o < 390) dc_texto(d, g_vin_a, g_vin_b, ahora, sizeof ahora);
+        uint32_t k = 0; while (k < tn && ahora[k] == t[k]) k++;
+        if (k == tn && !ahora[k] && g_vin_b.o > g_vin_a.o) {           /* el mismo texto: solo la direccion (con su formato) */
+            dc_pon(d, g_vin_a, g_vin_b, DCC_ENL, id); g_anc = g_vin_a; g_cur = g_vin_b;
+        } else {
+            uint16_t f0 = g_vin_b.o > g_vin_a.o ? d->p[g_vin_a.p].f[g_vin_a.o] : dc_formato_en(d, g_vin_a);
+            struct dc_atr z = *dc_atr_de(d, f0); z.enl = id;
+            struct dc_pos x = dc_borra(d, g_vin_a, g_vin_b);
+            g_cur = dc_inserta(d, x, t, tn, dc_atr_id(d, &z)); g_anc = g_cur;
+        }
+    } else {
+        struct dc_atr z = g_fmt_ok ? g_fmt : *dc_atr_de(d, dc_formato_en(d, g_cur)); z.enl = id;
+        borra_sel();
+        g_cur = g_anc = dc_inserta(d, g_cur, t, tn, dc_atr_id(d, &z));
+    }
+    g_fmt_ok = 0; cierra_barra(); cambio();
+    avisa(g_vin_edita ? "V\303\255nculo cambiado (Ctrl+clic lo abre)." : "V\303\255nculo insertado (Ctrl+clic lo abre).");
+}
+/* SOMA_456_INDICE: insertar el indice en el cursor (o, dentro de uno, rehacerlo) y ponerle las paginas. Devuelve cuantos titulos */
+static int indice_pon(uint32_t en)
+{
+    sale_zona();
+    struct dc_doc *d = DM(); if (!d) return -1;
+    struct dc_pag g; dc_pag_de(d, &g);
+    paso(0);
+    uint32_t ini = 0; int n = dc_indice_pon(d, en, (int32_t)g.ancho - g.izq - g.der, &ini);
+    if (n < 0) { error("Sin memoria para el \303\255ndice."); return -1; }
+    indice_numeros(d);
+    struct dc_pos x = { ini, 0 }; g_cur = g_anc = dc_ajusta(d, x); g_fmt_ok = 0;
+    cambio();
+    char t[80]; t[0] = 0;
+    if (!n) cpy(t, "No hay t\303\255tulos: pon el estilo T\303\255tulo 1, 2 o 3 a los t\303\255tulos.", sizeof t);
+    else { cpy(t, "\303\215ndice con ", sizeof t); num(t, sizeof t, (uint32_t)n); cat(t, n == 1 ? " t\303\255tulo (Ctrl+clic en una l\303\255nea: ir)." : " t\303\255tulos (Ctrl+clic en una l\303\255nea: ir).", sizeof t); }
+    avisa(t);
+    return n;
+}
+static void indice_aqui(void)                                         /* el boton Indice: actualiza el del cursor o pone uno */
+{
+    sale_zona();
+    struct dc_doc *d = DM(); uint32_t a, b;
+    if (dc_indice_rango(d, g_cur.p, &a, &b)) { indice_pon(a); return; }
+    uint32_t en = g_cur.p;
+    if (d->p[en].n && g_cur.o > 0) {                                  /* en medio de un parrafo: detras de el */
+        if (g_cur.o >= d->p[en].n) en++;
+        else { paso(0); g_cur = g_anc = dc_parte(d, g_cur); en = g_cur.p; }
+    }
+    indice_pon(en);
+}
+int doc_gui_indice(int en_parrafo, char *msg, uint32_t cap)          /* la orden `textos indice [n]`: actualiza el que hay o pone uno */
+{
+    doc_gui_init(); if (asegura_doc() < 0) { cpy(msg, "No hay documento.", cap); return -1; }
+    if (g_doc != doc_actual()) pon_doc(doc_actual());
+    struct dc_doc *d = DM(); uint32_t en = d->np;
+    for (uint32_t p = 0; p < d->np; p++) if (DCE_ES_INDICE(d->p[p].estilo)) { en = p; break; }
+    int habia = en < d->np;
+    if (!habia) en = en_parrafo > 0 && (uint32_t)en_parrafo <= d->np ? (uint32_t)en_parrafo - 1 : 0;
+    int n = indice_pon(en);
+    if (n < 0) { cpy(msg, "Sin memoria.", cap); return -1; }
+    cpy(msg, habia ? "\303\215ndice actualizado: " : "\303\215ndice insertado: ", cap); num(msg, cap, (uint32_t)n); cat(msg, n == 1 ? " t\303\255tulo." : " t\303\255tulos.", cap);
+    return n;
+}
+static void vinculo_abre(uint16_t e)                                   /* lo pide abrir: el navegador o el correo (lo hace gui.c) */
+{
+    const char *u = dc_url(e);
+    if (!u[0]) return;
+    if (u[0] == '#') {                                                /* SOMA_456_INDICE: a un titulo del documento */
+        sale_zona();
+        int p = dc_ancla_busca(DM(), u);
+        if (p < 0) { error("No encuentro ese t\303\255tulo (\302\277ha cambiado? Actualiza el \303\255ndice)."); return; }
+        struct dc_pos x = { (uint32_t)p, 0 }; g_cur = g_anc = x; g_seguir = 1; g_xdeseado = -1; g_fmt_ok = 0; ++g_ver;
+        return;
+    }
+    if (!dc_url_segura(u)) { error("Solo se abren los v\303\255nculos http, https y mailto."); return; }
+    cpy(g_url_pend, u, sizeof g_url_pend); g_url_hay = 1;
+    avisa(u[0] == 'm' || u[0] == 'M' ? "Abriendo el correo\342\200\246" : "Abriendo el navegador\342\200\246");
+}
+const char *doc_gui_url_pendiente(void) { if (!g_url_hay) return 0; g_url_hay = 0; return g_url_pend; }
+static uint16_t vin_cursor(struct dc_pos *a, struct dc_pos *b) { struct dc_pos x, y; if (sel(&x, &y)) return 0; return dc_enlace_rango(D(), g_cur, a, b); }
 static void barra_ok(int alt)
 {
     if (g_barra == BA_ABRIR) { if (g_bbarra[0]) abre(g_bbarra); return; }
+    if (g_barra == BA_IMAGEN) { if (g_bbarra[0]) inserta_imagen(g_bbarra); return; }   /* SOMA_445_IMAGENES */
+    if (g_barra == BA_VINCULO) { vinculo_ok(alt); return; }            /* SOMA_455_VINCULOS */
+    if (g_barra == BA_CREA) { if (layout_generar(g_bbarra) == 0) { cierra_barra(); avisa("El documento se est\303\241 creando (el progreso, en el orbe); se abrir\303\241 aqu\303\255."); } else { int ok; error(layout_estado(&ok)); } return; }   /* SOMA_457_MAQUETA */
     if (g_barra == BA_GUARDAR) {
         if (alt) { static const char *const X[] = { ".docx", ".odt", ".pdf", ".md", ".txt" }; char r[400]; cpy(r, g_bbarra, sizeof r); int n = (int)sl(r); for (int i = n - 1; i > 0 && r[i] != '/'; --i) if (r[i] == '.') { r[i] = 0; break; } cat(r, X[alt - 1], sizeof r); tf_set(&g_tbarra, r); ++g_ver; return; }
         guarda(g_bbarra); return;
@@ -1433,9 +2027,88 @@ static void barra_ok(int alt)
 }
 
 /* ---------------------------------------------------------------- menus */
-static void menu_add(const char *t, int id, int on) { if (g_nmi < 36) { cpy(g_mi[g_nmi].t, t, sizeof g_mi[0].t); g_mi[g_nmi].id = id; g_mi[g_nmi].on = on; g_mi[g_nmi].fl = 0; ++g_nmi; } }
+static void menu_add(const char *t, int id, int on) { if (g_nmi < 48) { cpy(g_mi[g_nmi].t, t, sizeof g_mi[0].t); g_mi[g_nmi].id = id; g_mi[g_nmi].on = on; g_mi[g_nmi].fl = 0; ++g_nmi; } }
 static void tam_txt(char *t, int max, int mp) { t[0] = 0; num(t, max, mp / 2); if (mp & 1) cat(t, ",5", max); }   /* medios puntos -> "10,5" */
 static int fl_fuente(int f) { return f == DCL_SERIF ? WF_RAW | WF_LIB | WF_SERIF : f == DCL_MONO ? WF_RAW | WF_MONO : WF_RAW | WF_LIB; }
+static void abre_menu(int m, int x, int y);
+/* SOMA_454_ORTOGRAFIA: la palabra del cursor (o la elegida, si es una palabra) mal escrita: su menu de sugerencias. 1 si lo puso */
+static int ort_en_cursor(struct dc_pos *pa, struct dc_pos *pb)
+{
+    if (!g_ort_on || !ort_sistema()) return 0;
+    struct dc_doc *d = D(); struct dc_pos a, b; int haysel = sel(&a, &b);
+    if (haysel && a.p != b.p) return 0;
+    struct dc_pos x = haysel ? a : g_cur; const struct dc_par *p = &d->p[x.p];
+    uint32_t i = x.o; while (i > 0) { uint32_t k = dc_ant(p, i), q = k; uint32_t c = or_utf8(p->t, p->n, &q); if (!or_es_letra(c)) break; i = k; }
+    uint32_t wa, wb;
+    if (!ort_palabra(d, p, i, p->n, &wa, &wb) || wa > x.o || wb < x.o) return 0;
+    if (haysel && (a.o != wa || b.o != wb)) return 0;
+    if (!ort_mal(p->t + wa, wb - wa)) return 0;
+    pa->p = pb->p = x.p; pa->o = wa; pb->o = wb;
+    return 1;
+}
+static int ort_menu(void)
+{
+    struct dc_pos a, b;
+    if (!ort_en_cursor(&a, &b)) return 0;
+    g_ort_a = a; g_ort_b = b;
+    const struct dc_par *p = &D()->p[a.p];
+    g_ort_nsug = or_sugiere(ort_sistema(), p->t + a.o, b.o - a.o, g_ort_sug, 6);
+    for (int i = 0; i < g_ort_nsug; i++) { menu_add(g_ort_sug[i], A_ORT_SUG0 + i, 0); g_mi[g_nmi - 1].fl = WF_BOLD; }
+    if (!g_ort_nsug) menu_add("(sin sugerencias)", 0, 0);
+    char t[72] = "A\303\261adir \302\253"; uint32_t n = b.o - a.o; if (n > 40) n = 40; { char w[48]; for (uint32_t i = 0; i < n; i++) w[i] = p->t[a.o + i]; w[n] = 0; cat(t, w, sizeof t); } cat(t, "\302\273 al diccionario", sizeof t);
+    menu_add(t, A_ORT_ANADE, 0); menu_add("Omitir todo", A_ORT_OMITE, 0);
+    menu_add("Cortar   (Ctrl+X)", A_CORTAR, 0); menu_add("Copiar   (Ctrl+C)", A_COPIAR, 0); menu_add("Pegar   (Ctrl+V)", A_PEGAR, 0);
+    menu_add("P\303\241rrafo\342\200\246", A_PARRAFO, 0); menu_add("IA: corregir esto", A_IA_CORRIGE, 0);
+    return 1;
+}
+static void ort_cambia(int i)                                       /* pone la sugerencia i en lugar de la palabra (con su formato) */
+{
+    if (i < 0 || i >= g_ort_nsug) return;
+    struct dc_doc *d = D(); if (g_ort_a.p >= d->np || g_ort_b.o > d->p[g_ort_a.p].n || g_ort_a.o >= g_ort_b.o) return;
+    uint16_t f = d->p[g_ort_a.p].f[g_ort_a.o];
+    paso(0);
+    struct dc_pos x = dc_borra(d, g_ort_a, g_ort_b);
+    g_cur = g_anc = dc_inserta(d, x, g_ort_sug[i], sl(g_ort_sug[i]), f);
+    g_ort_teclea = 0; cambio();
+}
+static void ort_siguiente(void)                                      /* la siguiente falta (vuelve al principio): la elige y abre su menu */
+{
+    if (!ort_sistema()) { error("No hay diccionario de espa\303\261ol."); return; }
+    g_ort_on = 1; g_ort_teclea = 0;
+    struct dc_doc *d = D(); struct dc_pos a, b; sel(&a, &b);
+    struct dc_pos desde = b;
+    for (uint32_t vuelta = 0; vuelta <= d->np; vuelta++) {
+        uint32_t pi = (desde.p + vuelta) % d->np; const struct dc_par *p = &d->p[pi];
+        uint32_t o = vuelta == 0 ? desde.o : 0, lim = vuelta == d->np ? (desde.o < p->n ? desde.o : p->n) : p->n, wa, wb;
+        for (; ort_palabra(d, p, o, lim, &wa, &wb); o = wb) {
+            if (!ort_mal(p->t + wa, wb - wa)) continue;
+            struct dc_pos x0 = { pi, wa }, x1 = { pi, wb };
+            g_anc = x0; g_cur = x1; g_seguir = 1; g_xdeseado = -1; ++g_ver;
+            int cx, cy, chh; prepara(g_z); cursor_xy(d, &cx, &cy, &chh);
+            abre_menu(M_CTX, cx, cy + chh + 4);
+            return;
+        }
+    }
+    avisa("No hay faltas de ortograf\303\255a.");
+}
+static uint32_t ort_cuenta(void)                                     /* cuantas hay en el cuerpo (se cuenta al cambiar el documento) */
+{
+    if (!g_ort_on || !ort_sistema()) return 0;
+    struct dc_doc *d = DM(); if (!d) return 0;
+    uint32_t v = doc_version();
+    if (v == g_ort_cuenta_ver && g_ort_cuenta_gen == ort_generacion()) return g_ort_cuenta;
+    /* en un documento largo no se cuenta en cada tecla: como mucho cada 0,7 s (doc_gui_tick pide el repintado) */
+    uint64_t ahora = timer_get_uptime_ms();
+    if (g_ort_mira > 3000 && g_ort_cuenta_ver != 0xFFFFFFFFu && ahora - g_ort_cuenta_ms < 700) { g_ort_pend = 1; return g_ort_cuenta; }
+    g_ort_pend = 0; g_ort_cuenta_ms = ahora;
+    uint32_t n = 0, mira = 0;
+    for (uint32_t pi = 0; pi < d->np && mira < 200000; pi++) {
+        const struct dc_par *p = &d->p[pi];
+        for (uint32_t o = 0, a, b; ort_palabra(d, p, o, p->n, &a, &b); o = b) { mira++; if (ort_mal(p->t + a, b - a)) n++; }
+    }
+    g_ort_cuenta = n; g_ort_cuenta_ver = v; g_ort_cuenta_gen = ort_generacion(); g_ort_mira = mira;
+    return n;
+}
 static void abre_menu(int m, int x, int y)
 {
     if (g_menu == m && m != M_CTX) { g_menu = M_NADA; ++g_ver; return; }
@@ -1443,24 +2116,54 @@ static void abre_menu(int m, int x, int y)
     struct dc_doc *d = D();
     switch (m) {
     case M_ARCHIVO:
+        if (g_maqv) {                                                  /* SOMA_457_MAQUETA: con un documento maquetado */
+            menu_add("Documento nuevo   (Ctrl+N)", A_NUEVO, 0); menu_add("Abrir\342\200\246   (Ctrl+O)", A_ABRIR, 0);
+            menu_add("Crear un documento maquetado con IA\342\200\246", A_MQ_CREA, 0);
+            menu_add("Exportar a PDF   (Ctrl+P)", A_MQ_PDF, 0); menu_add("Exportar a HTML", A_MQ_HTML, 0);
+            if (layout_hay()) menu_add("Convertir en documento editable", A_MQ_EDITABLE, 0);   /* SOMA_458_CONVIERTE */
+            for (int i = 0; i < DOC_ABIERTOS; ++i) if (doc_doc(i)) { char t[72]; cpy(t, "   ", sizeof t); cat(t, doc_titulo(i), sizeof t); if (doc_cambiado(i)) cat(t, " *", sizeof t); menu_add(t, A_DOC0 + i, 0); }
+            break;
+        }
         menu_add("Documento nuevo   (Ctrl+N)", A_NUEVO, 0); menu_add("Abrir\342\200\246   (Ctrl+O)", A_ABRIR, 0); menu_add("Guardar   (Ctrl+S)", A_GUARDAR, 0); menu_add("Guardar como\342\200\246", A_GUARDAR_COMO, 0);
         menu_add("Configurar p\303\241gina\342\200\246", A_PAGINA, 0);   /* SOMA_440_PAGINA */
+        menu_add("Insertar una imagen\342\200\246", A_IMAGEN, 0);       /* SOMA_445_IMAGENES */
         menu_add("Exportar a PDF   (Ctrl+P)", A_PDF, 0); menu_add("Exportar a Word (.docx)", A_EXP_DOCX, 0); menu_add("Exportar a LibreOffice (.odt)", A_EXP_ODT, 0);
         menu_add("Exportar a Markdown (.md)", A_EXP_MD, 0); menu_add("Exportar a texto (.txt)", A_EXP_TXT, 0);
+        menu_add("Maquetar en HTML (.html)", A_EXP_HTML, 0); menu_add("Maquetar en LaTeX (.tex)", A_EXP_TEX, 0);   /* SOMA_458_CONVIERTE */
+        menu_add("Revisar la ortograf\303\255a al escribir", A_ORT_ONOFF, g_ort_on);   /* SOMA_454_ORTOGRAFIA */
+        if (g_ort_on) menu_add("Siguiente falta de ortograf\303\255a", A_ORT_SIG, 0);
         menu_add(g_cerrar_armado ? "Cerrar SIN GUARDAR (pulsa otra vez)" : "Cerrar el documento", A_CERRAR, g_cerrar_armado);
         { int otros = 0; for (int i = 0; i < DOC_ABIERTOS; ++i) if (doc_doc(i)) ++otros;
           if (otros > 1) for (int i = 0; i < DOC_ABIERTOS; ++i) if (doc_doc(i)) { char t[72]; cpy(t, i == g_doc ? "\342\200\242 " : "   ", sizeof t); cat(t, doc_titulo(i), sizeof t); if (doc_cambiado(i)) cat(t, " *", sizeof t); menu_add(t, A_DOC0 + i, i == g_doc); } }
+        menu_add("Crear un documento maquetado con IA\342\200\246", A_MQ_CREA, 0);   /* SOMA_457_MAQUETA */
+        if (layout_hay()) { const char *r = layout_ruta(), *b = r; for (const char *z = r; *z; z++) if (*z == '/') b = z + 1; char t[72]; cpy(t, "   Maquetado: ", sizeof t); cat(t, b, sizeof t); menu_add(t, A_MAQV, 0); }
         break;
-    case M_ESTILO: for (int e = 0; e < DCE_N; ++e) menu_add(dc_nombre_estilo(e), A_ESTILO0 + e, d && d->p[g_cur.p].estilo == e); break;
+    case M_ESTILO: for (int e = 0; e < DCE_N; ++e) if (!DCE_ES_INDICE(e)) menu_add(dc_nombre_estilo(e), A_ESTILO0 + e, d && d->p[g_cur.p].estilo == e); break;   /* SOMA_456_INDICE: los del indice los pone el indice */
     case M_CTX:
+        if (vin_cursor(0, 0)) {                                         /* SOMA_455_VINCULOS: sobre un vinculo */
+            menu_add("Abrir el v\303\255nculo   (Ctrl+clic)", A_VIN_ABRE, 0); g_mi[g_nmi - 1].fl = WF_BOLD;
+            menu_add("Editar el v\303\255nculo\342\200\246   (Ctrl+K)", A_VINCULO, 0); menu_add("Copiar la direcci\303\263n", A_VIN_COPIA, 0); menu_add("Quitar el v\303\255nculo", A_VIN_QUITA, 0);
+        }
+        if (ort_menu()) break;                                         /* SOMA_454_ORTOGRAFIA: sobre una palabra mal escrita */
         menu_add("Cortar   (Ctrl+X)", A_CORTAR, 0); menu_add("Copiar   (Ctrl+C)", A_COPIAR, 0); menu_add("Pegar   (Ctrl+V)", A_PEGAR, 0); menu_add("Seleccionar todo   (Ctrl+A)", A_TODO, 0);
         menu_add("Quitar el formato   (Ctrl+Espacio)", A_QUITA_FMT, 0); menu_add("Copiar el formato (brocha)", A_BROCHA, 0);
         menu_add("P\303\241rrafo\342\200\246", A_PARRAFO, 0);   /* SOMA_439_PARRAFO */
-        if (g_zona >= 0) {                                             /* SOMA_440_PAGINA */
+        if (!vin_cursor(0, 0)) menu_add("Insertar un v\303\255nculo\342\200\246   (Ctrl+K)", A_VINCULO, 0);   /* SOMA_455_VINCULOS */
+        if (g_zona < 0 && d) { if (DCE_ES_INDICE(d->p[g_cur.p].estilo)) { menu_add("Actualizar el \303\255ndice", A_IND_ACT, 0); g_mi[g_nmi - 1].fl = WF_BOLD; } else menu_add("Insertar un \303\255ndice", A_INDICE, 0); }   /* SOMA_456_INDICE */
+        if (g_zona >= DCZ_N) menu_add("Volver al texto   (Esc)", A_NOTA_SAL, 0);   /* SOMA_459_NOTAS */
+        else if (g_zona < 0) { struct dc_pos x = g_cur; const struct dc_par *q = d ? &d->p[x.p] : 0; int nk = q && x.o >= 3 ? dc_nota_en(q, x.o - 3) : 0; if (!nk && q) nk = dc_nota_en(q, x.o);
+            if (nk) menu_add("Ir a la nota", A_NOTA_IR, 0);
+            menu_add("Insertar una nota al pie", A_NOTA, 0); }
+        if (g_zona >= DCZ_N) {}
+        else if (g_zona >= 0) {                                             /* SOMA_440_PAGINA */
             menu_add("Insertar el n\303\272mero de p\303\241gina", A_CAMPO_PAG, 0); menu_add("Insertar el n\303\272mero de p\303\241ginas", A_CAMPO_NPAG, 0);
             menu_add("Cerrar el encabezado y el pie   (Esc)", A_ZONA_SAL, 0);
         } else { menu_add("Salto de p\303\241gina   (Ctrl+Intro)", A_SALTO_PAG, 0); menu_add("Encabezado", A_ZONA_CAB, 0); menu_add("Pie de p\303\241gina", A_ZONA_PIE, 0); }
         menu_add("Configurar p\303\241gina\342\200\246", A_PAGINA, 0);
+        if (img_sel(0, 0)) {                                             /* SOMA_445_IMAGENES */
+            menu_add("Imagen: un cuarto del ancho", A_IMG_25, 0); menu_add("Imagen: la mitad del ancho", A_IMG_50, 0);
+            menu_add("Imagen: todo el ancho", A_IMG_100, 0); menu_add("Imagen: su tama\303\261o", A_IMG_ORIG, 0);
+        } else menu_add("Insertar una imagen\342\200\246", A_IMAGEN, 0);
         if (d && d->p[g_cur.p].tabla) {                                 /* SOMA_444_TABLAS */
             menu_add("Insertar una fila debajo", A_TB_FILA_ABA, 0); menu_add("Insertar una columna a la derecha", A_TB_COL_DER, 0);
             menu_add("Eliminar la fila", A_TB_QUITA_FILA, 0); menu_add("Eliminar la columna", A_TB_QUITA_COL, 0); menu_add("Eliminar la tabla", A_TB_QUITA, 0);
@@ -1492,12 +2195,13 @@ static void abre_menu(int m, int x, int y)
 }
 /* ---- SOMA_444_TABLAS: las tablas ---- */
 static int g_tb_p0, g_tb_col, g_tb_x0; static int32_t g_tb_w0;     /* la columna que se arrastra */
+static int g_img_k = -1, g_img_x0; static int32_t g_img_w0, g_img_h0;   /* SOMA_445_IMAGENES: la imagen que cambia de tamano */
 static void ve_a(uint32_t p) { struct dc_doc *d = D(); if (p >= d->np) p = d->np - 1; struct dc_pos x = { p, 0 }; mueve_a(x, 0); g_xdeseado = -1; }
 /* una tabla de filas x columnas en el cursor (como Word: en un parrafo vacio, delante de el; al final de uno, detras; en medio, lo
  * parte; en una tabla, detras de ella), del ancho del texto y con todas las columnas iguales */
 static void tb_inserta(int filas, int cols)
 {
-    if (g_zona >= 0) { avisa("Las tablas van en el cuerpo del documento, no en el encabezado ni en el pie."); return; }
+    if (g_zona >= 0) { avisa(g_zona >= DCZ_N ? "Las tablas van en el cuerpo del documento, no en una nota." : "Las tablas van en el cuerpo del documento, no en el encabezado ni en el pie."); return; }
     struct dc_doc *d = D(); paso(0); borra_sel();
     struct dc_pag g; dc_pag_de(DM(), &g);
     uint32_t en;
@@ -1553,13 +2257,72 @@ static void tb_accion(int a)
     }
     if (cambia) cambio();
 }
+/* ---- SOMA_445_IMAGENES: insertar una imagen (de un archivo) y su tamano */
+static int32_t ancho_util_tw(void) { int32_t w = ancho_texto_tw(); return w < DC_IMG_MIN ? DC_IMG_MIN : w; }
+static void inserta_imagen(const char *ruta)
+{
+    char m[160]; uint32_t n = 0;
+    uint8_t *b = doc_lee_imagen(ruta, &n, m, sizeof m);
+    if (!b) { avisa_t(m, 1); return; }
+    struct dc_doc *d = D(); int w, h;
+    if (!dc_img_medidas(b, n, &w, &h)) { kfree(b); avisa_t("Eso no es una imagen PNG, JPEG o GIF.", 1); return; }
+    int32_t an = w * 15, al = h * 15, max = ancho_util_tw();             /* a 96 ppp, sin pasar del ancho del texto */
+    if (an > max) { al = (int32_t)((int64_t)al * max / an); an = max; }
+    paso(0); borra_sel();
+    int k = dc_img_nueva(d, b, n, an, al); kfree(b);
+    if (k < 0) { avisa_t("No caben m\303\241s im\303\241genes en este documento.", 1); return; }
+    uint16_t f = g_fmt_ok ? dc_atr_id(d, &g_fmt) : dc_formato_en(d, g_cur);
+    g_cur = g_anc = dc_inserta_img(d, g_cur, k, f);                    /* el cursor, detras (lo que se escriba no la sustituye) */
+    cierra_barra(); cambio();
+    avisa("Imagen insertada: un clic en ella y arrastra su esquina para cambiar el tama\303\261o.");
+}
+static void img_tam_rel(int pct)                                      /* el ancho, en % del texto (0: su tamano a 96 ppp) */
+{
+    int k; if (!img_sel(&k, 0)) { avisa("Elige una imagen (un clic en ella)."); return; }
+    struct dc_doc *d = D(); const struct dc_img *m = &d->img[k];
+    int32_t an = pct ? (int32_t)((int64_t)ancho_util_tw() * pct / 100) : m->pw * 15;
+    int32_t al = (int32_t)((int64_t)an * m->alto / (m->ancho ? m->ancho : 1));
+    if (!pct) al = m->ph * 15;
+    paso(0); if (dc_img_tam(d, k, an, al)) cambio();
+}
 static void accion(int a)
 {
     if (a != A_CERRAR) g_cerrar_armado = 0;
-    if (a >= A_DOC0 && a < A_DOC0 + DOC_ABIERTOS) { doc_pon_actual(a - A_DOC0); pon_doc(a - A_DOC0); return; }
+    if (a >= A_DOC0 && a < A_DOC0 + DOC_ABIERTOS) { g_maqv = 0; doc_pon_actual(a - A_DOC0); pon_doc(a - A_DOC0); return; }
     if (a >= A_ESTILO0 && a < A_ESTILO0 + DCE_N) { estilo(a - A_ESTILO0); return; }
+    if (a >= A_ORT_SUG0 && a < A_ORT_SUG0 + 6) { ort_cambia(a - A_ORT_SUG0); return; }   /* SOMA_454_ORTOGRAFIA */
     switch (a) {
-    case A_NUEVO: { int k = doc_nuevo(0); if (k < 0) { error("Hay 8 documentos abiertos: cierra alguno."); return; } pon_doc(k); struct dc_pos z = { 0, 0 }; g_cur = g_anc = z; g_scroll = 0; avisa("Documento nuevo."); return; }
+    case A_VINCULO: abre_barra(BA_VINCULO); return;                    /* SOMA_455_VINCULOS */
+    case A_INDICE: case A_IND_ACT: indice_aqui(); return;              /* SOMA_456_INDICE */
+    case A_VIN_ABRE: { uint16_t e = vin_cursor(0, 0); if (e) vinculo_abre(e); return; }
+    case A_VIN_COPIA: { uint16_t e = vin_cursor(0, 0); if (e) { const char *u = dc_url(e); if (u[0] == 'm' && u[6] == ':') u += 7; clip_set_text(u, sl(u)); avisa("Direcci\303\263n copiada."); } return; }
+    case A_VIN_QUITA: { struct dc_pos va, vb; if (vin_cursor(&va, &vb)) { paso(0); dc_pon(D(), va, vb, DCC_ENL, 0); cambio(); avisa("V\303\255nculo quitado."); } return; }
+    case A_ORT_ANADE: {
+        uint32_t n = g_ort_b.o - g_ort_a.o; const struct dc_par *p = &D()->p[g_ort_a.p];
+        if (g_ort_a.p < D()->np && g_ort_b.o <= p->n && n) { if (ort_anade_personal(p->t + g_ort_a.o, n)) avisa("A\303\261adida al diccionario personal."); else error("No se pudo a\303\261adir."); }
+        return; }
+    case A_ORT_OMITE: {
+        uint32_t n = g_ort_b.o - g_ort_a.o; const struct dc_par *p = &D()->p[g_ort_a.p];
+        if (g_ort_a.p < D()->np && g_ort_b.o <= p->n && n && n < 48) {
+            if (g_nomit == 64) { for (int i = 1; i < 64; i++) cpy(g_omit[i - 1], g_omit[i], 48); g_nomit--; }
+            for (uint32_t i = 0; i < n; i++) g_omit[g_nomit][i] = p->t[g_ort_a.o + i];
+            g_omit[g_nomit][n] = 0; g_nomit++;
+            memset(g_ortc, 0, sizeof g_ortc); g_ort_cuenta_ver = 0xFFFFFFFFu;
+        }
+        return; }
+    case A_ORT_ONOFF: g_ort_on = !g_ort_on; g_ort_cuenta_ver = 0xFFFFFFFFu; avisa(g_ort_on ? "Se revisa la ortograf\303\255a al escribir." : "Sin revisar la ortograf\303\255a."); return;
+    case A_ORT_SIG: ort_siguiente(); return;
+    case A_MAQV: doc_gui_maquetado(0); return;                         /* SOMA_457_MAQUETA */
+    case A_MQ_SALE: g_maqv = 0; cierra_barra(); return;
+    case A_MQ_PDF: case A_MQ_HTML: if (layout_exportar(a == A_MQ_PDF ? "pdf" : "html") == 0) avisa("Exportando\342\200\246"); return;
+    case A_MQ_CREA: g_maqv = 1; abre_barra(BA_CREA); return;
+    case A_MQ_EDITABLE: a_editable(); return;                         /* SOMA_458_CONVIERTE */
+    case A_NOTA: inserta_nota(); return;                              /* SOMA_459_NOTAS */
+    case A_NOTA_SAL: sale_zona(); return;
+    case A_NOTA_IR: { struct dc_doc *d = D(); const struct dc_par *q = &d->p[g_cur.p]; int nk = g_cur.o >= 3 ? dc_nota_en(q, g_cur.o - 3) : 0; if (!nk) nk = dc_nota_en(q, g_cur.o); if (nk) entra_nota((uint32_t)nk - 1, 1); return; }
+    case A_EXP_HTML: a_maquetado(".html"); return;
+    case A_EXP_TEX: a_maquetado(".tex"); return;
+    case A_NUEVO: { g_maqv = 0; int k = doc_nuevo(0); if (k < 0) { error("Hay 8 documentos abiertos: cierra alguno."); return; } pon_doc(k); struct dc_pos z = { 0, 0 }; g_cur = g_anc = z; g_scroll = 0; avisa("Documento nuevo."); return; }
     case A_ABRIR: abre_barra(BA_ABRIR); return;
     case A_GUARDAR: guarda(0); return;
     case A_GUARDAR_COMO: abre_barra(BA_GUARDAR); return;
@@ -1570,7 +2333,7 @@ static void accion(int a)
     case A_EXP_TXT: exporta(".txt"); return;
     case A_CERRAR:
         if (doc_cambiado(g_doc) && !g_cerrar_armado) { g_cerrar_armado = 1; abre_menu(M_ARCHIVO, g_menu_x, g_menu_y); return; }
-        g_cerrar_armado = 0; { int k = g_doc; g_doc = -1; doc_cierra(k); if (k >= 0) memset(&g_vista[k], 0, sizeof g_vista[k]); } asegura_doc(); avisa("Documento cerrado."); return;
+        g_cerrar_armado = 0; { int k = g_doc; g_doc = -1; doc_cierra(k); img_olvida(); if (k >= 0) memset(&g_vista[k], 0, sizeof g_vista[k]); } asegura_doc(); avisa("Documento cerrado."); return;
     case A_CORTAR: copia(1); return;
     case A_COPIAR: copia(0); return;
     case A_PEGAR: pega(); return;
@@ -1598,6 +2361,8 @@ static void accion(int a)
     if (a >= A_PF0 && a < A_PF_FIN) { pf_accion(a); return; }
     if (a >= A_PG0 && a < A_PG_FIN) { pg_accion(a); return; }            /* SOMA_440_PAGINA */
     if (a == A_TABLA) { g_tb_rej = -1; abre_menu(M_TABLA, g_menu_x, g_menu_y); return; }   /* SOMA_444_TABLAS */
+    if (a == A_IMAGEN) { abre_barra(BA_IMAGEN); return; }              /* SOMA_445_IMAGENES */
+    if (a >= A_IMG_25 && a <= A_IMG_ORIG) { img_tam_rel(a == A_IMG_25 ? 25 : a == A_IMG_50 ? 50 : a == A_IMG_100 ? 100 : 0); return; }
     if (a >= A_TB_REJ0 && a < A_TB_FIN) { tb_accion(a); return; }
     if (a >= A_TAM0 && a < A_TAM0 + NTAMS) { pon_campo(DCC_TAM, TAMS[a - A_TAM0]); return; }
     if (a >= A_COLOR0 && a < A_COLOR0 + 20) { pon_campo(DCC_COLOR, COLORES[a - A_COLOR0] | 0x01000000u); return; }
@@ -1644,6 +2409,25 @@ static void boton_accion(int b, int x, int y)
     case B_PARRAFO: abre_menu(M_PARRAFO, x - 200, y); return;
     case B_PAGINA: abre_menu(M_PAGINA, x - 400, y); return;            /* SOMA_440_PAGINA */
     case B_TABLA: g_tb_rej = -1; abre_menu(M_TABLA, x - 120, y); return;   /* SOMA_444_TABLAS */
+    case B_IMAGEN: if (img_sel(0, 0)) abre_menu(M_CTX, x, y); else abre_barra(BA_IMAGEN); return;   /* SOMA_445_IMAGENES: elegida, su tamano */
+    case B_VINCULO: if (g_barra == BA_VINCULO) cierra_barra(); else abre_barra(BA_VINCULO); return;   /* SOMA_455_VINCULOS */
+    case B_INDICE: indice_aqui(); return;                              /* SOMA_456_INDICE */
+    case B_MAQUETA: doc_gui_maquetado(0); return;                      /* SOMA_457_MAQUETA */
+    case B_MQ_EDITABLE: a_editable(); return;                         /* SOMA_458_CONVIERTE */
+    case B_NOTA: inserta_nota(); return;                              /* SOMA_459_NOTAS */
+    case B_MQ_DESDE: a_maquetado(".html"); return;
+    case B_MQ_DOC: layout_ver(0); return;
+    case B_MQ_SRC: layout_ver(1); return;
+    case B_MQ_ZM: layout_zoom(-1); return;
+    case B_MQ_ZP: layout_zoom(1); return;
+    case B_MQ_RECARGA: layout_recargar(); return;
+    case B_MQ_EDITA: layout_editar(); return;
+    case B_MQ_COPIA: layout_copiar(); return;
+    case B_MQ_PDF: (void)layout_exportar("pdf"); return;
+    case B_MQ_HTML: (void)layout_exportar("html"); return;
+    case B_MQ_REVISA: if (layout_revisar(g_barra == BA_CREA ? g_bbarra : "") == 0) { if (g_barra == BA_CREA) cierra_barra(); } return;
+    case B_MQ_CREA: if (g_barra == BA_CREA) cierra_barra(); else abre_barra(BA_CREA); return;
+    case B_MQ_VUELVE: g_maqv = 0; cierra_barra(); return;
     }
 }
 
@@ -1726,7 +2510,7 @@ static void pinta_barra_herr(int x, int y, int w)
     gw[G_ARCHIVO] = tw("Archivo", 13, 0) + 30; gw[G_DESHACER] = 73;
     { int e = tw(dc_nombre_estilo(d->p[g_cur.p].estilo), 13, 0) + 30; gw[G_ESTILO] = e < 120 ? 120 : e; }
     gw[G_LETRA] = 150 + 4 + 58 + 3 + 30 + 3 + 30; gw[G_MARCAS] = 6 * 33 - 3; gw[G_COLORES] = 44 + 3 + 44 + 3 + 30 + 3 + 30;
-    gw[G_ALIN] = 4 * 33 - 3; gw[G_LISTAS] = 67; gw[G_PARRAFO] = 33 + 33 + 47 + 30; gw[G_HERR] = tw("P\303\241gina", 13, 0) + 22 + 4 + tw("Tabla", 13, 0) + 22 + 4 + tw("Buscar", 13, 0) + 22 + 4 + 40 + 4 + tw("PDF", 13, 0) + 20;
+    gw[G_ALIN] = 4 * 33 - 3; gw[G_LISTAS] = 67; gw[G_PARRAFO] = 33 + 33 + 47 + 30; gw[G_HERR] = tw("P\303\241gina", 13, 0) + 22 + 4 + tw("Tabla", 13, 0) + 22 + 4 + tw("Imagen", 13, 0) + 22 + 4 + tw("Buscar", 13, 0) + 22 + 4 + 40 + 4 + tw("PDF", 13, 0) + 20;
     int gx[G_N], gy[G_N], fila = 0, cx = x + 10, zw = 10 + 30 + 54 + 30;
     for (int k = 0; k < G_N; ++k) {
         int lim = fila == 0 ? x + w - 10 - zw - 6 : x + w - 10;
@@ -1789,8 +2573,13 @@ static void pinta_barra_herr(int x, int y, int w)
             boton(bx, by, 30, "\302\266", g_menu == M_PARRAFO, B_PARRAFO, WF_BOLD, 0);
             break;
         case G_HERR:
-            bx += boton(bx, by, tw("P\303\241gina", 13, 0) + 22, "P\303\241gina", g_menu == M_PAGINA || g_zona >= 0, B_PAGINA, 0, 0) + 4;   /* SOMA_440_PAGINA */
+            bx += boton(bx, by, tw("P\303\241gina", 13, 0) + 22, "P\303\241gina", g_menu == M_PAGINA || (g_zona >= 0 && g_zona < DCZ_N), B_PAGINA, 0, 0) + 4;   /* SOMA_440_PAGINA */
             bx += boton(bx, by, tw("Tabla", 13, 0) + 22, "Tabla", g_menu == M_TABLA || (D() && D()->p[g_cur.p].tabla), B_TABLA, 0, 0) + 4;   /* SOMA_444_TABLAS */
+            bx += boton(bx, by, tw("Imagen", 13, 0) + 22, "Imagen", g_barra == BA_IMAGEN || img_sel(0, 0), B_IMAGEN, 0, 0) + 4;   /* SOMA_445_IMAGENES */
+            bx += boton(bx, by, tw("V\303\255nculo", 13, 0) + 22, "V\303\255nculo", g_barra == BA_VINCULO || vin_cursor(0, 0), B_VINCULO, 0, 0) + 4;   /* SOMA_455_VINCULOS */
+            bx += boton(bx, by, tw("Maquetaci\303\263n", 13, 0) + 22, "Maquetaci\303\263n", 0, B_MAQUETA, 0, 0) + 4;   /* SOMA_457_MAQUETA */
+            bx += boton(bx, by, tw("\303\215ndice", 13, 0) + 22, "\303\215ndice", g_zona < 0 && d && DCE_ES_INDICE(d->p[g_cur.p].estilo), B_INDICE, 0, 0) + 4;   /* SOMA_456_INDICE */
+            bx += boton(bx, by, tw("Nota al pie", 13, 0) + 22, "Nota al pie", g_zona >= DCZ_N, B_NOTA, 0, 0) + 4;   /* SOMA_459_NOTAS */
             bx += boton(bx, by, tw("Buscar", 13, 0) + 22, "Buscar", g_barra == BA_BUSCAR, B_BUSCAR, 0, 0) + 4;
             bx += boton(bx, by, 40, "IA", g_barra == BA_IA || g_ia_panel, B_IA, WF_BOLD, g_barra == BA_IA || g_ia_panel ? 0 : 0x00A78BFAu) + 4;
             boton(bx, by, tw("PDF", 13, 0) + 20, "PDF", 0, B_PDF, 0, 0);
@@ -1874,18 +2663,27 @@ static void regla_mueve(int mx, int my)                            /* arrastrand
     }
     if (r) cambio();
 }
-static int alto_barra(void) { if (!g_barra) return 0; return BAR_H + ((g_barra == BA_ABRIR && g_nsug) || g_barra == BA_IA ? 40 : 0); }
+static int alto_barra(void) { if (!g_barra) return 0; return BAR_H + (((g_barra == BA_ABRIR || g_barra == BA_IMAGEN) && g_nsug) || g_barra == BA_IA || g_barra == BA_CREA ? 40 : 0); }
 static void pinta_barra(int x, int y, int w)
 {
     int h = alto_barra(); rect(x, y, w, h, K_BAR); rect(x, y, w, 1, K_LINE);
     int fy = y + h - BAR_H + 9;
-    if (g_barra == BA_ABRIR && g_nsug) {
+    if ((g_barra == BA_ABRIR || g_barra == BA_IMAGEN) && g_nsug) {     /* SOMA_445_IMAGENES: tambien las imagenes que hay */
         int sx = x + 12;
         for (int i = 0; i < g_nsug; ++i) {
             const char *b = g_sug[i]; for (const char *z = g_sug[i]; *z; ++z) if (*z == '/') b = z + 1;
             int cw = tw(b, 12, 0) + 22; if (cw > 240) cw = 240;
             if (sx + cw > x + w - 12) break;
             fb_fill_rrect_aa(sx, y + 8, cw, 26, 13, 0xFF1A2333u); txc(sx + 11, y + 8, cw - 22, 26, b, 12, K_TXT, 0); hit(sx, y + 8, cw, 26, H_SUG, i);
+            sx += cw + 6;
+        }
+    }
+    if (g_barra == BA_CREA) {                                          /* SOMA_457_MAQUETA: el tipo de documento */
+        int sx = x + 12;
+        for (int i = 0; i < NTIPOS_MQ; ++i) {
+            int cw = tw(TIPOS_MQ[i][0], 12, 0) + 24;
+            if (sx + cw > x + w - 12) break;
+            fb_fill_rrect_aa(sx, y + 8, cw, 26, 13, 0xFF15304Au); tx(sx + 12, y + 8, 26, TIPOS_MQ[i][0], 12, 0x00BAE6FDu, 0); hit(sx, y + 8, cw, 26, H_CHIP, 100 + i);
             sx += cw + 6;
         }
     }
@@ -1898,9 +2696,20 @@ static void pinta_barra(int x, int y, int w)
             sx += cw + 6;
         }
     }
-    const char *lab = g_barra == BA_ABRIR ? "Abrir:" : g_barra == BA_GUARDAR ? "Guardar como:" : g_barra == BA_BUSCAR ? "Buscar:" : g_barra == BA_COLOR ? (g_color_campo == DCC_FONDO ? "Resaltado (#RRGGBB):" : "Color de letra (#RRGGBB):") : "Pide a la IA:";
+    const char *lab = g_barra == BA_CREA ? "Crear con IA:" : g_barra == BA_VINCULO ? "Texto:" : g_barra == BA_IMAGEN ? "Imagen (PNG, JPEG o GIF):" : g_barra == BA_ABRIR ? "Abrir:" : g_barra == BA_GUARDAR ? "Guardar como:" : g_barra == BA_BUSCAR ? "Buscar:" : g_barra == BA_COLOR ? (g_color_campo == DCC_FONDO ? "Resaltado (#RRGGBB):" : "Color de letra (#RRGGBB):") : "Pide a la IA:";
     int lw = tw(lab, 13, 0); tx(x + 14, fy, 30, lab, 13, K_DIM, 0);
     int fx = x + 24 + lw, bw = 0;
+    if (g_barra == BA_VINCULO) {                                       /* SOMA_455_VINCULOS: el texto y la direccion */
+        int qw = g_vin_edita ? 132 : 0, fw2 = (w - (fx - x) - 120 - qw - 130) * 2 / 5; if (fw2 < 100) fw2 = 100;
+        tf_render(&g_tbarra2, fx, fy, fw2, 30, g_foco == F_BARRA2, "(la direcci\303\263n)", K_TXT); hit(fx, fy, fw2, 30, H_BARRA2, 0);
+        int rx = fx + fw2 + 12; tx(rx, fy, 30, "Direcci\303\263n:", 13, K_DIM, 0); rx += tw("Direcci\303\263n:", 13, 0) + 10;
+        int fw = w - (rx - x) - 110 - qw - 20; if (fw < 120) fw = 120;
+        tf_render(&g_tbarra, rx, fy, fw, 30, g_foco == F_BARRA, "https://www.ejemplo.es  o  nombre@correo.es", K_TXT); hit(rx, fy, fw, 30, H_BARRA, 0);
+        int bx2 = rx + fw + 10;
+        bx2 += boton(bx2, fy, 100, g_vin_edita ? "Cambiar" : "Insertar", 1, 0, 0, 0) + 4; g_hit[g_nh - 1].tipo = H_BARRA_OK;
+        if (g_vin_edita) { boton(bx2, fy, qw - 4, "Quitar v\303\255nculo", 0, 0, 0, 0); g_hit[g_nh - 1].tipo = H_BARRA_ALT; g_hit[g_nh - 1].val = 1; }
+        return;
+    }
     if (g_barra == BA_BUSCAR) {
         int fw = (w - (fx - x) - 360) / 2; if (fw < 120) fw = 120;
         tf_render(&g_tbarra, fx, fy, fw, 30, g_foco == F_BARRA, "texto", K_TXT); hit(fx, fy, fw, 30, H_BARRA, 0);
@@ -1914,11 +2723,11 @@ static void pinta_barra(int x, int y, int w)
     }
     if (g_barra == BA_GUARDAR) bw = 5 * 52 + 8;
     int okw = 96, fw = w - (fx - x) - okw - bw - 30; if (fw < 120) fw = 120;
-    tf_render(&g_tbarra, fx, fy, fw, 30, g_foco == F_BARRA, g_barra == BA_IA ? "p. ej. \302\253escribe una carta para pedir un presupuesto\302\273" : g_barra == BA_COLOR ? "#1F4E79" : "/usuario/Documentos/...", K_TXT);
+    tf_render(&g_tbarra, fx, fy, fw, 30, g_foco == F_BARRA, g_barra == BA_CREA ? "p. ej. \302\253un informe de 4 p\303\241ginas sobre la energ\303\255a solar, para el ayuntamiento\302\273" : g_barra == BA_IA ? "p. ej. \302\253escribe una carta para pedir un presupuesto\302\273" : g_barra == BA_COLOR ? "#1F4E79" : g_barra == BA_IMAGEN ? "/usuario/Im\303\241genes/foto.jpg" : "/usuario/Documentos/...", K_TXT);
     hit(fx, fy, fw, 30, H_BARRA, 0);
     int bx = fx + fw + 8;
     if (g_barra == BA_GUARDAR) { static const char *const X[] = { ".docx", ".odt", ".pdf", ".md", ".txt" }; for (int i = 0; i < 5; ++i) { int on = termina(g_bbarra, X[i]); fb_fill_rrect_aa(bx, fy, 48, 30, 8, on ? 0xFF1A3558u : 0xFF151E2Eu); tx(bx + (48 - tw(X[i], 12, 0)) / 2, fy, 30, X[i], 12, on ? K_ACC2 : K_TXT, 0); hit(bx, fy, 48, 30, H_BARRA_ALT, i + 1); bx += 52; } bx += 4; }
-    boton(bx, fy, okw, g_barra == BA_ABRIR ? "Abrir" : g_barra == BA_GUARDAR ? "Guardar" : g_barra == BA_COLOR ? "Aplicar" : "Pedir", 1, 0, 0, 0); g_hit[g_nh - 1].tipo = H_BARRA_OK;
+    boton(bx, fy, okw, g_barra == BA_CREA ? "Crear" : g_barra == BA_IMAGEN ? "Insertar" : g_barra == BA_ABRIR ? "Abrir" : g_barra == BA_GUARDAR ? "Guardar" : g_barra == BA_COLOR ? "Aplicar" : "Pedir", 1, 0, 0, 0); g_hit[g_nh - 1].tipo = H_BARRA_OK;
 }
 /* texto con ajuste de linea en el panel de la IA; devuelve la altura */
 static int texto_ajustado(int x, int y, int w, int y0, int y1, const char *s, int px, uint32_t col)
@@ -2189,21 +2998,90 @@ static void pinta_pie(int x, int y, int w)
     char t[300]; t[0] = 0;
     uint32_t pw, pc; dc_cuenta(DM(), &pw, &pc);
     int pag = pag_cursor() + 1;                                     /* SOMA_440_PAGINA */
-    if (g_zona >= 0) cat(t, g_zona & 1 ? "Pie de p\303\241gina   \302\267   " : "Encabezado   \302\267   ", sizeof t);
+    if (g_zona >= DCZ_N) { cat(t, "Nota ", sizeof t); char n[12]; num(n, sizeof n, (uint32_t)dc_nota_orden(DM(), g_zona - DCZ_N)); cat(t, n, sizeof t); cat(t, "   \302\267   ", sizeof t); }   /* SOMA_459_NOTAS */
+    else if (g_zona >= 0) cat(t, g_zona & 1 ? "Pie de p\303\241gina   \302\267   " : "Encabezado   \302\267   ", sizeof t);
     cat(t, "P\303\241gina ", sizeof t); num(t, sizeof t, pag); cat(t, " de ", sizeof t); num(t, sizeof t, g_maq.npag ? g_maq.npag : 1);
     cat(t, "   \302\267   ", sizeof t); num(t, sizeof t, pw); cat(t, pw == 1 ? " palabra" : " palabras", sizeof t);
+    {   /* SOMA_454_ORTOGRAFIA: las faltas (un clic: la siguiente) */
+        uint32_t nf = ort_cuenta();
+        if (nf) { int x0 = x + 14 + tw(t, 12, 0); cat(t, "   \302\267   ", sizeof t); num(t, sizeof t, nf); cat(t, nf == 1 ? " falta de ortograf\303\255a" : " faltas de ortograf\303\255a", sizeof t); hit(x0, y, x + 14 + tw(t, 12, 0) - x0, ST_H, H_MENU_IT, A_ORT_SIG); }
+    }
     { struct dc_pos a, b; if (sel(&a, &b)) { struct dc_doc x; if (!sub_doc(d, a, b, &x)) { uint32_t sw, sc; dc_cuenta(&x, &sw, &sc); cat(t, " (", sizeof t); num(t, sizeof t, sw); cat(t, " elegidas)", sizeof t); dc_libera(&x); } } }
+    {   /* SOMA_455_VINCULOS: el vinculo del cursor (un clic: abrirlo) */
+        uint16_t e = vin_cursor(0, 0);
+        if (e) { int x0 = x + 14 + tw(t, 12, 0); char u[90]; cpy(u, dc_url(e), sizeof u); if (sl(dc_url(e)) > 80) { u[77] = '.'; u[78] = '.'; u[79] = '.'; u[80] = 0; }
+                 cat(t, "   \302\267   V\303\255nculo: ", sizeof t); cat(t, u, sizeof t); cat(t, " (Ctrl+clic)", sizeof t); hit(x0, y, x + 14 + tw(t, 12, 0) - x0, ST_H, H_MENU_IT, A_VIN_ABRE); }
+    }
     cat(t, "   \302\267   ", sizeof t); cat(t, doc_titulo(g_doc), sizeof t); if (doc_cambiado(g_doc)) cat(t, " (sin guardar)", sizeof t);
     txc(x + 14, y, w - 28, ST_H, t, 12, K_DIM, 0);
 }
+/* SOMA_457_MAQUETA: la ventana con un documento maquetado (HTML o LaTeX): su barra, sus paginas (o su fuente), la barra de crear con
+ * IA y el pie con el estado del motor */
+void doc_gui_maquetado(const char *ruta)
+{
+    doc_gui_init();
+    if (ruta && ruta[0]) layout_abre_fuente_ruta(ruta);
+    g_maqv = 1; g_menu = M_NADA; if (g_barra && g_barra != BA_CREA) cierra_barra();
+    g_maqv_ver = 0; ++g_ver;
+}
+void doc_gui_maquetado_fuente(const char *src, uint32_t n, const char *ruta)
+{
+    doc_gui_init();
+    layout_abre_fuente(src, n, ruta);
+    g_maqv = 1; g_menu = M_NADA; ++g_ver;
+}
+int doc_gui_en_maquetado(void) { return g_maqv; }
+static void pinta_maquetado(int x, int y, int w, int h)
+{
+    int by = y + 8, bx = x + 10, vf = layout_viendo_fuente(), hay = layout_hay();
+    rect(x, y, w, 8 + 2 * 38, K_BAR); rect(x, y + 8 + 2 * 38 - 1, w, 1, K_LINE);
+    bx += boton_menu(bx, by, "Archivo", g_menu == M_ARCHIVO, B_ARCHIVO, 0) + 12;
+    bx += boton(bx, by, tw("Documento", 13, 0) + 22, "Documento", !vf, B_MQ_DOC, 0, 0) + 2;
+    bx += boton(bx, by, tw("Fuente", 13, 0) + 22, "Fuente", vf, B_MQ_SRC, 0, 0) + 12;
+    bx += boton(bx, by, 30, "\342\210\222", 0, B_MQ_ZM, 0, 0) + 2;
+    { char z[16]; layout_zoom_txt(z, sizeof z); tx(bx + (60 - tw(z, 12, 0)) / 2, by, 30, z, 12, K_DIM, 0); bx += 62; }
+    bx += boton(bx, by, 30, "+", 0, B_MQ_ZP, 0, 0) + 12;
+    if (hay) {
+        bx += boton(bx, by, tw("Recargar", 13, 0) + 22, "Recargar", 0, B_MQ_RECARGA, 0, 0) + 4;
+        bx += boton(bx, by, tw("Editar la fuente", 13, 0) + 22, "Editar la fuente", 0, B_MQ_EDITA, 0, 0) + 4;
+        bx += boton(bx, by, tw("Copiar la fuente", 13, 0) + 22, "Copiar la fuente", 0, B_MQ_COPIA, 0, 0) + 4;
+    }
+    by += 38; bx = x + 10;
+    if (hay) {
+        int oc = layout_ocupado();
+        bx += boton(bx, by, 60, "PDF", 0, B_MQ_PDF, 0, oc ? K_DIM : 0) + 4;
+        bx += boton(bx, by, 64, "HTML", 0, B_MQ_HTML, 0, oc ? K_DIM : 0) + 12;
+        bx += boton(bx, by, tw("Revisar con IA", 13, 0) + 22, "Revisar con IA", 0, B_MQ_REVISA, 0, 0x00A78BFAu) + 4;
+        bx += boton(bx, by, tw("Convertir en editable", 13, 0) + 22, "Convertir en editable", 0, B_MQ_EDITABLE, 0, 0) + 4;   /* SOMA_458_CONVIERTE */
+    }
+    bx += boton(bx, by, tw("Crear con IA", 13, WF_BOLD) + 22, "Crear con IA", g_barra == BA_CREA, B_MQ_CREA, WF_BOLD, g_barra == BA_CREA ? 0 : 0x00A78BFAu) + 4;
+    if (D()) bx += boton(bx, by, tw("Maquetar el editable", 13, 0) + 22, "Maquetar el editable", 0, B_MQ_DESDE, 0, 0) + 12;   /* SOMA_458_CONVIERTE */
+    {   const char *t = "Volver al documento editable"; int bw = tw(t, 13, 0) + 22;
+        boton(x + w - bw - 10 > bx ? x + w - bw - 10 : bx, by, bw, t, 0, B_MQ_VUELVE, 0, 0); }
+    int tb = 8 + 2 * 38, hb = alto_barra();
+    g_mq_x = x; g_mq_y = y + tb; g_mq_w = w; g_mq_h = h - tb - hb - ST_H;
+    if (g_mq_h > 40) layout_area(g_mq_x, g_mq_y, g_mq_w, g_mq_h);
+    if (g_barra) pinta_barra(x, y + h - hb - ST_H, w);
+    {   /* el pie: el aviso del motor (o el de la ventana) y lo que es el documento */
+        int py = y + h - ST_H; rect(x, py, w, ST_H, g_msg[0] && g_msg_err ? 0x003B1111u : K_BAR); rect(x, py, w, 1, K_LINE);
+        int ok = 1; const char *e = layout_estado(&ok); char info[96]; layout_info(info, sizeof info);
+        int iw = info[0] ? tw(info, 12, 0) : 0;
+        if (info[0]) tx(x + w - 14 - iw, py, ST_H, info, 12, K_DIM, 0);
+        const char *m = g_msg[0] ? g_msg : e;
+        fb_fill_rrect_aa(x + 12, py + ST_H / 2 - 4, 8, 8, 4, (g_msg[0] ? !g_msg_err : ok) ? 0xFF34D399u : 0xFFF87171u);
+        txc(x + 26, py, w - 60 - iw, ST_H, m && m[0] ? m : "Maquetaci\303\263n: HTML y LaTeX, en p\303\241ginas.", 12, g_msg[0] && g_msg_err ? 0x00FCA5A5u : K_TXT, 0);
+    }
+    pinta_menu();
+}
 void doc_gui_render(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int focused)
 {
-    doc_gui_init(); g_nh = 0;
+    doc_gui_init(); g_nh = 0; g_nimgpos = 0;
     int x = (int)wx, y = (int)wy, w = (int)ww, h = (int)wh;
     g_wx = x; g_wy = y; g_ww = w; g_wh = h;
     fb_fill_rect(wx, wy, ww, wh, K_WIN);
     if (asegura_doc() < 0) { tx(x + 20, y + 20, 30, "No se pudo crear el documento (sin memoria).", 14, K_RED, 0); return; }
     g_ver_doc = doc_version();
+    if (g_maqv) { g_maqv_ver = layout_version(); pinta_maquetado(x, y, w, h); return; }   /* SOMA_457_MAQUETA */
     pinta_barra_herr(x, y, w);
     int hb = alto_barra();
     int pw = g_ia_panel && w > 900 ? PANEL_W : 0;
@@ -2274,8 +3152,11 @@ static int doc_gui_click_(int32_t mx, int32_t my)
         case H_BARRA2: g_foco = F_BARRA2; tf_press(&g_tbarra2, mx, my, shift); return 0;
         case H_BARRA_OK: barra_ok(0); return 0;
         case H_BARRA_ALT: barra_ok(t->val); return 0;
-        case H_SUG: if (t->val < g_nsug) abre(g_sug[t->val]); return 0;
-        case H_CHIP: if (t->val >= 0 && t->val < NCHIPS) ia_pide(CHIPS[t->val][1]); return 0;
+        case H_SUG: if (t->val < g_nsug) { if (g_barra == BA_IMAGEN) inserta_imagen(g_sug[t->val]); else abre(g_sug[t->val]); } return 0;
+        case H_CHIP:
+            if (t->val >= 100 && t->val < 100 + NTIPOS_MQ) { char q[400]; cpy(q, TIPOS_MQ[t->val - 100][1], sizeof q); cat(q, g_bbarra, sizeof q); tf_set(&g_tbarra, q); g_foco = F_BARRA; return 0; }   /* SOMA_457_MAQUETA */
+            if (t->val >= 0 && t->val < NCHIPS) ia_pide(CHIPS[t->val][1]);
+            return 0;
         case H_IA_BTN:
             if (t->val == IA_CIERRA) { g_ia_panel = 0; if (doc_ia_estado() != DIA_PENSANDO) doc_ia_olvida(); }
             else if (t->val == IA_INSERTA) ia_aplica(0);
@@ -2284,6 +3165,9 @@ static int doc_gui_click_(int32_t mx, int32_t my)
             else if (t->val == IA_REPITE) { char o[400]; cpy(o, g_ia_orden, sizeof o); if (g_ia_sel && g_ia_docver == doc_version()) { g_anc = g_ia_a; g_cur = g_ia_b; } doc_ia_olvida(); ia_pide(o); }
             return 0;
         case H_IA_TXT: return 0;
+        case H_IMG_ASA: {                                              /* SOMA_445_IMAGENES: el tamano, arrastrando la esquina */
+            struct dc_doc *dd = D(); if (t->val < 0 || (uint32_t)t->val >= dd->nimg) return 0;
+            paso(0); g_img_k = t->val; g_img_x0 = mx; g_img_w0 = dd->img[t->val].ancho; g_img_h0 = dd->img[t->val].alto; g_arrastra = 6; return 0; }
         case H_TB_COL: {                                               /* SOMA_444_TABLAS: el ancho de una columna, arrastrando su borde */
             const struct dc_tbl *tt = dc_tabla_de(D(), (uint32_t)(t->val / 64));
             if (!tt || t->val % 64 >= tt->ncol) return 0;
@@ -2295,6 +3179,11 @@ static int doc_gui_click_(int32_t mx, int32_t my)
             if (tw > 0 && tw < ancho_texto_tw()) { paso(0); if (dc_pfmt_tab(D(), a, b, tw, g_tab_tipo, 0)) cambio(); }
             return 0; }
         case H_VBAR: { int total = pag_y(g_maq.npag); g_scroll = (int)((int64_t)(my - g_ay) * total / (g_ah ? g_ah : 1)) - g_ah / 2; g_arrastra = 2; return 0; }
+        case H_NOTA: {                                                 /* SOMA_459_NOTAS: un clic en una nota la edita, donde se pulsa */
+            if (g_foco) g_foco = F_NADA;
+            if (g_zona != DCZ_N + t->val) { entra_nota((uint32_t)t->val, 1); prepara(g_z); }
+            struct dc_pos x; if (pos_en(mx, my, &x)) { g_cur = x; if (!shift) g_anc = x; g_fmt_ok = 0; g_xdeseado = -1; g_arrastra = 1; ++g_ver; }
+            return 0; }
         case H_ZONA_BTN:                                               /* SOMA_440_PAGINA */
             if (t->val == ZB_PAG) escribe(DC_CAMPO_PAG, 3); else if (t->val == ZB_NPAG) escribe(DC_CAMPO_NPAG, 3); else sale_zona();
             return 0;
@@ -2311,7 +3200,23 @@ static int doc_gui_click_(int32_t mx, int32_t my)
                     if (g_zona != zi || g_zona_pag != pg) { entra_zona(zi, pg); prepara(g_z); if (g_nclics >= 2) { g_nclics = 0; return 0; } }
                 } else if (g_zona >= 0) { sale_zona(); prepara(g_z); }
             }
+            for (int q = g_nimgpos - 1; q >= 0; q--) {                   /* SOMA_445_IMAGENES: un clic en una imagen la elige */
+                const struct imgpos *ip = &g_imgpos[q];
+                if (mx < ip->x || mx >= ip->x + ip->w || my < ip->y || my >= ip->y + ip->h) continue;
+                struct dc_pos a = { ip->p, ip->o }, b = { ip->p, ip->o + 3 }; g_anc = a; g_cur = b; g_fmt_ok = 0; g_xdeseado = -1; g_nclics = 0; ++g_ver;
+                return 0;
+            }
             struct dc_pos x; if (!pos_en(mx, my, &x)) return 0;
+            if ((keyboard_ctrl_held() || g_nclics == 2) && !shift && g_zona < 0) {   /* SOMA_459_NOTAS: Ctrl+clic (o doble clic) en una llamada: a su nota */
+                const struct dc_par *q = &D()->p[x.p]; int nk = dc_nota_en(q, x.o); if (!nk && x.o >= 3) nk = dc_nota_en(q, x.o - 3);
+                if (nk) { g_nclics = 0; entra_nota((uint32_t)nk - 1, 1); return 0; }
+            }
+            if (keyboard_ctrl_held() && !shift) {                         /* SOMA_455_VINCULOS: Ctrl+clic en un vinculo lo abre */
+                const struct dc_par *q = &D()->p[x.p]; uint16_t e = 0;
+                if (x.o < q->n) e = dc_atr_de(D(), q->f[x.o])->enl;
+                if (!e && x.o > 0) e = dc_atr_de(D(), q->f[dc_ant(q, x.o)])->enl;
+                if (e) { g_cur = g_anc = x; g_nclics = 0; ++g_ver; vinculo_abre(e); return 0; }
+            }
             if (g_nclics == 2) { struct dc_pos a, b; palabra_en(x, &a, &b); g_anc = a; g_cur = b; g_fmt_ok = 0; g_xdeseado = -1; ++g_ver; if (g_brocha_on) brocha_aplica(); return 0; }
             if (g_nclics >= 3) { struct dc_pos a = { x.p, 0 }, b = { x.p, D()->p[x.p].n }; g_anc = a; g_cur = b; g_nclics = 0; ++g_ver; if (g_brocha_on) brocha_aplica(); return 0; }
             g_cur = x; if (!shift) g_anc = x; g_fmt_ok = 0; g_xdeseado = -1; g_arrastra = 1; ++g_ver;
@@ -2320,6 +3225,7 @@ static int doc_gui_click_(int32_t mx, int32_t my)
         return 0;
     }
     g_menu = M_NADA;
+    if (g_maqv) { g_foco = F_NADA; (void)layout_area_raton(mx, my, g_mq_x, g_mq_y, g_mq_w, g_mq_h, 0, 1, 1); }   /* SOMA_457_MAQUETA: la barra de desplazamiento */
     return 0;
 }
 int doc_gui_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
@@ -2331,6 +3237,10 @@ int doc_gui_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww,
 {
     int r = 0; doc_gui_init(); if (asegura_doc() < 0) return 0;
     int dentro = mx >= (int32_t)wx && my >= (int32_t)wy && mx < (int32_t)(wx + ww) && my < (int32_t)(wy + wh);
+    if (g_maqv) {                                                     /* SOMA_457_MAQUETA: la rueda y el arrastre de la barra */
+        if (held && g_foco == F_BARRA && g_tbarra.dragging) return tf_drag(&g_tbarra, mx, my, held);
+        return layout_area_raton(mx, my, g_mq_x, g_mq_y, g_mq_w, g_mq_h, wheel, held, 0);
+    }
     if (held) {
         if (g_foco == F_BARRA && g_tbarra.dragging) { if (tf_drag(&g_tbarra, mx, my, held)) r = 1; }
         else if (g_foco == F_BARRA2 && g_tbarra2.dragging) { if (tf_drag(&g_tbarra2, mx, my, held)) r = 1; }
@@ -2340,6 +3250,15 @@ int doc_gui_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww,
             if (my < g_ay + 10) { g_scroll -= 24; r = 1; }
             if (pos_en(mx, my, &x) && dc_pos_cmp(x, g_cur)) { g_cur = x; r = 1; }
         } else if (g_arrastra == 3) { regla_mueve(mx, my); r = 1;     /* SOMA_439_PARRAFO */
+        } else if (g_arrastra == 6) {                                 /* SOMA_445_IMAGENES: en vivo, con su proporcion, hasta el ancho del texto */
+            struct dc_doc *dd = D();
+            if (g_img_k >= 0 && (uint32_t)g_img_k < dd->nimg) {
+                int32_t an = g_img_w0 + (int32_t)((int64_t)(mx - g_img_x0) * 1500 / (g_z ? g_z : 100)), mx_ = ancho_util_tw();
+                if (an > mx_) an = mx_;
+                if (an < DC_IMG_MIN) an = DC_IMG_MIN;
+                int32_t al = (int32_t)((int64_t)an * g_img_h0 / (g_img_w0 ? g_img_w0 : 1));
+                if (dc_img_tam(dd, g_img_k, an, al)) { cambio(); r = 1; }
+            }
         } else if (g_arrastra == 5) {                                 /* SOMA_444_TABLAS: en vivo, de 0,5 en 0,5 mm */
             int32_t tw = g_tb_w0 + (int32_t)((int64_t)(mx - g_tb_x0) * 1500 / (g_z ? g_z : 100)); tw = (tw + 14) / 28 * 28;
             const struct dc_tbl *tt = dc_tabla_de(D(), (uint32_t)g_tb_p0);
@@ -2361,8 +3280,12 @@ int doc_gui_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww,
         if (k != g_tb_rej) { g_tb_rej = k; r = 1; }
     }
     if (rclick && dentro && mx >= g_ax && my >= g_ay && mx < g_ax + g_aw && my < g_ay + g_ah) {
-        struct dc_pos a, b, x;
-        if (!sel(&a, &b) && pos_en(mx, my, &x)) { g_cur = g_anc = x; }
+        struct dc_pos a, b, x; int en_img = 0;
+        for (int q = g_nimgpos - 1; q >= 0 && !en_img; q--) {          /* SOMA_445_IMAGENES: sobre una imagen, la elige (y su menu) */
+            const struct imgpos *ip = &g_imgpos[q];
+            if (mx >= ip->x && mx < ip->x + ip->w && my >= ip->y && my < ip->y + ip->h) { struct dc_pos i0 = { ip->p, ip->o }, i1 = { ip->p, ip->o + 3 }; g_anc = i0; g_cur = i1; en_img = 1; }
+        }
+        if (!en_img && !sel(&a, &b) && pos_en(mx, my, &x)) { g_cur = g_anc = x; }
         abre_menu(M_CTX, mx, my); r = 1;
     }
     if (wheel && dentro && !g_menu) {
@@ -2384,9 +3307,17 @@ int doc_gui_key(char ch)
     if (g_menu) { if (c == 27) { g_menu = M_NADA; return 1; } g_menu = M_NADA; }
     if (g_foco == F_BARRA || g_foco == F_BARRA2) {
         if (c == 27) { cierra_barra(); return 1; }
-        if (c == 9 && g_barra == BA_BUSCAR) { g_foco = g_foco == F_BARRA ? F_BARRA2 : F_BARRA; return 1; }
+        if (c == 9 && (g_barra == BA_BUSCAR || g_barra == BA_VINCULO)) { g_foco = g_foco == F_BARRA ? F_BARRA2 : F_BARRA; return 1; }   /* SOMA_455_VINCULOS */
         int r = tf_key(g_foco == F_BARRA ? &g_tbarra : &g_tbarra2, ch, ctrl, shift);
         if (r == TF_ENTER) barra_ok(0);
+        return 1;
+    }
+    if (g_maqv) {                                                     /* SOMA_457_MAQUETA */
+        if (c == 27) { if (g_barra) { cierra_barra(); return 1; } return 0; }
+        if (ctrl && c == 15) { abre_barra(BA_ABRIR); return 1; }
+        if (ctrl && c == 14) { accion(A_NUEVO); return 1; }
+        if (ctrl && c == 16) { (void)layout_exportar("pdf"); return 1; }
+        (void)layout_area_tecla((char)c, ctrl);
         return 1;
     }
     if (c == 27) {
@@ -2418,6 +3349,7 @@ int doc_gui_key(char ch)
         case 15: abre_barra(BA_ABRIR); return 1;
         case 6: case 8: abre_barra(BA_BUSCAR); return 1;
         case 14: accion(A_NUEVO); return 1;
+        case 11: abre_barra(BA_VINCULO); return 1;                     /* SOMA_455_VINCULOS: Ctrl+K, como en Word */
         case 16: if (shift) formato(DCF_SUP); else exporta(".pdf"); return 1;
         case 1: accion(A_TODO); return 1;
         case 12: alinea(DCA_IZQ); return 1;

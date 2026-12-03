@@ -450,7 +450,7 @@ static void collect_cands(struct dg_doc *d, struct wnode *n, struct cand *c, int
     for (; n; n = n->next) {
         if (n->type == WN_ELEM && is_block_tag(n->tag)) {
             int x, y, w, h;
-            if (wl_node_rect(d->L, n, &x, &y, &w, &h) && h > 0 && *nc < DG_MAX_CAND - 1) {
+            if (wl_node_rect(d->L, n, &x, &y, &w, &h) && (h > 0 || forced_break(n)) && *nc < DG_MAX_CAND - 1) {   /* SOMA_458: un <div class=salto-pagina> vacio tambien */
                 struct cand *k = &c[(*nc)++]; k->y = y; k->bottom = y + h; k->heading = (uint8_t)(n->tag >= WT_H1 && n->tag <= WT_H4); k->forced = (uint8_t)forced_break(n);
                 if (forced_after(n) && *nc < DG_MAX_CAND - 1) { struct cand *a = &c[(*nc)++]; a->y = y + h; a->bottom = y + h; a->heading = 0; a->forced = 1; }
             }

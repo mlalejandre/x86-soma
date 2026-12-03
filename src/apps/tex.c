@@ -708,6 +708,7 @@ static void flush_para(int x0, int w, int align, int first_indent, int gap_after
             if (t->kind == IT_WORD) {
                 op_add(TOP_TEXT, x, base, 0, 0, t->px, t->style, t->rgb, t->s, t->n);
                 if (t->style & TS_UNDER) op_add(TOP_RECT, x, base + imax(1, t->px / 8), t->w, imax(1, t->px / 14), 0, 0, t->rgb, 0, 0);
+                if (t->style & TS_STRIKE) op_add(TOP_RECT, x, base - t->px * 3 / 10, t->w, imax(1, t->px / 14), 0, 0, t->rgb, 0, 0);   /* SOMA_458_CONVIERTE */
             } else if (t->kind == IT_BOX) shift_ops(t->o0, t->o1, x, base);
             x += t->w;
         }
@@ -798,12 +799,14 @@ static int inline_cmd(const char *c, uint32_t n)
     if (seq(c, n, "textit") || seq(c, n, "emph") || seq(c, n, "textsl") || seq(c, n, "it")) { read_group(&a, &b); text_group(a, b, TS_ITALIC, 0, 0); return 1; }
     if (seq(c, n, "texttt") || seq(c, n, "verb")) { if (c[0] == 'v') { char d = pk(); P++; a = P; while (P < L && S[P] != d) P++; b = P; if (P < L) P++; struct sty s = ST; ST.style |= TS_MONO; add_word(S + a, (int)(b - a)); ST = s; return 1; } read_group(&a, &b); text_group(a, b, TS_MONO, 0, 0); return 1; }
     if (seq(c, n, "underline") || seq(c, n, "uline")) { read_group(&a, &b); text_group(a, b, TS_UNDER, 0, 0); return 1; }
+    if (seq(c, n, "sout") || seq(c, n, "st")) { read_group(&a, &b); text_group(a, b, TS_STRIKE, 0, 0); return 1; }   /* SOMA_458_CONVIERTE */
     if (seq(c, n, "textsc") || seq(c, n, "textrm") || seq(c, n, "textsf") || seq(c, n, "textnormal") || seq(c, n, "mbox") || seq(c, n, "text")) { read_group(&a, &b); text_group(a, b, 0, 0, 0); return 1; }
     if (seq(c, n, "textcolor") || seq(c, n, "color")) {
-        uint32_t ca, cb; read_group(&ca, &cb);
+        uint32_t oa = 0, ob = 0, ca, cb; int hx = read_opt(&oa, &ob) && ob - oa == 4 && (S[oa] | 32) == 'h'; read_group(&ca, &cb);   /* SOMA_458_CONVIERTE: [HTML]{RRGGBB} */
         static const struct { const char *n; uint32_t c; } C[] = { { "red", 0xDC2626 }, { "blue", 0x1D4ED8 }, { "green", 0x15803D }, { "orange", 0xEA580C }, { "purple", 0x7E22CE },
             { "gray", 0x6B7280 }, { "grey", 0x6B7280 }, { "black", 0x111827 }, { "cyan", 0x0891B2 }, { "magenta", 0xC026D3 }, { "brown", 0x92400E }, { "teal", 0x0F766E }, { 0, 0 } };
         uint32_t col = TEX_INK; for (int i = 0; C[i].n; i++) if (seq(S + ca, cb - ca, C[i].n)) col = C[i].c;
+        if (hx && cb - ca == 6) { uint32_t v = 0; int ok = 1; for (uint32_t i = ca; i < cb; i++) { char h = S[i]; int d = h >= '0' && h <= '9' ? h - '0' : (h | 32) >= 'a' && (h | 32) <= 'f' ? (h | 32) - 'a' + 10 : -1; if (d < 0) ok = 0; else v = v << 4 | (uint32_t)d; } if (ok) col = v; }
         if (seq(c, n, "color")) { ST.rgb = col; return 1; }
         read_group(&a, &b); text_group(a, b, 0, 0, col); return 1;
     }
@@ -839,6 +842,11 @@ static int inline_cmd(const char *c, uint32_t n)
     if (seq(c, n, "S")) { add_word("§", 2); return 1; }
     if (seq(c, n, "euro")) { add_word("€", 3); return 1; }
     if (seq(c, n, "textbackslash")) { add_word("\\", 1); return 1; }
+    if (seq(c, n, "textasciitilde")) { add_word("~", 1); return 1; }   /* SOMA_458_CONVIERTE */
+    if (seq(c, n, "textasciicircum")) { add_word("^", 1); return 1; }
+    if (seq(c, n, "textless")) { add_word("<", 1); return 1; }        /* SOMA_459_NOTAS */
+    if (seq(c, n, "textgreater")) { add_word(">", 1); return 1; }
+    if (seq(c, n, "textbar")) { add_word("|", 1); return 1; }
     if (n == 1 && (c[0] == '%' || c[0] == '&' || c[0] == '$' || c[0] == '#' || c[0] == '_' || c[0] == '{' || c[0] == '}')) { add_word(c, 1); return 1; }
     if (n == 1 && (c[0] == '\'' || c[0] == '`' || c[0] == '^' || c[0] == '"' || c[0] == '~' || c[0] == 'c')) {
         uint32_t ga, gb; read_group(&ga, &gb);
@@ -1185,9 +1193,10 @@ static void body(uint32_t end, const char *env)
                 heading(cmd[0] == 'c' ? 1 : cmd[3] == 't' && cmd[0] == 's' && cmd[1] == 'e' ? 1 : seq(cmd, nn, "subsection") ? 2 : 3, star, a, b); continue;
             }
             if (seq(cmd, nn, "paragraph")) { read_group(&a, &b); para_flush(); text_group(a, b, TS_BOLD, 0, TEX_HEAD); add_space(); continue; }
-            if (seq(cmd, nn, "documentclass") || seq(cmd, nn, "usepackage") || seq(cmd, nn, "pagestyle") || seq(cmd, nn, "thispagestyle") || seq(cmd, nn, "setlength") || seq(cmd, nn, "geometry") || seq(cmd, nn, "hypersetup") || seq(cmd, nn, "newcommand") || seq(cmd, nn, "renewcommand") || seq(cmd, nn, "bibliographystyle") || seq(cmd, nn, "setcounter")) {
+            if (seq(cmd, nn, "IfFileExists")) { read_group(&a, &b); read_group(&a, &b); read_group(&a, &b); continue; }   /* SOMA_458_CONVIERTE: (en el preambulo de los .tex de SOMA) */
+            if (seq(cmd, nn, "documentclass") || seq(cmd, nn, "usepackage") || seq(cmd, nn, "RequirePackage") || seq(cmd, nn, "pagestyle") || seq(cmd, nn, "thispagestyle") || seq(cmd, nn, "setlength") || seq(cmd, nn, "geometry") || seq(cmd, nn, "hypersetup") || seq(cmd, nn, "newcommand") || seq(cmd, nn, "renewcommand") || seq(cmd, nn, "providecommand") || seq(cmd, nn, "bibliographystyle") || seq(cmd, nn, "setcounter")) {
                 read_opt(&a, &b); read_group(&a, &b);
-                if (seq(cmd, nn, "setlength") || seq(cmd, nn, "newcommand") || seq(cmd, nn, "renewcommand") || seq(cmd, nn, "setcounter")) { read_opt(&a, &b); read_group(&a, &b); }
+                if (seq(cmd, nn, "setlength") || seq(cmd, nn, "newcommand") || seq(cmd, nn, "renewcommand") || seq(cmd, nn, "providecommand") || seq(cmd, nn, "setcounter")) { read_opt(&a, &b); read_group(&a, &b); }
                 continue;
             }
             if (seq(cmd, nn, "title")) { read_opt(&a, &b); read_group(&title_a, &title_b); have_title = 1; continue; }

@@ -53,6 +53,11 @@ _Static_assert(sizeof(struct sbx_out) == 4096, "sbx_out debe ocupar una pagina")
                                                ancho, alto, ncomp, hmax, vmax, restart}; data = stride*alto pixeles 0x00RRGGBB (solo si OK) */
 
 /* ---- PARCHE 139: servicio zdec: inflate (deflate crudo, zlib, gzip) ---- */
+#define SBX_ARC_VDEC     5                  /* SOMA_461_FORMATOS: LZMA/LZMA2/bzip2/zstd por trozos (arc_vdec.c): datos = struct arc_vest + historia + entrada;
+                                               arg = {historia, entrada, sitio total, fin}; val = {codigo, usados, producidos}; data = estado nuevo + lo producido */
+#define SBX_ARC_INFLA    4                  /* SOMA_460_COMPRESOR: deflate por trozos (arc_inflate.c): datos = struct ainf_est + entrada; arg = {sitio en la salida,
+                                               fin de la entrada}; val = {codigo, bytes usados, bytes producidos}; data = estado nuevo + salida */
+#define SBX_LZMA_DECODE  3                  /* SOMA_453_SRCFS_LZMA: un bloque LZMA de las fuentes: arg = {tamano, props}; val = {tamano o error}; data = lo descomprimido */
 #define SBX_ZSTD_DECODE  2                  /* SOMA_438_WIKIPEDIA: zstd (clusters de las ZIM): arg = {max_out}; val = {bytes o error}; data = lo descomprimido */
 #define SBX_ZLIB_INFLATE 1                  /* arg = {fmt (0 crudo,1 zlib,2 gzip,3 auto), max_out}; val = {codigo wz_inflate}; data = lo
                                                decodificado (aunque haya error: el PNG y el PDF aprovechan lo parcial) */

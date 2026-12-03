@@ -1,0 +1,290 @@
+# Índice de los parches
+
+Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
+resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
+
+281 documentos.
+
+| Parche | Qué trae |
+|---:|---|
+| 467 | [Listo para publicar en GitHub (parches 431 a 466)](PARCHE_467_GITHUB.md) |
+| 466 | [análisis dimensional en los problemas](PARCHE_466_UNIDADES.md) |
+| 465 | [problemas con gráficas y figuras, y al Maquetador](PARCHE_465_PROBLEMAS_MAQUETA.md) |
+| 464 | [la Calculadora resuelve problemas paso a paso](PARCHE_464_PROBLEMAS.md) |
+| 463 | [Partituras compone con la IA](PARCHE_463_PARTITURA_IA.md) |
+| 462 | [el Compresor abre RAR (RAR 5 y RAR 2.9/3.x/4.x)](PARCHE_462_RAR.md) |
+| 461 | [el Compresor abre 7Z, XZ, BZ2, ZST y LZMA](PARCHE_461_FORMATOS.md) |
+| 460 | [el Compresor (ZIP, TAR, GZ y TAR.GZ)](PARCHE_460_COMPRESOR.md) |
+| 459 | [notas al pie en el Procesador de textos](PARCHE_459_NOTAS.md) |
+| 458 | [convertir entre el documento editable y el maquetado](PARCHE_458_CONVIERTE.md) |
+| 457 | [el Maquetador, dentro del Procesador de textos](PARCHE_457_MAQUETA.md) |
+| 456 | [índice (tabla de contenido) en el procesador de textos](PARCHE_456_INDICE.md) |
+| 455 | [vínculos en el procesador de textos](PARCHE_455_VINCULOS.md) |
+| 454 | [corrector ortográfico en el procesador de textos](PARCHE_454_ORTOGRAFIA.md) |
+| 453 | [las fuentes del sistema vuelven a caber (SRCFS v03, bloques LZMA)](PARCHE_453_SRCFS_LZMA.md) |
+| 452 | [el borde de la ventana brilla mientras su programa trabaja](PARCHE_452_BORDE_VIVO.md) |
+| 451 | [Partituras, un editor de partituras con sintetizador MIDI](PARCHE_451_PARTITURAS.md) |
+| 450 | [explorar la red ya no frena el sistema](PARCHE_450_RED_SIN_FRENAR.md) |
+| 449 | [las consolas emulan en su propio núcleo](PARCHE_449_CONSOLAS_NUCLEO.md) |
+| 448 | [tamaño de los iconos del escritorio](PARCHE_448_ICONOS_TAMANO.md) |
+| 447 | [WiFi 802.11n/ac en el ThinkPad (Intel 8265)](PARCHE_447_WIFI_HT.md) |
+| 446 | [red rápida (recepción TCP de 1 MiB, SACK y WiFi sin cuellos)](PARCHE_446_RED_RAPIDA.md) |
+| 445 | [imágenes en el procesador de textos](PARCHE_445_IMAGENES.md) |
+| 444 | [tablas en el procesador de textos](PARCHE_444_TABLAS.md) |
+| 443 | [la I219 que recibe y no envía (lo que faltaba de Linux y dos rescates)](PARCHE_443_I219_RESCATE.md) |
+| 442 | [la transmisión de las I219 arranca como en Linux](PARCHE_442_I219_TX.md) |
+| 441 | [Ethernet Intel I219 de las generaciones nuevas](PARCHE_441_I219.md) |
+| 440 | [la página, el encabezado y el pie en el procesador de textos](PARCHE_440_PAGINA.md) |
+| 439 | [formato de párrafo y regla en el procesador de textos](PARCHE_439_PARRAFO.md) |
+| 438 | [Wikipedia en español sin conexión](PARCHE_438_WIKIPEDIA.md) |
+| 437 | [Red local (mapa de los equipos de la red)](PARCHE_437_RED.md) |
+| 436 | [Los programas .py, .c y .js se ejecutan con doble clic](PARCHE_436_EJECUTAR.md) |
+| 435 | [SOMA Media abre los vídeos de tu carpeta Vídeos](PARCHE_435_MEDIA.md) |
+| 434 | [Rueda de los ratones USB y apagado en sobremesa](PARCHE_434_RATON_APAGADO.md) |
+| 433 | [Noticias: buscar con IA y la ventana que se pintaba encima](PARCHE_433_NOTICIAS_IA.md) |
+| 432 | [1920x1080 en Ajustes y las noticias se abren en la web del medio](PARCHE_432_PANTALLA_NOTICIAS.md) |
+| 431 | [formato de letra completo en el procesador de textos](PARCHE_431_FORMATO.md) |
+| 430 | [Listo para publicar en GitHub (parches 387 a 429)](PARCHE_430_GITHUB.md) |
+| 429 | [El Minero (15): copiar a un disco de Windows (NTFS)](PARCHE_429_MINERO.md) |
+| 428 | [Escribir en NTFS con cuidado](PARCHE_428_NTFSW.md) |
+| 427 | [El Minero (14): restaurar una imagen y clonar](PARCHE_427_MINERO.md) |
+| 426 | [SRCFS: las fuentes, seguidas y sin huecos](PARCHE_426_SRCFS.md) |
+| 425 | [El Minero (13): buscar por firmas solo en lo libre](PARCHE_425_MINERO.md) |
+| 424 | [El Minero (12): más tipos al buscar por firmas](PARCHE_424_MINERO.md) |
+| 423 | [El Minero (11): cortar](PARCHE_423_MINERO.md) |
+| 422 | [Borrar en ext4 con cuidado](PARCHE_422_EXT4W.md) |
+| 421 | [El Minero (10): copiar a otro disco interno](PARCHE_421_MINERO.md) |
+| 420 | [Escribir en ext4 con cuidado](PARCHE_420_EXT4W.md) |
+| 419 | [El Minero (9): con la fecha del original](PARCHE_419_MINERO.md) |
+| 418 | [El Minero (8): buscar archivos por su firma](PARCHE_418_MINERO.md) |
+| 417 | [El Minero (7): recuperar archivos borrados](PARCHE_417_MINERO.md) |
+| 416 | [El Minero (6): imágenes de disco](PARCHE_416_MINERO.md) |
+| 415 | [El Minero (5): la ventana](PARCHE_415_MINERO.md) |
+| 414 | [El Minero (4): los discos del equipo y la orden `minero`](PARCHE_414_MINERO.md) |
+| 413 | [El Minero (3): leer los cuatro y copiar para rescatar](PARCHE_413_MINERO.md) |
+| 412 | [Preparar el servidor de IA por SSH desde SOMA](PARCHE_412_IA_SSH.md) |
+| 411 | [SSH conecta con una IP en el equipo real](PARCHE_411_DNS_IP.md) |
+| 410 | [La IA en el portátil](PARCHE_410_IA_EQUIPO.md) |
+| 409 | [El Minero (2): lector de ext2, ext3 y ext4](PARCHE_409_EXT4.md) |
+| 408 | [El Minero (1): lector de NTFS](PARCHE_408_NTFS.md) |
+| 407 | [Fluidez: arrastrar una ventana va más fino](PARCHE_407_ARRASTRE.md) |
+| 406 | [Primeros pasos: el ratón va bien y hay un icono para volver al asistente](PARCHE_406_ASISTENTE.md) |
+| 405 | [Fluidez: un programa en segundo plano ya no congela la pantalla](PARCHE_405_HILOS_JUSTOS.md) |
+| 404 | [Fluidez: gráficas correctas y sin tirones](PARCHE_404_GRAFICA_FLUIDA.md) |
+| 403 | [Primeros pasos: memoria y detalles](PARCHE_403_PRIMEROS_MEMORIA.md) |
+| 402 | [Primeros pasos: la inteligencia artificial](PARCHE_402_PRIMEROS_IA.md) |
+| 401 | [Primeros pasos: la red](PARCHE_401_PRIMEROS_RED.md) |
+| 400 | [Primeros pasos: el asistente de configuración](PARCHE_400_PRIMEROS_PASOS.md) |
+| 399 | [Arreglo: la hora que parpadeaba abajo a la izquierda](PARCHE_399_RELOJ_FANTASMA.md) |
+| 398 | [Seguridad: el agente consulta el equipo, pero solo lo cambia si se lo pides tú](PARCHE_398_ORDENES_AGENTE.md) |
+| 397 | [Seguridad: las claves de SSH y de la VPN, fuera del alcance del agente](PARCHE_397_CLAVES_RED.md) |
+| 396 | [Fluidez: medir antes de tocar (orden `rendimiento`)](PARCHE_396_RENDIMIENTO.md) |
+| 395 | [El llavero: las claves de la IA, del correo y /etc/secreto cifradas con tu contraseña](PARCHE_395_LLAVERO.md) |
+| 394 | [Pantalla de bloqueo con contraseña](PARCHE_394_BLOQUEO.md) |
+| 393 | [Estabilidad: prueba de uso prolongado (fugas y corrupción de memoria) en cada `push`](PARCHE_393_PRUEBA_LARGA.md) |
+| 392 | [Seguridad: sin nadie delante, la IA solo parchea aplicaciones, interfaz y lenguaje](PARCHE_392_PARCHES_IA.md) |
+| 391 | [Estabilidad: un rescate solo sigue si la memoria del núcleo está sana](PARCHE_391_RESCATE_SANO.md) |
+| 390 | [Navegador: mismo origen en fetch/XHR y nada a la red local desde Internet](PARCHE_390_NAVEGADOR_ORIGEN.md) |
+| 389 | [Núcleo: NMI y #MC con pila propia, y la salida de las llamadas al sistema sin interrupciones](PARCHE_389_NUCLEO.md) |
+| 388 | [WiFi: una red con clave no se rebaja a abierta](PARCHE_388_WIFI_REBAJA.md) |
+| 387 | [Lo que un agente no puede leer: discos en crudo y la cuenta de correo](PARCHE_387_LECTURA.md) |
+| 386 | [la CI de GitHub en verde con Ubuntu 26.04 (gcc 15) y sin Pillow](PARCHE_386_CI_GCC15.md) |
+| 385 | [las ROM en MODELOS/roms](PARCHE_385_ROMS_MODELOS.md) |
+| 384 | [los juegos del pendrive salen en Consolas](PARCHE_384_ROMS_USB.md) |
+| 383 | [mando de PS5 (DualSense) y DualShock 4](PARCHE_383_DUALSENSE.md) |
+| 382 | [mandos USB para las consolas](PARCHE_382_MANDOS.md) |
+| 381 | [Listo para publicar en GitHub (parches 378 a 380)](PARCHE_381_GITHUB.md) |
+| 380 | [la Super Nintendo (Super Famicom)](PARCHE_380_SNES.md) |
+| 379 | [la NES (Nintendo Entertainment System / Famicom)](PARCHE_379_NES.md) |
+| 378 | [la Master System y la Game Gear (la aplicación pasa a llamarse Consolas)](PARCHE_378_MASTER_SYSTEM.md) |
+| 377 | [Listo para publicar en GitHub (parches 364 a 376)](PARCHE_377_GITHUB.md) |
+| 376 | [gráficas de funciones (Calculadora, motor y orbe)](PARCHE_376_GRAFICAS.md) |
+| 375 | [el orbe abre (y cierra) las aplicaciones nuevas](PARCHE_375_ORBE_APPS.md) |
+| 374 | [pruebas rápidas, límite de tiempo del motor matemático y aarch64 al día](PARCHE_374_PRUEBAS_RAPIDAS.md) |
+| 373 | [el matemático — un motor matemático exacto para todo el sistema](PARCHE_373_MATEMATICO.md) |
+| 372 | [emulador de Mega Drive](PARCHE_372_MEGADRIVE.md) |
+| 371 | [VPN WireGuard](PARCHE_371_VPN.md) |
+| 370 | [cliente SSH para la red local](PARCHE_370_SSH.md) |
+| 369 | [SOMA usa la hoja de cálculo y el procesador de textos](PARCHE_369_OFICINA.md) |
+| 368 | [procesador de textos](PARCHE_368_PROCESADOR.md) |
+| 367 | [las noticias del orbe salen de la aplicación Noticias](PARCHE_367_NOTICIAS_ORBE.md) |
+| 366 | [Contactos y Calendario en lenguaje natural con IA, y voces desde archivo](PARCHE_366_AGENDA_IA.md) |
+| 365 | [comprobación visual por IA del funcionamiento en el Coder](PARCHE_365_CODER_VISUAL.md) |
+| 364 | [respuestas en tiempo real y razonamiento visible en la aplicación SOMA](PARCHE_364_CHAT_VIVO.md) |
+| 363 | [un solo sitio para los archivos de la persona (Mi unidad y los USB)](PARCHE_363_ACCESO_USUARIO.md) |
+| 360 | [Hoja de cálculo: gráficos, IA e integración](PARCHE_360_HOJA_GRAFICOS.md) |
+| 359 | [Hoja de cálculo: la ventana](PARCHE_359_HOJA_VENTANA.md) |
+| 358 | [Hoja de cálculo: motor y formatos](PARCHE_358_HOJA.md) |
+| 357 | [Contactos (libreta con fotos, voz, vCard y cumpleaños)](PARCHE_357_CONTACTOS.md) |
+| 356 | [Solo tu perfil de Strata en la lista de modelos](PARCHE_356_STRATA_UNO.md) |
+| 355 | [Strata en la lista de modelos del servidor, y consultas con imágenes](PARCHE_355_STRATA.md) |
+| 354 | [Los clics llegan a los avisos de cookies y a los diálogos fijos](PARCHE_354_CLIC_MODAL.md) |
+| 353 | [Caché HTTP del navegador y la «ventana fantasma»](PARCHE_353_CACHE_HTTP.md) |
+| 352 | [Menos maquetaciones, hojas de estilo en paralelo y JavaScript que se analiza 4 veces más rápido](PARCHE_352_MENOS_MAQUETAR.md) |
+| 351 | [Cálculo de estilos 2-3 veces más rápido](PARCHE_351_ESTILOS_RAPIDOS.md) |
+| 350 | [Vídeo del navegador en el reproductor nativo y direcciones `data:`](PARCHE_350_NAVEGADOR_VIDEO.md) |
+| 349 | [Fechas como Chrome, anchos mínimos y póster de vídeo](PARCHE_349_NAVEGADOR_MEDIDAS.md) |
+| 348 | [Fuentes web (@font-face, WOFF y WOFF2) y Brotli](PARCHE_348_FUENTES_WEB.md) |
+| 347 | [El navegador, más cerca de Chrome en webs reales](PARCHE_347_NAVEGADOR_CHROME.md) |
+| 346 | [El navegador, comparado con Chrome en webs reales](PARCHE_346_NAVEGADOR_RENDER.md) |
+| 345 | [El navegador, probado en webs reales](PARCHE_345_NAVEGADOR_REAL.md) |
+| 344 | [Red del núcleo más ágil, scripts en paralelo y cadenas de JavaScript más baratas](PARCHE_344_RED_SCRIPTS_JS.md) |
+| 343 | [El navegador descarga en paralelo y reutiliza las conexiones](PARCHE_343_DESCARGAS.md) |
+| 342 | [El navegador carga las páginas con fotos mucho más rápido](PARCHE_342_NAVEGADOR_AGIL.md) |
+| 341 | [El navegador ya no se queda sin memoria con las páginas llenas de fotos](PARCHE_341_NAVEGADOR_MEMORIA.md) |
+| 340 | [Lo que llega de la red local y de USB, con datos hostiles en cada `make test`](PARCHE_340_RED_HOSTIL.md) |
+| 339 | [Listo para publicar en GitHub (parches 329 a 338)](PARCHE_339_GITHUB.md) |
+| 338 | [La aplicación Agentes, ahora un panel vivo](PARCHE_338_AGENTES.md) |
+| 337 | [Aplicación de Noticias](PARCHE_337_NOTICIAS.md) |
+| 336 | [El investigador adapta fuentes e informe al tema](PARCHE_336_INVESTIGA_TEMAS.md) |
+| 335 | [YouTube: el buscador con IA propone búsquedas de verdad](PARCHE_335_YT_BUSQUEDAS.md) |
+| 334 | [El orbe dibuja tablas, LaTeX y código como el chat](PARCHE_334_ORBE_MD.md) |
+| 333 | [El programador ya no abre el Terminal al ejecutar](PARCHE_333_SALIDA.md) |
+| 332 | [Zona horaria: el reloj ya no va una hora atrasado](PARCHE_332_HORA.md) |
+| 331 | [Herramientas de disco y aplicación «Discos»](PARCHE_331_DISCOS.md) |
+| 330 | [La respuesta de verdad antes que la muletilla (tarea 2)](PARCHE_330_RESPUESTA_PRIMERO.md) |
+| 329 | [Motor de IA local (tareas 0-A y 0-B)](PARCHE_329_IA_LOCAL.md) |
+| 328 | [Compilar mucho más rápido](PARCHE_328_COMPILA_RAPIDO.md) |
+| 327 | [Ningún cliente de red en el núcleo](PARCHE_327_RED_FUERA.md) |
+| 326 | [El correo y YouTube, sin TLS en el núcleo](PARCHE_326_TUNEL_TLS.md) |
+| 325 | [El cliente del LLM, fuera del núcleo](PARCHE_325_LLM_AISLADO.md) |
+| 324 | [La prueba de `cc` en QEMU vuelve a pasar (16/16)](PARCHE_324_PRUEBA_CC.md) |
+| 323 | [2 MiB menos de imagen: memoria que solo se reserva al usarse](PARCHE_323_BSS.md) |
+| 322 | [El motor LaTeX con datos hostiles](PARCHE_322_TEX_HOSTIL.md) |
+| 321 | [El maquetador de Markdown del chat ya no lee fuera de su memoria](PARCHE_321_CHAT_MD_HOSTIL.md) |
+| 320 | [Pruebas con datos hostiles: la wifi y el LLM](PARCHE_320_ENTRADAS_HOSTILES.md) |
+| 319 | [Lo que manda el servidor de correo: un desbordamiento real, arreglado](PARCHE_319_CORREO_PROTO.md) |
+| 318 | [Si el navegador aislado no arranca, la página no se abre en el núcleo](PARCHE_318_NAVEGADOR_CERRADO.md) |
+| 317 | [Las demás descargas, fuera del núcleo; cancelar un proceso al momento](PARCHE_317_DESCARGAS_AISLADAS.md) |
+| 316 | [Lo que el agente descarga de Internet, fuera del núcleo](PARCHE_316_RED_AISLADA.md) |
+| 315 | [YouTube nativo: sus respuestas se leen fuera del núcleo](PARCHE_315_YOUTUBE_AISLADO.md) |
+| 314 | [Los programas grandes de ring 3 van comprimidos en la imagen](PARCHE_314_PROGZ.md) |
+| 313 | [El lector de páginas web ya no pierde párrafos](PARCHE_313_LECTOR_WEB.md) |
+| 312 | [Lo que el agente lee de Internet, fuera del núcleo](PARCHE_312_WEB_AISLADA.md) |
+| 311 | [El correo se lee fuera del núcleo (servicio aislado en ring 3)](PARCHE_311_CORREO_AISLADO.md) |
+| 310 | [El tamaño del núcleo, vigilado en la CI](PARCHE_310_PRESUPUESTO.md) |
+| 309 | [Fuera las funciones que nadie llama](PARCHE_309_CODIGO_MUERTO.md) |
+| 308 | [Eficiencia: memcpy y compañía rápidas en aarch64, y menos que compilar en x86_64](PARCHE_308_EFICIENCIA.md) |
+| 307 | [Seguridad: el SO aplica la misma lista de archivos protegidos que el anfitrión](PARCHE_307_SEGURIDAD.md) |
+| 306 | [Pilas del núcleo: un desbordamiento siempre se ve](PARCHE_306_PILAS.md) |
+| 305 | [Limpieza: código y herramientas que ya no se usan](PARCHE_305_LIMPIEZA.md) |
+| 304 | [Los servidores falsos de las pruebas con el mismo Python](PARCHE_304_CI.md) |
+| 303 | [La prueba del lanzador en macOS](PARCHE_303_CI.md) |
+| 302 | [La CI: macOS y fault-check](PARCHE_302_CI.md) |
+| 301 | [exportar_txt.py al día](PARCHE_301_EXPORTAR.md) |
+| 300 | [La CI con el gcc 14 de GitHub](PARCHE_300_CI.md) |
+| 299 | [La CI de GitHub en verde](PARCHE_299_CI.md) |
+| 297 | [Listo para publicar en GitHub, con el correo y la ayuda](PARCHE_297_GITHUB.md) |
+| 295 | [Correo: correo electrónico con IA, unido al orbe](PARCHE_295_CORREO.md) |
+| 294 | [La bienvenida del orbe y la ayuda rápida (F1)](PARCHE_294_AYUDA.md) |
+| 293 | [Las comprobaciones de los parches 286 a 292 en macOS](PARCHE_293_MAC.md) |
+| 292 | [Dibujar en Paint con la IA](PARCHE_292_PAINT_IA.md) |
+| 291 | [Botón derecho para cerrar una aplicación minimizada en órbita](PARCHE_291_CERRAR_ORBITA.md) |
+| 290 | [SOMA habla mientras programa, y las webs con JavaScript desde el orbe](PARCHE_290_VOZ_CODIGO.md) |
+| 289 | [PDF, LaTeX e imágenes dentro del navegador](PARCHE_289_VISOR.md) |
+| 288 | [Investigación y búsquedas en internet de verdad](PARCHE_288_INVESTIGA.md) |
+| 287 | [El orbe ya no va a tirones mientras SOMA trabaja](PARCHE_287_FLUIDEZ.md) |
+| 286 | [YouTube con el LLM de verdad, pestaña IA nueva y vídeos desde el orbe](PARCHE_286_YOUTUBE.md) |
+| 285 | [La aplicación SOMA: un chat moderno con el agente](PARCHE_285_CHAT.md) |
+| 284 | [Listo para publicar en GitHub](PARCHE_284_GITHUB.md) |
+| 283 | [La aplicación de Memoria, rehecha para la memoria nueva](PARCHE_283_APP_MEMORIA.md) |
+| 280 | [Importar el cartucho real de memorIA y enlazar la agenda](PARCHE_280_IMPORTAR_CARTUCHO.md) |
+| 279 | [Árbol de temas y ciclo de sueño de la memoria](PARCHE_279_ARBOL_SUENO.md) |
+| 278 | [Arrancar y parar el servidor de embeddings desde SOMA](PARCHE_278_SERVIDOR_EMBEDDINGS.md) |
+| 277 | [La memoria de SOMA pasa a ser memorIA (núcleo en C)](PARCHE_277_MEMORIA.md) |
+| 276 | [Ajuste fino del LCM (SOMA_276_LCM)](PARCHE_276_LCM_AJUSTE.md) |
+| 275 | [HTML y JavaScript en el Programador](PARCHE_275_HTML.md) |
+| 274 | [JavaScript como lenguaje de aplicaciones (orden `js`)](PARCHE_274_JS.md) |
+| 273 | [Explorador de archivos: solo Mi unidad, menú contextual y renombrar que se puede escribir](PARCHE_273_ARCHIVOS.md) |
+| 272 | [Calendario de SOMA (agenda con avisos activos)](PARCHE_272_AGENDA.md) |
+| 271 | [El LCM aislado y reentrenable](PARCHE_271_LCM.md) |
+| 270 | [Menú de GRUB: T480s y PC genérico, desde USB o desde RAM](PARCHE_270_GRUB.md) |
+| 269 | [Modo RAM: el sistema trabaja en memoria y el pendrive solo recibe lo que se guarda](PARCHE_269_RAM.md) |
+| 268 | [Política de acceso: el usuario solo escribe en su unidad](PARCHE_268_ACCESO.md) |
+| 267 | [El pendrive en cuatro particiones](PARCHE_267_DISCOS.md) |
+| 266 | [El LCM avisa al momento cuando la petición va al modelo de lenguaje](PARCHE_266_AVISO.md) |
+| 265 | [Compilador de C en SOMA (TinyCC) y el programador en C](PARCHE_265_CC.md) |
+| 264 | [SOMA-LANG sin límites pequeños](PARCHE_264_SOMALANG_GRANDE.md) |
+| 262 | [Publicar: GitHub, README, exportador para Claude y tamaños del maquetador y el programador](PARCHE_262_PUBLICAR.md) |
+| 260 | [Tamaños del diálogo con el modelo de lenguaje](PARCHE_260_LLM_TAMANOS.md) |
+| 259 | [El orbe como teleprompter, con formato y barra de fases](PARCHE_259_ORBE_PROMPTER.md) |
+| 258 | [el LCM entiende más cosas y de más maneras](PARCHE_258_LCM_ORDENES_AMPLIADO.md) |
+| 257 | [el LCM habla como una persona](PARCHE_257_LCM_NATURAL.md) |
+| 256 | [Esc detiene la misión y la lectura en voz alta](PARCHE_256_PARAR.md) |
+| 255 | [Bloc de notas renovado](PARCHE_255_BLOC_NOTAS.md) |
+| 254 | [Maquetador renovado](PARCHE_254_MAQUETADOR.md) |
+| 253 | [el LCM traduce peticiones a órdenes, dentro del núcleo](PARCHE_253_LCM_ORDENES.md) |
+| 253 | [transcribir en modo nativo (el sonido del vídeo, sin equipos externos)](PARCHE_253_AUDIO_NATIVO.md) |
+| 252 | [Vídeo nativo y YouTube sin equipos externos](PARCHE_252_VIDEO_NATIVO.md) |
+| 251 | [YouTube con IA: buscador en lenguaje natural, transcripción y preguntas](PARCHE_251_YOUTUBE_IA.md) |
+| 250 | [YouTube en SOMA](PARCHE_250_YOUTUBE.md) |
+| 203 | [lo que le faltaba al navegador aislado](PARCHE_203_NAVEGADOR_AISLADO_II.md) |
+| 202 | [el motor del navegador sale del nucleo (ring 3)](PARCHE_202_NAVEGADOR_AISLADO.md) |
+| 201 | [escritura fuera del heap del nucleo con una respuesta HTTP, y fuzzing de HTTP y TLS](PARCHE_201_HTTP_TROZOS_Y_FUZZING_RED.md) |
+| 200 | [tres desbordamientos de pila del nucleo desde JavaScript, y fuzzing del navegador](PARCHE_200_JS_NUMEROS_Y_FUZZING.md) |
+| 199 | [limpieza y eficiencia en x86_64](PARCHE_199_LIMPIEZA_Y_EFICIENCIA_X86.md) |
+| 198 | [navegador, contencion de fallos](PARCHE_198_NAVEGADOR_CONTENCION.md) |
+| 197 | [servidor web bajo control y opciones de compilacion seguras](PARCHE_197_HTTPD_Y_COMPILACION.md) |
+| 196 | [arrancar llama-server desde SOMA](PARCHE_196_LANZADOR_LLM.md) |
+| 195 | [el modelo de lenguaje se elige desde SOMA](PARCHE_195_LLM_CONFIGURABLE.md) |
+| 194 | [TLS: validación de certificados](PARCHE_194_TLS_CERTIFICADOS.md) |
+| 193 | [Contención de los agentes](PARCHE_193_CONTENCION_AGENTE.md) |
+| 192 | [Seguridad, grupo 2](PARCHE_192_SEGURIDAD_GRUPO2.md) |
+| 191 | [Seguridad, grupo 1](PARCHE_191_SEGURIDAD_GRUPO1.md) |
+| 190 | [navegador fluido en maquinas lentas y busquedas de Google](PARCHE_190_NAVEGADOR_FLUIDEZ_Y_BUSQUEDA.md) |
+| 189 | [Navegador: recolector de basura, velocidad del motor JavaScript y memoria de imágenes](PARCHE_189_NAVEGADOR_RECOLECTOR.md) |
+| 188B | [Navegador: Google real (aviso de cookies, caja de búsqueda) y motor JavaScript](PARCHE_188B_NAVEGADOR_GOOGLE_REAL.md) |
+| 188A | [Navegador: diálogos, iconos SVG, imágenes y Polymer](PARCHE_188A_NAVEGADOR_DIALOGOS.md) |
+| 188 | [Navegador profesional](PARCHE_188_NAVEGADOR_PROFESIONAL.md) |
+| 187A | [Navegador: arreglos para poder buscar en google.com](PARCHE_187A_NAVEGADOR_BUSQUEDA.md) |
+| 187 | [Motor JavaScript (IV): Streams, indexedDB, caches, WeakRef](PARCHE_187_JS_STREAMS.md) |
+| 186 | [Motor JavaScript (III): datos binarios reales](PARCHE_186_JS_BINARIOS.md) |
+| 185 | [Motor JavaScript (II): cadenas UTF-16](PARCHE_185_JS_UTF16.md) |
+| 184 | [Catálogo general de fuentes — las del navegador, también en el sistema](PARCHE_184_CATALOGO_FUENTES.md) |
+| 183 | [Motor JavaScript (I) — generadores y async/await de verdad](PARCHE_183_JS_CORRUTINAS.md) |
+| 182 | [Navegador (III) — fuente con anchos de Arial](PARCHE_182_NAVEGADOR_FUENTES.md) |
+| 181 | [Navegador (II) — maquetación y estilos](PARCHE_181_NAVEGADOR_MAQUETACION.md) |
+| 180 | [Navegador (I): WebP, SVG, ICO y animaciones](PARCHE_180_NAVEGADOR_IMAGENES.md) |
+| 179 | [T480s: captura de pantalla, video y audio interno](PARCHE_179_T480S_CAPTURA.md) |
+| 178 | [T480s: webcam UVC, foto y grabacion de video](PARCHE_178_T480S_CAMARA.md) |
+| 177D | [T480s: la Grabadora normaliza el volumen al reproducir](PARCHE_177D_T480S_REPRODUCCION_NORMALIZADA.md) |
+| 177C | [T480s: micrófono a 48 kHz con diezmado y reproducción a 48 kHz](PARCHE_177C_T480S_MICROFONO_48K.md) |
+| 177B | [T480s: micrófono (margen del DMA, ganancia y diagnóstico en el terminal)](PARCHE_177B_T480S_MICROFONO_DIAGNOSTICO.md) |
+| 177 | [T480s: micrófono y aplicación Grabadora](PARCHE_177_T480S_MICROFONO.md) |
+| 176A | [T480s: HTTPS directo (TLS 1.3 propio) en el navegador](PARCHE_176A_T480S_HTTPS_DIRECTO.md) |
+| 175C | [T480s: conectar a la WiFi (WPA2), Internet por WiFi y Ajustes > Redes](PARCHE_175C_T480S_WIFI_CONECTAR.md) |
+| 175A | [T480s: WiFi Intel 8265, fase A (el firmware arranca en la tarjeta)](PARCHE_175A_T480S_WIFI_FIRMWARE.md) |
+| 172 | [T480s: audio real (altavoces y auriculares)](PARCHE_172_T480S_AUDIO.md) |
+| 171B | [T480s: el pendrive como disco aunque haya lector de tarjetas, y arranque sin errores de ACPI](PARCHE_171B_T480S_DISCO_Y_ACPI.md) |
+| 171 | [T480s: internet por el móvil (USB) o un adaptador USB-Ethernet](PARCHE_171_T480S_RED_USB.md) |
+| 170 | [T480s: Ethernet por cable](PARCHE_170_T480S_ETHERNET.md) |
+| 168B | [El orbe al frente con la tecla Windows](PARCHE_168B_ORBE_AL_FRENTE.md) |
+| 168 | [T480s: brillo de la pantalla y teclas Fn del ThinkPad](PARCHE_168_T480S_BRILLO_TECLAS.md) |
+| 167 | [T480s: trackpad con gestos](PARCHE_167_T480S_TRACKPAD.md) |
+| 166 | [T480s: energía y temperatura del procesador](PARCHE_166_T480S_ENERGIA_CPU.md) |
+| 164D | [T480s: arrastrar ventanas con fluidez](PARCHE_164D_T480S_ARRASTRE.md) |
+| 164C | [T480s: iconos del dock más baratos y orbe a ~30 fps](PARCHE_164C_T480S_DOCK.md) |
+| 164B | [T480s: el orbe fluido con ventanas abiertas](PARCHE_164B_T480S_ORBE_FLUIDO.md) |
+| 164 | [Parche 164 (+165) · T480s: ACPI de verdad — apagar, batería, cargador, tapa y botón de encendido](PARCHE_164_T480S_ACPI_ENERGIA.md) |
+| 162 | [T480s: los archivos se guardan en el pendrive](PARCHE_162_T480S_USB_DISCO.md) |
+| 159 | [T480s: arranque de todos los núcleos](PARCHE_159_T480S_SMP.md) |
+| 158 | [T480s: APIC, IOAPIC y reloj del LAPIC](PARCHE_158_T480S_APIC.md) |
+| 157 | [T480s: usar toda la RAM](PARCHE_157_T480S_RAM.md) |
+| 156 | [T480s: inventario del hardware y registro del núcleo](PARCHE_156_T480S_INVENTARIO.md) |
+| 155 | [Lenovo ThinkPad T480s: teclado y trackpad](PARCHE_155_T480S_TECLADO_TRACKPAD.md) |
+| 154 | [Lenovo ThinkPad T480s: arranque y pantalla](PARCHE_154_T480S_ARRANQUE_PANTALLA.md) |
+| 153B | [Cintas del orbe más baratas y continuas, movimiento uniforme](PARCHE_153B_CINTAS_Y_MOVIMIENTO.md) |
+| 153 | [No dibujar el orbe donde lo tapa una ventana opaca](PARCHE_153_ORBE_OCULTO.md) |
+| 152D | [Scripts descargados en segundo plano y lista de bloqueo editable](PARCHE_152D_RED_Y_BLOQUEO.md) |
+| 152C | [Scripts insertados por JS: asíncronos y con bloqueo de rastreadores](PARCHE_152C_SCRIPTS_DINAMICOS.md) |
+| 152B | [Scripts por turnos e imágenes sin remaquetar](PARCHE_152B_SCRIPTS_POR_TURNOS.md) |
+| 152 | [Navegador fluido](PARCHE_152_NAVEGADOR_FLUIDO.md) |
+| 151A | [SOMA — Parche 151A: cargas de imágenes HTTP en E/S separada](PARCHE_151A_WEB_ASYNC.md) |
+| 150 | [SOMA 150 — Velocidad del navegador: imagenes y maquetacion](PARCHE_150_RENDIMIENTO_WEB.md) |
+| 149 | [SOMA 149 — Desplazamiento incremental y latencia de hover](PARCHE_149_SCROLL_FLUIDO.md) |
+| 148 | [SOMA 148 — Mutaciones de atributos desde el puente DOM C](PARCHE_148_MUTACIONES_NATIVAS.md) |
+| 147 | [SOMA 147 — MutationObserver (primera fase)](PARCHE_147_MUTATION_OBSERVER.md) |
+| 146 | [SOMA 146 — Integridad del DOM e insercion de HTML](PARCHE_146_DOM_SEGURO.md) |
+| 145 | [SOMA 145 — interoperabilidad de EventTarget y eventos DOM](PARCHE_145_EVENTOS_DOM.md) |
+| 144 | [SOMA 144 — compatibilidad CSS Selectors Level 4](PARCHE_144_COMPATIBILIDAD_CSS.md) |
+| 143A | [SOMA — Parche 143A: transporte HTTP del navegador mediante netsvc (opt-in)](PARCHE_143A_NAVEGADOR_RED.md) |

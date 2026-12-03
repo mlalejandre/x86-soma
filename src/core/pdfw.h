@@ -11,6 +11,11 @@ struct pdfw;
 struct pdfw *pdfw_new(const char *title_utf8, const char *creator);
 /* argb: w*h pixeles; w_pt/h_pt: tamano de la pagina en puntos (1/72"). 0 = bien, <0 = sin memoria o error de codificacion. */
 int  pdfw_page(struct pdfw *p, const uint32_t *argb, int w, int h, int w_pt, int h_pt);
+/* SOMA_455_VINCULOS: la pagina con zonas que se pulsan (anotaciones /Link con /URI): cada una, un rectangulo en pixeles de argb
+ * (x0, y0 arriba a la izquierda; x1, y1 abajo a la derecha) y su direccion (http://, https://, mailto:). Como mucho PDFW_ENL por pagina. */
+#define PDFW_ENL 256
+struct pdfw_enl { int x0, y0, x1, y1; const char *url; };
+int  pdfw_page_enl(struct pdfw *p, const uint32_t *argb, int w, int h, int w_pt, int h_pt, const struct pdfw_enl *e, int ne);
 /* Cierra el documento: devuelve el PDF (kmalloc, lo libera quien llama) y su longitud; libera p. 0 si falla. */
 uint8_t *pdfw_finish(struct pdfw *p, uint32_t *len);
 void pdfw_free(struct pdfw *p);

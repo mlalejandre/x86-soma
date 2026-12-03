@@ -800,7 +800,8 @@ def scenario_media(root, qemu, td, extra=(), tag="media", expect_feat=None) -> l
             m = re.findall(r"\[media\] " + re.escape(path) + r": " + why + r", (\d+) fotogramas, (\d+) mostrados, (\d+) saltados, (\d+) malos, retraso max (\d+) ms, audio (\d+) bytes, huecos (\d+)", text(log))
             return [tuple(map(int, x)) for x in m]
         send("media list")
-        if not wait_for(log, "4 archivo(s) de audio/video en BIGFS", 15): fails.append("media list no encuentra los 4 archivos")
+        # SOMA_467_GITHUB: desde el 435 la lista tambien mira Videos, Audio y Descargas y el texto ya no acaba en "en BIGFS"
+        if not wait_for(log, "4 archivo(s) de audio/video", 15): fails.append("media list no encuentra los 4 archivos")
         # 1) AVI completo
         send("media play /video/clip.avi")
         t0 = time.time()

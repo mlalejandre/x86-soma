@@ -28,6 +28,8 @@
 #include "fs.h"
 #include "rng.h"
 #include "wifi_politica.h"   /* SOMA_388_WIFI_REBAJA */
+#include "mem.h"             /* SOMA_446_RED_RAPIDA: memcpy y memset de verdad en el camino de recepcion */
+#include "wifi_ht.h"         /* SOMA_447_WIFI_HT: 802.11n/ac */
 
 #define CSR_HW_IF_CONFIG   0x000
 #define CSR_INT_COALESCING 0x004
@@ -83,13 +85,14 @@
 #define GP_RFKILL_SW   (1u << 27)
 
 #define RXQ  256
-#define NRB  64
+#define NRB  248   /* SOMA_446_RED_RAPIDA: 64 -> 248 buferes de 4 KiB (de 256 huecos quedan 8 libres: el anillo nunca se llena); a 300 Mbit/s 64 eran 2,5 ms */
 #define CHUNK (128u * 1024u)
 
 static volatile uint8_t *mm;
 static struct iwl_info st;
 static struct iwl_fw_info fw;
 static uint32_t *rbd; static volatile uint16_t *rb_stts; static uint8_t *rbuf[NRB];
+static uint8_t *rb_slot[RXQ];   /* SOMA_446_RED_RAPIDA: el bufer puesto en cada hueco (NRB ya no divide a RXQ) */
 static uint32_t rx_read, rx_write;
 static uint8_t *bounce; static uintptr_t kw;
 static volatile int busy;
@@ -162,9 +165,9 @@ static int rx_init(void)
         rbd = (uint32_t *)p; rb_stts = (volatile uint16_t *)(p + 2048);     /* 256 RBD (1 KiB, alineado a 256) y el estado */
         for (int i = 0; i < NRB; i++) { uintptr_t b = pmm_alloc_frame(); if (!b) return -1; rbuf[i] = (uint8_t *)b; }
     }
-    for (int i = 0; i < RXQ; i++) rbd[i] = 0;
+    for (int i = 0; i < RXQ; i++) { rbd[i] = 0; rb_slot[i] = 0; }
     for (int i = 0; i < 8; i++) rb_stts[i] = 0;
-    for (int i = 0; i < NRB; i++) rbd[i] = (uint32_t)((uintptr_t)rbuf[i] >> 8);
+    for (int i = 0; i < NRB; i++) { rbd[i] = (uint32_t)((uintptr_t)rbuf[i] >> 8); rb_slot[i] = rbuf[i]; }
     rx_read = 0; rx_write = NRB;
     __asm__ volatile ("mfence" ::: "memory");
     if (grab()) return -2;
@@ -258,6 +261,8 @@ static uint8_t *phy_db[32];
  * 4 pasos (src/core/wpa.c) y el cifrado CCMP en software (src/core/ccmp.c); el firmware solo transmite y recibe.
  * Contextos del firmware: PHY 0 (canal), MAC 0 (estacion), binding 0, estacion 1 (el AP) con la cola 5 (FIFO VO).
  * Velocidades fijas sin HT (11a/g; 1 Mbit/s CCK para gestion en 2,4 GHz), sin QoS: el AP nos trata como estacion "legacy".
+ * SOMA_447_WIFI_HT: si el AP tiene 802.11n/ac y WMM, SOMA se asocia con HT/VHT (hasta 80 MHz y 2 flujos al recibir), acepta
+ * Block Ack (A-MPDU) con reordenacion por TID y separa los A-MSDU; envia en HT MCS 0-7. "wifi ht off" vuelve a lo de antes.
  * Para reconectar se rearranca el firmware (0,3 s): no hace falta deshacer contextos. */
 #define QD 5
 #define STA_AP 1
@@ -270,10 +275,10 @@ static struct {
     uint8_t pmk[32];
     uint16_t bi, aid; uint8_t dtim_period, dtim_count; uint64_t bcn_tsf; uint32_t bcn_gp2; volatile int have_bcn;
     uint8_t rates[8], nrates, xrates[8], nxrates;
-    struct wpa_sm sm; uint8_t tk[16], gtk[16]; int gtk_idx; uint64_t pn_tx, pn_rx_uc, pn_rx_mc;
+    struct wpa_sm sm; uint8_t tk[16], gtk[16]; int gtk_idx; uint64_t pn_tx, pn_rx_uc[17], pn_rx_mc;   /* SOMA_447: contador de repeticion por TID (16 = sin QoS) */
     volatile int auth_st, assoc_st, te_started;
     volatile uint32_t inflight;
-    uint32_t tx_sent, tx_ok, tx_fail, rx_data, rx_mic_fail, rx_eapol, rx_drop, eapol_err, last_tx_status, deauth_reason, missed;
+    uint32_t tx_sent, tx_ok, tx_fail, rx_data, rx_mic_fail, rx_eapol, rx_drop, eapol_err, last_tx_status, deauth_reason, missed; uint32_t rx_qfull;   /* SOMA_446_RED_RAPIDA */
     int rate_lvl, ok_streak;
     uint32_t rx_prot, rx_uc_ok, rx_mc_ok, rx_mic_uc, rx_mic_mc, rx_kid_drop, rx_plain_keys, rx_arp, rx_ip, rx_other, tx_plain, tx_enc, m1, m3, m3_again, last_fail_status, tx_ok_data, tx_fail_data;   /* SOMA_175C2 */
     int first_uc, first_mc, first_mic;
@@ -282,10 +287,20 @@ static struct {
     uint64_t last_tx_ms, up_ms;
     int configured;
     int tid0, seq_sw, qos_tx; uint16_t sw_seq; uint32_t rx_polled, rx_pushed, dhcp_seen; volatile int ipfija; uint32_t rx_to_me, rx_to_me_other; volatile int probe_got; uint8_t probe_ip[4]; uint32_t txr[10];   /* SOMA_175C5 */
+    struct wifi_ap_ht ap; struct wifi_ht_link lk; uint32_t rx_rate; int rx_chains;                  /* SOMA_447_WIFI_HT: lo que anuncia el AP y lo acordado */
+    int ht_fail; uint8_t ht_fail_bssid[6];                                                          /* este AP rechazo la asociacion con HT */
+    uint32_t ba_req, ba_ok, ba_no, ba_del, bar_n, amsdu_n, amsdu_bad, rx_big;
 } cn;
+static int ht_on = 1, ht_loaded;                                         /* SOMA_447_WIFI_HT: wifi ht on|off (/etc/wifi_ht.conf) */
+static struct wifi_rob rob[8]; static uint8_t *rob_mem[8];               /* reordenacion de cada TID con Block Ack */
+static struct { volatile int pend; struct wifi_addba a; } ba_start[8];
+static volatile int ba_stop_pend[8];
+static uint32_t last_phy_rate;
 static volatile uint32_t last_phy_gp2;
 
 static void conn_rx(const uint8_t *f, uint32_t n, uint32_t stat);
+static void data_rx(const uint8_t *f, uint32_t n, uint32_t stat);   /* SOMA_447 */
+static void ba_action(const uint8_t *b, uint32_t bl);
 static volatile int chub_pending; static volatile uint16_t chub_mcc; static volatile uint8_t chub_src;   /* pais que el firmware deduce de las balizas */
 static uint16_t known_mcc; static uint8_t known_src;
 static void tx_done(const uint8_t *p, uint32_t plen);
@@ -296,8 +311,9 @@ static void wlv(const char *s, uint32_t v);
 static struct iwl_bss bss[IWL_MAX_BSS]; static int nbss;
 static volatile int scan_done; static uint8_t scan_status;
 static uint32_t scan_frames, scan_phys, last_phy_chan; static int last_phy_rssi = -128;
-static void rx_phy(const uint8_t *p)
+static void rx_phy(const uint8_t *p, uint32_t plen)
 {
+    if (plen >= 60) last_phy_rate = *(const uint32_t *)(p + 56);           /* SOMA_447: rate_n_flags (velocidad de lo recibido) */
     last_phy_chan = (uint32_t)(p[22] | p[23] << 8); scan_phys++;
     last_phy_gp2 = *(const uint32_t *)(p + 4);                         /* SOMA_175C: hora del dispositivo (para el DTIM) */
     uint32_t w = *(const uint32_t *)(p + 24 + 4);                       /* non_cfg_phy[1]: energia de las antenas A y B */
@@ -308,7 +324,7 @@ static void rx_phy(const uint8_t *p)
 static void rx_mpdu(const uint8_t *p, uint32_t plen)
 {
     uint32_t n = (uint32_t)(p[0] | p[1] << 8);
-    if (n < 24 || 4 + n + 4 > plen) return;
+    if (n < 20 || 4 + n + 4 > plen) return;                             /* SOMA_447: 20 = Block Ack Request */
     uint32_t stat = *(const uint32_t *)(p + 4 + n);
     if ((stat & 3u) != 3u) return;                                      /* CRC_OK y OVERRUN_OK */
     const uint8_t *f = p + 4;
@@ -341,6 +357,7 @@ static void rx_mpdu(const uint8_t *p, uint32_t plen)
     bss[k].group = rsn.present ? rsn.group : 0;
     bss[k].nrates = nr; for (int i = 0; i < nr; i++) bss[k].rates[i] = rates[i];
     bss[k].nxrates = nx; for (int i = 0; i < nx; i++) bss[k].xrates[i] = xr[i];
+    wifi_ht_parse(f + 36, n - 36, &bss[k].ht);                           /* SOMA_447_WIFI_HT: HT, VHT y WMM del AP */
     if (last_phy_rssi > bss[k].rssi) bss[k].rssi = (int8_t)last_phy_rssi;
     last_phy_rssi = -128;                                               /* SOMA_175B3: cada trama, su propia medida */
 }
@@ -363,7 +380,7 @@ static void pkt_dispatch(const uint8_t *pkt, uint32_t len)
     if (cmd == 0xA2 && len >= 8 + 12) { cn.missed = *(const uint32_t *)(pkt + 8 + 4); if (cn.state == W_UP && cn.missed >= 40) { cn.lost = 1; cn.why = "se perdieron las balizas del AP"; } return; }
     if (cmd == 0xC9 && len >= 8 + 4) { chub_mcc = (uint16_t)(pkt[8] | pkt[9] << 8); chub_src = pkt[10]; chub_pending = 1; return; }   /* MCC_CHUB_UPDATE */
     if (cmd == 0x04) init_complete++;                                   /* INIT_COMPLETE_NOTIF */
-    else if (cmd == 0xC0 && len >= 8 + 32) rx_phy(pkt + 8);             /* SOMA_175B2: REPLY_RX_PHY_CMD (canal y senal) */
+    else if (cmd == 0xC0 && len >= 8 + 32) rx_phy(pkt + 8, len - 8);             /* SOMA_175B2: REPLY_RX_PHY_CMD (canal y senal) */
     else if (cmd == 0xC1 && len >= 8 + 4) rx_mpdu(pkt + 8, len - 8);    /* REPLY_RX_MPDU_CMD (tramas: balizas) */
     else if (cmd == 0x0F && len >= 8 + 8) { scan_done = 1; scan_status = pkt[8 + 6]; }   /* SCAN_COMPLETE_UMAC */
     else if (cmd == 0x6B && phy_db_n < 32 && len > 8) {                 /* CALIB_RES_NOTIF_PHY_DB: se guarda para RUNTIME */
@@ -379,7 +396,8 @@ static int rx_handle(void)
     uint32_t closed = (uint32_t)(rb_stts[0] & 0xFFFu) & (RXQ - 1);
     int alive = 0;
     while (rx_read != closed) {
-        uint8_t *b = rbuf[rx_read % NRB];
+        uint8_t *b = rb_slot[rx_read % RXQ];
+        if (!b) { rx_read = (rx_read + 1) % RXQ; continue; }
         for (uint32_t off = 0; off + 8 <= 4096;) {
             uint32_t lnf = *(uint32_t *)(b + off);
             if (lnf == 0x55550000u || lnf == 0) break;
@@ -403,7 +421,8 @@ static int rx_handle(void)
             if (len < 8 || len > 4096) break;
             off += (len + 0x3Fu) & ~0x3Fu;
         }
-        for (int i = 0; i < 4096; i += 4) *(uint32_t *)(b + i) = 0;       /* limpio antes de devolverlo */
+        memset(b, 0, 4096);                                              /* limpio antes de devolverlo */
+        rb_slot[rx_read % RXQ] = 0; rb_slot[rx_write % RXQ] = b;
         rbd[rx_write % RXQ] = (uint32_t)((uintptr_t)b >> 8);
         rx_write++; rx_read = (rx_read + 1) % RXQ;
         __asm__ volatile ("mfence" ::: "memory");
@@ -853,20 +872,27 @@ static void wl(const char *s) { uint32_t i = wlog_n++ % WLOG_N; wlog[i].ms = (ui
 static void wlv(const char *s, uint32_t v) { uint32_t i = wlog_n++ % WLOG_N; wlog[i].ms = (uint32_t)timer_get_uptime_ms(); wlog[i].s = s; wlog[i].v = v; wlog[i].hasv = 1; }
 
 static int maceq(const uint8_t *a, const uint8_t *b) { for (int i = 0; i < 6; i++) if (a[i] != b[i]) return 0; return 1; }
-static void mcpy(uint8_t *d, const void *s, uint32_t n) { for (uint32_t i = 0; i < n; i++) d[i] = ((const uint8_t *)s)[i]; }
-static void mzero(void *d, uint32_t n) { for (uint32_t i = 0; i < n; i++) ((uint8_t *)d)[i] = 0; }
+static void mcpy(uint8_t *d, const void *s, uint32_t n) { memcpy(d, s, n); }   /* SOMA_446_RED_RAPIDA: antes byte a byte */
+static void mzero(void *d, uint32_t n) { memset(d, 0, n); }
 
 /* ---------------------------------------------------------------- tramas recibidas hacia la pila IP */
-#define RXQ_N 128   /* SOMA_344_RED: 48 -> 128 tramas en espera hacia la pila IP (una ventana TCP de 64 KiB son 45) */
+#define RXQ_N 512   /* SOMA_344_RED: 48 -> 128; SOMA_446_RED_RAPIDA: 512 (la ventana TCP ya es de 1 MiB: ~720 tramas en vuelo) */
 static uint8_t (*rxq_buf)[1600]; static uint16_t rxq_len[RXQ_N];         /* en memoria del PMM (la imagen del kernel no puede crecer) */
+static uint32_t rxq_cap = RXQ_N;                                          /* SOMA_446_RED_RAPIDA: 128 si no hay 800 KB seguidos */
 static volatile uint32_t rxq_head, rxq_tail;
 static void rxq_push(const uint8_t *dst, const uint8_t *src, const uint8_t *type_and_payload, uint32_t n)
 {
-    if (!rxq_buf) { rxq_buf = (uint8_t (*)[1600])pmm_alloc_contig((RXQ_N * 1600 + 4095) / 4096); if (!rxq_buf) { cn.rx_drop++; return; } }
-    if (rxq_head - rxq_tail >= RXQ_N || 12 + n > 1600) { cn.rx_drop++; return; }
-    uint8_t *b = rxq_buf[rxq_head % RXQ_N];
+    if (!rxq_buf) {
+        rxq_cap = RXQ_N; rxq_buf = (uint8_t (*)[1600])pmm_alloc_contig((RXQ_N * 1600 + 4095) / 4096);
+        if (!rxq_buf) { rxq_cap = 128; rxq_buf = (uint8_t (*)[1600])pmm_alloc_contig((128 * 1600 + 4095) / 4096); }
+        if (!rxq_buf) { cn.rx_drop++; return; }
+        rxq_head = rxq_tail = 0;
+    }
+    if (12 + n > 1600) { cn.rx_drop++; return; }
+    if (rxq_head - rxq_tail >= rxq_cap) { cn.rx_drop++; cn.rx_qfull++; return; }
+    uint8_t *b = rxq_buf[rxq_head % rxq_cap];
     mcpy(b, dst, 6); mcpy(b + 6, src, 6); mcpy(b + 12, type_and_payload, n);
-    rxq_len[rxq_head % RXQ_N] = (uint16_t)(12 + n);
+    rxq_len[rxq_head % rxq_cap] = (uint16_t)(12 + n);
     __asm__ volatile ("" ::: "memory");
     rxq_head++; cn.rx_pushed++;
 }
@@ -931,15 +957,20 @@ static void seen_learn(const uint8_t *ip, int ap)                       /* direc
 static uintptr_t dq_mem; static uint32_t dq_wp;
 static const uint8_t ofdm_plcp[6] = { 13, 5, 9, 11, 1, 3 };          /* 6, 12, 24, 36, 48, 54 Mbit/s */
 static const uint8_t ofdm_mbps[6] = { 6, 12, 24, 36, 48, 54 };
+static const uint8_t ht_mbps[8] = { 6, 13, 19, 26, 39, 52, 58, 65 };  /* SOMA_447: HT MCS 0-7 a 20 MHz */
+static int tx_pm_mgmt;                                                   /* SOMA_175C5: la trama de datos es EAPOL */
+static int rate_max(void) { return cn.lk.ht ? 7 : 5; }
+static uint32_t tx_mbps(void) { int l = cn.rate_lvl < 0 ? 0 : cn.rate_lvl > rate_max() ? rate_max() : cn.rate_lvl; return cn.lk.ht ? ht_mbps[l] : ofdm_mbps[l]; }
 static uint32_t rate_flags(int mgmt)
 {
     if (mgmt) return cn.band5 ? (13u | (1u << 14)) : (10u | (1u << 9) | (1u << 14));   /* 6 Mbit/s OFDM o 1 Mbit/s CCK; antena A */
     int l = cn.rate_lvl; if (l < 0) l = 0;
+    if (l > rate_max()) l = rate_max();
+    if (cn.lk.ht && !tx_pm_mgmt) return wifi_ht_tx_rate(l);              /* SOMA_447: datos en HT (MCS 0-7, un flujo, 20 MHz) */
     if (l > 5) l = 5;
     return ofdm_plcp[l] | (1u << 14);
 }
 static int tx_frame_k(const uint8_t *f, uint32_t flen, int mgmt, int ccm);
-static int tx_pm_mgmt;                                                   /* SOMA_175C5: la trama de datos es EAPOL */
 static int tx_frame(const uint8_t *f, uint32_t flen, int mgmt) { return tx_frame_k(f, flen, mgmt, 0); }
 static int tx_frame_k(const uint8_t *f, uint32_t flen, int mgmt, int ccm)
 {
@@ -995,7 +1026,7 @@ static void tx_done(const uint8_t *p, uint32_t plen)                  /* respues
     uint32_t s = (uint32_t)(p[36] | p[37] << 8) & 0xFF;
     cn.last_tx_status = s;
     for (int i = 0; i < 10; i++) cn.txr[i] = *(const uint32_t *)(p + 4 * i);   /* SOMA_175C5: ultima respuesta cruda (wifi tramas) */
-    if (s == 1 || s == 2) { cn.tx_ok++; if (++cn.ok_streak >= 20 && cn.rate_lvl < 5) { cn.rate_lvl++; cn.ok_streak = 0; } }
+    if (s == 1 || s == 2) { cn.tx_ok++; if (++cn.ok_streak >= 20 && cn.rate_lvl < rate_max()) { cn.rate_lvl++; cn.ok_streak = 0; } }
     else { cn.tx_fail++; cn.ok_streak = 0; cn.last_fail_status = s; if (cn.rate_lvl > 0) cn.rate_lvl--; if (cn.tx_fail <= 3) wlv("transmision sin ACK del AP (estado)", s); }
 }
 
@@ -1063,7 +1094,7 @@ static void eapol_rx(const uint8_t *e, uint32_t n)
     if (r == WPA_R_DONE) {
         if (cn.sm.gtk_len != 16) { cn.why = "la red usa TKIP para la clave de grupo (no soportado)"; wl("GTK que no es CCMP"); return; }
         mcpy(cn.gtk, cn.sm.gtk, 16); cn.gtk_idx = cn.sm.gtk_idx; cn.pn_rx_mc = 0;
-        if (!cn.keys) { mcpy(cn.tk, cn.sm.ptk + 32, 16); cn.pn_rx_uc = 0; cn.pn_tx = 0; cn.keys = 1; cn.fw_keys_pending = 1; }
+        if (!cn.keys) { mcpy(cn.tk, cn.sm.ptk + 32, 16); mzero(cn.pn_rx_uc, sizeof cn.pn_rx_uc); cn.pn_tx = 0; cn.keys = 1; cn.fw_keys_pending = 1; }
         else cn.fw_gtk_pending = 1;                                     /* SOMA_175C3: se instalan en la tarjeta fuera del bucle RX */
     }
 }
@@ -1071,8 +1102,12 @@ static void eapol_rx(const uint8_t *e, uint32_t n)
 /* ---------------------------------------------------------------- recepcion de nuestra red (llamado desde rx_mpdu) */
 static void conn_rx(const uint8_t *f, uint32_t n, uint32_t stat)
 {
-    static uint8_t dec[1700];
     uint8_t fc0 = f[0], fc1 = f[1], type = fc0 & 0x0C;
+    if (fc0 == 0x84 && n >= 20 && maceq(f + 4, st.mac) && maceq(f + 10, cn.bssid)) {   /* SOMA_447: Block Ack Request: la ventana avanza */
+        uint8_t tid = f[17] >> 4; cn.bar_n++;
+        if (tid < 8 && rob[tid].on) wifi_rob_bar(&rob[tid], (uint16_t)((f[18] | f[19] << 8) >> 4), data_rx);
+        return;
+    }
     if (n >= 24 && maceq(f + 4, st.mac)) { cn.rx_to_me++; if (!maceq(f + 10, cn.bssid)) { cn.rx_to_me_other++; flog_mgmt(f, n, 0x11); } }   /* SOMA_175C5 */
     if (n < 24 || !maceq(f + 10, cn.bssid)) return;                    /* A2 = el AP */
     if (type == 0x00) {                                                 /* gestion */
@@ -1093,6 +1128,7 @@ static void conn_rx(const uint8_t *f, uint32_t n, uint32_t stat)
         }
         if (!maceq(f + 4, st.mac)) return;
         flog_mgmt(f, n, 0x10);
+        if (fc0 == 0xD0 && !(fc1 & 0x40) && bl >= 2 && b[0] == 3) { ba_action(b, bl); return; }   /* SOMA_447: Block Ack (ADDBA/DELBA) */
         if (fc0 == 0xB0 && bl >= 6) { uint16_t sq = (uint16_t)(b[2] | b[3] << 8), s = (uint16_t)(b[4] | b[5] << 8); if (sq == 2) { cn.auth_st = s; wlv("autenticacion: respuesta del AP (estado)", s); } }
         else if ((fc0 == 0x10 || fc0 == 0x30) && bl >= 6) { cn.assoc_st = (uint16_t)(b[2] | b[3] << 8); cn.aid = (uint16_t)((b[4] | b[5] << 8) & 0x3FFF); wlv("asociacion: respuesta del AP (estado)", (uint32_t)cn.assoc_st); }
         else if ((fc0 == 0xC0 || fc0 == 0xA0) && bl >= 2 && cn.state >= W_AUTH) {
@@ -1105,15 +1141,54 @@ static void conn_rx(const uint8_t *f, uint32_t n, uint32_t stat)
         return;
     }
     if (type != 0x08 || (fc1 & 3) != 2 || (fc0 & 0x40)) return;        /* datos desde el AP (FromDS); sin las tramas nulas */
-    uint32_t hl = (fc0 & 0x80) ? 26 : 24;
+    if (n <= ((fc0 & 0x80) ? 26u : 24u)) return;
+    cn.rx_rate = last_phy_rate;                                         /* SOMA_447: a que velocidad nos llegan los datos */
+    if ((fc0 & 0x80) && !(f[4] & 1)) {                                  /* SOMA_447: QoS individual con Block Ack: en orden */
+        uint8_t tid = f[24] & 15u;
+        if (tid < 8 && rob[tid].on) { wifi_rob_rx(&rob[tid], (uint16_t)((f[22] | f[23] << 8) >> 4), f, n, stat, timer_get_uptime_ms(), data_rx); return; }
+    }
+    data_rx(f, n, stat);
+}
+
+/* SOMA_447_WIFI_HT: una MSDU ya en claro hacia la pila (de una trama normal o de dentro de un A-MSDU) */
+static void deliver_msdu(const uint8_t *da, const uint8_t *sa, const uint8_t *body, uint32_t bl, int prot)
+{
+    if (bl < 8 || body[0] != 0xAA || body[1] != 0xAA || body[2] != 0x03) return;
+    uint16_t et = (uint16_t)(body[6] << 8 | body[7]);
+    flog_add(1, prot, 0, da, sa, et, body + 8, bl - 8);                 /* SOMA_175C5 */
+    if (et == 0x0800 && bl >= 8 + 28 && flog[(flog_n - 1) % FLOG_N].proto == 17 && flog[(flog_n - 1) % FLOG_N].dp == 68) { dhcp_diag(body + 8, bl - 8); cn.dhcp_seen++; }   /* SOMA_175C6 */
+    if (et == 0x0806 && bl >= 8 + 28) {
+        seen_learn(body + 8 + 14, maceq(sa, cn.bssid));
+        if (body[8 + 7] == 2 && !(da[0] & 1) && cn.probe_ip[0]) cn.probe_got = 1;   /* respuesta ARP individual del router a nuestra consulta */
+    } else if (et == 0x0800 && bl >= 8 + 20) seen_learn(body + 8 + 12, maceq(sa, cn.bssid));
+    if (et == 0x888E) { eapol_rx(body + 8, bl - 8); return; }
+    if (!cn.keys && !cn.open) { cn.rx_drop++; return; }
+    if (cn.keys && !prot) cn.rx_plain_keys++;
+    if (maceq(sa, st.mac)) return;                                      /* nuestro propio multicast reenviado por el AP */
+    cn.rx_data++;
+    if (et == 0x0806) cn.rx_arp++; else if (et == 0x0800) cn.rx_ip++; else cn.rx_other++;
+    rxq_push(da, sa, body + 6, bl - 6);
+}
+struct msdu_ctx { int prot; };
+static void msdu_cb(void *ctx, const uint8_t *da, const uint8_t *sa, const uint8_t *llc, uint32_t n) { deliver_msdu(da, sa, llc, n, ((struct msdu_ctx *)ctx)->prot); }
+
+/* una trama de datos del AP: se descifra (o ya lo hizo la tarjeta), se comprueba el PN de su TID y se entrega. Desde conn_rx o
+ * desde la reordenacion (SOMA_447: con Block Ack, ya en orden). */
+static void data_rx(const uint8_t *f, uint32_t n, uint32_t stat)
+{
+    static uint8_t dec[WIFI_ROB_SLOT];                                  /* SOMA_447: un A-MSDU llega a 3839 bytes (antes 1700) */
+    uint8_t fc0 = f[0], fc1 = f[1];
+    uint32_t hl = (fc0 & 0x80) ? ((fc1 & 0x80) ? 30u : 26u) : 24u;     /* QoS (+HT Control) */
     if (n <= hl) return;
+    int tidx = (fc0 & 0x80) ? (f[24] & 15) : 16, amsdu = (fc0 & 0x80) && (f[24] & 0x80);
     const uint8_t *body = f + hl; uint32_t bl = n - hl;
     if (fc1 & 0x40) {
         cn.rx_prot++;
         if (!cn.keys) { cn.rx_drop++; return; }
         int mc = f[4] & 1, kid = (bl >= 4) ? body[3] >> 6 : -1;
+        if (bl > sizeof dec + 16) { cn.rx_drop++; cn.rx_big++; return; }
         if ((stat & 0x700u) == 0x200u && (stat & 0x40u) && bl >= 16) {   /* SOMA_175C3: la tarjeta ya lo descifro (CCM, MIC correcto) */
-            uint64_t pn = ccmp_hdr_pn(body), *last = mc ? &cn.pn_rx_mc : &cn.pn_rx_uc;
+            uint64_t pn = ccmp_hdr_pn(body), *last = mc ? &cn.pn_rx_mc : &cn.pn_rx_uc[tidx];
             if (pn <= *last && *last) { cn.rx_drop++; flog_add(1, 1, 1, f + 4, f + 16, 0, 0, bl); return; }
             *last = pn; cn.rx_hw_ok++;
             if (mc) cn.rx_mc_ok++; else { cn.rx_uc_ok++; if (!cn.first_uc) { cn.first_uc = 1; wl("primera trama individual (descifrada por la tarjeta)"); } }
@@ -1131,26 +1206,29 @@ static void conn_rx(const uint8_t *f, uint32_t n, uint32_t stat)
         }
         if (mc) { cn.rx_mc_ok++; if (!cn.first_mc) { cn.first_mc = 1; wl("CCMP: primera trama de grupo descifrada"); } }
         else { cn.rx_uc_ok++; if (!cn.first_uc) { cn.first_uc = 1; wl("CCMP: primera trama individual descifrada"); } }
-        uint64_t *last = mc ? &cn.pn_rx_mc : &cn.pn_rx_uc;
+        uint64_t *last = mc ? &cn.pn_rx_mc : &cn.pn_rx_uc[tidx];
         if (pn <= *last && *last) { cn.rx_drop++; flog_add(1, 1, 1, f + 4, f + 16, 0, 0, bl); return; }            /* repeticion */
         *last = pn; body = dec; bl = (uint32_t)r;
     }
 plain:
-    if (bl < 8 || body[0] != 0xAA || body[1] != 0xAA || body[2] != 0x03) return;
-    uint16_t et = (uint16_t)(body[6] << 8 | body[7]);
-    flog_add(1, (fc1 & 0x40) != 0, 0, f + 4, f + 16, et, body + 8, bl - 8);   /* SOMA_175C5 */
-    if (et == 0x0800 && bl >= 8 + 28 && flog[(flog_n - 1) % FLOG_N].proto == 17 && flog[(flog_n - 1) % FLOG_N].dp == 68) { dhcp_diag(body + 8, bl - 8); cn.dhcp_seen++; }   /* SOMA_175C6 */
-    if (et == 0x0806 && bl >= 8 + 28) {
-        seen_learn(body + 8 + 14, maceq(f + 16, cn.bssid));
-        if (body[8 + 7] == 2 && !(f[4] & 1) && cn.probe_ip[0]) cn.probe_got = 1;   /* respuesta ARP individual del router a nuestra consulta */
-    } else if (et == 0x0800 && bl >= 8 + 20) seen_learn(body + 8 + 12, maceq(f + 16, cn.bssid));
-    if (et == 0x888E) { eapol_rx(body + 8, bl - 8); return; }
-    if (!cn.keys && !cn.open) { cn.rx_drop++; return; }
-    if (cn.keys && !(fc1 & 0x40)) cn.rx_plain_keys++;
-    if (maceq(f + 16, st.mac)) return;                                  /* nuestro propio multicast reenviado por el AP */
-    cn.rx_data++;
-    if (et == 0x0806) cn.rx_arp++; else if (et == 0x0800) cn.rx_ip++; else cn.rx_other++;
-    rxq_push(f + 4, f + 16, body + 6, bl - 6);
+    if (amsdu) {                                                        /* SOMA_447: A-MSDU: varias tramas Ethernet en una */
+        struct msdu_ctx c = { (fc1 & 0x40) != 0 };
+        if (wifi_amsdu_split(body, bl, msdu_cb, &c) < 0) { cn.amsdu_bad++; cn.rx_drop++; } else cn.amsdu_n++;
+        return;
+    }
+    deliver_msdu(f + 4, f + 16, body, bl, (fc1 & 0x40) != 0);
+}
+
+/* SOMA_447_WIFI_HT: Block Ack. Llega dentro de rx_handle: la orden a la tarjeta (ADD_STA) y la respuesta se hacen despues, en el
+ * hilo de la WiFi (ba_work), como las claves. */
+static void ba_action(const uint8_t *b, uint32_t bl)
+{
+    struct wifi_addba a; uint8_t tid; int ini;
+    if (!wifi_addba_req_parse(b, bl, &a)) { cn.ba_req++; ba_start[a.tid].a = a; ba_start[a.tid].pend = 1; return; }
+    if (!wifi_delba_parse(b, bl, &tid, &ini) && tid < 8 && ini) {       /* el AP cierra su sesion de envio con nosotros */
+        cn.ba_del++;
+        if (rob[tid].on) { wifi_rob_stop(&rob[tid], data_rx); ba_stop_pend[tid] = 1; }
+    }
 }
 
 /* SOMA_175C3: claves en la tarjeta (ADD_STA_KEY v1, como iwl_mvm_send_sta_key). El firmware de las mvm no deja las tramas
@@ -1186,6 +1264,10 @@ static void mac_cmd(uint8_t *m, uint32_t action, int assoc)
     *(uint32_t *)(m + 48) = (cn.band5 || (cn.capab_hi & 0x04)) ? (1u << 4) : 0;   /* ranura corta */
     *(uint32_t *)(m + 52) = (1u << 2) | (1u << 6);                     /* ACCEPT_GRP e IN_BEACON (SOMA_175C4: tambien asociados, para leer el TIM) */
     for (int i = 0; i < 4; i++) { uint8_t *a = m + 60 + 8 * i; *(uint16_t *)a = 15; *(uint16_t *)(a + 2) = 1023; a[4] = 2; a[5] = (uint8_t)(1u << i); }
+    if (cn.lk.wmm)                                                       /* SOMA_447: con WMM, el EDCA del AP (en el orden del firmware: BK, BE, VI, VO) */
+        for (int i = 0; i < 4; i++) { uint8_t *a = m + 60 + 8 * i; *(uint16_t *)a = cn.lk.ac_cwmin[i]; *(uint16_t *)(a + 2) = cn.lk.ac_cwmax[i]; a[4] = cn.lk.ac_aifsn[i]; *(uint16_t *)(a + 6) = cn.lk.ac_txop_us[i]; }
+    *(uint32_t *)(m + 40) = cn.lk.prot_flags;                           /* SOMA_447: proteccion HT y QoS (EDCA, TGn) */
+    *(uint32_t *)(m + 56) = cn.lk.qos_flags;
     uint8_t *s = m + 100;
     uint32_t bi = cn.bi ? cn.bi : 100, dp = cn.dtim_period ? cn.dtim_period : 1;
     *(uint32_t *)(s + 16) = bi; *(uint32_t *)(s + 24) = bi * dp; *(uint32_t *)(s + 32) = 10; *(uint32_t *)(s + 36) = cn.aid;
@@ -1223,6 +1305,85 @@ static int fresh_fw(void)                                               /* firmw
     return st.up ? 0 : -1;
 }
 
+
+/* ===================================================== SOMA_447_WIFI_HT: 802.11n/ac ======================================== */
+static void ht_load(void)                                                /* /etc/wifi_ht.conf: "off" = sin 802.11n/ac */
+{
+    if (ht_loaded) return;
+    ht_loaded = 1;
+    char b[8]; int n = vfs_read("/etc/wifi_ht.conf", b, sizeof b - 1);
+    if (n >= 3 && b[0] == 'o' && b[1] == 'f' && b[2] == 'f') ht_on = 0;
+}
+static int sta_cmd(uint8_t *s48, const char *what)                       /* ADD_STA de modificacion de la estacion del AP */
+{
+    int r = send_cmd(0x18, 0, s48, 48, 600);
+    uint32_t stv = (r == 0 && resp_len >= 12) ? resp_buf[8] : 0xFFu;
+    if (r || (stv & 0xFFu) != 1u) { wlv(what, stv); return -1; }
+    return 0;
+}
+static void sta_ht_update(void)                                          /* como iwl_mvm_sta_send_to_fw al asociar: ancho, MIMO, A-MPDU */
+{
+    uint8_t s[48]; mzero(s, sizeof s);
+    s[0] = 1; mcpy(s + 8, cn.bssid, 6); s[16] = STA_AP;
+    *(uint32_t *)(s + 20) = cn.lk.sta_flags; *(uint32_t *)(s + 24) = cn.lk.sta_flags_msk;
+    *(uint16_t *)(s + 36) = cn.aid;
+    sta_cmd(s, "ADD_STA (HT) rechazado (estado)");
+}
+static int sta_ba(int tid, int start, uint16_t ssn, uint16_t win)       /* como iwl_mvm_sta_rx_agg: la tarjeta contesta con Block Ack */
+{
+    uint8_t s[48]; mzero(s, sizeof s);
+    s[0] = 1; s[16] = STA_AP;
+    if (start) { s[17] = 1u << 3; s[28] = (uint8_t)tid; *(uint16_t *)(s + 30) = ssn; *(uint16_t *)(s + 44) = win; }
+    else { s[17] = 1u << 4; s[29] = (uint8_t)tid; }
+    return sta_cmd(s, start ? "ADD_STA (abrir Block Ack) rechazado (estado)" : "ADD_STA (cerrar Block Ack) rechazado (estado)");
+}
+static void ba_reset(void)                                               /* al (re)conectar: ninguna sesion */
+{
+    for (int t = 0; t < 8; t++) { rob[t].on = 0; rob[t].stored = 0; mzero(rob[t].have, sizeof rob[t].have); ba_start[t].pend = 0; ba_stop_pend[t] = 0; }
+}
+static int ba_pending(void) { for (int t = 0; t < 8; t++) if (ba_start[t].pend || ba_stop_pend[t]) return 1; return 0; }
+static void rob_tick_all(void)                                           /* con el cerrojo: lo que lleva 100 ms esperando un hueco sale */
+{
+    uint64_t now = timer_get_uptime_ms();
+    for (int t = 0; t < 8; t++) if (rob[t].on && rob[t].stored) wifi_rob_tick(&rob[t], now, data_rx);
+}
+static void ba_work(void)                                                /* con el cerrojo, fuera de rx_handle: ADDBA y DELBA pendientes */
+{
+    for (int t = 0; t < 8; t++) {
+        if (ba_stop_pend[t]) { ba_stop_pend[t] = 0; sta_ba(t, 0, 0, 0); }
+        if (!ba_start[t].pend) continue;
+        struct wifi_addba a = ba_start[t].a; ba_start[t].pend = 0;
+        uint16_t bs = a.bufsz && a.bufsz < WIFI_ROB_MAX ? a.bufsz : WIFI_ROB_MAX, status = 0;
+        if (!cn.lk.ht) status = 37;                                      /* sin HT no hay A-MPDU */
+        else if (a.policy != 1) status = 38;                             /* solo Block Ack inmediato */
+        if (!status && !rob_mem[t]) rob_mem[t] = (uint8_t *)pmm_alloc_contig(WIFI_ROB_MAX * WIFI_ROB_SLOT / 4096);
+        if (!status && !rob_mem[t]) status = 37;
+        if (!status) {
+            if (rob[t].on) { wifi_rob_stop(&rob[t], data_rx); sta_ba(t, 0, 0, 0); }   /* el AP la renegocia */
+            if (sta_ba(t, 1, a.ssn, bs)) status = 37;
+            else wifi_rob_start(&rob[t], rob_mem[t], a.ssn, bs);
+        }
+        uint8_t fr[48]; uint32_t n = wifi_addba_resp(fr, cn.bssid, st.mac, &a, status, status ? 0 : bs);
+        tx_frame(fr, n, 1);
+        if (status) cn.ba_no++; else cn.ba_ok++;
+        wlv(status ? "Block Ack: sesion rechazada (TID)" : "Block Ack: sesion abierta (TID)", (uint32_t)t);
+    }
+}
+static void ht_print(void)                                               /* para "wifi" */
+{
+    kprint("\n  ");
+    if (cn.lk.ht) { kprint(cn.lk.vht ? "802.11ac" : "802.11n"); kprint(" a "); kprint_dec(20u << cn.lk.width); kprint(" MHz, "); kprint_dec(cn.lk.nss); kprint(cn.lk.nss > 1 ? " flujos" : " flujo"); }
+    else kprint(!ht_on ? "802.11a/g (wifi ht off)" : cn.ht_fail ? "802.11a/g (el AP rechazo HT)" : cn.ap.ht ? "802.11a/g (el AP no tiene WMM)" : "802.11a/g (el AP no tiene 802.11n)");
+    uint32_t k = wifi_rate_kbps(cn.rx_rate);
+    if (k) { char nm[40]; wifi_rate_name(cn.rx_rate, nm, sizeof nm); kprint(" | recibiendo a "); kprint_dec(k / 1000u); kprint(" Mbit/s ("); kprint(nm); kprint(")"); }
+    if (cn.lk.ht) {
+        uint32_t ses = 0, fo = 0, ag = 0; for (int t = 0; t < 8; t++) { if (rob[t].on) ses++; fo += rob[t].in - rob[t].out; ag += rob[t].timeouts; }
+        kprint("\n  Block Ack: "); kprint_dec(ses); kprint(" sesiones (pedidas "); kprint_dec(cn.ba_req); kprint(", rechazadas "); kprint_dec(cn.ba_no); kprint(", cerradas "); kprint_dec(cn.ba_del);
+        kprint(") | descartadas al reordenar "); kprint_dec(fo); kprint(", esperas agotadas "); kprint_dec(ag); kprint(", BAR "); kprint_dec(cn.bar_n);
+        kprint(" | A-MSDU "); kprint_dec(cn.amsdu_n); if (cn.amsdu_bad) { kprint(" (malos "); kprint_dec(cn.amsdu_bad); kprint(")"); }
+    }
+}
+
 /* asociacion completa con la red de cn (rellenada por quien llama); se ejecuta con el cerrojo tomado */
 static int do_connect(void)
 {
@@ -1231,18 +1392,34 @@ static int do_connect(void)
     cn.rx_prot = cn.rx_uc_ok = cn.rx_mc_ok = cn.rx_mic_uc = cn.rx_mic_mc = cn.rx_kid_drop = cn.rx_plain_keys = cn.rx_arp = cn.rx_ip = cn.rx_other = 0;
     cn.tx_plain = cn.tx_enc = cn.m1 = cn.m3 = cn.m3_again = cn.last_fail_status = 0; cn.first_uc = cn.first_mc = cn.first_mic = 0;
     cn.rx_hw_ok = cn.rx_hw_bad = 0; cn.bcn_n = cn.tim_set = cn.tim_nulls = 0; cn.tim_wake = 0; cn.fw_keys_pending = cn.fw_gtk_pending = 0; cn.fw_key_status = cn.fw_gtk_status = 0; cn.fw_keys = 0;
-    cn.rate_lvl = cn.rssi > -62 ? 5 : cn.rssi > -68 ? 4 : cn.rssi > -74 ? 2 : cn.rssi > -80 ? 1 : 0; cn.ok_streak = 0;
     wl("conectar: rearrancando el firmware");
     if (fresh_fw()) { cn.why = "el firmware no arranco"; return -1; }
     cn.configured = 1;
     uint32_t ant = (fw.phy_sku >> 16) & 0xFu, rxa = (fw.phy_sku >> 20) & 0xFu;
-    /* PHY 0 en el canal de la red (PHY_CONTEXT_CMD v1, 20 MHz) */
+    /* SOMA_447_WIFI_HT: con que se asocia (802.11n/ac si el AP los tiene con WMM y no estan desactivados) */
+    ht_load(); ba_reset(); cn.rx_rate = 0; cn.ba_req = cn.ba_ok = cn.ba_no = cn.ba_del = cn.bar_n = cn.amsdu_n = cn.amsdu_bad = cn.rx_big = 0;
+    cn.rx_chains = 0; for (int i = 0; i < 4; i++) if (rxa & (1u << i)) cn.rx_chains++;
+    if (!cn.rx_chains) cn.rx_chains = 1;
+    if (cn.ht_fail && !maceq(cn.ht_fail_bssid, cn.bssid)) cn.ht_fail = 0;
+    wifi_ht_negotiate(&cn.ap, cn.chan, cn.band5, cn.rx_chains, ht_on && !cn.ht_fail, &cn.lk);
+    if (cn.lk.ht) cn.rate_lvl = cn.rssi > -60 ? 7 : cn.rssi > -65 ? 5 : cn.rssi > -70 ? 4 : cn.rssi > -75 ? 2 : cn.rssi > -80 ? 1 : 0;
+    else cn.rate_lvl = cn.rssi > -62 ? 5 : cn.rssi > -68 ? 4 : cn.rssi > -74 ? 2 : cn.rssi > -80 ? 1 : 0;
+    cn.ok_streak = 0;
+    if (cn.lk.ht) { wlv(cn.lk.vht ? "802.11ac: ancho (MHz)" : "802.11n: ancho (MHz)", 20u << cn.lk.width); wlv("  flujos", cn.lk.nss); }
+    /* PHY 0 en el canal de la red (PHY_CONTEXT_CMD v1; SOMA_447: 20, 40 u 80 MHz con la posicion del primario) */
     uint8_t phy[36]; mzero(phy, sizeof phy);
     *(uint32_t *)(phy + 4) = 1;
-    phy[16] = cn.band5 ? 0 : 1; phy[17] = cn.chan; phy[18] = 0; phy[19] = 0;
+    phy[16] = cn.band5 ? 0 : 1; phy[17] = cn.chan; phy[18] = cn.lk.width; phy[19] = cn.lk.ctrl_pos;
     *(uint32_t *)(phy + 20) = ant;
     *(uint32_t *)(phy + 24) = (rxa << 1) | (2u << 10) | (2u << 12);
-    if (ccmd(0x08, 0, phy, sizeof phy, "PHY_CONTEXT rechazado")) return -1;
+    if (!cn.lk.width) { if (ccmd(0x08, 0, phy, sizeof phy, "PHY_CONTEXT rechazado")) return -1; }
+    else if (send_cmd(0x08, 0, phy, sizeof phy, 600)) {                 /* SOMA_447: si no acepta el canal ancho, 20 MHz */
+        wlv("PHY_CONTEXT ancho rechazado: se usa 20 MHz (pedido MHz)", 20u << cn.lk.width);
+        if (r32(CSR_INT) & (INT_SW_ERR | INT_HW_ERR)) { cn.why = "el firmware se detuvo con el canal ancho"; cn.ht_fail = 1; mcpy(cn.ht_fail_bssid, cn.bssid, 6); return -2; }
+        cn.lk.width = WHT_W20; cn.lk.ctrl_pos = 0; cn.lk.center = cn.chan; cn.lk.sta_flags &= ~(3u << 26);
+        phy[18] = 0; phy[19] = 0;
+        if (ccmd(0x08, 0, phy, sizeof phy, "PHY_CONTEXT rechazado")) return -1;
+    }
     uint8_t mac[148]; mac_cmd(mac, 1, 0);
     if (ccmd(0x28, 0, mac, sizeof mac, "MAC_CONTEXT rechazado")) return -1;
     uint32_t bind[6] = { 0, 1, 0, 0xFFFFFFFFu, 0xFFFFFFFFu, 0 };
@@ -1266,7 +1443,7 @@ static int do_connect(void)
     if (wait_until(&cn.te_started, 0, 1000)) wl("aviso: no llego el inicio del TIME_EVENT (se sigue)"); else wl("en el canal (TIME_EVENT empezado)");
     /* autenticacion abierta */
     cn.state = W_AUTH;
-    uint8_t fr[256]; uint32_t n;
+    uint8_t fr[384]; uint32_t n;                                        /* SOMA_447: 256 -> 384 (capacidades HT/VHT/WMM) */
     int ok = 0;
     for (int at = 0; at < 4 && !ok; at++) {
         n = hdr80211(fr, 0xB0, 0x00, cn.bssid, cn.bssid);
@@ -1282,6 +1459,7 @@ static int do_connect(void)
     /* asociacion (sin HT ni WMM: estacion 11a/g) */
     cn.state = W_ASSOC;
     static uint8_t rsn_ie[64]; uint32_t rl = 0;
+    uint8_t ht_ies[WIFI_HT_IES_MAX]; uint32_t hl = wifi_ht_assoc_ies(&cn.lk, cn.band5, cn.rx_chains, ht_ies);   /* SOMA_447 */
     if (!cn.open) { rl = cn.sm.ie_len; mcpy(rsn_ie, cn.sm.ie, rl); }            /* el mismo IE RSN que va en el mensaje 2 */
     ok = 0;
     for (int at = 0; at < 3 && !ok; at++) {
@@ -1295,11 +1473,16 @@ static int do_connect(void)
         else { static const uint8_t r2[8] = { 0x82, 0x84, 0x8B, 0x96, 0x0C, 0x12, 0x18, 0x24 }; fr[n++] = 1; fr[n++] = 8; mcpy(fr + n, r2, 8); n += 8; }
         if (cn.nxrates) { fr[n++] = 50; fr[n++] = cn.nxrates; mcpy(fr + n, cn.xrates, cn.nxrates); n += cn.nxrates; }
         if (rl) { mcpy(fr + n, rsn_ie, rl); n += rl; }
+        if (hl) { mcpy(fr + n, ht_ies, hl); n += hl; }                   /* SOMA_447: HT, VHT y WMM */
         cn.assoc_st = -1; wlv("asociacion: enviada (intento)", (uint32_t)at + 1);
         if (tx_frame(fr, n, 1)) { cn.why = "no se pudo enviar la asociacion"; return -1; }
         int w = wait_until(&cn.assoc_st, -1, 600);
         if (w == -2) { cn.why = "el firmware se detuvo al asociar"; return -2; }
         if (!w) ok = 1;
+    }
+    if ((!ok || (cn.assoc_st != 0 && cn.assoc_st != 0xFFFF)) && cn.lk.ht) {   /* SOMA_447: el siguiente intento con este AP, sin HT */
+        cn.ht_fail = 1; mcpy(cn.ht_fail_bssid, cn.bssid, 6);
+        wlv("el AP no acepto la asociacion con 802.11n/ac: se reintentara sin (estado)", ok ? (uint32_t)cn.assoc_st : 0xFFFFu);
     }
     if (!ok) { cn.why = "el AP no respondio a la asociacion"; return -1; }
     if (cn.assoc_st != 0) { cn.why = cn.assoc_st == 0xFFFF ? "el AP corto durante la asociacion" : "el AP rechazo la asociacion"; return -1; }
@@ -1307,6 +1490,7 @@ static int do_connect(void)
     if (!cn.have_bcn) { uint64_t e2 = timer_get_uptime_ms() + 400; while (!cn.have_bcn && timer_get_uptime_ms() < e2) { rx_handle(); thread_sleep(2); } }
     mac_cmd(mac, 2, 1);
     if (ccmd(0x28, 0, mac, sizeof mac, "MAC_CONTEXT (asociado) rechazado")) return -1;
+    if (cn.lk.ht) sta_ht_update();                                       /* SOMA_447: ancho, MIMO y A-MPDU de la estacion del AP */
     uint32_t quota[16];
     for (int i = 0; i < 16; i++) quota[i] = 0;
     quota[0] = 0; quota[1] = 128;
@@ -1425,6 +1609,7 @@ static int connect_to(const struct iwl_bss *b, const uint8_t *pmk)
     mcpy(cn.bssid, b->bssid, 6); cn.chan = b->chan; cn.band5 = b->chan > 14; cn.sec = b->sec; cn.open = b->sec == SEC_OPEN; cn.rssi = b->rssi;
     cn.capab_lo = (uint8_t)b->capab; cn.capab_hi = (uint8_t)(b->capab >> 8); cn.bi = b->bi;
     cn.nrates = b->nrates; mcpy(cn.rates, b->rates, b->nrates); cn.nxrates = b->nxrates; mcpy(cn.xrates, b->xrates, b->nxrates);
+    cn.ap = b->ht;                                                       /* SOMA_447_WIFI_HT */
     cn.dtim_period = 1; cn.dtim_count = 0;
     if (!cn.open) {
         mcpy(cn.pmk, pmk, 32);
@@ -1523,6 +1708,7 @@ static void mgr_thread(void *a)
         thread_sleep(cn.state == W_UP ? 8 : 100);
         if (st.up && !__sync_lock_test_and_set(&io_lock, 1)) {
             rx_handle();
+            if (cn.state == W_UP) rob_tick_all();                       /* SOMA_447 */
             if (r32(CSR_INT) & (INT_SW_ERR | INT_HW_ERR)) {
                 st.up = 0; st.ok = 0; st.stage = "en marcha"; st.why = "el firmware se detuvo con un error"; read_err_table();
                 if (cn.state == W_UP) { cn.state = W_FAIL; cn.why = "el firmware se detuvo"; }
@@ -1532,6 +1718,7 @@ static void mgr_thread(void *a)
             unlock();
         }
         if ((cn.fw_keys_pending || cn.fw_gtk_pending) && cn.state == W_UP) { lock(); install_pending_keys(); unlock(); }   /* SOMA_175C3 */
+        if (ba_pending() && cn.state == W_UP) { lock(); ba_work(); unlock(); }   /* SOMA_447: Block Ack */
         if (cn.tim_wake && cn.state == W_UP && timer_get_uptime_ms() - cn.last_wake_ms > 150) {   /* SOMA_175C4: el AP nos guarda tramas: */
             cn.tim_wake = 0; cn.last_wake_ms = timer_get_uptime_ms(); cn.tim_nulls++;          /* nula sin PM para que las suelte */
             lock(); uint8_t nf[24]; hdr80211(nf, 0x48, 0x01, cn.bssid, cn.bssid); tx_frame(nf, 24, 0); unlock();
@@ -1598,9 +1785,9 @@ static int wl_send(const void *frame, uint16_t len)
 }
 static int wl_poll(void *out, uint16_t max, uint16_t *len_out)
 {
-    if (rxq_tail == rxq_head && cn.state == W_UP && !__sync_lock_test_and_set(&io_lock, 1)) { rx_handle(); unlock(); }
+    if (rxq_tail == rxq_head && cn.state == W_UP && !__sync_lock_test_and_set(&io_lock, 1)) { rx_handle(); rob_tick_all(); unlock(); }
     if (rxq_tail == rxq_head) return 0;
-    uint32_t i = rxq_tail % RXQ_N; uint16_t n = rxq_len[i];
+    uint32_t i = rxq_tail % rxq_cap; uint16_t n = rxq_len[i];
     if (n > max) n = max;
     mcpy((uint8_t *)out, rxq_buf[i], n);
     *len_out = n; cn.rx_polled++;
@@ -1622,7 +1809,8 @@ void iwl_wifi_status(struct iwl_wifi_status *o)
     for (int i = 0; i < 33; i++) o->ssid[i] = cn.ssid[i];
     mcpy(o->bssid, cn.bssid, 6); o->chan = cn.chan; o->rssi = cn.rssi;
     o->scanning = scanning || req_scan; o->connecting = connecting || req_conn; o->nbss = nbss;
-    o->tx = cn.tx_ok; o->rx = cn.rx_data; o->rate_mbps = ofdm_mbps[cn.rate_lvl < 0 ? 0 : cn.rate_lvl > 5 ? 5 : cn.rate_lvl];
+    o->tx = cn.tx_ok; o->rx = cn.rx_data; o->rate_mbps = (int)tx_mbps();
+    if (cn.state == W_UP && wifi_rate_kbps(cn.rx_rate) / 1000u > (uint32_t)o->rate_mbps) o->rate_mbps = (int)(wifi_rate_kbps(cn.rx_rate) / 1000u);   /* SOMA_447: la de bajada si es mayor */
 }
 int iwl_wifi_request_scan(void) { if (!st.dev_id || wifi_off) return -1; if (cn.state == W_UP) return -2; req_scan = 1; return 0; }
 int iwl_wifi_request_connect(const char *ssid, const char *pass, int save)
@@ -1797,7 +1985,7 @@ void iwl_command(const char *args)
         kprint("  vistas en la red (IP, veces, * = la envia el AP):");
         for (int i = 0; i < 8 && seen[i].n; i++) { kprint(" "); kprint_ip(seen[i].ip); kprint("x"); kprint_dec(seen[i].n); if (seen[i].ap) kprint("*"); }
         kprint("\n  tramas dirigidas a nuestra MAC: "); kprint_dec(cn.rx_to_me); kprint(" (de otro emisor que el AP: "); kprint_dec(cn.rx_to_me_other); kprint(")\n");
-        kprint("  cola hacia la pila: puestas "); kprint_dec(cn.rx_pushed); kprint(", recogidas "); kprint_dec(cn.rx_polled); kprint(", pendientes "); kprint_dec(rxq_head - rxq_tail); kprint(" | net_mac ..:"); kprint_hex32(net_mac[3] << 16 | net_mac[4] << 8 | net_mac[5]); kprint(" | wlan ..:"); kprint_hex32(st.mac[3] << 16 | st.mac[4] << 8 | st.mac[5]); kprint("\n");
+        kprint("  cola hacia la pila: puestas "); kprint_dec(cn.rx_pushed); kprint(", recogidas "); kprint_dec(cn.rx_polled); kprint(", pendientes "); kprint_dec(rxq_head - rxq_tail); kprint(" de "); kprint_dec(rxq_cap); kprint(", llena "); kprint_dec(cn.rx_qfull); kprint(" | net_mac ..:"); kprint_hex32(net_mac[3] << 16 | net_mac[4] << 8 | net_mac[5]); kprint(" | wlan ..:"); kprint_hex32(st.mac[3] << 16 | st.mac[4] << 8 | st.mac[5]); kprint("\n");
         kprint("  DHCP recibido (para la pila): "); kprint_dec(cn.dhcp_seen); kprint("\n");
         for (uint32_t i = ddiag_n > DDIAG_N ? ddiag_n - DDIAG_N : 0; i < ddiag_n; i++) {
             const typeof(ddiag[0]) *d = &ddiag[i % DDIAG_N];
@@ -1819,6 +2007,16 @@ void iwl_command(const char *args)
         return;
     }
     if (weq(w0, "prueba") || weq(w0, "ipfija")) { iwl_probe(weq(w0, "ipfija")); return; }   /* SOMA_175C5 */
+    if (weq(w0, "ht")) {                                                 /* SOMA_447_WIFI_HT: 802.11n/ac si o no (se guarda) */
+        arg_word(args, 1, w1, sizeof w1); ht_load();
+        if (weq(w1, "on") || weq(w1, "off")) {
+            ht_on = weq(w1, "on"); cn.ht_fail = 0;
+            if (vfs_write("/etc/wifi_ht.conf", ht_on ? "on\n" : "off\n", ht_on ? 3u : 4u) < 0) kprint("wifi: no se pudo guardar en /etc/wifi_ht.conf (vale hasta apagar)\n");
+        }
+        kprint("wifi: 802.11n/ac "); kprint(ht_on ? "activado (wifi ht off para conectar como 11a/g)" : "desactivado: 11a/g, como antes (wifi ht on)");
+        kprint(cn.state == W_UP && (weq(w1, "on") || weq(w1, "off")) ? "\n  se aplica al volver a conectar (wifi desconectar y wifi conectar <red>)\n" : "\n");
+        return;
+    }
     if (weq(w0, "desactivar")) { iwl_wifi_enable(0); kprint("wifi: desactivada (wifi activar para volver)\n"); return; }
     if (weq(w0, "activar")) { iwl_wifi_enable(1); kprint("wifi: activada\n"); return; }
     if (weq(w0, "desconectar")) {
@@ -1936,9 +2134,10 @@ void iwl_command(const char *args)
         kprint("\n  conexion: "); kprint(wifi_off ? "WiFi DESACTIVADA (wifi activar)" : wstate_name[cn.state < 7 ? cn.state : 6]);
         if (cn.ssid[0] && cn.state != W_IDLE) { kprint(" | red "); kprint(cn.ssid); kprint(" ("); for (int i = 0; i < 6; i++) { kprint_hex8(cn.bssid[i]); if (i < 5) kprint(":"); } kprint(", canal "); kprint_dec(cn.chan); kprint(")"); }
         if (cn.state == W_UP) {
-            kprint("\n  "); kprint(wpa_sec_name(cn.sec)); kprint(" | AID "); kprint_dec(cn.aid); kprint(" | tasa "); kprint_dec(ofdm_mbps[cn.rate_lvl < 0 ? 0 : cn.rate_lvl > 5 ? 5 : cn.rate_lvl]); kprint(" Mbit/s");
+            kprint("\n  "); kprint(wpa_sec_name(cn.sec)); kprint(" | AID "); kprint_dec(cn.aid); kprint(" | envio a "); kprint_dec(tx_mbps()); kprint(" Mbit/s");
             kprint(" | enviadas "); kprint_dec(cn.tx_ok); kprint(" (fallos "); kprint_dec(cn.tx_fail); kprint(") | recibidas "); kprint_dec(cn.rx_data);
             kprint(" | MIC malos "); kprint_dec(cn.rx_mic_fail); kprint(" | descartadas "); kprint_dec(cn.rx_drop);
+            ht_print();                                                 /* SOMA_447 */
             kprint("\n  claves en la tarjeta: individual 0x"); kprint_hex32(cn.fw_key_status); kprint(", grupo 0x"); kprint_hex32(cn.fw_gtk_status);
             kprint(" | cifrado TX "); kprint(cn.sw_tx ? "en el procesador" : "en la tarjeta"); kprint(" | RX descifradas por la tarjeta "); kprint_dec(cn.rx_hw_ok); kprint(" (fallidas "); kprint_dec(cn.rx_hw_bad); kprint(")");
             kprint("\n  balizas del AP "); kprint_dec(cn.bcn_n); kprint(" | con tramas guardadas para nosotros (TIM) "); kprint_dec(cn.tim_set); kprint(" | nulas para recogerlas "); kprint_dec(cn.tim_nulls);
@@ -1973,5 +2172,5 @@ void iwl_command(const char *args)
     kprint("\n  CSR_INT 0x"); kprint_hex32(st.csr_int); kprint(" FH_INT 0x"); kprint_hex32(st.fh_int); kprint(" GP_CNTRL 0x"); kprint_hex32(st.gp_cntrl);
     kprint("\n  LOAD_STATUS 0x"); kprint_hex32(st.load_status); kprint(" DRV_GP1 0x"); kprint_hex32(st.drv_gp1); kprint(" RX cerrados "); kprint_dec(st.rb_closed);
     kprint(" paquetes "); kprint_dec(st.rx_packets); kprint(" ultimo 0x"); kprint_hex32(st.last_cmd); kprint(" accesos fallidos "); kprint_dec(st.err_access);
-    kprint("\nuso: wifi | wifi buscar | wifi conectar <red> [clave] | wifi desconectar | wifi guardadas | wifi olvidar <red>\n     wifi activar | wifi desactivar | wifi registro | wifi arrancar [sinreset]   (o Ajustes > Redes)\n     diagnostico: wifi prueba | wifi tramas [limpiar] | wifi ipfija | wifi cifrado sw|hw | wifi tid 0|8 | wifi seq fw|sw | wifi qos on|off\n");
+    kprint("\nuso: wifi | wifi buscar | wifi conectar <red> [clave] | wifi desconectar | wifi guardadas | wifi olvidar <red>\n     wifi activar | wifi desactivar | wifi registro | wifi arrancar [sinreset] | wifi ht on|off (802.11n/ac)   (o Ajustes > Redes)\n     diagnostico: wifi prueba | wifi tramas [limpiar] | wifi ipfija | wifi cifrado sw|hw | wifi tid 0|8 | wifi seq fw|sw | wifi qos on|off\n");
 }

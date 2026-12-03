@@ -748,7 +748,10 @@ static int64_t shell_espera_proc(int idx)
 #include "shell_ssh.c"             /* SOMA_370_SSH: equipos de la red por SSH */
 #include "shell_vpn.c"             /* SOMA_371_VPN: la VPN WireGuard */
 #include "shell_mate.c"            /* SOMA_373_MATEMATICO: el motor matematico (calc) */
+#include "arc.h"                   /* SOMA_460_COMPRESOR: comprimir, extraer, comprimido */
+#include "arc_gui.h"
 #include "shell_megadrive.c"       /* SOMA_372_MEGADRIVE: la consola Mega Drive */
+#include "shell_partitura.c"       /* SOMA_451_PARTITURAS: el editor de partituras */
 #include "shell_correo.c"          /* SOMA_295_CORREO: correo electronico */
 #include "shell_js.c"              /* SOMA_274_JS: JavaScript (orden js) */
 #include "shell_html.c"            /* SOMA_275_HTML: webs (orden html) */
@@ -982,13 +985,19 @@ static const struct command_entry cmd_table[] = {
     { "agenda",       cmd_agenda,       CMD_F_SAFE,   "Calendario: agenda a\xC3\xB1" "adir el miercoles dia 6 a las 13 horas futbol | hoy | ma\xC3\xB1" "ana | semana | mes | borrar N | abrir | avisos | exportar | importar" },
     { "megadrive",    cmd_megadrive,    CMD_F_NORMAL, "Consolas (Mega Drive, Master System, Game Gear, NES, Super Nintendo): megadrive (juegos encontrados) | megadrive <rom o nombre> | megadrive ventana | megadrive pausa | megadrive guarda [n] | megadrive carga [n] | megadrive para" },   /* SOMA_372_MEGADRIVE */
     { "consolas",     cmd_megadrive,    CMD_F_ALIAS,  "Igual que megadrive (SOMA_378)" },
+    { "partitura",    cmd_partitura,    CMD_F_NORMAL, "Partituras con sintetizador MIDI (como Encore): partitura (abre la ventana) | partitura nueva piano|voz|guitarra|cuarteto|rock|coro | partitura abre <.spt .mid .musicxml> | partitura guarda <ruta> | partitura toca | partitura para | partitura transporta <semitonos>" },   /* SOMA_451_PARTITURAS */
+    { "partituras",   cmd_partitura,    CMD_F_ALIAS,  "Igual que partitura (SOMA_451)" },
     { "calc",         cmd_calc,         CMD_F_NORMAL | CMD_F_SAFE, "Motor matematico exacto (el de la hoja y la calculadora): calc 2^100 | calc resuelve(x^2-2=0) | calc integra(x*e^x, x) | calc deriva(sin(x)^2) | calc a := 3 | calc --ayuda. Usalo SIEMPRE para cualquier calculo: nunca de memoria" },   /* SOMA_373_MATEMATICO */
     { "mate",         cmd_calc,         CMD_F_ALIAS | CMD_F_SAFE, "Igual que calc" },   /* SOMA_373_MATEMATICO */
     { "calculadora",  cmd_calculadora,  CMD_F_NORMAL, "Abre la Calculadora (basica, cientifica y de matematicas; el mismo motor exacto): calculadora [expresion]" },   /* SOMA_373_MATEMATICO */
+    { "comprimir",    arc_cmd_comprimir, CMD_F_SAFE,  "Comprime archivos y carpetas: comprimir <destino.zip|.tar|.tar.gz|.tgz|.gz> <archivo o carpeta>... [-n 0-9] [-c contrasena (ZIP, AES-256)]" },   /* SOMA_460_COMPRESOR */
+    { "extraer",      arc_cmd_extraer,   CMD_F_SAFE,  "Descomprime ZIP, RAR, 7Z, TAR, GZ, XZ, BZ2, ZST y LZMA (y sus TAR): extraer <archivo> [carpeta] [-c contrasena] [-s sobrescribe] [-p solo prueba]" },   /* SOMA_460_COMPRESOR */
+    { "compresor",    arc_gui_cmd,       CMD_F_SAFE,   "Abre el Compresor (ZIP, RAR, 7Z, TAR, GZ, XZ, BZ2, ZST): compresor [archivo]" },   /* SOMA_460_COMPRESOR SOMA_461_FORMATOS SOMA_462_RAR */
+    { "comprimido",   arc_cmd_comprimido, CMD_F_SAFE, "Lo que hay dentro de un archivo comprimido: comprimido <archivo> [-c contrasena]" },   /* SOMA_460_COMPRESOR SOMA_461_FORMATOS */
     { "vpn",          cmd_vpn,          CMD_F_NORMAL, "VPN WireGuard: vpn (estado y perfiles) | vpn conecta [perfil] | vpn desconecta | vpn importa <archivo.conf> [nombre] | vpn clave <perfil> | vpn ventana" },   /* SOMA_371_VPN */
     { "ssh",          cmd_ssh,          CMD_F_NORMAL, "SSH a los equipos de la red: ssh (equipos) | ssh <equipo|usuario@ip> <orden> | ssh ventana [equipo] | ssh buscar (en la red local) | ssh clave (la publica de SOMA)" },   /* SOMA_370_SSH */
     { "minero",       cmd_minero,       CMD_F_NORMAL, "El Minero: minero (discos internos) | ls <volumen>[:/ruta] [-a] | cp <volumen>:<ruta> <destino> | estado | cancelar | destinos" },   /* SOMA_414_MINERO */
-    { "textos",       cmd_textos,       CMD_F_SAFE,   "Procesador de textos (DOCX, ODT, PDF, Markdown): textos ventana [archivo] | nuevo [nombre] | abrir <archivo> | ver [n-m] | escribe <markdown> | inserta <n> <texto> | cambia <n> <texto> | borra <n-m> | estilo <n> titulo1 | alinea <n> centro | buscar | reemplazar <a> por <b> | guardar [archivo.docx|.odt|.pdf]" },   /* SOMA_368_DOCUMENTOS */
+    { "textos",       cmd_textos,       CMD_F_SAFE,   "Procesador de textos (DOCX, ODT, PDF, Markdown): textos ventana [archivo] | nuevo [nombre] | abrir <archivo> | ver [n-m] | escribe <markdown> | inserta <n> <texto> | cambia <n> <texto> | borra <n-m> | estilo <n> titulo1 | alinea <n> centro | buscar | reemplazar <a> por <b> | guardar [archivo.docx|.odt|.pdf|.html|.tex]" },   /* SOMA_368_DOCUMENTOS; SOMA_458: .html y .tex (abrir los convierte en editables) */
     { "hoja",         cmd_hoja,         CMD_F_SAFE,   "Hoja de c\xC3\xA1lculo (XLSX, ODS, CSV): hoja ventana [archivo] | hoja contactos | hoja agenda [mes] | hoja enviar [email] | hoja grafico columnas A1:D5 | hoja nueva | abrir <archivo> | ver [rango] | pon B5 =SUMA(B1:B4) | calcula <f\xC3\xB3rmula> | guardar [archivo] | ordenar | filtrar | buscar" },   /* SOMA_358_HOJA */
     { "contactos",    cmd_contactos,    CMD_F_SAFE,   "Contactos: contactos <nombre> | ver N | a\xC3\xB1" "adir Ana L\xC3\xB3" "pez, m\xC3\xB3" "vil 600.., email .. | editar N campo valor | telefono|email|cumplea\xC3\xB1" "os <nombre> | grupos | cumplea\xC3\xB1" "os | importar|exportar .vcf | abrir" },   /* SOMA_357_CONTACTOS */
     { "correo",       cmd_correo,       CMD_F_SAFE,   "Correo electr\xC3\xB3nico (IMAP/SMTP con IA): correo [abrir] | estado | sincroniza | busca <texto>" },   /* SOMA_295_CORREO */
@@ -1017,7 +1026,7 @@ static const struct command_entry cmd_table[] = {
     { "dmesg",        cmd_dmesg,        CMD_F_SAFE,   "Registro del nucleo desde el arranque: dmesg [N lineas | texto a buscar]" },
     { "navegador",    cmd_navegador,    CMD_F_SAFE,   "Navegador web: navegador [url] (boton derecho sobre una imagen: Guardar imagen como...)" },
     { "ajustes",      cmd_ajustes,      CMD_F_SAFE,   "Ajustes de la interfaz: transparencia de las ventanas y fuente" },
-    { "latex",        cmd_latex,        CMD_F_SAFE,   "Maquetador LaTeX: latex [archivo.tex] (formulas, secciones, tablas; vista Documento/Fuente)" },
+    { "latex",        cmd_latex,        CMD_F_SAFE,   "Maquetacion LaTeX/HTML en el Procesador de textos: latex [archivo.tex|.html] (formulas, secciones, tablas; vista Documento/Fuente)" },
     { "paint",        cmd_paint,        CMD_F_SAFE,   "Editor de dibujo: lienzo hasta 640x480, zoom, deshacer y guardado PNG" },
     { "memview",      cmd_memview,      CMD_F_SAFE,   "Visor visual interactivo del arbol de memoria de agentes (GUI)" },
     { "agentmem",     cmd_memview,      CMD_F_ALIAS,  "Alias de memview" },

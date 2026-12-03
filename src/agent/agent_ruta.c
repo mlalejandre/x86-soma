@@ -254,6 +254,27 @@ int ar_dibujo(const char *m)
     return ar_any(m, solo);
 }
 
+/* SOMA_463_PARTITURA_IA: ver agent_ruta.h */
+int ar_partitura(const char *m)
+{
+    if (!m || !*m) return 0;
+    static const char *const no[] = { "letra de", "la letra", "poema", "poesia", "explica", "explicame", "que es", "que son", "como se", "como hago",
+        "ensename", "busca", "buscame", "reproduce", "pon musica", "ponme musica", "escucha", "youtube", "spotify", "radio", "playlist", "lista de reproduccion",
+        "codigo", "programa que", "html", "historia de", "sobre el", "sobre la", "sobre los", "sobre las", "ensayo", "articulo", "un texto",
+        "documento", "informe", "en word", "correo", "email", 0 };
+    if (ar_any(m, no)) return 0;
+    static const char *const verbo[] = { "crea", "creame", "compon", "componme", "componer", "escribe", "escribeme", "haz", "hazme", "genera", "generame",
+        "inventa", "inventate", "inventame", "improvisa", "arregla", "armoniza", "armonizame", "quiero", "necesito", "dame", "prepara", "preparame", 0 };
+    if (!ar_any(m, verbo)) return 0;
+    static const char *const musica[] = { "melodia", "melodias", "partitura", "partituras", "pentagrama", "pentagramas", "compases", "un compas", "midi",
+        "una pieza", "pieza musical", "una musica", "musica para", "cancion para piano", "cancion instrumental", "un vals", "una marcha", "un minueto", "un canon",
+        "una fuga", "un preludio", "una sonatina", "una sonata", "una nana", "un villancico", "un himno", "un coral", "un estudio para", "una danza",
+        "un tango", "un bolero", "un blues", "una giga", "una polka", "un pasodoble", "una fanfarria", "en do mayor", "en re mayor", "en mi mayor",
+        "en fa mayor", "en sol mayor", "en la mayor", "en si mayor", "en do menor", "en re menor", "en mi menor", "en fa menor", "en sol menor",
+        "en la menor", "en si menor", 0 };
+    return ar_any(m, musica);
+}
+
 /* SOMA_295_CORREO: ver agent_ruta.h */
 int ar_correo(const char *m)
 {

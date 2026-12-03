@@ -51,6 +51,8 @@ enum soma_icon_id {
     ICON_MINERO = 31,      /* SOMA_415_MINERO: un pico sobre un disco (vectorial); ICON_COUNT no se usa en ningun sitio */
     ICON_RED = 32,         /* SOMA_437_RED: red local (vectorial) */
     ICON_WIKI = 33,        /* SOMA_438_WIKIPEDIA: globo (vectorial) */
+    ICON_PARTITURA = 34,   /* SOMA_451_PARTITURAS: dos corcheas en un pentagrama (vectorial) */
+    ICON_COMPRESOR = 35,   /* SOMA_460_COMPRESOR: una caja con una cremallera (vectorial) */
     ICON_COUNT = 33
 };
 

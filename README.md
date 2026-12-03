@@ -16,8 +16,19 @@ lo justo para trabajar (ver *Red: el núcleo no habla con Internet*).
 > [CHANGELOG.md](CHANGELOG.md). Para informar de un fallo, abre una *issue* con lo que hiciste, el equipo y, si puedes, la
 > salida de la consola serie (las líneas `[ESCRITORIO]`, `[WATCHDOG]` o el informe de pánico).
 
+<!-- SOMA_467_GITHUB -->
+> **🧮 Nuevo en esta publicación (parches 431 a 467).** La **Calculadora resuelve problemas** de matemáticas y física paso a paso,
+> como un profesor: la IA plantea y dirige, pero **todas las cuentas las hace la calculadora exacta**, con las fórmulas en LaTeX,
+> gráficas y figuras, comprobación del resultado, **análisis dimensional** de las unidades y el documento en el Maquetador (PDF).
+> El **Procesador de textos** ya es una oficina completa (formato, párrafo, página, tablas, imágenes, corrector, vínculos, índice,
+> notas al pie y el Maquetador dentro). Nuevas: **Partituras** con sintetizador MIDI que también **compone con IA**, el
+> **Compresor** (ZIP, RAR, 7Z, TAR, GZ, XZ, BZ2, ZST), la **Wikipedia sin conexión**, el **mapa de la red local** y **Noticias**
+> que busca con IA cualquier tema. En el hardware: Ethernet Intel I219 de los PC nuevos, WiFi 802.11n/ac, rueda de los ratones
+> USB y apagado en sobremesa. Todo, parche a parche, en [CHANGELOG.md](CHANGELOG.md); para trabajar en el proyecto con Claude,
+> [CLAUDE.md](CLAUDE.md).
+
 <!-- SOMA_430_GITHUB -->
-> **⛏️ Nuevo en esta publicación (parches 387 a 429): El Minero.** Arranca SOMA desde el pendrive en cualquier PC y rescata los
+> **⛏️ Publicación anterior (parches 387 a 429): El Minero.** Arranca SOMA desde el pendrive en cualquier PC y rescata los
 > archivos de sus discos internos: Windows (NTFS), Linux (ext2/3/4), FAT y exFAT. Explora y copia comprobando cada archivo,
 > recupera borrados, busca fotos y documentos por su firma, hace imágenes como ddrescue, restaura y clona, y puede escribir con
 > cuidado en otro disco interno con ext4 o NTFS (ver *El Minero*). Además: **pantalla de bloqueo con contraseña y llavero
@@ -30,8 +41,9 @@ lo justo para trabajar (ver *Red: el núcleo no habla con Internet*).
 
 La principal novedad de esta versión es que SOMA arranca **en un PC real desde un pendrive USB**, sin instalar nada en el
 disco del ordenador. Está probado a fondo en un **Lenovo ThinkPad T480s** (pantalla, teclado, trackpad, USB, Ethernet, WiFi
-Intel 8265, audio, cámara, batería y brillo); en otros PC x86_64 con UEFI debería arrancar, aunque el soporte de su
-hardware puede ser parcial.
+Intel 8265 con 802.11n/ac, audio, cámara, batería y brillo); en otros PC x86_64 con UEFI debería arrancar, aunque el soporte de su
+hardware puede ser parcial. En sobremesa: el Ethernet Intel I219 de las generaciones nuevas (Comet Lake a Lunar Lake, probado en
+un Dell OptiPlex 5090), la rueda de los ratones USB y el apagado por ACPI aunque falle el intérprete.  <!-- SOMA_441_I219 --> <!-- SOMA_442_I219_TX --> <!-- SOMA_443_I219_RESCATE --> <!-- SOMA_434_RATON_APAGADO -->
 
 **Qué necesitas:** un pendrive de **8 GB o más** (32 GB o más para que MODELOS tenga sus 16 GiB), un PC x86_64 con **UEFI** y, para compilar,
 **Docker** (Docker Desktop en Windows y Mac) y **Python 3**.
@@ -178,6 +190,8 @@ SOMA incorpora un servidor visual con doble búfer, recorte por tijera (clipping
     +------------------------------------------------------------------------+
 
 - Escritorio Interactivo: Vórtice procedural de partículas a 30 FPS con renderizado de acreción y pulsos luminosos reactivos al razonamiento del LLM.
+- Iconos del escritorio en cinco tamaños (del 60 al 150 %): Ctrl + rueda sobre el escritorio, Ajustes > Pantalla y ratón o `escritorio iconos grandes`.  <!-- SOMA_448_ICONOS_TAMANO -->
+- El borde de la ventana brilla con un destello que gira mientras su programa trabaja (cargando una web, ejecutando una orden, esperando a la IA, tocando una partitura…); `escritorio borde off` lo quita.  <!-- SOMA_452_BORDE_VIVO -->
 - Dock Orbital Dinámico: Los iconos orbitan alrededor del vórtice central y pueden ser absorbidos hacia el horizonte de sucesos mediante física en coma fija (16.8).
 - Gestor Multiventana Flotante: Mueve, redimensiona interactivamente por los bordes (drag & resize), apila en profundidad Z y conmuta entre ventanas abiertas.
 - Motor Tipográfico e Iconográfico Vectorial: Renderizado de curvas de Bézier y máscaras antialiasing de 8 sub-muestras por píxel (formato TrueType TTF sin librerías externas), junto a una colección de iconos vectoriales procedurales.
@@ -197,10 +211,11 @@ SOMA incorpora un servidor visual con doble búfer, recorte por tijera (clipping
 - SOMA File Manager: Explorador de archivos para SOMAFS02 con clasificación por tipo, tamaño, metadatos y apertura directa.
 - SOMA Notepad: Editor de texto gráfico con seguimiento en vivo de los archivos creados por los agentes y lectura en voz alta.
 - Memoria: consola de la memoria de SOMA (monitor del ciclo de sueño, explorador de temas y recuerdos, búsqueda por significado, cartuchos y ajustes; ver *Memoria de SOMA*).
-- Maquetador: documentos HTML y LaTeX paginados como en papel (A4, A5, carta, 16:9, email), exportación a PDF/HTML/PNG y revisión con IA (ver *Documentos con acabado profesional*).
+- Maquetación (dentro del Procesador de textos desde el 457): documentos HTML y LaTeX paginados como en papel (A4, A5, carta, 16:9, email), exportación a PDF/HTML/PNG y revisión con IA (ver *Documentos con acabado profesional*).  <!-- SOMA_457_MAQUETA -->
 - Terminal Gráfica: Consola interactiva con emulación ANSI, historial persistente, autocompletado y tuberías (| , > , && , ||).
 - SOMA Studio: editor de código para SOMA-LANG y Python con explorador, verificación, ejecución y peticiones a la IA; pestañas *Crear con IA*, *Proyectos* y *Registro*. Lo que se ejecuta (Python, C, JavaScript) muestra su salida en el panel **Salida** del propio Studio, donde también se le escribe; Esc lo para.  <!-- SOMA_339_GITHUB -->
-- SOMA Media: reproductor de vídeo AVI (MJPG + PCM) y audio WAV del almacén BIGFS, con biblioteca, visualización del sonido y controles con nombre.
+- SOMA Media: reproductor de vídeo AVI (MJPG + PCM) y audio WAV de tus carpetas Vídeos, Audio y Descargas y del almacén BIGFS, con biblioteca, visualización del sonido y controles con nombre.  <!-- SOMA_435_MEDIA -->
+- Archivos: doble clic en un `.py`, `.c` o `.js` lo **ejecuta** en SOMA Studio (botón derecho: ejecutar, editor de código o Bloc de notas); orden `archivos [carpeta]`.  <!-- SOMA_436_EJECUTAR -->
 - SOMA (chat): conversaciones con el agente al estilo de Open WebUI, con historial, Markdown, adjuntos y voz.  <!-- SOMA_297_GITHUB -->
 - Correo: correo electrónico IMAP/SMTP con TLS 1.3 y la IA dentro (búsqueda en lenguaje natural, resúmenes y respuestas redactadas; ver *Correo con IA*).
 - YouTube: buscar, ver y hablar con los vídeos (pestaña IA con resúmenes y minutos que se pulsan).
@@ -213,12 +228,16 @@ SOMA incorpora un servidor visual con doble búfer, recorte por tijera (clipping
 - Contactos y Calendario: fichas con fotos, voz y vCard; altas y citas escritas como se dirían, con IA (ver *Contactos y Calendario*).  <!-- SOMA_377_GITHUB -->
 - Hoja de cálculo: XLSX, ODS y CSV, unas 130 funciones, gráficos e IA (ver *Hoja de cálculo*).
 - Procesador de textos: DOCX, ODT, PDF y Markdown con páginas A4 y la IA dentro (ver *Procesador de textos*).
-- Calculadora: básica, científica, de matemáticas y **gráficas de funciones**, con el motor exacto de SOMA (ver *El matemático*).
+- Calculadora: básica, científica, de matemáticas y **gráficas de funciones**, con el motor exacto de SOMA (ver *El matemático*). Y **problemas resueltos paso a paso**: la IA dirige y la calculadora hace todas las cuentas, en directo y con fórmulas.  <!-- SOMA_464_PROBLEMAS -->
 - SSH: terminal xterm completa para los equipos de tu red, con huellas y claves (ver *SSH y VPN*).
 - VPN: WireGuard con los `.conf` de cualquier proveedor (ver *SSH y VPN*).
-- Consolas: Mega Drive, Master System, Game Gear, NES y Super Nintendo, con partidas guardadas, mando de 3 o 6 botones y sonido (ver *Consolas*).
+- Consolas: Mega Drive, Master System, Game Gear, NES y Super Nintendo, con partidas guardadas, mando de 3 o 6 botones y sonido (ver *Consolas*). Mientras se juega, la emulación va en un núcleo de la CPU reservado y el escritorio sigue fluido.  <!-- SOMA_449_CONSOLAS_NUCLEO -->
+- Partituras: editor de partituras como Encore, con su sintetizador MIDI: escribir con ratón o teclado, grabar tocando, reproducir, transportar, partes, letra, cifrado y tablatura; MIDI y MusicXML (ver *Partituras*).  <!-- SOMA_451_PARTITURAS --> Y componer con la IA: «crea una melodía allegro en do mayor en 3/4 de doce compases» la escribe en el pentagrama; también ABC.  <!-- SOMA_463_PARTITURA_IA -->
+- Compresor: abrir, extraer y crear ZIP (con contraseña AES), TAR, TAR.GZ y GZ, también desde el gestor de archivos (ver *Compresor*).  <!-- SOMA_460_COMPRESOR --> Abre y extrae también 7Z (con contraseña), XZ, BZ2, ZST y LZMA.  <!-- SOMA_461_FORMATOS --> Y RAR (5 y 4, con contraseña).  <!-- SOMA_462_RAR -->
 - El Minero: los discos internos del PC (NTFS, ext4, FAT, exFAT) para rescatar archivos, recuperar borrados, hacer imágenes y clonar (ver *El Minero*).  <!-- SOMA_430_GITHUB -->
 - Asistente: los primeros pasos (teclado, red, contraseña, IA, memoria y zona horaria), en cualquier momento (ver *Primeros pasos: el asistente*).  <!-- SOMA_430_GITHUB -->
+- Wikipedia: la Wikipedia en español entera sin conexión (archivos ZIM de Kiwix), con imágenes, buscador y la IA que responde citándola (ver *Wikipedia sin conexión*).  <!-- SOMA_438_WIKIPEDIA -->
+- Red local: el mapa de los equipos de tu red (router, ordenadores, móviles, impresoras, televisiones...) con su ficha y su web (ver *Red local*).  <!-- SOMA_437_RED -->
 
 Todas usan los **iconos vectoriales del sistema** (`src/ui/sysicon.h`): se dibujan con antialiasing a cualquier tamaño y se
 pueden ver todos en *Ajustes → Iconos*. Para añadir uno: una entrada nueva en `enum si_icon` (antes de `SI_COUNT`), su dibujo en
@@ -251,8 +270,8 @@ terminaron las últimas.  <!-- SOMA_339_GITHUB -->
 
 ## 🌐 Red: el núcleo no habla con Internet  <!-- SOMA_339_GITHUB -->
 
-- VirtIO-NET, e1000e y WiFi Intel: controladores de red (PCI legacy en x86_64, MMIO en AArch64).
-- Pila TCP/IP nativa en el núcleo: Ethernet, ARP, IPv4, ICMP, UDP, TCP con retransmisión, DHCP y DNS.
+- VirtIO-NET, e1000e y WiFi Intel: controladores de red (PCI legacy en x86_64, MMIO en AArch64). La WiFi Intel 8265 se asocia en 802.11n/ac (hasta 80 MHz y 2 flujos, Block Ack); `wifi ht off` la deja en 11a/g.  <!-- SOMA_447_WIFI_HT -->
+- Pila TCP/IP nativa en el núcleo: Ethernet, ARP, IPv4, ICMP, UDP, TCP con retransmisión, ventana de 1 MiB con escala de ventana y SACK, DHCP y DNS.  <!-- SOMA_446_RED_RAPIDA -->
 - Servidor HTTPD: Dashboard y API REST en el puerto 80 (mapeado a http://localhost:8090/).
 
 El núcleo mueve paquetes, pero **no interpreta nada que venga de Internet**. Eso lo hacen servicios de ring 3, un proceso por
@@ -323,6 +342,26 @@ noticias tecnologia            noticias resumen deportes        noticias lugar V
 noticias categorias portada,local,ciencia                       noticias fuente anadir <url>
 ```
 
+**Buscar con IA** (la primera pestaña, o «encuéntrame las últimas noticias sobre Tesla» en el orbe, o `noticias busca ...`): la
+IA prepara varias búsquedas en español y en inglés, junta lo que llega sin repetidos y del periodo pedido, y escribe un informe
+que cita cada titular. Un clic en un titular abre la noticia **en la web del medio** (no en Google).  <!-- SOMA_433_NOTICIAS_IA --> <!-- SOMA_432_PANTALLA_NOTICIAS -->
+
+## 📚 Wikipedia sin conexión  <!-- SOMA_438_WIKIPEDIA -->
+
+La aplicación **Wikipedia** (icono WIKI, «abre la wikipedia» o la orden `wiki`) usa los archivos **ZIM de Kiwix**: la Wikipedia
+en español entera en el disco (mini, sin imágenes o completa). La Biblioteca descarga por partes, sigue donde se quedó y avisa de
+versiones nuevas; el lector tiene buscador con sugerencias, tablas e imágenes. «Preguntar a la IA» (o «según la wikipedia…»)
+busca el artículo y el modelo responde con él, citándolo. Los datos de fuera (clusters zstd, HTML, imágenes) se procesan en
+servicios aislados de ring 3.
+
+## 🗺️ Red local  <!-- SOMA_437_RED --> <!-- SOMA_450_RED_SIN_FRENAR -->
+
+**Red local** («¿qué dispositivos hay en mi red?», `red escanea`) hace un barrido ARP, pregunta nombres (DNS, mDNS, NetBIOS),
+mira el fabricante por la MAC y los servicios abiertos, y deduce qué es cada equipo: router, ordenador, móvil, impresora,
+televisión, cámara, NAS, consola... Los pinta en un mapa con Internet arriba y el router en el centro; cada uno tiene su ficha
+(IP, MAC, ping, servicios), «Abrir su web» y un nombre que se recuerda. Mientras explora, el resto del sistema sigue usando la red
+sin esperas.
+
 ## 💽 Discos  <!-- SOMA_339_GITHUB -->
 
 La aplicación **Discos** (y la orden `discos`) enseña los discos y sus particiones, crea tablas GPT o MBR, crea, borra y formatea
@@ -388,6 +427,18 @@ Todos los programas guardan y abren en **Mi unidad** (`/usuario`): Documentos, I
 Vídeos, Descargas y Proyectos. Los pendrives y discos USB que se enchufan aparecen en `/usb/<etiqueta>`, en Archivos y en los
 cuadros de abrir y guardar: en exFAT se lee y se escribe; en FAT, de momento, solo se lee.
 
+## 🗜️ Compresor: ZIP, RAR, 7Z, TAR, GZ, XZ, BZ2 y ZST  <!-- SOMA_460_COMPRESOR -->
+
+Abre y crea archivos comprimidos: ve lo que hay dentro por carpetas, extrae todo o lo elegido, prueba que está bien y crea ZIP,
+TAR, TAR.GZ y GZ. Entiende las **contraseñas** de los ZIP (ZipCrypto y AES de WinZip) y pone **AES-256** a los que crea. Desde el
+gestor de archivos: doble clic en un comprimido, o botón derecho > *Extraer aquí*, *Extraer en una carpeta*, *Comprimir en ZIP*.
+Órdenes: `comprimir fotos.zip Imágenes/viaje -c clave`, `extraer Descargas/x.tar.gz`, `comprimido x.zip`. Lo que llega de fuera
+se descomprime aislado en ring 3 y los nombres de dentro nunca escriben fuera de la carpeta elegida.
+También abre y extrae **7Z** (LZMA, LZMA2, BZip2, Deflate, filtros BCJ y Delta, **contraseña AES-256**, también con los nombres
+cifrados), **XZ**, **BZ2**, **ZST** y **LZMA**, sueltos o con un TAR dentro (`.tar.xz`, `.tar.bz2`, `.tar.zst`).  <!-- SOMA_461_FORMATOS -->
+Y **RAR**: los de WinRAR 5-7 y los de WinRAR 3-4 (con PPMd, sus filtros, sólidos, **contraseña** y nombres cifrados; sumas
+CRC-32 y BLAKE2sp). Crear RAR no (hace falta la licencia de WinRAR).  <!-- SOMA_462_RAR -->
+
 ## 📇 Contactos y Calendario  <!-- SOMA_377_GITHUB -->
 
 **Contactos** guarda nombre, teléfonos, correos, dirección, cumpleaños, grupos, hasta 6 fotos y una muestra de voz (vCard 3.0 en
@@ -406,7 +457,7 @@ motor matemático exacto.
 hoja ventana /usuario/cuentas.xlsx      hoja pon B5 =SUMA(B1:B4)      hoja grafico columnas A1:D5
 ```
 
-## 📝 Procesador de textos  <!-- SOMA_377_GITHUB -->
+## 📝 Procesador de textos  <!-- SOMA_377_GITHUB --> <!-- SOMA_431_FORMATO --> <!-- SOMA_439_PARRAFO --> <!-- SOMA_440_PAGINA -->
 
 Documentos con títulos, listas, citas y búsqueda; la página que quieras (A4, A5, Carta, Oficio, vertical u horizontal, márgenes)
 con encabezado y pie de página editables en su sitio, número de página y de páginas, primera página distinta y numeración desde
@@ -414,8 +465,9 @@ cualquier número; formato de letra completo: fuente (Sans, Serif, Mono), tamañ
 color, resaltado, negrita, cursiva, subrayado, tachado, superíndice y subíndice, quitar el formato y brocha; formato de párrafo
 completo: sangrías (primera línea y francesa), espaciado, interlineado, saltos de página, tabulaciones con relleno y una regla;
 **tablas** como en Word (insertar con una rejilla, Tab entre celdas, filas y columnas, anchos arrastrando, bordes, sombreado,
-fila de encabezado repetida en cada página, también en ODT, DOCX y Markdown).  <!-- SOMA_444_TABLAS --> Abre **DOCX, ODT,
-Markdown** y texto (leídos aislados en ring 3) y guarda DOCX, ODT, PDF, Markdown y texto. Con la IA dentro: «escribe una carta de reclamación en Word» la redacta
+fila de encabezado repetida en cada página, también en ODT, DOCX y Markdown);  <!-- SOMA_444_TABLAS -->
+**imágenes** en línea (PNG, JPEG, GIF; el tamaño, arrastrando su esquina; en DOCX, ODT y PDF).  <!-- SOMA_445_IMAGENES --> **Corrector ortográfico** de español mientras escribes (el diccionario es_ES de LibreOffice, sin conexión): subrayado rojo, sugerencias con el botón derecho, diccionario personal y `textos ortografia`.  <!-- SOMA_454_ORTOGRAFIA --> **Vínculos** (Ctrl+K, Ctrl+clic para abrirlos; las direcciones y los correos se convierten al escribir; en DOCX, ODT, Markdown y en el PDF).  <!-- SOMA_455_VINCULOS --> **Índice** de los títulos con sus páginas (botón Índice; Ctrl+clic en una línea lleva al título; en DOCX es un campo TOC que Word actualiza).  <!-- SOMA_456_INDICE --> **Maquetación** en la misma ventana: abre, crea con IA y exporta documentos LaTeX y HTML, y **convierte** entre editable y maquetado en los dos sentidos (Convertir en editable; Archivo > Maquetar en HTML / LaTeX).  <!-- SOMA_458_CONVIERTE --> **Notas al pie** numeradas en el pie de su página (botón Nota al pie; en DOCX, ODT, Markdown, HTML, LaTeX y PDF).  <!-- SOMA_459_NOTAS --> Abre **DOCX, ODT,
+Markdown**, texto, **LaTeX y HTML** (leídos aislados en ring 3) y guarda DOCX, ODT, PDF, HTML, LaTeX, Markdown y texto. Con la IA dentro: «escribe una carta de reclamación en Word» la redacta
 y la deja en el procesador; «corrige el documento» trabaja sobre el que tienes abierto. Orden `textos` (`textos pagina a4 horizontal
 margenes 2`, `textos pie numero`).
 
@@ -436,6 +488,20 @@ calc grafica(x^3 - 3x, x, -3, 3) = cortes, máximo en (-1, 2), mínimo en (1, -2
 La Calculadora tiene un modo **Gráfica**: varias funciones a la vez, zoom con la rueda, arrastrar para moverse y los valores bajo
 el ratón. Desde el orbe: «¿cuánto es 37 por 48?», «integral de x² entre 0 y 3» o «dibuja x² − 4» se resuelven sin modelo; en un
 problema con enunciado el modelo plantea y **cada cuenta la hace el motor**.
+
+La Calculadora tiene también un modo **Problemas** para estudiar: se escribe el enunciado («se deja caer una piedra desde 20 m:
+¿cuánto tarda en llegar al suelo?») y se ve en directo, como en un libro, cómo se resuelve en siete fases —planteamiento, datos,
+plan, cómo se comprobará, cálculo, comprobación y respuesta—, con las fórmulas en LaTeX y cada paso sustituido y calculado. La IA
+**solo dirige**: escribe las fórmulas pero ninguna cifra (si cuela un resultado, se le devuelve); todas las cuentas las hace la
+calculadora exacta, que también comprueba el resultado, y la respuesta final la redacta la IA con los valores calculados. Desde
+el orbe, los problemas con enunciado se resuelven así y se abren en la Calculadora.  <!-- SOMA_464_PROBLEMAS -->
+La calculadora también **dibuja**: gráficas de funciones (que pueden usar los datos y resultados del problema) y figuras
+geométricas (polígonos, circunferencias, segmentos y puntos, a escala real). **Maquetar** guarda el problema resuelto como
+documento LaTeX en Documentos/Problemas, con las fórmulas y las figuras en PNG, y lo abre en el Maquetador, desde donde se
+exporta a PDF.  <!-- SOMA_465_PROBLEMAS_MAQUETA -->
+Y comprueba las **unidades** sin IA (análisis dimensional): que cada fórmula dé la unidad de su paso, que no se sumen metros y
+segundos, que un seno no reciba grados sin pasarlos a radianes y que no falte un cambio de unidades (km/h → m/s); si algo no
+cuadra se lo devuelve a la IA y, si sigue, lo avisa en el cuaderno.  <!-- SOMA_466_UNIDADES -->
 
 ## 🔐 SSH y VPN  <!-- SOMA_377_GITHUB -->
 
@@ -497,12 +563,46 @@ Para pasar también las pruebas públicas (no van en el repositorio):
 
 ---
 
+## 🎼 Partituras  <!-- SOMA_451_PARTITURAS -->
+
+La aplicación **Partituras** (icono «PARTITURAS», con lo multimedia, u orden `partitura`) es un editor de partituras al estilo de
+Encore con su propio **sintetizador MIDI** (32 voces, sin coma flotante: piano, órgano, cuerda pulsada, cuerdas, coro, metales,
+lengüetas, flauta, sintetizador y batería).
+
+- **Escribir**: en *modo escritura* (N) se pone la nota con un clic en el pentagrama (se ve una nota fantasma bajo el ratón) o con el
+  teclado como en MuseScore: **A–G** la nota (en la octava más cercana), **1–7** la figura (7 redonda … 1 semifusa), **.** puntillo,
+  **0** silencio, **Mayús+letra** añade la nota al acorde, **+ / - / =** sostenido, bemol, becuadro, **↑ ↓** un semitono,
+  **Ctrl+↑ ↓** una octava, **T** una nota igual ligada, **Supr** la borra, **← →** de figura en figura (**Ctrl** de compás en
+  compás), **Tab** cambia de pentagrama. Lo que no cabe en el compás sigue en el siguiente, ligado.
+- **Grabar en tiempo real** (R o el botón rojo): un compás de cuenta con metrónomo y a tocar con el teclado del ordenador como
+  piano (A S D F G H J K L teclas blancas, W E T Y U O P las negras; Z/X octava). Al parar se escribe ajustado a corcheas,
+  semicorcheas o fusas.
+- **Reproducir** (Espacio): tempo, volumen, repeticiones, ligaduras, dinámicas, staccato y acentos; metrónomo opcional; la
+  partitura sigue a lo que suena. Sin tarjeta de sonido, el cursor avanza igual.
+- **Arreglos y maquetación**: compás y armadura desde cualquier compás, tempo, repeticiones, doble barra, **transportar** (con el
+  cifrado), **compases por sistema**, ver o **extraer una parte**, añadir y quitar pentagramas (24 instrumentos, batería en el
+  canal 10 con cada sonido en su sitio), **cifrado de acordes**, **letra** (Intro pasa a la nota siguiente), dinámicas
+  (ppp … fff), staccato, acento, tenuto, calderón, tresillos y **tablatura de guitarra**.
+- **Archivos**: `.spt` (texto), **MIDI** (abrir y exportar) y **MusicXML** (para MuseScore, Finale o Sibelius). Los `.spt`, `.mid`
+  y `.musicxml` se abren con doble clic en Archivos. Deshacer y rehacer (Ctrl+Z / Ctrl+Y).
+- Orden: `partitura` | `partitura nueva piano|voz|guitarra|cuarteto|rock|coro` | `partitura abre <ruta>` |
+  `partitura guarda <ruta.spt|.mid|.musicxml>` | `partitura toca` | `partitura para` | `partitura transporta <semitonos>`.
+- **Componer con la IA** (menú **IA** o tecla **I**; también desde el orbe): «crea una melodía allegro en do mayor con un compás de
+  3 por 4 y doce compases» y la música aparece escrita en el pentagrama, lista para oírla. El modelo la escribe en notación **ABC**;
+  SOMA la lee, comprueba que cada compás sume lo que debe y que estén los compases pedidos y, si algo no cuadra, se lo devuelve
+  una vez diciéndole exactamente qué falla. Con una partitura abierta se le puede pedir que la **continúe**, le **añada un
+  acompañamiento** o **una segunda voz**, ponga el **cifrado** o haga una **variación**; Ctrl+Z lo deshace. También abre y exporta
+  **ABC** (`.abc`) y la orden `partitura ia <petición>`.  <!-- SOMA_463_PARTITURA_IA -->
+
+El teclado MIDI USB todavía no está soportado: para grabar se usa el teclado del ordenador.
+
 ## 💾 Almacenamiento Persistente (SOMAFS02)
 
 - VirtIO-BLK: Controlador de bloques de bajo nivel sobre disco físico virtual de 16 MiB.
 - SOMAFS02: Sistema de archivos con 64 inodos, hasta 16 KiB por archivo, sincronización transaccional (dirty tracking) y partición de fábrica.
 - SRCFS: Empaquetador que almacena el código fuente del kernel en sectores reservados para auto-inspección en tiempo de ejecución.
 - SRCFS: desde el 426 los archivos van seguidos, sin empezar cada uno en un sector nuevo (los discos antiguos se siguen leyendo).  <!-- SOMA_430_GITHUB -->
+- SRCFS: desde el 453 las fuentes van juntas en bloques de ~512 KiB comprimidos con LZMA (el de xz), con CRC-32 por bloque; se descomprimen en el servicio aislado zdec. Caben con ~870 KiB de sobra.  <!-- SOMA_453_SRCFS_LZMA -->
 - Singularity Loop: Mecanismo donde el agente puede proponer parches de código C (SEARCH / REPLACE), reiniciar en modo prueba canaria y validar o revertir el parche automáticamente. Cada parche se enseña y se confirma; con `--sin-aprobar` (sin nadie delante) solo se admiten cambios en `src/apps`, `src/ui` y `src/lang`.  <!-- SOMA_392_PARCHES_IA -->
 
 ---
@@ -629,6 +729,8 @@ La pantalla se abre en el navegador (http://localhost:6080/) y la consola serie 
     │   ├── ui/             # Escritorio Her-Aura, compositor 2D y consola
     │   ├── apps/           # Browser, Paint, Notepad, File Manager, MemView, Layout, Noticias, Discos, Agentes,
     │   │                   # Contactos, Hoja, Procesador, Calculadora (motor mate_*), SSH, VPN, Mega Drive (md_*)
+    │   │                   # Compresor (arc_*), Partituras (partitura_*, sinte), Wikipedia (wiki, zim), Red local (red),
+    │   │                   # problemas paso a paso (problema, magnitudes, mate_tex)  <!-- SOMA_467_GITHUB -->
 │   │                   # El Minero (minero, minero_gui)  <!-- SOMA_430_GITHUB -->
     │   ├── user/           # Programas de ring 3: servicios aislados (netsvc, leesvc, mimesvc...), python, cc, js, ia
     │   ├── fonts/          # Rasterizador vectorial TrueType e iconos
@@ -636,8 +738,9 @@ La pantalla se abre en el navegador (http://localhost:6080/) y la consola serie 
     ├── tools/pi5/          # Pi 5 emulada (QEMU raspi5b + RP1 simulado) y generador de la SD
     ├── tools/lcm_ordenes/  # LCM: entrenar, medir y exportar el traductor
     ├── tools/exporta_para_claude.py   # .txt para preparar un parche con Claude
+    ├── CLAUDE.md           # guía del proyecto para trabajar con Claude (estructura, compilar, pruebas, parches)  <!-- SOMA_467_GITHUB -->
     ├── tests/              # Pruebas en el host (ASAN/UBSAN) de las capas puras
-    └── docs/               # ESTABILIDAD.md (historial de parches), navegador, diseño
+    └── docs/               # PARCHE_NNN_*.md (uno por parche; índice en docs/INDICE.md), ESTABILIDAD.md, navegador, diseño
 
 ---
 
@@ -794,7 +897,7 @@ lee una frase de ejemplo. Se guarda en `/etc/habla.conf`.
 (entrada en una lista desplegable y ganancia). Se guarda en `/etc/sonido.conf` y se aplica al arrancar. También `ajustes sonido`.
 
 
-## 📰 Documentos con acabado profesional (Maquetador)
+## 📰 Documentos con acabado profesional (maquetación en el Procesador de textos)
 
 Pide a SOMA un documento con formato y lo redacta, lo **pagina como en papel**, lo **revisa** y lo deja en **PDF**:
 
@@ -804,8 +907,9 @@ documento prepara una presentación de 8 diapositivas sobre energía solar para 
 soma redacta un paper sobre redes neuronales con ecuaciones (en LaTeX)
 ```
 
-También desde el orbe ("redacta un informe... con formato profesional") o desde el **Maquetador**: escribe la petición abajo y
-pulsa **Generar** (trabaja en el hilo del agente; el orbe enseña el progreso). Tipos: **informe**, **paper** (HTML o LaTeX),
+También desde el orbe ("redacta un informe... con formato profesional") o desde el **Procesador de textos** (el antiguo Maquetador
+vive dentro desde el 457: botón **Maquetación** o *Archivo > Crear un documento maquetado con IA*): elige el tipo, escribe la
+petición y pulsa **Crear** (trabaja en el hilo del agente; el orbe enseña el progreso). Tipos: **informe**, **paper** (HTML o LaTeX),
 **revista**, **presentación 16:9**, **carta formal**, **currículum**, **email** y **libro A5**. Se guardan en `/workspace/docs/`
 (la fuente `.html`/`.tex` y el `.pdf`).
 
@@ -823,7 +927,7 @@ Cómo funciona:
   proveedores (local con `mmproj`, ChatGPT, Claude y Gemini); si el modelo no admite imágenes, SOMA lo recuerda.
 - **Exportar**: PDF (páginas a 192 ppp, 1920×1080 en presentaciones; se abre en cualquier lector y en el de SOMA), **HTML
   autónomo** (con la hoja de estilo incrustada y `@page`, se ve igual en cualquier navegador) y **PNG** por página:
-  `documento exportar <ruta> pdf|html|png`, o los botones **PDF** y **HTML** del Maquetador. **Revisar IA** revisa el
+  `documento exportar <ruta> pdf|html|png`, o los botones **PDF** y **HTML** de la vista de maquetación. **Revisar con IA** revisa el
   documento abierto (guarda la versión anterior como `-ant`).
 - **Programas también**: cuando el programador termina una aplicación gráfica y el modelo ve imágenes, SOMA la abre, captura
   su ventana y un "diseñador de interfaces" la critica; si propone cambios, el programador hace una ronda de mejora (solo se
@@ -932,7 +1036,7 @@ La clave se guarda **solo en el equipo** (`/etc/correo.conf`, sin cifrar), y `.g
 
 ## ⚡ Cómo decide SOMA el camino de una petición
 
-1. **Documento con formato** (PDF, maquetar, presentación, revista, paper...) → Maquetador.
+1. **Documento con formato** (PDF, maquetar, presentación, revista, paper...) → el agente Maquetador (el resultado se abre en el Procesador de textos).
 2. **Programa** (crea/haz + app, programa, juego, calculadora...) → Programador.
 3. **Una orden o una charla corta dicha con palabras** («borra notas.txt», «qué hora es», «hola») → **LCM**, sin el
    modelo de lenguaje (ver *LCM*). Lo que borra, mueve o apaga pregunta antes; si duda, sigue al paso siguiente.
@@ -974,6 +1078,11 @@ python3 tools/exporta_para_claude.py --funcion lang_compile src/ui/gui.c
 ```
 
 Crea `para_claude_FECHA.txt` con el estado del repositorio, los parches aplicados y los archivos pedidos (sin claves ni binarios).
+
+Si Claude puede leer el repositorio directamente (Claude Code, o una sesión con el repositorio de GitHub conectado), empieza por
+[`CLAUDE.md`](CLAUDE.md): qué es cada parte, cómo se compila y se prueba, cómo son los parches y en qué punto está el proyecto; el
+índice de los documentos de cada parche está en [`docs/INDICE.md`](docs/INDICE.md). Temas nuevos de los exportadores:
+`compresor`, `partituras`, `problemas`, `wiki`, `redlocal` y `procesador`.  <!-- SOMA_467_GITHUB -->
 
 ## 📄 Licencia
 

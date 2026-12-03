@@ -69,7 +69,7 @@ int main(void)
     CK(dc_carga(&e, b, k) == 0 && e.np == 2 && !strcmp(e.p[0].t, d.p[0].t) && e.p[0].f[4] == (DCF_I | DCF_U) && e.p[1].alin == DCA_CENTRO && e.p[1].estilo == DCE_CITA, "carga");
     dc_libera(&e);
     /* carga rota: nunca se fia */
-    b[13] = '9';
+    b[13] = '9'; b[14] = '9';                                     /* SOMA_456_INDICE: el 9 ya es un estilo (Indice 3): el 99... */
     CK(dc_carga(&e, b, k) != 0, "estilo fuera de rango");
     CK(dc_carga(&e, "SOMA-DOC 1\nP 0 0 99999\nabc", 27) != 0, "longitud mentirosa");
     CK(dc_carga(&e, "SOMA-DOC 1\nP 0 0 2\n\377\376aa\n", 25) != 0, "UTF-8 roto");

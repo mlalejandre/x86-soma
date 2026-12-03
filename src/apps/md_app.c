@@ -21,6 +21,7 @@
 #ifndef WEB_HOST_TEST
 #include "unidades.h"       /* SOMA_384_ROMS_USB: Mi unidad (exFAT) y los pendrives */
 #include "medios.h"
+#include "smp.h"            /* SOMA_449_CONSOLAS: el cuadro en otro nucleo */
 #endif
 
 extern int keyboard_ctrl_held(void);
@@ -237,6 +238,27 @@ static void copia_frente(void)
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) g_frente[y * FW + x] = p[y * st + x];
     g_fw = w; g_fh = h; g_ftv = S->ancho_tv(E, w); g_seq++;
 }
+/* SOMA_449_CONSOLAS: cada cuadro se emula en un nucleo secundario reservado mientras dura la partida (el escritorio, la red y lo
+ * demas siguen en el 0 y ya no le quitan tiempo al juego). Las consolas solo calculan sobre su estado: se puede. Sin nucleos libres
+ * (o con "megadrive nucleo off"), en este hilo, como antes. */
+static int g_nucleo = -1, g_multinucleo = 1;
+static uint64_t g_nucleo_t, g_cuadros_nucleo;
+struct cuadro_tr { const struct emu_sis *s; void *e; int dibuja; };
+static void cuadro_en_nucleo(int idx, int n, void *arg) { (void)idx; (void)n; struct cuadro_tr *t = (struct cuadro_tr *)arg; t->s->cuadro(t->e, t->dibuja); }
+static void emu_suelta_nucleo(void) { if (g_nucleo > 0) { smp_kjob_release(g_nucleo); g_nucleo = -1; } }
+static void emu_cuadro(int dibuja)
+{
+    if (!g_multinucleo) emu_suelta_nucleo();
+    else if (g_nucleo < 0 && timer_get_uptime_ms() - g_nucleo_t >= 1000) { g_nucleo_t = timer_get_uptime_ms(); g_nucleo = smp_kjob_reserve(); }
+    if (g_nucleo > 0) {
+        struct cuadro_tr t = { S, E, dibuja };
+        smp_kjob_start(g_nucleo, cuadro_en_nucleo, &t);
+        while (!smp_kjob_done(g_nucleo)) thread_sleep(1);                /* mientras, el nucleo 0 hace lo demas */
+        g_cuadros_nucleo++;
+        return;
+    }
+    S->cuadro(E, dibuja);
+}
 static void emu_hilo(void *arg)
 {
     (void)arg;
@@ -247,6 +269,7 @@ static void emu_hilo(void *arg)
         uint64_t ahora = timer_get_uptime_ms();
         int activo = g_jugando && !g_pausa && ahora - g_ult_tick < 500;
         if (!activo) {
+            emu_suelta_nucleo();                                         /* SOMA_449: el nucleo vuelve al escritorio */
             if (audio) { audio_sys_close(0); audio = 0; if (S && E) S->salida(E, 0); }
             if (g_jugando && ahora - t_sram > 2000) { guarda_sram(); t_sram = ahora; }
             g_fps = 0;
@@ -272,7 +295,7 @@ static void emu_hilo(void *arg)
         }
         S->mandos(E, g_botones | g_pad[0], g_pad[1], g_seis);
         uint64_t t0 = timer_get_uptime_ms();
-        S->cuadro(E, !saltar);
+        emu_cuadro(!saltar);                                             /* SOMA_449_CONSOLAS */
         if (!saltar) copia_frente();
         int n = S->saca(E, g_audio_buf, 2048);
         if (audio && n) (void)audio_sys_write(g_audio_buf, (uint32_t)n * 4u);
@@ -283,6 +306,7 @@ static void emu_hilo(void *arg)
         if (ahora - t_sram > 3000) { guarda_sram(); t_sram = ahora; }
         thread_yield();
     }
+    emu_suelta_nucleo();
     if (audio) audio_sys_close(0);
 }
 static void arranca_hilo(void)
@@ -908,10 +932,17 @@ int md_cmd(const char *args, char *out, uint32_t max)
     extern void gui_open_megadrive(const char *rom);
     if (!*args || palabra(args, "juegos") || palabra(args, "lista")) {
         lib_busca();
-        if (g_jugando) { put(out, max, &p, "Jugando: "); put(out, max, &p, g_titulo); put(out, max, &p, g_pausa ? " (en pausa)\n" : "\n"); }
+        if (g_jugando) {
+            put(out, max, &p, "Jugando: "); put(out, max, &p, g_titulo); put(out, max, &p, g_pausa ? " (en pausa)" : "");
+            char t[96]; t[0] = 0;                                        /* SOMA_449_CONSOLAS: a cuantos cuadros y en que nucleo */
+            cat(t, "  |  ", sizeof t); num(t, sizeof t, g_fps); cat(t, " fps, ", sizeof t);
+            if (g_nucleo > 0) { cat(t, "emulando en el n\303\272cleo ", sizeof t); num(t, sizeof t, g_nucleo); }
+            else cat(t, g_multinucleo ? "emulando en el n\303\272cleo 0 (no hay otro libre)" : "emulando en el n\303\272cleo 0 (megadrive nucleo off)", sizeof t);
+            put(out, max, &p, t); put(out, max, &p, "\n");
+        }
         if (!g_nlib) put(out, max, &p, "No he encontrado juegos en /modelos/roms, /usuario/roms, /usuario, /usb ni /tmp.\n");
         for (int i = 0; i < g_nlib; i++) { put(out, max, &p, "  "); put(out, max, &p, g_lib[i].ruta); put(out, max, &p, "\n"); }
-        put(out, max, &p, "Consolas: Mega Drive, Master System, Game Gear, NES y Super Nintendo.\nUso: megadrive <rom> | megadrive ventana | megadrive pausa | megadrive guarda [n] | megadrive carga [n] | megadrive para\n");
+        put(out, max, &p, "Consolas: Mega Drive, Master System, Game Gear, NES y Super Nintendo.\nUso: megadrive <rom> | megadrive ventana | megadrive pausa | megadrive guarda [n] | megadrive carga [n] | megadrive para | megadrive nucleo on|off\n");
         return 1;
     }
     if (palabra(args, "mandos")) {                           /* SOMA_382_MANDOS: los mandos USB y lo que pulsan */
@@ -929,6 +960,12 @@ int md_cmd(const char *args, char *out, uint32_t max)
             if (!hay) cat(t, " nada", sizeof t);
             cat(t, "\n", sizeof t); put(out, max, &p, t);
         }
+        return 1;
+    }
+    if ((r = palabra(args, "nucleo"))) {                     /* SOMA_449_CONSOLAS: megadrive nucleo on|off */
+        if (r[0] == 'o' && r[1] == 'f') g_multinucleo = 0; else if (r[0] == 'o' && r[1] == 'n') g_multinucleo = 1;
+        put(out, max, &p, g_multinucleo ? "Las consolas emulan en un n\303\272cleo propio cuando lo hay (megadrive nucleo off: en el 0, como antes).\n"
+                                        : "Las consolas emulan en el n\303\272cleo 0, como antes (megadrive nucleo on: en uno propio).\n");
         return 1;
     }
     if (palabra(args, "ventana") || palabra(args, "abre") || palabra(args, "abrir")) { gui_open_megadrive(0); put(out, max, &p, "Consolas abierta.\n"); return 1; }

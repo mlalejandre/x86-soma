@@ -147,7 +147,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--iso", default="build/soma.iso"); ap.add_argument("--cpu", default="qemu64")
     ap.add_argument("--timeout", type=int, default=300); ap.add_argument("--tests", default="sbx+user"); ap.add_argument("--web", action="store_true", help="anade la prueba del navegador real por red")
-    ap.add_argument("--srcfs", action="store_true", help="anade la lectura de fuentes comprimidas del disco (SRCFS v02)"); ap.add_argument("--mem", default="512")
+    ap.add_argument("--srcfs", action="store_true", help="anade la lectura de fuentes comprimidas del disco (SRCFS v03: bloques LZMA en el servicio zdec)"); ap.add_argument("--mem", default="512")
     a = ap.parse_args()
     qemu = shutil.which("qemu-system-x86_64")
     if not qemu: print("[sbx] falta qemu-system-x86_64"); return 2

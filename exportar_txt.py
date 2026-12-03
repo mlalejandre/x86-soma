@@ -131,7 +131,7 @@ TEMAS = {
     "contactos":  ("Contactos: libreta con fotos, vCard, cumpleanos y la IA", ["src/apps/contactos*", "src/agent/shell_contactos.c", "tests/*contactos*_357*"]),
     "hoja":       ("Hoja de calculo: motor, XLSX/ODS/CSV, ventana, graficos e IA", ["src/apps/hoja*", "src/agent/shell_hoja.c", "tests/*hoja*_35[89]*", "tests/*hoja*_360*"]),
     "textos":     ("Procesador de textos (DOCX, ODT, PDF, Markdown) y la oficina con IA", ["src/apps/doc.*", "src/apps/doc_*", "src/apps/oficina.*",
-                   "src/agent/shell_textos.c", "tests/*doc*_368*", "tests/*textos_368*", "tests/*oficina_369*", "tests/*doc*_431*", "tests/*doc*_439*", "tests/*doc*_440*", "tests/*doc*_444*"]),
+                   "src/agent/shell_textos.c", "tests/*doc*_368*", "tests/*textos_368*", "tests/*oficina_369*", "tests/*doc*_431*", "tests/*doc*_439*", "tests/*doc*_440*", "tests/*doc*_444*", "tests/*doc*_445*"]),
     "ssh":        ("cliente SSH: protocolo, terminal VT y la ventana", ["src/apps/ssh_*", "src/apps/vt_core.*", "src/net/ssh_proto.*", "src/core/ssh_abi.h",
                    "src/agent/shell_ssh.c", "tests/*ssh*_370*", "tests/test_vt_370.c"]),
     "vpn":        ("VPN WireGuard: tunel, perfiles y la ventana", ["src/apps/vpn_*", "src/net/vpn.*", "src/net/wg_core.*", "src/agent/shell_vpn.c", "tests/*vpn*_371*", "tests/wg_cli_371.c"]),
@@ -163,6 +163,21 @@ TEMAS = {
     "fluidez":    ("fluidez del escritorio: rendimiento, cesion de la CPU, arrastre y graficas; prueba larga",
                    ["src/core/medidas.*", "src/ui/gui_fotograma.c", "tests/test_medidas_396.c", "tests/test_soak_393.py", "tools/soak*",
                     "docs/PARCHE_39[36]_*", "docs/PARCHE_40[4-57]_*"]),
+    # SOMA_467_GITHUB: temas de los parches 431 a 466
+    "compresor":  ("Compresor: ZIP (AES), TAR, GZ, 7Z, XZ, BZ2, ZST, LZMA y RAR (5 y 4, PPMd, filtros, contrasena)",
+                   ["src/apps/arc*", "src/user/zdec.c", "tests/*arc*_46[0-2]*", "docs/PARCHE_46[0-2]_*"]),
+    "partituras": ("Partituras: el editor, el sintetizador MIDI, MIDI/MusicXML/ABC y componer con la IA",
+                   ["src/apps/partitura*", "src/apps/sinte.*", "tests/*partitura*", "tests/test_sinte_451.c", "docs/PARCHE_451_*", "docs/PARCHE_463_*"]),
+    "problemas":  ("problemas paso a paso en la Calculadora: la IA dirige, la calculadora calcula; LaTeX, graficas, figuras y unidades",
+                   ["src/apps/problema.*", "src/apps/magnitudes.*", "src/apps/mate_tex.*", "src/apps/calc_problema.inc", "src/apps/calc_app.*",
+                    "src/agent/matematico.*", "tests/test_problema_46*", "tests/test_calc_problema_464.c", "tests/test_unidades_466.c", "docs/PARCHE_46[4-6]_*"]),
+    "wiki":       ("Wikipedia sin conexion: ZIM de Kiwix, zstd, la ventana y la IA", ["src/apps/wiki*", "src/apps/zim.*", "src/apps/zstd_dec.*",
+                   "tests/test_wiki_438.c", "docs/PARCHE_438_*"]),
+    "redlocal":   ("Red local: el mapa de los equipos de tu red", ["src/apps/red.*", "src/apps/red_gui.*", "src/net/red_proto.*", "tests/test_red_4*",
+                   "docs/PARCHE_437_*", "docs/PARCHE_450_*"]),
+    "procesador": ("Procesador de textos desde el 431: formato, parrafo, pagina, tablas, imagenes, ortografia, vinculos, indice, notas y el Maquetador dentro",
+                   ["src/apps/doc*", "src/apps/ortografia*", "src/apps/layout.*", "tests/*doc*_4[3-5]*", "tests/stubs_textos/*", "docs/PARCHE_43[19]_*",
+                    "docs/PARCHE_44[05]_*", "docs/PARCHE_45[4-9]_*"]),
 }
 SECRET_RE = re.compile(r"(sk-ant-[A-Za-z0-9_\-]{16,}|sk-[A-Za-z0-9_\-]{20,}|AIza[0-9A-Za-z_\-]{30,}|gh[pousr]_[A-Za-z0-9]{30,}"
                        r"|xox[abpr]-[A-Za-z0-9\-]{10,}|(?i:bearer)\s+[A-Za-z0-9_\-\.=]{20,}"

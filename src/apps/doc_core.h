@@ -13,7 +13,9 @@
 
 #define DC_MAXP   20000u                 /* parrafos */
 #define DC_MAXN   (256u * 1024u)          /* bytes por parrafo */
-enum { DCE_NORMAL = 0, DCE_T1, DCE_T2, DCE_T3, DCE_VINETA, DCE_NUMERADA, DCE_CITA, DCE_N };
+enum { DCE_NORMAL = 0, DCE_T1, DCE_T2, DCE_T3, DCE_VINETA, DCE_NUMERADA, DCE_CITA, DCE_IND1, DCE_IND2, DCE_IND3, DCE_N };   /* SOMA_456_INDICE: las lineas del indice */
+#define DCE_ES_TITULO(e) ((e) >= DCE_T1 && (e) <= DCE_T3)
+#define DCE_ES_INDICE(e) ((e) >= DCE_IND1 && (e) <= DCE_IND3)
 enum { DCA_IZQ = 0, DCA_CENTRO, DCA_DER, DCA_JUST, DCA_N };
 #define DCF_B 1u                          /* negrita */
 #define DCF_I 2u                          /* cursiva */
@@ -34,8 +36,18 @@ enum { DCL_ESTILO = 0, DCL_SANS, DCL_SERIF, DCL_MONO, DCL_N };   /* fuente: la d
 #ifndef DC_MAXATR
 #define DC_MAXATR 60000u                  /* (las pruebas lo bajan para ver la compactacion) */
 #endif
-struct dc_atr { uint8_t fl, fuente; uint16_t tam; uint32_t color, fondo; };   /* tam en medios puntos (0 = el del estilo) */
-enum { DCC_FUENTE = 1, DCC_TAM = 2, DCC_COLOR = 4, DCC_FONDO = 8, DCC_VERT = 16 };   /* campos (y bits de "mezclado") */
+struct dc_atr { uint8_t fl, fuente; uint16_t tam; uint32_t color, fondo; uint16_t enl; };   /* tam en medios puntos (0 = el del estilo); enl: SOMA_455 */
+enum { DCC_FUENTE = 1, DCC_TAM = 2, DCC_COLOR = 4, DCC_FONDO = 8, DCC_VERT = 16, DCC_ENL = 32 };   /* campos (y bits de "mezclado") */
+/* SOMA_455_VINCULOS: un vinculo (hipervinculo) es un campo mas del atributo: enl = el numero de su direccion en una tabla comun a
+ * todos los documentos (las direcciones se guardan una vez: "https://...", "mailto:..." o "#marca"), 0 = sin vinculo. Quitar el
+ * formato (dc_aplica) no quita el vinculo; dc_pon(DCC_ENL, 0) si. */
+#define DC_URL_MAX   2000u                /* bytes de una direccion */
+#define DC_URL_N     8000u                /* direcciones distintas (la tabla solo crece) */
+uint16_t dc_url_id(const char *u, uint32_t n);                  /* su numero (la anade); 0 si no vale o no cabe */
+const char *dc_url(uint16_t id);                                /* "" si no hay */
+int  dc_url_valida(const char *u, uint32_t n);                  /* sin espacios ni controles ni comillas, ni < > \\ ^ ` { | } */
+int  dc_url_segura(const char *u);                              /* se puede abrir: http://, https://, mailto: */
+uint32_t dc_url_normal(const char *u, uint32_t n, char *o, uint32_t cap);   /* lo escrito por el usuario: "www.x.es" -> "https://www.x.es", "a@b.es" -> "mailto:a@b.es"; 0 si no vale */
 
 /* SOMA_439_PARRAFO: formato de parrafo. Medidas en veintavos de punto ("twips": 1 cm = 567, 1 pt = 20). Lo que no esta puesto
  * (su bit en pon) sale del estilo del parrafo. La primera linea puede entrar (pri > 0) o salir (pri < 0: sangria francesa). */
@@ -75,11 +87,23 @@ enum { DCB_NADA = 0, DCB_TODOS, DCB_FUERA, DCB_N };              /* bordes */
 #define DC_COL_MIN 284                                            /* 0,5 cm */
 struct dc_tbl { uint8_t ncol, marcas; uint16_t ancho[DC_MAXCOL]; };   /* marcas: bordes (2 bits) | DCT_CAB; ancho en twips */
 
+/* SOMA_445_IMAGENES: una imagen va en el texto como un caracter propio (U+E100 + su numero en d->img, 3 bytes en UTF-8, como los
+ * campos) y se maqueta como una letra del tamano de la imagen. Sus bytes (PNG, JPEG o GIF, tal cual) se comparten entre las
+ * copias del documento (deshacer) con un contador. */
+#define DC_IMG_MAX   3840                                         /* U+E100 .. U+EFFF */
+#define DC_IMG_BYTES (32u << 20)                                  /* una imagen, como mucho 32 MiB */
+#define DC_IMG_MIN   57                                           /* 1 mm */
+enum { DCIM_NADA = 0, DCIM_PNG, DCIM_JPEG, DCIM_GIF, DCIM_N };
+struct dc_imgdat { uint32_t ref, n; uint8_t b[]; };
+struct dc_img { struct dc_imgdat *dat; uint16_t pw, ph; int32_t ancho, alto; uint8_t fmt; };   /* pw x ph: pixeles; ancho x alto: twips */
+
 struct dc_par { char *t; uint16_t *f; uint32_t n, cap; uint8_t estilo, alin; uint16_t fm; struct dc_pfmt pf;
                 uint16_t tabla, fila; uint8_t col; uint32_t fondo; };   /* SOMA_444_TABLAS: su celda y el sombreado (DC_RGB) */   /* fm: el formato de la marca de parrafo (lo que se escribe si esta vacio) */
 struct dc_doc { struct dc_par *p; uint32_t np, cap; struct dc_atr *at; uint32_t nat, capat;   /* at[k] = atributo DC_ATR_FIJOS + k */
                 struct dc_pag pag; struct dc_doc *zona[DCZ_N];                        /* SOMA_440_PAGINA (0 = no hay) */
-                struct dc_tbl *tb; uint32_t ntb, captb; };                          /* SOMA_444_TABLAS */
+                struct dc_tbl *tb; uint32_t ntb, captb;                             /* SOMA_444_TABLAS */
+                struct dc_img *img; uint32_t nimg, capimg;                          /* SOMA_445_IMAGENES */
+                struct dc_doc **nota; uint32_t nnota, capnota; };                   /* SOMA_459_NOTAS */
 struct dc_pos { uint32_t p, o; };
 
 int  dc_nuevo(struct dc_doc *d);                                  /* un parrafo vacio. 0 = bien */
@@ -149,6 +173,44 @@ int  dc_celda_fondo(struct dc_doc *d, uint32_t pa, uint32_t pb, uint32_t color);
 int  dc_tabla_def(struct dc_doc *d, const struct dc_tbl *t);   /* una tabla nueva (para los lectores): su numero o 0 */
 void dc_estilo(struct dc_doc *d, uint32_t pa, uint32_t pb, int estilo);
 void dc_alin(struct dc_doc *d, uint32_t pa, uint32_t pb, int alin);
+/* SOMA_445_IMAGENES */
+int  dc_img_medidas(const uint8_t *b, uint32_t n, int *w, int *h);   /* DCIM_*: el formato y los pixeles, sin decodificar (0 = no vale) */
+int  dc_img_nueva(struct dc_doc *d, const uint8_t *b, uint32_t n, int32_t ancho, int32_t alto);   /* copia los bytes; su numero o -1 (ancho 0: 96 ppp) */
+int  dc_img_en(const struct dc_par *p, uint32_t o);               /* la imagen que empieza en o (numero + 1) o 0 */
+struct dc_pos dc_inserta_img(struct dc_doc *d, struct dc_pos at, int k, uint16_t f);
+int  dc_img_tam(struct dc_doc *d, int k, int32_t ancho, int32_t alto);   /* 1 si cambio */
+void dc_img_limpia(struct dc_doc *d);                              /* fuera las que ya no estan en el texto (y en sus zonas) */
+int  dc_img_copia(struct dc_doc *d, const struct dc_doc *src, int k);   /* la de src, en d (los mismos bytes): su numero o -1 */
+/* SOMA_459_NOTAS: notas al pie. Una nota va en el texto como un caracter propio (U+F000 + su numero en d->nota, 3 bytes en UTF-8,
+ * como las imagenes) y su texto es un documento aparte, d->nota[k] (sin notas, tablas, encabezados ni pagina). En el texto se
+ * numeran por el orden en que salen (1, 2...). Cada nota esta una vez: copiar texto con notas copia sus notas. */
+#define DC_NOTA_MAX 2048                                          /* U+F000 .. U+F7FF */
+int  dc_nota_en(const struct dc_par *p, uint32_t o);               /* la nota que empieza en o (numero + 1) o 0 */
+int  dc_nota_nueva(struct dc_doc *d);                              /* una nota con un parrafo vacio: su numero o -1 */
+struct dc_pos dc_inserta_nota(struct dc_doc *d, struct dc_pos at, int k, uint16_t f);
+int  dc_nota_copia(struct dc_doc *d, const struct dc_doc *src, int k);   /* una copia de la de src, en d: su numero o -1 */
+int  dc_nota_orden(const struct dc_doc *d, int k);                 /* su numero en el texto (1, 2...) o 0 si no esta */
+uint32_t dc_notas_hay(const struct dc_doc *d);                     /* cuantas notas hay en el texto */
+void dc_notas_limpia(struct dc_doc *d);                            /* fuera las que ya no estan; en d->nota por orden; una vez cada una */
+/* SOMA_456_INDICE: el indice (tabla de contenido). Cada titulo (1 a 3) tiene una marca, "#" + su texto (los espacios y lo que no
+ * cabe en una direccion, con %XX; el segundo titulo igual, "#texto#2"...); las lineas del indice (estilos Indice 1 a 3) son
+ * vinculos a esas marcas con el texto del titulo, un tabulador a la derecha con puntos y su pagina. */
+uint32_t dc_ancla(const struct dc_doc *d, uint32_t p, char *o, uint32_t cap);   /* la marca del titulo p ("#..."); 0 si no es un titulo con texto */
+int  dc_ancla_busca(const struct dc_doc *d, const char *url);    /* el titulo con esa marca, o -1 */
+void dc_ancla_nombre(const char *url, char *o);                  /* para DOCX y ODT: "_Toc" + 8 cifras hexadecimales (o[13]) */
+int  dc_indice_rango(const struct dc_doc *d, uint32_t p, uint32_t *a, uint32_t *b);   /* el indice (sus lineas seguidas) en el que esta p */
+/* quita el indice que hubiera en en (o el primero del documento, si en esta fuera de todos y hay uno con reemplaza) y pone uno
+ * nuevo delante del parrafo en (o en su sitio): una linea por titulo, con "0" de pagina. tab: el tabulador de la derecha (twips
+ * desde el margen). Devuelve cuantas lineas (0 si no hay titulos: una que lo dice) o -1; *ini: su primer parrafo */
+int  dc_indice_pon(struct dc_doc *d, uint32_t en, int32_t tab, uint32_t *ini);
+/* las paginas de las lineas del indice que empieza en ini (pag[p]: la pagina del parrafo p, ya con el numero de la primera) */
+int  dc_indice_paginas(struct dc_doc *d, uint32_t ini, const uint32_t *pag);
+/* las marcas que vienen en un archivo (bookmarks de Word, text:bookmark de ODT) en los titulos: los vinculos "#nombre" a ellas pasan a
+ * ser vinculos a la marca del titulo (asi funcionan los indices de Word y de LibreOffice) */
+struct dc_marca { char nom[64]; uint32_t p; };
+void dc_marcas_resuelve(struct dc_doc *d, const struct dc_marca *m, uint32_t n);
+/* SOMA_455_VINCULOS */
+int  dc_enlace_rango(const struct dc_doc *d, struct dc_pos x, struct dc_pos *a, struct dc_pos *b);   /* el vinculo en x (o justo antes): su numero y su tramo, 0 si no */
 /* pega otro documento en at (sus parrafos con sus estilos; el primero se une al parrafo de at). fin: detras de lo pegado */
 int  dc_inserta_doc(struct dc_doc *d, struct dc_pos at, const struct dc_doc *src, struct dc_pos *fin);
 uint32_t dc_texto(const struct dc_doc *d, struct dc_pos a, struct dc_pos b, char *o, uint32_t cap);   /* sin formato, '\n' entre parrafos */
@@ -160,10 +222,11 @@ void dc_cuenta(const struct dc_doc *d, uint32_t *palabras, uint32_t *caracteres)
 
 /* ---- formatos de texto */
 uint32_t dc_serializa_tam(const struct dc_doc *d);
-uint32_t dc_serializa(const struct dc_doc *d, char *o, uint32_t cap);   /* "SOMA-DOC 3" (el 4 si hay pagina o encabezados; el 5 con tablas); 0 si no cabe */
-int  dc_carga(struct dc_doc *d, const char *s, uint32_t n);      /* d sin iniciar; 0 = bien (validado entero; lee "SOMA-DOC 1" al 5) */
-int  dc_de_markdown(struct dc_doc *d, const char *s, uint32_t n);  /* d sin iniciar. # ## ###, - * +, 1., >, **, *, _, ~~, <u> */
-uint32_t dc_a_markdown(const struct dc_doc *d, char *o, uint32_t cap);
+uint32_t dc_serializa(const struct dc_doc *d, char *o, uint32_t cap);   /* "SOMA-DOC 3" (el 4 si hay pagina o encabezados; el 5 con tablas; 6 imagenes; 7 vinculos; 8 notas); 0 si no cabe */
+int  dc_carga(struct dc_doc *d, const char *s, uint32_t n);      /* d sin iniciar; 0 = bien (validado entero; lee "SOMA-DOC 1" al 8) */
+int  dc_de_markdown(struct dc_doc *d, const char *s, uint32_t n);  /* d sin iniciar. # ## ###, - * +, 1., >, **, *, _, ~~, <u>, [texto](url), <url> */
+uint32_t dc_a_markdown(const struct dc_doc *d, char *o, uint32_t cap);     /* las imagenes, como "[imagen]" (para la IA) */
+uint32_t dc_a_markdown_img(const struct dc_doc *d, char *o, uint32_t cap); /* SOMA_445_IMAGENES: con sus bytes (data:) */
 int  dc_de_texto(struct dc_doc *d, const char *s, uint32_t n);   /* d sin iniciar: un parrafo por linea */
 uint32_t dc_a_texto(const struct dc_doc *d, char *o, uint32_t cap);
 const char *dc_nombre_estilo(int e);

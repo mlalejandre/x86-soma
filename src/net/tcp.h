@@ -23,6 +23,8 @@ void tcp_cleanup_for_thread(uint32_t tid);
 int  tcp_reap(void);                 /* PARCHE 133: descarta conexiones atascadas; devuelve cuantas */
 void tcp_reap_tick(void);            /* idem, como mucho cada 500 ms */
 void tcp_get_stats(uint32_t *reaped, uint32_t *syn_dropped, int *halfopen, int *in_use);
+void tcp_get_stats2(uint32_t *ooo, uint32_t *dup, uint32_t *fastrx, uint32_t *conns, uint32_t *ws, uint32_t *sack);   /* SOMA_446_RED_RAPIDA */
+void tcp_flush_acks(void);           /* SOMA_446_RED_RAPIDA: los ACK retrasados (al acabar una tanda de tramas) */
 
 void tcp_input(
     const uint8_t *src_ip,
