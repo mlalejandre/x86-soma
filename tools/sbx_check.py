@@ -176,7 +176,7 @@ def main():
             subprocess.check_call([sys.executable, "tests/test_srcfs_pack.py", "--emit", img, os.path.join(td, "m.txt")], stdout=subprocess.DEVNULL)
             extra += ["-drive", f"file={img},format=raw,if=virtio"]
             tests += "+src"
-        cmd = [qemu, "-cpu", a.cpu, "-m", a.mem, "-cdrom", a.iso, "-display", "none", "-no-reboot", "-serial", "file:" + ser,
+        cmd = [qemu, "-cpu", a.cpu, "-m", a.mem, "-cdrom", a.iso, "-smbios", "type=1,serial=soma-auto", "-display", "none", "-no-reboot", "-serial", "file:" + ser,
                "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04", "-fw_cfg", "name=opt/soma/selftest,string=" + tests] + extra
         try:
             rc = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=a.timeout).returncode

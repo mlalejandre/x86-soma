@@ -56,6 +56,11 @@ int llm_chat_ex(const char *sys, const char *prompt, const struct llm_img *img, 
     const char *r = g_resp[g_nresp > 0 ? (g_llamadas - 1 < g_nresp ? g_llamadas - 1 : g_nresp - 1) : 0];
     snprintf(out, cap, "%s", r ? r : ""); return 1;
 }
+/* SOMA_499_PAINT_REVISA: la revision con vision (sin vision, como antes) */
+static int g_vision;
+int llm_vision_unsupported(void) { return !g_vision; }
+int vfs_read(const char *n, char *b, uint32_t c) { (void)n; (void)b; (void)c; return -1; }
+size_t jpeg_encode_rgb(const uint32_t *px, int w, int h, int st, int q, uint8_t *out, size_t cap) { (void)px; (void)w; (void)h; (void)st; (void)q; if (cap) out[0] = 0xFF; return cap ? 1 : 0; }
 /* hilos: el encargo corre en el acto */
 static int g_hilos;
 struct tcb *thread_create(const char *name, thread_func_t f, void *a) { (void)name; g_hilos++; f(a); return (struct tcb *)1; }
@@ -158,6 +163,21 @@ int main(void)
     pinta(); g_ms += 1; int r1 = paint_animando(); g_ms += 200; int r2 = paint_animando();
     chk(r1 == 0 && r2 == 1, "entre pasos espera ~110 ms");
     pinta_hasta_fin(40); chk(paint_animando() == 0, "terminado: nada que repintar");
+    /* 10. SOMA_499_PAINT_REVISA: con vision, el dibujo se revisa antes de pintarlo */
+    {   static const char DIB2[] = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 640 480\"><rect width=\"640\" height=\"480\" fill=\"#87ceeb\"/>"
+            "<g id=\"corregido\"><circle cx=\"320\" cy=\"240\" r=\"120\" fill=\"#facc15\"/></g></svg>";
+        g_vision = 1;
+        g_resp[0] = DIBUJO; g_resp[1] = "VEREDICTO: BIEN"; g_nresp = 2; g_llamadas = 0;
+        chk(paint_ia_encargar("revisa bien") == 0 && g_llamadas == 2 && strstr(g_ultimo_prompt, "Revision 1 de 2") && ia_svg && !strstr(ia_svg, "corregido"), "con vision: el revisor dice BIEN y se pinta el primero");
+        pinta_hasta_fin(40);
+        g_resp[0] = DIBUJO; g_resp[1] = "VEREDICTO: CORREGIR\n- pon el sol en el centro"; g_resp[2] = DIB2; g_resp[3] = "VEREDICTO: BIEN"; g_nresp = 4; g_llamadas = 0;
+        chk(paint_ia_encargar("revisa corrige") == 0 && g_llamadas == 4 && strstr(g_ultimo_prompt, "Revision 2 de 2") && ia_svg && strstr(ia_svg, "corregido"), "CORREGIR: el ilustrador lo rehace y se pinta el corregido");
+        pinta_hasta_fin(40); chk(ia_resultado == 1, "y se pinta entero");
+        g_resp[0] = DIBUJO; g_resp[1] = "VEREDICTO: CORREGIR\n- algo"; g_resp[2] = "no se dibujar eso"; g_nresp = 3; g_llamadas = 0;
+        chk(paint_ia_encargar("revisa roto") == 0 && g_llamadas == 3 && ia_svg && !strstr(ia_svg, "corregido") && ia_estado == IA_LISTO, "si el arreglo no vale, se queda el primero");
+        pinta_hasta_fin(40);
+        g_vision = 0;
+    }
     paint_inst_drop(a);
     wi_free(&ref);
     printf("paint ia maquina 292: %d/%d correctas (hilos %d)\n", ok_n, total, g_hilos);

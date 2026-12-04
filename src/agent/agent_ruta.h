@@ -34,6 +34,9 @@ void ar_consulta(const char *mission, char *out, uint32_t cap);
 /* SOMA_292_PAINT_IA: la mision pide un DIBUJO ("dibujame un faro", "pinta un gato en paint", "haz un dibujo de..."). No cuentan
  * los graficos, diagramas, esquemas o tablas, ni preguntar como se dibuja algo, ni "pinta la pared de azul". */
 int ar_dibujo(const char *mission);
+/* SOMA_497_PANTALLA: la peticion necesita mirar la pantalla: 1 = que hay / que pone / que significa lo que se ve; 2 = como hacer algo
+ * aqui (en la aplicacion a la vista); 0 = no (las preguntas generales, aunque digan "como", no miran la pantalla) */
+int ar_pantalla(const char *mission);
 /* SOMA_295_CORREO: la mision es del correo. 0 no; AR_CO_REDACTA "escribe un correo a Ana diciendole..." (tambien "responde al correo de...");
  * AR_CO_ENVIA "envialo" (frase corta: confirma el borrador que preparo el orbe); AR_CO_LEE "tengo correos nuevos?", "resume mis correos de hoy";
  * AR_CO_BUSCA "busca el correo de Amazon del pedido"; AR_CO_ABRE "abre el correo". No cuenta lo que es de internet, de programar o de explicar. */

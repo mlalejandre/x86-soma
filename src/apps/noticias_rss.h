@@ -93,4 +93,13 @@ void nt_busca_heur(const char *peticion, struct nt_plan *p);
 void nt_busca_completa(struct nt_plan *p);
 /* https://news.google.com/rss/search?q=<q>+when%3A<dias>d&hl=es&gl=ES&ceid=ES:es (o la edicion de EE. UU. en ingles). 0 si no cabe. */
 uint32_t nt_busca_url(const char *q, int en, int dias, char *o, uint32_t cap);
+
+/* ---- SOMA_493_NOTICIAS_DDG: DuckDuckGo primero; Google Noticias queda para completar (daba muchos fallos) ----
+ * https://lite.duckduckgo.com/lite/?kl=es-es&q=<q>+noticias&df=d|w|m|y (el periodo, segun los dias). 0 si no cabe. */
+uint32_t nt_ddg_url(const char *q, int en, int dias, char *o, uint32_t cap);
+/* Convierte los resultados ya leidos en el servicio aislado (bw_ddg_aislado: "- Titulo: resumen (url)" por linea) en titulares:
+ * sin fecha (t = 0), con el medio sacado de la direccion. Devuelve cuantos (<= max). */
+int  nt_ddg_items(const char *txt, struct nt_item *it, int max);
+/* Canales RSS de medios (El Pais, 20minutos, Europa Press, BBC Mundo, Xataka, Marca) para la categoria c: el i-esimo o 0. */
+const char *nt_cat_alt(int c, int i);
 #endif

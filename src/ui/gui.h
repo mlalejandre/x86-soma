@@ -5,10 +5,12 @@
 
 int  cmd_vsoma(const char *args, char *out_buf, uint32_t max_out);
 void gui_open_browser(const char *url);
-int  gui_icon_size(void);                    /* SOMA_448_ICONOS: tamano de los iconos del escritorio, 0..4 (2 = normales) */
-int  gui_icon_size_set(int lvl);             /* lo aplica y lo guarda (/etc/escritorio.conf); devuelve el nivel */
-const char *gui_icon_size_name(int lvl);     /* "muy pequenos" .. "muy grandes" */
-int  gui_icon_size_percent(int lvl);         /* 60, 80, 100, 125, 150 */
+int  gui_hz_peticion(int tipo, char *out, uint32_t max);   /* SOMA_470_HZ_IDENT: 1 lista de ventanas, 2 prueba de todas las aplicaciones */
+int  gui_hz_peticion_arg(int tipo, const char *arg, char *out, uint32_t max);   /* SOMA_473_HZ_VENTANAS: 3 = accion sobre una ventana */
+int  gui_barra_arriba(void);                 /* SOMA_489_HZ_UNICO: 1 = la barra de Horizonte arriba (por defecto), 0 = abajo */
+void gui_barra_pon(int arriba);              /* lo aplica el escritorio y lo guarda (/etc/escritorio.conf, linea BARRA) */
+void gui_horizonte_abierto(void);            /* SOMA_474_HZ_ABIERTO: abre «Todo lo abierto» */
+void gui_horizonte_ayuda(void);              /* SOMA_475_HZ_TECLAS: abre la ayuda de Horizonte */
 void gui_open_file_manager(const char *folder);
 void gui_open_memview(void);
 void gui_open_layout(void);

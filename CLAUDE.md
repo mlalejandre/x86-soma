@@ -32,6 +32,17 @@ Lo que llega de fuera (web, correo, documentos, archivos comprimidos...) se anal
 | `tools/` | herramientas del anfitrión: comprobaciones de la CI, exportadores, LCM, Pi 5, lanzador de IA |
 | `docs/` | un `PARCHE_NNN_NOMBRE.md` por parche (índice en `docs/INDICE.md`) |
 
+**El escritorio** es SOMA Horizonte (parches 468–489, informe en `docs/HORIZONTE_FINAL.md`; desde el 489, el único: el escritorio
+clásico, el orbe de agujero negro, sus partículas e iconos en órbita y el orbe al frente se han quitado). Vive en
+`src/ui/gui_horizonte.c` (incluido por `gui.c` al final, comparte su estado: barra, superficies modales `hz_modal`, lista de lo
+abierto, Alt+Tab, columnas y pilas, estado de SOMA, la matriz `escritorio prueba horizonte`), en `src/ui/gui_panel.c` (el panel de
+SOMA: la tecla Windows o el orbe de la barra lo abren, aparta las ventanas a la derecha con `hzp_aparta`/`hzp_devuelve` y dibuja la
+respuesta con el maquetador del orbe, `prm_*` de `gui_prompter.c`) y en cabeceras puras con prueba del anfitrión: `horizonte_geom.h`
+(barra arriba o abajo con `hz_barra_arriba`, área útil, columnas), `horizonte_mru.h`, `horizonte_catalogo.h`, `horizonte_orbe.h`
+(el orbe pequeño de la barra y del panel, `hzo_mini` en `gui_orbe_min.c`). Cada ventana tiene `wid`, `max`, `col` y su rectángulo de
+antes en `struct her_win_node`. `/etc/escritorio.conf` guarda la línea `BARRA arriba|abajo`. En QEMU: `make hz-check`
+(`tools/hz_recorrido.py`) y, para el estado de SOMA, `tools/hz_llm_falso.py`.
+
 Piezas que se repiten: `kmalloc`/`kfree`; `thread_create(nombre, fn, arg)`; texto con `wf_draw`/`wf_width` (`web_font.h`);
 dibujo con `fb_*` (`fb.h`); campos de texto `tf_*` (`textfield.h`); coma flotante **por software** con `f64` (`web_f64.h`: el núcleo
 se compila con `-mgeneral-regs-only`, no hay `double`); Markdown y LaTeX con `md_layout` (`chat_md.c`) y `tex_typeset` (`tex.c`);
@@ -88,6 +99,12 @@ El autor aplica los cambios con **parches autocontenidos** en Python: `parche_NN
 
 ## Reglas de diseño que se mantienen
 
+- **El tema claro lo pone `fb.c`**, no cada pantalla: las primitivas de color pasan su color por `tema_c` mientras `fb_tema_pon(1)`.
+  Las imágenes (`fb_blit*`) y lo que se dibuja en un búfer propio nunca cambian. Una aplicación de contenido nueva (cuyo interior
+  no debe cambiar de color) se añade a `hz_tema_tematizable` en `gui.c`. Los avisos flotantes se dibujan con el tema quitado.
+- **El agente (`agent.c`, protegido) atiende una misión a la vez**: la cola (`cola.c`) reparte por carriles, pero el escritorio usa
+  `COLA_NUCLEO` = 1. Los puntos donde se puede pausar son `gui_fase_orden` (antes de cada orden), sin la pantalla cogida.
+
 - **La IA no calcula ni inventa datos**: el modelo dirige, las cuentas las hace el motor matemático exacto (`mate*.c`) y cada cifra
   se comprueba (el matemático, los problemas paso a paso, la hoja). En lo que escribe el modelo (ABC de las partituras, planes de
   los problemas, documentos), SOMA valida el resultado y, si algo falla, se lo devuelve con el fallo exacto una o dos veces.
@@ -98,7 +115,7 @@ El autor aplica los cambios con **parches autocontenidos** en Python: `parche_NN
   esperan **textos exactos** de la consola serie y de las órdenes: antes de cambiar un mensaje, buscarlo en `tools/` y `tests/`
   (el 435 cambió el de `media list` y `fault-check` dejó de pasar hasta el 467).
 
-## Estado del proyecto (diciembre de 2026, parche 467)
+## Estado del proyecto (diciembre de 2026, parche 508)
 
 Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 
@@ -108,6 +125,30 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   fórmulas LaTeX, gráficas y figuras, documento al Maquetador y análisis dimensional de las unidades.
 - **454-459** Procesador de textos: corrector, vínculos, índice, el Maquetador dentro, convertir editable/maquetado, notas al pie.
 - **467** esta puesta al día para GitHub (README, este archivo, el índice de documentos, los temas de los exportadores).
+- **468-482** SOMA Horizonte: barra, Inicio, botones – □ ×, Deshacer, Todo lo abierto, Alt+Tab, columnas y pilas, el estado de
+  SOMA, la matriz de pruebas y (482, opcional) la activación por defecto. Informe: `docs/HORIZONTE_FINAL.md`.
+- **489** Un único escritorio: Horizonte con el panel de SOMA; la barra arriba (o abajo, en Ajustes) con el orbe de SOMA en lugar
+  del campo «¿Qué quieres hacer?»; el escritorio clásico y el orbe de fondo, quitados (unas 2900 líneas menos).
+- **490-491** Sin la tarjeta de consejos al iniciar (490) y fuera todo el código heredado del escritorio clásico (491: iconos en
+  órbita, vórtice, capa de fondo, botones de apagar y cuadro de estado del escritorio; unas 1750 líneas menos).
+- **492** Menú de GRUB: escritorio, terminal de SOMA (`soma.inicio=terminal`) o a prueba de fallos (`soma.inicio=seguro`,
+  `src/core/arranque.h`); las pruebas en QEMU pasan `-smbios type=1,serial=soma-auto` para no esperar al menú.
+- **483-488** Lo que se vio usando SOMA como un usuario (informe: `docs/EXPERIENCIA_DE_USO.md`): documentos que ya no se pisan
+  y con nombre propio, Archivos que dice la verdad (483), el panel lateral de SOMA en lugar del orbe de fondo (484), frases en el
+  buscador (485), Esc ya no saca del escritorio y el navegador para personas (486), primeros pasos sin jerga (487) y la barra con
+  la IA de las aplicaciones (488).
+
+- **493-508** Noticias por DuckDuckGo con fuentes enlazadas y el maquetador que investiga (493); la Wikipedia del pendrive (ZIM
+  6.3, `._` de macOS, partes: 494); el campo del panel que crece y la conversación que se desplaza (495); la **cola** de
+  peticiones con pausa en punto seguro y reanudación con lo hecho (`src/agent/cola.c`, 496); SOMA **mira la pantalla**
+  (`ar_pantalla`, `src/ui/gui_pantalla.c`, 497); ventanas y panel que **se deslizan** (`hz_mov_*`, `hzp_entra/sale`, 498); Paint
+  **revisa el dibujo con visión** (499); el **orbe del dictado** y la tarjeta de volumen y brillo (`clip_osd`, 500); **fondo de
+  pantalla** (`src/ui/gui_fondo.c`, `fb_clear_fondo`, 501); **tema claro** (`tema_c` en `fb.c`, `hz_tema_*` en `gui.c`, 502);
+  menús y panel como **cajones que brotan de la barra** al estilo de Caelestia (`hz_cajon`, `hz_cj_curva`, 503); el tema claro en
+  los rectángulos redondeados y Apariencia al momento (504); **ventanas fluidas**: genio al apartar y traer (`hz_genio_apartar`,
+  `hz_activa_fx`), gota al cerrar y gelatina al arrastrar (`src/ui/gui_gelatina.c`), y la rueda del Procesador maquetado (505);
+  las fotos de **Noticias** encuadradas (`foto_encuadra`, 506); Ajustes, Calendario y ayuda como **cajones de la barra**
+  (`src/ui/gui_cajon.c`, `win->cajon`, 507); y esta puesta al día (508).
 
 Ideas pendientes que ha pedido el autor: notas al final, comentarios y control de cambios en el Procesador de textos; seguir
 ampliando la Calculadora (más tipos de figura, explicaciones por paso) y las demás aplicaciones con IA.

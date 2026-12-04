@@ -160,7 +160,7 @@ const char *gui_app_title(int app)
 int gui_app_list(int *apps, int max) { int n = 0; for (int i = 0; i < her_num_windows && n < max; i++) apps[n++] = (int)her_windows[i].app; return n; }
 int gui_close_app(int app)
 {
-    for (int i = 0; i < her_num_windows; i++) if ((int)her_windows[i].app == app) { her_close_target_window_vortex(i); return 1; }   /* el bucle principal resincroniza y repinta */
+    for (int i = 0; i < her_num_windows; i++) if ((int)her_windows[i].app == app) { her_close_window(i); return 1; }   /* el bucle principal resincroniza y repinta */
     int mi = her_find_minimized((enum app_mode)app);
     if (mi >= 0) { her_kill_minimized(mi); return 1; }
     return 0;

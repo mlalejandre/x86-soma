@@ -886,3 +886,90 @@ uint32_t nt_busca_url(const char *q, int en, int dias, char *o, uint32_t cap)
     pon(o, cap, &p, en ? "&hl=en-US&gl=US&ceid=US:en" : "&hl=es&gl=ES&ceid=ES:es");
     return p + 1 < cap ? p : 0;
 }
+
+/* ---- SOMA_493_NOTICIAS_DDG: DuckDuckGo primero; Google Noticias, al final ---- */
+static void enc_q(char *o, uint32_t cap, uint32_t *p, const char *q)
+{
+    static const char HX[] = "0123456789ABCDEF";
+    for (const char *s = q; *s && *p + 4 < cap; s++) {
+        unsigned char b = (unsigned char)*s;
+        if ((b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '-' || b == '.' || b == '_') o[(*p)++] = (char)b;
+        else if (b == ' ') o[(*p)++] = '+';
+        else { o[(*p)++] = '%'; o[(*p)++] = HX[b >> 4]; o[(*p)++] = HX[b & 15]; }
+    }
+    if (cap) o[*p < cap ? *p : cap - 1] = 0;
+}
+uint32_t nt_ddg_url(const char *q, int en, int dias, char *o, uint32_t cap)
+{
+    uint32_t p = 0; if (cap) o[0] = 0;
+    if (!q || !*q || cap < 128) return 0;
+    pon(o, cap, &p, en ? "https://lite.duckduckgo.com/lite/?kl=us-en&q=" : "https://lite.duckduckgo.com/lite/?kl=es-es&q=");
+    enc_q(o, cap, &p, q);
+    pon(o, cap, &p, en ? "+news" : "+noticias");
+    int d = dias_ok(dias);
+    pon(o, cap, &p, d <= 1 ? "&df=d" : d <= 7 ? "&df=w" : d <= 31 ? "&df=m" : "&df=y");
+    return p + 1 < cap ? p : 0;
+}
+/* el host de una direccion, sin "www." ni "m." (el nombre del medio cuando el buscador no lo dice) */
+static void host_de(const char *u, char *o, uint32_t cap)
+{
+    uint32_t p = 0; if (cap) o[0] = 0;
+    const char *s = u; while (*s && !(s[0] == ':' && s[1] == '/' && s[2] == '/')) s++;
+    if (!*s) return;
+    s += 3;
+    if (s[0] == 'w' && s[1] == 'w' && s[2] == 'w' && s[3] == '.') s += 4;
+    else if (s[0] == 'm' && s[1] == '.') s += 2;
+    while (*s && *s != '/' && *s != ':' && *s != '?' && *s != '#' && p + 1 < cap) o[p++] = *s++;
+    o[p] = 0;
+}
+int nt_ddg_items(const char *t, struct nt_item *it, int max)
+{
+    int n = 0;
+    for (const char *l = t; l && *l && n < max; ) {
+        const char *e = l; while (*e && *e != '\n') e++;
+        if (l[0] == '-' && l[1] == ' ') {                          /* "- Titulo: resumen (url)" (bw_ddg_aislado) */
+            const char *a = l + 2, *b = e;
+            const char *u0 = 0, *u1 = 0;
+            if (b > a && b[-1] == ')') {                            /* la direccion, entre los ultimos parentesis */
+                const char *q = b - 1; while (q > a && *q != '(') q--;
+                if (*q == '(' && q + 8 < b && (q[1] == 'h') && q[2] == 't' && q[3] == 't' && q[4] == 'p') { u0 = q + 1; u1 = b - 1; b = q; while (b > a && b[-1] == ' ') b--; }
+            }
+            if (u0) {
+                struct nt_item *x = &it[n]; x->tit[0] = x->url[0] = x->fuente[0] = x->desc[0] = x->img[0] = 0; x->t = 0;
+                uint32_t k = 0; for (const char *c = u0; c < u1 && k + 1 < NT_URL; c++) x->url[k++] = *c; x->url[k] = 0;
+                for (uint32_t z = 0; x->url[z]; z++) if (x->url[z] == '&' && x->url[z + 1] == 'a' && x->url[z + 2] == 'm' && x->url[z + 3] == 'p' && x->url[z + 4] == ';') { uint32_t w = z + 1; while (x->url[w + 4]) { x->url[w] = x->url[w + 4]; w++; } x->url[w] = 0; }
+                /* "Titulo: entradilla": la entradilla es lo que va tras el primer ": " si parece una frase (40 o mas bytes o acaba en
+                 * punto); si no, los dos puntos son del propio titulo ("Ethereum: lo que hay que saber") */
+                const char *sep = a; while (sep + 1 < b && !(sep[0] == ':' && sep[1] == ' ')) sep++;
+                const char *te = (sep + 1 < b) ? sep : b;
+                if (te < b && b - (te + 2) < 40 && b[-1] != '.') te = b;
+                (void)decodifica(a, te, x->tit, NT_TIT, 0);             /* las entidades que el buscador deja (&eacute;, &#243;...) */
+                if (te < b) (void)decodifica(te + 2, b, x->desc, NT_DESC, 0);
+                host_de(x->url, x->fuente, NT_FTE);
+                if (x->tit[0] && nt_url_medio(x->url)) n++;
+            }
+        }
+        l = *e ? e + 1 : e;
+    }
+    return n;
+}
+/* Canales de medios (sin Google) por categoria: se leen antes que Google Noticias, que queda para completar. 0 al acabar. */
+const char *nt_cat_alt(int c, int i)
+{
+#define EPS "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/"
+    static const char *const T[NTC_N][3] = {
+        [NTC_PORTADA]  = { "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada", "https://www.20minutos.es/rss/", "https://www.europapress.es/rss/rss.aspx" },
+        [NTC_ESPANA]   = { EPS "espana/portada", "https://www.20minutos.es/rss/", 0 },
+        [NTC_LOCAL]    = { 0, 0, 0 },
+        [NTC_MUNDO]    = { EPS "internacional/portada", "https://feeds.bbci.co.uk/mundo/rss.xml", 0 },
+        [NTC_ECONOMIA] = { EPS "economia/portada", 0, 0 },
+        [NTC_TECNO]    = { EPS "tecnologia/portada", "https://www.xataka.com/feedburner.xml", 0 },
+        [NTC_CIENCIA]  = { EPS "ciencia/portada", 0, 0 },
+        [NTC_SALUD]    = { 0, 0, 0 },
+        [NTC_DEPORTES] = { EPS "deportes/portada", "https://e00-marca.uecdn.es/rss/portada.xml", 0 },
+        [NTC_CULTURA]  = { EPS "cultura/portada", 0, 0 },
+    };
+#undef EPS
+    if (c < 0 || c >= NTC_N || i < 0 || i >= 3) return 0;
+    return T[c][i];
+}

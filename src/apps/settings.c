@@ -684,7 +684,7 @@ static void render_ia(const struct sl *L)
     static const char *const lab[4] = { "Servidor", "Modelo", "Clave", "Lanzador" };
     static const char *const hint[4] = { "ip:puerto o https://servidor", "pulsa Ver modelos o escribe el nombre", "clave de la API", "clave que muestra soma_lanzador.py en el servidor" };
     tx(L->cx, L->y + 18, 30, "Inteligencia artificial", 20, KC_TXT, 1);
-    tx(L->cx, L->y + 46, 22, "El modelo de lenguaje del orbe y los agentes: local o por API.", 12, KC_DIM, 0);
+    tx(L->cx, L->y + 46, 22, "El modelo de lenguaje de SOMA y los agentes: local o por API.", 12, KC_DIM, 0);
     card(L->cx, A.c1_y, L->cw, A.c1_h);
     tx(L->cx + 20, A.c1_y + 10, 22, "Proveedor", 14, KC_TXT, 1);
     seg(L->cx + 20, A.seg_y, L->seg_w, 5, g_ia.prov, prov);
@@ -910,12 +910,14 @@ static void pant_lay(const struct sl *L, struct pant_lay *P)
 {
     P->y1 = L->y + 84; P->h1 = 150; P->seg1_y = P->y1 + 62;              /* resolucion */
     P->y2 = P->y1 + P->h1 + 12; P->h2 = 130; P->seg2_y = P->y2 + 62;    /* velocidad del puntero */
-    P->y3 = P->y2 + P->h2 + 12; P->h3 = 106; P->seg3_y = P->y3 + 62;    /* SOMA_448_ICONOS: tamano de los iconos del escritorio */
+    P->y3 = P->y2 + P->h2 + 12; P->h3 = 106; P->seg3_y = P->y3 + 62;    /* SOMA_489_HZ_UNICO: la barra del escritorio, arriba o abajo */
     P->reset_y = P->y3 + P->h3 + 14;
 }
-static const char *const ICON_SZ_NAME[5] = { "Muy peque\303\261os", "Peque\303\261os", "Normales", "Grandes", "Muy grandes" };
+static const char *const BARRA_NAME[2] = { "Arriba", "Abajo" };
+static int g_barra_pend = -1;                       /* SOMA_489_HZ_UNICO: lo elegido, mientras el escritorio lo aplica (0 arriba, 1 abajo) */
 static void render_pantalla(const struct sl *L)
 {
+    if (g_barra_pend >= 0 && g_barra_pend == !gui_barra_arriba()) g_barra_pend = -1;
     char b[140];
     tx(L->cx, L->y + 18, 30, "Pantalla y raton", 20, KC_TXT, 1);
     tx(L->cx, L->y + 46, 22, "Resolucion de trabajo y velocidad del puntero. Se aplican al momento y se guardan.", 12, KC_DIM, 0);
@@ -941,20 +943,20 @@ static void render_pantalla(const struct sl *L)
     seg(L->cx + 20, P.seg2_y, L->seg_w, 6, si, SPEED_NAME);
     b[0] = 0; s_num(b, sizeof b, g_speed); s_cat(b, " % de la velocidad normal", sizeof b);
     tx(L->cx + 20, y2 + 98, 24, b, 12, KC_DIM, 0);
-    card(L->cx, P.y3, L->cw, P.h3);                                      /* SOMA_448_ICONOS */
-    tx(L->cx + 20, P.y3 + 14, 22, "Iconos del escritorio", 14, KC_TXT, 1);
+    card(L->cx, P.y3, L->cw, P.h3);                                      /* SOMA_489_HZ_UNICO */
+    tx(L->cx + 20, P.y3 + 14, 22, "Barra del escritorio", 14, KC_TXT, 1);
     fb_set_clip(L->cx + 20, P.y3 + 34, L->cw - 40, 18);
-    tx(L->cx + 20, P.y3 + 34, 18, "Su tama\303\261o. Tambi\303\251n con Ctrl + rueda del rat\303\263n sobre el escritorio.", 11, KC_DIM, 0);
+    tx(L->cx + 20, P.y3 + 34, 18, "Con SOMA, lo que tienes abierto, la red, la hora y el apagado. Las ventanas se recolocan solas.", 11, KC_DIM, 0);
     fb_reset_clip();
-    seg(L->cx + 20, P.seg3_y, L->seg_w, 5, gui_icon_size(), ICON_SZ_NAME);
+    seg(L->cx + 20, P.seg3_y, L->seg_w, 2, g_barra_pend >= 0 ? g_barra_pend : !gui_barra_arriba(), BARRA_NAME);
     render_reset(L, P.reset_y);
 }
 static int click_pantalla(const struct sl *L, int32_t mx, int32_t my)
 {
     struct pant_lay P; pant_lay(L, &P);
     if (mx >= L->reset_x && mx < L->reset_x + 130 && my >= P.reset_y && my < P.reset_y + 32) {
-        g_res = 0; g_speed = mouse_set_speed(100); res_apply(); save(); gui_icon_size_set(2);
-        g_msg[0] = 0; s_cat(g_msg, "Resolucion nativa, velocidad normal e iconos normales", sizeof g_msg); return 1;
+        g_res = 0; g_speed = mouse_set_speed(100); res_apply(); save(); gui_barra_pon(1); g_barra_pend = 0;
+        g_msg[0] = 0; s_cat(g_msg, "Resoluci\303\263n nativa, velocidad normal y la barra arriba", sizeof g_msg); return 1;
     }
     if (mx < L->cx + 20 || mx >= L->cx + 20 + L->seg_w) return 0;
     if (my >= P.seg1_y && my < P.seg1_y + 32) {
@@ -963,7 +965,7 @@ static int click_pantalla(const struct sl *L, int32_t mx, int32_t my)
         return 1;
     }
     if (my >= P.seg2_y && my < P.seg2_y + 32) { g_speed = mouse_set_speed(SPEEDS[seg_index(L, mx, 6)]); save(); return 1; }
-    if (my >= P.seg3_y && my < P.seg3_y + 32) { gui_icon_size_set(seg_index(L, mx, 5)); return 1; }   /* SOMA_448_ICONOS */
+    if (my >= P.seg3_y && my < P.seg3_y + 32) { g_barra_pend = seg_index(L, mx, 2); gui_barra_pon(g_barra_pend == 0); return 1; }   /* SOMA_489_HZ_UNICO */
     return 0;
 }
 static const char *const SI_NAMES[SI_COUNT] = { "", "Grabar", "Detener", "Reproducir", "Pausa", "Microfono", "Mic. apagado", "Camara",
@@ -1336,7 +1338,7 @@ static void render_tts(const struct sl *L, const struct vz_lay *V)
     fb_set_clip(L->cx + 20, V->t_y + 30, L->cw - 40, V->t_tg_y + 40 - V->t_y - 30);
     tx(L->cx + 20, V->t_y + 34, 18, "Voces de Piper, sin conexi\xC3\xB3n. Notas usa la misma voz.", 11, KC_DIM, 0);
     fb_set_clip(L->cx + 20, V->t_tg_y - 8, V->t_tg_x - 12 - L->cx - 20, 50);
-    tx(L->cx + 20, V->t_tg_y - 4, 20, "Leer las respuestas del orbe", 13, KC_TXT, 0);
+    tx(L->cx + 20, V->t_tg_y - 4, 20, "Leer las respuestas de SOMA", 13, KC_TXT, 0);
     tx(L->cx + 20, V->t_tg_y + 16, 18, "Alt o una pregunta nueva la cortan.", 11, KC_FAINT, 0);
     fb_reset_clip();
     fb_fill_rrect_aa(V->t_tg_x, V->t_tg_y, 44, 24, 12, c.leer_orbe ? (0xFF000000u | KC_PRIMARY) : 0xFF334155u);
@@ -1631,7 +1633,7 @@ static void render_sonido(const struct sl *L)
     card(L->cx, S.y3, L->cw, S.h3);
     tx(L->cx + 20, S.y3 + 12, 24, "Voz del sistema", 14, KC_TXT, 1);
     fb_set_clip(L->cx + 20, S.y3 + 36, L->cw - 40, 20);
-    tx(L->cx + 20, S.y3 + 36, 20, "Voz, velocidad y lectura del orbe: p\xC3\xA1gina Voz.", 11, KC_DIM, 0);
+    tx(L->cx + 20, S.y3 + 36, 20, "Voz, velocidad y lectura de SOMA: p\xC3\xA1gina Voz.", 11, KC_DIM, 0);
     fb_reset_clip();
     button(L->cx + L->cw - 20 - 120, S.y3 + 54, 120, "Ir a Voz", 0);
     cbot(S.y3 + S.h3);
@@ -1727,7 +1729,7 @@ static void render_lcm(const struct sl *L)
     tx(L->cx + 20, A.s2_y - 28, 22, "Respuestas: naturales para la voz (una frase) o tecnicas (la orden y su salida)", 12, KC_TXT, 0);
     static const char *const voz[2] = { "Tecnicas", "Naturales (voz)" };
     seg(L->cx + 20, A.s2_y, L->seg_w, 2, lcm_cfg_get(1) ? 1 : 0, voz);
-    tx(L->cx + 20, A.s4_y - 28, 22, "Letra de las respuestas en el orbe (se desplazan con el raton o la rueda)", 12, KC_TXT, 0);   /* SOMA_259_ORBE */
+    tx(L->cx + 20, A.s4_y - 28, 22, "Letra de las respuestas de SOMA (se desplazan con el raton o la rueda)", 12, KC_TXT, 0);   /* SOMA_259_ORBE */
     static const char *const letra[3] = { "Compacta", "Mediana", "Grande" };
     seg(L->cx + 20, A.s4_y, L->seg_w, 3, lcm_cfg_get(6), letra);
     tx(L->cx + 20, A.s5_y - 28, 22, "Antes de usar el modelo de IA, avisar de lo que va a hacer y de cuanto suele tardar", 12, KC_TXT, 0);   /* SOMA_266_AVISO */
@@ -1837,6 +1839,7 @@ static int click_avisos(const struct sl *L, int32_t mx, int32_t my)
     return 0;
 }
 void settings_goto_avisos(void) { g_page = PAGE_AVISOS; }
+void settings_goto_redes(void) { g_page = 1; g_pw_focus = 0; g_ia_focus = -1; }   /* SOMA_507_CAJONES: el icono de red de la barra */
 /* SOMA_272_AGENDA fin */
 void settings_goto_lcm(void) { g_page = PAGE_LCM; }
 /* SOMA_257_LCM fin */

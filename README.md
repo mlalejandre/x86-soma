@@ -1,4 +1,4 @@
-# 🧠 SOMA v0.3 pre-beta — AI-Native Operating System with Cosmic GUI
+# 🧠 SOMA v0.3 pre-beta — AI-Native Operating System with the Horizonte desktop
 
 SOMA (Sistema Operativo Multi-Agente) es un sistema operativo experimental de 64 bits para arquitecturas x86_64 y AArch64 desarrollado desde cero en C freestanding y ensamblador, sin Linux, sin glibc ni dependencias externas.
 
@@ -16,8 +16,23 @@ lo justo para trabajar (ver *Red: el núcleo no habla con Internet*).
 > [CHANGELOG.md](CHANGELOG.md). Para informar de un fallo, abre una *issue* con lo que hiciste, el equipo y, si puedes, la
 > salida de la consola serie (las líneas `[ESCRITORIO]`, `[WATCHDOG]` o el informe de pánico).
 
+<!-- SOMA_508_GITHUB -->
+> **🌅 Nuevo en esta publicación (parches 468 a 507): el escritorio Horizonte.** Un solo escritorio, pensado para quien nunca ha
+> usado un ordenador y para quien va rápido con el teclado: una **barra** con una ficha por ventana y **SOMA en un panel lateral**
+> (tecla Windows) que responde ahí mismo; **– □ ×**, deshacer, Alt+Tab, columnas y pilas; los menús y el panel **brotan de la
+> barra** como una continuación de ella (al estilo de Caelestia), igual que Ajustes (desde la red), el Calendario (desde el reloj)
+> y la ayuda. Las ventanas son **fluidas**: se escurren hacia su ficha al apartarlas, se recogen en una gota que cae al estanque al
+> cerrarlas y se mueven como gelatina al arrastrarlas. El menú de **GRUB** deja elegir
+> escritorio, terminal o **a prueba de fallos**. Lo que pides a SOMA mientras trabaja va a una **cola** que puedes pausar; SOMA
+> **mira la pantalla** cuando le preguntas por lo que tienes delante y **revisa sus dibujos** con la visión del modelo antes de
+> dártelos. Las ventanas **se deslizan** en lugar de saltar; el dictado (mantener Alt) tiene un **orbe vivo**; el volumen y el
+> brillo, una tarjeta. **Fondo de pantalla** (seis dibujados por SOMA o tu imagen) y **tema claro u oscuro**. Noticias que buscan
+> primero en DuckDuckGo, enlazan sus fuentes y encuadran cada foto, y la Wikipedia de Kiwix copiada desde otro ordenador se
+> encuentra sola. Todo,
+> parche a parche, en [CHANGELOG.md](CHANGELOG.md); para trabajar en el proyecto con Claude, [CLAUDE.md](CLAUDE.md).
+
 <!-- SOMA_467_GITHUB -->
-> **🧮 Nuevo en esta publicación (parches 431 a 467).** La **Calculadora resuelve problemas** de matemáticas y física paso a paso,
+> **🧮 Publicación anterior (parches 431 a 467).** La **Calculadora resuelve problemas** de matemáticas y física paso a paso,
 > como un profesor: la IA plantea y dirige, pero **todas las cuentas las hace la calculadora exacta**, con las fórmulas en LaTeX,
 > gráficas y figuras, comprobación del resultado, **análisis dimensional** de las unidades y el documento en el Maquetador (PDF).
 > El **Procesador de textos** ya es una oficina completa (formato, párrafo, página, tablas, imágenes, corrector, vínculos, índice,
@@ -28,7 +43,7 @@ lo justo para trabajar (ver *Red: el núcleo no habla con Internet*).
 > [CLAUDE.md](CLAUDE.md).
 
 <!-- SOMA_430_GITHUB -->
-> **⛏️ Publicación anterior (parches 387 a 429): El Minero.** Arranca SOMA desde el pendrive en cualquier PC y rescata los
+> **⛏️ Antes (parches 387 a 429): El Minero.** Arranca SOMA desde el pendrive en cualquier PC y rescata los
 > archivos de sus discos internos: Windows (NTFS), Linux (ext2/3/4), FAT y exFAT. Explora y copia comprobando cada archivo,
 > recupera borrados, busca fotos y documentos por su firma, hace imágenes como ddrescue, restaura y clona, y puede escribir con
 > cuidado en otro disco interno con ext4 o NTFS (ver *El Minero*). Además: **pantalla de bloqueo con contraseña y llavero
@@ -109,10 +124,12 @@ Un pendrive preparado a mano con las dos particiones antiguas (`SOMA` y `SOMADAT
 1. En la BIOS/UEFI del PC: **desactiva Secure Boot** (SOMA no está firmado) y deja activado el arranque UEFI desde USB.
    En el ThinkPad T480s: `F1` al encender → *Security → Secure Boot → Disabled*.
 2. Enchufa el pendrive y abre el menú de arranque (`F12` en Lenovo; `F11`, `F8` o `Esc` en otras marcas) y elige el USB.
-3. En el menú de GRUB elige **SOMA** (o *resolución segura 1024x768* si la pantalla se queda en negro).
+3. En el menú de GRUB elige **SOMA - Escritorio** (lo de siempre), **SOMA - Terminal (modo texto)** (la terminal de SOMA, sin
+   escritorio; `vsoma` lo abre) o **SOMA - Modo a prueba de fallos** (lo mínimo, con tus archivos, si algo no arranca). El resto
+   (otro PC, desde RAM, *resolución segura 1024x768* si la pantalla se queda en negro...) está en **Más opciones**.  <!-- SOMA_492_ARRANQUE -->
 4. En el primer arranque SOMA prepara `DATOS` y, si grabaste la imagen del repositorio en un pendrive de más de 8 GB, agranda
    `MODELOS` y `USUARIO` hasta el final mientras están vacías (`soma.agrandar=off` lo evita). Desde ahí lo que guardes se conserva.
-5. ¿Tu teclado no es español? Elige **SOMA - otro PC con teclado inglés (US)** en el menú de GRUB.
+5. ¿Tu teclado no es español? Elige **Más opciones → SOMA - PC genérico con teclado inglés (US)** en el menú de GRUB.
 
 **Si algo falla:** prueba otro puerto USB, comprueba que Secure Boot está desactivado y que el PC arranca en modo UEFI
 (no «Legacy/CSM»).
@@ -167,40 +184,98 @@ y `ejecutar.py`): no crea archivos ni toca la tabla FAT, así que la partición 
 
 ---
 
-## 🌌 Entorno de Escritorio Gráfico (Her-Aura Desktop)
+## 🌌 Entorno de Escritorio Gráfico
 
 SOMA incorpora un servidor visual con doble búfer, recorte por tijera (clipping), optimización por rectángulos de daño y mezcla alfa con soporte para resoluciones HD (1280×720) y Full HD (1920×1080) a 32 bpp TrueColor.
 
     +------------------------------------------------------------------------+
-    |                        SOMA HER-AURA DESKTOP                           |
-    |                                                                        |
-    |        [Browser]          [Notepad]          [Files]         [Paint]   |
-    |             \                 |                 |            /         |
-    |              v                 v                 v          v          |
-    |        +------------------------------------------------------+        |
-    |        |        ANILLO ORBITAL DE ACRECIÓN Y HORIZONTE        |        |
-    |        |            * Vórtice Central Cósmico (30 FPS)        |        |
-    |        |      (Entrada Reactiva en Vivo / Voz y dictado)      |        |
-    |        +------------------------------------------------------+        |
-    |              ^                 ^                 ^          ^          |
-    |             /                 |                 |           \          |
-    |        [Terminal]         [MemView]         [Layout]     [Agentes]     |
-    |                                                                        |
-    |  soma> analiza el estado del sistema y genera un informe_              |
-    +------------------------------------------------------------------------+
+    | [(o) SOMA libre] [Textos] [Navegador] [+2]            red 21:37  ?  (I) |
+    +------------------+-----------------------------------------------------+
+    |  (o) SOMA      x |                                                     |
+    |  [Escribe o      |      tus ventanas, apartadas a la derecha           |
+    |   preguntale]    |      mientras el panel esta abierto                 |
+    |  la respuesta,   |      (vuelven a su sitio al cerrarlo)               |
+    |  Copiar Guardar  |                                                     |
+    +------------------+-----------------------------------------------------+
 
-- Escritorio Interactivo: Vórtice procedural de partículas a 30 FPS con renderizado de acreción y pulsos luminosos reactivos al razonamiento del LLM.
-- Iconos del escritorio en cinco tamaños (del 60 al 150 %): Ctrl + rueda sobre el escritorio, Ajustes > Pantalla y ratón o `escritorio iconos grandes`.  <!-- SOMA_448_ICONOS_TAMANO -->
+- Escritorio con una barra arriba (o abajo) y SOMA en un panel lateral (ver **El escritorio de SOMA**, más abajo). Desde el
+  parche 489 el vórtice de partículas, el orbe de fondo y los iconos en órbita ya no existen.  <!-- SOMA_489_HZ_UNICO -->
 - El borde de la ventana brilla con un destello que gira mientras su programa trabaja (cargando una web, ejecutando una orden, esperando a la IA, tocando una partitura…); `escritorio borde off` lo quita.  <!-- SOMA_452_BORDE_VIVO -->
-- Dock Orbital Dinámico: Los iconos orbitan alrededor del vórtice central y pueden ser absorbidos hacia el horizonte de sucesos mediante física en coma fija (16.8).
 - Gestor Multiventana Flotante: Mueve, redimensiona interactivamente por los bordes (drag & resize), apila en profundidad Z y conmuta entre ventanas abiertas.
 - Motor Tipográfico e Iconográfico Vectorial: Renderizado de curvas de Bézier y máscaras antialiasing de 8 sub-muestras por píxel (formato TrueType TTF sin librerías externas), junto a una colección de iconos vectoriales procedurales.
-- Respuestas del orbe como un teleprompter: zona fija bajo el orbe con letra fija (Ajustes → LCM), que sube sola mientras
-  se escribe y se recorre moviendo el ratón arriba y abajo o con la rueda; negrita, cursiva, subrayado, código, listas y
-  fórmulas (`$...$`). Entre el orbe y la respuesta, una barra de fases con iconos dice qué está haciendo SOMA.
+- Las respuestas de SOMA salen en su panel como un teleprompter: suben solas mientras se escriben y se recorren con la rueda, las
+  flechas o la barra; negrita, cursiva, subrayado, código, listas, fórmulas (`$...$`) y enlaces que se abren con un clic. Encima,
+  una barra de fases con iconos dice qué está haciendo SOMA.  <!-- SOMA_508_GITHUB -->
 - Fluidez: un programa en segundo plano ya no congela la pantalla (el reloj cede la CPU cada 10 ms también en x86_64), las
   ventanas se arrastran a unas 56 posiciones por segundo en QEMU y las gráficas se repintan solo cuando cambia la vista. La orden
   `rendimiento` mide los fotogramas por segundo, cuánto tarda cada uno (p50, p95, p99) y el retraso de una tecla o del ratón.  <!-- SOMA_430_GITHUB -->
+
+### 🌅 SOMA Horizonte  <!-- SOMA_471_HZ_BARRA -->
+
+**El escritorio de SOMA** (desde el parche 489 es el único: el escritorio clásico con el orbe de agujero negro se ha quitado),
+pensado para quien nunca ha usado un ordenador, para quien viene de Windows o Mac y para quien quiere ir rápido con el
+teclado. Una barra **arriba** (o abajo, en Ajustes > Pantalla o con `escritorio barra abajo`) y SOMA en un **panel a la
+izquierda** que abre la tecla Windows o su orbe en la barra: aparta un poco tus ventanas, responde ahí mismo (con Copiar y
+Guardar) y, al cerrarlo, todo vuelve a su sitio. El fondo queda en calma, sin orbe, y gasta menos. Informe de la serie:
+`docs/HORIZONTE_FINAL.md`; una sesión de uso comparada con Windows, macOS y GNOME: `docs/EXPERIENCIA_DE_USO.md`.  <!-- SOMA_489_HZ_UNICO -->
+Los documentos nuevos del Procesador de textos toman el nombre de su primera línea al guardarlos y nunca pisan a otro
+archivo; Archivos muestra cuántos elementos hay en cada carpeta y en qué unidad está cada cosa.  <!-- SOMA_483_HZ_DATOS -->
+Al encender no hay tarjetas de consejos que tapen nada: se abre el panel de SOMA y F1 tiene toda la ayuda.  <!-- SOMA_490_HZ_SIN_CONSEJOS -->
+El código del escritorio clásico se ha retirado por completo (parche 491): menos código y un fotograma algo más ligero.  <!-- SOMA_491_LIMPIEZA -->
+Al encender, el menú de GRUB deja elegir el escritorio, la terminal de SOMA o el modo a prueba de fallos.  <!-- SOMA_492_ARRANQUE -->
+Las noticias se buscan primero en DuckDuckGo, el maquetador investiga antes de redactar y las fuentes salen enlazadas (un clic en el panel de SOMA las abre).  <!-- SOMA_493_NOTICIAS -->
+La Wikipedia de Kiwix copiada desde otro ordenador (también las ZIM recientes y las partidas) se encuentra sola en el pendrive.  <!-- SOMA_494_WIKI_PENDRIVE -->
+En el panel de SOMA se ve todo lo que escribes (hasta 255 caracteres) y la conversación se desplaza con la rueda, las flechas o la barra.  <!-- SOMA_495_PANEL_TEXTO -->
+Lo que pides a SOMA mientras trabaja va a una cola (como la de impresión); puedes pausar lo de ahora para hacer antes otra cosa.  <!-- SOMA_496_COLA -->
+Pregúntale a SOMA por lo que tienes delante («explícame este error», «¿cómo hago esto?»): mira la pantalla con el modelo de visión y te contesta.  <!-- SOMA_497_PANTALLA -->
+Las ventanas se deslizan al abrir el panel, maximizar o ponerlas en columna, en lugar de saltar.  <!-- SOMA_498_MOVIMIENTO -->
+Los dibujos de la IA se revisan con la visión del modelo y se corrigen antes de pintarlos.  <!-- SOMA_499_PAINT_REVISA -->
+Al dictar (mantener Alt) un orbe vivo indica que SOMA escucha; el volumen y el brillo del teclado salen en una tarjeta con barra.  <!-- SOMA_500_VOZ_OSD -->
+Fondo de pantalla: seis dibujados por SOMA o tu propia imagen (clic derecho en el escritorio vacío).  <!-- SOMA_501_FONDO -->
+Tema claro para el día u oscuro para la noche (panel de SOMA > «Fondo de pantalla y tema»).  <!-- SOMA_502_TEMA -->
+Los menús de la barra y el panel de SOMA brotan de ella como una continuación (al estilo de Caelestia).  <!-- SOMA_503_CAJONES -->
+Con el tema claro las ventanas se ven claras de arriba abajo, y la tarjeta de Apariencia cambia el escritorio al momento.  <!-- SOMA_504_APARIENCIA -->
+Las ventanas se escurren hacia su ficha al apartarlas, caen como una gota al cerrarlas y se mueven como gelatina al arrastrarlas (`escritorio gelatina off` para arrastrarlas rígidas).  <!-- SOMA_505_GENIO -->
+Noticias encuadra cada foto en su hueco y pone la primera noticia en grande.  <!-- SOMA_506_NOTICIAS -->
+El icono de red abre Ajustes por Redes como un cajón pegado a la barra; el reloj, el Calendario; la «?», la ayuda.  <!-- SOMA_507_CAJONES -->
+
+    +------------------------------------------------------------------------------------------+
+    | [(o) SOMA  libre] [Textos] [Wikipedia] [Correo] [+2]                      red  21:37  ?  ⏻ |
+    +------------------------------------------------------------------------------------------+
+    |  ventanas, siempre por debajo de la barra (o por encima, con la barra abajo)             |
+    +------------------------------------------------------------------------------------------+
+
+- **La barra**, arriba (o abajo) y siempre en el mismo orden: el orbe de SOMA con lo que está haciendo (abre el panel de SOMA,
+  como la tecla Windows), una ficha por cada ventana abierta (la de delante resaltada, las apartadas con el borde discontinuo; un
+  clic la trae), «+N» con la lista de todo lo abierto cuando no caben, la red (abre Ajustes), la hora (abre el Calendario), la
+  ayuda (F1) y apagar (Apagar, Reiniciar y Bloquear, con confirmación).  <!-- SOMA_489_HZ_UNICO -->
+- **El panel de SOMA** (tecla Windows, el orbe de la barra o empezar a escribir con el escritorio vacío): escribe lo que quieras
+  hacer («calcu», «word», «quiero escribir una partitura»...) y sale la aplicación, sin IA y siempre igual; si es una pregunta,
+  Intro se la hace a SOMA y la respuesta llega en el panel; con `>` delante va al Terminal. Sin escribir, ocho categorías,
+  todas las aplicaciones y un recorrido de cinco tarjetas para la primera vez. `escritorio buscar TEXTO` enseña lo que propondría.  <!-- SOMA_472_HZ_CAMPO -->
+- Las ventanas viven fuera de la barra: al abrirlas, moverlas, cambiar su tamaño, traerlas o cambiar la resolución.
+- Cada ventana lleva **– □ ×** (apartar, maximizar, cerrar); apartar y maximizar se pueden **deshacer** durante 8 s; cerrar con
+  cambios sin guardar pide una segunda ×; clic derecho en una ficha de la barra para más opciones.  <!-- SOMA_473_HZ_VENTANAS -->
+- **Todo lo abierto** (clic en el hueco de la barra o clic derecho en ella): todas las ventanas, a la vista y apartadas, con su
+  estado (sin guardar, trabajando, vídeo en pausa); escribe para filtrar, × para cerrar; y SOMA con «Parar» si está trabajando.  <!-- SOMA_474_HZ_ABIERTO -->
+- **Alt+Tab** cambia de ventana (mantén Alt, pulsa Tab, suelta). Con un juego o una sesión SSH delante, la tecla Windows abre
+  una tarjeta para volver, ir al inicio o apagar. **F1** o la «?» de la barra: la ayuda de Horizonte en una pantalla.  <!-- SOMA_475_HZ_TECLAS -->
+- **Columnas**: arrastra el título de una ventana al borde izquierdo o derecho y suéltala; dos ventanas lado a lado, con el
+  separador ajustable. `escritorio columna izquierda|derecha|soltar`.  <!-- SOMA_476_HZ_COLUMNAS -->
+- **Pilas**: suelta una ventana en una columna ocupada y quedan juntas con pestañas en el título; una ficha por pila en la barra.  <!-- SOMA_477_HZ_PILAS -->
+- **SOMA en la barra**: libre, te escucha, pensando, respondiendo, respuesta lista... sin interrumpirte; clic derecho para pararla.  <!-- SOMA_478_HZ_SOMA -->
+- `escritorio ventanas` lista las ventanas con su número fijo; `escritorio prueba todas` abre, aparta, trae y cierra cada aplicación.
+- **La cola de SOMA**: lo que pides mientras trabaja se apunta (franja encima de la conversación, `agentes cola`); con
+  «Pausar lo de ahora y hacer esto ya», lo de ahora se para en su próximo punto seguro y después se reanuda con lo hecho. Los
+  dibujos siguen en Paint en paralelo.  <!-- SOMA_496_COLA -->
+- **SOMA mira la pantalla** cuando la pregunta es sobre lo que tienes delante («¿qué pone en este error?», «¿cómo hago esto?»):
+  envía al modelo con visión lo que había al abrir el panel (sin el panel); la copia queda en `/tmp/pantalla_soma.jpg`.  <!-- SOMA_497_PANTALLA -->
+- **Movimiento**: el panel entra y sale a la vez que las ventanas se apartan y vuelven; maximizar, columnas y deshacer deslizan
+  la ventana (`escritorio movimiento off` para quitarlo).  <!-- SOMA_498_MOVIMIENTO -->
+- **Apariencia** (panel de SOMA > «Fondo de pantalla y tema», o clic derecho en el escritorio vacío): seis fondos dibujados por
+  SOMA a tu resolución o tu propia imagen (`escritorio fondo …`), y **tema claro** para el día u **oscuro** para la noche
+  (`escritorio tema claro|oscuro`). El tema claro cambia la interfaz; las imágenes y el contenido de documentos, PDF, web o
+  vídeo se quedan como son.  <!-- SOMA_501_FONDO --> <!-- SOMA_502_TEMA -->
 
 ---
 

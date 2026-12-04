@@ -167,7 +167,7 @@ void agentes_gui_render(uint32_t x, uint32_t y, uint32_t w, uint32_t h, int focu
                 char s2[220]; s_cpy(s2, st, sizeof s2); s_cat(s2, " en ", sizeof s2); s_cat(s2, d, sizeof s2);
                 if (m->respuesta[0]) { s_cat(s2, "  \302\267  ", sizeof s2); s_cat(s2, m->respuesta, sizeof s2); }
                 lineas(L.x + 30, ay + 66, 20, s2, 12, 0, sc, L.w - 60, 2);
-            } else lineas(L.x + 30, ay + 42, 20, "Todav\303\255a no has pedido nada. Escr\303\255bele al orbe o pulsa Probar en un especialista.", 13, 0, C_DIM, L.w - 60, 2);
+            } else lineas(L.x + 30, ay + 42, 20, "Todav\303\255a no has pedido nada. P\303\255deselo a SOMA (tecla Windows) o pulsa Probar en un especialista.", 13, 0, C_DIM, L.w - 60, 2);
         }
     }
     /* ---- especialistas ---- */
@@ -249,7 +249,7 @@ int agentes_gui_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w
     if (e >= 0) {
         if (busy) { s_cpy(g_msg, "Ya hay una misi\303\263n en marcha: espera a que acabe o det\303\251nla.", sizeof g_msg); g_msg_col = C_AMBAR; return 1; }
         int rr = gui_agent_submit_chat(agr_ejemplo(e));          /* va al orbe como cualquier peticion */
-        if (rr == 0) { s_cpy(g_msg, "Enviado: \"", sizeof g_msg); s_cat(g_msg, agr_ejemplo(e), sizeof g_msg); s_cat(g_msg, "\" (la respuesta sale en el orbe)", sizeof g_msg); g_msg_col = C_VERDE; }
+        if (rr == 0) { s_cpy(g_msg, "Enviado: \"", sizeof g_msg); s_cat(g_msg, agr_ejemplo(e), sizeof g_msg); s_cat(g_msg, "\" (la respuesta sale en el panel de SOMA)", sizeof g_msg); g_msg_col = C_VERDE; }
         else { s_cpy(g_msg, "No se pudo enviar ahora.", sizeof g_msg); g_msg_col = C_ROJO; }
         return 1;
     }

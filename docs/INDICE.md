@@ -3,10 +3,51 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-281 documentos.
+322 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 508 | [Listo para publicar en GitHub (parches 468 a 507)](PARCHE_508_GITHUB.md) |
+| 507 | [Cajones de la barra: red, reloj y ayuda](PARCHE_507_CAJONES_BARRA.md) |
+| 506 | [Noticias: fotos siempre encuadradas](PARCHE_506_NOTICIAS.md) |
+| 505 | [Ventanas fluidas: apartar como un genio, cerrar en una gota, arrastre de gelatina; desplazamiento del Procesador](PARCHE_505_GENIO.md) |
+| 504 | [Tema claro en las ventanas, Apariencia al momento y las pruebas del orbe](PARCHE_504_APARIENCIA.md) |
+| 503 | [Menús que brotan de la barra (al estilo de Caelestia)](PARCHE_503_CAJONES.md) |
+| 502 | [Tema claro (de día) y tema oscuro (de noche)](PARCHE_502_TEMA.md) |
+| 501 | [Fondo de pantalla](PARCHE_501_FONDO.md) |
+| 500 | [Dictado con orbe vivo y tarjetas de volumen y brillo](PARCHE_500_VOZ_OSD.md) |
+| 499 | [SOMA revisa sus dibujos con la visión antes de dártelos](PARCHE_499_PAINT_REVISA.md) |
+| 498 | [Las ventanas se deslizan (y el destello ya no se queda atrás)](PARCHE_498_MOVIMIENTO.md) |
+| 497 | [SOMA mira la pantalla cuando se lo pides](PARCHE_497_PANTALLA.md) |
+| 496 | [Cola de peticiones a SOMA, con pausa](PARCHE_496_COLA.md) |
+| 495 | [Se ve todo lo que escribes a SOMA y la conversación se desplaza](PARCHE_495_PANEL_TEXTO.md) |
+| 494 | [La Wikipedia copiada al pendrive ya se encuentra](PARCHE_494_WIKI_PENDRIVE.md) |
+| 493 | [Noticias: DuckDuckGo primero, el maquetador investiga y las fuentes enlazadas](PARCHE_493_NOTICIAS.md) |
+| 492 | [Elegir al arrancar: escritorio, terminal o a prueba de fallos](PARCHE_492_ARRANQUE.md) |
+| 491 | [Fuera el código heredado del escritorio clásico](PARCHE_491_LIMPIEZA.md) |
+| 490 | [Sin la tarjeta de consejos al iniciar](PARCHE_490_HZ_SIN_CONSEJOS.md) |
+| 489 | [Un único escritorio, con la barra arriba](PARCHE_489_HZ_UNICO.md) |
+| 488 | [La barra dice también cuándo piensa la IA de una aplicación](PARCHE_488_HZ_IA_APPS.md) |
+| 487 | [Primeros pasos y consejos en lenguaje de todos](PARCHE_487_HZ_PRIMEROS.md) |
+| 486 | [Navegar sin sustos](PARCHE_486_HZ_WEB.md) |
+| 485 | [El buscador entiende frases](PARCHE_485_HZ_FRASES.md) |
+| 484 | [El panel de SOMA](PARCHE_484_HZ_PANEL.md) |
+| 483 | [Tus archivos, a salvo y con su nombre](PARCHE_483_HZ_DATOS.md) |
+| 482 | [Horizonte (H10c): activación](PARCHE_482_HZ_ACTIVA.md) |
+| 481 | [Horizonte: corrección de una prueba del anfitrión (necesario)](PARCHE_481_HZ_CORRIGE.md) |
+| 480 | [Horizonte: pulido visual (iconos en vez de texto) y la barra más ligera](PARCHE_480_HZ_PULIDO.md) |
+| 479 | [Horizonte (H10a/H10b): validación de la serie y correcciones](PARCHE_479_HZ_VALIDA.md) |
+| 478 | [Horizonte (H09): SOMA visible y discreta](PARCHE_478_HZ_SOMA.md) |
+| 477 | [Horizonte (H08b): pilas con pestañas](PARCHE_477_HZ_PILAS.md) |
+| 476 | [Horizonte (H08a): columnas](PARCHE_476_HZ_COLUMNAS.md) |
+| 475 | [Horizonte (H07): tecla SOMA, tarjeta de rescate, Alt+Tab y la ayuda](PARCHE_475_HZ_TECLAS.md) |
+| 474 | [Horizonte (H06): Todo lo abierto](PARCHE_474_HZ_ABIERTO.md) |
+| 473 | [Horizonte (H05): botones de ventana, Deshacer y clic derecho](PARCHE_473_HZ_VENTANAS.md) |
+| 472 | [Horizonte (H04): el campo «¿Qué quieres hacer?» e Inicio](PARCHE_472_HZ_CAMPO.md) |
+| 471 | [Horizonte (H03): la barra](PARCHE_471_HZ_BARRA.md) |
+| 470 | [Horizonte (H02): cada ventana con su número fijo](PARCHE_470_HZ_IDENT.md) |
+| 469 | [Horizonte (H01): el orbe mínimo](PARCHE_469_HZ_ORBE.md) |
+| 468 | [Horizonte (H00): red de seguridad y línea base del escritorio](PARCHE_468_HZ_RED.md) |
 | 467 | [Listo para publicar en GitHub (parches 431 a 466)](PARCHE_467_GITHUB.md) |
 | 466 | [análisis dimensional en los problemas](PARCHE_466_UNIDADES.md) |
 | 465 | [problemas con gráficas y figuras, y al Maquetador](PARCHE_465_PROBLEMAS_MAQUETA.md) |

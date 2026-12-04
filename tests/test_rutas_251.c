@@ -23,6 +23,7 @@ int main(void)
     CK(ar_wants_save("haz una lista de la compra en compra.txt", p, sizeof p) && !strcmp(p, "/workspace/compra.txt"), "nombre relativo");
     CK(!ar_wants_save("resume https://example.com/a.html por favor", p, sizeof p), "un enlace no es un archivo");
     CK(ar_wants_save("escribe la redacción en un archivo", p, sizeof p), "en un archivo");
+    CK(!ar_wants_save("haz esto (sin prisa) y luego) aquello", p, sizeof p), "un parentesis de cierre no cuelga la busqueda");   /* SOMA_496_COLA */
     /* mayordomo */
     CK(!ar_mayordomo("crea un programa que cuente hasta diez"), "programa no va al mayordomo");
     CK(!ar_mayordomo("dime un resumen del programa Erasmus"), "programa Erasmus no va al mayordomo");

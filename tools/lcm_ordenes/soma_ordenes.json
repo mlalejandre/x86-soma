@@ -1292,7 +1292,7 @@
    "nombre": "orbe",
    "funcion": "cmd_orbe",
    "flags": "CMD_F_SAFE",
-   "ayuda": "Orbe del escritorio: coste de cada parte del fotograma y fps | orbe prueba (identico con 1 y con todos los nucleos)",
+   "ayuda": "Coste de cada parte del fotograma del escritorio y fps | orbe /archivo.md lo muestra en el panel de SOMA",
    "uso": ""
   },
   {

@@ -15,6 +15,10 @@ struct zim {
     uint64_t pos_url, pos_titulo, pos_cluster, pos_mime, pos_check;
     char mime[32][48]; int nmime;
     int nuevo;                                     /* espacio de nombres nuevo (C/...) */
+    /* SOMA_494_WIKI_PENDRIVE: las ZIM 6.3 (libzim 9, las de Kiwix desde 2024) ya no traen la lista por titulo en la cabecera
+     * (titlePtrPos = 0xFFFF...): esta en la entrada X/listing/titleOrdered/v0, comprimida. sin_titulos = 1 si falta en la cabecera;
+     * quien abre la carga (zim_listado_titulos) y la da en tit/ntit (tit = 0: la de la cabecera). */
+    int sin_titulos; const uint32_t *tit; uint32_t ntit;
 };
 struct zim_ent {
     uint16_t mime; char ns; int redir;
@@ -24,6 +28,10 @@ struct zim_ent {
 enum { ZIM_OK = 0, ZIM_E_LEER = -1, ZIM_E_FORMATO = -2, ZIM_E_NO = -3 };
 
 int  zim_abre(struct zim *z, zim_lee_fn lee, void *ctx, uint64_t tam);
+/* SOMA_494_WIKI_PENDRIVE: la lista por titulo leida de X/listing/titleOrdered/v0 (datos = su blob ya descomprimido, n bytes): la
+ * comprueba (multiplo de 4, cada indice < entradas) y la usa (los datos tienen que seguir vivos mientras la ZIM este abierta). */
+int  zim_pon_titulos(struct zim *z, const uint8_t *datos, uint32_t n);
+uint32_t zim_ntitulos(const struct zim *z);                 /* cuantas entradas tiene la lista por titulo */
 int  zim_entrada(const struct zim *z, uint32_t idx, struct zim_ent *e);              /* por orden de URL */
 int  zim_entrada_titulo(const struct zim *z, uint32_t pos, struct zim_ent *e, uint32_t *idx);   /* la pos-esima por titulo */
 int  zim_busca_ruta(const struct zim *z, char ns, const char *ruta, uint32_t *idx);   /* entrada exacta (ZIM_E_NO si no esta) */

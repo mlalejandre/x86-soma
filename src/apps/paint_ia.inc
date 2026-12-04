@@ -18,6 +18,7 @@ static char *volatile ia_svg; static volatile uint32_t ia_svg_n;
 static char *ia_dib, *ia_pre; static uint32_t ia_dib_n;
 static uint32_t *ia_base; static int ia_bw, ia_bh;
 static uint32_t ia_fin[256]; static int ia_n, ia_pasos, ia_paso; static uint64_t ia_t_sig, ia_t0;
+static volatile int ia_revisa_ronda;              /* SOMA_499_PAINT_REVISA: 0 = no se esta revisando; 1..IA_RONDAS = ronda */
 
 static const char SYS_SVG[] =
     "Eres un ilustrador. Dibuja lo que te pidan como UNA imagen SVG bonita y reconocible.\n"
@@ -29,7 +30,74 @@ static const char SYS_SVG[] =
     "- Nada de <text>, <image>, filtros, mascaras, clipPath, patrones ni animaciones.\n"
     "- Responde SOLO con el SVG, sin explicaciones y sin ```.";
 
+/* ---------------------------------------------------------------- SOMA_499_PAINT_REVISA: revisar el dibujo con la vision del modelo
+ * Como el Programador (comprobacion visual) y el Maquetador (director de arte): antes de pintarlo, el dibujo se rasteriza a 640x480 y
+ * se le ensena al modelo con vision con lo que se pidio. Si dice CORREGIR, el ilustrador recibe su SVG y la lista de cambios y lo
+ * rehace (hasta IA_RONDAS veces); si el arreglado no vale (no se dibuja o sale vacio), se queda el anterior. Si el modelo no ve
+ * imagenes, se pinta sin revisar. /etc/paint_ia.conf con "revisar=0" lo apaga. Lo ultimo que dijo el revisor: /tmp/paint_revision.txt */
+#define IA_RONDAS 2
+static const char SYS_REV[] =
+    "Eres un revisor de ilustraciones exigente pero justo. Te paso la imagen que ha dibujado un ilustrador y lo que le pidieron.\n"
+    "Mira la imagen de verdad y decide si se reconoce lo pedido y si esta bien compuesta (proporciones, objetos completos, nada\n"
+    "tapado o cortado sin querer, colores que se distinguen, fondo coherente).\n"
+    "Responde SOLO con una de estas dos formas:\n"
+    "VEREDICTO: BIEN\n"
+    "o bien\n"
+    "VEREDICTO: CORREGIR\n- cambio concreto 1\n- cambio concreto 2 (como mucho 5, cada uno accionable sobre el SVG: que objeto, que hacer)";
+static int ia_revisar_on(void)
+{
+    char b[64]; int n = vfs_read("/etc/paint_ia.conf", b, sizeof b - 1);
+    if (n > 0) { b[n] = 0; for (int i = 0; i + 8 < n; i++) if (b[i] == 'r' && b[i + 1] == 'e' && b[i + 2] == 'v' && b[i + 7] == '=' && b[i + 8] == '0') return 0; }
+    return !llm_vision_unsupported();
+}
+/* 1 = BIEN (o no se puede revisar), 0 = CORREGIR con la lista en cambios */
+static int ia_revisa(const char *pedido, const char *svg, uint32_t n, int ronda, char *cambios, uint32_t ccap)
+{
+    cambios[0] = 0;
+    struct wimg im; memset(&im, 0, sizeof im);
+    if (wi_decode_svg((const uint8_t *)svg, n, &im, 640, 480, 0) != 0 || !im.px) { wi_free(&im); return 1; }
+    int w = im.w, h = im.h;
+    for (int i = 0; i < w * h; i++) {                              /* sobre blanco, como en el lienzo */
+        uint32_t p = im.px[i], a = p >> 24;
+        if (a == 255) continue;
+        uint32_t r = ((p >> 16) & 255) * a / 255 + 255 - a, g = ((p >> 8) & 255) * a / 255 + 255 - a, b = (p & 255) * a / 255 + 255 - a;
+        im.px[i] = 0xFF000000u | (r << 16) | (g << 8) | b;
+    }
+    size_t cap = (size_t)w * h * 3u / 4u + 65536u;
+    uint8_t *j = (uint8_t *)kmalloc(cap);
+    size_t jn = j ? jpeg_encode_rgb(im.px, w, h, w, 88, j, cap) : 0;
+    wi_free(&im);
+    if (!jn) { if (j) kfree(j); return 1; }
+    char pr[700]; pr[0] = 0;
+    s_cat(pr, "LE PIDIERON: ", sizeof pr); s_cat(pr, pedido, sizeof pr);
+    s_cat(pr, "\nRevision ", sizeof pr); { char d[4] = { (char)('0' + ronda), 0 }; s_cat(pr, d, sizeof pr); }
+    s_cat(pr, " de ", sizeof pr); { char d[4] = { (char)('0' + IA_RONDAS), 0 }; s_cat(pr, d, sizeof pr); }
+    s_cat(pr, ". La imagen es el dibujo tal y como quedaria en el lienzo (640x480).", sizeof pr);
+    struct llm_img li = { j, (uint32_t)jn, "image/jpeg" };
+    static char rep[4096];
+    llm_trace_tag("paint_revisa");
+    int r = llm_chat_ex(SYS_REV, pr, &li, 1, 700, rep, sizeof rep, 180000u);
+    kfree(j);
+    if (r != 1) return 1;                                          /* sin vision o sin respuesta: se pinta tal cual */
+    { uint32_t rl = 0; while (rep[rl]) rl++; (void)vfs_write("/tmp/paint_revision.txt", rep, rl); }
+    const char *c = 0;
+    for (const char *p = rep; *p; p++) if ((p[0] | 32) == 'c' && (p[1] | 32) == 'o' && (p[2] | 32) == 'r' && (p[3] | 32) == 'r' && (p[4] | 32) == 'e' && (p[5] | 32) == 'g' && (p[6] | 32) == 'i' && (p[7] | 32) == 'r') { c = p + 8; break; }
+    if (!c) return 1;
+    while (*c == ':' || *c == ' ' || *c == '\n' || *c == '\r') c++;
+    s_cpy(cambios, *c ? c : "mejoralo: que se reconozca mejor lo pedido", (int)ccap);
+    return 0;
+}
+
 /* ---------------------------------------------------------------- el modelo (hilo paint_ia, o el del agente) */
+static int ia_valida(const char *svg, uint32_t n, char *err, int ecap)     /* SOMA_499: lo de siempre, aparte para reusarlo */
+{
+    struct wimg im; memset(&im, 0, sizeof im);
+    if (wi_decode_svg((const uint8_t *)svg, n, &im, 160, 120, 0) != 0 || !im.px) { s_cpy(err, "el SVG tiene errores y no se puede dibujar", ecap); wi_free(&im); return 0; }
+    uint32_t tot = (uint32_t)im.w * (uint32_t)im.h, c = ps_cubiertos(im.px, tot);
+    wi_free(&im);
+    if (c * 50u < tot) { s_cpy(err, "el dibujo sale vacio", ecap); return 0; }
+    return 1;
+}
 static int ia_genera(const char *pedido, char **svg_out, uint32_t *n_out, char *err, int ecap)
 {
     const uint32_t CAP = 96u * 1024u;
@@ -45,12 +113,31 @@ static int ia_genera(const char *pedido, char **svg_out, uint32_t *n_out, char *
         if (r != 1) { s_cpy(err, llm_last_error[0] ? llm_last_error : "el modelo no ha respondido", ecap); break; }
         uint32_t n = ps_extrae(rep, svg, CAP);
         if (!n) { s_cpy(err, "no ha devuelto un dibujo SVG", ecap); continue; }
-        struct wimg im; memset(&im, 0, sizeof im);
-        if (wi_decode_svg((const uint8_t *)svg, n, &im, 160, 120, 0) != 0 || !im.px) { s_cpy(err, "el SVG tiene errores y no se puede dibujar", ecap); wi_free(&im); continue; }
-        uint32_t tot = (uint32_t)im.w * (uint32_t)im.h, c = ps_cubiertos(im.px, tot);
-        wi_free(&im);
-        if (c * 50u < tot) { s_cpy(err, "el dibujo sale vacio", ecap); continue; }
+        if (!ia_valida(svg, n, err, ecap)) continue;
         *svg_out = svg; *n_out = n; svg = 0; ok = 1;
+    }
+    if (ok && ia_revisar_on()) {                                    /* SOMA_499_PAINT_REVISA */
+        static char cambios[1200];
+        uint32_t pcap = 2048u + *n_out;
+        char *pr2 = (char *)kmalloc(pcap), *nuevo = (char *)kmalloc(CAP);
+        for (int ronda = 1; ronda <= IA_RONDAS && pr2 && nuevo && rep; ronda++) {
+            ia_revisa_ronda = ronda;
+            if (ia_revisa(pedido, *svg_out, *n_out, ronda, cambios, sizeof cambios)) break;
+            pr2[0] = 0;
+            s_cat(pr2, "Dibuja: ", (int)pcap); s_cat(pr2, pedido, (int)pcap);
+            s_cat(pr2, "\n\nEste es tu SVG anterior:\n", (int)pcap); s_cat(pr2, *svg_out, (int)pcap);
+            s_cat(pr2, "\n\nUn revisor ha mirado la imagen y pide estos cambios:\n", (int)pcap); s_cat(pr2, cambios, (int)pcap);
+            s_cat(pr2, "\n\nDevuelve el SVG completo ya corregido (mismas reglas).", (int)pcap);
+            llm_trace_tag("paint_corrige");
+            if (llm_chat_ex(SYS_SVG, pr2, 0, 0, 6000, rep, CAP, 300000u) != 1) break;
+            uint32_t n2 = ps_extrae(rep, nuevo, CAP);
+            char e2[160];
+            if (!n2 || !ia_valida(nuevo, n2, e2, sizeof e2)) break;  /* el arreglo no vale: se queda el anterior */
+            char *t = *svg_out; *svg_out = nuevo; *n_out = n2; nuevo = t;
+        }
+        ia_revisa_ronda = 0;
+        if (pr2) kfree(pr2);
+        if (nuevo) kfree(nuevo);
     }
 fin:
     if (rep) kfree(rep);
@@ -188,7 +275,10 @@ static const char *ia_estado_txt(uint64_t now)
     static char b[200];
     int o = ia_ocupado_aqui(); if (!o) return 0;
     b[0] = 0;
-    if (o == 1) {
+    if (o == 1 && ia_revisa_ronda) {                                /* SOMA_499_PAINT_REVISA */
+        s_cat(b, "La IA revisa el dibujo con su vision (", sizeof b); s_num(b, sizeof b, ia_revisa_ronda); s_cat(b, " de ", sizeof b); s_num(b, sizeof b, IA_RONDAS); s_cat(b, ")", sizeof b);
+        uint32_t sg = (uint32_t)((now - ia_t0) / 1000); s_cat(b, "  (", sizeof b); s_num(b, sizeof b, (int)sg); s_cat(b, " s)", sizeof b);
+    } else if (o == 1) {
         s_cat(b, "La IA esta pensando el dibujo de ", sizeof b); s_cat(b, ia_tema, sizeof b);
         uint32_t sg = (uint32_t)((now - ia_t0) / 1000); s_cat(b, "  (", sizeof b); s_num(b, sizeof b, (int)sg); s_cat(b, " s)", sizeof b);
         int k = (int)((now / 400) % 4); for (int i = 0; i < k; i++) s_cat(b, ".", sizeof b);

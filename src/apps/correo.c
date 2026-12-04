@@ -1294,7 +1294,7 @@ static void pinta_vacia(int x, int y, int w, int h)
     icono(I_SOBRE, x + w / 2, y + h / 2 - 50, C_BDL, 48);
     const char *t = g_hay_cuenta ? "Elige un correo para leerlo" : "Correo de SOMA";
     tx(x + (w - tw(t, 16, WF_BOLD)) / 2, y + h / 2 - 10, 26, t, 16, C_TX2, WF_BOLD);
-    const char *s = g_hay_cuenta ? "o p\303\255deselo al orbe: \342\200\234escribe un correo a Ana dici\303\251ndole que llego tarde\342\200\235" : "A\303\261ade tu cuenta (Gmail, iCloud, Yahoo, GMX, Zoho o la tuya) para empezar";
+    const char *s = g_hay_cuenta ? "o p\303\255deselo a SOMA: \342\200\234escribe un correo a Ana dici\303\251ndole que llego tarde\342\200\235" : "A\303\261ade tu cuenta (Gmail, iCloud, Yahoo, GMX, Zoho o la tuya) para empezar";
     tx(x + (w - tw(s, 12, 0)) / 2, y + h / 2 + 18, 20, s, 12, C_MU, 0);
     if (!g_hay_cuenta) { int bw = ancho_boton(I_CUENTA, "A\303\261adir cuenta"); boton(x + (w - bw) / 2, y + h / 2 + 52, 38, I_CUENTA, "A\303\261adir cuenta", 1, C_ACC, A_CUENTA, 0, 0); }
 }

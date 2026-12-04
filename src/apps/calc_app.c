@@ -568,7 +568,7 @@ static void pinta_historial(int x, int y, int w, int h)
         static const char *const EJ[] = { "2^100        1/3 + 1/6        30!        sqrt(8)", "sin(pi/6)    ln(e^3)    log(1000)    15% * 80",
             "deriva(x^3*sin(x), x)        integra(x*e^x, x)", "resuelve(x^2 - 5x + 6 = 0, x)        limite(sin(x)/x, x, 0)",
             "det([[1, 2], [3, 4]])        edo(y'' + y = 0, y(0) = 1, y'(0) = 0)", "a := 3        f(x) := x^2 + 1        f(a)        ans * 2",
-            "El mismo motor que la hoja de c\xC3\xA1lculo (=MATE(\"...\")) y que el matem\xC3\xA1tico del orbe." };
+            "El mismo motor que la hoja de c\xC3\xA1lculo (=MATE(\"...\")) y que el matem\xC3\xA1tico de SOMA." };
         for (int i = 0; i < 7; i++) tx(x + 18, y + 46 + i * 24, 22, EJ[i], 13, i == 6 ? K_DIM : 0x00A5B4CBu, i == 6 ? 0 : WF_MONO);
         return;
     }

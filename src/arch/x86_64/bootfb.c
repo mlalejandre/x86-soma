@@ -114,16 +114,24 @@ void bootinfo_parse(uint32_t magic, uint32_t addr)
 int bootinfo_is_mb2(void) { return g_mb2; }
 int bootinfo_efi(void) { return g_efi; }
 uint64_t bootinfo_efi_systab(void) { return g_efi_systab; }
-/* SOMA_156_T480S: interruptores. "soma.X=off" apaga la pieza X; "soma.seguro" (entrada "modo seguro" del menu) apaga todo
+/* SOMA_156_T480S: interruptores. "soma.X=off" apaga la pieza X; "soma.seguro" (entrada "Modo a prueba de fallos" del menu, SOMA_492) apaga todo
  * lo que tenga interruptor. Cada driver nuevo del T480s debe preguntar aqui antes de tocar su hardware. */
+/* SOMA_492_ARRANQUE: "soma.X=on" la deja encendida aunque este "soma.seguro" (el modo a prueba de fallos del pendrive conserva el
+ * disco USB, soma.usbdisk=on, para que los archivos sigan a mano). */
 int bootinfo_disabled(const char *feature)
 {
-    if (bootinfo_has_option("soma.seguro")) return 1;
     char opt[48]; size_t n = 0;
     const char *pre = "soma.";
     while (*pre && n < sizeof opt - 1) opt[n++] = *pre++;
     while (feature && *feature && n < sizeof opt - 5) opt[n++] = *feature++;
-    const char *suf = "=off";
+    size_t base = n;
+    const char *suf = "=on";
+    while (*suf && n < sizeof opt - 1) opt[n++] = *suf++;
+    opt[n] = 0;
+    if (bootinfo_has_option(opt)) return 0;
+    if (bootinfo_has_option("soma.seguro")) return 1;
+    n = base;
+    suf = "=off";
     while (*suf && n < sizeof opt - 1) opt[n++] = *suf++;
     opt[n] = 0;
     return bootinfo_has_option(opt);

@@ -11,7 +11,6 @@ static void kfree(void *p) { free(p); }
 static uint64_t reloj;
 static uint64_t timer_get_uptime_ms(void) { return reloj; }
 static volatile int her_agent_busy;
-static uint32_t her_ans_len = 1, her_thk_len;
 static uint32_t her_col_cur = 0x007DD3FCu;
 static int her_sn(uint32_t a) { (void)a; return 0; }
 static int her_cs(uint32_t a) { (void)a; return 1024; }
@@ -46,6 +45,8 @@ static void chat_fase_orden(const char *l) { (void)l; }
 static void agentes_reg_fase(const char *q) { (void)q; }          /* SOMA_338_AGENTES: la aplicacion Agentes no esta en este banco */
 static void agentes_reg_orden(const char *l) { (void)l; }
 #include "gui_prompter.c"
+static void cola_punto_seguro(const char *linea) { (void)linea; }   /* SOMA_504_APARIENCIA: la cola (gui_agente.c) no esta en este banco */
+static void her_pr_raton(int32_t dy) { if (dy) pr_desplaza(-dy * 2); }   /* lo que hacia el arrastre del raton antes del 491 */
 
 static int fallos, n;
 #define CK(c, ...) do { ++n; if (!(c)) { ++fallos; printf("FALLO: " __VA_ARGS__); printf("\n"); } } while (0)
@@ -176,10 +177,9 @@ int main(void)
     { her_pr_turno(); her_pr_fin(""); CK(!strcmp(pr_src, "Mision ejecutada en hardware."), "respuesta vacia"); }
     /* dibujo completo: no se sale y devuelve 1 */
     { her_pr_turno(); static char t[3000]; t[0] = 0; for (int k = 0; k < 40; ++k) strcat(t, "Texto **largo** con $x^2$ y `codigo`. ");
-      her_pr_fin(t); dibujados = 0; int r = her_pr_dibuja(1280, 800, 400);
-      CK(r == 1 && dibujados > 0, "dibuja (%d, %d glifos)", r, dibujados);
-      CK(her_pr_dibuja(200, 200, 100) == 0, "pantalla diminuta: lo de antes");
-      uint32_t ha = her_ans_len; her_ans_len = 0; dibujados = 0; her_pr_dibuja(1280, 800, 400); CK(dibujados == 0, "texto deshecho: no se dibuja"); her_ans_len = ha; }
+      her_pr_fin(t); dibujados = 0;                                /* SOMA_489_HZ_UNICO: ya no se dibuja en el fondo; el panel usa pr_* */
+      pr_vista = 400; pr_prepara(980); for (int k = 0; k < 3000; ++k) pr_avanza(); pr_dibuja_texto(0, 0, 980, 400);
+      CK(dibujados > 0, "dibuja (%d glifos)", dibujados); }
     /* textos enormes y basura: no se pasa de los limites */
     { static char t[40000]; for (int k = 0; k < 39999; ++k) { t[k] = "ab *_`$\\{}^#-\n[]()<>**__$$x"[k % 27]; } t[39999] = 0;
       her_pr_turno(); her_pr_fin(t); pr_vista = 400; pr_prepara(700); for (int k = 0; k < 3000; ++k) pr_avanza(); pr_dibuja_texto(0, 0, 700, 400);

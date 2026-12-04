@@ -77,7 +77,7 @@ def main() -> int:
     td = tempfile.mkdtemp(prefix='soma152_')
     qmp_path = os.path.join(td, 'qmp.sock')
     disk = 'hdd.img' if Path('hdd.img').is_file() else None
-    cmd = ['qemu-system-x86_64', '-machine', 'pc', '-m', a.mem, '-no-reboot', '-cdrom', a.iso,
+    cmd = ['qemu-system-x86_64', '-machine', 'pc', '-m', a.mem, '-no-reboot', '-cdrom', a.iso, '-smbios', 'type=1,serial=soma-auto',
            '-netdev', 'user,id=net0', '-device', 'virtio-net-pci,netdev=net0',
            '-fw_cfg', f'name=opt/soma/openurl,string={a.url}',
            '-serial', 'stdio', '-display', 'none', '-qmp', f'unix:{qmp_path},server,nowait']

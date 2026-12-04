@@ -103,11 +103,13 @@ int docagent_should_handle(const char *m)
     if (!m) return 0;
     while (*m == ' ') m++;
     if (find_ci(m, "maquetador") == m) return 1;                       /* misiones que manda el Maquetador ("maquetador: ...") */
+    /* SOMA_493_NOTICIAS_DDG: "... y hazme un resumen utilizando el maquetador": si la persona nombra el maquetador, es para el */
+    if ((find_ci(m, "maquetador") || find_ci(m, "maquetado") || find_ci(m, "maquetalo") || find_ci(m, "maquetala")) && !has(m, "programa") && !has(m, "codigo")) return 1;
     static const char *const verb[] = { "redacta", "escribe", "prepara", "maqueta", "disena", "crea", "genera", "haz", "elabora", "hazme", "preparame", "redactame", "escribeme", 0 };
     /* SOMA_251_RUTAS: hace falta pedir FORMATO; "redacta un informe breve" ya no lanza todo el maquetador (PDF y revisiones) */
     static const char *const fmt[] = { "pdf", "maquet", "formato", "profesional", "presentacion", "diapositiva", "paper", "revista", "folleto",
                                        "curriculum", "newsletter", "carta formal", "imprimir", "latex", "html", 0 };
-    static const char *const doc[] = { "informe", "documento", "paper", "articulo", "revista", "email", "correo", "carta", "libro", "capitulo",
+    static const char *const doc[] = { "informe", "documento", "resumen", "dossier", "paper", "articulo", "revista", "email", "correo", "carta", "libro", "capitulo",
                                        "presentacion", "diapositivas", "curriculum", " cv", "memoria", "propuesta", "folleto", "newsletter", "manual", "dossier", 0 };
     static const char *const no[] = { ".soma", "programa", "aplicacion", "app ", "juego", "script", "codigo", "funcion", "busca en", 0 };
     for (int i = 0; no[i]; i++) if (has(m, no[i])) return 0;
@@ -117,6 +119,24 @@ int docagent_should_handle(const char *m)
     for (int i = 0; doc[i]; i++) if (has(m, doc[i])) d = 1;
     if (has(m, "documento ") && (has(m, "pdf") || has(m, "maquet"))) return 1;
     return v && d && f;
+}
+
+/* ================================================================ SOMA_493_NOTICIAS_DDG: investigar antes de redactar
+ * Si la peticion habla de noticias o de actualidad ("las noticias actuales sobre criptomonedas"), primero se buscan las noticias
+ * (DuckDuckGo y, si hace falta, Google Noticias: noticias_busca_espera); si pide buscar en Internet, se investiga (soma_investiga).
+ * Lo encontrado, con sus enlaces, va al modelo, que debe citarlo y enlazarlo. Sin nada encontrado no se inventa el documento. */
+int docagent_actualidad(const char *m)
+{
+    static const char *const k[] = { "noticia", "actualidad", "ultima hora", "actuales", "recientes", "de hoy", "esta semana", "este mes",
+                                     "ultimos dias", "titulares", "que ha pasado", "lo ultimo", 0 };
+    for (int i = 0; k[i]; i++) if (has(m, k[i])) return 1;
+    return 0;
+}
+int docagent_busca_web(const char *m)
+{
+    static const char *const k[] = { "busca ", "buscame", "investiga", "informate", "averigua", "en internet", "en la web", "documentate", 0 };
+    for (int i = 0; k[i]; i++) if (has(m, k[i])) return 1;
+    return 0;
 }
 
 /* ================================================================ indicaciones */
@@ -483,8 +503,10 @@ int docagent_export(const char *path, const char *fmt, const char *dst, char *ou
 }
 
 /* ---- escribir un documento */
+static int g_fuentes;                                                 /* SOMA_493: enlaces de lo encontrado en Internet */
 int docagent_run(const char *mission, char *out, uint32_t max, char *path_out, uint32_t path_max)
 {
+    g_fuentes = 0;
     uint32_t op = 0; if (max) out[0] = 0;
     if (path_out && path_max) path_out[0] = 0;
     int ki = kind_index(mission);
@@ -501,6 +523,36 @@ int docagent_run(const char *mission, char *out, uint32_t max, char *path_out, u
         put(prompt, PM, &p, "\n\nTIPO DE DOCUMENTO Y RECETA: "); put(prompt, PM, &p, KINDS[ki].recipe);
         if (hoy[0]) { put(prompt, PM, &p, "\n\nFECHA DE HOY: "); put(prompt, PM, &p, hoy); }
         extern int agent_in_delegation(void);
+        if (docagent_actualidad(mission) || docagent_busca_web(mission)) {   /* SOMA_493_NOTICIAS_DDG */
+            uint32_t bcap = PM > 24000u ? PM / 2u : 12000u;
+            char *bus = (char *)kmalloc(bcap);
+            if (bus) {
+                int hay;
+                bus[0] = 0;
+                if (docagent_actualidad(mission)) {
+                    extern int noticias_busca_espera(const char *peticion, int ver, char *out, uint32_t cap);
+                    prog("Buscando las noticias (DuckDuckGo y Google Noticias)...");
+                    hay = noticias_busca_espera(mission, 0, bus, bcap);
+                } else {
+                    extern int soma_investiga(const char *pregunta, int profundo, char *out, uint32_t cap);
+                    prog("Buscando en Internet...");
+                    hay = soma_investiga(mission, 1, bus, bcap);
+                }
+                if (!hay) {
+                    put(out, max, &op, "No he hecho el documento: no he encontrado ");
+                    put(out, max, &op, docagent_actualidad(mission) ? "noticias" : "informaci\303\263n");
+                    put(out, max, &op, " en Internet y no quiero invent\303\241rmelas.\n\n");
+                    put(out, max, &op, bus[0] ? bus : "Sin respuesta del buscador.");
+                    kfree(bus); goto fin0;
+                }
+                put(prompt, PM, &p, "\n\nLO QUE SE HA ENCONTRADO AHORA EN INTERNET (es la base del documento: usa solo estos datos para lo que sea "
+                                    "de actualidad, cita cada dato con su fuente y enlaza cada fuente con <a href=\"...\">; al final, una seccion "
+                                    "'Fuentes' con los enlaces):\n");
+                put(prompt, PM, &p, bus);
+                for (const char *c = bus; *c; c++) if (c[0] == ']' && c[1] == '(' && c[2] == 'h') g_fuentes++;
+                kfree(bus);
+            }
+        }
         { uint32_t bn = 0; char *bb = agent_in_delegation() ? vfs_read_alloc("/agent/blackboard.txt", &bn) : 0;   /* notas del buscador (solo si se lo delego) SOMA_251 */
           if (bb) { uint32_t nmax = PM > 8192u ? PM / 3u : 3000u; if (bn > nmax) bb[nmax] = 0;   /* SOMA_262_PUBLICAR: antes 3000 siempre */
                     put(prompt, PM, &p, "\n\nNOTAS DE INVESTIGACION (usalas si vienen al caso; no copies basura):\n"); put(prompt, PM, &p, bb); kfree(bb); } }
@@ -530,13 +582,15 @@ int docagent_run(const char *mission, char *out, uint32_t max, char *path_out, u
         int pages = 0; uint32_t bytes = 0;
         int pok = export_pdf(doc, n, pdf, err, sizeof err, &pages, &bytes);
         wr("/agent/doc_revision.txt", log, lp);
-        put(out, max, &op, "Documento listo: "); put(out, max, &op, title);
-        put(out, max, &op, "\n  Fuente: "); put(out, max, &op, path);
-        if (pok) { put(out, max, &op, "\n  PDF:    "); put(out, max, &op, pdf); put(out, max, &op, " ("); putn(out, max, &op, pages); put(out, max, &op, pages == 1 ? " pagina, " : " paginas, "); putn(out, max, &op, (int)(bytes / 1024)); put(out, max, &op, " KiB)"); }
-        else { put(out, max, &op, "\n  PDF: no se pudo crear ("); put(out, max, &op, err); put(out, max, &op, ")"); }
-        put(out, max, &op, "\n  Revision: "); put(out, max, &op, lp ? "ver /agent/doc_revision.txt" : "sin cambios");
-        put(out, max, &op, llm_vision_unsupported() ? " (el modelo no ve imagenes: revision por informe)" : "");
-        put(out, max, &op, "\n  Mas formatos: documento exportar "); put(out, max, &op, path); put(out, max, &op, " html|png");
+        /* SOMA_493: en lineas de Markdown (en el panel de SOMA salia todo seguido) */
+        put(out, max, &op, "Documento listo: **"); put(out, max, &op, title); put(out, max, &op, "**\n");
+        if (g_fuentes) { put(out, max, &op, "\nHecho con "); putn(out, max, &op, g_fuentes); put(out, max, &op, g_fuentes == 1 ? " fuente encontrada ahora en Internet (enlazada en el documento).\n" : " fuentes encontradas ahora en Internet (enlazadas en el documento).\n"); }
+        put(out, max, &op, "\n- Fuente: "); put(out, max, &op, path);
+        if (pok) { put(out, max, &op, "\n- PDF: "); put(out, max, &op, pdf); put(out, max, &op, " ("); putn(out, max, &op, pages); put(out, max, &op, pages == 1 ? " p\303\241gina, " : " p\303\241ginas, "); putn(out, max, &op, (int)(bytes / 1024)); put(out, max, &op, " KiB)"); }
+        else { put(out, max, &op, "\n- PDF: no se pudo crear ("); put(out, max, &op, err); put(out, max, &op, ")"); }
+        put(out, max, &op, "\n- Revisi\303\263n: "); put(out, max, &op, lp ? "ver /agent/doc_revision.txt" : "sin cambios");
+        put(out, max, &op, llm_vision_unsupported() ? " (el modelo no ve im\303\241genes: revisi\303\263n por informe)" : "");
+        put(out, max, &op, "\n- M\303\241s formatos: `documento exportar "); put(out, max, &op, path); put(out, max, &op, " html|png`");
         if (path_out) scpy(path_out, path, path_max);
         kfree(reply); kfree(doc); kfree(prompt);
         return 1;

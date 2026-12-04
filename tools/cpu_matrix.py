@@ -13,7 +13,7 @@ def run_cpu(qemu, iso, cpu, wait):
     port = free_port()
     with tempfile.TemporaryDirectory(prefix="soma_cpu_") as td:
         ser = os.path.join(td, "serial.txt")
-        cmd = [qemu, "-cpu", cpu, "-m", "512", "-cdrom", iso, "-display", "none", "-no-reboot", "-serial", "file:" + ser,
+        cmd = [qemu, "-cpu", cpu, "-m", "512", "-cdrom", iso, "-smbios", "type=1,serial=soma-auto", "-display", "none", "-no-reboot", "-serial", "file:" + ser,
                "-fw_cfg", "name=opt/soma/sin_asistente,string=1",   # SOMA_400_PRIMEROS_PASOS: sin el asistente del primer arranque
                "-netdev", f"user,id=n0,hostfwd=tcp:127.0.0.1:{port}-:80", "-device", "virtio-net-pci,netdev=n0"]
         p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

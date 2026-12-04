@@ -185,7 +185,6 @@ int gui_soma_win_open(const char *title, int w, int h)
     for (uint32_t k = 0; g_soma_req_open && g_gui_loop_on && k < 3000u; k++) thread_sleep(1);
     return gui_soma_win_is_active();
 }
-static int g_soma_win_tok;   /* PARCHE 091: un programa grafico lanzado por el agente tiene la pantalla hasta que cierra */
 void gui_soma_win_close(void)
 {
     if (!gui_on_gui_thread()) {                       /* PARCHE 098 */
@@ -200,12 +199,11 @@ static void gui_soma_win_close_impl(void)
     soma_app_active_flag = 0;
     int idx = her_find_window(APP_SOMA_APP);
     if (idx >= 0) {
-        her_close_target_window_vortex(idx);
+        her_close_window(idx);
     } else {
         int mi = her_find_minimized(APP_SOMA_APP);
         if (mi >= 0) her_kill_minimized(mi);
     }
-    if (g_soma_win_tok) { int t = g_soma_win_tok; g_soma_win_tok = 0; gui_leave(t); }
 }
 
 static void gui_soma_service(int32_t cmx, int32_t cmy)   /* llamado en cada vuelta del bucle del escritorio */
@@ -224,7 +222,7 @@ static void gui_soma_service(int32_t cmx, int32_t cmy)   /* llamado en cada vuel
             }
             if (!covered && settings_opacity() >= 100) her_render_app_body(APP_SOMA_APP, HER_CLI_X(sw->x), HER_CLI_Y(sw->y), HER_CLI_W(sw->w), HER_CLI_H(sw->h), si == her_num_windows - 1);
             else her_refresh_all();
-            if (her_cursor_should_show()) mouse_draw_cursor(cmx, cmy);
+            mouse_draw_cursor(cmx, cmy);
             fb_present();
         }
     }
@@ -579,8 +577,7 @@ static int gui_bg_mouse_poll(void)
 
 static void gui_bg_cursor(void)
 {
-    if (her_cursor_should_show()) mouse_draw_cursor(g_mouse_x_s, g_mouse_y_s);
-    else mouse_erase_cursor();
+    mouse_draw_cursor(g_mouse_x_s, g_mouse_y_s);
 }
 
 static void her_anim_worker(void *arg)
@@ -610,21 +607,7 @@ static void her_anim_worker(void *arg)
             int interacting = her_num_windows > 0 && now - last_input < 150u && (!multi || now - last < 66u);
             if (now - last >= interval && !interacting) {
                 last = now;
-                uint32_t w = fb_get_width(), h = fb_get_height();
-                her_angle = (her_angle + 3) & 255;
-                if (her_icons_visible) {
-                    if (her_icons_anim_phase < HER_ICON_ANIM_MAX) {
-                        her_icons_anim_phase += 36u;
-                        if (her_icons_anim_phase > HER_ICON_ANIM_MAX)
-                            her_icons_anim_phase = HER_ICON_ANIM_MAX;
-                    }
-                } else if (her_icons_anim_phase > 0u) {
-                    her_icons_anim_phase = (her_icons_anim_phase > 36u)
-                                         ? her_icons_anim_phase - 36u : 0u;
-                }
                 her_reveal_step();
-                her_parts_spawn(w / 2, h / 2, her_angle);
-                her_vortex_close_step();
                 her_refresh_all();
                 gui_bg_cursor();
                 fb_present();
@@ -661,17 +644,12 @@ static void her_anim_stop(void)
         thread_sleep(5);
 }
 
-/* Obsoleta: antes las herramientas paraban la animacion y congelaban la GUI */
-static void her_anim_halt(void)
-{
-}
-
 static void ensure_window_geom(void)
 {
     uint32_t cur_w = fb_get_width();
     uint32_t cur_h = fb_get_height();
     if (cur_w == 0 || cur_h == 0) return;
-    her_place_window_corner(cur_w, cur_h, 0);
+    her_win_esquina(cur_w, cur_h, 0);
     g_live_win_x = HER_CLI_X(her_win_x);
     g_live_win_y = HER_CLI_Y(her_win_y);
     g_live_win_w = HER_CLI_W(her_win_w);

@@ -275,7 +275,7 @@ static void do_generate(void)
     docagent_set_progress(prog_cb);
     int r = gui_agent_submit(mission);
     if (r == -1) { status("SOMA esta ocupado con otra mision: espera a que termine", 0); return; }
-    status("El maquetador redacta, maqueta y revisa el documento (progreso en el orbe)...", 1);
+    status("El maquetador redacta, maqueta y revisa el documento (progreso en el panel de SOMA)...", 1);
 }
 static void do_review(void)
 {
@@ -286,7 +286,7 @@ static void do_review(void)
     docagent_set_progress(prog_cb);
     int r = gui_agent_submit(mission);
     if (r == -1) { status("SOMA esta ocupado con otra mision: espera a que termine", 0); return; }
-    status("Revisando el documento con IA (progreso en el orbe)...", 1);
+    status("Revisando el documento con IA (progreso en el panel de SOMA)...", 1);
 }
 /* exportar en un hilo aparte: el motor pide turno de pantalla para cada pagina */
 static void export_main(void *a)
@@ -867,7 +867,7 @@ void layout_area(int x, int y, int w, int h)
 int layout_area_raton(int32_t mx, int32_t my, int x, int y, int w, int h, int wheel, int held, int clic)   /* 1 = repintar */
 {
     struct ll L; area_ll(&L, x, y, w, h);
-    int old = ly_scroll, ms = max_scroll(&L, content_height(&L));
+    int old = ly_scroll, od = ly_drag_sb, ms = max_scroll(&L, content_height(&L));
     int dentro = mx >= x && mx < x + w && my >= y && my < y + h;
     if (clic && dentro && mx >= L.sb_x) {                             /* el carril: el tirador salta alli; y se arrastra */
         int ty, th; sb_geom(&L, &ty, &th);
@@ -881,6 +881,9 @@ int layout_area_raton(int32_t mx, int32_t my, int x, int y, int w, int h, int wh
     }
     if (ly_scroll > ms) ly_scroll = ms;
     if (ly_scroll < 0) ly_scroll = 0;
+    if (ly_scroll != old || od != ly_drag_sb) ly_ver++;               /* SOMA_505_GENIO: sin esto, el escritorio volvia a poner la imagen
+                                                                         guardada de la ventana (la de antes de desplazar) en el siguiente
+                                                                         fotograma: la rueda parecia no hacer nada o daba saltos */
     return ly_scroll != old || ly_drag_sb || clic;
 }
 int layout_area_tecla(char c, int ctrl)                               /* moverse por el documento; 1 si la uso */

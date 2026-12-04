@@ -318,6 +318,31 @@ void fb_target_begin(uint32_t *buf, uint32_t w, uint32_t h)
     fb_backbuffer = buf; fb_cur_w = w; fb_cur_h = h;
     clip_x0 = 0; clip_y0 = 0; clip_x1 = (int32_t)w; clip_y1 = (int32_t)h;
 }
+/* SOMA_502_TEMA: tema claro. Con fb_tema_pon(1) los colores de las primitivas (rellenos, bordes, lineas, texto) se pasan a su
+ * version clara: se invierte la luminancia percibida conservando el tono (desplazando los tres canales a la vez), de modo que los fondos
+ * oscuros pasan a claros, el texto claro a oscuro y los acentos a su tono mas profundo. Las imagenes (fb_blit*) no se tocan, ni
+ * lo que se dibuja en un bufer propio (documentos, PDF, la pagina web aislada) ni las sombras oscuras muy translucidas. El
+ * escritorio decide cuando esta puesto (gui.c: el escritorio y las aplicaciones que lo admiten; nunca los avisos flotantes). */
+static int fb_tema;
+void fb_tema_pon(int claro) { fb_tema = claro ? 1 : 0; }
+int  fb_tema_puesto(void) { return fb_tema; }
+static uint32_t tema_c(uint32_t c, int alfa)
+{
+    if (!fb_tema || tg_on) return c;
+    uint32_t a = c & 0xFF000000u;
+    int32_t r = (int32_t)((c >> 16) & 255u), g = (int32_t)((c >> 8) & 255u), b = (int32_t)(c & 255u);
+    int32_t L = (r * 77 + g * 150 + b * 29) >> 8;                         /* luminancia percibida (un amarillo cuenta como claro) */
+    if (alfa && a && a <= 0x60000000u && L < 48) return c;               /* sombras oscuras muy translucidas: se quedan */
+    int32_t d = 16 + (255 - L) * 226 / 255 - L;
+    r += d; g += d; b += d;
+    if (r < 0) r = 0;
+    if (g < 0) g = 0;
+    if (b < 0) b = 0;
+    if (r > 255) r = 255;
+    if (g > 255) g = 255;
+    if (b > 255) b = 255;
+    return a | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+}
 void fb_target_end(void)
 {
     if (!tg_on) return;
@@ -850,10 +875,12 @@ void fb_present(void)
 #endif
     if (!fb_user_exclusive()) tr_present();          /* PARCHE 085: antes que las esquinas y los avisos (esos van opacos) */
     if (!fb_user_exclusive()) fb_cguard_present();   /* SOMA_PARCHE_028_UI: esquinas redondeadas de la ventana activa */
+    int tema_ant = fb_tema; fb_tema = 0;              /* SOMA_502_TEMA: los avisos flotantes, siempre igual (oscuros) */
     if (!fb_user_exclusive()) clip_overlay_draw();   /* SOMA_PARCHE_PORTAPAPELES: avisos y panel del portapapeles */
 #ifndef SOMA_WEBSVC
     if (!fb_user_exclusive() && voz_ptt_overlay_draw) voz_ptt_overlay_draw();   /* SOMA_245_PTT */
 #endif
+    fb_tema = tema_ant;
 
     int halos = !fb_user_exclusive() && fb_backbuffer;   /* SOMA_452_BORDE_VIVO */
     if (halos) halo_repone();
@@ -1128,7 +1155,9 @@ static void fb_clear_part(int idx, int n, void *arg)
     uint32_t a = (uint32_t)((uint64_t)j->n * (uint32_t)idx / (uint32_t)n) & ~15u, b = idx == n - 1 ? j->n : (uint32_t)((uint64_t)j->n * (uint32_t)(idx + 1) / (uint32_t)n) & ~15u;
     if (b > a) fast_fill_span(j->p + a, j->color, (int32_t)(b - a));
 }
-void fb_clear(uint32_t color)
+static void fb_clear_c(uint32_t color);
+void fb_clear(uint32_t color) { fb_clear_c(tema_c(color, 0)); }   /* SOMA_502_TEMA */
+static void fb_clear_c(uint32_t color)
 {
     if (!fb_active) return;
     fb_cguard_drop();                /* SOMA_PARCHE_028_UI: el fondo guardado ya no vale */
@@ -1144,13 +1173,53 @@ void fb_clear(uint32_t color)
     drawn_bg = color;
 }
 
+/* SOMA_501_FONDO: el fondo del escritorio puede ser una imagen del tamano de la pantalla (gui_fondo.c). fb_clear_fondo y
+ * fb_clear_changed_fondo hacen lo mismo que fb_clear y fb_clear_changed pero reponiendo la imagen; sin imagen (o de otro tamano,
+ * p. ej. dibujando en un bufer propio), son las de siempre con el color dado. */
+#define FB_BG_IMAGEN 0xFE0B1A2Bu
+static const uint32_t *fb_fondo_px; static uint32_t fb_fondo_w, fb_fondo_h;
+void fb_fondo_pon(const uint32_t *px, uint32_t w, uint32_t h) { fb_fondo_px = px; fb_fondo_w = w; fb_fondo_h = h; drawn_valid = 0; }
+static int fb_fondo_vale(void) { return fb_fondo_px && fb_fondo_w == fb_cur_w && fb_fondo_h == fb_cur_h; }
+void fb_clear_fondo(uint32_t color)
+{
+    if (!fb_active) return;
+    if (!fb_fondo_vale()) { fb_clear(color); return; }
+    fb_cguard_drop();
+    uint32_t *target = fb_target();
+    uint32_t total = fb_cur_w * fb_cur_h;
+    for (uint32_t i = 0; i < total; ++i) target[i] = fb_fondo_px[i];
+    fb_damage(0, 0, (int32_t)fb_cur_w, (int32_t)fb_cur_h);
+    drawn_count = 0; drawn_valid = 1; drawn_bg = FB_BG_IMAGEN;
+}
+void fb_clear_changed_fondo(uint32_t color)
+{
+    if (!fb_active) return;
+    if (!fb_fondo_vale()) { fb_clear_changed(color); return; }
+    if (!drawn_valid || drawn_bg != FB_BG_IMAGEN) { fb_clear_fondo(color); return; }
+    fb_cguard_drop();
+    uint32_t *target = fb_target();
+    struct fb_dirty_rect snap[FB_MAX_DIRTY_RECTS];
+    int n = drawn_count;
+    for (int i = 0; i < n; ++i) snap[i] = drawn_rects[i];
+    drawn_count = 0;
+    for (int i = 0; i < n; ++i) {
+        int32_t w = snap[i].x1 - snap[i].x0;
+        for (int32_t y = snap[i].y0; y < snap[i].y1; ++y) {
+            uint32_t *d = target + y * fb_cur_w + snap[i].x0; const uint32_t *s = fb_fondo_px + y * fb_cur_w + snap[i].x0;
+            for (int32_t x = 0; x < w; ++x) d[x] = s[x];
+        }
+        rect_add(dirty_rects, &dirty_count, snap[i].x0, snap[i].y0, snap[i].x1, snap[i].y1);
+    }
+}
+
 /* Borra solo lo dibujado desde el ultimo borrado (y lo marca para presentar). Si no hay garantia
  * de que el resto sea fondo, hace un borrado completo. El llamador debe dibujar TODO su contenido
  * mediante primitivas que avisen del dano (o fb_damage) para que esto sea correcto. */
 void fb_clear_changed(uint32_t color)
 {
     if (!fb_active) return;
-    if (!drawn_valid || color != drawn_bg) { fb_clear(color); return; }
+    color = tema_c(color, 0);                                            /* SOMA_502_TEMA */
+    if (!drawn_valid || color != drawn_bg) { fb_clear_c(color); return; }
     fb_cguard_drop();
 
     uint32_t *target = fb_target();
@@ -1217,6 +1286,7 @@ void fb_debug_stats(uint32_t *frames, uint32_t *bad_total, uint32_t *bad_worst)
 
 void fb_draw_pixel(uint32_t x, uint32_t y, uint32_t color)
 {
+    color = tema_c(color, 0);                       /* SOMA_502_TEMA */
     if (!fb_active) return;
     if ((int32_t)x < clip_x0 || (int32_t)x >= clip_x1 ||
         (int32_t)y < clip_y0 || (int32_t)y >= clip_y1) return;
@@ -1249,6 +1319,7 @@ static void fill_rows(void *c, int32_t y0, int32_t y1)
 }
 void fb_fill_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t color)
 {
+    color = tema_c(color, 0);                       /* SOMA_502_TEMA */
     if (!fb_active) return;
     int32_t cx = (int32_t)x, cy = (int32_t)y, cw = (int32_t)w, ch = (int32_t)h;
     if (!clip_rect(&cx, &cy, &cw, &ch)) return;
@@ -1305,6 +1376,7 @@ static void alpha_rows(void *c, int32_t y0, int32_t y1)
 }
 void fb_fill_rect_alpha(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color)
 {
+    color = tema_c(color, 1);                       /* SOMA_502_TEMA */
     if (!fb_active) return;
     int32_t cx = x, cy = y, cw = w, ch = h;
     if (!clip_rect(&cx, &cy, &cw, &ch)) return;
@@ -1439,24 +1511,26 @@ void fb_fill_rounded_rect(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r,
 {
     if (!fb_active || w <= 0 || h <= 0) return;
     if (r <= 0) { fb_fill_rect((uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h, color); return; }
-    ui_rr_fill(x, y, w, h, r, color, 256u);
+    ui_rr_fill(x, y, w, h, r, tema_c(color, 0), 256u);      /* SOMA_504_APARIENCIA: tambien con el tema claro (era la franja oscura del titulo) */
 }
 
 void fb_draw_rounded_rect(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, uint32_t color)
 {
     if (!fb_active || w <= 0 || h <= 0) return;
     if (r <= 0) { fb_draw_rect((uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h, color); return; }
-    ui_rr_stroke(x, y, w, h, r, color, 256u);
+    ui_rr_stroke(x, y, w, h, r, tema_c(color, 0), 256u);    /* SOMA_504_APARIENCIA */
 }
 
 /* variantes con alfa: argb = 0xAARRGGBB (AA 0 se toma como opaco, igual que el resto de primitivas) */
 static inline uint32_t ui_alpha_of(uint32_t argb) { uint32_t a = argb >> 24; return a ? (a * 256u + 127u) / 255u : 256u; }
 void fb_fill_rrect_aa(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, uint32_t argb)
 {
+    argb = tema_c(argb, 1);                       /* SOMA_502_TEMA */
     ui_rr_fill(x, y, w, h, r, argb & 0x00FFFFFFu, ui_alpha_of(argb));
 }
 void fb_stroke_rrect_aa(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, uint32_t argb)
 {
+    argb = tema_c(argb, 1);                       /* SOMA_502_TEMA */
     ui_rr_stroke(x, y, w, h, r, argb & 0x00FFFFFFu, ui_alpha_of(argb));
 }
 
@@ -1547,6 +1621,7 @@ void fb_draw_shadow(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, int32
 /* Linea gruesa suavizada (capsula). Coordenadas y grosor en 1/16 de pixel. Con los dos extremos iguales dibuja un disco. */
 void fb_line_aa(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t width16, uint32_t argb)
 {
+    argb = tema_c(argb, 1);                       /* SOMA_502_TEMA */
     if (!fb_active || width16 <= 0) return;
     uint32_t amax = ui_alpha_of(argb), rgb = argb & 0x00FFFFFFu;
     int32_t hw = width16 / 2;
@@ -1633,6 +1708,7 @@ static void cg_apply(struct fb_cguard *g, int force)
 }
 void fb_cguard_apply(struct fb_cguard *g, uint32_t border_argb)
 {
+    border_argb = tema_c(border_argb, 1);                       /* SOMA_502_TEMA */
     if (!g || !g->valid) return;
     g->border = border_argb;
     cg_apply(g, 1);
@@ -1718,6 +1794,7 @@ void fb_draw_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t color
 
 void fb_fill_circle(int32_t cx, int32_t cy, int32_t r, uint32_t color)
 {
+    color = tema_c(color, 0);                       /* SOMA_502_TEMA */
     if (!fb_active || r <= 0) return;
     /* SOMA_209: el circulo pinta las filas cy-r..cy+r y las columnas cx-r-1..cx+r; antes se declaraba una caja de 2r x 2r y el
      * borde derecho/inferior quedaba sin declarar (con borrado por zonas podia quedar un resto hasta el siguiente borrado completo). */
@@ -1746,6 +1823,7 @@ void fb_fill_circle(int32_t cx, int32_t cy, int32_t r, uint32_t color)
 
 void fb_gradient_v(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t c_top, uint32_t c_bottom)
 {
+    c_top = tema_c(c_top, 0); c_bottom = tema_c(c_bottom, 0);   /* SOMA_502_TEMA */
     if (!fb_active || w <= 0 || h <= 0) return;
     int32_t cx = x, cy = y, cw = w, ch = h;
     if (!clip_rect(&cx, &cy, &cw, &ch)) return;
@@ -1859,6 +1937,7 @@ void fb_blit_scale(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_
 
 void fb_draw_glyph8_nodmg(int32_t x, int32_t y, const uint8_t *glyph, uint32_t fg, int scale)
 {
+    fg = tema_c(fg, 0);                       /* SOMA_502_TEMA */
     if (!fb_active || !glyph || scale <= 0) return;
     uint32_t *target = fb_target();
 
@@ -1901,6 +1980,7 @@ void fb_draw_glyph8(int32_t x, int32_t y, const uint8_t *glyph, uint32_t fg, int
 void fb_draw_mask8(int32_t x, int32_t y, const uint8_t *mask, int32_t w, int32_t h,
                    uint32_t rgb, uint32_t alpha)
 {
+    rgb = tema_c(rgb, 0);                       /* SOMA_502_TEMA */
     if (!fb_active || !mask || w <= 0 || h <= 0) return;
     if (alpha > 255u) alpha = 255u;
 

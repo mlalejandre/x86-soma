@@ -10,7 +10,6 @@ static void kfree(void *p) { free(p); }
 static uint64_t reloj;
 static uint64_t timer_get_uptime_ms(void) { return reloj; }
 static volatile int her_agent_busy;
-static uint32_t her_ans_len = 1, her_thk_len;
 static uint32_t her_col_cur = 0x007DD3FCu;
 static int her_sn(uint32_t a) { (void)a; return 0; }
 static int her_cs(uint32_t a) { (void)a; return 1024; }
@@ -45,6 +44,7 @@ static void chat_fase_orden(const char *l) { (void)l; }
 static void agentes_reg_fase(const char *q) { (void)q; }          /* SOMA_338_AGENTES: la aplicacion Agentes no esta en este banco */
 static void agentes_reg_orden(const char *l) { (void)l; }
 #include "gui_prompter.c"
+static void cola_punto_seguro(const char *linea) { (void)linea; }   /* SOMA_504_APARIENCIA: la cola no esta en este banco */
 
 
 static int fallos, n;

@@ -6,6 +6,278 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_508_GITHUB -->
+### Listo para publicar en GitHub (parches 468 a 507) (508)
+- README (título, aviso de la publicación, Horizonte con la cola, la pantalla, el movimiento, la apariencia, las ventanas fluidas y
+  los cajones de la barra), `CLAUDE.md` al día, temas `horizonte` y `cola` en los exportadores, el índice de documentos y los
+  pasos de la CI repetidos en local. Detalle: `docs/PARCHE_508_GITHUB.md`.
+
+<!-- SOMA_507_CAJONES -->
+### Cajones de la barra: red, reloj y ayuda (507)
+- El icono de red abre Ajustes por Redes como un cajón pegado a la barra; el reloj, el Calendario; la «?», la ayuda. Se recogen con
+  un clic fuera, Esc o su icono, y se despegan arrastrando el título. Detalle: `docs/PARCHE_507_CAJONES_BARRA.md`.
+
+<!-- SOMA_506_NOTICIAS -->
+### Noticias: fotos siempre encuadradas (506)
+- Cada foto se recorta y reduce a su hueco, sin taparle el texto a nadie; la primera noticia va en grande y, mientras llegan las
+  fotos, hay un hueco con su dibujo. Detalle: `docs/PARCHE_506_NOTICIAS.md`.
+
+<!-- SOMA_505_GENIO -->
+### Ventanas fluidas y el desplazamiento del Procesador (505)
+- Apartar y traer como un fluido que se pega y se despega de la barra; cerrar en una gota gelatinosa que cae y levanta ondas;
+  arrastrar como gelatina, gastando menos que antes. `escritorio gelatina off` quita solo la gelatina del arrastre.
+  La rueda vuelve a desplazar los documentos maquetados en el Procesador. Detalle: `docs/PARCHE_505_GENIO.md`.
+
+<!-- SOMA_504_APARIENCIA -->
+### Tema claro en las ventanas y Apariencia al momento (504)
+- Con el tema claro, la barra de título de las ventanas ya no sale oscura. En Apariencia, el fondo y el tema se aplican al pulsarlos
+  y la tarjeta sigue abierta, sin ralentizar el sistema. Las pruebas del orbe vuelven a compilar (`make pruebas-lcm`).
+  Detalle: `docs/PARCHE_504_APARIENCIA.md`.
+
+<!-- SOMA_503_CAJONES -->
+### Menús que brotan de la barra, al estilo de Caelestia (503)
+- Apagar, el clic derecho en las fichas o en SOMA, Todo lo abierto y el panel de SOMA son «cajones» del color de la barra, unidos
+  a ella con curvas hacia dentro, que crecen desde la barra al abrirse y vuelven a ella al cerrarse.
+  Detalle: `docs/PARCHE_503_CAJONES.md`.
+
+<!-- SOMA_502_TEMA -->
+### Tema claro (de día) y tema oscuro (de noche) (502)
+- Panel de SOMA > «Fondo de pantalla y tema» o `escritorio tema claro|oscuro`. El claro invierte la luminancia de los colores de la
+  interfaz conservando el tono; las imágenes y el contenido de documentos, PDF, web, vídeo… no cambian. El oscuro queda idéntico.
+  Detalle: `docs/PARCHE_502_TEMA.md`.
+
+<!-- SOMA_501_FONDO -->
+### Fondo de pantalla (501)
+- Seis fondos dibujados por SOMA a tu resolución (Aurora, Atardecer, Océano, Nebulosa, Bosque, Grafito) o cualquier JPEG/PNG.
+  Panel de SOMA > «Fondo de pantalla», clic derecho en el escritorio vacío o `escritorio fondo …`. Detalle:
+  `docs/PARCHE_501_FONDO.md`.
+
+<!-- SOMA_500_VOZ_OSD -->
+### Dictado con orbe vivo y tarjetas de volumen y brillo (500)
+- Al mantener Alt, un orbe que late con la voz y dos arcos que ruedan, con la onda de lo que se oye; al transcribir, el orbe
+  azul con tres puntos que giran. El volumen y el brillo del teclado salen en una tarjeta con icono y barra que corre.
+  Detalle: `docs/PARCHE_500_VOZ_OSD.md`.
+
+<!-- SOMA_499_PAINT_REVISA -->
+### SOMA revisa sus dibujos con la visión antes de dártelos (499)
+- Antes de pintar un dibujo de la IA, el modelo con visión lo mira y, si no se reconoce o está mal compuesto, el ilustrador lo
+  corrige (hasta 2 rondas), como ya hacían el Programador y el Maquetador. Detalle: `docs/PARCHE_499_PAINT_REVISA.md`.
+
+<!-- SOMA_498_MOVIMIENTO -->
+### Las ventanas se deslizan (y el destello ya no se queda atrás) (498)
+- Al abrir y cerrar el panel, el escritorio se estrecha y se ensancha a la vez que el panel entra y sale; maximizar, restaurar,
+  columnas y deshacer deslizan la ventana. Antes saltaban de un fotograma al siguiente.
+- El destello del borde de una ventana que trabaja se quedaba donde estaba la ventana antes de apartarse (y encima del panel):
+  ahora la sigue. `escritorio movimiento off|on`. Detalle: `docs/PARCHE_498_MOVIMIENTO.md`.
+
+<!-- SOMA_497_PANTALLA -->
+### SOMA mira la pantalla cuando se lo pides (497)
+- «Analiza lo que estoy viendo», «explícame este error», «¿cómo hago esto?», «¿en qué botón le doy?»: SOMA envía al modelo con
+  visión lo que había en pantalla al abrir el panel (sin el panel) y contesta con lo que ve. Detalle: `docs/PARCHE_497_PANTALLA.md`.
+
+<!-- SOMA_496_COLA -->
+### Cola de peticiones a SOMA, con pausa (496)
+- Lo que se pide con SOMA ocupada ya no se pierde: va a una cola que se ve en el panel (y con `agentes cola`).
+- «Pausar lo de ahora y hacer esto ya»: se para en su próximo punto seguro y después se reanuda con lo hecho. Los dibujos siguen
+  en Paint en paralelo. La cola reparte por carriles del modelo (programado; el agente atiende una misión a la vez).
+- Arreglado: una misión con «)» colgaba al agente (`ar_wants_save`). Detalle: `docs/PARCHE_496_COLA.md`.
+
+<!-- SOMA_495_PANEL_TEXTO -->
+### Se ve todo lo que escribes a SOMA y la conversación se desplaza (495)
+- El campo del panel crece hasta 4 líneas y admite los 255 caracteres de SOMA (antes una línea cortada y 159 caracteres).
+- La conversación se mueve con la rueda, las flechas y arrastrando la barra (antes se descartaba el desplazamiento).
+  Detalle: `docs/PARCHE_495_PANEL_TEXTO.md`.
+
+<!-- SOMA_494_WIKI_PENDRIVE -->
+### La Wikipedia copiada al pendrive ya se encuentra (494)
+- Las ZIM recientes de Kiwix (formato 6.3) se abren: la lista por título se lee de dentro del archivo. Se ignoran los `._` que deja
+  macOS, valen las ZIM partidas (`.zimaa`…) y se busca también en la raíz de USUARIO, en MODELOS y en los discos USB.
+- Si hay un `.zim` que no se puede abrir, o ninguno, la Biblioteca lo dice. Detalle: `docs/PARCHE_494_WIKI_PENDRIVE.md`.
+
+<!-- SOMA_493_NOTICIAS -->
+### Noticias: DuckDuckGo primero, el maquetador investiga y las fuentes enlazadas (493)
+- «Buscar con IA» busca en DuckDuckGo y solo completa con Google Noticias; las categorías leen antes canales de medios.
+- «busca las noticias actuales sobre X y hazme un resumen utilizando el maquetador» ya funciona: el maquetador busca primero,
+  cita y enlaza las fuentes, y si no encuentra nada no se lo inventa. En el panel de SOMA, un clic en un enlace abre el Navegador.
+  Detalle: `docs/PARCHE_493_NOTICIAS.md`.
+
+<!-- SOMA_492_ARRANQUE -->
+### Elegir al arrancar: escritorio, terminal o a prueba de fallos (492)
+- El menú de GRUB, más claro: **Escritorio**, **Terminal (modo texto)** y **Modo a prueba de fallos** (drivers opcionales
+  apagados, sin `init.sh` ni `autoexec`, con tus archivos; la barra lo dice). Lo demás, en «Más opciones», sin perder ninguna.
+- En QEMU el menú sale 3 s; las pruebas automáticas no esperan. Detalle: `docs/PARCHE_492_ARRANQUE.md`.
+
+<!-- SOMA_491_LIMPIEZA -->
+### Fuera el código heredado del escritorio clásico (491)
+- Unas 1750 líneas menos: iconos en órbita, vórtice al cerrar, capa de fondo, botones de apagar y cuadro de estado del escritorio,
+  la ruta de teclas del orbe de fondo y los consejos de `ayuda.h`. Las aplicaciones hacen lo mismo.
+- Arreglado de paso: la órbita invisible de las ventanas apartadas seguía respondiendo a clics en el escritorio vacío.
+- El fotograma con ventanas, algo más ligero (fondo 5,6 → 3,7 ms en QEMU). Detalle: `docs/PARCHE_491_LIMPIEZA.md`.
+
+<!-- SOMA_490_HZ_SIN_CONSEJOS -->
+### Sin la tarjeta de consejos al iniciar (490)
+- Al encender ya no sale «Consejo 1 de 6» abajo en el centro ni la bienvenida leída en voz alta: se abre el panel de SOMA, que
+  ya dice qué hacer. El código del recorrido se ha quitado. F1 y «Más: la ayuda de SOMA» siguen igual (sin la casilla de los
+  consejos). Detalle: `docs/PARCHE_490_HZ_SIN_CONSEJOS.md`.
+
+<!-- SOMA_489_HZ_UNICO -->
+### Un único escritorio, con la barra arriba (489)
+- **El escritorio clásico y el orbe de agujero negro se han quitado** (unas 2900 líneas menos): SOMA Horizonte con el panel de SOMA
+  es el único escritorio, en todas las plataformas.
+- **La barra, arriba por defecto**; abajo en Ajustes > Pantalla y ratón, en la ayuda F1 o con `escritorio barra abajo`.
+- **El orbe de SOMA sustituye al campo «¿Qué quieres hacer?»** a la izquierda de la barra (los dos abrían el panel).
+  Detalle: `docs/PARCHE_489_HZ_UNICO.md`.
+
+<!-- SOMA_488_HZ_IA_APPS -->
+### La barra dice también cuándo piensa la IA de una aplicación (488)
+- «componiendo en Partituras», «escribiendo tu documento», «pensando en tu hoja» en la barra y en el panel de SOMA, en vez de
+  «libre» mientras la IA trabaja. Informe de la sesión de uso de esta tanda (483-488), comparado con Windows, macOS y GNOME, y lo que
+  queda: `docs/EXPERIENCIA_DE_USO.md`. Detalle: `docs/PARCHE_488_HZ_IA_APPS.md`.
+
+<!-- SOMA_487_HZ_PRIMEROS -->
+### Primeros pasos y consejos en lenguaje de todos (487)
+- En el paso de la IA, el botón principal ya no se salta la IA con una dirección escrita: Siguiente → Probar → Elegir → Siguiente.
+- Sin jerga («LAN», «llama.cpp», «embeddings», «UTC (Linux, Mac)», «/voces», «primeros_pasos»), con tildes («España») y el consejo
+  de los botones de la ventana sin el símbolo que la fuente no tenía. Detalle: `docs/PARCHE_487_HZ_PRIMEROS.md`.
+
+<!-- SOMA_486_HZ_WEB -->
+### Navegar sin sustos (486)
+- **Con Horizonte, Esc ya no cierra el escritorio** (antes, en el navegador o con el escritorio vacío, dejaba la pantalla en modo texto).
+- Página de inicio del navegador para personas (buscador y accesos), Alt+Izquierda/Derecha para atrás y adelante, menús con tildes.
+  Las páginas de error son de un archivo protegido (`web_page.c`): anotado. Detalle: `docs/PARCHE_486_HZ_WEB.md`.
+
+<!-- SOMA_485_HZ_FRASES -->
+### El buscador entiende frases (485)
+- «quiero escribir una partitura», «escribir una carta al ayuntamiento», «mandar un correo a Juan»: el panel de SOMA (e Inicio)
+  propone la aplicación justo debajo de «Preguntárselo a SOMA». Las preguntas siguen sin proponer ninguna.
+- «Buscarlo en Mis archivos» sin repetirse; Inicio opaco. Detalle: `docs/PARCHE_485_HZ_FRASES.md`.
+
+<!-- SOMA_484_HZ_PANEL -->
+### El panel de SOMA (484)
+- **SOMA deja el fondo y pasa a un panel lateral.** La tecla Windows (o el campo o el orbe de la barra, o empezar a escribir con el
+  escritorio vacío) lo abre a la izquierda; las ventanas se apartan a la derecha y, al cerrarlo, vuelven a su sitio exacto. En
+  pantallas estrechas va por encima. Tiene el buscador de Inicio, las categorías, todas las aplicaciones y la conversación con
+  SOMA: la respuesta llega en el panel, con formato, y se puede copiar, guardar en Documentos o parar.
+- **Fondo en calma y menos CPU:** sin orbe animado; con el escritorio vacío el latido baja a 4 por segundo (19,2 % → 12,2 % de CPU
+  del anfitrión para QEMU en reposo). `escritorio lateral off` vuelve al Inicio centrado y al orbe de fondo.
+  Detalle: `docs/PARCHE_484_HZ_PANEL.md`.
+
+<!-- SOMA_483_HZ_DATOS -->
+### Tus archivos, a salvo y con su nombre (483)
+- **Procesador de textos: un documento nuevo ya no pisa a otro.** Al guardarlo por primera vez toma el nombre de su primera
+  línea («Carta al ayuntamiento.docx»); si existe, «... 2.docx». Guardar en `/tmp` avisa de que se borrará al apagar.
+- **Partituras:** nombres con espacios y tildes, sin pisar otra partitura del mismo título; partes «Título (Instrumento).spt».
+- **Archivos:** recuento real de cada carpeta, «Tu unidad USUARIO» en vez de «RamFS», tipo y vista previa de partituras, y
+  vistas previas que dicen qué es cada archivo y con qué se abre. Detalle: `docs/PARCHE_483_HZ_DATOS.md`.
+
+<!-- SOMA_482_HZ_ACTIVA -->
+### Horizonte (H10c): activación (482)
+- **Horizonte y el orbe mínimo por defecto en las instalaciones nuevas.** Quien ya tenía `/etc/escritorio.conf` con su elección
+  la conserva; quien lo tenía sin ella ve una vez «SOMA tiene un escritorio nuevo: Probar el nuevo · Seguir como estoy».
+- El clásico sigue: `escritorio horizonte off` o «Escritorio de siempre» en la ayuda (F1). Los arranques de prueba no cambian.
+- `docs/HORIZONTE_FINAL.md`: qué se ha hecho, la matriz, las cifras, lo no ejecutado, los límites y el guion de pruebas con
+  personas. `CLAUDE.md` con el mapa de Horizonte. Ver `docs/PARCHE_482_HZ_ACTIVA.md`.
+<!-- SOMA_481_HZ_CORRIGE -->
+### Horizonte: corrección de una prueba (481)
+- `make ci` se paraba en `test_ayuda_maquina_294` desde el 473 (le faltaba el sustituto de `her_hz_on`). SOMA funcionaba bien;
+  ahora la prueba compila y comprueba los textos de la ayuda con y sin Horizonte. Ver `docs/PARCHE_481_HZ_CORRIGE.md`.
+<!-- SOMA_480_HZ_PULIDO -->
+### Horizonte: pulido visual (480)
+- El icono vectorial de cada aplicación en la barra, Inicio, Todo lo abierto, Alt+Tab, las pestañas y el título. Teclas
+  dibujadas en los pies, iconos en el menú del clic derecho y en Deshacer.
+- Etiquetas al pasar el ratón por cada elemento de la barra.
+- La barra se reutiliza ya dibujada: con 10 ventanas, Horizonte cuesta lo mismo que el clásico. Ver `docs/PARCHE_480_HZ_PULIDO.md`.
+<!-- SOMA_479_HZ_VALIDA -->
+### Horizonte (H10a): validación de la serie (479)
+- `escritorio prueba horizonte`: para cada aplicación, abrir, maximizar, restaurar, columna, pila, apartar, Deshacer, traer y
+  cerrar, con la memoria y el montón. Resultado: 34 de 34 bien. Escenarios `matriz` y `estabilidad` (50 encendidos y apagados).
+- Corregido: con Horizonte, el saludo de bienvenida habla de «¿Qué quieres hacer?» y de Inicio.
+- Ver `docs/PARCHE_479_HZ_VALIDA.md` (incluye las cifras de rendimiento).
+<!-- SOMA_478_HZ_SOMA -->
+### Horizonte (H09): SOMA visible y discreta (478)
+- La barra dice qué hace SOMA con un icono: libre, te escucha, buscando/pensando/escribiendo... (la fase real), respondiendo,
+  leyendo en voz alta, **respuesta lista** (con un único pulso del orbe) o parando. Sin abrir nada ni quitar el foco.
+- Clic derecho en SOMA: Parar (la vía de Esc) y Ver la conversación.
+- `tools/hz_llm_falso.py`: modelo falso para probarlo en QEMU. Escenario `soma`. Ver `docs/PARCHE_478_HZ_SOMA.md`.
+<!-- SOMA_477_HZ_PILAS -->
+### Horizonte (H08b): pilas con pestañas (477)
+- Dos o más ventanas en la misma columna forman una **pila**: comparten sitio y el título enseña una pestaña por cada una; un
+  clic en la pestaña la trae encima. Se forma soltando en una columna ocupada o con «apilar» en el campo.
+- Una ficha por pila en la barra («Terminal +1»). Las de debajo no se apartan ni se dibujan: con 10 ventanas en dos pilas,
+  28 fotogramas/s frente a 19 con 10 flotantes. Apagar Horizonte las devuelve a su sitio.
+- Escenario `pilas`. Ver `docs/PARCHE_477_HZ_PILAS.md`.
+<!-- SOMA_476_HZ_COLUMNAS -->
+### Horizonte (H08a): columnas (476)
+- Arrastra el título de una ventana al borde izquierdo o derecho: se ofrece el hueco y al soltar ocupa esa columna (con 1920 px,
+  también el centro, desde el borde de arriba). El separador entre dos columnas se arrastra respetando los mínimos.
+- Sacarla: arrastrando su título o «Sacar de la columna». Entra en Deshacer. Sin ratón: «izquierda», «derecha»... en el campo,
+  el clic derecho de su ficha o `escritorio columna izquierda|derecha|centro|soltar [N]`.
+- Si no cabe, se avisa y no cambia nada; al cambiar de resolución se recalcula o vuelven a flotar.
+- Pruebas: `test_hz_columnas_476` y el escenario `columnas`. Ver `docs/PARCHE_476_HZ_COLUMNAS.md`.
+<!-- SOMA_475_HZ_TECLAS -->
+### Horizonte (H07): tecla SOMA, tarjeta de rescate, Alt+Tab y la ayuda (475)
+- Con una aplicación que se queda el teclado delante (Consolas, SSH, programas SOMA-LANG, `python` en el Terminal), la tecla
+  SOMA abre una tarjeta: Volver, Ir al inicio, Todo lo abierto, Ayuda, Apagar. No pausa ni cierra nada.
+- **Alt+Tab**: mantén Alt y pulsa Tab; tira de ventanas por uso reciente; al soltar Alt, delante. Tab solo no cambia.
+- F1 y la «?» de la barra abren «Cómo se usa Horizonte», con cada tecla e icono dibujados. `escritorio ayuda`.
+- Sin tocar `console.c`. Escenario `teclas`. Ver `docs/PARCHE_475_HZ_TECLAS.md`.
+<!-- SOMA_474_HZ_ABIERTO -->
+### Horizonte (H06): Todo lo abierto (474)
+- Lista de todo lo abierto (a la vista por uso reciente, apartadas y SOMA con **Parar** si trabaja): se abre desde el hueco de
+  la zona de fichas, «+N», el clic derecho en la barra, Inicio o `escritorio abierto`. Escribir filtra; cada fila dice su
+  estado real (sin guardar, trabajando, maximizada, vídeo en pausa) y tiene su × (Supr), con la confirmación de siempre.
+- Teclado completo y rueda; el orden no cambia mientras está abierta. Los consejos ya no tapan las superficies de Horizonte.
+- `escritorio ventanas` dice el estado de SOMA. Corrección: cerrar desde la consola una apartada con cambios sin guardar pide
+  confirmación. Escenario `abierto`. Ver `docs/PARCHE_474_HZ_ABIERTO.md`.
+<!-- SOMA_473_HZ_VENTANAS -->
+### Horizonte (H05): botones de ventana, Deshacer y clic derecho (473)
+- Con Horizonte, cada ventana lleva **– □ ×** (apartar, maximizar al área útil, cerrar) que dicen su nombre al pasar el ratón.
+  Doble clic en el título maximiza o restaura; arrastrar una maximizada la restaura bajo el ratón.
+- Apartar y maximizar muestran 8 s un aviso con **Deshacer**. Cerrar una aplicación con cambios sin guardar pide una segunda ×.
+- Clic derecho en una ficha de la barra o en un icono de la órbita: Poner delante, Apartar, Maximizar, Cerrar.
+- `escritorio ventanas N apartar|traer|maximizar|cerrar` y `escritorio ventanas deshacer`; escenario `botones`.
+  Ver `docs/PARCHE_473_HZ_VENTANAS.md`.
+<!-- SOMA_472_HZ_CAMPO -->
+### Horizonte (H04): el campo «¿Qué quieres hacer?» e Inicio (472)
+- Con Horizonte, la tecla Windows y el campo de la barra abren **Inicio** (y se abre solo al arrancar sin ventanas). Lo escrito
+  se busca en un catálogo con nombres en castellano, alias y verbos, sin IA y siempre igual (erratas incluidas); cada aplicación
+  muestra su orden de consola. Si nada coincide claramente, Intro se lo pregunta a SOMA como en el orbe; `>` lo manda al
+  Terminal; también abrir Mis archivos y buscar en Internet.
+- Sin texto: ocho categorías y un recorrido de cinco tarjetas. Se puede dictar (Alt) en el campo. El Esc que cierra no llega a
+  la ventana de debajo. `escritorio buscar TEXTO`.
+- Pruebas: `test_hz_catalogo_472` (C y Python) y el escenario `campo`. Ver `docs/PARCHE_472_HZ_CAMPO.md`.
+<!-- SOMA_471_HZ_BARRA -->
+### Horizonte (H03): la barra (471)
+- **Barra inferior**, apagada por defecto (`escritorio horizonte on|off`, se recuerda): campo «¿Qué quieres hacer?», una ficha
+  por ventana (la de delante resaltada, las apartadas con borde discontinuo; un clic la trae), «+N» con la lista de todo lo
+  abierto, orbe de SOMA, red, hora, ayuda y apagar (Apagar, Reiniciar y Bloquear, con confirmación).
+- Con la barra, las ventanas viven en el área útil: al abrirse, moverse, redimensionarse, traerse o cambiar la resolución.
+  Apagarla en caliente no cierra nada. Apagada, el escritorio es el de siempre.
+- `escritorio tamano 1280x720` (resolución de trabajo, como en Ajustes) para probar a otras resoluciones.
+- Pruebas: `test_hz_geom_471` (anfitrión) y el escenario `barra` de `make hz-check`. Ver `docs/PARCHE_471_HZ_BARRA.md`.
+<!-- SOMA_470_HZ_IDENT -->
+### Horizonte (H02): cada ventana con su número fijo (470)
+- Cada ventana recibe al abrirse un número que conserva al apartarla y traerla y que no se reutiliza; registro de uso reciente.
+  Es la base de la barra, la lista de todo lo abierto, Deshacer, Alt+Tab y las pilas. Sin cambios visibles.
+- `escritorio ventanas` (lista con números y orden de uso) y `escritorio prueba todas`: las 35 aplicaciones que son ventanas se
+  abren, se apartan, se traen y se cierran dos veces, con la memoria de vuelta. Ver `docs/PARCHE_470_HZ_IDENT.md`.
+<!-- SOMA_469_HZ_ORBE -->
+### Horizonte (H01): el orbe mínimo (469)
+- **Orbe nuevo, opcional:** disco negro con aro claro, halo suave y tres órbitas finas (cian tú, violeta SOMA, gris el equipo)
+  que pasan por delante y por detrás del disco y solo se avivan cuando su actor hace algo. `escritorio orbe minimo|clasico`; se
+  recuerda en `/etc/escritorio.conf`. Por defecto, el clásico.
+- Conserva todo lo del orbe: escribir y dictar, teleprompter, iconos en órbita, cerrar en el centro, orbe al frente.
+- Más barato: en QEMU, la CPU con el escritorio vacío baja del 40 % al 28 % y desaparecen los fotogramas de más de 50 ms.
+- Pruebas: `test_hz_orbe_469` (anfitrión) y el escenario `orbe` de `make hz-check`. Ver `docs/PARCHE_469_HZ_ORBE.md`.
+<!-- SOMA_468_HZ_RED -->
+### Horizonte (H00): red de seguridad del escritorio (468)
+- Primer parche de la serie **SOMA Horizonte** (barra inferior, campo «¿Qué quieres hacer?», orbe minimalista, ventanas con
+  Apartar y Cerrar, columnas y pilas). Este no cambia el sistema: añade cómo comprobar que los siguientes no rompen nada.
+- `tests/test_hz_inventario_468.py` (en `make test`): la tabla de aplicaciones del escritorio contra `tests/hz_inventario_468.txt`
+  (36 con icono y 1 sin icono); falla si cambia sin actualizar el inventario o si se repite una etiqueta.
+- `tools/hz_recorrido.py` y `make hz-check`: recorrido del escritorio en QEMU con órdenes por `opt/soma/cmds` (ventanas y
+  rendimiento) y capturas con `HZ_CAPTURAS=dir`.
+- Informe de auditoría (inventario, rutas, franja inferior, línea base y correcciones al plan). Ver `docs/PARCHE_468_HZ_RED.md`.
 <!-- SOMA_467_GITHUB -->
 ### Listo para GitHub: parches 431 a 466 (467)
 - README al día: el aviso de lo nuevo arriba (431 a 467) y secciones nuevas **Wikipedia sin conexión** y **Red local**; en las

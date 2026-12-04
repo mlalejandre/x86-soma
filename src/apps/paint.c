@@ -21,6 +21,8 @@
 #include "png_enc.h"
 #include "paint_svg.h"   /* SOMA_292_PAINT_IA */
 #include "llm.h"
+#include "llm_proto.h"   /* SOMA_499_PAINT_REVISA: struct llm_img */
+#include "jpeg_enc.h"
 #include "thread.h"
 
 uint64_t timer_get_uptime_ms(void);

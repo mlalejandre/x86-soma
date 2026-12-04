@@ -10,6 +10,7 @@
 #define DOC_ABIERTOS 8
 
 const char *doc_carpeta(void);                                  /* "/usuario/Documentos/" (sin unidad: "/tmp/") */
+int   doc_bautiza(int i);                                       /* SOMA_483_HZ_DATOS: el nombre de un documento nuevo, de su primera linea */
 int   doc_nuevo(const char *nombre);                            /* indice o -1; ruta <doc_carpeta()><nombre>.docx */
 int   doc_abre(const char *ruta, char *msg, uint32_t cap);      /* indice (si ya estaba abierto, ese) o <0 */
 /* SOMA_458_CONVIERTE: LaTeX o HTML (por la extension de ruta) -> un documento editable nuevo "<nombre>.docx", sin guardar (las imagenes

@@ -203,23 +203,28 @@ int main(int argc, char **argv)
     foto("05_parte_guitarra");
     accion(A_VER_TODO);
     g_s = 2; accion(A_EXP_PARTE);
-    { int i = busca_f("/usuario/Documentos/Prueba_de_grabado_Guitarra_el\303\251ctrica.spt"); CK(i >= 0, "parte exportada (%s)", g_msg);
+    { int i = busca_f("/usuario/Documentos/Prueba de grabado (Guitarra el\303\251ctrica).spt"); CK(i >= 0, "parte exportada (%s)", g_msg);
       if (i >= 0) { struct pt_part Q; memset(&Q, 0, sizeof Q); CK(pt_carga(&Q, FS[i].d, FS[i].n) == 0 && Q.np == 1 && Q.p[0].tab, "la parte tiene un pentagrama con tablatura"); pt_libera(&Q); } }
     /* guardar, MIDI, MusicXML y abrir */
-    accion(A_GUARDAR); CK(g_barra == BA_GUARDAR && !strcmp(g_bb, "/usuario/Documentos/Prueba_de_grabado.spt"), "guardar propone %s", g_bb);
-    tecla(13); CK(!g_barra && busca_f("/usuario/Documentos/Prueba_de_grabado.spt") >= 0 && !g_cambiada, "guardado .spt");
+    accion(A_GUARDAR); CK(g_barra == BA_GUARDAR && !strcmp(g_bb, "/usuario/Documentos/Prueba de grabado.spt"), "guardar propone %s", g_bb);
+    tecla(13); CK(!g_barra && busca_f("/usuario/Documentos/Prueba de grabado.spt") >= 0 && !g_cambiada, "guardado .spt");
+    {   /* SOMA_483_HZ_DATOS: otra partitura nueva con el mismo titulo no pisa la guardada */
+        char guarda_ruta[sizeof g_ruta]; memcpy(guarda_ruta, g_ruta, sizeof g_ruta); g_ruta[0] = 0;
+        char r2[200]; ruta_por_defecto(r2, sizeof r2, ".spt");
+        CK(!strcmp(r2, "/usuario/Documentos/Prueba de grabado 2.spt"), "una nueva con el mismo titulo: %s", r2);
+        memcpy(g_ruta, guarda_ruta, sizeof g_ruta); }
     accion(A_EXP_MIDI); tecla(13); accion(A_EXP_XML); tecla(13);
-    CK(busca_f("/usuario/Documentos/Prueba_de_grabado.mid") >= 0 && busca_f("/usuario/Documentos/Prueba_de_grabado.musicxml") >= 0, "exportados MIDI y MusicXML");
+    CK(busca_f("/usuario/Documentos/Prueba de grabado.mid") >= 0 && busca_f("/usuario/Documentos/Prueba de grabado.musicxml") >= 0, "exportados MIDI y MusicXML");
     char *antes_txt = malloc(400000); int na = pt_guarda(&g_P, antes_txt, 400000);
     accion(A_NV_GUIT); CK(g_P.np == 1 && g_P.p[0].tab, "nueva de guitarra");
     accion(A_ABRIR); CK(g_barra == BA_ABRIR && g_nsug >= 3, "abrir: sugiere los archivos (%d)", g_nsug);
     for (int i = 0; i < g_nsug; i++) if (termina(g_sug[i], "grabado.spt")) { clic_zona(H_SUG, i); break; }
     { char *b = malloc(400000); int nb = pt_guarda(&g_P, b, 400000); CK(nb == na && !memcmp(b, antes_txt, (size_t)na), "lo abierto es lo guardado"); free(b); }
-    CK(abre_archivo("/usuario/Documentos/Prueba_de_grabado.mid") == 0 && g_P.np == 4 && !strcmp(g_ruta, "/usuario/Documentos/Prueba_de_grabado.spt"), "MIDI importado (%s)", g_msg);
-    CK(abre_archivo("/usuario/Documentos/Prueba_de_grabado.musicxml") == 0 && g_P.np == 4, "MusicXML importado (%s)", g_msg);
+    CK(abre_archivo("/usuario/Documentos/Prueba de grabado.mid") == 0 && g_P.np == 4 && !strcmp(g_ruta, "/usuario/Documentos/Prueba de grabado.spt"), "MIDI importado (%s)", g_msg);
+    CK(abre_archivo("/usuario/Documentos/Prueba de grabado.musicxml") == 0 && g_P.np == 4, "MusicXML importado (%s)", g_msg);
     CK(!strcmp(F(0, 0, 0)->cifra, "C") && !strcmp(F(1, 0, 0)->cifra, "G7") && F(0, 0, 0)->din == 3 && (F(0, 0, 0)->art & PT_ART_ACENTO) && (F(4, 0, 0)->art & PT_ART_CALDERON), "MusicXML: cifrado, dinamica y articulaciones (%s %s %d %d)", F(0, 0, 0)->cifra, F(1, 0, 0)->cifra, F(0, 0, 0)->din, F(0, 0, 0)->art);
     foto("06_musicxml_importado");
-    CK(abre_archivo("/usuario/Documentos/Prueba_de_grabado.spt") == 0, "abre .spt");
+    CK(abre_archivo("/usuario/Documentos/Prueba de grabado.spt") == 0, "abre .spt");
     /* transportar */
     int m0 = midi_de(0, 0, 0, 0); menu(5, A_TRANSP0 + 2); CK(midi_de(0, 0, 0, 0) == m0 + 2 && g_P.c[0].arm == 2, "transportado un tono: re mayor (%d, armadura %d)", midi_de(0, 0, 0, 0), g_P.c[0].arm);
     CK(pt_bat_sonido(midi_de(0, 3, 0, 0)) == 36, "la bateria no se transporta");
