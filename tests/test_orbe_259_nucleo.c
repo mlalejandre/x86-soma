@@ -6,7 +6,7 @@ void *kmalloc(uint64_t n);
 void kfree(void *p);
 extern uint64_t timer_get_uptime_ms(void);
 static volatile int her_agent_busy;
-static uint32_t her_ans_len, her_thk_len;
+static uint32_t her_ans_len __attribute__((unused)), her_thk_len __attribute__((unused));   /* SOMA_489_HZ_UNICO: ya no los usa el prompter */
 static uint32_t her_col_cur = 0x007DD3FCu;
 static int her_sn(uint32_t a) { return (int)(a & 1023u) - 512; }
 static int her_cs(uint32_t a) { return her_sn(a + 256u); }
@@ -29,5 +29,6 @@ static void chat_fase_orden(const char *l) { (void)l; }
 static void agentes_reg_fase(const char *q) { (void)q; }          /* SOMA_338_AGENTES: la aplicacion Agentes no esta en este banco */
 static void agentes_reg_orden(const char *l) { (void)l; }
 #include "gui_prompter.c"
+static void cola_punto_seguro(const char *linea) { (void)linea; }   /* SOMA_504_APARIENCIA: la cola no esta en este banco */
 int uso(void);
-int uso(void) { her_pr_turno(); her_pr_pensamiento("a"); her_pr_stream_ini(); her_pr_stream("b"); her_pr_fin("c"); her_pr_raton(1); her_pr_rueda(1); gui_fase_orden("ls"); return her_pr_dibuja(800, 600, 300); }
+int uso(void) { her_pr_turno(); her_pr_pensamiento("a"); her_pr_stream_ini(); her_pr_stream("b"); her_pr_fin("c"); her_pr_rueda(1); gui_fase_orden("ls"); return 0; }   /* SOMA_489_HZ_UNICO: her_pr_dibuja (el orbe de fondo) se ha quitado; her_pr_raton, en el 491 */

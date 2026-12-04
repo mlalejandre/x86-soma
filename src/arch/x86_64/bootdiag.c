@@ -106,7 +106,7 @@ void bootdiag_panic_hint(void)
         kprint("Prueba a saltarla: en el menu de GRUB pulsa 'e', anade  "); kprint(g_opt[g_n - 1]);
         kprint("  al final de la linea 'multiboot2' y pulsa F10.\n");
     }
-    kprint("O elige 'modo seguro' en el menu de GRUB. Haz una foto de esta pantalla y compartela en GitHub o en YouTube:\n");
+    kprint("O elige 'SOMA - Modo a prueba de fallos' en el menu de GRUB. Haz una foto de esta pantalla y compartela en GitHub o en YouTube:\n");
     kprint("asi se puede arreglar para tu equipo. El proximo arranque guardara el informe en INFORME.TXT del pendrive.\n");
 }
 

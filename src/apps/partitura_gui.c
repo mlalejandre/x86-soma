@@ -465,8 +465,21 @@ static void ruta_por_defecto(char *r, int cap, const char *ext)
     if (g_ruta[0]) { s_cpy(r, g_ruta, cap); int k = s_len(r); while (k > 0 && r[k - 1] != '.' && r[k - 1] != '/') k--; if (k > 0 && r[k - 1] == '.') r[k - 1] = 0; }
     else {
         carpeta(r, cap); s_cat(r, "/", cap);
-        char t[64]; int j = 0; for (int i = 0; g_P.titulo[i] && j < 60; i++) { char c = g_P.titulo[i]; t[j++] = (c == '/' || c == ' ') ? '_' : c; } t[j] = 0;
-        s_cat(r, t[0] ? t : "partitura", cap);
+        /* SOMA_483_HZ_DATOS: el nombre como el titulo, con sus espacios y tildes (antes «Vals_de_la_manana»), y sin pisar otra */
+        char t[64]; int j = 0; for (int i = 0; g_P.titulo[i] && j < 60; i++) { char c = g_P.titulo[i]; t[j++] = (c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') ? ' ' : c; } t[j] = 0;
+        while (j && ((uint8_t)t[j - 1] & 0xC0) == 0x80) { int q = j; while (q && ((uint8_t)t[q - 1] & 0xC0) == 0x80) q--; if (q && (uint8_t)t[q - 1] >= 0xC0) { uint8_t c0 = (uint8_t)t[q - 1]; int len = c0 >= 0xF0 ? 4 : c0 >= 0xE0 ? 3 : 2; if (j - (q - 1) < len) t[j = q - 1] = 0; } break; }
+        int base = s_len(r);
+        s_cat(r, t[0] ? t : "Partitura", cap);
+        s_cat(r, ext, cap);
+        if (vfs_size(r) >= 0) {
+            for (int k = 2; k < 100; k++) {
+                r[base] = 0; s_cat(r, t[0] ? t : "Partitura", cap); s_cat(r, " ", cap);
+                char nb[4]; int q = 0; if (k >= 10) nb[q++] = (char)('0' + k / 10); nb[q++] = (char)('0' + k % 10); nb[q] = 0; s_cat(r, nb, cap);
+                s_cat(r, ext, cap);
+                if (vfs_size(r) < 0) break;
+            }
+        }
+        return;
     }
     s_cat(r, ext, cap);
 }
@@ -824,8 +837,8 @@ static void accion(int a)
     case A_EXP_ABC: ruta_por_defecto(r, sizeof r, ".abc"); abre_barra(BA_GUARDAR); tf_set(&g_tb, r); break;
     case A_EXP_PARTE: {
         struct pt_part Q; if (pt_extrae(&Q, &g_P, g_s)) { error("No se pudo extraer la parte."); break; }
-        char suf[40] = "_"; const char *nm = g_P.p[g_s].nombre[0] ? g_P.p[g_s].nombre : pt_instrumento(g_P.p[g_s].perc ? 128 : g_P.p[g_s].programa);
-        int j = 1; for (int i = 0; nm[i] && j < 34; i++) suf[j++] = nm[i] == ' ' || nm[i] == '/' ? '_' : nm[i]; suf[j] = 0; s_cat(suf, ".spt", sizeof suf);
+        char suf[48] = " ("; const char *nm = g_P.p[g_s].nombre[0] ? g_P.p[g_s].nombre : pt_instrumento(g_P.p[g_s].perc ? 128 : g_P.p[g_s].programa);   /* SOMA_483_HZ_DATOS: «Titulo (Violin).spt» */
+        int j = 2; for (int i = 0; nm[i] && j < 40; i++) suf[j++] = nm[i] == '/' || nm[i] == ':' ? ' ' : nm[i]; suf[j++] = ')'; suf[j] = 0; s_cat(suf, ".spt", sizeof suf);
         ruta_por_defecto(r, sizeof r, suf);
         struct pt_part T = g_P; g_P = Q; (void)guarda_en(r);
         g_P = T; pt_libera(&Q);

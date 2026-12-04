@@ -40,7 +40,34 @@
 #include "console.h"
 
 #define MAX_TABS 6
-#define HOME_URL "file:///workspace/demo_web.html"
+#define HOME_URL "file:///sys/inicio_web.html"            /* SOMA_486_HZ_WEB: una pagina de inicio para personas (antes la demostracion del motor) */
+#define HOME_RUTA "/sys/inicio_web.html"
+static const char HOME_HTML[] =
+    "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Inicio</title><style>"
+    "body{background:#0b1220;color:#e8eef8;font-family:sans-serif;margin:0}"
+    ".c{max-width:760px;margin:0 auto;padding:56px 24px;text-align:center}"
+    "h1{font-size:34px;font-weight:bold;margin:0 0 6px 0;color:#ffffff}"
+    ".s{color:#8fa3c6;font-size:16px;margin:0 0 26px 0}"
+    "input{font-size:18px;padding:12px 18px;width:440px;border-radius:24px;border:1px solid #3b5a8c;background:#070c18;color:#ffffff}"
+    "button{font-size:17px;padding:12px 22px;margin-left:8px;border-radius:24px;border:0;background:#2563eb;color:#ffffff}"
+    ".g{margin-top:34px}"
+    ".g a{display:inline-block;width:150px;margin:6px;padding:18px 6px;border-radius:14px;background:#131c30;border:1px solid #243a60;"
+    "color:#e8eef8;text-decoration:none;font-size:15px}"
+    ".g a span{display:block;color:#8fa3c6;font-size:12px;margin-top:4px}"
+    ".t{color:#6f7f9f;font-size:13px;margin-top:38px}"
+    "</style></head><body><div class=\"c\">"
+    "<h1>Internet</h1><p class=\"s\">Busca lo que quieras o elige un sitio</p>"
+    "<form action=\"https://html.duckduckgo.com/html/\" method=\"get\"><input type=\"text\" name=\"q\" placeholder=\"Buscar en la web\">"
+    "<button type=\"submit\">Buscar</button></form>"
+    "<div class=\"g\">"
+    "<a href=\"https://es.m.wikipedia.org/\">Wikipedia<span>enciclopedia</span></a>"
+    "<a href=\"https://dle.rae.es/\">Diccionario<span>de la RAE</span></a>"
+    "<a href=\"https://www.aemet.es/\">El tiempo<span>AEMET</span></a>"
+    "<a href=\"https://html.duckduckgo.com/html/\">DuckDuckGo<span>buscador</span></a>"
+    "</div>"
+    "<p class=\"t\">Ctrl+L: escribir una direcci\303\263n \302\267 Alt+flecha izquierda: volver atr\303\241s \302\267 Ctrl+T: pesta\303\261a nueva \302\267 /: buscar en la p\303\241gina</p>"
+    "</div></body></html>";
+static void home_asegura(void) { if (vfs_size(HOME_RUTA) <= 0) (void)vfs_write(HOME_RUTA, HOME_HTML, (uint32_t)(sizeof HOME_HTML - 1)); }
 #define WK_STACK (1024u * 1024u)
 #define JQ 48
 
@@ -506,7 +533,7 @@ static void run_job(struct job *j)
     struct wpage *p = s_pg; if (!p) return;
     switch (j->type) {
     case J_LOAD: s_job_busy = 1; wp_navigate(p, j->s ? j->s : "", j->a ? WPN_REPLACE : 0); s_job_busy = 0; break;
-    case J_HOME: s_job_busy = 1; wp_navigate(p, HOME_URL, 0); s_job_busy = 0; break;
+    case J_HOME: s_job_busy = 1; home_asegura(); wp_navigate(p, HOME_URL, 0); s_job_busy = 0; break;
     case J_BACK: s_job_busy = 1; wp_history_go(p, -1); s_job_busy = 0; break;
     case J_FWD: s_job_busy = 1; wp_history_go(p, 1); s_job_busy = 0; break;
     case J_RELOAD: s_job_busy = 1; wp_navigate(p, p->url, WPN_RELOAD); s_job_busy = 0; break;
@@ -669,6 +696,7 @@ static void ensure_init(void)
     s_tabs[0] = tab_new(); s_ntabs = 1; s_cur = 0;
     if (!s_pg || !s_tabs[0]) return;
     s_inited = 1; s_need_home = 1;
+    home_asegura();                                                         /* SOMA_486_HZ_WEB */
     wu_copy(s_url, HOME_URL, sizeof s_url); s_url_len = (int)wu_strlen(s_url); s_url_cur = s_url_len;
 }
 
@@ -937,9 +965,9 @@ static const char *cm_label(int id)
     switch (id) {
     case CM_SAVE_IMG: return "Guardar imagen como...";
     case CM_COPY_IMG: return "Copiar imagen";
-    case CM_COPY_URL: return "Copiar direccion de la imagen";
-    case CM_COPY_LINK: return "Copiar direccion del enlace";
-    case CM_BACK: return "Atras";
+    case CM_COPY_URL: return "Copiar direcci\303\263n de la imagen";
+    case CM_COPY_LINK: return "Copiar direcci\303\263n del enlace";
+    case CM_BACK: return "Atr\303\241s";
     case CM_FWD: return "Adelante";
     default: return "Recargar";
     }
@@ -1011,10 +1039,10 @@ static int cm_click(int32_t mx, int32_t my, int wx, int wy, int ww, int wh)
     int id = s_cm_items[i];
     const uint32_t *px; int w, hh;
     switch (id) {
-    case CM_SAVE_IMG: if (wp_img_get(s_pg, s_cm_img, &px, &w, &hh, 0, 0)) savedlg_open(px, w, hh, s_cm_img); else clip_toast("La imagen ya no esta en memoria"); break;
+    case CM_SAVE_IMG: if (wp_img_get(s_pg, s_cm_img, &px, &w, &hh, 0, 0)) savedlg_open(px, w, hh, s_cm_img); else clip_toast("La imagen ya no est\303\241 en memoria"); break;
     case CM_COPY_IMG: if (wp_img_get(s_pg, s_cm_img, &px, &w, &hh, 0, 0) && clip_set_image(px, w, hh) >= 0) clip_toast("Imagen copiada"); break;
-    case CM_COPY_URL: clip_set_text(s_cm_img, 0); clip_toast("Direccion de la imagen copiada"); break;
-    case CM_COPY_LINK: clip_set_text(s_cm_link, 0); clip_toast("Direccion del enlace copiada"); break;
+    case CM_COPY_URL: clip_set_text(s_cm_img, 0); clip_toast("Direcci\303\263n de la imagen copiada"); break;
+    case CM_COPY_LINK: clip_set_text(s_cm_link, 0); clip_toast("Direcci\303\263n del enlace copiada"); break;
     case CM_BACK: if (wp_can_back(s_pg)) q_push(J_BACK, 0, 0, 0, 0); break;
     case CM_FWD: if (wp_can_fwd(s_pg)) q_push(J_FWD, 0, 0, 0, 0); break;
     default: q_push(J_RELOAD, 0, 0, 0, 0); break;
@@ -1341,6 +1369,10 @@ void browser_handle_key(char c)
     } else if (k >= 32 && k != 127) { u[0] = c; u[1] = 0; un = 1; }
     else u[0] = 0;
     /* atajos globales */
+    {   /* SOMA_486_HZ_WEB: Alt+Izquierda / Alt+Derecha: atras y adelante, como en todos los navegadores */
+        int ad = 0, ao = 0; uint32_t aq = 0; console_ptt_state(&ad, &ao, &aq);
+        if (ad && (k == 2 || k == 6)) { if (k == 2 ? wp_can_back(s_pg) : wp_can_fwd(s_pg)) q_push(k == 2 ? J_BACK : J_FWD, 0, 0, 0, 0); s_url_focus = 0; s_url_all = 0; return; }
+    }
     if (k == 12) { s_url_focus = 1; s_url_all = 1; s_url_cur = s_url_len; return; }
     if (k == 20) { q_push(J_NEWTAB, 0, 0, 0, 0); return; }
     if (k == 23) { q_push(J_CLOSE, s_cur, 0, 0, 0); return; }

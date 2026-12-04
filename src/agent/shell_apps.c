@@ -49,7 +49,9 @@ static int cmd_monitor(const char *args, char *out_buf, uint32_t max_out)
 void gui_open_agentes(void);
 static int cmd_agentes(const char *args, char *out_buf, uint32_t max_out)
 {
-    { extern int gui_is_running(void); if (gui_is_running()) gui_open_agentes(); }   /* y la ventana, si hay escritorio */
+    { extern int gui_is_running(void); const char *q = args; while (q && *q == ' ') q++;
+      int cola = q && (q[0] | 32) == 'c' && (q[1] | 32) == 'o' && (q[2] | 32) == 'l' && (q[3] | 32) == 'a';   /* SOMA_496_COLA: "agentes cola", sin ventana */
+      if (gui_is_running() && !cola) gui_open_agentes(); }   /* y la ventana, si hay escritorio */
     return agentes_cmd(args, out_buf, max_out);
 }
 
@@ -64,6 +66,7 @@ static int cmd_noticias(const char *args, char *out_buf, uint32_t max_out)
     return noticias_cmd(args, out_buf, max_out);
 }
 /* SOMA_438_WIKIPEDIA: "wiki" - la Wikipedia sin conexion (y que la IA la use) */
+#include "horizonte_catalogo.h"   /* SOMA_472_HZ_CAMPO: escritorio buscar */
 #include "gui.h"   /* SOMA_448_ICONOS */
 #include "wiki.h"
 static int cmd_wiki(const char *args, char *out_buf, uint32_t max_out) { return wiki_cmd(args, out_buf, max_out); }
@@ -481,41 +484,129 @@ extern volatile int gui_rescue_inject;                            /* SOMA_221_RE
 static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
 {
     while (args && *args == ' ') args++;
-    if (args && args[0] == 'r') { gui_desktop_layout_reset(); kprint("escritorio: iconos y gadget en su posicion original\n"); }
-    else if (args && args[0] == 'b') {                       /* SOMA_452_BORDE_VIVO: escritorio borde on|off */
+    if (args && args[0] == 'r') { gui_desktop_layout_reset(); kprint("escritorio: la barra arriba, como al principio\n"); }   /* SOMA_489_HZ_UNICO */
+    else if (args && args[0] == 'b' && args[1] == 'o') {     /* SOMA_452_BORDE_VIVO: escritorio borde on|off (SOMA_489: 'ba' es la barra) */
         extern int her_borde_on;
         const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
         if (q[0] == 'o' && q[1] == 'f') her_borde_on = 0; else if (q[0] == 'o' && q[1] == 'n') her_borde_on = 1;
         kprint(her_borde_on ? "escritorio: el borde de las ventanas brilla mientras su programa trabaja (escritorio borde off para quitarlo)\n" : "escritorio: borde sin destello (escritorio borde on para volver a ponerlo)\n");
     }
-    else if (args && args[0] == 'i') {                       /* SOMA_448_ICONOS: escritorio iconos [muy] pequenos|normales|grandes | mas | menos */
-        const char *q = args; while (*q && *q != ' ') q++;
-        while (*q == ' ') q++;
-        int muy = q[0] == 'm' && q[1] == 'u' && q[2] == 'y'; if (muy) { q += 3; while (*q == ' ') q++; }
-        int lvl = gui_icon_size(), ok = 1;
-        if (q[0] == 'p') lvl = muy ? 0 : 1;
-        else if (q[0] == 'n') lvl = 2;
-        else if (q[0] == 'g') lvl = muy ? 4 : 3;
-        else if (q[0] == 'm' && q[1] == 'a') lvl++;
-        else if (q[0] == 'm' && q[1] == 'e') lvl--;
-        else if (q[0] == '+') lvl++;
-        else if (q[0] == '-') lvl--;
-        else if (q[0]) ok = 0;
-        if (!ok) kprint("uso: escritorio iconos [muy pequenos | pequenos | normales | grandes | muy grandes | mas | menos]\n");
+    else if (args && args[0] == 'f' && args[1] == 'o') {     /* SOMA_501_FONDO: escritorio fondo [aurora|atardecer|oceano|nebulosa|bosque|grafito|ninguno|/ruta.jpg] */
+        extern void gui_fondo_pide(const char *spec); extern const char *gui_fondo_actual(void);
+        const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
+        if (*q) { gui_fondo_pide(q); kprint("escritorio: fondo de pantalla -> "); kprint(q); kprint("\n"); }
+        else { kprint("escritorio: fondo de pantalla "); kprint(gui_fondo_actual()); kprint(" | escritorio fondo aurora|atardecer|oceano|nebulosa|bosque|grafito|ninguno|/ruta/imagen.jpg\n"); }
+    }
+    else if (args && args[0] == 't' && args[1] == 'e') {     /* SOMA_502_TEMA: escritorio tema claro|oscuro */
+        extern void gui_tema_pide(int claro); extern int gui_tema_claro(void);
+        const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
+        if (q[0] == 'c') gui_tema_pide(1); else if (q[0] == 'o') gui_tema_pide(0);
+        kprint(q[0] == 'c' ? "escritorio: tema claro\n" : q[0] == 'o' ? "escritorio: tema oscuro\n" : gui_tema_claro() ? "escritorio: tema claro | escritorio tema claro|oscuro\n" : "escritorio: tema oscuro | escritorio tema claro|oscuro\n");
+    }
+    else if (args && args[0] == 'd' && args[1] == 'i') {     /* SOMA_500_VOZ_ORBE: escritorio dictado prueba */
+        extern volatile int her_voz_demo_pedida; her_voz_demo_pedida = 1;
+        kprint("escritorio: la tarjeta del dictado (4 s escuchando, 2,5 s transcribiendo), sin grabar\n");
+    }
+    else if (args && args[0] == 'o' && args[1] == 's') {     /* SOMA_500_OSD: escritorio osd brillo|volumen N */
+        const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
+        int tipo = (q[0] == 'b') ? 1 : 2; while (*q && *q != ' ') q++; while (*q == ' ') q++;
+        int v = 0; while (*q >= '0' && *q <= '9') v = v * 10 + (*q++ - '0');
+        extern void clip_osd(int tipo, int pct); clip_osd(tipo, v); kprint("escritorio: tarjeta del brillo / volumen\n");
+    }
+    else if (args && args[0] == 'm' && args[1] == 'o') {     /* SOMA_498_MOVIMIENTO: escritorio movimiento on|off */
+        extern int hz_mov_on;
+        const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
+        if (q[0] == 'o' && q[1] == 'f') hz_mov_on = 0; else if (q[0] == 'o' && q[1] == 'n') hz_mov_on = 1;
+        kprint(hz_mov_on ? "escritorio: las ventanas y el panel se deslizan al moverse (escritorio movimiento off para que salten)\n" : "escritorio: sin movimiento (escritorio movimiento on para volver a ponerlo)\n");
+    }
+    else if (args && args[0] == 'g' && args[1] == 'e') {     /* SOMA_505_GENIO: escritorio gelatina on|off (el arrastre blando) */
+        extern int hz_gel_on;
+        const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
+        if (q[0] == 'o' && q[1] == 'f') hz_gel_on = 0; else if (q[0] == 'o' && q[1] == 'n') hz_gel_on = 1;
+        kprint(hz_gel_on ? "escritorio: al arrastrarlas, las ventanas se mueven como gelatina (escritorio gelatina off para que vayan rigidas)\n" : "escritorio: arrastre rigido (escritorio gelatina on para volver a ponerlo)\n");
+    }
+    else if (args && args[0] == 'i') kprint("escritorio: los iconos del escritorio clasico se han quitado; las aplicaciones estan en el panel de SOMA (tecla Windows)\n");   /* SOMA_489_HZ_UNICO */
+    else if (args && args[0] == 'h') {                       /* SOMA_471_HZ_BARRA; SOMA_489_HZ_UNICO: Horizonte es el escritorio */
+        kprint("escritorio: SOMA Horizonte es el escritorio (el clasico se ha quitado) | escritorio barra arriba|abajo para mover la barra\n");
+    }
+    else if (args && args[0] == 'b' && args[1] == 'a') {     /* SOMA_489_HZ_UNICO: escritorio barra [arriba|abajo] */
+        extern int gui_barra_arriba(void); extern void gui_barra_pon(int arriba);
+        const char *q = args; while (*q && *q != ' ') ++q; while (*q == ' ') ++q;
+        if (q[0] == 'a' && q[1] == 'r') gui_barra_pon(1);
+        else if (q[0] == 'a' && q[1] == 'b') gui_barra_pon(0);
+        else if (q[0]) { kprint("uso: escritorio barra [arriba | abajo]\n"); if (out_buf && max_out) out_buf[0] = 0; return 1; }
+        int arriba = q[0] ? q[1] == 'r' : gui_barra_arriba();
+        if (q[0]) for (int k = 0; k < 100 && gui_barra_arriba() != arriba; ++k) thread_sleep(5);
+        kprint(arriba ? "escritorio: la barra esta arriba | escritorio barra abajo para bajarla (o en Ajustes)\n"
+                      : "escritorio: la barra esta abajo | escritorio barra arriba para subirla (o en Ajustes)\n");
+    }
+    else if (args && args[0] == 't') {                       /* SOMA_471_HZ_BARRA: escritorio tamano ANCHOxALTO (resolucion de trabajo, como Ajustes) */
+        extern void gui_request_resolution(uint32_t w, uint32_t h);
+        const char *q = args; while (*q && *q != ' ') ++q; while (*q == ' ') ++q;
+        uint32_t w = 0, h = 0; while (*q >= '0' && *q <= '9') w = w * 10 + (uint32_t)(*q++ - '0');
+        if (*q == 'x' || *q == 'X') { ++q; while (*q >= '0' && *q <= '9') h = h * 10 + (uint32_t)(*q++ - '0'); }
+        if (w < 640 || h < 480 || w > 7680 || h > 4320) kprint("uso: escritorio tamano 1280x720 (resolucion de trabajo, como en Ajustes)\n");
+        else { gui_request_resolution(w, h); kprint("escritorio: resolucion de trabajo pedida\n"); }
+    }
+    else if (args && args[0] == 'b' && args[1] == 'u') {     /* SOMA_472_HZ_CAMPO: escritorio buscar TEXTO (lo que propondria el campo) */
+        const char *q = args; while (*q && *q != ' ') ++q; while (*q == ' ') ++q;
+        int idx[8], pts[8], n = hz_busca(q, idx, pts, 8);
+        const char *o = hz_es_orden(q);
+        if (o) { kprint("  > Ejecutar en el Terminal: "); kprint(o); kprint("\n"); }
+        else if (!*q) kprint("uso: escritorio buscar TEXTO\n");
         else {
-            if (q[0]) lvl = gui_icon_size_set(lvl);
-            kprint("escritorio: iconos "); kprint(gui_icon_size_name(lvl)); kprint(" (");
-            kprint_dec((uint32_t)gui_icon_size_percent(lvl)); kprint(" %)  |  tambien con Ctrl + rueda sobre el escritorio\n");
+            for (int i = 0; i < n; ++i) {
+                kprint("  "); kprint_dec((uint32_t)pts[i]); kprint("  "); kprint(hz_catalogo[idx[i]].nombre);
+                if (hz_catalogo[idx[i]].orden[0]) { kprint("   (orden: "); kprint(hz_catalogo[idx[i]].orden); kprint(")"); }
+                kprint("\n");
+            }
+            kprint(n && pts[0] >= 85 ? "  Intro abriria la primera; la frase tambien se puede preguntar a SOMA\n" : "  Intro se lo preguntaria a SOMA (ninguna aplicacion coincide claramente)\n");
         }
     }
-    else if (args && args[0] == 'p') {                       /* SOMA_220_PRUEBA: escritorio prueba [n] */
+    else if (args && args[0] == 'c' && args[1] == 'o') {     /* SOMA_476_HZ_COLUMNAS: escritorio columna izquierda|derecha|centro|soltar [N] */
+        static char res[512];
+        const char *q = args; while (*q && *q != ' ') ++q; while (*q == ' ') ++q;
+        int r = gui_hz_peticion_arg(5, q, res, sizeof res);
+        kprint(r == -1 ? "escritorio columna: el escritorio no esta en marcha\n" : r == -2 ? "escritorio columna: no termino a tiempo\n" : res);
+    }
+    else if (args && args[0] == 'l') {                       /* SOMA_484_HZ_PANEL: escritorio lateral prueba (el panel es el unico: SOMA_489_HZ_UNICO) */
+        const char *q = args; while (*q && *q != ' ') ++q; while (*q == ' ') ++q;
+        if (q[0] == 'p') {
+            static char res[2048];
+            int r = gui_hz_peticion(7, res, sizeof res);
+            kprint(r == -1 ? "escritorio lateral: el escritorio no esta en marcha\n" : r == -2 ? "escritorio lateral: no termino a tiempo\n" : res);
+        } else kprint("escritorio: SOMA vive en el panel de la izquierda (tecla Windows) | escritorio lateral prueba\n");
+    }
+    else if (args && args[0] == 'a' && args[1] == 'y') {     /* SOMA_475_HZ_TECLAS: escritorio ayuda */
+        gui_horizonte_ayuda(); kprint("escritorio: la ayuda de Horizonte en pantalla\n");
+    }
+    else if (args && args[0] == 'a') {                       /* SOMA_474_HZ_ABIERTO: escritorio abierto */
+        gui_horizonte_abierto(); kprint("escritorio: \302\253Todo lo abierto\302\273 en pantalla (escritorio ventanas lo lista aqui)\n");
+    }
+    else if (args && args[0] == 'v') {                       /* SOMA_470_HZ_IDENT: escritorio ventanas */
+        static char res[4096];
+        const char *q = args; while (*q && *q != ' ') ++q; while (*q == ' ') ++q;
+        int r = (*q >= '0' && *q <= '9') || *q == 'd' ? gui_hz_peticion_arg(3, q, res, sizeof res) : gui_hz_peticion(1, res, sizeof res);   /* SOMA_473_HZ_VENTANAS */
+        kprint(r == -1 ? "escritorio ventanas: el escritorio no esta en marcha\n" : r == -2 ? "escritorio ventanas: no termino a tiempo\n" : res);
+    }
+    else if (args && args[0] == 'p') {                       /* SOMA_220_PRUEBA: escritorio prueba [n] | SOMA_470_HZ_IDENT: escritorio prueba todas */
         int n = 0; const char *q = args; while (*q && *q != ' ') ++q; while (*q == ' ') ++q;
+        if (q[0] == 't' || q[0] == 'h') {                    /* SOMA_479_HZ_VALIDA: escritorio prueba horizonte */
+            static char rt[6144];
+            int r = gui_hz_peticion(q[0] == 'h' ? 6 : 2, rt, sizeof rt);
+            kprint(r == -1 ? "escritorio prueba: el escritorio no esta en marcha\n" : r == -2 ? "escritorio prueba: no termino a tiempo\n" : rt);
+            if (out_buf && max_out) out_buf[0] = 0;
+            return 1;
+        }
         while (*q >= '0' && *q <= '9') n = n * 10 + (*q++ - '0');
         static char res[2048];
         int r = gui_stress_request(n ? n : 20, res, sizeof res);
         if (r == -1) kprint("escritorio prueba: el escritorio no esta en marcha\n");
         else if (r == -2) kprint("escritorio prueba: no termino a tiempo\n");
         else kprint(res);
+    }
+    else if (args && args[0] == 'o') {                       /* SOMA_469_HZ_ORBE; SOMA_489_HZ_UNICO: el orbe clasico y el de fondo se han quitado */
+        kprint("escritorio: el orbe de fondo ya no existe; SOMA vive en el panel (tecla Windows o su orbe en la barra)\n");
     }
 #if defined(__x86_64__)
     else if (args && args[0] == 'f') {                       /* SOMA_221_RESCATE: escritorio fallo memoria|cuelgue */
@@ -527,7 +618,7 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
                       : "escritorio: la proxima aplicacion que se dibuje hace un acceso a memoria no valido\n");
     }
 #endif
-    else kprint("uso: escritorio reiniciar | escritorio iconos [muy pequenos|pequenos|normales|grandes|muy grandes|mas|menos] | escritorio borde on|off | escritorio prueba [n] | escritorio fallo memoria|cuelgue|monticulo   (arrastra iconos y gadget con el raton para colocarlos; se guardan en /etc/escritorio.conf)\n");
+    else kprint("uso: escritorio reiniciar | escritorio borde on|off | escritorio barra [arriba|abajo] | escritorio lateral prueba | escritorio buscar TEXTO | escritorio tamano 1280x720 | escritorio ventanas [N apartar|traer|maximizar|cerrar | deshacer] | escritorio abierto | escritorio ayuda | escritorio columna izquierda|derecha|centro|soltar [N] | escritorio prueba [n|todas|horizonte] | escritorio fallo memoria|cuelgue|monticulo\n");
     if (out_buf && max_out) out_buf[0] = 0;
     return 1;
 }
@@ -551,29 +642,20 @@ static int orbe_muestra(const char *args, char *out_buf, uint32_t max_out)
     return 1;
 }
 
-/* SOMA_164B_T480S: "orbe prueba" */
-extern int orb_parallel_selftest(char *out, uint32_t max);
 static int cmd_orbe(const char *args, char *out_buf, uint32_t max_out)
 {
     (void)args;
     while (args && *args == ' ') args++;
     if (args && args[0] == '/') return orbe_muestra(args, out_buf, max_out);   /* SOMA_334_ORBE_MD */
-    if (args && args[0] == 'p') {
-        static char b[512];
-        orb_parallel_selftest(b, sizeof b);
-        kprint(b);
-        if (out_buf && max_out) out_buf[0] = 0;
-        return 1;
-    }
+    if (args && args[0] == 'p') { kprint("orbe prueba: el orbe clasico se ha quitado (SOMA vive en el panel)\n"); if (out_buf && max_out) out_buf[0] = 0; return 1; }   /* SOMA_489_HZ_UNICO */
     extern uint64_t orb_perf_last[16]; extern uint32_t orb_perf_period, orb_perf_windows; extern uint64_t tsc_ticks_per_ms;
-    extern uint32_t her_lay_hits, her_lay_miss; extern int her_lay_on;
     {   /* SOMA_209: orbe eco on|off | orbe cintas on|off | orbe verifica [on|off] */
-        extern int her_eco_on, her_ribl_on, her_eco_verify; extern uint32_t her_eco_stat[10]; extern int orb_eco_selftest(char *out, uint32_t max);
+        extern int her_eco_on, her_eco_verify; extern uint32_t her_eco_stat[10];
         const char *q = args ? args : ""; while (*q && *q != ' ') q++; while (*q == ' ') q++;
         int on = (q[0] == 'o' && q[1] == 'n'), off = (q[0] == 'o' && q[1] == 'f');
         if (args && args[0] == 'e') {
             if (on) her_eco_on = 1; else if (off) her_eco_on = 0;
-            kprint("ahorro por fotograma (halo por tabla, borrado y volcado por zonas): "); kprint(her_eco_on ? "activado\n" : "desactivado\n");
+            kprint("ahorro por fotograma (borrado y volcado por zonas): "); kprint(her_eco_on ? "activado\n" : "desactivado\n");
             if (out_buf && max_out) out_buf[0] = 0;
             return 1;
         }
@@ -586,20 +668,11 @@ static int cmd_orbe(const char *args, char *out_buf, uint32_t max_out)
             if (out_buf && max_out) out_buf[0] = 0;
             return 1;
         }
-        if (args && args[0] == 'c' && args[1] == 'i') {
-            if (on) her_ribl_on = 1; else if (off) her_ribl_on = 0;
-            kprint("cintas en capa (se renuevan cada 80 ms): "); kprint(her_ribl_on ? "activado" : "desactivado (se pintan en cada fotograma)");
-            kprint(" | cintas pintadas "); kprint_dec(her_eco_stat[0]); kprint(", reutilizadas "); kprint_dec(her_eco_stat[1]);
-            kprint(" | halo calculado "); kprint_dec(her_eco_stat[9]); kprint(", copiado "); kprint_dec(her_eco_stat[8]); kprint("\n");
-            her_eco_stat[0] = her_eco_stat[1] = her_eco_stat[8] = her_eco_stat[9] = 0;
-            if (out_buf && max_out) out_buf[0] = 0;
-            return 1;
-        }
         if (args && args[0] == 'v') {
             static char b[384];
             if (on || off) { extern int32_t fb_verify_box[4]; fb_verify_box[0] = fb_verify_box[1] = 1 << 30; fb_verify_box[2] = fb_verify_box[3] = -1; her_eco_verify = on; for (int z = 0; z < 10; z++) her_eco_stat[z] = 0; kprint(on ? "verificacion en marcha (1 de cada 8 fotogramas; la interfaz ira algo mas lenta): usa el escritorio y repite 'orbe verifica'\n" : "verificacion apagada\n"); }
             else {
-                orb_eco_selftest(b, sizeof b); kprint(b);
+                (void)b;
                 kprint("en vivo ("); kprint(her_eco_verify ? "verificando" : "sin verificar: 'orbe verifica on'"); kprint("): fotogramas "); kprint_dec(her_eco_stat[7]);
                 kprint(" | pixeles sin borrar "); kprint_dec(her_eco_stat[5]); kprint(" | pantalla distinta del bufer "); kprint_dec(her_eco_stat[6]);
                 kprint(" | contenidos de ventana distintos "); kprint_dec(her_eco_stat[4]); kprint("\n");
@@ -610,32 +683,27 @@ static int cmd_orbe(const char *args, char *out_buf, uint32_t max_out)
             return 1;
         }
     }
-    if (args && args[0] == 'c') {            /* SOMA_207: orbe capa on|off */
-        const char *q = args + 1; while (*q && *q != ' ') q++; while (*q == ' ') q++;
-        if (q[0] == 'o' && q[1] == 'f') her_lay_on = 0; else if (q[0] == 'o') her_lay_on = 1;
-        kprint("capa de fondo en cache: "); kprint(her_lay_on ? "activada" : "desactivada");
-        kprint(" | repintados reutilizados "); kprint_dec(her_lay_hits); kprint(", recalculados "); kprint_dec(her_lay_miss); kprint("\n");
-        { extern uint32_t her_lay_why[16]; kprint("  motivos: sin_copia "); kprint_dec(her_lay_why[0]); kprint(" | omitida "); kprint_dec(her_lay_why[1]); kprint(" | caducada "); kprint_dec(her_lay_why[2]); kprint(" | cambio "); kprint_dec(her_lay_why[3]); kprint("\n"); kprint("  causas omitida: fresco "); kprint_dec(her_lay_why[4]); kprint(" arrastre "); kprint_dec(her_lay_why[5]); kprint(" iconos "); kprint_dec(her_lay_why[6]); kprint(" anim "); kprint_dec(her_lay_why[7]); kprint(" lanzador "); kprint_dec(her_lay_why[8]); kprint(" agente "); kprint_dec(her_lay_why[9]); kprint(" resp "); kprint_dec(her_lay_why[10]); kprint(" vortice "); kprint_dec(her_lay_why[11]); kprint(" flash "); kprint_dec(her_lay_why[12]); kprint("\n"); for (int z = 0; z < 16; z++) her_lay_why[z] = 0; }
-        her_lay_hits = her_lay_miss = 0;
+    if (args && args[0] == 'c') {            /* SOMA_207; SOMA_491_LIMPIEZA: la capa del fondo era del orbe clasico */
+        kprint("orbe capa: ya no hay capa de fondo guardada (el fondo en calma se dibuja en una fraccion de milisegundo)\n");
         if (out_buf && max_out) out_buf[0] = 0;
         return 1;
     }
     uint64_t d = tsc_ticks_per_ms / 100; if (!d) d = 1;                       /* centesimas de ms */
-    static const char *nm[] = { "fondo y orbe", "marcos", "contenido de ventanas", "mezcla", "volcado a pantalla" };
-    static const char *sub[] = { "borrado", "halo y cintas", "particulas", "", "anillo y destellos", "zonas y dock", "  de ello, halo", "  de ello, cintas" };
+    static const char *nm[] = { "fondo", "marcos", "contenido de ventanas", "mezcla", "volcado a pantalla" };
+    static const char *sub[] = { "borrado", "fondo en calma", "", "", "", "barra y avisos", "", "" };   /* SOMA_489_HZ_UNICO: sin orbe */
     kprint("Fotograma del escritorio (media de 60; "); kprint_dec(orb_perf_windows); kprint(orb_perf_windows == 1 ? " ventana abierta)\n" : " ventanas abiertas)\n");
     uint64_t tot = 0;
     for (int i = 0; i < 5; i++) { uint64_t v = orb_perf_last[i] / d; tot += v; kprint("  "); kprint(nm[i]); kprint(": "); kprint_dec((uint32_t)(v / 100)); kprint(","); if (v % 100 < 10) kprint("0"); kprint_dec((uint32_t)(v % 100)); kprint(" ms\n");
         if (i == 0) for (int k = 0; k < 8; k++) { if (!sub[k][0]) continue; uint64_t w = orb_perf_last[8 + k] / d; kprint("      "); kprint(sub[k]); kprint(": "); kprint_dec((uint32_t)(w / 100)); kprint(","); if (w % 100 < 10) kprint("0"); kprint_dec((uint32_t)(w % 100)); kprint(" ms\n"); } }
     kprint("  total "); kprint_dec((uint32_t)(tot / 100)); kprint(","); if (tot % 100 < 10) kprint("0"); kprint_dec((uint32_t)(tot % 100));
-    kprint(" ms | el orbe va a "); kprint_dec(orb_perf_period ? 1000u / orb_perf_period : 0); kprint(" fps (cada "); kprint_dec(orb_perf_period); kprint(" ms) | nucleos "); kprint_dec((uint32_t)smp_cpus()); kprint("\n");
+    kprint(" ms | el escritorio va a "); kprint_dec(orb_perf_period ? 1000u / orb_perf_period : 0); kprint(" fps (cada "); kprint_dec(orb_perf_period); kprint(" ms) | nucleos "); kprint_dec((uint32_t)smp_cpus()); kprint("\n");
     {   /* SOMA_209: parte de la pantalla que se vuelca de media por fotograma desde la ultima consulta */
         extern uint64_t fb_dirty_px; extern uint32_t fb_dirty_n; static uint64_t lp; static uint32_t ln;
         uint64_t dpx = fb_dirty_px - lp; uint32_t dn = fb_dirty_n - ln; lp = fb_dirty_px; ln = fb_dirty_n;
         uint64_t scr = (uint64_t)fb_get_width() * fb_get_height();
         if (dn && scr) { kprint("  volcado medio: "); kprint_dec((uint32_t)(dpx * 100u / dn / scr)); kprint(" % de la pantalla por volcado ("); kprint_dec(dn); kprint(" volcados)\n"); }
     }
-    kprint("uso: orbe | orbe eco|cintas|ventanas|capa [on|off] | orbe verifica [on|off] | orbe prueba (mismo dibujo con 1 y con todos los nucleos) | cpus 1 / cpus todos para comparar\n");
+    kprint("uso: orbe | orbe eco|ventanas [on|off] | orbe verifica [on|off] | orbe /archivo.md (en el panel de SOMA)\n");
     if (out_buf && max_out) out_buf[0] = 0;
     return 1;
 }

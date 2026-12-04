@@ -116,16 +116,6 @@ void backlight_get(struct backlight_info *o)
     *o = g;
 }
 
-static void bar_text(char *b, const char *name, uint32_t pct)
-{
-    int k = 0; while (*name) b[k++] = *name++;
-    b[k++] = ' ';
-    if (pct >= 100) { b[k++] = '1'; b[k++] = '0'; b[k++] = '0'; }
-    else { if (pct >= 10) b[k++] = (char)('0' + pct / 10); b[k++] = (char)('0' + pct % 10); }
-    b[k++] = ' '; b[k++] = '%'; b[k++] = ' '; b[k++] = ' '; b[k++] = '[';
-    for (uint32_t i = 0; i < 20; i++) b[k++] = i * 5 < pct ? '#' : '-';
-    b[k++] = ']'; b[k] = 0;
-}
 static uint32_t take(int code) { return __sync_lock_test_and_set(&pend[code], 0); }
 
 static void hotkey_thread(void *a)
@@ -141,14 +131,13 @@ static void hotkey_thread(void *a)
     }
     for (;;) {
         thread_sleep(20);
-        char t[64];
         int br = (int)take(HK_BRIGHT_UP) - (int)take(HK_BRIGHT_DOWN);
         if (br) {
             if (g.ok) {
                 uint32_t p = g.pct;
                 for (int i = 0; i < (br > 0 ? br : -br) && i < 4; i++) p = bl_step(p, br > 0 ? 1 : -1);
                 backlight_set_pct(p, 1);
-                bar_text(t, "Brillo", g.pct); clip_toast(t);
+                clip_osd(1, (int)g.pct);                          /* SOMA_500_OSD (antes un aviso de texto con #####) */
             } else clip_toast("Brillo: SOMA no controla el brillo de esta pantalla (orden brillo)");
         }
         int vol = (int)take(HK_VOL_UP) - (int)take(HK_VOL_DOWN);
@@ -161,7 +150,7 @@ static void hotkey_thread(void *a)
                 v += vol * 5; if (v < 0) v = 0; if (v > 100) v = 100;
                 if (vol && v > 0) vol_before_mute = -1;
                 hda_set_volume(v);
-                if (v == 0) clip_toast("Volumen: silencio"); else { bar_text(t, "Volumen", (uint32_t)v); clip_toast(t); }
+                clip_osd(2, v);                                   /* SOMA_500_OSD: 0 = silencio */
             }
         }
         if (take(HK_MIC_MUTE)) { clip_toast("Microfono: SOMA aun no graba sonido (nada que silenciar)"); }

@@ -24,7 +24,7 @@ def main() -> int:
     a = ap.parse_args()
     if not Path(a.iso).is_file():
         print('Falta', a.iso, '(compila antes con make)', file=sys.stderr); return 1
-    cmd = ['qemu-system-x86_64', '-machine', 'pc', '-m', '512M', '-no-reboot', '-cdrom', a.iso,
+    cmd = ['qemu-system-x86_64', '-machine', 'pc', '-m', '512M', '-no-reboot', '-cdrom', a.iso, '-smbios', 'type=1,serial=soma-auto',
            '-netdev', 'user,id=net0', '-device', 'virtio-net-pci,netdev=net0',
            '-fw_cfg', f'name=opt/soma/openurl,string={a.url}', '-serial', 'stdio', '-display', 'none']
     if Path('hdd.img').is_file():

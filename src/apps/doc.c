@@ -21,6 +21,7 @@ struct doc_abierto {
     struct paso des[NPASOS]; int nd;           /* deshacer: el mas reciente al final */
     struct paso reh[NPASOS]; int nr;
     int ult_tipo; uint32_t ult_ver;
+    uint8_t sin_nombre;                        /* SOMA_483_HZ_DATOS: nuevo y aun sin guardar: al guardar toma el nombre de su primera linea */
 };
 static struct doc_abierto *g_doc[DOC_ABIERTOS];
 static int g_actual = -1;
@@ -132,6 +133,23 @@ static struct doc_abierto *nuevo_abierto(void)
     if (a) memset(a, 0, sizeof *a);
     return a;
 }
+/* SOMA_483_HZ_DATOS: un nombre que no pise nada: ni un archivo que ya existe ni otro documento abierto ("Documento 2.docx"...) */
+static int ruta_ocupada(const char *r, const struct doc_abierto *yo)
+{
+    if (vfs_size(r) >= 0) return 1;
+    for (int k = 0; k < DOC_ABIERTOS; ++k) if (g_doc[k] && g_doc[k] != yo) { const char *a = g_doc[k]->ruta, *b = r; while (*a && *a == *b) { ++a; ++b; } if (!*a && !*b) return 1; }
+    return 0;
+}
+static void ruta_libre(char *r, uint32_t cap, const struct doc_abierto *yo)
+{
+    if (!ruta_ocupada(r, yo)) return;
+    char base[192], ext[16]; cpy(base, sizeof base, r); ext[0] = 0;
+    for (uint32_t k = sl(base); k > 0 && base[k - 1] != '/'; --k) if (base[k - 1] == '.') { cpy(ext, sizeof ext, base + k - 1); base[k - 1] = 0; break; }
+    for (uint32_t n = 2; n < 1000; ++n) {
+        uint32_t p = 0; r[0] = 0; put(r, cap, &p, base); put(r, cap, &p, " "); putn(r, cap, &p, (int)n); put(r, cap, &p, ext);
+        if (!ruta_ocupada(r, yo)) return;
+    }
+}
 int doc_nuevo(const char *nombre)
 {
     int i = hueco(); if (i < 0) return -1;
@@ -141,6 +159,8 @@ int doc_nuevo(const char *nombre)
     for (char *z = nb; *z; ++z) if (*z == '/' || *z == '\\' || *z == ':' || (uint8_t)*z < 32) *z = '_';
     uint32_t p = 0; put(a->ruta, sizeof a->ruta, &p, doc_carpeta()); put(a->ruta, sizeof a->ruta, &p, nb);
     if (!formato_guardar(a->ruta) || termina(a->ruta, ".pdf")) put(a->ruta, sizeof a->ruta, &p, ".docx");
+    ruta_libre(a->ruta, sizeof a->ruta, a);                             /* SOMA_483_HZ_DATOS: antes, otro "Documento.docx" se pisaba */
+    a->sin_nombre = !(nombre && nombre[0]);
     a->version = a->ver_guardada = 1;
     g_doc[i] = a; g_actual = i; ++g_ver;
     return i;
@@ -282,12 +302,46 @@ int doc_guarda(int i, const char *ruta, char *msg, uint32_t cap)
     if (f == 100) { put(msg, cap, &p, "PDF exportado a "); put(msg, cap, &p, dst); put(msg, cap, &p, " ("); putn(msg, cap, &p, pags); put(msg, cap, &p, pags == 1 ? " p\303\241gina)." : " p\303\241ginas)."); ++g_ver; return 0; }
     if (dst != g_doc[i]->ruta) cpy(g_doc[i]->ruta, sizeof g_doc[i]->ruta, dst);
     g_doc[i]->ver_guardada = g_doc[i]->version;
+    g_doc[i]->sin_nombre = 0;                                          /* SOMA_483_HZ_DATOS: ya tiene nombre */
     put(msg, cap, &p, "Guardado en "); put(msg, cap, &p, dst);
     if (f == DCF_TXT) put(msg, cap, &p, " (texto: sin formato)");
     else if (f == DCF_MD) put(msg, cap, &p, " (Markdown: sin alineaci\303\263n)");
     put(msg, cap, &p, ".");
     ++g_ver;
     return 0;
+}
+/* SOMA_483_HZ_DATOS: al guardar por primera vez un documento nuevo (Ctrl+S), su nombre sale de su primera linea, como en los
+ * procesadores de siempre: «Estimados senores» -> «Estimados senores.docx». Si ya existe un archivo asi, «... 2.docx». Nunca pisa. */
+int doc_bautiza(int i)
+{
+    if (i < 0 || i >= DOC_ABIERTOS || !g_doc[i] || !g_doc[i]->sin_nombre) return 0;
+    struct dc_doc *d = &g_doc[i]->d;
+    char nb[64]; uint32_t n = 0;
+    for (uint32_t k = 0; k < d->np && !n; ++k) {
+        const char *t = d->p[k].t; uint32_t m = d->p[k].n, o = 0;
+        while (o < m && (t[o] == ' ' || t[o] == '\t')) ++o;
+        uint32_t ult_esp = 0;
+        for (; o < m && n + 4 < 48; ++o) {
+            uint8_t c = (uint8_t)t[o];
+            if (c < 32 || c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') { if (c < 32) break; c = ' '; }
+            if (c == ' ') ult_esp = n;
+            nb[n++] = (char)c;
+        }
+        if (o < m && ult_esp > 8) n = ult_esp;                       /* cortado en una palabra entera */
+        {   uint32_t q = n; while (q && ((uint8_t)nb[q - 1] & 0xC0) == 0x80) --q;   /* no dejar media letra (UTF-8) al final */
+            if (q && (uint8_t)nb[q - 1] >= 0xC0) { uint8_t c0 = (uint8_t)nb[q - 1]; uint32_t len = c0 >= 0xF0 ? 4 : c0 >= 0xE0 ? 3 : 2; if (n - (q - 1) < len) n = q - 1; } }
+        while (n && (nb[n - 1] == ' ' || nb[n - 1] == '.' || nb[n - 1] == ',' || nb[n - 1] == ';' || nb[n - 1] == '-')) --n;
+    }
+    nb[n] = 0;
+    if (!n) return 0;                                                  /* sin texto: se queda «Documento N» */
+    char r[192]; uint32_t p = 0; r[0] = 0;
+    { char dir[192]; cpy(dir, sizeof dir, g_doc[i]->ruta); uint32_t k = sl(dir); while (k && dir[k - 1] != '/') --k; dir[k] = 0; put(r, sizeof r, &p, dir); }
+    put(r, sizeof r, &p, nb);
+    { const char *e = g_doc[i]->ruta; for (const char *z = e; *z; ++z) if (*z == '.') e = z; put(r, sizeof r, &p, *e == '.' ? e : ".docx"); }
+    ruta_libre(r, sizeof r, g_doc[i]);
+    cpy(g_doc[i]->ruta, sizeof g_doc[i]->ruta, r);
+    ++g_ver;
+    return 1;
 }
 static void pasos_libera(struct paso *p, int *n) { for (int k = 0; k < *n; ++k) dc_libera(&p[k].d); *n = 0; }
 int doc_cierra(int i)

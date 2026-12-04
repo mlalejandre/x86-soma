@@ -27,12 +27,17 @@
 #endif
 
 #define DIR "/usuario/Wikipedia"
+#include "wiki_zim.h"                                          /* SOMA_494_WIKI_PENDRIVE */
 #define CONF "/etc/wikipedia.conf"
 #define KIWIX "https://download.kiwix.org/zim/wikipedia/"
 #define MD_CAP (768u * 1024u)
 #define TROZO (4u << 20)
 
-static struct zim g_z; static struct unid_fd g_fd; static int g_ok;
+static struct zim g_z; static int g_ok;
+/* SOMA_494_WIKI_PENDRIVE: la ZIM puede venir partida (Kiwix la parte en .zimaa, .zimab... para FAT32): se lee como un solo archivo */
+#define WIKI_PARTES 64
+static struct { struct unid_fd fd; uint64_t base, tam; } g_pt[WIKI_PARTES]; static int g_np;
+static uint8_t *g_tit;                                          /* SOMA_494: la lista por titulo (ZIM 6.3) */
 static struct wiki_estado g_e; static struct wiki_art g_a;
 static struct kmutex g_lk, g_zk; static int g_lk_ok;
 static uint32_t cc_num = 0xFFFFFFFFu; static uint8_t *cc_buf; static uint32_t cc_n; static int cc_ext;
@@ -52,7 +57,22 @@ static int empieza(const char *s, const char *p) { while (*p) if (*s++ != *p++) 
 static void ver(void) { g_e.ver++; }
 
 /* ---------------------------------------------------------------- abrir la ZIM */
-static int lee_fd(void *ctx, uint64_t off, void *b, uint32_t n) { (void)ctx; return unid_pread(&g_fd, off, b, n); }
+static int lee_fd(void *ctx, uint64_t off, void *b, uint32_t n)
+{
+    (void)ctx;
+    uint8_t *o = (uint8_t *)b; uint32_t hecho = 0;
+    while (hecho < n) {
+        int i = 0; while (i < g_np && !(off >= g_pt[i].base && off < g_pt[i].base + g_pt[i].tam)) i++;
+        if (i >= g_np) break;
+        uint64_t dentro = off - g_pt[i].base, queda = g_pt[i].tam - dentro;
+        uint32_t k = n - hecho; if ((uint64_t)k > queda) k = (uint32_t)queda;
+        int r = unid_pread(&g_pt[i].fd, dentro, o + hecho, k);
+        if (r <= 0) return hecho ? (int)hecho : r;
+        hecho += (uint32_t)r; off += (uint64_t)r;
+        if ((uint32_t)r < k) break;
+    }
+    return (int)hecho;
+}
 static int blob_de(const struct zim_ent *e, uint8_t **out, uint32_t *n);
 static void meta(const char *clave, char *o, uint32_t cap)
 {
@@ -65,14 +85,34 @@ static void meta(const char *clave, char *o, uint32_t cap)
 static int abre_archivo(const char *ruta)
 {
     zk();
-    g_ok = 0; cc_num = 0xFFFFFFFFu;
+    g_ok = 0; cc_num = 0xFFFFFFFFu; g_np = 0;
     int r = -1;
-    if (unid_abrir(ruta, &g_fd) == 0) {
-        int64_t t = unid_fd_tam(&g_fd);
-        if (t > 0 && zim_abre(&g_z, lee_fd, 0, (uint64_t)t) == ZIM_OK) {
+    uint64_t t = 0;
+    {   /* SOMA_494_WIKI_PENDRIVE: entera o partida (.zimaa, .zimab... hasta que falte una) */
+        uint32_t l = 0; while (ruta[l]) l++;
+        int partida = l > 6 && (ruta[l - 2] | 32) == 'a' && (ruta[l - 1] | 32) == 'a' && (ruta[l - 3] | 32) == 'm' && ruta[l - 6] == '.';
+        for (int k = 0; k < (partida ? WIKI_PARTES : 1); k++) {
+            char rp[200]; if (partida) { if (!wz_parte(ruta, k, rp, sizeof rp)) break; } else scpy(rp, ruta, sizeof rp);
+            if (unid_abrir(rp, &g_pt[g_np].fd) != 0) break;
+            int64_t tp = unid_fd_tam(&g_pt[g_np].fd);
+            if (tp <= 0) break;
+            g_pt[g_np].base = t; g_pt[g_np].tam = (uint64_t)tp; t += (uint64_t)tp; g_np++;
+        }
+    }
+    if (g_np > 0) {
+        if (zim_abre(&g_z, lee_fd, 0, t) == ZIM_OK) {
             g_ok = 1; r = 0;
+            if (g_tit) { kfree(g_tit); g_tit = 0; }
+            if (g_z.sin_titulos) {                              /* SOMA_494: ZIM 6.3: la lista por titulo esta en una entrada */
+                uint32_t ix; struct zim_ent et; uint8_t *d; uint32_t dn;
+                static const char *const LT[] = { "listing/titleOrdered/v0", "listing/titleOrdered/v1", 0 };
+                for (int k = 0; LT[k] && !g_tit; k++)
+                    if (zim_busca_ruta(&g_z, 'X', LT[k], &ix) == 0 && zim_entrada(&g_z, ix, &et) == 0 && !et.redir && blob_de(&et, &d, &dn) == 0) {
+                        if (zim_pon_titulos(&g_z, d, dn) == ZIM_OK) g_tit = d; else kfree(d);
+                    }
+            }
             wiki_bloquea();
-            g_e.abierta = 1; g_e.tam = (uint64_t)t; g_e.articulos = g_z.entradas;
+            g_e.abierta = 1; g_e.tam = t; g_e.articulos = g_z.entradas;
             const char *b = ruta; for (const char *p = ruta; *p; p++) if (*p == '/') b = p + 1;
             scpy(g_e.archivo, b, sizeof g_e.archivo);
             wiki_suelta();
@@ -83,31 +123,58 @@ static int abre_archivo(const char *ruta)
     zuk();
     return r;
 }
-/* la mas reciente de la carpeta (por nombre: ..._AAAA-MM.zim) */
-static int mas_reciente(char *o, uint32_t cap)
+/* SOMA_494_WIKI_PENDRIVE: los .zim de una carpeta (sin los "._" de macOS ni los archivos diminutos) */
+static int lista_zims(const char *dir, struct wz_cand *c, int n, int max)
 {
-    enum { NMAX = 64 };
+    enum { NMAX = 128 };
     struct exfat_dirent *d = (struct exfat_dirent *)kmalloc(NMAX * sizeof *d);
-    if (!d) return 0;
-    int tot = 0, n = unid_listar(DIR, d, NMAX, &tot), hay = 0; char mejor[128]; mejor[0] = 0;
-    for (int i = 0; i < n; i++) {
-        uint32_t l = sl(d[i].name);
-        if (d[i].is_dir || l < 5 || d[i].name[l - 4] != '.' || (d[i].name[l - 3] | 32) != 'z' || (d[i].name[l - 2] | 32) != 'i' || (d[i].name[l - 1] | 32) != 'm') continue;
-        /* la de fecha mayor (el nombre acaba en AAAA-MM) */
-        int mayor = !hay;
-        if (hay) { const char *a = d[i].name + (l > 11 ? l - 11 : 0), *b = mejor + (sl(mejor) > 11 ? sl(mejor) - 11 : 0); while (*a && *a == *b) { a++; b++; } mayor = (unsigned char)*a > (unsigned char)*b; }
-        if (mayor) { scpy(mejor, d[i].name, sizeof mejor); hay = 1; }
+    if (!d) return n;
+    int tot = 0, k = unid_listar(dir, d, NMAX, &tot);
+    for (int i = 0; i < k && n < max; i++) {
+        if (d[i].is_dir) continue;
+        int tp = wz_tipo(d[i].name, d[i].size);
+        if (!tp) continue;
+        uint32_t p = 0; c[n].ruta[0] = 0; put(c[n].ruta, sizeof c[n].ruta, &p, dir); put(c[n].ruta, sizeof c[n].ruta, &p, "/"); put(c[n].ruta, sizeof c[n].ruta, &p, d[i].name);
+        scpy(c[n].nombre, d[i].name, sizeof c[n].nombre); c[n].tam = d[i].size; c[n].fecha = wz_fecha(d[i].name); c[n].tipo = tp;
+        n++;
     }
     kfree(d);
-    if (hay) { uint32_t p = 0; o[0] = 0; put(o, cap, &p, DIR "/"); put(o, cap, &p, mejor); }
-    return hay;
+    return n;
+}
+/* donde se busca: la carpeta Wikipedia y la raiz de USUARIO y de MODELOS, y las de los pendrives o discos USB enchufados */
+static int busca_zims(struct wz_cand *c, int max, char *donde, uint32_t dcap)
+{
+    int n = 0; uint32_t dp = 0; if (dcap) donde[0] = 0;
+    for (int u = 0; u < UNID_N && n < max; u++) {
+        if (!unid_activa(u)) continue;
+        const char *nm = unid_nombre(u); if (!nm || !*nm) continue;
+        char raiz[64], carpeta[80]; uint32_t p = 0; raiz[0] = 0; put(raiz, sizeof raiz, &p, "/"); put(raiz, sizeof raiz, &p, nm);
+        p = 0; carpeta[0] = 0; put(carpeta, sizeof carpeta, &p, raiz); put(carpeta, sizeof carpeta, &p, "/Wikipedia");
+        n = lista_zims(carpeta, c, n, max);
+        n = lista_zims(raiz, c, n, max);
+        if (dp) put(donde, dcap, &dp, ", ");
+        put(donde, dcap, &dp, carpeta);
+    }
+    wz_ordena(c, n);
+    return n;
 }
 void wiki_inicia(void)
 {
     ini_lk();
     if (g_ok || !unid_activa(UNID_USUARIO)) return;
     (void)unid_mkdir(DIR, 0);
-    char r[200]; if (mas_reciente(r, sizeof r)) abre_archivo(r);
+    enum { CMAX = 24 };
+    struct wz_cand *c = (struct wz_cand *)kmalloc(CMAX * sizeof *c);
+    if (!c) return;
+    char donde[200]; int n = busca_zims(c, CMAX, donde, sizeof donde);
+    int abierta = 0;
+    for (int i = 0; i < n && !abierta; i++) if (abre_archivo(c[i].ruta) == 0) abierta = 1;
+    wiki_bloquea();
+    uint32_t p = 0; g_e.zim_aviso[0] = 0;
+    if (!abierta && n) { put(g_e.zim_aviso, sizeof g_e.zim_aviso, &p, "Hay "); put(g_e.zim_aviso, sizeof g_e.zim_aviso, &p, c[0].nombre); put(g_e.zim_aviso, sizeof g_e.zim_aviso, &p, " pero no se puede abrir: no es un archivo ZIM o est\303\241 incompleto (\302\277se copi\303\263 entero?)."); }
+    else if (!abierta) { put(g_e.zim_aviso, sizeof g_e.zim_aviso, &p, "No encuentro ning\303\272n .zim (lo busco en "); put(g_e.zim_aviso, sizeof g_e.zim_aviso, &p, donde); put(g_e.zim_aviso, sizeof g_e.zim_aviso, &p, " y en sus ra\303\255ces)."); }
+    ver(); wiki_suelta();
+    kfree(c);
 }
 void wiki_estado(struct wiki_estado *e) { wiki_bloquea(); *e = g_e; wiki_suelta(); }
 int wiki_disponible(void) { wiki_inicia(); return g_ok; }
@@ -142,18 +209,18 @@ static int blob_de(const struct zim_ent *e, uint8_t **out, uint32_t *n)
     if (zim_cluster(&g_z, e->cluster, &off, &tam, &comp, &ext)) return -1;
     if (comp == 1 || comp == 0) {                                   /* sin comprimir (las imagenes): solo lo que hace falta */
         uint32_t w = ext ? 8 : 4; uint8_t h[16];
-        if (unid_pread(&g_fd, off, h, w) != (int)w) return -1;
+        if (lee_fd(0, off, h, w) != (int)w) return -1;
         uint64_t primero = ext ? ((uint64_t)h[0] | ((uint64_t)h[1] << 8) | ((uint64_t)h[2] << 16) | ((uint64_t)h[3] << 24) | ((uint64_t)h[4] << 32) | ((uint64_t)h[5] << 40) | ((uint64_t)h[6] << 48) | ((uint64_t)h[7] << 56))
                                    : (uint64_t)(h[0] | (h[1] << 8) | (h[2] << 16) | ((uint32_t)h[3] << 24));
         if (primero % w || primero < w || primero > tam || (uint64_t)(e->blob + 2) * w > primero) return -1;
-        uint8_t q[16]; if (unid_pread(&g_fd, off + (uint64_t)e->blob * w, q, 2 * w) != (int)(2 * w)) return -1;
+        uint8_t q[16]; if (lee_fd(0, off + (uint64_t)e->blob * w, q, 2 * w) != (int)(2 * w)) return -1;
         uint64_t a, b;
         if (ext) { a = (uint64_t)q[0] | ((uint64_t)q[1] << 8) | ((uint64_t)q[2] << 16) | ((uint64_t)q[3] << 24) | ((uint64_t)q[4] << 32); b = (uint64_t)q[8] | ((uint64_t)q[9] << 8) | ((uint64_t)q[10] << 16) | ((uint64_t)q[11] << 24) | ((uint64_t)q[12] << 32); }
         else { a = (uint64_t)(q[0] | (q[1] << 8) | (q[2] << 16) | ((uint32_t)q[3] << 24)); b = (uint64_t)(q[4] | (q[5] << 8) | (q[6] << 16) | ((uint32_t)q[7] << 24)); }
         if (a < primero || a > b || b > tam || b - a > (48u << 20)) return -1;
         uint8_t *d = (uint8_t *)kmalloc((size_t)(b - a) + 1);
         if (!d) return -1;
-        if (b > a && unid_pread(&g_fd, off + a, d, (uint32_t)(b - a)) != (int)(b - a)) { kfree(d); return -1; }
+        if (b > a && lee_fd(0, off + a, d, (uint32_t)(b - a)) != (int)(b - a)) { kfree(d); return -1; }
         d[b - a] = 0; *out = d; *n = (uint32_t)(b - a); return 0;
     }
     if (comp != 5) return -2;                                       /* 4 = xz: las ZIM antiguas */
@@ -161,7 +228,7 @@ static int blob_de(const struct zim_ent *e, uint8_t **out, uint32_t *n)
         if (tam > (48u << 20)) return -1;
         uint8_t *z = (uint8_t *)kmalloc(tam);
         if (!z) return -1;
-        if (unid_pread(&g_fd, off, z, tam) != (int)tam) { kfree(z); return -1; }
+        if (lee_fd(0, off, z, tam) != (int)tam) { kfree(z); return -1; }
         uint8_t *d; uint32_t dn;
         int r = zstd_aislado(z, tam, &d, &dn); kfree(z);
         if (r) return -1;
@@ -528,7 +595,7 @@ int wiki_cmd(const char *a, char *o, uint32_t cap)
     }
     if (empieza(a, "estado")) {
         struct wiki_estado e; wiki_inicia(); wiki_estado(&e);
-        if (!e.abierta) put(o, cap, &p, "No hay ninguna Wikipedia descargada (carpeta Wikipedia del disco de usuario).\n");
+        if (!e.abierta) { put(o, cap, &p, "No hay ninguna Wikipedia abierta. "); put(o, cap, &p, e.zim_aviso[0] ? e.zim_aviso : "(carpeta Wikipedia del disco de usuario)"); put(o, cap, &p, "\n"); }   /* SOMA_494 */
         else { put(o, cap, &p, e.titulo); put(o, cap, &p, " ("); put(o, cap, &p, e.fecha); put(o, cap, &p, "): "); put(o, cap, &p, e.archivo); put(o, cap, &p, ", "); putd(o, cap, &p, e.articulos); put(o, cap, &p, " entradas, "); putd(o, cap, &p, e.tam >> 20); put(o, cap, &p, " MiB\n"); }
         return 1;
     }

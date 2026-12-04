@@ -56,6 +56,7 @@ static const struct { const char *e; uint8_t c; } ext_tab[] = {
     {"bmp", FC_IMG}, {"png", FC_IMG}, {"jpg", FC_IMG}, {"jpeg", FC_IMG}, {"gif", FC_IMG}, {"ico", FC_IMG},
     {"webp", FC_IMG}, {"tga", FC_IMG}, {"svg", FC_IMG},
     {"avi", FC_VID}, {"mp4", FC_VID}, {"mkv", FC_VID}, {"mov", FC_VID}, {"webm", FC_VID}, {"mpg", FC_VID}, {"mpeg", FC_VID},
+    {"spt", FC_AUD}, {"abc", FC_AUD}, {"mxl", FC_AUD},   /* SOMA_483_HZ_DATOS: partituras (las abre Partituras) */
     {"wav", FC_AUD}, {"mp3", FC_AUD}, {"ogg", FC_AUD}, {"flac", FC_AUD}, {"mid", FC_AUD}, {"aac", FC_AUD}, {"m4a", FC_AUD},
     {"pdf", FC_DOC}, {"doc", FC_DOC}, {"docx", FC_DOC}, {"odt", FC_DOC}, {"rtf", FC_DOC}, {"xls", FC_DOC},
     {"xlsx", FC_DOC}, {"ods", FC_DOC}, {"ppt", FC_DOC}, {"pptx", FC_DOC}, {"csv", FC_DOC},
@@ -306,6 +307,9 @@ static int fm_has_ext(const char *name, const char *ext) {
     return !*e && !*ext;
 }
 
+/* SOMA_483_HZ_DATOS: el tipo en palabras de la persona (una partitura no es un «Audio» ni un «Archivo») y donde vive de verdad */
+static const char *fm_kind(const struct fm_item *it);
+static const char *fm_almacen(const struct fm_item *it);
 static void fm_say(const char *m) {
     str_copy(fm_msg, m, sizeof(fm_msg));
     fm_msg_until = timer_get_uptime_ms() + 5000;
@@ -623,6 +627,10 @@ static void fm_reload_unid(void) {
         fm_build_path(current_folder, d[i].name, it->full_path, sizeof(it->full_path));
         it->is_dir = d[i].is_dir ? 1 : 0;
         if (!it->is_dir) { it->size = d[i].size; it->cat = (uint8_t)fm_cat_of(d[i].name); }
+        else {                                                    /* SOMA_483_HZ_DATOS: cuantos hay dentro (antes salia siempre 0) */
+            static struct exfat_dirent uno; int tot = 0;
+            if (unid_listar(it->full_path, &uno, 1, &tot) >= 0) it->sub_count = (uint16_t)(tot > 65535 ? 65535 : tot);
+        }
     }
     if (total > n) fm_say("Hay mas elementos de los que caben en la vista");
     kfree(d);
@@ -804,6 +812,10 @@ static void fm_update_preview(int idx) {
             ap_size(preview_text, sizeof(preview_text), it->size); ap(preview_text, sizeof(preview_text), ")");
             str_copy(preview_extra, "Categoria", sizeof(preview_extra));
         } else {
+            if (fm_es_unid(it->full_path)) {                          /* SOMA_483_HZ_DATOS: una carpeta tuya, no «del sistema» */
+                ap_u(preview_text, sizeof(preview_text), it->sub_count);
+                ap(preview_text, sizeof(preview_text), it->sub_count == 1 ? " elemento dentro" : " elementos dentro");
+            } else
             str_copy(preview_text, it->store == ST_BIG ? "Carpeta del almacen BIGFS" : "Carpeta de archivos del sistema", sizeof(preview_text));
             str_copy(preview_extra, "Carpeta", sizeof(preview_extra));
         }
@@ -813,8 +825,17 @@ static void fm_update_preview(int idx) {
     int64_t r = fm_read_head(it->store, it->full_path, raw, 256);
     if (r < 0) r = 0;
     raw[r] = '\0';
-    str_copy(preview_extra, cat_kind[it->cat], sizeof(preview_extra));
+    str_copy(preview_extra, fm_kind(it), sizeof(preview_extra));
     if (r == 0) { str_copy(preview_text, "(Archivo vacio)", sizeof(preview_text)); return; }
+    if (str_starts_with(raw, "SOMA-PARTITURA")) {                      /* SOMA_483_HZ_DATOS: el titulo y el autor, no el formato interno */
+        const char *t = 0, *a = 0;
+        for (int64_t k = 0; k + 7 < r; ++k) if (raw[k] == '\n') { if (!t && str_starts_with(raw + k + 1, "titulo ")) t = raw + k + 8; if (!a && str_starts_with(raw + k + 1, "autor ")) a = raw + k + 7; }
+        ap(preview_text, sizeof(preview_text), "Partitura");
+        if (t) { ap(preview_text, sizeof(preview_text), " \xC2\xAB"); uint32_t q = str_len(preview_text); for (const char *z = t; *z && *z != '\n' && q + 4 < sizeof(preview_text); ++z) preview_text[q++] = *z; preview_text[q] = 0; ap(preview_text, sizeof(preview_text), "\xC2\xBB"); }
+        if (a) { ap(preview_text, sizeof(preview_text), " de "); uint32_t q = str_len(preview_text); for (const char *z = a; *z && *z != '\n' && q + 2 < sizeof(preview_text); ++z) preview_text[q++] = *z; preview_text[q] = 0; }
+        ap(preview_text, sizeof(preview_text), ". Doble clic: abrirla en Partituras.");
+        return;
+    }
 
     if (it->cat == FC_IMG && r >= 30 && raw[0] == 'B' && raw[1] == 'M') {
         ap(preview_text, sizeof(preview_text), "Imagen BMP ");
@@ -844,13 +865,36 @@ static void fm_update_preview(int idx) {
     }
     int binary = 0;
     for (int64_t k = 0; k < r; ++k) if ((uint8_t)raw[k] < 9) { binary = 1; break; }
-    if (binary) {
-        str_copy(preview_text, "(contenido binario: ", sizeof(preview_text));
-        ap_size(preview_text, sizeof(preview_text), it->size); ap(preview_text, sizeof(preview_text), ")");
+    if (binary) {                                                     /* SOMA_483_HZ_DATOS: que es y con que se abre, no «contenido binario» */
+        const char *q = 0;
+        if (fm_has_ext(it->name, "docx") || fm_has_ext(it->name, "odt") || fm_has_ext(it->name, "doc") || fm_has_ext(it->name, "rtf"))
+            q = "Documento de texto. Doble clic: abrirlo en el Procesador de textos.";
+        else if (fm_has_ext(it->name, "pdf")) q = "Documento PDF. Doble clic: abrirlo.";
+        else if (fm_has_ext(it->name, "xlsx") || fm_has_ext(it->name, "ods") || fm_has_ext(it->name, "csv")) q = "Hoja de c\303\241lculo. Doble clic: abrirla.";
+        else if (fm_has_ext(it->name, "zip")) q = "Archivo comprimido.";
+        if (q) { str_copy(preview_text, q, sizeof(preview_text)); return; }
+        str_copy(preview_text, "Archivo de ", sizeof(preview_text));
+        ap_size(preview_text, sizeof(preview_text), it->size); ap(preview_text, sizeof(preview_text), ". Doble clic: abrirlo con su aplicaci\303\263n.");
         return;
     }
     for (int64_t k = 0; k < r; ++k) if (raw[k] == '\r' || raw[k] == '\n' || raw[k] == '\t') raw[k] = ' ';
     str_copy(preview_text, raw, sizeof(preview_text));
+}
+
+static const char *fm_kind(const struct fm_item *it)
+{
+    if (!it->is_dir && (fm_has_ext(it->name, "spt") || fm_has_ext(it->name, "abc") || fm_has_ext(it->name, "mxl"))) return "Partitura";
+    return cat_kind[it->cat];
+}
+static const char *fm_almacen(const struct fm_item *it)
+{
+    if (it->store == ST_BIG) return "Disco de SOMA (DATOS)";
+    if (it->store == ST_VIRT) return "Indice";
+    if (str_starts_with(it->full_path, "/usuario")) return "Tu unidad USUARIO";
+    if (str_starts_with(it->full_path, "/usb")) return "Memoria USB";
+    if (str_starts_with(it->full_path, "/modelos")) return "Unidad MODELOS";
+    if (str_starts_with(it->full_path, "/tmp/") || str_starts_with(it->full_path, "/sys/") || str_eq(it->full_path, "/tmp")) return "Temporal (se borra al apagar)";
+    return "Disco de SOMA (DATOS)";
 }
 
 /* ====================================================================
@@ -1535,7 +1579,7 @@ static void fm_draw_details(const struct fl *L) {
     ftx_fit(px, ty, 22, it->name, 15, KC_TXT, 1, pw);
     ty += 26;
     /* etiqueta del tipo */
-    const char *kind = it->is_dir ? (it->store == ST_VIRT ? "Categoria" : "Carpeta") : cat_kind[it->cat];
+    const char *kind = it->is_dir ? (it->store == ST_VIRT ? "Categoria" : "Carpeta") : fm_kind(it);   /* SOMA_483_HZ_DATOS */
     uint32_t kc = it->is_dir && it->store != ST_VIRT ? 0x00E9B949 : cat_col[it->cat];
     int kw = ftw(kind, 11) + 16;
     fb_fill_rounded_rect(px, ty + 2, kw, 20, 10, fm_mix(kc, 0x00000000, 175));
@@ -1551,7 +1595,7 @@ static void fm_draw_details(const struct fl *L) {
     if (it->store == ST_VIRT) ap(v, sizeof(v), "Biblioteca");
     else { fm_get_parent_folder(it->full_path, v, sizeof(v)); }
     ftx(px, ty, 18, "Ubicaci\xC3\xB3n", 12, KC_FAINT, 0); ftx_fit(px + 80, ty, 18, v, 12, KC_TXT, 0, pw - 80); ty += 22;
-    ftx(px, ty, 18, "Almac\xC3\xA9n", 12, KC_FAINT, 0); ftx(px + 80, ty, 18, it->store == ST_BIG ? "BIGFS (disco)" : (it->store == ST_VIRT ? "Indice" : "RamFS"), 12, KC_TXT, 0); ty += 28;
+    ftx(px, ty, 18, "Almac\xC3\xA9n", 12, KC_FAINT, 0); ftx(px + 80, ty, 18, fm_almacen(it), 12, KC_TXT, 0);   /* SOMA_483_HZ_DATOS */ ty += 28;
     /* contenido */
     int32_t by, bw; fm_det_buttons(L, &by, &bw);
     if (preview_text[0] && ty + 40 < by && !(it->cat == FC_IMG && fm_th_state == 1)) {
@@ -1754,7 +1798,7 @@ void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t w
                 char tb[FM_PATH + 8]; tb[0] = '\0';
                 if (bib) { if (it->store == ST_BIG) ap(tb, sizeof(tb), "BIGFS:"); char dir[FM_PATH]; fm_get_parent_folder(it->full_path, dir, sizeof(dir)); ap(tb, sizeof(tb), dir); }
                 else if (it->is_dir) ap(tb, sizeof(tb), it->store == ST_VIRT ? "Categoria" : "Carpeta");
-                else ap(tb, sizeof(tb), cat_kind[it->cat]);
+                else ap(tb, sizeof(tb), fm_kind(it));               /* SOMA_483_HZ_DATOS */
                 ftx_fit(L.col_type, ry, FM_ROW, tb, 12, sel ? 0x00C8D7EA : KC_DIM, 0, L.col_size - L.col_type - 12);
             }
             char sb[32]; sb[0] = '\0';

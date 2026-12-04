@@ -1,6 +1,6 @@
 /* SOMA_259_ORBE (tamanos de SOMA_260_LLM_TAM): la respuesta del orbe como un teleprompter, con formato, y una barra de fases con iconos.
  *
- * NO se compila por separado: lo incluye src/ui/gui.c despues de gui_vortice.c (usa her_ans, her_draw_cell, her_mix256...).
+ * NO se compila por separado: lo incluye src/ui/gui.c despues de gui_estado.c (usa her_ans, her_draw_cell, her_mix256...).
  *
  *  - Zona de texto fija (ancho maximo 980 px) con letra fija (Ajustes > LCM > Letra del orbe: pequena, mediana, grande) con el
  *    texto suavizado de web_font (Liberation Sans, negrita y cursiva de verdad; simbolos de DejaVu Sans). Sin fuente: mapa de bits x2.
@@ -374,7 +374,8 @@ static void pr_formatea(const char *s, uint32_t n, uint16_t base)
 
 /* ---------------------------------------------------------------------------------------------- medidas */
 static const uint8_t PR_EM[3] = { 16, 20, 26 }, PR_LH[3] = { 24, 30, 38 };
-static int pr_letra(void) { int v = lcm_cfg_get(6); return v < 0 || v > 2 ? 2 : v; }
+static int pr_letra_panel = -1;                          /* SOMA_484_HZ_PANEL: el panel lateral usa su propia letra */
+static int pr_letra(void) { if (pr_letra_panel >= 0) return pr_letra_panel; int v = lcm_cfg_get(6); return v < 0 || v > 2 ? 2 : v; }
 static int pr_vec(void) { return wf_init(); }
 /* WF_RAW: sin los ajustes de letra de la interfaz (se mide y se dibuja con lo mismo) */
 static int pr_fl(uint16_t at)
@@ -476,12 +477,10 @@ static void pr_prepara(uint32_t ancho)
 static int32_t pr_vista;                                   /* alto de la zona de texto (lo pone el dibujo) */
 static void pr_desplaza(int32_t d)
 {
-    if (!pr_n || pr_alto_total <= (uint32_t)pr_vista) return;
+    if (pr_alto_total <= (uint32_t)pr_vista) return;            /* SOMA_495_PANEL_TEXTO: antes miraba pr_n, que el panel (prm) no usa: no se movia */
     pr_auto = 0;
     pr_obj += d;
 }
-/* raton en el modo orbe (sin puntero): arriba = ver lo anterior */
-static void her_pr_raton(int32_t dy) { if (dy) pr_desplaza(-dy * 2); }
 static void her_pr_rueda(int w) { if (w) pr_desplaza((int32_t)w * (int32_t)PR_LH[pr_letra()] * 2); }   /* rueda > 0: bajar (como en Ajustes) */
 
 static void pr_avanza(void)
@@ -630,8 +629,10 @@ void gui_fase(const char *que)
     pr_f_t = (uint32_t)timer_get_uptime_ms();
 }
 void gui_fase_orden(const char *linea);
+static void cola_punto_seguro(const char *linea);               /* SOMA_496_COLA: gui_agente.c */
 void gui_fase_orden(const char *linea)
 {
+    cola_punto_seguro(linea);                                    /* SOMA_496_COLA: aqui se puede pausar la mision (antes de la orden) */
     agentes_reg_orden(linea);                                    /* SOMA_338_AGENTES */
     chat_fase_orden(linea);                                      /* SOMA_285_CHAT */
     char nom[16]; int n = 0; while (linea && linea[n] && linea[n] != ' ' && n < 15) { nom[n] = linea[n]; ++n; } nom[n] = 0;
@@ -679,6 +680,7 @@ static void pr_icono(int f, int32_t cx, int32_t cy, int32_t s, uint32_t col)
     }
 }
 
+static int pr_barra_max = 99;                             /* SOMA_484_HZ_PANEL: en el panel caben menos fases */
 static void pr_dibuja_barra(uint32_t cur_w, int32_t cy)
 {
     int n = pr_nf;
@@ -690,6 +692,7 @@ static void pr_dibuja_barra(uint32_t cur_w, int32_t cy)
     if (m && fases[m - 1] == FA_VOZ && !voz_speak_state() && !busy) { gui_fase("hecho"); fases[m++] = FA_HECHO; }
 #endif
     if (!m) return;
+    if (m > pr_barra_max) { int d = m - pr_barra_max; for (int i = 0; i + d < m; ++i) fases[i] = fases[i + d]; m = pr_barra_max; }   /* SOMA_484_HZ_PANEL: las ultimas */
     int32_t paso = 58, r = 17;
     int32_t x0 = (int32_t)cur_w / 2 - (m - 1) * paso / 2;
     uint32_t t = (uint32_t)timer_get_uptime_ms();
@@ -844,11 +847,43 @@ static void prm_pinta(const struct md_out *o, int32_t ox, int32_t oy, int32_t y0
         }
     }
 }
+static uint32_t prm_fondo = 0x00030714u;                 /* SOMA_484_HZ_PANEL: el color del fondo sobre el que se funde el texto */
+static int32_t prm_ult_ox, prm_ult_oy, prm_ult_y0, prm_ult_alto; static int prm_ult_ok;   /* SOMA_493: donde se dibujo (para los enlaces) */
+static int32_t prm_ult_x0, prm_ult_ancho;                 /* SOMA_495: y la barra de desplazamiento (a la derecha del texto) */
+/* SOMA_495_PANEL_TEXTO: la barra de desplazamiento se coge con el raton */
+static int prm_barra_en(int32_t mx, int32_t my)
+{
+    return prm_ult_ok && prm_alto > prm_ult_alto && mx >= prm_ult_x0 + prm_ult_ancho + 6 && mx <= prm_ult_x0 + prm_ult_ancho + 24 && my >= prm_ult_y0 && my < prm_ult_y0 + prm_ult_alto;
+}
+static void prm_barra_lleva(int32_t my)
+{
+    if (prm_alto <= prm_ult_alto) return;
+    int32_t bh = prm_ult_alto * prm_ult_alto / prm_alto; if (bh < 24) bh = 24;
+    int32_t util = prm_ult_alto - bh; if (util < 1) util = 1;
+    int32_t pos = my - prm_ult_y0 - bh / 2; if (pos < 0) pos = 0; if (pos > util) pos = util;
+    pr_auto = 0; pr_obj = (prm_alto - prm_ult_alto) * pos / util; pr_scroll = pr_obj;
+}
+/* SOMA_493_NOTICIAS_DDG: el enlace [texto](url) de la respuesta bajo (mx, my), ya revelado. 1 = url lleva la direccion */
+static int prm_enlace_en(int32_t mx, int32_t my, char *url, uint32_t cap)
+{
+    if (!prm_ult_ok || prm_ok != 1 || my < prm_ult_y0 || my >= prm_ult_y0 + prm_ult_alto || cap < 8) return 0;
+    int32_t x = mx - prm_ult_ox, y = my - prm_ult_oy;
+    if (y > prm_rev) return 0;
+    for (int i = 0; i < prm_r.nz; i++) {
+        const struct md_zone *z = &prm_r.z[i];
+        if (z->kind != MDZ_LINK || x < z->x || y < z->y || x >= z->x + z->w || y >= z->y + z->h) continue;
+        uint32_t k = 0; for (uint32_t j = 0; j < z->n && k + 1 < cap; j++) url[k++] = prm_r.pool[z->s + j];
+        url[k] = 0;
+        return (url[0] == 'h' && url[1] == 't' && url[2] == 't' && url[3] == 'p') ? 1 : 0;
+    }
+    return 0;
+}
 static void prm_dibuja(int32_t x0, int32_t y0, int32_t ancho, int32_t alto)
 {
     fb_set_clip(x0 - 8, y0, ancho + 24, alto);
     int32_t oy = y0 - pr_scroll, ox = x0;
     if (prm_r.height <= PR_LH[prm_letra_hecha] * 3 / 2 && !prm_t.nops && prm_r.width < ancho) ox = x0 + (ancho - prm_r.width) / 2;   /* una sola linea: centrada */
+    prm_ult_ox = ox; prm_ult_oy = oy; prm_ult_y0 = y0; prm_ult_alto = alto; prm_ult_ok = 1; prm_ult_x0 = x0; prm_ult_ancho = ancho;
     int32_t rev_abs = oy + prm_rev;
     prm_pinta(&prm_r, ox, oy, y0, y0 + alto, rev_abs);
     if (prm_t.nops && prm_rev > prm_y_t - PR_LH[prm_letra_hecha]) {
@@ -857,8 +892,8 @@ static void prm_dibuja(int32_t x0, int32_t y0, int32_t ancho, int32_t alto)
         prm_pinta(&prm_t, x0, oy + prm_y_t, y0, y0 + alto, rev_abs);
     }
     fb_reset_clip();
-    if (pr_scroll > 0) for (int k = 0; k < 18; ++k) fb_fill_rect_alpha(x0 - 8, y0 + k, ancho + 24, 1, ((uint32_t)(255 - k * 14) << 24) | 0x00030714u);
-    if (pr_scroll + alto < prm_alto) for (int k = 0; k < 18; ++k) fb_fill_rect_alpha(x0 - 8, y0 + alto - 1 - k, ancho + 24, 1, ((uint32_t)(255 - k * 14) << 24) | 0x00030714u);
+    if (pr_scroll > 0) for (int k = 0; k < 18; ++k) fb_fill_rect_alpha(x0 - 8, y0 + k, ancho + 24, 1, ((uint32_t)(255 - k * 14) << 24) | prm_fondo);
+    if (pr_scroll + alto < prm_alto) for (int k = 0; k < 18; ++k) fb_fill_rect_alpha(x0 - 8, y0 + alto - 1 - k, ancho + 24, 1, ((uint32_t)(255 - k * 14) << 24) | prm_fondo);
     if (prm_alto > alto) {
         int32_t bh = alto * alto / prm_alto; if (bh < 24) bh = 24;
         int32_t by = y0 + (alto - bh) * pr_scroll / (prm_alto - alto);
@@ -870,6 +905,9 @@ static void prm_dibuja(int32_t x0, int32_t y0, int32_t ancho, int32_t alto)
 static int prm_prepara(int32_t ancho) { (void)ancho; return 0; }
 static void prm_avanza(void) { }
 static void prm_dibuja(int32_t x0, int32_t y0, int32_t ancho, int32_t alto) { (void)x0; (void)y0; (void)ancho; (void)alto; }
+static int prm_enlace_en(int32_t mx, int32_t my, char *url, uint32_t cap) { (void)mx; (void)my; (void)url; (void)cap; return 0; }
+static int prm_barra_en(int32_t mx, int32_t my) { (void)mx; (void)my; return 0; }
+static void prm_barra_lleva(int32_t my) { (void)my; }
 #endif
 /* SOMA_334_ORBE_MD fin */
 
@@ -884,28 +922,8 @@ static int pr_barra_visible(void)
 #endif
     return (uint32_t)timer_get_uptime_ms() - pr_f_t < PR_BARRA_MS;
 }
-/* Sustituye al texto del orbe de gui_cosmos.c. 1 si se ha encargado (aunque no haya nada que dibujar). */
-static int her_pr_dibuja(uint32_t cur_w, uint32_t cur_h, uint32_t orb_cy)
-{
-    if (cur_w < 240u || cur_h < 300u) return 0;                          /* pantalla diminuta: lo de antes */
-    int32_t barra_y = (int32_t)orb_cy + 114;                             /* franja propia entre el orbe y la respuesta */
-    if (pr_barra_visible()) pr_dibuja_barra(cur_w, barra_y);
-    if (her_ans_len == 0 && her_thk_len == 0) return 1;                  /* como antes: sin texto (o ya deshecho en particulas) */
-    if (!pr_src_n && !pr_thk_n) return 0;
-    int32_t ancho = (int32_t)cur_w - 140; if (ancho > 980) ancho = 980;
-    int32_t x0 = ((int32_t)cur_w - ancho) / 2;
-    int32_t y0 = barra_y + 32, fondo = (int32_t)cur_h - 40;
-    if (fondo - y0 < 60) return 0;
-    pr_vista = fondo - y0;
-    if (prm_prepara(ancho)) { prm_avanza(); prm_dibuja(x0, y0, ancho, pr_vista); return 1; }   /* SOMA_334_ORBE_MD */
-    pr_prepara((uint32_t)ancho);
-    if (!pr_listo) return 0;                                             /* sin memoria: lo de antes */
-    pr_avanza();
-    pr_dibuja_texto(x0, y0, ancho, pr_vista);
-    return 1;
-}
 
-/* ---------------------------------------------------------------------------------------------- enganches (gui_vortice.c) */
+/* ---------------------------------------------------------------------------------------------- enganches (gui_estado.c) */
 static int pr_aviso;                                                      /* SOMA_266_AVISO: lo que hay escrito es el aviso del LCM */
 static void her_pr_turno(void) { pr_reset(); pr_nf = 0; pr_aviso = 0; }   /* pregunta nueva */
 static void her_pr_aviso(const char *t) { uint32_t n = 0; while (t[n]) ++n; pr_respuesta(t, n, 0); pr_aviso = 1; }   /* SOMA_266_AVISO */

@@ -36,7 +36,7 @@ def main():
     ok = fallos = sin_veredicto = escrituras = 0
     for r in range(1, a.rondas + 1):
         log = os.path.join(tmp, "serie_%d.txt" % r)
-        cmd = [a.qemu, "-cpu", "max", "-cdrom", a.iso, "-m", "512", "-display", "none", "-serial", "file:" + log,
+        cmd = [a.qemu, "-cpu", "max", "-cdrom", a.iso, "-smbios", "type=1,serial=soma-auto", "-m", "512", "-display", "none", "-serial", "file:" + log,
                "-fw_cfg", "name=opt/soma/sin_asistente,string=1",   # SOMA_400_PRIMEROS_PASOS: sin el asistente del primer arranque
                "-no-reboot", "-nic", "none", "-drive", "file=%s,format=raw,if=virtio" % img]
         p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

@@ -219,6 +219,7 @@ static void pinta_biblioteca(const struct lay *L, const struct wiki_estado *e)
         char t[160]; t[0] = 0; s_cat(t, e->bajando_nombre, sizeof t); s_cat(t, ": ", sizeof t); s_num(t, e->bajado >> 20, sizeof t); s_cat(t, " de ~", sizeof t); s_num(t, e->total >> 20, sizeof t); s_cat(t, " MiB", sizeof t);
         tx(x, y + 12, 22, t, 11, C_DIM, 0); y += 40;
     }
+    if (!e->abierta && e->zim_aviso[0]) { tx(x, y, 22, e->zim_aviso, 12, C_ROJO, 0); y += 28; }   /* SOMA_494_WIKI_PENDRIVE */
     if (e->msg[0]) { tx(x, y, 22, e->msg, 12, C_TXT, 0); y += 28; }
     boton(x, y, 190, 34, e->comprobando ? "Consultando\342\200\246" : "Comprobar versiones", e->comprobando ? -1 : 0); y += 50;
     tx(x, y, 20, "Tambi\303\251n puedes copiar un archivo .zim de Kiwix (wikipedia_es_\342\200\246) en la carpeta Wikipedia de tu disco.", 11, C_FAINT, 0);

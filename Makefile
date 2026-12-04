@@ -166,7 +166,7 @@ OBJS_CORE = \
 	$(BUILD)/memview.o \
 	$(BUILD)/chat.o $(BUILD)/chat_core.o $(BUILD)/chat_md.o \
 	$(BUILD)/correo.o $(BUILD)/correo_core.o $(BUILD)/correo_red.o $(BUILD)/correo_sbx.o $(BUILD)/tun_tls.o \
-	$(BUILD)/layout.o $(BUILD)/tex.o $(BUILD)/settings.o $(BUILD)/savedlg.o $(BUILD)/codeedit.o $(BUILD)/textfield.o $(BUILD)/coder_core.o $(BUILD)/coder_visual.o $(BUILD)/coder_demo.o $(BUILD)/pdf_sbx.o $(BUILD)/pdfview.o $(BUILD)/sysmon.o $(BUILD)/zona.o $(BUILD)/hora.o $(BUILD)/noticias_rss.o $(BUILD)/noticias.o $(BUILD)/noticias_gui.o $(BUILD)/agentes_reg.o $(BUILD)/agentes_gui.o $(BUILD)/discos_core.o $(BUILD)/discos.o $(BUILD)/discos_gui.o $(BUILD)/agenda_core.o $(BUILD)/agenda_ia.o $(BUILD)/agenda.o $(BUILD)/agenda_gui.o $(BUILD)/hoja_core.o $(BUILD)/hoja_graf.o $(BUILD)/hoja_zip.o $(BUILD)/hoja_xlsx.o $(BUILD)/hoja_ods.o $(BUILD)/hoja.o $(BUILD)/hoja_gui.o $(BUILD)/hoja_integra.o $(BUILD)/hoja_ia.o $(BUILD)/doc_core.o $(BUILD)/doc_fmt.o $(BUILD)/doc.o $(BUILD)/doc_gui.o $(BUILD)/doc_ia.o $(BUILD)/ortografia.o $(BUILD)/ortografia_sis.o $(BUILD)/oficina.o $(BUILD)/vt_core.o $(BUILD)/ssh_tun.o $(BUILD)/ssh_app.o $(BUILD)/ssh_proto.o $(BUILD)/ed25519.o $(BUILD)/wgcrypto.o $(BUILD)/wg_core.o $(BUILD)/vpn.o $(BUILD)/vpn_app.o $(BUILD)/mandos.o $(BUILD)/md_m68k.o $(BUILD)/md_z80.o $(BUILD)/md_vdp.o $(BUILD)/md_son.o $(BUILD)/md_core.o $(BUILD)/sms.o $(BUILD)/cpu6502.o $(BUILD)/nes.o $(BUILD)/cpu65816.o $(BUILD)/spc700.o $(BUILD)/snes.o $(BUILD)/snes_ppu.o $(BUILD)/snes_apu.o $(BUILD)/emu_sis.o $(BUILD)/md_app.o $(BUILD)/mate_num.o $(BUILD)/mate_expr.o $(BUILD)/mate_alg.o $(BUILD)/mate_cal.o $(BUILD)/mate.o $(BUILD)/mate_tex.o $(BUILD)/problema.o $(BUILD)/magnitudes.o $(BUILD)/calc_app.o $(BUILD)/arc_core.o $(BUILD)/arc_ops.o $(BUILD)/arc_deflate.o $(BUILD)/arc.o $(BUILD)/arc_gui.o $(BUILD)/arc_flujos.o $(BUILD)/arc_util.o $(BUILD)/arc_7z.o $(BUILD)/arc_rar.o $(BUILD)/contactos_core.o $(BUILD)/contactos.o $(BUILD)/contactos_gui.o $(BUILD)/recorder.o $(BUILD)/camapp.o $(BUILD)/capapp.o $(BUILD)/sysicon.o $(BUILD)/red_proto.o $(BUILD)/red.o $(BUILD)/red_gui.o $(BUILD)/wiki.o $(BUILD)/wiki_gui.o $(BUILD)/wiki_md.o $(BUILD)/zim.o $(BUILD)/zstd_dec.o $(BUILD)/partitura.o $(BUILD)/partitura_abc.o $(BUILD)/partitura_ia.o $(BUILD)/partitura_glifos.o $(BUILD)/sinte.o $(BUILD)/partitura_gui.o \
+	$(BUILD)/layout.o $(BUILD)/tex.o $(BUILD)/settings.o $(BUILD)/savedlg.o $(BUILD)/codeedit.o $(BUILD)/textfield.o $(BUILD)/coder_core.o $(BUILD)/coder_visual.o $(BUILD)/coder_demo.o $(BUILD)/pdf_sbx.o $(BUILD)/pdfview.o $(BUILD)/sysmon.o $(BUILD)/zona.o $(BUILD)/hora.o $(BUILD)/noticias_rss.o $(BUILD)/noticias.o $(BUILD)/noticias_gui.o $(BUILD)/agentes_reg.o $(BUILD)/cola.o $(BUILD)/agentes_gui.o $(BUILD)/discos_core.o $(BUILD)/discos.o $(BUILD)/discos_gui.o $(BUILD)/agenda_core.o $(BUILD)/agenda_ia.o $(BUILD)/agenda.o $(BUILD)/agenda_gui.o $(BUILD)/hoja_core.o $(BUILD)/hoja_graf.o $(BUILD)/hoja_zip.o $(BUILD)/hoja_xlsx.o $(BUILD)/hoja_ods.o $(BUILD)/hoja.o $(BUILD)/hoja_gui.o $(BUILD)/hoja_integra.o $(BUILD)/hoja_ia.o $(BUILD)/doc_core.o $(BUILD)/doc_fmt.o $(BUILD)/doc.o $(BUILD)/doc_gui.o $(BUILD)/doc_ia.o $(BUILD)/ortografia.o $(BUILD)/ortografia_sis.o $(BUILD)/oficina.o $(BUILD)/vt_core.o $(BUILD)/ssh_tun.o $(BUILD)/ssh_app.o $(BUILD)/ssh_proto.o $(BUILD)/ed25519.o $(BUILD)/wgcrypto.o $(BUILD)/wg_core.o $(BUILD)/vpn.o $(BUILD)/vpn_app.o $(BUILD)/mandos.o $(BUILD)/md_m68k.o $(BUILD)/md_z80.o $(BUILD)/md_vdp.o $(BUILD)/md_son.o $(BUILD)/md_core.o $(BUILD)/sms.o $(BUILD)/cpu6502.o $(BUILD)/nes.o $(BUILD)/cpu65816.o $(BUILD)/spc700.o $(BUILD)/snes.o $(BUILD)/snes_ppu.o $(BUILD)/snes_apu.o $(BUILD)/emu_sis.o $(BUILD)/md_app.o $(BUILD)/mate_num.o $(BUILD)/mate_expr.o $(BUILD)/mate_alg.o $(BUILD)/mate_cal.o $(BUILD)/mate.o $(BUILD)/mate_tex.o $(BUILD)/problema.o $(BUILD)/magnitudes.o $(BUILD)/calc_app.o $(BUILD)/arc_core.o $(BUILD)/arc_ops.o $(BUILD)/arc_deflate.o $(BUILD)/arc.o $(BUILD)/arc_gui.o $(BUILD)/arc_flujos.o $(BUILD)/arc_util.o $(BUILD)/arc_7z.o $(BUILD)/arc_rar.o $(BUILD)/contactos_core.o $(BUILD)/contactos.o $(BUILD)/contactos_gui.o $(BUILD)/recorder.o $(BUILD)/camapp.o $(BUILD)/capapp.o $(BUILD)/sysicon.o $(BUILD)/red_proto.o $(BUILD)/red.o $(BUILD)/red_gui.o $(BUILD)/wiki.o $(BUILD)/wiki_gui.o $(BUILD)/wiki_md.o $(BUILD)/zim.o $(BUILD)/zstd_dec.o $(BUILD)/partitura.o $(BUILD)/partitura_abc.o $(BUILD)/partitura_ia.o $(BUILD)/partitura_glifos.o $(BUILD)/sinte.o $(BUILD)/partitura_gui.o \
 	$(BUILD)/paint.o $(BUILD)/paint_svg.o \
 	$(BUILD)/coder_app.o $(BUILD)/coder_run.o \
 	$(BUILD)/vm.o \
@@ -605,7 +605,7 @@ $(BUILD)/%.o: src/lang/%.c $(KDEPS) | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/youtube.o: src/apps/youtube_ia.c src/apps/youtube_nativo.c src/apps/yt_proto.h src/apps/yt_inner.h src/apps/yt_aislado.h src/user/vplay/vp_abi.h   # youtube.c incluye la parte de IA (251) y la nativa (253)
-$(BUILD)/gui.o: src/ui/gui_vortice.c src/ui/gui_cosmos.c src/ui/gui_iconos.c src/ui/gui_ventanas.c src/ui/gui_agente.c src/ui/gui_orbe_fx.c src/ui/gui_fotograma.c src/ui/gui_minimizar.c src/ui/gui_lang.c src/ui/gui_abrir.c src/ui/gui_orbe_frente.c src/ui/gui_prompter.c src/ui/gui_voz.c src/ui/gui_ayuda.c src/ui/gui_borde.c   # SOMA_452_BORDE_VIVO (+ gui_borde.c); SOMA_294_AYUDA (+ gui_voz.c, gui_ayuda.c); SOMA_234_GUI_PARTIDO: gui.c los incluye (SOMA_259_ORBE: + gui_prompter.c)
+$(BUILD)/gui.o: src/ui/horizonte_catalogo.h src/ui/gui_horizonte.c src/ui/horizonte_mru.h src/ui/horizonte_geom.h src/ui/gui_orbe_min.c src/ui/horizonte_orbe.h src/ui/gui_estado.c src/ui/gui_iconos.c src/ui/gui_ventanas.c src/ui/gui_agente.c src/ui/gui_medidas.c src/ui/gui_fotograma.c src/ui/gui_minimizar.c src/ui/gui_lang.c src/ui/gui_abrir.c src/ui/gui_prueba.c src/ui/gui_prompter.c src/ui/gui_voz.c src/ui/gui_ayuda.c src/ui/gui_borde.c src/ui/gui_panel.c src/ui/gui_pantalla.c src/ui/gui_fondo.c   # SOMA_501_FONDO (+ gui_fondo.c); SOMA_497_PANTALLA (+ gui_pantalla.c); SOMA_484_HZ_PANEL (+ gui_panel.c); SOMA_452_BORDE_VIVO (+ gui_borde.c); SOMA_294_AYUDA (+ gui_voz.c, gui_ayuda.c); SOMA_234_GUI_PARTIDO: gui.c los incluye (SOMA_259_ORBE: + gui_prompter.c)
 $(BUILD)/partitura_gui.o: src/apps/partitura_dibujo.inc    # SOMA_451_PARTITURAS: partitura_gui.c incluye el grabado
 $(BUILD)/ortografia_sis.o: third_party/ortografia_es/es.aff third_party/ortografia_es/es.dic    # SOMA_454_ORTOGRAFIA: el diccionario va con .incbin
 $(BUILD)/shell.o: $(wildcard src/agent/shell_*.c)    # SOMA_233_SHELL_PARTIDO: shell.c incluye sus ordenes por temas
@@ -630,7 +630,7 @@ ifeq ($(ARCH)-$(PLATFORM),aarch64-rpi5)
 	$(OBJCOPY_A64) -O binary $@ $(BUILD)/kernel_2712.img          # PARCHE 058: imagen para la tarjeta SD de la Pi 5 (se carga en 0x80000)
 endif
 
-$(BUILD)/soma.iso: $(BUILD)/soma.elf
+$(BUILD)/soma.iso: $(BUILD)/soma.elf grub/grub.cfg   # SOMA_492_ARRANQUE: tambien si cambia el menu de arranque
 ifeq ($(ARCH),x86_64)
 	mkdir -p $(BUILD)/isodir/boot/grub
 	cp $(BUILD)/soma.elf $(BUILD)/isodir/boot/soma.elf
@@ -954,6 +954,7 @@ test:
 	@echo "[prueba] test_doc_368"; $(HOST_CC) $(TEST_CFLAGS) -DWEB_HOST_TEST -Isrc/apps -Isrc/core tests/test_doc_368.c src/apps/doc_core.c src/apps/doc_ia.c -o build/tests/test_doc_368 && ./build/tests/test_doc_368   # SOMA_368_DOCUMENTOS: nucleo del procesador de textos
 	HOST_CC="$(HOST_CC)" python3 tests/test_doc_fmt_368.py   # SOMA_368_DOCUMENTOS: DOCX/ODT/Markdown, ida y vuelta con LibreOffice y python-docx, fuzz
 	@echo "[prueba] test_textos_368"; $(HOST_CC) -Itests/stubs_textos $(TEST_CFLAGS) -DWEB_HOST_TEST -Isrc/apps -Isrc/core tests/test_textos_368.c src/apps/doc.c src/apps/doc_core.c src/apps/doc_fmt.c src/apps/doc_fmt_lee.c src/apps/hoja_zip.c src/apps/hoja_zip_lee.c src/apps/web_f64.c src/apps/web_inflate.c src/core/png_enc.c -o build/tests/test_textos_368 && ./build/tests/test_textos_368   # SOMA_368_DOCUMENTOS: la orden `textos`
+	@echo "[prueba] test_doc_nombres_483"; $(HOST_CC) -Itests/stubs_textos $(TEST_CFLAGS) -DWEB_HOST_TEST -Isrc/apps -Isrc/core tests/test_doc_nombres_483.c src/apps/doc.c src/apps/doc_core.c src/apps/doc_fmt.c src/apps/doc_fmt_lee.c src/apps/hoja_zip.c src/apps/hoja_zip_lee.c src/apps/web_f64.c src/apps/web_inflate.c src/core/png_enc.c -o build/tests/test_doc_nombres_483 && ./build/tests/test_doc_nombres_483   # SOMA_483_HZ_DATOS: un documento nuevo nunca pisa otro
 	@echo "[prueba] test_doc_431"; $(HOST_CC) $(TEST_CFLAGS) -DWEB_HOST_TEST -DDC_MAXATR=100u -Isrc/apps -Isrc/core tests/test_doc_431.c src/apps/doc_core.c -o build/tests/test_doc_431 && ./build/tests/test_doc_431   # SOMA_431_FORMATO: tabla de atributos, campos en tramos mezclados, marca de parrafo, SOMA-DOC 2, compactacion
 	@echo "[prueba] test_doc_fmt_431"; HOST_CC="$(HOST_CC)" python3 tests/test_doc_fmt_431.py   # SOMA_431_FORMATO: fuente, tamano, color, resaltado y sup/sub en ODT y DOCX (LibreOffice, python-docx), fuzz
 	@echo "[prueba] test_doc_439"; $(HOST_CC) $(TEST_CFLAGS) -DWEB_HOST_TEST -Isrc/apps -Isrc/core tests/test_doc_439.c src/apps/doc_core.c -o build/tests/test_doc_439 && ./build/tests/test_doc_439   # SOMA_439_PARRAFO: formato de parrafo en el nucleo, SOMA-DOC 3
@@ -1121,6 +1122,18 @@ test:
 	python3 tests/test_srcfs_pack.py --emit build/tests/srcfs.img build/tests/srcfs.manifest
 	./build/tests/test_srcfs build/tests/srcfs.img build/tests/srcfs.manifest
 	./build/tests/test_srcfs build/tests/srcfs.img build/tests/srcfs.manifest --roto   # SOMA_453_SRCFS_LZMA: disco estropeado
+	@echo "[prueba] test_hz_inventario_468"; python3 tests/test_hz_inventario_468.py   # SOMA_468_HZ_RED: el inventario de aplicaciones del escritorio
+	@echo "[prueba] test_hz_orbe_469"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_hz_orbe_469.c -o build/tests/test_hz_orbe_469 && ./build/tests/test_hz_orbe_469   # SOMA_469_HZ_ORBE: geometria del orbe minimo
+	@echo "[prueba] test_hz_mru_470"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_hz_mru_470.c -o build/tests/test_hz_mru_470 && ./build/tests/test_hz_mru_470   # SOMA_470_HZ_IDENT: registro de uso reciente de las ventanas
+	@echo "[prueba] test_hz_geom_471"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_hz_geom_471.c -o build/tests/test_hz_geom_471 && ./build/tests/test_hz_geom_471   # SOMA_471_HZ_BARRA: geometria de la barra y del area util
+	@echo "[prueba] test_hz_catalogo_472"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_hz_catalogo_472.c -o build/tests/test_hz_catalogo_472 && ./build/tests/test_hz_catalogo_472 && python3 tests/test_hz_catalogo_472.py   # SOMA_472_HZ_CAMPO: busqueda del campo y catalogo frente al escritorio y la shell
+	@echo "[prueba] test_hz_frases_485"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_hz_frases_485.c -o build/tests/test_hz_frases_485 && ./build/tests/test_hz_frases_485   # SOMA_485_HZ_FRASES: frases que nombran una aplicacion
+	@echo "[prueba] test_hz_columnas_476"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_hz_columnas_476.c -o build/tests/test_hz_columnas_476 && ./build/tests/test_hz_columnas_476   # SOMA_476_HZ_COLUMNAS: geometria de las columnas
+	@echo "[prueba] test_noticias_493"; $(HOST_CC) $(TEST_CFLAGS) -Isrc/apps -Isrc/agent tests/test_noticias_493.c src/apps/noticias_rss.c src/agent/busca_web.c src/agent/agent_ruta.c -o build/tests/test_noticias_493 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_noticias_493   # SOMA_493_NOTICIAS_DDG: DuckDuckGo primero, titulares enlazados y frases de noticias
+	@echo "[prueba] test_wiki_494"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/apps tests/test_wiki_494.c src/apps/zim.c src/apps/zstd_dec.c -o build/tests/test_wiki_494 && ./build/tests/test_wiki_494   # SOMA_494_WIKI_PENDRIVE: ZIM 6.3, ._ de macOS y partes
+	@echo "[prueba] test_cola_496"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent tests/test_cola_496.c src/agent/cola.c -o build/tests/test_cola_496 && ./build/tests/test_cola_496   # SOMA_496_COLA
+	@echo "[prueba] test_pantalla_497"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent tests/test_pantalla_497.c src/agent/agent_ruta.c -o build/tests/test_pantalla_497 && ./build/tests/test_pantalla_497   # SOMA_497_PANTALLA
+	@echo "[prueba] test_arranque_492"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_arranque_492.c -o build/tests/test_arranque_492 && ./build/tests/test_arranque_492 && python3 tests/test_grub_492.py   # SOMA_492_ARRANQUE: escritorio, terminal o a prueba de fallos (menu de GRUB)
 	@echo "TESTS OK"
 
 audit:
@@ -1216,6 +1229,11 @@ soak-check:
 # Provoca un panic y un cuelgue en QEMU y comprueba backtrace + vigilante (x86_64)
 fault-check:
 	python3 tools/fault_check.py
+
+# SOMA_468_HZ_RED: recorrido del escritorio en QEMU (serie Horizonte): ventanas, rendimiento y lo que anada cada fase (x86_64)
+hz-check:
+	python3 tools/hz_recorrido.py $(if $(HZ_CAPTURAS),--capturas $(HZ_CAPTURAS))
+.PHONY: hz-check
 
 .PHONY: web152-test all clean test fuzz fuzz-web fuzz-js fuzz-http fuzz-tls fuzz-net fuzz-hw fuzz-nvme fuzz-xhci fuzz-hid fuzz-msc fuzz-fat audit ci boot-smoke cpu-matrix sbx-check idle-check fault-check
 

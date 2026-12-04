@@ -192,9 +192,12 @@ static void hhmm(int64_t min, char *o, uint32_t cap)
     int64_t l = min + hora_desfase_en(min); int64_t d = l % 1440; if (d < 0) d += 1440;
     putd(o, cap, &p, (uint64_t)(d / 60), 1); put(o, cap, &p, ":"); putd(o, cap, &p, (uint64_t)(d % 60), 1);
 }
+#include "cola.h"
 int agentes_cmd(const char *a, char *o, uint32_t cap)
 {
-    (void)a;
+    while (a && *a == ' ') a++;
+    if (a && (a[0] | 32) == 'c' && (a[1] | 32) == 'o' && (a[2] | 32) == 'l' && (a[3] | 32) == 'a' && (!a[4] || a[4] == ' '))   /* SOMA_496_COLA */
+        return cola_cmd(a + 4, o, cap);
     uint32_t p = 0; if (cap) o[0] = 0;
     struct agr *r = agentes_reg_entra();
     uint64_t ya = timer_get_uptime_ms();

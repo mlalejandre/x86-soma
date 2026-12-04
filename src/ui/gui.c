@@ -167,7 +167,64 @@ struct her_win_node {
     int resize_edge;
     int32_t drag_ox, drag_oy;
     int term_slot; /* SOMA_203_INSTANCIAS: 0 si no es terminal */
+    uint32_t wid;  /* SOMA_470_HZ_IDENT: numero fijo de la ventana (se da al abrirla, viaja al apartarla y traerla, no se reutiliza) */
+    uint8_t max;   /* SOMA_473_HZ_VENTANAS: 1 = maximizada (ocupa el area util); rx..rh, donde estaba antes */
+    int32_t rx, ry, rw, rh;
+    uint8_t col;   /* SOMA_476_HZ_COLUMNAS: 0 flotante; 1..3 columna (1 izquierda, la ultima derecha); rx..rh, donde estaba antes */
+    uint8_t cajon; /* SOMA_507_CAJONES: 1 = cajon que sale de la barra (Ajustes desde la red, Calendario desde el reloj) */
 };
+static uint32_t her_wid_next;   /* SOMA_470_HZ_IDENT */
+#include "horizonte_geom.h"     /* SOMA_471_HZ_BARRA */
+#include "arranque.h"           /* SOMA_492_ARRANQUE: el modo a prueba de fallos se ve en la barra */
+/* SOMA_489_HZ_UNICO: SOMA Horizonte es el escritorio (barra arriba o abajo, ventanas en el area util, SOMA en el panel lateral). El
+ * escritorio clasico (orbe de agujero negro, iconos en orbita, orbe al frente) y el orbe minimo de fondo se han quitado; SOMA_491_LIMPIEZA:
+ * y tambien lo que quedaba de su codigo. */
+static int hzp_abierto;          /* SOMA_484_HZ_PANEL: el panel esta a la vista (gui_panel.c) */
+static int32_t hzp_w;            /* ancho del panel abierto (SOMA_498_MOVIMIENTO: aqui, para que el destello del borde lo evite) */
+static char hz_fondo_spec[200] = "ninguno";   /* SOMA_501_FONDO: el fondo elegido (gui_fondo.c; se guarda en /etc/escritorio.conf) */
+static int hz_fondo_activo(void);              /* SOMA_501_FONDO: hay imagen de fondo puesta */
+/* SOMA_502_TEMA: tema claro (de dia) u oscuro (de noche, el de siempre). Lo aplica fb.c a los colores de las primitivas; aqui se
+ * decide cuando: el escritorio (barra, panel, marcos, menus y tarjetas) y las aplicaciones de interfaz. Las de contenido (documentos,
+ * hoja, PDF, maquetador, imagenes, video, camara, consolas, partituras, navegador, programas SOMA) se quedan como son: su contenido
+ * no debe cambiar de color. Los avisos flotantes (dictado, volumen, avisos) siempre oscuros. */
+static int hz_tema_claro;                      /* /etc/escritorio.conf «TEMA claro|oscuro» */
+static int hz_tema_tematizable(enum app_mode a)
+{
+    switch (a) {
+    case APP_DOCUMENTO: case APP_HOJA: case APP_PDF: case APP_LAYOUT: case APP_IMAGE_VIEWER: case APP_MEDIA: case APP_YOUTUBE:
+    case APP_CAMERA: case APP_CAPTURE: case APP_MEGADRIVE: case APP_SOMA_APP: case APP_PARTITURA: case APP_WEB_BROWSER: return 0;
+    default: return 1;
+    }
+}
+static void hz_tema_shell(void) { fb_tema_pon(hz_tema_claro); }
+static void hz_tema_app(int a) { fb_tema_pon(hz_tema_claro && hz_tema_tematizable((enum app_mode)a)); }
+static void hz_fondo_elige(void);              /* SOMA_501_FONDO: la tarjeta para elegir el fondo */
+static int hz_fondo_tick(uint32_t W, uint32_t H);
+static void hzp_fondo(uint32_t W, uint32_t H);   /* SOMA_484_HZ_PANEL: gui_panel.c */
+static void her_hint_dibuja(uint32_t W, uint32_t H);   /* SOMA_489_HZ_UNICO: gui_panel.c */
+static void hzp_pide_letra(char c);               /* SOMA_484_HZ_PANEL: gui_panel.c */
+static void hz_barra_dibuja(uint32_t W, uint32_t H);   /* gui_horizonte.c */
+struct her_win_node;
+static void hz_botones_titulo(struct her_win_node *win, int activa);   /* SOMA_473_HZ_VENTANAS: gui_horizonte.c */
+static int hz_arr_max; static int32_t hz_arr_x, hz_arr_y;              /* SOMA_473_HZ_VENTANAS: arrastre de una ventana maximizada */
+static void hz_col_tras_resolucion(uint32_t W, uint32_t H);            /* SOMA_476_HZ_COLUMNAS: gui_horizonte.c */
+static int hz_pestanas_dibuja(struct her_win_node *win, int activa);    /* SOMA_477_HZ_PILAS: gui_horizonte.c */
+static int hz_tapada_en_pila(int i);
+static int hz_soma_tick(uint32_t W, uint32_t H);                         /* SOMA_478_HZ_SOMA: gui_horizonte.c */
+static int hz_icono_app(enum app_mode app, int32_t cx, int32_t cy, int D, uint32_t brillo);   /* SOMA_480_HZ_PULIDO: gui_horizonte.c */
+struct hz_mov { uint32_t wid; int32_t x, y, w, h; };                         /* SOMA_498_MOVIMIENTO: gui_horizonte.c */
+static void hz_mov_antes(struct hz_mov *m, int vi);
+static void hz_mov_despues(const struct hz_mov *m);
+static void hz_genio_apartar(int idx);
+static void hz_activa_fx(uint32_t wid);                                                /* SOMA_505_GENIO */
+struct hz_gota { uint32_t *img; int32_t x, y, w, h; };
+static void hz_cajon_marco(struct her_win_node *win, int activa);                         /* SOMA_507_CAJONES: gui_cajon.c */
+static void hz_cajon_union(const struct her_win_node *win);
+static int hz_cajon_fuera(int32_t mx, int32_t my);
+static void hz_cajon_recoge(void);                                   /* SOMA_505_GENIO: gui_gelatina.c (cerrar en una gota) */
+static void hz_gota_antes(struct hz_gota *g, int idx);
+static void hz_gota_despues(struct hz_gota *g);                                                 /* SOMA_505_GENIO: gui_horizonte.c */
+static uint32_t hz_pestana_en(const struct her_win_node *win, int32_t mx, int32_t my);
 
 static struct her_win_node her_windows[HER_MAX_WINDOWS];
 static int her_num_windows = 0;       /* Ventanas abiertas activas */
@@ -178,18 +235,10 @@ static int her_active_win_idx = -1;   /* Índice de la ventana enfocada en el to
 #define HER_MINIMIZED_MAX 16
 static struct her_win_node her_minimized[HER_MINIMIZED_MAX];
 static int her_min_count;
-/* SOMA_206: fase de orbita estable por icono minimizado, aviso breve y puntero global */
-static uint16_t her_min_phase[HER_MINIMIZED_MAX];
-/* SOMA_223_MINIMIZAR: vuelo de la ventana minimizada hasta su sitio en la orbita (ver her_mfly_*) */
-static int her_mfly_on, her_mfly_app = -1, her_mfly_slot;
-static uint32_t her_mfly_icon_k = 256u;          /* brillo con el que aparece el icono que llega (0..256) */
-static void her_mfly_draw(uint32_t w, uint32_t h);
+/* SOMA_206: aviso breve del escritorio y puntero global */
 static const char *her_hint_msg;
 static uint64_t her_hint_until;
 static int32_t g_mouse_x_s, g_mouse_y_s;
-static int her_min_drag = -1;
-static int32_t her_min_drag_x, her_min_drag_y;
-static int32_t her_min_start_x, her_min_start_y;
 static void her_term_focus(int slot);
 /* SOMA_211_NOTAS: elige la instancia de la aplicacion de una ventana (terminal o Bloc de notas) */
 static void her_win_focus(enum app_mode app, int slot);
@@ -224,12 +273,6 @@ static void her_minimize_window(int idx);
 static int her_find_minimized(enum app_mode app);
 
 
-static struct her_win_node *her_get_active_win(void)
-{
-    if (her_active_win_idx >= 0 && her_active_win_idx < her_num_windows)
-        return &her_windows[her_active_win_idx];
-    return 0;
-}
 
 static int her_find_window(enum app_mode app)
 {
@@ -269,22 +312,8 @@ static void ensure_agent_log(void)
     }
 }
 
-#define SOMA_AGENT_BAR_H        248u
 #define SOMA_SYSTEM_BAR_H       44u
-#define SOMA_WINDOW_GAP         10u
 #define SOMA_AGENT_CMD_MAX      256u
-#define SOMA_AGENT_LINE_H       16u
-#define SOMA_AGENT_RESP_TOP     42u
-#define SOMA_AGENT_RESP_H       148u
-#define SOMA_DOCK_ROW1          (SOMA_AGENT_BAR_H + 34u)
-#define SOMA_DOCK_ROW2          (SOMA_AGENT_BAR_H + 112u)
-#define SOMA_DOCK_ROW3          (SOMA_AGENT_BAR_H + 190u)
-#define SOMA_DOCK_ROW4          (SOMA_AGENT_BAR_H + 268u)
-#define SOMA_DOCK_ROW5          (SOMA_AGENT_BAR_H + 346u)
-#define SOMA_DOCK_COL1          40u
-#define SOMA_DOCK_COL2          230u
-#define SOMA_DOCK_ICON_W        150u
-#define SOMA_DOCK_ICON_H        68u
 
 static char agent_global_cmd[SOMA_AGENT_CMD_MAX];
 static uint32_t agent_global_len = 0;
@@ -292,30 +321,8 @@ static uint32_t agent_global_cursor = 0;
 static int agent_global_focus = 1;
 static uint32_t agent_global_scroll = 0;
 
-/* --- visibilidad / texto fantasma --- */
-static int      her_icons_visible   = 0;
-static int      her_vortex_closing  = 0;
-static int      her_dock_pending_open = 0;
-static int      soma_text_vortex    = 0;
-/* Evita que la respuesta anterior reaparezca mientras el dock orbital esta activo. */
-static int      her_text_suppressed_by_dock = 0;
-/* SOMA ORBITAL ICONS PATCH v2: transicion y destello, sin buffers nuevos. */
-static uint32_t her_icons_anim_phase = 0; /* 0 = ocultos; 256 = orbita estable */
-static uint64_t her_icons_burst_at = 0;
-static int her_icons_burst_opening = 1;
-/* Estado de oscilacion axial lenta; no requiere memoria dinamica. */
-static int32_t her_axis_phase = 0;
-static int32_t her_axis_target = 0;
-static uint64_t her_axis_next_change = 0;
-static int      her_has_user_text   = 0;
-static int      her_has_agent_text  = 0;
-static uint32_t her_angle           = 0;
+/* --- el latido del escritorio (SOMA_491_LIMPIEZA: fuera el estado de los iconos en orbita y del vortice) --- */
 static uint64_t her_last_anim       = 0;
-
-static int her_cursor_should_show(void)
-{
-    return her_icons_visible || her_min_count > 0 || her_num_windows > 0 || current_app != APP_DESKTOP;
-}
 
 /* --- geometría de ventana libre (drag + resize) --- */
 static uint32_t her_win_x = 80,  her_win_y = 60;
@@ -390,23 +397,29 @@ static uint32_t her_app_min_w(enum app_mode app)
 }
 
 /* SOMA_234_GUI_PARTIDO: el escritorio, por temas (se incluyen aqui, en este orden; ver la cabecera de cada archivo) */
-#include "gui_vortice.c"         /* matematicas del vortice y estado del orbe */
+#include "gui_estado.c"          /* SOMA_491_LIMPIEZA (antes gui_vortice.c): matematicas y estado de SOMA (la respuesta) */
 #include "gui_prompter.c"        /* SOMA_259_ORBE: la respuesta como un teleprompter, con formato, y la barra de fases */
-#include "gui_cosmos.c"          /* rosquilla de acrecion */
-#include "gui_iconos.c"          /* iconos en orbita y vectoriales */
+#include "gui_iconos.c"          /* catalogo de aplicaciones e iconos vectoriales */
 #include "gui_ventanas.c"        /* arrastre de iconos y gadget */
 #include "gui_agente.c"          /* el agente en su propio hilo y los turnos de pantalla */
 #include "gui_voz.c"             /* SOMA_245_PTT: dictado para todo el sistema (mantener Alt) */
-#include "gui_orbe_fx.c"         /* efectos del orbe: particulas */
+#include "gui_medidas.c"         /* SOMA_489_HZ_UNICO: lo que queda de gui_orbe_fx.c y gui_cosmos.c (medidas del fotograma, apartar) */
+#include "gui_orbe_min.c"        /* SOMA_469_HZ_ORBE: el orbe minimo (disco, aro, halo y tres orbitas) */
 #include "gui_fotograma.c"       /* dibujo de cada fotograma */
 #include "gui_borde.c"           /* SOMA_452_BORDE_VIVO: el destello que recorre el borde de las ventanas que trabajan */
 #include "gui_minimizar.c"       /* minimizar */
 #include "gui_lang.c"            /* pintado en vivo y ventana estandar de SOMA-LANG */
 #include "gui_abrir.c"           /* abrir aplicaciones */
-#include "gui_orbe_frente.c"     /* el orbe al frente */
-#include "gui_ayuda.c"           /* SOMA_294_AYUDA: bienvenida del orbe, consejos al iniciar y ayuda con F1 */
+#include "gui_prueba.c"          /* SOMA_489_HZ_UNICO: la prueba de ventanas (antes en gui_orbe_frente.c) */
+#include "gui_ayuda.c"           /* SOMA_294_AYUDA: la ayuda rapida (SOMA_490_HZ_SIN_CONSEJOS: sin consejos al iniciar) */
 #include "gui_bloqueo.c"         /* SOMA_394_BLOQUEO: pantalla de bloqueo con contrasena */
 #include "gui_primeros.c"        /* SOMA_400_PRIMEROS_PASOS: asistente de primeros pasos */
+#include "gui_horizonte.c"       /* SOMA_470_HZ_IDENT: SOMA Horizonte (wid de las ventanas, uso reciente, diagnostico) */
+#include "gui_gelatina.c"        /* SOMA_505_GENIO: cerrar en una gota que cae al estanque y arrastrar como gelatina */
+#include "gui_cajon.c"           /* SOMA_507_CAJONES: Ajustes y Calendario salen de la barra como cajones */
+#include "gui_panel.c"           /* SOMA_484_HZ_PANEL: el panel lateral de SOMA (tecla Windows) */
+#include "gui_pantalla.c"        /* SOMA_497_PANTALLA: SOMA mira la pantalla cuando se le pide */
+#include "gui_fondo.c"           /* SOMA_501_FONDO: fondo de pantalla (dibujados por SOMA o una imagen) */
 
 static int gui_desktop_live;
 /* SOMA_225_AJUSTES: cambio de resolucion de trabajo pedido por Ajustes; se aplica al principio de una vuelta del bucle del escritorio */
@@ -434,10 +447,15 @@ static void her_after_resize(uint32_t cw, uint32_t ch)
         if (v->h > ch - 60u) v->h = ch * 3u / 4u;
         if (v->x + v->w > cw) v->x = cw - v->w;
         if (v->y + v->h > ch) v->y = ch - v->h;
+        {                                                        /* SOMA_471_HZ_BARRA: dentro del area util */
+            int32_t x = (int32_t)v->x, y = (int32_t)v->y, w = (int32_t)v->w, h = (int32_t)v->h;
+            hz_encaja(hz_area_util(cw, ch), (int32_t)her_app_min_w(v->app), HER_MIN_H, &x, &y, &w, &h);
+            v->x = (uint32_t)x; v->y = (uint32_t)y; v->w = (uint32_t)w; v->h = (uint32_t)h;
+        }
     }
+    hz_col_tras_resolucion(cw, ch);                              /* SOMA_476_HZ_COLUMNAS */
     if (g_mouse_x_s >= (int32_t)cw) g_mouse_x_s = (int32_t)cw - 1;
     if (g_mouse_y_s >= (int32_t)ch) g_mouse_y_s = (int32_t)ch - 1;
-    her_lay_fresh_req = 1;
 }
 int gui_stress_request(int n, char *out, uint32_t max)
 {
@@ -451,19 +469,6 @@ int gui_stress_request(int n, char *out, uint32_t max)
     return 0;
 }
 
-/* Escritorio vacio: mostrar u ocultar las aplicaciones alrededor del orbe (antes, la tecla x) */
-static void her_toggle_icons(uint32_t cur_w, uint32_t cur_h)
-{
-    if (!her_icons_visible) her_power_pending = 0;
-    if (her_icons_visible) { her_close_icons_vortex(cur_w, cur_h); return; }
-    int has_text = (her_last_q[0] != '\0' || her_ans_len > 0 || her_thk_len > 0);
-    if (has_text) { render_desktop(); her_start_text_destruction(cur_w, cur_h); return; }
-    her_text_suppressed_by_dock = 0;
-    her_icons_visible = 1;
-    her_icons_anim_phase = 0;
-    her_icons_burst_opening = 1;
-    her_icons_burst_at = timer_get_uptime_ms();
-}
 
 /* SOMA_PARCHE_PORTAPAPELES: atajos globales del portapapeles. Devuelve 1 si la tecla se ha consumido. */
 static void soma_clip_agent(int op)
@@ -516,7 +521,7 @@ static int soma_clip_apply(int op)
     case APP_WEB_BROWSER:
         if (op == CLIP_OP_PASTE) {                       /* equivale a escribir el texto en el campo activo */
             uint32_t n = 0; const char *t = clip_text(&n);
-            if (!t || n == 0) { clip_toast("El portapapeles esta vacio"); return 1; }
+            if (!t || n == 0) { clip_toast("El portapapeles est\303\241 vac\303\255o"); return 1; }
             for (uint32_t i = 0; i < n && i < 2000; i++) {
                 char ch = t[i];
                 if (ch == '\n' || ch == '\r' || ch == '\t') ch = ' ';
@@ -524,7 +529,7 @@ static int soma_clip_apply(int op)
                 browser_handle_key(ch);
             }
             clip_toast("Pegado en el navegador");
-        } else clip_toast("Copiar desde el navegador aun no esta disponible");
+        } else clip_toast("Copiar texto de una p\303\241gina todav\303\255a no est\303\241 disponible (s\303\255 la direcci\303\263n de un enlace o de una imagen: clic derecho)");
         return 1;
     case APP_TERMINAL_SHELL:
         if (op == CLIP_OP_PASTE && clip_overlay_active() == 0 && clip_kind() != CLIP_NONE) {
@@ -560,14 +565,14 @@ static int soma_clip_gui_key(char c)
     return 0;
 }
 
-static int g_gui_dead_accent = 0;
 #if defined(__x86_64__)
 /* SOMA_221_RESCATE: ya en el bucle del escritorio, con su pila normal: se cierra la ventana de la aplicacion rescatada. */
 static void her_rc_khex(uint64_t v) { char b[19]; b[0] = '0'; b[1] = 'x'; for (int i = 0; i < 16; ++i) b[2 + i] = "0123456789abcdef"[(v >> (60 - 4 * i)) & 15]; b[18] = 0; kprint(b); }
 static void her_after_rescue(void)
 {
     fb_reset_clip();
-    her_in_refresh = 0; her_dragging = 0; her_resizing = 0; her_min_drag = -1; her_dp_kind = 0; her_idrag = -1;
+    her_in_refresh = 0; her_dragging = 0; her_resizing = 0;
+    hz_gel_fin();                                                /* SOMA_505_GENIO */
     acct_set_owner(ACCT_DESKTOP);
     her_rescues++;
     enum app_mode app = (enum app_mode)her_rescue_app;
@@ -596,14 +601,13 @@ static void her_after_rescue(void)
         her_minimize_window(w);                                    /* fuera de la pantalla sin llamar a la aplicacion */
         for (int i = her_min_count - 1; i >= 0; --i)
             if (her_minimized[i].app == app && her_minimized[i].term_slot == slot) {
-                for (int j = i; j < her_min_count - 1; ++j) { her_minimized[j] = her_minimized[j + 1]; her_min_phase[j] = her_min_phase[j + 1]; }
+                for (int j = i; j < her_min_count - 1; ++j) her_minimized[j] = her_minimized[j + 1];
                 --her_min_count; break;
             }
     }
     (void)slot;
     her_hint_msg = her_rescue_msg; her_hint_until = timer_get_uptime_ms() + 7000u;
     her_rescuing = 0;
-    her_lay_fresh_req = 1;
 }
 #endif
 
@@ -657,20 +661,13 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
     her_desk_load();
 
     current_app = APP_DESKTOP;
-    her_icons_visible = 0;
-    her_icons_anim_phase = 0;
-    her_icons_burst_at = 0;
-    her_icons_burst_opening = 1;
-    her_has_user_text = 0;
-    her_has_agent_text = 0;
-    her_angle = 0;
     her_dragging = 0; her_resizing = 0;
     her_last_anim = timer_get_uptime_ms();
     {
         uint32_t _w = fb_get_width(), _h = fb_get_height();
         her_win_w = _w > 800 ? 720 : (_w > 400 ? _w - 80 : _w);
         her_win_h = _h > 600 ? 480 : (_h > 300 ? _h - 120 : _h);
-        her_place_window_corner(_w, _h, 0);
+        her_win_esquina(_w, _h, 0);
     }
     HER_SYNC_WIN();
     agent_global_focus = 1;
@@ -691,7 +688,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
     mouse_init();
     (void)console_take_super();                             /* SOMA_168B_ORBE: pulsaciones de antes de la GUI no cuentan */
     (void)console_take_help();                              /* SOMA_294_AYUDA: F1 de antes tampoco */
-    her_ayuda_arranque();                                   /* SOMA_294_AYUDA: la bienvenida y los consejos (una vez por encendido) */
+    her_ayuda_arranque();                                   /* SOMA_294_AYUDA; SOMA_490_HZ_SIN_CONSEJOS: la ayuda empieza cerrada */
     mouse_erase_cursor();
     fb_present();
 
@@ -705,6 +702,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
 
     while (1) {
         acct_set_owner(ACCT_DESKTOP);   /* PARCHE 089: el bucle y la animacion son del escritorio; cada aplicacion se cuenta al dibujarse y al recibir eventos */
+        hz_tema_app(current_app);       /* SOMA_502_TEMA: lo que dibuje directamente la aplicacion activa, con su tema */
         g_gui_loop_on = 1;
         { struct tcb *gt = thread_current(); if (gt) g_gui_tid = gt->tid; }   /* PARCHE 098 */
         { struct tcb *gt = thread_current(); if (gt) g_turn_gui_tid = gt->tid; }   /* SOMA_248_DOC */
@@ -841,6 +839,8 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             uint64_t t = timer_get_uptime_ms();
             if (t - py_last >= 50) { py_last = t; if (tbg_stream()) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); } }
         }
+        if (cola_tick(2500u)) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }   /* SOMA_496_COLA: pausas, Paint en segundo plano, la siguiente */
+        if (hz_fondo_tick(fb_get_width(), fb_get_height())) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }   /* SOMA_501_FONDO */
         if (g_agent_thr_done) {         /* PARCHE 091: la mision termino */
             agent_turn_finish();
             HER_SYNC_WIN(); her_refresh_all(); fb_present();
@@ -856,7 +856,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         /* SOMA_155D: con una aplicacion abierta (que no sea el navegador, que ya tiene su ruta propia) cada latido recompone la
          * pantalla entera. En el T480s eso a 30 fps fijos se llevaba toda la CPU y el raton iba a tirones. El latido se espacia
          * segun lo que cuesta (como mucho ~1/4 de la CPU, entre 30 y 4 fps) y se aplaza mientras se mueve el raton o se teclea. */
-        static uint64_t h155_cost, h155_input, h207_ccost = 12u;
+        static uint64_t h155_cost, h155_input;
         static uint32_t h155_kev;
         static int32_t h155_mx = -1, h155_my = -1;
         int h155_apps = (!her152_fast && her_num_windows > 0);
@@ -876,7 +876,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 /* SOMA_216_RENDIMIENTO: antes, al mover el raton o escribir, el fondo bajaba a ~15 fps y el orbe se renovaba a 10 fps
                  * (parche 207): el orbe iba a tirones con ventanas abiertas. Ahora el ritmo solo depende de lo que cuesta un fotograma
                  * y el orbe se renueva en cada latido; la capa del 207 queda para los repintados entre latidos (teclas, clics). */
-                (void)h207_ccost; (void)h155_input;
+                (void)h155_input;
                 /* SOMA_164D_T480S: arrastrando o cambiando de tamano una ventana, el fotograma ES la respuesta: tan rapido como
                  * cueste (16..33 ms, hasta 60 fps), no al ritmo del fondo. Antes iba a ~15 fps y el arrastre daba saltos. */
                 if (her_dragging || her_resizing) { p = h155_cost + 2u; if (p < 16u) p = 16u; if (p > 33u) p = 33u; }
@@ -887,6 +887,9 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 her152_period = (uint32_t)p;
             }
         }
+        /* SOMA_484_HZ_PANEL: con el panel de SOMA el fondo no se anima: sin ventanas ni nada en marcha, 4 latidos por segundo bastan
+         * (la hora y el estado de SOMA en la barra); el raton y las teclas se atienden igual de rapido */
+        if (her_num_windows == 0 && !her_agent_busy && !her_dragging && !her_resizing) her152_period = 250u;
         if (!kgetc_ready() && timer_get_uptime_ms() - her_last_anim < her152_period - 3u && !her_dragging && !her_resizing && !mouse_left_held()) thread_sleep(1);
         uint64_t now = timer_get_uptime_ms();
         /* SOMA_353_VENTANA_FANTASMA: la ventana se puede abrir o mover desde otro hilo (la orden 'navegador', el agente: her_open_app
@@ -904,12 +907,26 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
 
         gui_desktop_live = 1;
         if (her_borde_tick()) fb_present();                     /* SOMA_452_BORDE_VIVO: el destello del borde avanza (sin repintar) */
+        if (hz_soma_tick(cur_w, cur_h)) fb_present();           /* SOMA_478_HZ_SOMA: solo la barra (no se abre nada ni cambia el foco) */
+        if (hz_barra_pedida) {                                  /* SOMA_489_HZ_UNICO: la barra arriba o abajo (Ajustes, 'escritorio barra') */
+            hz_barra_cambia(hz_barra_pedida == 1, cur_w, cur_h); hz_barra_pedida = 0;
+            HER_SYNC_WIN(); her_refresh_all();
+            mouse_draw_cursor(mouse_x, mouse_y);
+            fb_present();
+            continue;
+        }
         if (gui_res_req) {                                      /* SOMA_225_AJUSTES */
             gui_res_req = 0;
             if (fb_set_logical(gui_res_w, gui_res_h) == 0) {
                 cur_w = fb_get_width(); cur_h = fb_get_height();
                 her_after_resize(cur_w, cur_h);
             }
+            HER_SYNC_WIN(); her_refresh_all(); fb_present();
+            continue;
+        }
+        her_mru_tick();                                         /* SOMA_470_HZ_IDENT */
+        if (hz_pet) {                                           /* SOMA_470_HZ_IDENT: escritorio ventanas | escritorio prueba todas */
+            hz_atiende_peticion(cur_w, cur_h);
             HER_SYNC_WIN(); her_refresh_all(); fb_present();
             continue;
         }
@@ -925,35 +942,40 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             else if (vz == 1) fb_present();
         }
         {   /* SOMA_294_AYUDA: F1 y los consejos (la tarjeta la dibuja fb_present encima de todo; nunca se queda con la entrada) */
-            if (console_take_help()) her_ayuda_f1();
+            if (console_take_help()) { if (!gui_bloqueo_activo && !gui_pp_activo) hz_ayuda_pedida = 1; else her_ayuda_f1(); }   /* SOMA_475_HZ_TECLAS */
             int ay = her_ayuda_tick();
             if (ay == 2) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }
             else if (ay == 1) fb_present();
         }
         if (her_bloqueo_tick(cur_w, cur_h)) {                   /* SOMA_394_BLOQUEO: al arrancar, por la orden bloqueo o sin actividad */
             HER_SYNC_WIN(); her_refresh_all();
-            if (her_cursor_should_show()) mouse_draw_cursor(mouse_x, mouse_y);
+            mouse_draw_cursor(mouse_x, mouse_y);
             fb_present();
             continue;
         }
         if (her_pp_tick(cur_w, cur_h)) {                        /* SOMA_400_PRIMEROS_PASOS: primer arranque o la orden primeros_pasos */
             HER_SYNC_WIN(); her_refresh_all();
-            if (her_cursor_should_show()) mouse_draw_cursor(mouse_x, mouse_y);
+            mouse_draw_cursor(mouse_x, mouse_y);
             fb_present();
             continue;
         }
-        if (console_take_super()) {                             /* SOMA_168B_ORBE: tecla Windows / Option */
-            her_ay_ev(AYEV_SUPER);                              /* SOMA_294_AYUDA: el consejo de la tecla Windows, aprendido */
-            if (her_num_windows > 0) {
-                int app = her_summon_run(cur_w, cur_h);
-                if (app >= 0) agent_global_focus = 0;   /* SOMA_285_CHAT: el chat tiene su propio cuadro de texto (el orbe no se queda las teclas) */
-                HER_SYNC_WIN();
-                her_refresh_all();
-            } else {
-                her_toggle_icons(cur_w, cur_h);
-                render_desktop();
-            }
-            if (her_cursor_should_show()) mouse_draw_cursor(mouse_x, mouse_y); else mouse_erase_cursor();
+        int her_super = (int)console_take_super();
+        if (hz_super_pedido) { hz_super_pedido = 0; her_super = 1; }   /* SOMA_471_HZ_BARRA: el campo de la barra */
+        if (hz_abierto_pedido) { hz_abierto_pedido = 0; if (!gui_bloqueo_activo) { hz_todo_abierto(); her_refresh_all(); } }   /* SOMA_474_HZ_ABIERTO */
+        if (hz_ayuda_pedida) {                                  /* SOMA_475_HZ_TECLAS: F1, la «?» de la barra o 'escritorio ayuda' */
+            hz_ayuda_pedida = 0;
+            if (!gui_bloqueo_activo && !gui_pp_activo) { hz_ayuda(); HER_SYNC_WIN(); her_refresh_all(); mouse_draw_cursor(mouse_x, mouse_y); fb_present(); continue; }
+        }
+        if (!her_super && !hz_inicio_visto && !pp_automatico() && her_num_windows == 0 && her_min_count == 0 &&
+            !gui_pp_activo && !gui_bloqueo_activo && !hz_pet && !gui_stress_n && timer_get_uptime_ms() > 1500u) {
+            hz_inicio_visto = 1; her_super = 1;                 /* SOMA_472_HZ_CAMPO: al arrancar sin ventanas, Inicio (una vez) */
+        }
+        if (her_super) {                                        /* SOMA_472_HZ_CAMPO; SOMA_489_HZ_UNICO: la tecla Windows abre el panel de SOMA */
+            hz_inicio_visto = 1;
+            if (!hz_rescate(cur_w, cur_h))                      /* SOMA_475_HZ_TECLAS: con una aplicacion que se queda el teclado, la tarjeta */
+                hz_inicio(cur_w, cur_h);
+            HER_SYNC_WIN(); her_refresh_all();
+            mouse_draw_cursor(mouse_x, mouse_y);
             fb_present();
             her_last_anim = timer_get_uptime_ms();
             continue;
@@ -974,7 +996,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 browser_render_window(win_x, win_y, win_w, win_h, 1);
                 fb_reset_clip();
                 acct_set_owner(ACCT_DESKTOP);
-                if (her_cursor_should_show()) mouse_draw_cursor(mouse_x, mouse_y); else mouse_erase_cursor();
+                mouse_draw_cursor(mouse_x, mouse_y);
                 fb_present();
                 PF152(1, (uint32_t)(timer_get_uptime_ms() - wf0));
                 {   /* SOMA_190: reparto de CPU. Un fotograma caro (maquina lenta, pagina grande) no puede dejar sin CPU al hilo que carga la
@@ -986,41 +1008,14 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 }
             }
         }
-        /* --- LATIDO PERPETUO: El agujero negro palpita a 30 FPS en todo momento --- */
+        /* --- el latido del escritorio: recompone la pantalla a su ritmo (her152_period) --- */
         if (her152_full || now - her_last_anim >= her152_period) {
             her_last_anim = now;
-            her_angle = (her_angle + 3) & 255;
-            /* Transicion suave en pasos pequenos a 30 FPS (~0,5 s). */
-            if (her_icons_visible) {
-                if (her_icons_anim_phase < HER_ICON_ANIM_MAX) {
-                    her_icons_anim_phase += 36u; /* Velocidad 2x */
-                    if (her_icons_anim_phase > HER_ICON_ANIM_MAX)
-                        her_icons_anim_phase = HER_ICON_ANIM_MAX;
-                }
-            } else if (her_icons_anim_phase > 0u) {
-                her_icons_anim_phase = (her_icons_anim_phase > 36u)
-                                     ? her_icons_anim_phase - 36u : 0u;
-            }
-            {
-                uint32_t ocx = cur_w / 2, ocy = cur_h / 2;
-                her_reveal_step();
-                her_parts_spawn(ocx, ocy, her_angle);
-            }
-            her_vortex_close_step();
+            her_reveal_step();                                  /* SOMA_489_HZ_UNICO: sin particulas del orbe */
             uint64_t pf0 = timer_get_uptime_ms(); (void)pf0;
-#if SOMA_WEB_PERF_LOG
-            uint64_t c153 = her153_cycles();
-#endif
-            /* SOMA_207: mientras se interactua el orbe se renueva a ~15 fps; el resto de repintados reutiliza la capa guardada */
-            her_lay_fresh_req = 1;                               /* SOMA_216: el orbe se renueva en cada latido */
-            uint32_t h207_hits0 = her_lay_hits;
             her_eco_period = her152_period;
             her_refresh_all();
-            her_lay_fresh_req = 0;
-            if (her_cursor_should_show())
-                mouse_draw_cursor(mouse_x, mouse_y);
-            else
-                mouse_erase_cursor();
+            mouse_draw_cursor(mouse_x, mouse_y);
             int ver_now = her_eco_verify && ((++her_eco_vn & 7u) == 0);
             if (ver_now) her_eco_stat[5] += fb_debug_verify(0x00000000);
             { uint64_t tp = tmp_tsc(); fb_present(); tmp_pf[4] += tmp_tsc() - tp; }
@@ -1033,8 +1028,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             PF152(0, (uint32_t)(timer_get_uptime_ms() - pf0));
             if (h155_apps) {                                            /* SOMA_155D: coste del latido (media movil) */
                 uint64_t c = timer_get_uptime_ms() - pf0;
-                if (her_lay_hits != h207_hits0) h207_ccost = h207_ccost ? (h207_ccost * 3u + c) / 4u : c;
-                else h155_cost = h155_cost ? (h155_cost * 3u + c) / 4u : c;
+                h155_cost = h155_cost ? (h155_cost * 3u + c) / 4u : c;
             }
             {   /* SOMA_190: el bucle siempre cede la CPU tras un fotograma completo (antes, con fotogramas mas caros que su plazo,
                  * encadenaba uno tras otro y el vigilante saltaba: 'Ningun hilo cedio la CPU') */
@@ -1045,9 +1039,6 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 if (fc >= her152_period && fc >= 8u && !her_dragging && !her_resizing) { her_duerme_atento((uint32_t)(fc > 100u ? 100u : fc)); fc = 0; }   /* SOMA_405_HILOS_JUSTOS: dormir atento (y abajo solo cede) */
                 if (fc >= her152_period && fc >= 8u && !her_dragging && !her_resizing) thread_sleep((uint32_t)(fc > 100u ? 100u : fc)); else thread_yield();
             }
-#if SOMA_WEB_PERF_LOG
-            if (her_num_windows > 0 && !her152_full) her153_note(her153_cycles() - c153);   /* fotogramas del fondo con ventana */
-#endif
         }
 
         if (now - last_clock_time >= 1000) {
@@ -1077,7 +1068,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     int opaque = settings_opacity() >= 100;
                     if (!covered && opaque) her_render_app_body(app, HER_CLI_X(sw->x), HER_CLI_Y(sw->y), HER_CLI_W(sw->w), HER_CLI_H(sw->h), si == her_num_windows - 1);
                     else her_refresh_all();
-                    if (her_cursor_should_show()) mouse_draw_cursor(mouse_x, mouse_y);
+                    mouse_draw_cursor(mouse_x, mouse_y);
                     fb_present();
                 }
                 acct_set_owner(own);
@@ -1098,7 +1089,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     }
                     if (!covered && settings_opacity() >= 100) her_render_app_body(APP_PAINT, HER_CLI_X(sw->x), HER_CLI_Y(sw->y), HER_CLI_W(sw->w), HER_CLI_H(sw->h), si == her_num_windows - 1);
                     else her_refresh_all();
-                    if (her_cursor_should_show()) mouse_draw_cursor(mouse_x, mouse_y);
+                    mouse_draw_cursor(mouse_x, mouse_y);
                     fb_present();
                     acct_set_owner(own);
                 }
@@ -1120,7 +1111,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     int opaque = settings_opacity() >= 100;
                     if (!covered && opaque) her_render_app_body(APP_SYSMON, HER_CLI_X(sw->x), HER_CLI_Y(sw->y), HER_CLI_W(sw->w), HER_CLI_H(sw->h), si == her_num_windows - 1);
                     else her_refresh_all();
-                    if (her_cursor_should_show()) mouse_draw_cursor(mouse_x, mouse_y);
+                    mouse_draw_cursor(mouse_x, mouse_y);
                     fb_present();
                 }
                 acct_set_owner(own);
@@ -1135,34 +1126,28 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         int32_t m_dx = 0, m_dy = 0;
         int m_left_click = 0;
 
+        hz_gel_tick();                                              /* SOMA_505_GENIO: sigue temblando aunque el raton este quieto */
         if (her_mouse_poll_merged(&m_dx, &m_dy, &m_left_click)) {
             if (!mouse_left_held()) {
-                if (her_dp_kind) {                                  /* SOMA_208: soltar un icono o el gadget */
-                    int dhit = her_dp_end(cur_w, cur_h);
-                    if (dhit >= 0) { her_open_app((enum app_mode)dhit, cur_w, cur_h); HER_SYNC_WIN(); }
-                    her_refresh_all();
-                    if (her_cursor_should_show()) mouse_draw_cursor(mouse_x, mouse_y); else mouse_erase_cursor();
-                    fb_present();
-                    continue;
-                }
-                if (her_min_drag >= 0) {
-                    int mi = her_min_drag;
-                    her_min_drag = -1;
-                    if (her_min_drop_center(mouse_x, mouse_y, cur_w, cur_h))
-                        her_kill_minimized_vortex(mi, mouse_x, mouse_y);
-                    else {
-                        int32_t dx = mouse_x - her_min_start_x;
-                        int32_t dy = mouse_y - her_min_start_y;
-                        if (dx * dx + dy * dy <= 1600) her_restore_minimized(mi);
-                    }
+                if (her_dragging && hz_col_previa && her_num_windows > 0) {   /* SOMA_476_HZ_COLUMNAS: soltar en el hueco ofrecido */
+                    int lado = hz_col_previa; hz_col_previa = 0; her_dragging = 0;
+                    hz_gel_fin();                                   /* SOMA_505_GENIO */
+                    struct hz_mov mv; hz_mov_antes(&mv, her_num_windows - 1);   /* SOMA_498_MOVIMIENTO */
+                    (void)hz_columna_pon(her_num_windows - 1, lado, cur_w, cur_h);
+                    hz_mov_despues(&mv);
                     HER_SYNC_WIN(); her_refresh_all(); fb_present();
-                    continue;
                 }
+                hz_col_previa = 0;
+                if (hz_sep_k) { hz_sep_k = 0; mouse_set_cursor(CURSOR_ARROW); HER_SYNC_WIN(); her_refresh_all(); fb_present(); }
                 if (her_dragging || her_resizing) {
+                    int gel = hz_gel.on;                            /* SOMA_505_GENIO: la gelatina tiembla hasta quedarse quieta */
+                    if (gel) hz_gel_suelta();
                     her_dragging = 0;
                     her_resizing = 0;
                     mouse_set_cursor(CURSOR_ARROW);
+                    if (gel) { HER_SYNC_WIN(); her_refresh_all(); mouse_draw_cursor(mouse_x, mouse_y); fb_present(); }
                 }
+                hz_arr_max = 0;                                 /* SOMA_473_HZ_VENTANAS */
                 if (current_app == APP_PAINT) {
                     paint_handle_mouse(mouse_x, mouse_y, 0, win_x, win_y, win_w, win_h);
                 }
@@ -1171,29 +1156,41 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
 
             if (m_dx != 0 || m_dy != 0) {
                 mouse_x += m_dx; mouse_y -= m_dy;
-                if (!her_cursor_should_show()) her_pr_raton(m_dy);   /* SOMA_259_ORBE: sin puntero, el raton arriba/abajo recorre la respuesta */
-                if (her_min_drag >= 0) { her_min_drag_x = mouse_x; her_min_drag_y = mouse_y; }
                 if (mouse_x < 0) mouse_x = 0;
                 if (mouse_x >= (int32_t)cur_w) mouse_x = (int32_t)cur_w - 1;
                 if (mouse_y < 0) mouse_y = 0;
                 if (mouse_y >= (int32_t)cur_h) mouse_y = (int32_t)cur_h - 1;
-                if (her_dp_kind && mouse_left_held() && her_dp_motion(mouse_x, mouse_y, cur_w, cur_h)) {
-                    her_refresh_all();
-                    if (her_cursor_should_show()) mouse_draw_cursor(mouse_x, mouse_y); else mouse_erase_cursor();
-                    fb_present();
-                    continue;
+                if (hz_sep_k) {                                      /* SOMA_476_HZ_COLUMNAS: arrastrando el separador entre dos columnas */
+                    if (mouse_left_held()) {
+                        hz_sep_mueve(mouse_x, cur_w, cur_h); HER_SYNC_WIN();
+                        static uint64_t hz_sep_ult; uint64_t t476 = timer_get_uptime_ms();
+                        if (t476 - hz_sep_ult >= 16u) { hz_sep_ult = t476; her_refresh_all(); }
+                        mouse_draw_cursor(mouse_x, mouse_y);
+                        fb_present();
+                        continue;
+                    }
+                    hz_sep_k = 0;
                 }
-
+                if (her_dragging && hz_arr_max && her_num_windows > 0) {   /* SOMA_473_HZ_VENTANAS: arrastrar una maximizada la restaura bajo el raton */
+                    int32_t ddx = mouse_x - hz_arr_x, ddy = mouse_y - hz_arr_y;
+                    if (ddx * ddx + ddy * ddy > 64) {
+                        struct her_win_node *tw = &her_windows[her_num_windows - 1];
+                        hz_desmaximiza_arrastre(tw, hz_arr_x, hz_arr_y); hz_arr_max = 0;
+                        her_drag_ox = hz_arr_x - (int32_t)tw->x; her_drag_oy = hz_arr_y - (int32_t)tw->y;
+                    }
+                }
+                if (her_dragging && !hz_arr_max) hz_col_previa = hz_col_zona(mouse_x, mouse_y, cur_w, cur_h);   /* SOMA_476_HZ_COLUMNAS */
                 if (her_dragging || her_resizing) {
                     her_win_apply_motion(mouse_x, mouse_y, cur_w, cur_h);
                     HER_SYNC_WIN();
                     {   /* SOMA_407_ARRASTRE: la ventana sigue a la mano (como mucho cada 16 ms) */
                         static uint64_t her407_ult;
                         uint64_t t407 = timer_get_uptime_ms();
-                        if (t407 - her407_ult >= 16u) { her407_ult = t407; her_refresh_all(); }
+                        if (her_resizing || !hz_gel_mueve(cur_w, cur_h)) {   /* SOMA_505_GENIO: arrastrando, la gelatina (solo repone la zona) */
+                            if (t407 - her407_ult >= 16u) { her407_ult = t407; her_refresh_all(); }
+                        }
                     }
-                    if (her_cursor_should_show())
-                        mouse_draw_cursor(mouse_x, mouse_y);
+                    mouse_draw_cursor(mouse_x, mouse_y);
                     fb_present();
                 } else if (!mouse_left_held() && her_num_windows > 0) {
                     /* Hover de bordes: cambiar cursor a CROSSHAIR al posarse en un marco */
@@ -1204,6 +1201,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                         if (h == 2) { over_edge = edge; break; }
                         else if (h > 0) { break; }
                     }
+                    if (hz_sep_en(mouse_x, mouse_y, cur_w, cur_h)) over_edge = 2;   /* SOMA_476_HZ_COLUMNAS: el separador */
                     int rc = her_resize_cursor(over_edge);           /* PARCHE 085: flecha doble segun el borde */
                     if (rc >= 0) {
                         if (mouse_get_current_cursor() != rc) mouse_set_cursor(rc);
@@ -1212,6 +1210,8 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     }
                 }
 
+                if (!her_dragging && !her_resizing && hz_y_en_barra(mouse_y, cur_h, 2))
+                    hz_barra_dibuja(cur_w, cur_h);                  /* SOMA_471_HZ_BARRA: resaltado al pasar el raton (la barra no la tapa nada) */
                 if (current_app == APP_TERMINAL_SHELL && !her_dragging && !her_resizing)
                     term_mouse_move(mouse_x, mouse_y, mouse_left_held());
 
@@ -1220,23 +1220,17 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     paint_render_window(win_x, win_y, win_w, win_h, 1);
                 }
 
-                if (her_cursor_should_show())
-                    mouse_draw_cursor(mouse_x, mouse_y);
-                else
-                    mouse_erase_cursor();
+                mouse_draw_cursor(mouse_x, mouse_y);
             }
 
             if (agenda_gui_aviso() && current_app == APP_AGENDA) { agenda_gui_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); }   /* SOMA_272_AGENDA: avisos activos, con o sin ventana */
             acct_set_owner((uint8_t)(ACCT_APP0 + current_app));   /* PARCHE 089 */
             {   /* SOMA_PARCHE_024_TERM: rueda y boton derecho */
                 int wheel = mouse_wheel_take();
-                if (wheel && keyboard_ctrl_held() && her_icons_visible && her_desk_libre(mouse_x, mouse_y)) {   /* SOMA_448_ICONOS: Ctrl + rueda */
-                    gui_icon_size_set(her_icon_lvl + (wheel < 0 ? 1 : -1)); wheel = 0;               /* hacia arriba, mas grandes */
-                    her_refresh_all(); fb_present();
-                }
-                if (wheel && !her_cursor_should_show()) her_pr_rueda(wheel);   /* SOMA_259_ORBE: y la rueda */
                 int rclick = mouse_right_take_click();
-                if (rclick && her_min_right_close(mouse_x, mouse_y, cur_w, cur_h)) { rclick = 0; her_refresh_all(); fb_present(); }   /* SOMA_291_CERRAR_ORBITA */
+                if (rclick && hz_clic_derecho(mouse_x, mouse_y, cur_w, cur_h)) {   /* SOMA_473_HZ_VENTANAS: menu de la ficha o del icono */
+                    rclick = 0; HER_SYNC_WIN(); her_refresh_all(); fb_present();
+                }
                 if (current_app == APP_WEB_BROWSER) browser_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held()); /* SOMA_PARCHE_NAVEGADOR */
                 if (current_app == APP_FILE_MANAGER && !her_dragging && !her_resizing) {   /* SOMA_PARCHE_028_UI */
                     if (fm_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick))
@@ -1343,6 +1337,14 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             }
 
             if (m_left_click && her_ayuda_clic(mouse_x, mouse_y)) m_left_click = 0;   /* SOMA_294_AYUDA: clic en una tarjeta de la ayuda */
+            if (m_left_click && hz_cajon_fuera(mouse_x, mouse_y)) { HER_SYNC_WIN(); }   /* SOMA_507_CAJONES: un clic fuera recoge el cajon (y sigue) */
+            if (m_left_click && hz_barra_clic(mouse_x, mouse_y, cur_w, cur_h)) {   /* SOMA_471_HZ_BARRA */
+                HER_SYNC_WIN(); her_refresh_all();
+                mouse_draw_cursor(mouse_x, mouse_y);
+                fb_present();
+                continue;
+            }
+            if (m_left_click && hz_sep_clic(mouse_x, mouse_y, cur_w, cur_h)) continue;   /* SOMA_476_HZ_COLUMNAS */
             if (m_left_click) {
                 int win_clicked = -1;
                 int win_hit_code = 0;
@@ -1360,19 +1362,6 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     }
                 }
 
-                if (win_clicked < 0 && her_min_drag < 0) {
-                    int mi = her_min_hit(mouse_x, mouse_y, cur_w, cur_h);
-                    if (mi >= 0) {
-                        her_min_drag = mi;
-                        her_min_drag_x = her_min_start_x = mouse_x;
-                        her_min_drag_y = her_min_start_y = mouse_y;
-                        if (!mouse_left_held()) {                       /* toque tan rapido que ya esta soltado: restaurar */
-                            her_min_drag = -1; her_restore_minimized(mi);
-                            HER_SYNC_WIN(); her_refresh_all(); fb_present();
-                        }
-                        continue;
-                    }
-                }
                 if (win_clicked >= 0) {
                     if (win_clicked != her_num_windows - 1) {
                         her_bring_to_front(win_clicked);
@@ -1385,12 +1374,40 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     HER_SYNC_WIN();
 
                     if (win_hit_code == 3) {
+                        hz_deshacer_apunta(HZD_APARTAR, &her_windows[win_clicked]);   /* SOMA_473_HZ_VENTANAS */
                         her_minimize_window_fx(win_clicked);              /* SOMA_223_MINIMIZAR */
                         her_refresh_all();
                         fb_present();
                         continue;
                     }
+                    if (win_hit_code == 5 || win_hit_code == 6) {     /* SOMA_473_HZ_VENTANAS: maximizar / cerrar */
+                        if (win_hit_code == 5) { struct hz_mov mv; hz_mov_antes(&mv, win_clicked); hz_maximiza(win_clicked, cur_w, cur_h); hz_mov_despues(&mv); }   /* SOMA_498_MOVIMIENTO */
+                        else hz_cierra(win_clicked);
+                        HER_SYNC_WIN(); her_refresh_all();
+                        mouse_draw_cursor(mouse_x, mouse_y);
+                        fb_present();
+                        continue;
+                    }
+                    if (win_hit_code == 1) {                /* SOMA_477_HZ_PILAS: clic en la pestana de otra ventana de la pila */
+                        uint32_t pw = hz_pestana_en(top_win, mouse_x, mouse_y);
+                        if (pw && pw != top_win->wid) {
+                            hz_activa(pw); hz_sync_top(); HER_SYNC_WIN(); her_refresh_all();
+                            mouse_draw_cursor(mouse_x, mouse_y);
+                            fb_present();
+                            continue;
+                        }
+                    }
+                    if (win_hit_code == 1 && hz_doble_clic(top_win->wid)) {   /* SOMA_473_HZ_VENTANAS: doble clic en el titulo */
+                        struct hz_mov mv; hz_mov_antes(&mv, win_clicked);           /* SOMA_498_MOVIMIENTO */
+                        hz_maximiza(win_clicked, cur_w, cur_h);
+                        hz_mov_despues(&mv);
+                        HER_SYNC_WIN(); her_refresh_all(); fb_present();
+                        continue;
+                    }
+                    if (win_hit_code == 1 && (top_win->max || top_win->col)) { hz_arr_max = 1; hz_arr_x = mouse_x; hz_arr_y = mouse_y; }   /* SOMA_473_HZ_VENTANAS: se restaura si se arrastra de verdad */
+                    if (win_hit_code == 2) { top_win->max = 0; top_win->col = 0; }   /* SOMA_476_HZ_COLUMNAS: col */
                     if (win_hit_code == 1) {
+                        top_win->cajon = 0;                            /* SOMA_507_CAJONES: arrastrado, se despega de la barra */
                         her_dragging = 1; her_resizing = 0;
                         mouse_set_cursor(CURSOR_MOVE);                 /* PARCHE 085 */
                         her_drag_ox = mouse_x - (int32_t)top_win->x;
@@ -1415,33 +1432,6 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 int her_inside = (win_clicked >= 0);
 
                 if (!her_inside) {
-                    int energy = her_power_hit(mouse_x, mouse_y, cur_w, cur_h);
-                    if (energy) {
-                        her_power_press(energy);
-                        her_refresh_all();
-                        fb_present();
-                        continue;
-                    }
-                    if (her_dp_kind) { her_refresh_all(); fb_present(); continue; }          /* ya hay un arrastre: el nivel del boton no lo reinicia */
-                    if (her_dp_begin(mouse_x, mouse_y, cur_w, cur_h)) {
-                        int dhit = -1;
-                        if (!mouse_left_held()) dhit = her_dp_end(cur_w, cur_h);     /* toque tan rapido que ya esta soltado */
-                        if (dhit >= 0) { her_open_app((enum app_mode)dhit, cur_w, cur_h); HER_SYNC_WIN(); }
-                        her_refresh_all();
-                        if (her_cursor_should_show())
-                            mouse_draw_cursor(mouse_x, mouse_y);
-                        else
-                            mouse_erase_cursor();
-                        fb_present();
-                        continue;
-                    }
-                    if (her_icons_visible && current_app == APP_DESKTOP) {
-                        /* Clic en el agujero negro o fondo mientras orbitan: absorber iconos */
-                        her_close_icons_vortex(cur_w, cur_h);
-                        her_refresh_all();
-                        fb_present();
-                        continue;
-                    }
                     agent_global_focus = 1;
                     her_refresh_all();
                     fb_present();
@@ -1553,19 +1543,19 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                         else settings_render_window(win_x, win_y, win_w, win_h, 1);
                     } else if (current_app == APP_WEB_BROWSER) {
                         int act = browser_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        if (act == 1) { her_close_current_app_vortex(); continue; }
+                        if (act == 1) { her_aparta_activa(); continue; }
                         browser_render_window(win_x, win_y, win_w, win_h, 1);
                     } else if (current_app == APP_IMAGE_VIEWER) {
                         int act = imgview_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        if (act == 1) { her_close_current_app_vortex(); continue; }
+                        if (act == 1) { her_aparta_activa(); continue; }
                         imgview_render_window(win_x, win_y, win_w, win_h, 1);
                     } else if (current_app == APP_CODER_APP) {
                         int act = coder_app_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        if (act == 1) { her_close_current_app_vortex(); continue; }
+                        if (act == 1) { her_aparta_activa(); continue; }
                         coder_app_render_window(win_x, win_y, win_w, win_h, 1);
                     } else if (current_app == APP_PAINT) {
                         int act = paint_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        if (act == 1) { her_close_current_app_vortex(); continue; }
+                        if (act == 1) { her_aparta_activa(); continue; }
                                             paint_render_window(win_x, win_y, win_w, win_h, 1);
                 } else if (current_app == APP_MEDIA) {
                     media_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
@@ -1574,11 +1564,11 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     gui_soma_win_record_click(); /*PL12_SOMA_CLICK*/
                 } else if (current_app == APP_LAYOUT) {
                         int act = layout_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        if (act == 1) { her_close_current_app_vortex(); continue; }
+                        if (act == 1) { her_aparta_activa(); continue; }
                         else { layout_render_window(win_x, win_y, win_w, win_h, 1); }
                     } else if (current_app == APP_AGENT_MEMORY) {
                         int act = memview_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        if (act == 1) { her_close_current_app_vortex(); continue; }
+                        if (act == 1) { her_aparta_activa(); continue; }
                         else if (act == 4) {
                             const char *sel_file = memview_get_selected_path();
                             if (sel_file && *sel_file) {
@@ -1625,21 +1615,29 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
 
         if (kgetc_ready()) {
             char c = kgetc();
+            if (c == 27 && timer_get_uptime_ms() - hz_cierre_ms < 250u) continue;   /* SOMA_472_HZ_CAMPO: el Esc que cerro una superficie no llega a la ventana */
+            if (c == '\t' && !gui_bloqueo_activo && !gui_pp_activo && hz_alt_abajo()) {   /* SOMA_475_HZ_TECLAS: Alt+Tab (con una sola ventana no hace nada: no es un tabulador) */
+                hz_alttab(cur_w, cur_h);
+                HER_SYNC_WIN(); her_refresh_all();
+                mouse_draw_cursor(mouse_x, mouse_y);
+                fb_present();
+                continue;
+            }
             if (soma_clip_gui_key(c)) continue;   /* SOMA_PARCHE_PORTAPAPELES */
             acct_set_owner((uint8_t)(ACCT_APP0 + current_app));   /* PARCHE 089 */
             if (c == 27 && her_voz_escape()) continue;                       /* SOMA_244_VOZ: Esc cancela el dictado */
             if (her_ayuda_tecla(c)) continue;                                /* SOMA_294_AYUDA: Esc con una tarjeta de ayuda a la vista */
             if (c == 27 && current_app != APP_NOTEPAD && her_stop_escape(agent_global_focus || current_app == APP_DESKTOP)) continue;   /* SOMA_256: Esc detiene la lectura o la mision */
-            if (c == 27 && current_app == APP_CORREO) { if (correo_escape()) { correo_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); } else her_close_current_app_vortex(); continue; }   /* SOMA_295_CORREO */
+            if (c == 27 && current_app == APP_CORREO) { if (correo_escape()) { correo_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); } else her_aparta_activa(); continue; }   /* SOMA_295_CORREO */
             if (c == 27 && current_app == APP_AGENT_CHAT) { (void)chat_escape(); chat_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue; }   /* SOMA_285_CHAT: Esc no sale del escritorio */
-            if (c == 27 && !her_esc_propio(current_app)) {   /* SOMA_359_HOJA_VENTANA: las apps con Esc propio lo atienden mas abajo (antes Esc salia del escritorio) */
+            if (c == 27 && !her_esc_propio(current_app) && current_app != APP_WEB_BROWSER) {   /* SOMA_359_HOJA_VENTANA: las apps con Esc propio lo atienden mas abajo (antes Esc salia del escritorio); SOMA_486_HZ_WEB: con Horizonte, el navegador tambien (suelta la barra de direcciones, cierra la busqueda) */
                 if (current_app == APP_TERMINAL_SHELL && term_popup_open()) {      /* SOMA_PARCHE_024_TERM: Esc cierra el menu */
                     term_popup_close();
                     render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1);
                     fb_present(); continue;
                 }
                 if (current_app == APP_SOMA_APP) {                                  /* SOMA_239: Esc cierra la ventana de la aplicacion (SOMA-LANG */
-                    her_close_current_app_vortex();                                 /* o Python), como dice su referencia; antes salia del escritorio */
+                    her_aparta_activa();                                 /* o Python), como dice su referencia; antes salia del escritorio */
                     continue;
                 }
                 if (current_app == APP_TERMINAL_SHELL && tbg_live_stop()) {         /* SOMA_237_PYTHON: Esc para python */
@@ -1667,139 +1665,16 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     fb_present(); continue;
                 }
                 if (current_app == APP_NOTEPAD && her_stop_escape(0)) continue;    /* SOMA_256: en el Bloc de notas, Esc para la lectura despues de cerrar menus */
-                break;
+                continue;                                                           /* SOMA_486_HZ_WEB; SOMA_489_HZ_UNICO: Esc nunca saca del escritorio al modo texto */
             }
 
-            if (current_app == APP_DESKTOP) agent_global_focus = 1;
-            /* SOMA_168B_ORBE: la x ya no llama al orbe (ahora es la tecla Windows, u Option sola en el Mac): se escribe */
-
-            if (agent_global_focus) {
-                if (c == '\t') {
-                    agent_global_focus = 0;
-                    render_agent_global_rail(cur_w, cur_h);
-                    fb_present();
-                    continue;
-                }
-                if (c == 16) {
-                    uint32_t visible = SOMA_AGENT_RESP_H / SOMA_AGENT_LINE_H;
-                    if (visible == 0) visible = 1;
-                    if ((uint32_t)agent_log_count > visible) {
-                        uint32_t max_scroll = (uint32_t)agent_log_count - visible;
-                        if (agent_global_scroll < max_scroll) agent_global_scroll++;
-                    }
-                    render_agent_global_rail(cur_w, cur_h);
-                    fb_present();
-                    continue;
-                }
-                if (c == 14) {
-                    if (agent_global_scroll > 0) agent_global_scroll--;
-                    render_agent_global_rail(cur_w, cur_h);
-                    fb_present();
-                    continue;
-                }
-                if (c == 2) { /* Flecha izquierda con soporte UTF-8 */
-                    if (agent_global_cursor > 0) {
-                        agent_global_cursor--;
-                        while (agent_global_cursor > 0 && ((uint8_t)agent_global_cmd[agent_global_cursor] & 0xC0) == 0x80)
-                            agent_global_cursor--;
-                    }
-                    render_agent_global_rail(cur_w, cur_h);
-                    fb_present();
-                    continue;
-                }
-                if (c == 6) { /* Flecha derecha con soporte UTF-8 */
-                    if (agent_global_cursor < agent_global_len) {
-                        agent_global_cursor++;
-                        while (agent_global_cursor < agent_global_len && ((uint8_t)agent_global_cmd[agent_global_cursor] & 0xC0) == 0x80)
-                            agent_global_cursor++;
-                    }
-                    render_agent_global_rail(cur_w, cur_h);
-                    fb_present();
-                    continue;
-                }
-                if (c == '\b' || c == 127) {
-                if (current_app == APP_TERMINAL_SHELL) term_note_input();
-                    g_gui_dead_accent = 0;
-                    if (agent_global_cursor > 0) {
-                        uint32_t del = 1;
-                        if (((uint8_t)agent_global_cmd[agent_global_cursor - 1] & 0xC0) == 0x80) {
-                            while (agent_global_cursor > del && ((uint8_t)agent_global_cmd[agent_global_cursor - del] & 0xC0) == 0x80)
-                                del++;
-                        }
-                        for (uint32_t i = agent_global_cursor - del; i + del <= agent_global_len; ++i)
-                            agent_global_cmd[i] = agent_global_cmd[i + del];
-                        agent_global_len -= del;
-                        agent_global_cursor -= del;
-                        agent_global_cmd[agent_global_len] = '\0';
-                    }
-                    render_agent_global_rail(cur_w, cur_h);
-                    fb_present();
-                    continue;
-                }
-                if (c == '\r' || c == '\n') {
-                    submit_global_agent_prompt(win_x, win_y, win_w, win_h - 56);
-                    continue;
-                }
-                /* Tecla de acento como dead-key en GUI */
-                if (c == 0x27 || (uint8_t)c == 0xB4 || c == 0x60) {
-                    g_gui_dead_accent = 1;
-                    continue;
-                }
-                if (c == 0x22) {
-                    g_gui_dead_accent = 2;
-                    continue;
-                }
-
-                if ((uint8_t)c >= 32 && (uint8_t)c != 127) {
-                    if (g_gui_dead_accent != 0) {
-                        int dk = g_gui_dead_accent;
-                        g_gui_dead_accent = 0;
-                        if (dk == 1) {
-                            switch (c) {
-                            case 'a': agent_global_insert_str("\xC3\xA1"); break;
-                            case 'e': agent_global_insert_str("\xC3\xA9"); break;
-                            case 'i': agent_global_insert_str("\xC3\xAD"); break;
-                            case 'o': agent_global_insert_str("\xC3\xB3"); break;
-                            case 'u': agent_global_insert_str("\xC3\xBA"); break;
-                            case 'A': agent_global_insert_str("\xC3\x81"); break;
-                            case 'E': agent_global_insert_str("\xC3\x89"); break;
-                            case 'I': agent_global_insert_str("\xC3\x8D"); break;
-                            case 'O': agent_global_insert_str("\xC3\x93"); break;
-                            case 'U': agent_global_insert_str("\xC3\x9A"); break;
-                            case ' ': agent_global_insert_str("'"); break;
-                            default: {
-                                char s_tmp[3] = { (char)0x27, c, 0 };
-                                agent_global_insert_str(s_tmp);
-                                break;
-                            }
-                            }
-                        } else if (dk == 2) {
-                            switch (c) {
-                            case 'u': agent_global_insert_str("\xC3\xBC"); break;
-                            case 'U': agent_global_insert_str("\xC3\x9C"); break;
-                            case ' ': agent_global_insert_str("\""); break;
-                            default: {
-                                char s_tmp[3] = { (char)0x22, c, 0 };
-                                agent_global_insert_str(s_tmp);
-                                break;
-                            }
-                            }
-                        }
-                    } else {
-                        char one[2] = { c, 0 };
-                        agent_global_insert_str(one);
-                    }
-                    render_agent_global_rail(cur_w, cur_h);
-                    fb_present();
-                    continue;
-                }
-                continue;
+            {                                                                /* SOMA_484_HZ_PANEL; SOMA_491_LIMPIEZA: en el escritorio vacio, las letras abren el panel */
+                agent_global_focus = 0;
+                if (current_app == APP_DESKTOP) { if ((uint8_t)c >= 32 && c != 127) hzp_pide_letra(c); continue; }
             }
-
-                        if (current_app == APP_DESKTOP) continue;
             if (current_app == APP_SOMA_APP) { /*PL12_SOMA_KEY*/
                 if (c == 27) {
-                    her_close_current_app_vortex();
+                    her_aparta_activa();
                 } else {
                     gui_soma_win_push_key((int)(unsigned char)c);
                 }
@@ -1812,7 +1687,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 continue;
             }
             if (current_app == APP_AGENTS) {                     /* SOMA_338_AGENTES: Esc cierra la ventana */
-                if (!agentes_gui_key(c) && c == 27) { her_close_current_app_vortex(); continue; }
+                if (!agentes_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
                 agentes_gui_render(win_x, win_y, win_w, win_h, 1);
                 fb_present();
                 continue;
@@ -1822,90 +1697,90 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 youtube_handle_key(c); youtube_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_CAPTURE) {                    /* SOMA_179_T480S */
-                if (c == 27) { her_close_current_app_vortex(); continue; }
+                if (c == 27) { her_aparta_activa(); continue; }
                 capapp_handle_key(c); capapp_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_CAMERA) {                     /* SOMA_178_T480S */
-                if (c == 27) { her_close_current_app_vortex(); continue; }
+                if (c == 27) { her_aparta_activa(); continue; }
                 camapp_handle_key(c); camapp_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_RECORDER) {                   /* SOMA_177_T480S */
-                if (c == 27) { micrec_stop(); her_close_current_app_vortex(); continue; }
+                if (c == 27) { micrec_stop(); her_aparta_activa(); continue; }
                 recorder_handle_key(c); recorder_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_CORREO) {                     /* SOMA_295_CORREO: Esc ya se atendio arriba */
                 correo_handle_key(c); correo_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_AGENDA) {                     /* SOMA_272_AGENDA */
-                if (c == 27) { her_close_current_app_vortex(); continue; }
+                if (c == 27) { her_aparta_activa(); continue; }
                 agenda_gui_handle_key(c); agenda_gui_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_SYSMON) {                     /* PARCHE 089 */
-                if (c == 27) { her_close_current_app_vortex(); continue; }
+                if (c == 27) { her_aparta_activa(); continue; }
                 sysmon_handle_key(c); sysmon_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_DISCOS) {                     /* SOMA_331_DISCOS: Esc cierra el dialogo; sin dialogo, la ventana */
-                if (!discos_gui_key(c) && c == 27) { her_close_current_app_vortex(); continue; }
+                if (!discos_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
                 discos_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_COMPRESOR) {                  /* SOMA_460_COMPRESOR: Esc sin nada abierto cierra */
-                if (!arc_gui_key(c) && c == 27) { her_close_current_app_vortex(); continue; }
+                if (!arc_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
                 arc_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_PARTITURA) {                  /* SOMA_451_PARTITURAS: las letras escriben notas; Esc sin nada abierto cierra */
-                if (!partitura_gui_key(c) && c == 27) { her_close_current_app_vortex(); continue; }
+                if (!partitura_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
                 partitura_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_WIKI) {                       /* SOMA_438_WIKIPEDIA: Esc cierra las sugerencias o la pregunta; si no, la ventana */
-                if (!wiki_gui_key(c) && c == 27) { her_close_current_app_vortex(); continue; }
+                if (!wiki_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
                 wiki_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_RED) {                        /* SOMA_437_RED: Esc cierra el nombre o quita la seleccion; si no, la ventana */
-                if (!red_gui_key(c) && c == 27) { her_close_current_app_vortex(); continue; }
+                if (!red_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
                 red_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_MINERO) {                     /* SOMA_415_MINERO: Esc quita lo elegido; sin nada, cierra */
-                if (!minero_gui_key(c) && c == 27) { her_close_current_app_vortex(); continue; }
+                if (!minero_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
                 minero_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_CALCULADORA) {                /* SOMA_373_MATEMATICO: Esc borra la entrada; vacia, cierra */
-                if (!calc_app_key(c) && c == 27) { her_close_current_app_vortex(); continue; }
+                if (!calc_app_key(c) && c == 27) { her_aparta_activa(); continue; }
                 calc_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_MEGADRIVE) {                  /* SOMA_372_MEGADRIVE: jugando, el teclado es el mando (Esc = pausa) */
-                if (!md_app_key(c) && c == 27) { her_close_current_app_vortex(); continue; }
+                if (!md_app_key(c) && c == 27) { her_aparta_activa(); continue; }
                 md_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_VPN) {                        /* SOMA_371_VPN: Esc vuelve a la lista; en la lista, cierra */
-                if (!vpn_app_key(c) && c == 27) { her_close_current_app_vortex(); continue; }
+                if (!vpn_app_key(c) && c == 27) { her_aparta_activa(); continue; }
                 vpn_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_SSH) {                        /* SOMA_370_SSH: en la terminal todas las teclas van al equipo (Esc tambien) */
-                if (!ssh_app_key(c) && c == 27) { her_close_current_app_vortex(); continue; }
+                if (!ssh_app_key(c) && c == 27) { her_aparta_activa(); continue; }
                 ssh_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_DOCUMENTO) {                  /* SOMA_368_DOCUMENTOS: Esc cierra menus, barras y la IA; sin nada, la ventana */
-                if (!doc_gui_key(c) && c == 27) { her_close_current_app_vortex(); continue; }
+                if (!doc_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
                 doc_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_HOJA) {                       /* SOMA_359_HOJA_VENTANA: Esc cancela la edicion, cierra menus y barras; sin nada, la ventana */
-                if (!hoja_gui_key(c) && c == 27) { her_close_current_app_vortex(); continue; }
+                if (!hoja_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
                 hoja_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_CONTACTOS) {                  /* SOMA_357_CONTACTOS: Esc cierra la edicion o la barra; sin nada abierto, la ventana */
-                if (!contactos_gui_key(c) && c == 27) { her_close_current_app_vortex(); continue; }
+                if (!contactos_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
                 contactos_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_NOTICIAS) {                   /* SOMA_337_NOTICIAS: Esc cierra los ajustes; sin ajustes, la ventana */
-                if (!noticias_gui_key(c) && c == 27) { her_close_current_app_vortex(); continue; }
+                if (!noticias_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
                 noticias_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_PDF) {                        /* PARCHE 088 */
-                if (c == 27) { her_close_current_app_vortex(); continue; }
+                if (c == 27) { her_aparta_activa(); continue; }
                 pdfview_handle_key(c); pdfview_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_SETTINGS) {                   /* PARCHE 085 */
-                if (c == 27) { her_close_current_app_vortex(); continue; }
+                if (c == 27) { her_aparta_activa(); continue; }
                 if (settings_handle_key(c)) her_refresh_all(); else settings_render_window(win_x, win_y, win_w, win_h, 1);
                 fb_present(); continue;
             }
@@ -1931,12 +1806,12 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 media_handle_key(c); media_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_PAINT) {
-                if (c == 27) { her_close_current_app_vortex(); continue; }
+                if (c == 27) { her_aparta_activa(); continue; }
                 paint_handle_key(c); paint_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_LAYOUT) {
                 if (c == 27 && !layout_escape()) {
-                    her_close_current_app_vortex();
+                    her_aparta_activa();
                     continue;
                 }
                 layout_handle_key(c); layout_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;

@@ -161,6 +161,11 @@ int main(void)
     CHECK(docagent_should_handle("prepárame una presentación sobre energía solar"), "mision de presentacion");
     CHECK(!docagent_should_handle("crea una app calculadora en soma"), "una app no es un documento");
     CHECK(!docagent_should_handle("hola, que tal"), "charla no es documento");
+    /* SOMA_493_NOTICIAS_DDG: nombrar el maquetador basta; las noticias y las busquedas se investigan antes de redactar */
+    CHECK(docagent_should_handle("busca las noticias actuales sobre criptomonedas y hazme un resumen utilizando el maquetador"), "resumen con el maquetador");
+    CHECK(!docagent_should_handle("abre el codigo del maquetador"), "el codigo del maquetador no es un documento");
+    CHECK(docagent_actualidad("busca las noticias actuales sobre criptomonedas") && !docagent_actualidad("redacta un informe sobre el sistema solar"), "actualidad");
+    CHECK(docagent_busca_web("busca informacion en internet sobre el lince iberico") && !docagent_busca_web("redacta una carta formal"), "buscar en internet");
     static char out[4096]; int tx;
     uint32_t n = docagent_extract("Claro, aqui tienes:\n```html\n<!DOCTYPE html><html><body><p>Hola</p></body></html>\n```\nEspero que te guste", out, sizeof out, &tx);
     CHECK(n > 0 && strncmp(out, "<!DOCTYPE html>", 15) == 0 && strstr(out, "</html>") && !strstr(out, "```") && !tx, "extrae el HTML de la respuesta");

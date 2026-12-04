@@ -78,7 +78,7 @@ def main() -> int:
         cf.write_text(texto_cmds)
         out = open(log, "wb")
         proc = subprocess.Popen(
-            [qemu, "-machine", "pc", "-cpu", "qemu64,+smep,+smap", "-m", "512M", "-no-reboot", "-cdrom", str(iso),
+            [qemu, "-machine", "pc", "-cpu", "qemu64,+smep,+smap", "-m", "512M", "-no-reboot", "-cdrom", str(iso), "-smbios", "type=1,serial=soma-auto",
              "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0",
              "-drive", f"file={disk},format=raw,if=virtio", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
              "-fw_cfg", f"name=opt/soma/cmds,file={cf}",

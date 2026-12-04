@@ -74,6 +74,7 @@ int ar_wants_save(const char *m, char *path, uint32_t cap)
     for (const char *p = m; *p; ) {
         while (*p == ' ' || *p == '\'' || *p == '"' || *p == '(' || *p == ',') p++;
         const char *a = p; while (*p && *p != ' ' && *p != '\'' && *p != '"' && *p != ',' && *p != ')') p++;
+        if (p == a) { if (*p) p++; continue; }               /* SOMA_496_COLA: un ")" suelto dejaba este bucle girando para siempre */
         uint32_t n = (uint32_t)(p - a);
         while (n && (a[n - 1] == '.' || a[n - 1] == ':' || a[n - 1] == ';')) n--;
         int slash = 0; for (uint32_t i = 0; i < n; i++) if (a[i] == '/') slash = 1;
@@ -159,6 +160,8 @@ int ar_noticias(const char *m)
                                       "guarda", "guardar", "categoria", "categorias", "ajustes", "canal rss", "fuente rss", "programa", "codigo", 0 };
     if (ar_any(m, no)) return 0;
     static const char *const marca[] = { "noticias relacionadas con", "noticias acerca de", "noticias recientes sobre", "noticias recientes de",
+        "noticias actuales sobre", "noticias actuales de", "noticias actuales del", "noticias mas recientes sobre", "noticias mas recientes de",   /* SOMA_493 */
+        "noticias de hoy sobre", "noticias importantes sobre", "noticias importantes de", "noticias de actualidad sobre", "noticias nuevas sobre",
         "noticias sobre", "noticias de", "noticias del", "noticia sobre", "noticias que hay sobre", "noticias que hay de", "noticias hay de",
         "noticias hay sobre", "ultima hora sobre",
         "ultima hora de", "titulares sobre", "titulares de", "novedades sobre", "news about", "news on", 0 };
@@ -361,5 +364,37 @@ int ar_wiki(const char *m)
     static const char *const preg[] = { "en la wikipedia", "segun la wikipedia", "de la wikipedia", "wikipedia offline", "wikipedia sin conexion",
         "wikipedia local", "con la wikipedia", "mira en la wikipedia", "consulta la wikipedia", 0 };
     if (ar_any(m, preg)) return AR_WI_PREGUNTA;
+    return 0;
+}
+
+/* SOMA_497_PANTALLA: ver agent_ruta.h */
+int ar_pantalla(const char *m)
+{
+    if (!m || !*m) return 0;
+    static const char *const no[] = { "captura de pantalla", "haz una captura", "hazme una captura", "graba la pantalla", "grabar la pantalla", "brillo",
+        "resolucion", "apaga la pantalla", "bloquea la pantalla", "pantalla completa", "fondo de pantalla", "salvapantallas", "pantalla de bloqueo",
+        "segunda pantalla", "otra pantalla", "pantalla externa", "dibuja", "dibujame", "pinta", "escribe", "redacta", "busca en internet", 0 };
+    if (ar_any(m, no)) return 0;
+    static const char *const directo[] = { "que hay en mi pantalla", "que hay en la pantalla", "que hay en pantalla", "que sale en pantalla",
+        "que sale en la pantalla", "que sale en mi pantalla", "que estoy viendo", "que ves en mi pantalla", "que ves en la pantalla", "mira mi pantalla",
+        "mira la pantalla", "mira lo que", "analiza mi pantalla", "analiza la pantalla", "analiza lo que", "describe mi pantalla",
+        "describe la pantalla", "describe lo que", "explicame lo que veo", "explicame lo que estoy viendo", "explica lo que veo",
+        "explica lo que estoy viendo", "lee lo que pone", "leeme lo que pone", "que pone aqui", "que dice aqui", "que significa esto",
+        "que es esto", "que es eso que", 0 };
+    static const char *const como[] = { "como hago esto", "como se hace esto", "como hago eso", "como lo hago aqui", "como hago aqui",
+        "que hago aqui", "que hago ahora aqui", "que tengo que hacer aqui", "que tengo que pulsar", "que pulso", "donde pulso", "donde le doy",
+        "donde esta el boton", "en que boton", "que boton", "como sigo aqui", "como continuo aqui", "ayudame con esto", "ayudame con esta ventana",
+        "ayudame con esta aplicacion", "ayudame con este programa", "no se como hacer esto", "no se que hacer aqui", "no se usar esto",
+        "como se usa esta", "como se usa este", "como uso esta", "como uso este", "como funciona esta", "como funciona este", 0 };
+    static const char *const cosa[] = { "en pantalla", "en la pantalla", "en mi pantalla", "esta ventana", "esta aplicacion", "este programa",
+        "este error", "este mensaje", "este aviso", "esta alerta", "este cuadro", "este grafico", "esta grafica", "esta imagen", "esta foto",
+        "esta tabla", "esta pagina", "esta web", "este formulario", "este documento", "esta hoja", "este codigo", "lo que estoy viendo",
+        "lo que veo", "lo que tengo delante", "lo que tengo abierto", 0 };
+    static const char *const ver[] = { "mira", "mirame", "analiza", "analizame", "explica", "explicame", "describe", "describeme", "lee", "leeme",
+        "resume", "resumeme", "revisa", "revisame", "traduce", "traduceme", "corrige", "comenta", "que es", "que significa", "que pone",
+        "que dice", "que ves", "que hay", "que opinas de", "que te parece", "ves", "entiendes", "por que sale", "por que aparece", 0 };
+    if (ar_any(m, como)) return 2;
+    if (ar_any(m, directo)) return 1;
+    if (ar_any(m, cosa) && ar_any(m, ver)) return 1;
     return 0;
 }

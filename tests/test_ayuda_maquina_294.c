@@ -1,8 +1,8 @@
 /* SOMA_294_AYUDA: prueba del anfitrion con el codigo de verdad del escritorio (src/ui/gui_ayuda.c) sobre un framebuffer en
- * memoria (tests/layhost/fbhost.c) y la fuente de verdad (src/apps/web_font.c): la bienvenida al encender, las tarjetas se
- * dibujan solo dentro de su sitio y dejan el recorte como estaba, Esc y el clic solo se toman con una tarjeta a la vista,
- * la casilla se guarda y se respeta al siguiente encendido, el dictado no cuenta como "escribir mucho" y sin la fuente con
- * acentos se escribe en ASCII. Con AYUDA_PPM=prefijo guarda las imagenes (para mirarlas). */
+ * memoria (tests/layhost/fbhost.c) y la fuente de verdad (src/apps/web_font.c). SOMA_490_HZ_SIN_CONSEJOS: al encender no sale
+ * ni bienvenida ni consejos (ni se lee ni se escribe /etc/ayuda.conf); la ayuda completa (F1 / «Mas: la ayuda de SOMA») se dibuja
+ * solo dentro de su sitio y deja el recorte como estaba, Esc y el clic solo se toman con ella a la vista, ya no tiene la casilla
+ * de los consejos y sin la fuente con acentos se escribe en ASCII. Con AYUDA_PPM=prefijo guarda las imagenes (para mirarlas). */
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -68,6 +68,7 @@ static int her_voz_shown_kind;
 volatile int gui_bloqueo_activo;            /* SOMA_394_BLOQUEO: el escritorio no esta bloqueado en esta prueba */
 volatile int gui_pp_activo;                 /* SOMA_406_ASISTENTE: ni el asistente abierto */
 #define SOMA_SYSTEM_BAR_H 44u
+static int hz_barra_arriba = 1;            /* SOMA_489_HZ_UNICO: la barra de Horizonte (horizonte_geom.h) */
 #include "../src/ui/gui_ayuda.c"
 
 /* ---- utilidades ---- */
@@ -104,96 +105,69 @@ int main(void)
     chk(wf_init(), "hay fuente");
     pantalla(1366, 768);
 
-    /* 1. encendido: primero el escritorio, luego la bienvenida */
+    /* 1. encendido: SOMA_490_HZ_SIN_CONSEJOS: ni bienvenida ni consejos, nunca */
+    vfs_hay = 1; strcpy(vfs_conf, "inicio=1\n");                    /* aunque un sistema antiguo los tuviera activados */
     encendido();
-    chk(her_ayuda_tick() == 0 && !aviso_txt[0], "nada en el primer segundo y medio");
-    t_now = 1000 + AY_ESPERA_MS;
-    chk(her_ayuda_tick() == 2, "a los 1,5 s: repintar (aparece el consejo)");
-    chk(strstr(aviso_txt, "Hola") && strstr(aviso_txt, "Windows") && strstr(aviso_txt, "Alt") && strstr(aviso_txt, "F1"), "el orbe escribe la bienvenida");
-    chk(!strcmp(aviso_txt, voz_txt), "y la lee (si Ajustes > Voz lo tiene activado)");
-    chk(her_ayuda_tick() == 0, "la bienvenida una sola vez");
-    t_now += 100; chk(her_ayuda_tick() == 1, "despues solo se vuelca (la barra de tiempo), sin repintar lo de debajo");
+    for (int k = 0; k < 40; k++) { t_now += 500; chk(her_ayuda_tick() == 0, "nada que repintar al encender"); }
+    chk(!aviso_txt[0] && !voz_txt[0] && her_ay.modo == AY_NADA, "sin bienvenida escrita ni leida y sin consejos");
+    for (int i = 0; i < g_fbw * g_fbh; i++) g_fb[i] = FONDO;
+    her_ayuda_draw(); chk(!her_ay_dibujada && fuera_intacto((struct ay_rect){ 0, 0, 0, 0 }), "no se dibuja nada");
+    chk(vfs_escrituras == 0, "no se escribe /etc/ayuda.conf");
 
-    /* 2. el consejo se dibuja solo en su sitio, con texto, barra y sin tocar el recorte */
-    t_now += AY_CONSEJO_MS / 2 - 100;
+    /* 2. sin tarjeta, las teclas y los clics son de quien estaban */
+    chk(her_ayuda_tecla('a') == 0 && her_ayuda_tecla('\r') == 0 && her_ayuda_tecla(27) == 0, "las teclas (y Esc) siguen su camino");
+    chk(her_ayuda_clic(683, 700) == 0 && her_ayuda_clic(683, 384) == 0, "los clics tambien");
+
+    /* 3. F1 / «Mas: la ayuda de SOMA»: la ayuda completa */
+    her_ayuda_f1(); chk(her_ayuda_tick() == 2 && her_ay.modo == AY_TARJETA, "la abre (y se repinta lo de debajo)");
     fb_set_clip(100, 100, 300, 200);
     her_ayuda_draw();
     { int32_t a, b, c, d; fb_get_clip(&a, &b, &c, &d); chk(a == 100 && b == 100 && c == 400 && d == 300, "deja el recorte como estaba"); }
-    struct ay_rect r = ay_rect_recorrido(1366, 768, 44);
-    chk(her_ay_dibujada && fuera_intacto(r), "el consejo no pinta fuera de su tarjeta");
-    chk((g_fb[(r.y + 50) * g_fbw + r.x + r.w - 30] & 0xFFFFFFu) == 0x000B1220u, "fondo opaco (se puede volver a dibujar encima sin mezclarse)");
-    chk(claros(r, 42, 70) > 300 && claros(r, 12, 36) > 100, "se lee el consejo y su tecla");
-    { int y = r.y + r.h - 7, lleno = 0; for (int x = r.x + 20; x < r.x + r.w - 20; x++) if ((g_fb[y * g_fbw + x] & 0xFFFFFFu) == 0x0038BDF8u) lleno++;
-      chk(lleno > (r.w - 40) * 45 / 100 && lleno < (r.w - 40) * 55 / 100, "la barra de tiempo, a la mitad"); }
-    ppm("_consejo");
-
-    /* 3. Esc y el clic: solo con la tarjeta a la vista */
-    chk(her_ayuda_tecla('a') == 0 && her_ayuda_tecla('\r') == 0, "las teclas siguen su camino");
-    chk(her_ayuda_clic(r.x - 5, r.y + 5) == 0, "un clic fuera de la tarjeta sigue su camino");
-    { struct ay_rect x = ay_rect_x(r); chk(her_ayuda_clic(x.x + 4, x.y + 4) == 1 && her_ay.modo == AY_NADA, "la X la cierra (y el clic no atraviesa)"); }
-    chk(her_ayuda_tick() == 2, "repintar lo que tapaba");
-    for (int i = 0; i < g_fbw * g_fbh; i++) g_fb[i] = FONDO;
-    her_ayuda_draw(); chk(!her_ay_dibujada && fuera_intacto((struct ay_rect){ 0, 0, 0, 0 }), "cerrada: no se dibuja nada");
-    chk(her_ayuda_tecla(27) == 0, "Esc sin tarjeta: para quien estaba (detener la lectura, cerrar la app...)");
-    chk(her_ayuda_clic(r.x + 30, r.y + 30) == 0, "clic donde estuvo la tarjeta: para lo de debajo");
-
-    /* 4. F1: la ayuda completa, la casilla y el siguiente encendido */
-    her_ayuda_f1(); chk(her_ayuda_tick() == 2 && her_ay.modo == AY_TARJETA, "F1 la abre");
-    her_ayuda_draw();
     struct ay_rect t = ay_rect_tarjeta(1366, 768, 44);
     chk(her_ay_dibujada && fuera_intacto(t), "la ayuda completa no pinta fuera de su tarjeta");
+    chk((g_fb[(t.y + t.h / 2) * g_fbw + t.x + 6] & 0xFFFFFFu) == 0x000B1220u, "fondo opaco (se puede volver a dibujar encima sin mezclarse)");
     { int filas = 1; for (int i = 0; i < AY_NFILAS; i++) if (claros(t, AY_TAR_CAB + i * AY_FILA_H + 4, AY_TAR_CAB + i * AY_FILA_H + 26) < 150) filas = 0; chk(filas, "las 8 filas tienen texto"); }
+    { struct ay_rect in = ay_rect_pie(t); in.w = 320; int casilla = 0;
+      for (int y = in.y + 6; y < in.y + 24; y++) for (int x = in.x + 2; x < in.x + 20; x++) if ((g_fb[y * g_fbw + x] & 0xFFFFFFu) != 0x000B1220u) casilla = 1;
+      chk(!casilla && claros(in, 0, in.h) == 0, "sin la casilla «Mostrar estos consejos al iniciar»");
+      chk(her_ayuda_clic(in.x + 8, in.y + 12) == 1 && her_ay.modo == AY_TARJETA && vfs_escrituras == 0, "un clic donde estaba la casilla no cambia nada"); }
     ppm("_f1");
+    chk(her_ayuda_tick() == 0, "abierta y quieta: nada que hacer");
     chk(her_ayuda_tecla('h') == 0 && her_ay.modo == AY_TARJETA, "con la ayuda abierta se puede seguir escribiendo");
-    { struct ay_rect in = ay_rect_inicio(t);
-      chk(her_ayuda_clic(in.x + 8, in.y + 12) == 1 && her_ay.inicio == 0 && vfs_escrituras == 1 && !strcmp(vfs_conf, "inicio=0\n"), "quitar la casilla la guarda");
-      chk(her_ayuda_tick() == 1, "la casilla: basta volcar"); her_ayuda_draw(); ppm("_f1_sin_casilla"); }
     chk(her_ayuda_clic(t.x + t.w / 2, t.y + 100) == 1 && her_ay.modo == AY_TARJETA, "un clic dentro de la ayuda no la cierra ni atraviesa");
+    chk(her_ayuda_clic(t.x - 5, t.y + 5) == 0, "un clic fuera sigue su camino");
     chk(her_ayuda_tecla(27) == 1 && her_ay.modo == AY_NADA, "Esc la cierra");
-    encendido(); t_now = 60000; aviso_txt[0] = 0;
-    chk(her_ayuda_tick() == 0 && !aviso_txt[0] && her_ay.modo == AY_NADA, "siguiente encendido: sin consejos ni bienvenida");
-    her_ayuda_f1(); chk(her_ay.modo == AY_TARJETA, "pero F1 sigue funcionando");
-    { struct ay_rect in = ay_rect_inicio(t); her_ayuda_tick(); her_ayuda_draw(); her_ayuda_clic(in.x + 8, in.y + 12); chk(!strcmp(vfs_conf, "inicio=1\n"), "y se puede volver a activar"); }
-    her_ayuda_tecla(27); her_ayuda_tick();
+    chk(her_ayuda_tick() == 2, "repintar lo que tapaba");
+    her_ayuda_f1(); her_ayuda_tick(); her_ayuda_draw();
+    { struct ay_rect x = ay_rect_x(t); chk(her_ayuda_clic(x.x + 4, x.y + 4) == 1 && her_ay.modo == AY_NADA, "la X la cierra (y el clic no atraviesa)"); }
+    her_ayuda_tick();
+    current_app = APP_NOTAS; agent_global_focus = 0; her_ayuda_f1(); her_ayuda_tick();
+    chk(her_ayuda_tecla(27) == 1 && her_ay.modo == AY_NADA, "con una aplicacion delante, Esc tambien la cierra");
+    current_app = APP_DESKTOP; agent_global_focus = 1; her_ayuda_tick();
 
-    /* 5. hacer lo que dice el consejo; el dictado no cuenta como escribir */
-    encendido(); t_now = 1000 + AY_ESPERA_MS; her_ayuda_tick();
-    her_ay_ev(AYEV_SUPER); chk(her_ay.t_bien && her_ayuda_tick() == 1, "la tecla Windows: 'Eso es' (sin repintar lo de debajo)");
-    her_ayuda_draw(); ppm("_eso_es");
-    t_now += AY_BIEN_MS; her_ayuda_tick(); chk(her_ay.i == 1, "y pasa al siguiente");
-    her_voz_shown_kind = 1; chk(her_ayuda_tick() == 2 || 1, "dictando"); her_ayuda_draw(); chk(!her_ay_dibujada, "mientras se dicta, la pastilla va en ese sitio: el consejo no se dibuja");
-    chk(her_ay.t_bien, "mantener Alt y hablar: aprendido");
-    her_voz_shown_kind = 2; her_ayuda_tick(); her_voz_shown_kind = 0; her_ayuda_tick();
-    for (int i = 0; i < 60; i++) her_ayuda_tecla('x');
-    chk(her_ay.modo == AY_RECORRIDO, "el texto del dictado entra por el teclado: no aparta los consejos");
-    t_now += 3001; for (int i = 0; i < 40; i++) her_ayuda_tecla('x');
-    chk(her_ay.modo == AY_NADA && her_ayuda_tick() == 2, "40 teclas escritas a mano: los consejos se apartan");
-
-    /* 6. Intro cuenta para el orbe, no para otra aplicacion */
-    encendido(); t_now = 1000 + AY_ESPERA_MS; her_ayuda_tick();
-    current_app = APP_NOTAS; agent_global_focus = 0; her_ayuda_tecla('\r'); chk(!(her_ay.hechos & 4u), "Intro en Notas no es preguntar al orbe");
-    current_app = APP_DESKTOP; agent_global_focus = 1; her_ayuda_tecla('\r'); chk(her_ay.hechos & 4u, "Intro en el orbe si");
-
-    /* 7. sin microfono y sin la fuente con acentos */
-    con_micro = 0; encendido(); t_now = 1000 + AY_ESPERA_MS; her_ayuda_tick();
-    chk(!strstr(aviso_txt, "Alt") && strstr(ay_consejo(&her_ay, 1)->texto, "micr"), "sin microfono no promete la voz");
-    her_ay_wf = 0; ascii_mal = 0; ascii_llamadas = 0; her_ayuda_draw();
-    her_ayuda_f1(); her_ayuda_tick(); her_ay_wf = 0; her_ayuda_draw();
+    /* 4. sin la fuente con acentos */
+    for (int i = 0; i < g_fbw * g_fbh; i++) g_fb[i] = FONDO;
+    her_ayuda_f1(); her_ayuda_tick(); her_ay_wf = 0; ascii_mal = 0; ascii_llamadas = 0; her_ayuda_draw();
     chk(ascii_llamadas > 10 && !ascii_mal, "sin la fuente: todo en ASCII (sin bytes de acentos)");
     ppm("_ascii");
+    her_ayuda_tecla(27); her_ayuda_tick();
 
-    /* 8. pantallas pequenas y grandes */
+    /* 5. pantallas pequenas y grandes */
     static const int P[][2] = { {640, 400}, {800, 600}, {1920, 1080}, {3840, 2160} };
     int bien = 1;
     for (int k = 0; k < 4; k++) {
-        pantalla(P[k][0], P[k][1]); encendido(); con_micro = 1; t_now = 1000 + AY_ESPERA_MS; her_ayuda_tick(); her_ay_wf = -1;
-        her_ayuda_draw(); if (!her_ay_dibujada || !fuera_intacto(ay_rect_recorrido((uint32_t)P[k][0], (uint32_t)P[k][1], 44))) bien = 0;
-        for (int i = 0; i < g_fbw * g_fbh; i++) g_fb[i] = FONDO;
+        pantalla(P[k][0], P[k][1]); encendido(); her_ay_wf = -1;
+        her_ayuda_draw(); if (her_ay_dibujada) bien = 0;
         her_ayuda_f1(); her_ayuda_tick(); her_ayuda_draw(); if (!her_ay_dibujada || !fuera_intacto(ay_rect_tarjeta((uint32_t)P[k][0], (uint32_t)P[k][1], 44))) bien = 0;
         if (k == 0) ppm("_640");
+        her_ayuda_tecla(27); her_ayuda_tick();
     }
-    chk(bien, "de 640x400 a 3840x2160: las dos tarjetas caben y no pintan fuera");
+    chk(bien, "de 640x400 a 3840x2160: la ayuda cabe y no pinta fuera");
 
+    {   /* SOMA_481_HZ_CORRIGE; SOMA_489_HZ_UNICO; SOMA_491_LIMPIEZA: las filas (ayuda.h) hablan del panel de SOMA */
+        chk(strstr(ay_filas[0].texto, "panel de SOMA") != 0, "la tecla Windows abre el panel de SOMA");
+        chk(strstr(ay_filas[4].texto, "\342\226\241") == 0 && strcmp(ay_filas[4].tecla, "Botones") == 0, "sin el cuadrado que la fuente no tiene");
+    }
     printf("== test_ayuda_maquina_294: %d/%d\n", ok_n, total);
     free(g_fb);
     return ok_n == total ? 0 : 1;

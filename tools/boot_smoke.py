@@ -31,7 +31,7 @@ def qemu_cmd(arch: str, root: Path, disk: Path, serial: Path):
         qemu = shutil.which("qemu-system-x86_64")
         cmd = [qemu, "-machine", "pc", "-m", "256M", "-no-reboot",
                "-fw_cfg", "name=opt/soma/sin_asistente,string=1",   # SOMA_400_PRIMEROS_PASOS: sin el asistente del primer arranque
-               "-cdrom", str(image),
+               "-cdrom", str(image), "-smbios", "type=1,serial=soma-auto",
                "-netdev", "user,id=net0", "-device", "virtio-net-pci,netdev=net0",
                "-drive", f"file={disk},format=raw,if=virtio",
                "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",

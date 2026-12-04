@@ -201,9 +201,42 @@ void noticias_gui_init(void)
  * Lo primero es el texto: solo se piden cuando los titulares estan cargados y no se esta haciendo el resumen. Se descargan por netsvc y
  * se decodifican en imgdec (ring 3), en un hilo aparte, de una en una. */
 #define MINI_N 24
-#define MINI_W 96
-#define MINI_H 72
-struct mini { char url[NT_URL]; struct wimg im; volatile int estado; };     /* 0 libre, 1 pedida, 2 lista, 3 fallo */
+#define MINI_W 112                                                          /* SOMA_506_NOTICIAS: 4:3, siempre exactamente de este tamano */
+#define MINI_H 84
+#define HERO_W 720                                                          /* SOMA_506_NOTICIAS: la foto grande de la primera noticia (16:7) */
+#define HERO_H 315
+struct mini { char url[NT_URL]; struct wimg im; volatile int estado; int tam; };   /* 0 libre, 1 pedida, 2 lista, 3 fallo; tam 0 miniatura, 1 grande */
+/* SOMA_506_NOTICIAS: la foto, recortada por el centro para llenar exactamente w x h (como object-fit: cover) y reducida promediando
+ * (sin dientes de sierra). Antes la imagen se pedia «hasta» un tamano pero solo los JPEG se reducian, y a saltos de x2: una foto PNG o
+ * WebP de 1200 px se pintaba entera, tapando la lista y el texto. */
+static int foto_encuadra(struct wimg *im, int w, int h)
+{
+    int sw = im->w, sh = im->h;
+    if (!im->px || sw <= 0 || sh <= 0 || w <= 0 || h <= 0) return -1;
+    uint32_t *o = (uint32_t *)kmalloc((size_t)w * (size_t)h * 4u);
+    if (!o) return -1;
+    int64_t cw = sw, ch = (int64_t)sw * h / w;                            /* la zona de la foto que se usa, con la proporcion de destino */
+    if (ch > sh) { ch = sh; cw = (int64_t)sh * w / h; }
+    if (cw < 1) cw = 1;
+    if (ch < 1) ch = 1;
+    int64_t x0 = (sw - cw) / 2, y0 = (sh - ch) / 3;                       /* un poco por encima del centro: suelen ir caras arriba */
+    for (int y = 0; y < h; y++) {
+        int ya = (int)(y0 + ch * y / h), yb = (int)(y0 + ch * (y + 1) / h); if (yb <= ya) yb = ya + 1; if (yb > sh) yb = sh;
+        for (int x = 0; x < w; x++) {
+            int xa = (int)(x0 + cw * x / w), xb = (int)(x0 + cw * (x + 1) / w); if (xb <= xa) xb = xa + 1; if (xb > sw) xb = sw;
+            uint32_t r = 0, g = 0, b = 0, n = 0;
+            int pasoy = (yb - ya) > 4 ? (yb - ya) / 4 : 1, pasox = (xb - xa) > 4 ? (xb - xa) / 4 : 1;   /* como mucho 4x4 muestras */
+            for (int yy = ya; yy < yb; yy += pasoy) { const uint32_t *f = im->px + (size_t)yy * (size_t)sw;
+                for (int xx = xa; xx < xb; xx += pasox) { uint32_t c = f[xx]; r += (c >> 16) & 0xFF; g += (c >> 8) & 0xFF; b += c & 0xFF; n++; } }
+            if (!n) n = 1;
+            o[(size_t)y * (size_t)w + (size_t)x] = ((r / n) << 16) | ((g / n) << 8) | (b / n);
+        }
+    }
+    wi_free(im);
+    memset(im, 0, sizeof *im);
+    im->px = o; im->w = w; im->h = h;
+    return 0;
+}
 static struct mini g_mini[MINI_N]; static volatile int g_mini_hilo; static volatile uint32_t g_mini_ver;
 static void mini_hilo(void *a)
 {
@@ -216,8 +249,11 @@ static void mini_hilo(void *a)
             static struct wn_resp rs; struct wn_req rq; memset(&rq, 0, sizeof rq); memset(&rs, 0, sizeof rs);
             rq.url = g_mini[i].url; rq.accept = "image/*"; rq.timeout_ms = 8000; rq.max_body = 4u << 20; rq.direct = 1; rq.want_binary = 1;
             struct wimg im; memset(&im, 0, sizeof im); int ok = 0;
-            if (wn_fetch_isolated(&rq, &rs) == 0 && rs.status == 200 && rs.body && rs.len) ok = wi_decode_fit((const uint8_t *)rs.body, rs.len, &im, MINI_W, MINI_H) == 0 && im.px && im.w > 0 && im.h > 0;
+            int tw_ = g_mini[i].tam ? HERO_W : MINI_W, th_ = g_mini[i].tam ? HERO_H : MINI_H;
+            if (wn_fetch_isolated(&rq, &rs) == 0 && rs.status == 200 && rs.body && rs.len) ok = wi_decode_fit((const uint8_t *)rs.body, rs.len, &im, tw_, th_) == 0 && im.px && im.w > 0 && im.h > 0;
             wn_free_isolated(&rs);
+            if (ok && (im.w < 24 || im.h < 24)) ok = 0;            /* SOMA_506_NOTICIAS: un pixel de seguimiento o un icono no es una foto */
+            if (ok && foto_encuadra(&im, tw_, th_) != 0) ok = 0;   /* SOMA_506_NOTICIAS: siempre del tamano de su hueco */
             if (ok) { g_mini[i].im = im; g_mini[i].estado = 2; } else { if (im.px) wi_free(&im); g_mini[i].estado = 3; }
             g_mini_ver++;
         }
@@ -226,28 +262,30 @@ static void mini_hilo(void *a)
     g_mini_hilo = 0;
 }
 static int s_cmp_(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return (unsigned char)*a - (unsigned char)*b; }
-static const struct mini *mini_de(const char *url)
+static const struct mini *mini_de_t(const char *url, int tam)
 {
     if (!url || !url[0]) return 0;
-    for (int i = 0; i < MINI_N; i++) if (g_mini[i].estado && !s_cmp_(g_mini[i].url, url)) return &g_mini[i];
+    for (int i = 0; i < MINI_N; i++) if (g_mini[i].estado && g_mini[i].tam == tam && !s_cmp_(g_mini[i].url, url)) return &g_mini[i];
     return 0;
 }
-static void mini_pide(const char *url)
+static const struct mini *mini_de(const char *url) { return mini_de_t(url, 0); }
+static void mini_pide_t(const char *url, int tam)
 {
-    if (!url || !url[0] || mini_de(url)) return;
+    if (!url || !url[0] || mini_de_t(url, tam)) return;
     int k = -1;
     for (int i = 0; i < MINI_N && k < 0; i++) if (!g_mini[i].estado) k = i;
     if (k < 0) for (int i = 0; i < MINI_N && k < 0; i++) if (g_mini[i].estado == 2 || g_mini[i].estado == 3) k = i;   /* se recicla la mas vieja */
     if (k < 0) return;
     if (g_mini[k].estado == 2 && g_mini[k].im.px) wi_free(&g_mini[k].im);
-    s_cpy(g_mini[k].url, url, sizeof g_mini[k].url); memset(&g_mini[k].im, 0, sizeof g_mini[k].im); g_mini[k].estado = 1;
+    s_cpy(g_mini[k].url, url, sizeof g_mini[k].url); memset(&g_mini[k].im, 0, sizeof g_mini[k].im); g_mini[k].tam = tam; g_mini[k].estado = 1;
     if (!__atomic_exchange_n(&g_mini_hilo, 1, __ATOMIC_ACQ_REL) && !thread_create("noticias-img", mini_hilo, 0)) g_mini_hilo = 0;
 }
+static void mini_pide(const char *url) { mini_pide_t(url, 0); }
 static void minis_categoria(void)
 {
     struct nt_vista v; noticias_vista(g_cat, &v);
     if (v.estado != NTE_BIEN || v.res_estado == NTE_CARGANDO) return;            /* primero el texto y el resumen */
-    for (int i = 0, pedidas = 0; i < v.n && pedidas < 12; i++) { struct nt_item x; if (!noticias_item(g_cat, i, &x)) break; if (x.img[0]) { mini_pide(x.img); pedidas++; } }
+    for (int i = 0, pedidas = 0; i < v.n && pedidas < 12; i++) { struct nt_item x; if (!noticias_item(g_cat, i, &x)) break; if (x.img[0]) { if (i == 0 && g_cat != NTC_BUSCA && v.n >= 2) mini_pide_t(x.img, 1); else mini_pide(x.img); pedidas++; } }   /* SOMA_506: la primera, en grande */
 }
 uint32_t noticias_gui_version(void) { return g_ver + noticias_version() * 7u + g_mini_ver * 13u; }
 int noticias_gui_tick(void)
@@ -280,7 +318,7 @@ static void lay(struct lay *L, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
     L->x = (int)x; L->y = (int)y; L->w = (int)w; L->h = (int)h;
     L->tab_y = L->y + 62; L->body_y = L->tab_y + 46; L->body_h = L->y + L->h - 40 - L->body_y;
     L->ancho = L->w >= 980;
-    L->item_h = 84;
+    L->item_h = 100;                                                 /* SOMA_506_NOTICIAS: algo mas de aire (miniatura 112 x 84) */
     if (L->ancho) { L->lx = L->x + 16; L->lw = (L->w - 44) * 54 / 100; L->rx = L->lx + L->lw + 12; L->rw = L->x + L->w - 16 - L->rx; }
     else { L->lx = L->x + 16; L->lw = L->w - 32; L->rx = L->lx; L->rw = L->lw; }
     L->bt_aj = L->x + L->w - 16 - 100; L->bt_act = L->bt_aj - 10 - 110;
@@ -302,6 +340,71 @@ static int tab_x(const struct lay *L, int i, int *w)        /* pestana de la cat
     *w = 0; return -1;
 }
 
+/* ---------------------------------------------------------------- SOMA_506_NOTICIAS: la primera noticia en grande y donde cae cada una */
+static int hero_foto_alto(const struct lay *L)                 /* la foto grande: 16:7, sin pasar de 260 px ni de un tercio de la lista */
+{
+    int fh = (L->lw - 24) * HERO_H / HERO_W;
+    if (fh > 260) fh = 260;
+    if (fh > L->body_h / 3) fh = L->body_h / 3;
+    return fh;
+}
+static int hero_alto(const struct lay *L)                       /* alto de la tarjeta grande (0 si no la hay) */
+{
+    if (g_cat == NTC_BUSCA) return 0;
+    struct nt_vista v; noticias_vista(g_cat, &v);
+    if (v.n < 2) return 0;
+    struct nt_item x; if (!noticias_item(g_cat, 0, &x) || !x.img[0]) return 0;
+    const struct mini *mi = mini_de_t(x.img, 1); if (mi && mi->estado == 3) return 0;   /* sin foto: como las demas */
+    if (L->body_h < 340 || L->lw < 360) return 0;                 /* en una ventana pequena, la lista de siempre */
+    int ini[2], fin[2], fw = L->lw - 24;
+    int nt = parte(x.tit, 17, 1, fw - 8, 2, ini, fin), nd = x.desc[0] ? parte(x.desc, 12, 0, fw - 8, 2, ini, fin) : 0;
+    if (nt < 1) nt = 1;
+    return 6 + hero_foto_alto(L) + 12 + nt * 24 + 24 + nd * 17 + 14;
+}
+static int item_y(const struct lay *L, int i, int hero) { return i == 0 ? 0 : (hero ? hero + (i - 1) * L->item_h : i * L->item_h); }
+static int item_en(const struct lay *L, int yrel, int hero)     /* que noticia hay a yrel del principio de la lista */
+{
+    if (yrel < 0) return -1;
+    if (!hero) return yrel / L->item_h;
+    if (yrel < hero) return 0;
+    return 1 + (yrel - hero) / L->item_h;
+}
+/* las esquinas redondeadas de una foto: lo de fuera del arco, del color de debajo */
+static void esquinas(int x, int y, int w, int h, int r, uint32_t fondo)
+{
+    for (int j = 0; j < r; j++) {
+        int dy = r - j, q = 0; while ((q + 1) * (q + 1) + dy * dy <= r * r) q++;   /* ancho del arco a esta altura */
+        int fuera = r - q; if (fuera <= 0) continue;
+        fb_fill_rect((uint32_t)x, (uint32_t)(y + j), (uint32_t)fuera, 1, fondo); fb_fill_rect((uint32_t)(x + w - fuera), (uint32_t)(y + j), (uint32_t)fuera, 1, fondo);
+        fb_fill_rect((uint32_t)x, (uint32_t)(y + h - 1 - j), (uint32_t)fuera, 1, fondo); fb_fill_rect((uint32_t)(x + w - fuera), (uint32_t)(y + h - 1 - j), (uint32_t)fuera, 1, fondo);
+    }
+}
+/* la foto (ya del tamano justo) o, mientras llega, un hueco con un icono de imagen */
+static void foto(const struct mini *mi, int x, int y, int w, int h, int r, uint32_t fondo, int esperando)
+{
+    if (mi && mi->estado == 2 && mi->im.px) {
+        int sw = mi->im.w, sh = mi->im.h;
+        if (sw == w && sh == h) fb_blit(x, y, mi->im.px, w, h, w);
+        else {                                                    /* otra proporcion: se recorta por el centro, sin deformar */
+            int cw = sw, ch = (int)((int64_t)sw * h / w);
+            if (ch > sh) { ch = sh; cw = (int)((int64_t)sh * w / h); }
+            if (cw < 1) cw = 1;
+            if (ch < 1) ch = 1;
+            const uint32_t *o = mi->im.px + (size_t)((sh - ch) / 2) * (size_t)sw + (size_t)((sw - cw) / 2);
+            fb_blit_scale(x, y, w, h, o, cw, ch, sw);
+        }
+        esquinas(x, y, w, h, r, fondo);
+        return;
+    }
+    if (!esperando) return;
+    fb_fill_rrect_aa(x, y, w, h, r, 0xFF1A2333u);
+    int cx = x + w / 2, cy = y + h / 2, s = h / 4 < 10 ? 10 : h / 4;   /* un marco con una montana y un sol */
+    fb_stroke_rrect_aa(cx - s, cy - s * 3 / 4, 2 * s, s * 3 / 2, 3, 0xFF334155u);
+    fb_line_aa((cx - s + 3) * 16, (cy + s / 2) * 16, (cx - s / 4) * 16, (cy - s / 6) * 16, 32, 0xFF334155u);
+    fb_line_aa((cx - s / 4) * 16, (cy - s / 6) * 16, (cx + s - 3) * 16, (cy + s / 2) * 16, 32, 0xFF334155u);
+    fb_fill_circle(cx + s / 2, cy - s / 3, s / 6 < 2 ? 2 : s / 6, 0x00334155u);
+}
+
 /* ---------------------------------------------------------------- pintar */
 static void pinta_lista(const struct lay *L)
 {
@@ -318,7 +421,7 @@ static void pinta_lista(const struct lay *L)
     if (g_cat == NTC_BUSCA && v.estado == NTE_NADA && !v.n) {
         tx(L->lx + 20, y0 + 20, 24, "Pide las noticias que quieras", 14, C_TXT, 1);
         lineas(L->lx + 20, y0 + 52, 20, "Escribe arriba lo que quieres saber y pulsa Intro: \302\253las \303\272ltimas noticias sobre Apple\302\273, \302\253qu\303\251 se sabe hoy de la DANA\302\273, \302\253noticias de inteligencia artificial de este mes\302\273. La IA hace una b\303\272squeda a fondo de lo reciente y te escribe un informe con las fuentes.", 12, 0, C_DIM, L->lw - 40, 6);
-        lineas(L->lx + 20, y0 + 160, 20, "Tambi\303\251n se le puede pedir al orbe o en el terminal: noticias busca <lo que quieras>.", 12, 0, C_FAINT, L->lw - 40, 2);
+        lineas(L->lx + 20, y0 + 160, 20, "Tambi\303\251n se le puede pedir a SOMA o en el terminal: noticias busca <lo que quieras>.", 12, 0, C_FAINT, L->lw - 40, 2);
         return;
     }
     if (v.estado == NTE_CARGANDO && !v.n) { tx(L->lx + 20, y0 + 20, 24, "Cargando titulares\342\200\246", 14, C_DIM, 0); return; }
@@ -327,32 +430,47 @@ static void pinta_lista(const struct lay *L)
         if (v.err[0]) lineas(L->lx + 20, y0 + 50, 20, v.err, 12, 0, C_DIM, L->lw - 40, 3);
         return;
     }
-    int max = v.n * L->item_h - L->body_h + 12; if (max < 0) max = 0;
+    int hero = hero_alto(L);                                      /* SOMA_506_NOTICIAS */
+    int max = item_y(L, v.n, hero) - L->body_h + 12; if (max < 0) max = 0;
     if (g_scroll > max) g_scroll = max;
     if (g_scroll < 0) g_scroll = 0;
     fb_set_clip(L->lx, y0 + 2, L->lw, L->body_h - 4);
     int64_t ya = noticias_ahora();
     for (int i = 0; i < v.n; i++) {
-        int y = y0 + 8 + i * L->item_h - g_scroll;
-        if (y + L->item_h < y0 || y > y1) continue;
+        int alto = i == 0 && hero ? hero : L->item_h;
+        int y = y0 + 8 + item_y(L, i, hero) - g_scroll;
+        if (y + alto < y0 || y > y1) continue;
         struct nt_item x; if (!noticias_item(g_cat, i, &x)) break;
-        if (i == g_hover) fb_fill_rrect_aa(L->lx + 6, y, L->lw - 12, L->item_h - 6, 9, 0xFF16213Au);
-        char n[8]; n[0] = 0; s_num(n, sizeof n, i + 1);
-        tx(L->lx + 14, y + 6, 22, n, 11, C_FAINT, 1);
-        int tx0 = L->lx + 40, tw0 = L->lw - 56;
-        {   const struct mini *mi = mini_de(x.img);                          /* SOMA_367: la miniatura, a la derecha */
-            if (mi && mi->estado == 2) {
-                int mw = mi->im.w, mh = mi->im.h, mx = L->lx + L->lw - 16 - MINI_W + (MINI_W - mw) / 2, my = y + (L->item_h - 6 - mh) / 2;
-                fb_blit(mx, my, mi->im.px, mw, mh, mw);
-                tw0 -= MINI_W + 12;
-            } else if (x.img[0]) tw0 -= MINI_W + 12; }
-        lineas(tx0, y + 4, 21, x.tit, 14, 1, C_TXT, tw0, 2);
+        uint32_t fondo = i == g_hover ? 0x16213Au : C_CARD2;
+        if (i == g_hover) fb_fill_rrect_aa(L->lx + 6, y, L->lw - 12, alto - 6, 10, 0xFF000000u | fondo);
         char m[120]; m[0] = 0; s_cat(m, x.fuente, sizeof m);
         char h[24]; nt_hace(ya, x.t, h, sizeof h);
         if (h[0]) { s_cat(m, "  \302\267  ", sizeof m); s_cat(m, h, sizeof m); }
-        tx(tx0, y + 48, 18, m, 11, C_ACC, 0);
-        if (x.desc[0]) lineas(tx0, y + 64, 16, x.desc, 11, 0, C_FAINT, tw0, 1);
-        fb_fill_rect((uint32_t)(L->lx + 14), (uint32_t)(y + L->item_h - 4), (uint32_t)(L->lw - 28), 1, C_LINE);
+        if (i == 0 && hero) {                                     /* SOMA_506_NOTICIAS: la primera, en grande: foto, titular, medio y entradilla */
+            int fx = L->lx + 12, fw = L->lw - 24, fh = hero_foto_alto(L);
+            foto(mini_de_t(x.img, 1), fx, y + 6, fw, fh, 12, fondo, 1);
+            int ty = y + 6 + fh + 12;
+            int ini[2], fin[2], nl = parte(x.tit, 17, 1, fw - 8, 2, ini, fin); if (nl < 1) nl = 1;   /* lo de debajo, pegado al titular */
+            lineas(fx + 4, ty, 24, x.tit, 17, 1, C_TXT, fw - 8, 2);
+            tx(fx + 4, ty + nl * 24 + 2, 20, m, 11, C_ACC, 0);
+            if (x.desc[0]) lineas(fx + 4, ty + nl * 24 + 24, 17, x.desc, 12, 0, C_DIM, fw - 8, 2);
+            fb_fill_rect((uint32_t)(L->lx + 14), (uint32_t)(y + alto - 4), (uint32_t)(L->lw - 28), 1, C_LINE);
+            continue;
+        }
+        char n[8]; n[0] = 0; s_num(n, sizeof n, i + 1);
+        tx(L->lx + 14, y + 8, 22, n, 11, C_FAINT, 1);
+        int tx0 = L->lx + 40, tw0 = L->lw - 56;
+        if (x.img[0]) {                                           /* SOMA_367: la miniatura, a la derecha; SOMA_506: siempre en su hueco */
+            const struct mini *mi = mini_de(x.img);
+            int mx = L->lx + L->lw - 16 - MINI_W, my = y + (alto - 6 - MINI_H) / 2;
+            if (!mi || mi->estado != 3) { foto(mi, mx, my, MINI_W, MINI_H, 9, fondo, 1); tw0 -= MINI_W + 14; }
+        }
+        int ini[2], fin[2], nl = parte(x.tit, 14, 1, tw0, 2, ini, fin); if (nl < 1) nl = 1;
+        int ty = nl == 1 ? y + 14 : y + 6;                        /* SOMA_506_NOTICIAS: un titular corto, mas centrado; lo de debajo, pegado */
+        lineas(tx0, ty, 21, x.tit, 14, 1, C_TXT, tw0, 2);
+        tx(tx0, ty + nl * 21 + 4, 18, m, 11, C_ACC, 0);
+        if (x.desc[0]) lineas(tx0, ty + nl * 21 + 22, 16, x.desc, 11, 0, C_FAINT, tw0, nl == 1 ? 2 : 1);
+        fb_fill_rect((uint32_t)(L->lx + 14), (uint32_t)(y + alto - 4), (uint32_t)(L->lw - 28), 1, C_LINE);
     }
     fb_reset_clip();
     if (max > 0) {                                                /* barra de desplazamiento */
@@ -568,7 +686,7 @@ int noticias_gui_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t 
         return 1;
     }
     if (!en_res && mx >= L.lx && mx < L.lx + L.lw && my >= L.body_y && my < L.body_y + L.body_h) {
-        int i = (my - L.body_y - 8 + g_scroll) / L.item_h;
+        int i = item_en(&L, my - L.body_y - 8 + g_scroll, hero_alto(&L));   /* SOMA_506_NOTICIAS */
         struct nt_item it; if (i >= 0 && noticias_item(g_cat, i, &it) && it.url[0]) {
             /* SOMA_432_NOTICIAS_ENLACE: la noticia en el medio, no en Google Noticias (que pide cookies o cuenta y no deja pasar) */
             if (g_fallo_tit[0] && !s_cmp(g_fallo_tit, it.tit) && timer_get_uptime_ms() - g_fallo_t < 120000u) {
@@ -606,7 +724,7 @@ int noticias_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t 
     }
     int hv = -1;
     if (!en_res && mx >= L.lx && mx < L.lx + L.lw && my >= L.body_y && my < L.body_y + L.body_h) {
-        int i = (my - L.body_y - 8 + g_scroll) / L.item_h; struct nt_vista v; noticias_vista(g_cat, &v); if (i >= 0 && i < v.n) hv = i;
+        int i = item_en(&L, my - L.body_y - 8 + g_scroll, hero_alto(&L)); struct nt_vista v; noticias_vista(g_cat, &v); if (i >= 0 && i < v.n) hv = i;   /* SOMA_506_NOTICIAS */
     }
     if (hv != g_hover) { g_hover = hv; r = 1; }
     if (r) g_ver++;

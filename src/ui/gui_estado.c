@@ -1,9 +1,8 @@
-/* gui_vortice.c: matematicas del vortice y estado del orbe (pensamiento, texto que absorbe).
+/* gui_estado.c: matematicas de punto fijo (raiz, seno, mezcla de colores) y el estado de SOMA: la pregunta, lo que piensa y la
+ * respuesta que se va revelando (la dibujan el teleprompter y el panel de SOMA).
  * SOMA_234_GUI_PARTIDO: NO se compila por separado. Lo incluye src/ui/gui.c en su sitio (una sola unidad de
- * compilacion: comparte el estado del escritorio con gui.c, y el nucleo compilado sale identico). */
-/* ====================================================================
- * MATEMÁTICA Y ESTRUCTURAS DEL VÓRTICE CÓSMICO (RING 0 / FIXED-POINT)
- * ==================================================================== */
+ * compilacion: comparte el estado del escritorio con gui.c, y el nucleo compilado sale identico).
+ * SOMA_491_LIMPIEZA: fuera las estructuras del vortice, las particulas y las estrellas del escritorio clasico. */
 static uint32_t her_isqrt(uint32_t val)
 {
     uint32_t res = 0;
@@ -19,62 +18,6 @@ static uint32_t her_isqrt(uint32_t val)
         bit >>= 2;
     }
     return res;
-}
-
-#define HER_TORUS_PART  160  /* Rosquilla de partículas en acreción */
-#define HER_STARS_PART  48   /* Estrellas cósmicas en toda la interfaz */
-#define HER_MAX_PART    (HER_TORUS_PART + HER_STARS_PART)
-
-struct her_particle {
-    uint16_t angle;          /* Ángulo polar 0..1023 (1024 = 360°) */
-    int32_t  r16;            /* Radio polar fixed-point (r << 8) */
-    int32_t  vr16;           /* Velocidad radial hacia el centro */
-    int16_t  omega;          /* Velocidad angular base */
-    int32_t  prev_x, prev_y; /* Estela previa */
-    uint8_t  size;
-    uint32_t color;
-};
-
-struct her_cosmic_star {
-    int32_t  x, y;           /* Posición fija 16.8 en pantalla */
-    int32_t  vx, vy;         /* Velocidad fija 16.8 */
-    int32_t  prev_x, prev_y;
-    uint32_t color;
-};
-
-static struct her_particle     her_torus[HER_TORUS_PART];
-static struct her_cosmic_star   her_stars[HER_STARS_PART];
-static int her_cosmic_ready = 0;
-static int soma_vortex_boost = 0;
-
-/* Tabla seno 8-bit */
-static const int8_t HER_SIN_TAB[64] = {
-      0,  12,  25,  37,  49,  60,  71,  81,
-     90,  98, 105, 111, 116, 120, 123, 125,
-    127, 125, 123, 120, 116, 111, 105,  98,
-     90,  81,  71,  60,  49,  37,  25,  12,
-      0, -12, -25, -37, -49, -60, -71, -81,
-    -90, -98,-105,-111,-116,-120,-123,-125,
-   -127,-125,-123,-120,-116,-111,-105, -98,
-    -90, -81, -71, -60, -49, -37, -25, -12
-};
-static int __attribute__((unused)) her_isin(uint32_t a) { return (int)HER_SIN_TAB[(a >> 2) & 63]; }
-static int __attribute__((unused)) her_icos(uint32_t a) { return (int)HER_SIN_TAB[((a + 64) >> 2) & 63]; }
-
-static uint32_t __attribute__((unused)) her_rainbow(uint32_t t)
-{
-    static const uint32_t pal[8] = {
-        0x00FF6B6B, 0x00FFA94D, 0x00FFE66D, 0x006BCB77,
-        0x004D96FF, 0x009B5DE5, 0x00F15BB5, 0x00FF6B6B
-    };
-    return pal[(t >> 3) & 7];
-}
-
-static uint32_t her_rng = 0xA53C9E7Bu;
-static uint32_t her_rand(void)
-{
-    her_rng = her_rng * 1664525u + 1013904223u;
-    return her_rng;
 }
 
 /* ====================================================================
@@ -122,31 +65,6 @@ static uint32_t her_mix256(uint32_t c1, uint32_t c2, uint32_t k)
     uint32_t b = (((c1 & 255u) * (256u - k)) + ((c2 & 255u) * k)) >> 8;
     return (r << 16) | (g << 8) | b;
 }
-static uint32_t her_mix(uint32_t c1, uint32_t c2, uint32_t k16) { return her_mix256(c1, c2, k16 * 16u); }
-static uint32_t her_scale(uint32_t c, uint32_t k)
-{
-    if (k > 256u) k = 256u;
-    return ((((c >> 16) & 255u) * k >> 8) << 16) |
-           ((((c >> 8) & 255u) * k >> 8) << 8) |
-           (((c & 255u) * k) >> 8);
-}
-/* SOMA BLACK HOLE REALISM PATCH v1
- * Paleta acromatica fria: acero azulado -> blanco frio, sin arcoiris.
- * La variacion de luminancia es suave y usa la tabla seno ya existente.
- */
-static uint32_t her_grad(uint32_t a)
-{
-    int wave = her_sn(a & 1023u);
-    uint32_t k = 112u + (uint32_t)(wave + 1024) * 64u / 2048u;
-    return her_mix256(0x00B9CBE0u, 0x00F7FAFFu, k);
-}
-static int her_ease(int cur, int tgt, uint32_t k)
-{
-    int d = tgt - cur;
-    int s = (d * (int)k) / 256;
-    if (s == 0 && d != 0) s = (d > 0) ? 1 : -1;
-    return cur + s;
-}
 
 static uint16_t *her_ans = 0;
 static uint32_t her_ans_len = 0, her_ans_reveal = 0;
@@ -155,14 +73,7 @@ static uint32_t her_thk_len = 0, her_thk_reveal = 0;
 static char     her_last_q[SOMA_AGENT_CMD_MAX];
 static uint32_t her_energy = 0, her_pulse = 0, her_prev_len = 0;
 static uint32_t her_col_cur = 0x007DD3FCu;
-static int      her_cur_r16 = 56 * 16, her_breath = 0;
-static int      her_cur_amp[4] = { 32, 19, 0, 0 };
-static int      her_cur_speed = 14, her_cur_spec = 70, her_cur_glow = 70;
-static uint32_t her_phacc[4] = { 0, 0, 0, 0 };
-static uint32_t her_grad_acc = 0, her_last_draw = 0;
 
-static uint16_t her_ans_ls[40], her_ans_ll[40];
-static uint16_t her_thk_ls[16], her_thk_ll[16];
 static int her_bufs_ready = 0;
 
 static void her_bufs_ensure(void)
@@ -284,67 +195,9 @@ static void her_draw_cell(int32_t x, int32_t y, uint16_t cell, uint32_t col, int
 #undef HP
 }
 
-static void her_draw_cells(int32_t x, int32_t y, const uint16_t *c, uint32_t len,
-                           uint32_t g0, uint32_t reveal,
-                           uint32_t base, uint32_t tip, int sc)
-{
-    int32_t adv = 9 * sc;
-    for (uint32_t k = 0; k < len; ++k) {
-        uint32_t gi = g0 + k;
-        if (gi >= reveal) break;
-        uint16_t cell = c[k];
-        if ((cell & 0xFFu) == ' ') continue;
-        uint32_t d = reveal - gi;
-        uint32_t col = base;
-        if (d < 14u) col = her_mix256(tip, base, d * 256u / 14u);
-        her_draw_cell(x + (int32_t)k * adv, y, cell, col, sc);
-    }
-}
 
-static void her_draw_label(uint32_t cur_w, uint32_t y, const char *s, uint32_t col)
-{
-    uint32_t n = 0; while (s[n]) n++;
-    uint32_t w = n * 9u;
-    uint32_t x = (cur_w > w) ? (cur_w - w) / 2u : 0u;
-    for (uint32_t i = 0; i < n; ++i)
-        her_draw_cell((int32_t)(x + i * 9u), (int32_t)y, (uint16_t)(uint8_t)s[i], col, 1);
-}
 
-static int her_wrap(const uint16_t *c, uint32_t n, uint32_t cols,
-                    uint16_t *ls, uint16_t *ll, int maxl)
-{
-    int cnt = 0; uint32_t i = 0;
-    if (cols < 1u) cols = 1u;
-    while (i < n && cnt < maxl) {
-        uint32_t start = i, j = i, end, next;
-        int32_t last_sp = -1;
-        while (j < n && (j - start) < cols) {
-            uint8_t b = (uint8_t)(c[j] & 0xFFu);
-            if (b == '\n') break;
-            if (b == ' ') last_sp = (int32_t)j;
-            j++;
-        }
-        if (j >= n)                         { end = n; next = n; }
-        else if ((c[j] & 0xFFu) == '\n')    { end = j; next = j + 1u; }
-        else if ((c[j] & 0xFFu) == ' ')     { end = j; next = j + 1u; }
-        else if (last_sp > (int32_t)start)  { end = (uint32_t)last_sp; next = end + 1u; }
-        else                                { end = j; next = j; }
-        ls[cnt] = (uint16_t)start;
-        ll[cnt] = (uint16_t)(end - start);
-        cnt++; i = next;
-    }
-    return cnt;
-}
 
-static int her_ring_r16(uint32_t a)
-{
-    int r = her_cur_r16 + her_breath;
-    r += her_sn(2u * a + (her_phacc[0] >> 10)) * her_cur_amp[0] / 1024;
-    r += her_sn(3u * a + (her_phacc[1] >> 10)) * her_cur_amp[1] / 1024;
-    r += her_sn(5u * a + (her_phacc[2] >> 10)) * her_cur_amp[2] / 1024;
-    r += her_sn(7u * a + (her_phacc[3] >> 10)) * her_cur_amp[3] / 1024;
-    return r;
-}
 
 static void her_reveal_step(void)
 {
@@ -395,7 +248,6 @@ static void her_begin_turn(const char *q)
 #if defined(__x86_64__)
     if (voz_speak_state()) voz_speak_stop();           /* SOMA_250_TTS: pregunta nueva: se deja de leer la respuesta anterior */
 #endif
-    her_text_suppressed_by_dock = 0;
     her_pr_turno();                                    /* SOMA_259_ORBE */
 }
 

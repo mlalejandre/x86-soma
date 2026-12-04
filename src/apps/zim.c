@@ -16,7 +16,7 @@ static void scpy(char *d, const char *s, uint32_t cap) { uint32_t i = 0; if (!ca
 int zim_abre(struct zim *z, zim_lee_fn f, void *ctx, uint64_t tam)
 {
     uint8_t h[80];
-    z->lee = f; z->ctx = ctx; z->tam = tam; z->nmime = 0;
+    z->lee = f; z->ctx = ctx; z->tam = tam; z->nmime = 0; z->sin_titulos = 0; z->tit = 0; z->ntit = 0;
     if (tam < 80 || lee(z, 0, h, 80)) return ZIM_E_LEER;
     if (r32(h) != 72173914u) return ZIM_E_FORMATO;
     z->mayor = r16(h + 4); z->menor = r16(h + 6);
@@ -25,7 +25,8 @@ int zim_abre(struct zim *z, zim_lee_fn f, void *ctx, uint64_t tam)
     z->principal = r32(h + 64); z->pos_check = r64(h + 72);
     if (z->mayor != 5 && z->mayor != 6) return ZIM_E_FORMATO;
     if (z->pos_url > tam || (uint64_t)z->entradas * 8 > tam - z->pos_url) return ZIM_E_FORMATO;
-    if (z->pos_titulo > tam || (uint64_t)z->entradas * 4 > tam - z->pos_titulo) return ZIM_E_FORMATO;
+    if (z->pos_titulo == 0xFFFFFFFFFFFFFFFFull) { z->sin_titulos = 1; z->pos_titulo = 0; }   /* SOMA_494: ZIM 6.3 sin la lista en la cabecera */
+    else if (z->pos_titulo > tam || (uint64_t)z->entradas * 4 > tam - z->pos_titulo) return ZIM_E_FORMATO;
     if (z->pos_cluster > tam || (uint64_t)z->clusters * 8 > tam - z->pos_cluster) return ZIM_E_FORMATO;
     if (z->pos_check > tam) z->pos_check = tam;
     z->nuevo = z->mayor >= 6 && z->menor >= 1;
@@ -69,11 +70,21 @@ int zim_entrada(const struct zim *z, uint32_t idx, struct zim_ent *e)
     if (lee(z, off, d, n)) return ZIM_E_LEER;
     return parse_ent(d, n, e);
 }
+int zim_pon_titulos(struct zim *z, const uint8_t *d, uint32_t n)
+{
+    if (!d || !n || n % 4 || n / 4 > z->entradas) return ZIM_E_FORMATO;
+    for (uint32_t k = 0; k < n / 4; k++) if (r32(d + 4 * k) >= z->entradas) return ZIM_E_FORMATO;
+    z->tit = (const uint32_t *)(const void *)d; z->ntit = n / 4;
+    return ZIM_OK;
+}
+uint32_t zim_ntitulos(const struct zim *z) { return z->tit ? z->ntit : z->sin_titulos ? 0 : z->entradas; }
 int zim_entrada_titulo(const struct zim *z, uint32_t pos, struct zim_ent *e, uint32_t *idx)
 {
-    if (pos >= z->entradas) return ZIM_E_FORMATO;
-    uint8_t p[4]; if (lee(z, z->pos_titulo + (uint64_t)pos * 4, p, 4)) return ZIM_E_LEER;
-    uint32_t i = r32(p); if (idx) *idx = i;
+    if (pos >= zim_ntitulos(z)) return ZIM_E_FORMATO;
+    uint32_t i;
+    if (z->tit) i = r32((const uint8_t *)(z->tit + pos));            /* SOMA_494: la lista de X/listing/titleOrdered/v0 */
+    else { uint8_t p[4]; if (lee(z, z->pos_titulo + (uint64_t)pos * 4, p, 4)) return ZIM_E_LEER; i = r32(p); }
+    if (idx) *idx = i;
     return zim_entrada(z, i, e);
 }
 static int cmp_clave(char ns1, const char *a, char ns2, const char *b)
@@ -135,7 +146,7 @@ void zim_pliega(const char *s, char *o, uint32_t cap)
 static int empieza(const char *s, const char *p) { while (*p) if (*s++ != *p++) return 0; return 1; }
 static int lower_bound(const struct zim *z, char ns, const char *t, uint32_t *pos)
 {
-    uint32_t lo = 0, hi = z->entradas; struct zim_ent e;
+    uint32_t lo = 0, hi = zim_ntitulos(z); struct zim_ent e;
     while (lo < hi) {
         uint32_t mid = lo + (hi - lo) / 2;
         if (zim_entrada_titulo(z, mid, &e, 0)) return ZIM_E_LEER;
@@ -159,7 +170,7 @@ int zim_busca_titulos(const struct zim *z, const char *q, uint32_t *idx, int max
     for (int v = 0; v < nv && n < max; v++) {
         uint32_t pos; if (lower_bound(z, ns, var[v], &pos)) return n;
         struct zim_ent e; char pt[256]; uint32_t ix;
-        for (int k = 0; k < 400 && pos < z->entradas && n < max; k++, pos++) {
+        for (int k = 0; k < 400 && pos < zim_ntitulos(z) && n < max; k++, pos++) {
             if (zim_entrada_titulo(z, pos, &e, &ix)) break;
             if (e.ns != ns) break;
             zim_pliega(e.titulo, pt, sizeof pt);

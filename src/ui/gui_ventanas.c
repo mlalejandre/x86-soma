@@ -1,43 +1,20 @@
-/* gui_ventanas.c: arrastre de iconos y gadget, barra de titulo, redimension y terminales.
+/* gui_ventanas.c: barra de titulo, marcos, redimension y terminales; lo que el escritorio guarda en /etc/escritorio.conf.
  * SOMA_234_GUI_PARTIDO: NO se compila por separado. Lo incluye src/ui/gui.c en su sitio (una sola unidad de
  * compilacion: comparte el estado del escritorio con gui.c, y el nucleo compilado sale identico). */
-/* SOMA_208_ESCRITORIO: arrastrar iconos y gadget. Un toque sin mover (umbral 8 px) sigue abriendo la aplicacion. */
+/* SOMA_208_ESCRITORIO; SOMA_489_HZ_UNICO; SOMA_491_LIMPIEZA: /etc/escritorio.conf guarda donde va la barra («BARRA arriba|abajo»)
+ * y, desde SOMA_501_FONDO, el fondo de pantalla («FONDO aurora», «FONDO /usuario/Imagenes/playa.jpg»).
+ * Las lineas del escritorio clasico (posiciones de los iconos, TAMANO, GADGET, ORBE, HORIZONTE, PANEL) se ignoran al leer y
+ * desaparecen al guardar. */
 static void her_desk_save(void)
 {
-    char b[640]; int n = 0;
-    if (her_icon_lvl != 2) {                                             /* SOMA_448_ICONOS: el tamano, lo primero */
-        const char *t = "TAMANO "; while (*t) b[n++] = *t++;
-        int x = her_icon_pct[her_icon_lvl]; char d[4]; int m = 0; do { d[m++] = (char)('0' + x % 10); x /= 10; } while (x && m < 3);
-        while (m) b[n++] = d[--m];
-        b[n++] = '\n';
-    }
-    for (int i = 0; i < HER_DOCK_ITEM_COUNT && n < 560; ++i) if (her_icon_ux[i]) {
-        for (const char *t = her_dock_items[i].label; *t && n < 560; ++t) b[n++] = *t;
-        int v[2] = { her_icon_ux[i] - 1, her_icon_uy[i] - 1 };
-        for (int q = 0; q < 2; ++q) {
-            b[n++] = ' '; char d[6]; int m = 0; int x = v[q]; if (x < 0) x = 0;
-            do { d[m++] = (char)('0' + x % 10); x /= 10; } while (x && m < 5);
-            while (m) b[n++] = d[--m];
-        }
-        b[n++] = '\n';
-    }
-    if (hst_ux && n < 600) {
-        const char *t = "GADGET"; while (*t) b[n++] = *t++;
-        int v[2] = { hst_ux - 1, hst_uy - 1 };
-        for (int q = 0; q < 2; ++q) {
-            b[n++] = ' '; char d[6]; int m = 0; int x = v[q]; if (x < 0) x = 0;
-            do { d[m++] = (char)('0' + x % 10); x /= 10; } while (x && m < 5);
-            while (m) b[n++] = d[--m];
-        }
-        b[n++] = '\n';
-    }
-    (void)vfs_write("/etc/escritorio.conf", b, (uint32_t)n);
-}
-static void her_desk_count(void)
-{
-    her_icon_custom_n = 0;
-    for (int i = 0; i < HER_DOCK_ITEM_COUNT; ++i) if (her_icon_ux[i]) her_icon_custom_n++;
-    her_desk_ver++;
+    char b[260]; uint32_t n = 0;
+    const char *t = hz_barra_arriba ? "BARRA arriba\n" : "BARRA abajo\n";
+    while (*t) b[n++] = *t++;
+    t = hz_tema_claro ? "TEMA claro\n" : "TEMA oscuro\n"; while (*t) b[n++] = *t++;   /* SOMA_502_TEMA */
+    t = "FONDO "; while (*t) b[n++] = *t++;                   /* SOMA_501_FONDO */
+    for (const char *s = hz_fondo_spec; *s && n + 2 < sizeof b; s++) b[n++] = *s;
+    b[n++] = '\n';
+    (void)vfs_write("/etc/escritorio.conf", b, n);
 }
 static void her_desk_load(void)
 {
@@ -46,132 +23,18 @@ static void her_desk_load(void)
     b[n] = 0;
     for (char *l = b; *l; ) {
         char *e = l; while (*e && *e != '\n') ++e;
-        char sv = *e; *e = 0;
-        char *sp = l; while (*sp && *sp != ' ') ++sp;
-        if (*sp) {
-            *sp = 0; int v[2] = { 0, 0 }; char *q = sp + 1;
-            for (int k = 0; k < 2; ++k) { while (*q == ' ') ++q; while (*q >= '0' && *q <= '9') { v[k] = v[k] * 10 + (*q - '0'); ++q; } }
-            if (v[0] > 1000) v[0] = 1000;
-            if (v[1] > 1000) v[1] = 1000;
-            if (l[0] == 'G' && l[1] == 'A' && l[2] == 'D') { hst_ux = (int16_t)(v[0] + 1); hst_uy = (int16_t)(v[1] + 1); }
-            else if (l[0] == 'T' && l[1] == 'A' && l[2] == 'M') { for (int k = 0; k < 5; ++k) if (her_icon_pct[k] == v[0]) her_icon_lvl = k; }   /* SOMA_448_ICONOS */
-            else for (int i = 0; i < HER_DOCK_ITEM_COUNT; ++i) {
-                const char *a = her_dock_items[i].label; const char *c = l;
-                while (*a && *a == *c) { ++a; ++c; }
-                if (!*a && !*c) { her_icon_ux[i] = (int16_t)(v[0] + 1); her_icon_uy[i] = (int16_t)(v[1] + 1); break; }
-            }
+        if (l[0] == 'B' && l[1] == 'A' && l[2] == 'R' && l[3] == 'R' && l[4] == 'A' && l[5] == ' ') hz_barra_arriba = l[6] != 'a' || l[7] != 'b';   /* «BARRA arriba|abajo» */
+        if (l[0] == 'T' && l[1] == 'E' && l[2] == 'M' && l[3] == 'A' && l[4] == ' ') hz_tema_claro = l[5] == 'c';   /* SOMA_502_TEMA: «TEMA claro|oscuro» */
+        if (l[0] == 'F' && l[1] == 'O' && l[2] == 'N' && l[3] == 'D' && l[4] == 'O' && l[5] == ' ') {   /* SOMA_501_FONDO: «FONDO aurora» o «FONDO /ruta.jpg» */
+            uint32_t k = 0; for (char *s = l + 6; s < e && *s != '\r' && k + 1 < sizeof hz_fondo_spec; s++) hz_fondo_spec[k++] = *s;
+            hz_fondo_spec[k] = 0;
         }
-        if (!sv) break;
+        if (!*e) break;
         l = e + 1;
     }
-    her_desk_count();
 }
-/* SOMA_448_ICONOS: tamano de los iconos del escritorio */
-static const char *const her_icon_lvl_name[5] = { "muy peque\303\261os", "peque\303\261os", "normales", "grandes", "muy grandes" };
-static const char *const her_icon_lvl_hint[5] = {
-    "Iconos muy peque\303\261os (Ctrl + rueda para cambiarlos)", "Iconos peque\303\261os (Ctrl + rueda para cambiarlos)",
-    "Iconos normales (Ctrl + rueda para cambiarlos)", "Iconos grandes (Ctrl + rueda para cambiarlos)", "Iconos muy grandes (Ctrl + rueda para cambiarlos)" };
-int gui_icon_size(void) { return her_icon_lvl; }
-const char *gui_icon_size_name(int lvl) { return lvl >= 0 && lvl < 5 ? her_icon_lvl_name[lvl] : "?"; }
-int gui_icon_size_percent(int lvl) { return lvl >= 0 && lvl < 5 ? her_icon_pct[lvl] : 100; }
-int gui_icon_size_set(int lvl)
-{
-    if (lvl < 0) lvl = 0;
-    if (lvl > 4) lvl = 4;
-    if (lvl != her_icon_lvl) { her_icon_lvl = lvl; her_desk_ver++; her_desk_save(); }
-    her_hint_msg = her_icon_lvl_hint[lvl]; her_hint_until = timer_get_uptime_ms() + 2500u;
-    return lvl;
-}
-static int her_desk_libre(int32_t x, int32_t y)                          /* el puntero esta sobre el escritorio (ninguna ventana encima) */
-{
-    for (int i = 0; i < her_num_windows; ++i) {
-        const struct her_win_node *w = &her_windows[i];
-        if (x >= (int32_t)w->x && x < (int32_t)(w->x + w->w) && y >= (int32_t)w->y && y < (int32_t)(w->y + w->h)) return 0;
-    }
-    return 1;
-}
-void gui_desktop_layout_reset(void)
-{
-    for (int i = 0; i < HER_DOCK_ITEM_COUNT; ++i) her_icon_ux[i] = her_icon_uy[i] = 0;
-    hst_ux = hst_uy = 0;
-    her_desk_count(); her_desk_save();
-}
-static int     her_dp_idx = -1;
-static int32_t her_dp_sx, her_dp_sy, her_dp_ox, her_dp_oy;
-static int her_dp_begin(int32_t mx, int32_t my, uint32_t w, uint32_t h)
-{
-    uint64_t now = timer_get_uptime_ms();
-    int i = her_dock_hit_index(mx, my, w, h);
-    if (i >= 0) {
-        int32_t tx, ty; her_icon_orbit_target(i, w, h, now, &tx, &ty);
-        her_dp_kind = 1; her_dp_idx = i; her_dp_moved = 0; her_dp_sx = mx; her_dp_sy = my; her_dp_ox = tx - mx; her_dp_oy = ty - my;
-        return 1;
-    }
-    if (hst_hit(mx, my, w, h)) {
-        int32_t gx, gy; hst_pos(w, h, &gx, &gy);
-        her_dp_kind = 2; her_dp_idx = -1; her_dp_moved = 0; her_dp_sx = mx; her_dp_sy = my; her_dp_ox = gx - mx; her_dp_oy = gy - my;
-        return 1;
-    }
-    return 0;
-}
-/* Devuelve 1 si hay que repintar. */
-static int her_dp_motion(int32_t mx, int32_t my, uint32_t w, uint32_t h)
-{
-    if (!her_dp_kind) return 0;
-    if (!her_dp_moved) {
-        int32_t dx = mx - her_dp_sx, dy = my - her_dp_sy;
-        if (dx * dx + dy * dy < 64) return 0;
-        her_dp_moved = 1;
-    }
-    if (her_dp_kind == 1) {
-        int32_t x = mx + her_dp_ox, y = my + her_dp_oy;
-        if (x < 36) x = 36;
-        if (x > (int32_t)w - 36) x = (int32_t)w - 36;
-        if (y < 36) y = 36;
-        if (y > (int32_t)h - 36) y = (int32_t)h - 36;
-        her_idrag = her_dp_idx; her_idrag_x = x; her_idrag_y = y;
-    } else {
-        int32_t x = mx + her_dp_ox, y = my + her_dp_oy;
-        if (x < 0) x = 0;
-        if (x > (int32_t)w - HST_W) x = (int32_t)w - HST_W;
-        if (y < 0) y = 0;
-        if (y > (int32_t)h - HST_H) y = (int32_t)h - HST_H;
-        hst_gdrag = 1; hst_gx = x; hst_gy = y;
-    }
-    return 1;
-}
-/* Al soltar. Devuelve la aplicacion a abrir si fue un toque en un icono, o -1. */
-static int her_dp_end(uint32_t w, uint32_t h)
-{
-    int kind = her_dp_kind, idx = her_dp_idx, moved = her_dp_moved;
-    her_dp_kind = 0; her_dp_idx = -1; her_dp_moved = 0;
-    if (kind == 1) {
-        int32_t fx = her_idrag_x, fy = her_idrag_y;
-        her_idrag = -1;
-        if (!moved) return (int)her_dock_items[idx].app;
-        her_grid_snap(w, h, &fx, &fy);                                          /* SOMA_218_CUADRICULA: a la celda mas cercana */
-        uint64_t now = timer_get_uptime_ms();
-        int32_t ox, oy; her_icon_orbit_target(idx, w, h, now, &ox, &oy);       /* donde estaba */
-        for (int j = 0; j < HER_DOCK_ITEM_COUNT; ++j) {                         /* celda ocupada = intercambiar */
-            if (j == idx) continue;
-            int32_t tx, ty; her_icon_orbit_target(j, w, h, now, &tx, &ty);
-            if (tx - fx < 24 && fx - tx < 24 && ty - fy < 24 && fy - ty < 24) {
-                her_icon_ux[j] = (int16_t)((ox * 1000 + (int32_t)w / 2) / (int32_t)w + 1); her_icon_uy[j] = (int16_t)((oy * 1000 + (int32_t)h / 2) / (int32_t)h + 1);
-                break;
-            }
-        }
-        her_icon_ux[idx] = (int16_t)((fx * 1000 + (int32_t)w / 2) / (int32_t)w + 1); her_icon_uy[idx] = (int16_t)((fy * 1000 + (int32_t)h / 2) / (int32_t)h + 1);
-        her_desk_count(); her_desk_save();
-    } else if (kind == 2) {
-        if (moved && w > (uint32_t)HST_W && h > (uint32_t)HST_H) {
-            hst_gdrag = 0;
-            hst_ux = (int16_t)(hst_gx * 1000 / ((int32_t)w - HST_W) + 1); hst_uy = (int16_t)(hst_gy * 1000 / ((int32_t)h - HST_H) + 1);
-            her_desk_ver++; her_desk_save();
-        }
-        hst_gdrag = 0;
-    }
-    return -1;
-}
+/* SOMA_489_HZ_UNICO: «Restablecer» del escritorio (Ajustes > Sistema): la barra, arriba. Lo hace el hilo del escritorio. */
+void gui_desktop_layout_reset(void) { gui_barra_pon(1); }
 
 /* SOMA_PARCHE_028_UI: icono vectorial de la aplicacion para la barra de titulo (-1 = ninguno) */
 static int her_app_vicon(enum app_mode app)
@@ -217,12 +80,15 @@ static void her_draw_one_window_chrome(struct her_win_node *win, int is_active)
     uint32_t body_bg    = 0x000B1220;
 
     /* cuerpo y barra de titulo (solo las esquinas superiores quedan a cargo de este dibujo; las inferiores, de la guarda) */
+    if (win->cajon) hz_cajon_marco(win, is_active);         /* SOMA_507_CAJONES: el titulo del color de la barra, pegado a ella */
+    else {
     fb_fill_rounded_rect(x, y, w, h, HER_WIN_R, body_bg);
     fb_fill_rounded_rect(x, y, w, HER_TITLE_H + HER_WIN_R, HER_WIN_R, title_top);
     fb_fill_rect((uint32_t)x, (uint32_t)(y + HER_TITLE_H), (uint32_t)w, HER_WIN_R, body_bg);
     fb_gradient_v(x + 1, y + HER_WIN_R, w - 2, HER_TITLE_H - HER_WIN_R, title_top, title_bot);
     fb_fill_rect((uint32_t)(x + 1), (uint32_t)(y + HER_TITLE_H - 1), (uint32_t)(w - 2), 1, is_active ? 0x000F1624 : 0x000C111C);
     fb_stroke_rrect_aa(x, y, w, h, HER_WIN_R, her_win_border_color(is_active));
+    }
 
     const char *title = "SOMA";
     switch (win->app) {
@@ -265,8 +131,10 @@ static void her_draw_one_window_chrome(struct her_win_node *win, int is_active)
     }
     int32_t tx0 = x + 12;
     int vi = her_app_vicon(win->app);
-    if (vi >= 0) { vicon_draw(vi, x + 10, y + (HER_TITLE_H - 16) / 2, 16, is_active ? 0x0038BDF8 : 0x0055657C); tx0 = x + 33; }
-    fb_set_clip(x + 4, y, w > 44 ? w - 44 : 1, HER_TITLE_H);
+    if (hz_icono_app(win->app, x + 18, y + HER_TITLE_H / 2, 16, is_active ? 256u : 150u)) tx0 = x + 33;   /* SOMA_480_HZ_PULIDO: el icono de la aplicacion */
+    else if (vi >= 0) { vicon_draw(vi, x + 10, y + (HER_TITLE_H - 16) / 2, 16, is_active ? 0x0038BDF8 : 0x0055657C); tx0 = x + 33; }
+    if (hz_pestanas_dibuja(win, is_active)) { hz_botones_titulo(win, is_active); return; }   /* SOMA_477_HZ_PILAS: una pila: pestanas */
+    fb_set_clip(x + 4, y, (w > 110 ? w - 110 : 1), HER_TITLE_H);   /* SOMA_473_HZ_VENTANAS: sitio para tres botones */
     if (wf_init()) {
         uint32_t n = 0; while (title && title[n]) n++;
         wf_draw(tx0, y + (HER_TITLE_H - 13) / 2 + wf_ascent(13) - 1, title, n, 13, title_txt, 0, 255);
@@ -275,6 +143,7 @@ static void her_draw_one_window_chrome(struct her_win_node *win, int is_active)
     }
     fb_reset_clip();
 
+    { hz_botones_titulo(win, is_active); return; }   /* SOMA_473_HZ_VENTANAS: apartar, maximizar y cerrar, con nombre */
     /* boton de cierre (misma zona activa de siempre: 24 px a la derecha) */
     {
         int32_t cx16 = (x + w - 16) * 16, cy16 = (y + HER_TITLE_H / 2) * 16;
@@ -316,6 +185,11 @@ static int her_win_hit_target(struct her_win_node *win, int32_t mx, int32_t my, 
     if (mx < x - OUT || mx > x + w + OUT || my < y - OUT || my > y + h + OUT)
         return 0;
 
+    if (my >= y + 2 && my <= y + HER_TITLE_H - 2 && w > 120) {   /* SOMA_473_HZ_VENTANAS: 3 apartar, 5 maximizar, 6 cerrar */
+        if (mx >= x + w - 32 && mx <= x + w - 4) return 6;
+        if (mx >= x + w - 62 && mx < x + w - 32) return 5;
+        if (mx >= x + w - 92 && mx < x + w - 62) return 3;
+    } else
     /* Boton cerrar */
     if (mx >= x + w - 28 && mx <= x + w - 4 && my >= y + 2 && my <= y + HER_TITLE_H - 2)
         return 3;
@@ -337,14 +211,6 @@ static int her_win_hit_target(struct her_win_node *win, int32_t mx, int32_t my, 
     return 4;
 }
 
-static int __attribute__((unused)) her_win_hit(int32_t mx, int32_t my, int *out_edge)
-{
-    *out_edge = 0;
-    struct her_win_node *win = her_get_active_win();
-    if (!win) return 0;
-    return her_win_hit_target(win, mx, my, out_edge);
-}
-
 static void her_win_apply_motion(int32_t mx, int32_t my, uint32_t cur_w, uint32_t cur_h)
 {
     struct her_win_node *win = (her_num_windows > 0) ? &her_windows[her_num_windows - 1] : 0;
@@ -363,8 +229,10 @@ static void her_win_apply_motion(int32_t mx, int32_t my, uint32_t cur_w, uint32_
         if (ny < 0) ny = 0;
         if (nx + (int32_t)win->w > (int32_t)cur_w) nx = (int32_t)cur_w - (int32_t)win->w;
         if (ny + (int32_t)win->h > (int32_t)cur_h) ny = (int32_t)cur_h - (int32_t)win->h;
-        if (nx < 0) nx = 0;
-        if (ny < 0) ny = 0;
+        {   struct hz_rect da = hz_area_util(cur_w, cur_h);       /* SOMA_471_HZ_BARRA; SOMA_489_HZ_UNICO: la barra, arriba o abajo */
+            if (ny + (int32_t)win->h > da.y + da.h) ny = da.y + da.h - (int32_t)win->h;
+            if (nx < 0) nx = 0;
+            if (ny < da.y) ny = da.y; }
         win->x = (uint32_t)nx;
         win->y = (uint32_t)ny;
         her_win_x = win->x; her_win_y = win->y;
@@ -400,6 +268,7 @@ static void her_win_apply_motion(int32_t mx, int32_t my, uint32_t cur_w, uint32_
             new_h = her_resize_start_h + dy;
             if (new_h < min_h) new_h = min_h;
             if (new_y + new_h > (int32_t)cur_h) new_h = (int32_t)cur_h - new_y;
+            { struct hz_rect ra = hz_area_util(cur_w, cur_h); if (new_y + new_h > ra.y + ra.h) new_h = ra.y + ra.h - new_y; }   /* SOMA_471_HZ_BARRA; SOMA_489_HZ_UNICO */
         }
         /* Borde superior */
         if (her_resize_edge & 4) {
@@ -409,10 +278,8 @@ static void her_win_apply_motion(int32_t mx, int32_t my, uint32_t cur_w, uint32_
                 new_y = her_resize_start_y + (her_resize_start_h - min_h);
                 new_h = min_h;
             }
-            if (new_y < 0) {
-                new_h += new_y;
-                new_y = 0;
-            }
+            {   int32_t ry0 = hz_area_util(cur_w, cur_h).y;         /* SOMA_489_HZ_UNICO: no por encima de la barra de arriba */
+                if (new_y < ry0) { new_h += new_y - ry0; new_y = ry0; } }
         }
 
         if (new_w < min_w) new_w = min_w;
@@ -437,11 +304,7 @@ static volatile int her_anim_alive = 0;
 
 static void render_desktop(void);
 static void her_refresh_all(void);
-static void her_vortex_close_step(void);
-static void her_draw_vortex_particles(void);
-static int her_cursor_should_show(void);
 static void her_anim_start(void);
-__attribute__((unused)) static void her_anim_halt(void);
 static void her_anim_stop(void);
 
 #define HER_SYNC_WIN() do {                                              \
@@ -595,17 +458,6 @@ static void render_real_terminal(uint32_t lx, uint32_t ly, uint32_t lw, uint32_t
     term_render(lx, ly, lw, lh, cmd, cmd_len, cursor_pos, show_cursor);
 }
 
-/* SOMA_285_CHAT: el chat antiguo ya no se pinta (lo sustituye src/apps/chat.c) */
-__attribute__((unused)) static void render_log_window_chat(struct gui_chat_line *lines, int count, uint32_t lx, uint32_t ly, uint32_t lw, uint32_t lh) {
-    fb_fill_rect(lx, ly, lw, lh, 0x0004070E); fb_draw_rect(lx, ly, lw, lh, COLOR_CYAN);
-    fb_fill_rect(lx, ly, lw, 36, 0x001E293B); fb_draw_rect(lx, ly, lw, 36, 0x00334155);
-    font_draw_string(lx + 16, ly + 14, "SOMA v0.2 :: Agente IA (ReAct & LLM)", 0x00F8FAFC, 1);
-    uint32_t max_visible = (lh > 50) ? (lh - 50) / 16 : 10;
-    int start_idx = 0; if (count > (int)max_visible) start_idx = count - (int)max_visible;
-    uint32_t line_y = ly + 48;
-    for (int i = start_idx; i < count; ++i) { font_draw_string(lx + 16, line_y, lines[i].text, lines[i].color, 1); line_y += 16; }
-}
-
 static void render_input_bar_chat(const char *prompt, uint32_t prompt_color, uint32_t bx, uint32_t by, uint32_t bw, uint32_t bh, const char *text, uint32_t len, uint32_t cursor_pos, int show_cursor) {
     fb_fill_rect(bx, by, bw, bh, 0x00020617); fb_draw_rect(bx, by, bw, bh, prompt_color);
     font_draw_string(bx + 14, by + 14, prompt, prompt_color, 2);
@@ -626,9 +478,4 @@ static void render_input_bar_chat(const char *prompt, uint32_t prompt_color, uin
     fb_reset_clip();
 }
 
-static void render_agent_global_rail(uint32_t cur_w, uint32_t cur_h)
-{
-    (void)cur_w; (void)cur_h;
-    her_refresh_all();
-}
 

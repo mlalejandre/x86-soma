@@ -30,11 +30,12 @@ static int her_borde_n;
 static int her_borde_pon(uint64_t ahora)
 {
     int n = 0;
-    if (her_borde_on && !her_summon_on)
+    if (her_borde_on)
         for (int i = 0; i < her_num_windows && n < 6; i++) {
             struct her_win_node *w = &her_windows[i];
             if (!her_borde_ocupada(w)) continue;
             int32_t ex[8][4]; int nex = 0;
+            if (hzp_abierto) { ex[0][0] = 0; ex[0][1] = 0; ex[0][2] = hzp_w + 12; ex[0][3] = 1 << 20; nex = 1; }   /* SOMA_498_MOVIMIENTO: nunca encima del panel */
             for (int j = i + 1; j < her_num_windows && nex < 8; j++) { ex[nex][0] = (int32_t)her_windows[j].x; ex[nex][1] = (int32_t)her_windows[j].y; ex[nex][2] = (int32_t)her_windows[j].w; ex[nex][3] = (int32_t)her_windows[j].h; nex++; }
             uint32_t P = 2u * (w->w + w->h); if (P < 200u) P = 200u;
             uint32_t fase = (uint32_t)(((ahora * 760u / 1000u + (uint64_t)i * 977u) % P) * 65536u / P);   /* unos 760 px por segundo */
@@ -46,6 +47,12 @@ static int her_borde_pon(uint64_t ahora)
     int r = n > 0 || her_borde_n > 0;
     her_borde_n = n;
     return r;
+}
+/* SOMA_498_MOVIMIENTO: apaga todos los destellos (mientras las ventanas se mueven; el siguiente tick los vuelve a poner donde toca) */
+static void her_borde_apaga(void)
+{
+    for (int k = 0; k < 6; k++) fb_halo(k, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    her_borde_n = 0;
 }
 /* en cada vuelta del bucle: 1 = hay que volcar (el destello se ha movido) */
 static int her_borde_tick(void)

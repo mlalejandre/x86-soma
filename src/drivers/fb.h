@@ -45,6 +45,11 @@ void fb_present(void);
 
 /* SOMA_PARCHE_012_RENDER */
 void fb_clear_changed(uint32_t color);               /* borra solo lo dibujado desde el ultimo borrado */
+void fb_fondo_pon(const uint32_t *px, uint32_t w, uint32_t h);   /* SOMA_501_FONDO: imagen de fondo del escritorio (0 = color) */
+void fb_clear_fondo(uint32_t color);                 /* SOMA_501_FONDO: como fb_clear, con la imagen de fondo si la hay */
+void fb_clear_changed_fondo(uint32_t color);         /* SOMA_501_FONDO: como fb_clear_changed, reponiendo la imagen */
+void fb_tema_pon(int claro);                         /* SOMA_502_TEMA: 1 = las primitivas pintan con los colores del tema claro */
+int  fb_tema_puesto(void);
 extern volatile int fb_verify_enabled;               /* depuracion: ver fb_debug_verify */
 uint32_t fb_debug_vram_diff(void);                   /* SOMA_209: pixeles de pantalla distintos del backbuffer */
 uint32_t fb_debug_verify(uint32_t bg);               /* pixeles != fondo fuera de lo marcado sucio */

@@ -1784,7 +1784,14 @@ static void guarda(const char *ruta)
 {
     char m[300];
     if (g_zona >= DCZ_N) sale_zona();                                 /* SOMA_459_NOTAS: al guardar, las notas se ordenan */
-    if (doc_guarda(g_doc, ruta, m, sizeof m) == 0) { avisa(m); if (g_barra == BA_GUARDAR) cierra_barra(); }
+    if (!ruta || !ruta[0]) (void)doc_bautiza(g_doc);                  /* SOMA_483_HZ_DATOS: primera vez: el nombre de su primera linea */
+    if (doc_guarda(g_doc, ruta, m, sizeof m) == 0) {
+        const char *r = doc_ruta(g_doc);                              /* SOMA_483_HZ_DATOS: en /tmp no dura: que el usuario lo sepa */
+        if (r && r[0] == '/' && r[1] == 't' && r[2] == 'm' && r[3] == 'p' && r[4] == '/')
+            avisa("Guardado en una carpeta temporal: se borrar\303\241 al apagar. Arranca desde el pendrive de SOMA para guardar en tu unidad.");
+        else avisa(m);
+        if (g_barra == BA_GUARDAR) cierra_barra();
+    }
     else error(m);
 }
 static void exporta(const char *ext)
@@ -2007,7 +2014,7 @@ static void barra_ok(int alt)
     if (g_barra == BA_ABRIR) { if (g_bbarra[0]) abre(g_bbarra); return; }
     if (g_barra == BA_IMAGEN) { if (g_bbarra[0]) inserta_imagen(g_bbarra); return; }   /* SOMA_445_IMAGENES */
     if (g_barra == BA_VINCULO) { vinculo_ok(alt); return; }            /* SOMA_455_VINCULOS */
-    if (g_barra == BA_CREA) { if (layout_generar(g_bbarra) == 0) { cierra_barra(); avisa("El documento se est\303\241 creando (el progreso, en el orbe); se abrir\303\241 aqu\303\255."); } else { int ok; error(layout_estado(&ok)); } return; }   /* SOMA_457_MAQUETA */
+    if (g_barra == BA_CREA) { if (layout_generar(g_bbarra) == 0) { cierra_barra(); avisa("El documento se est\303\241 creando (el progreso, en el panel de SOMA); se abrir\303\241 aqu\303\255."); } else { int ok; error(layout_estado(&ok)); } return; }   /* SOMA_457_MAQUETA */
     if (g_barra == BA_GUARDAR) {
         if (alt) { static const char *const X[] = { ".docx", ".odt", ".pdf", ".md", ".txt" }; char r[400]; cpy(r, g_bbarra, sizeof r); int n = (int)sl(r); for (int i = n - 1; i > 0 && r[i] != '/'; --i) if (r[i] == '.') { r[i] = 0; break; } cat(r, X[alt - 1], sizeof r); tf_set(&g_tbarra, r); ++g_ver; return; }
         guarda(g_bbarra); return;

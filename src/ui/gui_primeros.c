@@ -68,6 +68,35 @@ static void pp_ip_txt(char *o, uint32_t cap)
 }
 static int pp_igual(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return *a == *b; }
 static void pp_cat(char *o, uint32_t cap, const char *s) { uint32_t p = 0; while (o[p]) p++; while (*s && p + 1 < cap) o[p++] = *s++; o[p] = 0; }
+/* SOMA_487_HZ_PRIMEROS: los nombres de las zonas (src/core/zona.c, protegido) van sin tildes; en pantalla se ponen. Solo palabras enteras. */
+static void pp_tildes(char *s, uint32_t cap)
+{
+    static const char *const par[][2] = {
+        { "Espana", "Espa\303\261a" }, { "Dublin", "Dubl\303\255n" }, { "Paris", "Par\303\255s" }, { "Berlin", "Berl\303\255n" }, { "Turquia", "Turqu\303\255a" },
+        { "Moscu", "Mosc\303\272" }, { "Africa", "\303\201frica" }, { "Sudafrica", "Sud\303\241frica" }, { "montana", "monta\303\261a" }, { "pacifico", "pac\303\255fico" },
+        { "Angeles", "\303\201ngeles" }, { "Mexico", "M\303\251xico" }, { "Cancun", "Canc\303\272n" }, { "Centroamerica", "Centroam\303\251rica" }, { "Panama", "Panam\303\241" },
+        { "Republica", "Rep\303\272blica" }, { "Bogota", "Bogot\303\241" }, { "Peru", "Per\303\272" }, { "Hawai", "Haw\303\241i" },
+        { "Asuncion", "Asunci\303\263n" }, { "Japon", "Jap\303\263n" }, { "Pekin", "Pek\303\255n" }, { "Teheran", "Teher\303\241n" }, { "Paquistan", "Pakist\303\241n" },
+    };
+    char t[160]; uint32_t n = 0, i = 0;
+    while (s[i] && n + 1 < sizeof t) {
+        int hecho = 0;
+        if (i == 0 || !((s[i - 1] >= 'a' && s[i - 1] <= 'z') || (s[i - 1] >= 'A' && s[i - 1] <= 'Z'))) {
+            for (uint32_t k = 0; k < sizeof par / sizeof par[0] && !hecho; ++k) {
+                uint32_t l = 0; while (par[k][0][l] && s[i + l] == par[k][0][l]) ++l;
+                char d = s[i + l];
+                if (!par[k][0][l] && !((d >= 'a' && d <= 'z') || (d >= 'A' && d <= 'Z'))) {
+                    for (const char *r = par[k][1]; *r && n + 1 < sizeof t; ++r) t[n++] = *r;
+                    i += l; hecho = 1;
+                }
+            }
+        }
+        if (!hecho) t[n++] = s[i++];
+    }
+    t[n] = 0;
+    for (uint32_t k = 0; k + 1 < cap && k <= n; ++k) { s[k] = t[k]; if (!t[k]) break; }
+    if (cap) s[cap - 1] = 0;
+}
 /* 2 = con internet (enlace e IP), 1 = conectando, 0 = sin conexion. `txt` dice cual. */
 static int pp_red_estado(char *txt, uint32_t cap)
 {
@@ -87,7 +116,7 @@ static int pp_red_estado(char *txt, uint32_t cap)
 #endif
     } else pp_cat(txt, cap, n[0] == 'u' ? "M\303\263vil por USB" : "Cable");
     char ipt[20]; pp_ip_txt(ipt, sizeof ipt);
-    pp_cat(txt, cap, " \302\267 IP "); pp_cat(txt, cap, ipt);
+    pp_cat(txt, cap, " \302\267 conectado ("); pp_cat(txt, cap, ipt); pp_cat(txt, cap, ")");   /* SOMA_487_HZ_PRIMEROS: sin «IP» suelto */
     return 2;
 }
 /* refresca la lista de redes (x86_64 con tarjeta) */
@@ -328,7 +357,7 @@ static void pp_ia_recoge(struct pp_estado *e)
     e->ia_ok = pp_ia_bien;
     if (pp_ia_bien) {
         char n[12]; uint32_t v = pp_ia_ms; int k = 0; char d[12]; do { d[k++] = (char)('0' + v % 10u); v /= 10u; } while (v && k < 10); int j = 0; while (k) n[j++] = d[--k]; n[j] = 0;
-        pp_cat(e->ia_msg, sizeof e->ia_msg, "Funciona (responde en "); pp_cat(e->ia_msg, sizeof e->ia_msg, n); pp_cat(e->ia_msg, sizeof e->ia_msg, " ms).");
+        pp_cat(e->ia_msg, sizeof e->ia_msg, "Responde en "); pp_cat(e->ia_msg, sizeof e->ia_msg, n); pp_cat(e->ia_msg, sizeof e->ia_msg, " ms.");
         llm_conf_recarga();
         kprint("[PRIMEROS PASOS] IA probada: funciona\n");
     } else { pp_cat(e->ia_msg, sizeof e->ia_msg, "No funciona: "); pp_cat(e->ia_msg, sizeof e->ia_msg, pp_ia_err); kprint("[PRIMEROS PASOS] IA probada: no funciona\n"); }
@@ -350,9 +379,9 @@ static void pp_ia_dibuja(uint32_t w, uint32_t h, const struct pp_estado *e, stru
     pp_centro(cx, ty, "Tu inteligencia artificial", 26, PP_TXT, 1, t.w - 60);
     if (e->ia_fase == PPF_TIPO) {
         pp_centro(cx, ty + 40, "\302\277D\303\263nde est\303\241 el modelo con el que vas a hablar?", 15, PP_DIM, 0, t.w - 60);
-        static const char *const g[3] = { "PC", "LAN", "Nube" };
-        static const char *const ti[3] = { "En este equipo", "En mi red local", "Un proveedor" };
-        static const char *const su[3] = { "Privado y sin internet", "Un servidor llama.cpp", "Claude, OpenAI o Gemini" };
+        static const char *const g[3] = { "PC", "Red", "Nube" };                     /* SOMA_487_HZ_PRIMEROS: sin «LAN» ni «llama.cpp» */
+        static const char *const ti[3] = { "En este equipo", "En otro ordenador", "Un proveedor" };
+        static const char *const su[3] = { "Privado y sin internet", "De tu casa u oficina", "Claude, OpenAI o Gemini" };
         for (int i = 0; i < 3; i++) { struct pp_rect o = pp_opcion3(w, h, i); pp_opcion_dibuja(o, g[i], ti[i], su[i], e->ia_tipo == i, pp_dentro(o, e->mx, e->my)); }
     } else if (e->ia_fase == PPF_DATOS) {
         struct pp_rect f0 = pp_fila_red(w, h, 0), f1 = pp_fila_red(w, h, 1);
@@ -369,7 +398,7 @@ static void pp_ia_dibuja(uint32_t w, uint32_t h, const struct pp_estado *e, stru
             pp_campo(f1.x, f1.y, f1.w, e->ia_txt, e->ia_ntxt, 1, "Clave de la API (se guarda cifrada si hay contrase\303\261a)");
             pp_centro(cx, f1.y + 56, "Lo que preguntes viajar\303\241 a los servidores de ese proveedor.", 13, PP_DIM, 0, t.w - 60);
         } else {
-            pp_centro(cx, ty + 40, "La direcci\303\263n de tu servidor de modelos (llama.cpp u otro compatible con OpenAI).", 15, PP_DIM, 0, t.w - 60);
+            pp_centro(cx, ty + 40, "La direcci\303\263n del ordenador que tiene el modelo (te la da quien lo instal\303\263).", 15, PP_DIM, 0, t.w - 60);
             pp_campo(f1.x, f1.y - 30, f1.w, e->ia_txt, e->ia_ntxt, 0, "Por ejemplo 192.168.1.200:8087");
         }
     } else if (e->ia_fase == PPF_MODELO) {
@@ -386,7 +415,7 @@ static void pp_ia_dibuja(uint32_t w, uint32_t h, const struct pp_estado *e, stru
         pp_centro(cx, ty + 70, pp_ia_c.model[pp_ia_c.prov], 15, PP_DIM, 0, t.w - 60);
         int32_t y = pp_fila_red(w, h, 1).y;
         if (pp_ia_ocupado) pp_centro(cx, y, "Probando: le pido que conteste...", 17, PP_TXT, 0, t.w - 60);
-        else if (e->ia_ok == 1) pp_centro(cx, y, "Funciona. Intro para seguir.", 20, PP_OK, 1, t.w - 60);
+        else if (e->ia_ok == 1) pp_centro(cx, y, "\302\241Funciona!", 22, PP_OK, 1, t.w - 60);   /* SOMA_487_HZ_PRIMEROS: el tiempo de respuesta va debajo (no se repite) */
         else pp_centro(cx, y, "No ha funcionado. Esc para cambiar algo.", 17, 0x00FCA5A5u, 1, t.w - 60);
     }
     if (e->ia_msg[0]) pp_centro(cx, pp_boton(w, h, 0).y - 30, e->ia_msg, 13, e->ia_ok == 1 ? PP_OK : PP_DIM, 0, t.w - 60);
@@ -524,8 +553,8 @@ static void pp_me_dibuja(uint32_t w, uint32_t h, const struct pp_estado *e, stru
     struct pp_rect r;
     r = pp_fila_aj(w, h, 0); pp_fila_ajuste(r, "Recordar lo que hablamos", "Para seguir donde lo dejaste", PPT_INTERRUPTOR, e->me_activa, 0, e->me_foco == 0, pp_dentro(r, e->mx, e->my));
     r = pp_fila_aj(w, h, 1); pp_fila_ajuste(r, "Aprender de lo que me cuentas", "Datos como tu nombre o tus gustos", PPT_INTERRUPTOR, e->me_ingesta, 0, e->me_foco == 1, pp_dentro(r, e->mx, e->my));
-    r = pp_fila_aj(w, h, 2); pp_fila_ajuste(r, "Motor de embeddings", "Para buscar por el sentido, no solo por palabras", PPT_SELECTOR, 0, pp_motores[e->me_motor], e->me_foco == 2, pp_dentro(r, e->mx, e->my));
-    if (e->me_motor == 2) { r = pp_fila_aj(w, h, 3); pp_fila_ajuste(r, "Servidor de embeddings", "Compatible con /v1/embeddings", PPT_TEXTO, 0, e->me_url, e->me_foco == 3, pp_dentro(r, e->mx, e->my)); }
+    r = pp_fila_aj(w, h, 2); pp_fila_ajuste(r, "B\303\272squeda por significado", "Para buscar por el sentido, no solo por palabras", PPT_SELECTOR, 0, pp_motores[e->me_motor], e->me_foco == 2, pp_dentro(r, e->mx, e->my));
+    if (e->me_motor == 2) { r = pp_fila_aj(w, h, 3); pp_fila_ajuste(r, "Servidor de esa b\303\272squeda", "Su direcci\303\263n (compatible con OpenAI)", PPT_TEXTO, 0, e->me_url, e->me_foco == 3, pp_dentro(r, e->mx, e->my)); }
     pp_centro(cx, pp_boton(w, h, 0).y - 26, "Flechas: moverse y cambiar \302\267 Espacio: activar o desactivar", 13, 0x0064748Bu, 0, t.w - 60);
 }
 static void pp_de_dibuja(uint32_t w, uint32_t h, const struct pp_estado *e, struct pp_rect t, int32_t cx, int32_t ty)
@@ -535,11 +564,12 @@ static void pp_de_dibuja(uint32_t w, uint32_t h, const struct pp_estado *e, stru
     char zn[96]; zn[0] = 0;
     const struct zona *z = e->de_zona >= 0 ? zona_i(e->de_zona) : 0;
     if (z) pp_cat(zn, sizeof zn, z->nombre); else hora_nombre_zona(zn, sizeof zn);
+    pp_tildes(zn, sizeof zn);                                              /* SOMA_487_HZ_PRIMEROS */
     struct pp_rect r;
     r = pp_fila_aj(w, h, 0); pp_fila_ajuste(r, "Zona horaria", "Para el reloj y la agenda", PPT_SELECTOR, 0, zn, e->de_foco == 0, pp_dentro(r, e->mx, e->my));
-    r = pp_fila_aj(w, h, 1); pp_fila_ajuste(r, "El reloj del equipo guarda", "Hora local si compartes disco con Windows", PPT_SELECTOR, 0, e->de_reloj ? "Hora local (Windows)" : "UTC (Linux, Mac)", e->de_foco == 1, pp_dentro(r, e->mx, e->my));
+    r = pp_fila_aj(w, h, 1); pp_fila_ajuste(r, "El reloj del equipo guarda", "Hora local si compartes disco con Windows", PPT_SELECTOR, 0, e->de_reloj ? "Hora local (Windows)" : "Hora universal (UTC)", e->de_foco == 1, pp_dentro(r, e->mx, e->my));
 #if defined(__x86_64__)
-    r = pp_fila_aj(w, h, 2); pp_fila_ajuste(r, "Leer en voz alta las respuestas", "La voz del orbe (si hay voces en /voces)", PPT_INTERRUPTOR, e->de_leer, 0, e->de_foco == 2, pp_dentro(r, e->mx, e->my));
+    r = pp_fila_aj(w, h, 2); pp_fila_ajuste(r, "Leer en voz alta las respuestas", "SOMA lee lo que contesta (si hay voces instaladas)", PPT_INTERRUPTOR, e->de_leer, 0, e->de_foco == 2, pp_dentro(r, e->mx, e->my));
 #endif
     pp_centro(cx, pp_boton(w, h, 0).y - 26, "Flechas: moverse y cambiar \302\267 Espacio: activar o desactivar", 13, 0x0064748Bu, 0, t.w - 60);
 }
@@ -601,7 +631,7 @@ static void pp_dibuja(uint32_t w, uint32_t h, const struct pp_estado *e)
         pp_centro(cx, ty + 140, "Bienvenido a SOMA", 30, PP_TXT, 1, t.w - 60);
         static const char *const l[] = { "Vamos a dejarlo a tu gusto en un par de minutos.",
                                          "Puedes saltar cualquier paso y volver aqu\303\255 cuando quieras",
-                                         "con la orden primeros_pasos.", 0 };
+                                         "con la tecla Windows: escribe \302\253primeros pasos\302\273.", 0 };   /* SOMA_487_HZ_PRIMEROS */
         pp_lineas(cx, ty + 196, l, t.w - 80);
         pp_pinta_boton(sig, "Empezar", 1, pp_dentro(sig, e->mx, e->my));
     } else if (e->paso == PP_TECLADO) {
@@ -627,7 +657,9 @@ static void pp_dibuja(uint32_t w, uint32_t h, const struct pp_estado *e)
     } else if (e->paso == PP_IA) {                                        /* SOMA_402_PRIMEROS_IA */
         pp_ia_dibuja(w, h, e, t, cx, ty);
         pp_pinta_boton(atr, "Atr\303\241s", 0, pp_dentro(atr, e->mx, e->my));
-        pp_pinta_boton(sig, e->ia_ok == 1 ? "Siguiente" : "Saltar", 1, pp_dentro(sig, e->mx, e->my));
+        {   /* SOMA_487_HZ_PRIMEROS: el boton principal hace lo que toca en cada fase (antes, con una direccion escrita, «Saltar» se saltaba la IA) */
+            const char *bt = e->ia_fase == PPF_TIPO ? "Siguiente" : e->ia_fase == PPF_DATOS ? "Probar" : e->ia_fase == PPF_MODELO ? "Elegir" : (e->ia_ok == 1 ? "Siguiente" : "Saltar");
+            pp_pinta_boton(sig, bt, 1, pp_dentro(sig, e->mx, e->my)); }
     } else if (e->paso == PP_RED) {                                       /* SOMA_401_PRIMEROS_RED */
         pp_red_dibuja(w, h, e, t, cx, ty);
         pp_pinta_boton(atr, "Atr\303\241s", 0, pp_dentro(atr, e->mx, e->my));
@@ -642,7 +674,7 @@ static void pp_dibuja(uint32_t w, uint32_t h, const struct pp_estado *e)
         pp_opcion_dibuja(o0, e->hay_clave ? "OK" : "* * *", e->hay_clave ? "Cambiarla" : "Poner contrase\303\261a",
                          "De 4 a 64 caracteres", e->sel == 0, pp_dentro(o0, e->mx, e->my));
         pp_opcion_dibuja(o1, e->hay_clave ? "=" : "Luego", e->hay_clave ? "Dejarla as\303\255" : "Ahora no",
-                         e->hay_clave ? "Ya tienes contrase\303\261a" : "Se puede poner luego: bloqueo contrasena", e->sel == 1, pp_dentro(o1, e->mx, e->my));
+                         e->hay_clave ? "Ya tienes contrase\303\261a" : "Puedes ponerla m\303\241s tarde desde aqu\303\255 mismo", e->sel == 1, pp_dentro(o1, e->mx, e->my));
         if (e->clave_nueva) pp_centro(cx, o0.y + o0.h + 18, "Contrase\303\261a guardada: el llavero est\303\241 activo.", 15, PP_OK, 1, t.w - 60);
         pp_pinta_boton(atr, "Atr\303\241s", 0, pp_dentro(atr, e->mx, e->my));
         pp_pinta_boton(sig, "Siguiente", 1, pp_dentro(sig, e->mx, e->my));
@@ -656,10 +688,10 @@ static void pp_dibuja(uint32_t w, uint32_t h, const struct pp_estado *e)
         { const struct llm_conf *lc = llm_conf_get(); pp_cat(itxt, sizeof itxt, llm_prov_label(lc->prov)); if (lc->model[lc->prov][0]) { pp_cat(itxt, sizeof itxt, " \302\267 "); pp_cat(itxt, sizeof itxt, lc->model[lc->prov]); } if (e->ia_ok != 1) pp_cat(itxt, sizeof itxt, " (sin probar)"); }
         fil[nf][0] = "IA"; aviso[nf] = e->ia_ok != 1; fil[nf++][1] = itxt;
         char mtxt[80]; mtxt[0] = 0;                                        /* SOMA_403_PRIMEROS_MEMORIA */
-        if (e->me_cargada) { pp_cat(mtxt, sizeof mtxt, e->me_activa ? "Activa" : "Desactivada"); if (e->me_activa) { pp_cat(mtxt, sizeof mtxt, " \302\267 embeddings: "); pp_cat(mtxt, sizeof mtxt, pp_motores[e->me_motor]); } }
+        if (e->me_cargada) { pp_cat(mtxt, sizeof mtxt, e->me_activa ? "Activa" : "Desactivada"); if (e->me_activa) { pp_cat(mtxt, sizeof mtxt, " \302\267 b\303\272squeda: "); pp_cat(mtxt, sizeof mtxt, pp_motores[e->me_motor]); } }
         else pp_cat(mtxt, sizeof mtxt, "Como estaba");
         fil[nf][0] = "Memoria"; aviso[nf] = 0; fil[nf++][1] = mtxt;
-        char ztxt[96]; ztxt[0] = 0; hora_nombre_zona(ztxt, sizeof ztxt);
+        char ztxt[96]; ztxt[0] = 0; hora_nombre_zona(ztxt, sizeof ztxt); pp_tildes(ztxt, sizeof ztxt);
         fil[nf][0] = "Zona horaria"; aviso[nf] = 0; fil[nf++][1] = ztxt;
         fil[nf][0] = "Teclado"; aviso[nf] = 0; fil[nf++][1] = keyboard_get_layout() ? "Espa\303\261ol (Espa\303\261a)" : "Ingl\303\251s (EE. UU.)";
         fil[nf][0] = "Contrase\303\261a"; aviso[nf] = !e->hay_clave; fil[nf++][1] = e->hay_clave ? "Puesta \302\267 llavero activo" : "Sin poner";
@@ -715,6 +747,13 @@ static int pp_elige(uint32_t w, uint32_t h, struct pp_estado *e, int cual)
 }
 static int pp_intro(uint32_t w, uint32_t h, struct pp_estado *e)
 {
+    if (e->paso == PP_IA) {                                               /* SOMA_487_HZ_PRIMEROS: el boton principal del paso de la IA */
+        if (pp_ia_ocupado) return 0;
+        if (e->ia_fase == PPF_TIPO) { pp_ia_tipo_ok(e); return 0; }
+        if (e->ia_fase == PPF_DATOS) { pp_ia_datos_ok(e); return 0; }
+        if (e->ia_fase == PPF_MODELO) { pp_ia_modelo_ok(e); return 0; }
+        return PPA_SIGUE;
+    }
     if (e->paso == PP_CLAVE && e->sel == 0 && !e->clave_nueva) return pp_elige(w, h, e, 0);
     return PPA_SIGUE;
 }

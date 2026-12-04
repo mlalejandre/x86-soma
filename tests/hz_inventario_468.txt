@@ -1,0 +1,40 @@
+# SOMA_468_HZ_RED: inventario de las aplicaciones del escritorio.
+# Una linea por icono: ETIQUETA APP (la etiqueta es la clave de /etc/escritorio.conf: no se cambia).
+# 'sin_icono APP': aplicaciones que existen pero se abren por otra via (ordenes, el agente, otras aplicaciones).
+SOMA         APP_AGENT_CHAT
+TERM         APP_TERMINAL_SHELL
+WEB          APP_WEB_BROWSER
+FILES        APP_FILE_MANAGER
+IMG          APP_IMAGE_VIEWER
+NOTES        APP_NOTEPAD
+MEM          APP_AGENT_MEMORY
+LAYOUT       APP_LAYOUT
+CODER        APP_CODER_APP
+PAINT        APP_PAINT
+AGENTES      APP_AGENTS
+MEDIA        APP_MEDIA
+PDF          APP_PDF
+MONITOR      APP_SYSMON
+GRABAR       APP_RECORDER
+CAMARA       APP_CAMERA
+CAPTURA      APP_CAPTURE
+AJUSTES      APP_SETTINGS
+YOUTUBE      APP_YOUTUBE
+AGENDA       APP_AGENDA
+CORREO       APP_CORREO
+DISCOS       APP_DISCOS
+NOTICIAS     APP_NOTICIAS
+CONTACTOS    APP_CONTACTOS
+HOJA         APP_HOJA
+TEXTOS       APP_DOCUMENTO
+SSH          APP_SSH
+VPN          APP_VPN
+CONSOLAS     APP_MEGADRIVE
+CALCULADORA  APP_CALCULADORA
+ASISTENTE    APP_PRIMEROS
+MINERO       APP_MINERO
+RED          APP_RED
+WIKI         APP_WIKI
+PARTITURAS   APP_PARTITURA
+COMPRESOR    APP_COMPRESOR
+sin_icono APP_SOMA_APP

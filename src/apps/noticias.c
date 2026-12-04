@@ -16,6 +16,7 @@
 #include "zona.h"
 #include "inv_tema.h"
 #include "memoria.h"
+#include "web_aislado.h"                               /* SOMA_493_NOTICIAS_DDG: bw_ddg_aislado (DuckDuckGo, leido en leesvc) */
 
 #define NT_MAX   40                              /* titulares que se guardan por categoria */
 #define NT_TMP   120                             /* los que se leen de todos los canales antes de quitar repetidos */
@@ -100,12 +101,49 @@ static int rss_aislado(const char *xml, uint32_t len, struct nt_item *it, int ma
 
 static int hay_red(void) { return netif_active() && (net_ip[0] || net_ip[1] || net_ip[2] || net_ip[3]); }
 
+/* SOMA_493_NOTICIAS_DDG: solo para las pruebas en QEMU (no hay Internet de verdad): con /etc/noticias_pruebas.conf
+ * ("base=http://10.0.2.2:8000") cada descarga va a <base>/proxy?u=<direccion> (un servidor de pruebas con respuestas fijas). */
+static char g_pr_base[96]; static int g_pr_leido;
+static const char *url_real(const char *u, char *o, uint32_t cap)
+{
+    if (!g_pr_leido) {
+        char b[160]; int n = vfs_read("/etc/noticias_pruebas.conf", b, sizeof b - 1); g_pr_leido = 1; g_pr_base[0] = 0;
+        if (n > 5) { b[n] = 0; if (b[0] == 'b' && b[1] == 'a' && b[2] == 's' && b[3] == 'e' && b[4] == '=') { uint32_t k = 0; for (const char *c = b + 5; *c && *c != '\n' && *c != '\r' && *c != ' ' && k + 1 < sizeof g_pr_base; c++) g_pr_base[k++] = *c; g_pr_base[k] = 0; } }
+    }
+    if (!g_pr_base[0]) return u;
+    static const char HX[] = "0123456789ABCDEF";
+    uint32_t p = 0; put(o, cap, &p, g_pr_base); put(o, cap, &p, "/proxy?u=");
+    for (const unsigned char *c = (const unsigned char *)u; *c && p + 4 < cap; c++) {
+        if ((*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9') || *c == '-' || *c == '.' || *c == '_') o[p++] = (char)*c;
+        else { o[p++] = '%'; o[p++] = HX[*c >> 4]; o[p++] = HX[*c & 15]; }
+    }
+    o[p] = 0;
+    return o;
+}
+/* DuckDuckGo (version ligera): titulares sin fecha. >0 cuantos; 0 ninguno; <0 no se pudo descargar */
+static int busca_ddg(const char *q, int en, int dias, struct nt_item *dst, int max)
+{
+    static char url[NT_URL], ur[NT_URL * 2], d[8192];
+    if (max <= 0 || !nt_ddg_url(q, en, dias, url, sizeof url)) return -1;
+    static struct wn_resp rs; struct wn_req rq;
+    memset(&rq, 0, sizeof rq); memset(&rs, 0, sizeof rs);
+    rq.url = url_real(url, ur, sizeof ur); rq.accept = "text/html"; rq.timeout_ms = 12000; rq.max_body = 393216; rq.direct = 1;
+    int k = -1;
+    if (wn_fetch_isolated(&rq, &rs) == 0 && rs.status == 200 && rs.body && rs.len) {
+        d[0] = 0;
+        int r = bw_ddg_aislado(rs.body, d, sizeof d, max < 15 ? max : 15);
+        k = r > 0 ? nt_ddg_items(d, dst, max) : 0;
+    }
+    wn_free_isolated(&rs);
+    return k;
+}
+
 /* un canal: titulares en dst (hasta max). >0 cuantos; 0 ninguno; <0 fallo (motivo en err) */
 static int baja_canal(const char *url, struct nt_item *dst, int max, char *err, uint32_t ecap)
 {
-    static struct wn_resp rs; struct wn_req rq;
+    static struct wn_resp rs; struct wn_req rq; static char ur[NT_FURL * 3];
     memset(&rq, 0, sizeof rq); memset(&rs, 0, sizeof rs);
-    rq.url = url; rq.accept = "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5";
+    rq.url = url_real(url, ur, sizeof ur); rq.accept = "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5";
     rq.timeout_ms = 12000; rq.max_body = 3u << 20; rq.direct = 1;
     int k = -1;
     if (wn_fetch_isolated(&rq, &rs) == 0 && rs.status == 200 && rs.body && rs.len) {
@@ -131,11 +169,14 @@ static void carga(int cat)
     if (!hay_red()) { lk(); e->estado = NTE_ERROR; scpy(e->err, "Sin conexion a Internet.", sizeof e->err); ulk(); g_ver++; return; }
     struct nt_item *tmp = (struct nt_item *)kmalloc(NT_TMP * sizeof *tmp);
     if (!tmp) { lk(); e->estado = NTE_ERROR; scpy(e->err, "Sin memoria.", sizeof e->err); ulk(); g_ver++; return; }
-    int n = 0, fallos = 0; char err[120]; err[0] = 0;
-    for (int i = 0; i < nu && n < NT_TMP; i++) {
-        int k = baja_canal(urls[i], tmp + n, NT_TMP - n, err, sizeof err);
-        if (k > 0) n += k; else fallos++;
-    }
+    int n = 0, fallos = 0, intentos = 0; char err[120]; err[0] = 0;
+    /* SOMA_493_NOTICIAS_DDG: primero los canales de medios de la categoria; Google Noticias (urls[0]) solo completa si hay pocos.
+     * Los canales propios de la persona (urls[1..]) se leen siempre. */
+    for (int a = 0; nt_cat_alt(cat, a) && n < NT_TMP; a++) { intentos++; int k = baja_canal(nt_cat_alt(cat, a), tmp + n, NT_TMP - n, err, sizeof err); if (k > 0) n += k; else fallos++; }
+    for (int i = 1; i < nu && n < NT_TMP; i++) { intentos++; int k = baja_canal(urls[i], tmp + n, NT_TMP - n, err, sizeof err); if (k > 0) n += k; else fallos++; }
+    if (n < 15 && n < NT_TMP) { intentos++; int k = baja_canal(urls[0], tmp + n, NT_TMP - n, err, sizeof err); if (k > 0) n += k; else fallos++; }
+    if (n > 0) fallos = 0;                                       /* con algo que ensenar, el fallo de un canal no se muestra como error */
+    (void)intentos;
     n = nt_limpia(tmp, n);
     if (n > NT_MAX) n = NT_MAX;
     lk();
@@ -282,7 +323,7 @@ static const char SYS_RES[] =
     "espanol un resumen claro de lo mas importante, en Markdown: empieza con dos o tres frases con lo principal; despues agrupa por "
     "temas con ### y vinetas breves. Pon la cita [n] detras de cada dato. No inventes nada que no este en los titulares ni lo completes "
     "con lo que sepas; si algo solo lo cuenta un medio, dilo. Termina con una seccion '## Fuentes' con la lista numerada: medio, "
-    "titular y enlace de las que hayas usado.";
+    "[titular](enlace) de las que hayas usado (el enlace tal cual viene entre < >).";
 static void pon_titulares(char *pr, uint32_t pc, uint32_t *p, const struct nt_item *it, int n)
 {
     int64_t ya = noticias_ahora();
@@ -308,7 +349,7 @@ static const char SYS_BUS[] =
     "y vinetas breves, de lo mas nuevo a lo mas viejo. Pon la cita [n] detras de cada dato. Usa solo los titulares que traten de lo "
     "que ha pedido e ignora los demas. No inventes nada que no este en los titulares ni lo completes con lo que sepas; si algo solo "
     "lo cuenta un medio, dilo. Si no hay nada del tema, dilo claramente. Termina con una seccion '## Fuentes' con la lista numerada "
-    "(con su [n]) de medio y titular de las que hayas usado.";
+    "(con su [n]) de las que hayas usado, cada una asi: medio: [titular](enlace), con el enlace tal cual viene entre < >.";
 static void resume(int cat)
 {
     struct cat_est *e = &g_cat[cat];
@@ -332,7 +373,7 @@ static void resume(int cat)
         if (h[0]) { put(pr, pc, &p, ", "); put(pr, pc, &p, h); }
         put(pr, pc, &p, ") "); put(pr, pc, &p, x->tit);
         if (x->desc[0]) { put(pr, pc, &p, ". "); put(pr, pc, &p, x->desc); }
-        if (x->url[0] && cat != NTC_BUSCA) { put(pr, pc, &p, " <"); put(pr, pc, &p, x->url); put(pr, pc, &p, ">"); }   /* SOMA_433: en Buscar, sin enlaces (se abren en la lista) */
+        if (x->url[0]) { put(pr, pc, &p, " <"); put(pr, pc, &p, x->url); put(pr, pc, &p, ">"); }   /* SOMA_493: tambien en Buscar (el informe enlaza cada fuente) */
         put(pr, pc, &p, "\n");
     }
     e->res_estado = NTE_CARGANDO;
@@ -497,25 +538,29 @@ static void bus_ejecuta(const char *pide)
     if (!tmp) { lk(); e->estado = NTE_ERROR; scpy(e->err, "Sin memoria.", sizeof e->err); e->fase[0] = 0; ulk(); g_ver++; return; }
     int n = 0, fallos = 0; char err[120]; err[0] = 0;
     for (int i = 0; i < pl.n && n < NT_BUS_TMP; i++) {
-        if (!nt_busca_url(pl.q[i], pl.en[i], pl.dias, url, sizeof url)) continue;
         bus_fase(pl.en[i] ? "Buscando (en ingl\303\251s)" : "Buscando", pl.q[i], i + 1, pl.n);
-        static struct wn_resp rs; struct wn_req rq;
+        /* SOMA_493_NOTICIAS_DDG: DuckDuckGo primero; si trae poco, Google Noticias completa (con fecha) */
+        int kd = busca_ddg(pl.q[i], pl.en[i], pl.dias, tmp + n, NT_BUS_TMP - n);
+        if (kd > 0) n += kd;
+        if (kd >= 4 || n >= NT_BUS_TMP) continue;
+        if (!nt_busca_url(pl.q[i], pl.en[i], pl.dias, url, sizeof url)) continue;
+        static struct wn_resp rs; struct wn_req rq; static char ur[NT_URL * 3];
         memset(&rq, 0, sizeof rq); memset(&rs, 0, sizeof rs);
-        rq.url = url; rq.accept = "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.5";
+        rq.url = url_real(url, ur, sizeof ur); rq.accept = "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.5";
         rq.timeout_ms = 12000; rq.max_body = 3u << 20; rq.direct = 1;
         if (wn_fetch_isolated(&rq, &rs) == 0 && rs.status == 200 && rs.body && rs.len) {
             int k = rss_aislado(rs.body, rs.len, tmp + n, NT_BUS_TMP - n, "");
             if (k > 0) n += k;
-        } else {
+        } else if (kd <= 0) {                                      /* ni DuckDuckGo ni Google */
             uint32_t p = 0; fallos++; err[0] = 0;
-            if (rs.status > 0) { put(err, sizeof err, &p, "Google Noticias respondi\303\263 "); putd(err, sizeof err, &p, rs.status); put(err, sizeof err, &p, " a alguna b\303\272squeda."); }
+            if (rs.status > 0) { put(err, sizeof err, &p, "DuckDuckGo no trajo nada y Google Noticias respondi\303\263 "); putd(err, sizeof err, &p, rs.status); put(err, sizeof err, &p, " a alguna b\303\272squeda."); }
             else put(err, sizeof err, &p, "Alguna b\303\272squeda no se pudo descargar.");
         }
         wn_free_isolated(&rs);
     }
     /* 3) juntar: del periodo, sin repetidos, de lo mas nuevo a lo mas viejo */
     int64_t desde = noticias_ahora() - (int64_t)pl.dias * 1440 - 60;
-    int m = 0; for (int i = 0; i < n; i++) if (tmp[i].t >= desde) { if (m != i) tmp[m] = tmp[i]; m++; }
+    int m = 0; for (int i = 0; i < n; i++) if (tmp[i].t >= desde || tmp[i].t == 0) { if (m != i) tmp[m] = tmp[i]; m++; }   /* SOMA_493: los de DuckDuckGo no traen fecha (ya van filtrados por periodo) */
     n = nt_limpia(tmp, m);
     if (n > NT_BUS_MAX) n = NT_BUS_MAX;
     lk();
@@ -659,16 +704,19 @@ int noticias_busca_espera(const char *pide, int ver, char *o, uint32_t cap)
         char *r = (char *)kmalloc(NT_RES);
         if (r) { noticias_resumen(NTC_BUSCA, r, NT_RES); put(o, cap, &p, r); put(o, cap, &p, "\n\n"); kfree(r); }
     } else { put(o, cap, &p, "(Sin informe de la IA: "); put(o, cap, &p, v.res_err[0] ? v.res_err : "el modelo no ha respondido"); put(o, cap, &p, ")\n\n"); }
-    put(o, cap, &p, "Titulares:\n");
+    put(o, cap, &p, "**Titulares**\n\n");
     int64_t ya = noticias_ahora();
     for (int i = 0; i < 15; i++) {
         struct nt_item x; if (!noticias_item(NTC_BUSCA, i, &x)) break;
         char h[24]; nt_hace(ya, x.t, h, sizeof h);
-        put(o, cap, &p, "["); putd(o, cap, &p, i + 1); put(o, cap, &p, "] "); put(o, cap, &p, x.tit); put(o, cap, &p, " ("); put(o, cap, &p, x.fuente);
+        putd(o, cap, &p, i + 1); put(o, cap, &p, ". ");                /* SOMA_493: una lista (cada titular en su linea) */
+        if (x.url[0]) { put(o, cap, &p, "["); put(o, cap, &p, x.tit); put(o, cap, &p, "]("); put(o, cap, &p, x.url); put(o, cap, &p, ")"); }   /* SOMA_493: enlazado */
+        else put(o, cap, &p, x.tit);
+        put(o, cap, &p, " ("); put(o, cap, &p, x.fuente);
         if (h[0]) { put(o, cap, &p, ", "); put(o, cap, &p, h); }
         put(o, cap, &p, ")\n");
     }
-    if (ver && gui_is_running()) put(o, cap, &p, "\nTodos los titulares, con su enlace, est\303\241n en la aplicaci\303\263n Noticias (Buscar con IA).\n");
+    if (ver && gui_is_running()) put(o, cap, &p, "\nUn clic en un titular lo abre en el Navegador; todos est\303\241n en la aplicaci\303\263n Noticias (Buscar con IA).\n");
     return 1;
 }
 int noticias_cmd(const char *a, char *o, uint32_t cap)

@@ -62,16 +62,231 @@ static void gui_turn_service(void)              /* bucle principal, punto seguro
     while (g_turn_req && g_gui_loop_on) thread_sleep(1);
     g_turn_grant = 0;
 }
+#include "agent_ruta.h"                                       /* SOMA_497_PANTALLA: ar_pantalla */
+static void pantalla_run(const char *mision, int modo);       /* SOMA_497_PANTALLA: gui_pantalla.c */
+static void pantalla_guarda(void);
+static int g_pan_modo;                                         /* la mision que va al hilo mira la pantalla (ar_pantalla) */
 static void agent_thread_main(void *arg)
 {
     (void)arg;
-    agent_run("soma", g_agent_mis_ptr ? g_agent_mis_ptr : g_agent_mission);
+    const char *m = g_agent_mis_ptr ? g_agent_mis_ptr : g_agent_mission;
+    if (g_pan_modo) pantalla_run(m, g_pan_modo);               /* SOMA_497_PANTALLA */
+    else agent_run("soma", m);
     g_agent_thr_done = 1;
+}
+/* antes de dar una mision al hilo (hilo de la GUI): si mira la pantalla y el panel no esta abierto, se copia ahora (con el panel, ya
+ * se copio al abrirlo: lo que habia debajo) */
+static void pantalla_prepara(const char *mision)
+{
+    g_pan_modo = ar_pantalla(mision);
+    if (g_pan_modo && !hzp_abierto) pantalla_guarda();
+}
+
+/* ====================================================================
+ * SOMA_496_COLA: la cola de peticiones (src/agent/cola.c). Lo que se pide desde el orbe o el panel mientras SOMA trabaja se apunta y
+ * empieza solo al acabar lo anterior. "Pausar y hacer esta": la mision en marcha se para en su proximo punto seguro (entre dos
+ * ordenes del agente, sin la pantalla cogida: ahi no tiene nada a medias) y queda en la cola con los pasos ya hechos; la nueva va
+ * delante y, al terminar, la pausada se reanuda con esos pasos como contexto. Un dibujo no hace falta pararlo: lo pinta Paint por su
+ * cuenta, asi que el agente lo deja alli (sigue en paralelo, "en segundo plano") y queda libre. La cola la toca solo este hilo (el del
+ * escritorio); el del agente deja los pasos en un anillo (cola_anillo) y la orden "agentes cola quita" pide por cola_pide_quitar.
+ * ==================================================================== */
+#include "cola.h"
+#include "llm.h"
+#include "llm_proto.h"
+#define COLA_NUCLEO 1                          /* misiones a la vez en el agente (agent.c guarda su estado en globales) */
+static int g_cola_ok;
+static uint32_t g_cola_id;                     /* la tarea de la cola que lleva el agente (0: una del chat o del maquetador) */
+static char *g_cola_mis;                       /* el texto que se le dio (con lo hecho, si se reanuda) */
+static volatile int g_pausa_pedida, g_pausa_en_punto; static int g_pausa_matada;
+static uint32_t g_cola_fondo_id;               /* el dibujo que sigue en Paint por su cuenta */
+static uint64_t g_cola_libre_ms;               /* cuando quedo libre el agente: la siguiente espera un poco (se ve la respuesta) */
+#define COLA_ANILLO 16
+static char g_cola_anillo[COLA_ANILLO][120]; static volatile uint32_t g_anillo_ini, g_anillo_fin;
+/* carriles del modelo activo: un proveedor en la nube con clave atiende varias peticiones a la vez (2); un servidor local, las ranuras
+ * que se le hayan dado (llama.cpp --parallel N), declaradas en /etc/cola.conf con "ranuras=N" (1 si no se dice) */
+static void cola_lee_carriles(void)
+{
+    const struct llm_conf *lc = llm_conf_get();
+    int ranuras = 1, nubes = 0;
+    if (lc && (lc->prov == LLM_OPENAI || lc->prov == LLM_CLAUDE || lc->prov == LLM_GEMINI) && lc->key[lc->prov][0]) { nubes = 1; ranuras = 0; }
+    else if (lc && lc->prov == LLM_LOCAL) {
+        char b[96]; int n = vfs_read("/etc/cola.conf", b, sizeof b - 1);
+        if (n > 0) {
+            b[n] = 0;
+            for (int i = 0; i + 8 < n; i++) if (b[i] == 'r' && b[i + 1] == 'a' && b[i + 2] == 'n' && b[i + 3] == 'u' && b[i + 4] == 'r' && b[i + 5] == 'a' && b[i + 6] == 's' && b[i + 7] == '=') {
+                int v = 0; for (int k = i + 8; k < n && b[k] >= '0' && b[k] <= '9' && v < 100; k++) v = v * 10 + (b[k] - '0');
+                if (v > 0) ranuras = v;
+                break;
+            }
+        }
+    }
+    cola_carriles_sis = cola_carriles(ranuras, nubes);
+}
+static struct cola *cola_g(void) { if (!g_cola_ok) { cola_inicia(&cola_sis); g_cola_ok = 1; cola_nucleo_sis = COLA_NUCLEO; } return &cola_sis; }
+static int cola_carriles_ahora(void) { int k = cola_carriles_sis < COLA_NUCLEO ? cola_carriles_sis : COLA_NUCLEO; return k < 1 ? 1 : k; }
+
+/* desde gui_fase_orden (gui_prompter.c), en el hilo del agente, antes de cada orden: aqui se puede pausar */
+static void cola_punto_seguro(const char *linea)
+{
+    if (!gui_in_agent_thread()) return;
+    struct tcb *t = thread_current();
+    if (g_pausa_pedida && g_gui_depth == 0 && !(t && g_turn_tid == t->tid)) {
+        g_pausa_en_punto = 1;
+        for (;;) thread_sleep(50);              /* el escritorio termina este hilo aqui (cola_tick): no queda nada a medias */
+    }
+    if (!g_cola_id || !linea || !*linea) return;
+    uint32_t f = g_anillo_fin;
+    if (f - g_anillo_ini >= COLA_ANILLO) return;            /* lleno: el escritorio va atrasado, se pierde este paso */
+    char *d = g_cola_anillo[f % COLA_ANILLO]; uint32_t k = 0;
+    while (linea[k] && linea[k] != '\n' && k + 1 < sizeof g_cola_anillo[0]) { d[k] = linea[k]; k++; }
+    d[k] = 0;
+    __sync_synchronize(); g_anillo_fin = f + 1;
+}
+static void cola_vacia_anillo(void)
+{
+    struct cola *c = cola_g();
+    while (g_anillo_ini != g_anillo_fin) {
+        uint32_t i = g_anillo_ini;
+        int q = cola_busca(c, g_cola_id);
+        if (q >= 0) cola_paso(c, q, g_cola_anillo[i % COLA_ANILLO]);
+        __sync_synchronize(); g_anillo_ini = i + 1;
+    }
+}
+/* arranca en el hilo del agente la tarea i de la cola (el agente esta libre). 1 si ha salido */
+static int cola_arranca(int i)
+{
+    struct cola *c = cola_g();
+    if (i < 0 || i >= c->n || g_agent_thr_on || !g_gui_loop_on) return 0;
+    cola_lee_carriles();
+    uint32_t cap = COLA_TXT + COLA_HECHO + 300;
+    char *m = (char *)kmalloc(cap);
+    if (!m) return 0;
+    (void)cola_mision(c, i, m, cap);
+    if (g_cola_mis) kfree(g_cola_mis);
+    g_cola_mis = m;
+    struct cola_t *t = &c->t[i];
+    int reanuda = t->est == CT_PAUSADA;
+    log_add(agent_log, &agent_log_count, "user> ", t->txt, COLOR_CYAN, 76);
+    her_begin_turn(t->txt);
+    agent_global_scroll = 0; her_prev_len = 0; her_pulse = 0; agent_last_response[0] = '\0';
+    g_anillo_ini = g_anillo_fin = 0;
+    g_agent_thr_done = 0; g_gui_req = 0; g_gui_grant = 0; g_gui_depth = 0;
+    g_agent_mis_ptr = m;
+    pantalla_prepara(t->txt);                                   /* SOMA_497_PANTALLA */
+    her_agent_busy = 1; g_agent_thr_on = 1;
+    struct tcb *at = thread_create("soma_agente", agent_thread_main, 0);
+    if (!at) { g_agent_thr_on = 0; her_agent_busy = 0; g_agent_mis_ptr = 0; return 0; }
+    g_agent_tid = at->tid; thread_set_owner(at, ACCT_AGENT);
+    g_cola_id = t->id;
+    cola_estado(c, i, CT_MARCHA, timer_get_uptime_ms());
+    {   char cor[96], msg[160]; uint32_t p = 0; cola_corto(t->txt, cor, sizeof cor, 40);
+        const char *pre = reanuda ? "Sigo con \302\253" : "Empiezo con \302\253";
+        while (*pre && p + 1 < sizeof msg) msg[p++] = *pre++;
+        for (const char *q = cor; *q && p + 4 < sizeof msg; q++) msg[p++] = *q;
+        msg[p++] = (char)0xC2; msg[p++] = (char)0xBB; msg[p] = 0;
+        clip_toast_ms(msg, 2500u); }
+    return 1;
+}
+/* la mision que acaba de terminar (agent_turn_finish, antes de limpiar): a la cola lo que le toca */
+static void cola_turno_fin(void)
+{
+    struct cola *c = cola_g();
+    cola_vacia_anillo();
+    int i = g_cola_id ? cola_busca(c, g_cola_id) : -1;
+    uint64_t now = timer_get_uptime_ms();
+    if (i >= 0) {
+        int est = c->t[i].est;
+        const char *r = agent_last_response;
+        int detenida = r[0] == 'M' && r[1] == 'i' && r[2] == 's' && r[3] == 'i';   /* "Mision detenida." (Esc o Parar) */
+        if (g_pausa_matada && est == CT_PAUSANDO) cola_estado(c, i, CT_PAUSADA, now);
+        else if (est == CT_FONDO) { }                                         /* sigue en Paint */
+        else if (detenida) cola_quita(c, i);
+        else cola_fin(c, i, 1, r, now);
+    }
+    g_cola_libre_ms = g_pausa_matada || (i >= 0 && c->t[i].est == CT_FONDO) ? 0 : now;   /* se paro para hacer otra: esa, ya */
+    g_cola_id = 0; g_pausa_pedida = 0; g_pausa_en_punto = 0; g_pausa_matada = 0;
+}
+/* lo que se pide con SOMA ocupada: a la cola. Devuelve el numero (id) o 0 si esta llena */
+static uint32_t cola_apunta(const char *txt)
+{
+    struct cola *c = cola_g();
+    int i = cola_mete(c, txt, timer_get_uptime_ms());
+    return i >= 0 ? c->t[i].id : 0;
+}
+/* "pausar la actual y hacer esta": 2 = el dibujo se queda en Paint y esta empieza ya; 1 = se pausara en su proximo punto seguro
+ * (la nueva va la primera de la cola); 0 = no se puede pausar (va la primera de la cola); -1 = la cola esta llena */
+static int cola_pausa_y_haz(const char *txt)
+{
+    struct cola *c = cola_g();
+    int j = cola_mete(c, txt, timer_get_uptime_ms());
+    if (j < 0) return -1;
+    cola_delante(c, j);
+    int i = g_cola_id ? cola_busca(c, g_cola_id) : -1;
+    if (!g_agent_thr_on || g_agent_thr_done || i < 0) return 0;
+    if (cola_dibujo(c->t[i].txt) && paint_ia_slot() >= 0) {                  /* lo pinta Paint: el agente solo espera */
+        cola_estado(c, i, CT_FONDO, timer_get_uptime_ms());
+        g_cola_fondo_id = c->t[i].id;
+        (void)thread_kill(g_agent_tid);
+        g_gui_req = 0; g_gui_grant = 0; g_gui_depth = 0;
+        const char *m = "El dibujo sigue en Paint por su cuenta; mientras, atiendo lo que me acabas de pedir.";
+        uint32_t k = 0; while (m[k] && k + 1 < sizeof agent_last_response) { agent_last_response[k] = m[k]; k++; } agent_last_response[k] = 0;
+        g_agent_thr_done = 1;
+        g_cola_libre_ms = 0;
+        return 2;
+    }
+    cola_estado(c, i, CT_PAUSANDO, timer_get_uptime_ms());
+    g_pausa_pedida = 1;
+    return 1;
+}
+/* cada vuelta del bucle del escritorio y del panel. espera_ms: lo que se espera antes de arrancar la siguiente. 1 = algo cambio */
+static int cola_tick(uint32_t espera_ms)
+{
+    struct cola *c = cola_g();
+    uint32_t v0 = c->ver;
+    uint64_t now = timer_get_uptime_ms();
+    cola_vacia_anillo();
+    if (cola_pide_quitar) {                                               /* "agentes cola quita N" / "vacia" */
+        uint32_t id = cola_pide_quitar; cola_pide_quitar = 0;
+        for (int i = c->n - 1; i >= 0; i--) {
+            int est = c->t[i].est;
+            if (est == CT_MARCHA || est == CT_PAUSANDO || est == CT_FONDO) continue;
+            if (id == 0xFFFFFFFFu || c->t[i].id == id) cola_quita(c, i);
+        }
+    }
+    if (g_pausa_en_punto && g_agent_thr_on && !g_agent_thr_done) {       /* llego a su punto seguro: se para aqui */
+        (void)thread_kill(g_agent_tid);
+        g_gui_req = 0; g_gui_grant = 0; g_gui_depth = 0;
+        const char *m = "En pausa: sigo despu\303\251s con esto, en cuanto acabe lo que me acabas de pedir.";
+        uint32_t k = 0; while (m[k] && k + 1 < sizeof agent_last_response) { agent_last_response[k] = m[k]; k++; } agent_last_response[k] = 0;
+        g_pausa_matada = 1; g_pausa_en_punto = 0; g_pausa_pedida = 0;
+        g_agent_thr_done = 1;
+        g_cola_libre_ms = 0;
+    }
+    if (g_cola_fondo_id) {                                                /* el dibujo que sigue en Paint */
+        int i = cola_busca(c, g_cola_fondo_id);
+        if (i < 0) g_cola_fondo_id = 0;
+        else if (paint_ia_slot() < 0) {
+            char m[200]; int st = paint_ia_estado(m, sizeof m);
+            char r[300]; uint32_t p = 0;
+            const char *a = st == -1 ? "No se ha podido terminar el dibujo: " : "Dibujo terminado en Paint: ";
+            while (*a && p + 1 < sizeof r) r[p++] = *a++;
+            for (const char *q = m; *q && p + 1 < sizeof r; q++) r[p++] = *q;
+            r[p] = 0;
+            cola_fin(c, i, st != -1, r, now);
+            g_cola_fondo_id = 0;
+        }
+    }
+    if (!g_agent_thr_on && g_gui_loop_on && cola_pendientes(c) && now - g_cola_libre_ms >= espera_ms) {
+        int i = cola_siguiente(c, cola_carriles_ahora());
+        if (i >= 0) (void)cola_arranca(i);
+    }
+    return c->ver != v0;
 }
 /* cierre del turno (lo hace el bucle principal) */
 static void agent_turn_finish(void)
 {
     const uint32_t wrap = 76;
+    cola_turno_fin();                                           /* SOMA_496_COLA */
     her_agent_busy = 0;
     agentes_reg_fin(agent_last_response);                       /* SOMA_338_AGENTES: si se detuvo, agent_run no llego a cerrarla */
     (void)chat_agente_fin(agent_last_response);                 /* SOMA_285_CHAT: si el turno era del chat, la respuesta va a su conversacion */
@@ -339,9 +554,15 @@ static void submit_global_agent_prompt(uint32_t win_x, uint32_t win_y, uint32_t 
     mission_copy[n] = '\0';
 
     const uint32_t wrap = 76;
-    if (g_agent_thr_on) {   /* PARCHE 091: una mision a la vez */
-        log_add(agent_log, &agent_log_count, "[soma]: ", "Sigo trabajando en la mision anterior; espera a que termine.", 0x00FBBF24, wrap);
-        her_refresh_all(); fb_present();
+    if (g_agent_thr_on) {   /* PARCHE 091: una mision a la vez. SOMA_496_COLA: lo nuevo se apunta en la cola y empieza al acabar */
+        uint32_t id = g_gui_loop_on ? cola_apunta(mission_copy) : 0;
+        if (id) {
+            log_add(agent_log, &agent_log_count, "user> ", mission_copy, COLOR_CYAN, wrap);
+            log_add(agent_log, &agent_log_count, "[soma]: ", "Apuntado en la cola: empiezo en cuanto acabe lo de ahora (agentes cola).", 0x00FBBF24, wrap);
+            clip_toast_ms("En la cola: empieza al acabar lo de ahora", 2500u);
+            agent_global_len = 0; agent_global_cursor = 0; agent_global_cmd[0] = '\0';
+        } else log_add(agent_log, &agent_log_count, "[soma]: ", "Sigo trabajando en la mision anterior y la cola esta llena; espera a que termine.", 0x00FBBF24, wrap);
+        if (!hzp_abierto) { her_refresh_all(); fb_present(); }
         return;
     }
     log_add(agent_log, &agent_log_count, "user> ", mission_copy, COLOR_CYAN, wrap);
@@ -355,18 +576,25 @@ static void submit_global_agent_prompt(uint32_t win_x, uint32_t win_y, uint32_t 
     her_pulse = 0;
     agent_last_response[0] = '\0';
 
+    if (!hzp_abierto) {                                     /* SOMA_484_HZ_PANEL: con el panel abierto lo repinta el panel (sin parpadeo) */
     her_refresh_all();
     fb_present();
+    }
 
     /* PARCHE 091: la mision va a su hilo; si no se puede crear, como antes (bloqueando) */
     if (g_gui_loop_on) {
+        {   struct cola *cq = cola_g(); cola_lee_carriles(); int qi = cola_mete(cq, mission_copy, timer_get_uptime_ms());   /* SOMA_496_COLA: en la cola, en marcha */
+            if (qi >= 0) { cola_estado(cq, qi, CT_MARCHA, timer_get_uptime_ms()); g_cola_id = cq->t[qi].id; } else g_cola_id = 0;
+            g_anillo_ini = g_anillo_fin = 0; }
         for (uint32_t i = 0; i < sizeof(g_agent_mission); i++) { g_agent_mission[i] = mission_copy[i]; if (!mission_copy[i]) break; }
         g_agent_thr_done = 0; g_gui_req = 0; g_gui_grant = 0; g_gui_depth = 0;
         g_agent_mis_ptr = 0;                                    /* SOMA_285_CHAT */
+        pantalla_prepara(mission_copy);                         /* SOMA_497_PANTALLA */
         her_agent_busy = 1; g_agent_thr_on = 1;
         struct tcb *at = thread_create("soma_agente", agent_thread_main, 0);
         if (at) { g_agent_tid = at->tid; thread_set_owner(at, ACCT_AGENT); return; }
         g_agent_thr_on = 0; her_agent_busy = 0;
+        if (g_cola_id) { int qi = cola_busca(cola_g(), g_cola_id); cola_quita(cola_g(), qi); g_cola_id = 0; }
     }
     her_anim_start();
     agent_run("soma", mission_copy);
@@ -416,6 +644,7 @@ int gui_agent_submit_chat(const char *mision)
     agent_last_response[0] = '\0';
     her_pulse = 0;
     g_agent_thr_done = 0; g_gui_req = 0; g_gui_grant = 0; g_gui_depth = 0;
+    g_pan_modo = 0;                                             /* SOMA_497_PANTALLA: el chat no mira la pantalla */
     her_agent_busy = 1; g_agent_thr_on = 1;
     struct tcb *at = thread_create("soma_agente", agent_thread_main, 0);
     if (at) { g_agent_tid = at->tid; thread_set_owner(at, ACCT_AGENT); return 0; }

@@ -17,6 +17,7 @@ struct wiki_estado {
     char archivo[128], titulo[96], fecha[16];  /* el archivo, el nombre de la coleccion y su fecha (AAAA-MM) */
     uint64_t tam; uint32_t articulos;
     int cargando; char err[160];
+    char zim_aviso[200];                       /* SOMA_494: por que no se ha abierto ninguna (no hay .zim, o hay y no se puede abrir) */
     /* descarga y actualizacion */
     int bajando, comprobando; uint64_t bajado, total; char bajando_nombre[64], msg[200];
     struct wmd_var ofertas[3]; int nofertas; uint64_t ofertas_t;

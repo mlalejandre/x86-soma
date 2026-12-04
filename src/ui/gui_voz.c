@@ -100,7 +100,7 @@ static void her_voz_stop_and_transcribe(void)
 /* El texto entra por el teclado: lo recibe quien tenga el foco, como si se hubiera escrito. */
 static void her_voz_type_text(void)
 {
-    int orb = current_app == APP_DESKTOP && agent_global_focus && !her_icons_visible;
+    int orb = current_app == APP_DESKTOP && agent_global_focus;
     uint32_t n = 0; while (her_voz_text[n]) n++;
     if (orb) while (n && her_voz_text[n - 1] == '.') her_voz_text[--n] = 0;     /* al orbe, sin el punto final (como 244) */
     uint32_t put = console_inject_text(her_voz_text);
@@ -110,7 +110,7 @@ static void her_voz_type_text(void)
 #endif
 
 /* En cada vuelta del bucle del escritorio. 0 = nada; 1 = la pastilla cambio (basta fb_present); 2 = hay que repintar todo. */
-static int her_voz_tick(void)
+static int her_voz_tick_ptt(void)
 {
 #if defined(__x86_64__)
     uint64_t now = timer_get_uptime_ms();
@@ -167,11 +167,38 @@ static int her_voz_tick(void)
         int was = her_voz_shown_kind; her_voz_shown_kind = kind; her_voz_last_present = now;
         return was ? 2 : 1;                       /* cambia el tamano o desaparece: repintar lo que hay debajo */
     }
-    if ((kind == 1 || kind == 2) && now - her_voz_last_present >= 120u) { her_voz_last_present = now; return 1; }
+    if ((kind == 1 || kind == 2) && now - her_voz_last_present >= 33u) { her_voz_last_present = now; return 1; }   /* SOMA_500_VOZ_ORBE: el orbe rueda (antes 120 ms) */
     return 0;
 #else
     return 0;
 #endif
+}
+/* SOMA_500_OSD: la tarjeta del volumen y del brillo (clipboard.c) anima la barra y se desvanece: necesita volcados mientras dura */
+static int her_osd_tick(void)
+{
+    static int ant; static uint64_t u;
+    if (clip_osd_animando()) { uint64_t now = timer_get_uptime_ms(); ant = 1; if (now - u >= 25u) { u = now; return 1; } return 0; }
+    if (ant) { ant = 0; return 2; }
+    return 0;
+}
+/* SOMA_500_VOZ_ORBE: 'escritorio dictado prueba' ensena la tarjeta del dictado sin grabar (4 s escuchando, 2,5 s transcribiendo) */
+volatile int her_voz_demo_pedida;
+static uint64_t her_voz_demo_t0;
+static int her_voz_tick(void)
+{
+    uint64_t now = timer_get_uptime_ms();
+    if (her_voz_demo_pedida) { her_voz_demo_pedida = 0; her_voz_demo_t0 = now; her_voz_t0 = now; }
+    if (her_voz_demo_t0) {
+        uint64_t t = now - her_voz_demo_t0;
+        int kind = t < 4000u ? 1 : t < 6500u ? 2 : 0, was = her_voz_shown_kind;
+        her_voz_shown_kind = kind;
+        if (!kind) { her_voz_demo_t0 = 0; return was ? 2 : 0; }
+        if (was != kind) return was ? 2 : 1;
+        static uint64_t u; if (now - u >= 33u) { u = now; return 1; }
+        return 0;
+    }
+    int r = her_voz_tick_ptt(), o = her_osd_tick();
+    return r > o ? r : o;
 }
 /* Esc mientras graba: cancela. 1 = consumido. */
 static int her_voz_escape(void)
@@ -182,8 +209,48 @@ static int her_voz_escape(void)
     return 0;
 }
 
-/* Pastilla global (la llama fb_present en cada volcado, encima de cualquier ventana). */
+/* Pastilla global (la llama fb_present en cada volcado, encima de cualquier ventana).
+ * SOMA_500_VOZ_ORBE: mientras se graba sale una tarjeta con un orbe vivo: el nucleo late con el volumen de la voz, dos arcos ruedan
+ * a su alrededor (en sentidos contrarios) y a la derecha pasa la onda de lo que se va oyendo; al transcribir, el orbe se vuelve azul
+ * y tres puntos giran. Antes era una pastilla de texto con un punto que parpadeaba. Los avisos siguen siendo una pastilla. */
 static void her_ayuda_draw(void);                /* SOMA_294_AYUDA: src/ui/gui_ayuda.c (debajo de la pastilla) */
+#define VZ_ONDA 28
+static uint8_t vz_onda[VZ_ONDA]; static int vz_onda_i; static uint64_t vz_onda_t; static int vz_nivel_suave;
+static void vz_arco(int32_t cx, int32_t cy, int32_t r, uint32_t a0, uint32_t largo, int32_t grosor16, uint32_t rgb)
+{
+    const int pasos = 10;
+    for (int k = 0; k < pasos; ++k) {                         /* la cola del arco se desvanece */
+        uint32_t a = a0 + largo * (uint32_t)k / pasos, b = a0 + largo * (uint32_t)(k + 1) / pasos;
+        uint32_t al = 40u + 215u * (uint32_t)(k + 1) / pasos;
+        fb_line_aa(cx * 16 + her_cs(a) * r / 64, cy * 16 + her_sn(a) * r / 64, cx * 16 + her_cs(b) * r / 64, cy * 16 + her_sn(b) * r / 64, grosor16, (al << 24) | (rgb & 0xFFFFFFu));
+    }
+}
+static void vz_orbe(int32_t cx, int32_t cy, int32_t R, int kind, int nivel, uint64_t now)
+{
+    uint32_t base = kind == 1 ? 0xFB7185u : 0x60A5FAu, hondo = kind == 1 ? 0x7F1D1Du : 0x1E3A8Au;
+    uint32_t lat = (uint32_t)(her_sn((uint32_t)((now % 1400u) * 1024u / 1400u)) + 1024) * 128u / 2048u;   /* respiracion 0..128 */
+    int32_t rc = R * (70 + (kind == 1 ? nivel * 30 / 100 : (int)lat * 10 / 128)) / 100;
+    for (int k = 3; k >= 1; --k) {                            /* halo: mas grande cuanto mas fuerte se habla */
+        int32_t rr = rc + k * (2 + (kind == 1 ? nivel / 25 : 1));  /* como mucho 40 px: cabe en la tarjeta */
+        uint32_t al = (uint32_t)(18 + (kind == 1 ? nivel : 30) / 4) / (uint32_t)k;
+        fb_fill_rrect_aa(cx - rr, cy - rr, rr * 2, rr * 2, rr, (al << 24) | base);
+    }
+    fb_fill_rrect_aa(cx - rc, cy - rc, rc * 2, rc * 2, rc, 0xFF000000u | her_mix256(hondo, base, 150u + lat / 2u));
+    int32_t rb = rc * 55 / 100;                               /* brillo de arriba a la izquierda */
+    fb_fill_rrect_aa(cx - rc / 3 - rb / 2, cy - rc / 3 - rb / 2, rb, rb, rb / 2, 0x50FFFFFFu);
+    if (kind == 1) {                                          /* dos arcos que ruedan en sentidos contrarios */
+        uint32_t a1 = (uint32_t)(now % 1000u) * 1024u / 1000u, a2 = 1024u - (uint32_t)(now % 1450u) * 1024u / 1450u;
+        vz_arco(cx, cy, R + 5, a1, 300u, 40, 0xFFE4E6u);
+        vz_arco(cx, cy, R + 10, a2 + 512u, 220u, 28, base);
+    } else {                                                  /* transcribiendo: tres puntos que giran */
+        uint32_t a = (uint32_t)(now % 900u) * 1024u / 900u;
+        for (int k = 0; k < 3; ++k) {
+            uint32_t b = a + (uint32_t)k * 341u;
+            int32_t x = cx + her_cs(b) * (R + 7) / 1024, y = cy + her_sn(b) * (R + 7) / 1024, d = 7 - k;
+            fb_fill_rrect_aa(x - d / 2, y - d / 2, d, d, d / 2, 0xF0000000u | 0xBFDBFEu);
+        }
+    }
+}
 void voz_ptt_overlay_draw(void)
 {
     her_ayuda_draw();                            /* SOMA_294_AYUDA */
@@ -192,42 +259,60 @@ void voz_ptt_overlay_draw(void)
     uint32_t sw = fb_get_width(), sh = fb_get_height();
     if (sw < 200u || sh < 200u) return;
     uint64_t now = timer_get_uptime_ms();
-    char line[128]; uint32_t p = 0;
-    const char *a = kind == 1 ? "Escuchando  (suelta Alt al terminar)  " : kind == 2 ? "Transcribiendo...  " : her_voz_msg;
-    int inst = -1;
+    if (kind == 3) {                                          /* un aviso: pastilla */
+        int32_t tw = si_text_w(her_voz_msg, 14, 0), pw = tw + 48, ph = 40;
+        if (pw > (int32_t)sw - 20) pw = (int32_t)sw - 20;
+        int32_t px = ((int32_t)sw - pw) / 2, py = (int32_t)sh - 170;
+        fb_fill_rrect_aa(px, py, pw, ph, 20, 0xF0111827u);
+        fb_stroke_rrect_aa(px, py, pw, ph, 20, 0xFFFBBF24u);
+        si_text(px + 24, py, ph, her_voz_msg, 14, 0x00FDE68Au, 0);
+        fb_damage(px - 2, py - 2, pw + 4, ph + 4);
+        return;
+    }
+    int inst = -1, nivel = 0;
 #if defined(__x86_64__)
-    if (kind == 2) { inst = voz_install_progress(); if (inst >= 0) a = "Instalando el modelo de voz...  "; }   /* SOMA_246: 1a vez con otro modelo */
+    if (kind == 2) inst = voz_install_progress();             /* SOMA_246: 1a vez con otro modelo */
+    if (kind == 1) { struct micrec_info in; micrec_info(&in); nivel = in.level > 100 ? 100 : in.level; }
 #endif
-    while (*a && p + 12 < sizeof line) line[p++] = *a++;
-    if (inst >= 0) { if (inst >= 10) line[p++] = (char)('0' + inst / 10 % 10); line[p++] = (char)('0' + inst % 10); line[p++] = ' '; line[p++] = '%'; }
-    else if (kind == 1 || kind == 2) {
-        uint32_t s = (uint32_t)((now - her_voz_t0) / 1000u);
-        if (s >= 60) { line[p++] = (char)('0' + s / 60 % 10); line[p++] = ':'; s %= 60; line[p++] = (char)('0' + s / 10); }
-        else if (s >= 10) line[p++] = (char)('0' + s / 10);
-        line[p++] = (char)('0' + s % 10); line[p++] = ' '; line[p++] = 's';
-    }
-    line[p] = 0;
-    int bars = 16, bw = 5, gap = 3, barw = kind == 1 ? bars * (bw + gap) + 18 : 0;
-    uint32_t tw = (uint32_t)font_text_width(kind == 3 ? line : "Escuchando  (suelta Alt al terminar)  0:00 s", 1);   /* ancho fijo mientras dura */
-    int32_t pw = (int32_t)tw + 60 + barw, ph = 40;
+    if (her_voz_demo_t0 && kind == 1) nivel = 50 + her_sn((uint32_t)(now % 700u) * 1024u / 700u) * 45 / 1024;   /* la prueba: una voz de mentira */
+    vz_nivel_suave += (nivel - vz_nivel_suave) / 2;           /* sin saltos */
+    if (kind == 1 && now - vz_onda_t >= 50u) { vz_onda_t = now; vz_onda[vz_onda_i] = (uint8_t)vz_nivel_suave; vz_onda_i = (vz_onda_i + 1) % VZ_ONDA; }
+    int32_t pw = 470, ph = 78;
     if (pw > (int32_t)sw - 20) pw = (int32_t)sw - 20;
-    int32_t px = ((int32_t)sw - pw) / 2, py = (int32_t)sh - 160;
-    uint32_t edge = kind == 1 ? 0x00FB7185u : kind == 2 ? 0x0093C5FDu : 0x00FBBF24u;
-    fb_fill_rounded_rect(px, py, pw, ph, 20, 0x00111827u);
-    fb_draw_rounded_rect(px, py, pw, ph, 20, edge);
-    if (kind != 3) {
-        uint32_t pulse = (uint32_t)(her_sn((uint32_t)((now % 900u) * 1024u / 900u)) + 1024) * 256u / 2048u;
-        uint32_t dot = kind == 1 ? her_mix256(0x007F1D1Du, 0x00FB7185u, pulse) : her_mix256(0x001E3A8Au, 0x0093C5FDu, pulse);
-        fb_fill_rrect_aa(px + 18, py + 13, 14, 14, 7, dot);
-    }
-    font_draw_string((uint32_t)(px + (kind == 3 ? 24 : 42)), (uint32_t)(py + 16), line, kind == 1 ? 0x00FECDD3u : kind == 2 ? 0x00BFDBFEu : 0x00FDE68Au, 1);
-    if (kind == 1) {                                          /* nivel del microfono */
-        struct micrec_info in; micrec_info(&in);
-        int lit = in.level * bars / 100, x0 = px + pw - barw;
-        for (int i = 0; i < bars; i++) {
-            int h = 4 + (i < lit ? 4 + i : 0); if (h > 22) h = 22;
-            fb_fill_rrect_aa(x0 + i * (bw + gap), py + ph / 2 - h / 2, bw, h, 2, i < lit ? 0x00FB7185u : 0x00334155u);
+    int32_t px = ((int32_t)sw - pw) / 2, py = (int32_t)sh - 190;
+    uint32_t borde = kind == 1 ? 0xFFFB7185u : 0xFF60A5FAu;
+    fb_fill_rrect_aa(px, py, pw, ph, 24, 0xF00F1624u);
+    fb_stroke_rrect_aa(px, py, pw, ph, 24, (0x90u << 24) | (borde & 0xFFFFFFu));
+    vz_orbe(px + 44, py + ph / 2, 22, kind, vz_nivel_suave, now);
+    char t[64]; uint32_t p = 0;
+    const char *tit = kind == 1 ? "Te escucho" : inst >= 0 ? "Instalando el modelo de voz" : "Transcribiendo";
+    while (*tit && p + 8 < sizeof t) t[p++] = *tit++;
+    if (inst >= 0) { t[p++] = ' '; if (inst >= 10) t[p++] = (char)('0' + inst / 10 % 10); t[p++] = (char)('0' + inst % 10); t[p++] = ' '; t[p++] = '%'; }
+    else { int k = (int)(now / 350u % 4u); for (int i = 0; i < k && kind == 2; ++i) t[p++] = '.'; }
+    t[p] = 0;
+    si_text(px + 86, py + 12, 28, t, 17, 0x00FFFFFFu, 1);
+    char d[48]; p = 0;
+    {   uint32_t s = (uint32_t)((now - her_voz_t0) / 1000u);
+        if (s >= 60) { d[p++] = (char)('0' + s / 60 % 10); d[p++] = ':'; s %= 60; d[p++] = (char)('0' + s / 10); }
+        else if (s >= 10) d[p++] = (char)('0' + s / 10);
+        d[p++] = (char)('0' + s % 10); d[p++] = ' '; d[p++] = 's'; d[p] = 0; }
+    si_text(px + 86, py + 42, 22, kind == 1 ? "Suelta Alt para terminar \302\267 Esc cancela" : "Lo escribo donde est\303\251 el cursor", 12, 0x0094A3B8u, 0);
+    int32_t ox = px + pw - 126, ow = 104, oy = py + ph / 2;
+    si_text(ox + ow - si_text_w(d, 12, 0), py + 8, 18, d, 12, kind == 1 ? 0x00FECDD3u : 0x00BFDBFEu, 0);
+    if (kind == 1) {                                          /* la onda de lo que se va oyendo (de izquierda a derecha, la ultima a la derecha) */
+        int32_t bw = ow / VZ_ONDA;
+        for (int k = 0; k < VZ_ONDA; ++k) {
+            int v = vz_onda[(vz_onda_i + k) % VZ_ONDA];
+            int32_t h = 3 + v * 26 / 100;
+            uint32_t c = her_mix256(0x475569u, 0xFB7185u, (uint32_t)(40 + k * 216 / VZ_ONDA));
+            fb_fill_rrect_aa(ox + k * bw, oy + 4 - h / 2, bw - 1 > 1 ? bw - 1 : 1, h, 1, 0xFF000000u | c);
         }
+    } else {                                                  /* barra indeterminada */
+        int32_t bx = ox, by = oy + 2, bwid = ow;
+        fb_fill_rrect_aa(bx, by, bwid, 6, 3, 0xFF1E293Bu);
+        int32_t seg = bwid / 3, pos = (int32_t)((now % 1200u) * (uint32_t)(bwid + seg) / 1200u) - seg;
+        int32_t a0 = pos < 0 ? 0 : pos, a1 = pos + seg > bwid ? bwid : pos + seg;
+        if (a1 > a0) fb_fill_rrect_aa(bx + a0, by, a1 - a0, 6, 3, 0xFF60A5FAu);
     }
-    fb_damage(px, py, pw + 1, ph + 1);
+    fb_damage(px - 4, py - 4, pw + 8, ph + 8);
 }

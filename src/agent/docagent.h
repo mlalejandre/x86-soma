@@ -13,6 +13,8 @@
 #include <stdint.h>
 
 int  docagent_should_handle(const char *mission);
+int  docagent_actualidad(const char *mission);   /* SOMA_493: habla de noticias o actualidad (se buscan antes de redactar) */
+int  docagent_busca_web(const char *mission);    /* SOMA_493: pide buscar en Internet (se investiga antes de redactar) */
 /* progreso (opcional): texto corto de lo que esta haciendo */
 void docagent_set_progress(void (*cb)(const char *msg));
 /* Escribe el documento. out: resumen para el usuario (rutas). path_out (opcional): ruta del documento. 1 = bien. */

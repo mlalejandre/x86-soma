@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""SOMA_492_ARRANQUE: los menus de GRUB (QEMU y pendrive) ofrecen, en este orden, el escritorio, la terminal y el modo a prueba de
+fallos, con las opciones que lee src/core/arranque.h; las pruebas automaticas no esperan al menu de QEMU; nada se ha perdido de
+las opciones de antes del pendrive (otro PC, desde RAM, teclado, resolucion, un solo nucleo)."""
+import re, sys
+from pathlib import Path
+R = Path(__file__).resolve().parent.parent
+fallos = 0; n = 0
+def ck(c, que):
+    global fallos, n
+    n += 1
+    if not c: fallos += 1; print("FALLO:", que)
+def entradas(t):
+    """(titulo, linea multiboot, profundidad de submenu) de cada menuentry"""
+    out = []; prof = 0
+    for l in t.split("\n"):
+        s = l.strip()
+        if s.startswith("submenu "): prof += 1
+        m = re.match(r'menuentry "([^"]+)"', s)
+        if m: out.append([m.group(1), "", prof])
+        if s.startswith("multiboot") and out: out[-1][1] = s
+        if s == "}" and l.startswith("}") and prof: prof -= 1
+    return out
+for nombre, mb in (("grub/grub.cfg", "multiboot "), ("grub/grub-t480s.cfg", "multiboot2 ")):
+    t = (R / nombre).read_text()
+    e = entradas(t)
+    top = [x for x in e if x[2] == 0]
+    ck(len(top) == 3, f"{nombre}: tres entradas principales ({len(top)})")
+    ck([x[0] for x in top] == ["SOMA - Escritorio", "SOMA - Terminal (modo texto)", "SOMA - Modo a prueba de fallos"], f"{nombre}: escritorio, terminal y a prueba de fallos, en ese orden")
+    ck(re.search(r"^set default=0$", t, re.M) is not None, f"{nombre}: sin tocar nada, el escritorio")
+    ck(all(x[1].startswith(mb + "/boot/soma.elf") for x in e), f"{nombre}: todas cargan el nucleo con {mb.strip()}")
+    ck("soma.inicio=" not in top[0][1] and "soma.seguro" not in top[0][1], f"{nombre}: el escritorio sin opciones de modo")
+    ck("soma.inicio=terminal" in top[1][1] and "soma.seguro" not in top[1][1], f"{nombre}: la terminal")
+    ck("soma.inicio=seguro" in top[2][1] and "soma.seguro" in top[2][1], f"{nombre}: a prueba de fallos")
+    ck("soma.usbdisk=on" in top[2][1], f"{nombre}: a prueba de fallos conserva el disco USB (los archivos)")
+    ck(all(len(x[1]) < 200 for x in e), f"{nombre}: la linea de ordenes cabe (256 bytes en bootfb.c)")
+qemu = (R / "grub/grub.cfg").read_text()
+ck(re.search(r"^set timeout=[1-9]$", qemu, re.M) is not None and "timeout_style=menu" in qemu, "QEMU: el menu se ve unos segundos")
+ck('smbios --type 1 --get-string 7 --set soma_serie' in qemu and '"$soma_serie" = "soma-auto"' in qemu, "QEMU: las pruebas automaticas no esperan")
+for herr in ("tools/boot_smoke.py", "tools/hz_recorrido.py"):
+    ck("type=1,serial=soma-auto" in (R / herr).read_text(), f"{herr} arranca sin esperar al menu")
+usb = (R / "grub/grub-t480s.cfg").read_text()
+e = entradas(usb)
+ck("soma.maquina=t480s" in e[0][1], "pendrive: el escritorio es la entrada por defecto de antes (T480s, teclado espanol)")
+ck("soma.usbdisk=on" in e[2][1], "pendrive: a prueba de fallos conserva el disco USB (los archivos)")
+ck(re.search(r"^submenu ", usb, re.M) is not None, "pendrive: lo demas en un submenu")
+viejas = ["", "soma.maquina=t480s soma.ram=1", "soma.ram=1", "soma.teclado=es", "soma.teclado=us", "soma.maquina=t480s soma.smp=off"]
+opts = [x[1][len("multiboot2 /boot/soma.elf"):].strip() for x in e]
+ck(all(v in opts for v in viejas), "pendrive: siguen todas las opciones de antes")
+ck(any("gfxpayload=keep" in b for b in usb.split("menuentry")) and usb.count("1024x768x32,1024x768,auto") >= 2, "pendrive: resolucion nativa y segura")
+print(f"{'FALLO' if fallos else 'ok '} test_grub_492: {n} comprobaciones, {fallos} fallos")
+sys.exit(1 if fallos else 0)

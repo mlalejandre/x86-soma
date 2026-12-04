@@ -1,4 +1,5 @@
 #include "llavero.h"   /* SOMA_395_LLAVERO */
+#include "arranque.h"  /* SOMA_492_ARRANQUE */
 #include "primeros_logica.h"   /* SOMA_400_PRIMEROS_PASOS */
 #include "fb.h"
 #include "arch.h"
@@ -190,6 +191,18 @@ static void boot_done_thread(void *a)
 }
 #endif
 
+/* SOMA_492_ARRANQUE: escritorio, terminal o a prueba de fallos (el menu de GRUB; ver arranque.h) */
+int arranque_modo(void)
+{
+#ifdef __x86_64__
+    static int g_arranque = -1;
+    if (g_arranque < 0) g_arranque = arranque_de_linea(bootinfo_cmdline());
+    return g_arranque;
+#else
+    return 0;
+#endif
+}
+
 static void run_autoexec_line(const char *line)
 {
     static char out[512];
@@ -359,12 +372,16 @@ static void step_agent(void)
     console_history_load_from_vfs();
     static char init_dummy[128];
     char chk_init[16];
+    if (arranque_modo() & ARRANQUE_FALLOS) {           /* SOMA_492_ARRANQUE: a prueba de fallos, nada de lo que el usuario puso al arrancar */
+        kprint("\033[1;33m[A PRUEBA DE FALLOS]\033[0m no se ejecutan /etc/init.sh ni /autoexec.cmd; drivers opcionales apagados (soma.seguro)\n");
+    } else {
     if (vfs_read("/etc/init.sh", chk_init, sizeof(chk_init)) > 0) {
         kprint("\033[1;33m[INIT]: Ejecutando /etc/init.sh...\033[0m\n");
         dispatch_command("source /etc/init.sh", init_dummy, sizeof(init_dummy));
         kprint("\n");
     }
     if (bigfs_sys_autoexec(run_autoexec_line)) kprint("[AUTOEXEC] terminado\n");   /* SOMA_PARCHE_021_FPU: /autoexec.cmd del almacen grande, antes de la GUI */
+    }
     vfs_killtest_boot();                                /* PARCHE 114: solo actua si el disco lleva la marca de tools/killtest.py */
 #ifdef __aarch64__
     sd_autostart();                                     /* PARCHE 061: tarjeta SD (Pi 5) */
@@ -452,7 +469,7 @@ static void start_desktop(void)
     memprot_apply();               /* SOMA_192: segunda pasada, con los dispositivos ya mapeados por los drivers */
 #endif
     kprint("\033[1;32m[SOMA ready]\033[0m Sistema interactivo listo en consola serie.\n\n");
-    kprint("\033[1;36m[DESKTOP]: Iniciando Entorno Grafico SOMA por defecto...\033[0m\n");
+    if (!(arranque_modo() & ARRANQUE_TERMINAL)) kprint("\033[1;36m[DESKTOP]: Iniciando Entorno Grafico SOMA por defecto...\033[0m\n");
     BD("escritorio", 0);
     medios_inicia();               /* SOMA_363_ACCESO: pendrives y discos USB externos en /usb (hilo "medios") */
 #ifdef __x86_64__
@@ -462,6 +479,23 @@ static void start_desktop(void)
     if (fwcfg_read_file("opt/soma/selftest", g_selftest, sizeof g_selftest)) {   /* PARCHE 138 */
         kprint("[SELFTEST] pedido por QEMU: "); kprint(g_selftest); kprint("\n");
         thread_create("selftest", selftest_thread, 0);
+    }
+#endif
+#ifdef __x86_64__
+    if (arranque_modo() & ARRANQUE_TERMINAL) {          /* SOMA_492_ARRANQUE: "SOMA - Terminal" en el menu de GRUB */
+        /* lo que los hilos del arranque escriben al terminar (la prueba de la IA, el informe) no se mezcla con la terminal: se
+         * espera a que el arranque se de por bueno (unos 7 s, como mucho 12) y se deja la pantalla limpia */
+        kprint("\nPreparando la terminal de SOMA...\n");
+        for (int w = 0; w < 240 && bootdiag_in_boot(); ++w) thread_sleep(50);
+        thread_sleep(200);
+        for (int w = 0; w < 100 && bootdiag_report_status()[0] == 'g'; ++w) thread_sleep(50);   /* "generando..." el informe */
+        console_clear();
+        kprint("\033[1;36mTerminal de SOMA\033[0m (elegida en el menu de arranque)\n");   /* lineas de menos de 80 columnas */
+        kprint("  help    las ordenes de SOMA\n");
+        kprint("  vsoma   abre el escritorio\n");
+        if (arranque_modo() & ARRANQUE_FALLOS) kprint("  \033[1;33mA prueba de fallos:\033[0m drivers opcionales apagados, sin init.sh ni autoexec\n");
+        kprint("\n");
+        return;
     }
 #endif
 #ifdef PLATFORM_rpi5
@@ -491,6 +525,6 @@ void kernel_main(void)
         BOOT_STEPS[i].run();
     }
     start_desktop();
-    kprint("\033[1;32m[SOMA ready]\033[0m Modo texto activado.\n\n");
+    if (!(arranque_modo() & ARRANQUE_TERMINAL)) kprint("\033[1;32m[SOMA ready]\033[0m Modo texto activado.\n\n");   /* SOMA_492_ARRANQUE: la terminal ya se ha presentado */
     shell_run();
 }
