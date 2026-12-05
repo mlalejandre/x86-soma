@@ -17,6 +17,7 @@ struct wiki_estado {
     char archivo[128], titulo[96], fecha[16];  /* el archivo, el nombre de la coleccion y su fecha (AAAA-MM) */
     uint64_t tam; uint32_t articulos;
     int cargando; char err[160];
+    int abriendo;                              /* SOMA_513_WIKI: buscando y abriendo la ZIM en segundo plano */
     char zim_aviso[200];                       /* SOMA_494: por que no se ha abierto ninguna (no hay .zim, o hay y no se puede abrir) */
     /* descarga y actualizacion */
     int bajando, comprobando; uint64_t bajado, total; char bajando_nombre[64], msg[200];
@@ -24,6 +25,14 @@ struct wiki_estado {
     uint32_t ver;
 };
 void wiki_inicia(void);                        /* abre la ZIM mas reciente de /usuario/Wikipedia (si hay) */
+#define WIKI_NSUG 10
+/* SOMA_513_WIKI: lo mismo sin esperar (la ventana): abriendo = 1 mientras tanto */
+void wiki_inicia_fondo(void);
+void wiki_busca_pide(const char *q);           /* sugerencias en segundo plano */
+int  wiki_busca_lista(char t[][128], int max, char *q, uint32_t qcap);   /* las ultimas (negativo: aun buscando; n = -r - 1) */
+int  wiki_abre_enlace(const char *href);       /* un enlace del articulo abierto */
+int  wiki_abre_ruta(const char *ruta);         /* por la ruta dentro de la ZIM */
+int  wiki_abre_azar(void);                     /* un articulo cualquiera */
 void wiki_estado(struct wiki_estado *e);
 int  wiki_disponible(void);
 int  wiki_busca(const char *q, char titulos[][128], int max);            /* sugerencias por titulo */

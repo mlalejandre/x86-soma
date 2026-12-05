@@ -42,19 +42,29 @@
 #define MAX_TABS 6
 #define HOME_URL "file:///sys/inicio_web.html"            /* SOMA_486_HZ_WEB: una pagina de inicio para personas (antes la demostracion del motor) */
 #define HOME_RUTA "/sys/inicio_web.html"
-static const char HOME_HTML[] =
-    "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Inicio</title><style>"
+static const char HOME_CSS_OSCURO[] =
     "body{background:#0b1220;color:#e8eef8;font-family:sans-serif;margin:0}"
-    ".c{max-width:760px;margin:0 auto;padding:56px 24px;text-align:center}"
     "h1{font-size:34px;font-weight:bold;margin:0 0 6px 0;color:#ffffff}"
     ".s{color:#8fa3c6;font-size:16px;margin:0 0 26px 0}"
     "input{font-size:18px;padding:12px 18px;width:440px;border-radius:24px;border:1px solid #3b5a8c;background:#070c18;color:#ffffff}"
-    "button{font-size:17px;padding:12px 22px;margin-left:8px;border-radius:24px;border:0;background:#2563eb;color:#ffffff}"
-    ".g{margin-top:34px}"
     ".g a{display:inline-block;width:150px;margin:6px;padding:18px 6px;border-radius:14px;background:#131c30;border:1px solid #243a60;"
     "color:#e8eef8;text-decoration:none;font-size:15px}"
     ".g a span{display:block;color:#8fa3c6;font-size:12px;margin-top:4px}"
-    ".t{color:#6f7f9f;font-size:13px;margin-top:38px}"
+    ".t{color:#6f7f9f;font-size:13px;margin-top:38px}";
+static const char HOME_CSS_CLARO[] =                                        /* SOMA_509_TEMA_APPS: la misma pagina, de dia */
+    "body{background:#f4f6fa;color:#1b2436;font-family:sans-serif;margin:0}"
+    "h1{font-size:34px;font-weight:bold;margin:0 0 6px 0;color:#0b1220}"
+    ".s{color:#56657f;font-size:16px;margin:0 0 26px 0}"
+    "input{font-size:18px;padding:12px 18px;width:440px;border-radius:24px;border:1px solid #b9c6dc;background:#ffffff;color:#0b1220}"
+    ".g a{display:inline-block;width:150px;margin:6px;padding:18px 6px;border-radius:14px;background:#ffffff;border:1px solid #d5deeb;"
+    "color:#1b2436;text-decoration:none;font-size:15px}"
+    ".g a span{display:block;color:#62728e;font-size:12px;margin-top:4px}"
+    ".t{color:#7a879c;font-size:13px;margin-top:38px}";
+static const char HOME_CSS_COMUN[] =
+    ".c{max-width:760px;margin:0 auto;padding:56px 24px;text-align:center}"
+    "button{font-size:17px;padding:12px 22px;margin-left:8px;border-radius:24px;border:0;background:#2563eb;color:#ffffff}"
+    ".g{margin-top:34px}";
+static const char HOME_CUERPO[] =
     "</style></head><body><div class=\"c\">"
     "<h1>Internet</h1><p class=\"s\">Busca lo que quieras o elige un sitio</p>"
     "<form action=\"https://html.duckduckgo.com/html/\" method=\"get\"><input type=\"text\" name=\"q\" placeholder=\"Buscar en la web\">"
@@ -67,7 +77,20 @@ static const char HOME_HTML[] =
     "</div>"
     "<p class=\"t\">Ctrl+L: escribir una direcci\303\263n \302\267 Alt+flecha izquierda: volver atr\303\241s \302\267 Ctrl+T: pesta\303\261a nueva \302\267 /: buscar en la p\303\241gina</p>"
     "</div></body></html>";
-static void home_asegura(void) { if (vfs_size(HOME_RUTA) <= 0) (void)vfs_write(HOME_RUTA, HOME_HTML, (uint32_t)(sizeof HOME_HTML - 1)); }
+int gui_tema_claro(void);                                                   /* src/ui/gui.c (SOMA_509_TEMA_APPS) */
+/* SOMA_509_TEMA_APPS: la pagina de inicio sigue el tema del escritorio (se reescribe al cambiar) */
+static void home_asegura(void)
+{
+    static int escrita = -1;
+    int claro = gui_tema_claro() ? 1 : 0;
+    if (escrita == claro && vfs_size(HOME_RUTA) > 0) return;
+    static char h[sizeof HOME_CSS_CLARO + sizeof HOME_CSS_OSCURO + sizeof HOME_CSS_COMUN + sizeof HOME_CUERPO + 160];
+    uint32_t n = 0;
+    const char *partes[4] = { "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Inicio</title><style>", claro ? HOME_CSS_CLARO : HOME_CSS_OSCURO, HOME_CSS_COMUN, HOME_CUERPO };
+    for (int k = 0; k < 4; ++k) for (const char *q = partes[k]; *q && n + 1 < sizeof h; ++q) h[n++] = *q;
+    h[n] = 0;
+    if (vfs_write(HOME_RUTA, h, n) >= 0) escrita = claro;
+}
 #define WK_STACK (1024u * 1024u)
 #define JQ 48
 
@@ -812,7 +835,10 @@ static void page_title(char *o, int max)
 }
 
 static int sb_geom(struct geo *g, int *th, int *tr);
-static void draw_scrollbar(struct geo *g)
+static void draw_scrollbar_(struct geo *g);
+/* SOMA_509_TEMA_APPS: la barra de desplazamiento, la lista desplegable y el blanco de la vista son parte de la pagina: sin tema */
+static void draw_scrollbar(struct geo *g) { int t = fb_tema_puesto(); fb_tema_pon(0); draw_scrollbar_(g); fb_tema_pon(t); }
+static void draw_scrollbar_(struct geo *g)
 {
     struct wpage *p = s_pg; int x = g->vx + g->vw - SB_W, y = g->vy, h = g->vh;
     fb_fill_rect((uint32_t)x, (uint32_t)y, SB_W, (uint32_t)h, 0x00F1F3F5);
@@ -824,7 +850,9 @@ static void draw_scrollbar(struct geo *g)
     }
 }
 
-static void draw_dropdown(struct geo *g)
+static void draw_dropdown_(struct geo *g);
+static void draw_dropdown(struct geo *g) { int t = fb_tema_puesto(); fb_tema_pon(0); draw_dropdown_(g); fb_tema_pon(t); }
+static void draw_dropdown_(struct geo *g)
 {
     struct wpage *p = s_pg; struct wnode *sel = p->dd_sel; if (!sel || !p->lay) return;
     int x, y, w, h; if (!wl_node_rect(p->lay, sel, &x, &y, &w, &h)) return;
@@ -917,7 +945,7 @@ static void snap_show_rows(int x, int y, int row, int n)
 static void snap_show(int x, int y, int w, int h)
 {
     if (s_snap && s_snap_w == w && s_snap_h == h) snap_show_rows(x, y, 0, h);
-    else fb_fill_rect((uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h, 0x00FFFFFF);
+    else { int t = fb_tema_puesto(); fb_tema_pon(0); fb_fill_rect((uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h, 0x00FFFFFF); fb_tema_pon(t); }   /* SOMA_509 */
 }
 /* SOMA_PARCHE_028_UI: huella de todo lo que cambia el aspecto de la pagina. Si no cambia, el fotograma reutiliza la
  * imagen anterior (una copia de memoria) en vez de volver a pintar el arbol de cajas y reescalar cada foto. */
@@ -1242,7 +1270,9 @@ void browser_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint3
                 s_snap_r0 = soma152_ring_rotate(s_snap_r0, d, ph);
                 snap_show_rows(g.vx, g.vy, sp.dst_row, sp.copy_rows);
                 fb_set_clip(g.vx, g.vy + sp.damage_row, pw, sp.damage_rows);
+                int tema_ = fb_tema_puesto(); fb_tema_pon(0);   /* SOMA_509_TEMA_APPS */
                 struct paint_args pa = { p, &g }; on_gui_stack(paint_thunk, &pa);
+                fb_tema_pon(tema_);
                 fb_set_clip(g.vx, g.vy, pw, ph);
                 snap_store_rows(g.vx, g.vy, sp.damage_row, sp.damage_rows);
                 shifted = 1;
@@ -1250,8 +1280,10 @@ void browser_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint3
 #endif
             if (!shifted) {
                 /* wl_paint ya rellena toda la vista con el fondo del lienzo: el relleno blanco solo hace falta sin maquetacion */
+                int tema_ = fb_tema_puesto(); fb_tema_pon(0);   /* SOMA_509_TEMA_APPS: la pagina, con sus colores */
                 if (!p->lay || !p->lay->root) fb_fill_rect((uint32_t)g.vx, (uint32_t)g.vy, (uint32_t)pw, (uint32_t)ph, 0x00FFFFFF);
                 struct paint_args pa = { p, &g }; on_gui_stack(paint_thunk, &pa);
+                fb_tema_pon(tema_);
                 s_snap_w = 0; snap_take(g.vx, g.vy, pw, ph);
             }
 #if SOMA_WEB_PERF_LOG

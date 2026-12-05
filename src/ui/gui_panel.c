@@ -317,10 +317,38 @@ static void hzp_dib_filas(struct hz_panel *P)
         else if (i == P->sel) si_text_r(r.x + r.w - 10, r.y, r.h, "Intro", 11, 0x006F7F9Fu, 0);
     }
     if (P->nf > vis) {                                       /* barra de desplazamiento fina */
-        int32_t h = P->cuerpo_h, bh = h * vis / P->nf; if (bh < 20) bh = 20;
+        int32_t h = P->cuerpo_h, bh = h * vis / P->nf; if (bh < 24) bh = 24;   /* SOMA_512_PANEL: mas visible y se puede arrastrar */
         int32_t by = y + (h - bh) * P->prim / (P->nf - vis);
-        fb_fill_rrect_aa(P->r.x + P->r.w - 6, by, 3, bh, 1, 0x9064748Bu);
+        fb_fill_rrect_aa(P->r.x + P->r.w - 9, by, 5, bh, 2, 0xB064748Bu);
     }
+}
+
+/* SOMA_512_PANEL: la lista (todas las aplicaciones, una categoria, lo encontrado) tambien se desplaza arrastrando: la barra de la
+ * derecha (ancha para el dedo o el raton) o la propia lista, como en un movil (pulsar y mover; si no se mueve, es un clic de los de
+ * siempre al soltar). Antes solo la rueda o las flechas: con un trackpad sin desplazamiento a dos dedos no habia forma. */
+static int hzp_lista_desplazable(const struct hz_panel *P) { return hzp_lista(P) && !P->ver_id && P->nf > P->filas_vis && P->filas_vis > 0; }
+static int hzp_lista_barra_en(const struct hz_panel *P, int32_t mx, int32_t my)
+{
+    return hzp_lista_desplazable(P) && mx >= P->r.x + P->r.w - 16 && mx < P->r.x + P->r.w && my >= P->cuerpo_y && my < P->cuerpo_y + P->cuerpo_h;
+}
+static int hzp_lista_en(const struct hz_panel *P, int32_t mx, int32_t my)
+{
+    return hzp_lista_desplazable(P) && mx >= P->r.x && mx < P->r.x + P->r.w - 16 && my >= P->cuerpo_y && my < P->cuerpo_y + P->cuerpo_h;
+}
+static void hzp_lista_prim(struct hz_panel *P, int prim)
+{
+    int maxp = P->nf - P->filas_vis; if (maxp < 0) maxp = 0;
+    if (prim > maxp) prim = maxp;
+    if (prim < 0) prim = 0;
+    P->prim = prim;
+    if (P->sel < P->prim) P->sel = P->prim;
+    if (P->sel >= P->prim + P->filas_vis) P->sel = P->prim + P->filas_vis - 1;
+}
+static void hzp_lista_barra_lleva(struct hz_panel *P, int32_t my)   /* el centro de la barra, donde esta el raton */
+{
+    int32_t h = P->cuerpo_h, bh = h * P->filas_vis / P->nf; if (bh < 24) bh = 24;
+    int32_t t = my - P->cuerpo_y - bh / 2, rango = h - bh; if (rango < 1) rango = 1;
+    hzp_lista_prim(P, (int)((int64_t)t * (P->nf - P->filas_vis) / rango + (t > 0 ? 0 : 0)));
 }
 
 static void hzp_dib_conv(struct hz_panel *P)
@@ -873,6 +901,7 @@ static int hz_panel(uint32_t W, uint32_t H)
     (void)a;
     hzp_entra(&P, W, H);                                     /* SOMA_498_MOVIMIENTO: entra deslizandose y las ventanas se apartan a la vez */
     int nv0 = her_num_windows, fin = 0, sucio = 0, conv_vista = 0, barra_e = -1, barra_f = -2, arrastra_barra = 0, toast_ant = 0;
+    int lista_barra = 0, lista_toque = 0, lista_movida = 0, lista_p0 = 0; int32_t lista_x0 = 0, lista_y0 = 0;   /* SOMA_512_PANEL */
     uint64_t pintado = timer_get_uptime_ms(), ult = pintado;
     while (!fin) {
         uint64_t now = timer_get_uptime_ms();
@@ -888,8 +917,21 @@ static int hz_panel(uint32_t W, uint32_t H)
             ult = now;
             if (clk && P.vista == HZPV_CONV && prm_barra_en(mouse_x, mouse_y)) { arrastra_barra = 1; prm_barra_lleva(mouse_y); sucio = 1; clk = 0; }   /* SOMA_495 */
             if (arrastra_barra) { if (mouse_left_held()) { prm_barra_lleva(mouse_y); sucio = 1; } else arrastra_barra = 0; }
+            if (clk) hzp_filas(&P);                          /* SOMA_512_PANEL: la lista, arrastrando su barra o la propia lista */
+            if (clk && hzp_lista_barra_en(&P, mouse_x, mouse_y)) { lista_barra = 1; hzp_lista_barra_lleva(&P, mouse_y); sucio = 1; clk = 0; }
+            else if (clk && hzp_lista_en(&P, mouse_x, mouse_y)) { lista_toque = 1; lista_x0 = mouse_x; lista_y0 = mouse_y; lista_p0 = P.prim; lista_movida = 0; clk = 0; }
+            if (lista_barra) { if (mouse_left_held()) { hzp_lista_barra_lleva(&P, mouse_y); sucio = 1; } else lista_barra = 0; }
+            if (lista_toque && mouse_left_held()) {
+                int32_t d = mouse_y - lista_y0;
+                if (d > 8 || d < -8) lista_movida = 1;
+                if (lista_movida) { hzp_lista_prim(&P, lista_p0 - (d >= 0 ? (d + 21) / 42 : (d - 21) / 42)); sucio = 1; }
+            }
             if (clk) { sucio = 1; if (hzp_clic(&P, mouse_x, mouse_y)) { fin = 1; break; } }
             dx = dy = 0; clk = 0;
+        }
+        if (lista_toque && !mouse_left_held()) {            /* SOMA_512_PANEL: se ha soltado: sin moverse, es el clic de siempre */
+            lista_toque = 0; sucio = 1;
+            if (!lista_movida && !fin && hzp_clic(&P, lista_x0, lista_y0)) fin = 1;
         }
         mouse_draw_cursor(mouse_x, mouse_y);
         (void)mouse_right_take_click();
@@ -898,7 +940,7 @@ static int hz_panel(uint32_t W, uint32_t H)
                 sucio = 1; ult = now;
                 hzp_filas(&P);
                 if (P.ver_id) P.ver_prim += wh > 0 ? 2 : -2;              /* SOMA_496_COLA */
-                else if (hzp_lista(&P)) { P.prim += wh > 0 ? 2 : -2; if (P.prim < 0) P.prim = 0; if (P.sel < P.prim) P.sel = P.prim; if (P.sel >= P.prim + P.filas_vis) P.sel = P.prim + P.filas_vis - 1; }
+                else if (hzp_lista(&P)) hzp_lista_prim(&P, P.prim + (wh > 0 ? 2 : -2) * (wh > 0 ? wh : -wh));   /* SOMA_512_PANEL: tambien sin pasarse por abajo */
                 else if (P.vista == HZPV_CONV) her_pr_rueda(wh);
             }
         }

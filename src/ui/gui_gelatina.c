@@ -1,6 +1,6 @@
 /* gui_gelatina.c: SOMA_505_GENIO: ventanas que se comportan como algo blando.
- *   - Cerrar: la ventana se recoge en una gota gelatinosa (se redondea y tiembla), cae un poco y, al tocar el fondo, levanta dos
- *     ondas que deforman lo que hay debajo, como una piedra en un estanque.
+ *   - Cerrar: la ventana se recoge en una gota gelatinosa (se redondea y tiembla) y cae por su peso hasta perderse por el borde de
+ *     abajo; donde toca el suelo levanta dos ondas que deforman lo que hay debajo (SOMA_510).
  *   - Arrastrar: la ventana se mueve como gelatina; lo que queda lejos del punto por el que se agarra se retrasa y vuelve con un
  *     muelle amortiguado, y al soltarla tiembla un instante hasta quedarse quieta.
  * Todo sale de la imagen de la ventana ya pintada (una copia) y del fondo sin ella (otra copia): no se vuelve a pintar ninguna
@@ -108,7 +108,8 @@ static void hz_gota_ondas(const uint32_t *bg, int32_t ux0, int32_t uy0, int32_t 
     }
     fb_blit(bx0, by0, tmp, bw, bh, bw);
 }
-#define HZ_GOTA_MS 600u
+#define HZ_GOTA_RECOGE 380u                                  /* SOMA_510_ANIM_LIBRE: se recoge en la gota */
+#define HZ_GOTA_ONDA 300u                                    /* y la salpicadura en el suelo */
 static void hz_gota_despues(struct hz_gota *g)
 {
     if (!g->img) return;
@@ -116,46 +117,57 @@ static void hz_gota_despues(struct hz_gota *g)
     her_refresh_all();                                       /* lo de debajo, ya sin ella */
     int32_t cx = g->x + g->w / 2, cy = g->y + g->h / 2;
     int32_t D = (g->w < g->h ? g->w : g->h) / 6; if (D < 36) D = 36; if (D > 84) D = 84;
-    int32_t caida = g->h / 4; if (caida > 90) caida = 90;
-    int32_t R = 200;
     struct hz_rect ar = hz_area_util(W, H);
-    int32_t ux0 = g->x < cx - R ? g->x : cx - R, uy0 = g->y, ux1 = g->x + g->w > cx + R + 1 ? g->x + g->w : cx + R + 1;
-    int32_t uy1 = g->y + g->h > cy + caida + R + 1 ? g->y + g->h : cy + caida + R + 1;
+    int32_t suelo = ar.y + ar.h;                             /* el borde de abajo (encima de la barra si esta abajo) */
+    int32_t R = 150;
+    int32_t ux0 = g->x < cx - R ? g->x : cx - R, uy0 = g->y, ux1 = g->x + g->w > cx + R + 1 ? g->x + g->w : cx + R + 1, uy1 = suelo;
     if (ux0 < ar.x) ux0 = ar.x;
     if (uy0 < ar.y) uy0 = ar.y;
     if (ux1 > ar.x + ar.w) ux1 = ar.x + ar.w;
-    if (uy1 > ar.y + ar.h) uy1 = ar.y + ar.h;
     int32_t uw = ux1 - ux0, uh = uy1 - uy0;
     uint32_t *bg = uw > 0 && uh > 0 ? fb_rect_save(ux0, uy0, uw, uh) : 0;
     uint32_t *tmp = (uint32_t *)kmalloc((size_t)(2 * R + 1) * (size_t)(2 * R + 1) * 4u);
     if (bg && tmp) {
         int tema = fb_tema_puesto(); fb_tema_pon(0);
         fb_set_clip(ux0, uy0, uw, uh);
-        uint64_t t0 = timer_get_uptime_ms();
+        uint64_t t0 = timer_get_uptime_ms(), tsuelo = 0;     /* cuando toca el suelo */
+        int32_t caida_tot = suelo - cy + D;                  /* hasta perderse por abajo */
         for (;;) {
             uint64_t t = timer_get_uptime_ms() - t0;
-            if (t >= HZ_GOTA_MS) break;
-            int32_t e = (int32_t)(t * 1024 / HZ_GOTA_MS);
             fb_blit(ux0, uy0, bg, uw, uh, uw);
-            if (e >= 640) hz_gota_ondas(bg, ux0, uy0, uw, uh, tmp, cx, cy + caida, R, (e - 640) * 1024 / 384);
-            if (e < 500) {                                   /* se recoge en una gota que tiembla */
-                int32_t k = hz_gn_suave(e * 1024 / 500), amp = hz_sen(k / 2) * 170 / 1024;       /* temblor: mas fuerte a media recogida */
-                int32_t osc = hz_sen(e * 3);                 /* unas tres oscilaciones */
+            int fin = 0;
+            if (t < HZ_GOTA_RECOGE) {                        /* se recoge en una gota que tiembla */
+                int32_t e = (int32_t)(t * 1024 / HZ_GOTA_RECOGE);
+                int32_t k = hz_gn_suave(e), amp = hz_sen(k / 2) * 170 / 1024;
+                int32_t osc = hz_sen(e * 3);
                 int32_t wa = g->w + (D - g->w) * k / 1024, ha = g->h + (D - g->h) * k / 1024;
                 wa = wa * (1024 + amp * osc / 1024) / 1024; ha = ha * (1024 - amp * osc / 1024) / 1024;
                 int32_t rad = (wa < ha ? wa : ha) / 2 * k / 1024 + 10;
                 hz_gota_forma(g->img, g->w, g->h, cx, cy, wa, ha, rad);
-                if (k > 300) {                               /* el brillo de la gelatina */
+                if (k > 300) {
                     int32_t bw_ = wa / 4, bh_ = ha / 6; if (bh_ < 3) bh_ = 3;
                     fb_fill_rrect_aa(cx - wa / 4 - bw_ / 2, cy - ha / 4 - bh_ / 2, bw_, bh_, bh_ / 2, ((uint32_t)(0x50 * (k - 300) / 724) << 24) | 0xFFFFFFu);
                 }
-            } else if (e < 700) {                            /* cae, estirandose como una gota */
-                int32_t f = (e - 500) * 1024 / 200;
-                int32_t dy = caida * f / 1024 * f / 1024;
-                int32_t wa = D * (1024 - f * 45 / 100) / 1024, ha = D * (1024 + f * 30 / 100) / 1024;
-                hz_gota_forma(g->img, g->w, g->h, cx, cy + dy, wa, ha, wa / 2);
+            } else {                                         /* cae con la gravedad, estirandose, hasta perderse por abajo */
+                int64_t tc = (int64_t)(t - HZ_GOTA_RECOGE);  /* ms */
+                int32_t dy = (int32_t)(tc * 40 / 1000 + tc * tc * 5 / 1000);   /* 40 px/s de salida y 10000 px/s2 */
+                int32_t f = dy * 1024 / (caida_tot > 1 ? caida_tot : 1); if (f > 1024) f = 1024;
+                int32_t wa = D * (1024 - f * 35 / 100) / 1024, ha = D * (1024 + f * 60 / 100) / 1024;
+                int32_t yc = cy + dy;
+                if (yc - ha / 2 < suelo) {
+                    hz_gota_forma(g->img, g->w, g->h, cx, yc, wa, ha, wa / 2);
+                    fb_fill_rrect_aa(cx - wa / 4, yc - ha / 3, wa / 5 > 2 ? wa / 5 : 2, ha / 5 > 3 ? ha / 5 : 3, 3, 0x40FFFFFFu);
+                }
+                if (!tsuelo && yc + ha / 2 >= suelo) tsuelo = t;
+                if (tsuelo) {                                /* la salpicadura: ondas que salen del sitio donde toca el suelo */
+                    uint64_t ts = t - tsuelo;
+                    if (ts >= HZ_GOTA_ONDA && yc - ha / 2 >= suelo) fin = 1;
+                    else if (ts < HZ_GOTA_ONDA) hz_gota_ondas(bg, ux0, uy0, uw, uh, tmp, cx, suelo - 1, R, (int32_t)(ts * 1024 / HZ_GOTA_ONDA));
+                }
+                if (t > 2500u) fin = 1;                      /* por si acaso */
             }
             fb_damage(ux0, uy0, uw, uh);
+            if (fin || hz_anim_raton() == 2) break;          /* SOMA_510_ANIM_LIBRE: el raton sigue; un clic la termina */
             mouse_draw_cursor(mouse_x, mouse_y);
             fb_present();
             thread_sleep(1);
@@ -257,10 +269,11 @@ static void hz_gel_paso(void)
     const struct her_win_node *v = &her_windows[her_num_windows - 1];
     int32_t dx = (int32_t)v->x - hz_gel.px, dy = (int32_t)v->y - hz_gel.py;
     hz_gel.px = (int32_t)v->x; hz_gel.py = (int32_t)v->y;
-    hz_gel.sx -= dx * 150; hz_gel.sy -= dy * 150;            /* 0,6 px de retraso por px movido */
-    hz_gel.vx = hz_gel.vx * 200 / 256 - hz_gel.sx * 46 / 256; hz_gel.vy = hz_gel.vy * 200 / 256 - hz_gel.sy * 46 / 256;
+    hz_gel.sx -= dx * 256; hz_gel.sy -= dy * 256;            /* SOMA_511_GELATINA: 1 px de retraso por px movido y un muelle mas blando */
+    hz_gel.vx = hz_gel.vx * 215 / 256 - hz_gel.sx * 20 / 256; hz_gel.vy = hz_gel.vy * 215 / 256 - hz_gel.sy * 20 / 256;   /* (antes 0,6 y 46: con el
+                                                                         raton de verdad el retraso no pasaba de 2 px y no se notaba) */
     hz_gel.sx += hz_gel.vx; hz_gel.sy += hz_gel.vy;
-    int32_t lim = 36 * 256;
+    int32_t lim = 48 * 256;
     if (hz_gel.sx > lim) hz_gel.sx = lim;
     if (hz_gel.sx < -lim) hz_gel.sx = -lim;
     if (hz_gel.sy > lim) hz_gel.sy = lim;
@@ -307,9 +320,9 @@ static void hz_gel_suelta(void)
     if (!hz_gel.on) return;
     if (her_num_windows > 0 && her_windows[her_num_windows - 1].wid == hz_gel.wid && hz_gn_puede()) {
         uint64_t t0 = timer_get_uptime_ms(), ult = 0;
-        while (!hz_gel_quieta() && timer_get_uptime_ms() - t0 < 450u) {
+        while (!hz_gel_quieta() && timer_get_uptime_ms() - t0 < 700u) {                 /* SOMA_511_GELATINA: algo mas de temblor */
             uint64_t now = timer_get_uptime_ms();
-            if (now - ult >= 16u) { ult = now; hz_gel_paso(); hz_gel_pinta(); mouse_draw_cursor(mouse_x, mouse_y); fb_present(); }
+            if (now - ult >= 16u) { ult = now; hz_gel_paso(); hz_gel_pinta(); if (hz_anim_raton() == 2) break; mouse_draw_cursor(mouse_x, mouse_y); fb_present(); }   /* SOMA_510 */
             thread_sleep(1);
         }
     }

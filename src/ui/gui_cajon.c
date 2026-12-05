@@ -87,6 +87,7 @@ static void hz_cajon_anima(int vi, int abrir)
                 hz_cj_curva(x + w, yb, 1, !abajo, F, HZ_BARRA_FONDO);
             }
             fb_damage(ux0, y, uw, h);
+            if (hz_anim_raton() == 2) break;                 /* SOMA_510_ANIM_LIBRE */
             mouse_draw_cursor(mouse_x, mouse_y);
             fb_present();
             thread_sleep(1);

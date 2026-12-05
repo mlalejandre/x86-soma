@@ -42,6 +42,7 @@ static struct wiki_estado g_e; static struct wiki_art g_a;
 static struct kmutex g_lk, g_zk; static int g_lk_ok;
 static uint32_t cc_num = 0xFFFFFFFFu; static uint8_t *cc_buf; static uint32_t cc_n; static int cc_ext;
 static char g_pide[256]; static volatile int g_pide_principal, g_hilo, g_baja, g_cancel, g_comp;
+static volatile int g_pide_modo;                                /* SOMA_513_WIKI: 0 por titulo, 1 por ruta (un enlace), 2 al azar */
 static volatile int g_variante;
 
 static void ini_lk(void) { if (!g_lk_ok) { kmutex_init(&g_lk, "wiki"); kmutex_init(&g_zk, "wiki-zim"); g_lk_ok = 1; } }
@@ -74,6 +75,7 @@ static int lee_fd(void *ctx, uint64_t off, void *b, uint32_t n)
     return (int)hecho;
 }
 static int blob_de(const struct zim_ent *e, uint8_t **out, uint32_t *n);
+static int blob_pos(const struct zim_ent *e, uint64_t *pos, uint32_t *n);
 static void meta(const char *clave, char *o, uint32_t cap)
 {
     o[0] = 0; uint32_t ix; struct zim_ent e;
@@ -106,10 +108,15 @@ static int abre_archivo(const char *ruta)
             if (g_z.sin_titulos) {                              /* SOMA_494: ZIM 6.3: la lista por titulo esta en una entrada */
                 uint32_t ix; struct zim_ent et; uint8_t *d; uint32_t dn;
                 static const char *const LT[] = { "listing/titleOrdered/v0", "listing/titleOrdered/v1", 0 };
-                for (int k = 0; LT[k] && !g_tit; k++)
-                    if (zim_busca_ruta(&g_z, 'X', LT[k], &ix) == 0 && zim_entrada(&g_z, ix, &et) == 0 && !et.redir && blob_de(&et, &d, &dn) == 0) {
-                        if (zim_pon_titulos(&g_z, d, dn) == ZIM_OK) g_tit = d; else kfree(d);
+                int puesta = 0;
+                for (int k = 0; LT[k] && !puesta; k++) {
+                    if (zim_busca_ruta(&g_z, 'X', LT[k], &ix) || zim_entrada(&g_z, ix, &et) || et.redir) continue;
+                    uint64_t po; uint32_t pl;                       /* SOMA_513_WIKI: sin comprimir (lo normal): se lee del archivo a demanda */
+                    if (blob_pos(&et, &po, &pl) == 0) { if (zim_pon_titulos_disco(&g_z, po, pl) == ZIM_OK) puesta = 1; continue; }
+                    if (blob_de(&et, &d, &dn) == 0) {               /* comprimida: se carga (si no es enorme) */
+                        if (dn <= (32u << 20) && zim_pon_titulos(&g_z, d, dn) == ZIM_OK) { g_tit = d; puesta = 1; } else kfree(d);
                     }
+                }
             }
             wiki_bloquea();
             g_e.abierta = 1; g_e.tam = t; g_e.articulos = g_z.entradas;
@@ -177,6 +184,52 @@ void wiki_inicia(void)
     kfree(c);
 }
 void wiki_estado(struct wiki_estado *e) { wiki_bloquea(); *e = g_e; wiki_suelta(); }
+/* SOMA_513_WIKI: abrir la ZIM (buscarla en los discos y leer su cabecera) en segundo plano: con la Wikipedia entera en un pendrive
+ * tardaba y la ventana se quedaba congelada mientras */
+static volatile int g_abre_hilo;
+static void hilo_abre(void *arg) { (void)arg; wiki_inicia(); wiki_bloquea(); g_e.abriendo = 0; ver(); wiki_suelta(); g_abre_hilo = 0; }
+void wiki_inicia_fondo(void)
+{
+    ini_lk();
+    if (g_ok) return;
+    if (__atomic_exchange_n(&g_abre_hilo, 1, __ATOMIC_ACQ_REL)) return;
+    wiki_bloquea(); g_e.abriendo = 1; ver(); wiki_suelta();
+    if (!thread_create("wiki-abre", hilo_abre, 0)) { wiki_bloquea(); g_e.abriendo = 0; wiki_suelta(); g_abre_hilo = 0; }
+}
+/* SOMA_513_WIKI: sugerencias en segundo plano: la ventana pide (wiki_busca_pide) y recoge (wiki_busca_lista) cuando estan; asi
+ * escribir no espera a que el disco termine de leer un articulo o una imagen */
+static char g_bq[200], g_bq_hecha[200], g_bres[WIKI_NSUG][128]; static int g_bn; static volatile int g_bq_pend, g_bq_hilo;
+static void hilo_busca(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        char q[200];
+        wiki_bloquea(); if (!g_bq_pend) { g_bq_hilo = 0; wiki_suelta(); return; } scpy(q, g_bq, sizeof q); g_bq_pend = 0; wiki_suelta();
+        static char t[WIKI_NSUG][128]; int n = q[0] ? wiki_busca(q, t, WIKI_NSUG) : 0;
+        wiki_bloquea();
+        for (int i = 0; i < n; i++) scpy(g_bres[i], t[i], 128);
+        g_bn = n; scpy(g_bq_hecha, q, sizeof g_bq_hecha); ver();
+        wiki_suelta();
+    }
+}
+void wiki_busca_pide(const char *q)
+{
+    ini_lk();
+    wiki_bloquea(); scpy(g_bq, q ? q : "", sizeof g_bq); g_bq_pend = 1;
+    int lanzar = !g_bq_hilo; if (lanzar) g_bq_hilo = 1;
+    wiki_suelta();
+    if (lanzar && !thread_create("wiki-busca", hilo_busca, 0)) { wiki_bloquea(); g_bq_hilo = 0; wiki_suelta(); }
+}
+int wiki_busca_lista(char t[][128], int max, char *q, uint32_t qcap)    /* las ultimas sugerencias y para que texto eran */
+{
+    wiki_bloquea();
+    int n = g_bn < max ? g_bn : max;
+    for (int i = 0; i < n; i++) scpy(t[i], g_bres[i], 128);
+    if (q) scpy(q, g_bq_hecha, qcap);
+    int pend = g_bq_pend || g_bq_hilo;
+    wiki_suelta();
+    return pend ? -(n + 1) : n;                                         /* negativo: aun buscando (n = -r - 1) */
+}
 int wiki_disponible(void) { wiki_inicia(); return g_ok; }
 
 /* ---------------------------------------------------------------- blobs (con el cluster descomprimido en cache) */
@@ -202,6 +255,21 @@ static int zstd_aislado(const uint8_t *in, uint32_t n, uint8_t **out, uint32_t *
     if (k <= 0) { kfree(b); return -1; }
     *out = b; *on = (uint32_t)k; return 0;
 #endif
+}
+/* SOMA_513_WIKI: donde esta en el archivo un blob de un cluster sin comprimir (para leerlo a trozos); -1 si esta comprimido */
+static int blob_pos(const struct zim_ent *e, uint64_t *pos, uint32_t *n)
+{
+    uint64_t off; uint32_t tam; int comp, ext;
+    if (zim_cluster(&g_z, e->cluster, &off, &tam, &comp, &ext) || (comp != 1 && comp != 0)) return -1;
+    uint32_t w = ext ? 8 : 4; uint8_t h[16];
+    if (lee_fd(0, off, h, w) != (int)w) return -1;
+    uint64_t primero = 0; for (uint32_t k = 0; k < w; k++) primero |= (uint64_t)h[k] << (8 * k);
+    if (primero % w || primero < w || primero > tam || (uint64_t)(e->blob + 2) * w > primero) return -1;
+    uint8_t q[16]; if (lee_fd(0, off + (uint64_t)e->blob * w, q, 2 * w) != (int)(2 * w)) return -1;
+    uint64_t a = 0, b = 0; for (uint32_t k = 0; k < w; k++) { a |= (uint64_t)q[k] << (8 * k); b |= (uint64_t)q[w + k] << (8 * k); }
+    if (a < primero || a > b || b > tam || b - a > 0xFFFFFFF0ull) return -1;
+    *pos = off + a; *n = (uint32_t)(b - a);
+    return 0;
 }
 static int blob_de(const struct zim_ent *e, uint8_t **out, uint32_t *n)
 {
@@ -313,7 +381,17 @@ uint32_t wiki_texto(const char *titulo, char *out, uint32_t cap, char *tit_real,
     kfree(h);
     if (r) return 0;
     uint32_t p = 0;
-    for (uint32_t i = 0; i < mdn && p + 1 < cap; i++) out[p++] = md[i];
+    for (uint32_t i = 0; i < mdn && p + 1 < cap; i++) {               /* SOMA_513_WIKI: sin los enlaces: [texto](wiki:ruta) -> texto */
+        if (md[i] == ']' && i + 6 < mdn && md[i + 1] == '(' && md[i + 2] == 'w' && md[i + 3] == 'i' && md[i + 4] == 'k' && md[i + 5] == 'i' && md[i + 6] == ':') {
+            while (i < mdn && md[i] != ')') i++;
+            continue;
+        }
+        if (md[i] == '[' && (i == 0 || md[i - 1] != '!')) {          /* el [ de un enlace (no el de una imagen) */
+            uint32_t j = i + 1; while (j < mdn && md[j] != ']' && md[j] != '\n' && j - i < 400) j++;
+            if (j + 6 < mdn && md[j] == ']' && md[j + 1] == '(' && md[j + 2] == 'w' && md[j + 3] == 'i' && md[j + 4] == 'k' && md[j + 5] == 'i' && md[j + 6] == ':') continue;
+        }
+        out[p++] = md[i];
+    }
     out[p] = 0; kfree(md);
     return p;
 }
@@ -324,11 +402,32 @@ static void hilo(void *arg)
     (void)arg;
     for (;;) {
         char t[256]; int principal;
-        wiki_bloquea(); scpy(t, g_pide, sizeof t); principal = g_pide_principal; g_pide[0] = 0; g_pide_principal = 0; wiki_suelta();
-        if (!t[0] && !principal) break;
+        int modo;
+        wiki_bloquea(); scpy(t, g_pide, sizeof t); principal = g_pide_principal; modo = g_pide_modo; g_pide[0] = 0; g_pide_principal = 0; g_pide_modo = 0; wiki_suelta();
+        if (!t[0] && !principal && modo != 2) {                         /* SOMA_513_WIKI: se sale con el cerrojo (si no, una peticion se perdia) */
+            wiki_bloquea(); int otra = g_pide[0] || g_pide_principal || g_pide_modo == 2; if (!otra) g_hilo = 0; wiki_suelta();
+            if (otra) continue;
+            return;
+        }
         zk();
         struct zim_ent e; uint8_t *h = 0; uint32_t hn = 0; int ok = -1;
         if (principal) { if (g_z.principal < g_z.entradas && zim_resuelve(&g_z, g_z.principal, &e, 0) == 0) ok = 0; }
+        else if (modo == 1) {                                           /* SOMA_513_WIKI: un enlace del articulo (ruta ya resuelta) */
+            uint32_t ix; char ns = g_z.nuevo ? 'C' : 'A', ruta[256]; scpy(ruta, t, sizeof ruta);
+            if (ruta[1] == '/' && ruta[0] >= 'A' && ruta[0] <= 'Z' && !g_z.nuevo) { ns = ruta[0]; scpy(ruta, t + 2, sizeof ruta); }
+            if (zim_busca_ruta(&g_z, ns, ruta, &ix) == 0 && zim_resuelve(&g_z, ix, &e, 0) == 0 && zim_es_articulo(&g_z, &e)) ok = 0;
+            if (ok) { for (char *q = ruta; *q; q++) if (*q == '_') *q = ' '; ok = busca_art(ruta, &e); }
+        }
+        else if (modo == 2) {                                           /* SOMA_513_WIKI: un articulo al azar */
+            static uint32_t azar = 0x2545F491u; azar ^= (uint32_t)timer_get_uptime_ms();
+            uint32_t nt = zim_ntitulos(&g_z), ix;
+            for (int intento = 0; intento < 40 && ok; intento++) {
+                azar ^= azar << 13; azar ^= azar >> 17; azar ^= azar << 5;
+                if (nt) { if (zim_entrada_titulo(&g_z, azar % nt, &e, &ix)) continue; }
+                else { ix = azar % (g_z.entradas ? g_z.entradas : 1); if (zim_entrada(&g_z, ix, &e)) continue; }
+                if (!e.redir && zim_es_articulo(&g_z, &e) && (g_z.principal >= g_z.entradas || ix != g_z.principal)) ok = 0;
+            }
+        }
         else ok = busca_art(t, &e);
         int br = ok ? -1 : blob_de(&e, &h, &hn);
         zuk();
@@ -367,14 +466,31 @@ static void hilo(void *arg)
     }
     g_hilo = 0;
 }
-static int pide(const char *t, int principal)
+static int pide_m(const char *t, int principal, int modo)
 {
     if (!wiki_disponible()) return -1;
-    wiki_bloquea(); scpy(g_pide, t ? t : "", sizeof g_pide); g_pide_principal = principal; g_e.cargando = 1; g_e.err[0] = 0; ver(); wiki_suelta();
+    wiki_bloquea(); scpy(g_pide, t ? t : "", sizeof g_pide); g_pide_principal = principal; g_pide_modo = modo; g_e.cargando = 1; g_e.err[0] = 0; ver(); wiki_suelta();
     if (!__atomic_exchange_n(&g_hilo, 1, __ATOMIC_ACQ_REL) && !thread_create("wiki", hilo, 0)) { g_hilo = 0; return -1; }
     return 0;
 }
+static int pide(const char *t, int principal) { return pide_m(t, principal, 0); }
 int wiki_abre(const char *titulo) { return pide(titulo, 0); }
+/* SOMA_513_WIKI: un enlace del articulo abierto (href tal cual del HTML): se resuelve respecto a su ruta */
+int wiki_abre_enlace(const char *href)
+{
+    if (!wiki_disponible() || !href || !href[0]) return -1;
+    char ns, ruta[256], art[256]; char ans;
+    wiki_bloquea(); scpy(art, g_a.ruta, sizeof art); ans = g_a.ns; wiki_suelta();
+    int r = zim_enlace(&g_z, ans ? ans : (g_z.nuevo ? 'C' : 'A'), art, href, &ns, ruta, sizeof ruta);   /* solo lee g_z.nuevo: sin esperar al cerrojo del disco */
+    if (r) return -1;
+    return wiki_abre_ruta(ruta);
+}
+int wiki_abre_ruta(const char *ruta)
+{
+    if (!wiki_disponible()) return -1;
+    return pide_m(ruta, 0, 1);
+}
+int wiki_abre_azar(void) { return pide_m("", 0, 2); }
 int wiki_abre_principal(void) { return pide("", 1); }
 const struct wiki_art *wiki_articulo(void) { return &g_a; }
 

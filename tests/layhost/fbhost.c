@@ -26,6 +26,9 @@ static inline void put(int x, int y, uint32_t c, int a)   /* mezcla c (RGB) con 
     uint32_t r = (((c >> 16) & 255) * a + ((d >> 16) & 255) * (255 - a)) / 255, g = (((c >> 8) & 255) * a + ((d >> 8) & 255) * (255 - a)) / 255, b = ((c & 255) * a + (d & 255) * (255 - a)) / 255;
     g_fb[y * g_fbw + x] = 0xFF000000u | r << 16 | g << 8 | b;
 }
+static int fbh_tema;                                       /* SOMA_509_TEMA_APPS: el tema no cambia nada aqui; solo se recuerda */
+void fb_tema_pon(int claro) { fbh_tema = claro; }
+int fb_tema_puesto(void) { return fbh_tema; }
 void fb_fill_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t color) { VIS_X((int32_t)x, w); VIS_Y((int32_t)y, h); for (int j = vy0; j < vy1; j++) for (int i = vx0; i < vx1; i++) put(i, j, color, 255); }
 void fb_fill_rect_alpha(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color) { int a = (int)(color >> 24); VIS_X(x, w); VIS_Y(y, h); for (int j = vy0; j < vy1; j++) for (int i = vx0; i < vx1; i++) put(i, j, color, a); }
 void fb_fill_rrect_aa(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, uint32_t argb)

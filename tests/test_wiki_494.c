@@ -55,6 +55,18 @@ int main(void)
     ck(k == 1 && zim_entrada(&z, r[0], &e) == 0 && !strcmp(e.ruta, "Lince_iberico"), "buscar \"lince\" encuentra el articulo");
     ck(zim_busca_titulos(&z, "Port", r, 8) == 1, "y la portada");
     { uint8_t mal[8] = { 1, 0, 0, 0, 255, 255, 0, 0 }; struct zim z2 = z; ck(zim_pon_titulos(&z2, mal, 8) != ZIM_OK && zim_pon_titulos(&z2, mal, 6) != ZIM_OK, "una lista que no cuadra se rechaza"); }
+    /* SOMA_513_WIKI: la lista leida del archivo a demanda (sin cargarla) y la busqueda por ruta (las redirecciones) */
+    {   uint64_t off; uint32_t tam; int comp, ext;
+        if (zim_cluster(&z, e.cluster, &off, &tam, &comp, &ext) == 0 && (comp == 1 || comp == 0)) {
+            uint32_t ini, lar; struct zim z3 = z; z3.tit = 0; z3.ntit = 0;
+            ck(zim_blob(Z + off, tam, ext, e.blob, &ini, &lar) == 0 && zim_pon_titulos_disco(&z3, off + ini, lar) == ZIM_OK && zim_ntitulos(&z3) == lar / 4, "513: la lista, en el archivo");
+            ck(zim_busca_titulos(&z3, "lince", r, 8) == 1 && zim_entrada(&z3, r[0], &e) == 0 && !strcmp(e.ruta, "Lince_iberico"), "513: buscar con la lista en el archivo");
+            ck(zim_pon_titulos_disco(&z3, (uint64_t)ZN, 8) != ZIM_OK && zim_pon_titulos_disco(&z3, off, 6) != ZIM_OK, "513: fuera del archivo o que no cuadra: no");
+        } else ck(1, "513: la lista va comprimida en esta ZIM");
+        struct zim z4 = z; z4.tit = 0; z4.ntit = 0; z4.tit_disco = 0;
+        ck(zim_ntitulos(&z4) == 0 && zim_busca_titulos(&z4, "lince ib", r, 8) == 1 && zim_entrada(&z4, r[0], &e) == 0 && !strcmp(e.ruta, "Lince_iberico"), "513: sin lista por titulo, se encuentra por la ruta");
+        ck(zim_busca_rutas(&z, "lince", r, 8) == 1 && zim_busca_rutas(&z, "", r, 8) == 0 && zim_busca_rutas(&z, "zzzz", r, 8) == 0, "513: buscar por la ruta");
+    }
     printf("%s test_wiki_494: %d comprobaciones, %d fallos\n", fallos ? "FALLO" : "ok ", n, fallos);
     free(lt); free(Z);
     return fallos ? 1 : 0;

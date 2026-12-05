@@ -22,7 +22,7 @@ static void texto_c(struct wout *w, unsigned char c)
 {
     if (esp((char)c)) { if (!w->linea) w->sp = 1; return; }
     if (w->sp) { put_c(w, ' '); w->sp = 0; }
-    if (c == '*' || c == '_' || c == '$' || c == '\\' || c == '`' || c == '|' || (c == '#' && w->linea)) put_c(w, '\\');
+    if (c == '*' || c == '_' || c == '$' || c == '\\' || c == '`' || c == '|' || c == '[' || c == ']' || (c == '#' && w->linea)) put_c(w, '\\');   /* SOMA_513: [ ] tambien (enlaces) */
     put_c(w, (char)c);
     w->linea = 0;
 }
@@ -84,9 +84,37 @@ static int clase_tiene(const char *a, const char *b, const char *pal)
     return 0;
 }
 
+/* SOMA_513_WIKI: los enlaces a otros articulos se quedan, como [texto](wiki:href) (href tal cual, con ( ) espacios y corchetes en
+ * %XX): la ventana los hace clicables. Fuera los de la propia pagina (#nota), los externos y los que envuelven una imagen. */
+static int href_interno(const char *h)
+{
+    if (!h[0] || h[0] == '#') return 0;
+    for (const char *p = h; *p; p++) { if (*p == ':' && p[1] == '/' && p[2] == '/') return 0; if (*p == '?' ) return 0; }
+    if (igual_ci(h, 7, "mailto:") || igual_ci(h, 11, "javascript:")) return 0;
+    return 1;
+}
+static void cierra_enlace(struct wout *w, uint32_t ini, const char *href)
+{
+    while (ini < w->n && w->o[ini] == ' ') ini++;
+    if (ini >= w->n || w->n + 8 >= w->cap) return;
+    for (uint32_t i = ini; i < w->n; i++) if (w->o[i] == '\n' || (w->o[i] == '!' && i + 1 < w->n && w->o[i + 1] == '[')) return;
+    uint32_t l = 0; for (const char *p = href; *p; p++) l += (*p == '(' || *p == ')' || *p == ' ' || *p == '[' || *p == ']' || *p == '<' || *p == '>') ? 3u : 1u;
+    if (w->n + 1 + 7 + l + 1 + 1 >= w->cap) return;
+    for (uint32_t i = w->n; i > ini; i--) w->o[i] = w->o[i - 1];      /* el [ delante del texto */
+    w->o[ini] = '['; w->n++;
+    put_s(w, "](wiki:");
+    static const char HX[] = "0123456789ABCDEF";
+    for (const char *p = href; *p; p++) {
+        char c = *p;
+        if (c == '(' || c == ')' || c == ' ' || c == '[' || c == ']' || c == '<' || c == '>') { put_c(w, '%'); put_c(w, HX[(unsigned char)c >> 4]); put_c(w, HX[c & 15]); }
+        else put_c(w, c);
+    }
+    put_c(w, ')');
+}
 uint32_t wmd_convierte(const char *s, uint32_t n, char *out, uint32_t cap, char (*img)[WMD_IMG_RUTA], int *nimg, int maxi, char *titulo, uint32_t tcap)
 {
     struct wout w = { out, cap, 0, 0, 1 };
+    int en_a = 0; uint32_t a_ini = 0; char a_href[WMD_IMG_RUTA]; a_href[0] = 0;   /* SOMA_513_WIKI: el enlace abierto */
     int ni = 0, salta = 0, en_titulo = 0, tk = 0, en_tabla = 0, celda = 0;
     char salta_tag[16] = { 0 };
     if (titulo && tcap) titulo[0] = 0;
@@ -121,6 +149,14 @@ uint32_t wmd_convierte(const char *s, uint32_t n, char *out, uint32_t cap, char 
                 continue;
             }
             if (igual_ci(tag, k, "title")) { en_titulo = es; continue; }
+            if (igual_ci(tag, k, "a")) {                               /* SOMA_513_WIKI */
+                if (es) {
+                    char h[WMD_IMG_RUTA]; h[0] = 0; atributo(nm, b, "href", h, sizeof h);
+                    en_a = href_interno(h);
+                    if (en_a) { uint32_t q = 0; while (h[q] && q + 1 < sizeof a_href) { a_href[q] = h[q]; q++; } a_href[q] = 0; if (w.sp) { put_c(&w, ' '); w.sp = 0; } a_ini = w.n; }
+                } else if (en_a) { en_a = 0; cierra_enlace(&w, a_ini, a_href); }
+                continue;
+            }
             if (tag[0] == 'h' && tag[1] >= '1' && tag[1] <= '6' && !tag[2]) {
                 salto(&w, 1);
                 if (es) { int nv = tag[1] - '0'; if (nv > 4) nv = 4; for (int q = 0; q < nv; q++) put_c(&w, '#'); put_c(&w, ' '); w.linea = 0; w.sp = 0; }

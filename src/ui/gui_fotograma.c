@@ -19,6 +19,7 @@ static uint32_t her_eco_period = 33u, her_eco_vn;
  * que cambia el estado del boton se entrega aparte, asi que ninguna pulsacion ni suelta se pierde. */
 static int her_mouse_poll_merged(int32_t *dx, int32_t *dy, int *clk)
 {
+    if (hz_anim_clic) { hz_anim_clic = 0; *dx = 0; *dy = 0; *clk = 1; return 1; }   /* SOMA_510_ANIM_LIBRE: el clic de durante una animacion */
     if (!mouse_poll(dx, dy, clk)) return 0;
     int held0 = mouse_left_held();
     for (int g = 0; g < 48 && !*clk; ++g) {
@@ -449,7 +450,7 @@ static void her_open_app(enum app_mode app, uint32_t cur_w, uint32_t cur_h)
         if (app == APP_COMPRESOR && cur_h > 96u && mh > cur_h - 60u) mh = cur_h - 60u;   /* SOMA_460_COMPRESOR */
         if (her_windows[idx].w < mw) her_windows[idx].w = mw;
         if (cur_h > 96u && mh <= cur_h - 48u && her_windows[idx].h < mh) her_windows[idx].h = mh;
-        if ((app == APP_WEB_BROWSER || app == APP_PDF || app == APP_IMAGE_VIEWER || app == APP_SYSMON || app == APP_CODER_APP || app == APP_YOUTUBE || app == APP_AGENT_CHAT || app == APP_CORREO || app == APP_HOJA || app == APP_DOCUMENTO || app == APP_SSH || app == APP_MEGADRIVE || app == APP_PARTITURA) && cur_w > 400u && cur_h > 300u) {   /* SOMA_451_PARTITURAS: grande */   /* SOMA_285_CHAT: el chat tambien abre grande */   /* PARCHE 088: tambien PDF e imagenes */   /* PARCHE 086: el navegador abre grande (2/3 de ancho, 85 % de alto) */
+        if ((app == APP_WEB_BROWSER || app == APP_PDF || app == APP_IMAGE_VIEWER || app == APP_SYSMON || app == APP_CODER_APP || app == APP_YOUTUBE || app == APP_AGENT_CHAT || app == APP_CORREO || app == APP_HOJA || app == APP_DOCUMENTO || app == APP_SSH || app == APP_MEGADRIVE || app == APP_PARTITURA || app == APP_WIKI) && cur_w > 400u && cur_h > 300u) {   /* SOMA_513_WIKI: la Wikipedia tambien abre grande */   /* SOMA_451_PARTITURAS: grande */   /* SOMA_285_CHAT: el chat tambien abre grande */   /* PARCHE 088: tambien PDF e imagenes */   /* PARCHE 086: el navegador abre grande (2/3 de ancho, 85 % de alto) */
             uint32_t bw = cur_w * 2u / 3u, bh = cur_h * 85u / 100u;
             if (bw > 1400u) bw = 1400u;
             if (bw < mw) bw = mw;

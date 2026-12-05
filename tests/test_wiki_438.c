@@ -76,6 +76,15 @@ static int blob_txt(struct zim *z, const struct zim_ent *e, char *o, uint32_t ca
 
 int main(void)
 {
+    {   /* SOMA_513_WIKI: los enlaces a otros articulos se quedan (clicables en la ventana); los de la pagina y los externos, no */
+        static const char H[] = "<p>Ver <a href=\"./Madrid_(ciudad)\" title=\"x\">Madrid</a>, <a href=\"#cite_note-1\">nota</a> y <a href=\"https://x.org/\">fuera</a> [corchetes].</p>";
+        static char o[2048]; char im[4][WMD_IMG_RUTA]; int ni = 0; char t[64];
+        wmd_convierte(H, sizeof H - 1, o, sizeof o, im, &ni, 4, t, sizeof t);
+        CK(strstr(o, "[Madrid](wiki:./Madrid_%28ciudad%29)") != 0, "513: enlace interno con ( ) en %XX");
+        CK(!strstr(o, "cite_note") && !strstr(o, "x.org") && strstr(o, "nota") && strstr(o, "fuera"), "513: los de la pagina y los externos quedan como texto");
+        CK(strstr(o, "\\[corchetes\\]") != 0, "513: los corchetes del texto, escapados");
+    }
+
     /* --- zstd */
     static char raw[20000]; uint32_t rn = 0;
     for (int i = 0; i < 400; i++) rn += (uint32_t)snprintf(raw + rn, sizeof raw - rn, "SOMA %d lee la Wikipedia sin conexi\xC3\xB3n. ", i);

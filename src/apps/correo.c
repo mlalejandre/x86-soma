@@ -2057,7 +2057,9 @@ int correo_tick(void)
 #ifdef SOMA_CORREO_HOST
     (void)0;
 #endif
-    if (r) cambia();
+    if (r) { cambia(); ver_vista = g_ver; }   /* SOMA_511_CORREO: sin esto, el propio cambia() hacia que la siguiente vuelta viera otra
+                                                 version y volviera a cambiar: la ventana entera se repintaba en cada vuelta del escritorio
+                                                 para siempre (en el ThinkPad no se notaba; en QEMU, si) */
     return r;
 }
 

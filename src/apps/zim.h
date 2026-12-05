@@ -19,6 +19,7 @@ struct zim {
      * (titlePtrPos = 0xFFFF...): esta en la entrada X/listing/titleOrdered/v0, comprimida. sin_titulos = 1 si falta en la cabecera;
      * quien abre la carga (zim_listado_titulos) y la da en tit/ntit (tit = 0: la de la cabecera). */
     int sin_titulos; const uint32_t *tit; uint32_t ntit;
+    uint64_t tit_disco;                            /* SOMA_513_WIKI: la lista por titulo leida del archivo a demanda (no se carga) */
 };
 struct zim_ent {
     uint16_t mime; char ns; int redir;
@@ -32,6 +33,12 @@ int  zim_abre(struct zim *z, zim_lee_fn lee, void *ctx, uint64_t tam);
  * comprueba (multiplo de 4, cada indice < entradas) y la usa (los datos tienen que seguir vivos mientras la ZIM este abierta). */
 int  zim_pon_titulos(struct zim *z, const uint8_t *datos, uint32_t n);
 uint32_t zim_ntitulos(const struct zim *z);                 /* cuantas entradas tiene la lista por titulo */
+/* SOMA_513_WIKI: la misma lista, pero sin cargarla: esta sin comprimir en el archivo a partir de off (n bytes) y se lee cada indice
+ * cuando hace falta (con la Wikipedia entera son decenas de MiB: cargarla congelaba el equipo al abrir y a veces no cabia) */
+int  zim_pon_titulos_disco(struct zim *z, uint64_t off, uint32_t n);
+/* SOMA_513_WIKI: entradas cuya ruta empieza por q (espacios como _; tal cual y con la primera letra en mayuscula): encuentra tambien
+ * las redirecciones («Einstein» -> «Albert Einstein»), que la lista por titulo de las ZIM nuevas no trae */
+int  zim_busca_rutas(const struct zim *z, const char *q, uint32_t *idx, int max);
 int  zim_entrada(const struct zim *z, uint32_t idx, struct zim_ent *e);              /* por orden de URL */
 int  zim_entrada_titulo(const struct zim *z, uint32_t pos, struct zim_ent *e, uint32_t *idx);   /* la pos-esima por titulo */
 int  zim_busca_ruta(const struct zim *z, char ns, const char *ruta, uint32_t *idx);   /* entrada exacta (ZIM_E_NO si no esta) */
