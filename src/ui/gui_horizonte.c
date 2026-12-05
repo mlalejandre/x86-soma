@@ -319,7 +319,17 @@ static int hz_tip_on, hz_tip_borra;                      /* SOMA_480_HZ_PULIDO: 
 static int32_t hz_tip_x, hz_tip_w;
 static void hz_tip_dibuja(const struct hz_barra_g *g, int32_t mx, int32_t my, uint32_t W);   /* al final */
 static void hz_soma_dibuja(const struct hz_barra_g *g, int32_t mx, int32_t my);   /* SOMA_478_HZ_SOMA, al final */
+static void hz_barra_dibuja_(uint32_t W, uint32_t H);
+/* SOMA_509_TEMA_APPS: la barra (y lo que va con ella) siempre con el tema del escritorio, aunque se pinte en medio del dibujo de una
+ * aplicacion (al pasar el raton por encima se repintaba con el estado de la aplicacion activa: con una de contenido, oscura) */
 static void hz_barra_dibuja(uint32_t W, uint32_t H)
+{
+    int tema = fb_tema_puesto();
+    hz_tema_shell();
+    hz_barra_dibuja_(W, H);
+    fb_tema_pon(tema);
+}
+static void hz_barra_dibuja_(uint32_t W, uint32_t H)
 {
     hz_col_previa_dibuja(W, H);
     if (gui_bloqueo_activo || gui_pp_activo || W < 320u || H < 240u) return;
@@ -1105,6 +1115,7 @@ static void hz_mov_despues(const struct hz_mov *m)
             for (int k = 0; k < 6; ++k) fb_fill_rect_alpha(x - 3 + k, y + 6 + k, w + 6 - 2 * k, h, 0x0E000000u);   /* algo de sombra */
             fb_blit_scale(x, y, w, h, img, w1, h1, w1);
             fb_damage(ux0, uy0, uw, uh);
+            if (hz_anim_raton() == 2) break;                 /* SOMA_510_ANIM_LIBRE: el raton no se para; un clic la termina */
             mouse_draw_cursor(mouse_x, mouse_y);
             fb_present();
             thread_sleep(1);
@@ -1208,6 +1219,7 @@ static void hz_gn_anima(const uint32_t *img, int32_t x0, int32_t y0, int32_t w, 
         fb_blit(ux0, uy0, bg, uw, uh, uw);
         hz_gn_paso(img, x0, y0, w, h, fi, abajo, yb, e, hilo, ux0, ux0 + uw, uy0, uy0 + uh);
         fb_damage(ux0, uy0, uw, uh);
+        if (hz_anim_raton() == 2) break;                     /* SOMA_510_ANIM_LIBRE */
         mouse_draw_cursor(mouse_x, mouse_y);
         fb_present();
         thread_sleep(1);
@@ -2422,10 +2434,13 @@ static const char *hz_soma_txt(int e, int f)
     }
 }
 static uint32_t hz_soma_col(int e) { return e == HZS_LIBRE ? ((arranque_modo() & ARRANQUE_FALLOS) ? 0x00FBBF24u : 0x007F8DAAu) : (e == HZS_TRABAJA || e == HZS_APP) ? 0x00C4B5FDu : e == HZS_LISTA ? 0x0086EFACu : e == HZS_PARANDO ? 0x00FB7185u : 0x0067E8F9u; }
-static int32_t hz_soma_ancho(void)                     /* fijo (el mas largo): las fichas no bailan cuando cambia el estado */
+/* SOMA_512_PANEL: el boton mide lo que dice ahora (antes, siempre lo del texto mas largo, «componiendo en Partituras»: con «libre»
+ * quedaba un hueco vacio feo hasta el final del boton). Las fichas se corren un poco cuando SOMA empieza o acaba un trabajo. */
+static int32_t hz_soma_ancho(void)
 {
-    static int32_t w; if (!w) w = si_text_w("SOMA", 13, 1) + 22 + 20 + si_text_w("componiendo en Partituras", 12, 0);   /* SOMA_488_HZ_IA_APPS: el mas largo */
-    return w;
+    int e = hz_soma_e(), f = e == HZS_TRABAJA ? hz_soma_fase() : -1;
+    int icono = f >= 0 || e == HZS_LISTA || e == HZS_LEE || e == HZS_RESPONDE || e == HZS_ESCUCHA || e == HZS_PARANDO || e == HZS_APP;
+    return si_text_w("SOMA", 13, 1) + 8 + (icono ? 18 : 0) + si_text_w(hz_soma_txt(e, f), 12, e == HZS_LISTA) + 4;   /* + 40 de la geometria: el orbe y el margen */
 }
 static uint64_t hz_soma_pulso;                          /* hasta cuando dura el pulso del orbe al terminar */
 /* SOMA_480_HZ_PULIDO: el orbe pequeno y su pulso, encima de la barra (guardada o recien dibujada): sus orbitas se mueven */

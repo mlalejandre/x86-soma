@@ -191,8 +191,8 @@ static int hz_tema_claro;                      /* /etc/escritorio.conf «TEMA cl
 static int hz_tema_tematizable(enum app_mode a)
 {
     switch (a) {
-    case APP_DOCUMENTO: case APP_HOJA: case APP_PDF: case APP_LAYOUT: case APP_IMAGE_VIEWER: case APP_MEDIA: case APP_YOUTUBE:
-    case APP_CAMERA: case APP_CAPTURE: case APP_MEGADRIVE: case APP_SOMA_APP: case APP_PARTITURA: case APP_WEB_BROWSER: return 0;
+    case APP_SOMA_APP: return 0;                    /* SOMA_509_TEMA_APPS: las demas siguen el tema; lo que es contenido (la pagina, la
+                                                       hoja, la partitura, la web, las fotos y el video) se pinta sin el (fb_tema_pon(0)) */
     default: return 1;
     }
 }
@@ -239,6 +239,24 @@ static int her_min_count;
 static const char *her_hint_msg;
 static uint64_t her_hint_until;
 static int32_t g_mouse_x_s, g_mouse_y_s;
+/* SOMA_510_ANIM_LIBRE: mientras dura una animacion (apartar, traer, maximizar, cerrar, cajones) el raton sigue moviendose; un clic
+ * la termina en el acto y se entrega despues al bucle de siempre, como si hubiera llegado entonces. Devuelve 2 si hubo clic. */
+static volatile int hz_anim_clic;
+static int hz_anim_raton(void)
+{
+    int32_t dx, dy; int clk, guard = 0, hubo = 0;
+    uint32_t W = fb_get_width(), H = fb_get_height();
+    while (guard++ < 64 && mouse_poll(&dx, &dy, &clk)) {
+        g_mouse_x_s += dx; g_mouse_y_s -= dy;
+        if (g_mouse_x_s < 0) g_mouse_x_s = 0;
+        if (g_mouse_x_s >= (int32_t)W) g_mouse_x_s = (int32_t)W - 1;
+        if (g_mouse_y_s < 0) g_mouse_y_s = 0;
+        if (g_mouse_y_s >= (int32_t)H) g_mouse_y_s = (int32_t)H - 1;
+        hubo = 1;
+        if (clk) { hz_anim_clic = 1; return 2; }
+    }
+    return hubo;
+}
 static void her_term_focus(int slot);
 /* SOMA_211_NOTAS: elige la instancia de la aplicacion de una ventana (terminal o Bloc de notas) */
 static void her_win_focus(enum app_mode app, int slot);

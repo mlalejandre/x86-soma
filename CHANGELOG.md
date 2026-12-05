@@ -6,6 +6,34 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_513_WIKI -->
+### Wikipedia rehecha (513)
+- Abrir, buscar y cargar sin congelar el equipo; la lista por título se lee del archivo a demanda; búsqueda también por ruta
+  (redirecciones); enlaces que se pulsan, Atrás y Adelante, Al azar, índice de secciones, desplazamiento con rueda, barra y teclado.
+  Detalle: `docs/PARCHE_513_WIKIPEDIA.md`.
+
+<!-- SOMA_512_PANEL -->
+### El panel de SOMA: la lista se desplaza siempre, botón SOMA a su medida y la VPN a la vista (512)
+- La lista del panel se arrastra con su barra o con el dedo; el botón «SOMA libre» mide lo que dice; la VPN y SSH, también en
+  Internet. Detalle: `docs/PARCHE_512_PANEL.md`.
+
+<!-- SOMA_511_CORREO -->
+### El Correo deja de repintarse sin parar (511)
+- Un cambio provocaba otro en la vuelta siguiente y la ventana se repintaba siempre; en QEMU ralentizaba todo.
+  Detalle: `docs/PARCHE_511_CORREO.md`.
+
+<!-- SOMA_510_ANIM_LIBRE -->
+### Animaciones que no paran el ratón, la gota cae al suelo y la gelatina se nota (510)
+- Durante apartar, traer, maximizar, cerrar y los cajones el puntero se mueve y un clic las termina. La gota de cerrar cae hasta
+  perderse por abajo. La gelatina del arrastre, con un muelle más blando, se ve con un ratón de verdad.
+  Detalle: `docs/PARCHE_510_ANIMACIONES.md`.
+
+<!-- SOMA_509_TEMA_APPS -->
+### El tema claro en todas las aplicaciones (509)
+- Hoja, navegador, Partituras, PDF, Imágenes, Media, YouTube, Cámara, Captura y las demás siguen el tema claro; lo que es
+  contenido (el papel de la hoja y de la partitura, la página web) se ve igual con los dos. La barra ya no se oscurece al pasar el
+  ratón. Detalle: `docs/PARCHE_509_TEMA_APPS.md`.
+
 <!-- SOMA_508_GITHUB -->
 ### Listo para publicar en GitHub (parches 468 a 507) (508)
 - README (título, aviso de la publicación, Horizonte con la cola, la pantalla, el movimiento, la apariencia, las ventanas fluidas y

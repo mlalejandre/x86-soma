@@ -45,8 +45,8 @@ static const struct hz_cat hz_catalogo[] = {
     { "CONTACTOS", "Contactos", "contactos libreta agenda de contactos personas", "llamar escribir", "contactos", HZC_COMUNICAR },
     { "HOJA", "Hoja de c\303\241lculo", "hoja hoja de calculo excel tabla numbers cuentas", "calcular sumar", "hoja", HZC_ESCRIBIR | HZC_CREAR },
     { "TEXTOS", "Procesador de textos", "textos documento word escritor carta informe pages", "escribir redactar", "textos", HZC_ESCRIBIR },
-    { "SSH", "SSH", "ssh servidor remoto conexion remota", "conectar", "ssh", HZC_EQUIPO },
-    { "VPN", "VPN", "vpn wireguard red privada tunel", "conectar", "vpn", HZC_EQUIPO },
+    { "SSH", "SSH", "ssh servidor remoto conexion remota", "conectar", "ssh", HZC_EQUIPO | HZC_INTERNET },
+    { "VPN", "VPN", "vpn wireguard red privada tunel", "conectar", "vpn", HZC_EQUIPO | HZC_INTERNET },   /* SOMA_512_PANEL: tambien en Internet */
     { "CONSOLAS", "Juegos", "consolas juegos megadrive nes snes mando emulador", "jugar", "consolas", HZC_MUSICA },
     { "CALCULADORA", "Calculadora", "calculadora calc cuentas matematicas problemas", "calcular resolver", "calculadora", HZC_APRENDER | HZC_CREAR },
     { "ASISTENTE", "Primeros pasos", "asistente primeros pasos configurar bienvenida", "empezar configurar", "primeros_pasos", HZC_EQUIPO },

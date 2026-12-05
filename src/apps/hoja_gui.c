@@ -1302,7 +1302,16 @@ static void calcula_vista(void)
     for (uint32_t f = v->top < s->inmov_f ? s->inmov_f : v->top; f < HJ_FILAS && g_nvr < MAXVR && y < g_gy + g_gh; ++f) { if (hj_fila_oculta(s, f)) continue; int hh = alto_fila(f); g_vr[g_nvr].i = f; g_vr[g_nvr].x = y; g_vr[g_nvr].w = hh; ++g_nvr; y += hh; if (y <= g_gy + g_gh) ++g_vis_f; }
 }
 static void pinta_graficos(void);
+static void pinta_cuadricula_(int x, int y, int w, int h);
+/* SOMA_509_TEMA_APPS: la cuadricula es el papel de la hoja: se ve igual con el tema claro y con el oscuro (lo de alrededor, si cambia) */
 static void pinta_cuadricula(int x, int y, int w, int h)
+{
+    int tema = fb_tema_puesto();
+    fb_tema_pon(0);
+    pinta_cuadricula_(x, y, w, h);
+    fb_tema_pon(tema);
+}
+static void pinta_cuadricula_(int x, int y, int w, int h)
 {
     struct hj_libro *l = L(); int hj = l->activa; struct hj_hoja *s = &l->h[hj]; struct vista *v = V();
     /* ancho de la cabecera de filas: lo que ocupa el numero mas largo visible */

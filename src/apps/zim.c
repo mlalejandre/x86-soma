@@ -16,7 +16,7 @@ static void scpy(char *d, const char *s, uint32_t cap) { uint32_t i = 0; if (!ca
 int zim_abre(struct zim *z, zim_lee_fn f, void *ctx, uint64_t tam)
 {
     uint8_t h[80];
-    z->lee = f; z->ctx = ctx; z->tam = tam; z->nmime = 0; z->sin_titulos = 0; z->tit = 0; z->ntit = 0;
+    z->lee = f; z->ctx = ctx; z->tam = tam; z->nmime = 0; z->sin_titulos = 0; z->tit = 0; z->ntit = 0; z->tit_disco = 0;
     if (tam < 80 || lee(z, 0, h, 80)) return ZIM_E_LEER;
     if (r32(h) != 72173914u) return ZIM_E_FORMATO;
     z->mayor = r16(h + 4); z->menor = r16(h + 6);
@@ -77,12 +77,19 @@ int zim_pon_titulos(struct zim *z, const uint8_t *d, uint32_t n)
     z->tit = (const uint32_t *)(const void *)d; z->ntit = n / 4;
     return ZIM_OK;
 }
-uint32_t zim_ntitulos(const struct zim *z) { return z->tit ? z->ntit : z->sin_titulos ? 0 : z->entradas; }
+int zim_pon_titulos_disco(struct zim *z, uint64_t off, uint32_t n)
+{
+    if (!n || n % 4 || n / 4 > z->entradas || off > z->tam || n > z->tam - off) return ZIM_E_FORMATO;
+    z->tit = 0; z->tit_disco = off; z->ntit = n / 4;
+    return ZIM_OK;
+}
+uint32_t zim_ntitulos(const struct zim *z) { return (z->tit || z->tit_disco) ? z->ntit : z->sin_titulos ? 0 : z->entradas; }
 int zim_entrada_titulo(const struct zim *z, uint32_t pos, struct zim_ent *e, uint32_t *idx)
 {
     if (pos >= zim_ntitulos(z)) return ZIM_E_FORMATO;
     uint32_t i;
     if (z->tit) i = r32((const uint8_t *)(z->tit + pos));            /* SOMA_494: la lista de X/listing/titleOrdered/v0 */
+    else if (z->tit_disco) { uint8_t p[4]; if (lee(z, z->tit_disco + (uint64_t)pos * 4, p, 4)) return ZIM_E_LEER; i = r32(p); }   /* SOMA_513_WIKI */
     else { uint8_t p[4]; if (lee(z, z->pos_titulo + (uint64_t)pos * 4, p, 4)) return ZIM_E_LEER; i = r32(p); }
     if (idx) *idx = i;
     return zim_entrada(z, i, e);
@@ -154,6 +161,45 @@ static int lower_bound(const struct zim *z, char ns, const char *t, uint32_t *po
     }
     *pos = lo; return ZIM_OK;
 }
+/* SOMA_513_WIKI: por la ruta (orden de URL, que tienen todas las ZIM): primera posicion >= (ns, t) */
+static int lower_bound_ruta(const struct zim *z, char ns, const char *t, uint32_t *pos)
+{
+    uint32_t lo = 0, hi = z->entradas; struct zim_ent e;
+    while (lo < hi) {
+        uint32_t mid = lo + (hi - lo) / 2;
+        if (zim_entrada(z, mid, &e)) return ZIM_E_LEER;
+        if (cmp_clave(e.ns, e.ruta, ns, t) < 0) lo = mid + 1; else hi = mid;
+    }
+    *pos = lo; return ZIM_OK;
+}
+int zim_busca_rutas(const struct zim *z, const char *q, uint32_t *idx, int max)
+{
+    char ns = z->nuevo ? 'C' : 'A';
+    if (!q || !q[0] || max <= 0) return 0;
+    char var[2][256]; uint32_t k = 0;
+    while (q[k] == ' ') q++;
+    for (; q[k] && k + 1 < sizeof var[0]; k++) var[0][k] = q[k] == ' ' ? '_' : q[k];
+    var[0][k] = 0;
+    while (k && var[0][k - 1] == '_') var[0][--k] = 0;
+    if (!k) return 0;
+    scpy(var[1], var[0], sizeof var[1]);
+    unsigned char *c0 = (unsigned char *)var[1];
+    if (c0[0] >= 'a' && c0[0] <= 'z') c0[0] = (unsigned char)(c0[0] - 32);
+    else if (c0[0] == 0xC3 && c0[1] >= 0xA0 && c0[1] <= 0xBE) c0[1] = (unsigned char)(c0[1] - 0x20);
+    int n = 0;
+    for (int v = 0; v < 2 && n < max; v++) {
+        if (v == 1 && !cmp_clave(ns, var[0], ns, var[1])) break;
+        uint32_t pos; if (lower_bound_ruta(z, ns, var[v], &pos)) return n;
+        struct zim_ent e;
+        for (int g = 0; g < 200 && pos < z->entradas && n < max; g++, pos++) {
+            if (zim_entrada(z, pos, &e) || e.ns != ns || !empieza(e.ruta, var[v])) break;
+            if (!e.redir && !zim_es_articulo(z, &e)) continue;
+            int ya = 0; for (int j = 0; j < n; j++) if (idx[j] == pos) ya = 1;
+            if (!ya) idx[n++] = pos;
+        }
+    }
+    return n;
+}
 int zim_busca_titulos(const struct zim *z, const char *q, uint32_t *idx, int max)
 {
     char ns = z->nuevo ? 'C' : 'A';
@@ -179,6 +225,10 @@ int zim_busca_titulos(const struct zim *z, const char *q, uint32_t *idx, int max
             int ya = 0; for (int j = 0; j < n; j++) if (idx[j] == ix) ya = 1;
             if (!ya) idx[n++] = ix;
         }
+    }
+    if (n < max) {                                                         /* SOMA_513_WIKI: y por la ruta (las redirecciones) */
+        uint32_t r[32]; int m = zim_busca_rutas(z, q, r, max - n < 32 ? max - n : 32);
+        for (int i = 0; i < m && n < max; i++) { int ya = 0; for (int j = 0; j < n; j++) if (idx[j] == r[i]) ya = 1; if (!ya) idx[n++] = r[i]; }
     }
     return n;
 }

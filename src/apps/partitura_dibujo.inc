@@ -685,6 +685,7 @@ void partitura_gui_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, in
         if (g_scroll < 0) g_scroll = 0;
         fb_set_clip(x, ay, w, ah);
         rect(x, ay, w, ah, C_FONDO);
+        int tema_ = fb_tema_puesto(); fb_tema_pon(0);          /* SOMA_509_TEMA_APPS: el papel y lo escrito, igual con cualquier tema */
         int32_t py = ay + 12 - g_scroll;
         fb_draw_box_shadow(px, py, pw, g_alto, 2, 0, 3, 0, 10, 0x60000000u);
         rect(px, py, pw, g_alto, C_PAPEL);
@@ -715,6 +716,7 @@ void partitura_gui_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, in
             int32_t ya = Y0 + g_off[g_vs[0]] - sp, yb = Y0 + g_off[g_vs[g_nvs - 1]] + 5 * sp;
             fb_fill_rect_alpha(xx - 1, ya, 3, yb - ya, 0xB0D9480Fu);
         }
+        fb_tema_pon(tema_);
         /* barra de desplazamiento */
         if (maxs > 0) {
             int32_t th = ah * ah / total; if (th < 30) th = 30;
