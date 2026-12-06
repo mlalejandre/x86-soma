@@ -1183,6 +1183,14 @@ static void reg_methods(struct jrt *rt, jobj *proto, const struct mdef *t)
 {
     for (; t->name; t++) js_method(rt, proto, t->name, node_method, t->nargs, t->id);
 }
+/* SOMA_530_CSS: CSS.supports(prop, valor) y CSS.supports("(cond)") con lo que de verdad sabe el motor (antes, siempre false) */
+static jv g_csssup(struct jrt *rt, jv t, jv *args, int argc, int magic)
+{
+    (void)t; (void)magic;
+    jstr *a = js_tostr(rt, ARG(0));
+    if (argc > 1) { jstr *b = js_tostr(rt, ARG(1)); return jbool(wc_supports(css(rt), a->d, a->len, b->d, b->len) != 0); }
+    return jbool(wc_supports(css(rt), a->d, a->len, 0, 0) != 0);
+}
 static void reg_g(struct jrt *rt, const char *name, jnative f, int nargs) { js_def(rt, rt->global, js_intern_c(rt, name), jobjv(js_native(rt, name, f, nargs, 0)), 0); }
 
 void js_dom_init(struct jrt *rt)
@@ -1256,6 +1264,8 @@ void js_dom_init(struct jrt *rt)
     static const char *WP[] = { "innerWidth", "innerHeight", "outerWidth", "outerHeight", "scrollX", "scrollY", "pageXOffset", "pageYOffset", "devicePixelRatio" };
     for (int i = 0; i < 9; i++) js_getter(rt, rt->global, WP[i], win_prop, 0, i);
     reg_g(rt, "__resolve", g_resolve, 2); reg_g(rt, "__url", g_url, 0); reg_g(rt, "__nav", g_nav, 2); reg_g(rt, "__rnd32", g_rnd32, 0); reg_g(rt, "__hist", g_hist, 1); reg_g(rt, "__ua", g_ua, 0);
+    wcv_js_register(rt);   /* SOMA_526_CANVAS */
+    reg_g(rt, "__csssup", g_csssup, 2);   /* SOMA_530_CSS */
     reg_g(rt, "__alert", g_alert, 1); reg_g(rt, "__now", g_now, 0); reg_g(rt, "__scrollTo", g_scroll, 2); reg_g(rt, "__fetch", g_fetch, 5); reg_g(rt, "__cstyle", g_cstyle, 1);
     reg_g(rt, "__attrfn", g_attrfn, 2); reg_g(rt, "__parseFrag", g_parsefrag, 1); reg_g(rt, "__activate", g_activate, 1); reg_g(rt, "__focus", g_focus, 1); reg_g(rt, "__attachShadow", g_attachshadow, 2); reg_g(rt, "__shadowHost", g_shadowhost, 1); reg_g(rt, "__adoptCss", g_adoptcss, 2); reg_g(rt, "__feat", g_feat, 1); reg_g(rt, "__setready", g_setready, 1);
     /* prelude en JS */

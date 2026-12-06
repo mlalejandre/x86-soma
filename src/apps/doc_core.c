@@ -426,8 +426,8 @@ uint32_t dc_atr_rango(const struct dc_doc *d, struct dc_pos a, struct dc_pos b, 
     }
     return mezcla;
 }
-static const char *const FUENTES[DCL_N] = { "Del estilo", "Liberation Sans", "Liberation Serif", "Liberation Mono" };
-const char *dc_nombre_fuente(int f) { return f >= 0 && f < DCL_N ? FUENTES[f] : FUENTES[0]; }
+static const char *const FUENTES[DCL_X0] = { "Del estilo", "Liberation Sans", "Liberation Serif", "Liberation Mono" };
+const char *dc_nombre_fuente(int f) { return DCL_ES_X(f) ? fx_nombre(f - DCL_X0) : f >= 0 && f < DCL_X0 ? FUENTES[f] : FUENTES[0]; }   /* SOMA_517_FUENTES */
 uint16_t dc_formato_en(const struct dc_doc *d, struct dc_pos x)
 {
     x = dc_ajusta(d, x);

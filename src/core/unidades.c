@@ -40,6 +40,11 @@ int unid_plan(uint64_t total, uint32_t datos_n, struct unid_part p[4])
 
 /* ------------------------------------------------------------------ montaje */
 void unid_set_lock(void (*l)(void), void (*u)(void)) { g_lock = l; g_unlock = u; }
+/* SOMA_515_FLUIDEZ: el nucleo cambia de hilo solo cuando uno cede, y el disco USB espera cada transferencia girando: una lectura de
+ * varios MiB (un articulo de la Wikipedia, una cancion) dejaba al escritorio y al raton sin CPU hasta acabar. Las lecturas largas se
+ * hacen a trozos de 64 KiB y entre trozo y trozo se cede si ha vencido la rodaja. */
+static void (*g_cede)(void);
+void unid_set_cede(void (*c)(void)) { g_cede = c; }
 int unid_montar(int u, const struct exfat_io *io, uint64_t sectores)
 {
     if (u < 0 || u >= UNID_N) return EXFAT_E_ARG;
@@ -241,7 +246,11 @@ int unid_pread(const struct unid_fd *fd, uint64_t off, void *buf, uint32_t n)
     if (!g_on[fd->u] || g_gen[fd->u] != fd->gen) e = EXFAT_E_NOENT;            /* la unidad se desmonto o cambio */
     else {
         uint32_t hecho = 0; e = 0;
-        while (hecho < n) { e = exfat_pread(&g_vol[fd->u], &fd->f, off + hecho, (uint8_t *)buf + hecho, n - hecho); if (e <= 0) break; hecho += (uint32_t)e; }
+        while (hecho < n) {
+            uint32_t k = n - hecho; if (k > 65536u) k = 65536u;           /* SOMA_515_FLUIDEZ: a trozos */
+            e = exfat_pread(&g_vol[fd->u], &fd->f, off + hecho, (uint8_t *)buf + hecho, k); if (e <= 0) break; hecho += (uint32_t)e;
+            if (g_cede && hecho < n) { ulk(); g_cede(); lk(); if (!g_on[fd->u] || g_gen[fd->u] != fd->gen) { e = EXFAT_E_NOENT; break; } }
+        }
         if (hecho) e = (int)hecho;
     }
     ulk(); return e;

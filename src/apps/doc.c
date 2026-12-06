@@ -660,6 +660,7 @@ int doc_cmd(const char *args, char *out, uint32_t max)
             if (iguales(w, "serif")) { campo = DCC_FUENTE; v = DCL_SERIF; }
             else if (iguales(w, "sans")) { campo = DCC_FUENTE; v = DCL_SANS; }
             else if (iguales(w, "mono")) { campo = DCC_FUENTE; v = DCL_MONO; }
+            else if (fx_busca(w) >= 0 && !DCL_X_REPITE(fx_busca(w))) { campo = DCC_FUENTE; v = (uint32_t)(DCL_X0 + fx_busca(w)); }   /* SOMA_517_FUENTES: "roboto", "lora"... */
             else if (w[0] >= '0' && w[0] <= '9') {                       /* 14, 14pt, 10,5, 10.5pt */
                 uint32_t e = 0, q = 0; while (w[q] >= '0' && w[q] <= '9' && e < 1000) e = e * 10 + (uint32_t)(w[q++] - '0');
                 v = e * 2; if ((w[q] == ',' || w[q] == '.') && w[q + 1] >= '5' && w[q + 1] <= '9') v++;

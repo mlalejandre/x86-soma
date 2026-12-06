@@ -4,15 +4,23 @@
 #include "gui_font.h"
 #include "web_fontdata.h"
 #include "fonts/vraster.h"
+/* SOMA_520_LETRA: con la colocacion por cuartos de pixel caben hasta 4 versiones de cada glifo: cache 4 veces mayor (1,5 MB) */
+#define VF_CACHE_N    2048
+#define VF_CACHE_BITS 11
+#define VF_ARENA      (1536u * 1024u)
 #include "fonts/vfont.h"  /* copia propia (static) del rasterizador TrueType: no toca la fuente del escritorio */
+#include "web_fuentes_extra.h"   /* SOMA_517_FUENTES */
 
 static int wf_state = 0; /* 0 sin iniciar, 1 lista, -1 sin fuente */
+static int strcmp_fx(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return (unsigned char)*a - (unsigned char)*b; }
 
 /* SOMA_182: caras de la web. 0 = DejaVu Sans (la de siempre, tambien respaldo de glifos), 1 = Liberation Sans (anchos de Arial),
  * 2 = Liberation Sans negrita. Cada cara guarda su copia del estado del lector (vf, vf_ascii); wf_use() la activa. */
 #define WF_NFIX 7                                    /* SOMA_225: + 3 SOMA Orbital, 4 SOMA Tecnica; SOMA_347: 5 y 6 Liberation Serif */
-#define WF_MAXWEB 40                                 /* SOMA_348_FUENTES_WEB: caras de @font-face (7..46) */
-#define WF_NFACE (WF_NFIX + WF_MAXWEB)
+#define WF_X0 WF_NFIX                                /* SOMA_517_FUENTES: familias anadidas, regular y negrita (7..46) */
+#define WF_WEB0 (WF_X0 + 2 * FX_NFAM)                /* SOMA_517_FUENTES: las de @font-face van detras */
+#define WF_MAXWEB 40                                 /* SOMA_348_FUENTES_WEB: caras de @font-face (WF_WEB0..) */
+#define WF_NFACE (WF_WEB0 + WF_MAXWEB)
 static struct { struct vf_font f; uint16_t ascii[256]; int ok; } wf_faces[WF_NFACE];
 static int wf_cur = -1;
 static int wf_face_state = 0;   /* 0 sin iniciar, 1 listas las caras Liberation, -1 no hay */
@@ -78,20 +86,47 @@ static inline int wf_web_serif(int fl) { return (fl & WF_SERIF) && (((fl & WF_WE
  * descargar); como mucho WF_MAXWEB caras y WF_WEB_BYTES en total. Los datos (sfnt) son de la cara: no se liberan mientras exista. */
 #define WF_WEB_BYTES (48u << 20)
 static uint32_t wf_web_key[WF_NFACE]; static uint8_t wf_web_bold[WF_NFACE]; static int wf_nweb; static uint32_t wf_web_bytes;
-int wf_web_find(uint32_t key) { for (int i = WF_NFIX; i < WF_NFIX + wf_nweb; i++) if (wf_web_key[i] == key && wf_faces[i].ok) return i; return 0; }
+int wf_web_find(uint32_t key) { for (int i = WF_WEB0; i < WF_WEB0 + wf_nweb; i++) if (wf_web_key[i] == key && wf_faces[i].ok) return i; return 0; }
 int wf_web_add(uint8_t *sfnt, uint32_t n, uint32_t key, int bold)
 {
     int f = wf_web_find(key); if (f) return f;
     if (!sfnt || wf_nweb >= WF_MAXWEB || wf_web_bytes + n > WF_WEB_BYTES || !wf_init()) return 0;
-    f = WF_NFIX + wf_nweb;
+    f = WF_WEB0 + wf_nweb;
     wf_face_load(f, sfnt, n);
     if (!wf_faces[f].ok) { wf_cur = -1; return 0; }
     wf_cur = -1;                                   /* la cara activa la vuelve a elegir quien dibuje */
     wf_web_key[f] = key; wf_web_bold[f] = (uint8_t)(bold != 0); wf_nweb++; wf_web_bytes += n;
     return f;
 }
-static inline int wf_webface(int fl) { int f = (fl >> 16) & 0xFF; return (f >= WF_NFIX && f < WF_NFIX + wf_nweb && wf_faces[f].ok) ? f : 0; }
-static inline int wf_real_bold(int face) { return face == 2 || face == 6 || (face >= WF_NFIX && wf_web_bold[face]); }   /* caras que ya son negrita (no se engordan) */
+static inline int wf_webface(int fl) { int f = (fl >> 16) & 0xFF; return (f >= WF_WEB0 && f < WF_WEB0 + wf_nweb && wf_faces[f].ok) ? f : 0; }
+static inline int wf_real_bold(int face) { return face == 2 || face == 6 || (face >= WF_X0 && face < WF_WEB0 && ((face - WF_X0) & 1)) || (face >= WF_WEB0 && wf_web_bold[face]); }
+
+/* SOMA_517_FUENTES: las familias anadidas. Cara WF_X0 + 2*i (regular) y + 1 (negrita); se cargan la primera vez que se piden. */
+int fx_datos(int i, int negrita, const uint8_t **d, uint32_t *n)
+{
+    *d = 0; *n = 0;
+    if (i < 0 || i >= FX_NFAM) return 0;
+    if (!strcmp_fx(fx_clave(i), "libserif")) { *d = negrita ? WEB_TTF_SERIFB_PTR : WEB_TTF_SERIF_PTR; *n = negrita ? WEB_TTF_SERIFB_LEN : WEB_TTF_SERIF_LEN; return 1; }
+#if FX_HAY_DATOS
+    if (negrita && !FX_BLOB[i].b) return 0;
+    *d = negrita ? FX_BLOB[i].b : FX_BLOB[i].r; *n = (uint32_t)(negrita ? FX_BLOB[i].bf - FX_BLOB[i].b : FX_BLOB[i].rf - FX_BLOB[i].r);
+    return *d != 0;
+#else
+    return 0;
+#endif
+}
+static int8_t wf_x_state[2 * FX_NFAM];                          /* 0 sin intentar, 1 lista, -1 no hay */
+static int wf_x_ready(int i, int negrita)
+{
+    int k = 2 * i + (negrita ? 1 : 0);
+    if (wf_x_state[k] == 0) {
+        const uint8_t *d; uint32_t n;
+        if (!fx_datos(i, negrita, &d, &n)) wf_x_state[k] = -1;
+        else { wf_face_load(WF_X0 + k, d, n); wf_x_state[k] = wf_faces[WF_X0 + k].ok ? 1 : -1; }
+    }
+    return wf_x_state[k] == 1;
+}
+static inline int wf_xfam(int fl) { int i = ((fl & WF_XMASK) >> 24) - 1; return i >= 0 && i < FX_NFAM ? i : -1; }   /* caras que ya son negrita (no se engordan) */
 static inline int wf_web_arial(int fl) { return (((fl & WF_WEB) && g_wf182_on) || (fl & WF_LIB)) && !(fl & WF_MONO) && wf_arial_ready(); }   /* SOMA_184: WF_LIB = familia Liberation de la interfaz */
 
 /* PARCHE 085: ajustes de fuente de la interfaz */
@@ -101,7 +136,7 @@ void wf_ui_set_family(int fam, int scale)
 {
     if (scale < 80) scale = 80;
     if (scale > 130) scale = 130;
-    if (fam < 0 || fam > WF_FAM_TECNICA) fam = 0;
+    if (fam < 0 || (fam > WF_FAM_TECNICA && (fam < WF_FAM_X0 || fam >= WF_FAM_X0 + FX_NFAM))) fam = 0;   /* SOMA_517_FUENTES: + las anadidas */
     if (fam != g_ui_fam || scale != g_ui_scale) { g_ui_fam = fam; g_ui_mono = fam == WF_FAM_MONO; g_ui_scale = scale; g_ui_gen++; }
 }
 void wf_ui_set(int mono, int scale) { wf_ui_set_family(mono ? WF_FAM_MONO : (g_ui_fam == WF_FAM_MONO ? WF_FAM_SANS : g_ui_fam), scale); }
@@ -110,7 +145,7 @@ int wf_ui_mono(void) { return g_ui_mono; }
 int wf_ui_scale(void) { return g_ui_scale; }
 uint32_t wf_ui_gen(void) { return g_ui_gen; }
 int wf_ui_px(int px) { return g_ui_scale == 100 ? px : (px * g_ui_scale + 50) / 100; }
-static void ui_adj(int *px, int *fl) { if (*fl & WF_RAW) { *fl &= ~WF_RAW; return; } if (g_ui_scale != 100) *px = (*px * g_ui_scale + 50) / 100; if (g_ui_mono) *fl |= WF_MONO; else if (g_ui_fam == WF_FAM_LIBERATION) *fl |= WF_LIB; else if (g_ui_fam == WF_FAM_ORBITAL) *fl |= WF_ORB; else if (g_ui_fam == WF_FAM_TECNICA) *fl |= WF_TEC; }
+static void ui_adj(int *px, int *fl) { if (*fl & WF_RAW) { *fl &= ~WF_RAW; return; } if (g_ui_scale != 100) *px = (*px * g_ui_scale + 50) / 100; if (g_ui_mono) *fl |= WF_MONO; else if (g_ui_fam == WF_FAM_LIBERATION) *fl |= WF_LIB; else if (g_ui_fam == WF_FAM_ORBITAL) *fl |= WF_ORB; else if (g_ui_fam == WF_FAM_TECNICA) *fl |= WF_TEC; else if (g_ui_fam >= WF_FAM_X0 && !(*fl & WF_XMASK)) *fl |= WF_XFAM(g_ui_fam - WF_FAM_X0); }
 
 static int clamp_px(int px) { return px < 5 ? 5 : (px > VF_MAX_EM ? VF_MAX_EM : px); }
 
@@ -126,6 +161,16 @@ static uint32_t wf_pick(uint32_t cp, int fl, int *face)
 {
     { int wf = wf_webface(fl);                                   /* SOMA_348_FUENTES_WEB: la fuente de @font-face primero */
       if (wf) { wf_use(wf); uint32_t g = (cp < 256) ? vf_ascii[cp] : vf_lookup(cp); if (g) { *face = wf; return g; } } }
+    { int xi = wf_xfam(fl);                                      /* SOMA_517_FUENTES: familia anadida (con WF_MONO, solo si es monoespaciada) */
+      if (xi >= 0 && (!(fl & WF_MONO) || fx_tipo(xi) == FX_MONO)) {
+          int neg = (fl & WF_BOLD) && wf_x_ready(xi, 1);
+          if (neg || wf_x_ready(xi, 0)) {
+              int want = WF_X0 + 2 * xi + (neg ? 1 : 0);
+              wf_use(want);
+              uint32_t g = (cp < 256) ? vf_ascii[cp] : vf_lookup(cp);
+              if (g) { *face = want; return g; }
+          }
+      } }
     if ((fl & (WF_ORB | WF_TEC)) && !(fl & WF_MONO)) {          /* SOMA_225: fuente propia; lo que no tenga sale de DejaVu */
         int k = (fl & WF_ORB) ? 0 : 1;
         if (wf_own_ready(k)) {
@@ -162,10 +207,10 @@ int wf_cp_adv64(uint32_t cp, int px, int fl)
      * de verdad de un 599/700 es solo un 1-2 % mayor que el del 400 (Source Serif: 1058 frente a 1046 px en un titular) */
     if (wg) return (int)(((uint64_t)vf_adv((uint32_t)wg) * (uint64_t)px * 64u + vf.upem / 2) / vf.upem);
     if ((cp >= 0xE000 && cp <= 0xF8FF) || cp >= 0xF0000) return 0;
-    if (fl & WF_MONO) return ((px * 1233 + 1024) / 2048) * 64;
+    if ((fl & WF_MONO) && !(wf_xfam(fl) >= 0 && fx_tipo(wf_xfam(fl)) == FX_MONO)) return ((px * 1233 + 1024) / 2048) * 64;
     if (cp == 0xAD || (cp >= 0x200B && cp <= 0x200F) || cp == 0xFEFF) return 0;
     if (cp == 0xA0) cp = ' ';
-    if (!wf_init() && !(fl & (WF_ORB | WF_TEC))) return px * 32;
+    if (!wf_init() && !(fl & (WF_ORB | WF_TEC | WF_XMASK))) return px * 32;
     int face; uint32_t g = wf_pick(cp, fl, &face);
     if (!g) return px * 32;
     int w = (int)(((uint64_t)vf_adv(g) * (uint64_t)px * 64u + vf.upem / 2) / vf.upem);
@@ -210,19 +255,21 @@ void wf_draw(int32_t x, int32_t baseline_y, const char *s, uint32_t n, int px, u
     ui_adj(&px, &fl);
     px = clamp_px(px);
     int64_t pen = (int64_t)x * 64; uint32_t i = 0;
-    int mono_ok = (fl & WF_MONO) && font_vec_available();
+    int mono_ok = (fl & WF_MONO) && font_vec_available() && !(wf_xfam(fl) >= 0 && fx_tipo(wf_xfam(fl)) == FX_MONO);   /* SOMA_517: mono anadida, con su cara */
     while (i < n && s[i]) {
         uint32_t adv; uint32_t cp = wu_utf8_next(s + i, &adv); i += adv;
         int a64 = wf_cp_adv64(cp, px, fl);
         int32_t gx = (int32_t)((pen + 32) >> 6);
+        int fase = 0;                                        /* SOMA_520_LETRA: la letra donde cae, al cuarto de pixel */
+        if (!(fl & WF_MONO)) { int64_t q = (pen + 8) >> 4; gx = (int32_t)(q >> 2); fase = (int)(q & 3); }
         if (cp > 32 && cp != 0xA0 && a64) {
             int webg = 0; { int wf = wf_webface(fl); if (wf) { wf_use(wf); webg = ((cp < 256) ? vf_ascii[cp] : vf_lookup(cp)) != 0; } }   /* SOMA_348 */
             if (mono_ok && !webg) {
                 font_vec_draw(gx, baseline_y, cp, rgb | (uint32_t)(alpha & 255) << 24, px, a64 >> 6, 0);
-            } else if (wf_init() || (fl & (WF_ORB | WF_TEC))) {
+            } else if (wf_init() || (fl & (WF_ORB | WF_TEC | WF_XMASK))) {
                 int face; uint32_t g = wf_pick(cp, fl, &face);
                 if (g) {
-                    struct vf_ce *ce = vf_get(g, px);
+                    struct vf_ce *ce = vf_get_fase(g, px, fase);
                     if ((fl & WF_MONO) && face < WF_NFIX) { int nat = (int)(((uint64_t)vf_adv(g) * (uint64_t)px + vf.upem / 2) / vf.upem); int off = ((a64 >> 6) - nat) / 2; gx += off; }
                     draw_glyph(gx, baseline_y, ce, rgb, alpha, fl, px);
                     if ((fl & WF_BOLD) && !wf_real_bold(face)) draw_glyph(gx + (px >= 20 ? 2 : 1), baseline_y, ce, rgb, alpha, fl, px);

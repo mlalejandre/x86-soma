@@ -60,7 +60,7 @@ static void esc_n(struct gb *b, const char *t, uint32_t n)
 /* SOMA_431_FORMATO: colores, tamanos y fuentes */
 static void hex6(struct gb *b, uint32_t c) { static const char H[] = "0123456789ABCDEF"; for (int k = 20; k >= 0; k -= 4) gb_c(b, H[(c >> k) & 15]); }
 static void medios_pt(struct gb *b, uint32_t t) { gb_n(b, t / 2); if (t & 1) gb_s(b, ".5"); gb_s(b, "pt"); }
-static const char *nombre_fuente(int f) { return f == DCL_SANS ? "Liberation Sans" : f == DCL_SERIF ? "Liberation Serif" : f == DCL_MONO ? "Liberation Mono" : 0; }
+static const char *nombre_fuente(int f) { return f == DCL_SANS ? "Liberation Sans" : f == DCL_SERIF ? "Liberation Serif" : f == DCL_MONO ? "Liberation Mono" : DCL_ES_X(f) ? fx_nombre(f - DCL_X0) : 0; }   /* SOMA_517_FUENTES */
 /* los colores de resaltado de Word (w:highlight); otro color va como sombreado (w:shd) */
 static const struct { const char *n; uint32_t c; } RESALTE[] = { { "yellow", 0xFFFF00 }, { "green", 0x00FF00 }, { "cyan", 0x00FFFF }, { "magenta", 0xFF00FF }, { "blue", 0x0000FF }, { "red", 0xFF0000 },
     { "darkBlue", 0x000080 }, { "darkCyan", 0x008080 }, { "darkGreen", 0x008000 }, { "darkMagenta", 0x800080 }, { "darkRed", 0x800000 }, { "darkYellow", 0x808000 },
@@ -786,9 +786,23 @@ uint8_t *dc_escribe_odt(const struct dc_doc *d, const char *titulo, uint32_t *no
     struct dc_pag g; dc_pag_de(d, &g);                                 /* SOMA_440_PAGINA */
     int hay[DCZ_N]; for (int k = 0; k < DCZ_N; k++) hay[k] = !dc_zona_vacia(d->zona[k]) && ((g.marcas & DCG_PRIMERA) || k < DCZ_CAB1);
     int primera = (g.marcas & DCG_PRIMERA) != 0, pm = primera || g.inicio != 1;
+/* SOMA_517_FUENTES: las familias anadidas (fuentes_lista.h; Liberation Serif ya esta) */
+#define FUENTES_ODT_X "<style:font-face style:name=\"Roboto\" svg:font-family=\"&apos;Roboto&apos;\" style:font-family-generic=\"swiss\" style:font-pitch=\"variable\"/>" \
+    "<style:font-face style:name=\"Open Sans\" svg:font-family=\"&apos;Open Sans&apos;\" style:font-family-generic=\"swiss\" style:font-pitch=\"variable\"/>" \
+    "<style:font-face style:name=\"Fira Sans\" svg:font-family=\"&apos;Fira Sans&apos;\" style:font-family-generic=\"swiss\" style:font-pitch=\"variable\"/>" \
+    "<style:font-face style:name=\"Montserrat\" svg:font-family=\"&apos;Montserrat&apos;\" style:font-family-generic=\"swiss\" style:font-pitch=\"variable\"/>" \
+    "<style:font-face style:name=\"DM Sans\" svg:font-family=\"&apos;DM Sans&apos;\" style:font-family-generic=\"swiss\" style:font-pitch=\"variable\"/>" \
+    "<style:font-face style:name=\"Comic Relief\" svg:font-family=\"&apos;Comic Relief&apos;\" style:font-family-generic=\"script\" style:font-pitch=\"variable\"/>" \
+    "<style:font-face style:name=\"Anton\" svg:font-family=\"&apos;Anton&apos;\" style:font-family-generic=\"decorative\" style:font-pitch=\"variable\"/>" \
+    "<style:font-face style:name=\"Archivo Black\" svg:font-family=\"&apos;Archivo Black&apos;\" style:font-family-generic=\"decorative\" style:font-pitch=\"variable\"/>" \
+    "<style:font-face style:name=\"DejaVu Serif\" svg:font-family=\"&apos;DejaVu Serif&apos;\" style:font-family-generic=\"roman\" style:font-pitch=\"variable\"/>" \
+    "<style:font-face style:name=\"Caladea\" svg:font-family=\"&apos;Caladea&apos;\" style:font-family-generic=\"roman\" style:font-pitch=\"variable\"/>" \
+    "<style:font-face style:name=\"Crimson Text\" svg:font-family=\"&apos;Crimson Text&apos;\" style:font-family-generic=\"roman\" style:font-pitch=\"variable\"/>" \
+    "<style:font-face style:name=\"Gelasio\" svg:font-family=\"&apos;Gelasio&apos;\" style:font-family-generic=\"roman\" style:font-pitch=\"variable\"/>" \
+    "<style:font-face style:name=\"Cardo\" svg:font-family=\"&apos;Cardo&apos;\" style:font-family-generic=\"roman\" style:font-pitch=\"variable\"/>"
 #define FUENTES_ODT "<office:font-face-decls><style:font-face style:name=\"Liberation Sans\" svg:font-family=\"&apos;Liberation Sans&apos;\" style:font-family-generic=\"swiss\" style:font-pitch=\"variable\"/>" \
     "<style:font-face style:name=\"Liberation Serif\" svg:font-family=\"&apos;Liberation Serif&apos;\" style:font-family-generic=\"roman\" style:font-pitch=\"variable\"/>" \
-    "<style:font-face style:name=\"Liberation Mono\" svg:font-family=\"&apos;Liberation Mono&apos;\" style:font-family-generic=\"modern\" style:font-pitch=\"fixed\"/></office:font-face-decls>"
+    "<style:font-face style:name=\"Liberation Mono\" svg:font-family=\"&apos;Liberation Mono&apos;\" style:font-family-generic=\"modern\" style:font-pitch=\"fixed\"/>" FUENTES_ODT_X "</office:font-face-decls>"
 #define NS " xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" office:version=\"1.2\""
     if (!mal) {
         gb_s(&b, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-content" NS ">" FUENTES_ODT "<office:automatic-styles>");
@@ -880,6 +894,7 @@ uint8_t *dc_escribe_odt(const struct dc_doc *d, const char *titulo, uint32_t *no
     }
 #undef NS
 #undef FUENTES_ODT
+#undef FUENTES_ODT_X
     odt_q_libera(&q);
     for (int k = 0; k < DCZ_N; k++) odt_q_libera(&qz[k]);
     if (g_odt_qn) { for (uint32_t k = 0; k < g_odt_nn; k++) odt_q_libera(&g_odt_qn[k]); hj_free(g_odt_qn); g_odt_qn = 0; }   /* SOMA_459_NOTAS */
@@ -923,8 +938,9 @@ static void html_atr_abre(struct gb *b, const struct dc_atr *a)
     if (a->fl & DCF_S) gb_s(b, "<s>");
     if (a->fl & DCF_SUP) gb_s(b, "<sup>"); else if (a->fl & DCF_SUB) gb_s(b, "<sub>");
     if (a->fuente == DCL_MONO) gb_s(b, "<code>");
-    if (a->color || a->fondo || a->tam || a->fuente == DCL_SANS || a->fuente == DCL_SERIF) {
+    if (a->color || a->fondo || a->tam || a->fuente == DCL_SANS || a->fuente == DCL_SERIF || DCL_ES_X(a->fuente)) {
         gb_s(b, "<span style=\"");
+        if (DCL_ES_X(a->fuente)) { gb_s(b, "font-family:'"); gb_s(b, fx_nombre(a->fuente - DCL_X0)); gb_s(b, "',"); gb_s(b, fx_generica(a->fuente - DCL_X0)); gb_s(b, ";"); }   /* SOMA_517 */
         if (a->color) { gb_s(b, "color:#"); hex6(b, a->color); gb_s(b, ";"); }
         if (a->fondo) { gb_s(b, "background:#"); hex6(b, a->fondo); gb_s(b, ";"); }
         if (a->tam) { gb_s(b, "font-size:"); medios_pt(b, a->tam); gb_s(b, ";"); }
@@ -934,7 +950,7 @@ static void html_atr_abre(struct gb *b, const struct dc_atr *a)
 }
 static void html_atr_cierra(struct gb *b, const struct dc_atr *a)
 {
-    if (a->color || a->fondo || a->tam || a->fuente == DCL_SANS || a->fuente == DCL_SERIF) gb_s(b, "</span>");
+    if (a->color || a->fondo || a->tam || a->fuente == DCL_SANS || a->fuente == DCL_SERIF || DCL_ES_X(a->fuente)) gb_s(b, "</span>");
     if (a->fuente == DCL_MONO) gb_s(b, "</code>");
     if (a->fl & DCF_SUP) gb_s(b, "</sup>"); else if (a->fl & DCF_SUB) gb_s(b, "</sub>");
     if (a->fl & DCF_S) gb_s(b, "</s>");

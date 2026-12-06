@@ -11,6 +11,7 @@ struct wiki_art {                              /* el articulo en pantalla (lo re
     char *md; uint32_t mdn;                    /* Markdown (imagenes como ![pie](zimg:N)) */
     struct wiki_img img[WIKI_MAXIMG]; int nimg;
     uint32_t ver;
+    uint32_t ver_md;                           /* SOMA_515_FLUIDEZ: cambia solo con el texto (ver tambien con cada imagen) */
 };
 struct wiki_estado {
     int abierta;                               /* hay una ZIM abierta */
@@ -22,6 +23,7 @@ struct wiki_estado {
     /* descarga y actualizacion */
     int bajando, comprobando; uint64_t bajado, total; char bajando_nombre[64], msg[200];
     struct wmd_var ofertas[3]; int nofertas; uint64_t ofertas_t;
+    int convirtiendo; uint32_t conv_pct; char conv_nombre[64];   /* SOMA_528_WIKI_SWK: convirtiendo una ZIM al formato de SOMA */
     uint32_t ver;
 };
 void wiki_inicia(void);                        /* abre la ZIM mas reciente de /usuario/Wikipedia (si hay) */
@@ -47,4 +49,5 @@ int  wiki_comprueba(void);                     /* mira en Kiwix que versiones ha
 int  wiki_descarga(int variante);              /* 0 mini, 1 sin imagenes, 2 con imagenes; sigue donde se quedo */
 void wiki_para_descarga(void);
 int  wiki_cmd(const char *args, char *out, uint32_t cap);
+void wiki_cancela_conversion(void);            /* SOMA_528_WIKI_SWK */
 #endif

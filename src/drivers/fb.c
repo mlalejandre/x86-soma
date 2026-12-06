@@ -197,6 +197,25 @@ int fb_init(void)
     return 0;
 }
 
+/* SOMA_519_TAPADAS: limite exterior del recorte. Mientras esta puesto, todo recorte que pida quien dibuje (y el "sin recorte") se
+ * queda dentro de el: el escritorio lo pone en la parte visible de una ventana tapada a medias. */
+static int clip_lim_on; static int32_t clip_lx0, clip_ly0, clip_lx1, clip_ly1;
+void fb_clip_limite(int32_t x, int32_t y, int32_t w, int32_t h)
+{
+    clip_lim_on = 1; clip_lx0 = x; clip_ly0 = y; clip_lx1 = x + w; clip_ly1 = y + h;
+    fb_reset_clip();
+}
+void fb_clip_sin_limite(void) { clip_lim_on = 0; fb_reset_clip(); }
+static void clip_al_limite(void)
+{
+    if (!clip_lim_on) return;
+    if (clip_x0 < clip_lx0) clip_x0 = clip_lx0;
+    if (clip_y0 < clip_ly0) clip_y0 = clip_ly0;
+    if (clip_x1 > clip_lx1) clip_x1 = clip_lx1;
+    if (clip_y1 > clip_ly1) clip_y1 = clip_ly1;
+    if (clip_x1 < clip_x0) clip_x1 = clip_x0;
+    if (clip_y1 < clip_y0) clip_y1 = clip_y0;
+}
 void fb_set_clip(int32_t x, int32_t y, int32_t w, int32_t h)
 {
     if (w <= 0 || h <= 0) {
@@ -207,6 +226,7 @@ void fb_set_clip(int32_t x, int32_t y, int32_t w, int32_t h)
     clip_y0 = (y < 0) ? 0 : y;
     clip_x1 = (x + w > (int32_t)fb_cur_w) ? (int32_t)fb_cur_w : (x + w);
     clip_y1 = (y + h > (int32_t)fb_cur_h) ? (int32_t)fb_cur_h : (y + h);
+    clip_al_limite();
 }
 
 void fb_get_clip(int32_t *x0, int32_t *y0, int32_t *x1, int32_t *y1)
@@ -223,6 +243,7 @@ void fb_reset_clip(void)
     clip_y0 = 0;
     clip_x1 = (int32_t)fb_cur_w;
     clip_y1 = (int32_t)fb_cur_h;
+    clip_al_limite();
 }
 
 static inline int clip_rect(int32_t *x, int32_t *y, int32_t *w, int32_t *h)
@@ -309,6 +330,7 @@ static void rect_add(struct fb_dirty_rect *list, int *count, int32_t x0, int32_t
  * backbuffer, su tamano y el recorte son los del bufer; los rectangulos sucios se restauran al terminar. Solo hilo de la GUI. */
 static uint32_t *tg_bb; static uint32_t tg_w, tg_h; static int32_t tg_c[4]; static int tg_dc, tg_dn, tg_on;
 static struct fb_dirty_rect tg_dr[FB_MAX_DIRTY_RECTS], tg_dn_r[FB_MAX_DIRTY_RECTS];
+int fb_target_on(void) { return tg_on; }   /* SOMA_526_CANVAS */
 void fb_target_begin(uint32_t *buf, uint32_t w, uint32_t h)
 {
     if (tg_on || !buf || !w || !h) return;
@@ -1539,33 +1561,31 @@ void fb_stroke_rrect_aa(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, u
 /* SOMA_PARCHE_028_UI: la forma de una sombra solo depende de su geometria, no de donde se dibuje. Se calcula una vez como
  * mascara de alfa (8 bits) y se reutiliza: las ventanas y las tarjetas de las paginas se repintan en cada fotograma con el
  * mismo tamano, asi que el coste por fotograma queda en una mezcla por pixel del halo (sin raices ni divisiones). */
-#define SHC_N 6
-struct shc { int32_t w, h, r, dx, dy, spread, blur; uint32_t a; int32_t bw, bh; uint8_t *m; uint32_t cap; uint32_t use; };
+/* SOMA_518_SOMBRAS: la mascara ya no depende del tamano de la caja. Una sombra de caja redondeada son cuatro esquinas iguales y
+ * bordes rectos con el mismo perfil, asi que basta con la de una caja minima ((2K+1) x (2K+1), K = desenfoque + radio): la columna
+ * y la fila del centro son el perfil del borde. Al pintar, cada pixel se lleva a esa mascara (esquina, borde o centro). Antes la
+ * mascara era del tamano de la ventana (un millon de bytes que recalcular) y, con mas ventanas que huecos en la cache (6), se
+ * recalculaban todas en cada fotograma: con 10 ventanas abiertas, 50 ms de cada fotograma de 100 eran sombras. */
+#define SHC_N 8
+struct shc { int32_t rr, blur; uint32_t a; int32_t k, bw; uint8_t *m; uint32_t cap; uint32_t use; };
 static struct shc shc_tab[SHC_N]; static uint32_t shc_clock;
-static struct shc *shadow_mask(int32_t w, int32_t h, int32_t r, int32_t dx, int32_t dy, int32_t spread, int32_t blur, uint32_t amax)
+static struct shc *shadow_mask(int32_t rr, int32_t blur, uint32_t amax)
 {
     struct shc *slot = 0;
     for (int i = 0; i < SHC_N; ++i) {
         struct shc *s = &shc_tab[i];
-        if (s->m && s->w == w && s->h == h && s->r == r && s->dx == dx && s->dy == dy && s->spread == spread && s->blur == blur && s->a == amax) { s->use = ++shc_clock; return s; }
+        if (s->m && s->rr == rr && s->blur == blur && s->a == amax) { s->use = ++shc_clock; return s; }
         if (!slot || (slot->m && (!s->m || s->use < slot->use))) slot = s;
     }
-    int32_t sw = w + 2 * spread, sh = h + 2 * spread;
-    if (sw <= 0 || sh <= 0) return 0;
-    int32_t bw = sw + 2 * blur, bh = sh + 2 * blur;
-    uint32_t need = (uint32_t)bw * (uint32_t)bh;
-    if (need > (6u << 20)) return 0;                              /* demasiado grande: sin cache */
+    int32_t k = blur + rr, bw = 2 * k + 1;
+    uint32_t need = (uint32_t)bw * (uint32_t)bw;
     if (slot->cap < need) { if (slot->m) kfree(slot->m); slot->m = (uint8_t *)kmalloc(need); slot->cap = slot->m ? need : 0; if (!slot->m) return 0; }
-    slot->w = w; slot->h = h; slot->r = r; slot->dx = dx; slot->dy = dy; slot->spread = spread; slot->blur = blur; slot->a = amax; slot->bw = bw; slot->bh = bh; slot->use = ++shc_clock;
-    int32_t rr = r + spread;
-    if (rr > sw / 2) rr = sw / 2;
-    if (rr > sh / 2) rr = sh / 2;
-    if (rr < 1) rr = 1;
-    int32_t ix0 = blur + rr, ix1 = blur + sw - rr, iy0 = blur + rr, iy1 = blur + sh - rr, lim16 = (blur + rr) * 16;
+    slot->rr = rr; slot->blur = blur; slot->a = amax; slot->k = k; slot->bw = bw; slot->use = ++shc_clock;
+    int32_t ix0 = k, ix1 = k + 1, lim16 = k * 16;                 /* caja canonica: ancho 2*rr+1, una sola columna recta */
     uint8_t lut[96 * 16 + 1];
     for (int32_t o = 0; o <= blur * 16; ++o) { uint32_t t = (uint32_t)(blur * 16 - o); uint32_t v = (uint32_t)(((uint64_t)amax * t * t) / ((uint64_t)blur * blur * 256u)); lut[o] = (uint8_t)(v > 255u ? 255u : v); }
-    for (int32_t py = 0; py < bh; ++py) {
-        int32_t ddy = py < iy0 ? iy0 - py : (py >= iy1 ? py - iy1 + 1 : 0);
+    for (int32_t py = 0; py < bw; ++py) {
+        int32_t ddy = py < ix0 ? ix0 - py : (py >= ix1 ? py - ix1 + 1 : 0);
         uint8_t *row = slot->m + (uint32_t)py * (uint32_t)bw;
         for (int32_t px = 0; px < bw; ++px) {
             int32_t ddx = px < ix0 ? ix0 - px : (px >= ix1 ? px - ix1 + 1 : 0), d16;
@@ -1577,19 +1597,23 @@ static struct shc *shadow_mask(int32_t w, int32_t h, int32_t r, int32_t dx, int3
     }
     return slot;
 }
-struct shd_ctx { struct shc *m; uint32_t *target; int32_t x, y, w, h, r, bx, by, cx, cw; uint32_t rgb; };
+/* bx,by,sbw,sbh: la caja de la sombra en pantalla (caja + spread + desenfoque) */
+struct shd_ctx { struct shc *m; uint32_t *target; int32_t x, y, w, h, r, bx, by, sbw, sbh, cx, cw; uint32_t rgb; };
+/* pixel u de una sombra de n px (n >= 2k) -> columna de la mascara: esquina, centro (perfil del borde) o la otra esquina */
+static inline int32_t shd_map(int32_t u, int32_t n, int32_t k) { return u < k ? u : (u >= n - k ? u - (n - (2 * k + 1)) : k); }
 static void shadow_rows(void *ctx, int32_t y0, int32_t y1)
 {
     struct shd_ctx *c = (struct shd_ctx *)ctx;
+    int32_t k = c->m->k, mbw = c->m->bw;
     for (int32_t py = y0; py < y1; ++py) {
         /* tramo tapado por la propia caja en esta fila (no se pinta: su fondo la cubre) */
         int32_t hx0 = 0, hx1 = 0;
         if (py >= c->y && py < c->y + c->h) { int32_t row = py - c->y, ins = (row < c->r || row >= c->h - c->r) ? c->r : 0; hx0 = c->x + ins; hx1 = c->x + c->w - ins; }
-        const uint8_t *mr = c->m->m + (uint32_t)(py - c->by) * (uint32_t)c->m->bw - c->bx;
+        const uint8_t *mr = c->m->m + (uint32_t)shd_map(py - c->by, c->sbh, k) * (uint32_t)mbw;
         uint32_t *row = c->target + (uint32_t)py * fb_cur_w;
         for (int32_t px = c->cx; px < c->cx + c->cw; ++px) {
             if (px >= hx0 && px < hx1) { px = hx1 - 1; continue; }
-            uint32_t al = mr[px];
+            uint32_t al = mr[shd_map(px - c->bx, c->sbw, k)];
             if (al) ui_mix(row + px, c->rgb, al);
         }
     }
@@ -1603,13 +1627,19 @@ void fb_draw_box_shadow(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, i
     if (r > w / 2) r = w / 2;
     if (r > h / 2) r = h / 2;
     if (r < 0) r = 0;
-    struct shc *m = shadow_mask(w, h, r, dx, dy, spread, blur, amax);
+    int32_t sw = w + 2 * spread, sh = h + 2 * spread;
+    if (sw <= 0 || sh <= 0) return;
+    int32_t rr = r + spread;
+    if (rr > sw / 2) rr = sw / 2;
+    if (rr > sh / 2) rr = sh / 2;
+    if (rr < 1) rr = 1;
+    struct shc *m = shadow_mask(rr, blur, amax);
     if (!m) return;
-    int32_t bx = x + dx - spread - blur, by = y + dy - spread - blur;
-    int32_t cx = bx, cy = by, cw = m->bw, ch = m->bh;
+    int32_t bx = x + dx - spread - blur, by = y + dy - spread - blur, sbw = sw + 2 * blur, sbh = sh + 2 * blur;
+    int32_t cx = bx, cy = by, cw = sbw, ch = sbh;
     if (!clip_rect(&cx, &cy, &cw, &ch)) return;
     fb_damage(cx, cy, cw, ch);
-    struct shd_ctx c = { m, fb_target(), x, y, w, h, r, bx, by, cx, cw, rgb };
+    struct shd_ctx c = { m, fb_target(), x, y, w, h, r, bx, by, sbw, sbh, cx, cw, rgb };
     fb_rows_run(shadow_rows, &c, cy, cy + ch, (int64_t)cw * ch);
 }
 void fb_draw_shadow(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, int32_t blur, int32_t off_y, uint32_t argb)

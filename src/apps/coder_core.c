@@ -3,6 +3,7 @@
 #include "coder_core.h"
 #include "lang.h"
 #include "lang_diag.h"
+#include "coder_estructura.h"
 
 /* ------------------------------------------------------------------ utilidades sin libc */
 static uint32_t cl(const char *s) { uint32_t n = 0; while (s && s[n]) n++; return n; }
@@ -277,7 +278,7 @@ static const char REF_HTML[] =
     "- Funciona: HTML5 semantico, formularios, CSS (flexbox, grid, variables, transiciones, @media), JavaScript moderno (clases, async/await,\n"
     "  localStorage, setTimeout/setInterval, JSON, Math, Date), eventos (click, input, submit, keydown), DOM (getElementById, querySelector, createElement,\n"
     "  innerHTML, classList, style, addEventListener).\n"
-    "- NO funciona todavia: <canvas> (getContext), WebGL, audio/video, workers, fetch a la red. Para dibujar usa div con CSS o SVG en linea.\n"
+    "- <canvas> 2D funciona (getContext('2d'): trazados, texto, degradados, imagenes). NO funciona todavia: WebGL, audio/video, workers, fetch a la red.\n"
     "- Cada etiqueta cerrada, ids unicos, <img> con alt. Imagenes: SVG en linea o emojis; no hay archivos de imagen.\n";
 
 static const char EX_HTML[] =
@@ -308,6 +309,9 @@ static const char EX_HTML[] =
 static int g_py;                                                          /* el trabajo en curso es Python (o C: ver g_c) */
 static int g_c;                                                           /* SOMA_265_CC: C (usa el mismo camino que Python: check_src/run_src) */
 static int g_js, g_html;                                                  /* SOMA_275_HTML: JavaScript y HTML (tambien por el camino de Python) */
+/* SOMA_516_PROGRAMADOR: lenguaje de llaves en curso (coder_estructura) */
+static int ce_lang(void) { return g_c ? CE_C : g_js ? CE_JS : CE_SOMA; }
+static int ce_aplica(void) { return !g_html && (!g_py || g_c || g_js); }
 static const char *ref_txt(void) { return g_html ? REF_HTML : g_js ? REF_JS : g_c ? REF_C : g_py ? REF_PY : REF; }
 static const char *lang_name(void) { return g_html ? "HTML (pagina web de un solo archivo para el navegador de SOMA)" : g_js ? "JavaScript (el de SOMA)" : g_c ? "C (el de SOMA)" : g_py ? "Python (el de SOMA)" : "SOMA-LANG"; }
 static const char *fence_tag(void) { return g_html ? "html" : g_js ? "javascript" : g_c ? "c" : g_py ? "python" : "soma"; }
@@ -918,7 +922,7 @@ static void verify_html_task(const char *src, struct verdict *v)
         ccat(v->issue, sizeof v->issue, "Carga recursos de internet ('"); ccat(v->issue, sizeof v->issue, ext[i]);
         ccat(v->issue, sizeof v->issue, "'): SOMA no tiene red en las paginas; pon todo el CSS y el JavaScript en linea, sin CDN ni fuentes externas. "); v->issues++; break;
     }
-    if (cfind(src, "getContext")) { ccat(v->issue, sizeof v->issue, "getContext(): el canvas 2D aun no funciona en el navegador de SOMA; dibuja con div y CSS o con SVG en linea. "); v->issues++; }
+    if (cfind(src, "getContext('webgl") || cfind(src, "getContext(\"webgl")) { ccat(v->issue, sizeof v->issue, "getContext('webgl'): el navegador de SOMA no tiene WebGL; dibuja con getContext('2d'). "); v->issues++; }   /* SOMA_526_CANVAS: el 2D ya funciona */
     if (!cfind(src, "<html") && !cfind(src, "<body") && !cfind(src, "<!DOCTYPE") && !cfind(src, "<!doctype")) { ccat(v->issue, sizeof v->issue, "No es una pagina HTML completa: empieza con <!DOCTYPE html><html lang=\"es\">. "); v->issues++; }
     if (cfind(src, "<link rel=\"stylesheet\"") || cfind(src, "<link rel=stylesheet")) { ccat(v->issue, sizeof v->issue, "Hay un <link> a una hoja de estilos: es UN solo archivo, pon el CSS dentro de <style>. "); v->issues++; }
     for (const char *p = src; (p = cfind(p, "<script")) != 0; p += 7) { const char *e = p; while (*e && *e != '>') e++; const char *sr = cfind(p, "src="); if (sr && sr < e) { ccat(v->issue, sizeof v->issue, "Hay un <script src=...>: es UN solo archivo, pon el JavaScript dentro de <script>. "); v->issues++; break; } }
@@ -1187,6 +1191,7 @@ static void build_gen(const char *mission, const char *plan, int gui, int edit, 
     if (retry_note && retry_note[0]) { ccat(g_prompt, sizeof g_prompt, "\nNOTA: "); ccat(g_prompt, sizeof g_prompt, retry_note); }
     ccat(g_prompt, sizeof g_prompt, "\n\nResponde SOLO con el programa COMPLETO dentro de un bloque ```"); ccat(g_prompt, sizeof g_prompt, fence_tag());
     ccat(g_prompt, sizeof g_prompt, " ... ```. Sin explicaciones, sin '...', sin omitir partes.");
+    if (ce_aplica()) ccat(g_prompt, sizeof g_prompt, " Sangra 4 espacios por bloque y cierra cada '{' con su '}' en una linea propia con la MISMA sangria que la linea que lo abrio.");   /* SOMA_516_PROGRAMADOR */
 }
 static void build_repair(const char *mission, const char *cand, uint32_t n, const struct verdict *v)
 {
@@ -1203,6 +1208,13 @@ static void build_repair(const char *mission, const char *cand, uint32_t n, cons
         if (v->token[0]) { ccat(g_prompt, sizeof g_prompt, " (cerca de '"); ccat(g_prompt, sizeof g_prompt, v->token); ccat(g_prompt, sizeof g_prompt, "')"); }
         ccat(g_prompt, sizeof g_prompt, "\n");
         if (v->line) { ccat(g_prompt, sizeof g_prompt, "  Contexto:\n"); add_numbered(cand, n, v->line, 3); }
+    }
+    if (ce_aplica()) {                                                   /* SOMA_516_PROGRAMADOR: donde esta el problema de estructura, en palabras */
+        char dm[200]; uint32_t dl = 0;
+        if (cc_estructura_diag(cand, n, ce_lang(), dm, sizeof dm, &dl)) {
+            ccat(g_prompt, sizeof g_prompt, "- ESTRUCTURA: "); ccat(g_prompt, sizeof g_prompt, dm); ccat(g_prompt, sizeof g_prompt, "\n");
+            if (dl && dl != v->line) { ccat(g_prompt, sizeof g_prompt, "  Contexto:\n"); add_numbered(cand, n, dl, 2); }
+        }
     }
     if (!g_py) for (uint32_t i = 0; i < g_rep.count; i++) if (g_rep.msg[i][0] == 'E') { ccat(g_prompt, sizeof g_prompt, "- "); ccat(g_prompt, sizeof g_prompt, g_rep.msg[i]); ccat(g_prompt, sizeof g_prompt, "\n"); }
     if (v->issue[0]) { ccat(g_prompt, sizeof g_prompt, "- "); ccat(g_prompt, sizeof g_prompt, v->issue); ccat(g_prompt, sizeof g_prompt, "\n"); }
@@ -1264,11 +1276,26 @@ static const char *fence(const char *from, const char *start)
     }
     return 0;
 }
+/* SOMA_516_PROGRAMADOR: si el candidato no compila (o esta cortado), se prueba a arreglar su estructura (llaves, parentesis, comillas)
+ * sin gastar una llamada al modelo; se queda el arreglo solo si verifica mejor. Lenguajes de llaves: SOMA-LANG, C y JavaScript. */
+static int g_ce_fix;
+static void estructura(char *t, uint32_t *n, int gui, int edit, struct verdict *tv)
+{
+    if (!ce_aplica() || (tv->compiles && !tv->truncated)) return;
+    static char buf[CC_SRC_MAX + 4096], work[CC_SRC_MAX + 8192];
+    uint32_t m = *n; if (m >= CC_SRC_MAX) return;
+    cmove(buf, t, m); buf[m] = 0;
+    int f = cc_estructura_repara(buf, &m, CC_SRC_MAX, ce_lang(), 0, work, sizeof work);   /* lo abierto al final = respuesta cortada: eso lo rehace el modelo */
+    if (!f) return;
+    struct verdict v2; verify(buf, m, gui, edit ? g_orig : 0, edit ? cl(g_orig) : 0, &v2);
+    if (v2.score < tv->score) { cmove(t, buf, m + 1); *n = m; *tv = v2; g_ce_fix += f; }
+}
 /* PARCHE 097: la respuesta puede traer varios bloques (el razonamiento tambien escribe ``` ...): se prueban TODOS y el texto sin
  * bloques, y gana el que mejor verifica. Asi nunca se compila prosa como si fuera codigo. */
 static uint32_t take(const struct cc_env *e, struct cc_result *r, int gui, int edit, struct verdict *v)
 {
     struct verdict tv; uint32_t best_n = 0; int have = 0, best_fix = 0;
+    g_ce_fix = 0;
     const char *base = g_reply, *t = cfind(g_reply, "</think>");
     if (t) base = t + 8;
     for (int pass = 0; pass < 2; pass++) {
@@ -1282,6 +1309,7 @@ static uint32_t take(const struct cc_env *e, struct cc_result *r, int gui, int e
             cmove(g_tmp, s, n); g_tmp[n] = 0;
             int f = g_html ? cc_html_normalize(g_tmp, &n, CC_SRC_MAX) : g_js ? cc_py_normalize(g_tmp, &n, CC_SRC_MAX) : g_c ? cc_c_normalize(g_tmp, &n, CC_SRC_MAX) : g_py ? cc_py_normalize(g_tmp, &n, CC_SRC_MAX) : cc_normalize(g_tmp, &n, CC_SRC_MAX);
             verify(g_tmp, n, gui, edit ? g_orig : 0, edit ? cl(g_orig) : 0, &tv);
+            estructura(g_tmp, &n, gui, edit, &tv);                       /* SOMA_516_PROGRAMADOR */
             if (!have || tv.score < v->score) { *v = tv; cmove(g_cand, g_tmp, n + 1); best_n = n; best_fix = f; have = 1; }
             if (!q) break;
             p = fence(q + 3, g_reply);
@@ -1292,8 +1320,10 @@ static uint32_t take(const struct cc_env *e, struct cc_result *r, int gui, int e
         const char *f3 = cfind(g_tmp, "```"); if (f3) { n = (uint32_t)(f3 - g_tmp); g_tmp[n] = 0; }
         int f = g_html ? cc_html_normalize(g_tmp, &n, CC_SRC_MAX) : g_js ? cc_py_normalize(g_tmp, &n, CC_SRC_MAX) : g_c ? cc_c_normalize(g_tmp, &n, CC_SRC_MAX) : g_py ? cc_py_normalize(g_tmp, &n, CC_SRC_MAX) : cc_normalize(g_tmp, &n, CC_SRC_MAX);
         verify(g_tmp, n, gui, edit ? g_orig : 0, edit ? cl(g_orig) : 0, &tv);
+        estructura(g_tmp, &n, gui, edit, &tv);                           /* SOMA_516_PROGRAMADOR */
         if (!have || tv.score < v->score) { *v = tv; cmove(g_cand, g_tmp, n + 1); best_n = n; best_fix = f; have = 1; }
     }
+    if (g_ce_fix) { char m[120]; m[0] = 0; ccat(m, sizeof m, "Estructura: "); cnum(m, sizeof m, (uint32_t)g_ce_fix); ccat(m, sizeof m, " arreglos de llaves, parentesis o comillas sin gastar llamadas."); say(e, m); r->auto_fixes += g_ce_fix; }
     if (best_fix) { char m[96]; m[0] = 0; ccat(m, sizeof m, "Normalizador: "); cnum(m, sizeof m, (uint32_t)best_fix); ccat(m, sizeof m, " correcciones automaticas sin gastar llamadas."); say(e, m); r->auto_fixes += best_fix; }
     /* deja g_rep coherente con el candidato elegido (la reparacion lista sus errores) */
     verify(g_cand, best_n, gui, edit ? g_orig : 0, edit ? cl(g_orig) : 0, &tv);

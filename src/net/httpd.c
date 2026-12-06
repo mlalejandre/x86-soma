@@ -401,15 +401,20 @@ void httpd_thread_func(void *arg)
         /* SOMA_199: antes esperaba 200 ms seguidos dentro de tcp_accept, que no duerme: el hilo se despertaba en cada tic del reloj
          * (unas 1000 veces por segundo) aunque nadie se conectase nunca. El saludo TCP lo completa la pila de red por su cuenta; aqui
          * basta mirar 50 veces por segundo si hay una conexion establecida. */
-        int client = tcp_accept(httpd_listen_h, 1);
+        /* SOMA_522_RED_REPOSO: y aun asi, cada mirada daba vueltas 1 ms sondeando la tarjeta (un 5 % de la CPU sin que nadie se
+         * conectase). Ahora solo se mira la tabla de conexiones (la tarjeta la vacia netd); en reposo cada 50 ms y, durante 2 s
+         * despues de atender a alguien, cada 5 ms (una pagina trae varias peticiones seguidas). */
+        static uint64_t ultima_visita;
+        int client = tcp_accept_listo(httpd_listen_h);
         if (client >= 0) {
+            ultima_visita = timer_get_uptime_ms();
             uint8_t peer[4];
             if (tcp_peer_ip(client, peer) == 0 && httpd_peer_allowed(peer, net_ip, net_netmask)) serve_client(client);
             else httpd_refused++;                       /* de fuera de la red local: se cierra sin responder */
             tcp_close(client);
             continue;                                   /* puede haber mas en cola */
         }
-        thread_sleep(20);
+        thread_sleep(timer_get_uptime_ms() - ultima_visita < 2000 ? 5 : 50);
     }
 }
 

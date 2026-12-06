@@ -10,13 +10,17 @@ int main(void)
 {
     static struct llm_conf c; static struct llm_http h; static char body[65536], out[8192], txt[4096];
     llm_conf_defaults(&c);
-    CK(c.prov == LLM_LOCAL && !strcmp(c.base[LLM_LOCAL], "http://192.168.1.200:8087") && !strcmp(c.model[LLM_LOCAL], "nail-35b"), "valores por defecto (los de siempre)");
+    CK(c.prov == LLM_LOCAL && !strcmp(c.base[LLM_LOCAL], "http://192.168.1.200:8087") && !strcmp(c.model[LLM_LOCAL], "qwen4-35b-a3b"), "valores por defecto (SOMA_536_SEPPIA: Seppia)");
     CK(llm_prov_by_name("claude") == LLM_CLAUDE && llm_prov_by_name("ChatGPT") == LLM_OPENAI && llm_prov_by_name("google\n") == LLM_GEMINI && llm_prov_by_name("otro") == -1, "nombres de proveedor");
 
     /* --- local: lo mismo que enviaba el nucleo antes */
     int n = llm_proto_chat(&c, "hola \"mundo\"\nlinea 2\ttab \x01 fin", 1, body, sizeof body, &h);
     CK(n > 0 && !strcmp(h.url, "http://192.168.1.200:8087/v1/chat/completions") && !strcmp(h.method, "POST") && h.headers[0] == 0, "local: URL %s cabeceras [%s]", h.url, h.headers);
-    CK(strstr(body, "\"model\":\"nail-35b\"") && strstr(body, "hola \\\"mundo\\\"\\nlinea 2\\ttab  fin") && strstr(body, "\"response_format\":{\"type\":\"json_object\",\"schema\"") && strstr(body, "\"max_tokens\":8192}"), "local: cuerpo %s", body);
+    CK(strstr(body, "\"model\":\"qwen4-35b-a3b\"") && strstr(body, "hola \\\"mundo\\\"\\nlinea 2\\ttab  fin") && strstr(body, "\"response_format\":{\"type\":\"json_object\",\"schema\"") && strstr(body, "\"max_tokens\":8192}"), "local: cuerpo %s", body);
+    /* SOMA_537_SEPPIA_1M: Seppia lleva su muestreo (temperature 1.0, top_p 0.95); otro modelo local, el de siempre */
+    CK(strstr(body, "\"temperature\":1.0,\"top_p\":0.95,\"max_tokens\":") && !strstr(body, "0.2"), "Seppia: muestreo recomendado: %s", body);
+    { static struct llm_conf o; o = c; strcpy(o.model[LLM_LOCAL], "nail-35b"); static char b2[65536];
+      CK(llm_proto_chat(&o, "x", 0, b2, sizeof b2, &h) > 0 && strstr(b2, "\"temperature\":0.2,\"max_tokens\":") && !strstr(b2, "top_p"), "otro modelo: el muestreo de siempre: %s", b2); }
     CK(llm_conf_set(&c, LLM_LOCAL, "clave", "sk-local") == 0 && llm_proto_chat(&c, "x", 0, body, sizeof body, &h) > 0 && !strcmp(h.headers, "Authorization: Bearer sk-local\r\n"), "local con clave en red privada");
     CK(llm_conf_set(&c, LLM_LOCAL, "servidor", "http://llm.ejemplo.com:8080") == 0 && llm_proto_chat(&c, "x", 0, body, sizeof body, &h) == LLM_P_INSECURE, "clave por http a internet: rechazado");
     CK(llm_conf_set(&c, LLM_LOCAL, "servidor", "https://llm.ejemplo.com") == 0 && llm_proto_chat(&c, "x", 0, body, sizeof body, &h) > 0, "clave por https a internet");
@@ -71,7 +75,7 @@ int main(void)
     llm_conf_parse(&d, "basura sin igual\nproveedor=claude\nclave.claude=k1\nmodelo.nadie=x\nservidor.local=http://10.0.0.5:8080\n# comentario\nclave.openai=con espacio\n");
     CK(d.prov == LLM_CLAUDE && !strcmp(d.key[LLM_CLAUDE], "k1") && !strcmp(d.base[LLM_LOCAL], "http://10.0.0.5:8080") && d.key[LLM_OPENAI][0] == 0, "lectura tolerante");
     llm_conf_parse(&d, "");
-    CK(d.prov == LLM_LOCAL && !strcmp(d.model[LLM_LOCAL], "nail-35b"), "sin archivo: lo de siempre");
+    CK(d.prov == LLM_LOCAL && !strcmp(d.model[LLM_LOCAL], "qwen4-35b-a3b"), "sin archivo: el de por defecto");
 
     /* --- robustez: respuestas rotas, cortadas y limites */
     const char *broken[] = { "", "{", "{\"choices\":", "{\"choices\":[{\"message\":{\"content\":\"sin cerrar", "{\"content\":[{\"type\":\"text\",\"text\":\"a\\u12", "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":5}]}}]}", "\"\"\"\"\"", "{\"error\":null}", "[[[[\"x\":\"y\"]]]]", 0 };

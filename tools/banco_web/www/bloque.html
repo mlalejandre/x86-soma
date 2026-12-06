@@ -1,0 +1,6 @@
+<!doctype html><html><head><meta charset="utf-8"><script src="_inf.js"></script></head><body>
+<canvas id="c" width="400" height="200"></canvas>
+<script>var c=document.getElementById('c'); var o=[];
+var steps=[function(){c.style.display='block';},function(){c.style.boxSizing='border-box';},function(){c.width=600;},function(){c.height=300;},function(){c.style.height='300px';},function(){c.style.width='600px';}];
+var i=0; function next(){ var r=c.getBoundingClientRect(); o.push(i+':'+Math.round(r.width)+'x'+Math.round(r.height)+'/'+document.body.scrollHeight); if(i>=steps.length){informa('pasos',true,o.join(' '));return;} steps[i++](); setTimeout(next,300);} setTimeout(next,300);</script>
+</body></html>

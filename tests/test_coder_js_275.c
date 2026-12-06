@@ -83,7 +83,7 @@ static int any_prompt(const char *needle) { for (int i = 0; i < 8; i++) if (strs
 #define JS_SE_CAE "```javascript\nconst a = Number(input()), b = Number(input());\nnull.x;\nconsole.log(a + b);\n```"
 #define H_OK "```html\n<!DOCTYPE html>\n<html lang=\"es\">\n<head>\n<meta charset=\"utf-8\">\n<title>T</title>\n<style>body{color:red}</style>\n</head>\n<body>\n<h1 id=\"t\">Hola</h1>\n<script>document.getElementById('t').textContent='x';</script>\n</body>\n</html>\n```"
 #define H_CDN "```html\n<!DOCTYPE html>\n<html lang=\"es\"><head><meta charset=\"utf-8\"><title>T</title>\n<link rel=\"stylesheet\" href=\"https://cdn.x.org/b.css\">\n<script src=\"https://cdn.x.org/jq.js\"></script></head>\n<body><p>hola</p></body></html>\n```"
-#define H_CANVAS "```html\n<!DOCTYPE html>\n<html lang=\"es\"><head><meta charset=\"utf-8\"><title>T</title></head>\n<body><canvas id=\"c\"></canvas><script>var x = c.getContext('2d');</script></body></html>\n```"
+#define H_CANVAS "```html\n<!DOCTYPE html>\n<html lang=\"es\"><head><meta charset=\"utf-8\"><title>T</title></head>\n<body><canvas id=\"c\"></canvas><script>var x = c.getContext('webgl');</script></body></html>\n```"   /* SOMA_526_CANVAS: el 2D ya vale; WebGL no */
 #define H_SIN_CERRAR "```html\n<!DOCTYPE html>\n<html lang=\"es\"><head><meta charset=\"utf-8\"><title>T</title></head>\n<body>\n<div>SIN cerrar\n</body></html>\n```"
 
 int main(void)
@@ -168,7 +168,7 @@ int main(void)
     CHECK_EQ_INT(R.repairs, 1); CHECK(any_prompt("Carga recursos de internet"));
     static const char *const h_cv[] = { H_CANVAS, H_OK, 0 };
     CHECK(run_mission(CC_LANG_HTML, "/workspace/t.html", "una pagina con un dibujo", h_cv, 0));
-    CHECK_EQ_INT(R.repairs, 1); CHECK(any_prompt("getContext()"));
+    CHECK_EQ_INT(R.repairs, 1); CHECK(any_prompt("WebGL"));
     static const char *const h_sc[] = { H_SIN_CERRAR, H_OK, 0 };
     CHECK(run_mission(CC_LANG_HTML, "/workspace/t.html", "una pagina con un titulo", h_sc, 0));
     CHECK_EQ_INT(R.repairs, 1);

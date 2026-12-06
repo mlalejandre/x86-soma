@@ -82,6 +82,27 @@ int main(void)
       cmd_llm_limites("como-antes", o, sizeof o); CK(llm_tam()->contexto == 0 && !llm_tam()->salida_fijada && llm_tam()->prompt == 16384, "como antes");
       cmd_llm_limites("contexto mucho", o, sizeof o); CK(strstr(o, "Uso:") && llm_tam()->contexto == 0, "mal escrito: no cambia nada");
       cmd_llm_limites("contexto 9999999999999", o, sizeof o); CK(strstr(o, "Uso:"), "numero enorme"); }
+    /* SOMA_537_SEPPIA_1M: tamanos automaticos (sin archivo o con "auto"): el contexto que anuncia el servidor o el conocido de Seppia */
+    {   char o[2048];
+        CK(llm_tam_contexto_de("{\"data\":[{\"id\":\"Qwen4-35B-A3B\",\"max_model_len\":1048576}]}", "x") == 1048576, "max_model_len");
+        CK(llm_tam_contexto_de("{\"data\":[{\"id\":\"m\",\"meta\":{\"n_ctx_train\":131072}}]}", "m") == 131072, "n_ctx_train");
+        CK(llm_tam_contexto_de("{\"data\":[{\"id\":\"m\"}]}", "Qwen4-35B-A3B") == 1048576 && llm_tam_contexto_de(0, "qwen4-35b-a3b") == 1048576, "Seppia sin anunciarlo");
+        CK(llm_tam_contexto_de("{\"data\":[{\"id\":\"m\",\"n_ctx\":12}]}", "otro") == 0 && llm_tam_contexto_de(0, 0) == 0, "nada que sirva");
+        CK(llm_tam_salida_de("qwen4-35b-a3b") == 16384 && llm_tam_salida_de("nail-35b") == 0, "salida recomendada");
+        disco_n = -1; recarga(); consola[0] = 0;
+        CK(llm_tam_es_auto(), "sin archivo: automatico");
+        llm_tam_auto(1048576, 16384);
+        CK(llm_tam()->contexto == 1048576 && llm_tam()->salida == 16384 && llm_tam()->prompt > (2u << 20) && strstr(consola, "1048576 tokens"),
+           "Seppia: contexto %u salida %u prompt %u", llm_tam()->contexto, llm_tam()->salida, llm_tam()->prompt);
+        CK(disco_n < 0, "lo automatico no se guarda");
+        cmd_llm_limites("", o, sizeof o); CK(strstr(o, "automaticos") && strstr(o, "1048576 tokens") && strstr(o, "salida maxima: 16384"), "la orden lo dice: %s", o);
+        cmd_llm_limites("contexto 250000", o, sizeof o); llm_tam_auto(1048576, 16384);
+        CK(llm_tam()->contexto == 250000 && !llm_tam_es_auto(), "lo fijado a mano manda");
+        cmd_llm_limites("auto", o, sizeof o);
+        CK(llm_tam_es_auto() && strstr(disco, "auto=1") && strstr(o, "Automatico"), "llm-limites auto: %s", o);
+        llm_tam_auto(1048576, 16384); CK(llm_tam()->contexto == 1048576, "y vuelve a adoptarse");
+        cmd_llm_limites("como-antes", o, sizeof o); llm_tam_auto(1048576, 16384);
+        CK(llm_tam()->contexto == 0 && !llm_tam_es_auto(), "como-antes tambien manda"); }
     printf("  %s tamanos del LLM: %d comprobaciones, %d fallos\n", fallos ? "FALLO" : "ok ", n, fallos);
     return fallos != 0;
 }

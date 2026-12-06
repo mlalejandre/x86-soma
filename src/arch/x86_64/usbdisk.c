@@ -480,7 +480,7 @@ static int ag_sync(void *c) { (void)c; kmutex_lock(&g_lock); int r = xhci_msc_sy
 static void usbdisk_unidades(void)
 {
     static int inited;
-    if (!inited) { kmutex_init(&g_ulock, "unidades"); unid_set_lock(u_lock, u_unlock); inited = 1; }
+    if (!inited) { kmutex_init(&g_ulock, "unidades"); unid_set_lock(u_lock, u_unlock); unid_set_cede(thread_preempt_point); inited = 1; }   /* SOMA_515_FLUIDEZ */
     const struct xhci_msc_info *mi = xhci_msc_get();
     static uint8_t m[512] __attribute__((aligned(16)));
     if (g.in_file || u_raw(0, 0, 1, m) != 0 || m[510] != 0x55 || m[511] != 0xAA) return;   /* pendrive antiguo (SOMADATA.IMG) o sin MBR */

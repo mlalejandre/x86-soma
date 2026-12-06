@@ -1,0 +1,29 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;font:16px/20px sans-serif}
+.k>div{background:#cde;break-inside:avoid}
+#m1{columns:3;column-gap:20px;width:640px}#m1>div{height:50px}
+#m2{column-count:3;column-gap:20px;width:640px}
+#m3{column-width:150px;column-gap:16px;width:632px}#m3>div{height:40px}
+#m4{column-count:2;column-gap:0;width:400px}
+#m5{column-count:2;column-gap:40px;width:440px}#m5>div{height:30px;margin:10px 0}
+#m6{column-count:3;column-gap:20px;width:640px;height:100px;column-fill:auto}#m6>div{height:40px}
+#m7{column-count:3;column-gap:20px;width:640px;column-rule:4px solid rgb(255,0,0)}#m7>div{height:30px}
+</style></head><body>
+<div id=m1 class=k><div id=a1></div><div id=a2></div><div id=a3></div><div id=a4></div><div id=a5></div><div id=a6></div></div>
+<div id=m2 class=k><div id=b1 style="height:30px"></div><div id=b2 style="height:80px"></div><div id=b3 style="height:40px"></div><div id=b4 style="height:60px"></div><div id=b5 style="height:20px"></div><div id=b6 style="height:50px"></div></div>
+<div id=m3 class=k><div id=c1></div><div id=c2></div><div id=c3></div><div id=c4></div><div id=c5></div></div>
+<div id=m4><div id=d1 style="height:50px;background:#eee"></div><div id=d2 style="height:100px;break-inside:avoid;background:#ddd"></div><div id=d3 style="height:50px;background:#ccc"></div></div>
+<div id=m5 class=k><div id=e1></div><div id=e2></div><div id=e3></div><div id=e4></div></div>
+<div id=m6 class=k><div id=f1></div><div id=f2></div><div id=f3></div><div id=f4></div><div id=f5></div></div>
+<div id=m7 class=k><div id=g1></div><div id=g2></div><div id=g3></div></div>
+<div id=m8 style="column-count:2;column-gap:20px;width:420px"><p id=p1 style="margin:0">Uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciseis diecisiete dieciocho diecinueve veinte veintiuno veintidos veintitres veinticuatro veinticinco veintiseis veintisiete veintiocho veintinueve treinta <span id=fin>fin</span></p></div>
+<pre id=out></pre>
+<script src="_inf.js"></script>
+<script>
+var r=[];
+document.querySelectorAll('[id]').forEach(function(e){ if(e.id=='out')return; var b=e.getBoundingClientRect(); r.push(e.id+'='+Math.round(b.left)+','+Math.round(b.top)+','+Math.round(b.width)+'x'+Math.round(b.height)); });
+r.push('sup='+CSS.supports('column-count','3')+','+CSS.supports('columns: 2 200px'));
+document.getElementById('out').textContent=r.join(' ');
+if (window.informa) informa('cols534', 1, r.join(' '));
+</script>
+</body></html>

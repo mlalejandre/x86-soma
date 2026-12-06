@@ -8,7 +8,7 @@ struct wimginfo { int w, h; const uint32_t *px; int state; int has_alpha; int pw
                                               * atributos; -1 = lo decide la imagen; 0 = sin informacion (al pintar) */   /* SOMA_188: painting (entrada): se pide al pintar (esta a la vista) */   /* SOMA_188: ratio_only = SVG con viewBox y sin width/height (ocupa el ancho disponible) */   /* SOMA_152B: need_size (entrada): la maquetacion necesita el tamano natural */   /* SOMA_152: serial unico por mapa de bits decodificado (0 = desconocido) */   /* w,h: tamano natural; pw,ph: pixeles guardados (0 = iguales) */   /* state: 0 desconocida, 1 cargando, 2 lista, 3 fallo */
 typedef int (*wl_img_cb)(void *ud, const char *url, struct wimginfo *out);
 
-enum { CTL_NONE = 0, CTL_IMG, CTL_TEXT, CTL_PASSWORD, CTL_CHECK, CTL_RADIO, CTL_BUTTON, CTL_BTN_INPUT, CTL_SELECT, CTL_TEXTAREA, CTL_PLACEHOLDER, CTL_RANGE, CTL_COLOR, CTL_FILE };
+enum { CTL_NONE = 0, CTL_IMG, CTL_TEXT, CTL_PASSWORD, CTL_CHECK, CTL_RADIO, CTL_BUTTON, CTL_BTN_INPUT, CTL_SELECT, CTL_TEXTAREA, CTL_PLACEHOLDER, CTL_RANGE, CTL_COLOR, CTL_FILE, CTL_CANVAS };
 enum { BF_FLOAT = 1, BF_ABS = 2, BF_FIXED = 4, BF_BFC = 8, BF_ANON = 16, BF_REL = 32, BF_INLINE = 64, BF_BLOCKIFIED = 128 };
 
 enum { II_TEXT = 1, II_OPEN, II_CLOSE, II_BR, II_ATOM, II_FLOAT, II_ABS };
@@ -37,6 +37,7 @@ struct wbox {
     int32_t zi, def_h, cbh;
     uint8_t mauto;                       /* bit0 izq, bit1 der, bit2 arriba, bit3 abajo */
     struct wbox *abs_chain;              /* lista de absolutos de este bloque contenedor */
+    int32_t mc_n, mc_cw, mc_gap, mc_h;   /* SOMA_534_COLUMNAS: columnas usadas, ancho de columna, separacion y alto (para las lineas entre columnas) */
 };
 
 struct wfl;                              /* lista de flotantes */
@@ -48,6 +49,9 @@ struct wlay {
     wl_img_cb img_cb; void *img_ud;
     int zoom;
     int painting;                 /* SOMA_188: dentro de wl_paint */
+    /* SOMA_525_CAPAS: 0 se pinta todo; 1 fondo (sin fijos ni pegajosos); 2 todo y apunta donde quedan fijos y pegajosos */
+    int capa, nfij, fij_mal; int32_t fij[16][4];
+    int capa_dv, capa_vh, fij_lo, fij_hi;   /* borde de la vista real respecto a la pintada; alto; margen de desplazamiento valido */
     struct wbox **deferred; int ndef, capdef;
     int link_color_ok;
     struct wnode *hover;

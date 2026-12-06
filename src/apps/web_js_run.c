@@ -40,7 +40,14 @@ uint32_t js_str_hash(jstr *s) { if (!s->hash) s->hash = hash_bytes(s->d, s->len)
 static jstr *str_alloc(struct jrt *rt, uint32_t n)
 {
     jstr *r = (jstr *)alloc2(rt, (uint32_t)sizeof(jstr) + n, 2);
-    r->len = n; r->hash = 0; r->u16 = 0; r->interned = 0; r->d[n] = 0;
+    r->len = n; r->hash = 0; r->u16 = 0; r->interned = 0; r->solo = 0; r->cap = 0; r->d[n] = 0;
+    return r;
+}
+/* SOMA_524_CADENAS: una cadena con sitio de sobra detras (para "s += x" en un bucle) */
+static jstr *str_alloc_cap(struct jrt *rt, uint32_t n, uint32_t cap)
+{
+    jstr *r = (jstr *)alloc2(rt, (uint32_t)sizeof(jstr) + cap, 2);
+    r->len = n; r->hash = 0; r->u16 = 0; r->interned = 0; r->solo = 0; r->cap = cap; r->d[n] = 0;
     return r;
 }
 jstr *js_str_new(struct jrt *rt, const char *s, uint32_t n)
@@ -602,7 +609,7 @@ static struct scope *new_scope(struct jrt *rt, struct scope *parent, int cap, in
     if (on_stack) {
         uint32_t need = ((uint32_t)sizeof(struct scope) + (uint32_t)cap * (uint32_t)sizeof(struct jvar) + 15u) & ~15u;
         if (rt->stop + need > rt->send) on_stack = 0;
-        else { s = (struct scope *)rt->stop; rt->stop += need; memset(s, 0, need); vars = (struct jvar *)(s + 1); }
+        else { s = (struct scope *)rt->stop; rt->stop += need; memset(s, 0, sizeof *s); vars = (struct jvar *)(s + 1); }   /* SOMA_533_JS: las variables por encima de n no se leen nunca: no hace falta borrarlas */
     }
     if (!on_stack) { s = (struct scope *)js_alloc(rt, (uint32_t)sizeof *s); vars = cap ? (struct jvar *)js_alloc(rt, (uint32_t)cap * (uint32_t)sizeof(struct jvar)) : 0; s->heap = 1; }
     s->parent = parent; s->vars = vars; s->cap = (uint32_t)cap; s->n = 0; s->hidx = 0; s->hcap = 0; s->with_obj = 0; s->has_with = parent ? parent->has_with : 0; return s;
@@ -643,11 +650,39 @@ static jv lookup_ident(struct jrt *rt, jstr *name, struct scope *sc, int for_typ
 {
     if (sc && sc->has_with) { jobj *w = with_target(rt, sc, name); if (w) return js_get(rt, jobjv(w), name); }
     struct jvar *v = js_scope_lookup(sc, name);
-    if (v) { if (v->v.t == JT_UNDEF && v->kind >= 1 && v->v.u.b == 0x5A5A) js_throw_err(rt, E_REFERENCE, "No se puede acceder a '%s' antes de su inicializacion", name->d); return v->v; }
+    if (v) { if (v->v.t == JT_UNDEF && v->kind >= 1 && v->v.u.b == 0x5A5A) js_throw_err(rt, E_REFERENCE, "No se puede acceder a '%s' antes de su inicializacion", name->d);
+             if (v->v.t == JT_STR) v->v.u.s->solo = 0;          /* SOMA_524_CADENAS: alguien mas la ve: ya no se puede alargar en su sitio */
+             return v->v; }
     if (name == rt->s_undefined) return jundef();
     for (jobj *o = rt->global; o; o = o->proto) { struct jprop *p = js_find_own(o, name); if (p) { if (p->flags & JP_ACC) return p->val.t == JT_OBJ ? js_call(rt, p->val, jobjv(rt->global), 0, 0) : jundef(); return p->val; } }
     if (for_typeof) return jundef();
     js_throw_err(rt, E_REFERENCE, "%s no esta definido", name->d); return jundef();
+}
+/* SOMA_533_JS: la variable de un identificador, si esta en el ambito actual (no en uno de fuera): el nodo recuerda en que ambito y en
+ * que posicion la encontro la ultima vez (p y num, que un N_IDENT no usa). Siempre se comprueba que en esa posicion de ese ambito
+ * sigue estando ese nombre, asi que un acierto es exacto; si no, se busca como siempre. Los bucles de una funcion leen y escriben
+ * sus variables locales sin buscarlas por nombre. */
+static inline struct jvar *ident_local(struct jn *n, struct scope *sc)
+{
+    if (!sc || sc->has_with) return 0;
+    uint64_t i = n->num;
+    if (n->p == (void *)sc && i < sc->n && sc->vars[i].name == n->str) return &sc->vars[i];
+    struct jvar *v = scope_find(sc, n->str);
+    if (v) { n->p = (void *)sc; n->num = (uint64_t)(v - sc->vars); }
+    return v;
+}
+static jv ident_get(struct jrt *rt, struct jn *n, struct scope *sc)
+{
+    struct jvar *v = ident_local(n, sc);
+    if (v && !(v->v.t == JT_UNDEF && v->kind >= 1 && v->v.u.b == 0x5A5A)) { if (v->v.t == JT_STR) v->v.u.s->solo = 0; return v->v; }
+    return lookup_ident(rt, n->str, sc, 0);
+}
+static void assign_ident(struct jrt *rt, jstr *name, jv val, struct scope *sc);
+static void ident_set(struct jrt *rt, struct jn *n, jv val, struct scope *sc)
+{
+    struct jvar *v = ident_local(n, sc);
+    if (v && v->kind != 2) { v->v = val; return; }
+    assign_ident(rt, n->str, val, sc);
 }
 static void assign_ident(struct jrt *rt, jstr *name, jv val, struct scope *sc)
 {
@@ -708,8 +743,47 @@ static int cmp_lt(struct jrt *rt, jv a, jv b, int *undef)
     f64 x = js_tonum(rt, a), y = js_tonum(rt, b); if (f64_is_nan(x) || f64_is_nan(y)) { *undef = 1; return 0; }
     return f64_lt(x, y);
 }
+/* SOMA_533_JS: los numeros van en f64 de software (el nucleo no usa la FPU) y cada suma, resta o comparacion costaba decenas de
+ * operaciones. Casi siempre son enteros pequenos (contadores, indices, longitudes): con los dos operandos enteros de |v| < 2^30 se
+ * opera en int64 y el resultado sale exacto (el mismo que daria f64). -0, fracciones, NaN, infinitos y lo demas siguen por f64. */
+static inline int f64_es_int(f64 a, int32_t *o)
+{
+    if (a == 0) { *o = 0; return 1; }
+    uint32_t e = (uint32_t)(a >> 52) & 0x7FFu;
+    if (e < 1023u || e > 1023u + 29u) return 0;
+    uint32_t sh = 52u - (e - 1023u);
+    uint64_t m = (a & 0xFFFFFFFFFFFFFull) | (1ull << 52);
+    if (m & ((1ull << sh) - 1)) return 0;
+    int32_t v = (int32_t)(m >> sh);
+    *o = (a >> 63) ? -v : v; return 1;
+}
 static jv bin_op(struct jrt *rt, int op, jv a, jv b)
 {
+    if (a.t == JT_NUM && b.t == JT_NUM) {
+        int32_t x, y;
+        if (f64_es_int(a.u.n, &x) && f64_es_int(b.u.n, &y)) {
+            switch (op) {
+            case B_ADD: return jint((int64_t)x + y);
+            case B_SUB: return jint((int64_t)x - y);
+            case B_MUL: if ((x == 0 && y < 0) || (y == 0 && x < 0)) break; return jint((int64_t)x * y);   /* 0 * -n = -0 */
+            case B_DIV: if (y != 0 && x % y == 0 && !(x == 0 && y < 0)) return jint(x / y); break;
+            case B_MOD: if (y != 0 && !(x < 0 && x % y == 0)) return jint(x % y); break;          /* -n % m == 0 es -0 */
+            case B_LT: return jbool(x < y);
+            case B_GT: return jbool(x > y);
+            case B_LE: return jbool(x <= y);
+            case B_GE: return jbool(x >= y);
+            case B_EQ: case B_SEQ: return jbool(x == y);
+            case B_NE: case B_SNE: return jbool(x != y);
+            case B_AND: return jint(x & y);
+            case B_OR: return jint(x | y);
+            case B_XOR: return jint(x ^ y);
+            case B_SHL: return jint((int32_t)((uint32_t)x << ((uint32_t)y & 31u)));
+            case B_SHR: return jint(x >> ((uint32_t)y & 31u));
+            case B_USHR: return jint((int64_t)((uint32_t)x >> ((uint32_t)y & 31u)));
+            default: break;
+            }
+        }
+    }
     if ((a.t == JT_OBJ && a.u.o->cls == JC_BIGINT) || (b.t == JT_OBJ && b.u.o->cls == JC_BIGINT)) {
         switch (op) {   /* SOMA 188B: BigInt */
         case B_ADD: { jv o = js_is_big(a) ? b : a; if (o.t == JT_OBJ && !js_is_big(o)) o = js_toprim(rt, o, 0); if (o.t == JT_STR) return jstrv(js_str_concat(rt, js_tostr(rt, a), js_tostr(rt, b))); return js_big_binop(rt, op, a, b); }
@@ -855,7 +929,7 @@ static jv eval_assign(struct jrt *rt, struct jn *n, struct scope *sc)
         if (t->t == N_IDENT) {
             jv v = eval(rt, n->b, sc);
             if (v.t == JT_OBJ && v.u.o->cls == JC_FUNC && v.u.o->u.fn.node && !v.u.o->u.fn.node->str && (n->b->t == N_FUNC || n->b->t == N_CLASS)) {}
-            assign_ident(rt, t->str, v, sc); return v;
+            ident_set(rt, t, v, sc); return v;   /* SOMA_533_JS */
         }
         if (t->t == N_MEMBER) {
             rt->sc_flag = 0;
@@ -869,7 +943,7 @@ static jv eval_assign(struct jrt *rt, struct jn *n, struct scope *sc)
     }
     /* compuestas / logicas */
     jv old, o = jundef(), key = jundef(); jstr *ks = 0;
-    if (t->t == N_IDENT) old = lookup_ident(rt, t->str, sc, 0);
+    if (t->t == N_IDENT) old = ident_get(rt, t, sc);
     else if (t->t == N_MEMBER) { o = eval_member_obj(rt, t, sc, &key, &ks); old = ks ? js_get(rt, o, ks) : js_getv(rt, o, key); }
     else js_throw_err(rt, E_SYNTAX, "destino de asignacion invalido");
     jv v;
@@ -877,19 +951,21 @@ static jv eval_assign(struct jrt *rt, struct jn *n, struct scope *sc)
     else if (op == B_LOR) { if (js_truthy(old)) return old; v = eval(rt, n->b, sc); }
     else if (op == B_NULLISH) { if (!IS_NULLISH(old)) return old; v = eval(rt, n->b, sc); }
     else v = bin_op(rt, op, old, eval(rt, n->b, sc));
-    if (t->t == N_IDENT) assign_ident(rt, t->str, v, sc); else if (ks) js_put(rt, o, ks, v); else js_putv(rt, o, key, v);
+    if (t->t == N_IDENT) ident_set(rt, t, v, sc); else if (ks) js_put(rt, o, ks, v); else js_putv(rt, o, key, v);
     return v;
 }
 static jv eval_update(struct jrt *rt, struct jn *n, struct scope *sc)
 {
     struct jn *t = n->a; jv old, o = jundef(), key = jundef(); jstr *ks = 0;
-    if (t->t == N_IDENT) old = lookup_ident(rt, t->str, sc, 0);
+    if (t->t == N_IDENT) old = ident_get(rt, t, sc);
     else if (t->t == N_MEMBER) { o = eval_member_obj(rt, t, sc, &key, &ks); old = ks ? js_get(rt, o, ks) : js_getv(rt, o, key); }
     else { js_throw_err(rt, E_SYNTAX, "destino invalido en ++/--"); return jundef(); }
     if (js_is_big(old)) { jv bn = js_big_inc(rt, old, n->op == '+' ? 1 : -1); if (t->t == N_IDENT) assign_ident(rt, t->str, bn, sc); else if (ks) js_put(rt, o, ks, bn); else js_putv(rt, o, key, bn); return n->fl & 1 ? bn : old; }   /* SOMA 188B */
-    f64 x = js_tonum(rt, old), y = n->op == '+' ? f64_add(x, F64_ONE) : f64_sub(x, F64_ONE);
+    f64 x, y; int32_t xi;
+    if (old.t == JT_NUM && f64_es_int(old.u.n, &xi)) { x = old.u.n; y = f64_from_i64((int64_t)xi + (n->op == '+' ? 1 : -1)); }   /* SOMA_533_JS: i++ entero */
+    else { x = js_tonum(rt, old); y = n->op == '+' ? f64_add(x, F64_ONE) : f64_sub(x, F64_ONE); }
     jv nv = jnum(y);
-    if (t->t == N_IDENT) assign_ident(rt, t->str, nv, sc); else if (ks) js_put(rt, o, ks, nv); else js_putv(rt, o, key, nv);
+    if (t->t == N_IDENT) ident_set(rt, t, nv, sc); else if (ks) js_put(rt, o, ks, nv); else js_putv(rt, o, key, nv);
     return n->fl & 1 ? nv : jnum(x);
 }
 static jv eval_unary(struct jrt *rt, struct jn *n, struct scope *sc)
@@ -944,6 +1020,8 @@ static jv eval_object(struct jrt *rt, struct jn *n, struct scope *sc)
     return ov;
 }
 static jv eval_class(struct jrt *rt, struct jn *n, struct scope *sc);
+/* SOMA_533_JS: hojas (numero o variable) sin pasar por el switch de eval: la mitad de los operandos de una expresion lo son */
+#define EVAL_HOJA(rt, x, sc) ((x)->t == N_IDENT ? ident_get((rt), (x), (sc)) : ((x)->t == N_NUM && (x)->ival != 0x42) ? jnum((x)->num) : eval((rt), (x), (sc)))
 static jv eval(struct jrt *rt, struct jn *n, struct scope *sc)
 {
     JS_STEP(rt);
@@ -956,7 +1034,7 @@ static jv eval(struct jrt *rt, struct jn *n, struct scope *sc)
         return jstrv(r);
     }
     case N_REGEX: return jobjv(js_regex_new(rt, n->str, (jstr *)n->p));
-    case N_IDENT: return lookup_ident(rt, n->str, sc, 0);
+    case N_IDENT: return ident_get(rt, n, sc);   /* SOMA_533_JS */
     case N_THIS: { struct scope *f = fn_scope(sc); if (!f) return jobjv(rt->global); if (f->this_v.t == JT_UNDEF && f->callee && (f->callee->u.fn.node ? (f->callee->u.fn.node->fl & NF_DERIVED) : f->callee->u.fn.cls && (f->callee->u.fn.cls->fl & NF_DERIVED)) && f->newtarget) js_throw_err(rt, E_REFERENCE, "Debe llamar a super() antes de usar 'this'"); return f->this_v; }
     case N_NULL: return jnull(); case N_TRUE: return jbool(1); case N_FALSE: return jbool(0); case N_UNDEF: return jundef();
     case N_ARRAY: {
@@ -973,7 +1051,7 @@ static jv eval(struct jrt *rt, struct jn *n, struct scope *sc)
     case N_CLASS: return eval_class(rt, n, sc);
     case N_UNARY: return eval_unary(rt, n, sc);
     case N_UPDATE: return eval_update(rt, n, sc);
-    case N_BINARY: { jv a = eval(rt, n->a, sc); jv b = eval(rt, n->b, sc); return bin_op(rt, n->op, a, b); }
+    case N_BINARY: { jv a = EVAL_HOJA(rt, n->a, sc); jv b = EVAL_HOJA(rt, n->b, sc); return bin_op(rt, n->op, a, b); }   /* SOMA_533_JS */
     case N_LOGICAL: {
         jv a = eval(rt, n->a, sc);
         if (n->op == B_LAND) return js_truthy(a) ? eval(rt, n->b, sc) : a;
@@ -1077,7 +1155,8 @@ static void bind_pattern(struct jrt *rt, struct jn *pat, jv val, struct scope *s
 /* ------------------------------ closures y llamadas ------------------------------ */
 static jv make_closure(struct jrt *rt, struct jn *fn, struct scope *sc, jobj *home)
 {
-    jobj *f = js_obj_new(rt, rt->p_function); f->cls = JC_FUNC; f->u.fn.node = fn; f->u.fn.env = sc; f->u.fn.home = home;
+    jobj *f = js_obj_new(rt, ((fn->fl & (NF_ASYNC | NF_GEN)) == NF_ASYNC && rt->p_asyncfn) ? rt->p_asyncfn : rt->p_function);   /* SOMA_531: AsyncFunction */
+    f->cls = JC_FUNC; f->u.fn.node = fn; f->u.fn.env = sc; f->u.fn.home = home;
     if (sc && !sc->heap) { /* un ambito de pila capturado: no deberia ocurrir (has_closure fuerza heap) */ }
     return jobjv(f);
 }
@@ -1188,11 +1267,15 @@ static jv call_closure(struct jrt *rt, jobj *fo, jv thisv, jv *args, int argc, j
         /* SOMA_188: una expresion de funcion con nombre ve su propio nombre (parametros y var del mismo nombre lo tapan) */
         if (!arrow && fn->t == N_FUNC && fn->str && !(fn->fl & (NF_METHOD | NF_GETTER | NF_SETTER))) scope_add(rt, sc, fn->str, jobjv(fo), 0);
         /* variables hoisted (vn) incluyen los parametros */
-        for (int i = 0; i < fi->nvn; i++) scope_add(rt, sc, fi->vn[i], jundef(), 0);
+        if (sc->n == 0 && !sc->hidx && (uint32_t)fi->nvn <= sc->cap) {      /* SOMA_533_JS: ambito nuevo y vn sin repetidos (add_var): de una vez */
+            for (int i = 0; i < fi->nvn; i++) { sc->vars[i].name = fi->vn[i]; sc->vars[i].v = jundef(); sc->vars[i].kind = 0; }
+            sc->n = (uint32_t)fi->nvn;
+            if (sc->n > 24) scope_index(rt, sc);
+        } else for (int i = 0; i < fi->nvn; i++) scope_add(rt, sc, fi->vn[i], jundef(), 0);
         if (fi->uses_args && !arrow) { jobj *a = js_array_from(rt, args, (uint32_t)argc); a->cls = JC_ARGS; scope_add(rt, sc, js_intern_c(rt, "arguments"), jobjv(a), 0); }
         int i = 0;
         for (struct jn *p = fn->a; p; p = p->next, i++) {
-            if (p->t == N_IDENT) scope_add(rt, sc, p->str, i < argc ? args[i] : jundef(), 0);
+            if (p->t == N_IDENT) { if ((uint32_t)i < sc->n && sc->vars[i].name == p->str) sc->vars[i].v = i < argc ? args[i] : jundef(); else scope_add(rt, sc, p->str, i < argc ? args[i] : jundef(), 0); }   /* SOMA_533_JS: el parametro i suele ser vn[i] */
             else if (p->t == N_SPREAD) { jobj *rest = js_arr_new(rt, 4); for (int k = i; k < argc; k++) js_arr_push(rt, rest, args[k]); bind_pattern(rt, p->a, jobjv(rest), sc, 0); }
             else bind_pattern(rt, p, i < argc ? args[i] : jundef(), sc, 0);
         }
@@ -1333,6 +1416,39 @@ static int forawait(struct jrt *rt, jv it, struct forof_ctx *f)
     }
     return f->code;
 }
+/* SOMA_524_CADENAS: "s += x;" y "s = s + x;" (como sentencia) con s una variable local que vale una cadena. Concatenar copia las dos
+ * cadenas; en un bucle que va alargando s eso es cuadratico (50 000 vueltas de un caracter: 5,5 s; Chrome, 3 ms). Si la cadena de
+ * s solo la tiene s (la creo este mismo camino y nadie la ha leido desde entonces: cualquier lectura de la variable la marca) y le
+ * queda sitio, se escribe detras y no se copia nada; si no, se hace una nueva con el doble de sitio. Lo que no encaja en el caso
+ * (s global, with, una constante, s no es cadena) vuelve al camino de siempre. */
+static int cat_rapido(struct jrt *rt, struct jn *e, struct scope *sc)
+{
+    if (e->t != N_ASSIGN || e->a->t != N_IDENT || (sc && sc->has_with)) return 0;
+    struct jn *rhs;
+    if (e->op == B_ADD) rhs = e->b;
+    else if (e->op == 0 && e->b->t == N_BINARY && e->b->op == B_ADD && e->b->a->t == N_IDENT && e->b->a->str == e->a->str) rhs = e->b->b;
+    else return 0;
+    jstr *name = e->a->str;
+    struct jvar *v = js_scope_lookup(sc, name);
+    if (!v || v->kind == 2 || v->v.t != JT_STR) return 0;
+    jstr *old = v->v.u.s;
+    jv r = eval(rt, rhs, sc);
+    jstr *add = r.t == JT_STR ? r.u.s : js_tostr(rt, r);
+    jstr *res;
+    uint32_t need = old->len + add->len;
+    if (!add->len) res = old;
+    else if (add->len >= 3 && (uint8_t)add->d[0] == 0xED) res = js_str_concat(rt, old, add);   /* SOMA_185: posible pareja suplente partida */
+    else if (old->solo && !old->interned && old->cap >= need && old->len >= 3 && (uint8_t)old->d[old->len - 3] != 0xED) {
+        memcpy(old->d + old->len, add->d, add->len); old->len = need; old->d[need] = 0; old->hash = 0; old->u16 = 0; res = old;
+    } else if (need >= 64 && need <= (32u << 20)) {
+        uint32_t cap = need * 2; if (cap < 256) cap = 256;
+        res = str_alloc_cap(rt, need, cap);
+        memcpy(res->d, old->d, old->len); memcpy(res->d + old->len, add->d, add->len); res->d[need] = 0; res->solo = 1;
+    } else res = js_str_concat(rt, old, add);
+    v = js_scope_lookup(sc, name);                                 /* el lado derecho pudo declarar nombres (mover la tabla) */
+    if (v && v->kind != 2) v->v = jstrv(res); else assign_ident(rt, name, jstrv(res), sc);
+    return 1;
+}
 static int exec(struct jrt *rt, struct jn *n, struct scope *sc)
 {
     JS_STEP(rt);
@@ -1341,7 +1457,8 @@ static int exec(struct jrt *rt, struct jn *n, struct scope *sc)
 #ifdef WJS_DEBUG_COL
     rt->cur_col = n->col;
 #endif
- eval(rt, n->a, sc); return C_NORMAL;
+ if (!cat_rapido(rt, n->a, sc)) eval(rt, n->a, sc);
+ return C_NORMAL;
     case N_VAR:
         for (struct jn *d = n->a; d; d = d->next) {
             if (!d->b) { if (n->op != 0) bind_pattern(rt, d->a, jundef(), sc, n->op); continue; }
@@ -1393,7 +1510,7 @@ static int exec(struct jrt *rt, struct jn *n, struct scope *sc)
             int brk; int c = exec_loop_body(rt, n->d, ls, n->str, &brk); if (brk) { if (c == C_NORMAL) break; return c; }
             if (fresh && n->ival > 0) {   /* copia por iteracion para que los cierres capturen su propia variable */
                 struct scope *nx = new_scope(rt, sc, n->ival + 1, 0);
-                for (uint32_t i = 0; i < ls->n; i++) scope_add(rt, nx, ls->vars[i].name, ls->vars[i].v, ls->vars[i].kind);
+                for (uint32_t i = 0; i < ls->n; i++) { if (ls->vars[i].v.t == JT_STR) ls->vars[i].v.u.s->solo = 0; scope_add(rt, nx, ls->vars[i].name, ls->vars[i].v, ls->vars[i].kind); }   /* SOMA_524: dos copias */
                 ls = nx;
             }
             if (n->c) eval(rt, n->c, ls);

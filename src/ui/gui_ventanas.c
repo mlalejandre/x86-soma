@@ -303,7 +303,9 @@ static uint32_t cur_cursor_pos = 0;
 static volatile int her_anim_alive = 0;
 
 static void render_desktop(void);
-static void her_refresh_all(void);
+/* SOMA_518_DIAGNOSTICO: her_refresh_all() es una macro (abajo) */
+static void her_refresh_all_en(const char *f, int l);           /* SOMA_518_DIAGNOSTICO: cada llamada dice de donde viene */
+#define her_refresh_all() her_refresh_all_en(__FILE__, __LINE__)
 static void her_anim_start(void);
 static void her_anim_stop(void);
 
@@ -414,8 +416,12 @@ static void her_term_kill(int slot)
 static void term_init_banner(uint32_t max_visible) {
     (void)max_visible;
     term_ui_init();
-    term_add_line("\033[1;36m  ____  ____  __  __    _      \033[1;33mOS:     \033[1;37mSOMA v0.2 \033[0;36m(Multi-Agente)\033[0m", 0);
+    term_add_line("\033[1;36m  ____  ____  __  __    _      \033[1;33mOS:     \033[1;37mSOMA 0.3 pre-beta \033[0;36m(Multi-Agente)\033[0m", 0);   /* SOMA_521_HEAP: la version de verdad */
+#ifdef __x86_64__
     term_add_line("\033[1;36m / ___|/ __ \\|  \\/  |  / \\     \033[1;33mKernel: \033[1;37mx86_64 Bare-Metal \033[1;32m(HAL v1)\033[0m", 0);
+#else
+    term_add_line("\033[1;36m / ___|/ __ \\|  \\/  |  / \\     \033[1;33mKernel: \033[1;37mAArch64 Bare-Metal \033[1;32m(HAL v1)\033[0m", 0);
+#endif
 #ifdef __x86_64__
     if (apic_system_active() && apic_system_info()->timer_lapic)   /* SOMA_158_T480S: el reloj que se usa de verdad */
         term_add_line("\033[1;36m \\___ \\ |  | | |\\/| | / _ \\    \033[1;33mUptime: \033[1;37mLAPIC 1 kHz \033[0;32m(1 ms tick, APIC)\033[0m", 0);
@@ -447,7 +453,7 @@ static void term_init_banner(uint32_t max_visible) {
             ln[k] = 0; term_add_line(ln, 0);
         }
     }
-    term_add_line("                               \033[1;33mAgente: \033[1;37mnail-35b (ReAct LAN)\033[0m", 0);
+    term_add_line("                               \033[1;33mAgente: \033[1;37mSeppia Qwen4-35B-A3B (ReAct LAN)\033[0m", 0);
     term_add_line("", 0);
     term_add_line("\033[1;36m----------------------------------------------------------------------\033[0m", 0);
     term_add_line(" \033[1;37mSOMA 0.3 pre-beta :: Escribe '\033[1;32msoma <mision>\033[1;37m' para el Agente o '\033[1;33mhelp\033[1;37m'.\033[0m", 0);

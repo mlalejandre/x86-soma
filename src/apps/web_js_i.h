@@ -4,7 +4,9 @@
 #include "web_f64.h"
 #include "web_util.h"
 
-typedef struct jstr { uint32_t len, hash; uint32_t u16; /* SOMA_185: unidades UTF-16 + 1 (0 = sin calcular) */ uint8_t interned; char d[1]; } jstr;
+typedef struct jstr { uint32_t len, hash; uint32_t u16; /* SOMA_185: unidades UTF-16 + 1 (0 = sin calcular) */ uint8_t interned;
+    uint8_t solo; uint32_t cap;   /* SOMA_524_CADENAS: solo = la tiene una sola variable y nadie mas la ha visto; cap = bytes de d (0 = justos) */
+    char d[1]; } jstr;
 typedef struct jobj jobj;
 typedef struct jv { uint8_t t; union { f64 n; int b; jstr *s; jobj *o; } u; } jv;
 enum { JT_UNDEF = 0, JT_NULL, JT_BOOL, JT_NUM, JT_STR, JT_OBJ };
@@ -122,6 +124,7 @@ struct jrt {
     jstr *u16c_s; uint32_t u16c_idx, u16c_off;   /* SOMA_185: cursor de la ultima conversion indice UTF-16 <-> byte (recorridos secuenciales en O(1)) */
     int co_body;                  /* la siguiente call_closure es el cuerpo de una corrutina: ejecutar como funcion normal */
     jobj *p_generator, *p_asyncgen;
+    jobj *p_asyncfn;                   /* SOMA_531: AsyncFunction.prototype (las funciones async heredan de aqui y luego de Function.prototype) */
     jobj *p_abuf, *p_sabuf, *p_typed, *p_dview, *p_ta[9];   /* SOMA_186: ArrayBuffer, SharedArrayBuffer, %TypedArray%, DataView y los 9 arrays tipados */
 };
 
@@ -206,6 +209,7 @@ void     js_ta_set(struct jrt *rt, jobj *o, uint32_t i, jv v);
 jobj    *js_bin_buffer_new(struct jrt *rt, uint32_t len);
 jobj    *js_bin_u8_new(struct jrt *rt, const void *src, uint32_t n);
 int      js_bin_bytes(jv v, const uint8_t **p, uint32_t *n);
+void     wcv_js_register(struct jrt *rt);   /* SOMA_526_CANVAS: __cv */
 jv       js_bin_clone(struct jrt *rt, jv v);
 f64      js_f32_round(f64 a);
 /* SOMA_185: semantica UTF-16 sobre cadenas UTF-8 (WTF-8: las mitades sueltas de un par sustituto se guardan como 3 bytes ED Ax/Bx xx).

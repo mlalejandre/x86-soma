@@ -115,6 +115,7 @@ enum { A_ORT_SUG0 = 450, A_ORT_ANADE = 460, A_ORT_OMITE, A_ORT_ONOFF, A_ORT_SIG 
 /* SOMA_455_VINCULOS: insertar o editar, abrir, copiar la direccion, quitar */
 enum { A_VINCULO = 470, A_VIN_ABRE, A_VIN_COPIA, A_VIN_QUITA };
 enum { A_INDICE = 480, A_IND_ACT };
+enum { A_FUENTEX0 = 500 };                                         /* SOMA_517_FUENTES: 500..519, las familias anadidas */
 enum { A_MAQV = 490, A_MQ_SALE, A_MQ_PDF, A_MQ_HTML, A_MQ_CREA, A_MQ_EDITABLE, A_EXP_HTML, A_EXP_TEX };
 enum { A_NOTA = 500, A_NOTA_SAL, A_NOTA_IR };                       /* SOMA_459_NOTAS */   /* SOMA_458_CONVIERTE: los tres ultimos */       /* SOMA_457_MAQUETA */                                  /* SOMA_456_INDICE: insertar el indice, actualizarlo */
 #define TB_REJ_F 8
@@ -211,6 +212,7 @@ static int fl_de(const struct dc_doc *d, uint16_t f, int estilo)
     if (a->fl & DCF_I) fl ^= WF_ITALIC;
     if (a->fuente == DCL_SERIF) fl |= WF_SERIF;                    /* con WF_LIB: Liberation Serif */
     else if (a->fuente == DCL_MONO) fl |= WF_MONO;
+    else if (DCL_ES_X(a->fuente)) fl |= WF_XFAM(a->fuente - DCL_X0);   /* SOMA_517_FUENTES */
     return fl;
 }
 /* tamano en px a zoom z: el del atributo (medios puntos: px = mp * 2/3 a 96 ppp) o el del estilo; lleno = sin reducir por sup/sub */
@@ -2036,7 +2038,7 @@ static void barra_ok(int alt)
 /* ---------------------------------------------------------------- menus */
 static void menu_add(const char *t, int id, int on) { if (g_nmi < 48) { cpy(g_mi[g_nmi].t, t, sizeof g_mi[0].t); g_mi[g_nmi].id = id; g_mi[g_nmi].on = on; g_mi[g_nmi].fl = 0; ++g_nmi; } }
 static void tam_txt(char *t, int max, int mp) { t[0] = 0; num(t, max, mp / 2); if (mp & 1) cat(t, ",5", max); }   /* medios puntos -> "10,5" */
-static int fl_fuente(int f) { return f == DCL_SERIF ? WF_RAW | WF_LIB | WF_SERIF : f == DCL_MONO ? WF_RAW | WF_MONO : WF_RAW | WF_LIB; }
+static int fl_fuente(int f) { return f == DCL_SERIF ? WF_RAW | WF_LIB | WF_SERIF : f == DCL_MONO ? WF_RAW | WF_MONO : DCL_ES_X(f) ? WF_RAW | WF_LIB | WF_XFAM(f - DCL_X0) : WF_RAW | WF_LIB; }
 static void abre_menu(int m, int x, int y);
 /* SOMA_454_ORTOGRAFIA: la palabra del cursor (o la elegida, si es una palabra) mal escrita: su menu de sugerencias. 1 si lo puso */
 static int ort_en_cursor(struct dc_pos *pa, struct dc_pos *pb)
@@ -2180,7 +2182,8 @@ static void abre_menu(int m, int x, int y)
         break;
     case M_FUENTE: {                                               /* SOMA_431_FORMATO: cada fuente, escrita con ella */
         struct dc_atr x = fmt_actual(); struct dc_pos a, b; if (sel(&a, &b)) dc_atr_rango(d, a, b, &x);
-        for (int f = 0; f < DCL_N; ++f) { menu_add(f ? dc_nombre_fuente(f) : "Liberation Sans (la del estilo)", A_FUENTE0 + f, x.fuente == f); g_mi[g_nmi - 1].fl = fl_fuente(f); }
+        for (int f = 0; f < DCL_X0; ++f) { menu_add(f ? dc_nombre_fuente(f) : "Liberation Sans (la del estilo)", A_FUENTE0 + f, x.fuente == f); g_mi[g_nmi - 1].fl = fl_fuente(f); }
+        for (int k = 0; k < FX_NFAM; ++k) if (!DCL_X_REPITE(k)) { menu_add(fx_nombre(k), A_FUENTEX0 + k, x.fuente == DCL_X0 + k); g_mi[g_nmi - 1].fl = fl_fuente(DCL_X0 + k); }   /* SOMA_517_FUENTES */
         break; }
     case M_TAM: {
         struct dc_atr x = fmt_actual(); struct dc_pos a, b; if (sel(&a, &b)) dc_atr_rango(d, a, b, &x);
@@ -2363,7 +2366,8 @@ static void accion(int a)
     case A_FONDO_NADA: pon_campo(DCC_FONDO, 0); return;
     case A_COLOR_OTRO: case A_FONDO_OTRO: abre_barra(BA_COLOR); g_color_campo = a == A_COLOR_OTRO ? DCC_COLOR : DCC_FONDO; tf_set(&g_tbarra, "#"); return;
     }
-    if (a >= A_FUENTE0 && a < A_FUENTE0 + DCL_N) { pon_campo(DCC_FUENTE, (uint32_t)(a - A_FUENTE0)); return; }
+    if (a >= A_FUENTE0 && a < A_FUENTE0 + DCL_X0) { pon_campo(DCC_FUENTE, (uint32_t)(a - A_FUENTE0)); return; }
+    if (a >= A_FUENTEX0 && a < A_FUENTEX0 + FX_NFAM) { pon_campo(DCC_FUENTE, (uint32_t)(DCL_X0 + a - A_FUENTEX0)); return; }   /* SOMA_517_FUENTES */
     if (a >= A_INT0 && a < A_INT0 + 6) { static const int V[6] = { 100, 115, 150, 200, 250, 300 }; pf_inter(DCI_MULT, V[a - A_INT0]); return; }
     if (a >= A_PF0 && a < A_PF_FIN) { pf_accion(a); return; }
     if (a >= A_PG0 && a < A_PG_FIN) { pg_accion(a); return; }            /* SOMA_440_PAGINA */
@@ -2985,16 +2989,21 @@ static void pinta_menu(void)
     int x = g_menu_x, y = g_menu_y;
     int w = 0; for (int i = 0; i < g_nmi; ++i) { int t = tw(g_mi[i].t, 13, g_mi[i].fl) + 40; if (t > w) w = t; }
     if (w < 180) w = 180;
-    int h = g_nmi * 30 + 12;
+    /* SOMA_517_FUENTES: un menu largo (las fuentes) baja a filas de 24 px y, si aun no cabe, va en dos columnas */
+    int rh = 30, cols = 1, filas = g_nmi;
+    if (filas * rh + 12 > g_wh - 8) rh = 24;
+    if (filas * rh + 12 > g_wh - 8) { cols = 2; filas = (g_nmi + 1) / 2; }
+    int cw = w; w = cw * cols;
+    int h = filas * rh + 12;
     if (x + w > g_wx + g_ww) x = g_wx + g_ww - w - 4;
     if (y + h > g_wy + g_wh) y = g_wy + g_wh - h - 4;
     if (y < g_wy) y = g_wy;
     fb_draw_shadow(x, y, w, h, 10, 12, 4, 0x66000000u); fb_fill_rrect_aa(x, y, w, h, 10, 0xFF1A2333u);
     for (int i = 0; i < g_nmi; ++i) {
-        int iy = y + 6 + i * 30;
-        if (g_mi[i].on) fb_fill_rrect_aa(x + 6, iy, w - 12, 30, 6, 0xFF1A3558u);
-        tx(x + 18, iy, 30, g_mi[i].t, 13, g_mi[i].on ? K_ACC2 : K_TXT, g_mi[i].fl);
-        hit(x + 6, iy, w - 12, 30, H_MENU_IT, g_mi[i].id);
+        int c = i / filas, iy = y + 6 + (i % filas) * rh, ix = x + c * cw;
+        if (g_mi[i].on) fb_fill_rrect_aa(ix + 6, iy, cw - 12, rh, 6, 0xFF1A3558u);
+        tx(ix + 18, iy, rh, g_mi[i].t, 13, g_mi[i].on ? K_ACC2 : K_TXT, g_mi[i].fl);
+        hit(ix + 6, iy, cw - 12, rh, H_MENU_IT, g_mi[i].id);
     }
 }
 static void pinta_pie(int x, int y, int w)

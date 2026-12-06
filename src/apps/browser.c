@@ -144,12 +144,13 @@ static void on_gui_stack(void (*fn)(void *), void *arg)
 
 /* ------------------------------------------------------------ estado */
 struct tab { char url[2048]; char title[64]; int scroll; struct wp_hist hist[WP_HIST]; int hn, hpos; };
-enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR };
+enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT };
 struct job { int type, a, b, c; char *s; };
 
 static struct wpage *s_pg;
 static struct tab *s_tabs[MAX_TABS];
 static int s_ntabs, s_cur;
+static int s_need_home;   /* SOMA_527_MEMORIA: declarada antes (J_SHUT) */
 static struct job s_q[JQ];
 static volatile uint32_t s_qh, s_qt;
 static volatile int s_job_busy, s_inited, s_worker_up;
@@ -165,6 +166,7 @@ static uint32_t s_win_x, s_win_y, s_win_w, s_win_h;
 
 static char s_url[2048]; static int s_url_len, s_url_cur, s_url_focus, s_url_all;
 static char s_find[80]; static int s_find_len, s_find_open;
+static int s_zoom = 100; static uint64_t s_zoom_ms;              /* SOMA_532_ZOOM: zoom de la pagina (Ctrl + / Ctrl - / Ctrl 0) */
 static char s_hover_href[300]; static char s_jserr[140]; static uint64_t s_jserr_t;
 static int s_dd_hl = -1; static int s_sb_drag, s_sb_grab;
 static uint8_t s_u8[4]; static int s_u8n, s_u8need;
@@ -232,6 +234,7 @@ static int r3_ensure(struct wpage *p)
     web_r3_set_log(r3_log);
     if (web_r3_start(p->vw > 0 ? p->vw : 1024, p->vh > 0 ? p->vh : 700) != 0) return 0;
     r3_sy_sent = r3_sx_sent = r3_sy_seen = -1; r3_alert_shown = r3_dd_shown = 0;
+    if (s_zoom != 100) { int32_t z[1] = { s_zoom }; (void)web_r3_send(W3C_ZOOM, z, 1, 0, 0); }   /* SOMA_532_ZOOM: el proceso nuevo, con el zoom de antes */
     return 1;
 }
 static void r3_push_hist(struct wpage *p) { int32_t a[2] = { p->hn, p->hpos }; uint32_t s2 = web_r3_send(W3C_SET_HIST, a, 2, p->hist, sizeof p->hist); if (s2) (void)web_r3_wait(s2, 3000); }
@@ -505,6 +508,7 @@ static void bx_set_text(struct wdoc *d, struct wnode *n, const char *text)
 #define s_r3 0
 static struct wnode *r3_right_hit(struct wpage *p, int x, int y, struct wnode **link) { (void)p; (void)x; (void)y; *link = 0; return 0; }
 static void web_r3_image_free(void) { }
+static void web_r3_liberar(void) { }
 static void r3_sync(struct wpage *p) { (void)p; }
 static void media_check350(struct wpage *p) { (void)p; }
 static void r3_pull_hist(struct wpage *p) { (void)p; }
@@ -576,6 +580,16 @@ static void run_job(struct job *j)
             s_pg->hn = 0; s_pg->hpos = -1; wp_navigate(s_pg, j->s && j->s[0] ? j->s : HOME_URL, 0); s_job_busy = 0;
         }
         break;
+    case J_SHUT: {                                       /* SOMA_527_MEMORIA: se cerro la ventana: fuera pestanas, pagina y proceso */
+        s_job_busy = 1;
+        for (int k = 1; k < s_ntabs; k++) { kfree(s_tabs[k]); s_tabs[k] = 0; }
+        s_ntabs = 1; s_cur = 0;
+        if (s_tabs[0]) { memset(s_tabs[0], 0, sizeof *s_tabs[0]); s_tabs[0]->hpos = -1; }
+        if (s_r3) web_r3_liberar(); else wp_navigate(p, "about:blank", WPN_NOHIST);
+        p->hn = 0; p->hpos = -1;
+        wu_copy(s_url, HOME_URL, sizeof s_url); s_url_len = (int)wu_strlen(s_url); s_url_cur = s_url_len;
+        s_need_home = 1; s_job_busy = 0;
+        break; }
     case J_CLOSE: {
         int i = j->a; if (i < 0 || i >= s_ntabs) break;
         if (s_ntabs == 1) { s_job_busy = 1; s_pg->hn = 0; s_pg->hpos = -1; wp_navigate(s_pg, "about:blank", 0); s_job_busy = 0; break; }
@@ -704,7 +718,6 @@ static void worker_entry(void *arg)
     s_wk_lo = stk + 4096; s_wk_hi = stk + WK_STACK;
     web_call_on_stack((char *)(((uintptr_t)stk + WK_STACK) & ~(uintptr_t)15), worker_loop, arg);
 }
-static int s_need_home;
 static void start_worker(void)
 {
     if (s_worker_up || !s_inited) return;
@@ -1134,7 +1147,7 @@ static uint64_t browser152_key(int ww, int wh)
     int busy = s_job_busy || p->phase != WP_IDLE;
     MIX(ww); MIX(wh); MIX(p->lay_busy); MIX(busy); MIX(p->progress); MIX(p->status_kind); MIX(s_hover_ui);
     MIX(s_ntabs); MIX(s_cur); MIX(wp_can_back(p)); MIX(wp_can_fwd(p)); MIX(s_url_focus); MIX(s_url_all); MIX(s_url_len); MIX(s_url_cur);
-    MIX(s_find_open); MIX(s_find_len); MIX(p->alert_pending); MIX(s_cm_open); MIX(s_cm_hl); MIX(s_cm_x); MIX(s_cm_y); MIX(s_sb_drag);
+    MIX(s_find_open); MIX(s_find_len); MIX(s_zoom); if (web_now_ms() - s_zoom_ms < 1600) MIX((web_now_ms() - s_zoom_ms) / 1500); MIX(p->alert_pending); MIX(s_cm_open); MIX(s_cm_hl); MIX(s_cm_x); MIX(s_cm_y); MIX(s_sb_drag);
     MIX(wp_doc_height(p)); MIX(p->vh); MIX(s_dd_hl); MIX(wv_huella());   /* SOMA_289_VISOR */
     if (busy) MIX(now / 90);                                   /* puntos animados de la linea de estado */
     if (s_url_focus || s_find_open) MIX(now / 500);            /* cursor parpadeante de los campos */
@@ -1335,7 +1348,13 @@ tras_pagina:
     {
         const char *st = s_hover_href[0] ? s_hover_href : p->status; uint32_t col = s_hover_href[0] ? C_DIM : p->status_kind == WPS_ERR ? C_AMB : p->status_kind == WPS_BUSY ? C_CYA : 0x0064748B;
         fb_set_clip(wx, g.stat_y, ww, STAT_H);
-        int n = fit(st, ww - 60, 12, 0); tx(wx + 12, g.stat_y + 4, st, n, 12, col, 0);
+        int n = fit(st, ww - 110, 12, 0); tx(wx + 12, g.stat_y + 4, st, n, 12, col, 0);
+        if (s_zoom != 100) {                                          /* SOMA_532_ZOOM: el zoom, a la derecha (resaltado un momento al cambiarlo) */
+            char zt[16]; int q = 0, v = s_zoom; char d[4]; int nd = 0; do { d[nd++] = (char)('0' + v % 10); v /= 10; } while (v && nd < 3);
+            while (nd) zt[q++] = d[--nd];
+            zt[q++] = ' '; zt[q++] = '%'; zt[q] = 0;
+            tx(wx + ww - 100, g.stat_y + 4, zt, q, 12, web_now_ms() - s_zoom_ms < 1500 ? C_CYA : C_DIM, 1);
+        }
         if (busy) { int k = (int)((web_now_ms() / 90) % 8); for (int i = 0; i < 3; i++) fb_fill_rrect_aa(wx + ww - 40 + i * 9, g.stat_y + STAT_H / 2 - 2, 5, 5, 2, (0xFF000000u | C_CYA) - (((k + i * 2) % 8) > 3 ? 0x90000000u : 0u)); }
         fb_reset_clip();
     }
@@ -1382,6 +1401,22 @@ static void find_key(int k, const char *u, int un)
     if (un > 0 && (uint8_t)u[0] >= 32 && s_find_len + un < (int)sizeof s_find - 1) { memcpy(s_find + s_find_len, u, (uint32_t)un); s_find_len += un; s_find[s_find_len] = 0; }
 }
 
+/* SOMA_532_ZOOM: los pasos de Chrome. dir 0 = volver a 100 %. Solo con el motor aislado (x86_64): ahi el zoom es de ese proceso */
+void browser_zoom(int dir)
+{
+    static const int Z[] = { 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300 };
+    int n = (int)(sizeof Z / sizeof Z[0]), z = 100;
+    if (dir > 0) { z = Z[n - 1]; for (int i = 0; i < n; i++) if (Z[i] > s_zoom) { z = Z[i]; break; } }
+    else if (dir < 0) { z = Z[0]; for (int i = n - 1; i >= 0; i--) if (Z[i] < s_zoom) { z = Z[i]; break; } }
+#if defined(__x86_64__)
+    if (!s_r3) return;
+    s_zoom = z; s_zoom_ms = web_now_ms();
+    int32_t a[1] = { z }; (void)web_r3_send(W3C_ZOOM, a, 1, 0, 0);
+#else
+    (void)z;
+#endif
+}
+int browser_zoom_actual(void) { return s_zoom; }
 void browser_handle_key(char c)
 {
     ensure_init(); if (!s_pg) return;
@@ -1406,6 +1441,9 @@ void browser_handle_key(char c)
         if (ad && (k == 2 || k == 6)) { if (k == 2 ? wp_can_back(s_pg) : wp_can_fwd(s_pg)) q_push(k == 2 ? J_BACK : J_FWD, 0, 0, 0, 0); s_url_focus = 0; s_url_all = 0; return; }
     }
     if (k == 12) { s_url_focus = 1; s_url_all = 1; s_url_cur = s_url_len; return; }
+    if (k == 6) { s_find_open = 1; s_url_focus = 0; return; }             /* SOMA_532_ZOOM: Ctrl+F busca en la pagina (y "/" sigue valiendo) */
+    if (k == 31 || k == 30) { browser_zoom(k == 31 ? 1 : -1); return; }   /* SOMA_532_ZOOM: el teclado da 31 con Ctrl + y 30 con Ctrl - (como en la terminal) */
+    if (k == '0' && keyboard_ctrl_held()) { browser_zoom(0); return; }
     if (k == 20) { q_push(J_NEWTAB, 0, 0, 0, 0); return; }
     if (k == 23) { q_push(J_CLOSE, s_cur, 0, 0, 0); return; }
     if (k == 18) { q_push(J_RELOAD, 0, 0, 0, 0); return; }
@@ -1552,6 +1590,7 @@ void browser_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint3
     }
     int inview = in_r(mx, my, g.vx, g.vy, g.vw - SB_W, g.vh) && !p->alert_pending;
     if (s_sb_drag) { if (held) { sb_to(&g, my); s152_input_ms = web_now_ms(); } else s_sb_drag = 0; }
+    if (wheel && inview && keyboard_ctrl_held()) { browser_zoom(wheel > 0 ? 1 : -1); s_last_render = web_now_ms(); return; }   /* SOMA_532_ZOOM: Ctrl + rueda */
     if (wheel && inview && p->lay && !p->lay_busy && wl_inner_scroll(p->lay, mx - g.vx + p->sx, my - g.vy + p->sy, -wheel * SOMA_WEB_WHEEL_PX)) { s_last_render = web_now_ms(); s152_input_ms = s_last_render; }   /* SOMA_181: cajas con overflow:auto */
     else if (wheel && in_r(mx, my, (int)win_x, g.vy, (int)win_w, g.vh) && !s_sb_drag) { smooth_wheel152(p, -wheel * SOMA_WEB_WHEEL_PX); s_last_render = web_now_ms(); s152_input_ms = s_last_render; }
     if (inview && p->lay && !p->lay_busy) {
@@ -1577,6 +1616,7 @@ void browser_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint3
 
 /* ------------------------------------------------------------ API publica (compatible con la anterior) */
 void browser_init(void) { ensure_init(); }
+void browser_close(void) { if (s_inited && s_pg) q_push(J_SHUT, 0, 0, 0, 0); }   /* SOMA_527_MEMORIA: gui_minimizar.c al cerrar la ventana */
 void browser_load_url(const char *url)
 {
     ensure_init(); if (!s_pg || !url || !*url) return;

@@ -90,6 +90,17 @@ void wd_insert_before(struct wnode *parent, struct wnode *c, struct wnode *ref);
 void wd_remove(struct wnode *c);
 const char *wd_attr(const struct wnode *n, const char *name);
 int web_feat_off(const char *name);   /* SOMA_188: soma.<name>=off */
+/* SOMA_526_CANVAS: enlace entre el canvas 2D (web_js_canvas.c) y la maquetacion (web_layout.c). Va aqui porque web_html.c esta en
+ * todos los programas que usan una de las dos partes, y algunas pruebas solo tienen una. */
+struct wd_canvas_hooks {
+    uint32_t serial;                                                                     /* cambia con cada dibujo */
+    int  (*img)(const struct wnode *n, int *w, int *h, const uint32_t **px);             /* pixeles de un canvas */
+    void (*doc_free)(struct wdoc *d);
+    void (*text)(uint8_t *mask, int mw, int mh, int x, int baseline, const char *s, uint32_t n, int px, int fl);   /* cobertura 0..255 */
+    int  (*text_w)(const char *s, uint32_t n, int px, int fl, int *asc, int *dsc);            /* ancho en 1/64 px */
+    int  (*page_img)(struct wdoc *d, struct wnode *img, const uint32_t **px, int *w, int *h, int *alpha);
+};
+extern struct wd_canvas_hooks wd_canvas;
 void wd_set_attr(struct wdoc *d, struct wnode *n, const char *name, const char *val);
 void wd_del_attr(struct wnode *n, const char *name);
 int  wd_tag_of(const char *name, uint32_t n);

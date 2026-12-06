@@ -1,0 +1,32 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:20px;font:15px/1.4 sans-serif;max-width:900px}
+.periodico{columns:3;column-gap:28px;column-rule:1px solid #bbb;text-align:justify}
+.periodico h2{break-inside:avoid;margin:0 0 6px;font-size:18px}
+.periodico p{margin:0 0 10px}
+.reflist{column-width:18em;font-size:13px}
+.reflist li{margin-bottom:4px}
+.foto{break-inside:avoid;background:#e8eef8;border:1px solid #9ab;padding:8px;margin-bottom:10px}
+</style></head><body>
+<h1>Columnas en SOMA</h1>
+<div class=periodico>
+<h2>Portada</h2>
+<p>El navegador de SOMA ya reparte el texto en columnas como un periódico. Cada línea va a su columna y las columnas quedan equilibradas: todas con un alto parecido, como hace Chrome.</p>
+<div class=foto>Recuadro que no se parte (break-inside: avoid).</div>
+<p>Las referencias de Wikipedia usan column-width para listarse en varias columnas según el ancho de la ventana. Antes salían en una sola columna larguísima.</p>
+<p>Entre columna y columna se dibuja la línea de column-rule, y el hueco es el de column-gap (1em si no se dice nada).</p>
+<p>Los márgenes del principio de una columna se recortan, salvo en la primera, igual que en Chrome.</p>
+</div>
+<h2>Referencias</h2>
+<ol class=reflist>
+<li>Primera referencia, con un título algo largo para que ocupe dos líneas.</li><li>Segunda referencia.</li><li>Tercera referencia con autor y fecha.</li>
+<li>Cuarta.</li><li>Quinta referencia, un poco más larga que las demás.</li><li>Sexta.</li><li>Séptima referencia.</li><li>Octava.</li><li>Novena referencia.</li>
+<li>Décima.</li><li>Undécima referencia.</li><li>Duodécima.</li>
+</ol>
+<script src="_inf.js"></script>
+<script>
+var e=document.querySelector('.periodico'), r=document.querySelector('.reflist');
+var li=document.querySelectorAll('.reflist li'), xs={}; for(var i=0;i<li.length;i++) xs[Math.round(li[i].getBoundingClientRect().left)]=1;
+var det='per_h='+Math.round(e.getBoundingClientRect().height)+' ref_h='+Math.round(r.getBoundingClientRect().height)+' ref_cols='+Object.keys(xs).length+' sup='+CSS.supports('column-width','18em');
+if (window.informa) informa('cols534b', 1, det);
+</script>
+</body></html>

@@ -14,6 +14,12 @@
 # puerto que llama-server, asi que SOMA lo usa igual (API compatible con OpenAI en /v1). Los modelos con vision (un perfil que lo
 # diga, o un .gguf con su mmproj*.gguf en la misma carpeta, que se pasa con --mmproj) aceptan imagenes desde SOMA.
 #   POST /v1/lanzar    {"modelo": alias}   para lo que hubiera en el puerto y arranca llama-server con ese modelo
+#
+# SOMA_536_SEPPIA: Seppia (Qwen4-35B-A3B) es el modelo por defecto: sale el primero de la lista. Un reenvio en SERVER_PORT (8087) ->
+# 127.0.0.1:SEPPIA_PORT deja que SOMA lo use igual que los demas (solo atiende a la red local).
+# SOMA_537_SEPPIA_1M: la configuracion del lanzador del Mac: seppia serve con 1 048 576 tokens de contexto (UD-IQ4_XS, Engram IQ4_NL,
+# KV Seal3, DFlash2 INT8, vision BF16) en el puerto 8006 y en su GPU. Si ya esta en marcha con esa configuracion se reutiliza; con
+# otra, no se toca (se dice); antes de arrancarlo se mira que haya VRAM.
 #   POST /v1/parar     para llama-server (libera la VRAM)
 #
 # SOMA_278_EMBEDDINGS: segundo servidor, independiente del anterior, para la memoria de SOMA (bge-m3, en CPU, puerto 8089). Arrancarlo
@@ -71,6 +77,81 @@ STRATA_DIR = os.path.expanduser(os.getenv("STRATA_PERFILES", "~/strata-custom"))
 # SOMA_356_STRATA_UNO: que perfiles salen en la lista: el de tu script (por defecto), varios separados por comas, o "*" (todos)
 STRATA_PERFIL = os.getenv("STRATA_PERFIL", "iq3s-latin-vision-120k.json")
 STRATA_EXTRA_ARGS = os.getenv("STRATA_EXTRA_ARGS", "")
+# SOMA_536_SEPPIA / SOMA_537_SEPPIA_1M: rutas relativas a la carpeta del usuario del servidor ("~/..."; tools/llm_server.py usa las mismas)
+SEPPIA_BIN = os.getenv("SEPPIA_BIN", "~/seppia/v0.5.0/bin/seppia")
+SEPPIA_ROOT = os.getenv("SEPPIA_ROOT", "~/models/Qwen4-35B-A3B")
+SEPPIA_MODEL = os.getenv("SEPPIA_MODEL", SEPPIA_ROOT + "/UD-IQ4_XS/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf")
+SEPPIA_VISION = os.getenv("SEPPIA_VISION", SEPPIA_ROOT + "/UD-IQ4_XS/mmproj-BF16.gguf")
+SEPPIA_DRAFTER = os.getenv("SEPPIA_DRAFTER", SEPPIA_ROOT + "/DFlash2")
+SEPPIA_QUANT = os.getenv("SEPPIA_QUANT", "kv=seal3,draft=int8,vision=bf16")
+SEPPIA_CTX = int(os.getenv("SEPPIA_CTX", "1048576"))
+SEPPIA_GPU = os.getenv("SEPPIA_GPU", "GPU-66dfdb30-6668-d08c-836e-0e317bd19a1c")
+SEPPIA_VRAM_MIB = int(os.getenv("SEPPIA_VRAM_MIB", "22528"))       # VRAM libre que hace falta para arrancarlo
+SEPPIA_PORT = int(os.getenv("SEPPIA_PORT", "8006"))
+SEPPIA_ALIAS = os.getenv("SEPPIA_ALIAS", "qwen4-35b-a3b")
+SEPPIA_LOG = os.getenv("SEPPIA_LOG", "~/seppia/logs/desktop-1m-seal3.log")
+SEPPIA_EXTRA_ARGS = os.getenv("SEPPIA_EXTRA_ARGS", "")
+RELAY_PID_FILE = os.getenv("SOMA_RELAY_PID_FILE", "/tmp/soma-seppia-relay.pid")
+
+
+def seppia_args(home: str) -> list[str]:
+    """SOMA_537_SEPPIA_1M: la orden de Seppia, con "~" cambiado por home (la carpeta del usuario, o "$HOME" para una orden de shell)"""
+    h = lambda r: home + r[1:] if r.startswith("~") else r
+    a = [h(SEPPIA_BIN), "serve", h(SEPPIA_MODEL), "--drafter", "dflash2", "--drafter-path", h(SEPPIA_DRAFTER), "--quant", SEPPIA_QUANT,
+         "--vision", h(SEPPIA_VISION), "--embed-host", "--ctx", str(SEPPIA_CTX), "--temperature", "1.0", "--top-p", "0.95",
+         "--host", "127.0.0.1", "--port", str(SEPPIA_PORT)]
+    return a + shlex.split(SEPPIA_EXTRA_ARGS)
+
+
+def seppia_firma(home: str) -> list[tuple[str, str]]:
+    """los pares de argumentos que dicen que un Seppia en marcha es esta configuracion (como has_arg del lanzador del Mac)"""
+    h = lambda r: home + r[1:] if r.startswith("~") else r
+    return [("serve", h(SEPPIA_MODEL)), ("--ctx", str(SEPPIA_CTX)), ("--quant", SEPPIA_QUANT), ("--drafter", "dflash2"),
+            ("--drafter-path", h(SEPPIA_DRAFTER)), ("--vision", h(SEPPIA_VISION)), ("--port", str(SEPPIA_PORT))]
+
+# SOMA_536_SEPPIA: reenvio TCP de SERVER_PORT (toda la red) a un puerto de 127.0.0.1, solo para equipos de la red local. Proceso
+# aparte (python3 -c RELAY_CODE PUERTO_LAN PUERTO_LOCAL): lo usan este lanzador y tools/llm_server.py (por SSH, desde ejecutar.py).
+RELAY_CODE = r"""
+import ipaddress, socket, sys, threading
+lp, dp = int(sys.argv[1]), int(sys.argv[2])
+def ok(a):
+    try:
+        ip = ipaddress.ip_address(a.split("%")[0])
+    except ValueError:
+        return False
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    return ip.is_loopback or ip.is_private or ip.is_link_local
+def pump(a, b):
+    try:
+        while True:
+            d = a.recv(65536)
+            if not d:
+                break
+            b.sendall(d)
+    except OSError:
+        pass
+    try:
+        b.shutdown(socket.SHUT_WR)
+    except OSError:
+        pass
+def atiende(c, addr):
+    if not ok(addr[0]):
+        c.close(); return
+    try:
+        d = socket.create_connection(("127.0.0.1", dp), timeout=10)
+    except OSError:
+        c.close(); return
+    d.settimeout(None)
+    t = threading.Thread(target=pump, args=(c, d), daemon=True); t.start()
+    pump(d, c); t.join(600)
+    c.close(); d.close()
+s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(("0.0.0.0", lp)); s.listen(64)
+while True:
+    c, addr = s.accept()
+    threading.Thread(target=atiende, args=(c, addr), daemon=True).start()
+"""
 
 # SOMA_278_EMBEDDINGS
 EMB_PORT = int(os.getenv("SOMA_EMB_PORT", "8089"))
@@ -219,7 +300,187 @@ def list_models() -> list[dict]:
         if m["id"] not in seen:
             seen.add(m["id"])
             out.append(m)
+    sp = seppia_model()                                       # SOMA_536_SEPPIA: el primero (el de por defecto)
+    if sp:
+        out = [sp] + [m for m in out if m["id"] != sp["id"]]
     return out
+
+
+# ---------------------------------------------------------------- SOMA_536_SEPPIA
+
+def _home(r: str) -> str:
+    return os.path.expanduser(r)
+
+
+def seppia_model() -> dict | None:
+    if not (os.access(_home(SEPPIA_BIN), os.X_OK) and os.path.isfile(_home(SEPPIA_MODEL))):
+        return None
+    return {"id": SEPPIA_ALIAS, "archivo": f"Seppia 1M ({os.path.basename(SEPPIA_MODEL)})", "gib": 0, "ruta": _home(SEPPIA_BIN),
+            "motor": "seppia", "vision": True, "defecto": True, "contexto": SEPPIA_CTX}
+
+
+def seppia_up() -> bool:
+    """Seppia contesta en su puerto y sirve el modelo (lo mismo que mira el lanzador del Mac)."""
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{SEPPIA_PORT}/v1/models", timeout=3.0) as r:
+            return SEPPIA_ALIAS.lower() in r.read(65536).decode("utf-8", "replace").lower()
+    except Exception:
+        return False
+
+
+def seppia_pids() -> list[int]:
+    """procesos "seppia" vivos (sin zombis) de este usuario"""
+    out = []
+    try:
+        for d in os.listdir("/proc"):
+            if not d.isdigit():
+                continue
+            try:
+                with open(f"/proc/{d}/stat", "rb") as f:
+                    st = f.read().decode("utf-8", "replace")
+                comm, rest = st[st.index("(") + 1:st.rindex(")")], st[st.rindex(")") + 2:]
+                if comm == "seppia" and not rest.startswith("Z") and os.stat(f"/proc/{d}").st_uid == os.getuid():
+                    out.append(int(d))
+            except (OSError, ValueError):
+                continue
+    except OSError:
+        pass
+    return out
+
+
+def seppia_es_nuestro(pid: int) -> bool:
+    """el Seppia en marcha tiene la configuracion de SOMA (1M, Seal3...)"""
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            a = [x.decode("utf-8", "replace") for x in f.read().split(b"\0")]
+    except OSError:
+        return False
+    pares = {(a[i], a[i + 1]) for i in range(len(a) - 1)}
+    return all(p in pares for p in seppia_firma(str(Path.home())))
+
+
+def vram_libre_mib() -> int:
+    """VRAM libre de la GPU de Seppia (-1 si no se puede saber)"""
+    try:
+        r = subprocess.run(["nvidia-smi", "-i", SEPPIA_GPU, "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+                           capture_output=True, text=True, timeout=15)
+        return int(r.stdout.strip().splitlines()[0]) if r.returncode == 0 else -1
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        return -1
+
+
+def pid_vivo(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def relay_pid() -> int:
+    try:
+        p = int(Path(RELAY_PID_FILE).read_text().strip())
+        return p if pid_vivo(p) else 0
+    except (OSError, ValueError):
+        return 0
+
+
+def relay_start() -> tuple[bool, str]:
+    """reenvio SERVER_PORT -> 127.0.0.1:SEPPIA_PORT (si no estaba ya)"""
+    if relay_pid():
+        return True, ""
+    try:
+        p = subprocess.Popen([sys.executable, "-c", RELAY_CODE, str(SERVER_PORT), str(SEPPIA_PORT)], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError as e:
+        return False, f"no se pudo abrir el reenvio del puerto {SERVER_PORT}: {e}"
+    time.sleep(0.4)
+    if p.poll() is not None:
+        return False, f"el puerto {SERVER_PORT} esta ocupado: no se puede reenviar a Seppia"
+    Path(RELAY_PID_FILE).write_text(f"{p.pid}\n")
+    return True, ""
+
+
+def relay_stop() -> None:
+    p = relay_pid()
+    if p:
+        try:
+            os.kill(p, signal.SIGTERM)
+        except OSError:
+            pass
+    try:
+        os.remove(RELAY_PID_FILE)
+    except OSError:
+        pass
+
+
+def kill_seppia() -> None:
+    """para Seppia (todos los procesos seppia de este usuario, y lo que escuche en SEPPIA_PORT): libera la VRAM para otro modelo.
+    Solo si este servidor tiene Seppia: en otro equipo ese puerto puede ser de otra cosa."""
+    if not seppia_model():
+        return
+    pids = set(seppia_pids())
+    try:
+        r = subprocess.run(["lsof", f"-iTCP:{SEPPIA_PORT}", "-sTCP:LISTEN", "-t"], capture_output=True, text=True, timeout=8)
+        pids |= {int(x) for x in r.stdout.split() if x.isdigit()}
+    except (OSError, subprocess.SubprocessError):
+        pass
+    pids.discard(os.getpid())
+    for sig, wait in ((signal.SIGTERM, 5.0), (signal.SIGKILL, 0.5)):
+        vivo = False
+        for p in pids:
+            try:
+                g = os.getpgid(p)
+                if g != os.getpgid(0):
+                    os.killpg(g, sig)
+                else:
+                    os.kill(p, sig)
+                vivo = True
+            except OSError:
+                pass
+        if not vivo:
+            break
+        time.sleep(wait)
+
+
+def launch_seppia(alias: str, model: dict) -> tuple[bool, str]:
+    global _proc, _alias, _started
+    with _lock:
+        vivos = seppia_pids()
+        if len(vivos) > 1:
+            return False, "hay varias instancias de Seppia en marcha en el servidor: detenlas antes"
+        if vivos and not seppia_es_nuestro(vivos[0]):
+            return False, (f"ya hay un Seppia con otra configuracion (pid {vivos[0]}): detenlo antes de arrancar el de SOMA "
+                           f"(1M, {SEPPIA_QUANT}, puerto {SEPPIA_PORT})")
+        if vivos or seppia_up():                              # el mismo, ya en marcha (p. ej. desde el Mac): se reutiliza
+            kill_port(seppia=False)
+            ok, why = relay_start()
+            if ok:
+                _alias, _started = alias, time.time()
+                info(f"Seppia 1M ya estaba en marcha (pid {vivos[0] if vivos else '?'}): reenvio {SERVER_PORT} -> {SEPPIA_PORT}")
+            return ok, why
+        kill_port()                                           # lo que hubiera en el puerto del LLM (llama-server, Strata...)
+        libre = vram_libre_mib()
+        if 0 <= libre < SEPPIA_VRAM_MIB:
+            return False, f"no hay VRAM suficiente para Seppia: {libre} MiB libres de {SEPPIA_VRAM_MIB} (nvidia-smi)"
+        try:
+            log_path = _home(SEPPIA_LOG)
+            os.makedirs(os.path.dirname(log_path), exist_ok=True)
+            log = open(log_path, "ab")
+            env = dict(os.environ, CUDA_DEVICE_ORDER="PCI_BUS_ID", CUDA_VISIBLE_DEVICES=SEPPIA_GPU)
+            _proc = subprocess.Popen(seppia_args(str(Path.home())), stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                     env=env, start_new_session=True)
+            log.close()
+        except OSError as e:
+            _proc = None
+            return False, f"no se pudo lanzar Seppia ({SEPPIA_BIN}): {e}"
+        Path(PID_FILE).write_text(f"{_proc.pid}\n")
+        _alias, _started = alias, time.time()
+        ok, why = relay_start()
+        if not ok:
+            return False, why
+    info(f"Seppia 1M lanzado (contexto {SEPPIA_CTX}, puerto {SEPPIA_PORT}), pid {_proc.pid}; reenvio {SERVER_PORT} -> {SEPPIA_PORT}")
+    return True, ""
 
 
 # ---------------------------------------------------------------- llama-server
@@ -261,9 +522,13 @@ def log_tail(chars: int = 150) -> str:
         return ""
 
 
-def kill_port() -> None:
-    """Para lo que escuche en el puerto del LLM: el proceso lanzado por nosotros, el del archivo de PID (ejecutar.py) o cualquier otro."""
+def kill_port(seppia: bool = True) -> None:
+    """Para lo que escuche en el puerto del LLM: el proceso lanzado por nosotros, el del archivo de PID (ejecutar.py) o cualquier otro.
+    SOMA_536_SEPPIA: tambien el reenvio a Seppia y, con seppia, el propio Seppia (ocupa la GPU)."""
     global _proc
+    relay_stop()
+    if seppia:
+        kill_seppia()
     pids: set[int] = set()
     if _proc is not None and _proc.poll() is None:
         pids.add(_proc.pid)
@@ -310,6 +575,8 @@ def launch(alias: str) -> tuple[bool, str]:
         return False, f"no hay ningun modelo llamado '{alias}' en {MODELS_DIR}"
     if model.get("motor") == "strata":                        # SOMA_355_STRATA
         return launch_strata(alias, model)
+    if model.get("motor") == "seppia":                        # SOMA_536_SEPPIA
+        return launch_seppia(alias, model)
     if not os.access(LLAMA_SERVER_BIN, os.X_OK):
         return False, f"no encuentro llama-server en {LLAMA_SERVER_BIN} (variable LLAMA_SERVER_BIN)"
     args = [
@@ -407,6 +674,10 @@ def launch_strata(alias: str, model: dict) -> tuple[bool, str]:
 
 def status() -> dict:
     h = health()
+    if h is None and seppia_model() and seppia_up():          # SOMA_536_SEPPIA: Seppia en marcha (desde el Mac) y nada en el puerto
+        with _lock:
+            relay_start()
+        h = health()
     if h == 200:
         return {"estado": "listo", "modelo": loaded_model() or _alias, "detalle": ""}
     with _lock:
@@ -588,7 +859,9 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/v1/embeddings/estado":
             self._send(200, emb_status())
         elif self.path == "/v1/modelos":
-            self._send(200, {"data": [{k: m.get(k) for k in ("id", "archivo", "gib", "motor", "vision")} for m in list_models()]})
+            self._send(200, {"data": [dict({k: m.get(k) for k in ("id", "archivo", "gib", "motor", "vision")}, **({"defecto": True} if m.get("defecto") else {}),
+                                           **({"contexto": m["contexto"]} if m.get("contexto") else {}))
+                                      for m in list_models()]})   # SOMA_536_SEPPIA: el de por defecto lo dice
         else:
             self._send(404, {"error": "no existe"})
 
@@ -655,7 +928,9 @@ def install_service() -> int:
     names = ("SERVER_PORT", "SERVER_PORT_4090", "LLAMA_SERVER_BIN", "MODELS_DIR", "REMOTE_MODEL_PATH", "REMOTE_MODEL_ALIAS", "SOMA_PID_FILE",
              "SOMA_LOG_FILE", "REMOTE_CTX", "REMOTE_THREADS", "REMOTE_PREDICT", "CUDA_DEVICE", "LLAMA_EXTRA_ARGS", "SOMA_LANZADOR_PORT",
              "SOMA_LANZADOR_CLAVE", "LD_LIBRARY_PATH", "SOMA_EMB_PORT", "SOMA_EMB_BIN", "SOMA_EMB_MODEL", "SOMA_EMB_THREADS",
-             "SOMA_EMB_CTX", "SOMA_EMB_EXTRA_ARGS", "SOMA_EMB_PID_FILE", "SOMA_EMB_LOG_FILE", "STRATA_BIN", "STRATA_PERFILES", "STRATA_PERFIL", "STRATA_EXTRA_ARGS")
+             "SOMA_EMB_CTX", "SOMA_EMB_EXTRA_ARGS", "SOMA_EMB_PID_FILE", "SOMA_EMB_LOG_FILE", "STRATA_BIN", "STRATA_PERFILES", "STRATA_PERFIL", "STRATA_EXTRA_ARGS",
+             "SEPPIA_BIN", "SEPPIA_ROOT", "SEPPIA_MODEL", "SEPPIA_VISION", "SEPPIA_DRAFTER", "SEPPIA_QUANT", "SEPPIA_CTX", "SEPPIA_GPU",
+             "SEPPIA_VRAM_MIB", "SEPPIA_PORT", "SEPPIA_ALIAS", "SEPPIA_LOG", "SEPPIA_EXTRA_ARGS", "SOMA_RELAY_PID_FILE")   # SOMA_537_SEPPIA_1M
     env = "".join(f'Environment="{n}={os.environ[n]}"\n' for n in names if n in os.environ)   # conserva la configuracion de ahora
     unit = unit_dir / "soma-lanzador.service"
     unit.write_text(UNIT.format(python=sys.executable, script=Path(__file__).resolve(), env=env))

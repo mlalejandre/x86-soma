@@ -444,7 +444,7 @@ static void daemon_main(void *arg)
             uint64_t w = next_frame > timer_get_uptime_ms() ? next_frame - timer_get_uptime_ms() : 0;
             thread_sleep(w > 10 ? 10 : (uint32_t)(w ? w : 1));
         } else if (rec_on == 2 && a_full) { rec_on = 2; thread_sleep(50); }
-        else thread_sleep(rec_on ? 30 : 25);
+        else thread_sleep(rec_on ? 30 : 50);                     /* SOMA_522_RED_REPOSO: sin grabar, cada 50 ms (antes 25) */
         if (quit_req) break;
     }
 }

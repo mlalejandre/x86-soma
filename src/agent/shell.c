@@ -682,7 +682,7 @@ void show_somafetch(char *out_buf, uint32_t max_out)
     kprint("                               \033[1;33mDisco:  \033[1;37m"); kprint(sysdisk_describe()); kprint("\033[0m\n");   /* SOMA_162 */
     kprint("                               \033[1;33mRed:    \033[1;37m"); kprint(net_describe()); kprint("\033[0m\n");
 #endif
-    kprint("                               \033[1;33mAgente: \033[1;37mnail-35b (ReAct LAN)\033[0m\n\n");
+    kprint("                               \033[1;33mAgente: \033[1;37mSeppia Qwen4-35B-A3B (ReAct LAN)\033[0m\n\n");
 
     soma_str_put(out_buf, max_out, &pos, "SOMA v0.2 Operational");
 }
@@ -949,7 +949,7 @@ static const struct command_entry cmd_table[] = {
     { "lcm",          cmd_lcm,           CMD_F_NORMAL, "Traductor del LCM: lcm <frase> (que orden entenderia, sin ejecutar) | lcm estado | lcm encender | lcm apagar | lcm modelo [fabrica|datos]" },   /* SOMA_253_LCM SOMA_271_LCM */
     { "cerrar",       cmd_cerrar,        CMD_F_NORMAL, "Cierra aplicaciones: cerrar (la ventana de delante) | cerrar todo | cerrar <aplicacion> (navegador, paint, notas, youtube...)" },   /* SOMA_258_LCM */
     { "contiene",     cmd_contiene,      CMD_F_SAFE,   "Que archivos tienen un texto dentro: contiene <texto> [ruta] [-a]" },   /* SOMA_258_LCM */
-    { "llm-limites",  cmd_llm_limites,   CMD_F_NORMAL, "Tamanos del dialogo con el modelo: llm-limites | contexto <tokens> | salida <tokens> | como-antes" },   /* SOMA_260_LLM_TAM */
+    { "llm-limites",  cmd_llm_limites,   CMD_F_NORMAL, "Tamanos del dialogo con el modelo: llm-limites | contexto <tokens> | salida <tokens> | como-antes | auto" },   /* SOMA_260_LLM_TAM; SOMA_537_SEPPIA_1M */
     { "delegate",     delegate_cmd,     CMD_F_SAFE,   "Delega una sub-mision especializada a otro agente" },
     { "myos",         cmd_soma,         CMD_F_ALIAS,  "Alias de soma" },
 
@@ -961,7 +961,7 @@ static const struct command_entry cmd_table[] = {
     { "mem_search",   mem_search_cmd,   CMD_F_SAFE,   "Busca conceptos o palabras clave en el arbol de memoria" },
     { "bm25",         mem_search_cmd,   CMD_F_ALIAS,  "Alias de mem_search (motor BM25)" },
     { "health",       cmd_health,       CMD_F_SAFE,   "Verifica estado del servidor LLM local (/health)" },
-    { "llm",          cmd_llm,          CMD_F_NORMAL, "Consulta libre en lenguaje natural a nail-35b" },
+    { "llm",          cmd_llm,          CMD_F_NORMAL, "Consulta libre en lenguaje natural al modelo de IA" },
     { "llm-diag",     cmd_llm_diag,     CMD_F_SAFE,   "Diagnostico holistico del kernel mediante IA" },
 
     /* Inspección de Código Fuente del Kernel (SRCFS) */

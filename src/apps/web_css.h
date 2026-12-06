@@ -3,7 +3,14 @@
 #include "web_dom.h"
 
 enum { LK_AUTO = 0, LK_VAL = 1, LK_NONE = 2, LK_FR = 3, LK_FIT = 4, LK_MINC = 5 };   /* SOMA_181: LK_FIT (fit-content / max-content) y LK_MINC (min-content) solo en width */
-struct wlen { int32_t px; int32_t pct; uint8_t kind; };      /* pct en 1/100 % ; fr: px = fr*100 */
+struct wlen { int32_t px; int32_t pct; uint8_t kind; uint16_t ex; };   /* pct en 1/100 % ; fr: px = fr*100 ; ex: SOMA_530_CSS (min/max/clamp) */
+/* SOMA_530_CSS: min(), max() y clamp() que mezclan % con px no se pueden resolver al calcular el estilo (falta el ancho del
+ * contenedor): px y pct quedan como aproximacion para quien no lo mire, y ex apunta a la expresion entera, que se evalua con la base
+ * de verdad en la maquetacion (wc_expr_eval). */
+int wc_expr_eval(uint16_t ex, int base);
+/* SOMA_530_CSS: CSS.supports(prop, valor) (b != 0) o CSS.supports("(cond) and ...") (b == 0); 1 = si */
+struct wcss;
+int wc_supports(struct wcss *c, const char *a, uint32_t an, const char *b, uint32_t bn);
 
 enum { D_NONE = 0, D_BLOCK, D_INLINE, D_INLINE_BLOCK, D_LIST_ITEM, D_FLEX, D_INLINE_FLEX, D_TABLE, D_TABLE_ROW,
        D_TABLE_CELL, D_TABLE_GROUP, D_TABLE_CAPTION, D_GRID, D_CONTENTS, D_INLINE_TABLE };
@@ -82,6 +89,11 @@ struct wstyle {
     uint8_t an_inf;               /* animation-iteration-count: infinite */
     const char *tr_prop, *an_name; /* transition-property (lista tal cual; NULL = all) y animation-name */
     uint8_t fs_zero;              /* SOMA_188: font-size: 0 (se guarda 1px para no dividir por cero; el texto no se pinta) */
+    /* SOMA_534_COLUMNAS: column-count (0 = auto), column-width (px, 0 = auto), column-rule (ancho, estilo como border, color; 0 = el
+     * del texto), column-fill:auto y break-inside:avoid (no heredados) */
+    uint8_t col_n, crule_w, crule_s, col_fill, brk_avoid;
+    int16_t col_w;
+    uint32_t crule_c;
 };
 
 extern int g_wl181_off;   /* SOMA_181 */

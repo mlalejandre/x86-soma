@@ -31,7 +31,8 @@ static void sb_json(struct sb *b, const char *s)
 static const char *const NAMES[LLM_NPROV] = { "local", "openai", "claude", "gemini", "soma" };
 static const char *const LABELS[LLM_NPROV] = { "Local / red local", "ChatGPT (OpenAI)", "Claude (Anthropic)", "Gemini (Google)", "En SOMA (motor local)" };
 static const char *const DEF_BASE[LLM_NPROV] = { "http://192.168.1.200:8087", "https://api.openai.com", "https://api.anthropic.com", "https://generativelanguage.googleapis.com", "http://soma" };
-static const char *const DEF_MODEL[LLM_NPROV] = { "nail-35b", "", "claude-sonnet-5-5", "", "lfm2" };
+static const char *const DEF_MODEL[LLM_NPROV] = { "qwen4-35b-a3b",   /* SOMA_536_SEPPIA: Seppia (antes nail-35b) */
+                                                    "", "claude-sonnet-5-5", "", "lfm2" };
 
 const char *llm_prov_name(int p) { return p >= 0 && p < LLM_NPROV ? NAMES[p] : "?"; }
 const char *llm_prov_label(int p) { return p >= 0 && p < LLM_NPROV ? LABELS[p] : "?"; }
@@ -205,6 +206,17 @@ static int prep(const struct llm_conf *c, struct llm_http *h, int need_model)
     return b.over ? LLM_P_TOOBIG : LLM_P_OK;
 }
 uint32_t llm_proto_max_tokens = 8192;                  /* SOMA_260_LLM_TAM */
+/* SOMA_537_SEPPIA_1M: el muestreo que recomienda Seppia (qwen4-35b-a3b): temperature 1.0 y top_p 0.95. Los demas, lo de siempre. */
+static int es_seppia(const char *m)
+{
+    const char *p = "qwen4-35b-a3b";
+    for (; *p; ++p, ++m) { char x = *m; if (x >= 'A' && x <= 'Z') x = (char)(x + 32); if (x != *p) return 0; }
+    return 1;
+}
+static const char *muestreo(const struct llm_conf *c, const char *normal)
+{
+    return es_seppia(c->model[c->prov]) ? ",\"temperature\":1.0,\"top_p\":0.95" : normal;
+}
 static void sb_u(struct sb *b, uint32_t v);
 int llm_proto_chat(const struct llm_conf *c, const char *prompt, int json_mode, char *body, uint32_t max, struct llm_http *h)
 {
@@ -227,7 +239,7 @@ int llm_proto_chat(const struct llm_conf *c, const char *prompt, int json_mode, 
         sb_s(&b, "{\"model\":\""); sb_json(&b, c->model[p]); sb_s(&b, "\",\"messages\":[{\"role\":\"system\",\"content\":\""); sb_json(&b, SYS_PROMPT); if (json_mode && p == LLM_OPENAI) sb_json(&b, SYS_JSON);
         sb_s(&b, "\"},{\"role\":\"user\",\"content\":\""); sb_json(&b, prompt); sb_s(&b, "\"}]");
         if (p == LLM_OPENAI) { if (json_mode) sb_s(&b, ",\"response_format\":{\"type\":\"json_object\"}"); sb_s(&b, ",\"max_completion_tokens\":"); sb_u(&b, llm_proto_max_tokens); sb_c(&b, '}'); }
-        else { if (json_mode) sb_s(&b, LOCAL_JSON_FMT); sb_s(&b, ",\"temperature\":0.2,\"max_tokens\":"); sb_u(&b, llm_proto_max_tokens); sb_c(&b, '}'); }
+        else { if (json_mode) sb_s(&b, LOCAL_JSON_FMT); sb_s(&b, muestreo(c, ",\"temperature\":0.2")); sb_s(&b, ",\"max_tokens\":"); sb_u(&b, llm_proto_max_tokens); sb_c(&b, '}'); }
     }
     h->url[u.n] = 0; body[b.n] = 0;
     if (u.over) return LLM_P_BADURL;
@@ -335,7 +347,7 @@ int llm_proto_chat_hist(const struct llm_conf *c, const char *system, const stru
     else {
         sb_c(&b, ']');
         if (p == LLM_OPENAI) { sb_s(&b, ",\"max_completion_tokens\":"); sb_u(&b, (uint32_t)max_tokens); sb_c(&b, '}'); }
-        else { sb_s(&b, ",\"temperature\":0.3,\"max_tokens\":"); sb_u(&b, (uint32_t)max_tokens); sb_c(&b, '}'); }
+        else { sb_s(&b, muestreo(c, ",\"temperature\":0.3")); sb_s(&b, ",\"max_tokens\":"); sb_u(&b, (uint32_t)max_tokens); sb_c(&b, '}'); }
     }
     h->url[u.n] = 0; if (max) body[b.n < max ? b.n : max - 1] = 0;
     if (u.over) return LLM_P_BADURL;

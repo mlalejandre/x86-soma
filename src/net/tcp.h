@@ -18,6 +18,7 @@ uint32_t tcp_owner(int h);                                         /* tid dueno 
 int tcp_count_owned(uint32_t tid);
 int tcp_listen(uint16_t port);
 int tcp_accept(int listen_h, uint32_t timeout_ms);
+int tcp_accept_listo(int listen_h);                 /* SOMA_522_RED_REPOSO: sin esperar ni sondear */
 int tcp_peer_ip(int h, uint8_t ip[4]);                             /* SOMA_197: direccion del otro extremo; 0 = bien */
 void tcp_cleanup_for_thread(uint32_t tid);
 int  tcp_reap(void);                 /* PARCHE 133: descarta conexiones atascadas; devuelve cuantas */

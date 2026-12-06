@@ -1,0 +1,15 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Vue</title><script src="_inf.js"></script></head><body>
+<div id="app"><h1>{{ titulo }} ({{ items.length }})</h1><ul><li v-for="x in items" :key="x">{{ x }}</li></ul>
+<input v-model="nuevo" id="i"><button id="b" @click="anade">Anadir</button><p v-if="items.length > 2">muchos</p></div>
+<script src="lib/vue.js"></script>
+<script>
+try {
+var app = Vue.createApp({ data: function () { return { titulo: 'Compra', items: ['leche', 'pan'], nuevo: 'huevos' }; },
+  methods: { anade: function () { this.items.push(this.nuevo); } } }).mount('#app');
+setTimeout(function () {
+  informa('render', document.querySelectorAll('li').length === 2 && document.querySelector('h1').textContent.indexOf('Compra (2)') >= 0, document.querySelector('h1').textContent);
+  document.getElementById('b').click();
+  setTimeout(function () { informa('clic', document.querySelectorAll('li').length === 3 && !!document.querySelector('p'), document.querySelector('h1').textContent); }, 300);
+}, 300);
+} catch (e) { informa('excepcion', false, '' + e); }
+</script></body></html>

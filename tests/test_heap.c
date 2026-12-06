@@ -351,6 +351,33 @@ static void test_reentrada(void)
     CHECK_EQ_INT(c.corruptions, 0);
 }
 
+/* SOMA_529_MONTON: el ultimo bloque libre y grande devuelve sus paginas al PMM; el monton vuelve a crecer cuando hace falta */
+static void test_recorte(void)
+{
+    struct kheap_counters c0 = ctr(); int f0 = host_pmm_frames_live(); uint64_t d0 = kheap_devuelto();
+    void *g = kmalloc(5u << 20);
+    CHECK(g != 0);
+    struct kheap_counters c1 = ctr(); int f1 = host_pmm_frames_live();
+    CHECK(c1.mapped_bytes > c0.mapped_bytes && f1 > f0);
+    memset(g, 0x33, 5u << 20);
+    kfree(g);
+    struct kheap_counters c2 = ctr();
+    CHECK(c2.mapped_bytes < c1.mapped_bytes && c2.mapped_bytes <= c0.mapped_bytes + (2u << 20));
+    CHECK(host_pmm_frames_live() < f1);
+    CHECK(kheap_devuelto() > d0);
+    CHECK_EQ_INT(kheap_check(), 0);
+    void *h = kmalloc(5u << 20);                       /* vuelve a crecer */
+    CHECK(h != 0);
+    if (h) memset(h, 0x44, 5u << 20);
+    CHECK_EQ_INT(kheap_check(), 0);
+    void *small = kmalloc(64);                         /* un bloque vivo detras: el libre ya no es el ultimo */
+    kfree(h);
+    CHECK_EQ_INT(kheap_check(), 0);
+    kfree(small);
+    CHECK_EQ_INT(kheap_check(), 0);
+    CHECK_EQ_INT(ctr().corruptions, c0.corruptions);
+}
+
 int main(void)
 {
     test_autotest_interno();
@@ -367,5 +394,6 @@ int main(void)
     test_tope_de_arena();
     test_estres();
     test_estres_listas();
+    test_recorte();
     TEST_MAIN_END("heap");
 }

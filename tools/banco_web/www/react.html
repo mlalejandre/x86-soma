@@ -1,0 +1,22 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>React</title><script src="_inf.js"></script></head><body>
+<div id="root"></div>
+<script src="lib/react.js"></script><script src="lib/react-dom.js"></script>
+<script>
+var h = React.createElement;
+function Lista() {
+  var st = React.useState(['leche', 'pan']), items = st[0], set = st[1];
+  var c = React.useState(0), n = c[0], setN = c[1];
+  React.useEffect(function () { informa('efecto', true, 'items=' + items.length); }, [items]);
+  return h('div', null, h('h1', null, 'Compra (' + n + ')'),
+    h('ul', null, items.map(function (x, i) { return h('li', { key: i }, x); })),
+    h('button', { id: 'b', onClick: function () { set(items.concat(['item ' + items.length])); setN(n + 1); } }, 'Anadir'));
+}
+var root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(h(Lista));
+setTimeout(function () {
+  var ok = document.querySelectorAll('li').length === 2;
+  informa('render', ok, document.getElementById('root').innerHTML.slice(0, 80));
+  document.getElementById('b').click();
+  setTimeout(function () { informa('clic', document.querySelectorAll('li').length === 3, document.querySelector('h1') ? document.querySelector('h1').textContent : 'sin h1'); }, 300);
+}, 300);
+</script></body></html>

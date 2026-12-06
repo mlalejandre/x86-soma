@@ -37,12 +37,15 @@ static volatile int g_stop_req;
 static struct w3_state *g_st;                       /* copia validada del estado (sin la zona de respuestas) */
 static uint8_t *g_reply; static uint32_t g_reply_len; static int g_reply_status; static uint32_t g_reply_seq;
 static uint32_t *g_fb; static uint32_t g_fb_cap; static volatile int g_fw, g_fh, g_fsx, g_fsy; static volatile uint32_t g_fseq;
+/* SOMA_525_CAPAS: la vista exacta (g_ovh filas, detras del fondo en g_fb) y los rectangulos de fijos y pegajosos */
+static int g_ovh, g_nfix, g_symin, g_symax; static int32_t g_fix[W3_NFIX][4];
 static uint32_t g_starts, g_deaths; static int64_t g_last_exit;
 static void (*g_log_cb)(int level, const char *msg);
 static volatile uint64_t g_last_sys; static volatile int g_in_wait;   /* perro guardian: el proceso sano llama al nucleo varias veces por segundo */
 #define W3_HANG_MS 20000
 /* SOMA_203 */
 static uint32_t g_fflags, g_paint_ms, g_paint_sum, g_paint_n;
+static int capas_valen(int sy) { return (g_fflags & W3F_CAPAS) && g_ovh > 0 && sy >= g_symin && sy <= g_symax; }
 static int32_t g_acc_seen, g_scroll_pend;           /* desplazamientos pedidos por el motor: suma vista y parte aun sin recoger */
 static uint8_t *g_save; static uint32_t g_save_len, g_save_cap, g_saves; static uint64_t g_save_ms;   /* cookies + almacenamiento del ultimo proceso */
 static uint32_t g_blob_seq; static uint8_t *g_blob; static uint32_t g_blob_len;                        /* pixeles pedidos con W3C_GET_IMG */
@@ -124,6 +127,16 @@ void web_r3_stop(void)
     if (usermode_proc_alive(g_idx)) { uint32_t tid = usermode_proc_tid(g_idx); if (tid) thread_kill(tid); }
     (void)usermode_wait(g_idx);
     teardown();
+}
+/* SOMA_527_MEMORIA: cerrar la ventana del navegador paraba solo la pagina: el proceso del motor (su monton y su superficie, decenas
+ * de MiB) y la copia del fotograma en el nucleo se quedaban hasta apagar. Ahora se sueltan; al volver a abrirlo se lanza otro. */
+void web_r3_liberar(void)
+{
+    web_r3_stop();
+    if (g_fb) kfree(g_fb);
+    g_fb = 0; g_fb_cap = 0; g_fw = g_fh = 0; g_ovh = 0; g_nfix = 0; g_fflags = 0; g_fseq++;
+    web_r3_image_free();
+    if (g_st) memset(g_st, 0, ST_HDR);              /* sin magic: el navegador no lo toma por una caida y no relanza el proceso */
 }
 int web_r3_start(int vw, int vh)
 {
@@ -248,12 +261,41 @@ void web_r3_stats2(uint32_t *frames, uint32_t *paint_last, uint32_t *paint_avg, 
 uint32_t web_r3_frame_seq(void) { return g_fseq; }
 /* Dibuja el ultimo fotograma en (x, y), recortado a w x h. Si la pagina se ha desplazado desde que se pinto, se dibuja corrido
  * (lo que falta se ve en blanco hasta que llega el siguiente). */
+/* SOMA_523_NAVEGADOR: cuanto tiempo se ve la pagina sin pintar (blanco o fotograma viejo) despues de desplazarla: desde el primer
+ * dibujo en que la vista pedida no esta en el fotograma hasta el primero en que si. 'navegador medidas' lo ensena. */
+static uint64_t g_esp_desde; static uint32_t g_esp_max, g_esp_n, g_esp_lentas; static uint64_t g_esp_total;
+void web_r3_rueda_stats(uint32_t *max, uint32_t *n, uint32_t *lentas, uint32_t *media, int reset)
+{
+    if (max) *max = g_esp_max;
+    if (n) *n = g_esp_n;
+    if (lentas) *lentas = g_esp_lentas;
+    if (media) *media = g_esp_n ? (uint32_t)(g_esp_total / g_esp_n) : 0;
+    if (reset) { g_esp_max = g_esp_n = g_esp_lentas = 0; g_esp_total = 0; }
+}
+static void rueda_mide(int sx, int sy, int h)
+{
+    int cubre = g_fb && g_fw && g_fh && sx == g_fsx && ((g_fflags & W3F_FIXED) && !(g_fflags & W3F_CAPAS) ? sy == g_fsy : (sy >= g_fsy && sy + h <= g_fsy + g_fh));
+    if ((g_fflags & W3F_CAPAS) && !capas_valen(sy)) cubre = 0;
+    uint64_t now = timer_get_uptime_ms();
+    if (!cubre) { if (!g_esp_desde) g_esp_desde = now ? now : 1; return; }
+    if (g_esp_desde) {
+        uint32_t d = (uint32_t)(now - g_esp_desde); g_esp_desde = 0;
+        g_esp_n++; g_esp_total += d; if (d > g_esp_max) g_esp_max = d; if (d >= 250) g_esp_lentas++;
+    }
+}
 void web_r3_blit(int x, int y, int w, int h, int sx, int sy)
 {
+    rueda_mide(sx, sy, h);
     fb_fill_rect((uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h, 0x00FFFFFF);
     if (!g_fb || !g_fw || !g_fh) return;
     int dx = g_fsx - sx, dy = g_fsy - sy;
-    if (g_fflags & W3F_FIXED) dx = dy = 0;          /* SOMA_203: con elementos fijos el fotograma no se corre: se espera al siguiente */
+    if ((g_fflags & W3F_FIXED) && !(g_fflags & W3F_CAPAS)) dx = dy = 0;   /* SOMA_203: con elementos fijos el fotograma no se corre: se espera al siguiente */
+    if ((g_fflags & W3F_CAPAS) && g_ovh > 0 && (sx != g_fsx || !capas_valen(sy))) {   /* SOMA_525_CAPAS: fuera de lo que vale: la vista exacta, quieta */
+        int32_t q0, q1, q2, q3; fb_get_clip(&q0, &q1, &q2, &q3);
+        int a0 = x > q0 ? x : q0, a1 = y > q1 ? y : q1, a2 = x + w < q2 ? x + w : q2, a3 = y + h < q3 ? y + h : q3;
+        if (a2 > a0 && a3 > a1) { fb_set_clip(a0, a1, a2 - a0, a3 - a1); fb_blit(x, y, g_fb + (size_t)g_fw * (size_t)g_fh, g_fw, g_ovh < h ? g_ovh : h, g_fw); fb_set_clip(q0, q1, q2 - q0, q3 - q1); }
+        return;
+    }
     int row0 = dy < 0 ? -dy : 0, rows = g_fh - row0;                 /* SOMA_203: el fotograma puede ser mas alto que la vista: solo las filas que se ven */
     if (dy < 0) dy = 0;
     if (rows > h - dy) rows = h - dy;
@@ -262,6 +304,21 @@ void web_r3_blit(int x, int y, int w, int h, int sx, int sy)
     if (nx1 > nx0 && ny1 > ny0 && rows > 0) {
         fb_set_clip(nx0, ny0, nx1 - nx0, ny1 - ny0);
         fb_blit(x + dx, y + dy, g_fb + (size_t)row0 * (size_t)g_fw, g_fw, rows, g_fw);
+        if ((g_fflags & W3F_CAPAS) && g_ovh > 0) {                  /* SOMA_525_CAPAS: los fijos, en su sitio de la vista, sin correr */
+            const uint32_t *ov = g_fb + (size_t)g_fw * (size_t)g_fh;
+            for (int i = 0; i < g_nfix; i++) {
+                int rx = g_fix[i][0], ry = g_fix[i][1], rw = g_fix[i][2], rh = g_fix[i][3];
+                if (rx < 0) { rw += rx; rx = 0; }
+                if (ry < 0) { rh += ry; ry = 0; }
+                if (rx + rw > g_fw) rw = g_fw - rx;
+                if (ry + rh > g_ovh) rh = g_ovh - ry;
+                if (rw <= 0 || rh <= 0) continue;
+                int32_t k0 = x + rx > nx0 ? x + rx : nx0, k1 = y + ry > ny0 ? y + ry : ny0, k2 = x + rx + rw < nx1 ? x + rx + rw : nx1, k3 = y + ry + rh < ny1 ? y + ry + rh : ny1;
+                if (k2 <= k0 || k3 <= k1) continue;
+                fb_set_clip(k0, k1, k2 - k0, k3 - k1);
+                fb_blit(x, y, ov, g_fw, g_ovh, g_fw);
+            }
+        }
         fb_set_clip(c0, c1, c2 - c0, c3 - c1);
     }
 }
@@ -274,27 +331,57 @@ static int mine(int proc_idx)
     g_last_sys = timer_get_uptime_ms();
     return 1;
 }
+int web_r3_rapido = 1;                                                /* SOMA_523_NAVEGADOR */
+/* entrega al proceso la orden de la cabeza de la cola */
+static int64_t entrega_orden(void)
+{
+    struct qcmd *c = &q[q_h % Q_N];
+    static struct w3_cmd hd; static const char zero = 0;
+    memset(&hd, 0, sizeof hd);
+    hd.magic = W3_MAGIC; hd.seq = c->seq; hd.op = c->op; hd.len = c->len; memcpy(hd.a, c->a, sizeof hd.a);
+    if (c->op == W3C_INIT) { struct tls_trust_info ti; tls_trust_get_info(&ti); hd.u64 = ti.now; }
+    rng_bytes(hd.seed, sizeof hd.seed);
+    int bad = in_write(0, &hd, sizeof hd) || (c->len && in_write(sizeof hd, c->data, c->len)) || in_write(sizeof hd + c->len, &zero, 1);
+    if (c->data) kfree(c->data);
+    c->data = 0; q_h++;
+    if (bad) return -1;                    /* sin memoria para la orden: el proceso la vera como "sin orden" y seguira */
+    return 1;
+}
 int64_t web_r3_sys_wait(int proc_idx, int64_t ms)
 {
     if (!mine(proc_idx)) return -1;
+    if (ms == -2 && !web_r3_rapido) ms = -1;                         /* SOMA_523: 'navegador rapido off' (para comparar) */
+    if (ms == -2) {
+        /* SOMA_523_NAVEGADOR: el motor pregunta en mitad de un trabajo largo (un script, una hoja de estilo enorme, una imagen) si el
+         * usuario ha desplazado la pagina. Solo se le entrega un W3C_SCROLL que este en la cabeza de la cola (varios seguidos: solo
+         * el ultimo, que es la posicion buena); cualquier otra orden espera a que el motor acabe, como siempre. */
+        if (g_stop_req) { g_stop_req = 0; return 2; }
+        /* delante del desplazamiento suele haber movimientos del raton (W3C_MOVE: el puntero paso por la pagina camino de la rueda).
+         * Esos se quedan en la cola, en su orden; los W3C_SCROLL de ese tramo se quitan y se entrega el ultimo. */
+        uint32_t fin = q_h, ult = q_t;
+        while (fin != q_t && (q[fin % Q_N].op == W3C_SCROLL || q[fin % Q_N].op == W3C_MOVE)) { if (q[fin % Q_N].op == W3C_SCROLL) ult = fin; fin++; }
+        if (ult == q_t) return 0;
+        struct qcmd elegido = q[ult % Q_N];
+        uint32_t w = q_h;
+        for (uint32_t r = q_h; r != fin; r++) {
+            struct qcmd *c = &q[r % Q_N];
+            if (c->op == W3C_SCROLL) { if (r != ult && c->data) kfree(c->data); c->data = 0; continue; }
+            if (w != r) q[w % Q_N] = *c;
+            w++;
+        }
+        /* lo que habia detras del tramo, pegado a lo que queda */
+        for (uint32_t r = fin; r != q_t; r++, w++) if (w != r) q[w % Q_N] = q[r % Q_N];
+        q_t = w;
+        /* el elegido va a la cabeza: se entrega ya */
+        q_h--; q[q_h % Q_N] = elegido;
+        return entrega_orden();
+    }
     if (ms < 0) { if (g_stop_req) { g_stop_req = 0; return 2; } return 0; }
     if (ms > 1000) ms = 1000;
     uint64_t t0 = timer_get_uptime_ms();
     for (;;) {
         if (g_stop_req) { g_stop_req = 0; return 2; }
-        if (q_h != q_t) {
-            struct qcmd *c = &q[q_h % Q_N];
-            static struct w3_cmd hd; static const char zero = 0;
-            memset(&hd, 0, sizeof hd);
-            hd.magic = W3_MAGIC; hd.seq = c->seq; hd.op = c->op; hd.len = c->len; memcpy(hd.a, c->a, sizeof hd.a);
-            if (c->op == W3C_INIT) { struct tls_trust_info ti; tls_trust_get_info(&ti); hd.u64 = ti.now; }
-            rng_bytes(hd.seed, sizeof hd.seed);
-            int bad = in_write(0, &hd, sizeof hd) || (c->len && in_write(sizeof hd, c->data, c->len)) || in_write(sizeof hd + c->len, &zero, 1);
-            if (c->data) kfree(c->data);
-            c->data = 0; q_h++;
-            if (bad) return -1;                    /* sin memoria para la orden: el proceso la vera como "sin orden" y seguira */
-            return 1;
-        }
+        if (q_h != q_t) return entrega_orden();
         uint64_t el = timer_get_uptime_ms() - t0;
         if (el >= (uint64_t)ms) { g_last_sys = timer_get_uptime_ms(); return 0; }
         g_in_wait = 1;
@@ -312,7 +399,13 @@ int64_t web_r3_sys_post(int proc_idx, uint64_t what, uint64_t a, uint64_t b)
         if (a == 0 || b == 0 || a > W3_MAX_W) return -1;
         if (a == 0 || b > W3_FRAME_MAX_H || a * b * 4u > W3_SURF_MAX) return -1;
         if ((int)a > (g_vw_ok[0] > g_vw_ok[1] ? g_vw_ok[0] : g_vw_ok[1]) || (int)b > 2 * (g_vh_ok[0] > g_vh_ok[1] ? g_vh_ok[0] : g_vh_ok[1])) return -1;   /* mayor que la vista que pidio el nucleo (SOMA_203: hasta el doble de alto, por el margen de desplazamiento) */
-        uint32_t need = (uint32_t)a * (uint32_t)b;
+        int32_t capas[4]; reg_read(&r_out, offsetof(struct w3_state, frame_ovh), capas, sizeof capas);   /* SOMA_525_CAPAS: ovh, nfix, symin, symax */
+        int ovh = 0;
+        { int32_t fl0; reg_read(&r_out, offsetof(struct w3_state, frame_flags), &fl0, sizeof fl0);
+          int vhmax = g_vh_ok[0] > g_vh_ok[1] ? g_vh_ok[0] : g_vh_ok[1];
+          if (((uint32_t)fl0 & W3F_CAPAS) && capas[0] > 0 && capas[0] <= vhmax && capas[1] > 0 && capas[1] <= W3_NFIX &&
+              (uint64_t)a * ((uint64_t)b + (uint64_t)capas[0]) * 4u <= W3_SURF_MAX) ovh = capas[0]; }
+        uint32_t need = (uint32_t)a * ((uint32_t)b + (uint32_t)ovh);
         if (need > g_fb_cap) {
             uint32_t *nb = (uint32_t *)kmalloc((size_t)need * 4u);
             if (!nb) return -1;
@@ -322,7 +415,10 @@ int64_t web_r3_sys_post(int proc_idx, uint64_t what, uint64_t a, uint64_t b)
         reg_read(&r_surf, 0, g_fb, (uint64_t)need * 4u);
         int32_t meta[6]; reg_read(&r_out, offsetof(struct w3_state, frame_w), meta, sizeof meta);
         clampi(&meta[2], 0, 0x3FFFFFFF); clampi(&meta[3], 0, 0x3FFFFFFF);
-        g_fw = (int)a; g_fh = (int)b; g_fsx = meta[2]; g_fsy = meta[3]; g_fflags = (uint32_t)meta[4] & W3F_FIXED; g_fseq++;
+        g_fw = (int)a; g_fh = (int)b; g_fsx = meta[2]; g_fsy = meta[3]; g_fflags = (uint32_t)meta[4] & (W3F_FIXED | (ovh ? W3F_CAPAS : 0)); g_fseq++;
+        g_ovh = ovh; g_nfix = 0; g_symin = capas[2]; g_symax = capas[3];
+        if (ovh) { reg_read(&r_out, offsetof(struct w3_state, fix), g_fix, sizeof g_fix); g_nfix = capas[1];
+                   for (int i = 0; i < g_nfix; i++) { clampi(&g_fix[i][0], -0x4000, 0x4000); clampi(&g_fix[i][1], -0x4000, 0x4000); clampi(&g_fix[i][2], 0, 0x4000); clampi(&g_fix[i][3], 0, 0x4000); } }
         g_paint_ms = (uint32_t)meta[5] > 60000u ? 60000u : (uint32_t)meta[5]; g_paint_sum += g_paint_ms; g_paint_n++;
         return 0;
     }

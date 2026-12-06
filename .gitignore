@@ -79,3 +79,9 @@ correo.conf
 # SOMA_339_GITHUB: ningun .conf ni .env se sube (cualquiera puede llevar una clave: llm.conf, correo.conf, wifi...)
 *.conf
 .env*
+# SOMA_538_GITHUB: la Wikipedia (el .zim de Kiwix y lo que prepara zim_a_soma.py) no va al repositorio
+*.zim
+*.zimaa
+*.zimab
+*.swk/
+.zim_a_soma_temporal/

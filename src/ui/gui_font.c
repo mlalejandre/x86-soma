@@ -10,6 +10,7 @@
 #include "fonts/vfont.h"
 #include "fonts/vicon.h"
 #include "fonts/vfont_data.h"
+#include "fuentes_lista.h"          /* SOMA_517_FUENTES */
 /* SOMA_VECTOR_FONTS_PATCH */
 
 struct soma_font_entry {
@@ -75,7 +76,19 @@ int font_sysfont_off(void)
 #else
 int font_sysfont_off(void) { return 0; }
 #endif
-static int font_n(void) { return font_sysfont_off() ? FONT_DEJAVU_SANS : FONT_COUNT; }
+static int font_n(void) { return font_sysfont_off() ? FONT_DEJAVU_SANS : FONT_COUNT + FX_NFAM; }   /* SOMA_517_FUENTES: + las familias anadidas */
+/* SOMA_517_FUENTES: nombre y descripcion de las entradas FONT_COUNT + i (la familia i de fuentes_lista.h) */
+static const char *fx_desc(int i)
+{
+    static char d[FX_NFAM][96]; static uint8_t hecho[FX_NFAM];
+    if (i < 0 || i >= FX_NFAM) return "";
+    if (!hecho[i]) {
+        const char *ps[4] = { "Vectorial TrueType: ", fx_nombre(i), ", ", fx_nota(i) }; int k = 0;
+        for (int j = 0; j < 4; j++) for (const char *q = ps[j]; *q && k < 95; q++) d[i][k++] = *q;
+        d[i][k] = 0; hecho[i] = 1;
+    }
+    return d[i];
+}
 
 int font_set(int font_id)
 {
@@ -88,7 +101,7 @@ int font_set_by_name(const char *name)
 {
     if (!name || !*name) return 0;
     for (int i = 0; i < font_n(); ++i) {
-        const char *a = name, *b = SOMA_FONTS[i].name;
+        const char *a = name, *b = font_get_name(i);
         int eq = 1;
         while (*a && *b) {
             char ca = (*a >= 'A' && *a <= 'Z') ? (char)(*a + 32) : *a;
@@ -112,12 +125,14 @@ int font_get_current(void)
 const char *font_get_name(int font_id)
 {
     if (font_id < 0 || font_id >= font_n()) return "";
+    if (font_id >= FONT_COUNT) return fx_clave(font_id - FONT_COUNT);
     return SOMA_FONTS[font_id].name;
 }
 
 const char *font_get_desc(int font_id)
 {
     if (font_id < 0 || font_id >= font_n()) return "";
+    if (font_id >= FONT_COUNT) return fx_desc(font_id - FONT_COUNT);
     return SOMA_FONTS[font_id].desc;
 }
 
@@ -151,7 +166,7 @@ int font_get_sorted_id(int order)
     for (int i = 0; i < n; ++i) {
         int rank = 0;
         for (int j = 0; j < n; ++j) {
-            int cmp = font_name_compare(SOMA_FONTS[j].name, SOMA_FONTS[i].name);
+            int cmp = font_name_compare(font_get_name(j), font_get_name(i));
             if (cmp < 0 || (cmp == 0 && j < i)) ++rank;
         }
         if (rank == order) return i;
@@ -162,7 +177,7 @@ int font_get_sorted_id(int order)
 const uint8_t *font_get_glyph(char c)
 {
     if (c < 32 || c > 126) c = '?';
-    return SOMA_FONTS[current_font_id].glyphs[(uint32_t)(c - 32)];
+    return SOMA_FONTS[current_font_id < FONT_COUNT ? current_font_id : FONT_CLASSIC].glyphs[(uint32_t)(c - 32)];
 }
 
 static void font_draw_char_bitmap(uint32_t x, uint32_t y, char c, uint32_t fg, int scale)
@@ -308,7 +323,8 @@ static void font_draw_string_bitmap(uint32_t x, uint32_t y, const char *str, uin
  * lector (vf, vf_ascii) y ff_use() lo activa; la cache de glifos distingue las caras (vf_face).
  * ====================================================================== */
 extern const uint8_t web_ttf_blob[], web_ttf_blob_end[], web_ttf_sans[], web_ttf_sans_end[], web_ttf_sansb[], web_ttf_sansb_end[];
-static struct { struct vf_font f; uint16_t ascii[256]; int8_t state; } ff_tab[FFACE_COUNT];   /* state: 0 sin intentar, 1 lista, -1 fallo */
+#define FF_TOTAL (FFACE_COUNT + FX_NFAM)                                    /* SOMA_517_FUENTES: + las familias anadidas (cara FFACE_COUNT + i) */
+static struct { struct vf_font f; uint16_t ascii[256]; int8_t state; } ff_tab[FF_TOTAL];   /* state: 0 sin intentar, 1 lista, -1 fallo */
 static int ff_cur = -1;
 static const int8_t FF_EMK[FFACE_COUNT] = { 12, 11, 12, 12, 11, 12 };       /* em por unidad de escala: las proporcionales (mas anchas que la mono en m, w) apenas desbordan la celda de 8 px */
 static const char *const FF_NAME[FFACE_COUNT] = { "DejaVu Sans Mono", "DejaVu Sans", "Liberation Sans", "Liberation Sans Negrita", "SOMA Orbital", "SOMA Tecnica" };
@@ -325,18 +341,23 @@ int font_face_of(int font_id)
     case FONT_LIBERATION_BOLD: return FFACE_LIBERATION_BOLD;
     case FONT_SOMA_ORBITAL:    return FFACE_ORBITAL;
     case FONT_SOMA_TECNICA:    return FFACE_TECNICA;
-    default:                   return -1;
+    default:                   return font_id >= FONT_COUNT && font_id < FONT_COUNT + FX_NFAM ? FFACE_COUNT + (font_id - FONT_COUNT) : -1;
     }
 }
-int font_face_catalog_id(int face) { return (face >= 0 && face < FFACE_COUNT) ? FF_CAT[face] : FONT_VECTOR; }
-const char *font_face_name(int face) { return (face >= 0 && face < FFACE_COUNT) ? FF_NAME[face] : ""; }
-int font_vec_em(int face, int em) { if (face < 0 || face >= FFACE_COUNT) face = 0; return (em * FF_EMK[face] + 6) / 12; }
+int font_face_total(void) { return font_sysfont_off() ? FFACE_COUNT : FF_TOTAL; }
+int font_face_catalog_id(int face) { return (face >= 0 && face < FFACE_COUNT) ? FF_CAT[face] : (face >= FFACE_COUNT && face < FF_TOTAL) ? FONT_COUNT + (face - FFACE_COUNT) : FONT_VECTOR; }
+const char *font_face_name(int face) { return (face >= 0 && face < FFACE_COUNT) ? FF_NAME[face] : (face >= FFACE_COUNT && face < FF_TOTAL) ? fx_nombre(face - FFACE_COUNT) : ""; }
+static int ff_emk(int face) { return face >= 0 && face < FFACE_COUNT ? FF_EMK[face] : 12; }
+int font_vec_em(int face, int em) { if (face < 0 || face >= FF_TOTAL) face = 0; return (em * ff_emk(face) + 6) / 12; }
 
 static int ff_ready(int face)
 {
-    if (face < 0 || face >= FFACE_COUNT) return 0;
+    if (face < 0 || face >= FF_TOTAL) return 0;
     if (ff_tab[face].state == 0) {
         const uint8_t *d; uint32_t n;
+        if (face >= FFACE_COUNT) {                    /* SOMA_517_FUENTES */
+            if (!fx_datos(face - FFACE_COUNT, 0, &d, &n)) { ff_tab[face].state = -1; return 0; }
+        } else
         switch (face) {
         case FFACE_MONO:   d = vfont_ttf_data;  n = vfont_ttf_len; break;
         case FFACE_DEJAVU: d = web_ttf_blob;    n = (uint32_t)(web_ttf_blob_end - web_ttf_blob); break;
@@ -363,7 +384,7 @@ static int ff_use(int face)
         for (int i = 0; i < 256; i++) vf_ascii[i] = ff_tab[face].ascii[i];
         vf_face = (uint32_t)face; ff_cur = face;
     }
-    vf_emk = FF_EMK[face];
+    vf_emk = ff_emk(face);
     return 1;
 }
 static int ff_has(uint32_t cp)
@@ -499,7 +520,7 @@ int font_vec_available(void)
 void font_vec_draw_face(int face, int32_t x, int32_t y, uint32_t cp, uint32_t fg, int em, int cell_w, int baseline)
 {
     if (!font_vec_available()) return;
-    if (face < 0 || face >= FFACE_COUNT) face = FFACE_MONO;
+    if (face < 0 || face >= FF_TOTAL) face = FFACE_MONO;
     int u = ff_pick(face, cp);
     if (u < 0) return;
     ff_use(u);

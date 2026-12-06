@@ -15,6 +15,7 @@
 #define TAM_TEXTO_MAX  (4u << 20)
 
 static struct llm_tam g_tam; static int g_tam_listo;
+static int g_tam_auto;                       /* SOMA_537_SEPPIA_1M: sin /etc/llm_limites.conf (o con "auto"): el contexto lo dice el servidor */
 static uint32_t tam_max(uint32_t a, uint32_t b) { return a > b ? a : b; }
 static uint32_t tam_min(uint32_t a, uint32_t b) { return a < b ? a : b; }
 
@@ -66,6 +67,7 @@ static void tam_lee(void)
         if (th) th->agent_mode = am;
     }
     c[n > 0 ? n : 0] = 0;
+    g_tam_auto = n <= 0 || tam_num(c, "auto=", 0) == 1;      /* SOMA_537_SEPPIA_1M */
     g_tam.contexto = tam_num(c, "contexto=", 0);
     g_tam.salida = tam_num(c, "salida=", 0);
     g_tam.salida_fijada = g_tam.salida != 0;
@@ -81,6 +83,7 @@ static void tam_pon_n(char *o, uint32_t cap, uint32_t *q, uint32_t v) { char b[1
 /* contexto 0 = como antes; salida 0 = sin fijar (8192). 0 = guardado. */
 int llm_tam_fija(uint32_t contexto, uint32_t salida)
 {
+    g_tam_auto = 0;                                          /* SOMA_537_SEPPIA_1M: lo elegido a mano manda */
     struct llm_tam t; t.contexto = contexto; t.salida = salida; t.salida_fijada = salida != 0;
     llm_tam_calcula(&t);
     char b[96]; uint32_t q = 0; b[0] = 0;
@@ -90,6 +93,49 @@ int llm_tam_fija(uint32_t contexto, uint32_t salida)
     return vfs_write("/etc/llm_limites.conf", b, q) < 0 ? -1 : 0;
 }
 
+
+/* SOMA_537_SEPPIA_1M: tamanos automaticos. Mientras el usuario no fije los suyos (llm-limites contexto/salida/como-antes), el
+ * contexto es el que dice el servidor en /v1/models (max_model_len, context_length, n_ctx...) o, si no lo dice, el conocido del
+ * modelo: Seppia (qwen4-35b-a3b), 1 048 576 tokens. La salida, la recomendada del modelo (Seppia: 16384); si no se conoce, la de
+ * siempre. No se guarda: al cambiar de modelo vuelve a decidirse. */
+static int tam_ieq_pre(const char *s, const char *p)
+{
+    for (; *s; ++s) {
+        const char *a = s, *b = p;
+        while (*b) { char x = *a, y = *b; if (x >= 'A' && x <= 'Z') x = (char)(x + 32); if (x != y) break; ++a; ++b; }
+        if (!*b) return 1;
+    }
+    return 0;
+}
+uint32_t llm_tam_contexto_de(const char *modelos_json, const char *modelo)
+{
+    static const char *const K[] = { "\"max_model_len\"", "\"context_length\"", "\"context_window\"", "\"n_ctx\"", "\"contexto\"", "\"n_ctx_train\"", 0 };
+    for (int k = 0; modelos_json && K[k]; ++k) {
+        for (const char *p = modelos_json; *p; ++p) {
+            const char *a = p, *b = K[k]; while (*b && *a == *b) { ++a; ++b; }
+            if (*b) continue;
+            while (*a == ' ' || *a == ':') ++a;
+            uint64_t v = 0; int d = 0; while (*a >= '0' && *a <= '9' && v < 100000000u) { v = v * 10u + (uint32_t)(*a++ - '0'); d = 1; }
+            if (d && v >= LLM_TAM_CONTEXTO_MIN) return (uint32_t)(v > LLM_TAM_CONTEXTO_MAX ? LLM_TAM_CONTEXTO_MAX : v);
+        }
+    }
+    if (modelo && tam_ieq_pre(modelo, "qwen4-35b-a3b")) return 1048576u;   /* Seppia */
+    return 0;
+}
+uint32_t llm_tam_salida_de(const char *modelo) { return modelo && tam_ieq_pre(modelo, "qwen4-35b-a3b") ? 16384u : 0u; }
+int llm_tam_es_auto(void) { (void)llm_tam(); return g_tam_auto; }
+void llm_tam_recarga(void) { g_tam_listo = 0; (void)llm_tam(); }
+void llm_tam_auto(uint32_t contexto, uint32_t salida)
+{
+    (void)llm_tam();
+    if (!g_tam_auto || !contexto || (contexto == g_tam.contexto && (!salida || salida == g_tam.salida))) return;
+    g_tam.contexto = contexto;
+    if (!g_tam.salida_fijada) g_tam.salida = salida ? salida : 8192u;
+    llm_tam_calcula(&g_tam);
+    char m[96]; uint32_t q = 0; m[0] = 0;
+    tam_pon(m, sizeof m, &q, "LLM: contexto del modelo "); tam_pon_n(m, sizeof m, &q, contexto);
+    tam_pon(m, sizeof m, &q, " tokens (automatico; llm-limites para cambiarlo)\n"); kprint(m);
+}
 
 /* SOMA_260_LLM_TAM: si el texto llena el sitio que le dio quien llama, se dice (antes se cortaba en silencio) */
 int llm_recortada;

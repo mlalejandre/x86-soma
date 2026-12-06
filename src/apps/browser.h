@@ -4,6 +4,9 @@
 #include <stdint.h>
 
 void browser_init(void);
+void browser_close(void);   /* SOMA_527_MEMORIA */
+void browser_zoom(int dir);  /* SOMA_532_ZOOM: +1 acercar, -1 alejar, 0 al 100 % */
+int  browser_zoom_actual(void);
 void browser_load_url(const char *url);
 void browser_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int show_cursor);
 int  browser_right_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h);   /* PARCHE 085 */

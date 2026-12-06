@@ -55,6 +55,7 @@ static void her_kill_minimized(int idx)
     her_inst_drop(dead.app, dead.term_slot);                  /* SOMA_211_NOTAS / SOMA_212 */
     if (dead.app == APP_CAMERA) camapp_close();
     if (dead.app == APP_YOUTUBE) youtube_close();             /* SOMA_250_YOUTUBE */
+    if (dead.app == APP_WEB_BROWSER) browser_close();         /* SOMA_527_MEMORIA */
     if (dead.app == APP_SOMA_APP) gui_soma_win_on_close();
     for (int j = idx; j < her_min_count - 1; ++j) her_minimized[j] = her_minimized[j + 1];
     --her_min_count;
@@ -77,6 +78,7 @@ static void her_close_window(int win_idx)
     if (closing_app == APP_SOMA_APP) gui_soma_win_on_close(); /*PL12_NOTIFY_CLOSE*/
     if (closing_app == APP_CAMERA) camapp_close();     /* SOMA_178_T480S: apaga la camara */
     if (closing_app == APP_YOUTUBE) youtube_close();   /* SOMA_250_YOUTUBE: corta el video y la descarga al momento */
+    if (closing_app == APP_WEB_BROWSER) browser_close();   /* SOMA_527_MEMORIA: suelta el motor y la pagina */
 
     for (int i = win_idx; i < her_num_windows - 1; ++i) her_windows[i] = her_windows[i + 1];
     her_num_windows--;

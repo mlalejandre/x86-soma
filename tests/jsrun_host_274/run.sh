@@ -27,6 +27,28 @@ caso "generadores"     0 "1,2,3"             '-c function* g(){yield 1;yield 2;y
 caso "bigint"          0 "18446744073709551616" '-c print(2n**64n)'
 caso "error"           1 "[error] Uncaught TypeError: No se pueden leer propiedades de null (leyendo 'x') (l:1) en <cadena>:1" '-c null.x'
 caso "exit(7)"         7 "1"                 '-c print(1); exit(7); print(2)'
+# SOMA_523_NAVEGADOR: "/" tras la cabecera de if/for/while es una expresion regular (marked); dentro de ${...} hay codigo (Vue)
+caso "regex tras for-of" 0 "uno,otro"       '-c var r=[];for(const e of [1,2])/^1$/.test(e)?r.push("uno"):r.push("otro");print(r.join())'
+caso "regex tras if"   0 "si"                '-c if(1)/a/.test("a")&&print("si")'
+caso "division tras )" 0 "2"                 '-c var a=4,b=2;print((a)/b)'
+caso "regex en plantilla" 0 "a&q;b|}|x2|3"   '-c print(`${"a\"b".replace(/"/g,"&q;")}|${"}"}|${`x${1+1}`}|${/* } */ 3}`)'
+caso "division en plantilla" 0 "2"           '-c var r=4;print(`${r/2}`)'
+# SOMA_524_CADENAS: "s += x" alarga la cadena en su sitio solo si nadie mas la ve (alias, arrays, cierres, for-let, s+=s,
+# reasignacion desde el lado derecho, clave de objeto, valores que no son cadena, pareja suplente partida)
+cat > "$WS/cat524.js" <<'FINJS'
+function f1(){ var s=''; for (var i=0;i<100;i++) s+='ab'; var t=s; s+='X'; return [t.length, s.length, t.slice(-1), s.slice(-1)].join(); }
+function f2(){ var s=''; var a=[]; for (var i=0;i<200;i++){ s+='q'; if(i%50==0) a.push(s);} return a.map(function(x){return x.length}).join(); }
+function f3(){ var s='x'.repeat(100); var g=function(){return s}; var t=g(); s+='YY'; return t.length+','+s.length; }
+function f4(){ var r=[]; for (let s='a'.repeat(70), i=0; i<3; i++){ r.push(function(){return s.length}); s+='b'; } return r.map(function(f){return f()}).join(); }
+function f5(){ var s='z'.repeat(100); s+=s; s+=s; return s.length; }
+function f6(){ var s='w'.repeat(100); function h(){ s='nuevo'; return 'K'; } s = s + h(); return s.length+','+s.slice(-2); }
+function f7(){ var s=''; for(var i=0;i<100;i++) s+=i; var o={}; o[s]=1; s+='!'; return Object.keys(o)[0].length+','+s.length; }
+function f8(){ var s=''; for(var i=0;i<100;i++){ s+='\u00f1'; } return s.length; }
+function f9(){ var s='a'.repeat(80); s += {toString:function(){return 'T'}}; s+=5; s+=null; return s.slice(-6); }
+function f10(){ var s='a'.repeat(80); var e='\ud83d'; s+=e; s+='\ude00'; return s.length; }
+print([f1(),f2(),f3(),f4(),f5(),f6(),f7(),f8(),f9(),f10()].join(' | '));
+FINJS
+caso "+= sin alias"    0 "200,201,b,X | 1,51,101,151 | 100,102 | 71,72,73 | 400 | 101,wK | 190,191 | 100 | T5null | 82" 'cat524.js'
 caso "no existe"       2 "js: no existe /workspace/nada.js" 'nada.js'
 caso "sin args"        2 "uso: js archivo.js | js -c \"codigo\"" ''
 printf 'print(fs.write("/workspace/o.txt","dato"), fs.read("o.txt"), fs.exists("zz"), fs.write("/etc/x","no"), fs.read("/etc/passwd"));\n' > "$WS/a.js"
@@ -75,6 +97,53 @@ var s = ""; for (var i = 0; i < 20000; i++) s += '<li class="item-' + (i % 7) + 
 FINJS
 t0=$(date +%s%N); caso "+= de 20000"  0 "568890" 'html344.js'
 dt=$(( ($(date +%s%N) - t0) / 1000000 )); echo "   (+= de 20000 vueltas: $dt ms)"
+cat > "$WS/html524.js" <<'FINJS'
+(function () { var s = ""; for (var i = 0; i < 50000; i++) s += '<li class="item-' + (i % 7) + '">' + i + "</li>"; print(s.length); })();
+FINJS
+t0=$(date +%s%N); caso "+= local 50000" 0 "1438890" 'html524.js'
+dt=$(( ($(date +%s%N) - t0) / 1000000 )); echo "   (SOMA_524: += de 50000 vueltas en una funcion: $dt ms)"
+# SOMA_533_JS: aritmetica con enteros por el camino rapido: 18 operadores x 23 valores (0, -0, limites de 2^30 y 2^31, fracciones,
+# NaN, infinitos) dan exactamente lo mismo que Node (resumen de todos los resultados), y ++/-- en los bordes
+cat > "$WS/ar533.js" <<'FINJS'
+var V = [0, -0, 1, -1, 2, 3, -7, 1073741823, -1073741823, 1073741824, 2147483647, -2147483648, 4294967295, 0.5, -2.5, 1e20, NaN, Infinity, -Infinity, 5, -6, 12, 100];
+var ops = [function(a,b){return a+b}, function(a,b){return a-b}, function(a,b){return a*b}, function(a,b){return a/b}, function(a,b){return a%b},
+  function(a,b){return a<b}, function(a,b){return a>b}, function(a,b){return a<=b}, function(a,b){return a>=b}, function(a,b){return a==b}, function(a,b){return a===b},
+  function(a,b){return a!=b}, function(a,b){return a&b}, function(a,b){return a|b}, function(a,b){return a^b}, function(a,b){return a<<b}, function(a,b){return a>>b}, function(a,b){return a>>>b}];
+var out = [], h = 0;
+for (var o = 0; o < ops.length; o++) for (var i = 0; i < V.length; i++) for (var j = 0; j < V.length; j++) {
+  var r = ops[o](V[i], V[j]); var s = (r === 0 && 1 / r < 0) ? '-0' : String(r);
+  for (var k = 0; k < s.length; k++) h = (h * 31 + s.charCodeAt(k)) % 1000000007;
+}
+var x = -3; x++; x++; x++; var y = 0; y--; var z = 1073741823; z++; var w = -0; w++;
+print(h + ' ' + [x, 1 / (x - 0) , y, z, w].join());
+FINJS
+caso "aritmetica entera" 0 "505368925 0,Infinity,-1,1073741824,1" 'ar533.js'
+# SOMA_531_ALPINE: AsyncFunction (Object.getPrototypeOf(async function(){}).constructor) crea funciones async de verdad (Alpine.js)
+cat > "$WS/af531.js" <<'FINJS'
+var AF = Object.getPrototypeOf(async function () {}).constructor;
+var f = new AF('a', 'b', 'await null; return a + b');
+var r = [AF === Function, AF.name, f instanceof Function, Object.prototype.toString.call(f), typeof f(1, 2).then, Object.getPrototypeOf(f) === AF.prototype, typeof AsyncFunction];
+f(2, 3).then(function (v) { r.push(v); print(r.join()); });
+FINJS
+caso "AsyncFunction" 0 "false,AsyncFunction,true,[object AsyncFunction],function,true,undefined,5" 'af531.js'
+# SOMA_526_CANVAS: el canvas 2D pinta de verdad (relleno, arco con alfa, trazo, borrado, degradado, giro, putImageData,
+# Path2D con datos SVG, isPointInPath y canvas.width que lo borra). Pixeles leidos con getImageData, como en Chrome.
+cat > "$WS/cv526.js" <<'FINJS'
+var c = document.createElement('canvas'); c.width = 100; c.height = 50; var x = c.getContext('2d'), d, r = [];
+function px(X, Y) { var i = (Y * 100 + X) * 4; return d[i] + '.' + d[i + 1] + '.' + d[i + 2] + '.' + d[i + 3]; }
+function rd() { d = x.getImageData(0, 0, 100, 50).data; }
+x.fillStyle = 'red'; x.fillRect(10, 10, 20, 10); rd(); r.push(px(15, 15), px(5, 5), px(30, 20), x.fillStyle);
+x.beginPath(); x.arc(70, 25, 15, 0, Math.PI * 2); x.fillStyle = 'rgba(0, 0, 255, 0.5)'; x.fill(); rd(); r.push(px(70, 25), px(86, 25), x.fillStyle);
+x.strokeStyle = '#00ff00'; x.lineWidth = 4; x.beginPath(); x.moveTo(0, 45); x.lineTo(100, 45); x.stroke(); rd(); r.push(px(50, 43), px(50, 47));
+x.clearRect(0, 0, 50, 50); rd(); r.push(px(15, 15));
+var g = x.createLinearGradient(0, 0, 100, 0); g.addColorStop(0, 'black'); g.addColorStop(1, 'white'); x.fillStyle = g; x.fillRect(0, 0, 100, 5); rd(); r.push(px(0, 2), px(50, 2));
+x.save(); x.translate(50, 25); x.rotate(Math.PI / 4); x.fillStyle = '#123456'; x.fillRect(-5, -5, 10, 10); x.restore(); rd(); r.push(px(50, 25), px(44, 19), x.fillStyle === g);
+var id = x.createImageData(2, 2); for (var i = 0; i < 16; i++) id.data[i] = 200; x.putImageData(id, 1, 30); rd(); r.push(px(2, 31), px(3, 32));
+var p = new Path2D('M10 10 h 20 v 20 h -20 Z'); x.fillStyle = '#ff00ff'; x.fill(p); rd(); r.push(px(20, 20), x.isPointInPath(p, 20, 20), x.isPointInPath(p, 50, 50));
+c.width = 100; rd(); r.push(px(20, 20), x.fillStyle, c.height);
+print(r.join(' '));
+FINJS
+caso "canvas 2D" 0 "255.0.0.255 0.0.0.0 0.0.0.0 #ff0000 0.0.255.128 0.0.0.0 rgba(0, 0, 255, 0.5) 0.255.0.255 0.0.0.0 0.0.0.0 0.0.0.255 127.127.127.255 18.52.86.255 0.0.0.0 true 200.200.200.200 0.0.0.0 255.0.255.255 true false 0.0.0.0 #000000 50" 'cv526.js'
 # SOMA_345_NAVEGADOR_REAL: lo que faltaba de JavaScript moderno (yarnpkg.com, hecho con esbuild, se rompia con
 # "__getOwnPropDescs no es una funcion") y los simbolos en Reflect.ownKeys / getOwnPropertySymbols / Object.assign / {...o}
 cat > "$WS/es345.js" <<'FINJS'

@@ -1,0 +1,31 @@
+<!doctype html><html><head><meta charset="utf-8"><script src="_inf.js"></script><style>
+body{margin:0} .c{position:relative} .c>div{height:10px;background:#ccc}
+#a1{width:min(100%,300px)} #a2{width:clamp(100px,50%,250px)} #a3{width:max(50%,120px)} #a4{width:clamp(100px,50%,250px)} #a5{width:calc(100% - 20px)}
+#a6{padding-left:max(10px,10%);width:10px}
+#f1{font-size:clamp(12px,2vw,40px)}
+.n{color:rgb(255,0,0); & .k{width:77px} .m{width:66px} &.z{width:55px} > .d{width:44px} @media (min-width:1px){height:33px} &:hover{width:1px} }
+.p1, .p2 { & .q { width: 22px } }
+@supports (display:grid){.s1{width:11px}}
+@supports not (display:grid){.s2{width:12px}}
+@supports (foo:bar){.s5{width:15px}}
+@supports (display:flex) and (position:sticky){.s6{width:16px}}
+@supports (foo:bar) or (color:red){.s7{width:17px}}
+@supports selector(:not(a)){.s8{width:18px}}
+.s1,.s2,.s5,.s6,.s7,.s8{height:5px}
+</style></head><body>
+<div class="c" style="width:600px"><div id="a1"></div><div id="a2"></div><div id="a6"></div></div>
+<div class="c" style="width:200px"><div id="a3"></div><div id="a4"></div><div id="a5"></div></div>
+<div class="c" style="width:120px"><div id="b1" style="width:min(100%,300px)"></div><div id="b2" style="width:clamp(100px,50%,250px)"></div></div>
+<p id="f1">x</p>
+<div class="n" id="n0"><div class="k" id="n1"></div><div class="m" id="n2"></div><div class="d" id="n3"></div></div><div class="n z" id="n4"></div>
+<div class="p1"><div class="q" id="q1"></div></div><div class="p2"><div class="q" id="q2"></div></div>
+<div class="s1" id="s1"></div><div class="s2" id="s2"></div><div class="s5" id="s5"></div><div class="s6" id="s6"></div><div class="s7" id="s7"></div><div class="s8" id="s8"></div>
+<script>
+var o=[]; function w(id){ var e=document.getElementById(id), r=e.getBoundingClientRect(); return id+'='+Math.round(r.width); }
+['a1','a2','a3','a4','a5','a6','b1','b2','n1','n2','n3','n4','q1','q2','s1','s2','s5','s6','s7','s8'].forEach(function(i){o.push(w(i));});
+o.push('nh='+Math.round(document.getElementById('n0').getBoundingClientRect().height));
+o.push('ncol='+getComputedStyle(document.getElementById('n0')).color);
+o.push('f1='+getComputedStyle(document.getElementById('f1')).fontSize);
+o.push('sup='+[CSS.supports('display','grid'),CSS.supports('display','foo'),CSS.supports('(display: flex)'),CSS.supports('not (display: flex)'),CSS.supports('foo','1'),CSS.supports('--x','1'),CSS.supports('selector(:is(a))')].join(','));
+informa('css530', true, o.join(' '));
+</script></body></html>

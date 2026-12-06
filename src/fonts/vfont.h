@@ -9,7 +9,10 @@
 #define VF_FN static __attribute__((unused))
 #define VF_MAX_PTS    1600
 #define VF_MAX_CONT   128
+#ifndef VF_CACHE_N
 #define VF_CACHE_N    512
+#define VF_CACHE_BITS 9
+#endif
 #define VF_MAX_EM     120
 
 struct vf_font {
@@ -245,9 +248,12 @@ VF_FN void vf_contour(int s, int e)
 }
 
 /* ---- cache de glifos (arena estatica, sin kmalloc) ---- */
-struct vf_ce { uint32_t key; int16_t bx, by; uint8_t w, h; uint8_t *cov; };
+struct vf_ce { uint32_t key; int16_t bx, by; uint8_t w, h, fase; uint8_t *cov; };   /* SOMA_520_LETRA: fase = cuartos de pixel */
 static struct vf_ce vf_cache[VF_CACHE_N];
-static uint8_t  vf_arena[196608];
+#ifndef VF_ARENA
+#define VF_ARENA 196608
+#endif
+static uint8_t  vf_arena[VF_ARENA];
 static uint32_t vf_used = 0;
 
 VF_FN void vf_cache_flush(void)
@@ -269,12 +275,13 @@ VF_FN uint8_t *vf_alloc(uint32_t n)
     return p;
 }
 
-VF_FN struct vf_ce *vf_get(uint32_t gid, int px)
+/* SOMA_520_LETRA: fase 0..3 = el glifo desplazado 0, 1/4, 1/2 o 3/4 de pixel a la derecha (colocacion por debajo del pixel) */
+VF_FN struct vf_ce *vf_get_fase(uint32_t gid, int px, int fase)
 {
     uint32_t key = (gid << 8) | (uint32_t)px | (vf_face << 24);
-    struct vf_ce *ce = &vf_cache[(key * 2654435761u) >> 23];
-    if (ce->key == key) return ce;
-    ce->key = key; ce->cov = 0; ce->w = 0; ce->h = 0; ce->bx = 0; ce->by = 0;
+    struct vf_ce *ce = &vf_cache[((key + (uint32_t)fase * 0x9E3779B9u) * 2654435761u) >> (32 - VF_CACHE_BITS)];
+    if (ce->key == key && ce->fase == (uint8_t)fase) return ce;
+    ce->key = key; ce->fase = (uint8_t)fase; ce->cov = 0; ce->w = 0; ce->h = 0; ce->bx = 0; ce->by = 0;
 
     vf_np = 0; vf_nc = 0;
     if (!vf_load(gid, 0) || vf_np == 0 || vf_nc == 0) return ce;
@@ -282,7 +289,7 @@ VF_FN struct vf_ce *vf_get(uint32_t gid, int px)
     int64_t s256 = (int64_t)px * 256;
     int32_t minx = 0x7FFFFFFF, miny = 0x7FFFFFFF, maxx = -0x7FFFFFFF, maxy = -0x7FFFFFFF;
     for (int i = 0; i < vf_np; ++i) {
-        int32_t X = (int32_t)(((int64_t)vf_px[i] * s256) / (int64_t)vf.upem);
+        int32_t X = (int32_t)(((int64_t)vf_px[i] * s256) / (int64_t)vf.upem) + fase * 64;
         int32_t Y = -(int32_t)(((int64_t)vf_py[i] * s256) / (int64_t)vf.upem);
         vf_px[i] = X; vf_py[i] = Y;
         if (X < minx) minx = X;
@@ -309,13 +316,14 @@ VF_FN struct vf_ce *vf_get(uint32_t gid, int px)
 
     uint8_t *cov = vf_alloc((uint32_t)(w * h));
     if (!cov) return ce;
-    ce->key = key;                 /* vf_alloc pudo vaciar la cache */
+    ce->key = key; ce->fase = (uint8_t)fase;   /* vf_alloc pudo vaciar la cache */
     vr_fill(cov, w, h);
     for (int i = 0; i < w * h; ++i) cov[i] = vr_curve[cov[i]];
     ce->cov = cov; ce->w = (uint8_t)w; ce->h = (uint8_t)h;
     ce->bx = (int16_t)x0; ce->by = (int16_t)y0;
     return ce;
 }
+VF_FN struct vf_ce *vf_get(uint32_t gid, int px) { return vf_get_fase(gid, px, 0); }
 
 /* Dibuja un codepoint en una celda de 8*scale px de ancho (rejilla del SO).
  * La linea base cae en y + 8*scale. */

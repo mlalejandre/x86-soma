@@ -1,0 +1,16 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Bootstrap</title><link rel="stylesheet" href="lib/bootstrap.css"><script src="_inf.js"></script></head><body>
+<nav class="navbar navbar-expand-lg bg-body-tertiary"><div class="container-fluid"><a class="navbar-brand" href="#">Marca</a></div></nav>
+<div class="container mt-3"><div class="row"><div class="col-4" id="c1"><div class="card"><div class="card-body"><h5 class="card-title">Uno</h5><p class="card-text">Texto</p><a href="#" class="btn btn-primary" id="bt">Ir</a></div></div></div>
+<div class="col-4" id="c2">dos</div><div class="col-4" id="c3">tres</div></div>
+<button class="btn btn-secondary" data-bs-toggle="collapse" data-bs-target="#co" id="tg">Desplegar</button><div class="collapse" id="co">oculto</div></div>
+<script src="lib/bootstrap.js"></script>
+<script>
+setTimeout(function () {
+  var a = document.getElementById('c1').getBoundingClientRect(), b = document.getElementById('c2').getBoundingClientRect();
+  informa('rejilla', Math.abs(b.left - a.right) < 2 && a.width > 100, 'c1=' + Math.round(a.left) + '+' + Math.round(a.width) + ' c2=' + Math.round(b.left));
+  var bt = getComputedStyle(document.getElementById('bt'));
+  informa('boton', bt.backgroundColor.indexOf('13, 110, 253') >= 0, bt.backgroundColor + ' r=' + bt.borderTopLeftRadius);
+  document.getElementById('tg').click();
+  setTimeout(function () { var co = document.getElementById('co'); informa('collapse', co.classList.contains('show') || co.classList.contains('collapsing'), co.className); }, 600);
+}, 300);
+</script></body></html>

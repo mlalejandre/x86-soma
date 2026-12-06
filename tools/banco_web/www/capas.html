@@ -1,0 +1,13 @@
+<!doctype html><html><head><meta charset="utf-8"><title>capas</title><style>
+body{margin:0;font:16px sans-serif}
+#barra{position:fixed;left:0;right:0;bottom:0;height:40px;background:#203060;color:#fff;padding:8px}
+.sec{height:900px;border-top:4px solid #888;padding:0 20px}
+.sec h2{position:sticky;top:0;background:#ffd040;margin:0;padding:6px}
+.fila{height:60px;border-bottom:1px solid #ccc}
+</style></head><body>
+<div class="sec"><h2>Seccion A</h2><div id="a"></div></div>
+<div class="sec"><h2>Seccion B</h2><div id="b"></div></div>
+<div class="sec"><h2>Seccion C</h2><div id="c"></div></div>
+<div id="barra">Barra fija abajo</div>
+<script>for (const k of ['a','b','c']) { let h=''; for (let i=0;i<14;i++) h+='<div class="fila">'+k.toUpperCase()+' fila '+i+'</div>'; document.getElementById(k).innerHTML=h; }</script>
+</body></html>

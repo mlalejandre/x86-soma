@@ -16,13 +16,28 @@ lo justo para trabajar (ver *Red: el núcleo no habla con Internet*).
 > [CHANGELOG.md](CHANGELOG.md). Para informar de un fallo, abre una *issue* con lo que hiciste, el equipo y, si puedes, la
 > salida de la consola serie (las líneas `[ESCRITORIO]`, `[WATCHDOG]` o el informe de pánico).
 
+<!-- SOMA_538_GITHUB -->
+> **🧭 Nuevo en esta publicación (parches 509 a 537): un navegador de otro nivel, menos memoria y la IA Seppia.** El
+> **navegador** se desplaza con la rueda aunque la página esté trabajando y aunque tenga cabecera fija; dibuja **Canvas 2D** de
+> verdad (Chart.js igual que en Chrome); entiende `CSS.supports`, `@supports`, `min()`/`max()`/`clamp()` con %, el **CSS
+> anidado** y las **columnas** (`columns`, como en periódicos y en las referencias de Wikipedia); Alpine.js, Vue y marked
+> funcionan; tiene **zoom** (Ctrl + / Ctrl − / Ctrl 0) y **buscar en la página** (Ctrl+F), y su JavaScript va un tercio más
+> deprisa. **La memoria vuelve**: cerrar el navegador la devuelve y el montón del núcleo entrega al sistema lo que ya no usa.
+> **Wikipedia** en un formato propio y troceado que se lee sin parar el escritorio: el `.zim` de Kiwix se prepara una vez en el
+> ordenador con `python3 zim_a_soma.py` (SOMA ya no lo convierte por su cuenta) y el exFAT ya no recorre la cadena de clusters
+> en cada lectura. **Fluidez**: las ventanas tapadas no se pintan, muchas ventanas abiertas ya no dan tirones, la red no gasta
+> CPU sin tráfico y las animaciones no frenan el ratón. **Más fuentes** y letra colocada al cuarto de píxel, el **tema claro**
+> en todas las aplicaciones, el Programador cierra solo llaves y paréntesis, y **Seppia (Qwen4-35B-A3B) con 1M de tokens de
+> contexto** es el modelo de IA por defecto, en el menú de `ejecutar.py` y en *Ajustes → IA*; SOMA aprovecha ese contexto solo. Todo, parche a parche, en [CHANGELOG.md](CHANGELOG.md); para
+> trabajar en el proyecto con Claude, [CLAUDE.md](CLAUDE.md).
+
 <!-- SOMA_508_GITHUB -->
-> **🌅 Nuevo en esta publicación (parches 468 a 507): el escritorio Horizonte.** Un solo escritorio, pensado para quien nunca ha
+> **🌅 Publicación anterior (parches 468 a 507): el escritorio Horizonte.** Un solo escritorio, pensado para quien nunca ha
 > usado un ordenador y para quien va rápido con el teclado: una **barra** con una ficha por ventana y **SOMA en un panel lateral**
 > (tecla Windows) que responde ahí mismo; **– □ ×**, deshacer, Alt+Tab, columnas y pilas; los menús y el panel **brotan de la
 > barra** como una continuación de ella (al estilo de Caelestia), igual que Ajustes (desde la red), el Calendario (desde el reloj)
-> y la ayuda. Las ventanas son **fluidas**: se escurren hacia su ficha al apartarlas, se recogen en una gota que cae al estanque al
-> cerrarlas y se mueven como gelatina al arrastrarlas. El menú de **GRUB** deja elegir
+> y la ayuda. Las ventanas son **fluidas**: se escurren hacia su ficha al apartarlas y se recogen en una gota que cae al suelo al
+> cerrarlas. El menú de **GRUB** deja elegir
 > escritorio, terminal o **a prueba de fallos**. Lo que pides a SOMA mientras trabaja va a una **cola** que puedes pausar; SOMA
 > **mira la pantalla** cuando le preguntas por lo que tienes delante y **revisa sus dibujos** con la visión del modelo antes de
 > dártelos. Las ventanas **se deslizan** en lugar de saltar; el dictado (mantener Alt) tiene un **orbe vivo**; el volumen y el
@@ -32,7 +47,7 @@ lo justo para trabajar (ver *Red: el núcleo no habla con Internet*).
 > parche a parche, en [CHANGELOG.md](CHANGELOG.md); para trabajar en el proyecto con Claude, [CLAUDE.md](CLAUDE.md).
 
 <!-- SOMA_467_GITHUB -->
-> **🧮 Publicación anterior (parches 431 a 467).** La **Calculadora resuelve problemas** de matemáticas y física paso a paso,
+> **🧮 Antes (parches 431 a 467).** La **Calculadora resuelve problemas** de matemáticas y física paso a paso,
 > como un profesor: la IA plantea y dirige, pero **todas las cuentas las hace la calculadora exacta**, con las fórmulas en LaTeX,
 > gráficas y figuras, comprobación del resultado, **análisis dimensional** de las unidades y el documento en el Maquetador (PDF).
 > El **Procesador de textos** ya es una oficina completa (formato, párrafo, página, tablas, imágenes, corrector, vínculos, índice,
@@ -41,14 +56,6 @@ lo justo para trabajar (ver *Red: el núcleo no habla con Internet*).
 > que busca con IA cualquier tema. En el hardware: Ethernet Intel I219 de los PC nuevos, WiFi 802.11n/ac, rueda de los ratones
 > USB y apagado en sobremesa. Todo, parche a parche, en [CHANGELOG.md](CHANGELOG.md); para trabajar en el proyecto con Claude,
 > [CLAUDE.md](CLAUDE.md).
-
-<!-- SOMA_430_GITHUB -->
-> **⛏️ Antes (parches 387 a 429): El Minero.** Arranca SOMA desde el pendrive en cualquier PC y rescata los
-> archivos de sus discos internos: Windows (NTFS), Linux (ext2/3/4), FAT y exFAT. Explora y copia comprobando cada archivo,
-> recupera borrados, busca fotos y documentos por su firma, hace imágenes como ddrescue, restaura y clona, y puede escribir con
-> cuidado en otro disco interno con ext4 o NTFS (ver *El Minero*). Además: **pantalla de bloqueo con contraseña y llavero
-> cifrado**, un **asistente de primeros pasos**, agentes con menos alcance (no leen los discos por debajo ni tus claves, y no
-> cambian el equipo si no se lo pides), y un escritorio más fluido. Todo, parche a parche, en [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -235,7 +242,7 @@ Fondo de pantalla: seis dibujados por SOMA o tu propia imagen (clic derecho en e
 Tema claro para el día u oscuro para la noche (panel de SOMA > «Fondo de pantalla y tema»).  <!-- SOMA_502_TEMA -->
 Los menús de la barra y el panel de SOMA brotan de ella como una continuación (al estilo de Caelestia).  <!-- SOMA_503_CAJONES -->
 Con el tema claro las ventanas se ven claras de arriba abajo, y la tarjeta de Apariencia cambia el escritorio al momento.  <!-- SOMA_504_APARIENCIA -->
-Las ventanas se escurren hacia su ficha al apartarlas, caen como una gota al cerrarlas y se mueven como gelatina al arrastrarlas (`escritorio gelatina off` para arrastrarlas rígidas).  <!-- SOMA_505_GENIO -->
+Las ventanas se escurren hacia su ficha al apartarlas y caen como una gota al cerrarlas.  <!-- SOMA_505_GENIO -->
 Noticias encuadra cada foto en su hueco y pone la primera noticia en grande.  <!-- SOMA_506_NOTICIAS -->
 El icono de red abre Ajustes por Redes como un cajón pegado a la barra; el reloj, el Calendario; la «?», la ayuda.  <!-- SOMA_507_CAJONES -->
 
@@ -281,7 +288,9 @@ El icono de red abre Ajustes por Redes como un cajón pegado a la barra; el relo
 
 ## 🖥️ Suite de Aplicaciones Gráficas Nativas
 
-- SOMA Browser: Navegador visual con motor de renderizado HTML/CSS, imágenes locales/remotas BMP/PPM y adaptador para JavaScript reactivo.
+- SOMA Browser: Navegador visual con motor HTML/CSS propio (flex, rejilla, columnas, CSS anidado, `@supports`, `clamp()`), JavaScript
+  (React, Vue, Preact, Alpine, jQuery, Chart.js), Canvas 2D, pestañas, zoom (Ctrl + / − / 0) y buscar en la página (Ctrl+F). La
+  rueda responde aunque la página trabaje, y al cerrarlo devuelve su memoria.  <!-- SOMA_538_GITHUB -->
 - SOMA Paint: Editor bitmap sobre lienzo de 80×60 con lápiz, pincel, figuras geométricas, relleno por inundación (flood fill), paleta y guardado BMP a disco.
 - SOMA File Manager: Explorador de archivos para SOMAFS02 con clasificación por tipo, tamaño, metadatos y apertura directa.
 - SOMA Notepad: Editor de texto gráfico con seguimiento en vivo de los archivos creados por los agentes y lectura en voz alta.
@@ -405,6 +414,11 @@ Si el modelo grande está en otro equipo de tu red (llama.cpp con el lanzador `t
   lanzador y lo deja como servicio.
 - *Ajustes → IA* y `llm-config diagnostico` dicen qué falla de verdad: sin red, servidor apagado o cargando, clave del lanzador
   que falta o no vale. Con `llama-server` apagado, **Ver modelos** enseña los que el lanzador puede arrancar: basta con tocar uno.
+- **Seppia (Qwen4-35B-A3B)** es el modelo por defecto: sale el primero en el menú de `ejecutar.py` y en *Ver modelos*. Se arranca
+  como en el lanzador del Mac (`seppia serve` con **1 048 576 tokens de contexto**, KV Seal3, DFlash2 INT8 y visión BF16, en la
+  RTX 4090), se reutiliza si ya está en marcha con esa configuración y un reenvío deja que SOMA lo use en el puerto de siempre
+  (8087 → 8006, solo para la red local). SOMA adopta solo ese contexto y la salida recomendada, 16 384 tokens (`llm-limites`
+  dice «automáticos»; `llm-limites auto` vuelve a eso), y le pide con temperature 1.0 y top_p 0.95, con imágenes. Tras actualizar, `python3 ejecutar.py --preparar-ia` sube el lanzador nuevo.  <!-- SOMA_536_SEPPIA --> <!-- SOMA_537_SEPPIA_1M -->
 
 ## 📰 Noticias  <!-- SOMA_339_GITHUB -->
 
@@ -428,6 +442,17 @@ en español entera en el disco (mini, sin imágenes o completa). La Biblioteca d
 versiones nuevas; el lector tiene buscador con sugerencias, tablas e imágenes. «Preguntar a la IA» (o «según la wikipedia…»)
 busca el artículo y el modelo responde con él, citándolo. Los datos de fuera (clusters zstd, HTML, imágenes) se procesan en
 servicios aislados de ring 3.
+
+**Prepararla en el ordenador** (SOMA no usa el `.zim` directamente): con el pendrive de SOMA enchufado,
+
+```
+python3 zim_a_soma.py ~/Downloads/wikipedia_es_all_maxi_2026-10.zim
+```
+
+convierte el `.zim` una sola vez al formato de SOMA (una carpeta `NOMBRE.swk` troceada en piezas pequeñas), la comprueba y la deja
+en `/Volumes/USUARIO/Wikipedia`; la aplicación la abre sola. Opciones: `--sin-imagenes`, `--borrar-zim`, `--comprobar CARPETA.swk`
+(`python3 zim_a_soma.py --ayuda`). La Wikipedia entera (unos 34 GiB) tarda del orden de una hora; va más deprisa con el `.zim` en
+el disco del ordenador.  <!-- SOMA_528_WIKI_SWK --> <!-- SOMA_535_WIKI_PC -->
 
 ## 🗺️ Red local  <!-- SOMA_437_RED --> <!-- SOMA_450_RED_SIN_FRENAR -->
 
@@ -793,6 +818,7 @@ La pantalla se abre en el navegador (http://localhost:6080/) y la consola serie 
     ├── Dockerfile          # Toolchain de compilación cruzada reproducible
     ├── Makefile            # Reglas de construcción para x86_64 y AArch64
     ├── ejecutar.py         # Runner maestro con soporte multi-arquitectura
+    ├── zim_a_soma.py       # prepara la Wikipedia (.zim de Kiwix) para SOMA en el ordenador  <!-- SOMA_535_WIKI_PC -->
     ├── grub/               # Configuración de arranque GRUB Multiboot
     ├── src/
     │   ├── arch/           # HAL: arranque, IDT/GIC, MMU, PMM; aarch64: PCIe, RP1, xHCI, GEM, SDHCI, HDMI
@@ -804,7 +830,7 @@ La pantalla se abre en el navegador (http://localhost:6080/) y la consola serie 
     │   ├── ui/             # Escritorio Her-Aura, compositor 2D y consola
     │   ├── apps/           # Browser, Paint, Notepad, File Manager, MemView, Layout, Noticias, Discos, Agentes,
     │   │                   # Contactos, Hoja, Procesador, Calculadora (motor mate_*), SSH, VPN, Mega Drive (md_*)
-    │   │                   # Compresor (arc_*), Partituras (partitura_*, sinte), Wikipedia (wiki, zim), Red local (red),
+    │   │                   # Compresor (arc_*), Partituras (partitura_*, sinte), Wikipedia (wiki, swk, zim), Red local (red),
     │   │                   # problemas paso a paso (problema, magnitudes, mate_tex)  <!-- SOMA_467_GITHUB -->
 │   │                   # El Minero (minero, minero_gui)  <!-- SOMA_430_GITHUB -->
     │   ├── user/           # Programas de ring 3: servicios aislados (netsvc, leesvc, mimesvc...), python, cc, js, ia
@@ -1069,6 +1095,7 @@ llm-limites contexto 250000     la ventana de contexto de tu modelo (con llama.c
 llm-limites salida 16000        cuánto puede escribir de una vez (no pases del máximo del modelo)
 llm-limites                     enseña los tamaños
 llm-limites como-antes          vuelve a los de siempre
+llm-limites auto                el contexto lo dice el servidor (lo de por defecto; Seppia: 1 048 576 tokens)
 ```
 
 Con 250 000 tokens el agente le manda hasta 700 KB de prompt y 29 000 caracteres de cada orden ejecutada. Las respuestas finales

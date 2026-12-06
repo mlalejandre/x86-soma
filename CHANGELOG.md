@@ -6,6 +6,132 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_538_GITHUB -->
+### Listo para GitHub: README, CLAUDE.md, exportadores e índice al día (538)
+- El README cuenta lo nuevo de los parches 509 a 537 (el navegador, la memoria, la Wikipedia con `zim_a_soma.py`, la fluidez y
+  Seppia con 1M de contexto); `CLAUDE.md`, el índice de documentos y los temas de los exportadores, al día. Detalle: `docs/PARCHE_538_GITHUB.md`.
+<!-- SOMA_537_SEPPIA_1M -->
+### Seppia con 1M de contexto (537)
+- Seppia se arranca con la configuración nueva del lanzador del Mac (`seppia serve`, 1 048 576 tokens de contexto, UD-IQ4_XS,
+  KV Seal3, DFlash2 INT8, visión BF16, puerto 8006, en su GPU): se reutiliza si ya está en marcha con ella, no se toca si hay otra
+  y antes se mira la VRAM. SOMA adopta solo el contexto que anuncia el modelo y la salida recomendada, 16 384 tokens
+  (`llm-limites` dice «automáticos»; `llm-limites auto` vuelve a eso), y a Seppia le pide con temperature 1.0 y top_p 0.95.
+  Detalle: `docs/PARCHE_537_SEPPIA_1M.md`.
+<!-- SOMA_536_SEPPIA -->
+### Seppia (Qwen4-35B-A3B), el modelo de IA por defecto (536)
+- `ejecutar.py` (menú de modelos de QEMU) y Ajustes > IA (el lanzador del servidor) ofrecen Seppia el primero y por defecto: lo
+  arrancan con `~/seppia/start-q8.sh` o reutilizan el que ya esté en marcha, y SOMA lo usa en el puerto de siempre (8087) gracias a
+  un reenvío a su puerto 8003. Detalle: `docs/PARCHE_536_SEPPIA.md`.
+<!-- SOMA_535_WIKI_PC -->
+### La Wikipedia se prepara en el ordenador: `zim_a_soma.py` (535)
+- SOMA ya no usa ni convierte archivos `.zim`: se convierten una vez en el ordenador con `python3 zim_a_soma.py ARCHIVO.zim`
+  (deja la carpeta `.swk` en `/Volumes/USUARIO/Wikipedia` y la comprueba).
+- El sistema de archivos ya no recorre desde el principio la cadena de clusters en cada lectura de un archivo grande: se acaban
+  los tirones de 1-2 s al leer artículos. Detalle: `docs/PARCHE_535_WIKI_PC.md`.
+<!-- SOMA_534_COLUMNAS -->
+### Columnas CSS en el navegador (534)
+- `columns`, `column-count`, `column-width`, `column-gap`, `column-rule`, `column-fill` y `break-inside`: el texto se reparte en
+  columnas equilibradas como en Chrome (periódicos, revistas, referencias de Wikipedia). Detalle: `docs/PARCHE_534_COLUMNAS.md`.
+<!-- SOMA_533_JS -->
+### JavaScript más rápido en bucles, cuentas y llamadas (533)
+- Las variables locales se leen sin buscarlas por nombre y las cuentas con enteros no pasan por los decimales de software: un
+  tercio menos de trabajo en bucles y llamadas. Detalle: `docs/PARCHE_533_JS.md`.
+<!-- SOMA_532_ZOOM -->
+### Zoom de página y Ctrl+F en el navegador (532)
+- Ctrl + / Ctrl − / Ctrl 0 y Ctrl + rueda, con los pasos de Chrome; Ctrl+F busca en la página. Detalle: `docs/PARCHE_532_ZOOM.md`.
+<!-- SOMA_531_ALPINE -->
+### Alpine.js funciona (531)
+- Las funciones `async` tienen su `AsyncFunction` y `new AsyncFunction(...)` crea funciones async de verdad (Alpine monta así sus
+  expresiones). Detalle: `docs/PARCHE_531_ALPINE.md`.
+<!-- SOMA_530_CSS -->
+### `CSS.supports`, `@supports`, `min()`/`max()`/`clamp()` con % y CSS anidado (530)
+- `@supports` se evalúa (antes se aplicaba siempre) y `CSS.supports` dice la verdad.
+- `min(100%, 1200px)` y compañía se resuelven con el ancho real del contenedor, y las reglas anidadas (`&`) funcionan.
+  Detalle: `docs/PARCHE_530_CSS.md`.
+<!-- SOMA_529_MONTON -->
+### El montón del núcleo devuelve la memoria que ya no usa (529)
+- Cuando se libera el último bloque del montón y es grande, sus páginas vuelven al sistema. Tras cerrar el navegador:
+  87 MiB, frente a 143 MiB antes del 527. Detalle: `docs/PARCHE_529_MONTON.md`.
+<!-- SOMA_528_WIKI_SWK -->
+### La Wikipedia en un formato propio, troceado y ligero (528)
+- La aplicación ya no lee el `.zim`: lo convierte una vez a una carpeta `.swk`. Puede hacerlo SOMA en segundo plano o el
+  ordenador con `tools/zim_a_soma.c`, que es mucho más rápido.
+- Buscar cuesta una página de 4 KiB y leer un artículo, un bloque de unas decenas de KiB; el escritorio sigue fluido.
+  Detalle: `docs/PARCHE_528_WIKI_SWK.md`.
+<!-- SOMA_527_MEMORIA -->
+### Cerrar el navegador devuelve su memoria (527)
+- Al cerrar la ventana se para el proceso del motor web y se sueltan el fotograma y las pestañas. Tras cerrarlo quedan +41 MiB
+  en vez de +82 MiB. Detalle: `docs/PARCHE_527_MEMORIA.md`.
+<!-- SOMA_526_CANVAS -->
+### Canvas 2D de verdad (526)
+- `<canvas>` dibuja: trazados, relleno y trazo con antialias, degradados, recorte, texto, imágenes, `getImageData`, `Path2D`,
+  `OffscreenCanvas`. Chart.js pinta sus gráficas igual que Chrome.
+- `<img>` o `<canvas>` con `display: block` junto a texto ya no quedan a 0 × 0. El alfa de los colores CSS se redondea como en Chrome.
+  Detalle: `docs/PARCHE_526_CANVAS.md`.
+<!-- SOMA_525_CAPAS -->
+### La rueda corre la página aunque tenga cabecera fija o pegajosa (525)
+- La página se pinta en dos capas: el fondo se corre al momento y lo fijo se copia encima, quieto. Ya no hay que esperar un
+  repintado por cada paso de rueda. Detalle: `docs/PARCHE_525_CAPAS.md`.
+<!-- SOMA_524_CADENAS -->
+### `s += x` deja de ser cuadrático (524)
+- Concatenar en un bucle alarga la cadena en su sitio si solo la tiene esa variable: 50 000 vueltas de 5,5 s a 13 ms.
+  Detalle: `docs/PARCHE_524_CADENAS.md`.
+
+<!-- SOMA_523_NAVEGADOR -->
+### Navegador: la rueda responde aunque la página trabaje; Vue y marked (523)
+- El motor atiende el desplazamiento en mitad de scripts, hojas de estilo e imágenes (1,7 s → 0,3 s en una portada pesada);
+  arreglados dos fallos del analizador de JavaScript (Vue 3 y marked ya cargan). Análisis frente a Chrome y plan:
+  `docs/NAVEGADOR_ANALISIS_523.md`; detalle: `docs/PARCHE_523_NAVEGADOR.md`; banco de pruebas: `tools/banco_web/`.
+
+<!-- SOMA_522_RED_REPOSO -->
+### La red deja de gastar CPU sin tráfico (522)
+- httpd ya no da vueltas 1 ms cada 21 ms (un 5 % de la CPU); netd y scrcapd se despiertan menos en reposo. Toca `httpd.c` y
+  `thread.c` (netd) con permiso. Detalle: `docs/PARCHE_522_RED_REPOSO.md`.
+
+<!-- SOMA_521_HEAP -->
+### `heap` ya no se queda memoria (521)
+- `heap` solo informa (la autoprueba, que reserva memoria hasta reiniciar, con `heap prueba`); el terminal dice «SOMA 0.3
+  pre-beta» y la arquitectura real. Detalle: `docs/PARCHE_521_HEAP.md`.
+
+<!-- SOMA_520_LETRA -->
+### Letras bien espaciadas (520)
+- Cada letra se coloca al cuarto de píxel (antes, al píxel entero): se acabaron los huecos desiguales entre letras («car dillo»).
+  Detalle: `docs/PARCHE_520_LETRA.md`.
+
+<!-- SOMA_519_TAPADAS -->
+### Las ventanas tapadas no se pintan (519)
+- Lo que tapan las ventanas de encima ya no se pinta: con 13 ventanas, fotogramas de 55 a 46 ms y sin vueltas de 100 ms.
+  `escritorio tapadas off|on` para comparar. Detalle: `docs/PARCHE_519_TAPADAS.md`.
+
+<!-- SOMA_518_SOMBRAS -->
+### Con muchas ventanas abiertas el escritorio ya no va a tirones (518)
+- Las sombras de las ventanas se recalculaban enteras en cada fotograma con más de 5 ventanas (la mitad del tiempo del fotograma):
+  ahora su máscara no depende del tamaño y se comparte. Con 10 ventanas, fotogramas de 105 a 58 ms. `escritorio latencia` dice
+  quién pide las recomposiciones. Detalle: `docs/PARCHE_518_SOMBRAS.md`.
+
+<!-- SOMA_517_FUENTES -->
+### Más fuentes en el escritorio, la interfaz, los documentos y el editor; letra más suave (517)
+- 13 familias libres nuevas más Liberation Serif, con negrita de verdad, elegibles en los cuatro sitios y en el menú de fuentes del
+  procesador de textos (y en DOCX/ODT/HTML con su nombre); el rasterizador muestrea el doble y suaviza mejor los bordes.
+  Detalle: `docs/PARCHE_517_FUENTES.md`; licencias: `docs/FUENTES_517_LICENCIAS.md`.
+
+<!-- SOMA_516_PROGRAMADOR -->
+### El Programador arregla solo las llaves, paréntesis y comillas (516)
+- Si el código del modelo no compila por la estructura (una `}` olvidada o de más, la `{` de un `while`, un `(` o una comilla sin
+  cerrar), se repara mirando la sangría sin gastar otra llamada al modelo; si hace falta preguntarle, se le dice en qué línea está
+  el bloque sin cerrar. Detalle: `docs/PARCHE_516_PROGRAMADOR.md`.
+
+<!-- SOMA_515_FLUIDEZ -->
+### La Wikipedia (y cualquier lectura larga del pendrive) sin bloquear el sistema (515)
+- Las lecturas largas del pendrive se hacen a trozos y ceden la CPU (el USB esperaba girando y el núcleo es cooperativo: todo se
+  congelaba); las imágenes de la Wikipedia reservan su hueco y no rehacen el artículo; `escritorio latencia` mide los parones.
+  Detalle: `docs/PARCHE_515_FLUIDEZ.md`.
+
+<!-- SOMA_514_SIN_GELATINA -->
+### Sin la gelatina al arrastrar (514)
+- Las ventanas vuelven a moverse rígidas al arrastrarlas; se quita la orden `escritorio gelatina`.
+  Detalle: `docs/PARCHE_514_SIN_GELATINA.md`.
+
 <!-- SOMA_513_WIKI -->
 ### Wikipedia rehecha (513)
 - Abrir, buscar y cargar sin congelar el equipo; la lista por título se lee del archivo a demanda; búsqueda también por ruta

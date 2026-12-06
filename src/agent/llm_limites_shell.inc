@@ -3,6 +3,7 @@
  *   llm-limites contexto <tokens>  ventana de contexto del modelo (p. ej. 250000); 0 = como antes
  *   llm-limites salida <tokens>    cuanto puede escribir el modelo de una vez (max_tokens); 0 = 8192, como antes
  *   llm-limites como-antes         vuelve a los tamanos de siempre
+ *   llm-limites auto               SOMA_537_SEPPIA_1M: el contexto lo dice el servidor (lo de por defecto sin archivo)
  * Ojo: 'salida' no puede pasar del maximo del modelo (algunos proveedores rechazan la peticion si se pasa). */
 static void lim_kb(char *o, uint32_t cap, uint32_t *p, const char *nombre, uint32_t bytes)
 {
@@ -32,8 +33,13 @@ static int cmd_llm_limites(const char *args, char *out_buf, uint32_t max_out)
     else if (lim_es(args, "contexto") && lim_num(args + 8, &v)) { ctx = v; cambia = 1; }
     else if (lim_es(args, "salida") && lim_num(args + 6, &v)) { sal = v; cambia = 1; }
     else if (lim_es(args, "como-antes") || lim_es(args, "como antes")) { ctx = 0; sal = 0; cambia = 1; }
+    else if (lim_es(args, "auto")) {                                     /* SOMA_537_SEPPIA_1M: el contexto lo dice el servidor */
+        if (vfs_write("/etc/llm_limites.conf", "auto=1\n", 7) < 0) soma_str_put(out_buf, max_out, &p, "No se pudo guardar /etc/llm_limites.conf.\n");
+        llm_tam_recarga(); t = llm_tam();
+        soma_str_put(out_buf, max_out, &p, "Automatico: el contexto lo dice el servidor (Seppia: 1048576 tokens) en la proxima consulta.\n");
+    }
     else {
-        soma_str_put(out_buf, max_out, &p, "Uso: llm-limites | llm-limites contexto <tokens> | llm-limites salida <tokens> | llm-limites como-antes\n"
+        soma_str_put(out_buf, max_out, &p, "Uso: llm-limites | llm-limites contexto <tokens> | llm-limites salida <tokens> | llm-limites como-antes | llm-limites auto\n"
                                              "  (p. ej. llm-limites contexto 250000; 0 = como antes)");
         kprint(out_buf); kprint("\n"); return 1;
     }
@@ -43,6 +49,7 @@ static int cmd_llm_limites(const char *args, char *out_buf, uint32_t max_out)
         t = llm_tam();
     }
     soma_str_put(out_buf, max_out, &p, "Tamanos con los que SOMA habla con el modelo");
+    if (llm_tam_es_auto()) soma_str_put(out_buf, max_out, &p, " (automaticos: los del modelo que sirve el servidor)");   /* SOMA_537_SEPPIA_1M */
     soma_str_put(out_buf, max_out, &p, t->contexto ? ":\n" : " (los de siempre; para aprovechar un contexto grande: llm-limites contexto <tokens>):\n");
     soma_str_put(out_buf, max_out, &p, "  contexto del modelo: ");
     if (t->contexto) { soma_str_put_dec(out_buf, max_out, &p, t->contexto); soma_str_put(out_buf, max_out, &p, " tokens\n"); }

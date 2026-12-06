@@ -94,7 +94,7 @@ static int cmd_llm_config(const char *args, char *out_buf, uint32_t max_out)
         }
         if (!*v) { kprint("uso: llm-config lanzar <numero de `llm-config lanzador modelos` o nombre>\n"); return 1; }
         kprint("llm-config: arrancando el servidor con "); kprint(v); kprint(" (cargar el modelo puede tardar un par de minutos) ...\n");
-        if (llm_launcher_start(v, 240000, 0)) { llmcfg_nmodels = 0; kprint("llm-config: servidor LISTO con "); kprint(v); kprint(". Queda elegido como modelo local.\n"); }
+        if (llm_launcher_start(v, 600000, 0)) { llmcfg_nmodels = 0; kprint("llm-config: servidor LISTO con "); kprint(v); kprint(". Queda elegido como modelo local.\n"); }
         else { kprint("llm-config: no arranco. "); kprint(llm_last_error); kprint("\n"); }
         return 1;
     }

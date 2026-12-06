@@ -11,6 +11,7 @@
 #include "fs.h"
 #include "web_font.h"
 #include "gui_font.h"
+#include "fuentes_lista.h"   /* SOMA_517_FUENTES */
 #include "netif.h"          /* SOMA_175C: pagina Redes */
 #include "net.h"
 #include "idt.h"           /* timer_get_uptime_ms */
@@ -100,10 +101,11 @@ static void s_num2(char *d, int max, int v) { if (v < 10) s_cat(d, "0", max); s_
 static int g_wf = -1;
 static int has_wf(void) { if (g_wf < 0) g_wf = wf_init() ? 1 : 0; return g_wf; }
 static int tw(const char *s, int px, int bold) { int n = s_len(s); return has_wf() ? wf_width(s, (uint32_t)n, px, bold ? WF_BOLD : 0) : n * 8; }
+static int g_tx_fl;                                           /* SOMA_517_FUENTES: letra extra de tx (la de la familia que se ensena) */
 static void tx(int32_t x, int32_t top, int32_t h, const char *s, int px, uint32_t col, int bold)
 {
     int n = s_len(s); if (!n) return;
-    if (has_wf()) { int p = wf_ui_px(px); wf_draw(x, top + (h + (p * 72) / 100) / 2, s, (uint32_t)n, px, col, bold ? WF_BOLD : 0, 255); return; }
+    if (has_wf()) { int p = wf_ui_px(px); wf_draw(x, top + (h + (p * 72) / 100) / 2, s, (uint32_t)n, px, col, (bold ? WF_BOLD : 0) | g_tx_fl, 255); return; }
     font_draw_string((uint32_t)x, (uint32_t)(top + (h - 10) / 2), s, col, 1);
 }
 
@@ -166,7 +168,7 @@ void settings_load(void)
     int off = font_sysfont_off();                                           /* soma.sysfont=off: solo las fuentes de siempre */
     if (off && fam != WF_FAM_MONO) fam = WF_FAM_SANS;
     wf_ui_set_family(fam, val_of(b, "escala", 100));
-    g_editor_face = val_of(b, "editor", 0); if (g_editor_face < 0 || g_editor_face >= FFACE_COUNT || g_editor_face == FFACE_LIBERATION_BOLD || (off && g_editor_face)) g_editor_face = FFACE_MONO;
+    g_editor_face = val_of(b, "editor", 0); if (g_editor_face < 0 || g_editor_face >= font_face_total() || g_editor_face == FFACE_LIBERATION_BOLD || (off && g_editor_face)) g_editor_face = FFACE_MONO;   /* SOMA_517_FUENTES: + las anadidas */
     if (!off && str_of(b, "escritorio", g_desk, sizeof g_desk) && !font_set_by_name(g_desk)) g_desk[0] = 0;
     g_speed = mouse_set_speed(val_of(b, "raton", 100));                  /* SOMA_225_AJUSTES */
     g_res = val_of(b, "resolucion", 0); if (g_res < 0 || g_res > RES_FHD) g_res = 0;   /* SOMA_432_PANTALLA: + 4 = 1920x1080 */
@@ -237,6 +239,7 @@ struct ddbox { int id, x, y, w, n, sel; dd_label_fn lab; };
 #define DD_ROW 28
 #define DD_ROWS 9
 enum { DD_NONE = -1, DD_DESK = 1, DD_UIFAM, DD_EDITOR, DD_VOICE, DD_MIC };
+static int dd_item_fl(int id, int i);                             /* SOMA_517_FUENTES (pagina Fuentes) */
 static struct ddbox g_dd[DD_MAX]; static int g_ndd;
 static int g_dd_open = DD_NONE, g_dd_first;
 static int g_ddl_x, g_ddl_y, g_ddl_w, g_ddl_h, g_ddl_rows;           /* lista abierta (la ultima vez que se dibujo) */
@@ -278,7 +281,9 @@ static void dd_draw_open(int wx, int wy, int ww, int wh)
         if (i == b->sel) fb_fill_rounded_rect(b->x + 4, ry, b->w - 8, DD_ROW - 2, 7, KC_SELBG);
         char t[96]; const char *l = b->lab(i, t, sizeof t);
         (fb_set_clip)(b->x + 8, ry, b->w - (b->n > rows ? 26 : 16), DD_ROW);
+        g_tx_fl = dd_item_fl(b->id, i);                                           /* SOMA_517_FUENTES: cada familia, con su letra */
         tx(b->x + 14, ry, DD_ROW - 2, l, 13, i == b->sel ? 0x00FFFFFF : KC_TXT, i == b->sel);
+        g_tx_fl = 0;
         (fb_set_clip)(wx, wy, ww, wh);
         if (i == b->sel) { int cx = b->x + b->w - 24, cy = ry + DD_ROW / 2 - 1; fb_line_aa((cx - 4) * 16, cy * 16, (cx - 1) * 16, (cy + 3) * 16, 22, 0xFF38BDF8u); fb_line_aa((cx - 1) * 16, (cy + 3) * 16, (cx + 5) * 16, (cy - 4) * 16, 22, 0xFF38BDF8u); }
     }
@@ -399,7 +404,7 @@ static void ia_worker(void *arg)                       /* la red va en su hilo: 
         thread_exit();
     }
     if (g_ia_job == 4) {                               /* SOMA_196: arrancar, esperar a que cargue y probar */
-        if (!llm_launcher_start(g_ia_pick, 240000, ia_progress)) {
+        if (!llm_launcher_start(g_ia_pick, 600000, ia_progress)) {   /* SOMA_537_SEPPIA_1M: 1M de contexto tarda en cargar (antes 240 s) */
             g_ia_msg[0] = 0; s_cat(g_ia_msg, "No arranco. ", sizeof g_ia_msg); s_cat(g_ia_msg, llm_last_error, sizeof g_ia_msg); g_ia_msg_ok = 0;
             g_ia_busy = 0; g_ia_ver++;
             thread_exit();
@@ -732,6 +737,8 @@ static void render_ia(const struct sl *L)
         if (sel) fb_fill_rounded_rect(L->cx + 12, ry, L->cw - 24, 22, 6, KC_SELBG);
         fb_set_clip(L->cx + 20, ry, L->cw - 40, 22);
         tx(L->cx + 20, ry, 22, one, 12, sel ? 0x00FFFFFF : KC_TXT, sel);
+        if (g_ia_listmode && s_eq(one, "qwen4-35b-a3b"))   /* SOMA_536_SEPPIA: el modelo por defecto */
+            tx(L->cx + 28 + tw(one, 12, sel), ry, 22, "Seppia \302\267 por defecto", 12, sel ? 0x00DDE6F5 : KC_DIM, 0);
         fb_reset_clip();
     }
 }
@@ -820,9 +827,23 @@ static void render_sidebar(const struct sl *L)
 
 /* ================================================================ SOMA_184: pagina Fuentes */
 static const int UIFAM[5] = { WF_FAM_SANS, WF_FAM_LIBERATION, WF_FAM_MONO, WF_FAM_ORBITAL, WF_FAM_TECNICA };   /* orden en pantalla -> familia de la interfaz (SOMA_225: + propias) */
-static int fam_sel(int fam) { for (int i = 0; i < 5; i++) if (UIFAM[i] == fam) return i; return 0; }
+/* SOMA_517_FUENTES: detras de las 5 de siempre, las familias anadidas (fuentes_lista.h) en las dos listas */
+static int fam_n(void) { return font_sysfont_off() ? 5 : 5 + FX_NFAM; }
+static int fam_de(int i) { return i < 5 ? UIFAM[i] : WF_FAM_X0 + (i - 5); }
+static int fam_sel(int fam) { for (int i = 0; i < fam_n(); i++) if (fam_de(i) == fam) return i; return 0; }
 static const int EDF[5] = { FFACE_MONO, FFACE_DEJAVU, FFACE_LIBERATION, FFACE_ORBITAL, FFACE_TECNICA };   /* editor */
-static int ed_sel(int f) { for (int i = 0; i < 5; i++) if (EDF[i] == f) return i; return 0; }
+static int ed_n(void) { return font_sysfont_off() ? 5 : 5 + FX_NFAM; }
+static int ed_de(int i) { return i < 5 ? EDF[i] : FFACE_COUNT + (i - 5); }
+static int ed_sel(int f) { for (int i = 0; i < ed_n(); i++) if (ed_de(i) == f) return i; return 0; }
+/* letra con la que se ensena cada opcion de las listas (la propia familia) */
+static int dd_item_fl(int id, int i)
+{
+    int k = id == DD_UIFAM ? fam_de(i) - WF_FAM_X0 : id == DD_EDITOR ? ed_de(i) - FFACE_COUNT : id == DD_DESK ? font_get_sorted_id(i) - FONT_COUNT : -1;
+    if (k >= 0 && k < FX_NFAM) return WF_XFAM(k);
+    if (id == DD_UIFAM) { int f = fam_de(i); return f == WF_FAM_LIBERATION ? WF_LIB : f == WF_FAM_ORBITAL ? WF_ORB : f == WF_FAM_TECNICA ? WF_TEC : 0; }
+    if (id == DD_EDITOR) { int f = ed_de(i); return f == FFACE_LIBERATION ? WF_LIB : f == FFACE_ORBITAL ? WF_ORB : f == FFACE_TECNICA ? WF_TEC : 0; }
+    return 0;
+}
 static void render_reset(const struct sl *L, int ry)
 {
     fb_fill_rounded_rect(L->reset_x, ry, 130, 32, 16, 0x00182133);
@@ -843,8 +864,12 @@ static const char *lab_desk(int i, char *b, int max)
     if (d && d[0]) { s_cat(b, "  \xC2\xB7  ", max); s_cat(b, d, max); }
     return b;
 }
-static const char *lab_fam(int i, char *b, int max) { (void)b; (void)max; return FAM_NAME[i]; }
-static const char *lab_ed(int i, char *b, int max) { (void)b; (void)max; return ED_NAME[i]; }
+static const char *lab_fx(int k, char *b, int max)              /* SOMA_517_FUENTES: "Roboto  ·  palo seco..." */
+{
+    b[0] = 0; s_cat(b, fx_nombre(k), max); s_cat(b, "  \xC2\xB7  ", max); s_cat(b, fx_nota(k), max); return b;
+}
+static const char *lab_fam(int i, char *b, int max) { return i < 5 ? FAM_NAME[i] : lab_fx(i - 5, b, max); }
+static const char *lab_ed(int i, char *b, int max) { return i < 5 ? ED_NAME[i] : lab_fx(i - 5, b, max); }
 static int desk_sel(void) { int cur = font_get_current(); for (int i = 0; i < font_get_count(); i++) if (font_get_sorted_id(i) == cur) return i; return -1; }
 static void render_fuentes(const struct sl *L)
 {
@@ -881,7 +906,7 @@ static void render_fuentes(const struct sl *L)
     tx(L->cx + 20, L->f2_y + 34, 18, "Texto de las aplicaciones y de los documentos (no de las p\xC3\xA1ginas web).", 11, KC_DIM, 0);
     fb_reset_clip();
     (void)fam;
-    dd(DD_UIFAM, L->cx + 20, L->fam_y, L->seg_w, 5, fam_sel(wf_ui_family()), lab_fam);
+    dd(DD_UIFAM, L->cx + 20, L->fam_y, L->seg_w, fam_n(), fam_sel(wf_ui_family()), lab_fam);
     int si = 1; for (int i = 0; i < 4; i++) if (SCALES[i] == wf_ui_scale()) si = i;
     seg(L->cx + 20, L->sz_y, L->seg_w, 4, si, SCALE_NAME);
     fb_fill_rounded_rect(L->cx + 20, L->demo_y, L->seg_w, 40, 10, 0x00090D15);
@@ -896,7 +921,7 @@ static void render_fuentes(const struct sl *L)
     tx(L->cx + 20, L->f3_y + 34, 18, "Letra de lo que escribes (el terminal usa DejaVu Sans Mono).", 11, KC_DIM, 0);
     fb_reset_clip();
     (void)ed;
-    dd(DD_EDITOR, L->cx + 20, L->ed_y, L->seg_w, 5, ed_sel(g_editor_face), lab_ed);
+    dd(DD_EDITOR, L->cx + 20, L->ed_y, L->seg_w, ed_n(), ed_sel(g_editor_face), lab_ed);
     render_reset(L, L->reset2_y);
 }
 
@@ -1842,6 +1867,7 @@ void settings_goto_avisos(void) { g_page = PAGE_AVISOS; }
 void settings_goto_redes(void) { g_page = 1; g_pw_focus = 0; g_ia_focus = -1; }   /* SOMA_507_CAJONES: el icono de red de la barra */
 /* SOMA_272_AGENDA fin */
 void settings_goto_lcm(void) { g_page = PAGE_LCM; }
+void settings_goto_fuentes(void) { g_page = 2; }                     /* SOMA_517_FUENTES: "ajustes fuentes" (la pagina Fuentes es la 2) */
 /* SOMA_257_LCM fin */
 
 /* ================================================================ SOMA_332_HORA: pagina Fecha y hora */
@@ -2029,8 +2055,8 @@ static int dd_pick(int id, int i)                                       /* SOMA_
 {
     switch (id) {
     case DD_DESK: { int fid = font_get_sorted_id(i); if (!font_set(fid)) return 0; g_desk[0] = 0; s_cat(g_desk, font_get_name(fid), sizeof g_desk); save(); return 1; }
-    case DD_UIFAM: wf_ui_set_family(UIFAM[i], wf_ui_scale()); save(); return 1;
-    case DD_EDITOR: g_editor_face = EDF[i]; save(); return 1;
+    case DD_UIFAM: wf_ui_set_family(fam_de(i), wf_ui_scale()); save(); return 1;
+    case DD_EDITOR: g_editor_face = ed_de(i); save(); return 1;
     case DD_VOICE: tts_pick_voice(i); return 1;
     case DD_MIC: snd_pick_mic(i); return 1;
     }

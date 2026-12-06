@@ -1162,7 +1162,7 @@ def scenario_terminal(root, qemu, td, extra=(), tag="terminal", expect_feat=None
         n0 = len(copied())
         click(*bc("copiar"))
         c = wait_copied(n0)
-        if not c or "echo dosdos|dosdos|soma>" not in c[1] or "SOMA v0.2" not in c[1] or int(c[0]) < 300: fails.append(f"Seleccionar todo + Copiar: {c}")
+        if not c or "echo dosdos|dosdos|soma>" not in c[1] or "SOMA 0.3" not in c[1] or int(c[0]) < 300: fails.append(f"Seleccionar todo + Copiar: {c}")
         # 5) Esc cierra el menu sin salir de la GUI
         rclick(mx0, my0)
         wait_state(lambda s: s[6] == "menu")

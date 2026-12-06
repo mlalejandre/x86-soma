@@ -3,10 +3,40 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-322 documentos.
+352 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 538 | [Listo para publicar en GitHub (parches 509 a 537)](PARCHE_538_GITHUB.md) |
+| 537 | [Seppia con 1M de contexto](PARCHE_537_SEPPIA_1M.md) |
+| 536 | [Seppia (Qwen4-35B-A3B), el modelo de IA por defecto](PARCHE_536_SEPPIA.md) |
+| 535 | [La Wikipedia se prepara en el ordenador: `zim_a_soma.py`](PARCHE_535_WIKI_PC.md) |
+| 534 | [Columnas CSS en el navegador](PARCHE_534_COLUMNAS.md) |
+| 533 | [JavaScript más rápido en bucles, cuentas y llamadas](PARCHE_533_JS.md) |
+| 532 | [Zoom de página y Ctrl+F en el navegador](PARCHE_532_ZOOM.md) |
+| 531 | [Alpine.js funciona: `AsyncFunction` de verdad](PARCHE_531_ALPINE.md) |
+| 530 | [`CSS.supports`, `@supports` de verdad, `min()`/`max()`/`clamp()` con % y CSS anidado](PARCHE_530_CSS.md) |
+| 529 | [El montón del núcleo devuelve la memoria que ya no usa](PARCHE_529_MONTON.md) |
+| 528 | [La Wikipedia en un formato propio, troceado y ligero (.swk)](PARCHE_528_WIKI_SWK.md) |
+| 527 | [Cerrar el navegador devuelve su memoria](PARCHE_527_MEMORIA.md) |
+| 526 | [Canvas 2D de verdad (y las imágenes en bloque junto a texto)](PARCHE_526_CANVAS.md) |
+| 525 | [La rueda corre la página aunque tenga cabecera fija o pegajosa](PARCHE_525_CAPAS.md) |
+| 524 | [`s += x` deja de ser cuadrático](PARCHE_524_CADENAS.md) |
+| 523 | [La rueda responde aunque la página esté trabajando; Vue y marked funcionan](PARCHE_523_NAVEGADOR.md) |
+| 522 | [La red deja de gastar CPU cuando no hay tráfico](PARCHE_522_RED_REPOSO.md) |
+| 521 | [`heap` ya no se queda memoria, y el terminal dice la versión de verdad](PARCHE_521_HEAP.md) |
+| 520 | [Letras bien espaciadas: colocación al cuarto de píxel](PARCHE_520_LETRA.md) |
+| 519 | [Las ventanas tapadas no se pintan](PARCHE_519_TAPADAS.md) |
+| 518 | [Con muchas ventanas abiertas, el escritorio ya no va a tirones](PARCHE_518_SOMBRAS.md) |
+| 517 | [Más fuentes en todo el sistema y bordes de letra más suaves](PARCHE_517_FUENTES.md) |
+| 516 | [El Programador arregla solo la estructura del código](PARCHE_516_PROGRAMADOR.md) |
+| 515 | [La Wikipedia (y cualquier lectura larga del pendrive) sin bloquear el sistema](PARCHE_515_FLUIDEZ.md) |
+| 514 | [Sin la gelatina al arrastrar](PARCHE_514_SIN_GELATINA.md) |
+| 513 | [Wikipedia rehecha](PARCHE_513_WIKIPEDIA.md) |
+| 512 | [El panel de SOMA: la lista se desplaza siempre, botón SOMA a su medida y la VPN a la vista](PARCHE_512_PANEL.md) |
+| 511 | [El Correo deja de repintarse sin parar](PARCHE_511_CORREO.md) |
+| 510 | [Animaciones que no paran el ratón, la gota cae al suelo y la gelatina se nota](PARCHE_510_ANIMACIONES.md) |
+| 509 | [El tema claro en todas las aplicaciones](PARCHE_509_TEMA_APPS.md) |
 | 508 | [Listo para publicar en GitHub (parches 468 a 507)](PARCHE_508_GITHUB.md) |
 | 507 | [Cajones de la barra: red, reloj y ayuda](PARCHE_507_CAJONES_BARRA.md) |
 | 506 | [Noticias: fotos siempre encuadradas](PARCHE_506_NOTICIAS.md) |

@@ -31,6 +31,7 @@ int unid_plan(uint64_t total, uint32_t datos_n, struct unid_part p[4]);
 
 /* ---- montaje (lo llama el pegamento del pendrive: src/arch/x86_64/usbdisk.c) */
 void unid_set_lock(void (*lock)(void), void (*unlock)(void));
+void unid_set_cede(void (*cede)(void));   /* SOMA_515_FLUIDEZ: entre trozos de una lectura larga */
 int  unid_montar(int u, const struct exfat_io *io, uint64_t sectores);   /* 0 = montada; io relativo a la particion */
 void unid_desmontar(int u);
 /* SOMA_363_ACCESO: un medio externo (u >= UNID_EXT0) en /usb/<nombre> (nombre sin '/') */

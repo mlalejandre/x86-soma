@@ -374,6 +374,37 @@ static void *kmalloc_impl(size_t size)
     return 0;
 }
 
+/* SOMA_529_MONTON: el monton solo crecia: lo que una aplicacion reservaba (el navegador, la conversion de la Wikipedia...) seguia
+ * contando como memoria en uso hasta apagar, aunque ya estuviera libre. Cuando el ultimo bloque (el que acaba en el tope) queda libre
+ * y pasa de KHEAP_RECORTA, se le dejan KHEAP_RESTO bytes y las paginas de detras vuelven al PMM. Los nucleos secundarios vacian su
+ * TLB antes de cada trabajo (smp.c), y este solo toca paginas libres: nadie las esta usando. */
+#ifndef KHEAP_RECORTA
+#define KHEAP_RECORTA (4u << 20)
+#endif
+#ifndef KHEAP_RESTO
+#define KHEAP_RESTO   (1u << 20)
+#endif
+static uint64_t heap_recortado;                 /* bytes devueltos al PMM desde el arranque */
+uint64_t kheap_devuelto(void) { return heap_recortado; }
+static void kheap_recorta(struct block_header *block)
+{
+    if (block->next || block != heap_tail || block->size <= KHEAP_RECORTA) return;
+    uintptr_t fin = (uintptr_t)(block + 1) + block->size;
+    if (fin != (uintptr_t)heap_current_brk) return;
+    uintptr_t queda = ((uintptr_t)(block + 1) + KHEAP_RESTO + VMM_PAGE_SIZE - 1) & ~(uintptr_t)(VMM_PAGE_SIZE - 1);
+    if (queda >= fin) return;
+    for (uintptr_t va = queda; va < fin; va += VMM_PAGE_SIZE) {
+        uint64_t pa = vmm_virt_to_phys(va);
+        vmm_unmap_page(va);
+        if (pa) pmm_free_frame((uintptr_t)pa);
+    }
+    size_t menos = (size_t)(fin - queda);
+    block->size -= menos;
+    heap_current_brk -= menos;
+    heap_mapped_bytes -= menos;
+    heap_recortado += menos;
+}
+
 static void kfree_impl(void *ptr)
 {
     if (!ptr || !heap_initialized) return;
@@ -453,6 +484,7 @@ static void kfree_impl(void *ptr)
             block = pv;
         }
     }
+    kheap_recorta(block);
     bin_insert(block);
 }
 

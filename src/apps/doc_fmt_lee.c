@@ -32,6 +32,7 @@ static uint32_t color_de(const char *v)                            /* "RRGGBB" o
 }
 static int fuente_de(const char *v)                                /* por el nombre; las de palo seco, las del estilo */
 {
+    { int k = fx_busca(v); if (k >= 0 && !DCL_X_REPITE(k)) return DCL_X0 + k; }   /* SOMA_517_FUENTES: las familias anadidas, por su nombre */
     if (contiene(v, "liberation sans")) return DCL_SANS;
     if (contiene(v, "mono") || contiene(v, "courier") || contiene(v, "consol") || contiene(v, "menlo") || contiene(v, "code")) return DCL_MONO;
     if (contiene(v, "sans")) return DCL_ESTILO;

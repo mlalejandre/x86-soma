@@ -204,7 +204,7 @@ static jv func_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 }
 static jv func_ctor(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
-    struct wb b = {0}; wb_add(&b, "(function anonymous("); for (int i = 0; i + 1 < argc; i++) { if (i) wb_addc(&b, ','); jstr *s = js_tostr(rt, args[i]); wb_addn(&b, s->d, s->len); }
+    struct wb b = {0}; wb_add(&b, magic == 1 ? "(async function anonymous(" : "(function anonymous(");   /* SOMA_531: magic 1 = AsyncFunction */ for (int i = 0; i + 1 < argc; i++) { if (i) wb_addc(&b, ','); jstr *s = js_tostr(rt, args[i]); wb_addn(&b, s->d, s->len); }
     wb_add(&b, "\n) {\n"); if (argc) { jstr *s = js_tostr(rt, args[argc - 1]); wb_addn(&b, s->d, s->len); } wb_add(&b, "\n})");
     int ok; jv r = js_eval_string(rt, b.p, b.len, &ok); wb_free(&b);
     if (!ok) js_throw(rt, r);
@@ -553,6 +553,12 @@ void js_lib_init(struct jrt *rt)
     { struct jprop *pp = js_find_own(rt->p_object, rt->s_proto); if (pp) { jobj *g = js_native(rt, "get __proto__", obj_proto, 0, OP_PROTOGET), *s = js_native(rt, "set __proto__", obj_proto, 1, OP_PROTOSET); pp->val = jobjv(g); pp->set = jobjv(s); } }
     /* Function */
     jobj *fc = mkctor(rt, "Function", func_ctor, 1, 0, rt->p_function); (void)fc;
+    {   /* SOMA_531: AsyncFunction (no es global): Object.getPrototypeOf(async function(){}).constructor; Alpine.js crea asi sus expresiones */
+        rt->p_asyncfn = js_obj_new(rt, rt->p_function);
+        jobj *ac = js_native(rt, "AsyncFunction", func_ctor, 1, 1);
+        js_def(rt, ac, rt->s_prototype, jobjv(rt->p_asyncfn), JP_NOCONF | JP_RO); js_def(rt, rt->p_asyncfn, rt->s_constructor, jobjv(ac), 0);
+        js_def(rt, rt->p_asyncfn, js_intern_c(rt, "@@toStringTag"), jstrv(js_str_cstr(rt, "AsyncFunction")), 0);
+    }
     js_method(rt, rt->p_function, "call", func_proto, 1, F_CALL); js_method(rt, rt->p_function, "apply", func_proto, 2, F_APPLY); js_method(rt, rt->p_function, "bind", func_proto, 1, F_BIND);
     js_method(rt, rt->p_function, "toString", func_proto, 0, F_TOSTRING); js_def(rt, rt->p_function, js_intern_c(rt, "@@hasInstance"), jobjv(js_native(rt, "[Symbol.hasInstance]", func_proto, 1, F_HASINST)), 0);
     /* Error */

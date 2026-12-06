@@ -87,9 +87,9 @@ static int cmd_llm(const char *args, char *out_buf, uint32_t max_out)
         kprint("llm: sin memoria.\n");
         return 1;
     }
-    kprint("Consultando a nail-35b...\n");
+    kprint("Consultando al modelo de IA...\n");
     if (llm_chat(args, reply, rcap, 35000)) {
-        kprint("\n[nail-35b]: "); kprint(reply); kprint("\n\n");
+        kprint("\n[IA]: "); kprint(reply); kprint("\n\n");
         uint32_t pos = 0; soma_str_put(out_buf, max_out, &pos, reply);
     } else {
         kprint("Error al consultar el LLM.\n");

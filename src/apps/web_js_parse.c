@@ -147,12 +147,26 @@ static void lex(struct ps *p)
     }
     if (c == '`') {
         /* plantilla: se guarda el texto crudo completo (sin comillas) para analizarlo despues */
-        p->cur++; const char *s = p->cur; int depth = 0;
+        p->cur++; const char *s = p->cur; int depth = 0; char prev = '(';   /* SOMA_523: ultimo caracter significativo dentro de ${...} */
         while (p->cur < p->e) {
             if (*p->cur == '\\') { p->cur += 2; continue; }
             if (depth == 0 && *p->cur == '`') break;
-            if (*p->cur == '$' && p->cur[1] == '{') { depth++; p->cur += 2; continue; }
+            if (*p->cur == '$' && p->cur[1] == '{') { depth++; p->cur += 2; prev = '{'; continue; }
             if (depth > 0) {
+                char c0 = *p->cur;
+                /* SOMA_523_NAVEGADOR: dentro de ${...} hay codigo: comentarios y expresiones regulares (Vue: ${e.replace(/"/g,"&quot;")}),
+                 * cuyas comillas no abren cadenas */
+                if (c0 == '/' && p->cur[1] == '/') { while (p->cur < p->e && *p->cur != '\n') p->cur++; continue; }
+                if (c0 == '/' && p->cur[1] == '*') { p->cur += 2; while (p->cur + 1 < p->e && !(p->cur[0] == '*' && p->cur[1] == '/')) { if (*p->cur == '\n') p->line++; p->cur++; } p->cur += 2; continue; }
+                if (c0 == '/' && (prev == '(' || prev == ',' || prev == '=' || prev == ':' || prev == '[' || prev == '!' || prev == '&' || prev == '|' ||
+                                  prev == '?' || prev == '{' || prev == '}' || prev == ';' || prev == '+' || prev == '-' || prev == '*' || prev == '%' ||
+                                  prev == '<' || prev == '>' || prev == '~' || prev == '^')) {
+                    int incls = 0; p->cur++;
+                    while (p->cur < p->e && *p->cur != '\n' && (*p->cur != '/' || incls)) { if (*p->cur == '\\') p->cur++; else if (*p->cur == '[') incls = 1; else if (*p->cur == ']') incls = 0; p->cur++; }
+                    p->cur++; while (p->cur < p->e && wu_isalpha((unsigned char)*p->cur)) p->cur++;
+                    prev = 'a'; continue;
+                }
+                if (c0 != ' ' && c0 != '\t' && c0 != '\n' && c0 != '\r') prev = c0;
                 if (*p->cur == '{') depth++;
                 else if (*p->cur == '}') depth--;
                 else if (*p->cur == '"' || *p->cur == '\'') { char q = *p->cur++; while (p->cur < p->e && *p->cur != q) { if (*p->cur == '\\') p->cur++; p->cur++; } }
@@ -197,6 +211,15 @@ static int eatp(struct ps *p, const char *op) { if (isp(p, op)) { next(p); retur
 static void expectp(struct ps *p, const char *op) { if (!eatp(p, op)) { char m[80]; wu_copy(m, "se esperaba '", sizeof m); uint32_t n = wu_strlen(m); wu_copy(m + n, op, sizeof m - n); n = wu_strlen(m); m[n++] = '\''; m[n] = 0; perr(p, m); } }
 static int eatid(struct ps *p, const char *name) { if (isid(p, name)) { next(p); return 1; } return 0; }
 static void asi(struct ps *p) { if (eatp(p, ";")) return; if (isp(p, "}") || p->tok.type == TK_EOF || p->tok.nl) return; perr(p, "se esperaba ';'"); }
+/* SOMA_523_NAVEGADOR: tras el ")" de la cabecera de if/for/while/with empieza una sentencia, y ahi "/" es una expresion regular
+ * (for(const e of s)/^ *-+: *$/.test(e) de marked). El lexico, que no lo sabe, lo habia leido como division: se vuelve a leer. */
+static void cierra_cabecera(struct ps *p)
+{
+    expectp(p, ")");
+    if (p->tok.type == TK_PUNCT && p->tok.op[0] == '/' && (!p->tok.op[1] || (p->tok.op[1] == '=' && !p->tok.op[2]))) {
+        int nl = p->tok.nl; p->cur = p->tok.start; p->line = p->tok.line; p->prev_regex_ok = 1; lex(p); p->tok.nl = nl;
+    }
+}
 struct lstate { const char *cur; struct tok tok; int line; int rx; };
 static void save(struct ps *p, struct lstate *s) { s->cur = p->cur; s->tok = p->tok; s->line = p->line; s->rx = p->prev_regex_ok; }
 static void restore(struct ps *p, const struct lstate *s) { p->cur = s->cur; p->tok = s->tok; p->line = s->line; p->prev_regex_ok = s->rx; }
@@ -234,6 +257,32 @@ static jstr *ident_name(struct ps *p)
     if (p->tok.type != TK_ID) perr(p, "se esperaba un identificador");
     jstr *s = p->tok.str; next(p); return s;
 }
+/* SOMA_523_NAVEGADOR: desde el principio de una expresion ${...} (tras "${"), hasta su "}": salta cadenas, plantillas anidadas,
+ * comentarios y expresiones regulares (cuyas comillas o llaves no cuentan) */
+static const char *tpl_fin_expr(const char *s, const char *e)
+{
+    int depth = 1; char prev = '{';
+    while (s < e) {
+        char c = *s;
+        if (c == '{') { depth++; prev = c; s++; continue; }
+        if (c == '}') { if (!--depth) return s; prev = c; s++; continue; }
+        if (c == '"' || c == '\'') { s++; while (s < e && *s != c) { if (*s == '\\') s++; s++; } s++; prev = '"'; continue; }
+        if (c == '`') { s++; while (s < e && *s != '`') { if (*s == '\\') { s += 2; continue; } if (*s == '$' && s + 1 < e && s[1] == '{') { const char *f = tpl_fin_expr(s + 2, e); s = f < e ? f + 1 : e; continue; } s++; } s++; prev = '"'; continue; }
+        if (c == '/' && s + 1 < e && s[1] == '/') { while (s < e && *s != '\n') s++; continue; }
+        if (c == '/' && s + 1 < e && s[1] == '*') { s += 2; while (s + 1 < e && !(s[0] == '*' && s[1] == '/')) s++; s += 2; continue; }
+        if (c == '/' && (prev == '(' || prev == ',' || prev == '=' || prev == ':' || prev == '[' || prev == '!' || prev == '&' || prev == '|' ||
+                         prev == '?' || prev == '{' || prev == '}' || prev == ';' || prev == '+' || prev == '-' || prev == '*' || prev == '%' ||
+                         prev == '<' || prev == '>' || prev == '~' || prev == '^')) {
+            int incls = 0; s++;
+            while (s < e && *s != '\n' && (*s != '/' || incls)) { if (*s == '\\') s++; else if (*s == '[') incls = 1; else if (*s == ']') incls = 0; s++; }
+            s++; while (s < e && wu_isalpha((unsigned char)*s)) s++;
+            prev = 'a'; continue;
+        }
+        if (c != ' ' && c != '\t' && c != '\n' && c != '\r') prev = c;
+        s++;
+    }
+    return e;
+}
 static struct jn *parse_template(struct ps *p, jstr *raw)
 {
     struct jn *n = mk(p, N_TPL); struct jn *tail = 0, *etail = 0;
@@ -247,13 +296,8 @@ static struct jn *parse_template(struct ps *p, jstr *raw)
         if (*s == '$' && s + 1 < e && s[1] == '{') {
             struct jn *sn = mk(p, N_STR); sn->str = mkstr(p, cur.p ? cur.p : "", cur.len); wb_clear(&cur);
             if (!strs) strs = sn; else { struct jn *q = strs; while (q->next) q = q->next; q->next = sn; }
-            s += 2; const char *st = s; int depth = 1;
-            while (s < e && depth) {
-                if (*s == '{') depth++; else if (*s == '}') { depth--; if (!depth) break; }
-                else if (*s == '"' || *s == '\'') { char q = *s++; while (s < e && *s != q) { if (*s == '\\') s++; s++; } }
-                else if (*s == '`') { s++; int d2 = 0; while (s < e) { if (*s == '\\') { s += 2; continue; } if (d2 == 0 && *s == '`') break; if (*s == '$' && s[1] == '{') d2++; else if (d2 > 0 && *s == '}') d2--; s++; } }
-                s++;
-            }
+            s += 2; const char *st = s;
+            s = tpl_fin_expr(s, e);                                    /* SOMA_523_NAVEGADOR */
             /* sub-analisis */
             struct lstate ls; save(p, &ls); const char *ocur = p->cur, *oe = p->e, *os = p->s; int oline = p->line;
             p->cur = st; p->e = s; p->s = st; p->tok.type = TK_PUNCT; next(p);   /* SOMA_188: p->s tambien (perr retrocede hasta p->s: el texto es una copia) */
@@ -712,12 +756,12 @@ static struct jn *parse_stmt(struct ps *p)
                 next(p); n = mk(p, N_RETURN); if (!isp(p, ";") && !isp(p, "}") && p->tok.type != TK_EOF && !p->tok.nl) n->a = parse_expr(p); asi(p); return n;
             }
             if (wu_streq(s, "if")) {
-                next(p); n = mk(p, N_IF); expectp(p, "("); n->a = parse_expr(p); expectp(p, ")"); n->b = parse_stmt(p);
+                next(p); n = mk(p, N_IF); expectp(p, "("); n->a = parse_expr(p); cierra_cabecera(p); n->b = parse_stmt(p);
                 if (eatid(p, "else")) n->c = parse_stmt(p);
                 return n;
             }
-            if (wu_streq(s, "with")) { next(p); n = mk(p, N_WITH); expectp(p, "("); n->a = parse_expr(p); expectp(p, ")"); n->b = parse_stmt(p); return n; }   /* SOMA_188 */
-            if (wu_streq(s, "while")) { next(p); n = mk(p, N_WHILE); expectp(p, "("); n->a = parse_expr(p); expectp(p, ")"); n->b = parse_stmt(p); return n; }
+            if (wu_streq(s, "with")) { next(p); n = mk(p, N_WITH); expectp(p, "("); n->a = parse_expr(p); cierra_cabecera(p); n->b = parse_stmt(p); return n; }   /* SOMA_188 */
+            if (wu_streq(s, "while")) { next(p); n = mk(p, N_WHILE); expectp(p, "("); n->a = parse_expr(p); cierra_cabecera(p); n->b = parse_stmt(p); return n; }
             if (wu_streq(s, "do")) { next(p); n = mk(p, N_DO); n->b = parse_stmt(p); if (!eatid(p, "while")) perr(p, "se esperaba 'while'"); expectp(p, "("); n->a = parse_expr(p); expectp(p, ")"); eatp(p, ";"); return n; }
             if (wu_streq(s, "for")) {
                 next(p); int is_await = 0; if (isid(p, "await")) { next(p); is_await = 1; if (p->fc) p->fc->fi->has_await = 1; }
@@ -731,9 +775,9 @@ static struct jn *parse_stmt(struct ps *p)
                 }
                 if (isid(p, "of") || isid(p, "in")) {
                     int isof = isid(p, "of"); next(p); n->t = isof ? N_FOROF : N_FORIN; n->a = init; if (isof && is_await) n->op = 1;
-                    n->b = isof ? parse_assign(p) : parse_expr(p); expectp(p, ")"); n->c = parse_stmt(p);
+                    n->b = isof ? parse_assign(p) : parse_expr(p); cierra_cabecera(p); n->c = parse_stmt(p);
                 } else {
-                    n->a = init; expectp(p, ";"); if (!isp(p, ";")) n->b = parse_expr(p); expectp(p, ";"); if (!isp(p, ")")) n->c = parse_expr(p); expectp(p, ")"); n->d = parse_stmt(p);
+                    n->a = init; expectp(p, ";"); if (!isp(p, ";")) n->b = parse_expr(p); expectp(p, ";"); if (!isp(p, ")")) n->c = parse_expr(p); cierra_cabecera(p); n->d = parse_stmt(p);
                 }
                 p->bcap = sb; n->ival = cap; return n;
             }

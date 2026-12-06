@@ -22,6 +22,7 @@ void kfree(void *p) { free(p); }
 static uint32_t *s_fb; static int s_w, s_h;
 void fb_target_begin(uint32_t *buf, uint32_t w, uint32_t h) { s_fb = g_fb; s_w = g_fbw; s_h = g_fbh; g_fb = buf; g_fbw = (int)w; g_fbh = (int)h; }
 void fb_target_end(void) { g_fb = s_fb; g_fbw = s_w; g_fbh = s_h; }
+int fb_target_on(void) { return 0; }   /* SOMA_526_CANVAS */
 void fb_set_clip(int32_t x, int32_t y, int32_t w, int32_t h);
 void fb_reset_clip(void) { fb_set_clip(0, 0, 1 << 30, 1 << 30); }
 void fb_fill_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t color);

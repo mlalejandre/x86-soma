@@ -11,6 +11,11 @@
 # SOMA_355_STRATA: el menu tambien ofrece los perfiles de Strata del servidor (~/strata-custom/*.json, STRATA_PERFILES). Se lanzan con
 # strata serve --profile P --host 0.0.0.0 --port SERVER_PORT --parallel 1, en el mismo puerto que llama-server, asi que SOMA los usa
 # igual. Los .gguf con un mmproj*.gguf en su carpeta se lanzan con --mmproj (vision).
+#
+# SOMA_536_SEPPIA: Seppia (Qwen4-35B-A3B) es el modelo por defecto del menu; un reenvio SERVER_PORT -> 127.0.0.1:SEPPIA_PORT (el mismo de
+# tools/soma_lanzador.py, solo para la red local) deja que SOMA lo use en el puerto de siempre.
+# SOMA_537_SEPPIA_1M: con la configuracion del lanzador del Mac (seppia serve, 1M de contexto, Seal3, puerto 8006): se reutiliza si ya
+# esta en marcha con ella, no se toca si hay otra y se mira la VRAM antes de arrancarlo. La orden y las rutas salen de soma_lanzador.py.
 
 from __future__ import annotations
 
@@ -60,6 +65,20 @@ STRATA_DIR = os.getenv("STRATA_PERFILES", "~/strata-custom")
 STRATA_PERFIL = os.getenv("STRATA_PERFIL", "iq3s-latin-vision-120k.json")
 STRATA_EXTRA_ARGS = os.getenv("STRATA_EXTRA_ARGS", "")
 STRATA_TIMEOUT_S = float(os.getenv("STRATA_HEALTH_TIMEOUT_S", "600"))   # Strata con vision tarda mas en cargar
+# SOMA_536_SEPPIA / SOMA_537_SEPPIA_1M: la configuracion de Seppia es la de soma_lanzador.py (mismas variables de entorno)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from soma_lanzador import (RELAY_CODE, RELAY_PID_FILE, SEPPIA_ALIAS, SEPPIA_BIN, SEPPIA_CTX, SEPPIA_GPU, SEPPIA_LOG,  # noqa: E402
+                           SEPPIA_MODEL, SEPPIA_PORT, SEPPIA_VRAM_MIB, seppia_args, seppia_firma)
+SEPPIA_TIMEOUT_S = float(os.getenv("SEPPIA_HEALTH_TIMEOUT_S", "600"))   # 1M de contexto: tarda en cargar
+
+
+def _sh(r: str) -> str:
+    """ruta del servidor para una orden de shell entre comillas dobles ("~/x" -> "$HOME/x")"""
+    return "$HOME" + r[1:] if r.startswith("~") else r
+
+
+def seppia_bin_sh() -> str:
+    return _sh(SEPPIA_BIN)
 
 SPLIT_RE = re.compile(r"-(\d{5})-of-(\d{5})\.gguf$")
 
@@ -80,7 +99,7 @@ def warn(msg: str) -> None:
 class Model:
     path: str
     size: int
-    motor: str = "llama"        # SOMA_355_STRATA: "llama" (llama-server) o "strata" (un perfil JSON)
+    motor: str = "llama"        # SOMA_355_STRATA: "llama" (llama-server) o "strata" (un perfil JSON); SOMA_536_SEPPIA: "seppia"
     mmproj: str = ""            # proyector de vision del .gguf (se pasa con --mmproj)
     vision: bool = False
 
@@ -88,6 +107,8 @@ class Model:
     def rel(self) -> str:
         if self.motor == "strata":
             return "Strata: " + os.path.basename(self.path)
+        if self.motor == "seppia":
+            return f"Seppia 1M - Qwen4-35B-A3B ({os.path.basename(SEPPIA_MODEL)})"
         if self.path.startswith(MODELS_DIR):
             return self.path[len(MODELS_DIR):].lstrip("/")
         return self.path
@@ -162,7 +183,9 @@ def list_models() -> list[Model]:
         "-printf '%s\\t%p\\n' 2>/dev/null; "
         # SOMA_355_STRATA: perfiles de Strata (marca S, y V si el perfil habla de vision)
         f"for f in {STRATA_DIR}/*.json; do [ -f \"$f\" ] || continue; "
-        "if grep -qiE 'vision|mmproj|image' \"$f\"; then printf 'SV\\t%s\\n' \"$f\"; else printf 'S\\t%s\\n' \"$f\"; fi; done 2>/dev/null"
+        "if grep -qiE 'vision|mmproj|image' \"$f\"; then printf 'SV\\t%s\\n' \"$f\"; else printf 'S\\t%s\\n' \"$f\"; fi; done 2>/dev/null; "
+        # SOMA_536_SEPPIA: Seppia (marca P): su programa y su modelo
+        f"[ -x \"{_sh(SEPPIA_BIN)}\" ] && [ -f \"{_sh(SEPPIA_MODEL)}\" ] && printf 'P\\t%s\\n' {shlex.quote(SEPPIA_BIN)} 2>/dev/null; true"
     )
     try:
         out = run_ssh(cmd, timeout=40).stdout
@@ -172,8 +195,12 @@ def list_models() -> list[Model]:
 
     groups: dict[str, dict] = {}
     strata: list[Model] = []
+    seppia: list[Model] = []                                   # SOMA_536_SEPPIA
     for line in out.splitlines():
         size_s, _, path = line.partition("\t")
+        if size_s == "P" and path:
+            seppia = [Model(path, 0, "seppia", "", True)]
+            continue
         if size_s in ("S", "SV") and path:                    # SOMA_355_STRATA
             want = [w.strip() for w in STRATA_PERFIL.split(",") if w.strip()]   # SOMA_356_STRATA_UNO: solo el perfil elegido
             n = os.path.basename(path)
@@ -201,10 +228,12 @@ def list_models() -> list[Model]:
     models = [Model(g["first"], g["size"], "llama", mm.get(os.path.dirname(g["first"]), ""), os.path.dirname(g["first"]) in mm)
               for g in groups.values() if g["first"]]
     models.sort(key=lambda m: m.path.lower())
-    return models + sorted(strata, key=lambda m: m.path.lower())
+    return seppia + models + sorted(strata, key=lambda m: m.path.lower())
 
 
 def alias_for(path: str) -> str:
+    if path == SEPPIA_BIN:                                     # SOMA_536_SEPPIA
+        return SEPPIA_ALIAS
     if path.lower().endswith(".json"):                         # SOMA_355_STRATA: un perfil de Strata
         return "strata-" + (re.sub(r"[^a-z0-9._-]+", "-", os.path.basename(path)[:-5].lower()).strip("-")[:40] or "perfil")
     if path == DEFAULT_MODEL_PATH:
@@ -216,7 +245,8 @@ def alias_for(path: str) -> str:
 
 
 def choose_model(models: list[Model]) -> Model | None:
-    default_idx = next((i for i, m in enumerate(models) if m.path == DEFAULT_MODEL_PATH), 0)
+    default_idx = next((i for i, m in enumerate(models) if m.motor == "seppia"),                       # SOMA_536_SEPPIA: el de por defecto
+                       next((i for i, m in enumerate(models) if m.path == DEFAULT_MODEL_PATH), 0))
 
     if not sys.stdin.isatty():
         return models[default_idx]
@@ -224,7 +254,7 @@ def choose_model(models: list[Model]) -> Model | None:
     print("\nModelos disponibles en el servidor:")
     for i, m in enumerate(models, 1):
         mark = "   <- por defecto" if i - 1 == default_idx else ""
-        tam = "Strata" if m.motor == "strata" else f"{m.size / 2**30:.1f} GiB"
+        tam = "Strata" if m.motor == "strata" else f"{SEPPIA_CTX // 1024}K de contexto, Seal3, DFlash2, RTX 4090" if m.motor == "seppia" else f"{m.size / 2**30:.1f} GiB"
         print(f"  {i:2d}) {m.rel}  [{tam}{', vision' if m.vision else ''}]{mark}")
 
     while True:
@@ -244,6 +274,71 @@ def choose_model(models: list[Model]) -> Model | None:
 
 # ---------------------------------------------------------------- ciclo de vida
 
+def _relay_cmd() -> str:
+    """SOMA_536_SEPPIA: orden de shell (servidor) que deja el reenvio SERVER_PORT -> 127.0.0.1:SEPPIA_PORT en marcha"""
+    q = shlex.quote
+    return (f"R=$(cat {q(RELAY_PID_FILE)} 2>/dev/null); if [ -z \"$R\" ] || ! kill -0 \"$R\" 2>/dev/null; then "
+            f"setsid nohup python3 -c {q(RELAY_CODE)} {SERVER_PORT} {SEPPIA_PORT} >/dev/null 2>&1 < /dev/null & echo $! > {q(RELAY_PID_FILE)}; fi; ")
+
+
+_SEPPIA_PIDS = "ps -u \"$(id -u)\" -o pid=,stat=,comm= | awk '$3==\"seppia\" && $2 !~ /^Z/ {print $1}'"
+
+
+def _libera_seppia() -> str:
+    """SOMA_536_SEPPIA: orden de shell que para el reenvio y Seppia (para lanzar otro modelo: Seppia ocupa la GPU)"""
+    q = shlex.quote
+    return (f"R=$(cat {q(RELAY_PID_FILE)} 2>/dev/null); [ -n \"$R\" ] && kill \"$R\" 2>/dev/null; rm -f {q(RELAY_PID_FILE)}; "
+            f"S=\"$({_SEPPIA_PIDS}) $(lsof -iTCP:{SEPPIA_PORT} -sTCP:LISTEN -t 2>/dev/null)\"; S=$(echo $S); if [ -n \"$S\" ]; then "
+            "for p in $S; do G=$(ps -o pgid= -p \"$p\" | tr -d ' '); [ -n \"$G\" ] && kill -- -\"$G\" 2>/dev/null; kill \"$p\" 2>/dev/null; done; "
+            "sleep 5; for p in $S; do kill -9 \"$p\" 2>/dev/null; done; fi; ")
+
+
+def launch_seppia(alias: str) -> bool:
+    """SOMA_537_SEPPIA_1M: como el lanzador del Mac: reutiliza el Seppia que ya este en marcha con esta configuracion, se niega si hay
+    otra o varias, mira la VRAM y lo arranca en su GPU. Luego el reenvio al puerto del LLM."""
+    global _started_by_us
+    q = shlex.quote
+    pares = " ".join(f'" {a} {b} "' for a, b in seppia_firma("$HOME"))
+    orden = " ".join(f'"{a}"' for a in seppia_args("$HOME"))
+    log = _sh(SEPPIA_LOG)
+    cmd = (
+        f"PIDS=$({_SEPPIA_PIDS}); N=$(echo \"$PIDS\" | grep -c .); "
+        "if [ \"$N\" -gt 1 ]; then echo 'hay varias instancias de Seppia en marcha: detenlas antes' >&2; exit 5; fi; "
+        "if [ \"$N\" -eq 1 ]; then C=\" $(tr '\\0' ' ' < /proc/$PIDS/cmdline) \"; "
+        f"for par in {pares}; do case \"$C\" in *\"$par\"*) ;; *) echo \"ya hay un Seppia con otra configuracion (pid $PIDS): detenlo antes\" >&2; exit 6;; esac; done; fi; "
+        f"if [ \"$N\" -eq 1 ] || curl -fsS --max-time 3 http://127.0.0.1:{SEPPIA_PORT}/v1/models 2>/dev/null | grep -qi {q(SEPPIA_ALIAS)}; then echo SEPPIA_YA; "
+        f"R=$(cat {q(RELAY_PID_FILE)} 2>/dev/null); "
+        f"for p in $(lsof -iTCP:{SERVER_PORT} -sTCP:LISTEN -t 2>/dev/null); do [ \"$p\" = \"$R\" ] || kill \"$p\" 2>/dev/null; done; "
+        "else "
+        + _libera_seppia() +
+        f"P=$(cat {q(REMOTE_PID_FILE)} 2>/dev/null); [ -n \"$P\" ] && kill -- -\"$P\" 2>/dev/null; "
+        f"kill $(lsof -iTCP:{SERVER_PORT} -sTCP:LISTEN -t 2>/dev/null) 2>/dev/null; sleep 2; "
+        f"kill -9 $(lsof -iTCP:{SERVER_PORT} -sTCP:LISTEN -t 2>/dev/null) 2>/dev/null; rm -f {q(REMOTE_PID_FILE)}; "
+        f"[ -x \"{_sh(SEPPIA_BIN)}\" ] || {{ echo 'no encuentro {SEPPIA_BIN} en el servidor' >&2; exit 3; }}; "
+        f"FREE=$(nvidia-smi -i {q(SEPPIA_GPU)} --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null | tr -d ' '); "
+        f"if [ -n \"$FREE\" ] && [ \"$FREE\" -lt {SEPPIA_VRAM_MIB} ] 2>/dev/null; then echo \"no hay VRAM suficiente para Seppia: $FREE MiB libres\" >&2; exit 7; fi; "
+        f"mkdir -p \"$(dirname \"{log}\")\"; "
+        f"CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES={q(SEPPIA_GPU)} setsid nohup {orden} >> \"{log}\" 2>&1 < /dev/null & "
+        f"echo $! > {q(REMOTE_PID_FILE)}; ln -sf \"{log}\" {q(REMOTE_LOG_FILE)} 2>/dev/null; "
+        "fi; " + _relay_cmd()
+    )
+    info("Seppia 1M (Qwen4-35B-A3B): comprobando si ya esta en marcha ...")
+    try:
+        res = run_ssh(cmd, timeout=60)
+    except Exception as e:
+        warn(f"fallo al lanzar por SSH: {e}")
+        return False
+    if res.returncode != 0:
+        warn(f"no se pudo usar Seppia: {res.stderr.strip()}")
+        return False
+    if "SEPPIA_YA" in res.stdout:
+        info("Seppia 1M ya estaba funcionando: se reutiliza (y se deja en marcha al salir).")
+    else:
+        info(f"Iniciando Seppia con {SEPPIA_CTX} tokens de contexto y Seal3 ...")
+        _started_by_us = True
+    return True
+
+
 def launch_strata(model: Model, alias: str) -> bool:
     """SOMA_355_STRATA: strata serve con el perfil, en la red local y en el puerto del LLM. Se niega si ya hay otro Strata."""
     global _started_by_us
@@ -254,6 +349,7 @@ def launch_strata(model: Model, alias: str) -> bool:
     cmd = (
         'export PATH="$HOME/.local/bin:$HOME/bin:$PATH"; '
         f"command -v {q(STRATA_BIN)} >/dev/null 2>&1 || {{ echo 'no encuentro Strata ({STRATA_BIN})' >&2; exit 3; }}; "
+        + _libera_seppia() +
         f"P=$(cat {q(REMOTE_PID_FILE)} 2>/dev/null); [ -n \"$P\" ] && kill -- -\"$P\" 2>/dev/null; "
         f"kill $(lsof -iTCP:{SERVER_PORT} -sTCP:LISTEN -t 2>/dev/null) 2>/dev/null; sleep 2; "
         f"kill -9 $(lsof -iTCP:{SERVER_PORT} -sTCP:LISTEN -t 2>/dev/null) 2>/dev/null; rm -f {q(REMOTE_PID_FILE)}; "
@@ -300,6 +396,7 @@ def launch(model_path: str, alias: str, mmproj: str = "") -> bool:
 
     q = shlex.quote
     cmd = (
+        _libera_seppia() +
         f"kill -9 $(lsof -iTCP:{SERVER_PORT} -sTCP:LISTEN -t 2>/dev/null) 2>/dev/null || true; "
         f"rm -f {q(REMOTE_PID_FILE)}; "
         f"CUDA_VISIBLE_DEVICES={q(CUDA_DEVICE)} nohup {shlex.join(args)} "
@@ -360,7 +457,8 @@ def stop_server() -> None:
     cmd = (
         f"if [ -f {pid} ]; then P=$(cat {pid} 2>/dev/null); "
         f'[ -n "$P" ] && {{ kill -- -"$P" 2>/dev/null || kill "$P" 2>/dev/null; }}; sleep 3; '      # SOMA_355_STRATA: con su grupo (strata-vision)
-        f'[ -n "$P" ] && {{ kill -9 -- -"$P" 2>/dev/null; kill -9 "$P" 2>/dev/null; }}; rm -f {pid}; fi; true'
+        f'[ -n "$P" ] && {{ kill -9 -- -"$P" 2>/dev/null; kill -9 "$P" 2>/dev/null; }}; rm -f {pid}; fi; '
+        + _libera_seppia() + "true"                             # SOMA_536_SEPPIA: si lo lance yo, tambien Seppia y su reenvio
     )
     try:
         run_ssh(cmd, timeout=15)
@@ -435,7 +533,10 @@ def ensure_server(args) -> None:
         info("Sin LLM: SOMA arrancara sin servidor.")
         return
 
-    ok = launch_strata(choice, alias_for(choice.path)) if choice.motor == "strata" else launch(choice.path, alias_for(choice.path), choice.mmproj)
+    if choice.motor == "seppia":                               # SOMA_536_SEPPIA
+        ok = launch_seppia(alias_for(choice.path))
+    else:
+        ok = launch_strata(choice, alias_for(choice.path)) if choice.motor == "strata" else launch(choice.path, alias_for(choice.path), choice.mmproj)
     if ok:
-        if not wait_ready(STRATA_TIMEOUT_S if choice.motor == "strata" else HEALTH_TIMEOUT_S):
+        if not wait_ready(SEPPIA_TIMEOUT_S if choice.motor == "seppia" else STRATA_TIMEOUT_S if choice.motor == "strata" else HEALTH_TIMEOUT_S):
             warn("el servidor no llego a estar listo; SOMA arrancara y el test LLM fallara.")

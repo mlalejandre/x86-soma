@@ -497,6 +497,12 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
         if (*q) { gui_fondo_pide(q); kprint("escritorio: fondo de pantalla -> "); kprint(q); kprint("\n"); }
         else { kprint("escritorio: fondo de pantalla "); kprint(gui_fondo_actual()); kprint(" | escritorio fondo aurora|atardecer|oceano|nebulosa|bosque|grafito|ninguno|/ruta/imagen.jpg\n"); }
     }
+    else if (args && args[0] == 't' && args[1] == 'a' && args[2] == 'p') {   /* SOMA_519_TAPADAS: escritorio tapadas on|off */
+        extern int hz_tapadas_on;
+        const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
+        if (q[0] == 'o' && q[1] == 'f') hz_tapadas_on = 0; else if (q[0] == 'o' && q[1] == 'n') hz_tapadas_on = 1;
+        kprint(hz_tapadas_on ? "escritorio: las ventanas tapadas no se dibujan (y de las tapadas a medias, solo lo que se ve)\n" : "escritorio: se dibujan todas las ventanas enteras\n");
+    }
     else if (args && args[0] == 't' && args[1] == 'e') {     /* SOMA_502_TEMA: escritorio tema claro|oscuro */
         extern void gui_tema_pide(int claro); extern int gui_tema_claro(void);
         const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
@@ -519,11 +525,21 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
         if (q[0] == 'o' && q[1] == 'f') hz_mov_on = 0; else if (q[0] == 'o' && q[1] == 'n') hz_mov_on = 1;
         kprint(hz_mov_on ? "escritorio: las ventanas y el panel se deslizan al moverse (escritorio movimiento off para que salten)\n" : "escritorio: sin movimiento (escritorio movimiento on para volver a ponerlo)\n");
     }
-    else if (args && args[0] == 'g' && args[1] == 'e') {     /* SOMA_505_GENIO: escritorio gelatina on|off (el arrastre blando) */
-        extern int hz_gel_on;
-        const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
-        if (q[0] == 'o' && q[1] == 'f') hz_gel_on = 0; else if (q[0] == 'o' && q[1] == 'n') hz_gel_on = 1;
-        kprint(hz_gel_on ? "escritorio: al arrastrarlas, las ventanas se mueven como gelatina (escritorio gelatina off para que vayan rigidas)\n" : "escritorio: arrastre rigido (escritorio gelatina on para volver a ponerlo)\n");
+    else if (args && args[0] == 'l' && args[1] == 'a' && args[2] == 't' && args[3] == 'e' && args[4] == 'n') {   /* SOMA_515_FLUIDEZ: escritorio latencia (y la pone a cero); no confundir con escritorio lateral */
+        extern uint32_t gui_lat_max, gui_lat_lentas, gui_lat_vueltas;
+        kprint("escritorio: vuelta mas larga "); kprint_dec(gui_lat_max); kprint(" ms; de 100 ms o mas: "); kprint_dec(gui_lat_lentas);
+        kprint(" de "); kprint_dec(gui_lat_vueltas); kprint("\n");
+        gui_lat_max = 0; gui_lat_lentas = 0; gui_lat_vueltas = 0;
+        {   /* SOMA_518_DIAGNOSTICO: las recomposiciones enteras y quien las pidio (archivo y linea de la llamada) */
+            extern uint32_t gui_ra_n, gui_ra_max; extern uint64_t gui_ra_ms; extern const char *gui_ra_arch[8]; extern int gui_ra_linea[8]; extern uint32_t gui_ra_cuantas[8], gui_ra_lenta[8];
+            kprint("escritorio: recomposiciones enteras "); kprint_dec(gui_ra_n); kprint(", la mas lenta "); kprint_dec(gui_ra_max);
+            kprint(" ms, en total "); kprint_dec((uint32_t)gui_ra_ms); kprint(" ms\n");
+            for (int k = 0; k < 8; k++) if (gui_ra_arch[k]) { kprint("  desde "); kprint(gui_ra_arch[k]); kprint(":"); kprint_dec((uint32_t)gui_ra_linea[k]); kprint(": "); kprint_dec(gui_ra_cuantas[k]); kprint(" veces, la mas lenta "); kprint_dec(gui_ra_lenta[k]); kprint(" ms\n"); }
+            { extern uint32_t hz_tapadas_stat[3]; kprint("  ventanas en esas recomposiciones: "); kprint_dec(hz_tapadas_stat[2]); kprint(" enteras, ");
+              kprint_dec(hz_tapadas_stat[1]); kprint(" solo lo que se ve, "); kprint_dec(hz_tapadas_stat[0]); kprint(" tapadas (sin dibujar)\n");
+              hz_tapadas_stat[0] = hz_tapadas_stat[1] = hz_tapadas_stat[2] = 0; }   /* SOMA_519_TAPADAS */
+            gui_ra_n = 0; gui_ra_max = 0; gui_ra_ms = 0; for (int k = 0; k < 8; k++) { gui_ra_arch[k] = 0; gui_ra_linea[k] = 0; gui_ra_cuantas[k] = 0; gui_ra_lenta[k] = 0; }
+        }
     }
     else if (args && args[0] == 'i') kprint("escritorio: los iconos del escritorio clasico se han quitado; las aplicaciones estan en el panel de SOMA (tecla Windows)\n");   /* SOMA_489_HZ_UNICO */
     else if (args && args[0] == 'h') {                       /* SOMA_471_HZ_BARRA; SOMA_489_HZ_UNICO: Horizonte es el escritorio */
@@ -690,11 +706,11 @@ static int cmd_orbe(const char *args, char *out_buf, uint32_t max_out)
     }
     uint64_t d = tsc_ticks_per_ms / 100; if (!d) d = 1;                       /* centesimas de ms */
     static const char *nm[] = { "fondo", "marcos", "contenido de ventanas", "mezcla", "volcado a pantalla" };
-    static const char *sub[] = { "borrado", "fondo en calma", "", "", "", "barra y avisos", "", "" };   /* SOMA_489_HZ_UNICO: sin orbe */
+    static const char *sub[] = { "borrado", "fondo en calma", "", "", "", "barra y avisos", "sombras", "marcos y titulos" };   /* SOMA_489_HZ_UNICO: sin orbe; SOMA_518_SOMBRAS: 6 y 7 van con los marcos */
     kprint("Fotograma del escritorio (media de 60; "); kprint_dec(orb_perf_windows); kprint(orb_perf_windows == 1 ? " ventana abierta)\n" : " ventanas abiertas)\n");
     uint64_t tot = 0;
     for (int i = 0; i < 5; i++) { uint64_t v = orb_perf_last[i] / d; tot += v; kprint("  "); kprint(nm[i]); kprint(": "); kprint_dec((uint32_t)(v / 100)); kprint(","); if (v % 100 < 10) kprint("0"); kprint_dec((uint32_t)(v % 100)); kprint(" ms\n");
-        if (i == 0) for (int k = 0; k < 8; k++) { if (!sub[k][0]) continue; uint64_t w = orb_perf_last[8 + k] / d; kprint("      "); kprint(sub[k]); kprint(": "); kprint_dec((uint32_t)(w / 100)); kprint(","); if (w % 100 < 10) kprint("0"); kprint_dec((uint32_t)(w % 100)); kprint(" ms\n"); } }
+        if (i <= 1) for (int k = 0; k < 8; k++) { if (!sub[k][0] || (k >= 6) != (i == 1)) continue; uint64_t w = orb_perf_last[8 + k] / d; kprint("      "); kprint(sub[k]); kprint(": "); kprint_dec((uint32_t)(w / 100)); kprint(","); if (w % 100 < 10) kprint("0"); kprint_dec((uint32_t)(w % 100)); kprint(" ms\n"); } }
     kprint("  total "); kprint_dec((uint32_t)(tot / 100)); kprint(","); if (tot % 100 < 10) kprint("0"); kprint_dec((uint32_t)(tot % 100));
     kprint(" ms | el escritorio va a "); kprint_dec(orb_perf_period ? 1000u / orb_perf_period : 0); kprint(" fps (cada "); kprint_dec(orb_perf_period); kprint(" ms) | nucleos "); kprint_dec((uint32_t)smp_cpus()); kprint("\n");
     {   /* SOMA_209: parte de la pantalla que se vuelca de media por fotograma desde la ultima consulta */
@@ -981,6 +997,32 @@ static int cmd_navegador(const char *args, char *out_buf, uint32_t max_out)
     if (agent_net_denied("navegador", args, out_buf, max_out)) return 1;   /* SOMA_193 */
     uint32_t p = 0;
     while (args && *args == ' ') args++;
+#if defined(__x86_64__)
+    int es_medidas = 0; { const char *w = "medidas"; int i = 0; while (args && w[i] && args[i] == w[i]) i++; es_medidas = args && !w[i] && (args[i] == 0 || args[i] == ' '); }
+    if (args && args[0] == 'r' && args[1] == 'a' && args[2] == 'p' && args[3] == 'i' && args[4] == 'd' && args[5] == 'o') {   /* SOMA_523: "navegador rapido on|off" */
+        extern int web_r3_rapido; const char *q = args + 6; while (*q == ' ') q++;
+        if (q[0] == 'o' && q[1] == 'f') web_r3_rapido = 0; else if (q[0] == 'o' && q[1] == 'n') web_r3_rapido = 1;
+        kprint(web_r3_rapido ? "navegador: la pagina se desplaza aunque el motor este ocupado\n" : "navegador: la pagina solo se desplaza cuando el motor acaba lo que hace (como antes)\n");
+        soma_str_put(out_buf, max_out, &p, "Hecho.");
+        return 1;
+    }
+    if (args && args[0] == 'z' && args[1] == 'o' && args[2] == 'o' && args[3] == 'm') {   /* SOMA_532_ZOOM: "navegador zoom +|-|0" */
+        void browser_zoom(int dir); int browser_zoom_actual(void);
+        const char *q = args + 4; while (*q == ' ') q++;
+        browser_zoom(*q == '+' ? 1 : *q == '-' ? -1 : 0);
+        kprint("navegador: zoom "); kprint_dec((uint32_t)browser_zoom_actual()); kprint(" %\n");
+        soma_str_put(out_buf, max_out, &p, "Hecho.");
+        return 1;
+    }
+    if (es_medidas) {   /* SOMA_523_NAVEGADOR: "navegador medidas" */
+        void web_r3_rueda_stats(uint32_t *max, uint32_t *n, uint32_t *lentas, uint32_t *media, int reset);
+        uint32_t mx = 0, n = 0, le = 0, me = 0; web_r3_rueda_stats(&mx, &n, &le, &me, 1);
+        kprint("navegador: tras desplazar, la vista tardo en pintarse "); kprint_dec(n); kprint(" veces; media "); kprint_dec(me);
+        kprint(" ms, la peor "); kprint_dec(mx); kprint(" ms, de 250 ms o mas: "); kprint_dec(le); kprint("\n");
+        soma_str_put(out_buf, max_out, &p, "Medidas del navegador en la consola.");
+        return 1;
+    }
+#endif
     if (args && *args) gui_open_browser(args); else gui_open_web();
     soma_str_put(out_buf, max_out, &p, "Navegador abierto.");
     return 1;
@@ -994,6 +1036,7 @@ static int cmd_ajustes(const char *args, char *out_buf, uint32_t max_out)
     if (args && args[0] == 'v' && args[1] == 'o' && args[2] == 'z') { void settings_goto_voz(void); settings_goto_voz(); }   /* SOMA_246: "ajustes voz" */
     if (args && args[0] == 's' && args[1] == 'o' && args[2] == 'n') { void settings_goto_sonido(void); settings_goto_sonido(); }   /* SOMA_250: "ajustes sonido" */
     if (args && args[0] == 'l' && args[1] == 'c' && args[2] == 'm') { void settings_goto_lcm(void); settings_goto_lcm(); }     /* SOMA_257_LCM: "ajustes lcm" */
+    if (args && args[0] == 'f' && args[1] == 'u') { void settings_goto_fuentes(void); settings_goto_fuentes(); }   /* SOMA_517_FUENTES: "ajustes fuentes" */
     if (args && (args[0] == 'h' || args[0] == 'f') && (args[1] == 'o' || args[1] == 'e')) { void settings_goto_hora(void); settings_goto_hora(); }   /* SOMA_332_HORA: "ajustes hora" / "ajustes fecha" */
     gui_open_settings();
     soma_str_put(out_buf, max_out, &p, "Ajustes abiertos.");

@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset="utf-8"><title>lienzo</title><script src="_inf.js"></script></head><body style="margin:8px;font:14px sans-serif">
+<canvas id="c" width="600" height="320" style="border:1px solid #ccc"></canvas>
+<script>
+var c = document.getElementById('c'), x = c.getContext('2d');
+var g = x.createLinearGradient(0, 0, 600, 0); g.addColorStop(0, '#1e3c72'); g.addColorStop(1, '#2a5298'); x.fillStyle = g; x.fillRect(0, 0, 600, 60);
+x.fillStyle = '#fff'; x.font = 'bold 24px sans-serif'; x.textBaseline = 'middle'; x.fillText('Canvas 2D en SOMA', 20, 30);
+x.font = '14px serif'; x.textAlign = 'right'; x.fillText('serif, derecha', 580, 30);
+x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+x.lineWidth = 6; x.lineJoin = 'round'; x.lineCap = 'round'; x.strokeStyle = '#e63946'; x.beginPath(); x.moveTo(30, 280); x.bezierCurveTo(120, 100, 200, 300, 280, 120); x.stroke();
+x.lineJoin = 'miter'; x.lineCap = 'butt'; x.strokeStyle = '#2a9d8f'; x.lineWidth = 8; x.beginPath(); x.moveTo(320, 280); x.lineTo(360, 120); x.lineTo(400, 280); x.stroke();
+x.setLineDash([10, 6]); x.lineWidth = 2; x.strokeStyle = '#333'; x.strokeRect(430, 90, 140, 90); x.setLineDash([]);
+x.beginPath(); x.arc(500, 240, 50, 0, Math.PI * 1.5); x.lineTo(500, 240); x.closePath(); x.fillStyle = 'rgba(244, 162, 97, 0.8)'; x.fill(); x.stroke();
+var r = x.createRadialGradient(150, 200, 5, 150, 200, 60); r.addColorStop(0, '#fff'); r.addColorStop(1, 'rgba(0,0,255,0)'); x.fillStyle = r; x.fillRect(90, 140, 120, 120);
+x.save(); x.translate(470, 135); x.rotate(-0.3); x.fillStyle = '#000'; x.font = '16px sans-serif'; x.fillText('girado', -25, 5); x.restore();
+x.save(); x.beginPath(); x.rect(20, 300, 100, 15); x.clip(); x.fillStyle = '#8e44ad'; x.beginPath(); x.arc(70, 307, 30, 0, 7); x.fill(); x.restore();
+var px = x.getImageData(70, 305, 1, 1).data; informa('clip', px[0] === 142 && px[2] === 173, px.join());
+</script></body></html>

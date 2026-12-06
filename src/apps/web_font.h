@@ -11,6 +11,9 @@
 #define WF_ORB    0x200  /* SOMA_225: SOMA Orbital (fuente propia) */
 #define WF_TEC    0x400  /* SOMA_225: SOMA Tecnica (fuente propia) */
 #define WF_SERIF  0x800  /* SOMA_347_NAVEGADOR_SERIF: contenido web con font-family serif: Liberation Serif (anchos de Times) */
+/* SOMA_517_FUENTES: bits 24..29 = familia anadida (fuentes_lista.h) + 1; lo que no tenga sale de DejaVu */
+#define WF_XFAM(i) ((((int)(i) + 1) & 0x3F) << 24)
+#define WF_XMASK   (0x3F << 24)
 /* SOMA_348_FUENTES_WEB: bits 16..23 = cara de @font-face (WF_FACE(id)); si no tiene el glifo, se usa la de respaldo */
 #define WF_FACE(id) (((int)(id) & 0xFF) << 16)
 int wf_web_add(uint8_t *sfnt, uint32_t n, uint32_t key, int bold);   /* 0 = no cabe o no es TrueType; si no, la cara (sfnt pasa a ser suyo) */
@@ -33,6 +36,7 @@ void wf_ui_set(int mono, int scale);
 #define WF_FAM_LIBERATION 2
 #define WF_FAM_ORBITAL 3      /* SOMA_225: fuentes propias */
 #define WF_FAM_TECNICA 4
+#define WF_FAM_X0 16          /* SOMA_517_FUENTES: WF_FAM_X0 + i = familia i de fuentes_lista.h */
 void wf_ui_set_family(int fam, int scale);
 int  wf_ui_family(void);
 int  wf_ui_mono(void);

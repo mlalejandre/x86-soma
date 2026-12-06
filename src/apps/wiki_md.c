@@ -182,6 +182,12 @@ uint32_t wmd_convierte(const char *s, uint32_t n, char *out, uint32_t cap, char 
                 salto(&w, 1); put_s(&w, "![");
                 for (char *q = alt; *q; q++) if (*q != ']' && *q != '[' && *q != '\n') put_c(&w, *q);
                 put_s(&w, "](zimg:"); { char d[8]; int dk = 0, v = ni; do { d[dk++] = (char)('0' + v % 10); v /= 10; } while (v); while (dk) put_c(&w, d[--dk]); }
+                if (wi > 0 && hi > 0 && wi <= 4000 && hi <= 4000) {   /* SOMA_515_FLUIDEZ: su tamano (el hueco no cambia al llegar la imagen) */
+                    char d[16]; int dk; put_c(&w, '@');
+                    dk = 0; { int v = wi; do { d[dk++] = (char)('0' + v % 10); v /= 10; } while (v); } while (dk) put_c(&w, d[--dk]);
+                    put_c(&w, 'x');
+                    dk = 0; { int v = hi; do { d[dk++] = (char)('0' + v % 10); v /= 10; } while (v); } while (dk) put_c(&w, d[--dk]);
+                }
                 put_c(&w, ')'); ni++; salto(&w, 1);
                 continue;
             }

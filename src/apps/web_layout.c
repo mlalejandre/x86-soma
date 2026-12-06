@@ -23,7 +23,7 @@ static inline int ceil64(int v) { return g_wl181_off ? ((v + 63) >> 6) : ((v + 3
 
 static int lenv(const struct wlen *l, int base, int def)
 {
-    if (l->kind == LK_VAL) return l->px + (int)(((int64_t)base * l->pct) / 10000);
+    if (l->kind == LK_VAL) return l->ex ? wc_expr_eval(l->ex, base) : l->px + (int)(((int64_t)base * l->pct) / 10000);   /* SOMA_530_CSS */
     return def;
 }
 static int fontfl(const struct wstyle *s) { return (s->bold ? WF_BOLD : 0) | (s->italic ? WF_ITALIC : 0) | (s->mono ? WF_MONO : 0) | (s->serif ? WF_SERIF : 0) | WF_FACE(s->wface); }   /* SOMA_348: cara de @font-face */
@@ -356,7 +356,7 @@ static void build_content(struct wbld *B, struct wbox *b, struct wnode *n, int f
             int d = edisp(c); if (d == D_NONE) continue;
             if (is_float(c->st) || is_abs(c->st)) continue;
             if (d == D_CONTENTS) { if (has_block_desc(c, 0)) C.need_blocks = 1; continue; }
-            if (is_replaced(c)) continue;
+            if (is_replaced(c)) { if (blocklevel(d) && !wl181_off()) C.need_blocks = 1; continue; }   /* SOMA_526_CANVAS: img/canvas con display:block junto a texto (aunque sea un espacio) quedaban a 0x0 */
             if (blocklevel(d)) C.need_blocks = 1; else if (d == D_INLINE && has_block_desc(c, 0)) C.need_blocks = 1;
         }
         for (int k = 0; k < 2 && !C.need_blocks; k++) { struct wnode *ps = pse_of(n, k); if (ps && !is_float(ps->st) && !is_abs(ps->st) && blocklevel(edisp(ps))) C.need_blocks = 1; }   /* SOMA_188 */
@@ -440,6 +440,7 @@ static struct wbox *build_elem(struct wbld *B, struct wnode *n, struct wbox *par
         switch (n->tag) {
         case WT_IMG: b->ctl = CTL_IMG; break;
         case WT_SVG: b->ctl = CTL_IMG; break;       /* SOMA_PARCHE_028_UI: <svg> en linea, rasterizado por la pasarela */
+        case WT_CANVAS: b->ctl = CTL_CANVAS; break;  /* SOMA_526_CANVAS */
         case WT_SELECT: b->ctl = CTL_SELECT; break;
         case WT_TEXTAREA: b->ctl = CTL_TEXTAREA; break;
         case WT_INPUT: {
@@ -462,6 +463,7 @@ static struct wbox *build_elem(struct wbld *B, struct wnode *n, struct wbox *par
     } else {
         b = mkbox(B, n, s, BK_BLOCK); if (!b) return 0;
         if (d == D_INLINE_BLOCK || d == D_TABLE_CELL || s->overflow_x || s->overflow_y || is_float(s) || is_abs(s)) b->flags |= BF_BFC;
+        if ((s->col_n > 1 || s->col_w > 0) && !wl181_off()) b->flags |= BF_BFC;   /* SOMA_534_COLUMNAS: un multicolumna es un contexto de bloque propio */
     }
     b->parent = parent;
     if (is_float(s)) b->flags |= BF_FLOAT;
@@ -591,7 +593,7 @@ static void repl_size(struct wlay *L, struct wbox *b, int cbw, int cbh, int *pw,
     /* SOMA_PARCHE_028_UI: con el ancho puesto por CSS y el alto automatico, los atributos width/height solo dan la proporcion
      * (como en los navegadores actuales): evita fotos estiradas con img{width:100%;height:auto} */
     int ar_w = 0, ar_h = 0;
-    if (s->width.kind == LK_VAL && s->height.kind != LK_VAL && (b->ctl == CTL_IMG)) {
+    if (s->width.kind == LK_VAL && s->height.kind != LK_VAL && (b->ctl == CTL_IMG || b->ctl == CTL_CANVAS)) {
         int aw = attr_px(n, "width", -1, &ip), ah = attr_px(n, "height", -1, &ip);
         if (aw > 0 && ah > 0) { ar_w = aw; ar_h = ah; }
         h = -1;
@@ -1308,6 +1310,176 @@ static void shift_content(struct wbox *b, int dy)
     if (b->baseline >= 0) b->baseline += dy;
 }
 
+/* ----------------------------- columnas ----------------------------- */
+/* SOMA_534_COLUMNAS: column-count / column-width / columns. El contenido se maqueta una vez al ancho de una columna y luego se
+ * reparte: se trocea en unidades (lineas de texto, o cajas enteras cuando no se pueden partir: con fondo o borde, break-inside:avoid,
+ * flex, tablas, imagenes...), se busca el alto de columna mas bajo con el que todo cabe en N columnas (equilibradas, como Chrome) y
+ * cada unidad se corre a su columna. Las cajas partidas entre columnas (sin nada que pintar propio) se ensanchan para abarcar lo suyo. */
+struct mcu { int32_t y0, y1, ly0, ly1, oa, ob; int16_t col; uint8_t done; struct wbox *box; };   /* oa..ob: lineas del mismo bloque (ob = 0 en una caja) */
+struct mcr { struct wbox *box; int32_t u0, u1; uint8_t whole; };
+struct mco { struct wbox *own; int32_t u0, u1; };
+struct mcv { struct mcu *u; int nu, capu; struct mcr *r; int nr, capr; struct mco *o; int no, capo; int fail; };
+struct mci { int32_t y0, y1; };
+
+static int mc_add(struct mcv *V, int32_t y0, int32_t y1, struct wbox *box, int32_t ly0, int32_t ly1)
+{
+    if (V->nu >= 20000 || !grow((void **)&V->u, &V->capu, V->nu, sizeof *V->u)) { V->fail = 1; return 0; }
+    struct mcu *u = &V->u[V->nu++]; u->y0 = y0; u->y1 = y1 < y0 ? y0 : y1; u->ly0 = ly0; u->ly1 = ly1; u->col = 0; u->done = 0; u->box = box; u->oa = u->ob = 0; return 1;
+}
+static int mc_split_ok(const struct wbox *c)
+{
+    if (c->kind != BK_BLOCK || (c->flags & (BF_BFC | BF_FLOAT | BF_ABS)) || c->h <= 0 || c->abs_chain) return 0;
+    if (!c->first && !c->nfrags) return 0;
+    if (c->flags & BF_ANON) return 1;
+    const struct wstyle *s = c->st; if (!s) return 0;
+    if (has_visual(s) || s->brk_avoid || s->display == D_LIST_ITEM || s->shadow_color || s->ish_color || s->position == P_STICKY || s->opacity < 255) return 0;
+    return c->rdx == 0 && c->rdy == 0;
+}
+/* lineas de una caja con contenido en linea: intervalos de los fragmentos y atomos, ordenados y fundidos */
+static void mc_lines(struct mcv *V, struct wbox *o, int32_t base)
+{
+    int n = o->nfrags; for (int i = 0; i < o->nitems; i++) if (o->items[i].box && (o->items[i].type == II_ATOM || o->items[i].type == II_FLOAT)) n++;
+    if (!n) return;
+    struct mci *iv = (struct mci *)kmalloc((size_t)n * sizeof *iv); if (!iv) { V->fail = 1; return; }
+    int k = 0;
+    for (int i = 0; i < o->nfrags; i++) { iv[k].y0 = o->frags[i].y - o->frags[i].asc; iv[k].y1 = o->frags[i].y + o->frags[i].dsc; k++; }
+    for (int i = 0; i < o->nitems; i++) { struct wbox *x = o->items[i].box; if (x && (o->items[i].type == II_ATOM || o->items[i].type == II_FLOAT)) { iv[k].y0 = x->y; iv[k].y1 = x->y + x->h; k++; } }
+    for (int gap = k / 2; gap > 0; gap /= 2)                      /* Shell: los fragmentos ya vienen casi en orden */
+        for (int i = gap; i < k; i++) { struct mci t = iv[i]; int j = i; while (j >= gap && iv[j - gap].y0 > t.y0) { iv[j] = iv[j - gap]; j -= gap; } iv[j] = t; }
+    int m = 0;                                                    /* fundir los que se solapan: una linea */
+    for (int i = 0; i < k; i++) { if (m && iv[i].y0 < iv[m - 1].y1) { if (iv[i].y1 > iv[m - 1].y1) iv[m - 1].y1 = iv[i].y1; } else iv[m++] = iv[i]; }
+    int u0 = V->nu;
+    for (int i = 0; i < m; i++) {
+        /* los huecos entre lineas (interlineado) se reparten a medias: la linea i va de su frontera de arriba a la de abajo */
+        int32_t top = i ? (iv[i - 1].y1 + iv[i].y0) / 2 : iv[0].y0 - (m > 1 ? (iv[1].y0 - iv[0].y1) / 2 : 0);
+        int32_t bot = i + 1 < m ? (iv[i].y1 + iv[i + 1].y0) / 2 : iv[i].y1 + (m > 1 ? (iv[i].y0 - iv[i - 1].y1) / 2 : 0);
+        if (!mc_add(V, base + top, base + bot, 0, i ? top : -BIG, i + 1 < m ? bot : BIG)) break;
+    }
+    kfree(iv);
+    for (int i = u0; i < V->nu; i++) { V->u[i].oa = u0; V->u[i].ob = V->nu; }
+    if (V->nu > u0 && grow((void **)&V->o, &V->capo, V->no, sizeof *V->o)) { struct mco *w = &V->o[V->no++]; w->own = o; w->u0 = u0; w->u1 = V->nu; }
+    else if (V->nu > u0) V->fail = 1;
+}
+static void mc_collect(struct mcv *V, struct wbox *o, int32_t base, int depth)
+{
+    if (V->fail || web_stack_left() < 4000) { V->fail = 1; return; }
+    if (o->items) { mc_lines(V, o, base); return; }
+    for (struct wbox *c = o->first; c && !V->fail; c = c->next) {
+        if (c->flags & (BF_ABS | BF_FLOAT)) continue;
+        int32_t cy = base + c->y;
+        if (depth < 12 && mc_split_ok(c)) {
+            if (!grow((void **)&V->r, &V->capr, V->nr, sizeof *V->r)) { V->fail = 1; return; }
+            int ri = V->nr++; V->r[ri].box = c; V->r[ri].u0 = V->nu; V->r[ri].whole = 0;
+            mc_collect(V, c, cy, depth + 1);
+            V->r[ri].u1 = V->nu;
+        } else mc_add(V, cy, cy + c->h, c, 0, 0);
+    }
+}
+/* reparte con columnas de alto H; 0 si hacen falta mas de n (con over, las que sobren se anaden a la derecha) */
+static int mc_fill(struct mcv *V, int32_t H, int n, int32_t top, int over, int apply)
+{
+    int col = 0, first = 1, c0 = 0; int32_t start = top;
+    for (int i = 0; i < V->nu; i++) {
+        struct mcu *u = &V->u[i];
+        if (!first && u->y1 - start > H) {
+            if (col + 1 >= n && !over) return 0;
+            if (u->ob) {   /* viudas y huerfanas (2 y 2 por defecto, como Chrome): ni una linea sola arriba ni abajo del corte */
+                int j = i; if (u->ob - j < 2) j = u->ob - 2;
+                if (j - u->oa < 2) j = u->oa;
+                if (j > c0 && j < i) { i = j; u = &V->u[i]; }
+            }
+            col++; start = u->y0; c0 = i;
+        }
+        if (u->y1 - start > H && !over) return 0;   /* una unidad que no se parte y no cabe sola: hace falta mas alto */
+        first = 0; if (apply) u->col = (int16_t)(col > 255 ? 255 : col);
+    }
+    return 1;
+}
+static void mc_norm(struct wbox *c)
+{
+    int32_t t0 = 0, b1 = c->pt + c->bt, r1 = c->w;
+    for (struct wbox *k = c->first; k; k = k->next) { if (k->flags & BF_ABS) continue; if (k->y < t0) t0 = k->y; if (k->y + k->h > b1) b1 = k->y + k->h; if (k->x + k->w > r1) r1 = k->x + k->w; }
+    for (int i = 0; i < c->nfrags; i++) { const struct wfrag *f = &c->frags[i]; if (f->y - f->asc < t0) t0 = f->y - f->asc; if (f->y + f->dsc > b1) b1 = f->y + f->dsc; if (f->x + f->w > r1) r1 = f->x + f->w; }
+    for (int i = 0; i < c->nitems; i++) { struct wbox *x = c->items[i].box; if (x && (c->items[i].type == II_ATOM || c->items[i].type == II_FLOAT)) { if (x->y < t0) t0 = x->y; if (x->y + x->h > b1) b1 = x->y + x->h; if (x->x + x->w > r1) r1 = x->x + x->w; } }
+    if (t0 < 0) { c->y += t0; shift_content(c, -t0); b1 -= t0; }
+    c->h = b1 + c->pb + c->bb; c->w = r1;   /* el alto, el de lo que le queda (antes era el de todo su contenido en una columna) */
+}
+static int lay_multicol(struct wlay *L, struct wbox *b, struct wctx *cx, int cw)
+{
+    const struct wstyle *s = b->st;
+    int gap = s->gap_c.kind == LK_VAL ? lenv(&s->gap_c, cw, 0) : s->font_px; if (gap < 0) gap = 0;
+    int n = s->col_n;
+    if (s->col_w > 0) { int nw = (cw + gap) / (s->col_w + gap); if (nw < 1) nw = 1; n = n > 0 && n < nw ? n : nw; }
+    if (n < 1) n = 1;
+    if (n > 32) n = 32;
+    int colw = n > 1 ? (cw - (n - 1) * gap) / n : cw;
+    if (colw < 8) { n = 1; colw = cw; }
+    b->mc_n = 0;
+    int ch = b->items ? lay_inline(L, b, cx, colw) : lay_blocks(L, b, cx, colw);
+    if (n < 2) return ch;
+    int32_t top = b->pt + b->bt;
+    struct mcv V; memset(&V, 0, sizeof V);
+    mc_collect(&V, b, 0, 0);
+    if (V.fail || !V.nu) goto fin;
+    int32_t maxy = top; for (int i = 0; i < V.nu; i++) if (V.u[i].y1 > maxy) maxy = V.u[i].y1;
+    int32_t total = maxy - top; if (ch > total) total = ch;   /* con el margen inferior del ultimo, como Chrome */
+    if (total <= 0) goto fin;
+    int32_t lo = (total + n - 1) / n, hi = total;
+    while (lo < hi) { int32_t mid = lo + (hi - lo) / 2; if (mc_fill(&V, mid, n, top, 0, 0)) hi = mid; else lo = mid + 1; }
+    int32_t H = lo; int over = 0;
+    if (b->def_h >= 0 && (s->col_fill || H > b->def_h)) { H = b->def_h > 0 ? b->def_h : 1; over = 1; }   /* alto fijo: se llenan en orden y lo que sobre va a columnas de mas */
+    mc_fill(&V, H, n, top, over, 1);
+    int ncol = 1; for (int i = 0; i < V.nu; i++) if (V.u[i].col + 1 > ncol) ncol = V.u[i].col + 1;
+    int32_t cs[256], dx[256], dy[256], hmax = 0;
+    for (int k = 0; k < ncol; k++) cs[k] = -1;
+    cs[0] = top; for (int i = 0; i < V.nu; i++) { int k = V.u[i].col; if (k && cs[k] < 0) cs[k] = V.u[i].y0; }
+    for (int k = 0; k < ncol; k++) { if (cs[k] < 0) cs[k] = top; dx[k] = k * (colw + gap); dy[k] = top - cs[k]; }
+    for (int i = 0; i < V.nu; i++) { int k = V.u[i].col; int32_t h = V.u[i].y1 - cs[k]; if (h > hmax) hmax = h; }
+    if (hmax < H) hmax = H;
+    /* 1) cajas partidas que al final caen enteras en una columna: se mueven ellas (de fuera a dentro) */
+    for (int r = 0; r < V.nr; r++) {
+        struct mcr *R = &V.r[r]; if (R->u0 >= R->u1) continue;
+        int k = V.u[R->u0].col, same = 1;
+        for (int i = R->u0; i < R->u1; i++) if (V.u[i].done || V.u[i].col != k) { same = 0; break; }
+        if (!same) continue;
+        R->box->x += dx[k]; R->box->y += dy[k]; R->whole = 1;
+        for (int i = R->u0; i < R->u1; i++) V.u[i].done = 1;
+    }
+    /* 2) cajas enteras */
+    for (int i = 0; i < V.nu; i++) { struct mcu *u = &V.u[i]; if (u->done || !u->box) continue; u->box->x += dx[u->col]; u->box->y += dy[u->col]; u->done = 1; }
+    /* 3) lineas: cada fragmento, decoracion o atomo va con la linea en la que esta */
+    for (int w = 0; w < V.no; w++) {
+        struct mco *O = &V.o[w]; struct wbox *o = O->own;
+        if (V.u[O->u0].done) continue;   /* la caja entera ya se movio (todas sus lineas quedan marcadas a la vez) */
+        for (int i = 0; i < o->nfrags; i++) {
+            struct wfrag *f = &o->frags[i]; int lo2 = O->u0, hi2 = O->u1 - 1;
+            while (lo2 < hi2) { int mid = (lo2 + hi2 + 1) / 2; if (V.u[mid].ly0 <= f->y) lo2 = mid; else hi2 = mid - 1; }
+            f->x += dx[V.u[lo2].col]; f->y += dy[V.u[lo2].col];
+        }
+        for (int i = 0; i < o->ndecos; i++) {
+            struct wdeco *d = &o->decos[i]; int32_t m = (d->y0 + d->y1) / 2; int lo2 = O->u0, hi2 = O->u1 - 1;
+            while (lo2 < hi2) { int mid = (lo2 + hi2 + 1) / 2; if (V.u[mid].ly0 <= m) lo2 = mid; else hi2 = mid - 1; }
+            d->x0 += dx[V.u[lo2].col]; d->x1 += dx[V.u[lo2].col]; d->y0 += dy[V.u[lo2].col]; d->y1 += dy[V.u[lo2].col];
+        }
+        for (int i = 0; i < o->nitems; i++) {
+            struct wbox *x = o->items[i].box; if (!x || (o->items[i].type != II_ATOM && o->items[i].type != II_FLOAT)) continue;
+            int32_t m = x->y + x->h / 2; int lo2 = O->u0, hi2 = O->u1 - 1;
+            while (lo2 < hi2) { int mid = (lo2 + hi2 + 1) / 2; if (V.u[mid].ly0 <= m) lo2 = mid; else hi2 = mid - 1; }
+            x->x += dx[V.u[lo2].col]; x->y += dy[V.u[lo2].col];
+        }
+        for (int i = O->u0; i < O->u1; i++) V.u[i].done = 1;
+    }
+    /* 4) las cajas partidas abarcan lo suyo (de dentro a fuera) */
+    for (int r = V.nr - 1; r >= 0; r--) if (!V.r[r].whole) mc_norm(V.r[r].box);
+    b->mc_n = ncol; b->mc_cw = colw; b->mc_gap = gap; b->mc_h = hmax;
+    ch = over ? H : hmax;   /* el alto de las columnas (equilibrado o el fijado) */
+fin:
+    if (V.u) kfree(V.u);
+    if (V.r) kfree(V.r);
+    if (V.o) kfree(V.o);
+    return ch;
+}
+
 /* ----------------------------- flex ----------------------------- */
 struct wfi { struct wbox *b; int base, minv, maxv, grow, shrink, main, frozen, cross, auto_m; };
 /* SOMA_347_NAVEGADOR_FLEXMIN: tamano principal hipotetico = base flex acotada por min/max (CSS Flexbox 9.2). Con el se reparten
@@ -1938,7 +2110,11 @@ static void lay_content(struct wlay *L, struct wbox *b, struct wctx *cx)
     int ch = 0; b->baseline = -1;
     switch (b->kind) {
     case BK_REPL: ch = b->cont_h; break;
-    case BK_BLOCK: ch = b->items ? lay_inline(L, b, cx, cw) : lay_blocks(L, b, cx, cw); break;
+    case BK_BLOCK:
+        b->mc_n = 0;
+        if (b->st && !(b->flags & BF_ANON) && (b->st->col_n > 1 || b->st->col_w > 0) && !wl181_off()) ch = lay_multicol(L, b, cx, cw);   /* SOMA_534_COLUMNAS */
+        else ch = b->items ? lay_inline(L, b, cx, cw) : lay_blocks(L, b, cx, cw);
+        break;
     case BK_FLEX: ch = lay_flex(L, b, cw); break;
     case BK_GRID: ch = lay_grid(L, b, cw); break;
     case BK_TABLE: ch = lay_table(L, b, cw); break;
@@ -1972,15 +2148,46 @@ static void lay_content(struct wlay *L, struct wbox *b, struct wctx *cx)
 }
 
 /* ----------------------------- API ----------------------------- */
+/* SOMA_526_CANVAS: lo que el canvas 2D necesita de la maquetacion: texto con las fuentes del navegador e imagenes de la pagina */
+#define CV526_NL 16
+static struct wlay *g_cv526_lay[CV526_NL];
+static void cv526_text(uint8_t *mask, int mw, int mh, int x, int base, const char *s, uint32_t n, int px, int fl)
+{
+    if (fb_target_on()) return;                               /* ya hay un bufer propio en curso: fb_target_begin no se anida */
+    uint32_t *tmp = (uint32_t *)kmalloc((size_t)mw * (size_t)mh * 4u); if (!tmp) return;
+    fb_target_begin(tmp, (uint32_t)mw, (uint32_t)mh);
+    fb_fill_rect(0, 0, (uint32_t)mw, (uint32_t)mh, 0xFF000000u);
+    wf_draw(x, base, s, n, px, 0xFFFFFF, fl, 255);
+    fb_target_end();
+    for (size_t i = 0; i < (size_t)mw * (size_t)mh; i++) { uint32_t p = tmp[i]; mask[i] = (uint8_t)((((p >> 16) & 255) + ((p >> 8) & 255) + (p & 255)) / 3); }
+    kfree(tmp);
+}
+static int cv526_text_w(const char *s, uint32_t n, int px, int fl, int *asc, int *dsc)
+{
+    *asc = wf_web_ascent(px); *dsc = wf_web_descent(px); return wf_width64(s, n, px, fl);   /* en 1/64 px; la macro de arriba le pone WF_WEB, como al dibujar */
+}
+static int cv526_page_img(struct wdoc *d, struct wnode *img, const uint32_t **px, int *w, int *h, int *alpha)
+{
+    for (int i = 0; i < CV526_NL; i++) {
+        struct wlay *L = g_cv526_lay[i]; if (!L || L->d != d) continue;
+        struct wimginfo ii; const char *src = wl_img_src(img);
+        if (!src || !img_info(L, src, &ii) || ii.state != 2 || !ii.px) return 0;
+        *px = ii.px; *w = ii.pw > 0 ? ii.pw : ii.w; *h = ii.ph > 0 ? ii.ph : ii.h; *alpha = ii.has_alpha; return *w > 0 && *h > 0;
+    }
+    return 0;
+}
 struct wlay *wl_new(struct wdoc *d, struct wcss *css, wl_img_cb cb, void *ud)
 {
     struct wlay *L = (struct wlay *)kmalloc(sizeof(*L)); if (!L) return 0;
     memset(L, 0, sizeof *L); L->d = d; L->css = css; L->img_cb = cb; L->img_ud = ud; L->ar.limit = 48u << 20; L->zoom = 100;
+    for (int i = 0; i < CV526_NL; i++) if (!g_cv526_lay[i]) { g_cv526_lay[i] = L; break; }
+    wd_canvas.text = cv526_text; wd_canvas.text_w = cv526_text_w; wd_canvas.page_img = cv526_page_img;
     return L;
 }
 void wl_free(struct wlay *L)
 {
     if (!L) return;
+    for (int i = 0; i < CV526_NL; i++) if (g_cv526_lay[i] == L) g_cv526_lay[i] = 0;
     wa_free_all(&L->ar); if (L->deferred) kfree(L->deferred); kfree(L);
 }
 static void clear_boxes(struct wnode *n)
@@ -2480,6 +2687,13 @@ static void paint_ctl(struct wpt *P, struct wbox *b, int x, int y, int alpha)
             } else if (cw > 24 && ch > 24) fillr(P, cx_, cy_, cw, ch, mul_alpha(0x18808080u, alpha));
         }
         break; }
+    case CTL_CANVAS: {                              /* SOMA_526_CANVAS: el mapa de pixeles del canvas, escalado a su caja */
+        int iw = 0, ih = 0; const uint32_t *ipx = 0;
+        if (wd_canvas.img && wd_canvas.img(n, &iw, &ih, &ipx)) {
+            struct wimginfo ii; memset(&ii, 0, sizeof ii); ii.w = iw; ii.h = ih; ii.px = ipx; ii.state = 2; ii.has_alpha = 1;
+            draw_image(P, cx_, cy_, cw, ch, &ii, s->radius, alpha);
+        }
+        break; }
     case CTL_TEXT: case CTL_PASSWORD: case CTL_TEXTAREA: {
         const char *t = wl_ctl_text(n); uint32_t tl = wu_strlen(t); int showph = 0;
         char *pw = 0;
@@ -2648,6 +2862,18 @@ static int box_scroll(const struct wbox *b)
 }
 /* SOMA_181: position: sticky (solo con top en px/%): el cuadro se queda pegado al borde superior del visor sin salir de su padre.
  * y_cur: y actual del cuadro en el sistema de coordenadas de y_view (borde superior del visor en ese mismo sistema). */
+/* SOMA_525_CAPAS: lo que falta hasta pegarse (raw) y el sitio que deja el padre (room; 1<<29 si no hay padre) */
+static int sticky_lim(const struct wlay *L, const struct wbox *b, int y_cur, int y_view, int *raw, int *room)
+{
+    const struct wstyle *s = b->st;
+    if (!s || s->position != P_STICKY || s->top.kind != LK_VAL || (b->flags & BF_ANON) || wl181_off()) return 0;
+    *raw = y_view + lenv(&s->top, L->vh, 0) - y_cur; *room = 1 << 29;
+    const struct wbox *par = b->parent;
+    if (par) { int oy = y_cur - b->y - b->rdy; *room = oy + par->h - par->pb - par->bb - b->mb - (y_cur + b->h); }
+    return 1;
+}
+/* SOMA_525_CAPAS: el fijo o pegajoso se copia tal cual sobre el fondo corrido: tiene que tapar del todo su rectangulo */
+static int capa_opaca(const struct wstyle *s) { return s && (s->bg_color >> 24) == 255 && s->opacity >= 255 && s->radius <= 6; }
 static int sticky_dy(const struct wlay *L, const struct wbox *b, int y_cur, int y_view)
 {
     const struct wstyle *s = b->st;
@@ -2672,7 +2898,17 @@ static void paint_abs_list(struct wpt *P, struct wbox *cb, int x, int y, int alp
     /* la cadena esta en orden inverso de construccion */
     for (int i = 0; i < n / 2; i++) { struct wbox *t = arr[i]; arr[i] = arr[n - 1 - i]; arr[n - 1 - i] = t; }
     for (int i = 1; i < n; i++) { struct wbox *t = arr[i]; int j = i - 1; while (j >= 0 && arr[j]->zi > t->zi) { arr[j + 1] = arr[j]; j--; } arr[j + 1] = t; }
-    for (int i = 0; i < n; i++) paint_box(P, arr[i], fixed_pass ? P->vx : x, fixed_pass ? P->vy : y, alpha, depth + 1);   /* SOMA_181: fixed es relativo al visor, no a la pantalla */
+    if (fixed_pass && P->L->capa == 1) return;                     /* SOMA_525_CAPAS: el fondo va sin fijos */
+    for (int i = 0; i < n; i++) {
+        if (fixed_pass && P->L->capa == 2) {                          /* SOMA_525_CAPAS: donde queda cada fijo visible */
+            struct wbox *a = arr[i]; const struct wstyle *as = a->st;
+            int fx = P->vx + a->x + a->rdx, fy = P->vy + a->y + a->rdy;
+            if (as && !(a->flags & BF_ANON) && as->display != D_NONE && a->w > 0 && a->h > 0 && fy < P->cy1 && fy + a->h > P->cy0 && fx < P->cx1 && fx + a->w > P->cx0) {
+                if (P->L->nfij < 16 && capa_opaca(as)) { int32_t *r = P->L->fij[P->L->nfij++]; r[0] = fx - P->vx; r[1] = fy - P->vy; r[2] = a->w; r[3] = a->h; } else P->L->fij_mal = 1;
+            }
+        }
+        paint_box(P, arr[i], fixed_pass ? P->vx : x, fixed_pass ? P->vy : y, alpha, depth + 1);   /* SOMA_181: fixed es relativo al visor, no a la pantalla */
+    }
 }
 
 /* SOMA_188: transform rotate()/scale() en cajas decorativas (iconos CSS: X, chevrones, hamburguesas). Aritmetica entera:
@@ -2754,7 +2990,24 @@ static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, 
     int x = ox + b->x + b->rdx, y = oy + b->y + b->rdy;
     int anon = (b->flags & BF_ANON) != 0;
     if (s && !anon && s->display == D_NONE) return;
-    if (s && s->position == P_STICKY) y += sticky_dy(L, b, y, P->vy);
+    if (s && s->position == P_STICKY) {
+        int raw, room;
+        if (L->capa && !anon && sticky_lim(L, b, y, P->vy + L->capa_dv, &raw, &room) && room > 0) {
+            /* SOMA_525_CAPAS: segun la vista real. Pegado: va en la capa de arriba (no en el fondo) mientras siga pegado;
+             * suelto o topado con el final de su padre: va en el fondo mientras siga igual */
+            if (raw >= 0 && raw <= room) {
+                if (-raw > L->fij_lo) L->fij_lo = -raw;
+                if (room - raw < L->fij_hi) L->fij_hi = room - raw;
+                if (L->capa == 1) return;
+                int vt = P->vy + L->capa_dv, ys = y + raw;
+                if (b->w > 0 && b->h > 0 && ys < vt + L->capa_vh && ys + b->h > vt) {
+                    if (L->nfij < 16 && capa_opaca(s)) { int32_t *r = L->fij[L->nfij++]; r[0] = x - P->vx; r[1] = ys - vt; r[2] = b->w; r[3] = b->h; } else L->fij_mal = 1;
+                }
+                y = ys;
+            } else if (raw < 0) { if (-raw < L->fij_hi) L->fij_hi = -raw; }
+            else { if (room - raw > L->fij_lo) L->fij_lo = room - raw; y += room; }
+        } else y += sticky_dy(L, b, y, P->vy);
+    }
     int a2 = (s && !anon && s->opacity < 255) ? alpha * s->opacity / 255 : alpha;
     if (a2 <= 0) return;
     if (b->h > 0 && b->abs_chain == 0 && (y > P->cy1 + 600 || y + b->h < P->cy0 - 600)) return;
@@ -2795,6 +3048,14 @@ static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, 
             draw_border(P, x, y, b->w, b->h, b, a2);
             /* SOMA_347: un <li> elemento de un contenedor flex o grid no lleva vineta (Chrome y Safari: ul{display:flex} quita los puntos) */
             if (s->display == D_LIST_ITEM && !(b->parent && (b->parent->kind == BK_FLEX || b->parent->kind == BK_GRID) && !wl181_off())) paint_marker(P, b, x, y, a2);
+            if (b->mc_n > 1 && s->crule_s && s->crule_w) {   /* SOMA_534_COLUMNAS: column-rule, en medio de cada separacion */
+                uint32_t rc = mul_alpha(s->crule_c ? s->crule_c : s->color, a2); int rw = s->crule_w, ry = y + b->bt + b->pt;
+                for (int k = 1; k < b->mc_n; k++) {
+                    int rx = x + b->bl + b->pl + k * (b->mc_cw + b->mc_gap) - (b->mc_gap + rw) / 2;
+                    if (s->crule_s == 1) fillr(P, rx, ry, rw, b->mc_h, rc);
+                    else { int on = s->crule_s == 2 ? 3 * rw : rw, step = 2 * on; for (int yy = 0; yy < b->mc_h; yy += step) fillr(P, rx, ry + yy, rw, wmin(on, b->mc_h - yy), rc); }
+                }
+            }
         }
     } else if (b->kind == BK_TROW && s && !anon && vis) {
         const struct wstyle *gs = (b->node && b->node->parent && b->node->parent->st && b->node->parent->st->display == D_TABLE_GROUP) ? b->node->parent->st : 0;
@@ -2911,7 +3172,7 @@ int wl_inner_scroll(struct wlay *L, int px, int py, int dy)
     }
     return 0;
 }
-uint32_t wl_inner_gen(const struct wlay *L) { return L ? L->inner_gen : 0; }
+uint32_t wl_inner_gen(const struct wlay *L) { return L ? L->inner_gen + wd_canvas.serial : 0; }   /* SOMA_526_CANVAS: un dibujo en un canvas pide repintar */
 /* SOMA_203: lo que el navegador aislado necesita saber de la pagina para desplazarla sin repintar: bit 0 = hay elementos fijos o
  * pegajosos (un fotograma corrido los moveria de sitio); bit 1 = hay cajas con desplazamiento propio (la rueda puede ser suya). */
 int wl_scan_flags(struct wlay *L)

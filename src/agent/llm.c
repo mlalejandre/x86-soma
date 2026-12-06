@@ -186,7 +186,8 @@ static const char *strstr_simple(const char *haystack, const char *needle)
 static int build_chat_payload_mode(const char *prompt, char *dst, uint32_t max, int json_mode)
 {
     const char *prefix = 
-        "{\"model\":\"nail-35b\","
+        "{\"model\":\"qwen4-35b-a3b\","   /* SOMA_536_SEPPIA */
+        
         "\"messages\":["
         "{\"role\":\"system\",\"content\":\"Eres el nucleo de inteligencia artificial de SOMA (Sistema Operativo Multi-Agente) x86_64. Responde con el objeto JSON estructurado cuando se solicite.\"},"
         "{\"role\":\"user\",\"content\":\"";
@@ -442,6 +443,7 @@ static int llm_health_unlocked(void)
                 if (llm_conf_set(&c, LLM_LOCAL, "modelo", lista) == 0) (void)llm_conf_save(&c);
                 kprint("LLM: el servidor sirve el modelo "); kprint(lista); kprint(" (adoptado)\n");
             }
+            llm_tam_auto(llm_tam_contexto_de(r2.body, llm_conf_get()->model[LLM_LOCAL]), llm_tam_salida_de(llm_conf_get()->model[LLM_LOCAL]));   /* SOMA_537_SEPPIA_1M: el contexto que anuncia */
         }
     }
     return (code == 200);
@@ -955,6 +957,7 @@ int llm_launcher_start(const char *model, uint32_t max_wait_ms, void (*progress)
         char served[LLM_MODEL_MAX]; served[0] = 0;
         if (llm_launcher_status(served, sizeof served) == 1 && served[0]) model = served;
         if (llm_conf_set(&c, LLM_LOCAL, "modelo", model) == 0) (void)llm_conf_save(&c);
+        llm_tam_auto(llm_tam_contexto_de(0, model), llm_tam_salida_de(model));                            /* SOMA_537_SEPPIA_1M: Seppia, 1M de contexto */
     }
     return 1;
 }

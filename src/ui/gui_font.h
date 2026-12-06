@@ -55,6 +55,7 @@ enum soma_font_face {
     FFACE_TECNICA    = 5,   /* SOMA_225: SOMA Tecnica (propia) */
     FFACE_COUNT      = 6
 };
+int         font_face_total(void);                /* SOMA_517_FUENTES: FFACE_COUNT + las familias anadidas (cara FFACE_COUNT + i) */
 int         font_face_of(int font_id);            /* cara TrueType de una entrada del catalogo (-1 = fuente de mapa de bits) */
 int         font_face_catalog_id(int face);       /* entrada del catalogo que corresponde a una cara */
 const char *font_face_name(int face);             /* nombre para mostrar ("Liberation Sans") */

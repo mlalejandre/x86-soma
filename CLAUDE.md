@@ -25,7 +25,7 @@ Lo que llega de fuera (web, correo, documentos, archivos comprimidos...) se anal
 | `src/fs` | VFS (`fs.c`: `vfs_read_alloc`, `vfs_write`), SOMAFS, SRCFS |
 | `src/net` | IP, TCP, UDP, DNS, HTTP, TLS, SSH, WireGuard |
 | `src/ui` | escritorio (`gui.c`, `gui_abrir.c` abre las ventanas), orbe, ventanas, fuentes, `textfield.c` |
-| `src/apps` | las aplicaciones: navegador (`web_*`), Procesador de textos (`doc*`, con el Maquetador `layout.c`, `docgen.c`, `tex.c`), Hoja (`hoja*`), Calculadora y motor matemático (`mate*`, `calc_app.c`, problemas: `problema.c`, `magnitudes.c`, `mate_tex.c`), Compresor (`arc*`), Partituras (`partitura*`, `sinte.c`), Wikipedia (`wiki*`, `zim.c`), Red local (`red*`), Consolas (`md_*`, `nes`, `snes*`), Correo, Noticias, YouTube, Paint... |
+| `src/apps` | las aplicaciones: navegador (`web_*`), Procesador de textos (`doc*`, con el Maquetador `layout.c`, `docgen.c`, `tex.c`), Hoja (`hoja*`), Calculadora y motor matemático (`mate*`, `calc_app.c`, problemas: `problema.c`, `magnitudes.c`, `mate_tex.c`), Compresor (`arc*`), Partituras (`partitura*`, `sinte.c`), Wikipedia (`wiki*`, `swk.c`, `zim.c`), Red local (`red*`), Consolas (`md_*`, `nes`, `snes*`), Correo, Noticias, YouTube, Paint... |
 | `src/agent` | el agente: rutas de las peticiones (`agent.c`, `agent_ruta.c`), LLM (`llm.c`, `llm_proto.c`), el LCM (`lcm_*.inc`: entiende órdenes sin modelo), shell (`shell*.c`), el matemático, el maquetador con IA |
 | `src/user` | programas de ring 3: servicios aislados (`netsvc`, `leesvc`, `zdec`, ...), Python, TinyCC, JavaScript, IA local |
 | `tests/` | pruebas en el anfitrión (C con ASan/UBSan y Python); muchas pintan las ventanas y guardan capturas |
@@ -105,6 +105,21 @@ El autor aplica los cambios con **parches autocontenidos** en Python: `parche_NN
 - **El agente (`agent.c`, protegido) atiende una misión a la vez**: la cola (`cola.c`) reparte por carriles, pero el escritorio usa
   `COLA_NUCLEO` = 1. Los puntos donde se puede pausar son `gui_fase_orden` (antes de cada orden), sin la pantalla cogida.
 
+- **La Wikipedia solo se abre ya preparada** (carpetas `NOMBRE.swk`, `src/apps/swk.h`): SOMA no lee ni convierte `.zim` (convertir
+  dentro de SOMA dejaba el escritorio a tirones). El `.zim` se convierte en el ordenador con `zim_a_soma.py` (raíz), que compila y
+  usa `tools/zim_a_soma.c` + `src/apps/swk_conv.c`; el formato y el conversor son compartidos: si cambia uno, el otro y
+  `tests/test_wiki_528.c`.  <!-- SOMA_538_GITHUB -->
+- **El navegador**: el motor (`web_*`) corre en el proceso aislado `websvc` (`websvc.c`, `web_r3.c`, `web_r3_abi.h`; permiso del
+  autor para tocarlos). El fotograma va por capas (525: fondo + fijos/pegajosos) y el desplazamiento no espera al motor (523).
+  El JavaScript es un intérprete de árbol (`web_js_run.c`): las variables locales se cachean en el nodo (`ident_local`) y las
+  cuentas de enteros pequeños no pasan por `f64` (533). Canvas 2D en `web_js_canvas.c` (526). Las páginas de prueba se comparan
+  con Chrome (`tools/banco_web/www/`, `google-chrome --headless --dump-dom`).
+- **El modelo de IA por defecto es Seppia** (`qwen4-35b-a3b`, `DEF_MODEL` en `llm_proto.c`), con 1M de contexto. Su orden y su
+  configuración salen de un solo sitio (`seppia_args`/`seppia_firma` y las variables `SEPPIA_*` de `tools/soma_lanzador.py`;
+  `tools/llm_server.py` las importa): `seppia serve ... --ctx 1048576 --port 8006` en su GPU. Un reenvío (`RELAY_CODE`) lo pone en
+  el puerto del LLM (8087). SOMA adopta el nombre con el que se sirve el modelo y, mientras el usuario no fije `llm-limites`, el
+  contexto que anuncia (`llm_tam_auto`, `llm_limites.inc`). `llm.c`, `llm_proto.c/.h` y `shell.c` están protegidos (permiso del
+  autor en el 536-537).
 - **La IA no calcula ni inventa datos**: el modelo dirige, las cuentas las hace el motor matemático exacto (`mate*.c`) y cada cifra
   se comprueba (el matemático, los problemas paso a paso, la hoja). En lo que escribe el modelo (ABC de las partituras, planes de
   los problemas, documentos), SOMA valida el resultado y, si algo falla, se lo devuelve con el fallo exacto una o dos veces.
@@ -115,7 +130,7 @@ El autor aplica los cambios con **parches autocontenidos** en Python: `parche_NN
   esperan **textos exactos** de la consola serie y de las órdenes: antes de cambiar un mensaje, buscarlo en `tools/` y `tests/`
   (el 435 cambió el de `media list` y `fault-check` dejó de pasar hasta el 467).
 
-## Estado del proyecto (diciembre de 2026, parche 508)
+## Estado del proyecto (diciembre de 2026, parche 538)
 
 Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 
@@ -146,12 +161,28 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   pantalla** (`src/ui/gui_fondo.c`, `fb_clear_fondo`, 501); **tema claro** (`tema_c` en `fb.c`, `hz_tema_*` en `gui.c`, 502);
   menús y panel como **cajones que brotan de la barra** al estilo de Caelestia (`hz_cajon`, `hz_cj_curva`, 503); el tema claro en
   los rectángulos redondeados y Apariencia al momento (504); **ventanas fluidas**: genio al apartar y traer (`hz_genio_apartar`,
-  `hz_activa_fx`), gota al cerrar y gelatina al arrastrar (`src/ui/gui_gelatina.c`), y la rueda del Procesador maquetado (505);
+  `hz_activa_fx`), gota al cerrar (`src/ui/gui_gelatina.c`; la gelatina del arrastre se quito en el 514), y la rueda del Procesador maquetado (505);
   las fotos de **Noticias** encuadradas (`foto_encuadra`, 506); Ajustes, Calendario y ayuda como **cajones de la barra**
   (`src/ui/gui_cajon.c`, `win->cajon`, 507); y esta puesta al día (508).
+- **509-522** Uso diario: tema claro en todas las aplicaciones (509); animaciones sin frenar el ratón (510); el Correo sin repintarse
+  (511); panel de SOMA y VPN (512); Wikipedia sin congelar (513, 515); sin la gelatina del arrastre (514); el Programador cierra
+  llaves y paréntesis (516); más fuentes (517) y letra al cuarto de píxel (520); muchas ventanas sin tirones (518) y las tapadas
+  sin pintar (519); `heap` y la versión del terminal (521); la red sin gastar CPU en reposo (522).
+- **523-534** El navegador a otro nivel (plan: `docs/NAVEGADOR_ANALISIS_523.md`): rueda que no espera al motor (523), `s += x`
+  lineal (524), fotograma por capas con cabeceras fijas (525), Canvas 2D (526), memoria devuelta al cerrar (527), `CSS.supports`,
+  `@supports`, `clamp()` con % y CSS anidado (530), Alpine.js (531), zoom y Ctrl+F (532), JavaScript un tercio más rápido (533) y
+  columnas CSS (534).
+- **528, 535** Wikipedia en formato propio (`swk.c`, `swk_conv.c`), preparada en el ordenador con `zim_a_soma.py` (535); el exFAT
+  recuerda dónde está cada trozo de un archivo con cadena de clusters (`cluster_at`, `g_wk` en `exfat.c`, 535).
+- **529** El montón del núcleo devuelve al sistema lo que ya no usa (`kheap_recorta`, `mem.c`, con permiso del autor).
+- **536-537** Seppia (Qwen4-35B-A3B), el modelo por defecto en `ejecutar.py` y en *Ajustes → IA*, con la configuración de 1M de
+  contexto del lanzador del Mac y los tamaños del diálogo automáticos.
+- **538** esta puesta al día para GitHub.
 
 Ideas pendientes que ha pedido el autor: notas al final, comentarios y control de cambios en el Procesador de textos; seguir
-ampliando la Calculadora (más tipos de figura, explicaciones por paso) y las demás aplicaciones con IA.
+ampliando la Calculadora (más tipos de figura, explicaciones por paso) y las demás aplicaciones con IA. Del plan del navegador
+(`docs/NAVEGADOR_ANALISIS_523.md`) quedan `@container`, `writing-mode`, consola de JavaScript, selección de texto, marcadores e
+historial, más de 6 pestañas, y WebAssembly, MediaSource y Service Workers.
 
 ## Para empezar una tarea
 

@@ -64,6 +64,8 @@ int  fb_user_exclusive(void);
 /* Recorte (Scissor Clipping) */
 void fb_set_clip(int32_t x, int32_t y, int32_t w, int32_t h);
 void fb_reset_clip(void);
+void fb_clip_limite(int32_t x, int32_t y, int32_t w, int32_t h);   /* SOMA_519_TAPADAS: ningun recorte sale de ahi */
+void fb_clip_sin_limite(void);
 void fb_get_clip(int32_t *x0, int32_t *y0, int32_t *x1, int32_t *y1);
 
 /* Primitivas gráficas optimizadas */
@@ -121,6 +123,7 @@ void fb_tr_off(void);
 void fb_tr_release(void);
 void fb_target_begin(uint32_t *buf, uint32_t w, uint32_t h);   /* PARCHE 088: dibujar en un bufer propio */
 void fb_target_end(void);
+int  fb_target_on(void);   /* SOMA_526_CANVAS: 1 si ya se dibuja en un bufer propio (no se anida) */
 struct fb_info { uint32_t w, h, bpp, pitch, active, hw_id; uint64_t phys, backbuffer_bytes, tr_bytes, presents; const char *driver; };
 void fb_get_info(struct fb_info *o);   /* PARCHE 089 */   /* PARCHE 086: libera las capas (opacidad 100 %) */
 void fb_tr_exclude(int32_t x, int32_t y, int32_t w, int32_t h);                /* zona opaca solo en el proximo volcado */

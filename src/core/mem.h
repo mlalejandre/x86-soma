@@ -45,6 +45,7 @@ int   kheap_test_self(void);
 int   kheap_test_reentry(void);   /* PARCHE 103 */
 
 size_t kheap_max_bytes(void);   /* PARCHE 086: limite actual del heap */
+uint64_t kheap_devuelto(void);   /* SOMA_529_MONTON: bytes del monton devueltos al PMM */
 /* PARCHE 089: dueno de las reservas (0 = sistema; ver acct.h) y uso del heap por dueno */
 extern volatile uint8_t kheap_owner;
 void kheap_owner_usage(uint64_t out[256], uint32_t blocks[256]);

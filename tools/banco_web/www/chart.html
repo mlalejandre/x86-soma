@@ -1,0 +1,9 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Chart</title><script src="_inf.js"></script></head><body>
+<canvas id="c" width="400" height="200"></canvas>
+<script src="lib/chart.js"></script>
+<script>
+try { var ch = new Chart(document.getElementById('c'), { type: 'bar', data: { labels: ['a','b','c'], datasets: [{ label: 'x', data: [3,5,2], backgroundColor: '#ff0000' }] }, options: { animation: false } });
+  setTimeout(function () { var x = document.getElementById('c').getContext('2d'); var px = x.getImageData ? x.getImageData(0, 0, document.getElementById('c').width, document.getElementById('c').height).data : null; var n = 0; if (px) for (var i = 0; i < px.length; i += 4) if (px[i] > 200 && px[i+1] < 50) n++;
+    informa('barras', n > 500, 'pixeles rojos=' + n); }, 500);
+} catch (e) { informa('excepcion', false, '' + e); }
+</script></body></html>

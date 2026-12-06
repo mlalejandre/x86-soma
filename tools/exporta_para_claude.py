@@ -91,8 +91,11 @@ TEMAS = {
                    "src/apps/web_jpeg.c", "src/apps/web_layout.h", "tools/web_gateway.py", "tests/test_jpeg_reducido_342.c",
                    "tests/test_pasarela_342.py", "docs/PARCHE_342_NAVEGADOR_AGIL.md", "src/user/web_dl.c", "src/apps/web_dl.h",
                    "src/apps/web_net.[ch]", "tests/test_web_dl_343.c", "docs/PARCHE_343_DESCARGAS.md", "docs/PARCHE_344_RED_SCRIPTS_JS.md", "docs/PARCHE_345_NAVEGADOR_REAL.md", "docs/PARCHE_346_NAVEGADOR_RENDER.md", "tests/test_web_rem_346.c", "tests/test_web_paint_346.c", "docs/PARCHE_347_NAVEGADOR_CHROME.md", "tests/test_web_bgimg_347.c", "tests/test_web_serif_347.c", "docs/PARCHE_348_FUENTES_WEB.md", "src/apps/web_wfont.[ch]", "tests/test_web_fuentes_348.c", "docs/PARCHE_349_NAVEGADOR_MEDIDAS.md", "docs/PARCHE_350_NAVEGADOR_VIDEO.md", "docs/PARCHE_351_ESTILOS_RAPIDOS.md", "tests/test_web_estilos_351.c", "docs/PARCHE_352_MENOS_MAQUETAR.md", "tests/test_web_maquetar_352.c", "docs/PARCHE_353_CACHE_HTTP.md", "tests/test_web_cache_353.c", "src/apps/web_hcache.[ch]", "docs/PARCHE_354_CLIC_MODAL.md", "tests/test_web_clic_354.c", "tests/test_web_mutation_147.c",
-                   "docs/PARCHE_341_NAVEGADOR_MEMORIA.md"],
-                  "el navegador: motor en ring 3, memoria, imagenes y maquetacion"),   # SOMA_341_NAVEGADOR_MEMORIA
+                   "docs/PARCHE_341_NAVEGADOR_MEMORIA.md",
+                   "src/apps/web_js_run.c", "src/apps/web_js_canvas.c", "src/apps/web_css.[ch]", "src/apps/web_layout.c", "src/apps/web_html.c",
+                   "src/apps/browser.h", "tests/test_web_css_530.c", "tests/test_web_cols_534.c",
+                   "tests/jsrun_host_274/run.sh", "docs/NAVEGADOR_ANALISIS_523.md", "docs/PARCHE_52[3-7]_*.md", "docs/PARCHE_53[0-4]_*.md"],   # SOMA_538_GITHUB
+                  "el navegador: motor en ring 3, memoria, imagenes, maquetacion, CSS, JavaScript y Canvas"),   # SOMA_341_NAVEGADOR_MEMORIA
     "red": (["src/net/*.[ch]", "tests/test_red_hostil_340.c", "tests/fuzz_net.c", "tests/test_httpd_policy.c",
              "docs/PARCHE_340_RED_HOSTIL.md"],
             "la pila de red del nucleo: TCP/IP, DNS, DHCP y el panel web"),   # SOMA_340_RED_HOSTIL
@@ -136,7 +139,8 @@ TEMAS = {
     "primeros": (["src/ui/gui_primeros.c", "src/ui/primeros_logica.h", "tests/test_primeros_40*", "docs/PARCHE_40[0-36]_*.md"],
                  "el asistente de primeros pasos"),
     "iaservidor": (["tools/soma_lanzador.py", "tools/ia_equipo.py", "src/agent/llm_proto.[ch]", "src/agent/ia_ssh.[ch]", "src/apps/ia_prepara.[ch]",
-                    "src/net/dns_ip.h", "tests/test_ia_equipo_410.*", "tests/test_ia_ssh_412.*", "tests/test_dns_ip_411.c", "docs/PARCHE_41[0-2]_*.md"],
+                    "src/net/dns_ip.h", "tests/test_ia_equipo_410.*", "tests/test_ia_ssh_412.*", "tests/test_dns_ip_411.c", "docs/PARCHE_41[0-2]_*.md",
+                    "tools/llm_server.py", "tests/test_seppia_537.py", "tests/prueba_seppia_qemu_537.py", "docs/PARCHE_53[67]_*.md", "src/agent/llm_limites*.inc"],   # SOMA_536_SEPPIA
                    "la IA de un servidor de la red: lanzador, IA.TXT y Preparar por SSH"),
     "fluidez": (["src/core/medidas.[ch]", "src/ui/gui_fotograma.c", "tests/test_medidas_396.c", "tests/test_soak_393.py",
                  "docs/PARCHE_39[36]_*.md", "docs/PARCHE_40[4-57]_*.md"],
@@ -150,8 +154,10 @@ TEMAS = {
     "problemas": (["src/apps/problema.[ch]", "src/apps/magnitudes.[ch]", "src/apps/mate_tex.[ch]", "src/apps/calc_problema.inc", "src/apps/calc_app.[ch]",
                    "src/agent/matematico.[ch]", "tests/test_problema_46*.c", "tests/test_calc_problema_464.c", "tests/test_unidades_466.c", "docs/PARCHE_46[4-6]_*.md"],
                   "problemas paso a paso: la IA dirige y la calculadora calcula (LaTeX, graficas, figuras, unidades, Maquetador)"),
-    "wiki": (["src/apps/wiki*.[ch]", "src/apps/zim.[ch]", "src/apps/zstd_dec.[ch]", "tests/test_wiki_438.c", "docs/PARCHE_438_*.md"],
-             "Wikipedia sin conexion (ZIM de Kiwix)"),
+    "wiki": (["src/apps/wiki*.[ch]", "src/apps/zim.[ch]", "src/apps/zstd_dec.[ch]", "tests/test_wiki_438.c", "docs/PARCHE_438_*.md",
+              "src/apps/swk*.[ch]", "tools/zim_a_soma.c", "zim_a_soma.py", "tests/test_wiki_528.c", "tests/test_exfat_cadena_535.c",
+              "docs/PARCHE_528_*.md", "docs/PARCHE_535_*.md"],   # SOMA_538_GITHUB
+             "Wikipedia sin conexion (formato SWK; el .zim se prepara en el ordenador con zim_a_soma.py)"),
     "redlocal": (["src/apps/red.[ch]", "src/apps/red_gui.[ch]", "src/net/red_proto.[ch]", "tests/test_red_4*.c", "docs/PARCHE_437_*.md", "docs/PARCHE_450_*.md"],
                  "Red local: el mapa de los equipos de la red"),
     "horizonte": (["src/ui/gui_horizonte.c", "src/ui/gui_panel.c", "src/ui/gui_fondo.c", "src/ui/gui_pantalla.c", "src/ui/gui_borde.c", "src/ui/gui_voz.c",

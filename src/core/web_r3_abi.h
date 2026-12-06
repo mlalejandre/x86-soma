@@ -58,6 +58,11 @@ static inline uint32_t w3_heap_bytes(uint64_t free_bytes)
 #define USER_SYS_WEB_MASK ((1u << SYS_WEB_WAIT) | (1u << SYS_WEB_POST) | (1u << SYS_WEB_FS))
 enum { W3P_STATE = 0, W3P_FRAME = 1, W3P_SAVE = 2 /* SOMA_203: a = direccion en el monton, b = longitud */ };
 #define W3F_FIXED 1u         /* frame_flags: la pagina tiene elementos fijos o pegajosos: el fotograma no se puede mostrar corrido */
+/* SOMA_525_CAPAS: el fotograma va en dos capas: el fondo (frame_h filas, sin fijos ni pegajosos), que se muestra corrido, y detras,
+ * en la misma superficie, la vista exacta (frame_ovh filas) de la que se copian sin correr los rectangulos fix[] (los fijos y
+ * los pegajosos ya pegados, en coordenadas de la vista) */
+#define W3F_CAPAS 2u
+#define W3_NFIX   16
 
 enum {                     /* ordenes nucleo -> motor (w3_cmd.op) */
     W3C_INIT = 1,          /* a = {vw, vh, verificar_tls, ip, monton_MiB}; u64 = hora Unix (0 = desconocida); seed = 32 bytes al azar */
@@ -80,6 +85,7 @@ enum {                     /* ordenes nucleo -> motor (w3_cmd.op) */
     W3C_HIT,               /* a = {x, y} -> respuesta: href \0 src de imagen \0 (menu contextual) */
     W3C_GET_IMG,           /* SOMA_203: a = {1 = con pixels}; datos = src -> respuesta: struct w3_img_reply (+ pixels via blob_va/blob_len) */
     W3C_CRASH,             /* solo pruebas (`panic web`): a = {0 puntero nulo | 1 instruccion no valida | 2 bucle sin fin | 3 agotar la memoria} */
+    W3C_ZOOM,              /* SOMA_532_ZOOM: a = {porcentaje 30..300}: las unidades absolutas del CSS y las imagenes, como el zoom de Chrome */
 };
 
 struct w3_cmd {            /* al principio de W3_IN_VA; los datos van en W3_IN_VA + 256 */
@@ -124,6 +130,9 @@ struct w3_state {          /* al principio de W3_OUT_VA */
     char     dd_opt[W3_DD_MAX][64];    /* textos del <select> desplegado */
     uint32_t media_seq;                /* SOMA_350_NAVEGADOR_VIDEO: sube con cada clic en un <video> (0 = ninguno) */
     char     media_url[1024];          /* su MP4 (http/https) */
+    int32_t  frame_ovh, nfix;          /* SOMA_525_CAPAS: filas de la vista exacta detras del fondo; rectangulos validos */
+    int32_t  fix_symin, fix_symax;     /* desplazamientos para los que las capas valen (los pegajosos siguen como estan) */
+    int32_t  fix[W3_NFIX][4];          /* x, y, ancho, alto en la vista */
     uint8_t  reply[W3_REPLY_MAX];
 };
 struct w3_img_reply { int32_t ok, w, h, pad; char abs[2048]; };          /* SOMA_203 */

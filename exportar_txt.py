@@ -69,7 +69,8 @@ TEMAS = {
     "escritorio": ("escritorio, ventanas, orbe, Ajustes y fuentes de la interfaz", ["src/ui/*", "src/apps/settings.*", "src/apps/sysmon.*",
                    "src/drivers/fb.*", "src/drivers/mouse.*", "src/fonts/vfont.h", "src/fonts/vicon.h", "src/apps/web_font.*"]),
     "navegador":  ("navegador web: HTML, CSS, JavaScript, imagenes y red", ["src/apps/web_*", "src/apps/browser.*", "src/user/websvc.c",
-                   "src/user/unet.c", "src/net/*", "src/core/tls*", "src/core/x509.*"]),
+                   "src/user/unet.c", "src/net/*", "src/core/tls*", "src/core/x509.*",
+                   "docs/NAVEGADOR_ANALISIS_523.md", "docs/PARCHE_52[3-7]_*", "docs/PARCHE_53[0-4]_*"]),   # SOMA_538_GITHUB
     "consola":    ("consola, ordenes y agentes", ["src/agent/*", "src/ui/console.*"]),
     "lenguaje":   ("SOMA-LANG y el programador (SOMA Studio)", ["src/lang/*", "src/apps/coder_*", "src/apps/codeedit.*", "tests/test_lang.c",
                    "tests/test_coder_*.c", "tests/prueba_salida_333.py"]),
@@ -159,7 +160,8 @@ TEMAS = {
                    ["src/ui/gui_primeros.c", "src/ui/primeros_logica.h", "tests/test_primeros_40*", "docs/PARCHE_40[0-36]_*"]),
     "iaservidor": ("la IA de un servidor de la red: lanzador, IA.TXT, Preparar por SSH y diagnostico",
                    ["tools/soma_lanzador.py", "tools/ia_equipo.py", "src/agent/llm_proto.*", "src/agent/ia_ssh.*", "src/apps/ia_prepara.*",
-                    "src/net/dns_ip.h", "tests/test_ia_equipo_410.*", "tests/test_ia_ssh_412.*", "tests/test_dns_ip_411.c", "docs/PARCHE_41[0-2]_*"]),
+                    "src/net/dns_ip.h", "tests/test_ia_equipo_410.*", "tests/test_ia_ssh_412.*", "tests/test_dns_ip_411.c", "docs/PARCHE_41[0-2]_*",
+                    "tools/llm_server.py", "tests/test_seppia_537.py", "tests/prueba_seppia_qemu_537.py", "docs/PARCHE_53[67]_*"]),   # SOMA_536_SEPPIA
     "fluidez":    ("fluidez del escritorio: rendimiento, cesion de la CPU, arrastre y graficas; prueba larga",
                    ["src/core/medidas.*", "src/ui/gui_fotograma.c", "tests/test_medidas_396.c", "tests/test_soak_393.py", "tools/soak*",
                     "docs/PARCHE_39[36]_*", "docs/PARCHE_40[4-57]_*"]),
@@ -171,8 +173,9 @@ TEMAS = {
     "problemas":  ("problemas paso a paso en la Calculadora: la IA dirige, la calculadora calcula; LaTeX, graficas, figuras y unidades",
                    ["src/apps/problema.*", "src/apps/magnitudes.*", "src/apps/mate_tex.*", "src/apps/calc_problema.inc", "src/apps/calc_app.*",
                     "src/agent/matematico.*", "tests/test_problema_46*", "tests/test_calc_problema_464.c", "tests/test_unidades_466.c", "docs/PARCHE_46[4-6]_*"]),
-    "wiki":       ("Wikipedia sin conexion: ZIM de Kiwix, zstd, la ventana y la IA", ["src/apps/wiki*", "src/apps/zim.*", "src/apps/zstd_dec.*",
-                   "tests/test_wiki_438.c", "docs/PARCHE_438_*"]),
+    "wiki":       ("Wikipedia sin conexion: formato SWK, zim_a_soma.py, la ventana y la IA", ["src/apps/wiki*", "src/apps/zim.*", "src/apps/zstd_dec.*",
+                   "src/apps/swk*", "tools/zim_a_soma.c", "zim_a_soma.py", "src/core/exfat.*", "tests/test_wiki_438.c", "tests/test_wiki_528.c",
+                   "tests/test_exfat_cadena_535.c", "docs/PARCHE_438_*", "docs/PARCHE_528_*", "docs/PARCHE_535_*"]),   # SOMA_538_GITHUB
     "redlocal":   ("Red local: el mapa de los equipos de tu red", ["src/apps/red.*", "src/apps/red_gui.*", "src/net/red_proto.*", "tests/test_red_4*",
                    "docs/PARCHE_437_*", "docs/PARCHE_450_*"]),
     "horizonte":  ("el escritorio Horizonte: barra, panel de SOMA, ventanas fluidas, movimiento, fondo, tema y cajones (468-508)",

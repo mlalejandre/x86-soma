@@ -39,7 +39,9 @@ IA_TXT_TAM = 4096                        # SOMA lo reescribe en su sitio: tiene 
 VARIABLES = ("SERVER_PORT", "SERVER_PORT_4090", "LLAMA_SERVER_BIN", "MODELS_DIR", "REMOTE_MODEL_PATH", "REMOTE_MODEL_ALIAS", "SOMA_PID_FILE",
              "SOMA_LOG_FILE", "REMOTE_CTX", "REMOTE_THREADS", "REMOTE_PREDICT", "CUDA_DEVICE", "LLAMA_EXTRA_ARGS", "SOMA_LANZADOR_PORT",
              "LD_LIBRARY_PATH", "SOMA_EMB_PORT", "SOMA_EMB_BIN", "SOMA_EMB_MODEL", "SOMA_EMB_THREADS", "SOMA_EMB_CTX",
-             "SOMA_EMB_EXTRA_ARGS", "STRATA_BIN", "STRATA_PERFILES", "STRATA_PERFIL", "STRATA_EXTRA_ARGS")
+             "SOMA_EMB_EXTRA_ARGS", "STRATA_BIN", "STRATA_PERFILES", "STRATA_PERFIL", "STRATA_EXTRA_ARGS",
+             "SEPPIA_BIN", "SEPPIA_ROOT", "SEPPIA_MODEL", "SEPPIA_VISION", "SEPPIA_DRAFTER", "SEPPIA_QUANT", "SEPPIA_CTX", "SEPPIA_GPU",
+             "SEPPIA_VRAM_MIB", "SEPPIA_PORT", "SEPPIA_ALIAS", "SEPPIA_LOG", "SEPPIA_EXTRA_ARGS", "SOMA_RELAY_PID_FILE")   # SOMA_537_SEPPIA_1M
 
 
 def _ssh(cmd: str, timeout: int = 60) -> subprocess.CompletedProcess:
@@ -136,7 +138,13 @@ def preparar(log=print, ssh=_ssh, scp=_scp, responde=lanzador_responde, espera_s
         log(f"  El lanzador responde en {L.SERVER_IP}:{LANZADOR_PORT} (llama-server: {estado or '?'}).")
     for a in avisos:
         log("  AVISO: " + a)
-    return {"servidor": f"http://{L.SERVER_IP}:{L.SERVER_PORT}", "clave": clave, "modelo": L.DEFAULT_ALIAS, "avisos": avisos,
+    modelo = L.DEFAULT_ALIAS                                          # SOMA_536_SEPPIA: Seppia, si el servidor lo tiene
+    try:
+        if ssh(f"[ -x \"{L.seppia_bin_sh()}\" ] && echo SI", 15).stdout.strip().endswith("SI"):
+            modelo = L.SEPPIA_ALIAS
+    except Exception:
+        pass
+    return {"servidor": f"http://{L.SERVER_IP}:{L.SERVER_PORT}", "clave": clave, "modelo": modelo, "avisos": avisos,
             "responde": st == 200}
 
 

@@ -76,10 +76,10 @@ static int fat_get(struct exfat_vol *v, uint32_t c, uint32_t *out)
     *out = le32(v->fcache + (c % 128u) * 4u);
     return 0;
 }
-static uint32_t g_walk_first, g_walk_idx, g_walk_cl;                /* pista de cluster_at (abajo) */
+static void wk_olvida(void);                                       /* SOMA_535_WIKI_PC: la FAT cambia: las pistas de cluster_at ya no valen */
 static int fat_set(struct exfat_vol *v, uint32_t c, uint32_t val)
 {
-    g_walk_first = 0;                                                /* la FAT cambia: la pista ya no vale */
+    wk_olvida();                                                /* la FAT cambia: la pista ya no vale */
     uint64_t s = v->fat_off + (uint64_t)c / 128u;
     if (v->fcache_lba != s) { int e = rd(v, s, 1, v->fcache); if (e) { v->fcache_lba = ~0ull; return e; } v->fcache_lba = s; }
     p32(v->fcache + (c % 128u) * 4u, val);
@@ -114,7 +114,7 @@ static int bm_set(struct exfat_vol *v, uint32_t c, uint32_t n, int val)
 {
     if (!n) return 0;
     if (!CL_OK(v, c) || n > v->clusters + 2u - c) return EXFAT_E_CORRUPT;
-    if (!val) g_walk_first = 0;
+    if (!val) wk_olvida();
     for (uint32_t i = 0; i < n; i++) {
         uint32_t b = c - 2 + i; uint8_t m = (uint8_t)(1u << (b & 7));
         int was = (v->bitmap[b >> 3] & m) != 0;
@@ -403,13 +403,37 @@ int exfat_readdir(struct exfat_vol *v, const char *path, struct exfat_dirent *ou
 }
 
 /* el cluster numero idx de un archivo (con una pista para lecturas seguidas) */
+/* SOMA_535_WIKI_PC: posicion de un cluster en un archivo con cadena en la FAT. Antes habia una sola pista (el ultimo cluster
+ * visto, de un solo archivo): leer hacia atras, o alternar entre varios archivos grandes (la Wikipedia lee la ficha, el nombre y el
+ * bloque de cada articulo, en archivos de hasta 1 GiB), obligaba a recorrer la cadena desde el principio cada vez: miles de
+ * sectores de FAT y 1-2 s con el escritorio parado. Ahora cada archivo (hasta WK_N a la vez) guarda el cluster de cada WK_PASO:
+ * llegar a cualquier posicion cuesta como mucho WK_PASO pasos (una lectura de FAT si los clusters son seguidos). */
+#define WK_N    8
+#define WK_PASO 128u
+#define WK_MAX  4096u
+static struct wk { const struct exfat_vol *v; uint32_t first, serial, n, uso, ult_idx, ult_cl; uint32_t cp[WK_MAX]; } g_wk[WK_N];
+static uint32_t g_wk_t;
+static void wk_olvida(void) { for (int i = 0; i < WK_N; i++) g_wk[i].n = 0; }
 static int cluster_at(struct exfat_vol *v, const struct node *n, uint32_t idx, uint32_t *out)
 {
     if (n->nofat) { *out = n->first + idx; return CL_OK(v, *out) ? 0 : EXFAT_E_CORRUPT; }
-    uint32_t c = n->first, i = 0;
-    if (g_walk_first == n->first && g_walk_idx <= idx && CL_OK(v, g_walk_cl)) { c = g_walk_cl; i = g_walk_idx; }
-    for (; i < idx; i++) { int e = next_cl(v, c, 0, &c); if (e) return e; if (c == EOC) return EXFAT_E_CORRUPT; }
-    g_walk_first = n->first; g_walk_idx = idx; g_walk_cl = c;
+    struct wk *w = 0; int libre = 0;
+    for (int i = 0; i < WK_N; i++) {
+        if (g_wk[i].n && g_wk[i].v == v && g_wk[i].first == n->first && g_wk[i].serial == v->serial) { w = &g_wk[i]; break; }
+        if (g_wk[i].uso < g_wk[libre].uso) libre = i;
+    }
+    if (!w) { w = &g_wk[libre]; w->v = v; w->first = n->first; w->serial = v->serial; w->n = 1; w->cp[0] = n->first; w->ult_idx = 0; w->ult_cl = n->first; }
+    w->uso = ++g_wk_t;
+    uint32_t k = idx / WK_PASO; if (k >= w->n) k = w->n - 1;
+    uint32_t c = w->cp[k], i = k * WK_PASO;
+    if (w->ult_idx <= idx && w->ult_idx > i && CL_OK(v, w->ult_cl)) { c = w->ult_cl; i = w->ult_idx; }   /* lectura seguida */
+    while (i < idx) {
+        int e = next_cl(v, c, 0, &c); if (e) { w->n = 0; return e; }
+        if (c == EOC) { w->n = 0; return EXFAT_E_CORRUPT; }
+        i++;
+        if (i % WK_PASO == 0 && i / WK_PASO == w->n && w->n < WK_MAX) w->cp[w->n++] = c;
+    }
+    w->ult_idx = idx; w->ult_cl = c;
     *out = c;
     return 0;
 }
@@ -618,14 +642,14 @@ int exfat_write(struct exfat_vol *v, const char *path, const void *data, uint64_
     uint32_t first; int nofat;
     r = alloc_clusters(v, need, &first, &nofat); if (r) return r;
     struct node tmp; tmp.first = first; tmp.nofat = nofat; tmp.size = tmp.valid = len; tmp.attr = 0x20; tmp.root = 0; tmp.cnt = 0;
-    g_walk_first = 0;
+    wk_olvida();
     r = put_data(v, &tmp, 0, data, len);
     if (r) { free_clusters(v, first, nofat, need); return r; }
     if (existe) {
         n->set[4] |= 0x20;                                            /* archivo */
         r = update_stream(v, n, first, len, nofat, 1);
         if (r) { free_clusters(v, first, nofat, need); return r; }
-        g_walk_first = 0;
+        wk_olvida();
         return free_clusters(v, old_first, old_nofat, old_n);          /* lo viejo, al final */
     }
     r = create_set(v, d, name, nl, 0x20, first, len, nofat, n, 0);
@@ -666,9 +690,9 @@ int exfat_append(struct exfat_vol *v, const char *path, const void *data, uint32
         }
     }
     struct node t = *n; t.first = first; t.nofat = nofat; t.size = t.valid = nsize;
-    g_walk_first = 0;
+    wk_olvida();
     r = put_data(v, &t, size, data, len); if (r) return r;
-    g_walk_first = 0;
+    wk_olvida();
     return update_stream(v, n, first, nsize, nofat, 1);
 }
 int exfat_fecha(struct exfat_vol *v, const char *path, uint32_t dos, uint8_t utc)   /* SOMA_419_MINERO */
@@ -693,9 +717,9 @@ int exfat_pwrite(struct exfat_vol *v, const char *path, uint64_t off, const void
     if (off > n->valid || len > n->valid - off) return EXFAT_E_ARG;
     if (!len) return 0;
     struct node t = *n;
-    g_walk_first = 0;
+    wk_olvida();
     r = put_data(v, &t, off, data, len);
-    g_walk_first = 0;
+    wk_olvida();
     return r;
 }
 int exfat_mkdir(struct exfat_vol *v, const char *path)
@@ -731,7 +755,7 @@ int exfat_remove(struct exfat_vol *v, const char *path)
     if (n->attr & 0x10) { r = dir_empty(v, n); if (r < 0) return r; if (!r) return EXFAT_E_NOTEMPTY; }
     uint32_t first = n->first, cnt = nclus_of(v, n->size); int nofat = n->nofat;
     r = delete_set(v, n); if (r) return r;
-    g_walk_first = 0;
+    wk_olvida();
     return free_clusters(v, first, nofat, cnt);
 }
 int exfat_rename(struct exfat_vol *v, const char *from, const char *to)
@@ -832,12 +856,12 @@ int exfat_mount(struct exfat_vol *v, const struct exfat_io *io, uint64_t part_lb
     if (!v->bitmap) return EXFAT_E_NOMEM;
     {   /* el mapa, cluster a cluster */
         struct node bm; bm.first = v->bitmap_first; bm.nofat = 0; bm.size = bm.valid = v->bitmap_bytes; bm.attr = 0; bm.root = 0; bm.cnt = 0;
-        g_walk_first = 0;
+        wk_olvida();
         for (uint64_t off = 0; off < v->bitmap_bytes; off += 512) {
             uint32_t c; r = cluster_at(v, &bm, (uint32_t)(off / v->cluster_bytes), &c); if (r) { umount_mem(v); return r; }
             r = rd(v, clus_sec(v, c) + (off % v->cluster_bytes) / 512u, 1, v->bitmap + off); if (r) { umount_mem(v); return r; }
         }
-        g_walk_first = 0;
+        wk_olvida();
     }
     v->free_count = 0;
     for (uint32_t c = 2; c < v->clusters + 2; c++) if (!bm_get(v, c)) v->free_count++;
@@ -851,11 +875,11 @@ int exfat_mount(struct exfat_vol *v, const struct exfat_io *io, uint64_t part_lb
             uint8_t *t = (uint8_t *)io->alloc((uint32_t)up_len + 512u);
             if (t) {
                 struct node un; un.first = up_first; un.nofat = 0; un.size = un.valid = up_len; un.attr = 0; un.root = 0; un.cnt = 0;
-                ok = 1; g_walk_first = 0;
+                ok = 1; wk_olvida();
                 for (uint64_t off = 0; off < up_len && ok; off += 512) {
                     uint32_t c; if (cluster_at(v, &un, (uint32_t)(off / v->cluster_bytes), &c) || rd(v, clus_sec(v, c) + (off % v->cluster_bytes) / 512u, 1, t + off)) ok = 0;
                 }
-                g_walk_first = 0;
+                wk_olvida();
                 if (ok) {
                     uint32_t s = 0; for (uint64_t i = 0; i < up_len; i++) s = ((s & 1) ? 0x80000000u : 0) + (s >> 1) + t[i];
                     if (s != up_sum) ok = 0;

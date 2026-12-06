@@ -5,6 +5,7 @@
 #include "web_r3_abi.h"
 int  web_r3_start(int vw, int vh);                 /* lanza el proceso del motor; 0 = en marcha */
 void web_r3_stop(void);
+void web_r3_liberar(void);                         /* SOMA_527_MEMORIA: al cerrar el navegador: para el proceso y suelta el fotograma */
 int  web_r3_alive(void);                           /* 0 = no hay proceso (nunca lanzado, o ha muerto y ya esta recogido) */
 uint32_t web_r3_send(int op, const int32_t *a, int na, const void *data, uint32_t len);   /* encola una orden; devuelve su numero (0 = no se pudo) */
 int  web_r3_wait(uint32_t seq, uint32_t timeout_ms);                                       /* 1 terminada | 0 aun no | -1 el proceso murio */
@@ -15,6 +16,7 @@ const struct w3_state *web_r3_state(void);         /* ultimo estado publicado po
 void web_r3_scroll_req_done(void);
 void web_r3_set_log(void (*cb)(int level, const char *msg));
 uint32_t web_r3_frame_seq(void);
+void web_r3_rueda_stats(uint32_t *max, uint32_t *n, uint32_t *lentas, uint32_t *media, int reset);   /* SOMA_523_NAVEGADOR */
 void web_r3_blit(int x, int y, int w, int h, int sx, int sy);
 void web_r3_stats(uint32_t *starts, uint32_t *deaths, int64_t *last_exit, uint32_t *heap_pages, uint32_t *surf_pages);
 /* SOMA_203 */

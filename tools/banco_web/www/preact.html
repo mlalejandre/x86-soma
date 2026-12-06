@@ -1,0 +1,11 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Preact</title><script src="_inf.js"></script></head><body><div id="r"></div>
+<script src="lib/preact.js"></script><script src="lib/preact-hooks.js"></script><script src="lib/htm.js"></script>
+<script>
+try {
+var html = htm.bind(preact.h);
+function App() { var s = preactHooks.useState(1); return html`<div><h1>N=${s[0]}</h1><button id="b" onClick=${function(){ s[1](s[0] + 1); }}>+</button></div>`; }
+preact.render(html`<${App} />`, document.getElementById('r'));
+setTimeout(function () { informa('render', document.querySelector('h1') && document.querySelector('h1').textContent === 'N=1', document.getElementById('r').innerHTML.slice(0, 80));
+  document.getElementById('b').click(); setTimeout(function () { informa('clic', document.querySelector('h1').textContent === 'N=2', document.querySelector('h1').textContent); }, 300); }, 300);
+} catch (e) { informa('excepcion', false, '' + e); }
+</script></body></html>

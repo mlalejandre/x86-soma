@@ -168,6 +168,7 @@ static int cmd_ram(const char *args, char *out_buf, uint32_t max_out)
         ram_put_mib(rep, sizeof(rep), &p, "Heap mapeado        : ", ri.heap_mapped);
         ram_put_mib(rep, sizeof(rep), &p, "  En uso (kmalloc)   : ", ri.heap_used);
         ram_put_mib(rep, sizeof(rep), &p, "  Libre              : ", ri.heap_free);
+        ram_put_mib(rep, sizeof(rep), &p, "  Devuelto al sistema: ", kheap_devuelto());   /* SOMA_529_MONTON */
         ram_put_mib(rep, sizeof(rep), &p, "Pilas/tablas/otros  : ", ri.other);
         if (ramstat_get_baseline(&b)) {
             soma_str_put(rep, sizeof(rep), &p, "--- Delta desde 'ram base' ---\n");
@@ -270,12 +271,21 @@ static int cmd_stats(const char *args, char *out_buf, uint32_t max_out)
     return 1;
 }
 
+/* SOMA_521_HEAP: 'heap' solo informa. La autoprueba fuerza que el monticulo crezca tanto como lo que tiene libre y esa memoria
+ * ya no vuelve (30-60 MB mas en cada 'heap' con aplicaciones abiertas): ahora solo con 'heap prueba', avisando. */
 static int cmd_heap(const char *args, char *out_buf, uint32_t max_out)
 {
-    (void)args;
+    while (args && *args == ' ') args++;
     kheap_dump_stats();
-    kheap_test_self();
-    uint32_t pos = 0; soma_str_put(out_buf, max_out, &pos, "Heap inspeccionado");
+    uint32_t pos = 0;
+    if (args && args[0] == 'p') {
+        kprint("Autoprueba del monticulo: lo hace crecer a proposito y esa memoria queda reservada hasta reiniciar.\n");
+        kheap_test_self();
+        soma_str_put(out_buf, max_out, &pos, "Heap inspeccionado y probado");
+    } else {
+        kprint("(heap prueba: autoprueba del asignador; reserva memoria hasta reiniciar)\n");
+        soma_str_put(out_buf, max_out, &pos, "Heap inspeccionado");
+    }
     return 1;
 }
 

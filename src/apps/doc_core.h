@@ -28,7 +28,11 @@ enum { DCA_IZQ = 0, DCA_CENTRO, DCA_DER, DCA_JUST, DCA_N };
 #define DCF_SUP 16u                       /* superindice */
 #define DCF_SUB 32u                       /* subindice */
 #define DCF_MARCAS 63u
-enum { DCL_ESTILO = 0, DCL_SANS, DCL_SERIF, DCL_MONO, DCL_N };   /* fuente: la del estilo, Liberation Sans, Serif, Mono */
+#include "fuentes_lista.h"                                       /* SOMA_517_FUENTES */
+enum { DCL_ESTILO = 0, DCL_SANS, DCL_SERIF, DCL_MONO, DCL_X0, DCL_N = DCL_X0 + FX_NFAM };   /* fuente: la del estilo, Liberation Sans, Serif, Mono; SOMA_517: + las familias anadidas */
+#define DCL_ES_X(f) ((f) >= DCL_X0 && (f) < DCL_N)
+/* la familia anadida que repite una de siempre (Liberation Serif): en los documentos se usa la de siempre */
+#define DCL_X_REPITE(i) (!fx_tab()[(i)].clave[0] || (fx_tab()[(i)].clave[0] == 'l' && fx_tab()[(i)].clave[1] == 'i' && fx_tab()[(i)].clave[2] == 'b'))
 #define DC_RGB(c) (0x01000000u | ((uint32_t)(c) & 0xFFFFFFu))     /* color puesto (0 = automatico / sin resaltado) */
 #define DC_TAM_MIN 2u                     /* medios puntos: 1 pt */
 #define DC_TAM_MAX 400u                   /* 200 pt */

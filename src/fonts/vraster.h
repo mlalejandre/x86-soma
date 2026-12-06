@@ -18,7 +18,9 @@
 #define VR_FN static __attribute__((unused))
 #define VR_MAX_EDGES   6144
 #define VR_MAX_DIM     192
-#define VR_SUBSAMPLES  8
+#ifndef VR_SUBSAMPLES
+#define VR_SUBSAMPLES  16     /* SOMA_517_FUENTES: 16 lineas de muestreo por pixel (antes 8): curvas y diagonales mas suaves */
+#endif
 #define VR_MAX_XINGS   512
 
 struct vr_edge { int32_t x0, y0, x1, y1; };
@@ -94,12 +96,13 @@ VR_FN void vr_fill(uint8_t *out, int w, int h)
     static uint32_t acc[VR_MAX_DIM];
     static int32_t  xs[VR_MAX_XINGS];
     static int8_t   ds[VR_MAX_XINGS];
-    const uint32_t full = 256u * VR_SUBSAMPLES;
+    const int ss = h > 48 ? 8 : VR_SUBSAMPLES;                  /* SOMA_517_FUENTES: en glifos grandes 8 bastan (y cuestan la mitad) */
+    const uint32_t full = 256u * (uint32_t)ss;
 
     for (int row = 0; row < h; ++row) {
         for (int i = 0; i < w; ++i) acc[i] = 0;
-        for (int k = 0; k < VR_SUBSAMPLES; ++k) {
-            int32_t ys = row * 256 + (k * 256 + 128) / VR_SUBSAMPLES;
+        for (int k = 0; k < ss; ++k) {
+            int32_t ys = row * 256 + (k * 256 + 128) / ss;
             int nx = 0;
             for (int ei = 0; ei < vr_edge_count; ++ei) {
                 const struct vr_edge *e = &vr_edges[ei];

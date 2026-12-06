@@ -112,6 +112,17 @@ static int img_n(const char *s, int n)
     int k = 0; for (int i = 5; i < n && s[i] >= '0' && s[i] <= '9'; i++) k = k * 10 + (s[i] - '0');
     return k;
 }
+static int img_dims(const char *s, int n, int *w, int *h)       /* SOMA_515_FLUIDEZ: zimg:N@WxH (el tamano del HTML) */
+{
+    int i = 0; while (i < n && s[i] != '@') i++;
+    if (i >= n) return 0;
+    int a = 0, b = 0; i++;
+    while (i < n && s[i] >= '0' && s[i] <= '9') a = a * 10 + (s[i++] - '0');
+    if (i >= n || s[i] != 'x') return 0;
+    i++; while (i < n && s[i] >= '0' && s[i] <= '9') b = b * 10 + (s[i++] - '0');
+    if (a <= 0 || b <= 0) return 0;
+    *w = a; *h = b; return 1;
+}
 static int rm_mi(const char *s, int n, int *w, int *h, void *u)        /* con wiki_bloquea (lo llama md_layout desde rm_maqueta) */
 {
     (void)u; int k = img_n(s, n);
@@ -119,6 +130,9 @@ static int rm_mi(const char *s, int n, int *w, int *h, void *u)        /* con wi
     if (k < 0 || k >= a->nimg) return -1;
     const struct wiki_img *im = &a->img[k];
     int mw = rm_w < 520 ? rm_w : 520;
+    {   int dw, dh;                                                /* SOMA_515_FLUIDEZ: con su tamano del HTML, el hueco es el mismo antes y despues */
+        if (im->estado >= 0 && img_dims(s, n, &dw, &dh)) { if (dw > mw) { dh = dh * mw / dw; dw = mw; } *w = dw; *h = dh; return im->estado == 1 ? 0 : 1; }
+    }
     if (im->estado == 1 && im->w > 0) { *w = im->w; *h = im->h; if (*w > mw) { *h = *h * mw / *w; *w = mw; } return 0; }
     if (im->estado < 0) return -1;
     *w = mw < 320 ? mw : 320; *h = *w * 9 / 16; return 1;
@@ -157,11 +171,34 @@ static void toc_saca(void)                                        /* los titulos
         g_toc[g_ntoc].t[k] = 0; g_ntoc++;
     }
 }
+/* alguna imagen ha cambiado de estado y su hueco no venia en el HTML (o fallo y desaparece): hay que maquetar */
+static int rm_relayout_necesario(const struct wiki_art *a)
+{
+    for (int i = 0; i < rm_o.nops; i++) {
+        const struct md_op *p = &rm_o.ops[i];
+        if (p->type != MD_IMG) continue;
+        int k = img_n(rm_o.pool + p->s, (int)p->n), dw, dh;
+        if (k < 0 || k >= a->nimg) continue;
+        int con = img_dims(rm_o.pool + p->s, (int)p->n, &dw, &dh);
+        if (a->img[k].estado < 0) return 1;                        /* fallo: se quita el hueco */
+        if (!con && a->img[k].estado == 1) {                       /* sin tamano en el HTML: el hueco era el de espera */
+            int mw = rm_w < 520 ? rm_w : 520, iw = a->img[k].w, ih = a->img[k].h; if (iw > mw) { ih = ih * mw / iw; iw = mw; }
+            if (iw != p->w || ih != p->h) return 1;
+        }
+    }
+    return 0;
+}
 static int rm_maqueta(int w)                                      /* con wiki_bloquea */
 {
     const struct wiki_art *a = wiki_articulo();
     if (!rm_mem() || !a->md) return 0;
     if (a->ver == rm_ver && w == rm_w) return 1;
+    {   /* SOMA_515_FLUIDEZ: si solo ha llegado una imagen cuyo hueco ya era el suyo, no se maqueta otra vez (era lo que mas costaba:
+         * un articulo con 20 imagenes se maquetaba 21 veces en el hilo del escritorio) */
+        static uint32_t ver_md = 0xFFFFFFFFu;
+        if (a->ver_md == ver_md && w == rm_w && !rm_relayout_necesario(a)) { rm_ver = a->ver; return 1; }
+        ver_md = a->ver_md;
+    }
     rm_w = w;
     rm_o.ops = rm_ops; rm_o.cap = RM_OPS; rm_o.pool = rm_pool; rm_o.poolcap = RM_POOL; rm_o.z = rm_z; rm_o.zcap = RM_ZON;
     md_layout(a->md, a->mdn, w, BASE_PX, &RM_MET, &RM_TEMA, &rm_o, rm_scr);
@@ -274,7 +311,7 @@ int wiki_gui_tick(void)
             g_nsug = n; s_cpy(g_sug_q, q, sizeof g_sug_q); g_sug_buscando = busc; g_ver++;
         } else if (s_cmp(q, g_q) && !g_sug_buscando) { g_sug_buscando = 1; g_ver++; }
     }
-    uint32_t anima = (e.cargando || e.abriendo || e.bajando || e.comprobando || g_preg_hilo || g_sug_buscando) ? (uint32_t)(timer_get_uptime_ms() / 120) : 0;
+    uint32_t anima = (e.cargando || e.abriendo || e.bajando || e.comprobando || e.convirtiendo || g_preg_hilo || g_sug_buscando) ? (uint32_t)(timer_get_uptime_ms() / 120) : 0;
     uint32_t x = e.ver + (uint32_t)g_resp_listo * 7u + anima * 13u + g_ver * 3u;
     if (x != g_visto) { g_visto = x; return 1; }
     return 0;
@@ -341,10 +378,17 @@ static void pinta_biblioteca(const struct lay *L, const struct wiki_estado *e)
         char t[160]; t[0] = 0; s_cat(t, e->bajando_nombre, sizeof t); s_cat(t, ": ", sizeof t); s_num(t, e->bajado >> 20, sizeof t); s_cat(t, " de ~", sizeof t); s_num(t, e->total >> 20, sizeof t); s_cat(t, " MiB", sizeof t);
         tx(x, y + 12, 22, t, 11, C_DIM, 0); y += 40;
     }
-    if (!e->abierta && e->zim_aviso[0]) { tx(x, y, 22, e->zim_aviso, 12, C_ROJO, 0); y += 28; }
+    if (e->convirtiendo) {                                         /* SOMA_528_WIKI_SWK */
+        int pr = (int)e->conv_pct * 10; if (pr > 1000) pr = 1000;
+        fb_fill_rrect_aa(x, y, w, 8, 4, 0xFF1B2536u); fb_fill_rrect_aa(x, y, w * pr / 1000 < 8 ? 8 : w * pr / 1000, 8, 4, 0xFF16A34Au);
+        char t[160]; t[0] = 0; s_cat(t, "Convirtiendo ", sizeof t); s_cat(t, e->conv_nombre, sizeof t); s_cat(t, " al formato de SOMA: ", sizeof t); s_num(t, e->conv_pct, sizeof t); s_cat(t, " %", sizeof t);
+        tx(x, y + 12, 22, t, 11, C_DIM, 0); y += 40;
+    }
+    if (!e->abierta && e->zim_aviso[0]) { tx(x, y, 22, e->zim_aviso, 12, e->convirtiendo ? C_DIM : C_ROJO, 0); y += 28; }
     if (e->msg[0]) { tx(x, y, 22, e->msg, 12, C_TXT, 0); y += 28; }
     boton(x, y, 190, 34, e->comprobando ? "Consultando\342\200\246" : "Comprobar versiones", e->comprobando ? -1 : 0); y += 50;
-    tx(x, y, 20, "Tambi\303\251n puedes copiar un archivo .zim de Kiwix (wikipedia_es_\342\200\246) en la carpeta Wikipedia de tu disco o de un pendrive.", 11, C_FAINT, 0);
+    tx(x, y, 20, "SOMA abre la Wikipedia ya preparada (carpeta .swk). Con un .zim de Kiwix (wikipedia_es_\342\200\246), en el ordenador:", 11, C_FAINT, 0);   /* SOMA_535_WIKI_PC */
+    tx(x, y + 18, 20, "python3 zim_a_soma.py ARCHIVO.zim  (en la carpeta del proyecto SOMA; la deja en la carpeta Wikipedia del pendrive)", 11, C_FAINT, 0);
 }
 static int biblio_by0(const struct lay *L, const struct wiki_estado *e) { return L->cy + 24 + 36 + 30 + (e->abierta ? 52 : 0); }
 static void spinner(int cx, int cy, int r, uint32_t col)
@@ -393,7 +437,7 @@ void wiki_gui_render(uint32_t x, uint32_t y, uint32_t w, uint32_t h, int focused
     if (e.abriendo && !e.abierta) {
         spinner(L.x + L.w / 2, L.cy + L.ch / 2 - 30, 12, C_ACC);
         txc(L.x, L.w, L.cy + L.ch / 2 - 6, 30, "Abriendo la Wikipedia\342\200\246", 15, C_TXT, 1);
-        txc(L.x, L.w, L.cy + L.ch / 2 + 22, 24, "Busco el archivo .zim en tus discos y pendrives; puedes seguir usando el equipo.", 12, C_DIM, 0);
+        txc(L.x, L.w, L.cy + L.ch / 2 + 22, 24, "Busco la Wikipedia (.swk o .zim) en tus discos y pendrives; puedes seguir usando el equipo.", 12, C_DIM, 0);
         g_max_scroll = 0;
     } else if (g_biblio || !e.abierta) {
         pinta_biblioteca(&L, &e); g_max_scroll = 0; g_ntoc = 0;
@@ -553,7 +597,7 @@ int wiki_gui_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, u
                 return 1;
             }
         }
-        int yb = by0 + 186 + ((e.bajando || e.bajado) ? 40 : 0) + ((!e.abierta && e.zim_aviso[0]) ? 28 : 0) + (e.msg[0] ? 28 : 0);
+        int yb = by0 + 186 + ((e.bajando || e.bajado) ? 40 : 0) + (e.convirtiendo ? 40 : 0) + ((!e.abierta && e.zim_aviso[0]) ? 28 : 0) + (e.msg[0] ? 28 : 0);
         if (mx >= L.ax && mx < L.ax + 190 && my >= yb && my < yb + 34) { wiki_comprueba(); return 1; }
         return 1;
     }

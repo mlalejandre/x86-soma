@@ -60,7 +60,8 @@ static void test_check(void)
     ck("js: linea dentro del script", has("t.html:11:") || has("t.html:10:"));
     ck("avisos: sin doctype, title, lang", chk("<html><body><p>x</p></body></html>", "/w/p") == 0 && has("aviso: falta <!DOCTYPE") && has("falta <title>") && has("sin lang"));
     ck("aviso: img sin alt", chk(OK_DOC "<img src=\"data:x\"></body></html>", "/w/p") == 0 && has("<img> sin alt"));
-    ck("aviso: canvas", chk(OK_DOC "<canvas id=c></canvas><script>var x=c.getContext('2d');</script></body></html>", "/w/p") == 0 && has("getContext()") && has("<canvas>"));
+    ck("canvas 2D sin aviso (SOMA_526)", chk(OK_DOC "<canvas id=c></canvas><script>var x=c.getContext('2d');</script></body></html>", "/w/p") == 0 && !has("getContext("));
+    ck("aviso: webgl", chk(OK_DOC "<canvas id=c></canvas><script>var x=c.getContext('webgl');</script></body></html>", "/w/p") == 0 && has("WebGL"));
     ck("mayusculas", chk(OK_DOC "<DIV><P>x</P></DIV></body></html>", "/w/p") == 0);
     ck("sin env", html_check("<div>x", 6, "a.html", "/", 0, out, sizeof out, 0) == 1);
     char tiny[40]; html_check(OK_DOC "<div>", (uint32_t)strlen(OK_DOC "<div>"), "t.html", "/", &ENV, tiny, sizeof tiny, 0); ck("salida corta no desborda", strlen(tiny) < sizeof tiny);

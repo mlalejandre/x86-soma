@@ -22,6 +22,23 @@ static inline int wz_tipo(const char *n, uint64_t tam)
     if (l > 6 && n[l - 6] == '.' && (n[l - 5] | 32) == 'z' && (n[l - 4] | 32) == 'i' && (n[l - 3] | 32) == 'm' && (n[l - 2] | 32) == 'a' && (n[l - 1] | 32) == 'a') return tam >= WZ_MIN ? 2 : 0;
     return 0;
 }
+/* SOMA_528_WIKI_SWK: una carpeta "SOMA Wiki" (NOMBRE.swk, ver swk.h): 3; si no, 0 */
+static inline int wz_tipo_swk(const char *n)
+{
+    uint32_t l = 0; while (n && n[l]) l++;
+    if (!l || n[0] == '.') return 0;
+    return l > 4 && n[l - 4] == '.' && (n[l - 3] | 32) == 's' && (n[l - 2] | 32) == 'w' && (n[l - 1] | 32) == 'k' ? 3 : 0;
+}
+/* el nombre base (sin .zim, .zimaa ni .swk): "wikipedia_es_all_maxi_2025-01" */
+static inline void wz_base(const char *n, char *o, uint32_t cap)
+{
+    uint32_t l = 0; while (n && n[l]) l++;
+    uint32_t q = l;
+    if (l > 6 && n[l - 6] == '.' && (n[l - 5] | 32) == 'z' && (n[l - 4] | 32) == 'i' && (n[l - 3] | 32) == 'm') q = l - 6;
+    else if (l > 4 && n[l - 4] == '.' && (((n[l - 3] | 32) == 'z' && (n[l - 2] | 32) == 'i' && (n[l - 1] | 32) == 'm') || ((n[l - 3] | 32) == 's' && (n[l - 2] | 32) == 'w' && (n[l - 1] | 32) == 'k'))) q = l - 4;
+    uint32_t i = 0; for (; i < q && i + 1 < cap; i++) o[i] = n[i];
+    if (cap) o[i] = 0;
+}
 /* la fecha del nombre como AAAAMM (el ultimo "AAAA-MM" que aparezca), 0 si no tiene */
 static inline uint32_t wz_fecha(const char *n)
 {

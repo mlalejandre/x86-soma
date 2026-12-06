@@ -1,0 +1,13 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>jQuery</title><script src="_inf.js"></script></head><body>
+<ul id="l"><li class="a">uno</li><li>dos</li></ul><button id="b">x</button><div id="c" style="width:100px;height:20px;background:red"></div>
+<script src="lib/jquery.js"></script>
+<script>
+$(function () {
+  var ok = $('#l li').length === 2 && $('.a').text() === 'uno';
+  $('#l').append('<li>tres</li>'); $('#l li').eq(1).addClass('z');
+  var n = 0; $('#b').on('click', function () { n++; }); $('#b').trigger('click');
+  informa('dom', ok && $('#l li').length === 3 && $('.z').length === 1 && n === 1, 'n=' + n);
+  $('#c').animate({ width: 200 }, 200, function () { informa('animate', Math.round($('#c').width()) === 200, 'w=' + $('#c').width()); });
+  $.ajax({ url: '_inf.js', dataType: 'text', success: function (d) { informa('ajax', d.length > 100, 'len=' + d.length); }, error: function (x, s) { informa('ajax', false, s); } });
+});
+</script></body></html>

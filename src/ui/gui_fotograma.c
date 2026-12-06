@@ -329,7 +329,73 @@ static uint32_t her_bc_put(const struct her_win_node *win, int compare_only)
     return bad;
 }
 
-static void her_refresh_all(void)
+/* SOMA_518_DIAGNOSTICO: cuantas recomposiciones enteras del escritorio, cuanto tardan y quien las pide ('escritorio latencia') */
+uint32_t gui_ra_n, gui_ra_max; uint64_t gui_ra_ms;
+const char *gui_ra_arch[8]; int gui_ra_linea[8]; uint32_t gui_ra_cuantas[8], gui_ra_lenta[8];
+static void her_refresh_all_real(void);
+static void her_refresh_all_en(const char *f, int l)
+{
+    uint64_t t = timer_get_uptime_ms();
+    her_refresh_all_real();
+    uint32_t d = (uint32_t)(timer_get_uptime_ms() - t);
+    gui_ra_n++; gui_ra_ms += d; if (d > gui_ra_max) gui_ra_max = d;
+    int k = 0; while (k < 8 && gui_ra_arch[k] && !(gui_ra_arch[k] == f && gui_ra_linea[k] == l)) k++;
+    if (k == 8) { k = 0; for (int j = 1; j < 8; j++) if (gui_ra_cuantas[j] < gui_ra_cuantas[k]) k = j; gui_ra_cuantas[k] = 0; gui_ra_lenta[k] = 0; }
+    gui_ra_arch[k] = f; gui_ra_linea[k] = l; gui_ra_cuantas[k]++; if (d > gui_ra_lenta[k]) gui_ra_lenta[k] = d;
+}
+/* SOMA_519_TAPADAS: lo que se ve de cada ventana. Una ventana tapada del todo por las de encima no se dibuja (como las tapadas en
+ * una pila, sus tick siguen); de una tapada en parte, solo la caja de lo que se ve (el recorte; si la aplicacion lo quita, dibuja
+ * entera y las de encima lo tapan igual). Las esquinas redondeadas de las de encima dejan ver lo de debajo: no cuentan como tapa.
+ * Con transparencia o con un cajon abierto no se recorta nada. */
+struct hz_rc { int32_t x0, y0, x1, y1; };
+#define HZ_RC_MAX 48
+static int hz_rc_resta(struct hz_rc *v, int n, struct hz_rc t)
+{
+    struct hz_rc o[HZ_RC_MAX]; int m = 0;
+    for (int i = 0; i < n; i++) {
+        struct hz_rc r = v[i];
+        if (t.x1 <= r.x0 || t.x0 >= r.x1 || t.y1 <= r.y0 || t.y0 >= r.y1) { if (m < HZ_RC_MAX) o[m++] = r; else return -1; continue; }
+        struct hz_rc p[4]; int k = 0;
+        if (t.y0 > r.y0) { p[k].x0 = r.x0; p[k].x1 = r.x1; p[k].y0 = r.y0; p[k].y1 = t.y0; k++; }
+        if (t.y1 < r.y1) { p[k].x0 = r.x0; p[k].x1 = r.x1; p[k].y0 = t.y1; p[k].y1 = r.y1; k++; }
+        int32_t my0 = t.y0 > r.y0 ? t.y0 : r.y0, my1 = t.y1 < r.y1 ? t.y1 : r.y1;
+        if (t.x0 > r.x0) { p[k].x0 = r.x0; p[k].x1 = t.x0; p[k].y0 = my0; p[k].y1 = my1; k++; }
+        if (t.x1 < r.x1) { p[k].x0 = t.x1; p[k].x1 = r.x1; p[k].y0 = my0; p[k].y1 = my1; k++; }
+        for (int j = 0; j < k; j++) { if (m >= HZ_RC_MAX) return -1; o[m++] = p[j]; }
+    }
+    for (int i = 0; i < m; i++) v[i] = o[i];
+    return m;
+}
+int hz_tapadas_on = 1;                                           /* 'escritorio tapadas off' lo desactiva */
+uint32_t hz_tapadas_stat[3];                                     /* enteras, recortadas, dibujadas enteras */
+/* 0: no se ve nada; 1: se ve en parte (caja en *c); 2: se ve entera */
+static int hz_visible(int i, struct hz_rc *c)
+{
+    const struct her_win_node *w = &her_windows[i];
+    struct hz_rc v[HZ_RC_MAX]; int n = 1;
+    v[0].x0 = (int32_t)w->x; v[0].y0 = (int32_t)w->y; v[0].x1 = (int32_t)(w->x + w->w); v[0].y1 = (int32_t)(w->y + w->h);
+    if (!hz_tapadas_on || w->cajon || settings_opacity() < 100) return 2;
+    int tocada = 0;
+    for (int j = i + 1; j < her_num_windows && n > 0; j++) {
+        const struct her_win_node *a = &her_windows[j];
+        if (a->cajon) return 2;
+        if (hz_tapada_en_pila(j)) continue;
+        int32_t R = HER_WIN_R;
+        struct hz_rc t1 = { (int32_t)a->x, (int32_t)a->y + R, (int32_t)(a->x + a->w), (int32_t)(a->y + a->h) - R };
+        struct hz_rc t2 = { (int32_t)a->x + R, (int32_t)a->y, (int32_t)(a->x + a->w) - R, (int32_t)(a->y + a->h) };
+        int n0 = n;
+        n = hz_rc_resta(v, n, t1); if (n < 0) return 2;
+        n = hz_rc_resta(v, n, t2); if (n < 0) return 2;
+        if (n != n0 || (n == 1 && (v[0].x0 != (int32_t)w->x || v[0].y0 != (int32_t)w->y || v[0].x1 != (int32_t)(w->x + w->w) || v[0].y1 != (int32_t)(w->y + w->h)))) tocada = 1;
+    }
+    if (n == 0) return 0;
+    if (!tocada) return 2;
+    c->x0 = v[0].x0; c->y0 = v[0].y0; c->x1 = v[0].x1; c->y1 = v[0].y1;
+    for (int k = 1; k < n; k++) { if (v[k].x0 < c->x0) c->x0 = v[k].x0; if (v[k].y0 < c->y0) c->y0 = v[k].y0; if (v[k].x1 > c->x1) c->x1 = v[k].x1; if (v[k].y1 > c->y1) c->y1 = v[k].y1; }
+    if (c->x0 == (int32_t)w->x && c->y0 == (int32_t)w->y && c->x1 == (int32_t)(w->x + w->w) && c->y1 == (int32_t)(w->y + w->h)) return 2;
+    return 1;
+}
+static void her_refresh_all_real(void)
 {
     uint64_t t0 = tmp_tsc();
     int bc_live[HER_MAX_WINDOWS];
@@ -358,10 +424,14 @@ static void her_refresh_all(void)
         int top = (i == her_num_windows - 1);
         struct fb_cguard *cg = &her_cguards[i];
         if (hz_tapada_en_pila(i)) continue;   /* SOMA_477_HZ_PILAS: tapada entera por otra de su pila: no se dibuja (sus tick siguen) */
+        struct hz_rc vc; int vis = top ? 2 : hz_visible(i, &vc);   /* SOMA_519_TAPADAS */
+        if (vis == 0) { her_draw_window_shadow(win, top); hz_tapadas_stat[0]++; continue; }
+        hz_tapadas_stat[vis == 1 ? 1 : 2]++;
 
         /* SOMA_PARCHE_028_UI: sombra -> se guarda el fondo de las esquinas inferiores -> marco -> cuerpo -> se recompone el arco */
         uint64_t t1 = tmp_tsc();
         her_draw_window_shadow(win, top);
+        uint64_t tS = tmp_tsc(); tmp_rd[6] += tS - t1;             /* SOMA_518_SOMBRAS: 'orbe' separa sombras y marcos */
         /* PARCHE 085: transparencia. La activa se mezcla en cada volcado (fb_tr_*); las de detras, una vez aqui. */
         uint32_t alpha = (uint32_t)settings_opacity() * 255u / 100u;
         uint32_t *under = 0;
@@ -370,17 +440,24 @@ static void her_refresh_all(void)
             else under = fb_rect_save((int32_t)win->x, (int32_t)win->y, (int32_t)win->w, (int32_t)win->h);
         } else if (top) fb_tr_off();
         fb_cguard_capture(cg, (int32_t)win->x, (int32_t)win->y, (int32_t)win->w, (int32_t)win->h, HER_WIN_R);
+        uint64_t tC = tmp_tsc();
+        if (vis == 1) fb_clip_limite(vc.x0, vc.y0, vc.x1 - vc.x0, vc.y1 - vc.y0);   /* SOMA_519_TAPADAS: solo lo que se ve */
         her_draw_one_window_chrome(win, top);
-        uint64_t t2 = tmp_tsc(); tmp_pf[1] += t2 - t1;
+        uint64_t t2 = tmp_tsc(); tmp_pf[1] += t2 - t1; tmp_rd[7] += t2 - tC;
+        int lim = vis == 1;
         if (bc_live[i] && !her_eco_verify) { her_bc_put(win, 0); her_eco_stat[2]++; }
         else {
+            /* SOMA_519_TAPADAS: una aplicacion con version guarda su copia y la reutiliza hasta que cambie: se pinta entera para
+             * poder guardarla (si no, al no haber copia, se repintaria en cada fotograma mientras siga tapada a medias) */
+            { uint32_t vv; if (lim && her_bc_app_ok(win->app) && her_app_version(win->app, &vv)) { fb_clip_sin_limite(); lim = 0; } }
             her_win_focus(win->app, win->term_slot);
             hz_tema_app(win->app);                               /* SOMA_502_TEMA: el interior, segun la aplicacion */
             her_render_app_body(win->app, HER_CLI_X(win->x), HER_CLI_Y(win->y), HER_CLI_W(win->w), HER_CLI_H(win->h), top);
             hz_tema_shell();
             if (bc_live[i]) { if (her_bc_put(win, 1)) her_eco_stat[4]++; her_eco_stat[2]++; } else her_eco_stat[3]++;
-            her_bc_store(win, top, bc_now);
+            if (!lim) her_bc_store(win, top, bc_now);             /* SOMA_519_TAPADAS: recortada, la copia saldria a medias */
         }
+        if (lim) fb_clip_sin_limite();
         uint64_t t3 = tmp_tsc(); tmp_pf[2] += t3 - t2;
         if (under) fb_rect_blend_saved(under, (int32_t)win->x, (int32_t)win->y, (int32_t)win->w, (int32_t)win->h, alpha);
         tmp_pf[3] += tmp_tsc() - t3;

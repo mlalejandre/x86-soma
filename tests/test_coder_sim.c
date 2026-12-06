@@ -157,6 +157,44 @@ static const char *run_file(const char *path)
 }
 
 struct scen { const char *name; script_fn fn; const char *mission; const char *orig; int expect_ok; const char *expect_out; int cancel_at; };
+/* SOMA_516_PROGRAMADOR: modelos torpes con la estructura, y testarudos (repiten el mismo fallo al pedirles que lo corrijan) */
+static const char *s_llave(int c, const char *p)
+{
+    (void)c; if (is_plan(p)) return "plan"; if (is_review(p)) return "OK";
+    return "```soma\nlet i = 1;\nwhile (i <= 5) {\n    if (i % 3 == 0) {\n        print(\"Fizz\");\n    } else {\n        print(to_str(i));\n    }\n    i = i + 1;\n\nprint(\"fin\");\n```";
+}
+static const char *s_llave_else(int c, const char *p)
+{
+    (void)c; if (is_plan(p)) return "plan"; if (is_review(p)) return "OK";
+    return "```soma\nlet i = 1;\nwhile (i <= 5) {\n    if (i % 3 == 0) {\n        print(\"Fizz\");\n    else {\n        print(to_str(i));\n    }\n    i = i + 1;\n}\n```";
+}
+static const char *s_sobra(int c, const char *p)
+{
+    (void)c; if (is_plan(p)) return "plan"; if (is_review(p)) return "OK";
+    return "```soma\nlet i = 1;\nwhile (i <= 5) {\n    if (i % 3 == 0) { print(\"Fizz\"); } else { print(to_str(i)); } }\n    i = i + 1;\n}\n```";
+}
+static const char *s_paren(int c, const char *p)
+{
+    (void)c; if (is_plan(p)) return "plan"; if (is_review(p)) return "OK";
+    return "```soma\nlet i = 1;\nwhile (i <= 5 {\n    if (i % 3 == 0) { print(\"Fizz\"); } else { print(to_str(i); }\n    i = i + 1;\n}\n```";
+}
+static const char *s_comilla(int c, const char *p)
+{
+    (void)c; if (is_plan(p)) return "plan"; if (is_review(p)) return "OK";
+    return "```soma\nlet i = 1;\nwhile (i <= 5) {\n    if (i % 3 == 0) { print(\"Fizz); } else { print(to_str(i)); }\n    i = i + 1;\n}\n```";
+}
+static const char *s_js_llave(int c, const char *p)
+{
+    (void)c; if (is_plan(p)) return "plan"; if (is_review(p)) return "OK";
+    return "```js\nconst nums = [1, 2, 3];\nfunction total(a) {\n  let t = 0;\n  for (let i = 0; i < a.length; i++) {\n    t = t + a[i];\n  return t;\n}\nconsole.log(`Total: ${total(nums)}`);\n```";
+}
+/* cortada; solo se arregla si el encargo de reparacion dice DONDE esta el bloque sin cerrar (SOMA_516_PROGRAMADOR) */
+static const char *s_trunc_diag(int c, const char *p)
+{
+    (void)c; if (is_plan(p)) return "plan"; if (is_review(p)) return "OK";
+    if (is_repair(p) && strstr(p, "ESTRUCTURA: El '{' abierto en la linea 2 no se cierra nunca")) return FIZZ_OK;
+    return "```soma\nlet i = 1;\nwhile (i <= 5) {\n    if (i % 3 == 0) { print(\"Fizz\"); } else { print(to_str(i)); }\n    i = i + 1;\n";
+}
 static const struct scen S[] = {
     { "perfecto",            s_perfect,  "Programa que imprime del 1 al 5 y Fizz en los multiplos de 3, sin nada mas", 0, 1, "1\n2\nFizz\n4\n5\n", -1 },
     { "piensa en Python",    s_python,   "Imprime del 1 al 5 y Fizz en los multiplos de 3", 0, 1, "1\n2\nFizz\n4\n5\n", -1 },
@@ -174,6 +212,13 @@ static const struct scen S[] = {
     { "razonamiento con ```",s_reason,   "Imprime del 1 al 5 y Fizz en los multiplos de 3", 0, 1, "1\n2\nFizz\n4\n5\n", -1 },
     { "solo razonamiento",   s_onlythink,"Imprime del 1 al 5 y Fizz en los multiplos de 3", 0, 1, "1\n2\nFizz\n4\n5\n", -1 },
     { "comillas tipograficas",s_typo,    "Imprime del 1 al 5 y Fizz en los multiplos de 3", 0, 1, "1\n2\nFizz\n4\n5\n", -1 },
+    { "olvida una llave",    s_llave,    "Imprime del 1 al 5 y Fizz en los multiplos de 3, y luego fin", 0, 1, "1\n2\nFizz\n4\n5\nfin\n", -1 },
+    { "llave antes de else", s_llave_else,"Imprime del 1 al 5 y Fizz en los multiplos de 3", 0, 1, "1\n2\nFizz\n4\n5\n", -1 },
+    { "llave de mas",        s_sobra,    "Imprime del 1 al 5 y Fizz en los multiplos de 3", 0, 1, "1\n2\nFizz\n4\n5\n", -1 },
+    { "parentesis sin cerrar",s_paren,   "Imprime del 1 al 5 y Fizz en los multiplos de 3", 0, 1, "1\n2\nFizz\n4\n5\n", -1 },
+    { "comilla sin cerrar",  s_comilla,  "Imprime del 1 al 5 y Fizz en los multiplos de 3", 0, 1, "1\n2\nFizz\n4\n5\n", -1 },
+    { "cortada: dice donde",  s_trunc_diag,"Imprime del 1 al 5 y Fizz en los multiplos de 3", 0, 1, "1\n2\nFizz\n4\n5\n", -1 },
+    { "JS: llave del for",   s_js_llave, "Suma los numeros de un array [1,2,3] y muestra el total por consola", 0, 1, 0, -1 },
 };
 
 static void test_normalizer_unit(void)

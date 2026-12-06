@@ -239,6 +239,7 @@ static int her_min_count;
 static const char *her_hint_msg;
 static uint64_t her_hint_until;
 static int32_t g_mouse_x_s, g_mouse_y_s;
+uint32_t gui_lat_max, gui_lat_lentas, gui_lat_vueltas; static uint64_t gui_lat_ult;   /* SOMA_515_FLUIDEZ */
 /* SOMA_510_ANIM_LIBRE: mientras dura una animacion (apartar, traer, maximizar, cerrar, cajones) el raton sigue moviendose; un clic
  * la termina en el acto y se entrega despues al bucle de siempre, como si hubiera llegado entonces. Devuelve 2 si hubo clic. */
 static volatile int hz_anim_clic;
@@ -433,7 +434,7 @@ static uint32_t her_app_min_w(enum app_mode app)
 #include "gui_bloqueo.c"         /* SOMA_394_BLOQUEO: pantalla de bloqueo con contrasena */
 #include "gui_primeros.c"        /* SOMA_400_PRIMEROS_PASOS: asistente de primeros pasos */
 #include "gui_horizonte.c"       /* SOMA_470_HZ_IDENT: SOMA Horizonte (wid de las ventanas, uso reciente, diagnostico) */
-#include "gui_gelatina.c"        /* SOMA_505_GENIO: cerrar en una gota que cae al estanque y arrastrar como gelatina */
+#include "gui_gelatina.c"        /* SOMA_505_GENIO: cerrar en una gota que cae al suelo (514: sin la gelatina del arrastre) */
 #include "gui_cajon.c"           /* SOMA_507_CAJONES: Ajustes y Calendario salen de la barra como cajones */
 #include "gui_panel.c"           /* SOMA_484_HZ_PANEL: el panel lateral de SOMA (tecla Windows) */
 #include "gui_pantalla.c"        /* SOMA_497_PANTALLA: SOMA mira la pantalla cuando se le pide */
@@ -588,9 +589,8 @@ static int soma_clip_gui_key(char c)
 static void her_rc_khex(uint64_t v) { char b[19]; b[0] = '0'; b[1] = 'x'; for (int i = 0; i < 16; ++i) b[2 + i] = "0123456789abcdef"[(v >> (60 - 4 * i)) & 15]; b[18] = 0; kprint(b); }
 static void her_after_rescue(void)
 {
-    fb_reset_clip();
+    fb_clip_sin_limite();                                   /* SOMA_519_TAPADAS: tambien quita el limite del recorte */
     her_in_refresh = 0; her_dragging = 0; her_resizing = 0;
-    hz_gel_fin();                                                /* SOMA_505_GENIO */
     acct_set_owner(ACCT_DESKTOP);
     her_rescues++;
     enum app_mode app = (enum app_mode)her_rescue_app;
@@ -719,6 +719,11 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
     uint64_t last_clock_time = timer_get_uptime_ms();
 
     while (1) {
+        {   /* SOMA_515_FLUIDEZ: cuanto tarda cada vuelta del escritorio (lo que no responde el raton): 'escritorio latencia' */
+            uint64_t ahora = timer_get_uptime_ms();
+            if (gui_lat_ult) { uint32_t d = (uint32_t)(ahora - gui_lat_ult); if (d > gui_lat_max) gui_lat_max = d; if (d >= 100u) gui_lat_lentas++; gui_lat_vueltas++; }
+            gui_lat_ult = ahora;
+        }
         acct_set_owner(ACCT_DESKTOP);   /* PARCHE 089: el bucle y la animacion son del escritorio; cada aplicacion se cuenta al dibujarse y al recibir eventos */
         hz_tema_app(current_app);       /* SOMA_502_TEMA: lo que dibuje directamente la aplicacion activa, con su tema */
         g_gui_loop_on = 1;
@@ -1144,12 +1149,10 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         int32_t m_dx = 0, m_dy = 0;
         int m_left_click = 0;
 
-        hz_gel_tick();                                              /* SOMA_505_GENIO: sigue temblando aunque el raton este quieto */
         if (her_mouse_poll_merged(&m_dx, &m_dy, &m_left_click)) {
             if (!mouse_left_held()) {
                 if (her_dragging && hz_col_previa && her_num_windows > 0) {   /* SOMA_476_HZ_COLUMNAS: soltar en el hueco ofrecido */
                     int lado = hz_col_previa; hz_col_previa = 0; her_dragging = 0;
-                    hz_gel_fin();                                   /* SOMA_505_GENIO */
                     struct hz_mov mv; hz_mov_antes(&mv, her_num_windows - 1);   /* SOMA_498_MOVIMIENTO */
                     (void)hz_columna_pon(her_num_windows - 1, lado, cur_w, cur_h);
                     hz_mov_despues(&mv);
@@ -1158,12 +1161,9 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 hz_col_previa = 0;
                 if (hz_sep_k) { hz_sep_k = 0; mouse_set_cursor(CURSOR_ARROW); HER_SYNC_WIN(); her_refresh_all(); fb_present(); }
                 if (her_dragging || her_resizing) {
-                    int gel = hz_gel.on;                            /* SOMA_505_GENIO: la gelatina tiembla hasta quedarse quieta */
-                    if (gel) hz_gel_suelta();
                     her_dragging = 0;
                     her_resizing = 0;
                     mouse_set_cursor(CURSOR_ARROW);
-                    if (gel) { HER_SYNC_WIN(); her_refresh_all(); mouse_draw_cursor(mouse_x, mouse_y); fb_present(); }
                 }
                 hz_arr_max = 0;                                 /* SOMA_473_HZ_VENTANAS */
                 if (current_app == APP_PAINT) {
@@ -1204,9 +1204,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     {   /* SOMA_407_ARRASTRE: la ventana sigue a la mano (como mucho cada 16 ms) */
                         static uint64_t her407_ult;
                         uint64_t t407 = timer_get_uptime_ms();
-                        if (her_resizing || !hz_gel_mueve(cur_w, cur_h)) {   /* SOMA_505_GENIO: arrastrando, la gelatina (solo repone la zona) */
-                            if (t407 - her407_ult >= 16u) { her407_ult = t407; her_refresh_all(); }
-                        }
+                        if (t407 - her407_ult >= 16u) { her407_ult = t407; her_refresh_all(); }   /* SOMA_514_SIN_GELATINA: el arrastre rigido de siempre */
                     }
                     mouse_draw_cursor(mouse_x, mouse_y);
                     fb_present();

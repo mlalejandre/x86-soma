@@ -48,7 +48,7 @@ int main(void)
 {
     /* ---------------- catalogo ---------------- */
     g_sysfont_off = 0;
-    CHECK(font_get_count() == FONT_COUNT && FONT_COUNT == 38, "catalogo: %d fuentes", font_get_count());   /* SOMA_225: + soma-orbital, soma-tecnica */
+    CHECK(font_get_count() == FONT_COUNT + 14 && FONT_COUNT == 38, "catalogo: %d fuentes", font_get_count());   /* SOMA_225: + soma-orbital, soma-tecnica; SOMA_517_FUENTES: + 14 familias */
     CHECK(!strcmp(font_get_name(FONT_SOMA_ORBITAL), "soma-orbital") && !strcmp(font_get_name(FONT_SOMA_TECNICA), "soma-tecnica"), "nombres de las fuentes propias");
     CHECK(font_set(FONT_SOMA_TECNICA) == 1 && font_face_of(font_get_current()) == FFACE_TECNICA, "font_set soma-tecnica");
     CHECK(wf_width("Hola", 4, 16, WF_ORB | WF_RAW) > 20 && wf_width("Hola", 4, 16, WF_TEC | WF_RAW) > 20, "las fuentes propias miden texto");
@@ -56,12 +56,12 @@ int main(void)
     CHECK(!strcmp(font_get_name(FONT_LIBERATION), "liberation-sans"), "nombre 34: %s", font_get_name(34));
     CHECK(!strcmp(font_get_name(FONT_LIBERATION_BOLD), "liberation-sans-bold"), "nombre 35: %s", font_get_name(35));
     CHECK(!strcmp(font_get_name(FONT_VECTOR), "vector"), "la vectorial de siempre conserva su nombre");
-    { int seen[FONT_COUNT] = {0}; int ok = 1; for (int o = 0; o < FONT_COUNT; o++) { int i = font_get_sorted_id(o); if (i < 0 || i >= FONT_COUNT || seen[i]++) ok = 0; }
+    { int NF = font_get_count(); int seen[FONT_COUNT + 14] = {0}; int ok = 1; for (int o = 0; o < NF; o++) { int i = font_get_sorted_id(o); if (i < 0 || i >= NF || seen[i]++) ok = 0; }
       CHECK(ok, "el listado alfabetico no es una permutacion de los ids");
-      int prev = -1; for (int o = 0; o < FONT_COUNT; o++) { int i = font_get_sorted_id(o); if (prev >= 0) CHECK(strcmp(font_get_name(prev), font_get_name(i)) <= 0, "orden roto en %d", o); prev = i; } }
+      int prev = -1; for (int o = 0; o < NF; o++) { int i = font_get_sorted_id(o); if (prev >= 0) CHECK(strcmp(font_get_name(prev), font_get_name(i)) <= 0, "orden roto en %d", o); prev = i; } }
     CHECK(font_set_by_name("Liberation-Sans") == 1 && font_get_current() == FONT_LIBERATION, "font_set_by_name (sin distinguir mayusculas)");
     CHECK(font_set(FONT_LIBERATION_BOLD) == 1 && font_face_of(font_get_current()) == FFACE_LIBERATION_BOLD, "font_set 35");
-    CHECK(font_set(38) == 0 && font_set(-1) == 0, "ids fuera de rango");
+    CHECK(font_set(FONT_COUNT + 14) == 0 && font_set(-1) == 0, "ids fuera de rango");
     CHECK(font_set(FONT_CLASSIC) == 1 && font_face_of(font_get_current()) == -1, "las de mapa de bits no tienen cara");
     for (int f = 0; f < FFACE_COUNT; f++) CHECK(font_face_of(font_face_catalog_id(f)) == f && font_face_name(f)[0], "cara %d: ida y vuelta con el catalogo", f);
 

@@ -1903,7 +1903,7 @@ int cmd_lang_coder(const char *args, char *out_buf, uint32_t max_out)
     }
 
     kprint("[AGENTE CODER] Mision recibida: '"); kprint(args); kprint("'\n");
-    kprint("[AGENTE CODER] Consultando al modelo LLM 'nail-35b'...\n");
+    kprint("[AGENTE CODER] Consultando al modelo de IA...\n");
 
     agent_run("coder", args);
     out_buf[0] = '\0';

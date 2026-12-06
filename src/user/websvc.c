@@ -93,19 +93,24 @@ static uint64_t s_poll_at;
 
 uint64_t web_now_ms(void) { return timer_get_uptime_ms(); }
 #include "../apps/web_dl.h"                       /* SOMA_343_DESCARGAS */
+static void desplaza_ya(void);
 void web_yield(void)
 {
     if (wdl_inside()) { wdl_yield(); return; }          /* SOMA_343_DESCARGAS: una descarga que espera cede al bucle principal */
     uint64_t now = timer_get_uptime_ms();
-    if (now - s_poll_at >= 40) { s_poll_at = now; if (ws3(SYS_WEB_WAIT, -1, 0, 0) == 2 && P) P->stop = 1; }   /* el usuario pulso parar */
+    /* SOMA_523_NAVEGADOR: cada 30 ms se mira si el usuario pulso parar o si desplazo la pagina (-2: el nucleo solo entrega un
+     * W3C_SCROLL). Antes la rueda esperaba a que acabase el script o la hoja de estilo en curso: segundos en una pagina pesada. */
+    if (now - s_poll_at >= 30) { s_poll_at = now; long r = ws3(SYS_WEB_WAIT, -2, 0, 0); if (r == 2 && P) P->stop = 1; else if (r == 1) desplaza_ya(); }
     ws3(SYS_YIELD, 0, 0, 0);
 }
 /* SOMA_343_DESCARGAS: dentro de una descarga, esperar a la red es ceder el turno; fuera (una hoja de estilo, un script, la pagina),
  * mientras se espera tambien avanzan las descargas de imagenes */
 void unet_idle(void) { if (wdl_inside()) { wdl_yield(); return; } wdl_pump(); web_yield(); ws3(SYS_SLEEP, 1, 0, 0); }
+static char *s_pstk_lo, *s_pstk_hi;                  /* SOMA_523_NAVEGADOR: pila del pintado rapido (ver desplaza_ya) */
 uint32_t web_stack_left(void)
 {
     char c; char *sp = &c;
+    if (s_pstk_lo && sp >= s_pstk_lo && sp < s_pstk_hi) return (uint32_t)(sp - s_pstk_lo);
     if (g_co_lo && sp >= g_co_lo && sp < g_co_hi) return (uint32_t)(sp - g_co_lo);
     if (sp >= s_stk_lo && sp < s_stk_hi) return (uint32_t)(sp - s_stk_lo);
     return 8000;
@@ -230,6 +235,8 @@ static uint32_t state_hash(void)
  * a repintar dos veces por segundo) el margen solo se usa mientras se esta desplazando. */
 static int s_fw, s_fh, s_fsx, s_fsy, s_last_sy, s_dir, s_scan, s_scan_h; static struct wlay *s_scan_lay; static uint32_t s_scan_gen;
 static uint64_t s_scroll_ms;
+static uint32_t s_capas_no_gen; static struct wlay *s_capas_no_lay; static int s_capas_no_sy;   /* SOMA_525_CAPAS: ultimo intento fallido */
+static int s_capas_on, s_capas_min, s_capas_max;                                                /* SOMA_525_CAPAS: el fotograma publicado */
 static int scan_flags(void)
 {
     if (!P->lay) return 0;
@@ -249,10 +256,18 @@ static void publish(int force)
         uint64_t k = page_key(), now = timer_get_uptime_ms();
         int vw = P->vw, vh = P->vh, doc_h = wp_doc_height(P), fl = scan_flags();
         if (P->sy != s_last_sy) { s_dir = P->sy > s_last_sy ? 1 : -1; s_last_sy = P->sy; s_scroll_ms = now; }
-        int over = !(fl & 1) && doc_h > vh && !P->dd_sel && (!P->focus || now - s_scroll_ms < 1500);
+        int base_over = doc_h > vh && !P->dd_sel && (!P->focus || now - s_scroll_ms < 1500);
+        int over = !(fl & 1) && base_over;
+        /* SOMA_525_CAPAS: con fijos o pegajosos se prueba a pintar en dos capas (ver W3F_CAPAS); si no se puede (un pegajoso visible
+         * que aun se mueve con la pagina, demasiados fijos, uno que tapa media vista, la superficie no da para tanto), no se vuelve a
+         * probar hasta que cambie la pagina o la vista se aleje */
+        int capas = 0;
+        if ((fl & 1) && base_over && (uint64_t)vw * (uint64_t)vh * 3u * 4u <= W3_SURF_MAX &&
+            !(s_capas_no_gen == P->gen && s_capas_no_lay == P->lay && P->sy >= s_capas_no_sy - vh && P->sy <= s_capas_no_sy + vh)) { over = 1; capas = 1; }
         /* SOMA_203: `force` (acaba de terminar una orden) ya solo obliga a publicar el estado; antes repintaba con cada movimiento del raton */
         int vista = vw != s_fw || P->sx != s_fsx || P->sy < s_fsy || P->sy + vh > s_fsy + s_fh;
         if (!vista && !over && P->sy != s_fsy) vista = 1;
+        if (!vista && s_capas_on && (P->sy < s_capas_min || P->sy > s_capas_max)) vista = 1;   /* SOMA_525_CAPAS: un pegajoso cambia */
         if (!vista && over) {                          /* cerca del borde de lo pintado y aun queda documento por ese lado */
             int thr = vh / 8;
             if ((P->sy - s_fsy < thr && s_fsy > 0) || (s_fsy + s_fh - (P->sy + vh) < thr && s_fsy + s_fh < doc_h)) vista = 1;
@@ -273,13 +288,44 @@ static void publish(int force)
                 if (fsy > P->sy) fsy = P->sy;
             }
             s_key = k; s_paint_t = now;
-            fb_target_begin((uint32_t *)W3_SURF_VA, (uint32_t)vw, (uint32_t)fh);
-            fb_fill_rect(0, 0, (uint32_t)vw, (uint32_t)fh, 0x00FFFFFF);
-            if (P->lay) { wl_paint(P->lay, 0, 0, vw, fh, P->sx, fsy); P->lay->scroll_x = P->sx; P->lay->scroll_y = P->sy; }
-            fb_target_end();
+            int ok_capas = 0;
+            if (capas && P->lay) {                                    /* SOMA_525_CAPAS */
+                uint32_t *ov = (uint32_t *)W3_SURF_VA + (size_t)vw * (size_t)fh;
+                P->lay->capa = 1; P->lay->capa_dv = P->sy - fsy; P->lay->capa_vh = vh; P->lay->nfij = 0;
+                P->lay->fij_lo = -(1 << 29); P->lay->fij_hi = 1 << 29;
+                fb_target_begin((uint32_t *)W3_SURF_VA, (uint32_t)vw, (uint32_t)fh);
+                fb_fill_rect(0, 0, (uint32_t)vw, (uint32_t)fh, 0x00FFFFFF);
+                wl_paint(P->lay, 0, 0, vw, fh, P->sx, fsy);
+                fb_target_end();
+                P->lay->capa = 2; P->lay->capa_dv = 0; P->lay->nfij = 0; P->lay->fij_mal = 0;
+                fb_target_begin(ov, (uint32_t)vw, (uint32_t)vh);
+                fb_fill_rect(0, 0, (uint32_t)vw, (uint32_t)vh, 0x00FFFFFF);
+                wl_paint(P->lay, 0, 0, vw, vh, P->sx, P->sy);
+                fb_target_end();
+                P->lay->capa = 0;
+                int64_t area = 0; for (int i = 0; i < P->lay->nfij; i++) area += (int64_t)P->lay->fij[i][2] * P->lay->fij[i][3];
+                ok_capas = !P->lay->fij_mal && P->lay->nfij > 0 && area * 2 < (int64_t)vw * vh && P->lay->fij_lo <= 0 && P->lay->fij_hi >= 0;
+                if (ok_capas) {
+                    S->frame_ovh = vh; S->nfix = P->lay->nfij;
+                    S->fix_symin = P->sy + P->lay->fij_lo; S->fix_symax = P->sy + (P->lay->fij_hi > (1 << 28) ? (1 << 28) : P->lay->fij_hi);
+                    s_capas_min = S->fix_symin; s_capas_max = S->fix_symax; s_capas_on = 1;
+                    for (int i = 0; i < P->lay->nfij; i++) for (int j = 0; j < 4; j++) S->fix[i][j] = P->lay->fij[i][j];
+                } else {                                              /* lo pintado como vista exacta es el fotograma de siempre */
+                    memmove((void *)W3_SURF_VA, ov, (size_t)vw * (size_t)vh * 4u);
+                    fh = vh; fsy = P->sy;
+                    s_capas_no_gen = P->gen; s_capas_no_lay = P->lay; s_capas_no_sy = P->sy;
+                }
+                P->lay->scroll_x = P->sx; P->lay->scroll_y = P->sy;
+            } else {
+                fb_target_begin((uint32_t *)W3_SURF_VA, (uint32_t)vw, (uint32_t)fh);
+                fb_fill_rect(0, 0, (uint32_t)vw, (uint32_t)fh, 0x00FFFFFF);
+                if (P->lay) { wl_paint(P->lay, 0, 0, vw, fh, P->sx, fsy); P->lay->scroll_x = P->sx; P->lay->scroll_y = P->sy; }
+                fb_target_end();
+            }
+            if (!ok_capas) { S->frame_ovh = 0; S->nfix = 0; s_capas_on = 0; }
             s_fw = vw; s_fh = fh; s_fsx = P->sx; s_fsy = fsy;
             S->frame_w = vw; S->frame_h = fh; S->frame_sx = P->sx; S->frame_sy = fsy;
-            S->frame_flags = (fl & 1) ? W3F_FIXED : 0; S->paint_ms = (uint32_t)(timer_get_uptime_ms() - now);
+            S->frame_flags = ok_capas ? W3F_CAPAS : (fl & 1) ? W3F_FIXED : 0; S->paint_ms = (uint32_t)(timer_get_uptime_ms() - now);
             S->frame_seq++;
             ws3(SYS_WEB_POST, W3P_FRAME, vw, fh);
         }
@@ -287,6 +333,32 @@ static void publish(int force)
     fill_state();
     uint32_t h = state_hash();
     if (h != s_shash || force) { s_shash = h; post_state(); }
+}
+
+/* SOMA_523_NAVEGADOR: DESPLAZAMIENTO EN MITAD DE UN TRABAJO LARGO. web_yield acaba de recibir un W3C_SCROLL: se aplica y, si la
+ * maquetacion que hay es la de este documento y nadie la esta rehaciendo, se pinta y se publica el fotograma ya (como hace el
+ * compositor de Chrome mientras el hilo principal ejecuta JavaScript). Si no se puede pintar ahora, al menos queda aplicado y el
+ * nucleo lo sabe (seq_done): el fotograma llegara en cuanto acabe el trabajo. */
+static int s_dentro_ya;
+static void publica_ya(void) { publish(1); }
+/* el trabajo largo puede ir por una pila cualquiera (la del interprete de JavaScript, la de una funcion async): el pintado va por
+ * una pila propia de 512 KiB, recien estrenada cada vez */
+static void en_pila_propia(void (*fn)(void))
+{
+    __asm__ volatile ("movq %%rsp, %%rbx\n\tmovq %0, %%rsp\n\tcall *%1\n\tmovq %%rbx, %%rsp"
+                      : : "r"((uint64_t)(uintptr_t)s_pstk_hi - 64), "r"(fn)
+                      : "rbx", "rax", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11", "cc", "memory");
+}
+static void desplaza_ya(void)
+{
+    if (C->magic != W3_MAGIC || C->op != W3C_SCROLL || !P) { S->seq_done = C->seq; return; }
+    int m = wp_doc_height(P) - P->vh; if (m < 0) m = 0;
+    P->sx = C->a[0] < 0 ? 0 : C->a[0]; P->sy = C->a[1] < 0 ? 0 : C->a[1] > m ? m : C->a[1];
+    S->seq_done = C->seq;
+    if (!s_pstk_lo) { s_pstk_lo = (char *)kmalloc(512u << 10); if (s_pstk_lo) s_pstk_hi = s_pstk_lo + (512u << 10); }
+    if (!s_dentro_ya && s_pstk_lo && P->lay && !P->lay_busy && P->doc && P->lay->d == P->doc && !P->lay->painting) {
+        s_dentro_ya = 1; en_pila_propia(publica_ya); s_dentro_ya = 0;
+    } else post_state();
 }
 
 /* SOMA_203: COOKIES Y ALMACENAMIENTO A SALVO DE UNA CAIDA. Cuando cambian, se entrega al nucleo una copia (como mucho una por
@@ -353,6 +425,7 @@ static void run_cmd(void)
     case W3C_SELECT: if (P->dd_sel) { if (a[0] >= 0) wp_select_choose(P, P->dd_sel, a[0]); else P->dd_sel = 0; } break;
     case W3C_EVAL: { char o[64]; wp_eval_js(P, d, o, sizeof o); break; }
     case W3C_FIND: wp_find_scroll(P, d); break;
+    case W3C_ZOOM: { int z = a[0] < 30 ? 30 : a[0] > 300 ? 300 : a[0]; if (z != g_wc_zoom) { g_wc_zoom = z; P->need_style = 1; } break; }   /* SOMA_532_ZOOM */
     case W3C_ALERT_ACK: P->alert_pending = 0; break;
     case W3C_INNER_SCROLL:                             /* SOMA_203: si ninguna caja bajo el cursor puede moverse mas, la rueda es de la pagina */
         if (P->lay && !P->lay_busy && wl_inner_scroll(P->lay, a[0], a[1], a[2])) reply(1, 0, 0);

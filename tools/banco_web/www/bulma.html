@@ -1,0 +1,10 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Bulma</title><link rel="stylesheet" href="lib/bulma.css"><script src="_inf.js"></script></head><body>
+<section class="section"><div class="container"><h1 class="title" id="t">Hola</h1><div class="columns"><div class="column" id="a">a</div><div class="column" id="b">b</div></div>
+<button class="button is-primary" id="bt">Boton</button></div></section>
+<script>
+window.addEventListener('load', function () {
+  var a = document.getElementById('a').getBoundingClientRect(), b = document.getElementById('b').getBoundingClientRect();
+  informa('columnas', Math.abs(a.width - b.width) < 2 && b.left > a.left + 100, Math.round(a.width) + '/' + Math.round(b.width));
+  informa('titulo', getComputedStyle(document.getElementById('t')).fontSize, getComputedStyle(document.getElementById('t')).fontSize);
+});
+</script></body></html>

@@ -73,6 +73,13 @@ struct llm_tam {
 const struct llm_tam *llm_tam(void);
 void llm_tam_calcula(struct llm_tam *t);
 int  llm_tam_fija(uint32_t contexto, uint32_t salida);  /* 0 = guardado */
+/* SOMA_537_SEPPIA_1M: contexto que anuncia el servidor (o el conocido del modelo; 0 = no se sabe), y aplicarlo si el usuario no
+ * fijo los tamanos a mano (llm-limites auto vuelve a eso) */
+uint32_t llm_tam_contexto_de(const char *modelos_json, const char *modelo);
+uint32_t llm_tam_salida_de(const char *modelo);          /* salida recomendada del modelo (Seppia: 16384; 0 = no se sabe) */
+void llm_tam_auto(uint32_t contexto, uint32_t salida);
+int  llm_tam_es_auto(void);
+void llm_tam_recarga(void);                             /* vuelve a leer /etc/llm_limites.conf */
 extern int llm_recortada;                               /* la ultima respuesta no cabia y se recorto (con aviso al final) */
 /* SOMA_410_IA_EQUIPO: por que no se llega al servidor de la red local (texto para el usuario en out; devuelve un LLM_D_*), y la
  * configuracion que deja ejecutar.py en IA.TXT del pendrive (1 = importada y borrada de alli; 0 = nada que hacer o el llavero aun

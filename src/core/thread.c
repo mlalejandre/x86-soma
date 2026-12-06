@@ -301,7 +301,9 @@ static void netd_thread_func(void *arg)
         { extern void vpn_tick(void); vpn_tick(); }     /* SOMA_371_VPN: saludos, keepalive y caducidad del tunel */
         uint64_t now = timer_get_uptime_ms();
         if (got) ultimo = now;
-        thread_sleep(now - ultimo < 200 ? 1 : 10);
+        /* SOMA_522_RED_REPOSO: tras 3 s sin recibir nada, cada 25 ms (antes 10: 100 despertares por segundo con la red parada).
+         * La primera trama tras un reposo largo espera como mucho 25 ms; en cuanto llega, otra vez cada 1 ms. */
+        thread_sleep(now - ultimo < 200 ? 1 : now - ultimo < 3000 ? 10 : 25);
     }
 }
 

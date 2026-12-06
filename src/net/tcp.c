@@ -720,6 +720,20 @@ int tcp_accept(int listen_h, uint32_t timeout_ms)
     return -1;
 }
 
+/* SOMA_522_RED_REPOSO: lo mismo que tcp_accept pero sin esperar ni sondear la tarjeta (eso ya lo hace netd): una sola mirada a la
+ * tabla. Para quien duerme entre miradas (httpd), sin gastar un milisegundo dando vueltas en cada una. */
+int tcp_accept_listo(int listen_h)
+{
+    struct tcp_conn *l = get_conn(listen_h);
+    if (!l || l->state != TCP_LISTEN) return -1;
+    for (int i = 0; i < TCP_MAX_CONN; ++i) {
+        struct tcp_conn *c = &conns[i];
+        if (c->used && i != listen_h && c->local_port == l->local_port &&
+            (c->state == TCP_ESTABLISHED || c->state == TCP_CLOSE_WAIT)) return i;
+    }
+    return -1;
+}
+
 int tcp_peer_ip(int h, uint8_t ip[4])                              /* SOMA_197 */
 {
     struct tcp_conn *c = get_conn(h);
