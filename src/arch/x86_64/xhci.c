@@ -481,7 +481,7 @@ int xhci_probe(struct xhci_info *o)
 
 /* ---------------------------------------------------------------- PARCHE 047: HID (teclado / raton) ---------------------------------- */
 struct hid {
-    uint8_t used, kind, slot, dci, dead, devi, need_reset, resets, iface; uint16_t mps;                 /* kind: 1 teclado, 2 raton, 3 mando HID, 4 Xbox 360, 5 Xbox One, 6 tactil (SOMA_617) */
+    uint8_t used, kind, slot, dci, dead, devi, need_reset, resets, iface; uint16_t mps, tlen;   /* SOMA_637: tlen = lo que se pide en cada transferencia (un informe entero, aunque ocupe varios paquetes) */                 /* kind: 1 teclado, 2 raton, 3 mando HID, 4 Xbox 360, 5 Xbox One, 6 tactil (SOMA_617) */
     struct tactil_mapa tmap; struct tactil_acum tacum;                          /* SOMA_617_TACTIL */
     uint8_t dci_out; uint16_t mps_out; struct xhci_ring rout; int ranura, luz; uint16_t vid, pid;    /* SOMA_383_DUALSENSE (luz: jugador que muestra el mando) */
     struct xhci_ring ring; uint8_t prev[8]; uint8_t rep_u; uint64_t rep_t0, rep_t;
@@ -505,17 +505,25 @@ static void hid_queue(int i)
 {
     struct hid *h = &hd[i];
     uint64_t buf = pgp(PG_HID0 + 4 * i + 1);
-    xhci_ring_push(&h->ring, pgp(PG_HID0 + 4 * i), (uint32_t)buf, (uint32_t)(buf >> 32), h->mps, TRB_TYPE(TRB_NORMAL) | (1u << 5) | (1u << 2));   /* IOC + ISP */
+    xhci_ring_push(&h->ring, pgp(PG_HID0 + 4 * i), (uint32_t)buf, (uint32_t)(buf >> 32), h->tlen ? h->tlen : h->mps, TRB_TYPE(TRB_NORMAL) | (1u << 5) | (1u << 2));   /* IOC + ISP */
     XHCI_MB();
     wr32(db, 4u * h->slot, h->dci);
 }
 
+/* SOMA_637_TACTIL_REAL: lo que se sabe de la pantalla tactil, para la orden «tactil» (y para mandarlo si algo no va) */
+static struct { uint16_t vid, pid; uint8_t hay, tipo, n, id, alt_id, cid_cte, cuenta, tip; int modo_r; uint16_t dlen; int32_t xmax, ymax;
+                uint32_t informes, dedos, raton, otros, cortos; uint8_t ult[32]; uint8_t ult_len; uint8_t desc[2048]; } tdg;
 static void hid_report(int i, const uint8_t *rep, uint32_t len)
 {
     struct hid *h = &hd[i];
     hst.reports++;
     if (h->kind == 6) {                                                   /* SOMA_617_TACTIL: pantalla tactil o puntero absoluto */
         struct tactil_marco f;
+        tdg.informes++; tdg.ult_len = (uint8_t)(len < sizeof tdg.ult ? len : sizeof tdg.ult); for (uint32_t k = 0; k < tdg.ult_len; k++) tdg.ult[k] = rep[k];
+        if (h->tmap.id && len && rep[0] != h->tmap.id && !(h->tmap.alt_ok && rep[0] == h->tmap.alt_id)) tdg.otros++;
+        else if (h->tmap.alt_ok && len && rep[0] == h->tmap.alt_id) tdg.raton++;
+        else if (len < (uint32_t)h->tmap.bytes + (h->tmap.id ? 1u : 0u)) tdg.cortos++;
+        else tdg.dedos++;
         if (tactil_informe(&h->tmap, &h->tacum, rep, len, &f)) { mouse_tactil_marco(&f); hst.mouse_ev++; }
         return;
     }
@@ -554,9 +562,10 @@ static int hid_event(const struct xhci_trb *t)
         if (h->dci != ep) continue;
         if (h->dead) return 1;
         if (code == 1 || code == 13) {                                        /* exito / paquete corto */
-            uint32_t resid = t->d2 & 0xFFFFFFu, len = resid > h->mps ? 0 : h->mps - resid;
-            uint8_t rep[64] = {0};
-            uint32_t lim = h->kind >= 3 || (h->kind == 2 && h->map.ok) ? 64u : 8u;   /* SOMA_617_TACTIL: kind 6 tambien 64 */   /* SOMA_382_MANDOS: los mandos mandan hasta 64 bytes; SOMA_434_RUEDA: y el raton en protocolo report */
+            uint32_t tl = h->tlen ? h->tlen : h->mps, resid = t->d2 & 0xFFFFFFu, len = resid > tl ? 0 : tl - resid;
+            static uint8_t rep_t[1024]; uint8_t rep_c[64] = {0};             /* SOMA_637_TACTIL_REAL: un informe tactil puede pasar de 64 bytes */
+            uint8_t *rep = h->kind == 6 ? rep_t : rep_c;
+            uint32_t lim = h->kind == 6 ? tl : h->kind >= 3 || (h->kind == 2 && h->map.ok) ? 64u : 8u;   /* SOMA_617_TACTIL: kind 6 tambien 64 */   /* SOMA_382_MANDOS: los mandos mandan hasta 64 bytes; SOMA_434_RUEDA: y el raton en protocolo report */
             const volatile uint8_t *b = pg(PG_HID0 + 4 * i + 1);
             for (uint32_t k = 0; k < len && k < lim; k++) rep[k] = b[k];
             hid_report(i, rep, len < lim ? len : lim);
@@ -623,6 +632,34 @@ static void usbd_main(void *arg)
 
 int xhci_hid_active(void) { return hid_run; }
 
+static void dput(char *o, uint32_t cap, uint32_t *p, const char *t) { while (*t && *p + 1 < cap) o[(*p)++] = *t++; o[*p] = 0; }
+static void dnum(char *o, uint32_t cap, uint32_t *p, uint32_t v) { char b[12]; int n = 0; do { b[n++] = (char)('0' + v % 10); v /= 10; } while (v); while (n) { char c[2] = { b[--n], 0 }; dput(o, cap, p, c); } }
+static void dhex(char *o, uint32_t cap, uint32_t *p, uint32_t v, int dig) { static const char H[] = "0123456789abcdef"; for (int k = dig - 1; k >= 0; k--) { char c[2] = { H[(v >> (4 * k)) & 15], 0 }; dput(o, cap, p, c); } }
+/* SOMA_637_TACTIL_REAL: el estado de la pantalla tactil, en palabras; con «descriptor», tambien su descriptor de informe en hexadecimal */
+int xhci_tactil_diag(char *o, uint32_t cap, int con_descriptor)
+{
+    uint32_t p = 0; if (cap) o[0] = 0;
+    if (!tdg.hay) { dput(o, cap, &p, "Dispositivo: no se ha encontrado ninguna pantalla tactil USB (orden usb para ver lo conectado).\n"); return 0; }
+    dput(o, cap, &p, "Dispositivo: "); dhex(o, cap, &p, tdg.vid, 4); dput(o, cap, &p, ":"); dhex(o, cap, &p, tdg.pid, 4);
+    if (tdg.tipo == TAC_MULTI) { dput(o, cap, &p, ", multitactil, "); dnum(o, cap, &p, tdg.n); dput(o, cap, &p, " dedos por informe (ID "); dnum(o, cap, &p, tdg.id); dput(o, cap, &p, ")");
+        dput(o, cap, &p, tdg.cuenta ? ", con cuenta" : ", sin cuenta"); dput(o, cap, &p, tdg.tip ? ", con Tip Switch" : ", SIN Tip Switch");
+        if (tdg.cid_cte) dput(o, cap, &p, ", Contact ID declarado constante (se lee igual)");
+        if (tdg.alt_id) { dput(o, cap, &p, ", raton de emulacion ID "); dnum(o, cap, &p, tdg.alt_id); }
+        dput(o, cap, &p, ", X 0.."); dnum(o, cap, &p, (uint32_t)tdg.xmax); dput(o, cap, &p, " Y 0.."); dnum(o, cap, &p, (uint32_t)tdg.ymax); }
+    else dput(o, cap, &p, ", puntero absoluto");
+    dput(o, cap, &p, "\nModo multitactil: "); dput(o, cap, &p, tdg.modo_r == 1 ? "no hace falta" : tdg.modo_r == 0 ? "puesto (la pantalla lo acepto)" : "LA PANTALLA NO LO ACEPTO (se usa su modo raton)");
+    dput(o, cap, &p, "\nInformes recibidos: "); dnum(o, cap, &p, tdg.informes); dput(o, cap, &p, " (de dedos "); dnum(o, cap, &p, tdg.dedos);
+    dput(o, cap, &p, ", de modo raton "); dnum(o, cap, &p, tdg.raton); dput(o, cap, &p, ", de otros informes "); dnum(o, cap, &p, tdg.otros); dput(o, cap, &p, ", cortos "); dnum(o, cap, &p, tdg.cortos); dput(o, cap, &p, ")");
+    if (tdg.ult_len) { dput(o, cap, &p, "\nUltimo informe:"); for (uint32_t k = 0; k < tdg.ult_len; k++) { dput(o, cap, &p, " "); dhex(o, cap, &p, tdg.ult[k], 2); } }
+    if (!tdg.informes) dput(o, cap, &p, "\nLa pantalla no ha mandado nada todavia: toca la pantalla y vuelve a mirar.");
+    dput(o, cap, &p, "\n");
+    if (con_descriptor) {
+        dput(o, cap, &p, "Descriptor de informe ("); dnum(o, cap, &p, tdg.dlen); dput(o, cap, &p, " bytes):");
+        for (uint32_t k = 0; k < tdg.dlen; k++) { if (k % 24 == 0) dput(o, cap, &p, "\n "); dput(o, cap, &p, " "); dhex(o, cap, &p, tdg.desc[k], 2); }
+        dput(o, cap, &p, "\n");
+    }
+    return 1;
+}
 void xhci_hid_status(struct xhci_hid_status *st)
 {
     *st = hst; st->active = hid_run; st->nkbd = st->nmouse = 0;
@@ -704,9 +741,13 @@ int xhci_hid_start(const struct xhci_info *o, struct xhci_hid_status *st)
             int kind = 0;
             static struct tactil_mapa tm;                                 /* SOMA_617_TACTIL: antes que nada, si es una pantalla tactil (o un */
             if (f->cls == 3 && !(f->sub == 1 && f->proto == 1) && !nt) {  /* puntero absoluto como la tableta de QEMU, que dice ser raton) */
-                uint16_t dl = f->hid_len && f->hid_len <= 1024 ? f->hid_len : 1024;
+                uint16_t dl = f->hid_len && f->hid_len <= sizeof tdg.desc ? f->hid_len : (uint16_t)sizeof tdg.desc;   /* SOMA_637: hasta 2 KB */
                 zero_pg(PG_DATA);
-                if (ctrl_in_ex(d, dv->slot, 0x81, 6, 0x2200, f->num, dl) == 0 && tactil_mapa(pg(PG_DATA), dl, &tm)) kind = 6;
+                if (ctrl_in_ex(d, dv->slot, 0x81, 6, 0x2200, f->num, dl) == 0 && tactil_mapa(pg(PG_DATA), dl, &tm)) {
+                    kind = 6;
+                    for (uint32_t q = 0; q < dl; q++) tdg.desc[q] = pg(PG_DATA)[q];
+                    tdg.dlen = dl; tdg.vid = dv->vid; tdg.pid = dv->pid;
+                }
             }
             if (kind == 6) { }
             else if (f->cls == 3 && f->sub == 1 && (f->proto == 1 || f->proto == 2)) {
@@ -742,7 +783,13 @@ int xhci_hid_start(const struct xhci_info *o, struct xhci_hid_status *st)
             zero_ctx(pg(PG_INCTX), 4096);
             xhci_build_cfgep_input(pg(PG_INCTX), csz == 64, pg(PG_DEV0 + 2 * d), h->dci, mps, xhci_ep_interval(dv->speed, e->interval), pgp(PG_HID0 + 4 * nh));
             h->vid = dv->vid; h->pid = dv->pid; h->luz = -2;
-            if (kind == 6) { h->tmap = tm; for (unsigned z = 0; z < sizeof h->tacum; z++) ((uint8_t *)&h->tacum)[z] = 0; }   /* SOMA_617_TACTIL */
+            h->tlen = mps;
+            if (kind == 6) { h->tmap = tm; for (unsigned z = 0; z < sizeof h->tacum; z++) ((uint8_t *)&h->tacum)[z] = 0;   /* SOMA_617_TACTIL */
+                /* SOMA_637_TACTIL_REAL: el informe de los dedos puede ocupar varios paquetes (la ELAN 04f3:2398 del T480s: 10 dedos,
+                 * 116 bytes en paquetes de 64). Se pide el informe entero: el xHC junta los paquetes y acaba en el corto. */
+                uint32_t need = (uint32_t)tm.bytes + (tm.id ? 1u : 0u);
+                if (tm.alt_ok && (uint32_t)tm.alt_bytes + 1u > need) need = (uint32_t)tm.alt_bytes + 1u;
+                if (need > mps) { uint32_t t2 = (need + mps - 1) / mps * mps; h->tlen = (uint16_t)(t2 > 1024 ? 1024 : t2); } }
             if (con_out) {
                 h->dci_out = (uint8_t)((eo->addr & 0xF) * 2); h->mps_out = eo->mps & 0x7FF;
                 xhci_ring_init(&h->rout, (struct xhci_trb *)pg(PG_HID0 + 4 * nh + 2), EP_TRBS, pgp(PG_HID0 + 4 * nh + 2));
@@ -766,7 +813,12 @@ int xhci_hid_start(const struct xhci_info *o, struct xhci_hid_status *st)
             if (kind <= 2) ctrl_nodata(d, dv->slot, 0x21, 0x0B, (uint16_t)report, f->num);   /* SET_PROTOCOL(boot o report): si falla, se sigue */
             if (kind == 6) {                                              /* SOMA_617_TACTIL: modo multitactil (Input Mode = 2) y sin repeticion */
                 uint8_t im[64]; uint32_t imn = tactil_informe_modo(&h->tmap, im, sizeof im);
-                if (imn) (void)ctrl_out_ex(d, dv->slot, 0x21, 0x09, (uint16_t)(0x0300 | h->tmap.modo_id), f->num, im, (uint16_t)imn);
+                int mr = 1;                                               /* SOMA_637: se mira si lo acepto (y se reintenta una vez) */
+                if (imn) { mr = ctrl_out_ex(d, dv->slot, 0x21, 0x09, (uint16_t)(0x0300 | h->tmap.modo_id), f->num, im, (uint16_t)imn);
+                    if (mr != 0) { thread_sleep(30); mr = ctrl_out_ex(d, dv->slot, 0x21, 0x09, (uint16_t)(0x0300 | h->tmap.modo_id), f->num, im, (uint16_t)imn); } }
+                tdg.hay = 1; tdg.tipo = h->tmap.tipo; tdg.n = h->tmap.n; tdg.id = h->tmap.id; tdg.alt_id = h->tmap.alt_ok ? h->tmap.alt_id : 0;
+                tdg.cid_cte = h->tmap.cid_cte; tdg.cuenta = h->tmap.cuenta.ok; tdg.tip = h->tmap.d[0].tip.ok; tdg.modo_r = imn ? mr : 1;
+                tdg.xmax = h->tmap.xmax; tdg.ymax = h->tmap.ymax;
                 ctrl_nodata(d, dv->slot, 0x21, 0x0A, 0, f->num);
                 static uint32_t dicho_t;                                  /* una vez (se repite en cada reexploracion) */
                 uint32_t qui = ((uint32_t)dv->vid << 16) | dv->pid;

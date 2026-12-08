@@ -84,12 +84,15 @@ static void pantalla_run(const char *mision, int modo)
     struct llm_img im = { j, (uint32_t)jn, "image/jpeg" };
     gui_fase("pensar");
     llm_trace_tag("pantalla");
-    static char r[AGENT_RESP_MAX];
-    int ok = llm_chat_ex(PAN_SYS, pr, &im, 1, 1500, r, sizeof r, 180000u);
+    char *r = (char *)kmalloc(AGENT_RESP_MAX);                         /* SOMA_640_GITHUB: del monton (eran 384 KiB fijos) */
+    if (!r) { kfree(j); PAN_DI("Sin memoria para mirar la pantalla."); gui_fase("hecho"); return; }
+    r[0] = 0;
+    int ok = llm_chat_ex(PAN_SYS, pr, &im, 1, 1500, r, AGENT_RESP_MAX, 180000u);
     kfree(j);
     if (ok == 1 && r[0]) PAN_DI(r);
     else if (ok == -2) PAN_DI("El modelo de IA que tienes elegido no ve im\303\241genes. Elige uno con visi\303\263n en Ajustes > IA y preg\303\272ntamelo otra vez.");
     else { PAN_DI("No he podido mirar la pantalla: "); PAN_DI(llm_last_error[0] ? llm_last_error : "el modelo no contesta"); PAN_DI("."); }
+    kfree(r);
     gui_fase("hecho");
 #undef PAN_DI
 #undef PAN_PR

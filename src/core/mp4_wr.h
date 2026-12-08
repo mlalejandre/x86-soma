@@ -16,6 +16,9 @@ struct mp4w_cfg {
     mp4w_pon_fn pon;                   /* anadir */
     mp4w_pon_fn reescribe;             /* reescribir 512 bytes en el desplazamiento 0 */
     void *u;
+    /* SOMA_625_AAC: audio AAC en vez de PCM: cada mp4w_audio_aac es una trama (1024 muestras); "retraso" muestras del principio
+     * no se muestran (lista de edicion: la trama de arranque del codificador) */
+    int aac; uint32_t ach, aac_kbps, retraso; uint8_t asc[2];
 };
 struct mp4w {
     struct mp4w_cfg c;
@@ -31,5 +34,6 @@ uint64_t mp4w_tam_indices(uint32_t max_tramas, uint32_t max_trozos_audio);   /* 
 int mp4w_abre(struct mp4w *m, const struct mp4w_cfg *c, void *mem, uint32_t max_trozos_audio);
 int mp4w_video(struct mp4w *m, const uint8_t *d, uint32_t n, uint32_t dur_ms, int clave);   /* una trama (NAL con longitud) */
 int mp4w_audio(struct mp4w *m, const int16_t *s, uint32_t muestras);                     /* un trozo de audio */
+int mp4w_audio_aac(struct mp4w *m, const uint8_t *d, uint32_t n);                       /* SOMA_625_AAC: una trama AAC */
 int mp4w_cierra(struct mp4w *m, uint32_t dur_ultima_ms);   /* escribe moov y corrige mdat. 0 = bien */
 #endif

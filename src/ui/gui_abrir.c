@@ -154,6 +154,8 @@ const char *gui_app_title(int app)
     case APP_PDF: return "Lector PDF"; case APP_SYSMON: return "Monitor del sistema"; case APP_DISCOS: return "Discos"; case APP_NOTICIAS: return "Noticias"; case APP_WIKI: return "Wikipedia"; case APP_PARTITURA: return "Partituras"; case APP_RED: return "Red local"; case APP_CONTACTOS: return "Contactos"; case APP_HOJA: return "Hoja de c\303\241lculo"; case APP_DOCUMENTO: return "Procesador de textos"; case APP_SSH: return "SSH"; case APP_VPN: return "VPN"; case APP_MEGADRIVE: return "Consolas"; case APP_CALCULADORA: return "Calculadora"; case APP_AGENDA: return "Calendario"; case APP_CORREO: return "Correo"; case APP_RECORDER: return "Grabadora"; case APP_CAMERA: return "Camara"; case APP_CAPTURE: return "Captura"; case APP_YOUTUBE: return "YouTube"; case APP_SOMA_APP: return "Programa SOMA"; case APP_DESKTOP: return "Escritorio";
     case APP_MINERO: return "El Minero";   /* SOMA_415_MINERO */
     case APP_COMPRESOR: return "Compresor";   /* SOMA_460_COMPRESOR */
+    case APP_MONTAJE: return "Montaje";       /* SOMA_624_MONTAJE_APP */
+    case APP_PRESENTA: return "Presentaciones";   /* SOMA_633_PRES_VENTANA */
     default: return "Aplicacion";
     }
 }
@@ -315,6 +317,26 @@ static void gui_open_compresor__impl(void)   /* SOMA_460_COMPRESOR */
 void gui_open_compresor(const char *ruta) { int tok = gui_enter(); arc_gui_init(); gui_open_compresor__impl(); if (ruta && ruta[0]) arc_gui_abre(ruta); gui_leave(tok); }
 void gui_compresor_extrae(const char *ruta, const char *dest) { int tok = gui_enter(); arc_gui_init(); gui_open_compresor__impl(); arc_gui_extrae(ruta, dest); gui_leave(tok); }
 void gui_compresor_comprime(const char *const *fuentes, int n, const char *salida, int directo) { int tok = gui_enter(); arc_gui_init(); gui_open_compresor__impl(); arc_gui_comprime(fuentes, n, salida, directo); gui_leave(tok); }
+/* SOMA_624_MONTAJE_APP: el editor de video */
+static void gui_open_montaje__impl(void)
+{
+    if (gui_win_open(APP_MONTAJE)) return;
+    ensure_window_geom();
+    g_pending_app = APP_MONTAJE;
+    cmd_vsoma("", 0, 0);
+    g_pending_app = APP_DESKTOP;
+}
+void gui_open_montaje(void) { int tok = gui_enter(); montaje_gui_init(); gui_open_montaje__impl(); gui_leave(tok); }
+/* SOMA_633_PRES_VENTANA: Presentaciones */
+static void gui_open_presenta__impl(void)
+{
+    if (gui_win_open(APP_PRESENTA)) return;
+    ensure_window_geom();
+    g_pending_app = APP_PRESENTA;
+    cmd_vsoma("", 0, 0);
+    g_pending_app = APP_DESKTOP;
+}
+void gui_open_presenta(void) { int tok = gui_enter(); pres_gui_init(); gui_open_presenta__impl(); gui_leave(tok); }
 static char g_wiki_tit[200];
 static void gui_open_wiki__impl(void)   /* SOMA_438_WIKIPEDIA */
 {

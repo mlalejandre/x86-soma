@@ -37,7 +37,8 @@
 struct pr_cel { uint32_t cp; uint16_t at; uint16_t adv; };     /* adv: avance en 1/64 px (lo pone la maquetacion) */
 struct pr_lin { uint32_t ini, n; int16_t sangria; uint16_t alto, ancho; uint16_t at; };
 
-static char pr_src[PR_SRC_MAX]; static uint32_t pr_src_n;
+static char pr_src0[1]; static char *pr_src = pr_src0; static uint32_t pr_src_cap = 1, pr_src_n;   /* SOMA_640_GITHUB: del monton al primer uso (eran 384 KiB fijos) */
+static void pr_src_pide(void) { if (pr_src == pr_src0) { char *b = (char *)kmalloc(PR_SRC_MAX); if (b) { b[0] = 0; pr_src = b; pr_src_cap = PR_SRC_MAX; } } }
 static char pr_thk[PR_THK_MAX]; static uint32_t pr_thk_n;
 static struct pr_cel *pr_c; static uint32_t pr_n;
 static struct pr_lin *pr_l; static uint32_t pr_nl;
@@ -80,8 +81,8 @@ static void pr_pon(char *d, uint32_t *n, uint32_t cap, const char *s, uint32_t l
     d[k] = 0; *n = k; __sync_synchronize(); pr_gen++;
 }
 /* mantener = 1: es la version final de lo que ya se estaba escribiendo (no se vuelve a revelar desde el principio) */
-static void pr_respuesta(const char *s, uint32_t len, int mantener) { pr_src_n = 0; pr_pon(pr_src, &pr_src_n, PR_SRC_MAX, s, len); if (!mantener) pr_nuevo = 1; }
-static void pr_anade(const char *s) { uint32_t l = 0; while (s[l]) ++l; pr_pon(pr_src, &pr_src_n, PR_SRC_MAX, s, l); }
+static void pr_respuesta(const char *s, uint32_t len, int mantener) { pr_src_pide(); pr_src_n = 0; pr_pon(pr_src, &pr_src_n, pr_src_cap, s, len); if (!mantener) pr_nuevo = 1; }
+static void pr_anade(const char *s) { uint32_t l = 0; while (s[l]) ++l; pr_src_pide(); pr_pon(pr_src, &pr_src_n, pr_src_cap, s, l); }
 static void pr_pensamiento(const char *s, uint32_t len) { pr_thk_n = 0; pr_pon(pr_thk, &pr_thk_n, PR_THK_MAX, s, len); }
 
 /* ---------------------------------------------------------------------------------------------- formato */

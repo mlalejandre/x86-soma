@@ -816,7 +816,7 @@ static int chat_hist_vivo(const struct llm_conf *c, const struct llm_http *h, ch
         if (rc == 0 && nimg > 0 && llm_proto_no_vision(rs.status, m[0] ? m : rs.body)) {
             g_novis_prov = c->prov; for (int i = 0; i < LLM_MODEL_MAX; i++) { g_novis_model[i] = c->model[c->prov][i]; if (!g_novis_model[i]) break; }
             set_err("LLM: el modelo no admite imagenes: ", m); ok = -2;
-        } else if (rc == 0 && m[0]) set_err("LLM: el servidor responde: ", m);
+        } else if (rc == 0 && m[0]) set_err(rs.status == 401 || rs.status == 403 ? "LLM: el proveedor rechaza la clave: " : "LLM: el servidor responde: ", m);   /* SOMA_640_GITHUB: como sin streaming (desde el 598 no se decia) */
         else llm_fetch_error(rc, &rs);
         kprint(llm_last_error); kprint("\n");
         if (c->prov == LLM_CLAUDE && rc == 0 && m[0]) {               /* SOMA_598: este modelo de Claude admite menos salida: se repite */
@@ -909,7 +909,7 @@ static int chat_hist_una(const char *system, const struct llm_msg *msgs, int nms
                 if (code > 0 && nimg > 0 && llm_proto_no_vision(code, m[0] ? m : resp.body)) {
                     g_novis_prov = c->prov; for (int i = 0; i < LLM_MODEL_MAX; i++) { g_novis_model[i] = c->model[c->prov][i]; if (!g_novis_model[i]) break; }
                     set_err("LLM: el modelo no admite imagenes: ", m); ok = -2;
-                } else if (code > 0 && m[0]) set_err("LLM: el servidor responde: ", m);
+                } else if (code > 0 && m[0]) set_err(code == 401 || code == 403 ? "LLM: el proveedor rechaza la clave: " : "LLM: el servidor responde: ", m);   /* SOMA_640_GITHUB */
                 else if (code > 0) set_err("LLM: el servidor local no responde bien en ", c->base[LLM_LOCAL]);
                 else set_err("LLM: no hay respuesta del servidor local en ", c->base[LLM_LOCAL]);
                 kprint(llm_last_error); kprint("\n");

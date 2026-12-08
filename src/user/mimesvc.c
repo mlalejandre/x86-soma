@@ -7,6 +7,7 @@
 #include "../apps/contactos_core.h"     /* SOMA_357_CONTACTOS */
 #include "../apps/hoja_fmt.h"           /* SOMA_358_HOJA */
 #include "../apps/doc_fmt.h"            /* SOMA_368_DOCUMENTOS */
+#include "../apps/pres_pptx.h"          /* SOMA_635_PRES_PPTX */
 
 void *co_alloc(uint32_t n) { return kmalloc(n ? n : 1); }
 void  co_free(void *p) { if (p) kfree(p); }
@@ -136,8 +137,27 @@ static int vcard(const struct sbx_in *in, const uint8_t *data, struct sbx_out *o
     return 0;
 }
 
+/* SOMA_635_PRES_PPTX: lee un PowerPoint que llega de fuera y lo devuelve en "SOMA-PRES 1" con sus imagenes detras */
+static int presentacion(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
+{
+    static struct pr_pres p; static struct pr_medios m; int av = 0; char err[192]; err[0] = 0;
+    out->status = 0;
+    int r = pr_lee_pptx(&p, data, in->len, &m, &av, err, sizeof err);
+    if (r) { uint32_t k = 0; while (err[k] && k < SBX_OUT_INLINE) { out->inline_data[k] = (uint8_t)err[k]; ++k; } out->inline_len = k; out->val[0] = -1; return 0; }
+    uint32_t cap = 4u << 20; char *t = (char *)kmalloc(cap); int n = t ? pr_guarda(&p, t, cap) : -1;
+    if (n < 0) { if (t) kfree(t); pr_medios_suelta(&m); out->val[0] = -2; return 0; }
+    uint64_t tot = (uint64_t)n + 1u; for (int i = 0; i < m.n; i++) tot += 12u + m.m[i].n;
+    uint8_t *b = tot < (160u << 20) ? (uint8_t *)kmalloc((size_t)tot) : 0;
+    if (!b) { kfree(t); pr_medios_suelta(&m); out->val[0] = -2; return 0; }
+    uint64_t o = 0; memcpy(b, t, (size_t)n); o = (uint64_t)n; b[o++] = 0; kfree(t);
+    for (int i = 0; i < m.n; i++) { uint32_t l = m.m[i].n; memcpy(b + o, &l, 4); o += 4; memcpy(b + o, m.m[i].ext, 8); o += 8; memcpy(b + o, m.m[i].d, l); o += l; }
+    out->val[0] = 0; out->val[1] = m.n; out->val[2] = av; out->data_va = (uint64_t)(uintptr_t)b; out->data_len = o;
+    pr_medios_suelta(&m);
+    return 0;
+}
 int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
 {
+    if (in->op == SBX_MIME_PRES) return presentacion(in, data, out);   /* SOMA_635_PRES_PPTX */
     if (in->op == SBX_MIME_VCARD) return vcard(in, data, out);
     if (in->op == SBX_MIME_HOJA) return hoja(in, data, out);
     if (in->op == SBX_MIME_DOC) return documento(in, data, out);   /* SOMA_368_DOCUMENTOS */

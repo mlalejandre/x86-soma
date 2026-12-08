@@ -117,6 +117,7 @@ struct sbx_net_req {          /* al principio de los datos; detras: url, metodo,
 #define SBX_MIME_FICHA  3     /* datos = cabeceras (arg0 bytes) + principio del cuerpo (arg1 bytes); arg2 = hay cuerpo -> inline = struct co_msg */
 #define SBX_MIME_HOJA   5     /* SOMA_358_HOJA: datos = XLSX/ODS/CSV; arg = {tipo HJF_*, 0 adivinar} -> val = {0 bien, <0 error}; data = el libro en "SOMA-HOJA 1"; inline = por que no */
 #define SBX_MIME_DOC    6     /* SOMA_368_DOCUMENTOS: datos = DOCX/ODT/MD/TXT; arg = {tipo DCF_*, 0 adivinar} -> val = {0 bien, <0 error}; data = el documento en "SOMA-DOC 1"; inline = por que no */
+#define SBX_MIME_PRES   7     /* SOMA_635_PRES_PPTX: datos = .pptx -> val = {0 bien / <0 error, imagenes, avisos}; data = "SOMA-PRES 1" + 0 + por imagen: u32 bytes, ext[8], bytes; inline = por que no */
 #define SBX_MIME_VCARD  4     /* SOMA_357_CONTACTOS: datos = .vcf; arg = {max fichas, cap fotos, max por foto} -> val = {fichas (-1 no es vCard), bytes de fotos}; data = struct ct_contacto[n] + fotos */
 
 /* ---- SOMA_312_WEB_AISLADA: servicio leesvc: lee lo que el agente trae de Internet (web_lee.c, busca_web.c) ---- */

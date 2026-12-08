@@ -47,7 +47,7 @@ int main(int argc, char **argv)
     snprintf(nb, sizeof nb, "%s.yuv", argv[1]); FILE *fy = fopen(nb, "wb");
     snprintf(nb, sizeof nb, "%s.%s", argv[1], argc > 7 ? "mov" : "mp4"); fm = fopen(nb, "w+b");
     uint8_t sps[64], pps[64]; uint32_t sn = h264e_sps(e, sps, sizeof sps), pn = h264e_pps(e, pps, sizeof pps);
-    struct mp4w_cfg mc = { w, h, n, argc > 7 ? 48000u : 0u, argc > 7, sps, pps, sn, pn, m_pon, m_pon, 0 };
+    struct mp4w_cfg mc = { w, h, n, argc > 7 ? 48000u : 0u, argc > 7, sps, pps, sn, pn, m_pon, m_pon, 0, 0, 0, 0, 0, { 0, 0 } };   /* SOMA_640_GITHUB: con los campos del AAC (625) */
     struct mp4w M; void *im = malloc(mp4w_tam_indices(n, 64));
     if (mp4w_abre(&M, &mc, im, 64)) { fprintf(stderr, "mp4w_abre\n"); return 1; }
     uint8_t *out2 = malloc(cap); int16_t au[4800]; uint32_t fase = 0;

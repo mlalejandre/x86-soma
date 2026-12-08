@@ -733,7 +733,9 @@ static void np_geo_of(struct np_geo *g, uint32_t win_x, uint32_t win_y, uint32_t
     np_cols_last = g->cols;
 }
 
-static uint32_t np_rows[NP_MAX_SIZE + 2];   /* inicio (indice en np_text) de cada fila visual */
+static uint32_t np_rows0[2];                  /* SOMA_640_GITHUB: la tabla, del monton al primer uso (eran 512 KiB fijos) */
+static uint32_t *np_rows = np_rows0;         /* inicio (indice en np_text) de cada fila visual */
+static uint32_t np_rows_cap = 2;
 static uint32_t np_nrows = 1;
 
 static inline uint32_t np_step(uint32_t i)
@@ -750,8 +752,9 @@ static void np_layout(uint32_t cols)
 {
     uint32_t n = 0, i = 0, col = 0, brk = 0;
     if (cols < 1) cols = 1;
+    if (np_rows == np_rows0) { uint32_t *b = (uint32_t *)kmalloc((size_t)(NP_MAX_SIZE + 2) * sizeof *b); if (b) { np_rows = b; np_rows_cap = NP_MAX_SIZE + 2; } }
     np_rows[n++] = 0;
-    while (i < np_len) {
+    while (i < np_len && n < np_rows_cap) {
         uint8_t c = (uint8_t)np_text[i];
         if (c == '\n') { i++; np_rows[n++] = (uint32_t)i; col = 0; brk = 0; continue; }
         uint32_t a = np_adv(c, col);

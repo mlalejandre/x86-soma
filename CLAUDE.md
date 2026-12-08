@@ -132,7 +132,7 @@ El autor aplica los cambios con **parches autocontenidos** en Python: `parche_NN
   esperan **textos exactos** de la consola serie y de las órdenes: antes de cambiar un mensaje, buscarlo en `tools/` y `tests/`
   (el 435 cambió el de `media list` y `fault-check` dejó de pasar hasta el 467).
 
-## Estado del proyecto (diciembre de 2026, parche 621)  <!-- SOMA_621_GITHUB -->
+## Estado del proyecto (diciembre de 2026, parche 640)  <!-- SOMA_621_GITHUB --> <!-- SOMA_640_GITHUB -->
 
 Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 
@@ -199,6 +199,16 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   táctil (617), pruebas al día (618), lector de huellas detectado (619: sin protocolo todavía) y emoji (620).
 - **621** esta puesta al día para GitHub, y las pilas de los hilos a 384 GiB (`THREAD_STACK_BASE`): a 2 GiB chocaban con los
   registros PCI que OVMF pone ahí con 2 GiB de RAM (fallo de página al arrancar desde el 606).
+- **622-631** Montaje, el editor de vídeo: modo fotogramas del decodificador aislado (622), proyecto, transiciones, títulos y
+  exportar (623), la ventana (624), codificador AAC propio (625), sonido, música y atenuación (626), filtros y velocidad (627),
+  deshacer, formatos vertical y cuadrado, preajustes (628), montaje automático con IA (629), miniaturas, rótulos, voz en off y
+  normalizar (630) y exportar con el codificador en ring 3 (`VP_MODE_CODIFICA` de vplay, 631).
+- **632-636, 639** Presentaciones: el núcleo puro (`pres_core.c`: temas, diseños, archivo `SOMA-PRES 1`, dibujo con
+  antialias; 632), la ventana (633), presentar con vista del orador (634), PowerPoint de ida y vuelta, leído en mimesvc (635),
+  crear con una frase (636) y tablas, gráficos, patrón (logo, pie, número), alinear y animaciones en el .pptx (639).
+- **637-638** La pantalla táctil de verdad: modo ratón y Contact ID constante (637) y la ELAN 04f3:2398 del T480s, cuyos
+  informes de 116 bytes ocupan dos paquetes USB (638: la transferencia pide el informe entero). `tactil descriptor` lo cuenta.
+- **640** esta puesta al día para GitHub (README, este archivo, temas `montaje` y `presentaciones` de los exportadores).
 
 Ideas pendientes que ha pedido el autor: notas al final, comentarios y control de cambios en el Procesador de textos; seguir
 ampliando la Calculadora (más tipos de figura, explicaciones por paso) y las demás aplicaciones con IA. Del plan del navegador
@@ -207,6 +217,8 @@ historial, más de 6 pestañas, y WebAssembly, MediaSource y Service Workers.
 De la valoración de la 0.3 (`docs/` y el documento de valoración) quedan: varios monitores y HiDPI fraccional (hace falta el
 controlador de pantalla de Intel), punto de acceso Wi-Fi (modo AP de iwlwifi, autenticador WPA y NAT) y el protocolo del lector de
 huellas 06cb:009a (con el portátil delante; emparejar y cargar firmware solo con una orden explícita del autor).  <!-- SOMA_621_GITHUB -->
+De Presentaciones quedan: celdas combinadas, selección de varios elementos y el libro de Excel dentro de los gráficos del .pptx;
+de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «demasiado corta»).  <!-- SOMA_640_GITHUB -->
 
 ## Para empezar una tarea
 

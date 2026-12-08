@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """SOMA_616_GRABACION_HD: grabar la pantalla en H.264 a tamano real, en QEMU con un pendrive de SOMA (Mi unidad) y audio HDA.
 Se graba solo imagen (MP4) mientras cambian cosas en pantalla, y luego imagen y sonido (MOV) con un tono sonando. Desde fuera:
-ffprobe ve H.264 a 1920x1080 (y PCM a 48 kHz), ffmpeg decodifica todo sin un error, la ultima trama se parece a la pantalla
+ffprobe ve H.264 a 1920x1080 (y AAC a 48 kHz desde el 625), ffmpeg decodifica todo sin un error, la ultima trama se parece a la pantalla
 de QEMU en ese momento, y el tono esta en el audio. Sin ffmpeg: SE OMITE.
     make ARCH=x86_64 && python3 tests/prueba_grabacion_616.py"""
 import math, os, re, shutil, socket, struct, subprocess, sys, tempfile, time
@@ -53,8 +53,8 @@ def main():
     e1, e2 = bloque(s, 'captura estado', 2), bloque(s, 'captura estado', 3)
     print(bloque(s, 'captura estado', 1).strip()); print(e1.strip()); print(e2.strip())
     ck('formato H.264' in bloque(s, 'captura estado', 1) and '30 tramas/s, escala 1/1' in bloque(s, 'captura estado', 1), 'por defecto: H.264, tamano real, 30 tramas/s')
-    mp4 = re.search(r'ultimo archivo: (\S+\.mp4)', e1); mov = re.search(r'ultimo archivo: (\S+\.mov)', e2)
-    ck(bool(mp4) and bool(mov), 'guarda un MP4 (solo imagen) y un MOV (con sonido)')
+    mp4 = re.search(r'ultimo archivo: (\S+\.mp4)', e1); mov = re.search(r'ultimo archivo: (\S+\.mp4)', e2)   # SOMA_625_AAC: con sonido tambien es .mp4 (AAC)
+    ck(bool(mp4) and bool(mov), 'guarda un MP4 (solo imagen) y otro MP4 con sonido')
     datos = {}
     with open(img, 'rb') as f:
         i = sd.analizar(sd.Disco(f, sd.IMAGEN_SECT)); u = sd.ExFat(sd.Disco(f, sd.IMAGEN_SECT), i['parts'][3].lba, i['parts'][3].n)
@@ -82,7 +82,7 @@ def main():
             ck(ps > 28, 'la ultima trama es la pantalla de ese momento (PSNR %.1f dB)' % ps)
         else: ck(False, 'sin la ultima trama')
     if mov and mov.group(1) in datos:
-        f = d + '/v.mov'; open(f, 'wb').write(datos[mov.group(1)])
+        f = d + '/va.mp4'; open(f, 'wb').write(datos[mov.group(1)])
         pr = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'stream=codec_name,sample_rate,duration', '-of', 'compact', f], capture_output=True, text=True)
         print(pr.stdout.strip())
         au = subprocess.run(['ffmpeg', '-v', 'error', '-i', f, '-map', '0:a', '-f', 's16le', '-ac', '1', '-'], capture_output=True).stdout
@@ -95,7 +95,7 @@ def main():
         pico = max((abs(v) for v in x), default=0)
         tramo = x[len(x) // 4: len(x) // 4 + 4800] if len(x) > 20000 else x
         g1, g2 = (goertzel(tramo, 1000), goertzel(tramo, 1700)) if tramo else (0, 1)
-        ck('codec_name=h264' in pr.stdout and 'codec_name=pcm_s16le' in pr.stdout and 'sample_rate=48000' in pr.stdout, 'MOV: H.264 y PCM a 48 kHz')
+        ck('codec_name=h264' in pr.stdout and 'codec_name=aac' in pr.stdout and 'sample_rate=48000' in pr.stdout, 'MP4 con sonido: H.264 y AAC a 48 kHz (SOMA_625_AAC)')
         ck(pico > 2000 and g1 > 50 * g2, 'el tono de 1 kHz esta en el audio (pico %d)' % pico)
     ck('PANIC' not in s and '[CMD] uptime' in s, 'el sistema sigue vivo')
     print('prueba_grabacion_616:', 'TODO BIEN' if not fallos else f'{fallos} fallos')

@@ -61,6 +61,7 @@ int xhci_hid_start(const struct xhci_info *o, struct xhci_hid_status *st);   /* 
 void xhci_hid_stop(void);
 void xhci_apagar(void);                          /* SOMA_434_APAGADO: sin despertar en los puertos y controlador parado */
 void xhci_hid_status(struct xhci_hid_status *st);
+int  xhci_tactil_diag(char *out, uint32_t cap, int con_descriptor);   /* SOMA_637_TACTIL_REAL */
 int xhci_hid_active(void);
 /* PARCHE 052: hot-plug de puertos raiz (hilo usbmon) y reexploracion manual. */
 int xhci_rescan(void);                                  /* 0 = hecho, -1 = ya en curso, otro = error del controlador */

@@ -1961,7 +1961,8 @@ static void agent_run_core(const char *agent_name, const char *mission)
     { extern int shell_agent_mode(void); if (!shell_agent_mode()) agent_net_observe(mission); }
     { extern int shell_agent_mode(void); extern void agent_ordenes_mision(const char *m); if (!shell_agent_mode()) agent_ordenes_mision(mission); }   /* SOMA_398_ORDENES_AGENTE */
     const char *requested_agent = agent_name ? agent_name : "soma";
-    if (str_eq_ci(requested_agent, "maquetador") || (str_eq_ci(requested_agent, "soma") && docagent_should_handle(mission))) {   /* SOMA_248_DOC */
+    extern int pres_ia_quiere(const char *f);                         /* SOMA_636_PRES_IA: las presentaciones van a Presentaciones */
+    if (str_eq_ci(requested_agent, "maquetador") || (str_eq_ci(requested_agent, "soma") && docagent_should_handle(mission) && !pres_ia_quiere(mission))) {   /* SOMA_248_DOC */
         while (*mission == ' ') mission++;
         if (*mission) { agent_aviso(LCM_AV_DOCUMENTO, mission); gui_fase("documento"); maquetador_run(mission); agent_aviso_fin(1); return; }   /* SOMA_259_ORBE; SOMA_266_AVISO */
     }
@@ -2071,6 +2072,38 @@ static void agent_run_core(const char *agent_name, const char *mission)
         mayordomo_store_reply(agent_last_response, 1);
         agent_aviso_fin(r == 0);
         return;
+    }
+    /* SOMA_636_PRES_IA: "hazme una presentacion sobre ...": Presentaciones (guion del modelo, un documento, unas notas o la Wikipedia;
+     * queda abierta en su ventana para retocarla) */
+    if (str_eq_ci(requested_agent, "soma") && delegation_depth == 0 && *mission) {
+        extern int pres_ia_quiere(const char *f), pres_ia_orbe(const char *f, char *o, uint32_t c);
+        if (pres_ia_quiere(mission)) {
+            const char *av = "Preparo el guion, lo convierto en diapositivas con su tema y te la dejo abierta en Presentaciones.";
+            agent_aviso(LCM_AV_PRESENTA, mission);
+            kprint("\n\033[1;36m[PRESENTA] "); kprint(av); kprint("\033[0m\n");
+            gui_fase("escribir"); gui_aviso(av);
+            agent_last_response[0] = '\0';
+            int r = pres_ia_orbe(mission, agent_last_response, sizeof agent_last_response);
+            mayordomo_store_reply(agent_last_response, 1);
+            agent_aviso_fin(r == 0);
+            return;
+        }
+    }
+    /* SOMA_629_MONTAJE_IA: "haz un montaje con los videos de ayer": el montaje automatico (mira los videos, escucha la musica, elige y
+     * monta; queda abierto en Montaje) */
+    if (str_eq_ci(requested_agent, "soma") && delegation_depth == 0 && *mission) {
+        extern int montaje_ia_quiere(const char *f), montaje_ia_orbe(const char *f, char *o, uint32_t c);
+        if (montaje_ia_quiere(mission)) {
+            const char *av = "Busco tus v\303\255deos y fotos, miro cada fotograma, escucho la m\303\272sica y te monto lo mejor en Montaje.";
+            agent_aviso(LCM_AV_MONTAJE, mission);
+            kprint("\n\033[1;36m[MONTAJE] "); kprint(av); kprint("\033[0m\n");
+            gui_fase("escribir"); gui_aviso(av);
+            agent_last_response[0] = '\0';
+            int r = montaje_ia_orbe(mission, agent_last_response, sizeof agent_last_response);
+            mayordomo_store_reply(agent_last_response, 1);
+            agent_aviso_fin(r == 0);
+            return;
+        }
     }
     /* SOMA_369_OFICINA: "escribe una carta ... en Word", "hazme una hoja de calculo con ...", "corrige el documento": el Procesador de textos
      * y la Hoja de calculo (el modelo redacta o da la tabla; queda guardado en Documentos y abierto en su ventana) */

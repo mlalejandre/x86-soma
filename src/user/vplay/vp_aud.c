@@ -35,8 +35,11 @@ static mp3dec_ex_t *mp3; static mp3dec_io_t mp3io;
 static drflac *flac;
 static uint8_t *ogg_buf;
 
+/* SOMA_630_MONTAJE_ACABADO: WAV PCM de 16 bits (las voces en off que graba Montaje, y cualquier otro) */
+static uint64_t wav_ini, wav_fin;
 int vp_aud_tipo(const uint8_t *h, uint32_t n)
 {
+    if (n >= 12 && h[0] == 'R' && h[1] == 'I' && h[2] == 'F' && h[3] == 'F' && h[8] == 'W' && h[9] == 'A' && h[10] == 'V' && h[11] == 'E') return 4;
     if (n >= 12 && h[4] == 'f' && h[5] == 't' && h[6] == 'y' && h[7] == 'p') return 0;          /* MP4 */
     if (n >= 4 && h[0] == 'f' && h[1] == 'L' && h[2] == 'a' && h[3] == 'C') return 2;
     if (n >= 4 && h[0] == 'O' && h[1] == 'g' && h[2] == 'g' && h[3] == 'S') {
@@ -92,6 +95,26 @@ static int abre(void)
             uint64_t bytes = C->file_size > mp3->start_offset ? C->file_size - mp3->start_offset : C->file_size;
             total = bytes * 8u / ((uint64_t)mp3->info.bitrate_kbps * 1000u) * rate;
         }
+    } else if (tipo_ == 4) {                                     /* SOMA_630: WAV: los trozos "fmt " y "data" */
+        uint8_t c[8]; uint64_t off = 12, fs = C->file_size; int fmt = 0;
+        while (off + 8 <= fs) {
+            cur = off; if (lee(c, 8) != 8) return 0;
+            uint32_t tam = (uint32_t)c[4] | (uint32_t)c[5] << 8 | (uint32_t)c[6] << 16 | (uint32_t)c[7] << 24;
+            if (c[0] == 'f' && c[1] == 'm' && c[2] == 't' && c[3] == ' ') {
+                uint8_t f[16]; if (tam < 16 || lee(f, 16) != 16) return 0;
+                uint32_t form = f[0] | f[1] << 8, bits = f[14] | f[15] << 8;
+                ch = f[2] | f[3] << 8; rate = (uint32_t)f[4] | (uint32_t)f[5] << 8 | (uint32_t)f[6] << 16 | (uint32_t)f[7] << 24;
+                if ((form != 1 && form != 0xFFFE) || bits != 16) { vp_falla("WAV que no es PCM de 16 bits"); return -1; }
+                fmt = 1;
+            } else if (c[0] == 'd' && c[1] == 'a' && c[2] == 't' && c[3] == 'a') {
+                if (!fmt) return 0;
+                wav_ini = off + 8; wav_fin = wav_ini + tam; if (wav_fin > fs) wav_fin = fs;
+                total = ch ? (wav_fin - wav_ini) / (2u * ch) : 0; cur = wav_ini;
+                break;
+            }
+            off += 8u + tam + (tam & 1u);
+        }
+        if (!wav_ini) return 0;
     } else if (tipo_ == 2) {
         flac = drflac_open(flac_lee, flac_salta, flac_donde, 0, 0);
         if (!flac) return 0;
@@ -108,6 +131,10 @@ static int abre(void)
 /* hasta n tramas de 16 bits entrelazadas (ch canales) */
 static uint32_t saca(int16_t *o, uint32_t n)
 {
+    if (tipo_ == 4) {                                             /* SOMA_630 */
+        uint64_t queda = cur < wav_fin ? (wav_fin - cur) / (2u * ch) : 0; if (n > queda) n = (uint32_t)queda;
+        return (uint32_t)(lee(o, (size_t)n * 2u * ch) / (2u * ch));
+    }
     if (tipo_ == 1) return (uint32_t)(mp3dec_ex_read(mp3, o, (size_t)n * ch) / ch);
     if (tipo_ == 2) return (uint32_t)drflac_read_pcm_frames_s16(flac, n, o);
     return vp_ogg_saca(o, n, ch);
@@ -115,7 +142,8 @@ static uint32_t saca(int16_t *o, uint32_t n)
 static void salta(uint64_t trama)
 {
     if (total && trama >= total) trama = total ? total - 1 : 0;
-    if (tipo_ == 1) (void)mp3dec_ex_seek(mp3, trama * ch);
+    if (tipo_ == 4) cur = wav_ini + trama * 2u * ch;           /* SOMA_630 */
+    else if (tipo_ == 1) (void)mp3dec_ex_seek(mp3, trama * ch);
     else if (tipo_ == 2) (void)drflac_seek_to_pcm_frame(flac, trama);
     else vp_ogg_salta(trama);
 }
@@ -156,7 +184,7 @@ int vp_aud_run(int tipo)
     if (tipo < 0) { vp_falla("Ogg Opus: SOMA aun no tiene su decodificador"); while (!C->quit) E->sleep_ms(20); return 1; }
     int r = abre();
     if (r <= 0) {
-        if (!r) vp_falla(tipo == 1 ? "No es un MP3 que SOMA sepa leer" : tipo == 2 ? "No es un FLAC que SOMA sepa leer" : "No es un Ogg Vorbis que SOMA sepa leer");
+        if (!r) vp_falla(tipo == 1 ? "No es un MP3 que SOMA sepa leer" : tipo == 2 ? "No es un FLAC que SOMA sepa leer" : tipo == 4 ? "No es un WAV que SOMA sepa leer" : "No es un Ogg Vorbis que SOMA sepa leer");
         while (!C->quit) E->sleep_ms(20); return 1;
     }
     out_rate = rate;
@@ -212,5 +240,44 @@ int vp_aud_run(int tipo)
         if (!hizo) E->sleep_ms(8);
     }
     E->audio_close();
+    return 0;
+}
+
+/* SOMA_626_MONTAJE_SONIDO: modo audio (el editor de video): todo el archivo (desde out_from_ms) a PCM estereo a out_rate, al anillo
+ * de salida, sin abrir la tarjeta de sonido */
+int vp_aud_extrae(int tipo)
+{
+    C = vp_ctrl(); E = vp_env(); tipo_ = tipo;
+    int r = abre();
+    if (r <= 0) {
+        if (!r) vp_falla(tipo == 1 ? "No es un MP3 que SOMA sepa leer" : tipo == 2 ? "No es un FLAC que SOMA sepa leer" : tipo == 4 ? "No es un WAV que SOMA sepa leer" : "No es un Ogg Vorbis que SOMA sepa leer");
+        while (!C->quit) E->sleep_ms(20); return 1;
+    }
+    out_rate = C->out_rate ? C->out_rate : 48000u;
+    pcm_in = (int16_t *)malloc((size_t)TROZO * ch * 2u);
+    int16_t *est = (int16_t *)malloc((size_t)TROZO * 4u);
+    pcm_out = (int16_t *)malloc((size_t)(TROZO * 4u + 16u) * 4u);
+    if (!pcm_in || !est || !pcm_out) { vp_falla("Sin memoria"); while (!C->quit) E->sleep_ms(20); return 1; }
+    C->has_audio = 1; C->dur_ms = total ? (uint32_t)(total * 1000u / rate) : 0;
+    uint64_t desde = (uint64_t)C->out_from_ms * rate / 1000u, hecho = desde, lim = C->out_max_ms ? desde + (uint64_t)C->out_max_ms * rate / 1000u : 0;
+    if (desde) salta(desde);
+    rs_pos = 0; rs_hay = 0;
+    C->state = VP_ST_PLAYING;
+    uint32_t vueltas = 0;
+    while (!C->quit) {
+        uint32_t n = saca(pcm_in, TROZO);
+        if (!n) break;
+        if (lim && hecho + n > lim) n = hecho < lim ? (uint32_t)(lim - hecho) : 0;
+        if (!n) break;
+        a_estereo(pcm_in, n, est);
+        uint32_t k = remuestrea(est, n, pcm_out, TROZO * 4u + 16u);
+        if (k && !vp_out_put(pcm_out, k * 2u)) break;
+        hecho += n;
+        C->out_ms = (uint32_t)((hecho - desde) * 1000u / rate); C->pos_ms = (uint32_t)(hecho * 1000u / rate);
+        if ((++vueltas & 15u) == 0) E->sleep_ms(1);
+    }
+    if (C->quit) return 0;
+    C->state = VP_ST_ENDED;
+    while (!C->quit) E->sleep_ms(15);
     return 0;
 }

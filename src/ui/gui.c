@@ -79,6 +79,9 @@
 #include "wiki_gui.h"                              /* SOMA_438_WIKIPEDIA */
 #include "partitura_gui.h"                         /* SOMA_451_PARTITURAS */
 #include "arc_gui.h"                               /* SOMA_460_COMPRESOR */
+#include "montaje_gui.h"                           /* SOMA_624_MONTAJE_APP */
+#include "pres_gui.h"                              /* SOMA_633_PRES_VENTANA */
+#include "pres_completa.h"                         /* SOMA_634_PRES_PRESENTAR */
 #include "hoja.h"
 #include "contactos.h"
 #include "correo.h"                                /* SOMA_295_CORREO */
@@ -144,6 +147,8 @@ enum app_mode {
     , APP_WIKI       /* SOMA_438_WIKIPEDIA: la Wikipedia sin conexion */
     , APP_PARTITURA  /* SOMA_451_PARTITURAS: editor de partituras con sintetizador */
     , APP_COMPRESOR  /* SOMA_460_COMPRESOR: comprimir y descomprimir (ZIP, TAR, GZ, TAR.GZ) */
+    , APP_MONTAJE    /* SOMA_624_MONTAJE_APP: el editor de video */
+    , APP_PRESENTA   /* SOMA_633_PRES_VENTANA: Presentaciones (como PowerPoint) */
 };
 
 static enum app_mode current_app = APP_DESKTOP;
@@ -154,6 +159,8 @@ static int her_esc_propio(enum app_mode a)
     if (a == APP_MINERO) return 1;   /* SOMA_415_MINERO: Esc quita lo elegido y los avisos; sin nada, cierra */
     if (a == APP_PARTITURA) return 1;   /* SOMA_451_PARTITURAS: Esc cierra menus y barras, para la reproduccion o quita lo elegido */
     if (a == APP_COMPRESOR) return 1;   /* SOMA_460_COMPRESOR: Esc cierra el dialogo, cancela, quita lo elegido o sube; si no, cierra */
+    if (a == APP_MONTAJE) return 1;     /* SOMA_624_MONTAJE_APP: Esc cierra el dialogo o quita lo elegido; si no, cierra */
+    if (a == APP_PRESENTA) return 1;    /* SOMA_633_PRES_VENTANA: Esc deja de escribir, cierra el dialogo o quita lo elegido */
     return a == APP_AGENTS || a == APP_CAPTURE || a == APP_CAMERA || a == APP_RECORDER || a == APP_AGENDA || a == APP_SYSMON ||
            a == APP_DISCOS || a == APP_CONTACTOS || a == APP_NOTICIAS || a == APP_HOJA || a == APP_DOCUMENTO || a == APP_SSH || a == APP_VPN || a == APP_MEGADRIVE || a == APP_CALCULADORA;   /* SOMA_368_DOCUMENTOS; SOMA_370_SSH; SOMA_371_VPN; SOMA_372_MEGADRIVE || a == APP_RED || a == APP_WIKI; SOMA_373_MATEMATICO */
 }
@@ -403,6 +410,8 @@ static uint32_t her_app_min_w(enum app_mode app)
     case APP_WIKI:           return 900u;   /* SOMA_438_WIKIPEDIA: buscador + articulo */
     case APP_PARTITURA:      return 900u;   /* SOMA_451_PARTITURAS: menus, paleta y la partitura */
     case APP_COMPRESOR:      return 760u;   /* SOMA_460_COMPRESOR: barra de herramientas y columnas */
+    case APP_MONTAJE:        return 1040u;  /* SOMA_624_MONTAJE_APP: biblioteca, visor y linea de tiempo */
+    case APP_PRESENTA:       return 1080u;  /* SOMA_633_PRES_VENTANA */
     case APP_CORREO:         return 960u;   /* SOMA_295_CORREO: carpetas + lista + lectura */
     case APP_RECORDER:       return 800u;   /* SOMA_177_T480S; SOMA_210: con la lista de grabaciones a la vista */
     case APP_CAMERA:         return 760u;   /* SOMA_178_T480S; SOMA_210 */
@@ -558,6 +567,8 @@ static int soma_clip_apply(int op)
     case APP_WIKI:         if (wiki_gui_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_438_WIKIPEDIA */
     case APP_PARTITURA:    if (partitura_gui_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_451_PARTITURAS: las barras de texto */
     case APP_COMPRESOR:    if (arc_gui_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_460_COMPRESOR: los campos de los dialogos */
+    case APP_MONTAJE:      if (montaje_gui_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_624_MONTAJE_APP */
+    case APP_PRESENTA:     if (pres_gui_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;     /* SOMA_633_PRES_VENTANA */
     case APP_YOUTUBE:      if (youtube_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_250_YOUTUBE: la caja de busqueda */
     case APP_LAYOUT:       if (layout_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;     /* SOMA_254: ruta y descripcion del Maquetador */
     case APP_WEB_BROWSER:
@@ -801,6 +812,24 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         if (current_app == APP_COMPRESOR && !her_dragging && !her_resizing && arc_gui_tick()) {   /* SOMA_460_COMPRESOR: el progreso y el final del trabajo */
             HER_SYNC_WIN(); arc_gui_render(win_x, win_y, win_w, win_h, 1); fb_present();
         } else if (current_app != APP_COMPRESOR) (void)arc_gui_tick();
+        if (current_app == APP_MONTAJE && !her_dragging && !her_resizing && montaje_gui_tick()) {   /* SOMA_624_MONTAJE_APP: vista previa, miniaturas, exportar */
+            HER_SYNC_WIN(); montaje_gui_render(win_x, win_y, win_w, win_h, 1); fb_present();
+        } else if (current_app != APP_MONTAJE) {
+            static int mj_abierta;                               /* cerrada (no apartada): la vista previa suelta el decodificador */
+            int hay = her_find_window(APP_MONTAJE) >= 0;
+            if (!hay) for (int q = 0; q < her_min_count; q++) if (her_minimized[q].app == APP_MONTAJE) hay = 1;
+            if (mj_abierta && !hay) montaje_gui_cierra();
+            mj_abierta = hay;
+        }
+        if (current_app == APP_PRESENTA && !her_dragging && !her_resizing && pres_gui_tick()) {   /* SOMA_633_PRES_VENTANA: cursor, cambios de la orden, autoguardado */
+            HER_SYNC_WIN(); pres_gui_render(win_x, win_y, win_w, win_h, 1); fb_present();
+        } else if (current_app != APP_PRESENTA) {
+            static int pr_abierta;                               /* cerrada: suelta las miniaturas y el lienzo */
+            int hay = her_find_window(APP_PRESENTA) >= 0;
+            if (!hay) for (int q = 0; q < her_min_count; q++) if (her_minimized[q].app == APP_PRESENTA) hay = 1;
+            if (pr_abierta && !hay) pres_gui_cierra();
+            pr_abierta = hay;
+        }
         if (current_app == APP_RED && !her_dragging && !her_resizing && red_gui_tick()) {     /* SOMA_437_RED: el radar y los equipos que aparecen */
             HER_SYNC_WIN(); red_gui_render(win_x, win_y, win_w, win_h, 1); fb_present();
         }
@@ -1010,6 +1039,13 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             fb_present();
             continue;
         }
+        { int pd; if (!gui_bloqueo_activo && pres_completa_pedida(&pd)) {   /* SOMA_634_PRES_PRESENTAR */
+            pres_completa(cur_w, cur_h, pd);
+            HER_SYNC_WIN(); her_refresh_all();
+            mouse_draw_cursor(mouse_x, mouse_y);
+            fb_present();
+            continue;
+        } }
         if (media_completa_pedida() && !gui_bloqueo_activo) {   /* SOMA_579_MEDIA_COMPLETA */
             her_media_completa(cur_w, cur_h);
             HER_SYNC_WIN(); her_refresh_all();
@@ -1313,6 +1349,12 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 if (current_app == APP_CONTACTOS && !her_dragging && !her_resizing) {   /* SOMA_357_CONTACTOS: rueda y arrastre en los campos */
                     if (contactos_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { contactos_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
                 }
+                if (current_app == APP_MONTAJE && !her_dragging && !her_resizing) {   /* SOMA_624_MONTAJE_APP: rueda, arrastres en la linea de tiempo */
+                    if (montaje_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { montaje_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                }
+                if (current_app == APP_PRESENTA && !her_dragging && !her_resizing) {   /* SOMA_633_PRES_VENTANA: arrastrar elementos y diapositivas, rueda */
+                    if (pres_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { pres_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                }
                 if (current_app == APP_COMPRESOR && !her_dragging && !her_resizing) {   /* SOMA_460_COMPRESOR: rueda en la lista, arrastre en los campos */
                     if (arc_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { arc_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
                 }
@@ -1546,6 +1588,14 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     if (current_app == APP_AGENTS) {                 /* SOMA_338_AGENTES: Detener, Probar */
                         agentes_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
                         agentes_gui_render(win_x, win_y, win_w, win_h, 1);
+                    } else
+                    if (current_app == APP_MONTAJE) {                /* SOMA_624_MONTAJE_APP */
+                        (void)montaje_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
+                        montaje_gui_render(win_x, win_y, win_w, win_h, 1);
+                    } else
+                    if (current_app == APP_PRESENTA) {               /* SOMA_633_PRES_VENTANA */
+                        (void)pres_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
+                        pres_gui_render(win_x, win_y, win_w, win_h, 1);
                     } else
                     if (current_app == APP_COMPRESOR) {              /* SOMA_460_COMPRESOR */
                         (void)arc_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
@@ -1801,6 +1851,14 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             if (current_app == APP_DISCOS) {                     /* SOMA_331_DISCOS: Esc cierra el dialogo; sin dialogo, la ventana */
                 if (!discos_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
                 discos_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+            }
+            if (current_app == APP_PRESENTA) {                   /* SOMA_633_PRES_VENTANA: Esc sin nada abierto cierra */
+                if (!pres_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
+                pres_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+            }
+            if (current_app == APP_MONTAJE) {                    /* SOMA_624_MONTAJE_APP: Esc sin nada abierto cierra */
+                if (!montaje_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
+                montaje_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_COMPRESOR) {                  /* SOMA_460_COMPRESOR: Esc sin nada abierto cierra */
                 if (!arc_gui_key(c) && c == 27) { her_aparta_activa(); continue; }

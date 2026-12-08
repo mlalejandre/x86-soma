@@ -24,6 +24,7 @@
 #define xhci_autostart_early  xhci2_autostart_early
 #define xhci_msc_report       xhci2_msc_report       /* SOMA_175A: la del 171B (en ARM se compilaba dos veces) */
 #define xhci_msc_count        xhci2_msc_count        /* SOMA_363_ACCESO */
+#define xhci_tactil_diag      xhci2_tactil_diag      /* SOMA_640_GITHUB: el diagnostico tactil del 637 (si no, se define dos veces) */
 #define xhci_msc_get_n        xhci2_msc_get_n
 #define xhci_msc_read_n       xhci2_msc_read_n
 #define xhci_msc_write_n      xhci2_msc_write_n

@@ -80,6 +80,15 @@ static void fb_hw_put_span(int32_t x, int32_t y, const uint32_t *src, int32_t n)
 static uint32_t *fb_backbuffer = 0;
 static size_t fb_bb_bytes = 0;            /* SOMA_PARCHE_021_FPU: tamano reservado del backbuffer */
 static volatile int fb_user_owned = 0;    /* un proceso de usuario tiene la pantalla en exclusiva */
+/* SOMA_640_GITHUB: el hilo de ese proceso. Mientras la tiene, solo el presenta: otro hilo del nucleo que dibujara y presentara
+ * (un aviso, el reloj...) tapaba su imagen con la del escritorio (fault-check: "pantalla con la GUI activa", fallaba desde antes). */
+static volatile uint32_t fb_user_tid = 0;
+#if !defined(SOMA_WEBSVC)
+#include "thread.h"
+static int fb_otro_hilo(void) { struct tcb *t; return fb_user_owned && (t = thread_current()) != 0 && t->tid != fb_user_tid; }
+#else
+static int fb_otro_hilo(void) { return 0; }
+#endif
 static int fb_prev_active; static uint32_t fb_prev_w, fb_prev_h, fb_prev_lw, fb_prev_lh;   /* modo que habia antes de fb_user_begin */
 static uint32_t fb_phys_base = 0;
 static int fb_mapped = 0;
@@ -380,6 +389,7 @@ void fb_offscreen_enable(void) { fb_active = 1; }
 void fb_damage(int32_t x, int32_t y, int32_t w, int32_t h)
 {
     if (w <= 0 || h <= 0) return;
+    if (fb_otro_hilo()) return;                                       /* SOMA_640_GITHUB: lo de otro hilo no se presenta encima */
     int32_t x0 = (x < 0) ? 0 : x;
     int32_t y0 = (y < 0) ? 0 : y;
     int32_t x1 = x + w;
@@ -1006,6 +1016,7 @@ static void lupa_pinta(int escalado, int32_t cx, int32_t cy)
 void fb_present(void)
 {
     if (!fb_mapped) return;
+    if (fb_otro_hilo()) return;                                       /* SOMA_640_GITHUB */
     fb_presents++;
 #ifndef SOMA_WEBSVC
     med_presente();                                  /* SOMA_396_RENDIMIENTO (no en el proceso del navegador) */
@@ -1206,6 +1217,9 @@ int fb_user_begin(uint32_t w, uint32_t h)
     if (fb_set_mode(w, h) != 0) return -19;
     fb_clear(0);
     fb_present_full();
+#if !defined(SOMA_WEBSVC)
+    { struct tcb *t = thread_current(); fb_user_tid = t ? t->tid : 0; }   /* SOMA_640_GITHUB */
+#endif
     fb_user_owned = 1;
     return 0;
 }

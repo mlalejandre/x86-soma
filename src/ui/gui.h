@@ -42,6 +42,8 @@ void gui_open_vpn_importa(const char *ruta, const char *nombre);   /* SOMA_371_V
 void gui_open_documento(const char *ruta);      /* SOMA_368_DOCUMENTOS: el procesador de textos (ruta 0 = el documento actual) */
 void gui_open_red(void);                        /* SOMA_437_RED: el mapa de la red local */
 void gui_open_wiki(const char *titulo);         /* SOMA_438_WIKIPEDIA: la Wikipedia (y ese articulo) */
+void gui_open_montaje(void);                    /* SOMA_624_MONTAJE_APP: el editor de video */
+void gui_open_presenta(void);                   /* SOMA_633_PRES_VENTANA: Presentaciones */
 void gui_open_partitura(const char *ruta);      /* SOMA_451_PARTITURAS: el editor de partituras (y ese archivo .spt, .mid o .musicxml) */
 void gui_open_hoja(const char *ruta);           /* SOMA_359_HOJA_VENTANA: la ventana de la hoja (ruta 0 = el libro actual) */
 extern const int gui_app_contactos;             /* SOMA_357_CONTACTOS */

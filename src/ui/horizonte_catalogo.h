@@ -55,6 +55,8 @@ static const struct hz_cat hz_catalogo[] = {
     { "WIKI", "Wikipedia", "wiki wikipedia enciclopedia", "aprender consultar leer", "wiki", HZC_APRENDER },
     { "PARTITURAS", "Partituras", "partituras musica notas piano componer", "componer tocar", "partituras", HZC_MUSICA | HZC_CREAR },
     { "COMPRESOR", "Compresor", "compresor zip rar 7z comprimir descomprimir", "comprimir descomprimir", "", HZC_MIS_COSAS },
+    { "MONTAJE", "Montaje", "montaje editor de video imovie editar video pelicula", "montar editar cortar", "montaje", HZC_MUSICA | HZC_CREAR },   /* SOMA_624_MONTAJE_APP */
+    { "PRESENTA", "Presentaciones", "presentaciones powerpoint keynote diapositivas presentacion transparencias charla", "presentar diapositivas exponer", "presenta", HZC_CREAR },   /* SOMA_633_PRES_VENTANA */
 };
 #define HZ_CATALOGO_N ((int)(sizeof hz_catalogo / sizeof hz_catalogo[0]))
 

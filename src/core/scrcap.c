@@ -24,6 +24,7 @@
 #include "gui.h"                                                 /* SOMA_614_CAPTURA_BARRA: gui_despierta */
 #include "h264_enc.h"                                              /* SOMA_616_GRABACION_HD */
 #include "mp4_wr.h"
+#include "aac_enc.h"                                               /* SOMA_625_AAC: el sonido en AAC */
 #include "unidades.h"
 
 #define VCH_BYTES  (512u * 1024u)
@@ -274,6 +275,8 @@ static int hs_reescribe(void *u, uint64_t off, const void *b, uint32_t n)
     if (hs.usu) return unid_pwrite(hs.ruta, off, b, n, 0) == 0 ? 0 : -1;
     return bigfs_write(hs.fs, hs.ino, off, b, n) == (int64_t)n ? 0 : -1;
 }
+/* SOMA_625_AAC */
+static struct aac_enc *hd_aac; static int16_t *hd_abuf; static uint32_t hd_an; static uint8_t *hd_aout;
 static void hd_libera(int borra)
 {
     if (borra && hs.ruta[0]) { if (hs.usu) (void)unid_borrar(hs.ruta, 0); else if (hs.fs) (void)bigfs_unlink(hs.fs, hs.ruta); }
@@ -282,8 +285,20 @@ static void hd_libera(int borra)
     if (he_out) { kfree(he_out); he_out = 0; }
     if (hm_mem) { kfree(hm_mem); hm_mem = 0; }
     if (a_tmp) { kfree(a_tmp); a_tmp = 0; }
+    if (hd_aac) { kfree(hd_aac); hd_aac = 0; }                   /* SOMA_625_AAC */
+    if (hd_abuf) { kfree(hd_abuf); hd_abuf = 0; }
+    if (hd_aout) { kfree(hd_aout); hd_aout = 0; }
     if (sbuf) { kfree(sbuf); sbuf = 0; }
     hs.ruta[0] = 0; hd_on = 0; a_anillo = 0;
+}
+/* SOMA_625_AAC: el sonido va en AAC (mono, 96 kb/s) dentro de un .mp4 normal en vez de PCM en .mov: ocupa 8 veces menos y se ve en
+ * cualquier sitio. Las muestras se juntan de 1024 en 1024 */
+static void hd_aac_trama(void)
+{
+    if (!hd_aac) return;
+    uint32_t b = aac_enc_trama(hd_aac, hd_abuf, hd_aout, AAC_MAX_BYTES);
+    if (b) (void)mp4w_audio_aac(&hm, hd_aout, b);
+    hd_an = 0;
 }
 static int hd_empieza(uint32_t mode)
 {
@@ -292,17 +307,19 @@ static int hd_empieza(uint32_t mode)
     ow = (W / d) & ~1u; oh = (H / d) & ~1u;
     if (ow < 16 || oh < 16) return -19;
     for (uint32_t i = 0; i < sizeof hs; i++) ((uint8_t *)&hs)[i] = 0;
-    uint32_t maxf = opt_fps * 3600u * HD_HORAS + 64u, maxa = (uint32_t)((uint64_t)ARATE * 3600u * HD_HORAS / ACH_SAMP + 64u);
+    uint32_t maxf = opt_fps * 3600u * HD_HORAS + 64u, maxa = (uint32_t)((uint64_t)ARATE * 3600u * HD_HORAS / AAC_TRAMA + 64u);   /* SOMA_625_AAC: tramas AAC */
     he_mem = kmalloc((size_t)h264e_tam(ow, oh)); he_cap = h264e_max_trama(ow, oh); he_out = (uint8_t *)kmalloc(he_cap);
     hm_mem = kmalloc((size_t)mp4w_tam_indices(maxf, maxa)); hs.buf = (uint8_t *)kmalloc(HD_BUF);
     a_tmp = (int16_t *)kmalloc(ACH_SAMP * 2u);
     if (d > 1) sbuf = (uint32_t *)kmalloc((size_t)ow * oh * 4u);
-    if (!he_mem || !he_out || !hm_mem || !hs.buf || !a_tmp || (d > 1 && !sbuf)) { hd_libera(0); return -12; }
+    int au = (mode & SC_AUDIO) != 0;
+    if (au) { hd_aac = (struct aac_enc *)kmalloc(sizeof *hd_aac); hd_abuf = (int16_t *)kmalloc(AAC_TRAMA * 2u); hd_aout = (uint8_t *)kmalloc(AAC_MAX_BYTES); hd_an = 0; }
+    if (!he_mem || !he_out || !hm_mem || !hs.buf || !a_tmp || (d > 1 && !sbuf) || (au && (!hd_aac || !hd_abuf || !hd_aout))) { hd_libera(0); return -12; }
+    if (au && aac_enc_abre(hd_aac, ARATE, 1, 96) != 0) { hd_libera(0); return -22; }
     he = h264e_init(he_mem, ow, oh, HD_QP, 0x7FFFFFFFu);
     if (!he) { hd_libera(0); return -22; }
     /* el archivo: Mi unidad (Videos) si hay pendrive de SOMA; si no, /capturas del almacen */
-    int au = (mode & SC_AUDIO) != 0;
-    const char *ext = au ? ".mov" : ".mp4";
+    const char *ext = ".mp4";                                   /* SOMA_625_AAC: con sonido tambien (AAC) */
     hs.usu = acceso_usuario();
     if (hs.usu) {
         char dir[64]; acceso_carpeta(ACC_VIDEOS, dir, sizeof dir);
@@ -315,7 +332,9 @@ static int hd_empieza(uint32_t mode)
         if (bigfs_create(hs.fs, hs.ruta, &hs.ino) < 0) { hs.ruta[0] = 0; hd_libera(0); return -28; }
     }
     static uint8_t sps[64], pps[32];
-    struct mp4w_cfg c = { ow, oh, maxf, au ? ARATE : 0u, au, sps, pps, h264e_sps(he, sps, sizeof sps), h264e_pps(he, pps, sizeof pps), hs_pon, hs_reescribe, 0 };
+    struct mp4w_cfg c = { ow, oh, maxf, au ? ARATE : 0u, 0, sps, pps, h264e_sps(he, sps, sizeof sps), h264e_pps(he, pps, sizeof pps), hs_pon, hs_reescribe, 0,
+                          au, 1, 96, AAC_TRAMA, { 0, 0 } };                           /* SOMA_625_AAC */
+    if (au) aac_enc_asc(hd_aac, c.asc);
     if (mp4w_abre(&hm, &c, hm_mem, maxa)) { hd_libera(1); return -28; }
     a_hecho = 0; hd_clave_ms = 0; hd_ult_ms = 0;
     a_anillo = au; hd_on = 1;
@@ -332,7 +351,7 @@ static void hd_audio(int todo)
         uint32_t c = (uint32_t)((a_hecho / ACH_SAMP) % AMAXCH);
         if (ach[c]) { mcopy(a_tmp, ach[c] + ini, k * 2u); }
         else for (uint32_t i = 0; i < k; i++) a_tmp[i] = 0;
-        (void)mp4w_audio(&hm, a_tmp, k);
+        for (uint32_t i = 0; i < k; i++) { hd_abuf[hd_an++] = a_tmp[i]; if (hd_an == AAC_TRAMA) hd_aac_trama(); }   /* SOMA_625_AAC */
         a_hecho += k;
         if (a_hecho % ACH_SAMP == 0 && ach[c]) { int16_t *f = ach[c]; ach[c] = 0; kfree(f); }   /* el trozo se puede reutilizar */
     }
@@ -367,6 +386,11 @@ static int hd_guarda(char *used, uint32_t max)
     if (rec_mode & SC_AUDIO) { a_on = 1; a_pad((fin - t0) * (ARATE / 1000u)); }
     a_on = 0; for (int i = 0; i < 200 && tap_in; i++) thread_sleep(2);
     hd_audio(1);
+    if (hd_aac) {                                                 /* SOMA_625_AAC: lo que queda, y la trama que saca lo retenido */
+        if (hd_an) { while (hd_an < AAC_TRAMA) hd_abuf[hd_an++] = 0; hd_aac_trama(); }
+        for (uint32_t i = 0; i < AAC_TRAMA; i++) hd_abuf[i] = 0;
+        hd_aac_trama();
+    }
     int rc = mp4w_cierra(&hm, (uint32_t)(fin - hd_ult_ms));
     if (rc == 0) rc = hs_vuelca();
     if (rc != 0) { hd_libera(1); return -28; }

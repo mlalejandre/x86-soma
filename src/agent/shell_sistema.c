@@ -638,9 +638,15 @@ static int cmd_tactil(const char *args, char *out_buf, uint32_t max_out)
     if (args && args[0] == 'o' && args[1] == 'n') { mouse_tactil_on = 1; kprint("tactil: activada\n"); return 1; }
     if (args && args[0] == 'o' && args[1] == 'f') { mouse_tactil_on = 0; kprint("tactil: desactivada (no se hace caso a la pantalla tactil)\n"); return 1; }
     uint32_t m, t, a, d, r; mouse_tactil_estad(&m, &t, &a, &d, &r);
-    kprint("Pantalla tactil: "); kprint(mouse_tactil_on ? "activada" : "desactivada");
-    kprint(" | fotogramas "); kprint_dec(m); kprint(" | toques "); kprint_dec(t); kprint(" | arrastres "); kprint_dec(a);
+    /* SOMA_637_TACTIL_REAL: «activada» era solo el interruptor; ahora se dice tambien si hay pantalla y si manda algo */
+    int des = args && args[0] == 'd';                                   /* tactil descriptor */
+    kprint("Atencion a la pantalla tactil: "); kprint(mouse_tactil_on ? "si (tactil off para no hacerle caso)" : "NO (tactil on para volver a hacerle caso)"); kprint("\n");
+#if defined(__x86_64__) || defined(__aarch64__)
+    { extern int xhci_tactil_diag(char *o, uint32_t cap, int con_descriptor); static char dg[8192]; xhci_tactil_diag(dg, sizeof dg, des); kprint(dg); }
+#endif
+    kprint("Fotogramas "); kprint_dec(m); kprint(" | toques "); kprint_dec(t); kprint(" | arrastres "); kprint_dec(a);
     kprint(" | clics derechos "); kprint_dec(d); kprint(" | muescas de rueda "); kprint_dec(r); kprint("\n");
+    if (!des) kprint("Si algo no va: toca la pantalla, escribe «tactil descriptor» y manda lo que sale.\n");
     kprint("Gestos: tocar = clic; tocar y arrastrar = arrastrar; mantener 0,6 s o tocar con dos dedos = clic derecho; dos dedos arriba/abajo = desplazar.\n");
     return 1;
 }

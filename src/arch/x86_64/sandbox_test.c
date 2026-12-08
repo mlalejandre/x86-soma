@@ -52,12 +52,13 @@ static size_t free_frames(void) { size_t f, u, t; pmm_get_stats(&f, &u, &t); ret
 /* Marcos libres "netos": se descuenta lo que el monton del kernel haya mapeado (crece al alojar pixeles grandes y no devuelve
  * paginas: no es una fuga del servicio). */
 static uint64_t heap_mapped(void) { struct kheap_counters k; kheap_get_counters(&k); return k.mapped_bytes / 4096u; }
-static uint64_t g_mapped0;
+extern volatile uint64_t vmm_tablas_nucleo;                       /* SOMA_640_GITHUB (vmm.c) */
+static uint64_t g_mapped0, g_tablas0;   /* SOMA_640_GITHUB: y las tablas de paginas del nucleo */
 static void leak_check(size_t f0, const char *what)
 {
     thread_sleep(20);
     size_t f1 = free_frames();
-    uint64_t grow = heap_mapped() - g_mapped0;
+    uint64_t grow = heap_mapped() - g_mapped0 + (vmm_tablas_nucleo - g_tablas0);
     kprint("  marcos libres antes/despues ("); kprint(what); kprint("): "); kprint_dec((uint32_t)f0); kprint("/"); kprint_dec((uint32_t)f1);
     kprint(", crecimiento del monton del kernel "); kprint_dec((uint32_t)grow); kprint("\n");
     ck(f1 + grow + 8 >= f0, "sin fuga de memoria fisica");
@@ -142,7 +143,7 @@ static int correo_compara(const char *raw, uint32_t n, struct co_mime *m1, struc
 static void sbx_correo_test(void)
 {
     kprint(" [correo aislado (mimesvc, parche 311) vs correo_core.c en el nucleo]\n");
-    size_t f0 = free_frames(); g_mapped0 = heap_mapped();
+    size_t f0 = free_frames(); g_mapped0 = heap_mapped(); g_tablas0 = vmm_tablas_nucleo;
     const uint32_t cap = 64u * 1024u;
     struct co_mime *m1 = (struct co_mime *)kmalloc(sizeof *m1), *m2 = (struct co_mime *)kmalloc(sizeof *m2);
     char *t1 = (char *)kmalloc(cap), *t2 = (char *)kmalloc(cap), *buf = (char *)kmalloc(8192);
@@ -251,7 +252,7 @@ static int web_compara(int tipo, const char *s, uint32_t n, char *o1, char *o2, 
 static void sbx_lee_test(void)
 {
     kprint(" [lector web aislado (leesvc, parche 312) vs web_lee.c / busca_web.c en el nucleo]\n");
-    size_t f0 = free_frames(); g_mapped0 = heap_mapped();
+    size_t f0 = free_frames(); g_mapped0 = heap_mapped(); g_tablas0 = vmm_tablas_nucleo;
     const uint32_t cap = 32u * 1024u;
     char *o1 = (char *)kmalloc(cap), *o2 = (char *)kmalloc(cap), *buf = (char *)kmalloc(4096), *t1 = (char *)kmalloc(160), *t2 = (char *)kmalloc(160);
     if (!o1 || !o2 || !buf || !t1 || !t2) { ck(0, "memoria para la prueba del lector web"); goto fin; }
@@ -371,7 +372,7 @@ static int yt_compara(int tipo, const char *s, uint32_t n, struct yt_item *l1, s
 static void sbx_yt_test(void)
 {
     kprint(" [YouTube nativo aislado (leesvc, parche 315) vs yt_inner.h en el nucleo]\n");
-    size_t f0 = free_frames(); g_mapped0 = heap_mapped();
+    size_t f0 = free_frames(); g_mapped0 = heap_mapped(); g_tablas0 = vmm_tablas_nucleo;
     const uint32_t dcap = 6200u;
     struct yt_item *l1 = (struct yt_item *)kmalloc(YT_MAX_ITEMS * sizeof *l1), *l2 = (struct yt_item *)kmalloc(YT_MAX_ITEMS * sizeof *l2);
     struct yti_player *p1 = (struct yti_player *)kmalloc(sizeof *p1), *p2 = (struct yti_player *)kmalloc(sizeof *p2);
@@ -434,7 +435,7 @@ fin:
 static void sbx_progz_test(void)
 {
     kprint(" [programas comprimidos en la imagen (parche 314)]\n");
-    size_t f0 = free_frames(); g_mapped0 = heap_mapped();
+    size_t f0 = free_frames(); g_mapped0 = heap_mapped(); g_tablas0 = vmm_tablas_nucleo;
     static const struct { const uint8_t *ini, *fin; const char *nombre; } t[] = {
         { PROGZ(websvc), "websvc" }, { PROGZ(vplay), "vplay" }, { PROGZ(python), "python" },
         { PROGZ(jsrun), "jsrun" },   { PROGZ(cc), "cc" },       { PROGZ(voz), "voz" },
@@ -481,7 +482,7 @@ int sbx_selftest(void)
     bad = 0;
     int64_t code;
     kprint("SBX: servicios aislados en ring 3 (parche 138)\n");
-    size_t f0 = free_frames(); g_mapped0 = heap_mapped();
+    size_t f0 = free_frames(); g_mapped0 = heap_mapped(); g_tablas0 = vmm_tablas_nucleo;
 
     kprint(" [ataques al mecanismo]\n");
     ck(evil(SBX_EVIL_SYSCALL, 65536, 2000, &code) == SBX_E_DIED && code == USER_EXIT_DENIED, "syscall prohibida (write/open) -> muere DENIED");
@@ -516,7 +517,7 @@ int sbx_selftest(void)
     leak_check(f0, "ataques");
 
     kprint(" [decodificadores de imagen aislados vs referencia de host]\n");
-    f0 = free_frames(); g_mapped0 = heap_mapped();
+    f0 = free_frames(); g_mapped0 = heap_mapped(); g_tablas0 = vmm_tablas_nucleo;
     for (int i = 0; i < SBX_TESTIMG_N; ++i) {
         const struct sbx_testimg *t = &sbx_testimg[i];
         uint64_t t0 = timer_get_uptime_ms();
@@ -544,7 +545,7 @@ int sbx_selftest(void)
     leak_check(f0, "imagenes");
 
     kprint(" [servicios persistentes (parche 139)]\n");
-    f0 = free_frames(); g_mapped0 = heap_mapped();
+    f0 = free_frames(); g_mapped0 = heap_mapped(); g_tablas0 = vmm_tablas_nucleo;
     {
         static struct sbx_call c; static uint8_t buf[4000], got[4000];
         struct sbx_stats a0; sbx_get_stats(&a0);
@@ -658,7 +659,7 @@ int sbx_selftest(void)
     leak_check(f0, "servicios");
 
     kprint(" [fuzzing: imagenes mutadas a traves del servicio]\n");
-    f0 = free_frames(); g_mapped0 = heap_mapped();
+    f0 = free_frames(); g_mapped0 = heap_mapped(); g_tablas0 = vmm_tablas_nucleo;
     {
         uint32_t seed = 0x1234567u, nok = 0, nfail = 0;
         uint64_t t0 = timer_get_uptime_ms();
@@ -711,7 +712,7 @@ int sbx_selftest(void)
     }
 
     kprint(" [concurrencia: 12 hilos x 4 llamadas, 8 ranuras de proceso]\n");
-    f0 = free_frames(); g_mapped0 = heap_mapped();
+    f0 = free_frames(); g_mapped0 = heap_mapped(); g_tablas0 = vmm_tablas_nucleo;
     conc_ok = conc_bad = conc_done = 0;
     for (uintptr_t i = 0; i < 12; ++i) thread_create("sbxc", conc_thread, (void *)i);
     for (int w = 0; w < 3000 && conc_done < 12; ++w) thread_sleep(10);
@@ -867,7 +868,7 @@ int sbx_nettest(const char *base)
 {
     bad = 0;
     kprint("SBXNET: cliente HTTP aislado (netsvc) y capacidad de red\n");
-    size_t f0 = free_frames(); g_mapped0 = heap_mapped();
+    size_t f0 = free_frames(); g_mapped0 = heap_mapped(); g_tablas0 = vmm_tablas_nucleo;
     static char text[16000]; uint32_t tn; netpat_text(text, &tn);
     fetch_eq(base, "/n/text", text, tn, 200, "texto plano");
     fetch_eq(base, "/n/gz", text, tn, 200, "gzip (inflado dentro de netsvc)");
@@ -1116,7 +1117,7 @@ int sbx_tlstest(const char *base, const char *pem, uint32_t pn)
 {
     bad = 0;
     kprint("SBXTLS: HTTPS con TLS 1.3 y certificado verificado, en netsvc (ring 3) y en el nucleo ("); kprint(base); kprint(")\n");
-    size_t f0 = free_frames(); g_mapped0 = heap_mapped();
+    size_t f0 = free_frames(); g_mapped0 = heap_mapped(); g_tablas0 = vmm_tablas_nucleo;
     static char text[16000]; uint32_t tn; netpat_text(text, &tn);
     static struct wn_resp ra, rn;
     ck(vfs_write("/etc/tls_confianza.pem", pem, pn) >= 0, "autoridad de prueba en /etc/tls_confianza.pem");

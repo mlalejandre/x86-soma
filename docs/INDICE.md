@@ -3,10 +3,29 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-435 documentos.
+454 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 640 | [Listo para publicar en GitHub (parches 622 a 639)](PARCHE_640_GITHUB.md) |
+| 639 | [Presentaciones (6): tablas, gráficos, patrón y alinear](PARCHE_639_PRES_PRO.md) |
+| 638 | [La pantalla táctil ELAN del T480s](PARCHE_638_TACTIL_ELAN.md) |
+| 637 | [La pantalla táctil de verdad (ThinkPad)](PARCHE_637_TACTIL_REAL.md) |
+| 636 | [Presentaciones (5): crear una presentación con una frase](PARCHE_636_PRES_IA.md) |
+| 635 | [Presentaciones (4): PowerPoint](PARCHE_635_PRES_PPTX.md) |
+| 634 | [Presentaciones (3): presentar](PARCHE_634_PRES_PRESENTAR.md) |
+| 633 | [Presentaciones (2): la ventana](PARCHE_633_PRES_VENTANA.md) |
+| 632 | [Presentaciones (1): el núcleo](PARCHE_632_PRES_NUCLEO.md) |
+| 631 | [Montaje (10): exportar en ring 3](PARCHE_631_MONTAJE_RING3.md) |
+| 630 | [Montaje (9): el acabado](PARCHE_630_MONTAJE_ACABADO.md) |
+| 629 | [Montaje (8): el montaje automático con IA](PARCHE_629_MONTAJE_IA.md) |
+| 628 | [Montaje (7): herramientas profesionales](PARCHE_628_MONTAJE_PRO.md) |
+| 627 | [Montaje (6): filtros, color y velocidad](PARCHE_627_MONTAJE_FILTROS.md) |
+| 626 | [Montaje (5): el sonido](PARCHE_626_MONTAJE_SONIDO.md) |
+| 625 | [Montaje (4): codificador AAC propio y sonido en el MP4](PARCHE_625_AAC.md) |
+| 624 | [Montaje (3): la ventana del editor de vídeo](PARCHE_624_MONTAJE_APP.md) |
+| 623 | [Montaje (2): el proyecto, las transiciones, los títulos y exportar a MP4](PARCHE_623_MONTAJE_PROYECTO.md) |
+| 622 | [Montaje (1): el decodificador aislado entrega fotogramas para editar](PARCHE_622_MONTAJE_DECOD.md) |
 | 621 | [Listo para publicar en GitHub (parches 539 a 620)](PARCHE_621_GITHUB.md) |
 | 620 | [Emoji en color y selector de emoji](PARCHE_620_EMOJI.md) |
 | 619 | [Lector de huellas: detección y pantalla de bloqueo preparada](PARCHE_619_HUELLA.md) |

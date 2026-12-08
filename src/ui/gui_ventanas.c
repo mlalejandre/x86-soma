@@ -121,6 +121,8 @@ static void her_draw_one_window_chrome(struct her_win_node *win, int is_active)
         case APP_WIKI:           title = "Wikipedia"; break;        /* SOMA_438_WIKIPEDIA */
         case APP_PARTITURA:      title = "Partituras"; break;       /* SOMA_451_PARTITURAS */
         case APP_COMPRESOR:      title = "Compresor"; break;        /* SOMA_460_COMPRESOR */
+        case APP_MONTAJE:        title = "Montaje"; break;          /* SOMA_624_MONTAJE_APP */
+        case APP_PRESENTA:       title = "Presentaciones"; break;   /* SOMA_633_PRES_VENTANA */
         case APP_AGENDA:         title = "Calendario"; break;                /* SOMA_272_AGENDA */
         case APP_CORREO:         title = "Correo"; break;                    /* SOMA_295_CORREO */
         case APP_RECORDER:       title = "Grabadora"; break;

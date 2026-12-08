@@ -74,7 +74,13 @@ int tactil_mapa(const uint8_t *d, uint32_t n, struct tactil_mapa *m)
             for (uint32_t k = 0; k < g.rcount && k < 64; k++) {
                 uint32_t u = rango ? (umin + k > umax ? umax : umin + k) : nu ? us[k < (uint32_t)nu ? k : (uint32_t)nu - 1] : 0;
                 uint16_t fo = (uint16_t)(o[g.rid] + k * g.rsize); uint8_t fs = (uint8_t)(g.rsize > 32 ? 32 : g.rsize);
-                if (v & 1) continue;                                      /* constante: relleno */
+                if (v & 1) {                                              /* constante: relleno... salvo los campos de un dedo con su uso */
+                    /* SOMA_637_TACTIL_REAL: la Melfas/LG de los ThinkPad declara el Contact ID constante (firmware mal escrito; Linux:
+                     * MT_QUIRK_FIX_CONST_CONTACT_ID). Si un campo de un dedo tiene uso de dedo, se lee como variable. */
+                    int de_dedo = tag == 8 && app == U_TOUCHSCREEN && (dedo >= 0 || u == U_CCOUNT) && (u == U_TIP || u == U_CID || u == U_X || u == U_Y || u == U_CCOUNT);
+                    if (!de_dedo) continue;
+                    if (u == U_CID) m->cid_cte = 1;
+                }
                 if (tag == 11) {
                     if (u == U_INMODE && app == U_DEVCONF && !m->modo_ok) { m->modo_ok = 1; m->modo_id = (uint8_t)g.rid; m->modo_off = fo; m->modo_sz = fs; }
                     continue;
@@ -106,6 +112,10 @@ int tactil_mapa(const uint8_t *d, uint32_t n, struct tactil_mapa *m)
     if (k && touch_rid >= 0 && m->xmax > m->xmin && m->ymax > m->ymin) {
         m->tipo = TAC_MULTI; m->id = (uint8_t)touch_rid; m->bytes = (uint16_t)((off[touch_rid] + 7) / 8);
         if (m->modo_ok) m->modo_bytes = (uint16_t)((foff[m->modo_id] + 7) / 8);
+        if (ax && ay && axmax > axmin && aymax > aymin && abs_rid > 0 && abs_rid != touch_rid) {   /* SOMA_637: y su raton de emulacion */
+            m->alt_ok = 1; m->alt_id = (uint8_t)abs_rid; m->alt_x = ab.d[0].x; m->alt_y = ab.d[0].y; m->alt_bt = ab.bt;
+            m->alt_xmin = axmin; m->alt_xmax = axmax; m->alt_ymin = aymin; m->alt_ymax = aymax; m->alt_bytes = (uint16_t)((off[abs_rid] + 7) / 8);
+        }
         return 1;
     }
     if (ax && ay && axmax > axmin && aymax > aymin) {
@@ -146,6 +156,15 @@ static uint16_t norm(uint32_t v, int32_t mn, int32_t mx)
 int tactil_informe(const struct tactil_mapa *m, struct tactil_acum *a, const uint8_t *r, uint32_t len, struct tactil_marco *f)
 {
     if (!m->tipo) return 0;
+    if (m->tipo == TAC_MULTI && m->alt_ok && m->id && len && r[0] == m->alt_id) {   /* SOMA_637: el raton de emulacion de la pantalla */
+        if (len - 1 < m->alt_bytes) return 0;
+        r++; len--;
+        cero(f, sizeof *f);
+        f->absoluto = 1; f->n = 1; f->c[0].toca = 1;
+        f->c[0].x = norm(bits(r, len, m->alt_x), m->alt_xmin, m->alt_xmax); f->c[0].y = norm(bits(r, len, m->alt_y), m->alt_ymin, m->alt_ymax);
+        if (m->alt_bt.ok) f->botones = (uint8_t)bits(r, len, (struct tac_campo){ m->alt_bt.off, m->alt_bt.sz, 1 });
+        return 1;
+    }
     if (m->id) { if (!len || r[0] != m->id) return 0; r++; len--; }
     if (len < m->bytes) return 0;
     if (m->tipo == TAC_ABS) {

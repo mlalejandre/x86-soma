@@ -35,6 +35,7 @@ uint64_t vmm_as_unmap(uint64_t as, uint64_t virt_addr);   /* PARCHE 139: quita l
 uint64_t vmm_as_create(void);                           /* devuelve la direccion fisica de la PML4 (0 si no hay memoria) */
 int      vmm_as_map(uint64_t as, uint64_t virt_addr, uint64_t phys_addr, uint64_t flags);   /* pone el bit U en cada nivel */
 uint64_t vmm_as_get_pte(uint64_t as, uint64_t virt_addr);
+extern volatile uint64_t vmm_tablas_nucleo;               /* SOMA_640_GITHUB: tablas del nucleo pedidas (para las pruebas de fugas) */
 void     vmm_as_destroy(uint64_t as);                   /* libera sus tablas (NO las paginas hoja: son del proceso) */
 void     vmm_load_as(uint64_t as);                      /* carga CR3 (solo si cambia) */
 uint64_t vmm_kernel_as(void);

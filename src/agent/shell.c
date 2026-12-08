@@ -34,6 +34,8 @@
 #include "scrcap.h"                                  /* SOMA_179_T480S */                                   /* SOMA_178_T480S */
 #include "media.h"
 #include "youtube.h"   /* SOMA_250_YOUTUBE */
+#include "montaje.h"   /* SOMA_622_MONTAJE_DECOD */
+#include "pres.h"      /* SOMA_632_PRES_NUCLEO */
 #include "gui_font.h"
 #include "mouse.h"
 #include "httpd.h"
@@ -844,6 +846,8 @@ static const struct command_entry cmd_table[] = {
     { "cam",          cmd_cam,          CMD_F_NORMAL, "Camara web: cam info|estado|iniciar [AnchoxAlto] [fps]|parar|foto [ruta]|video [segundos]|abrir" },
     { "captura",      cmd_captura,      CMD_F_NORMAL, "Captura de pantalla: captura estado|foto|video [s]|audio [s]|av [s]|iniciar video|audio|av|parar|fps N|escala N|formato hd|avi|abrir" },
     { "cap",          cmd_captura,      CMD_F_NORMAL, "Igual que captura" },
+    { "presenta",     cmd_presenta,     CMD_F_SAFE, "Presentaciones (como PowerPoint): presenta lista|nueva|tema|formato|diapo ...|titulo|texto|elem ...|guarda|abre|pdf|png" },   /* SOMA_632_PRES_NUCLEO */
+    { "montaje",      cmd_montaje,      CMD_F_SAFE, "Editor de video (Montaje): montaje (abre la ventana) | auto <frase> (montaje automatico) | nuevo|anade <ruta>|lista|corta|recorta|quita|mueve|transicion|titulo|formato|guarda|abre|exporta|estado|cancela" },   /* SOMA_622_MONTAJE_DECOD, SOMA_623, SOMA_624_MONTAJE_APP; SOMA_629_MONTAJE_IA: tambien para los agentes */
     { "camara",       cmd_camara,       CMD_F_NORMAL, "Abre la aplicacion Camara (vista previa, foto JPEG y video AVI con audio)" },
     { "grabadora",    cmd_grabadora,    CMD_F_NORMAL, "Abre la aplicacion Grabadora (microfono: grabar, escuchar, guardar WAV)" },
     { "big",          cmd_big,          CMD_F_NORMAL, "Almacen de archivos grandes: big info|format yes|ls|mkdir|rm|mv|stat|cat|put|get|write|truncate|fsck|bench" },

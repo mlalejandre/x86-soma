@@ -16,33 +16,30 @@ lo justo para trabajar (ver *Red: el núcleo no habla con Internet*).
 > [CHANGELOG.md](CHANGELOG.md). Para informar de un fallo, abre una *issue* con lo que hiciste, el equipo y, si puedes, la
 > salida de la consola serie (las líneas `[ESCRITORIO]`, `[WATCHDOG]` o el informe de pánico).
 
+<!-- SOMA_640_GITHUB -->
+> **✨ Nuevo en esta publicación (parches 622 a 639): un editor de vídeo y un programa de presentaciones.** **Montaje** es un
+> editor de vídeo como iMovie: línea de tiempo con miniaturas, transiciones, títulos con estilos, sonido de los clips con música,
+> voz en off y atenuación, filtros y ajustes de color, velocidad, formatos vertical y cuadrado, deshacer, y un **montaje
+> automático** con una frase («haz un montaje con los vídeos de ayer»). Exporta a MP4 (H.264 y **AAC** propios) con el
+> codificador en un proceso aislado de **ring 3**. **Presentaciones** es la alternativa a PowerPoint: 8 temas y 8 diseños,
+> formas, imágenes, **tablas y gráficos** (columnas, barras, líneas, tarta y anillo), logo, pie y número en todas las
+> diapositivas, presentar a pantalla completa con transiciones, animaciones y **vista del orador**, PDF y **PowerPoint de ida y
+> vuelta** (lo de fuera se lee aislado en ring 3), y **crear una presentación con una frase**. Además, la **pantalla táctil** del
+> T480s (ELAN) ya responde a los toques. Todo, parche a parche, en [CHANGELOG.md](CHANGELOG.md); para trabajar en el proyecto
+> con Claude, [CLAUDE.md](CLAUDE.md).
+
 <!-- SOMA_621_GITHUB -->
-> **✨ Nuevo en esta publicación (parches 539 a 620): un sistema completo que gasta lo mínimo.** Con todo quieto, **el
-> escritorio duerme** hasta que pasa algo y solo repinta lo que cambia (reposo sin tic fijo, hilos que esperan a que se les
-> avise, pantalla apagada al cerrar la tapa); `make perf-check` y `make pixeles-check` lo vigilan. **Más seguridad**: los
-> emuladores de consolas, el Compresor y el reproductor van en procesos aislados de ring 3 en **direcciones al azar** con
-> páginas de guarda; **cortafuegos de entrada**, **permisos** de cámara, micrófono, pantalla y archivos con indicador en la barra,
-> **caja fuerte** cifrada, **copias de seguridad** cifradas, la IA de la red **cifrada** y actualizaciones que **vuelven solas a
-> la versión anterior** si algo falla. **El reproductor** abre MP4, MKV y WebM (H.264, H.265, VP9, AAC, Opus) y MP3, FLAC y Ogg;
-> **Bluetooth** (ratones, teclados y auriculares), **imprimir** sin controladores, **accesibilidad** (lector de pantalla, lupa,
-> alto contraste), **papelera**, **centro de avisos**, **registro del sistema**, **búsqueda global**, **carpetas compartidas** de
-> Windows o un NAS, la **hora por la red**, un **planificador con prioridades** y el Programador sin el tope de 64 KB. En la barra:
-> **captura de pantalla** con fotos y **vídeo HD** (H.264 a tamaño real), **batería** con avisos y modo de energía; además
-> **pantalla táctil**, el **lector de huellas** del T480s detectado y **emoji en color** con su selector (Control+.). Todo, parche
-> a parche, en [CHANGELOG.md](CHANGELOG.md); para trabajar en el proyecto con Claude, [CLAUDE.md](CLAUDE.md).
+> **🧭 Publicación anterior (parches 539 a 620): un sistema completo que gasta lo mínimo.** El escritorio duerme hasta que pasa
+> algo; procesos aislados en direcciones al azar, cortafuegos, permisos, caja fuerte y copias cifradas; el reproductor con MP4,
+> MKV y WebM; Bluetooth, imprimir, accesibilidad, papelera, avisos, registro y búsqueda global; captura y vídeo HD en la barra,
+> batería, pantalla táctil y emoji.
 
 <!-- SOMA_538_GITHUB -->
-> **🧭 Publicación anterior (parches 509 a 537): un navegador de otro nivel, menos memoria y la IA Seppia.** El navegador
+> **🌐 Antes (parches 509 a 537): un navegador de otro nivel, menos memoria y la IA Seppia.** El navegador
 > dibuja **Canvas 2D**, entiende el CSS moderno (anidado, `@supports`, `clamp()`, columnas), tiene zoom y Ctrl+F y su JavaScript
 > va un tercio más deprisa; cerrar el navegador devuelve su memoria; la **Wikipedia** en un formato propio que se prepara con
 > `python3 zim_a_soma.py`; las ventanas tapadas no se pintan; más fuentes y letra al cuarto de píxel, el tema claro en todas las
 > aplicaciones y **Seppia (Qwen4-35B-A3B) con 1M de tokens** como modelo por defecto.
-
-<!-- SOMA_508_GITHUB -->
-> **🌅 Antes (parches 468 a 507): el escritorio Horizonte.** Una **barra** con una ficha por ventana y **SOMA en un panel
-> lateral** (tecla Windows); menús, Ajustes y Calendario que **brotan de la barra**; ventanas **fluidas**; la **cola** de
-> peticiones a SOMA, que también **mira la pantalla**; fondos de pantalla, **tema claro u oscuro** y un menú de **GRUB** con
-> escritorio, terminal o modo a prueba de fallos.
 
 ---
 
@@ -68,8 +65,25 @@ La **hora se pone sola por la red** (HTTPS con certificado verificado, varios se
 **Bateria en la barra**: en un portatil, la carga junto a la hora, avisos de bateria baja y el modo de energia a un clic.  <!-- SOMA_615_BATERIA -->
 **Grabacion de pantalla en HD**: videos a tamano real y 30 tramas/s en H.264 (MP4, o MOV con sonido), sin limite de memoria.  <!-- SOMA_616_GRABACION_HD -->
 **Pantalla tactil**: tocar, arrastrar, mantener pulsado y desplazar con dos dedos en las pantallas tactiles USB (como la del T480s).  <!-- SOMA_617_TACTIL -->
+**Pantalla tactil de verdad**: funciona aunque la pantalla siga en modo raton o declare mal su Contact ID (Melfas/LG de los ThinkPad); `tactil` dice que pasa.  <!-- SOMA_637_TACTIL_REAL -->
+**Pantalla tactil ELAN** (la del T480s): sus informes de 10 dedos se leen enteros.  <!-- SOMA_638_TACTIL_ELAN -->
 **Lector de huellas**: reconoce el del T480s y lo ensena en Ajustes; la pantalla de bloqueo esta preparada para el dedo (falta el controlador del sensor).  <!-- SOMA_619_HUELLA -->
 **Emoji**: en color en todo el texto, y un selector con Control+. que los escribe donde estes escribiendo.  <!-- SOMA_620_EMOJI -->
+**Montaje (editor de video)**: une videos y fotos con cortes, fundidos, deslizar, paso a negro, Ken Burns y titulos, y exporta a MP4 H.264 de 480p a 1080p (orden `montaje`; la ventana llega en el siguiente parche).  <!-- SOMA_623_MONTAJE_PROYECTO -->
+**Montaje, la ventana**: editor de video al estilo de iMovie con biblioteca, visor y linea de tiempo (arrastrar para mover y recortar, S para cortar, Espacio para reproducir); icono de la claqueta en el panel.  <!-- SOMA_624_MONTAJE_APP -->
+**Sonido AAC**: codificador AAC propio; grabar la pantalla con sonido da un .mp4 normal (AAC) que se abre en cualquier sitio.  <!-- SOMA_625_AAC -->
+**Montaje con sonido**: el sonido de cada clip, musica de fondo que baja sola cuando hablan los clips, volumen y fundidos, forma de onda, vista previa con sonido y exportar con sonido.  <!-- SOMA_626_MONTAJE_SONIDO -->
+**Montaje: filtros y velocidad**: 8 filtros, brillo, contraste, saturacion, temperatura y vineta por clip, y camara lenta o rapida (de 0,25x a 4x).  <!-- SOMA_627_MONTAJE_FILTROS -->
+**Montaje profesional**: deshacer y rehacer, videos verticales (9:16) y cuadrados, preajustes para YouTube y Shorts, J/K/L, marcadores, iman y autoguardado.  <!-- SOMA_628_MONTAJE_PRO -->
+**Montaje automatico**: "SOMA, haz un montaje con los videos de ayer": SOMA mira cada fotograma, escucha el ritmo de la musica y monta lo mejor, cortado a golpe (tambien con el boton Automatico).  <!-- SOMA_629_MONTAJE_IA -->
+**Montaje, el acabado**: tira de miniaturas en la linea de tiempo, rotulos en banda y creditos que suben, voz en off con el microfono (tecla R) y sonido normalizado al exportar.  <!-- SOMA_630_MONTAJE_ACABADO -->
+**Montaje en ring 3**: al exportar, el video y el sonido se codifican en un proceso aislado de ring 3 y el sistema sigue fluido.  <!-- SOMA_631_MONTAJE_RING3 -->
+**Presentaciones**: diapositivas con temas, disenos, texto, imagenes y formas; exporta a PDF (orden `presenta`).  <!-- SOMA_632_PRES_NUCLEO -->
+**Presentaciones, la ventana**: editor al estilo de Keynote y PowerPoint: miniaturas, texto que se edita en su sitio, asas, guias que pegan e inspector; icono en el panel.  <!-- SOMA_633_PRES_VENTANA -->
+**Presentar**: a pantalla completa con transiciones y animaciones paso a paso, y la vista del orador (O) con la siguiente diapositiva, las notas y el reloj.  <!-- SOMA_634_PRES_PRESENTAR -->
+**Presentaciones y PowerPoint**: abre y guarda .pptx (lo de fuera se lee aislado en ring 3), con textos, vinetas, formas, imagenes, fondos, transiciones y notas.  <!-- SOMA_635_PRES_PPTX -->
+**Presentaciones con una frase**: «hazme una presentación sobre…» y queda hecha, con su tema y sus transiciones, a partir de unas notas, del documento abierto, del modelo de IA o de la Wikipedia.  <!-- SOMA_636_PRES_IA -->
+**Presentaciones con datos**: tablas y graficos (columnas, barras, lineas, tarta, anillo), logo, pie y numero en todas las diapositivas; todo pasa a PowerPoint y vuelve.  <!-- SOMA_639_PRES_PRO -->
 
 **Cortafuegos**: lo que entra sin pedirlo, por servicio (todos, red local o nadie), con sigilo; conexiones abiertas en Red local > Conexiones (orden `cortafuegos`).  <!-- SOMA_611_CORTAFUEGOS -->
 

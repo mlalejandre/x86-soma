@@ -175,7 +175,7 @@ OBJS_CORE = \
 	$(BUILD)/memview.o \
 	$(BUILD)/chat.o $(BUILD)/chat_core.o $(BUILD)/chat_md.o \
 	$(BUILD)/correo.o $(BUILD)/correo_core.o $(BUILD)/correo_red.o $(BUILD)/correo_sbx.o $(BUILD)/tun_tls.o \
-	$(BUILD)/layout.o $(BUILD)/tex.o $(BUILD)/settings.o $(BUILD)/savedlg.o $(BUILD)/codeedit.o $(BUILD)/textfield.o $(BUILD)/coder_core.o $(BUILD)/coder_estructura.o $(BUILD)/coder_visual.o $(BUILD)/coder_demo.o $(BUILD)/pdf_sbx.o $(BUILD)/pdfview.o $(BUILD)/sysmon.o $(BUILD)/zona.o $(BUILD)/hora.o $(BUILD)/hora_red.o $(BUILD)/registro.o $(BUILD)/buscador.o $(BUILD)/noticias_rss.o $(BUILD)/noticias.o $(BUILD)/noticias_gui.o $(BUILD)/agentes_reg.o $(BUILD)/cola.o $(BUILD)/agentes_gui.o $(BUILD)/discos_core.o $(BUILD)/discos.o $(BUILD)/discos_gui.o $(BUILD)/agenda_core.o $(BUILD)/agenda_ia.o $(BUILD)/agenda.o $(BUILD)/agenda_gui.o $(BUILD)/hoja_core.o $(BUILD)/hoja_graf.o $(BUILD)/hoja_zip.o $(BUILD)/hoja_xlsx.o $(BUILD)/hoja_ods.o $(BUILD)/hoja.o $(BUILD)/hoja_gui.o $(BUILD)/hoja_integra.o $(BUILD)/hoja_ia.o $(BUILD)/doc_core.o $(BUILD)/doc_fmt.o $(BUILD)/doc.o $(BUILD)/doc_gui.o $(BUILD)/doc_ia.o $(BUILD)/ortografia.o $(BUILD)/ortografia_sis.o $(BUILD)/oficina.o $(BUILD)/vt_core.o $(BUILD)/ssh_tun.o $(BUILD)/ssh_app.o $(BUILD)/ssh_proto.o $(BUILD)/ed25519.o $(BUILD)/wgcrypto.o $(BUILD)/wg_core.o $(BUILD)/vpn.o $(BUILD)/vpn_app.o $(BUILD)/mandos.o $(EMU_KOBJS) $(BUILD)/md_app.o $(BUILD)/mate_num.o $(BUILD)/mate_expr.o $(BUILD)/mate_alg.o $(BUILD)/mate_cal.o $(BUILD)/mate.o $(BUILD)/mate_tex.o $(BUILD)/problema.o $(BUILD)/magnitudes.o $(BUILD)/calc_app.o $(BUILD)/arc_core.o $(BUILD)/arc_ops.o $(BUILD)/arc_deflate.o $(BUILD)/arc.o $(BUILD)/arc_gui.o $(BUILD)/contactos_core.o $(BUILD)/contactos.o $(BUILD)/contactos_gui.o $(BUILD)/recorder.o $(BUILD)/camapp.o $(BUILD)/capapp.o $(BUILD)/sysicon.o $(BUILD)/red_proto.o $(BUILD)/red.o $(BUILD)/red_gui.o $(BUILD)/ipp.o $(BUILD)/pwg.o $(BUILD)/imprime.o $(BUILD)/papelera.o $(BUILD)/copias.o $(BUILD)/smb.o $(BUILD)/wiki.o $(BUILD)/wiki_gui.o $(BUILD)/wiki_md.o $(BUILD)/zim.o $(BUILD)/swk.o $(BUILD)/swk_conv.o $(BUILD)/zstd_dec.o $(BUILD)/partitura.o $(BUILD)/partitura_abc.o $(BUILD)/partitura_ia.o $(BUILD)/partitura_glifos.o $(BUILD)/sinte.o $(BUILD)/partitura_gui.o \
+	$(BUILD)/layout.o $(BUILD)/tex.o $(BUILD)/settings.o $(BUILD)/savedlg.o $(BUILD)/codeedit.o $(BUILD)/textfield.o $(BUILD)/coder_core.o $(BUILD)/coder_estructura.o $(BUILD)/coder_visual.o $(BUILD)/coder_demo.o $(BUILD)/pdf_sbx.o $(BUILD)/pdfview.o $(BUILD)/sysmon.o $(BUILD)/zona.o $(BUILD)/hora.o $(BUILD)/hora_red.o $(BUILD)/registro.o $(BUILD)/buscador.o $(BUILD)/noticias_rss.o $(BUILD)/noticias.o $(BUILD)/noticias_gui.o $(BUILD)/agentes_reg.o $(BUILD)/cola.o $(BUILD)/agentes_gui.o $(BUILD)/discos_core.o $(BUILD)/discos.o $(BUILD)/discos_gui.o $(BUILD)/agenda_core.o $(BUILD)/agenda_ia.o $(BUILD)/agenda.o $(BUILD)/agenda_gui.o $(BUILD)/hoja_core.o $(BUILD)/hoja_graf.o $(BUILD)/hoja_zip.o $(BUILD)/hoja_xlsx.o $(BUILD)/hoja_ods.o $(BUILD)/hoja.o $(BUILD)/hoja_gui.o $(BUILD)/hoja_integra.o $(BUILD)/hoja_ia.o $(BUILD)/doc_core.o $(BUILD)/doc_fmt.o $(BUILD)/doc.o $(BUILD)/doc_gui.o $(BUILD)/doc_ia.o $(BUILD)/ortografia.o $(BUILD)/ortografia_sis.o $(BUILD)/oficina.o $(BUILD)/vt_core.o $(BUILD)/ssh_tun.o $(BUILD)/ssh_app.o $(BUILD)/ssh_proto.o $(BUILD)/ed25519.o $(BUILD)/wgcrypto.o $(BUILD)/wg_core.o $(BUILD)/vpn.o $(BUILD)/vpn_app.o $(BUILD)/mandos.o $(EMU_KOBJS) $(BUILD)/md_app.o $(BUILD)/mate_num.o $(BUILD)/mate_expr.o $(BUILD)/mate_alg.o $(BUILD)/mate_cal.o $(BUILD)/mate.o $(BUILD)/mate_tex.o $(BUILD)/problema.o $(BUILD)/magnitudes.o $(BUILD)/calc_app.o $(BUILD)/arc_core.o $(BUILD)/arc_ops.o $(BUILD)/arc_deflate.o $(BUILD)/arc.o $(BUILD)/arc_gui.o $(BUILD)/contactos_core.o $(BUILD)/contactos.o $(BUILD)/contactos_gui.o $(BUILD)/recorder.o $(BUILD)/camapp.o $(BUILD)/capapp.o $(BUILD)/pres_core.o $(BUILD)/pres.o $(BUILD)/pres_gui.o $(BUILD)/pres_completa.o $(BUILD)/pres_pptx.o $(BUILD)/pres_ia_core.o $(BUILD)/pres_ia.o $(BUILD)/montaje.o $(BUILD)/montaje_core.o $(BUILD)/montaje_gui.o $(BUILD)/montaje_sonido.o $(BUILD)/montaje_ia.o $(BUILD)/montaje_ia_core.o $(BUILD)/sysicon.o $(BUILD)/red_proto.o $(BUILD)/red.o $(BUILD)/red_gui.o $(BUILD)/ipp.o $(BUILD)/pwg.o $(BUILD)/imprime.o $(BUILD)/papelera.o $(BUILD)/copias.o $(BUILD)/smb.o $(BUILD)/wiki.o $(BUILD)/wiki_gui.o $(BUILD)/wiki_md.o $(BUILD)/zim.o $(BUILD)/swk.o $(BUILD)/swk_conv.o $(BUILD)/zstd_dec.o $(BUILD)/partitura.o $(BUILD)/partitura_abc.o $(BUILD)/partitura_ia.o $(BUILD)/partitura_glifos.o $(BUILD)/sinte.o $(BUILD)/partitura_gui.o \
 	$(BUILD)/paint.o $(BUILD)/paint_svg.o \
 	$(BUILD)/coder_app.o $(BUILD)/coder_run.o \
 	$(BUILD)/vm.o \
@@ -265,7 +265,8 @@ MIMESVC_SRCS = src/user/mimesvc.c src/apps/correo_core.c src/apps/contactos_core
 # SOMA_358_HOJA: + los lectores de hojas de calculo (XLSX, ODS, CSV)
 MIMESVC_SRCS += src/apps/hoja_core.c src/apps/hoja_graf.c src/apps/hoja_zip.c src/apps/hoja_zip_lee.c src/apps/hoja_xlsx.c src/apps/hoja_xlsx_lee.c src/apps/hoja_ods.c src/apps/hoja_ods_lee.c src/apps/web_f64.c src/apps/web_inflate.c src/core/png_enc.c
 MIMESVC_SRCS += src/apps/doc_core.c src/apps/doc_fmt.c src/apps/doc_fmt_lee.c   # SOMA_368_DOCUMENTOS: + los lectores de documentos (DOCX, ODT)
-$(BUILD)/user/mimesvc.elf: $(MIMESVC_SRCS) src/user/sbxrt.h src/core/sbx_abi.h src/user/user.ld src/user/user_pie.ld src/apps/correo_core.h src/apps/contactos_core.h src/apps/hoja_core.h src/apps/hoja_fmt.h src/apps/hoja_util.h src/apps/hoja_formula.inc src/apps/hoja_ops.inc src/apps/doc_core.h src/apps/doc_fmt.h | $(BUILD)
+MIMESVC_SRCS += src/apps/pres_core.c src/apps/pres_pptx_lee.c   # SOMA_635_PRES_PPTX: + el lector de PowerPoint
+$(BUILD)/user/mimesvc.elf: $(MIMESVC_SRCS) src/user/sbxrt.h src/core/sbx_abi.h src/user/user.ld src/user/user_pie.ld src/apps/correo_core.h src/apps/contactos_core.h src/apps/hoja_core.h src/apps/hoja_fmt.h src/apps/hoja_util.h src/apps/hoja_formula.inc src/apps/hoja_ops.inc src/apps/doc_core.h src/apps/doc_fmt.h src/apps/pres_core.h src/apps/pres_pptx.h src/apps/pres_datos.inc src/apps/pres_pptx_lee_pro.inc | $(BUILD)
 	mkdir -p $(BUILD)/user/mimesvc
 	+@$(LOTE) $(BUILD)/user/mimesvc mimesvc_srcs - base $(CC) $(USER_CFLAGS) -Isrc/apps ::: $(MIMESVC_SRCS)
 	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/mimesvc/*.o -o $@
@@ -361,7 +362,7 @@ VP_XAAC_SRCS = $(wildcard $(VP_XAAC)/common/*.c) $(wildcard $(VP_XAAC)/decoder/*
 VP_CFLAGS = $(filter-out -mgeneral-regs-only -Isrc/core -Wall -Wextra,$(USER_CFLAGS)) -msse2 -mfpmath=sse -fno-math-errno -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -DNDEBUG
 VP_AVC_INC = -I$(VP_AVC)/common -I$(VP_AVC)/decoder -DX86
 VP_XAAC_INC = -I$(VP_XAAC)/common -I$(VP_XAAC)/decoder -I$(VP_XAAC)/decoder/drc_src
-$(BUILD)/user/vplay.elf: $(VP_AVC_SRCS) $(VP_XAAC_SRCS) $(VP_HEVC_SRCS) $(VP_VPX_SRCS) $(VP_OPUS_SRCS) $(shell find $(VP_VPX) $(VP_OPUS) -name '*.h') $(wildcard $(VP_HEVC)/*/*.h) $(wildcard $(VP_AVC)/*/*.h) $(wildcard $(VP_XAAC)/*/*.h) $(wildcard $(VP_XAAC)/decoder/*/*.h) $(wildcard src/user/vplay/*) $(wildcard third_party/audio/*) \
+$(BUILD)/user/vplay.elf: $(VP_AVC_SRCS) $(VP_XAAC_SRCS) $(VP_HEVC_SRCS) $(VP_VPX_SRCS) $(VP_OPUS_SRCS) $(shell find $(VP_VPX) $(VP_OPUS) -name '*.h') $(wildcard $(VP_HEVC)/*/*.h) $(wildcard $(VP_AVC)/*/*.h) $(wildcard $(VP_XAAC)/*/*.h) $(wildcard $(VP_XAAC)/decoder/*/*.h) $(wildcard src/user/vplay/*) $(wildcard third_party/audio/*) src/core/h264_enc.c src/core/h264_enc.h src/core/aac_enc.c src/core/aac_enc.h \
 		src/user/ulib.h src/user/user.ld $(PY_LIBM) | $(BUILD)
 	mkdir -p $(BUILD)/user/vplay
 	+@$(LOTE) $(BUILD)/user/vplay avc avc_ base $(CC) $(VP_CFLAGS) $(VP_AVC_INC) -w ::: $(VP_AVC_SRCS)
@@ -378,6 +379,9 @@ $(BUILD)/user/vplay.elf: $(VP_AVC_SRCS) $(VP_XAAC_SRCS) $(VP_HEVC_SRCS) $(VP_VPX
 	$(CC) $(VP_CFLAGS) -w -Ithird_party/audio -I$(PY_DIR)/libm_dbl/include -c src/user/vplay/vp_aud.c -o $(BUILD)/user/vplay/vp_aud.o   # SOMA_581_MEDIA_AUDIO: MP3, FLAC y Ogg Vorbis
 	$(CC) $(VP_CFLAGS) -w -Ithird_party/audio -I$(PY_DIR)/libm_dbl/include -c src/user/vplay/vp_ogg.c -o $(BUILD)/user/vplay/vp_ogg.o
 	$(CC) $(VP_CFLAGS) -Wall -Wextra -Werror -c src/user/vplay/vp_core.c -o $(BUILD)/user/vplay/vp_core.o
+	$(CC) $(VP_CFLAGS) -Wall -Wextra -Werror -Isrc/core -c src/user/vplay/vp_cod.c -o $(BUILD)/user/vplay/vp_cod.o   # SOMA_631_MONTAJE_RING3: exportar en ring 3
+	$(CC) $(VP_CFLAGS) -Wall -Wextra -Isrc/core -c src/core/h264_enc.c -o $(BUILD)/user/vplay/enc_h264.o
+	$(CC) $(VP_CFLAGS) -Wall -Wextra -Isrc/core -c src/core/aac_enc.c -o $(BUILD)/user/vplay/enc_aac.o
 	$(CC) $(VP_CFLAGS) -Wall -Wextra -Werror -fno-builtin -c src/user/vplay/vp_libc.c -o $(BUILD)/user/vplay/vp_libc.o
 	$(CC) $(VP_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none -Wl,--no-relax $(BUILD)/user/vplay/*.o -lgcc -o $@
 $(BUILD)/vplayprog.o: $(BUILD)/user/vplay.elf.z
@@ -497,7 +501,7 @@ $(BUILD)/iaprog.o: $(BUILD)/user/ia.elf.z
 OBJS_ARCH += $(BUILD)/iaprog.o $(BUILD)/ia_sys.o
 endif
 
-OBJS_CORE += $(BUILD)/elf.o $(BUILD)/audio.o $(BUILD)/wav.o $(BUILD)/audio_sys.o $(BUILD)/micrec.o $(BUILD)/uvc.o $(BUILD)/avi_wr.o $(BUILD)/camera.o $(BUILD)/jpeg_enc.o $(BUILD)/scrcap_dsp.o $(BUILD)/scrcap.o $(BUILD)/h264_enc.o $(BUILD)/mp4_wr.o $(BUILD)/tactil.o $(BUILD)/huella.o $(BUILD)/emoji.o
+OBJS_CORE += $(BUILD)/elf.o $(BUILD)/audio.o $(BUILD)/wav.o $(BUILD)/audio_sys.o $(BUILD)/micrec.o $(BUILD)/uvc.o $(BUILD)/avi_wr.o $(BUILD)/camera.o $(BUILD)/jpeg_enc.o $(BUILD)/scrcap_dsp.o $(BUILD)/scrcap.o $(BUILD)/h264_enc.o $(BUILD)/mp4_wr.o $(BUILD)/aac_enc.o $(BUILD)/tactil.o $(BUILD)/huella.o $(BUILD)/emoji.o
 # SOMA_PARCHE_023_MEDIA: reproductor multimedia de la GUI
 OBJS_CORE += $(BUILD)/avi.o $(BUILD)/media.o      # PARCHE 139: jpeg.o solo en aarch64 (en x86_64 vive en imgdec.elf)
 OBJS_CORE += $(BUILD)/yt_https.o   # SOMA_252_VIDEO_NATIVO: cliente HTTPS que lee el video segun llega
@@ -534,6 +538,7 @@ OBJS_CORE += $(BUILD)/arc_lzma.o $(BUILD)/arc_bz2.o $(BUILD)/arc_vdec.o $(BUILD)
 OBJS_CORE += $(BUILD)/pdf.o   # PARCHE 141: en x86_64 el analizador PDF vive en pdfsvc.elf
 OBJS_CORE += $(BUILD)/hoja_zip_lee.o $(BUILD)/hoja_xlsx_lee.o $(BUILD)/hoja_ods_lee.o   # SOMA_358_HOJA: en x86_64 los lectores viven en mimesvc.elf
 OBJS_CORE += $(BUILD)/doc_fmt_lee.o   # SOMA_368_DOCUMENTOS: en x86_64 el lector de DOCX/ODT vive en mimesvc.elf
+OBJS_CORE += $(BUILD)/pres_pptx_lee.o   # SOMA_635_PRES_PPTX: en x86_64 el lector de PowerPoint vive en mimesvc.elf
 OBJS_CORE += $(BUILD)/arc_motor.o $(BUILD)/arc_flujos.o $(BUILD)/arc_util.o $(BUILD)/arc_7z.o $(BUILD)/arc_rar.o   # SOMA_588_COMPRESOR_AISLADO: en x86_64 viven en arcsvc.elf
 endif
 $(BUILD)/web_font.o: src/apps/web_dejavu_mat.ttf src/apps/web_libsans.ttf src/apps/web_libsansb.ttf src/apps/web_libserif.ttf src/apps/web_libserifb.ttf src/fonts/vfont.h
@@ -1213,10 +1218,23 @@ test:
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_cortafuegos_611.c -o build/tests/test_cortafuegos_611 && ./build/tests/test_cortafuegos_611   # SOMA_611_CORTAFUEGOS
 	python3 tests/test_sbc_608.py "$(HOST_CC)"   # SOMA_608_BLUETOOTH_AUDIO: el codificador SBC contra ffmpeg (y libsbc si esta)
 	python3 tests/test_smb_613.py "$(HOST_CC)"   # SOMA_613_SMB: el cliente SMB2 contra un servidor de verdad (impacket; sin el, se omite)
-	python3 tests/test_h264_616.py "$(HOST_CC)"   # SOMA_616_GRABACION_HD: el codificador H.264 y el MP4 contra ffmpeg (sin ffmpeg, se omite)
+	python3 tests/test_h264_616.py "$(HOST_CC)"
+	python3 tests/test_aac_625.py "$(HOST_CC)"   # SOMA_625_AAC: el codificador AAC y la pista de audio del MP4 contra ffmpeg (sin ffmpeg, se omite)   # SOMA_616_GRABACION_HD: el codificador H.264 y el MP4 contra ffmpeg (sin ffmpeg, se omite)
+	@echo "[prueba] test_montaje_629"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_HOST_TEST tests/test_montaje_629.c src/apps/montaje_ia_core.c src/apps/montaje_core.c -o build/tests/test_montaje_629 -lm && ./build/tests/test_montaje_629   # SOMA_629_MONTAJE_IA: entender, mirar, pulso, elegir, montar
+	@echo "[prueba] test_pres_639"; $(HOST_CC) $(TEST_CFLAGS) -DWEB_HOST_TEST tests/test_pres_639.c src/apps/pres_core.c src/apps/pres_ia_core.c -o build/tests/test_pres_639 && ./build/tests/test_pres_639   # SOMA_639_PRES_PRO: tablas, graficos, patron, alinear
+	@echo "[prueba] test_pres_639_pptx"; $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DWEB_HOST_TEST -Isrc/apps -Isrc/core tests/test_pres_639_pptx.c src/apps/pres_core.c src/apps/pres_pptx.c src/apps/pres_pptx_lee.c src/apps/hoja_zip.c src/apps/hoja_zip_lee.c src/apps/web_f64.c src/apps/web_inflate.c src/core/png_enc.c -o build/tests/test_pres_639_pptx && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_pres_639_pptx   # SOMA_639_PRES_PRO: PowerPoint con tablas, graficos, patron y animaciones
+	@echo "[prueba] test_pres_636"; $(HOST_CC) $(TEST_CFLAGS) -DWEB_HOST_TEST tests/test_pres_636.c src/apps/pres_ia_core.c src/apps/pres_core.c -o build/tests/test_pres_636 && ./build/tests/test_pres_636   # SOMA_636_PRES_IA: presentaciones a partir de una frase
+	@echo "[prueba] test_pres_635"; $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DWEB_HOST_TEST -Isrc/apps -Isrc/core tests/test_pres_635.c src/apps/pres_core.c src/apps/pres_pptx.c src/apps/pres_pptx_lee.c src/apps/hoja_zip.c src/apps/hoja_zip_lee.c src/apps/web_f64.c src/apps/web_inflate.c src/core/png_enc.c -o build/tests/test_pres_635 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_pres_635   # SOMA_635_PRES_PPTX: escribir y leer PowerPoint
+	@echo "[prueba] test_pres_632"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_HOST_TEST tests/test_pres_632.c src/apps/pres_core.c -o build/tests/test_pres_632 && ./build/tests/test_pres_632   # SOMA_632_PRES_NUCLEO: Presentaciones, el nucleo
+	@echo "[prueba] test_montaje_630"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_HOST_TEST tests/test_montaje_630.c src/apps/montaje_core.c -o build/tests/test_montaje_630 -lm && ./build/tests/test_montaje_630   # SOMA_630_MONTAJE_ACABADO: titulos, voz en off, normalizar
+	@echo "[prueba] test_montaje_628"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_HOST_TEST tests/test_montaje_628.c src/apps/montaje_core.c -o build/tests/test_montaje_628 && ./build/tests/test_montaje_628   # SOMA_628_MONTAJE_PRO: formatos, encaje, marcadores, iman
+	@echo "[prueba] test_montaje_627"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_HOST_TEST tests/test_montaje_627.c src/apps/montaje_core.c -o build/tests/test_montaje_627 -lm && ./build/tests/test_montaje_627   # SOMA_627_MONTAJE_FILTROS: color y velocidad
+	@echo "[prueba] test_montaje_626"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_HOST_TEST tests/test_montaje_626.c src/apps/montaje_core.c -o build/tests/test_montaje_626 && ./build/tests/test_montaje_626   # SOMA_626_MONTAJE_SONIDO: la mezcla
+	@echo "[prueba] test_montaje_623"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_HOST_TEST tests/test_montaje_623.c src/apps/montaje_core.c -o build/tests/test_montaje_623 && ./build/tests/test_montaje_623   # SOMA_623_MONTAJE_PROYECTO: proyecto, archivo y composicion
 	@echo "[prueba] test_emoji_620"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_HOST_TEST tests/test_emoji_620.c src/core/emoji.c -o build/tests/test_emoji_620 && ./build/tests/test_emoji_620   # SOMA_620_EMOJI: datos, escala y UTF-8
 	@echo "[prueba] test_huella_619"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_HOST_TEST tests/test_huella_619.c src/core/huella.c -o build/tests/test_huella_619 && ./build/tests/test_huella_619   # SOMA_619_HUELLA: modelos y politica
 	@echo "[prueba] test_tactil_617"; $(HOST_CC) $(TEST_CFLAGS) tests/test_tactil_617.c src/core/tactil.c -o build/tests/test_tactil_617 && ./build/tests/test_tactil_617   # SOMA_617_TACTIL: descriptores, informes y gestos
+	@echo "[prueba] test_tactil_637"; $(HOST_CC) $(TEST_CFLAGS) tests/test_tactil_637.c src/core/tactil.c -o build/tests/test_tactil_637 && ./build/tests/test_tactil_637   # SOMA_637_TACTIL_REAL: Melfas (Contact ID constante) y modo raton
 	@echo "[prueba] test_bateria_615"; $(HOST_CC) $(TEST_CFLAGS) tests/test_bateria_615.c -o build/tests/test_bateria_615 && ./build/tests/test_bateria_615   # SOMA_615_BATERIA: cuando avisa la bateria
 	./build/tests/test_sbx_ref
 	./build/tests/test_disk_layout
@@ -1525,3 +1543,8 @@ pruebas-lang:
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_coder_py_239
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_coder_grande_599
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_codeedit_599
+
+# SOMA_639_PRES_PRO: las partes incluidas (.inc) tambien obligan a recompilar
+$(BUILD)/pres_core.o: src/apps/pres_datos.inc
+$(BUILD)/pres_pptx.o: src/apps/pres_pptx_pro.inc
+$(BUILD)/pres_pptx_lee.o: src/apps/pres_pptx_lee_pro.inc

@@ -17,6 +17,7 @@ static int her_borde_ocupada(const struct her_win_node *w)
     case APP_AGENT_CHAT:     return her_agent_busy;
     case APP_PARTITURA:      return partitura_gui_ocupada();
     case APP_COMPRESOR:      return arc_gui_ocupada();     /* SOMA_460_COMPRESOR */
+    case APP_MONTAJE:        return montaje_gui_ocupada(); /* SOMA_624_MONTAJE_APP */
     case APP_CALCULADORA:    return calc_app_ocupada();
     case APP_DOCUMENTO:      return doc_ia_estado() == DIA_PENSANDO;
     case APP_HOJA:           return hoja_ia_estado() == HIA_PENSANDO;

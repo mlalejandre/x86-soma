@@ -77,6 +77,9 @@ void vmm_init(void)
 }
 
 /* Localiza o crea la PT (Nivel 1), desglosando Huge Pages de 2 MiB si existieran */
+/* SOMA_640_GITHUB: marcos de tablas de paginas del nucleo (no se devuelven: se reutilizan). Las pilas de los hilos van en ranuras
+ * al azar (606), asi que crear hilos puede pedir alguna tabla nueva: las pruebas de fugas las descuentan, como el monton. */
+volatile uint64_t vmm_tablas_nucleo;
 static uint64_t *vmm_get_pt(uint64_t virt_addr, int allocate)
 {
     if (!kernel_pml4) vmm_init();
@@ -90,6 +93,7 @@ static uint64_t *vmm_get_pt(uint64_t virt_addr, int allocate)
         if (!allocate) return 0;
         uintptr_t frame = pmm_alloc_frame();
         if (!frame) return 0;
+        vmm_tablas_nucleo++;
         memset((void *)frame, 0, 4096);
         kernel_pml4[pml4_i] = (uint64_t)frame | VMM_FLAG_PRESENT | VMM_FLAG_WRITABLE;
     }
@@ -100,6 +104,7 @@ static uint64_t *vmm_get_pt(uint64_t virt_addr, int allocate)
         if (!allocate) return 0;
         uintptr_t frame = pmm_alloc_frame();
         if (!frame) return 0;
+        vmm_tablas_nucleo++;
         memset((void *)frame, 0, 4096);
         pdpt[pdpt_i] = (uint64_t)frame | VMM_FLAG_PRESENT | VMM_FLAG_WRITABLE;
     }
@@ -110,6 +115,7 @@ static uint64_t *vmm_get_pt(uint64_t virt_addr, int allocate)
         if (!allocate) return 0;
         uintptr_t frame = pmm_alloc_frame();
         if (!frame) return 0;
+        vmm_tablas_nucleo++;
         memset((void *)frame, 0, 4096);
         pd[pd_i] = (uint64_t)frame | VMM_FLAG_PRESENT | VMM_FLAG_WRITABLE;
     } else if (pd[pd_i] & 0x80) {
@@ -119,6 +125,7 @@ static uint64_t *vmm_get_pt(uint64_t virt_addr, int allocate)
 
         uintptr_t new_pt_frame = pmm_alloc_frame();
         if (!new_pt_frame) return 0;
+        vmm_tablas_nucleo++;
         uint64_t *new_pt = (uint64_t *)new_pt_frame;
 
         for (uint64_t k = 0; k < 512; ++k) {

@@ -65,6 +65,10 @@ def compilar():
     trabajos.append((os.path.join(V, "vp_hdec.c"), os.path.join(OUT, "vp_hdec.o"), estricto + HEVC_INC))
     trabajos.append((os.path.join(V, "vp_vp9.c"), os.path.join(OUT, "vp_vp9.o"), estricto + VPX_INC))
     trabajos.append((os.path.join(V, "vp_opus.c"), os.path.join(OUT, "vp_opus.o"), estricto + OPUS_INC))
+    CORE = os.path.join(RAIZ, "src", "core")                 # SOMA_640_GITHUB: el codificador del 631 (vp_core.c llama a vp_codifica)
+    trabajos.append((os.path.join(V, "vp_cod.c"), os.path.join(OUT, "vp_cod.o"), estricto + ["-I" + CORE]))
+    trabajos.append((os.path.join(CORE, "h264_enc.c"), os.path.join(OUT, "enc_h264.o"), estricto + ["-I" + CORE]))
+    trabajos.append((os.path.join(CORE, "aac_enc.c"), os.path.join(OUT, "enc_aac.o"), estricto + ["-I" + CORE]))
     for f in ("vp_aud.c", "vp_ogg.c"):                     # SOMA_581_MEDIA_AUDIO: MP3, FLAC y Ogg Vorbis
         trabajos.append((os.path.join(V, f), os.path.join(OUT, f[:-2] + ".o"), ["-O2", "-g", "-w", "-I" + os.path.join(T, "audio")]))
     hilos = os.path.join(OUT, "hilos.c")
@@ -152,6 +156,68 @@ def audio_253(exe, vs):
     return fallos
 
 
+def area(px, sw, sh, dw, dh):
+    """reduccion por promedio de area exacto de una imagen bgr0 (bytes) de sw x sh a dw x dh; devuelve bytes bgr0"""
+    def pesos(n_in, n_out):
+        e = n_in / n_out; t = []
+        for o in range(n_out):
+            a, b = o * e, (o + 1) * e; l = []
+            for i in range(int(a), min(n_in, int(b) + 1)):
+                wgt = min(b, i + 1) - max(a, i)
+                if wgt > 1e-9: l.append((i, wgt))
+            t.append((l, b - a))
+        return t
+    ph, pv = pesos(sw, dw), pesos(sh, dh)
+    tmp = []
+    for y in range(sh):
+        fila = px[y * sw * 4:(y + 1) * sw * 4]; o = []
+        for l, tot in ph:
+            o.append([sum(fila[i * 4 + c] * wgt for i, wgt in l) / tot for c in range(3)])
+        tmp.append(o)
+    out = bytearray(dw * dh * 4)
+    for y, (l, tot) in enumerate(pv):
+        for x in range(dw):
+            for c in range(3):
+                out[(y * dw + x) * 4 + c] = int(sum(tmp[i][x][c] * wgt for i, wgt in l) / tot + 0.5)
+    return bytes(out)
+
+
+def fotogramas_622(exe, vs):
+    """SOMA_622_MONTAJE_DECOD: el modo fotogramas del editor de video. El guion del arnes (saltos, orden, tamano); y el primer
+    fotograma tras saltar a 3 s se compara con el que saca ffmpeg en ese instante (a tamano real y reducido a 320 de ancho)."""
+    import array, math
+    ff = shutil.which("ffmpeg")
+    fallos = 0
+    for nombre in ("yt18", "alto", "mudo"):
+        for ancho in (0, 320):
+            vol = os.path.join(OUT, "%s_fr%d.raw" % (nombre, ancho))
+            r = run([exe, vs[nombre], "fotogramas", str(ancho), vol], timeout=600)
+            txt = r.stdout.decode("utf-8", "replace").strip().splitlines()
+            if r.returncode != 0:
+                fallos += 1
+                print("  FALLO %s/fotogramas %d:\n    %s" % (nombre, ancho, "\n    ".join(txt[-6:])))
+                continue
+            if not ff or not os.path.exists(vol):
+                continue
+            d = open(vol, "rb").read(); w, h = array.array("I", d[:8])
+            ref = os.path.join(OUT, "%s_fr%d_ref.raw" % (nombre, ancho))
+            if run([ff, "-nostdin", "-loglevel", "error", "-y", "-ss", "3", "-i", vs[nombre], "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "bgr0", ref]).returncode != 0:
+                continue
+            a = d[8:]; b = open(ref, "rb").read()
+            if ancho:      # el de ffmpeg a tamano real, reducido aqui con el promedio de area exacto (con decimales)
+                sw_ = {"yt18": 640, "alto": 854, "mudo": 320}[nombre]; sh_ = len(b) // 4 // sw_
+                b = area(b, sw_, sh_, w, h)
+            if len(a) != len(b):
+                fallos += 1; print("  FALLO %s/fotogramas %d: %d bytes, ffmpeg %d" % (nombre, ancho, len(a), len(b))); continue
+            se = sum((a[i] - b[i]) ** 2 for i in range(0, len(a), 7) if i % 4 != 3)
+            n = len(range(0, len(a), 7)) * 3 // 4
+            psnr = 10 * math.log10(255 * 255 / max(se / max(n, 1), 1e-9))
+            print("[vplay_622] %s a %s: %dx%d, PSNR frente a ffmpeg %.1f dB" % (nombre, "tamano real" if not ancho else "%d de ancho" % ancho, w, h, psnr))
+            if psnr < 30:
+                fallos += 1; print("  FALLO: el fotograma no se parece al de ffmpeg")
+    return fallos
+
+
 def main():
     exe = compilar()
     if not exe:
@@ -174,6 +240,7 @@ def main():
         elif guion == "normal":
             sumas[nombre] = txt[-1]
     fallos += audio_253(exe, vs)
+    fallos += fotogramas_622(exe, vs)
     # determinismo: dos pasadas iguales dan exactamente la misma imagen
     r2 = run([exe, vs["yt18"], "normal"], timeout=600).stdout.decode("utf-8", "replace").strip().splitlines()
     if not r2 or r2[-1] != sumas.get("yt18"):

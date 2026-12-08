@@ -311,7 +311,7 @@ class BigFS:
             cum += c
         raise BigFSError("offset fuera de los extents")
 
-    def write_file(self, path: str, data: bytes):
+    def write_file(self, path: str, data: bytes, mtime: int = 0):   # SOMA_629: mtime AAAAMMDDHHMMSS (como el nucleo); 0 = no se sabe
         """Crea (o sustituye) un archivo con `data`. Escribe los datos y confirma el inodo al final."""
         try:
             i = self.lookup(path)
@@ -351,7 +351,7 @@ class BigFS:
             else:
                 self.wr(lba, chunk)
             off += n
-        ino.size = len(data)
+        ino.size = len(data); ino.mtime = mtime
         self._commit(i)                                   # confirmacion atomica al final
 
     def read_file(self, path: str) -> bytes:
@@ -494,6 +494,7 @@ def main() -> int:
     s = sub.add_parser("ls"); s.add_argument("path", nargs="?", default="/")
     s = sub.add_parser("mkdir"); s.add_argument("path")
     s = sub.add_parser("put"); s.add_argument("local", type=Path); s.add_argument("path")
+    s.add_argument("--mtime", type=int, default=0, help="fecha AAAAMMDDHHMMSS (SOMA_629)")
     s = sub.add_parser("get"); s.add_argument("path"); s.add_argument("local", type=Path)
     s = sub.add_parser("rm"); s.add_argument("path")
     s = sub.add_parser("verify"); s.add_argument("manifest", type=Path)
@@ -525,7 +526,7 @@ def main() -> int:
         elif a.cmd == "mkdir":
             fs.mkdir(a.path)
         elif a.cmd == "put":
-            fs.write_file(a.path, a.local.read_bytes())
+            fs.write_file(a.path, a.local.read_bytes(), a.mtime)
             print(f"{a.local} -> {a.path} ({a.local.stat().st_size} bytes)")
         elif a.cmd == "get":
             a.local.write_bytes(fs.read_file(a.path))

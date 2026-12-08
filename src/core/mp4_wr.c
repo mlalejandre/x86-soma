@@ -59,6 +59,12 @@ int mp4w_audio(struct mp4w *m, const int16_t *s, uint32_t muestras)
     /* little-endian ('sowt'): el nucleo ya es little-endian; se copia tal cual */
     return pon(m, s, muestras * 2u);
 }
+int mp4w_audio_aac(struct mp4w *m, const uint8_t *d, uint32_t n)       /* SOMA_625_AAC */
+{
+    if (m->err || !m->c.arate || !m->c.aac || m->nach >= m->max_a || !n) return -1;
+    m->a_off[m->nach] = m->pos; m->a_n[m->nach] = n; m->nach++; m->a_tot += 1024u;
+    return pon(m, d, n);
+}
 
 /* ---- moov: se va componiendo en trozos de un bufer pequeno y se escribe en orden; los tamanos de las cajas se calculan antes */
 struct cajas { struct mp4w *m; uint8_t b[512]; uint32_t n; };
@@ -84,7 +90,7 @@ int mp4w_cierra(struct mp4w *m, uint32_t ult)
     while (m->pos < 512) { static const uint8_t z[64]; uint32_t k = 512 - (uint32_t)m->pos; if (pon(m, z, k > 64 ? 64 : k)) return -1; }
     uint64_t mdat_fin = m->pos;
     int au = m->c.arate && m->nach;
-    uint64_t da_ms = au ? m->a_tot * 1000u / m->c.arate : 0;
+    uint64_t da_ms = au ? (m->c.aac && m->a_tot > m->c.retraso ? m->a_tot - m->c.retraso : m->a_tot) * 1000u / m->c.arate : 0;
     uint64_t dmov = dv > da_ms ? dv : da_ms;
     /* tamanos (de dentro afuera) */
     uint32_t avcc = 8 + 6 + 2 + m->c.sps_n + 1 + 2 + m->c.pps_n;
@@ -95,8 +101,10 @@ int mp4w_cierra(struct mp4w *m, uint32_t ult)
     uint32_t dinf = 8 + 28, vmhd = 20, minf = 8 + vmhd + dinf + stbl;
     uint32_t hdlr = 32 + 5, mdhd = 32, mdia = 8 + mdhd + hdlr + minf, tkhd = 92, trak = 8 + tkhd + mdia;
     uint32_t a_stsd = 16 + 36, a_stts = 24, a_stsc = 16 + 12 * a_stsc_n(m), a_stsz = 20, a_co64 = 16 + 8 * m->nach;
+    uint32_t a_edts = 0;
+    if (m->c.aac) { a_stsd = 16 + 36 + 39; a_stsc = 16 + 12; a_stsz = 20 + 4 * m->nach; a_edts = 8 + 28; }   /* SOMA_625_AAC: mp4a + esds; edts */
     uint32_t a_stbl = 8 + a_stsd + a_stts + a_stsc + a_stsz + a_co64, smhd = 16, a_minf = 8 + smhd + dinf + a_stbl;
-    uint32_t a_mdia = 8 + mdhd + hdlr + a_minf, a_trak = 8 + tkhd + a_mdia;
+    uint32_t a_mdia = 8 + mdhd + hdlr + a_minf, a_trak = 8 + tkhd + a_edts + a_mdia;
     uint32_t mvhd = 108, moov = 8 + mvhd + trak + (au ? a_trak : 0);
     struct cajas K; K.m = m; K.n = 0; struct cajas *k = &K;
     caja(k, moov, "moov");
@@ -128,10 +136,14 @@ int mp4w_cierra(struct mp4w *m, uint32_t ult)
     cajaf(k, stsz, "stsz", 0); c32(k, 0); c32(k, m->n); for (uint32_t i = 0; i < m->n; i++) c32(k, m->tam[i]);
     cajaf(k, co64, "co64", 0); c32(k, m->n); for (uint32_t i = 0; i < m->n; i++) c64(k, m->off[i]);
     if (au) {
-        uint32_t ad = (uint32_t)(m->a_tot * 1000u / m->c.arate);
+        uint64_t util = m->c.aac && m->a_tot > m->c.retraso ? m->a_tot - m->c.retraso : m->a_tot;
+        uint32_t ad = (uint32_t)(util * 1000u / m->c.arate);
         caja(k, a_trak, "trak");
         cajaf(k, tkhd, "tkhd", 3); c32(k, 0); c32(k, 0); c32(k, 2); c32(k, 0); c32(k, ad); c32(k, 0); c32(k, 0);
         c16(k, 0); c16(k, 1); c16(k, 0x100); c16(k, 0); matriz(k); c32(k, 0); c32(k, 0);
+        if (m->c.aac) {                                       /* SOMA_625_AAC: se salta la trama de arranque */
+            caja(k, a_edts, "edts"); cajaf(k, 28, "elst", 0); c32(k, 1); c32(k, ad); c32(k, m->c.retraso); c32(k, 0x10000);
+        }
         caja(k, a_mdia, "mdia");
         cajaf(k, mdhd, "mdhd", 0); c32(k, 0); c32(k, 0); c32(k, m->c.arate); c32(k, (uint32_t)m->a_tot); c16(k, 0x55C4); c16(k, 0);
         cajaf(k, hdlr, "hdlr", 0); c32(k, 0); cs(k, "soun", 4); c32(k, 0); c32(k, 0); c32(k, 0); cs(k, "SOMA", 5);
@@ -140,12 +152,27 @@ int mp4w_cierra(struct mp4w *m, uint32_t ult)
         caja(k, dinf, "dinf"); cajaf(k, 28, "dref", 0); c32(k, 1); cajaf(k, 12, "url ", 1);
         caja(k, a_stbl, "stbl");
         cajaf(k, a_stsd, "stsd", 0); c32(k, 1);
+        if (m->c.aac) {                                       /* SOMA_625_AAC */
+            uint32_t br = m->c.aac_kbps * 1000u;
+            caja(k, 36 + 39, "mp4a"); for (int i = 0; i < 6; i++) c8(k, 0); c16(k, 1); c32(k, 0); c32(k, 0); c16(k, m->c.ach); c16(k, 16); c16(k, 0); c16(k, 0); c32(k, m->c.arate << 16);
+            cajaf(k, 39, "esds", 0);
+            c8(k, 3); c8(k, 25); c16(k, 0); c8(k, 0);                                    /* ES_Descriptor */
+            c8(k, 4); c8(k, 17); c8(k, 0x40); c8(k, 0x15); c8(k, 0); c16(k, 1536 * m->c.ach / 2 * 2); c32(k, br); c32(k, br);   /* DecoderConfig */
+            c8(k, 5); c8(k, 2); c8(k, m->c.asc[0]); c8(k, m->c.asc[1]);                    /* AudioSpecificConfig */
+            c8(k, 6); c8(k, 1); c8(k, 2);                                                /* SLConfig */
+            cajaf(k, a_stts, "stts", 0); c32(k, 1); c32(k, m->nach); c32(k, 1024);
+            cajaf(k, a_stsc, "stsc", 0); c32(k, 1); c32(k, 1); c32(k, 1); c32(k, 1);
+            cajaf(k, a_stsz, "stsz", 0); c32(k, 0); c32(k, m->nach); for (uint32_t i = 0; i < m->nach; i++) c32(k, m->a_n[i]);
+            cajaf(k, a_co64, "co64", 0); c32(k, m->nach); for (uint32_t i = 0; i < m->nach; i++) c64(k, m->a_off[i]);
+            goto fin_audio;
+        }
         caja(k, 36, "sowt"); for (int i = 0; i < 6; i++) c8(k, 0); c16(k, 1); c32(k, 0); c32(k, 0); c16(k, 1); c16(k, 16); c16(k, 0); c16(k, 0); c32(k, m->c.arate << 16);
         cajaf(k, a_stts, "stts", 0); c32(k, 1); c32(k, (uint32_t)m->a_tot); c32(k, 1);
         cajaf(k, a_stsc, "stsc", 0); c32(k, a_stsc_n(m));
         for (uint32_t i = 0; i < m->nach; i++) if (!i || m->a_n[i] != m->a_n[i - 1]) { c32(k, i + 1); c32(k, m->a_n[i]); c32(k, 1); }
         cajaf(k, a_stsz, "stsz", 0); c32(k, 2); c32(k, (uint32_t)m->a_tot);
         cajaf(k, a_co64, "co64", 0); c32(k, m->nach); for (uint32_t i = 0; i < m->nach; i++) c64(k, m->a_off[i]);
+    fin_audio:;
     }
     cv(k);
     if (m->err) return -1;

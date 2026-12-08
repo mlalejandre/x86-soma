@@ -9,7 +9,10 @@
  *           saltos   salta adelante, atras y casi al final; pausa y reanuda; cada salto continua desde donde debe
  *           corte    la descarga falla a la mitad: el reproductor acaba (no se cuelga)
  *           audio    SOMA_253: modo "solo audio": entrega PCM 16 kHz mono por el anillo de salida (opcional: archivo .pcm donde guardarlo)
- *           audio5   igual pero parando a los 5 s de audio */
+ *           audio5   igual pero parando a los 5 s de audio
+ *           fotogramas  SOMA_622_MONTAJE_DECOD: modo fotogramas (el editor): 20 desde el principio, salto a 3 s, atras a 0,5 s y
+ *                    casi al final hasta ENDED; en orden, sin huecos, del tamano pedido. Aqui el tercer argumento es el ancho
+ *                    maximo (0 = el del video) y el cuarto, un archivo donde dejar el primer fotograma tras el salto a 3 s (XRGB) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -33,6 +36,38 @@ static uint32_t seen_seq; static int shown; static uint64_t last_pos; static int
 static uint64_t frame_sum; static int step;
 static uint8_t *pcm_out; static uint64_t pcm_n;                   /* modo audio: lo que el "nucleo" ha recogido */
 
+/* ---- SOMA_622_MONTAJE_DECOD: el "nucleo" del modo fotogramas */
+static uint32_t fr_ancho; static const char *fr_volcado; static uint32_t fr_want = 1;   /* el primer salto (al 0) lo pide main */
+static int fr_paso, fr_n, fr_total; static uint32_t fr_ult, fr_desde, fr_paso_ms = 41;   /* hasta 25 fps: un hueco de un fotograma a 30 fps (66 ms) se nota igual */
+static void fr_pide(uint32_t ms) { C->cmd = VP_CMD_SEEK; C->cmd_arg = ms; C->cmd_seq++; fr_want = C->cmd_seq; fr_n = 0; fr_desde = ms; fr_paso++; }
+static void fr_tick(void)
+{
+    if (C->state == VP_ST_ERROR) { C->quit = 1; return; }
+    if (C->cmd_ack != fr_want) return;
+    if (C->frame_seq != C->frame_ack) {
+        uint32_t pts = C->frame_pts_ms, w = C->w, h = C->h;
+        if (C->frame_gen != fr_want) { C->frame_ack = C->frame_seq; return; }
+        const uint32_t *px = (const uint32_t *)(sh + VP_FR_OFF + (size_t)(C->frame_buf & 1u) * VP_FR_BYTES);
+        if (fr_ancho) CHECK(w == (fr_ancho & ~1u), "ancho %u, pedido %u", w, fr_ancho);
+        CHECK(w >= 16 && h >= 16 && w <= VP_MAX_W && h <= VP_MAX_H, "fotograma de %ux%u", w, h);
+        if (fr_n == 0) {
+            CHECK(pts >= fr_desde && pts <= fr_desde + fr_paso_ms + 1, "tras pedir %u ms el primero es el de %u ms", fr_desde, pts);
+            if (fr_paso == 2 && fr_volcado) { FILE *o = fopen(fr_volcado, "wb"); if (o) { fwrite(&w, 4, 1, o); fwrite(&h, 4, 1, o); fwrite(px, 4, (size_t)w * h, o); fclose(o); } }
+        } else CHECK(pts > fr_ult && pts <= fr_ult + fr_paso_ms + 1, "de %u ms se pasa a %u ms (hueco o desorden)", fr_ult, pts);
+        uint64_t sm = 0; for (uint32_t i = 0; i < w * h; i += 97) sm += px[i] & 0xFFFFFF;
+        frame_sum += sm;
+        fr_ult = pts; fr_n++; fr_total++; shown++;
+        C->frame_ack = C->frame_seq;
+        if (fr_paso == 1 && fr_n == 20) fr_pide(3000);
+        else if (fr_paso == 2 && fr_n == 15) fr_pide(500);
+        else if (fr_paso == 3 && fr_n == 10) fr_pide(C->dur_ms > 700 ? C->dur_ms - 600 : 0);
+        return;
+    }
+    if (C->state == VP_ST_ENDED && fr_paso == 4) {
+        CHECK(fr_n >= 10 && fr_n <= 25, "del final salen %d fotogramas", fr_n);
+        C->quit = 1;
+    }
+}
 static void kernel_tick(uint32_t ms)
 {
     now += ms;
@@ -58,6 +93,7 @@ static void kernel_tick(uint32_t ms)
         C->out_r = r;
     }
     if (C->buffering) buffering_seen++;
+    if (C->mode == VP_MODE_FRAMES) { fr_tick(); return; }          /* SOMA_622 */
     if (C->frame_seq != seen_seq) {                                /* fotograma nuevo: a que hora del audio ha salido */
         seen_seq = C->frame_seq; shown++;
         const uint32_t *px = (const uint32_t *)(sh + VP_FR_OFF + (size_t)C->frame_buf * VP_FR_BYTES);
@@ -86,7 +122,7 @@ static void kernel_tick(uint32_t ms)
 
 static uint64_t e_now(void) { return now; }
 static void e_sleep(uint32_t ms) { if (C->state == VP_ST_ENDED && step != 0 && step != 5 && strcmp(guion, "saltos") == 0) { } kernel_tick(ms ? ms : 1); if (now > 4000000u) { printf("  FALLO: la prueba no termina (estado %u, pos %u)\n", C->state, C->pos_ms); exit(1); }
-    if ((C->state == VP_ST_ENDED || C->state == VP_ST_ERROR) && (strcmp(guion, "saltos") || step >= 5 || C->state == VP_ST_ERROR)) C->quit = 1; }
+    if (C->mode != VP_MODE_FRAMES && (C->state == VP_ST_ENDED || C->state == VP_ST_ERROR) && (strcmp(guion, "saltos") || step >= 5 || C->state == VP_ST_ERROR)) C->quit = 1; }   /* SOMA_622: el modo fotogramas sale por su guion */
 static int e_aopen(uint32_t rate) { if (rate != 44100 && rate != 48000 && rate != 32000 && rate != 24000 && rate != 22050) return -22; a_open = 1; a_rate = rate; a_fifo = 0; a_played_bytes = 0; a_opens++; return 0; }
 static int64_t e_awrite(const void *p, uint32_t n) { (void)p; if (!a_open) return -9; n &= ~3u; uint64_t room = FIFO_CAP - a_fifo; if (n > room) n = (uint32_t)room; a_fifo += n; a_total_written += n; return n; }
 static int e_astatus(uint64_t *fr, uint64_t *us) { if (!a_open) return -9; *fr = FIFO_CAP - a_fifo; *us = a_played_bytes * 1000000u / ((uint64_t)a_rate * 4u); return 0; }
@@ -100,11 +136,16 @@ int main(int argc, char **argv)
     file = (uint8_t *)malloc(fsize); if (fread(file, 1, fsize, f) != fsize) return 2;
     fclose(f);
     guion = argv[2]; int audio_mode = !strncmp(guion, "audio", 5);
-    if (argc > 3) rate_bps = (uint64_t)atoi(argv[3]) * 1024u;
+    if (argc > 3 && strcmp(guion, "fotogramas")) rate_bps = (uint64_t)atoi(argv[3]) * 1024u;
     if (!strcmp(guion, "corte")) cut_at = fsize / 2;
     sh = (uint8_t *)calloc(1, VP_SH_BYTES); C = (struct vp_ctrl *)sh;
     pcm_out = (uint8_t *)malloc(64u << 20);
     if (audio_mode) { C->mode = VP_MODE_AUDIO; C->out_max_ms = !strcmp(guion, "audio5") ? 5000 : 0; }
+    int fr_mode = !strcmp(guion, "fotogramas");                    /* SOMA_622 */
+    if (fr_mode) {
+        C->mode = VP_MODE_FRAMES; fr_ancho = argc > 3 ? (uint32_t)atoi(argv[3]) : 0; C->max_w = fr_ancho; rate_bps = 0;
+        fr_volcado = argc > 4 ? argv[4] : 0; C->cmd = VP_CMD_SEEK; C->cmd_arg = 0; C->cmd_seq = 1; fr_paso = 1;
+    }
     C->magic = VP_MAGIC; C->version = VP_VERSION; C->file_size = fsize;
     struct vp_env env = { e_now, e_sleep, e_aopen, e_awrite, e_astatus, e_aclose };
     int r = vp_run(&env, sh);
@@ -123,6 +164,13 @@ int main(int argc, char **argv)
         if (!strcmp(guion, "audio5")) CHECK(pcm_n >= 5u * 32000u && pcm_n <= 5u * 32000u + 2u * 32000u / 10u * 3u, "con limite de 5 s salen %llu bytes", (unsigned long long)pcm_n);
         else CHECK(pcm_n / 32 + 150 >= C->dur_ms && pcm_n / 32 <= (uint64_t)C->dur_ms + 150, "audio %llu ms para %u ms", (unsigned long long)(pcm_n / 32), C->dur_ms);
         printf("[vplay_host_252 %s] %s\n", guion, fallos ? "FALLOS" : "OK");
+        return fallos ? 1 : 0;
+    }
+    if (fr_mode) {                                                 /* SOMA_622 */
+        CHECK(fr_paso == 4, "el guion de fotogramas se quedo en el paso %d (%d fotogramas)", fr_paso, fr_total);
+        CHECK(C->errors == 0, "errores de decodificacion: %u", C->errors);
+        CHECK(!a_open && a_total_written == 0, "el modo fotogramas no debe abrir el audio del sistema");
+        printf("[vplay_host_252 fotogramas %u] %d fotogramas, %s (suma de imagen %llu)\n", fr_ancho, fr_total, fallos ? "FALLOS" : "OK", (unsigned long long)frame_sum);
         return fallos ? 1 : 0;
     }
     if (!strcmp(guion, "normal") || !strcmp(guion, "lento")) {

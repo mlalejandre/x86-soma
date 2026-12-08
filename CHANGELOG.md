@@ -6,6 +6,122 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_640_GITHUB -->
+### Puesta al dia para GitHub (640)
+- README con el aviso de la publicacion 622-639, CLAUDE.md al dia, temas `montaje` y `presentaciones` en los exportadores.
+- Las comprobaciones de GitHub Actions vuelven a pasar: dos pruebas que no compilaban (h264 616, vplay 252), una comparacion que
+  clang no aceptaba, aarch64 (funcion duplicada y la imagen que llegaba al monton: el mapa de QEMU virt sube 32 MiB), la imagen
+  x86_64 al 89 % (cinco buferes grandes al monton), el aviso de clave equivocada del LLM, las tablas de paginas en las pruebas de
+  fugas y la pantalla de un programa de ring 3 que el escritorio tapaba. Detalle: `docs/PARCHE_640_GITHUB.md`.
+
+<!-- SOMA_639_PRES_PRO -->
+### Presentaciones (6): tablas, graficos, patron y alinear (639)
+- Tablas (con estilo y una rejilla para escribir los datos) y graficos de columnas, barras, lineas, tarta y anillo; logo, pie de
+  pagina y numero en todas las diapositivas; alinear en la diapositiva. En PowerPoint salen como tablas, graficos y campos de
+  verdad, con las animaciones de entrada, y se vuelven a leer. La IA convierte tablas Markdown y bloques ```grafico.
+  Detalle: `docs/PARCHE_639_PRES_PRO.md`.
+
+<!-- SOMA_638_TACTIL_ELAN -->
+### Pantalla tactil ELAN del T480s (638)
+- Los informes de la ELAN 04f3:2398 (10 dedos, 116 bytes) llegaban partidos en paquetes de 64 y no se podian leer: ahora cada
+  transferencia pide el informe entero. Detalle: `docs/PARCHE_638_TACTIL_ELAN.md`.
+
+<!-- SOMA_637_TACTIL_REAL -->
+### Pantalla tactil de verdad (637)
+- Los toques valen tambien si la pantalla sigue en su modo raton (no acepto el modo multitactil), se lee el Contact ID que la
+  Melfas/LG de los ThinkPad declara constante, y `tactil` dice si hay pantalla, si acepto el modo y cuantos informes manda;
+  `tactil descriptor` saca su descriptor. Detalle: `docs/PARCHE_637_TACTIL_REAL.md`.
+
+<!-- SOMA_636_PRES_IA -->
+### Presentaciones (5): crear una presentacion con una frase (636)
+- «Crear con IA» en la ventana, `presenta ia <frase>` o el agente: el tema, cuantas, el estilo, para quien, 4:3, animaciones,
+  PDF o PowerPoint. El contenido sale de un archivo, del documento abierto, del modelo de IA, de la Wikipedia local o, si no
+  hay nada, de un esqueleto (y lo dice). Queda abierta, guardada sin pisar otra, y Ctrl+Z la deshace. Detalle:
+  `docs/PARCHE_636_PRES_IA.md`.
+
+<!-- SOMA_635_PRES_PPTX -->
+### Presentaciones (4): PowerPoint (635)
+- Abrir .pptx (leido SOLO en el servicio aislado mimesvc, ring 3: marcadores con el sitio del diseno o del patron, vinetas y
+  niveles, formas, imagenes, grupos, fondos, transiciones y notas) y exportar .pptx que abren PowerPoint, python-pptx y
+  LibreOffice (tema, adornos, textos, formas, imagenes recortadas, transiciones, notas). Detalle: `docs/PARCHE_635_PRES_PPTX.md`.
+
+<!-- SOMA_634_PRES_PRESENTAR -->
+### Presentaciones (3): presentar (634)
+- Pantalla completa con las transiciones (fundido, empuja, barrido, zoom) y las animaciones paso a paso; salta las ocultas; ir a
+  una diapositiva por su numero; pantalla en negro o blanco; vista del orador con la siguiente, las notas y el reloj. Boton
+  Presentar, Ctrl+Intro u orden `presenta presentar`. Detalle: `docs/PARCHE_634_PRES_PRESENTAR.md`.
+
+<!-- SOMA_633_PRES_VENTANA -->
+### Presentaciones (2): la ventana (633)
+- El editor: miniaturas que se ordenan arrastrando, la diapositiva con asas y guias que pegan, texto que se edita en su sitio
+  (viñetas, niveles con Tab), inspector del elemento y de la diapositiva, disenos y temas con vista previa, imagenes, formas,
+  notas, deshacer, copiar y pegar elementos, guardar, abrir y PDF. Icono en el panel. Detalle: `docs/PARCHE_633_PRES_VENTANA.md`.
+
+<!-- SOMA_632_PRES_NUCLEO -->
+### Presentaciones (1): el nucleo (632)
+- Presentaciones, el equivalente de PowerPoint: diapositivas con texto (vinetas, niveles, autoajuste), imagenes (decodificadas
+  en ring 3) y 7 formas; 8 temas, 8 disenos con huecos, transiciones, animaciones y notas; archivo .pres; exportar a PNG y PDF;
+  orden `presenta`. Detalle: `docs/PARCHE_632_PRES_NUCLEO.md`.
+
+<!-- SOMA_631_MONTAJE_RING3 -->
+### Montaje (10): exportar en ring 3 (631)
+- La codificacion H.264 + AAC al exportar pasa a un proceso aislado de ring 3 (vplay en modo codificar), en paralelo con la
+  composicion del siguiente fotograma; el nucleo valida todo lo que devuelve. La ventana repinta el progreso solo cuando avanza.
+  Musica y voces en off, en dos filas de la pista. Detalle: `docs/PARCHE_631_MONTAJE_RING3.md`.
+
+<!-- SOMA_630_MONTAJE_ACABADO -->
+### Montaje (9): el acabado (630)
+- Tira de miniaturas en la linea de tiempo (cada cuadro, su instante), cuatro estilos de titulo (abajo, centro, rotulo en banda,
+  creditos que suben) con varias lineas, voz en off grabada con el microfono sobre la vista previa (baja la musica sola),
+  WAV en el reproductor aislado y sonido normalizado a -16 dBFS al exportar. Detalle: `docs/PARCHE_630_MONTAJE_ACABADO.md`.
+
+<!-- SOMA_629_MONTAJE_IA -->
+### Montaje (8): el montaje automatico con IA (629)
+- "SOMA, haz un montaje con los videos de ayer": entiende la peticion (fechas, duracion, estilo, formato, musica, titulo), busca
+  el material por fecha, puntua cada fotograma, oye el pulso de la musica, elige lo mejor cortado al ritmo, monta y contesta.
+  Boton Automatico en la ventana y orden `montaje auto`. Detalle: `docs/PARCHE_629_MONTAJE_IA.md`.
+
+<!-- SOMA_628_MONTAJE_PRO -->
+### Montaje (7): herramientas profesionales (628)
+- Deshacer/rehacer (48 pasos), formatos 16:9, 9:16 y 1:1 con encaje por clip, preajustes de exportacion y calidad alta, J/K/L,
+  bordes con flechas, marcadores, iman, autoguardado y atajos (?). Detalle: `docs/PARCHE_628_MONTAJE_PRO.md`.
+
+<!-- SOMA_627_MONTAJE_FILTROS -->
+### Montaje (6): filtros, color y velocidad (627)
+- Por clip: 8 filtros (B/N, Sepia, Vivo, Calido, Frio, Cine, Antiguo, Drama), brillo, contraste, saturacion, temperatura y vineta,
+  y velocidad de 0,25x a 4x (el sonido la sigue). Dialogo Ajustes (A) con vista previa en vivo; etiquetas en la linea de tiempo.
+  Detalle: `docs/PARCHE_627_MONTAJE_FILTROS.md`.
+
+<!-- SOMA_626_MONTAJE_SONIDO -->
+### Montaje (5): el sonido (626)
+- Sonido de los clips con volumen, silencio y fundidos; musica de fondo (hasta 8, con bucle) que baja sola bajo las voces; forma
+  de onda en la linea de tiempo; vista previa con sonido; exportar con sonido AAC. Pestana Musica, pista de musica arrastrable,
+  dialogo Sonido (V), silenciar (M). Detalle: `docs/PARCHE_626_MONTAJE_SONIDO.md`.
+
+<!-- SOMA_625_AAC -->
+### Montaje (4): codificador AAC propio (625)
+- Codificador AAC-LC en enteros (MDCT por FFT, factores de escala por banda, Huffman 1-11, reserva de bits) y pista AAC en el
+  MP4 con lista de edicion. La grabacion de pantalla con sonido sale ahora en .mp4 (AAC) en vez de .mov (PCM).
+  Detalle: `docs/PARCHE_625_AAC.md`.
+
+<!-- SOMA_624_MONTAJE_APP -->
+### Montaje (3): la ventana del editor de video (624)
+- Aplicacion Montaje al estilo de iMovie: biblioteca con miniaturas, visor con vista previa real, linea de tiempo con arrastrar
+  para mover y recortar, cortar con S, transiciones, titulos y exportar con progreso. Icono en el panel y orden `montaje`.
+  Detalle: `docs/PARCHE_624_MONTAJE_APP.md`.
+
+<!-- SOMA_623_MONTAJE_PROYECTO -->
+### Montaje (2): proyecto, transiciones, titulos y exportar a MP4 (623)
+- Proyecto de hasta 64 clips (videos recortados o fotos con Ken Burns), transiciones corte/fundido/negro/desliza, titulos,
+  archivo .montaje, y exportacion en segundo plano a MP4 H.264 (480p a 1080p) con el codificador propio. Ordenes `montaje ...`.
+  Detalle: `docs/PARCHE_623_MONTAJE_PROYECTO.md`.
+
+<!-- SOMA_622_MONTAJE_DECOD -->
+### Montaje (1): fotogramas para editar (622)
+- El reproductor aislado tiene un modo "fotogramas": decodifica desde el punto pedido y entrega los fotogramas de uno en uno, sin
+  reloj, reducidos (promedio de area exacto) si se pide. Dos instancias a la vez (vpf_*). Orden `montaje fotogramas`. Base del
+  editor de video. Detalle: `docs/PARCHE_622_MONTAJE_DECOD.md`.
+
 <!-- SOMA_621_GITHUB -->
 ### Puesta al dia para GitHub (621)
 - README con el aviso de la publicacion 539-620, CLAUDE.md al dia, tres temas nuevos en los exportadores (captura, equipo y

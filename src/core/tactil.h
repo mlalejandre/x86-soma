@@ -31,6 +31,10 @@ struct tactil_mapa {
     uint16_t bytes;                                /* largo del informe sin el Report ID */
     /* «Input Mode» (feature): hay que ponerlo a 2 para que mande los dedos */
     uint8_t modo_ok, modo_id; uint16_t modo_off; uint8_t modo_sz; uint16_t modo_bytes;
+    /* SOMA_637_TACTIL_REAL: el raton de emulacion de la misma pantalla (si sigue en modo raton porque no acepto el Input Mode,
+     * o porque su firmware manda asi algunos toques): sus informes tambien valen, como puntero absoluto */
+    uint8_t alt_ok, alt_id; struct tac_campo alt_x, alt_y, alt_bt; int32_t alt_xmin, alt_xmax, alt_ymin, alt_ymax; uint16_t alt_bytes;
+    uint8_t cid_cte;                               /* el Contact ID venia declarado constante (Melfas/LG): se lee igual */
 };
 int tactil_mapa(const uint8_t *d, uint32_t n, struct tactil_mapa *m);   /* 1 si es una pantalla tactil o un puntero absoluto */
 /* el informe feature (con su Report ID delante) que pone el modo multitactil; devuelve sus bytes (0 = no hace falta) */
