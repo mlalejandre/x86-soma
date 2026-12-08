@@ -372,7 +372,7 @@ int bus_abre(const struct bus_res *r)
 }
 
 /* ---------------------------------------------------------------- orden */
-static void put(char *o, uint32_t cap, uint32_t *p, const char *s) { while (s && *s && *p + 1 < cap) o[(*p)++] = *s++; if (cap) o[*p < cap ? *p : cap - 1] = 0; }
+static void put(char *o, uint32_t cap, uint32_t *p, const char *s) { if (!cap) return; uint32_t q = *p; if (q >= cap) { o[cap - 1] = 0; return; } while (s && *s && q + 1 < cap) o[q++] = *s++; o[q] = 0; *p = q; }   /* SOMA_642_GCC15 */
 static void putn(char *o, uint32_t cap, uint32_t *p, uint32_t v) { char t[12]; int i = 11; t[i] = 0; if (!v) t[--i] = '0'; while (v) { t[--i] = (char)('0' + v % 10); v /= 10; } put(o, cap, p, t + i); }
 int bus_cmd(const char *a, char *o, uint32_t cap)
 {

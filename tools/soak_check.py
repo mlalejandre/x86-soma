@@ -122,8 +122,12 @@ def analiza(texto: str, rondas: int, fuga_kib: float, fuga_bloques: float, dur: 
     # SOMA_542_PRUEBA_DUENOS: el minimo de dos rondas seguidas al principio y al final de la segunda mitad. Una cache que se reserva y
     # se suelta (el navegador: 4,4 MiB que van y vienen entre rondas) hacia saltar la prueba si caia justo en la ultima ronda; una fuga
     # de verdad crece en todas las rondas y sigue viendose en el minimo.
-    par = lambda i, j: (min(medidas[i][0], medidas[j][0]), min(medidas[i][1], medidas[j][1]))
-    base, fin, n = par(mitad, mitad + 1), par(rondas - 2, rondas - 1), rondas - 2 - mitad
+    # SOMA_641_NUCLEO_96: esa cache puede quedarse varias rondas seguidas (se ha visto hasta cuatro): con dos, a veces caia entera en
+    # el final y la prueba fallaba sin fuga. Ahora el minimo de la primera mitad de la segunda mitad frente al de su ultima mitad
+    # (5 rondas con las 20 de la CI); una fuga de verdad sigue creciendo en todas y se ve igual.
+    w = max(2, (rondas - mitad) // 2)
+    suelo = lambda a, b: (min(m[0] for m in medidas[a:b]), min(m[1] for m in medidas[a:b]))
+    base, fin, n = suelo(mitad, mitad + w), suelo(rondas - w, rondas), rondas - w - mitad
     kib = (fin[0] - base[0]) / 1024.0 / n
     blq = (fin[1] - base[1]) / n
     lineas = [f"SOAK x86_64: {rondas} rondas en {dur:.0f} s | usado {base[0] // 1024} -> {fin[0] // 1024} KiB ({kib:+.1f} KiB/ronda) | "

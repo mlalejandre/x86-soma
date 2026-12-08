@@ -48,6 +48,12 @@ va_y_viene = serie([22000 * K] * 4 + [22195 * K, 22195 * K, 26601 * K, 22195 * K
 rc, inf = sc.analiza(va_y_viene, 12, 96, 24); check(rc == 0, "una cache que va y viene no es fuga")
 fuga_osc = serie([30000 * K + (r * 300 + (4400 if r % 2 else 0)) * K for r in range(12)], [1500] * 12)
 rc, inf = sc.analiza(fuga_osc, 12, 96, 24); check(rc == 1 and "fuga" in inf, "una fuga se ve aunque haya una cache que va y viene")
+# SOMA_641_NUCLEO_96: la cache que se queda varias rondas seguidas (vista en la CI: baja dos rondas al principio de la segunda
+# mitad y sube cuatro al final) tampoco es fuga con las 20 rondas de la CI; una fuga de 120 KiB por ronda si
+larga = serie([20000 * K] * 10 + [22000 * K, 22000 * K, 26400 * K, 26400 * K, 22000 * K, 22000 * K, 26400 * K, 26400 * K, 26400 * K, 26400 * K], [1600] * 20)
+rc, inf = sc.analiza(larga, 20, 96, 24); check(rc == 0, "una cache que se queda cuatro rondas al final no es fuga")
+fuga20 = serie([20000 * K + r * 120 * K for r in range(20)], [1600] * 20)
+rc, inf = sc.analiza(fuga20, 20, 96, 24); check(rc == 1 and "fuga" in inf, "120 KiB por ronda en 20 rondas: fuga")
 def con_marca(ronda):
     t = plano.replace("SOAK_RONDA %d\n[CMD-FIN]" % ronda, "SOAK_RONDA %d\n[CMD-FIN]\n  Imagenes: 2/2 ciclos | abierta +12 KiB | al final +81920 B  <- NO VUELVE" % ronda)
     return t.replace("[CMD] echo SOAK_RONDA %d\n" % (ronda + 1), "  Imagenes: 2/2 ciclos | abierta +12 KiB | al final +81920 B  <- NO VUELVE\n[CMD] echo SOAK_RONDA %d\n" % (ronda + 1))

@@ -62,7 +62,7 @@ static void zk(void) { ini_lk(); kmutex_lock(&g_zk); }
 static void zuk(void) { kmutex_unlock(&g_zk); }
 static uint32_t sl(const char *s) { uint32_t n = 0; while (s && s[n]) n++; return n; }
 static void scpy(char *d, const char *s, uint32_t cap) { uint32_t i = 0; if (!cap) return; while (s && s[i] && i + 1 < cap) { d[i] = s[i]; i++; } d[i] = 0; }
-static void put(char *o, uint32_t cap, uint32_t *p, const char *s) { while (s && *s && *p + 1 < cap) o[(*p)++] = *s++; if (cap) o[*p < cap ? *p : cap - 1] = 0; }
+static void put(char *o, uint32_t cap, uint32_t *p, const char *s) { if (!cap) return; uint32_t q = *p; if (q >= cap) { o[cap - 1] = 0; return; } while (s && *s && q + 1 < cap) o[q++] = *s++; o[q] = 0; *p = q; }   /* SOMA_642_GCC15 */
 static void putd(char *o, uint32_t cap, uint32_t *p, uint64_t v) { char b[24]; int k = 0; do { b[k++] = (char)('0' + v % 10); v /= 10; } while (v && k < 23); while (k) { char c[2] = { b[--k], 0 }; put(o, cap, p, c); } }
 static int empieza(const char *s, const char *p) { while (*p) if (*s++ != *p++) return 0; return 1; }
 static void ver(void) { g_e.ver++; }

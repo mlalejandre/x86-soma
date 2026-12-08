@@ -2,7 +2,7 @@
 """SOMA_310_PRESUPUESTO: cuanto ocupa el nucleo frente a su limite (x86_64).
 
 La imagen del nucleo (codigo, datos y .bss) tiene que acabar por debajo de la direccion que fija linker_x86_64.ld
-(ASSERT(__kernel_image_end <= ...), hoy 46 MiB: lo que hay despues es de la virtqueue y del PMM). Si se pasa, el enlazador
+(ASSERT(__kernel_image_end <= ...), hoy 94 MiB desde el 641: lo que hay despues es de la virtqueue y del PMM). Si se pasa, el enlazador
 falla de golpe. Este script lo dice ANTES: cuanto ocupa cada parte, los simbolos mas grandes y que porcentaje del limite se usa.
 
     python3 tools/size_check.py [build/x86_64/soma.elf] [--avisar-en 85] [--fallar-en 90] [--top 12]

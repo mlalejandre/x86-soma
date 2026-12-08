@@ -1386,7 +1386,7 @@ consolas-check: all
 # SOMA_393_PRUEBA_LARGA: uso prolongado en QEMU (ventanas, Python, JS, C, hoja, archivos) buscando fugas y corrupcion del monticulo.
 # Requiere la imagen x86_64 compilada. SOAK_RONDAS=20 para una pasada mas larga (cada ronda tarda unos segundos).
 soak-check:
-	python3 tools/soak_check.py --rondas $(or $(SOAK_RONDAS),12)
+	python3 tools/soak_check.py --rondas $(or $(SOAK_RONDAS),20)   # SOMA_641: 20 (eran 12)
 
 # Provoca un panic y un cuelgue en QEMU y comprueba backtrace + vigilante (x86_64)
 fault-check:

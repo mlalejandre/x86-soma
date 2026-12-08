@@ -15,8 +15,9 @@
 #include "pmm_scan.h"
 
 #define PMMC_FRAME        4096ULL
-#define PMMC_LOWER        (48ULL << 20)          /* zona reservada al principio (nucleo, virtqueues, BIOS). SOMA_282_ZONA_BAJA: 48 MiB (eran 32; antes 16, SOMA_202):
-                                                  * la imagen del nucleo lleva dentro el programa del navegador aislado y ya no cabia */
+#define PMMC_LOWER        (96ULL << 20)          /* zona reservada al principio (nucleo, virtqueues, BIOS). SOMA_641_NUCLEO_96: 96 MiB (eran 48 desde SOMA_282; 32; 16, SOMA_202):
+                                                  * la imagen del nucleo lleva dentro el programa del navegador aislado y ya no cabia; en el 640
+                                                  * llego al 89 % de sus 46 MiB (Montaje y Presentaciones): ahora 94 MiB para la imagen */
 #define PMMC_LOW_LIMIT    (512ULL << 20)         /* fin de la reserva baja (accesible por identidad) */
 #define PMMC_MAX_PHYS     (64ULL << 30)          /* tope de seguridad del mapa */
 #define PMMC_MAX_REGIONS  64

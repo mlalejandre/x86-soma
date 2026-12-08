@@ -19,7 +19,7 @@
 #endif
 
 static uint32_t sl(const char *s) { uint32_t n = 0; while (s && s[n]) ++n; return n; }
-static void put(char *o, uint32_t cap, uint32_t *p, const char *s) { while (s && *s && *p + 1 < cap) o[(*p)++] = *s++; if (cap) o[*p < cap ? *p : cap - 1] = 0; }
+static void put(char *o, uint32_t cap, uint32_t *p, const char *s) { if (!cap) return; uint32_t q = *p; if (q >= cap) { o[cap - 1] = 0; return; } while (s && *s && q + 1 < cap) o[q++] = *s++; o[q] = 0; *p = q; }   /* SOMA_642_GCC15 */
 static void cpy(char *d, uint32_t cap, const char *s) { uint32_t p = 0; if (cap) d[0] = 0; put(d, cap, &p, s); }
 static char baja(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c; }
 /* palabra o frase entera, sin mayusculas (las tildes del texto se comparan tal cual: las listas llevan las dos formas) */

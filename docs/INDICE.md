@@ -3,10 +3,12 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-454 documentos.
+456 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 642 | [GitHub con gcc 15 (prioridad 0)](PARCHE_642_GCC15.md) |
+| 641 | [Más sitio para el núcleo x86_64 (zona baja de 96 MiB)](PARCHE_641_NUCLEO_96.md) |
 | 640 | [Listo para publicar en GitHub (parches 622 a 639)](PARCHE_640_GITHUB.md) |
 | 639 | [Presentaciones (6): tablas, gráficos, patrón y alinear](PARCHE_639_PRES_PRO.md) |
 | 638 | [La pantalla táctil ELAN del T480s](PARCHE_638_TACTIL_ELAN.md) |

@@ -48,7 +48,7 @@ def elf(simbolos, secciones=((".text", 1, 4096), (".data", 1, 8192), (".bss", 8,
     return cab + cuerpo + sh
 
 
-def corre(datos, *args, ld="    ASSERT(__kernel_image_end <= 0x02E00000,\n"):
+def corre(datos, *args, ld="    ASSERT(__kernel_image_end <= 0x05E00000,\n"):
     with tempfile.TemporaryDirectory() as td:
         e = os.path.join(td, "soma.elf"); open(e, "wb").write(datos)
         l = os.path.join(td, "k.ld"); open(l, "w").write(ld)
@@ -58,7 +58,7 @@ def corre(datos, *args, ld="    ASSERT(__kernel_image_end <= 0x02E00000,\n"):
         return rc, out.getvalue()
 
 
-LIM = 0x02E00000
+LIM = 0x05E00000   # SOMA_641_NUCLEO_96: 94 MiB (eran 46)
 base = [("lcm_ordenes_blob", 0x200000, 4700000, 1), ("procs", 0x700000, 742000, 1),
         ("_binary_vplay_elf_start", 0x800000, 0, 0), ("_binary_vplay_elf_end", 0x800000 + 2487000, 0, 0)]
 

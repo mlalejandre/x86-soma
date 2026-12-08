@@ -41,8 +41,9 @@ SECTIONS
        el PMM (16 MiB) en lugar de los ~57 KB de margen de antes. Al alinear a 2 MiB se conserva la pagina grande del
        arranque (sin partir ni cambiar permisos). */
     __virtq_start = ALIGN(0x200000);
-    ASSERT(__kernel_image_end <= 0x02E00000,
-           "ERROR: la imagen del kernel supera 46 MiB (SOMA_282_ZONA_BAJA): no cabe la virtqueue dentro de la zona baja reservada (48 MiB, PMMC_LOWER)")
+    /* SOMA_641_NUCLEO_96: la zona baja pasa de 48 a 96 MiB (PMMC_LOWER): la imagen puede llegar a 94 MiB */
+    ASSERT(__kernel_image_end <= 0x05E00000,
+           "ERROR: la imagen del kernel supera 94 MiB (SOMA_641_NUCLEO_96): no cabe la virtqueue dentro de la zona baja reservada (96 MiB, PMMC_LOWER)")
 
     .virtio_queue __virtq_start (NOLOAD) :
     ALIGN(4096)
@@ -55,8 +56,8 @@ SECTIONS
         SIZEOF(.virtio_queue) <= 12288,
         "ERROR: virtqueue demasiado grande"
     )
-    ASSERT(__virtq_end <= 0x03000000,
-           "ERROR: la virtqueue sale de los 48 MiB reservados por el PMM (PMMC_LOWER)")
+    ASSERT(__virtq_end <= 0x06000000,
+           "ERROR: la virtqueue sale de los 96 MiB reservados por el PMM (PMMC_LOWER)")
 
     /DISCARD/ :
     {

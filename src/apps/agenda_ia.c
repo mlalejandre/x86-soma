@@ -24,7 +24,7 @@ const char AIA_SYS_CITA[] =
 static uint32_t sl(const char *s) { uint32_t n = 0; while (s && s[n]) n++; return n; }
 static void cpy(char *d, uint32_t cap, const char *s) { uint32_t i = 0; while (s && s[i] && i + 1 < cap) { d[i] = s[i]; i++; } if (cap) d[i] = 0; }
 static void cat(char *d, uint32_t cap, const char *s) { uint32_t n = sl(d); if (n < cap) cpy(d + n, cap - n, s); }
-static void put(char *o, uint32_t cap, uint32_t *p, const char *s) { while (s && *s && *p + 1 < cap) o[(*p)++] = *s++; if (cap) o[*p < cap ? *p : cap - 1] = 0; }
+static void put(char *o, uint32_t cap, uint32_t *p, const char *s) { if (!cap) return; uint32_t q = *p; if (q >= cap) { o[cap - 1] = 0; return; } while (s && *s && q + 1 < cap) o[q++] = *s++; o[q] = 0; *p = q; }   /* SOMA_642_GCC15 */
 static void putn(char *o, uint32_t cap, uint32_t *p, int v, int ancho) { char b[12]; int i = 11; b[i] = 0; unsigned u = v < 0 ? 0 : (unsigned)v; do { b[--i] = (char)('0' + u % 10); u /= 10; ancho--; } while ((u || ancho > 0) && i > 0); put(o, cap, p, b + i); }
 /* recorre las lineas "campo: valor" (con o sin vinetas, comillas o negritas) */
 typedef void (*aia_fn)(const char *campo, const char *valor, void *a);

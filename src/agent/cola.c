@@ -8,7 +8,7 @@ int cola_carriles_sis = 1, cola_nucleo_sis = 1;
 static void cz(void *p, uint32_t n) { uint8_t *z = (uint8_t *)p; while (n--) *z++ = 0; }
 static void cmv(void *d, const void *s, uint32_t n) { uint8_t *a = (uint8_t *)d; const uint8_t *b = (const uint8_t *)s; while (n--) *a++ = *b++; }
 static uint32_t sl(const char *s) { uint32_t n = 0; while (s && s[n]) n++; return n; }
-static void put(char *o, uint32_t cap, uint32_t *p, const char *s) { while (s && *s && *p + 1 < cap) o[(*p)++] = *s++; if (cap) o[*p < cap ? *p : cap - 1] = 0; }
+static void put(char *o, uint32_t cap, uint32_t *p, const char *s) { if (!cap) return; uint32_t q = *p; if (q >= cap) { o[cap - 1] = 0; return; } while (s && *s && q + 1 < cap) o[q++] = *s++; o[q] = 0; *p = q; }   /* SOMA_642_GCC15 */
 static void putd(char *o, uint32_t cap, uint32_t *p, uint32_t v) { char t[12]; int n = 0; do { t[n++] = (char)('0' + v % 10); v /= 10; } while (v); char s[12]; int k = 0; while (n) s[k++] = t[--n]; s[k] = 0; put(o, cap, p, s); }
 static uint32_t utf8_corta(const char *s, uint32_t n)                /* no partir un caracter */
 {

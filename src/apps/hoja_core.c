@@ -15,7 +15,7 @@ static int igual_mem(const void *a, const void *b, uint32_t n) { const uint8_t *
 char *hj_strndup(const char *s, uint32_t n) { char *d = (char *)hj_alloc(n + 1); if (!d) return 0; copia(d, s, n); d[n] = 0; return d; }
 char *hj_strdup(const char *s) { return hj_strndup(s, hj_slen(s)); }
 static void cpy(char *d, uint32_t cap, const char *s) { uint32_t i = 0; if (!cap) return; while (s && s[i] && i + 1 < cap) { d[i] = s[i]; ++i; } while (i && ((uint8_t)d[i] & 0xC0) == 0x80 && i + 1 >= cap) --i; d[i] = 0; }
-static void put(char *o, uint32_t cap, uint32_t *p, const char *s) { while (s && *s && *p + 1 < cap) o[(*p)++] = *s++; if (cap) o[*p < cap ? *p : cap - 1] = 0; }
+static void put(char *o, uint32_t cap, uint32_t *p, const char *s) { if (!cap) return; uint32_t q = *p; if (q >= cap) { o[cap - 1] = 0; return; } while (s && *s && q + 1 < cap) o[q++] = *s++; o[q] = 0; *p = q; }   /* SOMA_642_GCC15 */
 static void putc_(char *o, uint32_t cap, uint32_t *p, char c) { if (*p + 1 < cap) { o[(*p)++] = c; o[*p] = 0; } }
 static void putn(char *o, uint32_t cap, uint32_t *p, int64_t v) { char b[24]; int n = 0; uint64_t u = v < 0 ? (uint64_t)(-v) : (uint64_t)v; if (v < 0) putc_(o, cap, p, '-'); do { b[n++] = (char)('0' + u % 10); u /= 10; } while (u && n < 22); while (n) putc_(o, cap, p, b[--n]); }
 static int es_dig(char c) { return c >= '0' && c <= '9'; }

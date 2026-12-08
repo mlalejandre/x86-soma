@@ -10,6 +10,8 @@
 #include "gui_font.h"
 #include "web_font.h"
 #include "fuentes_lista.h"
+/* SOMA_642_GCC15: declarada antes de vfont.h (gcc 14 y posteriores no admiten declaraciones implicitas); la imitacion va abajo */
+void fb_draw_mask8(int32_t x, int32_t y, const uint8_t *mask, int32_t w, int32_t h, uint32_t rgb, uint32_t alpha);
 #include "fonts/vfont.h"                 /* una copia propia del lector, para mirar cada cara por dentro */
 
 int g_wf182_on = 1;
@@ -79,7 +81,7 @@ int main(void)
     CHECK(caras == 26, "caras: %d", caras);
 
     /* ---------------- la interfaz y los documentos (web_font.c) ---------------- */
-    const char *t = "El ping\xc3\xbcino \xc3\x91and\xc3\xba \xc2\xbfcomi\xc3\xb3 m\xc3\xa1s? 0123 \xe2\x82\xac";
+    const char *t = "El ping\xc3\xbcino \xc3\x91" "and\xc3\xba \xc2\xbf" "comi\xc3\xb3 m\xc3\xa1s? 0123 \xe2\x82\xac";
     uint32_t tn = (uint32_t)strlen(t);
     int w_dj = wf_width64(t, tn, 16, WF_RAW);
     int distintas = 0;

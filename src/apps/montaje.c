@@ -680,13 +680,13 @@ int montaje_exporta_fase(void) { return X.fase; }   /* SOMA_626: 1 = preparando 
 int montaje_guarda(const char *ruta, char *usada, uint32_t ucap)
 {
     proy();
-    char def[192];
+    char def[192]; def[0] = 0;
     if (!ruta || !*ruta) {
         uint32_t p = 0;
         if (acceso_usuario()) { char dir[96]; acceso_carpeta(ACC_PROYECTOS, dir, sizeof dir); soma_str_put(def, sizeof def, &p, dir); soma_str_put(def, sizeof def, &p, "/"); }
         else soma_str_put(def, sizeof def, &p, "/montaje/");
-        for (uint32_t i = 0; P.nombre[i] && p + 10 < sizeof def; i++) { char c = P.nombre[i]; def[p++] = (c == '/' || c == '\\' || c == ':') ? '_' : c; }
-        def[p] = 0; soma_str_put(def, sizeof def, &p, ".montaje");
+        for (uint32_t i = 0; P.nombre[i]; i++) { char c[2] = { P.nombre[i], 0 }; if (c[0] == '/' || c[0] == '\\' || c[0] == ':') c[0] = '_'; if (p + 10 >= sizeof def) break; soma_str_put(def, sizeof def, &p, c); }   /* SOMA_642_GCC15 */
+        soma_str_put(def, sizeof def, &p, ".montaje");
         ruta = def;
     }
     static char txt[MJ_MAX * 560 + 4096];                      /* SOMA_628: con sonido, color, marcadores y musica */

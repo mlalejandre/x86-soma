@@ -40,7 +40,7 @@ static uint8_t g_rep_u; static uint8_t g_rep_d; static uint64_t g_rep_t0, g_rep_
 
 /* ---------------------------------------------------------------- cadenas */
 static uint32_t sl(const char *s) { uint32_t n = 0; while (s && s[n]) n++; return n; }
-static void put(char *o, uint32_t cap, uint32_t *p, const char *s) { while (s && *s && *p + 1 < cap) o[(*p)++] = *s++; if (cap) o[*p < cap ? *p : cap - 1] = 0; }
+static void put(char *o, uint32_t cap, uint32_t *p, const char *s) { if (!cap) return; uint32_t q = *p; if (q >= cap) { o[cap - 1] = 0; return; } while (s && *s && q + 1 < cap) o[q++] = *s++; o[q] = 0; *p = q; }   /* SOMA_642_GCC15 */
 static void putn(char *o, uint32_t cap, uint32_t *p, int64_t v)
 {
     char b[24]; int n = 0; if (v < 0) { put(o, cap, p, "-"); v = -v; }

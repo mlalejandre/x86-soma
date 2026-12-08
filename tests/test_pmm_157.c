@@ -42,7 +42,7 @@ static void t480s(void)
     size_t free0 = s.usable - s.used;
     /* baja y alta */
     uint64_t a = pmmc_alloc_low(&s), h = pmmc_alloc_high(&s);
-    CHECK(a >= PMMC_LOWER && a < PMMC_LOW_LIMIT, "marco bajo en [16 MiB, 512 MiB)");
+    CHECK(a >= PMMC_LOWER && a < PMMC_LOW_LIMIT, "marco bajo en [96 MiB, 512 MiB)");
     CHECK(h >= PMMC_LOW_LIMIT, "marco alto por encima de 512 MiB");
     CHECK(!(a >= s.bm_phys && a < s.bm_phys + s.bm_bytes), "no entrega el propio mapa");
     pmmc_free(&s, a); pmmc_free(&s, h);
@@ -109,12 +109,12 @@ static void no_room(void)
 }
 static void corrupt(void)
 {
-    struct pmmc_region r[] = { { 0xFFFFFFFFFFFFF000ULL, 0x10000 }, { 0x100000, 64 * MiB }, { 0x200000000000ULL, 1 } };
+    struct pmmc_region r[] = { { 0xFFFFFFFFFFFFF000ULL, 0x10000 }, { 0x100000, 160 * MiB }, { 0x200000000000ULL, 1 } };   /* SOMA_641: por encima de los 96 MiB de la zona baja */
     struct pmmc s; memset(&s, 0, sizeof s);
     pmmc_build(&s, r, 3, bm_static, sizeof bm_static * 8, p2p);
     CHECK(s.frames <= PMMC_MAX_PHYS / 4096, "region corrupta: el mapa no pasa de 64 GiB");
     uint64_t a = pmmc_alloc_low(&s);
-    CHECK(a >= PMMC_LOWER && a < 0x100000 + 64 * MiB, "region corrupta: solo se entrega RAM real");
+    CHECK(a >= PMMC_LOWER && a < 0x100000 + 160 * MiB, "region corrupta: solo se entrega RAM real");
 }
 
 int main(void)

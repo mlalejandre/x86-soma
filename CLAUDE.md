@@ -209,6 +209,7 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **637-638** La pantalla táctil de verdad: modo ratón y Contact ID constante (637) y la ELAN 04f3:2398 del T480s, cuyos
   informes de 116 bytes ocupan dos paquetes USB (638: la transferencia pide el informe entero). `tactil descriptor` lo cuenta.
 - **640** esta puesta al día para GitHub (README, este archivo, temas `montaje` y `presentaciones` de los exportadores).
+- **641** la zona baja de x86_64 pasa a 96 MiB: la imagen del núcleo puede llegar a 94 MiB (`PMMC_LOWER`, `linker_x86_64.ld`).
 
 Ideas pendientes que ha pedido el autor: notas al final, comentarios y control de cambios en el Procesador de textos; seguir
 ampliando la Calculadora (más tipos de figura, explicaciones por paso) y las demás aplicaciones con IA. Del plan del navegador

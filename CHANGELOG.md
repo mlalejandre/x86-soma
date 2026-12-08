@@ -6,6 +6,18 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_642_GCC15 -->
+### GitHub con gcc 15 (642, prioridad 0)
+- GitHub Actions usa ahora gcc 15 y todo fallaba. Arreglado: `put()` en `red.c`, `smb.c` y 17 copias mas (el limite del bufer se
+  ve a simple vista; hace lo mismo), el nombre del proyecto de Montaje con `soma_str_put`, y `test_fuentes_517` (una declaracion
+  que faltaba y dos escapes `\x` ambiguos). Probado con gcc 15.2, gcc 13 y gcc 12. Detalle: `docs/PARCHE_642_GCC15.md`.
+
+<!-- SOMA_641_NUCLEO_96 -->
+### Mas sitio para el nucleo x86_64 (641)
+- La zona baja reservada pasa de 48 a 96 MiB: la imagen del nucleo puede llegar a 94 MiB (hoy 41, el 43,6 %). Probado con el mapa
+  de memoria del T480s, QEMU con UEFI (2 GiB y 512 MiB) y todas las comprobaciones de la CI. La prueba larga (soak) ya no falla
+  por una cache que se queda varias rondas. Detalle: `docs/PARCHE_641_NUCLEO_96.md`.
+
 <!-- SOMA_640_GITHUB -->
 ### Puesta al dia para GitHub (640)
 - README con el aviso de la publicacion 622-639, CLAUDE.md al dia, temas `montaje` y `presentaciones` en los exportadores.

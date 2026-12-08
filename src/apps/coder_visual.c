@@ -19,7 +19,7 @@ const char CV_SYS_JUEZ[] =
     "cortado o encima de otra cosa. Responde con una primera linea VEREDICTO: FUNCIONA o VEREDICTO: FALLA y, si falla, debajo "
     "una lista breve de problemas concretos (que se ve, que deberia verse y donde), sin codigo.";
 
-static void put(char *o, uint32_t cap, uint32_t *p, const char *s) { while (s && *s && *p + 1 < cap) o[(*p)++] = *s++; if (cap) o[*p < cap ? *p : cap - 1] = 0; }
+static void put(char *o, uint32_t cap, uint32_t *p, const char *s) { if (!cap) return; uint32_t q = *p; if (q >= cap) { o[cap - 1] = 0; return; } while (s && *s && q + 1 < cap) o[q++] = *s++; o[q] = 0; *p = q; }   /* SOMA_642_GCC15 */
 static void putn(char *o, uint32_t cap, uint32_t *p, int v)
 {
     char b[16]; int i = 15; b[i] = 0; int neg = v < 0; unsigned u = neg ? (unsigned)-v : (unsigned)v;
