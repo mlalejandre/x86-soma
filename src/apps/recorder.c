@@ -547,3 +547,33 @@ int recorder_tick(void)
     last_mode = in.mode; last_level = in.level; last_ms = in.ms;
     return ch;
 }
+
+/* SOMA_555_MEDIOS_QUIETOS: la version de la ventana. Lo que se pinta sale solo del estado que da micrec_info y de las variables
+ * de este archivo que lo deciden, asi que la version es un resumen de todo ello: cambia en cuanto cambia algo que se ve (la
+ * imagen o el tiempo de una grabacion, un mensaje, un ajuste). La estructura se pone a cero antes, para que el relleno no cuente. */
+static uint32_t rec_mezcla(uint32_t h, const void *p, uint32_t n)
+{
+    const uint8_t *b = (const uint8_t *)p;
+    for (uint32_t i = 0; i < n; i++) h = (h ^ b[i]) * 16777619u;
+    return h;
+}
+uint32_t recorder_version(void)
+{
+    struct micrec_info in; uint8_t *z = (uint8_t *)&in; for (uint32_t i = 0; i < sizeof in; i++) z[i] = 0;
+    micrec_info(&in);
+    uint32_t h = rec_mezcla(2166136261u, &in, sizeof in);
+    int st[10] = { rate_i, nrec, sel, scroll, scanned, del_armed, discard_armed, vz_state, vz_show, 0 };
+    if (vz_state == 1 && vz_show) {                              /* "Escuchando..." con sus segundos y los puntos (cada 150 ms) */
+        uint64_t t = timer_get_uptime_ms();
+        st[9] = (int)((t / 150u) * 1000u + (t - vz_t0) / 1000u);
+    }
+    h = rec_mezcla(h, st, sizeof st);
+    h = rec_mezcla(h, names, sizeof names);
+    h = rec_mezcla(h, sizes, sizeof sizes);
+    h = rec_mezcla(h, en_usu, sizeof en_usu);
+    h = rec_mezcla(h, g_dir_usu, sizeof g_dir_usu);
+    h = rec_mezcla(h, umsg, sizeof umsg);
+    h = rec_mezcla(h, vz_name, sizeof vz_name);
+    h = rec_mezcla(h, vz_info, sizeof vz_info);
+    return rec_mezcla(h, vz_text, sizeof vz_text);
+}

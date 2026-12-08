@@ -20,7 +20,7 @@ int main(void)
     CK(llm_proto_launcher(&c, LLM_L_STOP, 0, body, sizeof body, &h) == 2 && !strcmp(h.url, "http://192.168.1.200:8086/v1/parar") && !strcmp(h.method, "POST"));
     CK(llm_proto_launcher(&c, LLM_L_START, "", body, sizeof body, &h) == LLM_P_NOMODEL);
     CK(llm_proto_launcher(&c, LLM_L_START, "nail", body, sizeof body, &h) > 0 && strstr(body, "\"modelo\":\"nail\""));
-    CK(llm_proto_launcher(&c, LLM_L_EMB_STOP + 1, 0, body, sizeof body, &h) == LLM_P_BADURL);
+    CK(llm_proto_launcher(&c, LLM_L_CERT + 1, 0, body, sizeof body, &h) == LLM_P_BADURL);   /* SOMA_573_IA_CIFRADA: LLM_L_CERT es el ultimo */
     /* sin clave o con una red publica sin cifrar: se niega igual que con el LLM */
     CK(llm_conf_set(&c, 0, "clave-lanzador", "") == 0 && llm_proto_launcher(&c, LLM_L_EMB_START, 0, body, sizeof body, &h) == LLM_P_NOLKEY);
     CK(llm_conf_set(&c, 0, "clave-lanzador", "abcd2345") == 0 && llm_conf_set(&c, 0, "lanzador", "8.8.8.8:8086") == 0 && llm_proto_launcher(&c, LLM_L_EMB_START, 0, body, sizeof body, &h) == LLM_P_INSECURE);

@@ -39,7 +39,8 @@ int         clip_image_to_bmp(uint8_t *out, uint32_t max);
 
 /* --- avisos y panel de historial --- */
 void        clip_toast(const char *msg);                       /* aviso breve en pantalla */
-void        clip_toast_ms(const char *msg, uint32_t ms);       /* SOMA_238_GUARDADO: aviso que dura ms */
+void        clip_toast_ms(const char *msg, uint32_t ms);       /* SOMA_238_GUARDADO: aviso que dura ms (SOMA_609: con 3 s o mas, al historial) */
+void        clip_aviso_urgente(const char *msg, uint32_t ms);  /* SOMA_609_AVISOS: se ensena aunque este «no molestar» */
 int         clip_toast_visible(void);                          /* SOMA_496_COLA: hay un aviso a la vista */
 void        clip_osd(int tipo, int pct);                       /* SOMA_500_OSD: 1 brillo, 2 volumen (0 % = silencio) */
 int         clip_osd_animando(void);                           /* SOMA_500_OSD: la tarjeta esta a la vista */

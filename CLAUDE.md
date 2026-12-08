@@ -62,6 +62,8 @@ make test                     # todas las pruebas del anfitrión (ASan/UBSan)
 make test-rapido              # en paralelo y con caché
 make ci                       # lo que hace la CI: make test STRICT=1 + tools/audit.py --strict
 make boot-smoke size-check cpu-matrix sbx-check idle-check fault-check soak-check   # arranques en QEMU
+make perf-check              # reposo de la CPU, despertares/s y memoria por aplicacion (tools/perfil_reposo.py, 539)
+make pixeles-ref; make pixeles-check   # antes y despues de un cambio: ni un pixel distinto (tools/pixeles_iguales.py, 544)
 ```
 
 Las pruebas se declaran **en el Makefile** (objetivo `test`), una línea por prueba: `@echo "[prueba] nombre"; $(HOST_CC) ... &&
@@ -130,7 +132,7 @@ El autor aplica los cambios con **parches autocontenidos** en Python: `parche_NN
   esperan **textos exactos** de la consola serie y de las órdenes: antes de cambiar un mensaje, buscarlo en `tools/` y `tests/`
   (el 435 cambió el de `media list` y `fault-check` dejó de pasar hasta el 467).
 
-## Estado del proyecto (diciembre de 2026, parche 538)
+## Estado del proyecto (diciembre de 2026, parche 621)  <!-- SOMA_621_GITHUB -->
 
 Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 
@@ -178,11 +180,33 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **536-537** Seppia (Qwen4-35B-A3B), el modelo por defecto en `ejecutar.py` y en *Ajustes → IA*, con la configuración de 1M de
   contexto del lanzador del Mac y los tamaños del diálogo automáticos.
 - **538** esta puesta al día para GitHub.
+- **539-569** Gastar lo mínimo (informe: `docs/PARCHE_574_*`): `make perf-check` (539) y `make pixeles-ref`/`pixeles-check`
+  (544: ni un píxel distinto); con todo quieto solo se repinta la barra (545); cada aplicación dice cuándo cambia (546-559); el
+  escritorio espera a que pase algo (560), hilos que duermen hasta que se les avisa (561), reposo sin tic fijo (562), menos
+  despertares (569). El Monitor del sistema en la barra (568).
+- **570-588** Seguridad y uso diario: la terminal de texto pide la contraseña (570); fuzzers de discos, comprimidos, consolas y
+  partituras (571); la IA de la red local cifrada (573); avisos en vez de sondeo (575); ring 3 en direcciones al azar (576); los
+  emuladores (577) y el Compresor (588) fuera del núcleo; el reproductor aislado con MP4, H.265, MKV/WebM, MP3/FLAC/Ogg
+  (579-583); reposo con la pantalla apagada (584); la caja fuerte (585); actualizar con vuelta a la anterior (586); la hora por la
+  red (587).
+- **589-598** Bluetooth del T480s (Intel 8265 con firmware), ratones y teclados BLE, emparejamiento seguro (589-597) y respuestas
+  del modelo sin cortes (598).
+- **599-612** La lista de la valoración de la 0.3: Programador sin el tope de 64 KB (599), imprimir IPP (600), accesibilidad
+  (601), planificador con prioridades (602), papelera (603), permisos e indicador de privacidad (604), copias de seguridad (605),
+  direcciones al azar y páginas de guarda en el núcleo (606), fuentes sin límite (607), auriculares (608), centro de avisos (609),
+  registro (610), cortafuegos de entrada (611) y búsqueda global (612).
+- **613-620** Carpetas compartidas SMB (613), captura en la barra (614), batería (615), grabación HD H.264 (616), pantalla
+  táctil (617), pruebas al día (618), lector de huellas detectado (619: sin protocolo todavía) y emoji (620).
+- **621** esta puesta al día para GitHub, y las pilas de los hilos a 384 GiB (`THREAD_STACK_BASE`): a 2 GiB chocaban con los
+  registros PCI que OVMF pone ahí con 2 GiB de RAM (fallo de página al arrancar desde el 606).
 
 Ideas pendientes que ha pedido el autor: notas al final, comentarios y control de cambios en el Procesador de textos; seguir
 ampliando la Calculadora (más tipos de figura, explicaciones por paso) y las demás aplicaciones con IA. Del plan del navegador
 (`docs/NAVEGADOR_ANALISIS_523.md`) quedan `@container`, `writing-mode`, consola de JavaScript, selección de texto, marcadores e
 historial, más de 6 pestañas, y WebAssembly, MediaSource y Service Workers.
+De la valoración de la 0.3 (`docs/` y el documento de valoración) quedan: varios monitores y HiDPI fraccional (hace falta el
+controlador de pantalla de Intel), punto de acceso Wi-Fi (modo AP de iwlwifi, autenticador WPA y NAT) y el protocolo del lector de
+huellas 06cb:009a (con el portátil delante; emparejar y cargar firmware solo con una orden explícita del autor).  <!-- SOMA_621_GITHUB -->
 
 ## Para empezar una tarea
 

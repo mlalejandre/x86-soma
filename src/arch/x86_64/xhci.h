@@ -31,7 +31,7 @@ struct xhci_info {
     struct usb_dev_info dev[XHCI_MAX_DEVS];
     int      err;
 };
-struct xhci_hid_status { int active, nkbd, nmouse; uint32_t reports, keys, mouse_ev, errors, recovered; int dead; int npad; };   /* SOMA_382_MANDOS: npad */
+struct xhci_hid_status { int active, nkbd, nmouse; uint32_t reports, keys, mouse_ev, errors, recovered; int dead; int npad; int ntactil; };   /* SOMA_382_MANDOS: npad; SOMA_617_TACTIL: ntactil */
 /* PARCHE 049: almacenamiento masivo USB (Bulk-Only, SCSI transparente, sectores de 512 bytes, < 2 TiB), por sondeo. */
 struct xhci_msc_info { char vendor[9], product[17]; uint64_t sectors; uint8_t sector0[16]; };
 int xhci_msc_start(const struct xhci_info *o, struct xhci_msc_info *out);   /* 0 = disco listo (tras xhci_probe) */

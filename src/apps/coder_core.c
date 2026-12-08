@@ -4,11 +4,15 @@
 #include "lang.h"
 #include "lang_diag.h"
 #include "coder_estructura.h"
+#include <stddef.h>
+void *kmalloc(size_t size);                                  /* SOMA_599: los buferes grandes, del monton */
+void kfree(void *p);
 
 /* ------------------------------------------------------------------ utilidades sin libc */
 static uint32_t cl(const char *s) { uint32_t n = 0; while (s && s[n]) n++; return n; }
 static void ccpy(char *d, uint32_t cap, const char *s) { uint32_t i = 0; if (!cap) return; if (!s) s = ""; while (s[i] && i + 1 < cap) { d[i] = s[i]; i++; } d[i] = 0; }
-static void ccat(char *d, uint32_t cap, const char *s) { uint32_t n = cl(d); if (!s) return; while (*s && n + 1 < cap) d[n++] = *s++; d[n] = 0; }
+static int cpre(const char *p, const char *s) { while (*s) if (*p++ != *s++) return 0; return 1; }   /* SOMA_599: p empieza por s (sin buscar en todo lo que sigue) */
+static void ccat(char *d, uint32_t cap, const char *s) { uint32_t n = 0; while (d[n]) n++; if (!s) return; while (*s && n + 1 < cap) d[n++] = *s++; d[n] = 0; }
 static void ccatn(char *d, uint32_t cap, const char *s, uint32_t m) { uint32_t n = cl(d); while (m-- && *s && n + 1 < cap) d[n++] = *s++; d[n] = 0; }
 static void cnum(char *d, uint32_t cap, uint32_t v) { char t[12]; int k = 0; do { t[k++] = (char)('0' + v % 10); v /= 10; } while (v); char o[12]; int j = 0; while (k) o[j++] = t[--k]; o[j] = 0; ccat(d, cap, o); }
 static const char *cfind(const char *h, const char *n)
@@ -58,6 +62,83 @@ static const char REF[] =
     "  win.rect(x, y, w, h, color);  win.text(x, y, \"texto\", color);  win.line(x1, y1, x2, y2, color);  win.circle(x, y, r, color);\n"
     "  win.present();  win.active() (falso al cerrarla)  let m = win.mouse(); (m.x, m.y, m.clicked)  win.close();\n"
     "  Colores 0xRRGGBB. Bucle obligatorio: while (win.active()) { leer raton/teclas; dibujar; win.present(); sys.sleep(30); }\n";
+
+/* SOMA_566_PROGRAMADOR_PEQUENOS: un juego de verdad (plataformas: listas de tablas, gravedad, salto, colisiones, camara, puntos,
+ * ganar y perder), verificado: compila y en una simulacion el jugador corre, salta, cae sobre las plataformas y coge monedas. Los
+ * modelos pequenos imitan el ejemplo: con solo el contador de botones, un videojuego les salia mal. Va ademas del de ventana
+ * cuando la tarea es un juego. */
+static const char EX_JUEGO[] =
+    "// Plataformas: flechas para moverse, arriba o espacio para saltar; coge las monedas y llega a la bandera\n"
+    "win.create(\"Plataformas\", 80, 60, 640, 400);\n"
+    "let plats = [];\n"
+    "plats.push({x: 0, y: 360, w: 900, h: 40});\n"
+    "plats.push({x: 220, y: 290, w: 120, h: 16});\n"
+    "plats.push({x: 420, y: 230, w: 120, h: 16});\n"
+    "plats.push({x: 640, y: 170, w: 140, h: 16});\n"
+    "plats.push({x: 900, y: 360, w: 700, h: 40});\n"
+    "let monedas = [];\n"
+    "monedas.push({x: 270, y: 260, cogida: false});\n"
+    "monedas.push({x: 470, y: 200, cogida: false});\n"
+    "monedas.push({x: 700, y: 140, cogida: false});\n"
+    "let meta_x = 1500;\n"
+    "let px = 40; let py = 300; let vx = 0; let vy = 0;\n"
+    "let en_suelo = false; let puntos = 0; let estado = 0;\n"
+    "fn choca(ax, ay, aw, ah, bx, by, bw, bh) {\n"
+    "    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;\n"
+    "}\n"
+    "while (win.active()) {\n"
+    "    let k = win.key();\n"
+    "    if (estado == 0) {\n"
+    "        vx = 0;\n"
+    "        if (k == 2) { vx = -5; }\n"
+    "        if (k == 6) { vx = 5; }\n"
+    "        if ((k == 16 || k == 32) && en_suelo) { vy = -14; }\n"
+    "        vy = vy + 1;\n"
+    "        if (vy > 12) { vy = 12; }\n"
+    "        px = px + vx;\n"
+    "        py = py + vy;\n"
+    "        en_suelo = false;\n"
+    "        let i = 0;\n"
+    "        while (i < len(plats)) {\n"
+    "            let p = plats[i];\n"
+    "            if (choca(px, py, 24, 32, p.x, p.y, p.w, p.h) && vy >= 0 && py + 32 - vy <= p.y) {\n"
+    "                py = p.y - 32; vy = 0; en_suelo = true;\n"
+    "            }\n"
+    "            i = i + 1;\n"
+    "        }\n"
+    "        let j = 0;\n"
+    "        while (j < len(monedas)) {\n"
+    "            let m = monedas[j];\n"
+    "            if (!m.cogida && choca(px, py, 24, 32, m.x - 8, m.y - 8, 16, 16)) { m.cogida = true; puntos = puntos + 10; }\n"
+    "            j = j + 1;\n"
+    "        }\n"
+    "        if (py > 420) { estado = 2; }\n"
+    "        if (px > meta_x) { estado = 1; }\n"
+    "    }\n"
+    "    let cam = px - 200;\n"
+    "    if (cam < 0) { cam = 0; }\n"
+    "    win.clear(0x87CEEB);\n"
+    "    let i2 = 0;\n"
+    "    while (i2 < len(plats)) {\n"
+    "        let p = plats[i2];\n"
+    "        win.rect(p.x - cam, p.y, p.w, p.h, 0x2E7D32);\n"
+    "        i2 = i2 + 1;\n"
+    "    }\n"
+    "    let j2 = 0;\n"
+    "    while (j2 < len(monedas)) {\n"
+    "        let m = monedas[j2];\n"
+    "        if (!m.cogida) { win.circle(m.x - cam, m.y, 8, 0xFFD700); }\n"
+    "        j2 = j2 + 1;\n"
+    "    }\n"
+    "    win.rect(meta_x - cam, 300, 6, 60, 0x333333);\n"
+    "    win.rect(meta_x - cam + 6, 300, 30, 20, 0xE53935);\n"
+    "    win.rect(px - cam, py, 24, 32, 0xFF6F00);\n"
+    "    win.text(10, 10, \"Puntos: \" + to_str(puntos), 0x000000);\n"
+    "    if (estado == 1) { win.text(240, 180, \"Has llegado a la meta!\", 0x000000); }\n"
+    "    if (estado == 2) { win.text(260, 180, \"Te has caido. Esc para salir\", 0x000000); }\n"
+    "    win.present();\n"
+    "    sys.sleep(30);\n"
+    "}\n";
 
 static const char EX_GUI[] =
     "// Contador grafico con botones\n"
@@ -494,13 +575,14 @@ int cc_py_error(const char *out, uint32_t *line, char *msg, uint32_t cap)
 /* Normalizador de Python: solo lo que nunca cambia el significado (tabuladores, \r, comillas tipograficas, prompts ">>> ") */
 int cc_py_normalize(char *src, uint32_t *len, uint32_t cap)
 {
-    static char o[CC_SRC_MAX + 4096];
+    static char *o; if (!o) o = (char *)kmalloc(CC_SRC_MAX + 4096u);     /* SOMA_599 */
+    if (!o) return 0;
     uint32_t n = 0, L = *len; int fix = 0, bol = 1;
-    if (cap > sizeof o) cap = sizeof o;
+    if (cap > CC_SRC_MAX + 4096u) cap = CC_SRC_MAX + 4096u;
     for (uint32_t i = 0; i < L && n + 5 < cap; ) {
         char c = src[i];
         if (c == '\r') { i++; continue; }
-        if (bol && (cfind(src + i, ">>> ") == src + i || cfind(src + i, "... ") == src + i)) { i += 4; fix++; continue; }
+        if (bol && (cpre(src + i, ">>> ") || cpre(src + i, "... "))) { i += 4; fix++; continue; }
         if (c == '\t') { for (int k = 0; k < 4; k++) o[n++] = ' '; i++; fix++; bol = 0; continue; }
         if ((uint8_t)c == 0xE2 && i + 2 < L && (uint8_t)src[i + 1] == 0x80 && ((uint8_t)src[i + 2] == 0x9C || (uint8_t)src[i + 2] == 0x9D)) { o[n++] = '"'; i += 3; fix++; bol = 0; continue; }
         if ((uint8_t)c == 0xE2 && i + 2 < L && (uint8_t)src[i + 1] == 0x80 && ((uint8_t)src[i + 2] == 0x98 || (uint8_t)src[i + 2] == 0x99)) { o[n++] = '\''; i += 3; fix++; bol = 0; continue; }
@@ -550,10 +632,10 @@ uint32_t cc_extract_code(const char *reply, char *out, uint32_t cap)
     const char *p = r;
     while (*p) {
         const char *ls = p; while (*ls == ' ') ls++;
-        int code = (ls[0] == '/' && ls[1] == '/') || cfind(ls, "let ") == ls || cfind(ls, "fn ") == ls || cfind(ls, "win.") == ls ||
-                   cfind(ls, "print(") == ls || cfind(ls, "while") == ls || cfind(ls, "if ") == ls || cfind(ls, "if(") == ls ||
-                   cfind(ls, "for ") == ls || cfind(ls, "sys.") == ls || cfind(ls, "import ") == ls || cfind(ls, "from ") == ls ||
-                   cfind(ls, "def ") == ls || cfind(ls, "class ") == ls || ls[0] == '#';   /* SOMA_239: Python */
+        int code = (ls[0] == '/' && ls[1] == '/') || cpre(ls, "let ") || cpre(ls, "fn ") || cpre(ls, "win.") ||
+                   cpre(ls, "print(") || cpre(ls, "while") || cpre(ls, "if ") || cpre(ls, "if(") ||
+                   cpre(ls, "for ") || cpre(ls, "sys.") || cpre(ls, "import ") || cpre(ls, "from ") ||
+                   cpre(ls, "def ") || cpre(ls, "class ") || ls[0] == '#';   /* SOMA_239: Python */
         if (code) break;
         while (*p && *p != '\n') p++;
         if (*p) p++;
@@ -571,19 +653,20 @@ static void puts_(char *o, uint32_t *n, uint32_t cap, const char *s) { put(o, n,
 
 int cc_normalize(char *src, uint32_t *len, uint32_t cap)
 {
-    static char o[CC_SRC_MAX + 4096];
+    static char *o; if (!o) o = (char *)kmalloc(CC_SRC_MAX + 4096u);     /* SOMA_599 */
     static char handle[40];
+    if (!o) return 0;
     uint32_t n = 0, L = *len, i = 0;
     int bol = 1;                                       /* principio de linea */
     g_fix = 0; handle[0] = 0;
-    if (cap > sizeof o) cap = sizeof o;
+    if (cap > CC_SRC_MAX + 4096u) cap = CC_SRC_MAX + 4096u;
     /* manejador de ventana: let NOMBRE = win.create( */
     {
         const char *c = cfind(src, "win.create(");
         if (c) {
             const char *b = c; while (b > src && (b[-1] == ' ' || b[-1] == '=')) b--;
             const char *e = b; while (b > src && is_id(b[-1])) b--;
-            if (e > b && (uint32_t)(e - b) < sizeof handle) { ccpy(handle, (uint32_t)(e - b) + 1, b); if (cfind(handle, "let") == handle && cl(handle) == 3) handle[0] = 0; }
+            if (e > b && (uint32_t)(e - b) < sizeof handle) { ccpy(handle, (uint32_t)(e - b) + 1, b); if (cpre(handle, "let") && cl(handle) == 3) handle[0] = 0; }
         }
     }
     while (i < L) {
@@ -629,7 +712,7 @@ int cc_normalize(char *src, uint32_t *len, uint32_t cap)
             uint32_t s = i; while (i < L && is_id(src[i])) i++;
             uint32_t k = i - s; const char *w = src + s;
             char prev = s > 0 ? src[s - 1] : ' ';
-#define IS(lit) (k == sizeof(lit) - 1 && cfind(w, lit) == w)
+#define IS(lit) (k == sizeof(lit) - 1 && cpre(w, lit))
             if (prev != '.') {
                 if (IS("elif")) { puts_(o, &n, cap, "else if"); g_fix++; continue; }
                 if (IS("True")) { puts_(o, &n, cap, "true"); g_fix++; continue; }
@@ -637,7 +720,7 @@ int cc_normalize(char *src, uint32_t *len, uint32_t cap)
                 if (IS("None") || IS("null") || IS("undefined")) { puts_(o, &n, cap, "nil"); g_fix++; continue; }
                 if (IS("var") || IS("const")) { puts_(o, &n, cap, "let"); g_fix++; continue; }
                 if (IS("function")) { puts_(o, &n, cap, "fn"); g_fix++; continue; }
-                if (IS("console") && i + 4 <= L && cfind(src + i, ".log") == src + i) { puts_(o, &n, cap, "print"); i += 4; g_fix++; continue; }
+                if (IS("console") && i + 4 <= L && cpre(src + i, ".log")) { puts_(o, &n, cap, "print"); i += 4; g_fix++; continue; }
                 /* PARCHE 100: palabra reservada usada como nombre (fn spawn() / spawn() / let loop = ...) -> nombre_ */
                 if (IS("spawn") || IS("agent") || IS("proc") || IS("loop") || IS("import") || IS("ask") || IS("mem") || IS("fb")) {
                     uint32_t j = i; while (j < L && src[j] == ' ') j++;
@@ -663,10 +746,10 @@ int cc_normalize(char *src, uint32_t *len, uint32_t cap)
                 }
             }
             /* win.metodo(MANEJADOR, ...) -> win.metodo(...) */
-            if (handle[0] && prev == '.' && s >= 4 && cfind(src + s - 4, "win.") == src + s - 4 && i < L && src[i] == '(') {
+            if (handle[0] && prev == '.' && s >= 4 && cpre(src + s - 4, "win.") && i < L && src[i] == '(') {
                 uint32_t hl = cl(handle), j = i + 1;
                 while (j < L && src[j] == ' ') j++;
-                if (j + hl <= L && cfind(src + j, handle) == src + j && (j + hl >= L || !is_id(src[j + hl]))) {
+                if (j + hl <= L && cpre(src + j, handle) && (j + hl >= L || !is_id(src[j + hl]))) {
                     uint32_t e = j + hl; while (e < L && src[e] == ' ') e++;
                     if (e < L && (src[e] == ',' || src[e] == ')')) {
                         put(o, &n, cap, w, k); put(o, &n, cap, "(", 1);
@@ -698,7 +781,7 @@ int cc_normalize(char *src, uint32_t *len, uint32_t cap)
                     else if (*e == '}' && --d == 0) break;
                 }
                 if (*e == '}') {
-                    int has = 0; for (const char *p = b; p < e; p++) if (p[0] == 's' && cfind(p, "sys.sleep") == p) { has = 1; break; }
+                    int has = 0; for (const char *p = b; p < e; p++) if (p[0] == 's' && cpre(p, "sys.sleep")) { has = 1; break; }
                     if (!has) {
                         const char *ins = "    sys.sleep(16);\n"; uint32_t il = cl(ins), at = (uint32_t)(e - src);
                         while (at > 0 && src[at - 1] == ' ') at--;
@@ -741,7 +824,7 @@ int cc_normalize(char *src, uint32_t *len, uint32_t cap)
                               if (*e == '"' || *e == '\'') qq = *e; else if (*e == '{') d++; else if (*e == '}' && --d == 0) break; }
             int holds_loop = wl && wl > b && wl < e, known = 0;
             char cand[48]; ccpy(cand, nl + 1, nm);
-            for (int k = 0; ent[k]; k++) if (cl(ent[k]) == nl && cfind(cand, ent[k]) == cand) known = 1;
+            for (int k = 0; ent[k]; k++) if (cl(ent[k]) == nl && cpre(cand, ent[k])) known = 1;
             if (!holds_loop && !known) continue;
             int calls = 0;                                             /* apariciones de NOMBRE( fuera de su definicion */
             for (const char *c = src; (c = cfind(c, cand)) != 0; c += nl) {
@@ -1114,12 +1197,17 @@ static const char *hint_for(const struct verdict *v)
     for (const char *t = v->ltext; t[0] && t[1] && t[2]; t++)
         if (t[0] >= '0' && t[0] <= '9' && t[1] == '.' && t[2] >= '0' && t[2] <= '9') return "SOMA-LANG solo tiene ENTEROS: no escribas decimales (1.5). Usa enteros escalados (15 decimas) o divisiones enteras.";
     if (cfind(v->ltext, "def ") || cfind(v->ltext, "):")) return "Eso es Python: las funciones son fn nombre(a) { ... } y los bloques van entre llaves.";
-    if (cfind(m, "Nombre de funcion esperado") || cfind(v->token, "spawn") == v->token || cfind(v->token, "agent") == v->token || cfind(v->token, "loop") == v->token || cfind(v->token, "proc") == v->token)
+    if (cfind(m, "Nombre de funcion esperado") || cpre(v->token, "spawn") || cpre(v->token, "agent") || cpre(v->token, "loop") || cpre(v->token, "proc"))
         return "Has usado una PALABRA RESERVADA como nombre (spawn, agent, proc, loop, import, ask, mem, fb...). Renombra esa variable o funcion (por ejemplo nueva_comida).";
     if (cfind(m, "Funcion no definida")) return "Declara cada funcion con fn nombre(a) { ... } ANTES de la primera llamada. Las del sistema: print input len push pop to_str to_int substr rand, sys.* y win.*.";
     if (cfind(m, "Metodo desconocido en win")) return "Metodos de win: create(t,x,y,w,h) clear(c) rect(x,y,w,h,c) text(x,y,t,c) line(x1,y1,x2,y2,c) circle(x,y,r,c) present() active() mouse() close(). Sin manejador de ventana.";
     if (cfind(m, "Token invalido")) return "No hay plantillas `${}`, ni comillas tipograficas, ni numeros decimales: concatena con + y to_str().";
     if (cfind(m, "Expresion esperada")) return "Revisa operadores: no existen ++, --, ?:, lambdas ni 'new'. Usa x = x + 1.";
+    /* SOMA_566_PROGRAMADOR_PEQUENOS: pistas para los mensajes nuevos del compilador */
+    if (cfind(m, "Sobran argumentos")) return "En la linea marcada, una llamada lleva MAS valores de los que admite. Cuenta los de la REFERENCIA: substr(s, inicio, n) 3, win.rect(x, y, w, h, color) 5, "
+                                              "win.text(x, y, texto, color) 4, win.circle(x, y, r, color) 4, min/max 2. Quita los que sobran o junta datos en una tabla {x: 1, y: 2}.";
+    if (cfind(m, "Faltan argumentos")) return "En la linea marcada, una llamada lleva MENOS valores de los que necesita: anade los que faltan (mira la REFERENCIA).";
+    if (cfind(m, "pide ") && cfind(m, " y recibe ")) return "Llama a esa funcion con EXACTAMENTE tantos valores como parametros tiene en su 'fn nombre(...)', o cambia su declaracion.";
     if (m[0] == ')' || cfind(m, "')'")) return "Numero de argumentos incorrecto o parentesis sin cerrar. En win.* no se pasa la ventana como primer argumento.";
     if (m[0] == ';' || cfind(m, "';'")) return "Sentencia mal formada: usa 'let' (no var/const), 'fn' (no function/def) y termina con ;.";
     if (m[0] == '{' || cfind(m, "'{'")) return "Los bloques llevan llaves: if (c) { ... }  while (c) { ... }  fn f() { ... }. Sin ':' de Python.";
@@ -1129,18 +1217,34 @@ static const char *hint_for(const struct verdict *v)
 }
 
 /* ------------------------------------------------------------------ prompts */
-static char g_prompt[CC_SRC_MAX * 2 + 16384];   /* SOMA_262_PUBLICAR: antes 24 KB: con un programa grande se cortaba el final */
-static char g_reply[CC_SRC_MAX + 8192];
-static char g_cand[CC_SRC_MAX + 4096];
-static char g_best[CC_SRC_MAX + 4096];
-static char g_orig[CC_SRC_MAX];
+/* SOMA_599_PROGRAMADOR_GRANDE: programas de hasta CC_SRC_MAX (antes 64 KB). Los buferes de trabajo ya no son estaticos (serian
+ * decenas de MB de BSS): se reservan la primera vez que trabaja el programador (cc_mem) y se quedan. */
+#define G_PROMPT_CAP (CC_SRC_MAX * 2u + 16384u)   /* SOMA_262_PUBLICAR: antes 24 KB: con un programa grande se cortaba el final */
+#define G_REPLY_CAP  (CC_SRC_MAX * 2u + 8192u)    /* la respuesta trae el programa entero y algo de texto (o razonamiento) */
+#define G_CAND_CAP   (CC_SRC_MAX + 4096u)
+#define G_ORIG_CAP   (CC_SRC_MAX)
+#define G_TMP_CAP    (CC_SRC_MAX + 4096u)
+static char *g_prompt, *g_reply, *g_cand, *g_best, *g_orig, *g_tmp;
+static int cc_mem(void)
+{
+    if (g_tmp) return 1;
+    char *a = (char *)kmalloc(G_PROMPT_CAP), *b = (char *)kmalloc(G_REPLY_CAP), *c = (char *)kmalloc(G_CAND_CAP),
+         *d = (char *)kmalloc(G_CAND_CAP), *f = (char *)kmalloc(G_ORIG_CAP), *t = (char *)kmalloc(G_TMP_CAP);
+    if (!a || !b || !c || !d || !f || !t) {
+        kfree(a); kfree(b); kfree(c); kfree(d); kfree(f); kfree(t);           /* kfree(0) no hace nada */
+        return 0;
+    }
+    a[0] = b[0] = c[0] = d[0] = f[0] = t[0] = 0;
+    g_prompt = a; g_reply = b; g_cand = c; g_best = d; g_orig = f; g_tmp = t;
+    return 1;
+}
 static char g_lessons[2048];
 
 static void add_lessons(void)
 {
     if (!g_lessons[0]) return;
-    ccat(g_prompt, sizeof g_prompt, "\nLECCIONES DE TRABAJOS ANTERIORES (errores que ya cometiste; no los repitas):\n");
-    ccat(g_prompt, sizeof g_prompt, g_lessons);
+    ccat(g_prompt, G_PROMPT_CAP, "\nLECCIONES DE TRABAJOS ANTERIORES (errores que ya cometiste; no los repitas):\n");
+    ccat(g_prompt, G_PROMPT_CAP, g_lessons);
 }
 static void add_numbered(const char *src, uint32_t n, uint32_t center, int radius)
 {
@@ -1148,8 +1252,8 @@ static void add_numbered(const char *src, uint32_t n, uint32_t center, int radiu
     while (p < e) {
         const char *ls = p; while (p < e && *p != '\n') p++;
         if (!center || ((int)line >= (int)center - radius && (int)line <= (int)center + radius)) {
-            ccat(g_prompt, sizeof g_prompt, line == center ? ">> " : "   "); cnum(g_prompt, sizeof g_prompt, line); ccat(g_prompt, sizeof g_prompt, ": ");
-            ccatn(g_prompt, sizeof g_prompt, ls, (uint32_t)(p - ls)); ccat(g_prompt, sizeof g_prompt, "\n");
+            ccat(g_prompt, G_PROMPT_CAP, line == center ? ">> " : "   "); cnum(g_prompt, G_PROMPT_CAP, line); ccat(g_prompt, G_PROMPT_CAP, ": ");
+            ccatn(g_prompt, G_PROMPT_CAP, ls, (uint32_t)(p - ls)); ccat(g_prompt, G_PROMPT_CAP, "\n");
         }
         if (p < e) p++;
         line++;
@@ -1159,68 +1263,82 @@ static void add_tests(void)       /* PARCHE 116: los casos de prueba forman part
 {
     const struct cc_env *e = g_te;
     if (!e || !e->run || !e->tests || e->ntests <= 0) return;
-    ccat(g_prompt, sizeof g_prompt, "\nPRUEBAS (el programa se ejecuta contra ellas; debe producir EXACTAMENTE esa salida):\n");
+    ccat(g_prompt, G_PROMPT_CAP, "\nPRUEBAS (el programa se ejecuta contra ellas; debe producir EXACTAMENTE esa salida):\n");
     for (int i = 0; i < e->ntests; i++) {
         char a[96], b[96]; oneline(a, sizeof a, e->tests[i].input ? e->tests[i].input : "", 60); oneline(b, sizeof b, e->tests[i].expect, 80);
-        ccat(g_prompt, sizeof g_prompt, "- "); ccat(g_prompt, sizeof g_prompt, e->tests[i].name ? e->tests[i].name : "caso");
-        ccat(g_prompt, sizeof g_prompt, ": entrada \""); ccat(g_prompt, sizeof g_prompt, a); ccat(g_prompt, sizeof g_prompt, "\" -> salida \""); ccat(g_prompt, sizeof g_prompt, b); ccat(g_prompt, sizeof g_prompt, "\"\n");
+        ccat(g_prompt, G_PROMPT_CAP, "- "); ccat(g_prompt, G_PROMPT_CAP, e->tests[i].name ? e->tests[i].name : "caso");
+        ccat(g_prompt, G_PROMPT_CAP, ": entrada \""); ccat(g_prompt, G_PROMPT_CAP, a); ccat(g_prompt, G_PROMPT_CAP, "\" -> salida \""); ccat(g_prompt, G_PROMPT_CAP, b); ccat(g_prompt, G_PROMPT_CAP, "\"\n");
     }
+}
+/* SOMA_566_PROGRAMADOR_PEQUENOS: la tarea es un juego */
+static int es_juego(const char *m)
+{
+    static const char *const W[] = { "juego", "plataforma", "arcade", "snake", "serpiente", "pong", "tetris", "marcian", "nave", "breakout",
+                                     "arkanoid", "laberinto", "pacman", "flappy", "dispara", "enemigo", 0 };
+    for (int i = 0; W[i]; i++) if (ci_has(m, W[i])) return 1;
+    return 0;
 }
 static void build_gen(const char *mission, const char *plan, int gui, int edit, const char *retry_note)
 {
     g_prompt[0] = 0;
-    if (g_html) ccat(g_prompt, sizeof g_prompt, "Eres un desarrollador web experto. Escribe para el navegador de SOMA OS una pagina HTML completa de UN solo archivo (CSS y JavaScript en linea), correcta a la primera.\n\n");
-    else if (g_js) ccat(g_prompt, sizeof g_prompt, "Eres un programador experto en JavaScript. Escribe para el JavaScript de SOMA OS (el motor del navegador sin pagina, sin Node) codigo correcto a la primera.\n\n");
-    else if (g_c) ccat(g_prompt, sizeof g_prompt, "Eres un programador experto en C. Escribe para el C de SOMA OS (TinyCC, sin POSIX) codigo correcto a la primera.\n\n");   /* SOMA_265_CC */
-    else if (g_py) ccat(g_prompt, sizeof g_prompt, "Eres un programador experto en Python. Escribe para el Python de SOMA OS (MicroPython) codigo correcto a la primera.\n\n");
-    else ccat(g_prompt, sizeof g_prompt, "Eres un programador experto en SOMA-LANG, el lenguaje de SOMA OS. Escribe codigo correcto a la primera.\n\n");
-    ccat(g_prompt, sizeof g_prompt, ref_txt());
-    ccat(g_prompt, sizeof g_prompt, "\nEJEMPLO VERIFICADO (funciona en "); ccat(g_prompt, sizeof g_prompt, lang_name()); ccat(g_prompt, sizeof g_prompt, "):\n```");
-    ccat(g_prompt, sizeof g_prompt, fence_tag()); ccat(g_prompt, sizeof g_prompt, "\n");
-    ccat(g_prompt, sizeof g_prompt, g_html ? EX_HTML : g_js ? (gui ? EX_GUI_JS : EX_CLI_JS) : g_c ? (gui ? EX_GUI_C : EX_CLI_C) : g_py ? (gui ? EX_GUI_PY : EX_CLI_PY) : (gui ? EX_GUI : EX_CLI));
-    ccat(g_prompt, sizeof g_prompt, "```\n");
+    if (g_html) ccat(g_prompt, G_PROMPT_CAP, "Eres un desarrollador web experto. Escribe para el navegador de SOMA OS una pagina HTML completa de UN solo archivo (CSS y JavaScript en linea), correcta a la primera.\n\n");
+    else if (g_js) ccat(g_prompt, G_PROMPT_CAP, "Eres un programador experto en JavaScript. Escribe para el JavaScript de SOMA OS (el motor del navegador sin pagina, sin Node) codigo correcto a la primera.\n\n");
+    else if (g_c) ccat(g_prompt, G_PROMPT_CAP, "Eres un programador experto en C. Escribe para el C de SOMA OS (TinyCC, sin POSIX) codigo correcto a la primera.\n\n");   /* SOMA_265_CC */
+    else if (g_py) ccat(g_prompt, G_PROMPT_CAP, "Eres un programador experto en Python. Escribe para el Python de SOMA OS (MicroPython) codigo correcto a la primera.\n\n");
+    else ccat(g_prompt, G_PROMPT_CAP, "Eres un programador experto en SOMA-LANG, el lenguaje de SOMA OS. Escribe codigo correcto a la primera.\n\n");
+    ccat(g_prompt, G_PROMPT_CAP, ref_txt());
+    ccat(g_prompt, G_PROMPT_CAP, "\nEJEMPLO VERIFICADO (funciona en "); ccat(g_prompt, G_PROMPT_CAP, lang_name()); ccat(g_prompt, G_PROMPT_CAP, "):\n```");
+    ccat(g_prompt, G_PROMPT_CAP, fence_tag()); ccat(g_prompt, G_PROMPT_CAP, "\n");
+    ccat(g_prompt, G_PROMPT_CAP, g_html ? EX_HTML : g_js ? (gui ? EX_GUI_JS : EX_CLI_JS) : g_c ? (gui ? EX_GUI_C : EX_CLI_C) : g_py ? (gui ? EX_GUI_PY : EX_CLI_PY) : (gui ? EX_GUI : EX_CLI));
+    ccat(g_prompt, G_PROMPT_CAP, "```\n");
+    if (gui && !g_html && !g_js && !g_c && !g_py && es_juego(g_mission)) {   /* SOMA_566_PROGRAMADOR_PEQUENOS */
+        ccat(g_prompt, G_PROMPT_CAP, "\nEJEMPLO DE JUEGO VERIFICADO (estructura a imitar: estado en variables y listas de tablas, un bucle que lee teclas, "
+                                        "mueve, comprueba colisiones y dibuja):\n```soma\n");
+        ccat(g_prompt, G_PROMPT_CAP, EX_JUEGO);
+        ccat(g_prompt, G_PROMPT_CAP, "```\n");
+    }
     add_lessons();
     if (edit) {
-        ccat(g_prompt, sizeof g_prompt, "\nPROGRAMA ACTUAL (modificalo; conserva todo lo que la tarea no pide cambiar):\n```"); ccat(g_prompt, sizeof g_prompt, fence_tag()); ccat(g_prompt, sizeof g_prompt, "\n");
-        ccat(g_prompt, sizeof g_prompt, g_orig);
-        ccat(g_prompt, sizeof g_prompt, "\n```\n");
+        ccat(g_prompt, G_PROMPT_CAP, "\nPROGRAMA ACTUAL (modificalo; conserva todo lo que la tarea no pide cambiar):\n```"); ccat(g_prompt, G_PROMPT_CAP, fence_tag()); ccat(g_prompt, G_PROMPT_CAP, "\n");
+        ccat(g_prompt, G_PROMPT_CAP, g_orig);
+        ccat(g_prompt, G_PROMPT_CAP, "\n```\n");
     }
-    ccat(g_prompt, sizeof g_prompt, "\nTAREA: "); ccat(g_prompt, sizeof g_prompt, mission);
+    ccat(g_prompt, G_PROMPT_CAP, "\nTAREA: "); ccat(g_prompt, G_PROMPT_CAP, mission);
     add_tests();
-    if (plan && plan[0]) { ccat(g_prompt, sizeof g_prompt, "\nPLAN: "); ccat(g_prompt, sizeof g_prompt, plan); }
-    if (retry_note && retry_note[0]) { ccat(g_prompt, sizeof g_prompt, "\nNOTA: "); ccat(g_prompt, sizeof g_prompt, retry_note); }
-    ccat(g_prompt, sizeof g_prompt, "\n\nResponde SOLO con el programa COMPLETO dentro de un bloque ```"); ccat(g_prompt, sizeof g_prompt, fence_tag());
-    ccat(g_prompt, sizeof g_prompt, " ... ```. Sin explicaciones, sin '...', sin omitir partes.");
-    if (ce_aplica()) ccat(g_prompt, sizeof g_prompt, " Sangra 4 espacios por bloque y cierra cada '{' con su '}' en una linea propia con la MISMA sangria que la linea que lo abrio.");   /* SOMA_516_PROGRAMADOR */
+    if (plan && plan[0]) { ccat(g_prompt, G_PROMPT_CAP, "\nPLAN: "); ccat(g_prompt, G_PROMPT_CAP, plan); }
+    if (retry_note && retry_note[0]) { ccat(g_prompt, G_PROMPT_CAP, "\nNOTA: "); ccat(g_prompt, G_PROMPT_CAP, retry_note); }
+    ccat(g_prompt, G_PROMPT_CAP, "\n\nResponde SOLO con el programa COMPLETO dentro de un bloque ```"); ccat(g_prompt, G_PROMPT_CAP, fence_tag());
+    ccat(g_prompt, G_PROMPT_CAP, " ... ```. Sin explicaciones, sin '...', sin omitir partes.");
+    if (ce_aplica()) ccat(g_prompt, G_PROMPT_CAP, " Sangra 4 espacios por bloque y cierra cada '{' con su '}' en una linea propia con la MISMA sangria que la linea que lo abrio.");   /* SOMA_516_PROGRAMADOR */
 }
 static void build_repair(const char *mission, const char *cand, uint32_t n, const struct verdict *v)
 {
     g_prompt[0] = 0;
-    ccat(g_prompt, sizeof g_prompt, "Corrige este programa "); ccat(g_prompt, sizeof g_prompt, lang_name()); ccat(g_prompt, sizeof g_prompt, " para que funcione y cumpla la tarea.\n\n");
-    ccat(g_prompt, sizeof g_prompt, ref_txt());
+    ccat(g_prompt, G_PROMPT_CAP, "Corrige este programa "); ccat(g_prompt, G_PROMPT_CAP, lang_name()); ccat(g_prompt, G_PROMPT_CAP, " para que funcione y cumpla la tarea.\n\n");
+    ccat(g_prompt, G_PROMPT_CAP, ref_txt());
     add_lessons();
-    ccat(g_prompt, sizeof g_prompt, "\nTAREA: "); ccat(g_prompt, sizeof g_prompt, mission);
+    ccat(g_prompt, G_PROMPT_CAP, "\nTAREA: "); ccat(g_prompt, G_PROMPT_CAP, mission);
     add_tests();
-    ccat(g_prompt, sizeof g_prompt, "\n\nPROBLEMAS DETECTADOS:\n");
+    ccat(g_prompt, G_PROMPT_CAP, "\n\nPROBLEMAS DETECTADOS:\n");
     if (!v->compiles) {
-        ccat(g_prompt, sizeof g_prompt, g_html ? "- Error al comprobar la pagina en la linea " : g_js ? "- Error de JavaScript en la linea " : g_c ? "- Error del compilador de C en la linea " : g_py ? "- Error de Python en la linea " : "- Error del compilador en la linea "); cnum(g_prompt, sizeof g_prompt, v->line);
-        ccat(g_prompt, sizeof g_prompt, ": "); ccat(g_prompt, sizeof g_prompt, v->msg);
-        if (v->token[0]) { ccat(g_prompt, sizeof g_prompt, " (cerca de '"); ccat(g_prompt, sizeof g_prompt, v->token); ccat(g_prompt, sizeof g_prompt, "')"); }
-        ccat(g_prompt, sizeof g_prompt, "\n");
-        if (v->line) { ccat(g_prompt, sizeof g_prompt, "  Contexto:\n"); add_numbered(cand, n, v->line, 3); }
+        ccat(g_prompt, G_PROMPT_CAP, g_html ? "- Error al comprobar la pagina en la linea " : g_js ? "- Error de JavaScript en la linea " : g_c ? "- Error del compilador de C en la linea " : g_py ? "- Error de Python en la linea " : "- Error del compilador en la linea "); cnum(g_prompt, G_PROMPT_CAP, v->line);
+        ccat(g_prompt, G_PROMPT_CAP, ": "); ccat(g_prompt, G_PROMPT_CAP, v->msg);
+        if (v->token[0]) { ccat(g_prompt, G_PROMPT_CAP, " (cerca de '"); ccat(g_prompt, G_PROMPT_CAP, v->token); ccat(g_prompt, G_PROMPT_CAP, "')"); }
+        ccat(g_prompt, G_PROMPT_CAP, "\n");
+        if (v->line) { ccat(g_prompt, G_PROMPT_CAP, "  Contexto:\n"); add_numbered(cand, n, v->line, 3); }
     }
     if (ce_aplica()) {                                                   /* SOMA_516_PROGRAMADOR: donde esta el problema de estructura, en palabras */
         char dm[200]; uint32_t dl = 0;
         if (cc_estructura_diag(cand, n, ce_lang(), dm, sizeof dm, &dl)) {
-            ccat(g_prompt, sizeof g_prompt, "- ESTRUCTURA: "); ccat(g_prompt, sizeof g_prompt, dm); ccat(g_prompt, sizeof g_prompt, "\n");
-            if (dl && dl != v->line) { ccat(g_prompt, sizeof g_prompt, "  Contexto:\n"); add_numbered(cand, n, dl, 2); }
+            ccat(g_prompt, G_PROMPT_CAP, "- ESTRUCTURA: "); ccat(g_prompt, G_PROMPT_CAP, dm); ccat(g_prompt, G_PROMPT_CAP, "\n");
+            if (dl && dl != v->line) { ccat(g_prompt, G_PROMPT_CAP, "  Contexto:\n"); add_numbered(cand, n, dl, 2); }
         }
     }
-    if (!g_py) for (uint32_t i = 0; i < g_rep.count; i++) if (g_rep.msg[i][0] == 'E') { ccat(g_prompt, sizeof g_prompt, "- "); ccat(g_prompt, sizeof g_prompt, g_rep.msg[i]); ccat(g_prompt, sizeof g_prompt, "\n"); }
-    if (v->issue[0]) { ccat(g_prompt, sizeof g_prompt, "- "); ccat(g_prompt, sizeof g_prompt, v->issue); ccat(g_prompt, sizeof g_prompt, "\n"); }
-    ccat(g_prompt, sizeof g_prompt, "PISTA: "); ccat(g_prompt, sizeof g_prompt, hint_for(v));
-    ccat(g_prompt, sizeof g_prompt, "\n\nPROGRAMA A CORREGIR:\n```"); ccat(g_prompt, sizeof g_prompt, fence_tag()); ccat(g_prompt, sizeof g_prompt, "\n"); ccatn(g_prompt, sizeof g_prompt, cand, n);
-    ccat(g_prompt, sizeof g_prompt, "\n```\n\nResponde SOLO con el programa COMPLETO corregido dentro de un bloque ```"); ccat(g_prompt, sizeof g_prompt, fence_tag()); ccat(g_prompt, sizeof g_prompt, " ... ```.");
+    if (!g_py) for (uint32_t i = 0; i < g_rep.count; i++) if (g_rep.msg[i][0] == 'E') { ccat(g_prompt, G_PROMPT_CAP, "- "); ccat(g_prompt, G_PROMPT_CAP, g_rep.msg[i]); ccat(g_prompt, G_PROMPT_CAP, "\n"); }
+    if (v->issue[0]) { ccat(g_prompt, G_PROMPT_CAP, "- "); ccat(g_prompt, G_PROMPT_CAP, v->issue); ccat(g_prompt, G_PROMPT_CAP, "\n"); }
+    ccat(g_prompt, G_PROMPT_CAP, "PISTA: "); ccat(g_prompt, G_PROMPT_CAP, hint_for(v));
+    ccat(g_prompt, G_PROMPT_CAP, "\n\nPROGRAMA A CORREGIR:\n```"); ccat(g_prompt, G_PROMPT_CAP, fence_tag()); ccat(g_prompt, G_PROMPT_CAP, "\n"); ccatn(g_prompt, G_PROMPT_CAP, cand, n);
+    ccat(g_prompt, G_PROMPT_CAP, "\n```\n\nResponde SOLO con el programa COMPLETO corregido dentro de un bloque ```"); ccat(g_prompt, G_PROMPT_CAP, fence_tag()); ccat(g_prompt, G_PROMPT_CAP, " ... ```.");
 }
 
 /* ------------------------------------------------------------------ lecciones */
@@ -1256,17 +1374,37 @@ static void st(const struct cc_env *e, int ph, const char *d, const char *t) { i
 static int stop(const struct cc_env *e) { return e->cancelled && e->cancelled(); }
 
 static const char *g_kind = "";
+/* SOMA_566_PROGRAMADOR_PEQUENOS: por que fallo la ultima llamada: 1 el modelo no responde (error), 2 contesto sin texto (vacio, o solo
+ * razonamiento sin cerrar), 3 sin presupuesto */
+static int g_ask_fallo;
 static int ask(const struct cc_env *e, struct cc_result *r, uint32_t timeout)
 {
-    if (r->llm_calls >= (e->max_llm_calls ? e->max_llm_calls : 7)) return 0;
+    g_ask_fallo = 0;
+    if (r->llm_calls >= (e->max_llm_calls ? e->max_llm_calls : 7)) { g_ask_fallo = 3; return 0; }
     r->llm_calls++;
     g_reply[0] = 0;
-    ccat(g_prompt, sizeof g_prompt, "\n/no_think");                    /* modelos con razonamiento: respuesta directa */
-    int ok = e->llm(g_prompt, g_reply, sizeof g_reply, timeout) && g_reply[0];
+    ccat(g_prompt, G_PROMPT_CAP, "\n/no_think");                    /* modelos con razonamiento: respuesta directa */
+    int llamo = e->llm(g_prompt, g_reply, G_REPLY_CAP, timeout);
+    int ok = llamo && g_reply[0];
+    if (ok) {                                                           /* SOMA_566: solo un <think> sin cerrar = sin respuesta */
+        const char *th = cfind(g_reply, "<think>");
+        if (th && !cfind(th, "</think>") && !cfind(g_reply, "```")) ok = 0;
+    }
+    if (!ok) g_ask_fallo = llamo ? 2 : 1;
     if (e->trace) e->trace(g_kind, g_prompt, ok ? g_reply : "(sin respuesta del modelo)");
     return ok;
 }
-static char g_tmp[CC_SRC_MAX + 4096];
+/* SOMA_566_PROGRAMADOR_PEQUENOS: tras una respuesta vacia, la misma peticion otra vez, recordandole que conteste con el codigo. Antes
+ * la reparacion se cortaba sin decir nada: con un modelo que razona, el programador se rendia con presupuesto de sobra. */
+static int ask_otra_vez(const struct cc_env *e, struct cc_result *r, uint32_t timeout)
+{
+    if (g_ask_fallo != 2) return 0;
+    say(e, "El modelo ha contestado sin codigo (respuesta vacia o solo razonamiento): se le vuelve a pedir.");
+    uint32_t l = cl(g_prompt);
+    if (l > 11 && cfind(g_prompt + l - 11, "\n/no_think")) g_prompt[l - 11] = 0;
+    ccat(g_prompt, G_PROMPT_CAP, "\n\nIMPORTANTE: contesta YA con el bloque de codigo completo; no razones en voz alta ni expliques nada.");
+    return ask(e, r, timeout);
+}
 /* un ``` solo cuenta como valla si empieza linea (los ``` dentro de una frase son prosa) */
 static const char *fence(const char *from, const char *start)
 {
@@ -1282,10 +1420,13 @@ static int g_ce_fix;
 static void estructura(char *t, uint32_t *n, int gui, int edit, struct verdict *tv)
 {
     if (!ce_aplica() || (tv->compiles && !tv->truncated)) return;
-    static char buf[CC_SRC_MAX + 4096], work[CC_SRC_MAX + 8192];
+    static char *buf, *work;                                                 /* SOMA_599 */
+    if (!buf) buf = (char *)kmalloc(CC_SRC_MAX + 4096u);
+    if (!work) work = (char *)kmalloc(CC_SRC_MAX + 8192u);
+    if (!buf || !work) return;
     uint32_t m = *n; if (m >= CC_SRC_MAX) return;
     cmove(buf, t, m); buf[m] = 0;
-    int f = cc_estructura_repara(buf, &m, CC_SRC_MAX, ce_lang(), 0, work, sizeof work);   /* lo abierto al final = respuesta cortada: eso lo rehace el modelo */
+    int f = cc_estructura_repara(buf, &m, CC_SRC_MAX, ce_lang(), 0, work, CC_SRC_MAX + 8192u);   /* lo abierto al final = respuesta cortada: eso lo rehace el modelo */
     if (!f) return;
     struct verdict v2; verify(buf, m, gui, edit ? g_orig : 0, edit ? cl(g_orig) : 0, &v2);
     if (v2.score < tv->score) { cmove(t, buf, m + 1); *n = m; *tv = v2; g_ce_fix += f; }
@@ -1339,6 +1480,11 @@ static int cc_run_inner(const struct cc_env *e, const char *target, const char *
 int cc_run(const struct cc_env *e, const char *target, const char *mission, struct cc_result *r)
 {
     if (g_busy) { for (uint32_t i = 0; i < sizeof *r; i++) ((char *)r)[i] = 0; ccpy(r->summary, sizeof r->summary, "El programador ya esta trabajando en otra tarea; espera a que termine."); return 0; }
+    if (!cc_mem()) {                                                         /* SOMA_599 */
+        for (uint32_t i = 0; i < sizeof *r; i++) ((char *)r)[i] = 0;
+        ccpy(r->summary, sizeof r->summary, "El programador no tiene memoria para trabajar ahora (le hacen falta unos 20 MB).");
+        return 0;
+    }
     g_busy = 1;
     g_te = e; g_tm_valid = 0; g_pc_valid = 0;
     g_py = e->lang == CC_LANG_PYTHON || e->lang == CC_LANG_C || e->lang == CC_LANG_JS || e->lang == CC_LANG_HTML;   /* SOMA_239; SOMA_265_CC: C; SOMA_275_HTML: JS y HTML por el mismo camino */
@@ -1358,6 +1504,7 @@ static int cc_run_inner(const struct cc_env *e, const char *target, const char *
     int gui, edit, budget = e->max_llm_calls ? e->max_llm_calls : 7, no_improve = 0;
     uint32_t seen[8]; int nseen = 0;
     for (uint32_t i = 0; i < sizeof *r; i++) ((char *)r)[i] = 0;
+    if (!g_prompt || !g_reply || !g_cand || !g_best || !g_orig || !g_tmp) return 0;   /* SOMA_599: cc_run ya lo comprobo */
     bv.score = 1 << 30; g_best[0] = 0;
 
     /* 1. analisis de la tarea y contexto */
@@ -1381,11 +1528,11 @@ static int cc_run_inner(const struct cc_env *e, const char *target, const char *
     /* plan breve (solo si la tarea no es trivial y sobra presupuesto) */
     if (cl(mission) > 220 && budget >= 4) {   /* PARCHE 100: el plan aparte solo en encargos largos (una llamada lenta menos) */
         g_prompt[0] = 0;
-        ccat(g_prompt, sizeof g_prompt, "Planifica en 3-5 pasos MUY breves (maximo 300 caracteres, sin codigo) un programa ");
-        ccat(g_prompt, sizeof g_prompt, lang_name()); ccat(g_prompt, sizeof g_prompt, " para: ");
-        ccat(g_prompt, sizeof g_prompt, mission);
-        ccat(g_prompt, sizeof g_prompt, gui ? (g_c ? " (aplicacion con ventana: estado, bucle while (soma_win_active()), raton, dibujo)" : g_py ? " (aplicacion con ventana: estado, bucle while win.active(), raton, dibujo)" : " (aplicacion con ventana: estado, bucle while (win.active()), raton, dibujo)") : " (programa de consola)");
-        ccat(g_prompt, sizeof g_prompt, ". Incluye al final 'Criterio:' con lo que debe cumplir. Responde solo el plan.");
+        ccat(g_prompt, G_PROMPT_CAP, "Planifica en 3-5 pasos MUY breves (maximo 300 caracteres, sin codigo) un programa ");
+        ccat(g_prompt, G_PROMPT_CAP, lang_name()); ccat(g_prompt, G_PROMPT_CAP, " para: ");
+        ccat(g_prompt, G_PROMPT_CAP, mission);
+        ccat(g_prompt, G_PROMPT_CAP, gui ? (g_c ? " (aplicacion con ventana: estado, bucle while (soma_win_active()), raton, dibujo)" : g_py ? " (aplicacion con ventana: estado, bucle while win.active(), raton, dibujo)" : " (aplicacion con ventana: estado, bucle while (win.active()), raton, dibujo)") : " (programa de consola)");
+        ccat(g_prompt, G_PROMPT_CAP, ". Incluye al final 'Criterio:' con lo que debe cumplir. Responde solo el plan.");
         g_kind = "PLAN";
         if (ask(e, r, 45000)) {
             const char *p = g_reply, *t = cfind(g_reply, "</think>"); if (t) p = t + 8;
@@ -1402,9 +1549,14 @@ static int cc_run_inner(const struct cc_env *e, const char *target, const char *
     st(e, 2, "Fase 2/6: Generando el programa...", "Contexto: referencia del lenguaje, ejemplo verificado, lecciones y tarea.");
     build_gen(mission, r->plan, gui, edit, 0);
     g_kind = "GENERACION";
-    if (!ask(e, r, 120000)) {
+    if (!ask(e, r, 120000) && !ask_otra_vez(e, r, 120000)) {   /* SOMA_566 */
+        if (g_ask_fallo == 2) {                                         /* SOMA_566: contesta, pero sin codigo: no es que no este */
+            ccpy(r->summary, sizeof r->summary, "El modelo contesta sin codigo (respuesta vacia o solo razonamiento): no se ha tocado el archivo.");
+            ccpy(r->last_error, sizeof r->last_error, "el modelo no devuelve codigo; prueba con un modelo sin razonamiento o sube la salida con llm-limites");
+        } else {
         ccpy(r->summary, sizeof r->summary, "El modelo de lenguaje no responde: no se ha tocado el archivo.");
         ccpy(r->last_error, sizeof r->last_error, "LLM no disponible");
+        }
         say(e, r->summary);
         return 0;
     }
@@ -1435,7 +1587,11 @@ static int cc_run_inner(const struct cc_env *e, const char *target, const char *
             r->repairs++;
         }
         g_kind = regen ? "REGENERACION" : "REPARACION";
-        if (!ask(e, r, 120000)) break;
+        if (!ask(e, r, 120000) && !ask_otra_vez(e, r, 120000)) {   /* SOMA_566: y dice por que para */
+            say(e, g_ask_fallo == 1 ? "El modelo no responde: se para aqui." : g_ask_fallo == 3 ? "Se acabaron las llamadas al modelo." :
+                                      "El modelo sigue sin contestar con codigo: se para aqui.");
+            break;
+        }
         n = take(e, r, gui, edit, &v);
         uint32_t h = chash(g_cand, n); int dup = 0;
         for (int k = 0; k < nseen; k++) if (seen[k] == h) dup++;
@@ -1452,11 +1608,11 @@ static int cc_run_inner(const struct cc_env *e, const char *target, const char *
     if (verdict_ok(&bv) && r->llm_calls < budget && cl(mission) > 30) {
         st(e, 5, "Fase 5/6: Revision critica del resultado...", "Comprobando que el programa cumple toda la tarea.");
         g_prompt[0] = 0;
-        ccat(g_prompt, sizeof g_prompt, "Eres revisor de codigo "); ccat(g_prompt, sizeof g_prompt, lang_name()); ccat(g_prompt, sizeof g_prompt, ".\n"); ccat(g_prompt, sizeof g_prompt, ref_txt());
-        ccat(g_prompt, sizeof g_prompt, "\nTAREA: "); ccat(g_prompt, sizeof g_prompt, mission);
-        ccat(g_prompt, sizeof g_prompt, "\nPROGRAMA (ya compila):\n```"); ccat(g_prompt, sizeof g_prompt, fence_tag()); ccat(g_prompt, sizeof g_prompt, "\n"); ccatn(g_prompt, sizeof g_prompt, g_best, bn);
-        ccat(g_prompt, sizeof g_prompt, "\n```\nSi cumple TODA la tarea responde exactamente: OK\nSi falta algo, responde SOLO con el programa completo corregido en un bloque ```");
-        ccat(g_prompt, sizeof g_prompt, fence_tag()); ccat(g_prompt, sizeof g_prompt, " ... ```.");
+        ccat(g_prompt, G_PROMPT_CAP, "Eres revisor de codigo "); ccat(g_prompt, G_PROMPT_CAP, lang_name()); ccat(g_prompt, G_PROMPT_CAP, ".\n"); ccat(g_prompt, G_PROMPT_CAP, ref_txt());
+        ccat(g_prompt, G_PROMPT_CAP, "\nTAREA: "); ccat(g_prompt, G_PROMPT_CAP, mission);
+        ccat(g_prompt, G_PROMPT_CAP, "\nPROGRAMA (ya compila):\n```"); ccat(g_prompt, G_PROMPT_CAP, fence_tag()); ccat(g_prompt, G_PROMPT_CAP, "\n"); ccatn(g_prompt, G_PROMPT_CAP, g_best, bn);
+        ccat(g_prompt, G_PROMPT_CAP, "\n```\nSi cumple TODA la tarea responde exactamente: OK\nSi falta algo, responde SOLO con el programa completo corregido en un bloque ```");
+        ccat(g_prompt, G_PROMPT_CAP, fence_tag()); ccat(g_prompt, G_PROMPT_CAP, " ... ```.");
         g_kind = "REVISION";
         if (ask(e, r, 120000)) {
             r->reviewed = 1;

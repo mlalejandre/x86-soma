@@ -22,6 +22,11 @@
 # otra, no se toca (se dice); antes de arrancarlo se mira que haya VRAM.
 #   POST /v1/parar     para llama-server (libera la VRAM)
 #
+# SOMA_573_IA_CIFRADA: ademas, un puerto con TLS (SOMA_IA_TLS_PORT, 8443) delante de SERVER_PORT (tools/ia_tls.py, certificado propio
+# en ~/.config/soma/ia_tls.crt), para que lo que se pregunta a SOMA no viaje en claro por la red local. HTTP sigue en SERVER_PORT.
+#   GET  /v1/certificado  {"pem": ..., "huella": "AB:CD:...", "puerto": 8443}   (SOMA: llm-config tls lo fija y pasa a https://)
+# SOMA_IA_TLS=0 lo apaga.
+#
 # SOMA_278_EMBEDDINGS: segundo servidor, independiente del anterior, para la memoria de SOMA (bge-m3, en CPU, puerto 8089). Arrancarlo
 # o pararlo NO toca al del LLM:
 #   GET  /v1/embeddings/estado   igual que /v1/estado, para el servidor de embeddings
@@ -858,6 +863,11 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, status())
         elif self.path == "/v1/embeddings/estado":
             self._send(200, emb_status())
+        elif self.path == "/v1/certificado":                     # SOMA_573_IA_CIFRADA
+            if not _tls_info:
+                self._send(404, {"error": "este lanzador no tiene el puerto con TLS (falta tools/ia_tls.py u openssl, o SOMA_IA_TLS=0)"})
+            else:
+                self._send(200, _tls_info)
         elif self.path == "/v1/modelos":
             self._send(200, {"data": [dict({k: m.get(k) for k in ("id", "archivo", "gib", "motor", "vision")}, **({"defecto": True} if m.get("defecto") else {}),
                                            **({"contexto": m["contexto"]} if m.get("contexto") else {}))
@@ -958,6 +968,37 @@ def update_service() -> int:
     return install_service()
 
 
+# ---------------------------------------------------------------- SOMA_573_IA_CIFRADA: el puerto con TLS
+_tls_info: dict = {}
+
+
+def arranca_tls() -> None:
+    if os.getenv("SOMA_IA_TLS", "1") == "0":
+        return
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import ia_tls                                             # noqa: E402 (junto a este archivo)
+    except ImportError:
+        info("sin tools/ia_tls.py junto al lanzador: el servidor de IA solo por HTTP")
+        return
+    puerto = int(os.getenv("SOMA_IA_TLS_PORT", "8443"))
+    try:
+        ia_tls.crea_certificado(ia_tls.ips_locales())
+        pem = ia_tls.CRT.read_text()
+    except (SystemExit, OSError) as e:
+        info(f"no se pudo preparar el certificado TLS: {e}")
+        return
+    def hilo() -> None:
+        try:
+            ia_tls.sirve(puerto, ("127.0.0.1", SERVER_PORT))
+        except OSError as e:
+            info(f"no puedo escuchar con TLS en el puerto {puerto}: {e}")
+            _tls_info.clear()
+    _tls_info.update({"pem": pem, "huella": ia_tls.huella(pem), "puerto": puerto})
+    threading.Thread(target=hilo, daemon=True).start()
+    info(f"TLS en el puerto {puerto} -> {SERVER_PORT} | huella SHA-256: {_tls_info['huella']} | en SOMA:  llm-config tls")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Lanzador de llama-server para SOMA (se ejecuta en el servidor)")
     ap.add_argument("--clave", action="store_true", help="muestra la clave y sale")
@@ -987,6 +1028,7 @@ def main() -> int:
     em = emb_model()
     info(f"embeddings (memoria de SOMA): {os.path.basename(em) if em else 'NO hay bge-m3*.gguf'} en el puerto {EMB_PORT}")
     info(f"CLAVE para SOMA (Ajustes > IA > Lanzador, o  llm-config lanzador clave ...):  {key}")
+    arranca_tls()                                                 # SOMA_573_IA_CIFRADA
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

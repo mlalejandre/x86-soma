@@ -102,10 +102,13 @@ static void compilador(void)
     EXPECT_OUT("fn r(n){ if (n==0) { return 0; } return 1+r(n-1); } print(r(400));", "400\n");   /* antes: 128 llamadas */
     CHECK_EQ_INT(run_prog("fn r(n){ if (n==0) { return 0; } return 1+r(n-1); } print(r(100000));"), -1);   /* sigue habiendo limite */
     CHECK(strstr(host_out(), "marcos") != 0);
-    p = prog_vars(1100);                                                          /* por encima del nuevo maximo: error claro */
+    p = prog_vars(4100);                                                          /* por encima del maximo (SOMA_599: 4096): error claro */
     uint32_t bl = 0;
     CHECK(lang_compile(p, (uint32_t)strlen(p), g_bc, LANG_BC_MAX, &bl) != 0);
-    CHECK(strstr(lang_get_last_error_msg(), "1024") != 0);
+    CHECK(strstr(lang_get_last_error_msg(), "4096") != 0);
+    free(p);
+    p = prog_vars(3000);                                                          /* SOMA_599: 3000 variables ya caben (antes 1024) */
+    EXPECT_OUT(p, "2999\n");
     free(p);
     /* un programa grande: 4000 lineas */
     size_t cap = 4000 * 60 + 64, k = 0; p = malloc(cap);

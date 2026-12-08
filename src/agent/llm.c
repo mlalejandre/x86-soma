@@ -142,7 +142,7 @@ static int ensure_llm_buffers_ex(int puede_cambiar)
 {
     const struct llm_tam *t = llm_tam();
     if (puede_cambiar && http_resp_buf && g_resp_cap != t->http) { kfree(http_resp_buf); http_resp_buf = 0; }
-    if (puede_cambiar && payload_buf && g_pay_cap != t->peticion) { kfree(payload_buf); payload_buf = 0; }
+    if (puede_cambiar && payload_buf && g_pay_cap < t->peticion) { kfree(payload_buf); payload_buf = 0; }   /* SOMA_599: solo para crecer */
     if (!http_resp_buf) {
         http_resp_buf = (char *)kmalloc(t->http); g_resp_cap = t->http;
         if (!http_resp_buf) { http_resp_buf = (char *)kmalloc(65536); g_resp_cap = 65536; }
@@ -495,10 +495,22 @@ static void llm_fetch_error(int rc, const struct wn_resp *rs)
 /* ---------------------------------------------------------------- SOMA_251_RUTAS: traza de cada llamada al modelo
  * /agent/traza.txt: hora de arranque, quien llama, milisegundos, caracteres de prompt y respuesta, y los tokens que diga el servidor
  * (entrada, salida, razonamiento oculto, velocidad). Ultimas 40 llamadas. Orden "traza". */
+static uint32_t slen_(const char *s);                          /* SOMA_598 */
 static char g_trace_tag[40] = "?";
 void llm_trace_tag(const char *t) { uint32_t i = 0; while (t && t[i] && i + 1 < sizeof g_trace_tag) { g_trace_tag[i] = t[i]; i++; } g_trace_tag[i] = 0; }
 #define TRACE_N 40
-static char g_trace[TRACE_N][160]; static int g_trace_head, g_trace_n;
+#define TRACE_L 260                                               /* SOMA_598: antes 160 (ahora lleva limite, fin y corte) */
+static char g_trace[TRACE_N][TRACE_L]; static int g_trace_head, g_trace_n;
+/* SOMA_598_LLM_SIN_CORTES: lo que hace falta para saber DONDE se corta una respuesta. Lo rellena cada camino antes de trace_record. */
+static char g_fin[24];          /* por que paro el modelo: stop / length / max_tokens... ("" = no lo dijo) */
+static int g_corte;             /* WN_CORTE_*: el cliente HTTP dejo de leer (tiempo, tamano, red) */
+static int g_stream;            /* la peticion fue en streaming */
+static uint32_t g_lim;          /* max_tokens enviado (0 = ninguno: el del modelo) */
+static int g_ronda;             /* 0 = la peticion; 1.. = continuaciones automaticas */
+static uint32_t g_bytes;        /* bytes recibidos del servidor */
+struct llm_diag_ult { char tag[40]; char fin[24]; int corte, stream, ronda, recortada, ok; uint32_t lim, bytes, ms, resp; long tin, tout; };
+static struct llm_diag_ult g_ult;
+static void diag_nueva(void) { g_fin[0] = 0; g_corte = 0; g_stream = 0; g_bytes = 0; }
 static long json_num(const char *j, const char *key)
 {
     if (!j) return -1;
@@ -520,25 +532,43 @@ static void trace_record(uint64_t t0, uint32_t prompt_chars, const char *json, u
 {
     char *l = g_trace[g_trace_head]; uint32_t q = 0; l[0] = 0;
     uint64_t now = timer_get_uptime_ms();
-    tnum(l, 160, &q, (long)(t0 / 1000)); tput(l, 160, &q, "s "); tput(l, 160, &q, g_trace_tag);
-    tput(l, 160, &q, ": "); tnum(l, 160, &q, (long)(now - t0)); tput(l, 160, &q, " ms, prompt "); tnum(l, 160, &q, (long)prompt_chars);
-    tput(l, 160, &q, " c, respuesta "); tnum(l, 160, &q, (long)reply_chars); tput(l, 160, &q, " c");
+    if (!g_fin[0] && json && !g_stream) lv_fin_json(json, g_fin, sizeof g_fin);                   /* SOMA_598 */
+    tnum(l, TRACE_L, &q, (long)(t0 / 1000)); tput(l, TRACE_L, &q, "s "); tput(l, TRACE_L, &q, g_trace_tag);
+    tput(l, TRACE_L, &q, ": "); tnum(l, TRACE_L, &q, (long)(now - t0)); tput(l, TRACE_L, &q, " ms, prompt "); tnum(l, TRACE_L, &q, (long)prompt_chars);
+    tput(l, TRACE_L, &q, " c, respuesta "); tnum(l, TRACE_L, &q, (long)reply_chars); tput(l, TRACE_L, &q, " c");
     long pi = json_num(json, "prompt_tokens"); if (pi < 0) pi = json_num(json, "input_tokens"); if (pi < 0) pi = json_num(json, "promptTokenCount");
     long co = json_num(json, "completion_tokens"); if (co < 0) co = json_num(json, "output_tokens"); if (co < 0) co = json_num(json, "candidatesTokenCount");
     long re = json_num(json, "reasoning_tokens"); if (re < 0) re = json_num(json, "thoughtsTokenCount");
     long cached = json_num(json, "cached_tokens"); if (cached < 0) cached = json_num(json, "cache_n");
-    if (pi >= 0 || co >= 0) { tput(l, 160, &q, " | tokens "); tnum(l, 160, &q, pi); tput(l, 160, &q, "->"); tnum(l, 160, &q, co); }
-    if (re > 0) { tput(l, 160, &q, " (razonamiento "); tnum(l, 160, &q, re); tput(l, 160, &q, ")"); }
-    if (cached > 0) { tput(l, 160, &q, " (reutilizados "); tnum(l, 160, &q, cached); tput(l, 160, &q, ")"); }
-    if (!ok) tput(l, 160, &q, " | FALLO");
+    if (pi >= 0 || co >= 0) { tput(l, TRACE_L, &q, " | tokens "); tnum(l, TRACE_L, &q, pi); tput(l, TRACE_L, &q, "->"); tnum(l, TRACE_L, &q, co); }
+    if (re > 0) { tput(l, TRACE_L, &q, " (razonamiento "); tnum(l, TRACE_L, &q, re); tput(l, TRACE_L, &q, ")"); }
+    if (cached > 0) { tput(l, TRACE_L, &q, " (reutilizados "); tnum(l, TRACE_L, &q, cached); tput(l, TRACE_L, &q, ")"); }
+    /* SOMA_598_LLM_SIN_CORTES: limite enviado, por que paro el modelo y si el cliente corto la lectura */
+    tput(l, TRACE_L, &q, " | lim "); if (g_lim) tnum(l, TRACE_L, &q, (long)g_lim); else tput(l, TRACE_L, &q, "no");
+    if (g_fin[0]) { tput(l, TRACE_L, &q, " | fin "); tput(l, TRACE_L, &q, g_fin); }
+    if (g_corte) { tput(l, TRACE_L, &q, " | CORTE "); tput(l, TRACE_L, &q, g_corte == WN_CORTE_TIEMPO ? "tiempo" : g_corte == WN_CORTE_TAMANO ? "tamano" : "red"); }
+    if (g_stream) tput(l, TRACE_L, &q, " | sse");
+    if (g_ronda) { tput(l, TRACE_L, &q, " | sigue "); tnum(l, TRACE_L, &q, g_ronda); }
+    if (!ok) tput(l, TRACE_L, &q, " | FALLO");
+    {   struct llm_diag_ult *u = &g_ult; uint32_t k = 0;
+        while (g_trace_tag[k] && k + 1 < sizeof u->tag) { u->tag[k] = g_trace_tag[k]; k++; }
+        u->tag[k] = 0;
+        for (k = 0; g_fin[k] && k + 1 < sizeof u->fin; k++) u->fin[k] = g_fin[k];
+        u->fin[k] = 0;
+        u->corte = g_corte; u->stream = g_stream; u->ronda = g_ronda; u->ok = ok; u->lim = g_lim; u->bytes = g_bytes ? g_bytes : slen_(json);
+        u->ms = (uint32_t)(now - t0); u->resp = reply_chars; u->tin = pi; u->tout = co; u->recortada = llm_recortada; }
     g_trace_head = (g_trace_head + 1) % TRACE_N; if (g_trace_n < TRACE_N) g_trace_n++;
-    static char f[TRACE_N * 162]; uint32_t fq = 0; f[0] = 0;
+    static char f[TRACE_N * (TRACE_L + 2)]; uint32_t fq = 0; f[0] = 0;
     for (int i = 0; i < g_trace_n; i++) { int k = (g_trace_head - g_trace_n + i + TRACE_N) % TRACE_N; tput(f, sizeof f, &fq, g_trace[k]); tput(f, sizeof f, &fq, "\n"); }
     (void)vfs_write("/agent/traza.txt", f, fq);
     llm_trace_tag("?");
 }
 static uint32_t slen_(const char *s) { uint32_t n = 0; while (s && s[n]) n++; return n; }
 
+static int chat_hist_vivo(const struct llm_conf *c, const struct llm_http *h, char *body, uint32_t blen, uint32_t bcap, struct llm_vivo *v,
+                          char *reply_out, uint32_t reply_max, uint32_t timeout_ms, const volatile int *cancel, int nimg, uint32_t pchars);
+static void llm_continua(const char *system, const struct llm_msg *base, int nbase, char *reply_out, uint32_t reply_max,
+                         uint32_t timeout_ms, const volatile int *cancel);
 static int llm_request(const char *prompt, int json_mode, char *reply_out, uint32_t reply_max, uint32_t timeout_ms)
 {
     const struct llm_conf *c = llm_conf_get();
@@ -548,10 +578,30 @@ static int llm_request(const char *prompt, int json_mode, char *reply_out, uint3
     int ok = 0;
     llm_last_error[0] = 0; llm_recortada = 0;
     uint64_t t_start = timer_get_uptime_ms();
-    llm_proto_max_tokens = llm_tam()->salida;
+    {   /* SOMA_599_PROGRAMADOR_GRANDE: el cuerpo de la peticion crece con el prompt (antes, sin contexto fijado, 64 KB: el programador
+         * no podia mandar un programa grande a revisar: "la peticion no cabe"). Escapado en JSON: hasta 6 bytes por byte. */
+        uint64_t need = (uint64_t)slen_(prompt) * 6u + 65536u;
+        if (need > g_pay_cap && need <= (256u << 20)) {
+            char *nb = (char *)kmalloc((uint32_t)need);
+            if (nb) { kfree(payload_buf); payload_buf = nb; g_pay_cap = (uint32_t)need; }
+        }
+    }
+    llm_proto_max_tokens = g_lim = llm_tam_limite();             /* SOMA_598_LLM_SIN_CORTES: 0 = sin limite (antes 8192/16384) */
+    diag_nueva();
     int blen = llm_proto_chat(c, prompt, json_mode, payload_buf, g_pay_cap, &h);
     if (blen < 0) { set_err("LLM: ", llm_proto_strerror(blen)); kprint(llm_last_error); kprint("\n"); goto out; }
     uint8_t ip[4]; uint16_t port;
+    if (c->prov != LLM_SOMA) {      /* SOMA_598: los servidores, en streaming: el plazo es de inactividad y no de reloj (antes una
+                                     * respuesta larga pasaba del plazo total y llegaba cortada, o no llegaba) */
+        static struct llm_vivo mudo;
+        int r = chat_hist_vivo(c, &h, payload_buf, (uint32_t)blen, g_pay_cap, &mudo, reply_out, reply_max, timeout_ms, 0, 0, slen_(prompt));
+        if (r == -8) {                                            /* Claude: otra vez con el tope que admite ese modelo */
+            diag_nueva(); blen = llm_proto_chat(c, prompt, json_mode, payload_buf, g_pay_cap, &h);
+            r = blen < 0 ? 0 : chat_hist_vivo(c, &h, payload_buf, (uint32_t)blen, g_pay_cap, &mudo, reply_out, reply_max, timeout_ms, 0, 0, slen_(prompt));
+        }
+        if (r != -9) { ok = r == 1; goto out; }
+        diag_nueva();
+    }
     if (c->prov == LLM_SOMA) {                                                              /* SOMA_329_IA_LOCAL */
         int n = llm_soma(c, payload_buf, (uint32_t)blen, http_resp_buf, g_resp_cap, timeout_ms, 0, 0);
         if (n >= 0 && !llm_proto_reply(c, http_resp_buf, reply_out, reply_max)) set_err("LLM: la respuesta del motor local no trae texto", "");
@@ -577,6 +627,7 @@ static int llm_request(const char *prompt, int json_mode, char *reply_out, uint3
     {
         static struct wn_resp rs;
         int rc = llm_fetch(&h, payload_buf, (uint32_t)blen, timeout_ms, &rs);
+        g_corte = rs.corte; g_bytes = rs.len;                                               /* SOMA_598 */
         if (rc != 0 || rs.status != 200 || !rs.body) { llm_fetch_error(rc, &rs); kprint(llm_last_error); kprint("\n"); }
         else if (!llm_proto_reply(c, rs.body, reply_out, reply_max)) { set_err("LLM: la respuesta no trae texto (", llm_prov_label(c->prov)); kprint(llm_last_error); kprint(")\n"); }
         else ok = 1;
@@ -586,6 +637,10 @@ static int llm_request(const char *prompt, int json_mode, char *reply_out, uint3
     }
 out:
     __atomic_clear(&g_llm_busy, __ATOMIC_RELEASE);
+    if (ok) {                                                     /* SOMA_598: el modelo paro por limite: que siga */
+        struct llm_msg m = { LLM_ROL_USER, prompt };
+        llm_continua(llm_proto_sistema(), &m, 1, reply_out, reply_max, timeout_ms, 0);
+    }
     return ok;
 }
 
@@ -603,6 +658,36 @@ int llm_chat_ex(const char *system, const char *prompt, const struct llm_img *im
 {
     struct llm_msg m = { LLM_ROL_USER, prompt ? prompt : "" };
     return llm_chat_hist(system, &m, 1, img, nimg, max_tokens, reply_out, reply_max, timeout_ms, 0);
+}
+/* SOMA_565_IA_SIN_RAZONAR: como llm_chat_ex, pero solo vale si hay respuesta despues de quitar el razonamiento (<think>...,
+ * "[Razonamiento]:"). Un modelo que razona antes de contestar puede gastar todo el espacio de salida en eso: el servidor devuelve el
+ * contenido vacio (o el motor local, el <think> sin cerrar) y las aplicaciones decian "El modelo de lenguaje no ha contestado",
+ * como si no estuviera. Entonces se pide otra vez, con el doble de espacio y que conteste directamente; si tampoco, el error dice
+ * lo que ha pasado. Devuelve 1 con la respuesta ya limpia en reply_out, o 0 con el motivo en llm_last_error. */
+uint32_t it_sin_razonamiento(char *r);                           /* inv_tema.c */
+const char *const LLM_SOLO_RAZONAMIENTO =
+    "LLM: el modelo ha devuelto solo su razonamiento, sin la respuesta (se le acabo el espacio de salida razonando). Prueba con una "
+    "peticion mas corta, sube la salida con llm-limites o usa un modelo sin razonamiento.";
+int llm_chat_texto(const char *system, const char *prompt, int max_tokens, char *reply_out, uint32_t reply_max, uint32_t timeout_ms)
+{
+    int ok = llm_chat_ex(system, prompt, 0, 0, max_tokens, reply_out, reply_max, timeout_ms);
+    if (ok != 1) return 0;
+    if (it_sin_razonamiento(reply_out) > 0) return 1;
+    uint32_t pl = slen_(prompt);
+    static const char EXTRA[] = "\n\n(Contesta directamente con el resultado que se pide, sin razonar antes en voz alta ni explicar el proceso.)";
+    char *p2 = (char *)kmalloc(pl + sizeof EXTRA);
+    if (p2) {
+        for (uint32_t i = 0; i < pl; i++) p2[i] = prompt[i];
+        for (uint32_t i = 0; i < sizeof EXTRA; i++) p2[pl + i] = EXTRA[i];
+        int mt = max_tokens > 0 ? max_tokens * 2 : (int)llm_tam()->salida * 2; if (mt > 16384) mt = 16384; if (mt < 2048) mt = 2048;
+        ok = llm_chat_ex(system, p2, 0, 0, mt, reply_out, reply_max, timeout_ms);
+        kfree(p2);
+        if (ok == 1 && it_sin_razonamiento(reply_out) > 0) return 1;
+        if (ok != 1 && llm_last_error[0]) return 0;
+    }
+    set_err(LLM_SOLO_RAZONAMIENTO, "");
+    reply_out[0] = 0;
+    return 0;
 }
 /* SOMA_285_CHAT: conversacion de varios turnos (la aplicacion de chat). cancel != NULL: se puede cortar la espera (*cancel = 1). */
 /* ---------------------------------------------------------------- SOMA_364_CHAT_VIVO: la respuesta mientras llega */
@@ -631,9 +716,16 @@ static void vivo_copia(char *d, uint32_t cap, volatile uint32_t *dn, const char 
     d[n] = 0; *dn = n;
 }
 /* el nucleo es cooperativo: mientras se copia, la ventana (otro hilo del nucleo 0) no puede leer a medias */
+/* SOMA_598: en una continuacion automatica la ventana ve lo de antes + lo nuevo */
+static const char *g_vpre; static uint32_t g_vpre_n;
 static void vivo_publica(struct llm_vivo *v, const struct lv_res *r)
 {
-    vivo_copia(v->txt, v->cap, &v->n, r->txt ? r->txt : "", r->tn);
+    if (g_vpre_n && v->txt && v->cap > g_vpre_n + 1) {
+        uint32_t n = r->tn; if (n > v->cap - 1 - g_vpre_n) n = v->cap - 1 - g_vpre_n;
+        for (uint32_t i = 0; i < g_vpre_n; i++) v->txt[i] = g_vpre[i];
+        for (uint32_t i = 0; i < n; i++) v->txt[g_vpre_n + i] = r->txt[i];
+        v->txt[g_vpre_n + n] = 0; v->n = g_vpre_n + n;
+    } else vivo_copia(v->txt, v->cap, &v->n, r->txt ? r->txt : "", r->tn);
     vivo_copia(v->pen, v->pcap, &v->pn, r->pen ? r->pen : "", r->pn);
     v->vivo = 1; v->ver++;
 }
@@ -656,7 +748,8 @@ static void vivo_final(struct llm_vivo *v, char *reply, uint32_t reply_max, int 
             if (r.pn) { vivo_copia(reply, reply_max, &r.tn, r.txt, r.tn); vivo_copia(v->pen, v->pcap, &v->pn, r.pen, r.pn); }
         }
         vivo_res_libera(&r);
-        vivo_copia(v->txt, v->cap, &v->n, reply, slen_(reply));
+        if (g_vpre_n) { struct lv_res t; t.txt = reply; t.tn = slen_(reply); t.pen = v->pen; t.pn = v->pn; vivo_publica(v, &t); v->vivo = 0; }   /* SOMA_598 */
+        else vivo_copia(v->txt, v->cap, &v->n, reply, slen_(reply));
     }
     v->ver++;
 }
@@ -671,7 +764,7 @@ static void vivo_http_cb(const char *raw, uint32_t n, void *a)          /* servi
 {
     struct vivo_ctx *x = (struct vivo_ctx *)a;
     uint64_t t = timer_get_uptime_ms();
-    if (t - x->t < 80) return;
+    if (t - x->t < 80u + n / 32768u) return;                         /* SOMA_598: con respuestas enormes, menos a menudo */
     x->t = t;
     if (lv_sse(x->fmt, raw, n, 1, 0, x->r) == 1) vivo_publica(x->v, x->r);
 }
@@ -705,12 +798,17 @@ static int chat_hist_vivo(const struct llm_conf *c, const struct llm_http *h, ch
     static struct wn_resp rs;
     struct wn_req rq; memset(&rq, 0, sizeof rq); memset(&rs, 0, sizeof rs);
     rq.url = url; rq.method = legacy ? "POST" : h->method; rq.body = body; rq.body_len = blen; rq.ctype = "application/json"; rq.accept = "text/event-stream";
-    rq.timeout_ms = timeout_ms; rq.max_body = tam_max(1u << 20, llm_tam()->http); rq.no_redirect = 1; rq.extra_headers = legacy ? 0 : h->headers;
+    /* SOMA_598_LLM_SIN_CORTES: en streaming el plazo es de inactividad (se renueva con cada trozo): mientras el modelo escriba no
+     * se corta. Al menos 10 minutos sin nada (un modelo grande con un contexto enorme tarda en dar el primer token). Y sitio de sobra
+     * para el flujo SSE (cada token llega envuelto en JSON: unas 50 veces el texto). */
+    rq.timeout_ms = timeout_ms < 600000u ? 600000u : timeout_ms; rq.max_body = 128u << 20; rq.no_redirect = 1; rq.extra_headers = legacy ? 0 : h->headers;
     rq.direct = 1; rq.cancel = cancel; rq.stream = 1;
     uint64_t t_start = timer_get_uptime_ms();
     int ok = 0;
-    v->vivo = 1; v->n = v->pn = 0; v->ver++;
-    int rc = wn_fetch_isolated_vivo(&rq, &rs, vivo_http_cb, &x);
+    int mudo = !v->txt && !v->cap && !v->pen;                        /* SOMA_598: sin ventana que lo ensene (agente, programador...) */
+    v->vivo = 1; if (!g_vpre_n) v->n = 0; v->pn = 0; v->ver++;
+    int rc = mudo ? wn_fetch_isolated(&rq, &rs) : wn_fetch_isolated_vivo(&rq, &rs, vivo_http_cb, &x);
+    g_stream = 1; g_corte = rs.corte; g_bytes = rs.len;
     if (cancel && *cancel) set_err("LLM: cancelado", "");
     else if (rc != 0 || rs.status != 200 || !rs.body) {
         static char m[200]; m[0] = 0;
@@ -721,8 +819,14 @@ static int chat_hist_vivo(const struct llm_conf *c, const struct llm_http *h, ch
         } else if (rc == 0 && m[0]) set_err("LLM: el servidor responde: ", m);
         else llm_fetch_error(rc, &rs);
         kprint(llm_last_error); kprint("\n");
+        if (c->prov == LLM_CLAUDE && rc == 0 && m[0]) {               /* SOMA_598: este modelo de Claude admite menos salida: se repite */
+            uint32_t t = llm_proto_claude_tope_de(m);
+            if (t && (!llm_proto_claude_tope || t < llm_proto_claude_tope)) { llm_proto_claude_tope = t; ok = -8; }
+        }
     } else {
         int k = lv_sse(fmt, rs.body, rs.len, 0, 1, &r);
+        { uint32_t i = 0; for (; r.fin[i] && i + 1 < sizeof g_fin; i++) g_fin[i] = r.fin[i]; g_fin[i] = 0; }    /* SOMA_598 */
+        if (k == 0) { g_stream = 0; lv_fin_json(rs.body, g_fin, sizeof g_fin); }
         if (k == 0) {                                                  /* el servidor contesto sin streaming: JSON normal */
             if (llm_proto_reply(c, rs.body, reply_out, reply_max) || (legacy && extract_json_content(rs.body, reply_out, reply_max))) ok = 1;
             else set_err("LLM: la respuesta no trae texto (", llm_prov_label(c->prov));
@@ -736,11 +840,12 @@ static int chat_hist_vivo(const struct llm_conf *c, const struct llm_http *h, ch
     trace_record(t_start, pchars, rc == 0 ? rs.body : 0, ok == 1 ? slen_(reply_out) : 0, ok == 1);
     wn_free_isolated(&rs);
     vivo_res_libera(&r);
+    v->vivo = 0;
     return ok;
 }
 
-int llm_chat_hist(const char *system, const struct llm_msg *msgs, int nmsg, const struct llm_img *img, int nimg, int max_tokens,
-                  char *reply_out, uint32_t reply_max, uint32_t timeout_ms, const volatile int *cancel)
+static int chat_hist_una(const char *system, const struct llm_msg *msgs, int nmsg, const struct llm_img *img, int nimg, int max_tokens,
+                         char *reply_out, uint32_t reply_max, uint32_t timeout_ms, const volatile int *cancel)
 {
     const struct llm_conf *c = llm_conf_get();
     if (nimg > 0 && llm_vision_unsupported()) { set_err("LLM: el modelo no admite imagenes", ""); return -2; }
@@ -753,15 +858,24 @@ int llm_chat_hist(const char *system, const struct llm_msg *msgs, int nmsg, cons
     int ok = 0;
     llm_last_error[0] = 0;
     llm_recortada = 0;
-    { const struct llm_tam *t = llm_tam();                    /* SOMA_260_LLM_TAM: la salida elegida en llm-limites manda si es mayor */
-      if (max_tokens <= 0) max_tokens = (int)t->salida; else if (t->salida_fijada && (uint32_t)max_tokens < t->salida) max_tokens = (int)t->salida; }
+    /* SOMA_598_LLM_SIN_CORTES: lo que pida la aplicacion (3000, 6000, 16000...) ya no recorta: solo el limite que haya puesto el
+     * usuario con llm-limites salida; si no puso ninguno, no se manda (el del modelo). */
+    (void)max_tokens; max_tokens = (int)llm_tam_limite(); g_lim = (uint32_t)max_tokens;
+    diag_nueva();
     int blen = llm_proto_chat_hist(c, system, msgs, nmsg, img, nimg, max_tokens, body, cap, &h);
     if (blen < 0) { set_err("LLM: ", llm_proto_strerror(blen)); goto out; }
-    if (viv && c->prov != LLM_SOMA) {                                    /* SOMA_364_CHAT_VIVO: los servidores, en streaming */
+    static struct llm_vivo mudo;                                         /* SOMA_598: sin ventana, tambien en streaming */
+    if (c->prov != LLM_SOMA) {                                           /* SOMA_364_CHAT_VIVO: los servidores, en streaming */
         uint32_t pchars = slen_(system); for (int k = 0; k < nmsg; k++) pchars += slen_(msgs[k].text);
         if (ensure_llm_buffers_ex(1)) {
-            int r = chat_hist_vivo(c, &h, body, (uint32_t)blen, cap + 64, viv, reply_out, reply_max, timeout_ms, cancel, nimg, pchars);
+            int r = chat_hist_vivo(c, &h, body, (uint32_t)blen, cap + 64, viv ? viv : &mudo, reply_out, reply_max, timeout_ms, cancel, nimg, pchars);
+            if (r == -8) {                                        /* SOMA_598: Claude con el tope que admite ese modelo */
+                diag_nueva(); blen = llm_proto_chat_hist(c, system, msgs, nmsg, img, nimg, max_tokens, body, cap, &h);
+                r = blen < 0 ? 0 : chat_hist_vivo(c, &h, body, (uint32_t)blen, cap + 64, viv ? viv : &mudo, reply_out, reply_max, timeout_ms, cancel, nimg, pchars);
+                if (r == -8) r = 0;
+            }
             if (r != -9) { ok = r; goto out; }
+            diag_nueva();
         }
     }
     {   /* SOMA_286_YOUTUBE: el servidor local (http://IP:puerto sin clave) va por el mismo camino que el agente (llm_request), el que
@@ -816,6 +930,7 @@ int llm_chat_hist(const char *system, const struct llm_msg *msgs, int nmsg, cons
         uint64_t t_start = timer_get_uptime_ms();
         uint32_t pchars = slen_(system); for (int k = 0; k < nmsg; k++) pchars += slen_(msgs[k].text);
         int rc = wn_fetch_isolated(&rq, &rs);   /* SOMA_325_LLM_AISLADO */
+        g_corte = rs.corte; g_bytes = rs.len;                                               /* SOMA_598 */
         if (rc != 0 || rs.status != 200 || !rs.body) {
             static char m[200]; m[0] = 0;
             if (rc == 0 && rs.body) (void)llm_proto_error(rs.body, m, sizeof m);
@@ -835,6 +950,94 @@ out:
     __atomic_clear(&g_llm_busy, __ATOMIC_RELEASE);
     kfree(body);
     return ok;
+}
+
+/* SOMA_598_LLM_SIN_CORTES: continuacion automatica. Si el modelo paro por su limite de salida (finish_reason length / max_tokens; con
+ * Claude, que exige un limite, o con un servidor que pone el suyo), se le pasa lo que ya escribio y se le pide que siga justo donde lo
+ * dejo; se junta todo. Hasta 8 vueltas (o hasta llenar el sitio de quien llama). Asi una historia de 8000 palabras o un programa largo
+ * llegan enteros aunque el servidor no deje escribirlos de una vez. */
+static const char SIGUE[] = "Tu respuesta anterior se corto porque llego al limite de salida. Continua EXACTAMENTE donde lo dejaste, "
+    "sin repetir nada de lo ya escrito, sin saludar, sin resumir y sin comentarios: escribe solo el texto que falta, empezando por "
+    "la siguiente palabra o caracter.";
+#define LLM_SIGUE_MAX 8
+static void llm_continua(const char *system, const struct llm_msg *base, int nbase, char *reply_out, uint32_t reply_max,
+                         uint32_t timeout_ms, const volatile int *cancel)
+{
+    if (!lv_fin_por_limite(g_fin) || nbase < 1 || nbase > 512) return;
+    struct llm_vivo *viv = vivo_hilo();
+    struct llm_msg *m = (struct llm_msg *)kmalloc((uint32_t)(nbase + 2) * sizeof *m);
+    if (!m) return;
+    for (int i = 0; i < nbase; i++) m[i] = base[i];
+    int vueltas = 0;
+    while (lv_fin_por_limite(g_fin) && vueltas < LLM_SIGUE_MAX && !(cancel && *cancel)) {
+        uint32_t n = slen_(reply_out);
+        if (n + 256u >= reply_max) { kprint("LLM: la respuesta ya llena el sitio de quien la pidio: no se sigue\n"); break; }
+        char *mas = (char *)kmalloc(reply_max - n);
+        if (!mas) break;
+        mas[0] = 0;
+        m[nbase].rol = LLM_ROL_ASSISTANT; m[nbase].text = reply_out;
+        m[nbase + 1].rol = LLM_ROL_USER; m[nbase + 1].text = SIGUE;
+        kprint("LLM: el modelo paro por su limite de salida; se le pide que siga ("); kprint_dec((uint32_t)(vueltas + 1)); kprint(")\n");
+        char tag[40]; { uint32_t i = 0; while (g_ult.tag[i] && i + 1 < sizeof tag) { tag[i] = g_ult.tag[i]; i++; } tag[i] = 0; }
+        llm_trace_tag(tag);
+        g_vpre = reply_out; g_vpre_n = n;
+        g_ronda = vueltas + 1;
+        int ok = chat_hist_una(system, m, nbase + 2, 0, 0, 0, mas, reply_max - n, timeout_ms, cancel);
+        g_ronda = 0; g_vpre = 0; g_vpre_n = 0;
+        if (ok == 1) { uint32_t k = 0; while (mas[k] && n + k + 1 < reply_max) { reply_out[n + k] = mas[k]; k++; } reply_out[n + k] = 0; }
+        kfree(mas);
+        vueltas++;
+        if (ok != 1) { llm_last_error[0] = 0; break; }        /* lo que ya hay sigue valiendo */
+    }
+    kfree(m);
+    if (viv) { vivo_copia(viv->txt, viv->cap, &viv->n, reply_out, slen_(reply_out)); viv->ver++; }
+    if (lv_fin_por_limite(g_fin)) kprint("LLM: tras las continuaciones el modelo sigue sin acabar (mira llm-cortes)\n");
+}
+int llm_chat_hist(const char *system, const struct llm_msg *msgs, int nmsg, const struct llm_img *img, int nimg, int max_tokens,
+                  char *reply_out, uint32_t reply_max, uint32_t timeout_ms, const volatile int *cancel)
+{
+    int ok = chat_hist_una(system, msgs, nmsg, img, nimg, max_tokens, reply_out, reply_max, timeout_ms, cancel);
+    if (ok == 1) llm_continua(system, msgs, nmsg, reply_out, reply_max, timeout_ms, cancel);
+    return ok;
+}
+
+/* SOMA_598_LLM_SIN_CORTES: "llm-cortes": donde se corto (o no) la ultima respuesta del modelo, y las ultimas llamadas. */
+static void dput(char *o, uint32_t cap, uint32_t *q, const char *t) { tput(o, cap, q, t); }
+static void dnum(char *o, uint32_t cap, uint32_t *q, long v) { tnum(o, cap, q, v); }
+uint32_t llm_cortes_texto(char *o, uint32_t cap)
+{
+    uint32_t q = 0; if (cap) o[0] = 0;
+    const struct llm_tam *t = llm_tam(); const struct llm_conf *c = llm_conf_get();
+    dput(o, cap, &q, "Diagnostico de las respuestas del modelo (SOMA_598)\n");
+    dput(o, cap, &q, "  proveedor: "); dput(o, cap, &q, llm_prov_label(c->prov)); dput(o, cap, &q, "\n");
+    dput(o, cap, &q, "  limite de salida que manda SOMA: ");
+    if (llm_tam_limite()) { dnum(o, cap, &q, (long)llm_tam_limite()); dput(o, cap, &q, " tokens (puesto con llm-limites salida; 'llm-limites salida 0' lo quita)\n"); }
+    else if (c->prov == LLM_CLAUDE) { dput(o, cap, &q, "Claude lo exige: "); dnum(o, cap, &q, (long)(llm_proto_claude_tope ? llm_proto_claude_tope : 32000u)); dput(o, cap, &q, " tokens, y si se llega se le pide que siga\n"); }
+    else dput(o, cap, &q, "ninguno (el modelo escribe hasta acabar o llenar su contexto)\n");
+    dput(o, cap, &q, "  espera: en streaming, plazo de INACTIVIDAD (al menos 10 min sin recibir nada); mientras escribe no se corta\n");
+    dput(o, cap, &q, "  si el modelo para por limite: se le pide que siga, hasta 8 veces, y se junta todo\n");
+    dput(o, cap, &q, "  sitio para una respuesta: "); dnum(o, cap, &q, (long)(t->texto >> 10)); dput(o, cap, &q, " KB (texto plano; lo que de quien la pide puede ser menos)\n");
+    const struct llm_diag_ult *u = &g_ult;
+    if (!u->ms && !u->bytes) { dput(o, cap, &q, "\nTodavia no ha habido ninguna llamada al modelo desde el arranque.\n"); return q; }
+    dput(o, cap, &q, "\nUltima llamada ("); dput(o, cap, &q, u->tag); dput(o, cap, &q, "): ");
+    dnum(o, cap, &q, (long)u->ms); dput(o, cap, &q, " ms, "); dnum(o, cap, &q, (long)u->bytes); dput(o, cap, &q, " bytes recibidos, ");
+    dnum(o, cap, &q, (long)u->resp); dput(o, cap, &q, " caracteres de respuesta");
+    if (u->tout >= 0) { dput(o, cap, &q, ", "); dnum(o, cap, &q, u->tout); dput(o, cap, &q, " tokens escritos"); }
+    dput(o, cap, &q, u->stream ? " (streaming)\n" : "\n");
+    dput(o, cap, &q, "  Que paso: ");
+    if (!u->ok) dput(o, cap, &q, "FALLO: no llego respuesta valida. Motivo: "), dput(o, cap, &q, llm_last_error[0] ? llm_last_error : "(sin detalle)"), dput(o, cap, &q, "\n");
+    else if (u->corte == WN_CORTE_TIEMPO) dput(o, cap, &q, "SOMA dejo de esperar (el servidor estuvo demasiado tiempo sin mandar nada): la respuesta esta incompleta.\n");
+    else if (u->corte == WN_CORTE_TAMANO) dput(o, cap, &q, "la respuesta paso del maximo de bytes que se reciben (128 MB en streaming): esta incompleta.\n");
+    else if (u->corte == WN_CORTE_RED) dput(o, cap, &q, "se corto la conexion con el servidor a mitad: la respuesta esta incompleta.\n");
+    else if (u->recortada) dput(o, cap, &q, "el modelo acabo, pero el texto no cabia en el sitio de la aplicacion que lo pidio y se recorto (lo dice al final).\n");
+    else if (lv_fin_por_limite(u->fin)) { dput(o, cap, &q, "el modelo paro por limite de salida ("); dput(o, cap, &q, u->fin); dput(o, cap, &q, u->lim ? ", el de llm-limites" : ", el del servidor o del modelo"); dput(o, cap, &q, ") incluso tras pedirle que siguiera.\n"); }
+    else if (u->fin[0]) { dput(o, cap, &q, "termino por si mismo (fin: "); dput(o, cap, &q, u->fin); dput(o, cap, &q, "): respuesta completa.\n"); }
+    else dput(o, cap, &q, "el servidor no dijo por que paro (sin finish_reason); no hubo corte de SOMA.\n");
+    if (u->ronda) { dput(o, cap, &q, "  Fue la continuacion n. "); dnum(o, cap, &q, u->ronda); dput(o, cap, &q, " de una respuesta que el modelo dejo a medias.\n"); }
+    dput(o, cap, &q, "\nUltimas llamadas (lim = limite enviado, fin = por que paro el modelo, CORTE = lo corto SOMA, sigue = continuacion):\n");
+    int desde = g_trace_n > 12 ? g_trace_n - 12 : 0;
+    for (int i = desde; i < g_trace_n; i++) { int k = (g_trace_head - g_trace_n + i + TRACE_N) % TRACE_N; dput(o, cap, &q, "  "); dput(o, cap, &q, g_trace[k]); dput(o, cap, &q, "\n"); }
+    return q;
 }
 
 /* ---------------------------------------------------------------- SOMA_196: lanzador del servidor local (tools/soma_lanzador.py) */
@@ -894,6 +1097,18 @@ static int launcher_post(int what, const char *model)
     return r;
 }
 int llm_launcher_stop(void) { return launcher_post(LLM_L_STOP, 0) == 0 ? 0 : -1; }
+/* SOMA_573_IA_CIFRADA: el certificado del puerto con TLS del servidor de IA local (tools/ia_tls.py, lo arranca el lanzador).
+ * 0 = bien (pem, huella y puerto); -1 = error (motivo en llm_last_error). */
+int llm_launcher_cert(char *pem, uint32_t pmax, char *huella, uint32_t hmax, int *puerto)
+{
+    static struct wn_resp rs;
+    while (__atomic_test_and_set(&g_llm_busy, __ATOMIC_ACQUIRE)) thread_sleep(5);
+    int r = launcher_call(LLM_L_CERT, 0, &rs);
+    if (r == 0 && !llm_proto_launcher_cert(rs.body, pem, pmax, huella, hmax, puerto)) { set_err("Lanzador: no ha dado un certificado (es un lanzador anterior al 573 o el servidor no tiene openssl)", ""); r = -1; }
+    wn_free_isolated(&rs);
+    __atomic_clear(&g_llm_busy, __ATOMIC_RELEASE);
+    return r == 0 ? 0 : -1;
+}
 
 /* SOMA_278_EMBEDDINGS: el servidor de embeddings (memoria de SOMA). Es independiente del del LLM: arrancarlo o pararlo no lo toca. */
 int llm_launcher_emb_status(void)

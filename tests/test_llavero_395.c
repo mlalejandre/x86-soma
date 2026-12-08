@@ -14,6 +14,13 @@ int main(void)
     CHECK(llv_ruta_cifrada("/etc/llm.conf")); CHECK(llv_ruta_cifrada("/etc/correo.conf"));
     CHECK(llv_ruta_cifrada("/etc/secreto/youtube.conf")); CHECK(llv_ruta_cifrada("etc/secreto/a/b.txt")); CHECK(llv_ruta_cifrada("//etc/./llm.conf"));
     CHECK(!llv_ruta_cifrada("/etc/wifi.conf"));                       /* secreto del sistema: la red conecta antes del desbloqueo */
+    /* SOMA_585_CAJA_FUERTE */
+    CHECK(llv_ruta_cifrada("/usuario/Caja fuerte/nota.txt")); CHECK(llv_ruta_cifrada("/usuario/caja FUERTE/a/b.pdf"));
+    CHECK(llv_ruta_cifrada("/usuario/./Caja fuerte/x")); CHECK(llv_ruta_cifrada("/usuario/Documentos/../Caja fuerte/x"));
+    CHECK(!llv_ruta_cifrada("/usuario/Caja fuerte")); CHECK(!llv_ruta_cifrada("/usuario/Caja fuerte/")); CHECK(!llv_ruta_cifrada("/usuario/Caja fuertes/x"));
+    CHECK(!llv_ruta_cifrada("/usuario/Documentos/Caja fuerte/x"));
+    CHECK(llv_caja_donde("/usuario/Caja fuerte") == 1 && llv_caja_donde("/usuario/Caja fuerte/x") == 2 && llv_caja_donde("/usuario/Docs") == 0);
+    CHECK(llv_toca_caja("/usuario/caja fuerte") && !llv_toca_caja("/usuario"));
     CHECK(!llv_ruta_cifrada("/etc/secreto/sesion.conf")); CHECK(!llv_ruta_cifrada("/etc/secreto/llavero.key")); CHECK(!llv_ruta_cifrada("/etc/secreto"));
     CHECK(!llv_ruta_cifrada("/etc/ui.conf")); CHECK(!llv_ruta_cifrada("/usuario/llm.conf")); CHECK(!llv_ruta_cifrada("/etc/secretos.txt")); CHECK(!llv_ruta_cifrada(0));
 

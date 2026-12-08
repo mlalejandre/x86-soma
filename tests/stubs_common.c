@@ -63,6 +63,9 @@ static struct tcb g_tcb;
 struct tcb *thread_current(void) { return &g_tcb; }
 void host_agent_mode(int on) { g_tcb.agent_mode = on; }
 void thread_sleep(uint32_t ms) { g_ms += ms; }
+void thread_sleep_aviso(uint32_t ms, volatile int *aviso) { if (!aviso || !*aviso) g_ms += ms; }   /* SOMA_560_ESCRITORIO_ESPERA */
+void despertador_espera(struct despertador *d, uint32_t ms_max) { if (!d->aviso) g_ms += ms_max; d->aviso = 0; }   /* SOMA_561_HILOS_AVISADOS */
+void despertador_avisa(struct despertador *d) { d->aviso = 1; }
 int  thread_format_table(char *out, uint32_t max) { if (max) out[0] = 0; return 0; }
 #else
 void host_agent_mode(int on) { thread_current()->agent_mode = on; }

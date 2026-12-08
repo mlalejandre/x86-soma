@@ -90,6 +90,11 @@ static void evento(int fmt, const char *j, const char *e, struct lv_res *r)
         if (!r->err[0]) { k = 0; put(r->err, sizeof r->err, &k, "error del servidor", 18); }
         return;
     }
+    {   /* SOMA_598: por que paro (llega en el ultimo trozo; null mientras tanto, que no es cadena y no se lee) */
+        char f[24]; uint32_t k = 0; f[0] = 0;
+        if (jget(j, e, "finish_reason", f, sizeof f, &k) || (k = 0, jget(j, e, "stop_reason", f, sizeof f, &k)) || (k = 0, jget(j, e, "finishReason", f, sizeof f, &k)))
+            if (f[0]) { uint32_t q = 0; r->fin[0] = 0; put(r->fin, sizeof r->fin, &q, f, k); }
+    }
     if (fmt == LV_CLAUDE) {
         if (!contiene(j, e, "\"content_block_delta\"")) return;
         const char *d = jkey(j, e, "delta"); if (!d) return;
@@ -172,9 +177,24 @@ void lv_think(const char *s, uint32_t n, struct lv_res *r)
     put(r->txt, r->tcap, &r->tn, s, n);
 }
 
+int lv_fin_por_limite(const char *f)
+{
+    static const char *const L[] = { "length", "max_tokens", "MAX_TOKENS", "model_length", 0 };
+    for (int i = 0; L[i]; i++) { const char *a = f, *b = L[i]; while (*b && *a == *b) { a++; b++; } if (!*b && !*a) return 1; }
+    return 0;
+}
+void lv_fin_json(const char *json, char *fin, uint32_t cap)
+{
+    if (!cap) return;
+    fin[0] = 0;
+    if (!json) return;
+    const char *e = json; while (*e) e++;
+    uint32_t k = 0;
+    if (!jget(json, e, "finish_reason", fin, cap, &k)) { k = 0; if (!jget(json, e, "stop_reason", fin, cap, &k)) { k = 0; (void)jget(json, e, "finishReason", fin, cap, &k); } }
+}
 int lv_sse(int fmt, const char *raw, uint32_t n, int cabeceras, int final, struct lv_res *r)
 {
-    r->tn = r->pn = 0; r->eventos = 0; r->err[0] = 0;
+    r->tn = r->pn = 0; r->eventos = 0; r->err[0] = 0; r->fin[0] = 0;
     if (r->txt && r->tcap) r->txt[0] = 0;
     if (r->pen && r->pcap) r->pen[0] = 0;
     struct rd d = { raw, n, 0, 0, 0, 0 };

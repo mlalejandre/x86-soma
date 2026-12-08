@@ -21,6 +21,8 @@ uint32_t pci_config_read32(uint8_t b, uint8_t s, uint8_t f, uint8_t off)
 void pci_config_write32(uint8_t b, uint8_t s, uint8_t f, uint8_t off, uint32_t v) { (void)b; (void)s; (void)f; (void)off; (void)v; }
 uint16_t pci_vendor_id(uint8_t b, uint8_t s, uint8_t f) { return (uint16_t)pci_config_read32(b, s, f, 0); }
 uint16_t pci_device_id(uint8_t b, uint8_t s, uint8_t f) { return (uint16_t)(pci_config_read32(b, s, f, 0) >> 16); }
+int pci_msi_pon(uint8_t b, uint8_t s, uint8_t f, uint8_t v, int solo_msi) { (void)b; (void)s; (void)f; (void)v; (void)solo_msi; return 0; }   /* SOMA_575_AVISOS */
+void netif_irq_confirma_pon(void (*f)(void)) { (void)f; }
 int vmm_map_page(uint64_t v, uint64_t p, uint64_t fl) { (void)v; (void)p; (void)fl; return 0; }
 uintptr_t pmm_alloc_frame(void) { return (uintptr_t)aligned_alloc(4096, 4096); }
 uintptr_t pmm_alloc_contig(uint64_t n) { return (uintptr_t)aligned_alloc(4096, n * 4096); }

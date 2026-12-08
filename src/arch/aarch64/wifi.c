@@ -938,7 +938,7 @@ static int wl_if_poll(void *o, uint16_t m, uint16_t *l)
 static const uint8_t *wl_if_mac(void) { return g_wmac; }
 static int wl_if_link(void) { return g_link; }
 static void wl_if_stats(uint32_t *tx, uint32_t *rx, uint64_t *txb, uint64_t *rxb) { if (tx) *tx = g_frames_tx; if (rx) *rx = g_frames_rx; if (txb) *txb = 0; if (rxb) *rxb = 0; }
-const struct netif_ops netif_wlan0 = { "wlan0", "Wi-Fi CYW43455 (SDIO)", wl_if_init, wl_if_send, wl_if_poll, wl_if_mac, wl_if_link, wl_if_stats };
+const struct netif_ops netif_wlan0 = { "wlan0", "Wi-Fi CYW43455 (SDIO)", wl_if_init, wl_if_send, wl_if_poll, wl_if_mac, wl_if_link, wl_if_stats, 0 };   /* SOMA_575_RED_AVISA: sin interrupcion */
 
 /* Conectar y pasar la red de SOMA al Wi-Fi: interfaz wlan0 + DHCP */
 static void connect_and_route(const char *ssid, const char *pass)

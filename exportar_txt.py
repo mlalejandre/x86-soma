@@ -60,7 +60,7 @@ SECRET_GLOBS = ["*.key", "*_key", "*.p12", "*.pfx", "id_rsa*", "*.pem",
                 "*.conf", ".env*"]   # SOMA_339_GITHUB: ningun .conf (cualquiera puede llevar una clave), no solo los de la lista
 # datos generados: aparecen en el indice, sin contenido (salvo --con-datos)
 DATA_FILES = {"src/fonts/vfont_data.h", "src/ui/soma_fonts.c", "src/core/tls_roots.c", "src/arch/x86_64/sbx_testimg.h",
-              "tests/x509_vectors_194.h"}
+              "tests/x509_vectors_194.h", "src/fonts/emoji_datos.inc"}   # SOMA_621_GITHUB: los emoji (2,4 MB de datos)
 THIRD_PARTY = ["third_party/*", "src/apps/simplewebp.h"]
 # temas: conjuntos de archivos que suelen hacer falta juntos
 BASE = ["Makefile", "README.md", "CHANGELOG.md", "src/lang.h", "src/core/arch.h"]
@@ -186,6 +186,18 @@ TEMAS = {
     "procesador": ("Procesador de textos desde el 431: formato, parrafo, pagina, tablas, imagenes, ortografia, vinculos, indice, notas y el Maquetador dentro",
                    ["src/apps/doc*", "src/apps/ortografia*", "src/apps/layout.*", "tests/*doc*_4[3-5]*", "tests/stubs_textos/*", "docs/PARCHE_43[19]_*",
                     "docs/PARCHE_44[05]_*", "docs/PARCHE_45[4-9]_*"]),
+    # SOMA_621_GITHUB: lo nuevo de la publicacion 539-620
+    "captura":    ("captura y grabacion de pantalla: barra, H.264, MP4/MOV y la app Captura (614, 616)",
+                   ["src/core/scrcap*", "src/core/h264_enc.*", "src/core/h264_tablas.inc", "src/core/mp4_wr.*", "src/apps/capapp.*",
+                    "tests/test_h264_616.*", "tests/prueba_captura_614.py", "tests/prueba_grabacion_616.py", "docs/PARCHE_61[46]_*"]),
+    "equipo":     ("hardware del portatil: Bluetooth, bateria, pantalla tactil y lector de huellas (589-597, 608, 615, 617, 619)",
+                   ["src/core/bt*", "src/user/btsvc.c", "src/arch/x86_64/acpi_sys.*", "src/ui/bateria_aviso.h", "src/core/tactil.*",
+                    "src/core/huella.*", "src/ui/gui_bloqueo.c", "tests/*_61[579].*", "tests/tactil_falso.py", "tests/huella_falsa.py",
+                    "docs/PARCHE_589_*", "docs/PARCHE_59[0-7]_*", "docs/PARCHE_608_*", "docs/PARCHE_61[579]_*"]),
+    "sistema":    ("servicios del sistema: permisos, avisos, registro, cortafuegos, papelera, copias, imprimir, accesibilidad, SMB y emoji (600-620)",
+                   ["src/core/permisos.*", "src/ui/avisos.*", "src/core/registro.*", "src/net/cortafuegos*", "src/apps/papelera.*",
+                    "src/apps/copias.*", "src/apps/imprime.*", "src/ui/accesib.*", "src/apps/smb.*", "src/user/smbsvc.c", "src/net/smb*",
+                    "src/core/emoji.*", "docs/PARCHE_6[01]?_*", "docs/PARCHE_620_*"]),
 }
 SECRET_RE = re.compile(r"(sk-ant-[A-Za-z0-9_\-]{16,}|sk-[A-Za-z0-9_\-]{20,}|AIza[0-9A-Za-z_\-]{30,}|gh[pousr]_[A-Za-z0-9]{30,}"
                        r"|xox[abpr]-[A-Za-z0-9\-]{10,}|(?i:bearer)\s+[A-Za-z0-9_\-\.=]{20,}"

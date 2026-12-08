@@ -1167,6 +1167,18 @@ int browser_frame_dirty(uint32_t win_w, uint32_t win_h)
     if (savedlg_active() || s152_tgt >= 0 || s_pg->scroll_req) return 1;
     return browser152_key((int)win_w, (int)win_h) != s152_drawn_key;
 }
+/* SOMA_552_NAVEGADOR_QUIETO: version de lo que se ve, para el latido del escritorio (SOMA_545): la misma clave con la que la ruta
+ * rapida decide si hay fotograma nuevo (browser152_key: el fotograma del proceso aislado, la carga y su animacion, los campos y su
+ * cursor, las pestanas...). Con el dialogo de guardar, un desplazamiento suave o uno pedido, cambia en cada consulta. */
+static uint32_t s_bver;
+uint32_t browser_version(void)
+{
+    if (!s_inited || !s_pg || !s_win_w || !s_win_h) return ++s_bver;
+    r3_sync(s_pg);
+    if (savedlg_active() || s152_tgt >= 0 || s_pg->scroll_req) return ++s_bver;
+    uint64_t k = browser152_key((int)s_win_w, (int)s_win_h);
+    return (uint32_t)(k ^ (k >> 32)) ^ s_bver;
+}
 /* SOMA_190: la pagina trabaja en segundo plano (red, scripts, maquetacion) y el usuario no la toca desde hace 1,5 s: el escritorio
  * le deja casi toda la CPU (con un solo nucleo, cada fotograma de la animacion de carga se la quitaba al hilo que carga). */
 int browser_loading(void)

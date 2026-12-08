@@ -293,8 +293,47 @@ static void test_flush(void)
     CHECK_EQ_INT(audio_flush(&A), 0);                      /* cerrado */
 }
 
+/* SOMA_608_BLUETOOTH_AUDIO: cambiar de salida en mitad de un flujo (altavoces -> auriculares Bluetooth): lo que estaba en la FIFO
+ * sale por la nueva, en orden; la vieja se para; el reloj de audio no retrocede */
+static struct { uint8_t ring[R]; uint32_t pos; int started, stops; uint8_t out[1 << 20]; size_t n; } B;
+static int b_start(void *c, uint32_t r) { (void)c; (void)r; B.started = 1; return 0; }
+static void b_stop(void *c) { (void)c; B.started = 0; B.stops++; }
+static uint32_t b_pos(void *c) { (void)c; return B.pos; }
+static void b_consume(uint32_t n) { for (uint32_t i = 0; i < n; ++i) { if (B.n < sizeof B.out) B.out[B.n++] = B.started ? B.ring[B.pos] : 0; B.pos = (B.pos + 1) % R; } }
+static void test_cambia_hw(void)
+{
+    setup(0); g_accepted = 0; memset(&B, 0, sizeof B); memset(B.ring, 0xEE, sizeof B.ring); B.pos = 777;
+    CHECK_EQ_INT(audio_open(&A, 44100), 0);
+    for (int i = 0; i < 30; ++i) { produce(4096); audio_pump(&A); consume(2048); audio_pump(&A); }
+    uint64_t reloj = audio_media_us(&A);
+    struct audio_hw hb = { 0, B.ring, R, b_start, b_stop, b_pos };
+    audio_cambia_hw(&A, &hb);
+    CHECK_EQ_INT(S.stops, 1);                                  /* la vieja se para */
+    CHECK(audio_media_us(&A) <= reloj + 1);                    /* y el reloj no salta hacia delante */
+    for (int i = 0; i < 60; ++i) { produce(4096); audio_pump(&A); b_consume(2048); audio_pump(&A); CHECK(audio_media_us(&A) + 1 >= reloj); reloj = audio_media_us(&A); }
+    for (int i = 0; i < 200; ++i) { b_consume(4096); audio_pump(&A); }
+    CHECK(B.started && audio_idle(&A));
+    /* lo de la vieja es el principio, en orden; lo de la nueva sigue en orden hasta el final (entre medias, como mucho lo que ya
+     * estaba colocado en la vieja sin sonar: menos de un anillo) */
+    uint64_t a = 0; int ok = 1;
+    for (size_t i = 0; i < S.out_len; ++i) if (S.out[i]) { if (S.out[i] != databyte(a)) { ok = 0; break; } a++; }
+    CHECK(ok);
+    size_t p0 = 0; while (p0 < B.n && !B.out[p0]) p0++;
+    uint64_t b0 = a, hallado = 0;
+    for (; b0 < a + R && !hallado; b0++) {
+        int igual = 1; for (int t = 0; t < 1024 && p0 + t < B.n; t++) if (B.out[p0 + t] != databyte(b0 + t)) { igual = 0; break; }
+        if (igual) hallado = 1;
+    }
+    CHECK(hallado);
+    uint64_t k = b0 - 1;
+    for (size_t i = p0; i < B.n && ok; ++i) if (B.out[i]) { if (B.out[i] != databyte(k)) ok = 0; k++; }
+    CHECK(ok); CHECK_EQ_INT(k, g_accepted);
+    audio_close(&A);
+}
+
 int main(void)
 {
+    test_cambia_hw();
     test_basico();
     test_flujo_continuo();
     test_inanicion_y_reanudar();

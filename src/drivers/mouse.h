@@ -21,9 +21,14 @@ void mouse_shutdown(void);
 int  mouse_poll(int32_t *out_dx, int32_t *out_dy, int *out_left_click);
 int  mouse_set_speed(int pct);   /* SOMA_225_AJUSTES: velocidad del puntero en % (25..300); devuelve la aplicada */
 int  mouse_left_held(void);
+int  mouse_lectura_frecuente(void);  /* SOMA_561_HILOS_AVISADOS: el trackpad tiene un toque por convertir en clic */
 int  mouse_pendiente(void);         /* SOMA_405_ENTRADA_ATENTA: 1 si ha llegado movimiento o un clic sin leer todavia (no lo consume) */
 /* SOMA_PARCHE_024_TERM: rueda y boton derecho */
-void mouse_inject(int32_t dx, int32_t dy, uint8_t buttons, int wheel);   /* PARCHE 047: raton USB (x86_64) */
+void mouse_inject(int32_t dx, int32_t dy, uint8_t buttons, int wheel);
+struct tactil_marco;
+void mouse_tactil_marco(const struct tactil_marco *f);   /* SOMA_617_TACTIL: un fotograma de la pantalla tactil (seguro desde interrupciones) */
+void mouse_tactil_estad(uint32_t *marcos, uint32_t *toques, uint32_t *arrastres, uint32_t *derechos, uint32_t *ruedas);
+extern int mouse_tactil_on;   /* PARCHE 047: raton USB (x86_64) */
 int  mouse_wheel_take(void);        /* muescas acumuladas desde la ultima llamada (positivo = hacia arriba) */
 int  mouse_right_take_click(void);  /* 1 una vez por cada pulsacion del boton derecho */
 void mouse_draw_cursor(int32_t mx, int32_t my);

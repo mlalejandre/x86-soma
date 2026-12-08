@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 void fm_init(void);
+uint32_t fm_version(void);   /* SOMA_551_ARCHIVOS_QUIETOS: cambia cuando puede cambiar lo que se ve */
 void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int show_cursor);
 int  fm_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, char *out_path, uint32_t max_out);
 void fm_handle_key(char c);

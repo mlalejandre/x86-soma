@@ -1,5 +1,6 @@
 #include "httpd.h"
 #include "tcp.h"
+#include "netif.h"                                        /* SOMA_569_REPOSO_VACIO */
 #include "fs.h"
 #include "sysinfo.h"
 #include "thread.h"
@@ -19,7 +20,11 @@ extern void thread_trampoline_asm(void);
 
 #ifndef THREAD_STACK_BASE
 #ifdef __x86_64__
-#define THREAD_STACK_BASE  0x0000000080000000ULL
+/* SOMA_621_GITHUB: las pilas de los hilos, a 384 GiB (antes a 2 GiB). A 2 GiB caian donde el firmware puede poner los registros de
+ * los dispositivos PCI (con 2 GiB de RAM bajo los 4 GiB, OVMF los coloca desde 0x80000000): desde el 606 la ranura de cada pila es
+ * al azar y la pagina de guarda de una podia quitar el mapa de un dispositivo (la Ethernet: fallo de pagina al arrancar). Lejos de
+ * la identidad, del monton (256 GiB + 4 GiB) y del usuario (PML4[1]), y dentro de PML4[0], que comparten todos los espacios. */
+#define THREAD_STACK_BASE  0x0000006000000000ULL
 #else
 #include "platform.h"
 #define THREAD_STACK_BASE  SOMA_THREAD_STACK_BASE /* PARCHE 060: por plataforma */
@@ -36,9 +41,19 @@ extern void thread_trampoline_asm(void);
 static uint8_t thread_slot_used[THREAD_MAX_SLOTS];
 static uint32_t dead_pending = 0;        /* hilos DEAD aun sin recolectar */
 
+/* SOMA_606_KASLR: la ranura de pila de cada hilo, al azar (antes la primera libre: la pila de un hilo estaba siempre en el mismo
+ * sitio de un arranque a otro). En las pruebas del anfitrion, la primera libre (para que sean repetibles). */
 static int thread_slot_alloc(void)
 {
-    for (int i = 0; i < THREAD_MAX_SLOTS; ++i) {
+    int ini = 0;
+#if defined(__x86_64__) && !defined(SOMA_HOST_REAL_THREAD) && !defined(SOMA_HOST_TEST)
+    {   static uint64_t x;
+        uint32_t lo, hi; __asm__ volatile ("rdtsc" : "=a"(lo), "=d"(hi));
+        x ^= ((uint64_t)hi << 32 | lo) * 0x9E3779B97F4A7C15ULL; x ^= x << 13; x ^= x >> 7; x ^= x << 17;
+        ini = (int)(x % THREAD_MAX_SLOTS); }
+#endif
+    for (int k = 0; k < THREAD_MAX_SLOTS; ++k) {
+        int i = (ini + k) % THREAD_MAX_SLOTS;
         if (!thread_slot_used[i]) { thread_slot_used[i] = 1; return i; }
     }
     return -1;
@@ -166,6 +181,7 @@ static void free_thread_stack(uint64_t slot)
     thread_slot_release(slot);
 }
 
+static uint64_t sched_turno;                                     /* SOMA_602: orden de llegada a la cola de listos (en turno entre iguales) */
 struct tcb *thread_create(const char *name, thread_func_t entry, void *arg)
 {
     struct tcb *t = (struct tcb *)kmalloc(sizeof(struct tcb));
@@ -178,6 +194,8 @@ struct tcb *thread_create(const char *name, thread_func_t entry, void *arg)
     t->arg = arg;
     t->state = THREAD_STATE_READY;
     t->ticks_run = 0;
+    t->prio = (uint8_t)thread_prio_de_nombre(t->name);           /* SOMA_602_PLANIFICADOR */
+    t->listo_desde = timer_get_uptime_ms(); t->turno = ++sched_turno;
 
     int slot_idx = thread_slot_alloc();
     if (slot_idx < 0) {
@@ -277,7 +295,7 @@ static void idle_thread_func(void *arg)
     for (;;) {
         thread_reap_dead();
 #ifdef __x86_64__
-        { extern void cpu_idle(void); cpu_idle(); }   /* SOMA_166_T480S: MWAIT con estado C profundo (o HLT); sale con interrupciones */
+        { extern void reloj_reposo_duerme(void); reloj_reposo_duerme(); }   /* SOMA_166_T480S: MWAIT/HLT; SOMA_562_RELOJ_SIN_TIC: sin tic si nadie despierta pronto */
 #else
         arch_pause();
 #endif
@@ -289,10 +307,18 @@ static void idle_thread_func(void *arg)
 /* SOMA_344_RED: con trafico (algo recibido en los ultimos 200 ms) pasa cada 1 ms; en reposo, cada 10 ms como antes (el consumo en
  * reposo no cambia). Desde que los clientes de red van en ring 3, entre una espera y otra de sus llamadas era este hilo quien vaciaba la
  * tarjeta: cada rafaga esperaba hasta 10 ms. */
+static struct despertador netd_desp;                     /* SOMA_569_REPOSO_VACIO */
+static volatile int netd_tx;
+static void netd_avisa_tx(void) { netd_tx = 1; despertador_avisa(&netd_desp); }
+#ifdef __x86_64__
+int apic_system_active(void);
+#endif
 static void netd_thread_func(void *arg)
 {
     (void)arg;
     uint64_t ultimo = 0;
+    netif_aviso_tx = netd_avisa_tx;
+    netif_aviso_irq = netd_avisa_tx;                               /* SOMA_575_RED_AVISA: llego una trama: a trabajar */
     for (;;) {
         int got = 0;
         net_lock();
@@ -303,7 +329,17 @@ static void netd_thread_func(void *arg)
         if (got) ultimo = now;
         /* SOMA_522_RED_REPOSO: tras 3 s sin recibir nada, cada 25 ms (antes 10: 100 despertares por segundo con la red parada).
          * La primera trama tras un reposo largo espera como mucho 25 ms; en cuanto llega, otra vez cada 1 ms. */
-        thread_sleep(now - ultimo < 200 ? 1 : now - ultimo < 3000 ? 10 : 25);
+        /* SOMA_569_REPOSO_VACIO: tras 30 s sin recibir nada, cada 100 ms. Lo que se envia (una peticion, el saludo de una
+         * conexion) despierta a netd y lo pone otra vez a 1 ms, porque la respuesta llegara enseguida; solo lo que llega sin
+         * haberlo pedido tras un reposo largo (un ping, una visita al servidor web) espera como mucho 100 ms. */
+        if (netd_tx) { netd_tx = 0; ultimo = now; }
+        uint32_t ms = now - ultimo < 200 ? 1 : now - ultimo < 3000 ? 10 : now - ultimo < 30000 ? 25 : 100;
+        /* SOMA_575_RED_AVISA: si la tarjeta avisa con una interrupcion al recibir, en reposo basta mirar una vez por segundo */
+#ifdef __x86_64__
+        if (apic_system_active()) (void)netif_irq_prepara(65);
+#endif
+        if (netif_irq_activa() && ms > 1) ms = 1000;
+        if (ms == 1) thread_sleep(1); else despertador_espera(&netd_desp, ms);
     }
 }
 
@@ -366,6 +402,7 @@ void thread_init(void)
     kmain->tid = next_tid++;
     str_copy(kmain->name, "kernel_main", sizeof(kmain->name));
     kmain->state = THREAD_STATE_RUNNING;
+    kmain->prio = PRIO_INTERACTIVA;                              /* SOMA_602: el escritorio corre en kernel_main */
     kmain->next = kmain;
 
 #ifdef __x86_64__
@@ -397,6 +434,36 @@ void thread_init(void)
     kprint("KTHREADS: Inicializado (Hilo 0: 'kernel_main', Hilo 1: 'idle', Hilo 2: 'netd', Hilo 3: 'sysmon')\n");
 }
 
+/* ---------------------------------------------------------------- SOMA_602_PLANIFICADOR */
+volatile int sched_urgente;
+volatile int sched_prioridades = 1;                              /* 0 = como antes (para comparar: planificador clasico) */
+volatile uint64_t sched_prox_urgente_ms = ~0ull;
+static int empieza_(const char *a, const char *b) { while (*b) if (*a++ != *b++) return 0; return 1; }
+static uint32_t sl_(const char *s) { uint32_t n = 0; while (s[n]) n++; return n; }
+int thread_prio_de_nombre(const char *n)
+{
+    static const char *const TR[] = { "audiod", "audioplay", "micplay", "micrec", "hdajack", "voz_grab", "mediad", 0 };
+    static const char *const IN[] = { "kernel_main", "teclas", "usbd", "her_anim", "bt", "uvcd", "habla", "lector", "aviso_voz", "scrcapd", "camdec", 0 };
+    static const char *const FO[] = { "minero", "wiki-baja", "dl_t", "compresor", "informe", "selftest", "noticias-img", "coder_bg", "imprime",
+                                      "red", "horared", "memoria", "medios", "usbsync", "ia_vigia", "acpisci", "maq_export", "discos", "indice", "registro", 0 };   /* indice: SOMA_612; registro: SOMA_610 */
+    if (!n) return PRIO_NORMAL;
+    for (int i = 0; TR[i]; i++) if (empieza_(n, TR[i])) return PRIO_TIEMPO_REAL;
+    for (int i = 0; IN[i]; i++) if (empieza_(n, IN[i]) && (n[sl_(IN[i])] == 0 || IN[i][0] == 'h' || IN[i][0] == 'l')) return PRIO_INTERACTIVA;
+    for (int i = 0; FO[i]; i++) if (empieza_(n, FO[i])) return PRIO_FONDO;
+    return PRIO_NORMAL;
+}
+void thread_set_prio(struct tcb *t, int p) { if (t && p >= PRIO_TIEMPO_REAL && p <= PRIO_FONDO) t->prio = (uint8_t)p; }
+const char *thread_prio_nombre(int p) { return p == 0 ? "tiempo real" : p == 1 ? "interactiva" : p == 2 ? "normal" : "fondo"; }
+static uint64_t sched_elecciones, sched_por_prioridad;
+          /* cuantas veces la prioridad cambio la eleccion */
+uint64_t thread_sched_stats(uint64_t *por_prio) { if (por_prio) *por_prio = sched_por_prioridad; return sched_elecciones; }
+/* prioridad efectiva: la suya, mejorada un nivel por cada SCHED_ENVEJECE_MS que lleva esperando */
+static int prio_ef(const struct tcb *t, uint64_t now)
+{
+    int p = t->prio;
+    if (now > t->listo_desde) { uint64_t sube = (now - t->listo_desde) / SCHED_ENVEJECE_MS; p -= (int)(sube > 60 ? 60 : sube); }   /* sin tope practico: quien espera acaba pasando */
+    return p;
+}
 static void schedule(void)
 {
     if (!multitasking_active || !curr_thread) return;
@@ -414,22 +481,31 @@ static void schedule(void)
         do {
             if (scan->state == THREAD_STATE_SLEEPING && now_ms >= scan->sleep_until_ms) {
                 scan->state = THREAD_STATE_READY;
+                scan->listo_desde = now_ms; scan->turno = ++sched_turno;   /* SOMA_602 */
             }
             scan = scan->next;
         } while (scan != thread_list);
     }
 
-    /* 2. Buscar siguiente hilo READY */
+    /* 2. Buscar siguiente hilo READY: SOMA_602_PLANIFICADOR, el de mas prioridad efectiva; entre los iguales, el que lleva mas
+     * tiempo en la cola (en turno de verdad: antes, el primero de la lista desde el actual). El actual no compite: si cede, pasan
+     * los demas. Con sched_prioridades = 0, exactamente como antes. */
     struct tcb *next = curr_thread->next;
-    struct tcb *candidate = 0;
-
+    struct tcb *candidate = 0, *primero = 0;
+    int mejor = 1000; uint64_t urg = ~0ull;
     while (next != curr_thread) {
         if (next->state == THREAD_STATE_READY && next != idle_tcb) {
-            candidate = next;
-            break;
-        }
+            int pe = sched_prioridades ? prio_ef(next, now_ms) : 0;
+            if (!primero) primero = next;
+            if (!sched_prioridades) { if (!candidate) { candidate = next; mejor = 0; } }      /* como antes: el primero desde el actual */
+            else if (pe < mejor || (pe == mejor && next->turno < candidate->turno)) { mejor = pe; candidate = next; }
+        } else if (next->state == THREAD_STATE_SLEEPING && next->prio <= PRIO_INTERACTIVA && next->sleep_until_ms < urg) urg = next->sleep_until_ms;
         next = next->next;
     }
+    if (curr_thread->state == THREAD_STATE_SLEEPING && curr_thread->prio <= PRIO_INTERACTIVA && curr_thread->sleep_until_ms < urg) urg = curr_thread->sleep_until_ms;
+    sched_prox_urgente_ms = sched_prioridades ? urg : ~0ull;
+    sched_urgente = 0;
+    if (candidate) { sched_elecciones++; if (candidate != primero) sched_por_prioridad++; }
 
     /* Si no hay hilos normales listos, comprobar si el actual puede continuar */
     if (!candidate) {
@@ -450,6 +526,7 @@ static void schedule(void)
     struct tcb *prev = curr_thread;
     if (prev->state == THREAD_STATE_RUNNING) {
         prev->state = THREAD_STATE_READY;
+        prev->listo_desde = now_ms; prev->turno = ++sched_turno;     /* SOMA_602 */
     }
     candidate->state = THREAD_STATE_RUNNING;
     candidate->ticks_run++;
@@ -494,6 +571,51 @@ void thread_sleep(uint32_t ms)
     schedule();
 }
 
+/* SOMA_560_ESCRITORIO_ESPERA: como thread_sleep, pero sin dormir si *aviso ya esta puesto. El hilo se marca dormido y DESPUES
+ * mira el aviso; quien lo pone (una interrupcion) lo pone y DESPUES mira si el hilo duerme para despertarlo. Con un nucleo, la
+ * interrupcion cae antes (el hilo ve el aviso) o despues (la interrupcion lo ve dormido): el aviso no se pierde. */
+void thread_sleep_aviso(uint32_t ms, volatile int *aviso)
+{
+    if (!curr_thread) return;
+    curr_thread->sleep_until_ms = timer_get_uptime_ms() + (uint64_t)ms;
+    curr_thread->state = THREAD_STATE_SLEEPING;
+    __asm__ volatile ("" ::: "memory");
+    if (aviso && *aviso) curr_thread->sleep_until_ms = 0;
+    schedule();
+}
+
+/* SOMA_562_RELOJ_SIN_TIC: cuando el que despierta antes de los hilos dormidos (en ms del reloj). 0 si hay algun hilo listo (o
+ * uno despertado a mano, con sleep_until_ms 0), ~0 si ninguno duerme. Con las interrupciones cerradas (lo llama el hilo ocioso). */
+uint64_t thread_proximo_despertar(void)
+{
+    if (!thread_list) return 0;
+    uint64_t m = ~0ull;
+    struct tcb *t = thread_list;
+    do {
+        if (t != idle_tcb && t != curr_thread) {
+            if (t->state == THREAD_STATE_READY || t->state == THREAD_STATE_RUNNING) return 0;
+            if (t->state == THREAD_STATE_SLEEPING) { if (t->sleep_until_ms == 0) return 0; if (t->sleep_until_ms < m) m = t->sleep_until_ms; }
+        }
+        t = t->next;
+    } while (t && t != thread_list);
+    return m;
+}
+
+/* SOMA_561_HILOS_AVISADOS */
+void despertador_espera(struct despertador *d, uint32_t ms_max)
+{
+    d->hilo = curr_thread;
+    thread_sleep_aviso(ms_max, &d->aviso);
+    d->aviso = 0;
+}
+void despertador_avisa(struct despertador *d)
+{
+    d->aviso = 1;
+    __asm__ volatile ("" ::: "memory");
+    struct tcb *t = d->hilo;
+    if (t && t->state == THREAD_STATE_SLEEPING) { t->sleep_until_ms = 0; if (t->prio <= PRIO_INTERACTIVA) { sched_urgente = 1; sched_need_resched = 1; } }   /* SOMA_602 */
+}
+
 void thread_exit(void)
 {
     if (!curr_thread) return;
@@ -518,6 +640,7 @@ int thread_wake(uint32_t tid)
         if (t->tid == tid) {
             if (t->state != THREAD_STATE_SLEEPING) return 0;
             t->sleep_until_ms = 0;
+            if (t->prio <= PRIO_INTERACTIVA) { sched_urgente = 1; sched_need_resched = 1; }   /* SOMA_602 */
             return 1;
         }
         t = t->next;
@@ -666,7 +789,7 @@ int thread_format_table(char *out, uint32_t max)
 {
     if (!out || max == 0) return 0;
     uint32_t pos = 0;
-    const char *hdr = "TID   NOMBRE          ESTADO     TICKS      RSP\n";
+    const char *hdr = "TID   NOMBRE          ESTADO     TICKS      RSP        PRIO\n";   /* SOMA_602: PRIO */
     while (*hdr && pos < max - 1) out[pos++] = *hdr++;
 
     if (!thread_list) {
@@ -707,6 +830,11 @@ int thread_format_table(char *out, uint32_t max)
         for (int sh = 28; sh >= 0; sh -= 4) line[46 + (7 - sh/4)] = hex[(rsp32 >> sh) & 0xF];
 
         int end_col = 54;
+        {   /* SOMA_602: la prioridad */
+            static const char *const PN[4] = { "RT", "INT", "NOR", "FON" };
+            const char *pn = PN[t->prio & 3]; line[end_col++] = ' ';
+            for (int k = 0; pn[k]; ++k) line[end_col++] = pn[k];
+        }
         line[end_col++] = '\n';
         line[end_col] = '\0';
 

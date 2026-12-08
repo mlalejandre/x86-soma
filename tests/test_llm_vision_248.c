@@ -19,7 +19,7 @@ int main(void)
     CK(strstr(body, "base64,YWJjZA==\""), "local: relleno base64");
     CK(strstr(body, "\"max_tokens\":500"), "local: limite");
     k = llm_proto_chat_ex(&c, 0, "hola", 0, 0, 0, body, sizeof body, &h);
-    CK(k > 0 && strstr(body, "{\"role\":\"user\",\"content\":\"hola\"}") && strstr(body, "\"max_tokens\":8192"), "local sin imagenes: contenido de texto");
+    CK(k > 0 && strstr(body, "{\"role\":\"user\",\"content\":\"hola\"}") && !strstr(body, "max_tokens"), "local sin imagenes: contenido de texto y sin limite (SOMA_598)");
     /* claude */
     llm_conf_set(&c, LLM_CLAUDE, "clave", "sk-ant-x"); c.prov = LLM_CLAUDE;
     k = llm_proto_chat_ex(&c, "S", "mira", im, 1, 0, body, sizeof body, &h);

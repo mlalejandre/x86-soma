@@ -11,8 +11,9 @@
 
 extern uint64_t timer_get_uptime_ms(void);
 
-#define CE_MAX   (256 * 1024)
-#define CE_MAXL  65536
+/* SOMA_599_PROGRAMADOR_GRANDE: el texto y la tabla de lineas crecen segun hace falta (antes 256 KB y 65 536 lineas fijos, medio MB
+ * por ventana aunque el archivo fuera pequeno). Tope: 32 MB de texto, sin tope de lineas. */
+#define CE_MAX   (32u << 20)
 #define CE_UN    400
 #define CE_PX    14
 #define CE_FL    (WF_MONO | WF_RAW)
@@ -52,7 +53,7 @@ struct ur { uint32_t pos; char *d; uint32_t dn; char *i; uint32_t in, icap; uint
 /* SOMA_216_STUDIO: un editor por ventana de SOMA Studio. Texto, lineas, cursor, seleccion, desplazamiento, archivo, deshacer,
  * error marcado y barra de busqueda viven en una instancia; ce_select() elige la de cada ventana (cambio de puntero). */
 struct ce_inst {
-    char B[CE_MAX]; uint32_t N; uint32_t LS[CE_MAXL]; int NL;
+    char *Bp; uint32_t bcap, N; uint32_t *LSp; uint32_t lcap; int NL;      /* SOMA_599: del monton, crecen */
     uint32_t cur, anc; int want_col, top, left, dirty, ro;
     char path_[128], banner[96]; int err_line; char err_msg[128];
     struct ur U[CE_UN]; int un, ut, saved_ut;
@@ -64,15 +65,42 @@ static struct ce_inst ce_inst1 = { .NL = 1, .want_col = -1, .pr_focus = 1, .path
 static struct ce_inst *ce_insts[CE_INST_MAX + 1] = { 0, &ce_inst1 };
 static int ce_iused[CE_INST_MAX + 1];
 static struct ce_inst *CE = &ce_inst1;
+static void ce_ilibera(struct ce_inst *q) { if (q->Bp) kfree(q->Bp); if (q->LSp) kfree(q->LSp); q->Bp = 0; q->LSp = 0; q->bcap = q->lcap = 0; }
 static void ce_idefaults(struct ce_inst *q)
 {
     char *b = (char *)q; for (size_t i = 0; i < sizeof *q; ++i) b[i] = 0;
     q->NL = 1; q->want_col = -1; q->pr_focus = 1;
     const char *t = "/workspace/nuevo.soma"; int k = 0; while (t[k]) { q->path_[k] = t[k]; k++; } q->path_[k] = 0;
 }
-#define B (CE->B)
+/* SOMA_599: el texto y las lineas se reservan la primera vez que hacen falta (nunca son nulos: si no hay memoria, un bufer vacio de
+ * reserva y las ediciones fallan) */
+static char ce_b0[4]; static uint32_t ce_ls0[1];
+static char *ce_b(void)
+{
+    if (!CE->Bp) { CE->Bp = (char *)kmalloc(65536); if (!CE->Bp) { ce_b0[0] = 0; return ce_b0; } CE->bcap = 65536; CE->Bp[0] = 0; }
+    return CE->Bp;
+}
+static uint32_t *ce_ls(void)
+{
+    if (!CE->LSp) { CE->LSp = (uint32_t *)kmalloc(4096 * sizeof(uint32_t)); if (!CE->LSp) { ce_ls0[0] = 0; return ce_ls0; } CE->lcap = 4096; CE->LSp[0] = 0; }
+    return CE->LSp;
+}
+/* que quepan 'need' bytes de texto (y el 0 final); el bufer se dobla. 0 si pasa del tope o no hay memoria */
+static int ce_cabe(uint32_t need)
+{
+    if (need + 1u > CE_MAX) return 0;
+    (void)ce_b();
+    if (!CE->Bp) return 0;
+    if (need + 1u <= CE->bcap) return 1;
+    uint32_t nc = CE->bcap; while (nc < need + 1u) nc = nc > (CE_MAX >> 1) ? CE_MAX : nc * 2u;
+    char *nb = (char *)kmalloc(nc); if (!nb) return 0;
+    memcpy(nb, CE->Bp, CE->N); nb[CE->N] = 0;
+    kfree(CE->Bp); CE->Bp = nb; CE->bcap = nc;
+    return 1;
+}
+#define B (ce_b())
 #define N (CE->N)
-#define LS (CE->LS)
+#define LS (ce_ls())
 #define NL (CE->NL)
 #define ce_cur (CE->cur)
 #define ce_anc (CE->anc)
@@ -143,8 +171,17 @@ static int ui_w(const char *s) { return g_wf ? wf_width(s, (uint32_t)slen(s), 13
 /* ---------------------------------------------------------------- lineas */
 static void rebuild(void)
 {
-    NL = 0; LS[NL++] = 0;
-    for (uint32_t i = 0; i < N && NL < CE_MAXL; i++) if (B[i] == '\n') LS[NL++] = i + 1;
+    uint32_t *ls = ce_ls(); const char *b = ce_b(); uint32_t n = N, cap = CE->LSp ? CE->lcap : 1;
+    int nl = 0; ls[nl++] = 0;
+    for (uint32_t i = 0; i < n; i++) if (b[i] == '\n') {
+        if ((uint32_t)nl >= cap) {                                   /* SOMA_599: sin tope de lineas */
+            uint32_t nc = cap * 2u; uint32_t *q = CE->LSp ? (uint32_t *)kmalloc(nc * sizeof(uint32_t)) : 0;
+            if (!q) break;
+            memcpy(q, ls, (uint32_t)nl * sizeof(uint32_t)); kfree(CE->LSp); CE->LSp = ls = q; CE->lcap = cap = nc;
+        }
+        ls[nl++] = i + 1;
+    }
+    NL = nl;
 }
 static int line_of(uint32_t p)
 {
@@ -191,7 +228,7 @@ static int raw_replace(uint32_t a, uint32_t b, const char *ins, uint32_t n)
 {
     if (b < a) b = a;
     if (b > N) b = N;
-    if (N - (b - a) + n >= CE_MAX) return 0;
+    if (!ce_cabe(N - (b - a) + n)) return 0;                          /* SOMA_599: crece si hace falta */
     memmove(B + a + n, B + b, N - b);
     if (n) memcpy(B + a, ins, n);
     N = N - (b - a) + n;
@@ -247,6 +284,13 @@ int ce_redo(void)
 static void hist_clear(void) { for (int k = 0; k < un; k++) ur_free(&U[k]); un = ut = 0; saved_ut = 0; }
 
 /* ---------------------------------------------------------------- archivo */
+/* SOMA_599: lo que ocupa s despues de normalize (los tabuladores pasan a 4 espacios) + el margen que normalize deja al final */
+static uint32_t norm_tam(const char *s, uint32_t n)
+{
+    uint64_t t = (uint64_t)n + 8u;
+    for (uint32_t i = 0; i < n; i++) if (s[i] == '\t') t += 3u;
+    return t > CE_MAX ? CE_MAX : (uint32_t)t;
+}
 static uint32_t normalize(const char *s, uint32_t n, char *out, uint32_t cap)
 {
     uint32_t o = 0;
@@ -263,11 +307,13 @@ int ce_load(const char *p)
     uint32_t len = 0; char *d;
     if (!p || !*p) return 0;
     int sz = vfs_size(p);
-    if (sz > CE_MAX - 1024) return -1;
+    if (sz > (int)(CE_MAX - 1024)) return -1;
     d = vfs_read_alloc(p, &len);
+    uint32_t nt = d ? norm_tam(d, len) : 0;
+    if (d && !ce_cabe(nt)) { kfree(d); return -1; }                    /* SOMA_599 */
     hist_clear();
     scpy(path_, p, sizeof path_);
-    N = d ? normalize(d, len, B, CE_MAX) : 0;
+    N = d ? normalize(d, len, B, nt + 1) : 0;
     if (d) kfree(d);
     rebuild(); ce_cur = ce_anc = 0; top = left = 0; want_col = -1; dirty = 0; err_line = 0; err_msg[0] = 0;
     return d ? 1 : 0;
@@ -290,15 +336,26 @@ int ce_save_as(const char *p) { char old[128]; scpy(old, path_, sizeof old); scp
 /* SOMA_180: un solo bufer temporal para recargar, reemplazar todo, reescribir lineas y pegar (antes cuatro de CE_MAX, 768 KiB de BSS de mas:
  * la imagen del kernel rozaba el limite de 14 MiB). Cada funcion lo llena y lo entrega a edit() antes de volver; ninguna llama a otra. */
 /* SOMA_323_BSS: y ya no ocupa memoria hasta que se usa el editor (se reserva la primera vez y se queda) */
-static char *ce_tmp_p;
-static char *ce_tmp(void) { if (!ce_tmp_p) ce_tmp_p = (char *)kmalloc(CE_MAX); return ce_tmp_p; }
+/* SOMA_599: crece segun lo que se pida */
+static char *ce_tmp_p; static uint32_t ce_tmp_cap;
+static char *ce_tmp_n(uint32_t need)
+{
+    if (need > CE_MAX) return 0;
+    if (ce_tmp_p && ce_tmp_cap >= need) return ce_tmp_p;
+    uint32_t nc = ce_tmp_cap ? ce_tmp_cap : 65536u; while (nc < need) nc = nc > (CE_MAX >> 1) ? CE_MAX : nc * 2u;
+    char *q = (char *)kmalloc(nc); if (!q) return 0;
+    if (ce_tmp_p) kfree(ce_tmp_p);
+    ce_tmp_p = q; ce_tmp_cap = nc;
+    return q;
+}
 int ce_reload_keep_undo(void)
 {
     uint32_t len = 0; char *d = vfs_read_alloc(path_, &len);
     if (!d) return 0;
-    char *const tmp = ce_tmp();
+    uint32_t nt = norm_tam(d, len);
+    char *const tmp = ce_tmp_n(nt + 1);
     if (!tmp) { kfree(d); return 0; }
-    uint32_t n = normalize(d, len, tmp, CE_MAX); kfree(d);
+    uint32_t n = normalize(d, len, tmp, nt + 1); kfree(d);
     if (n == N && memcmp(tmp, B, n) == 0) return 0;
     int l = line_of(ce_cur), sro = ro; ro = 0;
     ce_anc = 0; ce_cur = N;
@@ -308,7 +365,7 @@ int ce_reload_keep_undo(void)
 }
 const char *ce_path(void) { return path_; }
 int ce_dirty(void) { return dirty; }
-const char *ce_text(uint32_t *len) { if (len) *len = N; B[N < CE_MAX ? N : CE_MAX - 1] = 0; return B; }
+const char *ce_text(uint32_t *len) { if (len) *len = N; char *b = ce_b(); if (CE->Bp) b[N] = 0; return b; }
 void ce_set_readonly(int r, const char *b) { ro = r; scpy(banner, r && b ? b : "", sizeof banner); }
 void ce_set_error(int line, const char *msg) { err_line = line; scpy(err_msg, msg ? msg : "", sizeof err_msg); }
 void ce_goto_line(int line) { if (line < 1) line = 1; if (line > NL) line = NL; ce_cur = ce_anc = lstart(line - 1) + indent_of(line - 1); top = line - 1 - g_rows / 3; if (top < 0) top = 0; ensure_visible(); }
@@ -360,17 +417,25 @@ static void replace_one(void)
 static void replace_all(void)
 {
     int n = slen(find_s), rn = slen(pr_b); if (!n) return;
-    char *const tmp = ce_tmp(); uint32_t o = 0; int cnt = 0;
+    uint32_t veces = 0;                                                  /* SOMA_599: el sitio exacto que hace falta */
+    for (uint32_t p = 0; p < N;) { if (p + n <= N && match_at(p, find_s, n)) { veces++; p += n; } else p++; }
+    if (!veces) return;
+    uint64_t total = (uint64_t)N + (uint64_t)veces * (uint32_t)rn + 1u;
+    if (total >= CE_MAX) return;
+    char *const tmp = ce_tmp_n((uint32_t)total); uint32_t o = 0; int cnt = 0;
     if (!tmp) return;
     for (uint32_t p = 0; p < N;) {
-        if (p + n <= N && match_at(p, find_s, n)) { if (o + rn >= CE_MAX - 1) return; memcpy(tmp + o, pr_b, (uint32_t)rn); o += rn; p += n; cnt++; }
+        if (p + n <= N && match_at(p, find_s, n)) { memcpy(tmp + o, pr_b, (uint32_t)rn); o += rn; p += n; cnt++; }
         else tmp[o++] = B[p++];
-        if (o >= CE_MAX - 1) return;
     }
     if (!cnt) return;
     uint32_t l = (uint32_t)line_of(ce_cur);
     if (edit(0, N, tmp, o, 2)) { ce_cur = ce_anc = lstart((int)l); ensure_visible(); }
 }
+
+#ifdef CE_PRUEBAS
+void ce_test_reemplaza(const char *a, const char *b) { scpy(find_s, a, sizeof find_s); scpy(pr_b, b, sizeof pr_b); replace_all(); }   /* SOMA_599 */
+#endif
 
 /* ---------------------------------------------------------------- operaciones de bloque */
 static void block_lines(int *l0, int *l1)
@@ -382,9 +447,10 @@ static void block_lines(int *l0, int *l1)
 /* reescribe las lineas l0..l1 aplicando fn a cada una; un solo paso de deshacer */
 static void rewrite_lines(int l0, int l1, int mode, int arg)
 {
-    char *const tmp = ce_tmp(); uint32_t o = 0;
-    if (!tmp) return;
     uint32_t s = lstart(l0), e = lend(l1);
+    uint64_t need = (uint64_t)(e - s) + (uint64_t)(l1 - l0 + 1) * (uint32_t)(arg > 3 ? arg : 3) + 64u;   /* SOMA_599 */
+    char *const tmp = need < CE_MAX ? ce_tmp_n((uint32_t)need) : 0; uint32_t o = 0;
+    if (!tmp) return;
     int all_com = 1, minind = 1 << 30;
     for (int l = l0; l <= l1; l++) {
         uint32_t ls = lstart(l), le = lend(l), ind = indent_of(l);
@@ -406,7 +472,6 @@ static void rewrite_lines(int l0, int l1, int mode, int arg)
         }
         while (p < le) tmp[o++] = B[p++];
         if (l < l1) tmp[o++] = '\n';
-        if (o > CE_MAX - 64) return;
     }
     int had = has_sel();
     if (edit(s, e, tmp, o, 2)) {
@@ -436,8 +501,9 @@ int ce_clip_op(int op)
     if (op == CLIP_OP_PASTE) {
         uint32_t n = 0; const char *t = clip_text(&n);
         if (!t || !n) return 1;
-        char *const tmp = ce_tmp(); if (!tmp) return 1;
-        uint32_t m = normalize(t, n, tmp, CE_MAX);
+        uint32_t nt = norm_tam(t, n);
+        char *const tmp = ce_tmp_n(nt + 1); if (!tmp) return 1;
+        uint32_t m = normalize(t, n, tmp, nt + 1);
         replace_sel(tmp, m, 2);
         return 1;
     }
@@ -926,7 +992,7 @@ int ce_inst_new(void)
     for (int k = 1; k <= CE_INST_MAX; ++k) {
         if (ce_iused[k]) continue;
         if (!ce_insts[k]) { ce_insts[k] = (struct ce_inst *)kmalloc(sizeof(struct ce_inst)); if (!ce_insts[k]) return 0; ce_idefaults(ce_insts[k]); }
-        else if (k == 1) { CE = ce_insts[1]; hist_clear(); ce_idefaults(ce_insts[1]); }
+        else if (k == 1) { CE = ce_insts[1]; hist_clear(); ce_ilibera(ce_insts[1]); ce_idefaults(ce_insts[1]); }
         ce_iused[k] = 1;
         CE = ce_insts[k];
         return k;
@@ -940,6 +1006,7 @@ void ce_inst_drop(int slot)
     struct ce_inst *keep = CE, *dead = ce_insts[slot];
     CE = dead; hist_clear();
     ce_iused[slot] = 0;
+    ce_ilibera(dead);                                                    /* SOMA_599 */
     if (slot != 1) { kfree(dead); ce_insts[slot] = 0; } else ce_idefaults(&ce_inst1);
     CE = keep == dead ? &ce_inst1 : keep;
 }

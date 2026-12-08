@@ -61,6 +61,9 @@ void audio_get_stats(const struct audio *a, struct audio_stats *out);
  * para pausar y para saltar de posicion sin esperar a que suene. Lo ya colocado en el anillo (<= ~180 ms) sigue sonando. */
 uint32_t audio_flush(struct audio *a);
 uint64_t audio_media_bytes(const struct audio *a);
+/* SOMA_608_BLUETOOTH_AUDIO: cambia de salida (otro "hardware": la tarjeta o unos auriculares Bluetooth) sin cerrar el flujo. Lo que
+ * esperaba en la FIFO sigue; lo ya colocado en el anillo viejo (<= ~180 ms) se pierde, y el reloj de audio no salta. */
+void audio_cambia_hw(struct audio *a, const struct audio_hw *hw);
 uint64_t audio_media_us(const struct audio *a);
 
 #endif

@@ -115,7 +115,7 @@ static void hz_cajon_recoge(void)
 static void hz_cajon_sitio(struct her_win_node *v, struct hz_rect ancla, uint32_t W, uint32_t H)
 {
     struct hz_rect a = hz_area_util(W, H);
-    int32_t w = v->app == APP_SETTINGS ? 1000 : 900, h = v->app == APP_SETTINGS ? 700 : 640;
+    int32_t w = v->app == APP_SETTINGS ? 1000 : 900, h = v->app == APP_SETTINGS ? 700 : v->app == APP_SYSMON ? 660 : 640;   /* SOMA_568_BARRA_CAJONES */
     int32_t mw = (int32_t)her_app_min_w(v->app);
     if (w < mw) w = mw;
     if (w > a.w - 24) w = a.w - 24;
@@ -130,12 +130,26 @@ static void hz_cajon_sitio(struct her_win_node *v, struct hz_rect ancla, uint32_
     v->max = 0; v->col = 0; v->cajon = 1;
 }
 /* el icono de la barra: abre su cajon (o lo recoge si ya esta abierto) */
-static void hz_cajon_abre(enum app_mode app, struct hz_rect ancla, uint32_t W, uint32_t H)
+static void hz_cajon_abre_ex(enum app_mode app, struct hz_rect ancla, uint32_t W, uint32_t H, int redes);
+static void hz_cajon_abre(enum app_mode app, struct hz_rect ancla, uint32_t W, uint32_t H) { hz_cajon_abre_ex(app, ancla, W, H, 1); }
+/* SOMA_568_BARRA_CAJONES: Ajustes, el Calendario y el Monitor del sistema abiertos desde el panel de SOMA o Inicio tambien cuelgan de
+ * su icono de la barra (Ajustes, en la pagina en la que estuviera). 0 = no es una de ellas: que se abra como siempre */
+static int hz_cajon_de(enum app_mode app, uint32_t W, uint32_t H)
+{
+    if (app != APP_SETTINGS && app != APP_AGENDA && app != APP_SYSMON) return 0;
+    if (W < 1024u || H < 640u) return 0;                         /* en pantallas pequenas, ventana de siempre */
+    int vi = hz_cajon_vi();
+    if (vi >= 0 && her_windows[vi].app == app) { if (vi != her_num_windows - 1) her_bring_to_front(vi); hz_sync_top(); return 1; }
+    struct hz_barra_g g; hz_geom_actual(W, H, &g);
+    hz_cajon_abre_ex(app, app == APP_SETTINGS ? g.red : app == APP_AGENDA ? g.hora : g.monitor, W, H, 0);
+    return 1;
+}
+static void hz_cajon_abre_ex(enum app_mode app, struct hz_rect ancla, uint32_t W, uint32_t H, int redes)
 {
     int vi = hz_cajon_vi();
     if (vi >= 0 && her_windows[vi].app == app && vi == her_num_windows - 1) { hz_cajon_recoge(); return; }   /* otra vez el icono: se recoge */
     if (vi >= 0) hz_cajon_recoge();                              /* otro cajon abierto: se recoge antes */
-    if (app == APP_SETTINGS) settings_goto_redes();
+    if (app == APP_SETTINGS && redes) settings_goto_redes();
     her_open_app(app, W, H);
     vi = her_num_windows - 1;
     if (vi < 0 || her_windows[vi].app != app) return;
@@ -152,7 +166,7 @@ static int hz_cajon_fuera(int32_t mx, int32_t my)
     const struct her_win_node *v = &her_windows[vi];
     if (mx >= (int32_t)v->x && mx < (int32_t)(v->x + v->w) && my >= (int32_t)v->y && my < (int32_t)(v->y + v->h)) return 0;
     struct hz_barra_g g; hz_geom_actual(fb_get_width(), fb_get_height(), &g);
-    if (hz_dentro(g.red, mx, my) || hz_dentro(g.hora, mx, my)) return 0;   /* lo hace el icono (recoger u otro cajon) */
+    if (hz_dentro(g.red, mx, my) || hz_dentro(g.hora, mx, my) || hz_dentro(g.monitor, mx, my)) return 0;   /* SOMA_568_BARRA_CAJONES */   /* lo hace el icono (recoger u otro cajon) */
     hz_cajon_recoge();
     return 1;
 }

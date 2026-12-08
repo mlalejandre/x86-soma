@@ -6,6 +6,437 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_621_GITHUB -->
+### Puesta al dia para GitHub (621)
+- README con el aviso de la publicacion 539-620, CLAUDE.md al dia, tres temas nuevos en los exportadores (captura, equipo y
+  sistema) y el indice de documentos. Detalle: `docs/PARCHE_621_GITHUB.md`.
+- Arreglo: las pilas de los hilos pasan de 2 GiB a 384 GiB. En equipos con los dispositivos PCI desde 2 GiB (QEMU con OVMF y 2 GiB
+  de RAM) la pagina de guarda de una pila podia quitar el mapa de la Ethernet y parar el arranque (uno de cada diez, desde el 606).
+- `somafetch` ya no dice v0.2.
+
+<!-- SOMA_620_EMOJI -->
+### Emoji (620)
+- Emoji en color (Noto Emoji, 354) en todo el texto del sistema y un selector con Control+. (o la orden `emoji`): categorias,
+  recientes, flechas y Tab; lo elegido se escribe donde se estaba escribiendo. Detalle: `docs/PARCHE_620_EMOJI.md`.
+
+<!-- SOMA_619_HUELLA -->
+### Lector de huellas: deteccion (619)
+- Reconoce el lector del T480s (Synaptics 06cb:009a) y otros de ThinkPad, lo ensena en Ajustes > Privacidad y con la orden
+  `huella`, y la pantalla de bloqueo queda preparada para el dedo (sin controlador todavia: no se le manda nada al sensor).
+  Detalle: `docs/PARCHE_619_HUELLA.md`.
+
+<!-- SOMA_618_PRUEBAS -->
+### Pruebas al dia (618)
+- Tres pruebas que se habian quedado atras tras el 604 y el 607 (permiso del microfono, menu de GRUB con el modulo de fuentes y
+  region de fuentes del disco). Detalle: `docs/PARCHE_618_PRUEBAS.md`.
+
+<!-- SOMA_617_TACTIL -->
+### Pantalla tactil (617)
+- Pantallas tactiles USB (la del T480s y las de formato Windows) y punteros absolutos (la tableta de QEMU): tocar = clic,
+  arrastrar, mantener o dos dedos = clic derecho, dos dedos = desplazar. Orden `tactil`. Detalle: `docs/PARCHE_617_TACTIL.md`.
+
+<!-- SOMA_616_GRABACION_HD -->
+### Grabacion de pantalla en HD nativo (616)
+- Videos de la pantalla a tamano real y 30 tramas/s en H.264 (MP4; MOV con sonido), escritos mientras se graban (sin el limite
+  de 48 MiB). Codificador y contenedor propios, comparados bit a bit con ffmpeg. Detalle: `docs/PARCHE_616_GRABACION_HD.md`.
+
+<!-- SOMA_615_BATERIA -->
+### Bateria en la barra (615)
+- En un portatil, la pila con su % junto a la hora (ambar al 20 %, roja al 10 %, rayo al cargar); avisos al 20, 10 y 5 % y al
+  cargarse; un clic da la carga, el tiempo y el modo de energia. Detalle: `docs/PARCHE_615_BATERIA.md`.
+
+<!-- SOMA_614_CAPTURA_BARRA -->
+### Captura de pantalla en la barra (614)
+- Una camara en la barra: foto ya o en 5 s, video con o sin sonido y parar; grabando se ve un punto rojo. Detalle:
+  `docs/PARCHE_614_CAPTURA_BARRA.md`.
+
+<!-- SOMA_613_SMB -->
+### Carpetas compartidas de la red (613)
+- Orden `smb`: listar, bajar y subir archivos de Windows, Samba o un NAS (SMB2, NTLMv2, firma), en un proceso aislado; las
+  credenciales se pueden guardar. Detalle: `docs/PARCHE_613_SMB.md`.
+
+<!-- SOMA_612_BUSQUEDA -->
+### Busqueda global (612)
+- Al escribir en el orbe salen tambien los archivos de Mi unidad y los correos que lo contienen (por nombre y por contenido, sin
+  tildes ni mayusculas). Orden `buscar`. Detalle: `docs/PARCHE_612_BUSQUEDA.md`.
+
+<!-- SOMA_611_CORTAFUEGOS -->
+### Cortafuegos de entrada (611)
+- Servidor web y ping: todos, red local o nadie; cortar todo lo que entra; sigilo. Conexiones abiertas en Red local >
+  Conexiones; orden `cortafuegos`. Detalle: `docs/PARCHE_611_CORTAFUEGOS.md`.
+
+<!-- SOMA_610_REGISTRO -->
+### Registro del sistema (610)
+- El registro se guarda (cada minuto y al apagar) y se conserva el del arranque anterior; si la sesion no se cerro bien, se
+  avisa. Monitor del sistema > Registro, con filtros; orden `registro`. Detalle: `docs/PARCHE_610_REGISTRO.md`.
+
+<!-- SOMA_609_AVISOS -->
+### Centro de avisos (609)
+- Campana en la barra: los avisos con su hora, cuantos hay sin leer, «No molestar» y «Borrar todo». Orden `avisos`.
+  Detalle: `docs/PARCHE_609_AVISOS.md`.
+
+<!-- SOMA_608_BLUETOOTH_AUDIO -->
+### Auriculares Bluetooth (608)
+- Ajustes > Bluetooth: emparejar auriculares o un altavoz y todo el sonido va por ellos (A2DP, SBC a 44,1 kHz). Se reconectan
+  solos; `bluetooth audio` y `bluetooth conecta <n>`. Detalle: `docs/PARCHE_608_BLUETOOTH_AUDIO.md`.
+
+<!-- SOMA_607_FUENTES -->
+### Fuentes del sistema sin limite de espacio (607)
+- Las fuentes de SOMA van como modulo de arranque (`fuentes.srcfs`): sin los 4 MiB ni las 1023 entradas de la region del disco,
+  y tambien en el pendrive, donde antes no habia. Detalle: `docs/PARCHE_607_FUENTES.md`.
+
+<!-- SOMA_606_KASLR -->
+### Direcciones al azar y paginas de guarda (606)
+- El monton del nucleo y las pilas de los hilos cambian de sitio en cada arranque; las pilas de arranque, IST y de cada nucleo
+  tienen pagina de guarda. Detalle: `docs/PARCHE_606_KASLR.md`.
+
+<!-- SOMA_605_COPIAS -->
+### Copias de seguridad (605)
+- `copia hacer /usb/<medio> clave <contrasena>`: Mi unidad, cifrada (PBKDF2 + AES-GCM) e incremental (solo lo cambiado).
+  `copia restaura`: un archivo o todo, en su sitio o aparte. Detalle: `docs/PARCHE_605_COPIAS.md`.
+
+<!-- SOMA_604_PERMISOS -->
+### Permisos e indicador de privacidad (604)
+- Ajustes > Privacidad: camara, microfono, pantalla, Mi unidad y USB para las aplicaciones, el agente de IA y tus programas
+  (por defecto, todo como antes). En la barra se ve lo que esta en uso. Orden `permisos`. Detalle: `docs/PARCHE_604_PERMISOS.md`.
+
+<!-- SOMA_603_PAPELERA -->
+### Papelera (603)
+- Eliminar en Mi unidad mueve a /usuario/Papelera: Recuperar (vuelve a su sitio), Eliminar para siempre y Vaciar. Mayus+Supr
+  borra para siempre. Orden `papelera`. Detalle: `docs/PARCHE_603_PAPELERA.md`.
+
+<!-- SOMA_602_PLANIFICADOR -->
+### Planificador con prioridades y apropiacion (602)
+- Cuatro prioridades (audio, escritorio y entrada, normal, fondo), en turno de verdad entre iguales y con envejecimiento. Un
+  proceso de ring 3 se desaloja en cuanto el audio o el escritorio tienen trabajo: el retraso de un hilo interactivo con un
+  programa acaparando la CPU baja de 6,9 ms a 0,0 ms de media. Orden `planificador`. Detalle: `docs/PARCHE_602_PLANIFICADOR.md`.
+
+<!-- SOMA_601_ACCESIBILIDAD -->
+### Accesibilidad (601)
+- Lector de pantalla (dice la ventana al cambiar; Control+Alt+L lee la activa, en orden y por columnas), alto contraste, colores
+  invertidos o grises, lupa de 2x a 6x y teclas pegajosas. Ajustes > Accesibilidad y orden `accesibilidad`.
+  Detalle: `docs/PARCHE_601_ACCESIBILIDAD.md`.
+
+<!-- SOMA_600_IMPRESION -->
+### Imprimir sin controladores (600)
+- Impresoras de red IPP Everywhere: `imprimir buscar | usar <ip> | <archivo> [copias N] [doble] [gris] | estado`, y Imprimir en
+  el procesador de textos. PDF si la impresora lo acepta; si no, PWG Raster a 300 ppp. Detalle: `docs/PARCHE_600_IMPRESION.md`.
+
+<!-- SOMA_599_PROGRAMADOR_GRANDE -->
+### El Programador sin el tope de 64 KB (599)
+- Programas de hasta 2 MB (unas 50 000 lineas; antes 64 KB). El editor de SOMA Studio crece segun hace falta (32 MB, sin tope de
+  lineas; antes 256 KB y 65 536 lineas). SOMA-LANG: 4096 variables y 2048 funciones. La peticion al modelo crece con el prompt.
+  Los normalizadores dejan de ser cuadraticos. `wc` cuenta el archivo entero. Detalle: `docs/PARCHE_599_PROGRAMADOR_GRANDE.md`.
+
+<!-- SOMA_598_LLM_SIN_CORTES -->
+### Respuestas del modelo sin cortes (598)
+- SOMA ya no limita lo que escribe el modelo (antes 8192/16384 tokens, o lo que pidiera cada aplicacion: 3000, 6000...; el motor
+  local, 1024): solo el limite del propio modelo, o el que se fije con `llm-limites salida`. Todo va en streaming con plazo de
+  inactividad (antes un plazo de reloj de 35 s a 5 min devolvia la respuesta a medias o nada). Si el modelo para por su limite, se
+  le pide que siga (hasta 8 veces) y se junta. Nueva orden `llm-cortes`; la traza dice el limite enviado, por que paro y si SOMA
+  corto. Detalle: `docs/PARCHE_598_LLM_SIN_CORTES.md`.
+
+<!-- SOMA_597_BLUETOOTH_AJUSTES -->
+### Bluetooth: sin congelar el escritorio y su página en Ajustes (597)
+- `bluetooth` ya no para el escritorio (va en segundo plano). Nueva página Ajustes > Bluetooth: encender, mis dispositivos (estado
+  y Olvidar), buscar y emparejar, y el código de los teclados en grande. Detalle: `docs/PARCHE_597_BLUETOOTH_AJUSTES.md`.
+<!-- SOMA_596_BLUETOOTH_REARRANQUE -->
+### Bluetooth: no tocar el adaptador mientras rearranca (596)
+- Tras Intel Reset no se manda nada al adaptador hasta que vuelve; luego se reaniman EP0 y los extremos (o se reexplora el USB si
+  el puerto se desactivó) y se pregunta la versión. Detalle: `docs/PARCHE_596_BLUETOOTH_REARRANQUE.md`.
+<!-- SOMA_595_BLUETOOTH_SIN_AVISO -->
+### Bluetooth: seguir aunque no llegue el aviso de arranque (595)
+- Si el aviso no llega, se pregunta la versión y, si el firmware ya está en marcha, se sigue. `bluetooth diag` da los códigos xHCI
+  de los fallos y cuándo pasaron. Detalle: `docs/PARCHE_595_BLUETOOTH_SIN_AVISO.md`.
+<!-- SOMA_594_BLUETOOTH_ARRANQUE -->
+### Bluetooth: el arranque del firmware en el T480s (594)
+- El firmware ya se cargaba y se aceptaba en el T480s; faltaba ver su aviso de arranque, que puede llegar por bulk: el modo
+  cargador sigue hasta que arranca. Detalle: `docs/PARCHE_594_BLUETOOTH_ARRANQUE.md`.
+<!-- SOMA_593_BLUETOOTH_DIAG -->
+### Bluetooth: `bluetooth diag` (593)
+- Lo que contestó el adaptador al cargar el firmware y lo que pasó en el USB (extremos, trozos recibidos, último envío). Para
+  encontrar por qué el T480s no carga el firmware. Detalle: `docs/PARCHE_593_BLUETOOTH_DIAG.md`.
+<!-- SOMA_592_BLUETOOTH_CARGADOR -->
+### Bluetooth: el firmware en el T480s de verdad (592)
+- En modo cargador el Intel 8265 contesta a Secure Send por bulk con eventos sueltos (no dentro de un ACL): por eso el T480s decía
+  «el adaptador rechazo la cabecera del firmware». El error dice ahora si no contestó o con qué estado. Detalle:
+  `docs/PARCHE_592_BLUETOOTH_CARGADOR.md`.
+<!-- SOMA_591_BLUETOOTH_SC -->
+### Bluetooth (3): emparejamiento seguro y teclados con código (591)
+- LE Secure Connections (ECDH P-256 con la clave del dispositivo comprobada en la curva, f4/f5/f6) y código de 6 cifras para los
+  teclados: SOMA lo enseña en pantalla y se teclea en el teclado. Detalle: `docs/PARCHE_591_BLUETOOTH_SC.md`.
+<!-- SOMA_590_BLUETOOTH_LE -->
+### Bluetooth (2): ratones y teclados de bajo consumo (590)
+- `bluetooth empareja` y `bluetooth olvida`: ratones y teclados Bluetooth LE emparejados (sin código), cifrados y con su HID por
+  GATT; se reconectan solos. Todo lo que llega por radio, en el proceso aislado; el núcleo acota cada movimiento y tecla. Las
+  claves, en `/etc/secreto/bluetooth.conf`. Detalle: `docs/PARCHE_590_BLUETOOTH_LE.md`.
+<!-- SOMA_589_BLUETOOTH -->
+### Bluetooth (1): encender y buscar (589)
+- El adaptador Bluetooth del T480s (Intel 8265, con su firmware) y cualquier adaptador USB estándar: orden `bluetooth` para
+  encender, apagar y buscar dispositivos cercanos (clásicos y de bajo consumo). La pila va en un proceso aislado de ring 3;
+  el núcleo solo mueve paquetes. Por defecto, apagado. Detalle: `docs/PARCHE_589_BLUETOOTH.md`.
+<!-- SOMA_588_COMPRESOR_AISLADO -->
+### El Compresor, fuera del núcleo (588)
+- ZIP, TAR, 7z, RAR y los comprimidos de un solo archivo se reconocen, listan, descomprimen y descifran en un proceso aislado de
+  ring 3 (`arcsvc`), uno por operación; el núcleo solo le da los bytes y decide dónde se escribe. Un archivo que rompa un lector
+  ya no tumba el sistema. Detalle: `docs/PARCHE_588_COMPRESOR_AISLADO.md`.
+<!-- SOMA_587_HORA_RED -->
+### La hora por la red (587)
+- El sistema pone la hora solo al arrancar y cada 12 horas con la cabecera Date de varios servidores HTTPS (certificado verificado,
+  dos que coincidan), por el cliente aislado. Desde entonces se comprueba la caducidad de los certificados. Orden `hora red`.
+  Detalle: `docs/PARCHE_587_HORA_RED.md`.
+<!-- SOMA_586_ACTUALIZA_SEGURA -->
+### Actualizar sin miedo: la versión nueva a prueba y la vuelta a la anterior (586)
+- Al grabar una versión nueva en el pendrive, la de antes se guarda y la nueva arranca a prueba: si no llega al escritorio, el
+  siguiente arranque vuelve solo a la anterior. Entrada «SOMA - Versión anterior» en el menú y orden `actualizacion`.
+  Detalle: `docs/PARCHE_586_ACTUALIZA_SEGURA.md`.
+<!-- SOMA_585_CAJA_FUERTE -->
+### La caja fuerte: una carpeta de Mi unidad cifrada (585)
+- Lo que se guarda en `/usuario/Caja fuerte` va cifrado (AES-128-GCM) con la clave del llavero de la sesión y solo se lee tras
+  desbloquear. Orden `caja`. Los nombres no se cifran; hasta 32 MB por archivo. Detalle: `docs/PARCHE_585_CAJA_FUERTE.md`.
+<!-- SOMA_584_REPOSO -->
+### Reposo con la pantalla apagada (584)
+- Con la tapa cerrada o `reposo`: el escritorio deja de dibujar (de 20 a 1 despertar por segundo), se apaga la luz, el procesador
+  ahorra, se pausa el vídeo y, al volver, se pide la contraseña si la hay. Suspender a RAM (S3) espera a un controlador de la
+  gráfica Intel. Detalle: `docs/PARCHE_584_REPOSO.md`.
+<!-- SOMA_583_MEDIA_WEBM -->
+### MKV y WebM (VP9 y Opus) en el reproductor aislado (583)
+- SOMA Media abre MKV y WebM con vídeo H.264, H.265 o VP9 (libvpx) y sonido AAC u Opus (libopus), en el proceso aislado de
+  ring 3, con saltos por los Cues. Detalle: `docs/PARCHE_583_MEDIA_WEBM.md`.
+<!-- SOMA_582_MEDIA_HEVC -->
+### H.265 (HEVC) en el reproductor aislado (582)
+- SOMA Media reproduce MP4 con vídeo H.265 de 8 bits (`hvc1` y `hev1`) con libhevc, el decodificador de Android, en el proceso
+  aislado de ring 3. Detalle: `docs/PARCHE_582_MEDIA_HEVC.md`.
+<!-- SOMA_581_MEDIA_AUDIO -->
+### MP3, FLAC y Ogg Vorbis en el reproductor aislado (581)
+- SOMA Media reproduce MP3 (minimp3), FLAC (dr_flac) y Ogg Vorbis (stb_vorbis) en el proceso aislado de ring 3, con pausa y
+  saltos. Con un vídeo pesado, el sonido va primero y la imagen se ve aunque sea a saltos. Detalle: `docs/PARCHE_581_MEDIA_AUDIO.md`.
+<!-- SOMA_580_MEDIA_MP4 -->
+### MP4 (H.264 y AAC) en el reproductor, aislado y hasta 1080p (580)
+- SOMA Media reproduce MP4, M4V, MOV y M4A en el reproductor aislado de ring 3 (el de YouTube), con pantalla completa, pausa y
+  saltos. El reproductor aislado pasa de 854×480 a 1080p; los fotogramas ocupan memoria solo si el vídeo la usa.
+  Detalle: `docs/PARCHE_580_MEDIA_MP4.md`.
+<!-- SOMA_579_MEDIA_COMPLETA -->
+### El reproductor, a pantalla completa y con la imagen suave (579)
+- SOMA Media pasa a pantalla completa con F, doble clic, el botón de la imagen o `media completa`: imagen ajustada sin deformar,
+  barra que se esconde sola, teclas y ratón para pausar, saltar y salir (Esc). El vídeo ampliado se escala en bilineal (antes, a
+  bloques), en la ventana y a pantalla completa. Detalle: `docs/PARCHE_579_MEDIA_COMPLETA.md`.
+<!-- SOMA_578_PRUEBAS_AL_DIA -->
+### Las pruebas, al día (578)
+- Las pruebas de la e1000e vuelven a enlazar tras el 575, y la de la región de fuentes avisa (en vez de fallar) con menos de
+  512 KiB libres; falla por debajo de 384. Detalle: `docs/PARCHE_578_PRUEBAS_AL_DIA.md`.
+<!-- SOMA_577_EMULADORES_FUERA -->
+### Los emuladores de consolas, fuera del núcleo (577)
+- Mega Drive, Master System, Game Gear, NES y Super Nintendo emulan en un proceso de ring 3 por partida (`emusvc`), con la ROM
+  como única entrada y sin archivos, red, pantalla ni sonido; el núcleo x86_64 ya no lleva ningún emulador (152 KB menos de
+  código). Cada cuadro sigue yendo a un núcleo secundario, ahora como hilo de ese proceso, y responde él mismo. Si una ROM rompe
+  el emulador, se avisa y se para el juego; el sistema sigue. `make consolas-check` lo prueba con las cuatro consolas.
+  Detalle: `docs/PARCHE_577_EMULADORES_FUERA.md`.
+<!-- SOMA_576_DIRECCIONES_AZAR -->
+### Los programas de ring 3, en direcciones al azar (576)
+- Los programas de usuario (los servicios aislados que leen lo que llega de Internet: web, imágenes, PDF, correo, red, TLS; Python,
+  JavaScript y el compilador de C) se enlazan como PIE estático y el núcleo los carga en un sitio al azar de su área de 12 MiB; la
+  pila de todo proceso, en una página al azar de 4 MiB. Un fallo de memoria en uno de ellos ya no se explota con direcciones sabidas
+  de antemano. El informe de un fallo dice dónde se cargó y la dirección dentro del ELF. `soma.aslr=off` lo apaga.
+  Detalle: `docs/PARCHE_576_DIRECCIONES_AZAR.md`.
+<!-- SOMA_575_AVISOS -->
+### La red, ACPI y los servicios aislados avisan en vez de sondear (575)
+- La tarjeta de red (virtio-net con MSI-X; Intel e1000e, la del T480s por cable, con MSI) avisa con una interrupción al recibir, y
+  `netd` en reposo pasa de 10-40 a 1 despertar por segundo. El SCI de ACPI llega por el IOAPIC (tapa, botón de encendido, EC) y
+  `acpisci` pasa de 10 a 1. El servicio aislado de ring 3 ya no mira cada 100 ms si tiene trabajo. Escritorio vacío en QEMU: de
+  ~90 a ~30 despertares por segundo. Sin modo APIC, todo como antes. Detalle: `docs/PARCHE_575_AVISOS.md`.
+<!-- SOMA_574_RENDIMIENTO -->
+### Rendimiento: el antes y el después, y cómo medirlo en el T480s (574)
+- `docs/RENDIMIENTO.md` recoge lo conseguido en QEMU (escritorio vacío: de ~2.000 a ~90 despertares por segundo y del 90 % al
+  97-99 % en HLT; ventanas quietas de ~63 % a 93-95 %) y el procedimiento para medir el consumo en vatios en el T480s con `bateria`.
+  `make perf-check` pasa a exigir lo de ahora con margen (8 % vacío, 25 % con una ventana, 250 despertares).
+<!-- SOMA_573_IA_CIFRADA -->
+### La IA de la red local, cifrada (573)
+- El lanzador del servidor de IA abre un puerto con TLS (8443, `tools/ia_tls.py`) delante del servidor de siempre, con un
+  certificado propio para su IP. En SOMA, `llm-config tls` pide el certificado al lanzador, lo fija en `/etc/tls_confianza.pem`
+  (solo se confía en ese) y cambia el servidor a `https://`. HTTP sigue funcionando. Detalle: `docs/PARCHE_573_IA_CIFRADA.md`.
+<!-- SOMA_572_COPIA_CON_RED -->
+### Las copias con la memoria de los procesos, con red (572)
+- Las copias entre el núcleo y un proceso de ring 3 se hacen con `rep movsb` y una tabla de recuperación: si la página del
+  proceso falta en el momento de copiar, el fallo ya no tumba el sistema; la llamada devuelve EFAULT. Antes dependía solo de la
+  comprobación previa. Además, la copia es más rápida que el bucle byte a byte. Detalle: `docs/PARCHE_572_COPIA_CON_RED.md`.
+<!-- SOMA_571_FUZZ_ARCHIVOS -->
+### Fuzzers para lo que llega de fuera: discos, comprimidos, consolas y partituras (571)
+- `make fuzz-archivos` estropea volúmenes exFAT, NTFS y ext4, archivos ZIP, TAR, GZ, XZ, BZ2, 7z y RAR, ROM y partidas guardadas de
+  NES, Master System, Super Nintendo y Mega Drive, y partituras ABC, y los lee con ASan y UBSan (una pasada corta va en `make test`).
+  Ha encontrado y quedan arreglados: en NTFS, una lectura fuera del registro con el nombre de un atributo dañado, un desbordamiento
+  al recorrer un índice dañado, una fuga de memoria y un desplazamiento indefinido; en las partidas guardadas de Super Nintendo,
+  lecturas fuera de la tabla de muestras de una voz; en NES y Mega Drive, tres operaciones indefinidas con datos dañados.
+  Detalle: `docs/PARCHE_571_FUZZ_ARCHIVOS.md`.
+<!-- SOMA_570_CONSOLA_CON_LLAVE -->
+### La terminal de texto pide la contraseña de la sesión (570)
+- Con contraseña de sesión puesta, elegir «SOMA - Terminal (modo texto)» en el menú de arranque daba una terminal completa (por
+  teclado o por la consola serie) sin pasar por la pantalla de bloqueo. Ahora la terminal pide la contraseña antes de aceptar
+  órdenes, y lo mismo si el escritorio se cierra estando bloqueado. Sin contraseña puesta no cambia nada.
+  Detalle: `docs/PARCHE_570_CONSOLA_CON_LLAVE.md`.
+<!-- SOMA_569_REPOSO_VACIO -->
+### Menos despertares con el escritorio vacío (569)
+- Con el escritorio vacío y SOMA sin trabajo, el bucle del escritorio duerme hasta 50 ms (antes 8: 125 despertares por segundo).
+  El servidor web ya no mira 20 veces por segundo si hay visitas: la pila TCP le avisa. `netd`, tras 30 s sin tráfico, mira cada
+  100 ms, y cualquier envío lo vuelve a poner a 1 ms; sin tarjeta WiFi, su gestor mira cada 2 s. En QEMU: de 219 a 88 despertares por segundo y del 96 % al 98 % en HLT.
+  Detalle: `docs/PARCHE_569_REPOSO_VACIO.md`.
+<!-- SOMA_568_BARRA_CAJONES -->
+### El Monitor del sistema en la barra; Ajustes y Calendario, siempre colgados de ella (568)
+- Nuevo icono del Monitor del sistema a la izquierda de la red: abre el monitor como cajón pegado a la barra, igual que Ajustes,
+  el Calendario, la ayuda y el menú de apagar. Ajustes, el Calendario y el Monitor salen así también desde el panel de SOMA o
+  Inicio (Ajustes, en la página en la que estuviera). Mientras cuelgan de la barra no tienen botones de ventana: se recogen con
+  su icono, Esc o un clic fuera; arrastrando el título se despegan y vuelven a ser ventanas normales, con sus botones.
+  Detalle: `docs/PARCHE_568_BARRA_CAJONES.md`.
+<!-- SOMA_567_PANEL_SUAVE -->
+### El panel de SOMA entra sin sacudir el escritorio (567)
+- Al abrir o cerrar el panel con ventanas abiertas, antes se estrechaba la copia entera del escritorio (fondo incluido) y al final
+  se pintaba de golpe el fondo a su tamaño y las ventanas recolocadas. Ahora el fondo se queda quieto, tal y como queda, y solo se
+  mueven las ventanas con su sombra; al terminar, su copia se funde en 120 ms con las ventanas pintadas de verdad.
+  Detalle: `docs/PARCHE_567_PANEL_SUAVE.md`.
+<!-- SOMA_566_PROGRAMADOR_PEQUENOS -->
+### El programador, para modelos pequeños (566)
+- SOMA-LANG acepta comas finales, `lista.push(a, b, c)` y llamar a funciones declaradas más abajo, y sus errores dicen qué se
+  esperaba («Sobran argumentos: se esperaba ')' y aparece ','» en vez de «)»). El programador ya no se rinde en silencio cuando el
+  modelo contesta sin código, da pistas concretas y, si la tarea es un juego, recibe un ejemplo de juego verificado.
+  Detalle: `docs/PARCHE_566_PROGRAMADOR_PEQUENOS.md`.
+<!-- SOMA_565_IA_SIN_RAZONAR -->
+### «El modelo no ha contestado» cuando sí contestó (565)
+- Con un modelo que razona antes de contestar, Partituras (y Documentos, Hoja, Oficina, Noticias, Problemas e Investigar) decía
+  que el modelo no había contestado si gastaba todo el espacio razonando. Ahora se le pide otra vez, con el doble de espacio y que
+  conteste directamente; y si tampoco, el aviso explica lo que ha pasado. Detalle: `docs/PARCHE_565_IA_SIN_RAZONAR.md`.
+<!-- SOMA_564_CAPTURA_AVISADA -->
+### El servicio de captura duerme hasta que le piden algo (564)
+- Sin grabar, el hilo de las capturas de pantalla ya no mira cada 50 ms si tiene trabajo: duerme hasta que se lo piden (y la
+  captura se hace al momento). 20 despertares por segundo menos en reposo. Detalle: `docs/PARCHE_564_CAPTURA_AVISADA.md`.
+<!-- SOMA_563_AJUSTES_FUENTE -->
+### La versión de Ajustes, sin recorrer las fuentes (563)
+- Corrige un coste del 559: con Ajustes abierto y quieto, buscar la fuente en la lista se llevaba el 5 % de la CPU. Ahora la CPU
+  activa baja del 13 % al 7 %. Lo que se ve es idéntico. Detalle: `docs/PARCHE_563_AJUSTES_FUENTE.md`.
+<!-- SOMA_562_RELOJ_SIN_TIC -->
+### Reposo sin tic fijo (562)
+- Con la CPU sin trabajo, el reloj ya no interrumpe cada milisegundo: se programa para cuando despierte el primer hilo dormido y,
+  al despertar, se recupera el tiempo transcurrido. En reposo, las interrupciones del reloj bajan de 1.000 a ~210 por segundo, y
+  el reloj va más exacto que antes (desviación de 0-2 por mil frente al TSC). `irq reposo on|off`. Solo x86_64.
+  Detalle: `docs/PARCHE_562_RELOJ_SIN_TIC.md`.
+<!-- SOMA_561_HILOS_AVISADOS -->
+### Hilos que duermen hasta que se les avisa (561)
+- Los hilos de las teclas especiales y de la aplicación Memoria ya no miran cada 20-40 ms si tienen trabajo: duermen hasta que se
+  les avisa. La espera del escritorio deja de despertar de más. Con el escritorio vacío, los despertares bajan a ~240 por segundo
+  (eran ~1.180 en el 559) y la CPU activa en QEMU, al 3 %. Lo que se ve es idéntico. Detalle: `docs/PARCHE_561_HILOS_AVISADOS.md`.
+<!-- SOMA_560_ESCRITORIO_ESPERA -->
+### El escritorio espera a que pase algo (560)
+- Con todo quieto, el bucle del escritorio duerme hasta el siguiente latido (como mucho 8 ms) en vez de 1 ms, y las teclas, el
+  ratón, el texto de la consola y los turnos de pantalla lo despiertan al instante. Los despertares del sistema en reposo bajan
+  de ~1.180 a ~400-590 por segundo. Si algo cambia en pantalla duerme 1 ms como antes. `escritorio espera on|off`.
+  Detalle: `docs/PARCHE_560_ESCRITORIO_ESPERA.md`.
+<!-- SOMA_559_AJUSTES_QUIETOS -->
+### Ajustes dice cuándo cambia (559)
+- En sus páginas sin datos vivos (Apariencia, Fuentes, Pantalla, Iconos, Acerca de, Avisos), abierta y quieta, la CPU pasa a
+  estar activa el 16 % del tiempo (antes, el 37 %), sin más memoria. Las páginas con datos vivos se pintan como siempre. Lo que
+  se ve es idéntico. Detalle: `docs/PARCHE_559_AJUSTES_QUIETOS.md`.
+<!-- SOMA_558_PROGRAMAR_QUIETO -->
+### Programar dice cuándo cambia, y las copias de ventana solo se guardan en el latido (558)
+- Con Programar abierto y quieto, la CPU pasa a estar activa el 11 % del tiempo (antes, el 35 %). Mientras SOMA trabaja o corre
+  un programa se pinta como siempre. A cambio, la copia de la ventana ocupa 4,4 MiB de RAM mientras está abierta.
+- Corrige que una ventana con versión pudiera quedarse con un estado viejo si una tecla o un clic repintaba el escritorio a mitad
+  (Programar no mostraba «Programa lanzado.» tras abrir una página en el Navegador). Detalle: `docs/PARCHE_558_PROGRAMAR_QUIETO.md`.
+<!-- SOMA_557_MEDIA_QUIETA -->
+### Media dice cuándo cambia (557)
+- Con Media abierta y quieta, la CPU pasa a estar activa el 16,5 % del tiempo (antes, el 33 %). Mientras reproduce se pinta
+  como siempre. Lo que se ve es idéntico. A cambio, la copia de la ventana ocupa 1,9 MiB de RAM mientras está abierta.
+  Detalle: `docs/PARCHE_557_MEDIA_QUIETA.md`.
+<!-- SOMA_556_YOUTUBE_QUIETO -->
+### YouTube dice cuándo cambia (556)
+- Con YouTube abierto y quieto, la CPU pasa a estar activa el 15 % del tiempo (antes, el 37,5 %). Mientras reproduce, carga o
+  busca se pinta como siempre. Lo que se ve es idéntico. A cambio, la copia de la ventana ocupa 4,4 MiB de RAM mientras está
+  abierta. Detalle: `docs/PARCHE_556_YOUTUBE_QUIETO.md`.
+<!-- SOMA_555_MEDIOS_QUIETOS -->
+### Captura, Cámara y Grabadora dicen cuándo cambian (555)
+- Con una de ellas abierta y quieta, la CPU pasa a estar activa el 12-14 % del tiempo (antes, el 36-38 %). Mientras graban o
+  transcriben se siguen pintando como siempre. Lo que se ve es idéntico. A cambio, la copia de la ventana ocupa 1,6-1,8 MiB de
+  RAM mientras está abierta. Detalle: `docs/PARCHE_555_MEDIOS_QUIETOS.md`.
+<!-- SOMA_554_TRES_QUIETAS -->
+### Wikipedia, Discos y Noticias, en el latido tranquilo (554)
+- Con una de ellas abierta y quieta, la CPU pasa a estar activa el 15 % del tiempo (antes, el 35-37 %; Noticias sin red, el
+  21 %). Sus animaciones, la fecha y los «hace 5 min» se siguen pintando igual. Lo que se ve es idéntico. A cambio, la copia
+  de la ventana ocupa 3-4,4 MiB de RAM mientras está abierta.
+  Detalle: `docs/PARCHE_554_TRES_QUIETAS.md`.
+<!-- SOMA_553_MAQUETADOR_QUIETO -->
+### El Maquetador dice cuándo cambia (553)
+- Con un documento abierto en la ventana del Maquetador y quieta, la CPU pasa a estar activa el 12 % del tiempo (antes, el
+  33-35 %). Corrige además que el Procesador de textos que queda detrás no cambiara a la fuente al pulsar Tab en el Maquetador.
+  Detalle: `docs/PARCHE_553_MAQUETADOR_QUIETO.md`.
+<!-- SOMA_552_NAVEGADOR_QUIETO -->
+### El navegador dice cuándo cambia (552)
+- Con una página quieta, la CPU pasa a estar en reposo el 84 % del tiempo (antes, el 26-28 %; la CPU del anfitrión baja del
+  72 % al 18 %). Las páginas que cargan o tienen algo en marcha se siguen dibujando como siempre. Lo que se ve es idéntico.
+  Detalle: `docs/PARCHE_552_NAVEGADOR_QUIETO.md`.
+<!-- SOMA_551_ARCHIVOS_QUIETOS -->
+### Archivos dice cuándo cambia (551)
+- Con Archivos abierto y quieto, la CPU pasa a estar en reposo el 86 % del tiempo (antes, el 70 %). Mientras se hacen las
+  miniaturas de la cuadrícula se sigue dibujando como siempre. Lo que se ve es idéntico.
+  Detalle: `docs/PARCHE_551_ARCHIVOS_QUIETOS.md`.
+<!-- SOMA_550_NOTAS_QUIETAS -->
+### Notas dice cuándo cambia (550)
+- Con Notas abierta y quieta, la CPU pasa a estar en reposo el 86 % del tiempo (antes, el 70 %): solo se repinta cuando
+  escribes, cuando SOMA escribe en vivo o cuando parpadea el cursor. Lo que se ve es idéntico.
+  Detalle: `docs/PARCHE_550_NOTAS_QUIETAS.md`.
+<!-- SOMA_549_PDF_QUIETO -->
+### El lector de PDF dice cuándo cambia; abrir archivos ya no deja la ventana atrasada (549)
+- Con el lector de PDF abierto y quieto, la CPU pasa a estar en reposo el 90 % del tiempo (antes, el 67 %).
+- Corrige un fallo de los parches 546 y 548 que salió con el PDF: si se abría un archivo desde la consola o el agente y el
+  escritorio dibujaba la ventana mientras se decodificaba, se quedaba la versión sin el documento hasta tocar algo. Ahora la
+  versión sube también al terminar de abrir (PDF, visor de imágenes y Dibujar). Detalle: `docs/PARCHE_549_PDF_QUIETO.md`.
+<!-- SOMA_548_IMAGENES_QUIETAS -->
+### El visor de imágenes dice cuándo cambia (548)
+- Con el visor abierto y quieto, la CPU pasa a estar en reposo el 84 % del tiempo (antes, el 63 %). Mientras se hacen las
+  miniaturas de la galería se sigue dibujando como siempre. Lo que se ve es idéntico. Detalle: `docs/PARCHE_548_IMAGENES_QUIETAS.md`.
+<!-- SOMA_547_TERMINAL_QUIETA -->
+### La Terminal dice cuándo cambia (547)
+- Con la Terminal abierta y quieta, la CPU pasa a estar en reposo el 95 % del tiempo (antes, el 70 %): solo se repinta cuando
+  llega texto, cuando escribes o cuando parpadea el cursor. Lo que se ve es idéntico. Detalle: `docs/PARCHE_547_TERMINAL_QUIETA.md`.
+<!-- SOMA_546_APPS_QUIETAS -->
+### Dibujar dice cuándo cambia (546)
+- Con Dibujar abierto y quieto, la CPU pasa a estar en reposo el 95 % del tiempo (antes, el 64-70 %): su ventana ya no se
+  recompone 25 veces por segundo. Mientras la IA dibuja, se repinta como siempre. Lo que se ve es idéntico.
+  Detalle: `docs/PARCHE_546_APPS_QUIETAS.md`.
+<!-- SOMA_545_LATIDO_QUIETO -->
+### Con todo quieto, el escritorio solo repinta la barra (545)
+- Si ninguna ventana ha cambiado (y todas son de aplicaciones que avisan de sus cambios), el latido del escritorio solo vuelve a
+  pintar la barra en lugar de la pantalla entera. Con el Monitor, la Hoja o la Calculadora abiertos y quietos, la CPU pasa a estar
+  en reposo el 86-90 % del tiempo (antes, el 69-70 %). Lo que se ve es idéntico, píxel a píxel. `escritorio latido on|off`.
+  Detalle: `docs/PARCHE_545_LATIDO_QUIETO.md`.
+<!-- SOMA_544_PIXELES_IGUALES -->
+### Ni un píxel distinto: `make pixeles-ref` y `make pixeles-check` (544)
+- Captura cada pantalla en QEMU con el reloj fijo y sin red, antes y después de un cambio, y dice si alguna difiere en un solo
+  píxel (lo que se mueve solo, como el orbe de la barra o un cursor, no cuenta). Detecta un cambio de una unidad en un color.
+  Detalle: `docs/PARCHE_544_PIXELES_IGUALES.md`.
+<!-- SOMA_543_RAM_MINIMA -->
+### Si falta memoria para arrancar, el menú lo dice (543)
+- Con menos de 64 MiB de RAM, GRUB no puede cargar el núcleo. Antes solo salía «error: out of memory» y «you need to load the
+  kernel first», y nada por la consola serie; ahora el menú de QEMU explica en castellano que falta memoria y cuánta hace falta,
+  también por la serie. Detalle: `docs/PARCHE_543_RAM_MINIMA.md`.
+<!-- SOMA_542_PRUEBA_DUENOS -->
+### Las pruebas de memoria ya no culpan a quien no es (542)
+- Las pruebas de ventanas (`escritorio prueba`, `escritorio prueba todas` y la matriz de Horizonte) descuentan lo que reservan las
+  demás aplicaciones mientras se mide: los 3,9 MiB que el navegador reserva al terminar de cargar después de cerrarse se le
+  apuntaban al visor de imágenes, que no tiene ninguna fuga.
+- `soak-check` ya no confunde una caché que va y viene con una fuga, y falla si en la segunda mitad la prueba de ventanas marca
+  alguna aplicación. Detalle: `docs/PARCHE_542_PRUEBA_DUENOS.md`.
+<!-- SOMA_541_FUZZ_WEB_ENLAZA -->
+### El fuzzing del motor web vuelve a funcionar y entra en `make ci` (541)
+- `make fuzz-web` no enlazaba desde el parche 526 (le faltaba el lienzo propio del texto del canvas) y nadie lo vio porque no se
+  ejecutaba en la CI. Ahora enlaza y pasa 20 000 casos; `make test` (y por tanto `make ci`) hace una pasada corta de `fuzz-web` y
+  `fuzz-js`, obligatoria en Linux x86_64. Detalle: `docs/PARCHE_541_FUZZ_WEB_ENLAZA.md`.
+<!-- SOMA_540_FWCFG_UNA_VEZ -->
+### El escritorio ya no pregunta a QEMU en cada vuelta si es una prueba (540)
+- Se pregunta una vez y se recuerda. En QEMU con una entrada de prueba el escritorio vacío gastaba un 25 % más de CPU del
+  anfitrión (13 % en lugar de 17-18 %). En un equipo real no cambia nada. Detalle: `docs/PARCHE_540_FWCFG_UNA_VEZ.md`.
+<!-- SOMA_539_MEDIDA_BASE -->
+### Medir el consumo: `make perf-check` (539)
+- `tools/perfil_reposo.py` arranca SOMA en QEMU y, con el escritorio vacío y con cada aplicación abierta y quieta, mide cuánto
+  tiempo está la CPU detenida, en qué funciones se va el resto, cuántas veces por segundo despierta cada hilo y cuánta memoria
+  cuesta abrir y cerrar la aplicación. Es la referencia de los parches que bajan el consumo. Detalle: `docs/PARCHE_539_MEDIDA_BASE.md`.
 <!-- SOMA_538_GITHUB -->
 ### Listo para GitHub: README, CLAUDE.md, exportadores e índice al día (538)
 - El README cuenta lo nuevo de los parches 509 a 537 (el navegador, la memoria, la Wikipedia con `zim_a_soma.py`, la fluidez y

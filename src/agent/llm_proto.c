@@ -1,6 +1,7 @@
 /* SOMA_195: ver llm_proto.h. Sin dependencias del nucleo. */
 #include "llm_proto.h"
 
+const char *llm_proto_sistema(void);
 static const char SYS_PROMPT[] = "Eres el nucleo de inteligencia artificial de SOMA (Sistema Operativo Multi-Agente). Responde con el objeto JSON estructurado cuando se solicite.";
 static const char SYS_JSON[] = " Cuando se pida JSON, responde SOLO con el objeto JSON: sin texto alrededor y sin bloques de codigo.";
 /* esquema de la respuesta del agente para servidores locales que admiten gramaticas (llama.cpp): el mismo de siempre */
@@ -205,7 +206,32 @@ static int prep(const struct llm_conf *c, struct llm_http *h, int need_model)
     h->headers[b.n] = 0;
     return b.over ? LLM_P_TOOBIG : LLM_P_OK;
 }
-uint32_t llm_proto_max_tokens = 8192;                  /* SOMA_260_LLM_TAM */
+uint32_t llm_proto_max_tokens = 8192;                  /* SOMA_260_LLM_TAM. SOMA_598: 0 = sin limite (el del modelo) */
+/* SOMA_598_LLM_SIN_CORTES: con limite 0 no se manda ninguno (el servidor deja escribir al modelo hasta acabar o llenar su contexto).
+ * Claude lo exige: se le manda el mayor que admiten todos sus modelos actuales. */
+#define CLAUDE_SIN_LIMITE 32000u
+uint32_t llm_proto_claude_tope;                        /* lo que dijo el servidor que admite el modelo (0 = no se sabe) */
+static uint32_t lim_claude(uint32_t v)
+{
+    uint32_t t = v ? v : CLAUDE_SIN_LIMITE;
+    if (llm_proto_claude_tope && t > llm_proto_claude_tope) t = llm_proto_claude_tope;
+    return t;
+}
+/* "max_tokens: 32000 > 8192, which is the maximum allowed..." -> 8192 (0 si el error no es ese) */
+uint32_t llm_proto_claude_tope_de(const char *e)
+{
+    if (!e) return 0;
+    for (const char *p = e; *p; p++) {
+        const char *k = "max_tokens"; uint32_t i = 0; while (k[i] && p[i] == k[i]) i++;
+        if (k[i]) continue;
+        for (const char *q = p + i; *q && q < p + i + 40; q++) if (*q == '>') {
+            q++; while (*q == ' ') q++;
+            uint32_t v = 0; int nd = 0; while (*q >= '0' && *q <= '9' && nd < 9) { v = v * 10u + (uint32_t)(*q++ - '0'); nd++; }
+            return nd && v >= 256u ? v : 0;
+        }
+    }
+    return 0;
+}
 /* SOMA_537_SEPPIA_1M: el muestreo que recomienda Seppia (qwen4-35b-a3b): temperature 1.0 y top_p 0.95. Los demas, lo de siempre. */
 static int es_seppia(const char *m)
 {
@@ -227,19 +253,22 @@ int llm_proto_chat(const struct llm_conf *c, const char *prompt, int json_mode, 
     sb_s(&u, c->base[p]);
     if (p == LLM_CLAUDE) {
         sb_s(&u, "/v1/messages");
-        sb_s(&b, "{\"model\":\""); sb_json(&b, c->model[p]); sb_s(&b, "\",\"max_tokens\":"); sb_u(&b, llm_proto_max_tokens); sb_s(&b, ",\"system\":\""); sb_json(&b, SYS_PROMPT); if (json_mode) sb_json(&b, SYS_JSON);
+        sb_s(&b, "{\"model\":\""); sb_json(&b, c->model[p]); sb_s(&b, "\",\"max_tokens\":"); sb_u(&b, lim_claude(llm_proto_max_tokens)); sb_s(&b, ",\"system\":\""); sb_json(&b, SYS_PROMPT); if (json_mode) sb_json(&b, SYS_JSON);
         sb_s(&b, "\",\"messages\":[{\"role\":\"user\",\"content\":\""); sb_json(&b, prompt); sb_s(&b, "\"}]}");
     } else if (p == LLM_GEMINI) {
         sb_s(&u, "/v1beta/models/"); sb_s(&u, starts(c->model[p], "models/") ? c->model[p] + 7 : c->model[p]); sb_s(&u, ":generateContent");
         sb_s(&b, "{\"systemInstruction\":{\"parts\":[{\"text\":\""); sb_json(&b, SYS_PROMPT); if (json_mode) sb_json(&b, SYS_JSON);
         sb_s(&b, "\"}]},\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":\""); sb_json(&b, prompt);
-        sb_s(&b, "\"}]}],\"generationConfig\":{\"maxOutputTokens\":"); sb_u(&b, llm_proto_max_tokens); if (json_mode) sb_s(&b, ",\"responseMimeType\":\"application/json\""); sb_s(&b, "}}");
+        sb_s(&b, "\"}]}],\"generationConfig\":{");
+        if (llm_proto_max_tokens) { sb_s(&b, "\"maxOutputTokens\":"); sb_u(&b, llm_proto_max_tokens); }
+        if (json_mode) sb_s(&b, llm_proto_max_tokens ? ",\"responseMimeType\":\"application/json\"" : "\"responseMimeType\":\"application/json\"");
+        sb_s(&b, "}}");
     } else {
         sb_s(&u, "/v1/chat/completions");
         sb_s(&b, "{\"model\":\""); sb_json(&b, c->model[p]); sb_s(&b, "\",\"messages\":[{\"role\":\"system\",\"content\":\""); sb_json(&b, SYS_PROMPT); if (json_mode && p == LLM_OPENAI) sb_json(&b, SYS_JSON);
         sb_s(&b, "\"},{\"role\":\"user\",\"content\":\""); sb_json(&b, prompt); sb_s(&b, "\"}]");
-        if (p == LLM_OPENAI) { if (json_mode) sb_s(&b, ",\"response_format\":{\"type\":\"json_object\"}"); sb_s(&b, ",\"max_completion_tokens\":"); sb_u(&b, llm_proto_max_tokens); sb_c(&b, '}'); }
-        else { if (json_mode) sb_s(&b, LOCAL_JSON_FMT); sb_s(&b, muestreo(c, ",\"temperature\":0.2")); sb_s(&b, ",\"max_tokens\":"); sb_u(&b, llm_proto_max_tokens); sb_c(&b, '}'); }
+        if (p == LLM_OPENAI) { if (json_mode) sb_s(&b, ",\"response_format\":{\"type\":\"json_object\"}"); if (llm_proto_max_tokens) { sb_s(&b, ",\"max_completion_tokens\":"); sb_u(&b, llm_proto_max_tokens); } sb_c(&b, '}'); }
+        else { if (json_mode) sb_s(&b, LOCAL_JSON_FMT); sb_s(&b, muestreo(c, ",\"temperature\":0.2")); if (llm_proto_max_tokens) { sb_s(&b, ",\"max_tokens\":"); sb_u(&b, llm_proto_max_tokens); } sb_c(&b, '}'); }
     }
     h->url[u.n] = 0; body[b.n] = 0;
     if (u.over) return LLM_P_BADURL;
@@ -287,7 +316,7 @@ int llm_proto_chat_hist(const struct llm_conf *c, const char *system, const stru
     int r = prep(c, h, 1); if (r != LLM_P_OK) return r;
     int p = c->prov;
     if (!system || !system[0]) system = SYS_PROMPT;
-    if (max_tokens <= 0) max_tokens = 8192;
+    if (max_tokens < 0) max_tokens = 0;                              /* SOMA_598: 0 = sin limite */
     int lu = hist_last_user(m, nm);
     if (lu < 0) { static const struct llm_msg vacio = { LLM_ROL_USER, "" }; m = &vacio; nm = 1; lu = 0; }
     struct sb u = { h->url, 0, sizeof h->url, 0 }, b = { body, 0, max, 0 };
@@ -297,7 +326,7 @@ int llm_proto_chat_hist(const struct llm_conf *c, const char *system, const stru
     int i = 0, first = 1;
     if (p == LLM_CLAUDE) {
         sb_s(&u, "/v1/messages");
-        sb_s(&b, "{\"model\":\""); sb_json(&b, c->model[p]); sb_s(&b, "\",\"max_tokens\":"); sb_u(&b, (uint32_t)max_tokens); sb_s(&b, ",\"system\":\""); sb_json(&b, system);
+        sb_s(&b, "{\"model\":\""); sb_json(&b, c->model[p]); sb_s(&b, "\",\"max_tokens\":"); sb_u(&b, lim_claude((uint32_t)max_tokens)); sb_s(&b, ",\"system\":\""); sb_json(&b, system);
         sb_s(&b, "\",\"messages\":[");
     } else if (p == LLM_GEMINI) {
         sb_s(&u, "/v1beta/models/"); sb_s(&u, starts(c->model[p], "models/") ? c->model[p] + 7 : c->model[p]); sb_s(&u, ":generateContent");
@@ -343,11 +372,11 @@ int llm_proto_chat_hist(const struct llm_conf *c, const char *system, const stru
         i = j;
     }
     if (p == LLM_CLAUDE) sb_s(&b, "]}");
-    else if (p == LLM_GEMINI) { sb_s(&b, "],\"generationConfig\":{\"maxOutputTokens\":"); sb_u(&b, (uint32_t)max_tokens); sb_s(&b, "}}"); }
+    else if (p == LLM_GEMINI) { if (max_tokens) { sb_s(&b, "],\"generationConfig\":{\"maxOutputTokens\":"); sb_u(&b, (uint32_t)max_tokens); sb_s(&b, "}}"); } else sb_s(&b, "]}"); }
     else {
         sb_c(&b, ']');
-        if (p == LLM_OPENAI) { sb_s(&b, ",\"max_completion_tokens\":"); sb_u(&b, (uint32_t)max_tokens); sb_c(&b, '}'); }
-        else { sb_s(&b, muestreo(c, ",\"temperature\":0.3")); sb_s(&b, ",\"max_tokens\":"); sb_u(&b, (uint32_t)max_tokens); sb_c(&b, '}'); }
+        if (p == LLM_OPENAI) { if (max_tokens) { sb_s(&b, ",\"max_completion_tokens\":"); sb_u(&b, (uint32_t)max_tokens); } sb_c(&b, '}'); }
+        else { sb_s(&b, muestreo(c, ",\"temperature\":0.3")); if (max_tokens) { sb_s(&b, ",\"max_tokens\":"); sb_u(&b, (uint32_t)max_tokens); } sb_c(&b, '}'); }
     }
     h->url[u.n] = 0; if (max) body[b.n < max ? b.n : max - 1] = 0;
     if (u.over) return LLM_P_BADURL;
@@ -385,10 +414,11 @@ void llm_launcher_base(const struct llm_conf *c, char *out, uint32_t max)
 }
 int llm_proto_launcher(const struct llm_conf *c, int what, const char *model, char *body, uint32_t max, struct llm_http *h)
 {
-    static const char *const PATH[7] = { "/v1/estado", "/v1/modelos", "/v1/lanzar", "/v1/parar",
-                                         "/v1/embeddings/estado", "/v1/embeddings/lanzar", "/v1/embeddings/parar" };   /* SOMA_278_EMBEDDINGS */
+    static const char *const PATH[8] = { "/v1/estado", "/v1/modelos", "/v1/lanzar", "/v1/parar",
+                                         "/v1/embeddings/estado", "/v1/embeddings/lanzar", "/v1/embeddings/parar",   /* SOMA_278_EMBEDDINGS */
+                                         "/v1/certificado" };                                                      /* SOMA_573_IA_CIFRADA */
     char base[LLM_BASE_MAX]; uint32_t hl; int https;
-    if (what < 0 || what > LLM_L_EMB_STOP) return LLM_P_BADURL;
+    if (what < 0 || what > LLM_L_CERT) return LLM_P_BADURL;
     llm_launcher_base(c, base, sizeof base);
     if (!base_host(base, &hl, &https)) return LLM_P_BADURL;
     if (!c->launcher_key[0]) return LLM_P_NOLKEY;
@@ -411,6 +441,21 @@ int llm_proto_launcher(const struct llm_conf *c, int what, const char *model, ch
 }
 static const char *json_key(const char *from, const char *key);
 static int json_str_after(const char *from, const char *key, char *out, uint32_t max);
+int llm_proto_launcher_cert(const char *json, char *pem, uint32_t pmax, char *huella, uint32_t hmax, int *puerto)   /* SOMA_573_IA_CIFRADA */
+{
+    if (pmax) pem[0] = 0;
+    if (hmax) huella[0] = 0;
+    *puerto = 0;
+    if (!json || !json_str_after(json, "pem", pem, pmax) || !json_str_after(json, "huella", huella, hmax)) return 0;
+    const char *v = json_key(json, "puerto");
+    while (v && (*v == ' ' || *v == ':')) v++;
+    int n = 0; while (v && *v >= '0' && *v <= '9' && n < 70000) n = n * 10 + (*v++ - '0');
+    if (n <= 0 || n > 65535) return 0;
+    *puerto = n;
+    static const char ini[] = "-----BEGIN CERTIFICATE-----";
+    for (uint32_t i = 0; ini[i]; i++) if (pem[i] != ini[i]) return 0;
+    return 1;
+}
 int llm_proto_launcher_status(const char *json, char *state, uint32_t smax, char *model, uint32_t mmax, char *detail, uint32_t dmax)
 {
     if (smax) state[0] = 0;
@@ -614,3 +659,6 @@ int llm_diag_texto(const struct llm_diag *d, char *out, uint32_t max)
     if (max) out[b.n < max ? b.n : max - 1] = 0;
     return r;
 }
+
+/* SOMA_598_LLM_SIN_CORTES: el sistema de llm_proto_chat (para continuar una respuesta cortada con el formato de conversacion) */
+const char *llm_proto_sistema(void) { return SYS_PROMPT; }

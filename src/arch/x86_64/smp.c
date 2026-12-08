@@ -14,6 +14,7 @@
  * si el secundario estaba dormido, le manda una IPI al vector 0xF0 (el manejador solo hace EOI). El secundario vacia su TLB
  * antes de cada trabajo (el nucleo 0 pudo cambiar las tablas de paginas: el montón quita y pone paginas), ejecuta y publica
  * la misma secuencia como hecha. Con interrupciones cerradas salvo en el instante de "sti; hlt" (sin perdida de avisos). */
+#include "vmm.h"   /* SOMA_606_KASLR */
 #include <stdint.h>
 #include "smp.h"
 #include "apic.h"
@@ -322,7 +323,13 @@ static int parse_smp_option(void)
 static int boot_one(int idx, uint32_t apic_id)
 {
     struct slot *s = &g_slot[idx];
-    uint8_t *stk = (uint8_t *)kmalloc(SMP_STACK), *ist = (uint8_t *)kmalloc(SMP_IST);
+    /* SOMA_606_KASLR: la pila principal de cada nucleo con una pagina de guarda debajo (no presente: un desbordamiento falla) */
+    uint8_t *stk_raw = (uint8_t *)kmalloc(SMP_STACK + 8192), *stk = 0, *ist = (uint8_t *)kmalloc(SMP_IST);
+    if (stk_raw) {
+        uintptr_t g = ((uintptr_t)stk_raw + 4095) & ~(uintptr_t)4095;
+        stk = (uint8_t *)(g + 4096);
+        if (vmm_protect_page((uint64_t)g, 0) != 0) stk = stk_raw;
+    }
     uint8_t *ist_nmi = (uint8_t *)kmalloc(SMP_IST_NMI), *ist_mc = (uint8_t *)kmalloc(SMP_IST_NMI);   /* SOMA_389_NUCLEO */
     struct apcpu *pc = (struct apcpu *)kmalloc(sizeof *pc + 16);
     if (!stk || !ist || !ist_nmi || !ist_mc || !pc) { g_why = "sin memoria para las pilas"; return -1; }
@@ -605,6 +612,9 @@ int smp_parallel_n(smp_fn fn, void *arg, int n)
     return n;
 }
 void smp_parallel(smp_fn fn, void *arg) { (void)smp_parallel_n(fn, arg, SMP_MAX); }
+/* SOMA_562_RELOJ_SIN_TIC: ningun otro nucleo trabaja (hilos de usuario, trabajo reservado, reparto): nadie lee el reloj mientras
+ * el nucleo 0 duerme sin tic */
+int smp_reposo_seguro(void) { return __atomic_load_n(&g_user_cores, __ATOMIC_ACQUIRE) == 0 && __atomic_load_n(&g_kres, __ATOMIC_ACQUIRE) <= 0 && __atomic_load_n(&g_busy, __ATOMIC_ACQUIRE) == 0; }
 int smp_busy(void) { return __atomic_load_n(&g_busy, __ATOMIC_ACQUIRE) != 0; }   /* SOMA_221_RESCATE */
 
 /* ================================================================ SOMA_449_CONSOLAS: un nucleo para un trabajo largo

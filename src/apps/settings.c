@@ -63,6 +63,7 @@ static int g_speed = 100;                          /* % */
 static const int SPEEDS[6] = { 50, 75, 100, 140, 180, 240 };
 static const char *const SPEED_NAME[6] = { "Muy lenta", "Lenta", "Normal", "Rapida", "Muy rapida", "Maxima" };
 static int g_icon_tab;                             /* pagina Iconos: 0 del sistema, 1 de las aplicaciones */
+static uint32_t st_ver = 1, st_anima;                     /* SOMA_559_AJUSTES_QUIETOS: la version de la ventana */
 void gui_request_resolution(uint32_t w, uint32_t h);   /* gui.c: se aplica en el bucle del escritorio */
 /* SOMA_432_PANTALLA: ademas de las fracciones de la pantalla, 1920x1080 fijo (k = 4) cuando la pantalla es mayor en los dos sentidos
  * (en la de 2560x1440 del T480s es 3/4, que no salia) y no coincide ya con una fraccion (en 3840x2160 es la mitad). */
@@ -157,6 +158,7 @@ void settings_load(void)
     settings_load_sound();                                              /* SOMA_250_TTS: volumen y microfono guardados */
     if (g_loaded) return;
     g_loaded = 1;
+    st_ver++;                                                    /* SOMA_559_AJUSTES_QUIETOS */
     char b[320]; int n = vfs_read("/etc/ui.conf", b, sizeof b - 1);
     if (n <= 0) return;
     b[n] = 0;
@@ -326,7 +328,9 @@ __attribute__((unused)) static void button(int x, int y, int w, const char *t, i
 #define PAGE_SONIDO  7     /* SOMA_250_TTS */
 #define PAGE_SISTEMA 8
 #define PAGE_ACERCA  9
-#define NITEMS 13       /* SOMA_257_LCM: + LCM; SOMA_272_AGENDA: + Avisos; SOMA_332_HORA: + Fecha y hora */
+#define NITEMS 16       /* SOMA_604: + Privacidad; SOMA_257_LCM: + LCM; SOMA_272_AGENDA: + Avisos; SOMA_332_HORA: + Fecha y hora; SOMA_597: + Bluetooth; SOMA_601: + Accesibilidad */
+/* SOMA_597_BLUETOOTH_AJUSTES: el orden en la barra lateral (los numeros de pagina no cambian: Bluetooth es la 13, va tras Redes) */
+static const int ORDEN[NITEMS] = { 0, 1, 13, 2, 3, 4, 14, 15, 5, 6, 7, 8, 9, 10, 11, 12 };   /* SOMA_601: Accesibilidad tras Pantalla; SOMA_604: Privacidad */
 #define PAGE_HORA 12    /* SOMA_332_HORA */
 #define PAGE_AVISOS 11  /* SOMA_272_AGENDA */
 #define PAGE_LCM 10     /* SOMA_257_LCM */
@@ -457,6 +461,7 @@ int settings_tick(void)
 {
     if (g_page == PAGE_HORA) return hora_tick();                         /* SOMA_332_HORA: el reloj de la pagina, al segundo */
     if (g_page == PAGE_IA) return ia_tick();
+    if (g_page == 13) { int bt_page_tick_(void); return bt_page_tick_(); }   /* SOMA_597_BLUETOOTH_AJUSTES */
     if (g_page == PAGE_VOZ) return voz_page_tick();                     /* SOMA_246_VOZ_MODELOS */
     if (g_page != 1) return 0;
     static uint64_t last_check;                                         /* SOMA_175C2: como mucho 2 veces por segundo (antes en cada vuelta */
@@ -803,9 +808,10 @@ static int sb_y(const struct sl *L, int i) { return L->y + (sb_step(L) < 40 ? 52
 static void render_sidebar(const struct sl *L)
 {
     tx(L->x + 18, L->y + 14, 30, "Ajustes", 18, KC_TXT, 1);
-    static const char *const items[NITEMS] = { "Apariencia", "Redes", "Fuentes", "IA", "Pantalla", "Iconos", "Voz", "Sonido", "Sistema", "Acerca de", "LCM", "Avisos", "Fecha y hora" };   /* SOMA_257_LCM; SOMA_332_HORA */   /* SOMA_250: Sonido */   /* SOMA_195: IA; SOMA_225: Pantalla e Iconos; SOMA_226: Sistema y Acerca de; SOMA_246: Voz */
-    for (int i = 0; i < NITEMS; i++) {
-        int st = sb_step(L), ih = st - 6, iy = sb_y(L, i), on = i == g_page;
+    static const char *const items[NITEMS] = { "Apariencia", "Redes", "Fuentes", "IA", "Pantalla", "Iconos", "Voz", "Sonido", "Sistema", "Acerca de", "LCM", "Avisos", "Fecha y hora", "Bluetooth", "Accesibilidad", "Privacidad" };   /* SOMA_257_LCM; SOMA_332_HORA */   /* SOMA_250: Sonido */   /* SOMA_195: IA; SOMA_225: Pantalla e Iconos; SOMA_226: Sistema y Acerca de; SOMA_246: Voz */
+    for (int pos = 0; pos < NITEMS; pos++) {
+        int i = ORDEN[pos];                                                          /* SOMA_597: i = pagina, pos = sitio en la barra */
+        int st = sb_step(L), ih = st - 6, iy = sb_y(L, pos), on = i == g_page;
         if (on) { fb_fill_rounded_rect(L->x + 10, iy, L->side_w - 20, ih, 9, KC_SELBG); fb_fill_rounded_rect(L->x + 10, iy + ih / 2 - 9, 3, 18, 1, KC_ACC); }
         int ix = L->x + 30, icy = iy + ih / 2; uint32_t ic = on ? 0xFFFFFFFFu : 0xFF8592A8u;
         if (i == 0) { fb_stroke_rrect_aa(ix - 7, icy - 7, 14, 14, 7, ic); fb_fill_rrect_aa(ix - 3, icy - 3, 4, 4, 2, ic); }
@@ -819,6 +825,11 @@ static void render_sidebar(const struct sl *L)
         else if (i == PAGE_SISTEMA) { fb_stroke_rrect_aa(ix - 6, icy - 6, 12, 12, 3, ic); for (int k = 0; k < 3; k++) { fb_fill_rect((uint32_t)(ix - 4 + k * 4), (uint32_t)(icy - 9), 1, 3, ic & 0xFFFFFF); fb_fill_rect((uint32_t)(ix - 4 + k * 4), (uint32_t)(icy + 7), 1, 3, ic & 0xFFFFFF); } }
         else if (i == PAGE_LCM) { fb_stroke_rrect_aa(ix - 8, icy - 7, 16, 14, 5, ic); tx(ix - 4, iy, ih, "L", 11, ic & 0xFFFFFF, 1); }   /* SOMA_257_LCM */
         else if (i == PAGE_HORA) { fb_stroke_rrect_aa(ix - 8, icy - 8, 16, 16, 8, ic); fb_fill_rect((uint32_t)ix, (uint32_t)(icy - 5), 1, 6, ic & 0xFFFFFF); fb_fill_rect((uint32_t)ix, (uint32_t)icy, 4, 1, ic & 0xFFFFFF); }   /* SOMA_332_HORA: reloj */
+        else if (i == 13) { fb_line_aa(ix * 16, (icy - 8) * 16, ix * 16, (icy + 8) * 16, 20, ic); fb_line_aa(ix * 16, (icy - 8) * 16, (ix + 5) * 16, (icy - 4) * 16, 20, ic);   /* SOMA_597: Bluetooth */
+                            fb_line_aa((ix + 5) * 16, (icy - 4) * 16, (ix - 5) * 16, (icy + 4) * 16, 20, ic); fb_line_aa(ix * 16, (icy + 8) * 16, (ix + 5) * 16, (icy + 4) * 16, 20, ic); fb_line_aa((ix + 5) * 16, (icy + 4) * 16, (ix - 5) * 16, (icy - 4) * 16, 20, ic); }
+        else if (i == 14) { fb_stroke_rrect_aa(ix - 2, icy - 9, 5, 5, 3, ic); fb_line_aa((ix - 8) * 16, (icy - 2) * 16, (ix + 8) * 16, (icy - 2) * 16, 20, ic);   /* SOMA_601: persona */
+                            fb_line_aa(ix * 16, (icy - 2) * 16, ix * 16, (icy + 3) * 16, 22, ic); fb_line_aa(ix * 16, (icy + 3) * 16, (ix - 4) * 16, (icy + 9) * 16, 20, ic); fb_line_aa(ix * 16, (icy + 3) * 16, (ix + 4) * 16, (icy + 9) * 16, 20, ic); }
+        else if (i == 15) { fb_stroke_rrect_aa(ix - 6, icy - 2, 12, 10, 3, ic); fb_stroke_rrect_aa(ix - 4, icy - 9, 8, 10, 4, ic); fb_fill_rect((uint32_t)ix, (uint32_t)(icy + 2), 1, 3, ic & 0xFFFFFF); }   /* SOMA_604: candado */
         else if (i == PAGE_AVISOS) { fb_stroke_rrect_aa(ix - 7, icy - 8, 14, 12, 6, ic); fb_fill_rect((uint32_t)(ix - 9), (uint32_t)(icy + 4), 18, 2, ic & 0xFFFFFF); fb_fill_rrect_aa(ix - 2, icy + 7, 5, 3, 1, ic); }   /* SOMA_272_AGENDA: campana */
         else { fb_stroke_rrect_aa(ix - 8, icy - 8, 16, 16, 8, ic); fb_fill_rect((uint32_t)ix - 1, (uint32_t)icy - 1, 2, 6, ic & 0xFFFFFF); fb_fill_rect((uint32_t)ix - 1, (uint32_t)icy - 5, 2, 2, ic & 0xFFFFFF); }
         tx(L->x + 46, iy, ih, items[i], 13, on ? 0x00FFFFFF : KC_DIM, on);
@@ -1863,11 +1874,11 @@ static int click_avisos(const struct sl *L, int32_t mx, int32_t my)
     if (mx >= L->cx + 20 && mx < L->cx + 180 && my >= b && my < b + 30) { agenda_gui_probar(); return 1; }
     return 0;
 }
-void settings_goto_avisos(void) { g_page = PAGE_AVISOS; }
-void settings_goto_redes(void) { g_page = 1; g_pw_focus = 0; g_ia_focus = -1; }   /* SOMA_507_CAJONES: el icono de red de la barra */
+void settings_goto_avisos(void) { st_ver++; g_page = PAGE_AVISOS; }
+void settings_goto_redes(void) { st_ver++; g_page = 1; g_pw_focus = 0; g_ia_focus = -1; }   /* SOMA_507_CAJONES: el icono de red de la barra */
 /* SOMA_272_AGENDA fin */
-void settings_goto_lcm(void) { g_page = PAGE_LCM; }
-void settings_goto_fuentes(void) { g_page = 2; }                     /* SOMA_517_FUENTES: "ajustes fuentes" (la pagina Fuentes es la 2) */
+void settings_goto_lcm(void) { st_ver++; g_page = PAGE_LCM; }
+void settings_goto_fuentes(void) { st_ver++; g_page = 2; }                     /* SOMA_517_FUENTES: "ajustes fuentes" (la pagina Fuentes es la 2) */
 /* SOMA_257_LCM fin */
 
 /* ================================================================ SOMA_332_HORA: pagina Fecha y hora */
@@ -1969,14 +1980,362 @@ static int click_hora(const struct sl *L, int32_t mx, int32_t my)
     }
     return 0;
 }
-void settings_goto_hora(void) { g_page = PAGE_HORA; g_hreg = -1; }
+void settings_goto_hora(void) { st_ver++; g_page = PAGE_HORA; g_hreg = -1; }
 /* SOMA_332_HORA fin */
 
+/* ================================================================ SOMA_597_BLUETOOTH_AJUSTES: pagina Bluetooth
+ * Encender y apagar, los dispositivos vinculados (con su estado y Olvidar) y los cercanos (Buscar, Emparejar). Todo lo que tarda va
+ * en el hilo del Bluetooth (bt_ui_pide): la pagina solo dibuja el estado (bt_ui) y nunca espera. El codigo de 6 cifras de un
+ * teclado se ensena en grande mientras se empareja. */
+#define PAGE_BT 13
+#define PAGE_ACC 14     /* SOMA_601_ACCESIBILIDAD */
+#define PAGE_PRIV 15    /* SOMA_604_PERMISOS */
+#include "permisos.h"
+static int g_pv_y[PR_N], g_pv_x[PQ_N];
+static void acc_switch(int x, int y, int on);
+#include "huella.h"   /* SOMA_619_HUELLA */
+static void render_priv(const struct sl *L)
+{
+    tx(L->cx, L->y + 18, 30, "Privacidad", 20, KC_TXT, 1);
+    tx(L->cx, L->y + 46, 22, "Qui\xC3\xA9n puede usar la c\xC3\xA1mara, el micr\xC3\xB3" "fono, la pantalla y tus archivos. Lo que est\xC3\xA1 en uso se ve en la barra.", 12, KC_DIM, 0);
+    static const char *const COL[PQ_N] = { "Aplicaciones", "Agente de IA", "Tus programas" };
+    int y = L->y + 84, rowh = 52;
+    card(L->cx, y, L->cw, 40 + PR_N * rowh);
+    int c0 = L->cx + L->cw - 3 * 120 - 10;
+    for (int q = 0; q < PQ_N; q++) { g_pv_x[q] = c0 + q * 120 + 38; tx(c0 + q * 120 + (120 - tw(COL[q], 11, 1)) / 2, y + 10, 20, COL[q], 11, KC_DIM, 1); }
+    uint32_t uso = perm_en_uso();
+    for (int r = 0; r < PR_N; r++) {
+        int ry = y + 36 + r * rowh; g_pv_y[r] = ry + 14;
+        tx(L->cx + 20, ry + 4, 22, perm_recurso_nombre(r), 13, KC_TXT, 1);
+        if (r <= PR_PANTALLA && (uso & (1u << r))) tx(L->cx + 20, ry + 24, 18, "En uso ahora", 11, 0x00FB923C, 1);
+        for (int q = 0; q < PQ_N; q++) {
+            if (r <= PR_PANTALLA && q == PQ_PROGRAMAS) { tx(g_pv_x[q] + 10, ry + 14, 24, "\xE2\x80\x94", 12, KC_FAINT, 0); continue; }   /* no llegan */
+            acc_switch(g_pv_x[q], g_pv_y[r], perm_de(r, q));
+        }
+    }
+    int r; uint64_t t = perm_ultima_negativa(&r, 0);
+    if (t) { char b[160]; b[0] = 0; s_cat(b, "\xC3\x9Altimo uso denegado: ", sizeof b); s_cat(b, perm_recurso_nombre(r), sizeof b);
+             tx(L->cx, y + 52 + PR_N * rowh, 20, b, 11, 0x00FCA5A5, 0); }
+    {   /* SOMA_619_HUELLA: el lector de huellas */
+        int hy = y + 80 + PR_N * rowh;
+        card(L->cx, hy, L->cw, 74);
+        tx(L->cx + 20, hy + 10, 22, "Lector de huellas", 13, KC_TXT, 1);
+        char hb[320]; huella_texto(hb, sizeof hb);
+        int st = huella_estado(0, 0, 0);
+        tx(L->cx + 20, hy + 34, 18, hb, 11, st == HUELLA_LISTA ? 0x0086EFACu : st == HUELLA_NO_HAY ? KC_FAINT : 0x00FCD34Du, 0);
+        if (st == HUELLA_LISTA) tx(L->cx + 20, hy + 52, 18, "Desbloquea con el dedo despu\xC3\xA9s de la primera contrase\xC3\xB1" "a de cada arranque (y cada 48 h).", 11, KC_DIM, 0);
+    }
+}
+static int click_priv(const struct sl *L, int32_t mx, int32_t my)
+{
+    (void)L;
+    for (int r = 0; r < PR_N; r++) for (int q = 0; q < PQ_N; q++) {
+        if (r <= PR_PANTALLA && q == PQ_PROGRAMAS) continue;
+        if (mx >= g_pv_x[q] && mx < g_pv_x[q] + 44 && my >= g_pv_y[r] && my < g_pv_y[r] + 24) { perm_pon(r, q, !perm_de(r, q)); st_ver++; return 1; }
+    }
+    return 0;
+}
+#include "accesib.h"
+static int g_acc_y[5], g_acc_seg_x, g_acc_seg_w, g_acc_btn_x, g_acc_btn_y;
+static void acc_switch(int x, int y, int on)
+{
+    fb_fill_rrect_aa(x, y, 44, 24, 12, on ? (0xFF000000u | KC_PRIMARY) : 0xFF334155u);
+    fb_fill_rrect_aa(x + (on ? 22 : 2), y + 2, 20, 20, 10, 0xFFFFFFFFu);
+}
+static void render_acc(const struct sl *L)
+{
+    struct acc_conf c; acc_conf_de(&c);
+    tx(L->cx, L->y + 18, 30, "Accesibilidad", 20, KC_TXT, 1);
+    tx(L->cx, L->y + 46, 22, "Ver, leer y escribir mejor: colores, lupa, tama\xC3\xB1o del texto, lector de pantalla y teclas.", 12, KC_DIM, 0);
+    int y = L->y + 82, sx = L->cx + 20, sw = L->cw - 40;
+    g_acc_seg_x = sx; g_acc_seg_w = sw;
+    static const char *const COL[4] = { "Normales", "Alto contraste", "Invertidos", "Grises" };
+    static const char *const LUP[4] = { "Sin lupa", "2x", "3x", "4x" };
+    card(L->cx, y, L->cw, 84); tx(sx, y + 12, 22, "Colores de la pantalla", 14, KC_TXT, 1);
+    g_acc_y[0] = y + 42; seg(sx, g_acc_y[0], sw, 4, c.filtro, COL); y += 96;
+    card(L->cx, y, L->cw, 84); tx(sx, y + 12, 22, "Lupa (sigue al puntero)", 14, KC_TXT, 1);
+    g_acc_y[1] = y + 42; seg(sx, g_acc_y[1], sw, 4, c.lupa >= 2 && c.lupa <= 4 ? c.lupa - 1 : 0, LUP); y += 96;
+    card(L->cx, y, L->cw, 84); tx(sx, y + 12, 22, "Tama\xC3\xB1o del texto de todo el sistema", 14, KC_TXT, 1);
+    int si = 1; for (int i = 0; i < 4; i++) if (SCALES[i] == wf_ui_scale()) si = i;
+    g_acc_y[2] = y + 42; seg(sx, g_acc_y[2], sw, 4, si, SCALE_NAME); y += 96;
+    card(L->cx, y, L->cw, 64);
+    tx(sx, y + 10, 22, "Teclas pegajosas", 14, KC_TXT, 1);
+    tx(sx, y + 32, 20, "Control y May\xC3\xBAs, de una en una: Control, suelta, C = copiar.", 11, KC_DIM, 0);
+    g_acc_y[3] = y + 20; acc_switch(L->cx + L->cw - 64, g_acc_y[3], c.pegajosas); y += 76;
+    card(L->cx, y, L->cw, 100);
+    tx(sx, y + 10, 22, "Lector de pantalla", 14, KC_TXT, 1);
+    tx(sx, y + 32, 20, "Dice el nombre de la ventana al cambiar. Control+Alt+L lee la ventana activa; Esc calla.", 11, KC_DIM, 0);
+    g_acc_y[4] = y + 20; acc_switch(L->cx + L->cw - 64, g_acc_y[4], c.lector);
+    g_acc_btn_x = sx; g_acc_btn_y = y + 60;
+    fb_fill_rounded_rect(g_acc_btn_x, g_acc_btn_y, 150, 28, 14, 0x00182133); fb_stroke_rrect_aa(g_acc_btn_x, g_acc_btn_y, 150, 28, 14, 0xFF263142u);
+    tx(g_acc_btn_x + (150 - tw("Leer esta ventana", 12, 1)) / 2, g_acc_btn_y, 28, "Leer esta ventana", 12, 0x00FFFFFF, 1);
+}
+static int acc_seg_i(int32_t mx) { int i = (mx - g_acc_seg_x - 2) * 4 / (g_acc_seg_w - 4); return i < 0 ? 0 : i > 3 ? 3 : i; }
+static int click_acc(const struct sl *L, int32_t mx, int32_t my)
+{
+    struct acc_conf c; acc_conf_de(&c);
+    int sw_x = L->cx + L->cw - 64;
+    if (my >= g_acc_y[0] && my < g_acc_y[0] + 32) { c.filtro = acc_seg_i(mx); acc_pon(&c); st_ver++; return 1; }
+    if (my >= g_acc_y[1] && my < g_acc_y[1] + 32) { int i = acc_seg_i(mx); c.lupa = i ? i + 1 : 0; acc_pon(&c); st_ver++; return 1; }
+    if (my >= g_acc_y[2] && my < g_acc_y[2] + 32) { wf_ui_set_family(wf_ui_family(), SCALES[acc_seg_i(mx)]); save(); st_ver++; return 1; }
+    if (mx >= sw_x && mx < sw_x + 44 && my >= g_acc_y[3] && my < g_acc_y[3] + 24) { c.pegajosas = !c.pegajosas; acc_pon(&c); st_ver++; return 1; }
+    if (mx >= sw_x && mx < sw_x + 44 && my >= g_acc_y[4] && my < g_acc_y[4] + 24) { c.lector = !c.lector; acc_pon(&c); st_ver++; return 1; }
+    if (mx >= g_acc_btn_x && mx < g_acc_btn_x + 150 && my >= g_acc_btn_y && my < g_acc_btn_y + 28) { acc_lee_pide(); return 1; }
+    return 0;
+}
+#if defined(__x86_64__)
+#include "bt.h"
+static struct bt_ui_estado g_bu;
+static int g_bt_sel = -1, g_bt_sin;                    /* cercano elegido (indice de bt_ui) y "mostrar sin nombre" */
+static int g_bt_tg_x, g_bt_tg_y, g_bt_scan_x, g_bt_scan_y, g_bt_chk_x, g_bt_chk_y, g_bt_chk_w;
+static int g_bt_vy[BT_MAX_VINC], g_bt_vn, g_bt_forget_x, g_bt_row_x, g_bt_row_w;
+static int g_bt_cy[BT_MAX_DISP], g_bt_ci[BT_MAX_DISP], g_bt_cn, g_bt_pair_x;
+static char g_bt_nota[120];
+static uint32_t g_bt_firma_vista;
+static void bt_addr_txt(char *b, int max, const uint8_t a[6])
+{
+    static const char H[] = "0123456789ABCDEF"; b[0] = 0;
+    for (int i = 5; i >= 0; i--) { char t[4] = { H[a[i] >> 4], H[a[i] & 15], i ? ':' : 0, 0 }; s_cat(b, t, max); }
+}
+/* icono pequeno segun lo que es */
+static void bt_icono(int x, int y, const char *tipo, uint32_t c)
+{
+    uint32_t a = 0xFF000000u | c;
+    if (tipo[0] == 't' && tipo[1] == 'e' && tipo[2] == 'c') {                       /* teclado */
+        fb_stroke_rrect_aa(x, y + 4, 20, 12, 3, a);
+        for (int k = 0; k < 4; k++) fb_fill_rect((uint32_t)(x + 3 + k * 4), (uint32_t)(y + 7), 2, 2, c);
+        fb_fill_rect((uint32_t)(x + 5), (uint32_t)(y + 11), 10, 2, c);
+    } else if (tipo[0] == 'r') {                                                     /* raton */
+        fb_stroke_rrect_aa(x + 4, y + 1, 12, 18, 6, a); fb_fill_rect((uint32_t)(x + 10), (uint32_t)(y + 3), 1, 5, c);
+    } else if (tipo[0] == 'a' || (tipo[0] == 'a' && tipo[1] == 'l')) {               /* auriculares, altavoz, audio */
+        fb_stroke_rrect_aa(x + 2, y + 2, 16, 14, 8, a); fb_fill_rrect_aa(x + 1, y + 10, 5, 8, 2, a); fb_fill_rrect_aa(x + 14, y + 10, 5, 8, 2, a);
+    } else if (tipo[0] == 't' && tipo[1] == 'e' && tipo[2] == 'l') {                /* telefono */
+        fb_stroke_rrect_aa(x + 5, y, 10, 19, 3, a); fb_fill_rect((uint32_t)(x + 9), (uint32_t)(y + 15), 2, 2, c);
+    } else if (tipo[0] == 'o') {                                                     /* ordenador */
+        fb_stroke_rrect_aa(x + 1, y + 2, 18, 12, 2, a); fb_fill_rect((uint32_t)(x), (uint32_t)(y + 16), 20, 2, c);
+    } else if (tipo[0] == 'm') {                                                     /* mando */
+        fb_stroke_rrect_aa(x, y + 5, 20, 11, 5, a); fb_fill_rect((uint32_t)(x + 4), (uint32_t)(y + 10), 5, 1, c); fb_fill_rect((uint32_t)(x + 6), (uint32_t)(y + 8), 1, 5, c);
+    } else {                                                                         /* el simbolo de Bluetooth */
+        int cx = x + 10;
+        fb_line_aa(cx * 16, (y + 1) * 16, cx * 16, (y + 19) * 16, 20, a);
+        fb_line_aa(cx * 16, (y + 1) * 16, (cx + 5) * 16, (y + 6) * 16, 20, a); fb_line_aa((cx + 5) * 16, (y + 6) * 16, (cx - 5) * 16, (y + 15) * 16, 20, a);
+        fb_line_aa(cx * 16, (y + 19) * 16, (cx + 5) * 16, (y + 14) * 16, 20, a); fb_line_aa((cx + 5) * 16, (y + 14) * 16, (cx - 5) * 16, (y + 5) * 16, 20, a);
+    }
+}
+static const char *bt_tipo_vinc(uint8_t hid) { return hid == 1 ? "teclado" : hid == 2 ? "raton" : hid == 3 ? "teclado y raton" : hid == 4 ? "auriculares" : ""; }   /* SOMA_608: 4 auriculares */
+static const char *bt_tipo_bonito(const char *t)                     /* con acentos, para ensenar */
+{
+    if (t[0] == 'r' && t[1] == 'a') return "rat\xC3\xB3n";
+    if (t[0] == 't' && t[1] == 'e' && t[2] == 'c' && t[7] == ' ') return "teclado y rat\xC3\xB3n";
+    if (t[0] == 't' && t[1] == 'e' && t[2] == 'l') return "tel\xC3\xA9" "fono";
+    return t;
+}
+static int bt_es_vinc(const uint8_t a[6]) { for (uint32_t i = 0; i < g_bu.nvinc; i++) { int ig = 1; for (int k = 0; k < 6; k++) if (g_bu.vinc[i].addr[k] != a[k]) ig = 0; if (ig) return 1; } return 0; }
+static void small_button(int x, int y, int w, const char *t, int primary, int on)
+{
+    fb_fill_rounded_rect(x, y, w, 26, 13, !on ? 0x00151C28 : primary ? KC_PRIMARY : 0x00182133);
+    if (!primary || !on) fb_stroke_rrect_aa(x, y, w, 26, 13, 0xFF263142u);
+    tx(x + (w - tw(t, 11, 1)) / 2, y, 26, t, 11, on ? 0x00FFFFFF : KC_FAINT, 1);
+}
+#endif
+static void render_bt(const struct sl *L)
+{
+    tx(L->cx, L->y + 18, 30, "Bluetooth", 20, KC_TXT, 1);
+    tx(L->cx, L->y + 46, 22, "Ratones y teclados inal\xC3\xA1mbricos, con conexi\xC3\xB3n cifrada.", 12, KC_DIM, 0);
+#if !defined(__x86_64__)
+    card(L->cx, L->y + 84, L->cw, 70);
+    tx(L->cx + 20, L->y + 108, 22, "El Bluetooth, de momento, solo en el portatil (x86_64).", 12, KC_DIM, 0);
+#else
+    char b[200];
+    bt_ui(&g_bu); g_bt_firma_vista = bt_ui_firma();
+    const struct bt_ui_estado *u = &g_bu;
+    /* tarjeta 1: el adaptador */
+    int y1 = L->y + 84, h1 = 104;
+    card(L->cx, y1, L->cw, h1);
+    bt_icono(L->cx + 20, y1 + 14, "", u->encendido ? KC_ACC : KC_DIM);
+    tx(L->cx + 52, y1 + 10, 26, "Bluetooth", 15, KC_TXT, 1);
+    int on = u->encendido || u->ocupado == BT_UI_ENCIENDE;
+    g_bt_tg_x = L->cx + L->cw - 20 - 44; g_bt_tg_y = y1 + 13;
+    if (u->presente) {
+        fb_fill_rrect_aa(g_bt_tg_x, g_bt_tg_y, 44, 24, 12, on ? (0xFF000000u | KC_PRIMARY) : 0xFF334155u);
+        fb_fill_rrect_aa(g_bt_tg_x + (on ? 22 : 2), g_bt_tg_y + 2, 20, 20, 10, u->ocupado == BT_UI_ENCIENDE || u->ocupado == BT_UI_APAGA ? 0xFFB6C2D4u : 0xFFFFFFFFu);
+    }
+    b[0] = 0; uint32_t col = KC_DIM; int bold = 0;
+    if (!u->presente) { s_cat(b, "No hay adaptador: ", sizeof b); s_cat(b, u->porque, sizeof b); }
+    else if (u->ocupado == BT_UI_ENCIENDE) s_cat(b, "Encendiendo (cargando el firmware del adaptador)...", sizeof b);
+    else if (u->ocupado == BT_UI_APAGA) s_cat(b, "Apagando...", sizeof b);
+    else if (u->encendido) {
+        char ad[20]; bt_addr_txt(ad, sizeof ad, u->bdaddr);
+        s_cat(b, "Encendido  \xC2\xB7  visible como SOMA", sizeof b); (void)ad;
+        col = 0x0022C55E; bold = 1;
+    } else s_cat(b, "Apagado", sizeof b);
+    fb_set_clip(L->cx + 52, y1 + 38, L->cw - 140, 22); tx(L->cx + 52, y1 + 38, 22, b, 12, col, bold); fb_reset_clip();
+    b[0] = 0;
+    if (u->presente) { s_cat(b, "Adaptador USB ", sizeof b); { char h[8]; static const char H[] = "0123456789ABCDEF"; h[0] = H[u->vid >> 12]; h[1] = H[(u->vid >> 8) & 15]; h[2] = H[(u->vid >> 4) & 15]; h[3] = H[u->vid & 15]; h[4] = ':'; h[5] = 0; s_cat(b, h, sizeof b);
+        h[0] = H[u->pid >> 12]; h[1] = H[(u->pid >> 8) & 15]; h[2] = H[(u->pid >> 4) & 15]; h[3] = H[u->pid & 15]; h[4] = 0; s_cat(b, h, sizeof b); }
+        if (u->vid == 0x8087) s_cat(b, " Intel", sizeof b);
+        if (u->encendido) { char ad[20]; bt_addr_txt(ad, sizeof ad, u->bdaddr); s_cat(b, "  \xC2\xB7  ", sizeof b); s_cat(b, ad, sizeof b); } }
+    const char *nota = g_bt_nota[0] ? g_bt_nota : u->msg;
+    if (nota[0] && !u->ocupado) { if (b[0]) s_cat(b, "   -   ", sizeof b); s_cat(b, nota, sizeof b); }
+    fb_set_clip(L->cx + 52, y1 + 62, L->cw - 72, 22);
+    tx(L->cx + 52, y1 + 62, 22, b, 11, nota[0] && !u->ocupado && !u->msg_ok && !g_bt_nota[0] ? 0x00F87171 : KC_FAINT, 0);
+    fb_reset_clip();
+    int y = y1 + h1 + 14;
+    /* el codigo de un teclado que se esta emparejando */
+    if (u->clave) {
+        card(L->cx, y, L->cw, 92);
+        fb_fill_rrect_aa(L->cx, y, 4, 92, 2, 0xFF000000u | KC_ACC);
+        tx(L->cx + 20, y + 10, 22, "Escribe este c\xC3\xB3" "digo en el teclado y pulsa Intro", 13, KC_TXT, 1);
+        char d[8]; uint32_t k = u->clave; for (int i = 6; i >= 0; i--) { if (i == 3) { d[i] = ' '; continue; } d[i] = (char)('0' + k % 10); k /= 10; } d[7] = 0;
+        tx(L->cx + 20, y + 38, 44, d, 34, 0x00FFFFFF, 1);
+        y += 92 + 14;
+    }
+    /* tarjeta 2: mis dispositivos */
+    int rh = 44, hv = 50 + (u->nvinc ? (int)u->nvinc * rh : 30) + 10;
+    card(L->cx, y, L->cw, hv);
+    tx(L->cx + 20, y + 10, 26, "Mis dispositivos", 14, KC_TXT, 1);
+    g_bt_vn = 0; g_bt_forget_x = L->cx + L->cw - 20 - 90; g_bt_row_x = L->cx + 12; g_bt_row_w = L->cw - 24;
+    if (!u->nvinc) tx(L->cx + 20, y + 44, 24, "Ninguno todav\xC3\xAD" "a. Busca abajo y empareja un rat\xC3\xB3n o un teclado.", 12, KC_FAINT, 0);
+    for (uint32_t i = 0; i < u->nvinc; i++) {
+        int ry = y + 44 + (int)i * rh; g_bt_vy[g_bt_vn++] = ry;
+        const struct bt_ui_vinc *v = &u->vinc[i];
+        uint32_t ic = v->estado == 2 ? KC_ACC : KC_DIM;
+        bt_icono(L->cx + 22, ry + 10, bt_tipo_vinc(v->hid), ic);
+        int con_boton = v->hid == 4 && v->estado == 0 && u->encendido;          /* SOMA_608: deja sitio al boton Conectar */
+        fb_set_clip(L->cx + 54, ry, L->cw - (con_boton ? 420 : 300), rh);
+        tx(L->cx + 54, ry + 2, 22, v->nombre[0] ? v->nombre : "Dispositivo sin nombre", 13, KC_TXT, 1);
+        char ad[20]; bt_addr_txt(ad, sizeof ad, v->addr);
+        b[0] = 0; s_cat(b, bt_tipo_bonito(bt_tipo_vinc(v->hid)), sizeof b); if (b[0]) s_cat(b, "  -  ", sizeof b); s_cat(b, ad, sizeof b);
+        tx(L->cx + 54, ry + 22, 18, b, 11, KC_FAINT, 0);
+        fb_reset_clip();
+        const char *est = !u->encendido ? "Bluetooth apagado" : v->estado == 2 ? "Conectado" : v->estado == 1 ? "Conectando..." : "No conectado";
+        uint32_t ec = v->estado == 2 ? 0x0022C55E : v->estado == 1 ? KC_ACC : KC_DIM;
+        if (v->estado == 2) fb_fill_rrect_aa(g_bt_forget_x - 118, ry + 17, 8, 8, 4, 0xFF22C55Eu);
+        tx(g_bt_forget_x - 104, ry, rh, est, 11, ec, v->estado == 2);
+        small_button(g_bt_forget_x, ry + 9, 90, "Olvidar", 0, !u->ocupado);
+        if (v->hid == 4 && v->estado == 0 && u->encendido)                     /* SOMA_608_BLUETOOTH_AUDIO: auriculares sin conectar */
+            small_button(g_bt_forget_x - 230, ry + 9, 100, u->ocupado == BT_UI_CONECTA ? "Conectando..." : "Conectar", 1, !u->ocupado);
+        if (i + 1 < u->nvinc) fb_fill_rect((uint32_t)(L->cx + 54), (uint32_t)(ry + rh - 1), (uint32_t)(L->cw - 74), 1, KC_LINE);
+    }
+    y += hv + 14;
+    /* tarjeta 3: dispositivos cercanos */
+    int idx[BT_MAX_DISP], n = 0, sin = 0;
+    for (uint32_t i = 0; i < u->ncerca; i++) {
+        if (bt_es_vinc(u->cerca[i].addr)) continue;
+        if (!u->cerca[i].nombre[0] && !g_bt_sin) { sin++; continue; }
+        idx[n++] = (int)i;
+    }
+    for (int i = 1; i < n; i++) {                                 /* con nombre primero; despues por senal */
+        int v = idx[i], j = i;
+        while (j > 0) {
+            const struct bt_disp *a = &u->cerca[idx[j - 1]], *c = &u->cerca[v];
+            int an = a->nombre[0] != 0, cn = c->nombre[0] != 0, ra = a->rssi == 127 ? -200 : a->rssi, rc = c->rssi == 127 ? -200 : c->rssi;
+            if (an > cn || (an == cn && ra >= rc)) break;
+            idx[j] = idx[j - 1]; j--;
+        }
+        idx[j] = v;
+    }
+    int crh = 40, hc = 92 + (n ? n * crh : 30) + 10;
+    card(L->cx, y, L->cw, hc);
+    tx(L->cx + 20, y + 10, 26, "Dispositivos cercanos", 14, KC_TXT, 1);
+    g_bt_scan_x = L->cx + L->cw - 20 - 130; g_bt_scan_y = y + 10;
+    int puede = u->encendido && !u->ocupado;
+    small_button(g_bt_scan_x, g_bt_scan_y, 130, u->ocupado == BT_UI_BUSCA ? "Buscando..." : "Buscar", 1, puede);
+    g_bt_chk_x = L->cx + 20; g_bt_chk_y = y + 46;
+    fb_stroke_rrect_aa(g_bt_chk_x, g_bt_chk_y + 4, 16, 16, 4, 0xFF566379u);
+    if (g_bt_sin) fb_fill_rrect_aa(g_bt_chk_x + 4, g_bt_chk_y + 8, 8, 8, 2, 0xFF000000u | KC_ACC);
+    b[0] = 0; s_cat(b, "Mostrar tambi\xC3\xA9n los que no dicen su nombre", sizeof b);
+    if (!g_bt_sin && sin) { s_cat(b, " (", sizeof b); s_num(b, sizeof b, sin); s_cat(b, ")", sizeof b); }
+    tx(g_bt_chk_x + 24, g_bt_chk_y, 24, b, 11, KC_DIM, 0);
+    g_bt_chk_w = 24 + tw(b, 11, 0);
+    if (u->ocupado == BT_UI_EMPAREJA) { b[0] = 0; s_cat(b, "Emparejando: ", sizeof b); s_cat(b, u->paso, sizeof b); tx(L->cx + L->cw / 2, g_bt_chk_y, 24, b, 11, KC_ACC, 1); }
+    int ly = y + 82;
+    g_bt_cn = 0; g_bt_pair_x = L->cx + L->cw - 20 - 110;
+    if (!n) tx(L->cx + 20, ly, 24, !u->encendido ? "Enciende el Bluetooth para buscar." : u->ocupado == BT_UI_BUSCA ? "Buscando... pon el rat\xC3\xB3n o el teclado en modo emparejar."
+                                     : "Pon el rat\xC3\xB3n o el teclado en modo emparejar y pulsa Buscar.", 12, KC_FAINT, 0);
+    for (int k = 0; k < n; k++) {
+        int i = idx[k], ry = ly + k * crh;
+        const struct bt_disp *d = &u->cerca[i];
+        g_bt_cy[g_bt_cn] = ry; g_bt_ci[g_bt_cn++] = i;
+        int sel = i == g_bt_sel;
+        if (sel) fb_fill_rounded_rect(L->cx + 12, ry, L->cw - 24, crh - 2, 8, KC_SELBG);
+        const char *tipo = bt_tipo_de(d);
+        bt_icono(L->cx + 22, ry + 9, tipo, sel ? 0x00FFFFFF : KC_DIM);
+        char ad[20]; bt_addr_txt(ad, sizeof ad, d->addr);
+        fb_set_clip(L->cx + 54, ry, L->cw - 330, crh);
+        tx(L->cx + 54, ry, crh - 2, d->nombre[0] ? d->nombre : ad, 13, KC_TXT, sel);
+        fb_reset_clip();
+        b[0] = 0; s_cat(b, tipo[0] ? bt_tipo_bonito(tipo) : (d->le ? "bajo consumo" : "cl\xC3\xA1sico"), sizeof b);
+        tx(L->cx + L->cw - 300, ry, crh - 2, b, 11, KC_DIM, 0);
+        if (d->rssi != 127) bars(L->cx + L->cw - 170, ry + 12, d->rssi, KC_ACC);
+        if (sel) {
+            if (d->le || ((d->clase >> 8) & 0x1F) == 4) small_button(g_bt_pair_x, ry + 6, 110, u->ocupado == BT_UI_EMPAREJA ? "Emparejando..." : "Emparejar", 1, !u->ocupado);   /* SOMA_608: y auriculares clasicos */
+            else tx(g_bt_pair_x, ry, crh - 2, "cl\xC3\xA1sico: a\xC3\xBAn no", 11, KC_FAINT, 0);
+        }
+    }
+#endif
+}
+static int click_bt(const struct sl *L, int32_t mx, int32_t my)
+{
+    (void)L;
+#if defined(__x86_64__)
+    const struct bt_ui_estado *u = &g_bu;
+    g_bt_nota[0] = 0;
+    if (u->presente && mx >= g_bt_tg_x && mx < g_bt_tg_x + 44 && my >= g_bt_tg_y && my < g_bt_tg_y + 24) {
+        if (u->ocupado) { s_cpy(g_bt_nota, "Espera a que termine lo que esta haciendo", sizeof g_bt_nota); return 1; }
+        (void)bt_ui_pide(u->encendido ? BT_UI_APAGA : BT_UI_ENCIENDE, 0); return 1;
+    }
+    for (int i = 0; i < g_bt_vn; i++) {
+        if (my >= g_bt_vy[i] + 9 && my < g_bt_vy[i] + 35 && mx >= g_bt_forget_x && mx < g_bt_forget_x + 90) {
+            if (!u->ocupado) (void)bt_ui_pide(BT_UI_OLVIDA, (uint32_t)i);
+            return 1;
+        }
+        if (my >= g_bt_vy[i] + 9 && my < g_bt_vy[i] + 35 && mx >= g_bt_forget_x - 230 && mx < g_bt_forget_x - 130 &&
+            (uint32_t)i < u->nvinc && u->vinc[i].hid == 4 && u->vinc[i].estado == 0 && u->encendido) {   /* SOMA_608: Conectar */
+            if (!u->ocupado) (void)bt_ui_pide(BT_UI_CONECTA, (uint32_t)i);
+            return 1;
+        }
+    }
+    if (mx >= g_bt_scan_x && mx < g_bt_scan_x + 130 && my >= g_bt_scan_y && my < g_bt_scan_y + 26) {
+        if (u->encendido && !u->ocupado) { g_bt_sel = -1; (void)bt_ui_pide(BT_UI_BUSCA, 10); }
+        return 1;
+    }
+    if (mx >= g_bt_chk_x && mx < g_bt_chk_x + g_bt_chk_w && my >= g_bt_chk_y && my < g_bt_chk_y + 24) { g_bt_sin = !g_bt_sin; return 1; }
+    for (int k = 0; k < g_bt_cn; k++) {
+        int ry = g_bt_cy[k];
+        if (my < ry || my >= ry + 38 || mx < L->cx + 12 || mx >= L->cx + L->cw - 12) continue;
+        int i = g_bt_ci[k];
+        if (i == g_bt_sel && mx >= g_bt_pair_x && mx < g_bt_pair_x + 110 && (uint32_t)i < u->ncerca && (u->cerca[i].le || ((u->cerca[i].clase >> 8) & 0x1F) == 4)) {
+            if (!u->ocupado && bt_ui_pide(BT_UI_EMPAREJA, (uint32_t)i) == 0) g_bt_sel = -1;
+            return 1;
+        }
+        g_bt_sel = i; return 1;
+    }
+#else
+    (void)mx; (void)my;
+#endif
+    return 0;
+}
+int bt_page_tick_(void);
+int bt_page_tick_(void)
+{
+#if defined(__x86_64__)
+    static uint64_t t0; uint64_t t = timer_get_uptime_ms();
+    if (t - t0 < 200) return 0;
+    t0 = t;
+    return bt_ui_firma() != g_bt_firma_vista;
+#else
+    return 0;
+#endif
+}
+void settings_goto_bluetooth(void) { st_ver++; g_page = PAGE_BT; }
+void settings_goto_accesibilidad(void) { st_ver++; g_page = PAGE_ACC; }   /* SOMA_601 */
+void settings_goto_privacidad(void) { st_ver++; g_page = PAGE_PRIV; }      /* SOMA_604 */
 #define NPAGES NITEMS
 static int g_sc[NPAGES], g_sc_max[NPAGES], g_sdrag;           /* SOMA_227_IMAGEN: desplazamiento por pagina */
 static int sc_page(void) { return g_page >= 0 && g_page < NPAGES ? g_page : 0; }
-void settings_goto_voz(void) { g_page = PAGE_VOZ; voz_page_open(); }
-void settings_goto_sonido(void) { g_page = PAGE_SONIDO; snd_sync(); }   /* SOMA_250_TTS: "ajustes sonido" */
+void settings_goto_voz(void) { st_ver++; g_page = PAGE_VOZ; voz_page_open(); }
+void settings_goto_sonido(void) { st_ver++; g_page = PAGE_SONIDO; snd_sync(); }   /* SOMA_250_TTS: "ajustes sonido" */
 void settings_render_window(uint32_t x, uint32_t y, uint32_t w, uint32_t h, int focus)
 {
     (void)focus;
@@ -2005,6 +2364,9 @@ void settings_render_window(uint32_t x, uint32_t y, uint32_t w, uint32_t h, int 
     case PAGE_LCM:      render_lcm(&C); break;          /* SOMA_257_LCM */
     case PAGE_AVISOS:   render_avisos(&C); break;       /* SOMA_272_AGENDA */
     case PAGE_HORA:     render_hora(&C); break;         /* SOMA_332_HORA */
+    case PAGE_BT:       render_bt(&C); break;           /* SOMA_597_BLUETOOTH_AJUSTES */
+    case PAGE_ACC:      render_acc(&C); break;          /* SOMA_601_ACCESIBILIDAD */
+    case PAGE_PRIV:     render_priv(&C); break;         /* SOMA_604_PERMISOS */
     default:            render_apariencia(&C); break;
     }
     g_clon = 0; (fb_reset_clip)();
@@ -2085,11 +2447,12 @@ static int dd_click(int32_t mx, int32_t my)                             /* 1 = e
 }
 int settings_handle_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
 {
+    st_ver++;                                                    /* SOMA_559_AJUSTES_QUIETOS */
     struct sl L; lay(&L, x, y, w, h);
     g_drag = 0;
     if (dd_click(mx, my)) return 1;                                     /* SOMA_250_TTS: listas desplegables */
     if (mx >= L.x + 10 && mx < L.x + L.side_w - 10) {                   /* SOMA_175C: barra lateral */
-        for (int i = 0; i < NITEMS; i++) { int iy = sb_y(&L, i); if (my >= iy && my < iy + sb_step(&L) - 6) { g_page = i; g_pw_focus = 0; g_ia_focus = -1; if (i == PAGE_IA && !g_ia_busy) g_ia_loaded = 0; if (i == PAGE_VOZ) voz_page_open(); if (i == PAGE_SONIDO) snd_sync(); return i == PAGE_IA || i == PAGE_VOZ || i == PAGE_SONIDO; } }
+        for (int pos = 0; pos < NITEMS; pos++) { int i = ORDEN[pos], iy = sb_y(&L, pos); if (my >= iy && my < iy + sb_step(&L) - 6) { g_page = i; g_pw_focus = 0; g_ia_focus = -1; if (i == PAGE_IA && !g_ia_busy) g_ia_loaded = 0; if (i == PAGE_VOZ) voz_page_open(); if (i == PAGE_SONIDO) snd_sync(); return i == PAGE_IA || i == PAGE_VOZ || i == PAGE_SONIDO; } }
     }
     int pg = sc_page();
     if (g_sc_max[pg] > 0 && mx >= L.x + L.w - 16 && mx < L.x + L.w && my >= L.y && my < L.y + L.h) {   /* SOMA_227_IMAGEN: barra */
@@ -2108,6 +2471,9 @@ int settings_handle_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32
     if (g_page == PAGE_LCM) return click_lcm(&L, mx, my);              /* SOMA_257_LCM */
     if (g_page == PAGE_AVISOS) return click_avisos(&L, mx, my);        /* SOMA_272_AGENDA */
     if (g_page == PAGE_HORA) return click_hora(&L, mx, my);            /* SOMA_332_HORA */
+    if (g_page == PAGE_BT) return click_bt(&L, mx, my);                /* SOMA_597_BLUETOOTH_AJUSTES */
+    if (g_page == PAGE_ACC) return click_acc(&L, mx, my);              /* SOMA_601_ACCESIBILIDAD */
+    if (g_page == PAGE_PRIV) return click_priv(&L, mx, my);            /* SOMA_604_PERMISOS */
     if (my >= L.sl_y - 6 && my < L.sl_y + 26 && mx >= L.sl_x - 12 && mx < L.sl_x + L.sl_w + 12) { g_drag = 1; int c = set_opacity_from(&L, mx); if (c) save(); return c; }
     if (mx >= L.tg_x && mx < L.tg_x + 44 && my >= L.tg_y && my < L.tg_y + 24) { g_active_opaque = !g_active_opaque; save(); return 1; }
     if (click_reset(&L, mx, my, L.reset_y)) return 1;
@@ -2115,6 +2481,7 @@ int settings_handle_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32
 }
 int settings_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h, int held)
 {
+    st_ver++;                                                    /* SOMA_559_AJUSTES_QUIETOS */
     int pg = sc_page();
     if (g_sdrag) {                                                      /* SOMA_227_IMAGEN: arrastre de la barra */
         if (!held) { g_sdrag = 0; return 1; }
@@ -2136,6 +2503,7 @@ int settings_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, u
 }
 int settings_wheel(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h, int wheel)   /* SOMA_227_IMAGEN */
 {
+    st_ver++;                                                    /* SOMA_559_AJUSTES_QUIETOS */
     if (g_dd_open != DD_NONE) {                                         /* SOMA_250_TTS: la rueda mueve la lista abierta */
         struct ddbox *b = dd_find(g_dd_open);
         if (b && wheel) { int v = g_dd_first + (wheel > 0 ? 3 : -3), mxf = b->n - g_ddl_rows; if (v > mxf) v = mxf; if (v < 0) v = 0; if (v != g_dd_first) { g_dd_first = v; return 1; } }
@@ -2152,6 +2520,7 @@ int settings_wheel(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, u
 }
 int settings_handle_key(char c)
 {
+    st_ver++;                                                    /* SOMA_559_AJUSTES_QUIETOS */
     if (g_dd_open != DD_NONE) { if (c == 27) { g_dd_open = DD_NONE; return 1; } return 0; }   /* SOMA_250_TTS */
     if (g_page == PAGE_IA) return key_ia(c);                            /* SOMA_195 */
     if (g_page == PAGE_LCM) return key_lcm(c);                          /* SOMA_257_LCM */
@@ -2171,4 +2540,39 @@ int settings_handle_key(char c)
     if (c == '+' || c == '=') { if (g_opacity < 100) { g_opacity += 5; save(); return 1; } }
     if (c == '-') { if (g_opacity > 40) { g_opacity -= 5; save(); return 1; } }
     return 0;
+}
+
+/* SOMA_559_AJUSTES_QUIETOS: la version de la ventana, para que el escritorio no la vuelva a pintar si no ha cambiado nada.
+ * Las paginas con datos vivos (Redes, IA, Voz, Sonido, Sistema, Memoria de ordenes, Hora) cambian en cada consulta y se pintan
+ * como hasta ahora. Las demas (Apariencia, Fuentes, Pantalla, Iconos, Acerca, Avisos) solo muestran configuracion: su version es
+ * un resumen de lo que leen (tambien lo que puede cambiar desde fuera de la ventana: la fuente, la barra, la resolucion, los
+ * avisos de la Agenda) mas st_ver, que suben las funciones de entrada y los "ajustes <pagina>" de la consola. */
+uint32_t settings_version(void)
+{
+    int pg = g_page;
+#if defined(__x86_64__)
+    if (pg == PAGE_BT) {                                         /* SOMA_597: solo cuando cambia algo del Bluetooth o de la pagina */
+        uint32_t e2[6] = { st_ver, bt_ui_firma(), (uint32_t)g_sc[sc_page()], (uint32_t)g_bt_sel, (uint32_t)g_bt_sin, (uint32_t)g_sdrag };
+        uint32_t h2 = 2166136261u; for (int i = 0; i < 6; i++) h2 = (h2 ^ e2[i]) * 16777619u;
+        return h2;
+    }
+#endif
+    if (pg == PAGE_PRIV) return (st_ver * 2654435761u) ^ (perm_version() * 40503u) ^ (perm_en_uso() << 28) ^ (uint32_t)g_sc[sc_page()];   /* SOMA_604 */
+    if (pg == PAGE_ACC) return (st_ver * 2654435761u) ^ (acc_version() * 40503u) ^ ((uint32_t)wf_ui_scale() << 20) ^ (uint32_t)g_sc[sc_page()];   /* SOMA_601 */
+    if (!(pg == 0 || pg == 2 || pg == PAGE_PANTALLA || pg == PAGE_ICONOS || pg == PAGE_ACERCA || pg == PAGE_AVISOS) && pg >= 0 && pg < NPAGES)
+        return st_ver * 2654435761u + ++st_anima;
+    struct agenda_conf cf; uint8_t *z = (uint8_t *)&cf; for (uint32_t i = 0; i < sizeof cf; i++) z[i] = 0;
+    agenda_conf_get(&cf);
+    /* SOMA_563_AJUSTES_FUENTE: la fuente elegida (font_get_current) y no su posicion en la lista ordenada (desk_sel), que recorre
+     * todas las fuentes: en cada latido se llevaba el 5 % de la CPU. Dicen lo mismo: la lista solo cambia con font_get_count. */
+    int e[22] = { (int)st_ver, pg, g_sc[sc_page()], g_dd_open, g_dd_first, g_opacity, g_active_opaque, wf_ui_family(), wf_ui_scale(),
+                  g_editor_face, font_get_count(), font_sysfont_off(), font_get_current(), gui_barra_arriba(), g_barra_pend, g_res, g_speed,
+                  (int)fb_get_width(), (int)fb_get_height(), g_icon_tab, g_sdrag, 0 };
+    uint32_t h = 2166136261u;
+    const uint8_t *b = (const uint8_t *)e;
+    for (uint32_t i = 0; i < sizeof e; i++) h = (h ^ b[i]) * 16777619u;
+    for (uint32_t i = 0; i < sizeof cf; i++) h = (h ^ z[i]) * 16777619u;
+    for (uint32_t i = 0; i < sizeof g_msg; i++) h = (h ^ (uint8_t)g_msg[i]) * 16777619u;
+    for (uint32_t i = 0; i < sizeof g_desk; i++) h = (h ^ (uint8_t)g_desk[i]) * 16777619u;
+    return h;
 }

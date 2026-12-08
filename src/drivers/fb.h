@@ -105,6 +105,11 @@ void fb_fill_rect_alpha(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t col
 void fb_blit(int32_t dx, int32_t dy, const uint32_t *src, int32_t sw, int32_t sh, int32_t stride);
 void fb_blit_alpha(int32_t dx, int32_t dy, const uint32_t *src, int32_t sw, int32_t sh, int32_t stride);
 void fb_blit_scale(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_t *src, int32_t sw, int32_t sh, int32_t stride);
+void fb_pantalla_sola(int on);
+void fb_acc_pon(int filtro, int lupa);           /* SOMA_601_ACCESIBILIDAD: 0 normal 1 contraste 2 invertido 3 grises; lupa 0 o 2..6 */
+int  fb_acc_filtro_de(void);
+int  fb_acc_lupa_de(void);   /* SOMA_579: 1 = fb_present no pinta capas del escritorio encima */
+void fb_blit_scale_suave(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_t *src, int32_t sw, int32_t sh, int32_t stride);   /* SOMA_579: bilineal */
 
 /* SOMA_VECTOR_FONTS_PATCH: mascara alfa 8 bpp (texto e iconos vectoriales) */
 void fb_draw_mask8(int32_t x, int32_t y, const uint8_t *mask, int32_t w, int32_t h,
@@ -129,6 +134,7 @@ void fb_get_info(struct fb_info *o);   /* PARCHE 089 */   /* PARCHE 086: libera 
 void fb_tr_exclude(int32_t x, int32_t y, int32_t w, int32_t h);                /* zona opaca solo en el proximo volcado */
 uint32_t *fb_rect_save(int32_t x, int32_t y, int32_t w, int32_t h);
 void fb_rect_blend_saved(uint32_t *saved, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t alpha);
+void fb_mezcla_rect(int32_t x, int32_t y, int32_t w, int32_t h, const uint32_t *de, const uint32_t *a, uint32_t alfa);   /* SOMA_567_PANEL_SUAVE */
 void fb_cursor_show(int32_t x, int32_t y);
 /* SOMA_452_BORDE_VIVO: destello que gira por el borde de una ventana (i = 0..5), pintado solo en pantalla al volcar. fase16: donde va
  * la cabeza (0..65535 = una vuelta); ex: rectangulos (x, y, w, h) de las ventanas de delante, donde no se pinta. */

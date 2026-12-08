@@ -113,13 +113,22 @@ OBJS_ARCH += $(BUILD)/e1000e.o $(BUILD)/netmgr.o   # SOMA_170_T480S: Ethernet In
 OBJS_ARCH += $(BUILD)/iwl.o $(BUILD)/iwl_fw.o      # SOMA_175A_T480S: WiFi Intel 8265 (firmware como modulo de GRUB)
 OBJS_ARCH += $(BUILD)/wifi_ht.o      # SOMA_447_WIFI_HT: 802.11n/ac (Block Ack, reordenacion, A-MSDU)
 OBJS_ARCH += $(BUILD)/memprot.o     # SOMA_192: W^X en todo el espacio del nucleo y pagina 0 protegida
+OBJS_ARCH += $(BUILD)/actualiza.o    # SOMA_586_ACTUALIZA_SEGURA: la version nueva a prueba y la vuelta a la anterior
 # SOMA_164_T480S: interprete ACPI (uACPI, third_party/uacpi, MIT) y su capa de adaptacion (acpi_sys.c)
 UACPI_DEFS = -Ithird_party/uacpi/include -DUACPI_USE_BUILTIN_STRING -DUACPI_NATIVE_ALLOC_ZEROED -DUACPI_SIZED_FREES
 UACPI_OBJS = $(patsubst third_party/uacpi/source/%.c,$(BUILD)/uacpi_%.o,$(wildcard third_party/uacpi/source/*.c))
 OBJS_ARCH += $(BUILD)/acpi_sys.o $(UACPI_OBJS)
 endif
 
+# SOMA_577_EMULADORES_FUERA: en x86_64 los emuladores van en un proceso de ring 3 (emusvc.elf, mas abajo); en aarch64 (sin ring 3)
+# siguen en el nucleo, como antes
+ifeq ($(ARCH),x86_64)
+EMU_KOBJS = $(BUILD)/emu_ficha.o
+else
+EMU_KOBJS = $(BUILD)/md_m68k.o $(BUILD)/md_z80.o $(BUILD)/md_vdp.o $(BUILD)/md_son.o $(BUILD)/md_core.o $(BUILD)/sms.o $(BUILD)/cpu6502.o $(BUILD)/nes.o $(BUILD)/cpu65816.o $(BUILD)/spc700.o $(BUILD)/snes.o $(BUILD)/snes_ppu.o $(BUILD)/snes_apu.o $(BUILD)/emu_sis.o
+endif
 OBJS_CORE = \
+	$(BUILD)/reposo.o \
 	$(BUILD)/thread.o \
 	$(BUILD)/mutex.o \
 	$(BUILD)/panic.o \
@@ -136,7 +145,7 @@ OBJS_CORE = \
 	$(BUILD)/ip.o \
 	$(BUILD)/udp.o \
 	$(BUILD)/dns.o \
-	$(BUILD)/tcp.o \
+	$(BUILD)/tcp.o $(BUILD)/cortafuegos.o \
 	$(BUILD)/http.o \
 	$(BUILD)/llm.o \
 	$(BUILD)/fs.o \
@@ -155,7 +164,7 @@ OBJS_CORE = \
 	$(BUILD)/shell.o \
 	$(BUILD)/httpd.o \
 	$(BUILD)/fb.o \
-	$(BUILD)/gui_font.o $(BUILD)/soma_fonts.o \
+	$(BUILD)/gui_font.o $(BUILD)/soma_fonts.o $(BUILD)/accesib.o $(BUILD)/permisos.o $(BUILD)/avisos.o \
 	$(BUILD)/mouse.o \
 	$(BUILD)/gui.o \
 	$(BUILD)/browser.o $(BUILD)/web_visor.o \
@@ -166,7 +175,7 @@ OBJS_CORE = \
 	$(BUILD)/memview.o \
 	$(BUILD)/chat.o $(BUILD)/chat_core.o $(BUILD)/chat_md.o \
 	$(BUILD)/correo.o $(BUILD)/correo_core.o $(BUILD)/correo_red.o $(BUILD)/correo_sbx.o $(BUILD)/tun_tls.o \
-	$(BUILD)/layout.o $(BUILD)/tex.o $(BUILD)/settings.o $(BUILD)/savedlg.o $(BUILD)/codeedit.o $(BUILD)/textfield.o $(BUILD)/coder_core.o $(BUILD)/coder_estructura.o $(BUILD)/coder_visual.o $(BUILD)/coder_demo.o $(BUILD)/pdf_sbx.o $(BUILD)/pdfview.o $(BUILD)/sysmon.o $(BUILD)/zona.o $(BUILD)/hora.o $(BUILD)/noticias_rss.o $(BUILD)/noticias.o $(BUILD)/noticias_gui.o $(BUILD)/agentes_reg.o $(BUILD)/cola.o $(BUILD)/agentes_gui.o $(BUILD)/discos_core.o $(BUILD)/discos.o $(BUILD)/discos_gui.o $(BUILD)/agenda_core.o $(BUILD)/agenda_ia.o $(BUILD)/agenda.o $(BUILD)/agenda_gui.o $(BUILD)/hoja_core.o $(BUILD)/hoja_graf.o $(BUILD)/hoja_zip.o $(BUILD)/hoja_xlsx.o $(BUILD)/hoja_ods.o $(BUILD)/hoja.o $(BUILD)/hoja_gui.o $(BUILD)/hoja_integra.o $(BUILD)/hoja_ia.o $(BUILD)/doc_core.o $(BUILD)/doc_fmt.o $(BUILD)/doc.o $(BUILD)/doc_gui.o $(BUILD)/doc_ia.o $(BUILD)/ortografia.o $(BUILD)/ortografia_sis.o $(BUILD)/oficina.o $(BUILD)/vt_core.o $(BUILD)/ssh_tun.o $(BUILD)/ssh_app.o $(BUILD)/ssh_proto.o $(BUILD)/ed25519.o $(BUILD)/wgcrypto.o $(BUILD)/wg_core.o $(BUILD)/vpn.o $(BUILD)/vpn_app.o $(BUILD)/mandos.o $(BUILD)/md_m68k.o $(BUILD)/md_z80.o $(BUILD)/md_vdp.o $(BUILD)/md_son.o $(BUILD)/md_core.o $(BUILD)/sms.o $(BUILD)/cpu6502.o $(BUILD)/nes.o $(BUILD)/cpu65816.o $(BUILD)/spc700.o $(BUILD)/snes.o $(BUILD)/snes_ppu.o $(BUILD)/snes_apu.o $(BUILD)/emu_sis.o $(BUILD)/md_app.o $(BUILD)/mate_num.o $(BUILD)/mate_expr.o $(BUILD)/mate_alg.o $(BUILD)/mate_cal.o $(BUILD)/mate.o $(BUILD)/mate_tex.o $(BUILD)/problema.o $(BUILD)/magnitudes.o $(BUILD)/calc_app.o $(BUILD)/arc_core.o $(BUILD)/arc_ops.o $(BUILD)/arc_deflate.o $(BUILD)/arc.o $(BUILD)/arc_gui.o $(BUILD)/arc_flujos.o $(BUILD)/arc_util.o $(BUILD)/arc_7z.o $(BUILD)/arc_rar.o $(BUILD)/contactos_core.o $(BUILD)/contactos.o $(BUILD)/contactos_gui.o $(BUILD)/recorder.o $(BUILD)/camapp.o $(BUILD)/capapp.o $(BUILD)/sysicon.o $(BUILD)/red_proto.o $(BUILD)/red.o $(BUILD)/red_gui.o $(BUILD)/wiki.o $(BUILD)/wiki_gui.o $(BUILD)/wiki_md.o $(BUILD)/zim.o $(BUILD)/swk.o $(BUILD)/swk_conv.o $(BUILD)/zstd_dec.o $(BUILD)/partitura.o $(BUILD)/partitura_abc.o $(BUILD)/partitura_ia.o $(BUILD)/partitura_glifos.o $(BUILD)/sinte.o $(BUILD)/partitura_gui.o \
+	$(BUILD)/layout.o $(BUILD)/tex.o $(BUILD)/settings.o $(BUILD)/savedlg.o $(BUILD)/codeedit.o $(BUILD)/textfield.o $(BUILD)/coder_core.o $(BUILD)/coder_estructura.o $(BUILD)/coder_visual.o $(BUILD)/coder_demo.o $(BUILD)/pdf_sbx.o $(BUILD)/pdfview.o $(BUILD)/sysmon.o $(BUILD)/zona.o $(BUILD)/hora.o $(BUILD)/hora_red.o $(BUILD)/registro.o $(BUILD)/buscador.o $(BUILD)/noticias_rss.o $(BUILD)/noticias.o $(BUILD)/noticias_gui.o $(BUILD)/agentes_reg.o $(BUILD)/cola.o $(BUILD)/agentes_gui.o $(BUILD)/discos_core.o $(BUILD)/discos.o $(BUILD)/discos_gui.o $(BUILD)/agenda_core.o $(BUILD)/agenda_ia.o $(BUILD)/agenda.o $(BUILD)/agenda_gui.o $(BUILD)/hoja_core.o $(BUILD)/hoja_graf.o $(BUILD)/hoja_zip.o $(BUILD)/hoja_xlsx.o $(BUILD)/hoja_ods.o $(BUILD)/hoja.o $(BUILD)/hoja_gui.o $(BUILD)/hoja_integra.o $(BUILD)/hoja_ia.o $(BUILD)/doc_core.o $(BUILD)/doc_fmt.o $(BUILD)/doc.o $(BUILD)/doc_gui.o $(BUILD)/doc_ia.o $(BUILD)/ortografia.o $(BUILD)/ortografia_sis.o $(BUILD)/oficina.o $(BUILD)/vt_core.o $(BUILD)/ssh_tun.o $(BUILD)/ssh_app.o $(BUILD)/ssh_proto.o $(BUILD)/ed25519.o $(BUILD)/wgcrypto.o $(BUILD)/wg_core.o $(BUILD)/vpn.o $(BUILD)/vpn_app.o $(BUILD)/mandos.o $(EMU_KOBJS) $(BUILD)/md_app.o $(BUILD)/mate_num.o $(BUILD)/mate_expr.o $(BUILD)/mate_alg.o $(BUILD)/mate_cal.o $(BUILD)/mate.o $(BUILD)/mate_tex.o $(BUILD)/problema.o $(BUILD)/magnitudes.o $(BUILD)/calc_app.o $(BUILD)/arc_core.o $(BUILD)/arc_ops.o $(BUILD)/arc_deflate.o $(BUILD)/arc.o $(BUILD)/arc_gui.o $(BUILD)/contactos_core.o $(BUILD)/contactos.o $(BUILD)/contactos_gui.o $(BUILD)/recorder.o $(BUILD)/camapp.o $(BUILD)/capapp.o $(BUILD)/sysicon.o $(BUILD)/red_proto.o $(BUILD)/red.o $(BUILD)/red_gui.o $(BUILD)/ipp.o $(BUILD)/pwg.o $(BUILD)/imprime.o $(BUILD)/papelera.o $(BUILD)/copias.o $(BUILD)/smb.o $(BUILD)/wiki.o $(BUILD)/wiki_gui.o $(BUILD)/wiki_md.o $(BUILD)/zim.o $(BUILD)/swk.o $(BUILD)/swk_conv.o $(BUILD)/zstd_dec.o $(BUILD)/partitura.o $(BUILD)/partitura_abc.o $(BUILD)/partitura_ia.o $(BUILD)/partitura_glifos.o $(BUILD)/sinte.o $(BUILD)/partitura_gui.o \
 	$(BUILD)/paint.o $(BUILD)/paint_svg.o \
 	$(BUILD)/coder_app.o $(BUILD)/coder_run.o \
 	$(BUILD)/vm.o \
@@ -187,15 +196,18 @@ USER_PROGS_BIG = bigprog vidplay                    # SOMA_PARCHE_019_FILES: dem
 HEADERS = $(wildcard src/*.h) $(wildcard src/*/*.h) $(wildcard src/cursors/*.h) $(wildcard src/fonts/*.h) $(wildcard src/icons/*.h) $(wildcard src/arch/$(ARCH)/*.h)
 HEADERS_R3 = $(HEADERS) $(wildcard src/*/*/*.h) $(wildcard src/*/*.inc) $(wildcard src/*/*/*.inc)
 LOTE = python3 tools/lote_cc.py
+# SOMA_576_DIRECCIONES_AZAR: los programas de usuario se enlazan como PIE estatico (src/user/user_pie.ld): el nucleo los carga en un
+# sitio al azar y aplica sus reubicaciones. user.ld (direccion fija) queda para lo que compila el propio SOMA (cc).
+USER_PIE_LD = -static-pie -Wl,-T,src/user/user_pie.ld -Wl,-z,norelro -Wl,--no-dynamic-linker
 USER_CFLAGS = -m64 -march=x86-64 -ffreestanding -O2 -Wall -Wextra $(SAFE_CFLAGS) -fno-stack-protector -fPIE -mno-red-zone -mgeneral-regs-only -nostdlib -static -Isrc/user -Isrc/core
 OBJS_ARCH += $(BUILD)/userprogs.o
 
 # SOMA_PARCHE_021_FPU: ssetest usa SSE2/x87: sin -mgeneral-regs-only (el resto de programas sigue sin SSE)
 $(BUILD)/user/ssetest.elf: USER_CFLAGS := $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -msse2 -mfpmath=sse -fno-tree-vectorize
 
-$(BUILD)/user/%.elf: src/user/%.c src/user/ulib.h src/user/user.ld $(wildcard src/core/wav.*) $(wildcard src/core/jpeg.*) $(wildcard src/core/avi.*) | $(BUILD)
+$(BUILD)/user/%.elf: src/user/%.c src/user/ulib.h src/user/user.ld src/user/user_pie.ld $(wildcard src/core/wav.*) $(wildcard src/core/jpeg.*) $(wildcard src/core/avi.*) | $(BUILD)
 	mkdir -p $(BUILD)/user
-	$(CC) $(USER_CFLAGS) -Wl,-T,src/user/user.ld -Wl,-z,max-page-size=4096 -Wl,--build-id=none $< -o $@
+	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none $< -o $@
 
 all: $(foreach p,$(USER_PROGS_BIG),$(BUILD)/user/$(p).elf)
 
@@ -203,33 +215,34 @@ $(BUILD)/userprogs.o: $(foreach p,$(USER_PROGS),$(BUILD)/user/$(p).elf)
 	cd $(BUILD)/user && $(LD) -z noexecstack -r -b binary -o ../userprogs.o $(foreach p,$(USER_PROGS),$(p).elf)
 # PARCHE 138: servicios aislados (solo SYS_EXIT; ver src/core/sbx_abi.h). Se enlazan en el kernel, no se instalan en /bin.
 OBJS_ARCH += $(BUILD)/sandbox.o $(BUILD)/sandbox_test.o $(BUILD)/fwcfg.o $(BUILD)/sbxprogs.o
+OBJS_ARCH += $(BUILD)/bt.o   # SOMA_589_BLUETOOTH: el Bluetooth (con su proceso btsvc)
 # SOMA_314_PROGZ: los programas grandes de ring 3 van comprimidos en la imagen (tools/progz.py) y se descomprimen al lanzarlos
 OBJS_ARCH += $(BUILD)/progz.o $(BUILD)/websvcprog.o
 $(BUILD)/user/%.elf.z: $(BUILD)/user/%.elf tools/progz.py
 	python3 tools/progz.py $< $@
 .SECONDARY: $(BUILD)/user/websvc.elf.z $(BUILD)/user/vplay.elf.z $(BUILD)/user/python.elf.z $(BUILD)/user/jsrun.elf.z $(BUILD)/user/cc.elf.z $(BUILD)/user/voz.elf.z $(BUILD)/user/ia.elf.z
 IMGDEC_SRCS = src/user/imgdec.c src/apps/web_img.c src/apps/web_jpeg.c src/apps/web_inflate.c src/core/jpeg.c src/apps/bmp_dec.c
-$(BUILD)/user/imgdec.elf: $(IMGDEC_SRCS) src/apps/simplewebp.h src/apps/web_svg.inc src/user/sbxrt.h src/core/sbx_abi.h src/user/user.ld $(wildcard src/apps/web_*.h) src/apps/image.h src/core/jpeg.h | $(BUILD)
+$(BUILD)/user/imgdec.elf: $(IMGDEC_SRCS) src/apps/simplewebp.h src/apps/web_svg.inc src/user/sbxrt.h src/core/sbx_abi.h src/user/user.ld src/user/user_pie.ld $(wildcard src/apps/web_*.h) src/apps/image.h src/core/jpeg.h | $(BUILD)
 	mkdir -p $(BUILD)/user/imgdec
 	+@$(LOTE) $(BUILD)/user/imgdec imgdec_srcs - base $(CC) $(USER_CFLAGS) -Isrc/apps ::: $(IMGDEC_SRCS)
-	$(CC) $(USER_CFLAGS) -Wl,-T,src/user/user.ld -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/imgdec/*.o -o $@
+	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/imgdec/*.o -o $@
 $(BUILD)/user/sbxevil.elf: src/user/sbxrt.h src/core/sbx_abi.h
 ZDEC_SRCS = src/user/zdec.c src/apps/web_inflate.c src/apps/zstd_dec.c src/apps/lzma_dec.c src/apps/arc_inflate.c src/apps/arc_lzma.c src/apps/arc_bz2.c src/apps/arc_vdec.c src/apps/arc_rardec.c src/apps/arc_ppmd.c       # SOMA_462_RAR: + RAR y PPMd; PARCHE 139; SOMA_438_WIKIPEDIA: + zstd; SOMA_453_SRCFS_LZMA: + LZMA; SOMA_460_COMPRESOR: + deflate por trozos
-$(BUILD)/user/zdec.elf: $(ZDEC_SRCS) src/user/sbxrt.h src/core/sbx_abi.h src/user/user.ld src/apps/web_inflate.h src/apps/web_util.h src/apps/zstd_dec.h src/apps/lzma_dec.h src/apps/arc_inflate.h src/apps/arc_lzma.h src/apps/arc_bz2.h src/apps/arc_vdec.h src/apps/arc_rardec.h src/apps/arc_ppmd.h | $(BUILD)
+$(BUILD)/user/zdec.elf: $(ZDEC_SRCS) src/user/sbxrt.h src/core/sbx_abi.h src/user/user.ld src/user/user_pie.ld src/apps/web_inflate.h src/apps/web_util.h src/apps/zstd_dec.h src/apps/lzma_dec.h src/apps/arc_inflate.h src/apps/arc_lzma.h src/apps/arc_bz2.h src/apps/arc_vdec.h src/apps/arc_rardec.h src/apps/arc_ppmd.h | $(BUILD)
 	mkdir -p $(BUILD)/user/zdec
 	+@$(LOTE) $(BUILD)/user/zdec zdec_srcs - base $(CC) $(USER_CFLAGS) -Isrc/apps ::: $(ZDEC_SRCS)
-	$(CC) $(USER_CFLAGS) -Wl,-T,src/user/user.ld -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/zdec/*.o -o $@
+	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/zdec/*.o -o $@
 PDFSVC_SRCS = src/user/pdfsvc.c src/apps/pdf.c src/apps/web_img.c src/apps/web_jpeg.c src/apps/web_inflate.c src/core/jpeg.c src/apps/bmp_dec.c   # PARCHE 141
-$(BUILD)/user/pdfsvc.elf: $(PDFSVC_SRCS) src/user/sbxrt.h src/core/sbx_abi.h src/user/user.ld src/apps/pdf.h $(wildcard src/apps/web_*.h) | $(BUILD)
+$(BUILD)/user/pdfsvc.elf: $(PDFSVC_SRCS) src/user/sbxrt.h src/core/sbx_abi.h src/user/user.ld src/user/user_pie.ld src/apps/pdf.h $(wildcard src/apps/web_*.h) | $(BUILD)
 	mkdir -p $(BUILD)/user/pdfsvc
 	+@$(LOTE) $(BUILD)/user/pdfsvc pdfsvc_srcs - base $(CC) $(USER_CFLAGS) -DWI_NO_WEB_FORMATS -Isrc/apps ::: $(PDFSVC_SRCS)
-	$(CC) $(USER_CFLAGS) -Wl,-T,src/user/user.ld -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/pdfsvc/*.o -o $@
+	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/pdfsvc/*.o -o $@
 NETSVC_SRCS = src/user/netsvc.c src/user/unet.c src/apps/web_net.c src/apps/web_inflate.c   # PARCHE 142
 NETSVC_SRCS += src/core/tls13.c src/core/tlscrypto.c src/core/crypto.c src/core/x509.c src/core/tls_roots.c   # SOMA_316_RED_AISLADA: TLS fuera del nucleo
-$(BUILD)/user/netsvc.elf: $(NETSVC_SRCS) src/user/sbxrt.h src/core/sbx_abi.h src/user/user.ld src/apps/web_net.h src/arch/x86_64/usermode.h src/core/tls13.h src/core/x509.h src/core/tlscrypto.h src/core/tls_roots.h | $(BUILD)
+$(BUILD)/user/netsvc.elf: $(NETSVC_SRCS) src/user/sbxrt.h src/core/sbx_abi.h src/user/user.ld src/user/user_pie.ld src/apps/web_net.h src/arch/x86_64/usermode.h src/core/tls13.h src/core/x509.h src/core/tlscrypto.h src/core/tls_roots.h | $(BUILD)
 	mkdir -p $(BUILD)/user/netsvc
 	+@$(LOTE) $(BUILD)/user/netsvc netsvc_srcs - base $(CC) $(USER_CFLAGS) -DSOMA_NETSVC=1 -Isrc/apps -Isrc/net -Isrc/arch/x86_64 ::: $(NETSVC_SRCS)
-	$(CC) $(USER_CFLAGS) -Wl,-T,src/user/user.ld -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/netsvc/*.o -o $@
+	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/netsvc/*.o -o $@
 # SOMA_205: el proceso de ring 3 no tiene hilos del nucleo: la descarga asincrona de imagenes/scripts (SOMA_WEB_ASYNC_IMAGES=1, la que usa ejecutar.py)
 # se fuerza a 0 aqui; en el proceso las descargas son sincronas. El motor que sigue en el nucleo conserva la bandera.
 # SOMA_202: el NAVEGADOR AISLADO: el motor web entero como proceso de ring 3 (src/user/websvc.c, src/core/web_r3_abi.h).
@@ -241,43 +254,78 @@ WEBSVC_INC = -Isrc/apps -Isrc/net -Isrc/arch/x86_64 -Isrc/drivers -Isrc/ui -Isrc
 # SOMA_348_FUENTES_WEB: decodificador Brotli de Google (licencia MIT, third_party/brotli/LICENSE) para WOFF2, solo en el navegador de ring 3
 BROTLI_SRCS = $(wildcard third_party/brotli/common/*.c) $(wildcard third_party/brotli/dec/*.c)
 BROTLI_INC = -Ithird_party/brotli/soma -Ithird_party/brotli/include
-$(BUILD)/user/websvc.elf: $(WEBSVC_SRCS) $(BROTLI_SRCS) $(HEADERS) src/user/user.ld $(wildcard src/apps/*.ttf) $(wildcard src/apps/*.inc) | $(BUILD)
+$(BUILD)/user/websvc.elf: $(WEBSVC_SRCS) $(BROTLI_SRCS) $(HEADERS) src/user/user.ld src/user/user_pie.ld $(wildcard src/apps/*.ttf) $(wildcard src/apps/*.inc) | $(BUILD)
 	mkdir -p $(BUILD)/user/websvc
 	+@$(LOTE) $(BUILD)/user/websvc websvc_srcs - base $(CC) $(USER_CFLAGS) $(EXTRA_CFLAGS) -w -USOMA_WEB_ASYNC_IMAGES -DSOMA_WEB_ASYNC_IMAGES=0 -DSOMA_WEBSVC=1 $(WEBSVC_INC) ::: $(WEBSVC_SRCS)
 	+@$(LOTE) $(BUILD)/user/websvc br br_ base $(CC) $(USER_CFLAGS) -w $(BROTLI_INC) ::: $(BROTLI_SRCS)
-	$(CC) $(USER_CFLAGS) -Wl,-T,src/user/user.ld -Wl,-z,max-page-size=4096 -Wl,--build-id=none -Wl,--no-relax $(BUILD)/user/websvc/*.o -o $@
+	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none -Wl,--no-relax $(BUILD)/user/websvc/*.o -o $@
 OBJS_ARCH += $(BUILD)/web_r3.o
 # SOMA_311_CORREO_AISLADO: mimesvc, el lector de correo aislado (el mismo correo_core.c que el nucleo usa para IMAP y SMTP)
 MIMESVC_SRCS = src/user/mimesvc.c src/apps/correo_core.c src/apps/contactos_core.c   # SOMA_357_CONTACTOS: + el lector de vCard
 # SOMA_358_HOJA: + los lectores de hojas de calculo (XLSX, ODS, CSV)
 MIMESVC_SRCS += src/apps/hoja_core.c src/apps/hoja_graf.c src/apps/hoja_zip.c src/apps/hoja_zip_lee.c src/apps/hoja_xlsx.c src/apps/hoja_xlsx_lee.c src/apps/hoja_ods.c src/apps/hoja_ods_lee.c src/apps/web_f64.c src/apps/web_inflate.c src/core/png_enc.c
 MIMESVC_SRCS += src/apps/doc_core.c src/apps/doc_fmt.c src/apps/doc_fmt_lee.c   # SOMA_368_DOCUMENTOS: + los lectores de documentos (DOCX, ODT)
-$(BUILD)/user/mimesvc.elf: $(MIMESVC_SRCS) src/user/sbxrt.h src/core/sbx_abi.h src/user/user.ld src/apps/correo_core.h src/apps/contactos_core.h src/apps/hoja_core.h src/apps/hoja_fmt.h src/apps/hoja_util.h src/apps/hoja_formula.inc src/apps/hoja_ops.inc src/apps/doc_core.h src/apps/doc_fmt.h | $(BUILD)
+$(BUILD)/user/mimesvc.elf: $(MIMESVC_SRCS) src/user/sbxrt.h src/core/sbx_abi.h src/user/user.ld src/user/user_pie.ld src/apps/correo_core.h src/apps/contactos_core.h src/apps/hoja_core.h src/apps/hoja_fmt.h src/apps/hoja_util.h src/apps/hoja_formula.inc src/apps/hoja_ops.inc src/apps/doc_core.h src/apps/doc_fmt.h | $(BUILD)
 	mkdir -p $(BUILD)/user/mimesvc
 	+@$(LOTE) $(BUILD)/user/mimesvc mimesvc_srcs - base $(CC) $(USER_CFLAGS) -Isrc/apps ::: $(MIMESVC_SRCS)
-	$(CC) $(USER_CFLAGS) -Wl,-T,src/user/user.ld -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/mimesvc/*.o -o $@
+	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/mimesvc/*.o -o $@
 # SOMA_312_WEB_AISLADA: leesvc, el lector aislado de lo que el agente trae de Internet
 LEESVC_SRCS = src/user/leesvc.c src/agent/web_lee.c src/agent/busca_web.c src/apps/noticias_rss.c src/apps/wiki_md.c   # SOMA_337_NOTICIAS: + canales RSS; SOMA_438_WIKIPEDIA: + articulos de las ZIM
-$(BUILD)/user/leesvc.elf: $(LEESVC_SRCS) src/user/sbxrt.h src/core/sbx_abi.h src/user/user.ld src/agent/web_lee.h src/agent/busca_web.h src/apps/yt_inner.h src/apps/yt_proto.h src/apps/noticias_rss.h src/apps/wiki_md.h | $(BUILD)
+$(BUILD)/user/leesvc.elf: $(LEESVC_SRCS) src/user/sbxrt.h src/core/sbx_abi.h src/user/user.ld src/user/user_pie.ld src/agent/web_lee.h src/agent/busca_web.h src/apps/yt_inner.h src/apps/yt_proto.h src/apps/noticias_rss.h src/apps/wiki_md.h | $(BUILD)
 	mkdir -p $(BUILD)/user/leesvc
 	+@$(LOTE) $(BUILD)/user/leesvc leesvc_srcs - base $(CC) $(USER_CFLAGS) -Isrc/agent ::: $(LEESVC_SRCS)
-	$(CC) $(USER_CFLAGS) -Wl,-T,src/user/user.ld -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/leesvc/*.o -o $@
+	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/leesvc/*.o -o $@
 # SOMA_326_TUNEL_TLS: tlstun, el tunel TLS de ring 3 (una conexion por proceso) para el correo y YouTube nativo
 TLSTUN_SRCS = src/user/tlstun.c src/user/unet.c src/core/tls13.c src/core/tlscrypto.c src/core/crypto.c src/core/x509.c src/core/tls_roots.c
-$(BUILD)/user/tlstun.elf: $(TLSTUN_SRCS) src/user/sbxrt.h src/core/sbx_abi.h src/core/tun_abi.h src/user/user.ld src/arch/x86_64/usermode.h src/core/tls13.h src/core/x509.h src/core/tlscrypto.h src/core/tls_roots.h | $(BUILD)
+$(BUILD)/user/tlstun.elf: $(TLSTUN_SRCS) src/user/sbxrt.h src/core/sbx_abi.h src/core/tun_abi.h src/user/user.ld src/user/user_pie.ld src/arch/x86_64/usermode.h src/core/tls13.h src/core/x509.h src/core/tlscrypto.h src/core/tls_roots.h | $(BUILD)
 	mkdir -p $(BUILD)/user/tlstun
 	+@$(LOTE) $(BUILD)/user/tlstun tlstun_srcs - base $(CC) $(USER_CFLAGS) -DSOMA_NETSVC=1 -Isrc/net -Isrc/arch/x86_64 ::: $(TLSTUN_SRCS)
-	$(CC) $(USER_CFLAGS) -Wl,-T,src/user/user.ld -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/tlstun/*.o -o $@
+	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/tlstun/*.o -o $@
 $(BUILD)/user/imgdec.elf $(BUILD)/user/zdec.elf $(BUILD)/user/pdfsvc.elf $(BUILD)/user/netsvc.elf $(BUILD)/user/mimesvc.elf: $(HEADERS_R3)
-$(BUILD)/user/leesvc.elf $(BUILD)/user/tlstun.elf $(BUILD)/user/sshtun.elf $(BUILD)/user/jsrun.elf: $(HEADERS_R3)
+$(BUILD)/user/leesvc.elf $(BUILD)/user/tlstun.elf $(BUILD)/user/sshtun.elf $(BUILD)/user/jsrun.elf $(BUILD)/user/smbsvc.elf: $(HEADERS_R3)
+# SOMA_613_SMB: smbsvc, el cliente de carpetas compartidas de ring 3 (una operacion por proceso)
+SMBSVC_SRCS = src/user/smbsvc.c src/user/unet.c src/net/smb2_proto.c src/net/smb_md.c src/core/tlscrypto.c src/core/crypto.c
+$(BUILD)/user/smbsvc.elf: $(SMBSVC_SRCS) src/user/sbxrt.h src/core/sbx_abi.h src/core/smb_abi.h src/net/smb2_proto.h src/net/smb_md.h src/user/user.ld src/user/user_pie.ld src/arch/x86_64/usermode.h | $(BUILD)
+	mkdir -p $(BUILD)/user/smbsvc
+	+@$(LOTE) $(BUILD)/user/smbsvc smbsvc_srcs - base $(CC) $(USER_CFLAGS) -DSOMA_NETSVC=1 -Isrc/net -Isrc/core -Isrc/arch/x86_64 ::: $(SMBSVC_SRCS)
+	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/smbsvc/*.o -o $@
 # SOMA_370_SSH: sshtun, el cliente SSH de ring 3 (una conexion por proceso)
 SSHTUN_SRCS = src/user/sshtun.c src/user/unet.c src/net/ssh_proto.c src/core/ed25519.c src/core/tlscrypto.c src/core/crypto.c src/core/x509.c
-$(BUILD)/user/sshtun.elf: $(SSHTUN_SRCS) src/user/sbxrt.h src/core/sbx_abi.h src/core/ssh_abi.h src/user/user.ld src/arch/x86_64/usermode.h src/net/ssh_proto.h src/core/ed25519.h src/core/x509.h src/core/tlscrypto.h | $(BUILD)
+$(BUILD)/user/sshtun.elf: $(SSHTUN_SRCS) src/user/sbxrt.h src/core/sbx_abi.h src/core/ssh_abi.h src/user/user.ld src/user/user_pie.ld src/arch/x86_64/usermode.h src/net/ssh_proto.h src/core/ed25519.h src/core/x509.h src/core/tlscrypto.h | $(BUILD)
 	mkdir -p $(BUILD)/user/sshtun
 	+@$(LOTE) $(BUILD)/user/sshtun sshtun_srcs - base $(CC) $(USER_CFLAGS) -DSOMA_NETSVC=1 -Isrc/net -Isrc/core -Isrc/arch/x86_64 ::: $(SSHTUN_SRCS)
-	$(CC) $(USER_CFLAGS) -Wl,-T,src/user/user.ld -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/sshtun/*.o -o $@
-$(BUILD)/sbxprogs.o: $(BUILD)/user/imgdec.elf $(BUILD)/user/sbxevil.elf $(BUILD)/user/zdec.elf $(BUILD)/user/pdfsvc.elf $(BUILD)/user/netsvc.elf $(BUILD)/user/mimesvc.elf $(BUILD)/user/leesvc.elf $(BUILD)/user/tlstun.elf $(BUILD)/user/sshtun.elf
-	cd $(BUILD)/user && $(LD) -z noexecstack -r -b binary -o ../sbxprogs.o imgdec.elf sbxevil.elf zdec.elf pdfsvc.elf netsvc.elf mimesvc.elf leesvc.elf tlstun.elf sshtun.elf
+	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/sshtun/*.o -o $@
+# SOMA_589_BLUETOOTH: btsvc, la pila Bluetooth de ring 3 (un proceso mientras esta encendido)
+$(BUILD)/user/btsvc.elf: src/user/btsvc.c src/user/bt_clasico.inc src/core/sbc_enc.c src/core/sbc_enc.h src/core/sbc_tablas.inc src/core/bt_le.c src/core/bt_le.h src/core/hid_proto.c src/core/crypto.c src/core/x509.c src/core/tlscrypto.c src/user/sbxrt.h src/core/sbx_abi.h src/core/bt_abi.h src/user/user.ld src/user/user_pie.ld src/arch/x86_64/usermode.h | $(BUILD)
+	mkdir -p $(BUILD)/user/btsvc
+	$(CC) $(USER_CFLAGS) -c src/user/btsvc.c -o $(BUILD)/user/btsvc/btsvc.o
+	$(CC) $(USER_CFLAGS) -c src/core/bt_le.c -o $(BUILD)/user/btsvc/bt_le.o
+	$(CC) $(USER_CFLAGS) -c src/core/sbc_enc.c -o $(BUILD)/user/btsvc/sbc_enc.o   # SOMA_608_BLUETOOTH_AUDIO
+	$(CC) $(USER_CFLAGS) -c src/core/hid_proto.c -o $(BUILD)/user/btsvc/hid_proto.o
+	$(CC) $(USER_CFLAGS) -c src/core/crypto.c -o $(BUILD)/user/btsvc/crypto.o
+	$(CC) $(USER_CFLAGS) -c src/core/x509.c -o $(BUILD)/user/btsvc/x509.o
+	$(CC) $(USER_CFLAGS) -c src/core/tlscrypto.c -o $(BUILD)/user/btsvc/tlscrypto.o
+	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/btsvc/*.o -o $@
+# SOMA_588_COMPRESOR_AISLADO: arcsvc, el Compresor de ring 3 (un proceso por operacion): reconoce, lista, descomprime y descifra
+ARCSVC_SRCS = src/user/arcsvc.c src/apps/arc_motor.c src/apps/arc_core.c src/apps/arc_ops.c src/apps/arc_flujos.c src/apps/arc_util.c src/apps/arc_7z.c \
+	src/apps/arc_rar.c src/apps/arc_inflate.c src/apps/arc_deflate.c src/apps/arc_lzma.c src/apps/arc_bz2.c src/apps/arc_vdec.c src/apps/arc_rardec.c \
+	src/apps/arc_ppmd.c src/apps/zstd_dec.c src/core/crypto.c src/core/tlscrypto.c
+$(BUILD)/user/arcsvc.elf: $(ARCSVC_SRCS) $(wildcard src/apps/arc_*.h) src/user/sbxrt.h src/core/sbx_abi.h src/core/arc_abi.h src/user/user.ld src/user/user_pie.ld src/arch/x86_64/usermode.h | $(BUILD)
+	mkdir -p $(BUILD)/user/arcsvc
+	+@$(LOTE) $(BUILD)/user/arcsvc arcsvc_srcs - base $(CC) $(USER_CFLAGS) -Isrc/apps -Isrc/core -Isrc/arch/x86_64 ::: $(ARCSVC_SRCS)
+	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/arcsvc/*.o -o $@
+# SOMA_577_EMULADORES_FUERA: emusvc, las consolas de ring 3 (un proceso por partida). Los emuladores salen del nucleo x86_64: alli
+# solo queda la ficha de cada consola (emu_sis.c con EMU_FICHA) para reconocer las ROM.
+EMUSVC_SRCS = src/user/emusvc.c src/apps/emu_sis.c src/apps/md_m68k.c src/apps/md_z80.c src/apps/md_vdp.c src/apps/md_son.c src/apps/md_core.c src/apps/sms.c \
+	src/apps/cpu6502.c src/apps/nes.c src/apps/cpu65816.c src/apps/spc700.c src/apps/snes.c src/apps/snes_ppu.c src/apps/snes_apu.c
+$(BUILD)/user/emusvc.elf: $(EMUSVC_SRCS) $(HEADERS_R3) src/user/sbxrt.h src/core/sbx_abi.h src/core/emu_abi.h src/user/user.ld src/user/user_pie.ld src/arch/x86_64/usermode.h | $(BUILD)
+	mkdir -p $(BUILD)/user/emusvc
+	+@$(LOTE) $(BUILD)/user/emusvc emusvc_srcs - base $(CC) $(USER_CFLAGS) -Isrc/apps -Isrc/arch/x86_64 ::: $(EMUSVC_SRCS)
+	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none $(BUILD)/user/emusvc/*.o -o $@
+$(BUILD)/emu_ficha.o: src/apps/emu_sis.c $(KDEPS) | $(BUILD)
+	$(CC) $(CFLAGS) -DEMU_FICHA -c $< -o $@
+$(BUILD)/sbxprogs.o: $(BUILD)/user/imgdec.elf $(BUILD)/user/sbxevil.elf $(BUILD)/user/zdec.elf $(BUILD)/user/pdfsvc.elf $(BUILD)/user/netsvc.elf $(BUILD)/user/mimesvc.elf $(BUILD)/user/leesvc.elf $(BUILD)/user/tlstun.elf $(BUILD)/user/sshtun.elf $(BUILD)/user/emusvc.elf $(BUILD)/user/arcsvc.elf $(BUILD)/user/btsvc.elf $(BUILD)/user/smbsvc.elf
+	cd $(BUILD)/user && $(LD) -z noexecstack -r -b binary -o ../sbxprogs.o imgdec.elf sbxevil.elf zdec.elf pdfsvc.elf netsvc.elf mimesvc.elf leesvc.elf tlstun.elf sshtun.elf emusvc.elf arcsvc.elf btsvc.elf smbsvc.elf
 $(BUILD)/websvcprog.o: $(BUILD)/user/websvc.elf.z
 	cd $(BUILD)/user && $(LD) -z noexecstack -r -b binary -o ../websvcprog.o websvc.elf.z
 $(BUILD)/sandbox_test.o: src/arch/x86_64/sbx_testimg.h
@@ -288,33 +336,50 @@ PY_SRCS = $(wildcard $(PY_DIR)/py/*.c) $(wildcard $(PY_DIR)/extmod/*.c) $(PY_DIR
 PY_LIBM = $(wildcard $(PY_DIR)/libm_dbl/*.c)
 PY_CFLAGS = $(filter-out -mgeneral-regs-only -Isrc/core,$(USER_CFLAGS)) -msse2 -mfpmath=sse -fno-tree-vectorize -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 \
 	-DNDEBUG -Isrc/user -isystem src/user/python -isystem $(PY_DIR)
-$(BUILD)/user/python.elf: $(PY_SRCS) $(PY_LIBM) src/user/python.c src/user/python/mpconfigport.h src/user/ulib.h src/user/user.ld \
+$(BUILD)/user/python.elf: $(PY_SRCS) $(PY_LIBM) src/user/python.c src/user/python/mpconfigport.h src/user/ulib.h src/user/user.ld src/user/user_pie.ld \
 		$(wildcard $(PY_DIR)/py/*.h) $(wildcard $(PY_DIR)/genhdr/*.h) $(wildcard $(PY_DIR)/lib/re1.5/*) $(wildcard $(PY_DIR)/libm_dbl/*.h) $(wildcard $(PY_DIR)/libm_dbl/include/*.h) | $(BUILD)
 	mkdir -p $(BUILD)/user/python
 	+@$(LOTE) $(BUILD)/user/python py_srcs - base $(CC) $(PY_CFLAGS) -w ::: $(PY_SRCS)
 	+@$(LOTE) $(BUILD)/user/python m m_ base $(CC) $(PY_CFLAGS) -w -I$(PY_DIR)/libm_dbl/include ::: $(PY_LIBM)
 	$(CC) $(PY_CFLAGS) -c src/user/python.c -o $(BUILD)/user/python/soma_python.o
-	$(CC) $(PY_CFLAGS) -Wl,-T,src/user/user.ld -Wl,-z,max-page-size=4096 -Wl,--build-id=none -Wl,--no-relax $(BUILD)/user/python/*.o -lgcc -o $@
+	$(CC) $(PY_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none -Wl,--no-relax $(BUILD)/user/python/*.o -lgcc -o $@
 # SOMA_252_VIDEO_NATIVO: reproductor de video nativo (MP4: H.264 + AAC) como proceso de ring 3. Decodificadores de terceros con
 # licencia Apache 2.0: third_party/libavc (H.264, el de Android) y third_party/libxaac (AAC). Va dentro del nucleo (vplay_sys.c).
 VP_AVC = third_party/libavc
 VP_XAAC = third_party/libxaac
+VP_HEVC = third_party/libhevc
+VP_HEVC_SRCS = $(wildcard $(VP_HEVC)/common/*.c) $(wildcard $(VP_HEVC)/decoder/*.c)   # SOMA_582_MEDIA_HEVC
+VP_HEVC_INC = -I$(VP_HEVC)/common -I$(VP_HEVC)/decoder -DX86 -DENABLE_MAIN_REXT_PROFILE -DDISABLE_AVX2 -DDISABLE_SEI
+VP_VPX = third_party/libvpx
+VP_VPX_SRCS = $(shell find $(VP_VPX) -name '*.c')   # SOMA_583_MEDIA_WEBM: solo el decodificador VP9, en C generico
+VP_VPX_INC = -I$(VP_VPX) -I$(VP_VPX)/config
+VP_OPUS = third_party/opus
+VP_OPUS_SRCS = $(shell find $(VP_OPUS) -name '*.c')
+VP_OPUS_INC = -I$(VP_OPUS)/include -I$(VP_OPUS)/celt -I$(VP_OPUS)/silk -I$(VP_OPUS)/silk/float -I$(VP_OPUS)/src -DOPUS_BUILD -DUSE_ALLOCA
 VP_AVC_SRCS = $(wildcard $(VP_AVC)/common/*.c) $(wildcard $(VP_AVC)/decoder/*.c)
 VP_XAAC_SRCS = $(wildcard $(VP_XAAC)/common/*.c) $(wildcard $(VP_XAAC)/decoder/*.c) $(wildcard $(VP_XAAC)/decoder/drc_src/*.c) $(wildcard $(VP_XAAC)/decoder/generic/*.c)
 VP_CFLAGS = $(filter-out -mgeneral-regs-only -Isrc/core -Wall -Wextra,$(USER_CFLAGS)) -msse2 -mfpmath=sse -fno-math-errno -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -DNDEBUG
 VP_AVC_INC = -I$(VP_AVC)/common -I$(VP_AVC)/decoder -DX86
 VP_XAAC_INC = -I$(VP_XAAC)/common -I$(VP_XAAC)/decoder -I$(VP_XAAC)/decoder/drc_src
-$(BUILD)/user/vplay.elf: $(VP_AVC_SRCS) $(VP_XAAC_SRCS) $(wildcard $(VP_AVC)/*/*.h) $(wildcard $(VP_XAAC)/*/*.h) $(wildcard $(VP_XAAC)/decoder/*/*.h) $(wildcard src/user/vplay/*) \
+$(BUILD)/user/vplay.elf: $(VP_AVC_SRCS) $(VP_XAAC_SRCS) $(VP_HEVC_SRCS) $(VP_VPX_SRCS) $(VP_OPUS_SRCS) $(shell find $(VP_VPX) $(VP_OPUS) -name '*.h') $(wildcard $(VP_HEVC)/*/*.h) $(wildcard $(VP_AVC)/*/*.h) $(wildcard $(VP_XAAC)/*/*.h) $(wildcard $(VP_XAAC)/decoder/*/*.h) $(wildcard src/user/vplay/*) $(wildcard third_party/audio/*) \
 		src/user/ulib.h src/user/user.ld $(PY_LIBM) | $(BUILD)
 	mkdir -p $(BUILD)/user/vplay
 	+@$(LOTE) $(BUILD)/user/vplay avc avc_ base $(CC) $(VP_CFLAGS) $(VP_AVC_INC) -w ::: $(VP_AVC_SRCS)
 	+@$(LOTE) $(BUILD)/user/vplay xa xa_ base $(CC) $(VP_CFLAGS) $(VP_XAAC_INC) -w -Wno-incompatible-pointer-types ::: $(VP_XAAC_SRCS)   # SOMA_300_CI: libxaac mezcla WORD16/WORD32 en punteros a funcion; gcc 14 lo da como error aunque haya -w
+	+@$(LOTE) $(BUILD)/user/vplay hevc hevc_ base $(CC) $(VP_CFLAGS) $(VP_HEVC_INC) -w ::: $(VP_HEVC_SRCS)   # SOMA_582_MEDIA_HEVC
+	+@$(LOTE) $(BUILD)/user/vplay vpx vpx_ base $(CC) $(VP_CFLAGS) $(VP_VPX_INC) -w ::: $(VP_VPX_SRCS)   # SOMA_583_MEDIA_WEBM
+	+@$(LOTE) $(BUILD)/user/vplay opus opus_ base $(CC) $(VP_CFLAGS) $(VP_OPUS_INC) -w ::: $(VP_OPUS_SRCS)
 	+@$(LOTE) $(BUILD)/user/vplay m m_ base $(CC) $(VP_CFLAGS) -w -I$(PY_DIR)/libm_dbl/include ::: $(PY_LIBM)
 	$(CC) $(VP_CFLAGS) -Wall -Wextra $(VP_AVC_INC) -c src/user/vplay/vp_vdec.c -o $(BUILD)/user/vplay/vp_vdec.o
+	$(CC) $(VP_CFLAGS) -Wall -Wextra $(VP_HEVC_INC) -c src/user/vplay/vp_hdec.c -o $(BUILD)/user/vplay/vp_hdec.o
+	$(CC) $(VP_CFLAGS) -Wall -Wextra $(VP_VPX_INC) -c src/user/vplay/vp_vp9.c -o $(BUILD)/user/vplay/vp_vp9.o
+	$(CC) $(VP_CFLAGS) -Wall -Wextra $(VP_OPUS_INC) -c src/user/vplay/vp_opus.c -o $(BUILD)/user/vplay/vp_opus.o
 	$(CC) $(VP_CFLAGS) -Wall -Wextra $(VP_XAAC_INC) -c src/user/vplay/vp_adec.c -o $(BUILD)/user/vplay/vp_adec.o
+	$(CC) $(VP_CFLAGS) -w -Ithird_party/audio -I$(PY_DIR)/libm_dbl/include -c src/user/vplay/vp_aud.c -o $(BUILD)/user/vplay/vp_aud.o   # SOMA_581_MEDIA_AUDIO: MP3, FLAC y Ogg Vorbis
+	$(CC) $(VP_CFLAGS) -w -Ithird_party/audio -I$(PY_DIR)/libm_dbl/include -c src/user/vplay/vp_ogg.c -o $(BUILD)/user/vplay/vp_ogg.o
 	$(CC) $(VP_CFLAGS) -Wall -Wextra -Werror -c src/user/vplay/vp_core.c -o $(BUILD)/user/vplay/vp_core.o
 	$(CC) $(VP_CFLAGS) -Wall -Wextra -Werror -fno-builtin -c src/user/vplay/vp_libc.c -o $(BUILD)/user/vplay/vp_libc.o
-	$(CC) $(VP_CFLAGS) -Wl,-T,src/user/user.ld -Wl,-z,max-page-size=4096 -Wl,--build-id=none -Wl,--no-relax $(BUILD)/user/vplay/*.o -lgcc -o $@
+	$(CC) $(VP_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none -Wl,--no-relax $(BUILD)/user/vplay/*.o -lgcc -o $@
 $(BUILD)/vplayprog.o: $(BUILD)/user/vplay.elf.z
 	cd $(BUILD)/user && $(LD) -z noexecstack -r -b binary -o ../vplayprog.o vplay.elf.z
 OBJS_ARCH += $(BUILD)/vplayprog.o $(BUILD)/vplay_sys.o
@@ -324,10 +389,10 @@ OBJS_ARCH += $(BUILD)/pyprog.o
 # SOMA_274_JS: JavaScript para aplicaciones: el motor del navegador (src/apps/web_js_*.c) sin pagina, como programa de ring 3 (orden "js").
 # Sin red ni maquetacion: solo el interprete, el DOM minimo (document vacio), console, fs, win, temporizadores y promesas.
 JSRUN_SRCS = src/user/jsrun.c src/apps/jsrun_core.c src/apps/web_html.c src/apps/web_css.c $(wildcard src/apps/web_js_*.c) src/apps/web_f64.c src/apps/web_regex.c
-$(BUILD)/user/jsrun.elf: $(JSRUN_SRCS) src/apps/jsrun_core.h src/apps/web_js.h src/apps/web_js_i.h src/user/ulib.h src/user/user.ld $(wildcard src/apps/*.h) | $(BUILD)
+$(BUILD)/user/jsrun.elf: $(JSRUN_SRCS) src/apps/jsrun_core.h src/apps/web_js.h src/apps/web_js_i.h src/user/ulib.h src/user/user.ld src/user/user_pie.ld $(wildcard src/apps/*.h) | $(BUILD)
 	mkdir -p $(BUILD)/user/jsrun
 	+@$(LOTE) $(BUILD)/user/jsrun jsrun_srcs - base $(CC) $(USER_CFLAGS) $(EXTRA_CFLAGS) -w -USOMA_WEB_ASYNC_IMAGES -DSOMA_WEB_ASYNC_IMAGES=0 -DSOMA_WEBSVC=1 $(WEBSVC_INC) -Isrc/user ::: $(JSRUN_SRCS)
-	$(CC) $(USER_CFLAGS) -Wl,-T,src/user/user.ld -Wl,-z,max-page-size=4096 -Wl,--build-id=none -Wl,--no-relax $(BUILD)/user/jsrun/*.o -o $@
+	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none -Wl,--no-relax $(BUILD)/user/jsrun/*.o -o $@
 $(BUILD)/jsprog.o: $(BUILD)/user/jsrun.elf.z
 	cd $(BUILD)/user && $(LD) -z noexecstack -r -b binary -o ../jsprog.o jsrun.elf.z
 OBJS_ARCH += $(BUILD)/jsprog.o
@@ -346,7 +411,7 @@ $(BUILD)/user/cc.elf: $(wildcard $(TCC_DIR)/*.c $(TCC_DIR)/*.h $(TCC_DIR)/*.def 
 	$(CC) $(CCC_CFLAGS) $(TCC_DEFS) -w -c $(TCC_DIR)/libtcc.c -o $(BUILD)/user/cc/libtcc.o
 	$(CC) $(CCC_CFLAGS) "-DSOMA_HEAP_SIZE=(10u << 20)" -c $(CCC_DIR)/libc.c -o $(BUILD)/user/cc/libc.o
 	$(CC) $(CCC_CFLAGS) -c $(CCC_DIR)/cc.c -o $(BUILD)/user/cc/cc.o
-	$(CC) $(CCC_CFLAGS) -Wl,-T,src/user/user.ld -Wl,-z,max-page-size=4096 -Wl,--build-id=none -Wl,--no-relax $(BUILD)/user/cc/*.o -lgcc -o $@
+	$(CC) $(CCC_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none -Wl,--no-relax $(BUILD)/user/cc/*.o -lgcc -o $@
 $(BUILD)/ccprog.o: $(BUILD)/user/cc.elf.z
 	cd $(BUILD)/user && $(LD) -z noexecstack -r -b binary -o ../ccprog.o cc.elf.z
 OBJS_ARCH += $(BUILD)/ccprog.o
@@ -432,7 +497,7 @@ $(BUILD)/iaprog.o: $(BUILD)/user/ia.elf.z
 OBJS_ARCH += $(BUILD)/iaprog.o $(BUILD)/ia_sys.o
 endif
 
-OBJS_CORE += $(BUILD)/elf.o $(BUILD)/audio.o $(BUILD)/wav.o $(BUILD)/audio_sys.o $(BUILD)/micrec.o $(BUILD)/uvc.o $(BUILD)/avi_wr.o $(BUILD)/camera.o $(BUILD)/jpeg_enc.o $(BUILD)/scrcap_dsp.o $(BUILD)/scrcap.o
+OBJS_CORE += $(BUILD)/elf.o $(BUILD)/audio.o $(BUILD)/wav.o $(BUILD)/audio_sys.o $(BUILD)/micrec.o $(BUILD)/uvc.o $(BUILD)/avi_wr.o $(BUILD)/camera.o $(BUILD)/jpeg_enc.o $(BUILD)/scrcap_dsp.o $(BUILD)/scrcap.o $(BUILD)/h264_enc.o $(BUILD)/mp4_wr.o $(BUILD)/tactil.o $(BUILD)/huella.o $(BUILD)/emoji.o
 # SOMA_PARCHE_023_MEDIA: reproductor multimedia de la GUI
 OBJS_CORE += $(BUILD)/avi.o $(BUILD)/media.o      # PARCHE 139: jpeg.o solo en aarch64 (en x86_64 vive en imgdec.elf)
 OBJS_CORE += $(BUILD)/yt_https.o   # SOMA_252_VIDEO_NATIVO: cliente HTTPS que lee el video segun llega
@@ -469,6 +534,7 @@ OBJS_CORE += $(BUILD)/arc_lzma.o $(BUILD)/arc_bz2.o $(BUILD)/arc_vdec.o $(BUILD)
 OBJS_CORE += $(BUILD)/pdf.o   # PARCHE 141: en x86_64 el analizador PDF vive en pdfsvc.elf
 OBJS_CORE += $(BUILD)/hoja_zip_lee.o $(BUILD)/hoja_xlsx_lee.o $(BUILD)/hoja_ods_lee.o   # SOMA_358_HOJA: en x86_64 los lectores viven en mimesvc.elf
 OBJS_CORE += $(BUILD)/doc_fmt_lee.o   # SOMA_368_DOCUMENTOS: en x86_64 el lector de DOCX/ODT vive en mimesvc.elf
+OBJS_CORE += $(BUILD)/arc_motor.o $(BUILD)/arc_flujos.o $(BUILD)/arc_util.o $(BUILD)/arc_7z.o $(BUILD)/arc_rar.o   # SOMA_588_COMPRESOR_AISLADO: en x86_64 viven en arcsvc.elf
 endif
 $(BUILD)/web_font.o: src/apps/web_dejavu_mat.ttf src/apps/web_libsans.ttf src/apps/web_libsansb.ttf src/apps/web_libserif.ttf src/apps/web_libserifb.ttf src/fonts/vfont.h
 
@@ -630,10 +696,18 @@ ifeq ($(ARCH)-$(PLATFORM),aarch64-rpi5)
 	$(OBJCOPY_A64) -O binary $@ $(BUILD)/kernel_2712.img          # PARCHE 058: imagen para la tarjeta SD de la Pi 5 (se carga en 0x80000)
 endif
 
-$(BUILD)/soma.iso: $(BUILD)/soma.elf grub/grub.cfg   # SOMA_492_ARRANQUE: tambien si cambia el menu de arranque
+# SOMA_607_FUENTES: las fuentes como modulo de arranque (sin el limite de 4 MiB de la region del disco). La herramienta solo
+# reescribe el archivo si cambia, asi que la ISO no se rehace sin motivo.
+$(BUILD)/fuentes.srcfs: FORCE_FUENTES
+	@python3 tools/srcfs_modulo.py $@ --arch $(ARCH)
+.PHONY: FORCE_FUENTES
+FORCE_FUENTES:
+
+$(BUILD)/soma.iso: $(BUILD)/soma.elf grub/grub.cfg $(BUILD)/fuentes.srcfs   # SOMA_492_ARRANQUE: tambien si cambia el menu de arranque
 ifeq ($(ARCH),x86_64)
 	mkdir -p $(BUILD)/isodir/boot/grub
 	cp $(BUILD)/soma.elf $(BUILD)/isodir/boot/soma.elf
+	cp $(BUILD)/fuentes.srcfs $(BUILD)/isodir/boot/fuentes.srcfs
 	cp grub/grub.cfg $(BUILD)/isodir/boot/grub/grub.cfg
 	$(GRUB_MKRESCUE) -o $@ $(BUILD)/isodir
 	$(GRUB_FILE) --is-x86-multiboot $(BUILD)/soma.elf
@@ -648,12 +722,14 @@ endif
 # SOMA_154_T480S: imagen para el Lenovo ThinkPad T480s (memoria USB). Arranca en UEFI y en BIOS heredada (CSM).
 # Necesita grub-efi-amd64-bin ademas de grub-pc-bin (incluidos en el Dockerfile). Escribir en la memoria USB:
 #   macOS:  diskutil list; diskutil unmountDisk /dev/diskN; sudo dd if=build/soma-t480s.iso of=/dev/rdiskN bs=4m
-t480s: $(BUILD)/soma.elf
+t480s: $(BUILD)/soma.elf $(BUILD)/fuentes.srcfs
 	mkdir -p $(BUILD)/isodir-t480s/boot/grub
 	cp $(BUILD)/soma.elf $(BUILD)/isodir-t480s/boot/soma.elf
+	cp $(BUILD)/fuentes.srcfs $(BUILD)/isodir-t480s/boot/fuentes.srcfs   # SOMA_607_FUENTES
 	cp grub/grub-t480s.cfg $(BUILD)/isodir-t480s/boot/grub/grub.cfg
 	@# SOMA_175A_T480S: firmware de la WiFi (lo descarga el parche 175A en firmware/); GRUB lo carga como modulo
 	@rm -rf $(BUILD)/isodir-t480s/boot/firmware; if [ -f firmware/iwlwifi-8265-36.ucode ]; then mkdir -p $(BUILD)/isodir-t480s/boot/firmware && cp firmware/iwlwifi-8265-36.ucode $(BUILD)/isodir-t480s/boot/firmware/ && echo "soma-t480s.iso: con el firmware WiFi iwlwifi-8265-36.ucode"; else echo "AVISO: sin firmware/iwlwifi-8265-36.ucode: la imagen no tendra WiFi (aplica el parche 175A o ejecuta: python3 tools/firmware_wifi.py)"; fi
+	@if [ -f firmware/ibt-12-16.sfi ]; then mkdir -p $(BUILD)/isodir-t480s/boot/firmware && cp firmware/ibt-12-16.sfi firmware/ibt-12-16.ddc $(BUILD)/isodir-t480s/boot/firmware/ && echo "soma-t480s.iso: con el firmware Bluetooth ibt-12-16"; fi   # SOMA_589_BLUETOOTH
 	$(GRUB_MKRESCUE) -o build/soma-t480s.iso $(BUILD)/isodir-t480s
 	@if [ -d /usr/lib/grub/x86_64-efi ] || [ -d /opt/homebrew/lib/grub/x86_64-efi ] || [ -d /usr/local/lib/grub/x86_64-efi ]; then echo "soma-t480s.iso: arranque UEFI + BIOS"; else echo "AVISO: sin grub x86_64-efi la imagen solo arranca en BIOS heredada (activa CSM en el T480s)"; fi
 # Pruebas en QEMU lo mas parecidas al portatil: q35 (chipset moderno), sin puerto serie para la pantalla, firmware real.
@@ -665,13 +741,14 @@ run-t480s-bios:
 # SOMA_155_T480S: memoria USB en FAT32 (lo mas compatible con el firmware de Lenovo). Un unico archivo EFI/BOOT/BOOTX64.EFI
 # con GRUB, el menu y el nucleo dentro. Copia build/usb/EFI en la raiz de un pendrive formateado en FAT32 (ver docs).
 GRUB_MKSTANDALONE ?= $(firstword $(shell command -v grub-mkstandalone x86_64-elf-grub-mkstandalone 2>/dev/null) grub-mkstandalone)
-t480s-usb: $(BUILD)/soma.elf
+t480s-usb: $(BUILD)/soma.elf $(BUILD)/fuentes.srcfs
 	mkdir -p build/usb/EFI/BOOT
 	@# SOMA_175B: el firmware de la WiFi tambien va dentro del BOOTX64.EFI (antes solo iba en la ISO y el pendrive no lo tenia)
 	$(GRUB_MKSTANDALONE) -O x86_64-efi -o build/usb/EFI/BOOT/BOOTX64.EFI \
-	  --modules="part_gpt part_msdos fat multiboot2 all_video gfxterm efi_gop normal test" \
-	  "boot/grub/grub.cfg=grub/grub-t480s.cfg" "boot/soma.elf=$(BUILD)/soma.elf" \
-	  $$(if [ -f firmware/iwlwifi-8265-36.ucode ]; then echo "boot/firmware/iwlwifi-8265-36.ucode=firmware/iwlwifi-8265-36.ucode"; fi)
+	  --modules="part_gpt part_msdos fat multiboot2 all_video gfxterm efi_gop normal test search search_fs_file loadenv chain echo sleep" \
+	  "boot/grub/grub.cfg=grub/grub-t480s.cfg" "boot/soma.elf=$(BUILD)/soma.elf" "boot/fuentes.srcfs=$(BUILD)/fuentes.srcfs" \
+	  $$(if [ -f firmware/iwlwifi-8265-36.ucode ]; then echo "boot/firmware/iwlwifi-8265-36.ucode=firmware/iwlwifi-8265-36.ucode"; fi) \
+	  $$(if [ -f firmware/ibt-12-16.sfi ]; then echo "boot/firmware/ibt-12-16.sfi=firmware/ibt-12-16.sfi boot/firmware/ibt-12-16.ddc=firmware/ibt-12-16.ddc"; fi)
 	@if [ -f firmware/iwlwifi-8265-36.ucode ]; then echo "BOOTX64.EFI: con el firmware WiFi iwlwifi-8265-36.ucode"; else echo "AVISO: sin firmware/iwlwifi-8265-36.ucode: el pendrive no tendra WiFi (python3 tools/firmware_wifi.py)"; fi
 	@echo "build/usb/EFI/BOOT/BOOTX64.EFI listo: copia la carpeta build/usb/EFI a la raiz de un pendrive FAT32"
 .PHONY: t480s t480s-usb run-t480s-uefi run-t480s-bios
@@ -716,6 +793,35 @@ fuzz-fat:
 	$(HOST_CC) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined tests/test_fat.c src/core/fat.c -o build/fuzz/test_fat
 	ASAN_OPTIONS=detect_leaks=0 ./build/fuzz/test_fat build/fuzz/fat 6000
 
+# SOMA_571_FUZZ_ARCHIVOS: lo que llega de fuera y se lee en ring 0: exFAT, NTFS y ext4 (pendrives y discos ajenos), el Compresor (ZIP,
+# TAR, GZ, XZ, BZ2, 7z, RAR 4 y 5), ROM y partidas de las Consolas (NES, Master System, Super Nintendo, Mega Drive) y partituras ABC.
+# Iteraciones por formato: FUZZ_DISCOS (100000 = la pasada larga del informe), FUZZ_COMPRIMIDOS (por muestra), FUZZ_CONSOLAS; FUZZ_SEED.
+FUZZ_DISCOS ?= 100000
+FUZZ_COMPRIMIDOS ?= 2000
+FUZZ_CONSOLAS ?= 20000
+.PHONY: fuzz-archivos
+fuzz-archivos:
+	@mkdir -p build/fuzz build/tests
+	python3 -c "import base64,gzip;[open('build/fuzz/%s.img'%n,'wb').write(gzip.decompress(base64.b64decode(open('tests/%s.img.gz.b64'%n).read()))) for n in ('ntfs_408','ext4_409')]"
+	$(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Itests/host_inc -Isrc -Isrc/core tests/fuzz_discos_571.c src/core/exfat.c src/core/ntfs.c src/core/ext4.c -o build/fuzz/fuzz_discos_571
+	ASAN_OPTIONS=detect_leaks=1 ./build/fuzz/fuzz_discos_571 exfat - $(FUZZ_DISCOS) $(or $(FUZZ_SEED),1)
+	ASAN_OPTIONS=detect_leaks=1 ./build/fuzz/fuzz_discos_571 ntfs build/fuzz/ntfs_408.img $(FUZZ_DISCOS) $(or $(FUZZ_SEED),1)
+	ASAN_OPTIONS=detect_leaks=1 ./build/fuzz/fuzz_discos_571 ext4 build/fuzz/ext4_409.img $(FUZZ_DISCOS) $(or $(FUZZ_SEED),1)
+	HOST_CC="$(HOST_CC)" python3 tests/fuzz_archivos_571.py $(FUZZ_COMPRIMIDOS) $(or $(FUZZ_SEED),1)
+	python3 tests/nes_rom_379.py build/tests/nes_prueba_379.nes >/dev/null && python3 tests/sms_rom_378.py build/tests/sms_prueba_378.sms >/dev/null && python3 tests/snes_rom_380.py build/tests/snes_prueba_380.sfc >/dev/null
+	$(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -DWEB_HOST_TEST -Itests -Isrc/apps -Isrc/core -Isrc -Isrc/agent tests/fuzz_consolas_571.c src/apps/nes.c src/apps/cpu6502.c src/apps/emu_sis.c src/apps/cpu65816.c src/apps/spc700.c src/apps/snes.c src/apps/snes_ppu.c src/apps/snes_apu.c src/apps/sms.c src/apps/md_z80.c src/apps/md_core.c src/apps/md_m68k.c src/apps/md_vdp.c src/apps/md_son.c src/apps/partitura.c src/apps/partitura_abc.c -lm -o build/fuzz/fuzz_consolas_571
+	ASAN_OPTIONS=detect_leaks=1 ./build/fuzz/fuzz_consolas_571 abc $(FUZZ_CONSOLAS) $(or $(FUZZ_SEED),1)
+	ASAN_OPTIONS=detect_leaks=1 ./build/fuzz/fuzz_consolas_571 md $(FUZZ_CONSOLAS) $(or $(FUZZ_SEED),1)
+	ASAN_OPTIONS=detect_leaks=1 ./build/fuzz/fuzz_consolas_571 nes $(FUZZ_CONSOLAS) $(or $(FUZZ_SEED),1) build/tests/nes_prueba_379.nes
+	ASAN_OPTIONS=detect_leaks=1 ./build/fuzz/fuzz_consolas_571 sms $(FUZZ_CONSOLAS) $(or $(FUZZ_SEED),1) build/tests/sms_prueba_378.sms
+	ASAN_OPTIONS=detect_leaks=1 ./build/fuzz/fuzz_consolas_571 snes $(FUZZ_CONSOLAS) $(or $(FUZZ_SEED),1) build/tests/snes_prueba_380.sfc
+	@echo "FUZZ ARCHIVOS OK"
+	@if command -v ffmpeg >/dev/null; then \
+	  ffmpeg -y -loglevel error -f lavfi -i testsrc2=size=320x180:rate=25 -f lavfi -i sine -t 4 -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -c:a libopus build/fuzz/semilla_583.webm && \
+	  $(HOST_CC) -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/user/vplay tests/fuzz_mkv_583.c -o build/fuzz/fuzz_mkv_583 && \
+	  ASAN_OPTIONS=detect_leaks=1 ./build/fuzz/fuzz_mkv_583 build/fuzz/semilla_583.webm $(or $(FUZZ_MKV),3000); \
+	else echo "== fuzz_mkv_583: sin ffmpeg no hay semilla: SE OMITE"; fi   # SOMA_583_MEDIA_WEBM: el analizador de Matroska
+
 fuzz-hw:
 	@mkdir -p build/fuzz
 	$(HOST_CC) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined tests/test_hwinfo.c src/core/hwinfo.c -o build/fuzz/test_hwinfo
@@ -746,6 +852,7 @@ test:
 	$(HOST_CC) $(TEST_CFLAGS) -DCRUN_SOLO_FORMATO tests/test_coder_run_333.c src/apps/coder_run.c -o build/tests/test_coder_run_333 && ./build/tests/test_coder_run_333   # SOMA_333_SALIDA
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_lang.c tests/stubs_common.c tests/stubs_lang.c src/lang/lang.c src/lang/vm.c src/lang/lexer.c -o build/tests/test_lang
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_lang_264.c tests/stubs_common.c tests/stubs_lang.c src/lang/lang.c src/lang/vm.c src/lang/lexer.c -o build/tests/test_lang_264   # SOMA_264_LANG
+	$(HOST_CC) $(TEST_CFLAGS) tests/test_lang_566.c tests/stubs_common.c tests/stubs_lang.c src/lang/lang.c src/lang/vm.c src/lang/lexer.c -o build/tests/test_lang_566   # SOMA_566_PROGRAMADOR_PEQUENOS
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_coder_sim.c src/apps/coder_core.c src/apps/coder_estructura.c tests/stubs_common.c tests/stubs_lang.c src/lang/lang.c src/lang/vm.c src/lang/lexer.c -o build/tests/test_coder_sim
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_coder_estructura_516.c src/apps/coder_estructura.c tests/stubs_common.c tests/stubs_lang.c src/lang/lang.c src/lang/vm.c src/lang/lexer.c -o build/tests/test_coder_estructura_516   # SOMA_516_PROGRAMADOR
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_coder_235.c src/apps/coder_core.c src/apps/coder_estructura.c tests/stubs_common.c tests/stubs_lang.c src/lang/lang.c src/lang/vm.c src/lang/lexer.c -o build/tests/test_coder_235
@@ -792,6 +899,8 @@ test:
 	$(HOST_CC) -O1 -g -w -fsanitize=address,undefined -DWEB_HOST_TEST -Isrc/apps -Isrc/core tests/test_f64_200.c src/apps/web_f64.c -o build/tests/test_f64_200
 	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -fwrapv -fno-sanitize=signed-integer-overflow,shift,nonnull-attribute -DWEB_HOST_TEST -Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 -Isrc/drivers -Isrc/fs -Isrc/lang -Isrc/ui -Isrc/net -Itests tests/fuzz_http_201.c src/apps/web_net.c src/apps/web_inflate.c -o build/tests/fuzz_http_201
 	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -fwrapv -fno-sanitize=signed-integer-overflow,shift,nonnull-attribute -DWEB_HOST_TEST -Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 -Isrc/drivers -Isrc/fs -Isrc/lang -Isrc/ui -Isrc/net -Itests tests/test_web_origen_390.c src/apps/web_net.c src/apps/web_inflate.c -o build/tests/test_web_origen_390      # SOMA_390_NAVEGADOR_ORIGEN
+	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -fwrapv -fno-sanitize=signed-integer-overflow,shift,nonnull-attribute -DWEB_HOST_TEST -Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 -Isrc/drivers -Isrc/fs -Isrc/lang -Isrc/ui -Isrc/net -Itests tests/test_hora_red_587.c src/apps/web_net.c src/apps/web_inflate.c -o build/tests/test_hora_red_587      # SOMA_587_HORA_RED
+	$(HOST_CC) $(TEST_CFLAGS) -Isrc/core tests/test_bt_590.c src/core/bt_le.c src/core/hid_proto.c src/core/crypto.c src/core/x509.c src/core/tlscrypto.c -o build/tests/test_bt_590      # SOMA_590_BLUETOOTH_LE
 	$(HOST_CC) -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DWEB_HOST_TEST -Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 tests/test_sbx_ref.c src/apps/web_img.c src/apps/bmp_dec.c src/apps/web_jpeg.c src/apps/web_inflate.c src/core/jpeg.c src/apps/pdf.c -o build/tests/test_sbx_ref
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_disk_layout.c -o build/tests/test_disk_layout
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_httpd_policy.c -o build/tests/test_httpd_policy
@@ -817,6 +926,7 @@ test:
 	$(HOST_CC) $(TEST_CFLAGS) -Isrc/core tests/test_usbnet_171.c src/core/usbnet_proto.c -o build/tests/test_usbnet_171 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_usbnet_171   # SOMA_340_RED_HOSTIL: existia y no se ejecutaba
 	$(HOST_CC) $(TEST_CFLAGS) -Isrc/arch/x86_64 tests/test_usbdisk_162.c -o build/tests/test_usbdisk_162 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_usbdisk_162   # SOMA_340_RED_HOSTIL: existia y no se ejecutaba
 	$(HOST_CC) $(TEST_CFLAGS) -Wno-misleading-indentation tests/fuzz_net.c tests/stubs_netif.c src/net/net.c src/net/ip.c src/net/udp.c src/net/tcp.c -o build/tests/fuzz_net && ASAN_OPTIONS=detect_leaks=0 ./build/tests/fuzz_net 3000 1   # SOMA_340_RED_HOSTIL: la pila TCP/IP en cada make test (make fuzz-net para pasadas largas)
+	@$(MAKE) --no-print-directory fuzz-archivos FUZZ_DISCOS=1500 FUZZ_COMPRIMIDOS=40 FUZZ_CONSOLAS=400   # SOMA_571_FUZZ_ARCHIVOS: una pasada corta en cada make test (make fuzz-archivos para las largas)
 	$(HOST_CC) $(TEST_CFLAGS) -Isrc/core tests/test_navegador_memoria_341.c -o build/tests/test_navegador_memoria_341 && ./build/tests/test_navegador_memoria_341   # SOMA_341_NAVEGADOR_MEMORIA (en QEMU: python3 tests/prueba_navegador_341.py)
 	$(HOST_CC) $(TEST_CFLAGS) -DWEB_HOST_TEST -Isrc/apps tests/test_jpeg_reducido_342.c src/apps/web_jpeg.c src/core/jpeg_enc.c src/core/uvc.c -o build/tests/test_jpeg_reducido_342 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_jpeg_reducido_342   # SOMA_342_NAVEGADOR_AGIL
 	python3 tests/test_pasarela_342.py   # SOMA_342_NAVEGADOR_AGIL: la pasarela reutiliza conexiones (sin Internet)
@@ -827,6 +937,7 @@ test:
 	./build/tests/test_sbuf
 	./build/tests/test_lang
 	./build/tests/test_lang_264
+	./build/tests/test_lang_566
 	./build/tests/test_coder_sim
 	./build/tests/test_coder_estructura_516
 	./build/tests/test_coder_235
@@ -906,6 +1017,7 @@ test:
 	@echo "[prueba] test_noticias_433"; $(HOST_CC) $(TEST_CFLAGS) -Isrc/apps -Isrc/agent tests/test_noticias_433.c src/apps/noticias_rss.c src/agent/agent_ruta.c -o build/tests/test_noticias_433 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_noticias_433   # SOMA_433_NOTICIAS_IA
 	python3 -m tools.lcm_ordenes.manifiestos validar   # SOMA_433_NOTICIAS_IA: lcm/manifiestos/noticias.json
 	@echo "[prueba] test_apagado_434"; $(HOST_CC) $(TEST_CFLAGS) -Isrc/core tests/test_apagado_434.c src/core/acpi_s5.c src/core/hid_proto.c -o build/tests/test_apagado_434 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_apagado_434   # SOMA_434: apagado S5 y rueda USB
+	@echo "[prueba] test_ipp_600"; $(HOST_CC) $(TEST_CFLAGS) -O1 -D_GNU_SOURCE -Isrc/net -Isrc/apps tests/test_ipp_600.c src/net/ipp.c src/apps/pwg.c -o build/tests/test_ipp_600 && ./build/tests/test_ipp_600   # SOMA_600_IMPRESION
 	@echo "[prueba] test_red_437"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/net tests/test_red_437.c src/net/red_proto.c -o build/tests/test_red_437 && ./build/tests/test_red_437   # SOMA_437_RED
 	@echo "[prueba] test_red_450"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Wno-unused-parameter -Isrc/net tests/test_red_450.c src/apps/red.c src/net/red_proto.c -o build/tests/test_red_450 && ./build/tests/test_red_450   # SOMA_450_RED_SIN_FRENAR: el cerrojo de los clientes de red, solo lo justo
 	@echo "[prueba] test_lzma_453"; python3 tests/lzma_vectores_453.py build/tests/lzma_453.bin && $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_lzma_453.c src/apps/lzma_dec.c -o build/tests/test_lzma_453 && ./build/tests/test_lzma_453 build/tests/lzma_453.bin   # SOMA_453_SRCFS_LZMA: el descompresor LZMA frente al de xz, y con datos rotos
@@ -1039,7 +1151,7 @@ test:
 	@echo "[prueba] test_docgui_457"; if $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DPLATFORM_X86 -D_GNU_SOURCE -DWEB_HOST_TEST -Itests/stubs_textos -Itests -Isrc -Isrc/core -Isrc/drivers -Isrc/fs -Isrc/net -Isrc/ui -Isrc/apps -Isrc/agent -Isrc/lang -Isrc/arch/x86_64 -Isrc/fonts -Isrc/icons tests/test_docgui_457.c src/apps/doc.c src/apps/doc_core.c src/apps/doc_fmt.c src/apps/doc_fmt_lee.c src/apps/hoja_zip.c src/apps/hoja_zip_lee.c src/apps/web_f64.c src/apps/web_inflate.c src/core/png_enc.c src/core/pdfw.c src/ui/textfield.c tests/layhost/fbhost.c tests/stubs_textos/wimg_host.c src/apps/web_font.c src/ui/soma_fonts.c src/apps/ortografia.c tests/stubs_textos/ort_host.c tests/stubs_textos/layout_host.c -lm -o build/tests/test_docgui_457; then ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_docgui_457; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_docgui_457: no compila en este equipo: SE OMITE"; fi   # SOMA_457_MAQUETA: el Maquetador dentro del procesador (la vista, crear con IA, sus botones, abrir .tex y .html, el menu)
 	@echo "[prueba] test_docgui_458"; if $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DPLATFORM_X86 -D_GNU_SOURCE -DWEB_HOST_TEST -Itests/stubs_textos -Itests -Isrc -Isrc/core -Isrc/drivers -Isrc/fs -Isrc/net -Isrc/ui -Isrc/apps -Isrc/agent -Isrc/lang -Isrc/arch/x86_64 -Isrc/fonts -Isrc/icons tests/test_docgui_458.c src/apps/doc.c src/apps/doc_core.c src/apps/doc_fmt.c src/apps/doc_fmt_lee.c src/apps/hoja_zip.c src/apps/hoja_zip_lee.c src/apps/web_f64.c src/apps/web_inflate.c src/core/png_enc.c src/core/pdfw.c src/ui/textfield.c tests/layhost/fbhost.c tests/stubs_textos/wimg_host.c src/apps/web_font.c src/ui/soma_fonts.c src/apps/ortografia.c tests/stubs_textos/ort_host.c tests/stubs_textos/layout_host.c -lm -o build/tests/test_docgui_458; then ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_docgui_458; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_docgui_458: no compila en este equipo: SE OMITE"; fi   # SOMA_458_CONVIERTE: convertir en la ventana (maquetar en HTML y LaTeX, convertir en editable con sus imagenes, los nombres, abrir un .html)
 	@echo "[prueba] test_docgui_459"; if $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DPLATFORM_X86 -D_GNU_SOURCE -DWEB_HOST_TEST -Itests/stubs_textos -Itests -Isrc -Isrc/core -Isrc/drivers -Isrc/fs -Isrc/net -Isrc/ui -Isrc/apps -Isrc/agent -Isrc/lang -Isrc/arch/x86_64 -Isrc/fonts -Isrc/icons tests/test_docgui_459.c src/apps/doc.c src/apps/doc_core.c src/apps/doc_fmt.c src/apps/doc_fmt_lee.c src/apps/hoja_zip.c src/apps/hoja_zip_lee.c src/apps/web_f64.c src/apps/web_inflate.c src/core/png_enc.c src/core/pdfw.c src/ui/textfield.c tests/layhost/fbhost.c tests/stubs_textos/wimg_host.c src/apps/web_font.c src/ui/soma_fonts.c src/apps/ortografia.c tests/stubs_textos/ort_host.c tests/stubs_textos/layout_host.c -lm -o build/tests/test_docgui_459; then ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_docgui_459; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_docgui_459: no compila en este equipo: SE OMITE"; fi   # SOMA_459_NOTAS: las notas en la ventana (insertar, escribir, el pie de la pagina, clics, deshacer, guardar, PDF, textos nota)
-	@echo "[prueba] test_arc_gui_460"; if $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DPLATFORM_X86 -DWEB_HOST_TEST -Itests -Isrc -Isrc/core -Isrc/drivers -Isrc/fs -Isrc/net -Isrc/ui -Isrc/apps -Isrc/agent -Isrc/lang -Isrc/arch/x86_64 -Isrc/fonts -Isrc/icons tests/test_arc_gui_460.c src/apps/arc.c src/apps/arc_core.c src/apps/arc_ops.c src/apps/arc_inflate.c src/apps/arc_deflate.c src/apps/arc_flujos.c src/apps/arc_util.c src/apps/arc_7z.c src/apps/arc_rar.c src/apps/arc_rardec.c src/apps/arc_ppmd.c src/apps/arc_vdec.c src/apps/arc_lzma.c src/apps/arc_bz2.c src/apps/zstd_dec.c src/core/tlscrypto.c src/core/crypto.c src/core/png_enc.c src/ui/textfield.c tests/layhost/fbhost.c src/apps/web_font.c src/ui/soma_fonts.c -lm -lpthread -o build/tests/test_arc_gui_460; then ASAN_OPTIONS=detect_leaks=1 ./build/tests/test_arc_gui_460; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_arc_gui_460: no compila en este equipo: SE OMITE"; fi   # SOMA_460_COMPRESOR: la ventana y la capa del sistema sobre una unidad falsa (crear con contrasena, abrir, navegar, extraer, probar, cancelar)
+	@echo "[prueba] test_arc_gui_460"; if $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DPLATFORM_X86 -DWEB_HOST_TEST -Itests -Isrc -Isrc/core -Isrc/drivers -Isrc/fs -Isrc/net -Isrc/ui -Isrc/apps -Isrc/agent -Isrc/lang -Isrc/arch/x86_64 -Isrc/fonts -Isrc/icons tests/test_arc_gui_460.c src/apps/arc.c src/apps/arc_motor.c src/apps/arc_core.c src/apps/arc_ops.c src/apps/arc_inflate.c src/apps/arc_deflate.c src/apps/arc_flujos.c src/apps/arc_util.c src/apps/arc_7z.c src/apps/arc_rar.c src/apps/arc_rardec.c src/apps/arc_ppmd.c src/apps/arc_vdec.c src/apps/arc_lzma.c src/apps/arc_bz2.c src/apps/zstd_dec.c src/core/tlscrypto.c src/core/crypto.c src/core/png_enc.c src/ui/textfield.c tests/layhost/fbhost.c src/apps/web_font.c src/ui/soma_fonts.c -lm -lpthread -o build/tests/test_arc_gui_460; then ASAN_OPTIONS=detect_leaks=1 ./build/tests/test_arc_gui_460; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_arc_gui_460: no compila en este equipo: SE OMITE"; fi   # SOMA_460_COMPRESOR: la ventana y la capa del sistema sobre una unidad falsa (crear con contrasena, abrir, navegar, extraer, probar, cancelar)
 	@echo "[prueba] test_ortografia_454"; $(HOST_CC) $(TEST_CFLAGS) -O2 -Isrc/apps tests/test_ortografia_454.c src/apps/ortografia.c -o build/tests/test_ortografia_454 && ./build/tests/test_ortografia_454   # SOMA_454_ORTOGRAFIA: el corrector (formato Hunspell) con el diccionario es_ES de LibreOffice
 	@echo "[prueba] test_oficina_369"; $(HOST_CC) -Itests/stubs_oficina -Itests/stubs_textos $(TEST_CFLAGS) -DWEB_HOST_TEST -include tests/stubs_textos/acceso.h -Isrc/apps -Isrc/agent -Isrc/core tests/test_oficina_369.c src/apps/oficina.c src/agent/agent_ruta.c src/apps/doc.c src/apps/doc_core.c src/apps/doc_fmt.c src/apps/doc_fmt_lee.c src/apps/doc_ia.c src/apps/hoja.c src/apps/hoja_core.c src/apps/hoja_graf.c src/apps/hoja_xlsx.c src/apps/hoja_ods.c src/apps/hoja_xlsx_lee.c src/apps/hoja_ods_lee.c src/apps/hoja_zip.c src/apps/hoja_zip_lee.c src/apps/web_f64.c src/apps/web_inflate.c src/core/png_enc.c -o build/tests/test_oficina_369 && ./build/tests/test_oficina_369   # SOMA_369_OFICINA: la hoja y el procesador al servicio de SOMA
 	./build/tests/test_user_path
@@ -1095,6 +1207,17 @@ test:
 	./build/tests/test_f64_200
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/fuzz_http_201 3000 1
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_web_origen_390
+	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_hora_red_587
+	./build/tests/test_bt_590
+	$(HOST_CC) $(TEST_CFLAGS) tests/test_buscador_612.c -o build/tests/test_buscador_612 && ./build/tests/test_buscador_612   # SOMA_612_BUSQUEDA
+	$(HOST_CC) $(TEST_CFLAGS) tests/test_cortafuegos_611.c -o build/tests/test_cortafuegos_611 && ./build/tests/test_cortafuegos_611   # SOMA_611_CORTAFUEGOS
+	python3 tests/test_sbc_608.py "$(HOST_CC)"   # SOMA_608_BLUETOOTH_AUDIO: el codificador SBC contra ffmpeg (y libsbc si esta)
+	python3 tests/test_smb_613.py "$(HOST_CC)"   # SOMA_613_SMB: el cliente SMB2 contra un servidor de verdad (impacket; sin el, se omite)
+	python3 tests/test_h264_616.py "$(HOST_CC)"   # SOMA_616_GRABACION_HD: el codificador H.264 y el MP4 contra ffmpeg (sin ffmpeg, se omite)
+	@echo "[prueba] test_emoji_620"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_HOST_TEST tests/test_emoji_620.c src/core/emoji.c -o build/tests/test_emoji_620 && ./build/tests/test_emoji_620   # SOMA_620_EMOJI: datos, escala y UTF-8
+	@echo "[prueba] test_huella_619"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_HOST_TEST tests/test_huella_619.c src/core/huella.c -o build/tests/test_huella_619 && ./build/tests/test_huella_619   # SOMA_619_HUELLA: modelos y politica
+	@echo "[prueba] test_tactil_617"; $(HOST_CC) $(TEST_CFLAGS) tests/test_tactil_617.c src/core/tactil.c -o build/tests/test_tactil_617 && ./build/tests/test_tactil_617   # SOMA_617_TACTIL: descriptores, informes y gestos
+	@echo "[prueba] test_bateria_615"; $(HOST_CC) $(TEST_CFLAGS) tests/test_bateria_615.c -o build/tests/test_bateria_615 && ./build/tests/test_bateria_615   # SOMA_615_BATERIA: cuando avisa la bateria
 	./build/tests/test_sbx_ref
 	./build/tests/test_disk_layout
 	./build/tests/test_httpd_policy
@@ -1131,6 +1254,7 @@ test:
 	python3 tests/test_srcfs_pack.py --emit build/tests/srcfs.img build/tests/srcfs.manifest
 	./build/tests/test_srcfs build/tests/srcfs.img build/tests/srcfs.manifest
 	./build/tests/test_srcfs build/tests/srcfs.img build/tests/srcfs.manifest --roto   # SOMA_453_SRCFS_LZMA: disco estropeado
+	python3 tools/srcfs_modulo.py build/tests/fuentes.srcfs && ./build/tests/test_srcfs build/tests/fuentes.srcfs --modulo   # SOMA_607_FUENTES
 	@echo "[prueba] test_hz_inventario_468"; python3 tests/test_hz_inventario_468.py   # SOMA_468_HZ_RED: el inventario de aplicaciones del escritorio
 	@echo "[prueba] test_hz_orbe_469"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_hz_orbe_469.c -o build/tests/test_hz_orbe_469 && ./build/tests/test_hz_orbe_469   # SOMA_469_HZ_ORBE: geometria del orbe minimo
 	@echo "[prueba] test_hz_mru_470"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_hz_mru_470.c -o build/tests/test_hz_mru_470 && ./build/tests/test_hz_mru_470   # SOMA_470_HZ_IDENT: registro de uso reciente de las ventanas
@@ -1144,6 +1268,10 @@ test:
 	@echo "[prueba] test_cola_496"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent tests/test_cola_496.c src/agent/cola.c -o build/tests/test_cola_496 && ./build/tests/test_cola_496   # SOMA_496_COLA
 	@echo "[prueba] test_pantalla_497"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent tests/test_pantalla_497.c src/agent/agent_ruta.c -o build/tests/test_pantalla_497 && ./build/tests/test_pantalla_497   # SOMA_497_PANTALLA
 	@echo "[prueba] test_arranque_492"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_arranque_492.c -o build/tests/test_arranque_492 && ./build/tests/test_arranque_492 && python3 tests/test_grub_492.py   # SOMA_492_ARRANQUE: escritorio, terminal o a prueba de fallos (menu de GRUB)
+	@echo "[prueba] test_perfil_539"; python3 tests/test_perfil_539.py   # SOMA_539_MEDIDA_BASE: el analisis de tools/perfil_reposo.py (la medida en QEMU es make perf-check)
+	@echo "[prueba] test_pixeles_544"; python3 tests/test_pixeles_544.py   # SOMA_544_PIXELES_IGUALES: la comparacion de tools/pixeles_iguales.py (las capturas en QEMU son make pixeles-ref / pixeles-check)
+	@echo "[prueba] fuzz_web_541"; if make --no-print-directory HOST_CC="$(HOST_CC)" fuzz-web FUZZ_ITERS=400 FUZZ_SEED=541; then :; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== fuzz_web_541: no compila o no pasa en este equipo ($(HOST_SO) $(HOST_MACHINE)); solo se exige en Linux x86_64: SE OMITE"; fi   # SOMA_541_FUZZ_WEB_ENLAZA: el fuzzer de HTML/CSS/maquetacion no enlazaba desde el 526 y nadie lo vio
+	@echo "[prueba] fuzz_js_541"; if make --no-print-directory HOST_CC="$(HOST_CC)" fuzz-js FUZZ_ITERS=400 FUZZ_SEED=541; then :; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== fuzz_js_541: no compila o no pasa en este equipo ($(HOST_SO) $(HOST_MACHINE)); solo se exige en Linux x86_64: SE OMITE"; fi   # SOMA_541_FUZZ_WEB_ENLAZA
 	@echo "TESTS OK"
 
 audit:
@@ -1153,9 +1281,10 @@ audit:
 # SOMA_200: fuzzing del motor del navegador (HTML/CSS/maquetacion/pintado y JavaScript/DOM) con ASan y UBSan.
 #   make fuzz-web FUZZ_ITERS=20000 FUZZ_SEED=7     make fuzz-js FUZZ_ITERS=20000 FUZZ_SEED=7
 # Si un caso falla queda en /tmp/fuzz_web_ultimo.html o /tmp/fuzz_js_ultimo.js; se reproduce con el archivo como tercer argumento.
+# SOMA_541_FUZZ_WEB_ENLAZA: tests/layhost/fbtarget.c (fb_target_begin/end/on, que la maquetacion usa desde el 526)
 fuzz-web:
 	@mkdir -p build/fuzz
-	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -fwrapv -fno-sanitize=signed-integer-overflow,shift,nonnull-attribute -DWEB_HOST_TEST -Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 -Isrc/drivers -Isrc/fs -Isrc/lang -Isrc/ui -Isrc/net -Isrc/fonts -Isrc/icons -Itests tests/fuzz_web_200.c tests/layhost/fbhost.c src/apps/web_layout.c src/apps/web_css.c src/apps/web_html.c src/apps/web_font.c src/ui/soma_fonts.c -o build/fuzz/fuzz_web_200
+	$(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -fwrapv -fno-sanitize=signed-integer-overflow,shift,nonnull-attribute -DWEB_HOST_TEST -Isrc -Isrc/core -Isrc/apps -Isrc/arch/x86_64 -Isrc/drivers -Isrc/fs -Isrc/lang -Isrc/ui -Isrc/net -Isrc/fonts -Isrc/icons -Itests tests/fuzz_web_200.c tests/layhost/fbhost.c tests/layhost/fbtarget.c src/apps/web_layout.c src/apps/web_css.c src/apps/web_html.c src/apps/web_font.c src/ui/soma_fonts.c -o build/fuzz/fuzz_web_200
 	ASAN_OPTIONS=detect_leaks=0 ./build/fuzz/fuzz_web_200 $(or $(FUZZ_ITERS),3000) $(or $(FUZZ_SEED),1)
 
 fuzz-js:
@@ -1231,6 +1360,11 @@ size-check:
 idle-check:
 	python3 tools/idle_check.py
 
+# SOMA_577_EMULADORES_FUERA: las cinco consolas en su proceso de ring 3 (jugar, guardar, cargar, parar, un emulador que se rompe)
+.PHONY: consolas-check
+consolas-check: all
+	python3 tests/prueba_consolas_577.py
+
 # SOMA_393_PRUEBA_LARGA: uso prolongado en QEMU (ventanas, Python, JS, C, hoja, archivos) buscando fugas y corrupcion del monticulo.
 # Requiere la imagen x86_64 compilada. SOAK_RONDAS=20 para una pasada mas larga (cada ronda tarda unos segundos).
 soak-check:
@@ -1244,6 +1378,27 @@ fault-check:
 hz-check:
 	python3 tools/hz_recorrido.py $(if $(HZ_CAPTURAS),--capturas $(HZ_CAPTURAS))
 .PHONY: hz-check
+
+# SOMA_539_MEDIDA_BASE: cuanto descansa la CPU (HLT), despertares por segundo y memoria de cada aplicacion, en QEMU (x86_64, Linux).
+# PERF_ESCENARIOS=vacio,dibujar,... o PERF_TODAS=1. Los limites se van ajustando con los parches que bajan el consumo.
+# SOMA_574_RENDIMIENTO: umbrales tras las fases 1 y 2 (medidos en QEMU TCG el 7-12-2026: escritorio vacio ~3 % de CPU activa y ~90
+# despertares por segundo; Dibujar o la Terminal quietas, 5-7 %). Antes: 10, 45 y 1500 (vacio 10-17 %, ventanas 36-37 %, ~2.000).
+PERF_MAX_VACIO ?= 8
+PERF_MAX_VENTANA ?= 25
+PERF_MAX_DESPERTARES ?= 250
+perf-check:
+	python3 tools/perfil_reposo.py $(if $(PERF_ESCENARIOS),--escenarios $(PERF_ESCENARIOS)) $(if $(PERF_TODAS),--todas) \
+		--max-activo-vacio $(PERF_MAX_VACIO) --max-activo-ventana $(PERF_MAX_VENTANA) --max-despertares $(PERF_MAX_DESPERTARES)
+.PHONY: perf-check
+
+# SOMA_544_PIXELES_IGUALES: que un cambio no altere ni un pixel. Antes del cambio: make pixeles-ref; despues (con make hecho):
+# make pixeles-check. PIX_TODAS=1 captura las 33 aplicaciones; las pantallas distintas quedan en build/pixeles_dif.
+PIX_REF ?= build/pixeles_ref
+pixeles-ref:
+	python3 tools/pixeles_iguales.py --guarda $(PIX_REF) $(if $(PIX_TODAS),--todas)
+pixeles-check:
+	python3 tools/pixeles_iguales.py --compara $(PIX_REF) --diferencias build/pixeles_dif
+.PHONY: pixeles-ref pixeles-check
 
 .PHONY: web152-test all clean test fuzz fuzz-web fuzz-js fuzz-http fuzz-tls fuzz-net fuzz-hw fuzz-nvme fuzz-xhci fuzz-hid fuzz-msc fuzz-fat audit ci boot-smoke cpu-matrix sbx-check idle-check fault-check
 
@@ -1360,9 +1515,13 @@ pruebas-lang:
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_coder_estructura_516.c src/apps/coder_estructura.c tests/stubs_common.c tests/stubs_lang.c src/lang/lang.c src/lang/vm.c src/lang/lexer.c -o build/tests/test_coder_estructura_516   # SOMA_516_PROGRAMADOR
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_coder_235.c src/apps/coder_core.c src/apps/coder_estructura.c tests/stubs_common.c tests/stubs_lang.c src/lang/lang.c src/lang/vm.c src/lang/lexer.c -o build/tests/test_coder_235
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_coder_py_239.c src/apps/coder_core.c src/apps/coder_estructura.c tests/stubs_common.c tests/stubs_lang.c src/lang/lang.c src/lang/vm.c src/lang/lexer.c -o build/tests/test_coder_py_239
+	$(HOST_CC) $(TEST_CFLAGS) tests/test_coder_grande_599.c src/apps/coder_core.c src/apps/coder_estructura.c tests/stubs_common.c tests/stubs_lang.c src/lang/lang.c src/lang/vm.c src/lang/lexer.c -o build/tests/test_coder_grande_599   # SOMA_599_PROGRAMADOR_GRANDE
+	$(HOST_CC) $(TEST_CFLAGS) -O1 -DCE_PRUEBAS tests/test_codeedit_599.c src/apps/codeedit.c tests/stubs_common.c -o build/tests/test_codeedit_599   # SOMA_599
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_lang
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_lang_264
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_coder_sim
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_coder_estructura_516
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_coder_235
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_coder_py_239
+	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_coder_grande_599
+	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_codeedit_599

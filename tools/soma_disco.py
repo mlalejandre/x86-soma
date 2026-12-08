@@ -1315,8 +1315,20 @@ def grabar(dev, efi, leeme=b"", informe_vacio=b"", modelos_equipo=(), formatear=
     return res
 
 
-def _sistema(dev, p, efi, leeme, informe):
-    archivos = {"EFI/BOOT/BOOTX64.EFI": efi, "LEEME.TXT": leeme, "INFORME.TXT": informe}
+GRUBENV_TAM = 4096                                           # SOMA_586_ACTUALIZA_SEGURA: SOMA lo reescribe en su sitio (>= 4096)
+
+
+def grubenv(prueba):
+    """el bloque de entorno de GRUB con soma_prueba (ver grub/grub-t480s.cfg)"""
+    b = b"# GRUB Environment Block\n" + b"soma_prueba=%d\n" % prueba
+    return b + b"#" * (GRUBENV_TAM - len(b))
+
+
+def _sistema(dev, p, efi, leeme, informe, anterior=None, prueba=0):
+    archivos = {"EFI/BOOT/BOOTX64.EFI": efi, "LEEME.TXT": leeme, "INFORME.TXT": informe,
+                "EFI/SOMA/GRUBENV": grubenv(prueba)}                  # SOMA_586_ACTUALIZA_SEGURA
+    if anterior:
+        archivos["EFI/SOMA/ANTERIOR.EFI"] = anterior
     archivos.update(SISTEMA_EXTRA)                                      # SOMA_410_IA_EQUIPO
     escribir_regiones(dev, fat32_regiones(p.lba, p.n, "SOMA", archivos, 0x50AA0001))
 
@@ -1383,7 +1395,24 @@ def _actualizar(dev, info, efi, leeme, informe_vacio, modelos_equipo, log, res):
     p = info["sistema"]
     if p.n < SISTEMA_SECT // 2:
         raise ErrorDisco("la particion SISTEMA es demasiado pequena")
-    _sistema(dev, p, efi, leeme, informe)
+    # SOMA_586_ACTUALIZA_SEGURA: la version que habia se guarda como ANTERIOR.EFI y la nueva arranca a prueba; si no llega al
+    # escritorio, el siguiente arranque vuelve sola a la anterior. Grabar la misma otra vez no cambia nada.
+    anterior, prueba = None, 0
+    try:
+        fs = Fat32(dev, p.lba, p.n)
+        vieja = fs.leer("/EFI/BOOT/BOOTX64.EFI")
+        try:
+            ant_vieja = fs.leer("/EFI/SOMA/ANTERIOR.EFI")
+        except ErrorDisco:
+            ant_vieja = None
+        if vieja and vieja != efi:
+            anterior, prueba = vieja, 1
+            log("  la version que habia se guarda como anterior (EFI/SOMA/ANTERIOR.EFI); la nueva arranca a prueba")
+        elif ant_vieja:
+            anterior = ant_vieja
+    except ErrorDisco as e:
+        log(f"  (no se pudo leer la version anterior: {e})")
+    _sistema(dev, p, efi, leeme, informe, anterior, prueba)
     res["conservado"] = ["DATOS", "MODELOS", "USUARIO"]
     if info.get("modelos"):                                    # SOMA_385_ROMS_MODELOS: las carpetas de MODELOS que falten (roms/)
         try:

@@ -19,6 +19,8 @@
 #include "idt.h"
 #include "bootfb.h"
 
+static int msi_on;                                                       /* SOMA_575_RED_AVISA */
+
 #define R_CTRL     0x00000
 #define R_STATUS   0x00008
 #define R_EECD     0x00010
@@ -346,6 +348,7 @@ static void programa(void)
     wr(R_TCTL, pch ? tctl_valor() : (1u << 1) | (1u << 3) | (0x0Fu << 4) | (0x3Fu << 12));   /* SOMA_443: en los PCH, sin borrar lo de fabrica */
     wr(R_RCTL, (1u << 1) | (1u << 15) | (1u << 26));                        /* EN, difusion (BAM), quitar el CRC; buffers de 2 KiB */
     ltr_enlace = -1;
+    if (msi_on) wr(0x000D0u, (1u << 7) | (1u << 4) | (1u << 6) | (1u << 2));   /* SOMA_575_RED_AVISA: tras un reinicio, otra vez */
 }
 
 static int e_init(void)
@@ -525,7 +528,20 @@ static int e_poll(void *out, uint16_t max, uint16_t *len_out)
 }
 static void e_stats(uint32_t *t, uint32_t *r, uint64_t *tb, uint64_t *rb) { if (t) *t = st_tx; if (r) *r = st_rx; if (tb) *tb = st_txb; if (rb) *rb = st_rxb; }
 
-const struct netif_ops netif_e1000e = { "eth0", "Ethernet Intel (cable)", e_init, e_send, e_poll, e_mac, e_link, e_stats };
+/* SOMA_575_RED_AVISA: la tarjeta avisa con MSI al recibir (RXT0, RXDMT0, RXO) y al cambiar el enlace (LSC). Con MSI hay que leer
+ * ICR en cada interrupcion (la lectura borra las causas): si no, no vuelve a avisar. */
+static void e_irq_confirma(void) { if (mm) (void)rd(R_ICR); }
+static int e_irq_on(uint8_t vector)
+{
+    if (!ok) return 0;
+    if (pci_msi_pon(pb, ps, pf_, vector, 1) != 1) return 0;
+    netif_irq_confirma_pon(e_irq_confirma); msi_on = 1;
+    (void)rd(R_ICR);
+    wr(0x000D0u, (1u << 7) | (1u << 4) | (1u << 6) | (1u << 2));        /* IMS */
+    kprint("e1000e: avisa por interrupcion (MSI)\n");
+    return 1;
+}
+const struct netif_ops netif_e1000e = { "eth0", "Ethernet Intel (cable)", e_init, e_send, e_poll, e_mac, e_link, e_stats, e_irq_on };
 
 void e1000e_info(void)
 {

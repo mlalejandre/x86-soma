@@ -50,10 +50,21 @@ static int drag_anchor_idx = -1, drag_anchor_col, drag_started;
 static int thumb_grab;                    /* distancia del clic al inicio del pulgar */
 static uint64_t last_click_ms; static int last_click_x, last_click_y, click_count;
 static uint32_t last_cursor_ms;
+/* SOMA_547_TERMINAL_QUIETA: version de lo que se ve. Sube con cada funcion que puede cambiar el contenido (tambien term_print, que
+ * llaman otros hilos con la salida de las ordenes); term_ui_version le suma el estado del parpadeo del cursor tal como lo calcula
+ * term_render. El escritorio le anade lo escrito en cada sesion (gui_fotograma.c), que vive en gui.c. */
+static volatile uint32_t tu_ver = 1;
+uint32_t term_ui_version(void)
+{
+    uint64_t now = timer_get_uptime_ms();
+    uint32_t vis = (now - last_cursor_ms < 1200u || ((now / 500u) & 1u) == 0) ? 1u : 0u;
+    return tu_ver * 2u + vis;
+}
 
 int term_ui_select(int slot)
 {
     if (slot < 0 || slot >= TERM_SLOT_MAX) return 0;
+    ++tu_ver;                                                     /* SOMA_547_TERMINAL_QUIETA */
     if (slot == 0) { TC = &TC_default; term_active_slot = 0; g_inited = term_slot_inited[0]; }
     else {
         if (!term_slots[slot]) {
@@ -71,6 +82,7 @@ int term_ui_select(int slot)
 void term_ui_drop(int slot)
 {
     if (slot <= 0 || slot >= TERM_SLOT_MAX) return;
+    ++tu_ver;                                                     /* SOMA_547_TERMINAL_QUIETA */
     if (term_active_slot == slot) (void)term_ui_select(0);
     if (term_slots[slot]) { kfree(term_slots[slot]); term_slots[slot] = 0; }
     term_slot_inited[slot] = 0;
@@ -81,7 +93,7 @@ static void dbg_u(const char *k, int v) { kprint(k); kprint_dec((uint32_t)(v < 0
 /* ---------- utilidades ---------- */
 static int slen(const char *s) { int n = 0; while (s[n]) n++; return n; }
 
-void term_set_debug(int on) { g_debug = on; G.valid = 0; }
+void term_set_debug(int on) { ++tu_ver; g_debug = on; G.valid = 0; }   /* SOMA_547_TERMINAL_QUIETA: ++tu_ver */
 
 static void ensure_init(void) { if (!g_inited) { tc_init(TC, 80); g_inited = 1; term_slot_inited[term_active_slot] = 1; } }
 
@@ -90,6 +102,7 @@ static void ensure_init(void) { if (!g_inited) { tc_init(TC, 80); g_inited = 1; 
 static char g_prompt[96]; static int g_prompt_vis = -1, g_prompt_slot = -1;
 void term_set_prompt(int slot, const char *p)
 {
+    ++tu_ver;                                                     /* SOMA_547_TERMINAL_QUIETA */
     if (!p) { g_prompt_vis = -1; g_prompt_slot = -1; return; }
     int n = 0, v = 0;
     for (; p[n] && n < (int)sizeof g_prompt - 1; ++n) { g_prompt[n] = p[n]; if (((uint8_t)p[n] & 0xC0) != 0x80) v++; }
@@ -98,12 +111,15 @@ void term_set_prompt(int slot, const char *p)
 static const char *cur_prompt(void) { return g_prompt_vis >= 0 && g_prompt_slot == term_active_slot ? g_prompt : PROMPT; }
 static int cur_prompt_vis(void) { return g_prompt_vis >= 0 && g_prompt_slot == term_active_slot ? g_prompt_vis : PROMPT_VIS; }
 
-void term_ui_init(void) { ensure_init(); tc_clear(TC); live_on = 0; popup = 0; drag = 0; }
+void term_ui_init(void) { ++tu_ver; ensure_init();   /* SOMA_547_TERMINAL_QUIETA: ++tu_ver */
+    tc_clear(TC); live_on = 0; popup = 0; drag = 0; }
 
-void term_clear(void) { ensure_init(); tc_clear(TC); live_on = 0; }
+void term_clear(void) { ++tu_ver; ensure_init();   /* SOMA_547_TERMINAL_QUIETA: ++tu_ver */
+    tc_clear(TC); live_on = 0; }
 
 void term_print(const char *raw)
 {
+    ++tu_ver;                                                     /* SOMA_547_TERMINAL_QUIETA */
     ensure_init();
     if (live_on) { tc_pop(TC); live_on = 0; }
     int n = slen(raw);
@@ -115,7 +131,8 @@ void term_print(const char *raw)
     }
 }
 
-void term_note_input(void) { ensure_init(); TC->scroll = 0; tc_sel_clear(TC); }
+void term_note_input(void) { ++tu_ver; ensure_init();   /* SOMA_547_TERMINAL_QUIETA: ++tu_ver */
+    TC->scroll = 0; tc_sel_clear(TC); }
 
 static void metrics(void)
 {
@@ -431,7 +448,7 @@ static void open_symbols(void)
     if (pop_x < G.x + 4) pop_x = G.x + 4;
 }
 
-void term_popup_close(void) { popup = 0; }
+void term_popup_close(void) { ++tu_ver; popup = 0; }   /* SOMA_547_TERMINAL_QUIETA: ++tu_ver */
 int term_popup_open(void) { return popup != 0; }
 
 static void go_bottom(void) { TC->scroll = 0; }
@@ -467,6 +484,7 @@ static int text_hit(int mx, int my, int *idx, int *vcol, int clamp)
 
 int term_mouse_down(int32_t mx, int32_t my, uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, struct term_edit *ed)
 {
+    ++tu_ver;                                                     /* SOMA_547_TERMINAL_QUIETA */
     ensure_init();
     if (!G.valid) layout((int)ux, (int)uy, (int)uw, (int)uh);
     hover_x = mx; hover_y = my;
@@ -534,6 +552,7 @@ int term_mouse_down(int32_t mx, int32_t my, uint32_t ux, uint32_t uy, uint32_t u
 
 int term_mouse_move(int32_t mx, int32_t my, int left_held)
 {
+    ++tu_ver;                                                     /* SOMA_547_TERMINAL_QUIETA */
     int redraw = (mx != hover_x || my != hover_y);
     hover_x = mx; hover_y = my;
     if (!left_held) { if (drag) { drag = 0; redraw = 1; } return redraw; }
@@ -560,6 +579,7 @@ int term_mouse_move(int32_t mx, int32_t my, int left_held)
 
 int term_mouse_up(int32_t mx, int32_t my)
 {
+    ++tu_ver;                                                     /* SOMA_547_TERMINAL_QUIETA */
     (void)mx; (void)my;
     int was = drag;
     drag = 0;
@@ -568,6 +588,7 @@ int term_mouse_up(int32_t mx, int32_t my)
 
 int term_mouse_right(int32_t mx, int32_t my, uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh)
 {
+    ++tu_ver;                                                     /* SOMA_547_TERMINAL_QUIETA */
     ensure_init();
     if (!G.valid) layout((int)ux, (int)uy, (int)uw, (int)uh);
     open_menu(mx, my);
@@ -576,6 +597,7 @@ int term_mouse_right(int32_t mx, int32_t my, uint32_t ux, uint32_t uy, uint32_t 
 
 int term_wheel(int notches)
 {
+    ++tu_ver;                                                     /* SOMA_547_TERMINAL_QUIETA */
     ensure_init();
     if (popup) return 0;
     tc_scroll_by(TC, notches * 3, G.rows > 0 ? G.rows : 10);
@@ -585,6 +607,7 @@ int term_wheel(int notches)
 /* ---------- teclado ---------- */
 int term_key(char c, struct term_edit *ed)
 {
+    ++tu_ver;                                                     /* SOMA_547_TERMINAL_QUIETA */
     ensure_init();
     int rows = G.rows > 0 ? G.rows : 10;
     switch ((unsigned char)c) {

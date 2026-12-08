@@ -86,9 +86,8 @@ static void hilo(void *a)
     for (s = g_preg; *s && p + 2 < IA_CTX + IA_PREG + 200; ) pr[p++] = *s++;
     pr[p] = 0; r[0] = 0;
     llm_trace_tag("hoja");
-    int ok = llm_chat_ex(SYS, pr, 0, 0, 1500, r, IA_RESP, 240000u);
+    int ok = llm_chat_texto(SYS, pr, 1500, r, IA_RESP, 240000u);   /* SOMA_565_IA_SIN_RAZONAR */
     kfree(pr);
-    if (ok == 1 && it_sin_razonamiento(r) == 0) ok = 0;
     if (ok != 1) { cpy(r, IA_RESP, llm_last_error[0] ? llm_last_error : "El modelo de lenguaje no ha contestado (mira Ajustes > Inteligencia artificial)."); }
     g_resp = r;                                                       /* la anterior la solto hoja_ia_pide (en el hilo de la ventana) */
     char *t, *f, *tb;

@@ -378,6 +378,10 @@ void wn_keepalive_prune(void)
 void wn_keepalive_stats(uint32_t *reused, uint32_t *nuevas) { if (reused) *reused = ka_reused; if (nuevas) *nuevas = ka_new; }
 /* Una conexion completa: envia `req` y recoge la respuesta (cabeceras + cuerpo en bruto, completo segun CL/chunked/EOF). */
 void (*wn_prog_hook)(const char *raw, uint32_t len, int fase);     /* SOMA_364_CHAT_VIVO */
+/* SOMA_598_LLM_SIN_CORTES: por que acabo la ultima respuesta sin estar completa (0 = completa). Antes, al agotarse el tiempo o
+ * llenarse el maximo, lo recibido se daba por bueno sin decir nada: una respuesta larga del modelo llegaba cortada. Y con
+ * wn_inactividad (streaming), el plazo cuenta desde lo ultimo que llego: mientras el modelo escribe, no se acaba. */
+static int g_corte; static int g_inactividad;
 static int http_exchange(const uint8_t *ip, uint16_t port, const char *req, uint32_t reqlen, const char *body, uint32_t blen,
                          struct wb *out, uint32_t max_total, uint32_t timeout_ms, int *hdr_len_out,
                          const volatile int *cancel, const char *tls_sni)
@@ -442,13 +446,14 @@ conectada:;
     char *tmp = (char *)kmalloc(16384); if (!tmp) { tcp_close(h); net_client_unlock(); return -3; }
     while (rc == 0) {
         if (soma151_is_cancelled(cancel)) { rc = -13; break; }
-        if (web_now_ms() > deadline) { rc = out->len ? 0 : -4; break; }
+        if (web_now_ms() > deadline) { rc = out->len ? 0 : -4; g_corte = WN_CORTE_TIEMPO; break; }
         /* 100 ms en el hilo IO permite reaccionar a un cambio de pagina.
          * El contrato de tcp_recv(0) es: no hay datos todavia. */
         int n = tls ? tls13_recv(tls, tmp, 16384, cancel ? 100 : 3000) : tcp_recv(h, tmp, 16384, cancel ? 100 : 3000);
         if (tls) { if (n == TLS_IO_EOF) n = TCP_EOF; else if (n == TLS_IO_ERR) n = TCP_ERR; }
         if (n > 0) {
-            if (out->len + (uint32_t)n > max_total) { rc = 0; break; }
+            if (out->len + (uint32_t)n > max_total) { rc = 0; g_corte = WN_CORTE_TAMANO; break; }
+            if (g_inactividad) deadline = web_now_ms() + timeout_ms;    /* SOMA_598: llega algo: el plazo vuelve a empezar */
             if (wn_prog_hook) wn_prog_hook(out->p, out->len, 0);          /* SOMA_364_CHAT_VIVO */
             wb_addn(out, tmp, (uint32_t)n); if (out->err) { rc = -3; break; }
             if (wn_prog_hook) wn_prog_hook(out->p, out->len, 1);
@@ -479,6 +484,7 @@ conectada:;
                 kfree(tmp); if (tls) kfree(tls); tcp_close(h); reused = 0; tried_fresh = 1; goto again;
             }
             if (!out->len && n == TCP_ERR) rc = -5;
+            if (out->len && n == TCP_ERR) g_corte = WN_CORTE_RED;          /* SOMA_598: la conexion se rompio a medias */
             break;
         }
         web_yield();
@@ -554,7 +560,36 @@ static int wn_ref_publica(const char *ref)
     soma151_http_unlock();
     return !local;
 }
-struct hop { int status; char location[WN_URL_MAX]; struct wb body; char ctype[96]; int32_t cache_s; char acao[200]; int acac, ip_private; };   /* SOMA_353: cache_s; SOMA_390: CORS y red local */
+/* SOMA_587_HORA_RED: la cabecera Date ("Sun, 06 Nov 1994 08:49:37 GMT", RFC 9110) -> segundos desde 1970 (UTC); 0 si no se entiende */
+int64_t wn_http_fecha(const char *v, uint32_t n)
+{
+    static const char M[] = "janfebmaraprmayjunjulaugsepoctnovdec";
+    uint32_t i = 0;
+    while (i < n && v[i] != ',') i++;
+    if (i >= n) return 0;
+    i++; while (i < n && v[i] == ' ') i++;
+    int d = 0, y = 0, hh = 0, mm = 0, ss = 0, mo = -1, k;
+    for (k = 0; k < 2 && i < n && v[i] >= '0' && v[i] <= '9'; k++) d = d * 10 + (v[i++] - '0');
+    if (!k || i >= n || v[i] != ' ') return 0;
+    i++;
+    if (i + 3 > n) return 0;
+    for (int m = 0; m < 12; m++) { int ok = 1; for (int j = 0; j < 3; j++) { char c = v[i + j]; if (c >= 'A' && c <= 'Z') c = (char)(c + 32); if (c != M[m * 3 + j]) ok = 0; } if (ok) mo = m; }
+    if (mo < 0) return 0;
+    i += 3; if (i >= n || v[i] != ' ') return 0; i++;
+    for (k = 0; k < 4 && i < n && v[i] >= '0' && v[i] <= '9'; k++) y = y * 10 + (v[i++] - '0');
+    if (k != 4 || i >= n || v[i] != ' ') return 0;
+    i++;
+    if (i + 8 > n || v[i + 2] != ':' || v[i + 5] != ':') return 0;
+    for (int j = 0; j < 8; j++) if (j != 2 && j != 5 && (v[i + j] < '0' || v[i + j] > '9')) return 0;
+    hh = (v[i] - '0') * 10 + (v[i + 1] - '0'); mm = (v[i + 3] - '0') * 10 + (v[i + 4] - '0'); ss = (v[i + 6] - '0') * 10 + (v[i + 7] - '0');
+    if (y < 1970 || y > 9999 || d < 1 || d > 31 || hh > 23 || mm > 59 || ss > 60) return 0;
+    int64_t yy = y, mo1 = mo + 1;                                /* dias desde 1970 (algoritmo de Howard Hinnant) */
+    yy -= mo1 <= 2; int64_t era = (yy >= 0 ? yy : yy - 399) / 400; int64_t yoe = yy - era * 400;
+    int64_t doy = (153 * (mo1 + (mo1 > 2 ? -3 : 9)) + 2) / 5 + d - 1, doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    int64_t dias = era * 146097 + doe - 719468;
+    return dias * 86400 + hh * 3600 + mm * 60 + ss;
+}
+struct hop { int corte; int status; char location[WN_URL_MAX]; struct wb body; char ctype[96]; int32_t cache_s; char acao[200]; int acac, ip_private; int64_t fecha; };   /* SOMA_587: fecha (Date) */   /* SOMA_353: cache_s; SOMA_390: CORS y red local */
 int32_t wn_cache_secs(const char *hdrs, uint32_t len, int status)
 {
     int32_t max_age = -1, age = 0; int no_store = 0, cookie = 0, vary = 0;
@@ -664,7 +699,9 @@ static int do_hop(const struct wn_req *rq, const char *url_in, const char *metho
     if (req.err) { wb_free(&req); return -3; }
     struct wb raw = {0}; int hl = -1;
     uint32_t tmo = rq->timeout_ms ? rq->timeout_ms : 15000, maxb = rq->max_body ? rq->max_body : (8u << 20);
+    g_corte = 0; g_inactividad = rq->stream;                             /* SOMA_598 */
     int rc = http_exchange(ip, port, req.p, req.len, use_body ? rq->body : 0, use_body ? rq->body_len : 0, &raw, maxb + 65536, tmo, &hl, rq->cancel, direct_tls ? u.host : 0);
+    H->corte = g_corte;
     wb_free(&req);
     if (gateway && rc == -1 && raw_gw_state == -1 && !legacy) {
         /* no hay pasarela binaria: se prueba el proxy antiguo. SOMA_345_NAVEGADOR_REAL: solo si nunca ha respondido; antes, un fallo
@@ -677,7 +714,7 @@ static int do_hop(const struct wn_req *rq, const char *url_in, const char *metho
     if (gateway && rc == 0 && !legacy) raw_gw_state = 1;
     if (rc < 0) { wb_free(&raw); return rc; }
     /* analisis de cabeceras */
-    H->status = 0; H->location[0] = 0; H->ctype[0] = 0; H->acao[0] = 0; H->acac = 0; H->ip_private = priv; int chunked = 0, enc_gz = 0, enc_df = 0, enc_br = 0;
+    H->status = 0; H->location[0] = 0; H->ctype[0] = 0; H->acao[0] = 0; H->acac = 0; H->ip_private = priv; H->fecha = 0; int chunked = 0, enc_gz = 0, enc_df = 0, enc_br = 0;
     const char *p = raw.p; if (raw.len < 12 || !wu_starts(p, "HTTP/1.")) { wb_free(&raw); return -7; }
     const char *sp = p; while (*sp && *sp != ' ') sp++; H->status = wu_atoi(sp);
     const char *he = p + hl;
@@ -686,6 +723,7 @@ static int do_hop(const struct wn_req *rq, const char *url_in, const char *metho
         if (wu_startsi(l, "location:")) { const char *v = l + 9; while (*v == ' ') v++; wu_copyn(H->location, v, (uint32_t)(e - v), sizeof H->location); }
         else if (wu_startsi(l, "content-type:")) { const char *v = l + 13; while (*v == ' ') v++; wu_copyn(H->ctype, v, (uint32_t)(e - v), sizeof H->ctype); }
         else if (wu_startsi(l, "transfer-encoding:")) { if (wu_findi(l, "chunked")) chunked = 1; }
+        else if (wu_startsi(l, "date:")) H->fecha = wn_http_fecha(l + 5, (uint32_t)(e - l - 5));   /* SOMA_587_HORA_RED */
         else if (wu_startsi(l, "access-control-allow-origin:")) { const char *v = l + 28; while (*v == ' ') v++; wu_copyn(H->acao, v, (uint32_t)(e - v), sizeof H->acao); }   /* SOMA_390 */
         else if (wu_startsi(l, "access-control-allow-credentials:")) { const char *v = l + 33; while (*v == ' ') v++; H->acac = (e - v) >= 4 && wu_strnieq(v, "true", 4); }
         else if (wu_startsi(l, "content-encoding:")) { char t[40]; wu_copyn(t, l + 17, (uint32_t)(e - l - 17), sizeof t); if (wu_findi(t, "gzip")) enc_gz = 1; else if (wu_findi(t, "deflate")) enc_df = 1; else if (wu_findi(t, "br")) enc_br = 1; }
@@ -742,6 +780,8 @@ static int wn_fetch_impl(const struct wn_req *rq, struct wn_resp *rs)
         }
         rs->status = H.status; wu_copy(rs->final_url, cur, sizeof rs->final_url); wu_copy(rs->ctype, H.ctype, sizeof rs->ctype);
         wu_copy(rs->acao, H.acao, sizeof rs->acao); rs->acac = H.acac; rs->ip_private = H.ip_private;   /* SOMA_390 */
+        rs->fecha = H.fecha;                                                                           /* SOMA_587_HORA_RED */
+        rs->corte = H.corte;                                                                           /* SOMA_598_LLM_SIN_CORTES */
         if (rq->top_level && H.ip_private) wn_local_marca(cur);
         const char *cs = wu_findi(H.ctype, "charset="); if (cs) { cs += 8; if (*cs == '"') cs++; uint32_t k = 0; while (cs[k] && cs[k] != ';' && cs[k] != '"' && k + 1 < sizeof rs->charset) { rs->charset[k] = (char)wu_lower(cs[k]); k++; } rs->charset[k] = 0; }
         for (char *q = rs->ctype; *q; q++) if (*q == ';') { *q = 0; break; }

@@ -1,3 +1,7 @@
+#include "cortafuegos.h"   /* SOMA_611_CORTAFUEGOS */
+#pragma weak cf_permite
+#pragma weak cf_sigilo
+#pragma weak cf_bloqueado_cerrado
 #include "arch.h"
 #include <stdint.h>
 #include "console.h"
@@ -8,6 +12,8 @@
 #include "thread.h"
 #include "tcp.h"
 #include "tcp_policy.h"
+
+void (*volatile tcp_aviso_aceptada)(void);   /* SOMA_569_REPOSO_VACIO: una conexion entrante acaba de quedar establecida */
 #include "rng.h"
 #include "vpn.h"                      /* SOMA_371_VPN */
 
@@ -340,6 +346,7 @@ void tcp_input(const uint8_t *src_ip, const uint8_t *dst_ip, const uint8_t *tcp,
         for (int i = 0; i < TCP_MAX_CONN; ++i) {
             if (conns[i].used && conns[i].state == TCP_LISTEN && conns[i].local_port == dport) { l = &conns[i]; break; }
         }
+        if (l && (flags & TCP_SYN) && !(flags & TCP_ACK) && cf_permite && !cf_permite(CF_WEB, src_ip)) return;   /* SOMA_611: el cortafuegos (sin contestar) */
         if (l && (flags & TCP_SYN) && !(flags & TCP_ACK)) {
             int free_idx = -1, halfopen = 0;
             for (int i = 0; i < TCP_MAX_CONN; ++i) { if (!conns[i].used) { if (free_idx < 0) free_idx = i; } else if (conns[i].state == TCP_SYN_RCVD) halfopen++; }
@@ -368,6 +375,7 @@ void tcp_input(const uint8_t *src_ip, const uint8_t *dst_ip, const uint8_t *tcp,
                 return;
             }
         }
+        if (!l && (flags & TCP_SYN) && !(flags & TCP_ACK)) { if (cf_bloqueado_cerrado) cf_bloqueado_cerrado(); if (cf_sigilo && cf_sigilo()) return; }   /* SOMA_611: sigilo: ni RST */
         send_reset_unknown(src_ip, sport, dport, seq, ack, flags, plen);
         return;
     }
@@ -400,7 +408,7 @@ void tcp_input(const uint8_t *src_ip, const uint8_t *dst_ip, const uint8_t *tcp,
     if (flags & TCP_SYN) { conn_emit(c, TCP_ACK, c->snd_nxt, 0, 0, 0); return; }
     if (!(flags & TCP_ACK)) return;
 
-    if (c->state == TCP_SYN_RCVD) { if (ack != c->snd_nxt) return; c->snd_una = ack; c->state = TCP_ESTABLISHED; }
+    if (c->state == TCP_SYN_RCVD) { if (ack != c->snd_nxt) return; c->snd_una = ack; c->state = TCP_ESTABLISHED; { void (*a)(void) = tcp_aviso_aceptada; if (a) a(); } }   /* SOMA_569_REPOSO_VACIO */
     {   /* SOMA_446: tres ACK iguales sin datos con algo en vuelo = se perdio el primero (lo reenvia tcp_send) */
         uint32_t nw = (uint32_t)rd16(tcp + 14) << c->snd_ws;
         if (ack == c->snd_una && plen == 0 && !(flags & (TCP_SYN | TCP_FIN)) && c->snd_nxt != c->snd_una && nw == c->snd_wnd) { if (c->dupacks < 1000) c->dupacks++; }
@@ -686,6 +694,19 @@ void tcp_cleanup_for_thread(uint32_t tid)
     }
 }
 
+int tcp_lista(struct tcp_info_c *o, int max)          /* SOMA_611_CORTAFUEGOS */
+{
+    int n = 0;
+    for (int i = 0; i < TCP_MAX_CONN && n < max; ++i) {
+        const struct tcp_conn *c = &conns[i];
+        if (!c->used || c->state == TCP_CLOSED) continue;
+        o[n].estado = c->state; o[n].puerto_local = c->local_port; o[n].puerto_remoto = c->remote_port; memcpy(o[n].ip, c->remote_ip, 4);
+        o[n].dueno = c->owner_tid; o[n].entrante = 0;
+        for (int k = 0; k < TCP_MAX_CONN; ++k) if (conns[k].used && conns[k].state == TCP_LISTEN && conns[k].local_port == c->local_port && k != i) o[n].entrante = 1;
+        n++;
+    }
+    return n;
+}
 int tcp_listen(uint16_t port)
 {
     for (int i = 0; i < TCP_MAX_CONN; ++i) {

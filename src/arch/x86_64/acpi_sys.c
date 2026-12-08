@@ -19,6 +19,10 @@
 #include <uacpi/namespace.h>
 #include <uacpi/notify.h>
 #include "acpi_sys.h"
+#include "gui.h"            /* SOMA_615_BATERIA: gui_estado_cambia */
+#include "clipboard.h"      /* SOMA_615_BATERIA: avisos */
+#include "bateria_aviso.h"  /* SOMA_615_BATERIA */
+#include "reposo.h"         /* SOMA_584_REPOSO */
 #include "console.h"
 #include "mem.h"
 #include "thread.h"
@@ -80,7 +84,8 @@ static void mapa_aviso(const char *que, uint64_t addr, uint64_t len)
 void *uacpi_kernel_map(uacpi_phys_addr addr, uacpi_size len)
 {
     if (!len) len = 1;
-    int cl = acpi_mapa_clase(addr, len, 0x0000004000000000ULL, kheap_max_bytes());   /* SOMA_443_I219_RESCATE */
+    uint64_t kheap_inicio(void);                              /* SOMA_606_KASLR: la base cambia en cada arranque */
+    int cl = acpi_mapa_clase(addr, len, kheap_inicio(), kheap_max_bytes());   /* SOMA_443_I219_RESCATE */
     if (cl == ACPI_MAPA_AUSENTE) {                           /* fuera de lo que direcciona la CPU: un dispositivo ausente lee FF */
         static uint8_t ausente[8192] __attribute__((aligned(4096))); static int lleno;
         if (!lleno) { for (unsigned i = 0; i < sizeof ausente; i++) ausente[i] = 0xFF; lleno = 1; }
@@ -230,6 +235,8 @@ static void pwr_check(void)
 }
 
 static void pwr_refresh(int force);
+static int sim_on;                                   /* SOMA_615_BATERIA (abajo) */
+static void bat_vigila(const struct acpi_power_state *ps);
 static void ec_poll_queries(void);
 static void hkey_drain(void);
 static void lid_check(void);
@@ -237,12 +244,23 @@ static void lid_check(void);
 static uacpi_interrupt_handler sci_fn;
 static uacpi_handle sci_ctx;
 static volatile uint64_t sci_polls, sci_handled;
+/* SOMA_576_SCI_AVISA: con el modo APIC, el SCI llega por el IOAPIC (vector 66, por nivel): la interrupcion enmascara la linea y
+ * despierta al hilo, que llama al manejador de uACPI (borra la causa) y la vuelve a abrir. Asi el hilo ya no mira 10 veces por
+ * segundo: lo hace al llegar un evento (tapa, boton de encendido, teclas Fn, el EC) y, por si acaso y para la bateria, cada segundo.
+ * Sin modo APIC, como antes: cada 100 ms. */
+static struct despertador sci_desp;
+static int sci_por_irq;
+static volatile uint64_t sci_irqs;
+void acpi_sci_irq(void) { apic_sci_mascara(1); sci_irqs++; despertador_avisa(&sci_desp); }
 static void sci_thread(void *a)
 {
     (void)a;
     for (;;) {
-        thread_sleep(100);
+        if (sci_por_irq) despertador_espera(&sci_desp, 1000); else thread_sleep(100);
         if (!sci_fn) continue;
+        if (!sci_por_irq && g_info.sci_irq && apic_system_active() && apic_sci_ruta(g_info.sci_irq, 66) == 0) {
+            sci_por_irq = 1; kprint("ACPI: el SCI avisa por interrupcion\n");
+        }
         uint64_t f = irq_off();
         uacpi_interrupt_ret r = sci_fn(sci_ctx);
         irq_on(f);
@@ -253,6 +271,7 @@ static void sci_thread(void *a)
         lid_check();
         pwr_check();
         pwr_refresh(0);
+        if (sci_por_irq) apic_sci_mascara(0);                       /* SOMA_576_SCI_AVISA: atendido: se vuelve a abrir */
     }
 }
 uacpi_status uacpi_kernel_install_interrupt_handler(uacpi_u32 irq, uacpi_interrupt_handler fn, uacpi_handle ctx, uacpi_handle *out)
@@ -695,8 +714,8 @@ static void lid_check(void)
     seen = lid_events;
     if (bootinfo_disabled("tapa")) return;
     int o = acpi_lid_open();
-    if (o == 0) { backlight_blank(1); g_info.lid_actions++; }
-    else if (o == 1) { backlight_blank(0); g_info.lid_actions++; }
+    if (o == 0) { backlight_blank(1); g_info.lid_actions++; reposo_entra(REPOSO_TAPA); }    /* SOMA_584_REPOSO */
+    else if (o == 1) { backlight_blank(0); g_info.lid_actions++; reposo_sale(); }
 }
 
 static uint32_t pkg_u32(uacpi_object_array *a, uacpi_size i)
@@ -787,10 +806,52 @@ static void pwr_refresh(int force)
         low_warned = 1; kprint("ACPI: BATERIA BAJA: "); kprint_dec(ps.percent); kprint(" % (enchufa el cargador)\n");
     }
     if (ps.percent != 0xFFFFFFFF && ps.percent > 15) low_warned = 0;
+    {   /* SOMA_615_BATERIA: si cambia lo que ensena la barra, que se repinte aunque nadie toque nada */
+        static uint32_t ult = 0xFFFFFFFEu; uint32_t f = ps.percent * 8u + (uint32_t)(ps.charging * 2 + (ps.ac == 1));
+        if (f != ult) { ult = f; gui_estado_cambia(); }
+        if (!sim_on) bat_vigila(&ps);
+    }
 }
+/* SOMA_615_BATERIA: avisos de bateria baja (al historial; los dos ultimos, aunque este «no molestar») y de cargada. Desde el hilo
+ * del ACPI (cada 10 s o al cambiar algo), nunca desde el dibujo del escritorio. */
+static void bat_vigila(const struct acpi_power_state *ps)
+{
+    static struct bat_av av;
+    int pct = ps->percent <= 100u ? (int)ps->percent : -1;
+    int n = bat_aviso(&av, pct, ps->charging ? 1 : ps->ac == 1 ? 2 : 0);
+    if (!n) return;
+    char m[120]; uint32_t q = 0;
+    const char *t = n == BAT_AV_BAJA ? "Bater\303\255" "a baja (" : n == BAT_AV_MUY_BAJA ? "Bater\303\255" "a muy baja (" : n == BAT_AV_AGOTADA ? "Bater\303\255" "a casi agotada (" : "Bater\303\255" "a cargada";
+    while (*t && q + 1 < sizeof m) m[q++] = *t++;
+    if (n != BAT_AV_CARGADA) {
+        char d[4]; int k = 0; int v = pct; do { d[k++] = (char)('0' + v % 10); v /= 10; } while (v && k < 3);
+        while (k && q + 1 < sizeof m) m[q++] = d[--k];
+        t = n == BAT_AV_BAJA ? " %): conecta el cargador pronto" : n == BAT_AV_MUY_BAJA ? " %): conecta el cargador" : " %): guarda lo que est\303\251s haciendo y conecta el cargador ya";
+        while (*t && q + 1 < sizeof m) m[q++] = *t++;
+    }
+    m[q] = 0;
+    kprint("[bateria] "); kprint(m); kprint("\n");
+    if (n == BAT_AV_MUY_BAJA || n == BAT_AV_AGOTADA) clip_aviso_urgente(m, 8000); else clip_toast_ms(m, n == BAT_AV_BAJA ? 6000 : 3000);
+}
+/* SOMA_615_BATERIA: bateria simulada (pruebas y demostraciones; no la usa nada mas) */
+static int sim_on, sim_pct, sim_carga;
+void acpi_power_simula(int pct, int cargador)
+{
+    sim_on = pct >= 0; sim_pct = pct > 100 ? 100 : pct; sim_carga = cargador;
+    struct acpi_power_state ps; acpi_power_state(&ps);
+    if (sim_on) bat_vigila(&ps);
+    gui_estado_cambia();
+}
+int acpi_power_simulada(void) { return sim_on; }
 /* Resumen de todas las baterias (el T480s tiene dos: interna y extraible) */
 void acpi_power_state(struct acpi_power_state *o)
 {
+    if (sim_on) {                                            /* SOMA_615_BATERIA */
+        o->valid = 1; o->ac = sim_carga ? 1 : 0; o->lid = 1; o->nbat = 1; o->percent = (uint32_t)sim_pct;
+        o->charging = sim_carga == 1; o->discharging = sim_carga == 0;
+        o->minutes = sim_carga == 0 ? (uint32_t)sim_pct * 3u : sim_carga == 1 ? (uint32_t)(100 - sim_pct) * 2u : 0xFFFFFFFFu;
+        return;
+    }
     o->valid = cache_ok; o->ac = ac_cache; o->lid = lid_cache; o->nbat = 0;
     o->percent = 0xFFFFFFFF; o->minutes = 0xFFFFFFFF; o->charging = 0; o->discharging = 0;
     uint64_t rem = 0, full = 0, rate = 0; int any = 0;

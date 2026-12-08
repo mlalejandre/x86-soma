@@ -331,8 +331,10 @@ void i8042_init(void)
 }
 
 /* ------------------------------------------------------------------ servicio (IRQ / reloj) */
+void gui_despierta(void);                                        /* SOMA_560_ESCRITORIO_ESPERA (gui.c) */
 static void aux_enqueue(uint8_t b)
 {
+    gui_despierta();
     g_aux_bytes++;
     uint32_t nx = (auxq_head + 1) % AUXQ;
     if (nx == auxq_tail) { g_aux_drops++; return; }
@@ -364,6 +366,8 @@ void i8042_irq(int irq)
     if (g_ready) { g_irq_count++; i8042_service(); return; }
     if (!g_started && irq == 1) keyboard_irq_handler();          /* antes de i8042_init: como siempre */
 }
+/* SOMA_562_RELOJ_SIN_TIC: sin interrupciones del teclado/trackpad, se leen en el tic (cada 2 ms): entonces no se duerme sin tic */
+int i8042_necesita_tic(void) { return g_ready && !g_irq_count; }
 void i8042_tick(uint64_t ticks)
 {
     if (!g_ready) return;

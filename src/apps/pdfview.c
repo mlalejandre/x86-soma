@@ -103,6 +103,11 @@ static void tx(int32_t x, int32_t top, int32_t h, const char *s, int px, uint32_
     if (has_wf()) { int p = wf_ui_px(px); wf_draw(x, top + (h + (p * 72) / 100) / 2, s, (uint32_t)n, px, col, bold ? WF_BOLD : 0, 255); return; }
     font_draw_string((uint32_t)x, (uint32_t)(top + (h - 10) / 2), s, col, 1);
 }
+/* SOMA_549_PDF_QUIETO: version de lo que se ve (copia de la ventana y latido del escritorio, SOMA_545). Sube con cada llamada que
+ * puede cambiar el dibujo; mientras el ultimo dibujo haya hecho alguna miniatura de pagina (dos por fotograma), cambia en cada
+ * consulta para que el escritorio siga dibujando hasta tenerlas. */
+static uint32_t pv_ver = 1; static int pv_pend;
+uint32_t pdfview_version(void) { return pv_pend ? ++pv_ver : pv_ver; }
 static void say(const char *m, int ok) { s_cpy(g_msg, m, sizeof g_msg); g_msg_ok = ok; }
 
 /* ---------------------------------------------------------------- rasterizado */
@@ -277,6 +282,8 @@ static void raster(const struct pdf_page *pg, uint32_t *buf, int bw, int bh, int
     fb_target_end();
 }
 
+/* SOMA_600_IMPRESION: una pagina dibujada en un bufer propio (para mandarla a la impresora en PWG Raster) */
+int pdfview_rasteriza(const struct pdf_page *pg, uint32_t *buf, int w, int h) { pv_boot(); if (fb_target_on()) return -1; raster(pg, buf, w, h, 0); return 0; }
 /* ---------------------------------------------------------------- documento */
 static void free_thumbs(void) { for (int i = 0; i < MAXTH; i++) { if (g_th[i]) kfree(g_th[i]); g_th[i] = 0; } }
 static void close_doc(void)
@@ -289,7 +296,7 @@ static void close_doc(void)
     g_buf = 0; g_bpage = -1; g_bscale = -1;
     free_thumbs(); g_title[0] = 0; g_err[0] = 0;
 }
-int pdfview_open_file(const char *path)
+static int pv_abre_archivo(const char *path)               /* SOMA_549_PDF_QUIETO: antes pdfview_open_file (abajo, con la version) */
 {
     pv_boot();
     close_doc();
@@ -305,7 +312,7 @@ int pdfview_open_file(const char *path)
     return 0;
 }
 /* SOMA_289_VISOR: un PDF que ya esta en memoria (el navegador lo ha descargado). El visor se queda con 'data' (kmalloc): lo libera el. */
-int pdfview_open_data(const char *name, uint8_t *data, uint32_t len)
+static int pv_abre_datos(const char *name, uint8_t *data, uint32_t len)   /* SOMA_549_PDF_QUIETO: antes pdfview_open_data */
 {
     pv_boot();
     close_doc();
@@ -319,10 +326,14 @@ int pdfview_open_data(const char *name, uint8_t *data, uint32_t len)
     say("Documento abierto", 1);
     return 0;
 }
+/* SOMA_549_PDF_QUIETO: abrir cede la CPU (el analisis del PDF); si el escritorio dibuja la ventana mientras tanto, guarda una copia
+ * sin el documento. Por eso la version sube antes y TAMBIEN despues de abrir. */
+int pdfview_open_file(const char *path) { ++pv_ver; int r = pv_abre_archivo(path); ++pv_ver; return r; }
+int pdfview_open_data(const char *name, uint8_t *data, uint32_t len) { ++pv_ver; int r = pv_abre_datos(name, data, len); ++pv_ver; return r; }
 int pdfview_selected(void) { pv_boot(); for (int k = 1; k <= PV_INST_MAX; ++k) if (PV == &pv_insts[k]) return k; return 1; }
 const char *pdfview_doc_title(void) { pv_boot(); return g_title; }
 const char *pdfview_error(void) { pv_boot(); return g_err; }
-void pdfview_init(void) { pv_boot(); (void)has_wf(); }
+void pdfview_init(void) { ++pv_ver; pv_boot(); (void)has_wf(); }   /* SOMA_549_PDF_QUIETO: ++pv_ver */
 
 /* escala (px por punto * 256) para el modo de zoom y el area dada */
 static int scale_for(int vw, int vh)
@@ -512,6 +523,7 @@ void pdfview_render_window(uint32_t x, uint32_t y, uint32_t w, uint32_t h, int f
             }
             yy += th + 34;
         }
+        pv_pend = made > 0;                                       /* SOMA_549_PDF_QUIETO: quedan miniaturas por hacer */
         if (g_np > MAXTH) { char t[48] = "+ "; s_num(t, sizeof t, g_np - MAXTH); s_cat(t, " paginas", sizeof t); tx(L.side_x + 10, yy, 20, t, 11, KC_FAINT, 0); }
         fb_reset_clip();
     }
@@ -579,6 +591,7 @@ static void copy_text(void)
 static void open_picker(void) { scan_files(); g_picker = 1; g_pick_sel = 0; g_pick_scroll = 0; }
 int pdfview_handle_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
 {
+    ++pv_ver;                                                     /* SOMA_549_PDF_QUIETO */
     struct lay L; lay_of(&L, x, y, w, h);
     if (g_picker) {
         int pw = 520 < L.w - 40 ? 520 : L.w - 40, ph = 420 < L.h - 80 ? 420 : L.h - 80;
@@ -616,6 +629,7 @@ int pdfview_handle_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_
 }
 int pdfview_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h, int wheel, int held)
 {
+    ++pv_ver;                                                     /* SOMA_549_PDF_QUIETO */
     struct lay L; lay_of(&L, x, y, w, h);
     int r = 0;
     if (g_drag) {
@@ -638,6 +652,7 @@ int pdfview_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
 }
 void pdfview_handle_key(char ch)
 {
+    ++pv_ver;                                                     /* SOMA_549_PDF_QUIETO */
     int c = (uint8_t)ch;
     if (g_picker) {
         if (c == 27) g_picker = 0;
@@ -666,7 +681,7 @@ void pdfview_handle_key(char ch)
     }
     if (g_scroll < 0) g_scroll = 0;
 }
-int pdfview_clip_op(int op) { if (op == CLIP_OP_COPY) { copy_text(); return 1; } return 0; }
+int pdfview_clip_op(int op) { ++pv_ver; if (op == CLIP_OP_COPY) { copy_text(); return 1; } return 0; }
 
 
 #undef g_path
@@ -704,6 +719,7 @@ int pdfview_clip_op(int op) { if (op == CLIP_OP_COPY) { copy_text(); return 1; }
 /* SOMA_213_PDF: instancias */
 int pdfview_inst_new(void)
 {
+    ++pv_ver;                                                     /* SOMA_549_PDF_QUIETO */
     pv_boot();
     for (int k = 1; k <= PV_INST_MAX; ++k) {
         if (pv_used[k]) continue;
@@ -715,9 +731,10 @@ int pdfview_inst_new(void)
     }
     return 0;
 }
-void pdfview_select(int slot) { pv_boot(); if (slot >= 1 && slot <= PV_INST_MAX) PV = &pv_insts[slot]; }
+void pdfview_select(int slot) { pv_boot(); if (slot >= 1 && slot <= PV_INST_MAX && PV != &pv_insts[slot]) { PV = &pv_insts[slot]; ++pv_ver; } }   /* SOMA_549_PDF_QUIETO: ++pv_ver si cambia */
 void pdfview_inst_drop(int slot)
 {
+    ++pv_ver;                                                     /* SOMA_549_PDF_QUIETO */
     if (slot < 1 || slot > PV_INST_MAX || !pv_used[slot]) return;
     struct pv_inst *keep = PV;
     PV = &pv_insts[slot]; close_doc(); pv_defaults(PV);

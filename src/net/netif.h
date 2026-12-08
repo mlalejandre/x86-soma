@@ -13,6 +13,7 @@ struct netif_ops {
     const uint8_t *(*mac)(void);
     int  (*link)(void);                                           /* 1 = enlace arriba */
     void (*stats)(uint32_t *tx, uint32_t *rx, uint64_t *txb, uint64_t *rxb);
+    int  (*irq_on)(uint8_t vector);                               /* SOMA_575_RED_AVISA: avisa por interrupcion (MSI); 1 = si; 0 = no sabe */
 };
 #define NETIF_MAX 4
 int  netif_register(const struct netif_ops *o);                   /* por orden de preferencia; 0 = bien */
@@ -26,7 +27,17 @@ int  netif_count(void);
 const struct netif_ops *netif_get(int i);
 int  netif_is_up(int i);                                          /* arrancada alguna vez con exito */
 int  netif_send(const void *frame, uint16_t len);
+extern void (*volatile netif_aviso_tx)(void);   /* SOMA_569_REPOSO_VACIO: se llama tras cada envio (si no es 0) */
 int  netif_poll(void *out, uint16_t max, uint16_t *len_out);
+/* SOMA_575_RED_AVISA: la interfaz activa avisa con una interrupcion cuando llega una trama (netd ya no tiene que sondear tan a menudo).
+ * netif_irq_prepara la enciende si el dispositivo sabe (y lo recuerda); netif_irq_activa = 1 si la activa avisa; netif_irq la llama
+ * la interrupcion: confirma al dispositivo (si hace falta) y llama a netif_aviso_irq. */
+int  netif_irq_prepara(uint8_t vector);
+int  netif_irq_activa(void);
+void netif_irq(void);
+void netif_irq_confirma_pon(void (*f)(void));                    /* lo que el dispositivo necesita en la interrupcion (leer su causa) */
+extern void (*volatile netif_aviso_irq)(void);
+extern volatile uint32_t netif_irq_cuenta;
 const uint8_t *netif_mac(void);
 void netif_stats(uint32_t *tx, uint32_t *rx, uint64_t *txb, uint64_t *rxb);
 #if defined(PLATFORM_rpi5)

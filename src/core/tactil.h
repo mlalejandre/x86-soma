@@ -1,0 +1,59 @@
+/* SOMA_617_TACTIL: pantallas tactiles (y punteros absolutos como la tableta de QEMU) por USB HID.
+ *
+ * 1. El descriptor de informe dice donde va cada cosa: dedos (Tip Switch, Contact ID, X, Y) de una pantalla tactil multitactil
+ *    (pagina Digitizer, coleccion Touch Screen, como las que pide Windows: la Melfas/LG del T480s es asi), el numero de contactos
+ *    (modo hibrido: varios informes por fotograma) y el «Input Mode» que hay que poner a 2; o un puntero absoluto (botones y X/Y
+ *    absolutos) para los que solo emulan un raton.
+ * 2. Cada informe se convierte en un fotograma de contactos (0..65535 en X e Y).
+ * 3. Los gestos se convierten en lo que entiende el escritorio (posicion absoluta, botones y rueda):
+ *      toque                  -> clic izquierdo donde se toca
+ *      tocar y arrastrar      -> arrastrar con el boton izquierdo (mover ventanas, seleccionar)
+ *      mantener pulsado 0,6 s -> clic derecho (menus)
+ *      dos dedos arriba/abajo -> rueda (desplazar)
+ *      toque con dos dedos    -> clic derecho
+ * Puro (sin estado global ni dependencias): tests/test_tactil_617.c lo prueba entero. */
+#ifndef SOMA_TACTIL_H
+#define SOMA_TACTIL_H
+#include <stdint.h>
+
+#define TAC_DEDOS 10
+
+enum { TAC_NADA = 0, TAC_MULTI = 1, TAC_ABS = 2 };
+struct tac_campo { uint16_t off; uint8_t sz; uint8_t ok; };
+struct tactil_mapa {
+    uint8_t tipo;                                  /* TAC_* */
+    uint8_t id;                                    /* Report ID del informe de los dedos (o del puntero); 0 = sin ID */
+    uint8_t n;                                     /* dedos por informe */
+    struct { struct tac_campo tip, cid, x, y; } d[TAC_DEDOS];
+    struct tac_campo cuenta;                       /* Contact Count (si lo hay) */
+    struct tac_campo bt, rueda;                    /* puntero absoluto: botones (bt.sz = cuantos) y rueda */
+    int32_t xmin, xmax, ymin, ymax;
+    uint16_t bytes;                                /* largo del informe sin el Report ID */
+    /* «Input Mode» (feature): hay que ponerlo a 2 para que mande los dedos */
+    uint8_t modo_ok, modo_id; uint16_t modo_off; uint8_t modo_sz; uint16_t modo_bytes;
+};
+int tactil_mapa(const uint8_t *d, uint32_t n, struct tactil_mapa *m);   /* 1 si es una pantalla tactil o un puntero absoluto */
+/* el informe feature (con su Report ID delante) que pone el modo multitactil; devuelve sus bytes (0 = no hace falta) */
+uint32_t tactil_informe_modo(const struct tactil_mapa *m, uint8_t *out, uint32_t cap);
+
+struct tactil_contacto { uint16_t id; uint8_t toca; uint16_t x, y; };      /* x, y: 0..65535 */
+struct tactil_marco { uint8_t n; struct tactil_contacto c[TAC_DEDOS]; uint8_t botones; int8_t rueda; uint8_t absoluto; };
+struct tactil_acum { struct tactil_marco f; uint8_t esperados; };            /* modo hibrido: el fotograma en varios informes */
+/* un informe (con su Report ID delante si el mapa lo tiene). 1 = fotograma completo en *f; 0 = no es de este mapa o falta algo */
+int tactil_informe(const struct tactil_mapa *m, struct tactil_acum *a, const uint8_t *r, uint32_t len, struct tactil_marco *f);
+
+/* ---- gestos -> puntero ---- */
+struct tactil_ev { int32_t x, y; uint8_t botones; int8_t rueda; };       /* pixeles de pantalla; botones: 1 izq, 2 der */
+#define TAC_COLA 32
+struct tactil_gesto {
+    uint32_t ancho, alto;
+    int estado; uint64_t t0; int32_t x0, y0, ux, uy; int32_t cy0, cuy, acc; int movido; uint16_t idp;
+    struct tactil_ev cola[TAC_COLA]; uint32_t ini, fin;
+    uint32_t toques, arrastres, derechos, ruedas;  /* para la orden tactil */
+};
+void tactil_gesto_init(struct tactil_gesto *g, uint32_t ancho, uint32_t alto);
+void tactil_gesto_marco(struct tactil_gesto *g, const struct tactil_marco *f, uint64_t ms);
+void tactil_gesto_reloj(struct tactil_gesto *g, uint64_t ms);          /* pulsacion larga sin informes nuevos */
+int  tactil_gesto_saca(struct tactil_gesto *g, struct tactil_ev *e);    /* 1 = un evento */
+int  tactil_gesto_activo(const struct tactil_gesto *g);                 /* hay un dedo puesto (el reloj importa) */
+#endif

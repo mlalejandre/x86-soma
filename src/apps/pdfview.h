@@ -3,6 +3,7 @@
 #include <stdint.h>
 /* PARCHE 088: lector de PDF con la estetica del explorador */
 void pdfview_init(void);
+uint32_t pdfview_version(void);   /* SOMA_549_PDF_QUIETO: cambia cuando puede cambiar lo que se ve */
 int  pdfview_open_file(const char *path);        /* 0 = abierto */
 void pdfview_render_window(uint32_t x, uint32_t y, uint32_t w, uint32_t h, int focused);
 int  pdfview_handle_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h);

@@ -61,7 +61,7 @@ def main() -> int:
     if not qemu or not iso.is_file():
         print("SKIP: falta qemu-system-x86_64 o build/soma.iso (compila primero con 'make')")
         return 2
-    rondas = max(4, a.rondas)
+    rondas = max(6, a.rondas)                            # SOMA_542_PRUEBA_DUENOS: dos parejas de rondas en la segunda mitad
     cmds = ["@1500"]
     for r in range(rondas):
         cmds += TANDA + [f"echo SOAK_RONDA {r}", "heap"]
@@ -119,7 +119,11 @@ def analiza(texto: str, rondas: int, fuga_kib: float, fuga_bloques: float, dur: 
     malas = [i for i, h in enumerate(medidas) if h[2] != "OK"]
     errores_orden = len(re.findall(r"\[USER\] proceso terminado por excepcion|KHEAP: CORRUPCION", texto))
     mitad = rondas // 2                                  # la primera mitad llena caches (fuentes, plantillas, ventanas): se mide la segunda
-    base, fin, n = medidas[mitad], medidas[-1], rondas - 1 - mitad
+    # SOMA_542_PRUEBA_DUENOS: el minimo de dos rondas seguidas al principio y al final de la segunda mitad. Una cache que se reserva y
+    # se suelta (el navegador: 4,4 MiB que van y vienen entre rondas) hacia saltar la prueba si caia justo en la ultima ronda; una fuga
+    # de verdad crece en todas las rondas y sigue viendose en el minimo.
+    par = lambda i, j: (min(medidas[i][0], medidas[j][0]), min(medidas[i][1], medidas[j][1]))
+    base, fin, n = par(mitad, mitad + 1), par(rondas - 2, rondas - 1), rondas - 2 - mitad
     kib = (fin[0] - base[0]) / 1024.0 / n
     blq = (fin[1] - base[1]) / n
     lineas = [f"SOAK x86_64: {rondas} rondas en {dur:.0f} s | usado {base[0] // 1024} -> {fin[0] // 1024} KiB ({kib:+.1f} KiB/ronda) | "
@@ -128,6 +132,13 @@ def analiza(texto: str, rondas: int, fuga_kib: float, fuga_bloques: float, dur: 
         lineas.append(f"  ronda {i:2d}: usado {h[0] // 1024:7d} KiB  bloques {h[1]:6d}  integridad {h[2]}")
     if malas or errores_orden:
         lineas.append("FALLO: el monticulo no esta integro o un programa murio por una excepcion")
+        return 1, "\n".join(lineas)
+    # SOMA_542_PRUEBA_DUENOS: la prueba de ventanas de cada ronda ('escritorio prueba 2') marca la aplicacion cuya memoria no vuelve;
+    # desde el 542 descuenta lo que reservan las demas aplicaciones en segundo plano, asi que una marca en la segunda mitad es un fallo
+    corte = re.search(r"SOAK_RONDA %d\b" % (mitad - 1), texto)
+    marcas = re.findall(r"^ *([^\n:]+):[^\n]*<- (NO VUELVE|NO SE ABRIO)", texto[corte.end():] if corte else "", re.M)
+    if marcas:
+        lineas.append("FALLO: la prueba de ventanas marca: " + ", ".join(sorted({"%s (%s)" % (a.strip(), m) for a, m in marcas})))
         return 1, "\n".join(lineas)
     if kib > fuga_kib or blq > fuga_bloques:
         lineas.append(f"FALLO: en la segunda mitad crece mas de {fuga_kib} KiB o {fuga_bloques} bloques por ronda: hay una fuga")

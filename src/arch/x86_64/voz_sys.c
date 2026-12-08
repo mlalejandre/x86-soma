@@ -730,7 +730,21 @@ static void reply_thread(void *arg)
     if (ok && j->seq == g_reply_seq && !g_sp_state) (void)voz_speak_start(j->text, j->len);
     kfree(j->text); kfree(j);
 }
-uint32_t voz_reply_seq(void) { return g_reply_seq; }      /* SOMA_330: cambia con cada respuesta que el orbe manda leer */
+uint32_t voz_reply_seq(void) { return g_reply_seq; }
+/* SOMA_601_ACCESIBILIDAD: el lector de pantalla lee aunque el orbe no lea sus respuestas, y textos mas largos */
+int voz_lee_pantalla(const char *text)
+{
+    tts_load();
+    if (!text || !*text || !usermode_avx2_ok()) return -1;
+    struct reply_job *j = (struct reply_job *)kmalloc(sizeof *j);
+    char *c = (char *)kmalloc(16384);
+    if (!j || !c) { if (j) kfree(j); if (c) kfree(c); return -12; }
+    j->len = habla_limpia(text, c, 16384, 12000);
+    if (!j->len) { kfree(c); kfree(j); return -22; }
+    j->text = c; j->seq = ++g_reply_seq;
+    if (!thread_create("lector", reply_thread, j)) { kfree(c); kfree(j); return -11; }
+    return 0;
+}      /* SOMA_330: cambia con cada respuesta que el orbe manda leer */
 int voz_speak_reply(const char *text)
 {
     tts_load();

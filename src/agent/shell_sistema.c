@@ -436,6 +436,7 @@ static void usb_hid_print(char *b, uint32_t m, uint32_t *p, const struct xhci_hi
 {
     soma_str_put(b, m, p, "USB HID: "); soma_str_put(b, m, p, h->active ? "ACTIVO" : "inactivo");
     soma_str_put(b, m, p, " | teclados "); soma_str_put_dec(b, m, p, h->nkbd); soma_str_put(b, m, p, " | ratones "); soma_str_put_dec(b, m, p, h->nmouse); soma_str_put(b, m, p, " | mandos "); soma_str_put_dec(b, m, p, h->npad);   /* SOMA_382_MANDOS */
+    soma_str_put(b, m, p, " | tactiles "); soma_str_put_dec(b, m, p, h->ntactil);   /* SOMA_617_TACTIL */
     soma_str_put(b, m, p, " | informes "); soma_str_put_dec(b, m, p, h->reports); soma_str_put(b, m, p, " | scancodes "); soma_str_put_dec(b, m, p, h->keys);
     soma_str_put(b, m, p, " | movimientos de raton "); soma_str_put_dec(b, m, p, h->mouse_ev); soma_str_put(b, m, p, " | errores "); soma_str_put_dec(b, m, p, h->errors); soma_str_put(b, m, p, " | recuperados "); soma_str_put_dec(b, m, p, h->recovered);
     soma_str_putc(b, m, p, '\n');
@@ -606,6 +607,134 @@ static int cmd_dhcp(const char *args, char *out_buf, uint32_t max_out)
 #include "netmgr.h"
 #endif
 #include "tcp.h"   /* SOMA_446_RED_RAPIDA */
+#include "imprime.h"                                     /* SOMA_600_IMPRESION */
+#include "copias.h"                                      /* SOMA_605_COPIAS */
+static int cmd_copia(const char *args, char *out_buf, uint32_t max_out) { int r = copia_cmd(args, out_buf, max_out); kprint(out_buf); kprint("\n"); return r; }
+#include "permisos.h"                                    /* SOMA_604_PERMISOS */
+static int cmd_permisos(const char *args, char *out_buf, uint32_t max_out)
+{
+    struct tcb *t = thread_current();                             /* el agente no se da permisos a si mismo */
+    if (t && t->agent_mode && args && *args && !(args[0] == 'e')) { uint32_t p = 0; soma_str_put(out_buf, max_out, &p, "Los permisos solo los cambia la persona (Ajustes > Privacidad)."); kprint(out_buf); kprint("\n"); return 1; }
+    int r = perm_cmd(args, out_buf, max_out); kprint(out_buf); return r;
+}
+#include "registro.h"                                    /* SOMA_610_REGISTRO */
+#include "buscador.h"                                    /* SOMA_612_BUSQUEDA */
+#include "smb.h"                                         /* SOMA_613_SMB */
+#include "mouse.h"                                       /* SOMA_617_TACTIL */
+#include "huella.h"                                      /* SOMA_619_HUELLA */
+#include "emoji.h"                                       /* SOMA_620_EMOJI */
+static int cmd_emoji(const char *args, char *out_buf, uint32_t max_out)
+{
+    (void)args; (void)out_buf; (void)max_out;
+    emoji_selector_pedido = 1; gui_despierta();
+    kprint("emoji: selector abierto ("); kprint_dec((uint32_t)emoji_n()); kprint(" emoji; tambien con Control+.)\n");
+    return 1;
+}
+static int cmd_huella(const char *args, char *out_buf, uint32_t max_out) { return huella_cmd(args, out_buf, max_out); }
+static int cmd_tactil(const char *args, char *out_buf, uint32_t max_out)
+{
+    (void)out_buf; (void)max_out;
+    while (args && *args == ' ') args++;
+    if (args && args[0] == 'o' && args[1] == 'n') { mouse_tactil_on = 1; kprint("tactil: activada\n"); return 1; }
+    if (args && args[0] == 'o' && args[1] == 'f') { mouse_tactil_on = 0; kprint("tactil: desactivada (no se hace caso a la pantalla tactil)\n"); return 1; }
+    uint32_t m, t, a, d, r; mouse_tactil_estad(&m, &t, &a, &d, &r);
+    kprint("Pantalla tactil: "); kprint(mouse_tactil_on ? "activada" : "desactivada");
+    kprint(" | fotogramas "); kprint_dec(m); kprint(" | toques "); kprint_dec(t); kprint(" | arrastres "); kprint_dec(a);
+    kprint(" | clics derechos "); kprint_dec(d); kprint(" | muescas de rueda "); kprint_dec(r); kprint("\n");
+    kprint("Gestos: tocar = clic; tocar y arrastrar = arrastrar; mantener 0,6 s o tocar con dos dedos = clic derecho; dos dedos arriba/abajo = desplazar.\n");
+    return 1;
+}
+static int cmd_smb(const char *args, char *out_buf, uint32_t max_out) { struct tcb *t = thread_current(); int r = smb_cmd(args, out_buf, max_out, t && t->agent_mode); kprint(out_buf); return r; }
+static int cmd_buscar(const char *args, char *out_buf, uint32_t max_out) { int r = bus_cmd(args, out_buf, max_out); kprint(out_buf); return r; }
+#include "cortafuegos.h"                                 /* SOMA_611_CORTAFUEGOS */
+static int cmd_cortafuegos(const char *args, char *out_buf, uint32_t max_out)
+{
+    struct tcb *t = thread_current();                             /* el agente lo puede mirar, no cambiar */
+    while (args && *args == ' ') args++;
+    if (t && t->agent_mode && args && *args && args[0] != 'e' && args[0] != 'c') { uint32_t p = 0; soma_str_put(out_buf, max_out, &p, "El cortafuegos solo lo cambia la persona (Red local > Conexiones)."); kprint(out_buf); kprint("\n"); return 1; }
+    if (t && t->agent_mode && args && args[0] == 'c' && args[1] == 'i') { uint32_t p = 0; soma_str_put(out_buf, max_out, &p, "El cortafuegos solo lo cambia la persona."); kprint(out_buf); kprint("\n"); return 1; }
+    int r = cf_cmd(args, out_buf, max_out); kprint(out_buf); return r;
+}
+static int cmd_registro(const char *args, char *out_buf, uint32_t max_out) { int r = registro_cmd(args, out_buf, max_out); kprint(out_buf); return r; }
+#include "avisos.h"                                      /* SOMA_609_AVISOS */
+static int cmd_avisos(const char *args, char *out_buf, uint32_t max_out)
+{
+    struct tcb *t = thread_current();                             /* el agente puede leerlos, no apagarlos ni borrarlos */
+    if (t && t->agent_mode && args && *args && args[0] != 'l' && !(args[0] == 'n' && args[1] == 'u')) { uint32_t p = 0; soma_str_put(out_buf, max_out, &p, "Los avisos solo los borra o silencia la persona."); kprint(out_buf); kprint("\n"); return 1; }
+    int r = avisos_cmd(args, out_buf, max_out); kprint(out_buf); return r;
+}
+#include "papelera.h"                                    /* SOMA_603_PAPELERA */
+static int cmd_papelera(const char *args, char *out_buf, uint32_t max_out) { int r = pap_cmd(args, out_buf, max_out); kprint(out_buf); kprint("\n"); return r; }
+#include "accesib.h"                                     /* SOMA_601_ACCESIBILIDAD */
+/* SOMA_602_PLANIFICADOR: "planificador": prioridades de los hilos y una prueba de latencia (un hilo interactivo que duerme 3 ms una y
+ * otra vez mientras un programa de Python acapara la CPU en ring 3), con el planificador nuevo y con el de antes */
+static volatile int g_lat_fin; static uint32_t g_lat_max, g_lat_sum, g_lat_n;
+static void lat_hilo(void *a)
+{
+    (void)a;
+    g_lat_max = g_lat_sum = g_lat_n = 0;
+    uint64_t desde = timer_get_uptime_ms() + 400;                 /* sin contar el arranque del programa (cargarlo es trabajo del nucleo) */
+    while (!g_lat_fin) {
+        uint64_t t0 = timer_get_uptime_ms();
+        thread_sleep(3);
+        uint64_t d = timer_get_uptime_ms() - t0; uint32_t l = d > 3 ? (uint32_t)(d - 3) : 0;
+        if (t0 < desde) continue;
+        g_lat_sum += l; g_lat_n++; if (l > g_lat_max) g_lat_max = l;
+    }
+    g_lat_fin = 2;
+}
+static void lat_mide(int nuevo, uint32_t *media10, uint32_t *maxima)
+{
+    sched_prioridades = nuevo;
+    g_lat_fin = 0;
+    struct tcb *t = thread_create("lat_prueba", lat_hilo, 0);
+    if (!t) { *media10 = *maxima = 0; return; }
+    thread_set_prio(t, PRIO_INTERACTIVA);
+#if defined(__x86_64__)
+    static char o[256];
+    static const char HOG[] = "i = 0\nwhile i < 4000000:\n    i += 1\n";
+    (void)shell_python_source(0, HOG, sizeof HOG - 1, "", o, sizeof o, 6000);
+#endif
+    g_lat_fin = 1; while (g_lat_fin != 2) thread_sleep(5);
+    *media10 = g_lat_n ? g_lat_sum * 10u / g_lat_n : 0; *maxima = g_lat_max;
+    sched_prioridades = 1;
+}
+static int cmd_planificador(const char *args, char *out_buf, uint32_t max_out)
+{
+    uint32_t p = 0; while (args && *args == ' ') args++;
+    if (args && args[0] == 'p') {
+        uint32_t m0, x0, m1, x1;
+        lat_mide(0, &m0, &x0);
+        lat_mide(1, &m1, &x1);
+        soma_str_put(out_buf, max_out, &p, "Retraso al despertar de un hilo interactivo con un programa acaparando la CPU:\n  antes (en turno): media ");
+        soma_str_put_dec(out_buf, max_out, &p, m0 / 10); soma_str_put(out_buf, max_out, &p, "."); soma_str_put_dec(out_buf, max_out, &p, m0 % 10);
+        soma_str_put(out_buf, max_out, &p, " ms, maxima "); soma_str_put_dec(out_buf, max_out, &p, x0);
+        soma_str_put(out_buf, max_out, &p, " ms\n  ahora (prioridades): media "); soma_str_put_dec(out_buf, max_out, &p, m1 / 10); soma_str_put(out_buf, max_out, &p, ".");
+        soma_str_put_dec(out_buf, max_out, &p, m1 % 10); soma_str_put(out_buf, max_out, &p, " ms, maxima "); soma_str_put_dec(out_buf, max_out, &p, x1); soma_str_put(out_buf, max_out, &p, " ms\n");
+        kprint(out_buf); return 1;
+    }
+    if (args && args[0] == 'c') { const char *v = args; while (*v && *v != ' ') v++; while (*v == ' ') v++; sched_prioridades = (v[0] == 'o' && v[1] == 'f') ? 1 : 0; }
+    uint64_t pp = 0, el = thread_sched_stats(&pp);
+    soma_str_put(out_buf, max_out, &p, sched_prioridades ? "Planificador con prioridades (tiempo real, interactiva, normal, fondo) y apropiacion de los procesos.\n"
+                                                       : "Planificador clasico (en turno), solo para comparar: planificador clasico off lo quita.\n");
+    soma_str_put(out_buf, max_out, &p, "  elecciones: "); soma_str_put_dec(out_buf, max_out, &p, el);
+    soma_str_put(out_buf, max_out, &p, ", la prioridad cambio el turno en "); soma_str_put_dec(out_buf, max_out, &p, pp);
+    soma_str_put(out_buf, max_out, &p, "\n  la prioridad de cada hilo: orden hilos (columna PRIO). Prueba: planificador prueba\n");
+    kprint(out_buf);
+    return 1;
+}
+static int cmd_accesibilidad(const char *args, char *out_buf, uint32_t max_out)
+{
+    int r = acc_cmd(args, out_buf, max_out);
+    kprint(out_buf); kprint("\n");
+    return r;
+}
+static int cmd_imprimir(const char *args, char *out_buf, uint32_t max_out)
+{
+    int r = imp_cmd(args, out_buf, max_out);
+    kprint(out_buf); kprint("\n");
+    return r;
+}
 static int cmd_red(const char *args, char *out_buf, uint32_t max_out)
 {
     {   /* SOMA_437_RED: los equipos de la red local (red escanea | red equipos | red mapa | red nombre <n> <nombre>) */

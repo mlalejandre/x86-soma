@@ -100,6 +100,8 @@ def preparar(log=print, ssh=_ssh, scp=_scp, responde=lanzador_responde, espera_s
     if r.returncode != 0:
         log(f"  No se pudo copiar el lanzador al servidor: {r.stderr.strip()[:200]}")
         return None
+    if scp(LANZADOR.parent / "ia_tls.py", ".local/share/soma/ia_tls.py").returncode != 0:   # SOMA_573_IA_CIFRADA: el puerto con TLS
+        log("  (no se pudo copiar ia_tls.py: el servidor de IA ira solo por HTTP)")
     env = " ".join(f"{n}={shlex.quote(os.environ[n])}" for n in VARIABLES if n in os.environ)
     avisos = []
     r = ssh(f"cd \"$HOME\" && env {env} python3 {REMOTO} --instalar-servicio >/dev/null && systemctl --user daemon-reload && "

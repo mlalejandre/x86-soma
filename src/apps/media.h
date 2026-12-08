@@ -6,6 +6,7 @@
 /* SOMA_PARCHE_023_MEDIA: reproductor multimedia (ventana de la GUI). Reproduce video AVI (MJPG + PCM) y audio WAV del
  * almacen BIGFS. Un hilo del kernel (mediad) decodifica y alimenta el audio; la ventana solo dibuja el ultimo fotograma. */
 void media_init(void);
+uint32_t media_version(void);   /* SOMA_557_MEDIA_QUIETA: cambia cuando cambia algo que se ve (y avisa de que la ventana sigue abierta) */
 void media_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int show_cursor);
 int  media_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h);
 void media_handle_key(char c);
@@ -42,5 +43,12 @@ int  media_stream_busy(void);               /* 1 = el reproductor sigue leyendo 
 void media_keepalive(void);                 /* "mi ventana sigue abierta": sin esto, la reproduccion se para a los 2,5 s */
 int  media_frame(const uint32_t **px, uint32_t *w, uint32_t *h);            /* ultimo fotograma (0x00RRGGBB); 1 = hay */
 void media_get_info(struct media_info *o);
+/* SOMA_579_MEDIA_COMPLETA: pantalla completa. La pide la ventana (F, doble clic o el boton de la imagen) o la orden `media completa`;
+ * el escritorio la atiende con media_completa_pedida() y dibuja con media_frame() cuando cambia media_frame_seq(). */
+void media_pide_completa(void);
+int  media_completa_pedida(void);
+uint32_t media_frame_seq(void);
+const char *media_titulo(void);
+void media_dibuja_completa_icono(int cx, int cy, uint32_t col);
 
 #endif

@@ -3,8 +3,9 @@
 /* SOMA_460_COMPRESOR: comprimir y descomprimir en el sistema (archivos de /usuario, de los USB y de RamFS). Lo usan la app
  * Compresor (arc_gui.c), el gestor de archivos y las ordenes comprimir / extraer / comprimido.
  * Lee ZIP (guardado y deflate; ZipCrypto y AES de WinZip), TAR (ustar, GNU, pax), GZ y TAR.GZ; escribe ZIP (con AES-256 si se
- * pone contrasena), TAR, TAR.GZ y GZ. Lo que se descomprime de un archivo que llega de fuera se descomprime en el servicio
- * aislado zdec (x86_64). Solo se escribe en /usuario y en los USB con exFAT. */
+ * pone contrasena), TAR, TAR.GZ y GZ. SOMA_588_COMPRESOR_AISLADO: en x86_64 todo lo que analiza un archivo que llega de fuera
+ * (reconocerlo, sus cabeceras, descomprimir, descifrar) corre en el proceso aislado arcsvc (arc_motor.c); el nucleo solo le da los
+ * bytes y escribe lo que sale donde el decide. Solo se escribe en /usuario y en los USB con exFAT. */
 #include <stdint.h>
 #include "arc_core.h"
 

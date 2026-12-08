@@ -285,8 +285,9 @@ static void dsp_muestra(struct snes *s)
             int sample;
             if (a->dsp[0x3D] >> i & 1) sample = (int16_t)(a->ruido << 1);
             else {
-                int f = (int)(vz->pos >> 4) & 0xFF, base = vz->buf_pos + (int)(vz->pos >> 12);
-                int s0 = vz->buf[(base) % 12], s1 = vz->buf[(base + 1) % 12], s2 = vz->buf[(base + 2) % 12], s3 = vz->buf[(base + 3) % 12];
+                int f = (int)(vz->pos >> 4) & 0xFF;
+                unsigned base = (unsigned)vz->buf_pos + (unsigned)(vz->pos >> 12);   /* SOMA_571_FUZZ_ARCHIVOS: sin signo: una partida danada no lee fuera */
+                int s0 = vz->buf[(base) % 12u], s1 = vz->buf[(base + 1u) % 12u], s2 = vz->buf[(base + 2u) % 12u], s3 = vz->buf[(base + 3u) % 12u];
                 int o = (GAUSS[255 - f] * s0) >> 11;
                 o += (GAUSS[511 - f] * s1) >> 11;
                 o += (GAUSS[256 + f] * s2) >> 11;

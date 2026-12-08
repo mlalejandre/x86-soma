@@ -43,15 +43,51 @@
 #define SRCFS_PAGE           768
 #define SRCFS_LINE_MAX       160
 
-static uint8_t srcfs_index[SRCFS_INDEX_SECTORS * 512];
+static uint8_t srcfs_index_disco[SRCFS_INDEX_SECTORS * 512];
+/* SOMA_607_FUENTES: las fuentes tambien pueden venir en un modulo de GRUB (fuentes.srcfs, "SRCFSv04"): va con el nucleo (se
+ * actualiza con el), no tiene el limite de 4 MiB de la region del disco ni el de 1023 entradas del indice (lo dice su cabecera),
+ * y esta en memoria desde el arranque. Con el, el indice se lee en su sitio y el disco no se toca. */
+static uint8_t *srcfs_index = srcfs_index_disco;
+static uint32_t srcfs_isect = SRCFS_INDEX_SECTORS;                   /* sectores del indice */
+static int srcfs_mod;                                                /* 1 = las fuentes son el modulo */
 
 /* SOMA_269_RAM: con el modo RAM las fuentes empaquetadas se copian a memoria una vez y ya no se lee el pendrive */
 static uint8_t *ram_img; static uint32_t ram_sect;
 static int srcfs_rd(uint64_t lba, void *buf)
 {
     if (ram_img && lba >= SRCFS_LBA && lba < (uint64_t)SRCFS_LBA + ram_sect) { memcpy(buf, ram_img + (lba - SRCFS_LBA) * 512u, 512); return 0; }
+    if (srcfs_mod) return -1;                                          /* SOMA_607_FUENTES: fuera del modulo no hay nada */
     return sysdisk_read(lba, buf);
 }
+static uint32_t le32(const uint8_t *p);
+/* SOMA_607_FUENTES: hasta donde llegan las fuentes (LBA exclusivo) */
+static uint64_t srcfs_lim(void) { return srcfs_mod ? (uint64_t)SRCFS_LBA + ram_sect : (uint64_t)SOMA_LBA_SRCFS_LIMIT; }
+/* SOMA_607_FUENTES: usar una imagen "SRCFSv04" en memoria (el modulo de GRUB; las pruebas del anfitrion la pasan a mano).
+ * 0 = aceptada. La imagen empieza en el LBA virtual 8192, como la region del disco. */
+int srcfs_usa_imagen(const uint8_t *img, uint32_t len)
+{
+    if (!img || len < 1024 || memcmp(img, "SRCFSv04", 8) != 0) return -1;
+    uint32_t isect = le32(img + 24), sect = len / 512u;
+    if (isect < 2 || isect > sect || isect > 65536u) return -1;
+    ram_img = (uint8_t *)img; ram_sect = sect; srcfs_mod = 1;
+    srcfs_index = ram_img; srcfs_isect = isect;
+    return 0;
+}
+#if defined(__x86_64__) && !defined(SOMA_HOST_TEST) && !defined(SRCFS_LZMA_DIRECTO)
+#include "bootfb.h"
+static void srcfs_modulo(void)
+{
+    static int visto; if (visto) return; visto = 1;
+    uint64_t a, l;
+    if (!bootinfo_module("fuentes.srcfs", &a, &l) || !l) return;
+    if (a + l > 0x40000000ULL || l > 0xFFFFFFFFULL) { kprint("SRCFS: el modulo de fuentes queda fuera del primer GiB; se usa el disco\n"); return; }
+    if (srcfs_usa_imagen((const uint8_t *)(uintptr_t)a, (uint32_t)l) == 0) {
+        kprint("SRCFS: fuentes del modulo de arranque ("); kprint_dec((uint32_t)(l >> 10)); kprint(" KiB)\n");
+    }
+}
+#else
+static void srcfs_modulo(void) {}
+#endif
 static uint8_t srcfs_sec[512];
 static int srcfs_v2;
 static int srcfs_v3;                                                   /* SOMA_453_SRCFS_LZMA */
@@ -117,7 +153,7 @@ static int srcfs_bloque(uint32_t b, const uint8_t **data, uint32_t *size)
         struct srcfs_bc *c = &srcfs_bcache[i];
         if (c->buf && c->pos == pos && c->csize == csize && c->osize == osize) { c->uso = ++srcfs_reloj; *data = c->buf; *size = osize; return 0; }
     }
-    uint64_t ini = (uint64_t)(SRCFS_LBA + SRCFS_INDEX_SECTORS) * 512u, fin = (uint64_t)SOMA_LBA_SRCFS_LIMIT * 512u;
+    uint64_t ini = (uint64_t)(SRCFS_LBA + srcfs_isect) * 512u, fin = srcfs_lim() * 512u;   /* SOMA_607_FUENTES */
     if (pos < ini || (uint64_t)pos + csize > fin || osize > (64u << 20) || ((met & 255u) == 0 && csize != osize) || (met & 255u) > 2) return -2;
     uint8_t *raw = (uint8_t *)kmalloc(csize ? csize : 1);
     if (!raw) return -1;
@@ -290,6 +326,8 @@ static int word_is(const char *s, const char *w)
 /* Carga el indice. Devuelve el numero de archivos o <0 si no hay. */
 static int srcfs_load_index(void)
 {
+    srcfs_modulo();                                                    /* SOMA_607_FUENTES */
+    if (!srcfs_mod)
     for (int i = 0; i < SRCFS_INDEX_SECTORS; ++i) {
         if (srcfs_rd((uint64_t)(SRCFS_LBA + i), srcfs_index + i * 512) != 0) {
             return -1;
@@ -297,7 +335,13 @@ static int srcfs_load_index(void)
     }
 
     srcfs_v3 = 0;
-    if (memcmp(srcfs_index, "SRCFSv01", 8) == 0) srcfs_v2 = 0;
+    if (srcfs_mod) {                                                   /* SOMA_607_FUENTES: v04 = v03 con el indice del tamano que diga */
+        uint32_t nb = le32(srcfs_index + 12), tl = le32(srcfs_index + 16), ts = le32(srcfs_index + 20);
+        if (nb > SRCFS_BLOQUES_MAX || ts > SRCFS_BLOQUES_MAX * SRCFS_TE / 512u || nb * SRCFS_TE > ts * 512u || tl < SRCFS_LBA + srcfs_isect || tl + ts > srcfs_lim()) return -2;
+        for (uint32_t i = 0; i < ts; ++i) if (srcfs_rd((uint64_t)(tl + i), srcfs_tabla + i * 512u) != 0) return -1;
+        srcfs_nb = nb; srcfs_v2 = 1; srcfs_v3 = 1;
+    }
+    else if (memcmp(srcfs_index, "SRCFSv01", 8) == 0) srcfs_v2 = 0;
     else if (memcmp(srcfs_index, "SRCFSv02", 8) == 0) srcfs_v2 = 1;
     else if (memcmp(srcfs_index, "SRCFSv03", 8) == 0) {               /* SOMA_453_SRCFS_LZMA: y su tabla de bloques */
         uint32_t nb = le32(srcfs_index + 12), tl = le32(srcfs_index + 16), ts = le32(srcfs_index + 20);
@@ -308,7 +352,7 @@ static int srcfs_load_index(void)
     else return -2;
 
     uint32_t count = le32(srcfs_index + 8);
-    uint32_t cap = SRCFS_INDEX_SECTORS * 512 / SRCFS_ENTRY_SIZE - 1;
+    uint32_t cap = srcfs_isect * 512 / SRCFS_ENTRY_SIZE - 1;
 
     return (int)(count > cap ? cap : count);
 }
@@ -318,6 +362,7 @@ static int srcfs_load_index(void)
  * (SOMA sigue leyendo del pendrive). */
 int srcfs_a_ram(void)
 {
+    srcfs_modulo();                                                    /* SOMA_607_FUENTES: ya estan en memoria */
     if (ram_img) return 0;
     int count = srcfs_load_index();
     if (count < 0) return -1;

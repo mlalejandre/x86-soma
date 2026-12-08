@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-/* SOMA_PARCHE_016_EXEC: validador de ejecutables ELF64 estaticos (ET_EXEC, x86-64).
+/* SOMA_PARCHE_016_EXEC: validador de ejecutables ELF64 estaticos (ET_EXEC, x86-64; y desde el 576, ET_DYN de -static-pie).
  * No carga nada: comprueba TODO el archivo con aritmetica sin desbordes y devuelve los segmentos
  * que hay que mapear. Es codigo neutro de arquitectura y se prueba en host (tests/test_elf.c). */
 #define ELF_MAX_SEGS 4
@@ -28,7 +28,15 @@ struct elf_image {
     uint64_t entry;
     int nsegs;
     struct elf_seg seg[ELF_MAX_SEGS];
+    /* SOMA_576_DIRECCIONES_AZAR: ejecutable independiente de la posicion (ET_DYN de -static-pie). Las direcciones de los segmentos y la
+     * entrada son relativas a donde se cargue (base + desplazamiento elegido por el cargador, multiplo de pagina, de 0 a area - span);
+     * despues se aplican rela_n reubicaciones R_X86_64_RELATIVE (en el archivo, desde rela_off): *(carga + r_offset) = carga + addend. */
+    int pie;
+    uint64_t span;                  /* bytes desde 0 hasta el final del ultimo segmento (redondeado a pagina) */
+    uint64_t rela_off, rela_n;
 };
+/* aplica las reubicaciones de un PIE ya validado: escribe(ctx, direccion relativa, valor de 64 bits) para cada una */
+void elf_reubica(const uint8_t *img, const struct elf_image *im, uint64_t carga, void (*escribe)(void *ctx, uint64_t rel, uint64_t v), void *ctx);
 
 #define ELF_OK            0
 #define ELF_E_SIZE       (-1)   /* demasiado corto para su cabecera */

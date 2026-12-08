@@ -281,9 +281,42 @@ static void test_pagina_de_guarda(void)
     CHECK(thread_guard_owner(slot) == 0 || strcmp(thread_guard_owner(slot), "guardado") != 0);
 }
 
+/* SOMA_602_PLANIFICADOR: prioridades, en turno entre iguales y envejecimiento */
+static void test_prioridades(void)
+{
+    sched_prioridades = 1;
+    CHECK(run_until(0));
+    struct tcb *rt = thread_create("audiod", worker, 0), *in = thread_create("teclas", worker, 0);
+    struct tcb *fo = thread_create("minero_t", worker, 0), *no = thread_create("n_t", worker, 0);
+    CHECK(rt && in && fo && no);
+    CHECK_EQ_INT(rt->prio, PRIO_TIEMPO_REAL); CHECK_EQ_INT(in->prio, PRIO_INTERACTIVA);
+    CHECK_EQ_INT(fo->prio, PRIO_FONDO); CHECK_EQ_INT(no->prio, PRIO_NORMAL); CHECK_EQ_INT(thread_current()->prio, PRIO_INTERACTIVA);
+    CHECK_EQ_INT(thread_prio_de_nombre("btjob"), PRIO_NORMAL); CHECK_EQ_INT(thread_prio_de_nombre("bt"), PRIO_INTERACTIVA);
+    CHECK_EQ_INT(thread_prio_de_nombre("habla_orbe"), PRIO_INTERACTIVA);
+    thread_yield(); CHECK_EQ_INT(cur(), rt->tid);                 /* el audio, el primero */
+    thread_yield(); CHECK_EQ_INT(cur(), in->tid);                 /* luego lo interactivo (llego antes que kernel_main) */
+    thread_yield(); CHECK_EQ_INT(cur(), rt->tid);                 /* el audio otra vez */
+    thread_sleep(1000);                                           /* el audio duerme */
+    CHECK_EQ_INT(cur(), 0);                                       /* kernel_main y teclas, en turno */
+    thread_yield(); CHECK_EQ_INT(cur(), in->tid);
+    thread_yield(); CHECK_EQ_INT(cur(), 0);
+    tick(200);                                                    /* el tiempo pasa: los que esperan suben */
+    static int visto[4096]; memset(visto, 0, sizeof visto);
+    for (int i = 0; i < 24; ++i) { thread_yield(); if (cur() < 4096) visto[cur()] = 1; }
+    CHECK(visto[no->tid]); CHECK(visto[fo->tid]); CHECK(visto[2]);   /* lo normal y el fondo tambien corren */
+    CHECK(!visto[rt->tid]);                                       /* el dormido no */
+    tick(1000);
+    CHECK(run_until(rt->tid));                                    /* al despertar, el audio enseguida */
+    CHECK(run_until(0));
+    thread_kill(rt->tid); thread_kill(in->tid); thread_kill(fo->tid); thread_kill(no->tid);
+    thread_yield(); CHECK(run_until(0));
+    sched_prioridades = 0;
+}
+
 int main(void)
 {
     thread_init();
+    sched_prioridades = 0;                                        /* SOMA_602: las pruebas de siempre, en turno como antes */
     test_estado_inicial();
     test_round_robin();
     test_dormir_y_despertar();
@@ -296,5 +329,6 @@ int main(void)
     test_latido_del_vigilante();
     test_ganchos_de_arquitectura();
     test_pagina_de_guarda();
+    test_prioridades();                                           /* SOMA_602_PLANIFICADOR */
     TEST_MAIN_END("sched");
 }

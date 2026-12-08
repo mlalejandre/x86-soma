@@ -13,6 +13,8 @@
 /* SOMA GLOBAL AGENT SHELL PATCH v2 */
 #include "gui.h"
 #include "fb.h"
+#include "accesib.h"   /* SOMA_601_ACCESIBILIDAD */
+#include "permisos.h"  /* SOMA_604_PERMISOS */
 #include "net.h"
 #include "netif.h" /* SOMA_201_GADGET_ESTADO */
 #include "sysdisk.h"
@@ -84,6 +86,7 @@
 #include "camapp.h"                                /* SOMA_178_T480S */
 #include "capapp.h"                                /* SOMA_179_T480S */
 #include "scrcap.h"
+#include "emoji.h"            /* SOMA_620_EMOJI */
 #include "camera.h"
 #include "micrec.h"
 #if defined(__x86_64__)
@@ -314,7 +317,7 @@ static void her_bring_to_front(int idx)
     her_win_focus(tmp.app, tmp.term_slot);
 }
 
-#define GUI_MAX_LOG_LINES 256
+#define GUI_MAX_LOG_LINES 4096   /* SOMA_598_LLM_SIN_CORTES: antes 256 (una respuesta larga perdia el principio en el panel) */
 #define GUI_LINE_MAX_LEN  256
 
 struct gui_chat_line { char text[GUI_LINE_MAX_LEN]; uint32_t color; };
@@ -432,6 +435,8 @@ static uint32_t her_app_min_w(enum app_mode app)
 #include "gui_prueba.c"          /* SOMA_489_HZ_UNICO: la prueba de ventanas (antes en gui_orbe_frente.c) */
 #include "gui_ayuda.c"           /* SOMA_294_AYUDA: la ayuda rapida (SOMA_490_HZ_SIN_CONSEJOS: sin consejos al iniciar) */
 #include "gui_bloqueo.c"         /* SOMA_394_BLOQUEO: pantalla de bloqueo con contrasena */
+#include "gui_media_completa.c"  /* SOMA_579_MEDIA_COMPLETA: el video a pantalla completa */
+#include "gui_reposo.c"          /* SOMA_584_REPOSO: reposo con la pantalla apagada */
 #include "gui_primeros.c"        /* SOMA_400_PRIMEROS_PASOS: asistente de primeros pasos */
 #include "gui_horizonte.c"       /* SOMA_470_HZ_IDENT: SOMA Horizonte (wid de las ventanas, uso reciente, diagnostico) */
 #include "gui_gelatina.c"        /* SOMA_505_GENIO: cerrar en una gota que cae al suelo (514: sin la gelatina del arrastre) */
@@ -439,6 +444,7 @@ static uint32_t her_app_min_w(enum app_mode app)
 #include "gui_panel.c"           /* SOMA_484_HZ_PANEL: el panel lateral de SOMA (tecla Windows) */
 #include "gui_pantalla.c"        /* SOMA_497_PANTALLA: SOMA mira la pantalla cuando se le pide */
 #include "gui_fondo.c"           /* SOMA_501_FONDO: fondo de pantalla (dibujados por SOMA o una imagen) */
+#include "gui_latido.c"          /* SOMA_545_LATIDO_QUIETO: con todo quieto, el latido solo repinta la barra */
 
 static int gui_desktop_live;
 /* SOMA_225_AJUSTES: cambio de resolucion de trabajo pedido por Ajustes; se aplica al principio de una vuelta del bucle del escritorio */
@@ -457,6 +463,23 @@ static void her_duerme_atento(uint32_t ms)
         uint64_t r = fin - timer_get_uptime_ms();
         thread_sleep(r < 2u ? (uint32_t)r : 2u);
     }
+}
+/* SOMA_560_ESCRITORIO_ESPERA: el bucle del escritorio dormia 1 ms por vuelta y en cada vuelta sondeaba teclado, raton y los tics:
+ * ~1000 despertares por segundo con todo quieto. Ahora duerme hasta el siguiente latido, como mucho 8 ms, y se despierta en
+ * cuanto llega una tecla, un movimiento del raton (PS/2 o USB), texto para la consola o una peticion de turno de pantalla de otro
+ * hilo (gui_despierta). Solo cuando todo esta quieto (el ultimo latido fue solo de la barra, SOMA_545): si algo cambia en
+ * pantalla, el bucle duerme 1 ms como antes, porque hay trabajo que avanza a cada vuelta (el PDF, las miniaturas). Lo que no
+ * avisa (un tic de una aplicacion, una orden lenta que termina) se ve como mucho 8 ms despues.
+ * 'escritorio espera on|off' lo enciende o lo apaga (off = 1 ms, como antes). */
+static struct tcb *volatile gui_espera_tcb;
+static volatile int gui_espera_aviso;
+int gui_espera_on = 1;
+void gui_despierta(void)
+{
+    gui_espera_aviso = 1;
+    __asm__ volatile ("" ::: "memory");
+    struct tcb *t = gui_espera_tcb;
+    if (t && t->state == THREAD_STATE_SLEEPING) t->sleep_until_ms = 0;
 }
 static void her_after_resize(uint32_t cw, uint32_t ch)
 {
@@ -692,6 +715,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
     render_desktop();
     fb_present_full();
     settings_load();                                        /* PARCHE 085: transparencia y fuente guardadas */
+    acc_carga();                                            /* SOMA_601_ACCESIBILIDAD: contraste, lupa, teclas pegajosas, lector */
     if (g_pending_app != APP_DESKTOP) {
         enum app_mode pa = g_pending_app; g_pending_app = APP_DESKTOP;
         her_open_app(pa, cur_w, cur_h);
@@ -727,6 +751,8 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         acct_set_owner(ACCT_DESKTOP);   /* PARCHE 089: el bucle y la animacion son del escritorio; cada aplicacion se cuenta al dibujarse y al recibir eventos */
         hz_tema_app(current_app);       /* SOMA_502_TEMA: lo que dibuje directamente la aplicacion activa, con su tema */
         g_gui_loop_on = 1;
+        gui_espera_aviso = 0;                                   /* SOMA_560_ESCRITORIO_ESPERA: lo que llegue desde aqui despierta la espera del final */
+        gui_espera_tcb = thread_current();
         { struct tcb *gt = thread_current(); if (gt) g_gui_tid = gt->tid; }   /* PARCHE 098 */
         { struct tcb *gt = thread_current(); if (gt) g_turn_gui_tid = gt->tid; }   /* SOMA_248_DOC */
 #if defined(__x86_64__)
@@ -913,7 +939,8 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         /* SOMA_484_HZ_PANEL: con el panel de SOMA el fondo no se anima: sin ventanas ni nada en marcha, 4 latidos por segundo bastan
          * (la hora y el estado de SOMA en la barra); el raton y las teclas se atienden igual de rapido */
         if (her_num_windows == 0 && !her_agent_busy && !her_dragging && !her_resizing) her152_period = 250u;
-        if (!kgetc_ready() && timer_get_uptime_ms() - her_last_anim < her152_period - 3u && !her_dragging && !her_resizing && !mouse_left_held()) thread_sleep(1);
+        /* SOMA_561_HILOS_AVISADOS: con todo quieto, la espera del final de la vuelta (SOMA_560) ya ha dormido hasta el latido */
+        if (!(gui_espera_on && hz_lq_quieto) && !kgetc_ready() && timer_get_uptime_ms() - her_last_anim < her152_period - 3u && !her_dragging && !her_resizing && !mouse_left_held()) thread_sleep(1);
         uint64_t now = timer_get_uptime_ms();
         /* SOMA_353_VENTANA_FANTASMA: la ventana se puede abrir o mover desde otro hilo (la orden 'navegador', el agente: her_open_app
          * con el turno de la GUI) y eso cambia her_win_*, pero no estas copias del bucle hasta el siguiente HER_SYNC_WIN. Mientras,
@@ -976,6 +1003,20 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             fb_present();
             continue;
         }
+        if (reposo_pedido()) {                                  /* SOMA_584_REPOSO: tapa cerrada u orden reposo */
+            her_reposo(cur_w, cur_h);
+            HER_SYNC_WIN(); her_refresh_all();
+            mouse_draw_cursor(mouse_x, mouse_y);
+            fb_present();
+            continue;
+        }
+        if (media_completa_pedida() && !gui_bloqueo_activo) {   /* SOMA_579_MEDIA_COMPLETA */
+            her_media_completa(cur_w, cur_h);
+            HER_SYNC_WIN(); her_refresh_all();
+            mouse_draw_cursor(mouse_x, mouse_y);
+            fb_present();
+            continue;
+        }
         if (her_pp_tick(cur_w, cur_h)) {                        /* SOMA_400_PRIMEROS_PASOS: primer arranque o la orden primeros_pasos */
             HER_SYNC_WIN(); her_refresh_all();
             mouse_draw_cursor(mouse_x, mouse_y);
@@ -985,6 +1026,10 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         int her_super = (int)console_take_super();
         if (hz_super_pedido) { hz_super_pedido = 0; her_super = 1; }   /* SOMA_471_HZ_BARRA: el campo de la barra */
         if (hz_abierto_pedido) { hz_abierto_pedido = 0; if (!gui_bloqueo_activo) { hz_todo_abierto(); her_refresh_all(); } }   /* SOMA_474_HZ_ABIERTO */
+        if (console_take_emoji() || emoji_selector_pedido) {    /* SOMA_620_EMOJI: Control+. o la orden emoji */
+            emoji_selector_pedido = 0;
+            if (!gui_bloqueo_activo && !gui_pp_activo) { hz_selector_emoji(); HER_SYNC_WIN(); her_refresh_all(); mouse_draw_cursor(mouse_x, mouse_y); fb_present(); continue; }
+        }
         if (hz_ayuda_pedida) {                                  /* SOMA_475_HZ_TECLAS: F1, la «?» de la barra o 'escritorio ayuda' */
             hz_ayuda_pedida = 0;
             if (!gui_bloqueo_activo && !gui_pp_activo) { hz_ayuda(); HER_SYNC_WIN(); her_refresh_all(); mouse_draw_cursor(mouse_x, mouse_y); fb_present(); continue; }
@@ -1035,9 +1080,18 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         if (her152_full || now - her_last_anim >= her152_period) {
             her_last_anim = now;
             her_reveal_step();                                  /* SOMA_489_HZ_UNICO: sin particulas del orbe */
+            if (!her152_full && hz_lq_basta_barra(now)) {       /* SOMA_545_LATIDO_QUIETO: nada mas ha cambiado: solo la barra (gui_latido.c) */
+                hz_barra_dibuja(fb_get_width(), fb_get_height());
+                mouse_draw_cursor(mouse_x, mouse_y);
+                fb_present();
+                thread_yield();                                 /* el coste del latido (h155_cost) se queda el del ultimo completo: el ritmo no cambia */
+                goto hz_lq_fin;
+            }
             uint64_t pf0 = timer_get_uptime_ms(); (void)pf0;
             her_eco_period = her152_period;
+            her_bc_en_latido = 1;                               /* SOMA_558_PROGRAMAR_QUIETO: solo aqui se guardan las copias */
             her_refresh_all();
+            her_bc_en_latido = 0;
             mouse_draw_cursor(mouse_x, mouse_y);
             int ver_now = her_eco_verify && ((++her_eco_vn & 7u) == 0);
             if (ver_now) her_eco_stat[5] += fb_debug_verify(0x00000000);
@@ -1063,6 +1117,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 if (fc >= her152_period && fc >= 8u && !her_dragging && !her_resizing) thread_sleep((uint32_t)(fc > 100u ? 100u : fc)); else thread_yield();
             }
         }
+        hz_lq_fin:;                                             /* SOMA_545_LATIDO_QUIETO */
 
         if (now - last_clock_time >= 1000) {
             /* SOMA_399_RELOJ_FANTASMA: aqui se pintaban cada segundo la hora y la bateria de la antigua barra de abajo (x=140 y x=270),
@@ -1639,6 +1694,14 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 fb_present();
                 continue;
             }
+            if (c == 12 && hz_alt_abajo() && !gui_bloqueo_activo) {   /* SOMA_601_ACCESIBILIDAD: Control+Alt+L lee la ventana activa */
+                acc_lee_pide();
+                HER_SYNC_WIN(); her_refresh_all();
+                if (acc_lee_pendiente()) { acc_captura_empieza(0, 0, (int32_t)cur_w, (int32_t)cur_h); acc_lee_pide(); render_desktop(); acc_captura_fin(); }   /* sin ventanas: el escritorio */
+                mouse_draw_cursor(mouse_x, mouse_y);
+                fb_present();
+                continue;
+            }
             if (soma_clip_gui_key(c)) continue;   /* SOMA_PARCHE_PORTAPAPELES */
             acct_set_owner((uint8_t)(ACCT_APP0 + current_app));   /* PARCHE 089 */
             if (c == 27 && her_voz_escape()) continue;                       /* SOMA_244_VOZ: Esc cancela el dictado */
@@ -2031,8 +2094,21 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         }
         /* SOMA_PARCHE_007_IDLE: la animacion ya esta limitada por tiempo (33 ms) y el reloj
          * a 1 s; entre medias solo se sondean teclado y raton. Dormir 1 ms deja correr a idle. */
-        thread_sleep(1);
+        {   /* SOMA_560_ESCRITORIO_ESPERA: hasta el siguiente latido (como mucho 8 ms) o hasta que llegue algo */
+            uint32_t s = 1u;
+            if (gui_espera_on && hz_lq_quieto && !her_dragging && !her_resizing && !mouse_left_held() && !kgetc_ready() && !mouse_pendiente() && !mouse_lectura_frecuente()) {
+                uint64_t tn = timer_get_uptime_ms(), d = tn - her_last_anim;
+                s = d < her152_period ? (uint32_t)(her152_period - d) : 1u;
+                /* SOMA_569_REPOSO_VACIO: con el escritorio vacio y SOMA sin trabajo, hasta 50 ms (20 despertares por segundo en vez
+                 * de 125): lo unico que no avisa (una orden que termina, SOMA que acaba) se ve como mucho 50 ms despues */
+                uint32_t tope = (her_num_windows == 0 && !her_agent_busy && !(g_agent_thr_on && !g_agent_thr_done)) ? 50u : 8u;
+                if (s > tope) s = tope;
+                if (s < 1u) s = 1u;
+            }
+            thread_sleep_aviso(s, &gui_espera_aviso);
+        }
     }
+    gui_espera_tcb = 0;                                         /* SOMA_560_ESCRITORIO_ESPERA */
     g_live_ready = 0; vfs_live_hook = 0;
     fb_cguard_keep(0);              /* SOMA_PARCHE_028_UI: al salir de la GUI ya no hay esquinas que reponer */
     mouse_erase_cursor(); mouse_shutdown(); fb_restore_text_mode(); keyboard_reset_state(); return 1;

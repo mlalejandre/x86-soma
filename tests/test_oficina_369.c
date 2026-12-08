@@ -49,6 +49,8 @@ int llm_chat_ex(const char *sys, const char *pr, const void *img, int ni, int mt
 { (void)img; (void)ni; (void)mt; (void)to; g_llamadas++; snprintf(g_sys, sizeof g_sys, "%s", sys); snprintf(g_pr, sizeof g_pr, "%s", pr); if (!g_resp) { snprintf(llm_last_error, sizeof llm_last_error, "sin modelo"); return 0; } snprintf(out, cap, "%s", g_resp); return 1; }
 void llm_trace_tag(const char *t) { (void)t; }
 uint32_t it_sin_razonamiento(char *r) { return (uint32_t)strlen(r); }
+/* SOMA_565_IA_SIN_RAZONAR: llm_chat_texto, sobre el llm_chat_ex de arriba */
+int llm_chat_texto(const char *sys, const char *pr, int mt, char *out, uint32_t cap, uint32_t to) { int ok = llm_chat_ex(sys, pr, 0, 0, mt, out, cap, to); return ok == 1 && it_sin_razonamiento(out) > 0; }
 void hoja_contexto(const char *m, char *d, uint32_t mx, uint32_t *p) { (void)m; (void)d; (void)mx; (void)p; }
 
 int main(void)

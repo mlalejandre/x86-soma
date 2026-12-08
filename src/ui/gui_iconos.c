@@ -435,11 +435,15 @@ struct hst_snapshot {
     char fecha[11];
     int bateria;  /* -1 desconocida; 0..100 conocida */
     int carga;    /* 0 bateria, 1 cargando, 2 con AC */
+    uint32_t minutos;   /* SOMA_615_BATERIA: lo que queda (descargando) o falta (cargando); 0xFFFFFFFF = no se sabe */
     int red;      /* 0 sin interfaz, 1 sin enlace, 2 con enlace sin IP,
                    * 3 enlace e IP, 4 estado no consultable */
     int volumen;  /* -1 sin controlador de audio */
 };
 static struct hst_snapshot hst;
+
+static volatile int hst_releer;                          /* SOMA_615_BATERIA */
+void gui_estado_cambia(void) { hst_releer = 1; gui_despierta(); }
 
 static void hst_dos(char *p, unsigned n)
 {
@@ -450,7 +454,8 @@ static void hst_dos(char *p, unsigned n)
 static void hst_leer(void)
 {
     uint64_t ms = timer_get_uptime_ms();
-    if (hst.valid && ms >= hst.ms && ms - hst.ms < 1000u) return;
+    if (hst.valid && !hst_releer && ms >= hst.ms && ms - hst.ms < 1000u) return;
+    hst_releer = 0;
     hst.ms = ms;
     hst.valid = 1;
 
@@ -480,6 +485,7 @@ static void hst_leer(void)
 
     hst.bateria = -1;
     hst.carga = 0;
+    hst.minutos = 0xFFFFFFFFu;
 #ifdef __x86_64__
     {
         struct acpi_power_state ps;
@@ -487,6 +493,7 @@ static void hst_leer(void)
         if (ps.valid && ps.percent != 0xFFFFFFFFu && ps.percent <= 100u) {
             hst.bateria = (int)ps.percent;
             hst.carga = ps.charging ? 1 : (ps.ac == 1 ? 2 : 0);
+            hst.minutos = ps.minutes;                    /* SOMA_615_BATERIA */
         }
     }
 #endif

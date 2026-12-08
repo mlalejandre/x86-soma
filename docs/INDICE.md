@@ -3,10 +3,93 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-352 documentos.
+435 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 621 | [Listo para publicar en GitHub (parches 539 a 620)](PARCHE_621_GITHUB.md) |
+| 620 | [Emoji en color y selector de emoji](PARCHE_620_EMOJI.md) |
+| 619 | [Lector de huellas: detección y pantalla de bloqueo preparada](PARCHE_619_HUELLA.md) |
+| 618 | [Pruebas al día](PARCHE_618_PRUEBAS.md) |
+| 617 | [Pantalla táctil](PARCHE_617_TACTIL.md) |
+| 616 | [Grabación de pantalla en HD nativo (H.264)](PARCHE_616_GRABACION_HD.md) |
+| 615 | [Batería en la barra y avisos de batería baja](PARCHE_615_BATERIA.md) |
+| 614 | [Captura de pantalla en la barra](PARCHE_614_CAPTURA_BARRA.md) |
+| 613 | [Carpetas compartidas de la red (cliente SMB)](PARCHE_613_SMB.md) |
+| 612 | [Búsqueda global](PARCHE_612_BUSQUEDA.md) |
+| 611 | [Cortafuegos de entrada y conexiones abiertas](PARCHE_611_CORTAFUEGOS.md) |
+| 610 | [Registro del sistema persistente, con visor](PARCHE_610_REGISTRO.md) |
+| 609 | [Centro de avisos y «No molestar»](PARCHE_609_AVISOS.md) |
+| 608 | [Bluetooth (5): auriculares y altavoces (A2DP)](PARCHE_608_BLUETOOTH_AUDIO.md) |
+| 607 | [Fuentes del sistema sin límite de espacio](PARCHE_607_FUENTES.md) |
+| 606 | [Direcciones del núcleo al azar y páginas de guarda](PARCHE_606_KASLR.md) |
+| 605 | [Copias de seguridad cifradas e incrementales](PARCHE_605_COPIAS.md) |
+| 604 | [Permisos: cámara, micrófono, pantalla y archivos, con aviso en la barra](PARCHE_604_PERMISOS.md) |
+| 603 | [Papelera](PARCHE_603_PAPELERA.md) |
+| 602 | [Planificador con prioridades y apropiación](PARCHE_602_PLANIFICADOR.md) |
+| 601 | [Accesibilidad: lector de pantalla, contraste, lupa y teclas pegajosas](PARCHE_601_ACCESIBILIDAD.md) |
+| 600 | [Imprimir sin controladores (IPP Everywhere)](PARCHE_600_IMPRESION.md) |
+| 599 | [El Programador sin el tope de 64 KB](PARCHE_599_PROGRAMADOR_GRANDE.md) |
+| 598 | [Respuestas del modelo sin cortes](PARCHE_598_LLM_SIN_CORTES.md) |
+| 597 | [Bluetooth: sin congelar el escritorio y su página en Ajustes](PARCHE_597_BLUETOOTH_AJUSTES.md) |
+| 596 | [Bluetooth: no tocar el adaptador mientras rearranca](PARCHE_596_BLUETOOTH_REARRANQUE.md) |
+| 595 | [Bluetooth: seguir aunque no llegue el aviso de arranque](PARCHE_595_BLUETOOTH_SIN_AVISO.md) |
+| 594 | [Bluetooth: el arranque del firmware en el T480s](PARCHE_594_BLUETOOTH_ARRANQUE.md) |
+| 593 | [Bluetooth: `bluetooth diag`](PARCHE_593_BLUETOOTH_DIAG.md) |
+| 592 | [Bluetooth: el firmware en el T480s de verdad](PARCHE_592_BLUETOOTH_CARGADOR.md) |
+| 591 | [Bluetooth (3): emparejamiento seguro y teclados con código](PARCHE_591_BLUETOOTH_SC.md) |
+| 590 | [Bluetooth (2): ratones y teclados de bajo consumo](PARCHE_590_BLUETOOTH_LE.md) |
+| 589 | [Bluetooth (1): encender y buscar](PARCHE_589_BLUETOOTH.md) |
+| 588 | [El Compresor, fuera del núcleo](PARCHE_588_COMPRESOR_AISLADO.md) |
+| 587 | [La hora por la red](PARCHE_587_HORA_RED.md) |
+| 586 | [Actualizar sin miedo: la versión nueva a prueba y la vuelta a la anterior](PARCHE_586_ACTUALIZA_SEGURA.md) |
+| 585 | [La caja fuerte: una carpeta de Mi unidad cifrada](PARCHE_585_CAJA_FUERTE.md) |
+| 584 | [Reposo con la pantalla apagada (tapa cerrada)](PARCHE_584_REPOSO.md) |
+| 583 | [MKV y WebM (VP9 y Opus) en el reproductor aislado](PARCHE_583_MEDIA_WEBM.md) |
+| 582 | [H.265 (HEVC) en el reproductor aislado](PARCHE_582_MEDIA_HEVC.md) |
+| 581 | [MP3, FLAC y Ogg Vorbis en el reproductor aislado](PARCHE_581_MEDIA_AUDIO.md) |
+| 580 | [MP4 (H.264 y AAC) en el reproductor, aislado y hasta 1080p](PARCHE_580_MEDIA_MP4.md) |
+| 579 | [El reproductor, a pantalla completa y con la imagen suave](PARCHE_579_MEDIA_COMPLETA.md) |
+| 578 | [Las pruebas, al día](PARCHE_578_PRUEBAS_AL_DIA.md) |
+| 577 | [Los emuladores de consolas, fuera del núcleo](PARCHE_577_EMULADORES_FUERA.md) |
+| 576 | [Los programas de ring 3, en direcciones al azar](PARCHE_576_DIRECCIONES_AZAR.md) |
+| 575 | [La red, ACPI y los servicios aislados avisan en vez de sondear](PARCHE_575_AVISOS.md) |
+| 574 | [Rendimiento: el antes y el después, y cómo medirlo en el T480s](PARCHE_574_RENDIMIENTO.md) |
+| 573 | [La IA de la red local, cifrada](PARCHE_573_IA_CIFRADA.md) |
+| 572 | [Las copias con la memoria de los procesos, con red](PARCHE_572_COPIA_CON_RED.md) |
+| 571 | [Fuzzers para lo que llega de fuera: discos, comprimidos, consolas y partituras](PARCHE_571_FUZZ_ARCHIVOS.md) |
+| 570 | [La terminal de texto pide la contraseña de la sesión](PARCHE_570_CONSOLA_CON_LLAVE.md) |
+| 569 | [Menos despertares con el escritorio vacío](PARCHE_569_REPOSO_VACIO.md) |
+| 568 | [El Monitor del sistema en la barra; Ajustes y Calendario, siempre colgados de ella](PARCHE_568_BARRA_CAJONES.md) |
+| 567 | [El panel de SOMA entra sin sacudir el escritorio](PARCHE_567_PANEL_SUAVE.md) |
+| 566 | [El programador, para modelos pequeños](PARCHE_566_PROGRAMADOR_PEQUENOS.md) |
+| 565 | [«El modelo no ha contestado» cuando sí contestó: los modelos que razonan](PARCHE_565_IA_SIN_RAZONAR.md) |
+| 564 | [El servicio de captura duerme hasta que le piden algo](PARCHE_564_CAPTURA_AVISADA.md) |
+| 563 | [La versión de Ajustes, sin recorrer las fuentes](PARCHE_563_AJUSTES_FUENTE.md) |
+| 562 | [Reposo sin tic fijo](PARCHE_562_RELOJ_SIN_TIC.md) |
+| 561 | [Hilos que duermen hasta que se les avisa, y la espera del escritorio afinada](PARCHE_561_HILOS_AVISADOS.md) |
+| 560 | [El escritorio espera a que pase algo](PARCHE_560_ESCRITORIO_ESPERA.md) |
+| 559 | [Ajustes dice cuándo cambia (en sus páginas sin datos vivos)](PARCHE_559_AJUSTES_QUIETOS.md) |
+| 558 | [Programar dice cuándo cambia, y las copias de ventana solo se guardan en el latido](PARCHE_558_PROGRAMAR_QUIETO.md) |
+| 557 | [Media dice cuándo cambia](PARCHE_557_MEDIA_QUIETA.md) |
+| 556 | [YouTube dice cuándo cambia](PARCHE_556_YOUTUBE_QUIETO.md) |
+| 555 | [Captura, Cámara y Grabadora dicen cuándo cambian](PARCHE_555_MEDIOS_QUIETOS.md) |
+| 554 | [Wikipedia, Discos y Noticias, en el latido tranquilo](PARCHE_554_TRES_QUIETAS.md) |
+| 553 | [El Maquetador dice cuándo cambia](PARCHE_553_MAQUETADOR_QUIETO.md) |
+| 552 | [El navegador dice cuándo cambia](PARCHE_552_NAVEGADOR_QUIETO.md) |
+| 551 | [Archivos dice cuándo cambia](PARCHE_551_ARCHIVOS_QUIETOS.md) |
+| 550 | [Notas dice cuándo cambia](PARCHE_550_NOTAS_QUIETAS.md) |
+| 549 | [El lector de PDF dice cuándo cambia (y abrir archivos ya no deja copias atrasadas)](PARCHE_549_PDF_QUIETO.md) |
+| 548 | [El visor de imágenes dice cuándo cambia](PARCHE_548_IMAGENES_QUIETAS.md) |
+| 547 | [La Terminal dice cuándo cambia](PARCHE_547_TERMINAL_QUIETA.md) |
+| 546 | [Dibujar dice cuándo cambia (y su ventana quieta ya no gasta CPU)](PARCHE_546_APPS_QUIETAS.md) |
+| 545 | [Con todo quieto, el latido solo repinta la barra](PARCHE_545_LATIDO_QUIETO.md) |
+| 544 | [Ni un píxel distinto: `make pixeles-ref` y `make pixeles-check`](PARCHE_544_PIXELES_IGUALES.md) |
+| 543 | [Si falta memoria para arrancar, el menú lo dice](PARCHE_543_RAM_MINIMA.md) |
+| 542 | [Las pruebas de memoria ya no culpan a quien no es](PARCHE_542_PRUEBA_DUENOS.md) |
+| 541 | [El fuzzing del motor web vuelve a funcionar y entra en `make ci`](PARCHE_541_FUZZ_WEB_ENLAZA.md) |
+| 540 | [El escritorio pregunta una sola vez si es una prueba de QEMU](PARCHE_540_FWCFG_UNA_VEZ.md) |
+| 539 | [Medir el consumo: `make perf-check`](PARCHE_539_MEDIDA_BASE.md) |
 | 538 | [Listo para publicar en GitHub (parches 509 a 537)](PARCHE_538_GITHUB.md) |
 | 537 | [Seppia con 1M de contexto](PARCHE_537_SEPPIA_1M.md) |
 | 536 | [Seppia (Qwen4-35B-A3B), el modelo de IA por defecto](PARCHE_536_SEPPIA.md) |

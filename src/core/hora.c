@@ -6,10 +6,13 @@
 #include "idt.h"
 #include "fs.h"
 #include "agenda_core.h"
+#include "hora_red.h"
+#include "thread.h"
 
 static int      g_zona = -1;          /* -1 = aun sin elegir: Espana peninsular */
 static int16_t  g_manual;
 static int      g_reloj_local;
+static int      g_sin_red;            /* SOMA_587_HORA_RED: 1 = "hora red no" */
 static int      g_cargado;
 static uint32_t g_ver;
 
@@ -90,13 +93,18 @@ void hora_nombre_zona(char *o, uint32_t cap)
     uint32_t p = 0; const struct zona *z = zona_i(zona_actual());
     put(o, cap, &p, z ? z->nombre : "UTC");
 }
+static int valor(const char *t, const char *k, char *o, uint32_t cap);
 static void guarda(void)
 {
-    char b[96]; uint32_t p = 0;
+    char b[448]; uint32_t p = 0;
+    char f[300]; f[0] = 0;                                              /* SOMA_587_HORA_RED: los servidores propios se conservan */
+    { char v[400]; int n = vfs_read("/etc/hora.conf", v, sizeof v - 1); if (n > 0) { v[n] = 0; (void)valor(v, "fuentes", f, sizeof f); } }
     put(b, sizeof b, &p, "zona=");
     if (zona_actual() == ZONA_MANUAL) { char t[16]; zona_texto_desfase(g_manual, t, sizeof t); put(b, sizeof b, &p, t); }
     else { const struct zona *z = zona_i(zona_actual()); put(b, sizeof b, &p, z ? z->id : "UTC"); }
     put(b, sizeof b, &p, g_reloj_local ? "\nreloj=local\n" : "\nreloj=utc\n");
+    if (g_sin_red) put(b, sizeof b, &p, "red=no\n");                  /* SOMA_587_HORA_RED */
+    if (f[0]) { put(b, sizeof b, &p, "fuentes="); put(b, sizeof b, &p, f); put(b, sizeof b, &p, "\n"); }
     (void)vfs_write("/etc/hora.conf", b, slen(b));
 }
 static void cambiado(void)
@@ -118,6 +126,21 @@ int hora_pon_zona(const char *s)
     return hora_pon_zona_i(i);
 }
 void hora_pon_reloj_local(int local) { g_reloj_local = local ? 1 : 0; cambiado(); guarda(); }
+/* SOMA_587_HORA_RED */
+int  hora_red_activa(void) { hora_carga(); return !g_sin_red; }
+void hora_pon_red(int si) { hora_carga(); g_sin_red = si ? 0 : 1; g_ver++; guarda(); }
+void hora_pon_utc(int64_t s)
+{
+    if (s < HORA_RED_MIN_SEG) return;
+    hora_carga();
+    struct rtc_time t;
+    a_rtc(g_reloj_local ? s + (int64_t)hora_desfase_en(s / 60) * 60 : s, &t);   /* con reloj local (Windows), la hora de pared */
+    while (__atomic_exchange_n(&g_leyendo, 1, __ATOMIC_ACQUIRE)) thread_yield();
+    rtc_escribir_hw(&t);
+    g_base_ms = timer_get_uptime_ms(); g_base_seg = s;
+    __atomic_store_n(&g_leyendo, 0, __ATOMIC_RELEASE);
+    g_ver++;
+}
 
 static int valor(const char *t, const char *k, char *o, uint32_t cap)
 {
@@ -136,13 +159,14 @@ static int valor(const char *t, const char *k, char *o, uint32_t cap)
 void hora_carga(void)
 {
     if (g_cargado) return;
-    char b[160]; int n = vfs_read("/etc/hora.conf", b, sizeof b - 1);
+    char b[448]; int n = vfs_read("/etc/hora.conf", b, sizeof b - 1);
     g_cargado = 1;
     if (n > 0) {
         b[n] = 0;
         char v[64]; int16_t m = 0;
         if (valor(b, "zona", v, sizeof v)) { int i = zona_busca(v, &m); if (i == ZONA_MANUAL) { g_zona = i; g_manual = m; } else if (i >= 0) g_zona = i; }
         if (valor(b, "reloj", v, sizeof v)) g_reloj_local = v[0] == 'l';
+        if (valor(b, "red", v, sizeof v)) g_sin_red = v[0] == 'n';      /* SOMA_587_HORA_RED */
         g_base_seg = -1;
     }
     (void)zona_actual();
@@ -180,8 +204,10 @@ int hora_cmd(const char *a, char *o, uint32_t cap)
         else if (empieza(a, "local")) hora_pon_reloj_local(1);
         else { put(o, cap, &p, "uso: hora reloj utc|local   (local solo si el equipo arranca tambien Windows)\n"); return 1; }
         a = "";
+    } else if (empieza(a, "red")) {                                   /* SOMA_587_HORA_RED */
+        return hora_red_cmd(a + 3, o, cap);
     } else if (*a) {
-        put(o, cap, &p, "uso: hora | hora zona <ciudad o UTC+2> | hora zonas | hora reloj utc|local\n");
+        put(o, cap, &p, "uso: hora | hora zona <ciudad o UTC+2> | hora zonas | hora reloj utc|local | hora red [si|no]\n");
         return 1;
     }
     struct rtc_time t; char d[16], n[64];
@@ -191,5 +217,6 @@ int hora_cmd(const char *a, char *o, uint32_t cap)
     hora_utc(&t);
     put(o, cap, &p, "UTC:        "); fecha(o, cap, &p, &t); put(o, cap, &p, "\n");
     put(o, cap, &p, g_reloj_local ? "el reloj del equipo guarda la hora local (como Windows)\n" : "el reloj del equipo guarda UTC\n");
+    put(o, cap, &p, g_sin_red ? "hora por la red: desactivada\n" : hora_red_fiable() ? "hora por la red: comprobada\n" : "hora por la red: activada (aun sin comprobar)\n");   /* SOMA_587 */
     return 1;
 }

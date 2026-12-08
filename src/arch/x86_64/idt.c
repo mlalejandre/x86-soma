@@ -1,5 +1,6 @@
 #include "bootfb.h"
 #include "idt.h"
+#include "vmm.h"   /* SOMA_606_KASLR */
 #include "smp.h"
 #include "web_fault.h"
 int gui_fault_recover(int vector, uint64_t fault_rip, uint64_t fault_addr, uint64_t *rip, uint64_t *rsp);   /* SOMA_221_RESCATE (gui.c) */
@@ -12,6 +13,8 @@ int gui_hang_tick(uint64_t *rip, uint64_t *rsp);
 #include "pic_irq.h"
 #include "thread.h"   /* SOMA_306_PILAS: thread_guard_owner */
 #include "i8042.h"
+#include "apic.h"     /* SOMA_562_RELOJ_SIN_TIC */
+#include "netif.h"    /* SOMA_575_RED_AVISA */
 
 struct idt_entry {
     uint16_t offset_low;
@@ -33,7 +36,8 @@ static struct idtr idtr_desc;
 volatile int boot_gate_active = 0;
 
 extern void *isr_stub_table[];
-extern void isr_stub_64(void), isr_stub_255(void);
+extern void isr_stub_64(void), isr_stub_255(void), isr_stub_65(void), isr_stub_66(void);
+void acpi_sci_irq(void);                                        /* SOMA_576_SCI_AVISA: acpi_sys.c */
 void apic_timer_irq(void);
 void apic_eoi(void);
 
@@ -85,12 +89,39 @@ struct tss_entry {
 
 extern uint64_t gdt64[];
 static struct tss_entry kernel_tss __attribute__((aligned(16)));
-static uint8_t ist1_emergency_stack[16384] __attribute__((aligned(16)));
+/* SOMA_606_KASLR: cada pila IST lleva debajo una pagina de guarda (no presente): si se desborda, falla en vez de pisar lo de al lado */
+static uint8_t ist1_area[4096 + 16384] __attribute__((aligned(4096)));
+#define ist1_emergency_stack (*(uint8_t (*)[16384])(ist1_area + 4096))
 /* SOMA_389_NUCLEO: NMI y #MC con pila propia (IST2 e IST3). Pueden llegar en CUALQUIER instruccion, tambien en las tres primeras
  * de usermode_syscall_entry, cuando RSP todavia es el que puso el programa de usuario: sin IST la CPU apilaria el marco de la
  * interrupcion ahi (una direccion elegida por el proceso, tambien una del nucleo). Linux hace lo mismo (NMI, #MC, #DB y #DF en IST). */
-static uint8_t ist2_nmi_stack[16384] __attribute__((aligned(16)));
-static uint8_t ist3_mc_stack[16384] __attribute__((aligned(16)));
+static uint8_t ist2_area[4096 + 16384] __attribute__((aligned(4096)));
+static uint8_t ist3_area[4096 + 16384] __attribute__((aligned(4096)));
+#define ist2_nmi_stack (*(uint8_t (*)[16384])(ist2_area + 4096))
+#define ist3_mc_stack  (*(uint8_t (*)[16384])(ist3_area + 4096))
+
+/* SOMA_606_KASLR: guardas de las pilas del nucleo que no son de hilos (la de arranque, que sigue usando el hilo 0, y las IST) */
+extern uint8_t kpila_arranque_guarda[];
+static int kpilas_guardas_ok;
+void kpilas_guarda(void)
+{
+    uint64_t g[4] = { (uint64_t)(uintptr_t)kpila_arranque_guarda, (uint64_t)(uintptr_t)ist1_area,
+                      (uint64_t)(uintptr_t)ist2_area, (uint64_t)(uintptr_t)ist3_area };
+    int n = 0;
+    for (int i = 0; i < 4; i++) if (vmm_protect_page(g[i], 0) == 0) n++;
+    kpilas_guardas_ok = n;
+    kprint("PILAS: "); kprint_dec((uint32_t)n); kprint(" paginas de guarda (arranque, IST1, IST2, IST3)\n");
+}
+const char *kpila_guarda_de(uint64_t a)
+{
+    if (!kpilas_guardas_ok) return 0;
+    a &= ~0xFFFULL;
+    if (a == (uint64_t)(uintptr_t)kpila_arranque_guarda) return "pila de arranque (hilo 0)";
+    if (a == (uint64_t)(uintptr_t)ist1_area) return "IST1 (#DF/#PF)";
+    if (a == (uint64_t)(uintptr_t)ist2_area) return "IST2 (NMI)";
+    if (a == (uint64_t)(uintptr_t)ist3_area) return "IST3 (#MC)";
+    return 0;
+}
 
 void tss_init(void)
 {
@@ -237,6 +268,80 @@ void timer_init(uint32_t freq_hz)
     outb(0x40, (uint8_t)((divisor >> 8) & 0xFF));
 }
 
+/* SOMA_562_RELOJ_SIN_TIC: tic dinamico en reposo. El reloj del sistema (timer_ticks, 1 ms) avanza con una interrupcion cada
+ * milisegundo, tambien con todo parado. Cuando el hilo ocioso va a dormir la CPU y ningun hilo esta listo, el temporizador (el del
+ * LAPIC o el PIT, el que de el tic) se programa de un solo disparo para cuando despierte el primer hilo dormido (como mucho 100 ms
+ * con el LAPIC, 50 con el PIT), en el mismo instante en que lo haria el tic. Al entrar cualquier interrupcion (antes de atenderla:
+ * sus manejadores ven ya la hora buena) se cuenta lo transcurrido con el propio temporizador, se suman los ms enteros a
+ * timer_ticks, se guarda la fraccion para la proxima vez y se vuelve al tic de 1 ms. No se hace si el teclado se lee en el tic
+ * (sin IRQ) o si otro nucleo esta trabajando. 'irq reposo on|off' lo enciende o lo apaga. */
+int reloj_reposo_on = 1;
+static volatile int rr_activo;                  /* 0 no; 1 con el PIT; 2 con el LAPIC */
+static uint32_t rr_periodo, rr_fase, rr_programado, rr_resto;
+static uint64_t rr_tsc0;                        /* TSC al programar: mide lo que pasa entre que vence el disparo y se atiende */
+extern uint64_t tsc_ticks_per_ms;
+static inline uint64_t rr_tsc(void) { uint32_t lo, hi; __asm__ volatile ("rdtsc" : "=a"(lo), "=d"(hi)); return (uint64_t)hi << 32 | lo; }
+uint32_t rr_stat[4];                            /* reposos sin tic, ms recuperados, despertados antes de tiempo, tics ahorrados */
+void cpu_idle(void);
+int  i8042_necesita_tic(void);
+int  smp_reposo_seguro(void);
+static uint32_t pit_lee(void) { outb(0x43, 0x00); uint32_t lo = inb(0x40); uint32_t hi = inb(0x40); return lo | hi << 8; }
+static void pit_un_disparo(uint32_t c) { outb(0x43, 0x30); outb(0x40, (uint8_t)(c & 0xFF)); outb(0x40, (uint8_t)(c >> 8)); }
+static void pit_periodico(void) { outb(0x43, 0x34); outb(0x40, (uint8_t)(1193u & 0xFF)); outb(0x40, (uint8_t)(1193u >> 8)); }
+static void reloj_recupera(int es_reloj)
+{
+    uint32_t per = rr_periodo, prog = rr_programado, E, vencido;
+    if (rr_activo == 2) {
+        uint32_t rest = apic_reloj_restante();
+        vencido = rest == 0;
+        E = vencido ? prog : prog - (rest < prog ? rest : prog);
+        apic_reloj_periodico();
+    } else {
+        uint32_t rest = pit_lee();                  /* modo 0: al llegar a 0 sigue contando desde 0xFFFF */
+        vencido = rest > prog || rest == 0;
+        E = vencido ? prog : prog - rest;
+        pit_periodico();
+    }
+    if (vencido && tsc_ticks_per_ms) {               /* vencido: el temporizador ya no dice cuanto paso despues; el TSC si */
+        uint64_t et = (rr_tsc() - rr_tsc0) * per / tsc_ticks_per_ms;
+        if (et > E && et < (uint64_t)E + 4u * per) E = (uint32_t)et;   /* solo para sumar, y con tope (por si el TSC no es fiable) */
+    }
+    uint64_t tot = (uint64_t)rr_fase + E + rr_resto;
+    uint32_t n = (uint32_t)(tot / per);
+    rr_resto = (uint32_t)(tot % per);
+    /* el disparo vencido trae (o ya trajo, si es esta) su interrupcion del reloj, que suma un tic por su cuenta */
+    if ((es_reloj || vencido) && n > 0) n--;
+    timer_ticks += n;
+    rr_stat[1] += n; if (!vencido) rr_stat[2]++;
+    rr_activo = 0;
+}
+void reloj_reposo_duerme(void)
+{
+    __asm__ volatile ("cli" ::: "memory");
+    const struct apic_sys_info *ai = apic_system_info();
+    int lapic = ai && ai->active && ai->timer_lapic && ai->ticks_per_ms >= 100u;
+    uint64_t prox = (reloj_reposo_on && !rr_activo && !i8042_necesita_tic() && smp_reposo_seguro()) ? thread_proximo_despertar() : 0;
+    uint64_t now = timer_ticks;
+    if (prox > now + 2u) {
+        uint64_t d = prox - now; uint64_t cap = lapic ? 100u : 50u; if (d > cap) d = cap;
+        uint32_t per = lapic ? ai->ticks_per_ms : 1193u;
+        uint32_t rem = lapic ? apic_reloj_restante() : pit_lee();   /* lo que falta para el proximo tic */
+        if (rem == 0 || rem > per) rem = per;
+        rr_periodo = per; rr_fase = per - rem;
+        rr_programado = rem + (uint32_t)(d - 1u) * per;
+        rr_tsc0 = rr_tsc();
+        if (lapic) apic_reloj_un_disparo(rr_programado); else pit_un_disparo(rr_programado);
+        rr_activo = lapic ? 2 : 1;
+        rr_stat[0]++; rr_stat[3] += (uint32_t)(d - 1u);
+    }
+    cpu_idle();                                      /* abre las interrupciones */
+    if (rr_activo) {                                 /* desperto sin interrupcion (MWAIT puede): se cuenta igual */
+        __asm__ volatile ("cli" ::: "memory");
+        if (rr_activo) reloj_recupera(0);
+        __asm__ volatile ("sti" ::: "memory");
+    }
+}
+
 volatile uint64_t irq_spurious_count;   /* PARCHE 108: IRQ espurias del PIC absorbidas (7 y 15) */
 volatile uint64_t irq_unhandled_count;  /* PARCHE 108: IRQ reales sin manejador (confirmadas para no bloquear la linea) */
 
@@ -298,8 +403,11 @@ static void irq_dispatch(struct trap_frame *tf)
 
 void isr_exception_handler(struct trap_frame *tf)
 {
+    if (rr_activo) reloj_recupera(tf->vector == 32);   /* SOMA_562_RELOJ_SIN_TIC: la hora al dia antes de nada */
     if (tf->vector == 255) { irq_lapic_spurious++; return; }   /* PARCHE 038: espurio del LAPIC: se ignora (sin EOI) */
     if (tf->vector == 64) { apic_timer_irq(); return; }  /* PARCHE 038: autotest del temporizador del LAPIC */
+    if (tf->vector == 65) { netif_irq(); apic_eoi(); return; }   /* SOMA_575_RED_AVISA: llego algo a la tarjeta de red */
+    if (tf->vector == 66) { acpi_sci_irq(); apic_eoi(); return; }   /* SOMA_576_SCI_AVISA: evento de ACPI (se atiende en su hilo) */
     if (tf->vector >= 32 && tf->vector < 48) {
         irq_dispatch(tf);
         return;
@@ -310,6 +418,13 @@ void isr_exception_handler(struct trap_frame *tf)
         extern const uint64_t __start_msr_fix[], __stop_msr_fix[];
         for (const uint64_t *f = __start_msr_fix; f + 1 < __stop_msr_fix; f += 2)
             if (f[0] == tf->rip) { tf->rip = f[1]; tf->rsi = 1; return; }
+    }
+    /* SOMA_572_COPIA_CON_RED: un fallo de pagina en una copia con la memoria de un proceso de usuario (tabla uacc_fix): se sigue en
+     * la salida de error de la copia, con AC a cero (SMAP vuelve a cerrar la memoria de usuario). */
+    if (tf->vector == 14 && (tf->cs & 3) == 0) {
+        extern const uint64_t __start_uacc_fix[], __stop_uacc_fix[];
+        for (const uint64_t *f = __start_uacc_fix; f + 1 < __stop_uacc_fix; f += 2)
+            if (f[0] == tf->rip) { tf->rip = f[1]; tf->rflags &= ~0x40000ull; return; }
     }
     /* SOMA_198: un fallo del motor del navegador (su hilo de trabajo, en ring 0) cierra la pagina, no el sistema (web_fault.h) */
     if ((tf->cs & 3) == 0 && tf->vector < 32 && web_fault_recover((int)tf->vector, tf->rip, tf->vector == 14 ? read_cr2() : 0, &tf->rip, &tf->rsp)) {
@@ -369,6 +484,8 @@ void isr_exception_handler(struct trap_frame *tf)
         kprint("  CR2 (Direccion fallida): "); print_hex64(cr2); kprint("  <-- FALLO DE PAGINA\n");
         const char *pg = thread_guard_owner(cr2);                 /* SOMA_306_PILAS */
         if (pg) { kprint("  DESBORDAMIENTO DE PILA del hilo '"); kprint(pg); kprint("': ha agotado sus 60 KiB y ha tocado la pagina de guarda\n"); }
+        const char *kg = kpila_guarda_de(cr2);                    /* SOMA_606_KASLR */
+        if (kg) { kprint("  DESBORDAMIENTO DE PILA del nucleo: "); kprint(kg); kprint(" ha tocado su pagina de guarda\n"); }
     }
     kprint("  CR0: "); print_hex64(cr0);
     kprint("   CR3 (PML4): "); print_hex64(cr3);
@@ -407,6 +524,8 @@ void idt_init(void)
     }
 
     idt_set_gate(64,  (uint64_t)isr_stub_64,  0x08, 0x8E);        /* PARCHE 038 */
+    idt_set_gate(65,  (uint64_t)isr_stub_65,  0x08, 0x8E);        /* SOMA_575_RED_AVISA: la tarjeta de red */
+    idt_set_gate(66,  (uint64_t)isr_stub_66,  0x08, 0x8E);        /* SOMA_576_SCI_AVISA: el SCI */
     idt_set_gate(255, (uint64_t)isr_stub_255, 0x08, 0x8E);
 
     /* Blindaje anti-Triple Fault: #DF (8) y #PF (14) conmutan a pila IST1 */

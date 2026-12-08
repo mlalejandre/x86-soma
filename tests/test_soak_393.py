@@ -42,6 +42,17 @@ panico = plano.replace("SOAK_RONDA 7\n", "SOAK_RONDA 7\n!!! KERNEL PANIC: EXCEPC
 rc, inf = sc.analiza(panico, 12, 96, 24); check(rc == 1 and "panico" in inf, "un panico es un fallo")
 corta = serie([30000 * K] * 5, [1500] * 5)
 rc, inf = sc.analiza(corta, 12, 96, 24); check(rc == 1 and "ronda 5" in inf, "si faltan rondas (colgado), fallo")
+# SOMA_542_PRUEBA_DUENOS: una cache que va y viene entre rondas (el navegador, 4,4 MiB) no es fuga, aunque caiga en la ultima
+va_y_viene = serie([22000 * K] * 4 + [22195 * K, 22195 * K, 26601 * K, 22195 * K, 22195 * K, 26601 * K, 22195 * K, 26601 * K],
+                   [1590] * 12)
+rc, inf = sc.analiza(va_y_viene, 12, 96, 24); check(rc == 0, "una cache que va y viene no es fuga")
+fuga_osc = serie([30000 * K + (r * 300 + (4400 if r % 2 else 0)) * K for r in range(12)], [1500] * 12)
+rc, inf = sc.analiza(fuga_osc, 12, 96, 24); check(rc == 1 and "fuga" in inf, "una fuga se ve aunque haya una cache que va y viene")
+def con_marca(ronda):
+    t = plano.replace("SOAK_RONDA %d\n[CMD-FIN]" % ronda, "SOAK_RONDA %d\n[CMD-FIN]\n  Imagenes: 2/2 ciclos | abierta +12 KiB | al final +81920 B  <- NO VUELVE" % ronda)
+    return t.replace("[CMD] echo SOAK_RONDA %d\n" % (ronda + 1), "  Imagenes: 2/2 ciclos | abierta +12 KiB | al final +81920 B  <- NO VUELVE\n[CMD] echo SOAK_RONDA %d\n" % (ronda + 1))
+rc, inf = sc.analiza(con_marca(8), 12, 96, 24); check(rc == 1 and "Imagenes (NO VUELVE)" in inf, "una marca de la prueba de ventanas en la segunda mitad es un fallo")
+rc, inf = sc.analiza(con_marca(1), 12, 96, 24); check(rc == 0, "en la primera mitad (calentamiento) no cuenta")
 check(sc.lee_heap("Memoria Usada:  12 bytes\nBloques vivos: 3 |\nIntegridad: OK") == (12, 3, "OK"), "lee_heap")
 check(sc.lee_heap("nada") is None, "lee_heap sin datos")
 print(f"test_soak_393: {ok} comprobaciones, {fallos} fallos")

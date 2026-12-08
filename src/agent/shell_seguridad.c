@@ -80,6 +80,33 @@ static int cmd_llm_config(const char *args, char *out_buf, uint32_t max_out)
                "     llm-config lanzar <numero o nombre> (arranca ese modelo: llama-server o un perfil de Strata) | llm-config parar\n");
         return 1;
     }
+    if (shell_starts_with(args, "tls")) {                                        /* SOMA_573_IA_CIFRADA: el servidor local, por https con su certificado */
+        static char pem[4096]; char huella[120]; int puerto = 0;
+        if (llm_launcher_cert(pem, sizeof pem, huella, sizeof huella, &puerto) != 0) { kprint("llm-config tls: "); kprint(llm_last_error); kprint("\n"); return 1; }
+        static char conf[16384]; int n = vfs_read("/etc/tls_confianza.pem", conf, sizeof conf - 1); if (n < 0) n = 0; conf[n] = 0;
+        uint32_t pl = 0; while (pem[pl]) pl++;
+        int ya = 0;
+        for (int i = 0; i + (int)pl <= n && !ya; i++) { uint32_t k = 0; while (k < pl && conf[i + k] == pem[k]) k++; if (k == pl) ya = 1; }
+        if (!ya) {
+            if ((uint32_t)n + pl + 2 >= sizeof conf) { kprint("llm-config tls: /etc/tls_confianza.pem ya esta lleno\n"); return 1; }
+            if (n && conf[n - 1] != '\n') conf[n++] = '\n';
+            for (uint32_t k = 0; k < pl; k++) conf[n++] = pem[k];
+            if (conf[n - 1] != '\n') conf[n++] = '\n';
+            if (vfs_write("/etc/tls_confianza.pem", conf, (uint32_t)n) < 0) { kprint("llm-config tls: no se pudo escribir /etc/tls_confianza.pem\n"); return 1; }
+        }
+        char base[LLM_BASE_MAX + 16]; uint32_t b = 0; const char *h = c.base[LLM_LOCAL];
+        if (h[0] == 'h' && h[1] == 't' && h[2] == 't' && h[3] == 'p') { h += 4; if (*h == 's') h++; if (*h == ':') h++; while (*h == '/') h++; }
+        const char *pre = "https://"; while (*pre) base[b++] = *pre++;
+        while (*h && *h != ':' && *h != '/' && b < LLM_BASE_MAX) base[b++] = *h++;
+        base[b++] = ':'; { char d[8]; int k = 0, p = puerto; do { d[k++] = (char)('0' + p % 10); p /= 10; } while (p && k < 7); while (k) base[b++] = d[--k]; }
+        base[b] = 0;
+        if (llm_conf_set(&c, LLM_LOCAL, "servidor", base) != 0) { kprint("llm-config tls: direccion no valida\n"); return 1; }
+        if (llm_conf_save(&c) != 0) kprint("llm-config: no se pudo guardar /etc/llm.conf (el cambio vale hasta reiniciar)\n");
+        kprint("llm-config tls: certificado del servidor fijado (huella SHA-256 "); kprint(huella);
+        kprint(").\nComprueba que coincide con la que muestra  python3 tools/ia_tls.py --certificado  en el servidor.\nServidor local: "); kprint(base);
+        kprint("\n(para volver a http: llm-config servidor <ip>:8087)\n");
+        return 1;
+    }
     if (shell_starts_with(args, "lanzar")) {
         const char *v = args + 6; while (*v == ' ') v++;
         static char pick[LLM_MODEL_MAX];

@@ -1,5 +1,9 @@
 #include "medidas.h"   /* SOMA_396_RENDIMIENTO */
 #include "mouse.h"
+#include "tactil.h"                /* SOMA_617_TACTIL */
+#include "idt.h"                   /* timer_get_uptime_ms */
+static int32_t tac_px, tac_py;     /* SOMA_617_TACTIL: donde esta el cursor (lo que dibujo el escritorio + lo entregado desde entonces) */
+#include "gui.h"
 #include "fb.h"
 #include "io.h"
 #include "arch.h"
@@ -243,6 +247,7 @@ void mouse_erase_cursor(void)
 
 void mouse_draw_cursor(int32_t mx, int32_t my)
 {
+    tac_px = mx; tac_py = my;                                            /* SOMA_617_TACTIL */
     fb_cursor_show(mx, my);
 }
 
@@ -430,12 +435,67 @@ int mouse_right_take_click(void) { if (mouse_right_clicks > 0) { mouse_right_cli
  * (dy positivo = hacia arriba); wheel positivo = hacia arriba; buttons: bit 0 izquierdo, bit 1 derecho. */
 static volatile int32_t inj_dx, inj_dy, inj_wheel; static volatile uint8_t inj_btn, inj_dirty;
 
+void gui_despierta(void);                                        /* SOMA_560_ESCRITORIO_ESPERA (gui.c) */
 void mouse_inject(int32_t dx, int32_t dy, uint8_t buttons, int wheel)
 {
+    gui_despierta();
     unsigned long fl;
     MOUSE_IRQ_SAVE(fl);
     inj_dx += dx; inj_dy += dy; inj_wheel += wheel; inj_btn = buttons; inj_dirty = 1;
     MOUSE_IRQ_RESTORE(fl);
+}
+
+/* ==== SOMA_617_TACTIL: pantalla tactil (y punteros absolutos). xHCI deja aqui los fotogramas de contactos (desde su
+ * interrupcion); el hilo del escritorio, al leer el raton, los pasa por los gestos (src/core/tactil.c) y convierte la posicion
+ * absoluta en el movimiento relativo que espera, sabiendo donde esta el cursor (mouse_draw_cursor). ==== */
+#define TAC_MARCOS 16
+static struct tactil_marco tac_q[TAC_MARCOS]; static volatile uint32_t tac_qi, tac_qf;
+static struct tactil_gesto tac_g; static int tac_g_ok;
+static int tac_abs;                                    /* lo ultimo entregado era absoluto: sin la velocidad del puntero */
+int mouse_tactil_on = 1;
+uint32_t mouse_tactil_marcos;
+void mouse_tactil_marco(const struct tactil_marco *f)
+{
+    if (!mouse_tactil_on) return;
+    unsigned long fl;
+    MOUSE_IRQ_SAVE(fl);
+    uint32_t n = (tac_qf + 1) % TAC_MARCOS;
+    if (n != tac_qi) { tac_q[tac_qf] = *f; tac_qf = n; }
+    mouse_tactil_marcos++;
+    MOUSE_IRQ_RESTORE(fl);
+    gui_despierta();
+}
+void mouse_tactil_estad(uint32_t *marcos, uint32_t *toques, uint32_t *arrastres, uint32_t *derechos, uint32_t *ruedas)
+{
+    *marcos = mouse_tactil_marcos; *toques = tac_g.toques; *arrastres = tac_g.arrastres; *derechos = tac_g.derechos; *ruedas = tac_g.ruedas;
+}
+static int tac_poll(int32_t *out_dx, int32_t *out_dy, int *out_left_click)
+{
+    if (!tac_g_ok && tac_qi == tac_qf) return 0;
+    uint32_t W = fb_get_width(), H = fb_get_height();
+    if (!tac_g_ok || tac_g.ancho != W || tac_g.alto != H) { uint32_t t[4] = { tac_g.toques, tac_g.arrastres, tac_g.derechos, tac_g.ruedas };
+        tactil_gesto_init(&tac_g, W, H); tac_g.toques = t[0]; tac_g.arrastres = t[1]; tac_g.derechos = t[2]; tac_g.ruedas = t[3]; tac_g_ok = 1; }
+    uint64_t now = timer_get_uptime_ms();
+    for (;;) {
+        struct tactil_marco f; int hay = 0; unsigned long fl;
+        MOUSE_IRQ_SAVE(fl);
+        if (tac_qi != tac_qf) { f = tac_q[tac_qi]; tac_qi = (tac_qi + 1) % TAC_MARCOS; hay = 1; }
+        MOUSE_IRQ_RESTORE(fl);
+        if (!hay) break;
+        tactil_gesto_marco(&tac_g, &f, now);
+    }
+    tactil_gesto_reloj(&tac_g, now);
+    struct tactil_ev e;
+    if (!tactil_gesto_saca(&tac_g, &e)) return 0;
+    *out_dx = e.x - tac_px; *out_dy = tac_py - e.y;     /* el escritorio hace x += dx, y -= dy */
+    int left = e.botones & 1, right = (e.botones >> 1) & 1;
+    if (left && !mouse_left_prev) *out_left_click = 1;
+    mouse_left_prev = left; mouse_left_down = left;
+    if (right && !mouse_right_prev) mouse_right_clicks++;
+    mouse_right_prev = right; mouse_right_down = right;
+    mouse_wheel_acc += e.rueda;
+    tac_abs = 1;
+    return 1;
 }
 
 static int mouse_take_injected(int32_t *out_dx, int32_t *out_dy, int *out_left_click)
@@ -460,6 +520,8 @@ static int mouse_take_injected(int32_t *out_dx, int32_t *out_dy, int *out_left_c
 static int mouse_poll_raw(int32_t *out_dx, int32_t *out_dy, int *out_left_click)
 {
     *out_dx = 0; *out_dy = 0; *out_left_click = 0;
+    tac_abs = 0;
+    if (tac_poll(out_dx, out_dy, out_left_click)) return 1;             /* SOMA_617_TACTIL */
 #if defined(__x86_64__) || defined(__aarch64__)
     if (mouse_take_injected(out_dx, out_dy, out_left_click)) return 1;
 #endif
@@ -521,9 +583,20 @@ static int g_mouse_speed = 100;
 static int32_t g_mouse_rx, g_mouse_ry;
 int mouse_set_speed(int pct) { if (pct < 25) pct = 25; if (pct > 300) pct = 300; g_mouse_speed = pct; g_mouse_rx = g_mouse_ry = 0; return pct; }
 /* SOMA_405_ENTRADA_ATENTA: hay entrada del raton esperando (la cola de la IRQ 12 en x86_64 o lo inyectado por el USB) */
+/* SOMA_561_HILOS_AVISADOS: 1 si el trackpad tiene un toque pendiente de convertirse en clic (syn_tick lo entrega al pasar su plazo,
+ * en la siguiente lectura): mientras, el escritorio lee cada 1 ms, como antes, para que el clic llegue igual de pronto */
+int mouse_lectura_frecuente(void)
+{
+#if defined(__x86_64__)
+    if (i8042_touchpad_abs() && g_syn.tap_pending) return 1;
+#endif
+    if (tac_g_ok && tactil_gesto_activo(&tac_g)) return 1;               /* SOMA_617_TACTIL: mantener pulsado (clic derecho) */
+    return 0;
+}
 int mouse_pendiente(void)
 {
     if (inj_dirty) return 1;
+    if (tac_qi != tac_qf || (tac_g_ok && tac_g.ini != tac_g.fin)) return 1;   /* SOMA_617_TACTIL */
 #if defined(__x86_64__)
     if (i8042_aux_pending()) return 1;
 #endif
@@ -534,10 +607,11 @@ int mouse_poll(int32_t *out_dx, int32_t *out_dy, int *out_left_click)
 {
     int r = mouse_poll_raw(out_dx, out_dy, out_left_click);
     if (r) med_entrada();                            /* SOMA_396_RENDIMIENTO: raton -> pantalla */
-    if (r && g_mouse_speed != 100) {
+    if (r && g_mouse_speed != 100 && !tac_abs) {                          /* SOMA_617_TACTIL: lo absoluto, tal cual */
         int32_t ax = *out_dx * g_mouse_speed + g_mouse_rx, ay = *out_dy * g_mouse_speed + g_mouse_ry;
         *out_dx = ax / 100; *out_dy = ay / 100;
         g_mouse_rx = ax - *out_dx * 100; g_mouse_ry = ay - *out_dy * 100;
     }
+    if (r) { tac_px += *out_dx; tac_py -= *out_dy; }                     /* SOMA_617_TACTIL: donde queda el cursor */
     return r;
 }

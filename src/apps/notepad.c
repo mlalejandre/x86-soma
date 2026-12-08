@@ -401,7 +401,15 @@ static void np_ruta_nueva(char *o, uint32_t cap) { acceso_carpeta(ACC_DOCUMENTOS
 /* -------------------------------------------------------------------------
  * Ciclo de Vida y Persistencia
  * ------------------------------------------------------------------------- */
+/* SOMA_550_NOTAS_QUIETAS: version de lo que se ve (copia de la ventana y latido del escritorio, SOMA_545). Sube con cada llamada
+ * que puede cambiar el dibujo (al cargar un archivo, antes y despues: leer del disco puede ceder la CPU, SOMA_549) y le suma la
+ * fase del parpadeo del cursor de la ventana activa (530 ms) y, con un dialogo abierto, la de su campo (400 ms), con las mismas
+ * formulas que notepad_render_window. */
+static volatile uint32_t np_ver = 1;
+uint32_t notepad_version(void);
 void notepad_init(void) {
+    ++np_ver;                                                     /* SOMA_550_NOTAS_QUIETAS */
+
     np_named = 0;
     np_follow = 0;
     np_live = 0;
@@ -427,7 +435,7 @@ void notepad_init(void) {
     str_copy(np_status, "Nuevo documento", sizeof(np_status));
 }
 
-void notepad_load_file(const char *path) {
+static void np_carga(const char *path) {                    /* SOMA_550_NOTAS_QUIETAS: antes notepad_load_file (abajo, con la version) */
     notepad_init();
     np_named = 1, str_copy(np_path, path, sizeof(np_path));
 
@@ -480,7 +488,10 @@ static int notepad_save(void) {
     }
 }
 
+void notepad_load_file(const char *path) { ++np_ver; np_carga(path); ++np_ver; }   /* SOMA_550_NOTAS_QUIETAS */
 void notepad_open_in_browser(const char *path) {
+    ++np_ver;                                                     /* SOMA_550_NOTAS_QUIETAS */
+
     if (np_dirty && !notepad_save()) return;
     const char *target = (path && *path) ? path : np_path;
     if (gui_open_browser) {
@@ -1602,6 +1613,8 @@ static void np_menu_exec(int id)
 }
 
 int notepad_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h) {
+    ++np_ver;                                                     /* SOMA_550_NOTAS_QUIETAS */
+
     uint64_t now = timer_get_uptime_ms();
     np_mx = mx; np_my = my;
     np_caret_t = now;
@@ -1818,6 +1831,8 @@ int notepad_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y,
 
 /* Abre el menu de edicion justo bajo el puntero (se voltea si no cabe y nunca sale de la ventana) */
 int notepad_handle_right_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h) {
+    ++np_ver;                                                     /* SOMA_550_NOTAS_QUIETAS */
+
     if (dlg_mode != NP_DLG_NONE) return 1;
     struct np_geo g;
     np_geo_of(&g, win_x, win_y, win_w, win_h);
@@ -1853,6 +1868,7 @@ int notepad_handle_right_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t 
  * las coordenadas reales del puntero. Devuelve 1 si hay que repintar la ventana. */
 int notepad_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h,
                   int wheel, int left_held, int right_click) {
+    ++np_ver;                                                     /* SOMA_550_NOTAS_QUIETAS */
     struct np_geo g;
     np_geo_of(&g, win_x, win_y, win_w, win_h);
     np_layout(g.cols);
@@ -1914,6 +1930,8 @@ int notepad_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32
 
 /* Esc: cierra el menu o el dialogo abiertos. Devuelve 1 si lo ha usado (la GUI no debe salir entonces). */
 int notepad_escape(void) {
+    ++np_ver;                                                     /* SOMA_550_NOTAS_QUIETAS */
+
     if (np_ctx_open) { np_ctx_open = 0; np_ctx_hover = -1; return 1; }
     if (dlg_mode != NP_DLG_NONE) { dlg_mode = NP_DLG_NONE; return 1; }
     if (np_find_open) { np_find_close(); return 1; }        /* SOMA_255 */
@@ -1924,6 +1942,8 @@ int notepad_escape(void) {
  * Control de Teclado con Acentos en Español (á, é, í, ó, ú, ñ)
  * ------------------------------------------------------------------------- */
 void notepad_handle_key(char c) {
+    ++np_ver;                                                     /* SOMA_550_NOTAS_QUIETAS */
+
     /* Edición de texto activa dentro del Diálogo de Archivos */
     if (dlg_mode != NP_DLG_NONE) {
         if (c == 27) { dlg_mode = NP_DLG_NONE; return; }
@@ -2147,6 +2167,8 @@ void notepad_handle_key(char c) {
  * Portapapeles
  * ------------------------------------------------------------------------- */
 int notepad_clip_op(int op) {
+    ++np_ver;                                                     /* SOMA_550_NOTAS_QUIETAS */
+
     char msg[64];
     if (np_find_open && np_find_focus) { tf_clip(&np_fq_tf, op); if (op == CLIP_OP_PASTE) np_find_next(1, 1); return 1; }   /* SOMA_255 */
     if (op == CLIP_OP_PASTE) {
@@ -2190,6 +2212,8 @@ int notepad_clip_op(int op) {
  * Live Hook (IA SOMA)
  * ------------------------------------------------------------------------- */
 void notepad_live_begin(const char *path, const char *data, uint32_t len) {
+    ++np_ver;                                                     /* SOMA_550_NOTAS_QUIETAS */
+
     static char np_def[96];                                               /* SOMA_363_ACCESO */
     if (!path) { np_ruta_nueva(np_def, sizeof np_def); path = np_def; }
     if (!data) { data = ""; len = 0; }
@@ -2210,6 +2234,8 @@ void notepad_live_begin(const char *path, const char *data, uint32_t len) {
 }
 
 uint32_t notepad_live_step(uint32_t chunk) {
+    ++np_ver;                                                     /* SOMA_550_NOTAS_QUIETAS */
+
     if (!np_live || !np_live_src) return 0;
     if (chunk == 0) chunk = 1;
 
@@ -2228,6 +2254,8 @@ uint32_t notepad_live_step(uint32_t chunk) {
 }
 
 void notepad_live_end(void) {
+    ++np_ver;                                                     /* SOMA_550_NOTAS_QUIETAS */
+
     np_live = 0;
     np_live_src = 0;
     np_cursor = np_len;
@@ -2306,6 +2334,7 @@ static void np_inst_defaults(struct np_inst *p)
 static int np_inst_used[NP_INST_MAX + 1];
 int notepad_inst_new(void)
 {
+    ++np_ver;                                                     /* SOMA_550_NOTAS_QUIETAS */
     for (int k = 1; k <= NP_INST_MAX; ++k) {
         if (np_inst_used[k]) continue;
         if (!np_insts[k]) {
@@ -2321,10 +2350,11 @@ int notepad_inst_new(void)
 }
 void notepad_select(int slot)
 {
-    if (slot >= 1 && slot <= NP_INST_MAX && np_insts[slot]) NP = np_insts[slot];
+    if (slot >= 1 && slot <= NP_INST_MAX && np_insts[slot] && NP != np_insts[slot]) { NP = np_insts[slot]; ++np_ver; }   /* SOMA_550_NOTAS_QUIETAS: ++np_ver si cambia */
 }
 void notepad_inst_drop(int slot)
 {
+    ++np_ver;                                                     /* SOMA_550_NOTAS_QUIETAS */
     if (slot < 1 || slot > NP_INST_MAX || !np_inst_used[slot]) return;
     np_inst_used[slot] = 0;
     if (NP == np_insts[slot]) NP = &np_inst1;
@@ -2348,3 +2378,15 @@ const char *notepad_inst_name(int slot)
     return n;
 }
 int notepad_inst_dirty(int slot) { return slot >= 1 && slot <= NP_INST_MAX && np_insts[slot] ? np_insts[slot]->np_dirty : 0; }
+
+/* SOMA_550_NOTAS_QUIETAS */
+uint32_t notepad_version(void)
+{
+    uint64_t now = timer_get_uptime_ms();
+    uint32_t v = np_ver * 4u;
+    if (NP) {
+        v += (uint32_t)(((now - NP->np_caret_t) / 530u) & 1u);
+        if (NP->dlg_mode != NP_DLG_NONE) v += (uint32_t)(((now / 400u) & 1u) << 1);
+    }
+    return v;
+}

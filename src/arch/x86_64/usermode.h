@@ -85,6 +85,9 @@
 /* SOMA_329_IA_LOCAL: base de FS del proceso (como arch_prctl(ARCH_SET_FS) de Linux): fs(direccion) -> 0. Solo para los procesos con
  * hilos de calculo (voz, motor de IA): libstdc++ compilada con protector de pila lee su canario en %fs:0x28. El nucleo no usa FS. */
 #define SYS_SOMA_FS      33
+/* SOMA_577_EMULADORES_FUERA: espera(ms) -> 0. Duerme hasta que el nucleo le avise (usermode_avisa) o pasen ms (como mucho 10 s).
+ * Solo los procesos lanzados con con_aviso (las consolas): asi esperan la orden siguiente sin despertar cada milisegundo. */
+#define SYS_SOMA_ESPERA  34
 #define USER_MAX_SOCKETS  4
 #define USER_MAX_SOCKETS_WEB 8   /* SOMA_345_NAVEGADOR_REAL: el navegador (4 descargas + la principal + las guardadas abiertas); ver web_r3.c */
 #define USER_MAX_FDS 8
@@ -114,8 +117,10 @@ struct uexec_spec {          /* PARCHE 138: opciones de usermode_exec_ex */
     struct uregion *regions[USER_MAX_REGIONS];
     int             nregions;
     uint32_t        reserve_frames;    /* las regiones bajo demanda no crecen si el PMM bajaria de esto */
-    int             may_thr;           /* SOMA_329_IA_LOCAL: puede lanzar hilos de calculo y fijar su base de FS (como la voz) */
+    int             may_thr;           /* SOMA_329_IA_LOCAL: puede lanzar hilos de calculo y fijar su base de FS (como la voz); SOMA_577: 2 = hilos
+                                        * solo de registros enteros (las consolas): no hace falta AVX2 */
     int             max_sockets;       /* SOMA_345_NAVEGADOR_REAL: sockets TCP a la vez (0 = USER_MAX_SOCKETS); como mucho USER_MAX_SOCKETS_WEB */
+    int             con_aviso;         /* SOMA_577_EMULADORES_FUERA: puede usar SYS_SOMA_ESPERA */
 };
 int usermode_exec_ex(const char *name, const void *img, size_t len, uint32_t max_ms, const struct uexec_spec *sp, int *err);
 int usermode_demand_fault(uint64_t cr2, uint64_t error_code);   /* 1 = pagina servida (reintentar la instruccion) */
@@ -126,6 +131,7 @@ void     usermode_stop(int idx);                      /* SOMA_237_PYTHON: lo par
 int      usermode_proc_alive(int idx);                /* 1 si sigue vivo (no terminado) */
 uint64_t usermode_proc_as(int idx);                   /* su espacio de direcciones (0 si no hay) */
 uint32_t usermode_proc_tid(int idx);                  /* tid de su hilo (0 si no hay) */
+void     usermode_avisa(int idx);                     /* SOMA_577: despierta su SYS_SOMA_ESPERA (sin perder el aviso si aun no duerme) */
 
 #define USER_MAX_PROCS 16   /* SOMA_326_TUNEL_TLS: antes 8; cada conexion TLS del correo y de YouTube es un proceso */
 /* SOMA_241_VOZ: AVX en ring 3 y region grande para el reconocimiento de voz (ver src/arch/x86_64/voz.c) */

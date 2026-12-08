@@ -255,6 +255,8 @@ ISR_NOERR 45
 ISR_NOERR 46
 ISR_NOERR 47
 ISR_NOERR 64      /* PARCHE 038: interrupcion del temporizador del LAPIC (autotest de apic) */
+ISR_NOERR 65      /* SOMA_575_RED_AVISA: la tarjeta de red (MSI) */
+ISR_NOERR 66      /* SOMA_576_SCI_AVISA: el SCI de ACPI por el IOAPIC */
 ISR_NOERR 255     /* PARCHE 038: vector espurio del LAPIC (SVR = 0x1FF) */
 
 .extern isr_exception_handler
@@ -335,8 +337,10 @@ mb2_copy:
     .space 32768
 .section .bss
 
-.align 16
-
+.align 4096
+.global kpila_arranque_guarda
+kpila_arranque_guarda:          /* SOMA_606_KASLR: pagina de guarda (no presente tras el arranque): un desbordamiento falla */
+    .skip 4096
 stack_bottom:
     .skip 65536
 

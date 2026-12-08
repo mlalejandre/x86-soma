@@ -1,3 +1,7 @@
+#include "cortafuegos.h"   /* SOMA_611_CORTAFUEGOS */
+#pragma weak cf_permite
+#pragma weak cf_sigilo
+#pragma weak cf_bloqueado_cerrado
 #include <stdint.h>
 
 #include "console.h"
@@ -182,6 +186,7 @@ static void icmp_input(
     uint8_t type = icmp[0];
 
     if (type == ICMP_ECHO_REQUEST) {
+        if (cf_permite && !cf_permite(CF_PING, src_ip)) return;                       /* SOMA_611_CORTAFUEGOS: sin contestar */
 
         uint8_t reply[IP_MTU - IP_HLEN];
 

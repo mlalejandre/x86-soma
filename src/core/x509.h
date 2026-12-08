@@ -43,5 +43,6 @@ void sha384(const void *p, size_t n, uint8_t out[48]);
 int  x509_host_match(const char *pattern, uint32_t plen, const char *host);
 /* SOMA_370_SSH: firmas de las claves de servidor de SSH (enteros como mpint de SSH). 1 = buena */
 int x509_ssh_rsa(const uint8_t *n, uint32_t nlen, const uint8_t *e, uint32_t elen, int sha512_, const uint8_t *hash, const uint8_t *sig, uint32_t siglen);
+int x509_p256_mul(const uint8_t k[32], const uint8_t *pt, uint8_t out[64]);   /* SOMA_591: k*P (P = 0: el generador); 0 si P no esta en la curva */
 int x509_ssh_p256(const uint8_t *pub, uint32_t publen, const uint8_t hash[32], const uint8_t *r, uint32_t rlen, const uint8_t *s, uint32_t slen);
 #endif

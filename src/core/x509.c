@@ -360,6 +360,50 @@ static int ecdsa_verify(const struct curve *c, const uint8_t *pub, uint32_t publ
     return bn_cmp(x, r, L) == 0;
 }
 
+/* SOMA_591_BLUETOOTH_SC: k * P en P-256 (P = 0: el generador), para el ECDH del emparejamiento LE Secure Connections. Todo en
+ * big-endian: k (32 bytes, 1 <= k < n), P y la salida como X||Y (64 bytes). Se comprueba que P este en la curva (si no, un
+ * dispositivo podria sacar bits de la clave con puntos de otra curva). Doble y suma siempre, eligiendo el resultado sin saltos. */
+int x509_p256_mul(const uint8_t k[32], const uint8_t *pt, uint8_t out[64])
+{
+    const struct curve *c = &CURVE_P256; struct mont mp, mn;
+    if (!mont_init(&mp, c->p, 32) || !mont_init(&mn, c->n, 32)) return 0;
+    int L = mp.len;
+    uint32_t kk[EC_L], x[EC_L], y[EC_L], bb[EC_L];
+    if (!bn_from_be(kk, L, k, 32) || bn_is_zero(kk, L) || bn_cmp(kk, mn.n, L) >= 0) return 0;
+    if (!bn_from_be(x, L, pt ? pt : c->gx, 32) || !bn_from_be(y, L, pt ? pt + 32 : c->gy, 32)) return 0;
+    if (bn_cmp(x, mp.n, L) >= 0 || bn_cmp(y, mp.n, L) >= 0) return 0;
+    bn_from_be(bb, L, c->b, 32);
+    struct ecpt P, R, T;
+    mont_mul(&mp, x, mp.r2, P.x); mont_mul(&mp, y, mp.r2, P.y); f_cpy(&mp, P.z, mp.one); P.inf = 0;
+    mont_mul(&mp, bb, mp.r2, bb);
+    {   uint32_t lhs[EC_L], rhs[EC_L], x3[EC_L];
+        mont_mul(&mp, P.y, P.y, lhs);
+        mont_mul(&mp, P.x, P.x, x3); mont_mul(&mp, x3, P.x, x3);
+        f_sub(&mp, rhs, x3, P.x); f_sub(&mp, rhs, rhs, P.x); f_sub(&mp, rhs, rhs, P.x); f_add(&mp, rhs, rhs, bb);
+        if (bn_cmp(lhs, rhs, L) != 0) return 0; }
+    R.inf = 1; for (int i = 0; i < L; i++) R.x[i] = R.y[i] = R.z[i] = 0;
+    for (int i = 255; i >= 0; i--) {
+        struct ecpt d = R; ec_dbl(&mp, &R, &d);
+        ec_add(&mp, &T, &R, &P);
+        uint32_t b = (kk[i / 32] >> (i % 32)) & 1u, msk = 0u - b;
+        for (int j = 0; j < L; j++) { R.x[j] ^= msk & (R.x[j] ^ T.x[j]); R.y[j] ^= msk & (R.y[j] ^ T.y[j]); R.z[j] ^= msk & (R.z[j] ^ T.z[j]); }
+        R.inf ^= (int)(msk & (uint32_t)(R.inf ^ T.inf));
+    }
+    if (R.inf) return 0;
+    uint32_t zn[EC_L], zi[EC_L], z2[EC_L], z3[EC_L], one[EC_L], ax[EC_L], ay[EC_L]; uint8_t ex[32];
+    for (int i = 0; i < L; i++) one[i] = 0;
+    one[0] = 1;
+    mont_mul(&mp, R.z, one, zn);
+    mcpy(ex, c->p, 32); ex[31] = (uint8_t)(ex[31] - 2);
+    mont_exp(&mp, zn, ex, 32, zi);
+    mont_mul(&mp, zi, mp.r2, zi); mont_mul(&mp, zi, zi, z2); mont_mul(&mp, z2, zi, z3);
+    mont_mul(&mp, R.x, z2, ax); mont_mul(&mp, ax, one, ax);
+    mont_mul(&mp, R.y, z3, ay); mont_mul(&mp, ay, one, ay);
+    bn_to_be(ax, L, out, 32); bn_to_be(ay, L, out + 32, 32);
+    for (int i = 0; i < L; i++) kk[i] = 0;
+    return 1;
+}
+
 /* ================================================================ DER */
 struct der { const uint8_t *p, *end; };
 /* Lee un elemento: etiqueta y contenido. 1 = bien. Solo longitudes definidas de hasta 4 bytes y etiquetas de un byte. */

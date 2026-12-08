@@ -22,6 +22,17 @@ static uint32_t g_owner;
 static volatile int g_stop;
 static uint32_t g_rate; static audio_tap_fn g_tap;      /* SOMA_179_T480S: copia de lo que suena (captura de pantalla) */
 static volatile int g_playing;            /* hay un reproductor en segundo plano (comando audio tone/test/play) */
+/* SOMA_608_BLUETOOTH_AUDIO: la salida puede ser la tarjeta (HDA) o unos auriculares Bluetooth */
+static int g_hda;                         /* hay tarjeta */
+static struct audio_hw g_hw_hda;
+static int g_bt; static char g_salida[64];
+static void audiod_main(void *arg);
+static void base_init(void)
+{
+    static int hecho; if (hecho) return; hecho = 1;
+    kmutex_init(&g_lock, "audio_lock");
+    thread_create("audiod", audiod_main, 0);
+}
 
 static const int16_t SINE[256] = {
     0, 804, 1608, 2410, 3212, 4011, 4808, 5602,
@@ -74,20 +85,44 @@ static void audiod_main(void *arg)
 
 void audio_sys_init(void)
 {
-    kmutex_init(&g_lock, "audio_lock");
+    base_init();                                                /* SOMA_608: el hilo y el cerrojo aunque no haya tarjeta (Bluetooth) */
     if (hda_init() != 0) return;
-    audio_init(&g_audio, hda_hw(), g_fifo, sizeof g_fifo);
-    g_ready = 1;
-    thread_create("audiod", audiod_main, 0);
+    g_hw_hda = *hda_hw(); g_hda = 1;
+    kmutex_lock(&g_lock);
+    if (!g_bt) { audio_init(&g_audio, &g_hw_hda, g_fifo, sizeof g_fifo); g_ready = 1; }
+    kmutex_unlock(&g_lock);
     micrec_init();                                              /* SOMA_177_T480S: grabadora del microfono (si hay entrada de captura) */
 }
 
 int audio_sys_available(void) { return g_ready; }
 
+/* SOMA_608_BLUETOOTH_AUDIO */
+void audio_sys_salida(const struct audio_hw *hw, const char *nombre)
+{
+    base_init();
+    kmutex_lock(&g_lock);
+    const struct audio_hw *nuevo = hw ? hw : (g_hda ? &g_hw_hda : 0);
+    if (!nuevo) {                                               /* sin tarjeta y sin auriculares: no hay salida */
+        if (g_open) audio_close(&g_audio);
+        g_ready = 0; g_open = 0; g_bt = 0; g_salida[0] = 0;
+        kmutex_unlock(&g_lock);
+        return;
+    }
+    if (g_ready) audio_cambia_hw(&g_audio, nuevo);
+    else { audio_init(&g_audio, nuevo, g_fifo, sizeof g_fifo); g_ready = 1; }
+    g_bt = hw != 0;
+    uint32_t i = 0;
+    if (hw && nombre) for (; nombre[i] && i + 1 < sizeof g_salida; i++) g_salida[i] = nombre[i];
+    g_salida[i] = 0;
+    kmutex_unlock(&g_lock);
+}
+const char *audio_sys_salida_nombre(void) { return g_bt ? g_salida : ""; }
+
 int audio_sys_open(uint32_t rate, uint32_t owner_tid)
 {
     if (!g_ready) return -19;
-    uint16_t f; if (hda_format_for_rate(rate, &f) != 0) return -22;
+    uint16_t f; if (!g_bt && hda_format_for_rate(rate, &f) != 0) return -22;   /* SOMA_608: con Bluetooth, cualquiera (el proceso remuestrea) */
+    if (rate < 8000 || rate > 96000) return -22;
     kmutex_lock(&g_lock);
     int r;
     if (g_open) r = -16;
@@ -279,6 +314,7 @@ int audio_sys_command(const char *args, char *out, uint32_t max)
     int rc = 0;
     if (str_eq(sub, "info") || str_eq(sub, "stat")) {
         char info[512]; hda_info(info, sizeof info); ob_s(out, max, &p, info);
+        if (g_bt) { ob_s(out, max, &p, "; salida: Bluetooth ("); ob_s(out, max, &p, g_salida); ob_s(out, max, &p, ")"); }   /* SOMA_608 */
         if (g_ready) {
             struct audio_stats st; kmutex_lock(&g_lock); audio_get_stats(&g_audio, &st); uint32_t qd = audio_queued(&g_audio); kmutex_unlock(&g_lock);
             ob_s(out, max, &p, g_open ? ", abierto" : ", cerrado"); ob_s(out, max, &p, ", reproducidos "); ob_d(out, max, &p, st.played_bytes);

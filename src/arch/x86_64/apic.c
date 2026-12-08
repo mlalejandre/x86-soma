@@ -85,6 +85,7 @@ void apic_timer_irq(void)
     if (lapic_base || lapic_x2) lwr(L_EOI, 0);
 }
 static struct apic_sys_info sys;          /* SOMA_158: modo APIC del sistema */
+static int sys_ioi = -1; static uint8_t sci_vec;   /* SOMA_576_SCI_AVISA */
 
 int apic_timer_selftest(struct apic_test *t)
 {
@@ -266,7 +267,7 @@ int apic_system_start(void)
         ioi = k;
     }
     if (map_mmio(acpi.ioapic_addr[ioi]) != 0) { sys.why = "no se pudo proyectar el IOAPIC"; return -1; }
-    io_base = acpi.ioapic_addr[ioi];
+    io_base = acpi.ioapic_addr[ioi]; sys_ioi = ioi;                  /* SOMA_576_SCI_AVISA: para enrutar el SCI despues */
     sys.ioapic_addr = io_base; sys.ioapic_id = acpi.ioapic_id[ioi];
     uint32_t nent = ((io_read(io_base, 1) >> 16) & 0xFF) + 1;
     for (int i = 0; i < 3; i++) {
@@ -333,6 +334,37 @@ void apic_clock_drift(uint64_t *ticks_ms, uint64_t *tsc_ms)
     *tsc_ms = (sys.active && tsc_ticks_per_ms) ? (rdtsc_() - sys.tsc0) / tsc_ticks_per_ms : 0;
 }
 int apic_system_active(void) { return sys.active; }
+
+/* SOMA_576_SCI_AVISA: el SCI de ACPI (IRQ irq de la FADT) por el IOAPIC al vector dado, por nivel (comparte linea). Polaridad: la de
+ * la redireccion de la MADT si la hay; si no, activa baja (lo que manda ACPI para el SCI). Empieza enmascarado. 0 = hecho. */
+static int sci_idx = -1; static int sci_low;
+int apic_sci_ruta(uint32_t irq, uint8_t vector)
+{
+    if (!sys.active || sys_ioi < 0) return -1;
+    uint32_t gsi = irq; int low = 1, level = 1;
+    if (irq < 16) {
+        int l2 = 0, lv = 0; hw_isa_irq_route(&acpi, (uint8_t)irq, &gsi, &l2, &lv);
+        int con_ovr = 0; for (int i = 0; i < acpi.nirq_ovr && i < 16; i++) if (acpi.irq_ovr[i].src == irq) con_ovr = 1;
+        if (con_ovr) low = l2;                                    /* la MADT dice la polaridad; el disparo, por nivel siempre */
+    }
+    if (hw_ioapic_for_gsi(&acpi, gsi) != sys_ioi) return -2;
+    uint32_t nent = ((io_read(io_base, 1) >> 16) & 0xFF) + 1, idx = gsi - acpi.ioapic_gsi[sys_ioi];
+    if (idx >= nent) return -3;
+    for (int i = 0; i < 3; i++) if (sys.io_used[i] && sys.io_index[i] == idx) return -4;   /* ya la usa el reloj, el teclado o el trackpad */
+    uint64_t fl; __asm__ volatile ("pushfq; popq %0; cli" : "=r"(fl) : : "memory");
+    io_entry(idx, vector, low, level, sys.lapic_id, 1);
+    sci_idx = (int)idx; sci_low = low; sci_vec = vector;
+    if (fl & 0x200) __asm__ volatile ("sti" : : : "memory");
+    return 0;
+}
+/* enmascara (1) o abre (0) la entrada del SCI; se puede llamar desde la interrupcion */
+void apic_sci_mascara(int masked)
+{
+    if (sci_idx < 0) return;
+    uint64_t fl; __asm__ volatile ("pushfq; popq %0; cli" : "=r"(fl) : : "memory");
+    io_write(0x10 + 2u * (uint32_t)sci_idx, (uint32_t)sci_vec | (sci_low ? 1u << 13 : 0) | (1u << 15) | (masked ? 1u << 16 : 0));
+    if (fl & 0x200) __asm__ volatile ("sti" : : : "memory");
+}
 uint64_t apic_io_redir(uint32_t idx)
 {
     if (!io_base) return 0;
@@ -378,3 +410,8 @@ void apic_ap_setup(void)
     lwr(L_SVR, 0x1FF);
     lwr(L_EOI, 0);
 }
+
+/* SOMA_562_RELOJ_SIN_TIC: el temporizador del LAPIC en un solo disparo (cuentas del LAPIC) y de vuelta a periodico a 1 kHz */
+uint32_t apic_reloj_restante(void) { return lrd(L_TIMER_CUR); }
+void apic_reloj_un_disparo(uint32_t cuentas) { lwr(L_LVT_TIMER, 32u); lwr(L_TIMER_INIT, cuentas ? cuentas : 1u); }
+void apic_reloj_periodico(void) { lwr(L_LVT_TIMER, 0x20000u | 32u); lwr(L_TIMER_INIT, sys.ticks_per_ms); }

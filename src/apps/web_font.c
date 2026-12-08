@@ -196,9 +196,15 @@ static uint32_t wf_pick(uint32_t cp, int fl, int *face)
     return glyph_of(cp);
 }
 
+/* SOMA_620_EMOJI: los emoji en color (src/core/emoji.c; en el nucleo. Debiles: el proceso del navegador y las pruebas no los llevan) */
+__attribute__((weak)) int emoji_tiene(uint32_t cp);
+__attribute__((weak)) void emoji_dibuja(int32_t x, int32_t y, int t, uint32_t cp, uint32_t alfa);
+static int wf_emoji(uint32_t cp) { return emoji_tiene && emoji_dibuja && cp >= 0xA9 && emoji_tiene(cp); }
 int wf_cp_adv64(uint32_t cp, int px, int fl)
 {
     px = clamp_px(px);
+    if (cp >= 0xFE00 && cp <= 0xFE0F) return 0;                    /* SOMA_620_EMOJI: selectores de variante */
+    if (wf_emoji(cp)) return ((px * 5 + 2) / 4) * 64;
     /* SOMA_345_NAVEGADOR_REAL: zona de uso privado de Unicode. Ahi ponen sus dibujos las fuentes de iconos (Font Awesome, Material
      * Icons...), que SOMA no carga: salia un "?" en cada pestana, boton y enlace externo (PyPI). Sin la fuente, no ocupa ni se dibuja. */
     int wf = wf_webface(fl), wg = 0;                        /* SOMA_348_FUENTES_WEB: con fuente web, sus glifos (iconos incluidos) */
@@ -249,9 +255,13 @@ static void draw_glyph(int32_t x, int32_t by, struct vf_ce *ce, uint32_t rgb, in
     }
 }
 
+/* SOMA_601_ACCESIBILIDAD: el lector de pantalla (definido en gui_font.c; aqui, debil, para lo que enlaza web_font sin gui_font:
+ * el proceso del navegador y las pruebas de anfitrion. SOMA_602 lo arregla: la 601 rompia esas pruebas) */
+__attribute__((weak)) void (*acc_texto_hook)(int32_t x, int32_t y, const char *s, uint32_t n) = 0;
 void wf_draw(int32_t x, int32_t baseline_y, const char *s, uint32_t n, int px, uint32_t rgb, int fl, int alpha)
 {
     if (!s || alpha <= 0) return;
+    if (acc_texto_hook && alpha > 60) acc_texto_hook(x, baseline_y, s, n);
     ui_adj(&px, &fl);
     px = clamp_px(px);
     int64_t pen = (int64_t)x * 64; uint32_t i = 0;
@@ -262,6 +272,11 @@ void wf_draw(int32_t x, int32_t baseline_y, const char *s, uint32_t n, int px, u
         int32_t gx = (int32_t)((pen + 32) >> 6);
         int fase = 0;                                        /* SOMA_520_LETRA: la letra donde cae, al cuarto de pixel */
         if (!(fl & WF_MONO)) { int64_t q = (pen + 8) >> 4; gx = (int32_t)(q >> 2); fase = (int)(q & 3); }
+        if (a64 && wf_emoji(cp)) {                                   /* SOMA_620_EMOJI: en color, del tamano de la letra */
+            int t = (px * 9 + 4) / 8;
+            emoji_dibuja((int32_t)((pen + 32) >> 6) + ((a64 >> 6) - t) / 2, baseline_y - (t * 85) / 100, t, cp, (uint32_t)(alpha > 255 ? 255 : alpha));
+            pen += a64; continue;
+        }
         if (cp > 32 && cp != 0xA0 && a64) {
             int webg = 0; { int wf = wf_webface(fl); if (wf) { wf_use(wf); webg = ((cp < 256) ? vf_ascii[cp] : vf_lookup(cp)) != 0; } }   /* SOMA_348 */
             if (mono_ok && !webg) {

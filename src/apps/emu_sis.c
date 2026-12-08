@@ -5,6 +5,13 @@
 #include "nes.h"
 #include "snes.h"
 
+/* SOMA_577_EMULADORES_FUERA: con EMU_FICHA (el nucleo x86_64) solo quedan la ficha de cada consola y el reconocimiento de la ROM;
+ * lo que emula (cargar, cuadros, sonido, estados, SRAM) va en el proceso de ring 3 (src/user/emusvc.c) y aqui queda a 0. */
+#ifdef EMU_FICHA
+#define F(f) 0
+#else
+#define F(f) f
+#endif
 static uint32_t sl(const char *s) { uint32_t n = 0; while (s && s[n]) n++; return n; }
 static char baja(char c) { return c >= 'A' && c <= 'Z' ? (char)(c + 32) : c; }
 static int acaba(const char *s, const char *suf) { uint32_t a = sl(s), b = sl(suf); if (a < b) return 0; for (uint32_t i = 0; i < b; i++) if (baja(s[a - b + i]) != suf[i]) return 0; return 1; }
@@ -19,6 +26,7 @@ static int md_reconoce(const char *r, const uint8_t *c, uint32_t n, uint32_t tam
     if (acaba(r, ".md") || acaba(r, ".bin")) return 0;      /* .md tambien es Markdown y .bin es cualquier cosa: manda la cabecera */
     return 1;
 }
+#ifndef EMU_FICHA
 static int md_e_carga(void *e, uint8_t *rom, uint32_t tam, int region, const char *ruta) { (void)ruta; return md_carga((struct md *)e, rom, tam, region); }
 static void md_e_reinicia(void *e) { md_reinicia((struct md *)e); }
 static void md_e_cuadro(void *e, int dibuja)
@@ -59,13 +67,14 @@ static uint8_t *md_e_sram(void *e, uint32_t *tam, int *sucia)
     return m->sram;
 }
 static void md_e_sram_limpia(void *e) { ((struct md *)e)->sram_sucia = 0; }
+#endif
 static const char *const MD_CTRL[][2] = {
     { "Cruceta", "Flechas" }, { "Start", "Intro" }, { "A  B  C", "A  S  D" }, { "X  Y  Z (mando de 6)", "Q  W  E" }, { "Modo (mando de 6)", "May\303\272s derecha" },
     { "Pausa", "Esc" }, { "Reiniciar", "Tab" }, { "Guardar partida", "F5" }, { "Cargar partida", "F8" }, { "Ranura anterior / siguiente", "F6 / F7" }, { 0, 0 } };
 const struct emu_sis EMU_MD = {
     "Mega Drive", "/md", sizeof(struct md), MD_ROM_MAX, 1, 1,
-    md_reconoce, md_e_carga, md_e_reinicia, md_e_cuadro, md_e_imagen, md_e_ancho_tv, 4, 3, md_e_mandos, md_e_salida, md_e_saca, md_e_pal,
-    md_e_titulo, md_e_region, md_e_est_tam, md_e_est_guarda, md_e_est_carga, md_e_sram, md_e_sram_limpia, MD_CTRL, 0
+    md_reconoce, F(md_e_carga), F(md_e_reinicia), F(md_e_cuadro), F(md_e_imagen), F(md_e_ancho_tv), 4, 3, F(md_e_mandos), F(md_e_salida), F(md_e_saca), F(md_e_pal),
+    F(md_e_titulo), F(md_e_region), F(md_e_est_tam), F(md_e_est_guarda), F(md_e_est_carga), F(md_e_sram), F(md_e_sram_limpia), MD_CTRL, 0
 };
 
 /* ================================================================ Master System y Game Gear (sms.c) */
@@ -81,6 +90,7 @@ static int gg_reconoce(const char *r, const uint8_t *c, uint32_t n, uint32_t tam
     if (!acaba(r, ".gg")) return 0;
     return tam >= 0x2000 && tam <= SMS_ROM_MAX + 512 ? 2 : 0;
 }
+#ifndef EMU_FICHA
 static int sms_e_carga(void *e, uint8_t *rom, uint32_t tam, int region, const char *ruta) { (void)ruta; return sms_carga((struct sms *)e, rom, tam, 0, region); }
 static int gg_e_carga(void *e, uint8_t *rom, uint32_t tam, int region, const char *ruta) { (void)ruta; return sms_carga((struct sms *)e, rom, tam, 1, region); }
 static void sms_e_reinicia(void *e) { sms_reinicia((struct sms *)e); }
@@ -110,6 +120,7 @@ static uint32_t sms_e_est_guarda(void *e, uint8_t *b, uint32_t cap) { return sms
 static int sms_e_est_carga(void *e, const uint8_t *b, uint32_t n) { return sms_estado_carga((struct sms *)e, b, n); }
 static uint8_t *sms_e_sram(void *e, uint32_t *tam, int *sucia) { struct sms *s = (struct sms *)e; *tam = sizeof s->sram; *sucia = s->sram_sucia; return s->sram; }
 static void sms_e_sram_limpia(void *e) { ((struct sms *)e)->sram_sucia = 0; }
+#endif
 static const char *const SMS_CTRL[][2] = {
     { "Cruceta", "Flechas" }, { "Bot\303\263n 1", "S  (o A)" }, { "Bot\303\263n 2", "D" }, { "Pausa de la consola", "Intro" }, { "Reset de la consola", "May\303\272s derecha" },
     { "Pausa", "Esc" }, { "Reiniciar", "Tab" }, { "Guardar partida", "F5" }, { "Cargar partida", "F8" }, { "Ranura anterior / siguiente", "F6 / F7" }, { 0, 0 } };
@@ -118,13 +129,13 @@ static const char *const GG_CTRL[][2] = {
     { "Pausa", "Esc" }, { "Reiniciar", "Tab" }, { "Guardar partida", "F5" }, { "Cargar partida", "F8" }, { "Ranura anterior / siguiente", "F6 / F7" }, { 0, 0 } };
 const struct emu_sis EMU_SMS = {
     "Master System", "/sms", sizeof(struct sms), SMS_ROM_MAX + 512, 0, 1,
-    sms_reconoce, sms_e_carga, sms_e_reinicia, sms_e_cuadro, sms_e_imagen, sms_e_ancho_tv, 4, 3, sms_e_mandos, sms_e_salida, sms_e_saca, sms_e_pal,
-    sms_e_titulo, sms_e_region, sms_e_est_tam, sms_e_est_guarda, sms_e_est_carga, sms_e_sram, sms_e_sram_limpia, SMS_CTRL, 0
+    sms_reconoce, F(sms_e_carga), F(sms_e_reinicia), F(sms_e_cuadro), F(sms_e_imagen), F(sms_e_ancho_tv), 4, 3, F(sms_e_mandos), F(sms_e_salida), F(sms_e_saca), F(sms_e_pal),
+    F(sms_e_titulo), F(sms_e_region), F(sms_e_est_tam), F(sms_e_est_guarda), F(sms_e_est_carga), F(sms_e_sram), F(sms_e_sram_limpia), SMS_CTRL, 0
 };
 const struct emu_sis EMU_GG = {
     "Game Gear", "/gg", sizeof(struct sms), SMS_ROM_MAX + 512, 0, 1,
-    gg_reconoce, gg_e_carga, sms_e_reinicia, sms_e_cuadro, sms_e_imagen, sms_e_ancho_tv, 0, 0, sms_e_mandos, sms_e_salida, sms_e_saca, sms_e_pal,
-    sms_e_titulo, sms_e_region, sms_e_est_tam, sms_e_est_guarda, sms_e_est_carga, sms_e_sram, sms_e_sram_limpia, GG_CTRL, 0
+    gg_reconoce, F(gg_e_carga), F(sms_e_reinicia), F(sms_e_cuadro), F(sms_e_imagen), F(sms_e_ancho_tv), 0, 0, F(sms_e_mandos), F(sms_e_salida), F(sms_e_saca), F(sms_e_pal),
+    F(sms_e_titulo), F(sms_e_region), F(sms_e_est_tam), F(sms_e_est_guarda), F(sms_e_est_carga), F(sms_e_sram), F(sms_e_sram_limpia), GG_CTRL, 0
 };
 
 /* ================================================================ NES / Famicom (nes.c, SOMA_379_NES) */
@@ -134,6 +145,7 @@ static int nes_reconoce(const char *r, const uint8_t *c, uint32_t n, uint32_t ta
     (void)tam;
     return acaba(r, ".nes") ? 1 : 0;
 }
+#ifndef EMU_FICHA
 static int nes_e_carga(void *e, uint8_t *rom, uint32_t tam, int region, const char *ruta) { (void)ruta; return nes_carga((struct nes *)e, rom, tam, region); }
 static void nes_e_reinicia(void *e) { nes_reinicia((struct nes *)e); }
 static void nes_e_cuadro(void *e, int dibuja) { struct nes *s = (struct nes *)e; s->destino = dibuja ? s->pantalla : 0; nes_cuadro(s); }
@@ -173,13 +185,14 @@ static uint8_t *nes_e_sram(void *e, uint32_t *tam, int *sucia)
     *tam = sizeof s->prg_ram; *sucia = s->prg_ram_sucia; return s->prg_ram;
 }
 static void nes_e_sram_limpia(void *e) { ((struct nes *)e)->prg_ram_sucia = 0; }
+#endif
 static const char *const NES_CTRL[][2] = {
     { "Cruceta", "Flechas" }, { "B", "S  (o A)" }, { "A", "D" }, { "Start", "Intro" }, { "Select", "May\303\272s derecha" },
     { "Pausa", "Esc" }, { "Reiniciar", "Tab" }, { "Guardar partida", "F5" }, { "Cargar partida", "F8" }, { "Ranura anterior / siguiente", "F6 / F7" }, { 0, 0 } };
 const struct emu_sis EMU_NES = {
     "NES", "/nes", sizeof(struct nes), NES_ROM_MAX + 16 + 512, 0, 1,
-    nes_reconoce, nes_e_carga, nes_e_reinicia, nes_e_cuadro, nes_e_imagen, sms_e_ancho_tv, 4, 3, nes_e_mandos, nes_e_salida, nes_e_saca, nes_e_pal,
-    nes_e_titulo, nes_e_region, nes_e_est_tam, nes_e_est_guarda, nes_e_est_carga, nes_e_sram, nes_e_sram_limpia, NES_CTRL, 0
+    nes_reconoce, F(nes_e_carga), F(nes_e_reinicia), F(nes_e_cuadro), F(nes_e_imagen), F(sms_e_ancho_tv), 4, 3, F(nes_e_mandos), F(nes_e_salida), F(nes_e_saca), F(nes_e_pal),
+    F(nes_e_titulo), F(nes_e_region), F(nes_e_est_tam), F(nes_e_est_guarda), F(nes_e_est_carga), F(nes_e_sram), F(nes_e_sram_limpia), NES_CTRL, 0
 };
 
 /* ================================================================ Super Nintendo (snes*.c, SOMA_380_SNES) */
@@ -189,6 +202,7 @@ static int snes_reconoce(const char *r, const uint8_t *c, uint32_t n, uint32_t t
     if (!(acaba(r, ".sfc") || acaba(r, ".smc") || acaba(r, ".swc") || acaba(r, ".fig"))) return 0;
     return tam >= 0x8000 && tam <= SNES_ROM_MAX + 512 ? 2 : 0;
 }
+#ifndef EMU_FICHA
 static int snes_e_carga(void *e, uint8_t *rom, uint32_t tam, int region, const char *ruta) { (void)ruta; return snes_carga((struct snes *)e, rom, tam, region); }
 static void snes_e_reinicia(void *e) { snes_reinicia((struct snes *)e); }
 static void snes_e_cuadro(void *e, int dibuja) { struct snes *s = (struct snes *)e; s->destino = dibuja ? s->pantalla : 0; snes_cuadro(s); }
@@ -241,13 +255,14 @@ static const char *snes_no_juega(const uint8_t *rom, uint32_t tam)
     a = " que SOMA todav\303\255a no emula."; while (*a && k < sizeof m - 1) m[k++] = *a++;
     m[k] = 0; return m;
 }
+#endif
 static const char *const SNES_CTRL[][2] = {
     { "Cruceta", "Flechas" }, { "B  A", "S  D" }, { "Y  X", "A  W" }, { "L  R", "Q  E" }, { "Start", "Intro" }, { "Select", "May\303\272s derecha" },
     { "Pausa", "Esc" }, { "Reiniciar", "Tab" }, { "Guardar partida", "F5" }, { "Cargar partida", "F8" }, { "Ranura anterior / siguiente", "F6 / F7" }, { 0, 0 } };
 const struct emu_sis EMU_SNES = {
     "Super Nintendo", "/snes", sizeof(struct snes), SNES_ROM_MAX, 0, 1,
-    snes_reconoce, snes_e_carga, snes_e_reinicia, snes_e_cuadro, snes_e_imagen, sms_e_ancho_tv, 4, 3, snes_e_mandos, snes_e_salida, snes_e_saca, snes_e_pal,
-    snes_e_titulo, snes_e_region, snes_e_est_tam, snes_e_est_guarda, snes_e_est_carga, snes_e_sram, snes_e_sram_limpia, SNES_CTRL, snes_no_juega
+    snes_reconoce, F(snes_e_carga), F(snes_e_reinicia), F(snes_e_cuadro), F(snes_e_imagen), F(sms_e_ancho_tv), 4, 3, F(snes_e_mandos), F(snes_e_salida), F(snes_e_saca), F(snes_e_pal),
+    F(snes_e_titulo), F(snes_e_region), F(snes_e_est_tam), F(snes_e_est_guarda), F(snes_e_est_carga), F(snes_e_sram), F(snes_e_sram_limpia), SNES_CTRL, F(snes_no_juega)
 };
 
 /* ================================================================ la lista */

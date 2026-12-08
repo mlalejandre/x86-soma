@@ -36,7 +36,24 @@ struct tcb {
     uint64_t        cyc_total;      /* ciclos en CPU */
     uint64_t        cyc_start;      /* inicio de la rodaja actual */
     uint8_t         owner;          /* dueno (acct.h) */
+    uint8_t         prio;           /* SOMA_602_PLANIFICADOR: PRIO_* */
+    uint64_t        listo_desde;    /* SOMA_602: ms desde que esta listo esperando la CPU (envejecimiento) */
+    uint64_t        turno;          /* SOMA_602: orden de llegada a la cola de listos */
 } __attribute__((aligned(16)));
+/* SOMA_602_PLANIFICADOR: prioridades. Entre los hilos listos se elige el de mas prioridad (el audio, luego el escritorio y la
+ * entrada, luego lo normal y al final los trabajos de fondo), en turno entre los iguales. Uno que espera sube un nivel cada
+ * SCHED_ENVEJECE_MS: nadie se queda sin CPU. Ceder (thread_yield) sigue dejando pasar a los demas aunque tengan menos prioridad.
+ * Apropiacion: un proceso de ring 3 se desaloja en cuanto despierta un hilo de audio o del escritorio (no espera su rodaja); en el
+ * nucleo, en los puntos seguros (thread_preempt_point). */
+enum { PRIO_TIEMPO_REAL = 0, PRIO_INTERACTIVA = 1, PRIO_NORMAL = 2, PRIO_FONDO = 3 };
+#define SCHED_ENVEJECE_MS 40
+void thread_set_prio(struct tcb *t, int prio);
+int  thread_prio_de_nombre(const char *name);
+extern volatile int sched_urgente;
+extern volatile int sched_prioridades;      /* SOMA_602: 0 = planificador clasico (en turno, sin prioridades) */
+uint64_t thread_sched_stats(uint64_t *por_prio);          /* un hilo de PRIO_INTERACTIVA o mejor espera la CPU */
+extern volatile uint64_t sched_prox_urgente_ms;   /* cuando despierta el proximo de esos (para el temporizador) */
+const char *thread_prio_nombre(int prio);
 
 /* Ganchos de arquitectura (los implementa usermode.c; en AArch64 son vacios):
  *  arch_thread_switch : se llama justo antes de conmutar de `prev` a `next` (cualquiera puede ser 0)
@@ -52,6 +69,14 @@ extern volatile int sched_need_resched;
 extern volatile uint32_t sched_preempt_count;
 #define SCHED_SLICE_MS 10
 void thread_sleep(uint32_t ms);
+void thread_sleep_aviso(uint32_t ms, volatile int *aviso);   /* SOMA_560_ESCRITORIO_ESPERA: no duerme si *aviso ya esta puesto */
+/* SOMA_561_HILOS_AVISADOS: un hilo de servicio que antes miraba cada pocos ms si tenia trabajo duerme hasta que se lo avisan (o
+ * hasta un plazo). despertador_espera borra el aviso al volver, ANTES de que el hilo mire su trabajo: lo que llegue despues
+ * vuelve a avisar. despertador_avisa se puede llamar desde cualquier hilo o interrupcion. */
+struct despertador { struct tcb *volatile hilo; volatile int aviso; };
+uint64_t thread_proximo_despertar(void);   /* SOMA_562_RELOJ_SIN_TIC: el primer despertar pendiente (0 = hay hilos listos) */
+void despertador_espera(struct despertador *d, uint32_t ms_max);
+void despertador_avisa(struct despertador *d);
 void thread_exit(void);
 int  thread_kill(uint32_t tid);
 int  thread_wake(uint32_t tid);          /* PARCHE 139: adelanta el despertar de un hilo dormido */

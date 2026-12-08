@@ -23,6 +23,10 @@ int     hora_pon_zona_i(int i);               /* por indice */
 void    hora_pon_reloj_local(int local);      /* se guarda */
 void    hora_nombre_zona(char *o, uint32_t cap);   /* "Espana peninsular (Madrid)" o "UTC+03:00" */
 uint32_t hora_version(void);                  /* sube con cada cambio de ajuste */
+/* SOMA_587_HORA_RED */
+void    hora_pon_utc(int64_t seg);            /* pone el reloj (el del equipo tambien) en esa hora UTC */
+int     hora_red_activa(void);                /* 1 = se sincroniza por la red (por defecto) */
+void    hora_pon_red(int si);                 /* se guarda */
 int     hora_cmd(const char *args, char *out, uint32_t cap);   /* orden "hora" */
 
 #endif

@@ -6,6 +6,8 @@
  * con ella al apartarla y traerla, y no se reutiliza. Aqui estan las unicas formas de pasar de un wid a una ventana, el registro
  * de uso reciente y dos herramientas de diagnostico: 'escritorio ventanas' y 'escritorio prueba todas'. */
 #include "horizonte_mru.h"
+#include "avisos.h"                                          /* SOMA_609_AVISOS */
+#include "bateria_aviso.h"                                   /* SOMA_615_BATERIA */
 
 static struct hz_mru her_mru;
 
@@ -156,9 +158,10 @@ static void hz_prueba_todas(uint32_t cw, uint32_t ch)
             continue;
         }
         total++;
-        const char *fallo = 0; int64_t delta = 0;
+        const char *fallo = 0; int64_t delta = 0, ajeno = 0;
         for (int vuelta = 0; vuelta < 2 && !fallo; ++vuelta) {
             size_t u0 = 0, f0 = 0, u1 = 0, f1 = 0; kheap_stats(&u0, &f0);
+            her_duenos_antes();                             /* SOMA_542_PRUEBA_DUENOS: lo de otras aplicaciones no cuenta */
             int antes = her_num_windows;
             her_open_app(app, cw, ch);
             if (her_num_windows != antes + 1) { fallo = "NO SE ABRIO"; break; }
@@ -180,7 +183,8 @@ static void hz_prueba_todas(uint32_t cw, uint32_t ch)
             if (her_wid_viva(wid)) { fallo = "NO SE CERRO"; break; }
             hz_mru_quita(&her_mru, wid);
             kheap_stats(&u1, &f1);
-            delta = (int64_t)u1 - (int64_t)u0;
+            ajeno = her_duenos_ajeno(app);
+            delta = (int64_t)u1 - (int64_t)u0 - ajeno;
             thread_sleep(2);                                /* cede la CPU: los hilos de las aplicaciones y el vigilante */
         }
         int fuga = !fallo && delta > 65536;
@@ -189,6 +193,10 @@ static void hz_prueba_todas(uint32_t cw, uint32_t ch)
         if (fallo) { hz_put(&p, fallo); hz_put(&p, "  <- REVISAR\n"); continue; }
         hz_put(&p, "ok | memoria al cerrar ");
         if (delta < 0) { hz_put(&p, "-"); hz_num(&p, (uint32_t)(-delta)); } else { hz_put(&p, "+"); hz_num(&p, (uint32_t)delta); }
+        if (ajeno > 65536 || ajeno < -65536) {                  /* SOMA_542_PRUEBA_DUENOS: se dice, pero no cuenta */
+            hz_put(&p, " B (otras aplicaciones "); if (ajeno < 0) { hz_put(&p, "-"); hz_num(&p, (uint32_t)(-ajeno / 1024)); } else { hz_put(&p, "+"); hz_num(&p, (uint32_t)(ajeno / 1024)); }
+            hz_put(&p, fuga ? " KiB, no cuenta)  <- NO VUELVE\n" : " KiB, no cuenta)\n");
+        } else
         hz_put(&p, fuga ? " B  <- NO VUELVE\n" : " B\n");
     }
     int hc = kheap_check();
@@ -245,7 +253,9 @@ static void hz_col_flota(struct her_win_node *v, struct hz_rect a);   /* SOMA_47
 static int hz_tapada_en_pila(int i);
 static void hz_ayuda(void);
 static void hz_cajon_abre(enum app_mode app, struct hz_rect ancla, uint32_t W, uint32_t H);   /* SOMA_507_CAJONES: gui_cajon.c */
+static void hz_cajon_abre_ex(enum app_mode app, struct hz_rect ancla, uint32_t W, uint32_t H, int redes);   /* SOMA_604 */
 static void hz_cajon_recoge(void);
+static int hz_cajon_de(enum app_mode app, uint32_t W, uint32_t H);   /* SOMA_568_BARRA_CAJONES: gui_cajon.c */
 static int hz_rescate(uint32_t W, uint32_t H);
 static void hz_alttab(uint32_t W, uint32_t H);
 static int hz_alt_abajo(void);
@@ -284,6 +294,8 @@ static void hz_geom_actual(uint32_t W, uint32_t H, struct hz_barra_g *g)
 {
     char hora[6]; hz_hora(hora);
     int32_t th = si_text_w(hora, 13, 1);
+    { uint32_t u = perm_en_uso(); hz_geom_priv_n = (int)((u & 1) + ((u >> 1) & 1) + ((u >> 2) & 1)); }   /* SOMA_604_PERMISOS */
+    hz_geom_bat = hst.bateria >= 0;                          /* SOMA_615_BATERIA: hz_hora acaba de leer el estado */
     hz_barra_geom(W, H, hz_soma_ancho(), th, g);             /* SOMA_478_HZ_SOMA: sitio para «SOMA · respuesta lista» */
     if (g->soma_texto) {                                     /* si las fichas no caben, el texto de SOMA cede su sitio (queda el orbe) */
         struct hz_ficha f[HZ_FICHAS_MAX]; int n = hz_fichas_pila(f, hz_fichas(f, HZ_FICHAS_MAX)); int32_t total = 0;   /* SOMA_477_HZ_PILAS */
@@ -379,6 +391,66 @@ static void hz_barra_dibuja_(uint32_t W, uint32_t H)
         if (hz_dentro(g.red, mx, my)) fb_fill_rrect_aa(g.red.x, g.red.y, g.red.w, g.red.h, 7, 0xFF18213Au);
         int32_t bx = g.red.x + g.red.w / 2 - 8, by = g.red.y + g.red.h / 2 + 6;
         for (int k = 0; k < 3; ++k) fb_fill_rect((uint32_t)(bx + k * 6), (uint32_t)(by - 4 - k * 4), 4, (uint32_t)(4 + k * 4), hst.red == 3 || k == 0 ? c : 0x00303B52u);
+    }
+    if (g.bateria.w) {      /* SOMA_615_BATERIA: la pila con su nivel (verde; ambar al 20 %, roja al 10 %), un rayo si carga, y el % */
+        int col = bat_nivel_color(hst.bateria, hst.carga);
+        uint32_t c = col == 2 ? 0xFFEF4444u : col == 1 ? 0xFFF59E0Bu : hst.carga ? 0xFF86EFACu : 0xFFE2E8F0u;
+        if (hz_dentro(g.bateria, mx, my)) fb_fill_rrect_aa(g.bateria.x, g.bateria.y, g.bateria.w, g.bateria.h, 7, 0xFF18213Au);
+        int32_t bx = g.bateria.x + 6, by = g.bateria.y + g.bateria.h / 2 - 6;
+        fb_stroke_rrect_aa(bx, by, 22, 12, 3, c);
+        fb_fill_rect((uint32_t)(bx + 22), (uint32_t)(by + 4), 2, 4, c & 0x00FFFFFFu);
+        int32_t lw = (18 * hst.bateria + 50) / 100; if (lw < 1 && hst.bateria > 0) lw = 1;
+        if (lw > 0) fb_fill_rect((uint32_t)(bx + 2), (uint32_t)(by + 2), (uint32_t)lw, 8, c & 0x00FFFFFFu);
+        if (hst.carga) {                                     /* rayo, recortado en oscuro para que se vea sobre el relleno */
+            int32_t cx = bx + 11, cy = by + 6;
+            fb_line_aa((cx + 2) * 16, (cy - 5) * 16, (cx - 2) * 16, (cy + 1) * 16, 40, 0xFF0B1020u);
+            fb_line_aa((cx - 2) * 16, (cy + 1) * 16, (cx + 2) * 16, (cy - 1) * 16, 40, 0xFF0B1020u);
+            fb_line_aa((cx + 2) * 16, (cy - 1) * 16, (cx - 2) * 16, (cy + 5) * 16, 40, 0xFF0B1020u);
+            fb_line_aa((cx + 2) * 16, (cy - 5) * 16, (cx - 2) * 16, (cy + 1) * 16, 20, 0xFFFDE047u);
+            fb_line_aa((cx - 2) * 16, (cy + 1) * 16, (cx + 2) * 16, (cy - 1) * 16, 20, 0xFFFDE047u);
+            fb_line_aa((cx + 2) * 16, (cy - 1) * 16, (cx - 2) * 16, (cy + 5) * 16, 20, 0xFFFDE047u);
+        }
+        char pc[8]; uint32_t q = 0; pc[0] = 0; soma_str_put_dec(pc, sizeof pc, &q, (uint32_t)hst.bateria); soma_str_put(pc, sizeof pc, &q, "%");
+        si_text(bx + 28, g.bateria.y, g.bateria.h, pc, 12, col == 2 ? 0x00FCA5A5u : col == 1 ? 0x00FCD34Du : 0x00E2E8F0u, 0);
+    }
+    if (g.privacidad.w) {   /* SOMA_604_PERMISOS: lo que esta en uso (camara verde, microfono naranja, pantalla roja) */
+        uint32_t u = perm_en_uso();
+        fb_fill_rrect_aa(g.privacidad.x, g.privacidad.y + 4, g.privacidad.w, g.privacidad.h - 8, (g.privacidad.h - 8) / 2, hz_dentro(g.privacidad, mx, my) ? 0xFF2A2333u : 0xFF1A1A2Au);
+        int32_t cx = g.privacidad.x + 16, cy = g.privacidad.y + g.privacidad.h / 2;
+        if (u & (1u << PR_CAMARA)) { fb_fill_rrect_aa(cx - 7, cy - 4, 10, 8, 2, 0xFF22C55Eu); fb_fill_rect((uint32_t)(cx + 3), (uint32_t)(cy - 2), 4, 4, 0x0022C55Eu); cx += 20; }
+        if (u & (1u << PR_MICRO)) { fb_fill_rrect_aa(cx - 3, cy - 7, 6, 10, 3, 0xFFF97316u); fb_fill_rect((uint32_t)cx, (uint32_t)(cy + 3), 1, 4, 0x00F97316u); fb_fill_rect((uint32_t)(cx - 3), (uint32_t)(cy + 6), 7, 1, 0x00F97316u); cx += 20; }
+        if (u & (1u << PR_PANTALLA)) { fb_stroke_rrect_aa(cx - 7, cy - 6, 14, 10, 2, 0xFFEF4444u); fb_fill_rrect_aa(cx - 2, cy - 3, 4, 4, 2, 0xFFEF4444u); fb_fill_rect((uint32_t)(cx - 3), (uint32_t)(cy + 6), 6, 1, 0x00EF4444u); }
+    }
+    {   /* SOMA_609_AVISOS: la campana; con avisos sin leer, un circulo con cuantos; con «no molestar», tachada */
+        int nm = avisos_no_molestar(); uint32_t sin = avisos_sin_leer();
+        if (hz_dentro(g.avisos, mx, my)) fb_fill_rrect_aa(g.avisos.x, g.avisos.y, g.avisos.w, g.avisos.h, 7, 0xFF18213Au);
+        int32_t cx = g.avisos.x + g.avisos.w / 2, cy = g.avisos.y + g.avisos.h / 2;
+        uint32_t col = nm ? 0xFF64748Bu : 0xFFE2E8F0u;
+        fb_fill_rrect_aa(cx - 6, cy - 8, 12, 12, 6, col);           /* cupula */
+        fb_fill_rect((uint32_t)(cx - 6), (uint32_t)(cy - 2), 12, 4, col & 0x00FFFFFFu);
+        fb_fill_rrect_aa(cx - 8, cy + 2, 16, 3, 1, col);            /* borde */
+        fb_fill_rrect_aa(cx - 2, cy + 5, 4, 3, 2, col);             /* badajo */
+        if (nm) fb_line_aa((cx - 9) * 16, (cy + 8) * 16, (cx + 9) * 16, (cy - 9) * 16, 28, 0xFFFB7185u);
+        if (sin && !nm) {
+            char t[4]; if (sin > 9) { t[0] = '9'; t[1] = '+'; t[2] = 0; } else { t[0] = (char)('0' + sin); t[1] = 0; }
+            int32_t bw = sin > 9 ? 18 : 14;
+            fb_fill_rrect_aa(cx + 2, cy - 11, bw, 14, 7, 0xFFEF4444u);
+            si_text_c(cx + 2, cy - 11, bw, 14, t, 10, 0x00FFFFFFu, 1);
+        }
+    }
+    {   /* SOMA_614_CAPTURA_BARRA: la camara de las capturas; grabando, un punto rojo (y la barra lo dice al pasar por encima) */
+        int st = scrcap_estado(0);
+        int grab = st == SC_REC || st == SC_SAVING;
+        if (grab) fb_fill_rrect_aa(g.captura.x, g.captura.y, g.captura.w, g.captura.h, 7, hz_dentro(g.captura, mx, my) ? 0xFF4A1D2Bu : 0xFF3A1A22u);
+        else if (hz_dentro(g.captura, mx, my)) fb_fill_rrect_aa(g.captura.x, g.captura.y, g.captura.w, g.captura.h, 7, 0xFF18213Au);
+        int32_t cx = g.captura.x + g.captura.w / 2, cy = g.captura.y + g.captura.h / 2;
+        if (grab) { fb_fill_rrect_aa(cx - 7, cy - 7, 14, 14, 7, st == SC_SAVING ? 0xFFF59E0Bu : 0xFFEF4444u); fb_stroke_rrect_aa(cx - 9, cy - 9, 18, 18, 9, 0xFFFCA5A5u); }
+        else si_icon(SI_CAMERA, cx, cy, 18, st == SC_WAIT ? 0x00F59E0Bu : 0x00E2E8F0u);
+    }
+    {   /* SOMA_568_BARRA_CAJONES: el monitor del sistema; con su cajon abierto, el icono se ve pulsado */
+        int ab = 0; for (int i = 0; i < her_num_windows; ++i) if (her_windows[i].cajon && her_windows[i].app == APP_SYSMON) ab = 1;
+        if (ab || hz_dentro(g.monitor, mx, my)) fb_fill_rrect_aa(g.monitor.x, g.monitor.y, g.monitor.w, g.monitor.h, 7, ab ? 0xFF1F2C4Du : 0xFF18213Au);
+        si_icon(SI_GAUGE, g.monitor.x + g.monitor.w / 2, g.monitor.y + g.monitor.h / 2, 18, 0x0067E8F9u);
     }
     {   /* hora */
         char hora[6]; hz_hora(hora);
@@ -571,6 +643,8 @@ static void hz_modal(void *ctx, int velo, hz_m_dibuja dib, hz_m_clic cli, hz_m_t
     hz_modal_zona.w = 0;
     hz_modal_abierta = 0;
     hz_cierre_ms = timer_get_uptime_ms();
+    hz_bc_firma = 0;                                         /* SOMA_609_AVISOS: lo que cambio con el menu abierto (un aviso) se ve al cerrarlo */
+    gui_despierta();
 }
 
 /* traer al frente la ventana wid (visible) o traerla de vuelta (apartada) */
@@ -639,6 +713,319 @@ static void hz_menu_apagar(void)
     hz_modal(&M, 0, hz_ap_dib, hz_ap_cli, hz_ap_tec);
 }
 
+/* ---- SOMA_609_AVISOS: el cajon del centro de avisos: los ultimos, «No molestar» y «Borrar todo» ---- */
+struct hz_menu_av { struct hz_rect r; int32_t fila, n; };
+#define HZ_AV_VER 8
+static void hz_av_geom(struct hz_menu_av *M, uint32_t W, uint32_t H)
+{
+    struct hz_barra_g g; hz_geom_actual(W, H, &g);
+    M->n = (int32_t)avisos_n(); if (M->n > HZ_AV_VER) M->n = HZ_AV_VER;
+    M->fila = 44; M->r.w = 420; M->r.h = 56 + (M->n ? M->n * M->fila : 40) + 48;
+    M->r.x = g.avisos.x + g.avisos.w / 2 - M->r.w / 2;
+    if (M->r.x + M->r.w > (int32_t)W - 12) M->r.x = (int32_t)W - 12 - M->r.w;
+    if (M->r.x < 12) M->r.x = 12;
+    M->r.y = hz_junto_barra_y(H, M->r.h, 0);
+}
+static void hz_av_dib(void *ctx, uint32_t W, uint32_t H)
+{
+    struct hz_menu_av *M = (struct hz_menu_av *)ctx;
+    hz_av_geom(M, W, H);
+    (void)hz_cajon(M->r, W, H);
+    si_text(M->r.x + 18, M->r.y + 8, 30, "Avisos", 15, 0x00E8EEF8u, 1);
+    struct hz_rect nm = { M->r.x + M->r.w - 170, M->r.y + 10, 152, 26 };
+    int on = avisos_no_molestar();
+    if (hz_dentro(nm, mouse_x, mouse_y)) fb_fill_rrect_aa(nm.x, nm.y, nm.w, nm.h, 6, 0xFF1B2644u);
+    fb_fill_rrect_aa(nm.x + 6, nm.y + 5, 30, 16, 8, on ? 0xFF6366F1u : 0xFF334155u);
+    fb_fill_rrect_aa(on ? nm.x + 22 : nm.x + 8, nm.y + 7, 12, 12, 6, 0xFFFFFFFFu);
+    si_text(nm.x + 44, nm.y, nm.h, "No molestar", 12, 0x00CBD5E1u, 0);
+    int32_t y = M->r.y + 48;
+    if (!M->n) si_text(M->r.x + 18, y, 40, "No hay avisos.", 12, 0x008592A8u, 0);
+    for (int32_t i = 0; i < M->n; ++i) {
+        const struct aviso *a = avisos_i((uint32_t)i);
+        struct hz_rect f = { M->r.x + 10, y + i * M->fila, M->r.w - 20, M->fila - 4 };
+        fb_fill_rrect_aa(f.x, f.y, f.w, f.h, 8, a->urgente ? 0xFF3A1A22u : 0xFF141C33u);
+        char hm[16]; uint32_t q = 0; hm[q++] = (char)('0' + a->hora / 10); hm[q++] = (char)('0' + a->hora % 10); hm[q++] = ':';
+        hm[q++] = (char)('0' + a->min / 10); hm[q++] = (char)('0' + a->min % 10); hm[q] = 0;
+        if (a->veces > 1 && a->veces < 100) { hm[q++] = ' '; hm[q++] = 'x'; if (a->veces >= 10) hm[q++] = (char)('0' + a->veces / 10); hm[q++] = (char)('0' + a->veces % 10); hm[q] = 0; }
+        si_text(f.x + 12, f.y, f.h, hm, 11, 0x008592A8u, 0);
+        fb_set_clip(f.x + 70, f.y, f.w - 80, f.h);
+        si_text(f.x + 70, f.y, f.h, a->txt, 12, 0x00E8EEF8u, 0);
+        fb_reset_clip();
+    }
+    struct hz_rect bo = { M->r.x + M->r.w - 140, M->r.y + M->r.h - 40, 122, 28 };
+    if (avisos_n()) {
+        fb_fill_rrect_aa(bo.x, bo.y, bo.w, bo.h, 7, hz_dentro(bo, mouse_x, mouse_y) ? 0xFF2A3654u : 0xFF1B2644u);
+        si_text_c(bo.x, bo.y, bo.w, bo.h, "Borrar todo", 12, 0x00E8EEF8u, 0);
+    }
+    fb_reset_clip();
+}
+static int hz_av_cli(void *ctx, int32_t mx, int32_t my, uint32_t W, uint32_t H)
+{
+    struct hz_menu_av *M = (struct hz_menu_av *)ctx;
+    hz_av_geom(M, W, H);
+    if (!hz_dentro(M->r, mx, my)) return 1;
+    struct hz_rect nm = { M->r.x + M->r.w - 170, M->r.y + 10, 152, 26 };
+    if (hz_dentro(nm, mx, my)) { avisos_pon_no_molestar(!avisos_no_molestar()); return 0; }
+    struct hz_rect bo = { M->r.x + M->r.w - 140, M->r.y + M->r.h - 40, 122, 28 };
+    if (avisos_n() && hz_dentro(bo, mx, my)) { avisos_borra(); return 0; }
+    return 0;
+}
+static int hz_av_tec(void *ctx, char c) { (void)ctx; return c == 27; }
+static void hz_menu_avisos(void)
+{
+    static struct hz_menu_av M;
+    avisos_leidos();
+    hz_cj_anima = 1;
+    hz_modal(&M, 0, hz_av_dib, hz_av_cli, hz_av_tec);
+}
+
+/* ---- SOMA_614_CAPTURA_BARRA: el cajon de las capturas. Foto ya o en 5 s, video (con sonido o sin el) o pararlo, y la aplicacion
+ * Captura para lo demas. La foto y el video empiezan cuando el cajon ya se ha cerrado (no sale en la imagen). ---- */
+void gui_open_capture(void);
+enum { HZC_FOTO = 1, HZC_FOTO5, HZC_VIDEO_AV, HZC_VIDEO, HZC_PARAR, HZC_APP };
+struct hz_menu_cap { struct hz_rect r; int32_t fila; int n, accion[6], elegida; };
+static void hz_cap_geom(struct hz_menu_cap *M, uint32_t W, uint32_t H)
+{
+    struct hz_barra_g g; hz_geom_actual(W, H, &g);
+    M->fila = 40; M->r.w = 300; M->r.h = 44 + M->n * M->fila + 34;
+    M->r.x = g.captura.x + g.captura.w / 2 - M->r.w / 2;
+    if (M->r.x + M->r.w > (int32_t)W - 12) M->r.x = (int32_t)W - 12 - M->r.w;
+    if (M->r.x < 12) M->r.x = 12;
+    M->r.y = hz_junto_barra_y(H, M->r.h, 0);
+}
+static const char *hz_cap_txt(int a)
+{
+    return a == HZC_FOTO ? "Foto de la pantalla" : a == HZC_FOTO5 ? "Foto dentro de 5 segundos" : a == HZC_VIDEO_AV ? "Grabar v\303\255" "deo con sonido"
+         : a == HZC_VIDEO ? "Grabar v\303\255" "deo sin sonido" : a == HZC_PARAR ? "Parar y guardar el v\303\255" "deo" : "M\303\241s opciones (Captura)";
+}
+static void hz_cap_dib(void *ctx, uint32_t W, uint32_t H)
+{
+    struct hz_menu_cap *M = (struct hz_menu_cap *)ctx;
+    hz_cap_geom(M, W, H);
+    (void)hz_cajon(M->r, W, H);
+    si_text(M->r.x + 18, M->r.y + 8, 30, "Captura de pantalla", 15, 0x00E8EEF8u, 1);
+    for (int i = 0; i < M->n; ++i) {
+        struct hz_rect f = { M->r.x + 8, M->r.y + 44 + i * M->fila, M->r.w - 16, M->fila - 4 };
+        int a = M->accion[i];
+        if (hz_dentro(f, mouse_x, mouse_y)) fb_fill_rrect_aa(f.x, f.y, f.w, f.h, 6, 0xFF1B2644u);
+        int ic = a == HZC_FOTO ? SI_SHUTTER : a == HZC_FOTO5 ? SI_TIMER : a == HZC_VIDEO_AV ? SI_REC : a == HZC_VIDEO ? SI_VIDEO : a == HZC_PARAR ? SI_STOP : SI_SCREEN;
+        si_icon(ic, f.x + 18, f.y + f.h / 2, 16, a == HZC_VIDEO_AV || a == HZC_PARAR ? 0x00EF4444u : 0x0067E8F9u);
+        si_text(f.x + 38, f.y, f.h, hz_cap_txt(a), 13, 0x00E8EEF8u, 0);
+    }
+    struct scrcap_info in; scrcap_info_get(&in);
+    char pie[120]; uint32_t q = 0; pie[0] = 0;
+    if (in.last[0]) { soma_str_put(pie, sizeof pie, &q, "\303\232ltima: "); soma_str_put(pie, sizeof pie, &q, in.last); }
+    else soma_str_put(pie, sizeof pie, &q, "ImprPant: foto \302\267 Control+ImprPant: v\303\255" "deo");
+    fb_set_clip(M->r.x + 18, M->r.y + M->r.h - 32, M->r.w - 36, 26);
+    si_text(M->r.x + 18, M->r.y + M->r.h - 32, 26, pie, 11, 0x008592A8u, 0);
+    fb_reset_clip();
+}
+static int hz_cap_cli(void *ctx, int32_t mx, int32_t my, uint32_t W, uint32_t H)
+{
+    struct hz_menu_cap *M = (struct hz_menu_cap *)ctx;
+    hz_cap_geom(M, W, H);
+    if (!hz_dentro(M->r, mx, my)) return 1;
+    int i = (my - M->r.y - 44) / M->fila;
+    if (my < M->r.y + 44 || i < 0 || i >= M->n) return 0;
+    M->elegida = M->accion[i];
+    return 1;
+}
+static int hz_cap_tec(void *ctx, char c) { (void)ctx; return c == 27; }
+static void hz_menu_captura(void)
+{
+    static struct hz_menu_cap M;
+    int st = scrcap_estado(0);
+    M.n = 0; M.elegida = 0;
+    if (st == SC_REC) M.accion[M.n++] = HZC_PARAR;
+    else if (st != SC_SAVING) { M.accion[M.n++] = HZC_FOTO; M.accion[M.n++] = HZC_FOTO5; M.accion[M.n++] = HZC_VIDEO_AV; M.accion[M.n++] = HZC_VIDEO; }
+    M.accion[M.n++] = HZC_APP;
+    hz_cj_anima = 1;
+    hz_modal(&M, 0, hz_cap_dib, hz_cap_cli, hz_cap_tec);
+    int r = 0;
+    switch (M.elegida) {                                     /* el cajon ya esta cerrado: lo que se guarde es el escritorio */
+    case HZC_FOTO:     r = scrcap_shot_async(0, 300); break;
+    case HZC_FOTO5:    r = scrcap_shot_async(0, 5000); if (!r) clip_toast("Foto dentro de 5 segundos"); break;
+    case HZC_VIDEO_AV: r = scrcap_start(SC_VIDEO | SC_AUDIO, 300); if (!r) clip_toast("Grabando la pantalla y el sonido: la camara de la barra (o Control+ImprPant) para parar"); break;
+    case HZC_VIDEO:    r = scrcap_start(SC_VIDEO, 300); if (!r) clip_toast("Grabando la pantalla: la camara de la barra (o Control+ImprPant) para parar"); break;
+    case HZC_PARAR:    r = scrcap_stop_async(); break;
+    case HZC_APP:      gui_open_capture(); break;
+    }
+    if (r == PERM_DENEGADO) clip_toast("La captura de pantalla est\303\241 desactivada en Ajustes > Privacidad");
+    else if (r == -16) clip_toast("Ya hay una captura en marcha");
+    else if (r < 0) clip_toast("No se pudo empezar la captura");
+}
+
+/* ---- SOMA_615_BATERIA: el cajon de la bateria: carga, estado y tiempo, y el modo de energia (rendimiento, equilibrado, ahorro) ---- */
+struct hz_menu_bat { struct hz_rect r; };
+static void hz_bat_geom(struct hz_menu_bat *M, uint32_t W, uint32_t H)
+{
+    struct hz_barra_g g; hz_geom_actual(W, H, &g);
+    M->r.w = 300; M->r.h = 168;
+    M->r.x = g.bateria.x + g.bateria.w / 2 - M->r.w / 2;
+    if (M->r.x + M->r.w > (int32_t)W - 12) M->r.x = (int32_t)W - 12 - M->r.w;
+    if (M->r.x < 12) M->r.x = 12;
+    M->r.y = hz_junto_barra_y(H, M->r.h, 0);
+}
+static struct hz_rect hz_bat_boton(const struct hz_menu_bat *M, int i) { struct hz_rect b = { M->r.x + 14 + i * 92, M->r.y + M->r.h - 46, 88, 32 }; return b; }
+static void hz_bat_dib(void *ctx, uint32_t W, uint32_t H)
+{
+    struct hz_menu_bat *M = (struct hz_menu_bat *)ctx;
+    hz_bat_geom(M, W, H);
+    (void)hz_cajon(M->r, W, H);
+    hst.valid = 0; hst_leer();
+    char t[80]; uint32_t q = 0; t[0] = 0;
+    if (hst.bateria < 0) soma_str_put(t, sizeof t, &q, "Sin bater\303\255" "a");
+    else { soma_str_put_dec(t, sizeof t, &q, (uint32_t)hst.bateria); soma_str_put(t, sizeof t, &q, " %"); }
+    int col = bat_nivel_color(hst.bateria, hst.carga);
+    si_text(M->r.x + 18, M->r.y + 10, 34, t, 22, col == 2 ? 0x00FCA5A5u : col == 1 ? 0x00FCD34Du : 0x00E8EEF8u, 1);
+    q = 0; t[0] = 0;
+    soma_str_put(t, sizeof t, &q, hst.carga && hst.bateria >= 100 ? "Cargada" : hst.carga == 1 ? "Cargando" : hst.carga == 2 ? "Enchufado" : "Con bater\303\255" "a");
+    if (hst.minutos != 0xFFFFFFFFu && hst.minutos && hst.carga != 2) {
+        soma_str_put(t, sizeof t, &q, hst.carga ? " \302\267 llena en " : " \302\267 quedan ");
+        if (hst.minutos >= 60u) { soma_str_put_dec(t, sizeof t, &q, hst.minutos / 60u); soma_str_put(t, sizeof t, &q, " h "); }
+        soma_str_put_dec(t, sizeof t, &q, hst.minutos % 60u); soma_str_put(t, sizeof t, &q, " min");
+    }
+    si_text(M->r.x + 18, M->r.y + 46, 24, t, 13, 0x00CBD5E1u, 0);
+    si_text(M->r.x + 18, M->r.y + 78, 24, "Modo de energ\303\255" "a", 12, 0x008592A8u, 0);
+#if defined(__x86_64__)
+    int perfil = cpupower_info() ? cpupower_info()->profile : -1;
+#endif
+    static const char *const nom[3] = { "Rendimiento", "Equilibrado", "Ahorro" };
+    for (int i = 0; i < 3; ++i) {
+        struct hz_rect b = hz_bat_boton(M, i);
+#if defined(__x86_64__)
+        int on = perfil == (i == 0 ? CP_RENDIMIENTO : i == 1 ? CP_EQUILIBRADO : CP_AHORRO);
+#else
+        int on = 0;
+#endif
+        fb_fill_rrect_aa(b.x, b.y, b.w, b.h, 7, on ? 0xFF4F46E5u : hz_dentro(b, mouse_x, mouse_y) ? 0xFF2A3654u : 0xFF1B2644u);
+        si_text_c(b.x, b.y, b.w, b.h, nom[i], 12, 0x00E8EEF8u, on);
+    }
+    fb_reset_clip();
+}
+static int hz_bat_cli(void *ctx, int32_t mx, int32_t my, uint32_t W, uint32_t H)
+{
+    struct hz_menu_bat *M = (struct hz_menu_bat *)ctx;
+    hz_bat_geom(M, W, H);
+    if (!hz_dentro(M->r, mx, my)) return 1;
+    for (int i = 0; i < 3; ++i) if (hz_dentro(hz_bat_boton(M, i), mx, my)) {
+#if defined(__x86_64__)
+        (void)cpupower_set_profile(i == 0 ? CP_RENDIMIENTO : i == 1 ? CP_EQUILIBRADO : CP_AHORRO, 1);
+#endif
+        return 0;
+    }
+    return 0;
+}
+static int hz_bat_tec(void *ctx, char c) { (void)ctx; return c == 27; }
+static void hz_menu_bateria(void)
+{
+    static struct hz_menu_bat M;
+    hz_cj_anima = 1;
+    hz_modal(&M, 0, hz_bat_dib, hz_bat_cli, hz_bat_tec);
+}
+
+/* ---- SOMA_620_EMOJI: el selector de emoji (Control+.). Pestanas por categoria (y los recientes), una rejilla que se desplaza con
+ * la rueda, y flechas + Intro. El emoji elegido se escribe donde estuviera escribiendo, como si se tecleara (console_inject_text,
+ * igual que el dictado), cuando el selector ya se ha cerrado. ---- */
+#define HZE_COL 10
+#define HZE_FIL 6
+#define HZE_CEL 44
+#define HZE_REC 20
+static uint32_t hze_rec[HZE_REC]; static int hze_nrec;
+struct hz_sel_emoji { struct hz_rect r; int cat, fila0, sel; uint32_t elegido; int lista[400]; int n; };
+static void hze_lista(struct hz_sel_emoji *M)
+{
+    M->n = 0;
+    if (M->cat < 0) { for (int i = 0; i < hze_nrec; i++) for (int k = 0; k < emoji_n(); k++) if (emoji_cp(k) == hze_rec[i]) { M->lista[M->n++] = k; break; } return; }
+    for (int k = 0; k < emoji_n() && M->n < 400; k++) if (emoji_cat(k) == M->cat) M->lista[M->n++] = k;
+}
+static void hze_geom(struct hz_sel_emoji *M, uint32_t W, uint32_t H)
+{
+    M->r.w = HZE_COL * HZE_CEL + 32; M->r.h = 56 + HZE_FIL * HZE_CEL + 40;
+    M->r.x = ((int32_t)W - M->r.w) / 2; M->r.y = ((int32_t)H - M->r.h) / 2;
+}
+static struct hz_rect hze_pest(const struct hz_sel_emoji *M, int c)   /* c = -1 recientes, 0.. categorias */
+{
+    struct hz_rect t = { M->r.x + 16 + (c + 1) * 44, M->r.y + 10, 40, 36 }; return t;
+}
+static void hze_dib(void *ctx, uint32_t W, uint32_t H)
+{
+    struct hz_sel_emoji *M = (struct hz_sel_emoji *)ctx;
+    hze_geom(M, W, H);
+    fb_fill_rrect_aa(M->r.x, M->r.y, M->r.w, M->r.h, 14, 0xF5111827u);
+    fb_stroke_rrect_aa(M->r.x, M->r.y, M->r.w, M->r.h, 14, 0xFF334155u);
+    for (int c = -1; c < emoji_ncat(); c++) {
+        struct hz_rect t = hze_pest(M, c);
+        if (c == M->cat) fb_fill_rrect_aa(t.x, t.y, t.w, t.h, 8, 0xFF1F2C4Du);
+        else if (hz_dentro(t, mouse_x, mouse_y)) fb_fill_rrect_aa(t.x, t.y, t.w, t.h, 8, 0xFF18213Au);
+        if (c < 0) si_icon(SI_TIMER, t.x + t.w / 2, t.y + t.h / 2, 18, 0x00CBD5E1u);
+        else { int k = 0; while (k < emoji_n() && emoji_cat(k) != c) k++; emoji_dibuja(t.x + 8, t.y + 6, 24, emoji_cp(k), 255); }
+    }
+    const char *nom = M->cat < 0 ? "Recientes" : emoji_nombre_cat(M->cat);
+    si_text_r(M->r.x + M->r.w - 18, M->r.y + 10, 36, nom, 13, 0x0094A3B8u, 1);
+    int32_t gx = M->r.x + 16, gy = M->r.y + 56;
+    fb_set_clip(gx, gy, HZE_COL * HZE_CEL, HZE_FIL * HZE_CEL);
+    for (int f = 0; f < HZE_FIL; f++) for (int c = 0; c < HZE_COL; c++) {
+        int i = (M->fila0 + f) * HZE_COL + c; if (i >= M->n) break;
+        struct hz_rect cl = { gx + c * HZE_CEL, gy + f * HZE_CEL, HZE_CEL, HZE_CEL };
+        if (i == M->sel) fb_fill_rrect_aa(cl.x + 2, cl.y + 2, cl.w - 4, cl.h - 4, 8, 0xFF2A3654u);
+        else if (hz_dentro(cl, mouse_x, mouse_y)) fb_fill_rrect_aa(cl.x + 2, cl.y + 2, cl.w - 4, cl.h - 4, 8, 0xFF1B2644u);
+        emoji_dibuja(cl.x + 6, cl.y + 6, 32, emoji_cp(M->lista[i]), 255);
+    }
+    fb_reset_clip();
+    if (!M->n) si_text_c(gx, gy, HZE_COL * HZE_CEL, HZE_FIL * HZE_CEL, "Todav\303\255a no has usado ninguno", 13, 0x008592A8u, 0);
+    si_text(M->r.x + 18, M->r.y + M->r.h - 34, 28, "Clic o Intro: escribirlo \302\267 rueda o flechas: moverse \302\267 Tab: otra categor\303\255" "a \302\267 Esc: cerrar", 11, 0x008592A8u, 0);
+    fb_damage(M->r.x, M->r.y, M->r.w, M->r.h);
+}
+static void hze_ve(struct hz_sel_emoji *M)                      /* que la seleccion quede a la vista */
+{
+    if (M->sel < 0) return;
+    int f = M->sel / HZE_COL;
+    if (f < M->fila0) M->fila0 = f;
+    if (f >= M->fila0 + HZE_FIL) M->fila0 = f - HZE_FIL + 1;
+}
+static void hze_cat(struct hz_sel_emoji *M, int c) { M->cat = c; M->fila0 = 0; hze_lista(M); M->sel = M->n ? 0 : -1; }
+static int hze_cli(void *ctx, int32_t mx, int32_t my, uint32_t W, uint32_t H)
+{
+    struct hz_sel_emoji *M = (struct hz_sel_emoji *)ctx;
+    hze_geom(M, W, H);
+    if (!hz_dentro(M->r, mx, my)) return 1;
+    for (int c = -1; c < emoji_ncat(); c++) if (hz_dentro(hze_pest(M, c), mx, my)) { hze_cat(M, c); return 0; }
+    int32_t gx = M->r.x + 16, gy = M->r.y + 56;
+    if (mx >= gx && my >= gy && mx < gx + HZE_COL * HZE_CEL && my < gy + HZE_FIL * HZE_CEL) {
+        int i = (M->fila0 + (my - gy) / HZE_CEL) * HZE_COL + (mx - gx) / HZE_CEL;
+        if (i < M->n) { M->elegido = emoji_cp(M->lista[i]); return 1; }
+    }
+    return 0;
+}
+static int hze_tec(void *ctx, char c)
+{
+    struct hz_sel_emoji *M = (struct hz_sel_emoji *)ctx;
+    if (c == 27) return 1;
+    if (c == '\n' || c == '\r') { if (M->sel >= 0 && M->sel < M->n) { M->elegido = emoji_cp(M->lista[M->sel]); return 1; } return 0; }
+    if (c == '\t') { hze_cat(M, M->cat + 1 >= emoji_ncat() ? -1 : M->cat + 1); return 0; }
+    int d = c == 2 ? -1 : c == 6 ? 1 : c == 16 ? -HZE_COL : c == 14 ? HZE_COL : 0;   /* flechas: izquierda, derecha, arriba, abajo */
+    if (d && M->n) { int s = M->sel + d; if (s < 0) s = 0; if (s >= M->n) s = M->n - 1; M->sel = s; hze_ve(M); }
+    return 0;
+}
+static void hz_selector_emoji(void)
+{
+    static struct hz_sel_emoji M;
+    M.elegido = 0;
+    hze_cat(&M, hze_nrec ? -1 : 0);
+    hz_cj_anima = 0;
+    hz_modal(&M, 1, hze_dib, hze_cli, hze_tec);
+    if (M.elegido) {
+        int j = 0; while (j < hze_nrec && hze_rec[j] != M.elegido) j++;   /* a los recientes, delante */
+        if (j == hze_nrec && hze_nrec < HZE_REC) hze_nrec++;
+        if (j >= HZE_REC) j = HZE_REC - 1;
+        for (; j > 0; j--) hze_rec[j] = hze_rec[j - 1];
+        hze_rec[0] = M.elegido;
+        char u[5]; emoji_utf8(M.elegido, u); (void)console_inject_text(u);
+        kprint("[emoji] elegido "); kprint(u); kprint("\n");
+    }
+}
+
 /* clic en la barra: 1 si era suyo (ya atendido) */
 static int hz_barra_clic(int32_t mx, int32_t my, uint32_t W, uint32_t H)
 {
@@ -661,6 +1048,11 @@ static int hz_barra_clic(int32_t mx, int32_t my, uint32_t W, uint32_t H)
         else her_open_app(APP_AGENT_CHAT, W, H);                 /* con ventanas: la conversacion con SOMA */
         return 1;
     }
+    if (hz_dentro(g.monitor, mx, my)) { hz_cajon_abre(APP_SYSMON, g.monitor, W, H); return 1; }   /* SOMA_568_BARRA_CAJONES */
+    if (hz_dentro(g.avisos, mx, my)) { hz_menu_avisos(); return 1; }   /* SOMA_609_AVISOS */
+    if (hz_dentro(g.captura, mx, my)) { hz_menu_captura(); return 1; }   /* SOMA_614_CAPTURA_BARRA */
+    if (g.bateria.w && hz_dentro(g.bateria, mx, my)) { hz_menu_bateria(); return 1; }   /* SOMA_615_BATERIA */
+    if (g.privacidad.w && hz_dentro(g.privacidad, mx, my)) { void settings_goto_privacidad(void); hz_cajon_abre_ex(APP_SETTINGS, g.privacidad, W, H, 0); settings_goto_privacidad(); return 1; }   /* SOMA_604 */
     if (hz_dentro(g.red, mx, my)) { hz_cajon_abre(APP_SETTINGS, g.red, W, H); return 1; }   /* SOMA_507_CAJONES: Ajustes > Redes, como cajon */
     if (hz_dentro(g.hora, mx, my)) { hz_cajon_abre(APP_AGENDA, g.hora, W, H); return 1; }   /* SOMA_507_CAJONES: el calendario, como cajon */
     if (hz_dentro(g.ayuda, mx, my)) { hz_ayuda_pedida = 1; return 1; }   /* SOMA_475_HZ_TECLAS: la ayuda de Horizonte */
@@ -719,7 +1111,7 @@ static void hz_ico_columnas(int32_t cx, int32_t cy, int cual, uint32_t col)
     fb_fill_rect((uint32_t)(cual == 0 ? x + 2 : x + w / 2 + 2), (uint32_t)(y + 2), (uint32_t)(w / 2 - 4), (uint32_t)(h - 4), col);
 }
 
-enum { HZF_APP = 1, HZF_SOMA, HZF_TERMINAL, HZF_INTERNET, HZF_ARCHIVOS, HZF_VOLVER, HZF_COLUMNA };   /* SOMA_476_HZ_COLUMNAS: HZF_COLUMNA (ent: 0 izq, 1 der, 2 centro, 3 soltar) */
+enum { HZF_APP = 1, HZF_SOMA, HZF_TERMINAL, HZF_INTERNET, HZF_ARCHIVOS, HZF_VOLVER, HZF_COLUMNA, HZF_RES };   /* HZF_RES: SOMA_612_BUSQUEDA (ent = indice en hz_res) */   /* SOMA_476_HZ_COLUMNAS: HZF_COLUMNA (ent: 0 izq, 1 der, 2 centro, 3 soltar) */
 enum { HZA_NADA = 0, HZA_FILA, HZA_TODAS, HZA_RECORRIDO, HZA_ABIERTO, HZA_FONDO };   /* SOMA_474_HZ_ABIERTO: HZA_ABIERTO; SOMA_501_FONDO: HZA_FONDO */
 #define HZ_INI_FILAS 10
 struct hz_fila { int tipo, ent; };
@@ -758,6 +1150,17 @@ static void hz_inicio_filas_columna(struct hz_inicio *I)
             for (int i = her_num_windows - 2; i >= 0; --i) if (her_windows[i].col == lado) { I->f[I->nf].tipo = HZF_COLUMNA; I->f[I->nf++].ent = 1000 + (int)her_windows[i].wid; break; }
         }
 }
+/* SOMA_612_BUSQUEDA: lo encontrado en Mi unidad y el correo para lo que se escribe (se busca solo cuando cambia el texto) */
+#include "buscador.h"
+static struct bus_res hz_res[3]; static int hz_res_n; static char hz_res_q[96];
+static void hz_res_busca(const struct hz_inicio *I)
+{
+    uint32_t i = 0; while (i < I->qn && i + 1 < sizeof hz_res_q && hz_res_q[i] == I->q[i]) i++;
+    if (i == I->qn && !hz_res_q[i]) return;
+    for (i = 0; i < I->qn && i + 1 < sizeof hz_res_q; ++i) hz_res_q[i] = I->q[i];
+    hz_res_q[i] = 0;
+    hz_res_n = I->qn >= 3 ? bus_busca_rapido(hz_res_q, hz_res, 3) : 0;
+}
 static void hz_inicio_filas(struct hz_inicio *I)
 {
     I->nf = 0;
@@ -776,6 +1179,8 @@ static void hz_inicio_filas(struct hz_inicio *I)
         int frase = 0; for (uint32_t i = 0; i < I->qn; ++i) if (I->q[i] == ' ' && i + 1 < I->qn && I->q[i + 1] != ' ') frase = 1;
         int fuerte = frase ? 95 : 85;                     /* una frase solo abre una aplicacion si es su nombre o un alias exacto */
         for (int i = 0; i < k && I->nf < HZ_INI_FILAS; ++i) if (pts[i] >= fuerte) { I->f[I->nf].tipo = HZF_APP; I->f[I->nf++].ent = idx[i]; }
+        hz_res_busca(I);                                      /* SOMA_612_BUSQUEDA */
+        for (int i = 0; i < hz_res_n && I->nf < HZ_INI_FILAS - 4; ++i) { I->f[I->nf].tipo = HZF_RES; I->f[I->nf++].ent = i; }
         I->f[I->nf].tipo = HZF_SOMA; I->f[I->nf++].ent = -1;
         for (int i = 0; i < k && I->nf < HZ_INI_FILAS - 2; ++i) if (pts[i] < fuerte) { I->f[I->nf].tipo = HZF_APP; I->f[I->nf++].ent = idx[i]; }
         {   int dup = 0;                                      /* SOMA_485_HZ_FRASES: si «Mis archivos» ya esta en la lista, no se repite */
@@ -798,7 +1203,15 @@ static void hz_fila_texto(const struct hz_inicio *I, const struct hz_fila *f, ch
     case HZF_SOMA:     HZP("Pregunt\303\241rselo a SOMA: \302\253"); HZP(I->q); HZP("\302\273"); break;
     case HZF_TERMINAL: HZP("Ejecutar en el Terminal: "); HZP(ord && *ord ? ord : "(escribe la orden)"); break;
     case HZF_INTERNET: HZP("Buscar \302\253"); HZP(I->q); HZP("\302\273 en Internet"); break;
-    case HZF_ARCHIVOS: HZP("Buscarlo en Mis archivos"); break;   /* SOMA_485_HZ_FRASES: antes «Abrir Mis archivos (para buscarlo tu)» */
+    case HZF_ARCHIVOS: HZP("Buscarlo en Mis archivos"); break;
+    case HZF_RES:                                            /* SOMA_612_BUSQUEDA: «nombre · carpeta» o «asunto · Correo de ...» */
+        if (f->ent >= 0 && f->ent < hz_res_n) {
+            const struct bus_res *r = &hz_res[f->ent];
+            HZP(r->titulo); HZP("  \302\267  ");
+            const char *d = r->donde; if (d[0] == '/' && d[1] == 'u' && d[8] == 0) d = "Mi unidad"; else if (d[0] == '/' && d[1] == 'u' && d[8] == '/') d += 9;
+            HZP(d);
+        }
+        break;   /* SOMA_485_HZ_FRASES: antes «Abrir Mis archivos (para buscarlo tu)» */
     case HZF_VOLVER:   HZP("Volver"); break;
     case HZF_COLUMNA: {                                      /* SOMA_476_HZ_COLUMNAS */
         char nm[64]; nm[0] = 0; if (her_num_windows > 0) her_win_nombre(&her_windows[her_num_windows - 1], nm, sizeof nm);
@@ -957,6 +1370,7 @@ static int hz_inicio_hace(struct hz_inicio *Ip, uint32_t W, uint32_t H)
     if (f.tipo == HZF_APP && f.ent >= 0 && f.ent < HER_DOCK_ITEM_COUNT) {
         enum app_mode app = her_dock_items[f.ent].app;
         if (app == APP_FILE_MANAGER) her_open_app_path(APP_FILE_MANAGER, "/usuario", W, H);
+        else if (hz_cajon_de(app, W, H)) { }                 /* SOMA_568_BARRA_CAJONES: Ajustes, Calendario y Monitor, colgados de su icono */
         else her_open_app(app, W, H);
         if (agent_global_len && I.qn) { agent_global_len = 0; agent_global_cursor = 0; agent_global_cmd[0] = 0; }
     } else if (f.tipo == HZF_SOMA) {
@@ -974,6 +1388,8 @@ static int hz_inicio_hace(struct hz_inicio *Ip, uint32_t W, uint32_t H)
         browser_load_url(url);
     } else if (f.tipo == HZF_ARCHIVOS) {
         her_open_app_path(APP_FILE_MANAGER, "/usuario", W, H);
+    } else if (f.tipo == HZF_RES && f.ent >= 0 && f.ent < hz_res_n) {   /* SOMA_612_BUSQUEDA */
+        (void)bus_abre(&hz_res[f.ent]);
     } else if (f.tipo == HZF_COLUMNA && her_num_windows > 0) {   /* SOMA_476_HZ_COLUMNAS */
         struct hz_mov mv; hz_mov_antes(&mv, her_num_windows - 1);   /* SOMA_498_MOVIMIENTO */
         if (f.ent >= 1000) { int ov = her_wid_visible((uint32_t)(f.ent - 1000)); if (ov >= 0 && her_windows[ov].col) hz_columna_pon(her_num_windows - 1, her_windows[ov].col, W, H); }   /* SOMA_477_HZ_PILAS */
@@ -1369,7 +1785,7 @@ static void hz_cierra(int idx)
 static void hz_botones_titulo(struct her_win_node *win, int activa)
 {
     int32_t x = (int32_t)win->x, y = (int32_t)win->y, w = (int32_t)win->w;
-    if (w <= 120) return;
+    if (w <= 120 || win->cajon) return;                      /* SOMA_568_BARRA_CAJONES: un cajon de la barra no lleva botones, como el de apagar */
     int32_t cy = y + HER_TITLE_H / 2, mx = g_mouse_x_s, my = g_mouse_y_s;
     uint32_t ic = activa ? 0xFFE2E8F0u : 0xFF7C8AA0u;
     static const char *const nombre[3] = { "Apartar", "Maximizar", "Cerrar" };
@@ -2557,6 +2973,7 @@ static void hz_prueba_horizonte(uint32_t cw, uint32_t ch)
         for (int vuelta = 0; vuelta < 3 && !fallo; ++vuelta) {   /* tres vueltas: la memoria se mide en la ultima (las primeras llenan las caches de la aplicacion a cada tamano) */
         cabe = 1;
         size_t u0 = 0, f0 = 0, u1 = 0, f1 = 0; kheap_stats(&u0, &f0);
+        her_duenos_antes();                                  /* SOMA_542_PRUEBA_DUENOS: lo de otras aplicaciones no cuenta */
         int antes = her_num_windows;
         her_open_app(app, cw, ch);
         if (her_num_windows != antes + 1) { fallo = "NO SE ABRIO"; goto fin; }
@@ -2613,7 +3030,7 @@ static void hz_prueba_horizonte(uint32_t cw, uint32_t ch)
             for (int i = her_num_windows - 1; i >= 0; --i) if (her_windows[i].app == app && (!ayuda || her_windows[i].wid != ayuda)) { hz_cierra_confirmada(her_windows[i].wid); break; }
         }
         kheap_stats(&u1, &f1);
-        delta = (int64_t)u1 - (int64_t)u0;
+        delta = (int64_t)u1 - (int64_t)u0 - her_duenos_ajeno(app);   /* SOMA_542_PRUEBA_DUENOS */
         if (vuelta > 0 && delta < dmin) dmin = delta;            /* una fuga de verdad aparece en todas las vueltas (otros hilos tambien piden memoria) */
         thread_sleep(2);
         }
@@ -2679,6 +3096,11 @@ static uint32_t hz_barra_firma(const struct hz_barra_g *g, uint32_t W, uint32_t 
     }
     char hora[6]; hz_hora(hora); for (int i = 0; i < 5; ++i) h = hz_fnv(h, (uint8_t)hora[i]);
     h = hz_fnv(h, (uint32_t)hst.red);
+    h = hz_fnv(h, (uint32_t)(hst.bateria * 4 + hst.carga));   /* SOMA_615_BATERIA */
+    h = hz_fnv(h, perm_en_uso());                            /* SOMA_604_PERMISOS */
+    h = hz_fnv(h, avisos_firma() * 131u + avisos_sin_leer()); /* SOMA_609_AVISOS */
+    { uint32_t ms = 0; int st = scrcap_estado(&ms); h = hz_fnv(h, (uint32_t)st);   /* SOMA_614_CAPTURA_BARRA: con el raton encima, el rotulo dice el tiempo */
+      if (st == SC_REC && hz_dentro(g->captura, mx, my)) h = hz_fnv(h, ms / 1000u); }
     h = hz_fnv(h, (uint32_t)hzp_abierto);                    /* SOMA_489_HZ_UNICO: el boton de SOMA se ve pulsado con el panel abierto */
     h = hz_fnv(h, (uint32_t)hz_tema_claro);                  /* SOMA_504_APARIENCIA: al cambiar de tema, la barra guardada ya no vale */
     int e = hz_soma_e(); h = hz_fnv(h, (uint32_t)e); h = hz_fnv(h, (uint32_t)(e == HZS_TRABAJA ? hz_soma_fase() : -1));
@@ -2694,6 +3116,38 @@ static void hz_tip_dibuja(const struct hz_barra_g *g, int32_t mx, int32_t my, ui
     if (hz_dentro(g->soma, mx, my)) { t = "SOMA: abrir lo que necesites o preguntarle (tecla Windows) \302\267 clic derecho: parar"; r = g->soma; }   /* SOMA_489_HZ_UNICO */
     else if (hz_dentro(g->red, mx, my)) { t = hst.red == 3 ? "Red: conectada \302\267 clic: Ajustes" : (hst.red == 2 || hst.red == 4) ? "Red: enlace sin direcci\303\263n \302\267 clic: Ajustes" : "Red: sin conexi\303\263n \302\267 clic: Ajustes"; r = g->red; }
     else if (hz_dentro(g->hora, mx, my)) { t = "Calendario"; r = g->hora; }
+    else if (hz_dentro(g->monitor, mx, my)) { t = "Monitor del sistema"; r = g->monitor; }   /* SOMA_568_BARRA_CAJONES */
+    else if (g->bateria.w && hz_dentro(g->bateria, mx, my)) {                           /* SOMA_615_BATERIA */
+        uint32_t q = 0; buf[0] = 0;
+        soma_str_put(buf, sizeof buf, &q, "Bater\303\255" "a: "); soma_str_put_dec(buf, sizeof buf, &q, (uint32_t)hst.bateria); soma_str_put(buf, sizeof buf, &q, " %");
+        soma_str_put(buf, sizeof buf, &q, hst.carga == 1 ? " \302\267 cargando" : hst.carga == 2 ? " \302\267 enchufado" : "");
+        if (hst.minutos != 0xFFFFFFFFu && hst.minutos && hst.carga != 2) {
+            soma_str_put(buf, sizeof buf, &q, hst.carga ? " \302\267 llena en " : " \302\267 quedan ");
+            if (hst.minutos >= 60u) { soma_str_put_dec(buf, sizeof buf, &q, hst.minutos / 60u); soma_str_put(buf, sizeof buf, &q, " h "); }
+            soma_str_put_dec(buf, sizeof buf, &q, hst.minutos % 60u); soma_str_put(buf, sizeof buf, &q, " min");
+        }
+        soma_str_put(buf, sizeof buf, &q, " \302\267 clic: energ\303\255" "a");
+        t = buf; r = g->bateria; }
+    else if (hz_dentro(g->captura, mx, my)) {                                            /* SOMA_614_CAPTURA_BARRA */
+        uint32_t ms = 0, q = 0; int st = scrcap_estado(&ms); buf[0] = 0;
+        if (st == SC_REC) { soma_str_put(buf, sizeof buf, &q, "Grabando la pantalla: "); soma_str_put_dec(buf, sizeof buf, &q, ms / 60000u); soma_str_put(buf, sizeof buf, &q, ":");
+                            if ((ms / 1000u) % 60u < 10u) { soma_str_put(buf, sizeof buf, &q, "0"); }
+                            soma_str_put_dec(buf, sizeof buf, &q, (ms / 1000u) % 60u); soma_str_put(buf, sizeof buf, &q, " \302\267 clic: parar"); }
+        else if (st == SC_SAVING) soma_str_put(buf, sizeof buf, &q, "Guardando el v\303\255" "deo...");
+        else soma_str_put(buf, sizeof buf, &q, "Captura: foto o v\303\255" "deo de la pantalla (ImprPant)");
+        t = buf; r = g->captura; }
+    else if (hz_dentro(g->avisos, mx, my)) {                                             /* SOMA_609_AVISOS */
+        uint32_t n = avisos_sin_leer(), q = 0; buf[0] = 0;
+        soma_str_put(buf, sizeof buf, &q, avisos_no_molestar() ? "Avisos (no molestar activado)" : "Avisos");
+        if (n) { soma_str_put(buf, sizeof buf, &q, ": "); soma_str_put_dec(buf, sizeof buf, &q, n); soma_str_put(buf, sizeof buf, &q, n == 1 ? " sin leer" : " sin leer"); }
+        t = buf; r = g->avisos; }
+    else if (g->privacidad.w && hz_dentro(g->privacidad, mx, my)) {                     /* SOMA_604_PERMISOS */
+        uint32_t u = perm_en_uso(); buf[0] = 0; uint32_t q = 0;
+        soma_str_put(buf, sizeof buf, &q, "En uso: ");
+        if (u & 1) soma_str_put(buf, sizeof buf, &q, "c\303\241mara ");
+        if (u & 2) soma_str_put(buf, sizeof buf, &q, "micr\303\263" "fono ");
+        if (u & 4) soma_str_put(buf, sizeof buf, &q, "grabaci\303\263n de pantalla ");
+        soma_str_put(buf, sizeof buf, &q, "\302\267 clic: Privacidad"); t = buf; r = g->privacidad; }
     else if (hz_dentro(g->ayuda, mx, my)) { t = "Ayuda (F1)"; r = g->ayuda; }
     else if (hz_dentro(g->apagar, mx, my)) { t = "Apagar, reiniciar o bloquear"; r = g->apagar; }
     else if (hz_dentro(g->fichas, mx, my)) {

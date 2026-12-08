@@ -23,6 +23,13 @@
 #include "medios.h"
 #include "smp.h"            /* SOMA_449_CONSOLAS: el cuadro en otro nucleo */
 #endif
+#if defined(__x86_64__) && !defined(WEB_HOST_TEST)
+#define EMU_REMOTO 1        /* SOMA_577_EMULADORES_FUERA: las consolas emulan en un proceso de ring 3 (src/user/emusvc.c) */
+#include "sandbox.h"
+#include "usermode.h"
+#include "emu_abi.h"
+extern const uint8_t _binary_emusvc_elf_start[], _binary_emusvc_elf_end[];
+#endif
 
 extern int keyboard_ctrl_held(void);
 extern int keyboard_shift_held(void);
@@ -113,9 +120,121 @@ static void avisa_t(const char *m, int err) { cpy(g_msg, m, sizeof g_msg); g_msg
 static void avisa(const char *m) { avisa_t(m, 0); }
 static void error(const char *m) { avisa_t(m, 1); }
 
+#ifdef EMU_REMOTO
+/* ---------------------------------------------------------------- SOMA_577_EMULADORES_FUERA: la consola en su proceso
+ * Aqui solo queda hablar con el proceso: ordenes por la region compartida y lo que devuelve, comprobado. Si el proceso muere (una ROM
+ * que rompe el emulador) o deja de responder, se avisa y el juego se para; el nucleo sigue. */
+static struct sbx_call g_rc; static struct uregion g_rsh; static int g_ridx = -1;
+static struct emu_ctl *g_rctl;
+static uint32_t g_r_est_tam; static int g_r_tv = 320, g_r_pal, g_r_nucleo;
+#define RBAR() __asm__ volatile ("" ::: "memory")
+static int r_vivo(void) { return g_ridx >= 0 && usermode_proc_alive(g_ridx); }
+static void r_cp(uint32_t off, uint8_t *p, uint32_t n, int escribe)
+{
+    while (n) {
+        uint32_t k = off >> 12, o = off & 0xFFFu, c = 4096u - o; if (c > n) c = n;
+        if (k >= g_rsh.npages || !g_rsh.frames[k]) return;
+        uint8_t *f = (uint8_t *)(uintptr_t)g_rsh.frames[k] + o;
+        if (escribe) memcpy(f, p, c); else memcpy(p, f, c);
+        off += c; p += c; n -= c;
+    }
+}
+static void r_termina(void)
+{
+    if (g_ridx < 0) return;
+    if (r_vivo()) {                                        /* se le pide que acabe; si no, se para */
+        g_rctl->cmd = EMU_C_FIN; RBAR(); g_rctl->seq = g_rctl->seq + 1; usermode_avisa(g_ridx);
+        uint64_t t0 = timer_get_uptime_ms();
+        while (r_vivo() && timer_get_uptime_ms() - t0 < 300) thread_sleep(2);
+    }
+    sbx_termina(&g_rc, g_ridx, &g_rsh);
+    g_ridx = -1; g_rctl = 0; g_r_nucleo = 0;
+}
+/* una orden: 0 hecha; -1 el proceso murio o no respondio (y queda parado) */
+static void r_cae(int murio)
+{
+    r_termina();
+    g_jugando = 0;
+    error(murio ? "La consola se ha detenido: esa ROM ha roto el emulador (el resto del sistema sigue bien)."
+                : "La consola ha dejado de responder y se ha parado.");
+}
+static int r_orden(uint32_t cmd, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4)
+{
+    if (g_ridx < 0) return -1;
+    if (!r_vivo()) { r_cae(1); return -1; }
+    g_rctl->a[0] = a0; g_rctl->a[1] = a1; g_rctl->a[2] = a2; g_rctl->a[3] = a3; g_rctl->a[4] = a4;
+    g_rctl->cmd = cmd; RBAR();
+    uint32_t seq = g_rctl->seq + 1; g_rctl->seq = seq;
+    usermode_avisa(g_ridx);
+    uint64_t t0 = timer_get_uptime_ms();
+    while (g_rctl->hecho != seq) {
+        if (!r_vivo() || timer_get_uptime_ms() - t0 > 5000) { r_cae(!r_vivo()); return -1; }
+        thread_sleep(1);
+        RBAR();
+    }
+    RBAR();
+    return 0;
+}
+/* lanza el proceso con la ROM: 0 bien; 1 la consola no la acepta (motivo en por); -1 no se pudo */
+static int r_lanza(const struct emu_sis *s, const uint8_t *rom, uint32_t n, int region, const char *ruta, char *por, uint32_t pcap)
+{
+    r_termina();
+    por[0] = 0;
+    uint32_t sis = 0; while (EMU_SISTEMAS[sis] && EMU_SISTEMAS[sis] != s) sis++;
+    if (!EMU_SISTEMAS[sis]) return -1;
+    uint32_t len = (uint32_t)sizeof(struct emu_req) + n;
+    uint8_t *buf = (uint8_t *)kmalloc(len);
+    if (!buf) return -1;
+    struct emu_req *q = (struct emu_req *)buf;
+    memset(q, 0, sizeof *q);
+    q->sis = sis; q->n = n; q->region = region;
+    cpy(q->ruta, ruta, sizeof q->ruta);
+    memcpy(buf + sizeof *q, rom, n);
+    sbx_prepare(&g_rc, 0, buf, len, EMU_HEAP);
+    const uint32_t caps = (1u << SYS_SLEEP);
+    g_ridx = sbx_lanza_ex(&g_rc, "consolas", _binary_emusvc_elf_start, (size_t)(_binary_emusvc_elf_end - _binary_emusvc_elf_start),
+                          0x7FFFFFFFu, caps, &g_rsh, EMU_SH_VA, EMU_SH_PAGES, SBX_L_HILOS | SBX_L_AVISO);
+    kfree(buf);
+    if (g_ridx < 0) { g_ridx = -1; return -1; }
+    g_rctl = (struct emu_ctl *)(uintptr_t)g_rsh.frames[0];
+    uint64_t t0 = timer_get_uptime_ms();
+    while (g_rctl->estado == EMU_E_ARRANCANDO && r_vivo() && timer_get_uptime_ms() - t0 < 10000) thread_sleep(2);
+    RBAR();
+    int e = g_rctl->estado;
+    if (g_rctl->magic != EMU_MAGIC || g_rctl->version != EMU_VERSION) e = EMU_E_ERROR;
+    if (e != EMU_E_LISTO) {
+        int rechaza = e == EMU_E_ERROR && g_rctl->r[7] == 1;
+        if (rechaza) { uint32_t k = 0; for (; k + 1 < pcap && k + 1 < sizeof g_rctl->err && g_rctl->err[k]; k++) por[k] = g_rctl->err[k]; por[k] = 0; }
+        r_termina();
+        return rechaza ? 1 : -1;
+    }
+    g_r_est_tam = g_rctl->estado_tam > EMU_BUF_MAX ? EMU_BUF_MAX : g_rctl->estado_tam;
+    g_r_pal = g_rctl->r[4] != 0; g_r_tv = 320; g_r_nucleo = 0;
+    return 0;
+}
+static void r_texto(char *d, uint32_t cap, const char *s, uint32_t scap)
+{
+    uint32_t k = 0; for (; k + 1 < cap && k + 1 < scap && s[k]; k++) d[k] = s[k];
+    d[k] = 0;
+}
+#endif
+
 static void nombre_guardado(char *o, int cap, const char *ext) { o[0] = 0; cat(o, S ? S->carpeta : "/md", cap); cat(o, "/", cap); cat(o, g_base, cap); cat(o, ext, cap); }
 static void guarda_sram(void)
 {
+#ifdef EMU_REMOTO
+    if (!S || g_ridx < 0) return;
+    if (r_orden(EMU_C_SRAM_LEE, 0, 0, 0, 0, 0)) return;
+    uint32_t t = (uint32_t)g_rctl->r[0]; int su = g_rctl->r[1];
+    if (!t || !su || t > EMU_BUF_MAX) return;
+    uint8_t *b = (uint8_t *)kmalloc(t);
+    if (!b) return;
+    r_cp(EMU_BUF_OFF, b, t, 0);
+    char nr[64]; nombre_guardado(nr, sizeof nr, ".srm");
+    if (vfs_write(nr, (const char *)b, t) >= 0) (void)r_orden(EMU_C_SRAM_LIMPIA, 0, 0, 0, 0, 0);
+    kfree(b);
+    return;
+#endif
     if (!S || !E) return;
     uint32_t tam = 0; int sucia = 0; uint8_t *m = S->sram(E, &tam, &sucia);
     if (!m || !tam || !sucia) return;
@@ -124,6 +243,16 @@ static void guarda_sram(void)
 }
 static void carga_sram(void)
 {
+#ifdef EMU_REMOTO
+    {
+        char nr[64]; nombre_guardado(nr, sizeof nr, ".srm");
+        uint32_t k = 0; char *b = vfs_read_alloc(nr, &k);
+        if (k > EMU_BUF_MAX) k = EMU_BUF_MAX;
+        if (b) { r_cp(EMU_BUF_OFF, (uint8_t *)b, k, 1); kfree(b); } else k = 0;
+        (void)r_orden(EMU_C_SRAM_PON, k, S == &EMU_MD, 0, 0, 0);       /* la Mega Drive empieza con la SRAM a FF */
+        return;
+    }
+#endif
     uint32_t tam = 0; int sucia = 0; uint8_t *m = S->sram(E, &tam, &sucia);
     if (!m || !tam) return;
     char n[64]; nombre_guardado(n, sizeof n, ".srm");
@@ -180,6 +309,33 @@ static void carga_rom(void)
         char m[160]; m[0] = 0; cat(m, "Ese archivo no es una ROM que sepa jugar (", sizeof m); cat(m, emu_extensiones(), sizeof m); cat(m, ").", sizeof m);
         error(m); return;
     }
+#ifdef EMU_REMOTO
+    {                                                                  /* SOMA_577_EMULADORES_FUERA: la ROM, a su proceso */
+        char pq[160];
+        S = 0; M = 0;
+        int e = r_lanza(s, g_rom, n, s->region ? g_region : -1, ruta, pq, sizeof pq);
+        if (e) {
+            char m[240]; m[0] = 0;
+            if (e > 0) { cat(m, "Esa ROM no se puede jugar en la ", sizeof m); cat(m, s->nombre, sizeof m); cat(m, ".", sizeof m); if (pq[0]) { cat(m, " ", sizeof m); cat(m, pq, sizeof m); } }
+            else cat(m, "No se pudo arrancar la consola (sin memoria o sin procesos libres).", sizeof m);
+            error(m); return;
+        }
+        S = s;
+        cpy(g_ruta, ruta, sizeof g_ruta);
+        md_base(ruta, g_base, sizeof g_base);
+        char t[64]; r_texto(t, sizeof t, g_rctl->titulo, sizeof g_rctl->titulo);
+        cpy(g_titulo, t[0] ? t : g_base, sizeof g_titulo);
+        carga_sram();
+        if (g_ridx < 0) return;
+        g_pal = g_r_pal;
+        g_pausa = 0; g_jugando = 1;
+        rec_pon(ruta);
+        char rg[48]; r_texto(rg, sizeof rg, g_rctl->region, sizeof g_rctl->region);
+        char m[160]; m[0] = 0; cat(m, S->nombre, sizeof m); cat(m, ": ", sizeof m); cat(m, g_titulo, sizeof m); cat(m, "  (", sizeof m); cat(m, rg, sizeof m); cat(m, ")", sizeof m);
+        avisa(m);
+        return;
+    }
+#endif
     if (!E || g_e_tam != s->tam) {
         if (E) kfree(E);
         E = kmalloc(s->tam); g_e_tam = E ? s->tam : 0;
@@ -210,11 +366,26 @@ static void orden(void)
     int o = g_orden; g_orden = O_NADA;
     switch (o) {
     case O_CARGA: carga_rom(); break;
-    case O_REINICIO: if (g_jugando) { guarda_sram(); S->reinicia(E); S->salida(E, 0); avisa("Reiniciada."); } break;
+    case O_REINICIO: if (g_jugando) {
+        guarda_sram();
+#ifdef EMU_REMOTO
+        if (r_orden(EMU_C_REINICIA, 0, 0, 0, 0, 0) || r_orden(EMU_C_SALIDA, 0, 0, 0, 0, 0)) break;
+#else
+        S->reinicia(E); S->salida(E, 0);
+#endif
+        avisa("Reiniciada."); } break;
     case O_GUARDA: if (g_jugando) {
+#ifdef EMU_REMOTO
+        uint32_t t = g_r_est_tam ? g_r_est_tam : 1; uint8_t *b = (uint8_t *)kmalloc(t);
+        if (!b) { error("Sin memoria para guardar."); break; }
+        uint32_t k = 0;
+        if (r_orden(EMU_C_GUARDA, 0, 0, 0, 0, 0) == 0) { k = (uint32_t)g_rctl->r[0]; if (k > t) k = 0; if (k) r_cp(EMU_BUF_OFF, b, k, 0); }
+        else { kfree(b); break; }
+#else
         uint32_t t = S->estado_tam(); uint8_t *b = (uint8_t *)kmalloc(t);
         if (!b) { error("Sin memoria para guardar."); break; }
         uint32_t k = S->estado_guarda(E, b, t);
+#endif
         char n[64], e[6] = ".e0"; e[2] = (char)('0' + g_orden_arg); nombre_guardado(n, sizeof n, e);
         if (k && vfs_write(n, (const char *)b, k) >= 0) { char m[60]; m[0] = 0; cat(m, "Partida guardada en la ranura ", sizeof m); num(m, sizeof m, g_orden_arg); avisa(m); }
         else error("No se pudo guardar la partida.");
@@ -223,15 +394,37 @@ static void orden(void)
         char n[64], e[6] = ".e0"; e[2] = (char)('0' + g_orden_arg); nombre_guardado(n, sizeof n, e);
         uint32_t k = 0; char *b = vfs_read_alloc(n, &k);
         if (!b) { char m[60]; m[0] = 0; cat(m, "No hay nada en la ranura ", sizeof m); num(m, sizeof m, g_orden_arg); error(m); break; }
+#ifdef EMU_REMOTO
+        int mal = 1;
+        if (k <= EMU_BUF_MAX) { r_cp(EMU_BUF_OFF, (uint8_t *)b, k, 1); if (r_orden(EMU_C_CARGA_EST, k, 0, 0, 0, 0)) { kfree(b); break; } mal = g_rctl->r[0] != 0; }
+        if (mal) error("Esa partida no es de esta versi\303\263n o est\303\241 da\303\261ada.");
+#else
         if (S->estado_carga(E, (const uint8_t *)b, k)) error("Esa partida no es de esta versi\303\263n o est\303\241 da\303\261ada.");
+#endif
         else { char m[60]; m[0] = 0; cat(m, "Partida cargada de la ranura ", sizeof m); num(m, sizeof m, g_orden_arg); avisa(m); }
         kfree(b); } break;
-    case O_PARA: if (g_jugando) { guarda_sram(); g_jugando = 0; } break;
+    case O_PARA: if (g_jugando) { guarda_sram(); g_jugando = 0; }
+#ifdef EMU_REMOTO
+        r_termina();                                                   /* SOMA_577: el proceso y su memoria se van con el juego */
+#endif
+        break;
     default: break;
     }
 }
 static void copia_frente(void)
 {
+#ifdef EMU_REMOTO
+    if (g_ridx >= 0) {                                                 /* SOMA_577: lo dejo el proceso en la region compartida */
+        int w0 = g_rctl->r[0], h = g_rctl->r[1], tv = g_rctl->r[2], w = w0;   /* una sola lectura de cada uno */
+        if (w < 0 || h < 0 || w > (int)EMU_IMG_W || h > (int)EMU_IMG_H) return;
+        if (w > FW) w = FW;
+        if (h > FH) h = FH;
+        for (int y = 0; y < h; y++) r_cp(EMU_IMG_OFF + (uint32_t)y * (uint32_t)w0 * 4u, (uint8_t *)&g_frente[y * FW], (uint32_t)w * 4u, 0);
+        if (tv < 1 || tv > 2 * FW) tv = w;
+        g_fw = w; g_fh = h; g_ftv = tv; g_seq++;
+        return;
+    }
+#endif
     int w = 0, h = 0, st = 0; const uint32_t *p = S->imagen(E, &w, &h, &st);
     if (w > FW) w = FW;
     if (h > FH) h = FH;
@@ -242,10 +435,11 @@ static void copia_frente(void)
  * demas siguen en el 0 y ya no le quitan tiempo al juego). Las consolas solo calculan sobre su estado: se puede. Sin nucleos libres
  * (o con "megadrive nucleo off"), en este hilo, como antes. */
 static int g_nucleo = -1, g_multinucleo = 1;
+static void emu_suelta_nucleo(void) { if (g_nucleo > 0) { smp_kjob_release(g_nucleo); g_nucleo = -1; } }
+#ifndef EMU_REMOTO                                                     /* SOMA_577: con el proceso, el cuadro secundario lo pide el */
 static uint64_t g_nucleo_t, g_cuadros_nucleo;
 struct cuadro_tr { const struct emu_sis *s; void *e; int dibuja; };
 static void cuadro_en_nucleo(int idx, int n, void *arg) { (void)idx; (void)n; struct cuadro_tr *t = (struct cuadro_tr *)arg; t->s->cuadro(t->e, t->dibuja); }
-static void emu_suelta_nucleo(void) { if (g_nucleo > 0) { smp_kjob_release(g_nucleo); g_nucleo = -1; } }
 static void emu_cuadro(int dibuja)
 {
     if (!g_multinucleo) emu_suelta_nucleo();
@@ -259,6 +453,42 @@ static void emu_cuadro(int dibuja)
     }
     S->cuadro(E, dibuja);
 }
+#endif
+/* SOMA_577_EMULADORES_FUERA: lo que el hilo pide a la consola, en el nucleo (pruebas, aarch64) o en su proceso */
+static void x_salida(int frec)
+{
+#ifdef EMU_REMOTO
+    if (g_ridx >= 0) (void)r_orden(EMU_C_SALIDA, (uint32_t)frec, 0, 0, 0, 0);
+#else
+    if (S && E) S->salida(E, frec);
+#endif
+}
+static int x_pal(void)
+{
+#ifdef EMU_REMOTO
+    return g_r_pal;
+#else
+    return S->pal(E);
+#endif
+}
+/* mandos, un cuadro (dibujado o no) y su sonido: devuelve los pares de muestras en g_audio_buf (<0 si la consola se paro) */
+static int x_cuadro(int dibuja)
+{
+#ifdef EMU_REMOTO
+    if (r_orden(EMU_C_CUADRO, g_botones | g_pad[0], g_pad[1], (uint32_t)g_seis, (uint32_t)dibuja, g_multinucleo ? 0 : EMU_F_SIN_HILOS)) return -1;
+    int n = g_rctl->r[3], pal = g_rctl->r[4], nu = g_rctl->r[5] ? g_rctl->r[6] : 0;
+    g_r_pal = pal != 0; g_r_nucleo = nu > 0 && nu < 256 ? nu : 0;
+    if (dibuja) copia_frente();
+    if (n < 0 || n > (int)EMU_AUD_PARES) n = 0;
+    if (n) r_cp(EMU_AUD_OFF, (uint8_t *)g_audio_buf, (uint32_t)n * 4u, 0);
+    return n;
+#else
+    S->mandos(E, g_botones | g_pad[0], g_pad[1], g_seis);
+    emu_cuadro(dibuja);                                                  /* SOMA_449_CONSOLAS */
+    if (dibuja) copia_frente();
+    return S->saca(E, g_audio_buf, 2048);
+#endif
+}
 static void emu_hilo(void *arg)
 {
     (void)arg;
@@ -270,15 +500,15 @@ static void emu_hilo(void *arg)
         int activo = g_jugando && !g_pausa && ahora - g_ult_tick < 500;
         if (!activo) {
             emu_suelta_nucleo();                                         /* SOMA_449: el nucleo vuelve al escritorio */
-            if (audio) { audio_sys_close(0); audio = 0; if (S && E) S->salida(E, 0); }
+            if (audio) { audio_sys_close(0); audio = 0; x_salida(0); }
             if (g_jugando && ahora - t_sram > 2000) { guarda_sram(); t_sram = ahora; }
             g_fps = 0;
             thread_sleep(20); siguiente = 0;
             continue;
         }
-        if (g_sonido && !audio && audio_sys_available() && audio_sys_open(FREC, 0xFFFEu) == 0) { audio = 1; S->salida(E, FREC); }
-        if (!g_sonido && audio) { audio_sys_close(0); audio = 0; S->salida(E, 0); }
-        uint32_t us_cuadro = S->pal(E) ? 20000u : 16683u;
+        if (g_sonido && !audio && audio_sys_available() && audio_sys_open(FREC, 0xFFFEu) == 0) { audio = 1; x_salida(FREC); }
+        if (!g_sonido && audio) { audio_sys_close(0); audio = 0; x_salida(0); }
+        uint32_t us_cuadro = x_pal() ? 20000u : 16683u;
         if (audio) {
             uint64_t st[3];
             if (audio_sys_status(st) == 0) {
@@ -293,11 +523,9 @@ static void emu_hilo(void *arg)
             siguiente += us_cuadro;
             if (t > siguiente + 100000) siguiente = t;
         }
-        S->mandos(E, g_botones | g_pad[0], g_pad[1], g_seis);
         uint64_t t0 = timer_get_uptime_ms();
-        emu_cuadro(!saltar);                                             /* SOMA_449_CONSOLAS */
-        if (!saltar) copia_frente();
-        int n = S->saca(E, g_audio_buf, 2048);
+        int n = x_cuadro(!saltar);                                       /* SOMA_577: en su proceso */
+        if (n < 0) continue;
         if (audio && n) (void)audio_sys_write(g_audio_buf, (uint32_t)n * 4u);
         uint64_t dt = timer_get_uptime_ms() - t0;
         if (dt * 1000u > us_cuadro && saltos < 3) { saltar = 1; saltos++; } else { saltar = 0; saltos = 0; }
@@ -936,7 +1164,11 @@ int md_cmd(const char *args, char *out, uint32_t max)
             put(out, max, &p, "Jugando: "); put(out, max, &p, g_titulo); put(out, max, &p, g_pausa ? " (en pausa)" : "");
             char t[96]; t[0] = 0;                                        /* SOMA_449_CONSOLAS: a cuantos cuadros y en que nucleo */
             cat(t, "  |  ", sizeof t); num(t, sizeof t, g_fps); cat(t, " fps, ", sizeof t);
+#ifdef EMU_REMOTO
+            if (g_r_nucleo > 0) { cat(t, "emulando en el n\303\272cleo ", sizeof t); num(t, sizeof t, g_r_nucleo); }
+#else
             if (g_nucleo > 0) { cat(t, "emulando en el n\303\272cleo ", sizeof t); num(t, sizeof t, g_nucleo); }
+#endif
             else cat(t, g_multinucleo ? "emulando en el n\303\272cleo 0 (no hay otro libre)" : "emulando en el n\303\272cleo 0 (megadrive nucleo off)", sizeof t);
             put(out, max, &p, t); put(out, max, &p, "\n");
         }
@@ -968,6 +1200,15 @@ int md_cmd(const char *args, char *out, uint32_t max)
                                         : "Las consolas emulan en el n\303\272cleo 0, como antes (megadrive nucleo on: en uno propio).\n");
         return 1;
     }
+#ifdef EMU_REMOTO
+    if (palabra(args, "mata")) {                             /* SOMA_577: pruebas: como si una ROM rompiera el emulador (para su proceso) */
+        if (g_ridx < 0) { put(out, max, &p, "No hay ninguna consola en marcha.\n"); return 1; }
+        usermode_stop(g_ridx);
+        for (int i = 0; i < 100 && g_ridx >= 0; i++) thread_sleep(10);
+        put(out, max, &p, g_msg[0] ? g_msg : "Parada."); put(out, max, &p, "\n");
+        return 1;
+    }
+#endif
     if (palabra(args, "ventana") || palabra(args, "abre") || palabra(args, "abrir")) { gui_open_megadrive(0); put(out, max, &p, "Consolas abierta.\n"); return 1; }
     if (palabra(args, "pausa")) { if (!g_jugando) { put(out, max, &p, "No hay ning\303\272n juego en marcha.\n"); return 1; } g_pausa = !g_pausa; ++g_ver; put(out, max, &p, g_pausa ? "En pausa.\n" : "Sigue.\n"); return 1; }
     if (palabra(args, "para")) { g_orden = O_PARA; ++g_ver; put(out, max, &p, "Juego parado (la memoria del cartucho queda guardada).\n"); return 1; }
@@ -975,7 +1216,7 @@ int md_cmd(const char *args, char *out, uint32_t max)
         if (!g_jugando) { put(out, max, &p, "No hay ning\303\272n juego en marcha.\n"); return 1; }
         int n = (*r >= '0' && *r <= '9') ? *r - '0' : g_ranura;
         g_orden_arg = n; g_orden = palabra(args, "guarda") ? O_GUARDA : O_CARGA_EST;
-        for (int i = 0; i < 200 && g_orden; i++) thread_sleep(10);
+        for (int i = 0; i < 200 && (g_orden || g_ocupado); i++) thread_sleep(10);   /* SOMA_577: hasta que acabe (no solo empiece) */
         put(out, max, &p, g_msg[0] ? g_msg : "Hecho."); put(out, max, &p, "\n");
         return 1;
     }

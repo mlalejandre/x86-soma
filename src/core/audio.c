@@ -138,6 +138,25 @@ uint64_t audio_media_us(const struct audio *a)
     return audio_media_bytes(a) * 1000000ULL / ((uint64_t)a->rate * AUDIO_FRAME);
 }
 
+void audio_cambia_hw(struct audio *a, const struct audio_hw *hw)   /* SOMA_608_BLUETOOTH_AUDIO */
+{
+    if (a->opened && a->started) {
+        uint64_t sin_sonar = a->placed > a->played ? a->placed - a->played : 0;
+        if (a->hw.stop) a->hw.stop(a->hw.ctx);
+        a->st.data_bytes = a->st.data_bytes > sin_sonar ? a->st.data_bytes - sin_sonar : 0;   /* el reloj sigue donde iba */
+    }
+    a->hw = *hw;
+    a->started = 0;
+    if (a->opened) {
+        a->base = 0;
+        zero_ring(a, 0, a->hw.ring_bytes);
+        a->placed = a->played = a->cleaned = 0; a->last_pos = 0;
+        uint32_t t = a->rate * AUDIO_FRAME / 5;
+        if (t > a->hw.ring_bytes / 4) t = a->hw.ring_bytes / 4;
+        a->target = t & ~(AUDIO_FRAME - 1);
+    }
+}
+
 /* SOMA_PARCHE_023_MEDIA */
 uint32_t audio_flush(struct audio *a)
 {

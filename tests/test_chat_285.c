@@ -162,6 +162,37 @@ static void prueba_proto(void)
     n = llm_proto_chat_hist(&c, "S", m + 1, 5, 0, 0, 100, body, sizeof body, &h);
     CK(n > 0 && strstr(body, "\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":\"uno\"}]},{\"role\":\"model\",\"parts\":[{\"text\":\"dos \\\"q\\\"\"}]},{\"role\":\"user\",\"parts\":[{\"text\":\"tres\\nlinea\\n\\ncuatro\"}]}],\"generationConfig\":{\"maxOutputTokens\":100}}"),
        "gemini: %s", body);
+    /* SOMA_598_LLM_SIN_CORTES: limite 0 = no se manda ninguno (Claude lo exige: el mayor; y el que diga su error) */
+    n = llm_proto_chat_hist(&c, "S", m + 1, 5, 0, 0, 0, body, sizeof body, &h);
+    CK(n > 0 && !strstr(body, "maxOutputTokens") && !strstr(body, "generationConfig") && body[n - 1] == '}', "gemini sin limite: %s", body);
+    c.prov = LLM_CLAUDE;
+    n = llm_proto_chat_hist(&c, "S", m + 1, 5, 0, 0, 0, body, sizeof body, &h);
+    CK(n > 0 && strstr(body, "\"max_tokens\":32000"), "claude sin limite: el mayor: %s", body);
+    CK(llm_proto_claude_tope_de("max_tokens: 32000 > 8192, which is the maximum allowed number of output tokens for claude-3-5-haiku") == 8192
+       && llm_proto_claude_tope_de("otro error") == 0 && llm_proto_claude_tope_de("max_tokens: muy grande") == 0, "tope de Claude desde su error");
+    llm_proto_claude_tope = 8192;
+    n = llm_proto_chat_hist(&c, "S", m + 1, 5, 0, 0, 0, body, sizeof body, &h);
+    CK(n > 0 && strstr(body, "\"max_tokens\":8192"), "claude con el tope aprendido");
+    llm_proto_claude_tope = 0;
+    c.prov = LLM_OPENAI; llm_conf_set(&c, LLM_OPENAI, "clave", "k1"); llm_conf_set(&c, LLM_OPENAI, "modelo", "gpt-x");
+    n = llm_proto_chat_hist(&c, "S", m + 1, 5, 0, 0, 0, body, sizeof body, &h);
+    CK(n > 0 && !strstr(body, "max_completion_tokens") && body[n - 1] == '}', "openai sin limite (%d): %s", n, body);
+    n = llm_proto_chat_hist(&c, "S", m + 1, 5, 0, 0, 700, body, sizeof body, &h);
+    CK(n > 0 && strstr(body, "\"max_completion_tokens\":700"), "openai con limite");
+    c.prov = LLM_LOCAL;
+    n = llm_proto_chat_hist(&c, "S", m + 1, 5, 0, 0, 0, body, sizeof body, &h);
+    CK(n > 0 && !strstr(body, "max_tokens") && body[n - 1] == '}', "local sin limite");
+    { extern uint32_t llm_proto_max_tokens; uint32_t g = llm_proto_max_tokens;
+      static const int PV[3] = { LLM_LOCAL, LLM_OPENAI, LLM_GEMINI };
+      llm_proto_max_tokens = 0;
+      for (int i = 0; i < 3; i++) { c.prov = PV[i]; llm_conf_set(&c, PV[i], "clave", "k1");
+          n = llm_proto_chat(&c, "hola", 1, body, sizeof body, &h);
+          CK(n > 0 && !strstr(body, "max_tokens") && !strstr(body, "maxOutputTokens") && !strstr(body, "max_completion_tokens") && body[n - 1] == '}', "prompt json sin limite (%d): %s", PV[i], body); }
+      c.prov = LLM_GEMINI; n = llm_proto_chat(&c, "hola", 1, body, sizeof body, &h);
+      CK(strstr(body, "\"generationConfig\":{\"responseMimeType\":\"application/json\"}"), "gemini json sin limite: %s", body);
+      c.prov = LLM_CLAUDE; n = llm_proto_chat(&c, "hola", 0, body, sizeof body, &h);
+      CK(strstr(body, "\"max_tokens\":32000"), "prompt claude sin limite");
+      llm_proto_max_tokens = g; }
     /* una sola pregunta: igual que llm_proto_chat_ex */
     static char b2[65536]; static struct llm_http h2;
     for (int p = 0; p < LLM_NPROV; p++) {

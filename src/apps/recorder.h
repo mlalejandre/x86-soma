@@ -9,6 +9,7 @@ void recorder_init(void);
 void recorder_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int show_cursor);
 int  recorder_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h);
 void recorder_handle_key(char c);
+uint32_t recorder_version(void);             /* SOMA_555_MEDIOS_QUIETOS: cambia cuando cambia algo que se ve */
 int  recorder_tick(void);                    /* 1 = hay que repintar (nivel, tiempo, cambio de estado) */
 
 #endif

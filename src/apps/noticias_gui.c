@@ -191,6 +191,7 @@ static void mira_ir_busca(void)
 }
 void noticias_gui_init(void)
 {
+    g_ver++;                                                      /* SOMA_554_TRES_QUIETAS */
     noticias_conf(&g_c);
     if (!g_ini) { g_ini = 1; s_cpy(g_f_lugar, g_c.lugar, sizeof g_f_lugar); }
     mira_ir_busca();
@@ -287,7 +288,18 @@ static void minis_categoria(void)
     if (v.estado != NTE_BIEN || v.res_estado == NTE_CARGANDO) return;            /* primero el texto y el resumen */
     for (int i = 0, pedidas = 0; i < v.n && pedidas < 12; i++) { struct nt_item x; if (!noticias_item(g_cat, i, &x)) break; if (x.img[0]) { if (i == 0 && g_cat != NTC_BUSCA && v.n >= 2) mini_pide_t(x.img, 1); else mini_pide(x.img); pedidas++; } }   /* SOMA_506: la primera, en grande */
 }
-uint32_t noticias_gui_version(void) { return g_ver + noticias_version() * 7u + g_mini_ver * 13u; }
+uint32_t noticias_gui_version(void)
+{
+    uint32_t v = g_ver + noticias_version() * 7u + g_mini_ver * 13u;
+    /* SOMA_554_TRES_QUIETAS: lo que se pinta segun el reloj. Los "hace 5 min" y la fecha dependen solo del minuto (noticias_ahora); los puntos
+     * de "Buscando" y de "La IA esta escribiendo" cambian cada 400 ms, con la misma cuenta que al pintarlos */
+    v += (uint32_t)noticias_ahora() * 2654435761u;
+    if (g_cat >= 0) {
+        struct nt_vista nv; noticias_vista(g_cat, &nv);
+        if ((g_cat == NTC_BUSCA && nv.estado == NTE_CARGANDO && !nv.n) || nv.res_estado == NTE_CARGANDO) v += (uint32_t)(timer_get_uptime_ms() / 400) * 40503u;
+    }
+    return v;
+}
 int noticias_gui_tick(void)
 {
     {   static uint64_t t_min; uint64_t t0 = timer_get_uptime_ms(); if (t0 - t_min > 700) { t_min = t0; minis_categoria(); } }   /* SOMA_367 */

@@ -1319,8 +1319,8 @@ static int modelo_soma(const char *sis, const char *pet, char *resp, uint32_t ca
     resp[0] = 0;
     int ok = llm_chat_hist(sis, &msg, 1, 0, 0, 4000, resp, cap, 300000u, &g_cancela);
     llm_vivo_pon(0);
-    if (ok == 1 && it_sin_razonamiento(resp) == 0) ok = 0;
-    if (ok != 1) cpy(resp, llm_last_error[0] ? llm_last_error : "el modelo de lenguaje no ha contestado (mira Ajustes > Inteligencia artificial)", cap);
+    if (ok == 1 && it_sin_razonamiento(resp) == 0) { ok = 0; cpy(resp, LLM_SOLO_RAZONAMIENTO, cap); }   /* SOMA_565_IA_SIN_RAZONAR: que diga lo que pasa */
+    else if (ok != 1) cpy(resp, llm_last_error[0] ? llm_last_error : "el modelo de lenguaje no ha contestado (mira Ajustes > Inteligencia artificial)", cap);
     return ok == 1;
 }
 #endif

@@ -1,7 +1,7 @@
 /* SOMA_260_LLM_TAM: orden "llm-limites" (la incluye src/agent/shell.c).
  *   llm-limites                    muestra los tamanos con los que SOMA habla con el modelo
  *   llm-limites contexto <tokens>  ventana de contexto del modelo (p. ej. 250000); 0 = como antes
- *   llm-limites salida <tokens>    cuanto puede escribir el modelo de una vez (max_tokens); 0 = 8192, como antes
+ *   llm-limites salida <tokens>    cuanto puede escribir el modelo de una vez (max_tokens); 0 = sin limite (SOMA_598)
  *   llm-limites como-antes         vuelve a los tamanos de siempre
  *   llm-limites auto               SOMA_537_SEPPIA_1M: el contexto lo dice el servidor (lo de por defecto sin archivo)
  * Ojo: 'salida' no puede pasar del maximo del modelo (algunos proveedores rechazan la peticion si se pasa). */
@@ -54,8 +54,9 @@ static int cmd_llm_limites(const char *args, char *out_buf, uint32_t max_out)
     soma_str_put(out_buf, max_out, &p, "  contexto del modelo: ");
     if (t->contexto) { soma_str_put_dec(out_buf, max_out, &p, t->contexto); soma_str_put(out_buf, max_out, &p, " tokens\n"); }
     else soma_str_put(out_buf, max_out, &p, "sin indicar\n");
-    soma_str_put(out_buf, max_out, &p, "  salida maxima: "); soma_str_put_dec(out_buf, max_out, &p, t->salida);
-    soma_str_put(out_buf, max_out, &p, t->salida_fijada ? " tokens\n" : " tokens (la de siempre)\n");
+    soma_str_put(out_buf, max_out, &p, "  salida maxima: ");
+    if (t->salida_fijada) { soma_str_put_dec(out_buf, max_out, &p, t->salida); soma_str_put(out_buf, max_out, &p, " tokens (elegida con llm-limites salida; 0 la quita)\n"); }
+    else soma_str_put(out_buf, max_out, &p, "sin limite (la del modelo; SOMA no le pone ninguna)\n");   /* SOMA_598 */
     lim_kb(out_buf, max_out, &p, "prompt del agente", t->prompt);
     lim_kb(out_buf, max_out, &p, "historial de pasos", t->historial);
     lim_kb(out_buf, max_out, &p, "salida de cada orden", t->herramienta);
@@ -68,3 +69,12 @@ static int cmd_llm_limites(const char *args, char *out_buf, uint32_t max_out)
     return 1;
 }
 /* SOMA_260_LLM_TAM fin */
+
+/* SOMA_598_LLM_SIN_CORTES: orden "llm-cortes": en que punto se corto la ultima respuesta del modelo (o si llego entera) */
+static int cmd_llm_cortes(const char *args, char *out_buf, uint32_t max_out)
+{
+    (void)args;
+    (void)llm_cortes_texto(out_buf, max_out);
+    kprint(out_buf);
+    return 0;
+}

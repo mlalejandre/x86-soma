@@ -204,7 +204,10 @@ static void test_real(const char *path)
     }
     if (r != ELF_OK) printf("  %s: %s\n", path, elf_strerror(r));
     CHECK_EQ_INT(r, ELF_OK);
-    if (r == ELF_OK) {
+    if (r == ELF_OK && o.pie) {                    /* SOMA_576_DIRECCIONES_AZAR: PIE: todo relativo a donde se cargue */
+        CHECK(o.span > 0 && o.span <= REAL.area && o.entry < o.span);
+        CHECK(o.nsegs >= 1);
+    } else if (r == ELF_OK) {
         CHECK(o.entry >= REAL.base && o.entry < REAL.base + REAL.area);
         CHECK(o.nsegs >= 1);
     }

@@ -91,6 +91,7 @@ static int s_len(const char *s) { int n = 0; while (s && s[n]) n++; return n; }
 static void s_cpy(char *d, const char *s, int max) { int i = 0; while (s && s[i] && i + 1 < max) { d[i] = s[i]; i++; } d[i] = 0; }
 static void s_cat(char *d, const char *s, int max) { int i = s_len(d); int j = 0; while (s && s[j] && i + 1 < max) d[i++] = s[j++]; d[i] = 0; }
 static void s_num(char *d, int max, int v) { char t[12]; int n = 0; if (v < 0) { s_cat(d, "-", max); v = -v; } do { t[n++] = (char)('0' + v % 10); v /= 10; } while (v && n < 11); char r[12]; for (int i = 0; i < n; i++) r[i] = t[n - 1 - i]; r[n] = 0; s_cat(d, r, max); }
+static uint32_t pt_ver = 1;                                 /* SOMA_546_APPS_QUIETAS: sube con todo lo que puede cambiar lo dibujado */
 static void say(const char *m, int ok) { s_cpy(msg, m, sizeof msg); msg_ok = ok; msg_until = timer_get_uptime_ms() + 4000; }
 
 /* ---------------------------------------------------------------- texto suavizado (como el explorador) */
@@ -186,6 +187,7 @@ static void do_redo(void)
 
 void paint_init(void)
 {
+    ++pt_ver;                                                     /* SOMA_546_APPS_QUIETAS */
     if (!cv || cw != 320 || ch != 240) canvas_alloc(320, 240);
     else for (int i = 0; i < cw * ch; i++) cv[i] = 0x00FFFFFF;
     undo_clear();
@@ -352,12 +354,14 @@ static int load_file(const char *p)
 }
 void paint_open_file(const char *p)
 {
+    ++pt_ver;                                                     /* SOMA_546_APPS_QUIETAS */
     if (!p || !*p) return;
     if (!cv) paint_init();
     s_cpy(path, p, sizeof path); p_named = 1;
     int r = load_file(path);
     if (r == 0) { p_dirty = 0; char m[96] = "Abierto: "; s_cat(m, path, sizeof m); say(m, 1); }
     else say(r == -2 ? "Formato no reconocido (PNG, BMP, JPEG o GIF)" : "No existe todavia: se guardara con ese nombre", r == -1);
+    ++pt_ver;                                                     /* SOMA_549_PDF_QUIETO: decodificar cede la CPU: tambien al terminar */
 }
 
 /* ---------------------------------------------------------------- disposicion */
@@ -721,6 +725,7 @@ static void zoom_step(int z, int dir)
 
 int paint_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h)
 {
+    ++pt_ver;                                                     /* SOMA_546_APPS_QUIETAS */
     if (!cv) paint_init();
     struct pl L; layout(&L, win_x, win_y, win_w, win_h);
     drag = D_NONE;
@@ -773,6 +778,7 @@ int paint_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, u
 
 void paint_handle_mouse(int32_t mx, int32_t my, int is_down, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h)
 {
+    ++pt_ver;                                                     /* SOMA_546_APPS_QUIETAS */
     if (!cv) return;
     struct pl L; layout(&L, win_x, win_y, win_w, win_h);
     int x, y; int in = to_canvas(&L, mx, my, &x, &y);
@@ -805,6 +811,7 @@ void paint_handle_mouse(int32_t mx, int32_t my, int is_down, uint32_t win_x, uin
 
 void paint_handle_key(char c)
 {
+    ++pt_ver;                                                     /* SOMA_546_APPS_QUIETAS */
     if (!cv) paint_init();
     if (ia_abierto && ((unsigned char)c >= 32 || c == 8 || c == 10 || c == 13 || c == 27 || c == 127)) { ia_tecla(c); return; }   /* SOMA_292_PAINT_IA */
     if (c == 26) { do_undo(); return; }                          /* Ctrl+Z */
@@ -824,6 +831,7 @@ void paint_handle_key(char c)
 /* SOMA_PARCHE_PORTAPAPELES: copiar, cortar y pegar con el lienzo nuevo */
 int paint_clip_op(int op)
 {
+    ++pt_ver;                                                     /* SOMA_546_APPS_QUIETAS */
     if (!cv) { clip_toast("El lienzo no esta listo"); return 1; }
     if (op == CLIP_OP_PASTE) {
         int w = 0, h = 0; const uint32_t *px = clip_image(&w, &h);
@@ -896,6 +904,7 @@ void paint_select(int slot)
 }
 int paint_inst_new(void)
 {
+    ++pt_ver;                                                     /* SOMA_546_APPS_QUIETAS */
     for (int k = 1; k <= PT_INST_MAX; ++k) {
         if (pt_used[k]) continue;
         if (pt_live) pt_save(&pt_insts[pt_live]);
@@ -909,6 +918,7 @@ int paint_inst_new(void)
 }
 void paint_inst_drop(int slot)
 {
+    ++pt_ver;                                                     /* SOMA_546_APPS_QUIETAS */
     if (slot < 1 || slot > PT_INST_MAX || !pt_used[slot]) return;
     ia_suelta(slot);                                               /* SOMA_292_PAINT_IA: un dibujo pendiente de esta ventana se descarta */
     int back = pt_live != slot ? pt_live : 0;
@@ -942,3 +952,24 @@ const char *paint_inst_name(int slot)
 }
 
 #include "paint_ia.inc"   /* SOMA_292_PAINT_IA */
+
+/* SOMA_546_APPS_QUIETAS: version de lo que se ve, para que el escritorio reutilice la copia de la ventana y su latido pueda quedarse
+ * en la barra (SOMA_545). Cambia con cualquier llamada que pueda tocar el dibujo (pt_ver), cuando aparece o caduca el aviso de
+ * cualquier ventana de Dibujar, con el parpadeo del cursor del campo de la IA y, mientras la IA trabaja, en cada consulta (como
+ * una aplicacion sin version: se repinta siempre). */
+uint32_t paint_version(void)
+{
+    if (ia_estado != IA_LIBRE) return ++pt_ver;
+    uint64_t now = timer_get_uptime_ms();
+    uint32_t v = pt_ver * 1000003u, avisos = 0; int campo = 0;
+    for (int k = 1; k <= PT_INST_MAX; ++k) {
+        if (!pt_used[k]) continue;
+        const char *m = k == pt_live ? msg : pt_insts[k].msg;
+        uint64_t hasta = k == pt_live ? msg_until : pt_insts[k].msg_until;
+        if (m[0] && now < hasta) avisos |= 1u << k;
+        if (k == pt_live ? ia_abierto : pt_insts[k].ia_abierto) campo = 1;
+    }
+    v ^= avisos * 2654435761u;
+    if (campo) v ^= (uint32_t)((now / 500u) & 1u) * 0x9E3779B9u;
+    return v;
+}

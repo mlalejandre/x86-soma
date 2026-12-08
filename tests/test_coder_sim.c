@@ -195,7 +195,43 @@ static const char *s_trunc_diag(int c, const char *p)
     if (is_repair(p) && strstr(p, "ESTRUCTURA: El '{' abierto en la linea 2 no se cierra nunca")) return FIZZ_OK;
     return "```soma\nlet i = 1;\nwhile (i <= 5) {\n    if (i % 3 == 0) { print(\"Fizz\"); } else { print(to_str(i)); }\n    i = i + 1;\n";
 }
+/* SOMA_566_PROGRAMADOR_PEQUENOS: lo que hace un modelo pequeno o uno que razona */
+static int g_vio_sobran;
+static const char *s_vacio(int c, const char *p)                   /* la primera respuesta llega vacia (gasto todo razonando) */
+{
+    if (is_plan(p)) return "plan";
+    if (is_review(p)) return "OK";
+    if (c == 0) return "";
+    return strstr(p, "contesta YA") ? FIZZ_OK : "";
+}
+static const char *s_piensa(int c, const char *p)                  /* <think> sin cerrar y nada mas */
+{
+    if (is_plan(p)) return "plan";
+    if (is_review(p)) return "OK";
+    return c == 0 ? "<think>Tengo que imprimir del 1 al 5 y... dejame pensar en el bucle" : FIZZ_OK;
+}
+static const char *s_comas(int c, const char *p)                   /* comas finales y push con varios valores: ya compila */
+{
+    (void)c; if (is_plan(p)) return "plan"; if (is_review(p)) return "OK";
+    return "```soma\nlet v = [];\nv.push(1, 2, \"Fizz\",);\nv.push(4, 5);\nlet i = 0;\nwhile (i < len(v)) {\n    print(to_str(v[i]));\n    i = i + 1;\n}\n```";
+}
+static const char *s_sobran(int c, const char *p)                  /* sobran argumentos; la reparacion debe recibir el mensaje y la pista */
+{
+    (void)c; if (is_plan(p)) return "plan"; if (is_review(p)) return "OK";
+    if (is_repair(p)) { if (strstr(p, "Sobran argumentos") && strstr(p, "MAS valores")) g_vio_sobran = 1; return FIZZ_OK; }
+    return "```soma\nlet i = 1;\nwhile (i <= 5) {\n    print(substr(\"abc\", 0, 1, 2));\n    i = i + 1;\n}\n```";
+}
+static const char *s_mudo(int c, const char *p)                    /* nunca contesta con codigo: se para y lo dice */
+{
+    (void)c; if (is_plan(p)) return "plan"; if (is_review(p)) return "OK";
+    return "";
+}
 static const struct scen S[] = {
+    { "respuesta vacia",     s_vacio,    "Imprime del 1 al 5 y Fizz en los multiplos de 3", 0, 1, "1\n2\nFizz\n4\n5\n", -1 },
+    { "solo razonamiento",   s_piensa,   "Imprime del 1 al 5 y Fizz en los multiplos de 3", 0, 1, "1\n2\nFizz\n4\n5\n", -1 },
+    { "comas finales y push",s_comas,    "Imprime del 1 al 5 y Fizz en los multiplos de 3", 0, 1, "1\n2\nFizz\n4\n5\n", -1 },
+    { "sobran argumentos",   s_sobran,   "Imprime del 1 al 5 y Fizz en los multiplos de 3", 0, 1, "1\n2\nFizz\n4\n5\n", -1 },
+    { "nunca contesta",      s_mudo,     "Imprime del 1 al 5 y Fizz en los multiplos de 3", 0, 0, 0, -1 },
     { "perfecto",            s_perfect,  "Programa que imprime del 1 al 5 y Fizz en los multiplos de 3, sin nada mas", 0, 1, "1\n2\nFizz\n4\n5\n", -1 },
     { "piensa en Python",    s_python,   "Imprime del 1 al 5 y Fizz en los multiplos de 3", 0, 1, "1\n2\nFizz\n4\n5\n", -1 },
     { "piensa en JavaScript",s_js,       "Suma los numeros de un array [1,2,3] y muestra el total por consola", 0, 1, "Total: 6\n", -1 },
@@ -364,6 +400,7 @@ int main(int argc, char **argv)
         CHECK(good);
         pass += good; calls += r.llm_calls;
     }
+    CHECK(g_vio_sobran);                                              /* SOMA_566: la reparacion recibio "Sobran argumentos" y su pista */
     /* aprendizaje: tras el escenario de reparacion debe existir la leccion y entrar en el siguiente contexto */
     fs_reset(); g_call = 0; g_script = s_fix; g_cancel_at = -1;
     { struct cc_result r; cc_run(&env, "/workspace/p.soma", "Imprime del 1 al 5 y Fizz en los multiplos de 3", &r); }

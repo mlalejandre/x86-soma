@@ -631,8 +631,10 @@ void keyboard_irq_handler(void)
 #endif
 
 /* PARCHE 047: entrada de scancodes PS/2 (juego 1) ya leidos; la usan el IRQ 1 y el teclado USB (xHCI). */
+void gui_despierta(void);                                        /* SOMA_560_ESCRITORIO_ESPERA (gui.c) */
 void keyboard_inject_scancode(uint8_t sc)
 {
+    gui_despierta();
     unsigned long fl;
 #ifdef __x86_64__
     __asm__ volatile ("pushfq; cli; popq %0" : "=r"(fl) :: "memory");        /* el IRQ 1 comparte el estado (Shift, E0, teclas muertas) */
@@ -657,6 +659,8 @@ uint32_t console_take_super(void) { return __sync_lock_test_and_set(&kbd_super_c
 /* SOMA_294_AYUDA: F1 (0x3B; el teclado USB llega con el mismo codigo) muestra u oculta la ayuda rapida del escritorio. Antes no
  * hacia nada. La GUI lo recoge, como la tecla Windows. */
 static volatile uint32_t kbd_help_count;
+static volatile uint32_t kbd_emoji_count;                    /* SOMA_620_EMOJI: Control+. */
+uint32_t console_take_emoji(void) { return __sync_lock_test_and_set(&kbd_emoji_count, 0); }
 uint32_t console_take_help(void) { return __sync_lock_test_and_set(&kbd_help_count, 0); }
 /* SOMA_245_PTT: el Alt izquierdo es "pulsar para hablar" en todo el sistema. Con el modo encendido (console_set_alt_voice), el
  * teclado solo informa: Alt abajo/arriba, numero de pulsaciones y si se toco otra tecla con Alt (atajo: no es dictado). La GUI
@@ -665,10 +669,11 @@ static volatile int kbd_alt_voice, kbd_ptt_down, kbd_ptt_other;
 static volatile uint32_t kbd_ptt_seq;
 void console_set_alt_voice(int on) { kbd_alt_voice = on ? 1 : 0; }
 void console_ptt_state(int *down, int *other, uint32_t *seq) { *down = kbd_ptt_down; *other = kbd_ptt_other; *seq = kbd_ptt_seq; }
-void console_post_super(void) { kbd_super_count++; kbd_events++; }
+void console_post_super(void) { kbd_super_count++; kbd_events++; gui_despierta(); }   /* SOMA_560 */
 /* inyecta texto (UTF-8) en la cola del teclado, como si se escribiera: lo usa el dictado. Devuelve los bytes que cupieron. */
 uint32_t console_inject_text(const char *t)
 {
+    gui_despierta();                                             /* SOMA_560_ESCRITORIO_ESPERA */
     uint32_t n = 0;
     unsigned long fl;
 #ifdef __x86_64__
@@ -692,7 +697,38 @@ uint32_t console_inject_text(const char *t)
  * pulso). Indice: codigo del juego 1 sin el bit de soltar, + 0x80 si venia con E0 (flechas, Intro del teclado numerico...). */
 static volatile uint8_t kbd_fisico[256];
 int teclado_pulsada(uint8_t codigo) { return kbd_fisico[codigo]; }
+/* SOMA_601_ACCESIBILIDAD: teclas pegajosas. Con ellas, Control o Mayus pulsadas y soltadas SOLAS se quedan puestas para la tecla
+ * siguiente (Control, suelta, C = Control+C); pulsarlas otra vez sola las quita. */
+static volatile int kbd_pegajosas; static int kbd_peg_ctrl, kbd_peg_shift, kbd_mod_solo;
+void console_teclas_pegajosas(int on) { kbd_pegajosas = on ? 1 : 0; kbd_peg_ctrl = kbd_peg_shift = 0; }
+int console_pegadas(void) { return (kbd_peg_ctrl ? 1 : 0) | (kbd_peg_shift ? 2 : 0); }
+static void keyboard_scancode_(uint8_t sc);
+static int kbd_peg_e0;
 static void keyboard_scancode(uint8_t sc)
+{
+    if (!kbd_pegajosas) { keyboard_scancode_(sc); return; }
+    if (sc == 0xE0) { kbd_peg_e0 = 1; keyboard_scancode_(sc); return; }
+    int e0 = kbd_peg_e0; kbd_peg_e0 = 0;
+    uint8_t k = sc & 0x7F; int suelta = (sc & 0x80) != 0;
+    int ctrl = k == 0x1D, shift = !e0 && (k == 0x2A || k == 0x36);
+    if (ctrl || shift) {
+        if (!suelta) kbd_mod_solo = 1;
+        else if (kbd_mod_solo) { if (ctrl) kbd_peg_ctrl = !kbd_peg_ctrl; else kbd_peg_shift = !kbd_peg_shift; }
+        keyboard_scancode_(sc); return;
+    }
+    if (suelta || k == 0x38 || (!e0 && k == 0x3A)) { keyboard_scancode_(sc); return; }   /* sueltas, Alt y Bloq Mayus pasan igual */
+    kbd_mod_solo = 0;
+    if (kbd_peg_ctrl || kbd_peg_shift) {
+        int c0 = ctrl_active, s0 = shift_active;
+        if (kbd_peg_ctrl) ctrl_active = 1;
+        if (kbd_peg_shift) shift_active = 1;
+        keyboard_scancode_(sc);
+        ctrl_active = c0; shift_active = s0; kbd_peg_ctrl = kbd_peg_shift = 0;
+        return;
+    }
+    keyboard_scancode_(sc);
+}
+static void keyboard_scancode_(uint8_t sc)
 {
     if (sc == 0xE0) {
         e0_prefix = 1;
@@ -753,6 +789,7 @@ static void keyboard_scancode(uint8_t sc)
         return;
     }
     if (sc == 0x3B) { kbd_help_count++; kbd_events++; return; }                        /* SOMA_294_AYUDA: F1 */
+    if (sc == 0x34 && ctrl_active && !shift_active && !altgr_active) { kbd_emoji_count++; kbd_events++; gui_despierta(); return; }   /* SOMA_620_EMOJI: Control+. = emoji */
     if (sc & 0x80) {
         return;
     }

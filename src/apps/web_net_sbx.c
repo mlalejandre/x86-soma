@@ -35,7 +35,8 @@ static void vivo_prog(struct sbx_call *c, void *arg)
     if (sbx_progreso(c, &va, &len) != 0) return;
     if (len < v->got) v->got = 0;                                 /* empezo otra vez (redireccion o reintento) */
     if (len == v->got) return;
-    if (len > (4u << 20)) return;                                 /* respuestas enormes: solo al final */
+    if (len > (48u << 20)) return;                                /* respuestas enormes: solo al final (SOMA_598: antes 4 MB; una
+                                                                   * respuesta larga en streaming se quedaba quieta en la ventana) */
     if (len + 1 > v->cap) {
         uint32_t nc = v->cap ? v->cap : 16384; while (nc < len + 1) nc *= 2;
         char *nb = (char *)kmalloc(nc); if (!nb) return;
@@ -80,7 +81,7 @@ static int fetch_iso(const struct wn_req *rq, struct wn_resp *rs, struct wn_vivo
     for (uint32_t i = 0; i < (uint32_t)sizeof *q; ++i) buf[i] = 0;
     q->url_len = ul; q->method_len = ml; q->ctype_len = cl; q->body_len = bl;
     q->accept_len = al; q->anclas_len = pl; q->hdr_len = hl;
-    q->unix_time = tls13_unix_time ? tls13_unix_time() : 0;
+    q->unix_time = rq->sin_fechas ? 0 : (tls13_unix_time ? tls13_unix_time() : 0);   /* SOMA_587: 0 = sin comprobar fechas */
     rng_bytes(q->semilla, sizeof q->semilla);
     q->timeout_ms = rq->timeout_ms ? rq->timeout_ms : 15000; if (q->timeout_ms > 600000) q->timeout_ms = 600000;   /* SOMA_327: hasta 10 min (un modelo local tarda en responder) */
     q->max_body = rq->max_body ? rq->max_body : (32u << 20); if (q->max_body > (128u << 20)) q->max_body = 128u << 20;
@@ -98,8 +99,11 @@ static int fetch_iso(const struct wn_req *rq, struct wn_resp *rs, struct wn_vivo
     for (uint32_t i = 0; i < hl; ++i) *p++ = (uint8_t)rq->extra_headers[i];      /* SOMA_325_LLM_AISLADO */
     sbx_prepare(c, SBX_NET_FETCH, buf, n, SBX_HEAP_MAX);
     const uint32_t caps = USER_SYS_NET_MASK | (1u << SYS_SLEEP) | (1u << SYS_UPTIME_MS);          /* lo mismo que el servicio netsvc */
-    int r = viv ? sbx_run_caps_prog(c, _binary_netsvc_elf_start, (size_t)(_binary_netsvc_elf_end - _binary_netsvc_elf_start), q->timeout_ms * 3u + 5000u, caps, rq->cancel, vivo_prog, viv)
-                : sbx_run_caps_cancel(c, _binary_netsvc_elf_start, (size_t)(_binary_netsvc_elf_end - _binary_netsvc_elf_start), q->timeout_ms * 3u + 5000u, caps, rq->cancel), ret = -1;
+    /* SOMA_598_LLM_SIN_CORTES: en streaming el plazo de netsvc es de inactividad (mientras el modelo escribe no se acaba): el proceso
+     * puede durar lo que dure la respuesta. Tope de seguridad: 6 horas (y siempre se puede cancelar). */
+    uint32_t vida = (viv || rq->stream) ? 6u * 3600u * 1000u : q->timeout_ms * 3u + 5000u;
+    int r = viv ? sbx_run_caps_prog(c, _binary_netsvc_elf_start, (size_t)(_binary_netsvc_elf_end - _binary_netsvc_elf_start), vida, caps, rq->cancel, vivo_prog, viv)
+                : sbx_run_caps_cancel(c, _binary_netsvc_elf_start, (size_t)(_binary_netsvc_elf_end - _binary_netsvc_elf_start), vida, caps, rq->cancel), ret = -1;
     if (rq->cancel && *rq->cancel) {                                   /* SOMA_317: cancelada (aunque llegara a terminar) */
         sbx_release(c); kfree(c); borra_y_libera(buf, n);
         cpy(rs->err, sizeof rs->err, (const uint8_t *)"cancelada", 64);
@@ -111,7 +115,9 @@ static int fetch_iso(const struct wn_req *rq, struct wn_resp *rs, struct wn_vivo
         cpy(rs->ctype, sizeof rs->ctype, fld[0], avail); cpy(rs->charset, sizeof rs->charset, fld[1], avail);
         cpy(rs->final_url, sizeof rs->final_url, fld[2], avail); cpy(rs->err, sizeof rs->err, fld[3], avail);
         if (c->out.status == 0 && c->out.val[0] >= 100 && c->out.val[0] <= 999 && c->out.data_len <= q->max_body) {
-            rs->status = c->out.val[0]; rs->redirects = c->out.val[1] < 0 ? 0 : c->out.val[1]; rs->via_gateway = c->out.val[2] ? 1 : 0;
+            rs->status = c->out.val[0]; rs->redirects = c->out.val[1] < 0 ? 0 : c->out.val[1]; rs->via_gateway = (c->out.val[2] & 1) ? 1 : 0;
+            { int64_t f = (int64_t)(((uint64_t)(uint32_t)c->out.val[4] << 32) | (uint32_t)c->out.val[3]); rs->fecha = f > 0 && f < 253402300800LL ? f : 0; }   /* SOMA_587 */
+            { int k = (c->out.val[2] >> 4) & 15; rs->corte = k <= WN_CORTE_RED ? k : 0; }            /* SOMA_598 */
             rs->body = (char *)kmalloc((uint32_t)c->out.data_len + 1);
             if (rs->body && sbx_copy_data(c, rs->body, c->out.data_len) == 0) { rs->len = (uint32_t)c->out.data_len; rs->body[rs->len] = 0; ret = 0; }
             else if (rs->body) { kfree(rs->body); rs->body = 0; }

@@ -46,8 +46,7 @@ static int modelo_soma(const char *sistema, const char *peticion, char *resp, ui
 {
     llm_trace_tag("partitura");
     resp[0] = 0;
-    int ok = llm_chat_ex(sistema, peticion, 0, 0, 3000, resp, cap, 300000u);
-    if (ok == 1 && it_sin_razonamiento(resp) == 0) ok = 0;
+    int ok = llm_chat_texto(sistema, peticion, 3000, resp, cap, 300000u);   /* SOMA_565_IA_SIN_RAZONAR */
     if (ok != 1) cpy(resp, llm_last_error[0] ? llm_last_error : "El modelo de lenguaje no ha contestado (mira Ajustes > Inteligencia artificial).", cap);
     return ok == 1;
 }

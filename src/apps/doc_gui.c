@@ -23,6 +23,10 @@
 #include "acceso.h"
 #include "ortografia_sis.h"                                        /* SOMA_454_ORTOGRAFIA */
 #include "layout.h"                                                 /* SOMA_457_MAQUETA: el Maquetador, dentro */
+#include "imprime.h"                                                /* SOMA_600_IMPRESION */
+#pragma weak imp_elegida   /* SOMA_602: debiles: las pruebas de anfitrion del procesador enlazan sin el modulo de impresion */
+#pragma weak imp_busca
+#pragma weak imp_imprime_pdf
 
 extern int keyboard_ctrl_held(void);
 extern int keyboard_shift_held(void);
@@ -116,7 +120,7 @@ enum { A_ORT_SUG0 = 450, A_ORT_ANADE = 460, A_ORT_OMITE, A_ORT_ONOFF, A_ORT_SIG 
 enum { A_VINCULO = 470, A_VIN_ABRE, A_VIN_COPIA, A_VIN_QUITA };
 enum { A_INDICE = 480, A_IND_ACT };
 enum { A_FUENTEX0 = 500 };                                         /* SOMA_517_FUENTES: 500..519, las familias anadidas */
-enum { A_MAQV = 490, A_MQ_SALE, A_MQ_PDF, A_MQ_HTML, A_MQ_CREA, A_MQ_EDITABLE, A_EXP_HTML, A_EXP_TEX };
+enum { A_MAQV = 490, A_MQ_SALE, A_MQ_PDF, A_MQ_HTML, A_MQ_CREA, A_MQ_EDITABLE, A_EXP_HTML, A_EXP_TEX, A_IMPRIMIR };   /* SOMA_600: A_IMPRIMIR */
 enum { A_NOTA = 500, A_NOTA_SAL, A_NOTA_IR };                       /* SOMA_459_NOTAS */   /* SOMA_458_CONVIERTE: los tres ultimos */       /* SOMA_457_MAQUETA */                                  /* SOMA_456_INDICE: insertar el indice, actualizarlo */
 #define TB_REJ_F 8
 static int g_tb_rej = -1;                                          /* la casilla de la rejilla bajo el raton */
@@ -2136,6 +2140,7 @@ static void abre_menu(int m, int x, int y)
         menu_add("Documento nuevo   (Ctrl+N)", A_NUEVO, 0); menu_add("Abrir\342\200\246   (Ctrl+O)", A_ABRIR, 0); menu_add("Guardar   (Ctrl+S)", A_GUARDAR, 0); menu_add("Guardar como\342\200\246", A_GUARDAR_COMO, 0);
         menu_add("Configurar p\303\241gina\342\200\246", A_PAGINA, 0);   /* SOMA_440_PAGINA */
         menu_add("Insertar una imagen\342\200\246", A_IMAGEN, 0);       /* SOMA_445_IMAGENES */
+        menu_add("Imprimir\342\200\246", A_IMPRIMIR, 0);                       /* SOMA_600_IMPRESION */
         menu_add("Exportar a PDF   (Ctrl+P)", A_PDF, 0); menu_add("Exportar a Word (.docx)", A_EXP_DOCX, 0); menu_add("Exportar a LibreOffice (.odt)", A_EXP_ODT, 0);
         menu_add("Exportar a Markdown (.md)", A_EXP_MD, 0); menu_add("Exportar a texto (.txt)", A_EXP_TXT, 0);
         menu_add("Maquetar en HTML (.html)", A_EXP_HTML, 0); menu_add("Maquetar en LaTeX (.tex)", A_EXP_TEX, 0);   /* SOMA_458_CONVIERTE */
@@ -2331,6 +2336,16 @@ static void accion(int a)
     case A_NOTA_SAL: sale_zona(); return;
     case A_NOTA_IR: { struct dc_doc *d = D(); const struct dc_par *q = &d->p[g_cur.p]; int nk = g_cur.o >= 3 ? dc_nota_en(q, g_cur.o - 3) : 0; if (!nk) nk = dc_nota_en(q, g_cur.o); if (nk) entra_nota((uint32_t)nk - 1, 1); return; }
     case A_EXP_HTML: a_maquetado(".html"); return;
+    case A_IMPRIMIR: {                                                  /* SOMA_600_IMPRESION: el PDF de siempre, a la impresora elegida */
+        if (!D() || !imp_elegida || !imp_imprime_pdf) return;
+        if (!imp_elegida()[0]) { avisa_t("No hay impresora elegida: en el Terminal, imprimir buscar (o imprimir usar <ip>).", 1); if (imp_busca) (void)imp_busca(); return; }
+        uint32_t n = 0; int pags = 0; uint8_t *b = doc_gui_pdf(D(), doc_titulo(g_doc), &n, &pags);
+        if (!b) { avisa_t("Sin memoria para preparar la impresi\303\263n.", 1); return; }
+        struct imp_opciones o = { 1, 0, 0 };
+        int r = imp_imprime_pdf(b, n, doc_titulo(g_doc), &o);
+        avisa_t(r == 0 ? "Imprimiendo en segundo plano (en el Terminal: imprimir estado)." : r == -1 ? "Ya hay un trabajo en marcha." : "No se ha podido imprimir.", r != 0);
+        return;
+    }
     case A_EXP_TEX: a_maquetado(".tex"); return;
     case A_NUEVO: { g_maqv = 0; int k = doc_nuevo(0); if (k < 0) { error("Hay 8 documentos abiertos: cierra alguno."); return; } pon_doc(k); struct dc_pos z = { 0, 0 }; g_cur = g_anc = z; g_scroll = 0; avisa("Documento nuevo."); return; }
     case A_ABRIR: abre_barra(BA_ABRIR); return;

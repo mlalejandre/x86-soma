@@ -1,4 +1,5 @@
 /* SOMA_PARCHE_014_RING3: modo usuario (ring 3) en x86_64. Ver usermode.h. */
+#include "permisos.h"   /* SOMA_604_PERMISOS */
 #include "unidades.h"      /* SOMA_267_DISCOS */
 #include <stdint.h>
 #include <stddef.h>
@@ -16,6 +17,8 @@
 #include "console.h"
 #include "thread.h"
 #include "elf.h"
+#include "rng.h"          /* SOMA_576_DIRECCIONES_AZAR */
+#include "bootfb.h"       /* SOMA_576: soma.aslr=off */
 #include "fs.h"
 #include "bigfs_glue.h"
 #include "audio_sys.h"
@@ -64,6 +67,8 @@ struct uproc {
     struct ufd fds[USER_MAX_FDS];           /* SOMA_PARCHE_019_FILES */
     char     args[USER_ARGS_MAX];
     uint64_t nsys;           /* PARCHE 126: syscalls hechas (cuota) */
+    int      efault;         /* SOMA_572_COPIA_CON_RED: una copia a o desde usuario fallo en esta llamada */
+    uint64_t stack_va, carga;   /* SOMA_576_DIRECCIONES_AZAR: donde empieza su pila y donde se cargo (para los informes) */
     uint64_t wbytes;         /* PARCHE 126: bytes escritos con SYS_WRITE */
     uint32_t sysmask;        /* PARCHE 138: syscalls permitidas (bit n) */
     uint32_t reserve_frames; /* PARCHE 138: reserva minima del PMM para crecer regiones bajo demanda */
@@ -79,6 +84,8 @@ struct uproc {
     int      may_thr;                       /* SOMA_244_HILOS: puede lanzar hilos en los nucleos secundarios */
     uint64_t fs_base;                       /* SOMA_329_IA_LOCAL: base de FS (SYS_SOMA_FS); 0 = ninguna */
     int      max_sockets;                   /* SOMA_345_NAVEGADOR_REAL: limite de sockets TCP de este proceso */
+    int      con_aviso;                     /* SOMA_577_EMULADORES_FUERA: puede esperar un aviso (SYS_SOMA_ESPERA) */
+    volatile int aviso;                     /* SOMA_577: el nucleo le ha avisado y aun no lo ha visto */
 };
 
 static struct uproc procs[USER_MAX_PROCS];
@@ -208,6 +215,7 @@ static void enable_smep_smap(void)
     __asm__ volatile ("mov %0, %%cr4" : : "r"(cr4) : "memory");
 }
 
+static int uacc_copia(void *d, const void *s, uint64_t n);
 static void usermode_init(void)
 {
     if (inited) return;
@@ -220,6 +228,11 @@ static void usermode_init(void)
     /* SOMA_191: ademas AC (bit 18) y NT (bit 14). Ring 3 puede poner AC con popf: sin limpiarlo, la syscall entera corria con SMAP
      * anulado. Con NT puesto, un iretq del kernel da #GP. (Linux limpia los mismos bits.) */
     wrmsr(MSR_SFMASK, 0x47700);                                    /* IF, TF, DF, NT y AC a 0 al entrar */
+    {   /* SOMA_572_COPIA_CON_RED: la red de las copias, probada una vez: leer la ventana de usuario sin proceso tiene que dar error */
+        uint64_t x = 0x5A5A;
+        int r = uacc_copia(&x, (const void *)(uint64_t)USER_BASE, sizeof x);   /* la PML4 del nucleo no tiene nada de usuario */
+        kprint(r ? "USERMODE: copias con usuario protegidas ante fallos de pagina\n" : "USERMODE: AVISO: la red de las copias no responde\n");
+    }
     inited = 1;
 }
 
@@ -245,19 +258,34 @@ static int user_range(uint64_t p, uint64_t len, int need_write)
 static int user_range_ok(uint64_t p, uint64_t len) { return user_range(p, len, 0); }
 
 /* SOMA_PARCHE_019_FILES: copias entre kernel y usuario con SMAP abierto solo durante la copia */
+/* SOMA_572_COPIA_CON_RED: la copia es un `rep movsb` con red: si la pagina de usuario ya no esta (un cambio del mapa entre la
+ * comprobacion y la copia, o un fallo en la propia comprobacion), el fallo de pagina en el nucleo no tumba el sistema: la tabla
+ * uacc_fix (como msr_fix) lleva a la salida de error, la copia se da por fallida y la llamada al sistema devuelve EFAULT
+ * (usermode_syscall). Lo que no se llego a copiar hacia el nucleo queda a cero. Con memoria buena, el resultado es identico. */
+volatile uint64_t uacc_fallos;                           /* copias que fallaron (y se recuperaron) desde el arranque */
+static int uacc_copia(void *d, const void *s, uint64_t n)
+{
+    uint64_t err = 0;
+    if (smap_on) __asm__ volatile ("stac" ::: "memory");
+    __asm__ volatile ("1: rep movsb\n"
+                      "   jmp 3f\n"
+                      "2: mov $1, %[e]\n"
+                      "3:\n"
+                      ".pushsection uacc_fix, \"a\"\n .balign 8\n .quad 1b, 2b\n .popsection"
+                      : "+D"(d), "+S"(s), "+c"(n), [e] "+r"(err) : : "memory", "cc");
+    if (smap_on) __asm__ volatile ("clac" ::: "memory");
+    return err ? -1 : 0;
+}
 static void copy_from_user(void *dst, uint64_t usrc, uint64_t n)
 {
-    uint8_t *d = (uint8_t *)dst; const uint8_t *s = (const uint8_t *)usrc;
-    if (smap_on) __asm__ volatile ("stac" ::: "memory");
-    for (uint64_t i = 0; i < n; ++i) d[i] = s[i];
-    if (smap_on) __asm__ volatile ("clac" ::: "memory");
+    if (uacc_copia(dst, (const void *)usrc, n)) {
+        uint8_t *d = (uint8_t *)dst; for (uint64_t i = 0; i < n; ++i) d[i] = 0;
+        if (usermode_cur) usermode_cur->efault = 1;
+    }
 }
 static void copy_to_user(uint64_t udst, const void *src, uint64_t n)
 {
-    uint8_t *d = (uint8_t *)udst; const uint8_t *s = (const uint8_t *)src;
-    if (smap_on) __asm__ volatile ("stac" ::: "memory");
-    for (uint64_t i = 0; i < n; ++i) d[i] = s[i];
-    if (smap_on) __asm__ volatile ("clac" ::: "memory");
+    if (uacc_copia((void *)udst, src, n) && usermode_cur) usermode_cur->efault = 1;
 }
 
 #define E_FAULT  SOMA_EFAULT                 /* PARCHE 124: tabla unica (src/core/errno.h); los errores de BIGFS se traducen con bigfs_errno() */
@@ -690,6 +718,15 @@ static int64_t sys_soma_vfs(uint64_t op, uint64_t ureq)
     copy_from_user(raw, r.path, r.plen); raw[r.plen] = 0;
     if (!user_path_allowed(raw, (unsigned)r.plen)) return E_ACCES;
     if (!agent_path_canon(raw, path, sizeof path) || path_len(path) >= FS_NAME_MAX) return E_INVAL;
+    {   /* SOMA_604_PERMISOS: Mi unidad y los USB, si se les deja a los programas (Ajustes > Privacidad) */
+        static const char U[] = "/usuario/", B[] = "/usb/"; unsigned i = 0, j = 0;
+        while (U[i] && path[i] == U[i]) i++;
+        while (B[j] && path[j] == B[j]) j++;
+        arch_interrupts_enable();
+        int no = (!U[i] && !perm_ok_de(PR_USUARIO, PQ_PROGRAMAS)) || (!B[j] && !perm_ok_de(PR_USB, PQ_PROGRAMAS));
+        arch_interrupts_disable();
+        if (no) return E_ACCES;
+    }
     if (op == 2) {
         arch_interrupts_enable(); int sz = vfs_size(path); arch_interrupts_disable();
         return sz < 0 ? SOMA_ENOENT : sz;
@@ -730,11 +767,18 @@ static int64_t sys_soma_thr(uint64_t op, uint64_t a1)
     struct uproc *up = usermode_cur;
     if (op == 0) return smp_user_free();
     if (op == 1) {
-        if (!usermode_avx2_ok()) return -38;
+        if (!usermode_avx2_ok() && up->may_thr != 2) return -38;    /* SOMA_577: las consolas (sin FPU) no necesitan AVX2 */
         if (!user_range_ok(a1, 32)) return E_FAULT;
         uint64_t q[4]; copy_from_user(q, a1, 32);
         if (q[0] < USER_BASE || q[0] - USER_BASE >= USER_CODE_AREA || q[3] < USER_BASE || q[3] - USER_BASE >= USER_CODE_AREA) return -22;
         return smp_user_start(up->as, q[0], q[1], q[2], q[3], up->tid, up->fs_base);
+    }
+    if (op == 3) {                                                /* SOMA_577: ha terminado? 1 = sigue, 0 = bien, <0 = fallo (sin esperar) */
+        int64_t st = 0;
+        int r = smp_user_poll((int)a1, up->tid, &st);
+        if (r < 0) return -22;
+        if (r == 0) return 1;
+        return st == 0 ? 0 : (st < 0 ? st : -1);
     }
     if (op == 2) {
         for (;;) {
@@ -759,7 +803,16 @@ static int64_t sys_soma_thr(uint64_t op, uint64_t a1)
     return -22;
 }
 
+static int64_t usermode_syscall_cuerpo(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2);
+/* SOMA_572_COPIA_CON_RED: si alguna copia con la memoria del proceso fallo durante la llamada, devuelve EFAULT */
 int64_t usermode_syscall(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2)
+{
+    usermode_cur->efault = 0;
+    int64_t r = usermode_syscall_cuerpo(nr, a0, a1, a2);
+    if (usermode_cur->efault) { usermode_cur->efault = 0; uacc_fallos++; return E_FAULT; }
+    return r;
+}
+static int64_t usermode_syscall_cuerpo(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2)
 {
     (void)a2;
     if (++usermode_cur->nsys > USER_MAX_SYSCALLS) {                /* PARCHE 126: cuota de llamadas */
@@ -778,6 +831,12 @@ int64_t usermode_syscall(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2)
      * parche 138, y sigue vivo: asi lo exige el oraculo de `usfuzz` (que fallaba desde entonces: los procesos morian con DENIED).
      * Los procesos AISLADOS (filtro restringido: decodificadores, PDF, red) siguen muriendo al primer intento. */
     if (nr == SYS_SOMA_THR && usermode_cur->may_thr) return sys_soma_thr(a0, a1);   /* SOMA_244_HILOS: solo el proceso de voz */
+    if (nr == SYS_SOMA_ESPERA && usermode_cur->con_aviso) {                          /* SOMA_577_EMULADORES_FUERA */
+        usermode_cur->nsys = 0;                                   /* esperar ordenes no es un bucle desbocado */
+        if (!usermode_cur->aviso) thread_sleep_aviso((uint32_t)(a0 > 10000 ? 10000 : a0), &usermode_cur->aviso);
+        usermode_cur->aviso = 0;                                  /* el proceso mira sus ordenes despues: no se pierde ninguna */
+        return 0;
+    }
     if (nr == SYS_SOMA_FS && usermode_cur->may_thr) {                                /* SOMA_329_IA_LOCAL */
         /* solo direcciones de usuario canonicas: wrmsr con una no canonica daria #GP en el nucleo */
         if (a0 < USER_BASE || a0 >= USER_BASE + 0x8000000000ULL - 4096) return -22;
@@ -899,6 +958,13 @@ int usermode_cur_index(void) { return usermode_cur ? (int)(usermode_cur - procs)
 void usermode_set_deadline_cur(uint64_t abs_ms) { if (usermode_cur) usermode_cur->deadline_ms = abs_ms; }
 void usermode_stop(int idx) { if (idx >= 0 && idx < USER_MAX_PROCS && procs[idx].state == 1) procs[idx].deadline_ms = 0; }   /* SOMA_237: muere en su proximo tick en ring 3 */
 int usermode_proc_alive(int idx) { return idx >= 0 && idx < USER_MAX_PROCS && (procs[idx].state == 1 || procs[idx].state == 3); }
+void usermode_avisa(int idx)                                  /* SOMA_577_EMULADORES_FUERA */
+{
+    if (idx < 0 || idx >= USER_MAX_PROCS || procs[idx].state != 1) return;
+    procs[idx].aviso = 1;
+    __asm__ volatile ("" ::: "memory");
+    if (procs[idx].tid) (void)thread_wake(procs[idx].tid);
+}
 uint32_t usermode_proc_tid(int idx) { return (idx >= 0 && idx < USER_MAX_PROCS && procs[idx].state == 1) ? procs[idx].tid : 0; }
 uint64_t usermode_proc_as(int idx) { return (idx >= 0 && idx < USER_MAX_PROCS && procs[idx].state == 1) ? procs[idx].as : 0; }
 
@@ -951,6 +1017,10 @@ void usermode_on_fault(uint64_t vector, uint64_t rip, uint64_t cr2)
     kprint_dec((uint32_t)vector);
     kprint(" rip=0x"); kprint_hex32((uint32_t)(rip >> 32)); kprint_hex32((uint32_t)rip);
     if (vector == 14) { kprint(" cr2=0x"); kprint_hex32((uint32_t)(cr2 >> 32)); kprint_hex32((uint32_t)cr2); }
+    if (usermode_cur && usermode_cur->carga && usermode_cur->carga != USER_BASE && rip >= usermode_cur->carga && rip - usermode_cur->carga < USER_CODE_AREA) {
+        kprint(" (programa cargado en 0x"); kprint_hex32((uint32_t)(usermode_cur->carga >> 32)); kprint_hex32((uint32_t)usermode_cur->carga);
+        kprint(": en el ELF, 0x"); kprint_hex32((uint32_t)(rip - usermode_cur->carga)); kprint(")");   /* SOMA_576: para addr2line */
+    }
     kprint("\n");
     usermode_cur->exit_code = USER_EXIT_FAULT_BASE - (int64_t)vector;
     usermode_leave(USER_EXIT_FAULT_BASE - (int64_t)vector);
@@ -967,7 +1037,8 @@ void usermode_on_tick(uint64_t now_ms, uint64_t cs)
         up->exit_code = USER_EXIT_TIMEOUT;
         usermode_leave(USER_EXIT_TIMEOUT);
     }
-    if (now_ms - slice_start_ms >= USER_SLICE_MS) thread_yield();
+    /* SOMA_602_PLANIFICADOR: tambien en cuanto el audio o el escritorio tienen algo que hacer (antes esperaban la rodaja entera) */
+    if (now_ms - slice_start_ms >= USER_SLICE_MS || (sched_prioridades && (sched_urgente || now_ms >= sched_prox_urgente_ms))) thread_yield();
 }
 
 /* ---- SOMA_PARCHE_017_AS: cada proceso tiene su CR3; los hilos de kernel corren siempre con el del kernel ---- */
@@ -1046,6 +1117,7 @@ static struct uproc *slot_begin(void)
             up->may_thr = 0;                                                            /* SOMA_244 */
             up->fs_base = 0;                                                            /* SOMA_329 */
             up->max_sockets = USER_MAX_SOCKETS;                                         /* SOMA_345 */
+            up->con_aviso = 0; up->aviso = 0;                                           /* SOMA_577 */
             for (int k = 0; k < USER_MAX_REGIONS; ++k) up->regions[k] = 0;
             /* estado inicial de la FPU: FCW=0x037F (todas las excepciones enmascaradas, doble extendida), MXCSR=0x1F80
              * (idem SSE, redondeo al mas cercano), registros vacios: igual que tras FNINIT */
@@ -1081,8 +1153,9 @@ static int add_page(struct uproc *up, uint64_t va, uint64_t flags, uint8_t **pag
 
 static int add_stack(struct uproc *up)
 {
+    if (!up->stack_va) up->stack_va = USER_STACK_VA;
     for (int i = 0; i < USER_STACK_PAGES; ++i)
-        if (add_page(up, USER_STACK_VA + (uint64_t)i * 4096, VMM_FLAG_PRESENT | VMM_FLAG_USER | VMM_FLAG_WRITABLE | VMM_FLAG_NX, 0) != 0) return -1;
+        if (add_page(up, up->stack_va + (uint64_t)i * 4096, VMM_FLAG_PRESENT | VMM_FLAG_USER | VMM_FLAG_WRITABLE | VMM_FLAG_NX, 0) != 0) return -1;
     return 0;
 }
 
@@ -1102,7 +1175,7 @@ static int slot_launch(struct uproc *up, const char *name, uint64_t entry, uint3
     if (!ok) { slot_abort(up); return -5; }
 
     up->nsys = 0; up->wbytes = 0;                             /* PARCHE 126 */
-    up->entry = entry; up->stack_top = USER_STACK_VA + (uint64_t)USER_STACK_PAGES * 4096;
+    up->entry = entry; up->stack_top = up->stack_va + (uint64_t)USER_STACK_PAGES * 4096;
     up->deadline_ms = timer_get_uptime_ms() + max_ms;
     up->name[0] = 0;
     for (int i = 0; i < 15 && name && name[i]; ++i) { up->name[i] = name[i]; up->name[i + 1] = 0; }
@@ -1125,6 +1198,7 @@ int usermode_spawn(const char *name, const void *code, size_t len, uint32_t max_
     struct uproc *up = slot_begin();
     if (!up) return -2;
     uint8_t *pg;
+    up->stack_va = USER_STACK_VA; up->carga = USER_BASE;       /* SOMA_576: codigo suelto de las pruebas: todo en su sitio fijo */
     if (add_page(up, USER_CODE_VA, VMM_FLAG_PRESENT | VMM_FLAG_USER, &pg) != 0) { slot_abort(up); return -3; }   /* R+X */
     for (size_t i = 0; i < len; ++i) pg[i] = ((const uint8_t *)code)[i];
     if (add_stack(up) != 0) { slot_abort(up); return -3; }
@@ -1184,6 +1258,18 @@ int usermode_exec_region(const char *name, const void *img, size_t len, uint32_t
     return idx;
 }
 
+/* SOMA_576_DIRECCIONES_AZAR */
+static int aslr_estado = -1;
+static int aslr_on(void) { if (aslr_estado < 0) aslr_estado = !bootinfo_has_option("soma.aslr=off"); return aslr_estado; }
+static struct uproc *aslr_up;
+static void aslr_escribe(void *ctx, uint64_t rel, uint64_t v)      /* escribe 8 bytes en la memoria del proceso (aun sin lanzar) */
+{
+    (void)ctx;
+    uint64_t va = aslr_up->carga + rel;
+    for (int b = 0; b < 8; ++b, ++va)
+        for (int i = 0; i < aslr_up->npages; ++i)
+            if (aslr_up->pages[i].va == (va & ~0xFFFULL)) { ((uint8_t *)aslr_up->pages[i].frame)[va & 0xFFF] = (uint8_t)(v >> (8 * b)); break; }
+}
 static int exec_common(const char *name, const void *img, size_t len, uint32_t max_ms, const char *args, const struct uexec_spec *sp, int *err)
 {
     static const struct elf_limits lim = { USER_BASE, USER_CODE_AREA, USER_CODE_MAX_PAGES };
@@ -1195,6 +1281,18 @@ static int exec_common(const char *name, const void *img, size_t len, uint32_t m
 
     struct uproc *up = slot_begin();
     if (!up) return -2;
+    /* SOMA_576_DIRECCIONES_AZAR: un PIE se carga en un sitio al azar del area de codigo (12 MiB, por paginas) y la pila de cualquier
+     * proceso, en una pagina al azar entre el area de codigo y su sitio de siempre (4 MiB). soma.aslr=off: todo en su sitio fijo. */
+    up->stack_va = USER_STACK_VA; up->carga = USER_BASE;
+    if (aslr_on()) {
+        uint64_t rnd[2]; rng_bytes(rnd, sizeof rnd);
+        up->stack_va = USER_BASE + USER_CODE_AREA + (rnd[0] % ((USER_STACK_VA - USER_BASE - USER_CODE_AREA) / 4096 + 1)) * 4096;
+        if (im.pie) up->carga = USER_BASE + (rnd[1] % ((USER_CODE_AREA - im.span) / 4096 + 1)) * 4096;
+    }
+    if (im.pie) {
+        for (int si = 0; si < im.nsegs; ++si) im.seg[si].vaddr += up->carga;
+        im.entry += up->carga;
+    }
     for (int si = 0; si < im.nsegs; ++si) {
         const struct elf_seg *s = &im.seg[si];
         uint64_t first = s->vaddr & ~0xFFFULL, last = (s->vaddr + s->memsz - 1) & ~0xFFFULL;
@@ -1211,12 +1309,15 @@ static int exec_common(const char *name, const void *img, size_t len, uint32_t m
                 dst[addr - va] = ((const uint8_t *)img)[s->offset + (addr - s->vaddr)];
         }
     }
+    if (im.pie) { aslr_up = up; elf_reubica((const uint8_t *)img, &im, up->carga, aslr_escribe, 0); }   /* SOMA_576 */
     if (add_stack(up) != 0) { slot_abort(up); return -3; }
     if (sp) {                                                       /* PARCHE 138 */
         up->sysmask = sp->sysmask ? sp->sysmask : USER_SYS_DEFAULT;
         up->reserve_frames = sp->reserve_frames;
         up->nregions = sp->nregions;
-        up->may_thr = sp->may_thr ? 1 : 0;                       /* SOMA_244_HILOS / SOMA_329: aun no ha corrido (planificador cooperativo) */
+        up->may_thr = sp->may_thr == 2 ? 2 : sp->may_thr ? 1 : 0;   /* SOMA_577: 2 = hilos solo de enteros */
+                              /* SOMA_244_HILOS / SOMA_329: aun no ha corrido (planificador cooperativo) */
+        up->con_aviso = sp->con_aviso ? 1 : 0;                   /* SOMA_577_EMULADORES_FUERA */
         if (sp->max_sockets > 0) up->max_sockets = sp->max_sockets < USER_MAX_SOCKETS_WEB ? sp->max_sockets : USER_MAX_SOCKETS_WEB;   /* SOMA_345 */
         for (int i = 0; i < sp->nregions; ++i) up->regions[i] = sp->regions[i];
     }

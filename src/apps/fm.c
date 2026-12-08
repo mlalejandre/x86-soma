@@ -7,6 +7,7 @@
  *    vista previa (texto, BMP, WAV, AVI), apertura segun el tipo y portapapeles (SOMA_PARCHE_PORTAPAPELES, incluido aqui).
  */
 #include "fm.h"
+#include "llavero.h"          /* SOMA_585_CAJA_FUERTE */
 #include "fb.h"
 #include "gui_font.h"
 #include "mouse.h"
@@ -28,6 +29,8 @@
 #include "web_font.h"     /* SOMA_PARCHE_028_UI: texto suavizado */
 #include "web_img.h"      /* SOMA_PARCHE_028_UI: miniaturas PNG/JPEG/GIF/BMP */
 #include "fm_edit.h"      /* SOMA_273_ARCHIVOS: edicion de texto de los dialogos */
+#include "papelera.h"     /* SOMA_603_PAPELERA */
+#include "clipboard.h"    /* keyboard_shift_held */
 
 uint64_t timer_get_uptime_ms(void);
 void fm_refresh(void);
@@ -200,6 +203,12 @@ static int lib_n = 0;
 static int lib_cnt[FM_NCAT];
 static uint64_t lib_bytes[FM_NCAT];
 static int lib_dirty = 1;
+/* SOMA_551_ARCHIVOS_QUIETOS: version de lo que se ve (copia de la ventana y latido del escritorio, SOMA_545). Sube con cada llamada
+ * que puede cambiar el dibujo (abrir una carpeta y recargar, antes y despues: leer un disco puede ceder la CPU, SOMA_549). Ademas
+ * fm_version() cambia en cada consulta mientras el ultimo dibujo haya decodificado una miniatura de la cuadricula (una por
+ * fotograma), con cada aviso de cambio de otra aplicacion (fm_avisa_cambio, se atiende al dibujar) y cuando aparece o caduca el
+ * aviso de cualquier ventana. */
+static volatile uint32_t fm_ver = 1; static int fm_pend;
 static int lib_built = 0;
 static int lib_truncated = 0;
 
@@ -392,7 +401,7 @@ static int64_t fm_read_head(int store, const char *path, char *buf, uint32_t n) 
 
 static int fm_move_ram(const char *from, const char *to) {
     if (!usuario_ruta_escribible(from) || !usuario_ruta_escribible(to)) return -5;      /* SOMA_268_ACCESO */
-    if (fm_es_unid(to) && fm_es_unid(from)) return fm_exists(ST_RAM, to) ? -2 : vfs_unid_rename(from, to);
+    if (fm_es_unid(to) && fm_es_unid(from) && llv_en_caja(to) == llv_en_caja(from)) return fm_exists(ST_RAM, to) ? -2 : vfs_unid_rename(from, to);   /* SOMA_585: a la caja o desde ella, copiando (se cifra o se descifra) */
     if (str_len(to) >= (fm_es_unid(to) ? FM_PATH : FS_NAME_MAX)) return -3;
     if (fm_exists(ST_RAM, to)) return -2;
     uint32_t r = 0; char *tmp = vfs_read_alloc(from, &r);   /* PARCHE 087: archivos de cualquier tamano */
@@ -743,7 +752,7 @@ static void fm_reload(void) {
     fm_update_status();
 }
 
-void fm_refresh(void) { lib_dirty = 1; fm_reload(); }
+void fm_refresh(void) { ++fm_ver; lib_dirty = 1; fm_reload(); ++fm_ver; }   /* SOMA_551_ARCHIVOS_QUIETOS: ++fm_ver antes y despues */
 
 /* SOMA_273_ARCHIVOS: el explorador solo trabaja dentro de Mi unidad (/usuario). Cualquier otro destino (Biblioteca, BIGFS, "/", "..") vuelve a la raiz de la unidad. */
 static int fm_ruta_ok(const char *p) { return fm_ed_ruta_ok(p); }
@@ -764,13 +773,15 @@ static void fm_goto(int view, const char *path, int cat) {
 }
 
 void fm_init(void) {
+    ++fm_ver;                                                     /* SOMA_551_ARCHIVOS_QUIETOS */
+
     fm_iboot();
     modal_mode = FM_MODAL_NONE;
     fm_msg[0] = '\0';
     fm_goto(FV_RAM, "/usuario", 0);
 }
 
-void fm_open_folder(const char *folder) {
+static void fm_abre_carpeta(const char *folder) {          /* SOMA_551_ARCHIVOS_QUIETOS: antes fm_open_folder (abajo, con la version) */
     fm_iboot();
     modal_mode = FM_MODAL_NONE;
     if (!folder || !*folder) { fm_goto(FV_RAM, current_folder, 0); return; }
@@ -788,6 +799,7 @@ void fm_open_folder(const char *folder) {
     }
     fm_goto(FV_RAM, folder, 0);
 }
+void fm_open_folder(const char *folder) { ++fm_ver; fm_abre_carpeta(folder); ++fm_ver; }   /* SOMA_551_ARCHIVOS_QUIETOS */
 
 static void fm_go_up(void) {
     if (fm_view == FV_CAT) { fm_goto(FV_LIB, 0, 0); return; }
@@ -1110,6 +1122,7 @@ static const struct fm_gthumb *fm_grid_thumb(struct fm_item *it) {
     }
     if (fm_gt_budget <= 0) return 0;                      /* ya se decodifico una en este fotograma */
     fm_gt_budget--;
+    fm_pend = 1;                                          /* SOMA_551_ARCHIVOS_QUIETOS: puede quedar alguna mas */
     str_copy(slot->key, key, sizeof(slot->key)); slot->state = 2; slot->use = ++fm_gt_clock; slot->w = slot->h = 0;
     char *buf = (char *)kmalloc((uint32_t)it->size + 16);
     if (!buf) return 0;
@@ -1353,9 +1366,12 @@ static int fm_item_at(const struct fl *L, int32_t mx, int32_t my) {
     return (idx >= 0 && idx < file_count) ? idx : -1;
 }
 
+static int fm_del_siempre;                                       /* SOMA_603: 1 = borrar para siempre (Mayus+Supr o ya en la Papelera) */
+static int fm_a_papelera(const struct fm_item *it) { return it && it->store == ST_RAM && pap_admite(it->full_path) && !fm_del_siempre; }
 /* ---- menu contextual ---- */
 enum { FMI_OPEN = 1, FMI_CUT, FMI_COPY, FMI_PASTE, FMI_REN, FMI_DEL, FMI_NFOL, FMI_NFIL, FMI_ORG, FMI_REF, FMI_VIEW, FMI_PATH, FMI_CODE, FMI_NOTE,
-       FMI_ARC_AQUI, FMI_ARC_CARPETA, FMI_ARC_ZIP, FMI_ARC_DLG };   /* SOMA_460_COMPRESOR */
+       FMI_ARC_AQUI, FMI_ARC_CARPETA, FMI_ARC_ZIP, FMI_ARC_DLG,   /* SOMA_460_COMPRESOR */
+       FMI_RECUPERA, FMI_VACIA };                                  /* SOMA_603_PAPELERA */
 struct fm_mi { const char *label; const char *key; int id; };
 static const struct fm_mi fm_menu_item[] = {
     { "Abrir", "Intro", FMI_OPEN }, { 0, 0, 0 },
@@ -1381,6 +1397,13 @@ static const struct fm_mi fm_menu_prog[] = {
     { "Nueva carpeta", "F", FMI_NFOL }, { "Nuevo archivo", "N", FMI_NFIL },
 };
 static int fm_es_prog(const struct fm_item *it);
+/* SOMA_603_PAPELERA: dentro de la Papelera */
+static const struct fm_mi fm_menu_pap[] = {
+    { "Recuperar (vuelve a su sitio)", 0, FMI_RECUPERA }, { 0, 0, 0 },
+    { "Eliminar para siempre", "Supr", FMI_DEL }, { 0, 0, 0 },
+    { "Vaciar la Papelera", 0, FMI_VACIA },
+};
+static const struct fm_mi fm_menu_pap_bg[] = { { "Vaciar la Papelera", 0, FMI_VACIA }, { "Actualizar", "R", FMI_REF } };
 static const struct fm_mi fm_menu_bg[] = {
     { "Nueva carpeta", "F", FMI_NFOL }, { "Nuevo archivo", "N", FMI_NFIL }, { 0, 0, 0 },
     { "Pegar", "Ctrl+V", FMI_PASTE }, { 0, 0, 0 },
@@ -1391,6 +1414,10 @@ static const struct fm_mi fm_menu_bg[] = {
 #define FM_CTX_IH 26
 #define FM_CTX_SH 9
 static const struct fm_mi *fm_menu(int *n) {
+    if (fm_view == FV_RAM && pap_es(current_folder)) {                                 /* SOMA_603_PAPELERA */
+        if (fm_ctx_kind == 0) { *n = (int)(sizeof(fm_menu_pap) / sizeof(fm_menu_pap[0])); return fm_menu_pap; }
+        *n = (int)(sizeof(fm_menu_pap_bg) / sizeof(fm_menu_pap_bg[0])); return fm_menu_pap_bg;
+    }
     if (fm_ctx_kind == 0 && fm_es_prog(fm_sel_item())) { *n = (int)(sizeof(fm_menu_prog) / sizeof(fm_menu_prog[0])); return fm_menu_prog; }   /* SOMA_436_EJECUTAR */
     if (fm_ctx_kind == 0 && fm_sel_item() && !fm_sel_item()->is_dir && arc_es_comprimido(fm_sel_item()->name)) { *n = (int)(sizeof(fm_menu_arc) / sizeof(fm_menu_arc[0])); return fm_menu_arc; }   /* SOMA_460_COMPRESOR */
     if (fm_ctx_kind == 0) { *n = (int)(sizeof(fm_menu_item) / sizeof(fm_menu_item[0])); return fm_menu_item; }
@@ -1403,7 +1430,8 @@ extern int clip_set_text(const char *s, uint32_t n) __attribute__((weak));
 static int fm_menu_enabled(int id) {
     struct fm_item *it = fm_sel_item();
     switch (id) {
-    case FMI_OPEN: case FMI_PATH: case FMI_CODE: case FMI_NOTE: return it != 0;
+    case FMI_OPEN: case FMI_PATH: case FMI_CODE: case FMI_NOTE: case FMI_RECUPERA: return it != 0;
+    case FMI_VACIA: return pap_cuenta() > 0;                                          /* SOMA_603 */
     case FMI_CUT: case FMI_COPY: case FMI_REN: case FMI_DEL: return it && it->store != ST_VIRT;
     case FMI_PASTE: return fm_real() && clip_kind && clip_kind() != 0;
     case FMI_NFOL: case FMI_NFIL: case FMI_ORG: return fm_real();
@@ -1506,7 +1534,8 @@ static void fm_draw_modal(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32
     ftx((int32_t)mx + 22, (int32_t)my + 14, 24, t, 16, 0x00F8FAFC, 1);
     int32_t y = (int32_t)my + 50;
     if (modal_mode == FM_MODAL_DELETE_CONFIRM) {
-        ftx((int32_t)mx + 22, y, 20, "Se eliminara de forma permanente:", 13, KC_DIM, 0);
+        { struct fm_item *si = fm_sel_item();                                        /* SOMA_603_PAPELERA */
+          ftx((int32_t)mx + 22, y, 20, fm_a_papelera(si) ? "Se movera a la Papelera (se puede recuperar):" : "Se eliminara de forma permanente:", 13, KC_DIM, 0); }
         ftx_fit((int32_t)mx + 22, y + 24, 20, modal_target, 13, 0x00FCA5A5, 1, (int)mw - 44);
     } else if (modal_mode == FM_MODAL_ORGANIZE) {
         ftx((int32_t)mx + 22, y, 18, "Los archivos sueltos se moveran a subcarpetas:", 13, KC_DIM, 0);
@@ -1655,9 +1684,10 @@ static int fm_undo_x(const struct fl *L) { return L->x + L->w - 10 - 92; }
  * ==================================================================== */
 /* SOMA_460_COMPRESOR: otra aplicacion (el Compresor) ha creado archivos: las ventanas que ven esa carpeta (o todas) se releen */
 static volatile uint32_t fm_cambio_n; static char fm_cambio_dir[FM_PATH];
-void fm_avisa_cambio(const char *carpeta) { str_copy(fm_cambio_dir, carpeta ? carpeta : "", sizeof(fm_cambio_dir)); fm_cambio_n++; }
+void fm_avisa_cambio(const char *carpeta) { ++fm_ver; str_copy(fm_cambio_dir, carpeta ? carpeta : "", sizeof(fm_cambio_dir)); fm_cambio_n++; }
 void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int show_cursor) {
     fm_gt_budget = 1;
+    fm_pend = 0;                                                  /* SOMA_551_ARCHIVOS_QUIETOS: fm_grid_thumb lo pone si decodifica */
     if (FMI->visto_cambio != fm_cambio_n) {
         FMI->visto_cambio = fm_cambio_n;
         if (fm_view == FV_RAM && (!fm_cambio_dir[0] || str_eq(current_folder, fm_cambio_dir))) fm_refresh();
@@ -2065,6 +2095,7 @@ static void fm_new_item(int folder) {
 static void fm_ask_delete(void) {
     struct fm_item *it = fm_sel_item();
     if (!it) return;
+    fm_del_siempre = keyboard_shift_held() || !pap_admite(it->full_path);
     if (it->store == ST_VIRT) { fm_say("Las categorias de la Biblioteca no se pueden borrar"); return; }
     modal_mode = FM_MODAL_DELETE_CONFIRM;
     if (it->store == ST_BIG) { str_copy(modal_target, "BIGFS:", sizeof(modal_target)); ap(modal_target, sizeof(modal_target), it->full_path); }
@@ -2244,9 +2275,14 @@ static void fm_modal_confirm(void) {
     if (mode == FM_MODAL_DELETE_CONFIRM) {
         struct fm_item *it = fm_sel_item();
         if (it) {
+            if (fm_a_papelera(it)) {                                                   /* SOMA_603_PAPELERA */
+                char m[200]; int r = pap_mueve(it->full_path, m, sizeof m);
+                lib_dirty = 1; fm_reload(); fm_say(r == 0 ? "Movido a la Papelera (se puede recuperar)" : m);
+                return;
+            }
             fm_delete_item(it->store, it->full_path, it->is_dir);
             lib_dirty = 1; fm_reload();
-            fm_say("Eliminado");
+            fm_say("Eliminado para siempre");
         }
     }
 }
@@ -2274,6 +2310,8 @@ static int fm_menu_exec(int id, char *out_path, uint32_t max_out) {
     case FMI_PASTE: fm_clip_op(2); break;
     case FMI_REN: fm_ask_rename(); break;
     case FMI_DEL: fm_ask_delete(); break;
+    case FMI_RECUPERA: { struct fm_item *it = fm_sel_item(); if (it) { char m[200]; pap_recupera(it->full_path, m, sizeof m); lib_dirty = 1; fm_reload(); fm_say(m); } break; }   /* SOMA_603 */
+    case FMI_VACIA: { char m[200]; pap_vacia(m, sizeof m); lib_dirty = 1; fm_reload(); fm_say(m); break; }                                                                     /* SOMA_603 */
     case FMI_NFOL: fm_new_item(1); break;
     case FMI_NFIL: fm_new_item(0); break;
     case FMI_ORG: fm_ask_organize(); break;
@@ -2293,6 +2331,7 @@ static int fm_menu_exec(int id, char *out_path, uint32_t max_out) {
 }
 
 int fm_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, char *out_path, uint32_t max_out) {
+    ++fm_ver;                                                     /* SOMA_551_ARCHIVOS_QUIETOS */
     struct fl L; fl_make(&L, win_x, win_y, win_w, win_h);
     fm_hist_sync();
     fm_clamp_scroll(&L);
@@ -2395,6 +2434,7 @@ int fm_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint
 /* SOMA_PARCHE_028_UI: movimiento, rueda, arrastre de la barra y boton derecho con la posicion real del puntero.
  * Devuelve 1 si hay que repintar. */
 int fm_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int wheel, int left_held, int right_click) {
+    ++fm_ver;                                                     /* SOMA_551_ARCHIVOS_QUIETOS */
     struct fl L; fl_make(&L, win_x, win_y, win_w, win_h);
     fm_clamp_scroll(&L);
     int redraw = 0, press = left_held && !fm_prev_left;
@@ -2446,6 +2486,8 @@ int fm_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t wi
 
 /* Esc: cierra el menu, el dialogo o la busqueda. 1 = tecla usada (la GUI no debe salir). */
 int fm_escape(void) {
+    ++fm_ver;                                                     /* SOMA_551_ARCHIVOS_QUIETOS */
+
     if (fm_ctx_open) { fm_ctx_open = 0; fm_ctx_hover = -1; return 1; }
     if (modal_mode != FM_MODAL_NONE) { modal_mode = FM_MODAL_NONE; return 1; }
     if (fm_search_active || fm_filter_len) { fm_filter[0] = '\0'; fm_filter_len = 0; fm_search_active = 0; scroll_offset = 0; fm_reload(); return 1; }
@@ -2455,6 +2497,8 @@ int fm_escape(void) {
 static void fm_filter_changed(void) { scroll_offset = 0; fm_reload(); }
 
 void fm_handle_key(char c) {
+    ++fm_ver;                                                     /* SOMA_551_ARCHIVOS_QUIETOS */
+
     if (fm_ctx_open) { fm_ctx_open = 0; fm_ctx_hover = -1; if (c == 27) return; }
     if (modal_mode != FM_MODAL_NONE) {
         fm_dg_n++; fm_dg_c = (uint8_t)c;
@@ -2623,6 +2667,8 @@ static int fmc_copy(int s_store, const char *src, int d_store, const char *dst, 
 }
 
 int fm_clip_op(int op) {
+    ++fm_ver;                                                     /* SOMA_551_ARCHIVOS_QUIETOS */
+
     if (op == FMC_OP_COPY || op == FMC_OP_CUT) {
         struct fm_item *it = fm_sel_item();
         if (!it) { fmc_toast("Selecciona un archivo primero"); return 1; }
@@ -2738,6 +2784,7 @@ int fm_clip_op(int op) {
 /* SOMA_214_ARCHIVOS: instancias */
 int fm_inst_new(void)
 {
+    ++fm_ver;                                                     /* SOMA_551_ARCHIVOS_QUIETOS */
     fm_iboot();
     for (int k = 1; k <= FM_INST_MAX; ++k) {
         if (fm_iused[k]) continue;
@@ -2750,9 +2797,10 @@ int fm_inst_new(void)
     }
     return 0;
 }
-void fm_select(int slot) { fm_iboot(); if (slot >= 1 && slot <= FM_INST_MAX && fm_insts[slot]) FMI = fm_insts[slot]; }
+void fm_select(int slot) { fm_iboot(); if (slot >= 1 && slot <= FM_INST_MAX && fm_insts[slot] && FMI != fm_insts[slot]) { FMI = fm_insts[slot]; ++fm_ver; } }   /* SOMA_551_ARCHIVOS_QUIETOS: ++fm_ver si cambia */
 void fm_inst_drop(int slot)
 {
+    ++fm_ver;                                                     /* SOMA_551_ARCHIVOS_QUIETOS */
     if (slot < 1 || slot > FM_INST_MAX || !fm_iused[slot]) return;
     fm_iused[slot] = 0;
     if (FMI == fm_insts[slot]) FMI = &fm_inst1;
@@ -2778,4 +2826,15 @@ const char *fm_inst_name(int slot)
     for (; *s; ++s) if (*s == '/' && s[1]) n = s + 1;
     if (p->fm_view == FV_BIG && (!n[0] || (n[0] == '/' && !n[1]))) return "Almacen";
     return n[0] == '/' && !n[1] ? "/" : n;
+}
+
+/* SOMA_551_ARCHIVOS_QUIETOS */
+uint32_t fm_version(void)
+{
+    if (fm_pend) return ++fm_ver;
+    uint64_t now = timer_get_uptime_ms();
+    uint32_t avisos = 0;
+    for (int k = 1; k <= FM_INST_MAX; ++k)
+        if (fm_iused[k] && fm_insts[k] && fm_insts[k]->fm_msg[0] && now < fm_insts[k]->fm_msg_until) avisos |= 1u << k;
+    return fm_ver * 2654435761u ^ fm_cambio_n * 40503u ^ avisos * 0x9E3779B9u;
 }

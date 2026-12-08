@@ -17,10 +17,10 @@
 #define VP_MAGIC     0x59415056u
 #define VP_VERSION   1u
 #define VP_HEAP_VA   0x8040000000ULL          /* = USER_HEAP_VA: el monton del proceso (bajo demanda) */
-#define VP_HEAP_MAX  (96u << 20)
+#define VP_HEAP_MAX  (160u << 20)              /* SOMA_580: 1080p (el H.264 guarda hasta 16 fotogramas de referencia); bajo demanda */
 #define VP_SH_VA     0x8080000000ULL          /* esta region */
-#define VP_MAX_W     854u
-#define VP_MAX_H     480u
+#define VP_MAX_W     1920u                    /* SOMA_580_MEDIA_MP4: hasta 1080p (antes 854x480); los fotogramas van bajo demanda */
+#define VP_MAX_H     1088u
 #define VP_IN_OFF    4096u
 #define VP_IN_CAP    (8u << 20)
 #define VP_FR_BYTES  ((VP_MAX_W * VP_MAX_H * 4u + 4095u) & ~4095u)
@@ -66,6 +66,21 @@ int      vd_open(const uint8_t *hdr_annexb, uint32_t hdr_n, uint32_t nal_len, ui
 int      vd_decode(const uint8_t *s, uint32_t n, uint32_t ts, uint32_t *dst, uint32_t dstride, int *got, uint32_t *out_ts, uint32_t *ow, uint32_t *oh);
 void     vd_reset(void);
 void     vd_close(void);
+/* SOMA_582_MEDIA_HEVC: lo mismo para H.265 (vp_hdec.c, libhevc); y la conversion de color que comparten */
+int      hd_open(const uint8_t *hdr_annexb, uint32_t hdr_n, uint32_t nal_len, uint32_t w, uint32_t h);
+int      hd_decode(const uint8_t *s, uint32_t n, uint32_t ts, uint32_t *dst, uint32_t dstride, int *got, uint32_t *out_ts, uint32_t *ow, uint32_t *oh);
+void     hd_reset(void);
+void     hd_close(void);
+/* SOMA_583_MEDIA_WEBM: VP9 (vp_vp9.c, libvpx) y Opus (vp_opus.c, libopus) */
+int      v9_open(uint32_t w, uint32_t h);
+int      v9_decode(const uint8_t *s, uint32_t n, uint32_t ts, uint32_t *dst, uint32_t dstride, int *got, uint32_t *out_ts, uint32_t *ow, uint32_t *oh);
+void     v9_reset(void);
+void     v9_close(void);
+int      od_open(const uint8_t *opushead, uint32_t n, uint32_t *rate, uint32_t *channels);
+uint32_t od_decode(const uint8_t *p, uint32_t n, const int16_t **pcm);
+void     od_reset(void);
+void     od_close(void);
+void     vp_yuv_a_xrgb(const uint8_t *y, uint32_t ys, const uint8_t *u, const uint8_t *v, uint32_t cs, uint32_t w, uint32_t h, uint32_t *dst, uint32_t dstride);
 int      ad_open(const uint8_t *asc, uint32_t asc_n, uint32_t *rate, uint32_t *channels);
 int      ad_format(uint32_t *rate, uint32_t *channels);
 uint32_t ad_decode(const uint8_t *frame, uint32_t n, const int16_t **pcm);
@@ -80,7 +95,14 @@ struct vp_env {
     int      (*audio_status)(uint64_t *free_bytes, uint64_t *played_us);   /* 0 = bien */
     void     (*audio_close)(void);
 };
-int vp_run(struct vp_env *env, void *shared);                 /* lee C->mode: reproduce o extrae el audio */
+int vp_run(struct vp_env *env, void *shared);
+/* SOMA_581_MEDIA_AUDIO: archivos de solo sonido (vp_aud.c: MP3 con minimp3, FLAC con dr_flac, Ogg Vorbis con stb_vorbis) */
+int  vp_aud_tipo(const uint8_t *head, uint32_t n);            /* 0 no es de los suyos; 1 MP3, 2 FLAC, 3 Ogg Vorbis, -1 Ogg Opus */
+int  vp_aud_run(int tipo);
+int  vp_lee(uint64_t off, uint32_t len, uint8_t *dst);       /* 1 = copiados (espera); -1 = no llegaran */
+struct vp_ctrl *vp_ctrl(void);
+struct vp_env *vp_env(void);
+void vp_falla(const char *m);                 /* lee C->mode: reproduce o extrae el audio */
 
 /* ------------------------------------------------------------------ lado del nucleo (src/arch/x86_64/vplay_sys.c)
  * El nucleo lanza vplay.elf en ring 3, le da el archivo por la memoria compartida (lo va pidiendo a "fetch": red o

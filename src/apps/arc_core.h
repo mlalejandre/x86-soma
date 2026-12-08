@@ -4,7 +4,8 @@
  * funciones y la memoria por arc_alloc/arc_free (las pone quien enlaza: el nucleo en arc.c, las pruebas con malloc).
  *
  * Que se hace donde: aqui solo se leen las CABECERAS (directorio central del ZIP, cabeceras de TAR y de gzip), siempre con los
- * limites comprobados. Los datos comprimidos los descomprime arc_inflate.c, que en x86_64 corre en el servicio aislado zdec.
+ * limites comprobados. SOMA_588_COMPRESOR_AISLADO: en x86_64 esa lectura (y la descompresion, arc_inflate.c) corre en el proceso
+ * aislado arcsvc; en el nucleo solo quedan escribir (comprimir) y la lista que devuelve arcsvc (arcm_lista_de, comprobada).
  * Descifrar (ZipCrypto y AES de WinZip) y comprimir (arc_deflate.c) no analizan nada: corren en el nucleo.
  *
  * Los nombres de dentro del archivo nunca se usan tal cual: arc_ruta_segura quita lo que podria escribir fuera de la carpeta

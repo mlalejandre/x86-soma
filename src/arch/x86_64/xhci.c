@@ -8,6 +8,8 @@
 #include "console.h"
 #include "mouse.h"
 #include "hid_proto.h"
+#include "tactil.h"                                          /* SOMA_617_TACTIL */
+#include "mouse.h"
 #include "mandos.h"                                       /* SOMA_382_MANDOS */
 #ifdef XHCI_SECOND
 #define XHCI_DUENO 2                                     /* los mandos de cada controlador (la Pi 5 tiene dos) */
@@ -56,7 +58,7 @@ static inline void wr64(volatile uint8_t *b, uint32_t off, uint64_t v) { wr32(b,
 #define PG_INCTX   5
 #define PG_DATA    6
 #define PG_DEV0    7                              /* por dispositivo: contexto de salida (+0) y anillo de EP0 (+1) */
-#define XHCI_MAX_HID 4                             /* SOMA_382_MANDOS: teclado, raton y dos mandos */
+#define XHCI_MAX_HID 6                             /* SOMA_382_MANDOS: teclado, raton y dos mandos; SOMA_617_TACTIL: y una pantalla tactil (y hueco) */
 #define PG_HID0    (PG_DEV0 + 2 * XHCI_MAX_DEVS)          /* por dispositivo HID: anillo IN (+0), buffer del informe (+1), anillo OUT (+2) y su buffer (+3) */
 #define DMA_FRAMES (PG_HID0 + 4 * XHCI_MAX_HID)
 #define CMD_TRBS   64
@@ -101,6 +103,10 @@ static int mbox_n;
 static int hid_event(const struct xhci_trb *t);                                      /* 1 = evento de un extremo HID, ya atendido */
 static int cam_event(const struct xhci_trb *t);                                      /* SOMA_178_T480S: 1 = evento del extremo isocrono de la camara */
 static void cam_stop_hook(void);
+static int bt_event(const struct xhci_trb *t);                                       /* SOMA_589_BLUETOOTH */
+static int xb_busy_flag(void);
+static void xb_stop_hook(void);
+static void xb_start_hook(const struct xhci_info *o);
 
 
 static void ev_pump(void)
@@ -109,7 +115,7 @@ static void ev_pump(void)
     struct xhci_trb t;
     while (xhci_ev_pop(&evr, &t)) {
         wr64(rt, 0x20 + 0x18, xhci_ev_deq_phys(&evr, pgp(PG_EVENT)) | (1u << 3));      /* ERDP + limpiar EHB */
-        if (TRB_GET_TYPE(t.d3) == TRB_EV_TRANSFER && (hid_event(&t) || cam_event(&t))) continue;
+        if (TRB_GET_TYPE(t.d3) == TRB_EV_TRANSFER && (hid_event(&t) || cam_event(&t) || bt_event(&t))) continue;
         if (TRB_GET_TYPE(t.d3) == TRB_EV_PORT_CHG) continue;
         if (mbox_n == MBOX_N) { for (int i = 1; i < MBOX_N; i++) mbox[i - 1] = mbox[i]; mbox_n--; }
         mbox[mbox_n++] = t;
@@ -171,6 +177,21 @@ static int ctrl_in_ex(int d, uint8_t slot, uint8_t rtype, uint8_t req, uint16_t 
     return ((ev.d2 >> 24) == 1) ? 0 : E_XFER;
 }
 static int ctrl_in(int d, uint8_t slot, uint16_t val, uint16_t len) { return ctrl_in_ex(d, slot, 0x80, 6, val, 0, len); }
+/* SOMA_617_TACTIL: transferencia de control OUT con datos (SET_REPORT): setup (TRT = OUT) + datos + estado IN */
+static int ctrl_out_ex(int d, uint8_t slot, uint8_t rtype, uint8_t req, uint16_t val, uint16_t idx, const uint8_t *dat, uint16_t len)
+{
+    uint64_t last = 0; struct xhci_trb ev; struct xhci_ring *r = &ep0r[d]; uint64_t base = pgp(PG_DEV0 + 2 * d + 1);
+    if (len > 4096) return E_XFER;
+    for (uint16_t i = 0; i < len; i++) pg(PG_DATA)[i] = dat[i];
+    uint32_t d0 = (uint32_t)rtype | ((uint32_t)req << 8) | ((uint32_t)val << 16), d1 = (uint32_t)idx | ((uint32_t)len << 16);
+    xhci_ring_push(r, base, d0, d1, 8, TRB_TYPE(TRB_SETUP) | (1u << 6) | (2u << 16));
+    xhci_ring_push(r, base, (uint32_t)pgp(PG_DATA), (uint32_t)(pgp(PG_DATA) >> 32), len, TRB_TYPE(TRB_DATA));
+    last = xhci_ring_push(r, base, 0, 0, 0, TRB_TYPE(TRB_STATUS) | (1u << 5) | (1u << 16));
+    XHCI_MB();
+    wr32(db, 4u * slot, 1);
+    if (wait_event(TRB_EV_TRANSFER, last, slot, 1, &ev, 1500) != 0) return E_TIMEOUT;
+    return ((ev.d2 >> 24) == 1) ? 0 : E_XFER;
+}
 
 static void zero_ctx(uint8_t *p, uint32_t n) { for (uint32_t i = 0; i < n; i++) p[i] = 0; }
 
@@ -460,7 +481,8 @@ int xhci_probe(struct xhci_info *o)
 
 /* ---------------------------------------------------------------- PARCHE 047: HID (teclado / raton) ---------------------------------- */
 struct hid {
-    uint8_t used, kind, slot, dci, dead, devi, need_reset, resets, iface; uint16_t mps;                 /* kind: 1 teclado, 2 raton, 3 mando HID, 4 Xbox 360, 5 Xbox One */
+    uint8_t used, kind, slot, dci, dead, devi, need_reset, resets, iface; uint16_t mps;                 /* kind: 1 teclado, 2 raton, 3 mando HID, 4 Xbox 360, 5 Xbox One, 6 tactil (SOMA_617) */
+    struct tactil_mapa tmap; struct tactil_acum tacum;                          /* SOMA_617_TACTIL */
     uint8_t dci_out; uint16_t mps_out; struct xhci_ring rout; int ranura, luz; uint16_t vid, pid;    /* SOMA_383_DUALSENSE (luz: jugador que muestra el mando) */
     struct xhci_ring ring; uint8_t prev[8]; uint8_t rep_u; uint64_t rep_t0, rep_t;
     struct hid_mouse_map map;                                                   /* SOMA_434_RUEDA: protocolo report (map.ok) */
@@ -492,6 +514,11 @@ static void hid_report(int i, const uint8_t *rep, uint32_t len)
 {
     struct hid *h = &hd[i];
     hst.reports++;
+    if (h->kind == 6) {                                                   /* SOMA_617_TACTIL: pantalla tactil o puntero absoluto */
+        struct tactil_marco f;
+        if (tactil_informe(&h->tmap, &h->tacum, rep, len, &f)) { mouse_tactil_marco(&f); hst.mouse_ev++; }
+        return;
+    }
     if (h->kind >= 3) { mandos_informe(h->ranura, rep, len); return; }   /* SOMA_382_MANDOS */
     if (h->kind == 1) {
         if (len < 8) return;
@@ -529,7 +556,7 @@ static int hid_event(const struct xhci_trb *t)
         if (code == 1 || code == 13) {                                        /* exito / paquete corto */
             uint32_t resid = t->d2 & 0xFFFFFFu, len = resid > h->mps ? 0 : h->mps - resid;
             uint8_t rep[64] = {0};
-            uint32_t lim = h->kind >= 3 || (h->kind == 2 && h->map.ok) ? 64u : 8u;   /* SOMA_382_MANDOS: los mandos mandan hasta 64 bytes; SOMA_434_RUEDA: y el raton en protocolo report */
+            uint32_t lim = h->kind >= 3 || (h->kind == 2 && h->map.ok) ? 64u : 8u;   /* SOMA_617_TACTIL: kind 6 tambien 64 */   /* SOMA_382_MANDOS: los mandos mandan hasta 64 bytes; SOMA_434_RUEDA: y el raton en protocolo report */
             const volatile uint8_t *b = pg(PG_HID0 + 4 * i + 1);
             for (uint32_t k = 0; k < len && k < lim; k++) rep[k] = b[k];
             hid_report(i, rep, len < lim ? len : lim);
@@ -600,7 +627,7 @@ void xhci_hid_status(struct xhci_hid_status *st)
 {
     *st = hst; st->active = hid_run; st->nkbd = st->nmouse = 0;
     st->npad = 0;
-    for (int i = 0; i < XHCI_MAX_HID; i++) if (hd[i].used) { if (hd[i].kind == 1) st->nkbd++; else if (hd[i].kind == 2) st->nmouse++; else st->npad++; }
+    for (int i = 0; i < XHCI_MAX_HID; i++) if (hd[i].used) { if (hd[i].kind == 1) st->nkbd++; else if (hd[i].kind == 2) st->nmouse++; else if (hd[i].kind == 6) st->ntactil++; else st->npad++; }   /* SOMA_617_TACTIL */
 }
 
 void xhci_hid_stop(void)
@@ -667,7 +694,7 @@ int xhci_hid_start(const struct xhci_info *o, struct xhci_hid_status *st)
     for (unsigned i = 0; i < sizeof hd; i++) ((uint8_t *)hd)[i] = 0;
     for (unsigned i = 0; i < sizeof hst; i++) ((uint8_t *)&hst)[i] = 0;
     mandos_desconecta_dueno(XHCI_DUENO);
-    int nh = 0, nk = 0, nm = 0, np = 0, last_err = 0;
+    int nh = 0, nk = 0, nm = 0, np = 0, nt = 0, last_err = 0;   /* SOMA_617_TACTIL: nt */
     static uint8_t desc[1024];
     for (int d = 0; d < o->ndev && nh < XHCI_MAX_HID; d++) {
         const struct usb_dev_info *dv = &o->dev[d];
@@ -675,13 +702,20 @@ int xhci_hid_start(const struct xhci_info *o, struct xhci_hid_status *st)
         for (int k = 0; k < dv->n_if && k < USB_MAX_IFS && nh < XHCI_MAX_HID; k++) {
             const struct usb_if_info *f = &dv->ifs[k];
             int kind = 0;
-            if (f->cls == 3 && f->sub == 1 && (f->proto == 1 || f->proto == 2)) {
+            static struct tactil_mapa tm;                                 /* SOMA_617_TACTIL: antes que nada, si es una pantalla tactil (o un */
+            if (f->cls == 3 && !(f->sub == 1 && f->proto == 1) && !nt) {  /* puntero absoluto como la tableta de QEMU, que dice ser raton) */
+                uint16_t dl = f->hid_len && f->hid_len <= 1024 ? f->hid_len : 1024;
+                zero_pg(PG_DATA);
+                if (ctrl_in_ex(d, dv->slot, 0x81, 6, 0x2200, f->num, dl) == 0 && tactil_mapa(pg(PG_DATA), dl, &tm)) kind = 6;
+            }
+            if (kind == 6) { }
+            else if (f->cls == 3 && f->sub == 1 && (f->proto == 1 || f->proto == 2)) {
                 if ((f->proto == 1 && nk) || (f->proto == 2 && nm)) continue;       /* un teclado y un raton bastan */
                 kind = f->proto;
             } else if (f->cls == 0xFF && f->sub == 0x5D && f->proto == 0x01) kind = 4;   /* SOMA_382_MANDOS: Xbox 360 (XInput) */
             else if (f->cls == 0xFF && f->sub == 0x47 && f->proto == 0xD0) kind = 5;      /* Xbox One / Series (GIP) */
             else if (f->cls == 3) kind = 3;                                               /* HID: si su descriptor dice que es un mando */
-            if (!kind || (kind >= 3 && np >= 2)) continue;
+            if (!kind || (kind >= 3 && kind <= 5 && np >= 2)) continue;
             const struct usb_ep_info *e = 0, *eo = 0;
             for (int j = 0; j < f->n_ep; j++) {
                 if ((f->ep[j].attr & 3) != 3) continue;
@@ -708,6 +742,7 @@ int xhci_hid_start(const struct xhci_info *o, struct xhci_hid_status *st)
             zero_ctx(pg(PG_INCTX), 4096);
             xhci_build_cfgep_input(pg(PG_INCTX), csz == 64, pg(PG_DEV0 + 2 * d), h->dci, mps, xhci_ep_interval(dv->speed, e->interval), pgp(PG_HID0 + 4 * nh));
             h->vid = dv->vid; h->pid = dv->pid; h->luz = -2;
+            if (kind == 6) { h->tmap = tm; for (unsigned z = 0; z < sizeof h->tacum; z++) ((uint8_t *)&h->tacum)[z] = 0; }   /* SOMA_617_TACTIL */
             if (con_out) {
                 h->dci_out = (uint8_t)((eo->addr & 0xF) * 2); h->mps_out = eo->mps & 0x7FF;
                 xhci_ring_init(&h->rout, (struct xhci_trb *)pg(PG_HID0 + 4 * nh + 2), EP_TRBS, pgp(PG_HID0 + 4 * nh + 2));
@@ -729,8 +764,22 @@ int xhci_hid_start(const struct xhci_info *o, struct xhci_hid_status *st)
                                                                                   : "USB: raton en protocolo boot (descriptor de informe no entendido)\n"); } }
             }
             if (kind <= 2) ctrl_nodata(d, dv->slot, 0x21, 0x0B, (uint16_t)report, f->num);   /* SET_PROTOCOL(boot o report): si falla, se sigue */
+            if (kind == 6) {                                              /* SOMA_617_TACTIL: modo multitactil (Input Mode = 2) y sin repeticion */
+                uint8_t im[64]; uint32_t imn = tactil_informe_modo(&h->tmap, im, sizeof im);
+                if (imn) (void)ctrl_out_ex(d, dv->slot, 0x21, 0x09, (uint16_t)(0x0300 | h->tmap.modo_id), f->num, im, (uint16_t)imn);
+                ctrl_nodata(d, dv->slot, 0x21, 0x0A, 0, f->num);
+                static uint32_t dicho_t;                                  /* una vez (se repite en cada reexploracion) */
+                uint32_t qui = ((uint32_t)dv->vid << 16) | dv->pid;
+                if (qui != dicho_t) {
+                    dicho_t = qui;
+                    kprint("USB: "); kprint(h->tmap.tipo == TAC_MULTI ? "pantalla tactil (" : "puntero absoluto ("); kprint_hex16(dv->vid); kprint(":"); kprint_hex16(dv->pid);
+                    if (h->tmap.tipo == TAC_MULTI) { kprint(", "); kprint_dec(h->tmap.n); kprint(" dedos por informe"); if (imn) kprint(", modo multitactil"); }
+                    kprint(")\n");
+                }
+                nt++;
+            }
             if (kind <= 3) ctrl_nodata(d, dv->slot, 0x21, 0x0A, 0, f->num);              /* SET_IDLE(0) */
-            if (kind >= 3) {
+            if (kind >= 3 && kind <= 5) {   /* SOMA_617_TACTIL: el tactil no es un mando */
                 h->ranura = mandos_conecta(XHCI_DUENO, kind == 3 ? MT_HID : kind == 4 ? MT_XBOX360 : MT_XBOXONE, dv->vid, dv->pid, nombre_mando(dv->vid, dv->pid, kind == 3 ? MT_HID : kind == 4 ? MT_XBOX360 : MT_XBOXONE), desc, dlen);
                 if (h->ranura < 0) continue;
                 kprint("USB: mando "); kprint(nombre_mando(dv->vid, dv->pid, kind == 3 ? MT_HID : kind == 4 ? MT_XBOX360 : MT_XBOXONE)); kprint(" ("); kprint_hex16(dv->vid); kprint(":"); kprint_hex16(dv->pid); kprint(")\n");
@@ -799,6 +848,7 @@ static int usb_bring_up(void)
         kprint_dec((uint32_t)(mi.sectors / 2048)); kprint(" MiB (usa 'blk' para registrarlo como usb0)\n");
     }
     un_start_hook(&g_xi);                                                           /* SOMA_171_T480S: red por USB */
+    xb_start_hook(&g_xi);                                                           /* SOMA_589_BLUETOOTH */
     return 0;
 }
 
@@ -817,10 +867,12 @@ int xhci_rescan(void)
     for (int i = 0; i < 400 && poll_busy; i++) thread_sleep(5);                       /* deja terminar una lectura de estado de hub en curso */
     for (int i = 0; i < 2000 && msc_inflight(); i++) thread_sleep(5);                 /* SOMA_162: y una E/S del disco USB (el sistema de archivos) */
     for (int i = 0; i < 400 && un_busy_flag(); i++) thread_sleep(5);           /* SOMA_171: y un envio por la red USB */
+    for (int i = 0; i < 400 && xb_busy_flag(); i++) thread_sleep(5);           /* SOMA_589: y una transferencia del Bluetooth */
     xhci_hid_stop();
     cam_stop_hook();                                                                  /* SOMA_178_T480S */
     msc_ready = 0; msc_n = 0;
     un_stop_hook();
+    xb_stop_hook();
     int r = usb_bring_up();
     __sync_lock_release(&rescan_busy);
     return r;
@@ -1397,7 +1449,7 @@ static int un_send(const void *frame, uint16_t len)
     return r;
 }
 static void un_stats(uint32_t *t, uint32_t *r, uint64_t *tb, uint64_t *rb) { if (t) *t = un.tx; if (r) *r = un.rx; if (tb) *tb = un.txbytes; if (rb) *rb = un.rxbytes; }
-const struct netif_ops netif_usbnet = { "usb0", "red por USB (movil o adaptador)", un_init, un_send, un_poll, un_mac, un_link, un_stats };
+const struct netif_ops netif_usbnet = { "usb0", "red por USB (movil o adaptador)", un_init, un_send, un_poll, un_mac, un_link, un_stats, 0 };   /* SOMA_575_RED_AVISA: sin interrupcion */
 
 void usbnet_info(void)
 {
@@ -1411,7 +1463,14 @@ void usbnet_info(void)
 static int un_busy_flag(void) { return un.busy; }
 static void un_stop_hook(void) { un_stop(); }
 static void un_start_hook(const struct xhci_info *o) { un_start(o); }
+#include "xhci_bt.inc"                                                                /* SOMA_589_BLUETOOTH */
+static void xb_stop_hook(void) { xb_stop(); }
+static void xb_start_hook(const struct xhci_info *o) { xb_start(o); }
 #else
+static int bt_event(const struct xhci_trb *t) { (void)t; return 0; }
+static int xb_busy_flag(void) { return 0; }
+static void xb_stop_hook(void) { }
+static void xb_start_hook(const struct xhci_info *o) { (void)o; }
 static int un_busy_flag(void) { return 0; }
 static void un_stop_hook(void) { }
 static void un_start_hook(const struct xhci_info *o) { (void)o; }

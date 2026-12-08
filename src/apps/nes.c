@@ -248,7 +248,7 @@ static void pixel(struct nes *n, int x)
     struct nes_ppu *p = &n->ppu;
     int bg = 0, sp = 0, prio = 0, es0 = 0;
     if ((p->mask & 8) && (x >= 8 || (p->mask & 2))) {
-        int b = 15 - p->x;
+        int b = 15 - (p->x & 7);                                       /* SOMA_571_FUZZ_ARCHIVOS: x es de 3 bits (una partida danada traia otra cosa) */
         int c = ((p->sh_lo >> b) & 1) | ((p->sh_hi >> b) & 1) << 1;
         if (c) bg = c | (((p->sh_alo >> b) & 1) | ((p->sh_ahi >> b) & 1) << 1) << 2;
     }
@@ -337,7 +337,7 @@ static void mezcla_ini(void)
 static void envolvente(int *ini, int *div, int *nivel, int per, int bucle)
 {
     if (*ini) { *ini = 0; *nivel = 15; *div = per; return; }
-    if (*div) { (*div)--; return; }
+    if (*div > 0) { (*div)--; return; }                                /* SOMA_571_FUZZ_ARCHIVOS: negativo (partida danada) = recarga */
     *div = per;
     if (*nivel) (*nivel)--; else if (bucle) *nivel = 15;
 }

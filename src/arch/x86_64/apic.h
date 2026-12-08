@@ -45,6 +45,11 @@ struct apic_sys_info {
 };
 int  apic_system_start(void);
 int  apic_system_active(void);
+int  apic_sci_ruta(uint32_t irq, uint8_t vector);   /* SOMA_576_SCI_AVISA: 0 = enrutado (enmascarado) */
+void apic_sci_mascara(int masked);
+uint32_t apic_reloj_restante(void);          /* SOMA_562_RELOJ_SIN_TIC */
+void apic_reloj_un_disparo(uint32_t cuentas);
+void apic_reloj_periodico(void);
 const struct apic_sys_info *apic_system_info(void);
 uint64_t apic_io_redir(uint32_t idx);
 void apic_clock_drift(uint64_t *ticks_ms, uint64_t *tsc_ms);                  /* entrada de redireccion del IOAPIC del sistema (orden irq) */

@@ -5,6 +5,7 @@
 
 /* Ciclo de vida y carga */
 void notepad_init(void);
+uint32_t notepad_version(void);   /* SOMA_550_NOTAS_QUIETAS: cambia cuando puede cambiar lo que se ve */
 void notepad_load_file(const char *path);
 
 /* Renderizado principal */

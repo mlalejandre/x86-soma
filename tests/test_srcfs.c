@@ -12,7 +12,7 @@ uint64_t web_now_ms(void) { return 0; }   /* PARCHE 140: el lector usa wz_inflat
 void web_yield(void) { }
 
 typedef struct { char name[64]; uint32_t size; } entry_t;
-static entry_t ent[1024];   /* SOMA_267_SRCFS: el indice admite 1023 */
+static entry_t ent[8192];   /* SOMA_267_SRCFS: el indice del disco admite 1023; SOMA_607_FUENTES: el del modulo, lo que diga */
 static int nent;
 
 static int load_manifest(const char *path)
@@ -253,6 +253,31 @@ int main(int argc, char **argv)
         if (!load_manifest(argv[2])) return 2;
         prueba_roto(argv[1]);
         TEST_MAIN_END("srcfs con el disco estropeado (SOMA_453)");
+    }
+    if (argc >= 3 && !strcmp(argv[2], "--modulo")) {   /* SOMA_607_FUENTES: test_srcfs build/x86_64/fuentes.srcfs --modulo */
+        FILE *f = fopen(argv[1], "rb"); if (!f) { printf("falta %s\n", argv[1]); return 2; }
+        fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+        uint8_t *img = (uint8_t *)malloc((size_t)n);
+        if (fread(img, 1, (size_t)n, f) != (size_t)n) { fclose(f); return 2; }
+        fclose(f);
+        uint32_t cnt = (uint32_t)img[8] | (uint32_t)img[9] << 8 | (uint32_t)img[10] << 16 | (uint32_t)img[11] << 24;
+        for (uint32_t i = 1; i <= cnt && nent < 8192; i++) {
+            const uint8_t *e = img + i * 64;
+            memcpy(ent[nent].name, e, 48); ent[nent].name[48] = 0;
+            ent[nent].size = (uint32_t)e[52] | (uint32_t)e[53] << 8 | (uint32_t)e[54] << 16 | (uint32_t)e[55] << 24;
+            nent++;
+        }
+        CHECK(nent > 63);
+        CHECK_EQ_INT(srcfs_usa_imagen(img, (uint32_t)n), 0);
+        int antes = host_disk_reads();
+        test_listado();
+        test_filtro();
+        test_todos_los_archivos_coinciden();
+        test_archivo_grande_y_ultimo();
+        test_src_tool();
+        CHECK_EQ_INT(host_disk_reads(), antes);                  /* nada del disco */
+        {   uint8_t malo[1024] = "SRCFSv03"; CHECK(srcfs_usa_imagen(malo, sizeof malo) != 0); }   /* solo v04 */
+        TEST_MAIN_END("srcfs desde el modulo de arranque (SOMA_607)");
     }
     if (argc < 3 || !load_manifest(argv[2]) || host_disk_load(argv[1]) != 0) {
         printf("uso: test_srcfs IMG MANIFEST (generados por tests/test_srcfs_pack.py --emit)\n");

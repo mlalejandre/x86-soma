@@ -34,7 +34,7 @@ int main(void)
 {
     /* sin archivo: exactamente los tamanos de antes en lo que cambia el comportamiento del agente */
     const struct llm_tam *t = llm_tam();
-    CK(t->contexto == 0 && t->salida == 8192 && !t->salida_fijada, "por defecto: contexto %u salida %u", t->contexto, t->salida);
+    CK(t->contexto == 0 && t->salida == 0 && !t->salida_fijada && llm_tam_limite() == 0 && t->texto == (4u << 20), "por defecto (SOMA_598: sin limite): contexto %u salida %u", t->contexto, t->salida);
     CK(t->prompt == 16384 && t->historial == 8192 && t->herramienta == 16384 && t->paso == 450 && t->directa == 8192, "como antes");
     CK(t->texto >= 32768 && t->http >= (1u << 20) && t->peticion >= 65536, "los techos no bajan: texto %u http %u peticion %u", t->texto, t->http, t->peticion);
     CK(modo_al_leer == 0 && hilo.agent_mode == 1, "se lee como nucleo y se deja el modo del agente");
@@ -54,7 +54,7 @@ int main(void)
     /* limites y valores absurdos */
     struct llm_tam x;
     x.contexto = 1; x.salida = 0; x.salida_fijada = 0; llm_tam_calcula(&x);
-    CK(x.contexto == LLM_TAM_CONTEXTO_MIN && x.prompt >= 16384 && x.salida == 8192, "contexto minimo");
+    CK(x.contexto == LLM_TAM_CONTEXTO_MIN && x.prompt >= 16384 && x.salida == 0, "contexto minimo");
     x.contexto = 4000000000u; x.salida = 4000000000u; x.salida_fijada = 1; llm_tam_calcula(&x);
     CK(x.contexto == LLM_TAM_CONTEXTO_MAX && x.salida == LLM_TAM_SALIDA_MAX && x.prompt <= (8u << 20) && x.texto <= AGENT_RESP_MAX && x.peticion <= (17u << 20) && x.http <= (24u << 20), "maximos: prompt %u texto %u peticion %u http %u", x.prompt, x.texto, x.peticion, x.http);
     for (uint32_t c = 0; c <= 4000000u; c += 997u) {                      /* nunca por debajo de lo de antes */
@@ -75,9 +75,11 @@ int main(void)
       char c2[300] = "corta"; llm_recortada = 0; llm_marca_recorte(c2, sizeof c2); CK(!llm_recortada && !strcmp(c2, "corta"), "lo que cabe no se toca"); }
     /* la orden */
     { char o[2048]; disco_n = -1; recarga();
-      cmd_llm_limites("", o, sizeof o); CK(strstr(o, "los de siempre") && strstr(o, "salida maxima: 8192"), "orden sin argumentos: %s", o);
+      cmd_llm_limites("", o, sizeof o); CK(strstr(o, "los de siempre") && strstr(o, "salida maxima: sin limite"), "orden sin argumentos: %s", o);
       cmd_llm_limites("contexto 250k", o, sizeof o); CK(llm_tam()->contexto == 250000 && strstr(o, "250000 tokens") && strstr(disco, "contexto=250000"), "contexto 250k: %s", o);
-      cmd_llm_limites("salida 16000", o, sizeof o); CK(llm_tam()->salida == 16000 && llm_tam()->contexto == 250000, "salida");
+      cmd_llm_limites("salida 16000", o, sizeof o); CK(llm_tam()->salida == 16000 && llm_tam()->contexto == 250000 && llm_tam_limite() == 16000, "salida");
+      cmd_llm_limites("salida 0", o, sizeof o); CK(llm_tam_limite() == 0 && !llm_tam()->salida_fijada && strstr(o, "sin limite"), "salida 0 = sin limite (SOMA_598): %s", o);
+      cmd_llm_limites("salida 16000", o, sizeof o);
       cmd_llm_limites("contexto 10", o, sizeof o); CK(llm_tam()->contexto == LLM_TAM_CONTEXTO_MIN, "contexto diminuto");
       cmd_llm_limites("como-antes", o, sizeof o); CK(llm_tam()->contexto == 0 && !llm_tam()->salida_fijada && llm_tam()->prompt == 16384, "como antes");
       cmd_llm_limites("contexto mucho", o, sizeof o); CK(strstr(o, "Uso:") && llm_tam()->contexto == 0, "mal escrito: no cambia nada");
@@ -92,10 +94,10 @@ int main(void)
         disco_n = -1; recarga(); consola[0] = 0;
         CK(llm_tam_es_auto(), "sin archivo: automatico");
         llm_tam_auto(1048576, 16384);
-        CK(llm_tam()->contexto == 1048576 && llm_tam()->salida == 16384 && llm_tam()->prompt > (2u << 20) && strstr(consola, "1048576 tokens"),
+        CK(llm_tam()->contexto == 1048576 && llm_tam()->salida == 0 && llm_tam_limite() == 0 && llm_tam()->prompt > (2u << 20) && strstr(consola, "1048576 tokens"),
            "Seppia: contexto %u salida %u prompt %u", llm_tam()->contexto, llm_tam()->salida, llm_tam()->prompt);
         CK(disco_n < 0, "lo automatico no se guarda");
-        cmd_llm_limites("", o, sizeof o); CK(strstr(o, "automaticos") && strstr(o, "1048576 tokens") && strstr(o, "salida maxima: 16384"), "la orden lo dice: %s", o);
+        cmd_llm_limites("", o, sizeof o); CK(strstr(o, "automaticos") && strstr(o, "1048576 tokens") && strstr(o, "salida maxima: sin limite"), "la orden lo dice: %s", o);
         cmd_llm_limites("contexto 250000", o, sizeof o); llm_tam_auto(1048576, 16384);
         CK(llm_tam()->contexto == 250000 && !llm_tam_es_auto(), "lo fijado a mano manda");
         cmd_llm_limites("auto", o, sizeof o);

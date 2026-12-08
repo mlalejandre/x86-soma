@@ -234,6 +234,7 @@ static void boot_early(void)
     vmm_apply_protections();
 #ifdef __x86_64__
     memprot_apply();               /* SOMA_192: el resto del espacio del nucleo, no ejecutable; pagina 0 protegida */
+    { void kpilas_guarda(void); kpilas_guarda(); }   /* SOMA_606_KASLR: tras memprot (que reescribe entradas) */
     bootfb_console_start();        /* SOMA_154_T480S: consola en la pantalla del firmware (portatil: sin serie ni modo texto) */
     if (bootfb_use_firmware()) { kprint("PANTALLA: framebuffer del firmware "); kprint_dec(bootfb_get()->width); kprint("x"); kprint_dec(bootfb_get()->height);
         kprint(bootinfo_efi() ? " (UEFI GOP)\n" : " (VBE)\n"); }
@@ -340,6 +341,8 @@ static void step_files(void)
 #endif
     usermode_install_programs();   /* SOMA_PARCHE_016_EXEC: /bin/ *.elf */
     bigfs_sys_probe();             /* SOMA_PARCHE_018_BIGFS */
+    { void registro_inicia(void); registro_inicia(); }   /* SOMA_610_REGISTRO: el del arranque anterior pasa a anterior */
+    { void bus_inicia(void); bus_inicia(); }             /* SOMA_612_BUSQUEDA: el indice, en segundo plano */
     audio_sys_init();              /* SOMA_PARCHE_020_AUDIO */
     scrcap_init();                 /* SOMA_179_T480S: captura de pantalla (imagen, video, audio interno) */
     lang_init();
@@ -351,7 +354,9 @@ static void step_network(void)
 #ifdef __x86_64__
     { extern void iwl_start(void); iwl_start(); }        /* SOMA_175A_T480S: WiFi Intel 8265 (arranca su firmware en segundo plano) */
     { extern void netmgr_start(void); netmgr_start(); }   /* SOMA_170_T480S: cable / movil: interfaz con enlace y DHCP automatico */
+    { extern void bt_inicia(void); bt_inicia(); }         /* SOMA_589_BLUETOOTH: si se dejo encendido */
 #endif
+    { extern void hora_red_inicia(void); hora_red_inicia(); }   /* SOMA_587_HORA_RED: la hora por la red (cliente aislado) */
     boot_gate_check();
 #ifndef __x86_64__
     kprint("NET: Red configurada (test automatico LLM omitido en aarch64)\n");

@@ -45,7 +45,39 @@ const struct netif_ops *netif_active(void) { return g_active >= 0 ? g_if[g_activ
 int netif_count(void) { return g_n; }
 const struct netif_ops *netif_get(int i) { return i >= 0 && i < g_n ? g_if[i] : 0; }
 int netif_is_up(int i) { return i >= 0 && i < g_n && g_up[i]; }
-int netif_send(const void *frame, uint16_t len) { const struct netif_ops *o = netif_active(); return o && o->send ? o->send(frame, len) : -1; }
+/* SOMA_569_REPOSO_VACIO: quien quiera saber que se acaba de enviar algo (netd: la respuesta llegara enseguida) */
+void (*volatile netif_aviso_tx)(void);
+int netif_send(const void *frame, uint16_t len)
+{
+    const struct netif_ops *o = netif_active();
+    int r = o && o->send ? o->send(frame, len) : -1;
+    void (*a)(void) = netif_aviso_tx; if (a) a();
+    return r;
+}
+/* SOMA_575_RED_AVISA */
+void (*volatile netif_aviso_irq)(void);
+volatile uint32_t netif_irq_cuenta;
+static const struct netif_ops *volatile g_irq_de, *g_irq_intentado;
+static void (*volatile g_irq_confirma)(void);
+void netif_irq_confirma_pon(void (*f)(void)) { g_irq_confirma = f; }
+int netif_irq_prepara(uint8_t vector)
+{
+    const struct netif_ops *o = netif_active();
+    if (!o) return 0;
+    if (g_irq_de == o) return 1;
+    if (g_irq_intentado == o) return 0;                             /* ya se probo con esta interfaz y no sabe */
+    g_irq_intentado = o;
+    if (!o->irq_on || !o->irq_on(vector)) return 0;
+    g_irq_de = o;
+    return 1;
+}
+int netif_irq_activa(void) { const struct netif_ops *o = netif_active(); return o && o == g_irq_de; }
+void netif_irq(void)
+{
+    netif_irq_cuenta++;
+    void (*c)(void) = g_irq_confirma; if (c) c();
+    void (*a)(void) = netif_aviso_irq; if (a) a();
+}
 int netif_poll(void *out, uint16_t max, uint16_t *len_out) { const struct netif_ops *o = netif_active(); return o && o->poll ? o->poll(out, max, len_out) : 0; }
 const uint8_t *netif_mac(void) { const struct netif_ops *o = netif_active(); return o && o->mac ? o->mac() : g_zero; }
 void netif_stats(uint32_t *tx, uint32_t *rx, uint64_t *txb, uint64_t *rxb)

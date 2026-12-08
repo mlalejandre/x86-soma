@@ -25,5 +25,6 @@ int  paint_inst_dirty(int slot);                 /* SOMA_219_AVISO: 1 = cambios 
 int  paint_ia_encargar(const char *pedido);
 int  paint_ia_estado(char *msg, uint32_t cap);
 int  paint_animando(void);
+uint32_t paint_version(void);   /* SOMA_546_APPS_QUIETAS: cambia cuando puede cambiar lo que se ve */
 int  paint_ia_slot(void);
 #endif

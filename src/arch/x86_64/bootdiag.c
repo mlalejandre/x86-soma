@@ -291,6 +291,7 @@ static void saver(void *a)
     if (usb != 0) { kprint("[INFORME] pendrive: "); kprint(why); kprint("\n"); }
     kprint("[INFORME] "); kprint(g_status); kprint("\n");
     kfree(buf);
+    { extern void actualiza_confirma(void); actualiza_confirma(); }   /* SOMA_586_ACTUALIZA_SEGURA: la version a prueba, confirmada */
     g_busy = 0;
 }
 void bootdiag_report_save_async(void)

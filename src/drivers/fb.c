@@ -472,12 +472,58 @@ static void fb_cguard_drop(void);
 /* Presentación a VRAM con superposición de cursor */
 /* PARCHE 082: volcado de un rectangulo grande repartido por filas entre los nucleos (sobre todo la conversion a 16 bits de la Pi 5) */
 struct fb_rows_job { int32_t x0, y0, w, h; };
+/* ================================================================== SOMA_601_ACCESIBILIDAD: filtro de color y lupa
+ * Se aplican al volcar a la pantalla (el backbuffer no cambia): todo lo que dibuja cualquier aplicacion sale con el filtro.
+ * 0 normal, 1 alto contraste, 2 colores invertidos, 3 escala de grises. La lupa amplia (2x..6x) lo que hay alrededor del puntero en
+ * un recuadro que le sigue. */
+static volatile int fb_acc_filtro, fb_acc_lupa;
+static int32_t fb_lupa_x0, fb_lupa_y0, fb_lupa_x1, fb_lupa_y1;   /* donde se pinto la lupa (pantalla) */
+static int fb_lupa_pintada;
+void fb_acc_pon(int filtro, int lupa)
+{
+    int f = filtro < 0 || filtro > 3 ? 0 : filtro;
+    if (f != fb_acc_filtro) { fb_acc_filtro = f; fb_damage(0, 0, (int32_t)fb_cur_w, (int32_t)fb_cur_h); }   /* toda la pantalla con el filtro nuevo */
+    fb_acc_lupa = lupa < 2 ? 0 : lupa > 6 ? 6 : lupa;
+}
+int fb_acc_filtro_de(void) { return fb_acc_filtro; }
+int fb_acc_lupa_de(void) { return fb_acc_lupa; }
+static inline uint32_t acc_px(uint32_t c)
+{
+    uint32_t r = (c >> 16) & 255u, g = (c >> 8) & 255u, b = c & 255u;
+    switch (fb_acc_filtro) {
+    case 1: {                                                    /* contraste: estira la curva alrededor del gris medio y satura */
+        uint32_t l = (r * 77u + g * 150u + b * 29u) >> 8;
+        int32_t v[3] = { (int32_t)r, (int32_t)g, (int32_t)b };
+        for (int i = 0; i < 3; i++) { int32_t x = ((v[i] - 128) * 5) / 2 + 128 + (((int32_t)l - 128) / 2); v[i] = x < 0 ? 0 : x > 255 ? 255 : x; }
+        return (c & 0xFF000000u) | ((uint32_t)v[0] << 16) | ((uint32_t)v[1] << 8) | (uint32_t)v[2];
+    }
+    case 2: return (c & 0xFF000000u) | (~c & 0xFFFFFFu);
+    case 3: { uint32_t l = (r * 77u + g * 150u + b * 29u) >> 8; return (c & 0xFF000000u) | (l << 16) | (l << 8) | l; }
+    default: return c;
+    }
+}
+/* una linea logica (sin escalar) a la pantalla, con el filtro */
+static void acc_span(int32_t x, int32_t y, const uint32_t *src, int32_t n)
+{
+    uint32_t t[256];
+    while (n > 0) {
+        int32_t k = n > 256 ? 256 : n;
+        for (int32_t i = 0; i < k; i++) t[i] = acc_px(src[i]);
+#if defined(__x86_64__)
+        if (!FB_HW_NATIVE()) fb_hw_put_span(x, y, t, k);
+        else
+#endif
+        { uint32_t off = (uint32_t)(y * (int32_t)fb_cur_w + x); fast_copy_span(fb_vram + off, t, k); FB_SYNC(fb_vram + off, (size_t)k * 4); }
+        x += k; src += k; n -= k;
+    }
+}
 static void fb_rows_part(int idx, int n, void *arg)
 {
     struct fb_rows_job *j = (struct fb_rows_job *)arg;
     int32_t a = (int32_t)((int64_t)j->h * idx / n), b = (int32_t)((int64_t)j->h * (idx + 1) / n);
     for (int32_t r = a; r < b; ++r) {
         uint32_t off = (uint32_t)((j->y0 + r) * fb_cur_w + j->x0);
+        if (fb_acc_filtro) { acc_span(j->x0, j->y0 + r, fb_backbuffer + off, j->w); continue; }   /* SOMA_601 */
         if (!FB_HW_NATIVE()) { fb_hw_put_span(j->x0, j->y0 + r, fb_backbuffer + off, j->w); continue; }
         fast_copy_span(fb_vram + off, fb_backbuffer + off, j->w);
         FB_SYNC(fb_vram + off, (size_t)j->w * 4);
@@ -557,6 +603,19 @@ void fb_rect_blend_saved(uint32_t *saved, int32_t x, int32_t y, int32_t w, int32
     if (fb_backbuffer && alpha < 255 && tr_clip(&x, &y, &w, &h))
         for (int32_t r = 0; r < h; r++) for (int32_t c = 0; c < w; c++) { uint32_t o = (uint32_t)(y + r) * fb_cur_w + (uint32_t)(x + c); fb_backbuffer[o] = tr_mix(fb_backbuffer[o], saved[r * w + c], alpha); }
     kfree(saved);
+}
+/* SOMA_567_PANEL_SUAVE: pinta la mezcla de dos copias del mismo rectangulo (de = alfa 0, a = alfa 255) sin liberarlas: el fundido
+ * del final de una animacion. El rectangulo tiene que estar entero dentro de la pantalla (si no, no hace nada). */
+void fb_mezcla_rect(int32_t x, int32_t y, int32_t w, int32_t h, const uint32_t *de, const uint32_t *a, uint32_t alfa)
+{
+    if (!fb_backbuffer || !de || !a || w <= 0 || h <= 0 || x < 0 || y < 0 || (uint32_t)(x + w) > fb_cur_w || (uint32_t)(y + h) > fb_cur_h) return;
+    if (alfa > 255) alfa = 255;
+    for (int32_t r = 0; r < h; r++) {
+        uint32_t *d = fb_backbuffer + (uint32_t)(y + r) * fb_cur_w + (uint32_t)x;
+        const uint32_t *pa = a + (uint32_t)r * (uint32_t)w, *pd = de + (uint32_t)r * (uint32_t)w;
+        for (int32_t c = 0; c < w; c++) d[c] = tr_mix(pa[c], pd[c], alfa);
+    }
+    fb_damage(x, y, w, h);
 }
 static void tr_process_rect(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
 {
@@ -644,6 +703,7 @@ static void sc_row(int32_t hy, int32_t hx0, int32_t hx1)
     for (int32_t x = hx0; x < hx1; ) {
         int32_t n = hx1 - x; if (n > 256) n = 256;
         for (int32_t i = 0; i < n; i++) buf[i] = sc_px(x + i, hy);
+        if (fb_acc_filtro) for (int32_t i = 0; i < n; i++) buf[i] = acc_px(buf[i]);   /* SOMA_601 */
         if (native) {
             volatile uint32_t *d = (volatile uint32_t *)((volatile uint8_t *)fb_vram + (uint64_t)hy * fb_hw_pitch) + x;
             fast_copy_span(d, buf, n);
@@ -677,6 +737,7 @@ static void sc_rect(int32_t x0, int32_t y0, int32_t x1, int32_t y1)   /* rectang
     for (int32_t y = hy0; y < hy1; y++) sc_row(y, hx0, hx1);
 }
 static int32_t sc_cur_hx, sc_cur_hy;
+static void lupa_pinta(int escalado, int32_t cx, int32_t cy);   /* SOMA_601 */
 static void fb_present_scaled(void)
 {
     int32_t hx = (int32_t)((int64_t)(cursor_pos_x + cursor_hot_x) * fb_hw_w / fb_cur_w) - cursor_hot_x;
@@ -690,6 +751,7 @@ static void fb_present_scaled(void)
         for (int i = 0; i < dirty_count; ++i) sc_rect(dirty_rects[i].x0, dirty_rects[i].y0, dirty_rects[i].x1, dirty_rects[i].y1);
         dirty_count = 0;
     }
+    if (fb_acc_lupa) lupa_pinta(1, hx + cursor_hot_x, hy + cursor_hot_y);   /* SOMA_601: la lupa, debajo del puntero */
     if (cursor_visible && cursor_overlay_img && cursor_overlay_w > 0 && cursor_overlay_h > 0) {
         int native = fb_hw_bpp == 32 && !fb_swap_rb();
         for (int32_t r = 0; r < cursor_overlay_h; ++r) {
@@ -700,7 +762,7 @@ static void fb_present_scaled(void)
                 if (vx < 0 || vx >= (int32_t)fb_hw_w) continue;
                 uint32_t fg = cursor_overlay_img[r * cursor_overlay_w + c];
                 if ((fg >> 24) == 0) continue;
-                uint32_t px = fb_blend_color(sc_px(vx, vy), fg);
+                uint32_t px = acc_px(fb_blend_color(sc_px(vx, vy), fg));   /* SOMA_601: acc_px */
                 if (native) ((volatile uint32_t *)((volatile uint8_t *)fb_vram + (uint64_t)vy * fb_hw_pitch))[vx] = px;
                 else fb_hw_put_span(vx, vy, &px, 1);
             }
@@ -888,6 +950,59 @@ static void halo_pinta_todos(int escalado)
 #ifndef SOMA_WEBSVC
 void voz_ptt_overlay_draw(void) __attribute__((weak));   /* SOMA_245_PTT: pastilla del dictado (src/ui/gui_voz.c) */
 #endif
+/* SOMA_579_MEDIA_COMPLETA: con una imagen a pantalla completa no se pinta encima nada del escritorio (esquinas y bordes de la
+ * ventana activa, transparencias, avisos, la pastilla del dictado), como con la pantalla en exclusiva de un programa */
+static int fb_sola;
+void fb_pantalla_sola(int on) { fb_sola = on ? 1 : 0; }
+static int fb_sin_capas(void) { return fb_sola || fb_user_exclusive(); }
+/* SOMA_601_ACCESIBILIDAD: la lupa. (cx, cy) el punto que senala el puntero, en pixeles de pantalla. */
+static void lupa_fila(int32_t x, int32_t y, const uint32_t *b, int32_t n)
+{
+#if defined(__x86_64__)
+    if (fb_hw_bpp == 32 && !fb_swap_rb()) { volatile uint32_t *d = (volatile uint32_t *)((volatile uint8_t *)fb_vram + (uint64_t)y * fb_hw_pitch) + x; fast_copy_span(d, b, n); }
+    else fb_hw_put_span(x, y, b, n);
+#else
+    fast_copy_span(fb_vram + (uint32_t)y * fb_cur_w + (uint32_t)x, b, n); FB_SYNC(fb_vram + (uint32_t)y * fb_cur_w + (uint32_t)x, (size_t)n * 4);
+#endif
+}
+static void lupa_pinta(int escalado, int32_t cx, int32_t cy)
+{
+    if (!fb_backbuffer) return;
+    int32_t W = (int32_t)fb_cur_w, H = (int32_t)fb_cur_h;
+#if defined(__x86_64__)
+    if (escalado) { W = (int32_t)fb_hw_w; H = (int32_t)fb_hw_h; }
+#else
+    (void)escalado;
+#endif
+    int32_t z = fb_acc_lupa, LW = W / 3 < 520 ? W / 3 : 520, LH = H / 3 < 320 ? H / 3 : 320;
+    if (z < 2 || LW < 40 || LH < 40) return;
+    int32_t lx = cx + 28, ly = cy + 28;
+    if (lx + LW > W) lx = cx - 28 - LW;
+    if (ly + LH > H) ly = cy - 28 - LH;
+    if (lx < 0) lx = 0;
+    if (ly < 0) ly = 0;
+    int32_t sx0 = cx - LW / (2 * z), sy0 = cy - LH / (2 * z);
+    uint32_t fila[520];
+    for (int32_t r = 0; r < LH; r++) {
+        int32_t sy = sy0 + r / z; if (sy < 0) sy = 0; if (sy >= H) sy = H - 1;
+        for (int32_t c = 0; c < LW; c++) {
+            uint32_t px;
+            if (r < 2 || r >= LH - 2 || c < 2 || c >= LW - 2) px = 0xFF7DD3FCu;     /* borde */
+            else {
+                int32_t sx = sx0 + c / z; if (sx < 0) sx = 0; if (sx >= W) sx = W - 1;
+#if defined(__x86_64__)
+                px = escalado ? sc_px(sx, sy) : fb_backbuffer[(uint32_t)sy * fb_cur_w + (uint32_t)sx];
+#else
+                px = fb_backbuffer[(uint32_t)sy * fb_cur_w + (uint32_t)sx];
+#endif
+                px = acc_px(px);
+            }
+            fila[c] = px;
+        }
+        lupa_fila(lx, ly + r, fila, LW);
+    }
+    fb_lupa_x0 = lx; fb_lupa_y0 = ly; fb_lupa_x1 = lx + LW; fb_lupa_y1 = ly + LH; fb_lupa_pintada = 1;
+}
 void fb_present(void)
 {
     if (!fb_mapped) return;
@@ -895,16 +1010,25 @@ void fb_present(void)
 #ifndef SOMA_WEBSVC
     med_presente();                                  /* SOMA_396_RENDIMIENTO (no en el proceso del navegador) */
 #endif
-    if (!fb_user_exclusive()) tr_present();          /* PARCHE 085: antes que las esquinas y los avisos (esos van opacos) */
-    if (!fb_user_exclusive()) fb_cguard_present();   /* SOMA_PARCHE_028_UI: esquinas redondeadas de la ventana activa */
+    if (!fb_sin_capas()) tr_present();          /* PARCHE 085: antes que las esquinas y los avisos (esos van opacos) */
+    if (!fb_sin_capas()) fb_cguard_present();   /* SOMA_PARCHE_028_UI: esquinas redondeadas de la ventana activa */
     int tema_ant = fb_tema; fb_tema = 0;              /* SOMA_502_TEMA: los avisos flotantes, siempre igual (oscuros) */
-    if (!fb_user_exclusive()) clip_overlay_draw();   /* SOMA_PARCHE_PORTAPAPELES: avisos y panel del portapapeles */
+    if (!fb_sin_capas()) clip_overlay_draw();   /* SOMA_PARCHE_PORTAPAPELES: avisos y panel del portapapeles */
 #ifndef SOMA_WEBSVC
-    if (!fb_user_exclusive() && voz_ptt_overlay_draw) voz_ptt_overlay_draw();   /* SOMA_245_PTT */
+    if (!fb_sin_capas() && voz_ptt_overlay_draw) voz_ptt_overlay_draw();   /* SOMA_245_PTT */
 #endif
     fb_tema = tema_ant;
 
-    int halos = !fb_user_exclusive() && fb_backbuffer;   /* SOMA_452_BORDE_VIVO */
+    if (fb_lupa_pintada && fb_backbuffer) {                      /* SOMA_601: lo que tapaba la lupa se repone (luego se pinta otra vez) */
+        fb_lupa_pintada = 0;
+        int32_t a0 = fb_lupa_x0, b0 = fb_lupa_y0, a1 = fb_lupa_x1, b1 = fb_lupa_y1;
+#if defined(__x86_64__)
+        if (fb_sc_on) { a0 = (int32_t)((int64_t)a0 * fb_cur_w / fb_hw_w) - 2; b0 = (int32_t)((int64_t)b0 * fb_cur_h / fb_hw_h) - 2;
+                        a1 = (int32_t)((int64_t)a1 * fb_cur_w / fb_hw_w) + 3; b1 = (int32_t)((int64_t)b1 * fb_cur_h / fb_hw_h) + 3; }
+#endif
+        fb_damage(a0, b0, a1 - a0, b1 - b0);
+    }
+    int halos = !fb_sin_capas() && fb_backbuffer;   /* SOMA_452_BORDE_VIVO */
     if (halos) halo_repone();
 #if defined(__x86_64__)
     if (fb_backbuffer && fb_sc_on) { fb_present_scaled(); if (halos) halo_pinta_todos(1); return; }   /* SOMA_225_AJUSTES */
@@ -933,6 +1057,7 @@ void fb_present(void)
 
                 for (int32_t r = 0; r < h; ++r) {
                     uint32_t off = (uint32_t)((y0 + r) * fb_cur_w + x0);
+                    if (fb_acc_filtro) { acc_span(x0, y0 + r, fb_backbuffer + off, w); continue; }   /* SOMA_601 */
                     if (!FB_HW_NATIVE()) { fb_hw_put_span(x0, y0 + r, fb_backbuffer + off, w); continue; }
                     fast_copy_span(fb_vram + off, fb_backbuffer + off, w);
                     FB_SYNC(fb_vram + off, (size_t)w * 4);
@@ -942,6 +1067,7 @@ void fb_present(void)
         }
 
         if (halos) halo_pinta_todos(0);                   /* SOMA_452_BORDE_VIVO: debajo del puntero */
+        if (fb_acc_lupa && !fb_sin_capas()) lupa_pinta(0, cursor_pos_x + cursor_hot_x, cursor_pos_y + cursor_hot_y);   /* SOMA_601 */
         /* 2. Superponer el cursor en VRAM sin tocar el backbuffer */
         if (cursor_visible && cursor_overlay_img && cursor_overlay_w > 0 && cursor_overlay_h > 0) {
             for (int32_t r = 0; r < cursor_overlay_h; ++r) {
@@ -956,8 +1082,8 @@ void fb_present(void)
                     if ((fg >> 24) != 0) {
                         uint32_t off = (uint32_t)(vy * fb_cur_w + vx);
                         uint32_t bg = fb_backbuffer[off];
-                        if (!FB_HW_NATIVE()) { uint32_t px = fb_blend_color(bg, fg); fb_hw_put_span(vx, vy, &px, 1); continue; }
-                        fb_vram[off] = fb_blend_color(bg, fg);
+                        if (!FB_HW_NATIVE()) { uint32_t px = acc_px(fb_blend_color(bg, fg)); fb_hw_put_span(vx, vy, &px, 1); continue; }
+                        fb_vram[off] = acc_px(fb_blend_color(bg, fg));   /* SOMA_601: acc_px */
                         FB_SYNC(&fb_vram[off], 4);
                     }
                 }
@@ -1958,6 +2084,70 @@ void fb_blit_scale(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_
             dst_row[c] = src_row[sx];
             curr_x += step_x;
         }
+    }
+}
+
+/* SOMA_579_MEDIA_COMPLETA: como fb_blit_scale, con interpolacion bilineal (el video ampliado se ve suave, no a bloques). Solo enteros:
+ * los canales rojo y azul se mezclan a la vez en una palabra (0x00FF00FF) y el verde aparte. Cada fila de la fuente se interpola en
+ * horizontal una sola vez (dos filas en cache) y cada fila de destino mezcla las dos que le tocan. A tamano 1:1, copia directa. */
+#define FBS_MAX 4096
+static uint32_t fbs_x0[FBS_MAX], fbs_fx[FBS_MAX], fbs_ra[FBS_MAX], fbs_rb[FBS_MAX];
+static inline uint32_t fbs_mix(uint32_t a, uint32_t b, uint32_t f)
+{
+    uint32_t g = 256u - f;
+    uint32_t rb = (((a & 0x00FF00FFu) * g + (b & 0x00FF00FFu) * f) >> 8) & 0x00FF00FFu;
+    uint32_t gg = (((a & 0x0000FF00u) * g + (b & 0x0000FF00u) * f) >> 8) & 0x0000FF00u;
+    return rb | gg;
+}
+static void fbs_fila(uint32_t *out, const uint32_t *row, int32_t n)
+{
+    for (int32_t c = 0; c < n; ++c) { uint32_t x0 = fbs_x0[c]; out[c] = fbs_mix(row[x0], row[x0 + 1], fbs_fx[c]); }
+}
+void fb_blit_scale_suave(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_t *src, int32_t sw, int32_t sh, int32_t stride)
+{
+    if (!fb_active || !src || sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0) return;
+    if (sw < 2 || sh < 2 || dw > FBS_MAX) { fb_blit_scale(dx, dy, dw, dh, src, sw, sh, stride); return; }
+    int32_t cx = dx, cy = dy, cw = dw, ch = dh;
+    if (!clip_rect(&cx, &cy, &cw, &ch)) return;
+    fb_damage(cx, cy, cw, ch);
+    uint32_t *target = fb_target();
+    if (dw == sw && dh == sh) {                                       /* 1:1 */
+        for (int32_t r = 0; r < ch; ++r) {
+            const uint32_t *s0 = src + (int64_t)(cy - dy + r) * stride + (cx - dx);
+            uint32_t *d = target + (int64_t)(cy + r) * fb_cur_w + cx;
+            for (int32_t c = 0; c < cw; ++c) d[c] = s0[c];
+        }
+        return;
+    }
+    /* posiciones en 1/256 de pixel, con los centros alineados: s = (d + 0,5) * sw / dw - 0,5 */
+    for (int32_t c = 0; c < cw; ++c) {
+        int64_t sx = (((int64_t)(cx - dx + c) * 2 + 1) * sw * 128) / dw - 128;
+        if (sx < 0) sx = 0;
+        if (sx > (int64_t)(sw - 1) * 256) sx = (int64_t)(sw - 1) * 256;
+        uint32_t x0 = (uint32_t)(sx >> 8), f = (uint32_t)(sx & 255);
+        if (x0 >= (uint32_t)sw - 1) { x0 = (uint32_t)sw - 2; f = 256; }
+        fbs_x0[c] = x0; fbs_fx[c] = f;
+    }
+    int32_t ya = -1, yb = -1;                                         /* que fila de la fuente tiene cada cache */
+    for (int32_t r = 0; r < ch; ++r) {
+        int64_t sy = (((int64_t)(cy - dy + r) * 2 + 1) * sh * 128) / dh - 128;
+        if (sy < 0) sy = 0;
+        if (sy > (int64_t)(sh - 1) * 256) sy = (int64_t)(sh - 1) * 256;
+        int32_t y0 = (int32_t)(sy >> 8); uint32_t fy = (uint32_t)(sy & 255);
+        if (y0 >= sh - 1) { y0 = sh - 2; fy = 256; }
+        int32_t y1 = y0 + 1;
+        uint32_t *A, *B;
+        if (ya == y0) A = fbs_ra; else if (yb == y0) A = fbs_rb; else A = 0;
+        if (!A) {                                                     /* la fila y0 en la cache que no tiene y1 */
+            if (yb == y1) { fbs_fila(fbs_ra, src + (int64_t)y0 * stride, cw); ya = y0; A = fbs_ra; }
+            else { fbs_fila(fbs_rb, src + (int64_t)y0 * stride, cw); yb = y0; A = fbs_rb; }
+        }
+        if (A == fbs_ra) { if (yb != y1) { fbs_fila(fbs_rb, src + (int64_t)y1 * stride, cw); yb = y1; } B = fbs_rb; }
+        else { if (ya != y1) { fbs_fila(fbs_ra, src + (int64_t)y1 * stride, cw); ya = y1; } B = fbs_ra; }
+        uint32_t *d = target + (int64_t)(cy + r) * fb_cur_w + cx;
+        if (fy == 0) for (int32_t c = 0; c < cw; ++c) d[c] = A[c];
+        else if (fy == 256) for (int32_t c = 0; c < cw; ++c) d[c] = B[c];
+        else for (int32_t c = 0; c < cw; ++c) d[c] = fbs_mix(A[c], B[c], fy);
     }
 }
 

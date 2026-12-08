@@ -402,8 +402,15 @@ static int ff_pick(int face, uint32_t cp)
     }
     return ff_use(face) ? face : (ff_use(FFACE_MONO) ? FFACE_MONO : -1);
 }
+/* SOMA_620_EMOJI: los emoji en color (debiles: las pruebas que enlazan gui_font.c sin emoji.c) */
+__attribute__((weak)) int emoji_tiene(uint32_t cp);
+__attribute__((weak)) void emoji_dibuja(int32_t x, int32_t y, int t, uint32_t cp, uint32_t alfa);
+static int ff_emoji(uint32_t cp) { return emoji_tiene && emoji_dibuja && cp >= 0xA9 && emoji_tiene(cp); }
+static int ff_em(int face, int scale) { int em = (ff_emk(face) * scale * vf_pct + 50) / 100; return em < 4 ? 4 : em > VF_MAX_EM ? VF_MAX_EM : em; }
 static void ff_draw_cp(int face, int32_t x, int32_t y, uint32_t cp, uint32_t fg, int scale)
 {
+    if (cp >= 0xFE00 && cp <= 0xFE0F) return;
+    if (ff_emoji(cp)) { int t = ff_em(face, scale) * 9 / 8; uint32_t a = fg >> 24; emoji_dibuja(x + (8 * scale - t) / 2, y + 8 * scale - (t * 85) / 100, t, cp, a ? a : 255); return; }
     int u = ff_pick(face, cp);
     if (u < 0) return;
     ff_use(u);
@@ -421,6 +428,8 @@ static int vf_active(void) { return vf_face_now() >= 0; }
 /* SOMA_226_SISTEMA: avance natural de un codepoint en una cara proporcional (px), con el mismo tamano que vfont_draw_cp */
 static int ff_adv(int face, uint32_t cp, int scale)
 {
+    if (cp >= 0xFE00 && cp <= 0xFE0F) return 0;                    /* SOMA_620_EMOJI */
+    if (ff_emoji(cp)) return ff_em(face, scale) * 5 / 4;
     int u = ff_pick(face, cp);
     if (u < 0) return 8 * scale;
     ff_use(u);
@@ -502,9 +511,11 @@ int font_text_width(const char *str, int scale)
     return w;
 }
 
+void (*acc_texto_hook)(int32_t x, int32_t y, const char *s, uint32_t n);   /* SOMA_601_ACCESIBILIDAD: el lector de pantalla */
 void font_draw_string(uint32_t x, uint32_t y, const char *str, uint32_t fg, int scale)
 {
     if (!str || scale <= 0) return;
+    if (acc_texto_hook) { uint32_t n = 0; while (str[n]) n++; acc_texto_hook((int32_t)x, (int32_t)y + 8 * scale, str, n); }
     if (vf_active()) { vf_draw_string(x, y, str, fg, scale); return; }
     font_draw_string_bitmap(x, y, str, fg, scale);
 }
@@ -520,6 +531,8 @@ int font_vec_available(void)
 void font_vec_draw_face(int face, int32_t x, int32_t y, uint32_t cp, uint32_t fg, int em, int cell_w, int baseline)
 {
     if (!font_vec_available()) return;
+    if (cp >= 0xFE00 && cp <= 0xFE0F) return;                      /* SOMA_620_EMOJI */
+    if (ff_emoji(cp)) { int t = em * 9 / 8; uint32_t a = fg >> 24; emoji_dibuja(x + (cell_w - t) / 2, y + baseline - (t * 85) / 100, t, cp, a ? a : 255); return; }
     if (face < 0 || face >= FF_TOTAL) face = FFACE_MONO;
     int u = ff_pick(face, cp);
     if (u < 0) return;

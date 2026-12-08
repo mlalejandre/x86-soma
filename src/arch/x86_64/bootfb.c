@@ -37,7 +37,7 @@ static void set_fb(uint64_t addr, uint32_t pitch, uint32_t w, uint32_t h, uint8_
 }
 
 /* SOMA_175A_T480S: modulos que carga GRUB (module2) junto al nucleo: el firmware de la WiFi */
-static struct { uint32_t start, end; char name[48]; } g_mod[4];
+static struct { uint32_t start, end; char name[48]; } g_mod[8];   /* SOMA_607_FUENTES: 8 (WiFi, Bluetooth x2, fuentes...) */
 static int g_nmod;
 int bootinfo_module_count(void) { return g_nmod; }
 int bootinfo_module_at(int i, uint64_t *start, uint64_t *len, const char **name)
@@ -89,7 +89,7 @@ void bootinfo_parse(uint32_t magic, uint32_t addr)
             case 11: g_efi = 1; if (size >= 12) g_efi_systab = *(const uint32_t *)(t + 8); break;   /* tabla de sistema EFI 32 bits */
             case 12: g_efi = 1; if (size >= 16) g_efi_systab = *(const uint64_t *)(t + 8); break;   /* 64 bits (el T480s) */
             case 3:                                              /* SOMA_175A: modulo (firmware WiFi): inicio u32, fin u32, nombre */
-                if (size >= 17 && g_nmod < 4) {
+                if (size >= 17 && g_nmod < 8) {
                     g_mod[g_nmod].start = *(const uint32_t *)(t + 8); g_mod[g_nmod].end = *(const uint32_t *)(t + 12);
                     copy_str(g_mod[g_nmod].name, (const char *)(t + 16), sizeof g_mod[g_nmod].name);
                     if (g_mod[g_nmod].end > g_mod[g_nmod].start) g_nmod++;
@@ -106,6 +106,16 @@ void bootinfo_parse(uint32_t magic, uint32_t addr)
         uint32_t flags = *(const uint32_t *)mbi;
         if ((flags & (1u << 2)) && *(const uint32_t *)(mbi + 16)) copy_str(g_cmdline, (const char *)(uintptr_t)*(const uint32_t *)(mbi + 16), sizeof g_cmdline);
         if ((flags & (1u << 9)) && *(const uint32_t *)(mbi + 64)) copy_str(g_loader, (const char *)(uintptr_t)*(const uint32_t *)(mbi + 64), sizeof g_loader);
+        if ((flags & (1u << 3)) && *(const uint32_t *)(mbi + 20)) {   /* SOMA_607_FUENTES: modulos de Multiboot 1 (la imagen de QEMU) */
+            uint32_t n = *(const uint32_t *)(mbi + 20);
+            const uint8_t *m = (const uint8_t *)(uintptr_t)*(const uint32_t *)(mbi + 24);
+            for (uint32_t i = 0; i < n && g_nmod < 8; i++, m += 16) {
+                g_mod[g_nmod].start = *(const uint32_t *)m; g_mod[g_nmod].end = *(const uint32_t *)(m + 4);
+                uint32_t nm = *(const uint32_t *)(m + 8);
+                if (nm) copy_str(g_mod[g_nmod].name, (const char *)(uintptr_t)nm, sizeof g_mod[g_nmod].name); else g_mod[g_nmod].name[0] = 0;
+                if (g_mod[g_nmod].end > g_mod[g_nmod].start) g_nmod++;
+            }
+        }
         if (flags & (1u << 12))
             set_fb(*(const uint64_t *)(mbi + 88), *(const uint32_t *)(mbi + 96), *(const uint32_t *)(mbi + 100), *(const uint32_t *)(mbi + 104),
                    mbi[108], mbi[109], mbi[110], mbi[112], mbi[114]);

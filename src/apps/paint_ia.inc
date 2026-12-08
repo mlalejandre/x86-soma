@@ -313,7 +313,8 @@ int paint_animando(void)
     if ((ia_slot == pt_live && ia_estado == IA_PIDIENDO) || ia_abierto) { static uint64_t u; if (now - u >= 400) { u = now; return 1; } }
     return 0;
 }
-int paint_ia_encargar(const char *pedido) { paint_ensure(); return ia_lanza(pedido && *pedido ? pedido : "un dibujo bonito"); }
+int paint_ia_encargar(const char *pedido) { ++pt_ver; paint_ensure();   /* SOMA_546_APPS_QUIETAS: ++pt_ver */
+    return ia_lanza(pedido && *pedido ? pedido : "un dibujo bonito"); }
 int paint_ia_estado(char *msg, uint32_t cap)
 {
     if (msg && cap) { msg[0] = 0; s_cpy(msg, ia_estado == IA_LIBRE && ia_resultado == 1 ? ia_tema : ia_err, (int)cap); }

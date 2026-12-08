@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 void browser_init(void);
+uint32_t browser_version(void);   /* SOMA_552_NAVEGADOR_QUIETO: cambia cuando puede cambiar lo que se ve */
 void browser_close(void);   /* SOMA_527_MEMORIA */
 void browser_zoom(int dir);  /* SOMA_532_ZOOM: +1 acercar, -1 alejar, 0 al 100 % */
 int  browser_zoom_actual(void);

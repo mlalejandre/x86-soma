@@ -22,7 +22,7 @@ cc = os.environ.get("HOST_CC", "cc")
 d = tempfile.mkdtemp(prefix="arc462_")
 INC = ["-Itests", "-Isrc", "-Isrc/core", "-Isrc/drivers", "-Isrc/fs", "-Isrc/net", "-Isrc/ui", "-Isrc/apps", "-Isrc/agent", "-Isrc/lang", "-Isrc/arch/x86_64", "-Isrc/fonts", "-Isrc/icons"]
 DEC = ["tests/arc_dec_462.c", "src/apps/arc_vdec.c", "src/apps/arc_lzma.c", "src/apps/arc_bz2.c", "src/apps/zstd_dec.c", "src/apps/arc_rardec.c", "src/apps/arc_ppmd.c"]
-SIS = ["tests/arc_sis_461.c", "src/apps/arc.c", "src/apps/arc_core.c", "src/apps/arc_ops.c", "src/apps/arc_inflate.c", "src/apps/arc_deflate.c",
+SIS = ["tests/arc_sis_461.c", "src/apps/arc.c", "src/apps/arc_motor.c", "src/apps/arc_core.c", "src/apps/arc_ops.c", "src/apps/arc_inflate.c", "src/apps/arc_deflate.c",
        "src/apps/arc_flujos.c", "src/apps/arc_util.c", "src/apps/arc_7z.c", "src/apps/arc_vdec.c", "src/apps/arc_lzma.c", "src/apps/arc_bz2.c",
        "src/apps/zstd_dec.c", "src/apps/arc_rar.c", "src/apps/arc_rardec.c", "src/apps/arc_ppmd.c", "src/core/crypto.c", "src/core/tlscrypto.c"]
 san = ["-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"]

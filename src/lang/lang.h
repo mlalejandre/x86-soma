@@ -6,8 +6,8 @@
 
 /* SOMA_264_LANG: tamano maximo de un programa SOMA-LANG (fuente) y de su bytecode (antes 16 KB al ejecutarlo con run y
  * 32-64 KB de bytecode) */
-#define LANG_SRC_MAX (256u * 1024u)
-#define LANG_BC_MAX  (512u * 1024u)
+#define LANG_SRC_MAX (2u << 20)     /* SOMA_599_PROGRAMADOR_GRANDE: antes 256 KB (como CC_SRC_MAX) */
+#define LANG_BC_MAX  (8u << 20)     /* SOMA_599: antes 512 KB */
 
 void lang_init(void);
 int  lang_test_self(void);

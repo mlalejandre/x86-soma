@@ -1,7 +1,10 @@
 /* horizonte_geom.h: SOMA_471_HZ_BARRA: geometria pura de SOMA Horizonte (sin estado, sin dibujo).
  *
  * Una sola fuente de medidas para dibujar y para saber que hay bajo el raton. La barra va arriba (por defecto) o abajo, de lado a lado:
- *   [ orbe SOMA y su estado ] [ fichas de lo abierto ... (+N) ]                      [ red ] [ hora ] [ ? ] [ apagar ]
+ *   [ orbe SOMA y su estado ] [ fichas de lo abierto ... (+N) ]   [ avisos ] [ captura ] [ monitor ] [ red ] [ hora ] [ ? ] [ apagar ]
+ * SOMA_615_BATERIA: en un portatil, la bateria (icono y porcentaje) entre la red y la hora.
+ * SOMA_614_CAPTURA_BARRA: la camara de las capturas (foto y video de la pantalla), entre los avisos y el monitor.
+ * SOMA_568_BARRA_CAJONES: el monitor del sistema tiene su icono, a la izquierda de la red.
  * SOMA_489_HZ_UNICO: el orbe de SOMA ocupa el sitio del antiguo campo «¿Que quieres hacer?» (los dos abrian el panel de SOMA).
  * El orden no cambia nunca. Si no caben las fichas, la ultima visible es «+N». Con poco ancho el texto del estado de SOMA
  * desaparece (queda el orbe); «+N» y el orbe no desaparecen nunca. Prueba del anfitrion: tests/test_hz_geom_471.c. */
@@ -20,6 +23,11 @@ struct hz_barra_g {
     struct hz_rect fichas;       /* la zona de las fichas */
     struct hz_rect soma;         /* orbe pequeno y estado de SOMA (a la izquierda: abre el panel de SOMA) */
     struct hz_rect red, hora, ayuda, apagar;
+    struct hz_rect monitor;      /* SOMA_568_BARRA_CAJONES: el monitor del sistema (abre su cajon) */
+    struct hz_rect privacidad;   /* SOMA_604_PERMISOS: camara, microfono o pantalla en uso (w = 0 si nada) */
+    struct hz_rect avisos;       /* SOMA_609_AVISOS: la campana del centro de avisos */
+    struct hz_rect captura;      /* SOMA_614_CAPTURA_BARRA: foto y video de la pantalla */
+    struct hz_rect bateria;      /* SOMA_615_BATERIA: w = 0 sin bateria */
     int soma_texto;              /* 1 = cabe el texto del estado de SOMA */
 };
 
@@ -34,6 +42,8 @@ static inline int32_t hz_barra_alto(uint32_t alto)
 /* SOMA_489_HZ_UNICO: la barra arriba (por defecto) o abajo. Una sola variable para todo el escritorio (gui.c es una sola unidad
  * de compilacion; cada prueba del anfitrion tiene la suya). */
 static int hz_barra_arriba = 1;
+static int hz_geom_bat;         /* SOMA_615_BATERIA: 1 = hay bateria (portatil): se ensena */
+static int hz_geom_priv_n;      /* SOMA_604_PERMISOS: cuantos indicadores de privacidad hay que ensenar (0..3) */
 /* y de la barra (arriba: 0; abajo: alto - su alto) */
 static inline int32_t hz_barra_y(uint32_t alto) { return hz_barra_arriba ? 0 : (int32_t)alto - hz_barra_alto(alto); }
 
@@ -69,7 +79,14 @@ static inline void hz_barra_geom(uint32_t ancho, uint32_t alto, int32_t tw_soma,
     g->apagar.w = ih; x -= g->apagar.w; g->apagar.x = x; g->apagar.y = y; g->apagar.h = ih;
     x -= 4; g->ayuda.w = ih; x -= g->ayuda.w; g->ayuda.x = x; g->ayuda.y = y; g->ayuda.h = ih;
     x -= 6; g->hora.w = tw_hora + 16; x -= g->hora.w; g->hora.x = x; g->hora.y = y; g->hora.h = ih;
+    g->bateria.w = hz_geom_bat ? ih + 34 : 0;                                                            /* SOMA_615_BATERIA */
+    if (g->bateria.w) { x -= 4; x -= g->bateria.w; } g->bateria.x = x; g->bateria.y = y; g->bateria.h = ih;
     x -= 4; g->red.w = ih; x -= g->red.w; g->red.x = x; g->red.y = y; g->red.h = ih;
+    x -= 4; g->monitor.w = ih; x -= g->monitor.w; g->monitor.x = x; g->monitor.y = y; g->monitor.h = ih;   /* SOMA_568_BARRA_CAJONES */
+    x -= 4; g->captura.w = ih; x -= g->captura.w; g->captura.x = x; g->captura.y = y; g->captura.h = ih;     /* SOMA_614_CAPTURA_BARRA */
+    x -= 4; g->avisos.w = ih; x -= g->avisos.w; g->avisos.x = x; g->avisos.y = y; g->avisos.h = ih;        /* SOMA_609_AVISOS */
+    g->privacidad.w = hz_geom_priv_n > 0 ? hz_geom_priv_n * 20 + 12 : 0;                                   /* SOMA_604_PERMISOS */
+    if (g->privacidad.w) { x -= 4; x -= g->privacidad.w; } g->privacidad.x = x; g->privacidad.y = y; g->privacidad.h = ih;
     x -= 10;
     /* a la izquierda, SOMA (orbe y estado) */
     int32_t libre = x - 8;

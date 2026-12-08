@@ -21,6 +21,7 @@ int  youtube_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint3
 void youtube_close(void);                   /* la ventana se cierra o se minimiza: el video se para (queda listo para reanudar) */
 int  youtube_escape(void);                  /* Esc: 1 = lo ha usado la aplicacion (soltar la busqueda, volver a los resultados) */
 int  youtube_clip_op(int op);               /* CLIP_OP_* sobre la caja de busqueda */
+uint32_t youtube_version(void);             /* SOMA_556_YOUTUBE_QUIETO: cambia cuando cambia algo que se ve */
 int  youtube_tick(void);                    /* 1 = hay que repintar (fotograma nuevo, resultados, estado) */
 void youtube_search(const char *query);
 int  youtube_prueba_servicio(const char *host, uint16_t port, const char *path, char *out, uint32_t cap);   /* SOMA_327: prueba */     /* lanza una busqueda (la orden `youtube <texto>`) */

@@ -383,9 +383,8 @@ static void resume(int cat)
     if (!r) { kfree(pr); lk(); e->res_estado = NTE_ERROR; scpy(e->res_err, "Sin memoria.", sizeof e->res_err); ulk(); g_ver++; return; }
     r[0] = 0;
     llm_trace_tag("noticias");
-    int ok = llm_chat_ex(cat == NTC_BUSCA ? SYS_BUS : SYS_RES, pr, 0, 0, 0, r, NT_RES, 300000u);
+    int ok = llm_chat_texto(cat == NTC_BUSCA ? SYS_BUS : SYS_RES, pr, 0, r, NT_RES, 300000u);   /* SOMA_565_IA_SIN_RAZONAR: solo el resumen */
     kfree(pr);
-    if (ok == 1 && it_sin_razonamiento(r) == 0) ok = 0;            /* solo el resumen, sin el razonamiento */
     lk();
     if (ok == 1) { if (e->res) kfree(e->res); e->res = r; r = 0; e->res_estado = NTE_BIEN; e->res_ver++; e->res_err[0] = 0; e->res_t = timer_get_uptime_ms(); }
     else { e->res_estado = NTE_ERROR; scpy(e->res_err, llm_last_error[0] ? llm_last_error : "El modelo de lenguaje no ha respondido.", sizeof e->res_err); }
@@ -838,8 +837,7 @@ static int responde_puntual(const char *lugar, char *o, uint32_t cap)
     put(pr, pc, &q, "Categoria: Local ("); put(pr, pc, &q, lugar); put(pr, pc, &q, ")");
     pon_fecha(pr, pc, &q); put(pr, pc, &q, "\n\nTitulares:\n"); pon_titulares(pr, pc, &q, it, n);
     llm_trace_tag("noticias");
-    int ok = llm_chat_ex(SYS_RES, pr, 0, 0, 0, r, NT_RES, 300000u);
-    if (ok == 1 && it_sin_razonamiento(r) == 0) ok = 0;
+    int ok = llm_chat_texto(SYS_RES, pr, 0, r, NT_RES, 300000u);   /* SOMA_565_IA_SIN_RAZONAR */
     cabecera(o, cap, &p, NTC_LOCAL, lugar, n);
     if (ok == 1) put(o, cap, &p, r);
     else {

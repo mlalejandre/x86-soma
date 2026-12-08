@@ -98,7 +98,7 @@ enum soma_opcode {
  * presupuesto por programa (VM_MEM_BUDGET): un programa que se pase recibe "no hay sitio" (como antes al llenar un array), nunca
  * le quita la memoria al nucleo. */
 #define VM_STACK_CAPACITY    1024
-#define VM_VARS_CAPACITY     1024
+#define VM_VARS_CAPACITY     4096            /* SOMA_599: antes 1024 (las globales del compilador) */
 #define VM_LOCALS_CAPACITY   2048
 #define VM_FRAMES_CAPACITY   512
 #define VM_ARRAYS_MAX        8192            /* arrays vivos a la vez (los identificadores son de 16 bits) */

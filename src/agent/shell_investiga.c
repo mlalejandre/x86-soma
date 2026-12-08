@@ -204,9 +204,8 @@ int soma_investiga(const char *pregunta, int profundo, char *out, uint32_t cap)
             gui_fase("escribir");
             llm_trace_tag("investiga");
             static char sysr[2400]; { uint32_t z = 0; sysr[0] = 0; soma_str_put(sysr, sizeof sysr, &z, SYS_INV_R); soma_str_put(sysr, sizeof sysr, &z, it_instrucciones(tema, reciente)); }
-            int ok = llm_chat_ex(sysr, pr, 0, 0, 0, out, cap, 300000u);
+            int ok = llm_chat_texto(sysr, pr, 0, out, cap, 300000u);     /* SOMA_336: solo el informe; SOMA_565_IA_SIN_RAZONAR */
             kfree(pr);
-            if (ok == 1 && it_sin_razonamiento(out) == 0) ok = 0;         /* SOMA_336: solo el informe (sin el razonamiento) */
             if (ok == 1) {
                 char seg[48]; uint32_t z = 0; seg[0] = 0; soma_str_put(seg, sizeof seg, &z, "\n\n_Investigado en ");
                 uint32_t s = (uint32_t)((sw_ms() - t0) / 1000); char num[12]; int k = 0; do { num[k++] = (char)('0' + s % 10); s /= 10; } while (s && k < 10);

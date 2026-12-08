@@ -143,6 +143,7 @@ static inline void mmio_write(uint32_t reg, uint32_t val)
 #endif
 
 #ifndef __aarch64__
+static uint8_t vn_bus, vn_slot, vn_fn;                        /* SOMA_575_RED_AVISA */
 static int find_virtio_net_pci(uint32_t *bar0_out)
 {
     for (uint16_t bus = 0; bus < 256; ++bus) {
@@ -153,6 +154,7 @@ static int find_virtio_net_pci(uint32_t *bar0_out)
                 if (pci_device_id((uint8_t)bus, slot, function) != VIRTIO_NET_LEGACY_ID)
                     continue;
                 *bar0_out = pci_bar0((uint8_t)bus, slot, function);
+                vn_bus = (uint8_t)bus; vn_slot = slot; vn_fn = function;   /* SOMA_575_RED_AVISA */
                 return 1;
             }
         }
@@ -435,10 +437,33 @@ static void vnet_stats(uint32_t *tx_pkts, uint32_t *rx_pkts, uint64_t *tx_b, uin
  * PARCHE 080: las funciones publicas virtio_net_* (las que usa la pila IP) pasan por la capa netif. Se registran los dispositivos de la
  * plataforma por orden de preferencia y se usa el primero que arranca; 'netif usar <nombre>' cambia de dispositivo en caliente. */
 static int vnet_link(void) { return ready; }
-static const struct netif_ops if_virtio = { "virtio0", "virtio-net (QEMU)", vnet_init, vnet_send, vnet_poll, vnet_mac, vnet_link, vnet_stats };
+/* SOMA_575_RED_AVISA: la cola de recepcion avisa con MSI-X (la de envio no: se sondea al enviar). Con MSI-X, la cabecera heredada
+ * del virtio-pci tiene dos registros mas (vector de configuracion en 0x14, vector de la cola en 0x16) y la configuracion del
+ * dispositivo pasa a 0x18; la MAC ya se leyo al arrancar. */
+static int vnet_irq_on(uint8_t vector)
+{
+#ifdef __aarch64__
+    (void)vector; return 0;
+#else
+    if (!ready) return 0;
+    net_lock();
+    int r = pci_msi_pon(vn_bus, vn_slot, vn_fn, vector, 0);
+    int ok = 0;
+    if (r == 2) {
+        outw(io_base + 0x14, 0xFFFF);                                   /* sin aviso de cambios de configuracion */
+        outw(io_base + REG_QUEUE_SELECT, 1); outw(io_base + 0x16, 0xFFFF);   /* envio: sin aviso */
+        outw(io_base + REG_QUEUE_SELECT, 0); outw(io_base + 0x16, 0);   /* recepcion: entrada 0 de la tabla */
+        ok = inw(io_base + 0x16) == 0;
+    } else ok = r == 1;
+    net_unlock();
+    if (ok) kprint("virtio-net: avisa por interrupcion (MSI-X)\n");
+    return ok;
+#endif
+}
+static const struct netif_ops if_virtio = { "virtio0", "virtio-net (QEMU)", vnet_init, vnet_send, vnet_poll, vnet_mac, vnet_link, vnet_stats, vnet_irq_on };
 #if defined(PLATFORM_rpi5)
 static int g_send_locked(const void *f, uint16_t n) { net_lock(); int r = gem_send(f, n); net_unlock(); return r; }
-static const struct netif_ops if_gem = { "eth0", "Ethernet del RP1 (GEM)", gem_init, g_send_locked, gem_poll, gem_mac, gem_link_up, gem_stats };
+static const struct netif_ops if_gem = { "eth0", "Ethernet del RP1 (GEM)", gem_init, g_send_locked, gem_poll, gem_mac, gem_link_up, gem_stats, 0 };
 #endif
 static int g_registered;
 static void register_all(void)

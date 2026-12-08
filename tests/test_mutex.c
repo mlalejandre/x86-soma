@@ -286,6 +286,7 @@ static void test_volcado(void)
 int main(void)
 {
     thread_init();
+    sched_prioridades = 0;                                        /* SOMA_602: en turno, como espera esta prueba */
     A = thread_create("A", worker, 0);
     B = thread_create("B", worker, 0);
     C = thread_create("C", worker, 0);

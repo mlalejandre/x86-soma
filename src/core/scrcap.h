@@ -44,6 +44,8 @@ int  scrcap_stop(const char *path, char *used, uint32_t max);              /* pa
 int  scrcap_stop_async(void);                                              /* para y guarda en scrcapd */
 int  scrcap_discard(void);
 void scrcap_hotkey(int ctrl);                                              /* ImprPant (ctrl = con Control); seguro desde interrupciones */
+int  scrcap_formato_hd(void);                                              /* SOMA_616_GRABACION_HD: 1 = H.264 (MP4/MOV), 0 = AVI */
+int  scrcap_estado(uint32_t *rec_ms);                                       /* SOMA_614_CAPTURA_BARRA: SC_* y lo grabado, sin tocar nada */
 int  scrcap_command(const char *args, char *out, uint32_t max);            /* shell: captura|cap ... */
 
 /* Piezas neutras de arquitectura (se prueban en host) */

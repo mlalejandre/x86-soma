@@ -7,13 +7,15 @@
 #include "arc_flujos.h"   /* SOMA_461_FORMATOS */
 #include "arc_7z.h"
 #include "arc_rar.h"     /* SOMA_462_RAR */
+#include "arc_motor.h"   /* SOMA_588_COMPRESOR_AISLADO */
 #include "mem.h"
 #include "fs.h"
 #include "unidades.h"
+#include "llavero.h"        /* SOMA_585_CAJA_FUERTE */
 #include "rng.h"
 #include "hora.h"
 #if defined(__x86_64__) && !defined(WEB_HOST_TEST)
-#define ARC_AISLADO 1                 /* lo que se descomprime va al servicio zdec (las pruebas del anfitrion: aqui mismo) */
+#define ARC_AISLADO 1                 /* SOMA_588: los comprimidos se analizan en el proceso aislado arcsvc (las pruebas del anfitrion: aqui mismo) */
 #include "sandbox.h"
 #endif
 
@@ -64,6 +66,7 @@ void arc_tam_txt(uint64_t b, char *out, uint32_t cap)
 int arc_puede_escribir(const char *ruta)
 {
     int u = unid_ruta(ruta, 0);
+    if (llv_toca_caja(ruta)) return 0;   /* SOMA_585: el Compresor escribe en claro: en la caja fuerte, no */
     return u >= 0 && u != UNID_MODELOS && unid_activa(u);
 }
 int arc_existe(const char *ruta, int *es_carpeta)
@@ -246,81 +249,16 @@ static int esc_cierra(struct escritor *w)
     return w->err;
 }
 static int esc_sale(void *ctx, const uint8_t *p, uint32_t n) { struct escritor *w = (struct escritor *)ctx; return esc_pon(w, w->volcado + w->ncola, p, n); }
-static int nulo_sale(void *ctx, const uint8_t *p, uint32_t n) { (void)ctx; (void)p; (void)n; return 0; }
 
-/* ================================================================ descomprimir: aislado en x86_64 */
-struct infla_ctx { uint8_t *buf; uint32_t cap; };
-#define INFLA_CAP ((uint32_t)sizeof(struct ainf_est) + ARC_SALIDA + 4096u)
-#if defined(ARC_AISLADO)
-static int infla_fn(void *ctx, struct ainf *z, const uint8_t *in, uint32_t n, int fin, uint8_t *out, uint32_t cap, uint32_t *u, uint32_t *h)
-{
-    struct infla_ctx *x = (struct infla_ctx *)ctx;
-    uint32_t es = (uint32_t)sizeof z->e;
-    *u = 0; *h = 0;
-    if (es + n > x->cap || es + cap > x->cap) return AINF_E_ESTADO;
-    memcpy(x->buf, &z->e, es); memcpy(x->buf + es, in, n);
-    struct sbx_call *c = (struct sbx_call *)kmalloc(sizeof *c);
-    if (!c) return AINF_E_ESTADO;
-    sbx_prepare(c, SBX_ARC_INFLA, x->buf, es + n, 0);
-    c->in.arg[0] = (int32_t)cap; c->in.arg[1] = fin ? 1 : 0;
-    int ret = AINF_E_ESTADO;
-    if (sbx_svc_call(SBX_SVC_ZLIB, c, 30000u) == 0 && c->out.status == 0) {
-        int32_t q = c->out.val[0]; uint32_t uu = (uint32_t)c->out.val[1], hh = (uint32_t)c->out.val[2];
-        if (q >= AINF_E_ESTADO && q <= AINF_FIN && uu <= n && hh <= cap && c->out.data_len == (uint64_t)es + hh &&
-            sbx_copy_data(c, x->buf, es + hh) == 0) {
-            memcpy(&z->e, x->buf, es); memcpy(out, x->buf + es, hh);
-            *u = uu; *h = hh; ret = q;
-        }
-    }
-    sbx_release(c); kfree(c);
-    return ret;
-}
-#else
+/* ================================================================ descomprimir. SOMA_588_COMPRESOR_AISLADO: en x86_64 nada de esto
+ * corre en el nucleo: el archivo entero se analiza en el proceso aislado arcsvc (arc_motor.c), que descomprime alli mismo. */
+#if !defined(ARC_AISLADO)
 static int infla_fn(void *ctx, struct ainf *z, const uint8_t *in, uint32_t n, int fin, uint8_t *out, uint32_t cap, uint32_t *u, uint32_t *h)
 {
     (void)ctx;
     return ainf_paso(z, in, n, fin, out, cap, u, h);
 }
-#endif
-
-/* SOMA_461_FORMATOS: LZMA, LZMA2, bzip2 y zstd: el estado y la historia van al servicio aislado con cada trozo */
-struct vdec_ctx { uint8_t *buf; uint32_t cap; void *trabajo; };
-#if defined(ARC_AISLADO)
-static int vdec_fn(void *ctx, struct arc_vest *v, uint8_t *buf, uint32_t hist, uint32_t cap, const uint8_t *in, uint32_t n, int fin,
-                   uint32_t *u, uint32_t *h)
-{
-    struct vdec_ctx *x = (struct vdec_ctx *)ctx;
-    uint32_t es = arc_vdec_tam(v);                                  /* SOMA_462_RAR: con el monton de PPMd, si lo hay */
-    *u = 0; *h = 0;
-    if (v->extra > AV_EXTRA_MAX) return AV_E_ESTADO;
-    uint64_t need_in = (uint64_t)es + hist + n, need_out = (uint64_t)es + (cap - hist);
-    uint64_t need = need_in > need_out ? need_in : need_out;
-    if (hist > cap || need_in > SBX_IN_MAX) return AV_E_ESTADO;
-    if (need > x->cap) {
-        if (x->buf) kfree(x->buf);
-        x->cap = (uint32_t)need + 65536u;
-        x->buf = (uint8_t *)kmalloc(x->cap);
-        if (!x->buf) { x->cap = 0; return AV_E_ESTADO; }
-    }
-    memcpy(x->buf, v, es); memcpy(x->buf + es, buf, hist); memcpy(x->buf + es + hist, in, n);
-    struct sbx_call *c = (struct sbx_call *)kmalloc(sizeof *c);
-    if (!c) return AV_E_ESTADO;
-    sbx_prepare(c, SBX_ARC_VDEC, x->buf, (uint32_t)need_in, 0);
-    c->in.arg[0] = (int32_t)hist; c->in.arg[1] = (int32_t)n; c->in.arg[2] = (int32_t)cap; c->in.arg[3] = fin ? 1 : 0;
-    int ret = AV_E_ESTADO;
-    if (sbx_svc_call(SBX_SVC_ZLIB, c, 60000u) == 0 && c->out.status == 0) {
-        int32_t q = c->out.val[0]; uint32_t uu = (uint32_t)c->out.val[1], hh = (uint32_t)c->out.val[2];
-        if (q >= AV_E_CRC && q <= AV_FIN && uu <= n && hh <= cap - hist && c->out.data_len == (uint64_t)es + hh &&
-            sbx_copy_data(c, x->buf, es + hh) == 0 &&
-            ((const struct arc_vest *)(const void *)x->buf)->extra == v->extra && ((const struct arc_vest *)(const void *)x->buf)->tipo == v->tipo) {
-            memcpy(v, x->buf, es); memcpy(buf + hist, x->buf + es, hh);
-            *u = uu; *h = hh; ret = q;
-        }
-    }
-    sbx_release(c); kfree(c);
-    return ret;
-}
-#else
+struct vdec_ctx { void *trabajo; };
 static int vdec_fn(void *ctx, struct arc_vest *v, uint8_t *buf, uint32_t hist, uint32_t cap, const uint8_t *in, uint32_t n, int fin,
                    uint32_t *u, uint32_t *h)
 {
@@ -328,10 +266,12 @@ static int vdec_fn(void *ctx, struct arc_vest *v, uint8_t *buf, uint32_t hist, u
     if (!x->trabajo) { x->trabajo = kmalloc(AV_TRABAJO); if (!x->trabajo) { *u = 0; *h = 0; return AV_E_ESTADO; } }
     return arc_vdec(v, buf, hist, cap, in, n, fin, u, h, x->trabajo, AV_TRABAJO);
 }
+#else
+struct vdec_ctx { void *trabajo; };
 #endif
 
 /* ================================================================ una operacion */
-struct op { struct lector lec; struct arc_io io; struct infla_ctx ix; struct vdec_ctx vx; struct arc_prog *p; uint64_t base; };
+struct op { struct lector lec; struct arc_io io; struct vdec_ctx vx; struct arc_prog *p; };
 static int prog_fn(void *ctx, uint64_t n)
 {
     struct op *o = (struct op *)ctx;
@@ -345,73 +285,168 @@ static int op_abre(struct op *o, const char *ruta, struct arc_prog *p)
     o->p = p;
     int r = lector_abre(&o->lec, ruta);
     if (r) return r;
-    o->ix.cap = INFLA_CAP;
-#if defined(ARC_AISLADO)
-    o->ix.buf = (uint8_t *)kmalloc(o->ix.cap);
-    if (!o->ix.buf) { lector_cierra(&o->lec); return ARC_E_MEMORIA; }
-#endif
     o->io.lee = lector_lee; o->io.lctx = &o->lec; o->io.tam = o->lec.tam;
-    o->io.infla = infla_fn; o->io.ictx = &o->ix;
-    o->io.prog = prog_fn; o->io.pctx = o;
-    o->io.vdec = vdec_fn; o->io.vctx = &o->vx; o->io.ventana_max = ARC_VENTANA_MAX;
+    o->io.prog = prog_fn; o->io.pctx = o; o->io.ventana_max = ARC_VENTANA_MAX;
+#if !defined(ARC_AISLADO)
+    o->io.infla = infla_fn; o->io.vdec = vdec_fn; o->io.vctx = &o->vx;
+#endif
     return ARC_OK;
 }
 static void op_cierra(struct op *o)
 {
     lector_cierra(&o->lec);
-    if (o->ix.buf) kfree(o->ix.buf);
-    if (o->vx.buf) kfree(o->vx.buf);
     if (o->vx.trabajo) kfree(o->vx.trabajo);
-    o->ix.buf = 0; o->vx.buf = 0; o->vx.trabajo = 0;
+    o->vx.trabajo = 0;
 }
-/* SOMA_461_FORMATOS: los que son un flujo comprimido (con un archivo o un TAR dentro) */
-static int base_de(int fm)
+
+/* ================================================================ SOMA_588_COMPRESOR_AISLADO: el motor, aqui o en arcsvc */
+static void sal_total(void *ctx, uint64_t t);
+static int  sal_cancelado(void *ctx);
+#if defined(ARC_AISLADO)
+#include "arc_abi.h"
+#include "usermode.h"
+#include "thread.h"
+#include "idt.h"
+extern const uint8_t _binary_arcsvc_elf_start[], _binary_arcsvc_elf_end[];
+#define ABAR() __asm__ volatile ("" ::: "memory")
+struct remoto { struct sbx_call c; struct uregion sh; int idx; struct arcs_ctl *ctl; uint64_t leidos; uint8_t *lista; uint32_t lista_t; };
+static void sh_cp(struct remoto *x, uint32_t off, uint8_t *p, uint32_t n, int escribe)
 {
-    switch (fm) {
-    case ARC_TGZ: return ARC_GZ;
-    case ARC_TXZ: return ARC_XZ;
-    case ARC_TBZ2: return ARC_BZ2;
-    case ARC_TZST: return ARC_ZST;
-    default: return fm;
+    while (n) {
+        uint32_t k = off >> 12, o = off & 0xFFFu, c = 4096u - o; if (c > n) c = n;
+        if (k >= x->sh.npages || !x->sh.frames[k]) return;
+        uint8_t *f = (uint8_t *)(uintptr_t)x->sh.frames[k] + o;
+        if (escribe) memcpy(f, p, c); else memcpy(p, f, c);
+        off += c; p += c; n -= c;
     }
 }
-static int es_flujo(int fm) { fm = base_de(fm); return fm == ARC_GZ || fm == ARC_XZ || fm == ARC_BZ2 || fm == ARC_ZST || fm == ARC_LZMA; }
-static int con_tar(int fm) { return fm == ARC_TGZ ? 1 : fm == ARC_TXZ || fm == ARC_TBZ2 || fm == ARC_TZST; }
-static int tar_de(int fm) { return fm == ARC_GZ ? ARC_TGZ : fm == ARC_XZ ? ARC_TXZ : fm == ARC_BZ2 ? ARC_TBZ2 : fm == ARC_ZST ? ARC_TZST : fm; }
+/* atiende una peticion del proceso. 0 bien; <0 la peticion no tiene sentido (se para el proceso) */
+static int atiende(struct remoto *x, struct op *o, const struct arcm_sal *s, uint32_t nlista)
+{
+    struct arcs_ctl *C = x->ctl;
+    uint32_t que = C->que, i = C->i, len = C->len; int32_t r = C->r; uint64_t off = C->off;
+    ABAR();
+    int32_t res = 0;
+    uint64_t le = C->leidos;                                        /* el progreso: solo cuenta lo que sube, y nunca mas que el archivo */
+    if (le > x->leidos && le - x->leidos <= o->io.tam) { prog_fn(o, le - x->leidos); x->leidos = le; }
+    switch (que) {
+    case ARCS_P_LEE: {
+        if (len > ARCS_BUF_MAX || off > o->io.tam) return -1;
+        uint8_t *b = (uint8_t *)kmalloc(len ? len : 1);
+        if (!b) { res = ARC_E_MEMORIA; break; }
+        int k = len ? lector_lee(&o->lec, off, b, len) : 0;
+        if (k > 0) sh_cp(x, ARCS_BUF_OFF, b, (uint32_t)k, 1);
+        kfree(b);
+        res = k < 0 ? ARC_E_LEER : k;
+        break; }
+    case ARCS_P_QUIERE: if (!s || i >= nlista) return -1; res = s->quiere(s->ctx, i); break;
+    case ARCS_P_SALE: {
+        if (!s || len > ARCS_BUF_MAX) return -1;
+        uint8_t *b = (uint8_t *)kmalloc(len ? len : 1);
+        if (!b) { res = ARC_E_MEMORIA; break; }
+        sh_cp(x, ARCS_BUF_OFF, b, len, 0);
+        res = s->sale(s->ctx, b, len);
+        kfree(b);
+        break; }
+    case ARCS_P_HECHA: if (!s || i >= nlista) return -1; res = s->hecha(s->ctx, i, r > 0 || r < ARC_E_CANCELA ? ARC_E_FORMATO : r); break;
+    case ARCS_P_FALLA: if (!s || (i >= nlista && i != ARCM_TODO)) return -1; s->falla(s->ctx, i, r > 0 || r < ARC_E_CANCELA ? ARC_E_FORMATO : r); break;
+    case ARCS_P_TOTAL: if (s) s->total(s->ctx, off); else sal_total(o->p, off); break;
+    case ARCS_P_EXPLICA: {
+        if (!s) return -1;
+        char t[sizeof C->texto]; memcpy(t, (const void *)C->texto, sizeof t); t[sizeof t - 1] = 0;
+        s->explica(s->ctx, t); break; }
+    case ARCS_P_LISTA: {                                            /* solo al abrir: la lista entera, en orden */
+        if (s || r <= 0 || (uint32_t)r > ARCS_LISTA_MAX || len > ARCS_BUF_MAX || off != (uint64_t)x->lista_t || off + len > (uint64_t)(uint32_t)r) return -1;
+        if (!x->lista) { x->lista = (uint8_t *)kmalloc((uint32_t)r); if (!x->lista) return -1; }
+        else if (off == 0) return -1;
+        sh_cp(x, ARCS_BUF_OFF, x->lista + off, len, 0);
+        x->lista_t += len;
+        break; }
+    default: return -1;
+    }
+    C->res = res;
+    return 0;
+}
+/* una operacion en el proceso aislado: ARCS_ABRE (s = 0; deja la lista en lo) o ARCS_SACA */
+static int remoto(struct op *o, uint32_t opn, int fm, const char *nombre, const char *clave, const struct arc_lista *l, const uint8_t *sel,
+                  const struct arcm_sal *s, struct arc_lista *lo, int *fmo, char *err, uint32_t cap)
+{
+    uint32_t ll = 0, sl_ = 0;
+    if (opn == ARCS_SACA) { ll = arcm_lista_tam(l); sl_ = sel ? l->n : 0; if (!ll || ll > ARCS_LISTA_MAX) return ARC_E_LIMITE; }
+    uint32_t len = (uint32_t)sizeof(struct arcs_req) + ll + sl_;
+    uint8_t *buf = (uint8_t *)kmalloc(len);
+    struct remoto *x = (struct remoto *)kmalloc(sizeof *x);
+    if (!buf || !x) { if (buf) kfree(buf); if (x) kfree(x); return ARC_E_MEMORIA; }
+    memset(x, 0, sizeof *x);
+    struct arcs_req *q = (struct arcs_req *)buf;
+    memset(q, 0, sizeof *q);
+    q->op = opn; q->formato = fm; q->tam = o->io.tam; q->lista_len = ll; q->sel_len = sl_;
+    cpy(q->nombre, nombre, sizeof q->nombre);
+    if (clave) { q->con_clave = 1; cpy(q->clave, clave, sizeof q->clave); }
+    if (ll && arcm_lista_pon(l, buf + sizeof *q, ll) != ll) { kfree(buf); kfree(x); return ARC_E_MEMORIA; }
+    if (sl_) memcpy(buf + sizeof *q + ll, sel, sl_);
+    sbx_prepare(&x->c, 0, buf, len, ARCS_HEAP);
+    x->idx = sbx_lanza_ex(&x->c, "compresor", _binary_arcsvc_elf_start, (size_t)(_binary_arcsvc_elf_end - _binary_arcsvc_elf_start),
+                          0x7FFFFFFFu, 1u << SYS_SLEEP, &x->sh, ARCS_SH_VA, ARCS_SH_PAGES, SBX_L_AVISO);
+    for (uint32_t k = 0; k < len; k++) ((volatile uint8_t *)buf)[k] = 0;   /* llevaba la contrasena */
+    kfree(buf);
+    if (x->idx < 0) { kfree(x); error(err, cap, "No se pudo arrancar el lector aislado de comprimidos", 0); return ARC_E_MEMORIA; }
+    x->ctl = (struct arcs_ctl *)(uintptr_t)x->sh.frames[0];
+    struct arcs_ctl *C = x->ctl;
+    uint32_t nl = opn == ARCS_SACA ? l->n : 0, spin = 0;
+    int r = ARC_E_FORMATO, roto = 0, cancelado = 0;
+    for (;;) {
+        ABAR();
+        int vivo = usermode_proc_alive(x->idx);
+        if (C->pide != C->hecho) {
+            uint32_t p = C->pide;
+            if (C->magic != ARCS_MAGIC || C->version != ARCS_VERSION || atiende(x, o, s, nl)) { roto = 1; break; }
+            ABAR(); C->hecho = p; usermode_avisa(x->idx); spin = 0;
+            continue;
+        }
+        if (C->estado == ARCS_E_ACABADO || !vivo) break;
+        if (o->p && o->p->cancelar && !C->cancelar) { C->cancelar = 1; usermode_avisa(x->idx); }
+        if (C->cancelar && ++spin > 20000) { cancelado = 1; break; }   /* no lo deja: se para */
+        if (spin < 64) { thread_yield(); spin++; } else thread_sleep(1);
+    }
+    ABAR();
+    int acabo = C->estado == ARCS_E_ACABADO && C->magic == ARCS_MAGIC && !roto && !cancelado;
+    if (acabo) {
+        r = C->resultado;
+        if (r > 0 || r < ARC_E_CANCELA) r = ARC_E_FORMATO;
+        char t[sizeof C->err]; memcpy(t, C->err, sizeof t); t[sizeof t - 1] = 0;
+        if (t[0] && err && cap) cpy(err, t, cap);
+        if (opn == ARCS_ABRE) {
+            int f = C->formato;
+            *fmo = (f >= 0 && f < ARC_NFORMATOS) ? f : ARC_DESCONOCIDO;
+            if (!r) {
+                if (!x->lista || x->lista_t == 0) r = ARC_E_FORMATO;
+                else if (arcm_lista_de(lo, x->lista, x->lista_t) || lo->formato != *fmo) { arc_lista_libera(lo); r = ARC_E_FORMATO; }
+            }
+            lo->formato = *fmo;
+        }
+    } else if (cancelado || (o->p && o->p->cancelar)) r = ARC_E_CANCELA;
+    else { r = ARC_E_FORMATO; error(err, cap, "Este archivo ha roto el lector aislado de comprimidos (el resto del sistema sigue bien)", 0); }
+    sbx_termina(&x->c, x->idx, &x->sh);
+    if (x->lista) kfree(x->lista);
+    kfree(x);
+    return r;
+}
+#endif
+static int motor_abre(struct op *o, const char *nombre, const char *clave, int *fm, struct arc_lista *l, char *err, uint32_t cap)
+{
+    struct arcm_sal s; memset(&s, 0, sizeof s); s.ctx = o->p; s.total = sal_total; s.cancelado = sal_cancelado;
+#if defined(ARC_AISLADO)
+    (void)s;
+    arc_lista_ini(l, ARC_DESCONOCIDO);
+    return remoto(o, ARCS_ABRE, 0, nombre, clave, 0, 0, 0, l, fm, err, cap);
+#else
+    return arcm_abre(&o->io, nombre, clave, fm, l, &s, err, cap);
+#endif
+}
 
 /* ================================================================ abrir */
-static int formato_de(struct op *o, const char *ruta)
-{
-    uint8_t c[512]; memset(c, 0, sizeof c);
-    uint32_t n = o->io.tam < 512 ? (uint32_t)o->io.tam : 512;
-    int k = n ? lector_lee(&o->lec, 0, c, n) : 0;
-    int fm = arc_formato(c, k > 0 ? (uint32_t)k : 0, ruta);
-    if (es_flujo(fm) && base_de(fm) != ARC_LZMA) {          /* un TAR dentro? se mira el principio de lo descomprimido */
-        int err = 0;
-        struct arc_et *e = arc_et_formato(&o->io, base_de(fm), &err, 0, 0);
-        if (e) {
-            uint8_t *b = (uint8_t *)kmalloc(512);
-            int m = b ? arc_et_lee_todo(e, b, 512) : -1;
-            fm = (m == 512 && arc_es_tar(b, 512)) ? tar_de(base_de(fm)) : base_de(fm);
-            if (b) kfree(b);
-            arc_et_cierra(e);
-        }
-        if (o->p) o->p->hecho = 0;
-    }
-    if (fm == ARC_DESCONOCIDO && k >= 4 && ((c[0] == 'M' && c[1] == 'Z') || (c[0] == 0x7F && c[1] == 'E' && c[2] == 'L' && c[3] == 'F') || arc_formato_de_nombre(ruta) == ARC_RAR)) {   /* SOMA_462_RAR: un autoextraible de RAR (un .exe, un programa de Linux o renombrado .rar) */
-        uint8_t *b = (uint8_t *)kmalloc(65536 + 8);
-        for (uint64_t base = 0; b && base < o->io.tam && base < (4u << 20) && fm == ARC_DESCONOCIDO; base += 65536) {
-            uint32_t m = o->io.tam - base < 65536 + 8 ? (uint32_t)(o->io.tam - base) : 65536 + 8;
-            if (lector_lee(&o->lec, base, b, m) != (int)m) break;
-            for (uint32_t i = 0; i + 7 <= m && i < 65536; i++)
-                if (b[i] == 'R' && b[i + 1] == 'a' && b[i + 2] == 'r' && b[i + 3] == '!' && b[i + 4] == 0x1A && b[i + 5] == 0x07 && b[i + 6] <= 1) { fm = ARC_RAR; break; }
-        }
-        if (b) kfree(b);
-    }
-    return fm;
-}
 int arc_abre(const char *ruta, struct arc_abierto *a, struct arc_prog *p, char *err, uint32_t cap) { return arc_abre_clave(ruta, a, 0, p, err, cap); }
-static const char *const ext_flujo[] = { ".gz", ".xz", ".bz2", ".zst", ".lzma", ".tlz", 0 };
 int arc_abre_clave(const char *ruta, struct arc_abierto *a, const char *clave, struct arc_prog *p, char *err, uint32_t cap)
 {
     memset(a, 0, sizeof *a);
@@ -423,47 +458,9 @@ int arc_abre_clave(const char *ruta, struct arc_abierto *a, const char *clave, s
     if (r) { kfree(o); error(err, cap, "No se pudo leer ", ruta); return r; }
     a->tam = o->io.tam;
     if (p) { p->hecho = 0; p->total = a->tam; }
-    int fm = formato_de(o, ruta);
+    int fm = ARC_DESCONOCIDO;
+    r = motor_abre(o, base(ruta), clave, &fm, &a->l, err, cap);
     a->formato = fm;
-    arc_lista_ini(&a->l, fm);
-    if (fm == ARC_ZIP) r = arc_zip_lista(&a->l, lector_lee, &o->lec, o->io.tam);
-    else if (fm == ARC_TAR) { struct arc_ff ff; struct arc_flujo f; arc_ff_ini(&ff, &f, &o->io); r = arc_tar_lista(&a->l, &f); }
-    else if (con_tar(fm)) {
-        char av[96]; int e2 = 0;
-        struct arc_et *e = arc_et_formato(&o->io, base_de(fm), &e2, av, sizeof av);
-        if (!e) r = e2;
-        else { struct arc_flujo f; arc_et_flujo(e, &f); r = arc_tar_lista(&a->l, &f); if (r && e->aviso[0]) cpy(av, e->aviso, sizeof av); arc_et_cierra(e); }
-        if (r && av[0] && err) { error(err, cap, base(ruta), ": "); uint32_t q = sl(err); put(err, cap, &q, av); }
-    } else if (es_flujo(fm)) {
-        /* un solo archivo: su nombre (el de dentro del gzip, o el del archivo sin la extension) y su tamano si se sabe */
-        char nm[256]; uint64_t tam = 0; int tam_ok = 0; uint32_t mt = 0;
-        r = arc_flujo_info(&o->io, fm, &tam, &tam_ok, nm, sizeof nm, &mt);
-        if (!r) {
-            char sg[256];
-            if (nm[0]) { if (!arc_ruta_segura(nm, sg, sizeof sg)) sg[0] = 0; } else sg[0] = 0;
-            if (!sg[0]) {
-                cpy(sg, base(ruta), sizeof sg); uint32_t k = sl(sg), hecho = 0;
-                for (int x = 0; ext_flujo[x]; x++) if (termina(sg, ext_flujo[x]) && k > sl(ext_flujo[x])) { sg[k - sl(ext_flujo[x])] = 0; if (ext_flujo[x][1] == 't') { k = sl(sg); put(sg, sizeof sg, &k, ".tar"); } hecho = 1; break; }
-                if (!hecho) { k = sl(sg); put(sg, sizeof sg, &k, ".descomprimido"); }
-            }
-            struct arc_ent e; memset(&e, 0, sizeof e);
-            e.tam = tam; e.comp = o->io.tam; e.fecha = mt ? arc_dos_de_unix(mt) : 0;
-            if (!tam_ok) e.extra |= ARC_X_TAM_NO;
-            r = arc_lista_pon(&a->l, &e, sg, sl(sg));
-        }
-    } else if (fm == ARC_7Z) {
-        struct arc_7z *z = 0; char av[96];
-        r = arc_7z_abre(&o->io, clave, &a->l, &z, av, sizeof av);
-        if (z) arc_7z_cierra(z);
-        if (r == ARC_E_CLAVE) error(err, cap, clave && *clave ? "La contrase\303\261a no es correcta" : "Este 7z tiene cifrados hasta los nombres: hace falta la contrase\303\261a", 0);
-        else if (r && av[0] && err) { error(err, cap, base(ruta), ": "); uint32_t q = sl(err); put(err, cap, &q, av); }
-    } else if (fm == ARC_RAR) {                                       /* SOMA_462_RAR */
-        struct arc_rar *z = 0; char av[96];
-        r = arc_rar_abre(&o->io, clave, &a->l, &z, av, sizeof av);
-        if (z) arc_rar_cierra(z);
-        if (r == ARC_E_CLAVE) error(err, cap, clave && *clave ? "La contrase\303\261a no es correcta" : "Este RAR tiene cifrados hasta los nombres: hace falta la contrase\303\261a", 0);
-        else if (r && av[0] && err) { error(err, cap, base(ruta), ": "); uint32_t q = sl(err); put(err, cap, &q, av); }
-    } else r = ARC_E_FORMATO;
     op_cierra(o); kfree(o);
     if (r) {
         if (r == ARC_E_FORMATO && fm == ARC_DESCONOCIDO) error(err, cap, "No es un archivo comprimido que se sepa abrir: ", base(ruta));
@@ -498,9 +495,10 @@ static int padre_p(const char *ruta)
     t[n - 1] = 0;
     return mkdir_p(t);
 }
+/* las funciones de struct arcm_sal: lo que decide el nucleo al sacar (y el progreso) */
 struct saca { struct op *o; const struct arc_abierto *a; const char *dest; const char *quita; const char *clave; int modo; int prueba;
-              struct arc_prog *p; char *err; uint32_t cap; char ruta[ARC_RUTA]; char ult_carpeta[ARC_RUTA]; };
-
+              struct arc_prog *p; char *err; uint32_t cap; char ruta[ARC_RUTA]; char ult_carpeta[ARC_RUTA];
+              struct escritor w; int abierto; };
 static void anota(struct saca *s, const char *nombre, int r)
 {
     if (!s->p || s->p->aviso[0]) return;
@@ -547,173 +545,47 @@ static int abre_salida(struct saca *s, struct escritor *w)
 }
 static int grave(int r) { return r == ARC_E_CLAVE || r == ARC_E_CANCELA || r == ARC_E_ESCRIBIR || r == ARC_E_MEMORIA || r == ARC_E_LEER; }
 
-static int saca_zip(struct saca *s, const uint8_t *sel)
-{
-    const struct arc_lista *l = &s->a->l;
-    /* la contrasena se comprueba antes de escribir nada */
-    for (uint32_t i = 0; i < l->n; i++) {
-        if (sel && !sel[i]) continue;
-        const struct arc_ent *e = &l->e[i];
-        if (!e->cifrado || e->tipo != ARC_T_ARCHIVO) continue;
-        if (!s->clave || !*s->clave) { error(s->err, s->cap, "Hace falta la contrase\303\261a", 0); return ARC_E_CLAVE; }
-        int r = arc_zip_prueba_clave(&s->o->io, e, s->clave);
-        if (r == ARC_E_CLAVE) { error(s->err, s->cap, "La contrase\303\261a no es correcta", 0); return r; }
-        break;
-    }
-    uint64_t total = 0;
-    for (uint32_t i = 0; i < l->n; i++) if (!sel || sel[i]) total += l->e[i].comp;
-    if (s->p) { s->p->total = total; s->p->hecho = 0; }
-    for (uint32_t i = 0; i < l->n; i++) {
-        if (sel && !sel[i]) continue;
-        if (s->p && s->p->cancelar) return ARC_E_CANCELA;
-        const struct arc_ent *e = &l->e[i];
-        const char *nombre = arc_nombre(l, i);
-        int k = prepara(s, nombre, e->tipo);
-        if (k < 0) { anota(s, nombre, k); return k; }
-        if (!k) continue;
-        struct escritor w;
-        int r = abre_salida(s, &w);
-        if (!r) r = arc_zip_saca(&s->o->io, e, s->clave, s->prueba ? nulo_sale : esc_sale, &w);
-        r = termina_uno(s, &w, r, nombre, e->fecha);
-        if (r && grave(r)) return r;
-    }
-    return ARC_OK;
-}
-static int saca_tar(struct saca *s, const uint8_t *sel, struct arc_flujo *f)
-{
-    const struct arc_lista *l = &s->a->l;
-    uint32_t quedan = 0;
-    for (uint32_t i = 0; i < l->n; i++) if (!sel || sel[i]) quedan++;
-    char *nombre = (char *)kmalloc(ARC_MAX_NOMBRE + 1);
-    if (!nombre) return ARC_E_MEMORIA;
-    int r = 0; uint32_t i = 0;
-    struct arc_ent e;
-    while (quedan && (r = arc_tar_siguiente(f, &e, nombre, ARC_MAX_NOMBRE + 1)) == 1) {
-        int quiero = i < l->n && (!sel || sel[i]);
-        const char *nm = i < l->n ? arc_nombre(l, i) : nombre;         /* el nombre ya convertido a UTF-8 del listado */
-        i++;
-        int k = 0;
-        if (quiero) { quedan--; k = prepara(s, nm, e.tipo); if (k < 0) { anota(s, nm, k); r = k; break; } }
-        if (k > 0) {
-            struct escritor w;
-            r = abre_salida(s, &w);
-            if (!r) r = arc_flujo_copia(f, e.tam, s->prueba ? nulo_sale : esc_sale, &w, &s->o->io);
-            r = termina_uno(s, &w, r, nm, e.fecha);
-            if (r && (grave(r) || r == ARC_E_CORTADO || r == ARC_E_FORMATO || r == ARC_E_CRC)) break;
-        } else { r = arc_flujo_salta(f, e.tam); if (r) break; }
-        r = arc_flujo_salta(f, arc_tar_relleno(e.tam));
-        if (r) break;
-        if (s->p && s->p->cancelar) { r = ARC_E_CANCELA; break; }
-    }
-    if (!quedan && r == 1) r = 0;
-    kfree(nombre);
-    if (r < 0 && s->p && !s->p->aviso[0]) anota(s, base(s->a->ruta), r);
-    return r < 0 ? r : ARC_OK;
-}
-static int saca_uno(struct saca *s, struct arc_flujo *f)
-{
-    if (s->a->l.n != 1) return ARC_E_FORMATO;
-    const char *nm = arc_nombre(&s->a->l, 0);
-    int k = prepara(s, nm, ARC_T_ARCHIVO);
-    if (k <= 0) return k;
-    struct escritor w;
-    int r = abre_salida(s, &w);
-    uint8_t *b = r ? 0 : (uint8_t *)kmalloc(65536);
-    if (!r && !b) r = ARC_E_MEMORIA;
-    while (!r) {
-        int m = f->lee(f->ctx, b, 65536);
-        if (m < 0) { r = m; break; }
-        if (!m) break;
-        if (!s->prueba) r = esc_sale(&w, b, (uint32_t)m);
-    }
-    if (b) kfree(b);
-    return termina_uno(s, &w, r, nm, s->a->l.e[0].fecha);
-}
 
-/* SOMA_461_FORMATOS: 7z. Las carpetas y los archivos vacios salen de la lista; lo demas, carpeta a carpeta (arc_7z_saca) */
-struct s7 { struct saca *s; struct escritor w; int abierto; };
-static int s7_quiere(void *ctx, uint32_t i, arc_sale_fn *sale, void **sctx)
+static void sal_total(void *ctx, uint64_t t) { struct arc_prog *p = (struct arc_prog *)ctx; if (p) { p->total = t; p->hecho = 0; } }
+static int  sal_cancelado(void *ctx) { struct arc_prog *p = (struct arc_prog *)ctx; return p && p->cancelar; }
+static int k_quiere(void *ctx, uint32_t i)
 {
-    struct s7 *x = (struct s7 *)ctx;
-    struct saca *s = x->s;
-    if (s->p && s->p->cancelar) return ARC_E_CANCELA;
-    int k = prepara(s, arc_nombre(&s->a->l, i), s->a->l.e[i].tipo);
-    if (k <= 0) return k;
-    int r = abre_salida(s, &x->w);
-    if (r) { anota(s, arc_nombre(&s->a->l, i), r); return r; }
-    x->abierto = 1;
-    *sale = s->prueba ? nulo_sale : esc_sale; *sctx = &x->w;
+    struct saca *s = (struct saca *)ctx;
+    const struct arc_lista *l = &s->a->l;
+    if (i >= l->n || s->abierto) return ARC_E_FORMATO;
+    const char *nm = arc_nombre(l, i);
+    int k = prepara(s, nm, l->e[i].tipo);
+    if (k < 0) { anota(s, nm, k); return k; }
+    if (!k) return 0;
+    int r = abre_salida(s, &s->w);
+    if (r) { r = termina_uno(s, &s->w, r, nm, l->e[i].fecha); return grave(r) ? r : 0; }
+    s->abierto = 1;
     return 1;
 }
-static int s7_hecha(void *ctx, uint32_t i, int r)
+static int k_sale(void *ctx, const uint8_t *p, uint32_t n)
 {
-    struct s7 *x = (struct s7 *)ctx;
-    struct saca *s = x->s;
-    if (!x->abierto) { if (s->p) s->p->mal++; anota(s, arc_nombre(&s->a->l, i), r); return 0; }
-    x->abierto = 0;
-    termina_uno(s, &x->w, r, arc_nombre(&s->a->l, i), s->a->l.e[i].fecha);
-    return 0;
+    struct saca *s = (struct saca *)ctx;
+    if (!s->abierto) return ARC_E_FORMATO;
+    return s->prueba ? 0 : esc_sale(&s->w, p, n);
 }
-static int saca_7z(struct saca *s, const uint8_t *sel)
+static int k_hecha(void *ctx, uint32_t i, int r)
 {
-    const struct arc_lista *l = &s->a->l;
-    for (uint32_t i = 0; i < l->n; i++) {
-        if (sel && !sel[i]) continue;
-        if (l->e[i].cifrado && (!s->clave || !*s->clave)) { error(s->err, s->cap, "Hace falta la contrase\303\261a", 0); return ARC_E_CLAVE; }
-    }
-    /* carpetas y archivos vacios */
-    for (uint32_t i = 0; i < l->n; i++) {
-        if ((sel && !sel[i]) || l->e[i].off != ~0ull) continue;
-        int k = prepara(s, arc_nombre(l, i), l->e[i].tipo);
-        if (k < 0) return k;
-        if (k > 0) { struct escritor w; int r = abre_salida(s, &w); termina_uno(s, &w, r, arc_nombre(l, i), l->e[i].fecha); }
-    }
-    struct arc_7z *z = 0; char av[96];
-    struct arc_lista l2; arc_lista_ini(&l2, ARC_7Z);
-    int r = arc_7z_abre(&s->o->io, s->clave, &l2, &z, av, sizeof av);
-    if (!r && l2.n != l->n) r = ARC_E_FORMATO;
-    arc_lista_libera(&l2);
-    if (r) { if (r == ARC_E_CLAVE) error(s->err, s->cap, "La contrase\303\261a no es correcta", 0); return r; }
-    struct s7 x; memset(&x, 0, sizeof x); x.s = s;
-    if (s->p) { s->p->total = s->a->tam; s->p->hecho = 0; }
-    r = arc_7z_saca(z, &s->o->io, l, s->clave, sel, s7_quiere, s7_hecha, &x, av, sizeof av);
-    if (x.abierto) termina_uno(s, &x.w, r ? r : ARC_E_CANCELA, "", 0);
-    arc_7z_cierra(z);
-    if (r == ARC_E_CLAVE) error(s->err, s->cap, s->clave && *s->clave ? "La contrase\303\261a no es correcta" : "Hace falta la contrase\303\261a", 0);
-    else if (r && av[0]) error(s->err, s->cap, av, 0);
-    return r;
+    struct saca *s = (struct saca *)ctx;
+    if (!s->abierto || i >= s->a->l.n) return r;
+    s->abierto = 0;
+    return termina_uno(s, &s->w, r, arc_nombre(&s->a->l, i), s->a->l.e[i].fecha);
 }
-
-/* SOMA_462_RAR: RAR, como 7z (s7_quiere y s7_hecha valen igual) */
-static int saca_rar(struct saca *s, const uint8_t *sel)
+static void k_falla(void *ctx, uint32_t i, int r)
 {
-    const struct arc_lista *l = &s->a->l;
-    for (uint32_t i = 0; i < l->n; i++) {
-        if (sel && !sel[i]) continue;
-        if (l->e[i].cifrado && (!s->clave || !*s->clave)) { error(s->err, s->cap, "Hace falta la contrase\303\261a", 0); return ARC_E_CLAVE; }
-    }
-    for (uint32_t i = 0; i < l->n; i++) {
-        if ((sel && !sel[i]) || l->e[i].off != ~0ull || l->e[i].tipo == ARC_T_ENLACE) continue;
-        int k = prepara(s, arc_nombre(l, i), l->e[i].tipo);
-        if (k < 0) return k;
-        if (k > 0) { struct escritor w; int r = abre_salida(s, &w); termina_uno(s, &w, r, arc_nombre(l, i), l->e[i].fecha); }
-    }
-    struct arc_rar *z = 0; char av[96];
-    struct arc_lista l2; arc_lista_ini(&l2, ARC_RAR);
-    int r = arc_rar_abre(&s->o->io, s->clave, &l2, &z, av, sizeof av);
-    if (!r && l2.n != l->n) r = ARC_E_FORMATO;
-    arc_lista_libera(&l2);
-    if (r) { if (z) arc_rar_cierra(z); if (r == ARC_E_CLAVE) error(s->err, s->cap, "La contrase\303\261a no es correcta", 0); return r; }
-    struct s7 x; memset(&x, 0, sizeof x); x.s = s;
-    if (s->p) { s->p->total = s->a->tam; s->p->hecho = 0; }
-    r = arc_rar_saca(z, &s->o->io, l, s->clave, sel, s7_quiere, s7_hecha, &x, av, sizeof av);
-    if (x.abierto) termina_uno(s, &x.w, r ? r : ARC_E_CANCELA, "", 0);
-    arc_rar_cierra(z);
-    if (!r && av[0] && s->p && s->p->mal) cpy(s->p->aviso, av, sizeof s->p->aviso);   /* el porque mas claro */
-    if (r == ARC_E_CLAVE) error(s->err, s->cap, s->clave && *s->clave ? "La contrase\303\261a no es correcta" : "Hace falta la contrase\303\261a", 0);
-    else if (r && av[0]) error(s->err, s->cap, av, 0);
-    return r;
+    struct saca *s = (struct saca *)ctx;
+    if (i == ARCM_TODO) { anota(s, base(s->a->ruta), r); return; }
+    if (i >= s->a->l.n) return;
+    if (s->p) s->p->mal++;
+    anota(s, arc_nombre(&s->a->l, i), r);
 }
+static void k_total(void *ctx, uint64_t t) { struct saca *s = (struct saca *)ctx; sal_total(s->p, t); }
+static int  k_cancelado(void *ctx) { struct saca *s = (struct saca *)ctx; return sal_cancelado(s->p); }
+static void k_explica(void *ctx, const char *av) { struct saca *s = (struct saca *)ctx; if (s->p && s->p->mal && av[0]) cpy(s->p->aviso, av, sizeof s->p->aviso); }
 
 int arc_extrae(const struct arc_abierto *a, const uint8_t *sel, const char *quita, const char *dest, const char *clave, int modo,
                struct arc_prog *p, char *err, uint32_t cap)
@@ -732,22 +604,13 @@ int arc_extrae(const struct arc_abierto *a, const uint8_t *sel, const char *quit
     if (o->io.tam != a->tam) { op_cierra(o); kfree(s); kfree(o); error(err, cap, "El archivo ha cambiado desde que se abri\303\263: vuelve a abrirlo", 0); return ARC_E_FORMATO; }
     s->o = o; s->a = a; s->dest = dest; s->quita = quita; s->clave = clave; s->modo = modo; s->prueba = prueba; s->p = p; s->err = err; s->cap = cap;
     if (p) { p->ok = p->mal = p->saltados = 0; p->aviso[0] = 0; p->hecho = 0; p->total = a->tam; }
-    if (a->formato == ARC_ZIP) r = saca_zip(s, sel);
-    else if (a->formato == ARC_TAR) { struct arc_ff ff; struct arc_flujo f; arc_ff_ini(&ff, &f, &o->io); r = saca_tar(s, sel, &f); }
-    else if (es_flujo(a->formato)) {
-        int e2 = 0; char av[96]; av[0] = 0;
-        struct arc_et *e = arc_et_formato(&o->io, base_de(a->formato), &e2, av, sizeof av);
-        if (!e) r = e2;
-        else {
-            struct arc_flujo f; arc_et_flujo(e, &f);
-            r = con_tar(a->formato) ? saca_tar(s, sel, &f) : saca_uno(s, &f);
-            if (e->aviso[0]) cpy(av, e->aviso, sizeof av);
-            arc_et_cierra(e);
-        }
-        if (r && av[0] && err && !err[0]) { error(err, cap, base(a->ruta), ": "); uint32_t q = sl(err); put(err, cap, &q, av); }
-    } else if (a->formato == ARC_7Z) r = saca_7z(s, sel);
-    else if (a->formato == ARC_RAR) r = saca_rar(s, sel);              /* SOMA_462_RAR */
-    else r = ARC_E_METODO;
+    struct arcm_sal sal = { s, k_quiere, k_sale, k_hecha, k_falla, k_total, k_cancelado, k_explica };
+#if defined(ARC_AISLADO)
+    r = remoto(o, ARCS_SACA, a->formato, base(a->ruta), clave, &a->l, sel, &sal, 0, 0, err, cap);
+#else
+    r = arcm_saca(&o->io, a->formato, base(a->ruta), &a->l, sel, clave, &sal, err, cap);
+#endif
+    if (s->abierto) { s->abierto = 0; termina_uno(s, &s->w, r ? r : ARC_E_CANCELA, "", 0); }   /* el proceso se cayo a medias */
     if (r && err && !err[0]) {
         if (r == ARC_E_CANCELA) error(err, cap, "Cancelado", 0);
         else if (p && p->aviso[0]) error(err, cap, p->aviso, 0);

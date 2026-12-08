@@ -366,18 +366,16 @@ static int cmd_tail(const char *args, char *out_buf, uint32_t max_out)
 static int cmd_wc(const char *args, char *out_buf, uint32_t max_out)
 {
     while (*args == ' ') args++;
-    static char wcbuf[4096];
+    char *wcbuf = 0;                          /* SOMA_599: el archivo entero (antes 4 KB y se contaba solo el principio) */
     const char *src_text = 0;
     uint32_t text_len = 0;
 
     if (*args != '\0') {
-        int r = vfs_read(args, wcbuf, sizeof(wcbuf));
-        if (r < 0) {
+        wcbuf = vfs_read_alloc(args, &text_len);
+        if (!wcbuf) {
             uint32_t p = 0; soma_str_put(out_buf, max_out, &p, "wc: no encontrado");
             return 1;
         }
-        text_len = (uint32_t)r;
-        wcbuf[r] = '\0';
         src_text = wcbuf;
     } else if (pipe_stdin_data != 0) {
         src_text = pipe_stdin_data;
@@ -398,6 +396,7 @@ static int cmd_wc(const char *args, char *out_buf, uint32_t max_out)
     soma_str_put_dec(out_buf, max_out, &pos, l); soma_str_put(out_buf, max_out, &pos, " lineas, ");
     soma_str_put_dec(out_buf, max_out, &pos, w); soma_str_put(out_buf, max_out, &pos, " palabras, ");
     soma_str_put_dec(out_buf, max_out, &pos, text_len); soma_str_put(out_buf, max_out, &pos, " bytes");
+    if (wcbuf) kfree(wcbuf);
     return 1;
 }
 

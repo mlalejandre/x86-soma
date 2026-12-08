@@ -35,7 +35,8 @@ static int vol_before_mute = -1;
 static inline uint32_t rd(uint32_t off) { return regs[(off - 0xC8000u) / 4]; }
 static inline void wr(uint32_t off, uint32_t v) { regs[(off - 0xC8000u) / 4] = v; }
 
-void hotkey_post(int code) { if (code > 0 && code <= HK_OTHER) { __sync_fetch_and_add(&pend[code], 1); if (code != HK_OTHER) __sync_fetch_and_add(&g.key_events, 1); } }
+static struct despertador hk_desp;                             /* SOMA_561_HILOS_AVISADOS */
+void hotkey_post(int code) { despertador_avisa(&hk_desp); if (code > 0 && code <= HK_OTHER) { __sync_fetch_and_add(&pend[code], 1); if (code != HK_OTHER) __sync_fetch_and_add(&g.key_events, 1); } }
 void hotkey_note_source(int kind, uint32_t code)
 {
     uint64_t f; __asm__ volatile ("pushfq; popq %0; cli" : "=r"(f) :: "memory");
@@ -130,7 +131,12 @@ static void hotkey_thread(void *a)
         }
     }
     for (;;) {
-        thread_sleep(20);
+        {   /* SOMA_561_HILOS_AVISADOS: antes miraba cada 20 ms; ahora duerme hasta que se pulsa una tecla especial (hotkey_post) o
+             * hasta que toca guardar el brillo. Como mucho 1 s, por si acaso. */
+            uint32_t ms = 1000u;
+            if (save_due) { uint64_t t = timer_get_uptime_ms(); ms = save_at > t ? (uint32_t)(save_at - t) : 1u; if (ms > 1000u) ms = 1000u; }
+            despertador_espera(&hk_desp, ms);
+        }
         int br = (int)take(HK_BRIGHT_UP) - (int)take(HK_BRIGHT_DOWN);
         if (br) {
             if (g.ok) {

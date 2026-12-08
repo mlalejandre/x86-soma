@@ -35,6 +35,9 @@ void acpi_event_counts(uint32_t *power_button, uint32_t *lid, uint32_t *battery)
 struct acpi_power_state { int valid, ac, lid, nbat, charging, discharging; uint32_t percent, minutes; };
 void acpi_power_state(struct acpi_power_state *o);
 void acpi_power_refresh_now(void);
+/* SOMA_615_BATERIA: bateria simulada para probar la barra y los avisos sin portatil (orden "bateria simula"). pct < 0: quitarla */
+void acpi_power_simula(int pct, int cargador);       /* cargador: 0 desenchufado, 1 cargando, 2 enchufado y llena */
+int  acpi_power_simulada(void);
 /* SOMA_168_T480S: proyecta MMIO (identidad, sin cache) para otros controladores (brillo). NULL si no se puede. */
 void *acpi_sys_map_mmio(uint64_t phys, uint64_t len);
 #endif

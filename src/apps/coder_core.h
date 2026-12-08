@@ -17,7 +17,7 @@
  *  - Lecciones: cada error reparado se guarda en /agent/coder_lessons.txt y se ofrece en los siguientes trabajos. */
 #include <stdint.h>
 
-#define CC_SRC_MAX    65536   /* SOMA_264_LANG: programas de hasta 64 KB (antes 32 KB) */
+#define CC_SRC_MAX    (2u << 20)   /* SOMA_599_PROGRAMADOR_GRANDE: programas de hasta 2 MB (unas 50 000 lineas); antes 64 KB */
 #define CC_LESSONS    "/agent/coder_lessons.txt"
 
 struct cc_test {                      /* PARCHE 116 */

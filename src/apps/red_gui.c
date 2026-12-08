@@ -10,6 +10,8 @@
 #include "idt.h"
 #include "textfield.h"
 #include "clipboard.h"
+#include "cortafuegos.h"   /* SOMA_611_CORTAFUEGOS */
+#include "tcp.h"
 
 #define C_WIN   0x00080D18
 #define C_CARD  0x00101827
@@ -187,10 +189,16 @@ void red_gui_init(void)
     if (!v.activo && !v.hecho && !v.n) red_escanea();                       /* la primera vez, se barre sola */
 }
 uint32_t red_gui_version(void) { struct red_vista v; red_vista(&v); return g_ver * 31u + v.ver; }
+static uint32_t g_cx_firma; static int g_conx;   /* SOMA_611 */
 int red_gui_tick(void)
 {
     struct red_vista v; red_vista(&v);
     uint32_t x = v.ver + (v.activo ? (uint32_t)(timer_get_uptime_ms() / 60) : 0);   /* el radar */
+    if (g_conx) {                                                 /* SOMA_611: las conexiones cambian solas; cada segundo */
+        struct tcp_info_c l[32]; int n = tcp_lista(l, 32); uint32_t f = cf_firma() * 7u + (uint32_t)n * 131u;
+        for (int i = 0; i < n; i++) f = f * 31u + l[i].estado + l[i].puerto_local * 3u + l[i].puerto_remoto;
+        if (f != g_cx_firma) { g_cx_firma = f; return 1; }
+    }
     if (x != g_visto) { g_visto = x; return 1; }
     return 0;
 }
@@ -372,6 +380,95 @@ static void pinta_panel(const struct lay *L, const struct red_vista *v)
     }
     if (g_msg[0]) txr(x + 18, L->y + L->h - 14 - 28, 24, g_msg, 11, g_msg_col, 0, w - 36);
 }
+/* ---------------------------------------------------------------- SOMA_611_CORTAFUEGOS: conexiones y cortafuegos
+ * En el sitio del mapa (boton «Conexiones» arriba a la derecha): el interruptor general, cada servicio (todos / red local / nadie),
+ * el sigilo y la lista de conexiones TCP abiertas. */
+#define CX_FILA 40
+static const char *cx_servicio(uint16_t p)
+{
+    switch (p) { case 80: return "web"; case 443: return "web segura"; case 53: return "DNS"; case 22: return "SSH"; case 993: case 465: case 587: case 143: case 25: return "correo";
+                 case 631: return "impresora"; case 8080: case 8087: return "web (local)"; case 123: return "hora"; default: return ""; }
+}
+static void cx_chip(int x, int y, int w, const char *t, int on, uint32_t col)
+{
+    fb_fill_rrect_aa(x, y, w, 28, 8, on ? (0xFF000000u | col) : 0xFF162033u);
+    fb_stroke_rrect_aa(x, y, w, 28, 8, on ? (0xFF000000u | col) : 0xFF2A3854u);
+    txc(x, w, y, 28, t, 12, on ? 0x00081018 : C_DIM, on);
+}
+static void cx_boton_vista(const struct lay *L) { boton(L->mx + L->mw - 150, L->my + 12, 136, 32, g_conx ? "Ver el mapa" : "Conexiones", 0); }
+static void pinta_conx(const struct lay *L)
+{
+    int x = L->mx, y = L->my, w = L->mw;
+    fb_fill_rrect_aa(L->mx, L->my, L->mw, L->mh, 16, 0xFF000000u | 0x000A1222);
+    tx(x + 20, y + 12, 32, "Cortafuegos", 18, C_TXT, 1);
+    tx(x + 20, y + 42, 18, "Lo que llega de fuera sin haberlo pedido. Lo que sale, y sus respuestas, no se toca.", 11, C_DIM, 0);
+    int ry = y + 70, cw = 98;
+    char t[96];
+    /* interruptor general */
+    tx(x + 20, ry, 28, "Todo lo que entra", 13, C_TXT, 1);
+    cx_chip(x + w - 20 - 2 * cw - 8, ry, cw, "Seg\xC3\xBAn reglas", !cf_cerrado(), C_VERDE);
+    cx_chip(x + w - 20 - cw, ry, cw, "Cortado", cf_cerrado(), C_ROJO);
+    ry += CX_FILA;
+    static const char *const NS[CF_NSERV] = { "Servidor web (puerto 80)", "Responder al ping" };
+    for (int s2 = 0; s2 < CF_NSERV; s2++) {
+        t[0] = 0; s_cat(t, NS[s2], sizeof t);
+        tx(x + 20, ry, 28, t, 13, cf_cerrado() ? C_FAINT : C_TXT, 0);
+        t[0] = 0; s_cat(t, "bloqueados ", sizeof t); s_num(t, (int)cf_bloqueados(s2), sizeof t);
+        tx(x + 20 + tw(NS[s2], 13, 0) + 14, ry, 28, t, 11, C_FAINT, 0);
+        int r = cf_regla(s2);
+        cx_chip(x + w - 20 - 3 * cw - 16, ry, cw, "Todos", r == CF_TODOS, C_AMBAR);
+        cx_chip(x + w - 20 - 2 * cw - 8, ry, cw, "Red local", r == CF_LOCAL, C_VERDE);
+        cx_chip(x + w - 20 - cw, ry, cw, "Nadie", r == CF_NADIE, C_ROJO);
+        ry += CX_FILA;
+    }
+    tx(x + 20, ry, 28, "Sigilo: no contestar en puertos cerrados", 13, C_TXT, 0);
+    t[0] = 0; s_cat(t, "intentos ", sizeof t); s_num(t, (int)cf_bloqueados(CF_NSERV), sizeof t);
+    tx(x + 20 + tw("Sigilo: no contestar en puertos cerrados", 13, 0) + 14, ry, 28, t, 11, C_FAINT, 0);
+    cx_chip(x + w - 20 - 2 * cw - 8, ry, cw, "S\xC3\xAD", cf_sigilo(), C_VERDE);
+    cx_chip(x + w - 20 - cw, ry, cw, "No", !cf_sigilo(), C_AMBAR);
+    ry += CX_FILA + 14;
+    fb_fill_rect((uint32_t)(x + 20), (uint32_t)ry, (uint32_t)(w - 40), 1, C_LINE);
+    struct tcp_info_c l[32]; int n = tcp_lista(l, 32);
+    t[0] = 0; s_cat(t, "Conexiones abiertas: ", sizeof t); s_num(t, n, sizeof t);
+    tx(x + 20, ry + 10, 28, t, 14, C_TXT, 1);
+    ry += 46;
+    static const char *const EST[] = { "cerrada", "escucha", "conectando", "abriendo", "abierta", "cerrando", "cerrando", "cerrando", "cerrando", "cerrando" };
+    fb_set_clip(x, ry, w, L->my + L->mh - ry - 8);
+    for (int i = 0; i < n; i++) {
+        int yy = ry + i * 30;
+        if (yy > L->my + L->mh - 30) break;
+        uint32_t col = l[i].estado == 1 ? C_ACC : l[i].estado == 4 ? C_VERDE : C_DIM;
+        fb_fill_rrect_aa(x + 24, yy + 11, 8, 8, 4, 0xFF000000u | col);
+        tx(x + 40, yy, 30, EST[l[i].estado < 10 ? l[i].estado : 0], 12, col, 0);
+        t[0] = 0; s_cat(t, "puerto ", sizeof t); s_num(t, l[i].puerto_local, sizeof t);
+        tx(x + 140, yy, 30, t, 12, C_TXT, 0);
+        if (l[i].estado != 1) {
+            char ip[20]; red_ip_txt(l[i].ip, ip, sizeof ip);
+            t[0] = 0; s_cat(t, l[i].entrante ? "desde " : "con ", sizeof t); s_cat(t, ip, sizeof t); s_cat(t, ":", sizeof t); s_num(t, l[i].puerto_remoto, sizeof t);
+            const char *sv = cx_servicio(l[i].entrante ? l[i].puerto_local : l[i].puerto_remoto);
+            if (sv[0]) { s_cat(t, "  \xC2\xB7  ", sizeof t); s_cat(t, sv, sizeof t); }
+            tx(x + 250, yy, 30, t, 12, C_DIM, 0);
+            tx(x + w - 110, yy, 30, l[i].entrante ? "entrante" : "saliente", 11, l[i].entrante ? C_AMBAR : C_FAINT, 0);
+        } else tx(x + 250, yy, 30, "esperando conexiones", 12, C_DIM, 0);
+    }
+    fb_reset_clip();
+}
+static int click_conx(const struct lay *L, int mx, int my)
+{
+    int x = L->mx, y = L->my, w = L->mw, cw = 98, ry = y + 70;
+    if (my >= ry && my < ry + 28) { if (mx >= x + w - 20 - 2 * cw - 8 && mx < x + w - 20 - cw - 8) cf_pon_cerrado(0); else if (mx >= x + w - 20 - cw && mx < x + w - 20) cf_pon_cerrado(1); return 1; }
+    ry += CX_FILA;
+    for (int s2 = 0; s2 < CF_NSERV; s2++, ry += CX_FILA) {
+        if (my < ry || my >= ry + 28) continue;
+        if (mx >= x + w - 20 - 3 * cw - 16 && mx < x + w - 20 - 2 * cw - 16) cf_pon_regla(s2, CF_TODOS);
+        else if (mx >= x + w - 20 - 2 * cw - 8 && mx < x + w - 20 - cw - 8) cf_pon_regla(s2, CF_LOCAL);
+        else if (mx >= x + w - 20 - cw && mx < x + w - 20) cf_pon_regla(s2, CF_NADIE);
+        return 1;
+    }
+    if (my >= ry && my < ry + 28) { if (mx >= x + w - 20 - 2 * cw - 8 && mx < x + w - 20 - cw - 8) cf_pon_sigilo(1); else if (mx >= x + w - 20 - cw && mx < x + w - 20) cf_pon_sigilo(0); return 1; }
+    return 1;
+}
+
 void red_gui_render(uint32_t x, uint32_t y, uint32_t w, uint32_t h, int focused)
 {
     (void)focused;
@@ -380,7 +477,8 @@ void red_gui_render(uint32_t x, uint32_t y, uint32_t w, uint32_t h, int focused)
     fb_fill_rect(x, y, w, h, C_WIN);
     struct red_vista v; red_vista(&v);
     if (g_sel >= v.n) g_sel = -1;
-    pinta_mapa(&L, &v);
+    if (g_conx) pinta_conx(&L); else pinta_mapa(&L, &v);    /* SOMA_611_CORTAFUEGOS */
+    cx_boton_vista(&L);
     pinta_panel(&L, &v);
 }
 
@@ -401,6 +499,8 @@ int red_gui_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
 {
     struct lay L; lay(&L, x, y, w, h); g_ver++;
     struct red_vista v; red_vista(&v);
+    if (mx >= L.mx + L.mw - 150 && mx < L.mx + L.mw - 14 && my >= L.my + 12 && my < L.my + 44) { g_conx = !g_conx; return 1; }   /* SOMA_611 */
+    if (g_conx && mx < L.px) return click_conx(&L, mx, my);
     if (mx < L.px) { int i = nodo_en(&L, mx, my); elige(i); return 1; }
     int px = L.px, pw = L.pw, top = L.y + 14;
     if (mx >= px + pw - 122 && mx < px + pw - 18 && my >= top + 12 && my < top + 46) {
@@ -450,6 +550,7 @@ int red_gui_key(char c)
     if (c == '\t' || c == 'j') { if (v.n) g_sel = (g_sel + 1) % v.n; return 1; }
     if (c == 'k') { if (v.n) g_sel = g_sel <= 0 ? v.n - 1 : g_sel - 1; return 1; }
     if (c == 'r' || c == 'R') { if (!v.activo) red_escanea(); return 1; }
+    if (c == 'c' || c == 'C') { g_conx = !g_conx; return 1; }   /* SOMA_611: Conexiones */
     return 1;
 }
 int red_gui_clip_op(int op) { g_ver++; if (g_edit) { tf_clip(&g_ta, op); return 1; } return 0; }

@@ -14,6 +14,7 @@ void term_ui_drop(int slot);
 
 void term_ui_init(void);                          /* vacia el historial visible y activa los valores por defecto */
 void term_print(const char *raw_line);            /* anade una linea (admite codigos ANSI de color); las largas se parten */
+uint32_t term_ui_version(void);                    /* SOMA_547_TERMINAL_QUIETA: cambia cuando puede cambiar lo que se ve */
 void term_clear(void);
 void term_set_prompt(int slot, const char *p);   /* SOMA_237_PYTHON: prompt propio de la sesion slot (NULL = el de siempre) */
 void term_note_input(void);                       /* el usuario ha escrito algo: vuelve al final y quita la seleccion */

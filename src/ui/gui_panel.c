@@ -306,7 +306,8 @@ static void hzp_dib_filas(struct hz_panel *P)
             if (!hz_icono_dock(f->ent, r.x + 21, r.y + r.h / 2, 20, 256u)) si_icon(SI_GRID, r.x + 21, r.y + r.h / 2, 16, 0x0038BDF8u);
         } else if (f->tipo == HZF_COLUMNA) hz_ico_columnas(r.x + 21, r.y + r.h / 2, f->ent >= 1000 ? 4 : f->ent, 0x0094C8FFu);
         else {
-            int ic = f->tipo == HZF_SOMA ? SI_SPARK : f->tipo == HZF_TERMINAL ? SI_TERMINAL : f->tipo == HZF_INTERNET ? SI_SEARCH : f->tipo == HZF_ARCHIVOS ? SI_FOLDER : SI_PREV;
+            int ic = f->tipo == HZF_SOMA ? SI_SPARK : f->tipo == HZF_TERMINAL ? SI_TERMINAL : f->tipo == HZF_INTERNET ? SI_SEARCH : f->tipo == HZF_ARCHIVOS ? SI_FOLDER :
+                     f->tipo == HZF_RES ? (f->ent >= 0 && f->ent < hz_res_n && hz_res[f->ent].tipo == BUS_CORREO ? SI_SEND : SI_FILE) : SI_PREV;   /* SOMA_612 */
             si_icon(ic, r.x + 21, r.y + r.h / 2, 16, f->tipo == HZF_SOMA ? 0x00A78BFAu : 0x0094C8FFu);
             if (f->tipo == HZF_SOMA) col = 0x00D8CCFFu;
         }
@@ -830,47 +831,138 @@ static void hzp_anima_paso(struct hz_panel *P, uint32_t W, uint32_t H, int32_t e
     mouse_draw_cursor(mouse_x, mouse_y);
     fb_present();
 }
+/* ---- SOMA_567_PANEL_SUAVE: con las ventanas apartandose, el fondo ya no se estrecha con ellas (se queda quieto, tal y como queda con
+ * el panel abierto) y solo se mueven las ventanas: cada una, con su sombra, va de su sitio al apartado (o al reves) al ritmo del panel.
+ * Al final, la copia estirada de las ventanas se funde en unos 120 ms con las ventanas pintadas de verdad, en vez de cambiar de golpe.
+ * Si falta memoria para las copias, se anima como antes (el escritorio entero estrechandose). ---- */
+#define HZP_FUNDE_MS 120u
+/* el fondo del escritorio sin ninguna ventana (para animar encima). 0 si no hay memoria */
+static uint32_t *hzp_fondo_solo(struct hz_rect a)
+{
+    int n = her_num_windows;
+    hz_mov_ocultando = 1; her_num_windows = 0; her_refresh_all(); her_num_windows = n; hz_mov_ocultando = 0;
+    return fb_rect_save(a.x, a.y, a.w, a.h);
+}
+/* las ventanas en el paso e (0 = en su sitio, 1024 = apartadas). img: copia del area util con las ventanas en su sitio (apartadas = 0)
+ * o apartadas (apartadas = 1); de alli sale la imagen de cada una */
+static void hzp_ventanas_paso(const uint32_t *img, struct hz_rect a, int32_t e, int apartadas)
+{
+    for (int i = 0; i < her_num_windows; ++i) {
+        struct her_win_node *v = &her_windows[i];
+        int k = -1; for (int j = 0; j < hzp_ng; ++j) if (hzp_guarda[j].wid == v->wid) { k = j; break; }
+        if (k < 0 || v->cajon) continue;
+        int32_t ox = hzp_guarda[k].x, ow = hzp_guarda[k].w, ax = (int32_t)v->x, aw = (int32_t)v->w, y = (int32_t)v->y, h = (int32_t)v->h;
+        int32_t dx = ox + (ax - ox) * e / 1024, dw = ow + (aw - ow) * e / 1024;
+        int32_t sx = apartadas ? ax : ox, sw = apartadas ? aw : ow;
+        if (dw <= 0 || sw <= 0 || h <= 0) continue;
+        struct her_win_node t = *v; t.x = (uint32_t)(dx < 0 ? 0 : dx); t.w = (uint32_t)dw;
+        her_draw_window_shadow(&t, i == her_num_windows - 1);
+        int32_t x0 = sx < a.x ? a.x : sx, x1 = sx + sw > a.x + a.w ? a.x + a.w : sx + sw;
+        int32_t y0 = y < a.y ? a.y : y, y1 = y + h > a.y + a.h ? a.y + a.h : y + h;
+        if (x1 <= x0 || y1 <= y0) continue;
+        int32_t px0 = dx + (int32_t)((int64_t)(x0 - sx) * dw / sw), px1 = dx + (int32_t)((int64_t)(x1 - sx) * dw / sw);
+        if (px1 <= px0) continue;
+        fb_blit_scale(px0, y0, px1 - px0, y1 - y0, img + (uint32_t)(y0 - a.y) * (uint32_t)a.w + (uint32_t)(x0 - a.x), x1 - x0, y1 - y0, a.w);
+    }
+}
+static void hzp_paso2(struct hz_panel *P, uint32_t W, uint32_t H, int32_t e, const uint32_t *fondo, const uint32_t *img, int apartadas)
+{
+    struct hz_rect a = hz_area_util(W, H);
+    int32_t pv = hzp_w * e / 1024;
+    fb_blit(a.x, a.y, fondo, a.w, a.h, a.w);
+    hzp_ventanas_paso(img, a, e, apartadas);
+    hzp_sombra(a.x + pv, a);
+    fb_damage(a.x, a.y, a.w, a.h);
+    if (pv > 0) hzp_dibuja(P, pv - hzp_w, W, H);
+    mouse_draw_cursor(mouse_x, mouse_y);
+    fb_present();
+}
+/* fundido de lo que se ve (de) a lo que hay ya pintado en el bufer en el rectangulo r; libera de */
+static void hzp_funde(uint32_t *de, struct hz_rect r)
+{
+    uint32_t *fin = de ? fb_rect_save(r.x, r.y, r.w, r.h) : 0;
+    if (de && fin && hz_mov_on) {
+        uint64_t t0 = timer_get_uptime_ms();
+        for (;;) {
+            uint64_t t = timer_get_uptime_ms() - t0;
+            if (t >= HZP_FUNDE_MS) break;
+            fb_mezcla_rect(r.x, r.y, r.w, r.h, de, fin, (uint32_t)(hzp_suave(t, HZP_FUNDE_MS) * 255 / 1024));
+            mouse_draw_cursor(mouse_x, mouse_y);
+            fb_present();
+            thread_sleep(1);
+        }
+        fb_blit(r.x, r.y, fin, r.w, r.h, r.w); fb_damage(r.x, r.y, r.w, r.h);
+    }
+    if (de) kfree(de);
+    if (fin) kfree(fin);
+}
 static void hzp_entra(struct hz_panel *P, uint32_t W, uint32_t H)
 {
     struct hz_rect a = hz_area_util(W, H);
     her_borde_apaga();
     uint32_t *esc = hzp_empuja ? fb_rect_save(a.x, a.y, a.w, a.h) : 0;       /* el escritorio tal y como estaba */
     if (hzp_empuja) hzp_aparta(W, H, hzp_w);
-    uint32_t *franja = 0;
+    uint32_t *fondo = esc && hz_mov_on ? hzp_fondo_solo(a) : 0;            /* SOMA_567_PANEL_SUAVE */
+    uint32_t *franja = 0, *ultimo = 0;
+    struct hz_rect d = { a.x + hzp_w, a.y, a.w - hzp_w, a.h };
     if (!esc) { hzp_pinta_fondo(W, H); franja = fb_rect_save(a.x, a.y, hzp_w + 10, a.h); }   /* con velo: lo de debajo de la franja */
     if (esc || franja) {
         uint64_t t0 = timer_get_uptime_ms();
         for (;;) {
             int32_t e = hzp_suave(timer_get_uptime_ms() - t0, hz_mov_on ? HZP_ANIMA_MS : 1u);
-            hzp_anima_paso(P, W, H, e, esc, a.w, franja);
+            if (fondo) hzp_paso2(P, W, H, e, fondo, esc, 0);
+            else hzp_anima_paso(P, W, H, e, esc, a.w, franja);
             if (e >= 1024) break;
             thread_sleep(1);
         }
     }
+    if (fondo) { kfree(fondo); fondo = 0; if (d.w > 0) ultimo = fb_rect_save(d.x, d.y, d.w, d.h); }   /* SOMA_567_PANEL_SUAVE: el ultimo paso */
     if (esc) kfree(esc);
     if (franja) kfree(franja);
-    hzp_pinta_todo(P, W, H); mouse_draw_cursor(mouse_x, mouse_y); fb_present();   /* de verdad, con las ventanas ya en su sitio */
+    hzp_pinta_todo(P, W, H);                                 /* de verdad, con las ventanas ya en su sitio */
+    if (ultimo) hzp_funde(ultimo, d);                       /* SOMA_567_PANEL_SUAVE: y se funde con lo de la animacion */
+    mouse_draw_cursor(mouse_x, mouse_y); fb_present();
 }
-static void hzp_sale(struct hz_panel *P, uint32_t W, uint32_t H)
+/* SOMA_567_PANEL_SUAVE: devuelve 1 si ya ha devuelto las ventanas a su sitio y ha pintado el escritorio de verdad (con fundido) */
+static int hzp_sale(struct hz_panel *P, uint32_t W, uint32_t H)
 {
     struct hz_rect a = hz_area_util(W, H);
     her_borde_apaga();
-    uint32_t *esc = 0, *franja = 0; int32_t ew = a.w;
-    if (hzp_empuja) { ew = a.w - hzp_w; esc = fb_rect_save(a.x + hzp_w, a.y, ew, a.h); }   /* lo apartado, tal y como se ve */
-    else {                                                   /* con velo: el escritorio sin velo, debajo de la franja */
-        her_refresh_all(); franja = fb_rect_save(a.x, a.y, hzp_w + 10, a.h);
+    uint32_t *esc = 0, *franja = 0, *fondo = 0; int32_t ew = a.w;
+    if (hzp_empuja && hz_mov_on) {                           /* SOMA_567_PANEL_SUAVE: las ventanas apartadas, tal y como se ven, y el fondo solo */
+        esc = fb_rect_save(a.x, a.y, a.w, a.h);
+        if (esc) fondo = hzp_fondo_solo(a);
+        if (!fondo && esc) { kfree(esc); esc = 0; }
+    }
+    if (!fondo) {
+        if (hzp_empuja) { ew = a.w - hzp_w; esc = fb_rect_save(a.x + hzp_w, a.y, ew, a.h); }   /* lo apartado, tal y como se ve */
+        else {                                               /* con velo: el escritorio sin velo, debajo de la franja */
+            her_refresh_all(); franja = fb_rect_save(a.x, a.y, hzp_w + 10, a.h);
+        }
     }
     if (esc || franja) {
         uint64_t t0 = timer_get_uptime_ms();
         for (;;) {
             int32_t e = 1024 - hzp_suave(timer_get_uptime_ms() - t0, hz_mov_on ? HZP_ANIMA_MS : 1u);
-            hzp_anima_paso(P, W, H, e, esc, ew, franja);
+            if (fondo) hzp_paso2(P, W, H, e, fondo, esc, 1);
+            else hzp_anima_paso(P, W, H, e, esc, ew, franja);
             if (e <= 0) break;
             thread_sleep(1);
         }
     }
+    int hecho = 0;
+    if (fondo) {                                             /* SOMA_567_PANEL_SUAVE: el ultimo paso se funde con el escritorio de verdad */
+        kfree(fondo);
+        uint32_t *ultimo = fb_rect_save(a.x, a.y, a.w, a.h);
+        hzp_abierto = 0; hzp_devuelve();
+        her_refresh_all();
+        hzp_funde(ultimo, a);
+        mouse_draw_cursor(mouse_x, mouse_y); fb_present();
+        hecho = 1;
+    }
     if (esc) kfree(esc);
     if (franja) kfree(franja);
+    return hecho;
 }
 
 /* abre el panel y lo atiende hasta que se cierra; despues hace lo elegido. 1 = hay que repintar */
@@ -947,6 +1039,9 @@ static int hz_panel(uint32_t W, uint32_t H)
         while (!fin && kgetc_ready()) { char c = kgetc(); sucio = 1; ult = now; if (hzp_tecla(&P, c)) fin = 1; }
         if (console_take_super()) fin = 1;                   /* la tecla Windows otra vez: se cierra */
         if (console_take_help()) { fin = 1; hz_ayuda_pedida = 1; }
+        if (!fin && console_take_emoji()) {                  /* SOMA_620_EMOJI: Control+. tambien aqui (lo elegido llega como tecleado) */
+            hz_selector_emoji(); sucio = 1; ult = now; hzp_pinta_todo(&P, W, H); fb_present(); pintado = now;
+        }
         if (fb_user_exclusive() || gui_bloqueo_req || hz_pet || gui_stress_n || gui_res_req || hz_barra_pedida || g_term_run_req[0]) fin = 1;
         if (!hzp_ocupada() && now - ult > 600000u) fin = 1;  /* diez minutos sin tocarlo y sin nada en marcha */
         if (fin) break;
@@ -990,9 +1085,9 @@ static int hz_panel(uint32_t W, uint32_t H)
         } else fb_present();
         thread_sleep(8);
     }
-    hzp_sale(&P, W, H);                                      /* SOMA_498_MOVIMIENTO: sale deslizandose y las ventanas vuelven a la vez */
+    int devueltas = hzp_sale(&P, W, H);                      /* SOMA_498_MOVIMIENTO: sale deslizandose y las ventanas vuelven a la vez */
     hzp_abierto = 0;
-    if (hzp_empuja) hzp_devuelve();
+    if (hzp_empuja && !devueltas) hzp_devuelve();            /* SOMA_567_PANEL_SUAVE: si no las ha devuelto ya hzp_sale */
     hz_modal_abierta = 0;
     hz_cierre_ms = timer_get_uptime_ms();
     if (conv_vista && !hzp_ocupada()) { hz_soma_lista = 0; hz_soma_busy0 = 0; }   /* la respuesta ya se ha visto en el panel */

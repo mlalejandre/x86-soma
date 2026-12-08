@@ -37,6 +37,7 @@
 int keyboard_last_mods(void);
 static int g_ini, g_biblio, g_preg_modo, g_sug_on, g_sug_sel = -1, g_scroll, g_max_scroll;
 static uint32_t g_ver = 1, g_visto;
+static uint32_t g_ver_anima;                                   /* SOMA_554_TRES_QUIETAS */
 static char g_q[200], g_p[400]; static struct tfield g_tq, g_tp; static int g_foco_q = 1;
 static char g_sug[WIKI_NSUG][128]; static int g_nsug, g_sug_buscando; static char g_sug_q[200];
 static char *g_resp; static volatile int g_resp_listo, g_preg_hilo; static char g_preg_txt[400];
@@ -286,12 +287,20 @@ static void historia(int paso)
 }
 void wiki_gui_init(void)
 {
+    g_ver++;                                                      /* SOMA_554_TRES_QUIETAS */
     if (!g_ini) { g_ini = 1; tf_init(&g_tq, g_q, sizeof g_q, 0); tf_init(&g_tp, g_p, sizeof g_p, 0); g_tq.bare = 1; g_tp.bare = 1; }
     wiki_inicia_fondo();                                         /* SOMA_513_WIKI: sin esperar */
     struct wiki_estado e; wiki_estado(&e);
     if (!e.nofertas && !e.comprobando) wiki_comprueba();
 }
-uint32_t wiki_gui_version(void) { struct wiki_estado e; wiki_estado(&e); return g_ver * 31u + e.ver; }
+uint32_t wiki_gui_version(void)
+{
+    struct wiki_estado e; wiki_estado(&e);
+    uint32_t v = g_ver * 31u + e.ver + (uint32_t)g_resp_listo * 7u;
+    /* SOMA_554_TRES_QUIETAS: mientras algo se mueve (la rueda de carga, la barra que va y viene) cambia en cada consulta, como el tic */
+    if (e.cargando || e.abriendo || e.bajando || e.comprobando || e.convirtiendo || g_preg_hilo || g_sug_buscando) v += ++g_ver_anima * 2654435761u;
+    return v;
+}
 int wiki_gui_tick(void)
 {
     struct wiki_estado e; wiki_estado(&e);

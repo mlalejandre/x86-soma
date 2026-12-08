@@ -95,6 +95,7 @@ static uint32_t last_sig;
 /* --- SOMA_251: panel lateral con pestanas y caja de preguntas */
 enum { T_NEXT = 0, T_INFO, T_TEXT, T_AI, T_COUNT };
 static int tab;
+static uint32_t yt_ver = 1, yt_anima;                     /* SOMA_556_YOUTUBE_QUIETO: la version de la ventana */
 static struct tfield tfq; static char qbuf[300]; static int tfq_ready, q_focus;
 static int info_scroll, tx_scroll, chat_scroll, chat_follow = 1, tx_y0;
 /* SOMA_286_YOUTUBE: busqueda pedida desde el orbe: los resultados (o el resumen de la IA) se leen en voz alta */
@@ -529,18 +530,20 @@ static void search_launch(const char q[][YT_AI_QLEN], int n, const char *shown)
 }
 void youtube_search(const char *q)
 {
+    yt_ver++;                                                    /* SOMA_556_YOUTUBE_QUIETO */
     if (!tf_ready_) { tf_init(&tf, query, sizeof query, 0); tf_ready_ = 1; }
     tf_set(&tf, q);
     do_search(q);
     tf_focus = 0;
     if (voz_pend) { voz_busqueda = 1; voz_pend = 0; }           /* SOMA_286_YOUTUBE: pedida desde el orbe */
 }
-void youtube_hablar(int on) { voz_pend = on ? 1 : 0; }
+void youtube_hablar(int on) { voz_pend = on ? 1 : 0; yt_ver++; }   /* SOMA_556_YOUTUBE_QUIETO */
 int youtube_activo(void);
 int youtube_activo(void) { return now_it.id[0] && ms() - ui_seen_ms < UI_GONE_MS; }   /* SOMA_286_YOUTUBE: para el LCM (pausa el video...) */
 
 void youtube_init(void)
 {
+    yt_ver++;                                                    /* SOMA_556_YOUTUBE_QUIETO */
     { extern int (*lcm_youtube_activo)(void); lcm_youtube_activo = youtube_activo; }   /* SOMA_293_MAC: el LCM pregunta si hay video abierto */
     conf_load();
     if (!tf_ready_) { tf_init(&tf, query, sizeof query, 0); tf_ready_ = 1; }
@@ -654,6 +657,7 @@ int youtube_tick(void)
     if (ia_busy()) sig += (uint32_t)(t / 350u) * 1013u;
     if (ph == PH_LOADING || net_state == NS_SEARCH || mi.buffering) sig += (uint32_t)(t / 350u) * 1009u;   /* puntos animados */
     if (sig != last_sig) { last_sig = sig; ch = 1; }
+    if (ch) yt_ver++;                                            /* SOMA_556_YOUTUBE_QUIETO: resultados adoptados, video acabado... */
     return ch;
 }
 
@@ -1456,6 +1460,7 @@ static int side_click(const struct ylay *L, int32_t mx, int32_t my)       /* 1 =
 
 int youtube_handle_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
 {
+    yt_ver++;                                                    /* SOMA_556_YOUTUBE_QUIETO */
     struct ylay L; make_layout(wx, wy, ww, wh, &L);
     { int k = ybar_hit(mx, my); if (k >= 0) { ybar_press(k, my); return 0; } }    /* SOMA_286_YOUTUBE: arrastrar una barra */
     if (view == V_WATCH && tab == T_AI && tfq_ready && L.sw && tf_hit(&tfq, mx, my)) {     /* SOMA_251: la caja de preguntas */
@@ -1495,6 +1500,7 @@ int youtube_handle_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint3
 
 int youtube_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int wheel, int held_btn)
 {
+    yt_ver++;                                                    /* SOMA_556_YOUTUBE_QUIETO */
     struct ylay L; make_layout(wx, wy, ww, wh, &L);
     int rd = 0;
     /* SOMA_286_YOUTUBE: barras que se arrastran, resaltado de barras y de los minutos de la pestana IA */
@@ -1525,6 +1531,7 @@ int youtube_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww,
 
 void youtube_close(void)
 {
+    yt_ver++;                                                    /* SOMA_556_YOUTUBE_QUIETO */
     if (!now_it.id[0] || held) return;
     held = 1; held_t = last_pos;
     stream_request("", 0, "");                                   /* para el reproductor ya y corta la descarga */
@@ -1532,6 +1539,7 @@ void youtube_close(void)
 
 int youtube_escape(void)
 {
+    yt_ver++;                                                    /* SOMA_556_YOUTUBE_QUIETO */
     if (q_focus) { q_focus = 0; return 1; }
     if (tf_focus) { tf_focus = 0; return 1; }
     if (view == V_WATCH && now_it.id[0]) { stop_playback(); view = V_BROWSE; note[0] = 0; return 1; }
@@ -1540,6 +1548,7 @@ int youtube_escape(void)
 
 int youtube_clip_op(int op)                          /* Ctrl+C / Ctrl+X / Ctrl+V del escritorio: van a la caja de busqueda */
 {
+    yt_ver++;                                                    /* SOMA_556_YOUTUBE_QUIETO */
     if (!tf_ready_) { tf_init(&tf, query, sizeof query, 0); tf_ready_ = 1; }
     if (q_focus && tfq_ready) { tf_clip(&tfq, op); return 1; }   /* SOMA_251: la caja de preguntas */
     if (!tf_focus && op == CLIP_OP_COPY && view == V_WATCH && now_it.id[0]) {              /* copiar lo que se esta leyendo en el panel */
@@ -1558,6 +1567,7 @@ int youtube_clip_op(int op)                          /* Ctrl+C / Ctrl+X / Ctrl+V
 
 void youtube_handle_key(char c)
 {
+    yt_ver++;                                                    /* SOMA_556_YOUTUBE_QUIETO */
     int k = (uint8_t)c;
     if (!tf_ready_) { tf_init(&tf, query, sizeof query, 0); tf_ready_ = 1; }
     if (q_focus && tfq_ready) {                                  /* SOMA_251: escribiendo una pregunta */
@@ -1604,6 +1614,7 @@ void youtube_handle_key(char c)
  * youtube calidad 240|360|480  | youtube fps 10..30 | youtube estado */
 int youtube_command(const char *args, char *out, uint32_t max)
 {
+    yt_ver++;                                                    /* SOMA_556_YOUTUBE_QUIETO */
     uint32_t p = 0;
     static char big[1500]; char *uo = out; uint32_t um = max;    /* SOMA_251: "estado" ya no cabe en el bufer de la orden */
     int ret = 1;
@@ -1728,4 +1739,33 @@ int youtube_command(const char *args, char *out, uint32_t max)
     if (uo && p < um) yt_scopy(uo, um, out);                     /* lo escribe quien ha llamado (el terminal o un agente) */
     else { if (uo && um) uo[0] = 0; kprint(out); kprint("\n"); }
     return ret;                                                  /* SOMA_286_YOUTUBE: 3 = hecho, y hay que traer la ventana delante */
+}
+
+/* SOMA_556_YOUTUBE_QUIETO: la version de la ventana, para que el escritorio no la vuelva a pintar si no ha cambiado nada.
+ * Mientras algo se mueve (el video reproduciendose, cargando o llenando el bufer, una busqueda, la IA trabajando, la ficha del
+ * video cargandose, resultados por adoptar) cambia en cada consulta, como hasta ahora. Quieta, es un resumen de lo que decide el
+ * dibujo y llega de otros hilos (fase del reproductor, imagenes, miniaturas, resultados, ficha, IA, avisos) mas yt_ver, que suben
+ * las funciones de entrada de la ventana y el tic cuando cambia algo. Las senales de "la ventana sigue abierta" (ui_seen_ms,
+ * media_keepalive) las da el tic, que el escritorio llama en cada latido aunque no se pinte. */
+static uint32_t yt_mezcla(uint32_t h, const void *p, uint32_t n)
+{
+    const uint8_t *b = (const uint8_t *)p;
+    for (uint32_t i = 0; i < n; i++) h = (h ^ b[i]) * 16777619u;
+    return h;
+}
+uint32_t youtube_version(void)
+{
+    struct media_info mi; uint8_t *z = (uint8_t *)&mi; for (uint32_t i = 0; i < sizeof mi; i++) z[i] = 0;
+    pl_get_info(&mi);
+    int ph = phase_of(&mi);
+    int mueve = ia_busy() || ai_state == AI_THINK || ai_state == AI_SEARCH || ai_state == AI_SUMMING || net_state == NS_SEARCH ||
+                ph == PH_LOADING || (ph == PH_PLAY && !mi.paused) || mi.buffering || stage_ready || (now_it.id[0] && vd_state == 0);
+    if (mueve) return yt_ver * 2654435761u + ++yt_anima;
+    uint32_t h = yt_mezcla(2166136261u, &mi, sizeof mi);
+    uint32_t e[24] = { yt_ver, tx_ver, chat_ver, (uint32_t)ph, last_pos, (uint32_t)held, held_t, (uint32_t)net_state, thumbs_seq, items_gen, (uint32_t)nitems,
+                       ia_seq, vd_ver, (uint32_t)vd_state, (uint32_t)ai_state, (uint32_t)ai_nq, (uint32_t)ia_run, (uint32_t)ia_next,
+                       (uint32_t)ia_err, str_req, str_live, str_errgen, (uint32_t)view, (uint32_t)tab };
+    h = yt_mezcla(h, e, sizeof e);
+    h = yt_mezcla(h, note, sizeof note);
+    return yt_mezcla(h, now_it.id, sizeof now_it.id);
 }

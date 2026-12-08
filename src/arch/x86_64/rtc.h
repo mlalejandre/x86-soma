@@ -15,4 +15,6 @@ struct rtc_time {
 void rtc_get_datetime(struct rtc_time *t);   /* SOMA_332_HORA: siempre UTC (lo da hora.c); para ensenarla, hora_local() */
 void rtc_leer_hw(struct rtc_time *t);        /* el reloj del equipo tal cual (puede guardar la hora local, como Windows) */
 
+void rtc_escribir_hw(const struct rtc_time *t);   /* SOMA_587_HORA_RED: lo contrario (en el formato que use el reloj) */
+
 #endif

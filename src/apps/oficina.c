@@ -183,8 +183,7 @@ static char *pide(const char *sys, const char *pr, uint32_t cap, char *err, uint
 {
     char *r = (char *)kmalloc(cap); if (!r) { cpy(err, ecap, "Sin memoria."); return 0; }
     r[0] = 0;
-    int ok = llm_chat_ex(sys, pr, 0, 0, 6000, r, cap, 300000u);
-    if (ok == 1 && it_sin_razonamiento(r) == 0) ok = 0;
+    int ok = llm_chat_texto(sys, pr, 6000, r, cap, 300000u);   /* SOMA_565_IA_SIN_RAZONAR */
     if (ok != 1) { cpy(err, ecap, llm_last_error[0] ? llm_last_error : "El modelo de lenguaje no ha contestado (mira Ajustes > Inteligencia artificial)."); kfree(r); return 0; }
     return r;
 }

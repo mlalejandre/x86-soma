@@ -237,16 +237,19 @@ static void fields(void)
 }
 void layout_open_file(const char *path)
 {
+    ly_ver++;                                                     /* SOMA_553_MAQUETADOR_QUIETO */
     if (!path || !*path) return;
     fields();
     s_cpy(ly_path, path, sizeof ly_path);
     tf_set(&ly_ptf, ly_path);
     load_path();
     ly_view = 0;
+    ly_ver++;                                                     /* SOMA_553_MAQUETADOR_QUIETO: tambien al terminar (leer cede la CPU) */
 }
 
 void layout_init(void)
 {
+    ly_ver++;                                                     /* SOMA_553_MAQUETADOR_QUIETO */
     fields(); ly_focus = F_NONE; ly_hover = -1; ly_scroll = 0; ly_view = 0;
     if (!ly_src_len) { layout_set_source(SAMPLE_TEX, 0); status("Documento de ejemplo. Abre un .tex o pide uno a la IA abajo.", 1); }
 }
@@ -682,6 +685,7 @@ static void press(int b)
 }
 int layout_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h)
 {
+    ly_ver++;                                                     /* SOMA_553_MAQUETADOR_QUIETO */
     struct ll L; lay(&L, win_x, win_y, win_w, win_h);
     ly_drag_sb = 0;
     int b = hit_button(&L, mx, my), shift = keyboard_shift_held();
@@ -711,6 +715,7 @@ int layout_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, 
 }
 int layout_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int wheel, int held)
 {
+    ly_ver++;                                                     /* SOMA_553_MAQUETADOR_QUIETO */
     struct ll L; lay(&L, win_x, win_y, win_w, win_h);
     int old = ly_scroll, ms = max_scroll(&L, content_height(&L)), redraw = 0;
     int inside = mx >= L.x && mx < L.x + L.w && my >= L.y && my < L.y + L.h;
@@ -729,11 +734,13 @@ int layout_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_
 }
 int layout_escape(void)
 {
+    ly_ver++;                                                     /* SOMA_553_MAQUETADOR_QUIETO */
     if (ly_focus == F_NONE) return 0;
     ly_focus = F_NONE; return 1;
 }
 int layout_clip_op(int op)                                    /* Ctrl+C / Ctrl+X / Ctrl+V del escritorio */
 {
+    ly_ver++;                                                     /* SOMA_553_MAQUETADOR_QUIETO */
     fields();
     if (ly_focus == F_PATH) { tf_clip(&ly_ptf, op); return 1; }
     if (ly_focus == F_PROMPT) { tf_clip(&ly_tf, op); return 1; }
@@ -743,6 +750,7 @@ int layout_clip_op(int op)                                    /* Ctrl+C / Ctrl+X
 }
 void layout_handle_key(char c)
 {
+    ly_ver++;                                                     /* SOMA_553_MAQUETADOR_QUIETO */
     fields();
     int md = keyboard_last_mods(), ctrl = (md & 1) || keyboard_ctrl_held(), shift = (md & 2) || keyboard_shift_held();
     if (ly_focus == F_PATH) {

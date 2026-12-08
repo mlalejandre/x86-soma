@@ -25,6 +25,8 @@ int memcmp(const void *x, const void *y, size_t n)
 }
 size_t strlen(const char *s) { size_t n = 0; while (s[n]) n++; return n; }
 size_t strnlen(const char *s, size_t m) { size_t n = 0; while (n < m && s[n]) n++; return n; }
+int strcmp(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return (unsigned char)*a - (unsigned char)*b; }   /* SOMA_583 */
+int strncmp(const char *a, const char *b, size_t n) { for (; n; n--, a++, b++) { if (*a != *b || !*a) return (unsigned char)*a - (unsigned char)*b; } return 0; }
 
 /* ---- monton: bloques con cabecera de 16 bytes; lista de libres ordenada por direccion, primer ajuste, fusion al liberar */
 struct blk { uint64_t size; struct blk *next; };
@@ -61,6 +63,19 @@ void free(void *p)
     if (prev) prev->next = b; else free_list = b;
     if (cur && (uint8_t *)b + b->size == (uint8_t *)cur) { b->size += cur->size; b->next = cur->next; }
     if (prev && (uint8_t *)prev + prev->size == (uint8_t *)b) { prev->size += b->size; prev->next = b->next; }
+}
+void *realloc(void *p, size_t n)                              /* SOMA_581_MEDIA_AUDIO: minimp3 y stb_vorbis la piden */
+{
+    if (!p) return malloc(n);
+    if (!n) { free(p); return 0; }
+    struct blk *b = (struct blk *)((uint8_t *)p - 16);
+    if (b->next != USED) return 0;
+    uint64_t have = b->size - 16u;
+    if (have >= n) return p;
+    void *q = malloc(n);
+    if (!q) return 0;
+    memcpy(q, p, (size_t)have); free(p);
+    return q;
 }
 void *calloc(size_t a, size_t b) { if (b && a > (size_t)VP_HEAP_MAX / b) return 0; void *p = malloc(a * b); if (p) memset(p, 0, a * b); return p; }
 
@@ -115,6 +130,7 @@ double pow(double, double);
 double fabs(double x) { return __builtin_fabs(x); }
 double cbrt(double x) { if (x == 0) return x; double r = pow(x < 0 ? -x : x, 1.0 / 3.0); return x < 0 ? -r : r; }
 float fabsf(float x) { return __builtin_fabsf(x); }
+int abs(int x) { return x < 0 ? -x : x; }                     /* SOMA_581: stb_vorbis */
 
 /* ---- setjmp / longjmp (libxaac sale asi de un cuadro corrupto): rbx, rbp, r12-r15, rsp y la direccion de retorno */
 __asm__(
@@ -143,6 +159,7 @@ int ithread_cond_signal(void *a) { (void)a; return 0; }
 void ithread_yield(void) { }
 void ithread_usleep(unsigned u) { (void)u; }
 void ithread_set_name(char *n) { (void)n; }
+int ithread_set_affinity(int c) { (void)c; return 0; }      /* SOMA_582: libhevc */
 
 /* ================================================================== vplay.elf: la entrada del proceso
  * No abre archivos ni red: el MP4 le llega por la memoria que comparte con el nucleo (vp_abi.h) y por ahi devuelve los

@@ -10,6 +10,7 @@
 #include "rng.h"
 #include "llavero.h"   /* SOMA_395_LLAVERO */
 #include "llm.h"
+#include "huella.h"   /* SOMA_619_HUELLA */
 
 volatile int gui_bloqueo_req;                    /* GUI_BLQ_*: lo pide la orden bloqueo (otro hilo); lo atiende el bucle */
 volatile int gui_bloqueo_recarga;                /* 1 = volver a leer /etc/bloqueo.conf */
@@ -18,6 +19,7 @@ static int blq_hay = -1;                         /* -1 = sin mirar; 0/1 = hay co
 static uint32_t blq_min = 10u, blq_kev, blq_fallos;
 static int32_t blq_mx, blq_my;
 static uint64_t blq_ult;
+static int blq_con_huella, blq_dedo;              /* SOMA_619_HUELLA: se puede usar el dedo en esta peticion; se esta esperando uno */
 
 static uint32_t blq_len(const char *s) { uint32_t n = 0; while (s[n]) n++; return n; }
 static int blq_lee_clave(char *l, uint32_t cap)
@@ -60,6 +62,11 @@ static void blq_draw(uint32_t w, uint32_t h, const char *titulo, const char *sub
     uint32_t np = npuntos > 24u ? 24u : npuntos;
     for (uint32_t i = 0; i < np; i++) fb_fill_rrect_aa(fx + 16 + (int32_t)i * 14, fy + 15, 10, 10, 5, 0xFFE2E8F0u);
     if (npuntos == 0) fb_fill_rect((uint32_t)(fx + 16), (uint32_t)(fy + 10), 2, 20, 0x0038BDF8u);   /* cursor */
+    if (blq_dedo) {                                                      /* SOMA_619_HUELLA: una huella dibujada (arcos) junto al campo */
+        int32_t hx = fx + fw - 22, hy = fy + fh / 2;
+        for (int r = 4; r <= 14; r += 4) fb_stroke_rrect_aa(hx - r, hy - r - 2, 2 * r, 2 * r + 4, r, 0xFF38BDF8u);
+        fb_fill_rect((uint32_t)(hx - 1), (uint32_t)(hy - 3), 2, 7, 0x0038BDF8u);
+    }
     if (msg && msg[0])
         her_ay_txt(bx + (bw - her_ay_w(msg, 14, 0)) / 2, by + 140, 26, msg, bw - 30, 14, msg_err ? 0x00FCA5A5u : 0x0086EFACu, 0);
     fb_damage(0, 0, w, h);
@@ -74,14 +81,23 @@ static int blq_pide(uint32_t w, uint32_t h, const char *titulo, const char *sub,
     const char *msg = msg0; int err = err0;
     uint64_t pinta = 0;
     while (kgetc_ready()) (void)kgetc();                                  /* lo tecleado antes de bloquear no cuenta */
+    int dedo = 0; blq_dedo = 0;                                           /* SOMA_619_HUELLA */
     for (;;) {
         int32_t dx, dy; int clk, guard = 0;
+        if (blq_con_huella) {                                             /* SOMA_619_HUELLA: con un lector listo, tambien el dedo */
+            if (!dedo && huella_bloqueo_disponible(0) && huella_bloqueo_empieza() == 0) { dedo = 1; blq_dedo = 1; sub = "Pon el dedo en el lector o escribe tu contrase\303\261a"; pinta = 0; }
+            if (dedo) {
+                int r = huella_bloqueo_mira();
+                if (r == HU_COINCIDE) { blq_dedo = 0; out[0] = 0; return 2; }
+                if (r != HU_ESPERA) { dedo = 0; blq_dedo = 0; if (r == HU_NO_COINCIDE) { msg = "La huella no coincide"; err = 1; } pinta = 0; }
+            }
+        }
         while (guard++ < 64 && mouse_poll(&dx, &dy, &clk)) {}           /* el raton no hace nada aqui */
         int cambio = 0;
         while (kgetc_ready()) {
             char c = kgetc(); cambio = 1;
-            if (c == '\n' || c == '\r') { out[n] = 0; return 1; }
-            if (c == 27) { if (se_puede_salir) { out[0] = 0; return 0; } n = 0; out[0] = 0; continue; }
+            if (c == '\n' || c == '\r') { if (dedo) huella_bloqueo_para(); blq_dedo = 0; out[n] = 0; return 1; }
+            if (c == 27) { if (se_puede_salir) { if (dedo) huella_bloqueo_para(); blq_dedo = 0; out[0] = 0; return 0; } n = 0; out[0] = 0; continue; }
             if (c == 8 || c == 127) {                                     /* borra un caracter entero (UTF-8) */
                 while (n > 0 && ((unsigned char)out[n - 1] & 0xC0) == 0x80) n--;
                 if (n > 0) n--;
@@ -142,14 +158,18 @@ static int blq_comprueba(uint32_t w, uint32_t h, const char *titulo, const char 
     const char *msg = 0; int err = 0;
     for (;;) {
         if (!blq_lee_clave(l, sizeof l)) return 1;                         /* ya no hay contrasena (se quito o se estropeo) */
-        if (!blq_pide(w, h, titulo, sub, p, sizeof p, se_puede_salir, msg, err)) return 0;
+        blq_con_huella = !se_puede_salir;                                 /* SOMA_619_HUELLA: solo para desbloquear, nunca para cambiar la contrasena */
+        int pr = blq_pide(w, h, titulo, sub, p, sizeof p, se_puede_salir, msg, err);
+        blq_con_huella = 0;
+        if (pr == 2) { blq_fallos = 0; return 1; }                         /* el dedo (el llavero ya estaba abierto: la politica lo exige) */
+        if (!pr) return 0;
         blq_draw(w, h, titulo, "Comprobando...", 0, 0, 0);
         uint8_t k[32];
         int ver = sesion_desbloquea(l, p, k);
         if (ver) blq_abre_llavero(p, ver, k);
         for (uint32_t i = 0; i < sizeof p; i++) p[i] = 0;
         for (int i = 0; i < 32; i++) k[i] = 0;
-        if (ver) { blq_fallos = 0; return 1; }
+        if (ver) { blq_fallos = 0; huella_bloqueo_clave_ok(); return 1; }   /* SOMA_619_HUELLA: desde aqui, el dedo vale (48 h) */
         blq_fallos++;
         kprint("[BLOQUEO] contrasena incorrecta\n");
         uint32_t e = sesion_espera_ms(blq_fallos);

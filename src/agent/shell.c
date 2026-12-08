@@ -51,6 +51,7 @@ void agent_ordenes_mision(const char *m)
 }
 #include "gui.h"             /* SOMA_394_BLOQUEO */
 #include "sesion.h"          /* SOMA_394_BLOQUEO */
+#include "arranque.h"        /* SOMA_570_CONSOLA_CON_LLAVE */
 #include "medidas.h"         /* SOMA_396_RENDIMIENTO */
 #include "tls_trust.h"
 #include "llm_proto.h"
@@ -477,6 +478,7 @@ static void soma_psci_system_action(uint64_t function_id)
 static void system_reboot(void)
 {
     kprint("\n[REBOOT] Sincronizando discos...\n");
+    { void registro_guarda(void); registro_guarda(); }               /* SOMA_610_REGISTRO */
     vfs_sync();
 #ifdef __x86_64__
     usbdisk_flush();                                                 /* SOMA_164_T480S */
@@ -495,6 +497,7 @@ static void system_reboot(void)
 static void system_poweroff(void)
 {
     kprint("\n[POWEROFF] Sincronizando discos...\n");
+    { void registro_guarda(void); registro_guarda(); }               /* SOMA_610_REGISTRO */
     vfs_sync();
 #ifdef __x86_64__
     usbdisk_flush();                                                 /* SOMA_164_T480S */
@@ -684,7 +687,7 @@ void show_somafetch(char *out_buf, uint32_t max_out)
 #endif
     kprint("                               \033[1;33mAgente: \033[1;37mSeppia Qwen4-35B-A3B (ReAct LAN)\033[0m\n\n");
 
-    soma_str_put(out_buf, max_out, &pos, "SOMA v0.2 Operational");
+    soma_str_put(out_buf, max_out, &pos, "SOMA 0.3 pre-beta: en marcha");   /* SOMA_621_GITHUB: decia v0.2 */
 }
 
 static void spawn_job_worker(void *arg)
@@ -751,6 +754,18 @@ static int64_t shell_espera_proc(int idx)
 #include "arc.h"                   /* SOMA_460_COMPRESOR: comprimir, extraer, comprimido */
 #include "arc_gui.h"
 #include "shell_megadrive.c"       /* SOMA_372_MEGADRIVE: la consola Mega Drive */
+#include "reposo.h"                /* SOMA_584_REPOSO */
+static int cmd_reposo(const char *args, char *out_buf, uint32_t max_out) { return reposo_cmd(args, out_buf, max_out); }
+#include "llavero.h"               /* SOMA_585_CAJA_FUERTE */
+static int cmd_caja(const char *args, char *out_buf, uint32_t max_out) { return llavero_caja_cmd(args, out_buf, max_out); }
+#ifdef __x86_64__
+#include "bt.h"
+static int cmd_bluetooth(const char *args, char *out_buf, uint32_t max_out) { return bt_cmd(args, out_buf, max_out); }   /* SOMA_589_BLUETOOTH */
+#endif
+#if defined(__x86_64__)
+extern int actualiza_cmd(const char *args, char *out, uint32_t max);   /* SOMA_586_ACTUALIZA_SEGURA */
+static int cmd_actualizacion(const char *args, char *out_buf, uint32_t max_out) { return actualiza_cmd(args, out_buf, max_out); }
+#endif
 #include "shell_partitura.c"       /* SOMA_451_PARTITURAS: el editor de partituras */
 #include "shell_correo.c"          /* SOMA_295_CORREO: correo electronico */
 #include "shell_js.c"              /* SOMA_274_JS: JavaScript (orden js) */
@@ -827,7 +842,7 @@ static const struct command_entry cmd_table[] = {
     { "audio",        cmd_audio,        CMD_F_NORMAL, "Audio: audio info|tone [hz] [ms]|test|play <ruta.wav>|stop|vol N|stat" },
     { "mic",          cmd_mic,          CMD_F_NORMAL, "Microfono: mic info|fuentes|fuente N|ganancia N|sw N|nivel [s]|grabar [s] [Hz]|parar|reproducir|guardar [ruta]|cargar ruta|borrar [ruta]|probar|nodos|verbo nid verbo payload" },
     { "cam",          cmd_cam,          CMD_F_NORMAL, "Camara web: cam info|estado|iniciar [AnchoxAlto] [fps]|parar|foto [ruta]|video [segundos]|abrir" },
-    { "captura",      cmd_captura,      CMD_F_NORMAL, "Captura de pantalla: captura estado|foto|video [s]|audio [s]|av [s]|iniciar video|audio|av|parar|fps N|escala N|abrir" },
+    { "captura",      cmd_captura,      CMD_F_NORMAL, "Captura de pantalla: captura estado|foto|video [s]|audio [s]|av [s]|iniciar video|audio|av|parar|fps N|escala N|formato hd|avi|abrir" },
     { "cap",          cmd_captura,      CMD_F_NORMAL, "Igual que captura" },
     { "camara",       cmd_camara,       CMD_F_NORMAL, "Abre la aplicacion Camara (vista previa, foto JPEG y video AVI con audio)" },
     { "grabadora",    cmd_grabadora,    CMD_F_NORMAL, "Abre la aplicacion Grabadora (microfono: grabar, escuchar, guardar WAV)" },
@@ -859,7 +874,7 @@ static const struct command_entry cmd_table[] = {
     { "primeros_pasos", cmd_primeros_pasos, CMD_F_NORMAL, "Asistente de primeros pasos (SOMA_400): teclado, contrasena de la sesion y resumen" },
     { "bloqueo",      cmd_bloqueo,      CMD_F_NORMAL, "Pantalla de bloqueo (SOMA_394): bloqueo (bloquear ya) | bloqueo contrasena (poner o cambiar; se escribe en la pantalla) | bloqueo quitar | bloqueo minutos <N> | bloqueo estado" },
     { "wpa",          cmd_wpa,          CMD_F_SAFE,   "WPA2: wpa (autoprueba de la criptografia) | wpa psk <ssid> <clave>" },
-    { "llm-config",   cmd_llm_config,   CMD_F_NORMAL, "Modelo de lenguaje: llm-config | proveedor <local|openai|claude|gemini|soma> | servidor | modelo | clave | modelos | probar" },
+    { "llm-config",   cmd_llm_config,   CMD_F_NORMAL, "Modelo de lenguaje: llm-config | proveedor <local|openai|claude|gemini|soma> | servidor | modelo | clave | modelos | probar | tls" },
 #if defined(__x86_64__)
     { "navegador-aislado", cmd_nav_aislado, CMD_F_NORMAL, "Motor del navegador en un proceso de ring 3: navegador-aislado | on | off" },
     { "webr3",        cmd_webr3,        CMD_F_NORMAL, "DEPURACION: carga una URL con el motor del navegador en ring 3 (sin interfaz)" },
@@ -950,6 +965,7 @@ static const struct command_entry cmd_table[] = {
     { "cerrar",       cmd_cerrar,        CMD_F_NORMAL, "Cierra aplicaciones: cerrar (la ventana de delante) | cerrar todo | cerrar <aplicacion> (navegador, paint, notas, youtube...)" },   /* SOMA_258_LCM */
     { "contiene",     cmd_contiene,      CMD_F_SAFE,   "Que archivos tienen un texto dentro: contiene <texto> [ruta] [-a]" },   /* SOMA_258_LCM */
     { "llm-limites",  cmd_llm_limites,   CMD_F_NORMAL, "Tamanos del dialogo con el modelo: llm-limites | contexto <tokens> | salida <tokens> | como-antes | auto" },   /* SOMA_260_LLM_TAM; SOMA_537_SEPPIA_1M */
+    { "llm-cortes",   cmd_llm_cortes,    CMD_F_NORMAL, "Donde se corto la ultima respuesta del modelo (limite, plazo, tamano, red) y las ultimas llamadas" },   /* SOMA_598_LLM_SIN_CORTES */
     { "delegate",     delegate_cmd,     CMD_F_SAFE,   "Delega una sub-mision especializada a otro agente" },
     { "myos",         cmd_soma,         CMD_F_ALIAS,  "Alias de soma" },
 
@@ -983,6 +999,14 @@ static const struct command_entry cmd_table[] = {
     { "discos",       cmd_discos,       CMD_F_NORMAL, "Discos: discos (abre la aplicacion) | lista | desbloquear | formatear | nueva | borrar | formatear-part | grabar" },   /* SOMA_331_DISCOS */
     { "monitor",      cmd_monitor,      CMD_F_SAFE,   "Monitor del sistema: CPU, memoria, procesos, graficos, discos, red y hardware" },
     { "agenda",       cmd_agenda,       CMD_F_SAFE,   "Calendario: agenda a\xC3\xB1" "adir el miercoles dia 6 a las 13 horas futbol | hoy | ma\xC3\xB1" "ana | semana | mes | borrar N | abrir | avisos | exportar | importar" },
+#if defined(__x86_64__)
+    { "actualizacion", cmd_actualizacion, CMD_F_NORMAL, "La version nueva a prueba y la vuelta a la anterior: actualizacion | actualizacion anterior | actualizacion nueva" },   /* SOMA_586 */
+#endif
+    { "caja",         cmd_caja,         CMD_F_NORMAL, "Caja fuerte: la carpeta de Mi unidad que se guarda cifrada con la contrasena de la sesion (estado)" },   /* SOMA_585_CAJA_FUERTE */
+#ifdef __x86_64__
+    { "bluetooth",    cmd_bluetooth,    CMD_F_NORMAL, "Bluetooth: bluetooth [estado] | enciende | apaga | buscar [segundos]" },   /* SOMA_589_BLUETOOTH */
+#endif
+    { "reposo",       cmd_reposo,       CMD_F_NORMAL, "Reposo con la pantalla apagada (como con la tapa cerrada): reposo | reposo fin | reposo estado" },   /* SOMA_584_REPOSO */
     { "megadrive",    cmd_megadrive,    CMD_F_NORMAL, "Consolas (Mega Drive, Master System, Game Gear, NES, Super Nintendo): megadrive (juegos encontrados) | megadrive <rom o nombre> | megadrive ventana | megadrive pausa | megadrive guarda [n] | megadrive carga [n] | megadrive para" },   /* SOMA_372_MEGADRIVE */
     { "consolas",     cmd_megadrive,    CMD_F_ALIAS,  "Igual que megadrive (SOMA_378)" },
     { "partitura",    cmd_partitura,    CMD_F_NORMAL, "Partituras con sintetizador MIDI (como Encore): partitura (abre la ventana) | partitura nueva piano|voz|guitarra|cuarteto|rock|coro | partitura abre <.spt .mid .musicxml> | partitura guarda <ruta> | partitura toca | partitura para | partitura transporta <semitonos>" },   /* SOMA_451_PARTITURAS */
@@ -1018,6 +1042,20 @@ static const struct command_entry cmd_table[] = {
     { "energia",      cmd_energia,      CMD_F_SAFE,   "Procesador: perfil (rendimiento/equilibrado/ahorro), temperatura, frecuencia real y consumo" },
     { "brillo",       cmd_brillo,       CMD_F_SAFE,   "Brillo de la pantalla y teclas Fn del ThinkPad: brillo | brillo 0-100 | brillo + | brillo -" },
     { "trackpad",     cmd_trackpad,     CMD_F_SAFE,   "Trackpad del portatil: gestos (dos dedos), toque, desplazamiento natural, velocidad" },
+    { "accesibilidad", cmd_accesibilidad, CMD_F_SAFE,  "Accesibilidad: contraste | invertir | grises | normal | lupa 2..6|off | pegajosas on|off | lector on|off | leer" },   /* SOMA_601_ACCESIBILIDAD */
+    { "planificador", cmd_planificador, CMD_F_SAFE,   "Prioridades de los hilos y prueba de latencia: planificador | prueba | clasico on|off" },   /* SOMA_602_PLANIFICADOR */
+    { "papelera",     cmd_papelera,     CMD_F_SAFE,   "Papelera de Mi unidad: papelera [lista] | mueve <ruta> | recupera <nombre> | vacia" },   /* SOMA_603_PAPELERA */
+    { "cortafuegos",  cmd_cortafuegos,  CMD_F_NORMAL, "Cortafuegos de entrada y conexiones: cortafuegos [estado] | <web|ping> todos|local|nadie | cierra | abre | sigilo si|no" },   /* SOMA_611_CORTAFUEGOS */
+    { "emoji",        cmd_emoji,        CMD_F_NORMAL, "Abre el selector de emoji (tambien Control+.)" },   /* SOMA_620_EMOJI */
+    { "huella",       cmd_huella,       CMD_F_SAFE,   "Lector de huellas: cual es, que le falta y si la pantalla de bloqueo puede usarlo" },   /* SOMA_619_HUELLA */
+    { "tactil",       cmd_tactil,       CMD_F_SAFE,   "Pantalla tactil: estado y gestos | tactil on|off" },   /* SOMA_617_TACTIL */
+    { "smb",          cmd_smb,          CMD_F_NORMAL, "Carpetas compartidas de la red (Windows, Samba, NAS): smb lista|baja|sube|guarda ..." },   /* SOMA_613_SMB */
+    { "buscar",       cmd_buscar,       CMD_F_SAFE,   "Busqueda global en Mi unidad (nombre y contenido) y el correo: buscar <palabras> | buscar rehace | buscar estado" },   /* SOMA_612_BUSQUEDA */
+    { "registro",     cmd_registro,     CMD_F_SAFE,   "Registro del sistema (persistente): registro [anterior] [errores|avisos] [N | todo] [texto]" },   /* SOMA_610_REGISTRO */
+    { "avisos",       cmd_avisos,       CMD_F_NORMAL, "Centro de avisos: avisos [lista] | nuevo <texto> | borra | nomolestar si|no" },   /* SOMA_609_AVISOS */
+    { "permisos",     cmd_permisos,     CMD_F_NORMAL, "Quien puede usar camara, microfono, pantalla, Mi unidad y USB: permisos [estado] | <recurso> <apps|agente|programas> si|no" },   /* SOMA_604_PERMISOS */
+    { "copia",        cmd_copia,        CMD_F_NORMAL, "Copias de seguridad de Mi unidad, cifradas e incrementales, en un USB: copia hacer|lista|restaura|estado (copia ayuda)" },   /* SOMA_605_COPIAS */
+    { "imprimir",     cmd_imprimir,     CMD_F_SAFE,   "Imprimir en impresoras de red sin controladores (IPP Everywhere): imprimir buscar | impresoras | usar <ip> | <archivo> [copias N] [doble] [gris] | estado" },   /* SOMA_600_IMPRESION */
     { "red",          cmd_red,          CMD_F_SAFE,   "Conexion de red: cable Ethernet, movil por USB, direccion IP y estado de las tarjetas | red escanea / red equipos / red mapa: los equipos de la red local" },
     { "acpi",         cmd_acpi,         CMD_F_SAFE,   "Firmware ACPI (uACPI): estado, EC, eventos y dispositivos (bateria, tapa, botones): acpi | acpi todos" },
     { "informe",      cmd_informe,      CMD_F_SAFE,   "Informe de arranque y hardware para compartir: lo guarda en INFORME.TXT del pendrive y /informe.txt (informe ver lo muestra)" },
@@ -1802,9 +1840,44 @@ cleanup:
     return ret_val;
 }
 
+/* SOMA_570_CONSOLA_CON_LLAVE: con contrasena de sesion puesta, la terminal de texto (teclado o consola serie) la pide antes de
+ * aceptar ordenes cuando se llega a ella sin haber desbloqueado: al arrancar en el modo Terminal del menu de arranque, o si el
+ * escritorio se cierra con la pantalla bloqueada. Antes, elegir «Terminal» en el menu de arranque saltaba la pantalla de bloqueo.
+ * Sin contrasena puesta no cambia nada. Los intentos fallidos esperan como en la pantalla de bloqueo (sesion_espera_ms). */
+static void shell_pide_llave(void)
+{
+    static char linea[SESION_LINEA_MAX + 8];
+    int n = vfs_read(SESION_ARCHIVO, linea, sizeof linea - 1u);
+    if (n <= 0) return;
+    linea[n] = 0;
+    if (!sesion_linea_valida(linea)) return;
+    uint32_t fallos = 0;
+    for (;;) {
+        char clave[SESION_MAX_LEN + 2]; uint32_t k = 0;
+        kprint("Contrase\303\261a de la sesi\303\263n: ");
+        for (;;) {
+            char c = kgetc();
+            if (c == '\r' || c == '\n') break;
+            if (c == '\b' || c == 127) { if (k) k--; continue; }
+            if ((uint8_t)c >= 32 && k < SESION_MAX_LEN) clave[k++] = c;
+        }
+        clave[k] = 0;
+        kprint("\n");
+        int ok = sesion_verifica(linea, clave);
+        for (uint32_t i = 0; i < sizeof clave; ++i) ((volatile char *)clave)[i] = 0;
+        if (ok) break;
+        fallos++;
+        kprint("Contrase\303\261a incorrecta.\n");
+        uint32_t ms = sesion_espera_ms(fallos);
+        if (ms) thread_sleep(ms);
+    }
+    for (uint32_t i = 0; i < sizeof linea; ++i) ((volatile char *)linea)[i] = 0;
+}
+
 void shell_run(void)
 {
     char cmd[512];
+    if ((arranque_modo() & ARRANQUE_TERMINAL) || gui_bloqueo_activo) { shell_pide_llave(); gui_bloqueo_activo = 0; }   /* SOMA_570_CONSOLA_CON_LLAVE */
 
     for (;;) {
         thread_preempt_point();      /* PARCHE 072: fin de rodaja -> cede la CPU a netd/sysmon/httpd */
@@ -1844,6 +1917,7 @@ void shell_run(void)
          * terminal grafica y el agente muestran, pero aqui no se imprimia: en la consola serie salian mudas. Si la orden no ha
          * escrito nada por su cuenta, se imprime su bufer. */
         if (r_disp && shell_buf[0] && kprint_cuenta == kp0) { kprint(shell_buf); if (shell_buf[shell_strlen(shell_buf) - 1] != '\n') kprint("\n"); }
+        if (gui_bloqueo_activo) { shell_pide_llave(); gui_bloqueo_activo = 0; }   /* SOMA_570_CONSOLA_CON_LLAVE: el escritorio se cerro bloqueado */
         if (!r_disp) {
             extern int lcm_terminal(const char *linea);   /* SOMA_253_LCM: una frase en vez de una orden */
             if (!lcm_terminal(s0)) { kprint("Comando desconocido: '"); kprint(s0); kprint("'. Escribe 'help'.\n"); }

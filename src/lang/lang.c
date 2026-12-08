@@ -11,10 +11,13 @@
 
 /* SOMA_264_LANG: antes 128 variables, 64 funciones y 32 break/continue. Las globales usan las ranuras de la VM
  * (VM_VARS_CAPACITY = 1024). PARSE_MAX_DEPTH no sube: el analizador es recursivo y corre en la pila del nucleo. */
-#define COMPILER_MAX_SYMS  1024
-#define MAX_BREAKS         256
-#define MAX_CONTINUES      256
-#define MAX_FNS            512
+/* SOMA_599_PROGRAMADOR_GRANDE: 4096 variables (VM_VARS_CAPACITY), 2048 funciones, 1024 break/continue y 8192 llamadas adelantadas;
+ * el compilador vive en el monton (medio MB que antes habria ido al BSS). */
+#define COMPILER_MAX_SYMS  4096
+#define MAX_BREAKS         1024
+#define MAX_CONTINUES      1024
+#define MAX_FNS            2048
+#define MAX_FIX            8192
 #define PARSE_MAX_DEPTH    48
 
 struct soma_sym {
@@ -58,10 +61,17 @@ struct soma_compiler {
     uint32_t          continue_count;
     int               in_loop;
     int               depth;
+
+    /* SOMA_566_PROGRAMADOR_PEQUENOS: funciones vistas en la pasada previa (para llamarlas antes de su declaracion) y llamadas
+     * pendientes de su direccion, que se rellenan al acabar */
+    struct { char name[32]; uint8_t nparams; } pre[MAX_FNS];
+    uint16_t          pre_count;
+    struct { uint32_t at; uint16_t pre; uint32_t line; } fix[MAX_FIX];
+    uint16_t          fix_count;
 };
 
 int lang_diag_quiet;   /* PARCHE 100: el programador verifica candidatos sin llenar la terminal de errores */
-static struct soma_compiler    compiler_inst;
+static struct soma_compiler   *compiler_p;            /* SOMA_599: del monton, la primera vez que se compila */
 /* PARCHE 029: la VM del REPL (~460 KB) se reserva al primer uso en lugar de ocupar .bss. */
 static struct soma_vm         *global_repl_vm_p = 0;
 #define global_repl_vm (*global_repl_vm_p)
@@ -212,11 +222,56 @@ static int match(struct soma_compiler *c, enum soma_tok_type type)
     return 0;
 }
 
+/* SOMA_566_PROGRAMADOR_PEQUENOS: el token que viene despues del actual (sin avanzar) */
+static enum soma_tok_type peek_type(struct soma_compiler *c)
+{
+    struct soma_lexer pk = c->lex;
+    return lexer_next(&pk).type;
+}
+/* SOMA_566_PROGRAMADOR_PEQUENOS: una coma de lista; la coma final antes del cierre ("[1, 2,]", "f(a, b,)") tambien vale y acaba la lista */
+static int coma_lista(struct soma_compiler *c, enum soma_tok_type cierre)
+{
+    if (!check(c, TOK_COMMA)) return 0;
+    advance(c);
+    return !check(c, cierre);
+}
+/* SOMA_566_PROGRAMADOR_PEQUENOS: 1 si, desde el token actual (el primero dentro de un parentesis), hay otro argumento antes del ')'
+ * que lo cierra: una coma al mismo nivel que no sea la coma final */
+static int hay_mas_argumentos(struct soma_compiler *c)
+{
+    struct soma_lexer pk = c->lex; struct soma_token t = c->cur; int depth = 0;
+    for (int guard = 0; guard < 4096; guard++) {
+        if (t.type == TOK_EOF) return 0;
+        if (t.type == TOK_LPAREN || t.type == TOK_LBRACKET || t.type == TOK_LBRACE) depth++;
+        else if (t.type == TOK_RPAREN || t.type == TOK_RBRACKET || t.type == TOK_RBRACE) { if (depth == 0) return 0; depth--; }
+        else if (t.type == TOK_COMMA && depth == 0) { struct soma_lexer p2 = pk; return lexer_next(&p2).type != TOK_RPAREN; }
+        t = lexer_next(&pk);
+    }
+    return 0;
+}
+
 static int consume(struct soma_compiler *c, enum soma_tok_type type, const char *msg)
 {
     if (check(c, type)) {
         advance(c);
         return 1;
+    }
+    /* SOMA_566_PROGRAMADOR_PEQUENOS: coma final antes del cierre ("win.rect(1, 2, 3, 4, c,)"): se acepta */
+    if ((type == TOK_RPAREN || type == TOK_RBRACKET || type == TOK_RBRACE) && check(c, TOK_COMMA) && peek_type(c) == type) {
+        advance(c); advance(c);
+        return 1;
+    }
+    /* SOMA_566_PROGRAMADOR_PEQUENOS: los mensajes de un signo (")", ",", "(") dicen que se esperaba y que aparece */
+    if (msg && msg[0] && (!msg[1] || !msg[2])) {
+        char m[120]; soma_sbuf_t sb; soma_sbuf_init(&sb, m, sizeof m);
+        if (msg[0] == ')' && !msg[1] && check(c, TOK_COMMA)) soma_sbuf_copy(&sb, "Sobran argumentos: se esperaba ')' y aparece ','");
+        else if (msg[0] == ',' && !msg[1] && check(c, TOK_RPAREN)) soma_sbuf_copy(&sb, "Faltan argumentos: se esperaba ',' y aparece ')'");
+        else {
+            soma_sbuf_copy(&sb, "Se esperaba '"); soma_sbuf_append_str(&sb, msg); soma_sbuf_append_str(&sb, "'");
+            if (c->cur.text[0]) { soma_sbuf_append_str(&sb, " y aparece '"); soma_sbuf_append_str(&sb, c->cur.text); soma_sbuf_append_str(&sb, "'"); }
+        }
+        compiler_error(c, m);
+        return 0;
     }
     compiler_error(c, msg);
     return 0;
@@ -244,7 +299,7 @@ static int sym_add(struct soma_compiler *c, const char *name)
     int existing = sym_find(c, name);
     if (existing >= 0) return existing;
     if (c->sym_count >= COMPILER_MAX_SYMS) {
-        compiler_error(c, "Maximo de variables excedido (max 1024)");
+        compiler_error(c, "Maximo de variables excedido (max 4096)");
         return 0;
     }
     uint16_t slot = c->sym_count;
@@ -321,7 +376,19 @@ static void prescan_globals(struct soma_compiler *c, const char *src, uint32_t l
             if (fn_depth == 0 && !pending_fn) {
                 struct soma_lexer pk = lx;
                 struct soma_token nm = lexer_next(&pk);
-                if (nm.type == TOK_IDENT && !soma_sbuf_eq(nm.text, "main")) pending_fn = 1;
+                if (nm.type == TOK_IDENT && !soma_sbuf_eq(nm.text, "main")) {
+                    pending_fn = 1;
+                    /* SOMA_566_PROGRAMADOR_PEQUENOS: su nombre y cuantos parametros tiene */
+                    struct soma_token lp = lexer_next(&pk);
+                    if (lp.type == TOK_LPAREN && c->pre_count < MAX_FNS) {
+                        int np = 0; struct soma_token pt = lexer_next(&pk);
+                        while (pt.type == TOK_IDENT || pt.type == TOK_COMMA) { if (pt.type == TOK_IDENT) np++; pt = lexer_next(&pk); }
+                        if (pt.type == TOK_RPAREN) {
+                            soma_sbuf_t sbp; soma_sbuf_init(&sbp, c->pre[c->pre_count].name, sizeof c->pre[c->pre_count].name);
+                            soma_sbuf_copy(&sbp, nm.text); c->pre[c->pre_count].nparams = (uint8_t)np; c->pre_count++;
+                        }
+                    }
+                }
             }
         } else if (t.type == TOK_LBRACE) {
             if (pending_fn) { pending_fn = 0; fn_depth = 1; }
@@ -364,9 +431,15 @@ static void parse_postfix(struct soma_compiler *c)
                 emit_u8(c, OP_ARRAY_LEN);
             } else if (soma_sbuf_eq(m, "push")) {
                 consume(c, TOK_LPAREN, "(");
+                if (hay_mas_argumentos(c)) {                             /* SOMA_566: lista.push(a, b, c) = un push por valor */
+                    do { emit_u8(c, OP_DUP); parse_expr(c); emit_u8(c, OP_ARRAY_PUSH); } while (coma_lista(c, TOK_RPAREN) && !c->had_error);
+                    consume(c, TOK_RPAREN, ")");
+                    emit_u8(c, OP_POP);
+                } else {
                 parse_expr(c);
                 consume(c, TOK_RPAREN, ")");
                 emit_u8(c, OP_ARRAY_PUSH);
+                }
                 emit_u8(c, OP_PUSH_INT);
                 emit_i64(c, 0);
             } else if (soma_sbuf_eq(m, "pop")) {
@@ -634,7 +707,7 @@ static void parse_primary(struct soma_compiler *c)
             do {
                 parse_expr(c);
                 count++;
-            } while (match(c, TOK_COMMA));
+            } while (coma_lista(c, TOK_RBRACKET));                       /* SOMA_566: tambien con coma final */
         }
         consume(c, TOK_RBRACKET, "Se esperaba ']' al cerrar array literal");
         emit_u8(c, OP_NEW_ARRAY);
@@ -651,7 +724,7 @@ static void parse_primary(struct soma_compiler *c)
                 consume(c, TOK_COLON, "Se esperaba ':' tras clave de tabla");
                 parse_expr(c);
                 count++;
-            } while (match(c, TOK_COMMA));
+            } while (coma_lista(c, TOK_RBRACE));                         /* SOMA_566: tambien con coma final */
         }
         consume(c, TOK_RBRACE, "Se esperaba '}' al cerrar tabla literal");
         emit_u8(c, OP_NEW_TABLE);
@@ -962,6 +1035,14 @@ static void parse_primary(struct soma_compiler *c)
                 advance(c);
                 parse_expr(c);
                 consume(c, TOK_COMMA, ",");
+                if (hay_mas_argumentos(c)) {                             /* SOMA_566: push(lista, a, b, c) = un push por valor */
+                    do { emit_u8(c, OP_DUP); parse_expr(c); emit_u8(c, OP_ARRAY_PUSH); } while (coma_lista(c, TOK_RPAREN) && !c->had_error);
+                    consume(c, TOK_RPAREN, ")");
+                    emit_u8(c, OP_POP);
+                    emit_u8(c, OP_PUSH_INT);
+                    emit_i64(c, 0);
+                    return;
+                }
                 parse_expr(c);
                 consume(c, TOK_RPAREN, ")");
                 emit_u8(c, OP_ARRAY_PUSH);
@@ -1069,11 +1150,16 @@ static void parse_primary(struct soma_compiler *c)
                     do {
                         parse_expr(c);
                         nargs++;
-                    } while (match(c, TOK_COMMA));
+                    } while (coma_lista(c, TOK_RPAREN));                 /* SOMA_566: tambien con coma final */
                 }
                 consume(c, TOK_RPAREN, ")");
                 if (nargs != c->fns[fi].nparams) {
-                    compiler_error(c, "Numero de argumentos incorrecto en llamada a funcion");
+                    /* SOMA_566_PROGRAMADOR_PEQUENOS: cuantos pide y cuantos se le dan */
+                    char m[120]; soma_sbuf_t sb; soma_sbuf_init(&sb, m, sizeof m);
+                    soma_sbuf_copy(&sb, "Numero de argumentos incorrecto en llamada a funcion '"); soma_sbuf_append_str(&sb, c->fns[fi].name);
+                    soma_sbuf_append_str(&sb, "': pide "); soma_sbuf_append_u32(&sb, (uint32_t)c->fns[fi].nparams);
+                    soma_sbuf_append_str(&sb, " y recibe "); soma_sbuf_append_u32(&sb, (uint32_t)nargs);
+                    compiler_error(c, m);
                     return;
                 }
                 emit_u8(c, OP_CALL);
@@ -1083,6 +1169,29 @@ static void parse_primary(struct soma_compiler *c)
         }
 
         if (check(c, TOK_LPAREN)) {
+            /* SOMA_566_PROGRAMADOR_PEQUENOS: una funcion que se declara mas abajo: la llamada se emite con la direccion pendiente */
+            int pi = -1;
+            for (int i = 0; i < (int)c->pre_count; i++) if (soma_sbuf_eq(c->pre[i].name, name)) { pi = i; break; }
+            if (pi >= 0 && c->fix_count < MAX_FIX) {
+                advance(c);
+                int nargs = 0;
+                if (!check(c, TOK_RPAREN)) {
+                    do { parse_expr(c); nargs++; } while (coma_lista(c, TOK_RPAREN));
+                }
+                consume(c, TOK_RPAREN, ")");
+                if (nargs != c->pre[pi].nparams) {
+                    char m[120]; soma_sbuf_t sb; soma_sbuf_init(&sb, m, sizeof m);
+                    soma_sbuf_copy(&sb, "Numero de argumentos incorrecto en llamada a funcion '"); soma_sbuf_append_str(&sb, c->pre[pi].name);
+                    soma_sbuf_append_str(&sb, "': pide "); soma_sbuf_append_u32(&sb, (uint32_t)c->pre[pi].nparams);
+                    soma_sbuf_append_str(&sb, " y recibe "); soma_sbuf_append_u32(&sb, (uint32_t)nargs);
+                    compiler_error(c, m);
+                    return;
+                }
+                emit_u8(c, OP_CALL);
+                c->fix[c->fix_count].at = c->code_len; c->fix[c->fix_count].pre = (uint16_t)pi; c->fix[c->fix_count].line = c->prev.line; c->fix_count++;
+                emit_i32(c, 0);
+                return;
+            }
             compiler_error(c, "Funcion no definida (declara 'fn nombre(...)' antes de llamarla)");
             return;
         }
@@ -1103,9 +1212,15 @@ static void parse_primary(struct soma_compiler *c)
                     emit_u8(c, OP_ARRAY_LEN);
                 } else if (soma_sbuf_eq(c->prev.text, "push")) {
                     consume(c, TOK_LPAREN, "(");
+                    if (hay_mas_argumentos(c)) {                         /* SOMA_566: lista.push(a, b, c) = un push por valor */
+                        do { emit_u8(c, OP_DUP); parse_expr(c); emit_u8(c, OP_ARRAY_PUSH); } while (coma_lista(c, TOK_RPAREN) && !c->had_error);
+                        consume(c, TOK_RPAREN, ")");
+                        emit_u8(c, OP_POP);
+                    } else {
                     parse_expr(c);
                     consume(c, TOK_RPAREN, ")");
                     emit_u8(c, OP_ARRAY_PUSH);
+                    }
                     emit_u8(c, OP_PUSH_INT);
                     emit_i64(c, 0);
                 } else if (soma_sbuf_eq(c->prev.text, "pop")) {
@@ -1661,9 +1776,15 @@ int lang_compile_ex(const char *src, uint32_t len, uint8_t *out_code, uint32_t m
     if (out_len) *out_len = 0;
     if ((!src && len != 0) || !out_code || max_code == 0) return -1;
 
-    struct soma_compiler *c = &compiler_inst;
+    if (!compiler_p) {
+        compiler_p = (struct soma_compiler *)kmalloc(sizeof *compiler_p);
+        if (!compiler_p) return -1;
+        uint8_t *z = (uint8_t *)compiler_p; for (uint32_t i = 0; i < sizeof *compiler_p; ++i) z[i] = 0;
+    }
+    struct soma_compiler *c = compiler_p;
     lexer_init(&c->lex, src, len);
     c->fn_count = 0;
+    c->pre_count = 0; c->fix_count = 0;                         /* SOMA_566_PROGRAMADOR_PEQUENOS */
     if (keep_syms && c->in_func) {
         for (int ri = 0; ri < c->gcount; ++ri) c->syms[ri] = c->gsyms[ri];
         c->sym_count = c->gcount;
@@ -1696,6 +1817,21 @@ int lang_compile_ex(const char *src, uint32_t len, uint8_t *out_code, uint32_t m
     advance(c);
     while (!check(c, TOK_EOF) && !c->had_error) parse_statement(c);
     emit_u8(c, OP_HALT);
+
+    /* SOMA_566_PROGRAMADOR_PEQUENOS: las llamadas a funciones declaradas mas abajo, con su direccion */
+    for (int k = 0; k < (int)c->fix_count && !c->had_error; k++) {
+        int fi = -1;
+        for (int i = 0; i < (int)c->fn_count; i++) if (soma_sbuf_eq(c->fns[i].name, c->pre[c->fix[k].pre].name)) { fi = i; break; }
+        if (fi < 0 || c->fns[fi].nparams != c->pre[c->fix[k].pre].nparams) {
+            c->cur.line = c->fix[k].line;
+            compiler_error(c, "Funcion no definida (declara 'fn nombre(...)' antes de llamarla)");
+            break;
+        }
+        uint32_t u = c->fns[fi].addr, at = c->fix[k].at;
+        if (at + 4 > c->code_len) { compiler_error(c, "Destino de salto fuera del bytecode generado"); break; }
+        c->code[at] = (uint8_t)(u & 0xFF); c->code[at + 1] = (uint8_t)((u >> 8) & 0xFF);
+        c->code[at + 2] = (uint8_t)((u >> 16) & 0xFF); c->code[at + 3] = (uint8_t)((u >> 24) & 0xFF);
+    }
 
     if (c->had_error) return -1;
     if (out_len) *out_len = c->code_len;

@@ -84,6 +84,23 @@ int main(void)
     /* bufer de salida pequeno: se corta sin desbordar */
     { char t3[8]; struct lv_res q; memset(&q, 0, sizeof q); q.txt = t3; q.tcap = sizeof t3; q.lin = L; q.lcap = sizeof L;
       CK(lv_sse(LV_OPENAI, OA, (uint32_t)strlen(OA), 0, 1, &q) == 1 && strlen(t3) == 7 && q.pn == 0, "salida pequena: [%s]", t3); }
+    /* SOMA_598_LLM_SIN_CORTES: por que paro el modelo (finish_reason / stop_reason / finishReason) */
+    CK(dec(LV_OPENAI, OA, (uint32_t)strlen(OA), 0, 1) == 1 && R.fin[0] == 0, "openai sin finish_reason: [%s]", R.fin);
+    { const char *F = "data: {\"choices\":[{\"delta\":{\"content\":\"Hola\"},\"finish_reason\":null}]}\n\n"
+                      "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n";
+      CK(dec(LV_OPENAI, F, (uint32_t)strlen(F), 0, 1) == 1 && !strcmp(T, "Hola") && !strcmp(R.fin, "length") && lv_fin_por_limite(R.fin), "openai length: [%s]", R.fin);
+      const char *G = "data: {\"choices\":[{\"delta\":{\"content\":\"Fin\"},\"finish_reason\":\"stop\"}]}\n\n";
+      CK(dec(LV_OPENAI, G, (uint32_t)strlen(G), 0, 1) == 1 && !strcmp(R.fin, "stop") && !lv_fin_por_limite(R.fin), "openai stop: [%s]", R.fin);
+      const char *C2 = "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Uno\"}}\n\n"
+                       "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"max_tokens\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":32000}}\n\n";
+      CK(dec(LV_CLAUDE, C2, (uint32_t)strlen(C2), 0, 1) == 1 && !strcmp(T, "Uno") && !strcmp(R.fin, "max_tokens") && lv_fin_por_limite(R.fin), "claude max_tokens: [%s]", R.fin);
+      const char *G2 = "data: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"Dos\"}]},\"finishReason\": \"MAX_TOKENS\"}]}\r\n\r\n";
+      CK(dec(LV_GEMINI, G2, (uint32_t)strlen(G2), 0, 1) == 1 && !strcmp(T, "Dos") && !strcmp(R.fin, "MAX_TOKENS") && lv_fin_por_limite(R.fin), "gemini MAX_TOKENS: [%s]", R.fin);
+      char f[24];
+      lv_fin_json("{\"choices\":[{\"message\":{\"content\":\"x\"},\"finish_reason\":\"length\"}]}", f, sizeof f); CK(!strcmp(f, "length"), "json length: [%s]", f);
+      lv_fin_json("{\"content\":[{\"type\":\"text\",\"text\":\"x\"}],\"stop_reason\":\"end_turn\"}", f, sizeof f); CK(!strcmp(f, "end_turn") && !lv_fin_por_limite(f), "json end_turn: [%s]", f);
+      lv_fin_json("{\"sin\":1}", f, sizeof f); CK(f[0] == 0 && !lv_fin_por_limite(f), "json sin motivo");
+      CK(lv_fin_por_limite("model_length") && !lv_fin_por_limite("lengthy") && !lv_fin_por_limite(""), "solo los motivos de limite"); }
     printf("test_llm_vivo_364: %d comprobaciones, %d fallos\n", n, fallos);
     return fallos ? 1 : 0;
 }

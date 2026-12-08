@@ -234,7 +234,13 @@ def fuentes_reales_arch(arch):
     cap = ns["SRCFS_DATA_SECTORS"] * SECTOR
     seguidos = sum(c for (_, c) in {(l, c) for (l, c, _) in img.values()})   # SOMA_453_SRCFS_LZMA: cada bloque una vez
     print(f"  srcfs: {seguidos // 1024} KiB de {cap // 1024} KiB en bloques LZMA ({(cap - seguidos) // 1024} KiB libres)")
-    check(cap - seguidos >= 512 * 1024, f"SOMA_453_SRCFS_LZMA: queda sitio de sobra (al menos 512 KiB; quedan {(cap - seguidos) // 1024})")
+    # SOMA_578_PRUEBAS_AL_DIA: la region es fija (entre el LBA 8192 y BIGFS: moverla descolocaria los discos ya hechos). Por debajo de
+    # 512 KiB libres se avisa; la prueba falla por debajo de 384 KiB. Aun entonces el codigo cabe: ceden antes las tablas de datos.
+    if cap - seguidos < 512 * 1024:
+        print(f"  AVISO: la region de fuentes se va llenando ({(cap - seguidos) // 1024} KiB libres); ver docs/PARCHE_578_PRUEBAS_AL_DIA.md")
+    # SOMA_618_PRUEBAS: desde el 607 las fuentes van como modulo de arranque (sin limite); la region del disco es solo la copia de los
+    # discos antiguos, asi que bajar de 384 KiB ya no es un fallo: basta con que quepa todo (abajo) y con el aviso de arriba
+    check(cap - seguidos >= 0, f"SOMA_453_SRCFS_LZMA: cabe en la region ({(cap - seguidos) // 1024} KiB libres)")
     check(len(img) == len(reales), f"PARCHE 140: con compresion caben TODAS las fuentes, tablas incluidas ({len(img)} de {len(reales)})")
     bad = [n for n, (_, _, data) in img.items() if data != (src / n).read_bytes()]
     check(not bad, f"contenido distinto en {bad[:3]}")

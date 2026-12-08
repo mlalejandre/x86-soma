@@ -6,13 +6,16 @@
  *
  * /etc/llm_limites.conf (orden llm-limites):
  *   contexto=<tokens>   ventana de contexto del modelo. 0 = como antes (los tamanos de siempre, para no cambiar el comportamiento).
- *   salida=<tokens>     cuanto puede escribir el modelo (max_tokens). Sin fijar = 8192, como antes.
+ *   salida=<tokens>     cuanto puede escribir el modelo (max_tokens). Sin fijar = sin limite (SOMA_598; antes 8192).
  * Todo lo demas se calcula de esos dos numeros (llm_tam_calcula), contando 3 caracteres por token (el espanol da unos 4: sobra
  * margen) y reservando sitio para la salida. Si no hay memoria para un tamano grande, se vuelve al de siempre. */
 
 #define TAM_CPT        3u                        /* caracteres por token (a la baja) */
 #define TAM_PROMPT_MAX (8u << 20)                /* 8 MB de prompt como mucho */
 #define TAM_TEXTO_MAX  (4u << 20)
+/* SOMA_598_LLM_SIN_CORTES: el limite que se manda al modelo: el que haya elegido el usuario con llm-limites salida, o ninguno (0).
+ * Lo que pidan las aplicaciones (3000, 6000, 16000 tokens...) ya no recorta: era lo que dejaba a medias las respuestas largas. */
+uint32_t llm_tam_limite(void) { const struct llm_tam *t = llm_tam(); return t->salida_fijada ? t->salida : 0u; }
 
 static struct llm_tam g_tam; static int g_tam_listo;
 static int g_tam_auto;                       /* SOMA_537_SEPPIA_1M: sin /etc/llm_limites.conf (o con "auto"): el contexto lo dice el servidor */
@@ -22,18 +25,23 @@ static uint32_t tam_min(uint32_t a, uint32_t b) { return a < b ? a : b; }
 /* Calcula los tamanos a partir de t->contexto y t->salida (t->salida_fijada dice si la eligio el usuario). Sin efectos. */
 void llm_tam_calcula(struct llm_tam *t)
 {
-    if (t->salida < 256u) t->salida = 8192u;
-    if (t->salida > LLM_TAM_SALIDA_MAX) t->salida = LLM_TAM_SALIDA_MAX;
+    /* SOMA_598_LLM_SIN_CORTES: sin salida elegida por el usuario, SIN LIMITE (salida = 0: no se manda max_tokens; escribe lo que
+     * necesite, hasta llenar su contexto). El prompt deja entonces sitio para 16 K tokens de respuesta como poco (lo que pasa de ahi
+     * cabe igual si el prompt no llena el contexto, y si no, sigue la continuacion) y el texto de una respuesta es el maximo
+     * (4 MB: unas 600 000 palabras). */
+    if (!t->salida_fijada) t->salida = 0;
+    else { if (t->salida < 256u) t->salida = 256u; if (t->salida > LLM_TAM_SALIDA_MAX) t->salida = LLM_TAM_SALIDA_MAX; }
+    uint32_t sal = t->salida ? t->salida : 16384u;                  /* lo que se le deja de contexto para escribir (como poco) */
     if (t->contexto && t->contexto < LLM_TAM_CONTEXTO_MIN) t->contexto = LLM_TAM_CONTEXTO_MIN;
     if (t->contexto > LLM_TAM_CONTEXTO_MAX) t->contexto = LLM_TAM_CONTEXTO_MAX;
     /* texto de una respuesta: lo que cabe en 'salida' tokens (razonamiento incluido) con holgura; como poco lo de antes (32 KB) */
-    t->texto = tam_min(tam_max(32768u, t->salida * 5u + 8192u), TAM_TEXTO_MAX);
+    t->texto = t->salida ? tam_min(tam_max(32768u, sal * 5u + 8192u), TAM_TEXTO_MAX) : TAM_TEXTO_MAX;
     /* cuerpo HTTP: el JSON escapa los acentos (á = 6 bytes por letra) */
     t->http = tam_max(1u << 20, tam_min(t->texto * 6u, 24u << 20));
     if (!t->contexto) {                                              /* como antes */
         t->prompt = 16384u; t->historial = 8192u; t->herramienta = 16384u; t->paso = 450u; t->directa = 8192u;
     } else {
-        uint64_t p = (uint64_t)t->contexto * TAM_CPT, reserva = (uint64_t)t->salida * 4u + 4096u;
+        uint64_t p = (uint64_t)t->contexto * TAM_CPT, reserva = (uint64_t)sal * 4u + 4096u;
         p = p > reserva ? p - reserva : 0;
         if (p < 16384u) p = 16384u;
         if (p > TAM_PROMPT_MAX) p = TAM_PROMPT_MAX;
@@ -130,7 +138,7 @@ void llm_tam_auto(uint32_t contexto, uint32_t salida)
     (void)llm_tam();
     if (!g_tam_auto || !contexto || (contexto == g_tam.contexto && (!salida || salida == g_tam.salida))) return;
     g_tam.contexto = contexto;
-    if (!g_tam.salida_fijada) g_tam.salida = salida ? salida : 8192u;
+    (void)salida;                                            /* SOMA_598: sin salida elegida, sin limite (la del modelo) */
     llm_tam_calcula(&g_tam);
     char m[96]; uint32_t q = 0; m[0] = 0;
     tam_pon(m, sizeof m, &q, "LLM: contexto del modelo "); tam_pon_n(m, sizeof m, &q, contexto);

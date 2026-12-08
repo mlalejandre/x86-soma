@@ -31,6 +31,7 @@ int ithread_create(void*a,void*b,void*c,void*d){(void)a;(void)b;(void)c;(void)d;
 int ithread_mutex_init(void*a){(void)a;return 0;} int ithread_mutex_destroy(void*a){(void)a;return 0;} int ithread_mutex_lock(void*a){(void)a;return 0;} int ithread_mutex_unlock(void*a){(void)a;return 0;}
 int ithread_cond_init(void*a){(void)a;return 0;} int ithread_cond_destroy(void*a){(void)a;return 0;} int ithread_cond_wait(void*a,void*b){(void)a;(void)b;return 0;} int ithread_cond_signal(void*a){(void)a;return 0;}
 void ithread_yield(void){} void ithread_usleep(unsigned u){(void)u;} void ithread_set_name(char*n){(void)n;}
+int ithread_set_affinity(int c){(void)c;return 0;}
 '''
 
 
@@ -46,12 +47,28 @@ def compilar():
     for d in ("common", "decoder", os.path.join("decoder", "drc_src"), os.path.join("decoder", "generic")):
         for f in sorted(glob.glob(os.path.join(T, "libxaac", d, "*.c"))):
             trabajos.append((f, os.path.join(OUT, "xa_" + os.path.basename(f)[:-2] + ".o"), ["-O2", "-w", "-Wno-incompatible-pointer-types"] + XA_INC))   # SOMA_300_CI: gcc 14 y clang lo dan como error
+    HEVC_INC = ["-I" + os.path.join(T, "libhevc", "common"), "-I" + os.path.join(T, "libhevc", "decoder"), "-DX86", "-DENABLE_MAIN_REXT_PROFILE", "-DDISABLE_AVX2", "-DDISABLE_SEI"]   # SOMA_582_MEDIA_HEVC
+    for f in sorted(glob.glob(os.path.join(T, "libhevc", "common", "*.c")) + glob.glob(os.path.join(T, "libhevc", "decoder", "*.c"))):
+        trabajos.append((f, os.path.join(OUT, "hevc_" + os.path.basename(f)[:-2] + ".o"), ["-O2", "-w"] + HEVC_INC))
+    VPX_INC = ["-I" + os.path.join(T, "libvpx"), "-I" + os.path.join(T, "libvpx", "config")]   # SOMA_583_MEDIA_WEBM
+    O = os.path.join(T, "opus")
+    OPUS_INC = ["-I" + os.path.join(O, d) for d in ("include", "celt", "silk", os.path.join("silk", "float"), "src")] + ["-DOPUS_BUILD", "-DUSE_ALLOCA"]
+    for raiz, inc, pre in ((os.path.join(T, "libvpx"), VPX_INC, "vpx_"), (O, OPUS_INC, "opus_")):
+        for d, _, fs in os.walk(raiz):
+            for f in sorted(fs):
+                if f.endswith(".c"):
+                    trabajos.append((os.path.join(d, f), os.path.join(OUT, pre + f[:-2] + ".o"), ["-O2", "-w"] + inc))
     estricto = ["-O2", "-g", "-Wall", "-Wextra", "-Werror"]
     trabajos.append((os.path.join(V, "vp_vdec.c"), os.path.join(OUT, "vp_vdec.o"), estricto + AVC_INC))
     trabajos.append((os.path.join(V, "vp_adec.c"), os.path.join(OUT, "vp_adec.o"), estricto + XA_INC))
     trabajos.append((os.path.join(V, "vp_core.c"), os.path.join(OUT, "vp_core.o"), estricto))
+    trabajos.append((os.path.join(V, "vp_hdec.c"), os.path.join(OUT, "vp_hdec.o"), estricto + HEVC_INC))
+    trabajos.append((os.path.join(V, "vp_vp9.c"), os.path.join(OUT, "vp_vp9.o"), estricto + VPX_INC))
+    trabajos.append((os.path.join(V, "vp_opus.c"), os.path.join(OUT, "vp_opus.o"), estricto + OPUS_INC))
+    for f in ("vp_aud.c", "vp_ogg.c"):                     # SOMA_581_MEDIA_AUDIO: MP3, FLAC y Ogg Vorbis
+        trabajos.append((os.path.join(V, f), os.path.join(OUT, f[:-2] + ".o"), ["-O2", "-g", "-w", "-I" + os.path.join(T, "audio")]))
     hilos = os.path.join(OUT, "hilos.c")
-    if not os.path.exists(hilos):
+    if not os.path.exists(hilos) or open(hilos).read() != HILOS:   # SOMA_582: cambia con libhevc
         with open(hilos, "w") as fh:
             fh.write(HILOS)
     trabajos.append((hilos, os.path.join(OUT, "hilos.o"), ["-O2"]))

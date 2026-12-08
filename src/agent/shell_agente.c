@@ -88,6 +88,7 @@ static int cmd_llm(const char *args, char *out_buf, uint32_t max_out)
         return 1;
     }
     kprint("Consultando al modelo de IA...\n");
+    llm_trace_tag("llm");                                 /* SOMA_598: para llm-cortes */
     if (llm_chat(args, reply, rcap, 35000)) {
         kprint("\n[IA]: "); kprint(reply); kprint("\n\n");
         uint32_t pos = 0; soma_str_put(out_buf, max_out, &pos, reply);

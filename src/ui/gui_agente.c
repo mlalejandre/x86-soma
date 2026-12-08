@@ -21,6 +21,7 @@ int gui_enter(void)
     if (!gui_in_agent_thread() || !g_gui_loop_on) return 0;
     if (g_gui_depth++ > 0) return 1;
     g_gui_req = 1;
+    gui_despierta();                                             /* SOMA_560_ESCRITORIO_ESPERA */
     for (uint32_t i = 0; !g_gui_grant && g_gui_loop_on && i < 60000u; i++) thread_sleep(1);
     return 1;
 }
@@ -44,6 +45,7 @@ int gui_turn_begin(void)
     if (g_turn_tid == t->tid) { g_turn_depth++; return 2; }
     while (!__sync_bool_compare_and_swap(&g_turn_tid, 0u, t->tid)) { if (!g_gui_loop_on) return 0; thread_sleep(1); }
     g_turn_depth = 1; g_turn_req = 1;
+    gui_despierta();                                             /* SOMA_560_ESCRITORIO_ESPERA */
     for (uint32_t i = 0; !g_turn_grant && g_gui_loop_on && i < 60000u; i++) thread_sleep(1);
     return 2;
 }
@@ -409,6 +411,10 @@ static int tbg_is_slow(const char *c)
         return !(s[0] == 'a' && s[1] == 'b' && s[2] == 'r' && s[3] == 'i' && s[4] == 'r');                  /* el LLM tarda minutos; abrir es al momento */
     }
     if (c[0] == 't' && c[1] == 'l' && c[2] == 's' && c[3] == ' ') return 1;                     /* SOMA_176A: tls <url> tarda segundos */
+    {   /* SOMA_600_IMPRESION: "imprimir usar <ip>" pregunta a la impresora (segundos) */
+        static const char IM[] = "imprimir usar "; int k = 0; while (IM[k] && c[k] == IM[k]) k++;
+        if (!IM[k]) return 1;
+    }
     if (c[0] == 'c' && c[1] == 'a' && c[2] == 'm' && c[3] == ' ') {                            /* SOMA_178_T480S: iniciar, foto y video esperan segundos */
         const char *s = c + 4; while (*s == ' ') s++;
         if (s[0] == 'i' && s[1] == 'n' && s[2] == 'i') return 1;
@@ -421,6 +427,10 @@ static int tbg_is_slow(const char *c)
     if (c[0] == 'm' && c[1] == 'i' && c[2] == 'c' && c[3] == ' ') {                            /* SOMA_177B: nivel, grabar y probar esperan segundos */
         const char *s = c + 4; while (*s == ' ') s++;
         if (s[0] == 'n' || s[0] == 'g' || s[0] == 'p') return 1;
+    }
+    {   /* SOMA_597_BLUETOOTH_AJUSTES: encender (firmware), buscar, emparejar, olvidar y apagar tardan segundos: en su hilo */
+        static const char BT[] = "bluetooth "; int k = 0; while (BT[k] && c[k] == BT[k]) k++;
+        if (!BT[k]) { const char *s = c + k; while (*s == ' ') s++; return s[0] == 'e' || s[0] == 'b' || s[0] == 'o' || s[0] == 'a'; }
     }
     if (!(c[0] == 'w' && c[1] == 'i' && c[2] == 'f' && c[3] == 'i' && c[4] == ' ')) return 0;
     c += 5; while (*c == ' ') c++;

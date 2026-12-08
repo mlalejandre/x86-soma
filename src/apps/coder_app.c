@@ -63,7 +63,7 @@ static void cdr_txt(uint32_t x, uint32_t y, const char *s, uint32_t col, int sca
 extern uint64_t timer_get_uptime_ms(void);
 
 #define CDR_MAX_PROJECTS 64
-#define CDR_SRC_MAX      65536   /* SOMA_262_PUBLICAR + SOMA_264_LANG: como CC_SRC_MAX (antes 16 KB, luego 32 KB) */
+#define CDR_SRC_MAX      CC_SRC_MAX   /* SOMA_262_PUBLICAR + SOMA_264_LANG; SOMA_599_PROGRAMADOR_GRANDE: 2 MB (antes 64 KB) */
 #define CDR_LOG_N        40   /* PARCHE 099 */
 #define CDR_LOG_LEN      120
 #define CDR_LINT_N       6
@@ -438,7 +438,8 @@ static uint32_t input_create_file_len = 0;
 static char     input_mod_prompt[384] = "Anade un boton de reset y cambia el color del fondo";
 static uint32_t input_mod_len = 0;
 static char     mod_current_file[80] = "/workspace/calc.soma";
-static char     mod_code[CDR_SRC_MAX];
+static char     mod_vacio[64];          /* SOMA_599: hasta que se carga un archivo */
+static char    *mod_code = mod_vacio; static uint32_t mod_cap = sizeof mod_vacio;
 static int      mod_loaded = 0;
 static int      mod_scroll = 0;
 static int      mod_total_lines = 0;
@@ -455,10 +456,11 @@ static int      proj_del_armed = -1;
 
 static volatile int g_need_rescan = 0;
 static volatile int g_need_reload = 0;
+static uint32_t cd_ver = 1, cd_anima;                     /* SOMA_558_PROGRAMAR_QUIETO: la version de la ventana */
 
 /* Buffers de trabajo estaticos */
-static char     cdr_src[CDR_SRC_MAX];
-#define CDR_BC_MAX 262144u               /* SOMA_264_LANG: antes 32 KB. SOMA_323_BSS: se reserva al compilar y se libera */
+static char    *cdr_src;                 /* SOMA_599_PROGRAMADOR_GRANDE: del monton (cdr_mem), CDR_SRC_MAX */
+#define CDR_BC_MAX (8u << 20)            /* SOMA_264_LANG: antes 32 KB. SOMA_323_BSS: se reserva al compilar y se libera. SOMA_599: 8 MB */
 static uint32_t cdr_bc_len = 0;
 static uint32_t cdr_orig_len = 0;
 static uint32_t cdr_orig_hash = 0;
@@ -469,7 +471,13 @@ static struct soma_compile_diag cdr_diag;
 static int      cdr_diag_valid = 0;
 
 static char     cdr_list_buf[8192];
-static char     cdr_probe[CDR_SRC_MAX];
+static char    *cdr_probe;               /* SOMA_599: del monton (cdr_mem) */
+static int cdr_mem(void)
+{
+    if (!cdr_src) cdr_src = (char *)kmalloc(CDR_SRC_MAX);
+    if (!cdr_probe) cdr_probe = (char *)kmalloc(CDR_SRC_MAX);
+    return cdr_src && cdr_probe;
+}
 
 static char     cdr_w_target[96];
 static char     cdr_w_mission[CDR_MISSION_MAX];
@@ -504,6 +512,7 @@ static int cdr_verify(const char *path)
     int r;
     uint32_t bl = 0;
     cdr_diag_valid = 0;
+    if (!cdr_mem()) return -1;                                         /* SOMA_599 */
     cdr_rep.count = 0;
     cdr_rep.hard = 0;
     cdr_bc_len = 0;
@@ -575,6 +584,7 @@ static int cdr_backup_save(const char *target)
     char hdr[112];
     uint32_t hl, i;
     int r;
+    if (!cdr_mem()) return -1;                                         /* SOMA_599 */
     cdr_orig_len = 0;
     cdr_orig_hash = 0;
     cdr_target_unchanged = 0;
@@ -606,6 +616,7 @@ static int cdr_backup_restore(const char *target)
     char hdr[112];
     uint32_t hl, i;
     int r;
+    if (!cdr_mem()) return 0;                                          /* SOMA_599 */
     hdr[0] = '\0';
     cdr_copy(hdr, sizeof(hdr), "//BAK:");
     cdr_cat(hdr, sizeof(hdr), target);
@@ -622,7 +633,7 @@ static int cdr_backup_restore(const char *target)
 static int cdr_target_matches_backup(const char *target)
 {
     int r;
-    if (!target || !*target || cdr_orig_len == 0) return 0;
+    if (!target || !*target || cdr_orig_len == 0 || !cdr_mem()) return 0;
     r = vfs_read(target, cdr_src, CDR_SRC_MAX - 1);
     if (r < 0) return 0;
     cdr_src[r] = '\0';
@@ -715,6 +726,7 @@ static void cdr_scan_projects(void)
     const char *p;
     int len;
     project_count = 0;
+    if (!cdr_mem()) return;                                            /* SOMA_599 */
     len = vfs_format_list_ext(1, 0, cdr_list_buf, sizeof(cdr_list_buf) - 1);
     if (len <= 0) return;
     if (len >= (int)sizeof(cdr_list_buf)) len = (int)sizeof(cdr_list_buf) - 1;
@@ -773,7 +785,8 @@ static void cdr_load_mod_file(const char *path)
     uint32_t k;
     if (!path || !*path) return;
     cdr_copy(mod_current_file, sizeof(mod_current_file), path);
-    r = vfs_read(path, mod_code, CDR_SRC_MAX - 1);
+    if (mod_code == mod_vacio) { char *m = (char *)kmalloc(CDR_SRC_MAX); if (m) { mod_code = m; mod_cap = CDR_SRC_MAX; } }   /* SOMA_599 */
+    r = vfs_read(path, mod_code, mod_cap - 1);
     mod_total_lines = 0;
     mod_size = 0;
     if (r >= 0) {
@@ -783,7 +796,7 @@ static void cdr_load_mod_file(const char *path)
         for (k = 0; k < (uint32_t)r; ++k) if (mod_code[k] == '\n') mod_total_lines++;
         if (r > 0 && mod_code[r - 1] != '\n') mod_total_lines++;
     } else {
-        cdr_copy(mod_code, sizeof(mod_code), "// No se pudo cargar el archivo");
+        cdr_copy(mod_code, mod_cap, "// No se pudo cargar el archivo");
         mod_loaded = 0;
         mod_total_lines = 1;
     }
@@ -1099,6 +1112,7 @@ static void coder_cancel_job(void)
 
 void coder_app_notify_thought(const char *txt)
 {
+    cd_ver++;                                                    /* SOMA_558_PROGRAMAR_QUIETO */
     if (!txt || !*txt) return;
     cdr_lock(&g_job.lock);
     if (g_job.state == CODER_JOB_WORKING) {
@@ -1109,12 +1123,14 @@ void coder_app_notify_thought(const char *txt)
 
 void coder_app_load_project(const char *path)
 {
+    cd_ver++;                                                    /* SOMA_558_PROGRAMAR_QUIETO */
     cdr_load_mod_file(path);
     cdr_open_in_editor(path);
 }
 
 void coder_app_init(void)
 {
+    cd_ver++;                                                    /* SOMA_558_PROGRAMAR_QUIETO */
     cdr_ensure_init();
     cdr_tab_cur = CDR_TAB_EDITOR;                /* PARCHE 093 */
     cdr_scan_projects();
@@ -2155,6 +2171,7 @@ void coder_app_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uin
  * ------------------------------------------------------------------------ */
 int coder_app_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h)
 {
+    cd_ver++;                                                    /* SOMA_558_PROGRAMAR_QUIETO */
     uint32_t tab_bar_y = win_y + 6;   /* PARCHE 094: sin hueco bajo el titulo */
     struct cdr_snap snap;
     (void)win_w; (void)win_h;
@@ -2180,6 +2197,7 @@ int coder_app_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_
 
 void coder_app_handle_key(char c)
 {
+    cd_ver++;                                                    /* SOMA_558_PROGRAMAR_QUIETO */
     cdr_ensure_init();
     if (cdr_tab_cur == CDR_TAB_EDITOR || cdr_tab_cur == CDR_TAB_MODIFY) { ide_key(c); return; }   /* PARCHE 093 */
 
@@ -2188,6 +2206,7 @@ void coder_app_handle_key(char c)
 
 int coder_app_run_path(const char *path)
 {
+    cd_ver++;                                                    /* SOMA_558_PROGRAMAR_QUIETO */
     if (crun_estado() == CRUN_MARCHA) return -1;
     cdr_tab_cur = CDR_TAB_EDITOR;
     cdr_run_app(path);
@@ -2201,12 +2220,14 @@ int coder_app_tick(void)
         static uint64_t ult; uint64_t t = timer_get_uptime_ms();
         if (t - ult >= 500) { ult = t; r = 2; }                       /* 2: solo el reloj y el cursor */
     }
+    if (r) cd_ver++;                                                  /* SOMA_558_PROGRAMAR_QUIETO: salida nueva del programa */
     return r;
 }
 
 /* PARCHE 093: Esc, portapapeles y raton para el editor */
 int coder_app_escape(void)
 {
+    cd_ver++;                                                    /* SOMA_558_PROGRAMAR_QUIETO */
     if (cdr_tab_cur == CDR_TAB_EDITOR && ide_focus == 3) {             /* SOMA_333_SALIDA: Esc para el programa; si ya termino, cierra el panel */
         if (crun_estado() == CRUN_MARCHA) crun_parar(); else { crun_cerrar(); ide_focus = 0; }
         return 1;
@@ -2217,6 +2238,7 @@ int coder_app_escape(void)
 }
 int coder_app_clip_op(int op)
 {
+    cd_ver++;                                                    /* SOMA_558_PROGRAMAR_QUIETO */
     if (cdr_tab_cur == CDR_TAB_EDITOR && ide_focus == 3) return 0;      /* SOMA_333_SALIDA: escribiendo para el programa: no va al editor */
     ui_tf_init();
     if (cdr_tab_cur != CDR_TAB_EDITOR) { if (ui_focus) { tf_clip(ui_focus, op); cdr_sync_inputs(); return 1; } return 0; }
@@ -2225,6 +2247,7 @@ int coder_app_clip_op(int op)
 }
 int coder_app_mouse(int32_t mx, int32_t my, int wheel, int held)
 {
+    cd_ver++;                                                    /* SOMA_558_PROGRAMAR_QUIETO */
     ui_tf_init();
     if (cdr_tab_cur == CDR_TAB_EDITOR) {
         if (wheel && ide_out_h && mx >= ide_out_x && mx < ide_out_x + ide_out_w && my >= ide_out_y && my < ide_out_y + ide_out_h) {
@@ -2604,12 +2627,14 @@ void coder_app_select(int slot)
     if (slot < 1 || slot > CS_INST_MAX || !cs_used[slot]) return;
     ce_select(slot);
     if (slot == cs_live) return;
+    cd_ver++;                                                    /* SOMA_558_PROGRAMAR_QUIETO: otra instancia */
     if (cs_live) cs_save(&cs_insts[cs_live]);
     cs_load(&cs_insts[slot]);
     cs_live = slot;
 }
 int coder_app_inst_new(void)
 {
+    cd_ver++;                                                    /* SOMA_558_PROGRAMAR_QUIETO */
     int k = ce_inst_new();                       /* deja elegido el editor nuevo */
     if (!k) return 0;
     if (k > CS_INST_MAX) { ce_inst_drop(k); return 0; }
@@ -2621,6 +2646,7 @@ int coder_app_inst_new(void)
 }
 void coder_app_inst_drop(int slot)
 {
+    cd_ver++;                                                    /* SOMA_558_PROGRAMAR_QUIETO */
     if (slot < 1 || slot > CS_INST_MAX || !cs_used[slot]) return;
     ce_inst_drop(slot);
     cs_used[slot] = 0;
@@ -2645,8 +2671,29 @@ const char *coder_app_inst_name(int slot)
 }
 void coder_app_open_path(const char *path)
 {
+    cd_ver++;                                                    /* SOMA_558_PROGRAMAR_QUIETO */
     if (!path || !*path) return;
     cdr_ensure_init(); ui_tf_init();
     cdr_load_mod_file(path);
     ide_open(path); ide_inited = 1; cdr_tab_cur = CDR_TAB_EDITOR;
+}
+
+/* SOMA_558_PROGRAMAR_QUIETO: la version de la ventana, para que el escritorio no la vuelva a pintar si no ha cambiado nada.
+ * Mientras SOMA trabaja en un programa, corre un programa lanzado desde aqui o hay algo por recoger del hilo trabajador (proyectos
+ * por releer, un archivo por recargar: lo recoge el dibujo) cambia en cada consulta, como hasta ahora. Si no, es un resumen del
+ * trabajo (fase, plan, registro, avisos, tiempo) mas cd_ver, que suben las funciones de entrada de la ventana, el cambio de
+ * instancia y el tic cuando el programa ha escrito algo; y, con el foco en la entrada del programa, el parpadeo de su cursor. */
+uint32_t coder_app_version(void)
+{
+    if (g_need_rescan || g_need_reload || crun_estado() == CRUN_MARCHA) return cd_ver * 2654435761u + ++cd_anima;
+    static struct cdr_snap s;                                    /* ~7 KiB: fuera de la pila */
+    uint8_t *z = (uint8_t *)&s; for (uint32_t i = 0; i < sizeof s; i++) z[i] = 0;
+    cdr_snapshot(&s);
+    if (s.state == CODER_JOB_WORKING) return cd_ver * 2654435761u + ++cd_anima;
+    uint32_t h = 2166136261u;
+    for (uint32_t i = 0; i < sizeof s; i++) h = (h ^ z[i]) * 16777619u;
+    uint32_t e[4] = { cd_ver, (uint32_t)crun_estado(), (uint32_t)ide_focus, ide_focus == 3 ? (uint32_t)(timer_get_uptime_ms() / 500) : 0u };
+    const uint8_t *b = (const uint8_t *)e;
+    for (uint32_t i = 0; i < sizeof e; i++) h = (h ^ b[i]) * 16777619u;
+    return h;
 }

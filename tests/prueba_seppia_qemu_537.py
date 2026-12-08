@@ -78,7 +78,7 @@ def main():
     ck("Qwen4-35B-A3B" in bloque(sal, "llm-config", 1), "adopta el nombre con el que Seppia sirve el modelo")
     ck("eco:" in bloque(sal, "llm di hola"), "SOMA pregunta a Seppia (con temperature 1.0 y top_p 0.95) y recibe la respuesta")
     bl2 = bloque(sal, "llm-limites")
-    ck("1048576 tokens" in bl2 and "automaticos" in bl2 and "salida maxima: 16384" in bl2, "SOMA usa el contexto de 1M de Seppia (automatico) y su salida recomendada, 16384")
+    ck("1048576 tokens" in bl2 and "automaticos" in bl2 and "salida maxima: sin limite" in bl2, "SOMA usa el contexto de 1M de Seppia (automatico) y no limita la salida (SOMA_598)")
     if fallos:
         for o in ("llm-config", "llm-config lanzador modelos", "llm-config lanzar qwen4-35b-a3b", "llm di hola", "llm-limites"):
             print("----", o, "\n", bloque(sal, o)[:600])

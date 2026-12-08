@@ -129,6 +129,7 @@ static void her_draw_one_window_chrome(struct her_win_node *win, int is_active)
         case APP_SOMA_APP:       title = gui_soma_win_get_title(); break; /*PL12_CHROME_TITLE*/
         default: break;
     }
+    if (is_active && her_num_windows > 0 && win == &her_windows[her_num_windows - 1]) acc_titulo_activo(title);   /* SOMA_601: el lector dice la ventana nueva */
     int32_t tx0 = x + 12;
     int vi = her_app_vicon(win->app);
     if (hz_icono_app(win->app, x + 18, y + HER_TITLE_H / 2, 16, is_active ? 256u : 150u)) tx0 = x + 33;   /* SOMA_480_HZ_PULIDO: el icono de la aplicacion */
@@ -185,7 +186,8 @@ static int her_win_hit_target(struct her_win_node *win, int32_t mx, int32_t my, 
     if (mx < x - OUT || mx > x + w + OUT || my < y - OUT || my > y + h + OUT)
         return 0;
 
-    if (my >= y + 2 && my <= y + HER_TITLE_H - 2 && w > 120) {   /* SOMA_473_HZ_VENTANAS: 3 apartar, 5 maximizar, 6 cerrar */
+    if (win->cajon && my >= y + 2 && my <= y + HER_TITLE_H - 2) { }   /* SOMA_568_BARRA_CAJONES: sin botones: el titulo solo se arrastra (y lo despega) */
+    else if (my >= y + 2 && my <= y + HER_TITLE_H - 2 && w > 120) {   /* SOMA_473_HZ_VENTANAS: 3 apartar, 5 maximizar, 6 cerrar */
         if (mx >= x + w - 32 && mx <= x + w - 4) return 6;
         if (mx >= x + w - 62 && mx < x + w - 32) return 5;
         if (mx >= x + w - 92 && mx < x + w - 62) return 3;
@@ -322,7 +324,11 @@ static void log_add_raw(struct gui_chat_line *lines, int *count, const char *msg
     ensure_agent_log();
     if (!lines) lines = agent_log;
     if (!lines) return;
-    if (*count >= GUI_MAX_LOG_LINES) { for (int i=0; i<GUI_MAX_LOG_LINES-1; ++i) lines[i] = lines[i+1]; *count = GUI_MAX_LOG_LINES-1; }
+    if (*count >= GUI_MAX_LOG_LINES) {      /* SOMA_598: lleno: fuera la cuarta parte mas vieja de una vez (no una linea cada vez) */
+        const int q = GUI_MAX_LOG_LINES / 4;
+        for (int i = 0; i < GUI_MAX_LOG_LINES - q; ++i) lines[i] = lines[i + q];
+        *count = GUI_MAX_LOG_LINES - q;
+    }
     uint32_t p = 0; while (*msg && p < GUI_LINE_MAX_LEN-1) lines[*count].text[p++] = *msg++;
     lines[*count].text[p] = '\0'; lines[*count].color = color; (*count)++;
 }

@@ -154,8 +154,8 @@ void m68k_reinicia(struct m68k *c)
 {
     g_err = 0;
     c->sr = 0x2700; c->parado = 0; c->doble_fallo = 0; c->ipl = 0;
-    c->a[7] = c->lee16(c->ctx, 0) << 16 | c->lee16(c->ctx, 2);
-    c->pc = c->lee16(c->ctx, 4) << 16 | c->lee16(c->ctx, 6);
+    c->a[7] = (uint32_t)c->lee16(c->ctx, 0) << 16 | c->lee16(c->ctx, 2);   /* SOMA_571_FUZZ_ARCHIVOS: sin desplazar un int */
+    c->pc = (uint32_t)c->lee16(c->ctx, 4) << 16 | c->lee16(c->ctx, 6);
     c->osp = 0;
 }
 

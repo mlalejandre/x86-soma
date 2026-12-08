@@ -105,7 +105,8 @@ int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
     out->inline_len = pos;
     out->status = r == 0 ? 0 : -1;
     wn_prog_hook = 0; s_out = 0;
-    out->val[0] = rs.status; out->val[1] = rs.redirects; out->val[2] = rs.via_gateway;
+    out->val[0] = rs.status; out->val[1] = rs.redirects; out->val[2] = (rs.via_gateway ? 1 : 0) | (rs.corte << 4);   /* SOMA_598: el corte en los bits 4-7 (val[4..7] son del progreso) */
+    out->val[3] = (int32_t)(uint32_t)((uint64_t)rs.fecha & 0xFFFFFFFFu); out->val[4] = (int32_t)(uint32_t)((uint64_t)rs.fecha >> 32);   /* SOMA_587_HORA_RED */
     if (r == 0 && rs.body && rs.len) { out->data_va = (uint64_t)(uintptr_t)rs.body; out->data_len = rs.len; }
     return 0;
 }

@@ -17,7 +17,11 @@ int tcp_connect_poll(int h);                                       /* 1 establec
 uint32_t tcp_owner(int h);                                         /* tid dueno (0 = no existe) */
 int tcp_count_owned(uint32_t tid);
 int tcp_listen(uint16_t port);
+/* SOMA_611_CORTAFUEGOS: las conexiones (para verlas): estado (el de tcp_policy.h), puertos, IP del otro y si vino de fuera */
+struct tcp_info_c { uint8_t estado, entrante; uint16_t puerto_local, puerto_remoto; uint8_t ip[4]; uint32_t dueno; };
+int tcp_lista(struct tcp_info_c *o, int max);
 int tcp_accept(int listen_h, uint32_t timeout_ms);
+extern void (*volatile tcp_aviso_aceptada)(void);   /* SOMA_569_REPOSO_VACIO: se llama al establecerse una conexion entrante */
 int tcp_accept_listo(int listen_h);                 /* SOMA_522_RED_REPOSO: sin esperar ni sondear */
 int tcp_peer_ip(int h, uint8_t ip[4]);                             /* SOMA_197: direccion del otro extremo; 0 = bien */
 void tcp_cleanup_for_thread(uint32_t tid);

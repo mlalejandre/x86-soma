@@ -34,7 +34,7 @@ struct vpi {
     volatile uint64_t total;
     uint32_t mode;
     /* reproducir */
-    uint32_t *frame; uint32_t fw, fh, fseq; volatile int paused;
+    uint32_t *frame, frame_px; uint32_t fw, fh, fseq; volatile int paused;
     /* extraer audio */
     uint32_t max_ms; vpx_sink_fn sink; void *sctx;
     volatile uint64_t out_bytes; volatile uint32_t pos_ms, dur_ms; volatile int truncated;
@@ -53,15 +53,17 @@ static void region_free(struct uregion *r)
     }
     r->frames = 0; r->npages = 0; r->used = 0;
 }
-static int region_init(struct uregion *r, uint64_t va, uint32_t npages, int demand)
+/* demand: 0 todo reservado de antemano; 1 bajo demanda salvo las "pre" primeras paginas (SOMA_580_MEDIA_MP4: el control y el
+ * anillo de entrada, que escribe el nucleo, van reservados; los fotogramas solo ocupan lo que use el video) */
+static int region_init_pre(struct uregion *r, uint64_t va, uint32_t npages, int demand, uint32_t pre)
 {
     r->va = va; r->npages = npages; r->used = 0; r->demand = demand;
     r->flags = VMM_FLAG_PRESENT | VMM_FLAG_USER | VMM_FLAG_WRITABLE | VMM_FLAG_NX;
     r->frames = (uint64_t *)kmalloc((size_t)npages * sizeof(uint64_t));
     if (!r->frames) { r->npages = 0; return -1; }
     for (uint32_t k = 0; k < npages; ++k) r->frames[k] = 0;
-    if (demand) return 0;
-    for (uint32_t k = 0; k < npages; ++k) {
+    if (demand) { if (pre > npages) pre = npages; } else pre = npages;
+    for (uint32_t k = 0; k < pre; ++k) {
         uintptr_t f = pmm_alloc_frame();
         if (!f) return -1;
         uint64_t *p = (uint64_t *)f; for (int b = 0; b < 512; ++b) p[b] = 0;
@@ -69,6 +71,7 @@ static int region_init(struct uregion *r, uint64_t va, uint32_t npages, int dema
     }
     return 0;
 }
+static int region_init(struct uregion *r, uint64_t va, uint32_t npages, int demand) { return region_init_pre(r, va, npages, demand, 0); }
 /* los marcos de la region compartida estan mapeados 1:1 en el nucleo: se copia pagina a pagina */
 static void sh_write(struct uregion *r, uint64_t off, const uint8_t *s, uint64_t n)
 {
@@ -83,7 +86,8 @@ static void sh_read(const struct uregion *r, uint64_t off, uint8_t *d, uint64_t 
 {
     while (n) {
         uint64_t k = off >> 12, o = off & 0xFFF, c = 4096 - o; if (c > n) c = n;
-        __builtin_memcpy(d, (const uint8_t *)(uintptr_t)r->frames[k] + o, (size_t)c);
+        if (r->frames[k]) __builtin_memcpy(d, (const uint8_t *)(uintptr_t)r->frames[k] + o, (size_t)c);
+        else __builtin_memset(d, 0, (size_t)c);                       /* SOMA_580: pagina bajo demanda que el proceso no ha tocado */
         d += c; off += c; n -= c;
     }
 }
@@ -96,7 +100,7 @@ static void vplay_thread(void *arg)
     struct uregion heap, sh; heap.frames = 0; sh.frames = 0; heap.npages = sh.npages = 0;
     uint8_t *buf = (uint8_t *)kmalloc(FEED_CHUNK);
     int pid = -1; const char *why = 0; char ferr[128]; ferr[0] = 0;
-    if (!buf || region_init(&heap, VP_HEAP_VA, VP_HEAP_MAX >> 12, 1) != 0 || region_init(&sh, VP_SH_VA, VP_SH_BYTES >> 12, 0) != 0) why = "Sin memoria para el reproductor de video";
+    if (!buf || region_init(&heap, VP_HEAP_VA, VP_HEAP_MAX >> 12, 1) != 0 || region_init_pre(&sh, VP_SH_VA, VP_SH_BYTES >> 12, 1, VP_FR_OFF >> 12) != 0) why = "Sin memoria para el reproductor de video";
     if (!why) {
         struct vp_ctrl *c = (struct vp_ctrl *)(uintptr_t)sh.frames[0];
         c->version = VP_VERSION; c->paused = (uint32_t)I->paused; c->mode = I->mode; c->out_max_ms = I->max_ms; c->magic = VP_MAGIC;
@@ -194,8 +198,6 @@ static int start_i(struct vpi *I, uint32_t idx, const struct vps_source *src, ch
     stop_i(I);
     for (int w = 0; w < 200 && I->alive > 0; ++w) thread_sleep(10);     /* el anterior suelta el audio y la memoria */
     if (I->alive > 0) { scopy(err, emax, "El reproductor anterior aun no ha terminado"); if (src->close) src->close(src->ctx); return 0; }
-    if (idx == 0 && !I->frame) I->frame = (uint32_t *)kmalloc(VP_FR_BYTES);
-    if (idx == 0 && !I->frame) { scopy(err, emax, "Sin memoria"); if (src->close) src->close(src->ctx); return 0; }
     I->src = *src; I->total = 0; I->err[0] = 0; I->state = VPS_LOADING; I->fseq = 0; I->fw = I->fh = 0; I->paused = 0;
     I->out_bytes = 0; I->pos_ms = I->dur_ms = 0; I->truncated = 0;
     uint32_t my = ++I->gen;
@@ -238,13 +240,20 @@ void vps_get_info(struct vps_info *o)
 const uint32_t *vps_frame(uint32_t *w, uint32_t *h, uint32_t *seq)
 {
     struct vp_ctrl *c = PL->ctrl;
-    if (c && PL->frame) {
+    if (c) {
         uint32_t s = c->frame_seq;
         if (s != PL->fseq) {
             uint32_t fw = c->w, fh = c->h, fb = c->frame_buf & 1u;
             if (fw >= 16 && fh >= 16 && fw <= VP_MAX_W && fh <= VP_MAX_H) {   /* lo que dice el proceso se comprueba siempre */
-                sh_read(&PL->sh, VP_FR_OFF + (uint64_t)fb * VP_FR_BYTES, (uint8_t *)PL->frame, (uint64_t)fw * fh * 4u);
-                PL->fw = fw; PL->fh = fh; PL->fseq = s;
+                if (fw * fh > PL->frame_px) {                           /* SOMA_580: el bufer, del tamano del video (hasta 1080p) */
+                    if (PL->frame) kfree(PL->frame);
+                    PL->frame = (uint32_t *)kmalloc((size_t)fw * fh * 4u); PL->frame_px = PL->frame ? fw * fh : 0;
+                    PL->fseq = 0; PL->fw = PL->fh = 0;
+                }
+                if (PL->frame) {
+                    sh_read(&PL->sh, VP_FR_OFF + (uint64_t)fb * VP_FR_BYTES, (uint8_t *)PL->frame, (uint64_t)fw * fh * 4u);
+                    PL->fw = fw; PL->fh = fh; PL->fseq = s;
+                }
             }
         }
     }

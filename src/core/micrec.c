@@ -1,4 +1,5 @@
 /* SOMA_177_T480S: motor de grabacion del microfono. Ver micrec.h */
+#include "permisos.h"   /* SOMA_604_PERMISOS */
 #include "acceso.h"      /* SOMA_363_ACCESO */
 #include "fs.h"
 #include <stdint.h>
@@ -313,6 +314,7 @@ void micrec_stop(void) { play_stop = 1; until_ms = 0; if (cur_mode != MR_IDLE &&
 
 int micrec_record(uint32_t rate)
 {
+    if (!perm_ok(PR_MICRO)) return PERM_DENEGADO;                    /* SOMA_604_PERMISOS */
     if (!micrec_available()) return -19;
     if (!rate_ok(rate)) return -22;
     if (cur_mode == MR_PROBE) return -16;
@@ -325,6 +327,7 @@ int micrec_record(uint32_t rate)
 }
 int micrec_monitor(void)
 {
+    if (!perm_ok(PR_MICRO)) return PERM_DENEGADO;                    /* SOMA_604_PERMISOS */
     if (!micrec_available()) return -19;
     if (cur_mode == MR_PROBE) return -16;
     if (cur_mode == MR_REC || cur_mode == MR_MON) return 0;

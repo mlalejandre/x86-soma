@@ -31,7 +31,14 @@
 /* SOMA_157_T480S: el montón se muda de 0x20000000 (dentro del primer GiB proyectado en identidad, con sitio para 256 MiB) a una
  * ventana propia a 256 GiB, lejos de la identidad, de las tablas del firmware (1-4 GiB) y del framebuffer: puede crecer varios
  * GiB. Sigue dentro de PML4[0], que comparten todos los espacios de direcciones. Sus marcos salen de la reserva ALTA del PMM. */
-#define KHEAP_START        0x0000004000000000ULL
+/* SOMA_606_KASLR: la base cambia en cada arranque: 256 GiB + un multiplo de 2 MiB al azar dentro de 4 GiB (2048 sitios). Quien
+ * aprovechara un fallo del nucleo ya no sabe donde estan sus datos. */
+#define KHEAP_BASE_FIJA    0x0000004000000000ULL
+#define KHEAP_AZAR_SITIOS  2048u
+static uintptr_t kheap_base = KHEAP_BASE_FIJA;
+#define KHEAP_START        kheap_base
+uint64_t kheap_inicio(void) { return kheap_base; }
+#define KHEAP_ALEATORIO 1
 #define KHEAP_FRAME()      pmm_alloc_frame_high()
 #else
 #include "platform.h"
@@ -288,6 +295,16 @@ void kheap_init(void)
             if (lim > (8ULL << 30)) lim = 8ULL << 30;
             if (lim > kheap_limit) kheap_limit = (size_t)lim;
         }
+    }
+#endif
+#if defined(KHEAP_ALEATORIO)
+    {   /* SOMA_606_KASLR: RDRAND si la CPU lo tiene; si no, el contador de ciclos (cambia en cada arranque) */
+        uint64_t r = 0; uint32_t a, b, c, d;
+        __asm__ volatile ("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(1), "c"(0));
+        int ok = 0;
+        if (c & (1u << 30)) for (int i = 0; i < 10 && !ok; i++) { unsigned char f; __asm__ volatile ("rdrand %0; setc %1" : "=r"(r), "=qm"(f)); ok = f; }
+        if (!ok) { uint32_t lo, hi; __asm__ volatile ("rdtsc" : "=a"(lo), "=d"(hi)); r = ((uint64_t)hi << 32 | lo) * 0x9E3779B97F4A7C15ULL; r ^= r >> 29; }
+        kheap_base = KHEAP_BASE_FIJA + (uintptr_t)((r % KHEAP_AZAR_SITIOS) << 21);
     }
 #endif
     heap_current_brk  = KHEAP_START;

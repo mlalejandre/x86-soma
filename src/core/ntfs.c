@@ -238,11 +238,12 @@ static void atr_libera(struct ntfs_vol *v, struct atr *a)
     zero(a, sizeof *a);
 }
 /* el atributo en `p` (dentro de un registro de `fin` bytes) es de ese tipo y nombre */
-static int atr_es(const uint8_t *p, uint32_t tipo, const uint16_t *nom, uint32_t nnom)
+static int atr_es(const uint8_t *p, uint32_t alen, uint32_t tipo, const uint16_t *nom, uint32_t nnom)
 {
     if (rd32(p) != tipo) return 0;
     uint32_t nl = p[9], no = rd16(p + 10);
     if (nl != nnom) return 0;
+    if (no + 2u * nl > alen) return 0;                                       /* SOMA_571_FUZZ_ARCHIVOS: el nombre, dentro del atributo */
     for (uint32_t i = 0; i < nl; i++) if (rd16(p + no + 2 * i) != nom[i]) return 0;
     return 1;
 }
@@ -251,7 +252,7 @@ static int atr_anade(struct ntfs_vol *v, struct atr *a, const uint8_t *p, uint32
 {
     if (!p[8]) {                                                              /* residente */
         uint32_t vl = rd32(p + 16), vo = rd16(p + 20);
-        if (vo + vl > alen) return NTFS_E_CORRUPT;
+        if ((uint64_t)vo + vl > alen) return NTFS_E_CORRUPT;              /* SOMA_571_FUZZ_ARCHIVOS: sin desbordar la suma */
         if (a->val) v->io.free(a->val);
         a->val = (uint8_t *)v->io.alloc(vl ? vl : 1); if (!a->val) return NTFS_E_NOMEM;
         cpy(a->val, p + vo, vl); a->nval = vl; a->residente = 1; a->tam = vl; a->ini = vl; a->flags = rd16(p + 12); a->hay = 1;
@@ -282,9 +283,9 @@ static int atr_lee(struct ntfs_vol *v, uint64_t k, uint32_t tipo, const uint16_t
     for (uint32_t o = rd16(v->rec + 20); o + 16 <= usado; ) {
         const uint8_t *p = v->rec + o; uint32_t t = rd32(p), l = rd32(p + 4);
         if (t == T_END) break;
-        if (l < 16 || o + l > usado || (l & 7)) return NTFS_E_CORRUPT;
+        if (l < 16 || o + l > usado || (l & 7)) { atr_libera(v, &al); atr_libera(v, a); return NTFS_E_CORRUPT; }   /* SOMA_571_FUZZ_ARCHIVOS: antes se perdia lo ya leido */
         if (t == T_ATTR_LIST) { e = atr_anade(v, &al, p, l); if (e) { atr_libera(v, &al); return e; } }
-        else if (atr_es(p, tipo, nom, nnom)) { e = atr_anade(v, a, p, l); if (e) { atr_libera(v, &al); atr_libera(v, a); return e; } }
+        else if (atr_es(p, l, tipo, nom, nnom)) { e = atr_anade(v, a, p, l); if (e) { atr_libera(v, &al); atr_libera(v, a); return e; } }
         o += l;
     }
     if (!al.hay) return a->hay ? 0 : NTFS_E_NOENT;
@@ -315,7 +316,7 @@ static int atr_lee(struct ntfs_vol *v, uint64_t k, uint32_t tipo, const uint16_t
                     const uint8_t *p = v->rec2 + o2; uint32_t t2 = rd32(p), l2 = rd32(p + 4);
                     if (t2 == T_END) break;
                     if (l2 < 16 || o2 + l2 > u2) { e = NTFS_E_CORRUPT; break; }
-                    if (atr_es(p, tipo, nom, nnom) && rd16(p + 14) == id) { e = atr_anade(v, a, p, l2); hallado = 1; break; }
+                    if (atr_es(p, l2, tipo, nom, nnom) && rd16(p + 14) == id) { e = atr_anade(v, a, p, l2); hallado = 1; break; }
                     o2 += l2;
                 }
                 if (!e && !hallado) e = NTFS_E_CORRUPT;
@@ -398,10 +399,10 @@ static int nodo(struct ntfs_vol *v, const uint8_t *h, uint32_t fin, entrada_fn f
     if (fin < 16) return NTFS_E_CORRUPT;
     uint32_t o = rd32(h), total = rd32(h + 4);
     if (total > fin) total = fin;
-    while (o + 16 <= total) {
+    while ((uint64_t)o + 16 <= total) {                                    /* SOMA_571_FUZZ_ARCHIVOS: en 64 bits (o viene del disco) */
         const uint8_t *e = h + o;
         uint32_t el = rd16(e + 8), kl = rd16(e + 10), fl = rd16(e + 12);
-        if (el < 16 || o + el > total) return NTFS_E_CORRUPT;
+        if (el < 16 || (uint64_t)o + el > total) return NTFS_E_CORRUPT;
         if (fl & 2) break;                                                  /* la ultima: no tiene clave */
         if (kl >= 66 && 16 + kl <= el) {
             int r = f(v, u, REF(rd64(e)), e + 16, kl);
@@ -553,8 +554,9 @@ int ntfs_stat(struct ntfs_vol *v, const char *path, struct ntfs_dirent *out)
 /* ---------------------------------------------------------------- leer */
 static int64_t lee_comprimido(struct ntfs_vol *v, const struct atr *a, uint64_t off, uint8_t *buf, uint32_t n)
 {
+    if (a->comp > 8) return NTFS_E_UNSUP;                                   /* SOMA_571_FUZZ_ARCHIVOS: antes de desplazar */
     uint32_t uc = 1u << a->comp, ub = uc * v->cluster;
-    if (a->comp > 8 || ub > (1u << 20)) return NTFS_E_UNSUP;
+    if (ub > (1u << 20)) return NTFS_E_UNSUP;
     uint8_t *cmp = (uint8_t *)v->io.alloc(ub), *dec = (uint8_t *)v->io.alloc(ub);
     if (!cmp || !dec) { if (cmp) v->io.free(cmp); if (dec) v->io.free(dec); return NTFS_E_NOMEM; }
     uint32_t hecho = 0; int e = 0;

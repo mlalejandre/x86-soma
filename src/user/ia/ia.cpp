@@ -328,7 +328,7 @@ static int orden_chat(const char * ruta, const char * cuerpo, uint32_t n_ctx, st
     prompt.assign(buf.data(), (size_t)n);
     }
     std::vector<llama_token> t = tokeniza(v, prompt, true, true);
-    int max_new = pq.max_tokens > 0 ? pq.max_tokens : 1024;
+    int max_new = pq.max_tokens > 0 ? pq.max_tokens : (int)g_chat.n_ctx;   // SOMA_598_LLM_SIN_CORTES: sin limite pedido, hasta llenar el contexto (antes 1024)
     if ((int)t.size() + 8 >= (int)g_chat.n_ctx) {    // no cabe: se quitan tokens del principio de la conversacion (se conserva el final)
         size_t quita = t.size() + 8 + 64 - g_chat.n_ctx;
         if (quita >= t.size()) { g_err = "la conversacion no cabe en el contexto del modelo"; return -1; }

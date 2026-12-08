@@ -81,7 +81,7 @@ static void icono_disco(int x, int y, uint32_t col)
     fb_fill_circle(x + 20, y + 10, 2, 0x000C111B);
 }
 
-void discos_gui_init(void) { if (g_sel < 0 || !g_ini) { discos_lista(); g_ini = 1; if (g_sel < 0 && discos_info(0)) g_sel = 0; } }
+void discos_gui_init(void) { g_ver++; /* SOMA_554_TRES_QUIETAS */ if (g_sel < 0 || !g_ini) { discos_lista(); g_ini = 1; if (g_sel < 0 && discos_info(0)) g_sel = 0; } }
 uint32_t discos_gui_version(void) { return g_ver + discos_version() * 7u; }
 int discos_gui_tick(void)
 {

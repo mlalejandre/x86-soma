@@ -21,6 +21,7 @@
 #include "gui_font.h"
 #include "gui.h"
 #include "mouse.h"
+#include "registro.h"     /* SOMA_610_REGISTRO */
 
 #define KC_WIN     0x000C111B
 #define KC_BAR     0x00131A27
@@ -41,8 +42,8 @@
 #define C_TEMP 0x00FB923C
 #define HN 120
 
-enum { S_SUM, S_PROC, S_MEM, S_CPU, S_GPU, S_DISK, S_NET, S_HW, S_N };
-static const char *const SEC_NAME[S_N] = { "Resumen", "Procesos", "Memoria", "CPU", "Graficos", "Almacenamiento", "Red", "Hardware" };
+enum { S_SUM, S_PROC, S_MEM, S_CPU, S_GPU, S_DISK, S_NET, S_HW, S_LOG, S_N };   /* S_LOG: SOMA_610_REGISTRO */
+static const char *const SEC_NAME[S_N] = { "Resumen", "Procesos", "Memoria", "CPU", "Graficos", "Almacenamiento", "Red", "Hardware", "Registro" };
 static int g_sec, g_ptab, g_sort = 1, g_sel = -1, g_scroll, g_inited;
 static char g_msg[100];
 
@@ -226,9 +227,12 @@ static void sec_icon(int s, int cx, int cy, uint32_t col)
     case S_GPU: fb_stroke_rrect_aa(cx - 8, cy - 6, 16, 11, 2, a); fb_fill_rect((uint32_t)(cx - 3), (uint32_t)(cy + 6), 6, 2, col); break;
     case S_DISK: fb_stroke_rrect_aa(cx - 7, cy - 7, 14, 14, 3, a); fb_fill_rrect_aa(cx - 2, cy - 2, 4, 4, 2, a); break;
     case S_NET: fb_line_aa((cx - 4) * S, (cy + 6) * S, (cx - 4) * S, (cy - 6) * S, 22, a); fb_line_aa((cx - 4) * S, (cy - 6) * S, (cx - 7) * S, (cy - 3) * S, 22, a); fb_line_aa((cx + 4) * S, (cy - 6) * S, (cx + 4) * S, (cy + 6) * S, 22, a); fb_line_aa((cx + 4) * S, (cy + 6) * S, (cx + 7) * S, (cy + 3) * S, 22, a); break;
+    case S_LOG: for (int i = 0; i < 4; i++) fb_fill_rect((uint32_t)(cx - 7), (uint32_t)(cy - 6 + i * 4), (uint32_t)(i == 3 ? 8 : 14), 2, col); break;   /* SOMA_610 */
     default: fb_stroke_rrect_aa(cx - 7, cy - 7, 14, 14, 7, a); fb_fill_rect((uint32_t)cx, (uint32_t)(cy - 3), 1, 7, col); break;
     }
 }
+
+
 
 /* ---------------------------------------------------------------- filas de procesos */
 struct prow { int kind; int id; const char *name; const char *what; int cpu; uint64_t mem; uint32_t tid; int state; uint64_t sw; int user; };
@@ -287,6 +291,87 @@ static void s_uptime(char *d, int max)
     uint64_t s = timer_get_uptime_ms() / 1000; uint64_t hh = s / 3600, mm = (s / 60) % 60;
     if (hh) { s_num(d, max, hh); s_cat(d, " h ", max); }
     s_num(d, max, mm); s_cat(d, " min ", max); s_num(d, max, s % 60); s_cat(d, " s", max);
+}
+/* ---------------------------------------------------------------- SOMA_610_REGISTRO: el registro del sistema, con filtros */
+#define LOG_LIN 4096
+static char *g_log; static uint32_t g_log_n; static int g_log_ant, g_log_nivel; static uint64_t g_log_t; static int g_log_hay_ant = -1;
+static char g_log_busca[48];
+static uint32_t g_li[LOG_LIN], g_lf[LOG_LIN]; static int g_ln;
+static char lbaja(char c) { return c >= 'A' && c <= 'Z' ? (char)(c + 32) : c; }
+static int log_casa(const char *l, uint32_t n)
+{
+    if (!g_log_busca[0]) return 1;
+    uint32_t m = (uint32_t)s_len(g_log_busca);
+    for (uint32_t i = 0; i + m <= n; i++) { uint32_t k = 0; while (k < m && lbaja(l[i + k]) == lbaja(g_log_busca[k])) k++; if (k == m) return 1; }
+    return 0;
+}
+static void log_filtra(void)
+{
+    g_ln = 0;
+    if (!g_log) return;
+    uint32_t e = g_log_n;                                    /* de atras adelante: las ultimas LOG_LIN que pasan */
+    int n = 0;
+    while (e > 0 && n < LOG_LIN) {
+        uint32_t st = e; while (st > 0 && g_log[st - 1] != '\n') st--;
+        uint32_t len = e - st; while (len && (g_log[st + len - 1] == '\n' || g_log[st + len - 1] == '\r')) len--;
+        if (len && registro_nivel(g_log + st, len) >= g_log_nivel && log_casa(g_log + st, len)) { g_li[n] = st; g_lf[n] = st + len; n++; }
+        if (!st) break;
+        e = st - 1;
+    }
+    for (int i = 0; i < n / 2; i++) { uint32_t a = g_li[i], b = g_lf[i]; g_li[i] = g_li[n - 1 - i]; g_lf[i] = g_lf[n - 1 - i]; g_li[n - 1 - i] = a; g_lf[n - 1 - i] = b; }
+    g_ln = n;
+}
+static void log_carga(void)
+{
+    if (g_log) { kfree(g_log); g_log = 0; }
+    g_log = registro_texto(g_log_ant, &g_log_n);
+    if (g_log_hay_ant < 0) { uint32_t k = 0; char *a = registro_texto(1, &k); g_log_hay_ant = a != 0; if (a) kfree(a); }
+    g_log_t = timer_get_uptime_ms();
+    log_filtra();
+}
+static void sec_log(int x, int y, int w, int h)
+{
+    if (!g_log || (!g_log_ant && timer_get_uptime_ms() - g_log_t > 2000)) log_carga();
+    hdr(x, y, "Registro", g_log_ant && registro_fallo_anterior() ? "El arranque anterior no se cerro bien (fallo, corte de luz o se colgo): lo ultimo que conto esta abajo"
+                                                          : "Lo que va contando el sistema; se guarda cada minuto y al apagar (orden: registro)");
+    static const char *const T[2] = { "Este arranque", "Anterior" };
+    for (int i = 0; i < 2; i++) {
+        int bx = x + i * 130, by = y + 62, on = g_log_ant == i, dis = i == 1 && !g_log_hay_ant;
+        fb_fill_rounded_rect(bx, by, 122, 30, 9, on ? KC_SELBG : 0x00182133); fb_stroke_rrect_aa(bx, by, 122, 30, 9, on ? 0xFF2B5C8Au : 0xFF263142u);
+        tx(bx + (122 - tw(T[i], 12, 0)) / 2, by, 30, T[i], 12, dis ? KC_FAINT : KC_TXT, 0);
+    }
+    static const char *const N[3] = { "Todo", "Avisos", "Errores" };
+    static const uint32_t NC[3] = { 0x00182133, 0x003A2E12, 0x003A1620 };
+    for (int i = 0; i < 3; i++) {
+        int bx = x + w - (3 - i) * 96, by = y + 62, on = g_log_nivel == i;
+        fb_fill_rounded_rect(bx, by, 88, 30, 9, on ? (i ? NC[i] + 0x00101010 : KC_SELBG) : 0x00141B2A);
+        fb_stroke_rrect_aa(bx, by, 88, 30, 9, on ? (i == 2 ? 0xFFF43F5Eu : i == 1 ? 0xFFF59E0Bu : 0xFF2B5C8Au) : 0xFF263142u);
+        tx(bx + (88 - tw(N[i], 12, 0)) / 2, by, 30, N[i], 12, KC_TXT, on);
+    }
+    int fy = y + 102;
+    fb_fill_rounded_rect(x, fy, w, 30, 8, 0x00101724); fb_stroke_rrect_aa(x, fy, w, 30, 8, 0xFF263142u);
+    char b[96]; b[0] = 0;
+    if (g_log_busca[0]) { s_cpy(b, g_log_busca, sizeof b); s_cat(b, "_", sizeof b); tx(x + 12, fy, 30, b, 12, KC_TXT, 0); }
+    else tx(x + 12, fy, 30, "Escribe para buscar (Esc borra)", 12, KC_FAINT, 0);
+    b[0] = 0; s_num(b, sizeof b, (uint64_t)g_ln); s_cat(b, g_ln == 1 ? " linea" : " lineas", sizeof b); txr(x + w - 12, fy, 30, b, 11, KC_DIM, 0);
+    int ly = fy + 40, lh = 19, vis = (y + h - ly) / lh;
+    if (vis < 1) return;
+    card(x, ly - 4, w, vis * lh + 8);
+    int max_sc = g_ln > vis ? g_ln - vis : 0;
+    if (g_scroll > max_sc) g_scroll = max_sc;
+    int first = g_ln - vis - g_scroll; if (first < 0) first = 0;
+    fb_set_clip(x + 8, ly, w - 16, vis * lh);
+    for (int i = 0; i < vis && first + i < g_ln; i++) {
+        uint32_t a = g_li[first + i], n = g_lf[first + i] - a;
+        char t[200]; if (n > sizeof t - 1) n = sizeof t - 1;
+        for (uint32_t k = 0; k < n; k++) { char c = g_log[a + k]; t[k] = (uint8_t)c < 32 ? ' ' : c; }
+        t[n] = 0;
+        int nv = registro_nivel(t, n);
+        uint32_t col = nv == REG_ERROR ? 0x00FB7185 : nv == REG_AVISO ? 0x00FBBF24 : KC_DIM;
+        if (nv) fb_fill_rect((uint32_t)(x + 8), (uint32_t)(ly + i * lh + 4), 3, (uint32_t)(lh - 8), col);
+        tx(x + 16, ly + i * lh, lh, t, 11, nv ? col : 0x00C3CCDA, 0);
+    }
+    fb_reset_clip();
 }
 static void sec_summary(int x, int y, int w, int h)
 {
@@ -607,6 +692,7 @@ void sysmon_render_window(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, in
     case S_GPU: sec_gpu(cx, cy, cw, ch); break;
     case S_DISK: sec_disk(cx, cy, cw, ch); break;
     case S_NET: sec_net(cx, cy, cw, ch); break;
+    case S_LOG: sec_log(cx, cy, cw, ch); break;              /* SOMA_610_REGISTRO */
     default: sec_hw(cx, cy, cw, ch); break;
     }
     fb_reset_clip();
@@ -618,6 +704,15 @@ int sysmon_handle_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32
     if (mx < x + SIDE) {
         int s = (my - (y + 84)) / 42;
         if (my >= y + 84 && s >= 0 && s < S_N) { g_sec = s; g_scroll = 0; g_sel = -1; g_msg[0] = 0; }
+        return 0;
+    }
+    if (g_sec == S_LOG) {                                     /* SOMA_610_REGISTRO */
+        int cx = x + SIDE + 20, cy = y + 16, cw = w - SIDE - 40;
+        if (my >= cy + 62 && my < cy + 92) {
+            int t = (mx - cx) / 130;
+            if (mx < cx + 252 && t >= 0 && t < 2 && (t == 0 || g_log_hay_ant)) { g_log_ant = t; g_scroll = 0; log_carga(); return 0; }
+            for (int i = 0; i < 3; i++) { int bx = cx + cw - (3 - i) * 96; if (mx >= bx && mx < bx + 88) { g_log_nivel = i; g_scroll = 0; log_filtra(); } }
+        }
         return 0;
     }
     if (g_sec != S_PROC) return 0;
@@ -650,7 +745,15 @@ void sysmon_handle_key(char ch)
 {
     g_ver++;
     int c = (uint8_t)ch;
-    if (c >= '1' && c <= '8') { g_sec = c - '1'; g_scroll = 0; g_sel = -1; }
+    if (g_sec == S_LOG && c != 9 && c != 14 && c != 16) {           /* SOMA_610_REGISTRO: lo que se escribe, busca */
+        int n = s_len(g_log_busca);
+        if (c == 27) g_log_busca[0] = 0;
+        else if (c == 8) { if (n) g_log_busca[n - 1] = 0; }
+        else if (c >= 32 && c < 127 && n + 1 < (int)sizeof g_log_busca) { g_log_busca[n] = (char)c; g_log_busca[n + 1] = 0; }
+        else return;
+        g_scroll = 0; log_filtra(); return;
+    }
+    if (c >= '1' && c <= '9') { g_sec = c - '1'; g_scroll = 0; g_sel = -1; }
     else if (c == 9 || c == 14) { g_sec = (g_sec + 1) % S_N; g_scroll = 0; g_sel = -1; }
     else if (c == 16) { g_sec = (g_sec + S_N - 1) % S_N; g_scroll = 0; g_sel = -1; }
     else if (c == 'h' || c == 'H') { if (g_sec == S_PROC) { g_ptab = !g_ptab; g_sel = -1; } }
@@ -663,5 +766,6 @@ int sysmon_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uin
     (void)mx; (void)my; (void)x; (void)y; (void)w; (void)h;
     if (!wheel) return 0;
     if (g_sec == S_PROC || g_sec == S_HW) { g_scroll += wheel > 0 ? 3 : -3; if (g_scroll < 0) g_scroll = 0; g_ver++; return 1; }
+    if (g_sec == S_LOG) { g_scroll += wheel < 0 ? 3 : -3; if (g_scroll < 0) g_scroll = 0; g_ver++; return 1; }   /* SOMA_610: hacia arriba, lo anterior */
     return 0;
 }

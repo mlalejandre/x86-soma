@@ -1,4 +1,5 @@
 /* SOMA_179_T480S: captura de pantalla. Ver scrcap.h */
+#include "permisos.h"   /* SOMA_604_PERMISOS */
 #include "acceso.h"      /* SOMA_363_ACCESO */
 #include "fs.h"
 #include <stdint.h>
@@ -20,6 +21,10 @@
 #include "mem.h"
 #include "console.h"
 #include "idt.h"
+#include "gui.h"                                                 /* SOMA_614_CAPTURA_BARRA: gui_despierta */
+#include "h264_enc.h"                                              /* SOMA_616_GRABACION_HD */
+#include "mp4_wr.h"
+#include "unidades.h"
 
 #define VCH_BYTES  (512u * 1024u)
 #define VMAXCH     96u                        /* 48 MiB de video como maximo */
@@ -32,7 +37,7 @@
 static int started;
 static struct scrcap_info G;                  /* lo que ve la interfaz */
 static volatile int rec_on, saving, a_on, a_full, tap_in, busy_shot, quit_req;
-static uint32_t rec_mode, opt_fps = 10, opt_div = 2;
+static uint32_t rec_mode, opt_fps = 30, opt_div = 1;   /* SOMA_616_GRABACION_HD: por defecto, tamano real y 30 tramas/s (antes 10 y la mitad) */
 static uint64_t t0, next_frame, fps_t0; static uint32_t fps_n, enc_sum, enc_cnt;
 static uint32_t ow, oh;
 static uint32_t *sbuf; static uint8_t *jbuf; static uint32_t jcap; static uint64_t last_hash; static uint32_t last_off, last_len;
@@ -66,10 +71,12 @@ static const char *errtxt(int r)
 }
 
 /* ---- audio interno ---- */
+static volatile int a_anillo;                  /* SOMA_616_GRABACION_HD */
 static void a_put(int16_t s)
 {
     uint64_t i = apos; uint64_t c = i / ACH_SAMP;
-    if (c >= AMAXCH) { a_full = 1; a_on = 0; return; }
+    if (a_anillo) c %= AMAXCH;                           /* SOMA_616_GRABACION_HD: el audio se va escribiendo: los trozos se reutilizan */
+    else if (c >= AMAXCH) { a_full = 1; a_on = 0; return; }
     if (!ach[c]) { ach[c] = (int16_t *)kmalloc(ACH_SAMP * 2u); if (!ach[c]) { a_full = 1; a_on = 0; return; } }
     ach[c][i % ACH_SAMP] = s; apos = i + 1;
 }
@@ -137,6 +144,7 @@ static void remember(const char *name) { cpy(G.last, sizeof G.last, name); }
 /* ---- imagen ---- */
 int scrcap_shot(const char *path, char *used, uint32_t max)
 {
+    if (!perm_ok(PR_PANTALLA)) return PERM_DENEGADO;                 /* SOMA_604_PERMISOS */
     if (!fb_is_active()) return -19 - 1000;                                   /* -1019: sin pantalla grafica */
     if (__sync_lock_test_and_set(&busy_shot, 1)) return -16;
     int e = 0; struct bigfs *fs = bigfs_sys(&e);
@@ -223,13 +231,162 @@ static void grab_frame(void)
     if (b - fps_t0 >= 1000) { G.fps_x10 = (uint32_t)((uint64_t)fps_n * 10000u / (b - fps_t0)); fps_n = 0; fps_t0 = b; }
 }
 
+/* ==== SOMA_616_GRABACION_HD: video H.264 a tamano real, escrito en MP4 (o MOV si lleva sonido) mientras se graba ====
+ * Lo que no cambia de una trama a otra no ocupa casi nada, asi que una hora de escritorio cabe en poco. Ni el video ni el audio
+ * se quedan en memoria: van al archivo por trozos (bufer de 1 MiB). Una trama clave cada 5 s para poder saltar en el reproductor. */
+#define HD_QP      20
+#define HD_CLAVE_MS 5000u
+#define HD_BUF     (1u << 20)
+#define HD_HORAS   3u
+struct hd_sumidero { int usu; struct bigfs *fs; uint32_t ino; char ruta[BIGFS_PATH_MAX + 1]; uint8_t *buf; uint32_t n; uint64_t base; int err; };
+static struct hd_sumidero hs;
+static int hd_on;                               /* la grabacion en curso es HD */
+static int opt_hd = 1;                          /* 1 = H.264 (MP4/MOV); 0 = como antes (AVI MJPG en memoria) */
+static struct h264e *he; static void *he_mem; static uint8_t *he_out; static uint32_t he_cap;
+static struct mp4w hm; static void *hm_mem;
+static uint64_t hd_ult_ms, hd_clave_ms, a_hecho;
+static int16_t *a_tmp;
+
+static int hs_vuelca(void)
+{
+    if (hs.err) return -1;
+    if (!hs.n) return 0;
+    int r = hs.usu ? unid_anadir(hs.ruta, hs.buf, hs.n, 0) : (bigfs_write(hs.fs, hs.ino, hs.base, hs.buf, hs.n) == (int64_t)hs.n ? 0 : -1);
+    if (r) { hs.err = 1; return -1; }
+    hs.base += hs.n; hs.n = 0;
+    return 0;
+}
+static int hs_pon(void *u, uint64_t off, const void *b, uint32_t n)
+{
+    (void)u; (void)off;
+    const uint8_t *q = (const uint8_t *)b;
+    while (n) {
+        if (hs.n == HD_BUF && hs_vuelca()) return -1;
+        uint32_t k = HD_BUF - hs.n < n ? HD_BUF - hs.n : n;
+        mcopy(hs.buf + hs.n, q, k); hs.n += k; q += k; n -= k;
+    }
+    return hs.err ? -1 : 0;
+}
+static int hs_reescribe(void *u, uint64_t off, const void *b, uint32_t n)
+{
+    (void)u;
+    if (hs_vuelca()) return -1;
+    if (hs.usu) return unid_pwrite(hs.ruta, off, b, n, 0) == 0 ? 0 : -1;
+    return bigfs_write(hs.fs, hs.ino, off, b, n) == (int64_t)n ? 0 : -1;
+}
+static void hd_libera(int borra)
+{
+    if (borra && hs.ruta[0]) { if (hs.usu) (void)unid_borrar(hs.ruta, 0); else if (hs.fs) (void)bigfs_unlink(hs.fs, hs.ruta); }
+    if (hs.buf) { kfree(hs.buf); hs.buf = 0; }
+    if (he_mem) { kfree(he_mem); he_mem = 0; } he = 0;
+    if (he_out) { kfree(he_out); he_out = 0; }
+    if (hm_mem) { kfree(hm_mem); hm_mem = 0; }
+    if (a_tmp) { kfree(a_tmp); a_tmp = 0; }
+    if (sbuf) { kfree(sbuf); sbuf = 0; }
+    hs.ruta[0] = 0; hd_on = 0; a_anillo = 0;
+}
+static int hd_empieza(uint32_t mode)
+{
+    uint32_t W = fb_get_width(), H = fb_get_height(), d = opt_div;
+    if (!fb_is_active()) return -19;
+    ow = (W / d) & ~1u; oh = (H / d) & ~1u;
+    if (ow < 16 || oh < 16) return -19;
+    for (uint32_t i = 0; i < sizeof hs; i++) ((uint8_t *)&hs)[i] = 0;
+    uint32_t maxf = opt_fps * 3600u * HD_HORAS + 64u, maxa = (uint32_t)((uint64_t)ARATE * 3600u * HD_HORAS / ACH_SAMP + 64u);
+    he_mem = kmalloc((size_t)h264e_tam(ow, oh)); he_cap = h264e_max_trama(ow, oh); he_out = (uint8_t *)kmalloc(he_cap);
+    hm_mem = kmalloc((size_t)mp4w_tam_indices(maxf, maxa)); hs.buf = (uint8_t *)kmalloc(HD_BUF);
+    a_tmp = (int16_t *)kmalloc(ACH_SAMP * 2u);
+    if (d > 1) sbuf = (uint32_t *)kmalloc((size_t)ow * oh * 4u);
+    if (!he_mem || !he_out || !hm_mem || !hs.buf || !a_tmp || (d > 1 && !sbuf)) { hd_libera(0); return -12; }
+    he = h264e_init(he_mem, ow, oh, HD_QP, 0x7FFFFFFFu);
+    if (!he) { hd_libera(0); return -22; }
+    /* el archivo: Mi unidad (Videos) si hay pendrive de SOMA; si no, /capturas del almacen */
+    int au = (mode & SC_AUDIO) != 0;
+    const char *ext = au ? ".mov" : ".mp4";
+    hs.usu = acceso_usuario();
+    if (hs.usu) {
+        char dir[64]; acceso_carpeta(ACC_VIDEOS, dir, sizeof dir);
+        struct acc_sec as;
+        if (acceso_libre(dir, "pantalla_", ext, hs.ruta, sizeof hs.ruta) != 0 || acceso_sec_abre(&as, hs.ruta) != 0) { hs.ruta[0] = 0; hd_libera(0); return -28; }
+    } else {
+        int e = 0; hs.fs = bigfs_sys(&e);
+        if (!hs.fs) { hd_libera(0); return -19; }
+        ensure_dir(hs.fs, "/capturas"); next_name(hs.fs, "/capturas", "pantalla_", ext, hs.ruta, sizeof hs.ruta);
+        if (bigfs_create(hs.fs, hs.ruta, &hs.ino) < 0) { hs.ruta[0] = 0; hd_libera(0); return -28; }
+    }
+    static uint8_t sps[64], pps[32];
+    struct mp4w_cfg c = { ow, oh, maxf, au ? ARATE : 0u, au, sps, pps, h264e_sps(he, sps, sizeof sps), h264e_pps(he, pps, sizeof pps), hs_pon, hs_reescribe, 0 };
+    if (mp4w_abre(&hm, &c, hm_mem, maxa)) { hd_libera(1); return -28; }
+    a_hecho = 0; hd_clave_ms = 0; hd_ult_ms = 0;
+    a_anillo = au; hd_on = 1;
+    return 0;
+}
+/* el audio que ya esta completo (trozos enteros), o todo lo que haya si `todo` */
+static void hd_audio(int todo)
+{
+    if (!(rec_mode & SC_AUDIO)) return;
+    for (;;) {
+        uint64_t hay = apos > a_hecho ? apos - a_hecho : 0;
+        uint64_t ini = a_hecho % ACH_SAMP; uint32_t k = (uint32_t)(ACH_SAMP - ini);
+        if (hay < k) { if (!todo || !hay) return; k = (uint32_t)hay; }
+        uint32_t c = (uint32_t)((a_hecho / ACH_SAMP) % AMAXCH);
+        if (ach[c]) { mcopy(a_tmp, ach[c] + ini, k * 2u); }
+        else for (uint32_t i = 0; i < k; i++) a_tmp[i] = 0;
+        (void)mp4w_audio(&hm, a_tmp, k);
+        a_hecho += k;
+        if (a_hecho % ACH_SAMP == 0 && ach[c]) { int16_t *f = ach[c]; ach[c] = 0; kfree(f); }   /* el trozo se puede reutilizar */
+    }
+}
+static void hd_trama(void)
+{
+    uint64_t a = timer_get_uptime_ms();
+    uint32_t W = fb_get_width(), H = fb_get_height(), d = opt_div;
+    const volatile uint32_t *fbp = fb_get_buffer();
+    if (!fb_is_active() || !fbp || (W / d & ~1u) != ow || (H / d & ~1u) != oh) { nskip++; return; }   /* cambio de resolucion */
+    const uint32_t *src = (const uint32_t *)fbp; uint32_t st = W;
+    if (d > 1) { scrcap_box((const uint32_t *)fbp, W, ow, oh, d, sbuf); src = sbuf; st = ow; }
+    int clave = 0, forzar = !nvf || a - hd_clave_ms >= HD_CLAVE_MS;
+    int32_t r = h264e_trama(he, src, st, forzar, 0, he_out, he_cap, &clave);
+    if (r < 0) { nskip++; return; }
+    if (clave) hd_clave_ms = a;
+    if (mp4w_video(&hm, he_out, (uint32_t)r, nvf ? (uint32_t)(a - hd_ult_ms) : 0, clave)) {
+        pend_stop = 1; setmsg(hm.n >= hm.c.max_tramas ? "Grabacion demasiado larga: se para y se guarda" : "No cabe mas en el disco: se para y se guarda");
+        return;
+    }
+    hd_ult_ms = a; nvf++; vbytes = hm.pos; if (r < 64) ndup++;
+    hd_audio(0);
+    uint64_t b = timer_get_uptime_ms();
+    enc_sum += (uint32_t)(b - a); enc_cnt++; fps_n++;
+    if (!fps_t0) fps_t0 = b;
+    if (b - fps_t0 >= 1000) { G.fps_x10 = (uint32_t)((uint64_t)fps_n * 10000u / (b - fps_t0)); fps_n = 0; fps_t0 = b; }
+}
+static int hd_guarda(char *used, uint32_t max)
+{
+    uint64_t fin = timer_get_uptime_ms();
+    if (nvf < 1) { hd_libera(1); return -61; }
+    if (rec_mode & SC_AUDIO) { a_on = 1; a_pad((fin - t0) * (ARATE / 1000u)); }
+    a_on = 0; for (int i = 0; i < 200 && tap_in; i++) thread_sleep(2);
+    hd_audio(1);
+    int rc = mp4w_cierra(&hm, (uint32_t)(fin - hd_ult_ms));
+    if (rc == 0) rc = hs_vuelca();
+    if (rc != 0) { hd_libera(1); return -28; }
+    char nm[BIGFS_PATH_MAX + 1]; cpy(nm, sizeof nm, hs.ruta);
+    if (used) { uint32_t q = 0; ap_s(used, max, &q, nm); }
+    remember(nm);
+    hd_libera(0);
+    return 0;
+}
+
 static int start_now(uint32_t mode)
 {
     if (rec_on || saving) return -16;
     if (!(mode & (SC_VIDEO | SC_AUDIO))) return -22;
-    if (!bigfs_sys(&(int){0})) { return -19; }
+    if (!bigfs_sys(&(int){0}) && !((mode & SC_VIDEO) && opt_hd && acceso_usuario())) { return -19; }   /* SOMA_616: en HD basta Mi unidad */
     v_free(); a_free(); a_full = 0; a_on = 0; G.frames = 0;
-    if (mode & SC_VIDEO) { int r = rec_alloc(); if (r < 0) return r; }
+    if ((mode & SC_VIDEO) && opt_hd) {                       /* SOMA_616_GRABACION_HD */
+        if ((mode & SC_AUDIO) && !audio_sys_available()) { mode &= ~SC_AUDIO; setmsg("No hay salida de audio: se graba solo la imagen"); }
+        int r = hd_empieza(mode); if (r < 0) return r;
+    } else if (mode & SC_VIDEO) { int r = rec_alloc(); if (r < 0) return r; }
     if (mode & SC_AUDIO) {
         if (!audio_sys_available()) {
             if (!(mode & SC_VIDEO)) return -19 - 1000 + 1;                    /* -1018: sin salida de audio */
@@ -345,6 +502,7 @@ static int save_all(const char *path, char *used, uint32_t max)
 int scrcap_discard(void)
 {
     rec_on = 0; a_on = 0; for (int i = 0; i < 200 && tap_in; i++) thread_sleep(2);
+    if (hd_on) hd_libera(1);                                     /* SOMA_616_GRABACION_HD */
     v_free(); a_free(); G.frames = 0;
     return 0;
 }
@@ -354,7 +512,7 @@ int scrcap_stop(const char *path, char *used, uint32_t max)
     if (!rec_on) return -61;
     if (saving) return -16;
     saving = 1; rec_on = 0;
-    int rc = save_all(path, used, max);
+    int rc = hd_on ? hd_guarda(used, max) : save_all(path, used, max);   /* SOMA_616_GRABACION_HD */
     saving = 0;
     if (rc != -12 && rc != -28) scrcap_discard();                             /* si falta sitio se conserva lo grabado para reintentar */
     return rc;
@@ -374,6 +532,13 @@ void scrcap_info_get(struct scrcap_info *o)
     G.audio_calls = tap_calls; G.audio_rate = tap_rate; G.busy_shot = busy_shot;
     *o = G;
 }
+int scrcap_formato_hd(void) { return opt_hd; }
+int scrcap_estado(uint32_t *rec_ms)                            /* SOMA_614_CAPTURA_BARRA: para la barra (cada fotograma) */
+{
+    uint64_t now = timer_get_uptime_ms();
+    if (rec_ms) *rec_ms = (rec_on || saving) ? (uint32_t)(now - t0) : 0;
+    return saving ? SC_SAVING : rec_on ? SC_REC : (pend_start || pend_shot) ? SC_WAIT : SC_IDLE;
+}
 void scrcap_set_options(uint32_t fps, uint32_t div)
 {
     if (rec_on || saving) return;
@@ -382,24 +547,29 @@ void scrcap_set_options(uint32_t fps, uint32_t div)
 }
 
 /* ---- peticiones asincronas y hilo ---- */
+static struct despertador sc_desp;                             /* SOMA_564_CAPTURA_AVISADA */
 int scrcap_shot_async(const char *path, uint32_t delay_ms)
 {
+    if (!perm_ok(PR_PANTALLA)) return PERM_DENEGADO;                 /* SOMA_604_PERMISOS */
     if (!started) return -19;
     if (pend_shot || busy_shot) return -16;
     pend_path[0] = 0; if (path) cpy(pend_path, sizeof pend_path, path);
     pend_shot_at = timer_get_uptime_ms() + delay_ms; pend_shot = 1;
+    despertador_avisa(&sc_desp);                                 /* SOMA_564_CAPTURA_AVISADA */
     return 0;
 }
 int scrcap_start(uint32_t mode, uint32_t delay_ms)
 {
+    if (!perm_ok(PR_PANTALLA)) return PERM_DENEGADO;                 /* SOMA_604_PERMISOS */
     if (!started) return -19;
     if (rec_on || saving || pend_start) return -16;
-    if (!delay_ms) return start_now(mode);
+    if (!delay_ms) { int r = start_now(mode); despertador_avisa(&sc_desp); return r; }   /* SOMA_564_CAPTURA_AVISADA */
     pend_start_mode = mode; pend_start_at = timer_get_uptime_ms() + delay_ms; pend_start = 1;
+    despertador_avisa(&sc_desp);
     return 0;
 }
-int scrcap_stop_async(void) { if (pend_start) { pend_start = 0; return 0; } if (!rec_on) return -61; pend_stop = 1; return 0; }
-void scrcap_hotkey(int ctrl) { if (ctrl) hk_toggle = 1; else hk_shot = 1; }
+int scrcap_stop_async(void) { if (pend_start) { pend_start = 0; despertador_avisa(&sc_desp); return 0; } if (!rec_on) return -61; pend_stop = 1; despertador_avisa(&sc_desp); return 0; }   /* SOMA_564 */
+void scrcap_hotkey(int ctrl) { if (ctrl) hk_toggle = 1; else hk_shot = 1; despertador_avisa(&sc_desp); }   /* SOMA_564_CAPTURA_AVISADA */
 
 static void report(const char *what, int r, const char *name)
 {
@@ -407,6 +577,7 @@ static void report(const char *what, int r, const char *name)
     if (r == 0) { ap_s(m, sizeof m, &p, what); ap_s(m, sizeof m, &p, " guardado en "); ap_s(m, sizeof m, &p, name); }
     else { ap_s(m, sizeof m, &p, "No se pudo guardar: "); ap_s(m, sizeof m, &p, r <= -1000 ? (r == -1019 ? "no hay pantalla grafica" : "no hay salida de audio") : errtxt(r)); }
     setmsg(m); clip_toast(m);
+    gui_despierta();                                             /* SOMA_614_CAPTURA_BARRA: la camara de la barra cambia */
 }
 
 static void daemon_main(void *arg)
@@ -418,7 +589,7 @@ static void daemon_main(void *arg)
         if (hk_toggle) {
             hk_toggle = 0;
             if (rec_on) pend_stop = 1;
-            else { int r = start_now(SC_VIDEO | SC_AUDIO); if (r == 0) clip_toast("Grabando pantalla y audio: Control+ImprPant para parar"); else report("Video", r, ""); }
+            else { int r = start_now(SC_VIDEO | SC_AUDIO); gui_despierta(); if (r == 0) clip_toast("Grabando pantalla y audio: Control+ImprPant para parar"); else report("Video", r, ""); }
         }
         if (pend_shot && now >= pend_shot_at) {
             char name[96]; name[0] = 0; char pth[96]; cpy(pth, sizeof pth, pend_path);
@@ -428,23 +599,30 @@ static void daemon_main(void *arg)
         }
         if (pend_start && now >= pend_start_at) {
             pend_start = 0; int r = start_now(pend_start_mode);
-            if (r == 0) setmsg("Grabando..."); else report("Captura", r, "");
+            if (r == 0) { setmsg("Grabando..."); gui_despierta(); } else report("Captura", r, "");   /* SOMA_614_CAPTURA_BARRA */
         }
         if (pend_stop) {
             pend_stop = 0; char name[96]; name[0] = 0;
-            setmsg("Guardando..."); int r = scrcap_stop(0, name, sizeof name);
+            setmsg("Guardando..."); gui_despierta(); int r = scrcap_stop(0, name, sizeof name);
             report((rec_mode & SC_VIDEO) ? "Video" : "Audio", r, name);
         }
         if (rec_on == 1) {
             if (now >= next_frame) {
-                grab_frame();
+                if (hd_on) hd_trama(); else grab_frame();          /* SOMA_616_GRABACION_HD */
                 uint32_t period = 1000u / opt_fps; uint64_t after = timer_get_uptime_ms();
                 next_frame += period; if (next_frame + period < after) next_frame = after;
             }
             uint64_t w = next_frame > timer_get_uptime_ms() ? next_frame - timer_get_uptime_ms() : 0;
             thread_sleep(w > 10 ? 10 : (uint32_t)(w ? w : 1));
         } else if (rec_on == 2 && a_full) { rec_on = 2; thread_sleep(50); }
-        else thread_sleep(rec_on ? 30 : 50);                     /* SOMA_522_RED_REPOSO: sin grabar, cada 50 ms (antes 25) */
+        else if (rec_on) thread_sleep(30);
+        else {   /* SOMA_564_CAPTURA_AVISADA: sin grabar miraba cada 50 ms (SOMA_522); ahora duerme hasta que le piden algo (las
+                  * funciones de arriba le avisan) o hasta la hora de una captura con retardo; como mucho 1 s */
+            uint64_t t = timer_get_uptime_ms(), lim = t + 1000u;
+            if (pend_shot && pend_shot_at < lim) lim = pend_shot_at;
+            if (pend_start && pend_start_at < lim) lim = pend_start_at;
+            despertador_espera(&sc_desp, lim > t ? (uint32_t)(lim - t) : 1u);
+        }
         if (quit_req) break;
     }
 }
@@ -469,6 +647,7 @@ static void status_text(char *o, uint32_t max, uint32_t *p)
         ap_s(o, max, p, ", "); ap_d(o, max, p, i.rec_ms / 1000u); ap_s(o, max, p, " s");
     }
     ap_s(o, max, p, "\n  ajustes: "); ap_d(o, max, p, i.fps); ap_s(o, max, p, " tramas/s, escala 1/"); ap_d(o, max, p, i.div);
+    ap_s(o, max, p, opt_hd ? ", formato H.264 (MP4; MOV con sonido)" : ", formato AVI (MJPG)");   /* SOMA_616_GRABACION_HD */
     ap_s(o, max, p, "\n  video: "); ap_d(o, max, p, i.w); ap_s(o, max, p, "x"); ap_d(o, max, p, i.h); ap_s(o, max, p, ", tramas "); ap_d(o, max, p, i.frames);
     ap_s(o, max, p, " (repetidas "); ap_d(o, max, p, i.dup); ap_s(o, max, p, ", perdidas "); ap_d(o, max, p, i.skipped); ap_s(o, max, p, "), ritmo "); ap_d(o, max, p, i.fps_x10 / 10u); ap_s(o, max, p, ","); ap_d(o, max, p, i.fps_x10 % 10u);
     ap_s(o, max, p, " /s, "); ap_d(o, max, p, i.enc_ms); ap_s(o, max, p, " ms por trama");
@@ -528,9 +707,15 @@ int scrcap_command(const char *args, char *out, uint32_t max)
         if (rec_on) ap_s(out, max, &p, "captura: para la grabacion antes de cambiar ajustes");
         else if (seq(sub, "fps")) { if (v < 1 || v > 30) ap_s(out, max, &p, "uso: captura fps 1..30"); else { scrcap_set_options(v, opt_div); ap_s(out, max, &p, "captura: tramas por segundo cambiado"); } }
         else { if (v < 1 || v > 4) ap_s(out, max, &p, "uso: captura escala 1..4 (1 = tamano completo, 2 = mitad...)"); else { scrcap_set_options(opt_fps, v); ap_s(out, max, &p, "captura: escala cambiada"); } }
+    } else if (seq(sub, "formato")) {                                     /* SOMA_616_GRABACION_HD */
+        tok(&q, a1, sizeof a1);
+        if (rec_on) ap_s(out, max, &p, "captura: para la grabacion antes de cambiar el formato");
+        else if (seq(a1, "hd") || seq(a1, "mp4") || seq(a1, "h264")) { opt_hd = 1; ap_s(out, max, &p, "captura: los videos se guardan en H.264 (MP4, o MOV si llevan sonido)"); }
+        else if (seq(a1, "avi") || seq(a1, "mjpg")) { opt_hd = 0; ap_s(out, max, &p, "captura: los videos se guardan en AVI (MJPG, como antes)"); }
+        else ap_s(out, max, &p, "uso: captura formato hd|avi");
     } else if (seq(sub, "abrir")) {
         extern void gui_open_capture(void); gui_open_capture(); ap_s(out, max, &p, "Captura abierta.");
-    } else ap_s(out, max, &p, "uso: captura estado|foto [ruta]|video [seg]|audio [seg]|av [seg]|iniciar video|audio|av|parar|descartar|fps N|escala N|abrir");
+    } else ap_s(out, max, &p, "uso: captura estado|foto [ruta]|video [seg]|audio [seg]|av [seg]|iniciar video|audio|av|parar|descartar|fps N|escala N|formato hd|avi|abrir");
 end:
     kprint(out); kprint("\n");
     return 1;

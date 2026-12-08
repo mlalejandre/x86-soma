@@ -1,5 +1,6 @@
 /* SOMA_460_COMPRESOR: ver arc_core.h. */
 #include "arc_core.h"
+#include "arc_motor.h"   /* SOMA_588 */
 
 /* ================================================================ utilidades */
 static uint32_t slen(const char *s) { uint32_t n = 0; while (s[n]) n++; return n; }
@@ -967,4 +968,50 @@ int arc_zipw_fin(struct arc_zipw *w, const char *comentario)
     r = esc(w, f, 22);
     if (!r && cl) r = esc(w, comentario, cl);
     return r;
+}
+
+/* ================================================================ SOMA_588_COMPRESOR_AISLADO: la lista en bytes (arc_motor.h),
+ * para pasarla entre el nucleo y arcsvc */
+struct arcm_cab { uint32_t magic, formato, n, nn; uint64_t total_tam, total_comp; uint32_t cifradas, raras; };
+#define ARCM_MAGIC 0x4C435241u   /* "ARCL" */
+uint32_t arcm_lista_tam(const struct arc_lista *l)
+{
+    uint64_t t = (uint64_t)sizeof(struct arcm_cab) + (uint64_t)l->n * sizeof(struct arc_ent) + l->nn;
+    return t > 0xFFFFFFF0u ? 0 : (uint32_t)t;
+}
+uint32_t arcm_lista_pon(const struct arc_lista *l, uint8_t *b, uint32_t cap)
+{
+    uint32_t t = arcm_lista_tam(l);
+    if (!t || t > cap) return 0;
+    struct arcm_cab h; zero(&h, sizeof h);
+    h.magic = ARCM_MAGIC; h.formato = (uint32_t)l->formato; h.n = l->n; h.nn = l->nn;
+    h.total_tam = l->total_tam; h.total_comp = l->total_comp; h.cifradas = l->cifradas; h.raras = l->raras;
+    cpy(b, &h, sizeof h);
+    if (l->n) cpy(b + sizeof h, l->e, l->n * (uint32_t)sizeof(struct arc_ent));
+    if (l->nn) cpy(b + sizeof h + l->n * sizeof(struct arc_ent), l->nombres, l->nn);
+    return t;
+}
+int arcm_lista_de(struct arc_lista *l, const uint8_t *b, uint32_t n)
+{
+    struct arcm_cab h;
+    arc_lista_ini(l, ARC_DESCONOCIDO);
+    if (n < sizeof h) return ARC_E_FORMATO;
+    cpy(&h, b, sizeof h);
+    if (h.magic != ARCM_MAGIC || h.formato >= ARC_NFORMATOS || h.n > ARC_MAX_ENTRADAS) return ARC_E_FORMATO;
+    uint64_t t = (uint64_t)sizeof h + (uint64_t)h.n * sizeof(struct arc_ent) + h.nn;
+    if (t != n) return ARC_E_FORMATO;
+    l->formato = (int)h.formato;
+    l->e = h.n ? (struct arc_ent *)arc_alloc(h.n * (uint32_t)sizeof(struct arc_ent)) : 0;
+    l->nombres = (char *)arc_alloc(h.nn ? h.nn : 1);
+    if ((h.n && !l->e) || !l->nombres) { arc_lista_libera(l); return ARC_E_MEMORIA; }
+    if (h.n) cpy(l->e, b + sizeof h, h.n * (uint32_t)sizeof(struct arc_ent));
+    if (h.nn) cpy(l->nombres, b + sizeof h + (uint64_t)h.n * sizeof(struct arc_ent), h.nn);
+    l->n = l->cap = h.n; l->nn = l->ncap = h.nn;
+    l->total_tam = h.total_tam; l->total_comp = h.total_comp; l->cifradas = h.cifradas; l->raras = h.raras;
+    for (uint32_t i = 0; i < l->n; i++) {                           /* cada nombre, dentro y terminado; los tipos, conocidos */
+        const struct arc_ent *e = &l->e[i];
+        if (e->nlen > ARC_MAX_NOMBRE || (uint64_t)e->nombre + e->nlen >= l->nn || l->nombres[e->nombre + e->nlen] != 0 || e->tipo > ARC_T_OTRO)
+            { int f = l->formato; arc_lista_libera(l); l->formato = f; return ARC_E_FORMATO; }
+    }
+    return 0;
 }

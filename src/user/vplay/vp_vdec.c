@@ -144,7 +144,7 @@ void vd_reset(void)
 }
 
 /* YUV 4:2:0 (BT.601, rango de video) -> XRGB, con enteros */
-static void yuv_to_xrgb(const uint8_t *y, uint32_t ys, const uint8_t *u, const uint8_t *v, uint32_t cs, uint32_t w, uint32_t h, uint32_t *dst, uint32_t dstride)
+void vp_yuv_a_xrgb(const uint8_t *y, uint32_t ys, const uint8_t *u, const uint8_t *v, uint32_t cs, uint32_t w, uint32_t h, uint32_t *dst, uint32_t dstride)
 {
     for (uint32_t j = 0; j < h; ++j) {
         const uint8_t *py = y + (size_t)j * ys, *pu = u + (size_t)(j >> 1) * cs, *pv = v + (size_t)(j >> 1) * cs;
@@ -207,7 +207,7 @@ int vd_decode(const uint8_t *s, uint32_t n, uint32_t ts, uint32_t *dst, uint32_t
             if (w > vd_w) w = vd_w;
             if (h > vd_h) h = vd_h;
             *ow = w; *oh = h;
-            if (dst && w && h && w <= dstride) yuv_to_xrgb((const uint8_t *)f->pv_y_buf, f->u4_y_strd, (const uint8_t *)f->pv_u_buf, (const uint8_t *)f->pv_v_buf, f->u4_u_strd, w, h, dst, dstride);
+            if (dst && w && h && w <= dstride) vp_yuv_a_xrgb((const uint8_t *)f->pv_y_buf, f->u4_y_strd, (const uint8_t *)f->pv_u_buf, (const uint8_t *)f->pv_v_buf, f->u4_u_strd, w, h, dst, dstride);
         }
         if (!r) { ok = 0; if (!used) break; }
         if (!n) break;

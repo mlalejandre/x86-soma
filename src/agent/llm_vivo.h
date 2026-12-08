@@ -25,12 +25,17 @@ struct lv_res {
     char *lin; uint32_t lcap;              /* trabajo: una linea de eventos */
     char err[160];                         /* un error que llego dentro del streaming */
     int  eventos;                          /* lineas data: leidas */
+    char fin[24];                          /* SOMA_598_LLM_SIN_CORTES: por que paro el modelo (stop, length, max_tokens, MAX_TOKENS...) */
 };
 
 /* Decodifica una respuesta en streaming. raw: lo recibido hasta ahora (con cabeceras HTTP si `cabeceras`: entonces respeta
  * Transfer-Encoding: chunked); `final` = la respuesta esta completa (se lee tambien la ultima linea sin salto).
  * Devuelve 1 si es (o empieza como) un streaming SSE, 0 si el cuerpo es JSON normal (el servidor no hizo streaming), -1 si aun no
  * hay cuerpo. El texto queda sin el <think>...</think> (que va al razonamiento). */
+/* SOMA_598: 1 si el modelo paro por el limite de salida (no porque hubiera terminado) */
+int  lv_fin_por_limite(const char *fin);
+/* SOMA_598: por que paro, en una respuesta JSON normal (sin streaming); fin vacio si no lo dice */
+void lv_fin_json(const char *json, char *fin, uint32_t cap);
 int  lv_sse(int fmt, const char *raw, uint32_t n, int cabeceras, int final, struct lv_res *r);
 /* Separa <think>...</think> del principio de un texto acumulado (motor local). */
 void lv_think(const char *s, uint32_t n, struct lv_res *r);

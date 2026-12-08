@@ -1483,11 +1483,12 @@ static void ops_ejecuta(struct mem_pet *pt)
     for (uint32_t i = 0; m[i]; i++) if (m[i] == '\n') m[i] = ' ';
     ops_msg(m);
 }
+static struct despertador g_ops_desp;                          /* SOMA_561_HILOS_AVISADOS */
 static void ops_hilo(void *arg)
 {
     (void)arg;
     for (;;) {
-        thread_sleep(40);
+        despertador_espera(&g_ops_desp, 1000u);                  /* SOMA_561_HILOS_AVISADOS: antes miraba cada 40 ms; lo avisa memoria_gui_pide */
         if (!g_pet_hay) continue;
         struct mem_pet pt = g_pet;
         g_pet_hay = 0;
@@ -1503,6 +1504,7 @@ int memoria_gui_pide(const struct mem_pet *p)
     if (!g_listo) inicia();
     if (g_ops_ocupado || g_pet_hay) return 0;
     g_ops_ocupado = 1; g_pet = *p; g_pet.gen = p->gen; g_pet_hay = 1; g_ver++;
+    despertador_avisa(&g_ops_desp);                              /* SOMA_561_HILOS_AVISADOS */
     return 1;
 }
 uint32_t memoria_gui_gen(void) { return g_gen; }

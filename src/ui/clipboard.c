@@ -180,7 +180,14 @@ void clip_toast(const char *msg)
     g_toast[k] = 0;
     g_toast_until = timer_get_uptime_ms() + 1800;
 }
-void clip_toast_ms(const char *msg, uint32_t ms) { clip_toast(msg); g_toast_until = timer_get_uptime_ms() + ms; }   /* SOMA_238 */
+/* SOMA_609_AVISOS: los que duran 3 s o mas informan de algo: van al historial y, con «no molestar», no se ensenan */
+#include "avisos.h"
+void clip_toast_ms(const char *msg, uint32_t ms)
+{
+    if (ms >= 3000 && !avisos_registra(msg, 0)) return;
+    clip_toast(msg); g_toast_until = timer_get_uptime_ms() + ms;   /* SOMA_238 */
+}
+void clip_aviso_urgente(const char *msg, uint32_t ms) { (void)avisos_registra(msg, 1); clip_toast(msg); g_toast_until = timer_get_uptime_ms() + ms; }
 /* SOMA_500_OSD: el aviso del volumen y del brillo (teclas del teclado) es una tarjeta con su icono, el numero y una barra que se
  * llena con suavidad; aparece y se desvanece. Antes era un aviso de texto: «Volumen 50 %  [##########----------]». */
 #define OSD_MS 1600u

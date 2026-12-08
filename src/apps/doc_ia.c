@@ -76,9 +76,8 @@ static void hilo(void *a)
 #undef PON
     pr[p] = 0; r[0] = 0;
     llm_trace_tag("documento");
-    int ok = llm_chat_ex(SYS, pr, 0, 0, 3000, r, IA_RESP, 300000u);
+    int ok = llm_chat_texto(SYS, pr, 3000, r, IA_RESP, 300000u);   /* SOMA_565_IA_SIN_RAZONAR */
     kfree(pr);
-    if (ok == 1 && it_sin_razonamiento(r) == 0) ok = 0;
     if (ok != 1) cpy(r, IA_RESP, llm_last_error[0] ? llm_last_error : "El modelo de lenguaje no ha contestado (mira Ajustes > Inteligencia artificial).");
     g_resp = r;
     int er = 0; char *t = ok == 1 ? doc_ia_limpia(r, &er) : r;

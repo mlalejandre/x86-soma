@@ -17,6 +17,11 @@ void audio_sys_owner_died(uint32_t tid);                /* un proceso termino: s
  * frames que aun esperan en la FIFO (sirven para situar el sonido en el tiempo). NULL = sin copia. Quien la da no debe bloquear. */
 typedef void (*audio_tap_fn)(const int16_t *stereo, uint32_t frames, uint32_t rate, uint32_t queued_frames);
 void audio_sys_set_tap(audio_tap_fn f);
+/* SOMA_608_BLUETOOTH_AUDIO: la salida. hw = 0 vuelve a la tarjeta de sonido; si no, todo lo que suene va a ese "hardware" (los
+ * auriculares Bluetooth), tambien lo que ya estaba sonando. nombre: para "audio info" y el aviso. */
+struct audio_hw;
+void audio_sys_salida(const struct audio_hw *hw, const char *nombre);
+const char *audio_sys_salida_nombre(void);              /* "" = la tarjeta */
 int  audio_sys_command(const char *args, char *out, uint32_t max);   /* shell: audio info|tone|test|play|stop|vol|stat */
 
 #endif

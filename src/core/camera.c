@@ -1,4 +1,5 @@
 /* SOMA_178_T480S: motor de la camara web. Ver camera.h */
+#include "permisos.h"   /* SOMA_604_PERMISOS */
 #include "acceso.h"      /* SOMA_363_ACCESO */
 #include "fs.h"
 #include <stdint.h>
@@ -165,6 +166,7 @@ void camera_stop(void)
 
 int camera_start(uint32_t w, uint32_t h, uint32_t fps)
 {
+    if (!perm_ok(PR_CAMARA)) { setmsg("sin permiso para la camara (Ajustes > Privacidad)"); return PERM_DENEGADO; }   /* SOMA_604_PERMISOS */
     if (running) camera_stop();
     g_msg[0] = 0; fr_ok = fr_bad = dec_ok = dec_err = 0; fps_x10 = 0; fps_n = 0; fps_t0 = 0; last_bytes = 0; jseq = dseq = 0; jlen = 0; dec_last_err = 0;
     if (cam_hw_probe(&hw) != 0) { setmsg(hw.why[0] ? hw.why : "no hay camara"); return -19; }

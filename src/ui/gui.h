@@ -15,6 +15,8 @@ void gui_open_file_manager(const char *folder);
 void gui_open_memview(void);
 void gui_open_layout(void);
 void gui_open_settings(void);
+void gui_estado_cambia(void);                /* SOMA_615_BATERIA: la bateria o el cargador cambiaron: releer y repintar la barra */
+void gui_despierta(void);                     /* SOMA_560_ESCRITORIO_ESPERA: algo nuevo para el escritorio (deja de esperar) */
 void gui_open_web(void);
 void gui_open_pdf(const char *path);        /* PARCHE 088 */
 void gui_open_sysmon(void);                  /* PARCHE 089 */

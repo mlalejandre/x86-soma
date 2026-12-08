@@ -48,6 +48,7 @@ int  llm_proto_chat_ex(const struct llm_conf *c, const char *system, const char 
 int  llm_proto_no_vision(int status, const char *err);
 /* SOMA_285_CHAT: conversacion de varios turnos. rol LLM_ROL_USER / LLM_ROL_ASSISTANT; las imagenes van con el ultimo mensaje del usuario. */
 enum { LLM_ROL_USER = 0, LLM_ROL_ASSISTANT = 1 };
+const char *llm_proto_sistema(void);                     /* SOMA_598: el sistema de llm_proto_chat */
 struct llm_msg { int rol; const char *text; };
 uint32_t llm_proto_chat_hist_size(const char *system, const struct llm_msg *m, int nm, const struct llm_img *img, int nimg);
 int  llm_proto_chat_hist(const struct llm_conf *c, const char *system, const struct llm_msg *m, int nm, const struct llm_img *img, int nimg,
@@ -62,7 +63,10 @@ int  llm_proto_model_list(const struct llm_conf *c, const char *json, char *out,
  * pequeno (tools/soma_lanzador.py) que lista los modelos .gguf y arranca o para llama-server. Campos de llm_conf_set (prov se ignora):
  * "lanzador" (direccion) y "clave-lanzador". */
 enum { LLM_L_STATUS = 0, LLM_L_MODELS, LLM_L_START, LLM_L_STOP,
-       LLM_L_EMB_STATUS, LLM_L_EMB_START, LLM_L_EMB_STOP };      /* SOMA_278_EMBEDDINGS: servidor de embeddings de la memoria */
+       LLM_L_EMB_STATUS, LLM_L_EMB_START, LLM_L_EMB_STOP,        /* SOMA_278_EMBEDDINGS: servidor de embeddings de la memoria */
+       LLM_L_CERT };                                             /* SOMA_573_IA_CIFRADA: el certificado del puerto con TLS */
+/* SOMA_573_IA_CIFRADA: de la respuesta de /v1/certificado: el PEM, su huella y el puerto con TLS. 1 = bien */
+int llm_proto_launcher_cert(const char *json, char *pem, uint32_t pmax, char *huella, uint32_t hmax, int *puerto);
 void llm_launcher_base(const struct llm_conf *c, char *out, uint32_t max);    /* direccion efectiva del lanzador */
 /* Peticion al lanzador. Devuelve la longitud del cuerpo (0 en los GET) o un LLM_P_* negativo. */
 int  llm_proto_launcher(const struct llm_conf *c, int what, const char *model, char *body, uint32_t max, struct llm_http *h);
@@ -95,4 +99,6 @@ enum { LLM_D_SIN_RED = 1, LLM_D_LISTO, LLM_D_CARGANDO, LLM_D_APAGADO, LLM_D_FALT
        LLM_D_SIN_LANZADOR, LLM_D_NADIE };
 int  llm_diag_texto(const struct llm_diag *d, char *out, uint32_t max);   /* devuelve el LLM_D_* */
 #endif
+extern uint32_t llm_proto_claude_tope;                /* SOMA_598: tope de salida que admite el modelo de Claude (lo aprende de su error) */
+uint32_t llm_proto_claude_tope_de(const char *err);
 extern uint32_t llm_proto_max_tokens;                 /* SOMA_260_LLM_TAM: max_tokens de llm_proto_chat (8192 como antes; lo fija llm.c) */

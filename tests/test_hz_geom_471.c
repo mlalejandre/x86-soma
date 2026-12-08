@@ -17,17 +17,20 @@ int main(void)
 {
     static const uint32_t res[][2] = { { 640, 480 }, { 800, 600 }, { 1024, 768 }, { 1280, 720 }, { 1366, 768 }, { 1920, 1080 }, { 2560, 1440 }, { 3840, 2160 } };
     srand(7);
+    for (int bat = 0; bat < 2; ++bat)                                  /* SOMA_615_BATERIA: sin bateria y con ella */
     for (int pos = 0; pos < 2; ++pos)                                  /* SOMA_489_HZ_UNICO: con la barra arriba y abajo */
     for (unsigned r = 0; r < sizeof res / sizeof res[0]; ++r) {
-        hz_barra_arriba = pos == 0;
+        hz_barra_arriba = pos == 0; hz_geom_bat = bat;
         uint32_t W = res[r][0], H = res[r][1];
         struct hz_barra_g g; hz_barra_geom(W, H, 130, 44, &g);
         struct hz_rect pant = { 0, 0, (int32_t)W, (int32_t)H };
         CK(dentro(g.barra, pant) && (hz_barra_arriba ? g.barra.y == 0 : g.barra.y + g.barra.h == (int32_t)H), "barra arriba o abajo %ux%u", W, H);
-        struct hz_rect *e[] = { &g.soma, &g.fichas, &g.red, &g.hora, &g.ayuda, &g.apagar };
-        for (int i = 0; i < 6; ++i) {
+        struct hz_rect *e[] = { &g.soma, &g.fichas, &g.avisos, &g.captura, &g.monitor, &g.red, &g.bateria, &g.hora, &g.ayuda, &g.apagar };   /* SOMA_568_BARRA_CAJONES, SOMA_614_CAPTURA_BARRA, SOMA_615_BATERIA */
+        int NE = (int)(sizeof e / sizeof e[0]);
+        if (!bat) { CK(g.bateria.w == 0, "sin bateria, sin hueco"); for (int i = 6; i + 1 < NE; ++i) e[i] = e[i + 1]; NE--; }
+        for (int i = 0; i < NE; ++i) {
             CK(e[i]->w > 0 && e[i]->h >= 24 && dentro(*e[i], g.barra), "elemento %d fuera o pequeno a %ux%u", i, W, H);
-            for (int j = i + 1; j < 6; ++j) CK(!solapa(*e[i], *e[j]), "%d y %d se solapan a %ux%u", i, j, W, H);
+            for (int j = i + 1; j < NE; ++j) CK(!solapa(*e[i], *e[j]), "%d y %d se solapan a %ux%u", i, j, W, H);
             if (i) CK(e[i - 1]->x < e[i]->x, "orden %d a %ux%u", i, W, H);
         }
         CK(g.fichas.w >= HZ_MAS_W, "sin sitio para +N a %ux%u", W, H);

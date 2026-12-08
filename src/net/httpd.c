@@ -375,6 +375,8 @@ static void httpd_load_conf(void)
     t[n > 0 ? n : 0] = 0;
     httpd_mode = httpd_conf_mode(t, httpd_default_mode());
 }
+static struct despertador httpd_desp;                    /* SOMA_569_REPOSO_VACIO */
+static void httpd_avisa(void) { despertador_avisa(&httpd_desp); }
 
 void httpd_thread_func(void *arg)
 {
@@ -414,7 +416,10 @@ void httpd_thread_func(void *arg)
             tcp_close(client);
             continue;                                   /* puede haber mas en cola */
         }
-        thread_sleep(timer_get_uptime_ms() - ultima_visita < 2000 ? 5 : 50);
+        /* SOMA_569_REPOSO_VACIO: en reposo ya no mira 20 veces por segundo: la pila TCP le avisa al establecerse una conexion
+         * entrante (tcp_aviso_aceptada) y, por si acaso, mira una vez por segundo. Tras atender a alguien, cada 5 ms como antes. */
+        if (timer_get_uptime_ms() - ultima_visita < 2000) thread_sleep(5);
+        else { tcp_aviso_aceptada = httpd_avisa; despertador_espera(&httpd_desp, 1000); }
     }
 }
 

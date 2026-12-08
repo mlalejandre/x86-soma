@@ -83,6 +83,11 @@ static void iv_boot(void) { if (!iv_ready) { iv_ready = 1; iv_defaults(&iv_insts
 #define g_last_vw (IV->g_last_vw)
 #define g_last_vh (IV->g_last_vh)
 static char g_gal[MAXG][96]; static int g_ng;
+/* SOMA_548_IMAGENES_QUIETAS: version de lo que se ve (para la copia de la ventana y el latido del escritorio, SOMA_545). Sube con
+ * cada llamada que puede cambiar el dibujo; y mientras el ultimo dibujo haya hecho alguna miniatura de la galeria (se hacen dos por
+ * fotograma, al dibujar), cambia en cada consulta para que el escritorio siga dibujando hasta tenerlas todas. */
+static uint32_t iv_ver = 1; static int iv_pend;
+uint32_t imgview_version(void) { return iv_pend ? ++iv_ver : iv_ver; }
 static uint32_t *g_th[MAXG]; static uint8_t g_thw[MAXG], g_thh[MAXG], g_thfail[MAXG];
 
 static int s_len(const char *s) { int n = 0; while (s && s[n]) n++; return n; }
@@ -130,7 +135,7 @@ static void after_load(void)
     g_alpha = 0; for (int i = 0; i < g_w * g_h; i += 13) if ((g_px[i] >> 24) != 0xFF) { g_alpha = 1; break; }
     build_mips(); g_zoom = 0; g_ox = g_oy = 0;
 }
-void imgview_load_file(const char *path)
+static void iv_carga(const char *path)                     /* SOMA_549_PDF_QUIETO: antes imgview_load_file (abajo, con la version) */
 {
     iv_boot();
     free_img();
@@ -194,8 +199,12 @@ static void make_thumb(int i)
     }
     wi_free(&im);
 }
+/* SOMA_549_PDF_QUIETO: decodificar cede la CPU (servicio aislado); si el escritorio dibuja la ventana mientras tanto, guarda una copia
+ * sin la imagen. La version sube antes y TAMBIEN despues. */
+void imgview_load_file(const char *path) { ++iv_ver; iv_carga(path); ++iv_ver; }
 void imgview_init(void)
 {
+    ++iv_ver;                                                     /* SOMA_548_IMAGENES_QUIETAS */
     iv_boot();
     scan_gallery();
     if (!g_px) {
@@ -357,6 +366,7 @@ void imgview_render_window(uint32_t x, uint32_t y, uint32_t w, uint32_t h, int s
             const char *bn = g_gal[i]; for (const char *q = g_gal[i]; *q; q++) if (*q == '/') bn = q + 1;
             fb_set_clip(cx + 2, cy + 64, cellw - 12, 18); tx(cx + 4, cy + 64, 18, bn, 10, i == g_gi ? KC_ACC : KC_DIM, 0); fb_set_clip(L.x, L.sy + 1, L.w, STRIP_H - 1);
         }
+        iv_pend = made > 0;                                       /* SOMA_548_IMAGENES_QUIETAS: quedan miniaturas por hacer */
         fb_reset_clip();
     }
     /* estado */
@@ -407,6 +417,7 @@ static void rotate(void)
 }
 int imgview_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h)
 {
+    ++iv_ver;                                                     /* SOMA_548_IMAGENES_QUIETAS */
     struct lay L; lay_of(&L, win_x, win_y, win_w, win_h);
     if (my < L.y + BAR_H) {
         struct btn b[12]; int nb = bar_buttons(&L, b);
@@ -437,6 +448,7 @@ int imgview_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y,
 }
 int imgview_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int wheel, int held)
 {
+    ++iv_ver;                                                     /* SOMA_548_IMAGENES_QUIETAS */
     struct lay L; lay_of(&L, win_x, win_y, win_w, win_h);
     int r = 0;
     if (g_drag) {
@@ -451,6 +463,7 @@ int imgview_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32
 }
 void imgview_handle_key(char ch)
 {
+    ++iv_ver;                                                     /* SOMA_548_IMAGENES_QUIETAS */
     int c = (uint8_t)ch;
     switch (c) {
     case 2: case 28: case 'p': go(-1); break;
@@ -469,6 +482,7 @@ void imgview_handle_key(char ch)
 }
 int imgview_clip_op(int op)
 {
+    ++iv_ver;                                                     /* SOMA_548_IMAGENES_QUIETAS */
     char msg[64];
     if (op == CLIP_OP_PASTE) {
         int w = 0, h = 0; const uint32_t *px = clip_image(&w, &h);
@@ -531,6 +545,7 @@ int imgview_clip_op(int op)
 /* SOMA_212_IMAGENES: instancias */
 int imgview_inst_new(void)
 {
+    ++iv_ver;                                                     /* SOMA_548_IMAGENES_QUIETAS */
     iv_boot();
     for (int k = 1; k <= IV_INST_MAX; ++k) {
         if (iv_used[k]) continue;
@@ -542,9 +557,10 @@ int imgview_inst_new(void)
     }
     return 0;
 }
-void imgview_select(int slot) { iv_boot(); if (slot >= 1 && slot <= IV_INST_MAX) IV = &iv_insts[slot]; }
+void imgview_select(int slot) { iv_boot(); if (slot >= 1 && slot <= IV_INST_MAX && IV != &iv_insts[slot]) { IV = &iv_insts[slot]; ++iv_ver; } }   /* SOMA_548_IMAGENES_QUIETAS: ++iv_ver si cambia */
 void imgview_inst_drop(int slot)
 {
+    ++iv_ver;                                                     /* SOMA_548_IMAGENES_QUIETAS */
     if (slot < 1 || slot > IV_INST_MAX || !iv_used[slot]) return;
     struct iv_inst *keep = IV;
     IV = &iv_insts[slot]; if (IV->g_px) free_img(); iv_defaults(IV);

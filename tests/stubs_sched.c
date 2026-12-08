@@ -34,5 +34,14 @@ volatile unsigned char kheap_owner;
 
 /* SOMA_192: thread.c llama a cpu_idle() desde el parche 166 (cpupower.c, que estas pruebas no enlazan): test_sched y test_mutex no enlazaban */
 void cpu_idle(void) { }
+void reloj_reposo_duerme(void) { cpu_idle(); }   /* SOMA_562_RELOJ_SIN_TIC: en el anfitrion, sin reposo sin tic */
 
 void vpn_tick(void) { }   /* SOMA_371_VPN: el hilo de red llama al tunel */
+
+/* SOMA_569_REPOSO_VACIO: thread.c (netd) se apunta a los envios de netif.c */
+void (*volatile netif_aviso_tx)(void);
+/* SOMA_575_RED_AVISA: netd pregunta si la tarjeta avisa con interrupcion */
+void (*volatile netif_aviso_irq)(void);
+int netif_irq_activa(void) { return 0; }
+int netif_irq_prepara(unsigned char v) { (void)v; return 0; }
+int apic_system_active(void) { return 0; }

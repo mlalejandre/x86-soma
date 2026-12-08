@@ -826,7 +826,13 @@ static int unid_lista(int show_all, const char *dir, char *out, uint32_t max, in
 
 /* SOMA_268_ACCESO: carpetas de la unidad del usuario para el gestor de archivos */
 int vfs_unid_mkdir(const char *name) { return unid_es(name) && unid_mkdir(name, 0) == 0 ? 0 : -1; }
-int vfs_unid_rename(const char *de, const char *a) { return unid_es(de) && unid_es(a) && unid_renombrar(de, a, 0) == 0 ? 0 : -1; }
+/* SOMA_585_CAJA_FUERTE: un renombrado no puede meter ni sacar nada de la caja fuerte (lo de fuera quedaria sin cifrar dentro, y al
+ * reves), ni mover la propia caja: eso se hace copiando por vfs_read/vfs_write, que cifran y descifran */
+int vfs_unid_rename(const char *de, const char *a)
+{
+    if (llv_en_caja(de) != llv_en_caja(a) || llv_caja_donde(de) == 1 || llv_caja_donde(a) == 1) return -1;
+    return unid_es(de) && unid_es(a) && unid_renombrar(de, a, 0) == 0 ? 0 : -1;
+}
 int vfs_unid_borrar_rec(const char *name) { return unid_es(name) && unid_borrar_rec(name, 0) == 0 ? 0 : -1; }
 
 static int vfs_write_core(const char *name, const char *data, uint32_t len);
@@ -835,10 +841,15 @@ static int vfs_write_core(const char *name, const char *data, uint32_t len);
 int (*vfs_llv_ruta)(const char *name);
 int (*vfs_llv_lee)(const uint8_t *in, uint32_t n, uint8_t *out);
 int (*vfs_llv_escribe)(const uint8_t *in, uint32_t n, uint8_t *out);
+int (*vfs_llv_caja)(const char *name);                                         /* SOMA_585_CAJA_FUERTE */
 int vfs_write_crudo(const char *name, const char *data, uint32_t len) { return vfs_write_core(name, data, len); }
 
 int vfs_write(const char *name, const char *data, uint32_t len)
 {
+    if (name && vfs_llv_caja && vfs_llv_caja(name) && !(vfs_llv_ruta && vfs_llv_ruta(name))) {   /* SOMA_585: sin contrasena, nada */
+        kprint("[CAJA] sin contrasena de sesion no se guarda nada en la caja fuerte (bloqueo contrasena)\n");
+        return -1;
+    }
     if (name && vfs_llv_ruta && vfs_llv_escribe && vfs_llv_ruta(name)) {          /* SOMA_395_LLAVERO: se guarda cifrado */
         if (agent_path_denied(name)) return -1;
         uint8_t *e = (uint8_t *)kmalloc(len + LLV_EXTRA + 1u);
@@ -913,6 +924,23 @@ int vfs_read(const char *name, char *buf_out, uint32_t max_len)
     if (is_proc_path(name)) return read_proc_file(name, buf_out, max_len);
     if (is_dev_path(name))  return read_dev_file(name, buf_out, max_len);
     if (vfs_agent_secret(name)) { buf_out[0] = '\0'; return -1; }          /* SOMA_193 */
+    if (unid_es(name) && vfs_llv_ruta && vfs_llv_lee && vfs_llv_ruta(name)) {   /* SOMA_585_CAJA_FUERTE: se descifra al leer */
+        uint64_t t = 0; int d = 0;
+        if (unid_tam(name, &t, &d) || d || t > FS_FILE_MAX + LLV_EXTRA) { buf_out[0] = '\0'; return -1; }
+        uint8_t *a = (uint8_t *)kmalloc((uint32_t)t + 1u), *o = (uint8_t *)kmalloc((uint32_t)t + 1u);
+        int r = -1;
+        if (a && o && unid_leer(name, 0, (char *)a, (uint32_t)t) == (int)t) {
+            if (llv_es_cifrado(a, (uint32_t)t)) r = vfs_llv_lee(a, (uint32_t)t, o);
+            else { for (uint32_t i = 0; i < t; i++) o[i] = a[i]; r = (int)t; }     /* dejado ahi desde otro sistema: tal cual */
+            if (r >= 0) { if ((uint32_t)r > max_len - 1u) r = (int)(max_len - 1u); memcpy(buf_out, o, (uint32_t)r); }
+            for (uint32_t i = 0; i < t; i++) { a[i] = 0; o[i] = 0; }
+        }
+        if (a) kfree(a);
+        if (o) kfree(o);
+        if (r < 0) { buf_out[0] = '\0'; return -1; }
+        buf_out[r] = '\0';
+        return r;
+    }
     if (unid_es(name)) {                                                    /* SOMA_267_DISCOS */
         int r = unid_leer(name, 0, buf_out, max_len - 1);
         if (r < 0) { buf_out[0] = '\0'; return -1; }
@@ -1603,7 +1631,7 @@ int vfs_read_at(const char *name, uint64_t off, void *buf, uint32_t n)
 {
     if (!name || (!buf && n)) return -1;
     if (vfs_agent_secret(name)) return -1;
-    if (unid_es(name)) return unid_leer(name, off, buf, n);
+    if (unid_es(name) && !(vfs_llv_caja && vfs_llv_caja(name))) return unid_leer(name, off, buf, n);   /* SOMA_585: la caja, descifrada */
     if (usb_otro(name)) return med_es(name) ? vfs_medios->leer(name, off, buf, n) : -1;
     uint32_t len = 0; char *d = vfs_read_alloc(name, &len);
     if (!d) return -1;

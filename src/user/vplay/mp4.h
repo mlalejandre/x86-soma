@@ -16,7 +16,8 @@ struct mp4_track {
     uint32_t timescale; uint64_t duration;                 /* en unidades de timescale */
     uint32_t width, height;                                /* video */
     uint32_t channels, rate;                               /* audio (segun la caja mp4a; la verdad esta en el esds) */
-    struct mp4_tab cfg;                                    /* avcC (video) o esds (audio) */
+    struct mp4_tab cfg;                                    /* avcC o hvcC (video) o esds (audio) */
+    uint32_t codec;                                        /* SOMA_582_MEDIA_HEVC: video 0 = H.264, 1 = H.265 (HEVC) */
     struct mp4_tab stts, ctts, stsc, stsz, stco, co64, stss;
     uint32_t nsamples;
 };
@@ -84,14 +85,15 @@ static inline void mp4_stbl(const uint8_t *b, uint64_t n, struct mp4_track *t, i
                 const uint8_t *e = c + 8; uint64_t en = cn - 8;
                 uint64_t es = mp4_be32(e);
                 if (es >= 8 && es <= en) {
-                    if ((mp4_is(e + 4, "avc1") || mp4_is(e + 4, "avc3")) && es >= 86) {
-                        *is_video = 1;
+                    int hevc = mp4_is(e + 4, "hvc1") || mp4_is(e + 4, "hev1");             /* SOMA_582_MEDIA_HEVC */
+                    if ((mp4_is(e + 4, "avc1") || mp4_is(e + 4, "avc3") || hevc) && es >= 86) {
+                        *is_video = 1; t->codec = hevc ? 1u : 0u;
                         t->width = ((uint32_t)e[32] << 8) | e[33]; t->height = ((uint32_t)e[34] << 8) | e[35];
                         uint64_t q = 86;                                                  /* cajas hijas tras los 78 bytes de VisualSampleEntry */
                         while (q + 8 <= es) {
                             uint64_t s2; uint32_t h2;
                             if (mp4_box(e + q, es - q, es - q, &s2, &h2) != 1) break;
-                            if (mp4_is(e + q + 4, "avcC") && s2 - h2 <= 0xFFFFFFu) { t->cfg.p = e + q + h2; t->cfg.n = (uint32_t)(s2 - h2); }
+                            if ((mp4_is(e + q + 4, hevc ? "hvcC" : "avcC")) && s2 - h2 <= 0xFFFFFFu) { t->cfg.p = e + q + h2; t->cfg.n = (uint32_t)(s2 - h2); }
                             q += s2;
                         }
                     } else if (mp4_is(e + 4, "mp4a") && es >= 36) {
@@ -214,6 +216,28 @@ static inline uint32_t mp4_avcc(const uint8_t *c, uint32_t n, uint8_t *out, uint
     for (int pass = 0; pass < 2; ++pass) {
         if (p >= n) return pass ? o : 0;
         uint32_t cnt = pass == 0 ? (uint32_t)(c[p] & 31) : c[p]; p++;
+        for (uint32_t i = 0; i < cnt; ++i) {
+            if (p + 2 > n) return 0;
+            uint32_t l = ((uint32_t)c[p] << 8) | c[p + 1]; p += 2;
+            if (p + l > n || o + 4 + l > max) return 0;
+            out[o++] = 0; out[o++] = 0; out[o++] = 0; out[o++] = 1;
+            for (uint32_t k = 0; k < l; ++k) out[o++] = c[p + k];
+            p += l;
+        }
+    }
+    return o;
+}
+
+/* SOMA_582_MEDIA_HEVC: hvcC -> VPS, SPS y PPS (y lo demas que traiga) en Annex B, y la longitud de cada NAL (1, 2 o 4) */
+static inline uint32_t mp4_hvcc(const uint8_t *c, uint32_t n, uint8_t *out, uint32_t max, uint32_t *nal_len)
+{
+    if (n < 23 || c[0] != 1) return 0;
+    *nal_len = (uint32_t)(c[21] & 3) + 1;
+    if (*nal_len == 3) return 0;
+    uint32_t narr = c[22], p = 23, o = 0;
+    for (uint32_t a = 0; a < narr; ++a) {
+        if (p + 3 > n) return 0;
+        uint32_t cnt = ((uint32_t)c[p + 1] << 8) | c[p + 2]; p += 3;
         for (uint32_t i = 0; i < cnt; ++i) {
             if (p + 2 > n) return 0;
             uint32_t l = ((uint32_t)c[p] << 8) | c[p + 1]; p += 2;

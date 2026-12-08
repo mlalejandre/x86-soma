@@ -29,9 +29,15 @@ static int pp_existe(const char *ruta) { return vfs_size(ruta) >= 0; }
 static int pp_automatico(void)
 {
 #if defined(__x86_64__)
+    /* SOMA_540_FWCFG_UNA_VEZ: la respuesta se guarda la primera vez. El bucle del escritorio la pregunta en cada vuelta mientras no
+     * se ha abierto Inicio (gui.c) y en QEMU con una entrada de prueba eso era recorrer el directorio de fw_cfg por E/S de puertos
+     * unas mil veces por segundo. Lo que trae fw_cfg no cambia mientras la maquina esta encendida. */
+    static int visto = -1;
+    if (visto >= 0) return visto;
     static const char *const n[] = { "opt/soma/sin_asistente", "opt/soma/cmds", "opt/soma/openurl", "opt/soma/selftest", "opt/soma/url", 0 };
-    for (int i = 0; n[i]; i++) if (fwcfg_open(n[i])) return 1;
-    return 0;
+    visto = 0;
+    for (int i = 0; n[i]; i++) if (fwcfg_open(n[i])) { visto = 1; break; }
+    return visto;
 #else
     return 1;                                  /* aarch64: sin fw_cfg no se distingue una prueba: solo con la orden */
 #endif

@@ -14,7 +14,9 @@ int  settings_handle_key(char c);
 int  settings_editor_face(void);            /* SOMA_184: cara del editor de texto (FFACE_*, 0 = DejaVu Sans Mono) */
 void settings_goto_voz(void);
 void settings_goto_redes(void);            /* SOMA_507_CAJONES */
+void settings_goto_bluetooth(void);        /* SOMA_597_BLUETOOTH_AJUSTES: "ajustes bluetooth" */
 void settings_goto_hora(void);             /* SOMA_332_HORA: "ajustes hora" */
 void settings_goto_sonido(void);           /* SOMA_250_TTS: "ajustes sonido" */              /* SOMA_246_VOZ_MODELOS: la proxima vez se ve la pagina Voz ("ajustes voz") */
+uint32_t settings_version(void);           /* SOMA_559_AJUSTES_QUIETOS: cambia cuando cambia algo que se ve */
 int  settings_tick(void);                   /* SOMA_175C: 1 = la pagina Redes cambio (la GUI repinta) */
 #endif

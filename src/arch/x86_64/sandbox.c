@@ -170,6 +170,12 @@ static int sbx_run_impl(struct sbx_call *c, const void *elf, size_t elf_len, uin
  * para el proceso; el nucleo la ve 1:1 en sh->frames). Devuelve el indice del proceso o < 0. Se termina con sbx_termina. */
 int sbx_lanza(struct sbx_call *c, const void *elf, size_t elf_len, uint32_t max_ms, uint32_t extra_sysmask, struct uregion *sh, uint64_t sh_va, uint32_t sh_pages)
 {
+    return sbx_lanza_ex(c, "tlstun", elf, elf_len, max_ms, extra_sysmask, sh, sh_va, sh_pages, 0);
+}
+/* SOMA_577_EMULADORES_FUERA: con nombre y opciones (SBX_L_HILOS: hilos de calculo en los nucleos secundarios; SBX_L_AVISO: puede
+ * esperar un aviso del nucleo con SYS_SOMA_ESPERA) */
+int sbx_lanza_ex(struct sbx_call *c, const char *nombre, const void *elf, size_t elf_len, uint32_t max_ms, uint32_t extra_sysmask, struct uregion *sh, uint64_t sh_va, uint32_t sh_pages, uint32_t opciones)
+{
     st.runs++;
     sh->frames = 0; sh->npages = 0;
     if (!c || !elf || !sh || (c->len && !c->data) || c->len > SBX_IN_MAX || c->in.heap_bytes == 0 || c->in.heap_bytes > SBX_HEAP_MAX) return SBX_E_ARGS;
@@ -181,14 +187,15 @@ int sbx_lanza(struct sbx_call *c, const void *elf, size_t elf_len, uint32_t max_
     }
     region_write(&c->r_in, 0, &c->in, sizeof c->in);
     if (c->len) region_write(&c->r_in, 64, c->data, c->len);
-    struct uexec_spec sp = {0}; sp.may_thr = 0;   /* SOMA_329; SOMA_352: entera a cero (max_sockets quedaba con basura de la pila) */
+    struct uexec_spec sp = {0}; sp.may_thr = (opciones & SBX_L_HILOS) ? 2 : 0;   /* SOMA_329; SOMA_352: entera a cero (max_sockets quedaba con basura de la pila) */
+    sp.con_aviso = (opciones & SBX_L_AVISO) ? 1 : 0;                                /* SOMA_577 */
     sp.sysmask = (1u << SYS_EXIT) | extra_sysmask;
     sp.regions[0] = &c->r_in; sp.regions[1] = &c->r_out; sp.regions[2] = &c->r_heap; sp.regions[3] = sh;
     sp.nregions = 4;
     sp.reserve_frames = sbx_reserve_override ? sbx_reserve_override : SBX_RESERVE_FRAMES;
     int idx = -2, err = 0;
     for (int tries = 0; tries < 400; ++tries) {
-        idx = usermode_exec_ex("tlstun", elf, elf_len, max_ms, &sp, &err);
+        idx = usermode_exec_ex(nombre ? nombre : "tlstun", elf, elf_len, max_ms, &sp, &err);
         if (idx != -2) break;
         thread_sleep(5);
     }
@@ -214,6 +221,7 @@ int sbx_copy_data(const struct sbx_call *c, void *dst, uint64_t n)
 struct sbx_svc {
     int      id, idx;                   /* idx de proceso (-1 = no hay) */
     volatile int ready, posted, inflight, replied, stop, busy;
+    volatile int despierta;             /* SOMA_577_SERVICIO_QUIETO: hay peticion o hay que parar (sin perder el aviso) */
     uint32_t caller_tid;                /* hilo del kernel que espera la respuesta (se le despierta al responder) */
     int64_t  result;
     uint32_t served, call_ms;
@@ -243,7 +251,7 @@ static void svc_teardown(struct sbx_svc *s)      /* el proceso ya termino (o nun
 static void svc_kill(struct sbx_svc *s)
 {
     if (s->idx >= 0) {
-        s->stop = 1;
+        s->stop = 1; s->despierta = 1;                     /* SOMA_577_SERVICIO_QUIETO */
         thread_wake(usermode_proc_tid(s->idx));
         (void)usermode_wait(s->idx);              /* sale de SYS_SVC_NEXT con 1 -> exit; o ya habia muerto */
     }
@@ -298,7 +306,10 @@ int64_t sbx_svc_next(int proc_idx, int64_t result)
     else s->ready = 1;
     if (s->caller_tid) thread_wake(s->caller_tid);          /* respuesta lista: el llamante sigue ya */
     usermode_set_deadline_cur(~0ULL >> 2);                  /* esperando no tiene plazo */
-    while (!s->posted && !s->stop) thread_sleep(100);       /* sin gastar CPU en reposo: svc_call / svc_kill lo despiertan */
+    /* SOMA_577_SERVICIO_QUIETO: antes miraba cada 100 ms por si se perdia el aviso (10 despertares por segundo en reposo); ahora
+     * duerme con thread_sleep_aviso sobre `despierta`, que svc_call y svc_kill ponen ANTES de despertarlo: el aviso no se pierde.
+     * Cada 2 s mira igualmente, por si acaso. */
+    while (!s->posted && !s->stop) { thread_sleep_aviso(2000, &s->despierta); s->despierta = 0; }
     if (s->stop) return 1;
     s->posted = 0; s->inflight = 1;
     usermode_set_deadline_cur(timer_get_uptime_ms() + s->call_ms);
@@ -370,6 +381,7 @@ int sbx_svc_call(int svc_id, struct sbx_call *c, uint32_t max_ms)
     { uint8_t *o = (uint8_t *)(uintptr_t)s->r_out.frames[0]; for (int b = 0; b < 4096; ++b) o[b] = 0; }   /* sin respuesta vieja */
     s->call_ms = max_ms; s->replied = 0; s->posted = 1;
     s->caller_tid = thread_current() ? thread_current()->tid : 0;
+    s->despierta = 1;                                       /* SOMA_577_SERVICIO_QUIETO */
     thread_wake(usermode_proc_tid(s->idx));
     uint64_t t1 = timer_get_uptime_ms();
     while (!s->replied && usermode_proc_alive(s->idx)) thread_sleep(5);   /* el servicio nos despierta al responder */

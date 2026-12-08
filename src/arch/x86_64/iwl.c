@@ -1705,7 +1705,7 @@ static void mgr_thread(void *a)
     while (busy) thread_sleep(100);                                      /* el arranque inicial (hilo wifi) primero */
     next_auto = timer_get_uptime_ms() + 2000;
     for (;;) {
-        thread_sleep(cn.state == W_UP ? 8 : 100);
+        thread_sleep(cn.state == W_UP ? 8 : (!st.dev_id && !busy) ? 2000 : 100);   /* SOMA_569_REPOSO_VACIO: sin tarjeta no hay nada que vigilar */
         if (st.up && !__sync_lock_test_and_set(&io_lock, 1)) {
             rx_handle();
             if (cn.state == W_UP) rob_tick_all();                       /* SOMA_447 */
@@ -1796,7 +1796,7 @@ static int wl_poll(void *out, uint16_t max, uint16_t *len_out)
     return 1;
 }
 static void wl_stats(uint32_t *t, uint32_t *r, uint64_t *tb, uint64_t *rb) { if (t) *t = cn.tx_ok; if (r) *r = cn.rx_data; if (tb) *tb = 0; if (rb) *rb = 0; }
-const struct netif_ops netif_iwl = { "wlan0", "WiFi Intel 8265", wl_init, wl_send, wl_poll, wl_mac, wl_link, wl_stats };
+const struct netif_ops netif_iwl = { "wlan0", "WiFi Intel 8265", wl_init, wl_send, wl_poll, wl_mac, wl_link, wl_stats, 0 };   /* SOMA_575_RED_AVISA: sin interrupcion (el gestor WiFi sondea) */
 
 /* ---------------------------------------------------------------- API publica (Ajustes y terminal) */
 void iwl_wifi_status(struct iwl_wifi_status *o)

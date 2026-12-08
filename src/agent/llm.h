@@ -39,11 +39,15 @@ int  llm_launcher_emb_status(void);                          /* SOMA_278_EMBEDDI
 int  llm_launcher_emb_start(uint32_t max_wait_ms, void (*progress)(uint32_t secs));   /* arranca el servidor de embeddings (bge-m3, CPU); 1 = listo */
 int  llm_launcher_emb_stop(void);                            /* 0 = parado */
 int  llm_launcher_stop(void);                                 /* 0 = parado */
+int  llm_launcher_cert(char *pem, uint32_t pmax, char *huella, uint32_t hmax, int *puerto);   /* SOMA_573_IA_CIFRADA: 0 = bien */
 extern char llm_last_error[200];                              /* motivo del ultimo fallo, en claro */
 
 /* SOMA_248_DOC: chat con indicaciones de sistema propias e imagenes (struct llm_img de llm_proto.h). 1 = respuesta, 0 = fallo,
  * -2 = el modelo no admite imagenes (se recuerda para ese modelo: llm_vision_unsupported). */
 struct llm_img;
+/* SOMA_565_IA_SIN_RAZONAR: llm_chat_ex que solo vale con respuesta tras quitar el razonamiento (reintenta una vez con mas espacio) */
+int  llm_chat_texto(const char *system, const char *prompt, int max_tokens, char *reply_out, uint32_t reply_max, uint32_t timeout_ms);
+extern const char *const LLM_SOLO_RAZONAMIENTO;
 int  llm_chat_ex(const char *system, const char *prompt, const struct llm_img *img, int nimg, int max_tokens,
                  char *reply_out, uint32_t reply_max, uint32_t timeout_ms);
 int  llm_vision_unsupported(void);
@@ -79,7 +83,9 @@ uint32_t llm_tam_contexto_de(const char *modelos_json, const char *modelo);
 uint32_t llm_tam_salida_de(const char *modelo);          /* salida recomendada del modelo (Seppia: 16384; 0 = no se sabe) */
 void llm_tam_auto(uint32_t contexto, uint32_t salida);
 int  llm_tam_es_auto(void);
-void llm_tam_recarga(void);                             /* vuelve a leer /etc/llm_limites.conf */
+void llm_tam_recarga(void);
+uint32_t llm_tam_limite(void);
+uint32_t llm_cortes_texto(char *out, uint32_t cap);    /* SOMA_598: informe de la orden llm-cortes */                          /* SOMA_598: max_tokens que se manda (0 = sin limite: el del modelo) */                             /* vuelve a leer /etc/llm_limites.conf */
 extern int llm_recortada;                               /* la ultima respuesta no cabia y se recorto (con aviso al final) */
 /* SOMA_410_IA_EQUIPO: por que no se llega al servidor de la red local (texto para el usuario en out; devuelve un LLM_D_*), y la
  * configuracion que deja ejecutar.py en IA.TXT del pendrive (1 = importada y borrada de alli; 0 = nada que hacer o el llavero aun

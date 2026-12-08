@@ -533,6 +533,15 @@ int snes_estado_carga(struct snes *s, const uint8_t *b, uint32_t len)
     s->lineas = s->region_pal ? 312 : 262;
     s->prox = s->h;
     s->wram_dir &= 0x1FFFF;
+    for (int i = 0; i < 8; ++i) {                                      /* SOMA_571_FUZZ_ARCHIVOS: indices de las voces dentro de sus tablas */
+        struct snes_voz *vz = &s->apu.v[i];
+        if (vz->buf_pos < 0 || vz->buf_pos >= 12) vz->buf_pos = 0;
+        if (vz->brr_pos < 0 || vz->brr_pos >= 8) vz->brr_pos = 0;
+        vz->brr_pos &= ~1;
+        if (vz->env_modo < 0 || vz->env_modo > 3) vz->env_modo = 3;
+    }
+    s->apu.eco_hist_pos &= 7;
+    if (s->apu.eco_pos < 0 || s->apu.eco_pos >= 0x10000) s->apu.eco_pos = 0;
     mapea(s);
     snes_apu_reinicia_punteros(s);
     return 0;

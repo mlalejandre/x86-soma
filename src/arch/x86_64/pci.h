@@ -31,4 +31,7 @@ uint32_t pci_bar0(
     uint8_t function
 );
 
+/* SOMA_575_RED_AVISA: MSI o MSI-X al vector dado (1 MSI, 2 MSI-X, 0 nada) */
+int pci_msi_pon(uint8_t bus, uint8_t slot, uint8_t function, uint8_t vector, int solo_msi);
+
 #endif

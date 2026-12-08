@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include "vp_abi.h"
 #include "mp4.h"
+#include "mkv.h"           /* SOMA_583_MEDIA_WEBM */
 
 #define AHEAD_US     300000u          /* audio decodificado por delante del reloj */
 #define EARLY_US     8000u            /* un fotograma se muestra hasta 8 ms antes de su instante */
@@ -42,6 +43,16 @@ static uint64_t fed_us;               /* audio escrito, en microsegundos desde b
 static int16_t *mix; static uint32_t mix_cap;
 static const int16_t *pcm_left; static uint32_t pcm_left_n;   /* PCM decodificado que aun no ha cabido en la cola del nucleo */
 
+/* SOMA_582_MEDIA_HEVC: el decodificador de video que toque (H.264 con libavc o H.265 con libhevc) */
+static int hevc_;                     /* 0 H.264, 1 H.265, 2 VP9 (SOMA_583) */
+static int dec_open(const uint8_t *h, uint32_t hn, uint32_t nal, uint32_t w, uint32_t hh) { return hevc_ == 2 ? v9_open(w, hh) : hevc_ ? hd_open(h, hn, nal, w, hh) : vd_open(h, hn, nal, w, hh); }
+static void dec_reset(void) { if (hevc_ == 2) v9_reset(); else if (hevc_) hd_reset(); else vd_reset(); }
+static int dec_decode(const uint8_t *s, uint32_t n, uint32_t ts, uint32_t *dst, uint32_t ds, int *got, uint32_t *ots, uint32_t *ow, uint32_t *oh)
+{ return hevc_ == 2 ? v9_decode(s, n, ts, dst, ds, got, ots, ow, oh) : hevc_ ? hd_decode(s, n, ts, dst, ds, got, ots, ow, oh) : vd_decode(s, n, ts, dst, ds, got, ots, ow, oh); }
+/* SOMA_583_MEDIA_WEBM: el sonido que toque (AAC con libxaac u Opus con libopus) */
+static int acodec_; static uint32_t op_rate, op_ch;
+static uint32_t adec_decode(const uint8_t *f, uint32_t n, const int16_t **pcm) { return acodec_ ? od_decode(f, n, pcm) : ad_decode(f, n, pcm); }
+static int adec_format(uint32_t *r, uint32_t *c) { if (acodec_) { *r = op_rate; *c = op_ch; return 1; } return ad_format(r, c); }
 static void fail(const char *m)
 {
     uint32_t i = 0; for (; m[i] && i + 1 < sizeof C->err; ++i) C->err[i] = m[i];
@@ -80,6 +91,11 @@ static int in_wait(uint64_t off, uint32_t len, uint8_t *dst)   /* como in_read p
         E->sleep_ms(5);
     }
 }
+/* SOMA_581_MEDIA_AUDIO: para los decodificadores de solo sonido (vp_aud.c): leer del archivo esperando, y el control y el entorno */
+int vp_lee(uint64_t off, uint32_t len, uint8_t *dst) { C->in_keep = off; return in_wait(off, len, dst); }
+struct vp_ctrl *vp_ctrl(void) { return C; }
+struct vp_env *vp_env(void) { return E; }
+void vp_falla(const char *m) { fail(m); }
 static uint8_t *need_scratch(uint32_t n)
 {
     if (n > scratch_cap) {
@@ -90,12 +106,61 @@ static uint8_t *need_scratch(uint32_t n)
     return scratch;
 }
 
+/* ------------------------------------------------------------------ SOMA_583_MEDIA_WEBM: Matroska y WebM
+ * Las tablas vs/as crecen segun se explora el archivo (mkv_scan, unos segundos por delante de lo que suena). */
+static struct mkv mk; static int mkv_; static uint32_t cap_v, cap_a;
+#define MKV_DELANTE_US 2000000u
+static void *mk_alloc(uint64_t n) { return n > (64u << 20) ? 0 : malloc((size_t)n); }
+static int mk_rd(uint64_t off, uint32_t n, uint8_t *d) { return in_wait(off, n, d); }
+static int mk_add(int video, uint64_t off, uint32_t size, uint64_t pts, int key)
+{
+    if (video ? !info.v.present : !info.a.present) return 1;
+    struct mp4_sample **t = video ? &vs : &as; uint32_t *n = video ? &nv : &na, *cap = video ? &cap_v : &cap_a;
+    if (*n + 2 > *cap) {
+        uint32_t nc = *cap ? *cap * 2u : 4096u; if (nc > (8u << 20)) return 0;
+        struct mp4_sample *x = (struct mp4_sample *)malloc(sizeof *x * (size_t)nc);
+        if (!x) return 0;
+        if (*t) { memcpy(x, *t, sizeof *x * (size_t)*n); free(*t); }
+        *t = x; *cap = nc;
+    }
+    (*t)[*n].off = off; (*t)[*n].size = size; (*t)[*n].pts_us = pts; (*t)[*n].key = (uint32_t)key; (*n)++;
+    return 1;
+}
+static int mk_mas(uint64_t hasta_us) { if (!mkv_ || mk.fin) return 1; if (!mkv_scan(&mk, hasta_us, mk_add)) { fail("Sin memoria para el indice del video"); return 0; } return 1; }
+static int load_mkv(void)
+{
+    if (!mkv_open(&mk, mk_rd, C->file_size, mk_alloc)) { fail("No es un MKV o WebM con video H.264, H.265 o VP9 o sonido AAC u Opus"); return 0; }
+    mkv_ = 1;
+    info.duration_ms = mk.dur_us / 1000u;
+    if (mk.v.present && C->mode == VP_MODE_PLAY) {
+        if (mk.v.w > VP_MAX_W || mk.v.h > VP_MAX_H || mk.v.w < 16 || mk.v.h < 16) { fail("El video es mayor de 1920x1088: SOMA no lo reproduce"); return 0; }
+        info.v.present = 1; info.v.width = mk.v.w; info.v.height = mk.v.h;
+        hevc_ = mk.v.codec == MKV_V_VP9 ? 2 : mk.v.codec == MKV_V_HEVC ? 1 : 0;
+        static uint8_t hdr[4096]; uint32_t nal = 0, hn = 0;
+        if (hevc_ == 1) hn = mk.v.priv ? mp4_hvcc(mk.v.priv, mk.v.privn, hdr, sizeof hdr, &nal) : 0;
+        else if (hevc_ == 0) hn = mk.v.priv ? mp4_avcc(mk.v.priv, mk.v.privn, hdr, sizeof hdr, &nal) : 0;
+        if ((hevc_ != 2 && !hn) || !dec_open(hdr, hn, nal, mk.v.w, mk.v.h)) { fail(hevc_ == 2 ? "No se puede abrir el video (VP9 de 8 bits)" : "No se puede abrir el video del MKV"); return 0; }
+    }
+    if (mk.a.present) {
+        info.a.present = 1; acodec_ = mk.a.codec == MKV_A_OPUS;
+        int ok = acodec_ ? (mk.a.priv && od_open(mk.a.priv, mk.a.privn, &op_rate, &op_ch)) : (mk.a.priv && ad_open(mk.a.priv, mk.a.privn, &a_rate, &a_ch));
+        if (acodec_ && ok) { a_rate = op_rate; a_ch = op_ch; }
+        if (!ok) info.a.present = 0;                                                          /* sin sonido, pero se ve */
+    }
+    if (!info.v.present && !info.a.present) { fail("El MKV no tiene pistas que SOMA sepa leer"); return 0; }
+    if (!mk_mas(MKV_DELANTE_US)) return 0;
+    C->has_video = info.v.present; C->has_audio = info.a.present; C->dur_ms = (uint32_t)info.duration_ms;
+    if (C->mode == VP_MODE_PLAY && info.v.present) { C->w = info.v.width; C->h = info.v.height; }
+    return 1;
+}
+
 /* ------------------------------------------------------------------ apertura: indice (moov) y decodificadores */
 static int load(void)
 {
     while (!C->file_size) { if (C->quit || C->feed_error) { fail("No llega el video"); return 0; } E->sleep_ms(5); }
     uint64_t fs = C->file_size, at = 0, moff = 0, msize = 0;
     static uint8_t head[4096];
+    if (fs >= 4 && in_wait(0, 4, head) > 0 && head[0] == 0x1A && head[1] == 0x45 && head[2] == 0xDF && head[3] == 0xA3) return load_mkv();   /* SOMA_583 */
     for (int hops = 0; ; ++hops) {
         uint32_t want = fs - at < sizeof head ? (uint32_t)(fs - at) : (uint32_t)sizeof head;
         if (hops > 32 || want < 8) { fail("El archivo no es un MP4 que SOMA sepa reproducir"); return 0; }
@@ -118,12 +183,14 @@ static int load(void)
     }
     if (!mp4_parse_moov(moov, msize, &info)) { fail("El video no tiene pistas H.264 o AAC"); return 0; }
     if (info.v.present && C->mode == VP_MODE_PLAY) {
-        if (info.v.width > VP_MAX_W || info.v.height > VP_MAX_H) { fail("El video es mayor de 854x480: SOMA no lo reproduce todavia"); return 0; }
+        if (info.v.width > VP_MAX_W || info.v.height > VP_MAX_H) { fail("El video es mayor de 1920x1088: SOMA no lo reproduce"); return 0; }
         vs = (struct mp4_sample *)malloc(sizeof *vs * ((size_t)info.v.nsamples + 1));
         if (!vs) { fail("Sin memoria"); return 0; }
         nv = mp4_build(&info.v, vs, info.v.nsamples);
-        uint8_t hdr[1024]; uint32_t nal = 0, hn = mp4_avcc(info.v.cfg.p, info.v.cfg.n, hdr, sizeof hdr, &nal);
-        if (!nv || !hn || !vd_open(hdr, hn, nal, info.v.width, info.v.height)) { fail("No se puede abrir el video (H.264)"); return 0; }
+        static uint8_t hdr[4096]; uint32_t nal = 0;
+        hevc_ = info.v.codec == 1;                                                       /* SOMA_582_MEDIA_HEVC */
+        uint32_t hn = hevc_ ? mp4_hvcc(info.v.cfg.p, info.v.cfg.n, hdr, sizeof hdr, &nal) : mp4_avcc(info.v.cfg.p, info.v.cfg.n, hdr, sizeof hdr, &nal);
+        if (!nv || !hn || !dec_open(hdr, hn, nal, info.v.width, info.v.height)) { fail(hevc_ ? "No se puede abrir el video (H.265 de 8 bits)" : "No se puede abrir el video (H.264)"); return 0; }
     }
     if (info.a.present) {
         as = (struct mp4_sample *)malloc(sizeof *as * ((size_t)info.a.nsamples + 1));
@@ -162,8 +229,13 @@ static void seek_to(uint64_t t_us)
 {
     uint64_t dur = info.duration_ms * 1000u;
     if (dur && t_us > dur) t_us = dur > 500000u ? dur - 500000u : 0;
+    if (mkv_) {                                                  /* SOMA_583: las tablas vuelven a empezar en el Cluster de antes */
+        nv = na = 0; mk.pos = mkv_seek_pos(&mk, t_us); mk.fin = 0; mk.last_us = 0; mk.cl_tc = 0;
+        (void)mk_mas(t_us + MKV_DELANTE_US);
+        if (acodec_) od_reset();
+    }
     /* el video arranca en la clave anterior a t (se decodifica sin mostrar hasta llegar a t); el audio y el reloj, en t */
-    if (nv) { vi = mp4_seek_index(vs, nv, t_us, 1); vd_reset(); if (vi == 0 || !na) t_us = vs[vi].pts_us; }
+    if (nv) { vi = mp4_seek_index(vs, nv, t_us, 1); dec_reset(); if (vi == 0 || !na) t_us = vs[vi].pts_us; }
     base_us = t_us;
     if (na) { ai = mp4_seek_index(as, na, t_us, 0); if (as[ai].pts_us < t_us && ai + 1 < na) ai++; base_us = as[ai].pts_us; }
     target_us = t_us; pend = 0; fed_us = 0; drained_ms = 0; audio_eof = na == 0; video_eof = nv == 0; pcm_left_n = 0;
@@ -180,7 +252,7 @@ static void seek_to(uint64_t t_us)
 /* ------------------------------------------------------------------ audio: hasta AHEAD_US por delante del reloj */
 static int audio_start(void)                                    /* el decodificador ya sabe frecuencia y canales */
 {
-    if (!ad_format(&a_rate, &a_ch)) return 0;
+    if (!adec_format(&a_rate, &a_ch)) return 0;
     if (E->audio_open(a_rate) != 0) { na = 0; audio_eof = 1; C->has_audio = 0; return 0; }      /* frecuencia no admitida: sin sonido */
     audio_open_ = 1; C->audio_rate = a_rate;
     return 1;
@@ -197,14 +269,14 @@ static int audio_step(uint64_t now)                             /* 1 = ha hecho 
         pcm_left += (uint32_t)w / 2; pcm_left_n -= (uint32_t)w;
         return 1;
     }
-    if (ai >= na) { audio_eof = 1; return 0; }
+    if (ai >= na) { if (mkv_ && !mk.fin) return -1; audio_eof = 1; return 0; }   /* SOMA_583: aun no se ha explorado */
     if (base_us + fed_us > now + AHEAD_US) return 0;
     uint8_t *b = need_scratch(as[ai].size + 16);
     if (!b) { audio_eof = 1; return 0; }
     int r = in_read(as[ai].off, as[ai].size, b);
     if (r == 0) return -1;
     if (r < 0) { audio_eof = 1; return 0; }
-    const int16_t *pcm = 0; uint32_t bytes = ad_decode(b, as[ai].size, &pcm);
+    const int16_t *pcm = 0; uint32_t bytes = adec_decode(b, as[ai].size, &pcm);
     ai++;
     if (!bytes) { if (ai > 2) C->errors = C->errors + 1; VP_DBG("audio: cuadro %u sin salida\n", ai - 1); return 1; }   /* los primeros cuadros pueden no dar salida */
     if (!audio_open_ && !audio_start()) return 1;
@@ -223,11 +295,13 @@ static int audio_step(uint64_t now)                             /* 1 = ha hecho 
 }
 
 /* ------------------------------------------------------------------ video */
+static uint64_t ult_pub_ms;           /* SOMA_581: cuando se publico el ultimo fotograma */
 static void publish(void)
 {
     C->w = pend_w; C->h = pend_h; C->frame_buf = (uint32_t)back; C->frame_seq = C->frame_seq + 1;
     C->frames_shown = C->frames_shown + 1;
     back ^= 1; pend = 0;
+    ult_pub_ms = E->now_ms();
 }
 static int video_step(uint64_t now)                             /* 1 = ha hecho algo; -1 = faltan bytes */
 {
@@ -236,6 +310,7 @@ static int video_step(uint64_t now)                             /* 1 = ha hecho 
         return 0;
     }
     if (video_eof) return 0;
+    if (vi >= nv && mkv_ && !mk.fin) return -1;                 /* SOMA_583: aun no se ha explorado */
     int flush = vi >= nv; uint8_t *b = 0;
     if (!flush) {
         b = need_scratch(vs[vi].size + 16);
@@ -247,9 +322,10 @@ static int video_step(uint64_t now)                             /* 1 = ha hecho 
     /* se convierte a color solo si se va a ver: ni antes del punto del salto ni con mucho retraso */
     uint64_t pts_guess = flush ? now : vs[vi].pts_us;
     int show = pts_guess >= target_us && (pts_guess + LATE_US >= now || vi + 1 >= nv);
+    if (!show && pts_guess >= target_us && E->now_ms() - ult_pub_ms > 250u) show = 1;   /* SOMA_581: con el equipo justo, a saltos, pero se ve */
     int got = 0; uint32_t ts = 0, w = 0, h = 0;
-    int ok = flush ? vd_decode(0, 0, 0, fbuf[back], info.v.width, &got, &ts, &w, &h)
-                   : vd_decode(b, vs[vi].size, vi, show ? fbuf[back] : 0, info.v.width, &got, &ts, &w, &h);
+    int ok = flush ? dec_decode(0, 0, 0, fbuf[back], info.v.width, &got, &ts, &w, &h)
+                   : dec_decode(b, vs[vi].size, vi, show ? fbuf[back] : 0, info.v.width, &got, &ts, &w, &h);
     if (!ok && !flush) { C->errors = C->errors + 1; VP_DBG("video: error en la muestra %u\n", vi); }
     if (!flush) vi++;
     if (got && ts < nv) {
@@ -306,6 +382,7 @@ static int vp_extract(void)
 {
     C->state = VP_ST_LOADING;
     if (!load()) { while (!C->quit) E->sleep_ms(20); return 1; }
+    if (mkv_ && !mk_mas(~0ULL)) { while (!C->quit) E->sleep_ms(20); return 1; }   /* SOMA_583: entero (se lee todo de todas formas) */
     uint64_t limit_us = C->out_max_ms ? (uint64_t)C->out_max_ms * 1000u : 0, pcm_us = 0;
     struct vp_rs rs; memset(&rs, 0, sizeof rs);
     static int16_t ob[8192];
@@ -318,9 +395,9 @@ static int vp_extract(void)
         C->in_keep = as[ai].off;
         int r = in_wait(as[ai].off, as[ai].size, b);
         if (r < 0) { if (!n_ok) fail("La descarga del video se ha cortado"); break; }       /* se corto con algo hecho: se entrega lo que hay */
-        const int16_t *pcm = 0; uint32_t bytes = ad_decode(b, as[ai].size, &pcm);
+        const int16_t *pcm = 0; uint32_t bytes = adec_decode(b, as[ai].size, &pcm);
         if (!bytes) { if (ai > 2) C->errors = C->errors + 1; continue; }
-        if (!ad_format(&a_rate, &a_ch)) continue;
+        if (!adec_format(&a_rate, &a_ch)) continue;
         if (!rs.rate) rs.rate = a_rate;
         uint32_t frames = bytes / (2u * a_ch);
         for (uint32_t f0 = 0; f0 < frames; ) {                    /* a trozos: la salida cabe en ob */
@@ -349,6 +426,11 @@ int vp_run(struct vp_env *env, void *shared)
     while (C->magic != VP_MAGIC) { E->sleep_ms(5); }
     if (C->mode == VP_MODE_AUDIO) return vp_extract();
     C->state = VP_ST_LOADING;
+    {   /* SOMA_581_MEDIA_AUDIO: MP3, FLAC y Ogg Vorbis van por su propio camino (vp_aud.c) */
+        while (!C->file_size) { if (C->quit || C->feed_error) { fail("No llega el archivo"); while (!C->quit) E->sleep_ms(20); return 1; } E->sleep_ms(5); }
+        uint8_t head[64]; uint32_t hn = C->file_size < sizeof head ? (uint32_t)C->file_size : (uint32_t)sizeof head;
+        if (in_wait(0, hn, head) > 0) { int t = vp_aud_tipo(head, hn); if (t) return vp_aud_run(t); }
+    }
     if (!load()) { while (!C->quit) E->sleep_ms(20); return 1; }
     seek_to(0);
     uint64_t pause_t0 = 0; int was_paused = 0;
@@ -366,7 +448,10 @@ int vp_run(struct vp_env *env, void *shared)
         }
         if (was_paused) { was_paused = 0; wall_paused_ms += E->now_ms() - pause_t0; }
         uint64_t now = clock_us();
-        int a = audio_step(now), v = video_step(now);
+        if (mkv_ && !mk.fin && mk.last_us < now + MKV_DELANTE_US) (void)mk_mas(now + 2u * MKV_DELANTE_US);   /* SOMA_583 */
+        int a = audio_step(now);
+        for (int k = 0; k < 16 && a > 0; k++) { int a2 = audio_step(now); if (a2 <= 0) break; }   /* SOMA_581: el sonido primero (un video pesado ya no lo corta) */
+        int v = video_step(now);
         int starving = (a < 0 && (video_eof || v <= 0)) || (v < 0 && a <= 0 && !pend);
         if (C->feed_error && (a < 0 || v < 0)) { if (a < 0) audio_eof = 1; if (v < 0) video_eof = 1; }
         C->buffering = starving && !C->feed_error;

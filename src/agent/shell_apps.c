@@ -440,7 +440,25 @@ static void pr_cap(uint32_t v, int ma) { if (v == 0xFFFFFFFF) { kprint("?"); ret
 static void pr_min(uint32_t m) { kprint_dec(m / 60); kprint(" h "); if (m % 60 < 10) kprint("0"); kprint_dec(m % 60); kprint(" min"); }
 static int cmd_bateria(const char *args, char *out_buf, uint32_t max_out)
 {
-    (void)args; (void)max_out; if (out_buf) out_buf[0] = 0;
+    (void)max_out; if (out_buf) out_buf[0] = 0;
+    {   /* SOMA_615_BATERIA: "bateria simula N [cargando|enchufado]" / "bateria simula no" (para probar la barra y los avisos) */
+        const char *a = args ? args : ""; while (*a == ' ') a++;
+        const char *w = "simula"; uint32_t k = 0; while (w[k] && a[k] == w[k]) k++;
+        if (!w[k] && (a[k] == ' ' || !a[k])) {
+            struct tcb *t = thread_current();
+            if (t && t->agent_mode) { kprint("bateria: la simulacion no es para el agente\n"); return 1; }
+            a += k; while (*a == ' ') a++;
+            if (a[0] == 'n' && a[1] == 'o') { acpi_power_simula(-1, 0); kprint("bateria: simulacion quitada\n"); return 1; }
+            int v = -1; if (*a >= '0' && *a <= '9') { v = 0; while (*a >= '0' && *a <= '9') v = v * 10 + (*a++ - '0'); }
+            while (*a == ' ') a++;
+            if (v < 0 || v > 100) { kprint("uso: bateria simula 0..100 [cargando|enchufado] | bateria simula no\n"); return 1; }
+            int c = a[0] == 'c' ? 1 : a[0] == 'e' ? 2 : 0;
+            acpi_power_simula(v, c);
+            kprint("bateria: simulada al "); kprint_dec((uint32_t)v); kprint(c == 1 ? " % cargando\n" : c == 2 ? " % enchufada\n" : " % descargando\n");
+            return 1;
+        }
+    }
+    if (acpi_power_simulada()) kprint("(bateria simulada: 'bateria simula no' la quita)\n");
     const struct acpi_sys_info *a = acpi_sys_info();
     if (!a->active) { kprint("bateria: sin ACPI ("); kprint(a->why); kprint(")\n"); return 1; }
     acpi_power_refresh_now();
@@ -502,6 +520,19 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
         const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
         if (q[0] == 'o' && q[1] == 'f') hz_tapadas_on = 0; else if (q[0] == 'o' && q[1] == 'n') hz_tapadas_on = 1;
         kprint(hz_tapadas_on ? "escritorio: las ventanas tapadas no se dibujan (y de las tapadas a medias, solo lo que se ve)\n" : "escritorio: se dibujan todas las ventanas enteras\n");
+    }
+    else if (args && args[0] == 'l' && args[1] == 'a' && args[2] == 't' && args[3] == 'i') {   /* SOMA_545_LATIDO_QUIETO: escritorio latido [on|off] */
+        extern int hz_lq_on; extern uint32_t hz_lq_stat[2];
+        const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
+        if (q[0] == 'o' && q[1] == 'f') hz_lq_on = 0; else if (q[0] == 'o' && q[1] == 'n') hz_lq_on = 1;
+        kprint(hz_lq_on ? "escritorio: con todo quieto, el latido solo repinta la barra" : "escritorio: cada latido recompone la pantalla entera");
+        kprint(" | latidos solo de la barra: "); kprint_dec(hz_lq_stat[0]); kprint(", completos: "); kprint_dec(hz_lq_stat[1]); kprint("\n");
+    }
+    else if (args && args[0] == 'e' && args[1] == 's' && args[2] == 'p' && args[3] == 'e') {   /* SOMA_560_ESCRITORIO_ESPERA: escritorio espera [on|off] */
+        extern int gui_espera_on;
+        const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
+        if (q[0] == 'o' && q[1] == 'f') gui_espera_on = 0; else if (q[0] == 'o' && q[1] == 'n') gui_espera_on = 1;
+        kprint(gui_espera_on ? "escritorio: entre vuelta y vuelta espera al siguiente latido (como mucho 8 ms) o a que llegue algo\n" : "escritorio: entre vuelta y vuelta duerme 1 ms\n");
     }
     else if (args && args[0] == 't' && args[1] == 'e') {     /* SOMA_502_TEMA: escritorio tema claro|oscuro */
         extern void gui_tema_pide(int claro); extern int gui_tema_claro(void);
@@ -905,6 +936,18 @@ static int cmd_irq(const char *args, char *out_buf, uint32_t max_out)
 {
     (void)args;
     const struct apic_sys_info *ai = apic_system_info();
+#if defined(__x86_64__)
+    {   /* SOMA_562_RELOJ_SIN_TIC: irq reposo [on|off] */
+        extern int reloj_reposo_on; extern uint32_t rr_stat[4];
+        if (args && args[0] == 'r' && args[1] == 'e' && args[2] == 'p') {
+            const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
+            if (q[0] == 'o' && q[1] == 'f') reloj_reposo_on = 0; else if (q[0] == 'o' && q[1] == 'n') reloj_reposo_on = 1;
+        }
+        kprint("Reposo sin tic: "); kprint(reloj_reposo_on ? "si" : "no (tic de 1 ms siempre)");
+        kprint(" | reposos "); kprint_dec(rr_stat[0]); kprint(", tics ahorrados "); kprint_dec(rr_stat[3]);
+        kprint(", despertados antes de tiempo "); kprint_dec(rr_stat[2]); kprint("\n");
+    }
+#endif
     kprint("Interrupciones: "); kprint(ai->active ? "APIC (LAPIC + IOAPIC), PIC 8259 enmascarado" : "PIC 8259 (modo antiguo)");
     kprint("\n  estado: "); kprint(ai->why ? ai->why : "sin iniciar"); kprint("\n");
     if (ai->active) {
@@ -1037,6 +1080,9 @@ static int cmd_ajustes(const char *args, char *out_buf, uint32_t max_out)
     if (args && args[0] == 's' && args[1] == 'o' && args[2] == 'n') { void settings_goto_sonido(void); settings_goto_sonido(); }   /* SOMA_250: "ajustes sonido" */
     if (args && args[0] == 'l' && args[1] == 'c' && args[2] == 'm') { void settings_goto_lcm(void); settings_goto_lcm(); }     /* SOMA_257_LCM: "ajustes lcm" */
     if (args && args[0] == 'f' && args[1] == 'u') { void settings_goto_fuentes(void); settings_goto_fuentes(); }   /* SOMA_517_FUENTES: "ajustes fuentes" */
+    if (args && args[0] == 'b' && args[1] == 'l') { void settings_goto_bluetooth(void); settings_goto_bluetooth(); }   /* SOMA_597: "ajustes bluetooth" */
+    if (args && args[0] == 'a' && args[1] == 'c') { void settings_goto_accesibilidad(void); settings_goto_accesibilidad(); }   /* SOMA_601: "ajustes accesibilidad" */
+    if (args && args[0] == 'p' && args[1] == 'r') { void settings_goto_privacidad(void); settings_goto_privacidad(); }   /* SOMA_604: "ajustes privacidad" */
     if (args && (args[0] == 'h' || args[0] == 'f') && (args[1] == 'o' || args[1] == 'e')) { void settings_goto_hora(void); settings_goto_hora(); }   /* SOMA_332_HORA: "ajustes hora" / "ajustes fecha" */
     gui_open_settings();
     soma_str_put(out_buf, max_out, &p, "Ajustes abiertos.");

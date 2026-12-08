@@ -22,6 +22,8 @@ static struct tcb g_tcb;
 struct tcb *thread_current(void) { return &g_tcb; }
 struct tcb *thread_create(const char *n, thread_func_t f, void *a) { (void)n; (void)f; (void)a; return &g_tcb; }
 void thread_sleep(uint32_t ms) { (void)ms; }
+void despertador_espera(struct despertador *d, uint32_t ms) { (void)ms; d->aviso = 0; }   /* SOMA_561_HILOS_AVISADOS */
+void despertador_avisa(struct despertador *d) { d->aviso = 1; }
 static uint64_t g_ms = 100000;
 uint64_t timer_get_uptime_ms(void) { return g_ms; }
 void rtc_get_datetime(struct rtc_time *t) { t->year = 2026; t->month = 11; t->day = 23; t->hour = 17; t->min = 0; t->sec = 0; }

@@ -15,8 +15,8 @@ enum { B_PHOTO = 1, B_VIDEO, B_AUDIO, B_BOTH, B_DELAY, B_SCALE, B_FPS, B_OPEN };
 struct btn { int id, x, y, w, h; };
 struct lay { int mx, mw, hdr_y, ty, th, px, py, pw, ph, oy, sy; struct btn b[10]; int nb; };
 
-static const uint32_t DELAYS[3] = { 0, 3, 5 }, SCALES[4] = { 1, 2, 3, 4 }, FPSV[4] = { 5, 10, 15, 24 };
-static int delay_i = 1, scale_i = 1, fps_i = 1;
+static const uint32_t DELAYS[3] = { 0, 3, 5 }, SCALES[4] = { 1, 2, 3, 4 }, FPSV[4] = { 10, 15, 24, 30 };   /* SOMA_616_GRABACION_HD: 30 */
+static int delay_i = 1, scale_i = 0, fps_i = 3;                /* SOMA_616_GRABACION_HD: por defecto, tamano real a 30 tramas/s */
 static uint64_t last_tick; static uint32_t last_sig = 0xFFFFFFFFu, last_seq_seen;
 static char shown[112]; static uint64_t shown_at;
 
@@ -148,9 +148,9 @@ void capapp_render_window(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, in
         int busy = in.state != SC_IDLE;
         switch (b->id) {
         case B_PHOTO: tile(b, SI_IMAGE, "Imagen", "PNG de la pantalla", 0x0034D399u, 0, busy, 0); break;
-        case B_VIDEO: tile(b, SI_VIDEO, "Video", "Pantalla en AVI", 0x00FB7185u, act == SC_VIDEO, busy && act != SC_VIDEO, in.rec_ms); break;
+        case B_VIDEO: tile(b, SI_VIDEO, "Video", scrcap_formato_hd() ? "Pantalla en MP4 (H.264)" : "Pantalla en AVI", 0x00FB7185u, act == SC_VIDEO, busy && act != SC_VIDEO, in.rec_ms); break;
         case B_AUDIO: tile(b, SI_SPEAKER, "Audio", "Sonido en WAV", 0x0060A5FAu, act == SC_AUDIO, busy && act != SC_AUDIO, in.rec_ms); break;
-        case B_BOTH:  tile(b, SI_SCREEN_AUDIO, "Video y audio", "AVI con sonido", ACCENT, act == (SC_VIDEO | SC_AUDIO), busy && act != (SC_VIDEO | SC_AUDIO), in.rec_ms); break;
+        case B_BOTH:  tile(b, SI_SCREEN_AUDIO, "Video y audio", scrcap_formato_hd() ? "MOV (H.264) con sonido" : "AVI con sonido", ACCENT, act == (SC_VIDEO | SC_AUDIO), busy && act != (SC_VIDEO | SC_AUDIO), in.rec_ms); break;
         case B_DELAY: { char l[24]; p = 0; put_s(l, sizeof l, &p, "Retardo "); put_d(l, sizeof l, &p, DELAYS[delay_i]); put_s(l, sizeof l, &p, " s"); si_button(b->x, b->y, b->w, b->h, SI_TIMER, l, delay_i ? SIB_ON : SIB_NEUTRAL, ACCENT, 0); break; }
         case B_SCALE: { char l[24]; p = 0; put_s(l, sizeof l, &p, "Escala 1/"); put_d(l, sizeof l, &p, SCALES[scale_i]); si_button(b->x, b->y, b->w, b->h, SI_SCALE, l, SIB_NEUTRAL, ACCENT, act != 0); break; }
         case B_FPS: { char l[24]; p = 0; put_d(l, sizeof l, &p, FPSV[fps_i]); put_s(l, sizeof l, &p, " img/s"); si_button(b->x, b->y, b->w, b->h, SI_GAUGE, l, SIB_NEUTRAL, ACCENT, act != 0); break; }
@@ -237,4 +237,23 @@ int capapp_tick(void)
     uint32_t sig = (uint32_t)in.state ^ ((in.rec_ms / 1000u) << 4) ^ ((in.wait_ms / 1000u) << 18) ^ ((in.level >> 10) << 12) ^ (in.frames << 14) ^ (in.msg_seq << 20);
     int ch = sig != last_sig; last_sig = sig;
     return ch;
+}
+
+/* SOMA_555_MEDIOS_QUIETOS: la version de la ventana. Lo que se pinta sale solo del estado que da scrcap_info_get y de las variables
+ * de este archivo que lo deciden, asi que la version es un resumen de todo ello: cambia en cuanto cambia algo que se ve (la
+ * imagen o el tiempo de una grabacion, un mensaje, un ajuste). La estructura se pone a cero antes, para que el relleno no cuente. */
+static uint32_t cap_mezcla(uint32_t h, const void *p, uint32_t n)
+{
+    const uint8_t *b = (const uint8_t *)p;
+    for (uint32_t i = 0; i < n; i++) h = (h ^ b[i]) * 16777619u;
+    return h;
+}
+uint32_t capapp_version(void)
+{
+    struct scrcap_info in; uint8_t *z = (uint8_t *)&in; for (uint32_t i = 0; i < sizeof in; i++) z[i] = 0;
+    scrcap_info_get(&in);
+    uint32_t h = cap_mezcla(2166136261u, &in, sizeof in);
+    int aj[3] = { delay_i, scale_i, fps_i };
+    h = cap_mezcla(h, aj, sizeof aj);
+    return cap_mezcla(h, shown, sizeof shown);
 }

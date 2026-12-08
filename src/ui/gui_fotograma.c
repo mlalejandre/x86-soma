@@ -220,21 +220,61 @@ int her_bc_on = 1;
 struct her_bc { int used; enum app_mode app; int slot; uint32_t x, y, w, h; int top; uint32_t *px; size_t cap; uint64_t t, sum; int sum_ok; uint32_t ver, gen; };
 /* SOMA_216_RENDIMIENTO: aplicaciones que dicen cuando cambia su contenido. Con ellas la copia vale hasta que cambie la version,
  * sin limite de tiempo, haya o no actividad del raton, y sin sumas de comprobacion. */
+/* SOMA_547_TERMINAL_QUIETA: la Terminal: su contenido (term_ui_version) y lo que hay escrito en cada sesion (gui.c) */
+static uint32_t her_term_mezcla(uint32_t h, const char *s, uint32_t n, uint32_t len, uint32_t cur)
+{
+    for (uint32_t i = 0; i < n; ++i) h = (h ^ (uint8_t)s[i]) * 16777619u;
+    return (h ^ len) * 16777619u ^ cur * 2246822519u;
+}
+static uint32_t her_term_version(void)
+{
+    uint32_t h = term_ui_version() * 2654435761u ^ (uint32_t)her_term_live;
+    h = her_term_mezcla(h, cur_cmd, cur_cmd_len < sizeof cur_cmd ? cur_cmd_len : (uint32_t)sizeof cur_cmd, cur_cmd_len, cur_cursor_pos);
+    for (int s = 1; s < 16; ++s) {
+        const struct her_terminal_session *q = &her_term_sessions[s];
+        if (!q->used) continue;
+        h = her_term_mezcla(h ^ (uint32_t)s, q->cmd, q->len < sizeof q->cmd ? q->len : (uint32_t)sizeof q->cmd, q->len, q->cursor);
+    }
+    return h;
+}
 static int her_app_version(enum app_mode a, uint32_t *v)
 {
+    if (a == APP_TERMINAL_SHELL) { *v = her_term_version(); return 1; }   /* SOMA_547_TERMINAL_QUIETA */
     if (a == APP_MINERO) { *v = minero_gui_version(); return 1; }   /* SOMA_415_MINERO */
     if (a == APP_PARTITURA) { *v = partitura_gui_version(); return 1; }   /* SOMA_451_PARTITURAS */
     if (a == APP_COMPRESOR) { *v = arc_gui_version(); return 1; }   /* SOMA_460_COMPRESOR */
+    if (a == APP_PAINT) { *v = paint_version(); return 1; }   /* SOMA_546_APPS_QUIETAS */
+    if (a == APP_IMAGE_VIEWER) { *v = imgview_version(); return 1; }   /* SOMA_548_IMAGENES_QUIETAS */
+    if (a == APP_PDF) { *v = pdfview_version(); return 1; }   /* SOMA_549_PDF_QUIETO */
+    if (a == APP_NOTEPAD) { *v = notepad_version(); return 1; }   /* SOMA_550_NOTAS_QUIETAS */
+    if (a == APP_FILE_MANAGER) { *v = fm_version(); return 1; }   /* SOMA_551_ARCHIVOS_QUIETOS */
+    if (a == APP_WEB_BROWSER) { *v = browser_version(); return 1; }   /* SOMA_552_NAVEGADOR_QUIETO (sin copia de la ventana) */
+    if (a == APP_CAPTURE) { *v = capapp_version(); return 1; }   /* SOMA_555_MEDIOS_QUIETOS */
+    if (a == APP_CAMERA) { *v = camapp_version(); return 1; }
+    if (a == APP_RECORDER) { *v = recorder_version(); return 1; }
+    if (a == APP_YOUTUBE) { *v = youtube_version(); return 1; }   /* SOMA_556_YOUTUBE_QUIETO */
+    if (a == APP_MEDIA) { *v = media_version(); return 1; }   /* SOMA_557_MEDIA_QUIETA */
+    if (a == APP_CODER_APP) { *v = coder_app_version(); return 1; }   /* SOMA_558_PROGRAMAR_QUIETO */
+    if (a == APP_SETTINGS) { *v = settings_version(); return 1; }   /* SOMA_559_AJUSTES_QUIETOS */
+    if (a == APP_LAYOUT) { *v = layout_version(); return 1; }   /* SOMA_553_MAQUETADOR_QUIETO (la version del 457, con la entrada de su ventana) */
     switch (a) { case APP_WIKI: *v = wiki_gui_version(); return 1; case APP_RED: *v = red_gui_version(); return 1; case APP_SYSMON: *v = sysmon_version(); return 1; case APP_DISCOS: *v = discos_gui_version(); return 1; case APP_NOTICIAS: *v = noticias_gui_version(); return 1; case APP_AGENTS: *v = agentes_gui_version(); return 1; case APP_AGENDA: *v = agenda_gui_version(); return 1; case APP_CONTACTOS: *v = contactos_gui_version(); return 1; case APP_HOJA: *v = hoja_gui_version(); return 1; case APP_DOCUMENTO: *v = doc_gui_version(); return 1; case APP_SSH: *v = ssh_app_version(); return 1; case APP_VPN: *v = vpn_app_version(); return 1; case APP_MEGADRIVE: *v = md_app_version(); return 1; case APP_CALCULADORA: *v = calc_app_version(); return 1; case APP_AGENT_MEMORY: *v = memview_version(); return 1; case APP_AGENT_CHAT: *v = chat_version(); return 1; case APP_CORREO: *v = correo_version(); return 1; default: return 0; }   /* SOMA_295_CORREO */   /* SOMA_283_MEMORIA_APP; SOMA_285_CHAT */
 }
 static uint32_t her_bc_gen(void) { return wf_ui_gen() ^ ((uint32_t)settings_opacity() << 20) ^ ((uint32_t)settings_active_opaque() << 28) ^ ((uint32_t)hz_tema_claro << 30); }   /* SOMA_502_TEMA: cambiar de tema invalida las copias */
 static struct her_bc her_bcs[HER_MAX_WINDOWS];
 static int her_bc_base_ok; static uint64_t her_bc_input_ms;
+/* SOMA_558_PROGRAMAR_QUIETO: 1 mientras repinta el latido. Las copias de las aplicaciones con version solo se guardan entonces.
+ * Si una entrada (una tecla, un clic) provoca un repintado a mitad, por ejemplo porque abre otra ventana, la aplicacion aun puede
+ * cambiar despues sin subir la version (Programar: "Programa lanzado." tras abrir la pagina en el Navegador); lo pintado entonces
+ * no se guarda, y el latido siguiente la vuelve a pintar con su estado final. */
+static int her_bc_en_latido;
 static int her_bc_app_ok(enum app_mode a)
 {
     if (a == APP_MINERO || a == APP_PARTITURA || a == APP_COMPRESOR) return 1;   /* SOMA_415_MINERO; SOMA_451_PARTITURAS; SOMA_460_COMPRESOR */
+    if (a == APP_PAINT) return 1;                                /* SOMA_546_APPS_QUIETAS: Dibujar tiene version */
+    /* SOMA_554_TRES_QUIETAS: Wikipedia, Discos y Noticias (en la lista de abajo) ya tenian version; ahora recoge tambien lo que
+     * pintan segun el reloj */
     return a == APP_TERMINAL_SHELL || a == APP_NOTEPAD || a == APP_FILE_MANAGER || a == APP_IMAGE_VIEWER || a == APP_AGENT_CHAT ||
-           a == APP_AGENT_MEMORY || a == APP_AGENTS || a == APP_SETTINGS || a == APP_PDF || a == APP_LAYOUT || a == APP_SYSMON || a == APP_AGENDA || a == APP_CORREO || a == APP_CONTACTOS || a == APP_HOJA || a == APP_DOCUMENTO || a == APP_SSH || a == APP_VPN || a == APP_MEGADRIVE || a == APP_CALCULADORA;   /* SOMA_295_CORREO; SOMA_357_CONTACTOS; SOMA_359_HOJA_VENTANA; SOMA_368_DOCUMENTOS; SOMA_370_SSH */
+           a == APP_AGENT_MEMORY || a == APP_AGENTS || a == APP_SETTINGS || a == APP_PDF || a == APP_LAYOUT || a == APP_SYSMON || a == APP_CODER_APP || a == APP_MEDIA || a == APP_YOUTUBE || a == APP_CAPTURE || a == APP_CAMERA || a == APP_RECORDER || a == APP_WIKI || a == APP_DISCOS || a == APP_NOTICIAS || a == APP_AGENDA || a == APP_CORREO || a == APP_CONTACTOS || a == APP_HOJA || a == APP_DOCUMENTO || a == APP_SSH || a == APP_VPN || a == APP_MEGADRIVE || a == APP_CALCULADORA;   /* SOMA_295_CORREO; SOMA_357_CONTACTOS; SOMA_359_HOJA_VENTANA; SOMA_368_DOCUMENTOS; SOMA_370_SSH */
 }
 static struct her_bc *her_bc_find(enum app_mode app, int slot, int create)
 {
@@ -301,6 +341,7 @@ static void her_bc_store(const struct her_win_node *win, int top, uint64_t now)
     uint32_t ver = 0; int versioned = her_app_version(win->app, &ver);
     if (!her_eco_on || !her_bc_on) return;
     if (!versioned && (her_eco_period >= HER_BC_MS || now - her_bc_input_ms < 150u)) return;   /* no se podria reutilizar: no copiar */
+    if (versioned && !her_bc_en_latido) return;                 /* SOMA_558_PROGRAMAR_QUIETO */
     if (!her_bc_app_ok(win->app) || !her_bc_rect(win, &x, &y, &w, &h)) return;
     struct her_bc *e = her_bc_find(win->app, win->term_slot, 1);
     volatile uint32_t *bb = fb_get_buffer(); uint32_t W = fb_get_width();
@@ -424,6 +465,8 @@ static void her_refresh_all_real(void)
         int top = (i == her_num_windows - 1);
         struct fb_cguard *cg = &her_cguards[i];
         if (hz_tapada_en_pila(i)) continue;   /* SOMA_477_HZ_PILAS: tapada entera por otra de su pila: no se dibuja (sus tick siguen) */
+        int lee = top && acc_lee_pendiente();                    /* SOMA_601_ACCESIBILIDAD: se pinta entera y se recoge su texto */
+        if (lee) { bc_live[i] = 0; acc_captura_empieza((int32_t)win->x, (int32_t)win->y, (int32_t)win->w, (int32_t)win->h); }
         struct hz_rc vc; int vis = top ? 2 : hz_visible(i, &vc);   /* SOMA_519_TAPADAS */
         if (vis == 0) { her_draw_window_shadow(win, top); hz_tapadas_stat[0]++; continue; }
         hz_tapadas_stat[vis == 1 ? 1 : 2]++;
@@ -458,6 +501,7 @@ static void her_refresh_all_real(void)
             if (!lim) her_bc_store(win, top, bc_now);             /* SOMA_519_TAPADAS: recortada, la copia saldria a medias */
         }
         if (lim) fb_clip_sin_limite();
+        if (lee) acc_captura_fin();                              /* SOMA_601 */
         uint64_t t3 = tmp_tsc(); tmp_pf[2] += t3 - t2;
         if (under) fb_rect_blend_saved(under, (int32_t)win->x, (int32_t)win->y, (int32_t)win->w, (int32_t)win->h, alpha);
         tmp_pf[3] += tmp_tsc() - t3;

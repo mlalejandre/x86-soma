@@ -17,6 +17,7 @@ int acceso_sec_abre(struct acc_sec *s, const char *r) { (void)s; (void)r; return
 int acceso_sec_pon(void *s, uint64_t off, const void *b, uint32_t n) { (void)s; (void)off; (void)b; (void)n; return -1; }
 int acceso_sec_fin(struct acc_sec *s, int ok) { (void)s; (void)ok; return -1; }
 int acceso_ruta_ok(const char *r) { (void)r; return 0; }
+int perm_ok(int que) { (void)que; return 1; }                             /* SOMA_618_PRUEBAS: SOMA_604 pide permiso para el microfono */
 int vfs_size(const char *n) { (void)n; return -1; }
 int vfs_read_at(const char *n, uint64_t off, void *b, uint32_t k) { (void)n; (void)off; (void)b; (void)k; return -1; }
 int vfs_delete(const char *n) { (void)n; return -1; }
