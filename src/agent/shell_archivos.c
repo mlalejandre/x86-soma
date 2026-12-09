@@ -89,12 +89,25 @@ static int cmd_cat(const char *args, char *out_buf, uint32_t max_out)
         if (r < 0) { char alt[AL_RUTA]; if (arch_en_mi_unidad(fn, alt, sizeof alt) == 0) { kprint(alt); kprint(":\n"); r = vfs_read(alt, buf, sizeof(buf) - 1); } }
         if (r >= 0) {
             buf[r] = '\0';
+            {   /* SOMA_664_VISTA: para la persona, un .csv como tabla y un .md con formato (no para agentes ni tuberias) */
+                extern int shell_en_tuberia;
+                uint32_t L = 0; while (fn[L]) L++;
+                int csv = L > 4 && (fn[L - 4] == '.' && (fn[L - 3] | 32) == 'c' && (fn[L - 2] | 32) == 's' && (fn[L - 1] | 32) == 'v');
+                int md = L > 3 && fn[L - 3] == '.' && (fn[L - 2] | 32) == 'm' && (fn[L - 1] | 32) == 'd';
+                if ((csv || md) && !agent_dispatch_mode && !shell_en_tuberia) {
+                    static char vista[6144];
+                    uint32_t n = csv ? tc_csv_tabla(buf, vista, sizeof vista) : tc_md_terminal(buf, vista, sizeof vista);
+                    if (n) { kprint(vista); soma_str_put(out_buf, max_out, &out_pos, vista); continue; }
+                }
+            }
             kprint(buf);
             if (r > 0 && buf[r - 1] != '\n') kprint("\n");                  /* SOMA_647_TERMINAL: que el indicador no quede pegado */
             soma_str_put(out_buf, max_out, &out_pos, buf);
+            if (r > 0 && buf[r - 1] != '\n') soma_str_put(out_buf, max_out, &out_pos, "\n");
         } else {
             kprint("cat: no encontrado '"); kprint(fn); kprint("'\n");
-            soma_str_put(out_buf, max_out, &out_pos, "cat: no encontrado");
+            if (out_pos && out_buf[out_pos - 1] != '\n') soma_str_put(out_buf, max_out, &out_pos, "\n");   /* SOMA_656_TUBERIA: uno por linea */
+            soma_str_put(out_buf, max_out, &out_pos, "cat: no encontrado '"); soma_str_put(out_buf, max_out, &out_pos, fn); soma_str_put(out_buf, max_out, &out_pos, "'\n");
         }
     }
     return 1;
@@ -103,9 +116,10 @@ static int cmd_cat(const char *args, char *out_buf, uint32_t max_out)
 static int cmd_write(const char *args, char *out_buf, uint32_t max_out)
 {
     while (*args == ' ') args++;
-    char fn[64]; uint32_t fi = 0;
-    while (*args && *args != ' ' && fi < sizeof(fn) - 1) fn[fi++] = *args++;
-    fn[fi] = '\0';
+    char fn[AL_RUTA]; uint32_t fi = 0;
+    if (*args == '"' || *args == '\'') { args = arch_arg(args, fn, sizeof fn); fi = 1; }   /* SOMA_671_CONFIRMA: write "mi nota.txt" ... */
+    else { while (*args && *args != ' ' && fi < sizeof(fn) - 1) fn[fi++] = *args++;
+           fn[fi] = '\0'; }
     while (*args == ' ') args++;
 
     if (agent_write_denied(fn, "write", out_buf, max_out)) return 1;       /* PARCHE 110: toda la zona protegida, no solo dos archivos */
@@ -176,10 +190,124 @@ static int cmd_write(const char *args, char *out_buf, uint32_t max_out)
     return 1;
 }
 
+/* SOMA_653_DESHAZ: la ultima operacion con Mi unidad, para deshaz */
+static struct dz_op g_dz;
+void deshaz_anota(int tipo, const char *a, const char *b) { dz_pon(&g_dz, tipo, a, b); }
+static int cmd_deshaz(const char *args, char *out_buf, uint32_t max_out)
+{
+    (void)args;
+    uint32_t pos = 0; static char ord[1200], fr[600], sal[1200];
+    if (!dz_orden(&g_dz, ord, sizeof ord, fr, sizeof fr)) {
+        soma_str_put(out_buf, max_out, &pos, "No hay nada que deshacer. (deshaz vuelve atr\303\241s lo \303\272ltimo movido, renombrado o mandado a la Papelera en Mi unidad.)");
+        kprint(out_buf); kprint("\n"); return 1;
+    }
+    struct dz_op antes = g_dz;
+    g_dz.tipo = DZ_NADA;                               /* mv apunta la vuelta (otro deshaz lo rehace); recuperar no */
+    sal[0] = 0;
+    (void)dispatch_command_usuario(ord, sal, sizeof sal);
+    uint64_t t = 0; int dir = 0;
+    int hecho = antes.tipo == DZ_MUEVE ? unid_tam(antes.a, &t, &dir) == 0 : unid_tam(antes.a, &t, &dir) == 0 || (sal[0] == 'R');
+    if (!hecho) { g_dz = antes; soma_str_put(out_buf, max_out, &pos, "No he podido deshacerlo: "); soma_str_put(out_buf, max_out, &pos, sal[0] ? sal : ord); }
+    else { soma_str_put(out_buf, max_out, &pos, "Deshecho: "); soma_str_put(out_buf, max_out, &pos, fr); soma_str_put(out_buf, max_out, &pos, "."); }
+    kprint(out_buf); kprint("\n");
+    return 1;
+}
+
+/* SOMA_669_UNIX: comodines (rm *.md, mv *.txt Viejos/, cp a*.csv Copias/) y cp -r en Mi unidad */
+static int cmd_rm(const char *args, char *out_buf, uint32_t max_out);
+static int cmd_mv(const char *args, char *out_buf, uint32_t max_out);
+static int cmd_cp(const char *args, char *out_buf, uint32_t max_out);
+static int arch_comodines(int (*fn)(const char *, char *, uint32_t), const char *nombre, const char *args, char *out_buf, uint32_t max_out)
+{
+    char pat[AL_RUTA], resto[AL_RUTA]; const char *r = arch_arg(args, pat, sizeof pat);
+    while (*r == ' ') r++;
+    uint32_t L = 0; while (pat[L]) L++;
+    uint32_t b = L; while (b && pat[b - 1] != '/') b--;
+    int glob = 0; for (uint32_t i = b; i < L; i++) if (pat[i] == '*' || pat[i] == '?') glob = 1;
+    if (!glob || pat[0] != '/' || !pap_admite(pat)) return 0;
+    char dir[AL_RUTA]; for (uint32_t i = 0; i + 1 < b && i + 1 < sizeof dir; i++) { dir[i] = pat[i]; dir[i + 1] = 0; }
+    if (b <= 1) { dir[0] = '/'; dir[1] = 0; }
+    uint32_t k = 0; while (r[k] && k + 1 < sizeof resto) { resto[k] = r[k]; k++; } resto[k] = 0;
+    static struct al_ent ents[256];
+    int n = arch_lee_carpeta(0, dir, ents, 256), hechos = 0;
+    uint32_t pos = 0;
+    for (int i = 0; i < n; i++) {
+        if (ents[i].nombre[0] == '.' || !al_glob(pat + b, ents[i].nombre)) continue;
+        char a[AL_RUTA * 2 + 8]; uint32_t q = 0;
+        soma_str_put(a, sizeof a, &q, "\""); soma_str_put(a, sizeof a, &q, dir); soma_str_put(a, sizeof a, &q, "/"); soma_str_put(a, sizeof a, &q, ents[i].nombre); soma_str_put(a, sizeof a, &q, "\"");
+        if (resto[0]) { soma_str_put(a, sizeof a, &q, " "); soma_str_put(a, sizeof a, &q, resto); }
+        static char sal[600]; sal[0] = 0;
+        (void)fn(a, sal, sizeof sal);
+        hechos++;
+    }
+    if (!hechos) { soma_str_put(out_buf, max_out, &pos, nombre); soma_str_put(out_buf, max_out, &pos, ": ning\303\272n archivo se llama as\303\255: "); soma_str_put(out_buf, max_out, &pos, pat + b); }
+    else { soma_str_put(out_buf, max_out, &pos, nombre); soma_str_put(out_buf, max_out, &pos, ": "); soma_str_put_dec(out_buf, max_out, &pos, (uint32_t)hechos); soma_str_put(out_buf, max_out, &pos, hechos == 1 ? " archivo" : " archivos"); }
+    kprint(out_buf); kprint("\n");
+    return 1;
+}
+/* SOMA_675_PRINCIPIANTE: "Documentos/" (con barra) es una carpeta: sin la barra; si aqui no hay ninguna con ese nombre, la de Mi unidad
+ * ("mueve acta.txt a Documentos" estando en Fotos); si tampoco, se dice (antes se renombraba el archivo a "Documentos"). -1 = error */
+static int arch_destino_carpeta(char *dst, uint32_t cap, char *out_buf, uint32_t max_out)
+{
+    uint32_t k = 0; while (dst[k]) k++;
+    int barra = k > 1 && dst[k - 1] == '/';
+    while (k > 1 && dst[k - 1] == '/') dst[--k] = 0;
+    if (!barra || dst[0] != '/') return 0;
+    uint64_t t = 0; int dir = 0;
+    if (unid_tam(dst, &t, &dir) == 0 && dir) return 0;
+    const char *b = dst; for (const char *z = dst; *z; z++) if (*z == '/' && z[1]) b = z + 1;
+    char alt[AL_RUTA]; uint32_t q = 0; soma_str_put(alt, sizeof alt, &q, "/usuario/"); soma_str_put(alt, sizeof alt, &q, b);
+    if (unid_tam(alt, &t, &dir) == 0 && dir) { q = 0; soma_str_put(dst, cap, &q, alt); return 0; }
+    q = 0; soma_str_put(out_buf, max_out, &q, "Error: no existe la carpeta "); soma_str_put(out_buf, max_out, &q, b);
+    soma_str_put(out_buf, max_out, &q, " (cr\303\251ala con: mkdir "); soma_str_put(out_buf, max_out, &q, b); soma_str_put(out_buf, max_out, &q, ")");
+    return -1;
+}
+static int arch_copia_carpeta(const char *de, const char *a, int nivel, uint32_t *n)
+{
+    if (nivel > 8) return -1;
+    (void)unid_mkdir(a, 0);
+    static struct al_ent pila[9][128];
+    int k = arch_lee_carpeta(0, de, pila[nivel], 128);
+    for (int i = 0; i < k; i++) {
+        char o[AL_RUTA], d[AL_RUTA]; uint32_t q = 0, z = 0;
+        soma_str_put(o, sizeof o, &q, de); soma_str_put(o, sizeof o, &q, "/"); soma_str_put(o, sizeof o, &q, pila[nivel][i].nombre);
+        soma_str_put(d, sizeof d, &z, a); soma_str_put(d, sizeof d, &z, "/"); soma_str_put(d, sizeof d, &z, pila[nivel][i].nombre);
+        if (pila[nivel][i].carpeta) { if (arch_copia_carpeta(o, d, nivel + 1, n) < 0) return -1; continue; }
+        uint32_t L = 0; char *b = vfs_read_alloc(o, &L);
+        if (!b) return -1;
+        int r = unid_escribir(d, b, L, 0); kfree(b);
+        if (r < 0) return -1;
+        (*n)++;
+    }
+    return 0;
+}
+
 static int cmd_rm(const char *args, char *out_buf, uint32_t max_out)
 {
     while (*args == ' ') args++;
     uint32_t pos = 0;
+    if (!agent_dispatch_mode && !(args[0] == '-' && args[1] == 'f') && arch_comodines(cmd_rm, "rm", args, out_buf, max_out)) return 1;   /* SOMA_669_UNIX */
+    int fuerza = 0;                                                        /* SOMA_653_DESHAZ: rm -f borra de verdad */
+    while (args[0] == '-' && (args[1] == 'f' || args[1] == 'r') && (args[2] == ' ' || args[2] == 'f' || args[2] == 'r')) {
+        for (const char *z = args + 1; *z && *z != ' '; z++) if (*z == 'f') fuerza = 1;
+        while (*args && *args != ' ') args++;
+        while (*args == ' ') args++;
+    }
+    static char ruta[AL_RUTA]; (void)arch_arg(args, ruta, sizeof ruta);   /* SOMA_671_CONFIRMA: "rm -f \"/usuario/mi nota.txt\"" */
+    if (ruta[0]) args = ruta;
+    {
+        if (!fuerza && pap_admite(ruta) && !agent_dispatch_mode) {   /* en Mi unidad, a la Papelera (como en el Escritorio) */
+            char m[300];
+            if (pap_mueve(ruta, m, sizeof m) == 0) {
+                const char *nm = dz_nombre_papelera(m);
+                if (nm) deshaz_anota(DZ_PAPELERA, ruta, nm);
+                soma_str_put(out_buf, max_out, &pos, m);
+                soma_str_put(out_buf, max_out, &pos, "   (deshaz la devuelve; rm -f borra sin Papelera)");
+            } else soma_str_put(out_buf, max_out, &pos, m[0] ? m : "rm: no se pudo mover a la Papelera");
+            kprint(out_buf); kprint("\n");
+            return 1;
+        }
+    }
     if (*args == '\0') {
         kprint("Uso: rm <archivo>\n");
         soma_str_put(out_buf, max_out, &pos, "Error: falta el nombre del archivo.");
@@ -201,10 +329,32 @@ static int cmd_rm(const char *args, char *out_buf, uint32_t max_out)
 static int cmd_cp(const char *args, char *out_buf, uint32_t max_out)
 {
     while (*args == ' ') args++;
+    int rec = 0;                                                           /* SOMA_669_UNIX: cp -r (y -R, -a) */
+    while (args[0] == '-' && (args[1] == 'r' || args[1] == 'R' || args[1] == 'a') && (args[2] == ' ' || !args[2] || args[2] == 'f' || args[2] == 'v')) { rec = 1; while (*args && *args != ' ') args++; while (*args == ' ') args++; }
+    if (!agent_dispatch_mode && arch_comodines(cmd_cp, "cp", args, out_buf, max_out)) return 1;
     char src[AL_RUTA], dst[AL_RUTA];                                       /* SOMA_646_ORQUESTA: antes 48 (no cabian las rutas de Mi unidad) */
     args = arch_arg(args, src, sizeof src);
     (void)arch_arg(args, dst, sizeof dst);
+    if (arch_destino_carpeta(dst, sizeof dst, out_buf, max_out) < 0) return 1;   /* SOMA_669_UNIX: "Proyectos/"; 675: o la de Mi unidad */
     if (agent_write_denied(dst, "cp", out_buf, max_out)) return 1;
+    if (pap_admite(src) && pap_admite(dst)) {                              /* SOMA_669_UNIX: en Mi unidad, a una carpeta y carpetas enteras */
+        uint64_t t = 0; int sdir = 0, ddir = 0; uint32_t pos = 0;
+        if (unid_tam(src, &t, &sdir) != 0) { soma_str_put(out_buf, max_out, &pos, "cp: no existe "); soma_str_put(out_buf, max_out, &pos, src); kprint(out_buf); kprint("\n"); return 1; }
+        if (unid_tam(dst, &t, &ddir) == 0 && ddir) {                       /* a una carpeta que existe: dentro, con su nombre */
+            const char *b = src; for (const char *z = src; *z; z++) if (*z == '/' && z[1]) b = z + 1;
+            uint32_t k = 0; while (dst[k]) k++;
+            if (k && dst[k - 1] != '/' && k + 1 < sizeof dst) dst[k++] = '/';
+            while (*b && k + 1 < sizeof dst) dst[k++] = *b++;
+            dst[k] = 0;
+        }
+        if (sdir) {
+            if (!rec) { soma_str_put(out_buf, max_out, &pos, "cp: es una carpeta; para copiarla entera: cp -r"); kprint(out_buf); kprint("\n"); return 1; }
+            uint32_t n = 0;
+            if (arch_copia_carpeta(src, dst, 0, &n) < 0) soma_str_put(out_buf, max_out, &pos, "cp: no se pudo copiar todo (sin sitio o demasiado hondo)");
+            else { soma_str_put(out_buf, max_out, &pos, "Copiada: "); soma_str_put(out_buf, max_out, &pos, dst); soma_str_put(out_buf, max_out, &pos, " ("); soma_str_put_dec(out_buf, max_out, &pos, n); soma_str_put(out_buf, max_out, &pos, n == 1 ? " archivo)" : " archivos)"); }
+            kprint(out_buf); kprint("\n"); return 1;
+        }
+    }
     uint32_t rl = 0; char *cp_buf = vfs_read_alloc(src, &rl);   /* PARCHE 087: antes copiaba solo los primeros 4 KiB */
     uint32_t pos = 0;
     if (!cp_buf) { kprint("cp: origen no encontrado\n"); soma_str_put(out_buf, max_out, &pos, "cp: error (no existe o sin memoria)"); }
@@ -217,12 +367,32 @@ static int cmd_cp(const char *args, char *out_buf, uint32_t max_out)
 static int cmd_mv(const char *args, char *out_buf, uint32_t max_out)
 {
     while (*args == ' ') args++;
+    const char *args0 = args;
     char src[AL_RUTA], dst[AL_RUTA];                                       /* SOMA_646_ORQUESTA: antes 48 (no cabian las rutas de Mi unidad) */
     args = arch_arg(args, src, sizeof src);
     (void)arch_arg(args, dst, sizeof dst);
+    if (arch_destino_carpeta(dst, sizeof dst, out_buf, max_out) < 0) return 1;   /* SOMA_675_PRINCIPIANTE */
     if (agent_write_denied(src, "mv", out_buf, max_out) || agent_write_denied(dst, "mv", out_buf, max_out)) return 1;
-    uint32_t rl = 0; char *mv_buf = vfs_read_alloc(src, &rl);   /* PARCHE 087 */
     uint32_t pos = 0;
+    if (!agent_dispatch_mode && arch_comodines(cmd_mv, "mv", args0, out_buf, max_out)) return 1;   /* SOMA_669_UNIX */
+    if (pap_admite(src) && dst[0] == '/' && dst[1] == 'u' && pap_admite(dst[8] ? dst : "/usuario/x")) {   /* SOMA_653_DESHAZ: en Mi unidad, renombrar */
+        uint64_t t = 0; int dir = 0;
+        if (unid_tam(dst, &t, &dir) == 0 && dir) {                        /* a una carpeta: dentro, con su nombre */
+            const char *b = src; for (const char *z = src; *z; z++) if (*z == '/' && z[1]) b = z + 1;
+            uint32_t k = 0; while (dst[k]) k++;
+            if (k && dst[k - 1] != '/' && k + 1 < sizeof dst) dst[k++] = '/';
+            while (*b && k + 1 < sizeof dst) dst[k++] = *b++;
+            dst[k] = 0;
+        }
+        if (unid_tam(dst, &t, &dir) == 0) { soma_str_put(out_buf, max_out, &pos, "mv: ya existe "); soma_str_put(out_buf, max_out, &pos, dst); soma_str_put(out_buf, max_out, &pos, " (no lo piso)"); kprint(out_buf); kprint("\n"); return 1; }
+        if (vfs_unid_rename(src, dst) != 0) { soma_str_put(out_buf, max_out, &pos, "mv: no se pudo (no existe o la unidad no lo permite)"); kprint(out_buf); kprint("\n"); return 1; }
+        deshaz_anota(DZ_MUEVE, src, dst);
+        soma_str_put(out_buf, max_out, &pos, "Movido: "); soma_str_put(out_buf, max_out, &pos, src); soma_str_put(out_buf, max_out, &pos, " -> "); soma_str_put(out_buf, max_out, &pos, dst);
+        soma_str_put(out_buf, max_out, &pos, "   (deshaz lo devuelve)");
+        kprint(out_buf); kprint("\n");
+        return 1;
+    }
+    uint32_t rl = 0; char *mv_buf = vfs_read_alloc(src, &rl);   /* PARCHE 087 */
     if (!mv_buf) { kprint("mv: origen no encontrado\n"); soma_str_put(out_buf, max_out, &pos, "mv: error (no existe o sin memoria)"); }
     else if (vfs_write(dst, mv_buf, rl) >= 0) { vfs_delete(src); kprint("mv: movido OK\n"); soma_str_put(out_buf, max_out, &pos, "mv: OK"); }
     else soma_str_put(out_buf, max_out, &pos, "mv: no se pudo escribir");
@@ -398,6 +568,8 @@ static int cmd_tail(const char *args, char *out_buf, uint32_t max_out)
 static int cmd_wc(const char *args, char *out_buf, uint32_t max_out)
 {
     while (*args == ' ') args++;
+    int solo = 0;                                                          /* SOMA_669_UNIX: wc -l | -w | -c */
+    while (args[0] == '-' && args[1] && (args[2] == ' ' || !args[2])) { solo = args[1]; args += 2; while (*args == ' ') args++; }
     char *wcbuf = 0;                          /* SOMA_599: el archivo entero (antes 4 KB y se contaba solo el principio) */
     const char *src_text = 0;
     uint32_t text_len = 0;
@@ -423,6 +595,13 @@ static int cmd_wc(const char *args, char *out_buf, uint32_t max_out)
         if (src_text[i] == ' ' || src_text[i] == '\t' || src_text[i] == '\n' || src_text[i] == '\r') in_w = 0;
         else if (!in_w) { in_w = 1; w++; }
     }
+    if (text_len && src_text[text_len - 1] != '\n') l++;                  /* la ultima linea sin salto tambien cuenta */
+    if (solo == 'l' || solo == 'w' || solo == 'c') {
+        uint32_t v = solo == 'l' ? l : solo == 'w' ? w : text_len, pos = 0;
+        kprint_dec(v); kprint("\n"); soma_str_put_dec(out_buf, max_out, &pos, v);
+        if (wcbuf) kfree(wcbuf);
+        return 1;
+    }
     kprint("  "); kprint_dec(l); kprint(" lineas  "); kprint_dec(w); kprint(" palabras  "); kprint_dec(text_len); kprint(" bytes\n");
     uint32_t pos = 0;
     soma_str_put_dec(out_buf, max_out, &pos, l); soma_str_put(out_buf, max_out, &pos, " lineas, ");
@@ -437,43 +616,25 @@ static int cmd_wc(const char *args, char *out_buf, uint32_t max_out)
  *   -i  ignore case
  *   -l  solo listar nombres de archivo con match
  * Un solo archivo opcional (no multi-file estilo GNU). */
+/* SOMA_676_INTERMEDIO: "grep X *.txt" pregunta a cada archivo sin que hable: solo se ensenan los que lo tienen */
+int shell_grep_callado;
+static void grep_kp(const char *t) { if (!shell_grep_callado) kprint(t); }
+static void grep_kpd(uint32_t v) { if (!shell_grep_callado) kprint_dec(v); }
 static int cmd_grep(const char *args, char *out_buf, uint32_t max_out)
 {
     while (*args == ' ') args++;
     int ignore_case = 0;
     int list_only = 0;
 
-    /* Flags: -i -l -r ( -r = global, se ignora la lista de archivos posterior ) */
-    int force_global = 0;
-    for (;;) {
-        if (args[0] == '-' && args[1] == 'i' && (args[2] == ' ' || args[2] == '\0')) {
-            ignore_case = 1; args += 2;
-            while (*args == ' ') args++;
-            continue;
-        }
-        if (args[0] == '-' && args[1] == 'l' && (args[2] == ' ' || args[2] == '\0')) {
-            list_only = 1; args += 2;
-            while (*args == ' ') args++;
-            continue;
-        }
-        if (args[0] == '-' && args[1] == 'r' && (args[2] == ' ' || args[2] == '\0')) {
-            force_global = 1; args += 2;
-            while (*args == ' ') args++;
-            continue;
-        }
-        if (args[0] == '-' && args[1] == 'i' && args[2] == 'l' &&
-            (args[3] == ' ' || args[3] == '\0')) {
-            ignore_case = 1; list_only = 1; args += 3;
-            while (*args == ' ') args++;
-            continue;
-        }
-        if (args[0] == '-' && args[1] == 'l' && args[2] == 'i' &&
-            (args[3] == ' ' || args[3] == '\0')) {
-            ignore_case = 1; list_only = 1; args += 3;
-            while (*args == ' ') args++;
-            continue;
-        }
-        break;
+    /* Flags: -i -l -r ( -r = global, se ignora la lista de archivos posterior ); SOMA_677_EXPERTO: -c cuenta, -v las que no, -n
+     * (ya salen numeradas), juntas o separadas (-ci, -vn...) */
+    int force_global = 0, cuenta = 0, invierte = 0;
+    while (args[0] == '-' && args[1] && args[1] != ' ') {
+        const char *z = args + 1; int ok = 1;
+        for (const char *y = z; *y && *y != ' '; y++) if (*y != 'i' && *y != 'l' && *y != 'r' && *y != 'c' && *y != 'v' && *y != 'n') ok = 0;
+        if (!ok) break;
+        for (; *z && *z != ' '; z++) { if (*z == 'i') ignore_case = 1; else if (*z == 'l') list_only = 1; else if (*z == 'r') force_global = 1; else if (*z == 'c') cuenta = 1; else if (*z == 'v') invierte = 1; }
+        args = z; while (*args == ' ') args++;
     }
 
     char pat[64]; uint32_t pi = 0; char q = 0;
@@ -487,8 +648,8 @@ static int cmd_grep(const char *args, char *out_buf, uint32_t max_out)
     while (*args == ' ') args++;
 
     if (pat[0] == '\0') {
-        kprint("Uso: grep [-i] [-l] <patron> [archivo]\n");
-        kprint("  Sin archivo: busca en los archivos del sistema (en Mi unidad: buscar <palabras>).\n");
+        grep_kp("Uso: grep [-i] [-l] <patron> [archivo]\n");
+        grep_kp("  Sin archivo: busca en los archivos del sistema (en Mi unidad: buscar <palabras>).\n");
         uint32_t p = 0; soma_str_put(out_buf, max_out, &p, "Uso: grep [-i] [-l] <patron> [archivo]");
         return 1;
     }
@@ -519,10 +680,10 @@ static int cmd_grep(const char *args, char *out_buf, uint32_t max_out)
     if (fname[0] == '\0' && pipe_stdin_data == 0) {
         static char g_all[2048];
         int hits = vfs_grep_all(pat, ignore_case, list_only, g_all, sizeof(g_all));
-        kprint(g_all);
+        grep_kp(g_all);
         soma_str_put(out_buf, max_out, &pos, g_all);
         if (hits > 0) {
-            kprint("("); kprint_dec((uint32_t)hits); kprint(" archivo(s) con coincidencias)\n");
+            grep_kp("("); grep_kpd((uint32_t)hits); grep_kp(" archivo(s) con coincidencias)\n");
         }
         return 1;
     }
@@ -534,7 +695,7 @@ static int cmd_grep(const char *args, char *out_buf, uint32_t max_out)
     if (fname[0] != '\0') {
         int r = vfs_read(fname, gbuf, sizeof(gbuf) - 1);
         if (r < 0) {
-            kprint("grep: archivo no encontrado: '"); kprint(fname); kprint("'\n");
+            grep_kp("grep: archivo no encontrado: '"); grep_kp(fname); grep_kp("'\n");
             soma_str_put(out_buf, max_out, &pos, "grep: archivo no encontrado");
             return 1;
         }
@@ -557,19 +718,22 @@ static int cmd_grep(const char *args, char *out_buf, uint32_t max_out)
         for (uint32_t k = 0; k < copy_len; ++k) line_tmp[k] = line_start[k];
         line_tmp[copy_len] = '\0';
 
-        if (find_substr_ci(line_tmp, pat, ignore_case)) {
+        int coincide = find_substr_ci(line_tmp, pat, ignore_case) ? 1 : 0;
+        if (invierte) coincide = !coincide;                               /* SOMA_677_EXPERTO: -v */
+        if (coincide && cuenta) { matches++; line_num++; if (*p == '\n') p++; continue; }   /* -c: solo se cuentan */
+        if (coincide) {
             matches++;
             if (list_only) {
                 if (fname[0]) {
-                    kprint(fname); kprint("\n");
+                    grep_kp(fname); grep_kp("\n");
                     soma_str_put(out_buf, max_out, &pos, fname);
                     soma_str_put(out_buf, max_out, &pos, "\n");
                 }
                 break;
             }
-            kprint_dec(line_num); kprint(": "); kprint(line_tmp); kprint("\n");
-            soma_str_put_dec(out_buf, max_out, &pos, line_num);
-            soma_str_put(out_buf, max_out, &pos, ": ");
+            if (fname[0]) { grep_kpd(line_num); grep_kp(": "); }        /* SOMA_669_UNIX: de una tuberia, sin numeros (como en Unix) */
+            grep_kp(line_tmp); grep_kp("\n");
+            if (fname[0]) { soma_str_put_dec(out_buf, max_out, &pos, line_num); soma_str_put(out_buf, max_out, &pos, ": "); }
             soma_str_put(out_buf, max_out, &pos, line_tmp);
             soma_str_put(out_buf, max_out, &pos, "\n");
         }
@@ -578,8 +742,13 @@ static int cmd_grep(const char *args, char *out_buf, uint32_t max_out)
         if (*p == '\n') p++;
     }
 
+    if (cuenta) {                                                         /* SOMA_677_EXPERTO: grep -c */
+        grep_kpd((uint32_t)matches); grep_kp("\n");
+        soma_str_put_dec(out_buf, max_out, &pos, (uint32_t)matches);
+        return 1;
+    }
     if (matches == 0) {
-        kprint("grep: sin coincidencias.\n");
+        grep_kp("grep: sin coincidencias.\n");
         soma_str_put(out_buf, max_out, &pos, "grep: sin coincidencias.");
     }
     return 1;
@@ -700,3 +869,28 @@ static int cmd_sector_write(const char *args, char *out_buf, uint32_t max_out)
     return 1;
 }
 
+
+/* SOMA_674_VARIABLES: los nombres que encajan con un patron ("*.txt", "Documentos/a*"), uno por linea, para el for */
+int shell_glob(const char *pat, char *out, uint32_t cap)
+{
+    uint32_t q = 0; if (cap) out[0] = 0;
+    if (!pat || !*pat) return 0;
+    uint32_t L = 0; while (pat[L]) L++;
+    uint32_t b = L; while (b && pat[b - 1] != '/') b--;
+    char dir[AL_RUTA]; uint32_t k = 0;
+    if (pat[0] != '/') { const char *c = shell_cwd_get(); if (!c || !c[0]) c = "/usuario"; while (c[k] && k + 2 < sizeof dir) { dir[k] = c[k]; k++; } if (b) dir[k++] = '/'; }
+    for (uint32_t i = 0; i + 1 < b && k + 1 < sizeof dir; i++) dir[k++] = pat[i];
+    if (pat[0] == '/' && b <= 1) dir[k++] = '/';
+    dir[k] = 0;
+    static struct al_ent ents[256];
+    int n = arch_lee_carpeta(0, dir, ents, 256), hechos = 0;
+    for (int i = 0; i < n; i++) {
+        if (ents[i].nombre[0] == '.' || !al_glob(pat + b, ents[i].nombre)) continue;
+        for (uint32_t j = 0; j < b && q + 1 < cap; j++) out[q++] = pat[j];
+        for (const char *z = ents[i].nombre; *z && q + 2 < cap; z++) out[q++] = *z;
+        if (q + 1 < cap) out[q++] = '\n';
+        hechos++;
+    }
+    if (cap) out[q < cap ? q : cap - 1] = 0;
+    return hechos;
+}

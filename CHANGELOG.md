@@ -6,6 +6,167 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_682_CI -->
+### Arreglo: `make pruebas-lcm` no enlazaba (682)
+- `shell_confirma_on` sin definir en la prueba del LCM (parche 678): la subida a GitHub se paraba. Detalle: `docs/PARCHE_682_CI.md`.
+
+<!-- SOMA_680_MEMORIA -->
+### La Terminal gasta mucha menos memoria (680)
+- 228 KB → 89,5 KB por Terminal (el texto, seguido), las pestañas de detrás no guardan su imagen (−14,6 MiB con 4 pestañas), y
+  líneas de hasta 511 bytes y 1500 líneas. Detalle: `docs/PARCHE_680_MEMORIA.md`.
+
+<!-- SOMA_679_PESTANAS_VIVAS -->
+### Varias Terminales con SOMA trabajando (679)
+- Cada pestaña enseña y para solo lo suyo; lo que se pide mientras SOMA está ocupada se apunta y se hace después, en su
+  pestaña. Detalle: `docs/PARCHE_679_PESTANAS_VIVAS.md`.
+
+<!-- SOMA_678_DIARIO -->
+### El día a día con SOMA desde la Terminal (678)
+- «lee la receta de la paella» sin modelo; las preguntas de SOMA («¿Lo hago?») se contestan en la Terminal; «vacía la
+  papelera» pregunta. Detalle: `docs/PARCHE_678_DIARIO.md`.
+
+<!-- SOMA_677_EXPERTO -->
+### cut, sed, awk, tr, seq, grep -c/-v y --help (677)
+- Lo que echaba de menos quien viene de Linux, sin pasar por el modelo; y un alias tuyo gana a los sinónimos. Detalle:
+  `docs/PARCHE_677_EXPERTO.md`.
+
+<!-- SOMA_676_INTERMEDIO -->
+### Comodines en grep/cat/head y redirecciones en la carpeta actual (676)
+- `grep X *.txt` enseña los archivos que lo tienen; `echo a > f.txt` escribe en la carpeta actual y `>>` añade. Detalle:
+  `docs/PARCHE_676_INTERMEDIO.md`.
+
+<!-- SOMA_675_PRINCIPIANTE -->
+### Lo que tropezaba un principiante (675)
+- «cuánto ocupa Documentos» daba 0 bytes; «copia X a Fotos» daba el uso de las copias de seguridad; «mueve X a Documentos»
+  desde otra carpeta renombraba el archivo; escribir el nombre de una carpeta ya entra en ella. Detalle:
+  `docs/PARCHE_675_PRINCIPIANTE.md`.
+
+<!-- SOMA_674_VARIABLES -->
+### Variables y for en la Terminal (674)
+- `X=1`, `export`, `$X`, `for f in *.txt; do cat $f; done`, `{1..5}`; while, if y `$(...)` explican qué usar. Detalle:
+  `docs/PARCHE_674_VARIABLES.md`.
+
+<!-- SOMA_673_PESTANAS -->
+### Pestañas y paneles en la Terminal (673)
+- Ctrl+T otra Terminal en pestaña, Ctrl+D al lado, Ctrl+AvPag/RePag cambia; o «nueva pestaña», «divide». Y ya no se cuela una
+  línea «soma ~>» al cambiar de Terminal. Detalle: `docs/PARCHE_673_PESTANAS.md`.
+
+<!-- SOMA_672_DICTADO -->
+### Dictar órdenes en la Terminal (672)
+- Mantén Alt y habla: «cat acta punto txt» se escribe `cat acta.txt`, «guion r» `-r`, «barra» `/`; «intro» al final la envía.
+  Detalle: `docs/PARCHE_672_DICTADO.md`.
+
+<!-- SOMA_671_CONFIRMA -->
+### SOMA pregunta antes de lo que no se puede deshacer (671)
+- Borrar para siempre, vaciar la Papelera, formatear, sobrescribir un archivo, apagar...: SOMA lo propone y la Terminal pregunta
+  «¿Lo hago? (s/n)». Además: «borra X para siempre», `write "mi nota.txt"`, `rm -f "con espacios"`. Detalle:
+  `docs/PARCHE_671_CONFIRMA.md`.
+
+<!-- SOMA_670_BUSCAR -->
+### Ctrl+F: buscar en la Terminal (670)
+- Resalta y enseña la última vez que sale lo que se escribe, con «2 de 7»; Intro va a la anterior; Esc vuelve. Detalle:
+  `docs/PARCHE_670_BUSCAR.md`.
+
+<!-- SOMA_669_UNIX -->
+### Para quien viene de Linux (669)
+- `&&` y `;` paso a paso, tuberías con la carpeta actual (`ls | sort`, `cat x | wc -l`), `grep -r`, `find -name`, `du -sh`,
+  `mkdir -p`, `cp -r`, comodines en `mv`/`cp`/`rm` y `head -3` funcionan en Mi unidad. Detalle: `docs/PARCHE_669_UNIX.md`.
+
+<!-- SOMA_668_SINONIMOS -->
+### Habla como quieras (668)
+- `dir`, `cls`, `type`, `del`, `borrar`, `abre`, `atrás`, `salir`, `exit`, `top`, `free`, `man`, `sudo`, `!!`, «¿dónde estoy?»...
+  se traducen a la orden de SOMA y se dice cuál es, para aprenderla. Nueva orden `abrir`. Salido de un *role play* con tres
+  perfiles de usuario. Detalle: `docs/PARCHE_668_SINONIMOS.md`.
+
+<!-- SOMA_667_SESION -->
+### La Terminal sigue donde la dejaste (667)
+- Al abrir la Terminal, también tras reiniciar, empieza en la carpeta donde estabas («Sigues en ~/Documentos/clase»).
+  Detalle: `docs/PARCHE_667_SESION.md`.
+
+<!-- SOMA_666_RECETAS -->
+### Recetas: las últimas órdenes como una orden nueva (666)
+- `alias rapido -u 2` guarda las 2 últimas órdenes como `rapido`, que las repite paso a paso; un alias con `;` también.
+  `listar a*` ya lista la carpeta actual. Detalle: `docs/PARCHE_666_RECETAS.md`.
+
+<!-- SOMA_665_AVISOS -->
+### Respuestas de SOMA con formato y aviso al terminar (665)
+- Las respuestas de SOMA en la Terminal salen con títulos, negritas, código y listas con color; si algo largo termina mientras
+  estás en otra ventana, un aviso lo dice. Detalle: `docs/PARCHE_665_AVISOS.md`.
+
+<!-- SOMA_664_VISTA -->
+### `cat` de un CSV como tabla y de un Markdown con formato (664)
+- En la Terminal, `cat balance.csv` enseña una tabla alineada y `cat notas.md`, títulos, negritas y código con color (para los
+  agentes y las tuberías, el texto tal cual). Detalle: `docs/PARCHE_664_VISTA.md`.
+
+<!-- SOMA_663_SIGUIENTE -->
+### La siguiente orden, sugerida (663)
+- Tras `extraer` propone entrar en la carpeta creada; tras `cd`, `ls`; tras `mkdir X`, `cd X`; tras `write`, `cat`. Tab la
+  escribe. Detalle: `docs/PARCHE_663_SIGUIENTE.md`.
+
+<!-- SOMA_662_EXPLICA -->
+### `? <orden>`: qué haría, sin hacerlo (662)
+- `? comprimir notas.zip clase -n 9` o `explica rm -f acta.txt`: SOMA explica qué haría la orden (y si borra o cambia algo),
+  sin ejecutarla. Detalle: `docs/PARCHE_662_EXPLICA.md`.
+
+<!-- SOMA_661_CLIC -->
+### Doble clic en la salida (661)
+- Un doble clic sobre una carpeta de la salida entra y la lista; sobre un archivo, lo abre con su aplicación; sobre un enlace,
+  en el Navegador. Detalle: `docs/PARCHE_661_CLIC.md`.
+
+<!-- SOMA_660_BLOQUES -->
+### Cada orden, un bloque (660)
+- El `>` de una orden que falla se pone en rojo; si tardó, lo dice (`(10 s)`); Copiar sin selección copia la salida de la
+  última orden. Detalle: `docs/PARCHE_660_BLOQUES.md`.
+
+<!-- SOMA_659_PROGRESO -->
+### Barras de progreso y Ctrl+C en las órdenes largas (659)
+- `comprimir` y `extraer` enseñan una barra con el porcentaje, lo hecho y lo que queda, y Ctrl+C las para. Detalle:
+  `docs/PARCHE_659_PROGRESO.md`.
+
+<!-- SOMA_658_MENU -->
+### Tab abre un menú para elegir (658)
+- Con varias opciones, Tab abre un menú junto al cursor (flechas o Tab, Intro escribe, Esc cierra), con la descripción de cada
+  orden. Detalle: `docs/PARCHE_658_MENU.md`.
+
+<!-- SOMA_657_ALIAS -->
+### Alias guardados y `cd` que recuerda (657)
+- `alias docs = cd ~/Documentos` (se guarda; `alias` los lista, `alias -q` los quita). `cd we` lleva a la carpeta más visitada
+  cuyo nombre contiene «we»; `ir` es lo mismo que `cd`. Detalle: `docs/PARCHE_657_ALIAS.md`.
+
+<!-- SOMA_656_TUBERIA -->
+### Tuberías en lenguaje natural (656)
+- `cat acta.txt | traduce al inglés`, `dmesg | ¿hay algún error?`, `listar Documentos | ¿cuál es el más grande?`: si detrás
+  de la `|` no hay una orden, el modelo hace lo que se pide con lo que ha salido. Detalle: `docs/PARCHE_656_TUBERIA.md`.
+
+<!-- SOMA_655_ERRORES -->
+### Los errores, en rojo y explicados (655)
+- Un error sale en rojo con «escribe ? y te explico qué ha pasado». `?` corrige nombres de archivo mal escritos sin modelo o,
+  si no, el modelo explica qué ha pasado y propone la orden corregida, que Intro ejecuta. Detalle: `docs/PARCHE_655_ERRORES.md`.
+
+<!-- SOMA_654_COLOR -->
+### La línea de órdenes en color y el uso mientras se escribe (654)
+- Orden conocida en verde, desconocida en rojo, frase para SOMA en cian, opciones y comillas con su color; tras «orden » sale
+  su uso atenuado. Detalle: `docs/PARCHE_654_COLOR.md`.
+
+<!-- SOMA_653_DESHAZ -->
+### `rm` manda a la Papelera y `deshaz` vuelve atrás (653)
+- En Mi unidad, `rm` manda a la Papelera (`rm -f` borra de verdad) y `mv` renombra sin copiar (también carpetas). `deshaz`
+  vuelve atrás lo último movido, renombrado o mandado a la Papelera, también si se pidió con una frase. Detalle:
+  `docs/PARCHE_653_DESHAZ.md`.
+
+<!-- SOMA_652_PAGINA -->
+### Salidas largas paginadas y un `help` que se entiende (652)
+- Lo que no cabe en la Terminal se queda al principio con una barra «más» (Espacio avanza, Intro o q van al final);
+  `help all` ya no sale cortado.
+- `help` es una página corta por tareas, y todas las órdenes tienen tema (antes 142 en «Otros»). Detalle:
+  `docs/PARCHE_652_PAGINA.md`.
+
+<!-- SOMA_651_HISTORIAL -->
+### El historial de la Terminal: sugerencias, Ctrl+R y entre reinicios (651)
+- Mientras se escribe, la orden del historial que empieza igual aparece atenuada (Tab o la flecha derecha la escriben);
+  Ctrl+R busca hacia atrás; el historial se guarda entre reinicios y `history` lo enseña. Las órdenes con claves no se guardan
+  en el disco. Detalle: `docs/PARCHE_651_HISTORIAL.md`.
+
 <!-- SOMA_650_CI_MAC -->
 ### La CI de macOS, en verde y vigilada (650)
 - La CI de GitHub en el Mac (Apple Silicon) fallaba en pruebas que en Linux pasan: `sprintf` (obsoleta en el SDK de macOS; con

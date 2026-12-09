@@ -101,6 +101,14 @@ static void her_voz_stop_and_transcribe(void)
 static void her_voz_type_text(void)
 {
     int orb = current_app == APP_DESKTOP && agent_global_focus;
+    if (current_app == APP_TERMINAL_SHELL && !tbg_live) {                     /* SOMA_672_DICTADO: en la Terminal, como orden */
+        static char t[4096]; static int veces;
+        int envia = tc_dictado(her_voz_text, t, sizeof t);
+        if (t[0]) (void)console_inject_text(t);
+        if (envia) (void)console_inject_text("\n");
+        else if (t[0] && veces < 3) { veces++; her_voz_say("Intro lo env\303\255a (o di \"intro\" al final del dictado)"); }
+        return;
+    }
     uint32_t n = 0; while (her_voz_text[n]) n++;
     if (orb) while (n && her_voz_text[n - 1] == '.') her_voz_text[--n] = 0;     /* al orbe, sin el punto final (como 244) */
     uint32_t put = console_inject_text(her_voz_text);
@@ -108,6 +116,17 @@ static void her_voz_type_text(void)
     else if (orb && n) (void)console_inject_text("\n");                         /* el orbe lo envia a SOMA */
 }
 #endif
+
+/* SOMA_672_DICTADO: 'escritorio dictado texto <frase>' hace como si se hubiera dictado la frase (para probar sin microfono) */
+void her_voz_simula(const char *t)
+{
+#if defined(__x86_64__)
+    uint32_t i = 0; while (t && t[i] && i + 1 < sizeof her_voz_text) { her_voz_text[i] = t[i]; i++; } her_voz_text[i] = 0;
+    if (i) her_voz_state = 3;
+#else
+    (void)t;
+#endif
+}
 
 /* En cada vuelta del bucle del escritorio. 0 = nada; 1 = la pastilla cambio (basta fb_present); 2 = hay que repintar todo. */
 static int her_voz_tick_ptt(void)

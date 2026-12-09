@@ -411,15 +411,272 @@ static int term_errata(const char *linea)
 /* SOMA_648_AYUDA: una pregunta de como se hace algo va a la ayuda (orden ayuda), en segundo plano porque puede preguntar al modelo.
  * Al terminar, la orden propuesta queda escrita en la linea (gui.c, tbg_state == 2). 1 = era eso. */
 static int tbg_start(const char *cmd);
+/* SOMA_655_ERRORES: "?" (o "por que", "que ha pasado") tras un error: SOMA lo explica y propone la orden corregida */
+extern int ayuda_hay_error(void);
+extern void ayuda_anota_error(const char *orden, const char *salida);
+static int term_explica_error(const char *linea)
+{
+    if (!ay_pide_explicacion(linea) || !ayuda_hay_error()) return 0;
+    if (tbg_start("ayuda --error") != 0) { term_print("Espera: la orden anterior sigue en marcha."); return 1; }
+    her_tbg_slot = her_term_live;
+    term_print("\033[1;30mMiro qu\303\251 ha pasado...\033[0m");
+    return 1;
+}
 static int term_pregunta_ayuda(const char *linea)
 {
     static char pq[512], orden[600];
+    {   /* SOMA_662_EXPLICA: "explica <orden ...>" tambien (si lo que sigue es una orden) */
+        const char *a = linea; while (*a == ' ') a++;
+        static const char *const P[] = { "explica ", "explicame ", "que hace ", 0 };
+        for (int i = 0; P[i]; i++) {
+            int k = 0; while (P[i][k] && a[k] == P[i][k]) k++;
+            if (P[i][k]) continue;
+            const char *r = a + k; while (*r == ' ') r++;
+            char w[32]; int j = 0; while (r[j] && r[j] != ' ' && j < 31) { w[j] = r[j]; j++; } w[j] = 0;
+            if (r[j] == ' ' && shell_command_info(w, 0, 0)) {
+                uint32_t p = 0; orden[0] = 0;
+                soma_str_put(orden, sizeof orden, &p, "ayuda "); soma_str_put(orden, sizeof orden, &p, r);
+                if (tbg_start(orden) != 0) { term_print("Espera: la orden anterior sigue en marcha."); return 1; }
+                her_tbg_slot = her_term_live;
+                term_print("\033[1;30mMiro qu\303\251 har\303\255a (sin hacerlo)...\033[0m");
+                return 1;
+            }
+        }
+    }
     if (!ay_es_pregunta(linea, pq, sizeof pq) || ar_pantalla(linea)) return 0;
     uint32_t p = 0; orden[0] = 0;
     soma_str_put(orden, sizeof orden, &p, "ayuda "); soma_str_put(orden, sizeof orden, &p, pq);
     if (tbg_start(orden) != 0) { term_print("Espera: la orden anterior sigue en marcha."); return 1; }
     her_tbg_slot = her_term_live;
-    term_print("\033[1;30mBusco la orden para eso...\033[0m");
+    {   char w[32]; int j = 0; while (pq[j] && pq[j] != ' ' && j < 31) { w[j] = pq[j]; j++; } w[j] = 0;   /* SOMA_662_EXPLICA */
+        term_print(pq[j] == ' ' && shell_command_info(w, 0, 0) ? "\033[1;30mMiro qu\303\251 har\303\255a (sin hacerlo)...\033[0m" : "\033[1;30mBusco la orden para eso...\033[0m"); }
+    return 1;
+}
+
+/* SOMA_651_HISTORIAL: el historial de la Terminal se guarda en /etc/terminal_historial.txt (sin las ordenes con claves) y se
+ * comparte entre terminales y reinicios; mientras se escribe, la orden mas reciente que empieza igual aparece atenuada (Tab o la
+ * flecha derecha la escriben); Ctrl+R busca hacia atras. */
+#define TERM_HIST_ARCH "/etc/terminal_historial.txt"
+static char th_tmp[TERM_HIST][256]; static char th_txt[TERM_HIST * 257 + 8];
+static int term_hist_carga_en(char (*h)[256])
+{
+    int r = vfs_read(TERM_HIST_ARCH, th_txt, sizeof th_txt - 1);
+    if (r <= 0) return 0;
+    th_txt[r] = 0;
+    return tc_hist_carga(th_txt, h, TERM_HIST);
+}
+static void term_hist_anota(const char *orden)
+{
+    if (!orden || !orden[0] || tc_hist_secreta(orden)) return;
+    int n = term_hist_carga_en(th_tmp);
+    int igual = n > 0; for (uint32_t k = 0; igual && k < 256; k++) { if (th_tmp[n - 1][k] != orden[k]) igual = 0; if (!orden[k]) break; }
+    if (igual) return;
+    if (n >= TERM_HIST) { memmove(th_tmp[0], th_tmp[1], (size_t)(TERM_HIST - 1) * 256); n = TERM_HIST - 1; }
+    uint32_t k = 0; while (orden[k] && k < 255) { th_tmp[n][k] = orden[k]; k++; } th_tmp[n][k] = 0; n++;
+    uint32_t L = tc_hist_texto((const char (*)[256])th_tmp, n, th_txt, sizeof th_txt);
+    (void)vfs_write(TERM_HIST_ARCH, th_txt, L);
+}
+static const char *term_hist_cola(const char *linea) { return tc_hist_cola((const char (*)[256])term_hist, term_hist_count, linea); }
+/* SOMA_654_COLOR: la linea en color y el uso de la orden mientras se escribe */
+extern int shell_command_info(const char *name, uint32_t *flags_out, const char **help_out);
+extern const char *shell_command_uso(const char *name);
+extern int shell_es_alias(const char *nombre);
+static int term_tipo_palabra(const char *w)
+{
+    if (shell_command_info(w, 0, 0) || shell_es_alias(w)) return 1;     /* SOMA_657_ALIAS: los alias tambien en verde */
+    static const char *m[4]; uint32_t n = 0; while (w[n]) n++;
+    return shell_autocomplete(w, n, m, 4) > 0 ? 2 : 0;
+}
+static uint32_t term_colorea(const char *cmd, uint32_t len, char *out, uint32_t cap) { return tc_colorea(cmd, len, term_tipo_palabra, out, cap); }
+static const char *term_pista(const char *linea)
+{
+    const char *a = linea; while (*a == ' ') a++;
+    char w[48]; uint32_t k = 0; while (a[k] && a[k] != ' ' && k + 1 < sizeof w) { w[k] = a[k]; k++; } w[k] = 0;
+    const char *r = a + k;
+    if (*r != ' ' || r[1]) return 0;                                  /* solo justo tras "orden " */
+    const char *ayuda = 0;
+    if (!shell_command_info(w, 0, &ayuda)) return 0;
+    static char t[160]; const char *u = tc_pista_uso(w, shell_command_uso(w), ayuda);
+    if (!u) return 0;
+    uint32_t i = 0;
+    while (u[i] && i < 70 && !(u[i] == ' ' && u[i + 1] == ' ') && !(u[i] == ' ' && u[i + 1] == '(')) { t[i] = u[i]; i++; }   /* sin los ejemplos */
+    t[i] = 0;
+    if (u[i] && i >= 70) { t[i - 3] = '.'; t[i - 2] = '.'; t[i - 1] = '.'; }
+    return t;
+}
+/* SOMA_658_MENU: la descripcion corta de una opcion del menu (las ordenes; los archivos no llevan) */
+static const char *term_menu_desc(const char *op)
+{
+    const char *h = 0; uint32_t fl = 0;
+    if (!shell_command_info(op, &fl, &h) || !h) return 0;
+    static char t[64]; uint32_t k = 0;
+    while (h[k] && h[k] != ':' && h[k] != '(' && k < 56) { t[k] = h[k]; k++; }
+    while (k && t[k - 1] == ' ') k--;
+    if (h[k] && h[k] != ':' && h[k] != '(') { t[k++] = '.'; t[k++] = '.'; t[k++] = '.'; }
+    t[k] = 0;
+    return t;
+}
+/* SOMA_661_CLIC: doble clic en la salida de la Terminal sobre un archivo, una carpeta o un enlace: se abre.
+ * Carpeta: entra (cd) y la lista, como si se hubiera escrito. Archivo: con su aplicacion. Enlace: en el Navegador. */
+static void term_orden_visible(const char *cmd)
+{
+    static char eco[300], cap[16384], sal[2048]; uint32_t p = 0;
+    soma_str_put(eco, sizeof eco, &p, g_term_ind[0] ? g_term_ind : term_indicador()); soma_str_put(eco, sizeof eco, &p, cmd);
+    term_print(eco); term_pagina_marca();
+    console_capture_begin(cap, sizeof cap, "");
+    sal[0] = 0; (void)dispatch_command_usuario(cmd, sal, sizeof sal);
+    uint32_t n = console_capture_end(); cap[n < sizeof cap ? n : sizeof cap - 1] = 0;
+    const char *show = n ? cap : sal;
+    for (const char *z = show; *z; ) {
+        char l[220]; uint32_t k = 0;
+        while (*z && *z != '\n' && k + 1 < sizeof l) { if (*z != '\r') l[k++] = *z; z++; }
+        l[k] = 0; if (*z == '\n') z++;
+        if (k) term_print(l);
+    }
+    term_bloque_fin(0, 0);
+    (void)term_indicador();
+}
+#include "unidades.h"
+void gui_open_compresor(const char *ruta);
+void gui_open_coder_file(const char *path);
+static int ext_es(const char *x, const char *s) { while (*x && *x == *s) { x++; s++; } return !*x && !*s; }
+/* SOMA_668_SINONIMOS: abre un archivo con su aplicacion (o un enlace en el Navegador); lo usan el doble clic (661) y la orden abrir */
+int gui_abre_archivo(const char *ruta);
+int gui_abre_archivo(const char *ruta)
+{
+    if ((ruta[0] == 'h' && ruta[1] == 't' && ruta[2] == 't' && ruta[3] == 'p') || (ruta[0] == 'w' && ruta[1] == 'w' && ruta[2] == 'w' && ruta[3] == '.')) { gui_open_browser(ruta); return 1; }
+    const char *e = ruta; for (const char *z = ruta; *z; z++) if (*z == '.') e = z + 1;
+    char x[8]; uint32_t j = 0; while (e[j] && j + 1 < sizeof x) { x[j] = (char)((e[j] >= 'A' && e[j] <= 'Z') ? e[j] + 32 : e[j]); j++; } x[j] = 0;
+#define EXT(s) (x[0] && ext_es(x, s))
+    if (EXT("png") || EXT("jpg") || EXT("jpeg") || EXT("gif") || EXT("bmp") || EXT("webp")) gui_open_imgview(ruta);
+    else if (EXT("pdf")) gui_open_pdf(ruta);
+    else if (EXT("xlsx") || EXT("ods") || EXT("csv")) gui_open_hoja(ruta);
+    else if (EXT("docx") || EXT("odt") || EXT("md")) gui_open_documento(ruta);
+    else if (EXT("zip") || EXT("rar") || EXT("7z") || EXT("tar") || EXT("gz") || EXT("tgz") || EXT("xz") || EXT("bz2")) gui_open_compresor(ruta);
+    else if (EXT("wav") || EXT("avi") || EXT("mp4") || EXT("mp3")) gui_open_media(ruta);
+    else if (EXT("py") || EXT("c") || EXT("js") || EXT("soma") || EXT("html") || EXT("css") || EXT("h")) gui_open_coder_file(ruta);
+    else gui_open_notepad(ruta);
+#undef EXT
+    return 1;
+}
+static int term_abre_palabra(const char *pal)
+{
+    char w[300]; uint32_t k = 0;
+    while (*pal == '"' || *pal == '\'' || *pal == '(' || *pal == '<') pal++;
+    while (pal[k] && pal[k] != '\n' && k + 1 < sizeof w) { w[k] = pal[k]; k++; }
+    while (k && (w[k - 1] == ',' || w[k - 1] == ';' || w[k - 1] == ')' || w[k - 1] == '"' || w[k - 1] == '\'' || w[k - 1] == '>' || w[k - 1] == ':' || (w[k - 1] == '.' && k > 1 && w[k - 2] != '.'))) k--;
+    w[k] = 0;
+    if (k < 2) return 0;
+    if ((w[0] == 'h' && w[1] == 't' && w[2] == 't' && w[3] == 'p' && (w[4] == ':' || (w[4] == 's' && w[5] == ':'))) || (w[0] == 'w' && w[1] == 'w' && w[2] == 'w' && w[3] == '.')) {
+        gui_open_browser(w); return 1;
+    }
+    int carpeta = w[k - 1] == '/'; if (carpeta && k > 1) w[--k] = 0;
+    char ruta[600]; uint64_t t = 0; int dir = 0;
+    tc_ruta(shell_cwd_get(), w, ruta, sizeof ruta);
+    if (unid_tam(ruta, &t, &dir) != 0 && vfs_size(ruta) < 0) {           /* no esta aqui: en Mi unidad, por su nombre */
+        struct al_trabajo tr; char otros[200]; int ok = -1;
+        if (w[0] != '/' && arch_trabajo_pide(&tr) == 0) { ok = al_busca(arch_lee_carpeta, 0, &tr, "/usuario", w, carpeta ? 2 : 0, ruta, sizeof ruta, otros, sizeof otros); arch_trabajo_suelta(&tr); }
+        if (ok != 0) return 0;
+        if (unid_tam(ruta, &t, &dir) != 0) dir = 0;
+    }
+    if (dir) {
+        char c[700], corta[600]; uint32_t q = 0; int esp = 0; tc_ruta_corta(ruta, corta, sizeof corta);
+        for (const char *z = corta; *z; z++) if (*z == ' ') esp = 1;
+        soma_str_put(c, sizeof c, &q, "cd "); if (esp) soma_str_put(c, sizeof c, &q, "\""); soma_str_put(c, sizeof c, &q, corta); if (esp) soma_str_put(c, sizeof c, &q, "\"");
+        term_orden_visible(c); term_orden_visible("ls");
+        return 1;
+    }
+    return gui_abre_archivo(ruta);
+}
+static void term_hist_arranca(void)
+{
+    static int hecho;
+    if (hecho) return;
+    hecho = 1;
+    term_set_cola_fn(term_hist_cola);
+    term_set_color_fn(term_colorea);
+    term_set_pista_fn(term_pista);
+    term_set_abrir_fn(term_abre_palabra);                          /* SOMA_661_CLIC */
+    if (!term_hist_count) { term_hist_count = term_hist_carga_en(term_hist); term_hist_idx = -1; }
+}
+/* Ctrl+R: buscar en el historial. 1 = ha usado la tecla (gui.c repinta). */
+static int rb_on, rb_idx; static char rb_guarda[256];
+static void rb_pinta(void)
+{
+    static char t[300]; uint32_t q = 0; t[0] = 0;
+    if (rb_idx >= 0 && rb_idx < term_hist_count) { soma_str_put(t, sizeof t, &q, "  \302\273 "); soma_str_put(t, sizeof t, &q, term_hist[rb_idx]); }
+    else if (cur_cmd_len) soma_str_put(t, sizeof t, &q, "  (nada en el historial)");
+    else soma_str_put(t, sizeof t, &q, "  (escribe parte de la orden; Ctrl+R otra mas antigua, Intro la deja escrita, Esc vuelve)");
+    term_set_cola_fija(t);
+}
+static void rb_sale(int usa)
+{
+    const char *src = usa && rb_idx >= 0 && rb_idx < term_hist_count ? term_hist[rb_idx] : rb_guarda;
+    uint32_t k = 0; while (src[k] && k + 1 < sizeof cur_cmd) { cur_cmd[k] = src[k]; k++; }
+    cur_cmd[k] = 0; cur_cmd_len = k; cur_cursor_pos = k;
+    rb_on = 0; term_set_cola_fija("");
+    term_set_prompt(her_term_live > 0 ? her_term_live : 0, g_term_ind[0] ? g_term_ind : term_indicador());
+}
+/* SOMA_670_BUSCAR: Ctrl+F busca en lo que hay en la Terminal: se escribe, se resalta la ultima vez que sale; Ctrl+F o Intro: la
+ * anterior; Esc: se acaba (vuelve abajo y la linea queda como estaba). */
+static int fb_on; static char fb_guarda[256];
+static void fb_pinta(int total, int cual)
+{
+    static char t[200]; uint32_t q = 0; t[0] = 0;
+    if (!cur_cmd_len) soma_str_put(t, sizeof t, &q, "  (escribe lo que buscas; Intro o Ctrl+F: la anterior; Esc: salir)");
+    else if (!total) soma_str_put(t, sizeof t, &q, "  (no sale en la Terminal)");
+    else { soma_str_put(t, sizeof t, &q, "  "); soma_str_put_dec(t, sizeof t, &q, (uint32_t)cual); soma_str_put(t, sizeof t, &q, " de "); soma_str_put_dec(t, sizeof t, &q, (uint32_t)total); soma_str_put(t, sizeof t, &q, "   (Intro: la anterior, Esc: salir)"); }
+    term_set_cola_fija(t);
+    {   static char b[240]; uint32_t q = 0; b[0] = 0;
+        soma_str_put(b, sizeof b, &q, " Buscar: "); for (uint32_t i = 0; i < cur_cmd_len && q + 2 < sizeof b; i++) b[q++] = cur_cmd[i];
+        b[q] = 0; soma_str_put(b, sizeof b, &q, t); term_busca_barra(b); }
+}
+static int term_busca_pantalla(char c, int ctrl)
+{
+    if (!fb_on) {
+        if (!(c == 6 && ctrl)) return 0;
+        uint32_t k = 0; while (k < cur_cmd_len && k + 1 < sizeof fb_guarda) { fb_guarda[k] = cur_cmd[k]; k++; } fb_guarda[k] = 0;
+        fb_on = 1; cur_cmd_len = 0; cur_cursor_pos = 0; cur_cmd[0] = 0;
+        term_set_prompt(her_term_live > 0 ? her_term_live : 0, "\033[1;35m(buscar en pantalla)\033[0m ");
+        fb_pinta(0, 0); return 1;
+    }
+    int total = 0, cual = 0;
+    if (c == 27 || c == 3) {
+        uint32_t k = 0; while (fb_guarda[k] && k + 1 < sizeof cur_cmd) { cur_cmd[k] = fb_guarda[k]; k++; } cur_cmd[k] = 0; cur_cmd_len = k; cur_cursor_pos = k;
+        fb_on = 0; term_set_cola_fija(""); term_busca_fin();
+        term_set_prompt(her_term_live > 0 ? her_term_live : 0, g_term_ind[0] ? g_term_ind : term_indicador());
+        return 1;
+    }
+    if (c == '\r' || c == '\n' || (c == 6 && ctrl)) { if (cur_cmd_len) { term_busca(cur_cmd, 1, &total, &cual); fb_pinta(total, cual); } return 1; }
+    if (c == '\b' || c == 127) { if (cur_cmd_len) { cur_cmd_len--; while (cur_cmd_len && ((uint8_t)cur_cmd[cur_cmd_len] & 0xC0) == 0x80) cur_cmd_len--; } }
+    else if ((uint8_t)c >= 32 && cur_cmd_len + 1 < sizeof cur_cmd) cur_cmd[cur_cmd_len++] = c;
+    else return 1;
+    cur_cmd[cur_cmd_len] = 0; cur_cursor_pos = cur_cmd_len;
+    if (cur_cmd_len) term_busca(cur_cmd, 0, &total, &cual); else term_busca_fin();
+    fb_pinta(total, cual);
+    return 1;
+}
+static int term_busca_tecla(char c)
+{
+    term_hist_arranca();
+    if (!rb_on) {
+        if (c != 18) return 0;
+        uint32_t k = 0; while (k < cur_cmd_len && k + 1 < sizeof rb_guarda) { rb_guarda[k] = cur_cmd[k]; k++; } rb_guarda[k] = 0;
+        rb_on = 1; rb_idx = tc_hist_busca((const char (*)[256])term_hist, term_hist_count, cur_cmd, term_hist_count);
+        term_set_prompt(her_term_live > 0 ? her_term_live : 0, "\033[1;35m(historial)\033[0m busca: ");
+        term_note_input(); rb_pinta(); return 1;
+    }
+    term_note_input();
+    if (c == 18) { if (rb_idx > 0) { int o = tc_hist_busca((const char (*)[256])term_hist, term_hist_count, cur_cmd, rb_idx); if (o >= 0) rb_idx = o; } rb_pinta(); return 1; }
+    if (c == 27 || c == 3 || c == 7) { rb_sale(0); return 1; }
+    if (c == '\r' || c == '\n' || c == '\t' || c == 2 || c == 6 || c == 16 || c == 14 || c == 1 || c == 5) { rb_sale(1); return 1; }
+    if (c == '\b' || c == 127) {
+        if (cur_cmd_len) { cur_cmd_len--; while (cur_cmd_len && ((uint8_t)cur_cmd[cur_cmd_len] & 0xC0) == 0x80) cur_cmd_len--; }
+    } else if ((uint8_t)c >= 32 && cur_cmd_len + 1 < sizeof cur_cmd) cur_cmd[cur_cmd_len++] = c;
+    else return 1;
+    cur_cmd[cur_cmd_len] = 0; cur_cursor_pos = cur_cmd_len;
+    rb_idx = tc_hist_busca((const char (*)[256])term_hist, term_hist_count, cur_cmd, term_hist_count);
+    rb_pinta();
     return 1;
 }
 
@@ -430,6 +687,7 @@ static int her_term_alloc(void)
             memset(&her_term_sessions[slot], 0, sizeof her_term_sessions[slot]);
             her_term_sessions[slot].used = 1;
             her_term_sessions[slot].hist_idx = -1;
+            her_term_sessions[slot].hist_count = term_hist_carga_en(her_term_sessions[slot].history);   /* SOMA_651_HISTORIAL */
             return slot;
         }
     }
@@ -537,6 +795,20 @@ static void term_init_banner(uint32_t max_visible) {
     term_add_line(" \033[1;37mEscribe una orden o p\303\255delo con una frase: \033[1;32mmuestrame los archivos de Documentos\033[0m", 0);
     term_add_line(" \033[1;33m?\033[1;37m pregunta c\303\263mo se hace algo  \033[1;33mTab\033[1;37m completa  \033[1;33mflechas\033[1;37m historial  \033[1;33mcd\033[1;37m cambia de carpeta  \033[1;33mhelp\033[1;37m las \303\263rdenes\033[0m", 0);
     term_add_line("\033[1;36m----------------------------------------------------------------------\033[0m", 0);
+    {   /* SOMA_667_SESION: se sigue en la carpeta donde se estaba (tambien tras reiniciar) */
+        char c[300]; int r = vfs_read("/etc/terminal_cwd.txt", c, sizeof c - 1);
+        if (r > 0) {
+            c[r] = 0; while (r && (c[r - 1] == '\n' || c[r - 1] == ' ')) c[--r] = 0;
+            uint64_t t = 0; int dir = 0;
+            if (c[0] == '/' && unid_tam(c, &t, &dir) == 0 && dir && !(c[1] == 'u' && c[8] == 0)) {
+                shell_cwd_pon(c);
+                char corta[300], ln[400]; uint32_t q = 0; tc_ruta_corta(c, corta, sizeof corta);
+                soma_str_put(ln, sizeof ln, &q, "\033[1;30mSigues en "); soma_str_put(ln, sizeof ln, &q, corta);
+                soma_str_put(ln, sizeof ln, &q, " (cd vuelve a Mi unidad)\033[0m");
+                term_add_line(ln, 0);
+            }
+        }
+    }
     (void)term_indicador();
 }
 

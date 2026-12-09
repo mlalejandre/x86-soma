@@ -3,10 +3,41 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-464 documentos.
+495 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 682 | [Arreglo: `make pruebas-lcm` no enlazaba (subida a GitHub)](PARCHE_682_CI.md) |
+| 680 | [La Terminal gasta mucha menos memoria](PARCHE_680_MEMORIA.md) |
+| 679 | [Varias Terminales con SOMA trabajando](PARCHE_679_PESTANAS_VIVAS.md) |
+| 678 | [El día a día con SOMA desde la Terminal](PARCHE_678_DIARIO.md) |
+| 677 | [Lo que echaba de menos un usuario experto](PARCHE_677_EXPERTO.md) |
+| 676 | [Lo que tropezaba un usuario con algo de experiencia](PARCHE_676_INTERMEDIO.md) |
+| 675 | [Lo que tropezaba un principiante](PARCHE_675_PRINCIPIANTE.md) |
+| 674 | [Variables y bucles `for` en la Terminal](PARCHE_674_VARIABLES.md) |
+| 673 | [Pestañas y paneles en la Terminal](PARCHE_673_PESTANAS.md) |
+| 672 | [Dictar órdenes en la Terminal](PARCHE_672_DICTADO.md) |
+| 671 | [SOMA pregunta antes de hacer lo que no se puede deshacer](PARCHE_671_CONFIRMA.md) |
+| 670 | [Ctrl+F: buscar en lo que hay en la Terminal](PARCHE_670_BUSCAR.md) |
+| 669 | [Para quien viene de Linux: lo de siempre funciona](PARCHE_669_UNIX.md) |
+| 668 | [Habla como quieras: las órdenes de otros sistemas y en castellano](PARCHE_668_SINONIMOS.md) |
+| 667 | [La Terminal sigue donde la dejaste](PARCHE_667_SESION.md) |
+| 666 | [Recetas: lo que acabas de hacer, guardado como una orden](PARCHE_666_RECETAS.md) |
+| 665 | [Las respuestas de SOMA con formato y un aviso al terminar](PARCHE_665_AVISOS.md) |
+| 664 | [`cat` de un CSV, como tabla; de un Markdown, con formato](PARCHE_664_VISTA.md) |
+| 663 | [La siguiente orden, sugerida](PARCHE_663_SIGUIENTE.md) |
+| 662 | [`? <orden>`: qué haría, sin hacerlo](PARCHE_662_EXPLICA.md) |
+| 661 | [Doble clic en la salida: abre archivos, carpetas y enlaces](PARCHE_661_CLIC.md) |
+| 660 | [Cada orden, un bloque: si falló, cuánto tardó y copiar su salida](PARCHE_660_BLOQUES.md) |
+| 659 | [Barras de progreso y Ctrl+C en las órdenes largas](PARCHE_659_PROGRESO.md) |
+| 658 | [Tab abre un menú para elegir](PARCHE_658_MENU.md) |
+| 657 | [Alias guardados y `cd` que recuerda adónde vas](PARCHE_657_ALIAS.md) |
+| 656 | [Tuberías en lenguaje natural: `orden / lo que quieras`](PARCHE_656_TUBERIA.md) |
+| 655 | [Los errores, en rojo y explicados: escribe `?`](PARCHE_655_ERRORES.md) |
+| 654 | [La línea de órdenes en color y el uso de cada orden mientras se escribe](PARCHE_654_COLOR.md) |
+| 653 | [`rm` manda a la Papelera y `deshaz` vuelve atrás](PARCHE_653_DESHAZ.md) |
+| 652 | [Salidas largas paginadas y un `help` que se entiende](PARCHE_652_PAGINA.md) |
+| 651 | [El historial de la Terminal: sugerencias, Ctrl+R y entre reinicios](PARCHE_651_HISTORIAL.md) |
 | 650 | [La CI de macOS, en verde y vigilada desde Linux](PARCHE_650_CI_MAC.md) |
 | 649 | [Ctrl+C para parar y ver qué está haciendo SOMA](PARCHE_649_TERMINAL_VIVA.md) |
 | 648 | [Ayuda interactiva en la Terminal (LCM y modelo, no solo `help`)](PARCHE_648_AYUDA.md) |

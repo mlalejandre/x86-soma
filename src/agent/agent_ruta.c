@@ -789,8 +789,16 @@ int ar_accion_archivo(const char *m, struct ar_accion *q)
     {
         static const char *const vd[] = { "borra", "borrame", "borrar", "elimina", "eliminame", "eliminar", "tira", "quita", 0 };
         if (aa_es(w, i0, n, vd) && (hay_cosa || ext) && !ar_any(m, (const char *const[]){ "papelera vacia", "vacia la papelera", "la cita", "el evento", "contacto", "correo", 0 })) {
+            /* SOMA_671_CONFIRMA: "para siempre", "definitivamente"...: sin Papelera (se pregunta antes) */
+            static const char *const pm[] = { "para", "siempre", "definitivamente", "permanentemente", "del", "todo", "sin", "papelera", "pasar", "por", 0 };
+            int perm = ar_any(m, (const char *const[]){ "para siempre", "definitivamente", "permanentemente", "del todo", "sin papelera", "sin pasar por la papelera", 0 });
             int a0 = aa_salta_det(w, n, i0 + 1);
+            while (perm && a0 < n && aa_es(w, a0, n, pm)) a0 = aa_salta_det(w, n, a0 + 1);
             int e = aa_pos(w, n, a0 + 1, (const char *const[]){ "de", "del", "en", 0 });
+            if (perm) { int e2 = aa_pos(w, n, a0 + 1, (const char *const[]){ "para", "definitivamente", "permanentemente", "sin", 0 });
+                        if (e2 > a0) { n = e2; e = aa_pos(w, n, a0 + 1, (const char *const[]){ "de", "del", "en", 0 }); }
+                        if (e > a0 && e + 1 < n && !strcmp_(w[e + 1].f, "todo")) { n = e; e = -1; }
+                        uint32_t z = 0; aa_puts(q->formato, sizeof q->formato, &z, "siempre"); }
             /* "borra el archivo aviso.log de Descargas": la carpeta va aparte (b) */
             if (e > a0 && e + 1 < n) { int k = aa_salta_det(w, n, e + 1); if (k < n) aa_junta(w, k, n, q->b, sizeof q->b); }
             else e = n;
@@ -823,6 +831,19 @@ int ar_accion_archivo(const char *m, struct ar_accion *q)
         static const char *const vi[] = { "resume", "resumeme", "resumir", "explica", "explicame", "traduce", "traduceme", "corrige", "corrigeme", "revisa",
                                           "revisame", "analiza", "analizame", "comenta", "valora", "mejora", "que dice", "que pone", "de que trata", "de que va", 0 };
         int es_l = aa_es(w, i0, n, vl), es_i = aa_es(w, i0, n, vi) || ar_any(m, (const char *const[]){ "que dice", "que pone", "de que trata", "de que va", 0 });
+        /* SOMA_678_DIARIO: "lee la receta de la paella", "resume el acta de la reunion": sin extension ni "archivo"; se prueba
+         * con lo que sigue al verbo y, si no hay ningun archivo asi, sigue el camino de siempre (formato "suave") */
+        if ((aa_es(w, i0, n, (const char *const[]){ "lee", "leeme", "leer", 0 }) || es_i) && !ext && i0 + 2 < n + 1
+            && !ar_any(m, (const char *const[]){ "el archivo", "el fichero", "el documento", "la nota", "mis apuntes", "el contenido de", "pantalla", "correo", "web", "pagina", "noticias", 0 })) {
+            int a = aa_salta_det(w, n, i0 + 1);
+            if (es_i && !aa_es(w, i0, n, vi)) a = n;                       /* "que dice X": no */
+            if (a < n) {
+                int e = aa_pos(w, n, a + 1, (const char *const[]){ "y", "en", "al", "para", 0 });
+                aa_junta(w, a, e > a ? e : n, q->a, sizeof q->a);
+                uint32_t z = 0; aa_puts(q->formato, sizeof q->formato, &z, "suave");
+                q->op = es_i ? AR_AA_IA : AR_AA_LEE; return 1;
+            }
+        }
         if ((es_l || es_i) && (ext || ar_any(m, (const char *const[]){ "el archivo", "el fichero", "el documento", "la nota", "mis apuntes", "el contenido de", 0 }))) {
             if (es_l && (!strcmp_(v, "abre") || !strcmp_(v, "abreme")) && !ar_any(m, (const char *const[]){ "contenido", 0 })) return 0;   /* abrir: la aplicacion */
             if (es_l && !ext && !ar_any(m, (const char *const[]){ "contenido", "el archivo", "el fichero", "el documento", "la nota", 0 })) return 0;
@@ -884,6 +905,8 @@ int ar_compuesta(const char *m)
 int ar_frase_tras_orden(const char *l)
 {
     if (!l || !ar_es_frase(l)) return 0;
+    {   const char *z = l; while (*z && *z != ' ') z++; while (*z == ' ') z++;
+        if (*z == '"' || *z == '\'') return 0; }               /* SOMA_671_CONFIRMA: write "mi nota.txt" ...: comillas = argumento */
     static struct aa_pal w[AA_NW];
     int n = aa_corta(l, w, AA_NW);
     if (n < 3) return 0;

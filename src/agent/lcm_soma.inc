@@ -1387,6 +1387,10 @@ static int lcm_video(const char *orig, char *ord, uint32_t cap)
         return 1;
     }
 }
+/* SOMA_678_DIARIO: la Terminal pregunta "¿Lo hago? (s/n)" cuando el LCM espera un si o un no, y le pasa la respuesta */
+int lcm_hay_pendiente(void) { return lcm_pendiente[0] != 0; }
+volatile int lcm_confirmado;   /* SOMA_682_CI: lo mira shell.c (antes el LCM tocaba shell_confirma_on y la prueba del LCM, sin shell.c, no enlazaba) */
+void lcm_quita_pendiente(void) { lcm_pendiente[0] = 0; }
 static void lcm_actua(const char *orden, int confirmar, const char *frase)
 {
     char nom[32]; const char *resto; lcm_partes(orden, nom, sizeof nom, &resto);
@@ -1421,7 +1425,9 @@ static int lcm_atiende(const char *mission, int al_llm_cuenta)
         int a = lcm_respuesta(m);
         char ord[512], fr[256]; lcm_cpy(ord, sizeof ord, lcm_pendiente); lcm_cpy(fr, sizeof fr, lcm_pend_frase);
         lcm_pendiente[0] = 0;
-        if (a == 1) { lcm_st[LCM_ST_CONF]++; lcm_ejecuta(ord, fr); ret = 1; goto fin; }
+        if (a == 1) { lcm_st[LCM_ST_CONF]++;
+            lcm_confirmado = 1; lcm_ejecuta(ord, fr); lcm_confirmado = 0;   /* SOMA_678_DIARIO: ya se ha dicho que si (shell.c no vuelve a preguntar) */
+            ret = 1; goto fin; }
         if (a == -1) { static const char *const f[] = { "De acuerdo, no hago nada.", "Vale, lo dejo.", "Cancelado.", "Entendido, no lo hago." }; lcm_st[LCM_ST_CANC]++; lcm_di(LCM_UNA(f)); ret = 1; goto fin; }
         if (a == -2) { lcm_st[LCM_ST_CANC]++; lcm_cpy(lcm_ult_frase, sizeof lcm_ult_frase, fr); goto pide_correccion; }
     }

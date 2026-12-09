@@ -314,8 +314,8 @@ static void her_bc_baseline(void)                              /* tras volcar un
     for (int i = 0; i < HER_MAX_WINDOWS; ++i) {                  /* soltar la memoria de las ventanas que ya no estan abiertas */
         struct her_bc *e = &her_bcs[i]; int open = 0;
         if (!e->used) continue;
-        for (int k = 0; k < her_num_windows; ++k) if (her_windows[k].app == e->app && her_windows[k].term_slot == e->slot) open = 1;
-        if (!open) { if (e->px) kfree(e->px); e->px = 0; e->cap = 0; e->used = 0; }
+        for (int k = 0; k < her_num_windows; ++k) if (her_windows[k].app == e->app && her_windows[k].term_slot == e->slot && !hz_tapada_en_pila(k)) open = 1;
+        if (!open) { if (e->px) kfree(e->px); e->px = 0; e->cap = 0; e->used = 0; }   /* SOMA_680_MEMORIA: ni las tapadas en una pila (pestanas de detras): ~3,7 MB cada una */
     }
     for (int k = 0; k < her_num_windows; ++k) {
         struct her_bc *e = her_bc_find(her_windows[k].app, her_windows[k].term_slot, 0);

@@ -103,11 +103,12 @@ static void test_anillo(void)
 {
     tc_init(&T, 80);
     char b[32];
-    for (int i = 0; i < 1500; ++i) { snprintf(b, sizeof b, "l%d", i); tc_add(&T, b); }
+    for (int i = 0; i < TC_LINES + 500; ++i) { snprintf(b, sizeof b, "l%d", i); tc_add(&T, b); }   /* SOMA_680: con TC_LINES */
     CHECK_EQ_INT(T.count, TC_LINES);
     struct tc_cell c[8];
     tc_row_cells(&T, 0, 0, c, 8); CHECK(c[0].b[0] == 'l' && c[1].b[0] == '5' && c[2].b[0] == '0' && c[3].b[0] == '0');   /* l500 es la mas antigua */
-    tc_row_cells(&T, TC_LINES - 1, 0, c, 8); CHECK(c[1].b[0] == '1' && c[2].b[0] == '4' && c[3].b[0] == '9' && c[4].b[0] == '9');
+    { char e[16]; snprintf(e, sizeof e, "l%d", TC_LINES + 499); tc_row_cells(&T, TC_LINES - 1, 0, c, 8);
+      CHECK(c[1].b[0] == e[1] && c[2].b[0] == e[2] && c[3].b[0] == e[3] && c[4].b[0] == e[4]); }
     /* con la vista desplazada, descartar lineas viejas no deja el scroll fuera de rango */
     tc_scroll_set(&T, tc_scroll_max(&T, 10), 10);
     for (int i = 0; i < 50; ++i) tc_add(&T, "mas");
@@ -289,8 +290,98 @@ static void test_fuzz(void)
     }
 }
 
+/* SOMA_652_PAGINA */
+static void test_pagina(void)
+{
+    static struct term_core T; tc_init(&T, 10);
+    for (int i = 0; i < 5; i++) tc_add(&T, "antes");
+    uint32_t id = T.next_id;
+    tc_add(&T, "soma> ls");
+    for (int i = 0; i < 30; i++) tc_add(&T, i == 3 ? "una linea de veinticinco." : "x");   /* la de 25 ocupa 3 filas */
+    CHECK(tc_rows_since(&T, id) == 1 + 29 + 3);
+    CHECK(tc_rows_since(&T, T.next_id) == -1 && tc_rows_since(&T, 0) == 5 + 1 + 30 - 0 + 2);
+    CHECK(tc_scroll_para(&T, id, 10) == 33 - 10);
+    tc_scroll_set(&T, tc_scroll_para(&T, id, 10), 10);
+    { int idx, sub; CHECK(tc_screen_row(&T, 10, 0, &idx, &sub) && idx == 5 && sub == 0); }   /* la orden, arriba */
+    CHECK(tc_scroll_para(&T, id, 40) == 0);                      /* cabe: nada */
+    CHECK(tc_scroll_para(&T, id + 1000, 10) == 0);
+    for (int i = 0; i < TC_LINES; i++) tc_add(&T, "y");
+    CHECK(tc_rows_since(&T, id) == -1 && tc_scroll_para(&T, id, 10) == 0);   /* ya salio del anillo */
+}
+
+static void test_bloques(void)   /* SOMA_660_BLOQUES */
+{
+    static struct term_core T; tc_init(&T, 40);
+    tc_add(&T, "\033[1;36msoma\033[1;32m>\033[0m ls");
+    uint32_t eco = T.next_id - 1;
+    tc_add(&T, "a.txt   "); tc_add(&T, "\033[1;31mb\033[0m.txt");
+    uint32_t fin = T.next_id;
+    char b[200];
+    CHECK(tc_text_range(&T, eco + 1, fin, b, sizeof b) == 11 && !strcmp(b, "a.txt\nb.txt"));
+    CHECK(tc_replace_id(&T, eco, "soma> ls  (2 s)") && !strcmp(tc_raw_id(&T, eco), "soma> ls  (2 s)") && tc_vis_len(&T, 0) == 15);
+    CHECK(!tc_replace_id(&T, fin + 5, "x") && tc_raw_id(&T, fin + 5) == 0);
+    CHECK(tc_text_range(&T, fin, fin, b, sizeof b) == 0 && b[0] == 0);
+    for (int i = 0; i < TC_LINES; i++) tc_add(&T, "y");
+    CHECK(!tc_replace_id(&T, eco, "z") && tc_text_range(&T, eco, eco + 3, b, sizeof b) == 0);
+}
+
+static void test_buscar(void)   /* SOMA_670_BUSCAR */
+{
+    static struct term_core T; tc_init(&T, 40);
+    tc_add(&T, "hola paella"); tc_add(&T, "\033[1;31mnada\033[0m"); tc_add(&T, "la \033[33mPaElla\033[0m y mas paella");
+    uint32_t id; int col;
+    CHECK(tc_busca(&T, "paella", 0xFFFFFFFFu, &id, &col) && id == T.next_id - 1 && col == 16);   /* la ultima de la ultima linea */
+    CHECK(tc_busca(&T, "paella", id, &id, &col) && id == T.next_id - 3 && col == 5);
+    CHECK(!tc_busca(&T, "paella", id, &id, &col));
+    CHECK(tc_cuenta(&T, "PAELLA") == 2 && tc_cuenta(&T, "zz") == 0 && tc_cuenta(&T, "") == 0);
+    CHECK(tc_busca(&T, "nada", 0xFFFFFFFFu, &id, &col) && col == 0);
+}
+
+/* SOMA_680_MEMORIA: el anillo de bytes: muchas vueltas, lineas de todos los largos, la ultima que crece (el prompt) y lineas de en
+ * medio que crecen (660); cada linea viva tiene que tener exactamente su texto */
+static void texto_de(uint32_t id, int ver, char *b, int cap)
+{
+    int largo = (int)((id * 2654435761u) % 300u);
+    int k = snprintf(b, (size_t)cap, "#%u.%d:", id, ver);
+    while (k < largo && k < cap - 1) { b[k] = (char)('a' + (id + (uint32_t)k) % 26); k++; }
+    b[k] = 0;
+}
+static void test_memoria(void)
+{
+    static struct term_core M; tc_init(&M, 80);
+    static int ver[20000]; static char b[600], c[600];
+    for (uint32_t id = 0; id < 12000; id++) {
+        texto_de(id, 0, b, sizeof b); tc_add(&M, b); ver[id] = 0;
+        if (id % 7 == 3) { ver[id] = 1; texto_de(id, 1, b, sizeof b); strcat(b, "+crece+crece+crece"); tc_replace_last(&M, b); ver[id] = 2; }
+        if (id % 13 == 5 && id > 20) { uint32_t o = id - 9; texto_de(o, 3, b, sizeof b); strcat(b, " (3 s)\033[0m"); if (tc_replace_id(&M, o, b)) ver[o] = 3; }
+        if (id % 997 == 0) {                                  /* todas las vivas, con su texto */
+            uint32_t primero = M.next_id - (uint32_t)M.count;
+            for (uint32_t j = primero; j < M.next_id; j++) {
+                const char *r = tc_raw_id(&M, j);
+                if (ver[j] == 0) texto_de(j, 0, c, sizeof c);
+                else if (ver[j] == 2) { texto_de(j, 1, c, sizeof c); strcat(c, "+crece+crece+crece"); }
+                else { texto_de(j, 3, c, sizeof c); strcat(c, " (3 s)\033[0m"); }
+                CHECK(r && (!strcmp(r, c) || r[0] == 0));    /* "" = una de en medio que se movio y se piso (muy vieja) */
+            }
+            if (id > 2000) CHECK(M.count > 200);              /* con lineas de ~150 bytes caben bastantes */
+        }
+    }
+    int vacias = 0; uint32_t primero = M.next_id - (uint32_t)M.count;
+    for (uint32_t j = primero; j < M.next_id; j++) if (!tc_raw_id(&M, j)[0]) vacias++;
+    CHECK(vacias * 20 < M.count);                             /* casi ninguna */
+    /* lineas cortas: caben las 1500 */
+    tc_clear(&M); for (int i = 0; i < 3000; i++) tc_add(&M, "ok");
+    CHECK_EQ_INT(M.count, TC_LINES);
+    /* una linea de 511 bytes entera (antes se cortaba en 223) */
+    memset(b, 'x', 511); b[511] = 0; tc_add(&M, b); CHECK_EQ_INT(tc_vis_len(&M, M.count - 1), 511);
+}
+
 int main(void)
 {
+    test_memoria();
+    test_buscar();
+    test_bloques();
+    test_pagina();
     test_filas(); test_ansi_utf8(); test_vista_y_scroll(); test_anillo(); test_viva(); test_barra(); test_seleccion(); test_bordes(); test_portapapeles(); test_fuzz();
     TEST_MAIN_END("term_core");
 }

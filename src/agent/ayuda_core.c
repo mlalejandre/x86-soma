@@ -66,7 +66,7 @@ int ay_es_pregunta(const char *linea, char *pregunta, uint32_t cap)
         "disco", "memoria", "ram", "red", "wifi", "ip", "zip", "rar", "compri*", "descompri*", "copi*", "muev*", "mover", "renombr*", "borr*",
         "elimin*", "list*", "instal*", "agenda", "cita*", "recordatorio*", "contacto*", "correo*", "imprim*", "volumen", "brillo", "bluetooth",
         "papelera", "usb", "pendrive", "contrasena", "calculadora", "historial", "procesos", "pantallazo", "captura", "hora", "fecha", "extrae*",
-        "extraer", "buscar", "busco", "encuentro", "ruta", "subcarpeta*", "unidad", 0 };
+        "extraer", "buscar", "busco", "encuentro", "ruta", "subcarpeta*", "unidad", "foto*", "imagen*", "musica", "cancion*", "video*", 0 };   /* SOMA_668: + fotos, musica, videos */
     if (!atiene_alguna(f, equipo)) return 0;
     aput(pregunta, cap, &p, s, al(s));
     return 1;
@@ -124,8 +124,8 @@ static const struct { const char *const *verbo; const char *const *objeto; struc
     { (const char *const[]){ "copia", "duplica", 0 }, (const char *const[]){ "archivo*", "fichero*", "carpeta*", "documento*", "foto*", 0 },
       { "cp", "cp <archivo> <destino>", "cp nota.txt Descargas/nota.txt", "copia nota.txt a Descargas" } },
     { (const char *const[]){ "borra", "elimina", "quita", "tira", 0 }, (const char *const[]){ "archivo*", "fichero*", "carpeta*", "documento*", "foto*", 0 },
-      { "papelera", "papelera mueve <ruta>   (va a la Papelera: se recupera con papelera recupera <nombre>; rm lo borra para siempre)",
-        "papelera mueve /usuario/Documentos/nota.txt", "borra nota.txt de Documentos" } },
+      { "rm", "rm <archivo>   (en Mi unidad va a la Papelera: deshaz la devuelve; rm -f borra para siempre)",
+        "rm nota.txt", "borra nota.txt de Documentos" } },   /* SOMA_653_DESHAZ */
     { (const char *const[]){ "crea", "haz", "anade", 0 }, (const char *const[]){ "carpeta*", "directorio*", 0 },
       { "mkdir", "mkdir <carpeta>   (dentro de la carpeta actual)", "mkdir Viajes", "crea una carpeta Viajes en Documentos" } },
     { (const char *const[]){ "crea", "escribe", "haz", "anade", 0 }, (const char *const[]){ "archivo*", "fichero*", "nota", "notas", 0 },
@@ -158,6 +158,12 @@ static const struct { const char *const *verbo; const char *const *objeto; struc
       { "hora", "hora", "hora", "que hora es" } },
     { (const char *const[]){ 0 }, (const char *const[]){ "volumen", 0 },
       { "audio", "audio vol <0-100>", "audio vol 50", "pon el volumen al 50" } },
+    { (const char *const[]){ "veo", "ver", "muestra", "ensena", "miro", "mira", "mirar", "abro", "abre", "abrir", "encuentro", 0 }, (const char *const[]){ "foto*", "imagen*", 0 },   /* SOMA_668_SINONIMOS */
+      { "abrir", "abrir <foto o carpeta>   (abrir Imagenes abre la carpeta; doble clic en una foto la abre)", "abrir Imagenes", "abre la carpeta de las fotos" } },
+    { (const char *const[]){ "guarda", "guardo", "graba", "grabo", "crea", "creo", "hago", "haz", 0 }, (const char *const[]){ "atajo*", "receta*", "alias", "varias ordenes", "ultimas ordenes", 0 },   /* SOMA_666_RECETAS */
+      { "alias", "alias <nombre> = <orden>   (alias <nombre> -u 3: las 3 \303\272ltimas \303\263rdenes, una detr\303\241s de otra)", "alias limpieza -u 3", 0 } },
+    { (const char *const[]){ 0 }, (const char *const[]){ "deshacer", "deshaz", "deshago", "deshaga", "deshace", 0 },   /* SOMA_653_DESHAZ */
+      { "deshaz", "deshaz   (vuelve atr\303\241s lo \303\272ltimo movido, renombrado o mandado a la Papelera; otra vez lo rehace)", "deshaz", "deshaz lo \303\272ltimo" } },
     { (const char *const[]){ 0 }, (const char *const[]){ "papelera", 0 },
       { "papelera", "papelera [lista] | papelera recupera <nombre> | papelera vacia", "papelera", 0 } },
     { (const char *const[]){ 0 }, (const char *const[]){ 0 }, { 0, 0, 0, 0 } },
@@ -218,4 +224,59 @@ int ay_puntua(const char *pregunta, const char *nombre, const char *descripcion)
         if (rl >= 4) { uint32_t i = 0; while (i < rl && nm[i] == w[i]) i++; if (i == rl) pts += 3; }   /* "comprimo" ~ comprimir */
     }
     return pts;
+}
+
+/* SOMA_655_ERRORES */
+static char ae_min(char c)
+{
+    if (c >= 'A' && c <= 'Z') return (char)(c - 'A' + 'a');
+    return c;
+}
+static int ae_empieza(const char *a, const char *b) { while (*b) { if (ae_min(*a) != *b) return 0; a++; b++; } return 1; }
+static int ae_contiene(const char *a, const char *fin, const char *b)
+{
+    for (; a < fin; a++) { const char *x = a, *y = b; while (*y && x < fin && ae_min(*x) == *y) { x++; y++; } if (!*y) return 1; }
+    return 0;
+}
+int ay_es_error(const char *s)
+{
+    if (!s) return 0;
+    while (*s == ' ' || *s == '\n' || *s == '\r') s++;
+    if (*s == 27) { while (*s && *s != 'm') s++; if (*s) s++; }          /* un color al principio */
+    const char *fin = s; while (*fin && *fin != '\n') fin++;
+    if (fin == s) return 0;
+    static const char *const pre[] = { "error", "uso:", "uso ", "no se pudo", "no se puede", "no existe", "no he podido", "no puedo", "fallo",
+                                       "falta ", "no encontr", "denegad", "permiso denegado", 0 };
+    for (int i = 0; pre[i]; i++) if (ae_empieza(s, pre[i])) return 1;
+    /* "orden: no ..." / "orden: error" / "orden: fallo" */
+    const char *dp = s; while (dp < fin && *dp != ':' && *dp != ' ') dp++;
+    if (dp < fin && *dp == ':' && dp > s && dp[1] == ' ') {
+        const char *r = dp + 2;
+        if (ae_empieza(r, "no ") || ae_empieza(r, "error") || ae_empieza(r, "fallo") || ae_empieza(r, "uso") || ae_empieza(r, "falta")) return 1;
+    }
+    static const char *const en[] = { "no existe", "no encontrad", "no se pudo", "no se ha podido", "sin permiso", 0 };
+    for (int i = 0; en[i]; i++) if (ae_contiene(s, fin, en[i])) return 1;
+    return 0;
+}
+int ay_pide_explicacion(const char *l)
+{
+    if (!l) return 0;
+    char b[80]; uint32_t k = 0;
+    for (const char *p = l; *p && k + 1 < sizeof b; p++) {
+        unsigned char c = (unsigned char)*p;
+        if (c == 0xC2 && (unsigned char)p[1] == 0xBF) { p++; continue; }            /* ¿ */
+        if (c == 0xC3) { unsigned char d = (unsigned char)p[1]; p++;               /* tildes fuera */
+            c = d == 0xA1 ? 'a' : d == 0xA9 ? 'e' : d == 0xAD ? 'i' : d == 0xB3 ? 'o' : d == 0xBA ? 'u' : d == 0x89 ? 'e' : ' '; }
+        if (c == '?' || c == '!' || c == '.') continue;
+        b[k++] = ae_min((char)c);
+    }
+    while (k && b[k - 1] == ' ') k--;
+    b[k] = 0;
+    char *a = b; while (*a == ' ') a++;
+    if (!*a) return l[0] == '?' || (l[0] == (char)0xC2);                 /* "?" sola */
+    static const char *const fr[] = { "por que", "porque", "que ha pasado", "que pasa", "que paso", "que ha fallado", "que falla",
+                                      "explica el error", "explicame el error", "explica", "explicamelo", "por que falla", "por que no funciona",
+                                      "que he hecho mal", "no funciona", "ayuda con el error", 0 };
+    for (int i = 0; fr[i]; i++) { const char *x = a, *y = fr[i]; while (*y && *x == *y) { x++; y++; } if (!*y && !*x) return 1; }
+    return 0;
 }

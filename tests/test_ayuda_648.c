@@ -48,7 +48,10 @@ int main(void)
     tarea("como se mueve un archivo a otra carpeta", "mv");
     tarea("como renombro un archivo", "mv");
     tarea("como cambio el nombre de un fichero", "mv");
-    tarea("como borro un archivo", "papelera");
+    tarea("como borro un archivo", "rm");                     /* SOMA_653_DESHAZ: rm ya manda a la Papelera */
+    tarea("como deshago lo ultimo", "deshaz");
+    tarea("como veo mis fotos", "abrir");
+    tarea("como guardo las ultimas ordenes como un atajo", "alias");
     tarea("como creo una carpeta", "mkdir");
     tarea("como entro en una carpeta", "cd");
     tarea("como busco un documento", "buscar");

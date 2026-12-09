@@ -14,6 +14,8 @@
 #include "mem.h"
 #include "llm.h"
 #include "shell.h"
+#include "terminal_core.h"                                /* SOMA_655_ERRORES */
+#include "arch_lista.h"
 
 int shell_command_info(const char *name, uint32_t *flags_out, const char **help_out);
 const char *shell_command_uso(const char *name);
@@ -61,10 +63,142 @@ static const char SYS_AYUDA[] =
     "ordenes de la lista que te paso, con su sintaxis exacta; no inventes ordenes ni opciones. Si ninguna sirve, dilo y propone "
     "pedirselo a SOMA con una frase (la Terminal entiende frases en lenguaje natural).";
 
+/* SOMA_655_ERRORES: el ultimo error de la Terminal, para "?" (ayuda --error) */
+static char g_err_orden[256], g_err_salida[1200], g_err_cwd[200];
+void ayuda_anota_error(const char *orden, const char *salida);
+void ayuda_anota_error(const char *orden, const char *salida)
+{
+    uint32_t k = 0;
+    while (orden && orden[k] && k + 1 < sizeof g_err_orden) { g_err_orden[k] = orden[k]; k++; }
+    g_err_orden[k] = 0; k = 0;
+    while (salida && salida[k] && k + 1 < sizeof g_err_salida) { g_err_salida[k] = salida[k]; k++; }
+    g_err_salida[k] = 0; k = 0;
+    const char *c = shell_cwd_get(); while (c && c[k] && k + 1 < sizeof g_err_cwd) { g_err_cwd[k] = c[k]; k++; }
+    g_err_cwd[k] = 0;
+}
+int ayuda_hay_error(void);
+int ayuda_hay_error(void) { return g_err_orden[0] != 0; }
+static const char SYS_ERROR[] =
+    "Eres la ayuda de la Terminal de SOMA. Una orden acaba de fallar. Contesta en espanol llano, para alguien que no sabe de "
+    "informatica, sin preambulos. La PRIMERA linea debe ser exactamente: ORDEN: <la orden corregida, lista para ejecutar> (o "
+    "ORDEN: - si no hay arreglo con una orden). Despues, 1-3 lineas: que ha pasado y por que. Usa solo la sintaxis del uso que te "
+    "paso y los nombres de archivo que existen de verdad (te paso los de la carpeta). No inventes ordenes ni opciones.";
+static int explica_error(char *out, uint32_t cap, uint32_t *p)
+{
+    if (!g_err_orden[0]) {
+        put(out, cap, p, "No hay ning\303\272n error reciente que explicar. Cuando una orden falle, escribe " AM "?" NO " y te digo qu\303\251 ha pasado.\n");
+        return 1;
+    }
+    char nom[32]; nom_de(g_err_orden, nom, sizeof nom);
+    put(out, cap, p, GR "La orden: " NO); put(out, cap, p, g_err_orden); put(out, cap, p, "\n");
+    /* 1. sin modelo: un nombre de archivo mal escrito (el de la carpeta mas parecido) */
+    static struct al_ent ents[200]; static const char *nombres[200];
+    const char *dir = g_err_cwd[0] ? g_err_cwd : "/usuario";
+    int ne = arch_lee_carpeta(0, dir, ents, 200);
+    for (int i = 0; i < ne; i++) nombres[i] = ents[i].nombre;
+    char arreglo[400];
+    if (ne > 0 && tc_corrige_args(g_err_orden, nombres, ne, arreglo, sizeof arreglo) > 0) {
+        put(out, cap, p, "Parece un nombre mal escrito; en esta carpeta est\303\241 as\303\255:\n  " AM); put(out, cap, p, arreglo); put(out, cap, p, NO "\n");
+        sug(arreglo);
+        return 1;
+    }
+    /* 2. el modelo, con el uso de la orden, la salida y lo que hay en la carpeta */
+    static char ctx[5000]; uint32_t c = 0; ctx[0] = 0;
+    const char *desc = 0; uint32_t fl = 0; int existe = shell_command_info(nom, &fl, &desc);
+    const char *u = shell_command_uso(nom);
+    put(ctx, sizeof ctx, &c, "ORDEN QUE FALLO: "); put(ctx, sizeof ctx, &c, g_err_orden);
+    put(ctx, sizeof ctx, &c, "\nLO QUE CONTESTO:\n"); put(ctx, sizeof ctx, &c, g_err_salida);
+    if (existe) { put(ctx, sizeof ctx, &c, "\nQUE HACE LA ORDEN: "); put(ctx, sizeof ctx, &c, desc ? desc : ""); }
+    if (u) { put(ctx, sizeof ctx, &c, "\nUSO: "); put(ctx, sizeof ctx, &c, u); }
+    put(ctx, sizeof ctx, &c, "\nCARPETA ACTUAL: "); put(ctx, sizeof ctx, &c, dir);
+    put(ctx, sizeof ctx, &c, "\nARCHIVOS Y CARPETAS QUE HAY EN ELLA: ");
+    for (int i = 0; i < ne && i < 60; i++) { put(ctx, sizeof ctx, &c, i ? ", " : ""); put(ctx, sizeof ctx, &c, nombres[i]); if (ents[i].carpeta) put(ctx, sizeof ctx, &c, "/"); }
+    put(ctx, sizeof ctx, &c, "\n");
+    char *r = (char *)kmalloc(3000); int ok = 0;
+    if (r) { gui_fase("pensar"); r[0] = 0; ok = llm_chat_ex(SYS_ERROR, ctx, 0, 0, 400, r, 3000, 60000) == 1 && r[0]; }
+    if (ok) {
+        const char *a = r; while (*a == ' ' || *a == '\n') a++;
+        if (a[0] == 'O' && a[1] == 'R' && a[2] == 'D' && a[3] == 'E' && a[4] == 'N' && a[5] == ':') {
+            const char *v = a + 6; while (*v == ' ' || *v == '`') v++;
+            char ordm[256]; uint32_t k = 0; while (v[k] && v[k] != '\n' && k + 1 < sizeof ordm) { ordm[k] = v[k]; k++; }
+            while (k && (ordm[k - 1] == ' ' || ordm[k - 1] == '`' || ordm[k - 1] == '\r')) k--;
+            ordm[k] = 0;
+            char n2[32]; nom_de(ordm, n2, sizeof n2);
+            if (ordm[0] && !(ordm[0] == '-' && !ordm[1]) && shell_command_info(n2, &fl, 0)) {
+                put(out, cap, p, "Prueba con: " AM); put(out, cap, p, ordm); put(out, cap, p, NO "\n");
+                sug(ordm);
+            }
+            while (*a && *a != '\n') a++;
+        }
+        for (const char *z = a; *z; ) {
+            const char *e = z; while (*e && *e != '\n') e++;
+            char ln[300]; uint32_t k = 0; while (z < e && k + 1 < sizeof ln) { if (*z != '`' && *z != '*') ln[k++] = *z; z++; }
+            ln[k] = 0;
+            if (k) { put(out, cap, p, "  "); put(out, cap, p, ln); put(out, cap, p, "\n"); }
+            if (*z) z++;
+        }
+    } else if (u) {
+        put(out, cap, p, "As\303\255 se usa " AM); put(out, cap, p, nom); put(out, cap, p, NO ": "); put(out, cap, p, u); put(out, cap, p, "\n");
+        char s2[48]; uint32_t z = 0; put(s2, sizeof s2, &z, nom); put(s2, sizeof s2, &z, " "); sug(s2);
+    } else {
+        put(out, cap, p, "No puedo pregunt\303\241rselo al modelo ahora. " AM "help "); put(out, cap, p, nom); put(out, cap, p, NO " explica la orden.\n");
+    }
+    if (r) kfree(r);
+    return 1;
+}
+
+/* SOMA_662_EXPLICA: "? comprimir notas.zip clase -n 9": que hara esa orden, sin ejecutarla */
+static const char SYS_EXPLICA[] =
+    "Eres la ayuda de la Terminal de SOMA. Explica que HARA la orden que te paso, sin ejecutarla, en espanol llano para alguien "
+    "que no sabe de informatica: 2-5 lineas, sin preambulos, sin markdown. Di que hace cada parte (argumentos y opciones) segun "
+    "el uso que te paso. Si borra, mueve, sobrescribe o envia algo, dilo claro al principio (en Mi unidad, rm y mv se deshacen "
+    "con deshaz). Si la orden esta mal escrita para ese uso, dilo y pon la correcta en una linea que empiece por ORDEN: ";
+static int explica_orden(const char *q, char *out, uint32_t cap, uint32_t *p)
+{
+    char nom[32]; nom_de(q, nom, sizeof nom);
+    const char *desc = 0; uint32_t fl = 0;
+    if (!shell_command_info(nom, &fl, &desc)) return 0;
+    const char *u = shell_command_uso(nom);
+    put(out, cap, p, GR "La orden: " NO AM); put(out, cap, p, q); put(out, cap, p, NO "\n");
+    static char ctx[3000]; uint32_t c = 0; ctx[0] = 0;
+    put(ctx, sizeof ctx, &c, "ORDEN: "); put(ctx, sizeof ctx, &c, q);
+    put(ctx, sizeof ctx, &c, "\nQUE HACE: "); put(ctx, sizeof ctx, &c, desc ? desc : "");
+    if (u) { put(ctx, sizeof ctx, &c, "\nUSO: "); put(ctx, sizeof ctx, &c, u); }
+    put(ctx, sizeof ctx, &c, "\nCARPETA ACTUAL: "); { const char *cw = shell_cwd_get(); put(ctx, sizeof ctx, &c, cw && cw[0] ? cw : "/usuario"); }
+    char *r = (char *)kmalloc(3000); int ok = 0;
+    if (r) { gui_fase("pensar"); r[0] = 0; ok = llm_chat_ex(SYS_EXPLICA, ctx, 0, 0, 400, r, 3000, 60000) == 1 && r[0]; }
+    if (ok) {
+        for (const char *z = r; *z; ) {
+            const char *e = z; while (*e && *e != '\n') e++;
+            char ln[300]; uint32_t k = 0; while (z < e && k + 1 < sizeof ln) { if (*z != '`' && *z != '*') ln[k++] = *z; z++; }
+            ln[k] = 0;
+            if (k > 6 && ln[0] == 'O' && ln[1] == 'R' && ln[2] == 'D' && ln[3] == 'E' && ln[4] == 'N' && ln[5] == ':') {
+                const char *v = ln + 6; while (*v == ' ') v++;
+                char n2[32]; nom_de(v, n2, sizeof n2);
+                if (shell_command_info(n2, &fl, 0)) { put(out, cap, p, "Mejor as\303\255: " AM); put(out, cap, p, v); put(out, cap, p, NO "\n"); sug(v); }
+            } else if (k) { put(out, cap, p, "  "); put(out, cap, p, ln); put(out, cap, p, "\n"); }
+            if (*z) z++;
+        }
+    } else {
+        put(out, cap, p, "  "); put(out, cap, p, desc ? desc : ""); put(out, cap, p, "\n");
+        if (u) { put(out, cap, p, "  Uso: "); put(out, cap, p, u); put(out, cap, p, "\n"); }
+    }
+    if (!g_sugerencia[0]) sug(q);                                       /* queda en la linea: Tab la escribe, para ejecutarla */
+    if (r) kfree(r);
+    return 1;
+}
+
 int ayuda_cmd(const char *args, char *out, uint32_t cap)
 {
     uint32_t p = 0; if (cap) out[0] = 0;
     g_sugerencia[0] = 0;
+    {   const char *e = args ? args : ""; while (*e == ' ' || *e == '?') e++;   /* SOMA_662_EXPLICA: "? <orden con argumentos>" */
+        char nom[32]; nom_de(e, nom, sizeof nom);
+        const char *r = e; while (*r && *r != ' ') r++; while (*r == ' ') r++;
+        uint32_t fl = 0;
+        if (*r && nom[0] != '-' && shell_command_info(nom, &fl, 0) && explica_orden(e, out, cap, &p)) { kprint(out); return 1; } }
+    {   const char *e = args ? args : ""; while (*e == ' ') e++;      /* SOMA_655_ERRORES: ayuda --error */
+        if (e[0] == '-' && e[1] == '-' && e[2] == 'e' && e[3] == 'r' && e[4] == 'r') { explica_error(out, cap, &p); kprint(out); return 1; } }
     const char *q = args ? args : ""; while (*q == ' ' || *q == '?' || *q == ':') q++;
     if (!*q) {
         put(out, cap, &p, "Preg\303\272ntame c\303\263mo se hace algo y te digo la orden:\n"

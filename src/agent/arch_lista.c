@@ -276,7 +276,7 @@ int al_busca(al_lee_fn lee, void *ctx, struct al_trabajo *w, const char *base, c
         tok[nt][k] = 0;
         if (k >= 2 && !al_vacia(tok[nt])) nt++;
     }
-    if (!nombre_unico && !nt) return -1;
+    int solo_exacto = !nombre_unico && !nt;                  /* SOMA_671_CONFIRMA: "mi nota.txt": solo palabras vacias, pero puede ser el nombre */
     int mejor = -1, mprof = 99, mlen = 9999, empate = 0;
     char mruta[AL_RUTA]; mruta[0] = 0;
     int ini = 0, fin = 0;
@@ -294,11 +294,11 @@ int al_busca(al_lee_fn lee, void *ctx, struct al_trabajo *w, const char *base, c
                 if ((que == 1 && e->carpeta) || (que == 2 && !e->carpeta)) continue;
                 char f[AL_NOMBRE * 2]; al_pliega(e->nombre, f, sizeof f);
                 int punt = 0;
-                if (nombre_unico) {
-                    uint32_t k = 0; while (d[k] && d[k] == f[k]) k++;
+                {   uint32_t k = 0; while (d[k] && d[k] == f[k]) k++;
                     if (!d[k] && !f[k]) punt = 1000;                                 /* el nombre exacto */
-                    else if (!d[k] && f[k] == '.') punt = 900;                       /* sin la extension */
+                    else if (nombre_unico && !d[k] && f[k] == '.') punt = 900;       /* sin la extension */
                 }
+                if (!punt && solo_exacto) continue;
                 if (!punt && nt) {
                     int hay = 0; for (int t = 0; t < nt; t++) if (al_contiene(f, tok[t])) hay++;
                     if (hay == nt) punt = 100 + hay;                                 /* todas las palabras en el nombre */

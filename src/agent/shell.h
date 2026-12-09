@@ -41,4 +41,9 @@ int  shell_command_info(const char *name, uint32_t *flags_out, const char **help
 int  shell_format_names(char *out, uint32_t max, int only_agent_safe);
 int  shell_format_catalog(char *out, uint32_t max, int only_agent_safe, int with_help, int tag_agent);
 
+/* SOMA_659_PROGRESO: una orden larga dice cuanto lleva (la Terminal pinta la barra) y si la cancelan (Ctrl+C). Una a la vez. */
+void shell_progreso_pon(volatile uint64_t *hecho, volatile uint64_t *total, volatile int *cancelar);
+void shell_progreso_quita(void);
+int  shell_progreso_lee(uint64_t *hecho, uint64_t *total);   /* 1 si hay una en marcha */
+int  shell_progreso_cancela(void);                            /* 1 si se ha podido pedir */
 #endif

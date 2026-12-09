@@ -8,6 +8,23 @@
 static int cmd_history(const char *args, char *out_buf, uint32_t max_out)
 {
     (void)args;
+    {   /* SOMA_651_HISTORIAL: en el escritorio, el de la Terminal (el que se guarda entre reinicios) */
+        extern int gui_is_running(void);
+        static char t[64 * 257 + 8];
+        int r = gui_is_running() ? vfs_read("/etc/terminal_historial.txt", t, sizeof t - 1) : 0;
+        if (r > 0 && out_buf && max_out > 64) {
+            t[r] = 0; uint32_t pos = 0, n = 0;
+            for (const char *p = t; *p; ) {
+                const char *e = p; while (*e && *e != '\n') e++;
+                if (e > p) { soma_str_put(out_buf, max_out, &pos, n + 1 < 10 ? "   " : "  "); soma_str_put_dec(out_buf, max_out, &pos, ++n); soma_str_put(out_buf, max_out, &pos, "  ");
+                    for (const char *c = p; c < e && pos + 2 < max_out; c++) { out_buf[pos++] = *c; }
+                    out_buf[pos] = 0; soma_str_put(out_buf, max_out, &pos, "\n"); }
+                p = *e ? e + 1 : e;
+            }
+            soma_str_put(out_buf, max_out, &pos, "(Ctrl+R busca en el historial; flecha arriba lo recorre)");
+            return 1;
+        }
+    }
     return console_history_dump(out_buf, max_out);
 }
 
@@ -539,6 +556,10 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
         const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
         if (q[0] == 'c') gui_tema_pide(1); else if (q[0] == 'o') gui_tema_pide(0);
         kprint(q[0] == 'c' ? "escritorio: tema claro\n" : q[0] == 'o' ? "escritorio: tema oscuro\n" : gui_tema_claro() ? "escritorio: tema claro | escritorio tema claro|oscuro\n" : "escritorio: tema oscuro | escritorio tema claro|oscuro\n");
+    }
+    else if (args && args[0] == 'd' && args[1] == 'i' && args[2] == "dictado texto "[2] && args[7] == ' ' && args[8] == 't') {   /* SOMA_672_DICTADO */
+        extern void her_voz_simula(const char *t); her_voz_simula(args + 14);
+        kprint("escritorio: como si se hubiera dictado eso\n");
     }
     else if (args && args[0] == 'd' && args[1] == 'i') {     /* SOMA_500_VOZ_ORBE: escritorio dictado prueba */
         extern volatile int her_voz_demo_pedida; her_voz_demo_pedida = 1;

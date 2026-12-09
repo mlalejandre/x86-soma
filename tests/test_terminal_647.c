@@ -48,7 +48,7 @@ int main(void)
       tc_ruta_corta("/workspace", o, sizeof o); ck(!strcmp(o, "/workspace"), "ruta corta fuera de casa"); }
 
     rees("/usuario/Documentos", "cat acta_reunion.txt", "cat /usuario/Documentos/acta_reunion.txt");
-    rees("/usuario/Documentos", "cp a.txt ../Descargas/", "cp /usuario/Documentos/a.txt /usuario/Descargas");
+    rees("/usuario/Documentos", "cp a.txt ../Descargas/", "cp /usuario/Documentos/a.txt /usuario/Descargas/")   /* SOMA_675: la barra se queda */;
     rees("/usuario/Documentos", "ls", "ls /usuario/Documentos");
     rees("/usuario/Documentos", "ls -a", "ls -a /usuario/Documentos");
     rees("/usuario/Documentos", "ls clase", "ls /usuario/Documentos/clase");

@@ -19,11 +19,19 @@ lo justo para trabajar (ver *Red: el núcleo no habla con Internet*).
 <!-- SOMA_650_CI_MAC -->
 > **✅ Parche 650:** la CI de GitHub vuelve a pasar en macOS (Apple Silicon) y `make ci` avisa desde Linux de lo que la rompería.
 
-<!-- SOMA_647_TERMINAL --> <!-- SOMA_648_AYUDA --> <!-- SOMA_649_TERMINAL_VIVA -->
-> **⌨️ Parches 647-649: la Terminal, cómoda.** `cd` y rutas relativas (empieza en Mi unidad), Tab que completa órdenes y
+<!-- SOMA_647_TERMINAL --> <!-- SOMA_648_AYUDA --> <!-- SOMA_649_TERMINAL_VIVA --> <!-- SOMA_651_HISTORIAL --> <!-- SOMA_652_PAGINA --> <!-- SOMA_653_DESHAZ --> <!-- SOMA_654_COLOR --> <!-- SOMA_655_ERRORES --> <!-- SOMA_656_TUBERIA --> <!-- SOMA_657_ALIAS --> <!-- SOMA_658_MENU --> <!-- SOMA_659_PROGRESO --> <!-- SOMA_660_BLOQUES --> <!-- SOMA_661_CLIC --> <!-- SOMA_662_EXPLICA --> <!-- SOMA_663_SIGUIENTE --> <!-- SOMA_664_VISTA --> <!-- SOMA_665_AVISOS --> <!-- SOMA_666_RECETAS --> <!-- SOMA_667_SESION --> <!-- SOMA_668_SINONIMOS --> <!-- SOMA_669_UNIX --> <!-- SOMA_670_BUSCAR --> <!-- SOMA_671_CONFIRMA --> <!-- SOMA_672_DICTADO --> <!-- SOMA_673_PESTANAS --> <!-- SOMA_674_VARIABLES --> <!-- SOMA_675_PRINCIPIANTE --> <!-- SOMA_676_INTERMEDIO --> <!-- SOMA_677_EXPERTO --> <!-- SOMA_678_DIARIO --> <!-- SOMA_679_PESTANAS_VIVAS --> <!-- SOMA_680_MEMORIA -->
+> **⌨️ Parches 647-680: la Terminal, cómoda.** `cd` y rutas relativas (empieza en Mi unidad), Tab que completa órdenes y
 > rutas y enseña las opciones, «¿querías decir listar?» ante una errata, historial de 64, y **ayuda interactiva**: pregunta
 > «? cómo comprimo una carpeta» y te da la orden, un ejemplo y cómo pedírselo a SOMA, con la orden lista para Tab.
-> Y mientras SOMA trabaja, la línea dice qué está haciendo y cuánto lleva; **Ctrl+C** lo para.
+> Y mientras SOMA trabaja, la línea dice qué está haciendo y cuánto lleva; **Ctrl+C** lo para. El historial sugiere mientras
+> escribes, **Ctrl+R** lo busca y se guarda entre reinicios. Lo que no cabe se pagina, y `help` empieza por lo más usado.
+> `rm` manda a la Papelera y **`deshaz`** vuelve atrás lo último. La línea se colorea al escribir y enseña el uso de la orden.
+> Si algo falla, escribe **`?`** y SOMA te explica qué ha pasado y cómo arreglarlo. Y las tuberías entienden frases:
+> `cat acta.txt | traduce al inglés`. Con `alias` creas tus atajos (`alias x -u 3` guarda las tres últimas órdenes) y `cd` recuerda las carpetas que visitas (`cd we`). Tab abre un menú para elegir y **Ctrl+F** busca en la pantalla. Lo que no tiene vuelta atrás, SOMA lo pregunta antes. Y se pueden dictar las órdenes (mantener Alt) y abrir pestañas (Ctrl+T) o paneles (Ctrl+D). Para quien viene de bash: variables (`X=1`, `$X`), `for`, `cut`, `sed`, `awk`, `tr` y `seq`. Lo largo tiene barra de progreso, y Copiar copia la salida de la última orden. Doble clic en un archivo o carpeta de la salida lo abre.
+> Entiende `dir`, `borrar`, `salir`, `sudo`... y te dice la orden de SOMA; y lo de Linux (`&&`, `grep -r`, `find -name`,
+> `cp -r`, `mv *.md`) funciona. Y `? <orden>` te dice qué hará antes de ejecutarla; tras cada orden, la siguiente lógica queda sugerida.
+> `cat` de un CSV lo enseña como tabla, y el de un Markdown (y las respuestas de SOMA), con formato; y avisa
+> cuando algo largo termina mientras estás en otra ventana.
 
 <!-- SOMA_646_ORQUESTA -->
 > **🧭 Parche 646: pídeselo con tus palabras, también en la Terminal.** Escribe en la Terminal «muéstrame los archivos de

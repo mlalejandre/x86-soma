@@ -167,7 +167,7 @@ El autor aplica los cambios con **parches autocontenidos** en Python: `parche_NN
   esperan **textos exactos** de la consola serie y de las órdenes: antes de cambiar un mensaje, buscarlo en `tools/` y `tests/`
   (el 435 cambió el de `media list` y `fault-check` dejó de pasar hasta el 467).
 
-## Estado del proyecto (diciembre de 2026, parche 650)  <!-- SOMA_621_GITHUB --> <!-- SOMA_640_GITHUB --> <!-- SOMA_645_GITHUB_ESTABLE -->
+## Estado del proyecto (diciembre de 2026, parche 682)  <!-- SOMA_621_GITHUB --> <!-- SOMA_640_GITHUB --> <!-- SOMA_645_GITHUB_ESTABLE -->
 
 Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 
@@ -263,6 +263,66 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   `term_set_estado` (`term_ui.c`), fase y orden en curso en `gui_prompter.c`; Ctrl+C en `gui.c`.  <!-- SOMA_649_TERMINAL_VIVA -->
 - **650** la CI de macOS en verde y vigilada (`docs/PARCHE_650_CI_MAC.md`): `sprintf` fuera de las pruebas, `salto.h` en
   `mate.c`, `audit.py` con la comprobación del Mac, `make comprueba-mac` y `make comprueba-arm` (`tools/ci_mac/`).  <!-- SOMA_650_CI_MAC -->
+- **651** el historial de la Terminal (`docs/PARCHE_651_HISTORIAL.md`): `tc_hist_*` (`terminal_core.c`), sugerencia y Ctrl+R
+  (`term_cola` en `term_ui.c`, `term_busca_tecla` en `gui_ventanas.c`), `/etc/terminal_historial.txt`.  <!-- SOMA_651_HISTORIAL -->
+- **652** paginación y `help` (`docs/PARCHE_652_PAGINA.md`): `tc_scroll_para` (`term_core.c`), `term_pagina_*` (`term_ui.c`),
+  `help_categories` sin «Otros» y la primera página de `help` (`shell.c`).  <!-- SOMA_652_PAGINA -->
+- **653** `rm` a la Papelera y `deshaz` (`docs/PARCHE_653_DESHAZ.md`): `deshaz_core.c`, `cmd_deshaz`/`deshaz_anota`
+  (`shell_archivos.c`), `mv` en Mi unidad con `vfs_unid_rename`.  <!-- SOMA_653_DESHAZ -->
+- **654** la línea en color y el uso en vivo (`docs/PARCHE_654_COLOR.md`): `tc_colorea`, `tc_pista_uso` (`terminal_core.c`),
+  `term_set_color_fn`/`term_set_pista_fn` (`term_ui.c`), `term_tipo_palabra`/`term_pista` (`gui_ventanas.c`).  <!-- SOMA_654_COLOR -->
+- **655** errores en rojo y `?` (`docs/PARCHE_655_ERRORES.md`): `ay_es_error`, `ay_pide_explicacion` (`ayuda_core.c`),
+  `tc_corrige_args` (`terminal_core.c`), `ayuda --error` y `ayuda_anota_error` (`ayuda.c`).  <!-- SOMA_655_ERRORES -->
+- **656** tuberías en lenguaje natural (`docs/PARCHE_656_TUBERIA.md`): `tc_tuberia_ia` (`terminal_core.c`),
+  `shell_tuberia_ia`/`shell_tuberia_ia_hace` (`shell.c`), en segundo plano (`tbg_is_slow`).  <!-- SOMA_656_TUBERIA -->
+- **657** alias y `cd` con memoria (`docs/PARCHE_657_ALIAS.md`): `tc_alias_*`, `tc_frec_*` (`terminal_core.c`), `cmd_alias` y
+  las visitas en `cmd_cd` (`shell_listar.c`), expansión en `dispatch_command_usuario`.  <!-- SOMA_657_ALIAS -->
+- **658** el menú de Tab (`docs/PARCHE_658_MENU.md`): `tc_menu_*` (`terminal_core.c`), `term_menu_*` (`term_ui.c`),
+  `term_menu_desc` (`gui_ventanas.c`).  <!-- SOMA_658_MENU -->
+- **659** progreso y Ctrl+C en lo largo (`docs/PARCHE_659_PROGRESO.md`): `shell_progreso_*` (`shell.c`), `tc_barra`
+  (`terminal_core.c`); `comprimir`/`extraer` en segundo plano.  <!-- SOMA_659_PROGRESO -->
+- **660** bloques (`docs/PARCHE_660_BLOQUES.md`): `tc_replace_id`/`tc_text_range` (`term_core.c`), `term_bloque_fin` y
+  `copia_bloque` (`term_ui.c`).  <!-- SOMA_660_BLOQUES -->
+- **661** doble clic en la salida (`docs/PARCHE_661_CLIC.md`): `term_set_abrir_fn` (`term_ui.c`), `term_abre_palabra` y
+  `term_orden_visible` (`gui_ventanas.c`).  <!-- SOMA_661_CLIC -->
+- **662** `? <orden>` explica sin ejecutar (`docs/PARCHE_662_EXPLICA.md`): `explica_orden` (`ayuda.c`).  <!-- SOMA_662_EXPLICA -->
+- **663** la siguiente orden sugerida (`docs/PARCHE_663_SIGUIENTE.md`): `tc_siguiente` (`terminal_core.c`).  <!-- SOMA_663_SIGUIENTE -->
+- **664** CSV y Markdown con formato en `cat` (`docs/PARCHE_664_VISTA.md`): `tc_csv_tabla`, `tc_md_terminal`
+  (`terminal_core.c`), `shell_en_tuberia` (`shell.c`).  <!-- SOMA_664_VISTA -->
+- **665** respuestas de SOMA con formato y aviso al terminar (`docs/PARCHE_665_AVISOS.md`): `term_mis_texto`, `tbg_show`,
+  `agent_turn_finish` (`gui_agente.c`).  <!-- SOMA_665_AVISOS -->
+- **666** recetas (`docs/PARCHE_666_RECETAS.md`): `alias -u N`, `tc_hist_ultimas`, `tc_receta_paso`; alias con `;` paso a paso
+  en `dispatch_command_usuario`.  <!-- SOMA_666_RECETAS -->
+- **667** la carpeta actual entre reinicios (`docs/PARCHE_667_SESION.md`): `/etc/terminal_cwd.txt`.  <!-- SOMA_667_SESION -->
+- **668** sinónimos de otros sistemas y en castellano (`docs/PARCHE_668_SINONIMOS.md`): `tc_sinonimo` (`terminal_core.c`),
+  `abrir` (`shell_listar.c`), `gui_abre_archivo` (`gui_ventanas.c`).  <!-- SOMA_668_SINONIMOS -->
+- **669** lo de Linux funciona (`docs/PARCHE_669_UNIX.md`): `tc_unix`, `tc_secuencia` (`terminal_core.c`), secuencias y tuberías
+  en `dispatch_command_usuario`, comodines y `cp -r` (`shell_archivos.c`).  <!-- SOMA_669_UNIX -->
+- **670** Ctrl+F (`docs/PARCHE_670_BUSCAR.md`): `tc_busca`/`tc_cuenta` (`term_core.c`), `term_busca*` (`term_ui.c`),
+  `term_busca_pantalla` (`gui_ventanas.c`); Ctrl+F = 6 con Ctrl (`keyboard_last_mods`).  <!-- SOMA_670_BUSCAR -->
+- **671** confirmar (`docs/PARCHE_671_CONFIRMA.md`): `tc_peligrosa`/`tc_respuesta_si` (`terminal_core.c`); `shell_confirma_on`,
+  `shell_confirma_propone`/`_pendiente`/`_quita` (`shell.c`, en `dispatch_agent_command`); pregunta en `gui_agente.c`
+  (`term_mis_pregunta`), respuesta en `gui.c`.  <!-- SOMA_671_CONFIRMA -->
+- **672** dictado (`docs/PARCHE_672_DICTADO.md`): `tc_dictado` (`terminal_core.c`), en `her_voz_type_text` (`gui_voz.c`) si la
+  Terminal tiene el foco; `escritorio dictado texto <frase>` lo simula (`her_voz_simula`).  <!-- SOMA_672_DICTADO -->
+- **673** pestañas (`docs/PARCHE_673_PESTANAS.md`): `term_nueva`/`term_pestana_otra` (final de `gui_horizonte.c`, con columnas y
+  pilas); `live_on` y el prompt, uno por sesión (`term_ui.c`).  <!-- SOMA_673_PESTANAS -->
+- **674** variables (`docs/PARCHE_674_VARIABLES.md`): `tc_var_*`, `tc_for`, `tc_shell_no` (`terminal_core.c`), en
+  `dispatch_command_usuario` (`shell.c`); `shell_glob` (`shell_archivos.c`).  <!-- SOMA_674_VARIABLES -->
+- **675** principiante (`docs/PARCHE_675_PRINCIPIANTE.md`): copia/mueve X a Y en `tc_sinonimo`; barra final = carpeta
+  (`tc_reescribe`, `arch_destino_carpeta`); `du` en Mi unidad = `listar -r -c`; nombre de carpeta = cd.  <!-- SOMA_675_PRINCIPIANTE -->
+- **676** intermedio (`docs/PARCHE_676_INTERMEDIO.md`): `tc_redir_ruta`, `tc_glob_secuencia` (`terminal_core.c`); `>>` en la
+  redireccion de `dispatch_command`; `shell_grep_callado` (`shell_archivos.c`).  <!-- SOMA_676_INTERMEDIO -->
+- **677** experto (`docs/PARCHE_677_EXPERTO.md`): `tc_cut/tc_sed/tc_awk/tc_tr/tc_seq` (`terminal_core.c`), órdenes en
+  `shell_utilidades.c`; `grep -c/-v`; `--help` en `dispatch_command_usuario`; alias antes que `tc_sinonimo` (`gui.c`).  <!-- SOMA_677_EXPERTO -->
+- **678** diario (`docs/PARCHE_678_DIARIO.md`): «lee X» suave (`agent_ruta.c`, `orquesta.c`); `lcm_hay_pendiente` y la
+  respuesta desde la Terminal (`gui.c`, `gui_agente.c`); frases peligrosas preguntan.  <!-- SOMA_678_DIARIO -->
+- **679** pestañas vivas (`docs/PARCHE_679_PESTANAS_VIVAS.md`): `term_set_estado_en` (`term_ui.c`), Ctrl+C por pestaña y
+  `term_cola_tick` (`gui.c`, `gui_agente.c`).  <!-- SOMA_679_PESTANAS_VIVAS -->
+- **680** memoria (`docs/PARCHE_680_MEMORIA.md`): `term_core` con anillo de bytes (`arena`, `reserva`, `TC_RAW` 512,
+  `TC_LINES` 1500); sin cache de pixeles en ventanas tapadas en una pila (`her_bc_baseline`).  <!-- SOMA_680_MEMORIA -->
+- **682** CI (`docs/PARCHE_682_CI.md`): el LCM no toca variables de `shell.c` (la prueba del LCM se enlaza sin él):
+  `lcm_confirmado` en `lcm_soma.inc`, mirado por `dispatch_agent_command`.  <!-- SOMA_682_CI -->
 
 Ideas pendientes que ha pedido el autor: notas al final, comentarios y control de cambios en el Procesador de textos; seguir
 ampliando la Calculadora (más tipos de figura, explicaciones por paso) y las demás aplicaciones con IA. Del plan del navegador

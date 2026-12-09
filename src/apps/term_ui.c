@@ -24,7 +24,9 @@ static struct term_core *term_slots[TERM_SLOT_MAX];
 static int term_slot_inited[TERM_SLOT_MAX];
 static int term_active_slot;
 static int g_inited;
-static int live_on;                       /* la ultima linea del nucleo es la del prompt */
+static int live_on_s[TERM_SLOT_MAX];      /* la ultima linea del nucleo es la del prompt; SOMA_673_PESTANAS: una por sesion (antes una
+                                           * para todas: al cambiar de Terminal se colaba una linea "soma ~>" de mas) */
+#define live_on live_on_s[term_active_slot]
 static int vec_mode = 1;                  /* 1 = fuente vectorial suave (zoom continuo); 0 = la fuente del sistema a escala entera (si no hay vectorial) */
 static int zoom_bmp = 0;                  /* escala entera 1..4 -> indices 0..3 */
 static int zoom_vec = 2;                  /* indice en VEC_EM */
@@ -85,7 +87,7 @@ void term_ui_drop(int slot)
     ++tu_ver;                                                     /* SOMA_547_TERMINAL_QUIETA */
     if (term_active_slot == slot) (void)term_ui_select(0);
     if (term_slots[slot]) { kfree(term_slots[slot]); term_slots[slot] = 0; }
-    term_slot_inited[slot] = 0;
+    term_slot_inited[slot] = 0; live_on_s[slot] = 0;
 }
 
 static void dbg_u(const char *k, int v) { kprint(k); kprint_dec((uint32_t)(v < 0 ? 0 : v)); }
@@ -99,22 +101,24 @@ static void ensure_init(void) { if (!g_inited) { tc_init(TC, 80); g_inited = 1; 
 
 /* SOMA_237_PYTHON: mientras una orden pide lineas (python), el prompt es lo que ella ha escrito sin salto (">>> ", "nombre? ")
  * y solo en la sesion de terminal donde corre. NULL = el de siempre. */
-static char g_prompt[96]; static int g_prompt_vis = -1, g_prompt_slot = -1;
+static char g_prompt[16][96]; static int g_prompt_vis[16] = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };   /* SOMA_673_PESTANAS: uno por sesion */
 void term_set_prompt(int slot, const char *p)
 {
     ++tu_ver;                                                     /* SOMA_547_TERMINAL_QUIETA */
-    if (!p) { g_prompt_vis = -1; g_prompt_slot = -1; return; }
+    if (slot < 0 || slot >= 16) return;
+    if (!p) { g_prompt_vis[slot] = -1; return; }
     int n = 0, v = 0;
-    for (int esc = 0; p[n] && n < (int)sizeof g_prompt - 1; ++n) {       /* SOMA_647_TERMINAL: los colores ANSI no ocupan sitio */
-        g_prompt[n] = p[n];
+    for (int esc = 0; p[n] && n < (int)sizeof g_prompt[0] - 1; ++n) {    /* SOMA_647_TERMINAL: los colores ANSI no ocupan sitio */
+        g_prompt[slot][n] = p[n];
         if (p[n] == 27) { esc = 1; continue; }
         if (esc) { if ((p[n] >= 'A' && p[n] <= 'Z') || (p[n] >= 'a' && p[n] <= 'z')) esc = 0; continue; }
         if (((uint8_t)p[n] & 0xC0) != 0x80) v++;
     }
-    g_prompt[n] = 0; g_prompt_vis = v; g_prompt_slot = slot;
+    g_prompt[slot][n] = 0; g_prompt_vis[slot] = v;
 }
-static const char *cur_prompt(void) { return g_prompt_vis >= 0 && g_prompt_slot == term_active_slot ? g_prompt : PROMPT; }
-static int cur_prompt_vis(void) { return g_prompt_vis >= 0 && g_prompt_slot == term_active_slot ? g_prompt_vis : PROMPT_VIS; }
+static int cur_ps(void) { return term_active_slot >= 0 && term_active_slot < 16 && g_prompt_vis[term_active_slot] >= 0; }
+static const char *cur_prompt(void) { return cur_ps() ? g_prompt[term_active_slot] : PROMPT; }
+static int cur_prompt_vis(void) { return cur_ps() ? g_prompt_vis[term_active_slot] : PROMPT_VIS; }
 
 void term_ui_init(void) { ++tu_ver; ensure_init();   /* SOMA_547_TERMINAL_QUIETA: ++tu_ver */
     tc_clear(TC); live_on = 0; popup = 0; drag = 0; }
@@ -136,8 +140,55 @@ void term_print(const char *raw)
     }
 }
 
+/* SOMA_652_PAGINA: una salida mas larga que la ventana no se va de largo: la vista se queda con la orden arriba y una barra dice
+ * cuanto falta. Espacio o AvPag: otra pagina; Intro, q o Esc: al final; escribir cualquier otra cosa tambien va al final. */
+static uint32_t g_pag_id; static int g_pag_marca, g_pag_on;
 void term_note_input(void) { ++tu_ver; ensure_init();   /* SOMA_547_TERMINAL_QUIETA: ++tu_ver */
-    TC->scroll = 0; tc_sel_clear(TC); }
+    TC->scroll = 0; tc_sel_clear(TC); g_pag_on = 0; }
+static uint32_t g_blk_eco, g_blk_fin; static int g_blk_on;            /* SOMA_660_BLOQUES: la ultima orden y su salida */
+void term_pagina_marca(void) { ensure_init(); g_pag_id = TC->next_id - 1 - (uint32_t)(live_on ? 1 : 0); g_pag_marca = 1; g_pag_on = 0;   /* la ultima linea: el eco de la orden */
+    g_blk_eco = g_pag_id; g_blk_fin = 0; g_blk_on = 1; }
+/* SOMA_660_BLOQUES: la orden ha terminado: si fallo, su ">" en rojo; si tardo, cuanto; y su salida queda para el boton Copiar */
+void term_bloque_fin(int error, uint32_t ms)
+{
+    ensure_init();
+    if (!g_blk_on || g_blk_fin) return;
+    g_blk_fin = TC->next_id - (uint32_t)(live_on ? 1 : 0);
+    const char *r = tc_raw_id(TC, g_blk_eco);
+    if (!r) return;
+    char n[TC_RAW]; int k = 0, hecho = 0;
+    for (int i = 0; r[i] && k < TC_RAW - 1; ) {
+        static const char V[] = "\033[1;32m>";
+        int j = 0; while (V[j] && r[i + j] == V[j]) j++;
+        if (!V[j] && !hecho && error) { const char *a = "\033[1;31m>"; while (*a && k < TC_RAW - 1) n[k++] = *a++; i += j; hecho = 1; continue; }
+        n[k++] = r[i++];
+    }
+    if (ms >= 1000u) {
+        char t[40]; int q = 0; const char *a = "\033[1;30m  ("; while (*a) t[q++] = *a++;
+        uint32_t s10 = ms / 100u, s = s10 / 10u;
+        { char d[12]; int z = 0; uint32_t v = s >= 60 ? (s + 30) / 60 : s; do { d[z++] = (char)('0' + v % 10); v /= 10; } while (v); while (z) t[q++] = d[--z]; }
+        if (s < 60) { if (s < 10) { t[q++] = ','; t[q++] = (char)('0' + s10 % 10); } a = " s)\033[0m"; } else a = " min)\033[0m";
+        while (*a) t[q++] = *a++;
+        t[q] = 0;
+        for (int i = 0; t[i] && k < TC_RAW - 1; i++) n[k++] = t[i];
+    }
+    n[k] = 0;
+    (void)tc_replace_id(TC, g_blk_eco, n);
+    ++tu_ver;
+}
+static void copia_bloque(void)
+{
+    extern void clip_toast(const char *msg);
+    static char buf[TC_CLIP_MAX + 1];
+    if (!g_blk_on) return;
+    uint32_t fin = g_blk_fin ? g_blk_fin : TC->next_id - (uint32_t)(live_on ? 1 : 0);
+    int n = tc_text_range(TC, g_blk_eco + 1, fin, buf, sizeof buf);
+    if (n <= 0) { clip_toast("La \303\272ltima orden no escribi\303\263 nada"); return; }
+    tc_clip_set(buf, n);
+    clip_toast("Copiada la salida de la \303\272ltima orden");
+}
+int term_pagina_activa(void) { return g_pag_on && TC->scroll > 0; }
+void term_pagina_cierra(void) { g_pag_on = 0; g_pag_marca = 0; TC->scroll = 0; ++tu_ver; }
 
 static void metrics(void)
 {
@@ -288,15 +339,120 @@ void term_set_sugerencia(const char *s, int intro)
 }
 const char *term_sugerencia(int *intro) { if (intro) *intro = g_ghost_intro; return g_ghost; }
 /* SOMA_649_TERMINAL_VIVA: el estado de lo que esta en marcha (SOMA o una orden lenta), atenuado en la linea vacia, en su sitio */
-static char g_estado[200];
-void term_set_estado(const char *e)
+static char g_estado_s[TERM_SLOT_MAX][200];                     /* SOMA_679_PESTANAS_VIVAS: uno por sesion (antes uno para todas) */
+#define g_estado g_estado_s[term_active_slot]
+void term_set_estado_en(int slot, const char *e)
 {
+    if (slot < 0 || slot >= TERM_SLOT_MAX) return;
+    char *d = g_estado_s[slot];
     uint32_t i = 0; int cambia = 0;
-    while (e && e[i] && i + 1 < sizeof g_estado) { if (g_estado[i] != e[i]) cambia = 1; g_estado[i] = e[i]; i++; }
-    if (g_estado[i]) cambia = 1;
-    g_estado[i] = 0;
+    while (e && e[i] && i + 1 < sizeof g_estado_s[0]) { if (d[i] != e[i]) cambia = 1; d[i] = e[i]; i++; }
+    if (d[i]) cambia = 1;
+    d[i] = 0;
     if (cambia) ++tu_ver;
 }
+void term_set_estado(const char *e) { for (int s = 0; s < TERM_SLOT_MAX; s++) term_set_estado_en(s, (e && e[0]) ? 0 : ""); if (e && e[0]) term_set_estado_en(term_active_slot, e); }
+/* SOMA_651_HISTORIAL: lo que propone el historial para la linea (atenuado tras el cursor) y el texto fijo de Ctrl+R */
+static const char *(*g_cola_fn)(const char *linea);
+static char g_cola_fija[300];
+void term_set_cola_fn(const char *(*fn)(const char *linea)) { g_cola_fn = fn; }
+void term_set_cola_fija(const char *t)
+{
+    uint32_t i = 0; while (t && t[i] && i + 1 < sizeof g_cola_fija) { g_cola_fija[i] = t[i]; i++; }
+    g_cola_fija[i] = 0; ++tu_ver;
+}
+static char g_cola_linea[256];
+/* SOMA_654_COLOR: colorear la linea y la pista del uso (las pone gui_ventanas.c) */
+static uint32_t (*g_color_fn)(const char *cmd, uint32_t len, char *out, uint32_t cap);
+static const char *(*g_pista_fn)(const char *linea);
+void term_set_color_fn(uint32_t (*fn)(const char *, uint32_t, char *, uint32_t)) { g_color_fn = fn; }
+void term_set_pista_fn(const char *(*fn)(const char *linea)) { g_pista_fn = fn; }
+const char *term_cola(const char *cmd, uint32_t len, uint32_t cursor)
+{
+    if (g_cola_fija[0] || !g_cola_fn || !len || cursor != len || len >= sizeof g_cola_linea) return 0;
+    for (uint32_t i = 0; i < len; i++) g_cola_linea[i] = cmd[i];
+    g_cola_linea[len] = 0;
+    const char *c = g_cola_fn(g_cola_linea);
+    return c && c[0] ? c : 0;
+}
+/* SOMA_658_MENU: el menu de Tab, debajo (o encima) de la linea: flechas o Tab para elegir, Intro escribe, Esc cierra */
+static char g_menu[60][64]; static int g_menu_n, g_menu_sel, g_menu_on, g_menu_ini;
+static const char *(*g_menu_desc)(const char *op);
+void term_menu_abre(char (*ops)[64], int n, const char *(*desc)(const char *op))
+{
+    if (n > 60) n = 60;
+    for (int i = 0; i < n; i++) for (int k = 0; k < 64; k++) g_menu[i][k] = ops[i][k];
+    g_menu_n = n; g_menu_sel = 0; g_menu_ini = 0; g_menu_on = n > 1; g_menu_desc = desc; ++tu_ver;
+}
+int term_menu_activo(void) { return g_menu_on; }
+void term_menu_cierra(void) { if (g_menu_on) { g_menu_on = 0; ++tu_ver; } }
+void term_menu_mueve(int d)
+{
+    if (!g_menu_on) return;
+    g_menu_sel = (g_menu_sel + d + g_menu_n) % g_menu_n;
+    if (g_menu_sel < g_menu_ini) g_menu_ini = g_menu_sel;
+    if (g_menu_sel >= g_menu_ini + 8) g_menu_ini = g_menu_sel - 7;
+    ++tu_ver;
+}
+const char *term_menu_elegido(void) { return g_menu_on ? g_menu[g_menu_sel] : 0; }
+static void menu_pinta(int cur_row, int cur_col)
+{
+    int vis = g_menu_n < 8 ? g_menu_n : 8, ancho = 0, dancho = 0;
+    for (int i = 0; i < g_menu_n; i++) { int l = 0; while (g_menu[i][l]) l++; if (l > ancho) ancho = l; }
+    if (g_menu_desc) for (int i = g_menu_ini; i < g_menu_ini + vis; i++) { const char *d = g_menu_desc(g_menu[i]); int l = 0; while (d && d[l] && l < 60) l++; if (l > dancho) dancho = l; }
+    int w = (ancho + 2 + (dancho ? dancho + 2 : 0)) * 8 + 8; if (g_menu_n > vis) w += 0;
+    int h = vis * 18 + 6 + (g_menu_n > vis ? 16 : 0);
+    int x = G.tx + cur_col * G.cw - 4; if (x + w > G.tx + G.tw) x = G.tx + G.tw - w; if (x < G.tx) x = G.tx;
+    int y = G.ty + (cur_row + 1) * G.ch;
+    if (y + h > G.ty + G.th) y = G.ty + cur_row * G.ch - h;               /* no cabe debajo: encima */
+    if (y < G.ty) y = G.ty;
+    fb_fill_rect((uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h, 0x001E293B);
+    fb_draw_rect((uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h, 0x0038BDF8);
+    for (int r = 0; r < vis; r++) {
+        int i = g_menu_ini + r, ry = y + 3 + r * 18;
+        if (i == g_menu_sel) fb_fill_rect((uint32_t)x + 2, (uint32_t)ry, (uint32_t)w - 4, 18, 0x000E7490);
+        font_draw_string((uint32_t)x + 6, (uint32_t)ry + 1, g_menu[i], i == g_menu_sel ? 0x00FFFFFF : 0x00E2E8F0, 1);
+        const char *d = g_menu_desc ? g_menu_desc(g_menu[i]) : 0;
+        if (d && d[0]) {
+            char t[64]; int k = 0; while (d[k] && k < 60) { t[k] = d[k]; k++; } t[k] = 0;
+            font_draw_string((uint32_t)(x + 6 + (ancho + 2) * 8), (uint32_t)ry + 1, t, i == g_menu_sel ? 0x00CFFAFE : 0x0094A3B8, 1);
+        }
+    }
+    if (g_menu_n > vis) {
+        char t[64]; int k = 0; const char *a = " "; while (*a) t[k++] = *a++;
+        { int v = g_menu_sel + 1; char n[8]; int z = 0; do { n[z++] = (char)('0' + v % 10); v /= 10; } while (v); while (z) t[k++] = n[--z]; }
+        t[k++] = '/'; { int v = g_menu_n; char n[8]; int z = 0; do { n[z++] = (char)('0' + v % 10); v /= 10; } while (v); while (z) t[k++] = n[--z]; }
+        t[k] = 0;
+        font_draw_string((uint32_t)x + 6, (uint32_t)(y + 3 + vis * 18), t, 0x0094A3B8, 1);
+    }
+}
+/* SOMA_670_BUSCAR: Ctrl+F. Resalta (con la seleccion) la coincidencia y la deja a la vista; otra vez, la anterior */
+static uint32_t g_bus_id = 0xFFFFFFFFu; static int g_bus_n, g_bus_i;
+int term_busca(const char *q, int siguiente, int *total, int *cual)
+{
+    ensure_init(); ++tu_ver;
+    uint32_t desde = siguiente && g_bus_id != 0xFFFFFFFFu ? g_bus_id : 0xFFFFFFFFu;
+    if (!siguiente) { g_bus_n = tc_cuenta(TC, q); g_bus_i = 0; }
+    uint32_t id; int col;
+    int ok = tc_busca(TC, q, desde, &id, &col);
+    if (!ok && siguiente && g_bus_n) { ok = tc_busca(TC, q, 0xFFFFFFFFu, &id, &col); g_bus_i = 0; }   /* da la vuelta */
+    if (!ok) { tc_sel_clear(TC); g_bus_id = 0xFFFFFFFFu; if (total) *total = 0; if (cual) *cual = 0; return 0; }
+    g_bus_id = id; g_bus_i++;
+    int idx = (int)(id - (TC->next_id - (uint32_t)TC->count)), ql = 0; while (q[ql]) ql++;
+    int vis = 0; for (int i = 0; q[i]; i++) if (((unsigned char)q[i] & 0xC0) != 0x80) vis++;
+    tc_sel_begin(TC, idx, col); tc_sel_extend(TC, idx, col + vis - 1);
+    {   int rows = G.rows > 0 ? G.rows : 10, r = tc_rows_since(TC, id);    /* que se vea, hacia la mitad */
+        int sp = r - rows / 2; if (sp < 0) sp = 0; tc_scroll_set(TC, sp, rows); }
+    if (total) *total = g_bus_n;
+    if (cual) *cual = g_bus_i;
+    return 1;
+}
+static char g_bus_barra[220];
+void term_busca_barra(const char *t) { uint32_t i = 0; while (t && t[i] && i + 1 < sizeof g_bus_barra) { g_bus_barra[i] = t[i]; i++; } g_bus_barra[i] = 0; ++tu_ver; }
+void term_busca_fin(void) { ensure_init(); ++tu_ver; g_bus_id = 0xFFFFFFFFu; tc_sel_clear(TC); TC->scroll = 0; g_bus_barra[0] = 0; }
+
+static int (*g_abrir_fn)(const char *palabra);                       /* SOMA_661_CLIC */
+void term_set_abrir_fn(int (*fn)(const char *palabra)) { g_abrir_fn = fn; }
 void term_set_carpeta(const char *c)
 {
     uint32_t i = 0, cambia = 0;
@@ -319,13 +475,31 @@ void term_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, const char 
     {
         char live[TC_RAW]; int p = 0;
         for (const char *s = cur_prompt(); *s && p < TC_RAW - 1; ++s) live[p++] = *s;
+        if (g_color_fn && !g_cola_fija[0] && cmd_len) {                  /* SOMA_654_COLOR */
+            p += (int)g_color_fn(cmd, cmd_len, live + p, (uint32_t)(TC_RAW - p));
+        } else
         for (uint32_t i = 0; i < cmd_len && p < TC_RAW - 1; ++i) live[p++] = cmd[i];
-        if (!cmd_len && g_estado[0]) {                                   /* SOMA_649_TERMINAL_VIVA: lo que esta en marcha */
+        {   const char *cl = !focused ? 0 : g_cola_fija[0] ? g_cola_fija : term_cola(cmd, cmd_len, cursor_pos);   /* SOMA_651_HISTORIAL; 673: solo la de delante */
+            if (!cl && g_pista_fn && cmd_len && cursor_pos == cmd_len && cmd_len < 255) {   /* SOMA_654_COLOR: el uso de la orden */
+                static char ln[256]; for (uint32_t i = 0; i < cmd_len; i++) ln[i] = cmd[i]; ln[cmd_len] = 0;
+                const char *pi = g_pista_fn(ln);
+                if (pi && pi[0]) {
+                    const char *a = "\033[1;30m"; while (*a && p < TC_RAW - 1) live[p++] = *a++;
+                    for (const char *g = pi; *g && p < TC_RAW - 5; ++g) live[p++] = *g;
+                    a = "\033[0m"; while (*a && p < TC_RAW - 1) live[p++] = *a++;
+                }
+            }
+            if (cl) {
+                const char *a = "\033[1;30m"; while (*a && p < TC_RAW - 1) live[p++] = *a++;
+                for (const char *g = cl; *g && p < TC_RAW - 1; ++g) live[p++] = *g;
+                a = "\033[0m"; while (*a && p < TC_RAW - 1) live[p++] = *a++;
+            } }
+        if (!cmd_len && g_estado[0]) {                                   /* SOMA_679: el de esta sesion (tambien si esta detras) */                                   /* SOMA_649_TERMINAL_VIVA: lo que esta en marcha */
             const char *a = "\033[1;33m"; while (*a && p < TC_RAW - 1) live[p++] = *a++;
             for (const char *g = g_estado; *g && p < TC_RAW - 1; ++g) live[p++] = *g;
             a = "\033[0m"; while (*a && p < TC_RAW - 1) live[p++] = *a++;
         } else
-        if (!cmd_len && g_ghost[0]) {                                     /* SOMA_648_AYUDA: la sugerencia, atenuada */
+        if (focused && !cmd_len && g_ghost[0]) {                         /* SOMA_673: la sugerencia, solo en la de delante */                                     /* SOMA_648_AYUDA: la sugerencia, atenuada */
             const char *a = "\033[1;30m"; while (*a && p < TC_RAW - 1) live[p++] = *a++;
             for (const char *g = g_ghost; *g && p < TC_RAW - 1; ++g) live[p++] = *g;
             a = g_ghost_intro ? "   (Intro o Tab)\033[0m" : "   (Tab la escribe)\033[0m";
@@ -335,6 +509,11 @@ void term_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, const char 
         if (live_on) tc_replace_last(TC, live); else { tc_add(TC, live); live_on = 1; }
     }
 
+    if (g_pag_marca && !g_pag_on && TC->scroll == 0) {          /* SOMA_652_PAGINA: la salida ya no cabe: se queda al principio */
+        int sp = tc_scroll_para(TC, g_pag_id, G.rows);
+        if (sp > 0) { tc_scroll_set(TC, sp, G.rows); g_pag_on = 1; g_pag_marca = 0; }
+    }
+    if (g_pag_on && TC->scroll == 0) g_pag_on = 0;
     /* marco y cabecera */
     fb_fill_rect((uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h, 0x00050810);
     fb_draw_rect((uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h, 0x0010B981);
@@ -354,7 +533,7 @@ void term_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, const char 
         font_draw_string((uint32_t)x + 16, (uint32_t)y + 13, title, 0x00F8FAFC, 1);
     }
     int pops = popup;
-    draw_button(G.btn[0], "Copiar", has_sel(), !pops && in_rect(hover_x, hover_y, G.btn[0][0], G.btn[0][1], G.btn[0][2], G.btn[0][3]));
+    draw_button(G.btn[0], "Copiar", has_sel() || g_blk_on, !pops && in_rect(hover_x, hover_y, G.btn[0][0], G.btn[0][1], G.btn[0][2], G.btn[0][3]));
     draw_button(G.btn[1], "Pegar", tc_clip_get(0)[0] != 0, !pops && in_rect(hover_x, hover_y, G.btn[1][0], G.btn[1][1], G.btn[1][2], G.btn[1][3]));
     draw_button(G.btn[2], "A-", 1, !pops && in_rect(hover_x, hover_y, G.btn[2][0], G.btn[2][1], G.btn[2][2], G.btn[2][3]));
     draw_button(G.btn[3], "A+", 1, !pops && in_rect(hover_x, hover_y, G.btn[3][0], G.btn[3][1], G.btn[3][2], G.btn[3][3]));
@@ -395,6 +574,22 @@ void term_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, const char 
                 if (cur_col < n) { cc = cells[cur_col]; draw_cell(cx, cy, &cc, 0x00000000); }
             }
         }
+    }
+    if (g_menu_on && cur_row >= 0 && TC->scroll == 0 && !popup) menu_pinta(cur_row, cur_col);   /* SOMA_658_MENU */
+    if (g_bus_barra[0] && TC->scroll > 0 && !popup) {                    /* SOMA_670_BUSCAR: lo que se busca, siempre a la vista */
+        int by = G.ty + (G.rows - 1) * G.ch;
+        fb_fill_rect((uint32_t)G.tx, (uint32_t)by, (uint32_t)G.tw, (uint32_t)G.ch, 0x002E1065);
+        font_draw_string((uint32_t)G.tx + 2, (uint32_t)by + (uint32_t)(G.ch > 16 ? (G.ch - 16) / 2 : 0), g_bus_barra, 0x00F5D0FE, 1);
+    }
+    if (g_pag_on && TC->scroll > 0 && !popup) {                   /* SOMA_652_PAGINA: la barra de "mas" */
+        int by = G.ty + (G.rows - 1) * G.ch;
+        fb_fill_rect((uint32_t)G.tx, (uint32_t)by, (uint32_t)G.tw, (uint32_t)G.ch, 0x001E293B);
+        char b[160]; int q = 0; const char *a = " -- m\303\241s (quedan ";
+        while (*a) b[q++] = *a++;
+        { char t[12]; int k = 0; uint32_t v = (uint32_t)TC->scroll; do { t[k++] = (char)('0' + v % 10); v /= 10; } while (v && k < 10); while (k) b[q++] = t[--k]; }
+        a = " l\303\255neas) --   Espacio: otra p\303\241gina    Intro o q: al final"; while (*a && q < 158) b[q++] = *a++;
+        b[q] = 0;
+        font_draw_string((uint32_t)G.tx + 2, (uint32_t)by + (uint32_t)(G.ch > 16 ? (G.ch - 16) / 2 : 0), b, 0x00FDE68A, 1);
     }
     fb_reset_clip();
 
@@ -510,7 +705,7 @@ static void go_bottom(void) { TC->scroll = 0; }
 static int menu_action(int i, struct term_edit *ed)
 {
     switch (i) {
-    case 0: copy_selection(); break;
+    case 0: if (has_sel()) copy_selection(); else copia_bloque(); break;
     case 1: do_paste(ed); break;
     case 2: tc_select_all(TC); break;
     case 3: term_clear(); break;
@@ -568,7 +763,7 @@ int term_mouse_down(int32_t mx, int32_t my, uint32_t ux, uint32_t uy, uint32_t u
     /* barra de herramientas */
     for (int i = 0; i < 5; ++i) if (in_rect(mx, my, G.btn[i][0], G.btn[i][1], G.btn[i][2], G.btn[i][3])) {
         switch (i) {
-        case 0: if (has_sel()) copy_selection(); break;
+        case 0: if (has_sel()) copy_selection(); else copia_bloque(); break;   /* SOMA_660_BLOQUES: sin seleccion, la salida de la ultima orden */
         case 1: do_paste(ed); break;
         case 2: zoom(-1); break;
         case 3: zoom(1); break;
@@ -596,7 +791,13 @@ int term_mouse_down(int32_t mx, int32_t my, uint32_t ux, uint32_t uy, uint32_t u
         int near = (mx - last_click_x) * (mx - last_click_x) + (my - last_click_y) * (my - last_click_y) < 25 * 25;
         click_count = (now - last_click_ms < 450 && near) ? click_count + 1 : 1;
         last_click_ms = now; last_click_x = mx; last_click_y = my;
-        if (click_count == 2) { tc_select_word(TC, idx, vcol); drag = 0; }
+        if (click_count == 2) {
+            tc_select_word(TC, idx, vcol); drag = 0;
+            if (g_abrir_fn) {                                            /* SOMA_661_CLIC: un archivo, una carpeta o un enlace: se abre */
+                static char w[300]; int n = tc_sel_text(TC, w, sizeof w);
+                if (n > 0 && g_abrir_fn(w)) tc_sel_clear(TC);
+            }
+        }
         else if (click_count >= 3) { tc_select_line(TC, idx); drag = 0; click_count = 3; }
         else { tc_sel_clear(TC); drag = 1; drag_anchor_idx = idx; drag_anchor_col = vcol; drag_started = 0; }
         return 1;
@@ -664,6 +865,10 @@ int term_key(char c, struct term_edit *ed)
     ++tu_ver;                                                     /* SOMA_547_TERMINAL_QUIETA */
     ensure_init();
     int rows = G.rows > 0 ? G.rows : 10;
+    if (g_pag_on && TC->scroll > 0 && *ed->len == 0) {             /* SOMA_652_PAGINA */
+        if (c == ' ' || c == 29) { tc_scroll_by(TC, -(rows - 1), rows); if (TC->scroll == 0) g_pag_on = 0; return 1; }
+        if (c == 'q' || c == '\r' || c == '\n' || c == 27) { term_pagina_cierra(); return 1; }
+    }
     switch ((unsigned char)c) {
     case 28: tc_scroll_by(TC, rows - 1, rows); return 1;                      /* RePag */
     case 29: tc_scroll_by(TC, -(rows - 1), rows); return 1;                   /* AvPag */

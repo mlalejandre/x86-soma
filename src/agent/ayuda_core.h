@@ -19,4 +19,8 @@ const struct ay_tarea *ay_tarea(const char *peticion);
 int ay_orden_nombrada(const char *pregunta, const char *const *nombres, int n);
 /* cuanto tiene que ver una orden (nombre + descripcion) con la pregunta (palabras en comun, por su raiz) */
 int ay_puntua(const char *pregunta, const char *nombre, const char *descripcion);
+/* SOMA_655_ERRORES: la primera linea de la salida dice que algo ha ido mal ("Error...", "Uso:", "mv: no se pudo", "no existe"...) */
+int ay_es_error(const char *salida);
+/* la linea pide que se explique el ultimo error: "?", "por que", "que ha pasado", "explica el error"... */
+int ay_pide_explicacion(const char *linea);
 #endif

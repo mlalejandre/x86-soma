@@ -10,15 +10,20 @@
  * dibujar (segun las columnas que quepan), asi redimensionar la ventana o cambiar el zoom reordena todo bien. Un caracter
  * visible es un byte ASCII o una secuencia UTF-8 de 2 bytes (acentos, enie). Las posiciones de la seleccion usan el numero
  * de linea ABSOLUTO (no cambia cuando el anillo descarta lineas viejas) y la columna de caracter visible. */
-#define TC_LINES 1000
-#define TC_RAW   224                 /* bytes por linea logica (con codigos ANSI) */
+#define TC_LINES 1500
+#define TC_RAW   512                 /* bytes como mucho por linea logica (con codigos ANSI); SOMA_680_MEMORIA: antes 224 */
+#define TC_ARENA (64u * 1024u)       /* SOMA_680_MEMORIA: el texto de todas las lineas, seguido (antes 224 bytes fijos por linea) */
 
-struct tc_line { uint16_t len, vis; char raw[TC_RAW]; };
+/* SOMA_680_MEMORIA: cada linea ocupa lo que mide (+1) en un anillo de bytes; raw apunta dentro de arena. Antes: 1000 x 224 bytes
+ * fijos (228 KB por Terminal aunque las lineas midieran 30); ahora 64 KB de texto + 1500 x 16 (88 KB) y lineas de hasta 512. */
+struct tc_line { char *raw; uint16_t len, vis, cap, _r; };
 
 struct tc_cell { char b[2]; uint8_t nb; uint8_t fg; uint8_t bold; };   /* fg: 0 = por defecto, 30..37 = color ANSI */
 
 struct term_core {
     struct tc_line lines[TC_LINES];
+    char arena[TC_ARENA];
+    uint32_t head;                   /* SOMA_680_MEMORIA: donde va el texto de la proxima linea */
     int first, count;                /* anillo: indice de la mas antigua y cuantas hay */
     uint32_t next_id;                /* id absoluto de la proxima linea */
     int cols;                        /* columnas por fila visual (>= 1) */
@@ -39,6 +44,13 @@ int  tc_total_rows(const struct term_core *t);
 int  tc_scroll_max(const struct term_core *t, int view_rows);
 void tc_scroll_by(struct term_core *t, int delta_rows, int view_rows);   /* delta > 0 = hacia arriba (lineas mas viejas) */
 void tc_scroll_set(struct term_core *t, int scroll, int view_rows);
+int  tc_replace_id(struct term_core *t, uint32_t id, const char *raw);            /* SOMA_660_BLOQUES: 0 si ya no esta */
+const char *tc_raw_id(const struct term_core *t, uint32_t id);
+int  tc_text_range(const struct term_core *t, uint32_t id0, uint32_t id1, char *out, int max);   /* texto sin colores, [id0, id1) */
+int  tc_busca(const struct term_core *t, const char *q, uint32_t antes_de, uint32_t *id, int *col);   /* SOMA_670_BUSCAR */
+int  tc_cuenta(const struct term_core *t, const char *q);                                           /* lineas que lo tienen */
+int  tc_rows_since(const struct term_core *t, uint32_t id);          /* SOMA_652_PAGINA: filas desde la linea `id` (-1 si ya no esta) */
+int  tc_scroll_para(const struct term_core *t, uint32_t id, int view_rows);   /* SOMA_652_PAGINA: scroll que deja `id` arriba */
 
 /* Que linea/subfila se ve en la fila de pantalla `row` (0 = arriba). Si todo cabe, el contenido empieza arriba y las filas
  * de debajo estan vacias (devuelve 0). */

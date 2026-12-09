@@ -670,7 +670,21 @@ static int cmd_avisos(const char *args, char *out_buf, uint32_t max_out)
     int r = avisos_cmd(args, out_buf, max_out); kprint(out_buf); return r;
 }
 #include "papelera.h"                                    /* SOMA_603_PAPELERA */
-static int cmd_papelera(const char *args, char *out_buf, uint32_t max_out) { int r = pap_cmd(args, out_buf, max_out); kprint(out_buf); kprint("\n"); return r; }
+static int cmd_papelera(const char *args, char *out_buf, uint32_t max_out)
+{
+    int r = pap_cmd(args, out_buf, max_out);
+    {   /* SOMA_653_DESHAZ: lo que se manda a la Papelera se puede deshacer */
+        const char *a = args; while (*a == ' ') a++;
+        const char *nm = dz_nombre_papelera(out_buf);
+        if (nm && a[0] == 'm' && a[1] == 'u' && a[2] == 'e' && a[3] == 'v' && a[4] == 'e' && a[5] == ' ') {
+            a += 6; while (*a == ' ') a++;
+            deshaz_anota(DZ_PAPELERA, a, nm);
+            uint32_t p = 0; while (out_buf[p]) p++;
+            soma_str_put(out_buf, max_out, &p, "   (deshaz la devuelve)");
+        }
+    }
+    kprint(out_buf); kprint("\n"); return r;
+}
 #include "accesib.h"                                     /* SOMA_601_ACCESIBILIDAD */
 /* SOMA_602_PLANIFICADOR: "planificador": prioridades de los hilos y una prueba de latencia (un hilo interactivo que duerme 3 ms una y
  * otra vez mientras un programa de Python acapara la CPU en ring 3), con el planificador nuevo y con el de antes */

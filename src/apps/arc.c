@@ -12,6 +12,12 @@
 #include "fs.h"
 #include "unidades.h"
 #include "llavero.h"        /* SOMA_585_CAJA_FUERTE */
+#ifdef WEB_HOST_TEST                 /* SOMA_659_PROGRESO: en las pruebas del anfitrion no hay shell */
+#define shell_progreso_pon(h, t, c) ((void)0)
+#define shell_progreso_quita() ((void)0)
+#else
+#include "shell.h"
+#endif
 #include "rng.h"
 #include "hora.h"
 #if defined(__x86_64__) && !defined(WEB_HOST_TEST)
@@ -839,7 +845,9 @@ int arc_cmd_comprimir(const char *args, char *out, uint32_t cap)
                          "  -n nivel (0 = solo guardar, 9 = lo m\303\241s peque\303\261o; 6 por defecto); -c contrase\303\261a (ZIP con AES-256)\n");
         goto fin;
     }
+    shell_progreso_pon(&pr->hecho, &pr->total, &pr->cancelar);            /* SOMA_659_PROGRESO */
     int r = arc_crea(rutas[0], (const char *const *)(rutas + 1), nr - 1, nivel, clave, pr, err, 400);
+    shell_progreso_quita();
     if (r) { put(out, cap, &p, "comprimir: "); put(out, cap, &p, err); put(out, cap, &p, "\n"); }
     else {
         char a[32], b[32]; uint64_t t = 0;
@@ -884,7 +892,9 @@ int arc_cmd_extraer(const char *args, char *out, uint32_t cap)
     if (r) { put(out, cap, &p, "extraer: "); put(out, cap, &p, err); put(out, cap, &p, "\n"); goto fin; }
     if (np > 1) ruta_entera(pos[1], dest, ARC_RUTA);
     else arc_destino_para(a, dest, ARC_RUTA);
+    shell_progreso_pon(&pr->hecho, &pr->total, &pr->cancelar);            /* SOMA_659_PROGRESO */
     r = arc_extrae(a, 0, 0, prueba ? 0 : dest, clave, modo, pr, err, 400);
+    shell_progreso_quita();
     if (r) {
         put(out, cap, &p, "extraer: "); put(out, cap, &p, err);
         if (r == ARC_E_CLAVE) put(out, cap, &p, " (ponla con -c contrase\303\261a)");

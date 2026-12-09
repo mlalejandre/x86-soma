@@ -17,7 +17,26 @@ void term_print(const char *raw_line);
 void term_set_sugerencia(const char *s, int intro);        /* SOMA_648_AYUDA: sugerencia atenuada en la linea vacia ("" la quita) */
 const char *term_sugerencia(int *intro);
 void term_set_carpeta(const char *c);
-void term_set_estado(const char *e);                       /* SOMA_649_TERMINAL_VIVA: "SOMA: pensando · 12 s" en la linea vacia */                      /* SOMA_648_AYUDA: la carpeta actual, en el titulo */            /* anade una linea (admite codigos ANSI de color); las largas se parten */
+void term_set_estado(const char *e);
+void term_set_estado_en(int slot, const char *e);   /* SOMA_679_PESTANAS_VIVAS: el de una sesion ("" lo quita) */
+void term_menu_abre(char (*ops)[64], int n, const char *(*desc)(const char *op));   /* SOMA_658_MENU */
+int  term_menu_activo(void);
+void term_menu_cierra(void);
+void term_menu_mueve(int d);
+const char *term_menu_elegido(void);
+int  term_busca(const char *q, int siguiente, int *total, int *cual);   /* SOMA_670_BUSCAR */
+void term_busca_fin(void);
+void term_busca_barra(const char *t);   /* el texto de la barra de abajo mientras se busca */
+void term_set_abrir_fn(int (*fn)(const char *palabra));   /* SOMA_661_CLIC: doble clic en la salida; 1 = lo ha abierto */
+void term_pagina_marca(void);
+void term_bloque_fin(int error, uint32_t ms);   /* SOMA_660_BLOQUES: la orden de term_pagina_marca ha terminado */       /* SOMA_652_PAGINA: tras el eco de una orden: si su salida no cabe, se pagina */
+int  term_pagina_activa(void);
+void term_pagina_cierra(void);
+void term_set_cola_fn(const char *(*fn)(const char *linea));   /* SOMA_651_HISTORIAL: la orden del historial que empieza igual */
+void term_set_cola_fija(const char *t);
+void term_set_color_fn(uint32_t (*fn)(const char *cmd, uint32_t len, char *out, uint32_t cap));   /* SOMA_654_COLOR */
+void term_set_pista_fn(const char *(*fn)(const char *linea));                                     /* SOMA_654_COLOR */                         /* SOMA_651_HISTORIAL: texto atenuado tras la linea (Ctrl+R) */
+const char *term_cola(const char *cmd, uint32_t len, uint32_t cursor);   /* lo que falta (0 si nada) */                       /* SOMA_649_TERMINAL_VIVA: "SOMA: pensando · 12 s" en la linea vacia */                      /* SOMA_648_AYUDA: la carpeta actual, en el titulo */            /* anade una linea (admite codigos ANSI de color); las largas se parten */
 uint32_t term_ui_version(void);                    /* SOMA_547_TERMINAL_QUIETA: cambia cuando puede cambiar lo que se ve */
 void term_clear(void);
 void term_set_prompt(int slot, const char *p);   /* SOMA_237_PYTHON: prompt propio de la sesion slot (NULL = el de siempre) */

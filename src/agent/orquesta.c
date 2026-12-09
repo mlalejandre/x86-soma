@@ -4,6 +4,7 @@
  * habla de la paella"). El enrutador puro (agent_ruta.c: ar_accion_archivo) dice QUE y con que palabras; aqui se encuentra cada cosa en
  * Mi unidad (arch_lista.c: al_busca, al_resuelve) y se hace con las ordenes y funciones de siempre. Sin modelo, salvo para resumir,
  * traducir o explicar un archivo (una llamada con su contenido). Borrar va a la Papelera (se puede recuperar). */
+#include "deshaz_core.h"                                 /* SOMA_653_DESHAZ */
 #include <stdint.h>
 #include "orquesta.h"
 #include "agent_ruta.h"
@@ -60,6 +61,16 @@ static int or_no_hallado(const char *que, const char *desc, int r, const char *o
     return 1;
 }
 
+/* SOMA_671_CONFIRMA: "elimina mi nota.txt": el enrutador quita "mi" (como "el"), pero el archivo puede llamarse "mi nota.txt" */
+static int or_busca(struct al_trabajo *w, const char *dir, const char *que, int modo, char *src, uint32_t scap, char *otros, uint32_t ocap)
+{
+    int r = al_busca(arch_lee_carpeta, 0, w, dir, que, modo, src, scap, otros, ocap);
+    if (r == -1) {
+        static char con[260]; uint32_t p = 0; con[0] = 0; or_put(con, sizeof con, &p, "mi "); or_put(con, sizeof con, &p, que);
+        if (al_busca(arch_lee_carpeta, 0, w, dir, con, modo, src, scap, otros, ocap) == 0) r = 0;
+    }
+    return r;
+}
 static int or_ejecuta(const char *orden, char *out, uint32_t cap)
 {
     kprint("\n[ORQUESTA] -> "); kprint(orden); kprint("\n");
@@ -101,6 +112,8 @@ int orquesta_archivo(const char *mision, char *out, uint32_t cap)
     if (arch_trabajo_pide(&w) != 0) { or_cpy(out, cap, "Sin memoria para buscar en Mi unidad."); return 1; }
     static char src[AL_RUTA], dst[AL_RUTA], dir[AL_RUTA], otros[400];
     int r;
+    if (q.formato[0] == 's' && q.formato[1] == 'u' && (q.op == AR_AA_LEE || q.op == AR_AA_IA)   /* SOMA_678_DIARIO: si no hay ese archivo, */
+        && or_busca(&w, "/usuario", q.a, 1, src, sizeof src, otros, sizeof otros) != 0) return 0;         /* el camino de siempre */
     switch (q.op) {
     case AR_AA_CARPETA: {
         if (q.b[0]) { if (al_resuelve(arch_lee_carpeta, 0, &w, "/usuario", q.b, dir, sizeof dir) != 0) { or_no_hallado("la carpeta", q.b, -1, "", out, cap); break; } }
@@ -114,7 +127,7 @@ int orquesta_archivo(const char *mision, char *out, uint32_t cap)
         or_put(out, cap, &p, dst); or_put(out, cap, &p, r == 0 ? "." : " (la unidad no lo ha permitido).");
         break; }
     case AR_AA_RENOMBRA: case AR_AA_MUEVE: case AR_AA_COPIA: {
-        r = al_busca(arch_lee_carpeta, 0, &w, "/usuario", q.a, q.op == AR_AA_COPIA ? 1 : 0, src, sizeof src, otros, sizeof otros);
+        r = or_busca(&w, "/usuario", q.a, q.op == AR_AA_COPIA ? 1 : 0, src, sizeof src, otros, sizeof otros);
         if (r != 0) { or_no_hallado("el archivo", q.a, r, otros, out, cap); break; }
         if (q.op == AR_AA_RENOMBRA) {
             char nuevo[AL_NOMBRE]; or_cpy(nuevo, sizeof nuevo, q.b);
@@ -133,27 +146,37 @@ int orquesta_archivo(const char *mision, char *out, uint32_t cap)
             r = b ? unid_escribir(dst, b, n, 0) : -1;
             if (b) kfree(b);
             r = r < 0 ? r : 0;
-        } else r = unid_renombrar(src, dst, 0);
+        } else { r = unid_renombrar(src, dst, 0); if (r == 0) deshaz_anota(DZ_MUEVE, src, dst); }   /* SOMA_653_DESHAZ */
         kprint("\n[ORQUESTA] "); kprint(q.op == AR_AA_COPIA ? "copia " : "renombra "); kprint(src); kprint(" -> "); kprint(dst); kprint("\n");
         if (r != 0) { or_put(out, cap, &p, "No he podido hacerlo (la unidad no lo ha permitido): "); or_put(out, cap, &p, src); break; }
         or_put(out, cap, &p, q.op == AR_AA_COPIA ? "Copiado: " : q.op == AR_AA_MUEVE ? "Movido: " : "Renombrado: ");
         or_put(out, cap, &p, src); or_put(out, cap, &p, " -> "); or_put(out, cap, &p, dst);
+        if (q.op != AR_AA_COPIA) or_put(out, cap, &p, "   (deshaz lo devuelve)");     /* SOMA_653_DESHAZ */
         break; }
     case AR_AA_BORRA: {
         if (q.b[0]) { if (al_resuelve(arch_lee_carpeta, 0, &w, "/usuario", q.b, dir, sizeof dir) != 0) { or_no_hallado("la carpeta", q.b, -1, "", out, cap); break; } }
         else or_cpy(dir, sizeof dir, "/usuario");
-        r = al_busca(arch_lee_carpeta, 0, &w, dir, q.a, 0, src, sizeof src, otros, sizeof otros);
+        r = or_busca(&w, dir, q.a, 0, src, sizeof src, otros, sizeof otros);
         if (r != 0) { or_no_hallado("el archivo", q.a, r, otros, out, cap); break; }
+        {   /* SOMA_671_CONFIRMA: "para siempre": se propone y la Terminal pregunta */
+            extern int shell_confirma_on; extern int shell_confirma_propone(const char *orden, const char *motivo);
+            if (q.formato[0] == 's' && shell_confirma_on) {
+                char o[AL_RUTA + 16]; uint32_t z = 0; or_put(o, sizeof o, &z, "rm -f \""); or_put(o, sizeof o, &z, src); or_put(o, sizeof o, &z, "\"");
+                (void)shell_confirma_propone(o, "lo borra para siempre, sin pasar por la Papelera");
+                or_put(out, cap, &p, "Lo borro para siempre (no ir\303\241 a la Papelera).");
+                break;
+            }
+        }
         char ord[AL_RUTA + 32]; uint32_t k = 0; or_put(ord, sizeof ord, &k, "papelera mueve "); or_put(ord, sizeof ord, &k, src);   /* la ruta tal cual: admite espacios */
         static char sal[600]; sal[0] = 0;
         (void)or_ejecuta(ord, sal, sizeof sal);
         uint64_t t = 0; int es = 0;
         int ido = unid_tam(src, &t, &es) != 0;                              /* ya no esta en su sitio: se ha movido de verdad */
         or_put(out, cap, &p, sal[0] ? sal : (ido ? "Hecho." : "No se ha podido mover a la Papelera."));
-        if (ido) { or_put(out, cap, &p, "\n(Esta en la Papelera: si fue sin querer, recuperalo con: papelera recupera "); or_put(out, cap, &p, or_base(src)); or_put(out, cap, &p, ")"); }
+        (void)ido;                                                          /* SOMA_653_DESHAZ: "papelera mueve" ya dice "(deshaz la devuelve)" */
         break; }
     case AR_AA_COMPRIME: {
-        r = al_busca(arch_lee_carpeta, 0, &w, "/usuario", q.a, 0, src, sizeof src, otros, sizeof otros);
+        r = or_busca(&w, "/usuario", q.a, 0, src, sizeof src, otros, sizeof otros);
         if (r != 0) { or_no_hallado("lo que quieres comprimir:", q.a, r, otros, out, cap); break; }
         or_cpy(dst, sizeof dst, src);
         { uint32_t k = or_len(dst); or_put(dst, sizeof dst, &k, "."); or_put(dst, sizeof dst, &k, q.formato[0] ? q.formato : "zip"); }
@@ -164,7 +187,7 @@ int orquesta_archivo(const char *mision, char *out, uint32_t cap)
         if (!out[0]) or_cpy(out, cap, "Hecho.");
         break; }
     case AR_AA_LEE: case AR_AA_IA: {
-        r = al_busca(arch_lee_carpeta, 0, &w, "/usuario", q.a, 1, src, sizeof src, otros, sizeof otros);
+        r = or_busca(&w, "/usuario", q.a, 1, src, sizeof src, otros, sizeof otros);
         if (r != 0) {
             if (q.a[0] == '/' ) or_cpy(src, sizeof src, q.a);                /* una ruta fuera de Mi unidad (/workspace...) */
             else { or_no_hallado("el archivo", q.a, r, otros, out, cap); break; }

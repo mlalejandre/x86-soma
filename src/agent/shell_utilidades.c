@@ -251,6 +251,18 @@ static int cmd_du(const char *args, char *out_buf, uint32_t max_out)
         if (tok[0] == '-' && tok[1] == 'a' && tok[2] == '\0') show_all = 1;
         else if (!root[0]) shell_copy(root, tok, sizeof(root));
     }
+    {   /* SOMA_675_PRINCIPIANTE: "du Documentos" (o lo que pide el LCM para «cuanto ocupa Documentos») en Mi unidad: listar -r -c
+         * (antes miraba el disco de memoria del sistema y decia "0 archivos, 0 bytes") */
+        char r[320]; uint32_t q = 0; r[0] = 0;
+        if (root[0] == '/') soma_str_put(r, sizeof r, &q, root);
+        else if (shell_cwd[0]) { soma_str_put(r, sizeof r, &q, shell_cwd); if (root[0]) { soma_str_put(r, sizeof r, &q, "/"); soma_str_put(r, sizeof r, &q, root); } }
+        else if (root[0]) { soma_str_put(r, sizeof r, &q, "/usuario/"); soma_str_put(r, sizeof r, &q, root); }
+        uint64_t t = 0; int dir = 0;
+        if (r[0] && unid_tam(r, &t, &dir) == 0 && dir) {
+            char o[400]; q = 0; soma_str_put(o, sizeof o, &q, "listar \""); soma_str_put(o, sizeof o, &q, r); soma_str_put(o, sizeof o, &q, "\" -r -c");
+            return dispatch_command(o, out_buf, max_out);
+        }
+    }
     char *list = (char *)kmalloc(4096);
     char *data = (char *)kmalloc(FS_DATA_MAX);
     char *rep  = (char *)kmalloc(6144);
@@ -395,8 +407,11 @@ static int shell_unid_dir(const char *args, int crear, char *out_buf, uint32_t m
     up[k] = 0;
     while (k > 1 && up[k - 1] == '/') up[--k] = 0;
     int e;
-    if (crear) e = unid_mkdir(up, 0);
-    else { uint64_t t; int d = 0; e = unid_tam(up, &t, &d); if (!e && !d) e = EXFAT_E_NOTDIR; if (!e) e = unid_borrar(up, 0); }
+    if (crear) {                                                          /* SOMA_669_UNIX: crea tambien las de en medio (mkdir -p) */
+        for (uint32_t i = 9; up[i]; i++) if (up[i] == '/') { up[i] = 0; uint64_t t; int d = 0; if (unid_tam(up, &t, &d) != 0) (void)unid_mkdir(up, 0); up[i] = '/'; }
+        e = unid_mkdir(up, 0);
+    }
+    if (!crear) { uint64_t t; int d = 0; e = unid_tam(up, &t, &d); if (!e && !d) e = EXFAT_E_NOTDIR; if (!e) e = unid_borrar(up, 0); }
     rep[0] = 0;
     soma_str_put(rep, sizeof rep, &p, e ? (crear ? "mkdir: " : "rmdir: ") : (crear ? "Directorio creado: " : "Directorio eliminado: "));
     if (e) { soma_str_put(rep, sizeof rep, &p, e == EXFAT_E_RO ? "MODELOS es de solo lectura" : exfat_err_str(e)); soma_str_put(rep, sizeof rep, &p, ": "); }
@@ -631,6 +646,98 @@ static int cmd_uniq(const char *args, char *out_buf, uint32_t max_out)
     }
     kfree(buf);
     return 1;
+}
+
+/* SOMA_677_EXPERTO: cut, sed, awk, tr y seq (la logica, pura y probada, en terminal_core.c: tc_cut, tc_sed...) */
+static void texto_emite(const char *t, char *out_buf, uint32_t max_out)
+{
+    uint32_t pos = 0; if (out_buf && max_out) out_buf[0] = 0;
+    static char ln[1024];
+    for (const char *l = t; *l; ) {
+        const char *e = l; while (*e && *e != '\n') e++;
+        uint32_t k = 0; while (l < e && k + 1 < sizeof ln) ln[k++] = *l++;
+        ln[k] = 0; shell_out_line(out_buf, max_out, &pos, ln);
+        l = *e ? e + 1 : e;
+    }
+}
+/* un argumento (con comillas o no); devuelve lo que sigue */
+static const char *texto_arg(const char *s, char *d, uint32_t cap)
+{
+    uint32_t n = 0; char q = 0; while (*s == ' ') s++;
+    if (*s == '"' || *s == '\'') q = *s++;
+    while (*s && (q ? *s != q : *s != ' ') && n + 1 < cap) d[n++] = *s++;
+    if (q && *s == q) s++;
+    d[n] = 0; while (*s == ' ') s++;
+    return s;
+}
+static int texto_hazlo(int r, const char *res, char *buf, char *out_buf, uint32_t max_out)
+{
+    if (buf) kfree(buf);
+    if (r < 0) { uint32_t p = 0; kprint(res); kprint("\n"); if (out_buf && max_out) soma_str_put(out_buf, max_out, &p, res); return 1; }
+    texto_emite(res, out_buf, max_out);
+    return 1;
+}
+static char texto_res[16384];
+static int cmd_cut(const char *args, char *out_buf, uint32_t max_out)
+{
+    char delim = 0, campos[64] = "", fn[256] = "", t[64]; int letras = 0;
+    const char *a = args ? args : "";
+    while (*a) {
+        a = texto_arg(a, t, sizeof t);
+        if (!t[0]) break;
+        if (t[0] == '-' && t[1] == 'd') { if (t[2]) delim = t[2]; else { a = texto_arg(a, t, sizeof t); delim = t[0]; } }
+        else if (t[0] == '-' && (t[1] == 'f' || t[1] == 'c')) { letras = t[1] == 'c'; if (t[2]) { uint32_t i = 0; while (t[2 + i] && i + 1 < sizeof campos) { campos[i] = t[2 + i]; i++; } campos[i] = 0; } else a = texto_arg(a, campos, sizeof campos); }
+        else { uint32_t i = 0; while (t[i] && i + 1 < sizeof fn) { fn[i] = t[i]; i++; } fn[i] = 0; }
+    }
+    char *buf = shell_read_input(fn, "cut");
+    if (!buf && (fn[0] || pipe_stdin_data)) return 1;
+    int r = tc_cut(buf ? buf : "", delim, campos, letras, texto_res, sizeof texto_res);
+    if (!buf && r == 0) r = tc_cut("", 0, "", 0, texto_res, sizeof texto_res);
+    return texto_hazlo(r, texto_res, buf, out_buf, max_out);
+}
+static int cmd_sed(const char *args, char *out_buf, uint32_t max_out)
+{
+    char ex[256], fn[256];
+    const char *a = args ? args : "";
+    while (*a == ' ') a++;
+    if (a[0] == '-' && a[1] == 'e' && a[2] == ' ') a += 3;
+    a = texto_arg(a, ex, sizeof ex);
+    (void)texto_arg(a, fn, sizeof fn);
+    char *buf = shell_read_input(fn, "sed");
+    if (!buf && (fn[0] || pipe_stdin_data)) return 1;
+    int r = buf ? tc_sed(buf, ex, texto_res, sizeof texto_res) : tc_sed("", "", texto_res, sizeof texto_res);
+    return texto_hazlo(r, texto_res, buf, out_buf, max_out);
+}
+static int cmd_awk(const char *args, char *out_buf, uint32_t max_out)
+{
+    char pr[256], fn[256], t[32]; char fs = 0;
+    const char *a = args ? args : "";
+    while (*a == ' ') a++;
+    if (a[0] == '-' && a[1] == 'F') { a = texto_arg(a + 2, t, sizeof t); fs = t[0]; }
+    a = texto_arg(a, pr, sizeof pr);
+    (void)texto_arg(a, fn, sizeof fn);
+    char *buf = shell_read_input(fn, "awk");
+    if (!buf && (fn[0] || pipe_stdin_data)) return 1;
+    int r = buf ? tc_awk(buf, pr, fs, texto_res, sizeof texto_res) : tc_awk("", 0, 0, texto_res, sizeof texto_res);
+    return texto_hazlo(r, texto_res, buf, out_buf, max_out);
+}
+static int cmd_tr(const char *args, char *out_buf, uint32_t max_out)
+{
+    char s1[128] = "", s2[128] = ""; int del = 0;
+    const char *a = args ? args : "";
+    while (*a == ' ') a++;
+    if (a[0] == '-' && a[1] == 'd' && a[2] == ' ') { del = 1; a += 3; }
+    a = texto_arg(a, s1, sizeof s1);
+    if (!del) (void)texto_arg(a, s2, sizeof s2);
+    char *buf = shell_read_input("", "tr");
+    int r = tc_tr(buf ? buf : "", s1, s2, del, texto_res, sizeof texto_res);
+    if (r == 0 && !buf) { uint32_t p = 0; texto_res[0] = 0; soma_str_put(texto_res, sizeof texto_res, &p, "tr trabaja con una tuber\303\255a: cat archivo | tr a-z A-Z"); r = -1; }
+    if (r == 0) { uint32_t n = 0; while (texto_res[n]) n++; if (n && texto_res[n - 1] != '\n' && n + 1 < sizeof texto_res) { texto_res[n] = '\n'; texto_res[n + 1] = 0; } }
+    return texto_hazlo(r, texto_res, buf, out_buf, max_out);
+}
+static int cmd_seq(const char *args, char *out_buf, uint32_t max_out)
+{
+    return texto_hazlo(tc_seq(args, texto_res, sizeof texto_res), texto_res, 0, out_buf, max_out);
 }
 
 /* SOMA_CODER_AUTONOMOUS_PATCH: Sensor sincrono de compilacion */

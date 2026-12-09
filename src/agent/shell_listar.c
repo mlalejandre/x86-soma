@@ -129,6 +129,21 @@ static int cmd_listar(const char *args, char *out_buf, uint32_t max_out)
         return 1;
     }
     (void)al_lista(arch_lee_carpeta, 0, &w, ruta, patron, flags, rep, 32768);
+    {   extern int shell_en_tuberia;                                     /* SOMA_669_UNIX: en una tuberia, un nombre por linea */
+        if (shell_en_tuberia && !(flags & AL_CUENTA)) {
+            uint32_t o = 0;
+            for (const char *z = rep; *z; ) {
+                const char *e = z; while (*e && *e != '\n') e++;
+                if (z[0] == ' ' && z[1] == ' ' && z[2] != ' ') {
+                    const char *a = z + 2, *b = a; while (b < e && !(b[0] == ' ' && b[1] == ' ')) b++;
+                    while (a < b) rep[o++] = *a++;                       /* o <= posicion de lectura: se puede escribir encima */
+                    rep[o++] = '\n';
+                }
+                z = *e ? e + 1 : e;
+            }
+            rep[o] = 0;
+        }
+    }
     shell_emit(rep, out_buf, max_out);
     arch_trabajo_suelta(&w); kfree(rep);
     return 1;
@@ -144,6 +159,129 @@ static int cmd_pwd(const char *args, char *out_buf, uint32_t max_out)
     shell_emit(t, out_buf, max_out);
     return 1;
 }
+/* SOMA_657_ALIAS: alias guardados (/etc/terminal_alias.txt) y carpetas visitadas (/etc/terminal_carpetas.txt) */
+int shell_command_info(const char *name, uint32_t *flags_out, const char **help_out);
+#define ALIAS_ARCH "/etc/terminal_alias.txt"
+#define FREC_ARCH  "/etc/terminal_carpetas.txt"
+static char g_alias[4096]; static int g_alias_leido;
+static const char *alias_tabla(void)
+{
+    if (!g_alias_leido) { g_alias_leido = 1; int r = vfs_read(ALIAS_ARCH, g_alias, sizeof g_alias - 1); g_alias[r > 0 ? r : 0] = 0; }
+    return g_alias;
+}
+int shell_alias_expande(const char *linea, char *out, uint32_t cap);
+int shell_alias_expande(const char *linea, char *out, uint32_t cap) { return tc_alias_expande(alias_tabla(), linea, out, cap); }
+int shell_es_alias(const char *nombre);
+int shell_es_alias(const char *nombre) { char e[8]; return tc_alias_busca(alias_tabla(), nombre, e, sizeof e) != 0; }
+static int cmd_alias(const char *args, char *out_buf, uint32_t max_out)
+{
+    uint32_t p = 0; const char *a = args ? args : ""; while (*a == ' ') a++;
+    const char *t = alias_tabla();
+    if (!*a) {
+        if (!t[0]) soma_str_put(out_buf, max_out, &p, "No hay alias. Crea uno as\303\255: \033[1;33malias docs = cd ~/Documentos\033[0m  (y luego escribe docs)");
+        else {
+            soma_str_put(out_buf, max_out, &p, "Tus alias (alias -q nombre lo quita):\n");
+            for (const char *z = t; *z; ) {
+                const char *e = z; while (*e && *e != '\n') e++;
+                soma_str_put(out_buf, max_out, &p, "  \033[1;32m");
+                while (z < e && *z != '\t' && p + 2 < max_out) out_buf[p++] = *z++;
+                out_buf[p] = 0; soma_str_put(out_buf, max_out, &p, "\033[0m = ");
+                if (*z == '\t') z++;
+                while (z < e && p + 2 < max_out) out_buf[p++] = *z++;
+                out_buf[p] = 0; soma_str_put(out_buf, max_out, &p, "\n");
+                z = *e ? e + 1 : e;
+            }
+        }
+        kprint(out_buf); kprint("\n"); return 1;
+    }
+    static char nueva[4096]; char nom[48], exp[400];
+    if (a[0] == '-' && a[1] == 'q' && a[2] == ' ') {
+        a += 3; while (*a == ' ') a++;
+        char e[8];
+        if (!tc_alias_busca(t, a, e, sizeof e)) { soma_str_put(out_buf, max_out, &p, "alias: no hay ninguno que se llame "); soma_str_put(out_buf, max_out, &p, a); }
+        else { uint32_t n = tc_alias_pon(t, a, 0, nueva, sizeof nueva); (void)vfs_write(ALIAS_ARCH, nueva, n); shell_copy(g_alias, nueva, sizeof g_alias); soma_str_put(out_buf, max_out, &p, "Quitado: "); soma_str_put(out_buf, max_out, &p, a); }
+        kprint(out_buf); kprint("\n"); return 1;
+    }
+    {   /* SOMA_666_RECETAS: "alias limpieza -u 3": las 3 ultimas ordenes, una detras de otra */
+        char n2[48]; uint32_t k = 0; const char *z = a;
+        while (*z && *z != ' ' && k + 1 < sizeof n2) n2[k++] = *z++;
+        n2[k] = 0; while (*z == ' ') z++;
+        if (k && z[0] == '-' && z[1] == 'u' && (z[2] == ' ' || !z[2])) {
+            z += 2; while (*z == ' ') z++;
+            int nn = 0; while (*z >= '0' && *z <= '9') nn = nn * 10 + (*z++ - '0');
+            if (nn <= 0) nn = 1;
+            if (nn > 20) nn = 20;
+            static char h[64 * 257 + 8]; int r = vfs_read("/etc/terminal_historial.txt", h, sizeof h - 1); h[r > 0 ? r : 0] = 0;
+            int got = tc_hist_ultimas(h, nn, "alias ", exp, sizeof exp);
+            if (!got) { soma_str_put(out_buf, max_out, &p, "alias: el historial est\303\241 vac\303\255o"); kprint(out_buf); kprint("\n"); return 1; }
+            if (shell_command_info(n2, 0, 0)) { soma_str_put(out_buf, max_out, &p, "Error: "); soma_str_put(out_buf, max_out, &p, n2); soma_str_put(out_buf, max_out, &p, " ya es una orden de SOMA; elige otro nombre."); kprint(out_buf); kprint("\n"); return 1; }
+            uint32_t L = tc_alias_pon(t, n2, exp, nueva, sizeof nueva);
+            (void)vfs_write(ALIAS_ARCH, nueva, L); shell_copy(g_alias, nueva, sizeof g_alias);
+            soma_str_put(out_buf, max_out, &p, "Hecho: \033[1;32m"); soma_str_put(out_buf, max_out, &p, n2);
+            soma_str_put(out_buf, max_out, &p, "\033[0m hace, una detr\303\241s de otra: "); soma_str_put(out_buf, max_out, &p, exp);
+            kprint(out_buf); kprint("\n"); return 1;
+        }
+    }
+    if (!tc_alias_def(a, nom, sizeof nom, exp, sizeof exp)) {
+        soma_str_put(out_buf, max_out, &p, "Uso: alias <nombre> = <orden>   (alias docs = cd ~/Documentos; alias limpieza -u 3 guarda las 3 \303\272ltimas \303\263rdenes; alias los lista; alias -q nombre lo quita)");
+        kprint(out_buf); kprint("\n"); return 1;
+    }
+    if (shell_command_info(nom, 0, 0)) {
+        soma_str_put(out_buf, max_out, &p, "Error: "); soma_str_put(out_buf, max_out, &p, nom); soma_str_put(out_buf, max_out, &p, " ya es una orden de SOMA; elige otro nombre.");
+        kprint(out_buf); kprint("\n"); return 1;
+    }
+    uint32_t n = tc_alias_pon(t, nom, exp, nueva, sizeof nueva);
+    (void)vfs_write(ALIAS_ARCH, nueva, n); shell_copy(g_alias, nueva, sizeof g_alias);
+    soma_str_put(out_buf, max_out, &p, "Hecho: \033[1;32m"); soma_str_put(out_buf, max_out, &p, nom); soma_str_put(out_buf, max_out, &p, "\033[0m hace ");
+    soma_str_put(out_buf, max_out, &p, exp); soma_str_put(out_buf, max_out, &p, "  (se guarda para siempre)");
+    kprint(out_buf); kprint("\n"); return 1;
+}
+static void frec_anota(const char *ruta)
+{
+    static char t[8192], t2[8192];
+    int r = vfs_read(FREC_ARCH, t, sizeof t - 1); t[r > 0 ? r : 0] = 0;
+    uint32_t n = tc_frec_suma(t, ruta, t2, sizeof t2);
+    (void)vfs_write(FREC_ARCH, t2, n);
+}
+static int frec_busca(const char *q, char *out, uint32_t cap)
+{
+    static char t[8192];
+    int r = vfs_read(FREC_ARCH, t, sizeof t - 1); t[r > 0 ? r : 0] = 0;
+    return tc_frec_elige(t, q, out, cap);
+}
+
+/* SOMA_668_SINONIMOS: abrir <archivo|carpeta|enlace>: como el doble clic de la Terminal */
+static int cmd_cd(const char *args, char *out_buf, uint32_t max_out);
+static int cmd_abrir(const char *args, char *out_buf, uint32_t max_out)
+{
+    extern int gui_is_running(void);
+    extern int gui_abre_archivo(const char *ruta);
+    uint32_t p = 0; char a[AL_RUTA]; (void)arch_arg(args ? args : "", a, sizeof a);
+    if (!a[0]) { soma_str_put(out_buf, max_out, &p, "Uso: abrir <archivo, carpeta o enlace>   (abrir carta.txt | abrir Documentos | abrir https://...)"); kprint(out_buf); kprint("\n"); return 1; }
+    int url = (a[0] == 'h' && a[1] == 't' && a[2] == 't' && a[3] == 'p') || (a[0] == 'w' && a[1] == 'w' && a[2] == 'w' && a[3] == '.');
+    char ruta[AL_RUTA]; uint64_t t = 0; int dir = 0;
+    if (!url) {
+        tc_ruta(shell_cwd_get(), a, ruta, sizeof ruta);
+        if (unid_tam(ruta, &t, &dir) != 0 && vfs_size(ruta) < 0) {
+            struct al_trabajo w; char otros[200]; int ok = -1;
+            if (arch_trabajo_pide(&w) == 0) { ok = al_busca(arch_lee_carpeta, 0, &w, "/usuario", a, 0, ruta, sizeof ruta, otros, sizeof otros); arch_trabajo_suelta(&w); }
+            if (ok != 0) { soma_str_put(out_buf, max_out, &p, "abrir: no encuentro \""); soma_str_put(out_buf, max_out, &p, a); soma_str_put(out_buf, max_out, &p, "\" (mira lo que hay con ls)"); kprint(out_buf); kprint("\n"); return 1; }
+            if (unid_tam(ruta, &t, &dir) != 0) dir = 0;
+        }
+        if (dir) {                                                        /* una carpeta: entra y la lista */
+            char c[AL_RUTA + 8]; uint32_t q = 0; soma_str_put(c, sizeof c, &q, "\""); soma_str_put(c, sizeof c, &q, ruta); soma_str_put(c, sizeof c, &q, "\"");
+            (void)cmd_cd(c, out_buf, max_out);
+            if (out_buf && max_out) out_buf[0] = 0;
+            return dispatch_command_usuario("ls", out_buf, max_out);
+        }
+    } else shell_copy(ruta, a, sizeof ruta);
+    if (!gui_is_running()) { soma_str_put(out_buf, max_out, &p, "abrir: hace falta el escritorio (aqui: cat para verlo)"); kprint(out_buf); kprint("\n"); return 1; }
+    (void)gui_abre_archivo(ruta);
+    { char c[300]; tc_ruta_corta(ruta, c, sizeof c); soma_str_put(out_buf, max_out, &p, "Abierto: "); soma_str_put(out_buf, max_out, &p, url ? ruta : c); }
+    kprint(out_buf); kprint("\n");
+    return 1;
+}
+
 static int cmd_cd(const char *args, char *out_buf, uint32_t max_out)
 {
     char a[256]; (void)shell_next_arg(args ? args : "", a, sizeof a);
@@ -163,6 +301,10 @@ static int cmd_cd(const char *args, char *out_buf, uint32_t max_out)
             arch_trabajo_suelta(&w);
         }
     }
+    if (!ok && a[0] && a[0] != '/' && a[0] != '.' && a[0] != '~') {               /* SOMA_657_ALIAS: un trozo del nombre de una carpeta visitada */
+        char r[AL_RUTA];
+        if (frec_busca(a, r, sizeof r) && arch_lee_carpeta(0, r, e1, 1) >= 0) { shell_copy(destino, r, sizeof destino); ok = 1; }
+    }
     if (!ok) {
         char t[400]; uint32_t p = 0;
         soma_str_put(t, sizeof t, &p, "cd: no existe la carpeta \""); soma_str_put(t, sizeof t, &p, a); soma_str_put(t, sizeof t, &p, "\" (mira las que hay con: ls)\n");
@@ -171,6 +313,8 @@ static int cmd_cd(const char *args, char *out_buf, uint32_t max_out)
     }
     shell_copy(cd_antes, cwd, sizeof cd_antes);
     shell_cwd_pon(destino);
+    if (!agent_dispatch_mode && !(destino[0] == '/' && destino[1] == 'u' && destino[2] == 's' && destino[8] == 0)) frec_anota(destino);   /* SOMA_657_ALIAS */
+    if (!agent_dispatch_mode) { uint32_t L = 0; while (destino[L]) L++; (void)vfs_write("/etc/terminal_cwd.txt", destino, L); }   /* SOMA_667_SESION */
     char t[300], c[300]; uint32_t p = 0; tc_ruta_corta(destino, c, sizeof c);
     soma_str_put(t, sizeof t, &p, c); soma_str_put(t, sizeof t, &p, "\n");
     shell_emit(t, out_buf, max_out);

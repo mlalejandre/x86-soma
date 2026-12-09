@@ -85,12 +85,12 @@ static struct tc_line *line_at(const struct term_core *t, int idx) { return (str
 void tc_init(struct term_core *t, int cols)
 {
     t->first = 0; t->count = 0; t->next_id = 0; t->cols = cols < 1 ? 1 : cols; t->scroll = 0; t->sel_active = 0;
-    t->sa_id = t->sb_id = 0; t->sa_col = t->sb_col = 0;
+    t->sa_id = t->sb_id = 0; t->sa_col = t->sb_col = 0; t->head = 0;
 }
 
 void tc_clear(struct term_core *t)
 {
-    t->first = 0; t->count = 0; t->scroll = 0; t->sel_active = 0;      /* los ids siguen creciendo */
+    t->first = 0; t->count = 0; t->scroll = 0; t->sel_active = 0; t->head = 0;      /* los ids siguen creciendo */
 }
 
 int tc_vis_len(const struct term_core *t, int idx) { return (idx >= 0 && idx < t->count) ? line_at(t, idx)->vis : 0; }
@@ -109,19 +109,70 @@ int tc_total_rows(const struct term_core *t)
     return s;
 }
 
+/* SOMA_652_PAGINA: filas visuales desde la linea de id absoluto `id` hasta el final (-1 si ya no esta en el anillo) */
+int tc_rows_since(const struct term_core *t, uint32_t id)
+{
+    uint32_t primero = t->next_id - (uint32_t)t->count;
+    if (id < primero || id >= t->next_id) return -1;
+    int s = 0;
+    for (int i = (int)(id - primero); i < t->count; ++i) s += tc_rows_of(t, i);
+    return s;
+}
+/* SOMA_652_PAGINA: lo que hay que desplazar para que la linea `id` quede arriba de una vista de view_rows filas; 0 si todo cabe */
+int tc_scroll_para(const struct term_core *t, uint32_t id, int view_rows)
+{
+    int r = tc_rows_since(t, id);
+    if (r < 0 || view_rows < 1 || r <= view_rows) return 0;
+    int m = tc_scroll_max(t, view_rows), s = r - view_rows;
+    return s > m ? m : s;
+}
+
+/* ---- SOMA_680_MEMORIA: el anillo de bytes ---- */
+static void drop_oldest(struct term_core *t)
+{
+    int dropped = tc_rows_of(t, 0);
+    t->first = (t->first + 1) % TC_LINES; t->count--;
+    if (t->scroll > 0) { t->scroll -= dropped; if (t->scroll < 0) t->scroll = 0; }
+    if (t->count == 0) t->head = 0;
+}
+static int solapa(const struct term_core *t, const struct tc_line *l, uint32_t a, uint32_t b)
+{
+    if (!l->cap) return 0;
+    uint32_t la = (uint32_t)(l->raw - t->arena), lb = la + l->cap;
+    return la < b && a < lb;
+}
+/* sitio para need bytes; descarta las lineas mas viejas que esten en medio (y vacia alguna de en medio que se movio, 660) */
+static char *reserva(struct term_core *t, uint32_t need)
+{
+    if (t->head + need > TC_ARENA) {                     /* vuelta al principio: lo del final es de la vuelta anterior (lo mas viejo) */
+        uint32_t h = t->head;
+        while (t->count > 0) { const struct tc_line *o = line_at(t, 0); if (!o->cap || (uint32_t)(o->raw - t->arena) >= h) drop_oldest(t); else break; }
+        t->head = 0;
+    }
+    uint32_t a = t->head, b = a + need;
+    while (t->count > 0 && (!line_at(t, 0)->cap || solapa(t, line_at(t, 0), a, b))) drop_oldest(t);
+    for (int i = 1; i < t->count; i++) { struct tc_line *l = line_at(t, i); if (solapa(t, l, a, b)) { static char vacia[1]; l->cap = 0; l->len = 0; l->vis = 0; l->raw = vacia; } }   /* pisada: vacia */
+    t->head = b;
+    return t->arena + a;
+}
+static void pon_texto(struct term_core *t, struct tc_line *l, const char *raw, int n, uint32_t cap)
+{
+    (void)t;
+    for (int i = 0; i < n; ++i) l->raw[i] = raw[i];
+    l->raw[n] = 0; l->len = (uint16_t)n; l->vis = (uint16_t)count_vis(l->raw, n); l->cap = (uint16_t)cap;
+}
+
 void tc_add(struct term_core *t, const char *raw)
 {
     int n = 0;
     while (raw && raw[n] && n < TC_RAW - 1) n++;
-    struct tc_line *l;
-    if (t->count == TC_LINES) {                       /* anillo lleno: se descarta la mas antigua */
-        int dropped = tc_rows_of(t, 0);
-        t->first = (t->first + 1) % TC_LINES; t->count--;
-        if (t->scroll > 0) { t->scroll -= dropped; if (t->scroll < 0) t->scroll = 0; }
-    }
-    l = line_at(t, t->count);
-    for (int i = 0; i < n; ++i) l->raw[i] = raw[i];
-    l->raw[n] = 0; l->len = (uint16_t)n; l->vis = (uint16_t)count_vis(l->raw, n);
+    if (t->count == TC_LINES) drop_oldest(t);            /* anillo lleno: se descarta la mas antigua */
+    uint32_t cap = (uint32_t)n + 1;
+    if (t->count == 0) t->head = 0;
+    char *dst = reserva(t, cap);
+    struct tc_line *l = line_at(t, t->count);
+    l->raw = dst;
+    pon_texto(t, l, raw, n, cap);
     t->count++; t->next_id++;
     if (t->scroll > 0) t->scroll += tc_rows_of(t, t->count - 1);   /* la vista no salta mientras el usuario mira mas arriba */
     if (t->count == 0) t->scroll = 0;
@@ -130,8 +181,10 @@ void tc_add(struct term_core *t, const char *raw)
 void tc_pop(struct term_core *t)
 {
     if (t->count == 0) return;
+    struct tc_line *l = line_at(t, t->count - 1);
+    if (l->cap && (uint32_t)(l->raw - t->arena) + l->cap == t->head) t->head = (uint32_t)(l->raw - t->arena);   /* su sitio, libre */
     t->count--; t->next_id--;
-    if (t->count == 0) t->scroll = 0;
+    if (t->count == 0) { t->scroll = 0; t->head = 0; }
 }
 
 void tc_replace_last(struct term_core *t, const char *raw)
@@ -141,8 +194,12 @@ void tc_replace_last(struct term_core *t, const char *raw)
     int n = 0;
     while (raw && raw[n] && n < TC_RAW - 1) n++;
     struct tc_line *l = line_at(t, t->count - 1);
-    for (int i = 0; i < n; ++i) l->raw[i] = raw[i];
-    l->raw[n] = 0; l->len = (uint16_t)n; l->vis = (uint16_t)count_vis(l->raw, n);
+    if ((uint32_t)n + 1 <= l->cap) pon_texto(t, l, raw, n, l->cap);
+    else {                                                /* no cabe en su sitio (la linea del prompt crece): se vuelve a poner */
+        int sc = t->scroll;
+        tc_pop(t);
+        t->scroll = 0; tc_add(t, raw); t->scroll = sc;
+    }
     if (t->scroll > 0) t->scroll += tc_rows_of(t, t->count - 1) - before;     /* la vista no salta */
     if (t->scroll < 0) t->scroll = 0;
 }
@@ -346,5 +403,87 @@ int tc_sel_text(const struct term_core *t, char *out, int max)
         if (id == 0xFFFFFFFFu) break;
     }
     out[n] = 0;
+    return n;
+}
+
+/* SOMA_660_BLOQUES: cambiar una linea ya escrita (el eco de una orden, al acabar) y el texto de un tramo de lineas */
+int tc_replace_id(struct term_core *t, uint32_t id, const char *raw)
+{
+    int idx = id_to_idx(t, id);
+    if (idx < 0) return 0;
+    int n = 0;
+    while (raw && raw[n] && n < TC_RAW - 1) n++;
+    struct tc_line *l = line_at(t, idx);
+    if ((uint32_t)n + 1 <= l->cap) { pon_texto(t, l, raw, n, l->cap); return 1; }
+    if (idx == t->count - 1) { int sc = t->scroll; tc_pop(t); t->scroll = 0; tc_add(t, raw); t->scroll = sc; return 1; }
+    /* SOMA_680_MEMORIA: crece y no es la ultima: a un sitio nuevo (copia antes: reserva puede reutilizar su sitio) */
+    static char tmp[TC_RAW]; for (int i = 0; i < n; ++i) tmp[i] = raw[i];
+    char *dst = reserva(t, (uint32_t)n + 1);
+    idx = id_to_idx(t, id);
+    if (idx < 0) return 0;
+    l = line_at(t, idx);
+    l->raw = dst; pon_texto(t, l, tmp, n, (uint32_t)n + 1);
+    return 1;
+}
+const char *tc_raw_id(const struct term_core *t, uint32_t id)
+{
+    int idx = id_to_idx(t, id);
+    return idx < 0 ? 0 : line_at(t, idx)->raw;
+}
+int tc_text_range(const struct term_core *t, uint32_t id0, uint32_t id1, char *out, int max)
+{
+    int n = 0;
+    if (max <= 0) return 0;
+    for (uint32_t id = id0; id < id1; ++id) {
+        int idx = id_to_idx(t, id);
+        if (idx == -1) continue;
+        if (idx < 0) break;
+        const struct tc_line *l = line_at(t, idx);
+        struct walk w; walk_init(&w, l);
+        struct tc_cell c; int ini = n;
+        while (walk_next(&w, &c)) for (int k = 0; k < c.nb; ++k) if (n < max - 1) out[n++] = c.b[k];
+        while (n > ini && out[n - 1] == ' ') n--;
+        if (n < max - 1) out[n++] = '\n';
+    }
+    while (n > 0 && out[n - 1] == '\n') n--;
+    out[n] = 0;
+    return n;
+}
+
+/* SOMA_670_BUSCAR: buscar texto en lo que hay en la Terminal (sin mayusculas en ASCII). Hacia atras desde la linea antes_de
+ * (exclusiva; 0xFFFFFFFF = desde el final): la linea y la columna (visible) de la ultima coincidencia. 1 si hay. */
+static char tb_min(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c; }
+static int tb_en_linea(const struct tc_line *l, const char *q, int desde_fin, int *col)
+{
+    char vis[TC_RAW]; int pos[TC_RAW]; int n = 0, c = 0;
+    struct walk w; walk_init(&w, l); struct tc_cell ce;
+    while (walk_next(&w, &ce)) { for (int k = 0; k < ce.nb && n < TC_RAW - 1; ++k) { vis[n] = ce.b[k]; pos[n] = c; n++; } c++; }
+    vis[n] = 0;
+    int ql = 0; while (q[ql]) ql++;
+    int hallado = -1;
+    for (int i = 0; i + ql <= n; i++) {
+        int j = 0; while (j < ql && tb_min(vis[i + j]) == tb_min(q[j])) j++;
+        if (j == ql) { hallado = i; if (!desde_fin) break; }
+    }
+    if (hallado < 0) return 0;
+    *col = pos[hallado];
+    return 1;
+}
+int tc_busca(const struct term_core *t, const char *q, uint32_t antes_de, uint32_t *id, int *col)
+{
+    if (!q || !q[0] || !t->count) return 0;
+    uint32_t primero = t->next_id - (uint32_t)t->count;
+    uint32_t desde = antes_de > t->next_id ? t->next_id : antes_de;
+    for (uint32_t i = desde; i-- > primero; ) {
+        int c;
+        if (tb_en_linea(line_at(t, (int)(i - primero)), q, 1, &c)) { *id = i; *col = c; return 1; }
+    }
+    return 0;
+}
+int tc_cuenta(const struct term_core *t, const char *q)
+{
+    int n = 0, c;
+    if (!q || !q[0]) return 0;
+    for (int i = 0; i < t->count; i++) if (tb_en_linea(line_at(t, i), q, 0, &c)) n++;
     return n;
 }

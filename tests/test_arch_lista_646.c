@@ -13,7 +13,7 @@ static const struct { const char *ruta; unsigned tam; } FS[] = {
     { "/usuario/Documentos/", 0 }, { "/usuario/Descargas/", 0 }, { "/usuario/Proyectos/", 0 }, { "/usuario/Im\303\241genes/", 0 },
     { "/usuario/Documentos/acta_reunion.txt", 95 }, { "/usuario/Documentos/agenda.md", 52 }, { "/usuario/Documentos/Apuntes.txt", 2048 },
     { "/usuario/Documentos/balance.csv", 80 }, { "/usuario/Documentos/clase/", 0 }, { "/usuario/Documentos/clase/tema1.txt", 30 },
-    { "/usuario/Documentos/clase/examen_abril.txt", 20 }, { "/usuario/Documentos/._agenda.md", 4096 },
+    { "/usuario/Documentos/clase/examen_abril.txt", 20 }, { "/usuario/Documentos/clase/mi nota.txt", 4 }, { "/usuario/Documentos/._agenda.md", 4096 },
     { "/usuario/Descargas/informe.pdf", 3500000 }, { "/usuario/Descargas/aviso.log", 4 }, { "/usuario/Descargas/foto.JPG", 120000 },
     { "/usuario/Proyectos/web/", 0 }, { "/usuario/Proyectos/web/index.html", 40 }, { "/usuario/Proyectos/web/app.js", 21 },
     { "/usuario/Im\303\241genes/playa.png", 50000 }, { "/usuario/Documentos/receta_paella.txt", 60 }, { "/usuario/Documentos/carta_banco.txt", 40 },
@@ -74,7 +74,7 @@ int main(void)
     ck(n == 3 && strstr(out, "acta_reunion.txt") && strstr(out, "agenda.md") && strstr(out, "Apuntes.txt") && !strstr(out, "._agenda") && strstr(out, "Total: 3 archivos"), "a* en Documentos (sin los ocultos)");
     printf("%s", out);
     n = al_lista(lee, 0, &W, "/usuario/Documentos", "*.txt", AL_RECURSIVO, out, sizeof out);
-    ck(n == 6 && strstr(out, "clase/tema1.txt") && strstr(out, "clase/examen_abril.txt"), "*.txt con subcarpetas");
+    ck(n == 7 && strstr(out, "clase/tema1.txt") && strstr(out, "clase/examen_abril.txt"), "*.txt con subcarpetas");
     n = al_lista(lee, 0, &W, "/usuario/Documentos", "", AL_CARPETAS, out, sizeof out);
     ck(n == 1 && strstr(out, "clase/") && strstr(out, "1 carpeta"), "solo carpetas");
     n = al_lista(lee, 0, &W, "/usuario/Descargas", "", AL_CUENTA, out, sizeof out);
@@ -124,6 +124,10 @@ int main(void)
         { "copia la receta de la paella a Proyectos", AR_AA_COPIA, "receta de la paella", "Proyectos" },
         { "borra el archivo aviso.log de Descargas", AR_AA_BORRA, "aviso.log", "Descargas" },
         { "elimina carta_banco.txt", AR_AA_BORRA, "carta_banco.txt", "" },
+        { "borra para siempre el archivo prueba.txt", AR_AA_BORRA, "prueba.txt", "" },          /* SOMA_671_CONFIRMA */
+        { "borra prueba.txt definitivamente", AR_AA_BORRA, "prueba.txt", "" },
+        { "elimina del todo aviso.log de Descargas", AR_AA_BORRA, "aviso.log", "Descargas" },
+        { "borra aviso.log de Descargas para siempre", AR_AA_BORRA, "aviso.log", "Descargas" },
         { "comprime la carpeta Proyectos en un zip", AR_AA_COMPRIME, "Proyectos", "" },
         { "lee el archivo acta_reunion.txt", AR_AA_LEE, "acta_reunion.txt", "" },
         { "resume el documento acta_reunion.txt", AR_AA_IA, "acta_reunion.txt", "" },
@@ -140,6 +144,15 @@ int main(void)
         char d[600]; snprintf(d, sizeof d, "'%s' -> op %d a='%s' b='%s'", AC[i].f, q.op, q.a, q.b);
         ck(q.op == AC[i].op && (!AC[i].op || (!strcmp(q.a, AC[i].a) && !strcmp(q.b, AC[i].b))), d);
     }
+    {   struct ar_accion q; ar_accion_archivo("borra para siempre el archivo prueba.txt", &q); ck(!strcmp(q.formato, "siempre"), "para siempre: sin Papelera");
+        ar_accion_archivo("borra prueba.txt", &q); ck(!q.formato[0], "borrar a secas: a la Papelera"); }
+    {   struct ar_accion q; ar_accion_archivo("lee la receta de la paella", &q);   /* SOMA_678_DIARIO */
+        ck(q.op == AR_AA_LEE && !strcmp(q.a, "receta de la paella") && !strcmp(q.formato, "suave"), "lee la receta de la paella");
+        ar_accion_archivo("resume el acta de la reunion", &q); ck(q.op == AR_AA_IA && !strcmp(q.a, "acta de la reunion"), "resume el acta");
+        ar_accion_archivo("lee el archivo acta_reunion.txt", &q); ck(q.op == AR_AA_LEE && !q.formato[0], "lee el archivo: como antes");
+        ar_accion_archivo("lee lo que pone en la pantalla", &q); ck(q.op != AR_AA_LEE, "la pantalla no es un archivo"); }
+    ck(ar_es_frase("borra b.txt definitivamente"), "borrar definitivamente: una frase");
+    ck(!ar_frase_tras_orden("write \"mi nota.txt\" \"hola\""), "write con comillas: es la orden");
     printf("buscar un archivo por su nombre\n");
     char otros[300];
     ck(al_busca(lee, 0, &W, "/usuario", "acta_reunion.txt", 0, r, sizeof r, otros, sizeof otros) == 0 && !strcmp(r, "/usuario/Documentos/acta_reunion.txt"), "nombre exacto");
@@ -148,6 +161,8 @@ int main(void)
     ck(al_busca(lee, 0, &W, "/usuario", "examen de abril", 1, r, sizeof r, otros, sizeof otros) == 0 && !strcmp(r, "/usuario/Documentos/clase/examen_abril.txt"), "en una subcarpeta");
     ck(al_busca(lee, 0, &W, "/usuario", "Proyectos", 2, r, sizeof r, otros, sizeof otros) == 0 && !strcmp(r, "/usuario/Proyectos"), "una carpeta");
     ck(al_busca(lee, 0, &W, "/usuario", "tema", 1, r, sizeof r, otros, sizeof otros) == 0 && strstr(r, "tema1.txt"), "una parte del nombre");
+    ck(al_busca(lee, 0, &W, "/usuario", "mi nota.txt", 0, r, sizeof r, otros, sizeof otros) == 0 && strstr(r, "mi nota.txt"), "un nombre con solo palabras vacias");   /* SOMA_671_CONFIRMA */
+    ck(al_busca(lee, 0, &W, "/usuario", "la nota", 0, r, sizeof r, otros, sizeof otros) == -1, "palabras vacias que no son un nombre: nada");
     ck(al_busca(lee, 0, &W, "/usuario", "factura de la luz", 1, r, sizeof r, otros, sizeof otros) == -1, "nada");
     ck(al_busca(lee, 0, &W, "/usuario", "/usuario/Documentos/agenda.md", 1, r, sizeof r, otros, sizeof otros) == 0 && !strcmp(r, "/usuario/Documentos/agenda.md"), "una ruta");
 

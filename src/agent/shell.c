@@ -43,7 +43,8 @@
 #include "agent_net.h"
 #include "agent_ruta.h"      /* SOMA_646_ORQUESTA: ar_es_frase */
 #include "terminal_core.h"   /* SOMA_647_TERMINAL */
-#include "ayuda_core.h"      /* SOMA_648_AYUDA */
+#include "ayuda_core.h"
+#include "deshaz_core.h"                                 /* SOMA_653_DESHAZ */      /* SOMA_648_AYUDA */
 #include "unidades.h"        /* SOMA_647_TERMINAL: unid_tam */
 #include "agent_lectura.h"   /* SOMA_387_LECTURA */
 #include "agent_ordenes.h"      /* SOMA_398_ORDENES_AGENTE */
@@ -204,6 +205,7 @@ static struct env_var env_table[MAX_ENV_VARS];
 static int env_initialized = 0;
 
 static const char *pipe_stdin_data = 0;
+int shell_en_tuberia;                       /* SOMA_664_VISTA: la orden de la izquierda de una | (su salida es para otra orden) */
 static uint32_t    pipe_stdin_len  = 0;
 
 static void env_init_defaults(void)
@@ -432,19 +434,203 @@ const char *shell_cwd_get(void)
 }
 void shell_cwd_pon(const char *r) { uint32_t i = 0; while (r && r[i] && i + 1 < sizeof shell_cwd) { shell_cwd[i] = r[i]; i++; } shell_cwd[i] = 0; }
 
+static int shell_es_orden_ext(const char *w);                      /* SOMA_669_UNIX */
 int dispatch_command_usuario(const char *cmd_line, char *out_buf, uint32_t max_out)
 {
     int antes = vfs_sesion_usuario(1);
-    static char reesc[1024];
+    static char reesc[1024], conalias[1024];
     const char *linea = cmd_line;
-    if (tc_reescribe(shell_cwd_get(), cmd_line, reesc, sizeof reesc)) linea = reesc;     /* SOMA_647_TERMINAL */
+    {   extern int shell_alias_expande(const char *linea, char *out, uint32_t cap);   /* SOMA_657_ALIAS */
+        static int profundo;
+        if (!profundo && shell_alias_expande(cmd_line, conalias, sizeof conalias)) {
+            linea = conalias;
+            char uno[1024]; const char *sig = tc_receta_paso(conalias, uno, sizeof uno);
+            if (sig) {                                                    /* SOMA_666_RECETAS: "a ; b ; c", paso a paso */
+                static char rec[1024]; { uint32_t k = 0; while (conalias[k] && k + 1 < sizeof rec) { rec[k] = conalias[k]; k++; } rec[k] = 0; }
+                int r = 1; profundo = 1;
+                for (const char *p = rec; p; ) {
+                    p = tc_receta_paso(p, uno, sizeof uno);
+                    if (!uno[0]) continue;
+                    kprint("\033[1;30m> "); kprint(uno); kprint("\033[0m\n");
+                    if (out_buf && max_out) out_buf[0] = 0;
+                    r = dispatch_command_usuario(uno, out_buf, max_out);
+                }
+                profundo = 0;
+                if (out_buf && max_out) out_buf[0] = 0;                  /* la Terminal ensena lo capturado: todos los pasos */
+                vfs_sesion_usuario(antes);
+                return r;
+            }
+        } }
+    {   /* SOMA_677_EXPERTO: "orden --help" (y "orden -?"): la ayuda de esa orden, en vez de tomar --help por un archivo */
+        const char *z = linea; while (*z == ' ') z++;
+        uint32_t n = 0; while (z[n] && z[n] != ' ') n++;
+        const char *t = z + n; while (*t == ' ') t++;
+        if (n && n < 32 && ((t[0] == '-' && t[1] == '-' && t[2] == 'h' && t[3] == 'e' && t[4] == 'l' && t[5] == 'p' && (!t[6] || t[6] == ' ')) || (t[0] == '-' && t[1] == '?' && !t[2]))) {
+            static char hl[48]; uint32_t q = 0; soma_str_put(hl, sizeof hl, &q, "help ");
+            for (uint32_t i = 0; i < n && q + 1 < sizeof hl; i++) hl[q++] = z[i];
+            hl[q] = 0; linea = hl;
+        }
+    }
+    {   /* SOMA_675_PRINCIPIANTE: escribir solo el nombre de una carpeta de aqui entra en ella ("Documentos" -> cd Documentos) */
+        const char *z = linea; while (*z == ' ') z++;
+        uint32_t n = 0; while (z[n] && z[n] != ' ') n++;
+        const char *t = z + n; while (*t == ' ') t++;
+        if (n && n < 200 && !*t && !shell_es_orden_ext(z) && z[0] != '/' && z[0] != '-' && z[0] != '.') {
+            char r[512]; uint32_t q = 0; uint64_t tm = 0; int dir = 0;
+            soma_str_put(r, sizeof r, &q, shell_cwd[0] ? shell_cwd : "/usuario"); soma_str_put(r, sizeof r, &q, "/");
+            for (uint32_t i = 0; i < n && q + 1 < sizeof r; i++) r[q++] = z[i];
+            r[q] = 0;
+            if (unid_tam(r, &tm, &dir) == 0 && dir) {
+                static char cdl[260]; q = 0; soma_str_put(cdl, sizeof cdl, &q, "cd ");
+                for (uint32_t i = 0; i < n && q + 1 < sizeof cdl; i++) cdl[q++] = z[i];
+                cdl[q] = 0;
+                int rr = dispatch_command_usuario(cdl, out_buf, max_out);
+                if (out_buf && max_out) {                                 /* la nota, delante de lo que diga cd */
+                    static char tmp[1024]; uint32_t k = 0; while (out_buf[k] && k + 1 < sizeof tmp) { tmp[k] = out_buf[k]; k++; } tmp[k] = 0;
+                    q = 0; out_buf[0] = 0;
+                    soma_str_put(out_buf, max_out, &q, "\033[1;30m(es una carpeta: entro con "); soma_str_put(out_buf, max_out, &q, cdl);
+                    soma_str_put(out_buf, max_out, &q, ")\033[0m"); if (tmp[0]) { soma_str_put(out_buf, max_out, &q, "\n"); soma_str_put(out_buf, max_out, &q, tmp); }
+                }
+                vfs_sesion_usuario(antes); return rr;
+            }
+        }
+    }
+    {   /* SOMA_674_VARIABLES: lo de bash que no hay, con que hacer; y el for, que se convierte en "a ; b ; c" */
+        extern int shell_glob(const char *pat, char *out, uint32_t cap);
+        static int en_for; static char fx[4096];
+        if (tc_shell_no(linea, fx, sizeof fx)) { uint32_t q = 0; if (out_buf && max_out) soma_str_put(out_buf, max_out, &q, fx); kprint(fx); kprint("\n"); vfs_sesion_usuario(antes); return 1; }
+        int fr = en_for ? 0 : tc_for(linea, fx, sizeof fx, shell_glob);
+        int solo_con = 0;                                                 /* SOMA_676: grep en varios archivos: solo los que lo tienen */
+        if (!fr && !en_for) { fr = tc_glob_secuencia(linea, fx, sizeof fx, shell_glob); const char *z = linea; while (*z == ' ') z++; solo_con = fr > 0 && z[0] == 'g' && z[1] == 'r' && z[2] == 'e' && z[3] == 'p'; }   /* SOMA_676_INTERMEDIO: grep X *.txt */
+        if (fr < 0) { uint32_t q = 0; if (out_buf && max_out) soma_str_put(out_buf, max_out, &q, fx); kprint(fx); kprint("\n"); vfs_sesion_usuario(antes); return 1; }
+        if (fr > 0) {
+            static char rec[4096]; { uint32_t k = 0; while (fx[k] && k + 1 < sizeof rec) { rec[k] = fx[k]; k++; } rec[k] = 0; }
+            en_for = 1; int r = 1;
+            for (const char *p = rec; *p; ) {                             /* cada vuelta, con lo que se hace (como las recetas, 666) */
+                const char *e = p; while (*e && !(e[0] == ' ' && e[1] == ';' && e[2] == ' ')) e++;
+                static char una[1024]; uint32_t k = 0; while (p < e && k + 1 < sizeof una) una[k++] = *p++;
+                una[k] = 0; p = *e ? e + 3 : e;
+                if (solo_con) {
+                    static char gb[8192]; gb[0] = 0;
+                    extern int shell_grep_callado; shell_grep_callado = 1;
+                    r = dispatch_command_usuario(una, gb, sizeof gb);
+                    shell_grep_callado = 0;
+                    if (gb[0] && !(gb[0] == 'g' && gb[6] == 's' && gb[7] == 'i' && gb[8] == 'n')) {   /* "grep: sin coincidencias" */
+                        const char *nm = una; while (*nm) nm++; while (nm > una && nm[-1] != ' ' && nm[-1] != '/') nm--;
+                        kprint("\033[1;35m"); kprint(nm); kprint("\033[0m\n"); kprint(gb); solo_con++;
+                    }
+                    continue;
+                }
+                kprint("\033[1;30m> "); kprint(una); kprint("\033[0m\n");
+                if (out_buf && max_out) out_buf[0] = 0;
+                r = dispatch_command_usuario(una, out_buf, max_out);
+            }
+            if (solo_con == 1) kprint("grep: sin coincidencias en ninguno de esos archivos.\n");
+            en_for = 0;
+            if (out_buf && max_out) out_buf[0] = 0;                      /* la Terminal ensena lo capturado: todas las vueltas */
+            vfs_sesion_usuario(antes); return r;
+        }
+    }
+    {   /* SOMA_669_UNIX: "a && b ; c" paso a paso (cada uno con la carpeta del momento: un cd vale para los siguientes) */
+        static int en_seq;
+        char uno[1024]; int sep = 0;
+        const char *sig = en_seq ? 0 : tc_secuencia(linea, uno, sizeof uno, &sep);
+        if (sig) {
+            static char rec[1024]; { uint32_t k = 0; while (linea[k] && k + 1 < sizeof rec) { rec[k] = linea[k]; k++; } rec[k] = 0; }
+            int r = 1; en_seq = 1;
+            for (const char *p = rec; p; ) {
+                p = tc_secuencia(p, uno, sizeof uno, &sep);
+                if (!uno[0]) continue;
+                if (out_buf && max_out) out_buf[0] = 0;
+                r = dispatch_command_usuario(uno, out_buf, max_out);
+                if (sep == 2 && (!r || (out_buf && ay_es_error(out_buf)))) { kprint("\033[1;30m(lo de detr\303\241s de && no se hace: esto ha fallado)\033[0m\n"); break; }
+            }
+            en_seq = 0;
+            if (out_buf && max_out) out_buf[0] = 0;
+            vfs_sesion_usuario(antes);
+            return r;
+        }
+    }
+    {   /* SOMA_674_VARIABLES: X=1, export, unset; y $X en la linea */
+        static struct tc_vars vars; static char vm[2048], vx[1024];
+        if (tc_var_asigna(&vars, linea, vm, sizeof vm)) {
+            uint32_t q = 0; if (out_buf && max_out) soma_str_put(out_buf, max_out, &q, vm[0] ? vm : "");
+            if (vm[0]) { kprint(vm); kprint("\n"); }
+            vfs_sesion_usuario(antes); return 1;
+        }
+        int ex = tc_var_expande(&vars, shell_cwd_get(), linea, vx, sizeof vx);
+        if (ex < 0) { uint32_t q = 0; if (out_buf && max_out) soma_str_put(out_buf, max_out, &q, vx); kprint(vx); kprint("\n"); vfs_sesion_usuario(antes); return 1; }
+        if (ex > 0) linea = vx;
+        static char rx[1024];                                             /* SOMA_676_INTERMEDIO: "> saludo.txt" en la carpeta actual */
+        if (tc_redir_ruta(shell_cwd_get(), linea, rx, sizeof rx)) linea = rx;
+    }
+    {   /* SOMA_669_UNIX: cada parte de una tuberia con la carpeta actual y las formas de Unix (find -name, grep -r, du -sh...) */
+        static char tub[1024]; uint32_t q = 0; int hay = 0; char qt = 0; tub[0] = 0;
+        for (const char *z = linea; *z; z++) { if (*z == '"' || *z == '\'') { if (!qt) qt = *z; else if (qt == *z) qt = 0; } if (!qt && *z == '|' && z[1] != '|' && (z == linea || z[-1] != '|')) hay = 1; }
+        if (hay && tc_tuberia_ia(linea, shell_es_orden_ext) < 0) {
+            const char *a = linea; qt = 0;
+            for (;;) {
+                const char *e = a; while (*e && !(!qt && *e == '|')) { if (*e == '"' || *e == '\'') { if (!qt) qt = *e; else if (qt == *e) qt = 0; } e++; }
+                char seg[512], u2[600], r2[700]; uint32_t k = 0; while (a < e && k + 1 < sizeof seg) seg[k++] = *a++;
+                while (k && seg[k - 1] == ' ') k--;
+                seg[k] = 0;
+                const char *x = seg; while (*x == ' ') x++;
+                if (tc_unix(x, u2, sizeof u2)) x = u2;
+                if (tc_reescribe(shell_cwd_get(), x, r2, sizeof r2)) x = r2;
+                if (q) { if (q + 3 < sizeof tub) { tub[q++] = ' '; tub[q++] = '|'; tub[q++] = ' '; } }
+                while (*x && q + 1 < sizeof tub) tub[q++] = *x++;
+                tub[q] = 0;
+                if (!*e) break;
+                a = e + 1;
+            }
+            linea = tub;
+        } else if (!hay) {
+            static char ux[1024];
+            if (tc_unix(linea, ux, sizeof ux)) linea = ux;
+        }
+    }
+    if (tc_reescribe(shell_cwd_get(), linea, reesc, sizeof reesc)) linea = reesc;     /* SOMA_647_TERMINAL */
     int r = dispatch_command(linea, out_buf, max_out);
     vfs_sesion_usuario(antes);
     return r;
 }
 
+/* SOMA_671_CONFIRMA: mientras SOMA hace algo que se le pidio en la Terminal, lo que no se puede deshacer (rm, vaciar la Papelera,
+ * formatear, sobrescribir un archivo que ya existe, apagar...) no lo ejecuta: queda propuesto y la Terminal pregunta "¿Lo hago?". */
+int shell_confirma_on;
+static char shell_pend[512], shell_pend_motivo[200];
+const char *shell_confirma_pendiente(const char **motivo) { if (motivo) *motivo = shell_pend_motivo; return shell_pend[0] ? shell_pend : 0; }
+void shell_confirma_quita(void) { shell_pend[0] = 0; shell_pend_motivo[0] = 0; }
+int shell_confirma_propone(const char *orden, const char *motivo)
+{
+    uint32_t q = 0; soma_str_put(shell_pend, sizeof shell_pend, &q, orden);
+    q = 0; soma_str_put(shell_pend_motivo, sizeof shell_pend_motivo, &q, motivo ? motivo : "");
+    return 1;
+}
+static int shell_confirma_para(const char *cmd_line, char *out_buf, uint32_t max_out)
+{
+    char m[200]; int k = tc_peligrosa(cmd_line, m, sizeof m);
+    if (k == 2) {                                           /* write: solo si ya hay algo con ese nombre */
+        char r[300]; uint32_t q = 0; uint64_t t = 0; int dir = 0;
+        if (m[0] != '/') { soma_str_put(r, sizeof r, &q, shell_cwd[0] ? shell_cwd : "/usuario"); soma_str_put(r, sizeof r, &q, "/"); }
+        soma_str_put(r, sizeof r, &q, m);
+        if (unid_tam(r, &t, &dir) != 0 && vfs_size(m) < 0) return 0;
+        q = 0; soma_str_put(m, sizeof m, &q, "sobrescribe "); soma_str_put(m, sizeof m, &q, r);
+    } else if (!k) return 0;
+    if (!shell_pend[0]) {
+        uint32_t q = 0; soma_str_put(shell_pend, sizeof shell_pend, &q, cmd_line);
+        q = 0; soma_str_put(shell_pend_motivo, sizeof shell_pend_motivo, &q, m);
+    }
+    if (out_buf && max_out) { uint32_t q = 0;
+        soma_str_put(out_buf, max_out, &q, "PENDIENTE DE CONFIRMAR: esta orden no se puede deshacer y el usuario tiene que decir que si en la Terminal. "
+                     "No la repitas ni la des por hecha; di en una frase lo que vas a hacer y termina."); }
+    return 1;
+}
+
 int dispatch_agent_command(const char *cmd_line, char *out_buf, uint32_t max_out)
 {
+    {   extern volatile int lcm_confirmado;                       /* SOMA_682_CI: lo que el LCM ya confirmo (678) no se vuelve a preguntar */
+        if (shell_confirma_on && !lcm_confirmado && cmd_line && shell_confirma_para(cmd_line, out_buf, max_out)) return 0; }   /* SOMA_671_CONFIRMA */
     int previous = agent_dispatch_mode;
     agent_dispatch_mode = 1;
 
@@ -807,7 +993,7 @@ static const struct command_entry cmd_table[] = {
     { "compile",      cmd_compile,      CMD_F_SAFE,   "Verifica y compila sintaxis de un script .soma sin ejecutar" },
     { "lint",         cmd_lang_lint,    CMD_F_SAFE,   "Analisis estatico de codigo SOMA-LANG (anti-Python, placeholders, bucles)" },
     { "check",        cmd_compile,      CMD_F_ALIAS | CMD_F_SAFE, "Alias de compile" }, /*PL5_CMD_APP*/
-    { "history",       cmd_history,      CMD_F_SAFE,   "Muestra el historial persistente de comandos" },
+    { "history",       cmd_history,      CMD_F_SAFE,   "Muestra el historial de ordenes (se guarda entre reinicios)" },
     { "source",       cmd_source,       CMD_F_SAFE,   "Ejecuta un script de comandos por lotes (.sh)" },
     { "sh",           cmd_source,       CMD_F_ALIAS,  "Alias de source" },
 
@@ -959,6 +1145,11 @@ static const struct command_entry cmd_table[] = {
     { "du",           cmd_du,           CMD_F_SAFE,   "Uso de disco por archivo y total (du [ruta] [-a])" },
     { "sort",         cmd_sort,         CMD_F_SAFE,   "Ordena lineas (-r inverso, -n numerico); admite tuberias" },
     { "uniq",         cmd_uniq,         CMD_F_SAFE,   "Quita lineas repetidas consecutivas (-c cuenta); admite tuberias" },
+    { "cut",          cmd_cut,          CMD_F_SAFE,   "Columnas de un texto: cut -d, -f1,3 (o -c1-10 las letras); admite tuberias" },   /* SOMA_677_EXPERTO */
+    { "sed",          cmd_sed,          CMD_F_SAFE,   "Cambia texto: sed 's/viejo/nuevo/g' archivo; '3d' y '/x/d' borran lineas; admite tuberias" },
+    { "awk",          cmd_awk,          CMD_F_SAFE,   "Campos de cada linea: awk '{print $1, $3}' (-F, el separador; NR, $NF; '/x/ {...}'); admite tuberias" },
+    { "tr",           cmd_tr,           CMD_F_SAFE,   "Cambia o quita letras de una tuberia: cat x | tr a-z A-Z  (tr -d '0-9')" },
+    { "seq",          cmd_seq,          CMD_F_SAFE,   "Numeros seguidos: seq 5, seq 2 8, seq 0 5 50" },
 
     /* Almacenamiento Persistente a Bajo Nivel */
     { "checkpoint",   cmd_checkpoint,   CMD_F_SAFE,   "Guarda snapshot persistente en virtio-blk (LBA 4096)" },
@@ -1073,6 +1264,11 @@ static const struct command_entry cmd_table[] = {
     { "accesibilidad", cmd_accesibilidad, CMD_F_SAFE,  "Accesibilidad: contraste | invertir | grises | normal | lupa 2..6|off | pegajosas on|off | lector on|off | leer" },   /* SOMA_601_ACCESIBILIDAD */
     { "planificador", cmd_planificador, CMD_F_SAFE,   "Prioridades de los hilos y prueba de latencia: planificador | prueba | clasico on|off" },   /* SOMA_602_PLANIFICADOR */
     { "papelera",     cmd_papelera,     CMD_F_SAFE,   "Papelera de Mi unidad: papelera [lista] | mueve <ruta> | recupera <nombre> | vacia" },   /* SOMA_603_PAPELERA */
+    { "abrir",        cmd_abrir,        CMD_F_NORMAL, "Abre un archivo con su aplicacion, entra en una carpeta o abre un enlace: abrir carta.txt | abrir Documentos | abrir https://..." },   /* SOMA_668_SINONIMOS */
+    { "alias",        cmd_alias,        CMD_F_NORMAL, "Tus atajos: alias docs = cd ~/Documentos (y docs ya funciona) | alias (los lista) | alias -q docs (lo quita)" },   /* SOMA_657_ALIAS */
+    { "ir",           cmd_cd,           CMD_F_NORMAL | CMD_F_ALIAS, "Igual que cd: ir proyectos (vale un trozo del nombre de una carpeta que ya has visitado)" },
+    { "deshaz",       cmd_deshaz,       CMD_F_SAFE,   "Deshace lo ultimo hecho con Mi unidad: mover, renombrar o mandar a la Papelera (otra vez: lo rehace)" },   /* SOMA_653_DESHAZ */
+    { "deshacer",     cmd_deshaz,       CMD_F_SAFE | CMD_F_ALIAS, "Igual que deshaz" },
     { "cortafuegos",  cmd_cortafuegos,  CMD_F_NORMAL, "Cortafuegos de entrada y conexiones: cortafuegos [estado] | <web|ping> todos|local|nadie | cierra | abre | sigilo si|no" },   /* SOMA_611_CORTAFUEGOS */
     { "emoji",        cmd_emoji,        CMD_F_NORMAL, "Abre el selector de emoji (tambien Control+.)" },   /* SOMA_620_EMOJI */
     { "huella",       cmd_huella,       CMD_F_SAFE,   "Lector de huellas: cual es, que le falta y si la pantalla de bloqueo puede usarlo" },   /* SOMA_619_HUELLA */
@@ -1112,25 +1308,26 @@ static const int cmd_table_count = sizeof(cmd_table) / sizeof(cmd_table[0]);
  * Las categorias solo agrupan por nombre; todo comando nuevo de cmd_table que
  * no figure aqui aparece automaticamente en "Otros (sin categoria)".
  * ==================================================================== */
-#define HELP_BUF 12288
+#define HELP_BUF 32768                 /* SOMA_652_PAGINA: con todas las ordenes por temas, 12 KiB cortaba "help all" */
 
 struct help_category {
     const char *title;
     const char *names;
 };
 
-static const struct help_category help_categories[] = {
-                { "SOMA-LANG y Coder",    "vm coder run app compile check lint" },
-        { "Ayuda y sistema",      "help app sysinfo somafetch creador status uptime date whoami hostname uname clear history env export unset" }, /*PL5_HELP_CAT*/
-    { "Memoria y diagnostico","ram df mem heap pmm vmm pci hw apic ahci nvme blk fat usb arp stats test_suite health llm-diag" },
+static const struct help_category help_categories[] = {   /* SOMA_652_PAGINA: todas las ordenes con tema (antes 142 en "Otros") */
+    { "Ayuda y sistema",      "help ayuda ? app sysinfo somafetch creador status uptime date hora whoami hostname uname clear history env export unset primeros_pasos registro dmesg avisos informe actualizacion" }, /*PL5_HELP_CAT*/
+    { "Archivos y texto",     "ls cd ir pwd abrir listar deshaz alias tree cat head tail wc grep find buscar contiene sort uniq cut sed awk tr seq echo write touch mkdir rmdir cp mv rm stat du hexdump nano source papelera suma descargar comprimir extraer comprimido" },
+    { "Discos y copias",      "disco discos big minero smb copia caja checkpoint rollback fs-sync fs-format fscheck sector_read sector_write" },
+    { "Aplicaciones",         "archivos textos hoja presenta montaje partitura agenda contactos correo noticias wiki navegador imagen pdf media youtube camara grabadora calculadora compresor terminal monitor ajustes emoji latex documento megadrive cerrar escritorio" },
+    { "IA y multiagente",     "soma pide mirar investiga buscador mayordomo agent agentes delegate llm llm-config llm-limites llm-cortes llm-diag lcm memoria traza ia habla voz agente_red mem_tree mem_read mem_write mem_search memview" },
+    { "Programacion",         "vm coder run compile check lint programa coderlog studio ejecutar python cc html js exec procs calc demo_ai src_ls src_cat src_grep" },
+    { "Red y web",            "red wifi wpa dhcp netif tls httpd ping dns curl search vpn ssh bluetooth imprimir cortafuegos navegador-aislado" },
+    { "Hardware y portatil",  "audio mic cam captura cap pantalla teclado bateria energia brillo trackpad accesibilidad tactil huella permisos bloqueo reposo placa cpus irq acpi fan hdmi eth gpio" },
+    { "Memoria y diagnostico","ram df mem heap pmm vmm pci hw apic ahci nvme blk fat usb arp stats test_suite health mutex watchdog stacks rng memprot sbx rendimiento orbe ramtest planificador" },
     { "Procesos",             "ps threads spawn kill sleep time" },
-    { "Archivos y texto",     "ls tree cat head tail wc grep find sort uniq echo write touch mkdir rmdir cp mv rm stat du hexdump nano source" },
-    { "Almacenamiento",       "checkpoint rollback fs-sync fs-format sector_read sector_write" },
-    { "Red y web",            "httpd ping dns curl search" },
-    { "IA y multiagente",     "soma buscador mayordomo agent delegate llm mem_tree mem_read mem_write mem_search memview" },
-    { "Codigo fuente",        "src_ls src_cat src_grep" },
     { "Interfaz grafica",     "vsoma view cursor font paint" },
-    { "Energia y pruebas",    "reboot poweroff halt hpatch panic agent_sim" },
+    { "Depuracion y energia", "reboot poweroff halt hpatch panic agent_sim pmmbench oomtest usfuzz fscrash conctest deadlock usertest fbverify crash hang webr3 membench" },
 };
 #define HELP_NCAT ((int)(sizeof(help_categories) / sizeof(help_categories[0])))
 
@@ -1144,7 +1341,7 @@ static const struct help_usage help_usages[] = {
     { "ram",        "ram [-s | -v | base | reset]   (-s resumen, -v desglose, base/reset: medir una app)" },
     { "uname",      "uname [-a]" },
     { "find",       "find <texto> [ruta] [-a]   (-a incluye ocultos y de sistema)" },
-    { "cd",         "cd <carpeta> | cd .. | cd ~ | cd -   (las rutas sin / se buscan desde la carpeta actual)" },   /* SOMA_647_TERMINAL */
+    { "cd",         "cd <carpeta> | cd .. | cd ~ | cd -   (vale el nombre o un trozo del nombre de una carpeta que ya has visitado: cd proy)" },   /* SOMA_647_TERMINAL */
     { "listar",     "listar [carpeta] [patron] [-c] [-d] [-f] [-r]   (listar Documentos a*  |  listar /usuario/Descargas *.pdf -c  |  listar clase *.txt -r)" },   /* SOMA_646_ORQUESTA */
     { "du",         "du [ruta] [-a]" },
     { "stat",       "stat <archivo>" },
@@ -1152,6 +1349,11 @@ static const struct help_usage help_usages[] = {
     { "rmdir",      "rmdir <ruta>   (solo directorios vacios)" },
     { "sort",       "sort [-r] [-n] [archivo]   o   <comando> | sort" },
     { "uniq",       "uniq [-c] [archivo]   o   <comando> | uniq" },
+    { "cut",        "cut -d, -f1,3 [archivo]   o   <comando> | cut -c1-10" },   /* SOMA_677_EXPERTO */
+    { "sed",        "sed 's/viejo/nuevo/g' [archivo]   (o '3d', '/x/d')" },
+    { "awk",        "awk [-F,] '{print $1, $3}' [archivo]   ($NF, NR, '/x/ {print $2}')" },
+    { "tr",         "<comando> | tr a-z A-Z   o   <comando> | tr -d '0-9'" },
+    { "seq",        "seq 5 | seq 2 8 | seq 0 5 50" },
     { "ls",         "ls [-a] [ruta]   (sin ruta: la carpeta actual; ls *.txt filtra)" },
     { "grep",       "grep [-i] [-l] <patron> [archivo]   (sin archivo busca en los archivos del sistema; en Mi unidad: buscar <palabras>)" },
     { "head",       "head [-n N] <archivo>" },
@@ -1345,6 +1547,49 @@ static void help_detail(char *o, uint32_t max, uint32_t *p, const struct command
             : "solo usuario (bloqueado para agentes)\n");
 }
 
+/* SOMA_659_PROGRESO */
+static volatile uint64_t *g_prog_h, *g_prog_t; static volatile int *g_prog_c;
+void shell_progreso_pon(volatile uint64_t *hecho, volatile uint64_t *total, volatile int *cancelar) { g_prog_t = total; g_prog_c = cancelar; g_prog_h = hecho; }
+void shell_progreso_quita(void) { g_prog_h = 0; g_prog_t = 0; g_prog_c = 0; }
+int shell_progreso_lee(uint64_t *hecho, uint64_t *total)
+{
+    volatile uint64_t *h = g_prog_h, *t = g_prog_t;
+    if (!h) return 0;
+    *hecho = *h; *total = t ? *t : 0;
+    return 1;
+}
+int shell_progreso_cancela(void) { volatile int *c = g_prog_c; if (!c) return 0; *c = 1; return 1; }
+
+/* SOMA_656_TUBERIA: "orden | peticion en lenguaje natural": el modelo trabaja sobre la salida de la orden */
+static int shell_es_orden_(const char *w) { return help_find(w) != 0; }
+static int shell_es_orden_ext(const char *w) { return shell_es_orden_(w); }
+int shell_tuberia_ia(const char *linea);
+int shell_tuberia_ia(const char *linea) { return tc_tuberia_ia(linea, shell_es_orden_) >= 0; }
+static int shell_tuberia_ia_hace(const char *peticion, const char *entrada, char *out_buf, uint32_t max_out)
+{
+    static const char SYS[] =
+        "Te paso la salida de una orden de la Terminal de SOMA y una peticion sobre ella. Haz lo que se pide usando SOLO ese texto. "
+        "Contesta en espanol (salvo que se pida otro idioma), sin preambulos, en texto plano para una terminal (sin markdown, sin "
+        "tablas con |), y breve salvo que se pida el texto entero (traducir, corregir, reescribir). Si el texto no tiene lo que se pide, dilo.";
+    uint32_t p = 0;
+    if (!entrada || !entrada[0]) { soma_str_put(out_buf, max_out, &p, "La orden de la izquierda no ha escrito nada sobre lo que trabajar."); kprint(out_buf); return 1; }
+    uint32_t n = 0; while (entrada[n]) n++;
+    static char ctx[14000]; uint32_t c = 0; ctx[0] = 0;
+    soma_str_put(ctx, sizeof ctx, &c, "PETICION: "); soma_str_put(ctx, sizeof ctx, &c, peticion);
+    soma_str_put(ctx, sizeof ctx, &c, "\n\nTEXTO:\n");
+    if (n > 12000) { soma_str_put(ctx, sizeof ctx, &c, entrada + n - 12000); } else soma_str_put(ctx, sizeof ctx, &c, entrada);
+    char *r = (char *)kmalloc(8192);
+    if (!r) { soma_str_put(out_buf, max_out, &p, "Error: sin memoria."); return 1; }
+    r[0] = 0;
+    kprint("[TUBERIA] "); kprint(peticion); kprint(" (con el modelo)\n");
+    int ok = llm_chat_ex(SYS, ctx, 0, 0, 1500, r, 8192, 120000) == 1 && r[0];
+    if (!ok) soma_str_put(out_buf, max_out, &p, "Error: no he podido pregunt\303\241rselo al modelo (\302\277est\303\241 configurado? llm-config)");
+    else for (const char *z = r; *z && p + 2 < max_out; z++) { if (*z == '*' || *z == '`') continue; out_buf[p++] = *z; out_buf[p] = 0; }
+    kfree(r);
+    kprint(out_buf); kprint("\n");
+    return 1;
+}
+
 /* ---- API publica para los agentes (Mayordomo / SOMA) ---- */
 /* SOMA_648_AYUDA: el "Uso:" de una orden (el de help <orden>), o 0 */
 const char *shell_command_uso(const char *name);
@@ -1397,7 +1642,41 @@ static int cmd_help(const char *args, char *out_buf, uint32_t max_out)
         else total++;
     }
 
-    if (!q[0] || str_eq(q, "all") || str_eq(q, "-a") || str_eq(q, "todo") ||
+    if (!q[0]) {                                                    /* SOMA_652_PAGINA: una primera pagina corta, por tareas */
+        static const char *const LINEAS[][2] = {
+            { "Archivos", "ls  cd  listar  cat  cp  mv  buscar  papelera  comprimir  extraer" },
+            { "Escribir", "textos  hoja  presenta  write  nano" },
+            { "Internet", "navegador  descargar  correo  noticias  investiga  wifi" },
+            { "Sistema ", "ram  df  ps  red  hora  monitor  history" },
+            { "SOMA    ", "soma <frase>  pide <encargo>  mirar pantalla" },
+        };
+        soma_str_put(o, HELP_BUF, &p, "Escribe una orden o p\303\255delo con una frase: \033[1;32mmu\303\251strame los archivos de Documentos\033[0m\n \n");
+        soma_str_put(o, HELP_BUF, &p, "\033[1;37mLo m\303\241s usado\033[0m\n");
+        for (uint32_t i = 0; i < sizeof LINEAS / sizeof LINEAS[0]; i++) {
+            soma_str_put(o, HELP_BUF, &p, "  \033[1;33m"); soma_str_put(o, HELP_BUF, &p, LINEAS[i][0]);
+            soma_str_put(o, HELP_BUF, &p, "\033[0m  "); soma_str_put(o, HELP_BUF, &p, LINEAS[i][1]); soma_str_putc(o, HELP_BUF, &p, '\n');
+        }
+        soma_str_put(o, HELP_BUF, &p, " \n\033[1;37mM\303\241s ayuda\033[0m\n");
+        soma_str_put(o, HELP_BUF, &p, "  \033[1;33m? c\303\263mo comprimo una carpeta\033[0m   pregunta c\303\263mo se hace algo\n");
+        soma_str_put(o, HELP_BUF, &p, "  \033[1;33mhelp listar\033[0m                  uso y ejemplo de una orden\n");
+        soma_str_put(o, HELP_BUF, &p, "  \033[1;33m? rm -f notas.txt\033[0m            qu\303\251 har\303\255a esa orden, sin hacerlo\n");   /* SOMA_662_EXPLICA */
+        soma_str_put(o, HELP_BUF, &p, "  \033[1;33mX=valor\033[0m  \033[1;33m$X\033[0m                  variables (export las lista); \033[1;33mfor f in *.txt; do cat $f; done\033[0m repite\n");   /* SOMA_674_VARIABLES */
+        soma_str_put(o, HELP_BUF, &p, "  \033[1;33mCtrl+T\033[0m / \033[1;33mCtrl+D\033[0m              otra Terminal en pesta\303\261a / al lado (Ctrl+AvPag cambia de pesta\303\261a)\n");   /* SOMA_673_PESTANAS */
+        soma_str_put(o, HELP_BUF, &p, "  \033[1;33mmant\303\251n Alt\033[0m y habla                dicta la orden: \"cat acta punto txt\", \"listar guion r\"; di \"intro\" al final para enviarla\n");   /* SOMA_672_DICTADO */
+        soma_str_put(o, HELP_BUF, &p, "  \033[1;33mCtrl+F\033[0m                       busca en lo que hay en la Terminal; \033[1;33mCtrl+R\033[0m en lo que has escrito\n");   /* SOMA_670_BUSCAR */
+        soma_str_put(o, HELP_BUF, &p, "  \033[1;33mdoble clic\033[0m                   en un archivo, carpeta o enlace de la salida: lo abre\n");   /* SOMA_661_CLIC */
+        soma_str_put(o, HELP_BUF, &p, "  \033[1;33mhelp <tema>\033[0m                  las \303\263rdenes de un tema\n");
+        soma_str_put(o, HELP_BUF, &p, "      temas:");
+        for (int c = 0; c < HELP_NCAT; ++c) {
+            char w[24]; uint32_t k = 0; const char *t = help_categories[c].title;
+            while (t[k] && t[k] != ' ' && k + 1 < sizeof w) { w[k] = to_lower_char(t[k]); k++; }
+            w[k] = 0;
+            soma_str_put(o, HELP_BUF, &p, " "); soma_str_put(o, HELP_BUF, &p, w);
+        }
+        soma_str_put(o, HELP_BUF, &p, "\n  \033[1;33mhelp all\033[0m                     las ");
+        soma_str_put_dec(o, HELP_BUF, &p, (uint64_t)total);
+        soma_str_put(o, HELP_BUF, &p, " \303\263rdenes, por temas\n");
+    } else if (str_eq(q, "all") || str_eq(q, "-a") || str_eq(q, "todo") ||
         str_eq(q, "agentes")) {
         int all = q[0] != 0;
         int only_safe = str_eq(q, "agentes");
@@ -1419,6 +1698,11 @@ static int cmd_help(const char *args, char *out_buf, uint32_t max_out)
         int cat = -3;
         if (e) {
             help_detail(o, HELP_BUF, &p, e);
+            for (int c = 0; c < HELP_NCAT; ++c) {                     /* SOMA_652_PAGINA: "help archivos" es orden y tema: los dos */
+                const char *t = help_categories[c].title; uint32_t k = 0;
+                while (q[k] && t[k] && to_lower_char(t[k]) == to_lower_char(q[k])) k++;
+                if (!q[k] && (!t[k] || t[k] == ' ')) { soma_str_putc(o, HELP_BUF, &p, '\n'); help_render(o, HELP_BUF, &p, 1, 0, 1, c); break; }
+            }
         } else {
             for (int c = 0; c < HELP_NCAT; ++c)
                 if (help_cat_match(help_categories[c].title, q)) { cat = c; break; }
@@ -1700,10 +1984,13 @@ static int dispatch_command_inner(const char *cmd_line, char *out_buf, uint32_t 
 
             if (lp > 0 && rp > 0) {
                 pipe_buf[0] = '\0';
-                console_muted = 1;
+                console_muted = 1; shell_en_tuberia++;
                 int r_left = dispatch_command(left_cmd, pipe_buf, 16384);
-                console_muted = 0;
+                console_muted = 0; shell_en_tuberia--;
 
+                if (r_left && tc_tuberia_ia(cmd_line, shell_es_orden_) >= 0) {   /* SOMA_656_TUBERIA: "... | resume" */
+                    ret_val = shell_tuberia_ia_hace(right_cmd, pipe_buf, out_buf, max_out);
+                } else
                 if (r_left) {
                     pipe_stdin_data = pipe_buf;
                     pipe_stdin_len = 0;
@@ -1721,6 +2008,7 @@ static int dispatch_command_inner(const char *cmd_line, char *out_buf, uint32_t 
     }
 
     /* 4. Interceptor de Redirección Universal ('>') */
+    int redir_anade = 0;
     if (!redir_active) {
         int gt_idx = -1;
         char active_quote = 0;
@@ -1732,21 +2020,22 @@ static int dispatch_command_inner(const char *cmd_line, char *out_buf, uint32_t 
                 else if (active_quote == c) active_quote = 0;
             } else if (!active_quote && c == '>') {
                 int prev_space = (i > 0 && cmd_line[i - 1] == ' ');
-                int next_space = (cmd_line[i + 1] == ' ' || cmd_line[i + 1] == '/');
-                if (prev_space && next_space) { gt_idx = i; break; }
+                int anade = cmd_line[i + 1] == '>';                     /* SOMA_676_INTERMEDIO: ">>" anade al final */
+                int next_space = (cmd_line[i + 1 + anade] == ' ' || cmd_line[i + 1 + anade] == '/');
+                if (prev_space && next_space) { gt_idx = i; redir_anade = anade; break; }
             }
         }
         if (gt_idx >= 0) {
             char *sub_cmd = (char *)kmalloc(4096);
-            char dst_file[64];
+            char dst_file[256];                                         /* SOMA_676: las rutas de Mi unidad (antes 64) */
             int sp = 0, dp = 0;
             if (sub_cmd) {
                 for (int i = 0; i < gt_idx && sp < 4095; ++i) sub_cmd[sp++] = cmd_line[i];
                 while (sp > 0 && sub_cmd[sp - 1] == ' ') sp--;
                 sub_cmd[sp] = '\0';
-                const char *p = cmd_line + gt_idx + 1;
+                const char *p = cmd_line + gt_idx + 1 + redir_anade;
                 while (*p == ' ') p++;
-                while (*p && *p != ' ' && dp < 63) dst_file[dp++] = *p++;
+                while (*p && *p != ' ' && dp < 255) dst_file[dp++] = *p++;
                 dst_file[dp] = '\0';
 
                 if (sp > 0 && dp > 0 && agent_write_denied(dst_file, "redireccion", out_buf, max_out)) { kfree(sub_cmd); ret_val = 1; goto cleanup; }
@@ -1756,6 +2045,14 @@ static int dispatch_command_inner(const char *cmd_line, char *out_buf, uint32_t 
                     console_muted = 0; redir_active = 0;
                     if (res) {
                         uint32_t rlen = 0; while (redir_buf[rlen]) rlen++;
+                        if (rlen && redir_buf[rlen - 1] != '\n' && rlen + 1 < 16384) { redir_buf[rlen++] = '\n'; redir_buf[rlen] = 0; }   /* SOMA_676: como en Unix */
+                        if (redir_anade) {                              /* SOMA_676_INTERMEDIO: lo que ya habia, delante */
+                            uint32_t t = 0; char *old_b = vfs_read_alloc(dst_file, &t);
+                            if (old_b) {
+                                if (t + rlen < 16384) { for (int32_t i = (int32_t)rlen; i >= 0; i--) redir_buf[i + t] = redir_buf[i]; for (uint32_t i = 0; i < t; i++) redir_buf[i] = old_b[i]; rlen += t; }
+                                kfree(old_b);
+                            }
+                        }
                         if (vfs_write(dst_file, redir_buf, rlen) < 0) {
                             kprint("Error: redireccion fallida hacia '"); kprint(dst_file);
                             kprint("' (acceso denegado o fallo de disco).\n");
@@ -1766,7 +2063,7 @@ static int dispatch_command_inner(const char *cmd_line, char *out_buf, uint32_t 
                             kprint("Salida redirigida con exito a '"); kprint(dst_file); kprint("' (");
                             kprint_dec(rlen); kprint(" bytes)\n");
                             uint32_t pos = 0;
-                            soma_str_put(out_buf, max_out, &pos, "Salida redirigida a ");
+                            soma_str_put(out_buf, max_out, &pos, redir_anade ? "A\303\261adido al final de " : "Salida redirigida a ");
                             soma_str_put(out_buf, max_out, &pos, dst_file);
                             ret_val = 1;
                         }

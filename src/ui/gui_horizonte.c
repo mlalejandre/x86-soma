@@ -3175,3 +3175,43 @@ static void hz_tip_dibuja(const struct hz_barra_g *g, int32_t mx, int32_t my, ui
     hz_tip_on = 1; hz_tip_x = x; hz_tip_w = tw;
 }
 
+
+/* ===================================================================================================================
+ * SOMA_673_PESTANAS: pestanas y paneles de la Terminal, con las pilas y las columnas de Horizonte (476/477).
+ *   Ctrl+T          otra Terminal en pestana: en la columna de esta (si flota, las dos pasan a la columna izquierda)
+ *   Ctrl+D          otra Terminal al lado: esta a un lado y la nueva al otro
+ *   Ctrl+AvPag/RePag la pestana siguiente / anterior de la pila
+ * La nueva empieza en la misma carpeta. «pestana», «nueva pestana», «divide» y «al lado» en la Terminal hacen lo mismo.
+ * =================================================================================================================== */
+static int term_nueva(int dividir)
+{
+    if (her_num_windows <= 0 || her_windows[her_num_windows - 1].app != APP_TERMINAL_SHELL) return 0;
+    uint32_t W = fb_get_width(), H = fb_get_height();
+    int vi = her_num_windows - 1;
+    uint32_t wid = her_windows[vi].wid;
+    int lado = her_windows[vi].col;
+    if (!lado || (dividir && lado == 2)) {                                    /* flota: primero a la izquierda */
+        if (!hz_columna_pon(vi, 1, W, H)) return -1;
+        lado = 1;
+    }
+    int otro = dividir ? (lado == 1 ? 3 : 1) : lado;
+    int antes = her_num_windows;
+    her_open_app(APP_TERMINAL_SHELL, W, H);
+    if (her_num_windows == antes) { clip_toast_ms("No caben m\303\241s ventanas: cierra alguna", 4000); hz_activa(wid); return -1; }
+    if (!hz_columna_pon(her_num_windows - 1, otro, W, H)) return -1;
+    hz_col_aplica(W, H);
+    hz_dh.hasta = 0;                                                     /* sin «Has puesto en columna... Deshacer»: lo ha pedido */
+    return 1;
+}
+/* la siguiente (o anterior) Terminal de la pila de la de delante */
+static int term_pestana_otra(int paso)
+{
+    if (her_num_windows <= 0) return 0;
+    struct her_win_node *v = &her_windows[her_num_windows - 1];
+    if (!v->col || hz_pila_n(v->col) < 2) return 0;
+    uint32_t wid[HER_MAX_WINDOWS]; struct hz_rect r[HER_MAX_WINDOWS];
+    int n = hz_pestanas_geom(v, wid, r, HER_MAX_WINDOWS), k = 0;
+    for (int i = 0; i < n; ++i) if (wid[i] == v->wid) k = i;
+    hz_activa(wid[(k + paso + n) % n]); hz_sync_top();
+    return 1;
+}

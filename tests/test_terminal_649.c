@@ -22,6 +22,15 @@ int main(void)
     mira("orden", "una orden muy larga que pasa de cuarenta letras sin parar nunca", 2,
          " SOMA: ejecutando una orden muy larga que pasa de cuarenta... \302\267 2 s   (Ctrl+C para parar)");
     { char o[10]; tc_estado("pensar", "", 5, o, sizeof o); total++; if (strlen(o) != 9) { fallos++; printf("FALLO recorte: '%s'\n", o); } }
+    {   /* SOMA_659_PROGRESO */
+        char o[200]; total++;
+        tc_barra(45ull * 1024 * 1024 / 10, 10ull * 1024 * 1024, 4, o, sizeof o);
+        if (strcmp(o, "[#########-----------]  45 %  4,5 MB de 10,0 MB  quedan 5 s")) { fallos++; printf("FALLO barra: '%s'\n", o); }
+        total++; tc_barra(512, 0, 3, o, sizeof o); if (strcmp(o, "512 B")) { fallos++; printf("FALLO sin total: '%s'\n", o); }
+        total++; tc_barra(0, 2048, 0, o, sizeof o); if (strcmp(o, "[--------------------]  0 %  0 B de 2,0 KB")) { fallos++; printf("FALLO cero: '%s'\n", o); }
+        total++; tc_barra(5, 2, 9, o, sizeof o); if (strcmp(o, "[####################]  100 %  2 B de 2 B")) { fallos++; printf("FALLO pasado: '%s'\n", o); }
+        total++; tc_barra(1, 1000, 10, o, sizeof o); if (!strstr(o, "quedan 167 min")) { fallos++; printf("FALLO min: '%s'\n", o); }
+    }
     printf("test_terminal_649: %d/%d bien\n", total - fallos, total);
     return fallos != 0;
 }
