@@ -1,0 +1,3 @@
+#!/bin/sh
+# SOMA_650_CI_MAC: make comprueba-arm se hace pasar por un Mac con Apple Silicon
+case "$1" in -m) echo arm64;; -s|"") echo Darwin;; *) /usr/bin/uname "$@";; esac

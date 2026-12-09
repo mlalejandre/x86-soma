@@ -24,7 +24,15 @@ static int live_path_allowed(const char *name)
     for (int i = 0; deny[i]; ++i) {
         if (live_has(name, deny[i])) return 0;
     }
-    return 1;
+    /* SOMA_646_ORQUESTA: solo lo que el agente escribe para la persona (sus notas, programas, documentos). Los datos internos de las
+     * aplicaciones (/agenda/eventos.txt, /contactos, los .conf de /etc, registros de /tmp...) no se abren en el Bloc de notas: con
+     * "recuerdame..." se abria la base de datos de la agenda */
+    static const char *const si[] = { "/workspace/", "/usuario/", "/mis_archivos/", "/apps/", 0 };
+    for (int i = 0; si[i]; ++i) {
+        const char *a = si[i], *b = name; while (*a && *a == *b) { a++; b++; }
+        if (!*a) return 1;
+    }
+    return name[0] != '/';                                         /* relativa: la del programador (en /workspace) */
 }
 
 static int live_data_is_text(const char *d, uint32_t n)

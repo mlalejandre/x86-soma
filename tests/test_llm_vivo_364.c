@@ -17,9 +17,10 @@ static int dec(int fmt, const char *raw, uint32_t len, int cab, int fin)
 /* el cuerpo en chunked con trozos de `k` bytes */
 static uint32_t chunked(char *o, const char *cab, const char *body, uint32_t k)
 {
-    uint32_t p = (uint32_t)sprintf(o, "%s", cab), bl = (uint32_t)strlen(body);
-    for (uint32_t i = 0; i < bl; i += k) { uint32_t c = bl - i < k ? bl - i : k; p += (uint32_t)sprintf(o + p, "%x\r\n", c); memcpy(o + p, body + i, c); p += c; o[p++] = '\r'; o[p++] = '\n'; }
-    p += (uint32_t)sprintf(o + p, "0\r\n\r\n");
+    uint32_t p = (uint32_t)strlen(cab), bl = (uint32_t)strlen(body);
+    memcpy(o, cab, p);
+    for (uint32_t i = 0; i < bl; i += k) { uint32_t c = bl - i < k ? bl - i : k; p += (uint32_t)snprintf(o + p, 16, "%x\r\n", c); memcpy(o + p, body + i, c); p += c; o[p++] = '\r'; o[p++] = '\n'; }
+    p += (uint32_t)snprintf(o + p, 8, "0\r\n\r\n");
     return p;
 }
 

@@ -1,5 +1,6 @@
 /* SOMA_373_MATEMATICO: entrada del motor: memoria por calculo, cerrojo, sesion (variables y funciones),
  * formato del resultado, puente con la hoja de calculo y la chuleta de sintaxis. */
+#include "salto.h"
 #include "mate_expr.h"
 #include "mate.h"
 #include "hoja_core.h"
@@ -45,7 +46,7 @@ struct bloque { struct bloque *sig; uint32_t usado, cap; uint64_t pad; };
 static struct bloque *mt_bloques;
 static uint32_t mt_total;
 static uint8_t mt_reserva[65536] __attribute__((aligned(16)));
-static void *mt_salto[5];
+static soma_salto_t mt_salto;                 /* SOMA_650_CI_MAC: salto.h (clang en AArch64 no tiene __builtin_setjmp) */
 static volatile int mt_salto_listo;
 /* SOMA_374_PRUEBAS_RAPIDAS: limite de tiempo de un calculo (con coma flotante por software una expresion retorcida puede tardar) */
 uint32_t mate_limite_ms = 20000;
@@ -68,7 +69,7 @@ void mt_vigila(void)
     if (ahora_ms() - mt_t0 > mate_limite_ms) {
         mt_motivo = "tiempo";
         mt_salto_listo = 0;
-        __builtin_longjmp(mt_salto, 1);
+        SALTO_VE(mt_salto);
     }
 }
 int mt_sin_memoria;
@@ -86,7 +87,7 @@ void *mt_mem(uint32_t n)
         if (!m) {
             mt_sin_memoria = 1;
             /* sin memoria: se abandona el calculo entero (nada fuera del monton queda a medias) */
-            if (mt_salto_listo) { mt_salto_listo = 0; mt_motivo = "memoria"; __builtin_longjmp(mt_salto, 1); }
+            if (mt_salto_listo) { mt_salto_listo = 0; mt_motivo = "memoria"; SALTO_VE(mt_salto); }
             return n <= sizeof mt_reserva ? (void *)mt_reserva : 0;
         }
         mt_total += cap;
@@ -476,7 +477,7 @@ int mate_evalua(struct mate_sesion *s, const char *orden, struct mate_res *r)
     ini_calculo(s);
     int rc;
     mt_t0 = ahora_ms(); mt_motivo = 0;
-    if (__builtin_setjmp(mt_salto) == 0) {
+    if (SALTO_PON(mt_salto) == 0) {
         mt_salto_listo = 1;
         rc = evalua_r(s, orden ? orden : "", r);
         mt_salto_listo = 0;
@@ -506,9 +507,9 @@ int mate_muestrea(struct mate_sesion *s, const char *expr, const char *var, f64 
     dentro = 1;
     mt_pila_base = (char *)__builtin_frame_address(0);
     ini_calculo(s);
-    int rc = -1;
+    volatile int rc = -1;                                          /* SOMA_650_CI_MAC: con setjmp de verdad, lo que cambia tras el salto va volatile */
     mt_t0 = ahora_ms(); mt_motivo = 0;
-    if (__builtin_setjmp(mt_salto) == 0) {
+    if (SALTO_PON(mt_salto) == 0) {
         mt_salto_listo = 1;
         char e2[300];
         mt_e *e = mt_lee(expr, e2, sizeof e2);

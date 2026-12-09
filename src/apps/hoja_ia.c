@@ -64,8 +64,10 @@ void hoja_ia_separa(char *r, char **texto, char **formula, char **tabla)
             char *fin = l; while (*fin && *fin != '\n') ++fin;
             char *q = l; while (*q == ' ') ++q;
             int valla = q[0] == '`' && q[1] == '`' && q[2] == '`';
+            int ultima = !*fin;                                      /* SOMA_650_CI_MAC: antes de copiar: el '\n' de abajo puede pisar el 0 */
             if (!valla) { while (l < fin) *w++ = *l++; *w++ = '\n'; }
-            l = *fin ? fin + 1 : fin;
+            if (ultima) break;
+            l = fin + 1;
         }
         *w = 0; while (w > tab && (w[-1] == '\n' || w[-1] == ' ' || w[-1] == '\r')) *--w = 0;
         *tabla = tab;

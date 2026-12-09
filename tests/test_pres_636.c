@@ -34,7 +34,7 @@ int main(void)
     CHECK(!pr_ia_entiende("escribe una carta a mi madre", &q), "una carta no");
     CHECK(pr_ia_tema_para("resultados del trimestre") == 6 && pr_ia_tema_para("el bosque mediterr\xc3\xa1neo") == 3 && pr_ia_tema_para("historia del arte") == 5, "temas segun el asunto");
     char sys[4096], usr[1024]; pr_ia_entiende("haz una presentacion de 6 diapositivas sobre el agua para ninos", &q); pr_ia_prompt(&q, sys, sizeof sys, usr, sizeof usr);
-    CHECK(strstr(sys, "## Titulo de la diapositiva") && strstr(usr, "el agua") && strstr(usr, "5") && strstr(usr, "ninos"), "las instrucciones: %s", usr);
+    CHECK(strstr(sys, "## Titulo de la diapositiva") && strstr(usr, "el agua") && strstr(usr, ": 4") && strstr(usr, "ninos"), "las instrucciones: %s", usr);   /* SOMA_646_ORQUESTA: 6 = portada + 4 + cierre */
     /* ---- guion -> diapositivas */
     static struct pr_pres p;
     const char *md = "```markdown\n# La energ\xc3\xad" "a solar\nC\xc3\xb3mo el sol mueve el mundo. Y m\xc3\xa1s cosas.\n\n## Agenda\n- Qu\xc3\xa9 es\n- C\xc3\xb3mo funciona\n  - Paneles\n  - Inversores\n- **Ventajas**\nNotas: Empezar con una pregunta.\n\n"

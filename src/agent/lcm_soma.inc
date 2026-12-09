@@ -1753,3 +1753,25 @@ int lcm_cmd(const char *args, char *out, uint32_t max)
     return 1;
 }
 /* SOMA_257_LCM fin */
+
+/* SOMA_648_AYUDA: la orden que el LCM entiende para una frase, SIN ejecutarla (para la ayuda de la Terminal). 1 = orden completa en
+ * `orden`; 2 = se sabe cual es pero le faltan datos (en `orden` la plantilla, con {A} archivo, {D} carpeta, {T} texto...); 0 = nada */
+int lcm_sugiere(const char *frase, char *orden, uint32_t cap);
+int lcm_sugiere(const char *frase, char *orden, uint32_t cap)
+{
+    if (cap) orden[0] = 0;
+    if (!frase || !*frase || !lcm_listo()) return 0;
+    if (__sync_lock_test_and_set(&lcm_cerrojo, 1)) return 0;
+    static struct lcm_res r;
+    lcm_traduce(frase, &r);
+    int ret = 0; uint32_t p = 0;
+    if (r.estado == LCM_ORDEN && r.orden[0]) { fb_puts(orden, cap, &p, r.orden); ret = 1; }
+    else if (r.estado == LCM_FALTA && r.intent >= 0) {
+        uint32_t n = lcm_m.it_ol[r.intent];
+        for (uint32_t i = 0; i < n && p + 1 < cap; i++) orden[p++] = (char)lcm_m.it_ord[r.intent][i];
+        orden[p] = 0; ret = 2;
+    }
+    __sync_lock_release(&lcm_cerrojo);
+    return ret;
+}
+

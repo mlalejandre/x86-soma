@@ -349,7 +349,8 @@ static void log_add(struct gui_chat_line *lines, int *count, const char *prefix,
 
 /* SOMA_PARCHE_024_TERM: el emulador de terminal vive en src/apps/term_ui.c (historial de 1000 lineas, barra de
  * desplazamiento, seleccion, portapapeles, menu y zoom). Aqui solo queda el historial de ordenes y el pegamento. */
-static char term_hist[16][256];
+#define TERM_HIST 64                                       /* SOMA_647_TERMINAL: antes 16 ordenes */
+static char term_hist[TERM_HIST][256];
 static int  term_hist_count = 0, term_hist_idx = -1;
 
 /* SOMA_203_INSTANCIAS: edicion e historial por terminal, nunca compartidos. */
@@ -357,12 +358,70 @@ struct her_terminal_session {
     int used;
     char cmd[256];
     uint32_t len, cursor;
-    char history[16][256];
+    char history[TERM_HIST][256];
     int hist_count, hist_idx;
+    char cwd[256];                                         /* SOMA_647_TERMINAL: la carpeta actual de esta terminal */
 };
 static struct her_terminal_session her_term_sessions[16];
 static int her_term_live = -1;
 static int her_tbg_slot;
+
+/* SOMA_647_TERMINAL: el indicador lleva la carpeta actual: "soma ~/Documentos> " (se pone al abrir la terminal y tras cada orden) */
+static char g_term_ind[200];
+static const char *term_indicador(void)
+{
+    char c[160]; tc_ruta_corta(shell_cwd_get(), c, sizeof c);
+    uint32_t p = 0; g_term_ind[0] = 0;
+    soma_str_put(g_term_ind, sizeof g_term_ind, &p, "\033[1;36msoma");
+    if (c[0]) { soma_str_put(g_term_ind, sizeof g_term_ind, &p, " \033[1;34m"); soma_str_put(g_term_ind, sizeof g_term_ind, &p, c); }
+    soma_str_put(g_term_ind, sizeof g_term_ind, &p, "\033[1;32m>\033[0m ");
+    term_set_prompt(her_term_live > 0 ? her_term_live : 0, g_term_ind);
+    term_set_carpeta(c);                                          /* SOMA_648_AYUDA: y en el titulo */
+    return g_term_ind;
+}
+
+#include "agent_ruta.h"                                    /* SOMA_647_TERMINAL: ar_frase_tras_orden */
+#include "ayuda_core.h"                                    /* SOMA_648_AYUDA */
+/* SOMA_647_TERMINAL: la primera palabra es claramente una orden mal escrita: se dice y la linea corregida queda escrita para
+ * aceptarla con Intro (o cambiarla). 1 = era eso. */
+static int term_errata(const char *linea)
+{
+    static const char *nombres[400]; const char *mejor = 0;
+    char w0[40]; uint32_t k = 0; while (linea[k] && linea[k] != ' ' && k + 1 < sizeof w0) { w0[k] = linea[k]; k++; } w0[k] = 0;
+    {   /* solo en lineas con pinta de orden: dos palabras como mucho y la segunda no es un articulo ("lista los archivos..." es una frase) */
+        int pal = 0, en = 0; for (const char *z = linea; *z; z++) { int l = *z != ' '; if (l && !en) pal++; en = l; }
+        if (pal > 2 || (pal == 2 && ar_frase_tras_orden(linea))) return 0;
+        const char *r = linea + k; while (*r == ' ') r++;
+        static const char *const det[] = { "el", "la", "los", "las", "un", "una", "mi", "mis", "a", "de", "que", 0 };
+        for (int i = 0; det[i] && *r; i++) { uint32_t j = 0; while (det[i][j] && r[j] == det[i][j]) j++; if (!det[i][j] && (!r[j] || r[j] == ' ')) return 0; }
+    }
+    int nn = shell_autocomplete("", 0, nombres, 400);
+    if (!tc_errata_clara(w0, nombres, nn, &mejor)) return 0;
+    static char m[300]; uint32_t q = 0;
+    soma_str_put(m, sizeof m, &q, "No existe la orden \033[1;37m"); soma_str_put(m, sizeof m, &q, w0);
+    soma_str_put(m, sizeof m, &q, "\033[0m: \302\277quer\303\255as decir \033[1;33m"); soma_str_put(m, sizeof m, &q, mejor);
+    soma_str_put(m, sizeof m, &q, "\033[0m?");
+    term_print(m);
+    char sg[256]; uint32_t o = 0; sg[0] = 0;                         /* SOMA_648_AYUDA: como sugerencia (Intro o Tab), no escrita */
+    soma_str_put(sg, sizeof sg, &o, mejor); soma_str_put(sg, sizeof sg, &o, linea + k);
+    term_set_sugerencia(sg, 1);
+    return 1;
+}
+
+/* SOMA_648_AYUDA: una pregunta de como se hace algo va a la ayuda (orden ayuda), en segundo plano porque puede preguntar al modelo.
+ * Al terminar, la orden propuesta queda escrita en la linea (gui.c, tbg_state == 2). 1 = era eso. */
+static int tbg_start(const char *cmd);
+static int term_pregunta_ayuda(const char *linea)
+{
+    static char pq[512], orden[600];
+    if (!ay_es_pregunta(linea, pq, sizeof pq) || ar_pantalla(linea)) return 0;
+    uint32_t p = 0; orden[0] = 0;
+    soma_str_put(orden, sizeof orden, &p, "ayuda "); soma_str_put(orden, sizeof orden, &p, pq);
+    if (tbg_start(orden) != 0) { term_print("Espera: la orden anterior sigue en marcha."); return 1; }
+    her_tbg_slot = her_term_live;
+    term_print("\033[1;30mBusco la orden para eso...\033[0m");
+    return 1;
+}
 
 static int her_term_alloc(void)
 {
@@ -385,6 +444,7 @@ static void her_term_focus(int slot)
         old->len = cur_cmd_len; old->cursor = cur_cursor_pos;
         memcpy(old->history, term_hist, sizeof term_hist);
         old->hist_count = term_hist_count; old->hist_idx = term_hist_idx;
+        { const char *c = shell_cwd_get(); uint32_t i = 0; while (c[i] && i + 1 < sizeof old->cwd) { old->cwd[i] = c[i]; i++; } old->cwd[i] = 0; }   /* SOMA_647_TERMINAL */
     }
     if (slot > 0 && slot < 16 && her_term_sessions[slot].used) {
         if (!term_ui_select(slot)) return;  /* OOM: nunca mostrar el estado de otra instancia. */
@@ -393,6 +453,7 @@ static void her_term_focus(int slot)
         cur_cmd_len = next->len; cur_cursor_pos = next->cursor;
         memcpy(term_hist, next->history, sizeof term_hist);
         term_hist_count = next->hist_count; term_hist_idx = next->hist_idx;
+        if (next->cwd[0]) shell_cwd_pon(next->cwd);                /* SOMA_647_TERMINAL */
         her_term_live = slot;
     } else {
         (void)term_ui_select(0);
@@ -421,6 +482,8 @@ static void her_term_kill(int slot)
 
 #define term_add_line(line, mv) term_print(line)
 
+#include "llm.h"                                           /* SOMA_647_TERMINAL: el modelo en el banner */
+#include "llm_proto.h"
 static void term_init_banner(uint32_t max_visible) {
     (void)max_visible;
     term_ui_init();
@@ -461,11 +524,20 @@ static void term_init_banner(uint32_t max_visible) {
             ln[k] = 0; term_add_line(ln, 0);
         }
     }
-    term_add_line("                               \033[1;33mAgente: \033[1;37mSeppia Qwen4-35B-A3B (ReAct LAN)\033[0m", 0);
+    {   /* SOMA_647_TERMINAL: el modelo que hay elegido de verdad (antes ponia siempre Seppia) */
+        const struct llm_conf *lc = llm_conf_get();
+        char ln[200]; uint32_t p = 0;
+        soma_str_put(ln, sizeof ln, &p, "                               \033[1;33mAgente: \033[1;37m");
+        soma_str_put(ln, sizeof ln, &p, lc && lc->model[lc->prov][0] ? lc->model[lc->prov] : "(sin modelo: Ajustes > IA)");
+        soma_str_put(ln, sizeof ln, &p, "\033[0m");
+        term_add_line(ln, 0);
+    }
     term_add_line("", 0);
     term_add_line("\033[1;36m----------------------------------------------------------------------\033[0m", 0);
-    term_add_line(" \033[1;37mSOMA 0.3 pre-beta :: Escribe '\033[1;32msoma <mision>\033[1;37m' para el Agente o '\033[1;33mhelp\033[1;37m'.\033[0m", 0);
+    term_add_line(" \033[1;37mEscribe una orden o p\303\255delo con una frase: \033[1;32mmuestrame los archivos de Documentos\033[0m", 0);
+    term_add_line(" \033[1;33m?\033[1;37m pregunta c\303\263mo se hace algo  \033[1;33mTab\033[1;37m completa  \033[1;33mflechas\033[1;37m historial  \033[1;33mcd\033[1;37m cambia de carpeta  \033[1;33mhelp\033[1;37m las \303\263rdenes\033[0m", 0);
     term_add_line("\033[1;36m----------------------------------------------------------------------\033[0m", 0);
+    (void)term_indicador();
 }
 
 static void render_real_terminal(uint32_t lx, uint32_t ly, uint32_t lw, uint32_t lh, const char *cmd, uint32_t cmd_len, uint32_t cursor_pos, int show_cursor) {

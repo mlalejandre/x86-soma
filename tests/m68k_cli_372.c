@@ -25,13 +25,13 @@ int main(int argc,char**argv){
   tot++;
   uint32_t usp=(c.sr&0x2000)?c.osp:c.a[7], ssp=(c.sr&0x2000)?c.a[7]:c.osp;
   int bien=1; char why[300]=""; 
-  for(int i=0;i<8;i++)if(c.d[i]!=F.d[i]){bien=0;sprintf(why+strlen(why),"d%d=%08x(%08x) ",i,c.d[i],F.d[i]);}
-  for(int i=0;i<7;i++)if(c.a[i]!=F.a[i]){bien=0;sprintf(why+strlen(why),"a%d=%08x(%08x) ",i,c.a[i],F.a[i]);}
-  if(usp!=F.usp){bien=0;sprintf(why+strlen(why),"usp=%08x(%08x) ",usp,F.usp);}
-  if(ssp!=F.ssp){bien=0;sprintf(why+strlen(why),"ssp=%08x(%08x) ",ssp,F.ssp);}
-  if(c.sr!=F.sr){bien=0;sprintf(why+strlen(why),"sr=%04x(%04x) ",c.sr,F.sr);}
-  if((c.pc&0xFFFFFF)!=(F.pc&0xFFFFFF)){bien=0;sprintf(why+strlen(why),"pc=%06x(%06x) ",c.pc,F.pc);}
-  for(int i=0;i<F.nram;i++)if(M[F.ram[i][0]&0xFFFFFF]!=F.ram[i][1]){bien=0;sprintf(why+strlen(why)>250?why+250:why+strlen(why),"m[%06x]=%02x(%02x) ",F.ram[i][0],M[F.ram[i][0]&0xFFFFFF],F.ram[i][1]);break;}
+  for(int i=0;i<8;i++)if(c.d[i]!=F.d[i]){bien=0;snprintf(why+strlen(why),sizeof why-strlen(why),"d%d=%08x(%08x) ",i,c.d[i],F.d[i]);}
+  for(int i=0;i<7;i++)if(c.a[i]!=F.a[i]){bien=0;snprintf(why+strlen(why),sizeof why-strlen(why),"a%d=%08x(%08x) ",i,c.a[i],F.a[i]);}
+  if(usp!=F.usp){bien=0;snprintf(why+strlen(why),sizeof why-strlen(why),"usp=%08x(%08x) ",usp,F.usp);}
+  if(ssp!=F.ssp){bien=0;snprintf(why+strlen(why),sizeof why-strlen(why),"ssp=%08x(%08x) ",ssp,F.ssp);}
+  if(c.sr!=F.sr){bien=0;snprintf(why+strlen(why),sizeof why-strlen(why),"sr=%04x(%04x) ",c.sr,F.sr);}
+  if((c.pc&0xFFFFFF)!=(F.pc&0xFFFFFF)){bien=0;snprintf(why+strlen(why),sizeof why-strlen(why),"pc=%06x(%06x) ",c.pc,F.pc);}
+  for(int i=0;i<F.nram;i++)if(M[F.ram[i][0]&0xFFFFFF]!=F.ram[i][1]){bien=0;snprintf(why+strlen(why)>250?why+250:why+strlen(why),50,"m[%06x]=%02x(%02x) ",F.ram[i][0],M[F.ram[i][0]&0xFFFFFF],F.ram[i][1]);break;}
   if(bien){ok++; if(cy==len)ciclos_ok++; else if(mostrar>0 && getenv("CIC")){mostrar--;printf("  ciclos %s: %d (%d)\n",nombre,cy,len);}}
   else if(mostrar>0){mostrar--;printf("  FALLO %s: %s\n",nombre,why);}
   for(int i=0;i<F.nram;i++)M[F.ram[i][0]&0xFFFFFF]=0; for(int i=0;i<I.nram;i++)M[I.ram[i][0]&0xFFFFFF]=0;

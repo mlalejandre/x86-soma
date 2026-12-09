@@ -98,7 +98,7 @@ int main(void)
         "SOMA-PRES 1\ntema 8\ndiapo portada corte 0 - 0\n", "SOMA-PRES 1\nformato 3:2\ndiapo portada corte 0 - 0\n", "SOMA-PRES 1\ndiapo portada corte 99999 - 0\n" };
     for (unsigned k = 0; k < sizeof MALOS / sizeof *MALOS; k++) CHECK(pr_lee(&q, MALOS[k], (uint32_t)strlen(MALOS[k])) != 0, "malo %u rechazado", k);
     { const char *bien = "SOMA-PRES 1\ndiapo blanco corte 0 - 0\n"; CHECK(pr_lee(&q, bien, (uint32_t)strlen(bien)) == 0 && q.n == 1 && q.d[0].nelem == 0, "minimo valido"); }
-    { char big[200000]; int k = sprintf(big, "SOMA-PRES 1\n"); for (int i = 0; i < PR_MAX + 1; i++) k += sprintf(big + k, "diapo blanco corte 0 - 0\n");
+    { char big[200000]; int k = snprintf(big, sizeof big, "SOMA-PRES 1\n"); for (int i = 0; i < PR_MAX + 1; i++) k += snprintf(big + k, sizeof big - (size_t)k, "diapo blanco corte 0 - 0\n");
       CHECK(pr_lee(&q, big, (uint32_t)k) != 0, "mas de %d diapositivas: no", PR_MAX); }
     for (int it = 0; it < 3000; it++) {                               /* mutaciones al azar: nada se rompe; si se lee, se vuelve a guardar */
         memcpy(t2, t1, (size_t)n1); int n = n1;

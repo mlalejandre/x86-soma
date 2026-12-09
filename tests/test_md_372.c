@@ -25,7 +25,7 @@ static void hash(char out[65])
     int w = md_ancho(&M), h = md_alto(&M); static uint8_t b[320 * 240 * 3]; uint32_t k = 0;
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { uint32_t v = M.pantalla[y * VDP_ANCHO + x]; b[k++] = (uint8_t)(((v >> 16 & 255) + 8) / 17); b[k++] = (uint8_t)(((v >> 8 & 255) + 8) / 17); b[k++] = (uint8_t)(((v & 255) + 8) / 17); }
     uint8_t d[32]; sha256(b, k, d);
-    for (int i = 0; i < 32; i++) sprintf(out + 2 * i, "%02x", d[i]);
+    for (int i = 0; i < 32; i++) snprintf(out + 2 * i, 3, "%02x", d[i]);
 }
 static double goertzel(const int16_t *x, int nm, double f, double fs)
 {

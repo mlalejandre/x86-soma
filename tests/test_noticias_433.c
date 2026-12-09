@@ -35,7 +35,7 @@ int main(void)
     CK(nt_busca_plan("tema: x\nperiodo: 0\nES: x\n", &p) == 1 && p.dias == 1);
     CK(nt_busca_plan("Lo siento, no puedo ayudar con eso.", &p) == 0);
     CK(nt_busca_plan("", &p) == 0 && nt_busca_plan(0, &p) == 0);
-    {   char b[4000]; size_t k = 0; for (int i = 0; i < 20; i++) k += (size_t)sprintf(b + k, "ES: busqueda numero %d\n", i);
+    {   char b[4000]; size_t k = 0; for (int i = 0; i < 20; i++) k += (size_t)snprintf(b + k, sizeof b - k, "ES: busqueda numero %d\n", i);
         CK(nt_busca_plan(b, &p) == NT_PLAN_MAX); }
     {   char b[600]; memset(b, 'a', sizeof b); memcpy(b, "ES: ", 4); b[sizeof b - 1] = 0;   /* larguisima: se corta */
         CK(nt_busca_plan(b, &p) == 1 && strlen(p.q[0]) < NT_PLAN_Q); }

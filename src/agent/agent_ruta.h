@@ -60,4 +60,24 @@ int ar_red(const char *mission);
  * wikipedia...", "...en la wikipedia offline" (la IA responde con la Wikipedia descargada). */
 enum { AR_WI_ABRE = 1, AR_WI_PREGUNTA = 2 };
 int ar_wiki(const char *mission);
+
+/* SOMA_646_ORQUESTA: preguntas sobre los archivos de una carpeta ("muestrame los archivos de Documentos que empiecen por a",
+ * "cuantos pdf hay en Descargas", "que hay en la carpeta Proyectos/web", "las carpetas de Documentos"). Escribe en `orden` la orden
+ * `listar <carpeta> [patron] [-c] [-d] [-f] [-r]` (la carpeta tal como la dijo la persona: la resuelve `listar`). 1 = es eso. */
+int ar_archivos(const char *mission, char *orden, uint32_t cap);
+/* SOMA_646_ORQUESTA: lo que se pide hacer con un archivo o una carpeta de la persona, con las palabras que uso: `a` es lo que se
+ * nombra primero ("carta_banco.txt", "la receta de la paella", "Viajes") y `b` el destino o el nuevo nombre ("Proyectos",
+ * "carta_al_banco.txt"). Lo resuelve y lo hace el nucleo (orquesta.c). Para LEE e IA, `b` queda vacio; para BUSCA, `a` es lo buscado. */
+enum { AR_AA_NADA = 0, AR_AA_LEE, AR_AA_IA, AR_AA_CARPETA, AR_AA_RENOMBRA, AR_AA_MUEVE, AR_AA_COPIA, AR_AA_BORRA, AR_AA_COMPRIME, AR_AA_BUSCA };
+struct ar_accion { int op; char a[200]; char b[200]; char formato[12]; };
+int ar_accion_archivo(const char *mission, struct ar_accion *q);
+/* SOMA_646_ORQUESTA: una peticion con dos tareas distintas encadenadas ("lee el acta y hazme una presentacion con los acuerdos",
+ * "investiga X y mandale un correo a Ana con lo que encuentres"): la orquesta el modelo por pasos (con pide), no la primera
+ * aplicacion que reconozca una palabra. "escribe una carta y guardala" o "y abrelo" no cuentan (es la misma tarea). */
+int ar_compuesta(const char *mission);
+/* SOMA_646_ORQUESTA: ¿la linea escrita en la Terminal es una frase para SOMA (y no una orden mal escrita)? */
+int ar_es_frase(const char *linea);
+/* SOMA_646_ORQUESTA: empieza por el nombre de una orden pero es una frase ("copia la receta a Proyectos", "correo a Ana diciendole..."):
+ * tres palabras o mas y la segunda es un articulo o una preposicion. La orden se reconoce fuera (la tabla de ordenes es del nucleo). */
+int ar_frase_tras_orden(const char *linea);
 #endif

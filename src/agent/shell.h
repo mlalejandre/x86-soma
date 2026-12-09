@@ -28,6 +28,8 @@ int  shell_html_source(int check, const char *src, uint32_t len, const char *inp
 int  shell_c_source(int check, const char *src, uint32_t len, const char *input, char *out, uint32_t cap, uint32_t max_ms);        /* SOMA_265_CC */
 int  dispatch_command(const char *cmd_line, char *out_buf, uint32_t max_out);
 int  dispatch_command_usuario(const char *cmd_line, char *out_buf, uint32_t max_out);   /* SOMA_268_ACCESO */
+const char *shell_cwd_get(void);                    /* SOMA_647_TERMINAL: la carpeta actual de la persona ("" = ninguna) */
+void shell_cwd_pon(const char *ruta);
 int  dispatch_agent_command(const char *cmd_line, char *out_buf, uint32_t max_out);
 int  shell_autocomplete(const char *prefix, uint32_t plen, const char *matches[], int max_matches);
 void show_somafetch(char *out_buf, uint32_t max_out);

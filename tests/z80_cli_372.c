@@ -22,8 +22,8 @@ int main(int argc,char**argv){
   int cy=z80_paso(&z);
   unsigned G[25]={z.pc,z.sp,z.a,z.b,z.c,z.d,z.e,z.f,z.h,z.l,z.i,z.r,z.ei,z.wz,z.ix,z.iy,z.af2,z.bc2,z.de2,z.hl2,z.im,F[21],z.q,z.iff1,z.iff2};
   int bien=1; char why[400]="";
-  for(int i=0;i<25;i++){ if(i==12||i==21)continue; if(G[i]!=F[i]){bien=0;sprintf(why+strlen(why),"%s=%x(%x) ",K[i],G[i],F[i]);} }
-  for(int i=0;i<nf;i++)if(M[fr[i][0]]!=fr[i][1]){bien=0;sprintf(why+strlen(why),"m[%x]=%x(%x) ",fr[i][0],M[fr[i][0]],fr[i][1]);break;}
+  for(int i=0;i<25;i++){ if(i==12||i==21)continue; if(G[i]!=F[i]){bien=0;snprintf(why+strlen(why),sizeof why-strlen(why),"%s=%x(%x) ",K[i],G[i],F[i]);} }
+  for(int i=0;i<nf;i++)if(M[fr[i][0]]!=fr[i][1]){bien=0;snprintf(why+strlen(why),sizeof why-strlen(why),"m[%x]=%x(%x) ",fr[i][0],M[fr[i][0]],fr[i][1]);break;}
   tot++; if(bien){ok++; if(cy==ciclos)cok++; else if(mostrar>0&&getenv("CIC")){mostrar--;printf("  ciclos %s %d (%d)\n",nombre,cy,ciclos);}}
   else if(mostrar>0){mostrar--;printf("  FALLO %s: %s\n",nombre,why);}
   for(int i=0;i<nf;i++)M[fr[i][0]]=0; for(int i=0;i<nr;i++)M[ram[i][0]]=0;

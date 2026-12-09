@@ -43,6 +43,51 @@ def scan_sources(root: Path):
     return unsafe, todos, sorted(sizes, reverse=True)
 
 
+# SOMA_650_CI_MAC: lo que rompe la CI de macOS (Apple clang, AArch64) y en Linux pasa sin aviso. Se busca en las pruebas del
+# anfitrion (tests/, salvo los programas para el compilador de SOMA) y en src/: asi la CI de Linux lo dice antes que la del Mac.
+MAC_TESTS = ("sprintf", "vsprintf", "gets", "tmpnam", "tempnam", "mktemp", "vfork")
+# __builtin_setjmp/__builtin_longjmp: clang no los tiene en AArch64. Lo nuevo usa src/core/salto.h; estos ya estaban y sus
+# pruebas se omiten en el Mac diciendolo (no compilan alli por otras razones: ensamblador x86, secciones ELF).
+SETJMP_PERMITIDOS = {"src/core/salto.h", "src/ui/gui.c", "src/apps/browser.c", "src/apps/web_js_co.c", "src/apps/web_js_api.c",
+                     "src/apps/web_js_run.c", "src/apps/web_js_lib4.c", "src/apps/web_js_parse.c", "src/ui/gui_lang.c"}
+
+
+def mac_check(root: Path):
+    """Devuelve [(archivo, linea, motivo)]."""
+    out = []
+    fn_re = re.compile(r"\b(" + "|".join(MAC_TESTS) + r")\s*\(")
+    sj_re = re.compile(r"\b__builtin_(setjmp|longjmp)\s*\(")
+    lit_re = re.compile(r'"(?:[^"\\\n]|\\.)*"')
+
+    def mas_lit(line):
+        """"texto" + 2 (sin conversion delante): clang -Wstring-plus-int, error con -Werror"""
+        sin_car = re.sub(r"'(?:[^'\\\n]|\\.)'", "' '", line)
+        for m in lit_re.finditer(sin_car):
+            if re.match(r"\s*\+\s*[\w(]", sin_car[m.end():]) and not sin_car[:m.start()].rstrip().endswith(")"):
+                return True
+        return False
+    files = [p for p in (root / "tests").rglob("*.c") if "cc_265" not in p.parts] if (root / "tests").is_dir() else []
+    files += [p for p in (root / "src").rglob("*") if p.suffix in (".c", ".h")]
+    for p in sorted(files):
+        rel = p.relative_to(root).as_posix()
+        if rel.startswith("src/user/"):
+            continue                                    # programas de SOMA: no se compilan con el compilador del anfitrion
+        raw = p.read_text(encoding="utf-8", errors="replace")
+        if "sprintf" not in raw and "__builtin_" not in raw and '"' not in raw:
+            continue
+        for i, line in enumerate(strip_comments(raw).splitlines(), 1):
+            if rel.startswith("tests/") and "asm" not in line and mas_lit(line):
+                out.append((rel, i, "cadena + numero (clang -Wstring-plus-int): usa &\"texto\"[n]"))
+            sin = re.sub(r'"(?:[^"\\\n]|\\.)*"', '""', line)
+            if rel.startswith("tests/"):
+                for m in fn_re.finditer(sin):
+                    out.append((rel, i, m.group(1) + ": obsoleta en macOS (error con -Werror); usa snprintf/mkstemp"))
+            if rel not in SETJMP_PERMITIDOS:
+                for m in sj_re.finditer(sin):
+                    out.append((rel, i, "__builtin_" + m.group(1) + ": clang no lo tiene en AArch64; usa salto.h"))
+    return out
+
+
 def protected_sets(root: Path):
     py = set()
     ej = root / "ejecutar.py"
@@ -141,8 +186,14 @@ def main() -> int:
     if not problemas:
         print("   coherente")
     srcfs_bad = srcfs_check(root)
+    mac = mac_check(root)                                            # SOMA_650_CI_MAC
+    print(f"== Compatibilidad con la CI de macOS: {len(mac)} problemas")
+    for f, i, motivo in mac[:40]:
+        print(f"   {f}:{i}: {motivo}")
+    if not mac:
+        print("   bien")
     # SOMA_307_SEGURIDAD: con --strict (make ci) tambien falla si el SO y el anfitrion no protegen lo mismo
-    return 1 if (a.strict and (total or srcfs_bad or problemas)) else 0
+    return 1 if (a.strict and (total or srcfs_bad or problemas or mac)) else 0
 
 
 if __name__ == "__main__":

@@ -105,7 +105,12 @@ void term_set_prompt(int slot, const char *p)
     ++tu_ver;                                                     /* SOMA_547_TERMINAL_QUIETA */
     if (!p) { g_prompt_vis = -1; g_prompt_slot = -1; return; }
     int n = 0, v = 0;
-    for (; p[n] && n < (int)sizeof g_prompt - 1; ++n) { g_prompt[n] = p[n]; if (((uint8_t)p[n] & 0xC0) != 0x80) v++; }
+    for (int esc = 0; p[n] && n < (int)sizeof g_prompt - 1; ++n) {       /* SOMA_647_TERMINAL: los colores ANSI no ocupan sitio */
+        g_prompt[n] = p[n];
+        if (p[n] == 27) { esc = 1; continue; }
+        if (esc) { if ((p[n] >= 'A' && p[n] <= 'Z') || (p[n] >= 'a' && p[n] <= 'z')) esc = 0; continue; }
+        if (((uint8_t)p[n] & 0xC0) != 0x80) v++;
+    }
     g_prompt[n] = 0; g_prompt_vis = v; g_prompt_slot = slot;
 }
 static const char *cur_prompt(void) { return g_prompt_vis >= 0 && g_prompt_slot == term_active_slot ? g_prompt : PROMPT; }
@@ -271,6 +276,36 @@ static void draw_popup(void)
     }
 }
 
+/* SOMA_648_AYUDA: la sugerencia "fantasma" de la linea de ordenes (atenuada, no forma parte de la linea): la orden que propone la ayuda
+ * o la correccion de una errata. Se acepta con Tab (y con Intro si `intro`); desaparece al escribir. Y la carpeta en el titulo. */
+static char g_ghost[200]; static int g_ghost_intro;
+static char g_carpeta[120];
+void term_set_sugerencia(const char *s, int intro)
+{
+    ++tu_ver;
+    uint32_t i = 0; while (s && s[i] && i + 1 < sizeof g_ghost) { g_ghost[i] = s[i]; i++; }
+    g_ghost[i] = 0; g_ghost_intro = intro;
+}
+const char *term_sugerencia(int *intro) { if (intro) *intro = g_ghost_intro; return g_ghost; }
+/* SOMA_649_TERMINAL_VIVA: el estado de lo que esta en marcha (SOMA o una orden lenta), atenuado en la linea vacia, en su sitio */
+static char g_estado[200];
+void term_set_estado(const char *e)
+{
+    uint32_t i = 0; int cambia = 0;
+    while (e && e[i] && i + 1 < sizeof g_estado) { if (g_estado[i] != e[i]) cambia = 1; g_estado[i] = e[i]; i++; }
+    if (g_estado[i]) cambia = 1;
+    g_estado[i] = 0;
+    if (cambia) ++tu_ver;
+}
+void term_set_carpeta(const char *c)
+{
+    uint32_t i = 0, cambia = 0;
+    while (c && c[i] && i + 1 < sizeof g_carpeta) { if (g_carpeta[i] != c[i]) cambia = 1; g_carpeta[i] = c[i]; i++; }
+    if (g_carpeta[i]) cambia = 1;
+    g_carpeta[i] = 0;
+    if (cambia) ++tu_ver;
+}
+
 void term_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, const char *cmd, uint32_t cmd_len, uint32_t cursor_pos, int focused)
 {
     ensure_init();
@@ -285,6 +320,17 @@ void term_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, const char 
         char live[TC_RAW]; int p = 0;
         for (const char *s = cur_prompt(); *s && p < TC_RAW - 1; ++s) live[p++] = *s;
         for (uint32_t i = 0; i < cmd_len && p < TC_RAW - 1; ++i) live[p++] = cmd[i];
+        if (!cmd_len && g_estado[0]) {                                   /* SOMA_649_TERMINAL_VIVA: lo que esta en marcha */
+            const char *a = "\033[1;33m"; while (*a && p < TC_RAW - 1) live[p++] = *a++;
+            for (const char *g = g_estado; *g && p < TC_RAW - 1; ++g) live[p++] = *g;
+            a = "\033[0m"; while (*a && p < TC_RAW - 1) live[p++] = *a++;
+        } else
+        if (!cmd_len && g_ghost[0]) {                                     /* SOMA_648_AYUDA: la sugerencia, atenuada */
+            const char *a = "\033[1;30m"; while (*a && p < TC_RAW - 1) live[p++] = *a++;
+            for (const char *g = g_ghost; *g && p < TC_RAW - 1; ++g) live[p++] = *g;
+            a = g_ghost_intro ? "   (Intro o Tab)\033[0m" : "   (Tab la escribe)\033[0m";
+            while (*a && p < TC_RAW - 1) live[p++] = *a++;
+        }
         live[p] = 0;
         if (live_on) tc_replace_last(TC, live); else { tc_add(TC, live); live_on = 1; }
     }
@@ -296,7 +342,15 @@ void term_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, const char 
     fb_fill_rect((uint32_t)x, (uint32_t)(y + HDR_H - 1), (uint32_t)w, 1, 0x00334155);
     {
         int room = G.btn[0][0] - (x + 16) - 8;
-        const char *title = room >= 41 * 8 ? "soma@soma-node1: ~ (tty1) - Terminal SOMA" : room >= 22 * 8 ? "soma@soma-node1: ~ (tty1)" : room >= 8 * 8 ? "Terminal" : "";
+        char tt[200]; int q = 0;                                          /* SOMA_648_AYUDA: la carpeta actual en el titulo */
+        const char *c = g_carpeta[0] ? g_carpeta : "~";
+        for (const char *a = "soma@soma-node1: "; *a; a++) tt[q++] = *a;
+        for (const char *a = c; *a && q < 150; a++) tt[q++] = *a;
+        int corto = q;
+        for (const char *a = " - Terminal SOMA"; *a && q < 190; a++) tt[q++] = *a;
+        tt[q] = 0;
+        if (room < q * 8) tt[corto] = 0;
+        const char *title = room >= corto * 8 ? tt : room >= 8 * 8 ? "Terminal" : "";
         font_draw_string((uint32_t)x + 16, (uint32_t)y + 13, title, 0x00F8FAFC, 1);
     }
     int pops = popup;
@@ -615,9 +669,10 @@ int term_key(char c, struct term_edit *ed)
     case 29: tc_scroll_by(TC, -(rows - 1), rows); return 1;                   /* AvPag */
     case 30: zoom(-1); return 1;                                               /* Ctrl - */
     case 31: zoom(1); return 1;                                                /* Ctrl + */
-    case 3:  if (has_sel()) copy_selection(); return 1;                        /* Ctrl+C: copia (si no hay seleccion, no hace nada) */
+    case 3:  if (has_sel()) { copy_selection(); return 1; } return 0;         /* Ctrl+C: copia; sin seleccion, SOMA_649: para (gui.c) */
     case 22: do_paste(ed); return 1;                                           /* Ctrl+V */
     case 12: term_clear(); return 1;                                           /* Ctrl+L */
+    case 21: *ed->len = 0; *ed->cur = 0; ed->buf[0] = 0; term_note_input(); return 1;   /* SOMA_647_TERMINAL: Ctrl+U borra la linea */
     case 1:  *ed->cur = 0; term_note_input(); last_cursor_ms = timer_get_uptime_ms(); return 1;          /* Inicio */
     case 5:  *ed->cur = *ed->len; term_note_input(); last_cursor_ms = timer_get_uptime_ms(); go_bottom(); return 1;   /* Fin */
     case 4:                                                                    /* Supr */

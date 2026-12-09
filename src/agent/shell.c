@@ -41,6 +41,10 @@
 #include "httpd.h"
 #include "rng.h"
 #include "agent_net.h"
+#include "agent_ruta.h"      /* SOMA_646_ORQUESTA: ar_es_frase */
+#include "terminal_core.h"   /* SOMA_647_TERMINAL */
+#include "ayuda_core.h"      /* SOMA_648_AYUDA */
+#include "unidades.h"        /* SOMA_647_TERMINAL: unid_tam */
 #include "agent_lectura.h"   /* SOMA_387_LECTURA */
 #include "agent_ordenes.h"      /* SOMA_398_ORDENES_AGENTE */
 /* SOMA_398_ORDENES_AGENTE: la ultima mision que escribio el USUARIO (agent.c la pasa; no las que delega un agente) */
@@ -418,10 +422,23 @@ static int agent_cmd_is_external(const char *c)
 int shell_agent_mode(void) { return agent_dispatch_mode; }
 
 /* SOMA_268_ACCESO: lo que escribe la persona en el terminal (GUI o de texto): se ejecuta en sesion de usuario */
+/* SOMA_647_TERMINAL: la carpeta actual de la persona (cd, pwd). Empieza en Mi unidad en cuanto esta montada; las ordenes de archivos
+ * que escribe la persona (no las de los agentes) entienden rutas relativas, "~", "." y "..". */
+static char shell_cwd[256];
+const char *shell_cwd_get(void)
+{
+    if (!shell_cwd[0]) { uint64_t t = 0; int dir = 0; if (unid_tam("/usuario", &t, &dir) == 0 && dir) { const char *c = "/usuario"; uint32_t i = 0; while (c[i]) { shell_cwd[i] = c[i]; i++; } shell_cwd[i] = 0; } }
+    return shell_cwd;
+}
+void shell_cwd_pon(const char *r) { uint32_t i = 0; while (r && r[i] && i + 1 < sizeof shell_cwd) { shell_cwd[i] = r[i]; i++; } shell_cwd[i] = 0; }
+
 int dispatch_command_usuario(const char *cmd_line, char *out_buf, uint32_t max_out)
 {
     int antes = vfs_sesion_usuario(1);
-    int r = dispatch_command(cmd_line, out_buf, max_out);
+    static char reesc[1024];
+    const char *linea = cmd_line;
+    if (tc_reescribe(shell_cwd_get(), cmd_line, reesc, sizeof reesc)) linea = reesc;     /* SOMA_647_TERMINAL */
+    int r = dispatch_command(linea, out_buf, max_out);
     vfs_sesion_usuario(antes);
     return r;
 }
@@ -655,7 +672,7 @@ void show_somafetch(char *out_buf, uint32_t max_out)
     kheap_stats(&h_used, &h_free);
 
     kprint("\n");
-    kprint("\033[1;36m  ____  ____  __  __    _      \033[1;33mOS:     \033[1;37mSOMA v0.2 \033[0;36m(Multi-Agente)\033[0m\n");
+    kprint("\033[1;36m  ____  ____  __  __    _      \033[1;33mOS:     \033[1;37mSOMA 0.3 pre-beta \033[0;36m(Multi-Agente)\033[0m\n");
     kprint("\033[1;36m / ___|/ __ \\|  \\/  |  / \\     \033[1;33mKernel: \033[1;37m" MYOS_ARCH_NAME " Bare-Metal \033[1;32m(HAL v1)\033[0m\n");
     kprint("\033[1;36m \\___ \\ |  | | |\\/| | / _ \\    \033[1;33mUptime: \033[1;37m");
     if (h > 0) { kprint_dec(h); kprint("h "); }
@@ -773,6 +790,7 @@ static int cmd_actualizacion(const char *args, char *out_buf, uint32_t max_out) 
 #include "shell_js.c"              /* SOMA_274_JS: JavaScript (orden js) */
 #include "shell_html.c"            /* SOMA_275_HTML: webs (orden html) */
 #include "shell_utilidades.c"      /* utilidades de terminal */
+#include "shell_listar.c"          /* SOMA_646_ORQUESTA: listar con filtros (despues de las utilidades: usa sus ayudantes) */
 #include "lcm_ordenes_shell.inc"    /* SOMA_258_LCM: ordenes cerrar y contiene (despues de las utilidades: usa sus ayudantes) */
 #include "llm_limites_shell.inc"    /* SOMA_260_LLM_TAM: orden llm-limites */
 
@@ -913,13 +931,13 @@ static const struct command_entry cmd_table[] = {
     { "halt",         cmd_halt,         CMD_F_NORMAL, "Sincroniza discos y detiene la CPU (HLT)" },
 
     /* Sistema de Archivos y Coreutils */
-    { "ls",           cmd_ls,           CMD_F_SAFE,   "Lista archivos persistentes del RamFS" },
+    { "ls",           cmd_ls,           CMD_F_SAFE,   "Lista una carpeta (sin ruta, la actual; con comodines: ls *.txt)" },   /* SOMA_647_TERMINAL */
     { "cat",          cmd_cat,          CMD_F_SAFE,   "Muestra el contenido de un archivo" },
     { "mirar",        cmd_mirar,        CMD_F_SAFE,   "Mira una imagen con el modelo de IA (si tiene vision): mirar <ruta|pantalla> [pregunta]" },   /* SOMA_355_STRATA */
     { "write",        cmd_write,        CMD_F_SAFE,   "Crea o sobrescribe un archivo en RamFS" },
     { "rm",           cmd_rm,           CMD_F_SAFE,   "Elimina un archivo del RamFS" },
     { "cp",           cmd_cp,           CMD_F_SAFE,   "Copia un archivo a una nueva ruta" },
-    { "mv",           cmd_mv,           CMD_F_SAFE,   "Mueve o renombra un archivo en RamFS" },
+    { "mv",           cmd_mv,           CMD_F_SAFE,   "Mueve o renombra un archivo" },
     { "touch",        cmd_touch,        CMD_F_SAFE,   "Crea un archivo vacio si no existe" },
     { "tree",         cmd_tree,         CMD_F_SAFE,   "Muestra la jerarquia de archivos en arbol" },
     { "head",         cmd_head,         CMD_F_SAFE,   "Muestra las primeras N lineas de un archivo" },
@@ -932,6 +950,9 @@ static const struct command_entry cmd_table[] = {
     { "hexdump",      cmd_hexdump,      CMD_F_SAFE,   "Volcado canonico hexadecimal y ASCII de archivo" },
     { "xxd",          cmd_hexdump,      CMD_F_ALIAS,  "Alias de hexdump" },
     { "find",         cmd_find,         CMD_F_SAFE,   "Busca archivos por nombre: find <texto> [ruta] [-a]" },
+    { "cd",           cmd_cd,           CMD_F_NORMAL, "Cambia la carpeta actual: cd <carpeta> | cd .. | cd ~ (Mi unidad) | cd - (la anterior)" },   /* SOMA_647_TERMINAL */
+    { "pwd",          cmd_pwd,          CMD_F_SAFE,   "Dice la carpeta actual" },   /* SOMA_647_TERMINAL */
+    { "listar",       cmd_listar,       CMD_F_SAFE,   "Archivos de una carpeta con filtros: listar [carpeta] [patron] [-c] [-d] [-f] [-r]  (listar Documentos a*, listar Descargas *.pdf -c)" },   /* SOMA_646_ORQUESTA */
     { "mkdir",        cmd_mkdir,        CMD_F_SAFE,   "Crea un directorio (agentes: solo en /workspace y /mis_archivos)" },
     { "rmdir",        cmd_rmdir,        CMD_F_SAFE,   "Elimina un directorio vacio" },
     { "stat",         cmd_stat,         CMD_F_SAFE,   "Metadatos de un archivo: tamano, tipo, lineas y persistencia" },
@@ -962,6 +983,9 @@ static const struct command_entry cmd_table[] = {
 
     /* Inteligencia Artificial y Sistema Multi-Agente */
     { "soma",         cmd_soma,         CMD_F_NORMAL, "Invoca al Agente Central SOMA con memoria episódica" },
+    { "ayuda",        cmd_ayuda,        CMD_F_NORMAL, "Pregunta como se hace algo y te digo la orden: ayuda como comprimo una carpeta (o: ? como ...)" },   /* SOMA_648_AYUDA */
+    { "?",            cmd_ayuda,        CMD_F_NORMAL, "Lo mismo que ayuda: ? para que sirve grep" },   /* SOMA_648_AYUDA */
+    { "pide",         cmd_pide,         CMD_F_SAFE,   "Encarga una tarea a la aplicacion especialista de SOMA: pide \"hazme una presentacion sobre X\"" },   /* SOMA_646_ORQUESTA */
     { "buscador",     cmd_buscador,     CMD_F_NORMAL, "Invoca al Agente Buscador (Web & System Research)" },
     { "agent",        cmd_agent,        CMD_F_NORMAL, "Despacha misiones a agentes (soma, buscador, etc.)" },
     { "mayordomo",    cmd_mayordomo,     CMD_F_NORMAL, "Agente directo para operaciones del sistema" },
@@ -1120,14 +1144,16 @@ static const struct help_usage help_usages[] = {
     { "ram",        "ram [-s | -v | base | reset]   (-s resumen, -v desglose, base/reset: medir una app)" },
     { "uname",      "uname [-a]" },
     { "find",       "find <texto> [ruta] [-a]   (-a incluye ocultos y de sistema)" },
+    { "cd",         "cd <carpeta> | cd .. | cd ~ | cd -   (las rutas sin / se buscan desde la carpeta actual)" },   /* SOMA_647_TERMINAL */
+    { "listar",     "listar [carpeta] [patron] [-c] [-d] [-f] [-r]   (listar Documentos a*  |  listar /usuario/Descargas *.pdf -c  |  listar clase *.txt -r)" },   /* SOMA_646_ORQUESTA */
     { "du",         "du [ruta] [-a]" },
     { "stat",       "stat <archivo>" },
     { "mkdir",      "mkdir <ruta>   (relativa a /workspace si no empieza por /)" },
     { "rmdir",      "rmdir <ruta>   (solo directorios vacios)" },
     { "sort",       "sort [-r] [-n] [archivo]   o   <comando> | sort" },
     { "uniq",       "uniq [-c] [archivo]   o   <comando> | uniq" },
-    { "ls",         "ls [-a] [ruta]" },
-    { "grep",       "grep [-i] [-l] <patron> [archivo]   (sin archivo busca en todo el RamFS)" },
+    { "ls",         "ls [-a] [ruta]   (sin ruta: la carpeta actual; ls *.txt filtra)" },
+    { "grep",       "grep [-i] [-l] <patron> [archivo]   (sin archivo busca en los archivos del sistema; en Mi unidad: buscar <palabras>)" },
     { "head",       "head [-n N] <archivo>" },
     { "tail",       "tail [-n N] <archivo>" },
     { "cp",         "cp <origen> <destino>" },
@@ -1320,6 +1346,10 @@ static void help_detail(char *o, uint32_t max, uint32_t *p, const struct command
 }
 
 /* ---- API publica para los agentes (Mayordomo / SOMA) ---- */
+/* SOMA_648_AYUDA: el "Uso:" de una orden (el de help <orden>), o 0 */
+const char *shell_command_uso(const char *name);
+const char *shell_command_uso(const char *name) { return help_usage_for(name); }
+
 int shell_command_info(const char *name, uint32_t *flags_out, const char **help_out)
 {
     const struct command_entry *e = help_find(name);
@@ -1901,6 +1931,12 @@ void shell_run(void)
         char *s0 = cmd; while (*s0 == ' ') s0++;
         if (*s0 == '\0') continue;
 
+        {   /* SOMA_648_AYUDA: "? como comprimo una carpeta", "¿como copio un archivo?": la ayuda (no se ejecuta nada) */
+            static char pq[512];
+            if (ay_es_pregunta(s0, pq, sizeof pq) && !ar_pantalla(s0)) { static char ab[4096]; extern int ayuda_cmd(const char *, char *, uint32_t); ayuda_cmd(pq, ab, sizeof ab);
+                extern const char *ayuda_toma_sugerencia(void); (void)ayuda_toma_sugerencia(); continue; }
+        }
+        if (ar_frase_tras_orden(s0)) { agent_run("soma", s0); continue; }   /* SOMA_646_ORQUESTA: "copia la receta a Proyectos": una frase */
         static char shell_buf[2048];
         /* SOMA_299_CI: si otro hilo tiene la consola (el agente, o el informe del arranque), la orden escrita no se pierde en
          * silencio: se espera hasta 30 s a que la suelte y, si no, se dice. Antes se descartaba sin mensaje. */
@@ -1924,7 +1960,10 @@ void shell_run(void)
         if (gui_bloqueo_activo) { shell_pide_llave(); gui_bloqueo_activo = 0; }   /* SOMA_570_CONSOLA_CON_LLAVE: el escritorio se cerro bloqueado */
         if (!r_disp) {
             extern int lcm_terminal(const char *linea);   /* SOMA_253_LCM: una frase en vez de una orden */
-            if (!lcm_terminal(s0)) { kprint("Comando desconocido: '"); kprint(s0); kprint("'. Escribe 'help'.\n"); }
+            /* SOMA_646_ORQUESTA: una frase va entera al orquestador (LCM, rutas de las aplicaciones, ordenes exactas y, si hace falta,
+             * el modelo); lo que hace y responde sale aqui. Una palabra suelta sigue yendo al LCM. */
+            if (ar_es_frase(s0)) agent_run("soma", s0);
+            else if (!lcm_terminal(s0)) { kprint("Comando desconocido: '"); kprint(s0); kprint("'. Escribe 'help' o pidelo con una frase.\n"); }
         }
     }
 }

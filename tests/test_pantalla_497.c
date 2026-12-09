@@ -46,6 +46,25 @@ int main(void)
     ck("resume el libro El Quijote", 0);
     ck("\302\277qu\303\251 pone en el art\303\255culo 14 de la Constituci\303\263n?", 0);
     ck("", 0);
+    /* SOMA_646_ORQUESTA: mas formas de preguntar por lo que se ve, y la captura con pregunta */
+    ck("\302\277qu\303\251 aparece en pantalla?", 1);
+    ck("\302\277qu\303\251 ves?", 1);
+    ck("l\303\251eme el error que me sale", 1);
+    ck("\302\277de qu\303\251 va el documento que tengo abierto?", 1);
+    ck("\302\277qu\303\251 significa lo que pone en la terminal?", 1);
+    ck("\302\277esto que me aparece es un virus?", 1);
+    ck("\302\277qu\303\251 me est\303\241 pidiendo esta ventana?", 1);
+    ck("\302\277qu\303\251 es ese icono de la barra de arriba?", 1);
+    ck("\302\277cu\303\241ntas diapositivas tiene la presentaci\303\263n que tengo abierta?", 1);
+    ck("\302\277qu\303\251 te parece la partitura que tengo delante?", 1);
+    ck("haz una captura y dime qu\303\251 ves", 1);
+    ck("haz un pantallazo y expl\303\255came c\303\263mo hago para exportar", 2);
+    ck("mira el error que sale en la terminal, \302\277c\303\263mo lo arreglo?", 2);
+    ck("haz una captura de pantalla y gu\303\241rdala", 0);
+    ck("abre el navegador", 0);
+    ck("\302\277qu\303\251 tengo en la agenda esta semana?", 0);
+    ck("\302\277qu\303\251 echan hoy en la tele?", 0);
+    ck("muestrame los archivos de la carpeta Documentos que empiecen por la letra a", 0);
     printf("test_pantalla_497: %d comprobaciones, %d fallos\n", n, fallos);
     return fallos ? 1 : 0;
 }

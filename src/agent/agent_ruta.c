@@ -29,6 +29,7 @@ static uint32_t norm_k(const char *in, char *out, uint32_t cap, int keep_star)
     return n;
 }
 static uint32_t norm(const char *in, char *out, uint32_t cap) { return norm_k(in, out, cap, 0); }
+static int strncmp_(const char *a, const char *b, uint32_t n) { while (n && *a && *a == *b) { a++; b++; n--; } return n ? (unsigned char)*a - (unsigned char)*b : 0; }
 static int strcmp_(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return (unsigned char)*a - (unsigned char)*b; }
 static int match_at(const char *t, const char *ph)
 {
@@ -126,7 +127,11 @@ int ar_direct_ok(const char *m)
         "delega", "agente", "agentes", "mayordomo", "buscador", "compila", "codigo soma", "memoria de soma", "recuerda", "recuerdas",
         /* SOMA_369_OFICINA: lo que esta en el procesador de textos o en la hoja de calculo se toca con sus ordenes */
         "el documento", "al documento", "del documento", "mi documento", "este documento", "documento abierto", "procesador de textos", "hoja de calculo", "hojas de calculo", "excel",
-        "celda", "celdas", "la hoja", "mi hoja", "el libro", 0 };
+        "celda", "celdas", "la hoja", "mi hoja", "el libro",
+        /* SOMA_646_ORQUESTA: lo que hay que HACER en el equipo (agenda, contactos, alarmas, musica...): nunca una respuesta de charla */
+        "recuerdame", "recordatorio", "recordatorios", "agenda", "calendario", "apunta", "apuntame", "anota", "cita", "citas", "contacto", "contactos",
+        "alarma", "temporizador", "telefono de", "movil de", "reproduce", "pon musica", "ponme musica", "cancion", "renombra", "comprime",
+        "descomprime", "papelera", "mis archivos", "mi unidad", 0 };
     return !ar_any(m, tools);
 }
 
@@ -371,6 +376,13 @@ int ar_wiki(const char *m)
 int ar_pantalla(const char *m)
 {
     if (!m || !*m) return 0;
+    /* SOMA_646_ORQUESTA: "haz una captura y dime que ves": captura + pregunta = mirar la pantalla (sola, "haz una captura" es la orden) */
+    {
+        static const char *const cap[] = { "captura", "pantallazo", "screenshot", 0 };
+        static const char *const preg[] = { "y dime", "dime que", "que ves", "que hay", "que pone", "que sale", "y explica", "y explicame", "y analiza",
+            "analizala", "y describe", "describela", "y lee", "leela", "y comenta", "y resume", "y mira", "mirala", "que significa", "y ayudame", 0 };
+        if (ar_any(m, cap) && ar_any(m, preg)) return ar_any(m, (const char *const[]){ "como hago", "como lo hago", "ayudame", "que hago", 0 }) ? 2 : 1;
+    }
     static const char *const no[] = { "captura de pantalla", "haz una captura", "hazme una captura", "graba la pantalla", "grabar la pantalla", "brillo",
         "resolucion", "apaga la pantalla", "bloquea la pantalla", "pantalla completa", "fondo de pantalla", "salvapantallas", "pantalla de bloqueo",
         "segunda pantalla", "otra pantalla", "pantalla externa", "dibuja", "dibujame", "pinta", "escribe", "redacta", "busca en internet", 0 };
@@ -396,5 +408,487 @@ int ar_pantalla(const char *m)
     if (ar_any(m, como)) return 2;
     if (ar_any(m, directo)) return 1;
     if (ar_any(m, cosa) && ar_any(m, ver)) return 1;
+    /* SOMA_646_ORQUESTA: mas formas de preguntar por lo que se ve: "que me sale", "el error que sale en la terminal", "la ventana que
+     * tengo abierta", "ese icono de la barra", "que estoy mirando"... (antes solo 4 de 21 de estas iban a mirar la pantalla) */
+    {
+        static const char *const solo[] = { "que ves", "que ves ahi", "que estas viendo", "que estoy mirando", "que tengo delante", "que tengo abierto",
+            "que es eso", "que es esto que me sale", "que me sale", "que me aparece", "que pone ahi", "que dice ahi", 0 };
+        char t[160]; uint32_t n = norm(m, t, sizeof t);
+        while (n && t[n - 1] == ' ') t[--n] = 0;
+        const char *a = t; while (*a == ' ') a++;
+        for (int k = 0; solo[k]; k++) if (!strcmp_(a, solo[k])) return 1;
+        static const char *const cosa2[] = { "que tengo abierta", "que tengo abierto", "que tengo delante", "que tengo en pantalla", "que me sale",
+            "que me aparece", "que me ha salido", "que me ha aparecido", "me acaba de salir", "me acaba de aparecer", "me esta saliendo",
+            "que aparece en pantalla", "que aparece en la pantalla", "que sale en pantalla", "en la ventana de delante", "la ventana de delante",
+            "de la barra", "este icono", "ese icono", "esa ventana", "esta ventana", "ese mensaje", "ese error", "ese aviso", "ese boton", "el error que sale",
+            "el mensaje que sale", "el error que aparece", "lo que sale en la terminal", "que sale en la terminal", "en la terminal",
+            "en el navegador", "en esta pestana", "lo que pone en", "lo que hay en pantalla", "lo que aparece", 0 };
+        static const char *const ver2[] = { "que", "dime", "lee", "leeme", "explica", "explicame", "significa", "pone", "dice", "cuantas", "cuantos",
+            "de que va", "pidiendo", "pide", "virus", "te parece", "arreglar", "arreglo", "arreglarlo", "resume", "resumeme", "traduce", "traduceme",
+            "describe", "analiza", "ves", "hay", "es", "sale", "aparece", 0 };
+        static const char *const no2[] = { "abre", "abreme", "abrir", "busca en", "cierra", "cierrala", "pon ", "escribe en la terminal",
+            "ejecuta", "instala", "tele", "television", "agenda", "en la tele", 0 };
+        if (ar_any(m, cosa2) && ar_any(m, ver2) && !ar_any(m, no2)) return ar_any(m, (const char *const[]){ "como lo arreglo", "como arreglarlo", "como se arregla", "como hago", "que hago", "donde pulso", 0 }) ? 2 : 1;
+    }
     return 0;
+}
+
+/* ======================================================================================== SOMA_646_ORQUESTA: archivos */
+#define AA_NW 48
+struct aa_pal { const char *o; uint32_t ol; char f[64]; };   /* la palabra original (con sus mayusculas y tildes) y plegada */
+static int aa_corta(const char *m, struct aa_pal *w, int max)
+{
+    int n = 0;
+    const unsigned char *p = (const unsigned char *)m;
+    while (*p && n < max) {
+        /* separadores: espacio, coma, punto y coma, dos puntos, signos de pregunta y exclamacion, comillas angulares */
+        while (*p == ' ' || *p == ',' || *p == ';' || *p == ':' || *p == '?' || *p == '!' || *p == '(' || *p == ')' ||
+               (p[0] == 0xC2 && (p[1] == 0xBF || p[1] == 0xA1 || p[1] == 0xAB || p[1] == 0xBB))) p += (p[0] == 0xC2) ? 2 : 1;
+        if (!*p) break;
+        const unsigned char *a = p;
+        while (*p && *p != ' ' && *p != ',' && *p != ';' && *p != '?' && *p != '!' && *p != '(' && *p != ')' &&
+               !(p[0] == 0xC2 && (p[1] == 0xBF || p[1] == 0xA1 || p[1] == 0xAB || p[1] == 0xBB))) {
+            if (*p == ':' && !(p[1] == '/' || (p[1] >= '0' && p[1] <= '9'))) break;
+            p++;
+        }
+        const unsigned char *e = p;
+        while (e > a && (e[-1] == '.' || e[-1] == '"' || e[-1] == '\'')) e--;    /* el punto final y las comillas de cierre */
+        while (a < e && (*a == '"' || *a == '\'')) a++;
+        if (e <= a) continue;
+        w[n].o = (const char *)a; w[n].ol = (uint32_t)(e - a);
+        char tmp[64]; uint32_t k = 0; for (const unsigned char *c = a; c < e && k + 1 < sizeof tmp; c++) tmp[k++] = (char)*c;
+        tmp[k] = 0;
+        char nf[80]; norm_k(tmp, nf, sizeof nf, 1);                          /* sin tildes ni signos; '*' se conserva */
+        const char *s = nf; while (*s == ' ') s++;
+        k = 0; while (s[k] && k + 1 < sizeof w[n].f) { w[n].f[k] = s[k]; k++; }
+        while (k && w[n].f[k - 1] == ' ') k--;
+        w[n].f[k] = 0;
+        n++;
+    }
+    return n;
+}
+static int aa_es(const struct aa_pal *w, int i, int n, const char *const *l)
+{
+    if (i < 0 || i >= n) return 0;
+    for (int k = 0; l[k]; k++) if (!strcmp_(w[i].f, l[k])) return 1;
+    return 0;
+}
+static void aa_put(char *o, uint32_t cap, uint32_t *p, const char *s, uint32_t n)
+{
+    for (uint32_t i = 0; i < n && s[i] && *p + 1 < cap; i++) o[(*p)++] = s[i];
+    if (cap) o[*p < cap ? *p : cap - 1] = 0;
+}
+static void aa_puts(char *o, uint32_t cap, uint32_t *p, const char *s) { aa_put(o, cap, p, s, 0xFFFFu); }
+
+/* las carpetas de Mi unidad que se nombran sin decir "carpeta" */
+static int aa_carpeta_conocida(const char *f)
+{
+    static const char *const k[] = { "documentos", "descargas", "imagenes", "audio", "musica", "videos", "proyectos", "escritorio",
+                                     "fotos", "papelera", 0 };
+    for (int i = 0; k[i]; i++) if (!strcmp_(f, k[i])) return 1;
+    return 0;
+}
+
+int ar_archivos(const char *m, char *orden, uint32_t cap)
+{
+    if (cap) orden[0] = 0;
+    if (!m || !*m) return 0;
+    static const char *const no[] = { "crea", "crear", "creame", "borra", "borrar", "borrame", "elimina", "eliminar", "eliminame", "copia",
+        "copiar", "copiame", "mueve", "mover", "renombra", "renombrar", "comprime", "comprimir", "descomprime", "extrae", "lee", "leer",
+        "leeme", "abre", "abreme", "abrir", "resume", "resumeme", "resumir", "escribe", "escribeme", "edita", "editar", "envia", "enviame",
+        "manda", "mandame", "imprime", "imprimir", "sube", "subir", "descarga", "descargar", "guarda", "guardar", "traduce", "convierte",
+        "ordena", "organiza", "limpia", "vacia", "en internet", "en la web", "en google", "correo", "email", "noticias", "youtube",
+        "presentacion", "en word", "en excel", "hoja de calculo", "dibuja", "programa", "codigo", "que contengan la palabra",
+        "que contienen la palabra", "que hablen de", "que hable de", "que traten de", "que trate de", "sobre", "dentro del texto", 0 };
+    if (ar_any(m, no)) return 0;
+    static const char *const obj[] = { "archivo", "archivos", "fichero", "ficheros", "carpeta", "carpetas", "subcarpetas", "directorio",
+        "directorios", "elementos", "cosas", "documentos", "fotos", "imagenes", "videos", "canciones", "pdf", "pdfs", "txt", "que hay en",
+        "que tengo en", 0 };
+    static const char *const ver[] = { "muestra", "muestrame", "mostrar", "ensena", "ensename", "lista", "listame", "listar", "dime",
+        "dame", "que hay", "que tengo", "cuales", "cuales son", "cuantos", "cuantas", "ver", "quiero ver", "saca", "sacame", "busca",
+        "buscame", "encuentra", "encuentrame", "localiza", "hay", "contiene", "tiene", "show", "list", 0 };
+    if (!ar_any(m, obj) || !ar_any(m, ver)) return 0;
+
+    static struct aa_pal w[AA_NW];
+    int n = aa_corta(m, w, AA_NW);
+    char carpeta[200]; carpeta[0] = 0;
+    char pref[64], suf[64], cont[64]; pref[0] = suf[0] = cont[0] = 0;
+    const char *ext[8]; int next = 0;
+    int cuenta = ar_any(m, (const char *const[]){ "cuantos", "cuantas", "cuanto", "numero de", 0 });
+    int solo_dir = 0, solo_arch = 0, rec = 0;
+    if (ar_any(m, (const char *const[]){ "subcarpetas", "y sus carpetas", "en todas las carpetas", "recursivamente", "dentro de todas", "incluidas las subcarpetas", 0 })) rec = 1;
+    static const char *const art[] = { "la", "el", "los", "las", "un", "una", "mi", "mis", "tu", "de", "del", "llamada", "llamado", "que", "se", "llama", 0 };
+    static const char *const relleno_val[] = { "la", "las", "el", "letra", "letras", "palabra", "texto", "cadena", "caracter", "caracteres",
+        "una", "un", "silaba", "prefijo", "sufijo", "extension", "nombre", "terminacion", 0 };
+    /* la carpeta */
+    for (int i = 0; i < n && !carpeta[0]; i++) {
+        static const char *const kc[] = { "carpeta", "directorio", "subcarpeta", 0 };
+        if (!aa_es(w, i, n, kc)) continue;
+        int j = i + 1;
+        while (j < n && aa_es(w, j, n, art)) j++;
+        if (j >= n) break;
+        if (!strcmp_(w[j].f, "personal") || !strcmp_(w[j].f, "principal")) { uint32_t q = 0; aa_puts(carpeta, sizeof carpeta, &q, "/usuario"); break; }
+        static const char *const malo[] = { "que", "con", "donde", "y", "en", "actual", 0 };
+        if (aa_es(w, j, n, malo)) continue;
+        uint32_t q = 0; aa_put(carpeta, sizeof carpeta, &q, w[j].o, w[j].ol);
+    }
+    if (!carpeta[0]) for (int i = 0; i < n && !carpeta[0]; i++) {         /* "/usuario/Documentos", "Proyectos/web" */
+        int barra = 0; for (uint32_t k = 0; k < w[i].ol; k++) if (w[i].o[k] == '/') barra = 1;
+        if (barra && !(w[i].ol > 4 && w[i].o[0] == 'h' && w[i].o[1] == 't')) { uint32_t q = 0; aa_put(carpeta, sizeof carpeta, &q, w[i].o, w[i].ol); }
+    }
+    if (!carpeta[0]) for (int i = 1; i < n && !carpeta[0]; i++) {         /* "de Descargas", "en Documentos" */
+        static const char *const pre[] = { "de", "en", "dentro", 0 };
+        if (!aa_es(w, i - 1, n, pre) && !(i >= 2 && aa_es(w, i - 2, n, pre) && aa_es(w, i - 1, n, (const char *const[]){ "mi", "mis", "la", "el", "de", 0 }))) continue;
+        if (aa_carpeta_conocida(w[i].f)) {
+            /* "fotos"/"videos"/"documentos" pueden ser el tipo ("las fotos de Descargas"): solo es carpeta si va tras "en"/"de" y no hay otra */
+            uint32_t q = 0; aa_put(carpeta, sizeof carpeta, &q, w[i].o, w[i].ol);
+        }
+    }
+    if (!carpeta[0] && ar_any(m, (const char *const[]){ "mi unidad", "mis archivos", "mis ficheros", "mis carpetas", "todos mis archivos", 0 })) {
+        uint32_t q = 0; aa_puts(carpeta, sizeof carpeta, &q, "/usuario");
+    }
+    /* los filtros */
+    for (int i = 0; i < n; i++) {
+        static const char *const vpref[] = { "empiecen", "empiezan", "empieza", "empiece", "comiencen", "comienzan", "comienza", "comience", "empezando", "comenzando", 0 };
+        static const char *const vsuf[] = { "terminen", "terminan", "termina", "termine", "acaben", "acaban", "acaba", "acabe", "terminados", "acabados", "finalicen", 0 };
+        static const char *const vcont[] = { "contengan", "contienen", "contiene", "contenga", "tengan", "tienen", "lleven", "llevan", "incluyan", "incluyen", 0 };
+        char *dst = 0; uint32_t dcap = 0;
+        if (aa_es(w, i, n, vpref)) { dst = pref; dcap = sizeof pref; }
+        else if (aa_es(w, i, n, vsuf)) { dst = suf; dcap = sizeof suf; }
+        else if (aa_es(w, i, n, vcont) && ar_any(m, (const char *const[]){ "nombre", "en el nombre", "su nombre", 0 })) { dst = cont; dcap = sizeof cont; }
+        else if (!strcmp_(w[i].f, "cuyo") && i + 2 < n && !strcmp_(w[i + 1].f, "nombre")) {
+            if (aa_es(w, i + 2, n, vpref)) { dst = pref; dcap = sizeof pref; i += 2; }
+            else if (aa_es(w, i + 2, n, vsuf)) { dst = suf; dcap = sizeof suf; i += 2; }
+            else if (aa_es(w, i + 2, n, vcont)) { dst = cont; dcap = sizeof cont; i += 2; }
+        }
+        if (!dst || dst[0]) continue;
+        int j = i + 1;
+        static const char *const prep[] = { "por", "con", "en", "de", 0 };
+        while (j < n && (aa_es(w, j, n, prep) || aa_es(w, j, n, relleno_val) || !strcmp_(w[j].f, "su") || !strcmp_(w[j].f, "el"))) j++;
+        if (j >= n) continue;
+        uint32_t q = 0; aa_put(dst, dcap, &q, w[j].o, w[j].ol);
+    }
+    /* extensiones */
+    static const char *const exts[] = { "txt", "md", "pdf", "csv", "doc", "docx", "odt", "xls", "xlsx", "ods", "ppt", "pptx", "pres", "jpg", "jpeg",
+        "png", "gif", "bmp", "webp", "mp3", "flac", "ogg", "wav", "mp4", "mkv", "webm", "avi", "mov", "html", "htm", "css", "js", "py", "c",
+        "h", "json", "log", "zip", "rar", "7z", "tar", "gz", "iso", "abc", "soma", "tex", "svg", 0 };
+    for (int i = 0; i < n && next < 8; i++) {
+        const char *f = w[i].f;
+        int punto = w[i].o[0] == '.' || (w[i].ol > 1 && w[i].o[0] == '*' && w[i].o[1] == '.');
+        int ok = 0; for (int k = 0; exts[k]; k++) if (!strcmp_(f, exts[k]) || (f[0] == '*' && !strcmp_(f + 1, exts[k]))) ok = 1;
+        if (!ok) continue;
+        if (!strcmp_(f, "c") || !strcmp_(f, "h") || !strcmp_(f, "md") || !strcmp_(f, "abc")) {   /* "por la c": una letra, no una extension */
+            if (!punto && !(i > 0 && (!strcmp_(w[i - 1].f, "extension") || !strcmp_(w[i - 1].f, "archivos") || !strcmp_(w[i - 1].f, "ficheros") || !strcmp_(w[i - 1].f, "los")))) continue;
+        }
+        /* si la palabra ya es el valor de un filtro ("que acaben en log") no es una extension aparte */
+        int ya = 0; uint32_t k2 = 0;
+        if (suf[0]) { char sf[64]; norm(suf, sf, sizeof sf); while (sf[k2] == ' ') k2++; const char *a = sf + k2, *b = f; while (*a && *a == *b) { a++; b++; } if ((!*a || *a == ' ') && !*b) ya = 1; }
+        if (ya) continue;
+        if (pref[0]) { char pf[64]; norm(pref, pf, sizeof pf); const char *a = pf; while (*a == ' ') a++; const char *b = f; while (*a && *a == *b) { a++; b++; } if ((!*a || *a == ' ') && !*b) continue; }
+        int rep = 0; for (int k = 0; k < next; k++) if (!strcmp_(ext[k], f[0] == '*' ? f + 1 : f)) rep = 1;
+        if (!rep) ext[next++] = f[0] == '*' ? f + 1 : f;
+    }
+    if (!next) {
+        if (ar_any(m, (const char *const[]){ "de texto", "archivos de texto", "ficheros de texto", "textos", 0 })) { ext[next++] = "txt"; ext[next++] = "md"; }
+        else if (ar_any(m, (const char *const[]){ "fotos", "imagenes", "fotografias", "imagen", 0 }) && strcmp_(carpeta, "Fotos") && strcmp_(carpeta, "Imagenes")) {
+            int es_carpeta = 0; char cf[64]; norm(carpeta, cf, sizeof cf);
+            if (ar_word(cf, "imagenes") || ar_word(cf, "fotos")) es_carpeta = 1;
+            if (!es_carpeta) { ext[next++] = "jpg"; ext[next++] = "jpeg"; ext[next++] = "png"; ext[next++] = "gif"; ext[next++] = "bmp"; ext[next++] = "webp"; }
+        } else if (ar_any(m, (const char *const[]){ "canciones", "musica", "audios", 0 })) {
+            char cf[64]; norm(carpeta, cf, sizeof cf);
+            if (!ar_word(cf, "audio") && !ar_word(cf, "musica")) { ext[next++] = "mp3"; ext[next++] = "flac"; ext[next++] = "ogg"; ext[next++] = "wav"; ext[next++] = "m4a"; }
+        } else if (ar_any(m, (const char *const[]){ "videos", "peliculas", 0 })) {
+            char cf[64]; norm(carpeta, cf, sizeof cf);
+            if (!ar_word(cf, "videos")) { ext[next++] = "mp4"; ext[next++] = "mkv"; ext[next++] = "webm"; ext[next++] = "avi"; ext[next++] = "mov"; }
+        }
+    }
+    if (ar_any(m, (const char *const[]){ "solo carpetas", "solo las carpetas", "que carpetas", "las carpetas", "subcarpetas hay", "cuantas carpetas", 0 })) solo_dir = 1;
+    else if (ar_any(m, (const char *const[]){ "solo archivos", "solo los archivos", "solo ficheros", 0 })) solo_arch = 1;
+    int filtro = pref[0] || suf[0] || cont[0] || next;
+    if (!carpeta[0] && !filtro && !solo_dir) return 0;                      /* "muestrame archivos": demasiado vago */
+    if (!carpeta[0]) {
+        /* sin carpeta: toda Mi unidad (con subcarpetas) si hay filtro y se habla de archivos */
+        if (!ar_any(m, (const char *const[]){ "archivo", "archivos", "fichero", "ficheros", "fotos", "imagenes", "videos", "canciones", "pdf", "pdfs", "txt", 0 })) return 0;
+        uint32_t q = 0; aa_puts(carpeta, sizeof carpeta, &q, "/usuario"); rec = 1;
+    }
+    /* el patron */
+    char pat[200]; uint32_t q = 0; pat[0] = 0;
+    int nalt = next ? next : 1;
+    for (int a = 0; a < nalt; a++) {
+        if (a) aa_puts(pat, sizeof pat, &q, ",");
+        if (pref[0]) aa_puts(pat, sizeof pat, &q, pref);
+        if (pref[0] || cont[0] || suf[0] || next) aa_puts(pat, sizeof pat, &q, "*");
+        if (cont[0]) { aa_puts(pat, sizeof pat, &q, cont); aa_puts(pat, sizeof pat, &q, "*"); }
+        if (suf[0] && !next) aa_puts(pat, sizeof pat, &q, suf);
+        if (next) {
+            if (suf[0]) aa_puts(pat, sizeof pat, &q, suf);
+            aa_puts(pat, sizeof pat, &q, "."); aa_puts(pat, sizeof pat, &q, ext[a]);
+        }
+    }
+    /* "*.txt" ya lleva el punto; "que acaben en .log" -> "*.log" */
+    for (uint32_t i = 0; pat[i]; i++) if (pat[i] == '.' && pat[i + 1] == '.') { for (uint32_t k = i; pat[k]; k++) pat[k] = pat[k + 1]; }
+    for (uint32_t i = 0; pat[i]; i++) if (pat[i] == '*' && pat[i + 1] == '*') { for (uint32_t k = i; pat[k]; k++) pat[k] = pat[k + 1]; i--; }
+    uint32_t o = 0;
+    aa_puts(orden, cap, &o, "listar ");
+    /* una carpeta con espacios va entre comillas */
+    int esp = 0; for (uint32_t i = 0; carpeta[i]; i++) if (carpeta[i] == ' ') esp = 1;
+    if (esp) aa_puts(orden, cap, &o, "\"");
+    aa_puts(orden, cap, &o, carpeta);
+    if (esp) aa_puts(orden, cap, &o, "\"");
+    if (pat[0]) { aa_puts(orden, cap, &o, " "); aa_puts(orden, cap, &o, pat); }
+    if (cuenta) aa_puts(orden, cap, &o, " -c");
+    if (solo_dir) aa_puts(orden, cap, &o, " -d");
+    if (solo_arch) aa_puts(orden, cap, &o, " -f");
+    if (rec) aa_puts(orden, cap, &o, " -r");
+    return 1;
+}
+
+/* SOMA_646_ORQUESTA: ver agent_ruta.h. Una frase: al menos dos palabras con letras, o una pregunta, o un saludo. */
+int ar_es_frase(const char *l)
+{
+    if (!l) return 0;
+    while (*l == ' ') l++;
+    if (!*l) return 0;
+    int pal = 0, en = 0, letras = 0, raros = 0;
+    for (const unsigned char *p = (const unsigned char *)l; *p; p++) {
+        int es = *p != ' ';
+        if (es && !en) pal++;
+        en = es;
+        if ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || *p >= 0x80) letras++;
+        if (*p == '|' || *p == '>' || *p == '<' || *p == '=' || *p == '{' || *p == '}' || *p == '$' || *p == '`') raros++;
+    }
+    if (raros) return 0;
+    if (!letras) return 0;
+    static const char *const sal[] = { "hola", "buenas", "buenos dias", "buenas tardes", "buenas noches", "gracias", "ayuda", "ayudame", 0 };
+    uint32_t L = 0; while (l[L]) L++;
+    while (L && l[L - 1] == ' ') L--;
+    if (pal == 1) return ar_any(l, sal) || (L > 1 && l[L - 1] == '?');
+    return pal >= 2;
+}
+
+/* SOMA_646_ORQUESTA: ver agent_ruta.h (ar_accion_archivo) */
+static void aa_junta(const struct aa_pal *w, int i, int j, char *o, uint32_t cap)    /* palabras [i, j) en su forma original */
+{
+    uint32_t q = 0; if (cap) o[0] = 0;
+    for (int k = i; k < j; k++) { if (q) aa_puts(o, cap, &q, " "); aa_put(o, cap, &q, w[k].o, w[k].ol); }
+}
+static int aa_pos(const struct aa_pal *w, int n, int desde, const char *const *l)   /* primera palabra de la lista desde `desde` */
+{
+    for (int i = desde; i < n; i++) if (aa_es(w, i, n, l)) return i;
+    return -1;
+}
+static int aa_pos_ult(const struct aa_pal *w, int n, int desde, const char *const *l)
+{
+    int r = -1; for (int i = desde; i < n; i++) if (aa_es(w, i, n, l)) r = i;
+    return r;
+}
+/* salta articulos y "el archivo", "la carpeta", "el documento"... */
+static int aa_salta_det(const struct aa_pal *w, int n, int i)
+{
+    static const char *const det[] = { "el", "la", "los", "las", "un", "una", "mi", "mis", "este", "esta", "ese", "esa", "de", "del", "al", 0 };
+    static const char *const cosa[] = { "archivo", "fichero", "documento", "carpeta", "directorio", "nota", "texto", "llamado", "llamada", "que", "se", "llama",
+                                        "nuevo", "nueva", "con", "nombre", 0 };
+    while (i < n && (aa_es(w, i, n, det) || aa_es(w, i, n, cosa))) i++;
+    return i;
+}
+static int aa_tiene_ext(const struct aa_pal *x)
+{
+    for (uint32_t k = 1; k + 1 < x->ol; k++) if (x->o[k] == '.' && x->o[k + 1] != '.') return 1;
+    return 0;
+}
+int ar_accion_archivo(const char *m, struct ar_accion *q)
+{
+    q->op = AR_AA_NADA; q->a[0] = q->b[0] = q->formato[0] = 0;
+    if (!m || !*m) return 0;
+    static const char *const fuera[] = { "en internet", "en la web", "en google", "correo", "email", "youtube", "presentacion", "en word", "en excel",
+        "hoja de calculo", "dibuja", "partitura", "noticias", "programa que", "codigo", 0 };
+    if (ar_any(m, fuera)) return 0;
+    if (ar_pantalla(m)) return 0;                     /* "de que va el documento que tengo abierto": se mira la pantalla */
+    static struct aa_pal w[AA_NW];
+    int n = aa_corta(m, w, AA_NW);
+    if (n < 2) return 0;
+    int i0 = 0;
+    static const char *const cortesia[] = { "por", "favor", "porfa", "puedes", "podrias", "quiero", "que", "me", "soma", "oye", "hola", "necesito", 0 };
+    while (i0 < n - 1 && aa_es(w, i0, n, cortesia)) i0++;
+    const char *v = w[i0].f;
+    int hay_cosa = ar_any(m, (const char *const[]){ "archivo", "archivos", "fichero", "ficheros", "documento", "documentos", "carpeta", "carpetas", "directorio", "nota", "notas", "apuntes", 0 });
+    int ext = 0; for (int i = 0; i < n; i++) if (aa_tiene_ext(&w[i])) ext = 1;
+
+    /* --- buscar por lo que contiene: "busca el archivo que habla de la paella", "donde tengo el documento sobre el banco" */
+    {
+        static const char *const vb[] = { "busca", "buscame", "buscar", "encuentra", "encuentrame", "localiza", "localizame", "donde", "dime", 0 };
+        static const char *const sobre[] = { "habla", "hable", "hablan", "hablen", "trata", "trate", "tratan", "traten", "sobre", "contiene", "contenga", "contengan",
+                                             "contienen", "menciona", "mencione", "acerca", "palabra", "palabras", "pone", "ponga", 0 };
+        if (aa_es(w, i0, n, vb) && hay_cosa) {
+            int k = aa_pos(w, n, i0 + 1, sobre);
+            if (k > 0) {
+                int j = k + 1;
+                static const char *const sl[] = { "de", "del", "sobre", "acerca", "la", "el", "las", "los", "palabra", "palabras", "texto", "que", "pone", 0 };
+                while (j < n && aa_es(w, j, n, sl)) j++;
+                if (j < n) { aa_junta(w, j, n, q->a, sizeof q->a); q->op = AR_AA_BUSCA; return 1; }
+            }
+            static const char *const en_mis[] = { "en mis archivos", "en mi unidad", "en mis documentos", "entre mis archivos", 0 };
+            if (ar_any(m, en_mis)) {
+                int j = i0 + 1; while (j < n && (aa_es(w, j, n, (const char *const[]){ "en", "mis", "mi", "archivos", "unidad", "documentos", "entre", 0 }))) j++;
+                int e = n;
+                for (int t = j; t < n; t++) if (!strcmp_(w[t].f, "en") && t + 1 < n && (!strcmp_(w[t + 1].f, "mis") || !strcmp_(w[t + 1].f, "mi"))) { e = t; break; }
+                if (j < e) { aa_junta(w, j, e, q->a, sizeof q->a); q->op = AR_AA_BUSCA; return 1; }
+            }
+        }
+    }
+    /* --- crear una carpeta */
+    {
+        static const char *const vc[] = { "crea", "creame", "crear", "haz", "hazme", "hacer", "genera", "anade", 0 };
+        static const char *const kc[] = { "carpeta", "directorio", 0 };
+        int kp = aa_pos(w, n, i0, kc);
+        if (aa_es(w, i0, n, vc) && kp > i0 && kp <= i0 + 3) {
+            int j = kp + 1;
+            static const char *const ll[] = { "nueva", "nuevo", "llamada", "llamado", "que", "se", "llame", "de", "con", "el", "nombre", "titulada", 0 };
+            while (j < n && aa_es(w, j, n, ll)) j++;
+            static const char *const en[] = { "en", "dentro", 0 };
+            int e = aa_pos(w, n, j, en);
+            if (e < 0) e = n;
+            if (j >= e) return 0;
+            aa_junta(w, j, e, q->a, sizeof q->a);
+            if (e < n) { int k = aa_salta_det(w, n, e + 1); if (k < n && !strcmp_(w[k].f, "de")) k++; k = aa_salta_det(w, n, k); if (k < n) aa_junta(w, k, n, q->b, sizeof q->b); }
+            q->op = AR_AA_CARPETA; return 1;
+        }
+    }
+    /* --- renombrar, mover, copiar */
+    {
+        static const char *const vr[] = { "renombra", "renombrame", "renombrar", 0 };
+        static const char *const vm[] = { "mueve", "mueveme", "mover", "lleva", "llevate", "pasa", "pasame", 0 };
+        static const char *const vcp[] = { "copia", "copiame", "copiar", "duplica", 0 };
+        int op = aa_es(w, i0, n, vr) ? AR_AA_RENOMBRA : aa_es(w, i0, n, vm) ? AR_AA_MUEVE : aa_es(w, i0, n, vcp) ? AR_AA_COPIA : 0;
+        int ia = i0 + 1;
+        if (!op && (!strcmp_(v, "cambia") || !strcmp_(v, "cambiale")) && i0 + 2 < n && !strcmp_(w[i0 + 2].f, "nombre")) {   /* "cambia el nombre de X a Y" */
+            op = AR_AA_RENOMBRA; ia = i0 + 3;
+        }
+        if (op && !hay_cosa && !ext && n >= 3 && aa_carpeta_conocida(w[n - 1].f)) hay_cosa = 1;   /* "copia la receta a Proyectos" */
+        if (op && (hay_cosa || ext)) {
+            int a0 = aa_salta_det(w, n, ia);
+            int sep = -1;
+            if (op == AR_AA_RENOMBRA) sep = aa_pos_ult(w, n, a0 + 1, (const char *const[]){ "a", "como", "por", "para", 0 });
+            else {
+                int kc = aa_pos_ult(w, n, a0 + 1, (const char *const[]){ "carpeta", "directorio", 0 });
+                if (kc > 0) { sep = kc; while (sep > a0 && aa_es(w, sep - 1, n, (const char *const[]){ "la", "el", "a", "en", "dentro", "de", "hacia", "al", 0 })) sep--; }
+                else sep = aa_pos_ult(w, n, a0 + 1, (const char *const[]){ "a", "en", "al", "hacia", 0 });
+            }
+            if (sep <= a0 || sep >= n - 1) return 0;
+            aa_junta(w, a0, sep, q->a, sizeof q->a);
+            int b0 = sep;
+            static const char *const sb[] = { "a", "como", "por", "para", "que", "se", "llame", "en", "al", "hacia", "dentro", "de", "la", "el", "carpeta", "directorio",
+                                              "nombre", "nuevo", 0 };
+            while (b0 < n && aa_es(w, b0, n, sb)) b0++;
+            if (b0 >= n) return 0;
+            aa_junta(w, b0, n, q->b, sizeof q->b);
+            q->op = op; return 1;
+        }
+    }
+    /* --- borrar (a la Papelera) */
+    {
+        static const char *const vd[] = { "borra", "borrame", "borrar", "elimina", "eliminame", "eliminar", "tira", "quita", 0 };
+        if (aa_es(w, i0, n, vd) && (hay_cosa || ext) && !ar_any(m, (const char *const[]){ "papelera vacia", "vacia la papelera", "la cita", "el evento", "contacto", "correo", 0 })) {
+            int a0 = aa_salta_det(w, n, i0 + 1);
+            int e = aa_pos(w, n, a0 + 1, (const char *const[]){ "de", "del", "en", 0 });
+            /* "borra el archivo aviso.log de Descargas": la carpeta va aparte (b) */
+            if (e > a0 && e + 1 < n) { int k = aa_salta_det(w, n, e + 1); if (k < n) aa_junta(w, k, n, q->b, sizeof q->b); }
+            else e = n;
+            if (a0 >= e) return 0;
+            aa_junta(w, a0, e, q->a, sizeof q->a);
+            q->op = AR_AA_BORRA; return 1;
+        }
+    }
+    /* --- comprimir */
+    {
+        static const char *const vz[] = { "comprime", "comprimeme", "comprimir", "empaqueta", "zipea", 0 };
+        int hz = aa_es(w, i0, n, vz) || (ar_any(m, (const char *const[]){ "haz un zip", "hazme un zip", "crea un zip", "haz un archivo zip", 0 }) );
+        if (hz) {
+            int a0 = aa_es(w, i0, n, vz) ? i0 + 1 : aa_pos(w, n, i0, (const char *const[]){ "zip", 0 }) + 1;
+            a0 = aa_salta_det(w, n, a0);
+            int e = aa_pos(w, n, a0 + 1, (const char *const[]){ "en", "como", "a", "con", 0 });
+            if (e < 0) e = n;
+            if (a0 >= e) return 0;
+            aa_junta(w, a0, e, q->a, sizeof q->a);
+            const char *fm = "zip";
+            if (ar_any(m, (const char *const[]){ "tar gz", "tar.gz", "tgz", 0 })) fm = "tar.gz";
+            else if (ar_word(m, "tar")) fm = "tar";
+            uint32_t z = 0; aa_puts(q->formato, sizeof q->formato, &z, fm);
+            q->op = AR_AA_COMPRIME; return 1;
+        }
+    }
+    /* --- leer, o hacer algo con lo que dice (resumir, traducir, corregir, explicar...) */
+    {
+        static const char *const vl[] = { "lee", "leeme", "leer", "muestrame", "muestra", "ensename", "ensena", "abre", "abreme", 0 };
+        static const char *const vi[] = { "resume", "resumeme", "resumir", "explica", "explicame", "traduce", "traduceme", "corrige", "corrigeme", "revisa",
+                                          "revisame", "analiza", "analizame", "comenta", "valora", "mejora", "que dice", "que pone", "de que trata", "de que va", 0 };
+        int es_l = aa_es(w, i0, n, vl), es_i = aa_es(w, i0, n, vi) || ar_any(m, (const char *const[]){ "que dice", "que pone", "de que trata", "de que va", 0 });
+        if ((es_l || es_i) && (ext || ar_any(m, (const char *const[]){ "el archivo", "el fichero", "el documento", "la nota", "mis apuntes", "el contenido de", 0 }))) {
+            if (es_l && (!strcmp_(v, "abre") || !strcmp_(v, "abreme")) && !ar_any(m, (const char *const[]){ "contenido", 0 })) return 0;   /* abrir: la aplicacion */
+            if (es_l && !ext && !ar_any(m, (const char *const[]){ "contenido", "el archivo", "el fichero", "el documento", "la nota", 0 })) return 0;
+            /* lo nombrado: la palabra con extension, o lo que va tras "archivo"/"documento" */
+            int a = -1, e = n;
+            for (int i = i0; i < n; i++) if (aa_tiene_ext(&w[i])) { a = i; e = i + 1; break; }
+            if (a < 0) {
+                int k = aa_pos(w, n, i0, (const char *const[]){ "archivo", "fichero", "documento", "nota", "apuntes", 0 });
+                if (k < 0) return 0;
+                a = aa_salta_det(w, n, k + 1);
+                if (!strcmp_(w[k].f, "apuntes")) a = k;
+                int z = aa_pos(w, n, a + 1, (const char *const[]){ "y", "en", "al", "para", 0 });
+                e = z > a ? z : n;
+            }
+            if (a >= n || a >= e) return 0;
+            aa_junta(w, a, e, q->a, sizeof q->a);
+            q->op = es_i ? AR_AA_IA : AR_AA_LEE; return 1;
+        }
+    }
+    return 0;
+}
+
+/* SOMA_646_ORQUESTA: ver agent_ruta.h (ar_compuesta) */
+int ar_compuesta(const char *m)
+{
+    if (!m || !*m) return 0;
+    static const char *const tarea[] = { "haz", "hazme", "hacer", "crea", "creame", "crear", "prepara", "preparame", "genera", "generame", "escribe",
+        "escribeme", "escribele", "redacta", "redactame", "manda", "mandame", "mandale", "envia", "enviame", "enviale", "envialo", "enviala",
+        "mandalo", "mandala", "resume", "resumeme", "resumelo", "traduce", "traduceme", "traducelo", "dibuja", "dibujame", "compon", "componme",
+        "apunta", "apuntame", "anota", "recuerdame", "muestra", "muestrame", "ensename", "dime", "lista", "listame", "investiga", "busca", "buscame",
+        "lee", "leeme", "copia", "mueve", "borra", "comprime", "convierte", "conviertelo", "pasalo", "calcula", "explica", "explicame", "monta", "montame",
+        "mira", "mirame", "fijate", "apuntalo", "apuntala", "anotalo", "anotala", "averigua", 0 };
+    /* tras mirar, leer o buscar algo, "y guardalo" es otra tarea (escribir un archivo), no la misma */
+    static const char *const obtener[] = { "mira", "mirame", "fijate", "lee", "leeme", "busca", "buscame", "investiga", "averigua", 0 };
+    static const char *const misma[] = { "guarda", "guardalo", "guardala", "guardalos", "guardame", "abre", "abrelo", "abrela", "abremelo", "ponlo",
+        "ponla", "dejalo", "dejala", "pasamelo",
+        "dime", "cuentame", "explicame", "describe", "describeme", 0 };   /* "...y dime que ves": es la respuesta, no otra tarea */
+    static struct aa_pal w[AA_NW];
+    int n = aa_corta(m, w, AA_NW);
+    int antes = 0, obt = 0;
+    for (int i = 0; i < n; i++) {
+        if (aa_es(w, i, n, tarea)) { if (!antes) { antes = 1; obt = aa_es(w, i, n, obtener); continue; } }
+        if (!antes || strcmp_(w[i].f, "y") || i + 1 >= n) continue;
+        int j = i + 1;
+        static const char *const rel[] = { "luego", "despues", "tambien", "ademas", "a", "continuacion", "encima", "me", "le", "por", "ultimo", "con", "eso", "lo", "que", "encuentres", 0 };
+        while (j < n && aa_es(w, j, n, rel) && !aa_es(w, j, n, tarea)) j++;
+        if (j >= n) break;
+        if (aa_es(w, j, n, misma)) { if (obt && strncmp_(w[j].f, "guard", 5) == 0) return 1; continue; }
+        if (aa_es(w, j, n, tarea)) return 1;
+        /* con pronombres pegados: "resumemelas", "traducemelo", "enviaselo", "mandaselo" */
+        static const char *const raiz[] = { "resum", "traduc", "envia", "mandal", "mandas", "mandam", "escribe", "redact", "dibuj", "prepar", "conviert",
+                                            "apunt", "anot", 0 };
+        for (int k = 0; raiz[k]; k++) { const char *a = raiz[k], *b = w[j].f; while (*a && *a == *b) { a++; b++; } if (!*a) return 1; }
+    }
+    return 0;
+}
+
+/* SOMA_646_ORQUESTA: ver agent_ruta.h (ar_frase_tras_orden) */
+int ar_frase_tras_orden(const char *l)
+{
+    if (!l || !ar_es_frase(l)) return 0;
+    static struct aa_pal w[AA_NW];
+    int n = aa_corta(l, w, AA_NW);
+    if (n < 3) return 0;
+    static const char *const det[] = { "el", "la", "los", "las", "un", "una", "unos", "unas", "mi", "mis", "tu", "tus", "su", "sus", "de", "del", "al", "a",
+        "que", "todos", "todas", "este", "esta", "estos", "estas", "ese", "esa", "lo", "le", "les", "me", "con", "para", "por", "sobre", "en", 0 };
+    for (uint32_t k = 0; k < w[1].ol; k++) if (w[1].o[k] == '/' || w[1].o[k] == '-' || w[1].o[k] == '.') return 0;   /* ruta, opcion o archivo */
+    return aa_es(w, 1, n, det);
 }

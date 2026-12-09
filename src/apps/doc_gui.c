@@ -1525,7 +1525,7 @@ static void entra_nota(uint32_t k, int al_final)
     g_cur_c = g_anc_c = tras;
     g_zona = DCZ_N + (int)k; g_mz_ok = 0; g_maq.ver = 0;
     struct dc_pos z0 = { 0, 0 }; g_cur = g_anc = al_final ? dc_fin(d->nota[k]) : z0; g_fmt_ok = 0; g_xdeseado = -1; g_brocha_on = 0; g_seguir = 1; ++g_ver;
-    char t[120]; cpy(t, "Nota ", sizeof t); { char n[12]; num(n, sizeof n, (uint32_t)dc_nota_orden(d, (int)k)); cat(t, n, sizeof t); } cat(t, ": escribe aqu\303\255. Esc o un clic en el texto para volver.", sizeof t);
+    char t[120]; cpy(t, "Nota ", sizeof t); { char n[12] = ""; num(n, sizeof n, (uint32_t)dc_nota_orden(d, (int)k)); cat(t, n, sizeof t); } cat(t, ": escribe aqu\303\255. Esc o un clic en el texto para volver.", sizeof t);
     avisa(t);
 }
 static void inserta_nota(void)
@@ -3029,7 +3029,7 @@ static void pinta_pie(int x, int y, int w)
     char t[300]; t[0] = 0;
     uint32_t pw, pc; dc_cuenta(DM(), &pw, &pc);
     int pag = pag_cursor() + 1;                                     /* SOMA_440_PAGINA */
-    if (g_zona >= DCZ_N) { cat(t, "Nota ", sizeof t); char n[12]; num(n, sizeof n, (uint32_t)dc_nota_orden(DM(), g_zona - DCZ_N)); cat(t, n, sizeof t); cat(t, "   \302\267   ", sizeof t); }   /* SOMA_459_NOTAS */
+    if (g_zona >= DCZ_N) { cat(t, "Nota ", sizeof t); char n[12] = ""; num(n, sizeof n, (uint32_t)dc_nota_orden(DM(), g_zona - DCZ_N)); cat(t, n, sizeof t); cat(t, "   \302\267   ", sizeof t); }   /* SOMA_459_NOTAS */
     else if (g_zona >= 0) cat(t, g_zona & 1 ? "Pie de p\303\241gina   \302\267   " : "Encabezado   \302\267   ", sizeof t);
     cat(t, "P\303\241gina ", sizeof t); num(t, sizeof t, pag); cat(t, " de ", sizeof t); num(t, sizeof t, g_maq.npag ? g_maq.npag : 1);
     cat(t, "   \302\267   ", sizeof t); num(t, sizeof t, pw); cat(t, pw == 1 ? " palabra" : " palabras", sizeof t);

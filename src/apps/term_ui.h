@@ -13,7 +13,11 @@ int term_ui_select(int slot); /* 0 por defecto; 1..15 sesiones independientes */
 void term_ui_drop(int slot);
 
 void term_ui_init(void);                          /* vacia el historial visible y activa los valores por defecto */
-void term_print(const char *raw_line);            /* anade una linea (admite codigos ANSI de color); las largas se parten */
+void term_print(const char *raw_line);
+void term_set_sugerencia(const char *s, int intro);        /* SOMA_648_AYUDA: sugerencia atenuada en la linea vacia ("" la quita) */
+const char *term_sugerencia(int *intro);
+void term_set_carpeta(const char *c);
+void term_set_estado(const char *e);                       /* SOMA_649_TERMINAL_VIVA: "SOMA: pensando · 12 s" en la linea vacia */                      /* SOMA_648_AYUDA: la carpeta actual, en el titulo */            /* anade una linea (admite codigos ANSI de color); las largas se parten */
 uint32_t term_ui_version(void);                    /* SOMA_547_TERMINAL_QUIETA: cambia cuando puede cambiar lo que se ve */
 void term_clear(void);
 void term_set_prompt(int slot, const char *p);   /* SOMA_237_PYTHON: prompt propio de la sesion slot (NULL = el de siempre) */

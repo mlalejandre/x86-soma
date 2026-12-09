@@ -3,10 +3,15 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-459 documentos.
+464 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 650 | [La CI de macOS, en verde y vigilada desde Linux](PARCHE_650_CI_MAC.md) |
+| 649 | [Ctrl+C para parar y ver qué está haciendo SOMA](PARCHE_649_TERMINAL_VIVA.md) |
+| 648 | [Ayuda interactiva en la Terminal (LCM y modelo, no solo `help`)](PARCHE_648_AYUDA.md) |
+| 647 | [Una Terminal cómoda: carpeta actual, Tab que enseña, erratas y órdenes revisadas](PARCHE_647_TERMINAL.md) |
+| 646 | [SOMA orquesta lo que se le pide (y la Terminal entiende frases)](PARCHE_646_ORQUESTA.md) |
 | 645 | [GitHub sin sorpresas (y la publicación 641-645)](PARCHE_645_GITHUB_ESTABLE.md) |
 | 644 | [Todas las aplicaciones en el menú](PARCHE_644_LANZADORES.md) |
 | 643 | [Los programas grandes, fuera del núcleo](PARCHE_643_PROGRAMAS_MODULO.md) |

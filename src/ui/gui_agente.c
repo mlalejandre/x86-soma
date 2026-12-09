@@ -80,8 +80,9 @@ static void agent_thread_main(void *arg)
  * se copio al abrirlo: lo que habia debajo) */
 static void pantalla_prepara(const char *mision)
 {
-    g_pan_modo = ar_pantalla(mision);
-    if (g_pan_modo && !hzp_abierto) pantalla_guarda();
+    int pan = ar_pantalla(mision);
+    g_pan_modo = ar_compuesta(mision) ? 0 : pan;                  /* SOMA_646_ORQUESTA: con varias tareas la orquesta el modelo (mirar pantalla) */
+    if (pan && !hzp_abierto) pantalla_guarda();
 }
 
 /* ====================================================================
@@ -285,9 +286,83 @@ static int cola_tick(uint32_t espera_ms)
     return c->ver != v0;
 }
 /* cierre del turno (lo hace el bucle principal) */
+/* SOMA_646_ORQUESTA: misiones pedidas desde la Terminal. Lo que SOMA va diciendo (avisos) y su respuesta (la salida de la orden que
+ * ejecuto, la lista de archivos, el texto del modelo...) se escriben en la sesion de la Terminal que la pidio, no solo en el panel. */
+static int g_term_mis_slot = -1;                /* sesion de la Terminal que espera la mision en marcha (-1: ninguna) */
+static uint64_t g_term_mis_t0;                  /* SOMA_649_TERMINAL_VIVA: cuando empezo */
+static int term_mis_slot_ok(int s) { return s == 0 || (s > 0 && s < 16 && her_term_sessions[s].used); }
+static void term_mis_linea(const char *l)
+{
+    if (g_term_mis_slot < 0) return;
+    if (!term_mis_slot_ok(g_term_mis_slot)) { g_term_mis_slot = -1; return; }
+    int old = her_term_live;
+    (void)term_ui_select(g_term_mis_slot);
+    term_print(l);
+    (void)term_ui_select(old > 0 ? old : 0);
+}
+/* una respuesta de SOMA en la terminal: "[Razonamiento]: ... [Dictamen]: ...", "[LCM] -> orden\nsalida" o texto (Markdown sencillo) */
+static void term_mis_texto(const char *t, int atenuado)
+{
+    static char ln[240];
+    while (t && *t) {
+        uint32_t k = 0, pre = 0;
+        if (atenuado) { const char *a = "\033[1;30m"; while (a[k]) { ln[k] = a[k]; k++; } pre = k; }
+        const char *e = t; while (*e && *e != '\n') e++;
+        const char *a = t;
+        if (e - a >= 3 && a[0] == '`' && a[1] == '`' && a[2] == '`') { t = *e ? e + 1 : e; continue; }   /* vallas de codigo */
+        int cab = 0; while (a < e && *a == '#') { a++; cab = 1; }
+        if (cab) { while (a < e && *a == ' ') a++; const char *b = "\033[1;36m"; for (uint32_t i = 0; b[i] && k + 1 < sizeof ln; i++) ln[k++] = b[i]; }
+        for (; a < e && k + 12 < sizeof ln; a++) {
+            if (a[0] == '*' && a + 1 < e && a[1] == '*') { a++; continue; }                         /* **negrita** -> negrita */
+            if (a[0] == '`') continue;                                                               /* `codigo` -> codigo */
+            ln[k++] = *a;
+        }
+        if (cab || atenuado) { const char *z = "\033[0m"; for (uint32_t i = 0; z[i] && k + 1 < sizeof ln; i++) ln[k++] = z[i]; }
+        ln[k] = 0;
+        term_mis_linea(k > pre ? ln : "");
+        if (a < e) { t = a; continue; }                                                              /* linea muy larga: sigue */
+        t = *e ? e + 1 : e;
+    }
+}
+static void term_mis_respuesta(const char *r)
+{
+    if (!r || !*r) { term_mis_linea("SOMA: hecho."); return; }
+    static const char tr[] = "[Razonamiento]:\n", td[] = "\n\n[Dictamen]:\n";
+    const char *d = 0;
+    for (const char *q = r; *q; q++) { uint32_t i = 0; while (td[i] && q[i] == td[i]) i++; if (!td[i]) { d = q; break; } }
+    if (d) {
+        const char *ra = r; uint32_t i = 0; while (tr[i] && ra[i] == tr[i]) i++;
+        if (!tr[i]) ra += i;
+        static char razon[600]; uint32_t k = 0;
+        while (ra < d && k + 1 < sizeof razon) razon[k++] = *ra++;
+        razon[k] = 0;
+        if (razon[0] == '[') term_mis_texto(razon, 1);                    /* la orden que se ejecuto, atenuada */
+        term_mis_texto(d + sizeof td - 1, 0);
+        return;
+    }
+    if (r[0] == '[' && r[1] == 'L' && r[2] == 'C' && r[3] == 'M' && r[4] == ']') {              /* "[LCM] -> orden\nsalida" */
+        const char *e = r; while (*e && *e != '\n') e++;
+        static char l1[240]; uint32_t k = 0; const char *a = "\033[1;30m"; while (*a) l1[k++] = *a++;
+        for (const char *q = r; q < e && k + 8 < sizeof l1; q++) l1[k++] = *q;
+        a = "\033[0m"; while (*a && k + 1 < sizeof l1) l1[k++] = *a++;
+        l1[k] = 0; term_mis_linea(l1);
+        term_mis_texto(*e ? e + 1 : e, 0);
+        return;
+    }
+    term_mis_texto(r, 0);
+}
+
 static void agent_turn_finish(void)
 {
     const uint32_t wrap = 76;
+    if (g_term_mis_slot >= 0) {                                 /* SOMA_646_ORQUESTA: la respuesta, en la terminal que la pidio */
+        term_mis_respuesta(agent_last_response);
+        {   uint32_t sg = (uint32_t)((timer_get_uptime_ms() - g_term_mis_t0) / 1000u);   /* SOMA_649_TERMINAL_VIVA: cuanto ha tardado */
+            if (sg >= 3) { char l[64]; uint32_t q = 0; soma_str_put(l, sizeof l, &q, "\033[1;30m(");
+                soma_str_put_dec(l, sizeof l, &q, sg); soma_str_put(l, sizeof l, &q, " s)\033[0m"); term_mis_linea(l); } }
+        term_mis_linea("");
+        g_term_mis_slot = -1;
+    }
     cola_turno_fin();                                           /* SOMA_496_COLA */
     her_agent_busy = 0;
     agentes_reg_fin(agent_last_response);                       /* SOMA_338_AGENTES: si se detuvo, agent_run no llego a cerrarla */
@@ -343,6 +418,12 @@ void gui_aviso(const char *texto)
     int tok = gui_enter();
     if (!tok) return;
     const uint32_t wrap = 76;
+    if (g_term_mis_slot >= 0) {                                 /* SOMA_646_ORQUESTA: tambien en la terminal que la pidio */
+        static char l[960]; uint32_t k = 0; const char *a = "\033[1;33mSOMA:\033[0m ";
+        while (*a && k + 1 < sizeof l) l[k++] = *a++;
+        for (uint32_t i = 0; texto[i] && k + 1 < sizeof l; i++) l[k++] = texto[i];
+        l[k] = 0; term_mis_linea(l);
+    }
     log_add(agent_log, &agent_log_count, "[soma]: ", texto, 0x00FBBF24, wrap);
     her_aviso(texto);
     gui_leave(tok);
@@ -372,7 +453,7 @@ int gui_agent_cancel(void)
 #endif
         (void)thread_kill(g_agent_tid);
         g_gui_req = 0; g_gui_grant = 0; g_gui_depth = 0;               /* si estaba pidiendo la pantalla, el bucle no debe esperarle */
-        const char *m = "Mision detenida.";
+        const char *m = "Misi\303\263n detenida.";
         uint32_t k = 0; while (m[k] && k + 1 < sizeof agent_last_response) { agent_last_response[k] = m[k]; k++; }
         agent_last_response[k] = '\0';
         g_agent_thr_done = 1;
@@ -620,6 +701,25 @@ static void submit_global_agent_prompt(uint32_t win_x, uint32_t win_y, uint32_t 
     agent_global_scroll = 0;
     her_refresh_all();
     fb_present();
+}
+
+/* SOMA_646_ORQUESTA: una frase escrita en la Terminal (o "soma <mision>") va al agente como si se escribiera en el panel, y lo que
+ * SOMA dice y responde vuelve a esa terminal. Solo desde el hilo de la GUI. 0 = enviada, -1 = el agente esta con otra mision. */
+static int term_mision(const char *m)
+{
+    if (!m || !*m) return -2;
+    if (g_agent_thr_on) return -1;
+    uint32_t n = 0;
+    while (m[n] && n + 1 < sizeof agent_global_cmd) { agent_global_cmd[n] = m[n]; n++; }
+    agent_global_cmd[n] = 0; agent_global_len = n; agent_global_cursor = n;
+    g_term_mis_slot = her_term_live > 0 ? her_term_live : 0;
+    g_term_mis_t0 = timer_get_uptime_ms();
+    submit_global_agent_prompt(0, 0, 0, 0);
+    if (!g_agent_thr_on && g_term_mis_slot >= 0) {             /* sin hilo: ya ha terminado aqui mismo */
+        term_mis_respuesta(agent_last_response);
+        g_term_mis_slot = -1;
+    }
+    return 0;
 }
 
 /* SOMA_248_DOC: una aplicacion (el Maquetador) entrega una mision al agente como si se escribiera en el orbe: va a su hilo, el orbe

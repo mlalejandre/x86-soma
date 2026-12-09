@@ -4,7 +4,7 @@
 #include "soma_test.h"
 #include "sesion.h"
 
-static void hex(const uint8_t *b, int n, char *o) { for (int i = 0; i < n; i++) sprintf(o + 2 * i, "%02x", b[i]); }
+static void hex(const uint8_t *b, int n, char *o) { for (int i = 0; i < n; i++) snprintf(o + 2 * i, 3, "%02x", b[i]); }
 
 int main(void)
 {

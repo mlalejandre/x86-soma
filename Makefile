@@ -34,6 +34,11 @@ GRUB_MKRESCUE ?= grub-mkrescue
 GRUB_FILE ?= grub-file
 SOMA_HOST_OS := $(shell uname -s 2>/dev/null)
 ifeq ($(SOMA_HOST_OS),Darwin)
+# SOMA_650_CI_MAC: el SDK de macOS marca obsoletas funciones de C que en Linux no avisan (sprintf, vsprintf, vfork...) y, con
+# -Werror, la CI del Mac fallaba donde la de Linux pasaba. Red de seguridad: en macOS, clang no las da por error en ninguna
+# prueba (CCC_OVERRIDE_OPTIONS lo lee el propio clang, tambien cuando compila un script de Python; "#" = sin mensajes).
+# Lo de verdad lo vigila tools/audit.py --strict en la CI de Linux, que va antes.
+export CCC_OVERRIDE_OPTIONS ?= \# +-Wno-deprecated-declarations
 ifeq ($(origin CC),file)
 ifeq ($(ARCH),x86_64)
 ifneq ($(shell command -v x86_64-elf-gcc 2>/dev/null),)
@@ -159,7 +164,7 @@ OBJS_CORE = \
 	$(BUILD)/agent_net.o \
 	$(BUILD)/llm_proto.o $(BUILD)/llm_vivo.o \
 	$(BUILD)/docagent.o $(BUILD)/docgen.o $(BUILD)/pdfw.o \
-	$(BUILD)/agent_ruta.o $(BUILD)/matematico.o $(BUILD)/busca_web.o $(BUILD)/inv_tema.o $(BUILD)/web_lee.o $(BUILD)/web_aislado.o $(BUILD)/prog_voz.o \
+	$(BUILD)/agent_ruta.o $(BUILD)/arch_lista.o $(BUILD)/orquesta.o $(BUILD)/terminal_core.o $(BUILD)/ayuda_core.o $(BUILD)/ayuda.o $(BUILD)/matematico.o $(BUILD)/busca_web.o $(BUILD)/inv_tema.o $(BUILD)/web_lee.o $(BUILD)/web_aislado.o $(BUILD)/prog_voz.o \
 	$(BUILD)/memoria.o $(BUILD)/memoria_core.o \
 	$(BUILD)/shell.o \
 	$(BUILD)/httpd.o \
@@ -757,7 +762,7 @@ t480s-usb: $(BUILD)/soma.elf $(BUILD)/fuentes.srcfs $(BUILD)/programas.mod
 	  $$(if [ -f firmware/ibt-12-16.sfi ]; then echo "boot/firmware/ibt-12-16.sfi=firmware/ibt-12-16.sfi boot/firmware/ibt-12-16.ddc=firmware/ibt-12-16.ddc"; fi)
 	@if [ -f firmware/iwlwifi-8265-36.ucode ]; then echo "BOOTX64.EFI: con el firmware WiFi iwlwifi-8265-36.ucode"; else echo "AVISO: sin firmware/iwlwifi-8265-36.ucode: el pendrive no tendra WiFi (python3 tools/firmware_wifi.py)"; fi
 	@echo "build/usb/EFI/BOOT/BOOTX64.EFI listo: copia la carpeta build/usb/EFI a la raiz de un pendrive FAT32"
-.PHONY: t480s t480s-usb run-t480s-uefi run-t480s-bios
+.PHONY: t480s t480s-usb run-t480s-uefi run-t480s-bios comprueba-mac comprueba-arm
 
 clean:
 	rm -rf build
@@ -1188,6 +1193,11 @@ test:
 	ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_x509_194
 	./build/tests/test_llm_proto_195
 	./build/tests/test_llm_vision_248
+	@echo "[prueba] test_terminal_647"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent tests/test_terminal_647.c src/agent/terminal_core.c -o build/tests/test_terminal_647 && ./build/tests/test_terminal_647   # SOMA_647_TERMINAL: carpeta actual, rutas, erratas y Tab
+	@echo "[prueba] test_ayuda_648"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent tests/test_ayuda_648.c src/agent/ayuda_core.c -o build/tests/test_ayuda_648 && ./build/tests/test_ayuda_648   # SOMA_648_AYUDA: la ayuda interactiva de la Terminal
+	@echo "[prueba] test_terminal_649"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent tests/test_terminal_649.c src/agent/terminal_core.c -o build/tests/test_terminal_649 && ./build/tests/test_terminal_649   # SOMA_649_TERMINAL_VIVA: la linea de estado de la Terminal
+	@echo "[prueba] test_salto_650"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/core tests/test_salto_650.c -o build/tests/test_salto_650 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_salto_650   # SOMA_650_CI_MAC: salto.h (setjmp de la libc en AArch64)
+	@echo "[prueba] test_arch_lista_646"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent tests/test_arch_lista_646.c src/agent/arch_lista.c src/agent/agent_ruta.c -o build/tests/test_arch_lista_646 && ./build/tests/test_arch_lista_646   # SOMA_646_ORQUESTA: archivos con filtros, acciones con archivos y frases en la Terminal
 	@echo "[prueba] test_rutas_251"; if $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent tests/test_rutas_251.c src/agent/agent_ruta.c -o build/tests/test_rutas_251; then ./build/tests/test_rutas_251; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_rutas_251: no compila en este equipo ($(HOST_SO) $(HOST_MACHINE)); solo se exige en Linux x86_64: SE OMITE"; fi   # SOMA_267_DISCOS
 	@echo "[prueba] test_busca_251"; if $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent tests/test_busca_251.c src/agent/busca_web.c -o build/tests/test_busca_251; then ./build/tests/test_busca_251; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_busca_251: no compila en este equipo ($(HOST_SO) $(HOST_MACHINE)); solo se exige en Linux x86_64: SE OMITE"; fi   # SOMA_267_DISCOS
 	@echo "[prueba] test_investiga_288"; if $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent -Isrc/core tests/test_investiga_288.c src/agent/web_lee.c src/agent/agent_ruta.c -o build/tests/test_investiga_288; then ./build/tests/test_investiga_288; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_investiga_288: no compila en este equipo ($(HOST_SO) $(HOST_MACHINE)); solo se exige en Linux x86_64: SE OMITE"; fi   # SOMA_288_INVESTIGA
@@ -1349,6 +1359,20 @@ fuzz:
 ci:
 	$(MAKE) test STRICT=1
 	python3 tools/audit.py --strict
+
+# SOMA_650_CI_MAC: comprobar desde Linux lo que fallaria en la CI de macOS (Apple Silicon), sin un Mac.
+#   make comprueba-mac   compila cada prueba ademas contra las cabeceras de macOS (zig cc; pip install ziglang)
+#   make comprueba-arm   compila las pruebas para AArch64 y las ejecuta con qemu-aarch64 (char con signo, como en el Mac)
+# Ver docs/PARCHE_650_CI_MAC.md. No forman parte de make ci (tardan; la CI del Mac es la que manda).
+comprueba-mac:
+	@python3 -c "import ziglang" 2>/dev/null || { echo "falta zig: pip install ziglang"; exit 1; }
+	@rm -f build/ci_mac.txt; mkdir -p build
+	-PATH="$(CURDIR)/tools/ci_mac/mac:$$PATH" SOMA_CI_MAC_LOG="$(CURDIR)/build/ci_mac.txt" $(MAKE) -k test STRICT=1
+	@python3 tools/ci_mac/resumen.py build/ci_mac.txt
+comprueba-arm:
+	@command -v qemu-aarch64 >/dev/null && command -v aarch64-linux-gnu-gcc >/dev/null || { echo "faltan qemu-user y gcc-aarch64-linux-gnu"; exit 1; }
+	rm -rf build/tests
+	PATH="$(CURDIR)/tools/ci_mac/arm:$$PATH" PYTHONPATH="$(CURDIR)/tools/ci_mac/arm" $(MAKE) -k test STRICT=1
 
 # SOMA_152: navegador fluido (anillo, desplazamiento suave, :hover selectivo, Bloom de clases, arena estable)
 web152-test:

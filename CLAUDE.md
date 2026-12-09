@@ -112,6 +112,13 @@ python3 tools/github_check.py --completo --clang   # ANTES DE CADA PUBLICACION: 
   dentro de `if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then ...; else echo "...: SE OMITE"; fi`.
 - Lo que gcc perdona y clang no: estructuras sin inicializar que una función libera (`pt_carga` sustituye la partitura).
   Para probar sin Mac: `clang --target=aarch64-linux-gnu -fsigned-char` compila las pruebas como allí.
+- En las pruebas, nada de `sprintf`/`vsprintf`/`gets`/`tmpnam`/`mktemp`/`vfork` (el SDK de macOS las marca obsoletas): `snprintf`.
+- Nada de `"texto" + n` (clang: `-Wstring-plus-int`): `&"texto"[n]`.
+- Nada de `__builtin_setjmp`/`__builtin_longjmp` nuevos (clang no los tiene en AArch64): `src/core/salto.h`
+  (`SALTO_PON`/`SALTO_VE`; en el núcleo siguen siendo los builtins).
+- `python3 tools/audit.py --strict` (va en `make ci`) busca las tres cosas, así la CI de Linux avisa antes que la del Mac.
+  Para ver desde Linux lo que fallaría en el Mac: `make comprueba-mac` (compila cada prueba además contra las cabeceras de
+  macOS con zig; `pip install ziglang`) y `make comprueba-arm` (las ejecuta en AArch64 con qemu-aarch64).  <!-- SOMA_650_CI_MAC -->
 
 ## Cómo son los parches
 
@@ -160,7 +167,7 @@ El autor aplica los cambios con **parches autocontenidos** en Python: `parche_NN
   esperan **textos exactos** de la consola serie y de las órdenes: antes de cambiar un mensaje, buscarlo en `tools/` y `tests/`
   (el 435 cambió el de `media list` y `fault-check` dejó de pasar hasta el 467).
 
-## Estado del proyecto (diciembre de 2026, parche 645)  <!-- SOMA_621_GITHUB --> <!-- SOMA_640_GITHUB --> <!-- SOMA_645_GITHUB_ESTABLE -->
+## Estado del proyecto (diciembre de 2026, parche 650)  <!-- SOMA_621_GITHUB --> <!-- SOMA_640_GITHUB --> <!-- SOMA_645_GITHUB_ESTABLE -->
 
 Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 
@@ -244,6 +251,18 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **644** las categorías de Inicio ya no se cortan a las 9 aplicaciones (`HZ_INI_FILAS` en `horizonte_catalogo.h`, con
   `_Static_assert`): toda aplicación nueva va en `her_dock_items` y en `hz_catalogo`, con al menos una categoría.
 - **645** puesta al día para GitHub con máquinas fijas, el aviso de compilador nuevo y `tools/github_check.py` (ver arriba).
+- **646** SOMA orquesta lo que se le pide (`docs/PARCHE_646_ORQUESTA.md`): frases en la Terminal con el resultado allí
+  (`term_mision` en `gui_agente.c`), `listar` con filtros (`shell_listar.c`, `arch_lista.c`), acciones con archivos por sus
+  palabras (`orquesta.c`, `ar_archivos`/`ar_accion_archivo`/`ar_compuesta` en `agent_ruta.c`), `pide` para que el modelo
+  encargue partes a las aplicaciones, el prompt del bucle con `/usuario`, preguntas sobre la pantalla desde cualquier sitio (`gui_pantalla_pregunta`, `mirar pantalla`) y el LCM reentrenado y medido (la puerta lo rechaza: no instalado).  <!-- SOMA_646_ORQUESTA -->
+- **647** una Terminal cómoda (`docs/PARCHE_647_TERMINAL.md`): carpeta actual (`cd`, `pwd`, `shell_cwd_get`, rutas relativas
+  en `dispatch_command_usuario` con `tc_reescribe`), Tab con rutas y opciones, erratas, historial de 64 (`terminal_core.c`).
+- **648** ayuda interactiva en la Terminal (`docs/PARCHE_648_AYUDA.md`): `ayuda`/`?` (`ayuda.c`, `ayuda_core.c`,
+  `lcm_sugiere`) y la sugerencia atenuada de la línea (`term_set_sugerencia` en `term_ui.c`).  <!-- SOMA_647_TERMINAL --> <!-- SOMA_648_AYUDA -->
+- **649** Ctrl+C y estado en vivo en la Terminal (`docs/PARCHE_649_TERMINAL_VIVA.md`): `tc_estado` (`terminal_core.c`),
+  `term_set_estado` (`term_ui.c`), fase y orden en curso en `gui_prompter.c`; Ctrl+C en `gui.c`.  <!-- SOMA_649_TERMINAL_VIVA -->
+- **650** la CI de macOS en verde y vigilada (`docs/PARCHE_650_CI_MAC.md`): `sprintf` fuera de las pruebas, `salto.h` en
+  `mate.c`, `audit.py` con la comprobación del Mac, `make comprueba-mac` y `make comprueba-arm` (`tools/ci_mac/`).  <!-- SOMA_650_CI_MAC -->
 
 Ideas pendientes que ha pedido el autor: notas al final, comentarios y control de cambios en el Procesador de textos; seguir
 ampliando la Calculadora (más tipos de figura, explicaciones por paso) y las demás aplicaciones con IA. Del plan del navegador

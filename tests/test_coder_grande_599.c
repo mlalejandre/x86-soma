@@ -36,9 +36,9 @@ int main(void)
 {
     /* Python: 30 000 lineas */
     uint32_t cap = 2u << 20; char *code = malloc(cap); uint32_t k = 0;
-    k += (uint32_t)sprintf(code + k, "```python\n");
-    for (int i = 0; i < 15000; i++) k += (uint32_t)sprintf(code + k, "def funcion_numero_%05d(a, b):\n    return a * %d + b  # comentario largo para ocupar\n", i, i);
-    k += (uint32_t)sprintf(code + k, "print(funcion_numero_00001(2, 3))\n```\n");
+    k += (uint32_t)snprintf(code + k, cap - k, "```python\n");
+    for (int i = 0; i < 15000; i++) k += (uint32_t)snprintf(code + k, cap - k, "def funcion_numero_%05d(a, b):\n    return a * %d + b  # comentario largo para ocupar\n", i, i);
+    k += (uint32_t)snprintf(code + k, cap - k, "print(funcion_numero_00001(2, 3))\n```\n");
     g_resp = code;
     struct cc_env e; memset(&e, 0, sizeof e); struct cc_result R;
     e.llm = fake_llm; e.read = fs_read; e.write = fs_write; e.log = nolog; e.max_llm_calls = 3;
@@ -55,10 +55,10 @@ int main(void)
     CHECK(g_prompt_max > g_flen);
     printf("  modificar: prompt de %u bytes\n", g_prompt_max);
     /* SOMA-LANG: 3000 variables globales y 1500 funciones (antes 1024 y 512) */
-    k = 0; k += (uint32_t)sprintf(code + k, "```soma\n");
-    for (int i = 0; i < 3000; i++) k += (uint32_t)sprintf(code + k, "let v%d = %d;\n", i, i);
-    for (int i = 0; i < 1500; i++) k += (uint32_t)sprintf(code + k, "fn f%d(x) { return x + v%d; }\n", i, i);
-    k += (uint32_t)sprintf(code + k, "print(f1499(1));\n```\n");
+    k = 0; k += (uint32_t)snprintf(code + k, cap - k, "```soma\n");
+    for (int i = 0; i < 3000; i++) k += (uint32_t)snprintf(code + k, cap - k, "let v%d = %d;\n", i, i);
+    for (int i = 0; i < 1500; i++) k += (uint32_t)snprintf(code + k, cap - k, "fn f%d(x) { return x + v%d; }\n", i, i);
+    k += (uint32_t)snprintf(code + k, cap - k, "print(f1499(1));\n```\n");
     memset(&e, 0, sizeof e); e.llm = fake_llm; e.read = fs_read; e.write = fs_write; e.log = nolog; e.max_llm_calls = 3; e.force_new = 1;
     g_has = 0;
     cc_run(&e, "/workspace/grande.soma", "un programa enorme", &R);

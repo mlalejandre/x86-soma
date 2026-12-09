@@ -188,7 +188,7 @@ static int cmd_sysinfo(const char *args, char *out_buf, uint32_t max_out)
 /* ---- find / du / stat ---- */
 static int cmd_find(const char *args, char *out_buf, uint32_t max_out)
 {
-    char term[48], root[48], tok[48], item[FS_NAME_MAX + 4];
+    char term[48], root[256], tok[256], item[FS_NAME_MAX + 4];
     int show_all = 0;
     uint32_t hits = 0, p = 0;
     term[0] = root[0] = '\0';
@@ -203,6 +203,13 @@ static int cmd_find(const char *args, char *out_buf, uint32_t max_out)
     if (!term[0]) {
         shell_emit("Uso: find <texto> [ruta] [-a]   (-a incluye ocultos y de sistema)\n", out_buf, max_out);
         return 1;
+    }
+    if (!root[0] || unid_ruta(root, 0) >= 0) {                     /* SOMA_647_TERMINAL: en Mi unidad, con sus subcarpetas (antes no veia nada) */
+        if (!root[0]) { const char *c = shell_cwd_get(); shell_copy(root, c[0] && unid_ruta(c, 0) >= 0 ? c : "/usuario", sizeof(root)); }
+        if (unid_ruta(root, 0) >= 0) {
+            char a[160]; uint32_t q = 0; soma_str_put(a, sizeof a, &q, root); soma_str_put(a, sizeof a, &q, " *"); soma_str_put(a, sizeof a, &q, term); soma_str_put(a, sizeof a, &q, "* -r");
+            return cmd_listar(a, out_buf, max_out);
+        }
     }
     char *list = (char *)kmalloc(4096);
     char *rep  = (char *)kmalloc(4096);
@@ -331,8 +338,10 @@ static int cmd_stat(const char *args, char *out_buf, uint32_t max_out)
         soma_str_put(rep, sizeof(rep), &p, "pseudo-archivo del kernel");
     else if (find_substr_ci(path, "/tmp/", 0) || find_substr_ci(path, "/sys/", 0))
         soma_str_put(rep, sizeof(rep), &p, "volatil (solo RAM)");
+    else if (unid_ruta(path, 0) >= 0)                                                     /* SOMA_647_TERMINAL */
+        soma_str_put(rep, sizeof(rep), &p, "Mi unidad (exFAT, en el pendrive)");
     else
-        soma_str_put(rep, sizeof(rep), &p, "persistente (virtio-blk)");
+        soma_str_put(rep, sizeof(rep), &p, "persistente (sistema)");
     soma_str_putc(rep, sizeof(rep), &p, '\n');
     shell_emit(rep, out_buf, max_out);
     kfree(data);

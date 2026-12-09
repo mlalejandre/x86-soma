@@ -143,7 +143,9 @@ void pr_ia_prompt(const struct pr_ia_pide *p, char *sys, uint32_t scap, char *us
                    "o un grafico asi: una linea ```grafico columnas (o barras, lineas, tarta), una linea | | Serie |, una linea por categoria | Nombre | 12 |, y ```. "
                    "No pongas nada antes del titulo ni despues de la ultima diapositiva.");
     cat(usr, ucap, "Tema: "); cat(usr, ucap, p->tema[0] ? p->tema : "el tema que pida la persona");
-    cat(usr, ucap, "\nNumero de diapositivas (sin contar la portada): "); catn(usr, ucap, p->n ? (p->n > 2 ? p->n - 1 : 1) : 8);
+    /* SOMA_646_ORQUESTA: la portada y el cierre ("Gracias") los pone SOMA y cuentan en lo pedido: con "ocho diapositivas" se le pedian
+     * 7 al modelo y luego se quitaba la ultima (las conclusiones) para que cupiera el cierre */
+    cat(usr, ucap, "\nNumero de diapositivas (sin contar la portada ni la de cierre, que las pone SOMA): "); catn(usr, ucap, p->n ? (p->n > 3 ? p->n - 2 : 1) : 8);
     if (p->publico == 1) cat(usr, ucap, "\nPublico: ninos de primaria (frases sencillas, ejemplos cercanos).");
     else if (p->publico == 2) cat(usr, ucap, "\nPublico: profesional (directo, con cifras, conclusiones accionables).");
     else if (p->publico == 3) cat(usr, ucap, "\nPublico: una clase (didactico, con definiciones y ejemplos).");

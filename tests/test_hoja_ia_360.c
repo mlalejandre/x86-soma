@@ -6,7 +6,7 @@ static int fallos = 0, n = 0;
 #define CK(c, m) do { ++n; if (!(c)) { ++fallos; printf("FALLO %d: %s\n", __LINE__, m); } } while (0)
 static void caso(const char *in, const char *t, const char *f, const char *tb)
 {
-    char b[4096]; strcpy(b, in); char *x, *y, *z; hoja_ia_separa(b, &x, &y, &z);
+    char b[4096]; memset(b, 'x', sizeof b); strcpy(b, in);          /* SOMA_650_CI_MAC: basura detras, como en la memoria de verdad */ char *x, *y, *z; hoja_ia_separa(b, &x, &y, &z);
     CK(!strcmp(x, t), x); CK(!strcmp(y, f), y); CK(!strcmp(z, tb), z);
 }
 int main(void)

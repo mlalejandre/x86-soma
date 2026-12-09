@@ -16,6 +16,22 @@ lo justo para trabajar (ver *Red: el núcleo no habla con Internet*).
 > [CHANGELOG.md](CHANGELOG.md). Para informar de un fallo, abre una *issue* con lo que hiciste, el equipo y, si puedes, la
 > salida de la consola serie (las líneas `[ESCRITORIO]`, `[WATCHDOG]` o el informe de pánico).
 
+<!-- SOMA_650_CI_MAC -->
+> **✅ Parche 650:** la CI de GitHub vuelve a pasar en macOS (Apple Silicon) y `make ci` avisa desde Linux de lo que la rompería.
+
+<!-- SOMA_647_TERMINAL --> <!-- SOMA_648_AYUDA --> <!-- SOMA_649_TERMINAL_VIVA -->
+> **⌨️ Parches 647-649: la Terminal, cómoda.** `cd` y rutas relativas (empieza en Mi unidad), Tab que completa órdenes y
+> rutas y enseña las opciones, «¿querías decir listar?» ante una errata, historial de 64, y **ayuda interactiva**: pregunta
+> «? cómo comprimo una carpeta» y te da la orden, un ejemplo y cómo pedírselo a SOMA, con la orden lista para Tab.
+> Y mientras SOMA trabaja, la línea dice qué está haciendo y cuánto lleva; **Ctrl+C** lo para.
+
+<!-- SOMA_646_ORQUESTA -->
+> **🧭 Parche 646: pídeselo con tus palabras, también en la Terminal.** Escribe en la Terminal «muéstrame los archivos de
+> Documentos que empiecen por a», «crea una carpeta Viajes en Documentos» o «resume el acta de la reunión» y el resultado sale
+> ahí mismo. SOMA lista, cuenta, crea, renombra, copia, comprime y manda a la Papelera sin pasar por el modelo; y cuando una
+> petición tiene varias partes («lee el acta y hazme una presentación con los acuerdos») el modelo la hace por pasos y encarga
+> cada parte a la aplicación que sabe hacerla (`pide`). Y si preguntas por algo que tienes en pantalla, SOMA la mira. Detalle: [docs/PARCHE_646_ORQUESTA.md](docs/PARCHE_646_ORQUESTA.md).
+
 <!-- SOMA_645_GITHUB_ESTABLE -->
 > **✨ Nuevo en esta publicación (parches 641 a 645):** el núcleo x86_64 tiene **más sitio** (la zona baja pasa a 96 MiB) y
 > **adelgaza de 41 a 29 MiB**: la IA local, el vídeo, el navegador aislado, la voz, JavaScript, C, Python y el modelo del

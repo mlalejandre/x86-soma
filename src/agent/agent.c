@@ -7,6 +7,7 @@
 #include "coder_app.h"
 #include "docagent.h"   /* SOMA_248_DOC */
 #include "agent_ruta.h"  /* SOMA_251_RUTAS */
+#include "orquesta.h"    /* SOMA_646_ORQUESTA */
 #include "agent_protegidos.h"   /* SOMA_307_SEGURIDAD: archivos que la IA no puede parchear (la lista del anfitrion) */
 #include "memoria.h"      /* SOMA_277_MEMORIA: la memoria de SOMA (portada de memorIA) sustituye a la ventana de STM y al arbol /mem */
 #include "coder_core.h"  /* SOMA_266_AVISO: en que lenguaje se va a programar (para el aviso) */
@@ -127,6 +128,8 @@ char agent_last_response[AGENT_RESP_MAX] = {0};   /* SOMA_260_LLM_TAM */
 int  agent_resume_pending = 0;
 static int agent_patch_attempts = 0;
 static int delegation_depth = 0;
+static int g_solo_rutas;           /* SOMA_646_ORQUESTA: la peticion viene de "pide": solo las aplicaciones especialistas */
+static int g_ruta_atendida;        /* SOMA_646_ORQUESTA: alguna la atendio */
 static const char *g_deleg_chain[MAX_DELEGATION_DEPTH + 2];     /* SOMA_251_RUTAS: agentes de la cadena actual (no se delega en uno de ellos) */
 int agent_in_delegation(void) { return delegation_depth > 0; }
 
@@ -1796,7 +1799,10 @@ static int direct_answer(const struct agent_profile *agent, const char *mission)
         "preambulos: si te piden una redaccion, un texto, una lista, una explicacion o una traduccion, escribela completa y bien "
         "organizada; si es una pregunta, contestala. No uses JSON ni bloques de codigo salvo que te pidan codigo. "
         "Si para responder BIEN necesitas datos actuales de internet, leer o cambiar archivos del equipo, ejecutar programas u "
-        "ordenes del sistema, o informacion del propio equipo, responde exactamente " AR_TOOLS_MARK " y nada mas.";
+        "ordenes del sistema, o informacion del propio equipo, responde exactamente " AR_TOOLS_MARK " y nada mas. "
+        "Tambien si te piden HACER algo en el equipo (apuntar en la agenda o recordar algo, guardar un contacto, mandar un correo, "
+        "poner musica o un video, abrir una aplicacion, crear o cambiar archivos, documentos o presentaciones): tu no puedes hacerlo "
+        "desde aqui, asi que responde " AR_TOOLS_MARK ". Nunca digas que has hecho algo que no has hecho.";   /* SOMA_646_ORQUESTA */
     const uint32_t PC = llm_tam()->directa, RC = llm_tam()->texto;   /* SOMA_260_LLM_TAM: antes 8 KB y 32 KB */
     char *prompt = (char *)kmalloc(PC + 1), *reply = (char *)kmalloc(RC + 1);
     if (!prompt || !reply) { if (prompt) kfree(prompt); if (reply) kfree(reply); return 0; }
@@ -1962,7 +1968,18 @@ static void agent_run_core(const char *agent_name, const char *mission)
     { extern int shell_agent_mode(void); extern void agent_ordenes_mision(const char *m); if (!shell_agent_mode()) agent_ordenes_mision(mission); }   /* SOMA_398_ORDENES_AGENTE */
     const char *requested_agent = agent_name ? agent_name : "soma";
     extern int pres_ia_quiere(const char *f);                         /* SOMA_636_PRES_IA: las presentaciones van a Presentaciones */
-    if (str_eq_ci(requested_agent, "maquetador") || (str_eq_ci(requested_agent, "soma") && docagent_should_handle(mission) && !pres_ia_quiere(mission))) {   /* SOMA_248_DOC */
+    /* SOMA_646_ORQUESTA: "una carta ... en word" o "una hoja de calculo con ..." son del Procesador de textos y de la Hoja (ar_oficina),
+     * no del Maquetador (que hace un PDF/HTML maquetado): antes la carta en Word acababa en el Maquetador */
+    int of646 = str_eq_ci(requested_agent, "soma") ? ar_oficina(mission) : 0;
+    /* SOMA_646_ORQUESTA: dos tareas encadenadas ("lee el acta y hazme una presentacion con los acuerdos"): al bucle del modelo, que hace
+     * cada parte con su herramienta y encarga lo especializado con pide; no a la primera aplicacion que reconozca una palabra */
+    int compuesta = str_eq_ci(requested_agent, "soma") && delegation_depth == 0 && !g_solo_rutas && *mission && ar_compuesta(mission);
+    if (compuesta) {
+        kprint("\n\033[1;33m[ORQUESTACION] Peticion con varias tareas: la hago por pasos con el modelo y las aplicaciones de SOMA.\033[0m\n");
+        goto orquesta_llm;
+    }
+    if (str_eq_ci(requested_agent, "maquetador") || (str_eq_ci(requested_agent, "soma") && docagent_should_handle(mission) && !pres_ia_quiere(mission)
+                                                      && of646 != AR_OF_TEXTO && of646 != AR_OF_HOJA)) {   /* SOMA_248_DOC */
         while (*mission == ' ') mission++;
         if (*mission) { agent_aviso(LCM_AV_DOCUMENTO, mission); gui_fase("documento"); maquetador_run(mission); agent_aviso_fin(1); return; }   /* SOMA_259_ORBE; SOMA_266_AVISO */
     }
@@ -1975,6 +1992,53 @@ static void agent_run_core(const char *agent_name, const char *mission)
     if (str_eq_ci(requested_agent, "coder") || (str_eq_ci(requested_agent, "soma") && programador_should_handle(mission))) {
         while (*mission == ' ') mission++;
         if (*mission) { agent_aviso(LCM_AV_PROGRAMA, mission); gui_fase("programador"); programador_run(mission); agent_aviso_fin(1); return; }   /* SOMA_259_ORBE; SOMA_266_AVISO */
+    }
+    /* SOMA_646_ORQUESTA: una pregunta por lo que hay en pantalla ("que me sale aqui", "lee el error de la terminal", "haz una captura y
+     * dime que ves"): se copia la pantalla y se le pasa la imagen al modelo con vision. Desde el panel ya lo hacia el hilo del agente
+     * (SOMA_497); esto cubre la Terminal de texto, la orden soma, pide y cualquier otra entrada. */
+    if (str_eq_ci(requested_agent, "soma") && delegation_depth == 0 && *mission) {
+        int pm = ar_pantalla(mission);
+        extern int gui_is_running(void);
+        extern int gui_pantalla_pregunta(const char *pregunta, int modo, char *out, uint32_t cap);
+        if (pm && gui_is_running()) {
+            agent_aviso(LCM_AV_AGENTE, mission);
+            int r = gui_pantalla_pregunta(mission, pm, agent_last_response, sizeof agent_last_response);
+            mayordomo_store_reply(agent_last_response, 1);
+            agent_aviso_fin(r == 0);
+            return;
+        }
+    }
+    /* SOMA_646_ORQUESTA: "muestrame los archivos de Documentos que empiecen por a", "cuantos pdf hay en Descargas": una orden exacta
+     * (listar), sin modelo y al momento. La lista sale tal cual en el panel y en la Terminal. */
+    if (str_eq_ci(requested_agent, "soma") && delegation_depth == 0 && *mission) {
+        static char ord_a[320];
+        if (ar_archivos(mission, ord_a, sizeof ord_a)) {
+            static char sal_a[3000];
+            kprint("\n[ARCHIVOS] -> "); kprint(ord_a); kprint("\n");
+            gui_fase("lcm"); gui_fase_orden(ord_a);
+            sal_a[0] = 0;
+            int mu = console_muted; console_muted = 1;
+            (void)dispatch_command(ord_a, sal_a, sizeof sal_a);
+            console_muted = mu;
+            uint32_t p = 0; agent_last_response[0] = 0;
+            fb_puts(agent_last_response, sizeof agent_last_response, &p, "[Razonamiento]:\n[ARCHIVOS] ");
+            fb_puts(agent_last_response, sizeof agent_last_response, &p, ord_a);
+            fb_puts(agent_last_response, sizeof agent_last_response, &p, "\n\n[Dictamen]:\n```\n");
+            fb_puts(agent_last_response, sizeof agent_last_response, &p, sal_a[0] ? sal_a : "(la orden no ha devuelto nada)\n");
+            fb_puts(agent_last_response, sizeof agent_last_response, &p, "```");
+            mayordomo_store_reply(agent_last_response, 0);
+            kprint(sal_a); kprint("\n");
+            return;
+        }
+    }
+    /* SOMA_646_ORQUESTA: crear carpetas, renombrar, mover, copiar, borrar (a la Papelera), comprimir, leer, resumir/traducir un archivo y
+     * buscar por lo que contiene, con las palabras de la persona (orquesta.c). Antes "crea una carpeta Viajes en Documentos" acababa en
+     * "mkdir Documentos" y "lee acta_reunion.txt" en "cat acta_reunion.txt" (no encontrado) */
+    if (str_eq_ci(requested_agent, "soma") && delegation_depth == 0 && *mission) {
+        if (orquesta_archivo(mission, agent_last_response, sizeof agent_last_response)) {
+            mayordomo_store_reply(agent_last_response, 1);
+            return;
+        }
     }
     /* SOMA_295_CORREO: el correo desde el orbe (redactar, "envialo", leer y resumir, buscar, abrir). Antes que investigar en internet:
      * "busca el correo de Amazon" es del correo; lo que dice "en internet" no lo coge ar_correo. */
@@ -2227,6 +2291,7 @@ static void agent_run_core(const char *agent_name, const char *mission)
             return;
         }
     }
+    if (g_solo_rutas) { g_ruta_atendida = 0; return; }            /* SOMA_646_ORQUESTA: "pide" no abre otro bucle del modelo */
     int lcm_v = str_eq_ci(requested_agent, "soma") ? lcm_soma(mission) : LCM_SIGUE;   /* SOMA_253_LCM */
     if (lcm_v == LCM_HECHO) return;
     if (((lcm_v == LCM_SIGUE && mayordomo_should_handle(mission)) || (lcm_v == LCM_DUDA_LLM && mayordomo_is_catalog_query(mission)))
@@ -2234,13 +2299,15 @@ static void agent_run_core(const char *agent_name, const char *mission)
         agent_run("mayordomo", mission);
         return;
     }
+orquesta_llm:                                            /* SOMA_646_ORQUESTA */
+    ;
     const struct agent_profile *agent = resolve_agent(requested_agent);
     gui_fase(agent->name);                               /* SOMA_259_ORBE: otro agente (soma no cuenta) */
     if (delegation_depth < MAX_DELEGATION_DEPTH + 2) g_deleg_chain[delegation_depth] = agent->name;   /* SOMA_251_RUTAS */
     /* SOMA_251_RUTAS: respuesta directa. Conversacion, redacciones, explicaciones, traducciones...: UNA llamada al modelo, sin JSON
      * ni herramientas. Si el modelo dice que necesita herramientas (AR_TOOLS_MARK), se sigue por el bucle de siempre. */
     int av_herr = 0;                                                     /* SOMA_266_AVISO */
-    if (*mission && str_eq_ci(agent->name, "soma") && delegation_depth == 0 && ar_direct_ok(mission)) {
+    if (*mission && str_eq_ci(agent->name, "soma") && delegation_depth == 0 && !compuesta && ar_direct_ok(mission)) {   /* SOMA_646_ORQUESTA: !compuesta */
         agent_aviso(LCM_AV_DIRECTA, mission);                            /* SOMA_266_AVISO */
         int dr = direct_answer(agent, mission);
         agent_aviso_fin(dr == 1);
@@ -2335,7 +2402,8 @@ static void agent_run_core(const char *agent_name, const char *mission)
          * reutiliza el prompt ya procesado de una mision a otra (antes la mision iba al principio y se procesaba todo cada vez) */
         fb_puts(agent_prompt_buf, TP, &ap_len, "IDENTIDAD: ");
         fb_puts(agent_prompt_buf, TP, &ap_len, agent->role_desc);
-        fb_puts(agent_prompt_buf, TP, &ap_len, "\nEntorno: SOMA OS Bare-Metal (" MYOS_ARCH_NAME ") | RamFS en /.\n\n");
+        fb_puts(agent_prompt_buf, TP, &ap_len, "\nEntorno: SOMA OS Bare-Metal (" MYOS_ARCH_NAME "). Archivos de la persona: Mi unidad en /usuario "
+                 "(Documentos, Descargas, Imagenes, Audio, Videos, Proyectos). Tu espacio de trabajo: /workspace.\n\n");   /* SOMA_646_ORQUESTA */
 
         const char *p_ctx = "HERRAMIENTAS BARE-METAL DISPONIBLES:\n"
                             "  delegate <agente> \"<mision>\"  Delega a mayordomo, buscador o maquetador.\n"
@@ -2349,7 +2417,20 @@ static void agent_run_core(const char *agent_name, const char *mission)
                             "  mem_tree                  Muestra el arbol general de memoria estructurada.\n"
                             "  mem_read <nodo>           Lee el contenido de una rama/nodo del arbol de memoria.\n"
                             "  mem_write <nodo> \"<txt>\"  Actualiza o crea un nodo en el arbol de memoria.\n"
-                            "  ls [-a] [ruta]            Lista los archivos del sistema RamFS (oculta archivos de sistema por defecto).\n"
+                            "  pide \"<peticion>\"         Encarga una parte de la mision a la aplicacion especialista de SOMA, en lenguaje natural, y\n"
+                            "                            devuelve su resultado: presentaciones (\"hazme una presentacion de 8 diapositivas sobre X\",\n"
+                            "                            \"... a partir de /workspace/notas.md\"), partituras (\"compon una sonata en re menor\"),\n"
+                            "                            documentos Word y hojas de calculo (\"escribe una carta ... en word\", \"hazme una hoja de\n"
+                            "                            calculo con ...\"), dibujos en Paint, investigar con fuentes, noticias, correo, Wikipedia,\n"
+                            "                            la red local, montajes de video y listas de archivos. Usala para lo especializado.\n"
+                            "  listar [carpeta] [patron] [-c] [-d] [-f] [-r]   Archivos de una carpeta con filtros (listar Documentos a*,\n"
+                            "                            listar /usuario/Descargas *.pdf -c, listar clase *.txt -r). -c cuenta, -d carpetas, -r subcarpetas.\n"
+                            "  buscar <palabras>         Busca en Mi unidad por nombre y por contenido (y en el correo).\n"                            "  mirar pantalla \"<pregunta>\"  Copia la pantalla y te devuelve lo que ve en ella un modelo con vision (textos,\n"
+                            "                            errores, ventanas, botones). Usala cuando la mision hable de lo que la persona tiene delante.\n"
+                            "  mirar <ruta imagen> [pregunta]  Lo mismo con una imagen de Mi unidad.\n"
+                            "  textos | hoja | agenda | contactos | correo | partitura | presenta | comprimir | extraer | papelera\n"
+                            "                            Ordenes de las aplicaciones (help <orden> da su uso exacto).\n"
+                            "  ls [-a] [ruta]            Lista una carpeta (/usuario/..., /workspace). Con comodines: ls /usuario/Documentos/*.txt\n"
                             "  cat <ruta>                Lee el contenido de un archivo.\n"
                             "  write <ruta> \"<texto>\"    Crea o sobrescribe un archivo con texto.\n"
                             "  touch <ruta> | rm <ruta>  Crea archivo vacio o elimina archivo.\n"
@@ -2369,9 +2450,13 @@ static void agent_run_core(const char *agent_name, const char *mission)
                             "Usa herramientas solo para lo que no sabes o no puedes hacer sin ellas, y delega solo tareas especializadas (nunca en ti mismo).\n"
                             "POLITICA DE DIRECTORIOS Y ESPACIOS DE TRABAJO:\n"
                             "1) RUTA PREFERENTE PARA AGENTES: Si creas notas, informes o borradores generados por la IA, usa preferentemente '/workspace/' (ej. '/workspace/notas.txt' o '/workspace/informe.txt') salvo que el usuario pida otra ruta explicita.\n"
-                            "2) ARCHIVOS DE USUARIO: Los documentos y notas personales del usuario se encuentran en '/mis_archivos/'.\n"
+                            "2) ARCHIVOS DE USUARIO: los de la persona estan en Mi unidad, /usuario (Documentos, Descargas, Imagenes, Audio, Videos, "
+                            "Proyectos). Usa rutas completas (/usuario/Documentos/acta.txt); si no sabes donde esta algo, listar o buscar.\n"   /* SOMA_646_ORQUESTA */
                             "3) Si la mision pide expresamente guardar el resultado en un archivo, SOMA guarda el texto de verdict por ti: no repitas el texto en un write.\n" /*PL7_SOMA_PROMPT SOMA_251_RUTAS*/
                             "4) Solo emite action='final' cuando TODOS los objetivos de la mision esten completamente cumplidos en el hardware.\n"
+                            "ORQUESTACION (SOMA_646): una mision con varias partes se hace por pasos, una herramienta por paso: primero averigua lo que "
+                            "necesites (investiga, listar, cat, calc), guarda el material en /workspace con write si otra aplicacion lo va a usar, y "
+                            "encarga lo especializado con pide. En verdict cuenta lo que se hizo de verdad (rutas, cifras) segun lo que devolvieron las herramientas.\n"
                             "MATEMATICAS (SOMA_373): NUNCA calcules de memoria, ni siquiera 2+2: toda operacion se hace con la herramienta calc y en la "
                             "respuesta solo van cifras que haya devuelto calc o que esten en la mision.\n";
         fb_puts(agent_prompt_buf, TP, &ap_len, p_ctx);
@@ -3059,3 +3144,42 @@ void hpatch_command(const char *arg)
         kprint("Uso: hpatch ok | hpatch bad | hpatch bootfail | hpatch raw <texto con \\n>\n");
     }
 }
+
+/* SOMA_646_ORQUESTA: pide "<peticion>". El modelo, en el bucle del agente, encarga una parte de la mision a la aplicacion de SOMA
+ * que sabe hacerla (presentaciones, partituras, procesador de textos, hoja de calculo, Paint, investigacion, noticias, correo,
+ * archivos, Wikipedia, red, montaje...), con las mismas rutas que si la pidiera la persona. Asi una mision compuesta ("investiga X y
+ * hazme una presentacion") se orquesta por pasos. Si ninguna aplicacion la atiende, se le dice al modelo para que la haga el. */
+int pide_cmd(const char *args, char *out_buf, uint32_t max_out)
+{
+    uint32_t pos = 0;
+    if (out_buf && max_out) out_buf[0] = 0;
+    while (args && *args == ' ') args++;
+    if (!args || !*args) { fb_puts(out_buf, max_out, &pos, "Uso: pide \"<peticion en lenguaje natural>\""); kprint("Uso: pide \"<peticion>\"\n"); return 1; }
+    static char pet[900];
+    char q = 0; uint32_t k = 0;
+    if (*args == '"' || *args == '\'') q = *args++;
+    while (*args && k + 1 < sizeof pet) { if (q && *args == q && !args[1]) break; pet[k++] = *args++; }
+    while (k && (pet[k - 1] == ' ' || (q && pet[k - 1] == q))) k--;
+    pet[k] = 0;
+    if (!pet[0]) { fb_puts(out_buf, max_out, &pos, "Error: peticion vacia"); return 1; }
+    if (g_solo_rutas) { fb_puts(out_buf, max_out, &pos, "Error: pide no se puede usar dentro de otra peticion pide."); return 1; }
+    kprint("\n\033[1;33m[ORQUESTACION] Encargo a la aplicacion especialista: \033[0m"); kprint(pet); kprint("\n");
+    int d0 = delegation_depth;
+    delegation_depth = 0;
+    g_solo_rutas = 1; g_ruta_atendida = 1;
+    agent_last_response[0] = 0;
+    agent_run_core("soma", pet);
+    int atendida = g_ruta_atendida;
+    g_solo_rutas = 0;
+    delegation_depth = d0;
+    if (!atendida) {
+        fb_puts(out_buf, max_out, &pos, "[PIDE] Ninguna aplicacion especialista atiende esa peticion. Hazla tu con las herramientas, o reformulala "
+                "con lo que es (una presentacion, una partitura, un documento en word, una hoja de calculo, un dibujo, investigar, noticias, "
+                "un correo, listar archivos...).");
+        return 1;
+    }
+    fb_puts(out_buf, max_out, &pos, "[PIDE COMPLETADO]: ");
+    fb_puts(out_buf, max_out, &pos, agent_last_response[0] ? agent_last_response : "hecho.");
+    return 1;
+}
+

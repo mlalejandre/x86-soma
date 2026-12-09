@@ -533,7 +533,7 @@ def traduce(peticion, umbral=None, _segunda=False):
         return r
     orden = ORDEN[it]
     for s in re.findall(r"\{([A-Z])\}", orden):
-        v = piezas[s].replace(" .", ".").replace(" /", "/")
+        v = piezas[s].replace(" .", ".").replace(" /", "/").replace(" @ ", "@").replace(" @", "@").replace("@ ", "@").replace(" ,", ",")   # SOMA_646
         libre = (s == "T" and (orden.endswith("{T}") or '"{T}"' in orden)) or (s == "P" and orden.endswith("{P}"))   # texto final o entre comillas, o la app al final
         if " " in v and not libre:
             r["motivo"] = "una pieza con espacios donde la orden no los admite: hay que preguntar"

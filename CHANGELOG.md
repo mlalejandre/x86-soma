@@ -6,6 +6,65 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_650_CI_MAC -->
+### La CI de macOS, en verde y vigilada (650)
+- La CI de GitHub en el Mac (Apple Silicon) fallaba en pruebas que en Linux pasan: `sprintf` (obsoleta en el SDK de macOS; con
+  `-Werror`, error) en cuatro pruebas y `__builtin_setjmp`, que clang no tiene en AArch64, en las ocho del motor matemático.
+  Arreglado (`snprintf`; `src/core/salto.h` usa `setjmp` de la libc en AArch64 con libc y los builtins en el núcleo).
+- Encontrado sin Mac: todas las pruebas compiladas además contra las cabeceras de macOS (zig cc) y ejecutadas en AArch64 con
+  qemu. Queda como `make comprueba-mac` y `make comprueba-arm`, y `tools/audit.py --strict` (en `make ci`) avisa en Linux de
+  lo que rompería el Mac. Detalle: `docs/PARCHE_650_CI_MAC.md`.
+- De paso, dos fallos de memoria que en x86 no se veían: la IA de la Hoja leía más allá del final de su respuesta (la tabla
+  podía salir con una fila de basura) y el aviso «Nota 1: escribe aquí» del Procesador de textos partía de un búfer sin
+  inicializar.
+
+<!-- SOMA_649_TERMINAL_VIVA -->
+### Ctrl+C para parar y ver qué hace SOMA (649)
+- Mientras SOMA trabaja en algo pedido desde la Terminal, la línea dice qué hace y cuánto lleva («SOMA: pensando · 12 s
+  (Ctrl+C para parar)», «ejecutando listar ~/Documentos»), en su sitio. Ctrl+C para la misión, corta `python`, o descarta
+  la línea a medias (con selección sigue copiando). Al terminar, cuánto ha tardado. Detalle: `docs/PARCHE_649_TERMINAL_VIVA.md`.
+
+<!-- SOMA_648_AYUDA -->
+### Ayuda interactiva en la Terminal (648)
+- «? como comprimo una carpeta», «para que sirve grep», «¿que orden muestra la memoria?»: la orden exacta, su uso, un ejemplo
+  y como pedirselo a SOMA con una frase. Sin modelo para lo habitual (tareas comunes, la orden nombrada, el LCM); con el modelo
+  y la documentacion real de las ordenes que mas tienen que ver para lo demas. La orden queda como sugerencia atenuada en la
+  linea (Tab la escribe). Detalle: `docs/PARCHE_648_AYUDA.md`.
+
+<!-- SOMA_647_TERMINAL -->
+### Una Terminal comoda (647)
+- `cd` y `pwd`: la Terminal empieza en Mi unidad, el indicador ensena la carpeta (`soma ~/Documentos>`) y las ordenes de
+  archivos entienden rutas relativas, `~`, `.` y `..`.
+- Tab completa ordenes y rutas y ensena las opciones; «lsit» -> «¿querias decir listar?» (Intro la acepta); historial de 64
+  sin repetidos; Ctrl+U; `ls` en Mi unidad con su tabla; `tree` y `find` en Mi unidad; `cat` con salto final; textos al dia
+  (ls, grep, somafetch, stat) y el banner con el modelo elegido. Salido de un barrido de todas las ordenes en QEMU.
+  Detalle: `docs/PARCHE_647_TERMINAL.md`.
+
+<!-- SOMA_646_ORQUESTA -->
+### SOMA orquesta lo que se le pide, y la Terminal entiende frases (646)
+- Probado como una persona en QEMU con 47 peticiones de todo tipo y el modelo sustituido por un puente que deja ver cada llamada.
+- La Terminal del escritorio entiende frases: «muestrame los archivos de Documentos que empiecen por a» (o `soma <mision>`) va
+  a SOMA y lo que hace y responde sale en la propia terminal (antes «Comando no reconocido», o la respuesta en otra ventana).
+  «copia la receta a Proyectos» ya no se confunde con la orden `copia`. La terminal de texto hace lo mismo.
+- `listar [carpeta] [patron] [-c] [-d] [-f] [-r]`: archivos de una carpeta de Mi unidad con filtros (`listar Documentos a*`,
+  `listar Descargas *.pdf -c`); la carpeta se dice como se diga («documentos», «clase», «Proyectos/web»). `ls` con comodines.
+- Con las palabras de la persona y sin modelo: listar y contar con filtros, crear carpetas, renombrar, mover, copiar, borrar
+  (a la Papelera), comprimir, leer y buscar por contenido; resumir, traducir o explicar un archivo, con su contenido en una
+  llamada al modelo (`src/agent/orquesta.c`, `arch_lista.c`, `ar_archivos` y `ar_accion_archivo` en `agent_ruta.c`).
+- El bucle del modelo sabe donde estan los archivos (`/usuario`, no el antiguo `/mis_archivos`), conoce `listar`, `buscar` y
+  las ordenes de las aplicaciones, y tiene `pide "<peticion>"` para encargar una parte a la aplicacion especialista: «lee el
+  acta y hazme una presentacion con los acuerdos» se hace por pasos (listar, cat, write, pide). Las peticiones con dos tareas
+  van al bucle; la respuesta directa ya no «hace» agendas ni contactos de palabra.
+- La carta «en Word» va al Procesador de textos (no al Maquetador); «ocho diapositivas» son ocho, con las conclusiones; el
+  Bloc de notas en vivo ya no abre la base de datos de la agenda; `cat`, `cp` y `mv` con rutas largas.
+- Preguntar por lo que hay en pantalla («que significa el error que sale en la terminal», «que es ese icono», «haz una captura
+  y dime que ves») copia la pantalla y se la pasa al modelo con vision desde cualquier sitio (antes solo desde el panel y con
+  pocas frases), y el bucle del modelo tiene `mirar pantalla "<pregunta>"` para usarlo como un paso mas.
+- El LCM se reentreno con los manifiestos de agenda, contactos, hoja, html, js, noticias, red local, Wikipedia y cc (el de
+  fabrica no los conocia: 0 %). Aprende lo nuevo (agenda 94 %, contactos 100 %...) pero la puerta lo rechaza por poco (errores
+  1,84 -> 2,05 %): no se instala. La base para la puerta se genera en `lcm/modelos/base_metricas.json` (no se sube). Detalle:
+  `docs/PARCHE_646_ORQUESTA.md`.
+
 <!-- SOMA_645_GITHUB_ESTABLE -->
 ### GitHub sin sorpresas y publicacion 641-645 (645)
 - Las comprobaciones que cuentan van en maquinas fijas (ubuntu-24.04, macos-26): GitHub ya no las cambia por su cuenta. Un

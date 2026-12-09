@@ -8,6 +8,14 @@ static int cmd_soma(const char *args, char *out_buf, uint32_t max_out)
     return 1;
 }
 
+/* SOMA_646_ORQUESTA: pide "<peticion>": encargar una parte de la mision a la aplicacion especialista (agent.c) */
+int pide_cmd(const char *args, char *out_buf, uint32_t max_out);
+static int cmd_pide(const char *args, char *out_buf, uint32_t max_out) { return pide_cmd(args ? args : "", out_buf, max_out); }
+
+/* SOMA_648_AYUDA: ayuda <pregunta> | ? <pregunta> (ayuda.c) */
+int ayuda_cmd(const char *args, char *out, uint32_t cap);
+static int cmd_ayuda(const char *args, char *out_buf, uint32_t max_out) { return ayuda_cmd(args ? args : "", out_buf, max_out); }
+
 static int cmd_buscador(const char *args, char *out_buf, uint32_t max_out)
 {
     (void)out_buf; (void)max_out;
@@ -391,6 +399,17 @@ static int cmd_mirar(const char *args, char *out_buf, uint32_t max_out)
     ruta[k] = 0; if (q && *a == q) a++;
     while (*a == ' ') a++;
     if (!k) { soma_str_put(out_buf, max_out, &pos, "uso: mirar <ruta de la imagen | pantalla> [pregunta]   (PNG, JPEG, GIF o WebP; el modelo en uso debe tener vision)"); return 1; }
+    if (k == 8 && !memcmp(ruta, "pantalla", 8)) {             /* SOMA_646_ORQUESTA: con escritorio, la copia en memoria (sin llenar Capturas) */
+        extern int gui_is_running(void);
+        extern int gui_pantalla_pregunta(const char *pregunta, int modo, char *out, uint32_t cap);
+        if (gui_is_running()) {
+            char pq[400]; uint32_t z = 0; char qq = (*a == '"' || *a == '\'') ? *a++ : 0;
+            while (*a && (!qq || *a != qq) && z + 1 < sizeof pq) pq[z++] = *a++;
+            pq[z] = 0;
+            (void)gui_pantalla_pregunta(pq[0] ? pq : "Describe lo que se ve en la pantalla.", ar_pantalla(pq) == 2 ? 2 : 1, out_buf, max_out);
+            return 1;
+        }
+    }
     if (k == 8 && !memcmp(ruta, "pantalla", 8)) {             /* captura de la pantalla ahora mismo */
         char used[96]; used[0] = 0;
         int r = scrcap_shot(0, used, sizeof used);

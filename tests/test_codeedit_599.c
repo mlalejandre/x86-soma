@@ -47,7 +47,7 @@ int main(void)
 {
     const int L = 200000;                                   /* antes: 65 536 lineas y 256 KB como mucho */
     g_disco = malloc((size_t)L * 40); g_disco_n = 0;
-    for (int i = 0; i < L; i++) g_disco_n += (uint32_t)sprintf(g_disco + g_disco_n, "\tlet variable_%06d = %d;\n", i, i);
+    for (int i = 0; i < L; i++) g_disco_n += (uint32_t)snprintf(g_disco + g_disco_n, (size_t)L * 40 - g_disco_n, "\tlet variable_%06d = %d;\n", i, i);
     uint32_t esperado = g_disco_n + 3u * (uint32_t)L;      /* cada tabulador pasa a 4 espacios */
     CK(g_disco_n > (4u << 20), "el programa de prueba pasa de 4 MB (%u)", g_disco_n);
     CK(ce_inst_new() == 1, "editor");
@@ -55,7 +55,7 @@ int main(void)
     uint32_t len = 0; const char *t = ce_text(&len);
     int lin = 0, col = 0, lines = 0, sel = 0; ce_status(&lin, &col, &lines, &sel);
     CK(len == esperado && lines == L + 1, "entero: %u bytes (esperado %u), %d lineas", len, esperado, lines);
-    CK(!memcmp(t + len - 30, "  let variable_199999 = 199999;\n" + 2, 30), "con el final");
+    CK(!memcmp(t + len - 30, &"  let variable_199999 = 199999;\n"[2], 30), "con el final");
     /* escribir en la ultima linea */
     ce_goto_line(L); ce_key('X', 0, 0); ce_key('Y', 0, 0);
     t = ce_text(&len);

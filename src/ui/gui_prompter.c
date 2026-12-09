@@ -615,9 +615,13 @@ static int pr_fase_de(const char *q)
 }
 /* Marca la fase en curso. Desde cualquier hilo (agente, LCM, GUI). Nombres: lcm, mayordomo, buscar, documento, programador,
  * <otro agente>, orden, pensar, escribir, voz, hecho. Una orden de busqueda (search, descargar, navegador) cuenta como "buscar". */
+/* SOMA_649_TERMINAL_VIVA: la fase y la orden en curso, para la linea de estado de la Terminal */
+static char g_tv_fase[24], g_tv_orden[96];
+static void tv_copia(char *d, uint32_t cap, const char *s) { uint32_t i = 0; while (s && s[i] && i + 1 < cap) { d[i] = s[i]; i++; } d[i] = 0; }
 void gui_fase(const char *que);
 void gui_fase(const char *que)
 {
+    tv_copia(g_tv_fase, sizeof g_tv_fase, que);                  /* SOMA_649_TERMINAL_VIVA */
     agentes_reg_fase(que);                                       /* SOMA_338_AGENTES: quien trabaja (la aplicacion Agentes) */
     chat_fase(que);                                              /* SOMA_285_CHAT: los pasos del agente tambien en el chat */
     int f = pr_fase_de(que);
@@ -633,6 +637,7 @@ void gui_fase_orden(const char *linea);
 static void cola_punto_seguro(const char *linea);               /* SOMA_496_COLA: gui_agente.c */
 void gui_fase_orden(const char *linea)
 {
+    tv_copia(g_tv_orden, sizeof g_tv_orden, linea);             /* SOMA_649_TERMINAL_VIVA */
     cola_punto_seguro(linea);                                    /* SOMA_496_COLA: aqui se puede pausar la mision (antes de la orden) */
     agentes_reg_orden(linea);                                    /* SOMA_338_AGENTES */
     chat_fase_orden(linea);                                      /* SOMA_285_CHAT */

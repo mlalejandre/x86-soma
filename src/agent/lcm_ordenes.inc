@@ -660,9 +660,13 @@ static int lcm_traduce1(const char *texto, struct lcm_res *r)
             int sl = tpl[k + 1];
             int libre = (sl == 'T' && (k + 3 == tl || (k > 0 && tpl[k - 1] == '"'))) || (sl == 'P' && k + 3 == tl);   /* texto final o entre comillas, o la app al final */
             for (int t = ini[sl]; t <= fin_[sl]; ++t) {
-                if (t > ini[sl] && s[tk[t].ini] != '.' && s[tk[t].ini] != '/' && !libre) { r->orden[0] = 0; r->estado = LCM_RARO; return r->estado; }
-                /* " ".join(...).replace(" .", ".").replace(" /", "/") */
-                if (t > ini[sl] && s[tk[t].ini] != '.' && s[tk[t].ini] != '/') lcm_pone(r->orden, sizeof r->orden, &p, " ", 1);
+                /* SOMA_646_ORQUESTA: "ana@x.es" y "Ana López, móvil..." se rearman sin espacios alrededor de @ ni antes de la coma
+                 * (antes salia "ana @ x.es": correos y contactos mal guardados) */
+                int pegado = t > ini[sl] && (s[tk[t].ini] == '.' || s[tk[t].ini] == '/' || s[tk[t].ini] == '@' || s[tk[t].ini] == ','
+                                             || (tk[t - 1].fin > tk[t - 1].ini && s[tk[t - 1].fin - 1] == '@'));
+                if (t > ini[sl] && !pegado && !libre) { r->orden[0] = 0; r->estado = LCM_RARO; return r->estado; }
+                /* " ".join(...).replace(" .", ".").replace(" /", "/").replace(" @ ", "@").replace(" ,", ",") */
+                if (t > ini[sl] && !pegado) lcm_pone(r->orden, sizeof r->orden, &p, " ", 1);
                 for (uint32_t q = tk[t].ini; q < tk[t].fin; ++q) {
                     char c = (char)s[q];
                     if (c == ';' || c == '|' || c == '&' || c == '<' || c == '>' || c == '`' || c == '$' || c == '"' || c == '\\') { r->orden[0] = 0; r->estado = LCM_RARO; return r->estado; }

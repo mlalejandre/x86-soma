@@ -148,7 +148,7 @@ int main(int argc, char **argv)
     char u[600]; snprintf(u, sizeof u, "%s/usuario", RAIZ); mkdir(u, 0755);
     srand(460);
     /* el proyecto de ejemplo */
-    char *txt = malloc(300000); size_t nt = 0; for (int i = 0; nt + 80 < 300000; i++) nt += (size_t)sprintf(txt + nt, "linea %d: hola, compresor de SOMA\n", i);
+    char *txt = malloc(300000); size_t nt = 0; for (int i = 0; nt + 80 < 300000; i++) nt += (size_t)snprintf(txt + nt, 300000 - nt, "linea %d: hola, compresor de SOMA\n", i);
     pon("Documentos/proyecto/notas.txt", txt, nt);
     pon("Documentos/proyecto/src/main.c", "int main(void) { return 0; }\n", 29);
     uint8_t *az = malloc(70000); for (int i = 0; i < 70000; i++) az[i] = (uint8_t)rand();

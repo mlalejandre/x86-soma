@@ -1,6 +1,30 @@
 /* shell_archivos.c: archivos: ls, cat, write, rm, cp, mv, grep, head, tail, nano, checkpoints y sectores.
  * SOMA_233_SHELL_PARTIDO: NO se compila por separado. Lo incluye src/agent/shell.c en su sitio (una sola unidad de
  * compilacion: usa las funciones auxiliares y la tabla de ordenes de shell.c, y el nucleo compilado sale identico). */
+static int cmd_listar(const char *args, char *out_buf, uint32_t max_out);   /* SOMA_646_ORQUESTA: shell_listar.c */
+#include "arch_lista.h"
+/* SOMA_646_ORQUESTA: un argumento (entre comillas si lleva espacios) de hasta cap-1 bytes: las rutas de Mi unidad no caben en 48 */
+static const char *arch_arg(const char *s, char *d, uint32_t cap)
+{
+    uint32_t n = 0; char q = 0;
+    while (*s == ' ') s++;
+    if (*s == '"' || *s == '\'') q = *s++;
+    while (*s && n + 1 < cap) { if (q ? *s == q : *s == ' ') break; d[n++] = *s++; }
+    if (q && *s == q) s++;
+    d[n] = 0;
+    while (*s == ' ') s++;
+    return s;
+}
+/* SOMA_646_ORQUESTA: "cat acta.txt" sin ruta: si no esta en el sistema, se busca por su nombre en Mi unidad */
+static int arch_en_mi_unidad(const char *nombre, char *ruta, uint32_t cap)
+{
+    for (const char *p = nombre; *p; p++) if (*p == '/') return -1;
+    struct al_trabajo w; if (arch_trabajo_pide(&w) != 0) return -1;
+    char otros[8];
+    int r = al_busca(arch_lee_carpeta, 0, &w, "/usuario", nombre, 1, ruta, cap, otros, sizeof otros);
+    arch_trabajo_suelta(&w);
+    return r == 0 ? 0 : -1;
+}
 static int cmd_ls(const char *args, char *out_buf, uint32_t max_out)
 {
     while (*args == ' ') args++;
@@ -23,6 +47,13 @@ static int cmd_ls(const char *args, char *out_buf, uint32_t max_out)
         }
     }
 
+    {   /* SOMA_646_ORQUESTA: "ls /usuario/Documentos/a*" o "ls *.txt": con comodines, la lista filtrada de listar */
+        int glob = 0; for (uint32_t i = 0; filter[i]; i++) if (filter[i] == '*' || filter[i] == '?') glob = 1;
+        if (glob) return cmd_listar(filter, out_buf, max_out);
+        /* SOMA_647_TERMINAL: una carpeta de Mi unidad, pedida por una persona: la tabla de listar (carpetas primero, tamanos, total).
+         * Los agentes siguen recibiendo la lista de siempre ("Archivos: a, b, ...") */
+        if (!agent_dispatch_mode && filter[0] && unid_ruta(filter, 0) >= 0) return cmd_listar(filter, out_buf, max_out);
+    }
     vfs_list_ext(show_all, filter[0] ? filter : 0);
     vfs_format_list_ext(show_all, filter[0] ? filter : 0, out_buf, max_out);
     return 1;
@@ -49,18 +80,17 @@ static int cmd_cat(const char *args, char *out_buf, uint32_t max_out)
         while (*args == ' ') args++;
         if (*args == '\0') break;
 
-        char fn[64];
-        uint32_t fi = 0;
-        while (*args && *args != ' ' && fi < sizeof(fn) - 1) {
-            fn[fi++] = *args++;
-        }
-        fn[fi] = '\0';
+        char fn[AL_RUTA];                                                  /* SOMA_646_ORQUESTA: antes 64 */
+        args = arch_arg(args, fn, sizeof fn);
+        if (!fn[0]) break;
 
         char buf[2048];
         int r = vfs_read(fn, buf, sizeof(buf) - 1);
+        if (r < 0) { char alt[AL_RUTA]; if (arch_en_mi_unidad(fn, alt, sizeof alt) == 0) { kprint(alt); kprint(":\n"); r = vfs_read(alt, buf, sizeof(buf) - 1); } }
         if (r >= 0) {
             buf[r] = '\0';
             kprint(buf);
+            if (r > 0 && buf[r - 1] != '\n') kprint("\n");                  /* SOMA_647_TERMINAL: que el indicador no quede pegado */
             soma_str_put(out_buf, max_out, &out_pos, buf);
         } else {
             kprint("cat: no encontrado '"); kprint(fn); kprint("'\n");
@@ -171,12 +201,9 @@ static int cmd_rm(const char *args, char *out_buf, uint32_t max_out)
 static int cmd_cp(const char *args, char *out_buf, uint32_t max_out)
 {
     while (*args == ' ') args++;
-    char src[48], dst[48]; uint32_t si = 0, di = 0;
-    while (*args && *args != ' ' && si < sizeof(src) - 1) src[si++] = *args++;
-    src[si] = '\0';
-    while (*args == ' ') args++;
-    while (*args && *args != ' ' && di < sizeof(dst) - 1) dst[di++] = *args++;
-    dst[di] = '\0';
+    char src[AL_RUTA], dst[AL_RUTA];                                       /* SOMA_646_ORQUESTA: antes 48 (no cabian las rutas de Mi unidad) */
+    args = arch_arg(args, src, sizeof src);
+    (void)arch_arg(args, dst, sizeof dst);
     if (agent_write_denied(dst, "cp", out_buf, max_out)) return 1;
     uint32_t rl = 0; char *cp_buf = vfs_read_alloc(src, &rl);   /* PARCHE 087: antes copiaba solo los primeros 4 KiB */
     uint32_t pos = 0;
@@ -190,12 +217,9 @@ static int cmd_cp(const char *args, char *out_buf, uint32_t max_out)
 static int cmd_mv(const char *args, char *out_buf, uint32_t max_out)
 {
     while (*args == ' ') args++;
-    char src[48], dst[48]; uint32_t si = 0, di = 0;
-    while (*args && *args != ' ' && si < sizeof(src) - 1) src[si++] = *args++;
-    src[si] = '\0';
-    while (*args == ' ') args++;
-    while (*args && *args != ' ' && di < sizeof(dst) - 1) dst[di++] = *args++;
-    dst[di] = '\0';
+    char src[AL_RUTA], dst[AL_RUTA];                                       /* SOMA_646_ORQUESTA: antes 48 (no cabian las rutas de Mi unidad) */
+    args = arch_arg(args, src, sizeof src);
+    (void)arch_arg(args, dst, sizeof dst);
     if (agent_write_denied(src, "mv", out_buf, max_out) || agent_write_denied(dst, "mv", out_buf, max_out)) return 1;
     uint32_t rl = 0; char *mv_buf = vfs_read_alloc(src, &rl);   /* PARCHE 087 */
     uint32_t pos = 0;
@@ -222,6 +246,14 @@ static int cmd_tree(const char *args, char *out_buf, uint32_t max_out)
     int show_all = 0;
     if (args[0] == '-' && (args[1] == 'a' || args[1] == 'A')) {
         show_all = 1;
+    }
+    {   /* SOMA_647_TERMINAL: "tree /usuario/Documentos" ensenaba siempre el arbol interno del sistema: una carpeta de Mi unidad, con
+         * todo lo que tiene dentro (la lista de listar -r) */
+        const char *r = args; if (show_all) { while (*r && *r != ' ') r++; while (*r == ' ') r++; }
+        if (r[0] == '/' && unid_ruta(r, 0) >= 0) {
+            char a[300]; uint32_t p = 0; soma_str_put(a, sizeof a, &p, r); soma_str_put(a, sizeof a, &p, " -r");
+            return cmd_listar(a, out_buf, max_out);
+        }
     }
     vfs_tree_ext(show_all, out_buf, max_out);
     return 1;
@@ -456,7 +488,7 @@ static int cmd_grep(const char *args, char *out_buf, uint32_t max_out)
 
     if (pat[0] == '\0') {
         kprint("Uso: grep [-i] [-l] <patron> [archivo]\n");
-        kprint("  Sin archivo: busca en todo el RamFS.\n");
+        kprint("  Sin archivo: busca en los archivos del sistema (en Mi unidad: buscar <palabras>).\n");
         uint32_t p = 0; soma_str_put(out_buf, max_out, &p, "Uso: grep [-i] [-l] <patron> [archivo]");
         return 1;
     }

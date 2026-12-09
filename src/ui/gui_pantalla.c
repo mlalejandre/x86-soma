@@ -9,6 +9,7 @@
  * La copia solo sale del equipo cuando se pide algo asi y va al modelo configurado (local o en la nube). Tambien queda en
  * /tmp/pantalla_soma.jpg (se borra al apagar) para ver exactamente que se envio. */
 #include "jpeg_enc.h"
+#include "soma_str.h"   /* SOMA_646_ORQUESTA */
 
 #define PAN_MAXW 1280u
 static uint32_t *g_pan_px; static uint32_t g_pan_w, g_pan_h, g_pan_cap;   /* la copia (ARGB) */
@@ -56,21 +57,19 @@ static const char PAN_SYS[] =
     "por su nombre y donde estan). Si hace falta algo que no esta a la vista, di donde buscarlo.\n"
     "- No inventes lo que no aparece en la imagen. Sin preambulos.";
 
-/* la mision en el hilo del agente: modo 1 = analizar lo que hay, 2 = como hacer algo aqui */
-static void pantalla_run(const char *mision, int modo)
+/* SOMA_646_ORQUESTA: la respuesta sobre la copia de la pantalla, en out (antes solo en agent_last_response y solo desde el panel) */
+static void pantalla_responde(const char *mision, int modo, char *out, uint32_t cap)
 {
-    uint32_t p = 0; agent_last_response[0] = 0;
-#define PAN_DI(t) do { const char *s_ = (t); while (*s_ && p + 1 < sizeof agent_last_response) agent_last_response[p++] = *s_++; agent_last_response[p] = 0; } while (0)
-    agentes_reg_mision(mision);
-    gui_fase("lcm");
+    uint32_t p = 0; if (cap) out[0] = 0;
+#define PAN_DI(t) do { const char *s_ = (t); while (*s_ && p + 1 < cap) out[p++] = *s_++; out[p] = 0; } while (0)
     if (!g_pan_ms || !g_pan_px) { PAN_DI("No tengo una imagen de la pantalla. Abre lo que quieras que mire y preg\303\272ntamelo otra vez."); return; }
     if (llm_vision_unsupported()) { PAN_DI("El modelo de IA que tienes elegido no ve im\303\241genes. Elige uno con visi\303\263n en Ajustes > IA y preg\303\272ntamelo otra vez."); return; }
     gui_aviso(modo == 2 ? "Miro la pantalla y te digo c\303\263mo hacerlo." : "Miro la pantalla.");
     g_pan_uso = 1;
     uint32_t w = g_pan_w, h = g_pan_h;
-    size_t cap = (size_t)w * h * 3u / 4u + 65536u;
-    uint8_t *j = (uint8_t *)kmalloc(cap);
-    size_t jn = j ? jpeg_encode_rgb(g_pan_px, (int)w, (int)h, (int)w, 85, j, cap) : 0;
+    size_t jcap = (size_t)w * h * 3u / 4u + 65536u;
+    uint8_t *j = (uint8_t *)kmalloc(jcap);
+    size_t jn = j ? jpeg_encode_rgb(g_pan_px, (int)w, (int)h, (int)w, 85, j, jcap) : 0;
     static char ventanas[600];
     { uint32_t k = 0; while (g_pan_ventanas[k] && k + 1 < sizeof ventanas) { ventanas[k] = g_pan_ventanas[k]; k++; } ventanas[k] = 0; }
     g_pan_uso = 0;
@@ -96,4 +95,34 @@ static void pantalla_run(const char *mision, int modo)
     gui_fase("hecho");
 #undef PAN_DI
 #undef PAN_PR
+}
+
+/* la mision en el hilo del agente: modo 1 = analizar lo que hay, 2 = como hacer algo aqui */
+static void pantalla_run(const char *mision, int modo)
+{
+    agentes_reg_mision(mision);
+    gui_fase("lcm");
+    pantalla_responde(mision, modo, agent_last_response, sizeof agent_last_response);
+}
+
+/* SOMA_646_ORQUESTA: preguntar por lo que hay en pantalla desde cualquier sitio: la Terminal de texto, la orden soma, el bucle del
+ * modelo (mirar pantalla "<pregunta>") o una peticion que encarga pide. Con el panel de SOMA abierto vale la copia que se hizo al
+ * abrirlo (lo que el usuario miraba, sin el panel); si no, se copia la pantalla ahora, pidiendo turno a la GUI (no se lee a medio
+ * pintar). Respeta el permiso de pantalla (Ajustes > Privacidad) igual que las capturas. 0 = respondida (en out), -1 = no se pudo. */
+int gui_pantalla_pregunta(const char *pregunta, int modo, char *out, uint32_t cap)
+{
+    uint32_t p = 0; if (cap) out[0] = 0;
+    if (!g_gui_loop_on || !fb_is_active()) { soma_str_put(out, cap, &p, "Para mirar la pantalla hace falta el escritorio de SOMA (vsoma)."); return -1; }
+    if (!perm_ok(PR_PANTALLA)) { soma_str_put(out, cap, &p, "No tengo permiso para ver la pantalla: se da en Ajustes > Privacidad (pantalla)."); return -1; }
+    uint64_t ahora = timer_get_uptime_ms();
+    int vale = hzp_abierto && g_pan_ms && g_pan_px && ahora - g_pan_ms < 10u * 60u * 1000u;
+    if (!vale) {
+        int tok = gui_turn_begin();
+        pantalla_guarda();
+        gui_turn_end(tok);
+        if (!g_pan_ms || timer_get_uptime_ms() - g_pan_ms > 5000u) { soma_str_put(out, cap, &p, "No he podido copiar la pantalla."); return -1; }
+    }
+    kprint("\n[PANTALLA] Copio la pantalla y se la paso al modelo con vision: "); kprint(pregunta ? pregunta : ""); kprint("\n");
+    pantalla_responde(pregunta && *pregunta ? pregunta : "Describe lo que se ve en la pantalla.", modo == 2 ? 2 : 1, out, cap);
+    return 0;
 }
