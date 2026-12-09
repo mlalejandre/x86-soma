@@ -3,10 +3,13 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-456 documentos.
+459 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 645 | [GitHub sin sorpresas (y la publicación 641-645)](PARCHE_645_GITHUB_ESTABLE.md) |
+| 644 | [Todas las aplicaciones en el menú](PARCHE_644_LANZADORES.md) |
+| 643 | [Los programas grandes, fuera del núcleo](PARCHE_643_PROGRAMAS_MODULO.md) |
 | 642 | [GitHub con gcc 15 (prioridad 0)](PARCHE_642_GCC15.md) |
 | 641 | [Más sitio para el núcleo x86_64 (zona baja de 96 MiB)](PARCHE_641_NUCLEO_96.md) |
 | 640 | [Listo para publicar en GitHub (parches 622 a 639)](PARCHE_640_GITHUB.md) |

@@ -177,6 +177,13 @@ TEMAS = {
                 "Montaje, el editor de video: proyecto, linea de tiempo, sonido, filtros, IA y exportar en ring 3 (622-631)"),
     "presentaciones": (["src/apps/pres*.[ch]", "src/apps/pres*.inc", "tests/*pres_63?*", "docs/PARCHE_63[2-6]_*.md", "docs/PARCHE_639_*.md"],
                        "Presentaciones: nucleo, ventana, presentar, PowerPoint, IA, tablas, graficos y patron (632-636, 639)"),
+    # SOMA_645_GITHUB_ESTABLE: lo nuevo de la publicacion 641-645
+    "github": ([".github/workflows/ci.yml", "Dockerfile", "tools/github_check.py", "tools/compiladores_github.sh", "tests/test_github_ci_645.py",
+                "tools/size_check.py", "tools/boot_smoke.py", "docs/PARCHE_64[02]_*.md", "docs/PARCHE_645_*.md"],
+               "las comprobaciones de GitHub: maquinas fijas, aviso de compilador nuevo y github_check antes de subir (640, 642, 645)"),
+    "arranque": (["src/arch/x86_64/progmod.[ch]", "src/arch/x86_64/progz.[ch]", "tools/programas_mod.py", "src/arch/x86_64/pmm_core.h",
+                  "linker_x86_64.ld", "grub/grub.cfg", "grub/grub-t480s.cfg", "tests/*programas*_643*", "docs/PARCHE_64[13]_*.md"],
+                 "el nucleo x86_64: zona baja de 96 MiB y los programas grandes en el modulo de arranque programas.mod (641, 643)"),
     "sistema": (["src/core/permisos.[ch]", "src/ui/avisos.[ch]", "src/core/registro.[ch]", "src/net/cortafuegos*.[ch]", "src/apps/papelera.[ch]",
                  "src/apps/copias.[ch]", "src/apps/imprime.[ch]", "src/ui/accesib.[ch]", "src/apps/smb.[ch]", "src/user/smbsvc.c", "src/net/smb*.[ch]",
                  "src/core/emoji.[ch]", "docs/PARCHE_6[01]?_*.md", "docs/PARCHE_620_*.md"],

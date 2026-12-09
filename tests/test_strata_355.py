@@ -166,11 +166,13 @@ def main():
         open(d + "/strata-custom/q4-helper-latin.json", "w").write(json.dumps({"vision": True}))   # SOMA_356: perfil de pruebas: no sale
         os.makedirs(d + "/models/embeddings"); open(d + "/models/embeddings/bge-m3-Q8_0.gguf", "wb").write(b"x")
         p_l, p_llm = libre(), libre()
-        env = dict(os.environ, SOMA_LANZADOR_PORT=str(p_l), SERVER_PORT=str(p_llm), SERVER_PORT_4090=str(p_llm), MODELS_DIR=d + "/models",
+        env = dict(os.environ, SOMA_IA_TLS="0", SOMA_LANZADOR_PORT=str(p_l), SERVER_PORT=str(p_llm), SERVER_PORT_4090=str(p_llm), MODELS_DIR=d + "/models",
                    LLAMA_SERVER_BIN=bind + "/llama-server", STRATA_BIN="strata", STRATA_PERFILES=d + "/strata-custom", CUDA_DEVICE="0",
                    SOMA_LANZADOR_CLAVE=d + "/clave", SOMA_LANZADOR_HOST="127.0.0.1", SOMA_PID_FILE=d + "/llm.pid", SOMA_LOG_FILE=d + "/llm.log",
                    PATH=bind + os.pathsep + os.environ.get("PATH", ""), CUDA_VISIBLE_DEVICES="0")
-        srv = subprocess.Popen([sys.executable, os.path.join(R, "tools", "soma_lanzador.py")], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        # SOMA_645_GITHUB_ESTABLE: lo que dice el lanzador va a un archivo (un tubo que nadie lee se llena y lo para)
+        salida = open(d + "/lanzador.out", "w")
+        srv = subprocess.Popen([sys.executable, os.path.join(R, "tools", "soma_lanzador.py")], env=env, stdout=salida, stderr=subprocess.STDOUT, text=True)
         try:
             ck(escucha(p_l, srv), "el lanzador escucha")
             key = open(d + "/clave").read().strip()

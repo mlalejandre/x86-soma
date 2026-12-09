@@ -4,6 +4,7 @@ Para cada configuracion (las que se usan con auriculares: 44,1 y 48 kHz, estereo
 bitpool 53 y 35): ffmpeg decodifica lo que sale sin un error, la senal vuelve con su retardo fijo y la relacion senal/ruido es
 buena; si esta libsbc en el equipo, se compara con lo que logra su codificador con la misma entrada.
     python3 tests/test_sbc_608.py [compilador]"""
+import shutil
 import ctypes, math, os, struct, subprocess, sys, tempfile
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 fallos = 0
@@ -64,7 +65,7 @@ def main():
     os.makedirs(os.path.dirname(exe), exist_ok=True)
     subprocess.run([cc, '-O2', '-Wall', '-Wextra', '-Werror', '-I' + os.path.join(RAIZ, 'src', 'core'), os.path.join(RAIZ, 'tests', 'sbc_cli_608.c'),
                     os.path.join(RAIZ, 'src', 'core', 'sbc_enc.c'), '-o', exe], check=True)
-    if subprocess.run(['ffmpeg', '-v', 'error', '-decoders'], capture_output=True).returncode != 0:
+    if not shutil.which('ffmpeg') or subprocess.run(['ffmpeg', '-v', 'error', '-decoders'], capture_output=True).returncode != 0:   # SOMA_645: Ubuntu 26.04 de GitHub ya no trae ffmpeg
         print('sin ffmpeg: SE OMITE'); return 0
     casos = [(2, 16, 3, 0, 53), (3, 16, 3, 0, 51), (2, 16, 2, 1, 53), (2, 16, 0, 0, 31), (2, 16, 3, 0, 35), (3, 8, 3, 1, 45)]
     for frec, bl, modo, rep, bp in casos:

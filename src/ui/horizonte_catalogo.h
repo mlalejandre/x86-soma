@@ -59,6 +59,11 @@ static const struct hz_cat hz_catalogo[] = {
     { "PRESENTA", "Presentaciones", "presentaciones powerpoint keynote diapositivas presentacion transparencias charla", "presentar diapositivas exponer", "presenta", HZC_CREAR },   /* SOMA_633_PRES_VENTANA */
 };
 #define HZ_CATALOGO_N ((int)(sizeof hz_catalogo / sizeof hz_catalogo[0]))
+/* SOMA_644_LANZADORES: filas de una lista de Inicio (una categoria o lo encontrado). Antes eran 10 contando «Volver»: en «Crear»
+ * (11 aplicaciones) no salian Montaje ni Presentaciones, y en «El equipo» (13) faltaban SSH, VPN, Primeros pasos, El Minero y la
+ * Red local. Ahora cabe siempre el catalogo entero mas «Volver» (la lista se desplaza), y el compilador lo comprueba. */
+#define HZ_INI_FILAS 48
+_Static_assert(HZ_CATALOGO_N + 1 <= HZ_INI_FILAS, "una categoria de Inicio debe poder mostrar todas sus aplicaciones");
 
 static const char *const hz_cat_nombre[HZC_N] = {
     "Escribir", "Internet", "Correo y contactos", "Mis cosas", "M\303\272sica y v\303\255deo", "Crear", "Aprender", "El equipo"

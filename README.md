@@ -16,8 +16,16 @@ lo justo para trabajar (ver *Red: el núcleo no habla con Internet*).
 > [CHANGELOG.md](CHANGELOG.md). Para informar de un fallo, abre una *issue* con lo que hiciste, el equipo y, si puedes, la
 > salida de la consola serie (las líneas `[ESCRITORIO]`, `[WATCHDOG]` o el informe de pánico).
 
+<!-- SOMA_645_GITHUB_ESTABLE -->
+> **✨ Nuevo en esta publicación (parches 641 a 645):** el núcleo x86_64 tiene **más sitio** (la zona baja pasa a 96 MiB) y
+> **adelgaza de 41 a 29 MiB**: la IA local, el vídeo, el navegador aislado, la voz, JavaScript, C, Python y el modelo del
+> traductor de órdenes van en el módulo de arranque `programas.mod`, con su huella SHA-256 comprobada. En el menú de SOMA ya
+> salen **todas las aplicaciones** (en «Crear» faltaban Montaje y Presentaciones; en «El equipo», SSH, VPN, El Minero...). Y
+> las **comprobaciones de GitHub** vuelven a pasar con gcc 15 y van en máquinas fijas, con un aviso temprano que no bloquea
+> cuando GitHub estrena compilador (`tools/github_check.py` las reproduce antes de subir).
+
 <!-- SOMA_640_GITHUB -->
-> **✨ Nuevo en esta publicación (parches 622 a 639): un editor de vídeo y un programa de presentaciones.** **Montaje** es un
+> **Publicación anterior (parches 622 a 639): un editor de vídeo y un programa de presentaciones.** **Montaje** es un
 > editor de vídeo como iMovie: línea de tiempo con miniaturas, transiciones, títulos con estilos, sonido de los clips con música,
 > voz en off y atenuación, filtros y ajustes de color, velocidad, formatos vertical y cuadrado, deshacer, y un **montaje
 > automático** con una frase («haz un montaje con los vídeos de ayer»). Exporta a MP4 (H.264 y **AAC** propios) con el
@@ -80,6 +88,7 @@ La **hora se pone sola por la red** (HTTPS con certificado verificado, varios se
 **Montaje en ring 3**: al exportar, el video y el sonido se codifican en un proceso aislado de ring 3 y el sistema sigue fluido.  <!-- SOMA_631_MONTAJE_RING3 -->
 **Presentaciones**: diapositivas con temas, disenos, texto, imagenes y formas; exporta a PDF (orden `presenta`).  <!-- SOMA_632_PRES_NUCLEO -->
 **Presentaciones, la ventana**: editor al estilo de Keynote y PowerPoint: miniaturas, texto que se edita en su sitio, asas, guias que pegan e inspector; icono en el panel.  <!-- SOMA_633_PRES_VENTANA -->
+**Todas las aplicaciones en el menú**: cada categoría de Inicio muestra todas las suyas (en Crear faltaban Montaje y Presentaciones; en El equipo, SSH, VPN, Primeros pasos, El Minero y Red local).  <!-- SOMA_644_LANZADORES -->
 **Presentar**: a pantalla completa con transiciones y animaciones paso a paso, y la vista del orador (O) con la siguiente diapositiva, las notas y el reloj.  <!-- SOMA_634_PRES_PRESENTAR -->
 **Presentaciones y PowerPoint**: abre y guarda .pptx (lo de fuera se lee aislado en ring 3), con textos, vinetas, formas, imagenes, fondos, transiciones y notas.  <!-- SOMA_635_PRES_PPTX -->
 **Presentaciones con una frase**: «hazme una presentación sobre…» y queda hecha, con su tema y sus transiciones, a partir de unas notas, del documento abierto, del modelo de IA o de la Wikipedia.  <!-- SOMA_636_PRES_IA -->
@@ -750,6 +759,7 @@ El teclado MIDI USB todavía no está soportado: para grabar se usa el teclado d
   sin el límite de 4 MiB y 1023 archivos, y también en el pendrive (antes allí la región quedaba vacía).  <!-- SOMA_607_FUENTES -->
 - SRCFS: desde el 426 los archivos van seguidos, sin empezar cada uno en un sector nuevo (los discos antiguos se siguen leyendo).  <!-- SOMA_430_GITHUB -->
 - SRCFS: desde el 453 las fuentes van juntas en bloques de ~512 KiB comprimidos con LZMA (el de xz), con CRC-32 por bloque; se descomprimen en el servicio aislado zdec. Caben con ~870 KiB de sobra.  <!-- SOMA_453_SRCFS_LZMA -->
+- Programas grandes (x86_64): desde el 643 la IA local, el reproductor de vídeo, el navegador aislado, la voz, JavaScript, C y Python, y el modelo del traductor de órdenes, van en el módulo de arranque `programas.mod` (junto a `soma.elf` en la ISO, en el pendrive y dentro de `BOOTX64.EFI`). El núcleo solo acepta el módulo con el que se compiló (SHA-256 de cada programa). Si falta, el sistema arranca igual y esos programas dicen que no están.  <!-- SOMA_643_PROGRAMAS_MODULO -->
 - Singularity Loop: Mecanismo donde el agente puede proponer parches de código C (SEARCH / REPLACE), reiniciar en modo prueba canaria y validar o revertir el parche automáticamente. Cada parche se enseña y se confirma; con `--sin-aprobar` (sin nadie delante) solo se admiten cambios en `src/apps`, `src/ui` y `src/lang`.  <!-- SOMA_392_PARCHES_IA -->
 
 ---

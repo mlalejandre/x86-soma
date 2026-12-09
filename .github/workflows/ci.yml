@@ -1,5 +1,10 @@
 # SOMA_298_CI: los name con «: » van entre comillas (si no, el YAML es invalido)
 name: CI
+# SOMA_645_GITHUB_ESTABLE: las comprobaciones que cuentan van en maquinas FIJAS (ubuntu-24.04, macos-26), con el mismo compilador
+# con el que se prueba cada parche antes de subirlo (tools/github_check.py). Con ubuntu-latest, GitHub cambiaba la maquina por su
+# cuenta (noviembre de 2026: Ubuntu 26.04 con gcc 15) y lo que ya estaba bien empezaba a fallar sin haber tocado nada.
+# La comprobacion «aviso-compilador-nuevo» sigue a la maquina mas nueva (ubuntu-latest, macos-latest) y NO hace fallar la
+# ejecucion: si se pone en rojo, hay tiempo para arreglarlo antes de pasar las fijas a la maquina nueva.
 
 on:
   push:
@@ -12,9 +17,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-24.04, macos-26]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # SOMA_430_GITHUB: tests/test_ntfsw_428.py se exige en Linux x86_64 y necesita mkntfs, ntfscat, ntfsfix y ntfsresize (en macOS se omite)
       - name: 'Herramientas de ntfs-3g (solo Ubuntu)'
         if: runner.os == 'Linux'
@@ -24,13 +29,13 @@ jobs:
 
   kernel-boot:
     name: Compilar y arrancar (${{ matrix.arch }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         arch: [x86_64, aarch64]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Dependencias
         run: |
           sudo apt-get update
@@ -70,10 +75,34 @@ jobs:
   # El motor de IA del 329 enlazaba en Ubuntu y no en Debian, y la CI de arriba (Ubuntu) no lo vio.
   docker-build:
     name: Compilar en el contenedor del Dockerfile (Debian)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Construir soma-toolchain
         run: docker build --platform linux/amd64 -t soma-toolchain .
       - name: 'Compilar x86_64 (sin warnings: -Werror)'
         run: docker run --rm --platform linux/amd64 -u "$(id -u):$(id -g)" -v "$PWD:/soma" -w /soma soma-toolchain make ARCH=x86_64 WERROR=1
+
+  # SOMA_645_GITHUB_ESTABLE: aviso temprano con la maquina mas nueva de GitHub. No hace fallar la ejecucion (continue-on-error).
+  aviso-compilador-nuevo:
+    name: 'Aviso: compilador nuevo (${{ matrix.os }}, no bloquea)'
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Dependencias (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc g++ make binutils grub-pc-bin grub-common xorriso mtools gcc-aarch64-linux-gnu \
+            binutils-aarch64-linux-gnu ntfs-3g
+          gcc --version | head -1
+      - name: 'Compilar x86_64 y aarch64 (sin warnings: -Werror)'
+        if: runner.os == 'Linux'
+        run: make ARCH=x86_64 WERROR=1 && make ARCH=aarch64 WERROR=1
+      - name: make ci
+        run: make ci

@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""SOMA_645_GITHUB_ESTABLE: comprueba aqui, antes de subir, lo mismo que comprueba GitHub Actions (.github/workflows/ci.yml), y
+ademas con los compiladores que GitHub usara despues. Asi un parche no llega a GitHub con errores.
+
+    python3 tools/github_check.py            rapida: lo que mas se rompe al cambiar de compilador (10-20 min). En CADA parche.
+    python3 tools/github_check.py --completo todo lo de GitHub, con su compilador y con gcc 15 (2-3 horas). ANTES DE PUBLICAR.
+    opciones: --clang (make ci tambien con clang, lo mas parecido a macOS), --solo sistema,gcc15,gcc12, --sin-copiar
+
+Compiladores (los instala sin tocar el del sistema: sh tools/compiladores_github.sh):
+    sistema  gcc 13 de Ubuntu 24.04 = el de las comprobaciones de GitHub que cuentan (ci.yml fija ubuntu-24.04)
+    gcc15    gcc 15 + binutils 2.46 de Ubuntu 26.04 = la comprobacion «aviso» de GitHub (ubuntu-latest)
+    gcc12    gcc 12 = el del contenedor Debian del Dockerfile (o el propio contenedor, si hay docker)
+Cada uno compila en su propia copia del arbol (/tmp/soma-ghc/<nombre>), que se actualiza solo con lo que cambia: la segunda vez
+compila solo lo necesario. El arbol de trabajo no se toca. Devuelve 0 solo si todo pasa; un compilador que falta NO cuenta como
+pasado (se dice, y la salida es 2). Informe: build/github_check.txt."""
+import argparse, os, re, shutil, subprocess, sys, time
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+COPIAS = os.environ.get("SOMA_GHC_DIR", "/tmp/soma-ghc")
+CC_DIR = os.environ.get("SOMA_CC_DIR", "/opt/soma-cc")
+# lo que en una salida de compilacion es un fallo aunque make siga (enlazador, ensamblador, lote_cc con -k)
+MALO = re.compile(r"(error:|\bError( \d|:)|undefined reference|multiple definition|invade|ERROR al compilar|Assembler messages|"
+                  r"cannot find|No rule to make target|Static_assert|static assertion failed)")
+# las ordenes que make repite (llevan -Werror en las opciones, no son errores)
+ECO = re.compile(r"^\s*(\S*/)?(\S+-)?(gcc|g\+\+|cc|c\+\+|clang|clang\+\+|ld|as)(-\d+)?\s+-")
+JOBS = str(max(2, (os.cpu_count() or 2)))
+
+
+def compiladores(solo):
+    c = [("sistema", None)]
+    for n in ("gcc15", "gcc12"):
+        b = os.path.join(CC_DIR, n, "bin")
+        if n == "gcc15" and not os.path.isdir(b) and os.path.isdir("/opt/g15/bin"):
+            b = "/opt/g15/bin"
+        c.append((n, b if os.path.isfile(os.path.join(b, "gcc")) else ""))
+    return [x for x in c if not solo or x[0] in solo]
+
+
+def sincroniza(dest):
+    """copia el arbol (lo que sigue git: versionado y nuevo no ignorado) en dest, solo lo que cambia; borra lo que ya no esta"""
+    l = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z"], cwd=RAIZ, capture_output=True, check=True).stdout
+    archivos = [f for f in l.decode().split("\0") if f and os.path.isfile(os.path.join(RAIZ, f))]
+    vistos = set()
+    for f in archivos:
+        o, d = os.path.join(RAIZ, f), os.path.join(dest, f)
+        vistos.add(os.path.normpath(d))
+        so = os.stat(o)
+        try:
+            sd = os.stat(d)
+            if sd.st_size == so.st_size and int(sd.st_mtime) == int(so.st_mtime):
+                continue
+        except FileNotFoundError:
+            pass
+        os.makedirs(os.path.dirname(d), exist_ok=True)
+        shutil.copy2(o, d)
+    for base, dirs, fs in os.walk(dest):
+        dirs[:] = [x for x in dirs if not (base == dest and x == "build")]
+        for f in fs:
+            p = os.path.normpath(os.path.join(base, f))
+            if p not in vistos:
+                os.remove(p)
+
+
+class Informe:
+    def __init__(self):
+        self.filas, self.t0 = [], time.time()
+        os.makedirs(os.path.join(RAIZ, "build"), exist_ok=True)
+        self.f = open(os.path.join(RAIZ, "build", "github_check.txt"), "w")
+
+    def paso(self, comp, nombre, cmd, cwd, path=None, tiempo=None, escanear=True):
+        env = dict(os.environ)
+        if path:
+            env["PATH"] = path + ":" + env["PATH"]
+            rt = [os.path.join(os.path.dirname(path), "raiz/usr/lib/x86_64-linux-gnu")]
+            env["LD_LIBRARY_PATH"] = ":".join([x for x in rt if os.path.isdir(x)] + ([env["LD_LIBRARY_PATH"]] if env.get("LD_LIBRARY_PATH") else []))
+        t = time.time()
+        print(f"[{comp}] {nombre} ...", flush=True)
+        try:
+            r = subprocess.run(cmd, cwd=cwd, env=env, shell=True, capture_output=True, text=True, errors="replace", timeout=tiempo)
+            sal, rc = r.stdout + r.stderr, r.returncode
+        except subprocess.TimeoutExpired as e:
+            sal, rc = (e.stdout or "") if isinstance(e.stdout, str) else "", -1
+        malas = [l for l in sal.splitlines() if escanear and MALO.search(l) and not ECO.match(l) and not re.search(r"^\s+ok\s|0 errores|sin errores", l)]
+        bien = rc == 0 and not malas
+        seg = int(time.time() - t)
+        self.filas.append((comp, nombre, "bien" if bien else "FALLA", seg))
+        self.f.write(f"==== [{comp}] {nombre}: {'bien' if bien else 'FALLA'} ({seg} s, salida {rc})\n$ {cmd}\n")
+        if not bien:
+            self.f.write("\n".join(malas[:40] or sal.splitlines()[-40:]) + "\n")
+        self.f.flush()
+        print(f"[{comp}] {nombre}: {'bien' if bien else 'FALLA'} ({seg} s)" + ("" if bien else "  -> " + (malas[0] if malas else sal.strip().splitlines()[-1] if sal.strip() else f"salida {rc}")[:160]), flush=True)
+        return bien
+
+    def falta(self, comp, motivo):
+        self.filas.append((comp, "compilador", "FALTA", 0))
+        self.f.write(f"==== [{comp}] FALTA: {motivo}\n")
+        print(f"[{comp}] FALTA: {motivo}", flush=True)
+
+    def cierra(self):
+        print("\n== github_check: resumen")
+        for c, n, e, s in self.filas:
+            print(f"  {e:6} [{c}] {n} ({s} s)")
+        fallos = sum(1 for x in self.filas if x[2] == "FALLA")
+        faltas = sum(1 for x in self.filas if x[2] == "FALTA")
+        msg = ("TODO BIEN: GitHub no deberia dar errores" if not fallos and not faltas else
+               f"{fallos} FALLOS" if fallos else f"incompleto: faltan {faltas} compiladores (sh tools/compiladores_github.sh)")
+        print(f"github_check: {msg} ({int(time.time() - self.t0) // 60} min). Detalle: build/github_check.txt")
+        self.f.write(msg + "\n"); self.f.close()
+        return 1 if fallos else (2 if faltas else 0)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--completo", action="store_true"); ap.add_argument("--clang", action="store_true")
+    ap.add_argument("--solo", default=""); ap.add_argument("--sin-copiar", action="store_true", help="usa las copias como estan")
+    a = ap.parse_args()
+    I = Informe()
+    for comp, path in compiladores([x for x in a.solo.split(",") if x]):
+        if path == "":
+            I.falta(comp, f"no esta en {CC_DIR}/{comp}/bin"); continue
+        d = os.path.join(COPIAS, comp)
+        if not a.sin_copiar:
+            os.makedirs(d, exist_ok=True); sincroniza(d)
+        mk = f"make -k -j{JOBS}"
+        if comp == "gcc12":                                   # el contenedor Debian solo compila x86_64
+            if shutil.which("docker") and subprocess.run("docker info", shell=True, capture_output=True).returncode == 0:
+                I.paso("docker", "contenedor del Dockerfile: make ARCH=x86_64 WERROR=1",
+                       f'docker build -q --platform linux/amd64 -t soma-toolchain . && docker run --rm --platform linux/amd64 -u "$(id -u):$(id -g)" -v "$PWD:/soma" -w /soma soma-toolchain {mk} ARCH=x86_64 WERROR=1', d)
+            else:
+                I.paso(comp, "x86_64 WERROR=1 (como el contenedor Debian)", f"{mk} ARCH=x86_64 WERROR=1", d, path)
+            continue
+        okx = I.paso(comp, "x86_64 WERROR=1", f"{mk} ARCH=x86_64 WERROR=1", d, path)
+        oka = I.paso(comp, "aarch64 WERROR=1", f"{mk} ARCH=aarch64 WERROR=1", d, path)
+        if okx:
+            I.paso(comp, "size-check (falla desde el 90 %)", "make ARCH=x86_64 size-check SIZE_FALLAR=90", d, path, escanear=False)
+            I.paso(comp, "boot-smoke x86_64", "make ARCH=x86_64 boot-smoke BOOT_MAX_S=30", d, path, 600, escanear=False)
+        if oka:
+            I.paso(comp, "boot-smoke aarch64", "make ARCH=aarch64 boot-smoke BOOT_MAX_S=30", d, path, 600, escanear=False)
+        if not a.completo:
+            continue
+        I.paso(comp, "make ci (pruebas con ASan/UBSan, -Werror, auditoria)", "make ci", d, path, 4 * 3600, escanear=False)
+        if comp == "sistema":                                 # las pruebas en QEMU de GitHub, con la imagen del compilador de GitHub
+            if oka:
+                I.paso(comp, "prueba_aarch64 (ordenes por la consola serie)", "python3 tools/prueba_aarch64.py --sin-compilar", d, path, 1800, escanear=False)
+            if okx:
+                for t in ("cpu-matrix", "sbx-check", "idle-check", "fault-check", "soak-check"):
+                    I.paso(comp, t, f"make ARCH=x86_64 {t}", d, path, 3600, escanear=False)
+            if a.clang:
+                I.paso("clang", "make ci con clang (lo mas parecido a macOS)", "make ci HOST_CC=clang HOST_CXX=clang++", d, None, 4 * 3600, escanear=False)
+    return I.cierra()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

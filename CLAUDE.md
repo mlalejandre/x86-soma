@@ -69,9 +69,37 @@ make pixeles-ref; make pixeles-check   # antes y despues de un cambio: ni un pix
 Las pruebas se declaran **en el Makefile** (objetivo `test`), una línea por prueba: `@echo "[prueba] nombre"; $(HOST_CC) ... &&
 ./build/tests/nombre`. Las que dependen de un programa del equipo (LibreOffice, sympy, unrar...) lo buscan y, si falta, se omiten.
 
-**GitHub Actions** (`.github/workflows/ci.yml`): `make ci` en Ubuntu **y macOS** (clang), compilar x86_64 y aarch64 con
+**GitHub Actions** (`.github/workflows/ci.yml`; máquinas fijas desde el 645): `make ci` en Ubuntu **y macOS** (clang), compilar x86_64 y aarch64 con
 `WERROR=1`, `size-check`, `boot-smoke`, órdenes por la consola serie en aarch64 (`tools/prueba_aarch64.py`), `cpu-matrix`,
 `sbx-check`, `idle-check`, `fault-check`, `soak-check` y compilar en el contenedor del `Dockerfile` (Debian, otro gcc).
+
+### Que GitHub no dé errores (OBLIGATORIO en cada parche)  <!-- SOMA_645_GITHUB_ESTABLE -->
+
+GitHub comprueba cada subida (`.github/workflows/ci.yml`). Lo que cuenta va en **máquinas fijas**: `ubuntu-24.04` (gcc 13,
+QEMU 8.2), `macos-26` y el contenedor Debian del `Dockerfile` (gcc 12). El trabajo «Aviso: compilador nuevo» va en
+`ubuntu-latest`/`macos-latest` y **no bloquea**: avisa con tiempo cuando GitHub cambia de máquina. En noviembre de 2026
+`ubuntu-latest` pasó por su cuenta a Ubuntu 26.04 (gcc 15) y todo se puso en rojo sin haber tocado nada (642).
+
+```
+sh tools/compiladores_github.sh          # una vez por sesion: gcc 12 y gcc 15 + binutils de Ubuntu 26.04 en /opt/soma-cc (~1 min)
+python3 tools/github_check.py            # EN CADA PARCHE, antes de entregarlo: x86_64 y aarch64 con -Werror con los tres
+                                         # compiladores, size-check y los arranques (10-20 min; la segunda vez, menos)
+python3 tools/github_check.py --completo --clang   # ANTES DE CADA PUBLICACION: ademas make ci con el gcc de GitHub y con
+                                         # gcc 15, todas las pruebas de QEMU de la CI y make ci con clang (2-3 horas)
+```
+
+- Solo vale «`github_check: TODO BIEN`» (salida 0). Si falta un compilador sale 2: no es un aprobado.
+- No dar nunca por bueno un compilado mirando solo la última línea: `github_check` busca en **toda** la salida `error:`,
+  `undefined reference`, `multiple definition`, `Error:` del ensamblador y `ERROR al compilar` (en el 637-639 se escaparon
+  errores del enlazador de aarch64 por mirar mal).
+- Lo que gcc 15 y gcc 14 ya no perdonan: usar una función antes de declararla (error, incluso con `-w`); escapes `\x` seguidos de
+  una letra que también es cifra hexadecimal (`"\x91and"`: partir la cadena, `"\x91" "and"`); y avisos de `stringop-overflow`
+  cuando el límite de un búfer no se ve en la misma función (escribir `o[cap - 1]` o `o[p]` con `p` sin acotar a la vista).
+  Para añadir texto a un búfer, `soma_str_put` o un `put()` con el límite a la vista (ver `red.c`).
+- Cuando GitHub anuncie una máquina nueva y el aviso se ponga en rojo: arreglarlo con `github_check` (añadiendo ese compilador a
+  `tools/compiladores_github.sh`) y, cuando esté en verde, pasar las máquinas fijas a la nueva en `ci.yml` y en
+  `tests/test_github_ci_645.py`.
+- No compilar a mano con las `CFLAGS` del núcleo en la raíz del repositorio: `-MMD` deja archivos `*.d` (están en `.gitignore`).
 
 ### Lo que rompe la CI de macOS (clang con `-Werror`) y hay que evitar
 
@@ -95,8 +123,8 @@ El autor aplica los cambios con **parches autocontenidos** en Python: `parche_NN
   `<!-- SOMA_NNN_NOMBRE -->` y, si cambia algo visible, una línea o sección en el `README.md` con la misma marca.
 - En el código, los cambios llevan un comentario con la marca `SOMA_NNN_NOMBRE`; así se encuentra qué parche introdujo qué
   (`grep -rn SOMA_463 src`).
-- Antes de entregar uno: aplicarlo sobre una copia limpia, `make ci` en verde, compilar las dos arquitecturas sin avisos, probar
-  en QEMU lo que se ve, y comprobar que `--revertir` deja todo igual.
+- Antes de entregar uno: aplicarlo sobre una copia limpia, `make ci` en verde, `python3 tools/github_check.py` en verde (las dos
+  arquitecturas con los compiladores de GitHub, ver arriba), probar en QEMU lo que se ve, y comprobar que `--revertir` deja todo igual.
 - Los exportadores (`exportar_txt.py`, `tools/exporta_para_claude.py`) **nunca** incluyen claves ni archivos `.conf`.
 
 ## Reglas de diseño que se mantienen
@@ -132,7 +160,7 @@ El autor aplica los cambios con **parches autocontenidos** en Python: `parche_NN
   esperan **textos exactos** de la consola serie y de las órdenes: antes de cambiar un mensaje, buscarlo en `tools/` y `tests/`
   (el 435 cambió el de `media list` y `fault-check` dejó de pasar hasta el 467).
 
-## Estado del proyecto (diciembre de 2026, parche 640)  <!-- SOMA_621_GITHUB --> <!-- SOMA_640_GITHUB -->
+## Estado del proyecto (diciembre de 2026, parche 645)  <!-- SOMA_621_GITHUB --> <!-- SOMA_640_GITHUB --> <!-- SOMA_645_GITHUB_ESTABLE -->
 
 Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 
@@ -210,6 +238,12 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   informes de 116 bytes ocupan dos paquetes USB (638: la transferencia pide el informe entero). `tactil descriptor` lo cuenta.
 - **640** esta puesta al día para GitHub (README, este archivo, temas `montaje` y `presentaciones` de los exportadores).
 - **641** la zona baja de x86_64 pasa a 96 MiB: la imagen del núcleo puede llegar a 94 MiB (`PMMC_LOWER`, `linker_x86_64.ld`).
+- **642** compila con gcc 15 (el de GitHub ahora) y con gcc 12. **643** los programas grandes de ring 3 (ia, vplay, websvc, voz,
+  jsrun, cc, python) y el modelo del LCM van en el módulo de arranque `programas.mod` (`tools/programas_mod.py`, `progmod.c`),
+  con su SHA-256 compilada en el núcleo: la imagen x86_64 baja de 41 a 29 MiB. aarch64 los sigue llevando dentro.
+- **644** las categorías de Inicio ya no se cortan a las 9 aplicaciones (`HZ_INI_FILAS` en `horizonte_catalogo.h`, con
+  `_Static_assert`): toda aplicación nueva va en `her_dock_items` y en `hz_catalogo`, con al menos una categoría.
+- **645** puesta al día para GitHub con máquinas fijas, el aviso de compilador nuevo y `tools/github_check.py` (ver arriba).
 
 Ideas pendientes que ha pedido el autor: notas al final, comentarios y control de cambios en el Procesador de textos; seguir
 ampliando la Calculadora (más tipos de figura, explicaciones por paso) y las demás aplicaciones con IA. Del plan del navegador
@@ -228,3 +262,4 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
 2. Buscar la marca del parche que lo introdujo y las pruebas que lo cubren (`grep -n "nombre" Makefile`).
 3. Hacer el cambio con su marca `SOMA_NNN_...`, su prueba en el Makefile, su documento y su apartado del CHANGELOG.
 4. `make ci`, `make ARCH=x86_64 WERROR=1`, `make ARCH=aarch64 WERROR=1` y, si se ve en pantalla, probarlo en QEMU.
+5. `python3 tools/github_check.py` en verde (`TODO BIEN`). Antes de publicar en GitHub, `--completo --clang`.  <!-- SOMA_645_GITHUB_ESTABLE -->

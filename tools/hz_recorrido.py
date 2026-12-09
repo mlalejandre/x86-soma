@@ -90,8 +90,8 @@ ESCENARIOS = [
     # a 1280x720 tambien (SOMA_489_HZ_UNICO: con la barra arriba)
     ("lateral", "@8000;monitor;calculadora;@2500;escritorio columna izquierda 1;escritorio ventanas 2 maximizar;"
                 "escritorio lateral prueba;escritorio tamano 1280x720;@2500;escritorio lateral prueba;escritorio lateral;escritorio ventanas",
-     ["PANEL: correcto", "SOMA vive en el panel de la izquierda", "Ventanas: 2 a la vista"],
-     ["NO VUELVE", "FUERA DEL AREA", "PANEL: revisar", "WATCHDOG", "bajo la barra"]),
+     ["PANEL: correcto", "LANZADORES: correcto", "Crear: 11 aplicaciones", "SOMA vive en el panel de la izquierda", "Ventanas: 2 a la vista"],
+     ["NO VUELVE", "FUERA DEL AREA", "PANEL: revisar", "LANZADORES: revisar", "FALTA en", "WATCHDOG", "bajo la barra"]),
 ]
 
 PROHIBIDO = ["KERNEL PANIC", "Fallo critico", "Triple fault", "[ESCRITORIO] tras el fallo"]

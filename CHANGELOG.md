@@ -6,6 +6,29 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_645_GITHUB_ESTABLE -->
+### GitHub sin sorpresas y publicacion 641-645 (645)
+- Las comprobaciones que cuentan van en maquinas fijas (ubuntu-24.04, macos-26): GitHub ya no las cambia por su cuenta. Un
+  trabajo de aviso sigue a ubuntu-latest y macos-latest sin bloquear.
+- `tools/github_check.py` reproduce la CI antes de subir con el gcc de GitHub, gcc 15 y gcc 12 (`tools/compiladores_github.sh`
+  los instala); `CLAUDE.md` lo hace obligatorio en cada parche. Fuera cinco `a-*.d` que se colaron en el 643-644.
+- Los tres fallos que quedaban en GitHub: el lanzador prepara el TLS en un hilo y no deja sin respuesta a la prueba 278 (macOS);
+  `test_sbc_608` se omite sin ffmpeg (Ubuntu 26.04 ya no lo trae); `fault-check` vuelve a Ubuntu 24.04.
+  Detalle: `docs/PARCHE_645_GITHUB_ESTABLE.md`.
+
+<!-- SOMA_644_LANZADORES -->
+### Todas las aplicaciones en el menu (644)
+- Las categorias de Inicio se cortaban a las 9 aplicaciones: en Crear no salian Montaje ni Presentaciones, y en El equipo
+  faltaban SSH, VPN, Primeros pasos, El Minero y Red local. Ahora cabe el catalogo entero, el compilador lo comprueba y
+  `escritorio lateral prueba` mira categoria a categoria que no falte ninguna. Detalle: `docs/PARCHE_644_LANZADORES.md`.
+
+<!-- SOMA_643_PROGRAMAS_MODULO -->
+### Los programas grandes fuera del nucleo (643)
+- La IA local, el reproductor de video, el navegador aislado, la voz, JavaScript, C, Python y el modelo del traductor de ordenes
+  (LCM) salen de la imagen del nucleo x86_64 y van en el modulo de arranque `programas.mod`, con su huella SHA-256 compilada en
+  el nucleo. La imagen baja de 41 a 29 MiB (31 % del limite) y ya no crece cuando crecen estos programas. Sin el modulo el sistema
+  arranca igual. Detalle: `docs/PARCHE_643_PROGRAMAS_MODULO.md`.
+
 <!-- SOMA_642_GCC15 -->
 ### GitHub con gcc 15 (642, prioridad 0)
 - GitHub Actions usa ahora gcc 15 y todo fallaba. Arreglado: `put()` en `red.c`, `smb.c` y 17 copias mas (el limite del bufer se

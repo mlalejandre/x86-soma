@@ -41,7 +41,9 @@ def jpeg(w, h):
         import io
         b = io.BytesIO(); Image.new("RGB", (w, h), (220, 120, 30)).save(b, "JPEG", quality=85); return b.getvalue()
     except ImportError:
+        global JPEG_FALSO; JPEG_FALSO = True
         return b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xc0\x00\x11\x08" + struct.pack(">HH", h, w) + b"\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01\xff\xd9"
+JPEG_FALSO = False   # SOMA_645_GITHUB_ESTABLE: sin PIL el JPEG es solo una cabecera: LibreOffice no lo dibuja en el PDF
 A = png(120, 80, (30, 90, 200)); B = jpeg(200, 150)
 open(os.path.join(d, "a.png"), "wb").write(A); open(os.path.join(d, "b.jpg"), "wb").write(B)
 def firma(b):
@@ -150,7 +152,8 @@ if r.returncode == 0:
                 if not p: continue
                 li = subprocess.run([pdfi, "-list", p], capture_output=True, text=True).stdout.splitlines()[2:]
                 tam = sorted((int(x.split()[3]), int(x.split()[4])) for x in li if x.split()[2] == "image")
-                ck(tam == [(120, 80), (120, 80), (120, 80), (200, 150)], "el PDF de LibreOffice lleva las cuatro imagenes (" + e + "): " + str(tam))
+                quiere = [(120, 80), (120, 80), (120, 80)] + ([] if JPEG_FALSO else [(200, 150)])   # SOMA_645: sin PIL, el JPEG no se dibuja
+                ck(tam == quiere, "el PDF de LibreOffice lleva las imagenes (" + e + "): " + str(tam))
         else:
             print("(sin pdfimages: no se mira el PDF)")
     else:

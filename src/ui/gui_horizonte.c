@@ -1113,7 +1113,7 @@ static void hz_ico_columnas(int32_t cx, int32_t cy, int cual, uint32_t col)
 
 enum { HZF_APP = 1, HZF_SOMA, HZF_TERMINAL, HZF_INTERNET, HZF_ARCHIVOS, HZF_VOLVER, HZF_COLUMNA, HZF_RES };   /* HZF_RES: SOMA_612_BUSQUEDA (ent = indice en hz_res) */   /* SOMA_476_HZ_COLUMNAS: HZF_COLUMNA (ent: 0 izq, 1 der, 2 centro, 3 soltar) */
 enum { HZA_NADA = 0, HZA_FILA, HZA_TODAS, HZA_RECORRIDO, HZA_ABIERTO, HZA_FONDO };   /* SOMA_474_HZ_ABIERTO: HZA_ABIERTO; SOMA_501_FONDO: HZA_FONDO */
-#define HZ_INI_FILAS 10
+/* SOMA_644_LANZADORES: HZ_INI_FILAS esta ahora en horizonte_catalogo.h (48: cabe el catalogo entero) */
 struct hz_fila { int tipo, ent; };
 struct hz_inicio {
     char q[SOMA_AGENT_CMD_MAX]; uint32_t qn; int dead, cat, sel;   /* SOMA_495_PANEL_TEXTO: lo que admite SOMA (antes 160: se cortaba) */

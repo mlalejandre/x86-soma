@@ -973,8 +973,15 @@ _tls_info: dict = {}
 
 
 def arranca_tls() -> None:
+    """SOMA_645_GITHUB_ESTABLE: en un hilo, despues de empezar a atender por HTTP. Preparar el certificado pregunta las IP del
+    equipo (en macOS, buscar el propio nombre puede tardar decenas de segundos) y ejecuta openssl: antes el lanzador ya aceptaba
+    conexiones pero no contestaba hasta acabar, y la prueba de los embeddings (278) se quedaba sin respuesta en la CI de macOS."""
     if os.getenv("SOMA_IA_TLS", "1") == "0":
         return
+    threading.Thread(target=_arranca_tls, daemon=True).start()
+
+
+def _arranca_tls() -> None:
     try:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import ia_tls                                             # noqa: E402 (junto a este archivo)

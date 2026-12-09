@@ -11,7 +11,16 @@
  * Las ordenes que cambian algo piden confirmacion con formulas variadas. Ajustes > LCM usa las funciones lcm_cfg_*, lcm_prueba,
  * lcm_aprendido_* y lcm_estadistica. Orden 'lcm': estado | encender | apagar | voz natural|tecnica | umbral N | aprendido |
  * aprende <frase> => <orden> | olvida N|todo | <frase> (que entenderia, sin ejecutar). */
+/* SOMA_643_PROGRAMAS_MODULO: en el nucleo x86_64 el modelo de fabrica viene en el modulo de arranque programas.mod (entrada "lcm",
+ * con su huella SHA-256 compilada en el nucleo); en aarch64 y en los bancos de pruebas sigue incrustado. */
+#if defined(SOMA_PROGMOD)
+#include "progmod.h"
+static const uint8_t *lcm_blob(uint32_t *n) { const uint8_t *p = 0; if (progmod_busca("lcm", &p, n) != 0) { *n = 0; return 0; } return p; }
+#else
 #include "lcm_ordenes_pesos.inc"
+static const uint8_t *lcm_blob(uint32_t *n) { *n = (uint32_t)sizeof(lcm_ordenes_blob); return lcm_ordenes_blob; }
+#endif
+static uint32_t lcm_blob_kib(void) { uint32_t n = 0; (void)lcm_blob(&n); return n / 1024u; }
 
 #define LCM_HECHO    1
 #define LCM_AL_LLM   2
@@ -889,7 +898,8 @@ static int lcm_carga_modelo(void)
     lcm_paq = 0; lcm_meta = 0; lcm_meta_n = 0;
     int ok = lcm_usa_datos && lcm_paquete();
     if (!ok) {
-        ok = lcm_carga(lcm_ordenes_blob, (uint32_t)sizeof(lcm_ordenes_blob));
+        uint32_t bn = 0; const uint8_t *b = lcm_blob(&bn);
+        ok = b && bn && lcm_carga(b, bn);
         if (lcm_paq_motivo[0] && lcm_usa_datos) { kprint("\n[LCM] El modelo de /lcm/modelo.lcm no se usa ("); kprint(lcm_paq_motivo); kprint("): sigo con el de fabrica.\n"); }
     }
     if (viejo) kfree(viejo);                          /* el nuevo ya apunta a otro sitio */
@@ -1681,7 +1691,7 @@ int lcm_cmd(const char *args, char *out, uint32_t max)
             fb_put_dec(msg, sizeof msg, &p, lcm_m.umbral_mil / 10); fb_puts(msg, sizeof msg, &p, " %, respuestas ");
             fb_puts(msg, sizeof msg, &p, lcm_voz ? "naturales (para la voz)" : "tecnicas"); fb_puts(msg, sizeof msg, &p, ", aprendidas ");
             fb_put_dec(msg, sizeof msg, &p, (uint64_t)lcm_apr_n); fb_puts(msg, sizeof msg, &p, ", modelo de ");
-            fb_put_dec(msg, sizeof msg, &p, (uint64_t)sizeof(lcm_ordenes_blob) / 1024); fb_puts(msg, sizeof msg, &p, " KiB");
+            fb_put_dec(msg, sizeof msg, &p, (uint64_t)lcm_blob_kib()); fb_puts(msg, sizeof msg, &p, " KiB");
             fb_puts(msg, sizeof msg, &p, "\n  Desde el arranque: "); fb_put_dec(msg, sizeof msg, &p, lcm_st[0]); fb_puts(msg, sizeof msg, &p, " ordenes, ");
             fb_put_dec(msg, sizeof msg, &p, lcm_st[5]); fb_puts(msg, sizeof msg, &p, " de charla, "); fb_put_dec(msg, sizeof msg, &p, lcm_st[1] + lcm_st[2]);
             fb_puts(msg, sizeof msg, &p, " al LLM, "); fb_put_dec(msg, sizeof msg, &p, lcm_st[3]); fb_puts(msg, sizeof msg, &p, " confirmadas, ");

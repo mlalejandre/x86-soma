@@ -10,8 +10,11 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define PROGZ_DECL(n) extern const uint8_t _binary_##n##_elf_z_start[], _binary_##n##_elf_z_end[]
-#define PROGZ(n) _binary_##n##_elf_z_start, _binary_##n##_elf_z_end
+/* SOMA_643_PROGRAMAS_MODULO: los .elf.z ya no van en la imagen sino en el modulo de arranque programas.mod (progmod.c);
+ * PROGZ(n) da el principio y el fin de la entrada "n" (0, 0 si falta el modulo o su huella no es la de este nucleo). */
+#include "progmod.h"
+#define PROGZ_DECL(n) struct progz_decl_##n
+#define PROGZ(n) progmod_ini(#n), progmod_fin(#n)
 
 struct progz { void *elf; size_t len; };
 

@@ -80,7 +80,7 @@ def main():
                 with open(os.path.join(u, "soma-lanzador.service"), "w") as f:
                     f.write('[Service]\nEnvironment="MODELS_DIR=/datos/mis modelos"\nEnvironment="LLAMA_SERVER_BIN=/opt/llama/llama-server"\n')
             env = dict(os.environ, HOME=home, USER="prueba", PATH=bin_ + os.pathsep + os.environ.get("PATH", ""),
-                       SOMA_LANZADOR_PORT=str(puerto), SOMA_LANZADOR_HOST="127.0.0.1", TMPDIR=td)
+                       SOMA_IA_TLS="0", SOMA_LANZADOR_PORT=str(puerto), SOMA_LANZADOR_HOST="127.0.0.1", TMPDIR=td)
             for v in ("MODELS_DIR", "LLAMA_SERVER_BIN"): env.pop(v, None)
             # lo que manda SOMA: el lanzador y, detras, mas cosas que no deben acabar en el archivo
             p = subprocess.run(["sh", "-c", orden], input=datos + b"#basura que no es del lanzador\n" * 10, capture_output=True, timeout=60,

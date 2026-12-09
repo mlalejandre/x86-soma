@@ -217,7 +217,19 @@ $(BUILD)/userprogs.o: $(foreach p,$(USER_PROGS),$(BUILD)/user/$(p).elf)
 OBJS_ARCH += $(BUILD)/sandbox.o $(BUILD)/sandbox_test.o $(BUILD)/fwcfg.o $(BUILD)/sbxprogs.o
 OBJS_ARCH += $(BUILD)/bt.o   # SOMA_589_BLUETOOTH: el Bluetooth (con su proceso btsvc)
 # SOMA_314_PROGZ: los programas grandes de ring 3 van comprimidos en la imagen (tools/progz.py) y se descomprimen al lanzarlos
-OBJS_ARCH += $(BUILD)/progz.o $(BUILD)/websvcprog.o
+OBJS_ARCH += $(BUILD)/progz.o $(BUILD)/progmod.o   # SOMA_643_PROGRAMAS_MODULO: los .elf.z van en programas.mod, no en la imagen
+# SOMA_643_PROGRAMAS_MODULO: programas.mod (modulo de arranque que carga GRUB) con los programas grandes de ring 3 comprimidos y el
+# modelo del traductor de ordenes; el nucleo lleva la lista y la huella SHA-256 de cada entrada (programas_huellas.h).
+PROGMOD_PROGS = ia vplay websvc voz jsrun cc python
+CFLAGS += -DSOMA_PROGMOD=1
+$(BUILD)/gen/programas.listo: $(foreach p,$(PROGMOD_PROGS),$(BUILD)/user/$(p).elf.z) src/agent/lcm_ordenes_pesos.inc tools/programas_mod.py
+	@mkdir -p $(BUILD)/gen
+	python3 tools/programas_mod.py $(BUILD)/programas.mod $(BUILD)/gen/programas_huellas.h $(foreach p,$(PROGMOD_PROGS),$(p)=$(BUILD)/user/$(p).elf.z) lcm=src/agent/lcm_ordenes_pesos.inc
+	@touch $@
+$(BUILD)/programas.mod $(BUILD)/gen/programas_huellas.h: $(BUILD)/gen/programas.listo
+	@test -f $@
+$(BUILD)/progmod.o: src/arch/x86_64/progmod.c $(BUILD)/gen/programas.listo $(KDEPS) | $(BUILD)
+	$(CC) $(CFLAGS) -I$(BUILD)/gen -c $< -o $@
 $(BUILD)/user/%.elf.z: $(BUILD)/user/%.elf tools/progz.py
 	python3 tools/progz.py $< $@
 .SECONDARY: $(BUILD)/user/websvc.elf.z $(BUILD)/user/vplay.elf.z $(BUILD)/user/python.elf.z $(BUILD)/user/jsrun.elf.z $(BUILD)/user/cc.elf.z $(BUILD)/user/voz.elf.z $(BUILD)/user/ia.elf.z
@@ -327,8 +339,6 @@ $(BUILD)/emu_ficha.o: src/apps/emu_sis.c $(KDEPS) | $(BUILD)
 	$(CC) $(CFLAGS) -DEMU_FICHA -c $< -o $@
 $(BUILD)/sbxprogs.o: $(BUILD)/user/imgdec.elf $(BUILD)/user/sbxevil.elf $(BUILD)/user/zdec.elf $(BUILD)/user/pdfsvc.elf $(BUILD)/user/netsvc.elf $(BUILD)/user/mimesvc.elf $(BUILD)/user/leesvc.elf $(BUILD)/user/tlstun.elf $(BUILD)/user/sshtun.elf $(BUILD)/user/emusvc.elf $(BUILD)/user/arcsvc.elf $(BUILD)/user/btsvc.elf $(BUILD)/user/smbsvc.elf
 	cd $(BUILD)/user && $(LD) -z noexecstack -r -b binary -o ../sbxprogs.o imgdec.elf sbxevil.elf zdec.elf pdfsvc.elf netsvc.elf mimesvc.elf leesvc.elf tlstun.elf sshtun.elf emusvc.elf arcsvc.elf btsvc.elf smbsvc.elf
-$(BUILD)/websvcprog.o: $(BUILD)/user/websvc.elf.z
-	cd $(BUILD)/user && $(LD) -z noexecstack -r -b binary -o ../websvcprog.o websvc.elf.z
 $(BUILD)/sandbox_test.o: src/arch/x86_64/sbx_testimg.h
 # SOMA_237_PYTHON: interprete de Python (MicroPython, third_party/micropython, MIT) como programa de ring 3 con SSE (como ssetest).
 # Va dentro del nucleo (orden "python"), no en /bin. Sin -Isrc/core: ulib.h debe ver el errno.h de la biblioteca del sistema.
@@ -384,12 +394,7 @@ $(BUILD)/user/vplay.elf: $(VP_AVC_SRCS) $(VP_XAAC_SRCS) $(VP_HEVC_SRCS) $(VP_VPX
 	$(CC) $(VP_CFLAGS) -Wall -Wextra -Isrc/core -c src/core/aac_enc.c -o $(BUILD)/user/vplay/enc_aac.o
 	$(CC) $(VP_CFLAGS) -Wall -Wextra -Werror -fno-builtin -c src/user/vplay/vp_libc.c -o $(BUILD)/user/vplay/vp_libc.o
 	$(CC) $(VP_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none -Wl,--no-relax $(BUILD)/user/vplay/*.o -lgcc -o $@
-$(BUILD)/vplayprog.o: $(BUILD)/user/vplay.elf.z
-	cd $(BUILD)/user && $(LD) -z noexecstack -r -b binary -o ../vplayprog.o vplay.elf.z
-OBJS_ARCH += $(BUILD)/vplayprog.o $(BUILD)/vplay_sys.o
-$(BUILD)/pyprog.o: $(BUILD)/user/python.elf.z
-	cd $(BUILD)/user && $(LD) -z noexecstack -r -b binary -o ../pyprog.o python.elf.z
-OBJS_ARCH += $(BUILD)/pyprog.o
+OBJS_ARCH += $(BUILD)/vplay_sys.o
 # SOMA_274_JS: JavaScript para aplicaciones: el motor del navegador (src/apps/web_js_*.c) sin pagina, como programa de ring 3 (orden "js").
 # Sin red ni maquetacion: solo el interprete, el DOM minimo (document vacio), console, fs, win, temporizadores y promesas.
 JSRUN_SRCS = src/user/jsrun.c src/apps/jsrun_core.c src/apps/web_html.c src/apps/web_css.c $(wildcard src/apps/web_js_*.c) src/apps/web_f64.c src/apps/web_regex.c
@@ -397,9 +402,6 @@ $(BUILD)/user/jsrun.elf: $(JSRUN_SRCS) src/apps/jsrun_core.h src/apps/web_js.h s
 	mkdir -p $(BUILD)/user/jsrun
 	+@$(LOTE) $(BUILD)/user/jsrun jsrun_srcs - base $(CC) $(USER_CFLAGS) $(EXTRA_CFLAGS) -w -USOMA_WEB_ASYNC_IMAGES -DSOMA_WEB_ASYNC_IMAGES=0 -DSOMA_WEBSVC=1 $(WEBSVC_INC) -Isrc/user ::: $(JSRUN_SRCS)
 	$(CC) $(USER_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none -Wl,--no-relax $(BUILD)/user/jsrun/*.o -o $@
-$(BUILD)/jsprog.o: $(BUILD)/user/jsrun.elf.z
-	cd $(BUILD)/user && $(LD) -z noexecstack -r -b binary -o ../jsprog.o jsrun.elf.z
-OBJS_ARCH += $(BUILD)/jsprog.o
 # SOMA_265_CC: compilador de C (TinyCC, third_party/tinycc, LGPL 2.1) con la biblioteca de C de SOMA (src/user/cc) como programa
 # de ring 3 (orden "cc"), como Python. Lleva dentro sus cabeceras y la biblioteca, que compila con cada programa (cc_fs.inc).
 TCC_DIR = third_party/tinycc
@@ -416,9 +418,6 @@ $(BUILD)/user/cc.elf: $(wildcard $(TCC_DIR)/*.c $(TCC_DIR)/*.h $(TCC_DIR)/*.def 
 	$(CC) $(CCC_CFLAGS) "-DSOMA_HEAP_SIZE=(10u << 20)" -c $(CCC_DIR)/libc.c -o $(BUILD)/user/cc/libc.o
 	$(CC) $(CCC_CFLAGS) -c $(CCC_DIR)/cc.c -o $(BUILD)/user/cc/cc.o
 	$(CC) $(CCC_CFLAGS) $(USER_PIE_LD) -Wl,-z,max-page-size=4096 -Wl,--build-id=none -Wl,--no-relax $(BUILD)/user/cc/*.o -lgcc -o $@
-$(BUILD)/ccprog.o: $(BUILD)/user/cc.elf.z
-	cd $(BUILD)/user && $(LD) -z noexecstack -r -b binary -o ../ccprog.o cc.elf.z
-OBJS_ARCH += $(BUILD)/ccprog.o
 # SOMA_241_VOZ: voz a texto con whisper.cpp (third_party/whisper, MIT) como programa de ring 3 con AVX2 (orden "voz").
 # C++17 sin excepciones ni RTTI, con las cabeceras de libstdc++ y una libc propia (src/user/voz/voz_libc.c). De libstdc++.a solo
 # se enlazan los arboles de std::map y la politica de las tablas hash (src/user/voz/cxxinc desactiva las extern template).
@@ -455,9 +454,7 @@ voz-host: $(BUILD)/user/voz.elf
 		$(filter-out %/voz_libc.o,$(wildcard $(BUILD)/user/voz/*.o)) $(BUILD)/voz_libc_host.o \
 		-Wl,--start-group $(VOZ_LIBSTDCXX) -lgcc -Wl,--end-group -o $(BUILD)/voz_host
 .PHONY: voz-host
-$(BUILD)/vozprog.o: $(BUILD)/user/voz.elf.z
-	cd $(BUILD)/user && $(LD) -z noexecstack -r -b binary -o ../vozprog.o voz.elf.z
-OBJS_ARCH += $(BUILD)/vozprog.o $(BUILD)/voz_sys.o
+OBJS_ARCH += $(BUILD)/voz_sys.o
 # SOMA_329_IA_LOCAL: motor de IA local (llama.cpp + ggml, third_party/llama, MIT) como proceso de ring 3 con AVX2: embeddings para la
 # memoria y chat con modelos pequenos sin servidor externo. La misma libc que la voz (voz_libc.c) mas src/user/ia/ia_libc2.c, y con
 # EXCEPCIONES de C++ (llama.cpp avisa asi de los errores al cargar un modelo): libsupc++ y el desenrollador de libgcc_eh.
@@ -496,9 +493,7 @@ ia-host: $(BUILD)/user/ia.elf
 		$(filter-out %/voz_libc.o %/ia_extra.o %/ia.o %/ia_rt.o,$(wildcard $(BUILD)/user/ia/*.o)) $(BUILD)/ia_h_libc.o $(BUILD)/ia_h_extra.o \
 		$(BUILD)/ia_h_ia.o $(BUILD)/ia_h_rt.o -Wl,--start-group $(VOZ_LIBSTDCXX) $(IA_LIBGCC) $(IA_LIBGCC_EH) -Wl,--end-group -o $(BUILD)/ia_host
 .PHONY: ia-host
-$(BUILD)/iaprog.o: $(BUILD)/user/ia.elf.z
-	cd $(BUILD)/user && $(LD) -z noexecstack -r -b binary -o ../iaprog.o ia.elf.z
-OBJS_ARCH += $(BUILD)/iaprog.o $(BUILD)/ia_sys.o
+OBJS_ARCH += $(BUILD)/ia_sys.o
 endif
 
 OBJS_CORE += $(BUILD)/elf.o $(BUILD)/audio.o $(BUILD)/wav.o $(BUILD)/audio_sys.o $(BUILD)/micrec.o $(BUILD)/uvc.o $(BUILD)/avi_wr.o $(BUILD)/camera.o $(BUILD)/jpeg_enc.o $(BUILD)/scrcap_dsp.o $(BUILD)/scrcap.o $(BUILD)/h264_enc.o $(BUILD)/mp4_wr.o $(BUILD)/aac_enc.o $(BUILD)/tactil.o $(BUILD)/huella.o $(BUILD)/emoji.o
@@ -708,11 +703,15 @@ $(BUILD)/fuentes.srcfs: FORCE_FUENTES
 .PHONY: FORCE_FUENTES
 FORCE_FUENTES:
 
-$(BUILD)/soma.iso: $(BUILD)/soma.elf grub/grub.cfg $(BUILD)/fuentes.srcfs   # SOMA_492_ARRANQUE: tambien si cambia el menu de arranque
+ifeq ($(ARCH),x86_64)
+SOMA_MODS = $(BUILD)/programas.mod   # SOMA_643_PROGRAMAS_MODULO
+endif
+$(BUILD)/soma.iso: $(BUILD)/soma.elf grub/grub.cfg $(BUILD)/fuentes.srcfs $(SOMA_MODS)   # SOMA_492_ARRANQUE: tambien si cambia el menu de arranque
 ifeq ($(ARCH),x86_64)
 	mkdir -p $(BUILD)/isodir/boot/grub
 	cp $(BUILD)/soma.elf $(BUILD)/isodir/boot/soma.elf
 	cp $(BUILD)/fuentes.srcfs $(BUILD)/isodir/boot/fuentes.srcfs
+	cp $(BUILD)/programas.mod $(BUILD)/isodir/boot/programas.mod   # SOMA_643_PROGRAMAS_MODULO
 	cp grub/grub.cfg $(BUILD)/isodir/boot/grub/grub.cfg
 	$(GRUB_MKRESCUE) -o $@ $(BUILD)/isodir
 	$(GRUB_FILE) --is-x86-multiboot $(BUILD)/soma.elf
@@ -727,10 +726,11 @@ endif
 # SOMA_154_T480S: imagen para el Lenovo ThinkPad T480s (memoria USB). Arranca en UEFI y en BIOS heredada (CSM).
 # Necesita grub-efi-amd64-bin ademas de grub-pc-bin (incluidos en el Dockerfile). Escribir en la memoria USB:
 #   macOS:  diskutil list; diskutil unmountDisk /dev/diskN; sudo dd if=build/soma-t480s.iso of=/dev/rdiskN bs=4m
-t480s: $(BUILD)/soma.elf $(BUILD)/fuentes.srcfs
+t480s: $(BUILD)/soma.elf $(BUILD)/fuentes.srcfs $(BUILD)/programas.mod
 	mkdir -p $(BUILD)/isodir-t480s/boot/grub
 	cp $(BUILD)/soma.elf $(BUILD)/isodir-t480s/boot/soma.elf
 	cp $(BUILD)/fuentes.srcfs $(BUILD)/isodir-t480s/boot/fuentes.srcfs   # SOMA_607_FUENTES
+	cp $(BUILD)/programas.mod $(BUILD)/isodir-t480s/boot/programas.mod   # SOMA_643_PROGRAMAS_MODULO
 	cp grub/grub-t480s.cfg $(BUILD)/isodir-t480s/boot/grub/grub.cfg
 	@# SOMA_175A_T480S: firmware de la WiFi (lo descarga el parche 175A en firmware/); GRUB lo carga como modulo
 	@rm -rf $(BUILD)/isodir-t480s/boot/firmware; if [ -f firmware/iwlwifi-8265-36.ucode ]; then mkdir -p $(BUILD)/isodir-t480s/boot/firmware && cp firmware/iwlwifi-8265-36.ucode $(BUILD)/isodir-t480s/boot/firmware/ && echo "soma-t480s.iso: con el firmware WiFi iwlwifi-8265-36.ucode"; else echo "AVISO: sin firmware/iwlwifi-8265-36.ucode: la imagen no tendra WiFi (aplica el parche 175A o ejecuta: python3 tools/firmware_wifi.py)"; fi
@@ -746,12 +746,13 @@ run-t480s-bios:
 # SOMA_155_T480S: memoria USB en FAT32 (lo mas compatible con el firmware de Lenovo). Un unico archivo EFI/BOOT/BOOTX64.EFI
 # con GRUB, el menu y el nucleo dentro. Copia build/usb/EFI en la raiz de un pendrive formateado en FAT32 (ver docs).
 GRUB_MKSTANDALONE ?= $(firstword $(shell command -v grub-mkstandalone x86_64-elf-grub-mkstandalone 2>/dev/null) grub-mkstandalone)
-t480s-usb: $(BUILD)/soma.elf $(BUILD)/fuentes.srcfs
+t480s-usb: $(BUILD)/soma.elf $(BUILD)/fuentes.srcfs $(BUILD)/programas.mod
 	mkdir -p build/usb/EFI/BOOT
 	@# SOMA_175B: el firmware de la WiFi tambien va dentro del BOOTX64.EFI (antes solo iba en la ISO y el pendrive no lo tenia)
 	$(GRUB_MKSTANDALONE) -O x86_64-efi -o build/usb/EFI/BOOT/BOOTX64.EFI \
 	  --modules="part_gpt part_msdos fat multiboot2 all_video gfxterm efi_gop normal test search search_fs_file loadenv chain echo sleep" \
 	  "boot/grub/grub.cfg=grub/grub-t480s.cfg" "boot/soma.elf=$(BUILD)/soma.elf" "boot/fuentes.srcfs=$(BUILD)/fuentes.srcfs" \
+	  "boot/programas.mod=$(BUILD)/programas.mod" \
 	  $$(if [ -f firmware/iwlwifi-8265-36.ucode ]; then echo "boot/firmware/iwlwifi-8265-36.ucode=firmware/iwlwifi-8265-36.ucode"; fi) \
 	  $$(if [ -f firmware/ibt-12-16.sfi ]; then echo "boot/firmware/ibt-12-16.sfi=firmware/ibt-12-16.sfi boot/firmware/ibt-12-16.ddc=firmware/ibt-12-16.ddc"; fi)
 	@if [ -f firmware/iwlwifi-8265-36.ucode ]; then echo "BOOTX64.EFI: con el firmware WiFi iwlwifi-8265-36.ucode"; else echo "AVISO: sin firmware/iwlwifi-8265-36.ucode: el pendrive no tendra WiFi (python3 tools/firmware_wifi.py)"; fi
@@ -1269,6 +1270,8 @@ test:
 	python3 tests/test_parches_ia_392.py   # SOMA_392_PARCHES_IA
 	python3 tests/test_soak_393.py   # SOMA_393_PRUEBA_LARGA (la decision; la prueba en QEMU es make soak-check)
 	python3 tests/test_size_check_310.py      # SOMA_310_PRESUPUESTO
+	python3 tests/test_programas_mod_643.py   # SOMA_643_PROGRAMAS_MODULO
+	python3 tests/test_github_ci_645.py   # SOMA_645_GITHUB_ESTABLE
 	python3 tests/test_srcfs_pack.py --emit build/tests/srcfs.img build/tests/srcfs.manifest
 	./build/tests/test_srcfs build/tests/srcfs.img build/tests/srcfs.manifest
 	./build/tests/test_srcfs build/tests/srcfs.img build/tests/srcfs.manifest --roto   # SOMA_453_SRCFS_LZMA: disco estropeado

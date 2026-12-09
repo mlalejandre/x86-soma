@@ -160,7 +160,7 @@ def parte_a():
     with tempfile.TemporaryDirectory() as d:
         preparar(d)
         p_l, p_llm, p_s = libre(), libre(), libre()
-        env = dict(os.environ, SOMA_LANZADOR_PORT=str(p_l), SERVER_PORT=str(p_llm), SERVER_PORT_4090=str(p_llm), SOMA_EMB_PORT=str(libre()),
+        env = dict(os.environ, SOMA_IA_TLS="0", SOMA_LANZADOR_PORT=str(p_l), SERVER_PORT=str(p_llm), SERVER_PORT_4090=str(p_llm), SOMA_EMB_PORT=str(libre()),
                    MODELS_DIR=d + "/models", LLAMA_SERVER_BIN=d + "/llama-server", SOMA_LANZADOR_CLAVE=d + "/clave", SOMA_LANZADOR_HOST="127.0.0.1",
                    SOMA_PID_FILE=d + "/llm.pid", SOMA_LOG_FILE=d + "/llm.log", **env_seppia(d, p_s))
         srv = subprocess.Popen([sys.executable, os.path.join(R, "tools", "soma_lanzador.py")], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

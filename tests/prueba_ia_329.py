@@ -86,7 +86,7 @@ def main():
         ('generacion voraz como llama.cpp en el anfitrion', 'ia completa llm-prueba hola', 0,
          r'"content":" es\\u0016t en1.*"usage":\{"prompt_tokens":6,"completion_tokens":8'),
         ('modelo roto: la excepcion de llama.cpp llega como error', 'ia completa roto x', 0, r'ia: .*(error loading model|failed)'),
-        ('y el motor sigue vivo (no se reinicia)', 'ia estado', 0, r'en marcha.*\n.*hilo.*\n  ordenes: 7, fallidas: 1'),
+        ('y el motor sigue vivo (no se reinicia)', 'ia estado', 0, r'en marcha.*\n.*hilo.*\n(?:.*hilo.*\n)?  ordenes: 7, fallidas: 1'),
         ('genera igual despues del error', 'ia completa llm-prueba hola', 1, r'"content":" es\\u0016t en1'),
         ('la memoria usa el motor local', 'memoria probar', 0, r'Motor local de embeddings OK: 32 dimensiones'),
         ('proveedor "En SOMA": modelos del almacen', 'llm-config modelos', 0, r'emb-prueba[\s\S]*llm-prueba'),

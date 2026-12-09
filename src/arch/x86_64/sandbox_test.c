@@ -20,7 +20,7 @@
 #include "web_aislado.h"
 #include "progz.h"         /* SOMA_314_PROGZ */
 #include "yt_aislado.h"    /* SOMA_315_YOUTUBE_AISLADO */
-PROGZ_DECL(websvc); PROGZ_DECL(vplay); PROGZ_DECL(python); PROGZ_DECL(jsrun); PROGZ_DECL(cc); PROGZ_DECL(voz);
+#include "progmod.h"                                        /* SOMA_643_PROGRAMAS_MODULO */
 int pdf_sbx_unpack_test(const uint8_t *src, uint32_t n);
 int browser_prueba_cerrado(void);                           /* SOMA_318_NAVEGADOR_CERRADO: src/apps/browser.c */
 
@@ -434,12 +434,18 @@ fin:
  * sea un ELF del tamano anunciado y se libera. Una copia con un byte cambiado (en el cuerpo o en la cabecera) no se acepta. */
 static void sbx_progz_test(void)
 {
-    kprint(" [programas comprimidos en la imagen (parche 314)]\n");
+    kprint(" [programas comprimidos del modulo de arranque programas.mod (parches 314 y 643)]\n");
     size_t f0 = free_frames(); g_mapped0 = heap_mapped(); g_tablas0 = vmm_tablas_nucleo;
-    static const struct { const uint8_t *ini, *fin; const char *nombre; } t[] = {
-        { PROGZ(websvc), "websvc" }, { PROGZ(vplay), "vplay" }, { PROGZ(python), "python" },
-        { PROGZ(jsrun), "jsrun" },   { PROGZ(cc), "cc" },       { PROGZ(voz), "voz" },
-    };
+    /* SOMA_643_PROGRAMAS_MODULO: vienen del modulo de arranque programas.mod (con su huella SHA-256 compilada en el nucleo) */
+    static const char *const nom[] = { "websvc", "vplay", "python", "jsrun", "cc", "voz" };
+    struct { const uint8_t *ini, *fin; const char *nombre; } t[6];
+    for (unsigned i = 0; i < 6; ++i) { t[i].nombre = nom[i]; t[i].ini = progmod_ini(nom[i]); t[i].fin = progmod_fin(nom[i]); }
+    {
+        const uint8_t *p = 0; uint32_t n = 0;
+        ck(progmod_busca("ia", &p, &n) == 0 && p && n > 1024 && progmod_busca("lcm", &p, &n) == 0 && n > 1024,
+           "programas.mod trae tambien la IA local y el modelo del traductor de ordenes, con su huella");
+        ck(progmod_busca("no-existe", &p, &n) != 0 && p == 0 && n == 0, "una entrada que no esta en la lista del nucleo no se da");
+    }
     int bien = 0; uint64_t orig = 0, comp = 0, t0 = timer_get_uptime_ms();
     for (unsigned i = 0; i < sizeof t / sizeof t[0]; ++i) {
         struct progz pz;
@@ -454,18 +460,19 @@ static void sbx_progz_test(void)
     kprint_dec((uint32_t)(orig >> 10)); kprint(" KiB en "); kprint_dec((uint32_t)(timer_get_uptime_ms() - t0)); kprint(" ms\n");
     ck(bien == 6, "los seis programas comprimidos dan un ELF de 64 bits");
     {
-        size_t n = (size_t)(_binary_python_elf_z_end - _binary_python_elf_z_start);
-        uint8_t *cp = (uint8_t *)kmalloc(n);
-        if (!cp) ck(0, "memoria para la copia danada");
+        const uint8_t *py = 0; uint32_t pyn = 0; (void)progmod_busca("python", &py, &pyn);
+        size_t n = py ? pyn : 0;
+        uint8_t *cp = n ? (uint8_t *)kmalloc(n) : 0;
+        if (!n || !cp) ck(0, "memoria para la copia danada");
         else {
             struct progz pz;
-            memcpy(cp, _binary_python_elf_z_start, n);
+            memcpy(cp, py, n);
             cp[n / 2] ^= 0x40u;
             int r1 = progz_abre(cp, cp + n, "copia danada (cuerpo)", &pz);
-            memcpy(cp, _binary_python_elf_z_start, n);
+            memcpy(cp, py, n);
             cp[17] ^= 0x01u;
             int r2 = progz_abre(cp, cp + n, "copia danada (huella)", &pz);
-            memcpy(cp, _binary_python_elf_z_start, n);
+            memcpy(cp, py, n);
             cp[0] = 'X';
             int r3 = progz_abre(cp, cp + n, "copia danada (firma)", &pz);
             int r4 = progz_abre(cp, cp, "vacio", &pz);

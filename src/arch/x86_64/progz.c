@@ -9,6 +9,10 @@ int progz_abre(const uint8_t *ini, const uint8_t *fin, const char *nombre, struc
 {
     p->elf = 0; p->len = 0;
     struct progz_cab c;
+    if (!ini || !fin) {                                                                    /* SOMA_643_PROGRAMAS_MODULO */
+        kprint("[progz] "); kprint(nombre); kprint(": el programa no esta disponible (falta el modulo de arranque programas.mod o no es el de este nucleo)\n");
+        return -1;
+    }
     size_t zn = (size_t)(fin - ini);
     if (fin <= ini || !progz_cabecera(ini, zn, &c)) {
         kprint("[progz] "); kprint(nombre); kprint(": el programa incrustado no tiene una cabecera valida\n");

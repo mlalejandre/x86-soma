@@ -70,6 +70,17 @@ int main(void)
         srand(3);
         for (int t = 0; t < 20000; ++t) { char q[40]; int L = rand() % 39; for (int i = 0; i < L; ++i) q[i] = (char)(1 + rand() % 255); q[L] = 0; int k = hz_busca(q, idx, pts, 8); CK(k >= 0 && k <= 8, "al azar"); }
     }
+    {   /* SOMA_644_LANZADORES: cada aplicacion esta en alguna categoria, y cada categoria de Inicio cabe entera (con «Volver») */
+        for (int i = 0; i < HZ_CATALOGO_N; ++i) CK(hz_catalogo[i].cat != 0, "%s no esta en ninguna categoria de Inicio", hz_catalogo[i].clave);
+        for (int c = 0; c < HZC_N; ++c) {
+            int k = 0; for (int i = 0; i < HZ_CATALOGO_N; ++i) if (hz_catalogo[i].cat & (1 << c)) ++k;
+            CK(k + 1 <= HZ_INI_FILAS, "la categoria %s tiene %d aplicaciones y solo caben %d", hz_cat_nombre[c], k, HZ_INI_FILAS - 1);
+        }
+        int pres = 0, mont = 0;
+        for (int i = 0; i < HZ_CATALOGO_N; ++i) { if (!strcmp(hz_catalogo[i].clave, "PRESENTA") && (hz_catalogo[i].cat & HZC_CREAR)) pres = 1;
+                                                  if (!strcmp(hz_catalogo[i].clave, "MONTAJE") && (hz_catalogo[i].cat & HZC_CREAR)) mont = 1; }
+        CK(pres && mont, "Presentaciones y Montaje estan en Crear");
+    }
     printf("test_hz_catalogo_472: %d comprobaciones, %d fallos\n", n, fallos);
     return fallos ? 1 : 0;
 }

@@ -43,8 +43,8 @@ ck(re.search(r"^set timeout=[1-9]$", qemu, re.M) is not None and "timeout_style=
 ck('smbios --type 1 --get-string 7 --set soma_serie' in qemu and '"$soma_serie" = "soma-auto"' in qemu, "QEMU: las pruebas automaticas no esperan")
 # SOMA_543_RAM_MINIMA: si el nucleo no carga (poca RAM), el menu de QEMU lo explica y no intenta arrancar
 ck("function soma_no_carga" in qemu and "64 MiB" in qemu and "terminal_output --append serial" in qemu, "QEMU: mensaje de carga fallida, tambien por la serie")
-ck(len(re.findall(r'if \[ "\$\?" = "0" \]; then\n(?:\s*if \[ -f /boot/fuentes\.srcfs \][^\n]*\n)?\s*boot\n\s*fi\n\s*soma_no_carga', qemu)) == 3
-   or qemu.count('if [ "$?" = "0" ]; then boot; fi\n    soma_no_carga') == 3, "QEMU: las tres entradas arrancan solo si el nucleo cargo")   # SOMA_618_PRUEBAS: con el modulo de fuentes (607)
+ck(len(re.findall(r'if \[ "\$\?" = "0" \]; then\n(?:\s*if \[ -f /boot/(?:fuentes\.srcfs|programas\.mod) \][^\n]*\n)*\s*boot\n\s*fi\n\s*soma_no_carga', qemu)) == 3
+   or qemu.count('if [ "$?" = "0" ]; then boot; fi\n    soma_no_carga') == 3, "QEMU: las tres entradas arrancan solo si el nucleo cargo")   # SOMA_618_PRUEBAS: con el modulo de fuentes (607)   # SOMA_645: y el de programas (643)
 for herr in ("tools/boot_smoke.py", "tools/hz_recorrido.py"):
     ck("type=1,serial=soma-auto" in (R / herr).read_text(), f"{herr} arranca sin esperar al menu")
 usb = (R / "grub/grub-t480s.cfg").read_text()

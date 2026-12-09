@@ -19,6 +19,7 @@
 
 #define HZP_MAXV 32                                      /* ventanas que se pueden apartar (her_windows tiene menos) */
 #define HZP_FILAS 48
+_Static_assert(HZP_FILAS >= HZ_INI_FILAS && HZP_FILAS >= HZ_CATALOGO_N + 1, "el panel copia las filas de Inicio");   /* SOMA_644_LANZADORES */
 static struct { uint32_t wid; int32_t x, y, w, h; } hzp_guarda[HZP_MAXV];
 static int hzp_ng;                                       /* ventanas apartadas */
 static int hzp_empuja;                                   /* 1 = ventanas apartadas; 0 = panel por encima */
@@ -1125,6 +1126,25 @@ static void hzp_prueba(uint32_t W, uint32_t H)
             const struct her_win_node *v = &her_windows[i];
             if ((int32_t)v->x != ox[i] || (int32_t)v->y != oy[i] || (int32_t)v->w != ow[i] || (int32_t)v->h != oh[i]) { hz_put(&p, "  NO VUELVE: #"); hz_num(&p, v->wid); hz_put(&p, "\n"); malas++; }
         }
+    }
+    {   /* SOMA_644_LANZADORES: cada categoria de Inicio y «Todas» muestran todas sus aplicaciones (antes se cortaban a las 9) */
+        static struct hz_panel t;
+        int faltan = 0;
+        for (int c = -1; c < HZC_N; ++c) {
+            memset(&t, 0, sizeof t);
+            t.I.cat = c < 0 ? -1 : c; t.todas = c < 0;
+            hzp_filas(&t);
+            int k = 0;
+            for (int i = 0; i < HZ_CATALOGO_N; ++i) {
+                if (her_dock_items[i].app == APP_DESKTOP || (c >= 0 && !(hz_catalogo[i].cat & (1 << c)))) continue;
+                int esta = 0; for (int j = 0; j < t.nf; ++j) if (t.f[j].tipo == HZF_APP && t.f[j].ent == i) esta = 1;
+                if (!esta) { hz_put(&p, "  FALTA en "); hz_put(&p, c < 0 ? "Todas" : hz_cat_nombre[c]); hz_put(&p, ": "); hz_put(&p, hz_catalogo[i].nombre); hz_put(&p, "\n"); faltan++; }
+                k++;
+            }
+            hz_put(&p, "  "); hz_put(&p, c < 0 ? "Todas" : hz_cat_nombre[c]); hz_put(&p, ": "); hz_num(&p, (uint32_t)k); hz_put(&p, " aplicaciones\n");
+        }
+        hz_put(&p, faltan ? "LANZADORES: revisar\n" : "LANZADORES: correcto (todas las aplicaciones en el menu)\n");
+        malas += faltan;
     }
     hz_put(&p, malas ? "PANEL: revisar\n" : "PANEL: correcto (se apartan y vuelven a su sitio exacto)\n");
 }
