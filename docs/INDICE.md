@@ -3,11 +3,19 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-495 documentos.
+503 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 689 | [Arreglo: «Compilar y arrancar (x86_64)» fallaba en GitHub desde el 652](PARCHE_689_CI.md) |
+| 688 | [`sort` completo: `-u`, `-f`, `-k N`, `-t SEP`](PARCHE_688_SORT.md) |
+| 687 | [`date +FORMATO`, `history N`, `ls -S` y `tree` con colores](PARCHE_687_UNIX2.md) |
+| 686 | [Tab completa las subórdenes](PARCHE_686_SUBORDENES.md) |
+| 685 | [`ls` y `listar` con colores](PARCHE_685_COLORES.md) |
+| 684 | [«¿Querías decir…?» para las rutas mal escritas](PARCHE_684_PARECIDO.md) |
+| 683 | [Editar la línea de órdenes como en bash (y sin romper la ñ)](PARCHE_683_EDICION.md) |
 | 682 | [Arreglo: `make pruebas-lcm` no enlazaba (subida a GitHub)](PARCHE_682_CI.md) |
+| 681 | [La Terminal en reposo casi no gasta procesador](PARCHE_681_QUIETA.md) |
 | 680 | [La Terminal gasta mucha menos memoria](PARCHE_680_MEMORIA.md) |
 | 679 | [Varias Terminales con SOMA trabajando](PARCHE_679_PESTANAS_VIVAS.md) |
 | 678 | [El día a día con SOMA desde la Terminal](PARCHE_678_DIARIO.md) |

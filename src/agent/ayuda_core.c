@@ -246,7 +246,7 @@ int ay_es_error(const char *s)
     const char *fin = s; while (*fin && *fin != '\n') fin++;
     if (fin == s) return 0;
     static const char *const pre[] = { "error", "uso:", "uso ", "no se pudo", "no se puede", "no existe", "no he podido", "no puedo", "fallo",
-                                       "falta ", "no encontr", "denegad", "permiso denegado", 0 };
+                                       "falta ", "no encontr", "denegad", "permiso denegado", "no encuentro", 0 };   /* SOMA_684: + "No encuentro la carpeta..." */
     for (int i = 0; pre[i]; i++) if (ae_empieza(s, pre[i])) return 1;
     /* "orden: no ..." / "orden: error" / "orden: fallo" */
     const char *dp = s; while (dp < fin && *dp != ':' && *dp != ' ') dp++;

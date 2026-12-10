@@ -573,25 +573,34 @@ static int shell_line_cmp(const char *a, const char *b, int numeric)
 
 static int cmd_sort(const char *args, char *out_buf, uint32_t max_out)
 {
+    /* SOMA_688_SORT: -r -n -u -f -k N -t SEP (juntas o separadas); la comparacion, pura: tc_sort_compara (terminal_core.c) */
     char fn[FS_NAME_MAX + 8];
     char *lines[SHELL_MAX_LINES];
-    int rev = 0, num = 0;
+    int rev = 0, num = 0, uni = 0, sinm = 0, k = 1; char sep = 0;
     uint32_t pos = 0;
     if (!args) args = "";
     while (*args == ' ') args++;
-    while (*args == '-') {
+    while (*args == '-' && args[1] && args[1] != ' ') {
         args++;
         while (*args && *args != ' ') {
-            if (*args == 'r') rev = 1;
-            else if (*args == 'n') num = 1;
-            args++;
+            char c = *args++;
+            if (c == 'r') rev = 1;
+            else if (c == 'n') num = 1;
+            else if (c == 'u') uni = 1;
+            else if (c == 'f') sinm = 1;
+            else if (c == 'k' || c == 't') {
+                if (!*args || *args == ' ') { while (*args == ' ') args++; }
+                if (c == 't') { if (*args == '\'' || *args == '"') { sep = args[1]; args += (args[2] == args[0]) ? 3 : 2; } else if (*args) sep = *args++; }
+                else { int v = 0; while (*args >= '0' && *args <= '9') v = v * 10 + (*args++ - '0'); if (v > 0) k = v; while (*args && *args != ' ') args++; }
+                break;
+            }
         }
         while (*args == ' ') args++;
     }
     shell_next_arg(args, fn, sizeof(fn));
     char *buf = shell_read_input(fn, "sort");
     if (!buf) {
-        if (!fn[0] && !pipe_stdin_data) shell_emit("Uso: sort [-r] [-n] [archivo]   o   <comando> | sort\n", out_buf, max_out);
+        if (!fn[0] && !pipe_stdin_data) shell_emit("Uso: sort [-r] [-n] [-u] [-f] [-k N] [-t ,] [archivo]   o   <comando> | sort\n", out_buf, max_out);
         return 1;
     }
     uint32_t n = shell_split_lines(buf, lines, SHELL_MAX_LINES);
@@ -599,14 +608,17 @@ static int cmd_sort(const char *args, char *out_buf, uint32_t max_out)
         char *key = lines[i];
         uint32_t j = i;
         while (j > 0) {
-            int c = shell_line_cmp(lines[j - 1], key, num);
+            int c = tc_sort_compara(lines[j - 1], key, k, sep, num, sinm);
             if (rev ? (c < 0) : (c > 0)) { lines[j] = lines[j - 1]; j--; }
             else break;
         }
         lines[j] = key;
     }
     if (out_buf && max_out) out_buf[0] = '\0';
-    for (uint32_t i = 0; i < n; ++i) shell_out_line(out_buf, max_out, &pos, lines[i]);
+    for (uint32_t i = 0; i < n; ++i) {
+        if (uni && i > 0 && tc_sort_compara(lines[i - 1], lines[i], k, sep, num, sinm) == 0) continue;   /* -u */
+        shell_out_line(out_buf, max_out, &pos, lines[i]);
+    }
     kfree(buf);
     return 1;
 }

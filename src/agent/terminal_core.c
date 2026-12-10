@@ -52,12 +52,12 @@ void tc_ruta_corta(const char *ruta, char *out, uint32_t cap)
  * valor de -c y -n (comprimir, extraer) */
 static char tc_tipo(const char *orden)
 {
-    static const char *const todos[] = { "ls", "cat", "head", "tail", "wc", "stat", "du", "sort", "uniq", "hexdump", "xxd", "touch", "rm",
+    static const char *const todos[] = { "ls", "cat", "head", "tail", "wc", "stat", "du", "uniq", "hexdump", "xxd", "touch", "rm",
         "cp", "mv", "mkdir", "rmdir", "tree", "nano", "edit", "suma", 0 };
     for (int i = 0; todos[i]; i++) if (teq(orden, todos[i])) return 'T';
     if (teq(orden, "write")) return '1';
     if (teq(orden, "grep") || teq(orden, "sed") || teq(orden, "awk")) return 'U';   /* SOMA_677_EXPERTO: + sed, awk */
-    if (teq(orden, "cut")) return 'C';                                  /* SOMA_677: el ultimo, si no es el valor de -d/-f/-c */
+    if (teq(orden, "cut") || teq(orden, "sort")) return 'C';          /* SOMA_688: sort -t , -k 2 archivo */                                  /* SOMA_677: el ultimo, si no es el valor de -d/-f/-c */
     if (teq(orden, "find") || teq(orden, "descargar") || teq(orden, "contiene")) return '2';   /* SOMA_669_UNIX: + contiene */
     if (teq(orden, "comprimir") || teq(orden, "extraer")) return 'X';
     if (teq(orden, "listar")) return 'L';
@@ -119,7 +119,7 @@ int tc_reescribe(const char *cwd, const char *linea, char *out, uint32_t cap)
     int saltar = 0, ult_c = -1;
     if (tipo == 'C') for (int i = 0; i < n; i++) {                       /* SOMA_677_EXPERTO: cut -d , -f 1 archivo */
         int op = tn[i] && ta[i][0] == '-' && !tq[i];
-        int valor = i > 0 && tn[i - 1] == 2 && ta[i - 1][0] == '-' && !tq[i - 1] && (ta[i - 1][1] == 'd' || ta[i - 1][1] == 'f' || ta[i - 1][1] == 'c');
+        int valor = i > 0 && tn[i - 1] >= 2 && ta[i - 1][0] == '-' && !tq[i - 1] && (ta[i - 1][tn[i - 1] - 1] == 'd' || ta[i - 1][tn[i - 1] - 1] == 'f' || ta[i - 1][tn[i - 1] - 1] == 'c' || ta[i - 1][tn[i - 1] - 1] == 't' || ta[i - 1][tn[i - 1] - 1] == 'k');   /* 688: -t -k, y -rnt */
         if (!op && !valor) ult_c = i;
     }
     for (int i = 0; i < n; i++) {
@@ -1002,6 +1002,11 @@ int tc_sinonimo(const char *linea, char *out, uint32_t cap, char *nota, uint32_t
     }
     const char *resto = l; while (*resto && *resto != ' ') resto++;      /* el resto, tal cual (con mayusculas) */
     while (*resto == ' ') resto++;
+    if (tcv_eq(w, "date") && resto[0] == '+') {                          /* SOMA_687_UNIX2: "date +%A %e de %B": el formato no es una frase */
+        tce_pon(out, cap, &q, "hora ", 8); tce_pon(out, cap, &q, resto, 200);
+        tce_pon(nota, ncap, &nq, "date es hora en SOMA", 40);
+        return 1;
+    }
     static const char *const ART[] = { "a", "al", "en", "de", "del", "el", "la", "los", "las", "un", "una", "para", "con", "mis", "mi", "todo", "todos", 0 };
     for (const char *z = r; *z; ) {                                     /* con articulos o preposiciones: es una frase */
         while (*z == ' ') z++;
@@ -1703,4 +1708,346 @@ int tc_seq(const char *args, char *out, uint32_t cap)
         t[tl++] = '\n'; tx_put(out, cap, &q, t, (uint32_t)tl);
     }
     return 0;
+}
+
+/* SOMA_683_EDICION */
+static int te_cont(char c) { return ((uint8_t)c & 0xC0) == 0x80; }
+static int te_palabra(char c) { return c != ' ' && c != '/' && c != '\t'; }
+static void te_quita(char *l, uint32_t *len, uint32_t a, uint32_t b)          /* quita [a, b) */
+{
+    if (b <= a) return;
+    for (uint32_t i = b; i <= *len; i++) l[a + i - b] = l[i];
+    *len -= b - a;
+}
+int tc_edita(char *l, uint32_t cap, uint32_t *len, uint32_t *pos, int op, char *corte, uint32_t ccap)
+{
+    if (!l || !len || !pos) return 0;
+    uint32_t n = *len, p = *pos > n ? n : *pos;
+    switch (op) {
+    case TCE_IZQ: if (!p) return 0; p--; while (p && te_cont(l[p])) p--; *pos = p; return 1;
+    case TCE_DER: if (p >= n) return 0; p++; while (p < n && te_cont(l[p])) p++; *pos = p; return 1;
+    case TCE_PAL_IZQ: { uint32_t o = p; while (p && !te_palabra(l[p - 1])) p--; while (p && te_palabra(l[p - 1])) p--; *pos = p; return p != o; }
+    case TCE_PAL_DER: { uint32_t o = p; while (p < n && !te_palabra(l[p])) p++; while (p < n && te_palabra(l[p])) p++; *pos = p; return p != o; }
+    case TCE_INICIO: *pos = 0; return p != 0;
+    case TCE_FIN: *pos = n; return p != n;
+    case TCE_BORRA_ATRAS: { if (!p) return 0; uint32_t a = p - 1; while (a && te_cont(l[a])) a--; te_quita(l, len, a, p); *pos = a; return 1; }
+    case TCE_BORRA_DELANTE: { if (p >= n) return 0; uint32_t b = p + 1; while (b < n && te_cont(l[b])) b++; te_quita(l, len, p, b); *pos = p; return 1; }
+    case TCE_CORTA_INICIO: case TCE_CORTA_FIN: case TCE_CORTA_PALABRA: {
+        uint32_t a = p, b = p;
+        if (op == TCE_CORTA_INICIO) a = 0;
+        else if (op == TCE_CORTA_FIN) b = n;
+        else { while (a && l[a - 1] == ' ') a--; while (a && l[a - 1] != ' ') a--; }   /* Ctrl+W: la palabra de detras (hasta un espacio) */
+        if (b <= a) return 0;
+        if (corte && ccap) { uint32_t k = 0; for (uint32_t i = a; i < b && k + 1 < ccap; i++) corte[k++] = l[i]; corte[k] = 0; }
+        te_quita(l, len, a, b); *pos = a; return 1;
+    }
+    case TCE_PEGA: {
+        if (!corte || !corte[0]) return 0;
+        uint32_t m = 0; while (corte[m]) m++;
+        if (n + m + 1 > cap) return 0;
+        for (uint32_t i = n + 1; i-- > p; ) l[i + m] = l[i];
+        for (uint32_t i = 0; i < m; i++) l[p + i] = corte[i];
+        *len = n + m; *pos = p + m; return 1;
+    }
+    }
+    return 0;
+}
+int tc_bang(const char *l, const char *ant, char *out, uint32_t cap)
+{
+    uint32_t q = 0; int hay = 0; char qt = 0;
+    if (cap) out[0] = 0;
+    if (!l || !ant || !ant[0]) return 0;
+    /* el ultimo argumento de la anterior (con sus comillas si las tiene) */
+    const char *ua = ant, *ue = ant; char aq = 0;
+    for (const char *z = ant; *z; ) {
+        while (*z == ' ') z++;
+        if (!*z) break;
+        const char *a = z;
+        if (*z == '"' || *z == '\'') { aq = *z++; while (*z && *z != aq) z++; if (*z) z++; }
+        else while (*z && *z != ' ') z++;
+        ua = a; ue = z;
+    }
+    for (const char *z = l; *z; z++) {
+        if (*z == '\'' ) { qt = qt ? 0 : '\''; }
+        if (!qt && z[0] == '!' && z[1] == '$') { for (const char *x = ua; x < ue && q + 1 < cap; x++) out[q++] = *x; z++; hay = 1; continue; }
+        if (q + 1 < cap) out[q++] = *z;
+    }
+    if (cap) out[q < cap ? q : cap - 1] = 0;
+    return hay;
+}
+
+/* SOMA_684_PARECIDO */
+static char tp_min(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c; }
+static int tp_igual(const char *a, uint32_t an, const char *b)          /* sin mayusculas */
+{
+    uint32_t i = 0; for (; i < an && b[i]; i++) if (tp_min(a[i]) != tp_min(b[i])) return 0;
+    return i == an && !b[i];
+}
+/* el nombre de dir mas parecido a [a, a+an); -1 si ninguno */
+static int tp_mejor(const struct al_ent *e, int n, const char *a, uint32_t an)
+{
+    char q[128]; uint32_t k = 0; for (; k < an && k + 1 < sizeof q; k++) q[k] = tp_min(a[k]);
+    q[k] = 0;
+    int mejor = -1, md = 99, empate = 0;
+    int max = an <= 4 ? 1 : an <= 9 ? 2 : 3;
+    for (int i = 0; i < n; i++) {
+        if (e[i].nombre[0] == '.') continue;
+        char nm[128]; uint32_t j = 0; for (; e[i].nombre[j] && j + 1 < sizeof nm; j++) nm[j] = tp_min(e[i].nombre[j]);
+        nm[j] = 0;
+        int d = tc_distancia(q, nm, max);
+        if (d > max) {                                                   /* "Descarga" -> "Descargas": un prefijo largo tambien vale */
+            uint32_t p = 0; while (q[p] && q[p] == nm[p]) p++;
+            if (!q[p] && an >= 4) d = max; else continue;
+        }
+        if (d < md) { md = d; mejor = i; empate = 0; } else if (d == md) empate = 1;
+    }
+    return empate ? -1 : mejor;
+}
+int tc_ruta_parecida(const char *linea, const char *cwd, al_lee_fn lee, void *ctx, struct al_ent *ents, int max_ents, char *out, uint32_t cap)
+{
+    uint32_t q = 0; int cambio = 0;
+    if (cap) out[0] = 0;
+    if (!linea || !lee || !ents) return 0;
+    const char *s = linea; while (*s == ' ') s++;
+    const char *c0 = s; while (*s && *s != ' ') s++;
+    {   /* solo las ordenes que reciben rutas; grep, sed y awk: el primero es el patron */
+        static const char *const OR[] = { "cd", "ls", "cat", "head", "tail", "wc", "cp", "mv", "rm", "rmdir", "abrir", "listar", "nano", "edit",
+                                          "stat", "du", "tree", "grep", "sed", "awk", "cut", "sort", "uniq", "comprimir", "extraer", "ver", 0 };
+        int ok = 0; for (int i = 0; OR[i]; i++) if (tp_igual(c0, (uint32_t)(s - c0), OR[i])) ok = 1;
+        if (!ok) return 0;
+    }
+    int salta = (s - c0 == 4 && c0[0] == 'g') || (s - c0 == 3 && (c0[0] == 's' || c0[0] == 'a'));   /* grep / sed / awk */
+    tx_put(out, cap, &q, c0, (uint32_t)(s - c0));
+    while (*s) {
+        while (*s == ' ') { tx_put(out, cap, &q, " ", 1); s++; }
+        if (!*s) break;
+        char qt = 0; if (*s == '"' || *s == '\'') qt = *s++;
+        const char *a = s; while (*s && (qt ? *s != qt : *s != ' ')) s++;
+        uint32_t an = (uint32_t)(s - a);
+        if (qt) tx_put(out, cap, &q, &qt, 1);
+        int ruta = an && a[0] != '-' && !(an > 4 && a[0] == 'h' && a[1] == 't' && a[2] == 't' && a[3] == 'p');
+        if (ruta && salta) { ruta = 0; salta = 0; }                       /* el patron de grep/sed/awk */
+        if (!ruta) tx_put(out, cap, &q, a, an);
+        else {
+            /* se recorre parte a parte desde la carpeta de partida */
+            char dir[512]; uint32_t dn = 0;
+            const char *p = a, *fin = a + an;
+            if (*p == '/') { dir[0] = 0; dn = 0; }
+            else if (*p == '~') { tcv_put(dir, sizeof dir, &dn, "/usuario"); }
+            else tcv_put(dir, sizeof dir, &dn, cwd && cwd[0] ? cwd : "/usuario");
+            int vivo = 1;
+            while (p < fin) {
+                const char *e = p; while (e < fin && *e != '/') e++;
+                uint32_t pn = (uint32_t)(e - p);
+                if (!pn || (pn == 1 && p[0] == '~') || (pn == 1 && p[0] == '.') || (pn == 2 && p[0] == '.' && p[1] == '.')) {
+                    tx_put(out, cap, &q, p, pn);
+                    if (pn == 2) { while (dn > 1 && dir[dn - 1] != '/') dn--; if (dn > 1) dn--; dir[dn] = 0; }
+                    else if (pn == 1 && p[0] == '~') { dn = 0; tcv_put(dir, sizeof dir, &dn, "/usuario"); }
+                } else if (!vivo) tx_put(out, cap, &q, p, pn);
+                else {
+                    int n = lee(ctx, dn ? dir : "/", ents, max_ents), hay = -1;
+                    for (int i = 0; i < n; i++) if (tp_igual(p, pn, ents[i].nombre)) { hay = i; break; }
+                    if (hay < 0) { hay = tp_mejor(ents, n < 0 ? 0 : n, p, pn); if (hay >= 0) cambio = 1; }
+                    if (hay < 0) { tx_put(out, cap, &q, p, pn); vivo = 0; }
+                    else {
+                        const char *nm = hay >= 0 && !tp_igual(p, pn, ents[hay].nombre) ? ents[hay].nombre : 0;
+                        if (nm) tcv_put(out, cap, &q, nm); else tx_put(out, cap, &q, p, pn);
+                        if (dn == 0 || dir[dn - 1] != '/') tcv_put(dir, sizeof dir, &dn, "/");
+                        tcv_put(dir, sizeof dir, &dn, ents[hay].nombre);
+                        if (!ents[hay].carpeta) vivo = 0;
+                    }
+                }
+                if (e < fin) tx_put(out, cap, &q, "/", 1);
+                p = e + 1;
+                if (e >= fin) break;
+            }
+        }
+        if (qt) { tx_put(out, cap, &q, &qt, 1); if (*s == qt) s++; }
+    }
+    return cambio;
+}
+
+/* SOMA_685_COLORES */
+static int tl_ext(const char *a, uint32_t n, const char *const *l)
+{
+    uint32_t p = n; while (p && a[p - 1] != '.') p--;
+    if (!p || p == n) return 0;
+    for (int i = 0; l[i]; i++) if (tp_igual(a + p, n - p, l[i])) return 1;
+    return 0;
+}
+int tc_colorea_ls(const char *l, char *out, uint32_t cap)
+{
+    uint32_t q = 0; if (cap) out[0] = 0;
+    if (!l) return 0;
+    if (l[0] == 'T' && l[1] == 'o' && l[2] == 't' && l[3] == 'a' && l[4] == 'l' && l[5] == ':') {
+        tcv_put(out, cap, &q, "\033[1;30m"); tcv_put(out, cap, &q, l); tcv_put(out, cap, &q, "\033[0m"); return 1;
+    }
+    if (l[0] != ' ' || l[1] != ' ' || l[2] == ' ' || !l[2]) return 0;
+    /* "  nombre<2+ espacios>carpeta" o "  nombre<2+ espacios>123 B" (el nombre puede tener espacios sueltos) */
+    const char *nb = l + 2, *ne = 0, *c = 0;
+    for (const char *z = nb; *z; z++) if (z[0] == ' ' && z[1] == ' ') { ne = z; c = z; while (*c == ' ') c++; break; }
+    if (!ne || !*c) return 0;
+    int carpeta = 0;
+    { const char *k = c; if (k[0] == 'c' && k[1] == 'a' && k[2] == 'r' && k[3] == 'p' && k[4] == 'e' && k[5] == 't' && k[6] == 'a' && !k[7]) carpeta = 1;
+      else { if (!(*k >= '0' && *k <= '9')) return 0; while ((*k >= '0' && *k <= '9') || *k == ',' || *k == '.') k++;
+             if (*k != ' ') return 0;
+             k++;
+             if (!(k[0] == 'B' || ((k[0] == 'K' || k[0] == 'M' || k[0] == 'G' || k[0] == 'T') && k[1] == 'B'))) return 0; } }
+    uint32_t nn = (uint32_t)(ne - nb);
+    if (nn && nb[nn - 1] == '/') carpeta = 1;
+    static const char *const ZIP[] = { "zip", "tar", "gz", "tgz", "7z", "rar", "bz2", "xz", 0 };
+    static const char *const IMG[] = { "png", "jpg", "jpeg", "gif", "bmp", "webp", "svg", "ico", 0 };
+    static const char *const MED[] = { "mp3", "wav", "ogg", "flac", "m4a", "mp4", "webm", "avi", "mkv", "mov", 0 };
+    static const char *const PRG[] = { "soma", "sh", "py", "js", "c", "h", "elf", 0 };
+    const char *col = carpeta ? "\033[1;34m" : tl_ext(nb, nn, ZIP) ? "\033[1;31m" : (tl_ext(nb, nn, IMG) || tl_ext(nb, nn, MED)) ? "\033[1;35m"
+                    : tl_ext(nb, nn, PRG) ? "\033[1;32m" : 0;
+    tcv_put(out, cap, &q, "  ");
+    if (col) tcv_put(out, cap, &q, col);
+    tx_put(out, cap, &q, nb, nn);
+    if (col) tcv_put(out, cap, &q, "\033[0m");
+    tx_put(out, cap, &q, ne, (uint32_t)(c - ne));
+    tcv_put(out, cap, &q, "\033[1;30m"); tcv_put(out, cap, &q, c); tcv_put(out, cap, &q, "\033[0m");
+    return 1;
+}
+
+/* SOMA_686_SUBORDENES */
+static int ts_letra(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || ((uint8_t)c >= 0x80) || c == '-' || c == '_'; }
+int tc_subordenes(const char *nombre, const char *texto, char (*out)[24], int max)
+{
+    if (!nombre || !texto || !max) return 0;
+    uint32_t nl = tl(nombre);
+    /* desde "<nombre> " en el texto */
+    const char *ini = 0;
+    for (const char *z = texto; *z; z++) {
+        if (z == texto || !ts_letra(z[-1])) {
+            uint32_t k = 0; while (k < nl && z[k] == nombre[k]) k++;      /* tal cual (la orden va en minusculas; "Papelera de..." no) */
+            if (k == nl && (z[nl] == ' ')) { ini = z + nl; break; }
+        }
+    }
+    if (!ini) return 0;
+    int barras = 0; for (const char *z = ini; *z; z++) if (*z == '|') barras++;
+    if (!barras) return 0;
+    int n = 0;
+    for (const char *z = ini; *z && n < max; ) {
+        while (*z == ' ' || *z == '[') z++;
+        const char *a = z; while (*z && ts_letra(*z)) z++;
+        uint32_t k = (uint32_t)(z - a);
+        if (k >= 2 && k < 24 && *a != '-' && (*z == ' ' || *z == '|' || *z == ']' || !*z)) {
+            int rep = 0; for (int i = 0; i < n; i++) if (tp_igual(a, k, out[i])) rep = 1;
+            if (!rep && !tp_igual(a, k, nombre)) { for (uint32_t i = 0; i < k; i++) out[n][i] = a[i]; out[n][k] = 0; n++; }
+        }
+        while (*z && *z != '|') z++;                                      /* lo demas del tramo: argumentos */
+        if (*z == '|') z++;
+    }
+    return n >= 2 ? n : 0;                                                /* una sola suele ser un ejemplo, no una suborden */
+}
+int tc_completa_sub(const char *linea, char (*subs)[24], int n, char *nueva, uint32_t ncap, char *lista, uint32_t lcap)
+{
+    uint32_t p = 0, lp = 0;
+    if (ncap) nueva[0] = 0;
+    if (lcap) lista[0] = 0;
+    if (!linea || n <= 0) return 0;
+    const char *s = linea; while (*s == ' ') s++;
+    const char *e = s; while (*e && *e != ' ') e++;
+    if (*e != ' ') return 0;                                              /* aun se escribe la orden */
+    const char *pal = e; while (*pal == ' ') pal++;
+    for (const char *z = pal; *z; z++) if (*z == ' ' || *z == '/' || *z == '.') return 0;   /* solo el primer argumento, sin ruta */
+    uint32_t pl = tl(pal);
+    int m[64], k = 0;
+    for (int i = 0; i < n && k < 64; i++) { uint32_t j = 0; while (j < pl && tp_min(subs[i][j]) == tp_min(pal[j])) j++; if (j == pl) m[k++] = i; }
+    if (!k) return 0;
+    uint32_t c = tl(subs[m[0]]); for (int i = 1; i < k; i++) { uint32_t x = tc_comun(subs[m[0]], subs[m[i]], c); if (x < c) c = x; }
+    tput(nueva, ncap, &p, linea, (uint32_t)(pal - linea)); tput(nueva, ncap, &p, subs[m[0]], c < pl ? pl : c);
+    if (c < pl) { p = 0; tput(nueva, ncap, &p, linea, tl(linea)); }
+    if (k == 1) { tputs(nueva, ncap, &p, " "); return 1; }
+    for (int i = 0; i < k; i++) { if (lp) tputs(lista, lcap, &lp, "  "); tputs(lista, lcap, &lp, subs[m[i]]); }
+    return c > pl ? 1 : 2;
+}
+
+/* SOMA_687_UNIX2 */
+static void tfe_num(char *o, uint32_t cap, uint32_t *q, int v, int ancho, char rel)
+{
+    char t[12]; int n = 0; if (v < 0) v = 0;
+    do { t[n++] = (char)('0' + v % 10); v /= 10; } while (v && n < 11);
+    while (n < ancho) t[n++] = rel;
+    while (n) tx_put(o, cap, q, &t[--n], 1);
+}
+int tc_fecha(const char *f, int y, int mo, int d, int h, int mi, int s, char *out, uint32_t cap)
+{
+    static const char *const DIA[] = { "domingo", "lunes", "martes", "mi\303\251rcoles", "jueves", "viernes", "s\303\241bado" };
+    static const char *const MES[] = { "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre" };
+    static const int AC[] = { 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 };
+    uint32_t q = 0; if (cap) out[0] = 0;
+    if (!f) return 0;
+    if (*f == '+') f++;
+    if (mo < 1 || mo > 12) mo = 1;
+    int bis = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    int yd = AC[mo - 1] + d + (mo > 2 && bis);
+    int yy = mo < 3 ? y - 1 : y;                                          /* dia de la semana (Sakamoto) */
+    static const int T[] = { 0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4 };
+    int wd = (yy + yy / 4 - yy / 100 + yy / 400 + T[mo - 1] + d) % 7;
+    for (; *f; f++) {
+        if (*f != '%' || !f[1]) { tx_put(out, cap, &q, f, 1); continue; }
+        f++;
+        switch (*f) {
+        case 'Y': tfe_num(out, cap, &q, y, 4, '0'); break;
+        case 'y': tfe_num(out, cap, &q, y % 100, 2, '0'); break;
+        case 'm': tfe_num(out, cap, &q, mo, 2, '0'); break;
+        case 'd': tfe_num(out, cap, &q, d, 2, '0'); break;
+        case 'e': tfe_num(out, cap, &q, d, 2, ' '); break;
+        case 'H': tfe_num(out, cap, &q, h, 2, '0'); break;
+        case 'M': tfe_num(out, cap, &q, mi, 2, '0'); break;
+        case 'S': tfe_num(out, cap, &q, s, 2, '0'); break;
+        case 'j': tfe_num(out, cap, &q, yd, 3, '0'); break;
+        case 'A': tcv_put(out, cap, &q, DIA[wd]); break;
+        case 'a': tx_put(out, cap, &q, DIA[wd], 3); break;
+        case 'B': tcv_put(out, cap, &q, MES[mo - 1]); break;
+        case 'b': tx_put(out, cap, &q, MES[mo - 1], 3); break;
+        case 'F': tfe_num(out, cap, &q, y, 4, '0'); tx_put(out, cap, &q, "-", 1); tfe_num(out, cap, &q, mo, 2, '0'); tx_put(out, cap, &q, "-", 1); tfe_num(out, cap, &q, d, 2, '0'); break;
+        case 'T': tfe_num(out, cap, &q, h, 2, '0'); tx_put(out, cap, &q, ":", 1); tfe_num(out, cap, &q, mi, 2, '0'); tx_put(out, cap, &q, ":", 1); tfe_num(out, cap, &q, s, 2, '0'); break;
+        case 'D': tfe_num(out, cap, &q, d, 2, '0'); tx_put(out, cap, &q, "/", 1); tfe_num(out, cap, &q, mo, 2, '0'); tx_put(out, cap, &q, "/", 1); tfe_num(out, cap, &q, y % 100, 2, '0'); break;
+        case '%': tx_put(out, cap, &q, "%", 1); break;
+        default: tx_put(out, cap, &q, f - 1, 2); break;
+        }
+    }
+    return 1;
+}
+
+/* SOMA_688_SORT */
+static const char *ts_campo(const char *l, int k, char sep)
+{
+    if (k <= 1) { if (!sep) while (*l == ' ' || *l == '\t') l++; return l; }
+    int n = 1;
+    if (sep) { while (*l && n < k) { if (*l == sep) n++; l++; } return l; }
+    while (*l == ' ' || *l == '\t') l++;
+    while (*l && n < k) {
+        while (*l && *l != ' ' && *l != '\t') l++;
+        while (*l == ' ' || *l == '\t') l++;
+        n++;
+    }
+    return l;
+}
+static long long ts_num(const char *s, int *hay)
+{
+    while (*s == ' ') s++;
+    int neg = 0; if (*s == '-') { neg = 1; s++; } else if (*s == '+') s++;
+    long long v = 0; *hay = 0;
+    while (*s >= '0' && *s <= '9') { v = v * 10 + (*s - '0'); s++; *hay = 1; if (v > 100000000000000LL) break; }
+    return neg ? -v : v;
+}
+int tc_sort_compara(const char *a, const char *b, int k, char sep, int numerico, int sin_may)
+{
+    const char *x = ts_campo(a ? a : "", k, sep), *y = ts_campo(b ? b : "", k, sep);
+    if (numerico) {
+        int ha, hb; long long p = ts_num(x, &ha), q = ts_num(y, &hb);
+        if (ha != hb) return ha ? 1 : -1;                                 /* sin numero, delante (como sort -n) */
+        if (p != q) return p < q ? -1 : 1;
+    }
+    while (*x && *y) {
+        char c = *x, d = *y;
+        if (sin_may) { if (c >= 'A' && c <= 'Z') c = (char)(c + 32); if (d >= 'A' && d <= 'Z') d = (char)(d + 32); }
+        if (c != d) return (unsigned char)c < (unsigned char)d ? -1 : 1;
+        x++; y++;
+    }
+    return *x ? 1 : *y ? -1 : 0;
 }

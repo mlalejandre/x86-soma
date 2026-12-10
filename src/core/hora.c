@@ -204,6 +204,15 @@ int hora_cmd(const char *a, char *o, uint32_t cap)
         else if (empieza(a, "local")) hora_pon_reloj_local(1);
         else { put(o, cap, &p, "uso: hora reloj utc|local   (local solo si el equipo arranca tambien Windows)\n"); return 1; }
         a = "";
+    } else if (*a == '+') {                                           /* SOMA_687_UNIX2: "date +%Y-%m-%d" (date es hora en SOMA) */
+        extern int tc_fecha(const char *fmt, int anio, int mes, int dia, int hora, int min, int seg, char *out, uint32_t cap);
+        struct rtc_time t; hora_local(&t);
+        char f[200]; uint32_t k = 0; while (a[k] && k + 1 < sizeof f) { f[k] = a[k]; k++; } f[k] = 0;
+        if (k && (f[k - 1] == '"' || f[k - 1] == '\'')) f[k - 1] = 0;
+        tc_fecha(f, t.year, t.month, t.day, t.hour, t.min, t.sec, o, cap);
+        p = 0; while (o[p]) p++;
+        put(o, cap, &p, "\n");
+        return 1;
     } else if (empieza(a, "red")) {                                   /* SOMA_587_HORA_RED */
         return hora_red_cmd(a + 3, o, cap);
     } else if (*a) {

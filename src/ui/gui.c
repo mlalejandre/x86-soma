@@ -927,6 +927,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             if (t - py_last >= 50) { py_last = t; if (tbg_stream()) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); } }
         }
         if (cola_tick(2500u)) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }   /* SOMA_496_COLA: pausas, Paint en segundo plano, la siguiente */
+        term_ui_foco(current_app == APP_TERMINAL_SHELL);                 /* SOMA_681_QUIETA: sin foco, el cursor no parpadea */
         if (term_cola_tick()) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }      /* SOMA_679_PESTANAS_VIVAS: lo apuntado en las Terminales */
         if (hz_fondo_tick(fb_get_width(), fb_get_height())) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }   /* SOMA_501_FONDO */
         {   /* SOMA_649_TERMINAL_VIVA: mientras SOMA (pedida desde la Terminal) o una orden lenta trabajan, la linea dice que pasa */
@@ -1792,16 +1793,17 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             }
             if (soma_clip_gui_key(c)) continue;   /* SOMA_PARCHE_PORTAPAPELES */
             acct_set_owner((uint8_t)(ACCT_APP0 + current_app));   /* PARCHE 089 */
+            if (current_app == APP_TERMINAL_SHELL) term_cursor_vivo();       /* SOMA_681_QUIETA */
             if (current_app == APP_TERMINAL_SHELL) {                          /* SOMA_673_PESTANAS: Ctrl+T, Ctrl+D, Ctrl+AvPag/RePag */
                 extern int keyboard_last_mods(void);
                 int ctl = keyboard_last_mods() & 1, r = 0;
-                if (ctl && (c == 20 || c == 4)) r = term_nueva(c == 4) ? 1 : 0;
+                if (ctl && (c == 20 || (c == 4 && !(keyboard_last_mods() & 4)))) r = term_nueva(c == 4) ? 1 : 0;   /* 683: Ctrl+Supr no */
                 else if (ctl && (c == 28 || c == 29)) r = term_pestana_otra(c == 29 ? 1 : -1);
                 if (r) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); continue; }
             }
             if (current_app == APP_TERMINAL_SHELL && !tbg_live) {             /* SOMA_670_BUSCAR: Ctrl+F (la flecha derecha tambien es 6: sin Ctrl) */
                 extern int keyboard_last_mods(void);
-                if (term_busca_pantalla(c, keyboard_last_mods() & 1)) { render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1); fb_present(); continue; }
+                if (term_busca_pantalla(c, (keyboard_last_mods() & 5) == 1)) {   /* SOMA_683: Ctrl+flecha derecha no es Ctrl+F */ render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1); fb_present(); continue; }
             }
             if (current_app == APP_TERMINAL_SHELL && term_menu_activo()) {   /* SOMA_658_MENU */
                 int usa = 1;
@@ -1818,6 +1820,29 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             }
             if (current_app == APP_TERMINAL_SHELL && !tbg_live && term_busca_tecla(c)) {   /* SOMA_651_HISTORIAL: Ctrl+R */
                 render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1); fb_present(); continue;
+            }
+            if (current_app == APP_TERMINAL_SHELL && !tbg_live) {             /* SOMA_683_EDICION: editar la linea como en bash/zsh */
+                extern int keyboard_last_mods(void);
+                int md = keyboard_last_mods(), ctl = md & 1, ext = md & 4, op = 0;
+                static char corte[256];
+                if (c == 2) op = ctl ? TCE_PAL_IZQ : TCE_IZQ;
+                else if (c == 6 && ext) op = ctl ? TCE_PAL_DER : (cur_cursor_pos < cur_cmd_len ? TCE_DER : 0);   /* al final: la sugerencia (651) */
+                else if (c == 4 && ext) op = TCE_BORRA_DELANTE;              /* Supr */
+                else if (c == '\b' || c == 127) op = TCE_BORRA_ATRAS;
+                else if (c == 21) op = TCE_CORTA_INICIO;                     /* Ctrl+U */
+                else if (c == 11) op = TCE_CORTA_FIN;                        /* Ctrl+K */
+                else if (c == 23) op = TCE_CORTA_PALABRA;                    /* Ctrl+W (Ctrl+Y sigue siendo el historial del portapapeles) */
+                if (op) {
+                    uint32_t ln = cur_cmd_len, ps = cur_cursor_pos;
+                    corte[0] = 0;
+                    if (tc_edita(cur_cmd, sizeof(cur_cmd), &ln, &ps, op, corte, sizeof corte)) { cur_cmd_len = ln; cur_cursor_pos = ps; }
+                    if (corte[0]) { extern void tc_clip_set(const char *s, int n); int k = 0; while (corte[k]) k++; tc_clip_set(corte, k); }   /* lo cortado, al portapapeles: Ctrl+V */
+                    term_cursor_vivo(); term_set_sugerencia("", 0);
+                    render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1); fb_present(); continue;
+                }
+                if (c == 12 && !ext) {                                       /* Ctrl+L: limpia la pantalla (la linea se queda) */
+                    term_clear(); render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1); fb_present(); continue;
+                }
             }
             if (c == 27 && her_voz_escape()) continue;                       /* SOMA_244_VOZ: Esc cancela el dictado */
             if (her_ayuda_tecla(c)) continue;                                /* SOMA_294_AYUDA: Esc con una tarjeta de ayuda a la vista */
@@ -2134,7 +2159,17 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 if (cur_cursor_pos == cur_cmd_len) {
                     static const char *nombres[400]; static struct al_ent ents[160]; static char nueva[512], lista[1600];
                     int nn = shell_autocomplete("", 0, nombres, 400);
-                    int r = tc_completa(cur_cmd, shell_cwd_get(), nombres, nn, arch_lee_carpeta, 0, ents, 160, nueva, sizeof nueva, lista, sizeof lista);
+                    int r = 0;
+                    {   /* SOMA_686_SUBORDENES: "papelera re<Tab>" -> "papelera recupera " (sacadas de la descripcion de la orden) */
+                        static char subs[24][24]; char nom[32]; uint32_t k = 0; const char *z = cur_cmd; while (*z == ' ') z++;
+                        while (z[k] && z[k] != ' ' && k + 1 < sizeof nom) { nom[k] = z[k]; k++; }
+                        nom[k] = 0; const char *ds = 0; uint32_t fl = 0;
+                        if (k && z[k] == ' ' && !(nom[0] == 'h' && nom[1] == 'e' && nom[2] == 'l' && nom[3] == 'p' && !nom[4]) && shell_command_info(nom, &fl, &ds) && ds) {
+                            int ns = tc_subordenes(nom, ds, subs, 24);
+                            r = tc_completa_sub(cur_cmd, subs, ns, nueva, sizeof nueva, lista, sizeof lista);
+                        }
+                    }
+                    if (!r) r = tc_completa(cur_cmd, shell_cwd_get(), nombres, nn, arch_lee_carpeta, 0, ents, 160, nueva, sizeof nueva, lista, sizeof lista);
                     if (r && nueva[0]) {
                         uint32_t k = 0; while (nueva[k] && k + 2 < sizeof(cur_cmd)) { cur_cmd[k] = nueva[k]; k++; }
                         cur_cmd[k] = 0; cur_cmd_len = k; cur_cursor_pos = k;
@@ -2244,6 +2279,16 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     char cmd_run[256]; for (uint32_t i = 0; i <= cur_cmd_len; ++i) cmd_run[i] = cur_cmd[i];
                     cur_cmd_len = 0; cur_cursor_pos = 0; cur_cmd[0] = '\0';
 
+                    {   /* SOMA_683_EDICION: "!$" = el ultimo argumento de la orden anterior ("mkdir Viajes" y luego "cd !$") */
+                        int h = term_hist_count - 1;
+                        if (h >= 0) { int ig = 1; for (uint32_t k = 0; ig && k < 256; k++) { if (term_hist[h][k] != cmd_run[k]) ig = 0; if (!cmd_run[k]) break; } if (ig) h--; }
+                        static char bg[300];
+                        if (h >= 0 && tc_bang(cmd_run, term_hist[h], bg, sizeof bg)) {
+                            uint32_t k = 0; while (bg[k] && k + 1 < sizeof cmd_run) { cmd_run[k] = bg[k]; k++; } cmd_run[k] = 0;
+                            static char ln[320]; uint32_t q = 0; soma_str_put(ln, sizeof ln, &q, "\033[1;30m> "); soma_str_put(ln, sizeof ln, &q, cmd_run); soma_str_put(ln, sizeof ln, &q, "\033[0m");
+                            term_add_line(ln, max_visible_terminal);
+                        }
+                    }
                     {   /* SOMA_668_SINONIMOS: dir, borrar, abre, atras, salir, cls, !!, sudo... a lo de SOMA (y se dice) */
                         static char sn[300], nota[160];
                         extern int shell_alias_expande(const char *linea, char *out, uint32_t cap);
@@ -2350,6 +2395,11 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                         if (show[0] != '\0') {
                             const char *scan = show;
                             int es_err = ay_es_error(show), primera = 1;            /* SOMA_655_ERRORES: el error, en rojo y con que hacer */
+                            int lista_ls = 0;                                         /* SOMA_685_COLORES: ls/listar con colores */
+                            {   const char *z = cmd_run; while (*z == ' ') z++;
+                                lista_ls = (z[0] == 'l' && z[1] == 's' && (!z[2] || z[2] == ' ')) || (z[0] == 'l' && z[1] == 'i' && z[2] == 's' && z[3] == 't' && z[4] == 'a' && z[5] == 'r')
+                                           || (z[0] == 't' && z[1] == 'r' && z[2] == 'e' && z[3] == 'e' && (!z[4] || z[4] == ' '));   /* SOMA_687: y tree */
+                                for (const char *y = z; lista_ls && *y; y++) if (*y == '|' || *y == '>') lista_ls = 0; }
                             while (*scan) {
                                 char line_single[512]; uint32_t lp = 0;   /* SOMA_680_MEMORIA: lineas de hasta 512 (antes se partian en 214) */
                                 if (es_err && primera) { const char *a = "\033[1;31m"; while (*a) line_single[lp++] = *a++; }
@@ -2357,12 +2407,22 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                                 if (es_err && primera) { const char *a = "\033[0m"; while (*a) line_single[lp++] = *a++; }
                                 primera = 0;
                                 line_single[lp] = '\0'; if (*scan == '\n') scan++;
-                                if (lp > 0) term_add_line(line_single, max_visible_terminal);
+                                if (lp > 0) { static char lc[640];
+                                    if (lista_ls && !es_err && tc_colorea_ls(line_single, lc, sizeof lc)) term_add_line(lc, max_visible_terminal);
+                                    else term_add_line(line_single, max_visible_terminal); }
                             }
                             term_bloque_fin(es_err, blk_ms);                     /* SOMA_660_BLOQUES */
                             if (!es_err) { static char sg[300]; if (tc_siguiente(cmd_run, show, sg, sizeof sg)) term_set_sugerencia(sg, 0); }   /* SOMA_663_SIGUIENTE */
                             if (es_err) {
                                 ayuda_anota_error(cmd_run, show);
+                                static char par[600]; static struct al_ent pe[160];      /* SOMA_684_PARECIDO: "¿querias decir...?" */
+                                if (tc_ruta_parecida(cmd_run, shell_cwd_get(), arch_lee_carpeta, 0, pe, 160, par, sizeof par)) {
+                                    static char ln[700]; uint32_t q = 0;
+                                    soma_str_put(ln, sizeof ln, &q, "\033[1;30m  \302\277Quer\303\255as decir \033[1;33m"); soma_str_put(ln, sizeof ln, &q, par);
+                                    soma_str_put(ln, sizeof ln, &q, "\033[1;30m? (Intro lo hace)\033[0m");
+                                    term_add_line(ln, max_visible_terminal);
+                                    term_set_sugerencia(par, 1);
+                                } else
                                 term_add_line("\033[1;30m  (escribe \033[1;33m?\033[1;30m y te explico qu\303\251 ha pasado)\033[0m", max_visible_terminal);
                             }
                         } else if (!ret && term_errata(cmd_run)) {             /* SOMA_647_TERMINAL: "agneda hoy" -> "agenda hoy", escrita */

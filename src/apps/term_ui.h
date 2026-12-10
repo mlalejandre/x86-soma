@@ -19,6 +19,8 @@ const char *term_sugerencia(int *intro);
 void term_set_carpeta(const char *c);
 void term_set_estado(const char *e);
 void term_set_estado_en(int slot, const char *e);   /* SOMA_679_PESTANAS_VIVAS: el de una sesion ("" lo quita) */
+void term_ui_foco(int f);         /* SOMA_681_QUIETA: 0 = la Terminal no esta delante: el cursor no parpadea (no se repinta) */
+void term_cursor_vivo(void);      /* SOMA_681_QUIETA: se ha pulsado una tecla en la Terminal: vuelve a parpadear */
 void term_menu_abre(char (*ops)[64], int n, const char *(*desc)(const char *op));   /* SOMA_658_MENU */
 int  term_menu_activo(void);
 void term_menu_cierra(void);

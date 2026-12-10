@@ -451,13 +451,14 @@ static int altgr_active;                /* SOMA_155_T480S: AltGr (E0 38) */
 static int kbd_layout_es;               /* SOMA_155_T480S */
 static volatile uint32_t kbd_events;      /* SOMA_155D: pulsaciones recibidas (la GUI cede la CPU mientras se teclea) */
 uint32_t console_kbd_events(void) { return kbd_events; }
+static int kbd_ext_tecla;                         /* SOMA_683_EDICION: lo que se mete es una tecla especial (Ctrl+F y Ctrl+flecha derecha dan el mismo 6) */
 static void kbd_push_byte(char ch)
 {
     kbd_events++;
     med_entrada();                                   /* SOMA_396_RENDIMIENTO: tecla -> pantalla */
     uint32_t next = (kbd_head + 1) % KBD_BUF_SIZE;
     if (next != kbd_tail) {
-        kbd_mod[kbd_head] = (uint8_t)((ctrl_active ? 1 : 0) | (shift_active ? 2 : 0));
+        kbd_mod[kbd_head] = (uint8_t)((ctrl_active ? 1 : 0) | (shift_active ? 2 : 0) | (kbd_ext_tecla ? 4 : 0));   /* SOMA_683: 4 = flecha, Supr... */
         kbd_buf[kbd_head] = ch;
         kbd_head = next;
     }
@@ -760,7 +761,7 @@ static void keyboard_scancode_(uint8_t sc)
         else if (sc == 0x49) k = 28;          /* SOMA_PARCHE_024_TERM: RePag */
         else if (sc == 0x51) k = 29;          /* AvPag */
         else if (sc == 0x53) k = 4;           /* Supr */
-        if (k != 0) kbd_push_byte(k);   /* PARCHE 094: con sus modificadores */
+        if (k != 0) { kbd_ext_tecla = 1; kbd_push_byte(k); kbd_ext_tecla = 0; }   /* PARCHE 094: con sus modificadores; SOMA_683: y "especial" */
         return;
     }
     if (sc == 0x38) {                                                                   /* SOMA_168B: Option / Alt izquierdo */

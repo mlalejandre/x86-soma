@@ -28,7 +28,7 @@ static int arch_en_mi_unidad(const char *nombre, char *ruta, uint32_t cap)
 static int cmd_ls(const char *args, char *out_buf, uint32_t max_out)
 {
     while (*args == ' ') args++;
-    int show_all = 0;
+    int show_all = 0, por_tam = 0;
     char filter[64]; filter[0] = '\0';
     uint32_t fp = 0;
 
@@ -37,6 +37,7 @@ static int cmd_ls(const char *args, char *out_buf, uint32_t max_out)
         if (*args == '-') {
             while (*args && *args != ' ') {
                 if (*args == 'a' || *args == 'A') show_all = 1;
+                if (*args == 'S') por_tam = 1;                            /* SOMA_687_UNIX2: ls -S, por tamano */
                 args++;
             }
         } else if (*args) {
@@ -49,7 +50,12 @@ static int cmd_ls(const char *args, char *out_buf, uint32_t max_out)
 
     {   /* SOMA_646_ORQUESTA: "ls /usuario/Documentos/a*" o "ls *.txt": con comodines, la lista filtrada de listar */
         int glob = 0; for (uint32_t i = 0; filter[i]; i++) if (filter[i] == '*' || filter[i] == '?') glob = 1;
-        if (glob) return cmd_listar(filter, out_buf, max_out);
+        if (glob || por_tam) {                                            /* SOMA_687: -S se lo pasa a listar */
+            static char fa[96]; uint32_t q = 0; fa[0] = 0;
+            if (glob || filter[0]) soma_str_put(fa, sizeof fa, &q, filter); else { const char *c = shell_cwd_get(); soma_str_put(fa, sizeof fa, &q, c && c[0] ? c : "/usuario"); }
+            if (por_tam) soma_str_put(fa, sizeof fa, &q, " -S");
+            if (glob || por_tam) return cmd_listar(fa, out_buf, max_out);
+        }
         /* SOMA_647_TERMINAL: una carpeta de Mi unidad, pedida por una persona: la tabla de listar (carpetas primero, tamanos, total).
          * Los agentes siguen recibiendo la lista de siempre ("Archivos: a, b, ...") */
         if (!agent_dispatch_mode && filter[0] && unid_ruta(filter, 0) >= 0) return cmd_listar(filter, out_buf, max_out);
@@ -298,6 +304,9 @@ static int cmd_rm(const char *args, char *out_buf, uint32_t max_out)
     {
         if (!fuerza && pap_admite(ruta) && !agent_dispatch_mode) {   /* en Mi unidad, a la Papelera (como en el Escritorio) */
             char m[300];
+            {   uint64_t t = 0; int dir = 0;                              /* SOMA_684_PARECIDO: lo que pasa de verdad */
+                if (unid_tam(ruta, &t, &dir) != 0) { soma_str_put(out_buf, max_out, &pos, "rm: no existe "); soma_str_put(out_buf, max_out, &pos, ruta);
+                    kprint(out_buf); kprint("\n"); return 1; } }
             if (pap_mueve(ruta, m, sizeof m) == 0) {
                 const char *nm = dz_nombre_papelera(m);
                 if (nm) deshaz_anota(DZ_PAPELERA, ruta, nm);

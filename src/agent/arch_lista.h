@@ -15,6 +15,7 @@ typedef int (*al_lee_fn)(void *ctx, const char *ruta, struct al_ent *out, int ma
 #define AL_CARPETAS   2u      /* solo carpetas */
 #define AL_ARCHIVOS   4u      /* solo archivos */
 #define AL_RECURSIVO  8u      /* tambien en las subcarpetas */
+#define AL_TAMANO    16u      /* SOMA_687_UNIX2: por tamano, de mayor a menor (ls -S, listar -S); las carpetas, primero */
 
 struct al_hit { char rel[AL_RUTA]; uint64_t tam; int carpeta; };
 struct al_trabajo {

@@ -1211,6 +1211,12 @@ test:
 	@echo "[prueba] test_terminal_675"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent tests/test_terminal_675.c src/agent/terminal_core.c -o build/tests/test_terminal_675 && ./build/tests/test_terminal_675   # SOMA_675_PRINCIPIANTE: copia/mueve X a Y, carpetas con barra
 	@echo "[prueba] test_terminal_676"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent tests/test_terminal_676.c src/agent/terminal_core.c -o build/tests/test_terminal_676 && ./build/tests/test_terminal_676   # SOMA_676_INTERMEDIO: > y >> en la carpeta actual, grep X *.txt
 	@echo "[prueba] test_terminal_677"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent tests/test_terminal_677.c src/agent/terminal_core.c -o build/tests/test_terminal_677 && ./build/tests/test_terminal_677   # SOMA_677_EXPERTO: cut, sed, awk, tr, seq
+	@echo "[prueba] test_terminal_683"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent tests/test_terminal_683.c src/agent/terminal_core.c -o build/tests/test_terminal_683 && ./build/tests/test_terminal_683   # SOMA_683_EDICION: editar la linea como en bash, sin romper la n ni los acentos
+	@echo "[prueba] test_terminal_684"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent tests/test_terminal_684.c src/agent/terminal_core.c -o build/tests/test_terminal_684 && ./build/tests/test_terminal_684   # SOMA_684_PARECIDO: la ruta mas parecida tras un error
+	@echo "[prueba] test_terminal_685"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent tests/test_terminal_685.c src/agent/terminal_core.c -o build/tests/test_terminal_685 && ./build/tests/test_terminal_685   # SOMA_685_COLORES: ls con colores
+	@echo "[prueba] test_terminal_686"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent tests/test_terminal_686.c src/agent/terminal_core.c -o build/tests/test_terminal_686 && ./build/tests/test_terminal_686   # SOMA_686_SUBORDENES: Tab con las subordenes
+	@echo "[prueba] test_terminal_687"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent tests/test_terminal_687.c src/agent/terminal_core.c -o build/tests/test_terminal_687 && ./build/tests/test_terminal_687   # SOMA_687_UNIX2: date +FORMATO
+	@echo "[prueba] test_terminal_688"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent tests/test_terminal_688.c src/agent/terminal_core.c -o build/tests/test_terminal_688 && ./build/tests/test_terminal_688   # SOMA_688_SORT: sort -u -f -k -t
 	@echo "[prueba] test_arch_lista_646"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent tests/test_arch_lista_646.c src/agent/arch_lista.c src/agent/agent_ruta.c -o build/tests/test_arch_lista_646 && ./build/tests/test_arch_lista_646   # SOMA_646_ORQUESTA: archivos con filtros, acciones con archivos y frases en la Terminal
 	@echo "[prueba] test_rutas_251"; if $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent tests/test_rutas_251.c src/agent/agent_ruta.c -o build/tests/test_rutas_251; then ./build/tests/test_rutas_251; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_rutas_251: no compila en este equipo ($(HOST_SO) $(HOST_MACHINE)); solo se exige en Linux x86_64: SE OMITE"; fi   # SOMA_267_DISCOS
 	@echo "[prueba] test_busca_251"; if $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent tests/test_busca_251.c src/agent/busca_web.c -o build/tests/test_busca_251; then ./build/tests/test_busca_251; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_busca_251: no compila en este equipo ($(HOST_SO) $(HOST_MACHINE)); solo se exige en Linux x86_64: SE OMITE"; fi   # SOMA_267_DISCOS
@@ -1373,6 +1379,19 @@ fuzz:
 ci:
 	$(MAKE) test STRICT=1
 	python3 tools/audit.py --strict
+
+# SOMA_689_CI: lo mismo que el trabajo «Compilar y arrancar (x86_64)» de GitHub (.github/workflows/ci.yml), con una orden.
+# make test no arranca el sistema: lo que solo se ve en QEMU (como fault-check, que usa la Terminal de verdad) se comprueba aqui.
+.PHONY: ci-nucleo
+ci-nucleo:
+	$(MAKE) ARCH=x86_64 WERROR=1
+	$(MAKE) ARCH=x86_64 size-check SIZE_FALLAR=90
+	$(MAKE) ARCH=x86_64 boot-smoke BOOT_MAX_S=30
+	$(MAKE) ARCH=x86_64 cpu-matrix
+	$(MAKE) ARCH=x86_64 sbx-check
+	$(MAKE) ARCH=x86_64 idle-check
+	$(MAKE) ARCH=x86_64 fault-check
+	$(MAKE) ARCH=x86_64 soak-check
 
 # SOMA_650_CI_MAC: comprobar desde Linux lo que fallaria en la CI de macOS (Apple Silicon), sin un Mac.
 #   make comprueba-mac   compila cada prueba ademas contra las cabeceras de macOS (zig cc; pip install ziglang)

@@ -6,6 +6,46 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_689_CI -->
+### Arreglo: «Compilar y arrancar (x86_64)» de GitHub (689)
+- `fault-check` esperaba la Terminal de antes del 652 (ahora la salida larga se queda en su primera página). `make ci-nucleo`
+  repite ese trabajo de GitHub con una orden. Detalle: `docs/PARCHE_689_CI.md`.
+
+<!-- SOMA_688_SORT -->
+### `sort -u -f -k -t` (688)
+- `sort -rn -t , -k 2 balance.csv` ordena por la segunda columna; `-u` quita repetidos, `-f` sin mayúsculas. Detalle:
+  `docs/PARCHE_688_SORT.md`.
+
+<!-- SOMA_687_UNIX2 -->
+### `date +FORMATO`, `history N`, `ls -S` (687)
+- `date +%A %e de %B` → «jueves 10 de diciembre»; `history 3` las 3 últimas; `ls -S` por tamaño; `tree` con colores. Detalle:
+  `docs/PARCHE_687_UNIX2.md`.
+
+<!-- SOMA_686_SUBORDENES -->
+### Tab completa las subórdenes (686)
+- `papelera <Tab>` → lista, mueve, recupera, vacia; sacadas de la descripción de cada orden (43 órdenes). Detalle:
+  `docs/PARCHE_686_SUBORDENES.md`.
+
+<!-- SOMA_685_COLORES -->
+### `ls` y `listar` con colores (685)
+- Carpetas en azul, comprimidos en rojo, imágenes y medios en magenta, programas en verde; tamaños atenuados. Detalle:
+  `docs/PARCHE_685_COLORES.md`.
+
+<!-- SOMA_684_PARECIDO -->
+### «¿Querías decir…?» para las rutas (684)
+- «cd Documento» → «¿Querías decir cd Documentos? (Intro lo hace)»; igual con archivos y rutas largas. Detalle:
+  `docs/PARCHE_684_PARECIDO.md`.
+
+<!-- SOMA_683_EDICION -->
+### Editar la línea como en bash, sin romper la ñ (683)
+- Flechas y Retroceso letra a letra (antes partían la ñ y los acentos), Supr, Ctrl+←/→, Ctrl+U/K/W/L y `!$`. Detalle:
+  `docs/PARCHE_683_EDICION.md`.
+
+<!-- SOMA_681_QUIETA -->
+### La Terminal en reposo casi no gasta procesador (681)
+- El cursor deja de parpadear tras 10 s sin teclear (y sin foco) y el latido de seguridad es cada 4 s con todo quieto: de ~160 a
+  15 recomposiciones por minuto. Detalle: `docs/PARCHE_681_QUIETA.md`.
+
 <!-- SOMA_682_CI -->
 ### Arreglo: `make pruebas-lcm` no enlazaba (682)
 - `shell_confirma_on` sin definir en la prueba del LCM (parche 678): la subida a GitHub se paraba. Detalle: `docs/PARCHE_682_CI.md`.

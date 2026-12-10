@@ -56,10 +56,17 @@ static uint32_t last_cursor_ms;
  * llaman otros hilos con la salida de las ordenes); term_ui_version le suma el estado del parpadeo del cursor tal como lo calcula
  * term_render. El escritorio le anade lo escrito en cada sesion (gui_fotograma.c), que vive en gui.c. */
 static volatile uint32_t tu_ver = 1;
+/* SOMA_681_QUIETA: el cursor parpadea mientras se usa la Terminal; tras 10 s sin teclear se queda fijo (como GNOME Terminal):
+ * cada parpadeo recomponia el escritorio entero (~12 ms, 2 veces por segundo, toda la vida) */
+#define TERM_PARPADEO_MS 10000u
+static int g_tu_foco = 1;
+void term_cursor_vivo(void) { last_cursor_ms = (uint32_t)timer_get_uptime_ms(); ++tu_ver; }   /* una tecla: vuelve a parpadear */
+void term_ui_foco(int f) { if (f != g_tu_foco) { g_tu_foco = f; ++tu_ver; } }
 uint32_t term_ui_version(void)
 {
     uint64_t now = timer_get_uptime_ms();
-    uint32_t vis = (now - last_cursor_ms < 1200u || ((now / 500u) & 1u) == 0) ? 1u : 0u;
+    uint64_t q = now - last_cursor_ms;
+    uint32_t vis = (!g_tu_foco || q < 1200u || q >= TERM_PARPADEO_MS || ((now / 500u) & 1u) == 0) ? 1u : 0u;
     return tu_ver * 2u + vis;
 }
 
@@ -143,7 +150,7 @@ void term_print(const char *raw)
 /* SOMA_652_PAGINA: una salida mas larga que la ventana no se va de largo: la vista se queda con la orden arriba y una barra dice
  * cuanto falta. Espacio o AvPag: otra pagina; Intro, q o Esc: al final; escribir cualquier otra cosa tambien va al final. */
 static uint32_t g_pag_id; static int g_pag_marca, g_pag_on;
-void term_note_input(void) { ++tu_ver; ensure_init();   /* SOMA_547_TERMINAL_QUIETA: ++tu_ver */
+void term_note_input(void) { ++tu_ver; ensure_init(); last_cursor_ms = timer_get_uptime_ms();   /* SOMA_547_TERMINAL_QUIETA: ++tu_ver; 681: y vuelve a parpadear */
     TC->scroll = 0; tc_sel_clear(TC); g_pag_on = 0; }
 static uint32_t g_blk_eco, g_blk_fin; static int g_blk_on;            /* SOMA_660_BLOQUES: la ultima orden y su salida */
 void term_pagina_marca(void) { ensure_init(); g_pag_id = TC->next_id - 1 - (uint32_t)(live_on ? 1 : 0); g_pag_marca = 1; g_pag_on = 0;   /* la ultima linea: el eco de la orden */
@@ -564,7 +571,7 @@ void term_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, const char 
     }
     if (focused && cur_row >= 0 && TC->scroll == 0 && !popup) {
         uint32_t now = timer_get_uptime_ms();
-        if (now - last_cursor_ms < 1200 || ((now / 500) & 1) == 0) {
+        if (now - last_cursor_ms < 1200 || now - last_cursor_ms >= TERM_PARPADEO_MS || ((now / 500) & 1) == 0) {   /* SOMA_681 */
             int cx = G.tx + cur_col * G.cw, cy = G.ty + cur_row * G.ch;
             fb_fill_rect((uint32_t)cx, (uint32_t)cy + 1, (uint32_t)G.cw, (uint32_t)G.ch - 2, 0x0038BDF8);
             /* el caracter bajo el cursor, en negro */

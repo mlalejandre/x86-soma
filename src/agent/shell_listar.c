@@ -89,7 +89,7 @@ static int cmd_listar(const char *args, char *out_buf, uint32_t max_out)
         if (!tok[0]) { if (!*args) break; continue; }
         if (tok[0] == '-' && tok[1] && !tok[2]) {
             switch (tok[1]) { case 'c': flags |= AL_CUENTA; break; case 'd': flags |= AL_CARPETAS; break; case 'f': flags |= AL_ARCHIVOS; break;
-                              case 'r': flags |= AL_RECURSIVO; break; default: break; }
+                              case 'r': flags |= AL_RECURSIVO; break; case 'S': flags |= AL_TAMANO; break; default: break; }   /* SOMA_687: -S */
             continue;
         }
         int glob = 0; for (uint32_t i = 0; tok[i]; i++) if (tok[i] == '*' || tok[i] == '?') glob = 1;

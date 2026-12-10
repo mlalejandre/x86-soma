@@ -7,15 +7,20 @@
 
 static int cmd_history(const char *args, char *out_buf, uint32_t max_out)
 {
-    (void)args;
     {   /* SOMA_651_HISTORIAL: en el escritorio, el de la Terminal (el que se guarda entre reinicios) */
         extern int gui_is_running(void);
         static char t[64 * 257 + 8];
         int r = gui_is_running() ? vfs_read("/etc/terminal_historial.txt", t, sizeof t - 1) : 0;
         if (r > 0 && out_buf && max_out > 64) {
             t[r] = 0; uint32_t pos = 0, n = 0;
+            uint32_t ultimas = 0, total = 0;                              /* SOMA_687_UNIX2: "history 5": las 5 ultimas */
+            { const char *a = args ? args : ""; while (*a == ' ') a++; while (*a >= '0' && *a <= '9') ultimas = ultimas * 10 + (uint32_t)(*a++ - '0'); }
+            for (const char *z = t; *z; z++) if (*z == '\n' && z > t && z[-1] != '\n') total++;
+            if (r > 0 && t[r - 1] != '\n') total++;
+            uint32_t salta = ultimas && ultimas < total ? total - ultimas : 0;
             for (const char *p = t; *p; ) {
                 const char *e = p; while (*e && *e != '\n') e++;
+                if (e > p && salta) { salta--; n++; p = *e ? e + 1 : e; continue; }
                 if (e > p) { soma_str_put(out_buf, max_out, &pos, n + 1 < 10 ? "   " : "  "); soma_str_put_dec(out_buf, max_out, &pos, ++n); soma_str_put(out_buf, max_out, &pos, "  ");
                     for (const char *c = p; c < e && pos + 2 < max_out; c++) { out_buf[pos++] = *c; }
                     out_buf[pos] = 0; soma_str_put(out_buf, max_out, &pos, "\n"); }

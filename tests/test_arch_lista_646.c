@@ -152,6 +152,7 @@ int main(void)
         ar_accion_archivo("lee el archivo acta_reunion.txt", &q); ck(q.op == AR_AA_LEE && !q.formato[0], "lee el archivo: como antes");
         ar_accion_archivo("lee lo que pone en la pantalla", &q); ck(q.op != AR_AA_LEE, "la pantalla no es un archivo"); }
     ck(ar_es_frase("borra b.txt definitivamente"), "borrar definitivamente: una frase");
+    ck(!ar_frase_tras_orden("hora +%A %e de %B"), "hora +formato: la orden");   /* SOMA_687 */
     ck(!ar_frase_tras_orden("write \"mi nota.txt\" \"hola\""), "write con comillas: es la orden");
     printf("buscar un archivo por su nombre\n");
     char otros[300];

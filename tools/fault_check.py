@@ -1204,7 +1204,10 @@ def scenario_terminal(root, qemu, td, extra=(), tag="terminal", expect_feat=None
         st = wait_state(lambda s: int(s[1]) > int(s[2]) + 10)
         if not st or int(st[1]) <= int(st[2]): return fails + ["help no lleno la ventana"]
         tot, view = int(st[1]), int(st[2])
-        if int(st[0]) != 0: fails.append("tras ejecutar una orden la vista debe estar al final")
+        # SOMA_689_CI: desde el 652 una salida mas larga que la ventana se queda en su primera pagina; q la suelta y va al final
+        if int(st[0]) <= 0: fails.append("una salida mas larga que la ventana debe quedarse en su primera pagina (652)")
+        typ("q"); st = wait_state(lambda s: int(s[0]) == 0)
+        if int(st[0]) != 0: fails.append("q no llevo la vista al final de la salida paginada")
         hmp("sendkey pgup"); st = wait_state(lambda s: int(s[0]) > 0)
         if int(st[0]) != view - 1: fails.append(f"RePag desplazo {st[0]} filas (esperado {view - 1})")
         hmp("sendkey pgdn"); st = wait_state(lambda s: int(s[0]) == 0)

@@ -1347,8 +1347,8 @@ static const struct help_usage help_usages[] = {
     { "stat",       "stat <archivo>" },
     { "mkdir",      "mkdir <ruta>   (relativa a /workspace si no empieza por /)" },
     { "rmdir",      "rmdir <ruta>   (solo directorios vacios)" },
-    { "sort",       "sort [-r] [-n] [archivo]   o   <comando> | sort" },
-    { "uniq",       "uniq [-c] [archivo]   o   <comando> | uniq" },
+    { "sort",       "sort [-r] [-n] [-u] [-f] [-k N] [-t ,] [archivo]   o   <comando> | sort" },
+    { "uniq",       "uniq [-c] [archivo]   o   <comando> | uniq" },   /* SOMA_688: sort -u -f -k -t */
     { "cut",        "cut -d, -f1,3 [archivo]   o   <comando> | cut -c1-10" },   /* SOMA_677_EXPERTO */
     { "sed",        "sed 's/viejo/nuevo/g' [archivo]   (o '3d', '/x/d')" },
     { "awk",        "awk [-F,] '{print $1, $3}' [archivo]   ($NF, NR, '/x/ {print $2}')" },
@@ -1660,6 +1660,7 @@ static int cmd_help(const char *args, char *out_buf, uint32_t max_out)
         soma_str_put(o, HELP_BUF, &p, "  \033[1;33m? c\303\263mo comprimo una carpeta\033[0m   pregunta c\303\263mo se hace algo\n");
         soma_str_put(o, HELP_BUF, &p, "  \033[1;33mhelp listar\033[0m                  uso y ejemplo de una orden\n");
         soma_str_put(o, HELP_BUF, &p, "  \033[1;33m? rm -f notas.txt\033[0m            qu\303\251 har\303\255a esa orden, sin hacerlo\n");   /* SOMA_662_EXPLICA */
+        soma_str_put(o, HELP_BUF, &p, "  \033[1;33mCtrl+U/K/W\033[0m  \033[1;33mCtrl+\342\206\220/\342\206\222\033[0m  \033[1;33mCtrl+L\033[0m   corta la l\303\255nea / salta palabras / limpia; \033[1;33m!$\033[0m el \303\272ltimo argumento\n");   /* SOMA_683_EDICION */
         soma_str_put(o, HELP_BUF, &p, "  \033[1;33mX=valor\033[0m  \033[1;33m$X\033[0m                  variables (export las lista); \033[1;33mfor f in *.txt; do cat $f; done\033[0m repite\n");   /* SOMA_674_VARIABLES */
         soma_str_put(o, HELP_BUF, &p, "  \033[1;33mCtrl+T\033[0m / \033[1;33mCtrl+D\033[0m              otra Terminal en pesta\303\261a / al lado (Ctrl+AvPag cambia de pesta\303\261a)\n");   /* SOMA_673_PESTANAS */
         soma_str_put(o, HELP_BUF, &p, "  \033[1;33mmant\303\251n Alt\033[0m y habla                dicta la orden: \"cat acta punto txt\", \"listar guion r\"; di \"intro\" al final para enviarla\n");   /* SOMA_672_DICTADO */

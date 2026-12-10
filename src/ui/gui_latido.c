@@ -9,7 +9,7 @@
  * No hay firma (y el latido es completo, como antes) si alguna ventana es de una aplicacion sin version (su contenido puede cambiar
  * sin avisar), con transparencia, mientras se arrastra o se cambia el tamano, con un aviso en pantalla que caduca, con el panel de
  * SOMA abierto, con la pantalla de bloqueo o el asistente, o si la copia de las ventanas esta apagada ('escritorio eco off'). Cada
- * segundo hay ademas un latido completo de seguridad. 'escritorio latido on|off' lo enciende o lo apaga y dice cuantos latidos
+ * segundo hay ademas un latido completo de seguridad (cada 4 s con todo quieto mas de 10 s, SOMA_681). 'escritorio latido on|off' lo enciende o lo apaga y dice cuantos latidos
  * fueron solo de la barra. */
 int hz_lq_on = 1;
 static uint64_t hz_lq_clave_ant;
@@ -64,7 +64,12 @@ static int hz_lq_basta_barra(uint64_t now)
 {
     uint64_t k = 0;
     int ok = hz_lq_firma(&k, now);
-    if (ok && hz_lq_valida && k == hz_lq_clave_ant && now - hz_lq_completo_ms < 1000u) { hz_lq_stat[0]++; hz_lq_quieto = 1; return 1; }
+    /* SOMA_681_QUIETA: el latido completo de seguridad, cada segundo mientras algo cambia; con todo quieto mas de 10 s, cada 4 s
+     * (cada uno recompone el escritorio entero, ~20 ms: en reposo era un 2 % de CPU) */
+    static uint64_t ult_cambio;
+    if (!(ok && hz_lq_valida && k == hz_lq_clave_ant)) ult_cambio = now;
+    uint64_t seguro = now - ult_cambio > 10000u ? 4000u : 1000u;
+    if (ok && hz_lq_valida && k == hz_lq_clave_ant && now - hz_lq_completo_ms < seguro) { hz_lq_stat[0]++; hz_lq_quieto = 1; return 1; }
     /* SOMA_561_HILOS_AVISADOS: el latido completo de seguridad de cada segundo (con la misma firma) no es que algo cambie */
     hz_lq_quieto = ok && hz_lq_valida && k == hz_lq_clave_ant;
     hz_lq_clave_ant = k; hz_lq_valida = ok; hz_lq_completo_ms = now;

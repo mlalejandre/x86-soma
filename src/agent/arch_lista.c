@@ -161,6 +161,12 @@ static int al_menor(const struct al_hit *a, const struct al_hit *b)
     return (unsigned char)x[i] < (unsigned char)y[i];
 }
 
+static int al_mayor_tam(const struct al_hit *a, const struct al_hit *b)   /* SOMA_687_UNIX2 */
+{
+    if (a->carpeta != b->carpeta) return a->carpeta;
+    if (a->tam != b->tam) return a->tam > b->tam;
+    return al_menor(a, b);
+}
 int al_lista(al_lee_fn lee, void *ctx, struct al_trabajo *w, const char *ruta, const char *patron, uint32_t flags, char *out, uint32_t cap)
 {
     uint32_t p = 0; if (cap) out[0] = 0;
@@ -197,7 +203,7 @@ int al_lista(al_lee_fn lee, void *ctx, struct al_trabajo *w, const char *ruta, c
     /* orden: insercion (pocas decenas o cientos) */
     for (int i = 1; i < nh; i++) {
         struct al_hit t = w->hits[i]; int j = i - 1;
-        while (j >= 0 && al_menor(&t, &w->hits[j])) { w->hits[j + 1] = w->hits[j]; j--; }
+        while (j >= 0 && ((flags & AL_TAMANO) ? al_mayor_tam(&t, &w->hits[j]) : al_menor(&t, &w->hits[j]))) { w->hits[j + 1] = w->hits[j]; j--; }
         w->hits[j + 1] = t;
     }
     int ncar = 0, narch = 0;

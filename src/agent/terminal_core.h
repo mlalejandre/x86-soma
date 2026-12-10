@@ -141,4 +141,27 @@ int tc_sed(const char *txt, const char *expr, char *out, uint32_t cap);         
 int tc_awk(const char *txt, const char *prog, char fs, char *out, uint32_t cap);                       /* {print $1, $3} {print $NF} NR /x/ */
 int tc_tr(const char *txt, const char *s1, const char *s2, int borrar, char *out, uint32_t cap);       /* a-z A-Z; -d '0-9' */
 int tc_seq(const char *args, char *out, uint32_t cap);                                                 /* N | A B | A S B */
+/* SOMA_683_EDICION: editar la linea de ordenes como en bash/zsh, sin romper las letras de dos bytes (n con tilde, acentos).
+ * linea: el texto (con 0 al final), *len y *pos en bytes; corte: lo ultimo cortado (Ctrl+U/K/W), lo pega Ctrl+Y.
+ * Devuelve 1 si algo cambia. */
+enum { TCE_IZQ = 1, TCE_DER, TCE_PAL_IZQ, TCE_PAL_DER, TCE_INICIO, TCE_FIN, TCE_BORRA_ATRAS, TCE_BORRA_DELANTE,
+       TCE_CORTA_INICIO, TCE_CORTA_FIN, TCE_CORTA_PALABRA, TCE_PEGA };
+int tc_edita(char *linea, uint32_t cap, uint32_t *len, uint32_t *pos, int op, char *corte, uint32_t ccap);
+/* "!$" = el ultimo argumento de la orden anterior (y "!!" la orden entera); 1 si cambia */
+int tc_bang(const char *linea, const char *anterior, char *out, uint32_t cap);
+/* SOMA_684_PARECIDO: tras un error, la orden con las rutas corregidas: cada parte de cada ruta que no existe, por la mas parecida
+ * de su carpeta ("cd Documento" -> "cd Documentos", "cat Documentos/acta_reunon.txt" -> ".../acta_reunion.txt"). 1 si hay. */
+int tc_ruta_parecida(const char *linea, const char *cwd, al_lee_fn lee, void *ctx, struct al_ent *ents, int max_ents, char *out, uint32_t cap);
+/* SOMA_685_COLORES: una linea del listado de ls/listar con colores (carpetas en azul, comprimidos en rojo, imagenes y sonido/video en
+ * magenta, programas en verde; el tamano atenuado; "Total:" atenuado). 1 si la ha coloreado. */
+int tc_colorea_ls(const char *linea, char *out, uint32_t cap);
+/* SOMA_686_SUBORDENES: las subordenes de una orden, sacadas de su descripcion ("Papelera...: papelera [lista] | mueve <ruta> |
+ * recupera <nombre> | vacia" -> lista, mueve, recupera, vacia); cuantas. Y Tab con ellas: "papelera re<Tab>" -> "papelera recupera ". */
+int tc_subordenes(const char *nombre, const char *texto, char (*out)[24], int max);
+int tc_completa_sub(const char *linea, char (*subs)[24], int n, char *nueva, uint32_t ncap, char *lista, uint32_t lcap);
+/* SOMA_687_UNIX2: "date +%Y-%m-%d" (y %H %M %S %y %e %j %A %a %B %b %F %T %D %%): la fecha con formato */
+int tc_fecha(const char *fmt, int anio, int mes, int dia, int hora, int min, int seg, char *out, uint32_t cap);
+/* SOMA_688_SORT: comparar dos lineas como sort: por la columna k (1 = toda la linea; desde esa columna hasta el final), con el
+ * separador sep (0 = espacios), numerico, sin mayusculas. <0, 0, >0. */
+int tc_sort_compara(const char *a, const char *b, int k, char sep, int numerico, int sin_may);
 #endif

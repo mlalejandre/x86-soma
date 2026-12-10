@@ -906,7 +906,7 @@ int ar_frase_tras_orden(const char *l)
 {
     if (!l || !ar_es_frase(l)) return 0;
     {   const char *z = l; while (*z && *z != ' ') z++; while (*z == ' ') z++;
-        if (*z == '"' || *z == '\'') return 0; }               /* SOMA_671_CONFIRMA: write "mi nota.txt" ...: comillas = argumento */
+        if (*z == '"' || *z == '\'' || *z == '+' || *z == '-' || *z == '$' || *z == '%') return 0; }   /* SOMA_671: comillas = argumento; 687: +formato, -opcion, $VAR */
     static struct aa_pal w[AA_NW];
     int n = aa_corta(l, w, AA_NW);
     if (n < 3) return 0;

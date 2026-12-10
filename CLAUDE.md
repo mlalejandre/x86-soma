@@ -167,7 +167,7 @@ El autor aplica los cambios con **parches autocontenidos** en Python: `parche_NN
   esperan **textos exactos** de la consola serie y de las órdenes: antes de cambiar un mensaje, buscarlo en `tools/` y `tests/`
   (el 435 cambió el de `media list` y `fault-check` dejó de pasar hasta el 467).
 
-## Estado del proyecto (diciembre de 2026, parche 682)  <!-- SOMA_621_GITHUB --> <!-- SOMA_640_GITHUB --> <!-- SOMA_645_GITHUB_ESTABLE -->
+## Estado del proyecto (diciembre de 2026, parche 689)  <!-- SOMA_621_GITHUB --> <!-- SOMA_640_GITHUB --> <!-- SOMA_645_GITHUB_ESTABLE -->
 
 Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 
@@ -323,6 +323,18 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   `TC_LINES` 1500); sin cache de pixeles en ventanas tapadas en una pila (`her_bc_baseline`).  <!-- SOMA_680_MEMORIA -->
 - **682** CI (`docs/PARCHE_682_CI.md`): el LCM no toca variables de `shell.c` (la prueba del LCM se enlaza sin él):
   `lcm_confirmado` en `lcm_soma.inc`, mirado por `dispatch_agent_command`.  <!-- SOMA_682_CI -->
+- **681** quieta (`docs/PARCHE_681_QUIETA.md`): `term_ui_version` sin parpadeo tras 10 s o sin foco (`term_cursor_vivo`,
+  `term_ui_foco`); latido de seguridad cada 4 s en reposo (`hz_lq_basta_barra`).  <!-- SOMA_681_QUIETA -->
+- **683** edición (`docs/PARCHE_683_EDICION.md`): `tc_edita`/`tc_bang` (`terminal_core.c`); bit 4 = tecla especial en
+  `kbd_mod` (`console.c`); el bloque en `gui.c` tras Ctrl+R.  <!-- SOMA_683_EDICION -->
+- **684** parecido (`docs/PARCHE_684_PARECIDO.md`): `tc_ruta_parecida` (`terminal_core.c`), tras un error en `gui.c`.  <!-- SOMA_684_PARECIDO -->
+- **685** colores (`docs/PARCHE_685_COLORES.md`): `tc_colorea_ls` (`terminal_core.c`) en la salida de ls/listar (`gui.c`).  <!-- SOMA_685_COLORES -->
+- **686** subórdenes (`docs/PARCHE_686_SUBORDENES.md`): `tc_subordenes`/`tc_completa_sub` (`terminal_core.c`), antes de
+  `tc_completa` en el Tab de `gui.c`.  <!-- SOMA_686_SUBORDENES -->
+- **687** unix2 (`docs/PARCHE_687_UNIX2.md`): `tc_fecha` (`terminal_core.c`) en `hora_cmd`; `history N`; `AL_TAMANO` (`arch_lista`).  <!-- SOMA_687_UNIX2 -->
+- **688** sort (`docs/PARCHE_688_SORT.md`): `tc_sort_compara` (`terminal_core.c`) en `cmd_sort`; sort es tipo `C` en `tc_reescribe`.  <!-- SOMA_688_SORT -->
+- **689** CI (`docs/PARCHE_689_CI.md`): `tools/fault_check.py` (terminal GUI) al día con la paginación del 652; `make ci-nucleo`
+  = el trabajo kernel-boot x86_64 de GitHub. **Antes de entregar una tanda de parches: `make ci-nucleo`.**  <!-- SOMA_689_CI -->
 
 Ideas pendientes que ha pedido el autor: notas al final, comentarios y control de cambios en el Procesador de textos; seguir
 ampliando la Calculadora (más tipos de figura, explicaciones por paso) y las demás aplicaciones con IA. Del plan del navegador
