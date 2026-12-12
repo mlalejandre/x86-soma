@@ -16,6 +16,18 @@ lo justo para trabajar (ver *Red: el núcleo no habla con Internet*).
 > [CHANGELOG.md](CHANGELOG.md). Para informar de un fallo, abre una *issue* con lo que hiciste, el equipo y, si puedes, la
 > salida de la consola serie (las líneas `[ESCRITORIO]`, `[WATCHDOG]` o el informe de pánico).
 
+<!-- SOMA_750_GITHUB -->
+> **🎮 Nuevo en esta publicación (parches 690 a 750): Consolas, con 25 sistemas y una Juegoteca para todos.** A la Mega Drive,
+> Master System, Game Gear, NES y Super Nintendo se suman **Atari 2600 y 7800, Neo Geo (AES, MVS y CD), SG-1000,
+> ColecoVision, MSX, PC Engine, Game Boy, Game Boy Color y Advance, WonderSwan y WonderSwan Color, 32X, Mega-CD, Atari Lynx,
+> Neo Geo Pocket y Pocket Color, Amstrad CPC y Commodore 64**, todas escritas desde cero y emuladas en su proceso de **ring 3**.
+> La **Juegoteca** tiene la ficha de los 18.409 juegos que salieron (1.510 con sinopsis escrita aquí), carátulas que se
+> descargan solas, más de 60 juegos libres que se bajan y se juegan con un clic, y una bienvenida que guía paso a paso. Lee
+> carpetas con miles de ROM sin pararse, también dentro de `.zip`. Además: pídele a SOMA «quiero jugar al Sonic»; crea juegos de
+> Mega Drive en Python con la IA; y el **Deconstructor** desmonta un juego de Game Boy o Mega Drive en código, gráficos y música,
+> y lo vuelve a montar. El MSX trae la BIOS libre C-BIOS; las demás BIOS (ColecoVision, Neo Geo, CPC, C64) las pones tú, y SOMA
+> te dice cuál falta. Detalle en *Consolas* (más abajo) y en [CHANGELOG.md](CHANGELOG.md).
+
 <!-- SOMA_650_CI_MAC -->
 > **✅ Parche 650:** la CI de GitHub vuelve a pasar en macOS (Apple Silicon) y `make ci` avisa desde Linux de lo que la rompería.
 
@@ -41,7 +53,7 @@ lo justo para trabajar (ver *Red: el núcleo no habla con Internet*).
 > cada parte a la aplicación que sabe hacerla (`pide`). Y si preguntas por algo que tienes en pantalla, SOMA la mira. Detalle: [docs/PARCHE_646_ORQUESTA.md](docs/PARCHE_646_ORQUESTA.md).
 
 <!-- SOMA_645_GITHUB_ESTABLE -->
-> **✨ Nuevo en esta publicación (parches 641 a 645):** el núcleo x86_64 tiene **más sitio** (la zona baja pasa a 96 MiB) y
+> **✨ Publicación anterior (parches 641 a 645):** el núcleo x86_64 tiene **más sitio** (la zona baja pasa a 96 MiB) y
 > **adelgaza de 41 a 29 MiB**: la IA local, el vídeo, el navegador aislado, la voz, JavaScript, C, Python y el modelo del
 > traductor de órdenes van en el módulo de arranque `programas.mod`, con su huella SHA-256 comprobada. En el menú de SOMA ya
 > salen **todas las aplicaciones** (en «Crear» faltaban Montaje y Presentaciones; en «El equipo», SSH, VPN, El Minero...). Y
@@ -49,7 +61,7 @@ lo justo para trabajar (ver *Red: el núcleo no habla con Internet*).
 > cuando GitHub estrena compilador (`tools/github_check.py` las reproduce antes de subir).
 
 <!-- SOMA_640_GITHUB -->
-> **Publicación anterior (parches 622 a 639): un editor de vídeo y un programa de presentaciones.** **Montaje** es un
+> **Antes (parches 622 a 639): un editor de vídeo y un programa de presentaciones.** **Montaje** es un
 > editor de vídeo como iMovie: línea de tiempo con miniaturas, transiciones, títulos con estilos, sonido de los clips con música,
 > voz en off y atenuación, filtros y ajustes de color, velocidad, formatos vertical y cuadrado, deshacer, y un **montaje
 > automático** con una frase («haz un montaje con los vídeos de ayer»). Exporta a MP4 (H.264 y **AAC** propios) con el
@@ -65,13 +77,6 @@ lo justo para trabajar (ver *Red: el núcleo no habla con Internet*).
 > algo; procesos aislados en direcciones al azar, cortafuegos, permisos, caja fuerte y copias cifradas; el reproductor con MP4,
 > MKV y WebM; Bluetooth, imprimir, accesibilidad, papelera, avisos, registro y búsqueda global; captura y vídeo HD en la barra,
 > batería, pantalla táctil y emoji.
-
-<!-- SOMA_538_GITHUB -->
-> **🌐 Antes (parches 509 a 537): un navegador de otro nivel, menos memoria y la IA Seppia.** El navegador
-> dibuja **Canvas 2D**, entiende el CSS moderno (anidado, `@supports`, `clamp()`, columnas), tiene zoom y Ctrl+F y su JavaScript
-> va un tercio más deprisa; cerrar el navegador devuelve su memoria; la **Wikipedia** en un formato propio que se prepara con
-> `python3 zim_a_soma.py`; las ventanas tapadas no se pintan; más fuentes y letra al cuarto de píxel, el tema claro en todas las
-> aplicaciones y **Seppia (Qwen4-35B-A3B) con 1M de tokens** como modelo por defecto.
 
 ---
 
@@ -378,7 +383,7 @@ El Monitor del sistema tiene su icono en la barra, junto a la red, y también sa
 - Calculadora: básica, científica, de matemáticas y **gráficas de funciones**, con el motor exacto de SOMA (ver *El matemático*). Y **problemas resueltos paso a paso**: la IA dirige y la calculadora hace todas las cuentas, en directo y con fórmulas.  <!-- SOMA_464_PROBLEMAS -->
 - SSH: terminal xterm completa para los equipos de tu red, con huellas y claves (ver *SSH y VPN*).
 - VPN: WireGuard con los `.conf` de cualquier proveedor (ver *SSH y VPN*).
-- Consolas: Mega Drive, Master System, Game Gear, NES y Super Nintendo, con partidas guardadas, mando de 3 o 6 botones y sonido (ver *Consolas*). Mientras se juega, la emulación va en un núcleo de la CPU reservado y el escritorio sigue fluido.  <!-- SOMA_449_CONSOLAS_NUCLEO -->
+- Consolas: Mega Drive, Master System, Game Gear, SG-1000, ColecoVision, MSX, PC Engine, Game Boy, Game Boy Color, WonderSwan, WonderSwan Color, Game Boy Advance, 32X, Atari Lynx, Neo Geo Pocket, Neo Geo Pocket Color, Neo Geo CD, Mega-CD, NES, Super Nintendo, Atari 2600, Atari 7800 y Neo Geo, con partidas guardadas, mando de 3 o 6 botones y sonido (ver *Consolas*). Mientras se juega, la emulación va en un núcleo de la CPU reservado y el escritorio sigue fluido.  <!-- SOMA_449_CONSOLAS_NUCLEO -->
 - Partituras: editor de partituras como Encore, con su sintetizador MIDI: escribir con ratón o teclado, grabar tocando, reproducir, transportar, partes, letra, cifrado y tablatura; MIDI y MusicXML (ver *Partituras*).  <!-- SOMA_451_PARTITURAS --> Y componer con la IA: «crea una melodía allegro en do mayor en 3/4 de doce compases» la escribe en el pentagrama; también ABC.  <!-- SOMA_463_PARTITURA_IA -->
 - Compresor: abrir, extraer y crear ZIP (con contraseña AES), TAR, TAR.GZ y GZ, también desde el gestor de archivos (ver *Compresor*).  <!-- SOMA_460_COMPRESOR --> Abre y extrae también 7Z (con contraseña), XZ, BZ2, ZST y LZMA.  <!-- SOMA_461_FORMATOS --> Y RAR (5 y 4, con contraseña).  <!-- SOMA_462_RAR -->
 - El Minero: los discos internos del PC (NTFS, ext4, FAT, exFAT) para rescatar archivos, recuperar borrados, hacer imágenes y clonar (ver *El Minero*).  <!-- SOMA_430_GITHUB -->
@@ -688,10 +693,10 @@ cuadra se lo devuelve a la IA y, si sigue, lo avisa en el cuaderno.  <!-- SOMA_4
 - **VPN**: WireGuard. Se pega o se importa el `.conf` del proveedor o del router (Mullvad, Proton, Fritz!Box, OpenWrt, wg-easy...),
   o se crea a mano con una clave nueva. `vpn conecta`, `vpn desconecta`, o «conecta la VPN» al orbe.
 
-## 🎮 Consolas: Mega Drive, Master System, Game Gear, NES y Super Nintendo  <!-- SOMA_377_GITHUB --> <!-- SOMA_381_GITHUB -->
+## 🎮 Consolas: 25 sistemas, de la Atari 2600 a la Game Boy Advance  <!-- SOMA_377_GITHUB --> <!-- SOMA_381_GITHUB --> <!-- SOMA_690_ATARI2600 --> <!-- SOMA_692_NEOGEO --> <!-- SOMA_750_GITHUB -->
 
-La aplicación **Consolas** (icono «CONSOLAS», orden `megadrive` o `consolas`, o «abre la super nintendo» al orbe) juega a cinco
-consolas. Cada una es una pieza aparte (`src/apps/emu_sis.[ch]`): la aplicación reconoce la ROM por su cabecera y su
+La aplicación **Consolas** (icono «CONSOLAS», orden `megadrive` o `consolas`, o «quiero jugar al Sonic de Mega Drive» al orbe)
+juega a **25 consolas y ordenadores** (la tabla de abajo). Cada una es una pieza aparte (`src/apps/emu_sis.[ch]`): la aplicación reconoce la ROM por su cabecera y su
 extensión, reserva la consola que toca y la mueve en su propio hilo, con sonido, partidas guardadas y la memoria del cartucho.
 Todo está escrito desde cero para SOMA, en C sin coma flotante, y funciona igual en x86_64 y en AArch64. **Las ROM no vienen
 con SOMA**: se usan las tuyas (o juegos caseros libres) desde cualquier carpeta; la biblioteca las encuentra sola.
@@ -704,6 +709,63 @@ En x86_64 cada partida se emula en su propio proceso aislado de ring 3: una ROM 
 | **Game Gear** | `.gg` | lo mismo con su paleta de 12 bits, su ventana de 160×144 y sonido estéreo | ROM de prueba propia |
 | **NES / Famicom** | `.nes` | 6502 con todas sus instrucciones, PPU punto a punto, los 5 canales de sonido, mapeadores 0, 1, 2, 3, 4, 7, 11, 66 y 71 | **nestest**, **instr_test**, **ppu_vbl_nmi**, **apu_test**, **mmc3_test**, **sprite_hit** (pruebas públicas de la comunidad) |
 | **Super Nintendo / Super Famicom** | `.sfc` `.smc` `.swc` `.fig` | 65C816, SPC700, DMA y HDMA, PPU con los modos 0 a 7 (modo 7, mosaico, ventanas, suma de colores, alta resolución, entrelazado), DSP de 8 voces con eco; LoROM, HiROM y ExHiROM | **5,3 millones** de pruebas de **SingleStepTests** (las dos CPU, ciclo a ciclo), las demos de PeterLemon contra sus capturas, el DSP contra el de blargg |
+| **Atari 2600 (VCS)** | `.a26` `.bin` | 6507, TIA por relojes de color (jugadores, misiles, bola, campo de juego, HMOVE, colisiones) y su sonido, RIOT; cartuchos 1K/2K/4K, F8, F6, F4 (+SuperChip), FA, E0, E7 y 3F; NTSC, PAL y SECAM | ROM de prueba propia (F8 con temporizador, píxel a píxel); juegos caseros libres (Atomchess, 2048, Snake)  <!-- SOMA_690_ATARI2600 --> |
+| **Neo Geo (AES y MVS)** | `.neo` `.zip` (MAME)  <!-- SOMA_694_NEOGEO_ZIP --> | 68000, Z80, LSPC (381 sprites con contracción y encadenado, capa fija, paletas, temporizador de línea), YM2610 (FM, SSG, ADPCM-A y B)  <!-- SOMA_693_NEOGEO_SONIDO -->; **con tu BIOS** (`neogeo.zip`, `neo-epo.bin`, `sp-s2.sp1`, `uni-bios`...) en `roms/neogeo`; los cifrados (CMC) aún no | ROM y BIOS de prueba propias en código máquina (píxel a píxel, interrupciones, Z80, tonos y muestras del YM2610)  <!-- SOMA_692_NEOGEO --> |
+| **SG-1000 / SC-3000** | `.sg` `.sc` | Z80, TMS9918A (los cuatro modos, 32 sprites con el límite de 4 por línea, colisión), SN76489AN, mapeador de Sega y RAM de cartucho; pausa | ROM de prueba propia en Z80 (píxel a píxel); un programa hecho con devkitSMS/SGlib  <!-- SOMA_703_SG1000 --> |
+| **ColecoVision** | `.col` `.cv` | Z80, TMS9928A, SN76489AN, mandos con teclado numérico (cifras, * y #), MegaCart; **con tu BIOS** (`colecovision.rom`, 8 KB) en `roms/bios` | Cartucho y BIOS mínima de prueba en Z80; un programa hecho con devkitSMS/SGlib para ColecoVision  <!-- SOMA_704_COLECOVISION --> |
+| **MSX** | `.rom` (con cabecera AB) `.mx1` | Z80 (con la espera del M1), TMS9918A, AY-3-8910, PPI y slots, teclado entero (el del PC) y joysticks; cartuchos sin mapeador y MegaROM Konami, Konami SCC (con el SCC), ASCII 8 y ASCII 16; con la BIOS libre **C-BIOS**, que viene con SOMA (o la tuya, `MSX.ROM`, en `roms/bios`)  <!-- SOMA_741_CBIOS --> | Cartucho y BIOS mínima de prueba en Z80; arranca con C-BIOS (su logotipo y su pantalla de texto)  <!-- SOMA_705_MSX --> |
+| **PC Engine / TurboGrafx-16** | `.pce` | HuC6280 (MMU, SET, transferencias de bloque, dos velocidades), HuC6270 (fondo, 64 sprites, interrupción de línea, DMA), HuC6260 (512 colores), 6 canales de onda con DDA y ruido en estéreo, temporizador, multitap; HuCards de 3 Mbit y Street Fighter II; los volcados de América al revés | HuCard de prueba propia hecha con ca65 (píxel a píxel, interrupciones, temporizador, mando, tono); un programa en C hecho con cc65  <!-- SOMA_706_PCENGINE --> |
+| **Game Boy / Game Boy Color** | `.gb` `.gbc` | SM83 (con el tiempo de cada acceso), la imagen con sus modos y sus interrupciones, 40 sprites; en la Color, paletas de 15 bits, bancos de VRAM y WRAM, HDMA y doble velocidad; 4 canales de sonido en estéreo; MBC1, MBC2, MBC3 (con reloj) y MBC5, con la RAM a pilas | Cartucho de prueba propio hecho con sdasgb (píxel a píxel en los dos modos); cpu_instrs, mem_timing y halt_bug de Blargg  <!-- SOMA_707_GAMEBOY --> |
+| **Atari 7800** | `.a78` | 6502 parado por el DMA, MARIA (listas de zonas y de objetos, 160A/B, 320A/B/C/D, caracteres, DMA con huecos, DLI), la TIA para el sonido, el RIOT, SuperGame con RAM; NTSC y PAL | Cartucho de prueba propio hecho con ca65 (píxel a píxel, DLI, joystick, tono)  <!-- SOMA_708_ATARI7800 --> |
+| **WonderSwan / WonderSwan Color** | `.ws` `.wsc` | V30MZ (80186), los dos planos y 128 sprites con sus ventanas, grises o 241 colores con casillas de 4 bits, interrupciones y temporizadores a 75 Hz, 4 canales de onda con voz, barrido y ruido, SRAM y EEPROM; los juegos en vertical, girados | Cartucho de prueba propio y un programa para el procesador, hechos con nasm  <!-- SOMA_709_WONDERSWAN --> |
+| **Game Boy Advance** | `.gba` | ARM7TDMI (ARM y Thumb), los modos 0 a 5 con planos afines, 128 sprites normales y afines, ventanas, mezcla alfa y aclarado, DMA, temporizadores, Direct Sound y los canales de la Game Boy, SRAM, Flash y EEPROM; **sin BIOS de Nintendo** (SOMA trae la suya) o **con la tuya** (`gba_bios.bin`) en `roms/bios` | El mismo C en el ARM y en el anfitrión; cartucho de prueba propio hecho con arm-none-eabi-gcc; las de jsmolka (ARM, Thumb, memoria, BIOS, partidas)  <!-- SOMA_710_GBA --> |
+| **32X** | `.32x` | Dos SH-2 (con su DIVU, DMA, FRT, WDT y puerto serie) que se saltan sus esperas, el VDP del 32X (paleta, color directo y tramos; relleno y sobreescritura) mezclado con la Mega Drive por la prioridad de cada punto, el sonido PWM, la cola DREQ y las interrupciones; **sin BIOS de Sega** (SOMA trae las suyas) | El mismo C en el SH-2 y en el anfitrión; instrucciones y el chip por separado; cartucho de prueba propio (68000 y los dos SH-2)  <!-- SOMA_711_32X --> |
+| **Atari Lynx** | `.lnx`, `.lyx` | 65SC02, Mikey (temporizadores encadenados, imagen de 160 × 102, sonido de registro de desplazamiento, cartucho por bloques) y Suzy (sprites literales y empaquetados con zoom, estirado, inclinación y colisiones; multiplicar y dividir); pantallas giradas; **sin la ROM de Atari** (SOMA descifra el cargador) | Prueba de Klaus Dormann; Suzy por separado; cartucho de prueba propio con el cargador de cc65  <!-- SOMA_712_LYNX --> |
+| **Neo Geo Pocket y Pocket Color** | `.ngp`, `.ngc`, `.npc` | TLCS-900/H, K2GE (dos planos, 64 sprites, gris o color), micro-DMA, Z80 con T6W28 estéreo, reloj y Flash; **sin la BIOS de SNK** (SOMA trae una propia) | Cartucho de prueba propio; TLCS-900 comparado con una referencia  <!-- SOMA_713_NGP --> |
+| **Neo Geo CD** | `.cue` (con sus `.bin`), `.iso` | La Neo Geo con sus RAM de CD, la ventana de $E00000, DMA, CD de audio y memoria de partidas; **sin la BIOS de SNK** (SOMA trae una propia que carga IPL.TXT) | Disco de prueba propio (ISO 9660 con una pista de audio)  <!-- SOMA_715_NEOGEO_CD --> |
+| **Amstrad CPC** | `.dsk` `.sna` | Z80, Gate Array (modos 0 a 3, paleta de 27 colores), CRTC 6845, 128 KB del 6128, PPI 8255, AY-3-8912, disquetera uPD765 (DSK normales y extendidos, sectores protegidos); el teclado del PC y joystick; **con tu ROM del CPC** (`cpc6128.rom` o `cpc464.rom`) en `roms/bios` | Instantánea y disco de prueba propios en Z80  <!-- SOMA_736_AMSTRAD_CPC --> |
+| **Commodore 64** | `.prg` `.t64` `.d64` `.crt` | 6510, VIC-II (modos de texto y mapa de bits, sprites con prioridad y colisiones, bordes, interrupción de línea, líneas malas), SID (tres voces con envolvente y filtro, digis), dos CIA con temporizadores y reloj; cartuchos de 8 y 16 KB, Ocean y Magic Desk; los discos se cargan solos (`LOAD` y `RUN`); **con tus ROM del C64** (kernal, basic y chargen) en `roms/bios` | KERNAL de prueba propio en 6502, cartucho, programa y disco de prueba; juegos caseros  <!-- SOMA_744_COMMODORE64 --> |
+| **Mega-CD** | `.cue` (con sus `.bin`), `.iso` | Segundo 68000, RAM de programa, Word RAM 2M/1M, CDC con DMA, procesador de graficos, PCM RF5C164, CD de audio y memoria de partidas; **sin la BIOS de Sega** (SOMA trae una propia en las dos CPU) | Disco de prueba propio (IP y SP)  <!-- SOMA_716_MEGACD --> |
+
+Revision de usuario (717): vista «Mis juegos» en la Juegoteca, barra lateral mas rapida y filtros de imagen entre 2 y 4 veces mas rapidos; ver `docs/PARCHE_717_REVISION_USUARIO.md`.  <!-- SOMA_717_REVISION_USUARIO -->
+
+Mega Drive fluida (718): la DMA ya no le roba el cuadro a la 68000, el VDP pinta el doble de rapido y la ventana no salta cuadros sin motivo; ver `docs/PARCHE_718_MD_FLUIDEZ.md`.  <!-- SOMA_718_MD_FLUIDEZ -->
+
+Consolas sin ralentizaciones (719): la Lynx ya no duerme a la CPU el triple mientras pinta sprites; revisadas las demas; ver `docs/PARCHE_719_CONSOLAS_RITMO.md`.  <!-- SOMA_719_CONSOLAS_RITMO -->
+
+Carpeta de ROM (720): /usuario/roms con una subcarpeta por consola, abrirla desde la Juegoteca y ordenar lo descargado; ver `docs/PARCHE_720_CARPETA_ROMS.md`.  <!-- SOMA_720_CARPETA_ROMS -->
+
+Descargas (721): 65 juegos libres de un clic (verificados con SHA-256) y descarga desde una direccion propia, a la carpeta de su consola; ver `docs/PARCHE_721_DESCARGAS.md`.  <!-- SOMA_721_DESCARGAS -->
+
+Iconos (722): Consolas con iconos vectoriales y su nombre al pasar el raton; ver `docs/PARCHE_722_ICONOS.md`.  <!-- SOMA_722_ICONOS -->
+Crear juegos (723): juegos de Mega Drive en Python, escritos con la IA del Programador; ver `docs/PARCHE_723_CREADOR_MD.md`.  <!-- SOMA_723_CREADOR_MD -->
+Barras y Neo Geo (724): barras de desplazamiento que se arrastran; Neo Geo AES o MVS, con el reloj del MVS; ver `docs/PARCHE_724_BARRAS_NEOGEO.md`.  <!-- SOMA_724_BARRAS_NEOGEO -->
+Revision de Consolas (725): crear juegos de Mega Drive desde Crear con IA, caratulas tambien de GitHub, sin cortes de pantalla y arreglos del Atari 7800; ver `docs/PARCHE_725_CONSOLAS_REVISION.md`.  <!-- SOMA_725_CONSOLAS_REVISION -->
+El jugador (726): pide a SOMA "quiero jugar al Sonic de Mega Drive" y lo abre; ver `docs/PARCHE_726_JUGADOR.md`.  <!-- SOMA_726_JUGADOR -->
+Consolas desde el sofa (727): menu de pausa, todo con el mando, juegos libres con un clic y buscar con faltas; ver `docs/PARCHE_727_MANDO_SOFA.md`.  <!-- SOMA_727_MANDO_SOFA -->
+Cajas de juego (728): las caratulas hechas aqui parecen cajas de la epoca; ver `docs/PARCHE_728_CAJAS.md`.  <!-- SOMA_728_CAJAS -->
+En pantalla completa (729): el jugador abre el juego con Consolas maximizada; ver `docs/PARCHE_729_PANTALLA_COMPLETA.md`.  <!-- SOMA_729_PANTALLA_COMPLETA -->
+Sinopsis (730): 1.466 juegos con sinopsis, resumen del catalogo para el resto, auditoria y "de que va X" en el jugador; ver `docs/PARCHE_730_SINOPSIS.md`.  <!-- SOMA_730_SINOPSIS -->
+El Deconstructor (731): un juego de Game Boy o Game Boy Color a una carpeta (codigo, graficos, musica) y de vuelta a la ROM; ver `docs/PARCHE_731_DECONSTRUCTOR.md`.  <!-- SOMA_731_DECONSTRUCTOR -->
+Consolas, arreglos (732): una sola carpeta de ROM (/modelos/roms), caratula y descripcion a mano y arranque sin bloqueos con muchas ROM; ver `docs/PARCHE_732_CONSOLAS_ARREGLOS.md`.  <!-- SOMA_732_CONSOLAS_ARREGLOS -->
+Gestor de descargas (733): los enlaces a archivos se bajan desde el navegador; pausar y reanudar donde se dejo; ver `docs/PARCHE_733_GESTOR_DESCARGAS.md`.  <!-- SOMA_733_GESTOR_DESCARGAS -->
+Deconstructor de Mega Drive (734): juegos de Mega Drive desmontados (68000, tiles, sprites, paletas, musica) y vueltos a montar; el emulador abre .bin, .md y .gen; ver `docs/PARCHE_734_DECONSTRUCTOR_MD.md`.  <!-- SOMA_734_DECONSTRUCTOR_MD -->
+Caratulas y Atari (735): las caratulas se buscan tambien en GitHub si libretro contesta sin la imagen; el Atari 2600 con fosforo (textos enteros); ver `docs/PARCHE_735_CARATULAS_ATARI.md`.  <!-- SOMA_735_CARATULAS_ATARI -->
+Lista de ROM (737): Consolas abre al momento con la lista de tus ROM y solo busca cuando lo pides; ver `docs/PARCHE_737_LISTA_ROMS.md`.  <!-- SOMA_737_LISTA_ROMS -->
+ROM en el disco y .zip (738): "Buscar en el disco" en la ficha y ROM dentro de .zip en todas las consolas; ver `docs/PARCHE_738_ROM_DISCO_ZIP.md`.  <!-- SOMA_738_ROM_DISCO_ZIP -->
+Consolas rapida (739): miles de ROM sin cuelgues, miniaturas de caratulas e imagen de cada consola; ver `docs/PARCHE_739_CONSOLAS_RAPIDAS.md`.  <!-- SOMA_739_RAPIDO -->
+Todas las ROM (740): Consolas lee cada carpeta entera (antes unas 48 ROM por consola), Archivos entra en /modelos/roms y el Atari 7800 pinta bien; ver `docs/PARCHE_740_TODAS_LAS_ROM.md`.  <!-- SOMA_740_TODAS_LAS_ROM -->
+C-BIOS (741): el MSX funciona sin poner ninguna BIOS (C-BIOS libre incluida); ver `docs/PARCHE_741_CBIOS.md`.  <!-- SOMA_741_CBIOS -->
+Amstrad CPC (736): discos .dsk e instantaneas .sna, en ring 3, con su Juegoteca; ver `docs/PARCHE_736_AMSTRAD_CPC.md`.  <!-- SOMA_736_AMSTRAD_CPC -->
+Buscar poco a poco (742): las ROM encontradas entran segun se encuentran y no se pierden si la busqueda se corta; ver `docs/PARCHE_742_BUSCA_POCO_A_POCO.md`.  <!-- SOMA_742_BUSCA_POCO_A_POCO -->
+Cuadro rapido (743): al jugar se pinta solo la imagen y en cuanto llega (menos tirones); ver `docs/PARCHE_743_CUADRO_RAPIDO.md`.  <!-- SOMA_743_CUADRO_RAPIDO -->
+Commodore 64 (744): .prg, .t64, .d64 y .crt, en ring 3, con su Juegoteca; ver `docs/PARCHE_744_COMMODORE64.md`.  <!-- SOMA_744_COMMODORE64 -->
+Consolas pulida (745): buscador con la letra de la interfaz, tus juegos delante y como se juega en cada ficha; ver `docs/PARCHE_745_JUEGOTECA_PULIDA.md`.  <!-- SOMA_745_JUEGOTECA_PULIDA -->
+Consolas sin solapes (746): nada se pisa en 800x600, 1100x760 ni 1920x1080, con una prueba que lo vigila; ver `docs/PARCHE_746_SIN_SOLAPES.md`.  <!-- SOMA_746_SIN_SOLAPES -->
+Consolas guia (747): bienvenida en tres pasos, juegos del catalogo aparte, controles al empezar y aviso de BIOS; ver `docs/PARCHE_747_GUIA.md`.  <!-- SOMA_747_GUIA -->
+Consolas fluida (748): buscar hasta 4 veces mas rapido y contador de saltos para encontrar tirones; ver `docs/PARCHE_748_FLUIDEZ.md`.  <!-- SOMA_748_FLUIDEZ -->
+Notas proporcionales (749): tus notas y tu descripcion con la letra de la interfaz; ver `docs/PARCHE_749_NOTAS_PROPORCIONALES.md`.  <!-- SOMA_749_NOTAS -->
+Publicacion (750): documentacion y exportadores al dia y comprobaciones de GitHub en verde; ver `docs/PARCHE_750_GITHUB.md`.  <!-- SOMA_750_GITHUB -->
 
 Se juegan con el teclado o con **mandos USB** (los HID, como DualShock 4, DualSense, 8BitDo o los genéricos, y los Xbox 360 y
 Xbox One / Series por cable; dos jugadores). El botón **Mandos** muestra los conectados, el mando en vivo y deja cambiar cada
@@ -714,20 +776,41 @@ Las ROM se copian desde el ordenador en la carpeta **`roms`** de la partición *
 `/modelos/roms`; se pueden hacer subcarpetas como `roms/snes`). También valen `/usuario/roms` y cualquier carpeta de otro
 pendrive (`/usb/<etiqueta>`, FAT32 o exFAT). Consolas las lista solas en «En tus carpetas»; también se abren con
 `megadrive <ruta>`.  <!-- SOMA_384_ROMS_USB --> <!-- SOMA_385_ROMS_MODELOS -->
+La ventana abre en la **Juegoteca**: las fichas de cada consola y de sus juegos (las tengas o no), tus juegos como carátulas,
+por consola, favoritos o jugados hace poco, con buscador, filtro por género y orden; en la ficha de cada juego, su sinopsis, tu
+nota del 1 al 10, el estado, el tiempo jugado y tus notas (se guardan en `/etc/juegoteca.txt`).  <!-- SOMA_697_JUEGOTECA_VENTANA -->
+Las **carátulas** salen de una carpeta `caratulas` junto a tus ROM (valen las de libretro tal cual) o de una imagen con el nombre
+de la ROM a su lado; las que falten se pueden descargar de libretro-thumbnails con *Descargar carátulas* o
+`megadrive caratulas descarga`.  <!-- SOMA_698_CARATULAS -->
+El catálogo de cada consola está **completo**: todos los juegos que salieron (18 409 de las 25 consolas, de No-Intro y MAME por
+libretro-database), con año, estudio, género y el nombre exacto de su carátula, para que la descarga acierte; encima, 1 510 fichas
+escritas aquí con sinopsis y curiosidades (las demás llevan un resumen del catálogo) (`megadrive caratulas descarga todo` baja las de todo el catálogo).  <!-- SOMA_714_JUEGOTECA_COMPLETA -->
+Desde la terminal: `megadrive juegoteca [consola|favoritos]`, `megadrive busca <texto>`, `megadrive nota <juego> <1-10>`,
+`megadrive favorito <juego>`, `megadrive estado <juego> terminado` y `megadrive apunta <juego>: <texto>`.  <!-- SOMA_701_JUEGOTECA_ORDENES -->
 
 Todas tienen **10 ranuras de partidas** (F5 guardar, F8 cargar, F6/F7 cambiar de ranura), la **memoria del cartucho** que se
 guarda sola (en `/md`, `/sms`, `/gg`, `/nes` o `/snes`), **región** automática o forzada (Japón, América, Europa = PAL), pausa
 (Esc), reinicio (Tab), «Ajustar» a la ventana y el botón **Controles** con las teclas de cada consola:
 
-| Tecla | Mega Drive | Master System / Game Gear | NES | Super Nintendo |
-|---|---|---|---|---|
-| Flechas | cruceta | cruceta | cruceta | cruceta |
-| S | B | botón 1 | B | B |
-| D | C | botón 2 | A | A |
-| A | A | botón 1 | B | Y |
-| W / Q / E | Y / X / Z (mando de 6) | — | — | X / L / R |
-| Intro | Start | pausa (Start en Game Gear) | Start | Start |
-| Mayús derecha | Modo | reset | Select | Select |
+| Tecla | Mega Drive | Master System / Game Gear | NES | Super Nintendo | Atari 2600 |
+|---|---|---|---|---|---|
+| Flechas | cruceta | cruceta | cruceta | cruceta | palanca |
+| S | B | botón 1 | B | B | botón |
+| D | C | botón 2 | A | A | botón |
+| A | A | botón 1 | B | Y | botón |
+| W / Q / E | Y / X / Z (mando de 6) | — | — | X / L / R | dificultad 2 / dificultad 1 / color o B-N |
+| Intro | Start | pausa (Start en Game Gear) | Start | Start | Reset de la consola |
+| Mayús derecha | Modo | reset | Select | Select | Select de la consola |
+
+El botón **Imagen** cambia cómo se ve: nítida, suave, líneas de barrido, **CRT** (con máscara de apertura, curvatura y
+viñeta), LCD o píxel art (Scale2x/3x); se calcula en el proceso aislado de cada partida.  <!-- SOMA_695_FILTROS -->
+
+Con el **Atari 2600**, encima del juego aparecen los interruptores de la consola (Reset, Select, las dos dificultades y
+color o blanco y negro), los **paddles** se juegan con el ratón y se puede elegir NTSC, PAL o SECAM.  <!-- SOMA_691_ATARI_MANDOS -->
+
+Las consolas que necesitan la BIOS de la máquina de verdad (ColecoVision, Neo Geo, Amstrad CPC y Commodore 64) lo dicen **antes**
+de jugar: un punto ámbar en su icono y, en su ficha, qué archivo falta y dónde ponerlo. SOMA no las trae porque tienen derechos de
+autor. La Game Boy Advance, la Neo Geo Pocket, el Neo Geo CD y el Mega-CD funcionan con una BIOS propia de SOMA.  <!-- SOMA_747_GUIA -->
 
 Lo que aún no: los cartuchos de Super Nintendo con chips especiales (Super FX, SA-1, DSP-1...), que al abrirlos dicen qué chip
 llevan, los mapeadores de NES menos comunes (MMC5, VRC...) y las recreativas.

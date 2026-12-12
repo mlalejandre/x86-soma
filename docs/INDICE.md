@@ -3,10 +3,71 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-503 documentos.
+564 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 750 | [listo para publicar en GitHub (parches 690 a 749)](PARCHE_750_GITHUB.md) |
+| 749 | [tus notas y tu descripción, con la letra de la interfaz](PARCHE_749_NOTAS_PROPORCIONALES.md) |
+| 748 | [Consolas más fluida, y retoques](PARCHE_748_FLUIDEZ.md) |
+| 747 | [Consolas guía a quien empieza](PARCHE_747_GUIA.md) |
+| 746 | [en Consolas nada se pisa, en ningún tamaño de ventana](PARCHE_746_SIN_SOLAPES.md) |
+| 745 | [revisión de Consolas desde el punto de vista del jugador](PARCHE_745_JUEGOTECA_PULIDA.md) |
+| 744 | [el Commodore 64 en Consolas](PARCHE_744_COMMODORE64.md) |
+| 743 | [menos tirones al jugar (la imagen, en cuanto está, y solo la imagen)](PARCHE_743_CUADRO_RAPIDO.md) |
+| 742 | [buscar ROM poco a poco, sin parar el sistema y sin perder lo encontrado](PARCHE_742_BUSCA_POCO_A_POCO.md) |
+| 741 | [el MSX funciona sin poner ninguna BIOS (C-BIOS incluida)](PARCHE_741_CBIOS.md) |
+| 740 | [todas las ROM de cada carpeta, la carpeta de ROM en Archivos y los gráficos del Atari 7800](PARCHE_740_TODAS_LAS_ROM.md) |
+| 739 | [Consolas rápida con miles de juegos: miniaturas, imágenes de las consolas y sin cuelgues](PARCHE_739_CONSOLAS_RAPIDAS.md) |
+| 738 | [Buscar la ROM de un juego en el disco, y las ROM en .zip](PARCHE_738_ROM_DISCO_ZIP.md) |
+| 737 | [La lista de tus ROM: Consolas ya no busca al abrirse](PARCHE_737_LISTA_ROMS.md) |
+| 736 | [el Amstrad CPC en Consolas](PARCHE_736_AMSTRAD_CPC.md) |
+| 735 | [Carátulas que no se encontraban, y los textos del Atari 2600](PARCHE_735_CARATULAS_ATARI.md) |
+| 734 | [El Deconstructor de Mega Drive, y `.bin`, `.md` y `.gen` en el emulador](PARCHE_734_DECONSTRUCTOR_MD.md) |
+| 733 | [Las descargas del navegador y el Gestor de descargas](PARCHE_733_GESTOR_DESCARGAS.md) |
+| 732 | [Consolas: una sola carpeta de ROM, carátula y descripción a mano, y arranque sin bloqueos](PARCHE_732_CONSOLAS_ARREGLOS.md) |
+| 731 | [El Deconstructor (Game Boy y Game Boy Color)](PARCHE_731_DECONSTRUCTOR.md) |
+| 730 | [Sinopsis: la Juegoteca, completa](PARCHE_730_SINOPSIS.md) |
+| 729 | [«En pantalla completa»](PARCHE_729_PANTALLA_COMPLETA.md) |
+| 728 | [Cajas de juego hechas aquí](PARCHE_728_CAJAS.md) |
+| 727 | [Consolas desde el sofá](PARCHE_727_MANDO_SOFA.md) |
+| 726 | [El jugador: el agente que lanza videojuegos](PARCHE_726_JUGADOR.md) |
+| 725 | [Consolas: lo que encontró el usuario](PARCHE_725_CONSOLAS_REVISION.md) |
+| 724 | [Barras de desplazamiento y Neo Geo AES / MVS](PARCHE_724_BARRAS_NEOGEO.md) |
+| 723 | [Crear juegos de Mega Drive en Python, con la IA](PARCHE_723_CREADOR_MD.md) |
+| 722 | [Consolas con iconos vectoriales](PARCHE_722_ICONOS.md) |
+| 721 | [Descargar juegos desde la ficha](PARCHE_721_DESCARGAS.md) |
+| 720 | [La carpeta de ROM, con una subcarpeta por consola](PARCHE_720_CARPETA_ROMS.md) |
+| 719 | [Las demás consolas: sin ralentizaciones](PARCHE_719_CONSOLAS_RITMO.md) |
+| 718 | [Mega Drive fluida con mucho en pantalla](PARCHE_718_MD_FLUIDEZ.md) |
+| 717 | [Revisión desde el punto de vista del usuario](PARCHE_717_REVISION_USUARIO.md) |
+| 716 | [Mega-CD en Consolas](PARCHE_716_MEGACD.md) |
+| 715 | [Neo Geo CD en Consolas](PARCHE_715_NEOGEO_CD.md) |
+| 714 | [La Juegoteca, completa (y las carátulas que se encuentran)](PARCHE_714_JUEGOTECA_COMPLETA.md) |
+| 713 | [Neo Geo Pocket y Neo Geo Pocket Color en Consolas](PARCHE_713_NGP.md) |
+| 712 | [Atari Lynx en Consolas](PARCHE_712_LYNX.md) |
+| 711 | [32X en Consolas](PARCHE_711_32X.md) |
+| 710 | [Game Boy Advance en Consolas](PARCHE_710_GBA.md) |
+| 709 | [WonderSwan y WonderSwan Color en Consolas](PARCHE_709_WONDERSWAN.md) |
+| 708 | [Atari 7800 en Consolas](PARCHE_708_ATARI7800.md) |
+| 707 | [Game Boy y Game Boy Color en Consolas](PARCHE_707_GAMEBOY.md) |
+| 706 | [PC Engine / TurboGrafx-16 en Consolas](PARCHE_706_PCENGINE.md) |
+| 705 | [MSX en Consolas](PARCHE_705_MSX.md) |
+| 704 | [ColecoVision en Consolas](PARCHE_704_COLECOVISION.md) |
+| 703 | [SG-1000 en Consolas (y la Juegoteca por fabricantes)](PARCHE_703_SG1000.md) |
+| 702 | [Juegoteca (7): repaso desde el punto de vista del jugador](PARCHE_702_JUEGOTECA_PULIDA.md) |
+| 701 | [Juegoteca (6): las órdenes, la búsqueda y lo que falta en archivos protegidos](PARCHE_701_JUEGOTECA_ORDENES.md) |
+| 700 | [Juegoteca (5): la enciclopedia de Nintendo y SNK](PARCHE_700_ENCICLOPEDIA_NINTENDO_SNK.md) |
+| 699 | [Juegoteca (4): la enciclopedia de Sega y Atari](PARCHE_699_ENCICLOPEDIA_SEGA_ATARI.md) |
+| 698 | [Juegoteca (3): las carátulas](PARCHE_698_CARATULAS.md) |
+| 697 | [Juegoteca (2): la ventana](PARCHE_697_JUEGOTECA_VENTANA.md) |
+| 696 | [Juegoteca (1): la enciclopedia y tu colección](PARCHE_696_JUEGOTECA.md) |
+| 695 | [Modos de imagen: CRT, líneas de barrido, LCD, suavizado y píxel art](PARCHE_695_FILTROS.md) |
+| 694 | [Neo Geo (3): los `.zip` de MAME y `neogeo.zip`](PARCHE_694_NEOGEO_ZIP.md) |
+| 693 | [Neo Geo (2): el sonido](PARCHE_693_NEOGEO_SONIDO.md) |
+| 692 | [Neo Geo (1): la consola, en su proceso de ring 3](PARCHE_692_NEOGEO.md) |
+| 691 | [Atari 2600: interruptores, paddles y SECAM en la ventana](PARCHE_691_ATARI_MANDOS.md) |
+| 690 | [Atari 2600 en Consolas](PARCHE_690_ATARI2600.md) |
 | 689 | [Arreglo: «Compilar y arrancar (x86_64)» fallaba en GitHub desde el 652](PARCHE_689_CI.md) |
 | 688 | [`sort` completo: `-u`, `-f`, `-k N`, `-t SEP`](PARCHE_688_SORT.md) |
 | 687 | [`date +FORMATO`, `history N`, `ls -S` y `tree` con colores](PARCHE_687_UNIX2.md) |

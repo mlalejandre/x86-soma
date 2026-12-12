@@ -66,7 +66,7 @@ static void sbc(struct c6502 *c, uint8_t v)
         if (bin >= 0) c->p |= C6_C;
         if ((c->a ^ v) & (c->a ^ bin) & 0x80) c->p |= C6_V;
         nz(c, (uint8_t)bin);
-        c->a = (uint8_t)((hi << 4) | (lo & 15));
+        c->a = (uint8_t)(((unsigned)hi << 4) | ((unsigned)lo & 15u));   /* SOMA_690_ATARI2600: hi puede ser negativo */
         return;
     }
     adc(c, (uint8_t)~v);

@@ -1,0 +1,317 @@
+# SOMA_730_SINOPSIS: sinopsis escritas para juegos del catalogo de Game Boy Advance (ver sinopsis/md.txt).
+
+@ Golden Sun - The Lost Age
+sinopsis: La historia sigue a Felix y a sus compañeros, que en el primer Golden Sun parecían villanos, mientras intentan encender los faros que liberan la alquimia. Al final se une el grupo de Isaac, y se pueden pasar los datos del primer juego.
+
+@ The Legend of Zelda - A Link to the Past & Four Swords
+sinopsis: Incluye A Link to the Past, en el que Link salva Hyrule entre el mundo de la luz y el oscuro, y Four Swords, una aventura nueva para hasta cuatro jugadores en la que cada Link debe cooperar y competir por las rupias.
+
+@ Castlevania - Circle of the Moon
+sinopsis: Nathan Graves persigue a Drácula, que ha secuestrado a su maestro, por un castillo que se explora libremente. Las cartas del sistema DSS se combinan para lograr poderes nuevos. Fue uno de los juegos de lanzamiento de la consola.
+
+@ Castlevania - Harmony of Dissonance
+sinopsis: Juste Belmont busca a su amiga Lydie en un castillo que tiene dos versiones paralelas, unidas por puntos secretos. Combina el látigo con libros de hechizos y tiene un aire muy parecido a Symphony of the Night.
+
+@ Fire Emblem - The Sacred Stones
+sinopsis: Los gemelos Eirika y Ephraim, príncipes de Renais, luchan contra el imperio de Grado, que ha invadido su país sin aviso. Las batallas son por turnos y un mapa del mundo permite volver a zonas anteriores para entrenar.
+
+@ Super Mario Advance 2 - Super Mario World
+sinopsis: Mario y Luigi recorren Dinosaur Land con Yoshi para rescatar a la princesa Peach de Bowser, en la versión portátil de Super Mario World. Luigi salta más alto y patina un poco, y hay pequeños cambios respecto al original.
+
+@ Super Mario Advance 3 - Yoshi's Island
+sinopsis: Los Yoshis llevan al bebé Mario a cuestas por la isla para reunirlo con su hermano, raptado por Kamek, lanzando huevos y aleteando en el aire. Es la versión portátil del juego de Super Nintendo, con seis fases nuevas.
+
+@ Super Mario Advance 4 - Super Mario Bros. 3
+sinopsis: Mario y Luigi cruzan los ocho mundos del Reino Champiñón con el traje de mapache, el de rana y el de Tanooki, para vencer a Bowser y a sus hijos. Con las tarjetas e-Reader se añadían fases nuevas.
+
+@ Kirby & the Amazing Mirror
+sinopsis: Kirby queda dividido en cuatro por el Meta Knight oscuro, y los cuatro recorren el mundo del espejo, un gran laberinto conectado. Los compañeros se pueden llamar con el móvil y se puede jugar a cuatro.
+
+@ Kirby - Nightmare in Dream Land
+sinopsis: Kirby recupera la Fuente de los Sueños, cuyo poder ha robado el rey Dedede, en la versión portátil de Kirby's Adventure de NES. Puede copiar los poderes de los enemigos y tiene minijuegos para cuatro.
+
+@ Wario Land 4
+sinopsis: Wario entra en una pirámide encontrada en la selva para quedarse con su tesoro, y en cada fase tiene que activar un interruptor y escapar antes de que se acabe el tiempo. Los enemigos lo transforman, y eso abre caminos.
+
+@ Mario Pinball Land
+sinopsis: Mario se convierte en bola de pinball para rescatar a Peach de Bowser, en mesas de varios mundos con enemigos, puertas y jefes. Lo hizo Fuse Games.
+
+@ Mario Golf - Advance Tour
+sinopsis: Dos jóvenes golfistas entran en una academia de golf y suben de nivel hasta enfrentarse a Mario y a sus amigos, en un juego de golf con historia. Se conecta con el Mario Golf de GameCube.
+
+@ Mario Tennis - Power Tour
+sinopsis: Un tenista novato entra en una academia de tenis y sube de nivel hasta jugar contra Mario y los suyos, con golpes especiales para cada personaje. Es la continuación del Mario Tennis de Game Boy Color.
+
+@ F-Zero - Maximum Velocity
+sinopsis: Naves flotantes compiten a toda velocidad por circuitos futuristas, con un turbo que se gana en cada vuelta. Ocurre veinticinco años después del F-Zero de Super Nintendo y fue un juego de lanzamiento.
+
+@ Advance Wars 2 - Black Hole Rising
+sinopsis: El ejército de Black Hole invade el continente y los comandantes de las naciones de colores se unen contra él, en batallas por turnos con nuevos comandantes y superpoderes. Lo hizo Intelligent Systems.
+
+@ Final Fantasy I & II - Dawn of Souls
+sinopsis: Reúne los dos primeros Final Fantasy con gráficos nuevos: los Guerreros de la Luz recuperan los cristales, y Firion y sus amigos luchan contra el imperio de Palamecia. Añade mazmorras extra en los dos juegos.
+
+@ Final Fantasy IV Advance
+sinopsis: Cecil, capitán de las Alas Rojas de Baron, duda de su rey y emprende un viaje para enmendar lo que ha hecho. Esta versión añade una mazmorra extra y deja cambiar de compañeros al final.
+
+@ Final Fantasy V Advance
+sinopsis: Bartz, una princesa, un anciano sin memoria y una pirata protegen los cristales que mantienen el equilibrio del mundo. Añade cuatro oficios nuevos y una mazmorra extra.
+
+@ Final Fantasy VI Advance
+sinopsis: Terra, una joven con poderes mágicos, se une a los rebeldes contra el Imperio y el bufón Kefka, en un mundo que cambia a mitad de la historia. Añade una mazmorra extra y nuevos espers.
+
+@ Sword of Mana
+anio: 2003
+sinopsis: Un joven gladiador y una muchacha que conoce la magia del maná se enfrentan al Señor Oscuro, cada uno con su propia historia. Es una nueva versión del primer juego de la saga Mana.
+
+@ Tactics Ogre - The Knight of Lodis
+sinopsis: Alphonse, un caballero de Xenobia, llega a la isla de Ovis y se ve envuelto en una guerra por una reliquia sagrada. Las batallas son por turnos en mapas isométricos, con decisiones que cambian la historia.
+
+@ Harvest Moon - Friends of Mineral Town
+sinopsis: Un joven hereda una granja y la saca adelante sembrando, cuidando animales y haciéndose amigo de los vecinos de Mineral Town, con quienes se puede casar. Es una versión del Harvest Moon de PlayStation.
+
+@ Mega Man Zero
+sinopsis: Zero despierta tras un siglo de sueño y se une a la Resistencia que lucha contra Neo Arcadia, gobernada por una copia de X. Usa una espada de luz, un arma y unos ciber-elfos que le ayudan. Lo hizo Inti Creates.
+
+@ Mega Man Zero 2
+sinopsis: Zero sigue al frente de la Resistencia contra Neo Arcadia, ahora dirigida por Elpizo, un reploide que quiere despertar a la Bestia Oscura. Estrena las formas, que cambian sus habilidades según cómo se juega.
+
+@ Mega Man Zero 3
+sinopsis: El doctor Weil, el villano que causó la Guerra de los Elfos, vuelve a Neo Arcadia con Omega, y Zero se enfrenta a él. Añade los chips que mejoran la armadura de Zero.
+
+@ Mega Man Zero 4
+sinopsis: Zero protege a un grupo de humanos que huyen de Neo Arcadia, gobernada por Weil, en la última entrega de la serie. Puede arrancar armas a los enemigos con el Z Knuckle.
+
+@ Mega Man Battle Network
+sinopsis: Lan, un niño, y su NetNavi MegaMan.EXE luchan contra los virus informáticos y los criminales de la red, en un mundo donde todo está conectado. Los combates son en tiempo real en una cuadrícula, con chips de ataque.
+
+@ Mega Man & Bass
+sinopsis: El robot King roba los planos de los robots del museo, y Mega Man y Bass, cada uno por su lado, salen a pararlo. Hay que reunir cien CD con datos de robots para completarlo.
+
+@ Astro Boy - Omega Factor
+sinopsis: Astro Boy, el robot de Osamu Tezuka, recorre su mundo en una historia en la que aparecen personajes de toda la obra del autor. Lo hizo Treasure, con combates muy rápidos.
+
+@ Gunstar Super Heroes
+sinopsis: Red y Blue vuelven a luchar contra el imperio en una continuación de Gunstar Heroes, con fases de plataformas, de naves y de jefes enormes. Lo hizo Treasure.
+
+@ Ninja Five-O
+sinopsis: Joe Osugi, un policía ninja, rescata rehenes en edificios tomados por terroristas, con su espada, sus shurikens y un gancho. Lo hizo Hudson Soft.
+
+@ Drill Dozer
+sinopsis: Jill, la hija de un ladrón, usa un robot con un taladro gigante para recuperar la piedra roja que le han robado a su padre. El cartucho lleva un motor de vibración, y lo hizo Game Freak.
+
+@ Kuru Kuru Kururin
+sinopsis: Un pájaro pilota un palo giratorio, el Helirin, por laberintos estrechos sin tocar las paredes. Lo hizo Eighting y fue un juego de lanzamiento en Japón y Europa.
+
+@ Rhythm Tengoku
+genero: Música
+sinopsis: Minijuegos musicales muy breves en los que hay que pulsar los botones al ritmo, con canciones de Tsunku. Solo salió en Japón y dio origen a la serie Rhythm Heaven.
+
+@ Sonic Advance
+sinopsis: Sonic, Tails, Knuckles y Amy recorren zonas a toda velocidad para frenar al doctor Eggman. Fue el primer Sonic de la saga principal en una consola de Nintendo.
+
+@ Sonic Advance 2
+sinopsis: Eggman rapta a los amigos de Sonic, que corre a rescatarlos con un sistema de impulso que lo hace más rápido cuanto más tiempo sigue sin parar. Estrena a Cream, una coneja que vuela.
+
+@ Sonic Advance 3
+sinopsis: Eggman divide el planeta en siete zonas y Sonic recorre cada una con un compañero, con habilidades que cambian según la pareja elegida. Es la última entrega de la trilogía.
+
+@ Sonic Battle
+sinopsis: Los personajes de Sonic combaten en arenas en 3D, y Sonic hace amistad con Emerl, un robot que aprende los golpes de los rivales. Lo hizo Sonic Team.
+
+@ Doom
+anio: 2001
+desarrolla: David A. Palmer Productions
+sinopsis: Un marine solo contra las criaturas del infierno que han invadido las bases de las lunas de Marte, en primera persona. Es una versión portátil del clásico de id Software.
+
+@ Doom II
+sinopsis: Las criaturas del infierno han llegado a la Tierra y el marine vuelve a enfrentarse a ellas por ciudades y bases. Añade la escopeta de dos cañones y enemigos nuevos.
+
+@ Donkey Kong Country
+sinopsis: Donkey Kong y Diddy recuperan su montón de plátanos, robado por el rey K. Rool, en la versión portátil del juego de Super Nintendo. Añade minijuegos y un modo de contrarreloj.
+
+@ Donkey Kong Country 2
+anio: 2004
+sinopsis: Diddy y Dixie Kong rescatan a Donkey Kong, raptado por el rey K. Rool, en la isla de los Kremlings. Es la versión portátil del juego de Super Nintendo.
+
+@ Donkey Kong Country 3
+anio: 2005
+sinopsis: Dixie Kong y su primo Kiddy buscan a Donkey Kong y a Diddy por las islas del Norte. Es la versión portátil del juego de Super Nintendo, con música nueva.
+
+@ Boktai - The Sun Is in Your Hand
+sinopsis: Django, un cazador de vampiros, usa una pistola solar que se carga con la luz del sol real gracias a un sensor del cartucho. Lo diseñó Hideo Kojima.
+
+@ Mario vs. Donkey Kong
+sinopsis: Donkey Kong roba los juguetes Mini Mario de la fábrica de Mario, y Mario lo persigue por fases de puzle con llaves y palancas. Es la continuación del Donkey Kong de Game Boy.
+
+@ Pokemon Mystery Dungeon - Red Rescue Team
+sinopsis: Un humano despierta convertido en Pokémon y forma un equipo de rescate, bajando por mazmorras que cambian cada vez para salvar a otros Pokémon. Es un juego de rol de mazmorras de Chunsoft.
+
+@ Pokemon Pinball - Ruby & Sapphire
+sinopsis: Dos mesas de pinball, de Rubí y de Zafiro, en las que la bola es una Poké Ball que atrapa Pokémon de Hoenn. El cartucho lleva un motor de vibración.
+
+@ Klonoa - Empire of Dreams
+sinopsis: Klonoa entra en el Imperio de los Sueños, donde dormir está prohibido, y tiene que vencer a unas pesadillas. Atrapa a los enemigos con su anillo para lanzarlos o saltar sobre ellos.
+
+@ Klonoa 2 - Dream Champ Tournament
+sinopsis: Klonoa participa en un torneo de sueños para ganar un premio, con fases de plataformas y de tabla voladora. Sigue el estilo de la primera entrega portátil.
+
+@ Ninja Cop
+anio: 2003
+sinopsis: Joe Osugi, un policía ninja, rescata rehenes en edificios tomados por terroristas, con su espada, sus shurikens y un gancho. Es el nombre europeo de Ninja Five-O.
+
+@ Contra Advance - The Alien Wars EX
+sinopsis: Los comandos vuelven a enfrentarse a los alienígenas en una versión de Contra III con fases de Contra Hard Corps. Solo hay dos armas a la vez.
+
+@ Gradius Galaxies
+sinopsis: La nave Vic Viper vuelve contra el imperio Bacterion, con cuatro conjuntos de armas y la barra de mejoras de Gradius. Lo hizo Mobile21 para Konami.
+
+@ R-Type III - The Third Lightning
+sinopsis: La nave R-90 se enfrenta a los Bydo con tres tipos de Force a elegir. Es la versión portátil del juego de Super Nintendo, considerado uno de los mejores matamarcianos de su época.
+
+@ Street Fighter Alpha 3
+sinopsis: Treinta y tantos luchadores de Street Fighter compiten uno contra uno, con estilos de combate a elegir. Esta versión añade personajes que no estaban en la recreativa.
+
+@ Super Street Fighter II Turbo - Revival
+sinopsis: Los diecisiete luchadores de Super Street Fighter II Turbo, incluido Akuma, con escenarios nuevos. Se juega con los cuatro botones de la consola.
+
+@ Guilty Gear X - Advance Edition
+sinopsis: Luchadores de un futuro en el que la magia sustituyó a la tecnología se enfrentan con combos muy rápidos y golpes que acaban el combate de un golpe. Es la versión portátil del juego de Arc System Works.
+
+@ Bomberman Tournament
+sinopsis: Max, un Bomberman, recorre un planeta en una aventura vista desde arriba en la que recoge Karabons, criaturas que le dan poderes. Tiene un modo de batalla para cuatro.
+
+@ Lufia - The Ruins of Lore
+sinopsis: Eldin, un joven aventurero, explora ruinas antiguas con sus amigos en un mundo de la saga Lufia. Las mazmorras tienen puzles y los monstruos se pueden reclutar.
+
+@ Riviera - The Promised Land
+sinopsis: Ein, un ángel guerrero, baja a Riviera para destruirla y descubre la verdad sobre los dioses. Es una nueva versión del juego de WonderSwan Color.
+
+@ Mother 1+2
+sinopsis: Reúne los dos primeros juegos de la saga Mother, la de EarthBound, en un solo cartucho, con los niños Ninten y Ness como protagonistas. Solo salió en Japón.
+
+@ Dragon Ball Z - The Legacy of Goku II
+sinopsis: Gohan, Goku, Vegeta, Trunks y Piccolo recorren el mundo de Dragon Ball desde los androides hasta Cell, en un juego de rol de acción visto desde arriba.
+
+@ Spyro - Season of Ice
+sinopsis: Spyro, el dragón, recorre unos mundos congelados por un hechicero para liberar a las hadas atrapadas en el hielo. Es una aventura isométrica para la portátil.
+
+@ Crash Bandicoot - The Huge Adventure
+sinopsis: Cortex encoge la Tierra con un rayo y Crash recorre fases de plataformas para recuperar los cristales que la devolverán a su tamaño. Es la primera entrega portátil de Crash.
+
+@ Banjo-Kazooie - Grunty's Revenge
+anio: 2003
+sinopsis: Gruntilda vuelve como espíritu dentro de un robot y rapta a Kazooie, llevándosela al pasado, y Banjo la busca con la ayuda de Mumbo. Lo hizo Rare.
+
+# el mismo juego con el nombre de otra region (igual: copia la ficha del otro)
+
+@ Super Mario Advance 2 - Super Mario World + Mario Brothers
+igual: Super Mario Advance 2 - Super Mario World
+
+@ Super Mario Advance 3 - Yoshi's Island + Mario Brothers
+igual: Super Mario Advance 3 - Yoshi's Island
+
+@ Super Mario Advance 4 - Super Mario 3 + Mario Brothers
+igual: Super Mario Advance 4 - Super Mario Bros. 3
+
+@ Fire Emblem - Rekka no Ken
+igual: Fire Emblem
+
+@ Fire Emblem - Seima no Kouseki
+igual: Fire Emblem - The Sacred Stones
+
+@ WarioWare, Inc. - Minigame Mania
+igual: WarioWare, Inc.: Mega Microgame$!
+
+@ Super Mario Advance - Super Mario USA + Mario Brothers
+igual: Super Mario Advance
+
+@ Golden Sun - Die Vergessene Epoche
+igual: Golden Sun - The Lost Age
+
+@ Golden Sun - L'Age Perdu
+igual: Golden Sun - The Lost Age
+
+@ Golden Sun - L'Era Perduta
+igual: Golden Sun - The Lost Age
+
+@ Golden Sun - La Edad Perdida
+igual: Golden Sun - The Lost Age
+
+@ Castlevania - Akatsuki no Minuet
+igual: Castlevania: Aria of Sorrow
+
+@ Castlevania - Byakuya no Concerto
+igual: Castlevania - Harmony of Dissonance
+
+@ Castlevania
+igual: Castlevania - Circle of the Moon
+
+@ Pokemon - Sapphire Version
+igual: Pokémon Ruby
+
+@ Pokemon - LeafGreen Version
+igual: Pokémon FireRed
+
+@ Pokemon - Edicion Rubi
+igual: Pokémon Ruby
+
+@ Pokemon - Edicion Zafiro
+igual: Pokémon Ruby
+
+@ Pokemon - Rubin-Edition
+igual: Pokémon Ruby
+
+@ Pokemon - Saphir-Edition
+igual: Pokémon Ruby
+
+@ Pokemon - Version Rubis
+igual: Pokémon Ruby
+
+@ Pokemon - Version Saphir
+igual: Pokémon Ruby
+
+@ Pokemon - Versione Rubino
+igual: Pokémon Ruby
+
+@ Pokemon - Versione Zaffiro
+igual: Pokémon Ruby
+
+@ Pokemon - Edicion Rojo Fuego
+igual: Pokémon FireRed
+
+@ Pokemon - Edicion Verde Hoja
+igual: Pokémon FireRed
+
+@ Pokemon - Feuerrote Edition
+igual: Pokémon FireRed
+
+@ Pokemon - Blattgruene Edition
+igual: Pokémon FireRed
+
+@ Pokemon - Version Rouge Feu
+igual: Pokémon FireRed
+
+@ Pokemon - Version Vert Feuille
+igual: Pokémon FireRed
+
+@ Pokemon - Versione Rosso Fuoco
+igual: Pokémon FireRed
+
+@ Pokemon - Versione Verde Foglia
+igual: Pokémon FireRed
+
+@ Pokemon - Edicion Esmeralda
+igual: Pokémon Emerald
+
+@ Pokemon - Smaragd-Edition
+igual: Pokémon Emerald
+
+@ Pokemon - Version Emeraude
+igual: Pokémon Emerald
+
+@ Pokemon - Versione Smeraldo
+igual: Pokémon Emerald
+
+@ Pokemon Fushigi no Dungeon - Aka no Kyuujotai
+igual: Pokemon Mystery Dungeon - Red Rescue Team

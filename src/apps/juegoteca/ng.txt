@@ -1,0 +1,272 @@
+# SOMA_696_JUEGOTECA: Neo Geo
+nombre: Neo Geo
+fabricante: SNK
+año: 1990
+cpu: Motorola 68000 a 12 MHz y Zilog Z80 a 4 MHz para el sonido
+sonido: Yamaha YM2610: FM de 4 canales, 3 de tonos y 7 de muestras ADPCM
+imagen: 320 × 224 píxeles, 4096 colores a la vez de una paleta de 65 536, solo sprites (hasta 380)
+ventas: pocas consolas (era carísima), pero miles de recreativas MVS
+color: A16207
+resumen: SNK sacó en 1990 la placa recreativa MVS, que admitía varios cartuchos a la vez, y la consola AES, que era la misma
+  máquina para casa y jugaba a los mismos juegos sin recortes. Por eso la AES costaba una fortuna y sus cartuchos, todavía más. Los
+  juegos de lucha (Fatal Fury, Art of Fighting, Samurai Shodown, The King of Fighters) la hicieron famosa. Hubo juegos nuevos hasta
+  2004.
+curiosidad: Los cartuchos de la AES y de la MVS tienen los mismos chips; cambian la forma del cartucho y la BIOS.
+
+libretro: SNK - Neo Geo
+@ Metal Slug
+año: 1996
+desarrolla: Nazca
+edita: SNK
+género: Acción, disparos
+jugadores: 1-2
+también: mslug|Metal Slug: Super Vehicle-001
+caratula: Metal Slug - Super Vehicle-001
+sinopsis: El general Morden da un golpe de estado y los soldados Marco y Tarma, del escuadrón Peregrine Falcons, recuperan el Metal
+  Slug, un pequeño tanque, para pararlo. Se dispara sin parar, se rescata a prisioneros barbudos que dan armas y todo explota con
+  animaciones dibujadas a mano.
+curiosidad: Nazca la formaron antiguos programadores de Irem, los de R-Type e In the Hunt.
+
+@ Metal Slug 2
+año: 1998
+desarrolla: SNK
+edita: SNK
+género: Acción, disparos
+jugadores: 1-2
+también: mslug2|Metal Slug 2: Super Vehicle-001/II
+caratula: Metal Slug 2 - Super Vehicle-001_II
+sinopsis: Morden vuelve, y esta vez con aliados extraterrestres. A Marco y Tarma se unen Eri y Fio, y aparecen vehículos nuevos como
+  el camello con cañón o el avión Slug Flyer. Las momias convierten en momia y la comida en exceso engorda al personaje.
+curiosidad: Con tantos enemigos en pantalla iba lento en algunas zonas; Metal Slug X lo corrigió un año después.
+
+@ Metal Slug X
+año: 1999
+desarrolla: SNK
+edita: SNK
+género: Acción, disparos
+jugadores: 1-2
+también: mslugx|Metal Slug X: Super Vehicle-001
+caratula: Metal Slug X - Super Vehicle-001
+sinopsis: Una versión revisada de Metal Slug 2, con las fases cambiadas, más enemigos, armas nuevas y sin las ralentizaciones del
+  original. Para muchos es la mejor forma de jugar a la segunda entrega.
+curiosidad: Se considera uno de los mejores juegos de la saga, y del sistema.
+
+@ The King of Fighters '94
+año: 1994
+desarrolla: SNK
+edita: SNK
+género: Lucha
+jugadores: 1-2
+también: kof94|King of Fighters '94
+sinopsis: Un torneo misterioso junta a equipos de tres luchadores de Fatal Fury, Art of Fighting e Ikari Warriors con caras nuevas
+  como Kyo Kusanagi. Se eligen el equipo y el orden, y el ganador de cada asalto sigue en pie.
+curiosidad: Dio lugar a una saga con una entrega por año durante una década.
+
+@ The King of Fighters '98
+año: 1998
+desarrolla: SNK
+edita: SNK
+género: Lucha
+jugadores: 1-2
+también: kof98|King of Fighters '98|The King of Fighters '98: The Slugfest|The King of Fighters '98: Dream Match Never Ends
+sinopsis: Una entrega sin historia, un «partido de ensueño» que junta a casi todos los luchadores de las anteriores, con dos modos
+  de lucha, Advanced y Extra, y uno de los sistemas más pulidos del género.
+curiosidad: Aún se juega en torneos más de veinte años después.
+
+@ Fatal Fury: King of Fighters
+año: 1991
+desarrolla: SNK
+edita: SNK
+género: Lucha
+jugadores: 1-2
+también: fatfury1|Fatal Fury|Garou Densetsu
+sinopsis: Los hermanos Terry y Andy Bogard y su amigo Joe Higashi participan en el torneo King of Fighters de Southtown para vengarse
+  de Geese Howard, que mató a su padre. Se lucha en dos planos y se salta entre ellos.
+curiosidad: Lo dirigió Takashi Nishiyama, que antes había creado el primer Street Fighter en Capcom.
+
+@ Art of Fighting
+año: 1992
+desarrolla: SNK
+edita: SNK
+género: Lucha
+jugadores: 1-2
+también: aof|Ryuuko no Ken
+sinopsis: Ryo Sakazaki y Robert García buscan a Yuri, la hermana de Ryo, secuestrada en Southtown. Los personajes se ven enormes, la
+  cámara se acerca y se aleja, y los golpes especiales gastan una barra de espíritu.
+curiosidad: Fue de los primeros juegos de lucha con zoom y con marcas de golpes en la cara de los luchadores.
+
+@ Samurai Shodown
+año: 1993
+desarrolla: SNK
+edita: SNK
+género: Lucha
+jugadores: 1-2
+también: samsho|Samurai Spirits
+sinopsis: En el Japón de 1788, doce guerreros con espadas y otras armas buscan al hechicero Amakusa. Pocos golpes deciden un combate
+  y la rabia sube con cada golpe recibido.
+curiosidad: Su ritmo pausado y sus golpes devastadores lo hicieron muy distinto de los juegos de lucha de su época.
+
+@ Samurai Shodown II
+año: 1994
+desarrolla: SNK
+edita: SNK
+género: Lucha
+jugadores: 1-2
+también: samsho2|Shin Samurai Spirits
+sinopsis: Amakusa vuelve, y con él la diosa oscura Ambrosia. Se añaden personajes, esquivas, golpes desesperados y una partida más
+  rápida que la primera.
+curiosidad: Muchos lo consideran el mejor de la saga.
+
+@ Garou: Mark of the Wolves
+año: 1999
+desarrolla: SNK
+edita: SNK
+género: Lucha
+jugadores: 1-2
+también: garou|Garou: Mark of the Wolves
+sinopsis: Diez años después de la muerte de Geese Howard, un Terry Bogard mayor cuida de Rock, el hijo de Geese. Un nuevo torneo
+  en Second Southtown junta a una generación de luchadores casi toda nueva.
+curiosidad: Su sistema de bloqueo justo, el «Just Defense», y su animación lo convirtieron en un clásico tardío.
+
+@ The Last Blade
+año: 1997
+desarrolla: SNK
+edita: SNK
+género: Lucha
+jugadores: 1-2
+también: lastblade|Bakumatsu Roman: Gekka no Kenshi
+sinopsis: A finales de la era Edo, unos espadachines se enfrentan en torno a una puerta entre el mundo de los vivos y el de los
+  muertos. Se elige estilo de lucha, Poder o Velocidad, para cada personaje.
+curiosidad: Su música y su ambientación melancólica son de las más cuidadas del sistema.
+
+@ Blazing Star
+año: 1998
+desarrolla: Yumekobo
+edita: SNK
+género: Matamarcianos
+jugadores: 1-2
+también: blazstar
+sinopsis: Seis naves defienden la galaxia en un matamarcianos horizontal en el que se cargan disparos potentes, se rebotan ataques y
+  se ven secuencias animadas con voces.
+curiosidad: Es la continuación de Pulstar, hecha por parte del mismo equipo.
+
+@ Pulstar
+año: 1995
+desarrolla: Aicom
+edita: SNK
+género: Matamarcianos
+jugadores: 1-2
+también: pulstar
+sinopsis: Un piloto se enfrenta a una inteligencia artificial que domina la galaxia. Se carga el disparo para lanzar un rayo, y una
+  unidad de apoyo protege la nave por delante.
+curiosidad: Sus gráficos premodelados en 3D y su parecido con R-Type llamaron mucho la atención en su día.
+
+@ Shock Troopers
+año: 1997
+desarrolla: Saurus
+edita: SNK
+género: Acción, disparos
+jugadores: 1-2
+también: shocktro
+sinopsis: Un comando de mercenarios rescata a la hija de un científico secuestrada por un grupo terrorista. Vista desde arriba,
+  disparos en ocho direcciones, varias rutas y la opción de jugar solo o con un equipo de tres.
+curiosidad: Su ritmo frenético lo acerca a Commando y a Mercs, pero con la espectacularidad de la Neo Geo.
+
+@ Twinkle Star Sprites
+año: 1996
+desarrolla: ADK
+edita: SNK
+género: Matamarcianos, puzles
+jugadores: 1-2
+también: twinspri
+sinopsis: Dos jugadores, cada uno en su mitad de la pantalla, disparan a los enemigos y los hacen estallar en cadena: cada cadena
+  manda ataques al campo del rival, como en un juego de puzles.
+curiosidad: Mezcla matamarcianos y duelo de puzles de una forma que casi nadie ha copiado.
+
+@ Neo Turf Masters
+año: 1996
+desarrolla: Nazca
+edita: SNK
+género: Deportes
+jugadores: 1-2
+también: turfmast|Big Tournament Golf
+sinopsis: Un torneo de golf por campos de Estados Unidos, Japón, Australia y Alemania, con viento, tipos de golpe y una barra de
+  potencia muy rápida. Se elige entre seis golfistas de distintos países, cada uno con su potencia y su efecto.
+curiosidad: Lo hizo Nazca, el mismo estudio que Metal Slug, el mismo año.
+
+@ Puzzle Bobble
+año: 1994
+desarrolla: Taito
+edita: Taito
+género: Puzles
+jugadores: 1-2
+también: pbobblen|Bust-a-Move
+sinopsis: Bub y Bob, los dragoncitos de Bubble Bobble, disparan burbujas de colores hacia arriba: tres o más del mismo color estallan
+  y las que quedan colgando caen. El techo baja poco a poco.
+curiosidad: En Estados Unidos se llamó Bust-a-Move.
+
+@ Magician Lord
+año: 1990
+desarrolla: ADK
+edita: SNK
+género: Acción, plataformas
+jugadores: 1
+también: maglord
+sinopsis: El mago Elta recorre ocho fases para recuperar ocho libros mágicos e impedir que resucite un
+  dios oscuro. Se transforma en
+  dragón, ninja, sirena y otras formas al recoger orbes.
+curiosidad: Fue uno de los juegos con los que se presentó la Neo Geo.
+
+@ NAM-1975
+año: 1990
+desarrolla: SNK
+edita: SNK
+género: Acción, disparos
+jugadores: 1-2
+también: nam1975
+sinopsis: En la guerra de Vietnam, dos soldados disparan desde detrás, en una vista de tercera persona, contra oleadas de enemigos,
+  vehículos y helicópteros, para rescatar a un científico.
+curiosidad: Fue otro de los juegos del lanzamiento de la Neo Geo, y tenía voces y escenas narradas.
+
+@ Baseball Stars Professional
+año: 1990
+desarrolla: SNK
+edita: SNK
+género: Deportes
+jugadores: 1-2
+también: bstars
+sinopsis: Béisbol arcade con equipos de nombres inventados, jugadores grandes y escenas animadas en las jugadas importantes. Hay equipos de estilos distintos, unos más fuertes bateando y otros lanzando, y se juega contra la consola o contra un amigo.
+curiosidad: Era la continuación de un Baseball Stars de NES que permitía crear equipos propios.
+
+@ Windjammers
+año: 1994
+desarrolla: Data East
+edita: Data East
+género: Deportes
+jugadores: 1-2
+también: wjammers|Flying Power Disc
+sinopsis: Dos jugadores se lanzan un disco volador en una pista con porterías de distinto valor, como un tenis de playa con golpes
+  especiales y rebotes en las paredes.
+curiosidad: Pasó casi desapercibido en su día y años después se convirtió en un juego de culto en los torneos.
+
+@ Sengoku
+año: 1991
+desarrolla: SNK
+edita: SNK
+género: Beat 'em up
+jugadores: 1-2
+también: sengoku|Sengoku Denshou
+sinopsis: Un señor de la guerra de hace cuatro siglos invade una ciudad moderna con sus fantasmas. Dos guerreros luchan y pueden
+  transformarse en un samurái, un ninja o un perro.
+curiosidad: Mezcla calles modernas con viajes a un más allá de inspiración japonesa.
+
+@ Top Hunter: Roddy & Cathy
+año: 1994
+desarrolla: SNK
+edita: SNK
+género: Acción, plataformas
+jugadores: 1-2
+también: tophuntr|Top Hunter
+sinopsis: Los cazarrecompensas Roddy y Cathy recorren cuatro planetas contra un imperio de piratas espaciales. Se lucha a puñetazos,
+  se agarra a los enemigos para lanzarlos y se salta entre dos planos.
+curiosidad: Es uno de los juegos con más color y animación del sistema, y menos conocido de lo que merece.

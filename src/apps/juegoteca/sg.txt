@@ -1,0 +1,179 @@
+# SOMA_703_SG1000: SG-1000
+nombre: SG-1000
+fabricante: Sega
+año: 1983
+cpu: Zilog Z80 a 3,58 MHz
+sonido: Texas Instruments SN76489AN (3 canales de tono y 1 de ruido)
+imagen: Texas Instruments TMS9918A: 256 × 192 píxeles, 15 colores fijos y 32 sprites (4 por línea)
+ventas: unas 400 000 entre la SG-1000, la SG-1000 II y el ordenador SC-3000
+color: BE123C
+resumen: La primera consola de Sega. Salió en Japón el 15 de julio de 1983, el mismo día que la Famicom de Nintendo, con la que
+  no pudo competir. Le siguieron la SG-1000 II, con mandos desmontables, y el SC-3000, la misma máquina con teclado. Sus cartuchos
+  y sus tarjetas Sega My Card siguen funcionando en la Mark III y en la Master System japonesa.
+curiosidad: Sega la diseñó a partir de una idea para un ordenador doméstico; por eso comparte el chip de vídeo con la
+  ColecoVision y el MSX, y muchos juegos se convirtieron entre las tres.
+libretro: Sega - SG-1000
+
+@ Flicky
+año: 1984
+desarrolla: Sega
+edita: Sega
+género: Plataformas
+jugadores: 1
+caratula: Flicky (Japan)
+sinopsis: La pajarita Flicky recorre cada pantalla recogiendo a sus polluelos, que la siguen en fila, y debe llevarlos a la
+  puerta mientras esquiva a los gatos Nyannyan y a las iguanas Choro. Cuantos más lleva a la vez, más puntos.
+curiosidad: Su versión de recreativa es de 1984, y años después Flicky apareció como personaje en Sonic 3D.
+
+@ Girl's Garden
+año: 1984
+desarrolla: Sega
+edita: Sega
+género: Acción
+jugadores: 1
+sinopsis: Papri tiene que reunir flores para su novio Minto antes de que otra chica se le adelante, esquivando a los osos del
+  bosque, a los que puede ahuyentar con la miel de las colmenas.
+curiosidad: Fue el primer juego de Yuji Naka, que años después programaría Sonic the Hedgehog.
+
+@ Champion Boxing
+año: 1984
+desarrolla: Sega
+edita: Sega
+género: Deportes
+jugadores: 1-2
+sinopsis: Combates de boxeo vistos de lado y desde arriba a la vez: se lanzan directos, ganchos y golpes al cuerpo contra rivales
+  cada vez más duros, con un medidor de fuerza para cada boxeador.
+curiosidad: Fue el primer juego de Yu Suzuki, el creador de Out Run, Space Harrier y Shenmue.
+
+@ Congo Bongo
+año: 1983
+desarrolla: Sega
+edita: Sega
+género: Plataformas
+jugadores: 1-2
+sinopsis: Un cazador persigue al gorila Bongo, que le ha gastado una broma, subiendo por una montaña en perspectiva isométrica,
+  esquivando cocos, monos y rinocerontes.
+curiosidad: La recreativa de 1983 se parecía tanto a Donkey Kong que se la conocía como «el Donkey Kong en 3D».
+
+@ Star Jacker
+año: 1983
+desarrolla: Sega
+edita: Sega
+género: Matamarcianos
+jugadores: 1
+sinopsis: Una formación de cuatro naves en fila avanza por un paisaje en diagonal disparando a todo lo que se mueve. Cada impacto
+  le cuesta una nave a la formación.
+curiosidad: Es de los primeros juegos de la consola, de su primer año en las tiendas.
+
+@ Sega-Galaga
+año: 1983
+desarrolla: Sega
+edita: Sega
+género: Matamarcianos
+jugadores: 1-2
+también: Galaga
+sinopsis: La versión con licencia de Namco del clásico: las naves enemigas entran en formación y bajan en picado, y los jefes
+  pueden capturar tu caza con un rayo para que lo recuperes y dispares con dos.
+curiosidad: Llegó a la SG-1000 en 1983, dos años antes que la versión de la Famicom.
+
+@ Hang-On II
+año: 1985
+desarrolla: Sega
+edita: Sega
+género: Carreras
+jugadores: 1
+sinopsis: Carreras de motos contra el reloj, con controles de paso y curvas que hay que tomar inclinándose a tiempo, en una
+  adaptación de la recreativa Hang-On de Yu Suzuki.
+curiosidad: Pese al número, no es una segunda parte; en la Mark III salió otra versión distinta de la misma recreativa.
+
+@ Zaxxon
+año: 1985
+desarrolla: Sega
+edita: Sega
+género: Matamarcianos
+jugadores: 1
+sinopsis: Una nave sobrevuela fortalezas en perspectiva isométrica, controlando la altura para pasar entre muros y campos de
+  fuerza, hasta enfrentarse al robot Zaxxon.
+curiosidad: La recreativa de 1982 fue de las primeras con vista isométrica y con sombra para indicar la altura.
+
+@ Ninja Princess
+año: 1986
+desarrolla: Sega
+edita: Sega
+género: Acción
+jugadores: 1
+sinopsis: La princesa Kurumi, entrenada como ninja, recorre el país lanzando cuchillos y usando técnicas de ninjutsu para
+  recuperar su castillo de manos de los traidores.
+curiosidad: La recreativa se llamaba Sega Ninja fuera de Japón, y su vista desde arriba recuerda a Commando.
+
+@ Doki Doki Penguin Land
+año: 1985
+desarrolla: Sega
+edita: Sega
+género: Puzles
+jugadores: 1
+sinopsis: Un pingüino tiene que bajar su huevo hasta el fondo de cada pantalla rompiendo bloques, sin que el huevo caiga desde muy
+  alto ni lo alcancen los osos polares.
+curiosidad: Su secuela, Penguin Land, salió en la Master System con más de cincuenta niveles y un editor.
+
+@ Wonder Boy
+año: 1986
+desarrolla: Escape
+edita: Sega
+género: Plataformas
+jugadores: 1
+sinopsis: Tom-Tom corre por bosques, cuevas y mares para rescatar a su novia Tina del rey malvado. Tiene que comer fruta sin
+  parar porque la energía se le acaba, y puede lanzar hachas y subirse a un monopatín.
+curiosidad: El estudio Escape cambió después su nombre a Westone, el de la saga Monster World.
+
+@ The Castle
+año: 1986
+desarrolla: ASCII
+edita: Sega
+género: Puzles, plataformas
+jugadores: 1
+sinopsis: Un príncipe recorre un castillo de un centenar de salas para rescatar a la princesa Margarita. Cada sala es un puzle de
+  bloques, llaves y puertas de colores.
+curiosidad: Su cartucho lleva 8 KB de memoria propia para el mapa del castillo, algo raro en la consola.
+
+@ Elevator Action
+año: 1985
+desarrolla: Sega
+edita: Sega
+género: Acción
+jugadores: 1
+sinopsis: El espía Otto baja por un edificio usando ascensores y escaleras, recogiendo documentos secretos tras las puertas rojas
+  mientras esquiva a los agentes enemigos, hasta llegar al coche de huida.
+curiosidad: La recreativa era de Taito, que se la licenció a Sega para su consola.
+
+@ Golgo 13
+año: 1984
+desarrolla: Sega
+edita: Sega
+género: Acción
+jugadores: 1
+sinopsis: El francotirador Duke Togo, protagonista del manga de Takao Saito, cumple misiones disparando a los enemigos que
+  aparecen en pantalla. Es una de las primeras adaptaciones de este manga a un videojuego, anterior a las versiones de NES.
+curiosidad: El manga Golgo 13 empezó en 1968 y sigue publicándose, con más de doscientos volúmenes.
+
+@ Monaco GP
+año: 1983
+desarrolla: Sega
+edita: Sega
+género: Carreras
+jugadores: 1
+sinopsis: Carreras vistas desde arriba entre el tráfico, con tramos de túnel, puentes y agua, en la adaptación de la recreativa de
+  1979. Hay que adelantar sin rozar a los demás coches y vigilar el tiempo, porque la carretera se estrecha y cambia a medida que se avanza.
+curiosidad: La recreativa original no tenía procesador: funcionaba con lógica de circuitos.
+
+@ Pitfall II: The Lost Caverns
+año: 1985
+desarrolla: Sega
+edita: Sega
+género: Plataformas, aventura
+jugadores: 1
+también: Pitfall II
+sinopsis: Pitfall Harry explora cavernas en busca de tesoros, en una versión hecha por Sega que cambia el mapa y añade fases del
+  original de Activision.
+curiosidad: Sega también la llevó a recreativas con el sistema System 1.
+

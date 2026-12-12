@@ -1,0 +1,150 @@
+# SOMA_696_JUEGOTECA: Game Gear
+nombre: Game Gear
+fabricante: Sega
+año: 1990
+cpu: Zilog Z80 a 3,58 MHz
+sonido: SN76489 con salida estéreo por los auriculares
+imagen: pantalla LCD a color retroiluminada de 3,2 pulgadas, 160 × 144 píxeles, 32 colores de una paleta de 4096
+ventas: unos 10 millones
+color: 0E7490
+resumen: La consola portátil de Sega, rival de la Game Boy. Por dentro es casi una Master System con más colores y una pantalla
+  a color iluminada, lo que la hacía mucho más vistosa, pero seis pilas le duraban apenas unas horas.
+curiosidad: Con el adaptador Master Gear podía jugar a los cartuchos de Master System, y con el sintonizador TV Tuner se convertía en
+  un televisor de bolsillo.
+
+libretro: Sega - Game Gear
+@ Sonic the Hedgehog 2
+año: 1992
+desarrolla: Aspect
+edita: Sega
+género: Plataformas
+jugadores: 1
+sinopsis: Robotnik ha secuestrado a Tails, y Sonic tiene que recorrer sus zonas y reunir las Esmeraldas del Caos para rescatarlo.
+  Es un juego distinto del de Mega Drive con el mismo nombre, hecho para la pantalla pequeña.
+
+@ Sonic the Hedgehog
+año: 1991
+desarrolla: Ancient
+edita: Sega
+género: Plataformas
+jugadores: 1
+también: Sonic 1
+sinopsis: La aventura de 8 bits de Sonic, adaptada a la pantalla pequeña de la Game Gear: seis zonas con sus esmeraldas escondidas,
+  una cámara más cercana y la paleta de más colores de la portátil.
+curiosidad: Es la misma base que la de Master System, con los gráficos rehechos para la pantalla de 160 × 144.
+
+@ Columns
+año: 1990
+desarrolla: Sega
+edita: Sega
+género: Puzles
+jugadores: 1-2
+sinopsis: Caen columnas de tres joyas que se pueden reordenar mientras bajan. Tres o más iguales en línea, en cualquier dirección,
+  desaparecen y hacen caer las de arriba en cadena.
+curiosidad: Fue la respuesta de Sega a Tetris y venía con la consola en muchos países.
+
+@ The G.G. Shinobi
+año: 1991
+desarrolla: Sega
+edita: Sega
+género: Acción, plataformas
+jugadores: 1
+también: The GG Shinobi|Shinobi
+sinopsis: Cuatro ninjas del clan Oboro han sido capturados y Joe Musashi, el ninja rojo, va a liberarlos. Cada uno que rescata se
+  une al equipo con su propia habilidad, como andar sobre el agua o subir por las paredes.
+curiosidad: Su música es de Yuzo Koshiro, que también firmó la de The Revenge of Shinobi.
+
+@ Sonic Chaos
+año: 1993
+desarrolla: Aspect
+edita: Sega
+género: Plataformas
+jugadores: 1
+también: Sonic & Tails
+sinopsis: Robotnik roba la Esmeralda Roja y el resto se dispersan por las dimensiones. Sonic y Tails, que por primera vez se puede
+  elegir, recorren seis zonas con zapatillas cohete y muelles saltarines.
+curiosidad: También salió para la Master System, aunque solo en Europa y Brasil.
+
+@ Sonic Triple Trouble
+año: 1994
+desarrolla: Aspect
+edita: Sega
+género: Plataformas
+jugadores: 1
+también: Sonic & Tails 2
+sinopsis: Las Esmeraldas del Caos vuelven a perderse, y Sonic y Tails compiten por ellas con Knuckles, engañado otra vez por
+  Robotnik, y con un nuevo cazatesoros, la comadreja Fang.
+curiosidad: Fang solo ha protagonizado juegos en portátiles y se convirtió en un personaje de culto.
+
+@ Tails Adventure
+año: 1995
+desarrolla: Aspect
+edita: Sega
+género: Aventura, plataformas
+jugadores: 1
+sinopsis: Tails, solo en su isla, se enfrenta a un ejército de pájaros que quiere las Esmeraldas del Caos. Más lento y pausado que los
+  Sonic: se exploran zonas y se consiguen objetos, como bombas y un minisubmarino, para llegar a sitios nuevos.
+curiosidad: Es más un juego de exploración que de velocidad, algo raro en la saga.
+
+@ Shining Force: The Sword of Hajya
+año: 1993
+desarrolla: Sega
+edita: Sega
+género: Rol, estrategia
+jugadores: 1
+también: Shining Force Gaiden II
+sinopsis: El ejército de Iom invade el reino de Cypress y roba la espada de Hajya. El joven Deanna reúne una fuerza de guerreros para
+  recuperarla en batallas tácticas por turnos.
+curiosidad: Fue el único Shining Force de Game Gear que salió de Japón en su momento.
+
+@ Defenders of Oasis
+año: 1992
+desarrolla: Sega
+edita: Sega
+género: Rol
+jugadores: 1
+sinopsis: Un príncipe de Shanadar, con un genio de la lámpara y tres compañeros, se enfrenta al dios oscuro Ahriman que amenaza las
+  tierras del desierto. Combates por turnos y un mundo inspirado en Las mil y una noches.
+curiosidad: Era uno de los pocos juegos de rol largos de la portátil en Occidente.
+
+@ Gunstar Heroes
+año: 1995
+desarrolla: M2
+edita: Sega
+género: Acción, disparos
+jugadores: 1
+sinopsis: Una versión para la portátil del juego de Treasure: Red y Blue siguen combinando armas, ahora con fases reorganizadas y
+  jefes rediseñados para la pantalla pequeña.
+curiosidad: Fue uno de los primeros trabajos de M2, el estudio que luego se especializó en recuperar clásicos.
+
+@ GG Aleste
+año: 1991
+desarrolla: Compile
+edita: Compile
+género: Matamarcianos
+jugadores: 1
+sinopsis: La piloto Ellinor despega para defender la Tierra en un matamarcianos vertical rapidísimo, con armas numeradas que se
+  mejoran y muchos enemigos en pantalla para ser una portátil.
+curiosidad: Solo se publicó en Japón; su continuación sí llegó a Occidente, como Power Strike II.
+
+@ Castle of Illusion Starring Mickey Mouse
+año: 1991
+desarrolla: Sega
+edita: Sega
+género: Plataformas
+jugadores: 1
+también: Castle of Illusion
+sinopsis: Mickey entra en el castillo de la bruja Mizrabel para rescatar a Minnie, en la versión de 8 bits de la aventura adaptada a
+  la pantalla de la portátil.
+curiosidad: Comparte las fases de la versión de Master System, pero la cámara está más cerca.
+
+@ Wonder Boy: The Dragon's Trap
+año: 1992
+desarrolla: Westone
+edita: Sega
+género: Aventura, plataformas
+jugadores: 1
+también: Monster World II
+sinopsis: El héroe, convertido en hombre lagarto por una maldición, explora un mundo interconectado y cambia de forma para encontrar
+  la Cruz de la Salamandra que deshará el hechizo.
+curiosidad: Es la conversión del juego de Master System, con la paleta de colores más rica de la Game Gear.

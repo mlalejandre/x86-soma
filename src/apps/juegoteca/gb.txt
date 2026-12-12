@@ -1,0 +1,191 @@
+# SOMA_707_GAMEBOY: Game Boy
+nombre: Game Boy
+fabricante: Nintendo
+año: 1989
+cpu: Sharp SM83 (de la familia del Z80) a 4,19 MHz
+sonido: 4 canales: dos de onda cuadrada (uno con barrido), uno de onda programable y uno de ruido; estéreo por los auriculares
+imagen: 160 × 144 píxeles en 4 tonos de verde, un plano de fondo, una ventana y 40 sprites (10 por línea)
+ventas: 118,69 millones, contando la Game Boy Color
+color: 65803A
+resumen: La consola portátil de Nintendo, diseñada por el equipo de Gunpei Yokoi. Frente a rivales en color, apostó por una
+  pantalla verde, pilas que duraban decenas de horas y un precio bajo, y ganó. Tetris, que la acompañaba en la caja, la convirtió
+  en un fenómeno, y Pokémon le dio una segunda vida años después.
+curiosidad: Una Game Boy que quedó medio quemada en un bombardeo de la guerra del Golfo siguió funcionando, y se expuso así en la
+  tienda de Nintendo en Nueva York.
+libretro: Nintendo - Game Boy
+
+@ Tetris
+año: 1989
+desarrolla: Nintendo R&D1
+edita: Nintendo
+género: Puzles
+jugadores: 1-2
+sinopsis: Las piezas de cuatro cuadrados caen y hay que girarlas y colocarlas para completar líneas, que desaparecen. Con el cable,
+  dos jugadores se mandan líneas el uno al otro.
+curiosidad: Venía con la consola en América y Europa, y fue la mejor razón para comprarla: vendió más de 35 millones.
+
+@ Super Mario Land
+año: 1989
+desarrolla: Nintendo R&D1
+edita: Nintendo
+género: Plataformas
+jugadores: 1
+sinopsis: Mario recorre los cuatro reinos de Sarasaland, con fases en submarino y en avión, para rescatar a la princesa Daisy del
+  alienígena Tatanga. Es el primer Mario de Game Boy.
+curiosidad: Fue la primera aparición de Daisy, que luego se haría un sitio en los juegos de deportes de Mario.
+
+@ Super Mario Land 2: 6 Golden Coins
+año: 1992
+desarrolla: Nintendo R&D1
+edita: Nintendo
+género: Plataformas
+jugadores: 1
+también: Super Mario Land 2|6 Golden Coins
+caratula: Super Mario Land 2 - 6 Golden Coins (USA, Europe)
+sinopsis: Mario vuelve a su castillo y lo encuentra en manos de un usurpador. Para recuperarlo debe reunir seis monedas de oro
+  repartidas por zonas que se eligen en un mapa.
+curiosidad: El usurpador era Wario, que apareció aquí por primera vez.
+
+@ Wario Land: Super Mario Land 3
+año: 1994
+desarrolla: Nintendo R&D1
+edita: Nintendo
+género: Plataformas
+jugadores: 1
+también: Wario Land|Super Mario Land 3
+caratula: Wario Land - Super Mario Land 3 (World)
+sinopsis: Wario, que se ha quedado sin castillo, asalta la isla de los piratas del Capitán Sirope para robar su tesoro y comprarse
+  uno nuevo, a cabezazos y con cascos que le dan poderes.
+curiosidad: Fue el primer juego protagonizado por Wario, que desde entonces tiene saga propia.
+
+@ The Legend of Zelda: Link's Awakening
+año: 1993
+desarrolla: Nintendo EAD
+edita: Nintendo
+género: Aventura, acción
+jugadores: 1
+también: Link's Awakening|Zelda Link's Awakening|Yume o Miru Shima
+caratula: Legend of Zelda, The - Link's Awakening (USA, Europe)
+sinopsis: Tras un naufragio, Link despierta en la isla de Koholint y debe reunir los ocho instrumentos de las sirenas para despertar
+  al Pez del Viento, que duerme en un huevo en lo alto de una montaña.
+curiosidad: Empezó como un proyecto fuera de horas para llevar A Link to the Past a la Game Boy, y acabó siendo un juego nuevo.
+
+@ Pokémon Red
+año: 1996
+desarrolla: Game Freak
+edita: Nintendo
+género: Rol
+jugadores: 1-2
+también: Pokemon Red|Pokémon Blue|Pokemon Blue|Pokémon Rojo|Pokémon Azul|Pocket Monsters
+caratula: Pokemon - Red Version (USA, Europe) (SGB Enhanced)
+sinopsis: Un niño de Pueblo Paleta sale a recorrer la región de Kanto para atrapar y entrenar a los 151 Pokémon y vencer a los
+  ocho líderes de gimnasio. La edición roja y la azul tienen Pokémon distintos, y para completarlo hay que intercambiar con el cable.
+curiosidad: Mew, el Pokémon número 151, lo metió Shigeki Morimoto a última hora, en el poco espacio que quedaba en el cartucho.
+
+@ Kirby's Dream Land
+año: 1992
+desarrolla: HAL Laboratory
+edita: Nintendo
+género: Plataformas
+jugadores: 1
+también: Hoshi no Kirby
+sinopsis: Kirby recorre Dream Land tragándose a los enemigos y escupiéndolos, y flotando inflado, para recuperar la comida que le
+  ha robado el rey Dedede.
+curiosidad: Fue el primer juego de Kirby, creado por Masahiro Sakurai. En la caja americana Kirby salía blanco, no rosa.
+
+@ Metroid II: Return of Samus
+año: 1991
+desarrolla: Nintendo R&D1
+edita: Nintendo
+género: Acción, exploración
+jugadores: 1
+también: Metroid II
+caratula: Metroid II - Return of Samus (World)
+sinopsis: Samus Aran baja al planeta SR388 para acabar con todos los Metroid, que mudan y se hacen más peligrosos en cada forma. Hay que destruir 39 Metroid para llegar a la reina, y un contador en la pantalla dice cuántos quedan.
+curiosidad: Al final, una cría de Metroid sigue a Samus como si fuera su madre, y de ahí parte Super Metroid.
+
+@ Dr. Mario
+año: 1990
+desarrolla: Nintendo R&D1
+edita: Nintendo
+género: Puzles
+jugadores: 1-2
+sinopsis: Mario, de médico, lanza cápsulas de dos colores dentro de un frasco para acabar con los virus juntando cuatro del mismo
+  color en línea. Se eligen la velocidad y el número de virus, y dos jugadores pueden enfrentarse con el cable.
+curiosidad: Sus dos músicas, Fever y Chill, se eligen antes de empezar.
+
+@ Castlevania: The Adventure
+año: 1989
+desarrolla: Konami
+edita: Konami
+género: Acción, plataformas
+jugadores: 1
+también: Dracula Densetsu
+caratula: Castlevania - The Adventure (USA)
+sinopsis: Christopher Belmont, un antepasado de Simon, sube al castillo de Drácula con su látigo, que se mejora y lanza fuego. Es el primer Castlevania de Game Boy, y al recibir un golpe el látigo pierde su mejora.
+curiosidad: Fue el primer Castlevania para una portátil.
+
+@ Gargoyle's Quest
+año: 1990
+desarrolla: Capcom
+edita: Capcom
+género: Acción, rol
+jugadores: 1
+también: Red Arremer
+sinopsis: Firebrand, la gárgola roja, recorre el Reino de los Demonios con fases de acción en las que vuela y se pega a las paredes
+  para salvarlo de los Destructores.
+curiosidad: Firebrand era el enemigo más odiado de Ghosts 'n Goblins, y aquí se convirtió en protagonista.
+
+@ The Final Fantasy Legend
+año: 1989
+desarrolla: Square
+edita: Square
+género: Rol
+jugadores: 1
+también: Final Fantasy Legend|Makai Toushi SaGa|SaGa
+caratula: Final Fantasy Legend, The (USA)
+sinopsis: Cuatro aventureros suben por una torre que conecta varios mundos para llegar al paraíso que, según la leyenda, hay en lo
+  más alto. En Japón es el primer SaGa, y los personajes pueden ser humanos, mutantes o monstruos, que mejoran de forma distinta.
+curiosidad: Era el primer SaGa; en América lo llamaron Final Fantasy para venderlo mejor. Fue el primer millón de Square.
+
+@ Mega Man: Dr. Wily's Revenge
+año: 1991
+desarrolla: Minakuchi Engineering
+edita: Capcom
+género: Acción, plataformas
+jugadores: 1
+también: Mega Man|Rockman World
+caratula: Mega Man - Dr. Wily's Revenge (USA)
+sinopsis: Mega Man se enfrenta otra vez a cuatro robots de Mega Man y a cuatro de Mega Man 2, y al final a Enker, un robot hecho
+  para cazarlo. Las armas de los jefes vencidos se usan contra los demás, como en las entregas de NES.
+curiosidad: Enker fue el primero de los Mega Man Killers, enemigos que solo salieron en las versiones de Game Boy.
+
+@ Donkey Kong Land
+año: 1995
+desarrolla: Rare
+edita: Nintendo
+género: Plataformas
+jugadores: 1
+sinopsis: Donkey Kong y Diddy recuperan su montón de plátanos, robado otra vez por el rey K. Rool, en fases nuevas al estilo de
+  Donkey Kong Country. Lo hizo Rare y mantiene los barriles, las letras K-O-N-G y los animales amigos de la versión de Super Nintendo.
+curiosidad: Su cartucho era de color amarillo plátano.
+
+@ Contra: Operation C
+año: 1991
+desarrolla: Konami
+edita: Konami
+género: Acción
+jugadores: 1
+también: Operation C|Probotector
+sinopsis: Bill Rizer vuelve para frenar un plan con células alienígenas, en fases de vista lateral y de vista desde arriba. Es una entrega propia para la portátil, con cinco fases y el disparo extendido de la saga.
+curiosidad: En Europa se llamó Probotector y, como en las otras versiones de allí, los soldados eran robots.
+
+@ Final Fantasy Adventure
+año: 1991
+desarrolla: Square
+edita: Square
+género: Rol, acción
+jugadores: 1
+también: Mystic Quest|Seiken Densetsu
+sinopsis: Un esclavo gladiador escapa y se une a una joven para impedir que el Señor Oscuro se haga con el Árbol del Maná. En Japón se llama Seiken Densetsu y es el primer juego de la saga Mana, con combates en tiempo real.
+curiosidad: Es el primer juego de la saga Mana (Secret of Mana fue su continuación); en Europa se llamó Mystic Quest.

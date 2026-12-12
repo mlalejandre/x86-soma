@@ -29,7 +29,7 @@ int gui_agent_cancel(void);
 int gui_agent_busy(void);
 int gui_agent_submit_chat(const char *mision);
 
-static const uint32_t COL[AGE_N] = { 0x0038BDF8, 0x0034D399, 0x00F59E0B, 0x0022C55E, 0x000EA5E9, 0x00A78BFA, 0x00F472B6, 0x00FB7185, 0x00FACC15 };
+static const uint32_t COL[AGE_N] = { 0x0038BDF8, 0x0034D399, 0x00F59E0B, 0x0022C55E, 0x000EA5E9, 0x00A78BFA, 0x00F472B6, 0x00FB7185, 0x00FACC15, 0x00F43F5E };   /* SOMA_726_JUGADOR: rojo de los mandos */
 static uint32_t g_ver = 1, g_visto; static uint64_t g_t;
 static int g_scroll, g_hover_prob = -1;
 static char g_msg[160]; static uint32_t g_msg_col = C_DIM;

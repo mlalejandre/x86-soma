@@ -6,7 +6,7 @@
  * prueba en el anfitrion: tests/test_agentes_338.c); en SOMA la alimentan gui_fase, gui_fase_orden y el hilo del agente. */
 #include <stdint.h>
 
-enum { AGE_LCM, AGE_MAYORDOMO, AGE_INVESTIGADOR, AGE_PROGRAMADOR, AGE_MAQUETADOR, AGE_HERRAMIENTAS, AGE_MODELO, AGE_VOZ, AGE_MATEMATICO, AGE_N };   /* SOMA_373_MATEMATICO */
+enum { AGE_LCM, AGE_MAYORDOMO, AGE_INVESTIGADOR, AGE_PROGRAMADOR, AGE_MAQUETADOR, AGE_HERRAMIENTAS, AGE_MODELO, AGE_VOZ, AGE_MATEMATICO, AGE_JUGADOR, AGE_N };   /* SOMA_373_MATEMATICO; SOMA_726_JUGADOR */
 enum { AGF_EN_CURSO, AGF_BIEN, AGF_ERROR, AGF_DETENIDA };
 
 #define AGR_MIS   24                              /* misiones que se recuerdan */

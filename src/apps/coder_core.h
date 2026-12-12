@@ -54,6 +54,7 @@ struct cc_env {
 #define CC_LANG_JS     3      /* SOMA_275_HTML: JavaScript (orden js; ventana con win.*). Usa check_src y run_src como Python */
 #define CC_LESSONS_JS  "/agent/coder_lessons_js.txt"
 #define CC_LANG_HTML   4      /* SOMA_275_HTML: pagina web de un solo archivo (orden html). check_src = comprobar; run_src = comprobar tambien */
+#define CC_LANG_MD     5      /* SOMA_723_CREADOR_MD: un juego de Mega Drive en Python (mdpy): check_src lo compila en el proceso de la consola */
 #define CC_LESSONS_HTML "/agent/coder_lessons_html.txt"
 
 struct cc_result {

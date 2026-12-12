@@ -1,0 +1,281 @@
+# SOMA_696_JUEGOTECA: Super Nintendo / Super Famicom
+nombre: Super Nintendo
+fabricante: Nintendo
+año: 1990
+cpu: Ricoh 5A22 (un 65C816 de 16 bits) a 3,58 MHz como mucho
+sonido: Sony SPC700 con el DSP de 8 voces con muestras y eco
+imagen: 256 × 224 píxeles (hasta 512 × 448), 256 colores a la vez de una paleta de 32 768, modo 7
+ventas: unos 49 millones
+color: 4C1D95
+resumen: La Super Famicom salió en Japón en noviembre de 1990, y la Super Nintendo en Norteamérica en 1991 y en Europa en 1992.
+  Su modo 7 (un plano que se gira y se escala), su sonido de muestras y los chips de los cartuchos, como el Super FX, la hicieron
+  la consola de 16 bits más vendida.
+curiosidad: Algunos cartuchos llevaban su propio procesador: Star Fox fue de los primeros juegos con polígonos en casa gracias al
+  Super FX.
+
+libretro: Nintendo - Super Nintendo Entertainment System
+@ Super Mario World
+año: 1990
+desarrolla: Nintendo
+edita: Nintendo
+género: Plataformas
+jugadores: 1-2
+sinopsis: De vacaciones en Dinosaur Land, la princesa Peach desaparece. Mario y Luigi recorren la isla con la ayuda de Yoshi, un
+  dinosaurio que se come a los enemigos, y buscan salidas secretas que abren caminos nuevos en el mapa.
+curiosidad: Venía con la consola en muchos países, y su mapa tiene 96 salidas.
+
+@ The Legend of Zelda: A Link to the Past
+año: 1991
+desarrolla: Nintendo
+edita: Nintendo
+género: Aventura
+jugadores: 1
+también: Zelda no Densetsu: Kamigami no Triforce|A Link to the Past
+sinopsis: El mago Agahnim hace desaparecer a los descendientes de los siete sabios para abrir el camino al Mundo Oscuro. Link
+  descubre que Hyrule tiene un reflejo retorcido y viaja entre los dos mundos para salvar a Zelda.
+curiosidad: Su estructura, con un mundo de luz y otro de sombras, ha servido de modelo a la saga durante décadas.
+
+@ Super Metroid
+año: 1994
+desarrolla: Nintendo
+edita: Nintendo
+género: Acción, aventura
+jugadores: 1
+sinopsis: La cría de metroid que Samus dejó en un laboratorio es robada por Ridley. La cazarrecompensas vuelve a Zebes y explora un
+  planeta enorme y silencioso que se abre con cada nueva habilidad.
+curiosidad: Con 24 megabits era uno de los cartuchos más grandes de la consola, y es el modelo de todo un género, los
+  «metroidvania».
+
+@ Donkey Kong Country
+año: 1994
+desarrolla: Rare
+edita: Nintendo
+género: Plataformas
+jugadores: 1-2
+sinopsis: King K. Rool ha robado la reserva de plátanos de Donkey Kong. Con su sobrino Diddy recorre selvas, minas y fábricas,
+  montando en rinocerontes y peces espada, y cambia de personaje en cualquier momento.
+curiosidad: Sus gráficos se modelaron en 3D en estaciones de trabajo Silicon Graphics y se convirtieron en sprites.
+
+@ Donkey Kong Country 2: Diddy's Kong Quest
+año: 1995
+desarrolla: Rare
+edita: Nintendo
+género: Plataformas
+jugadores: 1-2
+también: Donkey Kong Country 2
+sinopsis: Esta vez K. Rool secuestra a Donkey Kong, y Diddy y su novia Dixie, que planea girando la coleta, van a la isla de los
+  Kremlings, entre barcos piratas, colmenas y montañas rusas.
+curiosidad: Su banda sonora, de David Wise, es de las más celebradas de la consola.
+
+@ Super Mario Kart
+año: 1992
+desarrolla: Nintendo
+edita: Nintendo
+género: Carreras
+jugadores: 1-2
+sinopsis: Ocho personajes de Mario compiten en karts por circuitos con plátanos, caparazones y setas. Además de los campeonatos,
+  hay un modo batalla para romper los globos del rival.
+curiosidad: Lleva un chip DSP en el cartucho para ayudar con los cálculos del Modo 7, y empezó una de las sagas más vendidas.
+
+@ Chrono Trigger
+año: 1995
+desarrolla: Square
+edita: Square
+género: Rol
+jugadores: 1
+sinopsis: Una feria, un invento y un portal llevan a Crono y sus amigos a viajar entre épocas, de la prehistoria a un futuro
+  devastado, para impedir que en 1999 Lavos destruya el mundo. Tiene muchos finales distintos.
+curiosidad: Juntó a Hironobu Sakaguchi (Final Fantasy), Yuji Horii (Dragon Quest) y Akira Toriyama (Dragon Ball).
+
+@ Final Fantasy VI
+año: 1994
+desarrolla: Square
+edita: Square
+género: Rol
+jugadores: 1
+también: Final Fantasy III
+sinopsis: El Imperio Gestahliano ha recuperado la magia esclavizando a los espers. Terra, una joven que puede usarla de forma natural,
+  y un grupo de catorce personajes se rebelan contra el Imperio y contra el bufón Kefka.
+curiosidad: En Estados Unidos se llamó Final Fantasy III porque allí no habían salido todos los anteriores.
+
+@ Street Fighter II
+año: 1992
+desarrolla: Capcom
+edita: Capcom
+género: Lucha
+jugadores: 1-2
+también: Street Fighter II: The World Warrior
+sinopsis: Ocho luchadores de todo el mundo compiten en el torneo de M. Bison, con golpes especiales que se hacen con giros del mando.
+  Cuando se gana a todos, esperan los cuatro jefes.
+curiosidad: Fue uno de los primeros cartuchos de 16 megabits y vendió millones de copias, a menudo junto con la consola.
+
+@ Star Fox
+año: 1993
+desarrolla: Nintendo, Argonaut
+edita: Nintendo
+género: Matamarcianos
+jugadores: 1
+también: Starwing
+sinopsis: Fox McCloud y su escuadrón defienden el sistema Lylat del científico Andross a bordo de los Arwing, en polígonos en tres
+  dimensiones, por rutas de dificultad distinta.
+curiosidad: Su cartucho llevaba el chip Super FX, un procesador para gráficos 3D. En Europa se llamó Starwing.
+
+@ Secret of Mana
+año: 1993
+desarrolla: Square
+edita: Square
+género: Rol, acción
+jugadores: 1-3
+también: Seiken Densetsu 2
+sinopsis: Un muchacho saca una espada oxidada de una piedra y desata la invasión de monstruos. Con una chica y un duende recorre el
+  mundo en combates en tiempo real y menús en forma de anillo.
+curiosidad: Con el adaptador multitap, tres personas pueden jugar a la vez a la aventura completa.
+
+@ EarthBound
+año: 1994
+desarrolla: Ape, HAL Laboratory
+edita: Nintendo
+género: Rol
+jugadores: 1
+también: Mother 2
+sinopsis: Un meteorito cae cerca de casa de Ness, un niño de Onett, y de él sale un mensaje del futuro. Con un bate de béisbol y
+  poderes psíquicos recorre un mundo parecido a Estados Unidos lleno de enemigos absurdos.
+curiosidad: Lo escribió Shigesato Itoi, y su humor y su historia lo han convertido en un juego de culto.
+
+@ Super Castlevania IV
+año: 1991
+desarrolla: Konami
+edita: Konami
+género: Acción, plataformas
+jugadores: 1
+también: Akumajou Dracula
+sinopsis: Simon Belmont vuelve al castillo de Drácula con un látigo que ahora se mueve en ocho direcciones y sirve para engancharse
+  y balancearse. Algunas salas giran gracias al Modo 7.
+curiosidad: Es una nueva versión del primer Castlevania más que una continuación.
+
+@ Contra III: The Alien Wars
+año: 1992
+desarrolla: Konami
+edita: Konami
+género: Acción, disparos
+jugadores: 1-2
+también: Super Probotector: Alien Rebels|Contra Spirits
+sinopsis: Los alienígenas arrasan una ciudad en 2636 y dos comandos se enfrentan a ellos con dos armas a la vez, colgados de
+  misiles o en fases vistas desde arriba que giran con el Modo 7.
+curiosidad: Lo dirigió Nobuya Nakazato, que después hizo Contra: Hard Corps en la Mega Drive.
+
+@ F-Zero
+año: 1990
+desarrolla: Nintendo
+edita: Nintendo
+género: Carreras
+jugadores: 1
+sinopsis: Carreras de naves que flotan sobre pistas en el año 2560. Se recarga la energía en la línea de boxes y cada choque la
+  gasta, a velocidades de más de 400 km/h.
+curiosidad: Salió con la consola en Japón para lucir el Modo 7, que gira y escala un plano entero.
+
+@ Super Mario World 2: Yoshi's Island
+año: 1995
+desarrolla: Nintendo
+edita: Nintendo
+género: Plataformas
+jugadores: 1
+también: Yoshi's Island
+sinopsis: Una cigüeña lleva a dos bebés cuando Kamek secuestra a uno. Los Yoshis se pasan al bebé Mario de uno a otro por la isla,
+  lanzando huevos que rebotan, para rescatar a Luigi.
+curiosidad: Su aspecto de dibujo hecho con ceras se consiguió con el chip Super FX2.
+
+@ Mega Man X
+año: 1993
+desarrolla: Capcom
+edita: Capcom
+género: Acción, plataformas
+jugadores: 1
+también: Rockman X
+sinopsis: Un siglo después de Mega Man, el robot X lucha contra los reploids rebeldes de Sigma. Puede subir por las paredes, hacer
+  carreras rápidas y encontrar piezas de armadura escondidas.
+curiosidad: Su primera fase está pensada para enseñar a jugar sin decir nada, y se cita a menudo como ejemplo de diseño.
+
+@ Super Punch-Out!!
+año: 1994
+desarrolla: Nintendo
+edita: Nintendo
+género: Deportes, lucha
+jugadores: 1
+sinopsis: Little Mac vuelve a los cuadriláteros en una vista por detrás con rivales enormes. Cada uno tiene su manera de atacar que
+  hay que aprender para pegar en el momento justo.
+curiosidad: Lo hizo el mismo equipo que la recreativa original de Punch-Out!!.
+
+@ Kirby Super Star
+año: 1996
+desarrolla: HAL Laboratory
+edita: Nintendo
+género: Plataformas
+jugadores: 1-2
+también: Kirby's Fun Pak
+sinopsis: Varios juegos en uno: aventuras cortas, una carrera contra el rey Dedede, un viaje espacial y la búsqueda de un tesoro.
+  Cada poder copiado tiene muchos movimientos y se puede convertir en un compañero que maneja otro jugador.
+curiosidad: En Europa se llamó Kirby's Fun Pak.
+
+@ Pilotwings
+año: 1990
+desarrolla: Nintendo
+edita: Nintendo
+género: Simulación
+jugadores: 1
+sinopsis: Una escuela de vuelo con avioneta, ala delta, paracaídas y mochila cohete. Cada prueba se puntúa por precisión y
+  aterrizaje, y al final hay una misión de rescate.
+curiosidad: Su cartucho lleva el chip DSP-1, el primero de los que usó la consola para cálculos en 3D.
+
+@ Super Mario RPG: Legend of the Seven Stars
+año: 1996
+desarrolla: Square
+edita: Nintendo
+género: Rol
+jugadores: 1
+también: Super Mario RPG
+sinopsis: Una espada gigante cae en el castillo de Bowser y rompe el camino de las estrellas. Mario, Bowser, la princesa y dos
+  personajes nuevos, Mallow y Geno, se unen para recuperar las siete estrellas.
+curiosidad: Fue la única colaboración entre Square y Nintendo en aquella época, y en sus combates por turnos hay que pulsar en el
+  momento justo.
+
+@ ActRaiser
+año: 1990
+desarrolla: Quintet
+edita: Enix
+género: Acción, estrategia
+jugadores: 1
+sinopsis: El Señor despierta y debe limpiar sus tierras de monstruos. Se alternan fases de acción con espada y una parte de
+  construir ciudades, guiando a la gente y mandando lluvias o rayos.
+curiosidad: Su música, de Yuzo Koshiro, fue de las primeras en demostrar la calidad del chip de sonido de la consola.
+
+@ Super Bomberman
+año: 1993
+desarrolla: Hudson Soft
+edita: Hudson Soft
+género: Laberintos
+jugadores: 1-4
+sinopsis: Bomberman pone bombas en un laberinto para abrir caminos y atrapar a los enemigos. En el modo batalla, hasta cuatro
+  amigos intentan atraparse entre ellos con las explosiones.
+curiosidad: Hudson lanzó con él su adaptador para cuatro mandos, el Super Multitap.
+
+@ Axelay
+año: 1992
+desarrolla: Konami
+edita: Konami
+género: Matamarcianos
+jugadores: 1
+sinopsis: Una nave defiende el sistema de Illis de una invasión. Las fases alternan entre vertical, con el suelo que se curva hacia
+  el horizonte, y horizontal, y se eligen las armas antes de despegar.
+curiosidad: El efecto del suelo que se curva aprovecha el Modo 7 para simular un cilindro.
+
+@ Terranigma
+año: 1995
+desarrolla: Quintet
+edita: Enix
+género: Rol, acción
+jugadores: 1
+también: Tenchi Souzou
+sinopsis: Ark, un chico de un pueblo subterráneo, abre una caja prohibida y deja congelados a todos. Para arreglarlo tendrá que
+  resucitar la superficie del planeta: los continentes, las plantas, los animales y la humanidad.
+curiosidad: No salió en Estados Unidos, pero sí en Europa, donde se tradujo al español.

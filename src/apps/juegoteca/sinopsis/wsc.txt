@@ -1,0 +1,27 @@
+# SOMA_730_SINOPSIS: sinopsis escritas para juegos del catalogo de WonderSwan Color (ver sinopsis/md.txt).
+
+@ Front Mission
+anio: 2002
+sinopsis: En 2090, un piloto de un wanzer, un robot de combate, busca venganza después de que su prometida muera en una emboscada. Es la versión para WonderSwan Color del juego de Super Famicom, con batallas por turnos.
+
+@ Golden Axe
+sinopsis: Ax Battler, Tyris Flare y Gilius Thunderhead cruzan el reino para vencer a Death Adder, con espadas, hachas y magias. Es una versión portátil de la recreativa de Sega.
+
+@ Makai Toushi Sa-Ga
+anio: 2002
+sinopsis: Cuatro aventureros suben por una torre que conecta varios mundos para llegar al paraíso de lo más alto. Es la versión en color del primer SaGa de Game Boy, el Final Fantasy Legend.
+
+@ Guilty Gear Petit
+anio: 2001
+sinopsis: Los luchadores de Guilty Gear, en versión pequeña y con cabezas grandes, se enfrentan en combates rápidos con sus golpes especiales. Es una entrega propia para la portátil.
+
+@ Tetris
+anio: 2002
+sinopsis: Caen piezas de cuatro cuadrados que hay que girar y encajar para completar líneas, que desaparecen. Es la versión en color del clásico para la portátil de Bandai.
+
+@ Wizardry Scenario 1 - Proving Grounds of the Mad Overlord
+anio: 2001
+sinopsis: Un grupo de aventureros baja por los diez pisos de la mazmorra del mago Werdna, en primera persona y casilla a casilla, para recuperar un amuleto. Es una versión del clásico de los juegos de rol de ordenador.
+
+
+

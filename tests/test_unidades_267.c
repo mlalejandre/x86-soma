@@ -74,6 +74,13 @@ int main(int argc, char **argv)
         CK(unid_anadir("/usuario/Documentos/hola.txt", "!", 1, 0) == 0 && unid_tam("/usuario/Documentos/hola.txt", &sz, 0) == 0 && sz == strlen(t) + 1, "anadir");
         CK(unid_escribir("/modelos/voz/x.bin", "x", 1, 0) == EXFAT_E_RO && unid_mkdir("/modelos/nueva", 0) == EXFAT_E_RO && unid_borrar("/modelos/voz", 0) == EXFAT_E_RO, "MODELOS es de solo lectura desde el VFS");
         CK(unid_escribir("/modelos/voz/ggml-prueba.bin", "lmgg1234", 8, 1) == 0, "un programa del sistema si puede escribir en MODELOS");
+        /* SOMA_732_ROMS_UNA: MODELOS/roms es la carpeta de ROM de las Consolas: ahi SOMA si escribe (y solo ahi) */
+        CK(unid_mkdir("/modelos/roms", 0) == 0 || unid_mkdir("/modelos/roms", 0) == EXFAT_E_EXIST || unid_tam("/modelos/roms", &sz, &dir) == 0, "SOMA_732: la carpeta roms de MODELOS");
+        CK(unid_mkdir("/modelos/roms/gameboy", 0) == 0 && unid_escribir("/modelos/roms/gameboy/a.gb", "rom", 3, 0) == 0
+           && unid_renombrar("/modelos/roms/gameboy/a.gb", "/modelos/roms/gameboy/b.gb", 0) == 0 && unid_borrar("/modelos/roms/gameboy/b.gb", 0) == 0, "SOMA_732: en MODELOS/roms se escribe, se renombra y se borra");
+        CK(unid_escribir("/modelos/ROMS/caratulas.txt", "x", 1, 0) == 0 && unid_borrar("/modelos/roms/caratulas.txt", 0) == 0, "SOMA_732: con mayusculas tambien (exFAT no las distingue)");
+        CK(unid_borrar("/modelos/roms", 0) == EXFAT_E_RO && unid_escribir("/modelos/romsx", "x", 1, 0) == EXFAT_E_RO && unid_escribir("/modelos/llm/roms", "x", 1, 0) == EXFAT_E_RO
+           && unid_renombrar("/modelos/roms/gameboy", "/modelos/gameboy", 0) == EXFAT_E_RO, "SOMA_732: pero no la propia carpeta roms ni nada fuera de ella");
         CK(unid_leer("/usuario/../modelos/voz/ggml-prueba.bin", 0, b, 8) == EXFAT_E_NAME && unid_escribir("/usuario/./x", "x", 1, 0) == EXFAT_E_NAME, "nada de . ni .. dentro de una unidad");
         CK(unid_renombrar("/usuario/Documentos/hola.txt", "/modelos/hola.txt", 1) == EXFAT_E_ARG, "no se mueve de una unidad a otra");
         CK(unid_mkdir("/usuario/Proyectos/juego", 0) == 0 && unid_renombrar("/usuario/Documentos/hola.txt", "/usuario/Proyectos/juego/hola.txt", 0) == 0, "carpetas y mover");

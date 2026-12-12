@@ -153,10 +153,32 @@ void md_esc8(struct md *m, uint32_t a, uint8_t v)
     }
     if ((a & 0xFFFF00) == 0xA13000) { escribe_ssf2(m, a, v); return; }
     if (es_vdp(a)) {
-        if ((a & 0x1F) >= 0x10 && (a & 0x1F) < 0x18) { if (a & 1) son_psg_esc(&m->son, m->mclk_68k, v); return; }
+        if ((a & 0x1F) >= 0x10 && (a & 0x1F) < 0x18) { if (a & 1) { if (m->deco_oye) m->deco_oye(m->deco_ctx, 1, 0, v, m->mclk_68k); son_psg_esc(&m->son, m->mclk_68k, v); } return; }
         md_esc16(m, a & ~1u, (uint16_t)(v << 8 | v));
         return;
     }
+}
+/* SOMA_718_MD_FLUIDEZ: cuanto para la DMA de la 68000 a la 68000. El VDP la hace en los huecos de acceso de cada linea: con imagen
+ * hay pocos (16 bytes por linea en 32 columnas, 18 en 40) y en el borrado vertical o con la imagen apagada muchos (167 y 205). A la
+ * VRAM va un byte por hueco; a la CRAM y la VSRAM, una palabra. Se cuenta linea a linea desde donde esta la 68000, asi que una DMA
+ * que empieza al final del borrado y sigue con imagen paga cada parte a su precio. */
+static int64_t dma_mclk(struct md *m, uint32_t n)
+{
+    struct vdp *v = &m->vdp;
+    int alto = vdp_alto(v), h40 = v->reg[12] & 1, vram = (v->codigo & 0x0F) == 1, lc = v->lineas_cuadro > 0 ? v->lineas_cuadro : 262;
+    int64_t t = m->mclk_68k, dentro = t - m->mclk_linea;
+    if (dentro < 0) dentro = 0;
+    int l = v->linea + (int)(dentro / MCLK_LINEA);
+    int64_t fin = m->mclk_linea + (dentro / MCLK_LINEA + 1) * MCLK_LINEA;
+    while (n) {
+        int libre = l % lc >= alto || !(v->reg[1] & 0x40);
+        int huecos = libre ? (h40 ? 205 : 167) : (h40 ? 18 : 16);
+        int64_t paso = MCLK_LINEA / (vram ? huecos / 2 : huecos);           /* reloj maestro por palabra */
+        int64_t caben = (fin - t) / paso;
+        if (caben >= (int64_t)n) { t += (int64_t)n * paso; break; }
+        n -= (uint32_t)caben; t = fin; fin += MCLK_LINEA; l++;
+    }
+    return t - m->mclk_68k;
 }
 void md_esc16(struct md *m, uint32_t a, uint16_t v)
 {
@@ -167,10 +189,10 @@ void md_esc16(struct md *m, uint32_t a, uint16_t v)
         switch (a & 0x1C) {
         case 0x00: vdp_esc_datos(vd, v); break;
         case 0x04: vdp_esc_ctrl(vd, v); break;
-        case 0x10: case 0x14: son_psg_esc(&m->son, m->mclk_68k, (uint8_t)v); return;
+        case 0x10: case 0x14: if (m->deco_oye) m->deco_oye(m->deco_ctx, 1, 0, (uint8_t)v, m->mclk_68k); son_psg_esc(&m->son, m->mclk_68k, (uint8_t)v); return;
         default: return;
         }
-        if (vd->dma_ciclos) { m->mclk_68k += (int64_t)vd->dma_ciclos * MCLK_68K; vd->dma_ciclos = 0; }
+        if (vd->dma_ciclos) { m->mclk_68k += dma_mclk(m, (uint32_t)vd->dma_ciclos); vd->dma_ciclos = 0; }   /* SOMA_718_MD_FLUIDEZ */
         return;
     }
     if (a >= 0xA00000 && a < 0xA10000) { md_esc8(m, a, (uint8_t)(v >> 8)); return; }
@@ -196,9 +218,9 @@ static void z80_esc(void *ctx, uint16_t a, uint8_t v)
     struct md *m = (struct md *)ctx;
     int64_t t = m->z80_busreq ? m->mclk_68k : m->mclk_z80;
     if (a < 0x4000) { m->zram[a & 0x1FFF] = v; return; }
-    if (a < 0x6000) { if (!m->z80_reset) son_ym_esc(&m->son, t, a & 3, v); return; }   /* con el Z80 en reset, el YM tambien */
+    if (a < 0x6000) { if (!m->z80_reset) { if (m->deco_oye) m->deco_oye(m->deco_ctx, 0, a & 3, v, t); son_ym_esc(&m->son, t, a & 3, v); } return; }   /* con el Z80 en reset, el YM tambien */
     if (a < 0x6100) { m->banco = ((m->banco >> 1) | ((uint32_t)(v & 1) << 8)) & 0x1FF; return; }
-    if (a == 0x7F11 || a == 0x7F13 || a == 0x7F15 || a == 0x7F17) { son_psg_esc(&m->son, t, v); return; }
+    if (a == 0x7F11 || a == 0x7F13 || a == 0x7F15 || a == 0x7F17) { if (m->deco_oye) m->deco_oye(m->deco_ctx, 1, 0, v, t); son_psg_esc(&m->son, t, v); return; }
     if (a >= 0x8000) {
         uint32_t d = (m->banco << 15) | (a & 0x7FFF);
         if (es_vdp(d)) return;
@@ -212,11 +234,19 @@ static uint16_t c_lee16(void *x, uint32_t a) { return md_lee16((struct md *)x, a
 static void c_esc8(void *x, uint32_t a, uint8_t v) { md_esc8((struct md *)x, a, v); }
 static void c_esc16(void *x, uint32_t a, uint16_t v) { md_esc16((struct md *)x, a, v); }
 static void c_ack(void *x, int n) { vdp_ack(&((struct md *)x)->vdp, n); }
-static uint16_t c_dma(void *x, uint32_t a) { return md_lee16((struct md *)x, a); }
+static uint8_t x_lee8(void *x, uint32_t a) { struct md *m = (struct md *)x; return m->ext->lee8(m, a); }       /* SOMA_711_32X */
+static uint16_t x_lee16(void *x, uint32_t a) { struct md *m = (struct md *)x; return m->ext->lee16(m, a); }
+static void x_esc8(void *x, uint32_t a, uint8_t v) { struct md *m = (struct md *)x; m->ext->esc8(m, a, v); }
+static void x_esc16(void *x, uint32_t a, uint16_t v) { struct md *m = (struct md *)x; m->ext->esc16(m, a, v); }
+
+static uint16_t c_dma(void *x, uint32_t a) { struct md *m = (struct md *)x; return m->ext ? (m->ext->dma16 ? m->ext->dma16(m, a) : m->ext->lee16(m, a)) : md_lee16(m, a); }   /* SOMA_716: el Mega-CD tiene la suya */
 
 static void enlaza(struct md *m)
 {
     m->cpu.ctx = m; m->cpu.lee8 = c_lee8; m->cpu.lee16 = c_lee16; m->cpu.esc8 = c_esc8; m->cpu.esc16 = c_esc16; m->cpu.ack = c_ack; m->cpu.reset_ext = 0;
+    if (m->ext) {                                   /* SOMA_711_32X: la 68000 ve el bus del 32X (que devuelve lo demas a md_lee8...) */
+        m->cpu.lee8 = x_lee8; m->cpu.lee16 = x_lee16; m->cpu.esc8 = x_esc8; m->cpu.esc16 = x_esc16;
+    }
     m->z.ctx = m; m->z.lee = z80_lee; m->z.esc = z80_esc; m->z.ent = 0; m->z.sal = 0;
     m->vdp.ctx = m; m->vdp.lee_bus = c_dma; m->vdp.pantalla = m->pantalla;
 }
@@ -288,6 +318,7 @@ static void corre_68k(struct md *m, int64_t hasta)
     while (m->mclk_68k < hasta) {
         m->cpu.ipl = vdp_nivel_irq(v);
         v->hcont_ciclos = (int)((m->mclk_68k - m->mclk_linea) / MCLK_68K);
+        if (m->deco_traza) m->deco_traza(m->deco_ctx, m->cpu.pc);          /* SOMA_734 */
         int c = m68k_paso(&m->cpu);
         m->mclk_68k += (int64_t)c * MCLK_68K;
     }
@@ -308,6 +339,7 @@ void md_cuadro(struct md *m)
         if (l <= alto) { if (--v->hint_cont < 0) { v->hint_cont = v->reg[10]; v->hint_pend = 1; } }
         else v->hint_cont = v->reg[10];
         if (l < alto) vdp_linea(v, l);
+        if (m->ext) m->ext->linea(m, l, alto);
         int64_t fin = ini + MCLK_LINEA;
         if (m->mclk_68k < ini - MCLK_LINEA) m->mclk_68k = ini;          /* nunca mas de una linea de atraso */
         if (m->mclk_z80 < ini - MCLK_LINEA) m->mclk_z80 = ini;
@@ -316,7 +348,15 @@ void md_cuadro(struct md *m)
             v->vint_pend = 1;
             m->z.irq = 1;
         }
-        corre_68k(m, fin);
+        if (m->ext) {                                  /* SOMA_711_32X: la 68000 y los SH-2, a tramos */
+            int64_t desde = m->mclk_68k > ini ? m->mclk_68k : ini;
+            for (int k = 1; k <= MD_TRAMOS; k++) {
+                int64_t h = ini + (int64_t)MCLK_LINEA * k / MD_TRAMOS;
+                if (h <= desde) continue;
+                corre_68k(m, h);
+                m->ext->tramo(m, h);
+            }
+        } else corre_68k(m, fin);
         corre_z80(m, fin);
         if (l == alto) m->z.irq = 0;
         son_avanza(&m->son, fin);

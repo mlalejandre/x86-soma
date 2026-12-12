@@ -73,6 +73,7 @@
 #include "ssh_app.h"                               /* SOMA_370_SSH */
 #include "vpn_app.h"                               /* SOMA_371_VPN */
 #include "calc_app.h"                              /* SOMA_373_MATEMATICO */
+#include "gestor_app.h"                            /* SOMA_733_GESTOR_DESCARGAS */
 #include "minero_gui.h"                            /* SOMA_415_MINERO */
 #include "md_app.h"                                /* SOMA_372_MEGADRIVE */
 #include "doc.h"
@@ -150,6 +151,7 @@ enum app_mode {
     , APP_COMPRESOR  /* SOMA_460_COMPRESOR: comprimir y descomprimir (ZIP, TAR, GZ, TAR.GZ) */
     , APP_MONTAJE    /* SOMA_624_MONTAJE_APP: el editor de video */
     , APP_PRESENTA   /* SOMA_633_PRES_VENTANA: Presentaciones (como PowerPoint) */
+    , APP_DESCARGAS  /* SOMA_733_GESTOR_DESCARGAS: el Gestor de descargas */
 };
 
 static enum app_mode current_app = APP_DESKTOP;
@@ -162,6 +164,7 @@ static int her_esc_propio(enum app_mode a)
     if (a == APP_COMPRESOR) return 1;   /* SOMA_460_COMPRESOR: Esc cierra el dialogo, cancela, quita lo elegido o sube; si no, cierra */
     if (a == APP_MONTAJE) return 1;     /* SOMA_624_MONTAJE_APP: Esc cierra el dialogo o quita lo elegido; si no, cierra */
     if (a == APP_PRESENTA) return 1;    /* SOMA_633_PRES_VENTANA: Esc deja de escribir, cierra el dialogo o quita lo elegido */
+    if (a == APP_DESCARGAS) return 1;   /* SOMA_733_GESTOR_DESCARGAS: Esc deja el campo; si no, cierra */
     return a == APP_AGENTS || a == APP_CAPTURE || a == APP_CAMERA || a == APP_RECORDER || a == APP_AGENDA || a == APP_SYSMON ||
            a == APP_DISCOS || a == APP_CONTACTOS || a == APP_NOTICIAS || a == APP_HOJA || a == APP_DOCUMENTO || a == APP_SSH || a == APP_VPN || a == APP_MEGADRIVE || a == APP_CALCULADORA;   /* SOMA_368_DOCUMENTOS; SOMA_370_SSH; SOMA_371_VPN; SOMA_372_MEGADRIVE || a == APP_RED || a == APP_WIKI; SOMA_373_MATEMATICO */
 }
@@ -408,6 +411,7 @@ static uint32_t her_app_min_w(enum app_mode app)
     case APP_VPN:            return 760u;   /* SOMA_371_VPN */
     case APP_MEGADRIVE:      return 700u;   /* SOMA_372_MEGADRIVE */
     case APP_CALCULADORA:    return 520u;   /* SOMA_373_MATEMATICO */
+    case APP_DESCARGAS:      return 640u;   /* SOMA_733_GESTOR_DESCARGAS */
     case APP_MINERO:         return 880u;   /* SOMA_415_MINERO */
     case APP_RED:            return 980u;   /* SOMA_437_RED: mapa + ficha */
     case APP_WIKI:           return 900u;   /* SOMA_438_WIKIPEDIA: buscador + articulo */
@@ -564,6 +568,7 @@ static int soma_clip_apply(int op)
     case APP_SSH:          if (ssh_app_clip_op(op)) { her_refresh_all(); fb_present(); return 1; } return 0;   /* SOMA_370_SSH: sin seleccion, Ctrl+C va al equipo */
     case APP_VPN:          if (vpn_app_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_371_VPN: los campos y el .conf pegado */
     case APP_MEGADRIVE:    if (md_app_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_372_MEGADRIVE: la ruta de la ROM */
+    case APP_DESCARGAS:    if (gestor_app_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_733_GESTOR_DESCARGAS: pegar una direccion */
     case APP_CALCULADORA:  if (calc_app_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_373_MATEMATICO: la entrada; sin seleccion, Ctrl+C copia el resultado */
     case APP_MINERO:       if (minero_gui_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_415_MINERO: Ctrl+C copia lo elegido, Ctrl+V lo pega aqui */
     case APP_RED:          if (red_gui_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;    /* SOMA_437_RED */
@@ -840,7 +845,12 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             HER_SYNC_WIN(); hoja_gui_render(win_x, win_y, win_w, win_h, 1); fb_present();
         }
         if (current_app == APP_MEGADRIVE && !her_dragging && !her_resizing && md_app_tick()) {   /* SOMA_372_MEGADRIVE: el cuadro nuevo del juego */
-            HER_SYNC_WIN(); md_app_render(win_x, win_y, win_w, win_h, 1); fb_present();
+            HER_SYNC_WIN(); if (!md_app_render_rapido(win_x, win_y, win_w, win_h)) md_app_render(win_x, win_y, win_w, win_h, 1);   /* SOMA_743: solo la imagen, si es lo unico que cambio */
+            if (md_app_sincro()) (void)fb_espera_retrazo();               /* SOMA_725_CONSOLAS_REVISION: el cuadro, sin cortes */
+            fb_present();
+        }
+        if (current_app == APP_DESCARGAS && !her_dragging && !her_resizing && gestor_app_tick()) {   /* SOMA_733_GESTOR_DESCARGAS: el avance */
+            HER_SYNC_WIN(); gestor_app_render(win_x, win_y, win_w, win_h, 1); fb_present();
         }
         if (current_app == APP_CALCULADORA && !her_dragging && !her_resizing && calc_app_tick()) {   /* SOMA_373_MATEMATICO: el resultado del hilo de calculo */
             HER_SYNC_WIN(); calc_app_render(win_x, win_y, win_w, win_h, 1); fb_present();
@@ -1412,6 +1422,9 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 if (current_app == APP_MEGADRIVE && !her_dragging && !her_resizing) {   /* SOMA_372_MEGADRIVE: rueda en la biblioteca */
                     if (md_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { md_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
                 }
+                if (current_app == APP_DESCARGAS && !her_dragging && !her_resizing) {   /* SOMA_733_GESTOR_DESCARGAS: rueda y resaltado */
+                    if (gestor_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { gestor_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                }
                 if (current_app == APP_CALCULADORA && !her_dragging && !her_resizing) {   /* SOMA_373_MATEMATICO: rueda en el historial, seleccion, teclas bajo el raton */
                     if (calc_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { calc_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
                 }
@@ -1659,6 +1672,10 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     if (current_app == APP_MINERO) {                 /* SOMA_415_MINERO */
                         (void)minero_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
                         minero_gui_render(win_x, win_y, win_w, win_h, 1);
+                    } else
+                    if (current_app == APP_DESCARGAS) {              /* SOMA_733_GESTOR_DESCARGAS */
+                        (void)gestor_app_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
+                        gestor_app_render(win_x, win_y, win_w, win_h, 1);
                     } else
                     if (current_app == APP_CALCULADORA) {            /* SOMA_373_MATEMATICO */
                         (void)calc_app_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
@@ -1974,6 +1991,10 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             if (current_app == APP_MINERO) {                     /* SOMA_415_MINERO: Esc quita lo elegido; sin nada, cierra */
                 if (!minero_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
                 minero_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+            }
+            if (current_app == APP_DESCARGAS) {                  /* SOMA_733_GESTOR_DESCARGAS: Esc deja el campo; si no, cierra */
+                if (!gestor_app_key(c) && c == 27) { her_aparta_activa(); continue; }
+                gestor_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
             }
             if (current_app == APP_CALCULADORA) {                /* SOMA_373_MATEMATICO: Esc borra la entrada; vacia, cierra */
                 if (!calc_app_key(c) && c == 27) { her_aparta_activa(); continue; }

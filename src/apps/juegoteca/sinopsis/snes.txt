@@ -1,0 +1,316 @@
+# SOMA_730_SINOPSIS: sinopsis escritas para juegos del catalogo de Super Nintendo (ver sinopsis/md.txt).
+
+@ Super Mario All-Stars
+sinopsis: Reúne Super Mario Bros., The Lost Levels, Super Mario Bros. 2 y Super Mario Bros. 3 con gráficos y sonido de 16 bits. Cada juego guarda la partida, algo que no podían hacer los originales de NES.
+
+@ Donkey Kong Country 3: Dixie Kong's Double Trouble!
+sinopsis: Donkey Kong y Diddy han desaparecido, y Dixie Kong y su primo Kiddy recorren las islas del Norte de Kremisphere para encontrarlos. Hay un mapa que se explora en barco y secretos como los Bear Coins y los cogs.
+
+@ Mega Man X2
+sinopsis: Seis meses después del primero, X lucha contra los X-Hunters, que han guardado las piezas de Zero, destruido en la primera entrega. Si se derrota a los cazadores a tiempo se recuperan las piezas y cambia el final.
+
+@ Mega Man X3
+sinopsis: El doctor Doppler crea una ciudad de paz para los reploides, pero pronto sus robots se rebelan y X y Zero salen a pararlo. Por primera vez se puede jugar con Zero en algunos momentos, y hay vehículos que se montan.
+
+@ Mega Man 7
+sinopsis: El doctor Wily escapa de la cárcel con la ayuda de cuatro robots que tenía escondidos, y Mega Man lo persigue con Rush y un nuevo personaje, Bass. Es el único Mega Man clásico numerado de Super Nintendo.
+
+@ Final Fantasy II
+sinopsis: Es el nombre que tuvo en Estados Unidos el Final Fantasy IV: Cecil, capitán de las Alas Rojas de Baron, duda de su rey tras robar un cristal y emprende un viaje para enmendar lo que ha hecho. Estrena el sistema de combate en tiempo activo.
+
+@ Final Fantasy III
+sinopsis: Es el nombre que tuvo en Estados Unidos el Final Fantasy VI: Terra, una joven con poderes mágicos, se une a los rebeldes contra el Imperio y el bufón Kefka. Hay catorce personajes jugables y un mundo que cambia a mitad de la historia.
+
+@ Final Fantasy V
+sinopsis: Bartz, un viajero, se une a una princesa, un anciano sin memoria y una pirata para proteger los cristales que mantienen el equilibrio del mundo. Su sistema de oficios permite combinar habilidades de clases distintas.
+
+@ Secret of Evermore
+desarrolla: Square Soft
+sinopsis: Un chico y su perro acaban en Evermore, un mundo hecho a partir de las fantasías de un científico, con épocas como la prehistoria o la Roma clásica. El perro cambia de forma en cada época y ayuda a encontrar ingredientes para la alquimia.
+
+@ Illusion of Gaia
+sinopsis: Will, un chico con poderes psíquicos, viaja por el mundo para salvarlo de un cometa, visitando lugares como la Gran Muralla, Angkor Wat o las líneas de Nazca. Puede transformarse en el guerrero Freedan y en la sombra Shadow.
+
+@ Lufia & the Fortress of Doom
+sinopsis: Un joven héroe y su amiga Lufia se enfrentan a los Sinistrals, unos dioses malignos que vuelven cien años después de ser derrotados. Empieza con la batalla final del pasado y luego salta a la historia de los descendientes.
+
+@ Lufia II: Rise of the Sinistrals
+sinopsis: Maxim, un cazador de monstruos, descubre que está destinado a enfrentarse a los Sinistrals, cien años antes del primer Lufia. Sus mazmorras están llenas de puzles, y tiene una mazmorra aleatoria de cien pisos.
+
+@ Breath of Fire
+sinopsis: Ryu, uno de los últimos miembros del clan de los dragones, sale a rescatar a su hermana de manos del imperio Dark Dragon. Puede convertirse en dragón en los combates, y sus compañeros tienen habilidades para el mapa, como pescar o cazar.
+
+@ Breath of Fire II
+sinopsis: Ryu despierta en un pueblo donde nadie recuerda a su familia, y años después descubre una iglesia que esconde algo terrible. Se puede fundar un pueblo con habitantes que se van uniendo a lo largo del viaje.
+
+@ Seiken Densetsu 3
+desarrolla: Square
+sinopsis: Se eligen tres protagonistas entre seis, cada uno con su historia, y juntos buscan la Espada del Maná para salvar el mundo. Los personajes cambian de clase dos veces, entre la luz y la oscuridad, y solo salió en Japón en su época.
+
+@ Dragon Quest V - Tenkuu no Hanayome
+sinopsis: La vida del héroe se cuenta desde la niñez hasta que es padre, con una boda en la que tiene que elegir esposa. Los monstruos vencidos pueden unirse al grupo, una idea que se convirtió en marca de la saga.
+
+@ Dragon Quest VI - Maboroshi no Daichi
+sinopsis: El héroe y sus amigos viajan entre el mundo real y el de los sueños para vencer al señor de las tinieblas Mortamor. Recupera los oficios de la tercera entrega, que se combinan para lograr clases avanzadas.
+
+@ Tales of Phantasia
+sinopsis: Cress Albane persigue al rey demonio Dhaos viajando entre el pasado y el futuro con sus amigos. Fue el primer Tales, con combates en tiempo real de lado y una canción cantada en un cartucho de 48 megabits.
+
+@ Star Ocean
+sinopsis: Roddick y sus amigos, de un planeta medieval, se unen a dos viajeros de la Federación para curar una enfermedad que convierte a la gente en piedra. Lo hizo tri-Ace, con combates en tiempo real y voces en un cartucho de Super Famicom.
+
+@ Front Mission
+desarrolla: Square
+sinopsis: En 2090, un piloto de un wanzer, un robot de combate, busca venganza después de que su prometida muera en una emboscada. Las batallas son por turnos y cada parte del robot puede romperse por separado.
+
+@ Ogre Battle: The March of the Black Queen
+sinopsis: Un líder rebelde lucha contra el imperio de la Reina Endora, organizando unidades que se mueven por el mapa en tiempo real y combaten solas. Las decisiones y la fama del ejército cambian el final.
+
+@ Tactics Ogre - Let Us Cling Together
+sinopsis: Denam, un joven de un pueblo de la isla de Valeria, se ve envuelto en una guerra étnica con decisiones morales que cambian la historia y sus compañeros. Las batallas son por turnos en mapas isométricos.
+
+@ Fire Emblem - Seisen no Keifu
+sinopsis: La historia de Sigurd y, años después, la de su hijo Seliph, en dos generaciones en las que los hijos heredan habilidades de sus padres según con quién se emparejen. Los mapas son enormes, con castillos que capturar.
+
+@ Harvest Moon
+sinopsis: Un joven hereda una granja abandonada y tiene dos años y medio para sacarla adelante, sembrando, cuidando animales y buscando novia en el pueblo. Fue el primero de una serie que inspiró a muchos juegos de granja.
+
+@ SimCity
+sinopsis: El jugador es alcalde y diseña una ciudad poniendo zonas, carreteras, centrales y servicios, mientras los ciudadanos se quejan o se mudan. La versión de Super Nintendo añade al doctor Wright como consejero y regalos especiales.
+
+@ Super Street Fighter II
+sinopsis: Los dieciséis luchadores de la recreativa, con los cuatro nuevos: Cammy, Fei Long, Dee Jay y T. Hawk. Añade un modo torneo para ocho jugadores y combates por tiempo.
+
+@ Street Fighter II Turbo
+sinopsis: Los doce luchadores de la versión Hyper Fighting, con más velocidad a elegir y golpes especiales nuevos. Se pueden jugar los cuatro jefes, y se elige entre la velocidad normal y la turbo.
+
+@ Mortal Kombat
+desarrolla: Sculptured Software
+sinopsis: Siete luchadores entran en el torneo de Shang Tsung, con golpes especiales y remates finales. La versión de Super Nintendo cambió la sangre por sudor gris y suavizó los remates.
+
+@ Mortal Kombat II
+desarrolla: Sculptured Software
+sinopsis: El torneo pasa al Mundo Exterior de Shao Kahn, con doce luchadores y varios remates por personaje. A diferencia de la primera parte, esta versión de Super Nintendo mantiene la sangre de la recreativa.
+
+@ Killer Instinct
+sinopsis: Diez luchadores, entre ellos un hombre lobo, un esqueleto y un dinosaurio, se enfrentan en un torneo de la corporación Ultratech. Su sistema de combos permite encadenar decenas de golpes y rematar con un ultra combo.
+
+@ Super Ghouls 'n Ghosts
+sinopsis: Arthur vuelve a cruzar el reino de los demonios para rescatar a la princesa, ahora con un doble salto y armaduras que mejoran su magia. Hay que acabarlo dos veces para ver el final verdadero.
+
+@ Demon's Crest
+sinopsis: Firebrand, la gárgola roja, recupera las crestas de los elementos, que le dan transformaciones como volar más alto o nadar. Las fases se eligen desde un mapa en Modo 7 y hay varios finales.
+
+@ Teenage Mutant Ninja Turtles IV: Turtles in Time
+sinopsis: Shredder roba la Estatua de la Libertad y lanza a las tortugas a través del tiempo, de la prehistoria a un futuro lejano. Se puede lanzar a los enemigos contra la pantalla, un golpe famoso de esta versión.
+
+@ The Lion King
+sinopsis: Simba crece de cachorro a león en fases que siguen la película de Disney, del cementerio de elefantes a la lucha final contra Scar. De cachorro ruge y salta, y de adulto pelea a zarpazos.
+
+@ Aladdin
+sinopsis: La versión de Capcom para Super Nintendo: Aladdin recorre Agrabah y la Cueva de las Maravillas saltando, colgándose y lanzando manzanas. Es distinta de la de Mega Drive, sin espada y con más plataformas.
+
+@ The Magical Quest Starring Mickey Mouse
+sinopsis: Pluto desaparece y Mickey lo busca por un mundo mágico, cambiando de traje para tener poderes: mago, bombero o escalador. Lo hizo Capcom y es el primero de una trilogía.
+
+@ Goof Troop
+sinopsis: Goofy y su hijo Max rescatan a Pete y a su hijo de unos piratas, en una aventura vista desde arriba con puzles de bloques. Se puede jugar a dobles a la vez, y lo dirigió Shinji Mikami.
+
+@ Super Star Wars
+sinopsis: Luke Skywalker sigue la historia de La guerra de las galaxias, del desierto de Tatooine a la Estrella de la Muerte, con fases de pie, en el deslizador y en el caza X-Wing. Han Solo y Chewbacca también son jugables.
+
+@ Super Star Wars - The Empire Strikes Back
+sinopsis: La historia de El Imperio contraataca, de la batalla de Hoth a Ciudad de las Nubes, con Luke aprendiendo a usar la Fuerza durante el viaje. Tiene fases en Modo 7 con los AT-AT y es famoso por su dificultad.
+
+@ Super Star Wars - Return of the Jedi
+sinopsis: La historia de El retorno del Jedi, desde el palacio de Jabba hasta la segunda Estrella de la Muerte, con Luke, Leia, Han, Chewbacca y Wicket. Mezcla plataformas y fases en vehículos.
+
+@ Earthworm Jim
+sinopsis: Jim, una lombriz con un traje espacial, recorre mundos absurdos para rescatar a la princesa Lo-que-sea, usando su cabeza como látigo y una pistola de plasma. Lo hizo Shiny Entertainment.
+
+@ Earthworm Jim 2
+sinopsis: Psy-Crow rapta a la princesa Lo-que-sea y Jim la persigue por fases que cambian de juego cada vez, desde un concurso de preguntas hasta salvar cachorros. Snott, su mocoso amigo, le sirve de paracaídas.
+
+@ Kirby's Dream Course
+sinopsis: Un minigolf en el que Kirby es la bola: hay que golpearlo para que se coma a los enemigos del campo, y el último se convierte en el hoyo. Se pueden copiar poderes en mitad del golpe.
+
+@ Kirby's Dream Land 3
+sinopsis: Kirby y sus amigos animales, como Rick, Kine y Coo, salvan Dream Land de una nube oscura, con gráficos de aspecto dibujado a lápiz. Se puede jugar a dobles, con Gooey como segundo personaje.
+
+@ Yoshi's Cookie
+sinopsis: Mario ordena filas y columnas de galletas para juntar cinco iguales en línea y eliminarlas. Es un puzle de Nintendo que salió también en NES y Game Boy.
+
+@ Tetris Attack
+sinopsis: Suben bloques de colores desde abajo y un cursor intercambia dos de ellos para juntar tres iguales y hacer cadenas. Fuera de Japón se vistió con los personajes de Yoshi's Island.
+
+@ Wario's Woods
+sinopsis: Toad mueve y apila monstruos y bombas en un árbol para eliminarlos juntando colores, mientras Wario intenta quedarse con el bosque. Fue el último juego de Nintendo para la NES y salió también en Super Nintendo.
+
+@ Super Tennis
+sinopsis: Tenis de individuales y dobles con jugadores de distintos estilos, en pistas de hierba, tierra y cemento. Su control preciso lo hizo uno de los juegos de tenis más recordados de los 16 bits.
+
+@ NBA Jam
+desarrolla: Iguana Entertainment
+sinopsis: Baloncesto de dos contra dos con jugadores reales de la NBA, mates imposibles y balones en llamas cuando un jugador está en racha. Apenas hay reglas: se puede empujar al rival sin que se pite falta.
+
+@ Stunt Race FX
+sinopsis: Coches con ojos corren por circuitos en polígonos y hacen acrobacias gracias al chip Super FX del cartucho. Hay carreras, pruebas de acrobacias y un modo para dos con pantalla partida.
+
+@ Top Gear
+sinopsis: Carreras por circuitos de todo el mundo con la pantalla partida siempre, incluso jugando solo, y una banda sonora de Barry Leitch muy recordada. Hay que vigilar la gasolina y el turbo en cada carrera.
+
+@ Uniracers
+sinopsis: Monociclos sin piloto corren por circuitos de lado haciendo acrobacias para ganar velocidad, con giros y volteretas en el aire. Lo hizo DMA Design, el estudio de Lemmings.
+
+@ Super Bomberman 2
+sinopsis: Cinco Bombermen malvados atacan la Tierra y Bomberman recorre sus planetas con bombas. Su modo de batalla deja jugar a cuatro con el adaptador Super Multitap.
+
+@ Super R-Type
+sinopsis: La nave R-9 vuelve a luchar contra el imperio Bydo con el Force, en una versión de R-Type II con fases nuevas. Es famoso por su dificultad y sus ralentizaciones.
+
+@ R-Type III: The Third Lightning
+sinopsis: La nave R-90 se enfrenta otra vez a los Bydo con tres tipos de Force a elegir, incluido el Shadow, que lanza sombras. Muchos lo consideran el mejor matamarcianos de la consola.
+
+@ Gradius III
+sinopsis: La nave Vic Viper vuelve contra el imperio Bacterion, con cuatro conjuntos de armas a elegir o uno propio. Es la versión de la recreativa de Konami, más fácil y con fases cambiadas.
+
+@ Pocky & Rocky
+sinopsis: La sacerdotisa Pocky y el mapache Rocky luchan contra unos espíritus que se han vuelto malos, lanzando cartas y hojas. Se juega a dobles a la vez, en un juego de disparos visto desde arriba.
+
+@ Sunset Riders
+sinopsis: Cuatro cazarrecompensas recorren el Oeste persiguiendo a forajidos, disparando, montando a caballo y saltando sobre estampidas. Es la versión de Super Nintendo de la recreativa de Konami.
+
+@ The Legend of the Mystical Ninja
+sinopsis: Goemon y Ebisumaru recorren el Japón de Edo para descubrir quién está detrás de unos fantasmas, con fases de acción, ciudades, tiendas y minijuegos. Es el primer Goemon que salió en Occidente.
+
+@ Wild Guns
+sinopsis: Annie y Clint luchan contra la banda de los Kid en un Oeste lleno de robots, disparando con una mira que se mueve mientras el personaje esquiva. Es de Natsume, muy apreciado por su ritmo frenético.
+
+@ Zombies Ate My Neighbors
+sinopsis: Zeke y Julie salvan a sus vecinos de zombis, momias y hombres lobo con pistolas de agua y otras armas caseras, en fases que homenajean películas de terror. Se juega a dobles a la vez.
+
+@ Cybernator
+sinopsis: Un piloto de robot de combate lucha en una guerra futura entre dos bloques, en misiones que cambian según lo que pase. Las armas mejoran al recoger piezas, y la historia se cuenta en mitad de las fases.
+
+@ Super Turrican
+sinopsis: Bren McGuire vuelve con su armadura contra The Machine, con un rayo que gira en todas direcciones y fases para explorar. Lo hizo Factor 5, con música de Chris Hülsbeck.
+
+@ Hagane: The Final Conflict
+sinopsis: Un ninja cibernético, último de su clan, busca venganza contra el clan Koma, con espada, cadena, bombas y shurikens que cambia al vuelo. Es uno de los juegos de Super Nintendo más buscados por los coleccionistas.
+
+@ Prince of Persia
+sinopsis: El príncipe tiene dos horas para escapar de las mazmorras del visir Jaffar, con más niveles y jefes que el original de ordenador. La versión de Super Nintendo amplía las mazmorras y la música.
+
+@ Flashback
+sinopsis: Conrad Hart despierta en un planeta selvático sin recuerdos y descubre que unos alienígenas se han infiltrado en la Tierra. Mezcla plataformas, disparos y puzles, con animaciones hechas a partir de grabaciones reales.
+
+@ Out of This World
+sinopsis: Lester, un científico, acaba en un planeta extraño tras un accidente y huye con un alienígena que se convierte en su amigo. Es la versión de Super Nintendo de Another World, de Éric Chahi.
+
+@ Super Bomberman 3
+sinopsis: Bomberman reúne a cinco compañeros para vencer al Bagular, que ha resucitado a sus antiguos enemigos. El modo de batalla deja jugar a cinco a la vez con el adaptador.
+
+@ Kirby's Avalanche
+sinopsis: Kirby participa en una competición de alubias en el Bosque de los Sueños, juntando cuatro del mismo color para mandar piedras al rival. Es el Puyo Puyo de Compile con los personajes de Kirby.
+
+@ Super Puyo Puyo
+sinopsis: Arle Nadja se enfrenta a monstruos en duelos de gotas de colores, que desaparecen al juntar cuatro iguales y mandan piedras al rival. Es la versión de Super Famicom del gran éxito de Compile.
+
+@ Super Adventure Island
+sinopsis: Master Higgins recorre las islas para recuperar a su novia, convertida en piedra por un hechicero, con hachas y bumeranes. La música es de Yuzo Koshiro.
+
+@ Joe & Mac
+sinopsis: Dos cavernícolas rescatan a las mujeres de su tribu, raptadas por otros cavernícolas, a golpes de hacha, rueda de piedra y fuego. Se puede jugar a dobles y elegir el camino en el mapa.
+
+@ Sparkster
+sinopsis: La zarigüeya Sparkster vuelve con su mochila cohete y su espada para rescatar a una princesa, en una entrega propia de Super Nintendo distinta de la de Mega Drive. Lo hizo Konami.
+
+@ Rock n' Roll Racing
+sinopsis: Carreras de coches armados por planetas alienígenas, con un locutor que comenta cada jugada y canciones de rock como Paranoid o Born to Be Wild. Lo hizo Blizzard cuando aún se llamaba Silicon & Synapse.
+
+@ The Lost Vikings
+sinopsis: Tres vikingos, Erik, Baleog y Olaf, son raptados por unos extraterrestres y tienen que volver a casa ayudándose: uno corre y salta, otro pelea y el tercero se cubre con su escudo. Lo hizo Blizzard.
+
+@ Plok
+sinopsis: Plok, un ser que puede lanzar sus brazos y piernas como proyectiles, recupera la bandera de su isla de las manos de unas pulgas. Lo hicieron los hermanos Pickford.
+
+@ Mario Paint
+sinopsis: Un programa para dibujar, animar y componer música con el ratón de Super Nintendo, que venía con el juego. Tiene también un minijuego para cazar moscas.
+
+@ International Superstar Soccer Deluxe
+sinopsis: Fútbol de selecciones con jugadores de nombres inventados pero reconocibles, muy apreciado por su control y su ritmo. Lo hizo Konami, antes de la serie Pro Evolution Soccer.
+
+@ Final Fight
+sinopsis: Haggar, el alcalde de Metro City, y Cody recorren la ciudad a golpes para rescatar a Jessica de la banda Mad Gear. La versión de Super Nintendo no tiene a Guy ni modo para dos jugadores.
+
+@ Final Fight 2
+sinopsis: Haggar, Maki y Carlos viajan por el mundo para rescatar a la hermana y al padre de Maki, raptados por la banda Mad Gear. Esta vez se puede jugar a dobles.
+
+@ Final Fight 3
+sinopsis: Haggar, Guy, Lucia y Dean limpian Metro City de una nueva banda, con golpes especiales y caminos distintos en las fases. Se puede jugar a dobles con la consola manejando a un compañero.
+
+@ Super Double Dragon
+sinopsis: Billy y Jimmy Lee buscan a Marian por la ciudad, con un sistema para cargar golpes y bloquear con la mano. Se puede jugar a dobles a la vez.
+
+@ Shadowrun
+sinopsis: Jake Armitage despierta en una morgue de Seattle en 2050 sin recuerdos, y descubre que alguien quiere verlo muerto. Mezcla magia y tecnología en una aventura con conversaciones y combates en tiempo real.
+
+@ Soul Blazer
+sinopsis: Un ángel baja a la Tierra para liberar a los habitantes atrapados por un rey malvado, que vendió sus almas a un demonio. Cada generador de monstruos destruido libera a una persona, un animal o una planta del pueblo.
+
+@ Robotrek
+sinopsis: Un joven inventor construye y programa robots para luchar contra la banda de los Hackers, eligiendo armas y movimientos. Lo hizo Quintet, el estudio de Soul Blazer.
+
+@ The 7th Saga
+anio: 1993
+sinopsis: Siete aprendices compiten por encontrar siete runas para el rey, y se elige con cuál jugar mientras los demás son rivales o compañeros. Es famoso por su dificultad.
+
+@ Paladin's Quest
+sinopsis: Chezni, un estudiante, despierta sin querer a una máquina maligna y sale a pararla con compañeros que se contratan. La magia gasta vida en lugar de puntos de magia.
+
+# el mismo juego con el nombre de otra region (igual: copia la ficha del otro)
+
+@ Breath of Fire - Ryuu no Senshi
+igual: Breath of Fire
+
+@ Breath of Fire II - Shimei no Ko
+igual: Breath of Fire II
+
+@ Flashback - The Quest for Identity
+igual: Flashback
+
+@ Hagane
+igual: Hagane - The Final Conflict
+
+@ Joe & Mac - Caveman Ninja
+igual: Joe & Mac
+
+@ Joe & Mac - Tatakae Genshijin
+igual: Joe & Mac
+
+@ Mortal Kombat - Shinken Kourin Densetsu
+igual: Mortal Kombat
+
+@ Mortal Kombat II - Kyuukyoku Shinken
+igual: Mortal Kombat II
+
+@ R-Type III
+igual: R-Type III - The Third Lightning
+
+@ Super Mario World - Super Mario Bros. 4
+igual: Super Mario World
+
+@ Super Star Wars - Jedi no Fukushuu
+igual: Super Star Wars - Return of the Jedi
+
+@ Super Star Wars - Teikoku no Gyakushuu
+igual: Super Star Wars - The Empire Strikes Back
+
+@ Super Street Fighter II - The New Challengers
+igual: Super Street Fighter II
+
+@ Super Tennis - World Circuit
+igual: Super Tennis
+
+@ Super Mario RPG
+igual: Super Mario RPG: Legend of the Seven Stars

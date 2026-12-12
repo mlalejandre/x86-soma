@@ -105,6 +105,8 @@ int main(void)
     CK(!fm_ed_ruta_ok("/usbx") && !fm_ed_ruta_ok("/usuariox") && !fm_ed_ruta_ok("/"), "explorador: nada mas");
     CK(!fm_ed_ruta_ok("/usb/KINGSTON/../../etc"), "explorador: sin '..'");
     CK(!fm_ed_ruta_ok("/workspace") && !fm_ed_ruta_ok("/etc"), "explorador: ni /workspace ni /etc");
+    CK(fm_ed_ruta_ok("/modelos/roms") && fm_ed_ruta_ok("/modelos/roms/snes") && fm_ed_ruta_ok("/modelos/roms/bios/MSX.ROM"), "SOMA_740: explorador: la carpeta de ROM de Consolas");
+    CK(!fm_ed_ruta_ok("/modelos") && !fm_ed_ruta_ok("/modelos/qwen.gguf") && !fm_ed_ruta_ok("/modelos/romsx") && !fm_ed_ruta_ok("/modelos/roms/../x") && !fm_ed_ruta_ok("/modelos/rom"), "SOMA_740: y nada mas de MODELOS");
 
     for (int i = 0; i < 3; ++i) free(dk[i].d);
     printf("test_acceso_363: %d comprobaciones, %d fallos\n", n, fallos);

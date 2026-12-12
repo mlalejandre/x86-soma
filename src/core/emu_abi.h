@@ -17,7 +17,9 @@
 
 #define EMU_SH_VA     0x8020000000ULL
 #define EMU_MAGIC     0x534F554Du          /* "MUOS" */
-#define EMU_VERSION   1u
+#define EMU_VERSION   6u                   /* SOMA_691_ATARI_MANDOS: a[5] y r[7] en EMU_C_CUADRO; SOMA_695_FILTROS: la imagen filtrada;
+                                            * SOMA_705_MSX: las teclas del PC; SOMA_710_GBA: el bufer de 1 MiB;
+                                            * SOMA_715_NEOGEO_CD: los estados grandes, a trozos */
 #define EMU_IMG_W     512u
 #define EMU_IMG_H     480u
 #define EMU_IMG_OFF   4096u
@@ -26,14 +28,38 @@
 #define EMU_AUD_PARES 2048u
 #define EMU_AUD_MAX   (EMU_AUD_PARES * 4u)
 #define EMU_BUF_OFF   (EMU_AUD_OFF + EMU_AUD_MAX)
-#define EMU_BUF_MAX   (512u * 1024u)
-#define EMU_SH_PAGES  ((EMU_BUF_OFF + EMU_BUF_MAX) / 4096u)
+#define EMU_BUF_MAX   (1024u * 1024u)             /* SOMA_710_GBA: el estado de la Advance pasa de 512 KB */
+#define EMU_EST_MAX   (32u << 20)                 /* SOMA_715_NEOGEO_CD: un estado (el de la Neo Geo CD, 8 MB) va por BUF a trozos */
+/* SOMA_695_FILTROS: la imagen ya filtrada, al tamano con el que se ve (hasta 1280 x 960) */
+#define EMU_FIL_W     1280u
+#define EMU_FIL_H     960u
+#define EMU_FIL_OFF   (EMU_BUF_OFF + EMU_BUF_MAX)
+#define EMU_FIL_MAX   (EMU_FIL_W * EMU_FIL_H * 4u)
+#define EMU_SH_PAGES  ((EMU_FIL_OFF + EMU_FIL_MAX) / 4096u)
 #define EMU_HEAP      (24u << 20)          /* el estado (hasta 1,4 MiB), la ROM (hasta 8 MiB) y la pila del hilo de calculo */
+                                           /* SOMA_692: con la ROM a trozos, ademas su tamano y el de las piezas */
 
 enum { EMU_C_NADA = 0, EMU_C_CUADRO, EMU_C_REINICIA, EMU_C_SALIDA, EMU_C_GUARDA, EMU_C_CARGA_EST, EMU_C_SRAM_LEE, EMU_C_SRAM_PON,
-       EMU_C_SRAM_LIMPIA, EMU_C_FIN };
-enum { EMU_E_ARRANCANDO = 0, EMU_E_LISTO = 1, EMU_E_ERROR = -1 };
+       EMU_C_SRAM_LIMPIA, EMU_C_FIN,
+       EMU_C_PIEZA, EMU_C_ARRANCA };      /* SOMA_692_NEOGEO: la ROM y la BIOS a trozos */
+enum { EMU_E_ARRANCANDO = 0, EMU_E_LISTO = 1, EMU_E_PIDE = 2, EMU_E_ERROR = -1 };
+/* SOMA_692_NEOGEO: las ROM grandes (la Neo Geo: hasta 96 MiB) no pasan por la entrada del proceso (48 MiB como mucho) ni por la
+ * memoria del nucleo: con EMU_R_TROZOS en emu_req.res, el proceso reserva n bytes, se pone en EMU_E_PIDE y recibe la ROM y las
+ * piezas de la BIOS por EMU_BUF en trozos de hasta EMU_BUF_MAX; con EMU_C_ARRANCA la carga y responde como al arrancar
+ * (estado EMU_E_LISTO o EMU_E_ERROR, r[7] y err).
+ *   EMU_C_PIEZA   a = {pieza (0 la ROM, 1.. EMU_PIEZAS-1 las de la BIOS), desplazamiento, bytes en BUF, tamano total de la pieza}
+ *                 r = {0 bien} */
+#define EMU_R_TROZOS 1u
+#define EMU_PIEZAS   5u
+#define EMU_PIEZA_MAX (8u << 20)        /* una pieza de la BIOS, como mucho (SOMA_694: neogeo.zip entero) */
 #define EMU_F_SIN_HILOS 1u                 /* a[4] de EMU_C_CUADRO: emular en el nucleo 0 (megadrive nucleo off) */
+/* SOMA_695_FILTROS: a[4] tambien lleva el modo de imagen (bits 1-4, EF_* de emu_filtro.h) y el tamano con el que se va a ver
+ * (ancho en los bits 5-15, alto en los 16-26); con un modo distinto de EF_NITIDA, el proceso deja la imagen filtrada en EMU_FIL_OFF
+ * y su tamano en fil_w y fil_h (0 = no hay) */
+#define EMU_F_MODO(f)  (((f) >> 1) & 15u)
+#define EMU_F_ANCHO(f) (((f) >> 5) & 2047u)
+#define EMU_F_ALTO(f)  (((f) >> 16) & 2047u)
+#define EMU_F_PON(modo, w, h) ((((uint32_t)(modo) & 15u) << 1) | (((uint32_t)(w) & 2047u) << 5) | (((uint32_t)(h) & 2047u) << 16))
 
 struct emu_ctl {
     uint32_t magic, version;
@@ -44,11 +70,16 @@ struct emu_ctl {
     uint32_t estado_tam;                   /* bytes de un estado guardado de esta consola (al cargar) */
     char titulo[64], region[48];           /* al cargar */
     char err[160];                         /* por que no se puede jugar (al cargar) */
+    volatile int32_t fil_w, fil_h;         /* SOMA_695_FILTROS: la imagen filtrada de este cuadro (0 = no hay) */
+    volatile uint8_t teclas[32];           /* SOMA_705_MSX: en EMU_C_CUADRO, las teclas del PC pulsadas (256 bits), para emu_sis.teclado */
 };
-/* EMU_C_CUADRO   a = {b0, b1, seis, dibuja, flags}       r = {w, h, ancho_tv, pares de sonido, pal, 1 si fue en un nucleo secundario, cual}
+/* EMU_C_CUADRO   a = {b0, b1, seis, dibuja, flags, extra} r = {w, h, ancho_tv, pares de sonido, pal, 1 si fue en un nucleo secundario, cual,
+ *                interruptores}  (SOMA_691: extra y interruptores, los de emu_sis: paddles e interruptores del Atari 2600)
  * EMU_C_SALIDA   a = {frecuencia}
- * EMU_C_GUARDA   r = {bytes en BUF}
- * EMU_C_CARGA_EST a = {bytes en BUF}                     r = {0 bien}
+ * EMU_C_GUARDA   a = {desplazamiento}                   r = {bytes del estado entero, bytes de este trozo en BUF}
+ *                (SOMA_715: con desplazamiento 0 se hace el estado; los trozos siguientes son de ese mismo)
+ * EMU_C_CARGA_EST a = {bytes en BUF, desplazamiento, bytes del estado entero}   r = {0 bien}
+ *                (SOMA_715: se juntan los trozos y se carga al llegar el ultimo)
  * EMU_C_SRAM_LEE r = {tamano (0 = no tiene), sucia}       BUF = la SRAM
  * EMU_C_SRAM_PON a = {bytes en BUF, rellenar con FF}     (copia en la SRAM; la deja limpia) */
 

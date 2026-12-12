@@ -97,8 +97,12 @@ static const char SYS_ARCHIVO[] =
     "Eres SOMA, el asistente del sistema operativo SOMA. Te paso el contenido de un archivo de la persona y lo que quiere hacer con el. "
     "Hazlo directamente, en el idioma de la persona, sin preambulos ni JSON. Usa solo lo que dice el archivo: si algo no esta, dilo.";
 
+int md_app_jugador_agente(const char *frase, char *out, uint32_t max);   /* SOMA_726_JUGADOR: src/apps/md_jugador.inc */
 int orquesta_archivo(const char *mision, char *out, uint32_t cap)
 {
+    /* SOMA_726_JUGADOR: "quiero jugar al Sonic de Mega Drive", "pon el ultimo juego", "guarda la partida": el jugador (Consolas), sin
+     * modelo y al momento. Va lo primero porque "abre el juego Tetris" o "carga la partida" no son de archivos */
+    if (md_app_jugador_agente(mision, out, cap)) { gui_fase("jugador"); return 1; }
     struct ar_accion q;
     if (!ar_accion_archivo(mision, &q)) return 0;
     uint32_t p = 0; if (cap) out[0] = 0;

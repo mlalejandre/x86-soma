@@ -1,0 +1,245 @@
+# SOMA_744_COMMODORE64: Commodore 64
+nombre: Commodore 64
+fabricante: Commodore
+año: 1982
+cpu: MOS 6510 a 0,985 MHz (PAL) o 1,02 MHz (NTSC)
+sonido: MOS 6581 SID: 3 voces con cuatro formas de onda, envolvente ADSR, filtro analógico y modulación en anillo
+imagen: MOS 6569/6567 VIC-II: 320 × 200 (o 160 × 200 en multicolor), 16 colores, 8 sprites por línea, scroll fino y raster
+ventas: entre 12,5 y 17 millones
+color: 4C4C9E
+resumen: El ordenador doméstico más vendido de la historia. Jack Tramiel lo puso a la venta en 1982 a 595 dólares con 64 KB, cuando
+  eso era mucha memoria, y lo fue abaratando hasta dejar fuera a casi todos sus competidores. Su chip de sonido, el SID, y su chip de
+  vídeo, con sprites y scroll por hardware, lo convirtieron en una máquina de juegos: en Europa, con cassette, y en Estados Unidos,
+  con la disquetera 1541. Se fabricó hasta 1994.
+curiosidad: El SID lo diseñó Bob Yannes, que después fundó Ensoniq; la música de Rob Hubbard o Martin Galway para el C64 todavía se
+  escucha y se versiona.
+libretro: Commodore - 64
+
+@ Impossible Mission
+año: 1984
+desarrolla: Epyx
+edita: Epyx
+género: Plataformas
+jugadores: 1
+sinopsis: El agente 4125 tiene seis horas para colarse en la base del profesor Elvin Atombender, saltar sobre sus robots, registrar
+  los muebles de cada sala en busca de las piezas de una contraseña y detener el lanzamiento de sus misiles.
+curiosidad: Su voz digitalizada («Another visitor. Stay a while... stay forever!») sorprendió en 1984: salía del SID sin ningún
+  hardware añadido.
+
+@ Boulder Dash
+año: 1984
+desarrolla: First Star Software
+edita: First Star Software
+género: Puzle
+jugadores: 1
+sinopsis: Rockford excava galerías subterráneas para reunir diamantes antes de que se acabe el tiempo, mientras las rocas caen a su
+  paso, las luciérnagas lo persiguen y las amebas crecen sin parar por las cuevas.
+curiosidad: Lo programaron Peter Liepa y Chris Gray; nació en el Atari de 8 bits, pero su versión del C64 es la más recordada.
+
+@ The Great Giana Sisters
+año: 1987
+desarrolla: Time Warp
+edita: Rainbow Arts
+género: Plataformas
+jugadores: 1-2
+sinopsis: Giana se adentra en un mundo de sueños para volver a casa: salta sobre búhos y tortugas, rompe ladrillos con la cabeza y,
+  con un poder especial, se convierte en una chica punk que dispara contra los enemigos de los 32 niveles.
+curiosidad: Se parecía tanto a Super Mario Bros. que Nintendo consiguió que se retirara de las tiendas; hoy es un objeto de
+  coleccionista.
+
+@ The Last Ninja
+año: 1987
+desarrolla: System 3
+edita: System 3
+género: Acción
+jugadores: 1
+sinopsis: Armakuni, el último ninja de su orden, recorre en perspectiva isométrica los jardines, mazmorras y palacios del shogun
+  Kunitoki para vengar a los suyos, recogiendo armas y objetos para abrirse paso.
+curiosidad: Fue uno de los juegos más vendidos del C64; su música, de Ben Daglish y Anthony Lees, es de las más famosas del SID.
+
+@ Paradroid
+año: 1985
+desarrolla: Graftgold
+edita: Hewson
+género: Acción
+jugadores: 1
+sinopsis: Un pequeño dron de influencia tiene que limpiar una nave de robots rebeldes, cubierta a cubierta, tomando el control de
+  máquinas más poderosas en un minijuego de circuitos para seguir avanzando.
+curiosidad: Lo creó Andrew Braybrook, que publicó en la revista Zzap!64 un diario de su desarrollo mientras lo programaba.
+
+@ Uridium
+año: 1986
+desarrolla: Graftgold
+edita: Hewson
+género: Matamarcianos
+jugadores: 1-2
+sinopsis: Un caza Manta vuela a ras de enormes acorazados espaciales que roban minerales a los planetas, esquivando torres y
+  oleadas de naves hasta poder aterrizar en cada uno y destruir su reactor desde dentro.
+curiosidad: Andrew Braybrook consiguió un scroll lateral muy rápido y suave en un C64; el caza da la vuelta sobre sí mismo para
+  cambiar de dirección.
+
+@ Turrican
+año: 1990
+desarrolla: Factor 5
+edita: Rainbow Arts
+género: Acción
+jugadores: 1
+sinopsis: Un soldado con armadura de combate recorre cinco mundos enormes llenos de enemigos y pasadizos ocultos, con un rayo que
+  barre la pantalla, bombas y una forma de rueda imparable, para derrotar al tirano Morgul.
+curiosidad: Manfred Trenz lo hizo primero para el C64 y luego pasó al Amiga y a otras consolas; mezcla la exploración de Metroid
+  con la acción de las recreativas.
+
+@ Bubble Bobble
+año: 1987
+desarrolla: Software Creations
+edita: Firebird
+género: Plataformas
+jugadores: 1-2
+sinopsis: Los dragones Bub y Bob encierran a sus enemigos en burbujas y las revientan saltando sobre ellas a lo largo de cien
+  pantallas, para rescatar a sus novias del Barón von Blubba.
+curiosidad: Es la versión del juego de Taito para el C64; se juega a dos a la vez, como la recreativa.
+
+@ Maniac Mansion
+año: 1987
+desarrolla: Lucasfilm Games
+edita: Activision
+género: Aventura
+jugadores: 1
+sinopsis: Dave y otros dos chicos que elige el jugador entran en la mansión del doctor Fred para rescatar a Sandy, que ha sido
+  secuestrada por un meteorito con malas intenciones, resolviendo acertijos con varios finales.
+curiosidad: Para hacerlo, Ron Gilbert y Gary Winnick crearon el sistema SCUMM, que LucasArts usaría después en Monkey Island y en
+  muchas más aventuras.
+
+@ Wizball
+año: 1987
+desarrolla: Sensible Software
+edita: Ocean Software
+género: Matamarcianos
+jugadores: 1-2
+sinopsis: Wizball, un mago convertido en pelota que bota, y su gato Catelite tienen que devolver el color a los paisajes grises
+  de Wizworld, disparando a las gotas de pintura para recogerla.
+curiosidad: Lo hicieron Jon Hare y Chris Yates, que después crearon Sensible Soccer; la crítica de la época lo trató como una obra
+  maestra.
+
+@ Summer Games
+año: 1984
+desarrolla: Epyx
+edita: Epyx
+género: Deportes
+jugadores: 1-8
+sinopsis: Ocho pruebas olímpicas de verano, de los saltos de trampolín a la natación, la gimnasia o el tiro al plato, para hasta
+  ocho jugadores que se pasan el joystick y compiten por las medallas con la bandera de su país.
+curiosidad: Salió poco antes de los Juegos de Los Ángeles de 1984 y abrió la serie: después llegaron Winter Games, California
+  Games y otros.
+
+@ Winter Games
+año: 1985
+desarrolla: Epyx
+edita: Epyx
+género: Deportes
+jugadores: 1-8
+sinopsis: Siete pruebas de invierno, del salto de esquí y el patinaje artístico al biatlón, el bobsleigh y una peculiar carrera
+  de hot dog, con su ceremonia de apertura y su podio.
+curiosidad: Una de sus pruebas, el hot dog de esquí acrobático, nunca fue olímpica; fue de los juegos más vendidos de Epyx.
+
+@ Pitstop II
+año: 1984
+desarrolla: Epyx
+edita: Epyx
+género: Carreras
+jugadores: 1-2
+sinopsis: Carreras de Fórmula 1 a pantalla partida en circuitos reales: hay que vigilar el desgaste de los neumáticos y el
+  combustible, y parar en boxes, donde el equipo los cambia a toda prisa.
+curiosidad: Fue de los primeros juegos con pantalla partida para dos jugadores a la vez en un ordenador doméstico.
+
+@ Elite
+año: 1985
+desarrolla: Firebird
+edita: Firebird
+género: Simulación
+jugadores: 1
+sinopsis: Un piloto empieza con una nave Cobra y cien créditos y viaja entre miles de planetas comerciando, cazando piratas o
+  pasando contrabando, en un universo de gráficos vectoriales donde cada uno elige su camino.
+curiosidad: David Braben e Ian Bell lo crearon para el BBC Micro; sus galaxias se generan con un algoritmo y ocupan poquísima
+  memoria.
+
+@ Archon
+año: 1983
+desarrolla: Free Fall Associates
+edita: Electronic Arts
+género: Estrategia
+jugadores: 1-2
+sinopsis: Un tablero como el del ajedrez donde la Luz y la Oscuridad mueven sus criaturas mágicas; cuando dos piezas se encuentran
+  en la misma casilla, el combate se decide en una arena de acción en tiempo real.
+curiosidad: Fue uno de los primeros juegos de Electronic Arts, que entonces firmaba a sus programadores en la portada como si
+  fueran músicos.
+
+@ International Karate
+año: 1986
+desarrolla: System 3
+edita: System 3
+género: Lucha
+jugadores: 1-2
+sinopsis: Dos karatecas se enfrentan ante fondos de todo el mundo, del monte Fuji a Sídney, ganando puntos con patadas, puñetazos
+  y barridos que hay que ejecutar con precisión con el joystick.
+curiosidad: Su música es de Rob Hubbard; la secuela, IK+, añadió un tercer luchador a la vez en la pantalla.
+
+@ Spy vs Spy
+año: 1984
+desarrolla: First Star Software
+edita: Beyond Software
+género: Acción
+jugadores: 1-2
+sinopsis: El espía blanco y el negro de la revista Mad registran una embajada a pantalla partida, buscando los documentos secretos
+  y poniéndose trampas el uno al otro: bombas, cubos de agua o muelles escondidos.
+curiosidad: Está basado en las tiras de Antonio Prohías, un dibujante cubano que publicaba en Mad desde 1961.
+
+@ Ghostbusters
+año: 1984
+desarrolla: Activision
+edita: Activision
+género: Acción
+jugadores: 1
+sinopsis: Con el dinero de un préstamo se monta la empresa de los cazafantasmas, se compra el coche y el equipo y se atrapan
+  fantasmas por Nueva York antes de que Gozer despierte en el edificio Zuul.
+curiosidad: David Crane lo hizo en seis semanas; la canción del principio, con la voz digitalizada, sale entera del SID.
+
+@ Pitfall!
+año: 1984
+desarrolla: Activision
+edita: Activision
+género: Plataformas
+jugadores: 1
+sinopsis: Pitfall Harry corre por la selva saltando cocodrilos, arenas movedizas y troncos, balanceándose en las lianas para
+  recoger los 32 tesoros que hay escondidos en veinte minutos.
+curiosidad: Es la versión del juego de David Crane para la Atari 2600, uno de los más vendidos de esa consola.
+
+@ M.U.L.E.
+año: 1983
+desarrolla: Ozark Softscape
+edita: Electronic Arts
+género: Estrategia
+jugadores: 1-4
+sinopsis: Cuatro colonos se reparten las parcelas de un planeta lejano y las trabajan con unos robots llamados M.U.L.E.; hay que
+  producir comida, energía y mineral y negociar en subastas para hacerse el más rico.
+curiosidad: Dani Bunten Berry lo diseñó para jugar en grupo; Will Wright le dedicó Los Sims años después.
+
+@ Lode Runner
+año: 1983
+desarrolla: Brøderbund
+edita: Brøderbund
+género: Puzle
+jugadores: 1
+sinopsis: Un corredor recoge el oro de 150 pantallas de escaleras y ladrillos, cavando agujeros en el suelo para atrapar a los
+  guardias del imperio Bungeling que lo persiguen sin descanso.
+curiosidad: Traía un editor para crear pantallas nuevas, algo poco habitual en 1983; Doug Smith lo programó siendo estudiante.
+
+@ Monty on the Run
+año: 1985
+desarrolla: Gremlin Graphics
+edita: Gremlin Graphics
+género: Plataformas
+jugadores: 1
+sinopsis: Monty Mole se ha escapado de la cárcel y huye hacia la frontera por cuevas, alcantarillas y casas llenas de trampas,
+  eligiendo bien los objetos del kit de fuga que se lleva consigo.
+curiosidad: La música de Rob Hubbard, que versiona el «Devil's Galop» de Charles Williams, es de las más conocidas del C64.

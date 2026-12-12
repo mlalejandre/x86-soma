@@ -1,0 +1,224 @@
+# SOMA_730_SINOPSIS: la Neo Geo CD. Casi todos sus juegos son los mismos de la Neo Geo de cartucho, muchas veces con su nombre japones
+# ("Garou Densetsu 2" es Fatal Fury 2): "igual: ng:<titulo>" copia la ficha de alli (sin el anio, que en CD es otro).
+
+@ 2020 Super Baseball
+igual: ng:2020 Super Baseball
+
+@ Art of Fighting - Ryuuko no Ken Gaiden
+igual: ng:Art of Fighting 3 - The Path of the Warrior
+
+@ ASO II - The Last Guardian
+igual: ng:Alpha Mission II
+
+@ Bakumatsu Roman Dainimaku - Gekka no Kenshi - Tsuki ni Saku Hana, Chiri Yuku Hana
+igual: ng:The Last Blade 2
+
+@ Baseball Stars 2
+igual: ng:Baseball Stars 2
+
+@ Baseball Stars Professional
+igual: ng:Baseball Stars Professional
+
+@ Breakers
+igual: ng:Breakers
+
+@ Burning Fight
+igual: ng:Burning Fight
+
+@ Choujin Gakuen - Gowcaizer
+igual: ng:Voltage Fighter - Gowcaizer
+
+@ Crossed Swords
+igual: ng:Crossed Swords
+
+@ Cyber-Lip
+igual: ng:Cyber-Lip
+
+@ Double Dragon
+igual: ng:Double Dragon
+
+@ Dunk Dream
+igual: ng:Street Hoop
+
+@ Far East of Eden - Tengai Makyou Shinden
+igual: ng:Far East of Eden - Kabuki Klash
+
+@ Fighter's History Dynamite
+igual: ng:Karnov's Revenge
+
+@ Fire Suplex
+igual: ng:3 Count Bout
+
+@ Flying Power Disc
+igual: ng:Windjammers
+
+@ Football Frenzy
+igual: ng:Football Frenzy
+
+@ Futsal - 5 on 5 Mini Soccer
+igual: ng:Pleasure Goal
+
+@ Fuuun Mokushiroku - Kakutou Sousei
+igual: ng:Savage Reign
+
+@ Galaxy Fight - Universal Warriors
+igual: ng:Galaxy Fight - Universal Warriors
+
+@ Garou Densetsu - Shukumei no Tatakai
+igual: ng:Fatal Fury - King of Fighters
+
+@ Garou Densetsu 2
+igual: ng:Fatal Fury 2
+
+@ Garou Densetsu 3 - Road to the Final Victory
+igual: ng:Fatal Fury 3 - Road to the Final Victory
+
+@ Ghost Pilots
+igual: ng:Ghost Pilots
+
+@ Janshin Densetsu - Quest of Jongmaster
+igual: ng:Jyanshin Densetsu - Quest of Jongmaster
+
+@ Joy Joy Kid
+igual: ng:Puzzled
+
+@ Last Resort
+igual: ng:Last Resort
+
+@ League Bowling
+igual: ng:League Bowling
+
+@ Magical Drop 2
+igual: ng:Magical Drop II
+
+@ Magician Lord
+igual: ng:Magician Lord
+
+@ Mahjong-kyou Retsuden - Nishi Nihon-hen
+igual: ng:Mahjong Kyo Retsuden
+
+@ Metal Slug 2
+igual: ng:Metal Slug 2 - Super Vehicle-001_II
+
+@ Mutation Nation
+igual: ng:Mutation Nation
+
+@ Nam-1975
+igual: ng:NAM-1975
+
+@ Neo Drift Out - New Technology
+igual: ng:Neo Drift Out - New Technology
+
+@ Ninja Combat
+igual: ng:Ninja Combat
+
+@ Ninja Commando
+igual: ng:Ninja Commando
+
+@ Ninja Master's - Haou Ninpou Chou
+igual: ng:Ninja Master's - Haoh-ninpo-cho
+
+@ OverTop
+igual: ng:Over Top
+
+@ Power Spikes II
+igual: ng:Power Spikes II
+
+@ Quiz King of Fighters
+igual: ng:Quiz King of Fighters
+
+@ Raguy
+igual: ng:Blue's Journey
+
+@ Real Bout Garou Densetsu 2 - The Newcomers
+igual: ng:Real Bout Fatal Fury 2 - The Newcomers
+
+@ Real Bout Garou Densetsu Special
+igual: ng:Real Bout Fatal Fury Special
+
+@ Riding Hero
+igual: ng:Riding Hero
+
+@ Robo Army
+igual: ng:Robo Army
+
+@ Ryuuko no Ken 2
+igual: ng:Art of Fighting 2
+
+@ Samurai Spirits - Amakusa Kourin
+igual: ng:Samurai Shodown IV - Amakusa's Revenge
+
+@ Samurai Spirits - Zankurou Musouken
+igual: ng:Samurai Shodown III
+
+@ Sengoku Denshou
+igual: ng:Sengoku
+
+@ Sengoku Denshou 2
+igual: ng:Sengoku 2
+
+@ Shin Samurai Spirits - Haoumaru Jigokuhen
+igual: ng:Samurai Shodown II
+
+@ Shougi no Tatsujin - Master of Syougi
+igual: ng:Syougi No Tatsujin - Master of Syougi
+
+@ Soccer Brawl
+igual: ng:Soccer Brawl
+
+@ Sonic Wings 2
+igual: ng:Aero Fighters 2
+
+@ Sonic Wings 3
+igual: ng:Aero Fighters 3
+
+@ Stakes Winner - GI Kanzen Seiha e no Michi
+igual: ng:Stakes Winner
+
+@ Super Sidekicks - Tokuten-ou
+igual: ng:Super Sidekicks
+
+@ Tokuten-ou 2
+igual: ng:Super Sidekicks 2 - The World Championship
+
+@ Tokuten-ou 3 - Eikou e no Chousen
+igual: ng:Super Sidekicks 3 - The Next Glory
+
+@ The King of Fighters '96 NeoGeo Collection
+igual: ng:The King of Fighters '96
+
+@ The King of Fighters '97
+igual: ng:The King of Fighters '97
+
+@ The King of Fighters '98 - Dream Match Never Ends
+igual: ng:The King of Fighters '98 - The Slugfest
+
+@ The King of Fighters '99
+igual: ng:The King of Fighters '99 - Millennium Battle
+
+@ The Next Thing - King of the Monsters 2
+igual: ng:King of the Monsters 2 - The Next Thing
+
+@ The Super Spy
+igual: ng:The Super Spy
+
+@ Top Player's Golf
+igual: ng:Top Player's Golf
+
+@ Twinkle Star Sprites
+igual: ng:Twinkle Star Sprites
+
+@ Viewpoint
+igual: ng:Viewpoint
+
+@ World Heroes
+igual: ng:World Heroes
+
+@ World Heroes 2
+igual: ng:World Heroes 2
+
+@ World Heroes 2 Jet
+igual: ng:World Heroes 2 Jet
+
+@ World Heroes Perfect
+igual: ng:World Heroes Perfect

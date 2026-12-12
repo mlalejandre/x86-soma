@@ -10,6 +10,8 @@
 #include "mem.h"
 #include "web_font.h"
 #include "../ui/clipboard.h"
+#include "gestor_app.h"   /* SOMA_733_GESTOR_DESCARGAS */
+#include "gestor_desc.h"
 
 uint64_t timer_get_uptime_ms(void);
 void gui_open_layout_file(const char *path);
@@ -32,7 +34,11 @@ void gui_open_layout_file(const char *path);
 #define BAR_H 44
 #define SB_W 12
 
-enum { E_NADA = 0, E_BAJANDO, E_LISTO, E_ABIERTO, E_ERROR };
+enum { E_NADA = 0, E_BAJANDO, E_LISTO, E_ABIERTO, E_ERROR, E_DESC };   /* SOMA_733: E_DESC, se baja en el Gestor de descargas */
+static uint32_t s_desc_id;
+struct wv_btn { int x, y, w, h, a; }; static struct wv_btn s_db[3]; static int s_ndb;
+void gui_open_descargas(void);
+void gui_open_file_manager(const char *folder);
 
 /* lo que pide la GUI y lo que deja el trabajador (gen distingue peticiones: una respuesta vieja se descarta) */
 static volatile int s_estado, s_tipo;
@@ -73,6 +79,7 @@ void wv_cierra(void)
     s_estado = E_NADA; s_tipo = WT_NADA; s_url[0] = 0; s_err[0] = 0; toca();
 }
 int wv_activo(void) { return s_estado != E_NADA; }
+const char *wv_estado(void) { return s_estado == E_DESC ? "Descarga: sigue en el Gestor de descargas" : 0; }   /* SOMA_733 */
 const char *wv_titulo(void)
 {
     if (!wv_activo()) return "";
@@ -89,6 +96,13 @@ int wv_sync(const char *titulo, const char *url)
         if (nt[k]) t = WT_NADA;
     }
     if (!t) { if (s_estado != E_NADA) wv_cierra(); return 0; }
+    if (t == WT_DESC) {                                          /* SOMA_733: no se ensena: se baja en el Gestor de descargas (una vez) */
+        if (s_estado == E_DESC && s_eq(s_url, url)) return 0;
+        wv_cierra();
+        s_tipo = WT_DESC; s_cpy(s_url, url, sizeof s_url); wt_nombre(url, s_nombre, sizeof s_nombre);
+        s_desc_id = gestor_pide(url); s_estado = E_DESC; toca();
+        return 0;
+    }
     if (s_estado != E_NADA && s_tipo == t && s_eq(s_url, url)) return 0;
     wv_cierra();
     s_tipo = t; s_cpy(s_url, url, sizeof s_url); wt_nombre(url, s_nombre, sizeof s_nombre);
@@ -278,6 +292,47 @@ static void tarjeta(int x, int y, int w, int h, const char *t1, const char *t2, 
     tx(cx + 80, cy + 84, 22, t2, 13, c2, 0);
     if (puntos) { int k = (int)((timer_get_uptime_ms() / 120) % 8); for (int i = 0; i < 3; i++) fb_fill_rrect_aa(cx + 80 + i * 12, cy + 118, 7, 7, 3, (0xFF000000u | KC_ACC) - (((k + i * 2) % 8) > 3 ? 0x90000000u : 0u)); }
 }
+/* SOMA_733_GESTOR_DESCARGAS: la pagina de un archivo que se descarga: su nombre, el avance y los botones (el Gestor, pausar o
+ * seguir, la carpeta). La descarga sigue aunque se cierre la pestana: es del Gestor */
+static void pinta_desc(int x, int y, int w, int h)
+{
+    fb_fill_rect((uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h, KC_DESK);
+    struct gd_info d; int hay = gd_info_id(s_desc_id, &d) == 0;
+    int cw = w - 80; if (cw > 600) cw = 600;
+    int cx = x + (w - cw) / 2, ch = 230, cy = y + (h - ch) / 3; if (cy < y + 20) cy = y + 20;
+    fb_draw_shadow(cx, cy, cw, ch, 14, 18, 6, 0x90000000u);
+    fb_fill_rrect_aa(cx, cy, cw, ch, 14, 0xFF000000u | KC_CARD);
+    const char *t1 = !hay ? "No se pudo empezar la descarga" : d.estado == GD_HECHA ? "Descargado" : d.estado == GD_ERROR ? "La descarga se ha detenido" : d.estado == GD_PAUSA ? "Descarga en pausa" : "Descargando";
+    tx(cx + 28, cy + 22, 30, t1, 20, KC_TXT, WF_BOLD);
+    tx(cx + 28, cy + 56, 24, hay ? d.nombre : s_nombre, 14, KC_ACC, 0);
+    char l[200] = "";
+    if (hay) {
+        char a[32], b[32]; gd_tam_txt(d.hecho, a, sizeof a); s_cat(l, a, sizeof l);
+        if (d.total) { gd_tam_txt(d.total, b, sizeof b); s_cat(l, " de ", sizeof l); s_cat(l, b, sizeof l); }
+        if (d.estado == GD_BAJANDO && d.vel) { gd_tam_txt(d.vel, a, sizeof a); s_cat(l, "  \302\267  ", sizeof l); s_cat(l, a, sizeof l); s_cat(l, "/s", sizeof l); }
+        if (d.estado == GD_ERROR) { s_cat(l, "  \302\267  ", sizeof l); s_cat(l, d.err, sizeof l); }
+        if (d.estado == GD_HECHA) { s_cpy(l, "Guardado en ", sizeof l); s_cat(l, d.ruta, sizeof l); }
+        int bw = cw - 56, by = cy + 92;
+        fb_fill_rrect_aa(cx + 28, by, bw, 8, 4, 0xFF1F2937u);
+        uint64_t tot = d.estado == GD_HECHA ? 1 : d.total, hc = d.estado == GD_HECHA ? 1 : d.hecho;
+        if (tot) { int pw = (int)((uint64_t)bw * (hc > tot ? tot : hc) / tot); if (pw > 0) fb_fill_rrect_aa(cx + 28, by, pw < 8 ? 8 : pw, 8, 4, d.estado == GD_HECHA ? 0xFF34D399u : d.estado == GD_PAUSA ? 0xFFFBBF24u : d.estado == GD_ERROR ? 0xFFF87171u : 0xFF38BDF8u); }
+        else if (d.estado == GD_BAJANDO) { int p = (int)((timer_get_uptime_ms() / 8) % (uint64_t)(bw + 90)) - 90; int x0 = p < 0 ? 0 : p, x1 = p + 90 > bw ? bw : p + 90; if (x1 > x0) fb_fill_rrect_aa(cx + 28 + x0, by, x1 - x0, 8, 4, 0xFF38BDF8u); }
+    } else s_cpy(l, "La direcci\303\263n no se puede descargar.", sizeof l);
+    tx(cx + 28, cy + 108, 24, l, 12, KC_DIM, 0);
+    tx(cx + 28, cy + 134, 20, "Sigue aunque cierres la pesta\303\261a: puedes pausarla y reanudarla en el Gestor de descargas.", 11, KC_FAINT, 0);
+    s_ndb = 0; int bx = cx + 28, by = cy + ch - 56;
+    const char *B[3] = { "Abrir el Gestor de descargas", hay && (d.estado == GD_PAUSA || d.estado == GD_ERROR) ? (d.estado == GD_ERROR ? "Reintentar" : "Reanudar") : "Pausar", "Abrir la carpeta" };
+    for (int i = 0; i < 3; i++) {
+        if (!hay && i) break;
+        if (i == 1 && (d.estado == GD_HECHA || d.estado == GD_CANCELADA)) continue;
+        if (i == 2 && d.estado != GD_HECHA) continue;
+        int bw = tw(B[i], 13, i == 0 ? WF_BOLD : 0) + 30;
+        fb_fill_rrect_aa(bx, by, bw, 34, 10, i == 0 ? 0xFF1D4ED8u : 0xFF000000u | KC_BTN);
+        tx(bx + 15, by + 2, 30, B[i], 13, i == 0 ? 0x00FFFFFF : KC_TXT, i == 0 ? WF_BOLD : 0);
+        s_db[s_ndb].x = bx; s_db[s_ndb].y = by; s_db[s_ndb].w = bw; s_db[s_ndb].h = 34; s_db[s_ndb].a = i; s_ndb++;
+        bx += bw + 10;
+    }
+}
 void wv_pinta(int x, int y, int w, int h)
 {
     if (s_estado == E_LISTO) {                                     /* lo descargado se abre aqui, en el hilo de la GUI */
@@ -292,6 +347,7 @@ void wv_pinta(int x, int y, int w, int h)
         toca();
     }
     fb_set_clip(x, y, w, h);
+    if (s_estado == E_DESC) { pinta_desc(x, y, w, h); fb_reset_clip(); return; }
     if (s_estado == E_BAJANDO) {
         char m[96] = "";
         s_cpy(m, s_url_bajar[0] == 'f' ? "Leyendo el archivo..." : "Descargando...", sizeof m);
@@ -368,6 +424,16 @@ static void abrir_maquetacion(void)
 int wv_click(int mx, int my, int x, int y, int w, int h)
 {
     if (!wv_activo()) return 0;
+    if (s_estado == E_DESC) {                                    /* SOMA_733 */
+        for (int i = 0; i < s_ndb; i++) if (mx >= s_db[i].x && mx < s_db[i].x + s_db[i].w && my >= s_db[i].y && my < s_db[i].y + s_db[i].h) {
+            struct gd_info d; int hay = gd_info_id(s_desc_id, &d) == 0;
+            if (s_db[i].a == 0) gui_open_descargas();
+            else if (s_db[i].a == 1 && hay) { if (d.estado == GD_PAUSA || d.estado == GD_ERROR) gd_reanuda(s_desc_id); else gd_pausa(s_desc_id); }
+            else if (s_db[i].a == 2 && hay) { char c[GD_RUTA_MAX]; s_cpy(c, d.ruta, sizeof c); int k = s_len_(c); while (k > 0 && c[k - 1] != '/') k--; if (k > 1) c[k - 1] = 0; gui_open_file_manager(c); }
+            toca(); return 1;
+        }
+        return 1;
+    }
     if (s_estado == E_ABIERTO && s_tipo == WT_PDF && s_slot) {
         int ant = pdfview_selected(); pdfview_select(s_slot); (void)pdfview_handle_click(mx, my, (uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h); pdfview_select(ant); toca(); return 1;
     }
@@ -442,6 +508,7 @@ int wv_tecla(char ch)
 uint64_t wv_huella(void)
 {
     uint64_t k = s_huella_gen * 1099511628211ull ^ (uint64_t)s_estado;
+    if (s_estado == E_DESC) k ^= (uint64_t)gd_version() * 0x9E3779B97F4A7C15ull ^ (timer_get_uptime_ms() / 250);   /* SOMA_733: el avance */
     if (s_estado == E_BAJANDO) k ^= (timer_get_uptime_ms() / 120) * 0x9E3779B97F4A7C15ull;   /* puntos animados */
     if (s_estado == E_ABIERTO && s_tipo == WT_PDF) k ^= (timer_get_uptime_ms() / 400) * 0x9E3779B97F4A7C15ull;   /* el lector tiene avisos con tiempo */
     return k;

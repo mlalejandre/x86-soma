@@ -374,6 +374,10 @@ void son_ym_reinicia(struct md_son *s, int64_t mclk)
     s->ta = s->tb = s->tctrl = s->ta_cnt = s->tb_cnt = s->estado = 0;
 }
 
+/* SOMA_693_NEOGEO_SONIDO: la Neo Geo (YM2610) usa el FM de este chip muestra a muestra y mezcla ella (su SSG y sus ADPCM) */
+void son_ym_muestra(struct md_son *s, int *l, int *r) { muestra_ym(s, l, r); }
+void son_ym_reg(struct md_son *s, int parte, int r, uint8_t v) { escribe_reg(s, parte, r, v); }
+
 void son_pon_salida(struct md_son *s, int frec)
 {
     s->frec_salida = frec;

@@ -1,0 +1,238 @@
+# SOMA_736_AMSTRAD_CPC: Amstrad CPC
+nombre: Amstrad CPC
+fabricante: Amstrad
+año: 1984
+cpu: Zilog Z80A a 4 MHz (con esperas: en la práctica, unos 3,3 MHz)
+sonido: General Instrument AY-3-8912 (3 canales de tono, ruido y envolvente), en estéreo
+imagen: Gate Array y CRTC 6845: 160 × 200 con 16 colores, 320 × 200 con 4 o 640 × 200 con 2, de una paleta de 27
+ventas: unos 3 millones
+color: 7F1D1D
+resumen: El ordenador de Alan Sugar: Amstrad lo vendió en 1984 con su propio monitor (verde o en color) y el cassette dentro, todo
+  por un precio con el que nadie competía. Después llegaron el CPC 664 y el 6128, con disquetera de 3 pulgadas y 128 KB. Fue uno de
+  los grandes ordenadores de 8 bits en el Reino Unido, Francia, Alemania y, sobre todo, España, donde Dinamic, Opera Soft o Topo
+  hicieron para él muchos de sus juegos.
+curiosidad: Para cumplir la ley de las CPU que no venían de fuera de Europa, en Francia el CPC 464 llevaba de serie el monitor en
+  color... y se vendió tanto que allí fue el ordenador de 8 bits más popular.
+libretro: Amstrad - CPC
+
+@ Abadia del Crimen, La
+año: 1988
+desarrolla: Opera Soft
+edita: Opera Soft
+género: Aventura
+jugadores: 1
+también: La abadía del crimen
+sinopsis: Fray Guillermo de Occam y su novicio Adso llegan a una abadía benedictina donde los monjes mueren uno tras otro. Hay que
+  investigar durante siete días, obedecer al abad y asistir a misa mientras se descubre qué esconde la biblioteca.
+curiosidad: Paco Menéndez y Juan Delcán la basaron en «El nombre de la rosa» de Umberto Eco, pero no consiguieron los derechos del
+  título; se considera uno de los mejores juegos españoles de la época.
+
+@ Gryzor
+año: 1987
+desarrolla: Ocean Software
+edita: Ocean Software
+género: Disparos
+jugadores: 1
+sinopsis: Lance Gryzor se enfrenta solo a la invasión alienígena de Red Falcon, corriendo y disparando por una jungla, unas bases
+  vistas desde detrás y un nido final lleno de criaturas.
+curiosidad: Es la versión de Ocean de Contra, de Konami; en el CPC tiene más color y más fases que en el Spectrum.
+
+@ Head over Heels
+año: 1987
+desarrolla: Ocean Software
+edita: Ocean Software
+género: Aventura
+jugadores: 1
+sinopsis: Head y Heels, dos espías con poderes distintos, tienen que escapar de un imperio que esclaviza planetas. Empiezan
+  separados y deben reunirse para combinar el salto de uno con la velocidad del otro en más de 300 salas en perspectiva isométrica.
+curiosidad: Jon Ritman y Bernie Drummond lo hicieron tras Batman, con la misma técnica isométrica llevada más lejos.
+
+@ Chase H.Q.
+año: 1989
+desarrolla: Ocean Software
+edita: Ocean Software
+género: Carreras
+jugadores: 1
+sinopsis: Dos policías persiguen en su Porsche a cinco delincuentes por carreteras llenas de tráfico, y al alcanzarlos tienen que
+  embestirlos hasta detenerlos antes de que acabe el tiempo.
+curiosidad: La conversión de la recreativa de Taito tiene turbos y voces digitalizadas, algo poco habitual en el CPC.
+
+@ Renegade
+año: 1987
+desarrolla: Imagine Software
+edita: Imagine Software
+género: Beat 'em up
+jugadores: 1
+sinopsis: Un luchador callejero se abre paso por el metro, el puerto y los barrios de la ciudad contra bandas de moteros y matones,
+  a puñetazos, patadas voladoras y rodillazos.
+curiosidad: Es la conversión de la recreativa de Technos que dio origen a Double Dragon y a la saga Kunio-kun en Japón.
+
+@ Rick Dangerous
+año: 1989
+desarrolla: Core Design
+edita: Firebird
+género: Plataformas
+jugadores: 1
+sinopsis: Rick, un aventurero al estilo de Indiana Jones, cruza templos sudamericanos, pirámides egipcias, un castillo y una base
+  secreta con su pistola, su dinamita y su palo, entre trampas que solo se aprenden muriendo.
+curiosidad: Su dificultad, con trampas que aparecen sin aviso, se hizo legendaria.
+
+@ Prince of Persia
+año: 1990
+desarrolla: Broderbund Software
+edita: Broderbund Software
+género: Plataformas
+jugadores: 1
+sinopsis: El príncipe tiene una hora para escapar de las mazmorras del visir Jaffar y salvar a la princesa, saltando fosos,
+  esquivando cuchillas y luchando a espada con los guardias.
+curiosidad: Jordan Mechner filmó a su hermano corriendo y saltando para animar al protagonista, y el CPC conserva esa animación.
+
+@ Bomb Jack
+año: 1986
+desarrolla: Elite Systems
+edita: Elite Systems
+género: Plataformas
+jugadores: 1
+sinopsis: Jack vuela por la pantalla recogiendo las bombas encendidas en el orden correcto para conseguir más puntos, mientras
+  esquiva a los pájaros, momias y platillos que le persiguen.
+curiosidad: Es la versión de la recreativa de Tehkan (hoy Tecmo); los fondos de Egipto, Grecia y la ciudad están en el CPC.
+
+@ Commando
+año: 1985
+desarrolla: Elite Systems
+edita: Elite Systems
+género: Disparos
+jugadores: 1
+sinopsis: Super Joe, un soldado solo contra un ejército, avanza hacia el norte por la selva, cruzando ríos, puentes y bases enemigas
+  con su ametralladora y un puñado de granadas.
+curiosidad: La conversión de la recreativa de Capcom fue uno de los primeros grandes éxitos de Elite.
+
+@ Sorcery
+año: 1985
+desarrolla: Virgin Games
+edita: Virgin Games
+género: Aventura
+jugadores: 1
+sinopsis: Un hechicero vuela por un reino invadido por un nigromante para liberar a sus compañeros encerrados, usando los objetos
+  que encuentra contra los monstruos de cada sala.
+curiosidad: Se hizo primero para el CPC, y su versión de disco, Sorcery+, añade una segunda parte.
+
+@ Harrier Attack!
+año: 1984
+desarrolla: Durell Software
+edita: Amsoft
+género: Matamarcianos
+jugadores: 1
+sinopsis: Un Harrier despega de un portaaviones y cruza el mar y la costa enemiga bombardeando barcos y edificios, esquivando
+  antiaéreos y cazas, para volver a tiempo antes de quedarse sin combustible.
+curiosidad: Fue uno de los juegos que Amsoft vendía con el CPC 464 en sus primeros meses.
+
+@ Roland in the Caves
+año: 1984
+desarrolla: Indescomp
+edita: Amsoft
+género: Plataformas
+jugadores: 1
+sinopsis: Roland, una pulga atrapada en el fondo de una cueva, tiene que salir saltando de roca en roca, calculando la fuerza de cada
+  salto y escapando del dragón que vive allí.
+curiosidad: Es la versión del español La Pulga (Indescomp, 1983); Roland era la mascota de Amstrad, por Roland Perry.
+
+@ Knight Lore
+año: 1984
+desarrolla: Ultimate Play The Game
+edita: Ultimate Play The Game
+género: Aventura
+jugadores: 1
+sinopsis: Sabreman se convierte en hombre lobo cada noche y tiene cuarenta días para reunir los ingredientes que el mago Melkhior
+  necesita para curarlo, en un castillo de salas isométricas.
+curiosidad: Su motor isométrico, Filmation, cambió los juegos de 8 bits: después llegaron Batman, Head over Heels y muchos más.
+
+@ Saboteur
+año: 1986
+desarrolla: Durell Software
+edita: Durell Software
+género: Acción
+jugadores: 1
+sinopsis: Un ninja entra por mar en un almacén para robar un disco con datos y poner una bomba antes de huir en helicóptero, todo
+  contra reloj y entre guardias y perros.
+curiosidad: Clive Townsend lo hizo con sus propios artes marciales en mente; Saboteur 2 tiene como protagonista a la hermana del ninja.
+
+@ Fruity Frank
+año: 1984
+desarrolla: Kuma Computers
+edita: Kuma Computers
+género: Laberinto
+jugadores: 1
+sinopsis: Frank excava túneles en su huerto para comerse toda la fruta mientras le persiguen unas criaturas, y puede lanzarles una
+  pelota para librarse de ellas.
+curiosidad: Inspirado en Mr. Do!, fue uno de los primeros juegos con fama del CPC.
+
+@ Navy Moves
+año: 1988
+desarrolla: Dinamic Software
+edita: Dinamic Software
+género: Acción
+jugadores: 1
+sinopsis: Un soldado de élite debe infiltrarse en un submarino nuclear: primero en lancha entre minas, después buceando entre
+  tiburones y por último dentro del submarino, para hacerlo explotar.
+curiosidad: Como otros juegos de Dinamic, viene en dos partes: la segunda se carga con un código que da la primera.
+
+@ Army Moves
+año: 1986
+desarrolla: Dinamic Software
+edita: Dinamic Software
+género: Acción
+jugadores: 1
+sinopsis: Derdhal cruza el territorio enemigo primero en un jeep y luego en helicóptero, y acaba a pie en una jungla para entrar en
+  el cuartel general enemigo y robar unos planos.
+curiosidad: Su portada, de Alfonso Azpiri, es una de las más conocidas del software español.
+
+@ Sir Fred
+año: 1986
+desarrolla: Made in Spain
+edita: Zigurat
+género: Aventura
+jugadores: 1
+sinopsis: Sir Fred, un caballero algo torpe, recorre un castillo saltando, nadando y trepando por cuerdas para rescatar a la
+  princesa, con la espada y los objetos que encuentra.
+curiosidad: Lo programaron Carlos Granados, Paco Suárez y Fernando Rada, tres pioneros del videojuego español.
+
+@ Barbarian
+año: 1988
+desarrolla: Palace Software
+edita: Melbourne House
+género: Lucha
+jugadores: 1-2
+sinopsis: Un bárbaro lucha a espada contra los guerreros del hechicero Drax, uno tras otro, para rescatar a la princesa Mariana.
+  Se puede decapitar al rival.
+curiosidad: Su portada, con la modelo Maria Whittaker, causó tanto revuelo como su violencia.
+
+@ Arkanoid
+año: 1987
+desarrolla: Imagine Software
+edita: Imagine Software
+género: Rompeladrillos
+jugadores: 1-2
+sinopsis: La nave Vaus devuelve una bola para romper los muros de ladrillos de 33 niveles y llegar a Doh, el enemigo final; algunos
+  ladrillos sueltan mejoras como el láser o la nave alargada.
+curiosidad: La conversión de la recreativa de Taito se considera de las mejores del CPC.
+
+@ Batman
+año: 1986
+desarrolla: Ocean Software
+edita: Ocean Software
+género: Aventura
+jugadores: 1
+sinopsis: Batman recorre las salas de la Batcueva, en perspectiva isométrica, buscando las siete piezas del Batmóvil para ir a
+  rescatar a Robin, que ha sido secuestrado; antes tiene que reunir su equipo.
+curiosidad: Fue el primer juego de Jon Ritman y Bernie Drummond, que después hicieron Head over Heels.
+
+@ Turrican
+año: 1990
+desarrolla: Rainbow Arts
+edita: Rainbow Arts
+género: Plataformas
+jugadores: 1
+sinopsis: Un soldado con una armadura de combate explora mundos enormes disparando, convirtiéndose en una rueda que rueda y lanza
+  minas, para derrotar a la máquina Morgul.
+curiosidad: Manfred Trenz lo hizo para el Commodore 64; la versión del CPC, de Probe, mantiene los mapas abiertos.

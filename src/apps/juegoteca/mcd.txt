@@ -1,0 +1,171 @@
+# SOMA_716_MEGACD: Mega-CD
+nombre: Mega-CD
+fabricante: Sega
+año: 1991
+cpu: Motorola 68000 a 12,5 MHz (además de los dos procesadores de la Mega Drive)
+sonido: Ricoh RF5C164 (PCM de 8 canales) y el audio del CD
+imagen: la de la Mega Drive, y un procesador de gráficos que escala y gira imágenes
+ventas: unos 2,2 millones
+color: 0F172A
+resumen: La unidad de CD de la Mega Drive. Salió en Japón en diciembre de 1991, en Norteamérica en 1992 como Sega CD y en
+  Europa en 1993. Lleva otro 68000 más rápido que el de la consola, 768 KB de RAM, sonido PCM y un chip que escala y gira
+  imágenes, y sus discos traían música de CD, voces y vídeo.
+curiosidad: Su lector, de simple velocidad, leía 150 KB por segundo; por eso los juegos de vídeo como Night Trap se veían en una
+  ventana pequeña y con pocos colores.
+libretro: Sega - Mega-CD - Sega CD
+
+@ Sonic CD
+año: 1993
+desarrolla: Sonic Team
+edita: Sega
+género: Plataformas
+jugadores: 1
+también: Sonic the Hedgehog CD
+sinopsis: Sonic viaja en el tiempo por la Pequeña Pequeña Luna, entre el pasado, el presente y un futuro bueno o malo según si
+  destruye las máquinas del doctor Robotnik, para rescatar a Amy de Metal Sonic.
+curiosidad: La música del juego es distinta en Japón y Europa que en Norteamérica, donde se cambió entera.
+
+@ Snatcher
+año: 1994
+desarrolla: Konami
+edita: Konami
+género: Aventura
+jugadores: 1
+sinopsis: En Neo Kobe, un detective de la agencia JUNKER persigue a los snatchers, robots que matan a personas y toman su lugar. Lo escribió Hideo Kojima, y se juega como una aventura, eligiendo qué mirar, a quién preguntar y adónde ir.
+curiosidad: Lo escribió Hideo Kojima; había salido en ordenadores japoneses en 1988 y la versión de Mega-CD es la única que se
+  tradujo al inglés en su época.
+
+@ Lunar: The Silver Star
+año: 1992
+desarrolla: Game Arts
+edita: Game Arts
+género: Rol
+jugadores: 1
+también: Lunar - The Silver Star
+sinopsis: Alex, un chico de pueblo que sueña con ser un Dragonmaster, sale a recorrer el mundo de Lunar con sus amigos. Lo hizo Game Arts, y sus escenas animadas y canciones fueron de las primeras de su tipo en un juego de rol de consola.
+curiosidad: Sus escenas con voces y la música de CD fueron de las primeras en un juego de rol de consola.
+
+@ Lunar: Eternal Blue
+año: 1994
+desarrolla: Game Arts
+edita: Game Arts
+género: Rol
+jugadores: 1
+también: Lunar - Eternal Blue
+sinopsis: Mil años después de la primera parte, Hiro conoce a Lucia, una chica que llega del Ojo Azul y busca al Dragón de Plata. Lo hizo Game Arts, con canciones cantadas y escenas animadas, y Working Designs lo tradujo al inglés.
+curiosidad: En Norteamérica lo tradujo Working Designs, que añadió mucho humor propio a los diálogos.
+
+@ Popful Mail
+año: 1994
+desarrolla: Falcom
+edita: Sega
+género: Acción
+jugadores: 1
+sinopsis: Mail, una cazarrecompensas elfa, persigue a un brujo por un mundo de plataformas con espada, en una aventura con
+  muchas escenas habladas. Lo hizo Falcom, y la versión de Mega-CD tiene voces de actores en las escenas habladas.
+curiosidad: Había salido antes en ordenadores japoneses; la versión de Mega-CD añadió las voces.
+
+@ Night Trap
+año: 1992
+desarrolla: Digital Pictures
+edita: Sega
+género: Aventura
+jugadores: 1
+sinopsis: Desde las cámaras de una casa, el jugador activa trampas para proteger a unas chicas de unos intrusos, todo en vídeo
+  grabado con actores. Fue uno de los juegos que se debatieron en el Congreso de Estados Unidos en 1993 y que llevaron a crear las clasificaciones por edades.
+curiosidad: Fue uno de los juegos que se discutieron en las audiencias del Senado de Estados Unidos de 1993 sobre la violencia en
+  los videojuegos, de donde salió el sistema de edades ESRB.
+
+@ Silpheed
+año: 1993
+desarrolla: Game Arts
+edita: Sega
+género: Matamarcianos
+jugadores: 1
+sinopsis: Una nave de polígonos dispara a la flota enemiga sobre fondos de vídeo, defendiendo a la Tierra de unos terroristas. Lo hizo Game Arts: los fondos son vídeo prerrenderizado y las naves se mueven en polígonos.
+curiosidad: Los fondos son vídeo leído del CD; las naves sí se dibujan en el momento.
+
+@ Final Fight CD
+año: 1993
+desarrolla: Sega
+edita: Sega
+género: Beat 'em up
+jugadores: 1-2
+sinopsis: Haggar, Cody y Guy recorren Metro City a puñetazos para rescatar a Jessica de la banda Mad Gear. Recupera a Guy, que faltaba en la versión de Super Nintendo, y añade música en CD y un modo contrarreloj.
+curiosidad: A diferencia de la versión de Super Nintendo, tiene a los tres luchadores, juego para dos y todos los niveles.
+
+@ Shining Force CD
+año: 1994
+desarrolla: Sonic! Software Planning
+edita: Sega
+género: Estrategia
+jugadores: 1
+sinopsis: Batallas por turnos en un mundo de fantasía, que juntan y continúan las dos historias que salieron en Game Gear. Reúne los dos Shining Force Gaiden de Game Gear y añade más capítulos y música en CD.
+curiosidad: Se puede guardar la partida en la memoria del cartucho de RAM del Mega-CD.
+
+@ Robo Aleste
+año: 1992
+desarrolla: Compile
+edita: Tengen
+género: Matamarcianos
+jugadores: 1
+sinopsis: Un robot samurái vuela sobre el Japón feudal contra ejércitos de máquinas, con armas que se cambian y se mejoran. Es de Compile y continúa la serie Aleste, con música en CD y escenas animadas entre fases.
+curiosidad: Es parte de la serie Aleste de Compile, que empezó en MSX.
+
+@ Ecco the Dolphin
+año: 1993
+desarrolla: Novotrade
+edita: Sega
+género: Aventura
+jugadores: 1
+sinopsis: El delfín Ecco busca a su manada, que una tormenta se llevó del mar, nadando por cuevas y océanos. La versión en CD añade fases nuevas, una banda sonora nueva y vídeos de introducción.
+curiosidad: La versión de CD tiene niveles nuevos y música de CD.
+
+@ Keio Flying Squadron
+año: 1993
+desarrolla: Victor
+edita: JVC
+género: Matamarcianos
+jugadores: 1
+también: Keio Yuugekitai
+sinopsis: Rami, una chica disfrazada de conejo, vuela sobre un dragón por un Japón de broma para recuperar una llave de su
+  familia. Es un matamarcianos horizontal de Victor, con humor japonés y escenas animadas.
+curiosidad: Tuvo una segunda parte en la Saturn.
+
+@ Batman Returns
+año: 1993
+desarrolla: Sega
+edita: Sega
+género: Acción
+jugadores: 1
+sinopsis: Batman pelea por Gotham contra el Pingüino y Catwoman, con fases a pie y persecuciones en el batmóvil. Las fases del batmóvil se hicieron para esta versión en CD, con escalado de imagen y música en CD.
+curiosidad: Las fases del batmóvil usan el procesador de gráficos del Mega-CD para escalar y girar.
+
+@ Sewer Shark
+año: 1992
+desarrolla: Digital Pictures
+edita: Sega
+género: Disparos
+jugadores: 1
+sinopsis: Un piloto recorre a toda velocidad las alcantarillas de una ciudad del futuro disparando a ratas y bichos. Todo es vídeo grabado con actores, y venía con la consola en algunos paquetes.
+curiosidad: Venía con la consola en Norteamérica durante un tiempo.
+
+@ Road Avenger
+año: 1993
+desarrolla: Wolf Team
+edita: Renovation
+género: Carreras
+jugadores: 1
+también: Road Blaster FX
+sinopsis: Un conductor persigue a la banda que mató a su mujer en una película de dibujos animados donde hay que reaccionar a
+  tiempo con el mando. Data East lo hizo como Road Blaster para recreativas de disco láser, y es casi todo animación.
+curiosidad: Viene de Road Blaster, la recreativa de disco láser de Data East de 1985.
+
+@ The Terminator
+año: 1993
+desarrolla: Virgin Games
+edita: Virgin Games
+género: Acción
+jugadores: 1
+sinopsis: Kyle Reese viaja del futuro para proteger a Sarah Connor del Terminator, en una aventura de acción por niveles. Lo hizo Virgin Games, con música en CD y escenas de la película entre fases.
+curiosidad: Su música, de Tommy Tallarico, suena desde el CD.

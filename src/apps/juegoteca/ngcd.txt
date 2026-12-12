@@ -1,0 +1,162 @@
+# SOMA_715_NEOGEO_CD: Neo Geo CD
+nombre: Neo Geo CD
+fabricante: SNK
+año: 1994
+cpu: Motorola 68000 a 12 MHz y Zilog Z80 a 4 MHz para el sonido
+sonido: Yamaha YM2610 (FM de 4 canales, 3 de tono, 7 de ADPCM-A y 1 de ADPCM-B) y el audio del CD
+imagen: 320 × 224 píxeles, 4096 colores a la vez de 65 536, 381 sprites
+ventas: unas 570 000
+color: 1E3A8A
+resumen: La Neo Geo en CD: los mismos juegos que la consola de cartucho, por mucho menos dinero, con 7 MB de RAM donde la otra
+  tiene los chips de cada juego. Salió en Japón en septiembre de 1994 (primero con la tapa delante, luego con la tapa arriba) y en
+  1995 llegó la CDZ, con el lector más rápido. Muchos juegos traen la música arreglada en pistas de audio.
+curiosidad: Su lector era de simple velocidad, y las esperas entre pantallas se hicieron famosas: un juego grande tenía que leer
+  varios megas del disco antes de cada combate.
+libretro: SNK - Neo Geo CD
+
+@ Samurai Shodown
+año: 1994
+desarrolla: SNK
+edita: SNK
+género: Lucha
+jugadores: 1-2
+también: Samurai Spirits
+sinopsis: Duelos a espada en el Japón del siglo XVIII, con golpes que quitan media barra de vida, un árbitro en el fondo y un
+  mensajero que lanza objetos al escenario.
+curiosidad: En la Neo Geo CD trae la música de la recreativa grabada en pistas de audio.
+
+@ Fatal Fury Special
+año: 1994
+desarrolla: SNK
+edita: SNK
+género: Lucha
+jugadores: 1-2
+también: Garou Densetsu Special
+sinopsis: La versión mejorada de Fatal Fury 2, con todos los jefes jugables y más luchadores, en peleas de dos planos de fondo. Ryo Sakazaki, de Art of Fighting, aparece como luchador secreto.
+curiosidad: Ryo Sakazaki, de Art of Fighting, aparece como luchador secreto.
+
+@ The King of Fighters '94
+año: 1994
+desarrolla: SNK
+edita: SNK
+género: Lucha
+jugadores: 1-2
+sinopsis: Equipos de tres luchadores de las sagas de SNK (Fatal Fury, Art of Fighting, Ikari Warriors) se enfrentan en un torneo
+  mundial. Fue el primer King of Fighters, y en él cada equipo representa a un país.
+curiosidad: Fue el primero de una serie que salió cada año hasta 2003.
+
+@ The King of Fighters '95
+año: 1995
+desarrolla: SNK
+edita: SNK
+género: Lucha
+jugadores: 1-2
+sinopsis: El segundo torneo, con equipos que ahora se pueden formar libremente y el equipo de Iori Yagami. Rugal Bernstein vuelve como jefe final, con parte de su cuerpo convertida en máquina.
+curiosidad: En la Neo Geo CD tarda bastante en cargar a cada luchador nuevo.
+
+@ The King of Fighters '96
+año: 1996
+desarrolla: SNK
+edita: SNK
+género: Lucha
+jugadores: 1-2
+sinopsis: El torneo cambia de sistema: carreras y saltos cortos, nuevos equipos y la historia de Orochi. El jefe final es Goenitz, uno de los Cuatro Reyes Celestiales de Orochi.
+curiosidad: Fue el primer King of Fighters con los sprites dibujados de nuevo.
+
+@ Art of Fighting
+año: 1994
+desarrolla: SNK
+edita: SNK
+género: Lucha
+jugadores: 1-2
+también: Ryuuko no Ken
+sinopsis: Ryo Sakazaki y Robert García buscan a Yuri, la hermana de Ryo, por los bajos fondos de South Town. Los ataques especiales gastan una barra de espíritu, y las caras de los luchadores se llenan de golpes a medida que reciben daño.
+curiosidad: Los luchadores se acercan y se alejan con un zum de la cámara, y la ropa se rompe con los golpes.
+
+@ Metal Slug
+año: 1996
+desarrolla: Nazca
+edita: SNK
+género: Acción
+jugadores: 1-2
+también: Metal Slug - Super Vehicle-001
+sinopsis: Marco y Tarma recorren los escenarios a tiros contra el ejército del general Morden, con el tanque Metal Slug. Lo hizo Nazca, y su animación dibujada a mano y su humor hicieron de él una saga.
+curiosidad: La versión de CD tiene un modo de entrenamiento en el que se juega cada misión por separado.
+
+@ Samurai Shodown RPG
+año: 1997
+desarrolla: SNK
+edita: SNK
+género: Rol
+jugadores: 1
+también: Shinsetsu Samurai Spirits Bushidou Retsuden
+sinopsis: Los personajes de Samurai Shodown en un juego de rol por turnos, con varios protagonistas y caminos a elegir. En Japón se llama Shinsetsu Samurai Spirits Bushidō Retsuden, y también salió en PlayStation y Saturn.
+curiosidad: Se hizo para la Neo Geo CD y después pasó a la PlayStation y la Saturn.
+
+@ Crossed Swords II
+año: 1995
+desarrolla: ADK
+edita: ADK
+género: Acción
+jugadores: 1-2
+sinopsis: Un caballero recorre un reino de fantasía luchando en tercera persona, con escudo para parar los golpes y magia. Salió solo en CD, en 1995, como continuación del Crossed Swords de recreativa.
+curiosidad: La primera parte fue de recreativa; esta solo salió en la Neo Geo CD.
+
+@ The Last Blade
+año: 1998
+desarrolla: SNK
+edita: SNK
+género: Lucha
+jugadores: 1-2
+también: Bakumatsu Roman - Gekka no Kenshi
+sinopsis: Duelos a espada en el Japón de finales del siglo XIX, con dos estilos de combate a elegir para cada luchador. El estilo Poder da golpes más fuertes y el de Velocidad encadena ataques en combos.
+curiosidad: La versión de CD añade un modo de historia más largo y galerías.
+
+@ Real Bout Fatal Fury
+año: 1996
+desarrolla: SNK
+edita: SNK
+género: Lucha
+jugadores: 1-2
+también: Real Bout Garou Densetsu
+sinopsis: Terry Bogard y los suyos pelean en escenarios con bordes que se rompen y te sacan del ring. Geese Howard vuelve como jefe final, en la entrega en la que muere dentro de la historia de la saga.
+curiosidad: Fue el primer Fatal Fury con la barra de poder que se llena con los golpes.
+
+@ Pulstar
+año: 1995
+desarrolla: Aicom
+edita: SNK
+género: Matamarcianos
+jugadores: 1-2
+sinopsis: Una nave avanza de lado contra una flota biomecánica, cargando el disparo como en R-Type. Lo hizo Aicom, y sus escenas en 3D prerrenderizado llamaron mucho la atención en 1995.
+curiosidad: Sus naves y fondos se hicieron en 3D y luego se pasaron a sprites.
+
+@ Puzzle Bobble
+año: 1995
+desarrolla: Taito
+edita: SNK
+género: Puzle
+jugadores: 1-2
+también: Bust-A-Move
+sinopsis: Los dragones Bub y Bob disparan burbujas de colores y las juntan de tres en tres para vaciar la pantalla. Es de Taito, y a dobles cada jugador manda burbujas al campo del rival.
+curiosidad: Viene de Bubble Bobble, la recreativa de Taito de 1986.
+
+@ Neo Turf Masters
+año: 1996
+desarrolla: Nazca
+edita: SNK
+género: Deportes
+jugadores: 1-2
+también: Big Tournament Golf
+sinopsis: Golf con seis jugadores de distintos países en campos de todo el mundo, con el viento y el césped en cuenta. Es la versión en CD de la recreativa de Nazca.
+curiosidad: Lo hizo Nazca, el estudio de Metal Slug, el mismo año.
+
+@ Top Hunter
+año: 1994
+desarrolla: SNK
+edita: SNK
+género: Plataformas
+jugadores: 1-2
+también: Top Hunter - Roddy & Cathy
+sinopsis: Roddy y Cathy recorren planetas a puñetazos, saltando entre el primer plano y el fondo, para detener a unos piratas. Lo hizo SNK en 1994, se puede jugar a dobles y los cuatro planetas se eligen en el orden que se quiera.
+curiosidad: Se puede coger a los enemigos y lanzarlos contra los demás.

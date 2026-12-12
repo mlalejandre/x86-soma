@@ -1,0 +1,359 @@
+# SOMA_696_JUEGOTECA: Mega Drive / Genesis
+nombre: Mega Drive
+fabricante: Sega
+año: 1988
+cpu: Motorola 68000 a 7,67 MHz y Zilog Z80 a 3,58 MHz para el sonido
+sonido: Yamaha YM2612 (FM de 6 canales) y Texas Instruments SN76489 (PSG de 4 canales)
+imagen: 320 × 224 píxeles, 64 colores a la vez de una paleta de 512
+ventas: unos 30 millones
+color: 1E3A8A
+resumen: La consola de 16 bits de Sega. Salió en Japón en octubre de 1988, en Norteamérica en 1989 como Genesis y en Europa en
+  1990. Su velocidad, su sonido FM y Sonic la convirtieron en la gran rival de la Super Nintendo, sobre todo en Europa y
+  Norteamérica. Tuvo ampliaciones de CD (Mega-CD) y de 32 bits (32X).
+curiosidad: El Z80 que mueve el sonido es el mismo procesador de la Master System, y por eso con un adaptador la Mega Drive puede
+  jugar a los cartuchos de su hermana mayor.
+
+libretro: Sega - Mega Drive - Genesis
+@ Sonic the Hedgehog
+año: 1991
+desarrolla: Sonic Team
+edita: Sega
+género: Plataformas
+jugadores: 1
+también: Sonic 1
+sinopsis: El doctor Robotnik encierra a los animales de South Island dentro de sus robots para hacerse con las Esmeraldas del Caos.
+  Sonic, un erizo azul que corre más que nadie, recorre seis zonas a toda velocidad, entre rizos, muelles y túneles, para
+  liberarlos.
+curiosidad: Se diseñó para lucir la velocidad del procesador de la Mega Drive y para darle a Sega una mascota con la que competir
+  con Mario.
+
+@ Streets of Rage 2
+año: 1992
+desarrolla: Sega
+edita: Sega
+género: Beat 'em up
+jugadores: 1-2
+también: Bare Knuckle II
+sinopsis: Un año después de derrotar al sindicato de Mr. X, Adam es secuestrado. Axel, Blaze, el hermano pequeño de Adam, Skate, y
+  el luchador Max recorren la ciudad a puñetazos para rescatarlo.
+curiosidad: Su banda sonora, de Yuzo Koshiro y Motohiro Kawashima, mezcla house y techno de los clubes de la época con el chip FM.
+
+@ Gunstar Heroes
+año: 1993
+desarrolla: Treasure
+edita: Sega
+género: Acción, disparos
+jugadores: 1-2
+sinopsis: Los gemelos Red y Blue intentan impedir que el Imperio reúna cuatro gemas que despertarían a un destructor robot. Se
+  combinan cuatro tipos de disparo de dos en dos para conseguir hasta catorce armas.
+curiosidad: Fue el primer juego de Treasure, un estudio fundado por antiguos programadores de Konami.
+
+@ Sonic the Hedgehog 2
+año: 1992
+desarrolla: Sega Technical Institute
+edita: Sega
+género: Plataformas
+jugadores: 1-2
+también: Sonic 2
+caratula: Sonic The Hedgehog 2 (World)
+sinopsis: Robotnik construye el Death Egg, una estación espacial con la que quiere dominar el mundo. Sonic se une a un zorro de dos
+  colas llamado Tails para cruzar once zonas, con fases especiales en un medio tubo en tres dimensiones donde se recogen anillos para
+  ganar las Esmeraldas del Caos.
+curiosidad: Se hizo en California, en el estudio de Sega en Estados Unidos, y se lanzó a la vez en todo el mundo un martes al que
+  llamaron «Sonic 2sday».
+
+@ Sonic the Hedgehog 3
+año: 1994
+desarrolla: Sonic Team, Sega Technical Institute
+edita: Sega
+género: Plataformas
+jugadores: 1-2
+también: Sonic 3
+sinopsis: El Death Egg cae en Angel Island, una isla que flota gracias a la Esmeralda Madre. Allí Sonic y Tails conocen a Knuckles,
+  el guardián de la isla, a quien Robotnik ha engañado. Las fases son más largas y cambian con la historia, y la partida se puede
+  guardar.
+curiosidad: Era tan grande que se partió en dos cartuchos: la segunda mitad salió meses después como Sonic & Knuckles.
+
+@ Sonic & Knuckles
+año: 1994
+desarrolla: Sonic Team, Sega Technical Institute
+edita: Sega
+género: Plataformas
+jugadores: 1
+sinopsis: La continuación directa de Sonic 3: el Death Egg vuelve a despegar y Sonic debe detenerlo. Por primera vez se puede jugar
+  con Knuckles, que planea y trepa por las paredes y encuentra caminos propios en cada fase.
+curiosidad: El cartucho tiene una ranura encima: con Sonic 3 conectado se juegan las dos partes como un solo juego, y con Sonic 2,
+  Knuckles entra en Sonic 2.
+
+@ Streets of Rage
+año: 1991
+desarrolla: Sega
+edita: Sega
+género: Beat 'em up
+jugadores: 1-2
+también: Bare Knuckle
+sinopsis: Un sindicato del crimen dirigido por Mr. X tiene comprada a la policía. Tres exagentes, Axel, Blaze y Adam, dejan el cuerpo
+  para limpiar la ciudad a puñetazos, y cuando la cosa se pone fea pueden llamar a un coche patrulla que barre la pantalla con un
+  bazuca.
+curiosidad: Fue el primer gran trabajo de Yuzo Koshiro con el chip FM de la Mega Drive, y su música sonaba como la de los clubes de
+  la época.
+
+@ Streets of Rage 3
+año: 1994
+desarrolla: Sega
+edita: Sega
+género: Beat 'em up
+jugadores: 1-2
+también: Bare Knuckle III
+sinopsis: Mr. X vuelve con un plan para sustituir a los altos cargos de la ciudad por robots. Axel, Blaze, Skate y el doctor Zan
+  luchan con ataques que se cargan con una barra, se puede correr y hay finales distintos según cómo se juegue.
+curiosidad: La versión occidental es bastante más difícil que la japonesa y cambia parte de la historia.
+
+@ Golden Axe
+año: 1989
+desarrolla: Sega
+edita: Sega
+género: Beat 'em up
+jugadores: 1-2
+sinopsis: Death Adder ha secuestrado al rey y a la princesa y se ha quedado con el hacha dorada. Un bárbaro, una amazona y un enano
+  recorren su reino a espadazos y con magia, y pueden montar en los dragones y bestias que les quitan a los enemigos.
+curiosidad: Los duendes que roban las pociones mientras se duerme entre fase y fase se hicieron tan famosos como los protagonistas.
+
+@ Altered Beast
+año: 1988
+desarrolla: Sega
+edita: Sega
+género: Beat 'em up
+jugadores: 1-2
+también: Juuouki
+sinopsis: Zeus resucita a un centurión romano para que rescate a su hija Atenea de las garras de Neff. Recogiendo esferas de poder,
+  el héroe se transforma en hombre lobo, dragón, oso o tigre.
+curiosidad: Durante un tiempo venía incluido con la consola en Estados Unidos y Europa, así que fue el primer juego de muchos
+  jugadores.
+
+@ Phantasy Star IV
+año: 1993
+desarrolla: Sega
+edita: Sega
+género: Rol
+jugadores: 1
+también: Phantasy Star IV: The End of the Millennium
+sinopsis: Mil años después de la caída del sistema Algol, el cazador Chaz Ashley se ve metido en una guerra contra una fuerza
+  antigua que vuelve a despertar. Combates por turnos con técnicas combinadas y viñetas de cómic para contar la historia.
+curiosidad: Cierra la saga original de cuatro entregas, que empezó en la Master System en 1987.
+
+@ The Revenge of Shinobi
+año: 1989
+desarrolla: Sega
+edita: Sega
+género: Acción, plataformas
+jugadores: 1
+también: The Super Shinobi
+sinopsis: El clan Neo Zeed secuestra a la prometida de Joe Musashi. El ninja recorre ocho distritos con sus shuriken, saltos
+  mortales y cuatro técnicas de ninjutsu, una de ellas sacrificar su propia vida para arrasar la pantalla.
+curiosidad: Aparecían sin permiso enemigos que recordaban a Batman, Spider-Man o Godzilla, y versiones posteriores del cartucho los
+  fueron cambiando.
+
+@ Shinobi III: Return of the Ninja Master
+año: 1993
+desarrolla: Sega
+edita: Sega
+género: Acción, plataformas
+jugadores: 1
+también: Shinobi III|The Super Shinobi II
+sinopsis: Neo Zeed regresa y Joe Musashi vuelve a la carga, ahora con patada en salto, carrera y la posibilidad de agarrarse a los
+  techos. Hay fases a caballo y sobre una tabla de surf.
+curiosidad: Fue el último Shinobi de la Mega Drive, después de The Revenge of Shinobi y Shadow Dancer.
+
+@ Castlevania: Bloodlines
+año: 1994
+desarrolla: Konami
+edita: Konami
+género: Acción, plataformas
+jugadores: 1
+también: Vampire Killer|Castlevania: The New Generation
+sinopsis: En 1917, la condesa Elizabeth Bartley quiere resucitar a Drácula aprovechando la Gran Guerra. John Morris, con el látigo,
+  y Eric Lecarde, con su lanza, persiguen a sus sirvientes por media Europa.
+curiosidad: Es el único Castlevania de la Mega Drive, y en Europa se cambió la sangre y algunos detalles de los personajes.
+
+@ Contra: Hard Corps
+año: 1994
+desarrolla: Konami
+edita: Konami
+género: Acción, disparos
+jugadores: 1-2
+también: Probotector
+sinopsis: Cinco años después de la guerra alienígena, un comando de cuatro especialistas persigue a un militar desertor que ha
+  robado células extraterrestres. Disparos sin descanso, jefes gigantes y caminos que se separan según lo que decida el jugador.
+curiosidad: En Europa salió como Probotector, con los soldados cambiados por robots, como en toda la saga.
+
+@ Ecco the Dolphin
+año: 1992
+desarrolla: Novotrade
+edita: Sega
+género: Aventura
+jugadores: 1
+sinopsis: Una tromba se lleva a toda la manada del delfín Ecco. Para encontrarla nada por océanos y cuevas, se orienta con su sonar,
+  habla con ballenas y debe salir a respirar a la superficie.
+curiosidad: Lo hizo un estudio húngaro, y su creador, Ed Annunziata, se inspiró en libros sobre la comunicación de los delfines.
+
+@ Earthworm Jim
+año: 1994
+desarrolla: Shiny Entertainment
+edita: Playmates Interactive
+género: Plataformas
+jugadores: 1
+sinopsis: Una lombriz normal y corriente cae dentro de un supertraje espacial y se convierte en héroe. Jim usa su cabeza como látigo
+  y una pistola de plasma para rescatar a la princesa Como-se-Llame de la malvada reina
+  Slug-for-a-Butt.
+curiosidad: Su humor y su animación a mano llevaron al personaje a una serie de dibujos y a una línea de juguetes.
+
+@ Aladdin
+año: 1993
+desarrolla: Virgin Games
+edita: Sega
+género: Plataformas
+jugadores: 1
+también: Disney's Aladdin
+sinopsis: Basado en la película de Disney: Aladdin recorre Agrabah, la Cueva de las Maravillas y el palacio de Jafar con su
+  cimitarra, manzanas para lanzar y la ayuda del Genio.
+curiosidad: Animadores del estudio de Disney dibujaron las animaciones, que luego se convirtieron a la paleta de la consola.
+
+@ Comix Zone
+año: 1995
+desarrolla: Sega Technical Institute
+edita: Sega
+género: Beat 'em up
+jugadores: 1
+sinopsis: Sketch Turner, un dibujante de cómics, acaba atrapado dentro de sus propias viñetas por el villano que ha creado. Pelea de
+  viñeta en viñeta mientras su enemigo dibuja nuevos monstruos a su alrededor.
+curiosidad: Cada golpe gasta vida, incluso romper una pared, así que hay que pensar cada movimiento.
+
+@ Thunder Force IV
+año: 1992
+desarrolla: Technosoft
+edita: Technosoft
+género: Matamarcianos
+jugadores: 1
+también: Lightening Force: Quest for the Darkstar
+caratula: Lightening Force - Quest for the Darkstar (USA)
+sinopsis: La nave Rynex se adentra en territorio enemigo para acabar con el imperio Vios. Las fases son enormes, la pantalla se
+  desplaza también en vertical y se pueden elegir las armas en cualquier momento.
+curiosidad: En Japón y Europa se llamó Thunder Force IV; en Estados Unidos le cambiaron el nombre, con la errata de Lightening.
+
+@ ToeJam & Earl
+año: 1991
+desarrolla: Johnson Voorsanger Productions
+edita: Sega
+género: Aventura
+jugadores: 1-2
+sinopsis: Dos alienígenas raperos se estrellan en la Tierra y tienen que encontrar las diez piezas de su nave. Las islas se generan
+  al azar en cada partida y están llenas de terrícolas muy pesados, desde dentistas hasta niños con carritos.
+curiosidad: En el modo de dos jugadores la pantalla se parte en dos cuando los personajes se separan.
+
+@ Street Fighter II': Special Champion Edition
+año: 1993
+desarrolla: Capcom
+edita: Capcom
+género: Lucha
+jugadores: 1-2
+también: Street Fighter II Special Champion Edition|Street Fighter II Dash Plus
+sinopsis: Doce luchadores de todo el mundo, incluidos los cuatro jefes, compiten en el torneo de M. Bison. Cada uno tiene sus golpes
+  especiales y su escenario, y se puede jugar con las velocidades de la recreativa.
+curiosidad: Sega aprovechó su lanzamiento para sacar el mando de seis botones, que es el que mejor le va.
+
+@ Rocket Knight Adventures
+año: 1993
+desarrolla: Konami
+edita: Konami
+género: Plataformas
+jugadores: 1
+sinopsis: Sparkster, una zarigüeya caballero con un cohete a la espalda, defiende el reino de Zebulos del ejército de cerdos del
+  imperio Devotindos. Se carga el cohete para salir disparado en cualquier dirección.
+curiosidad: Lo dirigió Nobuya Nakazato, el mismo de Contra III y Contra: Hard Corps.
+
+@ Shining Force
+año: 1992
+desarrolla: Climax Entertainment, Sonic! Software Planning
+edita: Sega
+género: Rol, estrategia
+jugadores: 1
+también: Shining Force: The Legacy of Great Intention
+sinopsis: El joven Max reúne un ejército de humanos, centauros, elfos y hasta un pájaro guerrero para detener a Darksol, que quiere
+  despertar al Dragón Oscuro. Las batallas se juegan por turnos en un tablero.
+curiosidad: Sus combates tácticos sencillos hicieron que muchos jugadores occidentales descubrieran este tipo de juego.
+
+@ Landstalker
+año: 1992
+desarrolla: Climax Entertainment
+edita: Sega
+género: Aventura, rol
+jugadores: 1
+también: Landstalker: The Treasures of King Nole
+sinopsis: El elfo cazatesoros Nigel busca el tesoro del rey Nole en una isla llena de pueblos, mazmorras y trampas. Todo se ve en
+  perspectiva isométrica y hay mucho salto de precisión.
+curiosidad: Con 16 megabits, era uno de los cartuchos más grandes de la consola cuando salió.
+
+@ Ristar
+año: 1995
+desarrolla: Sonic Team
+edita: Sega
+género: Plataformas
+jugadores: 1
+sinopsis: Un tirano esclaviza a los líderes de un sistema solar y Ristar, una estrella con brazos elásticos, viaja de planeta en
+  planeta para liberarlos. Agarra, se columpia y lanza a los enemigos con sus brazos.
+curiosidad: Salió al final de la vida de la consola, con la Saturn ya a la venta en Japón, y pasó desapercibido, aunque es de lo más
+  vistoso del catálogo.
+
+@ Vectorman
+año: 1995
+desarrolla: BlueSky Software
+edita: Sega
+género: Acción, plataformas
+jugadores: 1
+sinopsis: En 2049 un robot de limpieza hecho de esferas descubre que el resto de máquinas se ha rebelado. Se transforma en taladro,
+  bomba o pez para abrirse paso por una Tierra contaminada.
+curiosidad: Sus gráficos premodelados en 3D querían contestar a Donkey Kong Country de la Super Nintendo.
+
+@ Road Rash
+año: 1991
+desarrolla: Electronic Arts
+edita: Electronic Arts
+género: Carreras
+jugadores: 1-2
+sinopsis: Carreras ilegales en moto por carreteras de California en las que vale golpear a los rivales con el puño, una cadena o un
+  palo. Con lo que se gana se compran motos más rápidas, y la policía también participa.
+curiosidad: Tuvo dos continuaciones en la Mega Drive, y la segunda permitía jugar a dos a la vez con la pantalla partida.
+
+@ Desert Strike: Return to the Gulf
+año: 1992
+desarrolla: Electronic Arts
+edita: Electronic Arts
+género: Acción
+jugadores: 1
+también: Desert Strike
+sinopsis: A los mandos de un helicóptero Apache se cumplen misiones contra un dictador en el desierto: destruir radares, rescatar
+  rehenes y cuidar el combustible y la munición. La vista es isométrica y el mapa, abierto.
+curiosidad: Dio lugar a toda una saga: Jungle Strike, Urban Strike y, más tarde, Soviet Strike y Nuclear Strike.
+
+@ Micro Machines
+año: 1993
+desarrolla: Codemasters
+edita: Codemasters
+género: Carreras
+jugadores: 1-2
+sinopsis: Carreras de coches, lanchas y helicópteros de juguete sobre mesas de desayuno, bañeras o mesas de billar. En el modo de dos
+  jugadores la cámara sigue al que va primero y quien se sale de la pantalla pierde.
+curiosidad: Micro Machines 2 venía en un cartucho J-Cart con dos puertos de mando para jugar cuatro sin adaptador.
+
+@ Strider
+año: 1990
+desarrolla: Sega
+edita: Sega
+género: Acción, plataformas
+jugadores: 1
+también: Strider Hiryuu
+sinopsis: El ninja Hiryu se infiltra en una Rusia futurista para acabar con el Gran Maestro Meio. Corta con su espada de plasma, se
+  agarra a paredes y techos y se enfrenta a jefes enormes, como un dragón mecánico.
+curiosidad: La recreativa era de Capcom, pero la versión de Mega Drive la hizo Sega, y en su caja se anunciaba como el primer
+  cartucho de 8 megabits.

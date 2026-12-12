@@ -2,6 +2,21 @@
 #include "web_js_i.h"
 #include "web_fault.h"
 #include <stdarg.h>
+/* SOMA_750_GITHUB: ASan no ve los saltos de __builtin_longjmp (si los de longjmp de libc): sin avisarle, la pila que se abandona
+ * queda envenenada y con clang las pruebas fallan al azar (gcc tiene la misma regla, pero no se notaba) */
+#if defined(WEB_HOST_TEST) && defined(__has_feature)
+#if __has_feature(address_sanitizer)
+void __asan_handle_no_return(void);
+#define JS_ANTES_DE_SALTAR() __asan_handle_no_return()
+#endif
+#endif
+#if defined(WEB_HOST_TEST) && !defined(JS_ANTES_DE_SALTAR) && defined(__SANITIZE_ADDRESS__)
+void __asan_handle_no_return(void);
+#define JS_ANTES_DE_SALTAR() __asan_handle_no_return()
+#endif
+#ifndef JS_ANTES_DE_SALTAR
+#define JS_ANTES_DE_SALTAR() ((void)0)
+#endif
 
 enum { C_NORMAL = 0, C_BREAK, C_CONTINUE, C_RETURN };
 
@@ -106,7 +121,7 @@ void js_throw(struct jrt *rt, jv exc)
 {
     struct jtry *t = rt->try_top;
     if (!t) { rt->last_exc = exc; rt->exc_pending = 1; rt->halted = 1; for (;;) web_yield(); }
-    t->exc = exc; rt->try_top = t->up; __builtin_longjmp(t->jb, 1);
+    t->exc = exc; rt->try_top = t->up; JS_ANTES_DE_SALTAR(); __builtin_longjmp(t->jb, 1);
 }
 /* SOMA_188: traza al estilo de V8: "Nombre: mensaje\n    at f (script:linea)" con las funciones activas */
 void js_stack_trace(struct jrt *rt, const char *head, struct wb *b)

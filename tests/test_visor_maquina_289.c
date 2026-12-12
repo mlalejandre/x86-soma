@@ -70,6 +70,24 @@ int pdfview_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
 
 /* SOMA_363_ACCESO: la unidad del usuario, con su carpeta Descargas */
 int acceso_carpeta(int t, char *o, uint32_t c) { (void)t; snprintf(o, c, "/usuario/Descargas"); return 0; }
+/* SOMA_733_GESTOR_DESCARGAS: el motor del Gestor de verdad (gestor_desc.c) con unas ops de mentira, y lo que la tarjeta abre */
+#include "gestor_desc.h"
+static int g_gestor_abierto; static char g_fm[200];
+void gui_open_descargas(void) { g_gestor_abierto++; }
+void gui_open_file_manager(const char *f) { snprintf(g_fm, sizeof g_fm, "%s", f); }
+static int gp_pide(const char *u, uint64_t d, uint32_t c, const volatile int *p, struct gd_resp *r, void (*v)(void *, uint64_t, uint64_t), void *a) { (void)u; (void)d; (void)c; (void)p; (void)v; (void)a; r->status = 0; return -1; }
+static int gp_esc(const char *r, uint64_t o, const uint8_t *d, uint32_t n) { (void)r; (void)o; (void)d; (void)n; return 0; }
+static int64_t gp_tam(const char *r) { (void)r; return -1; }
+static int gp_ren(const char *a, const char *b) { (void)a; (void)b; return 0; }
+static int gp_borra(const char *r) { (void)r; return 0; }
+static int gp_guarda(const char *t, uint32_t n) { (void)t; (void)n; return 0; }
+static char *gp_lee(uint32_t *n) { (void)n; return 0; }
+static void gp_libera(void *x) { free(x); }
+static uint64_t gp_ms(void) { return 1; }
+static int64_t gp_seg(void) { return 1; }
+static const char *gp_carpeta(void) { return "/usuario/Descargas"; }
+static const struct gd_ops GP = { gp_pide, 0, gp_esc, gp_tam, gp_ren, gp_borra, gp_guarda, gp_lee, gp_libera, gp_ms, gp_seg, 0, 0, gp_carpeta };
+uint32_t gestor_pide(const char *url) { gd_pon_ops(&GP); return gd_anade(url); }
 #include "../src/apps/web_visor.c"
 
 static int ok_n, total;
@@ -155,6 +173,18 @@ int main(void)
     (void)wv_click(300, 300, X, Y, W, H); (void)wv_tecla('n'); chk(pv_clics == 1 && pv_teclas == 1 && pv_sel == 1, "clics y teclas van al lector");
     chk(wv_tecla(12) == 0 && wv_tecla(20) == 0, "los atajos del navegador no se los queda el lector");
     int slot = s_slot; wv_cierra(); chk(!pv_used[slot] && !wv_activo(), "cerrar libera la instancia del lector");
+    /* SOMA_733: un archivo que no se ensena: la tarjeta de la descarga (en el Gestor), sin pedir nada al trabajador del visor */
+    {   char td[120]; wt_marca(td, sizeof td, WT_DESC, "tobu.gb");
+        chk(wv_sync(td, "https://a.com/juegos/tobu.gb") == 0 && wv_activo() && s_estado == E_DESC && s_desc_id, "SOMA_733: un .gb va al Gestor de descargas");
+        chk(wv_sync(td, "https://a.com/juegos/tobu.gb") == 0 && gd_n() == 1, "SOMA_733: una sola vez");
+        limpia_pantalla(); wv_pinta(X, Y, W, H);
+        chk(dibujo_tiene("Descargando") && dibujo_tiene("tobu.gb") && dibujo_tiene("Abrir el Gestor de descargas") && dibujo_tiene("Pausar"), "SOMA_733: la tarjeta: nombre, avance y botones");
+        chk(s_ndb >= 2 && wv_click(s_db[0].x + 2, s_db[0].y + 2, X, Y, W, H) == 1 && g_gestor_abierto == 1, "SOMA_733: abre el Gestor");
+        chk(wv_click(s_db[1].x + 2, s_db[1].y + 2, X, Y, W, H) == 1 && ({ struct gd_info gi; gd_info_id(s_desc_id, &gi); gi.estado == GD_PAUSA; }), "SOMA_733: pausar desde la pestana");
+        limpia_pantalla(); wv_pinta(X, Y, W, H);
+        chk(dibujo_tiene("Descarga en pausa") && dibujo_tiene("Reanudar"), "SOMA_733: y se ve en pausa");
+        chk(!strcmp(wv_titulo(), "tobu.gb"), "SOMA_733: la pestana con el nombre del archivo");
+        wv_cierra(); }
     /* 7. errores del PDF */
     g_red_body = "<html><body>Inicia sesion</body></html>"; g_red_ctype = "text/html";
     (void)wv_sync(tit, "https://a.com/informe.pdf"); wv_descarga(); limpia_pantalla(); wv_pinta(X, Y, W, H);

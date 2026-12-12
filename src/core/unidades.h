@@ -4,6 +4,7 @@
  *   /usuario  -> particion 4 (USUARIO): los archivos del usuario. Lectura y escritura.
  *   /modelos  -> particion 3 (MODELOS): modelos de IA. Desde el VFS es de SOLO LECTURA; solo la escriben los programas del sistema
  *               (unid_*_priv) o desde fuera del sistema.
+ *               SOMA_732_ROMS_UNA: salvo /modelos/roms, la carpeta de ROM de las Consolas, que SOMA si escribe.
  * Logica pura (sin dependencias del nucleo): la E/S entra por struct exfat_io (relativa a la particion) y el cerrojo por funciones.
  * La prueban tests/test_unidades_267.c sobre pendrives creados con tools/soma_disco.py.
  * El plan de particiones (unid_plan) es el mismo calculo que tools/soma_disco.py:plan_particiones (lo comprueban las pruebas). */

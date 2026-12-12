@@ -1,0 +1,185 @@
+# SOMA_711_32X: 32X
+nombre: 32X
+fabricante: Sega
+año: 1994
+cpu: Dos Hitachi SH-2 a 23 MHz, junto al 68000 y el Z80 de la Mega Drive
+sonido: Dos canales de modulación por anchura de pulso (PWM) que se suman al sonido FM y PSG de la Mega Drive
+imagen: 320 × 224 píxeles con dos bancos de imagen: 256 colores de una paleta de 32 768, o los 32 768 a la vez; por encima o por
+  debajo de la imagen de la Mega Drive
+ventas: unas 665 000
+color: B91C1C
+resumen: El adaptador que convertía la Mega Drive en una consola de 32 bits: se pinchaba en la ranura del cartucho, con su propia
+  fuente de alimentación y un cable de vídeo que mezclaba las dos imágenes. Salió en noviembre de 1994 en Norteamérica (Genesis
+  32X), en diciembre en Japón (Super 32X) y en Europa (Mega Drive 32X).
+curiosidad: En Japón salió dos semanas después que la Saturn, la otra consola de 32 bits de Sega, y en 1996 ya se había dejado
+  de fabricar: tuvo unos cuarenta juegos en cartucho y unos pocos más en CD para usar con el Mega-CD.
+libretro: Sega - 32X
+
+@ Knuckles' Chaotix
+año: 1995
+desarrolla: Sega
+edita: Sega
+género: Plataformas
+jugadores: 1-2
+también: Chaotix
+caratula: Knuckles' Chaotix (Japan, USA) (En)
+sinopsis: Knuckles y sus compañeros, atados de dos en dos por un anillo elástico, recorren la Isla Carnaval para frenar al doctor
+  Eggman y a Metal Sonic.
+curiosidad: Es el único Sonic del 32X y el primer juego con Knuckles de protagonista. En él aparecen por primera vez Espio, Vector
+  y Charmy.
+
+@ Virtua Racing Deluxe
+año: 1994
+desarrolla: Sega
+edita: Sega
+género: Carreras
+jugadores: 1-2
+caratula: Virtua Racing Deluxe (USA)
+sinopsis: Las carreras de coches de fórmula de la recreativa de Sega, en polígonos, con pantalla partida para dos. Añade dos coches nuevos, uno de serie y un prototipo, y dos circuitos más que la versión de Mega Drive.
+curiosidad: La versión de la Mega Drive necesitaba un chip dentro del cartucho (el SVP). La del 32X no, y además trae dos coches
+  y dos circuitos nuevos.
+
+@ Doom
+año: 1994
+desarrolla: id Software
+edita: Sega
+género: Disparos en primera persona
+jugadores: 1
+caratula: Doom (Japan, USA) (En)
+sinopsis: Un marine solo contra las criaturas del infierno que han invadido las bases de las lunas de Marte. Esta versión tiene menos niveles que la de PC, sin el tercer episodio, y la imagen no ocupa toda la pantalla.
+curiosidad: Fue uno de los juegos con los que salió la consola. Le faltan niveles y enemigos del original de PC y se juega en una
+  ventana más pequeña que la pantalla.
+
+@ Star Wars Arcade
+año: 1994
+desarrolla: Sega
+edita: Sega
+género: Disparos
+jugadores: 1-2
+caratula: Star Wars Arcade (USA)
+sinopsis: A los mandos de un caza de la Alianza Rebelde contra los cazas TIE y los destructores estelares del Imperio. Se basa en la recreativa de Sega y añade un modo cooperativo para dos jugadores.
+curiosidad: Viene de una recreativa de Sega de 1993. En la versión del 32X dos jugadores pueden volar juntos.
+
+@ Space Harrier
+año: 1994
+desarrolla: Rutubo Games
+edita: Sega
+género: Disparos
+jugadores: 1
+caratula: Space Harrier (Japan, USA) (En)
+sinopsis: Harrier vuela a ras de suelo por la Tierra de los Dragones disparando a todo lo que se le acerca desde el horizonte. Es de las versiones más fieles a la recreativa de Sega, con sus 18 fases y la música de Hiroshi Kawaguchi.
+curiosidad: Es una de las versiones más fieles a la recreativa de 1985 de Yu Suzuki.
+
+@ After Burner Complete
+año: 1994
+desarrolla: Rutubo Games
+edita: Sega
+género: Disparos
+jugadores: 1
+caratula: After Burner Complete (Japan, USA) (En)
+sinopsis: Un F-14 contra oleadas de cazas y misiles enemigos, con el giro de 360 grados para quitárselos de la cola. Recrea la recreativa de Sega con sus 18 fases, el repostaje en el aire entre zonas y su música.
+curiosidad: Como Space Harrier, lo pasó al 32X el mismo estudio, Rutubo Games, muy cerca de la recreativa.
+
+@ Virtua Fighter
+año: 1995
+desarrolla: Sega
+edita: Sega
+género: Lucha
+jugadores: 1-2
+caratula: Virtua Fighter (Japan, USA) (En)
+sinopsis: Ocho luchadores en combates de uno contra uno sobre un ring del que se puede caer, todo en polígonos. Añade un modo torneo y cámaras nuevas a la recreativa, con los ocho luchadores originales y el jefe Dural.
+curiosidad: Llegó a la consola después que a la Saturn y trae modos que no tenía aquella, como el torneo para varios jugadores y
+  el de clasificación.
+
+@ Kolibri
+año: 1995
+desarrolla: Novotrade
+edita: Sega
+género: Disparos
+jugadores: 1
+caratula: Kolibri (USA, Europe)
+sinopsis: Un colibrí recibe un poder del cielo para defender el bosque de unos cristales que vuelven malvados a los animales. Lo hizo Novotrade, el estudio de Ecco the Dolphin, y el colibrí puede disparar en todas direcciones.
+curiosidad: Es de los mismos que hicieron Ecco the Dolphin, y no salió en Japón.
+
+@ Shadow Squadron
+año: 1995
+desarrolla: Sega
+edita: Sega
+género: Disparos
+jugadores: 1-2
+también: Stellar Assault
+caratula: Stellar Assault (USA, Europe)
+sinopsis: Una escuadra de cazas estelares contra una flota enemiga, en batallas espaciales en polígonos. Fue uno de los juegos en polígonos con los que Sega quiso mostrar la potencia del 32X.
+curiosidad: Dos jugadores pueden compartir la misma nave: uno pilota y el otro dispara con la torreta.
+
+@ Metal Head
+año: 1995
+desarrolla: Sega
+edita: Sega
+género: Disparos
+jugadores: 1
+caratula: Metal Head (Japan, USA) (En,Ja)
+sinopsis: Al mando de un robot gigante de la federación, contra los robots rebeldes en ciudades en polígonos con texturas. Se juega desde la cabina del robot, con varias armas y misiones de escolta y de destrucción.
+curiosidad: Se puede jugar desde la cabina o desde detrás del robot.
+
+@ Tempo
+año: 1995
+desarrolla: Red Company
+edita: Sega
+género: Plataformas
+jugadores: 1
+caratula: Tempo (Japan, USA) (En)
+sinopsis: Tempo, un saltamontes que baila, y su novia Katy recorren un mundo musical para derrotar al rey Dirge, que odia la
+  música. Tempo vuela, salta y patea al ritmo de una banda sonora animada, en un estilo de dibujos animados muy colorido.
+curiosidad: Tuvo dos continuaciones: Tempo Jr. en la Game Gear y Super Tempo en la Saturn.
+
+@ Mortal Kombat II
+año: 1995
+desarrolla: Probe Entertainment
+edita: Acclaim
+género: Lucha
+jugadores: 1-2
+caratula: Mortal Kombat II (Japan, USA) (En)
+sinopsis: El torneo de Mortal Kombat se traslada al Mundo Exterior de Shao Kahn, con doce luchadores y sus golpes de remate. La versión de 32X tiene más animación y mejor sonido que la de Mega Drive.
+curiosidad: Tiene más animaciones y voces que la versión de la Mega Drive.
+
+@ NBA Jam: Tournament Edition
+año: 1995
+desarrolla: Iguana Entertainment
+edita: Acclaim
+género: Deportes
+jugadores: 1-4
+caratula: NBA Jam - Tournament Edition (World)
+sinopsis: Baloncesto de dos contra dos con mates imposibles, balones en llamas y los jugadores de verdad de la NBA. Encestar tres veces seguidas pone al jugador en racha, con el balón ardiendo, y hay códigos para jugar con personajes ocultos.
+curiosidad: Hasta cuatro jugadores con el adaptador de mandos de la Mega Drive.
+
+@ Blackthorne
+año: 1995
+desarrolla: Blizzard Entertainment
+edita: Interplay
+género: Acción
+jugadores: 1
+caratula: Blackthorne (USA)
+sinopsis: Kyle Blackthorne vuelve con una escopeta al mundo de Tuul para liberarlo del tirano Sarlac. Lo hizo Blizzard, y Kyle puede disparar hacia atrás sin girarse y pegarse a la pared para esquivar los disparos.
+curiosidad: La versión del 32X tiene los gráficos rehechos y más colores.
+
+@ Zaxxon's Motherbase 2000
+año: 1995
+desarrolla: CRI
+edita: Sega
+género: Disparos
+jugadores: 1
+caratula: Zaxxon's Motherbase 2000 (Japan, USA) (En)
+sinopsis: Una nave en vista isométrica contra la base madre enemiga, como el Zaxxon de recreativa, pero en polígonos. En Japón se llama Parasquad, y vuelve a pedir que se controle la altura para no estrellarse contra los muros.
+curiosidad: Comparte la vista isométrica del Zaxxon de 1982, el primer videojuego que la usó.
+
+@ Spider-Man: Web of Fire
+año: 1996
+desarrolla: BlueSky Software
+edita: Sega
+género: Acción
+jugadores: 1
+también: The Amazing Spider-Man: Web of Fire
+caratula: Amazing Spider-Man, The - Web of Fire (USA)
+sinopsis: Spider-Man y Daredevil contra la organización terrorista HYDRA, que ha encerrado Nueva York bajo una red de energía. Fue de los últimos juegos de 32X, en 1996, y hoy es uno de los más difíciles de encontrar.
+curiosidad: Fue el último juego del 32X en Norteamérica y se fabricaron muy pocos, por eso hoy es de los más buscados.

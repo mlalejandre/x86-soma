@@ -1,0 +1,60 @@
+# SOMA_730_SINOPSIS: sinopsis escritas para juegos del catalogo de Atari 7800 (ver sinopsis/md.txt).
+
+@ Choplifter!
+sinopsis: Un helicóptero rescata rehenes tras las líneas enemigas, aterrizando junto a sus barracones y llevándolos a la base mientras esquiva tanques y aviones. Es la versión de 7800 del clásico de Dan Gorlin.
+
+@ Dark Chambers
+anio: 1988
+sinopsis: Un héroe recorre mazmorras llenas de monstruos que salen de generadores, buscando la salida de cada nivel con comida, llaves y armas. Se parece a Gauntlet y se puede jugar a dobles.
+
+@ Donkey Kong
+anio: 1988
+sinopsis: Mario sube por las vigas de una obra esquivando los barriles que le lanza Donkey Kong para rescatar a Pauline. La versión de 7800 tiene tres de las cuatro pantallas de la recreativa.
+
+@ Donkey Kong Junior
+anio: 1988
+sinopsis: Mario ha encerrado a Donkey Kong y su hijo trepa por lianas y cadenas, esquivando trampas y pájaros, para liberarlo. Es la versión de Atari para la 7800.
+
+@ Double Dragon
+anio: 1989
+sinopsis: Billy y Jimmy Lee recorren la ciudad a golpes para rescatar a Marian de los Black Warriors, en la versión para 7800 de la recreativa de Technos, con agarres, patadas giratorias y armas que se recogen.
+
+@ Ikari Warriors
+anio: 1990
+sinopsis: Dos comandos cruzan la selva para rescatar a un general, disparando y lanzando granadas en una vista desde arriba y montando en tanques. Es la versión de la recreativa de SNK.
+
+@ Impossible Mission
+anio: 1988
+sinopsis: Un agente secreto se cuela en la base del profesor Elvin Atombender, que amenaza al mundo, registrando muebles en busca de piezas de un código mientras esquiva robots. Hay seis horas de tiempo.
+
+@ Kung-Fu Master
+anio: 1989
+sinopsis: Thomas sube por los pisos de un templo repartiendo patadas y puñetazos para rescatar a Sylvia, con un jefe en cada piso. Es la versión de la recreativa de Irem.
+
+@ Mario Bros.
+anio: 1988
+sinopsis: Mario y Luigi limpian unas tuberías de tortugas, cangrejos y moscas golpeando el suelo desde abajo para darles la vuelta. Se puede jugar a dobles a la vez.
+
+@ Rampage
+anio: 1989
+sinopsis: George, Lizzie y Ralph, tres personas convertidas en monstruos gigantes, destrozan ciudades mientras el ejército intenta pararlas. Es la versión para 7800 de la recreativa de Bally Midway.
+
+@ Scrapyard Dog
+anio: 1990
+sinopsis: Louie recorre un desguace y otros lugares para rescatar a su perro, secuestrado por el Gran Jefe, con latas para lanzar y tiendas en las que comprar. Es uno de los últimos juegos de la consola.
+
+@ Summer Games
+anio: 1987
+sinopsis: Pruebas de los Juegos Olímpicos de verano, como natación, saltos de trampolín, gimnasia o tiro al plato, para hasta ocho jugadores por turnos. Es la versión para 7800 del juego de Epyx.
+
+@ Winter Games
+anio: 1987
+sinopsis: Pruebas de los Juegos Olímpicos de invierno, como el patinaje, el bobsleigh o el salto de esquí, para hasta ocho jugadores por turnos. Es la versión para 7800 del juego de Epyx.
+
+@ Xenophobe
+anio: 1989
+sinopsis: Unos exterminadores limpian bases espaciales invadidas por alienígenas, piso a piso, con armas que encuentran por el camino. Es la versión para 7800 de la recreativa de Bally Midway.
+
+@ Tower Toppler
+anio: 1988
+sinopsis: Pogo, una criatura verde, sube por torres que giran a su alrededor en el mar, esquivando bolas y criaturas que la empujan. Es la versión para 7800 de Nebulus.

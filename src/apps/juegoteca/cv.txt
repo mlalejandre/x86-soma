@@ -1,0 +1,176 @@
+# SOMA_704_COLECOVISION: ColecoVision
+nombre: ColecoVision
+fabricante: Coleco
+año: 1982
+cpu: Zilog Z80 a 3,58 MHz
+sonido: Texas Instruments SN76489AN (3 canales de tono y 1 de ruido)
+imagen: Texas Instruments TMS9928A: 256 × 192 píxeles, 15 colores y 32 sprites (4 por línea)
+ventas: unos 2 millones
+color: 15803D
+resumen: La consola de Coleco, una empresa de Connecticut que empezó vendiendo cuero. Llegó en agosto de 1982 con Donkey Kong y unas
+  conversiones de recreativa mucho más fieles que las del Atari 2600. Sus mandos llevaban un teclado numérico con plantillas para
+  cada juego. El crac de los videojuegos de 1983 y el fracaso de su ordenador Adam acabaron con ella en 1985.
+curiosidad: El Módulo de Expansión n.º 1 le permitía jugar a los cartuchos del Atari 2600. Atari demandó a Coleco por ello y el
+  pleito acabó en un acuerdo.
+libretro: Coleco - ColecoVision
+
+@ Donkey Kong
+año: 1982
+desarrolla: Coleco
+edita: Coleco
+género: Plataformas
+jugadores: 1-2
+caratula: Donkey Kong (USA)
+sinopsis: Un carpintero, que aún no se llamaba Mario, sube por las vigas de una obra esquivando los barriles que le lanza el gorila
+  Donkey Kong para rescatar a Pauline.
+curiosidad: Venía con la consola y fue la mejor conversión doméstica de la recreativa en su época, aunque le falta una de las
+  cuatro fases, la de la fábrica.
+
+@ Donkey Kong Junior
+año: 1983
+desarrolla: Coleco
+edita: Coleco
+género: Plataformas
+jugadores: 1-2
+sinopsis: Mario ha encerrado a Donkey Kong y su hijo trepa por lianas y cadenas, esquivando trampas y pájaros, para liberarlo. Es la única vez que Mario hace de villano, y trepar con las dos manos por dos lianas a la vez hace subir más deprisa.
+curiosidad: Es el único juego de Nintendo en el que Mario es el malo.
+
+@ Zaxxon
+año: 1982
+desarrolla: Coleco
+edita: Coleco
+género: Matamarcianos
+jugadores: 1
+sinopsis: Una nave ataca fortalezas espaciales esquivando muros, torretas y campos de fuerza hasta llegar al robot Zaxxon. Hay que vigilar la altura y el combustible, que se recarga destruyendo los depósitos de la fortaleza.
+curiosidad: En lugar de la vista isométrica de la recreativa, la versión de ColecoVision se ve desde detrás de la nave.
+
+@ Venture
+año: 1982
+desarrolla: Coleco
+edita: Coleco
+género: Acción, aventura
+jugadores: 1-2
+sinopsis: Winky, un aventurero redondo con un arco, entra en las salas de una mazmorra para robar sus tesoros mientras unos monstruos
+  vigilantes lo persiguen.
+curiosidad: La recreativa era de Exidy, que licenció a Coleco varios de sus juegos.
+
+@ Lady Bug
+año: 1982
+desarrolla: Coleco
+edita: Coleco
+género: Laberintos
+jugadores: 1-2
+sinopsis: Una mariquita recorre un laberinto comiendo puntos y huyendo de otros insectos, girando las puertas verdes para cambiar los
+  pasillos y dejar atrás a sus enemigos.
+curiosidad: La recreativa era de Universal, la misma compañía de Mr. Do!.
+
+@ Mr. Do!
+año: 1983
+desarrolla: Coleco
+edita: Coleco
+género: Laberintos
+jugadores: 1-2
+sinopsis: Un payaso excava túneles en un jardín para recoger cerezas, lanzando su bola de energía contra los monstruos o tirándoles
+  manzanas encima. Reunir las letras de la palabra EXTRA da una vida más.
+curiosidad: Se considera de las mejores conversiones de recreativa de la consola.
+
+@ Smurf: Rescue in Gargamel's Castle
+año: 1982
+desarrolla: Coleco
+edita: Coleco
+género: Plataformas
+jugadores: 1-2
+también: Smurf Rescue in Gargamel's Castle|Smurf
+sinopsis: Un pitufo atraviesa el bosque, saltando vallas y esquivando murciélagos y arañas, para rescatar a Pitufina del castillo de
+  Gargamel. Hay que saltar en el momento justo, porque la energía se va gastando y un salto mal calculado cuesta una vida.
+curiosidad: Fue uno de los primeros juegos basados en una serie de dibujos animados.
+
+@ Cosmic Avenger
+año: 1982
+desarrolla: Coleco
+edita: Coleco
+género: Matamarcianos
+jugadores: 1-2
+sinopsis: Una nave sobrevuela una ciudad y el mar bombardeando bases, aviones y submarinos en un matamarcianos de desplazamiento
+  horizontal. Fue uno de los primeros juegos de la consola, adaptado de la recreativa de Universal.
+curiosidad: La recreativa, de Universal, es de 1981.
+
+@ Turbo
+año: 1982
+desarrolla: Coleco
+edita: Coleco
+género: Carreras
+jugadores: 1
+sinopsis: Una carrera en la que hay que adelantar a los demás coches por ciudad, campo, nieve y túneles, de día y de noche. Es la adaptación de la recreativa de Sega, y para la ColecoVision venía con un volante y un pedal propios.
+curiosidad: Venía con el Módulo de Expansión n.º 2, un volante con pedal; la recreativa era de Sega.
+
+@ BurgerTime
+año: 1984
+desarrolla: Coleco
+edita: Coleco
+género: Plataformas
+jugadores: 1-2
+también: Burger Time
+sinopsis: El cocinero Peter Pepper monta hamburguesas gigantes pisando sus ingredientes para que caigan piso a piso, mientras le
+  persiguen salchichas, huevos y pepinillos.
+curiosidad: La recreativa era de Data East, de 1982.
+
+@ Pepper II
+año: 1982
+desarrolla: Coleco
+edita: Coleco
+género: Laberintos
+jugadores: 1-2
+sinopsis: Un ángel cierra cuadrados en un laberinto pasando por sus lados, como una cremallera, mientras huye de unos diablillos. Al cerrar los cuadrados que llevan un tridente, el ángel se convierte en diablo durante un rato y puede perseguir a sus perseguidores.
+curiosidad: Otra de las recreativas de Exidy que Coleco llevó a su consola.
+
+@ Mouse Trap
+año: 1982
+desarrolla: Coleco
+edita: Coleco
+género: Laberintos
+jugadores: 1-2
+sinopsis: Un ratón come queso en un laberinto de puertas que cambian de color al pulsar un botón, y puede convertirse en perro para
+  enfrentarse a los gatos.
+curiosidad: La recreativa era de Exidy, de 1981.
+
+@ Carnival
+año: 1982
+desarrolla: Coleco
+edita: Coleco
+género: Disparos
+jugadores: 1-2
+sinopsis: Una caseta de tiro de feria: filas de patos, conejos y búhos pasan por la pantalla y hay que acertarles antes de que se
+  acaben las balas. Es la adaptación de la recreativa de Sega: algunos blancos suman balas, y los patos que llegan abajo echan a volar y se comen la munición.
+curiosidad: La recreativa era de Sega y Gremlin, de 1980.
+
+@ Antarctic Adventure
+año: 1984
+desarrolla: Konami
+edita: Coleco
+género: Carreras
+jugadores: 1
+sinopsis: El pingüino Penta cruza la Antártida entre bases científicas, saltando grietas y agujeros en el hielo antes de que se
+  acabe el tiempo. Es de Konami y fue de los primeros juegos en dar sensación de profundidad, con la pista de hielo alejándose hacia el horizonte.
+curiosidad: Su protagonista, Penta, es el padre de Pentarou, el pingüino de la saga Parodius.
+
+@ Pitfall!
+año: 1983
+desarrolla: Activision
+edita: Activision
+género: Plataformas, aventura
+jugadores: 1
+sinopsis: La versión para ColecoVision del clásico de Activision: Pitfall Harry recorre la selva en busca de tesoros, saltando
+  cocodrilos y lianas. Hay veinte minutos para recorrer las 255 pantallas y reunir los 32 tesoros, bajando a los túneles para atajar.
+curiosidad: Activision llevó varios de sus juegos del Atari 2600 a la ColecoVision con más color.
+
+@ Q*bert
+año: 1983
+desarrolla: Parker Brothers
+edita: Parker Brothers
+género: Puzles
+jugadores: 1-2
+también: Qbert
+sinopsis: Q*bert salta por los cubos de una pirámide para cambiarles el color, esquivando a Coily, la serpiente, y las bolas que
+  caen desde arriba. En las fases avanzadas los cubos cambian varias veces de color o vuelven al anterior, y los discos de los lados llevan a Q*bert de vuelta a la cima.
+curiosidad: Sus insultos, escritos como símbolos en un bocadillo, se hicieron famosos.

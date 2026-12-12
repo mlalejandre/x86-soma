@@ -55,6 +55,7 @@ enum soma_icon_id {
     ICON_COMPRESOR = 35,   /* SOMA_460_COMPRESOR: una caja con una cremallera (vectorial) */
     ICON_MONTAJE = 36,     /* SOMA_624_MONTAJE_APP: una claqueta (vectorial) */
     ICON_PRESENTA = 37,    /* SOMA_633_PRES_VENTANA: una pantalla con barras (vectorial) */
+    ICON_DESCARGAS = 38,   /* SOMA_733_GESTOR_DESCARGAS: una flecha a una bandeja (vectorial) */
     ICON_COUNT = 33
 };
 

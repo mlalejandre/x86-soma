@@ -1,0 +1,93 @@
+# SOMA_709_WONDERSWAN: WonderSwan
+nombre: WonderSwan
+fabricante: Bandai
+año: 1999
+cpu: NEC V30MZ (compatible con el 80186) a 3,072 MHz
+sonido: 4 canales de onda programable (32 muestras de 4 bits), con voz, barrido y ruido; estéreo por los auriculares
+imagen: 224 × 144 píxeles en 8 tonos de gris, dos planos de casillas y 128 sprites (32 por línea)
+ventas: unos 3,5 millones, contando la Color y la SwanCrystal
+color: 1F2937
+resumen: La portátil de Bandai, diseñada por Koto, el estudio de Gunpei Yokoi, el creador de la Game Boy, que murió antes de verla en
+  las tiendas. Solo salió en Japón. Se podía jugar en horizontal o en vertical, según el juego, y competía con la Game Boy Color por
+  precio y por duración de la pila.
+curiosidad: Funcionaba unas 30 horas con una sola pila AA.
+libretro: Bandai - WonderSwan
+
+@ Gunpey
+año: 1999
+desarrolla: Koto
+edita: Bandai
+género: Puzles
+jugadores: 1-2
+sinopsis: Hay que unir los dos lados de la pantalla con segmentos en diagonal, moviéndolos arriba y abajo, para que la línea
+  desaparezca antes de que suban al techo.
+curiosidad: Su nombre es un homenaje a Gunpei Yokoi, que lo ideó.
+
+@ Klonoa: Moonlight Museum
+año: 1999
+desarrolla: Namco
+edita: Namco
+género: Plataformas
+jugadores: 1
+también: Kaze no Klonoa: Moonlight Museum
+sinopsis: Klonoa entra en un museo encantado y atrapa a los enemigos con su anillo para lanzarlos o usarlos de trampolín en sus
+  saltos. Es una aventura propia para la portátil, que salió entre los dos Klonoa de consola de sobremesa.
+curiosidad: Fue el primer Klonoa en una portátil.
+
+@ Digimon Adventure: Anode Tamer
+año: 1999
+desarrolla: Bandai
+edita: Bandai
+género: Rol
+jugadores: 1-2
+sinopsis: Ryo Akiyama entra en el mundo digital y recorre sus mazmorras con un equipo de Digimon que evolucionan en los combates. Los combates son por turnos y el equipo crece con los Digimon que se van encontrando por el camino.
+curiosidad: Es la primera parte de una serie de juegos de Digimon para la WonderSwan, que continuó en la Color.
+
+@ Makaimura
+año: 1999
+desarrolla: Capcom
+edita: Bandai
+género: Acción, plataformas
+jugadores: 1
+también: Makaimura for WonderSwan|Ghosts'n Goblins
+sinopsis: Arthur vuelve a perder la armadura de un golpe mientras cruza el reino de los demonios para rescatar a la princesa. Es el primer Ghosts 'n Goblins pensado para una portátil y mantiene la dificultad de la serie de Capcom.
+curiosidad: Es un Ghosts'n Goblins hecho para la WonderSwan, con fases nuevas, y tan difícil como los de siempre.
+
+@ Beatmania for WonderSwan
+año: 1999
+desarrolla: Konami
+edita: Konami
+género: Música
+jugadores: 1
+también: Beatmania
+sinopsis: Las notas bajan por la pantalla y hay que pulsar las teclas, y rascar el plato, al ritmo de la música de los DJ. Se basa en la recreativa de Konami y lleva canciones de las primeras entregas adaptadas al sonido de la portátil.
+curiosidad: Era la versión portátil de la recreativa de Konami que empezó la fiebre de los juegos musicales en Japón.
+
+@ Chocobo no Fushigi na Dungeon for WonderSwan
+año: 1999
+desarrolla: Square
+edita: Bandai
+género: Rol
+jugadores: 1
+también: Chocobo no Fushigi na Dungeon|Chocobo's Mysterious Dungeon
+sinopsis: El chocobo baja por mazmorras que cambian cada vez que se entra, turno a turno, buscando objetos y subiendo de nivel. Si el chocobo cae en la mazmorra pierde los objetos que llevaba encima, como en los juegos de rol de mazmorras de los que viene.
+curiosidad: Fue de los primeros juegos de Square fuera de las consolas de Sony desde su ruptura con Nintendo.
+
+@ Final Lap 2000
+año: 1999
+desarrolla: Namco
+edita: Namco
+género: Carreras
+jugadores: 1-2
+sinopsis: Carreras de Fórmula 1 vistas desde detrás del coche por circuitos de todo el mundo. Es de Namco y continúa la serie Final Lap de las recreativas, que fue de las primeras en dejar competir a varias máquinas conectadas.
+curiosidad: Es una continuación de la saga de recreativas Final Lap, de Namco.
+
+@ Densha de Go!
+año: 1999
+desarrolla: Taito
+edita: Taito
+género: Simulación
+jugadores: 1
+sinopsis: Se conduce un tren japonés de verdad respetando los horarios y parando con precisión en cada andén. Es la versión portátil de la serie de Taito, que nació en recreativas, y puntúa la puntualidad y la suavidad de las frenadas.
+curiosidad: La saga, nacida en las recreativas, hizo famoso en Japón el simulador de trenes.
+

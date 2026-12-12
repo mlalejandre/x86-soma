@@ -37,6 +37,17 @@ int main(void)
     chk(wt_tipo_pagina("https://a.com/index.html", "text/html", (const uint8_t *)"<html>", 6) == WT_NADA, "una pagina normal");
     { static const uint8_t bom[] = "\357\273\277<html>"; chk(wt_parece_html(bom, sizeof bom - 1), "HTML con BOM"); }
     chk(!wt_parece_html((const uint8_t *)"\\section{<b>}", 13) && !wt_parece_html((const uint8_t *)"<", 1), "LaTeX no parece HTML; un '<' suelto tampoco");
+    /* SOMA_733_GESTOR_DESCARGAS: lo que no se ensena se descarga */
+    chk(wt_tipo_url("https://a.com/juegos/tobu.gb") == WT_DESC && wt_tipo_url("http://a.com/x.ZIP?t=1") == WT_DESC && wt_tipo_url("https://a.com/v.mp4") == WT_DESC, "SOMA_733: .gb, .zip y .mp4 se descargan");
+    chk(wt_tipo_url("file:///usuario/x.zip") == WT_NADA && wt_tipo_url("https://a.com/x.html") == WT_NADA && wt_tipo_url("https://a.com/zip") == WT_NADA, "SOMA_733: un archivo local o una pagina, no");
+    chk(wt_tipo_resp("application/octet-stream", (const uint8_t *)"\x7f" "ELF", 4) == WT_DESC && wt_tipo_resp("application/zip", 0, 0) == WT_DESC && wt_tipo_resp("video/mp4", 0, 0) == WT_DESC
+        && wt_tipo_resp("application/x-msdownload", 0, 0) == WT_DESC && wt_tipo_resp("application/vnd.openxmlformats-officedocument.wordprocessingml.document", 0, 0) == WT_DESC, "SOMA_733: los tipos que se descargan");
+    chk(wt_tipo_resp("application/x-javascript", 0, 0) == WT_NADA && wt_tipo_resp("application/json", 0, 0) == WT_NADA && wt_tipo_resp("application/xhtml+xml", 0, 0) == WT_NADA, "SOMA_733: los que no");
+    chk(wt_tipo_pagina("https://raw.githubusercontent.com/u/r/main/README.md", "text/plain; charset=utf-8", (const uint8_t *)"# Hola", 6) == WT_NADA, "SOMA_733: un README.md en texto se lee, no se descarga");
+    chk(wt_tipo_pagina("https://a.com/juego.md", "application/octet-stream", 0, 0) == WT_DESC && wt_tipo_pagina("https://a.com/x.iso", "", 0, 0) == WT_DESC, "SOMA_733: una ROM o un .iso (tambien sin cuerpo: demasiado grande)");
+    chk(wt_tipo_pagina("https://a.com/descarga?id=7", "application/octet-stream", (const uint8_t *)"<html><body>", 12) == WT_NADA, "SOMA_733: una pagina mal etiquetada sigue siendo una pagina");
+    chk(wt_tipo_pagina("https://a.com/informe.pdf", "application/octet-stream", 0, 0) == WT_PDF, "SOMA_733: un .pdf como octet-stream va al visor");
+    { char d[64]; wt_marca(d, sizeof d, WT_DESC, "tobu.gb"); chk(wt_marca_tipo(d) == WT_DESC && !strcmp(wt_marca_nombre(d), "tobu.gb"), "SOMA_733: marcador DESC"); }
     /* pagina marcador */
     char t[64];
     wt_marca(t, sizeof t, WT_PDF, "informe.pdf");

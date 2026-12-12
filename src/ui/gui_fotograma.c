@@ -132,6 +132,7 @@ static void her_render_app_body(enum app_mode app, uint32_t wx, uint32_t wy, uin
     case APP_COMPRESOR:     arc_gui_render(wx, wy, ww, wh, is_focused); break;             /* SOMA_460_COMPRESOR */
     case APP_MONTAJE:       montaje_gui_render(wx, wy, ww, wh, is_focused); break;         /* SOMA_624_MONTAJE_APP */
     case APP_PRESENTA:      pres_gui_render(wx, wy, ww, wh, is_focused); break;            /* SOMA_633_PRES_VENTANA */
+    case APP_DESCARGAS:     gestor_app_render(wx, wy, ww, wh, is_focused); break;          /* SOMA_733_GESTOR_DESCARGAS */
     case APP_CORREO:        correo_render_window(wx, wy, ww, wh, is_focused); break;       /* SOMA_295_CORREO */
     case APP_RECORDER:      recorder_render_window(wx, wy, ww, wh, is_focused); break;  /* SOMA_177_T480S */
     case APP_CAMERA:        camapp_render_window(wx, wy, ww, wh, is_focused); break;     /* SOMA_178_T480S */
@@ -247,6 +248,7 @@ static int her_app_version(enum app_mode a, uint32_t *v)
     if (a == APP_COMPRESOR) { *v = arc_gui_version(); return 1; }   /* SOMA_460_COMPRESOR */
     if (a == APP_MONTAJE) { *v = montaje_gui_version(); return 1; }  /* SOMA_624_MONTAJE_APP */
     if (a == APP_PRESENTA) { *v = pres_gui_version(); return 1; }   /* SOMA_633_PRES_VENTANA */
+    if (a == APP_DESCARGAS) { *v = gestor_app_version(); return 1; }   /* SOMA_733_GESTOR_DESCARGAS */
     if (a == APP_PAINT) { *v = paint_version(); return 1; }   /* SOMA_546_APPS_QUIETAS */
     if (a == APP_IMAGE_VIEWER) { *v = imgview_version(); return 1; }   /* SOMA_548_IMAGENES_QUIETAS */
     if (a == APP_PDF) { *v = pdfview_version(); return 1; }   /* SOMA_549_PDF_QUIETO */
@@ -273,7 +275,7 @@ static int her_bc_base_ok; static uint64_t her_bc_input_ms;
 static int her_bc_en_latido;
 static int her_bc_app_ok(enum app_mode a)
 {
-    if (a == APP_MINERO || a == APP_PARTITURA || a == APP_COMPRESOR || a == APP_MONTAJE || a == APP_PRESENTA) return 1;   /* SOMA_415_MINERO; SOMA_451_PARTITURAS; SOMA_460_COMPRESOR; SOMA_624_MONTAJE_APP */
+    if (a == APP_MINERO || a == APP_PARTITURA || a == APP_COMPRESOR || a == APP_MONTAJE || a == APP_PRESENTA || a == APP_DESCARGAS) return 1;   /* SOMA_415_MINERO; SOMA_451_PARTITURAS; SOMA_460_COMPRESOR; SOMA_624_MONTAJE_APP */
     if (a == APP_PAINT) return 1;                                /* SOMA_546_APPS_QUIETAS: Dibujar tiene version */
     /* SOMA_554_TRES_QUIETAS: Wikipedia, Discos y Noticias (en la lista de abajo) ya tenian version; ahora recoge tambien lo que
      * pintan segun el reloj */
@@ -664,6 +666,7 @@ static void her_open_app(enum app_mode app, uint32_t cur_w, uint32_t cur_h)
     case APP_COMPRESOR:    arc_gui_init(); break;           /* SOMA_460_COMPRESOR */
     case APP_MONTAJE:      montaje_gui_init(); break;       /* SOMA_624_MONTAJE_APP */
     case APP_PRESENTA:     pres_gui_init(); break;          /* SOMA_633_PRES_VENTANA */
+    case APP_DESCARGAS:    gestor_app_init(); break;        /* SOMA_733_GESTOR_DESCARGAS */
     case APP_CORREO:       correo_init(); break;            /* SOMA_295_CORREO */
     case APP_RECORDER:     recorder_init(); break;          /* SOMA_177_T480S */
     case APP_CAMERA:       camapp_init(); break;            /* SOMA_178_T480S */

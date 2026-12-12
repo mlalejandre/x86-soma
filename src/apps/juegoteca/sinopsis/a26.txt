@@ -1,0 +1,120 @@
+# SOMA_730_SINOPSIS: sinopsis escritas para juegos del catalogo de Atari 2600 (ver sinopsis/md.txt).
+
+@ Ms. Pac-Man
+anio: 1982
+sinopsis: Ms. Pac-Man se come los puntos de varios laberintos distintos mientras huye de los fantasmas, con frutas que rebotan por los pasillos. Es mucho más fiel a la recreativa que el Pac-Man de la consola.
+
+@ Donkey Kong
+anio: 1982
+sinopsis: Mario sube por las vigas de una obra esquivando los barriles que le lanza Donkey Kong para rescatar a Pauline. La versión de Coleco para 2600 solo tiene dos pantallas de las cuatro de la recreativa.
+
+@ Superman
+sinopsis: Superman reconstruye un puente de Metrópolis volado por Lex Luthor y atrapa a sus secuaces, cambiando entre Clark Kent y el superhéroe en una cabina telefónica. La kriptonita lo deja sin poderes.
+
+@ Raiders of the Lost Ark
+anio: 1982
+sinopsis: Indiana Jones busca el Arca de la Alianza por mercados, templos y mesetas, usando el inventario de objetos que va recogiendo. Fue una de las primeras aventuras con licencia de una película, diseñada por Howard Scott Warshaw.
+
+@ MegaMania - A Space Nightmare
+anio: 1982
+sinopsis: Una nave dispara a oleadas de objetos voladores, como hamburguesas, pajaritas y neumáticos, que bajan en patrones distintos. Hay que acabar con cada oleada antes de que se agote la energía. Lo hizo Activision.
+
+@ Keystone Kapers
+anio: 1983
+sinopsis: El agente Kelly persigue al ladrón Harry Hooligan por los pisos de unos grandes almacenes, subiendo en ascensores y esquivando carritos, pelotas y aviones de juguete. Lo hizo Activision.
+
+@ Video Olympics
+anio: 1977
+sinopsis: Más de cincuenta variantes de juegos de pelota con paletas, como el Pong, el hockey, el voleibol o el baloncesto, para dos o cuatro jugadores. Se juega con los mandos de rueda.
+
+@ Warlords
+anio: 1981
+sinopsis: Cuatro señores defienden sus castillos, cada uno en una esquina, con un escudo que rebota una bola de fuego contra las murallas de los demás. Pueden jugar cuatro personas con los mandos de rueda.
+
+@ Air-Sea Battle
+anio: 1977
+sinopsis: Un cañón antiaéreo o un submarino dispara a aviones, barcos y objetivos que cruzan la pantalla, en muchas variantes para uno o dos jugadores. Fue uno de los primeros juegos de la consola.
+
+@ Joust
+anio: 1983
+sinopsis: Caballeros montados en avestruces vuelan y chocan contra otros jinetes sobre buitres: gana el que está más alto. Los enemigos vencidos dejan un huevo que hay que recoger antes de que nazca otro jinete.
+
+@ Dig Dug
+anio: 1983
+sinopsis: Dig Dug cava túneles bajo tierra e infla a los Pooka y a los dragones Fygar hasta que revientan, o les tira piedras encima. Es la versión de 2600 de la recreativa de Namco.
+
+@ Galaxian
+anio: 1983
+sinopsis: Las naves alienígenas bajan en picado desde su formación mientras un cañón dispara desde abajo. Es la versión de Atari de la recreativa de Namco.
+
+@ Phoenix
+anio: 1982
+sinopsis: Una nave dispara a oleadas de pájaros alienígenas y a la nave nodriza, con un escudo que la protege unos segundos. Es la versión de 2600 de la recreativa.
+
+@ Centipede
+anio: 1983
+sinopsis: Desde el fondo de un campo de setas, un gnomo dispara a un ciempiés que baja zigzagueando, y a una araña y una pulga que lo complican todo. Es la versión de 2600 de la recreativa de Atari.
+
+@ Millipede
+anio: 1984
+sinopsis: La continuación de Centipede: un elfo dispara a un milpiés, arañas, abejas y escarabajos, y puede hacer explotar bombas de DDT entre ellos. Es la versión de 2600 de la recreativa de Atari.
+
+@ Q*bert
+anio: 1983
+sinopsis: Q*bert salta por los cubos de una pirámide para cambiarles el color, esquivando a Coily, la serpiente, y las bolas que caen desde arriba. Es la versión de Parker Brothers.
+
+@ Venture
+anio: 1982
+sinopsis: Winky, un aventurero con un arco, entra en las salas de una mazmorra para robar sus tesoros mientras unos monstruos vigilantes lo persiguen. Es la versión de Coleco para 2600.
+
+@ Tennis
+sinopsis: Dos tenistas juegan en una pista vista desde arriba, y la raqueta golpea sola al acercarse a la bola, con el ángulo según la zona de la raqueta. Lo hizo Activision.
+
+@ Ice Hockey
+anio: 1981
+sinopsis: Partidos de hockey de dos contra dos, con un portero y un jugador por equipo que se pasan el disco, lo disparan y se empujan sin miramientos. Lo hizo Activision.
+
+@ Activision Decathlon
+sinopsis: Las diez pruebas del decatlón, de los cien metros al salto con pértiga, en las que se mueve la palanca de lado a lado para correr. Fue famoso por cansar el brazo y romper mandos.
+
+@ Spider Fighter
+anio: 1982
+sinopsis: Un cañón defiende un huerto de frutas de arañas y avispas espaciales, que bajan desde arriba e intentan llevarse la fruta antes de que se acabe la oleada. Lo hizo Activision.
+
+@ Chopper Command
+sinopsis: Un helicóptero protege un convoy de camiones de los helicópteros y aviones enemigos, con un radar que muestra todo el campo de batalla. Lo hizo Activision.
+
+@ Seaquest
+anio: 1983
+sinopsis: Un submarino rescata buzos mientras dispara a tiburones y submarinos enemigos, y tiene que subir a la superficie antes de quedarse sin oxígeno. Lo hizo Activision.
+
+@ Moon Patrol
+anio: 1983
+sinopsis: Un vehículo lunar avanza por la superficie de la Luna, saltando cráteres y disparando hacia arriba y hacia delante a la vez. Es la versión de 2600 de la recreativa de Irem.
+
+@ Battlezone
+anio: 1983
+sinopsis: Un tanque se enfrenta a otros tanques en un campo de batalla visto desde la cabina, con un radar para localizarlos. Es la versión de 2600 de la recreativa de Atari.
+
+@ Kangaroo
+anio: 1983
+sinopsis: Una madre canguro sube por plataformas para rescatar a su cría, dando puñetazos a los monos que le lanzan manzanas. Es la versión de 2600 de la recreativa de Sun Electronics.
+
+@ Jungle Hunt
+anio: 1983
+sinopsis: Un explorador cruza la selva colgándose de lianas, nada por un río lleno de cocodrilos y esquiva rocas para rescatar a su compañera de unos caníbales. Es la versión de 2600 de la recreativa de Taito.
+
+@ Smurfs Save the Day
+sinopsis: Un pitufo atraviesa el bosque y otros lugares para salvar a sus amigos, en un juego pensado para niños que se juega con el mando Kid's Controller. Lo hizo Coleco.
+
+@ Star Raiders
+anio: 1982
+sinopsis: Una nave patrulla la galaxia contra los Zylon, con un mapa galáctico y combates en primera persona. Venía con un teclado numérico propio, el Video Touch Pad.
+
+@ Video Pinball
+anio: 1980
+sinopsis: Un pinball con petacos, rebotadores y una diana, en el que se puede sacudir la mesa moviendo el mando. Es una de las primeras versiones del pinball en consola.
+
+@ Defender
+anio: 1982
+sinopsis: Una nave protege a los humanos de un planeta de los alienígenas que intentan secuestrarlos, con un radar que muestra todo el mapa. Es la versión de 2600 de la recreativa de Williams.

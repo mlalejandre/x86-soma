@@ -92,12 +92,22 @@ static inline int fm_ed_name_ok(const char *n)
     return 1;
 }
 /* Mi unidad: el explorador solo entra en /usuario y sus carpetas; sin "..", sin otra raiz */
+/* SOMA_740_ARCHIVOS_ROMS: y la carpeta de ROM de Consolas, /modelos/roms (desde el 732 esta en la unidad MODELOS); del resto
+ * de MODELOS (los modelos de IA) nada */
+static inline int fm_ed_es_roms(const char *p)
+{
+    static const char *m = "/modelos/roms";
+    if (!p) return 0;
+    uint32_t i = 0; for (; m[i]; ++i) if (p[i] != m[i]) return 0;
+    return p[i] == '/' || p[i] == '\0';
+}
 static inline int fm_ed_ruta_ok(const char *p)
 {
     static const char *r = "/usuario", *u = "/usb";            /* SOMA_363_ACCESO: y los medios USB externos */
     if (!p) return 0;
     uint32_t i = 0; for (; r[i]; ++i) if (p[i] != r[i]) break;
-    if (r[i]) { for (i = 0; u[i]; ++i) if (p[i] != u[i]) return 0; }
+    if (r[i] && fm_ed_es_roms(p)) i = 13;                      /* SOMA_740_ARCHIVOS_ROMS */
+    else if (r[i]) { for (i = 0; u[i]; ++i) if (p[i] != u[i]) return 0; }
     if (p[i] && p[i] != '/') return 0;
     for (const char *q = p; *q; ++q)
         if (q[0] == '.' && q[1] == '.' && (q == p || q[-1] == '/') && (q[2] == '/' || q[2] == '\0')) return 0;

@@ -1,0 +1,115 @@
+# SOMA_730_SINOPSIS: sinopsis escritas para juegos del catalogo de PC Engine (ver sinopsis/md.txt).
+
+@ Bonk's Revenge
+sinopsis: Bonk, el cavernícola cabezón, vuelve a enfrentarse al rey Drool, que quiere robar la mitad de la Luna. Ataca a cabezazos, gira en el aire para planear y se transforma al comer carne.
+
+@ Bonk 3: Bonk's Big Adventure
+sinopsis: Bonk recorre la prehistoria contra el rey Drool, y ahora puede crecer hasta ser gigante o encogerse para entrar en sitios pequeños con unos caramelos. Se puede jugar a dobles a la vez.
+
+@ Air Zonk
+sinopsis: Zonk, un Bonk del futuro con gafas de sol, vuela en un matamarcianos horizontal y se une a amigos que le dan poderes al juntarse con él. Lo hizo Red Company, con mucho humor.
+
+@ Bomberman
+sinopsis: Bomberman pone bombas para abrirse paso por laberintos y vencer a los enemigos, con mejoras que aumentan el alcance de las explosiones. Con el multitap pueden jugar cinco a la vez en el modo de batalla.
+
+@ Bomberman '94
+sinopsis: Bomberman recorre varios mundos para salvar su planeta, montando en los Louies, unos canguros con poderes que se encuentran en huevos. Su modo de batalla para cinco jugadores es uno de los mejores de la serie.
+
+@ Alien Crush
+sinopsis: Un pinball de dos pantallas lleno de alienígenas, huevos y bocas que se abren, con salas de bonificación en las que se destruyen criaturas. Su música y su ambiente de ciencia ficción lo hicieron muy popular.
+
+@ Victory Run
+sinopsis: Un coche participa en un rally de varios días por el desierto, como el París-Dakar, cuidando las piezas, que se rompen y se cambian entre etapas. Fue uno de los primeros juegos de la consola.
+
+@ Keith Courage in Alpha Zones
+sinopsis: Keith Courage recorre la superficie de su planeta y baja al mundo subterráneo, donde se pone una armadura de combate, para vencer a los invasores. Venía con la TurboGrafx-16 en Estados Unidos.
+
+@ Gradius
+sinopsis: La nave Vic Viper se enfrenta al imperio Bacterion con la barra de mejoras: velocidad, misiles, doble disparo, láser, opciones y escudo. Es una de las versiones más fieles de la recreativa de Konami.
+
+@ Salamander
+sinopsis: La nave Vic Viper lucha contra el imperio Bacterion alternando fases horizontales y verticales, con las mejoras que dejan los enemigos. Es la versión de PC Engine de la recreativa de Konami.
+
+@ Parodius Da! - Shinwa kara Owarai e
+sinopsis: Una parodia de Gradius en la que un pulpo, un pingüino y otros personajes de Konami vuelan por fases llenas de chistes, gatos voladores y música clásica. Solo salió en Japón.
+
+@ Super Star Soldier
+sinopsis: Una nave lucha contra una invasión alienígena en un matamarcianos vertical, con cuatro armas de colores que se mejoran al recoger las del mismo color. Tiene un modo caravana de dos y de cinco minutos.
+
+@ Final Soldier
+sinopsis: Una nave lucha contra una invasión en un matamarcianos vertical, con armas que se eligen y se configuran antes de empezar. Es la tercera entrega de la serie Star Soldier en la consola.
+
+@ Aero Blasters
+sinopsis: Dos naves defienden la Tierra en un matamarcianos horizontal muy rápido, con fases en túneles a toda velocidad. Lo hizo Kaneko, y se puede jugar a dobles a la vez.
+
+@ Cadash
+sinopsis: Un guerrero o un mago recorren mazmorras para rescatar a una princesa raptada por el demonio Baarogue, subiendo de nivel y comprando equipo. Es la versión de la recreativa de Taito.
+
+@ Bloody Wolf
+sinopsis: Dos soldados se infiltran en una isla enemiga para rescatar al presidente, disparando en una vista desde arriba y montando en vehículos. Lo hizo Data East.
+
+@ Ordyne
+sinopsis: Una nave muy original vuela por mundos de fantasía de aire japonés, comprando mejoras en las tiendas que aparecen entre fases. Es la versión de la recreativa de Namco.
+
+@ Image Fight
+sinopsis: Un piloto se entrena en un simulador de combate y luego lucha de verdad, en un matamarcianos vertical de Irem con módulos que cambian la dirección del disparo. Es famoso por su dificultad.
+
+@ Jackie Chan's Action Kung Fu
+sinopsis: Jackie Chan recorre fases de plataformas a golpes de kung fu para rescatar a su hermana, raptada por un brujo. Lo hizo Hudson Soft, con un estilo de dibujos animados.
+
+@ Magical Chase
+sinopsis: Ripple, una joven bruja, vuela en su escoba para atrapar a unos demonios que ha liberado sin querer de un libro de hechizos. Es un matamarcianos horizontal muy buscado por los coleccionistas.
+
+@ Space Harrier
+sinopsis: Harrier vuela por la Tierra de los Dragones disparando a enemigos que se le acercan desde el horizonte, en la versión de la recreativa de Sega para PC Engine.
+
+@ Fantasy Zone
+sinopsis: La nave Opa-Opa recorre mundos de colores destruyendo las bases enemigas, y con las monedas que caen compra motores y armas en la tienda. Es la versión de la recreativa de Sega.
+
+@ Klax
+sinopsis: Unas fichas de colores caen por una cinta y hay que recogerlas con una pala y apilarlas en columnas, filas y diagonales del mismo color. Es la versión de la recreativa de Atari.
+
+@ Neutopia II
+sinopsis: El hijo de Jazeta, el héroe de Neutopia, busca a su padre, que ha desaparecido, recorriendo mazmorras con espada, escudo y magia. Sigue el estilo de las aventuras de Zelda.
+
+@ Raiden
+sinopsis: Un caza lucha contra una invasión alienígena en un matamarcianos vertical, con un láser azul, un disparo rojo y misiles. Es la versión de la recreativa de Seibu Kaihatsu.
+
+@ Detana!! TwinBee
+sinopsis: Las naves TwinBee y WinBee disparan a las nubes para soltar campanas que, según su color, mejoran el disparo, la velocidad o el escudo. Es la versión de la recreativa de Konami.
+
+@ Coryoon
+sinopsis: Un dragón bebé vuela para rescatar a la princesa, en un matamarcianos horizontal muy colorido y fácil de jugar, con jefes enormes. Lo hizo Naxat Soft.
+
+@ Moto Roader
+sinopsis: Coches futuristas corren por circuitos vistos desde arriba, en carreras para hasta cinco jugadores con el multitap. Entre carrera y carrera se compran mejoras.
+
+@ Cyber Core
+sinopsis: Un insecto biomecánico lucha contra otros insectos en un matamarcianos vertical, con armas de colores y bombas para los enemigos de tierra. Lo hizo IGS.
+
+@ Chew-Man-Fu
+sinopsis: Una chica empuja bolas de colores por laberintos para colocarlas en sus sitios y aplastar a los enemigos. Es un puzle de Hudson Soft con muchos laberintos.
+
+@ China Warrior
+sinopsis: Un luchador de kung fu avanza por China contra enemigos y obstáculos, con personajes muy grandes para la época. Fue de los primeros juegos de la consola.
+
+@ Dragon Spirit
+sinopsis: El guerrero Amul se convierte en dragón para rescatar a la princesa Alicia, disparando fuego y bombardeando en un matamarcianos vertical. Es la versión de la recreativa de Namco.
+
+@ Side Arms
+sinopsis: Dos soldados con armadura vuelan contra un imperio alienígena, disparando hacia delante o hacia atrás, y pueden unirse en un gran robot. Es la versión de la recreativa de Capcom.
+
+@ Sinistron
+sinopsis: Una nave con unas pinzas que se abren y se cierran lucha contra una flota alienígena en un matamarcianos horizontal muy exigente, con fondos oscuros y mecánicos.
+
+@ Tricky Kick
+sinopsis: Un chico empuja bloques por un laberinto para derrotar a los enemigos y llegar a la salida de cada pantalla, pensando bien cada movimiento antes de hacerlo.
+
+@ Takeda Shingen
+sinopsis: El señor feudal Takeda Shingen recorre el Japón de los Estados Combatientes a espadazos contra soldados y ninjas. Es la versión de la recreativa de Jaleco.
+
+@ Power Golf
+sinopsis: Golf con varios campos, viento y una barra de fuerza, con golfistas que se eligen antes de empezar. Fue uno de los primeros juegos de deportes de la consola.
+
+@ World Court Tennis
+sinopsis: Tenis de individuales y dobles, con un modo de aventura en el que se viaja jugando partidos contra monstruos. Lo hizo Namco, con humor en las escenas.

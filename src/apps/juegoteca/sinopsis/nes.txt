@@ -1,0 +1,287 @@
+# SOMA_730_SINOPSIS: sinopsis escritas para juegos del catalogo de NES (ver sinopsis/md.txt).
+
+@ Super Mario Bros. 2
+sinopsis: Mario, Luigi, Peach y Toad entran en el mundo de los sueños de Subcon para derrotar al rey sapo Wart, arrancando verduras y lanzándolas contra los enemigos. Cada personaje salta, corre o planea de forma distinta, y Peach puede flotar un momento en el aire.
+
+@ Mega Man 3
+sinopsis: El doctor Wily dice haberse reformado y construye con el doctor Light un robot de paz, Gamma, pero al final lo usa contra ellos y Mega Man sale tras él. Estrena el deslizamiento por el suelo y a Rush, el perro robot que hace de muelle, de submarino o de jet.
+
+@ Mega Man 4
+sinopsis: Un nuevo científico, el doctor Cossack, parece el villano, pero detrás de él vuelve a estar Wily, que ha raptado a su hija. Mega Man estrena el Mega Buster, un disparo que se carga dejando pulsado el botón.
+
+@ Mega Man 5
+sinopsis: Proto Man, el hermano de Mega Man, parece haber raptado al doctor Light, y Mega Man lo persigue por las fortalezas de ocho robots. Le acompaña Beat, un pájaro robot que ataca a los enemigos, al reunir las letras de su nombre.
+
+@ Mega Man 6
+sinopsis: Un millonario misterioso, Mr. X, organiza un torneo de robots y se queda con los ganadores para dominar el mundo. Rush se funde con Mega Man y le da dos armaduras: una para volar y otra de golpe potente.
+
+@ Castlevania II: Simon's Quest
+sinopsis: Simon Belmont carga con una maldición tras vencer a Drácula, y recorre Transilvania buscando las partes de su cuerpo para quemarlas en las ruinas del castillo. Hay pueblos, tiendas y un ciclo de día y noche en el que los monstruos se vuelven más fuertes.
+
+@ Castlevania III: Dracula's Curse
+sinopsis: Trevor Belmont, un antepasado de Simon, sale a por Drácula y puede unirse a tres compañeros: Sypha, Grant y Alucard, el hijo de Drácula. El camino se elige en un mapa, con rutas y finales distintos.
+
+@ Ninja Gaiden II: The Dark Sword of Chaos
+sinopsis: Ryu Hayabusa se enfrenta a Ashtar, que quiere abrir la puerta entre el mundo de las tinieblas y el de los humanos. Estrena las sombras que copian sus movimientos y fases con viento, lluvia y oscuridad que cambian cómo se juega.
+
+@ Ninja Gaiden III: The Ancient Ship of Doom
+sinopsis: Ryu Hayabusa es acusado de matar a Irene Lew y descubre un doble suyo creado por un laboratorio militar. Añade la capacidad de colgarse de los techos y unas escenas animadas entre fases, como las entregas anteriores.
+
+@ Super C
+sinopsis: Bill y Lance vuelven a luchar contra los alienígenas de Red Falcon, que se han apoderado de las tropas de un país aliado. Alterna fases de lado con otras vistas desde arriba, y se puede jugar a dobles a la vez.
+
+@ Final Fantasy III
+sinopsis: Cuatro huérfanos caen en una cueva y un cristal los elige como guerreros de la luz para salvar el mundo. Estrena el sistema de oficios, que permite cambiar la clase de cada personaje entre muchas. Solo salió en Japón en su época.
+
+@ Dragon Warrior II
+sinopsis: Cien años después del primero, tres descendientes de Erdrick, el príncipe de Midenhall, el de Cannock y la princesa de Moonbrooke, se unen contra el sacerdote Hargon. Es el primer Dragon Quest con un grupo de héroes y con barco para viajar.
+
+@ Dragon Warrior III
+sinopsis: El hijo de Ortega, un héroe desaparecido, sale a vencer al archidemonio Baramos con un grupo que elige en la taberna. Hay oficios, como guerrero, mago o sacerdote, y se puede cambiar de uno a otro en el Santuario de Dharma.
+
+@ Dragon Warrior IV
+sinopsis: La historia se divide en cinco capítulos con protagonistas distintos, como el caballero Ragnar, la princesa Alena o el comerciante Taloon, que se unen en el último. El enemigo es Necrosaro, que busca a un joven héroe destinado a vencerlo.
+
+@ Mother
+sinopsis: Ninten, un niño de un pueblo de Estados Unidos, descubre que tiene poderes psíquicos cuando su casa se llena de fenómenos extraños, y sale a investigar. Lo escribió Shigesato Itoi y solo salió en Japón en su época; es el primero de la saga EarthBound.
+
+@ StarTropics
+sinopsis: Mike Jones viaja a la isla de C-Island para visitar a su tío, el doctor Jones, y lo encuentra raptado por unos extraterrestres. Recorre mazmorras con un yoyó como arma y una pista famosa que pedía mojar la carta del manual.
+
+@ Faxanadu
+sinopsis: Un guerrero vuelve a su ciudad natal, Eolis, y la encuentra arruinada por unos meteoritos que han envenenado el Árbol del Mundo y llenado de monstruos el lugar. Sube por el árbol con armas, magia y llaves que compra en los pueblos.
+
+@ Crystalis
+sinopsis: Un guerrero despierta de un sueño criogénico cien años después de una guerra nuclear y debe juntar cuatro espadas elementales para forjar la espada Crystalis. Lo hizo SNK, con combates en tiempo real y magias que se aprenden por el camino.
+
+@ Blaster Master
+sinopsis: Jason persigue a su rana Fred, que ha caído por un agujero a un mundo subterráneo lleno de mutantes, a bordo del tanque Sophia III. Alterna fases de lado con el tanque y fases a pie, vistas desde arriba, dentro de las mazmorras.
+
+@ Double Dragon
+sinopsis: Billy Lee recorre la ciudad a golpes para rescatar a su novia Marian de la banda de los Black Warriors. La versión de NES no deja jugar a dobles a la vez y hace que Billy gane golpes nuevos subiendo de nivel.
+
+@ Double Dragon II: The Revenge
+sinopsis: Marian muere al principio y Billy y Jimmy Lee juran venganza contra los Shadow Warriors, que los persiguen por ciudades, helicópteros y templos. Se puede jugar a dobles a la vez y los golpes cambian según la dirección en la que se mira.
+
+@ River City Ransom
+sinopsis: Alex y Ryan recorren River City para rescatar a la novia de Ryan, raptada por Slick, pegándose con bandas de instituto. Con el dinero de las peleas se compra comida y libros que mejoran las habilidades, como en un juego de rol.
+
+@ Teenage Mutant Ninja Turtles
+sinopsis: Las cuatro tortugas buscan a April y a Splinter por Nueva York, cambiando entre ellas en cualquier momento y con fases de exploración desde arriba. Es famoso por su fase bajo el agua, en la que hay que desactivar bombas en una presa.
+
+@ Teenage Mutant Ninja Turtles II: The Arcade Game
+sinopsis: Las tortugas recorren Nueva York a golpes contra el Clan del Pie para rescatar a April de Shredder, en una adaptación de la recreativa de Konami. Añade dos fases nuevas que no estaban en el original.
+
+@ Battletoads
+sinopsis: Rash y Zitz, dos sapos guerreros, persiguen a la Reina Oscura para rescatar a su compañero Pimple y a la princesa Angelica. Cada fase cambia de estilo, de las peleas a las motos de la fase Turbo Tunnel, famosa por su dificultad.
+
+@ Chip 'n Dale Rescue Rangers
+sinopsis: Chip y Chop buscan al gatito de una niña y acaban enfrentándose a Fat Cat, lanzando cajas y manzanas contra los enemigos. Se puede jugar a dobles a la vez, e incluso lanzar al compañero.
+
+@ DuckTales 2
+sinopsis: El tío Gilito busca las piezas de un mapa del tesoro perdido por Niágara, Escocia, Egipto, Mu y el Triángulo de las Bermudas. Mantiene el salto sobre el bastón y añade objetos que abren nuevas zonas.
+
+@ Darkwing Duck
+sinopsis: El Pato Darkwing protege St. Canard de la organización F.O.W.L. y de sus villanos, con un gas que cambia por armas de fuego, rayo o flechas. Lo hizo Capcom y se parece en su forma de jugar a Mega Man.
+
+@ Little Nemo: The Dream Master
+sinopsis: Nemo recorre Slumberland en pijama, dando caramelos a los animales para que le dejen montarse en ellos y usar sus poderes. Cada animal, como el topo, el lagarto o la abeja, abre caminos que Nemo no podría recorrer solo.
+
+@ Balloon Fight
+sinopsis: Un hombre con dos globos vuela por la pantalla y revienta los globos de sus rivales cayendo sobre ellos, mientras los suyos están en peligro. El modo Balloon Trip es un recorrido sin fin esquivando chispas.
+
+@ Donkey Kong
+anio: 1983
+sinopsis: Mario sube por las vigas de una obra esquivando los barriles que le lanza el gorila Donkey Kong, para rescatar a Pauline. La versión de NES deja fuera la fase de la cinta transportadora de la recreativa.
+
+@ Donkey Kong Jr.
+sinopsis: Mario ha encerrado a Donkey Kong en una jaula y su hijo trepa por lianas y cadenas para liberarlo, esquivando trampas y pájaros. Es la única vez en la que Mario hace de villano.
+
+@ Mario Bros.
+anio: 1983
+sinopsis: Mario y Luigi limpian unas tuberías de tortugas, cangrejos y moscas, golpeando el suelo desde abajo para dar la vuelta a los enemigos. Se puede jugar a dobles a la vez, ayudándose o robándose los puntos.
+
+@ Pac-Man
+sinopsis: Pac-Man se come los puntos de un laberinto mientras huye de cuatro fantasmas, y puede comérselos tras tragarse una píldora de poder. Es la versión de la recreativa de Namco para la consola de Nintendo.
+
+@ Galaga
+sinopsis: Las naves enemigas entran en formación y bajan en picado, y los jefes pueden capturar tu caza con un rayo para que lo rescates y dispares con dos. Es la versión de NES de la recreativa de Namco.
+
+@ Xevious
+desarrolla: Namco
+sinopsis: La nave Solvalou vuela sobre un paisaje, dispara a lo que vuela y lanza bombas a lo que está en tierra. Algunos tesoros están ocultos en el suelo y solo aparecen al bombardear el sitio justo.
+
+@ Dr. Mario
+anio: 1990
+sinopsis: Mario, de médico, lanza cápsulas de dos colores dentro de un frasco para acabar con los virus, juntando cuatro del mismo color en línea. Se pueden elegir la velocidad, el número de virus y la música.
+
+@ Wrecking Crew
+anio: 1985
+sinopsis: Mario, con un mazo, derriba las paredes y escaleras de cada edificio, mientras esquiva a los enemigos y a Spike, el capataz. Trae un editor para crear fases propias.
+
+@ Metal Gear
+sinopsis: Solid Snake se infiltra en la fortaleza de Outer Heaven para destruir el Metal Gear, un tanque con armas nucleares, escondiéndose de los guardias. La versión de NES, hecha por otro equipo de Konami, cambia mapas y no tiene el Metal Gear como jefe.
+
+@ Contra Force
+sinopsis: Un equipo de cuatro soldados, cada uno con sus armas, se enfrenta a una organización criminal y se puede cambiar de personaje durante la misión. A pesar del nombre, no tiene que ver con la historia de Contra.
+
+@ Bionic Commando
+sinopsis: El soldado Rad Spencer no puede saltar: usa un brazo biónico con un gancho para colgarse y balancearse por el escenario. Tiene que rescatar a Super Joe del imperio Badds, que intenta resucitar a su antiguo líder.
+
+@ Mike Tyson's Punch-Out!!
+anio: 1987
+sinopsis: Little Mac, un boxeador del Bronx, sube por las ligas de boxeo contra rivales como Glass Joe o King Hippo hasta llegar a Mike Tyson. Cada rival tiene sus señales antes de atacar, y hay que aprender a leerlas.
+
+@ Tecmo Bowl
+sinopsis: Fútbol americano con equipos y jugadores reales de la NFL, con muy pocas jugadas para elegir y partidos muy rápidos. Bo Jackson se convirtió en una leyenda del juego por lo difícil que era pararlo.
+
+@ Tecmo Super Bowl
+sinopsis: La continuación de Tecmo Bowl, con los 28 equipos de la NFL, sus jugadores reales y una temporada completa con estadísticas. Muchos lo consideran uno de los mejores juegos deportivos de la NES.
+
+@ R.C. Pro-Am
+sinopsis: Coches teledirigidos corren por circuitos vistos en diagonal, con misiles y bombas para frenar a los rivales. Al recoger letras se forma la palabra NINTENDO y se gana un coche mejor. Lo hizo Rare.
+
+@ Rad Racer
+sinopsis: Un coche deportivo corre por carreteras de Estados Unidos contra el reloj, con un modo en 3D que necesitaba unas gafas de colores. Lo hizo Square, poco antes de Final Fantasy.
+
+@ Ice Hockey
+sinopsis: Hockey sobre hielo de cuatro contra cuatro, en el que cada equipo puede tener jugadores gordos, fuertes y lentos, o flacos y rápidos. Es uno de los juegos deportivos más recordados de Nintendo para la NES.
+
+@ Paperboy
+desarrolla: Eastridge Technology
+sinopsis: Un repartidor en bicicleta lanza periódicos a los buzones de sus clientes, esquivando perros, coches y obreros. Si falla, los suscriptores se dan de baja, y romper las ventanas de los demás da puntos.
+
+@ Maniac Mansion
+sinopsis: Dave y dos amigos, a elegir entre varios, entran en la mansión del doctor Fred para rescatar a Sandy, raptada por un meteorito que controla a la familia. Cada amigo tiene sus habilidades, y hay varios finales.
+
+@ Shadowgate
+sinopsis: El héroe entra en el castillo de Shadowgate para vencer al Señor Brujo, en una aventura en la que se usan verbos como mirar, abrir o usar sobre las escenas. Si la antorcha se apaga, se muere, y hay muchas formas de morir.
+
+@ Adventures of Lolo
+sinopsis: Lolo, una bola azul, recorre las salas de un castillo empujando bloques y recogiendo corazones para abrir el cofre y pasar a la siguiente, mientras rescata a Lala. Cada sala es un puzle con una solución precisa.
+
+@ Adventures of Lolo 2
+sinopsis: Lolo vuelve al castillo del rey Egger para rescatar a Lala, con cincuenta salas nuevas de bloques, monstruos y corazones. Es la continuación de la serie Eggerland de HAL Laboratory.
+
+@ Adventure Island
+sinopsis: Master Higgins recorre las islas para rescatar a la princesa, comiendo fruta para no quedarse sin energía y montando en monopatín. Es la versión de Hudson Soft del Wonder Boy de Escape.
+
+@ Bomberman
+sinopsis: Bomberman, un robot que trabaja en una fábrica de bombas, quiere ser humano y escapa por cincuenta pantallas poniendo bombas para abrir camino. Las mejoras aumentan el número y el alcance de las bombas.
+
+@ Snake Rattle 'n' Roll
+sinopsis: Las serpientes Rattle y Roll suben por una montaña en perspectiva isométrica, comiendo bolas para crecer y pesar lo suficiente para abrir la salida. Lo hizo Rare, con una música de rock and roll muy recordada.
+
+@ Solstice - The Quest for the Staff of Demnos
+sinopsis: El mago Shadax entra en una fortaleza de 250 salas en perspectiva isométrica para rescatar a la princesa Eleanor del hechicero Morbius. Cada sala es un puzle de saltos y objetos.
+
+@ Gauntlet
+sinopsis: El guerrero, la valquiria, el mago y el elfo recorren mazmorras llenas de monstruos, con generadores que hay que destruir y comida para recuperar vida. La versión de NES añade una historia y un objetivo final.
+
+@ Life Force
+sinopsis: Una nave entra en el cuerpo de un monstruo gigante, Zelos, que devora planetas, alternando fases horizontales y verticales. Usa la barra de mejoras de Gradius y se puede jugar a dobles a la vez.
+
+@ Gun.Smoke
+sinopsis: El pistolero Billy Bob recorre el Oeste cazando a los forajidos más buscados, disparando en tres direcciones mientras la pantalla avanza. Con el dinero de las recompensas compra caballos, botas y rifles.
+
+@ 1942
+anio: 1985
+sinopsis: Un avión P-38 cruza el Pacífico en la Segunda Guerra Mundial disparando a la flota japonesa, y puede hacer un rizo para esquivar el fuego. Es la versión de NES de la recreativa de Capcom.
+
+@ 1943: The Battle of Midway
+sinopsis: Un P-38 lucha contra la flota japonesa en la batalla de Midway, con una barra de energía en lugar de vidas y armas que se mejoran. La versión de NES deja repartir puntos entre las mejoras del avión.
+
+@ Kung Fu
+anio: 1985
+sinopsis: Thomas sube cinco pisos de un templo repartiendo patadas y puñetazos para rescatar a Sylvia, con un jefe en cada piso. Es la versión de NES de la recreativa Kung-Fu Master de Irem.
+
+@ Spelunker
+sinopsis: Un explorador baja a una cueva en busca de tesoros, con dinamita, bengalas y una cuerda, y muere al caer desde muy poca altura. Es famoso por su dificultad y su personaje frágil.
+
+@ Ghosts'n Goblins
+sinopsis: El caballero Arthur cruza el reino de los demonios para rescatar a la princesa, y un golpe le quita la armadura y otro lo mata. Hay que acabarlo dos veces para ver el final verdadero, y es famoso por su dificultad.
+
+@ Rygar
+sinopsis: Rygar, un guerrero con un escudo con cadena, recorre el reino de Argool para vencer a Ligar, que lo ha invadido. La versión de NES añade un mapa abierto con objetos que abren caminos nuevos.
+
+@ Clu Clu Land
+anio: 1984
+sinopsis: Bubbles, un pez globo, recorre laberintos agarrándose a postes para girar y descubrir los lingotes de oro escondidos. Hay que evitar a los erizos de mar y paralizarlos con ondas.
+
+@ Yoshi
+sinopsis: Caen enemigos de Mario por cuatro columnas y Mario las cambia de sitio para juntar dos iguales, o encerrar a otros entre dos mitades de cáscara de huevo para que nazca un Yoshi. Es un puzle de Game Freak.
+
+@ Tetris 2
+sinopsis: Caen piezas de distintas formas y colores, y hay que juntar tres o más del mismo color para eliminarlas, junto con unos bloques fijos. Se parece más a Dr. Mario que al Tetris original.
+
+@ The Adventures of Bayou Billy
+sinopsis: Billy West persigue al mafioso Godfather Gordon, que ha raptado a su novia Annabelle en los pantanos de Luisiana. Mezcla peleas, fases de pistola con la Zapper y fases de conducción.
+
+@ Jackal
+sinopsis: Un jeep armado rescata prisioneros de guerra tras las líneas enemigas y los lleva hasta los helicópteros de evacuación. Lo hizo Konami, con vista desde arriba y modo para dos a la vez.
+
+@ Rush'n Attack
+sinopsis: Un soldado se infiltra en bases enemigas armado solo con un cuchillo, recogiendo lanzallamas, bazucas y granadas que duran poco. Su objetivo es rescatar a unos prisioneros antes de que sean ejecutados.
+
+@ Gradius II
+sinopsis: La nave Vic Viper vuelve a enfrentarse al imperio Bacterion, eligiendo antes de empezar entre varios conjuntos de armas. Solo salió en Japón para Famicom, con efectos que exprimen la consola.
+
+@ Batman: Return of the Joker
+sinopsis: El Joker vuelve a Gotham y Batman lo persigue con un lanzador de armas que se cambian, en lugar del batarang de la primera entrega. Lo hizo Sunsoft, que exprimió los gráficos y el sonido de la NES.
+
+@ Shatterhand
+sinopsis: Steve Hermann, que perdió los brazos, recibe unos puños biónicos y se enfrenta a la organización Metal Command. Puede reunir letras griegas para invocar un pequeño robot que lucha con él.
+
+@ Kabuki Quantum Fighter
+sinopsis: Un coronel se digitaliza dentro de un ordenador infectado por un virus alienígena y lucha con su larga melena de actor de kabuki. Puede colgarse de los techos y cambiar entre varias armas secundarias.
+
+@ Vice: Project Doom
+sinopsis: El detective Quinn Hart investiga una sustancia alienígena que se vende como droga, en una aventura que mezcla plataformas, conducción y disparos. Las escenas animadas entre fases cuentan la historia.
+
+@ Journey to Silius
+sinopsis: Jay McCray busca venganza contra los terroristas que mataron a su padre en una colonia espacial, con un arsenal de armas que se cambian. Es famoso por su banda sonora, de las mejores de Sunsoft.
+
+@ Gimmick!
+anio: 1992
+desarrolla: Sunsoft
+edita: Sunsoft
+genero: Plataformas
+jugadores: 1
+sinopsis: Yumetaro, un muñeco verde, rescata a la niña que lo recibió como regalo y que ha sido raptada por unos juguetes. Lanza una estrella que rebota y puede usar como plataforma. Solo salió en Japón y en Escandinavia.
+
+@ Monster Party
+desarrolla: Human Entertainment
+sinopsis: Mark, un chico con un bate de béisbol, viaja al mundo de los monstruos con Bert, un gárgola, para salvarlo de los malos. Es famoso por sus jefes absurdos, de una cebolla con ojos a una cucaracha gigante.
+
+@ Kickle Cubicle
+sinopsis: Kickle, un chico con orejeras, congela a los enemigos con su aliento y los empuja para hacer puentes de hielo sobre el agua. Cada pantalla es un puzle para recoger las bolsas de verdura.
+
+@ Little Samson
+sinopsis: Cuatro héroes, Samson, un dragón, un gólem y un ratón, se unen contra el príncipe de las tinieblas, y se puede cambiar entre ellos en cualquier momento. Es uno de los juegos de NES más buscados por los coleccionistas.
+
+@ Golf
+sinopsis: Dieciocho hoyos de golf con viento, palos a elegir y una barra para medir la fuerza del golpe, con Mario como golfista. Fue uno de los primeros juegos de Famicom y se incluyó en la memoria de la Nintendo Switch.
+
+@ Tennis
+anio: 1984
+sinopsis: Partidos de tenis individuales o de dobles contra la consola, con Mario como árbitro en la silla. Fue uno de los primeros juegos deportivos de Nintendo para la Famicom.
+
+@ Baseball
+sinopsis: Béisbol entre seis equipos, con la vista desde detrás del bateador y partidos contra la consola o contra un amigo. Fue uno de los primeros juegos de la Famicom y de los primeros de la NES en Estados Unidos.
+
+@ Pro Wrestling
+sinopsis: Seis luchadores de lucha libre con sus propios golpes compiten por un cinturón, con llaves, saltos desde las cuerdas y hasta un árbitro que se puede llevar algún golpe. Es famoso por el mensaje de victoria con una errata en inglés.
+
+@ Track & Field
+sinopsis: Pruebas de atletismo como los cien metros, el salto de longitud o el lanzamiento de jabalina, pulsando botones muy deprisa para correr más. Es la versión de NES de la recreativa de Konami.
+
+# el mismo juego con el nombre de otra region (igual: copia la ficha del otro)
+
+@ Galaga - Demons of Death
+igual: Galaga
+
+@ Xevious - The Avenger
+igual: Xevious
+
+@ Solstice - Sanjigen Meikyuu no Kyoujuu
+igual: Solstice - The Quest for the Staff of Demnos

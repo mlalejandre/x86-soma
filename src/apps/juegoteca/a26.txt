@@ -1,0 +1,255 @@
+# SOMA_696_JUEGOTECA: Atari 2600
+nombre: Atari 2600
+fabricante: Atari
+año: 1977
+cpu: MOS 6507 (un 6502 con 13 líneas de dirección) a 1,19 MHz
+sonido: integrado en la TIA: dos canales de tonos y ruido
+imagen: 160 píxeles de ancho dibujados línea a línea por el propio juego, 128 colores (NTSC)
+ventas: unos 30 millones
+color: 9A3412
+resumen: El Video Computer System salió en Norteamérica en septiembre de 1977 y pasó a llamarse 2600 en 1982. Popularizó los
+  cartuchos intercambiables y llevó a casa las recreativas. Tenía solo 128 bytes de RAM y ninguna memoria de vídeo: los juegos
+  dibujan la imagen al paso del haz del televisor, línea a línea.
+curiosidad: Su fabricación duró hasta 1992, casi quince años.
+
+libretro: Atari - 2600
+@ Pitfall!
+año: 1982
+desarrolla: Activision (David Crane)
+edita: Activision
+género: Plataformas, aventura
+jugadores: 1
+también: Pitfall! - Pitfall Harry's Jungle Adventure
+caratula: Pitfall! - Pitfall Harry's Jungle Adventure (USA)
+sinopsis: Pitfall Harry recorre una selva de 255 pantallas en busca de 32 tesoros en veinte minutos, saltando cocodrilos, lianas y
+  arenas movedizas, o bajando a los túneles para atajar.
+curiosidad: Las 255 pantallas no se guardan en el cartucho: las genera una fórmula a partir de un número, y caben en 4 KB.
+
+@ Adventure
+año: 1980
+desarrolla: Atari (Warren Robinett)
+edita: Atari
+género: Aventura
+jugadores: 1
+sinopsis: Un cuadrado que hace de héroe busca el cáliz encantado y lo devuelve al castillo dorado. Por el camino hay llaves, una
+  espada, un puente mágico, un murciélago que se lleva las cosas y tres dragones que parecen patos.
+curiosidad: Su autor escondió su nombre en una habitación secreta porque Atari no ponía los nombres de los programadores: es uno de
+  los primeros huevos de pascua de los videojuegos.
+
+@ Space Invaders
+año: 1980
+desarrolla: Atari
+edita: Atari
+género: Matamarcianos
+jugadores: 1-2
+sinopsis: Filas de invasores bajan poco a poco hacia la Tierra y hay que eliminarlos con un cañón que se mueve por debajo,
+  protegiéndose tras unos escudos que se van deshaciendo. Tiene más de cien variantes.
+curiosidad: Fue la primera recreativa con licencia oficial en una consola, y disparó las ventas del Atari 2600.
+
+@ Pac-Man
+año: 1982
+desarrolla: Atari (Tod Frye)
+edita: Atari
+género: Laberintos
+jugadores: 1-2
+sinopsis: Pac-Man se come los puntos de un laberinto mientras cuatro fantasmas lo persiguen. Las vitaminas de las esquinas le dan unos
+  segundos para comérselos a ellos.
+curiosidad: Vendió millones de cartuchos, pero sus fantasmas parpadeantes y su laberinto distinto al de la recreativa decepcionaron
+  a mucha gente.
+
+@ E.T. the Extra-Terrestrial
+año: 1982
+desarrolla: Atari (Howard Scott Warshaw)
+edita: Atari
+género: Aventura
+jugadores: 1
+caratula: E.T. - The Extra-Terrestrial (USA)
+sinopsis: E.T. busca por pozos y campos las tres piezas del teléfono que necesita para llamar a casa, mientras le persiguen un
+  científico y un agente del FBI. Elliott le ayuda si se le llama.
+curiosidad: Se programó en unas cinco semanas para llegar a la Navidad. En 2014 se desenterraron cartuchos suyos en el vertedero de
+  Alamogordo (Nuevo México), donde Atari los había tirado.
+
+@ Yars' Revenge
+año: 1982
+desarrolla: Atari (Howard Scott Warshaw)
+edita: Atari
+género: Acción
+jugadores: 1-2
+sinopsis: Un insecto Yar mordisquea el escudo del Qotile para abrir hueco y disparar el cañón Zorlon, mientras esquiva los misiles y
+  el remolino del enemigo. En la zona neutral de colores se está a salvo, pero no se puede disparar.
+curiosidad: Los colores que bailan en la zona neutral son el propio código del juego leído como si fuera una imagen.
+
+@ Combat
+año: 1977
+desarrolla: Atari
+edita: Atari
+género: Acción
+jugadores: 2
+sinopsis: Dos jugadores se enfrentan con tanques, biplanos o reactores en 27 variantes: laberintos, nubes, balas que rebotan o
+  tanques invisibles. Venía con la consola en sus primeros años y no tiene modo para un jugador: siempre se juega contra otra persona.
+curiosidad: Venía con la consola, así que fue el primer juego de casi todos los que tuvieron un Atari 2600.
+
+@ Asteroids
+año: 1981
+desarrolla: Atari
+edita: Atari
+género: Matamarcianos
+jugadores: 1-2
+sinopsis: Una nave en medio de un campo de asteroides los parte a disparos en trozos cada vez más pequeños, girando, acelerando o
+  saltando al hiperespacio cuando no hay salida. De vez en cuando aparecen ovnis.
+curiosidad: Fue el primer cartucho que usó cambio de bancos para tener 8 KB, el doble de lo que la consola podía ver a la vez.
+
+@ Missile Command
+año: 1981
+desarrolla: Atari (Rob Fulop)
+edita: Atari
+género: Acción
+jugadores: 1-2
+sinopsis: Oleadas de misiles caen sobre seis ciudades y hay que interceptarlos con antimisiles que estallan donde se apunta. Cuando
+  caen todas las ciudades, la partida acaba.
+curiosidad: Su autor, Rob Fulop, también hizo Demon Attack en Imagic.
+
+@ River Raid
+año: 1982
+desarrolla: Activision (Carol Shaw)
+edita: Activision
+género: Matamarcianos
+jugadores: 1-2
+sinopsis: Un caza vuela río arriba destruyendo barcos, helicópteros y puentes. Hay que repostar sobre los depósitos de combustible
+  o caer en picado sin remedio.
+curiosidad: Carol Shaw, una de las primeras programadoras de videojuegos, generó el río con una fórmula en lugar de guardarlo.
+
+@ Enduro
+año: 1983
+desarrolla: Activision (Larry Miller)
+edita: Activision
+género: Carreras
+jugadores: 1
+sinopsis: Una carrera de resistencia de varios días: cada jornada hay que adelantar a un número de coches, mientras cae la noche,
+  llega la niebla o la nieve deja la carretera resbaladiza.
+curiosidad: Su ciclo de día y noche, con los colores del cielo cambiando, impresionó en una consola tan limitada.
+
+@ H.E.R.O.
+año: 1984
+desarrolla: Activision (John Van Ryzin)
+edita: Activision
+género: Acción, plataformas
+jugadores: 1
+sinopsis: Roderick Hero baja por pozos de una mina para rescatar a mineros atrapados. Vuela con una mochila de hélices, dispara con
+  su casco y vuela paredes con dinamita, sin que se le acabe la batería.
+curiosidad: Se publicó también en muchos ordenadores y en otras consolas de la época.
+
+@ Kaboom!
+año: 1981
+desarrolla: Activision (Larry Kaplan)
+edita: Activision
+género: Acción
+jugadores: 1-2
+sinopsis: Un bombardero loco tira bombas desde lo alto del muro y hay que recogerlas con cubos de agua antes de que exploten. Cada
+  vez caen más rápido.
+curiosidad: Se juega con los paddles, los mandos giratorios, que permiten moverse con mucha precisión.
+
+@ Breakout
+año: 1978
+desarrolla: Atari
+edita: Atari
+género: Acción
+jugadores: 1-2
+caratula: Breakout - Breakaway IV (USA)
+sinopsis: Con una pala y una pelota hay que derribar un muro de ladrillos. La pelota acelera y la pala se encoge al tocar el techo. Hay variantes con pelotas que se atrapan y se dirigen, ladrillos invisibles o contrarreloj, y se juega con los mandos de rueda.
+curiosidad: La recreativa de 1976 la prototiparon Steve Wozniak y Steve Jobs antes de fundar Apple.
+
+@ Frogger
+año: 1982
+desarrolla: Parker Brothers
+edita: Parker Brothers
+género: Acción
+jugadores: 1-2
+sinopsis: Una rana cruza una carretera llena de coches y un río sobre troncos y tortugas para llegar a su casa, al otro lado. Cada rana que llega a una de las casillas de la otra orilla da puntos, y hay que darse prisa: el tiempo de cada cruce está contado.
+curiosidad: La recreativa era de Konami y Sega; Parker Brothers hizo la conversión para muchas consolas.
+
+@ Pitfall II: Lost Caverns
+también: David Crane's Pitfall II - Lost Caverns
+año: 1984
+desarrolla: Activision (David Crane)
+edita: Activision
+género: Plataformas, aventura
+jugadores: 1
+caratula: Pitfall II - Lost Caverns (USA)
+sinopsis: Pitfall Harry explora unas cavernas inmensas en busca de un diamante, su sobrina y su gato. Hay globos, ríos y murciélagos,
+  y al morir se vuelve al último punto de control.
+curiosidad: El cartucho lleva un chip propio, el DPC, que da al Atari tres voces de música y más gráficos.
+
+@ Haunted House
+año: 1982
+desarrolla: Atari
+edita: Atari
+género: Aventura
+jugadores: 1
+sinopsis: En una mansión a oscuras solo se ven unos ojos: los tuyos. Con cerillas hay que encontrar las tres piezas de una urna
+  mientras un fantasma, un murciélago y unas arañas te persiguen.
+curiosidad: Se considera uno de los primeros juegos de terror.
+
+@ Berzerk
+año: 1982
+desarrolla: Atari
+edita: Atari
+género: Acción
+jugadores: 1
+sinopsis: Un humano atrapado en un laberinto de habitaciones electrificadas dispara a robots que le disparan a él. Si se queda mucho
+  rato, aparece Evil Otto, una cara sonriente que no se puede destruir.
+curiosidad: La recreativa hablaba; en el Atari los robots se quedan callados.
+
+@ Demon Attack
+año: 1982
+desarrolla: Imagic (Rob Fulop)
+edita: Imagic
+género: Matamarcianos
+jugadores: 1-2
+sinopsis: Desde un planeta helado se disparan demonios alados que se mueven a saltos y se dividen en otros más pequeños en las
+  oleadas avanzadas. Fue uno de los juegos de más éxito de Imagic, y en las últimas oleadas los demonios pequeños bajan en picado contra el cañón.
+curiosidad: Imagic lo fundaron antiguos programadores de Atari, como Activision.
+
+@ Atlantis
+año: 1982
+desarrolla: Imagic
+edita: Imagic
+género: Acción
+jugadores: 1-2
+sinopsis: Atlantis está bajo ataque de naves gorgonas y sus tres cañones, quietos en la ciudad, la defienden disparando en tres
+  direcciones. Si cae, se acaba el juego.
+curiosidad: Su historia sigue en Cosmic Ark: la nave que escapa de Atlantis al final recorre el espacio recogiendo animales.
+
+@ Montezuma's Revenge
+año: 1984
+desarrolla: Parker Brothers
+edita: Parker Brothers
+género: Plataformas, aventura
+jugadores: 1
+caratula: Montezuma's Revenge - Featuring Panama Joe (USA)
+también: Montezuma's Revenge - Featuring Panama Joe
+sinopsis: Panama Joe recorre una pirámide azteca habitación por habitación, con llaves, puertas, cuerdas, láseres y calaveras rodando.
+  Un mapa enorme para la época.
+curiosidad: Décadas después se hizo famoso como uno de los juegos más difíciles para las inteligencias artificiales que aprenden a
+  jugar solas.
+
+@ Solaris
+año: 1986
+desarrolla: Atari (Douglas Neubauer)
+edita: Atari
+género: Matamarcianos
+jugadores: 1
+sinopsis: Un piloto busca el planeta Solaris atravesando 16 cuadrantes de la galaxia, defendiendo planetas amigos y luchando en una
+  vista en tres dimensiones.
+curiosidad: Llegó cuando la consola tenía casi diez años y es de lo más avanzado de su catálogo.
+
+@ Freeway
+año: 1981
+desarrolla: Activision (David Crane)
+edita: Activision
+género: Acción
+jugadores: 1-2
+sinopsis: Dos gallinas cruzan una autopista de diez carriles, una por jugador. Gana quien más veces llegue al otro lado en dos
+  minutos y dieciséis segundos.
+curiosidad: Como en otros juegos de Activision, quien mandaba una foto de la pantalla con una buena puntuación recibía un parche de
+  tela.

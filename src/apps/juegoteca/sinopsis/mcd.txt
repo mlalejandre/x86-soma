@@ -1,0 +1,330 @@
+# SOMA_730_SINOPSIS: sinopsis escritas para juegos del catalogo de Mega-CD, con su anio, genero, desarrolladora y editora (la lista de
+# Redump de libretro no los trae). Ver sinopsis/md.txt.
+
+@ After Burner III
+anio: 1992
+genero: Matamarcianos
+desarrolla: CRI
+edita: Sega
+sinopsis: Un caza F-14 vuela en vista desde detrás de la cabina contra oleadas de aviones enemigos, en la tercera entrega de After Burner, hecha para Mega-CD. Tiene música en CD y una vista que cambia entre la cabina y la cola del avión.
+
+@ Android Assault - The Revenge of Bari-Arm
+anio: 1993
+genero: Matamarcianos
+desarrolla: Human Entertainment
+edita: Big Fun Games
+sinopsis: Una nave que se transforma en robot se enfrenta a una flota invasora en un matamarcianos horizontal, con armas que se cargan y se mejoran. Es la versión americana de Bari-Arm, con banda sonora en CD.
+
+@ BC Racers
+anio: 1994
+genero: Carreras
+desarrolla: Core Design
+edita: Core Design
+sinopsis: Cavernícolas compiten en motos de piedra por circuitos prehistóricos, a golpes con los rivales para sacarlos de la pista. Es de Core Design, con los personajes de Chuck Rock.
+
+@ Bram Stoker's Dracula
+anio: 1993
+genero: Acción
+desarrolla: Psygnosis
+edita: Sony Imagesoft
+sinopsis: Jonathan Harker cruza Transilvania y Londres para acabar con Drácula, en fases de plataformas basadas en la película de Francis Ford Coppola. Entre fases se ven escenas de la película.
+
+@ Chuck Rock
+anio: 1992
+genero: Plataformas
+desarrolla: Core Design
+edita: Sony Imagesoft
+sinopsis: Chuck Rock, un cavernícola barrigón, rescata a su mujer de un rival, golpeando a los enemigos con la barriga y lanzando rocas que también sirven de plataforma. La versión en CD tiene música nueva.
+
+@ Chuck Rock II - Son of Chuck
+anio: 1993
+genero: Plataformas
+desarrolla: Core Design
+edita: Core Design
+sinopsis: Chuck Junior, el hijo bebé de Chuck Rock, sale con su porra a rescatar a su padre, raptado por un empresario rival. Es la segunda parte de Chuck Rock, con música en CD.
+
+@ Cobra Command
+anio: 1992
+genero: Disparos
+desarrolla: Wolf Team
+edita: Sega
+sinopsis: Un helicóptero de combate vuela por ciudades y desiertos de dibujos animados disparando a los enemigos que aparecen, en un juego de reflejos en el que hay que apuntar a tiempo. Viene de una recreativa de disco láser de Data East.
+
+@ Corpse Killer
+anio: 1994
+genero: Disparos
+desarrolla: Digital Pictures
+edita: Digital Pictures
+sinopsis: Un soldado aterriza en una isla caribeña donde un científico loco ha creado un ejército de zombis, y dispara a los muertos que salen de las imágenes de vídeo. Se puede jugar con la pistola Menacer.
+
+@ Double Switch
+anio: 1993
+genero: Aventura
+desarrolla: Digital Pictures
+edita: Sega
+sinopsis: Desde las cámaras de un edificio, el jugador activa trampas para atrapar a los intrusos que buscan un tesoro escondido. Es de los creadores de Night Trap, con vídeo grabado con actores.
+
+@ Dracula Unleashed
+anio: 1993
+genero: Aventura
+desarrolla: ICOM Simulations
+edita: Viacom New Media
+sinopsis: Un año después de la muerte de Drácula, Alexander Morris investiga la muerte de su hermano en Londres. Es una aventura de vídeo con actores en la que se visitan lugares a ciertas horas.
+
+@ Dragon's Lair
+anio: 1993
+genero: Acción
+desarrolla: Epicenter Interactive
+edita: ReadySoft
+sinopsis: El caballero Dirk el Atrevido entra en el castillo del dragón Singe para rescatar a la princesa Daphne, en una película de dibujos de Don Bluth. Hay que pulsar la dirección justa en cada momento.
+
+@ Dungeon Explorer
+anio: 1995
+genero: Rol
+desarrolla: Hudson Soft
+edita: Sega
+sinopsis: Aventureros de distintas clases recorren mazmorras llenas de generadores de monstruos para salvar el reino, en un juego de acción visto desde arriba. Es una entrega de la serie de Hudson que nació en PC Engine.
+
+@ Earthworm Jim - Special Edition
+anio: 1995
+genero: Plataformas
+desarrolla: Shiny Entertainment
+edita: Interplay
+sinopsis: Jim, una lombriz con traje espacial, rescata a la princesa Lo-que-sea por mundos absurdos. Esta edición añade una fase nueva, más trozos en otras y la música en CD.
+
+@ Ecco - The Tides of Time
+anio: 1994
+genero: Aventura
+desarrolla: Novotrade
+edita: Sega
+sinopsis: El delfín Ecco viaja al futuro para frenar a la reina de los Vortex, transformándose en otros animales. La versión de Mega-CD añade vídeos en 3D y música en CD.
+
+@ Eternal Champions - Challenge from the Dark Side
+anio: 1995
+genero: Lucha
+desarrolla: Sega Interactive
+edita: Sega
+sinopsis: Más luchadores de distintas épocas compiten en el torneo del Eterno Campeón, ahora contra su rival, el Campeón Oscuro. Es una versión ampliada de Eternal Champions con más remates sangrientos.
+
+@ Fahrenheit
+anio: 1995
+genero: Aventura
+desarrolla: Sega Midwest Studio
+edita: Sega
+sinopsis: Un bombero entra en edificios en llamas para rescatar a las víctimas, eligiendo el camino en escenas grabadas en vídeo con actores reales. Salió en Mega-CD y en Mega-CD 32X.
+
+@ Flashback - The Quest for Identity
+anio: 1993
+genero: Aventura
+desarrolla: Delphine Software
+edita: U.S. Gold
+sinopsis: Conrad Hart despierta sin recuerdos en un planeta selvático y descubre una conspiración alienígena. La versión en CD añade vídeos de introducción y música nueva.
+
+@ Heart of the Alien - Out of This World Parts I and II
+anio: 1994
+genero: Aventura
+desarrolla: Interplay
+edita: Interplay
+sinopsis: Incluye Another World y su continuación, en la que se juega con el alienígena amigo de Lester, Buddy, tras la huida. Solo salió en Mega-CD, en 1994.
+
+@ Jurassic Park
+anio: 1993
+genero: Aventura
+desarrolla: Sega Multimedia Studio
+edita: Sega
+sinopsis: Un equipo de rescate recorre la isla del parque para recoger huevos de dinosaurio y llevarlos a la incubadora, en una aventura en primera persona. Tiene vídeos con explicaciones de un paleontólogo real.
+
+@ Lethal Enforcers
+anio: 1993
+genero: Pistola
+desarrolla: Konami
+edita: Konami
+sinopsis: Un policía de Chicago se enfrenta a una banda de atracadores, disparando a los delincuentes que aparecen en fotos digitalizadas, sin herir a los inocentes. Venía con una pistola de luz azul, The Justifier.
+
+@ Lethal Enforcers II - Gun Fighters
+anio: 1994
+genero: Pistola
+desarrolla: Konami
+edita: Konami
+sinopsis: Un sheriff del Oeste persigue a forajidos por bancos, trenes y salones, disparando con la pistola de luz a los que aparecen en las fotos digitalizadas. Es la continuación de Lethal Enforcers.
+
+@ Lords of Thunder
+anio: 1995
+genero: Matamarcianos
+desarrolla: Red Company
+edita: Hudson Soft
+sinopsis: Un caballero con armadura elemental cruza seis mundos de fantasía para vencer a un dios oscuro, comprando mejoras entre fases. Su banda sonora de heavy metal es muy recordada.
+
+@ Mad Dog McCree
+anio: 1993
+genero: Pistola
+desarrolla: American Laser Games
+edita: American Laser Games
+sinopsis: Un forastero llega a un pueblo del Oeste tomado por la banda de Mad Dog McCree, y dispara a los forajidos que aparecen en un vídeo grabado con actores. Se juega con pistola de luz.
+
+@ Mickey Mania
+anio: 1994
+genero: Plataformas
+desarrolla: Traveller's Tales
+edita: Sony Imagesoft
+sinopsis: Mickey recorre sus propios dibujos animados, de Steamboat Willie a El príncipe y el mendigo. La versión en CD tiene música orquestada y sonido grabado.
+
+@ Mortal Kombat
+anio: 1993
+genero: Lucha
+desarrolla: Probe
+edita: Arena Entertainment
+sinopsis: Siete luchadores entran en el torneo de Shang Tsung con sus golpes especiales y sus remates. La versión de Mega-CD tiene la música en CD y una introducción en vídeo.
+
+@ NBA Jam
+anio: 1994
+genero: Deportes
+desarrolla: Iguana Entertainment
+edita: Acclaim
+sinopsis: Baloncesto de dos contra dos con jugadores reales de la NBA, mates imposibles y balones en llamas cuando un jugador está en racha. Es la versión en CD de la recreativa de Midway.
+
+@ Night Striker
+anio: 1993
+genero: Disparos
+desarrolla: Taito
+edita: Taito
+sinopsis: Un coche volador recorre una ciudad futura en vista desde detrás, disparando a los enemigos y eligiendo la ruta en cada cruce. Es la versión en CD de la recreativa de Taito.
+
+@ Prince of Persia
+anio: 1992
+genero: Plataformas
+desarrolla: Riverhill Soft
+edita: Sega
+sinopsis: El príncipe tiene una hora para escapar de las mazmorras del visir Jaffar y rescatar a la princesa. La versión de Mega-CD añade escenas animadas y música en CD.
+
+@ Puggsy
+anio: 1994
+genero: Plataformas
+desarrolla: Traveller's Tales
+edita: Psygnosis
+sinopsis: Un alienígena naranja estrella su nave en una isla y tiene que recuperarla resolviendo puzles con los objetos que encuentra. La versión en CD tiene música nueva.
+
+@ Samurai Shodown
+anio: 1994
+genero: Lucha
+desarrolla: Funcom
+edita: JVC
+sinopsis: Duelos a espada en el Japón del siglo XVIII, con una barra de rabia y golpes que quitan media vida. La versión en CD mantiene a todos los luchadores, a diferencia de la de cartucho.
+
+@ Shadow of the Beast II
+anio: 1994
+genero: Acción
+desarrolla: Psygnosis
+edita: Psygnosis
+sinopsis: Aarbron, ya con su forma humana, busca a su hermana, raptada por Zelek, un siervo del señor oscuro Maletoth, en una aventura de acción con objetos y conversaciones. La versión de Mega-CD añade una introducción en vídeo.
+
+@ Sherlock Holmes - Consulting Detective
+anio: 1992
+genero: Aventura
+desarrolla: ICOM Simulations
+edita: Sega
+sinopsis: Sherlock Holmes y el doctor Watson resuelven tres casos en el Londres victoriano, interrogando a testigos grabados en vídeo con actores. Hay que leer el periódico y consultar el directorio para encontrar pistas.
+
+@ Sol-Feace
+anio: 1991
+genero: Matamarcianos
+desarrolla: Wolf Team
+edita: Wolf Team
+sinopsis: La nave Sol-Feace defiende a la humanidad de un ordenador que se ha vuelto contra ella, con armas que se orientan hacia arriba o hacia abajo. Fue uno de los primeros juegos de Mega-CD.
+
+@ Starblade
+anio: 1994
+genero: Disparos
+desarrolla: Namco
+edita: Namco
+sinopsis: Una nave vuela por el espacio contra una fortaleza enemiga, en un juego de disparos en el que se apunta y la ruta es fija. Es la versión de Mega-CD de la recreativa de Namco, en polígonos sin texturas.
+
+@ Star Wars - Rebel Assault
+anio: 1994
+genero: Disparos
+desarrolla: LucasArts
+edita: JVC
+sinopsis: Rookie One, un joven piloto, se une a la Alianza Rebelde y vuela un caza contra el Imperio hasta la Estrella de la Muerte. Las fases se ven sobre vídeo, con escenas de la saga.
+
+@ SoulStar
+anio: 1994
+genero: Matamarcianos
+desarrolla: Core Design
+edita: Core Design
+sinopsis: Un piloto vuela una nave que se transforma en tres vehículos distintos contra una raza alienígena que devora planetas. Lo hizo Core Design, con escalado y rotación de sprites.
+
+@ Space Ace
+anio: 1994
+genero: Acción
+desarrolla: Epicenter Interactive
+edita: ReadySoft
+sinopsis: Ace, un héroe espacial, es convertido en niño por el rayo infanto del comandante Borf, y tiene que rescatar a Kimberly y salvar la Tierra. Es una película de dibujos de Don Bluth en la que hay que reaccionar a tiempo.
+
+@ Thunderhawk
+anio: 1993
+genero: Simulación
+desarrolla: Core Design
+edita: Core Design
+sinopsis: Un helicóptero de combate vuela misiones por todo el mundo en escenarios en 3D, con escalado y rotación muy suaves. Es de Core Design y se considera uno de los mejores juegos de la consola.
+
+@ Time Gal
+anio: 1993
+genero: Acción
+desarrolla: Wolf Team
+edita: Wolf Team
+sinopsis: Reika, una chica del futuro, viaja por el tiempo persiguiendo a un criminal, en una película de dibujos animados en la que hay que reaccionar a tiempo. Viene de una recreativa de Taito.
+
+@ Tomcat Alley
+anio: 1994
+genero: Disparos
+desarrolla: Sega Midwest Studio
+edita: Sega
+sinopsis: Un piloto de un F-14 Tomcat combate a una organización terrorista en vídeo grabado con actores, eligiendo objetivos y disparando en el momento justo. Es uno de los juegos de vídeo más ambiciosos de la consola.
+
+@ Vay
+anio: 1994
+genero: Rol
+desarrolla: Hertz
+edita: Working Designs
+sinopsis: El príncipe Sandor ve cómo raptan a su esposa el día de su boda y sale a rescatarla en un mundo donde cayeron armas de una guerra espacial. Es un juego de rol por turnos que tradujo Working Designs.
+
+@ Wing Commander
+anio: 1994
+genero: Simulación
+desarrolla: Origin Systems
+edita: Electronic Arts
+sinopsis: Un piloto de caza de la Confederación Terrana combate contra los Kilrathi, una raza de felinos guerreros, en batallas espaciales en primera persona. Las misiones cambian según cómo se cumplen las anteriores.
+
+@ Wolfchild
+anio: 1993
+genero: Plataformas
+desarrolla: Core Design
+edita: Core Design
+sinopsis: Saul Morrow, convertido en un híbrido entre hombre y lobo, busca a su familia raptada por la organización terrorista Chimera. Puede transformarse en lobo para disparar energía.
+
+@ Yumemi Mystery Mansion
+anio: 1993
+genero: Aventura
+desarrolla: Sega
+edita: Sega
+sinopsis: Un joven busca a su hermana dentro de una mansión misteriosa, en una aventura en primera persona con escenas prerrenderizadas. Cada habitación esconde objetos y espíritus.
+
+# el mismo juego con el nombre de otra region (igual: copia la ficha del otro)
+
+@ Ecco the Dolphin CD
+igual: Ecco the Dolphin
+
+@ PopfulMail
+igual: Popful Mail
+
+@ Sonic the Hedgehog CD
+igual: Sonic CD
+
+@ Bari-Arm
+igual: Android Assault - The Revenge of Bari-Arm
+
+@ Dennin Aleste - Nobunaga and His Ninja Force
+igual: Robo Aleste
+
+@ Keiou Yuugekitai
+igual: Keio Flying Squadron

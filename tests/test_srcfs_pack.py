@@ -223,7 +223,14 @@ def fuentes_reales_arch(arch):
     bajos = ns["SRCFS_LOW_PRIORITY"]
     codigo = [p.relative_to(src).as_posix() for p in reales if not p.relative_to(src).as_posix().startswith(bajos)]
     fuera = [c for c in codigo if c not in (img or {})]
-    check(img is not None and not fuera, f"todo el codigo cabe ({len(codigo) - len(fuera)} de {len(codigo)}; fuera: {fuera[:5]})")
+    # SOMA_750_GITHUB: con las consolas del 690-749, x86_64 tiene mas archivos de codigo (1.042) que entradas el indice de la region
+    # antigua del disco (1.023, fijo: cambiarlo descolocaria los discos hechos). La region es solo la copia para los discos viejos
+    # (618); el modulo de arranque (607) no tiene limite y lleva todas las fuentes (comprobado abajo y en test_srcfs --modulo).
+    # Aqui puede quedarse fuera solo codigo de los programas de ring 3 (user/, al final por orden de ruta), nunca el del nucleo.
+    check(img is not None and all(c.startswith("user/") for c in fuera), f"todo el codigo del nucleo cabe ({len(codigo) - len(fuera)} de {len(codigo)}; fuera: {[c for c in fuera if not c.startswith('user/')][:5]})")
+    if fuera:
+        print(f"  AVISO: {len(fuera)} archivos de programas de ring 3 no caben en el indice de la region antigua (los lleva el modulo de arranque)")
+    modulo_completo(arch, reales)
     print(f"  srcfs: {len(img or {})} de {len(reales)} archivos; omitidas {len(reales) - len(img or {})} tablas de datos")
     check("src/core/mem.c".replace("src/", "") in img, "core/mem.c esta empaquetado")
     # PARCHE 107: ninguna carpeta de src/ puede quedar fuera (antes el corte alfabetico dejaba sin net/, lang/, ui/ y user/)
@@ -241,9 +248,28 @@ def fuentes_reales_arch(arch):
     # SOMA_618_PRUEBAS: desde el 607 las fuentes van como modulo de arranque (sin limite); la region del disco es solo la copia de los
     # discos antiguos, asi que bajar de 384 KiB ya no es un fallo: basta con que quepa todo (abajo) y con el aviso de arriba
     check(cap - seguidos >= 0, f"SOMA_453_SRCFS_LZMA: cabe en la region ({(cap - seguidos) // 1024} KiB libres)")
-    check(len(img) == len(reales), f"PARCHE 140: con compresion caben TODAS las fuentes, tablas incluidas ({len(img)} de {len(reales)})")
+    # SOMA_717_REVISION_USUARIO: desde el 714 el catalogo completo de la Juegoteca (apps/juegoteca_datos.h, generado) ya no cabe en la
+    # region antigua; la region es solo la copia de los discos viejos (618) y el modulo de arranque (607, sin limite) lleva todas las
+    # fuentes. Aqui solo pueden faltar tablas de datos de SRCFS_LOW_PRIORITY, nunca codigo (comprobado arriba).
+    faltan = [p.relative_to(src).as_posix() for p in reales if p.relative_to(src).as_posix() not in img]
+    check(all(f.startswith(bajos) or f.startswith("user/") for f in faltan), f"PARCHE 140: con compresion caben todas las fuentes salvo tablas de datos ({len(img)} de {len(reales)}; faltan {faltan[:3]})")
     bad = [n for n, (_, _, data) in img.items() if data != (src / n).read_bytes()]
     check(not bad, f"contenido distinto en {bad[:3]}")
+
+
+def modulo_completo(arch, reales):
+    """SOMA_750_GITHUB: el modulo de arranque (tools/srcfs_modulo.py, SRCFSv04) lleva TODAS las fuentes de la arquitectura."""
+    import subprocess
+    with tempfile.TemporaryDirectory() as td:
+        out = Path(td) / "fuentes.srcfs"
+        r = subprocess.run([sys.executable, str(ROOT / "tools" / "srcfs_modulo.py"), str(out), "--arch", arch], capture_output=True, text=True)
+        check(r.returncode == 0 and out.exists(), f"el modulo de arranque de {arch} se hace ({r.stderr.strip()[-200:]})")
+        if not out.exists():
+            return
+        d = out.read_bytes(); cnt = struct.unpack_from("<I", d, 8)[0]
+        nombres = {d[i * 64:i * 64 + 48].split(b"\0")[0].decode() for i in range(1, cnt + 1)}
+        faltan = [p.relative_to(ROOT / "src").as_posix() for p in reales if p.relative_to(ROOT / "src").as_posix() not in nombres]
+        check(d[:8] == b"SRCFSv04" and not faltan, f"el modulo de arranque de {arch} lleva todas las fuentes ({cnt}; faltan {faltan[:3]})")
 
 
 def emit(img_path: Path, manifest: Path):

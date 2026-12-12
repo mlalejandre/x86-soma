@@ -1,0 +1,154 @@
+# SOMA_707_GAMEBOY: Game Boy Color
+nombre: Game Boy Color
+fabricante: Nintendo
+año: 1998
+cpu: Sharp SM83 a 4,19 MHz, o a 8,39 MHz en el modo de doble velocidad
+sonido: Los mismos 4 canales de la Game Boy, en estéreo por los auriculares
+imagen: 160 × 144 píxeles, 56 colores a la vez de 32 768; dos bancos de VRAM, ocho paletas para el fondo y ocho para los sprites
+ventas: contadas con las de la Game Boy (118,69 millones entre las dos)
+color: 7C3AED
+resumen: La Game Boy en color. Es compatible con los juegos de la Game Boy, a los que da una paleta de colores, y tiene sus propios
+  cartuchos, transparentes o negros, que solo funcionan en ella o que en la Game Boy se ven en verde. Llegó cuando Pokémon estaba en
+  su momento más alto.
+curiosidad: Tenía un puerto de infrarrojos para pasar datos entre consolas sin cable, que usaron muy pocos juegos.
+libretro: Nintendo - Game Boy Color
+
+@ Pokémon Gold
+año: 1999
+desarrolla: Game Freak
+edita: Nintendo
+género: Rol
+jugadores: 1-2
+también: Pokemon Gold|Pokémon Silver|Pokemon Silver|Pokémon Oro|Pokémon Plata
+caratula: Pokemon - Gold Version (USA, Europe) (SGB Enhanced) (GB Compatible)
+sinopsis: Un nuevo entrenador recorre la región de Johto con cien Pokémon nuevos y, al acabar la liga, puede volver a Kanto, la
+  región de los primeros juegos.
+curiosidad: El cartucho tiene un reloj con pila: hay día y noche, y Pokémon que solo salen a ciertas horas o ciertos días.
+
+@ Pokémon Crystal
+año: 2000
+desarrolla: Game Freak
+edita: Nintendo
+género: Rol
+jugadores: 1-2
+también: Pokemon Crystal|Pokémon Cristal
+caratula: Pokemon - Crystal Version (USA, Europe) (Rev 1)
+sinopsis: Una nueva versión de Oro y Plata con más historia alrededor de Suicune y la Torre de Batalla. Fue el primer Pokémon en el que se podía elegir ser chico o chica, y los Pokémon se animan al entrar en combate.
+curiosidad: Fue el primer Pokémon en el que se podía elegir jugar con una chica, y el primero con los Pokémon animados al entrar en
+  combate.
+
+@ The Legend of Zelda: Link's Awakening DX
+año: 1998
+desarrolla: Nintendo EAD
+edita: Nintendo
+género: Aventura, acción
+jugadores: 1
+también: Link's Awakening DX|Zelda Link's Awakening DX
+caratula: Legend of Zelda, The - Link's Awakening DX (USA, Europe) (SGB Enhanced)
+sinopsis: El viaje de Link por la isla de Koholint, ahora en color y con una mazmorra nueva. La mazmorra nueva, la del color, solo se juega en una Game Boy Color, y las fotos de la isla se imprimen con la Game Boy Printer.
+curiosidad: La mazmorra nueva, la del color, se resuelve fijándose en los colores, y solo se puede entrar con una Game Boy Color.
+
+@ The Legend of Zelda: Oracle of Seasons
+año: 2001
+desarrolla: Capcom
+edita: Nintendo
+género: Aventura, acción
+jugadores: 1
+también: Oracle of Seasons|Oracle of Ages|The Legend of Zelda: Oracle of Ages
+caratula: Legend of Zelda, The - Oracle of Seasons (USA)
+sinopsis: Link llega a Holodrum, donde las estaciones se han desordenado, y usa el Cetro de las Estaciones para cambiarlas y abrir
+  caminos. Lo hizo Capcom con Nintendo, y se enlaza con Oracle of Ages mediante contraseñas para seguir la historia y ver el final verdadero.
+curiosidad: Lo hizo Capcom con Nintendo, a la vez que Oracle of Ages: con una contraseña, lo hecho en uno continúa en el otro.
+
+@ Wario Land 3
+año: 2000
+desarrolla: Nintendo R&D1
+edita: Nintendo
+género: Plataformas
+jugadores: 1
+sinopsis: Wario queda atrapado dentro de una caja de música y debe recorrer un mundo que cambia del día a la noche para salir. Wario no puede morir, pero algunos golpes lo transforman, en zombi, en bola de nieve o en gordo, y eso sirve para resolver los acertijos.
+caratula: Wario Land 3 (World) (En,Ja)
+curiosidad: Wario no puede morir: los enemigos lo aplastan, lo queman o lo congelan, y cada estado sirve para pasar por algún
+  sitio.
+
+@ Super Mario Bros. Deluxe
+año: 1999
+desarrolla: Nintendo R&D2
+edita: Nintendo
+género: Plataformas
+jugadores: 1-2
+también: Super Mario Bros DX
+caratula: Super Mario Bros. Deluxe (USA, Europe) (Rev 1)
+sinopsis: El primer Super Mario Bros. completo, con modos nuevos: carreras contra Boo, desafíos por fase y las fases difíciles de
+  The Lost Levels. También trae un álbum de fotos que se imprimen con la Game Boy Printer y un modo para dos por cable.
+curiosidad: Para que cupiera en la pantalla pequeña, la cámara se mueve también hacia arriba y hacia abajo.
+
+@ Metal Gear Solid
+año: 2000
+desarrolla: Konami
+edita: Konami
+género: Acción, sigilo
+jugadores: 1-2
+también: Metal Gear Ghost Babel|Ghost Babel
+sinopsis: Solid Snake se infiltra en una base de Galuade para recuperar un Metal Gear robado, escondiéndose de los guardias. En Japón se llamó Ghost Babel: es una historia propia, no la de PlayStation, con vista desde arriba como los Metal Gear de MSX.
+curiosidad: No es una versión del de PlayStation: es una historia propia, y en Japón se llamó Ghost Babel.
+
+@ Shantae
+año: 2002
+desarrolla: WayForward
+edita: Capcom
+género: Plataformas, acción
+jugadores: 1
+sinopsis: Shantae, una medio genio, protege Scuttle Town de la pirata Risky Boots atacando con su pelo y bailando para
+  transformarse en animales. Lo hizo WayForward y salió en 2002, al final de la vida de la Game Boy Color, con muy pocas copias.
+curiosidad: Salió cuando la Game Boy Advance ya estaba en las tiendas; en ella tiene contenido extra.
+
+@ Mario Golf
+año: 1999
+desarrolla: Camelot
+edita: Nintendo
+género: Deportes
+jugadores: 1-2
+sinopsis: Un juego de golf con historia: un golfista novato gana experiencia y sube de nivel en los clubes hasta enfrentarse a Mario. Los golfistas se pueden pasar al Mario Golf de Nintendo 64 con el Transfer Pak.
+curiosidad: Con el Transfer Pak de la Nintendo 64, los personajes pasaban al Mario Golf de esa consola.
+
+@ Mario Tennis
+año: 2000
+desarrolla: Camelot
+edita: Nintendo
+género: Deportes
+jugadores: 1-2
+sinopsis: Como en Mario Golf, un tenista novato entra en una academia y sube de nivel hasta jugar contra Mario y los suyos. Los tenistas se pueden pasar al Mario Tennis de Nintendo 64 con el Transfer Pak.
+curiosidad: También se conectaba al de Nintendo 64 con el Transfer Pak.
+
+@ Tetris DX
+año: 1998
+desarrolla: Nintendo R&D1
+edita: Nintendo
+género: Puzles
+jugadores: 1-2
+sinopsis: El Tetris de la Game Boy en color, con modos nuevos de maratón, ultra y contra la consola. Funciona también en la Game Boy original, en blanco y negro, y añade un modo de 40 líneas contra el reloj.
+curiosidad: Guarda las mejores puntuaciones de tres jugadores en el cartucho.
+
+@ Kirby Tilt 'n' Tumble
+año: 2000
+desarrolla: Nintendo R&D2
+edita: Nintendo
+género: Plataformas
+jugadores: 1
+también: Kirby Tilt n Tumble|Koro Koro Kirby
+sinopsis: Kirby, hecho una bola, rueda por las fases mientras el jugador inclina la consola para guiarlo y la sacude para hacerlo
+  saltar. El cartucho lleva un sensor de movimiento, y fue de los primeros juegos portátiles que se manejaban inclinando la consola.
+curiosidad: El cartucho lleva un sensor de movimiento, que SOMA no emula.
+
+@ Pokémon Trading Card Game
+año: 1998
+desarrolla: Hudson Soft
+edita: Nintendo
+género: Cartas
+jugadores: 1-2
+también: Pokemon Trading Card Game|Pokémon Card GB
+caratula: Pokemon Trading Card Game (USA, Australia) (SGB Enhanced) (GB Compatible)
+sinopsis: El juego de cartas de Pokémon: se ganan sobres, se hacen mazos y se vence a los maestros de los clubes para conseguir las
+  cuatro cartas legendarias.
+curiosidad: Trae cartas que no existían en papel; algunas se imprimieron después como premio.

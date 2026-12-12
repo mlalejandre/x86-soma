@@ -1,0 +1,71 @@
+/* SOMA_731_DECONSTRUCTOR: lo que comparten deco.c y el codigo de cada consola (deco_gb.c). No es para fuera. */
+#ifndef SOMA_DECO_INT_H
+#define SOMA_DECO_INT_H
+#include <stdint.h>
+#include "deco.h"
+
+/* texto que crece */
+struct tx { char *d; uint32_t n, cap; int err; };
+void tx_pon(struct tx *t, const char *s);
+void tx_c(struct tx *t, char c);
+void tx_num(struct tx *t, int64_t v);
+void tx_hex(struct tx *t, uint32_t v, int dig);
+void tx_sha(struct tx *t, const uint8_t *d, uint32_t n);
+void tx_libera(struct tx *t);
+uint32_t dl(const char *s);
+void dcp(char *d, const char *s, uint32_t cap);
+int  dig(const char *a, const char *b);
+void dzero(void *p, uint32_t n);
+void dmov(void *d, const void *s, uint32_t n);
+void derr(char *err, uint32_t cap, const char *a, const char *b, const char *c);
+
+/* los archivos de la carpeta, en memoria mientras se hace */
+#define MFS_MAX 4096
+struct mfs_a { char ruta[96]; uint8_t *d; uint32_t n; };
+struct mfs { struct mfs_a a[MFS_MAX]; uint32_t n; };
+int  mfs_pon(struct mfs *m, const char *ruta, uint8_t *d, uint32_t n);          /* d pasa a ser de m */
+int  mfs_texto(struct mfs *m, const char *ruta, struct tx *t);                  /* el texto pasa a ser de m */
+int  mfs_png(struct mfs *m, const char *ruta, const uint32_t *px, uint32_t w, uint32_t h);
+void mfs_libera(struct mfs *m);
+
+/* tiles */
+enum { TEJA_2BPP = 0, TEJA_4BPP = 1 };
+void teja_lee(int fmt, const uint8_t *b, uint8_t *idx);                          /* bytes -> 64 indices */
+void teja_pon(int fmt, const uint8_t *idx, uint8_t *b);
+uint32_t teja_bytes(int fmt);
+int  teja_colores(int fmt);
+int  color_cerca(uint32_t c, const uint32_t *col, int n);
+uint32_t fnv(const uint8_t *p, uint32_t n);
+uint32_t *hoja_hace(int fmt, const uint8_t *d, uint32_t ntejas, const uint32_t *col, uint32_t *w, uint32_t *h);
+
+/* el ensamblador */
+enum { ENS_LR = 1, ENS_68K = 2 };
+struct simbolo { char nombre[40]; int32_t v; };
+struct ens {
+    const struct deco_es *es;
+    int cpu, big, pasada;
+    uint8_t *rom, *escrito; uint32_t rom_tam;
+    uint32_t rpos, pc;
+    struct simbolo *sim; uint32_t sim_cap, sim_n;
+    const char *archivo; uint32_t linea;
+    int err_ya, falta; char falta_n[40];
+    char err[200];
+};
+int  ens_monta(struct ens *e, const char *const *archivos, uint32_t narch);
+void ens_libera(struct ens *e);
+int  vistas_aplica(const struct deco_es *es, uint8_t *rom, uint32_t rom_tam, uint32_t *cambios, char *err, uint32_t cap);
+int  texto_valor(const uint8_t *t, uint32_t n, const char *clave, char *o, uint32_t cap);
+
+/* la Game Boy (deco_gb.c). intento: 0 con etiquetas, 1 sin etiquetas, 2 todo como datos (si la vuelta no sale) */
+int  deco_gb_deshace(int sis, const uint8_t *rom, uint32_t n, const char *nombre, const char *ficha, const struct deco_es *es,
+                     struct mfs *m, struct deco_res *r, char *err, uint32_t cap, int intento, void **captura);
+void deco_gb_suelta(void *captura);                                              /* la partida jugada, al acabar todos los intentos */
+void deco_gb_sumas(uint8_t *rom, uint32_t n);                                    /* las sumas de la cabecera */
+/* SOMA_734_DECONSTRUCTOR_MD: la Mega Drive (deco_md.c) y el 68000 (deco_68k.c) */
+int  deco_md_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const char *ficha, const struct deco_es *es,
+                     struct mfs *m, struct deco_res *r, char *err, uint32_t cap, int intento, void **captura);
+void deco_md_suelta(void *captura);
+void deco_md_sumas(uint8_t *rom, uint32_t n);                                    /* la suma de la cabecera de Sega ($18E) */
+int  m68_dis(const uint8_t *b, uint32_t n, uint32_t pc, char *o, uint32_t cap, const char *(*etiqueta)(void *, uint32_t), void *ctx, uint32_t *destino);
+int  m68_ensambla(const char *lin, uint32_t pc, int (*sim)(void *, const char *, int32_t *), void *ctx, uint8_t *out, const char **err);
+#endif

@@ -1,0 +1,47 @@
+# SOMA_730_SINOPSIS: sinopsis escritas para juegos del catalogo de Neo Geo Pocket Color (ver sinopsis/md.txt).
+
+@ Bust-A-Move Pocket
+anio: 1999
+sinopsis: Bub y Bob lanzan burbujas de colores para juntarlas de tres en tres y vaciar la pantalla antes de que el techo baje. Es el nombre americano de Puzzle Bobble Mini.
+
+@ Crush Roller
+sinopsis: Un rodillo pinta los pasillos de un laberinto mientras huye de dos peces que lo persiguen, como en Pac-Man. Es la versión portátil de la recreativa de Alpha Denshi.
+
+@ Densetsu no Ogre Battle Gaiden - Zenobia no Ouji
+sinopsis: El príncipe Tristan recupera el reino de Zenobia organizando unidades que se mueven por el mapa y combaten solas, como en Ogre Battle. Solo salió en Japón.
+
+@ Fantastic Night Dreams - Cotton
+sinopsis: Cotton, una joven bruja, vuela en su escoba en busca de unos caramelos mágicos, en un matamarcianos horizontal con hadas que la ayudan. Es la versión portátil del juego de Success.
+
+@ Puyo Pop
+sinopsis: Caen parejas de gotas de colores que desaparecen al juntar cuatro iguales, y las cadenas mandan piedras al rival. Es la versión portátil de Puyo Puyo, con Arle Nadja.
+
+@ Rockman - Battle & Fighters
+sinopsis: Mega Man se enfrenta a los jefes de las entregas de recreativa de la serie, uno tras otro, como en un juego de lucha. Reúne los dos juegos de recreativa de Mega Man. Solo salió en Japón.
+
+@ SNK vs. Capcom - Card Fighters 2 - Expand Edition
+sinopsis: La segunda entrega del juego de cartas coleccionables con personajes de SNK y de Capcom, con más cartas y una historia nueva. Solo salió en Japón.
+
+@ The King of Fighters - Battle de Paradise
+sinopsis: Los luchadores de The King of Fighters participan en un juego de tablero con minijuegos, en un parque de atracciones lleno de casillas. Solo salió en Japón.
+
+@ Neo Turf Masters - Pocket Sports Series
+sinopsis: Golf con jugadores de distintos países en campos de todo el mundo, con el viento y el césped en cuenta. Es la versión portátil de la recreativa de Nazca.
+
+@ Pocket Tennis Color - Pocket Sports Series
+sinopsis: Tenis de individuales y dobles con jugadores de cabeza grande, ahora en color. Se juega con el pequeño joystick de la consola, que deja dirigir los golpes con precisión.
+
+@ Baseball Stars Color - Pocket Sports Series
+anio: 1999
+desarrolla: SNK
+edita: SNK
+genero: Deportes
+jugadores: 1-2
+sinopsis: Béisbol por equipos con jugadores de dibujos, en partidos o en una liga, en la versión en color del juego de lanzamiento de la consola. Es la versión portátil de la serie de SNK.
+
+@ Delta Warp
+sinopsis: Unas bolas de colores rebotan por un tablero triangular y hay que colocarlas para hacer cadenas. Es un puzle original para la portátil de SNK, rápido y exigente.
+
+@ Dive Alert - Matt's Version
+anio: 1999
+sinopsis: Un submarino recorre un mundo cubierto por el mar en una aventura de rol, con dos versiones según el protagonista, un chico o una chica. Salió en Japón y en Occidente.

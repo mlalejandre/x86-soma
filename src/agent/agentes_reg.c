@@ -32,6 +32,7 @@ int agr_esp_de(const char *f)
     if (ig(f, "pensar") || ig(f, "escribir")) return AGE_MODELO;
     if (ig(f, "voz")) return AGE_VOZ;
     if (ig(f, "matematico") || ig(f, "calc")) return AGE_MATEMATICO;          /* SOMA_373_MATEMATICO */
+    if (ig(f, "jugador") || ig(f, "juego")) return AGE_JUGADOR;               /* SOMA_726_JUGADOR */
     if (ig(f, "hecho") || ig(f, "soma")) return -1;
     return AGE_HERRAMIENTAS;                                  /* "orden", "agente" y cualquier otro agente */
 }
@@ -43,13 +44,14 @@ int agr_esp_de_orden(const char *l)
     static const char *const PRO[] = { "studio", "ejecutar", "cc", "python", "js", "coder", "programa", 0 };
     static const char *const DOC[] = { "documento", "latex", "maquetador", 0 };
     if (ig(l, "calc") || ig(l, "mate")) return AGE_MATEMATICO;                   /* SOMA_373_MATEMATICO */
+    if (ig(l, "megadrive") || ig(l, "consolas")) return AGE_JUGADOR;              /* SOMA_726_JUGADOR */
     for (int i = 0; INV[i]; i++) if (ig(l, INV[i])) return AGE_INVESTIGADOR;
     for (int i = 0; PRO[i]; i++) if (ig(l, PRO[i])) return AGE_PROGRAMADOR;
     for (int i = 0; DOC[i]; i++) if (ig(l, DOC[i])) return AGE_MAQUETADOR;
     return AGE_HERRAMIENTAS;
 }
 static const char *const NOM[AGE_N] = { "\303\223rdenes al instante (LCM)", "Mayordomo", "Investigador", "Programador", "Maquetador",
-    "Agente con herramientas", "Modelo de lenguaje", "Voz", "El matem\303\241tico" };
+    "Agente con herramientas", "Modelo de lenguaje", "Voz", "El matem\303\241tico", "El jugador" };
 static const char *const DESC[AGE_N] = {
     "Entiende lo que pides y lo hace al momento, sin el modelo: abrir apps, el volumen, la hora...",
     "Operaciones del sistema sin el modelo: memoria, disco, archivos y carpetas.",
@@ -60,10 +62,12 @@ static const char *const DESC[AGE_N] = {
     "Piensa y redacta la respuesta.",
     "Lee las respuestas en voz alta y escucha con el micr\303\263fono.",
     "Resuelve las matem\303\241ticas con el motor exacto de SOMA (el de la hoja y la calculadora): el modelo plantea, el motor calcula.",
+    "Lanza tus videojuegos: busca el que pides en tus ROM y en la Juegoteca (con faltas o dicho a medias), lo abre en Consolas, vuelve donde lo dejaste, guarda, pausa, te sorprende o te cuenta de qu\303\251 va.",   /* SOMA_726_JUGADOR; SOMA_730 */
 };
 static const char *const EJ[AGE_N] = { "abre la agenda", "cuanta memoria libre tengo", "investiga que sintomas tiene la gripe",
     "haz un programa en python que calcule primos", "hazme un documento sobre el sistema solar", "crea una carpeta proyectos y un archivo notas.txt dentro",
-    "explicame la fotosintesis en tres frases", "lee en voz alta que hora es", "cuanto es la integral de x^2 entre 0 y 3" };
+    "explicame la fotosintesis en tres frases", "lee en voz alta que hora es", "cuanto es la integral de x^2 entre 0 y 3",
+    "quiero jugar al Sonic de Mega Drive" };
 const char *agr_nombre(int e) { return e >= 0 && e < AGE_N ? NOM[e] : ""; }
 const char *agr_desc(int e) { return e >= 0 && e < AGE_N ? DESC[e] : ""; }
 const char *agr_ejemplo(int e) { return e >= 0 && e < AGE_N ? EJ[e] : ""; }

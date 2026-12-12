@@ -24,6 +24,7 @@ struct tfield {
     uint8_t   u8[4]; int u8n, u8need;
     int       readonly;
     int       bare;              /* SOMA_285_CHAT: sin fondo ni borde (lo pinta quien aloja el campo) */
+    int       prop;              /* SOMA_745_JUEGOTECA_PULIDA: (una linea) con la letra de la interfaz, no la de ancho fijo */
 };
 
 void tf_init(struct tfield *t, char *buf, uint32_t cap, int multiline);

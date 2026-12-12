@@ -1358,7 +1358,7 @@ tras_pagina:
     fb_fill_rect(win_x, (uint32_t)g.stat_y, win_w, STAT_H, C_BG);
     fb_fill_rect(win_x, (uint32_t)g.stat_y, win_w, 1, 0x00141926);
     {
-        const char *st = s_hover_href[0] ? s_hover_href : p->status; uint32_t col = s_hover_href[0] ? C_DIM : p->status_kind == WPS_ERR ? C_AMB : p->status_kind == WPS_BUSY ? C_CYA : 0x0064748B;
+        const char *st = s_hover_href[0] ? s_hover_href : wv_estado() ? wv_estado() : p->status; uint32_t col = s_hover_href[0] ? C_DIM : p->status_kind == WPS_ERR ? C_AMB : p->status_kind == WPS_BUSY ? C_CYA : 0x0064748B;   /* SOMA_733: la barra de una descarga dice "Descarga" */
         fb_set_clip(wx, g.stat_y, ww, STAT_H);
         int n = fit(st, ww - 110, 12, 0); tx(wx + 12, g.stat_y + 4, st, n, 12, col, 0);
         if (s_zoom != 100) {                                          /* SOMA_532_ZOOM: el zoom, a la derecha (resaltado un momento al cambiarlo) */

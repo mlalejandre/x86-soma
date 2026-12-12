@@ -216,16 +216,26 @@ static int cdr_is_py(const char *p) { return cdr_ends_with(p, ".py"); }
 static int cdr_is_c(const char *p) { return cdr_ends_with(p, ".c"); }           /* SOMA_265_CC */
 static int cdr_is_js(const char *p) { return cdr_ends_with(p, ".js"); }         /* SOMA_275_HTML */
 static int cdr_is_html(const char *p) { return cdr_ends_with(p, ".html"); }     /* SOMA_275_HTML */
+/* SOMA_723_CREADOR_MD: un juego de Mega Drive en Python: un .py en una carpeta megadrive o que importa megadrive */
+static int cdr_has_ci(const char *h, const char *n);
+static int cdr_is_md(const char *p)
+{
+    if (!cdr_is_py(p)) return 0;
+    if (cdr_has_ci(p, "/megadrive/")) return 1;
+    static char cab[512]; int n = vfs_read(p, cab, sizeof cab - 1);
+    if (n <= 0) return 0;
+    cab[n] = 0; return cdr_has_ci(cab, "import megadrive") || cdr_has_ci(cab, "from megadrive");
+}
 static int cdr_is_prog(const char *p) { return cdr_ends_with(p, ".soma") || cdr_ends_with(p, ".py") || cdr_ends_with(p, ".c") || cdr_is_js(p) || cdr_is_html(p); }
 static int cdr_is_ext(const char *p) { return cdr_is_py(p) || cdr_is_c(p) || cdr_is_js(p) || cdr_is_html(p); }   /* SOMA_275_HTML: los que se comprueban con un proceso/comprobador externo */
 static const char *cdr_ext_of(const char *p) { return cdr_is_html(p) ? ".html" : cdr_is_js(p) ? ".js" : cdr_is_c(p) ? ".c" : cdr_is_py(p) ? ".py" : ".soma"; }
-static const char *cdr_lang_ext(int l) { return l == CC_LANG_HTML ? ".html" : l == CC_LANG_JS ? ".js" : l == CC_LANG_C ? ".c" : l == CC_LANG_PYTHON ? ".py" : ".soma"; }
+static const char *cdr_lang_ext(int l) { return l == CC_LANG_HTML ? ".html" : l == CC_LANG_JS ? ".js" : l == CC_LANG_C ? ".c" : l == CC_LANG_PYTHON || l == CC_LANG_MD ? ".py" : ".soma"; }
 static const char *cdr_ext_for(const char *mission)
 {
     if (cdr_lang == CC_LANG_HTML) return ".html";
     if (cdr_lang == CC_LANG_JS) return ".js";
     if (cdr_lang == CC_LANG_C) return ".c";
-    if (cdr_lang == CC_LANG_PYTHON || cc_mission_wants_python(mission)) return ".py";
+    if (cdr_lang == CC_LANG_PYTHON || cdr_lang == CC_LANG_MD || cc_mission_wants_python(mission)) return ".py";   /* SOMA_725: Mega Drive, .py */
     if (cc_mission_wants_html(mission)) return ".html";
     if (cc_mission_wants_js(mission)) return ".js";
     return cc_mission_wants_c(mission) ? ".c" : ".soma";
@@ -685,7 +695,20 @@ static int cdr_path_allowed(const char *p)
 }
 
 /* SOMA_363_ACCESO: los programas nuevos van a /usuario/Proyectos (sin unidad del usuario, a /workspace como antes) */
+extern const char *md_carpeta_roms(void) __attribute__((weak));          /* SOMA_732: md_app.c */
+static const char *cdr_base0(void);
 static const char *cdr_base(void)
+{
+    /* SOMA_725_CONSOLAS_REVISION: los juegos de Mega Drive, a la carpeta de ROM de la consola (alli los ve la Juegoteca) */
+    if (cdr_lang == CC_LANG_MD && acceso_usuario()) {                  /* SOMA_732_ROMS_UNA: la unica carpeta de ROM (la de Consolas) */
+        static char b[64]; const char *r = md_carpeta_roms ? md_carpeta_roms() : "/usuario/roms";
+        uint32_t k = 0; while (r[k] && k + 12 < sizeof b) { b[k] = r[k]; k++; } b[k] = 0;
+        (void)vfs_unid_mkdir(b); const char *m = "/megadrive"; for (uint32_t i = 0; m[i]; i++) b[k++] = m[i]; b[k] = 0;
+        (void)vfs_unid_mkdir(b); b[k++] = '/'; b[k] = 0; return b;
+    }
+    return cdr_base0();
+}
+static const char *cdr_base0(void)
 {
     static char b[64];
     if (!acceso_usuario() || acceso_carpeta(ACC_PROYECTOS, b, sizeof b - 1) != 0) return "/workspace/";
@@ -873,8 +896,12 @@ static int cdr_env_js_check(const char *src, uint32_t n, char *out, uint32_t max
 static int cdr_env_js_run(const char *src, uint32_t n, const char *input, char *out, uint32_t max) { return shell_js_source(0, src, n, input, out, max, 5000); }
 static int cdr_env_html_check(const char *src, uint32_t n, char *out, uint32_t max) { return shell_html_source(1, src, n, "", out, max, 8000); }
 static int cdr_env_html_run(const char *src, uint32_t n, const char *input, char *out, uint32_t max) { return shell_html_source(0, src, n, input, out, max, 5000); }
+int md_py_comprueba(const char *src, uint32_t n, char *out, uint32_t max);   /* SOMA_723: md_app.c */
+static int cdr_env_md_check(const char *src, uint32_t n, char *out, uint32_t max) { return md_py_comprueba(src, n, out, max) == 0 ? 0 : 1; }
+static int cdr_env_md_run(const char *src, uint32_t n, const char *input, char *out, uint32_t max) { (void)input; return cdr_env_md_check(src, n, out, max); }
 static void cdr_env_python(struct cc_env *env, const char *target)
 {
+    if (cdr_is_md(target) || (cdr_force_new && cdr_lang == CC_LANG_MD && cdr_is_py(target))) { env->lang = CC_LANG_MD; env->check_src = cdr_env_md_check; env->run_src = cdr_env_md_run; return; }   /* SOMA_723_CREADOR_MD */
     if (cdr_is_html(target)) { env->lang = CC_LANG_HTML; env->check_src = cdr_env_html_check; env->run_src = cdr_env_html_run; return; }
     if (cdr_is_js(target)) { env->lang = CC_LANG_JS; env->check_src = cdr_env_js_check; env->run_src = cdr_env_js_run; return; }
     if (cdr_is_c(target)) { env->lang = CC_LANG_C; env->check_src = cdr_env_c_check; env->run_src = cdr_env_c_run; return; }
@@ -1012,6 +1039,11 @@ static int  ide_out_y, ide_out_h, ide_out_x, ide_out_w, ide_out_rows;
 static void cdr_run_app(const char *path)
 {
     static char out[512]; char cmd[160];
+    if (cdr_is_md(path)) {                                    /* SOMA_723_CREADOR_MD: el juego se prueba en Consolas */
+        cdr_copy(cmd, sizeof cmd, "megadrive "); cdr_cat(cmd, sizeof cmd, path);
+        out[0] = 0; dispatch_command(cmd, out, sizeof out);
+        return;
+    }
     if (cdr_is_html(path)) {                                  /* SOMA_275_HTML: la pagina se abre en el navegador; SOMA_333_SALIDA: sin Terminal */
         cdr_copy(cmd, sizeof cmd, "html abrir "); cdr_cat(cmd, sizeof cmd, path);
         out[0] = 0; dispatch_command(cmd, out, sizeof out);
@@ -1128,12 +1160,26 @@ void coder_app_load_project(const char *path)
     cdr_open_in_editor(path);
 }
 
+/* SOMA_725_CONSOLAS_REVISION: Consolas pide "Crear juego": la pestana Crear con IA con Mega Drive elegido (al abrir o al pintar) */
+static volatile int cdr_pide_md;
+static void cdr_aplica_md(void);
+void coder_app_crear_md(void) { cdr_pide_md = 1; cd_ver++; }
+/* SOMA_726_JUGADOR: "hazme un juego de Mega Drive de naves" (el agente jugador): con la descripcion puesta y, si genera, la IA empieza sola */
+static char cdr_pide_md_txt[600]; static volatile int cdr_pide_md_gen;
+void coder_app_crear_md_pide(const char *mision, int genera)
+{
+    uint32_t i = 0; while (mision && mision[i] && i + 1 < sizeof cdr_pide_md_txt) { cdr_pide_md_txt[i] = mision[i]; i++; }
+    cdr_pide_md_txt[i] = 0; cdr_pide_md_gen = genera; cdr_pide_md = 1; cd_ver++;
+}
+int  coder_app_lang(void) { return cdr_lang; }
+int  coder_app_pestana_crear(void) { return cdr_tab_cur == CDR_TAB_NEW; }
 void coder_app_init(void)
 {
     cd_ver++;                                                    /* SOMA_558_PROGRAMAR_QUIETO */
     cdr_ensure_init();
     cdr_tab_cur = CDR_TAB_EDITOR;                /* PARCHE 093 */
     cdr_scan_projects();
+    cdr_aplica_md();                                                  /* SOMA_725 */
     if (ide_inited) return;                      /* conserva el archivo abierto y sus cambios */
     if (project_count > 0 && !mod_loaded) {
         cdr_load_mod_file(projects[0].path);
@@ -1218,6 +1264,19 @@ static void ui_tf_init(void)
     tf_init(&tf_rename, ui_renbuf, sizeof ui_renbuf, 0);
     tf_init(&tf_ia, ide_ia, sizeof ide_ia, 0);
     ui_focus = &tf_cprompt;
+}
+static void cdr_aplica_md(void)                                      /* SOMA_725 */
+{
+    if (!cdr_pide_md) return;
+    cdr_pide_md = 0;
+    ui_tf_init();
+    cdr_lang = CC_LANG_MD; cdr_tab_cur = CDR_TAB_NEW;
+    tf_set(&tf_cfile, ""); ui_focus = &tf_cprompt;
+    if (cdr_pide_md_txt[0]) { tf_set(&tf_cprompt, cdr_pide_md_txt); cdr_pide_md_txt[0] = 0; }   /* SOMA_726: lo que pidio la persona */
+    cdr_sync_inputs();
+    cd_ver++;
+    if (cdr_pide_md_gen && input_create_prompt[0] && !coder_job_busy()) coder_start_creation();
+    cdr_pide_md_gen = 0;
 }
 
 
@@ -1682,7 +1741,7 @@ static void ide_key(char c)
  * - Campos de texto de verdad (textfield.c): cursor, seleccion con raton y teclado, doble clic, Ctrl+A, portapapeles.
  * - Registro de zonas pulsables: cada boton se registra al pintarlo, asi el clic cae SIEMPRE donde se ve.
  * ======================================================================== */
-enum { UB_GEN = 1, UB_CANCEL, UB_RUN, UB_EDIT, UB_TPL0, UB_TPL_END = UB_TPL0 + 8, UB_AUTO, UB_LSOMA, UB_LPY, UB_LC, UB_LJS, UB_LHTML,
+enum { UB_GEN = 1, UB_CANCEL, UB_RUN, UB_EDIT, UB_TPL0, UB_TPL_END = UB_TPL0 + 8, UB_AUTO, UB_LSOMA, UB_LPY, UB_LC, UB_LJS, UB_LHTML, UB_LMD,
        UB_PRUN, UB_PEDIT, UB_PNOTES, UB_PDUP, UB_PREN, UB_PDEL, UB_PDELOK, UB_PROW0 = 100, UB_PROW_END = 400,
        UB_LCOPY = 500, UB_LTRACE, UB_LCLEAR, UB_CVIS = 600 };   /* SOMA_365: UB_CVIS = comprobacion visual */
 struct ui_hit { int x, y, w, h, id; };
@@ -1744,6 +1803,19 @@ static const char *const ui_tpl_text[] = {
     "Un programa de dibujo: pintar con el raton en la ventana, paleta de 6 colores y boton para borrar el lienzo",
     "Un conversor de unidades por consola: kilometros a millas, grados Celsius a Fahrenheit y kilos a libras" };
 #define UI_NTPL 8
+/* SOMA_725_CONSOLAS_REVISION: con Mega Drive, ideas de juegos de la consola */
+static const char *const ui_tpl_md_name[UI_NTPL] = { "Naves", "Plataformas", "Pong", "Serpiente", "Laberinto", "Ladrillos", "Carreras", "Esquivar" };
+static const char *const ui_tpl_md_text[UI_NTPL] = {
+    "Un matamarcianos: la nave abajo se mueve con la cruceta y dispara con A; oleadas de enemigos que bajan y disparan; puntos, 3 vidas y pantalla de fin con START",
+    "Un juego de plataformas: el personaje corre con la cruceta y salta con A, con gravedad, plataformas, monedas que suman puntos y enemigos que van y vienen",
+    "Pong para dos jugadores con los dos mandos (o contra la consola si no hay segundo): palas, pelota que rebota y acelera, marcador a 10 puntos",
+    "La serpiente: se mueve por una cuadricula con la cruceta, come frutas, crece y acaba al chocar con ella misma o con el borde; puntos y record",
+    "Un laberinto dibujado con el fondo: el jugador busca la salida y recoge llaves mientras unos fantasmas lo persiguen; tres niveles",
+    "Rompeladrillos: la pala abajo con la cruceta, la pelota rompe filas de ladrillos de colores; vidas, puntos y nivel siguiente al acabarlos",
+    "Carreras vistas desde arriba: la carretera hace scroll hacia abajo, el coche esquiva a otros con la cruceta y acelera con A; distancia y tiempo",
+    "Esquivar: cosas caen del cielo cada vez mas rapido y el personaje las esquiva con la cruceta; cuenta los segundos que aguantas" };
+#define TPL_NOMBRE(i) (cdr_lang == CC_LANG_MD ? ui_tpl_md_name[i] : ui_tpl_name[i])
+#define TPL_TEXTO(i) (cdr_lang == CC_LANG_MD ? ui_tpl_md_text[i] : ui_tpl_text[i])
 
 static void ui_stepper(int x, int y, int w, int phase, int state)
 {
@@ -1778,31 +1850,34 @@ static void ui_render_new(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, co
     int ch = 336;                                       /* SOMA_239: +36 por la fila del lenguaje */
     ui_card_i(x0, y0, lw, ch, SI_EDIT, CDR_C_GREEN, "DESCRIBE LA APLICACION");
     tf_render(&tf_cprompt, x0 + 16, y0 + 36, lw - 32, 104, ui_focus == &tf_cprompt,
-              "Ejemplo: un juego de Snake con puntuacion que se maneja con W A S D...", CDR_C_WHITE);
+              cdr_lang == CC_LANG_MD ? "Ejemplo: un matamarcianos; la nave se mueve con la cruceta y dispara con A..." : "Ejemplo: un juego de Snake con puntuacion que se maneja con W A S D...", CDR_C_WHITE);
     /* plantillas */
     int cx = x0 + 16, cy = y0 + 152;
     si_icon(SI_AUTO, cx + 6, cy + 6, 13, CDR_C_AMBER);
     font_draw_string((uint32_t)cx + 18, (uint32_t)(cy + 2), "Ideas:", CDR_C_DIM, 1);
     cx += 18 + cdr_tw("Ideas:") + 10;
     for (int i = 0; i < UI_NTPL; i++) {
-        int tw = cdr_tw(ui_tpl_name[i]) + 22;
+        int tw = cdr_tw(TPL_NOMBRE(i)) + 22;
         if (cx + tw > x0 + lw - 16) { cx = x0 + 16 + 18 + cdr_tw("Ideas:") + 10; cy += 30; }
         fb_fill_rrect_aa(cx, cy - 4, tw, 24, 12, 0x00162036u);
         fb_stroke_rrect_aa(cx, cy - 4, tw, 24, 12, 0xFF1F2A3Du);
-        font_draw_string((uint32_t)(cx + 11), (uint32_t)(cy + 2), ui_tpl_name[i], 0x00BFD3EAu, 1);
+        font_draw_string((uint32_t)(cx + 11), (uint32_t)(cy + 2), TPL_NOMBRE(i), 0x00BFD3EAu, 1);
         ui_reg(cx, cy - 4, tw, 24, UB_TPL0 + i);
         cx += tw + 6;
     }
     int fy = cy + 34;
     {   /* SOMA_239_PYTHON_GRAFICO: lenguaje del programa nuevo */
         font_draw_string((uint32_t)(x0 + 16), (uint32_t)(fy + 12), "Lenguaje", CDR_C_DIM, 1);
-        int lx = x0 + 86, sp = cdr_lang == CC_LANG_PYTHON, sc = cdr_lang == CC_LANG_C, sj = cdr_lang == CC_LANG_JS, sh = cdr_lang == CC_LANG_HTML, ss = !sp && !sc && !sj && !sh;   /* SOMA_265_CC: + C; SOMA_275_HTML: + JS y HTML */
+        int lx = x0 + 86, sp = cdr_lang == CC_LANG_PYTHON, sc = cdr_lang == CC_LANG_C, sj = cdr_lang == CC_LANG_JS, sh = cdr_lang == CC_LANG_HTML, sm = cdr_lang == CC_LANG_MD, ss = !sp && !sc && !sj && !sh && !sm;   /* SOMA_725: + Mega Drive */   /* SOMA_265_CC: + C; SOMA_275_HTML: + JS y HTML */
         lx += ui_btn_i(lx, fy, ss ? SI_CHECK : SI_CODE, "SOMA-LANG", UB_LSOMA, ss ? 0x00173A7Au : CDR_C_PANEL, ss ? 0x0060A5FAu : CDR_C_BORDER2, ss ? CDR_C_WHITE : CDR_C_SOFT) + 8;
         lx += ui_btn_i(lx, fy, sp ? SI_CHECK : SI_TERMINAL, "Python", UB_LPY, sp ? 0x003A2A0Au : CDR_C_PANEL, sp ? CDR_C_AMBER : CDR_C_BORDER2, sp ? 0x00FDE68Au : CDR_C_SOFT) + 8;
         lx += ui_btn_i(lx, fy, sc ? SI_CHECK : SI_FILE_CODE, "C", UB_LC, sc ? 0x002A1F4Au : CDR_C_PANEL, sc ? CDR_C_NUM : CDR_C_BORDER2, sc ? 0x00DDD6FEu : CDR_C_SOFT) + 8;
         lx += ui_btn_i(lx, fy, sj ? SI_CHECK : SI_FILE_CODE, "JavaScript", UB_LJS, sj ? 0x00332B05u : CDR_C_PANEL, sj ? 0x00F7DF1Eu : CDR_C_BORDER2, sj ? 0x00FEF08Au : CDR_C_SOFT) + 8;
-        lx += ui_btn_i(lx, fy, sh ? SI_CHECK : SI_FILE_CODE, "HTML", UB_LHTML, sh ? 0x00391A07u : CDR_C_PANEL, sh ? 0x00FB923Cu : CDR_C_BORDER2, sh ? 0x00FED7AAu : CDR_C_SOFT) + 10;
-        font_draw_string((uint32_t)lx, (uint32_t)(fy + 12), sp ? ".py: ventanas con soma.win" : sc ? ".c: TinyCC; ventanas con soma.h" : sj ? ".js: ventanas con win.*" : sh ? ".html: pagina web de un archivo" : ".soma: el lenguaje de SOMA", 0x00475569u, 1);
+        lx += ui_btn_i(lx, fy, sh ? SI_CHECK : SI_FILE_CODE, "HTML", UB_LHTML, sh ? 0x00391A07u : CDR_C_PANEL, sh ? 0x00FB923Cu : CDR_C_BORDER2, sh ? 0x00FED7AAu : CDR_C_SOFT) + 8;
+        if (lx + 130 > x0 + lw - 16) { lx = x0 + 86; fy += 34; }          /* SOMA_725: si no cabe, en otra fila */
+        lx += ui_btn_i(lx, fy, sm ? SI_CHECK : SI_PLAY, "Mega Drive", UB_LMD, sm ? 0x00350A14u : CDR_C_PANEL, sm ? 0x00F43F5Eu : CDR_C_BORDER2, sm ? 0x00FECDD3u : CDR_C_SOFT) + 10;
+        if (lx + 200 > x0 + lw - 16) { lx = x0 + 86; fy += 30; }
+        font_draw_string((uint32_t)lx, (uint32_t)(fy + 12), sp ? ".py: ventanas con soma.win" : sc ? ".c: TinyCC; ventanas con soma.h" : sj ? ".js: ventanas con win.*" : sh ? ".html: pagina web de un archivo" : sm ? ".py: juegos de Mega Drive (en roms/megadrive)" : ".soma: el lenguaje de SOMA", 0x00475569u, 1);
         fy += 36;
     }
     font_draw_string((uint32_t)(x0 + 16), (uint32_t)(fy + 11), "Archivo", CDR_C_DIM, 1);
@@ -2041,7 +2116,7 @@ static int ui_click(int mx, int my, const struct cdr_snap *sn)
         struct ui_hit *h = &ui_hits[i];
         if (mx < h->x || mx >= h->x + h->w || my < h->y || my >= h->y + h->h) continue;
         int id = h->id;
-        if (id >= UB_TPL0 && id < UB_TPL0 + UI_NTPL) { tf_set(&tf_cprompt, ui_tpl_text[id - UB_TPL0]); tf_set(&tf_cfile, ""); ui_focus = &tf_cprompt; cdr_sync_inputs(); return 1; }
+        if (id >= UB_TPL0 && id < UB_TPL0 + UI_NTPL) { tf_set(&tf_cprompt, TPL_TEXTO(id - UB_TPL0)); tf_set(&tf_cfile, ""); ui_focus = &tf_cprompt; cdr_sync_inputs(); return 1; }
         if (id >= UB_PROW0 && id < UB_PROW_END) { ui_select_project(id - UB_PROW0); return 1; }
         const char *pp = (project_selected >= 0 && project_selected < project_count) ? projects[project_selected].path : 0;
         switch (id) {
@@ -2049,8 +2124,9 @@ static int ui_click(int mx, int my, const struct cdr_snap *sn)
         case UB_CANCEL: coder_cancel_job(); return 1;
         case UB_RUN: cdr_run_app(sn->target_file); return 1;
         case UB_EDIT: cdr_open_in_editor(sn->target_file); return 1;
-        case UB_LSOMA: case UB_LPY: case UB_LC: case UB_LJS: case UB_LHTML: {   /* SOMA_239: cambia el lenguaje (y la extension) */
-            cdr_lang = id == UB_LPY ? CC_LANG_PYTHON : id == UB_LC ? CC_LANG_C : id == UB_LJS ? CC_LANG_JS : id == UB_LHTML ? CC_LANG_HTML : CC_LANG_SOMA;
+        case UB_LSOMA: case UB_LPY: case UB_LC: case UB_LJS: case UB_LHTML: case UB_LMD: {   /* SOMA_239: cambia el lenguaje (y la extension); SOMA_725: Mega Drive */
+            cdr_lang = id == UB_LPY ? CC_LANG_PYTHON : id == UB_LC ? CC_LANG_C : id == UB_LJS ? CC_LANG_JS : id == UB_LHTML ? CC_LANG_HTML : id == UB_LMD ? CC_LANG_MD : CC_LANG_SOMA;
+            if (id == UB_LMD && input_create_file[0] && !cdr_is_md(input_create_file)) { tf_set(&tf_cfile, ""); cdr_sync_inputs(); }   /* a la carpeta de la consola */
             cdr_sync_inputs();
             if (input_create_file[0] && cdr_is_prog(input_create_file)) {
                 char t[96]; cdr_copy(t, sizeof t, input_create_file); cdr_strip_ext(t); cdr_cat(t, sizeof t, cdr_lang_ext(cdr_lang)); tf_set(&tf_cfile, t); cdr_sync_inputs();
@@ -2126,6 +2202,7 @@ void coder_app_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uin
     (void)is_focused;
 
     cdr_ensure_init();
+    cdr_aplica_md();                                                     /* SOMA_725: Consolas pidio Crear juego */
     cdr_poll_pending();
     cdr_snapshot(&snap);
 

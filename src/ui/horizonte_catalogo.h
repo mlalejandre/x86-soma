@@ -47,7 +47,7 @@ static const struct hz_cat hz_catalogo[] = {
     { "TEXTOS", "Procesador de textos", "textos documento word escritor carta informe pages", "escribir redactar", "textos", HZC_ESCRIBIR },
     { "SSH", "SSH", "ssh servidor remoto conexion remota", "conectar", "ssh", HZC_EQUIPO | HZC_INTERNET },
     { "VPN", "VPN", "vpn wireguard red privada tunel", "conectar", "vpn", HZC_EQUIPO | HZC_INTERNET },   /* SOMA_512_PANEL: tambien en Internet */
-    { "CONSOLAS", "Juegos", "consolas juegos megadrive nes snes mando emulador", "jugar", "consolas", HZC_MUSICA },
+    { "CONSOLAS", "Juegos", "consolas juegos juegoteca megadrive master system game gear nes snes super nintendo atari 2600 neo geo mando emulador retro caratulas", "jugar", "consolas", HZC_MUSICA },   /* SOMA_701: la Juegoteca, el Atari y la Neo Geo */
     { "CALCULADORA", "Calculadora", "calculadora calc cuentas matematicas problemas", "calcular resolver", "calculadora", HZC_APRENDER | HZC_CREAR },
     { "ASISTENTE", "Primeros pasos", "asistente primeros pasos configurar bienvenida", "empezar configurar", "primeros_pasos", HZC_EQUIPO },
     { "MINERO", "El Minero", "minero rescatar recuperar archivos borrados", "rescatar recuperar", "minero", HZC_EQUIPO | HZC_MIS_COSAS },
@@ -57,6 +57,7 @@ static const struct hz_cat hz_catalogo[] = {
     { "COMPRESOR", "Compresor", "compresor zip rar 7z comprimir descomprimir", "comprimir descomprimir", "", HZC_MIS_COSAS },
     { "MONTAJE", "Montaje", "montaje editor de video imovie editar video pelicula", "montar editar cortar", "montaje", HZC_MUSICA | HZC_CREAR },   /* SOMA_624_MONTAJE_APP */
     { "PRESENTA", "Presentaciones", "presentaciones powerpoint keynote diapositivas presentacion transparencias charla", "presentar diapositivas exponer", "presenta", HZC_CREAR },   /* SOMA_633_PRES_VENTANA */
+    { "DESCARGAS", "Descargas", "descargas gestor de descargas bajar archivos pausar reanudar", "descargar bajar", "descargar lista", HZC_INTERNET | HZC_MIS_COSAS },   /* SOMA_733_GESTOR_DESCARGAS */
 };
 #define HZ_CATALOGO_N ((int)(sizeof hz_catalogo / sizeof hz_catalogo[0]))
 /* SOMA_644_LANZADORES: filas de una lista de Inicio (una categoria o lo encontrado). Antes eran 10 contando «Volver»: en «Crear»

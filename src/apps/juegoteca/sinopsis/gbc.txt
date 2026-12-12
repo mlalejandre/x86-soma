@@ -1,0 +1,179 @@
+# SOMA_730_SINOPSIS: sinopsis escritas para juegos del catalogo de Game Boy Color (ver sinopsis/md.txt).
+
+@ The Legend of Zelda - Oracle of Ages
+sinopsis: Link llega a Labrynna, donde la hechicera Veran ha poseído a la cantante Nayru para controlar el tiempo, y usa el Arpa de las Edades para viajar entre el pasado y el presente. Se enlaza con Oracle of Seasons mediante contraseñas para ver el final verdadero.
+
+@ Pokemon Pinball
+sinopsis: Pikachu y los suyos hacen de mesas de pinball en las que la bola es una Poké Ball que atrapa Pokémon al golpear los objetivos. El cartucho lleva un motor de vibración, y hay que capturar los 151 para completar la Pokédex.
+
+@ Pokemon Puzzle Challenge
+sinopsis: Suben bloques de colores desde abajo y hay que intercambiarlos para juntar tres iguales y hacer cadenas, en duelos contra los líderes de gimnasio de Johto. Es el Panel de Pon de Intelligent Systems con personajes de Pokémon.
+
+@ Dragon Warrior Monsters
+sinopsis: Terry, un niño, entra en un mundo mágico para rescatar a su hermana y participa en un torneo con monstruos de Dragon Quest que se capturan y se crían. Los monstruos se pueden cruzar para crear otros más fuertes.
+
+@ Dragon Warrior III
+sinopsis: El hijo de Ortega, un héroe desaparecido, sale a vencer al archidemonio Baramos con un grupo que elige en la taberna. Es una nueva versión del juego de NES con gráficos mejorados y extras como las medallas de monstruos.
+
+@ Dragon Warrior I & II
+sinopsis: Reúne los dos primeros Dragon Quest con gráficos y traducción nuevos: el descendiente de Erdrick contra el Señor de los Dragones, y sus tres herederos contra el sacerdote Hargon. Es una forma cómoda de jugar los dos clásicos.
+
+@ Donkey Kong Country
+anio: 2000
+sinopsis: Donkey Kong y Diddy recuperan su montón de plátanos, robado por el rey K. Rool, en una versión portátil del juego de Super Nintendo con fases nuevas. Tiene fases nuevas y un minijuego de pesca.
+
+@ Game & Watch Gallery 2
+anio: 1997
+sinopsis: Reúne juegos de las maquinitas Game & Watch, como Parachute, Helmet, Chef, Vermin y Donkey Kong, en su versión clásica y en una moderna con personajes de Mario. Las estrellas que se ganan abren extras en un museo.
+
+@ Game & Watch Gallery 3
+anio: 1999
+sinopsis: Más juegos de las maquinitas Game & Watch, como Egg, Green House, Turtle Bridge, Mario Bros. y Donkey Kong Jr., en su versión clásica y en una moderna. Las puntuaciones abren otros juegos en el museo.
+
+@ Mr. Driller
+sinopsis: Susumu Hori perfora hacia abajo entre bloques de colores que se caen y se juntan, recogiendo cápsulas de aire para no ahogarse. Es la versión portátil del puzle de Namco.
+
+@ Alone in the Dark: The New Nightmare
+sinopsis: Edward Carnby y Aline Cedrac investigan una isla misteriosa donde se esconden criaturas de la oscuridad, en una aventura de terror con fondos fijos muy detallados. Se elige a uno de los dos y la historia cambia.
+
+@ Resident Evil Gaiden
+anio: 2001
+sinopsis: Leon Kennedy y Barry Burton investigan un crucero de lujo infectado por un virus, en una aventura vista desde arriba con combates en primera persona. Es una historia propia, distinta de los juegos de sobremesa.
+
+@ Croc
+anio: 2000
+sinopsis: Croc, un cocodrilo pequeño, recorre islas para salvar a sus amigos los Gobbos del barón Dante. Es la versión portátil del juego en 3D, pasada a plataformas de lado.
+
+@ Rayman
+sinopsis: Rayman, un héroe sin brazos ni piernas, recorre su mundo para liberar a los Electoons y vencer al señor Dark, lanzando el puño y colgándose. Es una entrega propia para Game Boy Color, distinta de las de sobremesa.
+
+@ Toki Tori
+anio: 2001
+sinopsis: Un pollito recoge los huevos de cada pantalla usando herramientas limitadas, como puentes, bloques o un teletransporte. Lo hizo Two Tribes y fue de los últimos juegos de la consola.
+
+@ Conker's Pocket Tales
+anio: 1999
+sinopsis: La ardilla Conker busca los regalos de cumpleaños de su novia Berri, robados por un enemigo, en una aventura vista desde arriba. Fue la primera aparición de Conker, antes de su juego de Nintendo 64.
+
+@ Perfect Dark
+anio: 2000
+sinopsis: La agente Joanna Dark se infiltra en la corporación dataDyne, en una entrega propia de Game Boy Color vista desde arriba. El cartucho reproduce voces digitalizadas y tiene vibración.
+
+@ Mickey's Racing Adventure
+anio: 1999
+sinopsis: Mickey y sus amigos buscan las piezas de un tesoro corriendo en coches por varios mundos, con carreras y fases de exploración. Lo hizo Rare.
+
+@ Wario Land II
+sinopsis: El capitán Sirope y su banda roban el tesoro de Wario, y él los persigue por cincuenta fases en las que no puede morir. Los golpes lo convierten en zombi, en fuego o en gordo, y eso sirve para avanzar.
+
+@ Lufia: The Legend Returns
+anio: 2001
+sinopsis: Wain, un joven guerrero, se enfrenta a los Sinistrals, que vuelven otra vez a la vida, con un grupo de hasta nueve personajes. Las mazmorras se generan al azar cada vez que se entra.
+
+@ Survival Kids
+sinopsis: Un niño naufraga en una isla desierta y tiene que sobrevivir buscando comida y agua, fabricando herramientas y explorando para escapar. Lo hizo Konami.
+
+@ Magical Tetris Challenge
+sinopsis: Mickey y sus amigos compiten en un Tetris con piezas de formas nuevas, más grandes y raras, mandando líneas al rival en duelos con historia. Lo hizo Capcom.
+
+@ Bionic Commando: Elite Forces
+sinopsis: Un soldado o una soldado, a elegir, se cuelga y balancea con su brazo biónico para rescatar a su comandante de un ejército enemigo. Es una entrega propia para Game Boy Color.
+
+@ Ghosts 'n Goblins
+anio: 1999
+sinopsis: El caballero Arthur cruza el reino de los demonios para rescatar a la princesa, y un golpe le quita la armadura y otro lo mata. Es una versión portátil de la recreativa de Capcom.
+
+@ Mega Man Xtreme
+sinopsis: X y Zero se enfrentan a unos piratas informáticos que han tomado el sistema Mother Elf, en una entrega portátil con jefes de Mega Man X y X2. Hay un modo para jugar con Zero.
+
+@ Mega Man Xtreme 2
+anio: 2001
+sinopsis: X y Zero luchan contra unos reploides que roban almas de otros reploides, en una segunda entrega portátil con jefes de los primeros juegos. Se puede elegir con cuál de los dos jugar.
+
+@ Gex: Enter the Gecko
+anio: 1998
+sinopsis: Gex, un lagarto adicto a la televisión, entra en los canales para vencer a Rez, en una versión portátil del juego en 3D. Gex trepa por las paredes y ataca con la cola.
+
+@ Space Invaders
+anio: 1999
+sinopsis: Filas de invasores bajan hacia la Tierra y un cañón los derriba desde abajo, escondiéndose tras los búnkeres. Esta versión añade fases en distintos planetas.
+
+@ Frogger
+sinopsis: Una rana cruza una carretera llena de coches y un río sobre troncos y tortugas para llegar a su casa, al otro lado. Es una versión portátil del clásico de Konami.
+
+@ Tony Hawk's Pro Skater
+anio: 2000
+sinopsis: Tony Hawk y otros patinadores profesionales hacen trucos en parques y calles, vistos desde arriba. Es la versión portátil del juego de PlayStation.
+
+@ Return of the Ninja
+sinopsis: Un ninja recorre el Japón feudal en una aventura de sigilo vista desde arriba, escondiéndose de los guardias para no ser descubierto. Lo hizo Natsume.
+
+@ Hamtaro: Ham-Hams Unite!
+sinopsis: Hamtaro busca a sus amigos hámsters por la ciudad para reunirlos, aprendiendo palabras de hámster que le sirven para hablar con ellos y resolver problemas. Se basa en la serie de dibujos.
+
+@ Warlocked
+sinopsis: Humanos y bestias luchan en tiempo real, con magos que se reclutan para lanzar hechizos, en un juego de estrategia al estilo de Warcraft. Lo hizo Bits Studios.
+
+@ R-Type DX
+sinopsis: Reúne R-Type y R-Type II de Game Boy, en blanco y negro o en color, además de un modo que los une. La nave R-9 lucha contra el imperio Bydo con el Force.
+
+@ Turok 3 - Shadow of Oblivion
+anio: 2000
+sinopsis: Los hermanos Joseph y Danielle Fireseed se enfrentan a Oblivion, una amenaza que quiere destruir el universo. Es una versión portátil, de plataformas y disparos, del juego de Nintendo 64.
+
+@ Duke Nukem
+sinopsis: Duke Nukem se enfrenta a unos alienígenas que invaden la Tierra, en un juego de plataformas y disparos de lado. Es una entrega propia para la portátil.
+
+@ Rampage - World Tour
+anio: 1999
+sinopsis: George, Lizzie y Ralph destrozan ciudades de todo el mundo mientras el ejército intenta pararlos. Es la versión portátil de la recreativa de Midway.
+
+@ Tomb Raider
+anio: 2000
+sinopsis: Lara Croft busca un artefacto antiguo en tumbas llenas de trampas, saltando y colgándose en una aventura de lado. Es una entrega propia para Game Boy Color.
+
+@ Dance Dance Revolution GB
+sinopsis: Unas flechas suben por la pantalla y hay que pulsar la cruceta al ritmo de la música. Es la versión portátil del juego de baile de Konami, que solo salió en Japón.
+
+# el mismo juego con el nombre de otra region (igual: copia la ficha del otro)
+
+
+@ Pokemon - Edicion Oro
+igual: Pokémon Gold
+
+@ Pokemon - Goldene Edition
+igual: Pokémon Gold
+
+@ Pokemon - Version Or
+igual: Pokémon Gold
+
+@ Pokemon - Versione Oro
+igual: Pokémon Gold
+
+@ Pokemon - Silver Version
+igual: Pokémon Gold
+
+@ Pokemon - Edicion Plata
+igual: Pokémon Gold
+
+@ Pokemon - Silberne Edition
+igual: Pokémon Gold
+
+@ Pokemon - Version Argent
+igual: Pokémon Gold
+
+@ Pokemon - Versione Argento
+igual: Pokémon Gold
+
+
+@ Pokemon - Edicion Cristal
+igual: Pokémon Crystal
+
+@ Pokemon - Kristall-Edition
+igual: Pokémon Crystal
+
+@ Pokemon - Version Cristal
+igual: Pokémon Crystal
+
+@ Pokemon - Versione Cristallo
+igual: Pokémon Crystal

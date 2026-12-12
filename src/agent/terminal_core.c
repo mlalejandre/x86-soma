@@ -282,7 +282,7 @@ void tc_estado(const char *fase, const char *orden, uint32_t segundos, char *out
 {
     static const struct { const char *f, *t; } FT[] = { { "pensar", "pensando" }, { "buscar", "buscando" }, { "orden", "ejecutando" },
         { "lcm", "ejecutando" }, { "escribir", "escribiendo" }, { "documento", "preparando el documento" }, { "mayordomo", "trabajando" },
-        { "programador", "programando" }, { "matematico", "calculando" }, { "hecho", "terminando" }, { 0, 0 } };
+        { "programador", "programando" }, { "matematico", "calculando" }, { "jugador", "preparando el juego" },   /* SOMA_726_JUGADOR */ { "hecho", "terminando" }, { 0, 0 } };
     uint32_t q = 0;
     if (!out || !cap) return;
     out[0] = 0;

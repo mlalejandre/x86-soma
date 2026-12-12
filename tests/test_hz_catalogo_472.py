@@ -10,7 +10,8 @@ def ck(c, m):
     N += 1
     if not c:
         FALLOS += 1; print("  FALLO: " + m)
-cat = re.findall(r'\{ "([A-Z]+)", "[^"]*", "[^"]*", "[^"]*", "([a-z_]*)", ', lee("src/ui/horizonte_catalogo.h"))
+# SOMA_750_GITHUB: la orden equivalente puede llevar argumentos ("descargar lista", del 733): se comprueba su primera palabra
+cat = [(c, o.split(" ")[0]) for c, o in re.findall(r'\{ "([A-Z]+)", "[^"]*", "[^"]*", "[^"]*", "([a-z_]*(?: [^"]*)?)", ', lee("src/ui/horizonte_catalogo.h"))]
 m = re.search(r"her_dock_items\[HER_DOCK_ITEM_COUNT\]\s*=\s*\{(.*?)\n\};", lee("src/ui/gui_iconos.c"), re.S)
 dock = re.findall(r'\{\s*ICON_[A-Z_]+\s*,\s*0x[0-9A-Fa-f]+\s*,\s*"([^"]*)"', m.group(1))
 ck([c[0] for c in cat] == dock, "el catalogo no tiene las mismas claves (y en el mismo orden) que her_dock_items")

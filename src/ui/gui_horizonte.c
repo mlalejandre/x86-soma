@@ -1733,6 +1733,14 @@ static void hz_maximiza(int idx, uint32_t W, uint32_t H)
     hz_sync_top();
 }
 
+/* SOMA_729_PANTALLA_COMPLETA: maximizar la ventana de Consolas (el jugador: "quiero jugar al Sonic en pantalla completa") */
+void gui_maximiza_megadrive(void)
+{
+    int tok = gui_turn_begin();
+    for (int i = 0; i < her_num_windows; i++)
+        if (her_windows[i].app == APP_MEGADRIVE) { if (!her_windows[i].max) hz_maximiza(i, fb_get_width(), fb_get_height()); break; }
+    gui_turn_end(tok);
+}
 /* arrastrar el titulo de una maximizada: vuelve a su tamano bajo el raton */
 static void hz_desmaximiza_arrastre(struct her_win_node *v, int32_t mx, int32_t my)
 {

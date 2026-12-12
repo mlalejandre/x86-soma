@@ -17,7 +17,7 @@ struct vdp {
     uint16_t estado;
     int linea, lineas_cuadro, pal;
     int hint_cont, hint_pend, vint_pend;
-    int dma_fill_pend; int dma_ciclos;         /* ciclos de 68000 que se come la DMA */
+    int dma_fill_pend; int dma_ciclos;         /* SOMA_718_MD_FLUIDEZ: palabras de la ultima DMA de la 68000 (md_core.c las convierte en tiempo) */
     uint16_t leido;                            /* el dato precargado para las lecturas */
     int impar;                                 /* cuadro impar (entrelazado) */
     uint32_t pal_rgb[64];                      /* CRAM ya convertida (normal, sombra, brillo se calculan al vuelo) */
@@ -33,6 +33,7 @@ uint16_t vdp_lee_ctrl(struct vdp *v);
 uint16_t vdp_lee_datos(struct vdp *v);
 uint16_t vdp_lee_hv(struct vdp *v);
 void vdp_linea(struct vdp *v, int y);          /* dibuja la linea visible y */
+extern uint8_t vdp_fondo[VDP_ANCHO];           /* SOMA_711_32X: de la ultima linea dibujada, 1 donde se ve el color de fondo */
 int  vdp_alto(const struct vdp *v);            /* 224 o 240 */
 int  vdp_ancho(const struct vdp *v);           /* 256 o 320 */
 int  vdp_nivel_irq(const struct vdp *v);       /* 6, 4 o 0 */

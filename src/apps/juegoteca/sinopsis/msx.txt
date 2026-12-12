@@ -1,0 +1,171 @@
+# SOMA_730_SINOPSIS: sinopsis escritas para juegos del catalogo de MSX (ver sinopsis/md.txt).
+
+@ Hyper Olympic 1
+sinopsis: Pruebas de atletismo, como los cien metros, el salto de longitud o el lanzamiento de jabalina, en las que hay que pulsar las teclas muy deprisa para correr más. Es la versión de MSX de la recreativa Track & Field de Konami.
+
+@ Hyper Sports 1
+sinopsis: Deportes olímpicos como el salto de trampolín, el tiro al plato o el salto de potro, con el mismo sistema de pulsar rápido y en el momento justo. Es la versión de MSX de la recreativa de Konami.
+
+@ Konami's Boxing
+sinopsis: Un boxeador sube por el ranking enfrentándose a rivales cada vez más duros, en combates vistos desde detrás. Hay que esquivar y golpear en el momento justo para tumbarlos.
+
+@ Konami's Ping-Pong
+sinopsis: Tenis de mesa visto desde un lado de la mesa, con efectos, mates y dejadas, contra la consola o contra otro jugador. Es la versión de la recreativa de Konami, muy recordada por su control.
+
+@ Konami's Tennis
+sinopsis: Tenis de individuales y dobles en una pista vista desde atrás, con voleas, globos y saques fuertes. Se juega contra el ordenador o contra otro jugador.
+
+@ Konami's Soccer
+sinopsis: Fútbol visto de lado con jugadores grandes, regates, chilenas y penaltis, contra el ordenador o contra otro jugador. Fue uno de los juegos de deportes más recordados del MSX.
+
+@ Circus Charlie
+sinopsis: Charlie, un payaso de circo, salta aros de fuego montado en un león, camina por la cuerda floja, salta sobre trampolines y cruza trapecios. Cada número del circo es una fase.
+
+@ Frogger
+sinopsis: Una rana cruza una carretera llena de coches y un río sobre troncos y tortugas para llegar a su casa, al otro lado. Es la versión de MSX de la recreativa de Konami.
+
+@ Time Pilot
+sinopsis: Un piloto viaja por el tiempo, de 1910 a 1983, enfrentándose a los aviones de cada época, de los biplanos a los helicópteros. El avión siempre está en el centro y el cielo gira a su alrededor.
+
+@ Pippols
+sinopsis: Un joven recorre un bosque de fantasía en vista desde arriba, disparando a los monstruos y abriendo puertas para avanzar por cada zona. Lo hizo Konami.
+
+@ Magical Tree
+sinopsis: Un indio trepa por un árbol gigante que llega hasta las nubes, esquivando búhos, ardillas y orugas. En lo alto le espera un tesoro, y la subida se repite cada vez más difícil.
+
+@ Mopiranger
+anio: 1985
+sinopsis: Un pequeño ranger del bosque rescata a sus amigos atrapados, esquivando a los monstruos que lo persiguen por un laberinto de árboles. Lo hizo Konami.
+
+@ Super Cobra
+sinopsis: Un helicóptero cruza un territorio enemigo de cuevas y ciudades, disparando a misiles y cañones y vigilando el combustible. Es la versión de la recreativa de Konami.
+
+@ Sky Jaguar
+sinopsis: Un caza vuela en un matamarcianos vertical contra una flota alienígena, con armas que se mejoran. Lo hizo Konami, con un desplazamiento muy suave.
+
+@ Hydlide II - Shine of Darkness
+desarrolla: T&E Soft
+sinopsis: El caballero de Hydlide vuelve para enfrentarse a una nueva amenaza, con un sistema de moral: matar a monstruos pacíficos baja la reputación. Lo hizo T&E Soft.
+
+@ Hydlide 3 - The Space Memories
+sinopsis: Un héroe recorre Fairyland en un juego de rol con hambre, peso de equipo y paso del tiempo, eligiendo una clase al empezar. Es la tercera entrega de la serie de T&E Soft.
+
+@ Dragon Slayer IV - Drasle Family
+sinopsis: Una familia entera, padre, madre, hijo, hija, abuelo y mascota, baja a una mazmorra para vencer a un dragón, cada uno con sus habilidades. Lo hizo Falcom.
+
+@ Dragon Slayer Jr. - Romancia
+sinopsis: Un príncipe recorre un reino en busca de una princesa raptada, en una aventura de acción muy difícil, con trampas y acertijos. Lo hizo Falcom.
+
+@ Golvellius
+desarrolla: Compile
+sinopsis: Kelesis, un joven guerrero, recorre el valle de Golvellius para rescatar a la princesa Rena, alternando zonas vistas desde arriba y fases de desplazamiento vertical. Lo hizo Compile.
+
+@ Dragon Quest
+sinopsis: El descendiente del héroe Erdrick debe derrotar al Señor de los Dragones y rescatar a la princesa, solo, combate a combate y subiendo de nivel. Es la versión de MSX del primer Dragon Quest.
+
+@ Dragon Quest II
+sinopsis: Cien años después, tres descendientes de Erdrick se unen contra el sacerdote Hargon. Es la versión de MSX del segundo Dragon Quest, con grupo de héroes y barco.
+
+@ Thexder
+sinopsis: Un robot que se transforma en avión recorre una base enemiga disparando un rayo que busca solo a los enemigos. Lo hizo Game Arts y fue un gran éxito en los ordenadores japoneses.
+
+@ Bomber Man
+genero: Acción
+sinopsis: Bomberman pone bombas en un laberinto para abrirse camino, encontrar la salida y vencer a los enemigos. Es uno de los primeros juegos de la serie de Hudson Soft.
+
+@ Lode Runner
+sinopsis: Un ladrón recoge el oro de cada pantalla, cavando agujeros en el suelo para atrapar a los guardias que lo persiguen. Tiene cincuenta pantallas de puzles y acción.
+
+@ Batman
+sinopsis: Batman busca las piezas del Batcraft, su vehículo, en una casa llena de habitaciones en perspectiva isométrica, con saltos y objetos. Es la versión de MSX del juego de Ocean.
+
+@ Gall Force - Defense of Chaos
+sinopsis: Una nave de la flota Solnoid lucha contra los Paranoid en un matamarcianos vertical, con compañeras que se unen y cambian el disparo. Se basa en la serie de animación Gall Force.
+
+@ Pac-Man
+sinopsis: Pac-Man se come los puntos de un laberinto mientras huye de cuatro fantasmas, y puede comérselos tras tragarse una píldora de poder. Es la versión de MSX de la recreativa de Namco.
+
+@ Galaga
+sinopsis: Las naves enemigas entran en formación y bajan en picado, y los jefes pueden capturar tu caza con un rayo para que lo rescates y dispares con dos. Es la versión de MSX de la recreativa de Namco.
+
+@ Rally-X
+sinopsis: Un coche azul recorre un laberinto recogiendo banderas mientras le persiguen coches rojos, y puede soltar humo para despistarlos. Hay que vigilar la gasolina.
+
+@ Dig Dug
+sinopsis: Dig Dug cava túneles bajo tierra e infla a los Pooka y a los dragones Fygar hasta que revientan, o les tira piedras encima. Es la versión de MSX de la recreativa de Namco.
+
+@ Mappy
+sinopsis: Mappy, un ratón policía, recupera objetos robados en la mansión de unos gatos, saltando en trampolines y usando puertas para aturdir a sus perseguidores. Es la versión de la recreativa de Namco.
+
+@ King's Valley II
+anio: 1988
+sinopsis: Vick, el explorador, vuelve a las pirámides para cerrar el paso a una energía peligrosa, recogiendo las piedras del alma en cada cámara. Tiene un editor de pantallas.
+
+@ Gofer no Yabo - Episode II
+anio: 1988
+desarrolla: Konami
+edita: Konami
+genero: Matamarcianos
+jugadores: 1
+sinopsis: La nave Vic Viper vuelve contra Gofer, el líder del imperio Bacterion, con la barra de mejoras y las armas robadas a los jefes. Es la tercera entrega de Nemesis en MSX.
+
+@ Hyper Rally
+sinopsis: Un coche de rally corre por carreteras de todo el mundo, adelantando a los rivales antes de cada control, de día, de noche y con niebla. Lo hizo Konami.
+
+@ Comic Bakery
+sinopsis: Un panadero protege su panadería de unos mapaches que roban el pan, ahuyentándolos a disparos antes de que se lleven las barras. Lo hizo Konami.
+
+@ Athletic Land
+sinopsis: Un niño recorre un parque de obstáculos saltando ríos, troncos y pelotas, para llegar al final de cada recorrido. Fue uno de los primeros juegos de Konami para MSX.
+
+@ The Castle
+sinopsis: Un príncipe recorre las cien salas de un castillo para rescatar a la princesa, empujando bloques y usando llaves en cada sala. Cada sala es un puzle.
+
+@ Boulder Dash
+anio: 1985
+sinopsis: Rockford cava por cuevas para recoger diamantes, evitando que le caigan rocas encima y usando esas rocas contra los enemigos. Hay que reunir un número mínimo antes de que se acabe el tiempo.
+
+@ Choplifter
+anio: 1985
+sinopsis: Un helicóptero rescata rehenes tras las líneas enemigas, aterrizando junto a sus barracones y llevándolos a la base mientras esquiva tanques y aviones.
+
+@ Gradius 2
+anio: 1987
+sinopsis: La nave Metalion lucha contra el imperio Bacterion en una entrega propia del MSX, con escenas entre fases y armas robadas a los jefes. El cartucho lleva el chip de sonido SCC, que mejora la música.
+
+@ Dragon Slayer
+sinopsis: Un héroe recorre una mazmorra para encontrar la corona y vencer al dragón, en uno de los primeros juegos de rol de acción de Japón. Lo hizo Falcom.
+
+@ Dragon Slayer II - Xanadu
+desarrolla: Nihon Falcom
+genero: Rol
+sinopsis: Un héroe baja a las profundidades de Xanadu para vencer al dragón King Dragon, en un juego de rol de acción de desplazamiento lateral. Fue uno de los grandes éxitos de Falcom.
+
+@ Hero
+anio: 1985
+desarrolla: Activision
+edita: Activision
+genero: Acción
+jugadores: 1
+sinopsis: Un rescatador con un rotor a la espalda baja por minas para salvar a mineros atrapados, con dinamita y un láser. Es la versión del juego de Activision.
+
+@ Pitfall II - Lost Caverns
+sinopsis: Pitfall Harry explora cavernas en busca de tesoros y de su sobrina Rhonda, nadando, subiendo en globo y esquivando animales. Es la versión de MSX del juego de Activision.
+
+@ River Raid
+sinopsis: Un avión sobrevuela un río disparando a barcos y helicópteros, y recarga combustible pasando sobre los depósitos. Es la versión de MSX del clásico de Activision.
+
+@ Zaxxon
+sinopsis: Una nave sobrevuela fortalezas en perspectiva isométrica, controlando la altura para pasar entre muros y campos de fuerza, hasta el robot Zaxxon.
+
+@ Elevator Action
+sinopsis: El espía Otto baja por un edificio usando ascensores y escaleras, recogiendo documentos secretos tras las puertas rojas mientras esquiva a los agentes enemigos. Es la versión de la recreativa de Taito.
+
+@ Arkanoid
+sinopsis: La nave Vaus hace de pala y rebota una bola contra bloques de colores, recogiendo cápsulas que la alargan, la convierten en láser o dividen la bola. Es la versión de MSX de la recreativa de Taito.
+
+@ Q*bert
+sinopsis: Q*bert salta por los cubos de una pirámide para cambiarles el color, esquivando a Coily, la serpiente, y las bolas que caen desde arriba. Es la versión para MSX.
+
+@ Yie Ar Kung-Fu II - The Emperor Yie-Gah
+sinopsis: El hijo de Oolong, Lee, se enfrenta a los luchadores del emperador Yie-Gah, que ha vuelto a por su venganza. Es la continuación de Yie Ar Kung-Fu, solo para ordenadores.

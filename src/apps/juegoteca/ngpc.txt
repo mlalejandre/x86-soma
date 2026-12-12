@@ -1,0 +1,177 @@
+# SOMA_713_NGP: Neo Geo Pocket Color
+nombre: Neo Geo Pocket Color
+fabricante: SNK
+año: 1999
+cpu: Toshiba TLCS-900/H a 6,144 MHz, y un Z80 a 3,072 MHz para el sonido
+sonido: Un T6W28 (tres canales de tono y uno de ruido, en estéreo) y dos DAC de 6 bits
+imagen: 160 × 152 píxeles, 146 colores a la vez de 4096, dos planos de casillas y 64 sprites
+ventas: unos 2 millones
+color: 0E7490
+resumen: La portátil en color de SNK, con la palanca de microinterruptores de la Pocket y unas 40 horas de pilas. Salió en
+  Japón en marzo de 1999 y en Norteamérica y Europa ese mismo año. Cuando Aruze compró SNK, en el año 2000, dejó de venderse
+  fuera de Japón.
+curiosidad: Con un cable especial se conectaba a la Dreamcast de Sega, y varios juegos (como los de SNK contra Capcom) cambiaban
+  cosas entre las dos consolas.
+libretro: SNK - Neo Geo Pocket Color
+
+@ Sonic the Hedgehog Pocket Adventure
+año: 1999
+desarrolla: SNK
+edita: SNK
+género: Plataformas
+jugadores: 1-2
+caratula: Sonic The Hedgehog - Pocket Adventure (World)
+sinopsis: Sonic recorre siete zonas a toda velocidad para quitarle al doctor Eggman las Esmeraldas del Caos. Sus zonas recuerdan a las de Sonic 2, y es de los pocos Sonic hechos fuera de Sega, por la propia SNK.
+curiosidad: Es de los pocos Sonic que salieron en una consola que no era de Sega; SNK lo hizo con permiso de Sega.
+
+@ SNK vs. Capcom: The Match of the Millennium
+año: 1999
+desarrolla: SNK
+edita: SNK
+género: Lucha
+jugadores: 1-2
+caratula: SNK vs. Capcom - The Match of the Millennium (World) (En,Ja)
+sinopsis: Los luchadores de SNK y de Capcom se enfrentan por primera vez, en combates de uno, de dos o de tres por equipo. Además de los combates trae minijuegos con los personajes, y se conecta con la Dreamcast.
+curiosidad: Es el primer juego en el que se pelean los personajes de las dos compañías rivales.
+
+@ SNK vs. Capcom: Card Fighters' Clash
+año: 1999
+desarrolla: SNK
+edita: SNK
+género: Cartas
+jugadores: 1-2
+caratula: SNK vs. Capcom - Card Fighters' Clash - SNK Version (USA, Europe)
+sinopsis: Un juego de cartas coleccionables con los personajes de SNK y de Capcom; las cartas se cambian por cable. Salió en dos versiones, una de SNK y otra de Capcom, con cartas distintas en cada una.
+curiosidad: Salió en dos versiones, una de SNK y otra de Capcom, con cartas distintas en cada una.
+
+@ Metal Slug 1st Mission
+año: 1999
+desarrolla: SNK
+edita: SNK
+género: Acción
+jugadores: 1
+caratula: Metal Slug - 1st Mission (World) (En,Ja)
+sinopsis: Un soldado y su tanque Metal Slug contra el ejército rebelde, con caminos que cambian según lo que pase. Es la primera aventura de Metal Slug en una portátil, con el estilo de dibujo y el humor de la saga.
+curiosidad: La serie de recreativa pasó a la portátil con su humor y sus explosiones, y con misiones que se ramifican.
+
+@ Metal Slug 2nd Mission
+año: 2000
+desarrolla: SNK
+edita: SNK
+género: Acción
+jugadores: 1
+caratula: Metal Slug - 2nd Mission (World) (En,Ja)
+sinopsis: La segunda misión portátil, con dos soldados a elegir y más vehículos que la primera. Hay más vehículos, más rutas y más rehenes que rescatar, con el estilo de dibujo y el humor de la saga.
+curiosidad: Cada uno de los dos soldados tiene su propio camino por el juego.
+
+@ The King of Fighters R-2
+año: 1999
+desarrolla: SNK
+edita: SNK
+género: Lucha
+jugadores: 1-2
+caratula: King of Fighters R-2 - Pocket Fighting Series (World) (En,Ja)
+sinopsis: Combates por equipos de tres con los luchadores de The King of Fighters, ahora en color. Se basa en The King of Fighters '98 y añade un modo para crear un luchador y subirlo de nivel.
+curiosidad: Tiene un modo en el que se crea y se entrena un luchador propio.
+
+@ Samurai Shodown! 2
+año: 1999
+desarrolla: SNK
+edita: SNK
+género: Lucha
+jugadores: 1-2
+caratula: Samurai Shodown! 2 - Pocket Fighting Series (World) (En,Ja)
+sinopsis: Los espadachines de la serie vuelven en color, con más personajes y más golpes especiales. Se juega con los dos botones de la consola, uno para la espada y otro para las patadas, combinándolos para los especiales.
+curiosidad: En Japón se llamó Samurai Spirits! 2.
+
+@ Fatal Fury F-Contact
+también: Fatal Fury - First Contact - Pocket Fighting Series
+año: 1999
+desarrolla: SNK
+edita: SNK
+género: Lucha
+jugadores: 1-2
+caratula: Fatal Fury F-Contact - Pocket Fighting Series (World) (En,Ja)
+sinopsis: Terry Bogard y los luchadores de Fatal Fury en combates de uno contra uno. Mezcla personajes de Real Bout Fatal Fury 2 con otros de Garou: Mark of the Wolves, como Rock Howard.
+curiosidad: En Japón se llamó Garou Densetsu First Contact.
+
+@ The Last Blade: Beyond the Destiny
+año: 2000
+desarrolla: SNK
+edita: SNK
+género: Lucha
+jugadores: 1-2
+caratula: Last Blade, The - Beyond the Destiny (USA, Europe)
+sinopsis: Duelos a espada en el Japón de finales del siglo XIX, con un modo historia más largo que el de la recreativa. Cada luchador conserva los dos estilos de la recreativa, Poder y Velocidad.
+curiosidad: Fue de los últimos juegos de la consola que salieron fuera de Japón.
+
+@ SNK Gals' Fighters
+año: 2000
+desarrolla: SNK
+edita: SNK
+género: Lucha
+jugadores: 1-2
+caratula: SNK Gals' Fighters (USA, Europe)
+sinopsis: Las luchadoras de las series de SNK se pelean por un deseo que concede la Miss X. Entre ellas están Mai Shiranui, Nakoruru, Athena y Yuri Sakazaki.
+curiosidad: No tiene versión de recreativa: se hizo directamente para la Pocket Color.
+
+@ Biomotor Unitron
+año: 1999
+desarrolla: Yumekobo
+edita: SNK
+género: Rol
+jugadores: 1-2
+caratula: Biomotor Unitron (USA, Europe)
+sinopsis: Un piloto entra en mazmorras con su robot Unitron y lo mejora con las piezas que encuentra. Es de los pocos juegos de rol de la consola, con un sistema de piezas para cambiar el robot.
+curiosidad: Las piezas y los robots se pueden cambiar con otros jugadores por el cable.
+
+@ Faselei!
+año: 1999
+desarrolla: Sacnoth
+edita: SNK
+género: Estrategia
+jugadores: 1
+caratula: Faselei! (Europe)
+sinopsis: Combates por turnos entre robots en un país en guerra: las acciones de cada robot se programan antes de cada turno. Lo hizo Sacnoth, y solo salió en Japón y en Europa.
+curiosidad: En Norteamérica no llegó a salir: solo en Japón y en Europa.
+
+@ Puzzle Bobble Mini
+año: 1999
+desarrolla: Taito
+edita: SNK
+género: Puzle
+jugadores: 1-2
+caratula: Puzzle Bobble Mini (Japan, Europe)
+sinopsis: Bub y Bob lanzan burbujas de colores para juntarlas de tres en tres y vaciar la pantalla. Es la versión de Taito para la portátil de SNK, con un modo de puzles y otro de duelo contra la consola.
+curiosidad: En Norteamérica se llamó Bust-A-Move Pocket.
+
+@ Pac-Man
+año: 1999
+desarrolla: Namco
+edita: SNK
+género: Laberintos
+jugadores: 1
+caratula: Pac-Man (World) (En,Ja)
+sinopsis: Pac-Man se come los puntos del laberinto mientras los fantasmas lo persiguen. Es una versión muy fiel de la recreativa de Namco, y el joystick de la consola ayuda a girar en las esquinas.
+curiosidad: La recreativa de 1980 cabe entera en la pantalla de la Pocket, que es casi tan alta como ancha.
+
+@ Dark Arms: Beast Buster 1999
+año: 1999
+desarrolla: SNK
+edita: SNK
+género: Acción
+jugadores: 1
+caratula: Dark Arms - Beast Buster 1999 (World) (En,Ja)
+sinopsis: Un cazador de monstruos recorre una ciudad tomada por criaturas, y su arma cambia según las almas que captura. Es de SNK y salió en 1999, con un aire de terror y una ciudad que se recorre con libertad.
+curiosidad: Viene de Beast Busters, la recreativa de pistolas de SNK de 1989.
+
+@ Magical Drop Pocket
+año: 1999
+desarrolla: Data East
+edita: SNK
+género: Puzle
+jugadores: 1-2
+caratula: Magical Drop Pocket (USA, Europe)
+sinopsis: Bolas de colores bajan desde arriba y hay que recogerlas y lanzarlas para juntar tres iguales antes de que lleguen
+  abajo. Es la versión portátil de la serie de Data East, con personajes inspirados en las cartas del tarot.
+curiosidad: Viene de la serie de recreativa de Data East.

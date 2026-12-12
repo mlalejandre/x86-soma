@@ -1,0 +1,69 @@
+# SOMA_730_SINOPSIS: sinopsis escritas para juegos del catalogo de ColecoVision (ver sinopsis/md.txt).
+
+@ Beamrider
+anio: 1984
+sinopsis: Una nave recorre una red de rayos de luz en el espacio, disparando a los enemigos de cada sector hasta llegar a la nave nodriza. Lo hizo Activision y destaca por su sensación de profundidad.
+
+@ Boulder Dash
+anio: 1984
+sinopsis: Rockford cava por cuevas para recoger diamantes, evitando que le caigan rocas encima y usando esas rocas contra los enemigos. Hay que reunir un número mínimo antes de que se acabe el tiempo.
+
+@ Buck Rogers - Planet of Zoom
+anio: 1983
+sinopsis: Buck Rogers vuela a ras del suelo de un planeta pasando entre postes y esquivando enemigos, hasta enfrentarse a la nave nodriza. Es la versión de la recreativa de Sega.
+
+@ Bump 'n' Jump
+anio: 1983
+sinopsis: Un coche recorre carreteras empujando a los demás para sacarlos de la pista y saltando sobre ellos o sobre el agua. Es la versión de la recreativa de Data East.
+
+@ Centipede
+anio: 1983
+sinopsis: Desde el fondo de un campo de setas, un gnomo dispara a un ciempiés que baja zigzagueando, y a una araña, una pulga y un escorpión. Es la versión de Atarisoft para ColecoVision.
+
+@ Defender
+anio: 1983
+sinopsis: Una nave protege a los humanos de un planeta de los alienígenas que intentan secuestrarlos, con un radar que muestra todo el mapa. Es la versión de Atarisoft de la recreativa de Williams.
+
+@ Frogger
+anio: 1983
+sinopsis: Una rana cruza una carretera llena de coches y un río sobre troncos y tortugas para llegar a su casa, al otro lado. Es la versión para ColecoVision de la recreativa de Konami.
+
+@ Galaxian
+anio: 1983
+sinopsis: Las naves alienígenas bajan en picado desde su formación mientras un cañón dispara desde abajo. Es la versión de Atarisoft de la recreativa de Namco.
+
+@ Gorf
+anio: 1982
+sinopsis: Una nave pasa por cuatro misiones con enemigos distintos, una de ellas al estilo de Space Invaders y otra de Galaxian, hasta la nave insignia de los Gorfianos. Es la versión de la recreativa de Midway.
+
+@ Gyruss
+anio: 1984
+sinopsis: Una nave gira alrededor de la pantalla disparando hacia el centro, donde aparecen los enemigos, mientras viaja de Neptuno a la Tierra. Es la versión de la recreativa de Konami.
+
+@ H.E.R.O. - Helicopter Emergency Rescue Operation
+anio: 1984
+sinopsis: Un rescatador con un rotor a la espalda baja por minas para salvar a mineros atrapados, con dinamita para abrir muros y un láser en el casco. Lo hizo Activision.
+
+@ Jungle Hunt
+anio: 1983
+sinopsis: Un explorador cruza la selva colgándose de lianas, nada por un río lleno de cocodrilos y esquiva rocas para rescatar a su compañera de unos caníbales. Es la versión de la recreativa de Taito.
+
+@ Keystone Kapers
+anio: 1984
+sinopsis: El agente Kelly persigue al ladrón Harry Hooligan por los pisos de unos grandes almacenes, subiendo en ascensores y esquivando carritos y pelotas. Lo hizo Activision.
+
+@ Miner 2049er Starring Bounty Bob
+anio: 1983
+sinopsis: Bounty Bob recorre las plataformas de una mina radiactiva pisándolas para marcarlas todas, mientras esquiva a los mutantes. Se puede jugar con diez pantallas distintas.
+
+@ Montezuma's Revenge
+anio: 1984
+sinopsis: Panama Joe recorre las salas de una pirámide azteca buscando llaves, armas y tesoros, esquivando calaveras, serpientes y fuego. Es un juego de Parker Brothers muy apreciado.
+
+@ Mr. Do!'s Castle
+anio: 1984
+sinopsis: Mr. Do recorre un castillo de varios pisos golpeando bloques con su mazo para que caigan sobre los unicornios que lo persiguen. Es la continuación de Mr. Do!.
+
+@ Omega Race
+anio: 1983
+sinopsis: Una nave gira alrededor de un rectángulo central disparando a los enemigos, con rebotes contra las paredes de la pantalla. Es la versión de la recreativa de Midway.

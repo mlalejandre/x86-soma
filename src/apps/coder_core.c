@@ -1,6 +1,7 @@
 /* PARCHE 096: nucleo agentico del programador de SOMA. Ver coder_core.h. Sin dependencias de la interfaz: se compila igual en el
  * kernel y en el host (tests/test_coder_sim.c lo ejercita con un LLM simulado en muchos casos de uso). */
 #include "coder_core.h"
+#include "mdpy.h"           /* SOMA_723_CREADOR_MD: la referencia y el ejemplo del Python de la Mega Drive */
 #include "lang.h"
 #include "lang_diag.h"
 #include "coder_estructura.h"
@@ -390,11 +391,12 @@ static const char EX_HTML[] =
 static int g_py;                                                          /* el trabajo en curso es Python (o C: ver g_c) */
 static int g_c;                                                           /* SOMA_265_CC: C (usa el mismo camino que Python: check_src/run_src) */
 static int g_js, g_html;                                                  /* SOMA_275_HTML: JavaScript y HTML (tambien por el camino de Python) */
+static int g_md;                                                          /* SOMA_723_CREADOR_MD: un juego de Mega Drive en Python (camino de Python) */
 /* SOMA_516_PROGRAMADOR: lenguaje de llaves en curso (coder_estructura) */
 static int ce_lang(void) { return g_c ? CE_C : g_js ? CE_JS : CE_SOMA; }
 static int ce_aplica(void) { return !g_html && (!g_py || g_c || g_js); }
-static const char *ref_txt(void) { return g_html ? REF_HTML : g_js ? REF_JS : g_c ? REF_C : g_py ? REF_PY : REF; }
-static const char *lang_name(void) { return g_html ? "HTML (pagina web de un solo archivo para el navegador de SOMA)" : g_js ? "JavaScript (el de SOMA)" : g_c ? "C (el de SOMA)" : g_py ? "Python (el de SOMA)" : "SOMA-LANG"; }
+static const char *ref_txt(void) { return g_md ? MDPY_REFERENCIA : g_html ? REF_HTML : g_js ? REF_JS : g_c ? REF_C : g_py ? REF_PY : REF; }
+static const char *lang_name(void) { return g_md ? "Python para la Mega Drive (from megadrive import *)" : g_html ? "HTML (pagina web de un solo archivo para el navegador de SOMA)" : g_js ? "JavaScript (el de SOMA)" : g_c ? "C (el de SOMA)" : g_py ? "Python (el de SOMA)" : "SOMA-LANG"; }
 static const char *fence_tag(void) { return g_html ? "html" : g_js ? "javascript" : g_c ? "c" : g_py ? "python" : "soma"; }
 
 /* SOMA_265_CC: "en C", "en lenguaje C", "con C", "programa.c"... (C como palabra suelta: "en casa" no cuenta) */
@@ -1044,6 +1046,12 @@ static void verify_py(const char *src, uint32_t n, int gui, const char *orig, ui
         }
         if (prose > code) { ccat(v->issue, sizeof v->issue, "La respuesta es TEXTO (razonamiento o explicacion), no un programa. "); v->issues += 3; }
     }
+    if (g_md) {                                                          /* SOMA_723_CREADOR_MD */
+        if (!cfind(src, "from megadrive import") && !cfind(src, "import megadrive")) { ccat(v->issue, sizeof v->issue, "Falta la primera linea: from megadrive import *. "); v->issues++; }
+        if (!cfind(src, "espera()")) { ccat(v->issue, sizeof v->issue, "El bucle del juego tiene que llamar a espera() una vez por vuelta (si no, va a toda velocidad y no se ve). "); v->issues++; }
+        if (cfind(src, "print(") || cfind(src, "import pygame") || cfind(src, "win.create")) { ccat(v->issue, sizeof v->issue, "En la Mega Drive no hay print, pygame ni win: usa texto(), numero(), sprite() y fondo(). "); v->issues++; }
+        goto comun;
+    }
     if (g_c) { verify_c_task(src, gui, v); goto comun; }                   /* SOMA_265_CC */
     if (g_js) { verify_js_task(src, gui, v); goto comun; }                 /* SOMA_275_HTML */
     if (g_html) { verify_html_task(src, v); goto comun; }
@@ -1137,6 +1145,14 @@ static int py_block_line(const char *t)
 static const char *hint_for_py(const struct verdict *v)
 {
     const char *m = v->msg;
+    if (g_md) {                                                         /* SOMA_723_CREADOR_MD: las pistas del Python de la Mega Drive */
+        if (cfind(m, "no conozco")) return "Ese nombre no existe en el Python de la Mega Drive: define la variable antes de usarla (fuera del bucle), o usa una de las funciones de la referencia (sprite, texto, mando, espera...).";
+        if (cfind(m, "enteros")) return "La Mega Drive solo tiene numeros enteros: nada de 1.5 ni de /; usa // y multiplica antes de dividir.";
+        if (cfind(m, "sangria")) return "Error de SANGRIA: 4 espacios por nivel, los mismos en todo el bloque.";
+        if (cfind(m, "lista")) return "Las listas se crean fuera de las funciones, con tamano fijo: [0] * 10 o [1, 2, 3]; luego solo se cambian sus elementos.";
+        if (cfind(m, "imagen")) return "Las imagenes se dibujan con NOMBRE = imagen(\"\"\"...\"\"\") fuera de las funciones, con '.' para transparente y 0-9 a-f para los colores.";
+        return "Revisa la linea del error con la referencia del Python de la Mega Drive: solo existe lo que dice la referencia (from megadrive import *, enteros, listas fijas, sprite/texto/mando/espera...).";
+    }
     if (v->tfail) return "El programa funciona pero no produce la salida esperada en las pruebas: compara la salida obtenida con la esperada y corrige la logica o el formato (print separa con un espacio; usa sep='' o f-strings si hace falta).";
     if (cfind(m, "IndentationError")) return "Error de SANGRIA: usa 4 espacios por nivel, los mismos en todo el bloque, y nunca tabuladores mezclados.";
     if (cfind(m, "SyntaxError")) return "Error de sintaxis de Python: revisa los ':' al final de if/for/while/def, parentesis y comillas sin cerrar. No uses llaves ni ';' de C.";
@@ -1284,12 +1300,13 @@ static void build_gen(const char *mission, const char *plan, int gui, int edit, 
     if (g_html) ccat(g_prompt, G_PROMPT_CAP, "Eres un desarrollador web experto. Escribe para el navegador de SOMA OS una pagina HTML completa de UN solo archivo (CSS y JavaScript en linea), correcta a la primera.\n\n");
     else if (g_js) ccat(g_prompt, G_PROMPT_CAP, "Eres un programador experto en JavaScript. Escribe para el JavaScript de SOMA OS (el motor del navegador sin pagina, sin Node) codigo correcto a la primera.\n\n");
     else if (g_c) ccat(g_prompt, G_PROMPT_CAP, "Eres un programador experto en C. Escribe para el C de SOMA OS (TinyCC, sin POSIX) codigo correcto a la primera.\n\n");   /* SOMA_265_CC */
+    else if (g_md) ccat(g_prompt, G_PROMPT_CAP, "Eres un programador experto en juegos de Mega Drive. Escribe un juego completo y divertido en el Python para la Mega Drive de SOMA (el subconjunto de abajo, que se compila a la consola), correcto a la primera.\n\n");   /* SOMA_723 */
     else if (g_py) ccat(g_prompt, G_PROMPT_CAP, "Eres un programador experto en Python. Escribe para el Python de SOMA OS (MicroPython) codigo correcto a la primera.\n\n");
     else ccat(g_prompt, G_PROMPT_CAP, "Eres un programador experto en SOMA-LANG, el lenguaje de SOMA OS. Escribe codigo correcto a la primera.\n\n");
     ccat(g_prompt, G_PROMPT_CAP, ref_txt());
     ccat(g_prompt, G_PROMPT_CAP, "\nEJEMPLO VERIFICADO (funciona en "); ccat(g_prompt, G_PROMPT_CAP, lang_name()); ccat(g_prompt, G_PROMPT_CAP, "):\n```");
     ccat(g_prompt, G_PROMPT_CAP, fence_tag()); ccat(g_prompt, G_PROMPT_CAP, "\n");
-    ccat(g_prompt, G_PROMPT_CAP, g_html ? EX_HTML : g_js ? (gui ? EX_GUI_JS : EX_CLI_JS) : g_c ? (gui ? EX_GUI_C : EX_CLI_C) : g_py ? (gui ? EX_GUI_PY : EX_CLI_PY) : (gui ? EX_GUI : EX_CLI));
+    ccat(g_prompt, G_PROMPT_CAP, g_md ? MDPY_EJEMPLO : g_html ? EX_HTML : g_js ? (gui ? EX_GUI_JS : EX_CLI_JS) : g_c ? (gui ? EX_GUI_C : EX_CLI_C) : g_py ? (gui ? EX_GUI_PY : EX_CLI_PY) : (gui ? EX_GUI : EX_CLI));
     ccat(g_prompt, G_PROMPT_CAP, "```\n");
     if (gui && !g_html && !g_js && !g_c && !g_py && es_juego(g_mission)) {   /* SOMA_566_PROGRAMADOR_PEQUENOS */
         ccat(g_prompt, G_PROMPT_CAP, "\nEJEMPLO DE JUEGO VERIFICADO (estructura a imitar: estado en variables y listas de tablas, un bucle que lee teclas, "
@@ -1490,8 +1507,9 @@ int cc_run(const struct cc_env *e, const char *target, const char *mission, stru
     g_py = e->lang == CC_LANG_PYTHON || e->lang == CC_LANG_C || e->lang == CC_LANG_JS || e->lang == CC_LANG_HTML;   /* SOMA_239; SOMA_265_CC: C; SOMA_275_HTML: JS y HTML por el mismo camino */
     g_c = e->lang == CC_LANG_C;
     g_js = e->lang == CC_LANG_JS; g_html = e->lang == CC_LANG_HTML;
+    g_md = e->lang == CC_LANG_MD; if (g_md) g_py = 1;                     /* SOMA_723: por el camino de Python */
     int ok = cc_run_inner(e, target, mission, r);
-    g_py = g_c = g_js = g_html = 0;
+    g_py = g_c = g_js = g_html = g_md = 0;
     g_te = 0;
     g_busy = 0;
     return ok;

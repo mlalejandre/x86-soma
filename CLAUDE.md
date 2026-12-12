@@ -25,7 +25,7 @@ Lo que llega de fuera (web, correo, documentos, archivos comprimidos...) se anal
 | `src/fs` | VFS (`fs.c`: `vfs_read_alloc`, `vfs_write`), SOMAFS, SRCFS |
 | `src/net` | IP, TCP, UDP, DNS, HTTP, TLS, SSH, WireGuard |
 | `src/ui` | escritorio (`gui.c`, `gui_abrir.c` abre las ventanas), orbe, ventanas, fuentes, `textfield.c` |
-| `src/apps` | las aplicaciones: navegador (`web_*`), Procesador de textos (`doc*`, con el Maquetador `layout.c`, `docgen.c`, `tex.c`), Hoja (`hoja*`), Calculadora y motor matemático (`mate*`, `calc_app.c`, problemas: `problema.c`, `magnitudes.c`, `mate_tex.c`), Compresor (`arc*`), Partituras (`partitura*`, `sinte.c`), Wikipedia (`wiki*`, `swk.c`, `zim.c`), Red local (`red*`), Consolas (`md_*`, `nes`, `snes*`), Correo, Noticias, YouTube, Paint... |
+| `src/apps` | las aplicaciones: navegador (`web_*`), Procesador de textos (`doc*`, con el Maquetador `layout.c`, `docgen.c`, `tex.c`), Hoja (`hoja*`), Calculadora y motor matemático (`mate*`, `calc_app.c`, problemas: `problema.c`, `magnitudes.c`, `mate_tex.c`), Compresor (`arc*`), Partituras (`partitura*`, `sinte.c`), Wikipedia (`wiki*`, `swk.c`, `zim.c`), Red local (`red*`), Consolas (`md_*`, `nes`, `snes*`, `a26`, `ng*`, la Juegoteca: `juegoteca*`, `jt_caratula`, `md_juegoteca.inc`), Correo, Noticias, YouTube, Paint... |
 | `src/agent` | el agente: rutas de las peticiones (`agent.c`, `agent_ruta.c`), LLM (`llm.c`, `llm_proto.c`), el LCM (`lcm_*.inc`: entiende órdenes sin modelo), shell (`shell*.c`), el matemático, el maquetador con IA |
 | `src/user` | programas de ring 3: servicios aislados (`netsvc`, `leesvc`, `zdec`, ...), Python, TinyCC, JavaScript, IA local |
 | `tests/` | pruebas en el anfitrión (C con ASan/UBSan y Python); muchas pintan las ventanas y guardan capturas |
@@ -167,7 +167,7 @@ El autor aplica los cambios con **parches autocontenidos** en Python: `parche_NN
   esperan **textos exactos** de la consola serie y de las órdenes: antes de cambiar un mensaje, buscarlo en `tools/` y `tests/`
   (el 435 cambió el de `media list` y `fault-check` dejó de pasar hasta el 467).
 
-## Estado del proyecto (diciembre de 2026, parche 689)  <!-- SOMA_621_GITHUB --> <!-- SOMA_640_GITHUB --> <!-- SOMA_645_GITHUB_ESTABLE -->
+## Estado del proyecto (diciembre de 2026, parche 750)  <!-- SOMA_621_GITHUB --> <!-- SOMA_640_GITHUB --> <!-- SOMA_645_GITHUB_ESTABLE --> <!-- SOMA_750_GITHUB -->
 
 Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 
@@ -335,6 +335,43 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **688** sort (`docs/PARCHE_688_SORT.md`): `tc_sort_compara` (`terminal_core.c`) en `cmd_sort`; sort es tipo `C` en `tc_reescribe`.  <!-- SOMA_688_SORT -->
 - **689** CI (`docs/PARCHE_689_CI.md`): `tools/fault_check.py` (terminal GUI) al día con la paginación del 652; `make ci-nucleo`
   = el trabajo kernel-boot x86_64 de GitHub. **Antes de entregar una tanda de parches: `make ci-nucleo`.**  <!-- SOMA_689_CI -->
+
+- **690-701** Consolas: Atari 2600 (690-691) y Neo Geo (692-694: sonido YM2610, .zip de MAME; sin CMC) emulados en su proceso de
+  ring 3 (`emusvc`, `emu_abi.h` v3); modos de imagen (695, `emu_filtro.c`, en el proceso de la partida); la **Juegoteca** (696-701):
+  la enciclopedia se escribe en `src/apps/juegoteca/<consola>.txt` (sinopsis propias, nunca copiadas) y se compila con
+  `tools/juegoteca_gen.py`; la ventana en `md_juegoteca.inc`; las carátulas (`jt_caratula.c`) se decodifican en imgdec y se
+  descargan por netsvc en un hilo, sin bloquear; las órdenes, `megadrive juegoteca|busca|nota|favorito|estado|apunta|caratulas`.
+  `make consolas-check` las juega todas en QEMU.  <!-- SOMA_701_JUEGOTECA_ORDENES -->
+- **703-716** Consolas nuevas, cada una con su CPU y su prueba hecha con un ensamblador de verdad (`tests/asm/`): SG-1000 (703),
+  ColecoVision (704), MSX (705), PC Engine (706), Game Boy y Color (707), Atari 7800 (708), WonderSwan (709), Game Boy Advance
+  (710), 32X (711), Lynx (712), Neo Geo Pocket (713), Neo Geo CD (715) y Mega-CD (716). **714** el catálogo completo
+  (`tools/juegoteca_catalogo.py`, `src/apps/juegoteca/catalogo/<clave>.tsv`).
+- **717-735** la experiencia: fluidez de la Mega Drive (718) y de la Lynx (719), una sola carpeta de ROM `/modelos/roms` con una
+  subcarpeta por consola (720, 732), juegos libres de un clic con SHA-256 (721, `libres.tsv`), iconos vectoriales
+  (`md_iconos.inc`, 722), crear juegos de Mega Drive en Python (`mdpy*`, 723), el **jugador** («quiero jugar al Sonic»,
+  `jugador.[ch]`, 726), todo con el mando y menú de pausa (727), cajas de la época (728), sinopsis (730, `juegoteca_auditoria.py`
+  la vigila), el **Deconstructor** de Game Boy y Mega Drive (731, 734, `decosvc` en ring 3), el gestor de descargas (733).
+- **736** Amstrad CPC y **744** Commodore 64 (`cpc*.c`, `c64*.c`; sus pruebas generan ROM sintéticas con
+  `tests/c64_prueba_744.py`). Las ROM de verdad de esas máquinas **no se suben**: para probar, en `/tmp` y por argv.
+- **737-743** miles de ROM: la lista guardada se abre al momento (737), ROM dentro de `.zip` (738), miniaturas (739), carpetas
+  enteras (740, `LIB_DIR_MAX`), búsqueda poco a poco en un hilo de fondo (742), y al jugar se pinta solo la imagen
+  (`md_app_render_rapido`, 743). **741** C-BIOS (libre) va dentro: `third_party/cbios`, `emu_bios_libres.[ch]`.
+- **745-749** revisión de Consolas desde el jugador: **746** `test_mdapp_372` comprueba en 800×600, 1100×760 y 1920×1080 que
+  textos, botones e imágenes no se cruzan ni se cortan (`zona()`, `mira_solapes`): toda pantalla nueva de Consolas debe pasarla;
+  **747** bienvenida en pasos, juegos del catálogo aparte (`g_sep`), controles al empezar (`guia_pon`), aviso de BIOS
+  (`bios_falta`, `aviso_bios`); **748** caché del catálogo (`cc_asegura`) y contador de saltos (`g_saltados`, `g_perdidos`);
+  **749** campos de varias líneas proporcionales (`tfield.prop`). `tf_render` devuelve el recorte de quien lo pinta.
+- **750** puesta al día para GitHub (README, este archivo, exportadores) y `github_check --completo --clang`.
+
+Para trabajar en Consolas:
+
+- Cada consola es una `struct emu_sis` (`emu_sis.c`). En x86_64 el núcleo solo la reconoce (`EMU_FICHA`); se emula en `emusvc`
+  (ring 3). En aarch64 se emula en el núcleo con `-mgeneral-regs-only`: nada de coma flotante en los emuladores.
+- Una consola nueva lleva: su entrada en `JT_*` (al final, `juegoteca.h`), `tools/juegoteca_gen.py`, su `catalogo/<clave>.tsv`,
+  el mínimo en `juegoteca_auditoria.py` y en `test_juegoteca_696.c`, su imagen en `third_party/retroarch_assets/consolas` y su
+  línea en `tests/prueba_consolas_577.py`. `JT_CATALOGO_MAX` = 24576.
+- Las capturas de `test_mdapp_372` (en el directorio que se le pase) son la forma rápida de ver la interfaz: mirarlas antes de
+  entregar un cambio visual.
 
 Ideas pendientes que ha pedido el autor: notas al final, comentarios y control de cambios en el Procesador de textos; seguir
 ampliando la Calculadora (más tipos de figura, explicaciones por paso) y las demás aplicaciones con IA. Del plan del navegador

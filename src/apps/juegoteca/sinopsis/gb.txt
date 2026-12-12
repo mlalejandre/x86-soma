@@ -1,0 +1,272 @@
+# SOMA_730_SINOPSIS: sinopsis escritas para juegos del catalogo de Game Boy (ver sinopsis/md.txt).
+
+@ Pokemon - Yellow Version - Special Pikachu Edition
+sinopsis: Una versión especial de Rojo y Azul inspirada en la serie de dibujos: el entrenador empieza con un Pikachu que le sigue por el mapa y no quiere entrar en su Poké Ball. Aparecen Jessie y James del Team Rocket, y los tres iniciales se consiguen por el camino.
+
+@ Kirby's Dream Land 2
+sinopsis: Kirby recorre Dream Land para recuperar los siete trozos del Arco Iris, con la ayuda de tres amigos animales: el hámster Rick, el pez Kine y el búho Coo. Cada amigo cambia los poderes que Kirby copia de los enemigos.
+
+@ Kirby's Pinball Land
+anio: 1993
+sinopsis: Kirby hace de bola en tres mesas de pinball, cada una con un jefe del mundo de Dream Land, y al final se enfrenta al rey Dedede. Las mesas tienen varios pisos que se suben pasando por arriba.
+
+@ Kirby's Block Ball
+anio: 1995
+sinopsis: Kirby hace de pelota en un juego al estilo de Breakout, rebotando entre palas para romper bloques en pantallas con jefes. Puede copiar poderes que cambian cómo golpea los bloques. Lo hizo HAL Laboratory con Nintendo.
+
+@ Donkey Kong
+sinopsis: Empieza como la recreativa original, con Mario subiendo por las vigas para rescatar a Pauline, y luego sigue con más de noventa pantallas nuevas llenas de puzles con llaves, palancas y plataformas. Mario puede hacer piruetas y andar sobre las manos.
+
+@ Donkey Kong Land 2
+anio: 1996
+sinopsis: Diddy y Dixie Kong rescatan a Donkey Kong, raptado por el rey K. Rool, en la versión portátil de Donkey Kong Country 2. Dixie puede planear con su coleta y Diddy es más rápido, y hay que cambiar entre ellos.
+
+@ Donkey Kong Land III
+anio: 1997
+sinopsis: Dixie y su primo Kiddy compiten en una carrera por encontrar el Mundo Perdido, en la versión portátil de Donkey Kong Country 3. Tiene fases propias y un mapa que se recorre entre ellas.
+
+@ Mega Man II
+sinopsis: El doctor Wily roba una máquina del tiempo y trae del futuro a un Mega Man malvado, Quint, para enfrentarlo al de su época. Mega Man se mide otra vez con robots de las entregas de NES y usa sus armas.
+
+@ Mega Man III
+sinopsis: El doctor Wily construye una plataforma petrolífera en medio del océano y Mega Man la asalta enfrentándose a robots de las entregas de NES. Al final aparece Punk, uno de los Mega Man Killers.
+
+@ Mega Man IV
+sinopsis: Mega Man vuelve a enfrentarse a los robots de Wily, y por primera vez en Game Boy puede comprar objetos en la tienda del doctor Light con los tornillos que recoge. El Mega Man Killer de esta entrega es Ballade.
+
+@ Mega Man V
+sinopsis: Unos robots del espacio, los Stardroids, atacan la Tierra, y Mega Man viaja a su base para vencerlos. Es la única entrega de Game Boy con jefes nuevos, que llevan nombres de planetas, y con el Mega Arm en lugar del Mega Buster.
+
+@ Castlevania II - Belmont's Revenge
+anio: 1991
+sinopsis: Christopher Belmont tiene que rescatar a su hijo Soleiyu, poseído por Drácula, recorriendo cuatro castillos en el orden que se quiera. Mejora mucho a la primera entrega de Game Boy y tiene una banda sonora muy recordada.
+
+@ Final Fantasy Legend II
+sinopsis: Un joven busca a su padre, que viaja por los mundos reuniendo los fragmentos de la estatua de una diosa, los MAGI, que dan poder a quien los tiene. Los personajes pueden ser humanos, mutantes, robots o monstruos.
+
+@ Final Fantasy Legend III
+sinopsis: Unos jóvenes viajan por el tiempo en una nave, Talon, para impedir que el agua de otro mundo inunde la Tierra. A diferencia de las anteriores, los personajes suben de nivel y se transforman comiendo carne de monstruos o instalando piezas.
+
+@ Batman - The Video Game
+anio: 1990
+sinopsis: Batman persigue al Joker por Gotham, en fases de plataformas en las que dispara con su pistola y fases en el Batwing. Se basa en la película de Tim Burton de 1989.
+
+@ Teenage Mutant Ninja Turtles: Fall of the Foot Clan
+anio: 1990
+sinopsis: Las tortugas rescatan a April de Shredder, recorriendo cinco fases a golpes y eligiendo tortuga antes de cada una. Cada tortuga tiene su arma y su forma de atacar.
+
+@ Teenage Mutant Ninja Turtles II: Back from the Sewers
+anio: 1991
+sinopsis: Las tortugas vuelven contra Shredder y Krang para rescatar a April y al maestro Splinter, en fases de lado y de monopatín. Es más largo y más difícil que el primero de Game Boy.
+
+@ Bionic Commando
+sinopsis: Un soldado con un brazo biónico, que se cuelga y se balancea en lugar de saltar, rescata a su compañero de un imperio que quiere resucitar a su líder. La versión de Game Boy cambia la estética a un futuro de ciencia ficción.
+
+@ Double Dragon
+sinopsis: Billy Lee recorre la ciudad a golpes para rescatar a Marian de los Black Warriors, en una versión portátil de la recreativa de Technos. Dos jugadores pueden enfrentarse por cable en un modo de lucha.
+
+@ Kid Icarus: Of Myths and Monsters
+anio: 1991
+sinopsis: El ángel Pit tiene que reunir los tres tesoros sagrados para vencer a Orcos, un demonio que amenaza el mundo de los ángeles. Es la continuación del Kid Icarus de NES, con fases verticales y horizontales.
+
+@ Baseball
+anio: 1989
+sinopsis: Béisbol entre equipos de Estados Unidos y Japón, con Mario y Luigi como lanzadores ocultos. Se puede jugar contra otro jugador conectando dos consolas por cable.
+
+@ Tennis
+anio: 1989
+sinopsis: Tenis individual contra la consola o contra un amigo por cable, con Mario como árbitro en la silla. Hay cuatro niveles de dificultad y el control de los golpes es muy preciso.
+
+@ Golf
+sinopsis: Dieciocho hoyos en dos campos, uno en Japón y otro en Estados Unidos, con viento, palos a elegir y una barra para medir el golpe. Mario es el golfista, como en el Golf de NES.
+
+@ Alleyway
+anio: 1989
+sinopsis: Una pala en forma de nave rebota una pelota contra muros de ladrillos, en pantallas que se mueven o bajan hacia el jugador. Fue uno de los juegos de lanzamiento de la Game Boy en Japón.
+
+@ Qix
+anio: 1990
+sinopsis: Un marcador traza líneas para encerrar zonas de la pantalla mientras esquiva al Qix, una línea que se mueve sin parar, y a las chispas que recorren los bordes. Hay que cubrir un porcentaje del área para pasar de nivel.
+
+@ Yoshi
+anio: 1991
+sinopsis: Enemigos de Mario caen por cuatro columnas y Mario las cambia de sitio para juntar dos iguales, o encerrar a otros entre las dos mitades de una cáscara de huevo para que nazca un Yoshi. Lo hizo Game Freak.
+
+@ Wario Blast Featuring Bomberman!
+anio: 1994
+sinopsis: Wario llega al mundo de Bomberman buscando tesoros, y los dos se enfrentan poniendo bombas por laberintos. Es una versión de Bomberman GB con Wario, que puede jugarse con cuatro jugadores con el adaptador.
+
+@ Wave Race
+anio: 1992
+sinopsis: Motos de agua compiten por circuitos marcados con boyas y en pruebas de slalom, vistos desde arriba. Pueden jugar cuatro a la vez con el adaptador de la Game Boy.
+
+@ F-1 Race
+anio: 1990
+sinopsis: Carreras de Fórmula 1 vistas desde detrás del coche, con turbo y circuitos de todo el mundo. Fue el primer juego compatible con el adaptador para cuatro jugadores de la Game Boy.
+
+@ Pinball - Revenge of the 'Gator
+anio: 1989
+sinopsis: Un pinball con cocodrilos que abren y cierran la boca para atrapar la bola, en una mesa de varias pantallas que se recorren hacia arriba y hacia abajo. Lo hizo HAL Laboratory.
+
+@ Tetris 2
+sinopsis: Caen piezas de distintas formas y colores que se eliminan al juntar tres o más del mismo color, junto con unos bloques fijos que hay que limpiar. Tiene modos de puzle y de duelo contra otro jugador.
+
+@ Tetris Attack
+anio: 1996
+sinopsis: Suben bloques de colores desde abajo y un cursor intercambia dos de ellos para juntar tres iguales y hacer cadenas. La versión de Game Boy lleva los personajes de Yoshi's Island.
+
+@ Mole Mania
+anio: 1996
+sinopsis: Un topo llamado Muddy rescata a su familia, secuestrada por un granjero, cavando bajo tierra y empujando una bola de hierro hasta la salida de cada pantalla. Lo produjo Shigeru Miyamoto.
+
+@ Trip World
+sinopsis: Yakopoo, un conejo que se transforma en otros animales, recupera la flor de la paz robada en un mundo tranquilo de colores pastel. Lo hizo Sunsoft y solo salió en Japón y Europa.
+
+@ Balloon Kid
+anio: 1990
+sinopsis: Alice persigue a su hermano Jim, que se ha ido volando con un montón de globos, flotando con dos globos y esquivando pinchos y pájaros. Es la continuación de Balloon Fight.
+
+@ Avenging Spirit
+anio: 1991
+sinopsis: Un fantasma busca rescatar a su novia, raptada por unos mafiosos, poseyendo a los enemigos para usar sus armas y sus habilidades. Lo hizo Jaleco.
+
+@ Bubble Bobble
+sinopsis: Bub atrapa a los enemigos en burbujas y las revienta para rescatar a sus amigos, en una versión adaptada a la pantalla pequeña. Las pantallas se desplazan, porque no caben enteras.
+
+@ Prince of Persia
+sinopsis: El príncipe tiene una hora para escapar de las mazmorras del visir Jaffar y rescatar a la princesa, con saltos precisos y duelos a espada. Mantiene la animación del original en la pantalla de la portátil.
+
+@ Lemmings
+sinopsis: Unas criaturas pequeñas caminan sin parar hacia delante, y hay que darles trabajos, como cavar o construir escaleras, para guiarlas a la salida. Cada nivel pide salvar a un número mínimo de ellas.
+
+@ Pocket Bomberman
+sinopsis: Bomberman recorre cinco mundos de plataformas, saltando y poniendo bombas, para recuperar un objeto robado. A diferencia de los demás Bomberman, se juega de lado.
+
+@ Star Wars
+sinopsis: Luke Skywalker sigue la historia de la película, de Tatooine a la Estrella de la Muerte, en fases de plataformas y de naves. Puede reclutar a Han Solo y a otros personajes durante el viaje.
+
+@ Duck Tales
+sinopsis: El tío Gilito busca tesoros por el Amazonas, Transilvania, el Himalaya, África y la Luna, saltando sobre su bastón como si fuera un muelle. Es la versión portátil del juego de Capcom para NES.
+
+@ Darkwing Duck
+sinopsis: El Pato Darkwing protege St. Canard de los villanos de la organización F.O.W.L. con su pistola de gas, que dispara distintos tipos de munición. Es la versión portátil del juego de Capcom.
+
+@ The Lion King
+sinopsis: Simba crece de cachorro a león en fases que siguen la película de Disney, saltando, rugiendo y luchando contra hienas. Es una adaptación del juego de 16 bits para la portátil.
+
+@ Mortal Kombat
+anio: 1993
+sinopsis: Los luchadores del primer Mortal Kombat entran en el torneo de Shang Tsung, con golpes especiales y remates finales adaptados a la pantalla monocroma. Se recortan algunos luchadores respecto a la recreativa.
+
+@ Street Fighter II
+sinopsis: Los luchadores de Street Fighter II, menos algunos que no caben en el cartucho, se enfrentan uno contra uno con sus golpes especiales. Se juega con los dos botones de la consola, combinándolos para golpes fuertes.
+
+@ Killer Instinct
+anio: 1995
+sinopsis: Los luchadores del torneo de Ultratech, entre ellos Sabrewulf, Jago y Fulgore, combaten con combos encadenados. Es la versión portátil del juego de Rare.
+
+@ Nemesis
+sinopsis: La nave Vic Viper vuelve contra el imperio Bacterion, con la barra de mejoras de Gradius para la velocidad, los misiles, el láser y las opciones. Se puede elegir la fase de inicio.
+
+@ Gradius - The Interstellar Assault
+sinopsis: La nave Vic Viper se enfrenta otra vez al imperio Bacterion en un Gradius hecho para Game Boy, con fases propias y la barra de mejoras de la saga. Es muy fluido para la consola.
+
+@ R-Type
+sinopsis: La nave R-9 se enfrenta al imperio Bydo con el Force, un módulo que se pega delante o detrás de la nave y la protege. Es una versión portátil de la recreativa de Irem.
+
+@ Solar Striker
+anio: 1990
+sinopsis: Una nave defiende el sistema solar de una invasión alienígena en un matamarcianos vertical, con armas que se mejoran. Fue uno de los primeros juegos de Nintendo para la portátil.
+
+@ Game & Watch Gallery
+sinopsis: Reúne cuatro juegos de las maquinitas Game & Watch, como Manhole, Fire, Octopus y Oil Panic, en su versión clásica y en una moderna con los personajes de Mario. Las puntuaciones abren extras en un museo.
+
+@ Mario's Picross
+anio: 1995
+sinopsis: Mario talla piedra rellenando casillas de una cuadrícula según los números de los lados, hasta que aparece un dibujo. Si se falla una casilla se pierde tiempo, y hay cientos de puzles.
+
+@ Adventure Island
+anio: 1992
+sinopsis: Master Higgins recorre las islas para rescatar a su novia, comiendo fruta para no quedarse sin energía y montando en monopatín. Es la versión de Hudson Soft para Game Boy.
+
+@ Adventure Island II: Aliens in Paradise
+anio: 1993
+sinopsis: Master Higgins recorre ocho islas tomadas por alienígenas para rescatar a su novia, montando en dinosaurios que tienen sus propios poderes. Es una versión portátil de la entrega de NES.
+
+@ Ninja Gaiden Shadow
+anio: 1991
+sinopsis: Ryu Hayabusa se enfrenta a Garuda y al emperador Garuda en Nueva York, con su espada y un gancho para colgarse de los techos. Es una precuela de la serie, que salió solo en Game Boy.
+
+@ Kwirk - He's A-maze-ing!
+anio: 1989
+desarrolla: Atlus
+sinopsis: Kwirk, un tomate con gafas de sol, empuja bloques y gira puertas para salir de cada laberinto con sus amigos. Es un puzle de Atlus con cientos de salas.
+
+@ Boxxle
+anio: 1989
+sinopsis: Un trabajador empuja cajas por un almacén hasta colocarlas en sus sitios, sin poder tirar de ellas. Es la versión de Game Boy de Sokoban, con muchos niveles.
+
+@ Pipe Dream
+sinopsis: Hay que colocar trozos de tubería en una cuadrícula para que el agua tenga camino al salir, antes de que empiece a fluir. Cuanto más largo el recorrido, más puntos.
+
+@ Catrap
+sinopsis: Un chico y una chica, convertidos en gatos, empujan bloques y escalan para vencer a los monstruos de cada habitación. Se puede rebobinar el tiempo para deshacer los movimientos.
+
+@ Motocross Maniacs
+sinopsis: Una moto recorre circuitos de lado con rampas, saltos y bucles, recogiendo turbos para llegar a tiempo a la meta, contra el reloj o contra otro jugador por cable. Lo hizo Konami.
+
+@ Burai Fighter Deluxe
+anio: 1990
+sinopsis: Un soldado con mochila propulsora vuela en todas direcciones disparando contra el imperio Burai, cambiando la dirección del disparo mientras se mueve. Es la versión de Game Boy del juego de NES.
+
+@ Battletoads
+anio: 1991
+sinopsis: Los Battletoads se enfrentan a la Reina Oscura, en una entrega propia para Game Boy con fases de peleas, de motos y de descenso. Es tan difícil como la de NES.
+
+@ Super R.C. Pro-Am
+anio: 1991
+sinopsis: Coches teledirigidos corren por circuitos vistos en diagonal, con armas para frenar a los rivales. Lo hizo Rare, y hasta cuatro pueden jugar con el adaptador.
+
+# el mismo juego con el nombre de otra region (igual: copia la ficha del otro)
+
+@ Pokemon - Blue Version
+igual: Pokémon Red
+
+@ Pokemon - Blaue Edition
+igual: Pokémon Red
+
+@ Pokemon - Edicion Azul
+igual: Pokémon Red
+
+@ Pokemon - Version Bleue
+igual: Pokémon Red
+
+@ Pokemon - Versione Blu
+igual: Pokémon Red
+
+@ Pokemon - Edicion Roja
+igual: Pokémon Red
+
+@ Pokemon - Rote Edition
+igual: Pokémon Red
+
+@ Pokemon - Version Rouge
+igual: Pokémon Red
+
+@ Pokemon - Versione Rossa
+igual: Pokémon Red
+
+@ Pokemon - Edicion Amarilla - Edicion Especial Pikachu
+igual: Pokemon - Yellow Version - Special Pikachu Edition
+
+@ Pokemon - Gelbe Edition - Special Pikachu Edition
+igual: Pokemon - Yellow Version - Special Pikachu Edition
+
+@ Pokemon - Version Jaune - Edition Speciale Pikachu
+igual: Pokemon - Yellow Version - Special Pikachu Edition
+
+@ Pokemon - Versione Gialla - Speciale Edizione Pikachu
+igual: Pokemon - Yellow Version - Special Pikachu Edition
+
+@ Super Mario Land 2 - 6-tsu no Kinka
+igual: Super Mario Land 2: 6 Golden Coins

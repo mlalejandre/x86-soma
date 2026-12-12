@@ -1,8 +1,8 @@
 /* fuzz_consolas_571.c: SOMA_571_FUZZ_ARCHIVOS: fuzzer de lo que llega de fuera a las Consolas y a Partituras, con ASan y UBSan:
- *   - ROM de NES, Master System, Super Nintendo y Mega Drive: cabecera y codigo estropeados, se cargan y se juegan 3 cuadros;
+ *   - ROM de NES, Master System, Super Nintendo, Mega Drive, Atari 2600 (SOMA_690) y Neo Geo (SOMA_692, con la BIOS de prueba): cabecera y codigo estropeados, se cargan y se juegan 3 cuadros;
  *   - partidas guardadas (estados) estropeadas de las cuatro, que se cargan y se juegan 2 cuadros;
  *   - partituras ABC (lo que escribe un modelo o trae un archivo .abc) estropeadas: se leen y se vuelven a escribir.
- *     fuzz_consolas_571 <nes|sms|snes|md|abc> ITERACIONES [SEMILLA] [ROM de muestra]     (md y abc: muestra incluida)
+ *     fuzz_consolas_571 <nes|sms|snes|md|a26|ng|abc> ITERACIONES [SEMILLA] [ROM de muestra]     (md y abc: muestra incluida)
  * Un bucle sin fin cuenta como fallo (10 s). */
 #define _GNU_SOURCE
 #include <signal.h>
@@ -14,6 +14,21 @@
 #include "nes.h"
 #include "sms.h"
 #include "snes.h"
+#include "a26.h"
+#include "sg.h"
+#include "coleco.h"
+#include "msx.h"
+#include "pce.h"
+#include "gb.h"
+#include "a78.h"
+#include "ws.h"
+#include "gba.h"
+#include "s32x.h"
+#include "lynx.h"
+#include "mcd.h"                                                    /* SOMA_716_MEGACD */
+#include "ngcd.h"                                                   /* SOMA_715_NEOGEO_CD */
+#include "ngp.h"                                                    /* SOMA_713_NGP */                                                   /* SOMA_712_LYNX */                                                   /* SOMA_711_32X */
+#include "ng.h"
 #include "md_core.h"
 #include "partitura.h"
 #include "partitura_abc.h"
@@ -50,8 +65,8 @@ static void estropea(uint8_t *b, uint32_t n, uint32_t zona_cab)
     }
 }
 
-static struct nes NE; static struct sms SM; static struct snes SN; static struct md MD;
-static uint8_t estado_bueno[4 << 20]; static uint32_t nestado;
+static struct nes NE; static struct sms SM; static struct snes SN; static struct md MD; static struct a26 AT; static struct sg SGE; static struct coleco CVE; static struct msx MXE; static struct pce PCE_E; static struct gb GBE; static struct a78 A7E; static struct ws WSE; static struct gba GBAE; static struct s32x X32; static struct lynx LXE; static struct ngp NPE; static struct ngcd NCD; static struct mcd MCDE; static struct ng NGE; static uint8_t *g_bios; static uint32_t g_nbios;   /* SOMA_692: la Neo Geo, con la BIOS de prueba */
+static uint8_t estado_bueno[12 << 20]; static uint32_t nestado;
 static int16_t sonido[8192];
 
 static int carga(const char *c, uint8_t *rom, uint32_t n)
@@ -59,6 +74,21 @@ static int carga(const char *c, uint8_t *rom, uint32_t n)
     if (!strcmp(c, "nes")) { memset(&NE, 0, sizeof NE); return nes_carga(&NE, rom, n, -1); }
     if (!strcmp(c, "sms")) { memset(&SM, 0, sizeof SM); return sms_carga(&SM, rom, n, 0, -1); }
     if (!strcmp(c, "snes")) { memset(&SN, 0, sizeof SN); return snes_carga(&SN, rom, n, -1); }
+    if (!strcmp(c, "ng")) { memset(&NGE, 0, sizeof NGE); const uint8_t *pz[NGP_N] = { g_bios, 0, 0, 0 }; uint32_t pt[NGP_N] = { g_nbios, 0, 0, 0 }; int r = ng_carga(&NGE, rom, n, pz, pt, (int)(n & 1)); NGE.destino = NGE.pantalla; ng_son_pon_salida(&NGE.son, 48000); return r; }
+    if (!strcmp(c, "mcd")) { int r = mcd_carga(&MCDE, rom, n, (int)(n % 3) - 1); mcd_salida(&MCDE, 48000); return r; }   /* SOMA_716 */
+    if (!strcmp(c, "ngcd")) { int r = ngcd_carga(&NCD, rom, n, (int)(n % 3)); ngcd_salida(&NCD, 48000); NCD.ng.destino = NCD.ng.pantalla; return r; }   /* SOMA_715 */
+    if (!strcmp(c, "ngp")) { memset(&NPE, 0, sizeof NPE); int r = ngp_carga(&NPE, rom, n, "x.ngc"); ngp_pon_salida(&NPE, 48000); return r; }   /* SOMA_713 */
+    if (!strcmp(c, "lynx")) { memset(&LXE, 0, sizeof LXE); int r = lynx_carga(&LXE, rom, n, "x.lnx"); lynx_pon_salida(&LXE, 48000); return r; }   /* SOMA_712 */
+    if (!strcmp(c, "32x")) { memset(&X32, 0, sizeof X32); int r = s32x_carga(&X32, rom, n, -1); s32x_pon_salida(&X32, 48000); return r; }   /* SOMA_711 */
+    if (!strcmp(c, "gba")) { memset(&GBAE, 0, sizeof GBAE); gba_pon_salida(&GBAE, 48000); int r = gba_carga(&GBAE, rom, n, 0, 0, "x.gba"); GBAE.destino = GBAE.pantalla; return r; }   /* SOMA_710 */
+    if (!strcmp(c, "ws")) { memset(&WSE, 0, sizeof WSE); ws_pon_salida(&WSE, 48000); return ws_carga(&WSE, rom, n, (int)(n & 1), "x.ws"); }   /* SOMA_709 */
+    if (!strcmp(c, "a78")) { memset(&A7E, 0, sizeof A7E); a78_pon_salida(&A7E, 48000); int r = a78_carga(&A7E, rom, n, (int)(n & 2), "x.a78"); A7E.destino = A7E.pantalla; return r; }   /* SOMA_708 */
+    if (!strcmp(c, "gb")) { memset(&GBE, 0, sizeof GBE); gb_pon_salida(&GBE, 48000); int r = gb_carga(&GBE, rom, n, (int)(n & 1), "x.gb"); GBE.destino = GBE.pantalla; return r; }   /* SOMA_707 */
+    if (!strcmp(c, "pce")) { memset(&PCE_E, 0, sizeof PCE_E); pce_pon_salida(&PCE_E, 48000); int r = pce_carga(&PCE_E, rom, n, (int)(n & 1), "x.pce"); PCE_E.destino = PCE_E.pantalla; return r; }   /* SOMA_706 */
+    if (!strcmp(c, "msx")) { memset(&MXE, 0, sizeof MXE); msx_pon_salida(&MXE, 48000); int r = msx_carga(&MXE, rom, n, g_bios, g_nbios, 0, 0, (int)(n & 2), "x.rom"); MXE.destino = MXE.pantalla; return r; }   /* SOMA_705 */
+    if (!strcmp(c, "cv")) { memset(&CVE, 0, sizeof CVE); cv_pon_salida(&CVE, 48000); int r = cv_carga(&CVE, rom, n, g_bios, g_nbios, (int)(n & 2), "x.col"); CVE.destino = CVE.pantalla; return r; }   /* SOMA_704 */
+    if (!strcmp(c, "sg")) { memset(&SGE, 0, sizeof SGE); sg_pon_salida(&SGE, 48000); int r = sg_carga(&SGE, rom, n, (int)(n & 2), "x.sg"); SGE.destino = SGE.pantalla; return r; }   /* SOMA_703 */
+    if (!strcmp(c, "a26")) { memset(&AT, 0, sizeof AT); a26_pon_salida(&AT, 48000); int r = a26_carga(&AT, rom, n, -1, "x.a26"); AT.destino = AT.pantalla; return r; }
     memset(&MD, 0, sizeof MD); return md_carga(&MD, rom, n, -1);
 }
 static void cuadros(const char *c, int k)
@@ -67,6 +97,21 @@ static void cuadros(const char *c, int k)
         if (!strcmp(c, "nes")) { nes_cuadro(&NE); (void)nes_saca(&NE, sonido, 2048); }
         else if (!strcmp(c, "sms")) { sms_cuadro(&SM); (void)sms_saca(&SM, sonido, 2048); }
         else if (!strcmp(c, "snes")) { snes_cuadro(&SN); (void)snes_saca(&SN, sonido, 2048); }
+        else if (!strcmp(c, "ng")) { NGE.mandos[0] = (uint16_t)(i * 37); NGE.mandos[1] = (uint16_t)(i * 11); ng_cuadro(&NGE); (void)ng_son_saca(&NGE.son, sonido, 2048); }
+        else if (!strcmp(c, "mcd")) { MCDE.md.pad[0].botones = (uint16_t)(i * 37); mcd_cuadro(&MCDE); (void)mcd_saca(&MCDE, sonido, 2048); }
+        else if (!strcmp(c, "ngcd")) { NCD.ng.mandos[0] = (uint16_t)(i * 37); NCD.ng.mandos[1] = (uint16_t)(i * 11); ngcd_cuadro(&NCD); (void)ngcd_saca(&NCD, sonido, 2048); }
+        else if (!strcmp(c, "ngp")) { NPE.mandos = (uint8_t)(i * 37); ngp_cuadro(&NPE); (void)ngp_saca(&NPE, sonido, 2048); }
+        else if (!strcmp(c, "lynx")) { LXE.botones = (uint16_t)(i * 37); lynx_cuadro(&LXE); (void)lynx_saca(&LXE, sonido, 2048); }
+        else if (!strcmp(c, "32x")) { X32.md.pad[0].botones = (uint16_t)(i * 37); s32x_cuadro(&X32); (void)s32x_saca(&X32, sonido, 2048); }
+        else if (!strcmp(c, "gba")) { GBAE.teclas = (uint16_t)(i * 37); gba_cuadro(&GBAE); (void)gba_saca(&GBAE, sonido, 2048); }
+        else if (!strcmp(c, "ws")) { WSE.botones = (uint16_t)(i * 37); ws_cuadro(&WSE); (void)ws_saca(&WSE, sonido, 2048); }
+        else if (!strcmp(c, "a78")) { A7E.botones[0] = (uint8_t)(i * 13); A7E.consola = (uint8_t)(i & 7); a78_cuadro(&A7E); (void)a78_saca(&A7E, sonido, 2048); }
+        else if (!strcmp(c, "gb")) { GBE.botones = (uint8_t)(i * 13); gb_cuadro(&GBE); (void)gb_saca(&GBE, sonido, 2048); }
+        else if (!strcmp(c, "pce")) { PCE_E.botones[0] = (uint8_t)(i * 13); PCE_E.botones[1] = (uint8_t)(i * 7); pce_cuadro(&PCE_E); (void)pce_saca(&PCE_E, sonido, 2048); }
+        else if (!strcmp(c, "msx")) { uint8_t k[32]; for (int j = 0; j < 32; j++) k[j] = (uint8_t)(i * 31 + j * 7); MXE.joy[0] = (uint8_t)(i * 13); msx_teclas_pc(&MXE, k); msx_cuadro(&MXE); (void)msx_saca(&MXE, sonido, 2048); }
+        else if (!strcmp(c, "cv")) { CVE.botones[0] = (uint8_t)(i * 13); CVE.tecla[0] = (uint8_t)(i & 15); cv_cuadro(&CVE); (void)cv_saca(&CVE, sonido, 2048); }
+        else if (!strcmp(c, "sg")) { SGE.botones[0] = (uint8_t)(i * 13); SGE.botones[1] = (uint8_t)(i * 5); sg_cuadro(&SGE); (void)sg_saca(&SGE, sonido, 2048); }
+        else if (!strcmp(c, "a26")) { AT.joy[0] = (uint8_t)(i * 7); AT.consola = (uint8_t)(i & 3); a26_cuadro(&AT); (void)a26_saca(&AT, sonido, 2048); }
         else md_cuadro(&MD);
     }
 }
@@ -75,6 +120,21 @@ static uint32_t guarda(const char *c, uint8_t *b, uint32_t cap)
     if (!strcmp(c, "nes")) return nes_estado_guarda(&NE, b, cap);
     if (!strcmp(c, "sms")) return sms_estado_guarda(&SM, b, cap);
     if (!strcmp(c, "snes")) return snes_estado_guarda(&SN, b, cap);
+    if (!strcmp(c, "mcd")) return mcd_estado_guarda(&MCDE, b, cap);
+    if (!strcmp(c, "ngcd")) return ngcd_estado_guarda(&NCD, b, cap);
+    if (!strcmp(c, "ngp")) return ngp_estado_guarda(&NPE, b, cap);
+    if (!strcmp(c, "lynx")) return lynx_estado_guarda(&LXE, b, cap);
+    if (!strcmp(c, "32x")) return s32x_estado_guarda(&X32, b, cap);
+    if (!strcmp(c, "gba")) return gba_estado_guarda(&GBAE, b, cap);
+    if (!strcmp(c, "ws")) return ws_estado_guarda(&WSE, b, cap);
+    if (!strcmp(c, "a78")) return a78_estado_guarda(&A7E, b, cap);
+    if (!strcmp(c, "gb")) return gb_estado_guarda(&GBE, b, cap);
+    if (!strcmp(c, "pce")) return pce_estado_guarda(&PCE_E, b, cap);
+    if (!strcmp(c, "msx")) return msx_estado_guarda(&MXE, b, cap);
+    if (!strcmp(c, "cv")) return cv_estado_guarda(&CVE, b, cap);
+    if (!strcmp(c, "sg")) return sg_estado_guarda(&SGE, b, cap);
+    if (!strcmp(c, "a26")) return a26_estado_guarda(&AT, b, cap);
+    if (!strcmp(c, "ng")) return ng_estado_guarda(&NGE, b, cap);
     return md_estado_guarda(&MD, b, cap);
 }
 static int carga_estado(const char *c, const uint8_t *b, uint32_t n)
@@ -82,6 +142,21 @@ static int carga_estado(const char *c, const uint8_t *b, uint32_t n)
     if (!strcmp(c, "nes")) return nes_estado_carga(&NE, b, n);
     if (!strcmp(c, "sms")) return sms_estado_carga(&SM, b, n);
     if (!strcmp(c, "snes")) return snes_estado_carga(&SN, b, n);
+    if (!strcmp(c, "mcd")) return mcd_estado_carga(&MCDE, b, n);
+    if (!strcmp(c, "ngcd")) return ngcd_estado_carga(&NCD, b, n);
+    if (!strcmp(c, "ngp")) return ngp_estado_carga(&NPE, b, n);
+    if (!strcmp(c, "lynx")) return lynx_estado_carga(&LXE, b, n);
+    if (!strcmp(c, "32x")) return s32x_estado_carga(&X32, b, n);
+    if (!strcmp(c, "gba")) return gba_estado_carga(&GBAE, b, n);
+    if (!strcmp(c, "ws")) return ws_estado_carga(&WSE, b, n);
+    if (!strcmp(c, "a78")) return a78_estado_carga(&A7E, b, n);
+    if (!strcmp(c, "gb")) return gb_estado_carga(&GBE, b, n);
+    if (!strcmp(c, "pce")) return pce_estado_carga(&PCE_E, b, n);
+    if (!strcmp(c, "msx")) return msx_estado_carga(&MXE, b, n);
+    if (!strcmp(c, "cv")) return cv_estado_carga(&CVE, b, n);
+    if (!strcmp(c, "sg")) return sg_estado_carga(&SGE, b, n);
+    if (!strcmp(c, "a26")) return a26_estado_carga(&AT, b, n);
+    if (!strcmp(c, "ng")) return ng_estado_carga(&NGE, b, n);
     return md_estado_carga(&MD, b, n);
 }
 
@@ -94,7 +169,7 @@ static const char *ABC[] = {
 
 int main(int argc, char **argv)
 {
-    if (argc < 3) { fprintf(stderr, "uso: fuzz_consolas_571 <nes|sms|snes|md|abc> ITERACIONES [SEMILLA] [ROM]\n"); return 2; }
+    if (argc < 3) { fprintf(stderr, "uso: fuzz_consolas_571 <nes|sms|snes|md|a26|ng|abc> ITERACIONES [SEMILLA] [ROM]\n"); return 2; }
     const char *c = argv[1]; long n = atol(argv[2]);
     if (argc > 3) rng ^= (uint64_t)strtoull(argv[3], 0, 0) * 0x2545F4914F6CDD1Dull;
     signal(SIGALRM, alarma);
@@ -121,6 +196,7 @@ int main(int argc, char **argv)
         FILE *f = fopen(argv[4], "rb"); if (!f) { perror(argv[4]); return 2; }
         fseek(f, 0, SEEK_END); nmuestra = (uint32_t)ftell(f); fseek(f, 0, SEEK_SET);
         muestra = malloc(nmuestra); if (fread(muestra, 1, nmuestra, f) != nmuestra) return 2; fclose(f);
+        if (argc > 5) { FILE *g = fopen(argv[5], "rb"); if (!g) { perror(argv[5]); return 2; } g_bios = malloc(0x20000); g_nbios = (uint32_t)fread(g_bios, 1, 0x20000, g); fclose(g); }   /* SOMA_692: la BIOS */
     }
     buf = malloc(nmuestra + 16);
     /* la muestra tal cual: se carga, se juega y se guarda la partida (la semilla de los estados) */
@@ -130,7 +206,7 @@ int main(int argc, char **argv)
     nestado = guarda(c, estado_bueno, sizeof estado_bueno);
     if (!nestado) { fprintf(stderr, "fuzz_consolas %s: no se guarda la partida\n", c); return 1; }
     uint32_t cab = !strcmp(c, "nes") ? 16u : !strcmp(c, "md") ? 0x200u : !strcmp(c, "sms") ? nmuestra : nmuestra;   /* sms y snes: la cabecera va al final o en medio */
-    static uint8_t est[4 << 20];
+    static uint8_t est[12 << 20];
     long cargadas = 0, estados = 0;
     for (long i = 0; i < n; ++i) {
         iter_actual = i;

@@ -1,0 +1,213 @@
+# SOMA_696_JUEGOTECA: Master System
+nombre: Master System
+fabricante: Sega
+año: 1985
+cpu: Zilog Z80 a 3,58 MHz
+sonido: Texas Instruments SN76489 (PSG de 4 canales); en Japón, también el FM Yamaha YM2413
+imagen: 256 × 192 píxeles, 32 colores a la vez de una paleta de 64
+ventas: entre 10 y 13 millones
+color: B91C1C
+resumen: La consola de 8 bits de Sega. Salió en Japón en 1985 como Mark III y en Norteamérica y Europa en 1986 y 1987 con su
+  nombre actual. Perdió frente a la NES en Japón y en Norteamérica, pero triunfó en Europa y, sobre todo, en Brasil, donde Tectoy
+  la siguió fabricando durante décadas.
+curiosidad: Muchas Master System II traían Alex Kidd in Miracle World o Sonic grabado dentro de la consola: se encendían sin
+  cartucho y empezaba el juego.
+
+libretro: Sega - Master System - Mark III
+@ Alex Kidd in Miracle World
+año: 1986
+desarrolla: Sega
+edita: Sega
+género: Plataformas
+jugadores: 1
+sinopsis: Alex Kidd vive en el monte Eterno y descubre que es el príncipe perdido de Radaxian, invadida por el malvado Janken. Con
+  sus puñetazos, una moto y un helicóptero de pedales, cruza el reino; los jefes se vencen jugando a piedra, papel o tijera.
+curiosidad: Fue la mascota de Sega antes de Sonic.
+
+@ Sonic the Hedgehog
+año: 1991
+desarrolla: Ancient
+edita: Sega
+género: Plataformas
+jugadores: 1
+también: Sonic 1
+sinopsis: La versión de 8 bits de la primera aventura de Sonic tiene fases propias, como el puente, la jungla o el laberinto, y pide
+  más exploración: las Esmeraldas del Caos están escondidas en los propios niveles.
+curiosidad: La hizo Ancient, el estudio de Yuzo Koshiro, que adaptó él mismo la música del original.
+
+@ Sonic the Hedgehog 2
+año: 1992
+desarrolla: Aspect
+edita: Sega
+género: Plataformas
+jugadores: 1
+también: Sonic 2
+sinopsis: Robotnik ha secuestrado a Tails y Sonic tiene que rescatarlo atravesando siete zonas, con tramos en ala delta, en carrito
+  de mina y dentro de burbujas. Es una aventura distinta de la de la Mega Drive.
+curiosidad: En Europa salió antes que la versión de Mega Drive, y su primer jefe es famoso por lo difícil: se lucha sin anillos.
+
+@ Wonder Boy III: The Dragon's Trap
+año: 1989
+desarrolla: Westone
+edita: Sega
+género: Aventura, plataformas
+jugadores: 1
+también: Monster World II|Wonder Boy III
+sinopsis: Al vencer al Dragón Mecánico, el héroe queda maldito y convertido en hombre lagarto. Explorando un mundo interconectado va
+  cambiando de forma, a ratón, piraña, león o halcón, y cada una abre caminos nuevos.
+curiosidad: En 2017 se rehízo con dibujos a mano, y con un botón se puede volver en cualquier momento a los gráficos de 8 bits.
+
+@ Phantasy Star
+año: 1987
+desarrolla: Sega
+edita: Sega
+género: Rol
+jugadores: 1
+sinopsis: En el sistema Algol, la joven Alis jura vengar a su hermano, asesinado por orden del rey Lassic. Viaja entre tres planetas
+  con un guerrero, un gato que habla y un mago, y las mazmorras se recorren en primera persona y en 3D.
+curiosidad: Fue uno de los primeros juegos de rol de consola con una protagonista, y su cartucho guardaba la partida con una pila.
+
+@ Fantasy Zone
+año: 1986
+desarrolla: Sega
+edita: Sega
+género: Matamarcianos
+jugadores: 1
+sinopsis: Opa-Opa, una nave con alas y pies, defiende la Fantasy Zone de una invasión. Cada fase es un mundo de colores pastel donde
+  se destruyen bases para que aparezca el jefe, y con las monedas se compran motores y armas.
+curiosidad: Su estilo alegre le valió el apodo de «matamarcianos cuqui», con todo un género detrás.
+
+@ Psycho Fox
+año: 1989
+desarrolla: Vic Tokai
+edita: Sega
+género: Plataformas
+jugadores: 1
+sinopsis: El dios malvado Madfox Daimyojin se ha apoderado de la tierra y Psycho Fox va a su encuentro. Con unas varas mágicas se
+  transforma en mono, tigre o hipopótamo, y lanza a su pájaro Bird Fly contra los enemigos.
+curiosidad: Es de los mismos creadores que Magical Hat y Decap Attack, todos con un sistema de juego parecido.
+
+@ Castle of Illusion Starring Mickey Mouse
+año: 1990
+desarrolla: Sega
+edita: Sega
+género: Plataformas
+jugadores: 1
+también: Castle of Illusion
+sinopsis: La bruja Mizrabel secuestra a Minnie y Mickey entra en el Castillo de la Ilusión para buscar las siete gemas del arco
+  iris. Salta sobre los enemigos con el trasero y lanza objetos.
+curiosidad: Es un juego distinto del de la Mega Drive, con fases y jefes propios.
+
+@ Golvellius: Valley of Doom
+año: 1988
+desarrolla: Compile
+edita: Sega
+género: Aventura, rol
+jugadores: 1
+también: Golvellius
+sinopsis: El joven Kelesis atraviesa un valle maldito para rescatar a la princesa Rena. Explora a pie un mapa abierto y se adentra en
+  cuevas con desplazamiento lateral o vertical donde esperan los demonios.
+curiosidad: Era un juego de MSX que Compile rehízo casi entero para la Master System.
+
+@ Power Strike
+año: 1988
+desarrolla: Compile
+edita: Sega
+género: Matamarcianos
+jugadores: 1
+también: Aleste
+sinopsis: Un matamarcianos vertical muy rápido: la nave acumula armas numeradas y las mejora recogiendo cápsulas, con docenas de
+  enemigos en pantalla a la vez y sin apenas parpadeos.
+curiosidad: En Japón se llamaba Aleste y fue el primero de una saga con la que Compile se hizo un nombre en el género.
+
+@ R-Type
+año: 1988
+desarrolla: Compile
+edita: Sega
+género: Matamarcianos
+jugadores: 1
+sinopsis: La nave R-9 se enfrenta sola al imperio Bydo. Su arma principal es la Fuerza, un módulo que se acopla delante o detrás y
+  que también puede lanzarse para que ataque por su cuenta.
+curiosidad: La versión de Master System añade una fase secreta que no estaba en la recreativa.
+
+@ Ys: The Vanished Omens
+año: 1988
+desarrolla: Sega
+edita: Sega
+género: Rol
+jugadores: 1
+también: Ys
+sinopsis: El espadachín Adol Christin llega a la isla de Esteria y busca los seis libros de Ys. Se lucha chocando contra los enemigos
+  desde el lado, un sistema sencillo que hace los combates muy rápidos.
+curiosidad: Es la conversión de Sega del juego de Falcom, una saga que sigue viva hoy.
+
+@ Kenseiden
+año: 1988
+desarrolla: Sega
+edita: Sega
+género: Acción, plataformas
+jugadores: 1
+sinopsis: En el Japón feudal, el samurái Hayato busca cinco pergaminos sagrados robados por unos monjes que han invocado demonios. Un
+  mapa permite elegir el orden de las provincias, y cada pergamino enseña una técnica nueva.
+curiosidad: Su ambientación oscura, con jefes enormes, lo hace muy distinto del resto del catálogo de la consola.
+
+@ Zillion
+año: 1987
+desarrolla: Sega
+edita: Sega
+género: Acción, aventura
+jugadores: 1
+sinopsis: El agente JJ se infiltra en la base del imperio Norsa para robar sus discos de datos. Hay que buscar códigos en los
+  ordenadores para abrir puertas y rescatar a sus compañeros Apple y Champ.
+curiosidad: Acompañaba a un anime del mismo nombre, y la pistola de luz de la Master System imita la pistola de la serie.
+
+@ Out Run
+año: 1987
+desarrolla: Sega
+edita: Sega
+género: Carreras
+jugadores: 1
+sinopsis: Al volante de un descapotable rojo con tu pareja al lado se recorren carreteras de costa, y en cada cruce se elige el
+  camino hasta uno de los cinco finales. Antes de salir se escoge la música en la radio.
+curiosidad: La conversión de la recreativa de Yu Suzuki conserva las tres canciones originales.
+
+@ Hang-On
+año: 1985
+desarrolla: Sega
+edita: Sega
+género: Carreras
+jugadores: 1
+sinopsis: Carreras de motos contra el reloj: hay que llegar al siguiente control antes de que se acabe el tiempo, inclinándose en las
+  curvas y sin chocar con los demás pilotos.
+curiosidad: Algunos modelos de la consola lo traían grabado dentro y se jugaba al encenderla sin cartucho.
+
+@ Asterix
+año: 1991
+desarrolla: Sega
+edita: Sega
+género: Plataformas
+jugadores: 1
+sinopsis: Los romanos han capturado a Panorámix y Astérix y Obélix van a rescatarlo hasta Roma. Cada uno tiene sus habilidades: el
+  pequeño galo salta más y Obélix rompe bloques a puñetazos.
+curiosidad: Fue muy popular en Europa, donde la Master System vendió mucho más que en Estados Unidos.
+
+@ Wonder Boy in Monster Land
+año: 1988
+desarrolla: Westone
+edita: Sega
+género: Aventura, plataformas
+jugadores: 1
+también: Super Wonder Boy: Monster World
+sinopsis: Un dragón ha llenado de monstruos el pacífico Wonder Land. Tom-Tom, ya convertido en guerrero, recoge oro para comprar
+  espadas, armaduras y botas, y habla con los habitantes para seguir avanzando.
+curiosidad: Mezcló las plataformas de la recreativa con elementos de rol, y de ahí salió la saga Monster World.
+
+@ Shinobi
+año: 1988
+desarrolla: Sega
+edita: Sega
+género: Acción, plataformas
+jugadores: 1
+sinopsis: El ninja Joe Musashi rescata a los niños secuestrados por la organización Zeed. Además de los shuriken tiene una espada
+  para el cuerpo a cuerpo y técnicas ninja que se ganan en fases de bonificación.
+curiosidad: La versión de Master System añade una barra de vida que la recreativa no tenía.

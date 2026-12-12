@@ -5,7 +5,7 @@
  * SOMA_491_LIMPIEZA: fuera lo del escritorio clasico (iconos en orbita y su rejilla, arrastrarlos, los botones de apagar, el cuadro
  * de estado arrastrable y la orbita de las ventanas apartadas). El orden de her_dock_items no cambia: su etiqueta es la clave que
  * usa el catalogo de Horizonte (horizonte_catalogo.h). */
-#define HER_DOCK_ITEM_COUNT 38     /* cada aplicacion nueva va al final (SOMA_633_PRES_VENTANA fue la ultima) */
+#define HER_DOCK_ITEM_COUNT 39     /* cada aplicacion nueva va al final (SOMA_733_GESTOR_DESCARGAS fue la ultima) */
 
 struct her_dock_item {
     int icon;
@@ -53,6 +53,7 @@ static const struct her_dock_item her_dock_items[HER_DOCK_ITEM_COUNT] = {
     { ICON_COMPRESOR, 0x00F59E0B, "COMPRESOR", APP_COMPRESOR },    /* SOMA_460_COMPRESOR: comprimir y descomprimir (al final) */
     { ICON_MONTAJE,  0x00F472B6,  "MONTAJE", APP_MONTAJE },         /* SOMA_624_MONTAJE_APP: el editor de video */
     { ICON_PRESENTA, 0x00FB923C,  "PRESENTA", APP_PRESENTA },       /* SOMA_633_PRES_VENTANA: Presentaciones (al final) */
+    { ICON_DESCARGAS, 0x0038BDF8, "DESCARGAS", APP_DESCARGAS },    /* SOMA_733_GESTOR_DESCARGAS: el Gestor de descargas (al final) */
 };
 
 /* SOMA_491_LIMPIEZA: el tamano con que nace una ventana sigue la medida de siempre (antes, el radio de la orbita de los iconos);
@@ -262,6 +263,10 @@ static void her_icon_dist(int icon, int32_t X, int32_t Y, int32_t *dm, int32_t *
         IC_M(ic_seg(X, Y, 10, 26, 54, 26, 20)); IC_M(ic_seg(X, Y, 54, 26, 54, 52, 20)); IC_M(ic_seg(X, Y, 54, 52, 10, 52, 20)); IC_M(ic_seg(X, Y, 10, 52, 10, 26, 20));
         IC_M(ic_seg(X, Y, 10, 24, 50, 12, 20)); IC_A(ic_seg(X, Y, 20, 21, 26, 26, 14)); IC_A(ic_seg(X, Y, 32, 17, 38, 23, 14)); IC_A(ic_seg(X, Y, 44, 13, 50, 19, 14));
         IC_A(ic_seg(X, Y, 28, 33, 28, 45, 16)); IC_A(ic_seg(X, Y, 28, 33, 38, 39, 16)); IC_A(ic_seg(X, Y, 28, 45, 38, 39, 16));
+        break;
+    case ICON_DESCARGAS:                                 /* SOMA_733_GESTOR_DESCARGAS: una flecha que baja a una bandeja */
+        IC_A(ic_seg(X, Y, 32, 8, 32, 38, 22)); IC_A(ic_seg(X, Y, 20, 28, 32, 40, 22)); IC_A(ic_seg(X, Y, 44, 28, 32, 40, 22));
+        IC_M(ic_seg(X, Y, 10, 40, 10, 54, 20)); IC_M(ic_seg(X, Y, 10, 54, 54, 54, 20)); IC_M(ic_seg(X, Y, 54, 54, 54, 40, 20));
         break;
     case ICON_PRESENTA:                                  /* SOMA_633_PRES_VENTANA: una pantalla sobre su pie con unas barras y una linea que sube */
         IC_M(ic_seg(X, Y, 10, 14, 54, 14, 20)); IC_M(ic_seg(X, Y, 54, 14, 54, 44, 20)); IC_M(ic_seg(X, Y, 54, 44, 10, 44, 20)); IC_M(ic_seg(X, Y, 10, 44, 10, 14, 20));

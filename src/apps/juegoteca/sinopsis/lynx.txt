@@ -1,0 +1,85 @@
+# SOMA_730_SINOPSIS: sinopsis escritas para juegos del catalogo de Atari Lynx (ver sinopsis/md.txt).
+
+@ A.P.B.
+anio: 1990
+sinopsis: El agente Bob recorre la ciudad en su coche patrulla deteniendo a infractores y criminales buscados, con una cuota diaria de multas que cumplir. Es la versión para Lynx de la recreativa de Atari Games.
+
+@ Batman Returns
+sinopsis: Batman recorre Gotham contra el Pingüino y Catwoman, con puñetazos, batarangs y un gancho para subir. Es una de las versiones de la película de Tim Burton para las consolas de la época.
+
+@ Desert Strike - Return to the Gulf
+sinopsis: Un helicóptero Apache cumple misiones en el desierto contra un dictador, en perspectiva isométrica, vigilando el combustible y la munición. Es la versión para Lynx del juego de Electronic Arts.
+
+@ Double Dragon
+anio: 1993
+sinopsis: Billy y Jimmy Lee recorren la ciudad a golpes para rescatar a Marian de los Black Warriors. Es la versión para Lynx de la recreativa de Technos.
+
+@ Dracula - The Undead
+anio: 1991
+sinopsis: Jonathan Harker busca a Mina en el castillo de Drácula, en una aventura de terror con escenas detalladas que se recorre eligiendo dónde ir. Es uno de los juegos más atmosféricos de la consola.
+
+@ Gauntlet - The Third Encounter
+anio: 1990
+sinopsis: Héroes de distintas clases recorren mazmorras llenas de monstruos en busca de una estrella mágica, y hasta cuatro jugadores pueden jugar con el cable. Se juega con la Lynx en vertical.
+
+@ Hard Drivin'
+anio: 1991
+sinopsis: Un deportivo corre por un circuito en polígonos con un tramo de velocidad y otro de acrobacias, con un bucle y un salto. Es la versión para Lynx de la recreativa de Atari Games.
+
+@ Joust
+anio: 1993
+sinopsis: Caballeros montados en avestruces vuelan y chocan contra otros jinetes sobre buitres, y gana el que está más alto. Es la versión para Lynx de la recreativa de Williams.
+
+@ Lemmings
+sinopsis: Unas criaturas pequeñas caminan sin parar hacia delante, y hay que darles trabajos, como cavar o construir escaleras, para guiarlas a la salida. Cada nivel pide salvar a un número mínimo de ellas.
+
+@ Ninja Gaiden III - The Ancient Ship of Doom
+sinopsis: Ryu Hayabusa es acusado de un asesinato y descubre un doble suyo creado en un laboratorio, en la versión para Lynx del juego de NES. Puede colgarse de los techos y escalar paredes.
+
+@ Pac-Land
+anio: 1991
+sinopsis: Pac-Man lleva a una hada perdida a su hogar en Fairyland, corriendo por un pueblo, un bosque y un desierto, y vuelve a casa. Es la versión para Lynx de la recreativa de Namco.
+
+@ Paperboy
+anio: 1990
+sinopsis: Un repartidor en bicicleta lanza periódicos a los buzones de sus clientes, esquivando perros, coches y obreros por la calle. Es la versión para Lynx de la recreativa de Atari.
+
+@ Pit-Fighter
+anio: 1992
+sinopsis: Luchadores callejeros digitalizados de personas reales se pelean en garajes y almacenes, con objetos para golpear. Es la versión para Lynx de la recreativa de Atari Games.
+
+@ QIX
+anio: 1991
+sinopsis: Un marcador traza líneas para encerrar zonas de la pantalla mientras esquiva al Qix, una línea que se mueve sin parar, y a las chispas de los bordes. Hay que cubrir un porcentaje del área para pasar.
+
+@ Rampart
+sinopsis: Dos fuerzas construyen murallas con piezas al estilo de Tetris alrededor de sus castillos y luego se bombardean con cañones. Es la versión para Lynx de la recreativa de Atari Games.
+
+@ Robotron 2084
+sinopsis: El último superhéroe de la humanidad dispara en todas direcciones contra oleadas de robots para salvar a la última familia humana. Es la versión para Lynx de la recreativa de Williams.
+
+@ Rygar
+anio: 1990
+sinopsis: Rygar, un guerrero con un escudo con cadena, avanza por un mundo de ruinas antiguas contra monstruos. Es la versión para Lynx de la recreativa de Tecmo.
+
+@ Shadow of the Beast
+sinopsis: Aarbron, convertido en bestia por el señor oscuro Maletoth, se rebela para vengar a su padre. Es la versión para Lynx del juego de Amiga, con sus fondos de varios planos.
+
+@ Steel Talons
+anio: 1992
+sinopsis: Un helicóptero de combate cumple misiones en un campo en polígonos, en una vista desde la cabina. Es la versión para Lynx de la recreativa de Atari Games.
+
+@ Super Off-Road
+anio: 1993
+sinopsis: Camionetas todoterreno compiten por circuitos de tierra con saltos y charcos, vistos desde arriba, y con el dinero ganado se compran mejoras. Es la versión para Lynx de la recreativa de Leland.
+
+@ Switchblade II
+anio: 1992
+sinopsis: Hiro, un guerrero con un brazo cibernético, cruza un mundo futuro contra el villano Havok, con armas que compra en tiendas. Es la continuación del Switchblade de Amiga.
+
+@ Toki
+anio: 1990
+sinopsis: Un guerrero convertido en mono por un brujo recorre la selva escupiendo bolas de energía para rescatar a su novia. Es la versión para Lynx de la recreativa de TAD.
+
+@ Xybots
+sinopsis: Dos soldados recorren laberintos en una vista desde detrás, combatiendo a robots y recogiendo monedas para comprar mejoras. Es la versión para Lynx de la recreativa de Atari Games.

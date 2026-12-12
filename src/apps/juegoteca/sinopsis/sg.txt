@@ -1,0 +1,44 @@
+# SOMA_730_SINOPSIS: sinopsis escritas para juegos del catalogo de SG-1000 (ver sinopsis/md.txt).
+
+@ Bank Panic
+anio: 1985
+sinopsis: Un sheriff vigila las puertas de un banco del Oeste que se abren y se cierran: tras ellas aparecen clientes que dejan su dinero y ladrones que disparan. Hay que distinguirlos al instante y no disparar a los inocentes.
+
+@ Bomb Jack
+anio: 1985
+sinopsis: Jack salta y planea por pantallas con monumentos del mundo, como las pirámides o la Acrópolis, recogiendo bombas antes de que estallen mientras esquiva a los monstruos. Es la versión de la recreativa de Tehkan.
+
+@ Chack'n Pop
+anio: 1985
+sinopsis: Chack'n, un pollito, rescata corazones encerrados en jaulas lanzando bombas que rebotan y trepando por el techo y el suelo. Es la versión de la recreativa de Taito.
+
+@ Choplifter
+anio: 1985
+sinopsis: Un helicóptero rescata rehenes tras las líneas enemigas, aterrizando junto a sus barracones y llevándolos a la base mientras esquiva tanques y aviones. Es la versión de Sega del clásico de Dan Gorlin.
+
+@ Drol
+anio: 1985
+sinopsis: Un robot volador rescata a dos niños y a su madre en unos pisos llenos de monstruos, serpientes y bichos, disparando a ambos lados. Es la versión del juego de ordenador de Brøderbund.
+
+@ Hustle Chumy
+anio: 1984
+sinopsis: Chumy, un ratón, recorre una casa de varios pisos recogiendo comida y esquivando a los bichos que lo persiguen de piso en piso. Es uno de los primeros juegos de Sega para la consola.
+
+@ Lode Runner
+anio: 1984
+sinopsis: Un ladrón recoge el oro de cada pantalla, cavando agujeros en el suelo para atrapar a los guardias que lo persiguen. Es una versión del clásico de Brøderbund para la consola de Sega.
+
+@ Q-bert
+sinopsis: Q*bert salta por los cubos de una pirámide para cambiarles el color, esquivando a Coily, la serpiente, y las bolas que caen desde arriba. Es la versión para la consola de Sega.
+
+@ Star Force
+anio: 1985
+sinopsis: Una nave avanza en un matamarcianos vertical disparando a enemigos y destruyendo bases de tierra que esconden letras y bonificaciones. Es la versión de la recreativa de Tehkan.
+
+@ Zippy Race
+anio: 1983
+sinopsis: Una moto cruza Estados Unidos de Los Ángeles a Nueva York, con tramos vistos desde arriba y desde detrás, adelantando coches y vigilando la gasolina. Es la versión de la recreativa de Irem.
+
+@ Space Invaders
+anio: 1985
+sinopsis: Filas de invasores bajan hacia la Tierra y un cañón los derriba desde abajo, escondiéndose tras los búnkeres. Es la versión para la primera consola de Sega del clásico de Taito.

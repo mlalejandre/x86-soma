@@ -14,7 +14,16 @@
 #endif
 
 /* SOMA_188: con memoria grande (>= 2 GiB de montón) pilas de 1 MiB: Nuxt/Vue anidan muchas llamadas dentro de funciones async */
-#define CO_STACK (web_big_mem() ? (1024u * 1024u) : (512u * 1024u))
+/* SOMA_750_GITHUB: en las pruebas con ASan de clang los marcos de C ocupan mas que con gcc: alli la pila de cada corrutina, doble */
+#if defined(WEB_HOST_TEST) && defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define CO_ESCALA 2u
+#endif
+#endif
+#ifndef CO_ESCALA
+#define CO_ESCALA 1u
+#endif
+#define CO_STACK (CO_ESCALA * (web_big_mem() ? (1024u * 1024u) : (512u * 1024u)))
 #define CO_SLACK (56u * 1024u)            /* margen bajo stack_lo para funciones nativas (regex, JSON, DOM) */
 #define CO_POOL_MAX 16
 #define CO_BYTES_CAP (web_big_mem() ? (384u << 20) : (192u << 20))
@@ -132,8 +141,8 @@ int js_co_available(void)
     static int v = -1; if (v < 0) v = bootinfo_disabled("jsco") ? 0 : 1;
     return v;
 #elif defined(WEB_HOST_TEST)
-    extern int g_jsco_off;                    /* las pruebas en el anfitrion lo activan para comprobar el modo sin corrutinas */
-    return SOMA_CO && !g_jsco_off;
+    extern int g_jsco_off __attribute__((weak));   /* las pruebas en el anfitrion lo activan para comprobar el modo sin corrutinas */
+    return SOMA_CO && !(&g_jsco_off && g_jsco_off);   /* SOMA_750_GITHUB: debil: una prueba que no lo define (enlazada sin resolver) no lee la direccion 0 */
 #else
     return SOMA_CO;
 #endif

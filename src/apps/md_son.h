@@ -49,5 +49,7 @@ void son_avanza(struct md_son *s, int64_t mclk);
 int  son_saca(struct md_son *s, int16_t *out, int max_marcos);   /* marcos estereo a frec_salida */
 void son_sanea(struct md_son *s);
 void son_ym_reinicia(struct md_son *s, int64_t mclk);
+void son_ym_muestra(struct md_son *s, int *l, int *r);      /* SOMA_693_NEOGEO_SONIDO: una muestra del FM (sin remuestrear) */
+void son_ym_reg(struct md_son *s, int parte, int r, uint8_t v);
 void son_pon_salida(struct md_son *s, int frec);            /* 0 = sin salida (solo temporizadores) */   /* la linea de reset del Z80 tambien reinicia el YM2612 */          /* tras cargar un estado de un archivo: todo indice dentro de sus tablas */
 #endif

@@ -1,0 +1,183 @@
+# SOMA_730_SINOPSIS: sinopsis escritas para juegos del catalogo de Game Gear (ver sinopsis/md.txt).
+
+@ Sonic Blast
+anio: 1996
+sinopsis: Sonic y Knuckles recorren la Isla Flotante para recuperar las Esmeraldas del Caos antes de que Robotnik las use, con personajes prerrenderizados en 3D al estilo de Donkey Kong Country. Knuckles puede planear y trepar por las paredes.
+
+@ Sonic Labyrinth
+anio: 1995
+sinopsis: Robotnik cambia las zapatillas de Sonic por unas que no le dejan correr, y el erizo tiene que recorrer laberintos en perspectiva isométrica rodando hecho una bola. Hay que encontrar tres llaves en cada fase antes de que se acabe el tiempo.
+
+@ Sonic Drift 2
+sinopsis: Sonic, Tails, Knuckles, Amy, Robotnik y otros compiten en carreras de karts por circuitos inspirados en las zonas de los juegos de Sonic. Cada piloto tiene un ataque especial, y dos jugadores pueden correr con el cable.
+
+@ Dr. Robotnik's Mean Bean Machine
+anio: 1993
+sinopsis: Robotnik quiere convertir a los habitantes de Beanville en robots y hay que frenarlo ganando duelos de alubias, que desaparecen al juntar cuatro del mismo color. Es el Puyo Puyo de Compile con los personajes de los dibujos de Sonic.
+
+@ Mortal Kombat
+anio: 1993
+sinopsis: Los siete luchadores del primer Mortal Kombat entran en el torneo de Shang Tsung, con sus golpes especiales y remates finales. La versión de Game Gear, como la de Master System, deja fuera a Kano.
+
+@ Mortal Kombat II
+anio: 1994
+sinopsis: El torneo pasa al Mundo Exterior de Shao Kahn, con luchadores como Kitana o Jax y varios remates por personaje. En Game Gear se recortan personajes, pero se mantienen los golpes principales.
+
+@ Streets of Rage
+sinopsis: Axel y sus compañeros limpian la ciudad de la banda de Mr. X a puñetazos, en una versión de 8 bits adaptada a la pantalla de la portátil. Dos jugadores pueden jugar a la vez conectando dos consolas por cable.
+
+@ Streets of Rage II
+sinopsis: Axel y los suyos rescatan a su amigo Adam de la banda de Mr. X, en una versión portátil del juego de Mega Drive. Las peleas mantienen los agarres y los golpes especiales que quitan algo de vida.
+
+@ Shinobi II: The Silent Fury
+sinopsis: El ninja Joe Musashi rescata a cuatro ninjas de colores, cada uno con su poder, que luego se pueden usar para llegar a zonas nuevas. Las fases se eligen en el orden que se quiera, como en un Mega Man.
+
+@ Ax Battler: A Legend of Golden Axe
+anio: 1991
+sinopsis: Ax Battler recorre el mundo de Golden Axe para recuperar el hacha dorada de las manos de Death Adder, en una aventura con mapa abierto y pueblos. Los combates son de acción, de lado, como en la recreativa.
+
+@ Ristar
+sinopsis: Ristar, una estrella con brazos elásticos, agarra a los enemigos y se impulsa desde postes para salvar el sistema solar del tirano Greedy. La versión de Game Gear tiene fases distintas a las de Mega Drive.
+
+@ Ecco the Dolphin
+sinopsis: El delfín Ecco busca a su manada, que una tormenta se llevó del mar, nadando por cuevas y océanos y usando su sonar para hablar con otros animales. Es la versión de Game Gear del juego de Mega Drive.
+
+@ Land of Illusion Starring Mickey Mouse
+anio: 1993
+sinopsis: Mickey despierta en un pueblo cuyo cristal mágico ha robado el Príncipe Fantasma, y lo persigue por bosques, castillos y cuevas. Algunos objetos le permiten encogerse o trepar, y se vuelve a fases anteriores para usarlos.
+
+@ Deep Duck Trouble Starring Donald Duck
+anio: 1993
+sinopsis: El tío Gilito se ha hinchado como un globo por un collar maldito, y Donald recorre una isla para devolver el collar a su templo. Puede empujar bloques y dar patadas en salto contra los enemigos.
+
+@ Aladdin
+sinopsis: Aladdin recorre Agrabah y la Cueva de las Maravillas saltando, escapando a lomos de la alfombra y esquivando a los guardias de Jafar. La versión de 8 bits tiene fases propias, distintas de las de Mega Drive.
+
+@ The Lion King
+sinopsis: Simba crece de cachorro a león en fases que siguen la película de Disney, desde las Tierras del Reino hasta la lucha final contra Scar. Ruge para aturdir a los enemigos y salta sobre ellos.
+
+@ Super Columns
+sinopsis: Caen columnas de tres joyas que se reordenan y desaparecen al juntar tres iguales en línea, con un modo historia en el que se combate contra rivales. Hay joyas especiales que destruyen todas las de un color.
+
+@ Shining Force Gaiden - Final Conflict
+sinopsis: Batallas por turnos sobre un mapa de casillas que sirven de puente entre las entregas portátiles de la serie y el primer Shining Force de Mega Drive. Solo salió en Japón.
+
+@ Sylvan Tale
+sinopsis: Un joven puede transformarse en distintos animales, como un pez o un topo, para recorrer el bosque de Sylvan y resolver sus enigmas. Es una aventura de acción vista desde arriba que solo salió en Japón.
+
+@ Crystal Warriors
+anio: 1991
+sinopsis: La princesa Iris lucha por recuperar los cristales que mantienen la paz, en batallas por turnos donde cada unidad tiene un elemento que vence a otro. Las unidades caídas no vuelven, lo que obliga a jugar con cuidado.
+
+@ Royal Stone - Hirakareshi Toki no Tobira
+sinopsis: Es la continuación de Crystal Warriors, con más personajes y una historia sobre unas piedras mágicas que abren las puertas del tiempo. Se combate por turnos, aprovechando los elementos de cada unidad.
+
+@ Phantasy Star Adventure
+sinopsis: Un agente investiga una conspiración en el sistema de Algol, en una aventura de texto en la que se elige qué hacer en cada escena. Es una entrega distinta de los juegos de rol de la serie Phantasy Star.
+
+@ Phantasy Star Gaiden
+sinopsis: Un joven del planeta Alisa III se enfrenta a una amenaza que ha caído en su mundo, en un juego de rol clásico de la serie, con combates por turnos. Solo salió en Japón, aunque hoy existe una traducción hecha por aficionados.
+
+@ Halley Wars
+sinopsis: El cometa Halley se acerca a la Tierra lanzando meteoritos y naves alienígenas, y una nave tiene que destruirlos antes de que caigan. Si demasiados enemigos llegan al planeta, la Tierra sufre daños y la partida se acaba.
+
+@ Space Harrier
+anio: 1991
+sinopsis: Harrier vuela por la Tierra de los Dragones disparando a todo lo que se le acerca desde el horizonte, en la versión de bolsillo de la recreativa de Sega. Las fases y los jefes cambian respecto al original.
+
+@ OutRun
+anio: 1991
+sinopsis: Un descapotable rojo recorre carreteras de costa, montaña y desierto, y en los cruces se elige el camino hacia la meta. Dos jugadores pueden competir conectando sus consolas por cable.
+
+@ Super Monaco GP
+sinopsis: Carreras de Fórmula 1 por un campeonato entero, con vista desde la cabina y un sistema de rivales que obliga a ganar a pilotos concretos. Se puede competir contra otra persona con el cable.
+
+@ Ayrton Senna's Super Monaco GP II
+sinopsis: Ayrton Senna da su nombre y sus consejos a esta segunda parte, con los circuitos del campeonato y la posibilidad de correr contra él. Cada circuito tiene su presentación con los consejos del piloto.
+
+@ Joe Montana Football
+anio: 1991
+sinopsis: Fútbol americano con el famoso quarterback de los San Francisco 49ers, con jugadas de ataque y defensa que se eligen antes de cada lance. Fue uno de los primeros juegos deportivos de la portátil.
+
+@ Woody Pop
+anio: 1991
+sinopsis: Un juego al estilo de Breakout en el que la pala es un muñeco de madera y los ladrillos están en una casa de juguetes con muchas salas. Se jugaba con el mando de rueda en la versión de Master System y con la cruceta en la portátil.
+
+@ Pengo
+sinopsis: Un pingüino empuja bloques de hielo para aplastar a los Sno-Bees, unos bichos que salen de los propios bloques. Si se alinean los tres bloques de diamante se aturden todos los enemigos y se ganan muchos puntos.
+
+@ Ninja Gaiden
+sinopsis: Ryu Hayabusa se enfrenta a una organización maligna en una aventura propia de la portátil, con su espada, saltos entre paredes y artes ninja. Las fases son cortas y llenas de enemigos.
+
+@ Batman Returns
+anio: 1992
+sinopsis: Batman cruza Gotham contra el Pingüino y Catwoman, usando su gancho para colgarse y balancearse entre edificios. Se puede elegir entre varios caminos en cada fase.
+
+@ Spider-Man: Return of the Sinister Six
+anio: 1993
+sinopsis: Spider-Man se enfrenta otra vez a los Seis Siniestros, con el Doctor Octopus a la cabeza, en una aventura de plataformas por Nueva York. Puede lanzar redes, trepar por las paredes y colgarse.
+
+@ Earthworm Jim
+sinopsis: Jim, una lombriz con un traje espacial, recorre mundos absurdos para rescatar a la princesa Lo-que-sea, usando su cabeza como látigo. La versión de Game Gear recorta fases pero mantiene el humor.
+
+@ Prince of Persia
+anio: 1993
+sinopsis: El príncipe tiene una hora para escapar de las mazmorras del visir Jaffar y rescatar a la princesa, con saltos medidos y duelos a espada. Es una versión adaptada a la pantalla pequeña.
+
+@ Lemmings
+anio: 1992
+sinopsis: Unas criaturas pequeñas caminan sin parar hacia delante, y hay que darles trabajos, como cavar o construir escaleras, para guiarlas a la salida. Cada nivel pide salvar a un número mínimo de ellas.
+
+@ Tails' Skypatrol
+sinopsis: Tails vuela sin parar por las fases y usa un anillo para atrapar a los enemigos y moverse por el escenario, contra la bruja Witchcart. Solo salió en Japón, y es uno de los dos juegos de Game Gear protagonizados por Tails.
+
+@ Power Strike II
+sinopsis: Un matamarcianos vertical de Compile, muy rápido y con muchos enemigos en pantalla para una portátil. Las armas se mejoran recogiendo cápsulas, como en el Power Strike de Master System.
+
+@ Psychic World
+sinopsis: Lucia busca a su hermana, raptada por un monstruo nacido de un experimento psíquico, usando poderes de hielo, fuego o sonido para avanzar. Cada poder abre caminos o vence a enemigos concretos.
+
+@ Wonder Boy
+sinopsis: Tom-Tom corre por la isla para rescatar a su novia, comiendo fruta para que no se le acabe la energía y lanzando hachas a los enemigos. Es la adaptación de la recreativa de Escape, con fases recortadas para la portátil.
+
+@ Fantasy Zone
+sinopsis: La nave Opa-Opa recorre mundos de colores destruyendo las bases enemigas, y con las monedas que caen compra motores y armas en la tienda. Es la versión portátil de la recreativa de Sega.
+
+@ Magical Puzzle Popils
+anio: 1991
+sinopsis: Un caballero tiene que llegar hasta la princesa en cada pantalla rompiendo bloques, que hacen caer a los demás, y jugando con la gravedad. Tiene cien pantallas y un editor para crear otras.
+
+@ Zool - Ninja of the 'Nth' Dimension
+sinopsis: Zool, un ninja de otra dimensión, cae en mundos hechos de golosinas, herramientas y juguetes, y tiene que recoger objetos en cada uno para pasar a la siguiente. Llegó desde el Amiga como rival de Sonic.
+
+@ Chakan
+anio: 1993
+sinopsis: Chakan, un espadachín condenado a no morir, recorre el infierno y otros mundos para acabar con el mal y ganarse el descanso eterno. Usa dos espadas y mezcla pociones para tener poderes.
+
+@ Sassou Shounen Eiyuuden - Coca-Cola Kid
+sinopsis: Coca-Cola Kid, un chico con monopatín, recorre Japón para frenar a una banda de delincuentes, dando patadas y saltando sobre los enemigos. Solo salió en Japón y es muy apreciado por su ritmo y su humor.
+
+@ Vampire: Master of Darkness
+sinopsis: El psicólogo Ferdinand Social persigue a Drácula por el Londres victoriano, en una aventura muy parecida a Castlevania, con cuchillos, hachas y pistolas. Es la versión portátil del juego de Master System.
+
+@ Tempo Jr.
+anio: 1995
+sinopsis: Tempo, un saltamontes que baila, recorre un mundo musical en una versión más pequeña de su aventura de 32X. Puede saltar, volar un poco y patear a los enemigos.
+
+@ Pac-Man
+sinopsis: Pac-Man se come los puntos de un laberinto mientras huye de cuatro fantasmas, y puede comérselos tras tragarse una píldora de poder. Es una versión fiel a la recreativa de Namco, adaptada a la pantalla de la portátil.
+
+@ Ms. Pac-Man
+anio: 1991
+sinopsis: Ms. Pac-Man se come los puntos de varios laberintos distintos mientras huye de los fantasmas, con frutas que rebotan por los pasillos. Es la versión portátil del clásico de Midway y Namco.
+
+# el mismo juego con el nombre de otra region (igual: copia la ficha del otro)
+
+@ Ax Battler - Golden Axe Densetsu
+igual: Ax Battler - A Legend of Golden Axe
+
+@ Mortal Kombat - Shinken Kourin Densetsu
+igual: Mortal Kombat
+
+@ Sonic The Hedgehog - Triple Trouble
+igual: Sonic Triple Trouble

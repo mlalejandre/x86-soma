@@ -1,0 +1,108 @@
+# SOMA_709_WONDERSWAN: WonderSwan Color
+nombre: WonderSwan Color
+fabricante: Bandai
+año: 2000
+cpu: NEC V30MZ a 3,072 MHz
+sonido: Los 4 canales de la WonderSwan y la DMA de las voces
+imagen: 224 × 144 píxeles, 241 colores a la vez de 4096; casillas de 2 o de 4 bits
+ventas: contadas con las de la WonderSwan
+color: 0369A1
+resumen: La WonderSwan en color, compatible con los cartuchos de la primera. Square la eligió para volver a hacer Final Fantasy en
+  una portátil, con versiones nuevas de los primeros de la saga. En 2002 la sustituyó la SwanCrystal, con mejor pantalla.
+curiosidad: Mostraba hasta 241 colores a la vez, más que la Game Boy Color.
+libretro: Bandai - WonderSwan Color
+
+@ Final Fantasy
+año: 2000
+desarrolla: Square
+edita: Square
+género: Rol
+jugadores: 1
+sinopsis: Los cuatro Guerreros de la Luz recuperan el brillo de los cristales en una versión nueva del primer Final Fantasy, con
+  gráficos rehechos. Fue la primera vez que el juego salía con los gráficos rehechos, y sirvió de base para la versión de PlayStation.
+curiosidad: Fue el regreso de Final Fantasy a una consola que no era de Sony tras años de ruptura con Nintendo.
+
+@ Final Fantasy II
+año: 2001
+desarrolla: Square
+edita: Square
+género: Rol
+jugadores: 1
+sinopsis: Firion y sus amigos se unen a la rebelión contra el Imperio de Palamecia. Los personajes mejoran con el uso: quien más
+  usa la espada, mejor la maneja.
+curiosidad: Era la primera vez que la segunda parte se podía jugar en una portátil.
+
+@ Final Fantasy IV
+año: 2002
+desarrolla: Square
+edita: Square
+género: Rol
+jugadores: 1
+sinopsis: Cecil, capitán de las Alas Rojas de Baron, empieza a dudar de su rey y emprende un viaje para enmendar lo que ha hecho. Es la versión de 2002 para la portátil de Bandai, con los gráficos mejorados y los combates en tiempo activo del original.
+curiosidad: Fue la primera vez que Final Fantasy IV se pudo jugar en una portátil.
+
+@ Romancing SaGa
+año: 2001
+desarrolla: Square
+edita: Square
+género: Rol
+jugadores: 1
+sinopsis: Se elige a uno de ocho protagonistas y se recorre un mundo libre, sin un camino fijo, con historias que se cruzan. Es la versión de 2001 para la WonderSwan Color del juego de Super Famicom de Square.
+curiosidad: Era una versión nueva del primer Romancing SaGa de la Super Famicom.
+
+@ Wild Card
+año: 2001
+desarrolla: Square
+edita: Square
+género: Rol
+jugadores: 1
+sinopsis: Un juego de rol en el que las cartas lo deciden todo: los combates, los objetos y el camino por las mazmorras. Lo hizo Square en 2001, y su estilo de dibujo, de trazo grueso, lo distingue de los demás juegos de rol de la consola.
+curiosidad: Fue uno de los pocos juegos originales que Square hizo para la WonderSwan Color.
+
+@ Riviera: The Promised Land
+año: 2002
+desarrolla: Sting
+edita: Bandai
+género: Rol
+jugadores: 1
+también: Riviera|Riviera - Yakusoku no Chi Riviera
+sinopsis: Ein, un ángel guerrero, baja a Riviera para destruirla y descubre la verdad sobre los dioses; se elige qué hacer en cada
+  sala en vez de caminar por ella. Lo hizo Sting en 2002, y más tarde se rehízo para Game Boy Advance y PSP.
+curiosidad: Salió primero en la WonderSwan Color y años después en la Game Boy Advance y la PSP.
+
+@ Gunpey EX
+año: 2000
+desarrolla: Koto
+edita: Bandai
+género: Puzles
+jugadores: 1-2
+sinopsis: El puzle de Gunpey en color: unir los dos lados de la pantalla con líneas para que desaparezcan. La idea lleva el nombre de Gunpei Yokoi, creador de la Game Boy y de la propia WonderSwan, y esta versión añade color y más modos.
+curiosidad: Salió con la consola, como su antecesor con la WonderSwan.
+
+@ Mr. Driller
+año: 2000
+desarrolla: Namco
+edita: Namco
+género: Puzles, acción
+jugadores: 1
+sinopsis: Susumu Hori perfora hacia abajo entre bloques de colores que se caen y se juntan, recogiendo aire para no ahogarse. Es de Namco, y los bloques marrones con una X gastan aire al romperlos, así que conviene evitarlos.
+curiosidad: Susumu es hijo del protagonista de Dig Dug.
+
+@ Judgement Silversword
+año: 2004
+desarrolla: Qute
+edita: Qute
+género: Matamarcianos
+jugadores: 1
+también: Judgement Silversword: Rebirth Edition
+sinopsis: Un matamarcianos vertical en el que la nave se defiende con un escudo que absorbe disparos y acumula energía. Lo hizo Qute, un pequeño estudio japonés, y es muy apreciado por su ritmo frenético y su sistema de puntuación.
+curiosidad: Salió cuando la consola ya estaba casi olvidada y es hoy uno de sus juegos más buscados.
+
+@ Rhyme Rider Kerorican
+año: 2000
+desarrolla: Bandai
+edita: Bandai
+género: Música
+jugadores: 1
+sinopsis: La rana Kerorican viaja por varios mundos y supera cada fase siguiendo el ritmo de la música con los botones. Cada mundo tiene su propio estilo musical, y perder el ritmo hace tropezar a la rana.
+curiosidad: Es uno de los juegos musicales más recordados de la consola.

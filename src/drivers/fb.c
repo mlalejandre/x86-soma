@@ -1108,6 +1108,24 @@ void fb_present(void)
     }
 }
 
+#if defined(__x86_64__) && !defined(SOMA_WEBSVC)
+static int fb_vs_estado;                                              /* SOMA_725: 0 sin probar, 1 el bit vale, -1 no */
+int fb_espera_retrazo(void)
+{
+    if (fb_vs_estado < 0) return 0;
+    if (!fb_vs_estado) {                                              /* sin VGA (o con su decodificacion apagada) se lee FF siempre */
+        int v0 = 0, v1 = 0, subidas = 0; uint8_t ant = inb(0x3DA) & 8;
+        for (int i = 0; i < 60000 && subidas < 3; i++) { uint8_t b = inb(0x3DA) & 8; if (b) v1++; else v0++; if (b && !ant) subidas++; ant = b; }
+        fb_vs_estado = subidas >= 3 && v0 > 0 && v1 > 0 ? 1 : -1;
+        if (fb_vs_estado < 0) return 0;
+    }
+    if (inb(0x3DA) & 8) return 1;                                     /* ya en el retrazado: a copiar */
+    for (int i = 0; i < 40000; i++) if (inb(0x3DA) & 8) return 1;     /* como mucho, un cuadro de 25 Hz */
+    return 0;
+}
+#else
+int fb_espera_retrazo(void) { return 0; }
+#endif
 void fb_present_full(void)
 {
     fb_damage(0, 0, (int32_t)fb_cur_w, (int32_t)fb_cur_h);

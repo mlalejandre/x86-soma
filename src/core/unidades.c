@@ -125,7 +125,16 @@ static int prep(const char *ruta, const char **resto)
     if (!ruta_ok(*resto)) return EXFAT_E_NAME;
     return u;
 }
-static int escribible(int u, int priv) { return u == UNID_USUARIO || u >= UNID_EXT0 || priv; }   /* SOMA_363: y los medios externos */
+/* SOMA_732_ROMS_UNA: en MODELOS, SOMA escribe solo dentro de /roms (la unica carpeta de ROM de las Consolas: descargas, caratulas,
+ * ordenar); los modelos de IA siguen siendo de solo lectura. r = la ruta dentro de la unidad ("/roms/..."); raiz: tambien "/roms" */
+static int en_roms(const char *r, int raiz)
+{
+    static const char R[] = "/roms";
+    for (int i = 0; R[i]; i++) { char c = r[i]; if (c >= 'A' && c <= 'Z') c = (char)(c + 32); if (c != R[i]) return 0; }
+    return r[5] == '/' ? r[6] != 0 : raiz && r[5] == 0;
+}
+static int escribible_en(int u, int priv, const char *r, int raiz) { return u == UNID_USUARIO || u >= UNID_EXT0 || priv || (u == UNID_MODELOS && en_roms(r, raiz)); }   /* SOMA_363: y los medios externos */
+#define escribible(u, priv) escribible_en(u, priv, r, 0)
 
 /* ------------------------------------------------------------------ operaciones */
 int unid_tam(const char *ruta, uint64_t *tam, int *es_carpeta)
@@ -182,7 +191,7 @@ int unid_borrar(const char *ruta, int priv)
 int unid_mkdir(const char *ruta, int priv)
 {
     const char *r; lk(); int u = prep(ruta, &r);
-    int e = u < 0 ? u : !escribible(u, priv) ? EXFAT_E_RO : exfat_mkdir(&g_vol[u], r);
+    int e = u < 0 ? u : !escribible_en(u, priv, r, 1) ? EXFAT_E_RO : exfat_mkdir(&g_vol[u], r);
     ulk(); return e;
 }
 int unid_renombrar(const char *de, const char *a, int priv)
@@ -190,7 +199,7 @@ int unid_renombrar(const char *de, const char *a, int priv)
     const char *r1, *r2; lk();
     int u = prep(de, &r1), u2 = prep(a, &r2), e;
     if (u < 0) e = u; else if (u2 < 0) e = u2; else if (u != u2) e = EXFAT_E_ARG;
-    else e = !escribible(u, priv) ? EXFAT_E_RO : exfat_rename(&g_vol[u], r1, r2);
+    else e = !escribible_en(u, priv, r1, 0) || !escribible_en(u, priv, r2, 0) ? EXFAT_E_RO : exfat_rename(&g_vol[u], r1, r2);
     ulk(); return e;
 }
 /* SOMA_268_ACCESO: borrar una carpeta con todo lo que contiene (el gestor de archivos). De a una entrada por vuelta y con poca pila:

@@ -1,0 +1,36 @@
+# SOMA_730_SINOPSIS: sinopsis escritas para juegos del catalogo de 32X (ver sinopsis/md.txt).
+
+@ Cosmic Carnage
+sinopsis: Luchadores de distintas razas alienígenas se enfrentan en una nave espacial, con armaduras que se rompen durante el combate. Fue uno de los juegos de lanzamiento del 32X.
+
+@ Pitfall - The Mayan Adventure
+sinopsis: Pitfall Harry Jr. busca a su padre, perdido en la selva maya, armado con un látigo, piedras y un bumerán. La versión de 32X tiene más colores y animación que la de Mega Drive.
+
+@ Primal Rage
+anio: 1995
+sinopsis: Dinosaurios y simios gigantes se enfrentan en una Tierra devastada para hacerse con el control del planeta. Los luchadores se hicieron con animación de muñecos, como en el cine.
+
+@ T-MEK
+anio: 1995
+sinopsis: Tanques futuristas combaten en arenas cerradas en vista en primera persona, en una adaptación de la recreativa de Atari Games, con varios tanques distintos a elegir.
+
+@ WWF Raw
+anio: 1995
+sinopsis: Luchadores de la WWF, como Bret Hart, The Undertaker o Shawn Michaels, se enfrentan en combates individuales, por parejas o en batallas reales. Lo hizo Sculptured Software.
+
+@ WWF WrestleMania - The Arcade Game
+sinopsis: Luchadores de la WWF combaten con golpes exagerados y especiales imposibles, al estilo de un juego de lucha. Es la versión de 32X de la recreativa de Midway.
+
+@ Darxide
+sinopsis: Una nave destruye asteroides que se dirigen a un planeta en un campo en 3D, en un juego al estilo de Asteroids. Lo hizo Frontier Developments, y es uno de los más raros de la consola.
+
+@ Motherbase
+anio: 1995
+sinopsis: Una nave en perspectiva isométrica lucha contra una base enemiga, controlando la altura para no estrellarse. Es el nombre europeo de Zaxxon's Motherbase 2000.
+
+@ FIFA Soccer 96
+anio: 1995
+sinopsis: Fútbol de clubes y selecciones con la vista isométrica de la serie, y por primera vez con algunos efectos en 3D. Es la versión para 32X del FIFA de Electronic Arts.
+
+@ BC Racers
+sinopsis: Cavernícolas compiten en motos de piedra por circuitos prehistóricos, a golpes con los rivales para sacarlos de la pista. Lo hizo Core Design.

@@ -49,6 +49,13 @@ static inline int gc_cls(uint32_t n) { if (n <= 16) return 0; if (n <= 256) retu
 static inline uint32_t gc_cls_size(int c) { return c < 16 ? (uint32_t)(c + 1) * 16u : GC_BIG[c - 16]; }
 static inline char *gc_data(struct gchunk *c) { return (char *)c + GC_HDR; }
 
+/* SOMA_750_GITHUB: clang no define __SANITIZE_ADDRESS__ (lo dice __has_feature): sin esto, con clang el recorrido conservador de las
+ * pilas se compilaba con ASan y ASan lo paraba como desbordamiento */
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer) && !defined(__SANITIZE_ADDRESS__)
+#define __SANITIZE_ADDRESS__ 1
+#endif
+#endif
 #if defined(WEB_HOST_TEST) && defined(__SANITIZE_ADDRESS__)
 void __asan_poison_memory_region(void const volatile *addr, size_t size);
 void __asan_unpoison_memory_region(void const volatile *addr, size_t size);

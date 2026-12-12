@@ -1,0 +1,184 @@
+# SOMA_706_PCENGINE: PC Engine / TurboGrafx-16
+nombre: PC Engine
+fabricante: NEC / Hudson Soft
+año: 1987
+cpu: Hudson HuC6280 (un 65C02 ampliado) a 7,16 MHz
+sonido: Integrado en el HuC6280: 6 canales de onda programable (32 muestras de 5 bits), dos de ellos con ruido, y un modo para reproducir muestras
+imagen: HuC6270 y HuC6260: 256 × 240 píxeles (hasta 512), 482 colores a la vez de 512, 64 sprites (16 por línea) y un plano de fondo
+ventas: entre 6 y 10 millones, según la fuente, contando la TurboGrafx-16
+color: C2410C
+resumen: La diseñó Hudson Soft y la vendió NEC. Era diminuta, del tamaño de tres cajas de CD, y sus juegos venían en HuCards, unas
+  tarjetas como las de crédito. En Japón plantó cara a Nintendo y fue la primera consola con lector de CD-ROM (1988). En América,
+  como TurboGrafx-16, no pudo con la Mega Drive ni con la Super Nintendo.
+curiosidad: La llamaban de 16 bits, pero su procesador era de 8: los 16 bits eran los de su chip de vídeo.
+libretro: NEC - PC Engine - TurboGrafx 16
+
+@ Bonk's Adventure
+año: 1989
+desarrolla: Red Company / Atlus
+edita: Hudson Soft
+género: Plataformas
+jugadores: 1
+también: PC Genjin|BC Kid
+sinopsis: Bonk, un niño cavernícola cabezón, avanza a cabezazos por un mundo prehistórico para rescatar a la princesa Za del rey
+  Drool. La carne lo convierte en una bestia invencible.
+curiosidad: Fue la mascota de la consola, y su nombre japonés, PC Genjin, juega con el de la propia PC Engine.
+
+@ Blazing Lazers
+año: 1989
+desarrolla: Compile
+edita: Hudson Soft
+género: Matamarcianos
+jugadores: 1
+también: Gunhed
+sinopsis: Un matamarcianos vertical muy rápido, con cuatro armas que se mejoran recogiendo cápsulas y ocho fases llenas de enemigos. En Japón se llama Gunhed, como la película, y lo hicieron Compile y Hudson Soft.
+curiosidad: En Japón llevaba el nombre de Gunhed, una película de ciencia ficción de Toho, aunque el juego apenas tiene que ver con
+  ella.
+
+@ R-Type
+año: 1988
+desarrolla: Hudson Soft
+edita: Hudson Soft
+género: Matamarcianos
+jugadores: 1
+también: R-Type I|R-Type II
+sinopsis: La nave R-9 se enfrenta al imperio Bydo con el Force, un módulo que se pega delante o detrás de la nave, protege y dispara. En Japón salió en dos HuCards, con cuatro fases cada una, y la versión de Estados Unidos lo junta todo en una sola.
+curiosidad: En Japón salió partido en dos HuCards porque no cabía en una; en América salió entero.
+
+@ Bomberman '93
+año: 1992
+desarrolla: Hudson Soft
+edita: Hudson Soft
+género: Acción, laberintos
+jugadores: 1-5
+sinopsis: Bomberman recorre varios planetas poniendo bombas para abrirse paso y vencer a los enemigos. Con el adaptador para cinco
+  mandos, el modo de batalla es de cinco jugadores.
+curiosidad: Las partidas de cinco en la PC Engine hicieron famoso el modo de batalla de la saga.
+
+@ Splatterhouse
+año: 1990
+desarrolla: Namco
+edita: Namco
+género: Acción
+jugadores: 1
+sinopsis: Rick se despierta en la mansión del doctor West con una máscara que le da una fuerza sobrehumana, y se abre paso entre
+  monstruos para salvar a su novia Jennifer.
+curiosidad: En América le cambiaron la máscara para que no se pareciera a la de Jason, el de Viernes 13.
+
+@ Soldier Blade
+año: 1992
+desarrolla: Hudson Soft
+edita: Hudson Soft
+género: Matamarcianos
+jugadores: 1
+sinopsis: Un matamarcianos vertical de la saga Star Soldier, con tres armas que se mejoran y un ataque especial que gasta un nivel
+  de mejora. Es de Hudson Soft y tiene un modo caravana, de dos y de cinco minutos, para hacer la mayor puntuación posible.
+curiosidad: Hudson lo hizo para la Caravana, su campeonato anual de matamarcianos, con modos de dos y cinco minutos.
+
+@ Neutopia
+año: 1989
+desarrolla: Hudson Soft
+edita: Hudson Soft
+género: Aventura, acción
+jugadores: 1
+sinopsis: El héroe Jazeta busca los ocho medallones que liberarán a la princesa Aurora, raptada por el demonio Dirth, recorriendo
+  mazmorras con espada, escudo y una vara de fuego.
+curiosidad: Se parece tanto a The Legend of Zelda que muchos lo llamaban el Zelda de la PC Engine.
+
+@ Ninja Spirit
+año: 1990
+desarrolla: Irem
+edita: Irem
+género: Acción
+jugadores: 1
+también: Saigo no Nindou
+sinopsis: Un ninja lucha con espada, shurikens, bombas y una cadena con hoz, acompañado por sombras que copian sus ataques. Es la adaptación de la recreativa de Irem, y su modo PC Engine deja aguantar varios golpes, mientras que en el modo arcade uno basta para morir.
+curiosidad: Tiene dos modos: el de la PC Engine, con barra de vida, y el de la recreativa, en el que basta un golpe para morir.
+
+@ Devil's Crush
+año: 1990
+desarrolla: Compile
+edita: Naxat Soft
+género: Pinball
+jugadores: 1-2
+también: Devil Crash
+sinopsis: Un pinball de tres pisos con calaveras, monstruos y un rostro de mujer que se va transformando en un reptil, y fases ocultas de bonificación.
+curiosidad: Es la continuación de Alien Crush, y tuvo otra en la Super Nintendo: Jaki Crush.
+
+@ Street Fighter II' Champion Edition
+año: 1993
+desarrolla: Capcom
+edita: NEC Home Electronics
+género: Lucha
+jugadores: 1-2
+también: Street Fighter II Champion Edition|Street Fighter II'
+caratula: Street Fighter II' - Champion Edition (Japan)
+sinopsis: Los doce luchadores de la versión Champion Edition de la recreativa, incluidos los cuatro jefes, en combates uno contra
+  uno. Ocupa una HuCard de 20 megabits, de las más grandes de la consola, y NEC sacó para él un mando de seis botones.
+curiosidad: Con 20 megabits fue la HuCard más grande, y necesitaba un circuito propio para cambiar de banco.
+
+@ Dungeon Explorer
+año: 1989
+desarrolla: Atlus
+edita: Hudson Soft
+género: Rol, acción
+jugadores: 1-5
+sinopsis: Hasta cinco aventureros, cada uno con su clase, recorren mazmorras llenas de generadores de monstruos para recuperar la
+  piedra de Ora. Con el multitap pueden jugar cinco personas a la vez, y cada clase, del guerrero a la bruja, tiene su propio ataque y su magia.
+curiosidad: Fue de los primeros juegos para cinco jugadores, con el adaptador de mandos de la consola.
+
+@ Military Madness
+año: 1989
+desarrolla: Hudson Soft
+edita: Hudson Soft
+género: Estrategia
+jugadores: 1-2
+también: Nectaris
+sinopsis: Una guerra por turnos en la Luna, en un tablero de casillas hexagonales, con tanques, infantería y artillería de los dos
+  bandos. En Japón se llama Nectaris, y las fábricas de cada mapa se capturan con la infantería para conseguir más unidades.
+curiosidad: Su sistema, en el que las unidades vecinas se ayudan y se estorban, sigue siendo un modelo de juego de estrategia.
+
+@ Parasol Stars
+año: 1991
+desarrolla: Taito
+edita: Taito
+género: Plataformas
+jugadores: 1-2
+también: Parasol Stars: The Story of Bubble Bobble III
+sinopsis: Bubby y Bobby usan sus sombrillas para atrapar enemigos, lanzarlos y recoger gotas que se convierten en ataques de agua,
+  fuego o rayos. Su subtítulo, The Story of Bubble Bobble III, lo sitúa después de Rainbow Islands, y se puede jugar a dobles a la vez.
+curiosidad: Es la tercera parte de Bubble Bobble, y salió primero en la PC Engine.
+
+@ Galaga '88
+año: 1988
+desarrolla: Namco
+edita: Namco
+género: Matamarcianos
+jugadores: 1-2
+también: Galaga '90
+sinopsis: La nave lucha contra los Galaga, que llegan en formación, y puede dejarse atrapar por un rayo para rescatarla después y
+  disparar con dos. Algunos enemigos abren portales a otras dimensiones, y en las fases de baile los enemigos se mueven al ritmo de la música y dan puntos extra.
+curiosidad: En América se llamó Galaga '90. Con ciertas cápsulas la nave salta a otra dimensión, con fases y enemigos distintos.
+
+@ The Legendary Axe
+año: 1988
+desarrolla: Victor Musical Industries
+edita: NEC
+género: Acción, plataformas
+jugadores: 1
+también: Makyou Densetsu|Legendary Axe
+caratula: Legendary Axe, The (USA)
+sinopsis: Gogan sube por bosques, cuevas y templos con su hacha, que pega más fuerte cuanto más se carga, para rescatar a su
+  amiga Fria del culto de Jagu.
+curiosidad: Fue uno de los juegos más premiados del primer año de la TurboGrafx-16 en América.
+
+@ New Adventure Island
+año: 1992
+desarrolla: Hudson Soft
+edita: Hudson Soft
+género: Plataformas
+jugadores: 1
+también: Takahashi Meijin no Shin Bouken Jima
+sinopsis: Master Higgins corre y salta por las islas, comiendo fruta para no quedarse sin fuerzas y lanzando hachas, para rescatar
+  a su novia y a los niños de la isla.
+curiosidad: El protagonista se basa en Takahashi Meijin, un portavoz de Hudson famoso por pulsar el botón 16 veces por segundo.

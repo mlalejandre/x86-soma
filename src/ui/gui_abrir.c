@@ -156,6 +156,7 @@ const char *gui_app_title(int app)
     case APP_COMPRESOR: return "Compresor";   /* SOMA_460_COMPRESOR */
     case APP_MONTAJE: return "Montaje";       /* SOMA_624_MONTAJE_APP */
     case APP_PRESENTA: return "Presentaciones";   /* SOMA_633_PRES_VENTANA */
+    case APP_DESCARGAS: return "Descargas";       /* SOMA_733_GESTOR_DESCARGAS */
     default: return "Aplicacion";
     }
 }
@@ -253,6 +254,15 @@ static void gui_open_megadrive__impl(void)   /* SOMA_372_MEGADRIVE */
     g_pending_app = APP_DESKTOP;
 }
 void gui_open_megadrive(const char *rom) { int tok = gui_enter(); md_app_init(); gui_open_megadrive__impl(); if (rom && rom[0]) md_app_abre(rom); gui_leave(tok); }
+static void gui_open_descargas__impl(void)   /* SOMA_733_GESTOR_DESCARGAS */
+{
+    if (gui_win_open(APP_DESCARGAS)) return;
+    ensure_window_geom();
+    g_pending_app = APP_DESCARGAS;
+    cmd_vsoma("", 0, 0);
+    g_pending_app = APP_DESKTOP;
+}
+void gui_open_descargas(void) { int tok = gui_enter(); gestor_app_init(); gui_open_descargas__impl(); gui_leave(tok); }
 static void gui_open_calculadora__impl(void)   /* SOMA_373_MATEMATICO */
 {
     if (gui_win_open(APP_CALCULADORA)) return;

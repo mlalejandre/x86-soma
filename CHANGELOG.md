@@ -6,6 +6,394 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_750_GITHUB -->
+### Listo para publicar en GitHub (750)
+- README (aviso de la publicacion 690-750 y el apartado Consolas con los 25 sistemas), CLAUDE.md (estado hasta el 750 y como se
+  trabaja en Consolas) y los temas `megadrive` de los dos exportadores, al dia.
+- `github_check --completo --clang` con los compiladores de GitHub; licencias de lo binario revisadas (C-BIOS, imagenes de
+  RetroArch, 2048gb). Ver `docs/PARCHE_750_GITHUB.md`.
+
+<!-- SOMA_749_NOTAS -->
+### Notas y descripcion con la letra de la interfaz (749)
+- Los campos de varias lineas con `prop` se parten por el ancho medido; cursor, seleccion, clic y flechas, en su sitio. Ver
+  `docs/PARCHE_749_NOTAS_PROPORCIONALES.md`.
+
+<!-- SOMA_748_FLUIDEZ -->
+### Consolas mas fluida (748)
+- Buscar mientras se escribe, hasta 4 veces mas rapido (titulos y datos del catalogo normalizados una vez; cuentas de una pasada).
+- Los tirones se cuentan: cuadros sin pintar (la consola va atrasada) y sin mostrar (la ventana no llego); en la barra, "N saltos".
+- Ficha centrada y legible en pantalla grande; nombres de consola sin cortar. Ver `docs/PARCHE_748_FLUIDEZ.md`.
+
+<!-- SOMA_747_GUIA -->
+### Consolas guia a quien empieza (747)
+- Bienvenida en tres pasos con su boton; los juegos que no tienes, en otra fila bajo "DEL CATALOGO"; la ficha de uno que no tienes
+  dice que hacer; "Ranura N"; los controles de cada consola en un recuadro al empezar; aviso de la BIOS que falta (Coleco, Neo Geo,
+  CPC, C64) antes de jugar; el menu de pausa explica que pasa con la partida.
+- Los campos de texto devuelven el recorte de quien los pinta. Ver `docs/PARCHE_747_GUIA.md`.
+
+<!-- SOMA_746_SIN_SOLAPES -->
+### Consolas: nada se pisa en ningun tamano de ventana (746)
+- Credito de la imagen de la consola bajo la imagen; filtros que se estrechan o quedan en icono; ficha de juego con botones que bajan
+  de fila y columna derecha que se desplaza; lista de consolas con aire y botones en una fila en ventana baja.
+- Prueba nueva: textos, botones e imagenes no se cruzan ni se cortan en 800x600, 1100x760 y 1920x1080. Ver `docs/PARCHE_746_SIN_SOLAPES.md`.
+
+<!-- SOMA_745_JUEGOTECA_PULIDA -->
+### Consolas, revisada desde el jugador (745)
+- El buscador y las rutas con la letra de la interfaz (no la de ancho fijo); en "Todos los juegos" y en cada consola, primero los
+  tuyos; "Como se juega" en la ficha de cada juego; la barra de mensajes termina en "..." sin partir letras; "Esc: menu" al empezar.
+  Con el plan de mejoras: `docs/PARCHE_745_JUEGOTECA_PULIDA.md`.
+
+<!-- SOMA_744_COMMODORE64 -->
+### El Commodore 64 en Consolas (744)
+- 6510, VIC-II linea a linea (modos, sprites con choques y prioridad, scroll fino, lineas malas, bordes que se abren, IRQ de
+  raster), SID (3 voces, ADSR, filtro), las dos CIA y cartuchos .crt; en ring 3. Carga .prg y .t64 (teclea RUN), .d64 (LOAD"*",8,1
+  atendido sin 1541) y .crt. Hacen falta las ROM del C64 (las de VICE) en roms/bios. Juegoteca: 2.672 juegos (No-Intro).
+  Detalle: `docs/PARCHE_744_COMMODORE64.md`.
+
+<!-- SOMA_743_CUADRO_RAPIDO -->
+### Menos tirones al jugar: la imagen, en cuanto esta, y solo la imagen (743)
+- Mientras se juega, un cuadro nuevo pinta solo la imagen del juego (antes, la ventana entera en cada cuadro, que retrasaba al
+  hilo de la consola) y despierta al escritorio para ensenarlo al momento. Saltitos en NES y Super Nintendo.
+  Detalle: `docs/PARCHE_743_CUADRO_RAPIDO.md`.
+
+<!-- SOMA_742_BUSCA_POCO_A_POCO -->
+### Buscar ROM poco a poco, sin parar el sistema y sin perder lo encontrado (742)
+- Lo encontrado entra en la biblioteca cada segundo y en la lista cada 10 s; si la busqueda se corta, se queda. Las ROM que ya
+  tenias (misma ruta y tamano) no se vuelven a leer. El hilo va con prioridad de fondo y descansa entre lecturas del pendrive.
+  Detalle: `docs/PARCHE_742_BUSCA_POCO_A_POCO.md`.
+
+<!-- SOMA_736_AMSTRAD_CPC -->
+### El Amstrad CPC en Consolas (736)
+- Z80, Gate Array, CRTC 6845 linea a linea, 128 KB, PPI con el AY y el teclado, disquetera uPD765 (DSK normales y extendidos)
+  e instantaneas SNA; en ring 3 (emusvc). Al abrir un disco teclea RUN"programa o |CPM. Hacen falta las ROM del CPC
+  (cpc6128.rom y amsdos.rom) en roms/bios. Juegoteca: 2.719 juegos (clean-cpc-db), 1.846 con caratula.
+  Detalle: `docs/PARCHE_736_AMSTRAD_CPC.md`.
+
+<!-- SOMA_741_CBIOS -->
+### El MSX funciona sin poner ninguna BIOS: C-BIOS incluida (741)
+- Sin BIOS del MSX en roms/bios no arrancaba ningun juego. SOMA trae C-BIOS 0.33 (BSD, 48 KB, incrustada) y la usa si no
+  encuentra otra; con la de tu MSX, se usa la tuya. Detalle: `docs/PARCHE_741_CBIOS.md`.
+
+<!-- SOMA_740_TODAS_LAS_ROM -->
+### Todas las ROM de cada carpeta, la carpeta de ROM en Archivos y los graficos del Atari 7800 (740)
+- Consolas leia solo las 96 primeras entradas de cada carpeta: unas 48 ROM por consola cuando cada una tiene su caratula al
+  lado. Ahora lee la carpeta entera (hasta 20.000 entradas). "Buscar en el disco" tambien.
+- Archivos entra en /modelos/roms (la carpeta de ROM desde el 732), con "ROM y BIOS" en la barra lateral; del resto de MODELOS
+  nada. Hasta 2.048 elementos por carpeta (antes 256), ordenados por mezcla.
+- Atari 7800: las DLI saltaban una zona tarde, 320B y 320D estaban cambiados y 160B salia el doble de ancho, y la CPU no corria
+  antes de la DMA de cada linea. Textos y graficos rotos en casi todos los juegos; probado con 95 homebrew.
+  Detalle: `docs/PARCHE_740_TODAS_LAS_ROM.md`.
+
+<!-- SOMA_739_RAPIDO -->
+### Consolas rapida con miles de juegos: miniaturas, imagenes de las consolas y sin cuelgues (739)
+- Sin cuelgues: los indices de caratulas, nombres del catalogo, coleccion y ROM van por hash (antes, millones de comparaciones
+  en el hilo de la ventana); los bucles largos ceden la CPU. Caben 8.192 ROM, 4.096 juegos en tu coleccion y 16.384 caratulas.
+- Miniaturas de las caratulas (/usuario/.consolas/miniaturas): la segunda vez se pintan sin leer ni decodificar el original.
+  Dos hilos preparan las imagenes, primero lo que se ve.
+- Cada consola con su imagen (retroarch-assets de libretro, CC BY 4.0, incrustada): en la lista, la cabecera y su ficha.
+  Detalle: `docs/PARCHE_739_CONSOLAS_RAPIDAS.md`.
+
+<!-- SOMA_738_ROM_DISCO_ZIP -->
+### Buscar la ROM de un juego en el disco, y las ROM en .zip (738)
+- En la ficha de un juego que no tienes, "Buscar en el disco": eliges su ROM (o su .zip) en tus carpetas o un pendrive y queda
+  como la de ese juego, donde esta (sin copiarla), tambien al volver a buscar.
+- Cualquier consola juega una ROM dentro de un .zip (guardada o deflate, con su CRC): el nucleo solo mira los nombres; se
+  descomprime en el proceso de las consolas (ring 3). La busqueda y las descargas los aceptan. Detalle:
+  `docs/PARCHE_738_ROM_DISCO_ZIP.md`.
+
+<!-- SOMA_737_LISTA_ROMS -->
+### Consolas ya no busca ROM al abrirse: la lista de tus ROM (737)
+- Al abrir Consolas se lee la lista de tus ROM (`/etc/juegoteca_roms.txt`, vacia la primera vez); no se recorren las
+  carpetas ni el USB. Solo "Buscar ROM nuevas" (o `megadrive roms busca`) busca, en su hilo, y guarda la lista. Lo que
+  abres, bajas u ordenas se apunta sin buscar; las imagenes al lado de cada ROM se miran solo al buscar.
+- Caratulas que se bajaban pero no se guardaban: el aviso dice el motivo de la unidad y, si la carpeta de ROM no deja, se
+  guardan en /usuario/caratulas. Detalle: `docs/PARCHE_737_LISTA_ROMS.md`.
+
+<!-- SOMA_735_CARATULAS_ATARI -->
+### Caratulas que no se encontraban y los textos del Atari 2600 (735)
+- "Buscar" caratula prueba los dos servidores (thumbnails.libretro.com y GitHub) aunque el primero conteste sin la imagen
+  (un 404 o una pagina de comprobacion): Aaahh!!! Real Monsters y otras ya se encuentran. Si se baja pero no se puede
+  guardar, se dice.
+- Atari 2600: el fosforo de la tele. Los juegos que pintan media pantalla en cada cuadro (los textos de Ms. Pac-Man) ya se
+  ven enteros: la imagen es la media de los dos ultimos cuadros. Detalle: `docs/PARCHE_735_CARATULAS_ATARI.md`.
+
+<!-- SOMA_734_DECONSTRUCTOR_MD -->
+### El Deconstructor de Mega Drive, y .bin, .md y .gen en el emulador (734)
+- "Deconstruir" ya funciona con juegos de Mega Drive: codigo del 68000 en ensamblador (un archivo por cada 64 KB, con
+  etiquetas), tiles de 16 colores en PNG, sprites, el plano A, paletas y musica (VGM del YM2612 y el SN76489, y WAV).
+  "Reconstruir la ROM" la vuelve a montar identica, o con tus cambios (la suma de la cabecera se rehace). En el proceso
+  `decosvc` (ring 3). Nuevo ensamblador y desensamblador del 68000 con ida y vuelta exacta.
+- El emulador abre .bin, .md y .gen con "SEGA" en cualquier sitio de la cabecera o sin cabecera (con los vectores del 68000
+  sensatos). Detalle: `docs/PARCHE_734_DECONSTRUCTOR_MD.md`.
+
+<!-- SOMA_733_GESTOR_DESCARGAS -->
+### Descargas desde el navegador y el Gestor de descargas (733)
+- Un enlace a un archivo (.zip, una ROM, un .iso, un video...) ya no da "Contenido no soportado": se baja en el Gestor de
+  descargas y la pestana ensena su avance. Nueva aplicacion "Descargas": a trozos con Range, pausar y reanudar desde donde se
+  dejo (tambien despues de apagar), cancelar, reintentar, velocidad y tiempo que queda. La red, en netsvc (ring 3). Ordenes
+  `descargar gestor|lista|pausa|sigue|cancela|quita|limpia|ventana`. Detalle: `docs/PARCHE_733_GESTOR_DESCARGAS.md`.
+
+<!-- SOMA_732_CONSOLAS_ARREGLOS -->
+### Consolas: una sola carpeta de ROM, caratula y descripcion a mano, y arranque sin bloqueos (732)
+- Una sola carpeta de ROM, `/modelos/roms` (la particion aislada): SOMA ya escribe en ella (solo en /roms; los modelos de IA
+  siguen de solo lectura). Lo que habia en `/usuario/roms` se lleva solo, comprobado, sin pisar nada y quitando repetidos.
+- En la ficha, "Elegir imagen" / "Cambiar caratula": una imagen tuya como caratula, con vista previa; gana a las descargadas.
+- En la ficha, "Editar descripcion": tu texto de cada juego en lugar de la sinopsis (y el jugador lo usa); se puede restaurar.
+- La busqueda de ROM va en un hilo (la ventana se abre al momento) y la caratula de al lado de cada ROM se mira una vez, no en
+  cada cambio: con muchas ROM ya no se para el sistema. Detalle: `docs/PARCHE_732_CONSOLAS_ARREGLOS.md`.
+
+<!-- SOMA_731_DECONSTRUCTOR -->
+### El Deconstructor: un juego de Game Boy, desmontado y vuelto a montar (731)
+- En la ficha de un juego tuyo de Game Boy o Game Boy Color, "Deconstruir" deja en `/usuario/deconstruidos/<juego>` su codigo
+  en ensamblador (un archivo por banco), sus graficos en PNG (tiles, sprites, fondos), paletas, ondas y musica (VGM y WAV), con
+  `juego.txt` y un LEEME. "Reconstruir la ROM" la vuelve a montar: identica si no se toca, y con tus cambios si se toca un .asm o
+  un PNG. La ida y vuelta se comprueba antes de guardar. En x86_64 todo en el proceso `decosvc` (ring 3). Ordenes `megadrive
+  deconstruye|reconstruye|deconstructor`. Detalle: `docs/PARCHE_731_DECONSTRUCTOR.md`.
+
+<!-- SOMA_730_SINOPSIS -->
+### La Juegoteca, completa: sinopsis y "de que va" (730)
+- 1.466 juegos con sinopsis (antes 449): 864 nuevas escritas para SOMA, las 174 cortas completadas, y la ficha copiada entre
+  nombres de region y entre la Neo Geo y la Neo Geo CD. Los 11.552 restantes llevan un resumen hecho con sus datos, que dice que
+  lo es. Franquicias de libretro (3.676), anio y genero de toda la Neo Geo, sin los "???" de la base. Auditoria
+  (`tools/juegoteca_auditoria.py`) en `make test`. El jugador entiende "de que va el Sonic de Mega Drive". Detalle:
+  `docs/PARCHE_730_SINOPSIS.md`.
+
+<!-- SOMA_729_PANTALLA_COMPLETA -->
+### El jugador: "en pantalla completa" (729)
+- "Quiero jugar al Sonic de Mega Drive en pantalla completa": abre el juego y maximiza Consolas. Detalle:
+  `docs/PARCHE_729_PANTALLA_COMPLETA.md`.
+
+<!-- SOMA_728_CAJAS -->
+### Consolas: cajas de juego hechas aqui (728)
+- Sin caratula descargada, cada juego tiene una caja como las de la epoca: lomo negro con la consola, dibujo segun el genero,
+  titulo con sombra, genero y anio. Y la ficha de un juego tuyo ya no ofrece descargarlo. Detalle: `docs/PARCHE_728_CAJAS.md`.
+
+<!-- SOMA_727_MANDO_SOFA -->
+### Consolas desde el sofa (727)
+- Menu de pausa (continuar, guardar, cargar, reiniciar, controles, Juegoteca, cerrar) con raton, teclado o mando; la Juegoteca
+  entera con el mando (cruceta con repeticion, A, B, Start, L/R para cambiar de consola); bienvenida con botones; vista "Juegos
+  libres" y boton "Gratis" (descargar y jugar con un clic); buscar con faltas; "Continuar donde lo dejaste"; pantalla de carga.
+  Detalle: `docs/PARCHE_727_MANDO_SOFA.md`.
+
+<!-- SOMA_726_JUGADOR -->
+### El jugador: el agente que lanza videojuegos (726)
+- "Quiero jugar al Sonic de Mega Drive", "pon el ultimo juego", "sorprendeme con algo de Neo Geo", "que juegos tengo", "guarda la
+  partida", "cierra el juego", "hazme un juego de Mega Drive de naves": desde el orbe, el chat, la voz o la Terminal, al momento y sin
+  modelo. Busca con faltas y numeros dichos con letra, prefiere tus juegos, ensena la ficha si no tienes la ROM, descarga los libres,
+  y vuelve donde lo dejaste (ranura 9). Detalle: `docs/PARCHE_726_JUGADOR.md`.
+
+<!-- SOMA_725_CONSOLAS_REVISION -->
+### Consolas: Crear juego con IA, caratulas, cortes de pantalla y Atari 7800 (725)
+- "Crear juego" abre Crear con IA del Programador con el lenguaje Mega Drive (nuevo, con ideas de juegos de la consola). Las
+  caratulas, si libretro no contesta, llegan de su repositorio de GitHub, y el aviso distingue "sin conexion" de "no hay". El
+  cuadro del juego se copia en el retrazado vertical (sin cortes). MARIA recuerda su modo de escritura; SuperGame de 144 KB.
+  Detalle: `docs/PARCHE_725_CONSOLAS_REVISION.md`.
+
+<!-- SOMA_724_BARRAS_NEOGEO -->
+### Consolas: barras que se arrastran y Neo Geo AES / MVS (724)
+- Las barras de desplazamiento (rejilla, lista de consolas y, nueva, la ficha de cada consola) se arrastran y, pulsando en la
+  pista, pasan una pagina. La Neo Geo se elige AES, MVS o Auto (boton de region, `megadrive neogeo auto|aes|mvs`, se recuerda) y
+  busca su BIOS; el MVS tiene su reloj uPD4990 en hora. Detalle: `docs/PARCHE_724_BARRAS_NEOGEO.md`.
+
+<!-- SOMA_723_CREADOR_MD -->
+### Consolas: crear juegos de Mega Drive en Python, con la IA (723)
+- "Crear juego" en la Juegoteca: un .py (from megadrive import *) en /usuario/roms/megadrive, abierto en el Programador para
+  pedirselo a la IA. Se compila al abrirlo (en ring 3) a una ROM con un motor 68000 y se juega como cualquier otra.
+  Ordenes: `megadrive crea [nombre|ayuda]`, `megadrive comprueba <ruta.py>`. Detalle: `docs/PARCHE_723_CREADOR_MD.md`.
+
+<!-- SOMA_722_ICONOS -->
+### Consolas: iconos vectoriales (722)
+- La barra y la Juegoteca, con iconos de linea suavizados (md_iconos.inc) en lugar de texto; cada uno dice su nombre en un globo
+  al pasar el raton y se ilumina. Detalle: `docs/PARCHE_722_ICONOS.md`.
+
+<!-- SOMA_721_DESCARGAS -->
+### Consolas: descargar juegos desde la ficha (721)
+- 65 juegos libres (homebrew de GB, GBC y GBA con licencia declarada, de Homebrew Hub) con "Descargar gratis": enlace fijado a un
+  commit y verificado con SHA-256. Para el resto, "Descargar..." desde una direccion que pegas tu (solo se guarda si es una ROM).
+  Todo va a /usuario/roms/<consola>. Orden: `megadrive libres [baja <titulo>]`. Detalle: `docs/PARCHE_721_DESCARGAS.md`.
+
+<!-- SOMA_720_CARPETA_ROMS -->
+### Consolas: la carpeta de ROM, con una por consola (720)
+- /usuario/roms/megadrive, /gameboy, /snes... (y /bios) se crean solas; "Carpeta ROM" las abre en Archivos y "Ordenar" lleva lo que
+  bajaste a /usuario/Descargas a la carpeta de su consola. Orden: `megadrive roms [abre | ordena]`.
+  Detalle: `docs/PARCHE_720_CARPETA_ROMS.md`.
+
+<!-- SOMA_719_CONSOLAS_RITMO -->
+### Consolas: las demas, sin ralentizaciones (719)
+- Atari Lynx: Suzy dormia a la CPU el triple de la cuenta mientras pintaba sprites (sus relojes se multiplicaban otra vez por 3); un
+  sprite de pantalla completa costaba mas de un cuadro. Ahora cobra como Handy (37 % de un cuadro).
+- Revisado el resto de consolas (DMA, motores de sprites, esperas): bien. Detalle: `docs/PARCHE_719_CONSOLAS_RITMO.md`.
+
+<!-- SOMA_718_MD_FLUIDEZ -->
+### Consolas: la Mega Drive, fluida con mucho en pantalla (718)
+- La DMA del VDP se cobraba siempre como si fuera con imagen (diez veces de mas): a la 68000 le quedaba el 16 % del cuadro y los
+  juegos con muchos objetos se ralentizaban. Ahora le queda el 89 %, como en la consola.
+- VDP mas del doble de rapido, con la imagen identica punto a punto. Solo se salta un cuadro si de verdad vamos atrasados, el
+  contador dice los cuadros que se ven y la ventana ya no pinta medias imagenes. Detalle: `docs/PARCHE_718_MD_FLUIDEZ.md`.
+
+<!-- SOMA_717_REVISION_USUARIO -->
+### Consolas: revision desde el punto de vista del usuario (717)
+- La Juegoteca se abre en «Mis juegos» (solo lo que tienes) en cuanto hay ROM; las cuentas de la barra lateral se calculan
+  una vez y no en cada repintado; las caratulas se buscan por un indice del catalogo. Filtros de imagen entre 2 y 4 veces
+  mas rapidos (Nitida, Suave, Lineas, LCD y Pixel art). Detalle: `docs/PARCHE_717_REVISION_USUARIO.md`.
+
+<!-- SOMA_716_MEGACD -->
+### Consolas: Mega-CD (716)
+- La CPU secundaria, la RAM de programa, la Word RAM (2M y 1M), el gate array, el CDC, el procesador de graficos, el PCM RF5C164 y
+  el CD de audio, sobre la Mega Drive; una BIOS propia en las dos CPU (arranque, llamadas del CD y memoria de partidas), para
+  jugar sin la de Sega. Su Juegoteca, con 248 juegos. Detalle: `docs/PARCHE_716_MEGACD.md`.
+
+<!-- SOMA_715_NEOGEO_CD -->
+### Consolas: Neo Geo CD (715)
+- Discos (.cue con sus .bin, o .iso) que llegan al proceso del juego como un contenedor; la Neo Geo CD (sus RAM, la ventana de
+  $E00000, la DMA, las interrupciones y el CD de audio) sobre la Neo Geo de `ng.c`; una BIOS propia, para jugar sin la de SNK; y los
+  estados guardados de mas de 1 MiB, a trozos. Su Juegoteca, con 97 juegos. Detalle: `docs/PARCHE_715_NEOGEO_CD.md`.
+
+<!-- SOMA_714_JUEGOTECA_COMPLETA -->
+### Juegoteca: el catálogo completo de cada consola (714)
+- Todos los juegos que salieron para cada sistema (12 581, de No-Intro y MAME por libretro-database), con año, desarrolladora,
+  editora, género, jugadores y el nombre exacto de su carátula; las fichas escritas a mano siguen encima. El buscador de
+  carátulas ya no adivina los nombres. Detalle: `docs/PARCHE_714_JUEGOTECA_COMPLETA.md`.
+
+<!-- SOMA_713_NGP -->
+### Consolas: Neo Geo Pocket y Pocket Color (713)
+- Un TLCS-900/H nuevo, el K2GE (planos, sprites y paletas de gris y de color), los temporizadores con la micro-DMA, el Z80 de
+  sonido con el T6W28, el reloj y la Flash; y una BIOS propia, para jugar sin la de SNK. Sus dos Juegotecas, con 5 y 16 juegos.
+  Detalle: `docs/PARCHE_713_NGP.md`.
+
+<!-- SOMA_712_LYNX -->
+### Consolas: Atari Lynx (712)
+- Un 65SC02 nuevo (pasa la prueba de Klaus Dormann), Mikey (temporizadores encadenados por eventos, la imagen, los cuatro canales
+  de sonido, el cartucho) y Suzy (el motor de sprites entero y la unidad de calcular); y una ROM de arranque propia que descifra el
+  cargador del cartucho con la clave pública del Lynx. Pantallas giradas. Su Juegoteca, con 16 juegos. Detalle:
+  `docs/PARCHE_712_LYNX.md`.
+
+<!-- SOMA_711_32X -->
+### Consolas: 32X (711)
+- Dos SH-2 nuevos (con la DIVU, la DMA, los temporizadores y el puerto serie del chip, y que se saltan sus esperas), el VDP del 32X
+  mezclado con la imagen de la Mega Drive por la prioridad de cada punto, el sonido PWM, la cola DREQ y las interrupciones; y
+  BIOS propias, para jugar sin las de Sega. La Mega Drive se engancha con `struct md_ext`. Su Juegoteca, con 16 juegos. Detalle:
+  `docs/PARCHE_711_32X.md`.
+
+<!-- SOMA_710_GBA -->
+### Consolas: Game Boy Advance (710)
+- Un ARM7TDMI nuevo, la imagen de los seis modos con sprites afines, ventanas y mezclas, la DMA, los temporizadores, Direct Sound
+  y los canales de la Game Boy (ahora compartidos en `dmg_son.c`), SRAM, Flash y EEPROM; y una BIOS propia, para jugar sin la de
+  Nintendo. Pasan las pruebas de jsmolka de ARM, Thumb, memoria, BIOS y partidas. Su Juegoteca, con 16 juegos. Detalle:
+  `docs/PARCHE_710_GBA.md`.
+
+<!-- SOMA_709_WONDERSWAN -->
+### Consolas: WonderSwan y WonderSwan Color (709)
+- Un V30MZ nuevo (el 80186 de NEC), la imagen de los dos modelos, sus interrupciones y temporizadores a 75 cuadros por segundo, el
+  sonido, la SRAM y la EEPROM, y los juegos en vertical girados. Su Juegoteca: 9 juegos de cada una. Detalle:
+  `docs/PARCHE_709_WONDERSWAN.md`.
+
+<!-- SOMA_708_ATARI7800 -->
+### Consolas: Atari 7800 (708)
+- MARIA con sus listas de zonas y de objetos, los seis modos, el de caracteres, el DMA con huecos y la DLI; el RIOT, los dos botones
+  y los cartuchos SuperGame. El sonido de la TIA lo comparte ahora con el 2600. Su Juegoteca, con 16 juegos. Detalle:
+  `docs/PARCHE_708_ATARI7800.md`.
+
+<!-- SOMA_707_GAMEBOY -->
+### Consolas: Game Boy y Game Boy Color (707)
+- Un emulador para las dos (SM83, la imagen con sus modos, la Color con sus paletas, bancos, HDMA y doble velocidad, el sonido en
+  estéreo, MBC1, MBC2, MBC3 con reloj y MBC5 con la RAM a pilas); cpu_instrs de Blargg pasa entero. Su Juegoteca: 16 juegos de
+  Game Boy y 13 de la Color. Detalle: `docs/PARCHE_707_GAMEBOY.md`.
+
+<!-- SOMA_706_PCENGINE -->
+### Consolas: PC Engine / TurboGrafx-16 (706)
+- Las HuCards (también la de 3 Mbit y Street Fighter II), con el HuC6280, su VDC, su VCE y su sonido en estéreo, el multitap y los
+  volcados de América al revés; su Juegoteca, con 16 juegos. Detalle: `docs/PARCHE_706_PCENGINE.md`.
+
+<!-- SOMA_705_MSX -->
+### Consolas: MSX (705)
+- Cartuchos de MSX1 (sin mapeador y MegaROM Konami, Konami SCC, ASCII 8 y 16), con el AY-3-8910, el SCC y el teclado del PC
+  entero; con tu BIOS o la libre C-BIOS en `roms/bios`. Su Juegoteca, con 16 juegos. Detalle: `docs/PARCHE_705_MSX.md`.
+
+<!-- SOMA_704_COLECOVISION -->
+### Consolas: ColecoVision (704)
+- Con tu BIOS en `roms/bios`, el teclado numérico de los mandos en la fila de las cifras y el MegaCart; su Juegoteca, con 16
+  juegos. Detalle: `docs/PARCHE_704_COLECOVISION.md`.
+
+<!-- SOMA_703_SG1000 -->
+### Consolas: SG-1000 (703)
+- La primera consola de Sega, con un TMS9918A y un SN76489AN nuevos que también usarán la ColecoVision y el MSX, y su Juegoteca.
+  La barra lateral de la Juegoteca se agrupa por fabricantes. Detalle: `docs/PARCHE_703_SG1000.md`.
+
+<!-- SOMA_702_JUEGOTECA_PULIDA -->
+### Juegoteca (7): repaso de uso (702)
+- Teclado en la cuadrícula y en la ficha (flechas, Intro, Espacio, números para la nota, escribir para buscar), Jugar desde la
+  tarjeta, *Seguir jugando*, desplazamiento suave, tarjetas que se levantan bajo el ratón y la ficha con el color de su carátula.
+  Detalle: `docs/PARCHE_702_JUEGOTECA_PULIDA.md`.
+
+<!-- SOMA_701_JUEGOTECA_ORDENES -->
+### Juegoteca (6): las órdenes (701)
+- `megadrive juegoteca`, `busca`, `nota`, `favorito`, `estado` y `apunta` desde la terminal; `megadrive <título>` abre tu ROM por
+  su nombre en la enciclopedia; el buscador mira también editoras y otros nombres. Detalle (con lo que queda para los archivos
+  protegidos): `docs/PARCHE_701_JUEGOTECA_ORDENES.md`.
+
+<!-- SOMA_700_ENCICLOPEDIA_NINTENDO_SNK -->
+### Juegoteca (5): la enciclopedia de Nintendo y SNK (700)
+- 71 juegos de NES, Super Nintendo y Neo Geo (los de Neo Geo, con su nombre de MAME). La enciclopedia llega a 157 juegos de
+  las siete consolas. Detalle: `docs/PARCHE_700_ENCICLOPEDIA_NINTENDO_SNK.md`.
+
+<!-- SOMA_699_ENCICLOPEDIA_SEGA_ATARI -->
+### Juegoteca (4): la enciclopedia de Sega y Atari (699)
+- 86 juegos de Mega Drive, Master System, Game Gear y Atari 2600, con sinopsis, curiosidades y su nombre en libretro. Detalle:
+  `docs/PARCHE_699_ENCICLOPEDIA_SEGA_ATARI.md`.
+
+<!-- SOMA_698_CARATULAS -->
+### Juegoteca (3): las carátulas (698)
+- Las carátulas de tus carpetas (`caratulas`, `covers`, las de libretro, o al lado de cada ROM con su nombre) en las tarjetas y
+  la ficha, decodificadas en imgdec (ring 3) por un hilo aparte sin parar la ventana. Con *Descargar carátulas* (o
+  `megadrive caratulas descarga`), las que faltan llegan de libretro-thumbnails por netsvc. Detalle: `docs/PARCHE_698_CARATULAS.md`.
+
+<!-- SOMA_697_JUEGOTECA_VENTANA -->
+### Juegoteca (2): la ventana (697)
+- Consolas abre en la Juegoteca: vistas por consola, favoritos y jugados hace poco, carátulas (atenuadas si no tienes el juego),
+  buscador, género y orden; la ficha de cada juego (sinopsis, Jugar, favorito, estado, tu nota, tiempo, tus notas) y la de cada
+  consola. Detalle: `docs/PARCHE_697_JUEGOTECA_VENTANA.md`.
+
+<!-- SOMA_696_JUEGOTECA -->
+### Juegoteca (1): la enciclopedia y tu colección (696)
+- Fichas de las siete consolas y de sus juegos (año, estudio, género, sinopsis, curiosidades), tus ROM reconocidas por su nombre
+  (No-Intro, GoodTools, MAME) y tu colección: favorito, nota, estado, tiempo jugado, última partida y notas. Detalle:
+  `docs/PARCHE_696_JUEGOTECA.md`.
+
+<!-- SOMA_695_FILTROS -->
+### Consolas: modos de imagen (695)
+- Botón **Imagen**: nítida, suave (bilineal), líneas de barrido, **CRT** (máscara de apertura, curvatura, viñeta), LCD y píxel
+  art (Scale2x/3x). Se calculan en el proceso de ring 3 de la partida, en su núcleo, ya al tamaño de la ventana. Detalle:
+  `docs/PARCHE_695_FILTROS.md`.
+
+<!-- SOMA_694_NEOGEO_ZIP -->
+### Neo Geo: los .zip de MAME y neogeo.zip (694)
+- Los juegos como los guarda MAME (un archivo por chip) y la BIOS en `neogeo.zip`, leídos en el proceso de ring 3 con su CRC
+  comprobado. Los cartuchos cifrados (KOF 99 en adelante, Metal Slug 3...) todavía no. Detalle: `docs/PARCHE_694_NEOGEO_ZIP.md`.
+
+<!-- SOMA_693_NEOGEO_SONIDO -->
+### Neo Geo: el sonido (693)
+- El YM2610 entero: 4 canales FM (los del YM2612 de la Mega Drive), el SSG, los 6 ADPCM-A y el ADPCM-B, desde la ROM V del
+  juego. Detalle: `docs/PARCHE_693_NEOGEO_SONIDO.md`.
+
+<!-- SOMA_692_NEOGEO -->
+### Consolas: la Neo Geo (692)
+- Séptima consola, en su proceso de ring 3: 68000 y Z80, LSPC (381 sprites con contracción, encadenado y autoanimación, capa
+  fija, paletas, temporizador de línea), BIOS que pone el usuario (AES o MVS por su nombre) y archivos `.neo` de hasta 96 MiB,
+  que llegan al proceso a trozos sin pasar enteros por el núcleo. El sonido, en el 693. Detalle: `docs/PARCHE_692_NEOGEO.md`.
+
+<!-- SOMA_691_ATARI_MANDOS -->
+### Atari 2600: interruptores, paddles y SECAM (691)
+- Encima del juego, la tira «Consola:» con Reset, Select, las dos dificultades y color/blanco y negro; los paddles con el ratón
+  y la norma NTSC/PAL/SECAM. `megadrive consola ...` desde la Terminal. Detalle: `docs/PARCHE_691_ATARI_MANDOS.md`.
+
+<!-- SOMA_690_ATARI2600 -->
+### Consolas: el Atari 2600 (690)
+- Sexta consola, en su proceso de ring 3: TIA dibujada por relojes de color (jugadores, misiles, bola, campo de juego, HMOVE,
+  colisiones), su sonido, la RIOT y los cartuchos 1K/2K/4K/F8/F6/F4 (+SuperChip), FA, E0, E7 y 3F; NTSC, PAL y SECAM.
+  Interruptores de la consola en el teclado (Intro = Reset, Mayús = Select, Q/W = dificultad, E = color). Detalle:
+  `docs/PARCHE_690_ATARI2600.md`.
+
 <!-- SOMA_689_CI -->
 ### Arreglo: «Compilar y arrancar (x86_64)» de GitHub (689)
 - `fault-check` esperaba la Terminal de antes del 652 (ahora la salida larga se queda en su primera página). `make ci-nucleo`

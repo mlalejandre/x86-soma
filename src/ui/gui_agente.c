@@ -65,6 +65,7 @@ static void gui_turn_service(void)              /* bucle principal, punto seguro
     g_turn_grant = 0;
 }
 #include "agent_ruta.h"                                       /* SOMA_497_PANTALLA: ar_pantalla */
+#include "agentes_reg.h"                                     /* SOMA_726_JUGADOR */
 static void pantalla_run(const char *mision, int modo);       /* SOMA_497_PANTALLA: gui_pantalla.c */
 static void pantalla_guarda(void);
 static int g_pan_modo;                                         /* la mision que va al hilo mira la pantalla (ar_pantalla) */
@@ -72,7 +73,11 @@ static void agent_thread_main(void *arg)
 {
     (void)arg;
     const char *m = g_agent_mis_ptr ? g_agent_mis_ptr : g_agent_mission;
+    extern int md_app_jugador_crea(const char *frase, char *out, uint32_t max);
     if (g_pan_modo) pantalla_run(m, g_pan_modo);               /* SOMA_497_PANTALLA */
+    else if (md_app_jugador_crea(m, agent_last_response, AGENT_RESP_MAX)) {   /* SOMA_726_JUGADOR: un juego de Mega Drive, al Programador en su lenguaje */
+        agentes_reg_mision(m); agentes_reg_fase("jugador"); agentes_reg_fase("programador"); agentes_reg_fin(agent_last_response);
+    }
     else agent_run("soma", m);
     g_agent_thr_done = 1;
 }

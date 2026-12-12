@@ -65,7 +65,7 @@ static void mutate(void)
         uint32_t p = rn(bl), k = rn(5);
         if (k == 0) buf[p] = (char)rnd();
         else if (k == 1) { uint32_t n = rn(64) + 1; if (p + n < bl) { memmove(buf + p, buf + p + n, bl - p - n); bl -= n; } }
-        else if (k == 2) { uint32_t n = rn(200) + 1, q = rn(bl); if (bl + n < sizeof buf - 2 && q + n < bl) { memmove(buf + p + n, buf + p, bl - p); memcpy(buf + p, buf + q + (q >= p ? n : 0) < buf + bl - n ? buf + q : buf, n); bl += n; } }
+        else if (k == 2) { uint32_t n = rn(200) + 1, q = rn(bl); if (bl + n < sizeof buf - 2 && q + n < bl) { memmove(buf + p + n, buf + p, bl - p); memmove(buf + p, buf + q + (q >= p ? n : 0) < buf + bl - n ? buf + q : buf, n); bl += n;   /* SOMA_750_GITHUB: se pueden solapar */ } }
         else if (k == 3) buf[p] = "<>\"'&;:{}()/=\0\x80"[rn(15)];
         else bl = p + 1;
     }

@@ -1,5 +1,20 @@
 /* SOMA_PARCHE_NAVEGADOR: analizador lexico y sintactico de JavaScript. */
 #include "web_js_i.h"
+/* SOMA_750_GITHUB: ASan no ve los saltos de __builtin_longjmp (si los de longjmp de libc): sin avisarle, la pila que se abandona
+ * queda envenenada y con clang las pruebas fallan al azar (gcc tiene la misma regla, pero no se notaba) */
+#if defined(WEB_HOST_TEST) && defined(__has_feature)
+#if __has_feature(address_sanitizer)
+void __asan_handle_no_return(void);
+#define JS_ANTES_DE_SALTAR() __asan_handle_no_return()
+#endif
+#endif
+#if defined(WEB_HOST_TEST) && !defined(JS_ANTES_DE_SALTAR) && defined(__SANITIZE_ADDRESS__)
+void __asan_handle_no_return(void);
+#define JS_ANTES_DE_SALTAR() __asan_handle_no_return()
+#endif
+#ifndef JS_ANTES_DE_SALTAR
+#define JS_ANTES_DE_SALTAR() ((void)0)
+#endif
 
 struct pjmp { struct pjmp *up; void *jb[5]; };
 struct tok { int type; char op[5]; jstr *str; f64 num; int nl; const char *start; int line; int kw; int big; };
@@ -30,7 +45,7 @@ static void perr(struct ps *p, const char *msg)
         }
     }
     struct pjmp *j = p->jmp; if (!j) return;
-    p->jmp = j->up; __builtin_longjmp(j->jb, 1);
+    p->jmp = j->up; JS_ANTES_DE_SALTAR(); __builtin_longjmp(j->jb, 1);
 }
 static struct jn *mk(struct ps *p, int t) { struct jn *n = (struct jn *)pal(p, sizeof *n); if (!n) perr(p, "memoria agotada"); n->t = (uint8_t)t; n->line = p->tok.line;
 #ifdef WJS_DEBUG_COL
@@ -832,11 +847,15 @@ expr:
 struct jn *js_parse(struct jrt *rt, const char *src, uint32_t len, int *err_line, char *errmsg, uint32_t errmax)
 {
     struct ps *p = (struct ps *)js_alloc(rt, sizeof *p); if (!p) return 0;
+    __builtin_memset(p, 0, sizeof *p);                                   /* SOMA_750_GITHUB: tok.line se leia sin iniciar (linea 21264 en un error) */
     p->rt = rt; p->s = p->cur = src; p->e = src + len; p->line = 1; p->prev_regex_ok = 1; p->fsrc = src;
     struct jn *prog = mk(p, N_PROGRAM); struct jfi *fi = (struct jfi *)pal(p, sizeof *fi); prog->p = fi;
     struct jfc fc; fc.up = 0; fc.fi = fi; fc.is_arrow = 0; p->fc = &fc;
     struct pjmp jb; jb.up = 0; p->jmp = &jb;
-    if (__builtin_setjmp(jb.jb)) { if (err_line) *err_line = p->err_line; if (errmsg) wu_copy(errmsg, p->err, errmax); return 0; }
+    /* SOMA_750_GITHUB: tras el salto, lo que se lee va por copias volatiles (un registro puede llegar cambiado: con clang y ASan la
+     * linea del error salia 21264) */
+    struct ps *volatile vp = p; int *volatile vel = err_line; char *volatile vmsg = errmsg; volatile uint32_t vmax = errmax;
+    if (__builtin_setjmp(jb.jb)) { struct ps *q = vp; if (vel) *vel = q->err_line; if (vmsg) wu_copy(vmsg, q->err, vmax); return 0; }
     p->tok.type = TK_PUNCT; next(p);
     if (p->tok.type == TK_STR && p->tok.str && wu_streq(p->tok.str->d, "use strict")) p->strict = 1;
     int cap = 0; p->bcap = &cap; struct jn *head = 0, *tail = 0;

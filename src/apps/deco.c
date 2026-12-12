@@ -1,0 +1,612 @@
+/* SOMA_731_DECONSTRUCTOR: lo comun del Deconstructor (ver deco.h): los archivos en memoria mientras se hace la carpeta, el
+ * ensamblador (dos pasadas, con las directivas que meten los PNG, las paletas y las ondas), las vistas (lo que se cambie en un
+ * sprite o un fondo vuelve a sus tiles), volver a montar la ROM y comprobar que la carpeta da la misma ROM. Lo de cada consola
+ * esta en deco_gb.c. */
+#include "deco.h"
+#include "deco_int.h"
+#include "tlscrypto.h"
+
+/* ================================================================ texto */
+void tx_pon(struct tx *t, const char *s) { while (s && *s) tx_c(t, *s++); }
+void tx_c(struct tx *t, char c)
+{
+    if (t->err) return;
+    if (t->n + 2 > t->cap) {
+        uint32_t nc = t->cap ? t->cap * 2 : 4096; char *d = (char *)deco_alloc(nc);
+        if (!d) { t->err = 1; return; }
+        for (uint32_t i = 0; i < t->n; i++) d[i] = t->d[i];
+        if (t->d) deco_free(t->d);
+        t->d = d; t->cap = nc;
+    }
+    t->d[t->n++] = c; t->d[t->n] = 0;
+}
+void tx_num(struct tx *t, int64_t v)
+{
+    char r[24]; int m = 0; uint64_t u = v < 0 ? (uint64_t)-v : (uint64_t)v;
+    if (v < 0) tx_c(t, '-');
+    do { r[m++] = (char)('0' + u % 10); u /= 10; } while (u);
+    while (m) tx_c(t, r[--m]);
+}
+void tx_hex(struct tx *t, uint32_t v, int dig) { for (int i = dig - 1; i >= 0; i--) tx_c(t, "0123456789ABCDEF"[(v >> (i * 4)) & 15]); }
+void tx_libera(struct tx *t) { if (t->d) deco_free(t->d); t->d = 0; t->n = t->cap = 0; }
+
+uint32_t dl(const char *s) { uint32_t n = 0; while (s && s[n]) n++; return n; }
+void dcp(char *d, const char *s, uint32_t cap) { uint32_t k = 0; if (!cap) return; while (s && s[k] && k + 1 < cap) { d[k] = s[k]; k++; } d[k] = 0; }
+int dig(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return *a == *b; }
+void dzero(void *p, uint32_t n) { uint8_t *b = (uint8_t *)p; while (n--) *b++ = 0; }
+void dmov(void *d, const void *s, uint32_t n) { uint8_t *a = (uint8_t *)d; const uint8_t *b = (const uint8_t *)s; while (n--) *a++ = *b++; }
+void derr(char *err, uint32_t cap, const char *a, const char *b, const char *c)
+{
+    if (!err || !cap) return;
+    struct tx t; dzero(&t, sizeof t); tx_pon(&t, a); tx_pon(&t, b); tx_pon(&t, c);
+    dcp(err, t.d ? t.d : "", cap); tx_libera(&t);
+}
+
+/* ================================================================ los archivos de la carpeta, en memoria */
+int mfs_pon(struct mfs *m, const char *ruta, uint8_t *d, uint32_t n)
+{
+    for (uint32_t i = 0; i < m->n; i++) if (dig(m->a[i].ruta, ruta)) { if (m->a[i].d) deco_free(m->a[i].d); m->a[i].d = d; m->a[i].n = n; return 0; }
+    if (m->n >= MFS_MAX) { deco_free(d); return -1; }
+    dcp(m->a[m->n].ruta, ruta, sizeof m->a[0].ruta); m->a[m->n].d = d; m->a[m->n].n = n; m->n++;
+    return 0;
+}
+int mfs_texto(struct mfs *m, const char *ruta, struct tx *t)
+{
+    if (t->err) { tx_libera(t); return -1; }
+    uint8_t *d = (uint8_t *)t->d; uint32_t n = t->n; t->d = 0; t->n = t->cap = 0;
+    if (!d) { d = (uint8_t *)deco_alloc(1); if (!d) return -1; }
+    return mfs_pon(m, ruta, d, n);
+}
+int mfs_png(struct mfs *m, const char *ruta, const uint32_t *px, uint32_t w, uint32_t h)
+{
+    uint32_t n = 0; uint8_t *d = deco_png_hace(px, w, h, &n);
+    if (!d) return -1;
+    return mfs_pon(m, ruta, d, n);
+}
+void mfs_libera(struct mfs *m) { for (uint32_t i = 0; i < m->n; i++) if (m->a[i].d) deco_free(m->a[i].d); m->n = 0; }
+static int mfs_lee(void *ctx, const char *ruta, uint8_t **d)
+{
+    struct mfs *m = (struct mfs *)ctx;
+    for (uint32_t i = 0; i < m->n; i++) if (dig(m->a[i].ruta, ruta)) {
+        uint8_t *c = (uint8_t *)deco_alloc(m->a[i].n + 1); if (!c) return DECO_E_MEMORIA;
+        dmov(c, m->a[i].d, m->a[i].n); c[m->a[i].n] = 0; *d = c; return (int)m->a[i].n;
+    }
+    return DECO_E_LEE;
+}
+static int mfs_escribe(void *ctx, const char *ruta, const uint8_t *d, uint32_t n)
+{
+    uint8_t *c = (uint8_t *)deco_alloc(n ? n : 1); if (!c) return DECO_E_MEMORIA;
+    dmov(c, d, n);
+    return mfs_pon((struct mfs *)ctx, ruta, c, n);
+}
+
+/* ================================================================ sumas */
+uint32_t deco_crc32(const uint8_t *d, uint32_t n)
+{
+    uint32_t c = 0xFFFFFFFFu;
+    for (uint32_t i = 0; i < n; i++) { c ^= d[i]; for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1))); }
+    return ~c;
+}
+void deco_sha256(const uint8_t *d, uint32_t n, uint8_t o[32]) { sha256(d, n, o); }
+void tx_sha(struct tx *t, const uint8_t *d, uint32_t n) { uint8_t h[32]; deco_sha256(d, n, h); for (int i = 0; i < 32; i++) tx_hex(t, h[i], 2); }
+
+/* ================================================================ tiles */
+void teja_lee(int fmt, const uint8_t *b, uint8_t *idx)
+{
+    if (fmt == TEJA_2BPP) {
+        for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) idx[y * 8 + x] = (uint8_t)((b[y * 2] >> (7 - x) & 1) | (b[y * 2 + 1] >> (7 - x) & 1) << 1);
+    } else {
+        for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) { uint8_t v = b[y * 4 + x / 2]; idx[y * 8 + x] = (uint8_t)(x & 1 ? v & 15 : v >> 4); }
+    }
+}
+void teja_pon(int fmt, const uint8_t *idx, uint8_t *b)
+{
+    if (fmt == TEJA_2BPP) {
+        for (int y = 0; y < 8; y++) { uint8_t lo = 0, hi = 0; for (int x = 0; x < 8; x++) { lo |= (uint8_t)((idx[y * 8 + x] & 1) << (7 - x)); hi |= (uint8_t)((idx[y * 8 + x] >> 1 & 1) << (7 - x)); } b[y * 2] = lo; b[y * 2 + 1] = hi; }
+    } else {
+        for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x += 2) b[y * 4 + x / 2] = (uint8_t)((idx[y * 8 + x] & 15) << 4 | (idx[y * 8 + x + 1] & 15));
+    }
+}
+uint32_t teja_bytes(int fmt) { return fmt == TEJA_2BPP ? 16 : 32; }
+int teja_colores(int fmt) { return fmt == TEJA_2BPP ? 4 : 16; }
+/* el color de la lista mas parecido */
+int color_cerca(uint32_t c, const uint32_t *col, int n)
+{
+    int m = 0; int32_t mejor = 0x7FFFFFFF;
+    for (int i = 0; i < n; i++) {
+        int32_t dr = (int32_t)(c >> 16 & 255) - (int32_t)(col[i] >> 16 & 255), dg = (int32_t)(c >> 8 & 255) - (int32_t)(col[i] >> 8 & 255), db = (int32_t)(c & 255) - (int32_t)(col[i] & 255);
+        int32_t d = dr * dr + dg * dg + db * db;
+        if (d < mejor) { mejor = d; m = i; }
+    }
+    return m;
+}
+uint32_t fnv(const uint8_t *p, uint32_t n) { uint32_t h = 2166136261u; for (uint32_t i = 0; i < n; i++) { h ^= p[i]; h *= 16777619u; } return h; }
+/* una hoja de tiles (16 por fila) -> PNG en ARGB, con sus colores; los huecos del final, a cuadros */
+uint32_t *hoja_hace(int fmt, const uint8_t *d, uint32_t ntejas, const uint32_t *col, uint32_t *w, uint32_t *h)
+{
+    uint32_t filas = (ntejas + 15) / 16; if (!filas) filas = 1;
+    *w = 16 * 8; *h = filas * 8;
+    uint32_t *px = (uint32_t *)deco_alloc(*w * *h * 4); if (!px) return 0;
+    for (uint32_t t = 0; t < filas * 16; t++) {
+        uint32_t tx0 = (t % 16) * 8, ty0 = (t / 16) * 8; uint8_t idx[64];
+        if (t < ntejas) teja_lee(fmt, d + t * teja_bytes(fmt), idx);
+        for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++)
+            px[(ty0 + y) * *w + tx0 + x] = t < ntejas ? col[idx[y * 8 + x]] : (((x >> 2) ^ (y >> 2)) & 1 ? 0xFF303040u : 0xFF202030u);
+    }
+    return px;
+}
+
+/* ================================================================ el ensamblador */
+#define SIM_MAX_INI 4096
+static uint32_t shash(const char *s) { uint32_t h = 2166136261u; while (*s) { h ^= (uint8_t)*s++; h *= 16777619u; } return h; }
+static int sim_busca(struct ens *e, const char *n, int32_t *v)
+{
+    if (!e->sim_cap) return -1;
+    uint32_t i = shash(n) & (e->sim_cap - 1);
+    while (e->sim[i].nombre[0]) { if (dig(e->sim[i].nombre, n)) { *v = e->sim[i].v; return 0; } i = (i + 1) & (e->sim_cap - 1); }
+    return -1;
+}
+static int sim_fn(void *ctx, const char *n, int32_t *v)
+{
+    struct ens *e = (struct ens *)ctx;
+    int r = sim_busca(e, n, v);
+    if (r && e->pasada == 2 && !e->falta) { e->falta = 1; dcp(e->falta_n, n, sizeof e->falta_n); }
+    return r;
+}
+static int sim_pon(struct ens *e, const char *n, int32_t v)
+{
+    if (dl(n) >= sizeof e->sim[0].nombre) return -2;
+    if ((e->sim_n + 1) * 2 > e->sim_cap) {
+        uint32_t nc = e->sim_cap ? e->sim_cap * 2 : SIM_MAX_INI;
+        struct simbolo *s = (struct simbolo *)deco_alloc(nc * (uint32_t)sizeof *s);
+        if (!s) return -3;
+        dzero(s, nc * (uint32_t)sizeof *s);
+        for (uint32_t i = 0; i < e->sim_cap; i++) if (e->sim[i].nombre[0]) {
+            uint32_t j = shash(e->sim[i].nombre) & (nc - 1);
+            while (s[j].nombre[0]) j = (j + 1) & (nc - 1);
+            s[j] = e->sim[i];
+        }
+        if (e->sim) deco_free(e->sim);
+        e->sim = s; e->sim_cap = nc;
+    }
+    uint32_t i = shash(n) & (e->sim_cap - 1);
+    while (e->sim[i].nombre[0]) { if (dig(e->sim[i].nombre, n)) return e->sim[i].v == v ? 0 : -1; i = (i + 1) & (e->sim_cap - 1); }
+    dcp(e->sim[i].nombre, n, sizeof e->sim[0].nombre); e->sim[i].v = v; e->sim_n++;
+    return 0;
+}
+static int es_ident(char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.'; }
+static int mi(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
+static int palabra(const char *l, const char *w, const char **resto)
+{
+    uint32_t i = 0; while (w[i] && mi(l[i]) == w[i]) i++;
+    if (w[i] || es_ident(l[i])) return 0;
+    *resto = l + i; return 1;
+}
+static void ens_error(struct ens *e, const char *que)
+{
+    if (e->err_ya) return;
+    e->err_ya = 1;
+    struct tx t; dzero(&t, sizeof t);
+    tx_pon(&t, e->archivo); tx_pon(&t, ", l\303\255nea "); tx_num(&t, e->linea); tx_pon(&t, ": "); tx_pon(&t, que);
+    dcp(e->err, t.d ? t.d : que, sizeof e->err); tx_libera(&t);
+}
+static void emite(struct ens *e, uint8_t b)
+{
+    if (e->pasada == 2) {
+        if (e->rpos >= e->rom_tam) { ens_error(e, "se sale de la ROM"); return; }
+        if (e->escrito[e->rpos >> 3] & (1u << (e->rpos & 7))) { ens_error(e, "este byte de la ROM ya lo escribio otro trozo"); return; }
+        e->escrito[e->rpos >> 3] |= (uint8_t)(1u << (e->rpos & 7));
+        e->rom[e->rpos] = b;
+    }
+    e->rpos++; e->pc++;
+}
+/* la cadena entre comillas -> ruta. 0 bien */
+static int cadena(const char **ps, char *o, uint32_t cap)
+{
+    const char *s = *ps; while (*s == ' ' || *s == '\t') s++;
+    if (*s != '"') return -1;
+    s++; uint32_t k = 0;
+    while (*s && *s != '"') { if (k + 1 < cap) o[k++] = *s; s++; }
+    if (*s != '"') return -1;
+    o[k] = 0; *ps = s + 1;
+    for (uint32_t i = 0; o[i]; i++) if (o[i] == '.' && o[i + 1] == '.') return -1;   /* nada fuera de la carpeta */
+    if (o[0] == '/') return -1;
+    return 0;
+}
+static const char *salta(const char *s) { while (*s == ' ' || *s == '\t') s++; return s; }
+/* un archivo con tiles (PNG con sus colores en vistas o los grises de siempre) -> bytes */
+static int incluye_png(struct ens *e, const char *ruta, int fmt, int32_t ntejas, const char *resto)
+{
+    uint32_t tb = teja_bytes(fmt);
+    if (ntejas <= 0 || ntejas > 65536) { ens_error(e, "incpng: falta el numero de tiles"); return -1; }
+    if (e->pasada == 1) { e->rpos += (uint32_t)ntejas * tb; e->pc += (uint32_t)ntejas * tb; return 0; }
+    /* los colores: los que vengan detras ("#FFFFFF #AAAAAA ..."), o los grises */
+    uint32_t col[16]; int nc = teja_colores(fmt);
+    for (int i = 0; i < nc; i++) { uint32_t g = (uint32_t)(255 - i * 255 / (nc - 1)); col[i] = 0xFF000000u | g << 16 | g << 8 | g; }
+    { const char *s = resto; int i = 0;
+      while (*s && i < nc) { s = salta(s); if (*s == ',') { s++; continue; } if (*s != '#') break; s++; uint32_t v = 0; for (int k = 0; k < 6; k++) { int c = mi(s[k]); v = v * 16 + (uint32_t)(c >= 'a' ? c - 'a' + 10 : c - '0'); } col[i++] = 0xFF000000u | v; s += 6; } }
+    uint8_t *d = 0; int n = e->es->lee(e->es->ctx, ruta, &d);
+    if (n < 0) { ens_error(e, "incpng: no encuentro el archivo"); return -1; }
+    uint32_t w, h; const char *pe = 0;
+    uint32_t *px = deco_png_lee(d, (uint32_t)n, &w, &h, &pe);
+    deco_free(d);
+    if (!px) { ens_error(e, pe ? pe : "incpng: PNG que no se entiende"); return -1; }
+    if (w % 8 || h % 8 || (w / 8) * (h / 8) < (uint32_t)ntejas) { deco_free(px); ens_error(e, "incpng: el PNG ha cambiado de tamano"); return -1; }
+    uint32_t por_fila = w / 8;
+    for (int32_t t = 0; t < ntejas; t++) {
+        uint8_t idx[64], b[32];
+        uint32_t x0 = ((uint32_t)t % por_fila) * 8, y0 = ((uint32_t)t / por_fila) * 8;
+        for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) idx[y * 8 + x] = (uint8_t)color_cerca(px[(y0 + y) * w + x0 + x], col, nc);
+        teja_pon(fmt, idx, b);
+        for (uint32_t k = 0; k < tb; k++) emite(e, b[k]);
+    }
+    deco_free(px);
+    return 0;
+}
+/* un archivo de texto con valores en hexadecimal ($7FFF o 7FFF), uno por linea o separados; cada uno de "ancho" bytes */
+static int incluye_hex(struct ens *e, const char *ruta, int ancho, int32_t cuantos, int nibbles)
+{
+    if (cuantos <= 0) { ens_error(e, "falta cuantos valores"); return -1; }
+    uint32_t bytes = nibbles ? (uint32_t)cuantos / 2 : (uint32_t)cuantos * (uint32_t)ancho;
+    if (e->pasada == 1) { e->rpos += bytes; e->pc += bytes; return 0; }
+    uint8_t *d = 0; int n = e->es->lee(e->es->ctx, ruta, &d);
+    if (n < 0) { ens_error(e, "no encuentro el archivo"); return -1; }
+    int32_t hechos = 0; uint8_t medio = 0; int lleva = 0;
+    for (int i = 0; i < n && hechos < cuantos; ) {
+        char c = (char)d[i];
+        if (c == ';' || c == '#') { while (i < n && d[i] != '\n') i++; continue; }
+        int h = mi(c); int esh = (h >= '0' && h <= '9') || (h >= 'a' && h <= 'f');
+        if (c == '$') { i++; continue; }
+        if (!esh) { i++; continue; }
+        if (nibbles) {                                                  /* las ondas: 32 cifras de 4 bits */
+            uint8_t v = (uint8_t)(h >= 'a' ? h - 'a' + 10 : h - '0');
+            if (!lleva) { medio = (uint8_t)(v << 4); lleva = 1; } else { emite(e, (uint8_t)(medio | v)); lleva = 0; }
+            hechos++; i++; continue;
+        }
+        uint32_t v = 0; int k = 0;
+        while (i < n) { int x = mi((char)d[i]); if (!((x >= '0' && x <= '9') || (x >= 'a' && x <= 'f'))) break; v = v * 16 + (uint32_t)(x >= 'a' ? x - 'a' + 10 : x - '0'); i++; k++; }
+        if (k > ancho * 2) { deco_free(d); ens_error(e, "un valor tiene demasiadas cifras"); return -1; }
+        if (e->big) for (int b = ancho - 1; b >= 0; b--) emite(e, (uint8_t)(v >> (b * 8)));
+        else for (int b = 0; b < ancho; b++) emite(e, (uint8_t)(v >> (b * 8)));
+        hechos++;
+    }
+    deco_free(d);
+    if (hechos < cuantos) { ens_error(e, "faltan valores en el archivo"); return -1; }
+    return 0;
+}
+static int incluye_bin(struct ens *e, const char *ruta, int32_t cuantos)
+{
+    if (cuantos <= 0) { ens_error(e, "incbin: falta el tamano"); return -1; }
+    if (e->pasada == 1) { e->rpos += (uint32_t)cuantos; e->pc += (uint32_t)cuantos; return 0; }
+    uint8_t *d = 0; int n = e->es->lee(e->es->ctx, ruta, &d);
+    if (n < cuantos) { if (d) deco_free(d); ens_error(e, "incbin: el archivo no esta o es mas corto"); return -1; }
+    for (int32_t i = 0; i < cuantos; i++) emite(e, d[i]);
+    deco_free(d);
+    return 0;
+}
+static void linea(struct ens *e, char *l)
+{
+    /* fuera el comentario (lo que va tras ; fuera de comillas) */
+    { int dentro = 0; for (char *p = l; *p; p++) { if (*p == '"') dentro = !dentro; else if (*p == ';' && !dentro) { *p = 0; break; } } }
+    const char *s = salta(l);
+    /* etiqueta: nombre: */
+    { const char *p = s; while (es_ident(*p)) p++;
+      if (p > s && *p == ':') {
+          char n[64]; uint32_t k = (uint32_t)(p - s); if (k >= sizeof n) { ens_error(e, "etiqueta demasiado larga"); return; }
+          for (uint32_t i = 0; i < k; i++) n[i] = s[i];
+          n[k] = 0;
+          if (e->pasada == 1) { int r = sim_pon(e, n, (int32_t)e->pc); if (r == -1) { ens_error(e, "esta etiqueta ya existe en otro sitio"); return; } if (r < 0) { ens_error(e, "no caben mas etiquetas"); return; } }
+          else { int32_t v; if (!sim_busca(e, n, &v) && v != (int32_t)e->pc) { ens_error(e, "la etiqueta se ha movido entre pasadas"); return; } }
+          s = salta(p + 1);
+      } }
+    if (!*s) return;
+    const char *r;
+    if (palabra(s, "rom", &r)) { int32_t v; if (deco_expr(&r, 0, 0, &v, 0) || v < 0) { ens_error(e, "rom: falta el desplazamiento"); return; } e->rpos = (uint32_t)v; return; }
+    if (palabra(s, "org", &r)) { int32_t v; if (deco_expr(&r, 0, 0, &v, 0) || v < 0) { ens_error(e, "org: falta la direccion"); return; } e->pc = (uint32_t)v; return; }
+    if (palabra(s, "banco", &r)) return;                                /* informativo */
+    if (palabra(s, "db", &r) || palabra(s, "dw", &r) || palabra(s, "dl", &r) || palabra(s, "dc.b", &r) || palabra(s, "dc.w", &r) || palabra(s, "dc.l", &r)) {   /* SOMA_734: dc.b/dc.w/dc.l (68000) */
+        char t_ = mi(s[1]) == 'c' ? (char)mi(s[3]) : (char)mi(s[1]);
+        int ancho = t_ == 'b' ? 1 : t_ == 'w' ? 2 : 4;
+        for (;;) {
+            r = salta(r); if (!*r) break;
+            int32_t v; int sr = 0; if (deco_expr(&r, sim_fn, e, &v, &sr)) { ens_error(e, "valor que no se entiende"); return; }
+            if (sr && e->pasada == 2) { ens_error(e, "etiqueta que no existe"); return; }
+            if (ancho == 1 && e->pasada == 2 && (v < -128 || v > 255)) { ens_error(e, "db: el valor no cabe en un byte"); return; }
+            if (e->big) for (int b = ancho - 1; b >= 0; b--) emite(e, (uint8_t)(v >> (b * 8)));
+            else for (int b = 0; b < ancho; b++) emite(e, (uint8_t)(v >> (b * 8)));
+            r = salta(r); if (*r == ',') { r++; continue; }
+            if (*r) { ens_error(e, "sobra algo detras de los valores"); return; }
+            break;
+        }
+        return;
+    }
+    if (palabra(s, "ds", &r)) {
+        int32_t n, v = 0; if (deco_expr(&r, 0, 0, &n, 0) || n < 0) { ens_error(e, "ds: falta cuantos"); return; }
+        r = salta(r); if (*r == ',') { r++; if (deco_expr(&r, 0, 0, &v, 0)) { ens_error(e, "ds: el valor"); return; } }
+        for (int32_t i = 0; i < n; i++) emite(e, (uint8_t)v);
+        return;
+    }
+    if (palabra(s, "incpng", &r) || palabra(s, "incpal", &r) || palabra(s, "incwave", &r) || palabra(s, "incbin", &r)) {
+        int tipo = mi(s[3]) == 'p' && mi(s[4]) == 'n' ? 0 : mi(s[3]) == 'p' ? 1 : mi(s[3]) == 'w' ? 2 : 3;
+        char ruta[128]; if (cadena(&r, ruta, sizeof ruta)) { ens_error(e, "falta la ruta entre comillas (dentro de la carpeta)"); return; }
+        r = salta(r); if (*r == ',') r = salta(r + 1);
+        if (tipo == 0) {
+            int fmt = -1;
+            if (palabra(r, "2bpp", &r)) fmt = TEJA_2BPP; else if (palabra(r, "4bpp", &r)) fmt = TEJA_4BPP;
+            if (fmt < 0) { ens_error(e, "incpng: 2bpp o 4bpp"); return; }
+            r = salta(r); if (*r == ',') r++;
+            int32_t n; if (deco_expr(&r, 0, 0, &n, 0)) { ens_error(e, "incpng: falta el numero de tiles"); return; }
+            incluye_png(e, ruta, fmt, n, r);
+            return;
+        }
+        int32_t n; if (deco_expr(&r, 0, 0, &n, 0)) { ens_error(e, "falta cuantos"); return; }
+        if (tipo == 1) incluye_hex(e, ruta, 2, n, 0);
+        else if (tipo == 2) incluye_hex(e, ruta, 1, n, 1);
+        else incluye_bin(e, ruta, n);
+        return;
+    }
+    /* una instruccion */
+    uint8_t o[24]; const char *ee = 0;
+    e->falta = 0;
+    int n = e->cpu == ENS_LR ? lr_ensambla(s, (uint16_t)e->pc, sim_fn, e, o, &ee) : m68_ensambla(s, e->pc, sim_fn, e, o, &ee);   /* SOMA_734: el 68000 */
+    if (n <= 0) { ens_error(e, "no es una instrucci\303\263n ni una directiva que conozca"); return; }
+    if (e->pasada == 2) {
+        if (e->falta) { struct tx t; dzero(&t, sizeof t); tx_pon(&t, "la etiqueta "); tx_pon(&t, e->falta_n); tx_pon(&t, " no existe"); ens_error(e, t.d ? t.d : "etiqueta"); tx_libera(&t); return; }
+        if (ee) { ens_error(e, ee); return; }
+    }
+    for (int i = 0; i < n; i++) emite(e, o[i]);
+}
+/* una pasada sobre un archivo */
+static void pasada(struct ens *e, const uint8_t *t, uint32_t n)
+{
+    e->linea = 0;
+    char l[512];
+    for (uint32_t i = 0; i < n && !e->err_ya; ) {
+        uint32_t k = 0;
+        while (i < n && t[i] != '\n') { if (k + 1 < sizeof l && t[i] != '\r') l[k++] = (char)t[i]; i++; }
+        i++; l[k] = 0; e->linea++;
+        linea(e, l);
+    }
+}
+/* ensambla los archivos (en orden) en la ROM de e. 0 bien */
+int ens_monta(struct ens *e, const char *const *archivos, uint32_t narch)
+{
+    uint8_t **txt = (uint8_t **)deco_alloc(narch * (uint32_t)sizeof(uint8_t *)); int *tn = (int *)deco_alloc(narch * (uint32_t)sizeof(int));
+    if (!txt || !tn) { if (txt) deco_free(txt); if (tn) deco_free(tn); dcp(e->err, "sin memoria", sizeof e->err); return DECO_E_MEMORIA; }
+    for (uint32_t i = 0; i < narch; i++) txt[i] = 0;
+    int r = 0;
+    for (uint32_t i = 0; i < narch; i++) {
+        tn[i] = e->es->lee(e->es->ctx, archivos[i], &txt[i]);
+        if (tn[i] < 0) { derr(e->err, sizeof e->err, "Falta el archivo ", archivos[i], ""); r = DECO_E_LEE; goto fin; }
+    }
+    for (e->pasada = 1; e->pasada <= 2; e->pasada++) {
+        for (uint32_t i = 0; i < narch; i++) {
+            e->archivo = archivos[i]; e->rpos = 0; e->pc = 0;
+            pasada(e, txt[i], (uint32_t)tn[i]);
+            if (e->err_ya) { r = DECO_E_ENSAMBLA; goto fin; }
+        }
+    }
+fin:
+    for (uint32_t i = 0; i < narch; i++) if (txt[i]) deco_free(txt[i]);
+    deco_free(txt); deco_free(tn);
+    return r;
+}
+void ens_libera(struct ens *e) { if (e->sim) deco_free(e->sim); e->sim = 0; e->sim_cap = e->sim_n = 0; if (e->escrito) deco_free(e->escrito); e->escrito = 0; }
+
+/* ================================================================ las vistas (sprites y fondos) */
+/* vistas.txt:
+ *   vista <ruta.png> <2bpp|4bpp>
+ *   c <x> <y> <desplazamiento en la ROM, hex> <flags: 1 espejo horizontal, 2 vertical> <hash de como se vio, hex> <colores...>
+ * Un trozo cuyo dibujo ya no es el que se vio se vuelve a codificar (deshaciendo los espejos) y va a su tile de la ROM. */
+struct cambio { uint32_t off; uint8_t b[32]; char vista[48]; };
+static uint32_t hexn(const char **ps)
+{
+    const char *s = salta(*ps); uint32_t v = 0;
+    while (1) { int c = mi(*s); int h = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; if (h < 0) break; v = v * 16 + (uint32_t)h; s++; }
+    *ps = s; return v;
+}
+static uint32_t decn(const char **ps) { const char *s = salta(*ps); uint32_t v = 0; while (*s >= '0' && *s <= '9') v = v * 10 + (uint32_t)(*s++ - '0'); *ps = s; return v; }
+int vistas_aplica(const struct deco_es *es, uint8_t *rom, uint32_t rom_tam, uint32_t *cambios, char *err, uint32_t cap)
+{
+    *cambios = 0;
+    uint8_t *t = 0; int n = es->lee(es->ctx, "vistas.txt", &t);
+    if (n < 0) return 0;                                               /* sin vistas: nada que hacer */
+    uint32_t ncam = 0, capc = 256; struct cambio *cam = (struct cambio *)deco_alloc(capc * (uint32_t)sizeof *cam);
+    if (!cam) { deco_free(t); return DECO_E_MEMORIA; }
+    char vista[128]; vista[0] = 0; int fmt = TEJA_2BPP; uint32_t *px = 0, w = 0, h = 0; int r = 0;
+    for (int i = 0; i < n && !r; ) {
+        char l[512]; uint32_t k = 0;
+        while (i < n && t[i] != '\n') { if (k + 1 < sizeof l) l[k++] = (char)t[i]; i++; }
+        i++; l[k] = 0;
+        const char *s = salta(l), *q;
+        if (palabra(s, "vista", &q)) {
+            if (px) { deco_free(px); px = 0; }
+            if (cadena(&q, vista, sizeof vista)) { q = salta(q); uint32_t j = 0; while (*q && *q != ' ' && j + 1 < sizeof vista) vista[j++] = *q++; vista[j] = 0; }
+            q = salta(q); fmt = palabra(q, "4bpp", &q) ? TEJA_4BPP : TEJA_2BPP;
+            uint8_t *d = 0; int dn = es->lee(es->ctx, vista, &d);
+            if (dn < 0) continue;                                       /* la borraron: no se cambia nada */
+            const char *pe = 0; px = deco_png_lee(d, (uint32_t)dn, &w, &h, &pe); deco_free(d);
+            if (!px) { derr(err, cap, vista, ": ", pe ? pe : "no se puede leer"); r = DECO_E_FORMATO; }
+            continue;
+        }
+        if (s[0] != 'c' || s[1] != ' ' || !px) continue;
+        q = s + 1;
+        uint32_t x = decn(&q), y = decn(&q), off = hexn(&q), fl = hexn(&q), hv = hexn(&q);
+        uint32_t col[16]; int nc = 0; while (nc < 16) { q = salta(q); if (!*q) break; col[nc++] = 0xFF000000u | hexn(&q); }
+        if (nc < 2 || x + 8 > w || y + 8 > h || off + teja_bytes(fmt) > rom_tam) continue;
+        uint8_t idx[64], o[64];
+        for (int yy = 0; yy < 8; yy++) for (int xx = 0; xx < 8; xx++) idx[yy * 8 + xx] = (uint8_t)color_cerca(px[(y + (uint32_t)yy) * w + x + (uint32_t)xx], col, nc);
+        if (fnv(idx, 64) == hv) continue;                               /* como se vio: sin cambios */
+        for (int yy = 0; yy < 8; yy++) for (int xx = 0; xx < 8; xx++) o[(fl & 2 ? 7 - yy : yy) * 8 + (fl & 1 ? 7 - xx : xx)] = idx[yy * 8 + xx];
+        uint8_t b[32]; teja_pon(fmt, o, b);
+        uint32_t tb = teja_bytes(fmt);
+        int ya = 0;
+        for (uint32_t c = 0; c < ncam; c++) if (cam[c].off == off) {
+            ya = 1;
+            for (uint32_t z = 0; z < tb; z++) if (cam[c].b[z] != b[z]) {
+                struct tx e_; dzero(&e_, sizeof e_);
+                tx_pon(&e_, "El tile $"); tx_hex(&e_, off, 6); tx_pon(&e_, " se ha dibujado distinto en "); tx_pon(&e_, cam[c].vista); tx_pon(&e_, " y en "); tx_pon(&e_, vista);
+                tx_pon(&e_, ": deja uno de los dos como estaba.");
+                dcp(err, e_.d ? e_.d : "", cap); tx_libera(&e_); r = DECO_E_FORMATO; break;
+            }
+            break;
+        }
+        if (ya || r) continue;
+        if (ncam >= capc) {
+            struct cambio *nc2 = (struct cambio *)deco_alloc(capc * 2 * (uint32_t)sizeof *cam);
+            if (!nc2) { r = DECO_E_MEMORIA; break; }
+            dmov(nc2, cam, ncam * (uint32_t)sizeof *cam); deco_free(cam); cam = nc2; capc *= 2;
+        }
+        cam[ncam].off = off; dmov(cam[ncam].b, b, tb); dcp(cam[ncam].vista, vista, sizeof cam[0].vista); ncam++;
+    }
+    if (!r) for (uint32_t c = 0; c < ncam; c++) dmov(rom + cam[c].off, cam[c].b, teja_bytes(fmt));
+    *cambios = ncam;
+    if (px) deco_free(px);
+    deco_free(cam); deco_free(t);
+    return r;
+}
+
+/* ================================================================ montar la ROM de una carpeta */
+const char *deco_ext(int sis) { return sis == DECO_MD ? "md" : sis == DECO_GBC ? "gbc" : "gb"; }
+/* el valor de "clave: valor" en un texto; 0 si no esta */
+int texto_valor(const uint8_t *t, uint32_t n, const char *clave, char *o, uint32_t cap)
+{
+    uint32_t kl = dl(clave);
+    for (uint32_t i = 0; i < n; ) {
+        uint32_t j = i; while (j < n && t[j] != '\n') j++;
+        if (j - i > kl && t[i + kl] == ':') {
+            uint32_t m = 0; while (m < kl && t[i + m] == (uint8_t)clave[m]) m++;
+            if (m == kl) {
+                uint32_t a = i + kl + 1; while (a < j && (t[a] == ' ' || t[a] == '\t')) a++;
+                uint32_t k = 0; while (a < j && k + 1 < cap) { if (t[a] != '\r') o[k++] = (char)t[a]; a++; }
+                o[k] = 0; return 1;
+            }
+        }
+        i = j + 1;
+    }
+    return 0;
+}
+int deco_rehace(const struct deco_es *es, struct deco_res *r, char *err, uint32_t cap)
+{
+    dzero(r, sizeof *r);
+    if (err && cap) err[0] = 0;
+    if (es->fase) es->fase(es->ctx, DECO_F_MONTA, 0);
+    uint8_t *mapa = 0; int mn = es->lee(es->ctx, "mapa.txt", &mapa);
+    if (mn < 0) { derr(err, cap, "Esta carpeta no es del Deconstructor (falta mapa.txt).", "", ""); return DECO_E_FORMATO; }
+    char v[96]; int sis = 0; uint32_t tam = 0; int cpu = ENS_LR;
+    if (texto_valor(mapa, (uint32_t)mn, "consola", v, sizeof v)) sis = dig(v, "gb") ? DECO_GB : dig(v, "gbc") ? DECO_GBC : dig(v, "md") ? DECO_MD : 0;
+    if (texto_valor(mapa, (uint32_t)mn, "rom", v, sizeof v)) { const char *p = v; tam = decn(&p); }
+    int sumas = !(texto_valor(mapa, (uint32_t)mn, "sumas", v, sizeof v) && v[0] == 'n' && v[1] == 'o' && (v[2] == 0 || v[2] == ' '));   /* "sumas: no": la ROM no las traia bien; se dejan como esten */
+    if (!sis || tam < 0x8000 || tam > (16u << 20)) { deco_free(mapa); derr(err, cap, "mapa.txt: la consola o el tama\303\261o no se entienden.", "", ""); return DECO_E_FORMATO; }
+    if (sis == DECO_MD) cpu = ENS_68K;
+    /* los archivos de codigo, en orden: las lineas "archivo <ruta>" */
+    const char *arch[512]; char *rutas = (char *)deco_alloc(512 * 64); uint32_t na = 0;
+    if (!rutas) { deco_free(mapa); return DECO_E_MEMORIA; }
+    for (int i = 0; i < mn && na < 512; ) {
+        int j = i; while (j < mn && mapa[j] != '\n') j++;
+        if (j - i > 8 && mapa[i] == 'a' && mapa[i + 1] == 'r' && mapa[i + 2] == 'c' && mapa[i + 7] == ' ') {
+            char *d = rutas + na * 64; int k = 0; for (int x = i + 8; x < j && k < 63; x++) if (mapa[x] != '\r') d[k++] = (char)mapa[x];
+            d[k] = 0; arch[na++] = d;
+        }
+        i = j + 1;
+    }
+    deco_free(mapa);
+    if (!na) { deco_free(rutas); derr(err, cap, "mapa.txt no dice qu\303\251 archivos de c\303\263digo hay.", "", ""); return DECO_E_FORMATO; }
+    struct ens e; dzero(&e, sizeof e);
+    e.es = es; e.cpu = cpu; e.big = cpu == ENS_68K; e.rom_tam = tam;
+    e.rom = (uint8_t *)deco_alloc(tam); e.escrito = (uint8_t *)deco_alloc(tam / 8 + 1);
+    if (!e.rom || !e.escrito) { if (e.rom) deco_free(e.rom); ens_libera(&e); deco_free(rutas); return DECO_E_MEMORIA; }
+    for (uint32_t i = 0; i < tam; i++) e.rom[i] = 0xFF;
+    dzero(e.escrito, tam / 8 + 1);
+    int rr = ens_monta(&e, arch, na);
+    deco_free(rutas);
+    if (rr) { derr(err, cap, e.err, "", ""); deco_free(e.rom); ens_libera(&e); return rr; }
+    if (es->fase) es->fase(es->ctx, DECO_F_MONTA, 60);
+    uint32_t cambios = 0;
+    rr = vistas_aplica(es, e.rom, tam, &cambios, err, cap);
+    if (rr) { deco_free(e.rom); ens_libera(&e); return rr; }
+    r->cambios = cambios;
+    if ((sis == DECO_GB || sis == DECO_GBC) && sumas) deco_gb_sumas(e.rom, tam);
+    if (sis == DECO_MD && sumas) deco_md_sumas(e.rom, tam);              /* SOMA_734 */
+    /* es la original? */
+    uint8_t *jt = 0; int jn = es->lee(es->ctx, "juego.txt", &jt);
+    if (jn > 0) {
+        char sh[80]; struct tx t; dzero(&t, sizeof t); tx_sha(&t, e.rom, tam);
+        if (texto_valor(jt, (uint32_t)jn, "sha256", sh, sizeof sh) && t.d) r->identica = dig(sh, t.d);
+        tx_libera(&t); deco_free(jt);
+    }
+    struct tx nom; dzero(&nom, sizeof nom); tx_pon(&nom, "reconstruida."); tx_pon(&nom, deco_ext(sis));
+    dcp(r->rom_nombre, nom.d ? nom.d : "reconstruida", sizeof r->rom_nombre); tx_libera(&nom);
+    if (es->escribe && es->escribe(es->ctx, r->rom_nombre, e.rom, tam)) { deco_free(e.rom); ens_libera(&e); derr(err, cap, "No se pudo escribir ", r->rom_nombre, ""); return DECO_E_ESCRIBE; }
+    r->rom_tam = tam;
+    if (es->fase) es->fase(es->ctx, DECO_F_MONTA, 100);
+    r->rom_hecha = e.rom;                                              /* para quien la quiera; deco_res_libera la suelta */
+    ens_libera(&e);
+    return 0;
+}
+void deco_res_libera(struct deco_res *r)
+{
+    if (r->previa) deco_free(r->previa);
+    if (r->rom_hecha) deco_free(r->rom_hecha);
+    r->previa = 0; r->rom_hecha = 0;
+}
+
+/* ================================================================ deshacer: la carpeta, comprobada */
+static void suelta(int sis, void *captura) { if (sis == DECO_MD) deco_md_suelta(captura); else deco_gb_suelta(captura); }   /* SOMA_734 */
+int deco_deshace(int sis, const uint8_t *rom, uint32_t n, const char *nombre, const char *ficha, const struct deco_es *es,
+                 struct deco_res *r, char *err, uint32_t cap)
+{
+    dzero(r, sizeof *r);
+    if (err && cap) err[0] = 0;
+    struct mfs *m = (struct mfs *)deco_alloc((uint32_t)sizeof *m);
+    if (!m) return DECO_E_MEMORIA;
+    dzero(m, sizeof *m);
+    int x; void *captura = 0;                                              /* la partida jugada: una vez, para todos los intentos */
+    if (sis == DECO_GB || sis == DECO_GBC) x = deco_gb_deshace(sis, rom, n, nombre, ficha, es, m, r, err, cap, 0, &captura);
+    else if (sis == DECO_MD) x = deco_md_deshace(rom, n, nombre, ficha, es, m, r, err, cap, 0, &captura);   /* SOMA_734 */
+    else { derr(err, cap, "Esta consola todav\303\255a no se puede deconstruir.", "", ""); x = DECO_E_ROM; }
+    if (x) { suelta(sis, captura); mfs_libera(m); deco_free(m); deco_res_libera(r); return x; }
+    /* la prueba: con la carpeta se vuelve a montar la misma ROM; si no, con menos etiquetas, y si no, todo como datos */
+    for (int intento = 0; ; intento++) {
+        if (es->fase) es->fase(es->ctx, DECO_F_COMPRUEBA, intento * 30);
+        struct deco_es me; dzero(&me, sizeof me); me.ctx = m; me.lee = mfs_lee; me.escribe = mfs_escribe;
+        struct deco_res rr; char e2[200]; e2[0] = 0;
+        int k = deco_rehace(&me, &rr, e2, sizeof e2);
+        int igual_ = !k && rr.rom_tam == n && rr.rom_hecha;
+        if (igual_) for (uint32_t i = 0; i < n; i++) if (rr.rom_hecha[i] != rom[i]) { igual_ = 0; break; }
+        deco_res_libera(&rr);
+        { for (uint32_t i = 0; i < m->n; i++) if (dig(m->a[i].ruta, "reconstruida.gb") || dig(m->a[i].ruta, "reconstruida.gbc") || dig(m->a[i].ruta, "reconstruida.md")) {
+              deco_free(m->a[i].d); m->a[i] = m->a[--m->n]; break; } }
+        if (igual_) { r->identica = 1; break; }
+        if (intento >= 2) { suelta(sis, captura); mfs_libera(m); deco_free(m); deco_res_libera(r); derr(err, cap, "La carpeta no vuelve a dar la misma ROM: ", e2[0] ? e2 : "no s\303\251 por qu\303\251", ""); return DECO_E_VUELTA; }
+        mfs_libera(m); dzero(m, sizeof *m);
+        { uint32_t *pv = r->previa, pw = r->prev_w, ph = r->prev_h; dzero(r, sizeof *r); r->previa = pv; r->prev_w = pw; r->prev_h = ph; }
+        x = sis == DECO_MD ? deco_md_deshace(rom, n, nombre, ficha, es, m, r, err, cap, intento + 1, &captura) : deco_gb_deshace(sis, rom, n, nombre, ficha, es, m, r, err, cap, intento + 1, &captura);
+        if (x) { suelta(sis, captura); mfs_libera(m); deco_free(m); deco_res_libera(r); return x; }
+    }
+    suelta(sis, captura);
+    /* a la carpeta de verdad */
+    if (es->fase) es->fase(es->ctx, DECO_F_GUARDA, 0);
+    for (uint32_t i = 0; i < m->n; i++) {
+        if (es->cancela && es->cancela(es->ctx)) { mfs_libera(m); deco_free(m); deco_res_libera(r); return DECO_E_CANCELA; }
+        if (es->escribe(es->ctx, m->a[i].ruta, m->a[i].d, m->a[i].n)) { derr(err, cap, "No se pudo escribir ", m->a[i].ruta, ""); mfs_libera(m); deco_free(m); deco_res_libera(r); return DECO_E_ESCRIBE; }
+        r->archivos++; r->bytes += m->a[i].n;
+        if (es->fase) es->fase(es->ctx, DECO_F_GUARDA, (int)((i + 1) * 100 / m->n));
+    }
+    mfs_libera(m); deco_free(m);
+    return 0;
+}
+
+/* ================================================================ el resumen de una carpeta ya hecha (la linea "resumen" de mapa.txt) */
+int deco_resumen_de(const char *mapa, uint32_t n, struct deco_res *r)
+{
+    char v[200];
+    dzero(r, sizeof *r);
+    if (!texto_valor((const uint8_t *)mapa, n, "resumen", v, sizeof v)) return 0;
+    const char *p = v;
+    uint32_t *campo[] = { &r->codigo_archivos, &r->instrucciones, &r->datos, &r->graficos, &r->tiles_rom, &r->tiles_vistos, &r->tiles_fuera,
+                          &r->sprites, &r->fondos, &r->paletas, &r->musicas, &r->ondas, &r->ejecutado, &r->rom_tam };
+    for (uint32_t i = 0; i < sizeof campo / sizeof campo[0]; i++) { p = salta(p); *campo[i] = decn(&p); }
+    r->identica = 1;
+    return 1;
+}

@@ -19,4 +19,5 @@ int  wv_raton(int mx, int my, int x, int y, int w, int h, int wheel, int held); 
 int  wv_tecla(char c);                                   /* 1 = la ha usado */
 uint64_t wv_huella(void);                                /* cambia cuando hay que repintar */
 const char *wv_titulo(void);                             /* para la pestana ("" = el de la pagina) */
+const char *wv_estado(void);                             /* SOMA_733: lo que dice la barra de estado (0 = el de la pagina) */
 #endif

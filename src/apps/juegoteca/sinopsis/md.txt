@@ -1,0 +1,389 @@
+# SOMA_730_SINOPSIS: sinopsis escritas para juegos del catalogo de Mega Drive que no tenian (ver tools/juegoteca_gen.py: cada una
+# tiene que casar con un juego del catalogo; solo rellenan lo que falta). Mismo formato que md.txt.
+
+@ Sonic Spinball
+sinopsis: Sonic se mete en el Veg-O-Fortress del doctor Robotnik, una máquina construida dentro de un volcán, convertido en la bola de un pinball gigante. Hay que reunir las Esmeraldas del Caos de cada mesa para abrir el camino hasta el jefe y liberar a los animales.
+
+@ Sonic 3D Blast
+anio: 1996
+sinopsis: Robotnik convierte a los Flickies, unos pájaros de la Isla Flicky, en robots, y Sonic tiene que liberarlos y llevarlos hasta los anillos gigantes que los sacan de cada zona. Se juega en perspectiva isométrica, con siete zonas y sus jefes.
+
+@ Dr. Robotnik's Mean Bean Machine
+sinopsis: Robotnik quiere convertir a los habitantes de Beanville en robots y hay que frenarlo ganando duelos de alubias: caen de dos en dos y desaparecen al juntar cuatro del mismo color. Es el Puyo Puyo de Compile con los personajes de los dibujos de Sonic.
+
+@ Mortal Kombat
+desarrolla: Probe Software
+sinopsis: Siete luchadores entran en el torneo de Shang Tsung en una isla, con golpes especiales y remates finales contra el rival vencido. En Mega Drive la sangre y los remates completos se activaban con un código secreto.
+
+@ Mortal Kombat II
+desarrolla: Probe Software
+sinopsis: El torneo pasa al Mundo Exterior de Shao Kahn, con doce luchadores, entre ellos Kitana, Mileena, Jax y Kung Lao. Cada personaje tiene varios remates, además de golpes ocultos como las amistades o las transformaciones en bebé.
+
+@ Mortal Kombat 3
+desarrolla: Sculptured Software
+sinopsis: Shao Kahn invade la Tierra y solo quedan con vida los luchadores elegidos, que combaten en escenarios urbanos y pueden lanzar al rival a otro nivel de un golpe. Añade el botón de correr y las combinaciones de golpes encadenados.
+
+@ Super Street Fighter II
+sinopsis: Los dieciséis luchadores de la recreativa, con los cuatro nuevos: Cammy, Fei Long, Dee Jay y T. Hawk. La versión de Mega Drive ocupaba un cartucho de 40 megabits, de los más grandes de la consola, y añade un modo torneo para ocho.
+
+@ Golden Axe II
+anio: 1991
+sinopsis: Ax Battler, Tyris Flare y Gilius Thunderhead vuelven para derrotar a Dark Guld, que ha robado el hacha dorada. La magia se puede cargar con las pociones que dejan los ladrones, y se usa en el momento justo para elegir su fuerza.
+
+@ Shadow Dancer: The Secret of Shinobi
+sinopsis: El ninja Joe Musashi pelea contra una organización terrorista acompañado de Yamato, su perro, que muerde a los enemigos y los deja quietos para rematarlos. Es una versión propia de la recreativa, con fases y jefes distintos.
+
+@ Alex Kidd in the Enchanted Castle
+sinopsis: Alex Kidd viaja al planeta Paperock para buscar a su padre, el rey Thor, y los jefes se vencen jugando a piedra, papel o tijera. Es la única aventura de Alex Kidd en Mega Drive, con helicópteros, motos y tiendas.
+
+@ Castle of Illusion Starring Mickey Mouse
+sinopsis: La bruja Mizrabel secuestra a Minnie para quedarse con su belleza y Mickey tiene que reunir las siete gemas del arco iris recorriendo el castillo de las ilusiones. Se avanza saltando sobre los enemigos y lanzándoles manzanas y canicas.
+
+@ QuackShot Starring Donald Duck
+sinopsis: Donald encuentra un mapa del tesoro del rey Garuzia y viaja por Duckburg, México, Transilvania, la India o Egipto con un trabuco que dispara desatascadores. Cada color de desatascador abre un camino nuevo, como pegarse a las paredes para trepar.
+
+@ World of Illusion Starring Mickey Mouse and Donald Duck
+sinopsis: Mickey y Donald caen en un mundo mágico al tocar la caja de un mago, y tienen que cruzarlo para volver a casa. Se puede jugar a dobles a la vez, con zonas que solo se superan ayudándose el uno al otro.
+
+@ The Lion King
+sinopsis: Simba crece desde cachorro hasta león adulto en fases que siguen la película de Disney, del cementerio de elefantes a la estampida de los ñus. De cachorro ruge para aturdir y de adulto pelea con zarpazos para recuperar la Roca del Rey de manos de Scar.
+
+@ Phantasy Star II
+sinopsis: Mil años después del primer juego, Rolf, un agente del gobierno de Mota, investiga por qué el ordenador Mother Brain, que controla el clima del planeta, está fallando. Fue uno de los primeros juegos de rol de 16 bits, con un mapa enorme y combates por turnos.
+
+@ Phantasy Star III: Generations of Doom
+sinopsis: La historia sigue tres generaciones: el príncipe Rhys elige con quién casarse y su hijo, y luego su nieto, siguen la aventura. Según las bodas cambia el protagonista y hay cuatro finales distintos.
+
+@ Sword of Vermilion
+anio: 1989
+sinopsis: El hijo del rey de Excalabria, criado lejos de su reino, recorre el mundo para reunir los anillos de la buena fortuna y derrotar a Tsarkon. Mezcla un juego de rol en primera persona con combates de acción vistos desde arriba.
+
+@ Shining Force II
+sinopsis: El joven Bowie y sus compañeros persiguen a un ladrón que ha roto el sello que encerraba al demonio Zeon. Se combate por turnos en mapas de casillas, con más de treinta personajes que se unen al grupo y pueden promocionar de clase.
+
+@ Shining in the Darkness
+sinopsis: Un joven caballero entra en un laberinto para rescatar a la princesa Jessa y a su propio padre, secuestrados por el hechicero Dark Sol. Se explora en primera persona, casilla a casilla, con combates por turnos y una ciudad a la que volver.
+
+@ Beyond Oasis
+sinopsis: El príncipe Ali encuentra un brazalete de oro que le permite llamar a cuatro espíritus elementales: agua, fuego, sombra y planta. Es un juego de acción y aventura visto desde arriba, con golpes especiales que se hacen como en un juego de lucha.
+
+@ Light Crusader
+sinopsis: El caballero David investiga la desaparición de los vecinos de un pueblo y baja a las mazmorras que hay debajo del castillo. Es de Treasure, en perspectiva isométrica, con puzles de bloques, interruptores y magias que se combinan.
+
+@ Gauntlet IV
+anio: 1993
+sinopsis: El guerrero, la valquiria, el mago y el elfo recorren mazmorras llenas de generadores de monstruos, con la comida justa para no quedarse sin vida. La versión de Mega Drive añade un modo aventura y deja jugar a cuatro con el adaptador.
+
+@ Thunder Force III
+sinopsis: La nave Styx ataca los cinco planetas del imperio Orn para llegar a su ordenador central, Cha Os. Se puede elegir el orden de los planetas y cambiar entre las armas recogidas en cualquier momento, con una banda sonora muy recordada.
+
+@ MUSHA - Metallic Uniframe Super Hybrid Armor
+sinopsis: Terri Sanders pilota un robot volador contra la máquina Dire 51, que se ha vuelto contra los humanos en un mundo con aire de Japón feudal. Es un matamarcianos vertical de Compile, de la serie Aleste, con una banda sonora de rock.
+
+@ Herzog Zwei
+sinopsis: Dos ejércitos se enfrentan en tiempo real: cada jugador pilota un avión que se transforma en robot, fabrica unidades y las transporta por el mapa para tomar las bases del rival. Es uno de los antepasados de la estrategia en tiempo real.
+
+@ General Chaos
+anio: 1994
+sinopsis: Los generales Chaos y Havoc mandan pequeños escuadrones de soldados en combates cómicos y caóticos, con lanzallamas, bazucas y dinamita. Si dos soldados quedan cuerpo a cuerpo se pasa a una pelea a puñetazos, y se puede jugar hasta cuatro.
+
+@ Dune: The Battle for Arrakis
+desarrolla: Westwood Studios
+sinopsis: Las casas Atreides, Harkonnen y Ordos luchan por la especia del planeta Arrakis, construyendo bases y ejércitos en tiempo real. Es la versión de Mega Drive de Dune II de Westwood, el juego que fijó las bases de la estrategia en tiempo real.
+
+@ Mega Turrican
+sinopsis: Bren McGuire, con su armadura de combate, se enfrenta a The Machine en fases enormes de exploración y disparos. Su gancho permite colgarse de los techos y balancearse, y la música es de Chris Hülsbeck.
+
+@ Ghouls 'n Ghosts
+anio: 1989
+sinopsis: El caballero Arthur vuelve a por la princesa Prin Prin, a quien se ha llevado el demonio Lucifer, cruzando cementerios, cuevas y castillos. Pierde la armadura de un golpe y con otro muere, y hace falta acabar el juego dos veces para ver el final.
+
+@ Forgotten Worlds
+anio: 1989
+sinopsis: Dos soldados sin nombre vuelan con mochilas propulsoras por una Tierra arrasada por el dios Bios, disparando en las ocho direcciones con un satélite que gira a su alrededor. Con el dinero que dejan los enemigos se compran armas en la tienda de Sylphie.
+
+@ Splatterhouse 2
+sinopsis: Rick, con la máscara del terror, vuelve a la mansión del doctor West para rescatar el alma de Jennifer, su novia. Es un beat 'em up de terror con armas como tablones, escopetas y motosierras, y monstruos que se deshacen a golpes.
+
+@ Splatterhouse 3
+sinopsis: Rick, ya casado con Jennifer y con un hijo, tiene que salvarlos de unos monstruos que invaden su casa, recorriendo sus salas con un tiempo límite. Puede transformarse en un monstruo más fuerte y elegir el camino en el mapa de la mansión.
+
+@ Kid Chameleon
+anio: 1992
+sinopsis: Casey entra en un juego de realidad virtual que ha atrapado a sus amigos, y cada casco que encuentra lo transforma: en caballero, en samurái, en tanque o en mosca. Tiene más de cien fases con atajos y caminos secretos.
+
+@ Flicky
+anio: 1991
+sinopsis: Una golondrina azul llamada Flicky recoge a sus polluelos por la casa y los lleva a la puerta, mientras unos gatos y unas iguanas intentan atraparlos. Si un gato toca la cadena de polluelos, estos se dispersan y hay que volver a juntarlos.
+
+@ Columns
+anio: 1990
+sinopsis: Caen columnas de tres joyas que se pueden mover y reordenar, y desaparecen al juntar tres o más del mismo color en línea, también en diagonal. Fue el puzle con el que Sega respondió a Tetris, y llegó a Mega Drive en 1990.
+
+@ Pulseman
+sinopsis: Pulseman, hijo de un científico y de una inteligencia artificial, puede convertirse en electricidad y viajar por los cables. Lo hizo Game Freak dos años antes de su gran éxito, Pokémon, y mezcla plataformas con ataques eléctricos.
+
+@ Dynamite Headdy
+sinopsis: Headdy, una marioneta de teatro, lanza su cabeza para pegar a los enemigos y cambia de cabeza para tener poderes nuevos, como dormir, volar o rebotar. Lo hizo Treasure y todo el juego es una función, con decorados que se montan y desmontan.
+
+@ Alien Soldier
+sinopsis: Epsilon-Eagle, un mutante con cabeza de pájaro, lucha contra el grupo terrorista Scarlet en una sucesión casi continua de jefes. Lo hizo Treasure y es famoso por su dificultad: hay más de veinte jefes y muy poco tiempo entre uno y otro.
+
+@ Sparkster
+sinopsis: La zarigüeya Sparkster vuelve con su mochila cohete y su espada para rescatar a la princesa del reino de Zebulos, raptada por su rival Axel Gear. Es la segunda parte de Rocket Knight Adventures, de Konami.
+
+@ Ecco: The Tides of Time
+sinopsis: El delfín Ecco viaja al futuro para frenar a la reina de los Vortex, unos alienígenas que quieren acabar con la vida del mar. Puede transformarse en otros animales, como un tiburón o una medusa, y tiene fases en 3D en las que salta por anillos.
+
+@ Earthworm Jim 2
+sinopsis: Psy-Crow rapta a la princesa Lo-que-sea y Jim la persigue por fases que cambian de juego cada vez, desde un concurso de preguntas hasta salvar cachorros que caen. Snott, su mocoso amigo, le sirve de paracaídas y de gancho.
+
+@ The Adventures of Batman & Robin
+sinopsis: Batman se enfrenta al Joker, Dos Caras, el Sombrerero Loco y Mr. Freeze en una Gotham de dibujos animados, con fases de pie, en vuelo y en el batmóvil. Lo hizo Clockwork Tortoise y es famoso por sus efectos y su dificultad.
+
+@ Teenage Mutant Ninja Turtles: The Hyperstone Heist
+sinopsis: Shredder roba una piedra mágica, la Hiperpiedra, y encoge Nueva York, y las cuatro tortugas salen a recuperarla calle a calle. Se puede jugar a dobles y cada tortuga tiene su arma, del bastón de Donatello a los sai de Raphael.
+
+@ Teenage Mutant Ninja Turtles: Tournament Fighters
+sinopsis: Las tortugas y otros luchadores combaten uno contra uno para rescatar a Splinter y a April, raptados por Krang, en un juego de lucha al estilo de Street Fighter II. La versión de Mega Drive es distinta de la de Super Nintendo, con personajes propios.
+
+@ X-Men
+sinopsis: Mojo atrapa a los X-Men en la Sala de Peligro y hay que salir de ella con Cíclope, Lobezno, Gambito y Rondador Nocturno, cada uno con sus poderes. En un momento el juego pide reiniciar la consola para seguir, un truco famoso.
+
+@ Spider-Man vs. The Kingpin
+sinopsis: Kingpin culpa a Spider-Man de una bomba en Nueva York y el héroe tiene 24 horas para encontrar las llaves que la desactivan, enfrentándose a sus villanos. Puede hacer fotos de los enemigos para venderlas y comprar cartuchos de telaraña.
+
+@ Mickey Mania
+sinopsis: Mickey recorre sus propios dibujos animados, desde Steamboat Willie en blanco y negro hasta El príncipe y el mendigo, buscando al Mickey de cada época. Tiene escenas famosas, como la persecución del alce que corre hacia la pantalla.
+
+@ ToeJam & Earl in Panic on Funkotron
+sinopsis: Los dos alienígenas vuelven a su planeta, Funkotron, pero unos terrícolas los han seguido y hay que atraparlos en frascos y mandarlos de vuelta a la Tierra. A diferencia del primero, es un juego de plataformas con fases fijas.
+
+@ Road Rash II
+sinopsis: Carreras ilegales de motos por carreteras de Estados Unidos, en las que se puede pegar a los rivales con puños, porras y cadenas. Con lo que se gana se compran motos más rápidas, y hay pantalla partida para dos.
+
+@ Road Rash 3
+sinopsis: Las carreras salen de Estados Unidos y pasan por Brasil, Inglaterra, Alemania, Italia, Kenia, Australia y Japón. Se pueden mejorar las piezas de la moto y hay armas nuevas, como la picana eléctrica.
+
+@ FIFA International Soccer
+sinopsis: El primer FIFA de Electronic Arts, con selecciones nacionales y una vista isométrica del campo que llamó mucho la atención. Se puede jugar hasta cuatro con el adaptador, y los jugadores hacen chilenas y entradas con los tacos por delante.
+
+@ NHL '94
+anio: 1993
+sinopsis: Hockey sobre hielo con todos los equipos de la NHL, sus jugadores reales y unas tandas de penaltis uno contra uno. Muchos lo consideran el mejor juego de hockey de su época, con un control muy rápido y la táctica de cada línea.
+
+@ Sensible Soccer
+sinopsis: Fútbol visto desde muy arriba, con jugadores diminutos y un control muy rápido en el que el balón no se pega al pie. Es de Sensible Software y destaca por el efecto que se le da al balón después de chutar.
+
+@ Mutant League Football
+sinopsis: Fútbol americano con monstruos, esqueletos y robots, en campos llenos de minas, fosos y fuego. Se puede ganar matando a los jugadores del rival, sobornar al árbitro o hacer jugadas sucias, con un humor muy de los noventa.
+
+@ Micro Machines 2: Turbo Tournament
+sinopsis: Coches de juguete compiten por circuitos hechos con objetos de casa, como mesas de billar, jardines o la bañera. El cartucho J-Cart trae dos puertos para mandos y deja jugar a cuatro sin adaptador.
+
+@ Virtua Racing
+sinopsis: Las carreras en polígonos de la recreativa de Sega, en tres circuitos y con cuatro vistas para elegir. Para moverlas en la Mega Drive, el cartucho lleva un chip propio, el SVP, y fue de los más caros de su tiempo.
+
+@ Virtua Fighter 2
+anio: 1996
+sinopsis: Los luchadores de Virtua Fighter 2, como Akira, Lau o Shun Di, pasados a 2D para poder llegar a la Mega Drive. Mantiene los golpes y las llaves de la recreativa en un juego de lucha de los últimos años de la consola.
+
+@ OutRun
+sinopsis: Un Ferrari descapotable recorre carreteras de costa, montaña y desierto, y en cada cruce se elige entre dos caminos, con cinco metas distintas. Antes de salir se escoge la música que suena en la radio del coche.
+
+@ Super Hang-On
+sinopsis: Carreras de motos por cuatro continentes, de África a Europa, con un turbo que se activa al llegar a la velocidad máxima. Añade un modo original en el que se gana dinero para mejorar las piezas de la moto.
+
+@ Super Monaco GP
+sinopsis: Carreras de Fórmula 1 por los circuitos del campeonato, con un modo de temporada en el que se cambia de equipo según los resultados. Se ve desde dentro de la cabina, con los retrovisores a los lados.
+
+@ Ayrton Senna's Super Monaco GP II
+sinopsis: Ayrton Senna dio su nombre y su consejo a esta segunda parte, en la que se puede correr un campeonato completo o una temporada con él como rival. Cada circuito tiene una presentación con los consejos del piloto.
+
+@ Bonanza Bros.
+anio: 1991
+sinopsis: Dos ladrones, Mobo y Robo, entran en bancos, casinos y mansiones para robar objetos, esquivando o aturdiendo a los guardias. La pantalla se divide en dos, una para cada jugador, incluso si se juega solo.
+
+@ The Ooze
+sinopsis: Un científico es convertido en un charco de baba tóxica y se abre paso por las alcantarillas para vengarse de quienes le hicieron eso. La baba crece al absorber más, y puede escupir y estirar su cuerpo para alcanzar a los enemigos.
+
+@ Zombies Ate My Neighbors
+sinopsis: Zeke y Julie recorren barrios, centros comerciales y castillos con pistolas de agua y otras armas caseras para salvar a sus vecinos de los zombis. Cada fase homenajea una película de terror, con momias, hombres lobo y hormigas gigantes.
+
+@ Lemmings
+sinopsis: Unas criaturas pequeñas caminan sin parar hacia delante, y hay que darles órdenes, como cavar, construir escaleras o bloquear el paso, para guiarlas hasta la salida. Cada nivel exige salvar a un número mínimo de ellas.
+
+@ Midnight Resistance
+sinopsis: Un soldado lucha contra el ejército del dictador King Crimson para rescatar a su familia, disparando en todas direcciones con un mando que gira el arma. Las llaves que dejan los enemigos abren la armería entre fases.
+
+@ Truxton
+sinopsis: El piloto de la nave Super Fighter defiende el planeta Borogo de una flota alienígena, en un matamarcianos vertical de Toaplan. Su arma más famosa es el rayo azul, que se dobla buscando a los enemigos, y la bomba con forma de calavera.
+
+@ Hellfire
+sinopsis: La nave CNCS1 lucha contra el emperador Black Nebula y puede cambiar la dirección de su disparo, hacia delante, hacia atrás, en vertical o en diagonal. Es un matamarcianos horizontal de Toaplan, con una dificultad muy alta.
+
+@ Elemental Master
+sinopsis: El mago Laden se enfrenta a su hermano Roswell, poseído por el demonio Gryzor, disparando magias elementales en un matamarcianos de desplazamiento vertical. Se puede disparar hacia arriba o hacia abajo, y las fases se eligen en el orden que se quiera.
+
+@ Wonder Boy in Monster World
+anio: 1991
+sinopsis: El joven Shion sale a salvar Monster World de una invasión de monstruos, con armas, armaduras y botas que compra y que le permiten llegar a zonas nuevas. Es una de las entregas más completas de la serie Wonder Boy, con mucho de juego de rol.
+
+@ Monster World IV
+sinopsis: Asha, una joven de un desierto de inspiración árabe, sale a buscar a los espíritus que han desaparecido, ayudada por Pepelogoo, una criatura azul que vuela. Solo salió en Japón en su época y se tradujo al inglés en 2012.
+
+@ Warsong
+sinopsis: El príncipe Garett recupera el reino de Baltia tras la invasión del imperio Dalsis, en batallas por turnos en las que cada comandante dirige a sus propias tropas. En Japón se llama Langrisser, y es la primera entrega de esa saga.
+
+@ Ranger X
+sinopsis: Un robot con mochila propulsora defiende la Tierra de un ejército de invasores, ayudado por una moto que le sigue y que se puede controlar por separado. Fue muy alabado por sus gráficos, que parecían imposibles para la Mega Drive.
+
+@ Jurassic Park
+sinopsis: Se elige entre el doctor Grant, que huye de la isla con armas tranquilizantes, y un velocirraptor que se escapa de los humanos. La versión de Mega Drive tiene gráficos hechos a partir de modelos en 3D y sonido grabado.
+
+@ Cool Spot
+desarrolla: Virgin Games
+sinopsis: Spot, la mascota roja de 7 Up, rescata a otros Spots atrapados en jaulas por una playa, un muelle y una casa de juguetes. Para abrir cada jaula hay que reunir un número de puntos rojos, y la animación del personaje fue muy alabada.
+
+@ Global Gladiators
+desarrolla: Virgin Games
+sinopsis: Mick y Mack, dos chicos de los anuncios de McDonald's, limpian el planeta de baba tóxica con unas pistolas de gelatina, recogiendo los arcos dorados del restaurante. Lo hizo Virgin Games, el estudio de Aladdin y Cool Spot.
+
+@ Taz-Mania
+sinopsis: El demonio de Tasmania busca un huevo gigante por la isla, girando como un tornado para derribar a los enemigos y comiendo todo lo que encuentra. Se basa en la serie de dibujos de la Warner y en la mitología de su personaje.
+
+@ Pitfall: The Mayan Adventure
+sinopsis: Pitfall Harry Jr. busca a su padre, perdido en la selva maya, armado con un látigo, piedras y un bumerán. Dentro del juego se esconde el Pitfall! original de Atari 2600 como secreto.
+
+@ Prince of Persia
+sinopsis: El príncipe tiene una hora para escapar de las mazmorras del visir Jaffar y rescatar a la princesa, con saltos precisos, trampas y combates a espada. La animación de los movimientos se hizo a partir de grabaciones de una persona real.
+
+@ Flashback: The Quest for Identity
+sinopsis: Conrad Hart despierta en un planeta selvático sin recuerdos y descubre que unos alienígenas se han infiltrado en la Tierra. Con animaciones hechas a partir de grabaciones reales, mezcla plataformas, disparos y puzles.
+
+@ Out of This World
+sinopsis: Un científico, Lester, acaba en un planeta extraño tras un accidente con su acelerador de partículas y huye con un compañero alienígena. Es la versión para consola de Another World, de Éric Chahi, casi sin texto ni interfaz.
+
+@ Sub-Terrania
+sinopsis: Una nave lucha contra la gravedad, el combustible y los enemigos en cuevas subterráneas para rescatar a unos mineros atrapados. Hay que dominar el empuje del motor para no estrellarse contra las paredes.
+
+@ Jungle Strike
+anio: 1993
+sinopsis: Un helicóptero Comanche persigue al hijo de un dictador y a un señor de la droga que amenazan Washington, en misiones vistas en perspectiva isométrica. Además del helicóptero se pueden pilotar una moto, un aerodeslizador y un avión.
+
+@ Urban Strike
+anio: 1994
+sinopsis: En 2001, un millonario prepara un ataque contra Estados Unidos y un helicóptero lo persigue de San Francisco a Las Vegas o Nueva York. Es la tercera parte de la serie Strike de Electronic Arts, con misiones a pie dentro de los edificios.
+
+@ Eternal Champions
+sinopsis: Nueve luchadores de distintas épocas, que murieron injustamente, reciben una segunda oportunidad de vivir si ganan un torneo organizado por el Eterno Campeón. Fue la respuesta de Sega a Street Fighter, con remates propios en cada escenario.
+
+@ Fatal Fury
+sinopsis: Terry y Andy Bogard y su amigo Joe Higashi entran en el torneo King of Fighters de South Town para vengarse de Geese Howard. Los combates tienen dos planos y se puede saltar de uno a otro para esquivar los ataques.
+
+@ Samurai Shodown
+sinopsis: Duelos a espada en el Japón del siglo XVIII, con golpes que quitan media barra de vida y una barra de rabia que se llena al recibir daño. La versión de Mega Drive no tiene a Earthquake, uno de los luchadores de la recreativa.
+
+@ Rolling Thunder 2
+sinopsis: Los agentes Albatross y Leila combaten a la organización Geldra, entrando por las puertas de los edificios para esconderse o recoger munición. Se puede jugar a dobles a la vez, a diferencia de la primera parte.
+
+@ Battletoads-Double Dragon
+sinopsis: Los Battletoads y los hermanos Lee de Double Dragon se unen contra la Reina Oscura y los Shadow Warriors, en fases de peleas, de motos y de descenso con cuerda. Se puede jugar a dobles con cualquiera de los cinco personajes.
+
+@ Tiny Toon Adventures: Buster's Hidden Treasure
+sinopsis: Montana Max roba un mapa del tesoro y Buster Bunny recorre bosques, cuevas y barcos para encontrarlo antes que él, con la ayuda de sus amigos. Lo hizo Konami, con un ritmo y una velocidad que recuerdan a Sonic.
+
+@ Mega Bomberman
+sinopsis: Bomberman coloca bombas para abrirse paso y derrotar a los enemigos, montado a veces en los Louies, unos canguros con poderes. Su modo de batalla deja jugar hasta cuatro, y es el gran atractivo de la serie.
+
+@ Puggsy
+sinopsis: Un alienígena naranja estrella su nave en una isla y los mapaches del lugar se la roban, y tiene que recuperarla recogiendo y usando objetos en cada fase. Muchos puzles se resuelven apilando, lanzando o usando las cosas que encuentra.
+
+@ Puyo Puyo
+sinopsis: Caen parejas de gotas de colores que desaparecen al juntar cuatro iguales, y las cadenas mandan piedras al campo del rival. Arle Nadja, la protagonista, se enfrenta a monstruos en duelos, y fue un éxito enorme en Japón.
+
+@ Alien Storm
+sinopsis: Tres cazadores de alienígenas, Gordon, Karla y Scooter, limpian la ciudad de invasores con armas de energía. Alterna peleas de lado, fases de tiro en primera persona y otras en las que se corre a toda velocidad por la calle.
+
+@ Vectorman 2
+sinopsis: Vectorman vuelve para acabar con una plaga de insectos mutantes que invaden la Tierra, transformándose en ellos tras vencerlos. Mantiene los gráficos de modelos en 3D prerrenderizados de la primera parte.
+
+@ Chakan
+anio: 1992
+sinopsis: Chakan, un espadachín condenado a no morir, recorre el infierno y otros mundos para acabar con el mal y ganarse el descanso eterno. Usa dos espadas y pociones alquímicas que mezcla para tener poderes.
+
+@ Advanced Busterhawk Gley Lancer
+sinopsis: Lucia, una joven piloto, roba un caza prototipo para salvar a su padre, raptado por los invasores alienígenas. Antes de empezar se eligen el comportamiento de las dos naves que la siguen, que disparan solas o en una dirección fija.
+
+@ Shadow of the Beast
+anio: 1992
+sinopsis: Aarbron, un humano convertido en bestia por el señor oscuro Maletoth, se rebela para recuperar su forma y vengar a su padre. Llegó desde el Amiga, donde fue famoso por sus fondos con muchos planos de desplazamiento.
+
+@ The Story of Thor
+anio: 1994
+sinopsis: Es el nombre europeo de Beyond Oasis: el príncipe Ali llama a cuatro espíritus elementales con un brazalete de oro para vencer al portador del brazalete de plata. Es un juego de acción y aventura visto desde arriba.
+
+@ Wiz 'n' Liz
+sinopsis: Dos magos recogen conejos por el escenario a toda velocidad, liberando letras y frutas con las que preparan pociones. Se juega contrarreloj y la pantalla se parte cuando juegan dos.
+
+# el mismo juego con el nombre de otra region (igual: copia la ficha del otro)
+
+@ Castlevania - The New Generation
+igual: Castlevania: Bloodlines
+
+@ Contra - The Hard Corps
+igual: Contra: Hard Corps
+
+@ Desert Strike - Wangan Sakusen
+igual: Desert Strike: Return to the Gulf
+
+@ Flashback
+igual: Flashback - The Quest for Identity
+
+@ Jungle Strike - Uketsugareta Kyouki
+igual: Jungle Strike
+
+@ Landstalker - Die Schaetze von Koenig Nolo
+igual: Landstalker
+
+@ Landstalker - Koutei no Zaihou
+igual: Landstalker
+
+@ Landstalker - Le Tresor du Roi Nole
+igual: Landstalker
+
+@ Landstalker - The Treasures of King Nole
+igual: Landstalker
+
+@ Mickey Mania - The Timeless Adventures of Mickey Mouse
+igual: Mickey Mania
+
+@ Phantasy Star II - Kaerazaru Toki no Owari ni
+igual: Phantasy Star II
+
+@ Ristar - The Shooting Star
+igual: Ristar
+
+@ Shadow of the Beast - Mashou no Okite
+igual: Shadow of the Beast
+
+@ Shining Force - Kamigami no Isan
+igual: Shining Force
+
+@ Shining Force II - Inishie no Fuuin
+igual: Shining Force II
+
+@ Super Street Fighter II - The New Challengers
+igual: Super Street Fighter II
+
+@ The Story of Thor - Hikari o Tsugumono
+igual: The Story of Thor
+
+@ Wiz 'n' Liz - The Frantic Wabbit Wescue
+igual: Wiz 'N' Liz
+
+@ Sparkster - Rocket Knight Adventures 2
+igual: Sparkster
+
+@ Teenage Mutant Ninja Turtles - Return of the Shredder
+igual: Teenage Mutant Ninja Turtles - The Hyperstone Heist

@@ -18,9 +18,21 @@
 #include "thread.h"
 #include "audio_sys.h"
 #include "mandos.h"         /* SOMA_382_MANDOS: mandos USB */
+#include "emu_filtro.h"     /* SOMA_695_FILTROS: los modos de imagen */
+#include "juegoteca.h"      /* SOMA_696_JUEGOTECA: la enciclopedia y tu coleccion */
+#include "jt_caratula.h"    /* SOMA_698_CARATULAS */
+#include "jt_consolas_img.h"   /* SOMA_739_RAPIDO */
+#include "emu_bios_libres.h"   /* SOMA_741_CBIOS */
+#include "disco.h"          /* SOMA_715_NEOGEO_CD: los discos (.cue y .iso) */
+#include "web_img.h"        /* SOMA_698: las caratulas se decodifican en imgdec (ring 3) */
+#include "web_net.h"        /* SOMA_698: y se descargan por netsvc (ring 3) */
+#include "mutex.h"
+#include "tlscrypto.h"      /* SOMA_721_DESCARGAS: el SHA-256 de los juegos libres */
+#include "mdpy.h"           /* SOMA_723_CREADOR_MD: los juegos en Python */
 #ifndef WEB_HOST_TEST
 #include "unidades.h"       /* SOMA_384_ROMS_USB: Mi unidad (exFAT) y los pendrives */
 #include "medios.h"
+#include "hora.h"           /* SOMA_696_JUEGOTECA: la fecha de la ultima partida */
 #include "smp.h"            /* SOMA_449_CONSOLAS: el cuadro en otro nucleo */
 #endif
 #if defined(__x86_64__) && !defined(WEB_HOST_TEST)
@@ -47,6 +59,8 @@ extern int keyboard_shift_held(void);
 #define FW 512                      /* SOMA_378: el cuadro mas grande que se copia (ancho y alto) */
 #define FH 480
 #define FREC 48000
+#define EMU_PIEZA_MAX_K (8u << 20)   /* SOMA_692: una pieza de la BIOS, como mucho (= EMU_PIEZA_MAX; SOMA_694: neogeo.zip) */
+#define EMU_PIEZAS_K 5               /* (= EMU_PIEZAS: en AArch64 y en las pruebas no se incluye emu_abi.h) */
 
 /* ---------------------------------------------------------------- cadenas */
 static uint32_t sl(const char *s) { uint32_t n = 0; while (s && s[n]) n++; return n; }
@@ -61,6 +75,15 @@ int md_es_rom(const char *n) { return acaba(n, ".md") || acaba(n, ".gen") || aca
 int md_cabecera_ok(const uint8_t *c, uint32_t n, uint32_t tam)
 {
     if (n >= 0x105 && ((c[0x100] == 'S' && c[0x101] == 'E' && c[0x102] == 'G' && c[0x103] == 'A') || (c[0x101] == 'S' && c[0x102] == 'E' && c[0x103] == 'G' && c[0x104] == 'A'))) return 1;
+    /* SOMA_734_MD_EXTENSIONES: "SEGA" mas adelante en el campo de sistema ("   SEGA GENESIS"), en minusculas... */
+    if (n >= 0x110) for (uint32_t i = 0x100; i + 4 <= 0x110; i++) if ((c[i] | 32) == 's' && (c[i + 1] | 32) == 'e' && (c[i + 2] | 32) == 'g' && (c[i + 3] | 32) == 'a') return 1;
+    /* ...o sin cabecera (homebrew): los vectores del 68000 tienen sentido. La pila en la RAM ($FF0000-$FFFFFF, o 0) y el arranque,
+     * par, dentro de la ROM y detras de la cabecera. Un texto (un .md de Markdown) no puede tener los bytes $00 y $FF ahi */
+    if (n >= 8 && tam >= 0x400) {
+        uint32_t ssp = (uint32_t)c[0] << 24 | (uint32_t)c[1] << 16 | (uint32_t)c[2] << 8 | c[3], pc = (uint32_t)c[4] << 24 | (uint32_t)c[5] << 16 | (uint32_t)c[6] << 8 | c[7];
+        int pila = ssp == 0 || ((ssp >> 24 == 0 || ssp >> 24 == 0xFF) && (ssp >> 16 & 0xFF) == 0xFF && !(ssp & 1));
+        if (pila && !(pc & 1) && pc >= 0x200 && pc < tam && pc >> 24 == 0) return 1;
+    }
     if (n >= 10 && c[8] == 0xAA && c[9] == 0xBB && tam > 512 && (tam - 512) % 16384 == 0) return 1;      /* SMD */
     if (n >= 0x105 && c[0x100] == 'E' && c[0x101] == 'S' && c[0x102] == 'A' && c[0x103] == 'G') return 1; /* bytes cambiados */
     return 0;
@@ -99,23 +122,240 @@ static uint8_t *lee_archivo(const char *ruta, uint32_t *n, uint32_t max, uint8_t
 #endif
 }
 
+/* SOMA_692_NEOGEO: tamano y un trozo de un archivo, sin leerlo entero (las ROM de Neo Geo pasan de 8 MB) */
+static int64_t tam_arch(const char *ruta)
+{
+    int t = vfs_size(ruta);
+    if (t >= 0) return t;
+#ifndef WEB_HOST_TEST
+    int e = 0; struct bigfs *fs = bigfs_sys(&e); uint32_t ino; struct bigfs_stat st;
+    if (fs && bigfs_lookup(fs, ruta, &ino) == (int)BIGFS_T_FILE && bigfs_stat(fs, ino, &st) >= 0) return (int64_t)st.size;
+#endif
+    return -1;
+}
+static int64_t tam_archivo(const char *ruta) { return tam_arch(ruta); }
+static int lee_arch(const char *ruta, uint64_t off, uint8_t *b, uint32_t n)
+{
+    if (vfs_size(ruta) >= 0) return vfs_read_at(ruta, off, b, n) == (int)n ? 0 : -1;
+#ifndef WEB_HOST_TEST
+    int e = 0; struct bigfs *fs = bigfs_sys(&e); uint32_t ino;
+    if (fs && bigfs_lookup(fs, ruta, &ino) == (int)BIGFS_T_FILE) return bigfs_read(fs, ino, off, b, n) == (int64_t)n ? 0 : -1;
+#endif
+    return -1;
+}
+/* SOMA_715_NEOGEO_CD: un disco (un .cue con sus .bin, o un .iso) se lee como un solo archivo, el contenedor de disco.h: su cabecera
+ * (hecha aqui) y detras los archivos seguidos. El proceso de la consola no abre archivos: le llega asi, como una ROM grande */
+struct dv { int activo; char ruta[220]; uint8_t cab[DISCO_CAB]; int n; char arch[DISCO_ARCH][220]; uint64_t tam[DISCO_ARCH], total; };
+static struct dv g_dv;                       /* el del juego que se carga (lo lee el hilo de la consola) */
+static int dv_lee(const struct dv *d, uint64_t off, uint8_t *b, uint32_t n)
+{
+    if (off + n > d->total) return -1;
+    while (n) {
+        if (off < DISCO_CAB) { uint32_t k = DISCO_CAB - (uint32_t)off; if (k > n) k = n; for (uint32_t i = 0; i < k; i++) b[i] = d->cab[off + i]; off += k; b += k; n -= k; continue; }
+        uint64_t o = off - DISCO_CAB; int f = 0;
+        while (f < d->n && o >= d->tam[f]) { o -= d->tam[f]; f++; }
+        if (f >= d->n) return -1;
+        uint32_t k = d->tam[f] - o < n ? (uint32_t)(d->tam[f] - o) : n;
+        if (lee_arch(d->arch[f], o, b, k)) return -1;
+        off += k; b += k; n -= k;
+    }
+    return 0;
+}
+static int dv_lee_cb(void *ctx, uint64_t off, uint8_t *b, uint32_t n) { return dv_lee((const struct dv *)ctx, off, b, n); }
+static int dv_prepara(struct dv *d, const char *ruta)                /* 0 bien */
+{
+    d->activo = 0; d->n = 0; d->total = 0;
+    if (!disco_es_ext(ruta)) return -1;
+    char dir[220]; uint32_t k = 0; for (; ruta[k] && k + 1 < sizeof dir; k++) dir[k] = ruta[k];
+    dir[k] = 0; while (k && dir[k - 1] != '/') dir[--k] = 0;
+    int64_t t = tam_arch(ruta);
+    if (t <= 0) return -1;
+    char e = (char)(ruta[sl(ruta) - 3] | 0x20);                        /* 'c' de .cue, 'i' de .iso */
+    if (e == 'i') {
+        cpy(d->arch[0], ruta, sizeof d->arch[0]); d->tam[0] = (uint64_t)t; d->n = 1;
+        d->total = disco_arma(0, d->tam, d->cab);
+    } else {
+        if (t > 65536) return -1;
+        char *txt = (char *)kmalloc((size_t)t + 1);
+        struct disco_cue *c = (struct disco_cue *)kmalloc(sizeof *c);
+        int mal = !txt || !c || lee_arch(ruta, 0, (uint8_t *)txt, (uint32_t)t) || disco_cue(txt, (uint32_t)t, c);
+        for (int f = 0; !mal && f < c->narch; f++) {
+            d->arch[f][0] = 0;
+            if (c->arch[f][0] != '/') cat(d->arch[f], dir, sizeof d->arch[f]);   /* junto al .cue */
+            cat(d->arch[f], c->arch[f], sizeof d->arch[f]);
+            int64_t ta = tam_arch(d->arch[f]);
+            if (ta <= 0) mal = 1; else d->tam[f] = (uint64_t)ta;
+        }
+        if (!mal) { d->n = c->narch; d->total = disco_arma(c, d->tam, d->cab); }
+        if (txt) kfree(txt);
+        if (c) kfree(c);
+        if (mal) return -1;
+    }
+    if (!d->total || d->total > 0xFFFFFFFFull) return -1;
+    cpy(d->ruta, ruta, sizeof d->ruta);
+    d->activo = 1;
+    if (disco_completa(d->cab, dv_lee_cb, d)) { d->activo = 0; return -1; }
+    return 0;
+}
+static int lee_trozo(const char *ruta, uint64_t off, uint8_t *b, uint32_t n)
+{
+    if (g_dv.activo && iguales(ruta, g_dv.ruta)) return dv_lee(&g_dv, off, b, n);
+    return lee_arch(ruta, off, b, n);
+}
+static volatile int g_ng_modo;      /* SOMA_724_BARRAS_NEOGEO: la Neo Geo: 0 auto (segun la BIOS), 1 AES (consola), 2 MVS (recreativa) */
+/* la pieza de la BIOS: el primero de sus nombres ("a|b|*c") que exista junto al juego o en las carpetas de las ROM.
+ * *variante = 1 si el encontrado lleva * (en la Neo Geo: BIOS de recreativa) */
+static int busca_pieza(const char *nombres, const char *ruta_juego, char *o, uint32_t cap, int *variante)
+{
+    char dir[220]; cpy(dir, ruta_juego, sizeof dir);
+    { int k = (int)sl(dir); while (k > 0 && dir[k - 1] != '/') k--; dir[k > 1 ? k - 1 : k] = 0; }
+    const char *D[] = { dir, "/modelos/roms/neogeo", "/modelos/roms/bios", "/modelos/roms", "/usuario/roms/neogeo", "/usuario/roms/bios", "/usuario/roms", "/usuario/neogeo", "/usuario/Descargas", "/tmp" };
+    for (unsigned d = 0; d < sizeof D / sizeof D[0]; d++) {
+        if (!D[d][0]) continue;
+        for (const char *p = nombres; *p; ) {
+            int var = *p == '*'; if (var) p++;
+            char nom[64]; uint32_t k = 0; while (*p && *p != '|' && k + 1 < sizeof nom) nom[k++] = *p++;
+            nom[k] = 0; if (*p == '|') p++;
+            o[0] = 0; cat(o, D[d], (int)cap); cat(o, "/", (int)cap); cat(o, nom, (int)cap);
+            int64_t t = tam_archivo(o);
+            if (t > 0 && t <= (int64_t)EMU_PIEZA_MAX_K) { *variante = var; return (int)t; }
+        }
+    }
+    o[0] = 0; *variante = 0;
+    return 0;
+}
+/* SOMA_724: la BIOS de la Neo Geo segun el modo elegido. AES: las de consola; MVS: las de recreativa y, si no hay, la Universe BIOS
+ * (que hace de las dos: lo mira en el registro de la placa). Si no hay ninguna de ese tipo, la que haya (y el modo, el de su BIOS). */
+static int busca_bios(const struct emu_sis *s, uint32_t id, const char *ruta, char *o, uint32_t cap, int *variante);
+static int filtra_nombres(const char *nombres, int quiere, char *o, uint32_t cap)   /* quiere: 1 las de consola, 2 las de recreativa, 3 uni-bios */
+{
+    uint32_t k = 0; o[0] = 0;
+    for (const char *p = nombres; *p; ) {
+        const char *a = p; while (*p && *p != '|') p++;
+        int var = *a == '*', uni = a[0] == 'u' && a[1] == 'n' && a[2] == 'i' && a[3] == '-';
+        int ok = quiere == 1 ? !var : quiere == 2 ? var : uni;
+        if (ok && k + (uint32_t)(p - a) + 2 < cap) { if (k) o[k++] = '|'; while (a < p) o[k++] = *a++; o[k] = 0; }
+        if (*p == '|') p++;
+    }
+    return (int)k;
+}
+static int busca_bios(const struct emu_sis *s, uint32_t id, const char *ruta, char *o, uint32_t cap, int *variante)
+{
+    if (!s->piezas || !id || !s->piezas[id - 1]) { o[0] = 0; *variante = 0; return 0; }
+    const char *nombres = s->piezas[id - 1];
+    if (s == &EMU_NG && id == 1 && g_ng_modo) {
+        static char f[1024];
+        if (g_ng_modo == 1 && filtra_nombres(nombres, 1, f, sizeof f)) { int t = busca_pieza(f, ruta, o, cap, variante); if (t > 0) { *variante = 0; return t; } }
+        if (g_ng_modo == 2) {
+            if (filtra_nombres(nombres, 2, f, sizeof f)) { int t = busca_pieza(f, ruta, o, cap, variante); if (t > 0) { *variante = 1; return t; } }
+            if (filtra_nombres(nombres, 3, f, sizeof f)) { int t = busca_pieza(f, ruta, o, cap, variante); if (t > 0) { *variante = 1; return t; } }
+        }
+    }
+    int t = busca_pieza(nombres, ruta, o, cap, variante);
+    if (t > 0) return t;
+    /* SOMA_741_CBIOS: si no hay ninguna, la libre que trae SOMA (C-BIOS en el MSX); las otras piezas, solo si la primera tampoco
+     * esta en el disco (con la BIOS de tu MSX no se mezcla el logo de C-BIOS). Se deja en /tmp con otro nombre y se lee de alli */
+    if (id > 1) { char o2[220]; int v2 = 0; if (busca_pieza(s->piezas[0], ruta, o2, sizeof o2, &v2) > 0) return 0; }
+    for (const char *p = nombres; *p; ) {
+        if (*p == '*') p++;
+        char nom[64]; uint32_t k = 0; while (*p && *p != '|' && k + 1 < sizeof nom) nom[k++] = *p++;
+        nom[k] = 0; if (*p == '|') p++;
+        uint32_t n = 0; const uint8_t *b = emu_bios_libre(nom, &n);
+        if (!b) continue;
+        o[0] = 0; cat(o, "/tmp/soma_bios_", (int)cap); cat(o, nom, (int)cap);
+        if (tam_archivo(o) != (int64_t)n && vfs_write(o, (const char *)b, n) != (int)n) { o[0] = 0; return 0; }
+        *variante = 0;
+        return (int)n;
+    }
+    o[0] = 0;
+    return 0;
+}
+/* lo que se le dice al nucleo de la Neo Geo (para neogeo.zip, que trae varias BIOS: elige alli) */
+static int ng_pref(const struct emu_sis *s) { return s == &EMU_NG && g_ng_modo == 1 ? EMU_NG_AES : s == &EMU_NG && g_ng_modo == 2 ? EMU_NG_MVS : 0; }
+
 /* ---------------------------------------------------------------- el estado compartido con el hilo de la consola */
 enum { O_NADA, O_CARGA, O_REINICIO, O_GUARDA, O_CARGA_EST, O_PARA };
 static struct md *M;                 /* la Mega Drive si es lo que se juega (las pruebas lo miran) */
 static const struct emu_sis *S;      /* SOMA_378: la consola que se juega y su estado */
 static void *E; static uint32_t g_e_tam;
+#include "ng_zip.h"                                                     /* SOMA_738_ZIP */
 static uint8_t *g_rom;
+/* SOMA_738_ZIP: una ROM de cualquier consola dentro de un .zip. Aqui solo se mira su directorio central (los nombres, al final del
+ * archivo); se descomprime en el proceso de las consolas (ring 3), que recibe el .zip tal cual. g_zip_extra: lo que ocupara dentro */
+static uint32_t g_zip_extra; static uint8_t *g_rom_zip;
+static int zip_mira(const char *ruta, int64_t tt, char *nom, uint32_t cap, uint32_t *tam, const struct emu_sis **s)
+{
+    if (tt < 22 || tt > 0xFFFFFFFFll) return -1;
+    uint32_t cn = tt > (256 << 10) ? (256u << 10) : (uint32_t)tt;
+    uint8_t *c = (uint8_t *)kmalloc(cn);
+    if (!c) return -1;
+    int r = lee_trozo(ruta, (uint64_t)tt - cn, c, cn) ? -1 : emu_zip_rom(c, cn, (uint64_t)tt, nom, cap, tam, s, 0);
+    kfree(c);
+    return r;
+}
 static volatile int g_hilo_vivo, g_jugando, g_pausa, g_orden, g_orden_arg, g_ocupado;
 static char g_ruta_pedida[220], g_ruta[220], g_base[40], g_titulo[52];
 static char g_msg[200]; static volatile uint64_t g_msg_t; static volatile int g_msg_err;
 static uint32_t *g_frente; static volatile uint32_t g_seq; static volatile int g_fw = 320, g_fh = 224, g_ftv = 320;
+/* SOMA_695_FILTROS: el modo de imagen, el tamano con el que se ve el juego (lo apunta la ventana al pintar) y la imagen ya filtrada que
+ * hay en g_frente (0 = g_frente tiene el cuadro tal cual, con FW de ancho de fila) */
+static volatile int g_filtro, g_dest_w, g_dest_h, g_filw, g_filh;
+#define CONF_IMG "/etc/consolas.conf"
+static void avisa(const char *m);
+static void conf_guarda(void)                                           /* SOMA_724: el modo de imagen y el de la Neo Geo */
+{
+    char t[48]; t[0] = 0; cat(t, "IMAGEN ", sizeof t); num(t, sizeof t, g_filtro); cat(t, "\nNEOGEO ", sizeof t); num(t, sizeof t, g_ng_modo); cat(t, "\n", sizeof t);
+    (void)vfs_write(CONF_IMG, t, sl(t));
+}
+static void ng_modo_pon(int m)
+{
+    g_ng_modo = m < 0 || m > 2 ? 0 : m; conf_guarda();
+    static const char *const T[3] = { "Neo Geo: autom\303\241tico (AES o MVS, seg\303\272n la BIOS que tengas).", "Neo Geo: AES, la consola (tarjeta de memoria; Select es Select).",
+                                      "Neo Geo: MVS, la recreativa (monedas con Select, partidas guardadas en la placa y su reloj)." };
+    char a[200]; a[0] = 0; cat(a, T[g_ng_modo], sizeof a); if (g_jugando && S == &EMU_NG) cat(a, " Cuenta al abrir el juego otra vez.", sizeof a);
+    avisa(a);
+}
+
 static volatile uint16_t g_botones;
 static volatile uint32_t g_pad[2];   /* SOMA_382_MANDOS: lo que pulsan los mandos USB de los jugadores 1 y 2 (bits EB_*) */
 static volatile uint64_t g_ult_tick;
 static volatile int g_sonido = 1, g_seis, g_ranura, g_region = -1;
 static volatile int g_fps; static volatile int g_pal;
+/* SOMA_748_FLUIDEZ: lo que se pierde cada segundo, para saber de donde vienen los tirones: cuadros que la consola emula sin pintar
+ * por ir atrasada (g_saltados, hilo de la consola) y cuadros pintados que la ventana no llego a mostrar (g_perdidos, interfaz) */
+static volatile int g_saltados, g_perdidos; static int g_saltos_pintado;
 static int16_t g_audio_buf[4096];
+/* SOMA_691_ATARI_MANDOS: los interruptores de la consola (lo que dice el emulador tras cada cuadro, EI_*), los botones que la
+ * ventana "pulsa" unos cuadros (Reset y Select del 2600) o uno solo (los que alternan: dificultades y color), y los paddles */
+static volatile uint32_t g_interr, g_pulso_tog;
+static volatile int g_pulso_reset, g_pulso_select, g_paddles, g_paddle_pos = 128, g_raton_fuego;
+static int g_img_x, g_img_w;
+static uint32_t botones_ventana(void)
+{
+    uint32_t b = 0;
+    if (g_pulso_reset > 0) { b |= EB_START; g_pulso_reset--; }
+    if (g_pulso_select > 0) { b |= EB_MODO; g_pulso_select--; }
+    if (g_pulso_tog) { b |= g_pulso_tog; g_pulso_tog = 0; }
+    if (g_paddles && g_raton_fuego) b |= EB_B;
+    return b;
+}
+static volatile int g_teclado_juego;                                  /* SOMA_705: la ventana esta en el juego (las teclas son del juego) */
+static volatile uint32_t g_tecla_num = 15;                             /* SOMA_704: la tecla del teclado numerico (0-9, 10 *, 11 #, 15 ninguna) */
+/* SOMA_705_MSX: las teclas del PC pulsadas (256 bits) para las consolas con teclado; solo con la ventana jugando */
+static void teclas_pc(uint8_t *k)
+{
+    for (int i = 0; i < 32; i++) k[i] = 0;
+    if (!g_teclado_juego) return;
+    for (int c = 0; c < 256; c++) if (teclado_pulsada((uint8_t)c)) k[c >> 3] |= (uint8_t)(1 << (c & 7));
+}
+static uint32_t extra_ventana(void) { return (g_paddles ? EX_PADDLES | ((uint32_t)g_paddle_pos & 255u) : 0) | EX_TECLA | (g_tecla_num & 15u) << 16; }
 
+/* SOMA_747_GUIA: al empezar a jugar a una consola por primera vez (en cada arranque de SOMA), sus controles en un recuadro abajo
+ * durante 6 s o hasta la primera tecla. Mientras se ve, la imagen se pinta por el camino normal (el rapido no lo pintaria) */
+static uint64_t g_guia_t; static uint32_t g_guia_visto;
+static void guia_pon(void);
+static int guia_activa(void) { return g_guia_t != 0; }
+static void pinta_guia(int dx, int dy, int dw, int dh);
 static void avisa_t(const char *m, int err) { cpy(g_msg, m, sizeof g_msg); g_msg_t = timer_get_uptime_ms(); g_msg_err = err; }
 static void avisa(const char *m) { avisa_t(m, 0); }
 static void error(const char *m) { avisa_t(m, 1); }
@@ -190,7 +430,7 @@ static int r_lanza(const struct emu_sis *s, const uint8_t *rom, uint32_t n, int 
     q->sis = sis; q->n = n; q->region = region;
     cpy(q->ruta, ruta, sizeof q->ruta);
     memcpy(buf + sizeof *q, rom, n);
-    sbx_prepare(&g_rc, 0, buf, len, EMU_HEAP);
+    sbx_prepare(&g_rc, 0, buf, len, EMU_HEAP + g_zip_extra);            /* SOMA_738_ZIP: y la ROM descomprimida */
     const uint32_t caps = (1u << SYS_SLEEP);
     g_ridx = sbx_lanza_ex(&g_rc, "consolas", _binary_emusvc_elf_start, (size_t)(_binary_emusvc_elf_end - _binary_emusvc_elf_start),
                           0x7FFFFFFFu, caps, &g_rsh, EMU_SH_VA, EMU_SH_PAGES, SBX_L_HILOS | SBX_L_AVISO);
@@ -208,9 +448,43 @@ static int r_lanza(const struct emu_sis *s, const uint8_t *rom, uint32_t n, int 
         r_termina();
         return rechaza ? 1 : -1;
     }
-    g_r_est_tam = g_rctl->estado_tam > EMU_BUF_MAX ? EMU_BUF_MAX : g_rctl->estado_tam;
+    g_r_est_tam = g_rctl->estado_tam > EMU_EST_MAX ? EMU_EST_MAX : g_rctl->estado_tam;   /* SOMA_715: a trozos */
     g_r_pal = g_rctl->r[4] != 0; g_r_tv = 320; g_r_nucleo = 0;
     return 0;
+}
+/* SOMA_723_CREADOR_MD: comprobar un juego en Python sin tocar la partida en marcha: otro proceso de la consola (ring 3) intenta
+ * cargarlo (es cuando se compila) y se acaba. 0 bien; 1 no compila (el motivo en por); -1 no se pudo comprobar */
+static int r_comprueba_py(const char *src, uint32_t n, char *por, uint32_t pcap)
+{
+    static struct sbx_call rc; static struct uregion sh;
+    por[0] = 0;
+    uint32_t sis = 0; while (EMU_SISTEMAS[sis] && EMU_SISTEMAS[sis] != &EMU_MD) sis++;
+    uint32_t len = (uint32_t)sizeof(struct emu_req) + n;
+    uint8_t *buf = (uint8_t *)kmalloc(len);
+    if (!buf) return -1;
+    struct emu_req *q = (struct emu_req *)buf;
+    memset(q, 0, sizeof *q);
+    q->sis = sis; q->n = n; q->region = 0xFF;
+    cpy(q->ruta, "/tmp/juego.py", sizeof q->ruta);
+    memcpy(buf + sizeof *q, src, n);
+    sbx_prepare(&rc, 0, buf, len, EMU_HEAP);
+    int idx = sbx_lanza_ex(&rc, "consolas-py", _binary_emusvc_elf_start, (size_t)(_binary_emusvc_elf_end - _binary_emusvc_elf_start),
+                           0x7FFFFFFFu, (1u << SYS_SLEEP), &sh, EMU_SH_VA, EMU_SH_PAGES, SBX_L_HILOS | SBX_L_AVISO);
+    kfree(buf);
+    if (idx < 0) return -1;
+    struct emu_ctl *c = (struct emu_ctl *)(uintptr_t)sh.frames[0];
+    uint64_t t0 = timer_get_uptime_ms();
+    while (c->estado == EMU_E_ARRANCANDO && usermode_proc_alive(idx) && timer_get_uptime_ms() - t0 < 10000) thread_sleep(2);
+    RBAR();
+    int e = c->estado, r = -1;
+    if (c->magic == EMU_MAGIC && c->version == EMU_VERSION) {
+        if (e == EMU_E_LISTO) r = 0;
+        else if (e == EMU_E_ERROR && c->r[7] == 1) { r = 1; uint32_t k = 0; for (; k + 1 < pcap && k + 1 < sizeof c->err && c->err[k]; k++) por[k] = c->err[k]; por[k] = 0; }
+    }
+    if (usermode_proc_alive(idx)) { c->cmd = EMU_C_FIN; RBAR(); c->seq = c->seq + 1; usermode_avisa(idx);
+        uint64_t t1 = timer_get_uptime_ms(); while (usermode_proc_alive(idx) && timer_get_uptime_ms() - t1 < 300) thread_sleep(2); }
+    sbx_termina(&rc, idx, &sh);
+    return r;
 }
 static void r_texto(char *d, uint32_t cap, const char *s, uint32_t scap)
 {
@@ -220,6 +494,7 @@ static void r_texto(char *d, uint32_t cap, const char *s, uint32_t scap)
 #endif
 
 static void nombre_guardado(char *o, int cap, const char *ext) { o[0] = 0; cat(o, S ? S->carpeta : "/md", cap); cat(o, "/", cap); cat(o, g_base, cap); cat(o, ext, cap); }
+static void guarda_al_salir(void);                                     /* SOMA_726_JUGADOR */
 static void guarda_sram(void)
 {
 #ifdef EMU_REMOTO
@@ -278,6 +553,7 @@ static void rec_carga(void)
     }
     kfree(b);
 }
+static int lib_lista_pon(const char *r);                                /* SOMA_737_LISTA_ROMS (md_roms.inc) */
 static void rec_pon(const char *r)
 {
     rec_carga();
@@ -288,23 +564,273 @@ static void rec_pon(const char *r)
     static char b[REC_MAX * 222]; b[0] = 0;
     for (int k = 0; k < g_nrec; k++) { cat(b, g_rec[k], sizeof b); cat(b, "\n", sizeof b); }
     (void)vfs_write(CONF, b, sl(b));
+    (void)lib_lista_pon(r);                                              /* SOMA_737_LISTA_ROMS: la que abres, a tu lista (sin buscar) */
+}
+/* SOMA_732_ROMS_UNA: las recientes que estaban en una carpeta que se ha movido */
+static void rec_cambia_raiz(const char *de, const char *a)
+{
+    rec_carga();
+    int cambio = 0; uint32_t n = sl(de);
+    for (int k = 0; k < g_nrec; k++) {
+        const char *x = g_rec[k]; uint32_t i = 0; while (i < n && x[i] == de[i]) i++;
+        if (i < n) continue;
+        char t[220]; cpy(t, a, sizeof t); cat(t, x + n, sizeof t); cpy(g_rec[k], t, 220); cambio = 1;
+    }
+    if (!cambio) return;
+    static char b[REC_MAX * 222]; b[0] = 0;
+    for (int k = 0; k < g_nrec; k++) { cat(b, g_rec[k], sizeof b); cat(b, "\n", sizeof b); }
+    (void)vfs_write(CONF, b, sl(b));
+}
+
+/* ---------------------------------------------------------------- SOMA_696_JUEGOTECA: tu coleccion
+ * /etc/juegoteca.txt (lo escribe SOMA; al leerlo se comprueba todo). Al empezar una partida se reconoce el juego en la enciclopedia
+ * y se apunta la fecha; mientras se juega, el hilo de la consola cuenta los minutos y lo guarda como mucho una vez por minuto. */
+#define CONF_JT "/etc/juegoteca.txt"
+static int g_jt_cargada, g_jt_juego = -1;
+static char g_jt_clave[JT_CLAVE_MAX];
+static uint64_t g_jt_ms;
+static void jt_carga(void)
+{
+    if (g_jt_cargada) return;
+    g_jt_cargada = 1;
+    uint32_t n = 0; char *b = vfs_read_alloc(CONF_JT, &n);
+    if (b) { (void)jt_col_lee(b, n); kfree(b); }
+}
+static void jt_guarda(void)
+{
+    if (!jt_col_sucia()) return;
+    uint32_t cap = 640u * 1024u; char *b = (char *)kmalloc(cap);
+    if (!b) return;
+    uint32_t n = jt_col_escribe(b, cap);
+    if (n && vfs_write(CONF_JT, b, n) >= 0) jt_col_limpia();
+    kfree(b);
+}
+static int64_t hora_local_s(void)                                     /* SOMA_724: para los relojes de las consolas (el MVS) */
+{
+#ifndef WEB_HOST_TEST
+    return hora_utc_seg() + (int64_t)hora_desfase() * 60;
+#else
+    return 1765454400;                                               /* 11/12/2025 12:00 */
+#endif
+}
+static int64_t jt_ahora(void)
+{
+#ifndef WEB_HOST_TEST
+    return hora_utc_min();
+#else
+    return 29400000;                                                 /* SOMA_697: en las pruebas, una fecha fija (diciembre de 2025) */
+#endif
+}
+/* la partida que empieza: que juego es de la enciclopedia (por el archivo o por el titulo de su cabecera) y su entrada */
+static void jt_empieza(const struct emu_sis *s, const char *ruta, const char *titulo)
+{
+    jt_carga();
+    int c = jt_consola_por_nombre(s ? s->nombre : 0);
+    int i = jt_busca(c, ruta);
+    if (i < 0 && titulo && titulo[0]) i = jt_busca(c, titulo);
+    g_jt_juego = i;
+    char base[80]; md_base(ruta, base, sizeof base);
+    jt_clave(c, i >= 0 ? jt_juego(i)->titulo : base, g_jt_clave, sizeof g_jt_clave);
+    struct jt_mio *m = jt_mio(g_jt_clave, 1);
+    if (m) { m->ultima = jt_ahora(); if (m->estado == JE_NADA || m->estado == JE_PENDIENTE) m->estado = JE_JUGANDO; jt_col_marca(); jt_guarda(); }
+    g_jt_ms = 0;
+}
+static void jt_cuenta(uint64_t ms)                                       /* en el hilo de la consola, mientras se juega */
+{
+    if (!g_jt_clave[0]) return;
+    g_jt_ms += ms;
+    if (g_jt_ms < 60000) return;
+    g_jt_ms -= 60000;
+    struct jt_mio *m = jt_mio(g_jt_clave, 1);
+    if (m) { m->minutos++; m->ultima = jt_ahora(); jt_col_marca(); jt_guarda(); }
 }
 
 /* ---------------------------------------------------------------- el hilo de la consola */
+#ifdef EMU_REMOTO
+/* el proceso ya tiene la ROM cargada: a jugar */
+static void r_arrancado(const struct emu_sis *s, const char *ruta)
+{
+    S = s;
+    cpy(g_ruta, ruta, sizeof g_ruta);
+    md_base(ruta, g_base, sizeof g_base);
+    char t[64]; r_texto(t, sizeof t, g_rctl->titulo, sizeof g_rctl->titulo);
+    cpy(g_titulo, t[0] ? t : g_base, sizeof g_titulo);
+    carga_sram();
+    if (g_ridx < 0) return;
+    g_pal = g_r_pal;
+    g_pausa = 0; g_jugando = 1;
+    rec_pon(ruta);
+    char rg[48]; r_texto(rg, sizeof rg, g_rctl->region, sizeof g_rctl->region);
+    char m[160]; m[0] = 0; cat(m, S->nombre, sizeof m); cat(m, ": ", sizeof m); cat(m, g_titulo, sizeof m); cat(m, "  (", sizeof m); cat(m, rg, sizeof m); cat(m, ")  \302\267  Esc: men\303\272", sizeof m);   /* SOMA_745: como salir al menu */
+    avisa(m);
+    guia_pon();                                                          /* SOMA_747_GUIA */
+    jt_empieza(S, ruta, g_titulo);                                     /* SOMA_696_JUEGOTECA */
+}
+/* SOMA_692_NEOGEO: una pieza (0 la ROM, 1.. las de la BIOS) al proceso, de EMU_BUF_MAX en EMU_BUF_MAX, leida del archivo a trozos */
+static int r_manda_pieza(uint32_t id, const char *ruta, uint32_t tam, uint8_t *buf, uint32_t base_pct, uint32_t pct)
+{
+    for (uint32_t off = 0; off < tam; ) {
+        uint32_t k = tam - off > EMU_BUF_MAX ? EMU_BUF_MAX : tam - off;
+        if (lee_trozo(ruta, off, buf, k)) return -1;
+        r_cp(EMU_BUF_OFF, buf, k, 1);
+        if (r_orden(EMU_C_PIEZA, id, off, k, tam, 0) || g_rctl->r[0] != 0) return -1;
+        off += k;
+        if (pct && (off / EMU_BUF_MAX) % 8 == 0) {
+            char m[60]; m[0] = 0; cat(m, "Cargando\342\200\246 ", sizeof m); num(m, sizeof m, base_pct + (uint64_t)off * pct / tam); cat(m, " %", sizeof m); avisa(m);
+        }
+    }
+    return 0;
+}
+static int r_lanza_trozos(const struct emu_sis *s, const char *ruta, uint32_t tam, int region, char *por, uint32_t pcap)
+{
+    r_termina();
+    por[0] = 0;
+    uint32_t sis = 0; while (EMU_SISTEMAS[sis] && EMU_SISTEMAS[sis] != s) sis++;
+    if (!EMU_SISTEMAS[sis]) return -1;
+    struct emu_req q; memset(&q, 0, sizeof q);
+    q.sis = sis; q.n = tam; q.region = region; q.res = EMU_R_TROZOS;
+    cpy(q.ruta, ruta, sizeof q.ruta);
+    uint64_t piezas = 0;                                                 /* SOMA_704: el monton justo para las piezas que hay */
+    for (uint32_t id = 1; s->piezas && id < EMU_PIEZAS && s->piezas[id - 1]; id++) { char rp[220]; int var = 0; int pt = busca_bios(s, id, ruta, rp, sizeof rp, &var); if (pt > 0) piezas += (uint64_t)pt + 4096; }
+    sbx_prepare(&g_rc, 0, &q, sizeof q, EMU_HEAP + tam + g_zip_extra + (s == &EMU_NG ? EMU_PIEZAS * EMU_PIEZA_MAX : (uint32_t)(2 * piezas) + (8u << 20))
+                + (s->tam > (4u << 20) ? 2u * s->tam : 0u));                 /* SOMA_715: la consola y su estado, si son grandes */   /* la Neo Geo, como antes (sus .zip se descomprimen alli) */
+    const uint32_t caps = (1u << SYS_SLEEP);
+    g_ridx = sbx_lanza_ex(&g_rc, "consolas", _binary_emusvc_elf_start, (size_t)(_binary_emusvc_elf_end - _binary_emusvc_elf_start),
+                          0x7FFFFFFFu, caps, &g_rsh, EMU_SH_VA, EMU_SH_PAGES, SBX_L_HILOS | SBX_L_AVISO);
+    if (g_ridx < 0) { g_ridx = -1; return -1; }
+    g_rctl = (struct emu_ctl *)(uintptr_t)g_rsh.frames[0];
+    uint64_t t0 = timer_get_uptime_ms();
+    while (g_rctl->estado == EMU_E_ARRANCANDO && r_vivo() && timer_get_uptime_ms() - t0 < 10000) thread_sleep(2);
+    RBAR();
+    if (g_rctl->estado != EMU_E_PIDE || g_rctl->magic != EMU_MAGIC || g_rctl->version != EMU_VERSION) { r_termina(); return -1; }
+    uint8_t *buf = (uint8_t *)kmalloc(EMU_BUF_MAX);
+    if (!buf) { r_termina(); return -1; }
+    int mal = r_manda_pieza(0, ruta, tam, buf, 0, 90), variante = 0;
+    for (uint32_t id = 1; !mal && s->piezas && id < EMU_PIEZAS && s->piezas[id - 1]; id++) {   /* la BIOS: la que encuentre */
+        char rp[220]; int var = 0;
+        int t = busca_bios(s, id, ruta, rp, sizeof rp, &var);
+        if (t > 0 && r_manda_pieza(id, rp, (uint32_t)t, buf, 0, 0)) mal = 1;
+        if (id == 1) variante = var;
+    }
+    kfree(buf);
+    if (mal || g_ridx < 0) { if (g_ridx >= 0) r_termina(); return -1; }
+    { int64_t hs = hora_local_s(); g_rctl->a[4] = (uint32_t)hs; g_rctl->a[5] = (uint32_t)((uint64_t)hs >> 32); }   /* SOMA_724: la hora, para el reloj del MVS */
+    g_rctl->a[0] = (uint32_t)(variante || ng_pref(s) ? (region & 0xFF) | (variante ? EMU_VARIANTE : 0) | ng_pref(s) : region == 0xFF ? -1 : region); g_rctl->cmd = EMU_C_ARRANCA;   /* SOMA_724: y AES/MVS */ RBAR();
+    g_rctl->seq = g_rctl->seq + 1; usermode_avisa(g_ridx);
+    t0 = timer_get_uptime_ms();
+    while (g_rctl->estado == EMU_E_PIDE && r_vivo() && timer_get_uptime_ms() - t0 < 20000) thread_sleep(2);
+    RBAR();
+    int e = g_rctl->estado;
+    if (e != EMU_E_LISTO) {
+        int rechaza = e == EMU_E_ERROR && g_rctl->r[7] == 1;
+        if (rechaza) { uint32_t k = 0; for (; k + 1 < pcap && k + 1 < sizeof g_rctl->err && g_rctl->err[k]; k++) por[k] = g_rctl->err[k]; por[k] = 0; }
+        r_termina();
+        return rechaza ? 1 : -1;
+    }
+    g_r_est_tam = g_rctl->estado_tam > EMU_EST_MAX ? EMU_EST_MAX : g_rctl->estado_tam;   /* SOMA_715: a trozos */
+    g_r_pal = g_rctl->r[4] != 0; g_r_tv = 320; g_r_nucleo = 0;
+    return 0;
+}
+#endif
+/* SOMA_692_NEOGEO: las consolas con la ROM a trozos y la BIOS aparte */
+#ifndef EMU_REMOTO
+static uint8_t *g_rom_grande, *g_pieza[EMU_PIEZAS_K];
+#endif
+static void carga_trozos(const struct emu_sis *s, const char *ruta, int64_t tam)
+{
+    if (tam <= 0 || tam > (int64_t)s->rom_max) { error("Esa ROM es demasiado grande."); return; }
+    S = 0; M = 0;
+#ifdef EMU_REMOTO
+    char pq[160];
+    avisa("Cargando\342\200\246");
+    int e = r_lanza_trozos(s, ruta, (uint32_t)tam, s->region && g_region >= 0 && g_region < 3 ? g_region : 0xFF, pq, sizeof pq);
+    if (e) {
+        char m[240]; m[0] = 0;
+        if (e > 0) { cat(m, "Esa ROM no se puede jugar en la ", sizeof m); cat(m, s->nombre, sizeof m); cat(m, ".", sizeof m); if (pq[0]) { cat(m, " ", sizeof m); cat(m, pq, sizeof m); } }
+        else cat(m, "No se pudo arrancar la consola (sin memoria, sin procesos libres o el archivo no se lee).", sizeof m);
+        error(m); return;
+    }
+    r_arrancado(s, ruta);
+#else
+    if (g_rom_grande) kfree(g_rom_grande);
+    g_rom_grande = (uint8_t *)kmalloc((size_t)tam);
+    if (!g_rom_grande || lee_trozo(ruta, 0, g_rom_grande, (uint32_t)tam)) { error("No puedo leer ese archivo (o no hay memoria)."); return; }
+    const uint8_t *pz[EMU_PIEZAS_K] = { 0 }; uint32_t pt[EMU_PIEZAS_K] = { 0 }; int variante = 0;
+    for (uint32_t id = 1; s->piezas && id < EMU_PIEZAS_K && s->piezas[id - 1]; id++) {
+        char rp[220]; int var = 0;
+        int t = busca_bios(s, id, ruta, rp, sizeof rp, &var);
+        if (g_pieza[id]) { kfree(g_pieza[id]); g_pieza[id] = 0; }
+        if (t > 0 && (g_pieza[id] = (uint8_t *)kmalloc((size_t)t)) && !lee_trozo(rp, 0, g_pieza[id], (uint32_t)t)) { pz[id] = g_pieza[id]; pt[id] = (uint32_t)t; }
+        if (id == 1) variante = var;
+    }
+    if (!E || g_e_tam != s->tam) { if (E) kfree(E); E = kmalloc(s->tam); g_e_tam = E ? s->tam : 0; }
+    if (!E) { error("No hay memoria para la consola."); return; }
+    { uint8_t *z = (uint8_t *)E; for (uint32_t i = 0; i < s->tam; i++) z[i] = 0; }
+    int reg = s->region && g_region >= 0 && g_region < 3 ? g_region : 0xFF;
+    emu_hora_s = hora_local_s();                                        /* SOMA_724 */
+    if (g_zip_extra && ngz_es_zip(g_rom_grande, (uint32_t)tam)) {        /* SOMA_738_ZIP */
+        uint32_t t = 0; uint8_t *z = emu_zip_saca(g_rom_grande, (uint32_t)tam, &t);
+        if (!z) { error("No se pudo descomprimir la ROM de ese .zip."); return; }
+        kfree(g_rom_grande); g_rom_grande = z; tam = t;
+    }
+    if (s->carga_piezas ? s->carga_piezas(E, g_rom_grande, (uint32_t)tam, pz + 1, pt + 1, variante || ng_pref(s) ? (reg & 0xFF) | (variante ? EMU_VARIANTE : 0) | ng_pref(s) : reg == 0xFF ? -1 : reg, ruta)
+                        : s->carga(E, g_rom_grande, (uint32_t)tam, reg == 0xFF ? -1 : reg, ruta)) {   /* SOMA_715: sin BIOS aparte */
+        char m[240]; m[0] = 0; cat(m, "Esa ROM no se puede jugar en la ", sizeof m); cat(m, s->nombre, sizeof m); cat(m, ".", sizeof m);
+        const char *pq = s->no_juega ? s->no_juega(g_rom_grande, (uint32_t)tam) : 0;
+        if (pq) { cat(m, " ", sizeof m); cat(m, pq, sizeof m); }
+        error(m); return;
+    }
+    S = s;
+    cpy(g_ruta, ruta, sizeof g_ruta);
+    md_base(ruta, g_base, sizeof g_base);
+    const char *t = S->titulo(E);
+    cpy(g_titulo, t && t[0] ? t : g_base, sizeof g_titulo);
+    carga_sram();
+    S->salida(E, 0);
+    g_pal = S->pal(E);
+    g_pausa = 0; g_jugando = 1;
+    rec_pon(ruta);
+    char m[160]; m[0] = 0; cat(m, S->nombre, sizeof m); cat(m, ": ", sizeof m); cat(m, g_titulo, sizeof m); cat(m, "  (", sizeof m); cat(m, S->region_txt(E), sizeof m); cat(m, ")  \302\267  Esc: men\303\272", sizeof m);   /* SOMA_745: como salir al menu */
+    avisa(m);
+    guia_pon();                                                          /* SOMA_747_GUIA */
+    jt_empieza(S, ruta, g_titulo);                                     /* SOMA_696_JUEGOTECA */
+#endif
+}
 static void carga_rom(void)
 {
     char ruta[220]; cpy(ruta, g_ruta_pedida, sizeof ruta);
-    if (g_jugando) { guarda_sram(); g_jugando = 0; }
+    if (g_jugando) { guarda_al_salir(); guarda_sram(); g_jugando = 0; }   /* SOMA_726: y donde ibas, en la ranura 9 */
     if (!g_rom) g_rom = (uint8_t *)kmalloc(MD_ROM_MAX);
-    if (!g_frente) g_frente = (uint32_t *)kmalloc(sizeof(uint32_t) * FW * FH);
+    if (!g_frente) g_frente = (uint32_t *)kmalloc(sizeof(uint32_t) * EF_MAX_W * EF_MAX_H);   /* SOMA_695: cabe la imagen filtrada */
     if (!g_rom || !g_frente) { error("No hay memoria para la consola."); return; }
+    if (disco_es_ext(ruta)) {                                          /* SOMA_715_NEOGEO_CD: un disco, a trozos, como contenedor */
+        g_dv.activo = 0;
+        if (dv_prepara(&g_dv, ruta)) { error("No puedo leer ese disco: abre el .cue (con sus .bin al lado) o el .iso."); return; }
+        const struct emu_sis *s0 = emu_detecta(ruta, g_dv.cab, DISCO_CAB, (uint32_t)g_dv.total);
+        if (!s0 || !s0->trozos) { error("Ese disco no es de ninguna consola que sepa jugar (los de Neo Geo CD llevan IPL.TXT)."); return; }
+        carga_trozos(s0, ruta, (int64_t)g_dv.total);
+        return;
+    }
+    const struct emu_sis *zs = 0; g_zip_extra = 0;
+    {                                                                  /* SOMA_692_NEOGEO: las que van a trozos no se leen enteras aqui */
+        int64_t tt = tam_archivo(ruta); uint8_t cab[0x200];
+        uint32_t nc = tt <= 0 ? 0 : tt < 0x200 ? (uint32_t)tt : 0x200u;
+        const struct emu_sis *s0 = nc && !lee_trozo(ruta, 0, cab, nc) ? emu_detecta(ruta, cab, nc, (uint32_t)(tt > 0xFFFFFFFFll ? 0xFFFFFFFFll : tt)) : 0;
+        if (!s0 && nc >= 4 && acaba(ruta, ".zip")) {                     /* SOMA_738_ZIP: una ROM de cualquier consola dentro de un .zip */
+            uint32_t t = 0; char nom[200];
+            if (zip_mira(ruta, tt, nom, sizeof nom, &t, &zs) || !zs) { error("Ese .zip no tiene dentro ninguna ROM que sepa jugar (o est\303\241 cifrado)."); return; }
+            if (t > zs->rom_max) { error("La ROM de ese .zip es demasiado grande."); return; }
+            g_zip_extra = t; s0 = zs;
+        }
+        if (s0 && s0->trozos) { carga_trozos(s0, ruta, tt); return; }
+    }
     uint32_t n = 0;
     if (!lee_archivo(ruta, &n, MD_ROM_MAX, g_rom)) {
         if (n > MD_ROM_MAX) error("Esa ROM es demasiado grande (m\303\241s de 8 MB).");
         else error("No puedo leer ese archivo.");
         return;
     }
-    const struct emu_sis *s = emu_detecta(ruta, g_rom, n < 0x200 ? n : 0x200, n);
+    const struct emu_sis *s = zs ? zs : emu_detecta(ruta, g_rom, n < 0x200 ? n : 0x200, n);   /* SOMA_738_ZIP: la de dentro del .zip */
     if (!s || n > s->rom_max) {
         char m[160]; m[0] = 0; cat(m, "Ese archivo no es una ROM que sepa jugar (", sizeof m); cat(m, emu_extensiones(), sizeof m); cat(m, ").", sizeof m);
         error(m); return;
@@ -313,26 +839,14 @@ static void carga_rom(void)
     {                                                                  /* SOMA_577_EMULADORES_FUERA: la ROM, a su proceso */
         char pq[160];
         S = 0; M = 0;
-        int e = r_lanza(s, g_rom, n, s->region ? g_region : -1, ruta, pq, sizeof pq);
+        int e = r_lanza(s, g_rom, n, s->region && (g_region < 3 || s == &EMU_A26) ? g_region : -1, ruta, pq, sizeof pq);   /* SOMA_691: 3 = SECAM, solo el 2600 */
         if (e) {
             char m[240]; m[0] = 0;
             if (e > 0) { cat(m, "Esa ROM no se puede jugar en la ", sizeof m); cat(m, s->nombre, sizeof m); cat(m, ".", sizeof m); if (pq[0]) { cat(m, " ", sizeof m); cat(m, pq, sizeof m); } }
             else cat(m, "No se pudo arrancar la consola (sin memoria o sin procesos libres).", sizeof m);
             error(m); return;
         }
-        S = s;
-        cpy(g_ruta, ruta, sizeof g_ruta);
-        md_base(ruta, g_base, sizeof g_base);
-        char t[64]; r_texto(t, sizeof t, g_rctl->titulo, sizeof g_rctl->titulo);
-        cpy(g_titulo, t[0] ? t : g_base, sizeof g_titulo);
-        carga_sram();
-        if (g_ridx < 0) return;
-        g_pal = g_r_pal;
-        g_pausa = 0; g_jugando = 1;
-        rec_pon(ruta);
-        char rg[48]; r_texto(rg, sizeof rg, g_rctl->region, sizeof g_rctl->region);
-        char m[160]; m[0] = 0; cat(m, S->nombre, sizeof m); cat(m, ": ", sizeof m); cat(m, g_titulo, sizeof m); cat(m, "  (", sizeof m); cat(m, rg, sizeof m); cat(m, ")", sizeof m);
-        avisa(m);
+        r_arrancado(s, ruta);
         return;
     }
 #endif
@@ -343,9 +857,16 @@ static void carga_rom(void)
     }
     { uint8_t *z = (uint8_t *)E; for (uint32_t i = 0; i < s->tam; i++) z[i] = 0; }
     S = s; M = s == &EMU_MD ? (struct md *)E : 0;
-    if (S->carga(E, g_rom, n, S->region ? g_region : -1, ruta)) {
+    uint8_t *rom_j = g_rom;
+    if (zs) {                                                            /* SOMA_738_ZIP: aqui (AArch64 no tiene ring 3) */
+        if (g_rom_zip) { kfree(g_rom_zip); g_rom_zip = 0; }
+        uint32_t t = 0; g_rom_zip = emu_zip_saca(g_rom, n, &t);
+        if (!g_rom_zip) { error("No se pudo descomprimir la ROM de ese .zip."); S = 0; M = 0; return; }
+        rom_j = g_rom_zip; n = t;
+    }
+    if (S->carga(E, rom_j, n, S->region && (g_region < 3 || S == &EMU_A26) ? g_region : -1, ruta)) {
         char m[200]; m[0] = 0; cat(m, "Esa ROM no se puede jugar en la ", sizeof m); cat(m, S->nombre, sizeof m); cat(m, ".", sizeof m);
-        const char *pq = S->no_juega ? S->no_juega(g_rom, n) : 0;   /* SOMA_380_SNES: y por que */
+        const char *pq = S->no_juega ? S->no_juega(rom_j, n) : 0;   /* SOMA_380_SNES: y por que */
         if (pq) { cat(m, " ", sizeof m); cat(m, pq, sizeof m); }
         error(m); S = 0; M = 0; return;
     }
@@ -358,14 +879,51 @@ static void carga_rom(void)
     g_pal = S->pal(E);
     g_pausa = 0; g_jugando = 1;
     rec_pon(ruta);
-    char m[160]; m[0] = 0; cat(m, S->nombre, sizeof m); cat(m, ": ", sizeof m); cat(m, g_titulo, sizeof m); cat(m, "  (", sizeof m); cat(m, S->region_txt(E), sizeof m); cat(m, ")", sizeof m);
+    char m[160]; m[0] = 0; cat(m, S->nombre, sizeof m); cat(m, ": ", sizeof m); cat(m, g_titulo, sizeof m); cat(m, "  (", sizeof m); cat(m, S->region_txt(E), sizeof m); cat(m, ")  \302\267  Esc: men\303\272", sizeof m);   /* SOMA_745: como salir al menu */
     avisa(m);
+    guia_pon();                                                          /* SOMA_747_GUIA */
+    jt_empieza(S, ruta, g_titulo);                                     /* SOMA_696_JUEGOTECA */
 }
+/* SOMA_726_JUGADOR: guardar la partida en una ranura (0-9; la 9 es "donde lo dejaste": se guarda sola al cambiar de juego o pararlo) */
+static int estado_guarda_en(int ranura)
+{
+#ifdef EMU_REMOTO
+    uint32_t t = g_r_est_tam ? g_r_est_tam : 1; uint8_t *b = (uint8_t *)kmalloc(t);
+    if (!b) return 0;
+    uint32_t k = 0, tot = 0; int fallo = 0;
+    for (uint32_t off = 0;;) {                                     /* SOMA_715_NEOGEO_CD: a trozos de EMU_BUF_MAX */
+        if (r_orden(EMU_C_GUARDA, off, 0, 0, 0, 0)) { fallo = 1; break; }
+        uint32_t t0 = (uint32_t)g_rctl->r[0], n = (uint32_t)g_rctl->r[1];   /* una sola lectura de cada uno */
+        if (!off) tot = t0;
+        if (t0 != tot || tot > t || off > tot || n > EMU_BUF_MAX || n > tot - off) break;
+        if (n) r_cp(EMU_BUF_OFF, b + off, n, 0);
+        off += n;
+        if (off == tot) { k = tot; break; }
+        if (!n) break;
+    }
+    if (fallo) { kfree(b); return 0; }
+#else
+    uint32_t t = S->estado_tam(); uint8_t *b = (uint8_t *)kmalloc(t);
+    if (!b) return 0;
+    uint32_t k = S->estado_guarda(E, b, t);
+#endif
+    char n[64], e[6] = ".e0"; e[2] = (char)('0' + ranura); nombre_guardado(n, sizeof n, e);
+    int ok = k && vfs_write(n, (const char *)b, k) >= 0;
+    kfree(b);
+    return ok;
+}
+static volatile int g_seguir;                                         /* SOMA_726: al cargar, volver a donde se dejo (ranura 9) */
+static void guarda_al_salir(void) { if (g_jugando && S) (void)estado_guarda_en(9); }
 static void orden(void)
 {
     int o = g_orden; g_orden = O_NADA;
     switch (o) {
-    case O_CARGA: carga_rom(); break;
+    case O_CARGA: carga_rom();
+        if (g_jugando && g_seguir) {                                   /* SOMA_726: donde lo dejaste */
+            char n[64]; nombre_guardado(n, sizeof n, ".e9");
+            if (tam_archivo(n) > 0) { g_orden_arg = 9; g_orden = O_CARGA_EST; }
+        }
+        g_seguir = 0; break;
     case O_REINICIO: if (g_jugando) {
         guarda_sram();
 #ifdef EMU_REMOTO
@@ -375,35 +933,32 @@ static void orden(void)
 #endif
         avisa("Reiniciada."); } break;
     case O_GUARDA: if (g_jugando) {
-#ifdef EMU_REMOTO
-        uint32_t t = g_r_est_tam ? g_r_est_tam : 1; uint8_t *b = (uint8_t *)kmalloc(t);
-        if (!b) { error("Sin memoria para guardar."); break; }
-        uint32_t k = 0;
-        if (r_orden(EMU_C_GUARDA, 0, 0, 0, 0, 0) == 0) { k = (uint32_t)g_rctl->r[0]; if (k > t) k = 0; if (k) r_cp(EMU_BUF_OFF, b, k, 0); }
-        else { kfree(b); break; }
-#else
-        uint32_t t = S->estado_tam(); uint8_t *b = (uint8_t *)kmalloc(t);
-        if (!b) { error("Sin memoria para guardar."); break; }
-        uint32_t k = S->estado_guarda(E, b, t);
-#endif
-        char n[64], e[6] = ".e0"; e[2] = (char)('0' + g_orden_arg); nombre_guardado(n, sizeof n, e);
-        if (k && vfs_write(n, (const char *)b, k) >= 0) { char m[60]; m[0] = 0; cat(m, "Partida guardada en la ranura ", sizeof m); num(m, sizeof m, g_orden_arg); avisa(m); }
-        else error("No se pudo guardar la partida.");
-        kfree(b); } break;
+        if (estado_guarda_en(g_orden_arg)) { char m[60]; m[0] = 0; cat(m, "Partida guardada en la ranura ", sizeof m); num(m, sizeof m, g_orden_arg); avisa(m); }
+        else error("No se pudo guardar la partida."); } break;
     case O_CARGA_EST: if (g_jugando) {
         char n[64], e[6] = ".e0"; e[2] = (char)('0' + g_orden_arg); nombre_guardado(n, sizeof n, e);
         uint32_t k = 0; char *b = vfs_read_alloc(n, &k);
         if (!b) { char m[60]; m[0] = 0; cat(m, "No hay nada en la ranura ", sizeof m); num(m, sizeof m, g_orden_arg); error(m); break; }
 #ifdef EMU_REMOTO
         int mal = 1;
-        if (k <= EMU_BUF_MAX) { r_cp(EMU_BUF_OFF, (uint8_t *)b, k, 1); if (r_orden(EMU_C_CARGA_EST, k, 0, 0, 0, 0)) { kfree(b); break; } mal = g_rctl->r[0] != 0; }
+        int caido = 0;
+        for (uint32_t off = 0; k && k <= EMU_EST_MAX && off < k; ) {     /* SOMA_715_NEOGEO_CD: a trozos de EMU_BUF_MAX */
+            uint32_t n = k - off > EMU_BUF_MAX ? EMU_BUF_MAX : k - off;
+            r_cp(EMU_BUF_OFF, (uint8_t *)b + off, n, 1);
+            if (r_orden(EMU_C_CARGA_EST, n, off, k, 0, 0)) { caido = 1; break; }
+            off += n;
+            if (g_rctl->r[0] != 0) break;
+            if (off == k) mal = 0;
+        }
+        if (caido) { kfree(b); break; }
         if (mal) error("Esa partida no es de esta versi\303\263n o est\303\241 da\303\261ada.");
 #else
         if (S->estado_carga(E, (const uint8_t *)b, k)) error("Esa partida no es de esta versi\303\263n o est\303\241 da\303\261ada.");
 #endif
         else { char m[60]; m[0] = 0; cat(m, "Partida cargada de la ranura ", sizeof m); num(m, sizeof m, g_orden_arg); avisa(m); }
         kfree(b); } break;
-    case O_PARA: if (g_jugando) { guarda_sram(); g_jugando = 0; }
+    case O_PARA: if (g_jugando) { guarda_al_salir(); guarda_sram(); g_jugando = 0; }   /* SOMA_726 */
+        jt_guarda();                                                   /* SOMA_696_JUEGOTECA */
 #ifdef EMU_REMOTO
         r_termina();                                                   /* SOMA_577: el proceso y su memoria se van con el juego */
 #endif
@@ -411,25 +966,57 @@ static void orden(void)
     default: break;
     }
 }
+/* SOMA_718_MD_FLUIDEZ: el hilo de la consola escribia la imagen mientras la ventana la pintaba: a veces salia media imagen de un cuadro
+ * y media del siguiente (un corte que se ve como un tiron). Ahora escribe en una segunda imagen (g_atras) y, ya entera, la cambia por
+ * la de delante con el cerrojo cogido; la ventana pinta con el cerrojo cogido. Ninguno espera mas que un cambio de punteros o un pintado. */
+static struct kmutex g_frente_lk; static volatile int g_frente_lk_ok;
+static uint32_t *g_atras;
+static void frente_cierra(void) { if (!g_frente_lk_ok) { kmutex_init(&g_frente_lk, "consolas imagen"); g_frente_lk_ok = 1; } kmutex_lock(&g_frente_lk); }
+static void frente_abre(void) { kmutex_unlock(&g_frente_lk); }
+void gui_despierta(void);                                             /* SOMA_743 (gui.c) */
+static void frente_pon(uint32_t *d, int filw, int filh, int w, int h, int tv)   /* d ya tiene el cuadro entero */
+{
+    frente_cierra();
+    if (d == g_atras) { g_atras = g_frente; g_frente = d; }
+    g_filw = filw; g_filh = filh; g_fw = w; g_fh = h; g_ftv = tv; g_seq++;
+    frente_abre();
+#ifndef WEB_HOST_TEST
+    gui_despierta();                                                     /* SOMA_743: que el escritorio lo ensene ya (no al siguiente latido) */
+#endif
+}
 static void copia_frente(void)
 {
+    if (!g_atras) g_atras = (uint32_t *)kmalloc(sizeof(uint32_t) * EF_MAX_W * EF_MAX_H);
+    uint32_t *d = g_atras ? g_atras : g_frente;                        /* sin memoria para la segunda, como antes */
 #ifdef EMU_REMOTO
     if (g_ridx >= 0) {                                                 /* SOMA_577: lo dejo el proceso en la region compartida */
         int w0 = g_rctl->r[0], h = g_rctl->r[1], tv = g_rctl->r[2], w = w0;   /* una sola lectura de cada uno */
         if (w < 0 || h < 0 || w > (int)EMU_IMG_W || h > (int)EMU_IMG_H) return;
         if (w > FW) w = FW;
         if (h > FH) h = FH;
-        for (int y = 0; y < h; y++) r_cp(EMU_IMG_OFF + (uint32_t)y * (uint32_t)w0 * 4u, (uint8_t *)&g_frente[y * FW], (uint32_t)w * 4u, 0);
+        int fw = g_rctl->fil_w, fh = g_rctl->fil_h;                     /* SOMA_695_FILTROS: si la hay, la imagen filtrada */
         if (tv < 1 || tv > 2 * FW) tv = w;
-        g_fw = w; g_fh = h; g_ftv = tv; g_seq++;
+        if (fw > 0 && fh > 0 && fw <= (int)EMU_FIL_W && fh <= (int)EMU_FIL_H) {
+            r_cp(EMU_FIL_OFF, (uint8_t *)d, (uint32_t)fw * (uint32_t)fh * 4u, 0);
+            frente_pon(d, fw, fh, w, h, tv);
+        } else {
+            for (int y = 0; y < h; y++) r_cp(EMU_IMG_OFF + (uint32_t)y * (uint32_t)w0 * 4u, (uint8_t *)&d[y * FW], (uint32_t)w * 4u, 0);
+            frente_pon(d, 0, 0, w, h, tv);
+        }
         return;
     }
 #endif
     int w = 0, h = 0, st = 0; const uint32_t *p = S->imagen(E, &w, &h, &st);
     if (w > FW) w = FW;
     if (h > FH) h = FH;
-    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) g_frente[y * FW + x] = p[y * st + x];
-    g_fw = w; g_fh = h; g_ftv = S->ancho_tv(E, w); g_seq++;
+    int ow = g_dest_w, oh = g_dest_h;
+    if (g_filtro && ow > 0 && oh > 0 && ow <= EF_MAX_W && oh <= EF_MAX_H) {   /* SOMA_695_FILTROS: aqui (AArch64), en este hilo */
+        static struct ef_estado *ef;
+        if (!ef) { ef = (struct ef_estado *)kmalloc(sizeof *ef); if (ef) { uint8_t *z = (uint8_t *)ef; for (uint32_t i = 0; i < sizeof *ef; i++) z[i] = 0; } }
+        if (ef) { ef_aplica(ef, g_filtro, p, w, h, st, d, ow, oh); frente_pon(d, ow, oh, w, h, S->ancho_tv(E, w)); return; }
+    }
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) d[y * FW + x] = p[y * st + x];
+    frente_pon(d, 0, 0, w, h, S->ancho_tv(E, w));
 }
 /* SOMA_449_CONSOLAS: cada cuadro se emula en un nucleo secundario reservado mientras dura la partida (el escritorio, la red y lo
  * demas siguen en el 0 y ya no le quitan tiempo al juego). Las consolas solo calculan sobre su estado: se puede. Sin nucleos libres
@@ -475,16 +1062,24 @@ static int x_pal(void)
 static int x_cuadro(int dibuja)
 {
 #ifdef EMU_REMOTO
-    if (r_orden(EMU_C_CUADRO, g_botones | g_pad[0], g_pad[1], (uint32_t)g_seis, (uint32_t)dibuja, g_multinucleo ? 0 : EMU_F_SIN_HILOS)) return -1;
+    g_rctl->a[5] = extra_ventana();                                       /* SOMA_691_ATARI_MANDOS */
+    if (S->teclado) { uint8_t k[32]; teclas_pc(k); for (int i = 0; i < 32; i++) g_rctl->teclas[i] = k[i]; }   /* SOMA_705_MSX */
+    uint32_t fl = g_multinucleo ? 0 : EMU_F_SIN_HILOS;                 /* SOMA_695_FILTROS: el modo y el tamano */
+    if (g_filtro && g_dest_w > 0 && g_dest_h > 0 && g_dest_w <= (int)EMU_FIL_W && g_dest_h <= (int)EMU_FIL_H) fl |= EMU_F_PON(g_filtro, g_dest_w, g_dest_h);
+    if (r_orden(EMU_C_CUADRO, g_botones | g_pad[0] | botones_ventana(), g_pad[1], (uint32_t)g_seis, (uint32_t)dibuja, fl)) return -1;
     int n = g_rctl->r[3], pal = g_rctl->r[4], nu = g_rctl->r[5] ? g_rctl->r[6] : 0;
+    g_interr = (uint32_t)g_rctl->r[7];
     g_r_pal = pal != 0; g_r_nucleo = nu > 0 && nu < 256 ? nu : 0;
     if (dibuja) copia_frente();
     if (n < 0 || n > (int)EMU_AUD_PARES) n = 0;
     if (n) r_cp(EMU_AUD_OFF, (uint8_t *)g_audio_buf, (uint32_t)n * 4u, 0);
     return n;
 #else
-    S->mandos(E, g_botones | g_pad[0], g_pad[1], g_seis);
-    emu_cuadro(dibuja);                                                  /* SOMA_449_CONSOLAS */
+    S->mandos(E, g_botones | g_pad[0] | botones_ventana(), g_pad[1], g_seis);
+    if (S->extra) S->extra(E, extra_ventana());                          /* SOMA_691_ATARI_MANDOS */
+    if (S->teclado) { uint8_t k[32]; teclas_pc(k); S->teclado(E, k); }   /* SOMA_705_MSX */
+    emu_cuadro(dibuja);
+    g_interr = S->interruptores ? S->interruptores(E) : 0;                                                  /* SOMA_449_CONSOLAS */
     if (dibuja) copia_frente();
     return S->saca(E, g_audio_buf, 2048);
 #endif
@@ -492,45 +1087,52 @@ static int x_cuadro(int dibuja)
 static void emu_hilo(void *arg)
 {
     (void)arg;
-    int audio = 0, saltar = 0, saltos = 0, cuadros = 0;
-    uint64_t siguiente = 0, t_fps = timer_get_uptime_ms(), t_sram = 0;
+    int audio = 0, saltar = 0, saltos = 0, cuadros = 0, saltados = 0;
+    uint64_t siguiente = 0, t_fps = timer_get_uptime_ms(), t_sram = 0, t_jt = 0;
     while (g_hilo_vivo) {
         if (g_orden) { g_ocupado = 1; orden(); g_ocupado = 0; }
         uint64_t ahora = timer_get_uptime_ms();
         int activo = g_jugando && !g_pausa && ahora - g_ult_tick < 500;
+        if (activo && t_jt && ahora > t_jt) jt_cuenta(ahora - t_jt);    /* SOMA_696_JUEGOTECA: el tiempo jugado */
+        t_jt = activo ? ahora : 0;
         if (!activo) {
             emu_suelta_nucleo();                                         /* SOMA_449: el nucleo vuelve al escritorio */
             if (audio) { audio_sys_close(0); audio = 0; x_salida(0); }
             if (g_jugando && ahora - t_sram > 2000) { guarda_sram(); t_sram = ahora; }
-            g_fps = 0;
+            g_fps = 0; g_saltados = 0;
             thread_sleep(20); siguiente = 0;
             continue;
         }
         if (g_sonido && !audio && audio_sys_available() && audio_sys_open(FREC, 0xFFFEu) == 0) { audio = 1; x_salida(FREC); }
         if (!g_sonido && audio) { audio_sys_close(0); audio = 0; x_salida(0); }
         uint32_t us_cuadro = x_pal() ? 20000u : 16683u;
+        /* SOMA_718_MD_FLUIDEZ: un cuadro se deja sin pintar solo si de verdad vamos atrasados (poco sonido en cola, o el reloj por
+         * delante del cuadro que toca). Antes bastaba con que uno tardase mas de 16,7 ms medidos en milisegundos enteros: un cuadro de
+         * 16,2 ms o un cambio de hilo a destiempo se saltaba el siguiente, y eso era un tiron aunque el contador marcase 60. */
+        int atras = 0;
         if (audio) {
             uint64_t st[3];
             if (audio_sys_status(st) == 0) {
                 uint32_t fifo = audio_sys_fifo_bytes();
                 uint64_t cola = fifo > st[0] ? fifo - st[0] : 0;
                 if (cola > (uint64_t)FREC * 4u * 60u / 1000u) { thread_sleep(2); continue; }    /* con 60 ms en cola, a esperar */
+                atras = cola < (uint64_t)FREC * 4u * 20u / 1000u;                               /* quedan menos de 20 ms */
             }
         } else {
             uint64_t t = ahora * 1000u;
             if (!siguiente) siguiente = t;
             if (t + 1000 < siguiente) { thread_sleep(1); continue; }
+            atras = t > siguiente + us_cuadro;                                                  /* mas de un cuadro tarde */
             siguiente += us_cuadro;
             if (t > siguiente + 100000) siguiente = t;
         }
-        uint64_t t0 = timer_get_uptime_ms();
-        int n = x_cuadro(!saltar);                                       /* SOMA_577: en su proceso */
+        int pinta = !saltar;
+        int n = x_cuadro(pinta);                                         /* SOMA_577: en su proceso */
         if (n < 0) continue;
         if (audio && n) (void)audio_sys_write(g_audio_buf, (uint32_t)n * 4u);
-        uint64_t dt = timer_get_uptime_ms() - t0;
-        if (dt * 1000u > us_cuadro && saltos < 3) { saltar = 1; saltos++; } else { saltar = 0; saltos = 0; }
-        cuadros++;
-        if (ahora - t_fps >= 1000) { g_fps = cuadros; cuadros = 0; t_fps = ahora; }
+        if (atras && saltos < 3) { saltar = 1; saltos++; } else { saltar = 0; saltos = 0; }
+        if (pinta) cuadros++; else saltados++;                           /* SOMA_718: el contador dice los que se ven, no los que se emulan */
+        if (ahora - t_fps >= 1000) { g_fps = cuadros; cuadros = 0; g_saltados = saltados; saltados = 0; t_fps = ahora; }
         if (ahora - t_sram > 3000) { guarda_sram(); t_sram = ahora; }
         thread_yield();
     }
@@ -545,51 +1147,148 @@ static void arranca_hilo(void)
 }
 
 /* ---------------------------------------------------------------- la biblioteca: busca ROM en tus carpetas */
-#define LIB_MAX 64
-struct juego { char ruta[220], nombre[80]; uint32_t tam; };
+/* SOMA_740_TODAS_LAS_ROM: antes se miraban solo las 96 primeras entradas de cada carpeta (128 en FAT): con la caratula al
+ * lado de cada ROM eran unas 48 por consola. Ahora la carpeta entera, hasta LIB_DIR_MAX entradas (unos 15 MB en exFAT) */
+#define LIB_DIR_MAX 20000
+static struct exfat_dirent *lib_lista_unid(const char *dir, int *n)    /* todas las entradas (kfree), o 0 */
+{
+    int tot = 0; *n = 0;
+    if (unid_listar(dir, 0, 0, &tot) < 0 || tot <= 0) return 0;
+    int cap = tot + 16 < LIB_DIR_MAX ? tot + 16 : LIB_DIR_MAX;            /* +16: por si se anade alguna entre medias */
+    struct exfat_dirent *d = (struct exfat_dirent *)kmalloc((size_t)cap * sizeof *d);
+    if (!d) return 0;
+    int k = unid_listar(dir, d, cap, &tot);
+    if (k <= 0) { kfree(d); return 0; }
+    *n = k; return d;
+}
+#define LIB_MAX 8192                                                    /* SOMA_697: una coleccion de verdad (antes 64); SOMA_739: miles (antes 512) */
+struct juego { char ruta[220], nombre[80]; uint32_t tam; int8_t jt; int16_t cat, cov; uint32_t cov_ver, h; };   /* SOMA_739: h, el hash de la ruta (para no compararlas todas) */   /* SOMA_698: y su caratula (cov, valida mientras jtc_version() == cov_ver) */   /* SOMA_697: su consola y su ficha (o -1) */
 static struct juego g_lib[LIB_MAX]; static int g_nlib, g_lib_hecha;
 static uint32_t g_lib_medios;                                                      /* SOMA_384_ROMS_USB: los medios cuando se busco */
-#ifndef WEB_HOST_TEST
-/* SOMA_384_ROMS_USB: una ROM encontrada (una sola vez aunque se llegue por dos carpetas) */
-static void lib_anade(const char *r, uint64_t tam, int bigfs_ok)
+static int g_lib_aviso;                                                  /* SOMA_732: al acabar de buscar, decir cuantos (boton Buscar) */
+/* SOMA_732_ARRANQUE: la busqueda de ROM se hace en un hilo aparte, sobre una lista propia que la ventana toma al acabar (lib_publica):
+ * nunca se para la ventana ni el sistema leyendo cientos de ROM del pendrive. L = 0: directamente en la biblioteca */
+#define LIB_IMG_MAX 16384
+static uint32_t lib_hash(const char *r) { uint32_t h = 2166136261u; while (*r) { h ^= (uint8_t)*r++; h *= 16777619u; } return h; }
+struct libscan { struct juego *j; int n; char (*img)[220]; int nimg;
+                 /* SOMA_742_BUSCA_POCO_A_POCO: lo que ya se conocia (copia de la biblioteca al empezar: sus ROM no se vuelven a leer) y
+                  * lo que la ventana ya ha incorporado (pub, ipub) */
+                 struct juego *prev; int nprev; int16_t *pidx; int pub, ipub; };
+#define LIB_PIDX 16384                                                  /* el indice de las conocidas (hash abierto; LIB_MAX * 2) */
+/* SOMA_742: la que ya estaba en la biblioteca con esa ruta y ese tamano (o 0) */
+static const struct juego *lib_conocida(const struct libscan *L, uint32_t hr, const char *r, uint64_t tam)
 {
-    if (g_nlib >= LIB_MAX || !emu_es_rom(r) || tam < 0x200 || tam > MD_ROM_MAX) return;
-    for (int i = 0; i < g_nlib; i++) { const char *a = g_lib[i].ruta, *b = r; while (*a && *a == *b) { a++; b++; } if (!*a && !*b) return; }
+    if (!L || !L->pidx) return 0;
+    for (uint32_t k = hr & (LIB_PIDX - 1), v = 0; v < LIB_PIDX && L->pidx[k] >= 0; k = (k + 1) & (LIB_PIDX - 1), v++) {
+        const struct juego *p = &L->prev[L->pidx[k]];
+        if (p->h != hr || p->tam != (uint32_t)tam) continue;
+        const char *a = p->ruta, *b = r; while (*a && *a == *b) { a++; b++; }
+        if (!*a && !*b) return p;
+    }
+    return 0;
+}
+/* SOMA_742: una entrada mas en la lista de la busqueda: primero se llena y luego se cuenta (la ventana la lee mientras) */
+static void lib_cuenta(int *n) { __atomic_store_n(n, *n + 1, __ATOMIC_RELEASE); }
+/* SOMA_384_ROMS_USB: una ROM encontrada (una sola vez aunque se llegue por dos carpetas) */
+static void lib_anade_en(struct libscan *L, const char *r, uint64_t tam, int bigfs_ok)
+{
+    struct juego *LJ = L ? L->j : g_lib; int *LN = L ? &L->n : &g_nlib;
+    if (jtc_es_imagen(r)) {                                              /* SOMA_698_CARATULAS: las de las carpetas de caratulas */
+        if (!L) (void)jtc_anade(r, 0);
+        else if (L->nimg < LIB_IMG_MAX && jtc_en_carpeta(r) && sl(r) < 220) { cpy(L->img[L->nimg], r, 220); lib_cuenta(&L->nimg); }   /* se anaden al publicar */
+        return;
+    }
+    if (*LN >= LIB_MAX || !emu_es_rom(r)) return;
+    uint32_t hr = lib_hash(r);                                           /* SOMA_739_RAPIDO: primero el hash (miles de ROM) */
+    for (int i = 0; i < *LN; i++) { if (LJ[i].h != hr) continue; const char *a = LJ[i].ruta, *b = r; while (*a && *a == *b) { a++; b++; } if (!*a && !*b) return; }
+    const struct emu_sis *s = 0;
+    {   const struct juego *p = lib_conocida(L, hr, r, tam);           /* SOMA_742: ya estaba: sin leer su cabecera otra vez */
+        if (p) {
+            char lado[220];
+            if (jtc_lado_de(r, lado, sizeof lado) && L->nimg < LIB_IMG_MAX) { cpy(L->img[L->nimg], lado, 220); lib_cuenta(&L->nimg); }
+            struct juego *j = &LJ[*LN]; *j = *p; j->cat = (int16_t)jt_busca(j->jt, r); j->cov = -1; j->cov_ver = 0;
+            lib_cuenta(LN);
+#ifndef WEB_HOST_TEST
+            if (!(*LN & 7)) thread_sleep(1);                             /* (y cada 8, un respiro) */
+#endif
+            return;
+        }
+    }
+    if (disco_es_ext(r)) {                                               /* SOMA_715_NEOGEO_CD: un disco, por su contenedor */
+        struct dv *dl = (struct dv *)kmalloc(sizeof *dl);                /* SOMA_732: de cada uno (ahora se busca en un hilo) */
+        if (!dl) return;
+        if (dv_prepara(dl, r)) { kfree(dl); return; }
+        s = emu_detecta(r, dl->cab, DISCO_CAB, (uint32_t)dl->total);
+        tam = dl->total; kfree(dl);
+        if (!s || tam > s->rom_max) return;
+        goto anade;
+    }
+    if (tam < 0x200 || tam > 0xFFFFFFFFull) return;                    /* SOMA_692: el limite lo pone cada consola */
     uint8_t cab[0x200];                                                          /* .md tambien es Markdown: se mira la cabecera */
     if (!bigfs_ok && vfs_read_at(r, 0, cab, sizeof cab) != (int)sizeof cab) return;
+#ifndef WEB_HOST_TEST                                                    /* SOMA_697: lib_anade tambien en las pruebas */
     if (bigfs_ok) { int e = 0; struct bigfs *fs = bigfs_sys(&e); uint32_t ino;
         if (!fs || bigfs_lookup(fs, r, &ino) != (int)BIGFS_T_FILE || bigfs_read(fs, ino, 0, cab, sizeof cab) != (int64_t)sizeof cab) return; }
-    if (!emu_detecta(r, cab, sizeof cab, (uint32_t)tam)) return;
-    struct juego *j = &g_lib[g_nlib++];
+#else
+    if (bigfs_ok) return;
+#endif
+    s = emu_detecta(r, cab, sizeof cab, (uint32_t)tam);
+    if (!s && acaba(r, ".zip") && cab[0] == 'P' && cab[1] == 'K') {     /* SOMA_738_ZIP: la consola de la ROM de dentro */
+        char nom[200]; uint32_t t = 0;
+        if (zip_mira(r, (int64_t)tam, nom, sizeof nom, &t, &s) || !s || t > s->rom_max) return;
+        goto anade;
+    }
+    if (!s || tam > s->rom_max || (!s->trozos && tam > MD_ROM_MAX)) return;
+anade:;
+    {   char lado[220];                                                  /* SOMA_737_LISTA_ROMS: su imagen al lado, ahora (luego no se mira) */
+        if (jtc_lado_de(r, lado, sizeof lado)) { if (!L) (void)jtc_anade(lado, 1); else if (L->nimg < LIB_IMG_MAX) { cpy(L->img[L->nimg], lado, 220); lib_cuenta(&L->nimg); } } }
+    struct juego *j = &LJ[*LN];
+    j->h = hr;
     cpy(j->ruta, r, sizeof j->ruta); md_base(r, j->nombre, sizeof j->nombre); j->tam = (uint32_t)tam;
+    j->jt = (int8_t)jt_consola_por_nombre(s->nombre); j->cat = (int16_t)jt_busca(j->jt, r);   /* SOMA_697_JUEGOTECA */
+    j->cov = -1; j->cov_ver = 0;
+    if (L) lib_cuenta(LN); else (*LN)++;
+#ifndef WEB_HOST_TEST
+    if (L) thread_sleep(2);                                              /* SOMA_742: tras leer una ROM nueva, un respiro para el pendrive y la ventana */
+#endif
 }
+#define lib_anade(r, t, b) lib_anade_en(0, r, t, b)
+#ifndef WEB_HOST_TEST
 static int lib_ruta(char *r, uint32_t cap, const char *dir, const char *nom)
 {
     if (sl(dir) + sl(nom) + 2 >= cap) return 0;
     r[0] = 0; cat(r, dir, cap); if (r[sl(r) - 1] != '/') cat(r, "/", cap); cat(r, nom, cap);
     return 1;
 }
-/* SOMA_384_ROMS_USB: Mi unidad en exFAT y los pendrives (exFAT o FAT) no estan en BIGFS: se leen por sus unidades */
-static void lib_dir_unid(const char *dir, int prof)
+/* SOMA_698: dos niveles de carpetas para las ROM; cuatro dentro de las de caratulas (las de libretro: <sistema>/Named_Boxarts) */
+static int lib_hondo(const char *dir, int prof)
 {
-    if (g_nlib >= LIB_MAX) return;
+    if (prof < 2) return 1;
+    if (prof >= 4) return 0;
+    char r[230]; cpy(r, dir, sizeof r); cat(r, "/x.png", sizeof r);
+    return jtc_en_carpeta(r);
+}
+/* SOMA_384_ROMS_USB: Mi unidad en exFAT y los pendrives (exFAT o FAT) no estan en BIGFS: se leen por sus unidades */
+static void lib_dir_unid(struct libscan *L, const char *dir, int prof)
+{
+    if ((L ? L->n : g_nlib) >= LIB_MAX) return;
     if (medios_es_raiz(dir)) {                                                   /* /usb: cada medio, desde su raiz */
-        for (int i = 0; i < medios_n() && g_nlib < LIB_MAX; i++) {
+        for (int i = 0; i < medios_n() && (L ? L->n : g_nlib) < LIB_MAX; i++) {
             struct medio_info mi; if (medios_info(i, &mi) || mi.tipo == MEDIO_OTRO) continue;
-            lib_dir_unid(mi.ruta, 0);
+            lib_dir_unid(L, mi.ruta, 0);
         }
         return;
     }
     char r[220];
     if (unid_ruta(dir, 0) >= 0) {
-        int cap = 96, tot = 0;
-        struct exfat_dirent *d = (struct exfat_dirent *)kmalloc((size_t)cap * sizeof *d);
+        int n = 0;
+        struct exfat_dirent *d = lib_lista_unid(dir, &n);               /* SOMA_740_TODAS_LAS_ROM: la carpeta entera, no sus 96 primeras */
         if (!d) return;
-        int n = unid_listar(dir, d, cap, &tot);
-        for (int i = 0; i < n && g_nlib < LIB_MAX; i++) {
+        for (int i = 0; i < n && (L ? L->n : g_nlib) < LIB_MAX; i++) {
+            thread_preempt_point();                                      /* SOMA_739: el nucleo cambia de hilo solo si se cede */
             if (d[i].name[0] == '.' || !lib_ruta(r, sizeof r, dir, d[i].name)) continue;
-            if (d[i].is_dir) { if (prof < 2) lib_dir_unid(r, prof + 1); }
-            else lib_anade(r, d[i].size, 0);
+            if (d[i].is_dir) { if (lib_hondo(r, prof)) lib_dir_unid(L, r, prof + 1); }
+            else lib_anade_en(L, r, d[i].size, 0);
         }
         kfree(d);
     } else if (medios_fat_es(dir)) {
@@ -597,53 +1296,158 @@ static void lib_dir_unid(const char *dir, int prof)
         struct fat_dirent *d = (struct fat_dirent *)kmalloc((size_t)cap * sizeof *d);
         if (!d) return;
         int n = medios_fat_listar(dir, d, cap, &tot);
-        for (int i = 0; i < n && g_nlib < LIB_MAX; i++) {
+        if (n > 0 && tot > n) {                                          /* SOMA_740_TODAS_LAS_ROM: igual en los pendrives FAT */
+            int c2 = tot + 16 < LIB_DIR_MAX ? tot + 16 : LIB_DIR_MAX;
+            struct fat_dirent *d2 = (struct fat_dirent *)kmalloc((size_t)c2 * sizeof *d2);
+            if (d2) { int n2 = medios_fat_listar(dir, d2, c2, &tot); if (n2 > n) { kfree(d); d = d2; n = n2; } else kfree(d2); }
+        }
+        for (int i = 0; i < n && (L ? L->n : g_nlib) < LIB_MAX; i++) {
+            thread_preempt_point();                                      /* SOMA_739: el nucleo cambia de hilo solo si se cede */
             if (d[i].name[0] == '.' || !lib_ruta(r, sizeof r, dir, d[i].name)) continue;
-            if (d[i].is_dir) { if (prof < 2) lib_dir_unid(r, prof + 1); }
-            else lib_anade(r, d[i].size, 0);
+            if (d[i].is_dir) { if (lib_hondo(r, prof)) lib_dir_unid(L, r, prof + 1); }
+            else lib_anade_en(L, r, d[i].size, 0);
         }
         kfree(d);
     }
 }
-static void lib_dir(struct bigfs *fs, const char *dir, int prof)
+static void lib_dir(struct libscan *L, struct bigfs *fs, const char *dir, int prof)
 {
     uint32_t ino;
     if (bigfs_lookup(fs, dir, &ino) != (int)BIGFS_T_DIR) return;
     uint32_t cur = 0; struct bigfs_stat st;
-    while (g_nlib < LIB_MAX && bigfs_readdir(fs, ino, &cur, &st) > 0) {
+    while ((L ? L->n : g_nlib) < LIB_MAX && bigfs_readdir(fs, ino, &cur, &st) > 0) {
+        thread_preempt_point();                                          /* SOMA_739 */
         if (st.name[0] == '.') continue;
         char r[220]; r[0] = 0; cat(r, dir, sizeof r); if (r[sl(r) - 1] != '/') cat(r, "/", sizeof r); cat(r, st.name, sizeof r);
-        if (st.type == BIGFS_T_DIR) { if (prof < 2) lib_dir(fs, r, prof + 1); continue; }
-        lib_anade(r, st.size, 1);
+        if (st.type == BIGFS_T_DIR) { if (lib_hondo(r, prof)) lib_dir(L, fs, r, prof + 1); continue; }
+        lib_anade_en(L, r, st.size, 1);
     }
 }
 #endif
-static void lib_busca(void)
+/* SOMA_720_CARPETA_ROMS: la carpeta roms de la particion de SOMA (/usuario/roms), con una subcarpeta por consola
+ * (/usuario/roms/megadrive, /usuario/roms/gameboy...) y la de las BIOS. Se crean al buscar las ROM (si ya estan, no pasa nada);
+ * desde la Juegoteca se abren en Archivos y "Ordenar descargas" lleva las ROM que bajaste a /usuario/Descargas a la de su consola. */
+static const char *roms_dir(void);                                       /* SOMA_732_ROMS_UNA: /modelos/roms (o /usuario/roms sin MODELOS) */
+static int g_roms_hechas;
+static void crea_carpeta(const char *r)
 {
-    g_lib_hecha = 1; g_nlib = 0;
 #ifndef WEB_HOST_TEST
-    g_lib_medios = medios_version();
-    /* SOMA_385_ROMS_MODELOS: lo primero, MODELOS/roms del pendrive de SOMA (se llenan desde el ordenador; en SOMA es de solo lectura) */
-    static const char *const D[] = { "/modelos/roms", "/usuario/roms", "/usuario/megadrive", "/usuario/juegos", "/usuario/consolas", "/usuario/Descargas", "/usuario", "/usb", "/tmp" };
+    if (unid_ruta(r, 0) >= 0) { (void)vfs_unid_mkdir(r); return; }
     int e = 0; struct bigfs *fs = bigfs_sys(&e);
-    for (unsigned i = 0; i < sizeof D / sizeof D[0]; i++) {
-        int prof = i < 6 ? 0 : 1;
-        if (unid_ruta(D[i], 0) >= 0 || vfs_es_usb(D[i])) lib_dir_unid(D[i], prof);
-        else if (fs) lib_dir(fs, D[i], prof);
-    }
+    if (fs) (void)bigfs_mkdir(fs, r);
+#else
+    (void)vfs_unid_mkdir(r);
 #endif
 }
+static void roms_carpeta(int consola, char *o, uint32_t cap)          /* <roms> o la de la consola */
+{
+    cpy(o, roms_dir(), cap);
+    const char *c = jt_carpeta_rom(consola);
+    if (c) { cat(o, "/", cap); cat(o, c, cap); }
+}
+static void roms_prepara(void)
+{
+    if (g_roms_hechas) return;
+    g_roms_hechas = 1;
+    { char b[80]; cpy(b, roms_dir(), sizeof b); crea_carpeta(b); cat(b, "/bios", sizeof b); crea_carpeta(b); }
+    for (int c = 0; c < JT_N; c++) { char r[80]; roms_carpeta(c, r, sizeof r); crea_carpeta(r); }
+}
+static int mueve(const char *de, const char *a)                        /* 0 = bien */
+{
+#ifndef WEB_HOST_TEST
+    int u1 = unid_ruta(de, 0), u2 = unid_ruta(a, 0);
+    if (u1 >= 0 && u2 >= 0) return vfs_unid_rename(de, a);
+    if (u1 < 0 && u2 < 0) { int e = 0; struct bigfs *fs = bigfs_sys(&e); return fs && bigfs_rename(fs, de, a) == 0 ? 0 : -1; }
+    return -1;                                                           /* de un disco a otro: eso lo hace Archivos */
+#else
+    return vfs_unid_rename(de, a);
+#endif
+}
+static int empieza_por(const char *s, const char *p) { while (*p) if (*s++ != *p++) return 0; return 1; }
+static void lib_busca(void);
+static void lib_lista_guarda(void);                                    /* SOMA_737_LISTA_ROMS (md_roms.inc) */
+static int g_it_hecho; static uint32_t g_ver;
+/* las ROM que estan en /usuario/Descargas, a la carpeta de su consola. Los discos (.cue con sus .bin) se
+ * quedan: van en varios archivos. Devuelve cuantas se movieron; *mal, las que no se pudieron */
+static int roms_ordena(int *mal)
+{
+    roms_prepara();
+    int n = 0; *mal = 0;
+    for (int i = 0; i < g_nlib; i++) {
+        const char *r = g_lib[i].ruta;
+        if (!empieza_por(r, "/usuario/Descargas/") || g_lib[i].jt < 0 || disco_es_ext(r)) continue;
+        const char *b = r; for (const char *q = r; *q; q++) if (*q == '/') b = q + 1;
+        char d[220]; roms_carpeta(g_lib[i].jt, d, sizeof d); cat(d, "/", sizeof d); cat(d, b, sizeof d);
+        if (mueve(r, d) == 0) { n++; cpy(g_lib[i].ruta, d, sizeof g_lib[i].ruta); } else (*mal)++;   /* SOMA_737: su ruta nueva, sin buscar */
+    }
+    if (n) { g_it_hecho = 0; ++g_ver; lib_lista_guarda(); }
+    return n;
+}
+#ifdef WEB_HOST_TEST
+char g_fm_abierta[200];                                                  /* las pruebas miran que carpeta se abrio */
+static void abre_archivos(const char *d) { cpy(g_fm_abierta, d, sizeof g_fm_abierta); }
+#else
+void gui_open_file_manager(const char *folder);
+static void abre_archivos(const char *d) { gui_open_file_manager(d); }
+#endif
 
 /* ---------------------------------------------------------------- la ventana */
-enum { MO_BIBLIO, MO_JUEGO, MO_AYUDA, MO_MANDOS };
-enum { H_BOTON = 1, H_CAMPO };
+enum { MO_BIBLIO, MO_JUEGO, MO_AYUDA, MO_MANDOS, MO_FICHA, MO_CONSOLA, MO_DECO, MO_ELIGE };   /* SOMA_732: elegir caratula */   /* SOMA_731: el Deconstructor */   /* SOMA_697: la ficha de un juego y la de una consola */
+enum { H_BOTON = 1, H_CAMPO, H_BARRA };                                 /* SOMA_724: H_BARRA, las barras de desplazamiento */
 enum { A_ABRIR = 1, A_PAUSA, A_REINICIO, A_GUARDA, A_CARGA, A_RMENOS, A_RMAS, A_ESCALA, A_SONIDO, A_SEIS, A_AYUDA, A_BIBLIO, A_BUSCAR, A_VOLVER, A_REGION, A_MANDOS, A_MINTER, A_MRESET,
-       A_JUEGO0 = 100, A_REC0 = 200, A_MANDO0 = 300, A_ASIG0 = 320 };
+       A_IRESET, A_ISELECT, A_IDIF1, A_IDIF2, A_IBN, A_IPADDLES,          /* SOMA_691_ATARI_MANDOS */
+       A_IMAGEN,                                                          /* SOMA_695_FILTROS */
+       A_JT_TENGO, A_JT_GENERO, A_JT_ORDEN, A_JT_ABRIR, A_JT_CONSOLA, A_JT_VOLVER, A_JT_FAV, A_JT_ESTADO, A_JT_JUGAR,   /* SOMA_697 */
+       A_JT_DESCARGA, A_JT_DESC_PARA, A_JT_DESC_UNA,                      /* SOMA_698_CARATULAS */
+       A_JT_ANT, A_JT_SIG,                                                /* SOMA_702 */
+       A_ROMS, A_ROMS_ORDENA,                                             /* SOMA_720_CARPETA_ROMS */
+       A_JT_BAJA, A_JT_BAJA_URL, A_JT_BAJA_IR,                            /* SOMA_721_DESCARGAS */
+       A_CREA, A_EDITA,                                                   /* SOMA_723_CREADOR_MD */
+       A_PM0, A_PM_FIN = A_PM0 + 7,                                       /* SOMA_727_MANDO_SOFA: el menu de pausa */
+       A_JT_SEGUIR,                                                       /* SOMA_727: Continuar donde lo dejaste */
+       A_DECO, A_DECO_VOLVER, A_DECO_PARA, A_DECO_CARPETA, A_DECO_REHACE, A_DECO_OTRA, A_DECO_JUEGA,   /* SOMA_731_DECONSTRUCTOR */
+       A_JT_DESC_EDITA, A_JT_DESC_GUARDA, A_JT_DESC_CANCELA, A_JT_DESC_RESTAURA,   /* SOMA_732_DESCRIPCION */
+       A_PK_ABRE, A_PK_CANCELA, A_PK_USA, A_PK_QUITA, A_PK_ARRIBA, A_PK_LUGAR0, A_PK_LUGAR_FIN = A_PK_LUGAR0 + 5,   /* SOMA_732_CARATULA_MANUAL */
+       A_PK_ROM,                                                          /* SOMA_738_ROM_DISCO */
+       A_JUEGO0 = 100, A_REC0 = 200, A_MANDO0 = 300, A_ASIG0 = 320,
+       A_JT_VISTA0 = 3010, A_JT_NOTA0 = 3100, A_JT_ITEM0 = 100000, A_JT_PLAY0 = 200000, A_PK_ITEM0 = 400000 };   /* SOMA_714: el catalogo entero cabe en las fichas */   /* SOMA_702: y jugar desde la tarjeta */      /* SOMA_697: caratulas, vistas (-3..6) y nota (0..10) */
+/* SOMA_746_SIN_SOLAPES: en las pruebas se apunta lo que se pinta (textos, botones, imagenes), recortado a lo que se ve, para
+ * comprobar que nada se pisa en ningun tamano de ventana. En SOMA no hace nada */
+enum { Z_TEXTO = 1, Z_BOTON, Z_IMAGEN };
+#ifdef WEB_HOST_TEST
+struct zona { int x0, y0, x1, y1, tipo, corte; char q[160]; };   /* corte: un boton al que el recorte le quita un lado */
+#define ZONAS_MAX 6000
+static struct zona g_zona[ZONAS_MAX]; static int g_nzona, g_zona_on;
+static void zona(int x, int y, int w, int h, int tipo, const char *q)
+{
+    if (!g_zona_on || w <= 0 || h <= 0 || g_nzona >= ZONAS_MAX) return;
+    int32_t a, b, c, d; fb_get_clip(&a, &b, &c, &d);
+    int x0 = x > a ? x : a, y0 = y > b ? y : b, x1 = x + w < c ? x + w : c, y1 = y + h < d ? y + h : d;
+    if (x1 - x0 < 2 || y1 - y0 < 2) return;
+    struct zona *z = &g_zona[g_nzona++]; z->x0 = x0; z->y0 = y0; z->x1 = x1; z->y1 = y1; z->tipo = tipo; z->corte = x0 != x || x1 != x + w;
+    int k = 0; if (q) for (; q[k] && k < 159; k++) z->q[k] = q[k]; z->q[k] = 0;
+}
+#else
+static inline void zona(int x, int y, int w, int h, int tipo, const char *q) { (void)x; (void)y; (void)w; (void)h; (void)tipo; (void)q; }
+#endif
 struct hit { int x, y, w, h, tipo, val; };
-#define MAXH 160
+#define MAXH 800                                                        /* SOMA_697: las caratulas de la Juegoteca */
 static struct hit g_hit[MAXH]; static int g_nh;
-static void hit(int x, int y, int w, int h, int tipo, int val) { if (g_nh < MAXH) { struct hit *t = &g_hit[g_nh++]; t->x = x; t->y = y; t->w = w; t->h = h; t->tipo = tipo; t->val = val; } }
+static const char *g_tip[MAXH]; static int g_mx = -1, g_my = -1;        /* SOMA_722_ICONOS: el nombre de cada boton de icono, y el raton */
+/* SOMA_746_SIN_SOLAPES: la zona de un boton es solo lo que se ve de el (un boton tapado por el recorte no se pulsa sin verse) */
+static int hit(int x, int y, int w, int h, int tipo, int val)        /* 1 si se apunto (se ve algo de el) */
+{
+    if (tipo != H_BARRA) zona(x, y, w, h, Z_BOTON, 0);
+    { int32_t a, b, c, d; fb_get_clip(&a, &b, &c, &d);
+      int x0 = x > a ? x : a, y0 = y > b ? y : b, x1 = x + w < c ? x + w : c, y1 = y + h < d ? y + h : d;
+      if (x1 <= x0 || y1 <= y0) return 0;
+      x = x0; y = y0; w = x1 - x0; h = y1 - y0; }
+    if (g_nh >= MAXH) return 0;
+    g_tip[g_nh] = 0; struct hit *t = &g_hit[g_nh++]; t->x = x; t->y = y; t->w = w; t->h = h; t->tipo = tipo; t->val = val;
+    return 1;
+}
 static int g_init, g_modo = MO_BIBLIO, g_exacta, g_scroll;
+static int g_alto_fijo = 700;                                           /* SOMA_747_GUIA: para decidir la disposicion sin que salte al salir un mensaje */
 static uint32_t g_ver = 1, g_seq_visto;
 static struct tfield g_tf; static char g_bf[220]; static int g_foco;
 static uint8_t g_ant[256];
@@ -654,34 +1458,99 @@ static int tw(const char *s, int px, int fl) { int n = (int)sl(s); return has_wf
 static void tx(int x, int top, int h, const char *s, int px, uint32_t col, int fl)
 {
     int n = (int)sl(s); if (!n) return;
-    if (has_wf()) { int p = wf_ui_px(px); wf_draw(x, top + (h + (p * 72) / 100) / 2, s, (uint32_t)n, px, col, fl, 255); return; }
+    if (has_wf()) { int p = wf_ui_px(px);
+#ifdef WEB_HOST_TEST
+        if (g_zona_on) { int base = top + (h + (p * 72) / 100) / 2; zona(x, base - (p * 72) / 100, tw(s, px, fl), (p * 92) / 100, Z_TEXTO, s); }
+#endif
+        wf_draw(x, top + (h + (p * 72) / 100) / 2, s, (uint32_t)n, px, col, fl, 255); return; }
     font_draw_string((uint32_t)(x < 0 ? 0 : x), (uint32_t)(top + (h - 10) / 2 < 0 ? 0 : top + (h - 10) / 2), s, col, 1);
 }
-static void txc(int x, int y, int w, int h, const char *s, int px, uint32_t col, int fl) { if (w <= 0 || h <= 0) return; fb_set_clip(x, y, w, h); tx(x, y, h, s, px, col, fl); fb_reset_clip(); }
+/* SOMA_698: recortes que se anidan (el de dentro nunca sale del de fuera, y al acabar se deja el de fuera) */
+struct recorte { int32_t x0, y0, x1, y1; };
+static struct recorte clip_mete(int x, int y, int w, int h)
+{
+    struct recorte s; fb_get_clip(&s.x0, &s.y0, &s.x1, &s.y1);
+    int x0 = x > s.x0 ? x : s.x0, y0 = y > s.y0 ? y : s.y0, x1 = x + w < s.x1 ? x + w : s.x1, y1 = y + h < s.y1 ? y + h : s.y1;
+    if (x1 > x0 && y1 > y0) fb_set_clip(x0, y0, x1 - x0, y1 - y0); else fb_set_clip(0, 0, 0, 0);
+    return s;
+}
+static void clip_saca(struct recorte s) { fb_set_clip(s.x0, s.y0, s.x1 - s.x0, s.y1 - s.y0); }
+static void txc(int x, int y, int w, int h, const char *s, int px, uint32_t col, int fl) { if (w <= 0 || h <= 0) return; struct recorte r = clip_mete(x, y, w, h); tx(x, y, h, s, px, col, fl); clip_saca(r); }
+static void txcen(int x, int y, int w, int h, const char *s, int px, uint32_t col, int fl) { int t = tw(s, px, fl); txc(t < w ? x + (w - t) / 2 : x, y, t < w ? t + 2 : w, h, s, px, col, fl); }   /* SOMA_727: centrado */
 static void rect(int x, int y, int w, int h, uint32_t c) { if (w > 0 && h > 0) { if (x < 0) { w += x; x = 0; } if (y < 0) { h += y; y = 0; } if (w > 0 && h > 0) fb_fill_rect((uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h, c); } }
 static int boton(int x, int y, int w, const char *t, int on, int val, uint32_t col)
 {
     if (!w) w = tw(t, 13, 0) + 22;
-    fb_fill_rrect_aa(x, y, w, 30, 7, on ? 0xFF1A3558u : 0xFF151E2Eu);
+    int encima = g_mx >= x && g_mx < x + w && g_my >= y && g_my < y + 30;   /* SOMA_722: se ilumina bajo el raton */
+    fb_fill_rrect_aa(x, y, w, 30, 7, on ? 0xFF1A3558u : encima ? 0xFF1E2A3Fu : 0xFF151E2Eu);
     tx(x + (w - tw(t, 13, 0)) / 2, y, 30, t, 13, col ? col : on ? K_ACC2 : K_TXT, 0);
     hit(x, y, w, 30, H_BOTON, val);
     return w;
 }
 
+#include "md_iconos.inc"                                              /* SOMA_722_ICONOS */
+
+#ifndef EMU_REMOTO
+static void *reserva_k(uint32_t n) { return kmalloc(n); }           /* SOMA_694_NEOGEO_ZIP: AArch64 monta los .zip en el nucleo */
+#endif
+static const char *salta(const char *s);                                /* SOMA_701: las ordenes de la Juegoteca, en md_juegoteca.inc */
+static const char *palabra(const char *s, const char *w);
+static int  lib_buscando(void);                                         /* SOMA_732 (md_roms.inc) */
+static int  lib_encontradas(void);                                      /* SOMA_742: las ROM que lleva la busqueda */
+static void lib_asegura(void);                                          /* SOMA_737_LISTA_ROMS (md_roms.inc) */
+static int lib_lista_vincula(const char *r, int ficha, int consola, char *err, uint32_t cap);   /* SOMA_738_ROM_DISCO (md_roms.inc) */
+static int g_lista_hay;                                                 /* SOMA_737_LISTA_ROMS: hay lista guardada (md_roms.inc) */
+#define LISTA_ROMS_TXT "/etc/juegoteca_roms.txt"
+static void lib_reindexa_caratulas(void);
+static void pk_abre(int it);                                             /* SOMA_732_CARATULA_MANUAL (md_elige.inc) */
+static void pk_abre_rom(int it);                                         /* SOMA_738_ROM_DISCO (md_elige.inc) */
+static int  lib_tick(void);
+static void lib_busca_ya(void);
+static void lib_aviso(void);
+int dc_vale(int consola);                                                /* SOMA_731_DECONSTRUCTOR (md_deco.inc) */
+static void pinta_deco(int x, int y, int w, int h);
+static void dc_accion(int a);
+static int  dc_tick(void);
+static int  dc_ordenes(const char *args, char *out, uint32_t max, uint32_t *pp);
+#include "md_desc.inc"                                                 /* SOMA_732_DESCRIPCION */
+#include "md_juegoteca.inc"                                            /* SOMA_697_JUEGOTECA_VENTANA */
+#include "md_roms.inc"                                                 /* SOMA_732: una sola carpeta de ROM y la busqueda en un hilo */
+#include "md_elige.inc"                                                /* SOMA_732_CARATULA_MANUAL */
+
 void md_app_init(void)
 {
+    if (!g_frente_lk_ok) { kmutex_init(&g_frente_lk, "consolas imagen"); g_frente_lk_ok = 1; }   /* SOMA_718: antes de que haya hilos */
     if (g_init) return;
     g_init = 1;
+#ifndef EMU_REMOTO
+    emu_reserva = reserva_k; emu_libera = kfree;
+#endif
     tf_init(&g_tf, g_bf, sizeof g_bf, 0);
     tf_set(&g_tf, "/modelos/roms/");
+    jtc_pon_ops(&JC_OPS);                                              /* SOMA_698_CARATULAS */
+    jtc_lado_en_disco(0);                                              /* SOMA_737_LISTA_ROMS: al pintar, sin preguntar al disco */
+    (void)vfs_unid_mkdir("/usuario/.consolas"); jtc_pon_miniaturas("/usuario/.consolas/miniaturas");   /* SOMA_739_RAPIDO */
+    tf_init(&g_tfbus, g_bus, sizeof g_bus, 0);                         /* SOMA_697: el buscador y tus notas */
+    g_tfbus.prop = 1;                                                    /* SOMA_745: con la letra de la interfaz */
+    tf_init(&g_tfnot, g_notas, sizeof g_notas, 1);
+    tf_init(&g_tfdesc, g_desc_buf, sizeof g_desc_buf, 1);                 /* SOMA_732_DESCRIPCION */
+    tf_init(&g_tfurl, g_url_txt, sizeof g_url_txt, 0);                  /* SOMA_721_DESCARGAS */
+    g_tf.prop = 1; g_tfurl.prop = 1;
+    g_tfnot.prop = 1; g_tfdesc.prop = 1;                                 /* SOMA_749_NOTAS: tus notas y tu descripcion, tambien */
     rec_carga();
+    { uint32_t n = 0; char *b = vfs_read_alloc(CONF_IMG, &n);         /* SOMA_695_FILTROS: el modo de imagen de la otra vez */
+      if (b) { if (n >= 8 && b[0] == 'I' && b[6] == ' ' && b[7] >= '0' && b[7] < '0' + EF_N) g_filtro = b[7] - '0';
+               for (uint32_t i = 0; i + 8 < n; i++) if ((i == 0 || b[i - 1] == '\n') && b[i] == 'N' && b[i + 1] == 'E' && b[i + 6] == ' ' && b[i + 7] >= '0' && b[i + 7] <= '2') g_ng_modo = b[i + 7] - '0';   /* SOMA_724: NEOGEO n */
+               kfree(b); } }
 }
 uint32_t md_app_version(void) { return g_ver; }
+int md_app_sincro(void) { return g_modo == MO_JUEGO && g_jugando && !g_pausa; }   /* SOMA_725 */
 void md_app_abre(const char *ruta)
 {
     md_app_init();
     if (!ruta || !*ruta) { g_modo = g_jugando ? MO_JUEGO : MO_BIBLIO; ++g_ver; return; }
     cpy(g_ruta_pedida, ruta, sizeof g_ruta_pedida);
+    g_ficha_pend = -1;                                                  /* SOMA_726: una ficha pedida antes ya no hace falta */
     g_orden = O_CARGA;
     g_modo = MO_JUEGO;
     g_ult_tick = timer_get_uptime_ms();
@@ -714,8 +1583,16 @@ static void lee_mando(void)
     if ((b & (MD_ARRIBA | MD_ABAJO)) == (MD_ARRIBA | MD_ABAJO)) b &= (uint16_t)~(MD_ARRIBA | MD_ABAJO);   /* la cruceta no deja las dos */
     if ((b & (MD_IZQ | MD_DCHA)) == (MD_IZQ | MD_DCHA)) b &= (uint16_t)~(MD_IZQ | MD_DCHA);
     g_botones = b;
+    {   /* SOMA_704_COLECOVISION: el teclado numerico de los mandos (ColecoVision...): la fila de las cifras, y * y # a su derecha */
+        static const uint8_t SC[12] = { 0x0B, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0C, 0x0D };
+        uint32_t k = 15; for (uint32_t i = 0; i < 12; i++) if (pulsada(SC[i])) { k = i; break; }
+        g_tecla_num = k;
+    }
 }
 static void accion(int a);
+static int juego_nuevo(const char *nombre, char *o, uint32_t cap);   /* SOMA_723_CREADOR_MD */
+static void abre_programador(const char *ruta);
+static void abre_creador(void);                                        /* SOMA_725 */
 
 /* ---------------------------------------------------------------- SOMA_382_MANDOS: mandos USB y su menu */
 #define CONF_MANDOS "/etc/mandos.conf"
@@ -750,9 +1627,49 @@ static const char *significado(int f)
     static const char *const SNES_[MF_N] = { 0, 0, 0, 0, "B", "A", "Y", "X", "L", "R", "Start", "Select", 0 };
     if (f < 4) return "Cruceta";
     if (f == MF_PAUSA) return "Pausa / seguir";
+    static const char *const NG_[MF_N] = { 0, 0, 0, 0, "B", "C", "A", "D", "D", "D", "Start", "Select / moneda", 0 };   /* SOMA_692_NEOGEO */
+    static const char *const A26_[MF_N] = { 0, 0, 0, 0, "Bot\303\263n", "Bot\303\263n", "Bot\303\263n", "Dificultad 2 (A/B)", "Dificultad 1 (A/B)", "Color / B-N", "Reset", "Select", 0 };   /* SOMA_690_ATARI2600 */
     if (!S) return 0;
-    const char *const *T = S == &EMU_MD ? MDS : S == &EMU_SMS ? SMS_ : S == &EMU_GG ? GG_ : S == &EMU_NES ? NES_ : SNES_;
+    if (S->mando_txt) return S->mando_txt[f];                            /* SOMA_703: las consolas nuevas traen su tabla */
+    const char *const *T = S == &EMU_MD ? MDS : S == &EMU_SMS ? SMS_ : S == &EMU_GG ? GG_ : S == &EMU_NES ? NES_ : S == &EMU_A26 ? A26_ : S == &EMU_NG ? NG_ : SNES_;
     return T[f];
+}
+/* SOMA_727_MANDO_SOFA: fuera del juego (o en su menu de pausa), el mando maneja Consolas como el teclado: la cruceta mueve (y repite
+ * si se deja pulsada), A entra o juega, B vuelve, Start juega, Y favorito, L y R cambian de consola en la barra lateral. Jugando, el
+ * mando es de la consola (solo el boton de pausa es de Consolas). */
+static uint32_t g_nav_ant; static uint64_t g_nav_t; static int g_nav_rep;
+static int g_pm_sel;                                                  /* SOMA_727: el menu de pausa (lo elegido) */
+int md_app_key(char ch);
+static void lado_paso(int d);
+static int mando_navega(uint32_t f, int jugando)
+{
+    uint32_t nuevo = f & ~g_nav_ant; uint64_t ahora = timer_get_uptime_ms();
+    uint32_t dir = f & ((1u << MF_ARRIBA) | (1u << MF_ABAJO) | (1u << MF_IZQ) | (1u << MF_DCHA));
+    g_nav_ant = f;
+    if (jugando) { g_nav_rep = 0; return 0; }
+    int r = 0;
+    if (dir && !(nuevo & dir)) {                                         /* dejada pulsada: repite */
+        if (ahora - g_nav_t < (g_nav_rep ? 110u : 380u)) dir = 0; else { g_nav_rep = 1; }
+    } else if (dir) { g_nav_rep = 0; }
+    if (dir) {
+        g_nav_t = ahora;
+        if (g_foco == 2 || g_foco == 1) g_foco = 0;                       /* del buscador a las tarjetas */
+        if (dir & (1u << MF_ARRIBA)) r |= md_app_key(16);
+        else if (dir & (1u << MF_ABAJO)) r |= md_app_key(14);
+        else if (dir & (1u << MF_IZQ)) r |= md_app_key(2);
+        else if (dir & (1u << MF_DCHA)) r |= md_app_key(6);
+    }
+    if (nuevo & ((1u << MF_SUR) | (1u << MF_START))) {
+        if (g_modo == MO_BIBLIO && !g_cur_vis && g_nit) { g_cur_vis = 1; r = 1; }   /* la primera vez, se ve donde esta */
+        else r |= md_app_key(g_modo == MO_BIBLIO && (nuevo & (1u << MF_START)) ? ' ' : 13);
+    }
+    if (nuevo & (1u << MF_ESTE)) { if (g_foco) g_foco = 0; r |= md_app_key(27); }
+    if ((nuevo & (1u << MF_NORTE)) && g_modo == MO_FICHA) r |= md_app_key('f');
+    if ((nuevo & (1u << MF_L)) && g_modo == MO_BIBLIO) { lado_paso(-1); r = 1; }
+    if ((nuevo & (1u << MF_R)) && g_modo == MO_BIBLIO) { lado_paso(1); r = 1; }
+    if ((nuevo & (1u << MF_PAUSA)) && g_modo != MO_JUEGO && g_jugando) { g_modo = MO_JUEGO; r = 1; }   /* volver al juego */
+    if (r) ++g_ver;
+    return r;
 }
 /* lee los mandos (cada vez que la ventana da un paso): 1 si hay que repintar */
 static int mandos_tick(void)
@@ -762,10 +1679,11 @@ static int mandos_tick(void)
     uint32_t f[2] = { mandos_funciones_jugador(0), mandos_funciones_jugador(1) };
     int juego = g_modo == MO_JUEGO && g_jugando;
     for (int j = 0; j < 2; j++) {
-        if ((f[j] & (1u << MF_PAUSA)) && !(g_mfun_ant[j] & (1u << MF_PAUSA)) && juego) { g_pausa = !g_pausa; r = 1; }   /* boton Xbox / PS */
+        if ((f[j] & (1u << MF_PAUSA)) && !(g_mfun_ant[j] & (1u << MF_PAUSA)) && juego) { g_pausa = !g_pausa; g_pm_sel = 0; r = 1; }   /* boton Xbox / PS */
         g_mfun_ant[j] = f[j];
         g_pad[j] = juego && !g_pausa && g_capt < 0 ? mf_a_eb(f[j]) : 0;
     }
+    if (g_capt < 0 && mando_navega(f[0] | f[1], juego && !g_pausa)) r = 1;   /* SOMA_727_MANDO_SOFA: la Juegoteca y los menus con el mando */
     if (g_capt >= 0) {
         const struct mando *m = mandos_get(g_msel);
         if (!m) g_capt = -1;
@@ -830,7 +1748,7 @@ static void pinta_mandos(int x, int y, int w, int h)
         txc(cx + 20, yy + 50, cw - 40, 22, "Sirven los mandos USB HID (los gen\303\251ricos, DualShock 4, DualSense, 8BitDo en modo DInput...) y los Xbox 360", 13, K_DIM, 0);
         txc(cx + 20, yy + 74, cw - 40, 22, "y Xbox One / Series por cable. Se reconocen al enchufarlos, tambi\303\251n con un juego en marcha.", 13, K_DIM, 0);
         txc(cx + 20, yy + 104, cw - 40, 22, "El teclado sigue funcionando siempre como jugador 1.", 13, K_DIM, 0);
-        boton(cx + cw - 110, yy + 160, 110, "Volver", 1, A_VOLVER, 0);
+        ibtn(cx + cw - 110, yy + 160, 110, I_ATRAS, "Volver", "Volver (Esc)", 1, A_VOLVER, 0);
         return;
     }
     if (g_msel < 0 || !mandos_get(g_msel)) { g_msel = -1; for (int k = 0; k < MANDOS_MAX && g_msel < 0; k++) if (mandos_get(k)) g_msel = k; }
@@ -858,7 +1776,7 @@ static void pinta_mandos(int x, int y, int w, int h)
     int ry = yy + 184;
     if (mandos_cuantos() > 1) { boton(cx, ry, 260, "Intercambiar jugadores 1 y 2", 0, A_MINTER, 0); ry += 38; }
     boton(cx, ry, 260, "Botones de f\303\241brica", 0, A_MRESET, 0); ry += 38;
-    boton(cx, ry, 260, "Volver", 1, A_VOLVER, 0);
+    ibtn(cx, ry, 260, I_ATRAS, "Volver", "Volver (Esc)", 1, A_VOLVER, 0);
     /* la tabla */
     int tx0 = cx + 280, tw0 = cw - 280, c1 = tx0 + 170, c2 = tx0 + 300, c3 = tx0 + 300 + (tw0 - 300) / 2, cwid = (tw0 - 300) / 2 - 8;
     tx(tx0, yy - 4, 22, "Funci\303\263n", 12, K_DIM, WF_BOLD);
@@ -886,6 +1804,12 @@ static void pinta_mandos(int x, int y, int w, int h)
         txc(tx0 + 6, fy + 6, tw0 - 12, 30, t, 12, 0x00FED7AAu, 0);
     }
 }
+/* SOMA_743_CUADRO_RAPIDO: mientras se juega, un cuadro nuevo solo cambia la imagen del juego. La ventana entera (fondo, barra,
+ * textos) se pintaba en cada cuadro: a pantalla completa, varios millones de puntos de mas en el hilo del escritorio, que es
+ * cooperativo y retrasaba al hilo de la consola. Esos retrasos acababan en cuadros saltados: tirones en NES y Super Nintendo,
+ * sobre todo sin sonido (donde marca el ritmo el reloj). Ahora, si solo cambio la imagen, se pinta solo la imagen */
+static int g_todo = 1; static uint32_t g_ver_tick; static int g_fps_pintado = -1;
+static int g_rap_x = -1, g_rap_y, g_rap_w, g_rap_h, g_rap_dx, g_rap_dy, g_rap_dw, g_rap_dh;
 int md_app_tick(void)
 {
     md_app_init();
@@ -893,28 +1817,65 @@ int md_app_tick(void)
     uint64_t ahora = timer_get_uptime_ms();
     g_ult_tick = ahora;
     if (g_msg[0] && ahora - g_msg_t > (g_msg_err ? 6000u : 2500u)) { g_msg[0] = 0; r = 1; }
+    if (g_guia_t && (ahora - g_guia_t > 6000u || g_modo != MO_JUEGO || !g_jugando)) { g_guia_t = 0; r = 1; }   /* SOMA_747_GUIA */
     if (mandos_tick()) r = 1;                                       /* SOMA_382_MANDOS */
+    if (lib_tick()) r = 1;                                           /* SOMA_732_ARRANQUE: la busqueda de ROM acabo */
+    if (dc_tick()) r = 1;                                            /* SOMA_731_DECONSTRUCTOR */
     if (g_modo == MO_JUEGO && g_jugando) {
-        lee_mando();
+        lee_mando(); g_teclado_juego = 1;
         if (recien(0x3F)) accion(A_GUARDA);                  /* F5 */
         if (recien(0x42)) accion(A_CARGA);                   /* F8 */
         if (recien(0x40)) accion(A_RMENOS);                  /* F6 */
         if (recien(0x41)) accion(A_RMAS);                    /* F7 */
         if (recien(0x0F)) accion(A_REINICIO);                /* Tab */
-    } else g_botones = 0;
+    } else { g_botones = 0; g_teclado_juego = 0; }
     for (int i = 0; i < 256; i++) g_ant[i] = (uint8_t)pulsada((uint8_t)i);
-    if (g_seq != g_seq_visto) { g_seq_visto = g_seq; r = 1; }
+    int rs = 0;                                                          /* SOMA_743: un cuadro nuevo del juego, y nada mas */
+    {   static uint32_t perd; static uint64_t t_perd;                    /* SOMA_748: cuadros que llegaron y no se mostraron */
+        if (g_seq != g_seq_visto) { uint32_t d = g_seq - g_seq_visto; if (d > 1 && d < 100 && g_jugando && !g_pausa) perd += d - 1; g_seq_visto = g_seq; rs = 1; }
+        if (ahora - t_perd >= 1000) { g_perdidos = g_jugando && !g_pausa ? (int)perd : 0; perd = 0; t_perd = ahora; } }
     if (g_ocupado || g_orden) r = 1;
+    if (jc_tick()) r = 1;                                                /* SOMA_698_CARATULAS: llego una caratula o acabo una descarga */
+    if (rd_tick()) r = 1;                                                /* SOMA_721_DESCARGAS: acabo la de una ROM */
+    if (jt_anima()) r = 1;                                              /* SOMA_702: el desplazamiento suave */
+    if (r || g_ver != g_ver_tick || g_fps != g_fps_pintado || g_saltados + g_perdidos != g_saltos_pintado) g_todo = 1;   /* SOMA_743: algo mas que la imagen: la ventana entera */
+    r |= rs;
     if (r) ++g_ver;
+    g_ver_tick = g_ver;
     return r;
 }
 
 /* ---------------------------------------------------------------- pintar */
+/* SOMA_691_ATARI_MANDOS: los interruptores de la consola, encima del juego (el Atari 2600 los tiene en la caja) */
+static int pinta_interruptores(int x, int y, int w)
+{
+    uint32_t i = g_interr;
+    if (!(i & EI_HAY)) return 0;
+    rect(x, y, w, 40, K_BAR); rect(x, y + 39, w, 1, K_LINE);
+    int bx = x + 10, by = y + 5;
+    tx(bx, by, 30, "Consola:", 12, K_DIM, 0); bx += tw("Consola:", 12, 0) + 10;
+    bx += boton(bx, by, 0, "Reset", g_pulso_reset > 0, A_IRESET, 0) + 6;
+    bx += boton(bx, by, 0, "Select", g_pulso_select > 0, A_ISELECT, 0) + 12;
+    bx += boton(bx, by, 0, i & EI_DIF1 ? "Dificultad 1: A" : "Dificultad 1: B", (i & EI_DIF1) != 0, A_IDIF1, 0) + 6;
+    bx += boton(bx, by, 0, i & EI_DIF2 ? "Dificultad 2: A" : "Dificultad 2: B", (i & EI_DIF2) != 0, A_IDIF2, 0) + 6;
+    bx += boton(bx, by, 0, i & EI_BN ? "Blanco y negro" : "Color", 0, A_IBN, 0) + 12;
+    boton(bx, by, 0, g_paddles ? "Paddles (rat\303\263n)" : "Palanca", g_paddles, A_IPADDLES, 0);
+    return 40;
+}
+static void pinta_menu_pausa(int dx, int dy, int dw, int dh);        /* SOMA_727 */
 static void pinta_juego(int x, int y, int w, int h)
 {
     rect(x, y, w, h, 0x00000000u);
+    if (g_jugando) { int k = pinta_interruptores(x, y, w); y += k; h -= k; }
     if (!g_jugando || !g_frente) {
-        txc(x + 20, y + h / 2 - 15, w - 40, 30, g_orden == O_CARGA || g_ocupado ? "Cargando\342\200\246" : "No hay ning\303\272n juego en marcha.", 15, K_DIM, 0);
+        if (g_orden == O_CARGA || g_ocupado) {                            /* SOMA_727_MANDO_SOFA: que se vea que juego llega */
+            char b[96], t[96]; md_base(g_ruta_pedida, b, sizeof b); limpia_nombre(b, t, sizeof t);
+            int cy = y + h / 2 - 50;
+            txcen(x + 20, cy, w - 40, 36, t[0] ? t : "Cargando", 24, K_TXT, WF_BOLD);
+            int f = (int)(g_ult_tick / 180) % 3;
+            for (int i = 0; i < 3; i++) fb_fill_circle(x + w / 2 - 24 + i * 24, cy + 64, 6, i == f ? 0x0038BDF8u : 0x00334155u);
+            txcen(x + 20, cy + 84, w - 40, 24, "Cargando\342\200\246", 13, K_DIM, 0);
+        } else txc(x + 20, y + h / 2 - 15, w - 40, 30, "No hay ning\303\272n juego en marcha.", 15, K_DIM, 0);
         return;
     }
     int fw = g_fw, fh = g_fh, tv = g_ftv > 0 ? g_ftv : fw;
@@ -929,71 +1890,119 @@ static void pinta_juego(int x, int y, int w, int h)
         if (dw > w) { dw = w; dh = dw * ah / aw; }
     }
     int dx = x + (w - dw) / 2, dy = y + (h - dh) / 2;
-    fb_blit_scale(dx, dy, dw, dh, g_frente, fw, fh, FW);
-    if (g_pausa) {
-        fb_fill_rect_alpha(dx, dy, dw, dh, 0x90000000u);
-        char t[90]; t[0] = 0; cat(t, "Esc para seguir  \302\267  F5 guardar  \302\267  F8 cargar (ranura ", sizeof t); num(t, sizeof t, g_ranura); cat(t, ")", sizeof t);
-        int t1 = tw("En pausa", 24, WF_BOLD), t2 = tw(t, 13, 0), bw = (t1 > t2 ? t1 : t2) + 60;
-        int bx = dx + (dw - bw) / 2, by = dy + dh / 2 - 50;
-        fb_fill_rrect_aa(bx, by, bw, 100, 14, 0xE00B1220u);
-        tx(dx + (dw - t1) / 2, by + 12, 40, "En pausa", 24, K_TXT, WF_BOLD);
-        tx(dx + (dw - t2) / 2, by + 58, 28, t, 13, K_DIM, 0);
-    }
+    g_img_x = dx; g_img_w = dw;                                     /* SOMA_691: para los paddles */
+    g_rap_dx = dx; g_rap_dy = dy; g_rap_dw = dw; g_rap_dh = dh;      /* SOMA_743: donde va la imagen */
+    if (dw > EF_MAX_W || dh > EF_MAX_H) {                           /* SOMA_695: mas grande que lo que se filtra: a escala */
+        int k1 = dw * 1024 / EF_MAX_W, k2 = dh * 1024 / EF_MAX_H, k = k1 > k2 ? k1 : k2;
+        g_dest_w = dw * 1024 / k; g_dest_h = dh * 1024 / k;
+    } else { g_dest_w = dw; g_dest_h = dh; }
+    frente_cierra();                                                /* SOMA_718: un cuadro entero, no medio */
+    int fiw = g_filw, fih = g_filh; fw = g_fw; fh = g_fh;
+    if (fiw > 0 && fih > 0) fb_blit_scale(dx, dy, dw, dh, g_frente, fiw, fih, fiw);   /* ya filtrada: casi siempre, 1:1 */
+    else fb_blit_scale(dx, dy, dw, dh, g_frente, fw, fh, FW);
+    frente_abre();
+    if (g_pausa) pinta_menu_pausa(dx, dy, dw, dh);                    /* SOMA_727_MANDO_SOFA: un menu, no un cartel */
+    else if (guia_activa()) pinta_guia(dx, dy, dw, dh);                 /* SOMA_747_GUIA */
 }
-static void pinta_biblio(int x, int y, int w, int h)
+/* SOMA_747_GUIA: el recuadro de los controles al empezar */
+static void guia_pon(void)
 {
-    int cx = x + 24, cw = w - 48; if (cw > 860) { cx = x + (w - 860) / 2; cw = 860; }
-    int yy = y + 16;
-#ifndef WEB_HOST_TEST
-    if (g_lib_hecha && g_lib_medios != medios_version()) lib_busca();            /* SOMA_384_ROMS_USB: se ha enchufado o quitado un pendrive */
-#endif
-    if (!g_lib_hecha) lib_busca();
-    /* abrir por ruta */
-    fb_fill_rrect_aa(cx, yy, cw, 74, 12, 0xFF151E2Eu);
-    tx(cx + 16, yy + 6, 22, "Abrir una ROM de Mega Drive, Master System, Game Gear, NES o Super Nintendo (.md .sms .gg .nes .sfc .smc...):", 12, K_DIM, 0);
-    tf_render(&g_tf, cx + 16, yy + 30, cw - 150, 30, g_foco, "/modelos/roms/juego.sfc", K_TXT);
-    hit(cx + 16, yy + 30, cw - 150, 30, H_CAMPO, 0);
-    boton(cx + cw - 124, yy + 30, 110, "Jugar", 1, A_ABRIR, 0);
-    yy += 90;
-    if (g_nrec) {
-        tx(cx, yy, 26, "Recientes", 15, K_TXT, WF_BOLD); yy += 30;
-        for (int i = 0; i < g_nrec && yy + 40 < y + h; i++) {
-            fb_fill_rrect_aa(cx, yy, cw, 36, 9, 0xFF121A28u);
-            char b[80]; md_base(g_rec[i], b, sizeof b);
-            txc(cx + 14, yy, cw / 2, 36, b, 13, K_TXT, WF_BOLD);
-            txc(cx + cw / 2, yy, cw / 2 - 14, 36, g_rec[i], 11, K_DIM, 0);
-            hit(cx, yy, cw, 36, H_BOTON, A_REC0 + i);
-            yy += 40;
-        }
-        yy += 8;
+    if (!S || !S->controles) return;
+    int k = 0; for (; EMU_SISTEMAS[k] && EMU_SISTEMAS[k] != S; k++) {}
+    if (k < 32 && (g_guia_visto >> k & 1)) return;
+    if (k < 32) g_guia_visto |= 1u << k;
+    g_guia_t = timer_get_uptime_ms(); if (!g_guia_t) g_guia_t = 1;
+}
+static void pinta_guia(int dx, int dy, int dw, int dh)
+{
+    if (!S || !S->controles) return;
+    const char *A[8], *B[8]; int n = 0;
+    for (int k = 0; S->controles[k][0] && n < 6; k++) {
+        const char *ac = S->controles[k][0];
+        if (empieza_por(ac, "Pausa") || empieza_por(ac, "Reiniciar") || empieza_por(ac, "Guardar") || empieza_por(ac, "Cargar") || empieza_por(ac, "Ranura")) continue;
+        A[n] = ac; B[n] = S->controles[k][1]; n++;
     }
-    tx(cx, yy, 26, "En tus carpetas", 15, K_TXT, WF_BOLD);
-    boton(cx + cw - 104, yy - 2, 104, "Buscar otra vez", 0, A_BUSCAR, 0);
-    yy += 32;
-    if (!g_nlib) {
-        txc(cx, yy, cw, 22, "No he encontrado juegos. Copia tus ROM en la carpeta roms de la partici\303\263n MODELOS del pendrive (o en /usuario/roms) y pulsa \302\253Buscar otra vez\302\273.", 12, K_DIM, 0);
-        yy += 24;
-        txc(cx, yy, cw, 22, "Tambi\303\251n puedes abrirlas desde el gestor de archivos.", 12, K_DIM, 0);
-        return;
+    A[n] = "Men\303\272: guardar, cargar, salir"; B[n] = "Esc"; n++;
+    int cols = dw >= 640 ? 2 : 1, filas = (n + cols - 1) / cols, bw = cols == 2 ? 600 : dw - 40, bh = 46 + filas * 26 + 30;
+    if (bw > dw - 20) bw = dw - 20;
+    int bx = dx + (dw - bw) / 2, by = dy + dh - bh - 18; if (by < dy + 8) by = dy + 8;
+    fb_fill_rrect_aa(bx, by, bw, bh, 14, 0xE00B1220u);
+    fb_stroke_rrect_aa(bx, by, bw, bh, 14, 0x30FFFFFFu);
+    char t[80]; t[0] = 0; cat(t, "C\303\263mo se juega a la ", sizeof t); cat(t, S->nombre, sizeof t);
+    tx(bx + 20, by + 10, 28, t, 14, K_TXT, WF_BOLD);
+    int cw = (bw - 40) / cols;
+    for (int i = 0; i < n; i++) {
+        int x = bx + 20 + (i % cols) * cw, y = by + 44 + (i / cols) * 26;
+        int kw = tw(B[i], 12, WF_BOLD) + 14; if (kw > cw / 2) kw = cw / 2;
+        fb_fill_rrect_aa(x, y + 1, kw, 22, 5, 0xFF1F2A3Du);
+        tx_corto(x + 7, y, kw - 10, 24, B[i], 12, K_TXT, WF_BOLD);
+        tx_corto(x + kw + 10, y, cw - kw - 18, 24, A[i], 12, 0x00C7D2E0u, 0);
     }
-    int col = cw >= 640 ? 2 : 1, ancho = (cw - (col - 1) * 10) / col;
-    int filas = (g_nlib + col - 1) / col;
-    int visibles = (y + h - yy) / 44; if (visibles < 1) visibles = 1;
-    if (g_scroll > filas - visibles) g_scroll = filas - visibles;
-    if (g_scroll < 0) g_scroll = 0;
-    for (int f = g_scroll; f < filas && yy + 40 <= y + h; f++) {
-        for (int c = 0; c < col; c++) {
-            int i = f * col + c; if (i >= g_nlib) break;
-            int bx = cx + c * (ancho + 10);
-            fb_fill_rrect_aa(bx, yy, ancho, 38, 9, 0xFF151E2Eu);
-            fb_fill_rrect_aa(bx + 10, yy + 9, 20, 20, 5, 0xFF000000u | K_ACC);
-            txc(bx + 40, yy, ancho - 120, 38, g_lib[i].nombre, 13, K_TXT, 0);
-            char t[24]; t[0] = 0; num(t, sizeof t, (g_lib[i].tam + 1023) / 1024); cat(t, " KB", sizeof t);
-            txc(bx + ancho - 78, yy, 70, 38, t, 11, K_DIM, 0);
-            hit(bx, yy, ancho, 38, H_BOTON, A_JUEGO0 + i);
-        }
-        yy += 44;
+    txcen(bx, by + bh - 26, bw, 20, "Pulsa una tecla para seguir  \302\267  Controles, en el bot\303\263n del teclado de arriba", 10, K_DIM, 0);
+}
+/* ---------------------------------------------------------------- SOMA_727_MANDO_SOFA: el menu de pausa
+ * Con el raton, el teclado (flechas, Intro, Esc) o el mando (cruceta, A, B / Start): continuar, guardar, cargar, reiniciar, los
+ * controles, volver a la Juegoteca (el juego espera) o cerrarlo (se guarda donde ibas). */
+enum { PM_SIGUE, PM_GUARDA, PM_CARGA, PM_REINICIA, PM_CONTROLES, PM_JUEGOTECA, PM_CIERRA, PM_N };
+static void pm_texto(int i, char *t, uint32_t cap)
+{
+    static const char *const N[PM_N] = { "Continuar", "Guardar partida", "Cargar partida", "Reiniciar", "Controles", "Volver a la Juegoteca", "Cerrar el juego" };
+    t[0] = 0; cat(t, N[i], cap);
+    if (i == PM_GUARDA || i == PM_CARGA) { cat(t, " (ranura ", cap); num(t, cap, g_ranura); cat(t, ")", cap); }
+}
+static void pm_hace(int i)
+{
+    switch (i) {
+    case PM_SIGUE: g_pausa = 0; break;
+    case PM_GUARDA: accion(A_GUARDA); break;                            /* se queda en pausa: se ve el aviso */
+    case PM_CARGA: accion(A_CARGA); g_pausa = 0; break;
+    case PM_REINICIA: accion(A_REINICIO); g_pausa = 0; break;
+    case PM_CONTROLES: accion(A_AYUDA); break;
+    case PM_JUEGOTECA: accion(A_BIBLIO); break;
+    case PM_CIERRA: g_orden = O_PARA; g_pausa = 0; g_modo = MO_BIBLIO; g_it_hecho = 0; avisa("Juego cerrado: se guard\303\263 donde ibas (\302\253Seguir jugando\302\273 vuelve ah\303\255)."); break;
+    default: break;
     }
+    g_pm_sel = 0; ++g_ver;
+}
+static void pinta_menu_pausa(int dx, int dy, int dw, int dh)
+{
+    static const int ICO[PM_N] = { I_PLAY, I_GUARDA, I_CARGA, I_REINICIA, I_TECLADO, I_BIBLIO, I_CERRAR };
+    fb_fill_rect_alpha(dx, dy, dw, dh, 0xA0000000u);
+    /* SOMA_747_GUIA: debajo de las que no se deshacen, lo que pasa con la partida */
+    static const char *const SUB[PM_N] = { 0, "Puedes tener varias: cambia la ranura con F6 / F7", "Vuelves a donde guardaste", "Se pierde lo que no hayas guardado", 0,
+                                           "El juego te espera en pausa", "Se guarda donde ibas y se cierra" };
+    int bw = 380, ih = 50, bh = 92 + PM_N * (ih + 6) + 30;
+    if (bh > dh - 20) { ih = (dh - 150) / PM_N - 6; if (ih < 28) ih = 28; bh = 92 + PM_N * (ih + 6) + 30; }
+    int bx = dx + (dw - bw) / 2, by = dy + (dh - bh) / 2; if (by < dy + 8) by = dy + 8;
+    fb_fill_rrect_aa(bx, by, bw, bh, 16, 0xF00B1220u);
+    fb_stroke_rrect_aa(bx, by, bw, bh, 16, 0x30FFFFFFu);
+    tx_corto(bx + 24, by + 18, bw - 48, 30, g_titulo[0] ? g_titulo : "En pausa", 20, K_TXT, WF_BOLD);
+    { char t[80]; t[0] = 0; cat(t, "En pausa", sizeof t); if (S) { cat(t, "  \302\267  ", sizeof t); cat(t, S->nombre, sizeof t); }
+      tx(bx + 24, by + 50, 22, t, 12, K_DIM, 0); }
+    int yy = by + 82;
+    if (g_pm_sel < 0 || g_pm_sel >= PM_N) g_pm_sel = 0;
+    for (int i = 0; i < PM_N; i++) {
+        int sel = i == g_pm_sel;
+        uint32_t fondo = sel ? (i == PM_CIERRA ? 0xFF7F1D1Du : 0xFF2563EBu) : 0xFF151E2Eu;
+        fb_fill_rrect_aa(bx + 18, yy, bw - 36, ih, 10, fondo);
+        icono(ICO[i], bx + 34, yy + (ih - 20) / 2, 20, sel ? 0x00FFFFFFu : (i == PM_CIERRA ? 0x00FCA5A5u : 0x00BFD3EAu));
+        char t[64]; pm_texto(i, t, sizeof t);
+        if (SUB[i] && ih >= 44) {
+            tx(bx + 66, yy + 4, ih / 2, t, 15, sel ? 0x00FFFFFFu : K_TXT, sel ? WF_BOLD : 0);
+            tx(bx + 66, yy + ih / 2, ih / 2 - 4, SUB[i], 11, sel ? 0x00DBEAFEu : K_DIM, 0);
+        } else tx(bx + 66, yy, ih, t, 15, sel ? 0x00FFFFFFu : K_TXT, sel ? WF_BOLD : 0);
+        hit(bx + 18, yy, bw - 36, ih, H_BOTON, A_PM0 + i);
+        yy += ih + 6;
+    }
+    txcen(bx, yy + 2, bw, 22, "Flechas o cruceta  \302\267  Intro o A  \302\267  Esc o B: seguir", 11, K_DIM, 0);
+}
+/* las teclas del menu (2/6/16/14 = flechas): 1 si las ha usado */
+static int pm_tecla(int c)
+{
+    if (c == 16) { g_pm_sel = (g_pm_sel + PM_N - 1) % PM_N; return 1; }
+    if (c == 14) { g_pm_sel = (g_pm_sel + 1) % PM_N; return 1; }
+    if (c == 13 || c == ' ') { pm_hace(g_pm_sel); return 1; }
+    return 0;
 }
 static void pinta_ayuda(int x, int y, int w, int h)
 {
@@ -1014,34 +2023,52 @@ static void pinta_ayuda(int x, int y, int w, int h)
     { char t[120]; t[0] = 0; cat(t, "La memoria del cartucho (partidas del propio juego) se guarda sola en ", sizeof t); cat(t, cs->carpeta, sizeof t); cat(t, ".", sizeof t); txc(cx, yy, cw, 22, t, 12, K_DIM, 0); }
     txc(cx, yy + 20, cw, 22, "Mandos USB: el bot\303\263n \302\253Mandos\302\273 muestra los conectados y deja cambiar sus botones.", 12, K_DIM, 0);   /* SOMA_382_MANDOS */
     yy += 50;
-    boton(cx + cw - 110, yy, 110, "Volver", 1, A_VOLVER, 0);
+    ibtn(cx + cw - 110, yy, 110, I_ATRAS, "Volver", "Volver (Esc)", 1, A_VOLVER, 0);
 }
 static void pinta_barra(int x, int y, int w)
 {
+    /* SOMA_722_ICONOS: iconos con su nombre en un globo; texto solo donde dice un valor (la ranura, el filtro, la region) */
     rect(x, y, w, TB_H, K_BAR); rect(x, y + TB_H - 1, w, 1, K_LINE);
     int bx = x + 10, by = y + 8;
-    bx += boton(bx, by, 0, "Juegos", g_modo == MO_BIBLIO, A_BIBLIO, 0) + 6;
+    /* SOMA_747_GUIA: si no cabe todo (ventana estrecha jugando), la imagen y la region se quedan en su icono y, si aun no, la Juegoteca */
+    char rn[20]; rn[0] = 0; cat(rn, "Ranura ", sizeof rn); num(rn, sizeof rn, g_ranura);
+    int izq = ib_ancho("Juegoteca") + 12 + (g_jugando ? 34 + 4 + 34 + 12 + 34 + 4 + 34 + 4 + 30 + 2 + tw(rn, 13, WF_BOLD) + 16 + 2 + 30 + 12 : 0);
+    int der = 34 + 38 + 38 + 38 + 38 + (S && !S->seis ? 0 : 38) + ib_ancho(ef_nombre(g_filtro)) + 4 + ib_ancho("Am\303\251rica") + 4;
+    int corto = izq + der > w - 20, muy_corto = corto && izq + der - (ib_ancho(ef_nombre(g_filtro)) + ib_ancho("Am\303\251rica") - 68) > w - 20;
+    bx += ibtn(bx, by, 0, I_BIBLIO, muy_corto ? 0 : "Juegoteca", "La Juegoteca: tus juegos y la enciclopedia", g_modo == MO_BIBLIO || g_modo == MO_FICHA || g_modo == MO_CONSOLA, A_BIBLIO, 0) + 12;   /* SOMA_697 */
     if (g_jugando) {
-        bx += boton(bx, by, 0, g_pausa ? "Seguir" : "Pausa", g_pausa, A_PAUSA, 0) + 6;
-        bx += boton(bx, by, 0, "Reiniciar", 0, A_REINICIO, 0) + 6;
-        bx += boton(bx, by, 0, "Guardar", 0, A_GUARDA, 0) + 4;
-        bx += boton(bx, by, 0, "Cargar", 0, A_CARGA, 0) + 4;
-        bx += boton(bx, by, 28, "\342\210\222", 0, A_RMENOS, 0) + 2;
-        { char t[16]; t[0] = 0; cat(t, "Ranura ", sizeof t); num(t, sizeof t, g_ranura); bx += boton(bx, by, 0, t, 0, A_RMAS, K_DIM) + 2; }
-        bx += boton(bx, by, 28, "+", 0, A_RMAS, 0) + 10;
+        bx += ibtn(bx, by, 0, g_pausa ? I_PLAY : I_PAUSA, 0, g_pausa ? "Seguir (Esc)" : "Pausa (Esc)", g_pausa, A_PAUSA, 0) + 4;
+        bx += ibtn(bx, by, 0, I_REINICIA, 0, "Reiniciar (Tab)", 0, A_REINICIO, 0) + 12;
+        bx += ibtn(bx, by, 0, I_GUARDA, 0, "Guardar partida (F5)", 0, A_GUARDA, 0) + 4;
+        bx += ibtn(bx, by, 0, I_CARGA, 0, "Cargar partida (F8)", 0, A_CARGA, 0) + 4;
+        bx += ibtn(bx, by, 30, I_MENOS, 0, "Ranura anterior (F6)", 0, A_RMENOS, 0) + 2;
+        { char t[20]; t[0] = 0; cat(t, "Ranura ", sizeof t); num(t, sizeof t, g_ranura); int cw = tw(t, 13, WF_BOLD) + 16;   /* SOMA_747_GUIA: que se entienda que es */
+          fb_fill_rrect_aa(bx, by, cw, 30, 7, 0xFF0F1726u); txm(bx, by, cw, 30, t, 13, K_ACC2, WF_BOLD); if (hit(bx, by, cw, 30, H_BOTON, A_RMAS)) g_tip[g_nh - 1] = "Ranura de la partida";
+          bx += cw + 2; }
+        bx += ibtn(bx, by, 30, I_MAS, 0, "Ranura siguiente (F7)", 0, A_RMAS, 0) + 12;
     }
     int rx = x + w - 10;
-    rx -= 92; boton(rx, by, 88, "Controles", g_modo == MO_AYUDA, A_AYUDA, 0);
-    { char t[24]; t[0] = 0; cat(t, "Mandos", sizeof t); int nm = mandos_cuantos(); if (nm) { cat(t, " (", sizeof t); num(t, sizeof t, nm); cat(t, ")", sizeof t); }
-      rx -= 96; boton(rx, by, 92, t, g_modo == MO_MANDOS, A_MANDOS, nm ? 0 : K_DIM); }   /* SOMA_382_MANDOS */
-    if (!S || S->seis) { rx -= 92; boton(rx, by, 88, g_seis ? "6 botones" : "3 botones", 0, A_SEIS, 0); }
-    rx -= 82; boton(rx, by, 78, g_sonido ? "Sonido" : "Sin sonido", g_sonido, A_SONIDO, 0);
-    rx -= 92; boton(rx, by, 88, g_exacta ? "P\303\255xel" : "Ajustar", 0, A_ESCALA, 0);
-    static const char *const R[] = { "Regi\303\263n auto", "Jap\303\263n", "Am\303\251rica", "Europa" };
-    rx -= 112; boton(rx, by, 108, R[g_region + 1], 0, A_REGION, 0);
+    rx -= 34; ibtn(rx, by, 34, I_TECLADO, 0, "Controles y teclas", g_modo == MO_AYUDA, A_AYUDA, 0);
+    {   int nm = mandos_cuantos();                                       /* SOMA_382_MANDOS */
+        rx -= 38; ibtn(rx, by, 34, I_MANDO, 0, nm ? "Mandos USB conectados" : "Mandos USB (no hay ninguno)", g_modo == MO_MANDOS, A_MANDOS, nm ? 0 : K_DIM);
+        if (nm) { char t[4]; t[0] = 0; num(t, sizeof t, nm); fb_fill_circle(rx + 30, by + 4, 7, 0x0016A34Au); txm(rx + 23, by - 3, 14, 14, t, 9, 0x00FFFFFFu, WF_BOLD); } }
+    if (!S || S->seis) { rx -= 38; ibtn(rx, by, 34, g_seis ? I_BOT6 : I_BOT3, 0, g_seis ? "Mando de 6 botones (pulsa: 3)" : "Mando de 3 botones (pulsa: 6)", 0, A_SEIS, 0); }
+    rx -= 38; ibtn(rx, by, 34, g_sonido ? I_SONIDO : I_MUDO, 0, g_sonido ? "Sonido (pulsa para quitarlo)" : "Sin sonido (pulsa para ponerlo)", g_sonido, A_SONIDO, 0);
+    rx -= 38; ibtn(rx, by, 34, g_exacta ? I_PIXEL : I_AJUSTA, 0, g_exacta ? "Tama\303\261o: p\303\255xeles exactos (pulsa: ajustar)" : "Tama\303\261o: ajustar a la ventana (pulsa: p\303\255xeles exactos)", 0, A_ESCALA, 0);
+    {   const char *fn = ef_nombre(g_filtro); int bw = corto ? 34 : 18 + 8 + tw(fn, 13, 0) + 24;   /* SOMA_695_FILTROS */
+        rx -= bw + 4; ibtn(rx, by, bw, I_IMAGEN, corto ? 0 : fn, "Imagen: N\303\255tida, Suave, L\303\255neas, CRT, LCD o P\303\255xel art", g_filtro != 0, A_IMAGEN, 0); }
+    static const char *const R[] = { "Auto", "Jap\303\263n", "Am\303\251rica", "Europa" };
+    static const char *const RA[] = { "Auto", "NTSC", "NTSC", "PAL", "SECAM" };   /* SOMA_691: el 2600 */
+    int ri = g_region < -1 || g_region > 3 ? 0 : g_region + 1;
+    static const char *const RN[] = { "Auto", "AES", "MVS" };              /* SOMA_724: la Neo Geo: consola o recreativa */
+    if (S == &EMU_NG) { const char *rt = RN[g_ng_modo % 3]; int bw = corto ? 34 : 18 + 8 + tw(rt, 13, 0) + 24;
+        rx -= bw + 4; ibtn(rx, by, bw, I_CHIP, corto ? 0 : rt, "Neo Geo: AES (consola, tarjeta de memoria) o MVS (recreativa, monedas); Auto, seg\303\272n la BIOS", g_ng_modo != 0, A_REGION, 0); }
+    else {   const char *rt = S == &EMU_A26 ? RA[ri] : R[ri > 3 ? 0 : ri]; int bw = corto ? 34 : 18 + 8 + tw(rt, 13, 0) + 24;
+        rx -= bw + 4; ibtn(rx, by, bw, I_GLOBO, corto ? 0 : rt, S == &EMU_A26 ? "Norma de la tele (auto, NTSC, PAL, SECAM)" : "Regi\303\263n de la consola (auto, Jap\303\263n, Am\303\251rica, Europa)", 0, A_REGION, 0); }
     if (g_jugando && g_modo == MO_JUEGO && rx - bx > 120) {
         char t[90]; t[0] = 0; cat(t, g_titulo, sizeof t);
         if (g_fps) { cat(t, "  \302\267  ", sizeof t); num(t, sizeof t, g_fps); cat(t, " fps", sizeof t); }
+        if (g_fps && (g_saltados || g_perdidos)) { cat(t, "  \302\267  ", sizeof t); num(t, sizeof t, g_saltados + g_perdidos); cat(t, " saltos", sizeof t); }   /* SOMA_748 */
         txc(bx, by, rx - bx - 10, 30, t, 12, K_DIM, 0);
     }
 }
@@ -1049,24 +2076,63 @@ void md_app_render(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int focus
 {
     (void)focused;
     md_app_init(); g_nh = 0;
+    jtc_cuadro();                                                        /* SOMA_698: lo que se pinte ahora no sale de la cache */
+    if (g_modo == MO_JUEGO && !g_jugando && g_orden != O_CARGA && !g_ocupado) g_modo = MO_BIBLIO;   /* SOMA_697: sin juego, la Juegoteca */
     int x = (int)wx, y = (int)wy, w = (int)ww, h = (int)wh;
     fb_fill_rect(wx, wy, ww, wh, K_WIN);
     pinta_barra(x, y, w);
     int pie = g_msg[0] ? 26 : 0;
     int ay = y + TB_H, ah = h - TB_H - pie;
+    g_alto_fijo = h - TB_H;                                              /* SOMA_747: el alto sin la barra de mensajes (que va y viene) */
     fb_set_clip(x, ay, w, ah);
     if (g_modo == MO_JUEGO) pinta_juego(x, ay, w, ah);
     else if (g_modo == MO_AYUDA) pinta_ayuda(x, ay, w, ah);
     else if (g_modo == MO_MANDOS) pinta_mandos(x, ay, w, ah);
-    else pinta_biblio(x, ay, w, ah);
+    else if (g_modo == MO_FICHA) pinta_ficha(x, ay, w, ah);             /* SOMA_697_JUEGOTECA */
+    else if (g_modo == MO_CONSOLA) pinta_consola(x, ay, w, ah);
+    else if (g_modo == MO_DECO) pinta_deco(x, ay, w, ah);               /* SOMA_731_DECONSTRUCTOR */
+    else if (g_modo == MO_ELIGE) pinta_elige(x, ay, w, ah);             /* SOMA_732_CARATULA_MANUAL */
+    else pinta_juegoteca(x, ay, w, ah);
     fb_reset_clip();
-    if (pie) { rect(x, y + h - pie, w, pie, g_msg_err ? 0x003B1111u : K_BAR); txc(x + 16, y + h - pie, w - 32, pie, g_msg, 12, g_msg_err ? 0x00FCA5A5u : K_ACC2, 0); }
+    if (pie) { rect(x, y + h - pie, w, pie, g_msg_err ? 0x003B1111u : K_BAR); tx_corto(x + 16, y + h - pie, w - 32, pie, g_msg, 12, g_msg_err ? 0x00FCA5A5u : K_ACC2, 0); }   /* SOMA_745: con "..." si no cabe */
+    pinta_tip(x, y, w, h);                                               /* SOMA_722_ICONOS: el nombre del boton bajo el raton */
+    g_todo = 0; g_fps_pintado = g_fps; g_saltos_pintado = g_saltados + g_perdidos;   /* SOMA_743 (SOMA_748: y los saltos) */
+    g_rap_x = x; g_rap_y = y; g_rap_w = w; g_rap_h = h;
+    if (g_modo != MO_JUEGO) g_rap_x = -1;
+}
+/* SOMA_743_CUADRO_RAPIDO: solo la imagen del juego, si es lo unico que cambio desde el ultimo pintado entero (misma ventana, mismo
+ * sitio y tamano de la imagen, sin mensaje, pausa ni globo de ayuda). 0 si hay que pintar la ventana entera */
+int md_app_render_rapido(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
+{
+    if (g_todo || g_rap_x < 0 || g_modo != MO_JUEGO || !g_jugando || g_pausa || g_msg[0] || guia_activa()) return 0;
+    if ((int)wx != g_rap_x || (int)wy != g_rap_y || (int)ww != g_rap_w || (int)wh != g_rap_h) return 0;
+    { const char *t = tip_bajo(); if (t && t[0]) return 0; }
+    int fw = g_fw, fh = g_fh, tv = g_ftv > 0 ? g_ftv : fw, x = (int)wx, w = (int)ww, ay = (int)wy + TB_H, ah = (int)wh - TB_H;
+    int dw, dh, aw = S && S->aspecto_w ? S->aspecto_w : tv, ah2 = S && S->aspecto_h ? S->aspecto_h : fh;
+    if (g_exacta) { int k = w / tv; if (ah / fh < k) k = ah / fh; if (k < 1) k = 1; dw = tv * k; dh = fh * k; }
+    else { dh = ah; dw = dh * aw / ah2; if (dw > w) { dw = w; dh = dw * ah2 / aw; } }
+    if (x + (w - dw) / 2 != g_rap_dx || ay + (ah - dh) / 2 != g_rap_dy || dw != g_rap_dw || dh != g_rap_dh) return 0;   /* cambio el tamano de la imagen */
+    fb_set_clip(x, ay, w, ah);
+    frente_cierra();
+    int fiw = g_filw, fih = g_filh;
+    if (fiw > 0 && fih > 0) fb_blit_scale(g_rap_dx, g_rap_dy, dw, dh, g_frente, fiw, fih, fiw);
+    else fb_blit_scale(g_rap_dx, g_rap_dy, dw, dh, g_frente, g_fw, g_fh, FW);
+    frente_abre();
+    fb_reset_clip();
+    return 1;
 }
 
 /* ---------------------------------------------------------------- acciones */
 static void accion(int a)
 {
-    if (a >= A_JUEGO0 && a < A_JUEGO0 + LIB_MAX) { if (a - A_JUEGO0 < g_nlib) md_app_abre(g_lib[a - A_JUEGO0].ruta); return; }
+    if (a >= A_PM0 && a < A_PM0 + PM_N) { pm_hace(a - A_PM0); return; }   /* SOMA_727_MANDO_SOFA */
+    if (a >= A_DECO && a <= A_DECO_JUEGA) { dc_accion(a); ++g_ver; return; }   /* SOMA_731_DECONSTRUCTOR */
+    if (a >= A_JT_DESC_EDITA && a <= A_JT_DESC_RESTAURA) { desc_accion(a); ++g_ver; return; }   /* SOMA_732_DESCRIPCION */
+    if (a == A_PK_ABRE) { pk_abre(g_sel); ++g_ver; return; }           /* SOMA_732_CARATULA_MANUAL */
+    if (a == A_PK_ROM) { pk_abre_rom(g_sel); ++g_ver; return; }        /* SOMA_738_ROM_DISCO */
+    if ((a >= A_PK_CANCELA && a <= A_PK_LUGAR_FIN) || (a >= A_PK_ITEM0 && a < A_PK_ITEM0 + PK_MAX)) { pk_accion(a); ++g_ver; return; }
+    if (a >= A_JT_VISTA0 - 5 || (a >= A_JT_TENGO && a <= A_JT_SIG) || (a >= A_JT_BAJA && a <= A_JT_BAJA_IR) || a == A_JT_SEGUIR) { jt_accion(a); ++g_ver; return; }   /* SOMA_697_JUEGOTECA (SOMA_698: y las caratulas) */
+    if (a >= A_JUEGO0 && a < A_REC0) { if (a - A_JUEGO0 < g_nlib) md_app_abre(g_lib[a - A_JUEGO0].ruta); return; }
     if (a >= A_REC0 && a < A_REC0 + REC_MAX) { if (a - A_REC0 < g_nrec) { char r[220]; cpy(r, g_rec[a - A_REC0], sizeof r); md_app_abre(r); } return; }
     if (a >= A_MANDO0 && a < A_MANDO0 + MANDOS_MAX) { g_msel = a - A_MANDO0; g_capt = -1; ++g_ver; return; }   /* SOMA_382_MANDOS */
     if (a >= A_ASIG0 && a < A_ASIG0 + MF_N * 2) { const struct mando *m = mandos_get(g_msel); if (m) { g_capt = a - A_ASIG0; mandos_base(m, g_cbase); } ++g_ver; return; }
@@ -1075,7 +2141,7 @@ static void accion(int a)
     case A_MINTER: mandos_intercambia(); avisa("Jugadores 1 y 2 intercambiados."); break;
     case A_MRESET: mandos_perfil_restablece(g_msel); g_capt = -1; avisa("Botones de f\303\241brica para este mando."); break;
     case A_ABRIR: if (!emu_es_rom(g_bf)) { char m[120]; m[0] = 0; cat(m, "Escribe la ruta de una ROM (", sizeof m); cat(m, emu_extensiones(), sizeof m); cat(m, ").", sizeof m); error(m); break; } md_app_abre(g_bf); break;
-    case A_PAUSA: if (g_jugando) { g_pausa = !g_pausa; g_modo = MO_JUEGO; } break;
+    case A_PAUSA: if (g_jugando) { g_pausa = !g_pausa; g_modo = MO_JUEGO; g_pm_sel = 0; } break;
     case A_REINICIO: if (g_jugando) g_orden = O_REINICIO; break;
     case A_GUARDA: if (g_jugando) { g_orden_arg = g_ranura; g_orden = O_GUARDA; } break;
     case A_CARGA: if (g_jugando) { g_orden_arg = g_ranura; g_orden = O_CARGA_EST; } break;
@@ -1084,19 +2150,44 @@ static void accion(int a)
     case A_ESCALA: g_exacta = !g_exacta; break;
     case A_SONIDO: g_sonido = !g_sonido; avisa(g_sonido ? "Sonido activado." : "Sin sonido."); break;
     case A_SEIS: g_seis = !g_seis; avisa(g_seis ? "Mando de 6 botones (X Y Z con Q W E)." : "Mando de 3 botones (el de siempre)."); break;
-    case A_REGION: g_region = g_region >= 2 ? -1 : g_region + 1; avisa(g_jugando ? "La regi\303\263n cuenta al abrir el juego otra vez." : "Regi\303\263n elegida."); break;
+    case A_REGION: if (S == &EMU_NG) { ng_modo_pon((g_ng_modo + 1) % 3); break; }   /* SOMA_724 */
+                   g_region = S == &EMU_A26 ? (g_region < 1 ? 1 : g_region >= 3 ? -1 : g_region + 1) : g_region >= 2 ? -1 : g_region + 1; avisa(g_jugando ? "La regi\303\263n cuenta al abrir el juego otra vez." : "Regi\303\263n elegida."); break;
+    case A_IMAGEN: {                                                    /* SOMA_695_FILTROS: el siguiente modo de imagen, y se guarda */
+        g_filtro = (g_filtro + 1) % EF_N;
+        conf_guarda();
+        char m[60]; m[0] = 0; cat(m, "Imagen: ", sizeof m); cat(m, ef_nombre(g_filtro), sizeof m); avisa(m); break; }
+    case A_IRESET: g_pulso_reset = 6; avisa("Reset de la consola."); break;          /* SOMA_691_ATARI_MANDOS */
+    case A_ISELECT: g_pulso_select = 6; avisa("Select de la consola."); break;
+    case A_IDIF1: g_pulso_tog |= EB_X; avisa("Dificultad del jugador 1 cambiada."); break;
+    case A_IDIF2: g_pulso_tog |= EB_Y; avisa("Dificultad del jugador 2 cambiada."); break;
+    case A_IBN: g_pulso_tog |= EB_Z; avisa("Color / blanco y negro cambiado."); break;
+    case A_IPADDLES: g_paddles = !g_paddles; g_raton_fuego = 0;
+        avisa(g_paddles ? "Paddles: mueve el rat\303\263n sobre el juego y haz clic para disparar." : "Palanca (flechas y S)."); break;
     case A_AYUDA: g_modo = g_modo == MO_AYUDA ? (g_jugando ? MO_JUEGO : MO_BIBLIO) : MO_AYUDA; if (g_jugando && g_modo == MO_AYUDA) g_pausa = 1; break;
     case A_BIBLIO: g_modo = MO_BIBLIO; if (g_jugando) g_pausa = 1; break;
-    case A_BUSCAR: lib_busca(); { char m[60]; m[0] = 0; num(m, sizeof m, g_nlib); cat(m, g_nlib == 1 ? " juego encontrado." : " juegos encontrados.", sizeof m); avisa(m); } break;
+    case A_ROMS: { char d[120]; roms_prepara(); roms_carpeta(g_modo == MO_BIBLIO && g_jv >= 0 ? g_jv : -1, d, sizeof d); abre_archivos(d);   /* SOMA_720 */
+                   char m[160]; m[0] = 0; cat(m, "Abierta ", sizeof m); cat(m, d, sizeof m); cat(m, " en Archivos: deja ah\303\255 tus ROM.", sizeof m); avisa(m); } break;
+    case A_CREA: abre_creador();                                       /* SOMA_723 (SOMA_725: en Crear con IA, con Mega Drive) */
+                 avisa("Programador: describe el juego de Mega Drive que quieres y pulsa Generar con IA. Luego lo juegas aqu\303\255 o lo cambias en el editor."); break;
+    case A_EDITA: if (g_sel >= 0 && g_sel < g_nit && g_it[g_sel].lib >= 0) abre_programador(g_lib[g_it[g_sel].lib].ruta); break;
+    case A_ROMS_ORDENA: { int mal = 0, n = roms_ordena(&mal); char m[160]; m[0] = 0;
+                   if (!n && !mal) cat(m, "No hay ROM sueltas en Descargas ni en la carpeta roms.", sizeof m);
+                   else { num(m, sizeof m, n); cat(m, n == 1 ? " ROM llevada a la carpeta de su consola" : " ROM llevadas a la carpeta de su consola", sizeof m);
+                          if (mal) { cat(m, " (", sizeof m); num(m, sizeof m, mal); cat(m, " no se pudieron mover)", sizeof m); } cat(m, ".", sizeof m); }
+                   avisa(m); } break;
+    case A_BUSCAR: g_lib_aviso = 1; lib_busca();                           /* SOMA_732_ARRANQUE: en un hilo; al acabar dice cuantos y (SOMA_737) guarda la lista */
+        if (lib_buscando()) avisa("Buscando ROM nuevas en tus carpetas y pendrives\342\200\246");
+        break;
     case A_VOLVER: g_capt = -1; g_modo = g_jugando ? MO_JUEGO : MO_BIBLIO; break;
     default: break;
     }
     ++g_ver;
 }
+static struct tfield *campo(void) { return g_foco == 2 ? &g_tfbus : g_foco == 3 ? &g_tfnot : g_foco == 4 ? &g_tfurl : g_foco == 5 ? &g_tfdesc : &g_tf; }   /* SOMA_732: 5 la descripcion */   /* SOMA_721 */
 int md_app_clip_op(int op)
 {
     md_app_init();
-    if (g_modo == MO_BIBLIO) { tf_clip(&g_tf, op); ++g_ver; }
+    if (g_foco) { tf_clip(campo(), op); if (g_foco == 2) g_it_hecho = 0; ++g_ver; }   /* SOMA_697 */
     return 1;
 }
 int md_app_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
@@ -1106,10 +2197,14 @@ int md_app_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, 
     for (int i = g_nh - 1; i >= 0; i--) {
         struct hit *t = &g_hit[i]; if (mx < t->x || mx >= t->x + t->w || my < t->y || my >= t->y + t->h) continue;
         if (t->tipo == H_BOTON) { g_foco = 0; accion(t->val); return 0; }
-        if (t->tipo == H_CAMPO) { g_foco = 1; tf_press(&g_tf, mx, my, keyboard_shift_held()); return 0; }
+        if (t->tipo == H_BARRA) { barra_pulsa(t->val, my); return 0; }     /* SOMA_724_BARRAS_NEOGEO */
+        if (t->tipo == H_CAMPO) {                                       /* SOMA_697: 1 la ruta, 2 el buscador, 3 tus notas */
+            g_foco = t->val ? t->val : 1;
+            tf_press(campo(), mx, my, keyboard_shift_held()); return 0; }
     }
+    if (g_foco == 3) notas_guarda();                                    /* SOMA_697 */
     g_foco = 0;
-    if (g_modo == MO_JUEGO && g_jugando) g_pausa = !g_pausa;       /* un clic en el juego: pausa */
+    if (g_modo == MO_JUEGO && g_jugando && !g_paddles) g_pausa = !g_pausa;   /* un clic en el juego: pausa (con paddles, dispara) */
     return 0;
 }
 static int g_held_ant;
@@ -1117,10 +2212,29 @@ int md_app_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, 
 {
     (void)wx; (void)wy; (void)ww; (void)wh; (void)rclick;
     int r = 0;
-    if (g_foco && held && g_tf.dragging && tf_drag(&g_tf, mx, my, held)) r = 1;
-    if (!held && g_held_ant) tf_drag(&g_tf, mx, my, 0);
+    struct tfield *tf = campo();                                         /* SOMA_697 (SOMA_721: y la direccion) */
+    if (g_foco && held && tf->dragging && tf_drag(tf, mx, my, held)) r = 1;
+    if (!held && g_held_ant) tf_drag(tf, mx, my, 0);
     g_held_ant = held;
-    if (wheel && g_modo == MO_BIBLIO) { g_scroll -= wheel; r = 1; }
+    if (g_barra_arr) { if (held) { if (barra_arrastra(my)) r = 1; } else g_barra_arr = 0; }   /* SOMA_724: arrastrar la barra */
+    if (wheel && g_modo == MO_BIBLIO && mx < g_lado_x1 && my >= g_lado_y0 && my < g_lado_y1) { g_lado_scroll -= wheel * 30; r = 1; }   /* SOMA_703: la lista de consolas */
+    else if (wheel && g_modo == MO_BIBLIO) { g_scroll -= wheel * (g_fila_h / 2); g_cur_vis = 0; r = 1; }   /* SOMA_702: media fila, y se llega deslizando */
+    else if (wheel && g_modo == MO_CONSOLA) { g_cons_scroll -= wheel * 40; r = 1; }   /* SOMA_724: la ficha de la consola */
+    else if (wheel && g_modo == MO_FICHA) { g_ficha_scroll -= wheel * 40; r = 1; }   /* SOMA_746: y la de un juego */
+    else if (wheel && g_modo == MO_ELIGE) { g_pk.scroll -= wheel * 3; r = 1; }   /* SOMA_732: la lista de imagenes */
+    if (g_modo == MO_BIBLIO && jt_raton(mx, my)) r = 1;                  /* SOMA_702: la tarjeta bajo el raton */
+    if (g_paddles && g_modo == MO_JUEGO && g_jugando && g_img_w > 0) {  /* SOMA_691_ATARI_MANDOS: el raton es el paddle */
+        int p = (mx - g_img_x) * 255 / g_img_w;
+        g_paddle_pos = p < 0 ? 0 : p > 255 ? 255 : p;
+        g_raton_fuego = held != 0;
+    } else g_raton_fuego = 0;
+    {   /* SOMA_722_ICONOS: el raton sobre otro boton: se repinta (el resalte y el globo con su nombre) */
+        static const char *tip_ant; static int sobre_ant = -1;
+        g_mx = mx; g_my = my;
+        int sobre = -1; for (int i = g_nh - 1; i >= 0; i--) { const struct hit *t = &g_hit[i]; if (t->tipo == H_BOTON && mx >= t->x && mx < t->x + t->w && my >= t->y && my < t->y + t->h) { sobre = i; break; } }
+        const char *tp = tip_bajo();
+        if (tp != tip_ant || sobre != sobre_ant) { tip_ant = tp; sobre_ant = sobre; if (g_modo != MO_JUEGO || g_pausa) r = 1; }
+    }
     if (r) ++g_ver;
     return r;
 }
@@ -1129,7 +2243,9 @@ int md_app_key(char ch)
     int c = (uint8_t)ch;
     md_app_init(); ++g_ver;
     if (g_modo == MO_JUEGO) {
-        if (c == 27) { if (g_jugando) g_pausa = !g_pausa; else { g_modo = MO_BIBLIO; } return 1; }
+        if (g_guia_t) g_guia_t = 0;                                      /* SOMA_747_GUIA: la primera tecla la quita */
+        if (g_jugando && g_pausa && pm_tecla(c)) return 1;              /* SOMA_727: el menu de pausa con las flechas */
+        if (c == 27) { if (g_jugando) { g_pausa = !g_pausa; g_pm_sel = 0; } else { g_modo = MO_BIBLIO; } return 1; }
         return 1;                                                   /* el resto lo lee el mando */
     }
     if (g_modo == MO_AYUDA) { if (c == 27 || c == 13) accion(A_VOLVER); return 1; }
@@ -1142,16 +2258,112 @@ int md_app_key(char ch)
         if (c == 27 || c == 13) accion(A_VOLVER);
         return 1;
     }
-    if (c == 27) { if (g_foco) { g_foco = 0; return 1; } if (g_jugando) { g_modo = MO_JUEGO; return 1; } return 0; }
+    if (c == 27 && g_modo == MO_FICHA && g_desc_edita >= 0) { desc_accion(A_JT_DESC_CANCELA); return 1; }   /* SOMA_732: Esc deja la descripcion como estaba */
+    if (c == 27 && (g_modo == MO_FICHA || g_modo == MO_CONSOLA) && !g_foco) { jt_accion(A_JT_VOLVER); return 1; }   /* SOMA_697 */
+    if (c == 27 && g_modo == MO_DECO) { accion(A_DECO_VOLVER); return 1; }   /* SOMA_731 */
+    if (g_modo == MO_ELIGE && pk_tecla(c)) return 1;                    /* SOMA_732 */
+    if (c == 27) { if (g_foco == 3) notas_guarda(); if (g_foco) { g_foco = 0; return 1; } if (g_jugando) { g_modo = MO_JUEGO; return 1; } return 0; }
+    if (g_foco == 2) { int r = tf_key(&g_tfbus, ch, keyboard_ctrl_held(), keyboard_shift_held()); if (r == TF_EDIT) { g_it_hecho = 0; g_scroll = g_scroll_v = 0; g_cur = 0; } return 1; }
+    if (g_foco == 3) { (void)tf_key(&g_tfnot, ch, keyboard_ctrl_held(), keyboard_shift_held()); return 1; }
+    if (g_foco == 5) { (void)tf_key(&g_tfdesc, ch, keyboard_ctrl_held(), keyboard_shift_held()); return 1; }   /* SOMA_732_DESCRIPCION */
+    if (g_foco == 4) { if (tf_key(&g_tfurl, ch, keyboard_ctrl_held(), keyboard_shift_held()) == TF_ENTER) jt_accion(A_JT_BAJA_IR); return 1; }   /* SOMA_721 */
     if (g_foco) { int r = tf_key(&g_tf, ch, keyboard_ctrl_held(), keyboard_shift_held()); if (r == TF_ENTER) accion(A_ABRIR); return 1; }
-    if (c == 13 && g_nlib) { md_app_abre(g_lib[0].ruta); return 1; }
+    if (g_modo == MO_BIBLIO && jt_tecla(c)) return 1;                    /* SOMA_702: la Juegoteca con el teclado */
+    if (g_modo == MO_FICHA && jt_tecla_ficha(c)) return 1;
     return 1;
 }
+
+/* ---------------------------------------------------------------- SOMA_723_CREADOR_MD: los juegos en Python */
+/* para el Programador: compila el juego (en x86_64, en el proceso de la consola, ring 3). 0 bien; 1 no compila: en out, como Python
+ * ("  File \"juego.py\", line N" y el motivo), para que el Programador sepa la linea; -1 no se pudo comprobar */
+int md_py_comprueba(const char *src, uint32_t n, char *out, uint32_t max)
+{
+    if (!out || !max) return -1;
+    out[0] = 0;
+    char por[240]; int r;
+#ifdef EMU_REMOTO
+    r = r_comprueba_py(src, n, por, sizeof por);
+#else
+    { static uint8_t rom[MDPY_ROM_MAX]; struct mdpy_error er; uint32_t t = 0;
+      r = mdpy_compila(src, n, "juego.py", rom, sizeof rom, &t, &er) ? 1 : 0; cpy(por, mdpy_ultimo_error(), sizeof por); }
+#endif
+    if (r == 0) { cat(out, "bien: el juego compila para la Mega Drive\n", max); return 0; }
+    if (r < 0) { cat(out, "no se pudo comprobar el juego (sin memoria o sin procesos)\n", max); return -1; }
+    /* "Tu juego en Python tiene un fallo, en la linea N: motivo" -> como un error de Python */
+    const char *l = por; int ln = 0;
+    for (const char *q = por; *q; q++) if (q[0] == 'l' && q[1] == 'i' && q[2] == 'n' && q[3] == 'e' && q[4] == 'a' && q[5] == ' ') { l = q + 6; break; }
+    while (*l >= '0' && *l <= '9') { ln = ln * 10 + (*l - '0'); l++; }
+    if (*l == ':') l++;
+    while (*l == ' ') l++;
+    cat(out, "  File \"juego.py\", line ", max); { char z[12]; z[0] = 0; num(z, sizeof z, ln ? ln : 1); cat(out, z, max); }
+    cat(out, "\nSyntaxError: ", max); cat(out, ln ? l : por, max); cat(out, "\n", max);
+    return 1;
+}
+/* un juego nuevo: /usuario/roms/megadrive/<nombre>.py con el ejemplo (si no existe ya); su ruta en o. 0 bien */
+static int juego_nuevo(const char *nombre, char *o, uint32_t cap)
+{
+    roms_prepara();
+    char b[48]; uint32_t k = 0;
+    for (const char *p = nombre && *nombre ? nombre : "mi_juego"; *p && k + 1 < sizeof b; p++) {
+        char c = *p; if (c >= 'A' && c <= 'Z') c = (char)(c + 32);
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-')) c = '_';
+        b[k++] = c;
+    }
+    b[k] = 0;
+    { uint32_t l = sl(b); if (l > 3 && b[l - 3] == '_' && b[l - 2] == 'p' && b[l - 1] == 'y') b[l - 3] = 0; }
+    char r[200]; cpy(r, roms_dir(), sizeof r); cat(r, "/megadrive/", sizeof r); cat(r, b, sizeof r); cat(r, ".py", sizeof r);
+    for (int i = 2; tam_archivo(r) >= 0 && nombre == 0 && i < 100; i++) { cpy(r, roms_dir(), sizeof r); cat(r, "/megadrive/", sizeof r); cat(r, b, sizeof r); cat(r, "_", sizeof r); num(r, sizeof r, i); cat(r, ".py", sizeof r); }
+    if (tam_archivo(r) < 0 && vfs_write(r, MDPY_EJEMPLO, (uint32_t)sl(MDPY_EJEMPLO)) < 0) return -1;
+    cpy(o, r, cap);
+    return 0;
+}
+#ifdef WEB_HOST_TEST
+char g_coder_abierto[200]; int g_creador_abierto; char g_creador_mision[300];
+static void abre_programador(const char *r) { cpy(g_coder_abierto, r, sizeof g_coder_abierto); }
+static void abre_creador(void) { g_creador_abierto++; }
+static void abre_creador_con(const char *m) { g_creador_abierto++; cpy(g_creador_mision, m, sizeof g_creador_mision); }
+static int jg_turno(void) { return 0; }
+int g_maximizada; static void maximiza_ventana(void) { g_maximizada++; }   /* SOMA_729 */
+static void jg_turno_fin(int t) { (void)t; }
+#else
+void coder_app_crear_md_pide(const char *mision, int genera);
+void gui_open_coder_app(void);
+static void abre_creador_con(const char *m) { coder_app_crear_md_pide(m, 1); gui_open_coder_app(); }   /* SOMA_726: y la IA empieza sola */
+int gui_turn_begin(void); void gui_turn_end(int tok);
+static int jg_turno(void) { return gui_turn_begin(); }               /* SOMA_726: lo que toca la ventana, en su turno */
+void gui_maximiza_megadrive(void);
+static void maximiza_ventana(void) { gui_maximiza_megadrive(); }   /* SOMA_729_PANTALLA_COMPLETA */
+static void jg_turno_fin(int t) { gui_turn_end(t); }
+void gui_open_coder_file(const char *path);
+void gui_open_coder_app(void);
+void coder_app_crear_md(void);
+static void abre_programador(const char *r) { gui_open_coder_file(r); }
+static void abre_creador(void) { coder_app_crear_md(); gui_open_coder_app(); }   /* SOMA_725 */
+#endif
 
 /* ---------------------------------------------------------------- la orden `megadrive` */
 static void put(char *o, uint32_t cap, uint32_t *p, const char *s) { if (!cap) return; uint32_t q = *p; if (q >= cap) { o[cap - 1] = 0; return; } while (s && *s && q + 1 < cap) o[q++] = *s++; o[q] = 0; *p = q; }   /* SOMA_642_GCC15 */
 static const char *salta(const char *s) { while (*s == ' ') s++; return s; }
 static const char *palabra(const char *s, const char *w) { s = salta(s); uint32_t n = sl(w); for (uint32_t i = 0; i < n; i++) if (baja(s[i]) != w[i]) return 0; if (s[n] && s[n] != ' ') return 0; return salta(s + n); }
+#include "md_jugador.inc"                                              /* SOMA_726_JUGADOR */
+#include "md_deco.inc"                                                 /* SOMA_731_DECONSTRUCTOR */
+/* el jugador desde el agente (orquesta.c): en el turno de la ventana (toca la biblioteca y la Juegoteca) */
+int md_app_jugador_agente(const char *frase, char *out, uint32_t max)
+{
+    int t = jg_turno();
+    int r = md_app_jugador(frase, out, max);
+    if (r && out[0]) { avisa(out); ++g_ver; }                           /* y en la barra de Consolas */
+    jg_turno_fin(t);
+    return r;
+}
+/* "hazme un juego de Mega Drive de naves": el agente lo mandaria al Programador de siempre antes de llegar al jugador (agent.c), asi
+ * que el hilo del orbe y la orden soma lo miran antes (gui_agente.c, shell_agente.c). Solo eso: 1 si lo era */
+int md_app_jugador_crea(const char *frase, char *out, uint32_t max)
+{
+    struct jug_pet q;
+    if (jug_entiende(frase, &q) != JUG_CREA) return 0;
+    return md_app_jugador_agente(frase, out, max);
+}
 int md_cmd(const char *args, char *out, uint32_t max)
 {
     uint32_t p = 0; out[0] = 0; const char *r;
@@ -1159,11 +2371,12 @@ int md_cmd(const char *args, char *out, uint32_t max)
     args = salta(args ? args : "");
     extern void gui_open_megadrive(const char *rom);
     if (!*args || palabra(args, "juegos") || palabra(args, "lista")) {
-        lib_busca();
+        lib_asegura();                                                   /* SOMA_737_LISTA_ROMS: la lista; buscar, con "megadrive roms busca" */
         if (g_jugando) {
             put(out, max, &p, "Jugando: "); put(out, max, &p, g_titulo); put(out, max, &p, g_pausa ? " (en pausa)" : "");
             char t[96]; t[0] = 0;                                        /* SOMA_449_CONSOLAS: a cuantos cuadros y en que nucleo */
             cat(t, "  |  ", sizeof t); num(t, sizeof t, g_fps); cat(t, " fps, ", sizeof t);
+            if (g_saltados || g_perdidos) { num(t, sizeof t, g_saltados); cat(t, " sin pintar y ", sizeof t); num(t, sizeof t, g_perdidos); cat(t, " sin mostrar por segundo, ", sizeof t); }   /* SOMA_748 */
 #ifdef EMU_REMOTO
             if (g_r_nucleo > 0) { cat(t, "emulando en el n\303\272cleo ", sizeof t); num(t, sizeof t, g_r_nucleo); }
 #else
@@ -1171,10 +2384,175 @@ int md_cmd(const char *args, char *out, uint32_t max)
 #endif
             else cat(t, g_multinucleo ? "emulando en el n\303\272cleo 0 (no hay otro libre)" : "emulando en el n\303\272cleo 0 (megadrive nucleo off)", sizeof t);
             put(out, max, &p, t); put(out, max, &p, "\n");
+            if (g_interr & EI_HAY) {                                     /* SOMA_691_ATARI_MANDOS */
+                t[0] = 0; cat(t, "Consola: dificultad 1 ", sizeof t); cat(t, g_interr & EI_DIF1 ? "A" : "B", sizeof t);
+                cat(t, ", dificultad 2 ", sizeof t); cat(t, g_interr & EI_DIF2 ? "A" : "B", sizeof t);
+                cat(t, g_interr & EI_BN ? ", blanco y negro" : ", color", sizeof t); cat(t, g_interr & EI_PADDLES ? ", paddles\n" : ", palanca\n", sizeof t);
+                put(out, max, &p, t);
+            }
         }
-        if (!g_nlib) put(out, max, &p, "No he encontrado juegos en /modelos/roms, /usuario/roms, /usuario, /usb ni /tmp.\n");
+        if (!g_nlib) { put(out, max, &p, "No he encontrado juegos en "); put(out, max, &p, roms_dir()); put(out, max, &p, ", /usuario, /usb ni /tmp.\n"); }
         for (int i = 0; i < g_nlib; i++) { put(out, max, &p, "  "); put(out, max, &p, g_lib[i].ruta); put(out, max, &p, "\n"); }
-        put(out, max, &p, "Consolas: Mega Drive, Master System, Game Gear, NES y Super Nintendo.\nUso: megadrive <rom> | megadrive ventana | megadrive pausa | megadrive guarda [n] | megadrive carga [n] | megadrive para | megadrive nucleo on|off\n");
+        put(out, max, &p, "Consolas: Mega Drive, Master System, Game Gear, NES, Super Nintendo, Atari 2600 y Neo Geo.\nUso: megadrive <rom> | megadrive ventana | megadrive pausa | megadrive guarda [n] | megadrive carga [n] | megadrive para | megadrive nucleo on|off | megadrive consola reset|select|dif1|dif2|color|paddles | megadrive ficha [juego] | megadrive caratulas [descarga]\nJuegoteca: megadrive juegoteca [consola|favoritos|recientes|tengo] | megadrive busca <texto> | megadrive nota <juego> <1-10> | megadrive favorito <juego> | megadrive estado <juego> <estado> | megadrive apunta <juego>: <texto>\nDeconstructor (Game Boy, Color y Mega Drive): megadrive deconstruye <juego> | megadrive reconstruye [juego] | megadrive deconstructor\n");   /* SOMA_731 */
+        return 1;
+    }
+    if ((r = palabra(args, "pide"))) {                                   /* SOMA_726_JUGADOR: megadrive pide quiero jugar al sonic */
+        if (!md_app_jugador_agente(r, out, max)) put(out, max, &p, "Eso no es de juegos (prueba: megadrive pide quiero jugar al Sonic de Mega Drive).");
+        p = sl(out); put(out, max, &p, "\n");
+        return 1;
+    }
+    if ((r = palabra(args, "crea"))) {                                   /* SOMA_723_CREADOR_MD */
+        if (palabra(r, "ayuda")) { put(out, max, &p, MDPY_REFERENCIA); return 1; }
+        char ruta[200];
+        if (*r && (r[0] == '/' )) cpy(ruta, r, sizeof ruta);
+        else if (juego_nuevo(*r ? r : 0, ruta, sizeof ruta)) { { put(out, max, &p, "No se pudo crear el juego en "); put(out, max, &p, roms_dir()); put(out, max, &p, "/megadrive.\n"); } return 1; }
+        abre_programador(ruta);
+        put(out, max, &p, "Juego en "); put(out, max, &p, ruta);
+        put(out, max, &p, " (abierto en el Programador): pide a la IA el juego que quieras o editalo a mano; para probarlo, Ejecutar (o megadrive ");
+        put(out, max, &p, ruta); put(out, max, &p, ").\nEl lenguaje: megadrive crea ayuda\n");
+        return 1;
+    }
+    if ((r = palabra(args, "comprueba"))) {                              /* SOMA_723: compila sin jugar */
+        uint32_t n = 0; char *src = vfs_read_alloc(r, &n);
+        if (!src) { put(out, max, &p, "No puedo leer ese archivo.\n"); return 1; }
+        char o[400]; int k2 = md_py_comprueba(src, n, o, sizeof o); kfree(src);
+        put(out, max, &p, k2 == 0 ? "El juego compila: listo para jugar.\n" : o);
+        return 1;
+    }
+    if ((r = palabra(args, "libres"))) {                                 /* SOMA_721_DESCARGAS: los juegos libres, y bajar uno */
+        const char *b = palabra(r, "baja");
+        if (b && *b) {
+            char nb[100], nt[100]; jt_normaliza(b, nb, sizeof nb);
+            for (int i = 0; i < jt_n(); i++) { const struct jt_juego *j = jt_juego(i); if (j->libre < 0) continue;
+                jt_normaliza(j->titulo, nt, sizeof nt);
+                if (!iguales(nt, nb)) continue;
+                if (rd_pide(j->consola, i, j->libre, jt_libre(j->libre)->url, j->titulo)) {
+                    put(out, max, &p, "Descargando "); put(out, max, &p, j->titulo); put(out, max, &p, " (se guarda en "); char d[120]; roms_carpeta(j->consola, d, sizeof d); put(out, max, &p, d); put(out, max, &p, ").\n");
+                } else put(out, max, &p, "Ya hay una descarga en marcha.\n");
+                return 1; }
+            put(out, max, &p, "No hay ning\303\272n juego libre con ese t\303\255tulo. Mira la lista con: megadrive libres\n"); return 1;
+        }
+        put(out, max, &p, "Juegos libres (homebrew con licencia que permite compartirlos, de Homebrew Hub; se comprueban con SHA-256):\n");
+        for (int i = 0; i < jt_n(); i++) { const struct jt_juego *j = jt_juego(i); if (j->libre < 0) continue;
+            char m[220]; m[0] = 0; cat(m, "  ", sizeof m); cat(m, j->titulo, sizeof m); cat(m, "  (", sizeof m); cat(m, jt_consola(j->consola)->nombre, sizeof m);
+            cat(m, ", ", sizeof m); cat(m, jt_libre(j->libre)->licencia, sizeof m); cat(m, ")\n", sizeof m); put(out, max, &p, m); }
+        put(out, max, &p, "Uso: megadrive libres baja <t\303\255tulo>\n");
+        return 1;
+    }
+    if ((r = palabra(args, "roms"))) {                                   /* SOMA_720_CARPETA_ROMS */
+        lib_asegura();   /* SOMA_737: la lista, sin buscar */
+        roms_prepara();
+        if (palabra(r, "ordena") || palabra(r, "ordenar")) {
+            int mal = 0, n = roms_ordena(&mal); char m[120]; m[0] = 0;
+            num(m, sizeof m, n); cat(m, " ROM llevadas a la carpeta de su consola", sizeof m);
+            if (mal) { cat(m, "; ", sizeof m); num(m, sizeof m, mal); cat(m, " no se pudieron mover", sizeof m); }
+            cat(m, ".\n", sizeof m); put(out, max, &p, m); return 1;
+        }
+        if (palabra(r, "busca") || palabra(r, "buscar") || palabra(r, "nuevas")) {   /* SOMA_737_LISTA_ROMS: la unica forma de buscar, a peticion */
+            int antes = g_nlib; lib_busca_ya();
+            char m[160]; m[0] = 0; num(m, sizeof m, g_nlib); cat(m, g_nlib == 1 ? " juego en tu lista" : " juegos en tu lista", sizeof m);
+            if (g_nlib != antes) { cat(m, " (antes ", sizeof m); num(m, sizeof m, antes); cat(m, ")", sizeof m); }
+            cat(m, ". Guardada en " LISTA_ROMS_TXT ": al abrir Consolas ya no se busca.\n", sizeof m); put(out, max, &p, m); return 1;
+        }
+        if (palabra(r, "abre") || palabra(r, "abrir")) { abre_archivos(roms_dir()); put(out, max, &p, "Abierta "); put(out, max, &p, roms_dir()); put(out, max, &p, " en Archivos.\n"); return 1; }
+        put(out, max, &p, "Tus ROM van en "); put(out, max, &p, roms_dir()); put(out, max, &p, ", una carpeta por consola:\n");
+        for (int c = 0; c < JT_N; c++) {
+            char d[120]; roms_carpeta(c, d, sizeof d);
+            int n = 0; for (int i = 0; i < g_nlib; i++) if (g_lib[i].jt == c && empieza_por(g_lib[i].ruta, d) && g_lib[i].ruta[sl(d)] == '/') n++;
+            char m[200]; m[0] = 0; cat(m, "  ", sizeof m); cat(m, d, sizeof m); cat(m, "  (", sizeof m); cat(m, jt_consola(c)->nombre, sizeof m);
+            if (n) { cat(m, ", ", sizeof m); num(m, sizeof m, n); cat(m, n == 1 ? " juego" : " juegos", sizeof m); }
+            cat(m, ")\n", sizeof m); put(out, max, &p, m);
+        }
+        put(out, max, &p, "  "); put(out, max, &p, roms_dir()); put(out, max, &p, "/bios  (las BIOS)\nUso: megadrive roms [abre | ordena | busca]   (ordena: lleva las de /usuario/Descargas a la de su consola; busca: busca ROM nuevas en tus carpetas y pendrives y guarda la lista)\n");
+        return 1;
+    }
+    if (jt_ordenes(args, out + p, max - p)) return 1;                    /* SOMA_701_JUEGOTECA_ORDENES */
+    if (dc_ordenes(args, out, max, &p)) return 1;                        /* SOMA_731_DECONSTRUCTOR */
+    if ((r = palabra(args, "caratulas")) || (r = palabra(args, "car\303\241tulas"))) {   /* SOMA_698_CARATULAS */
+        char m[200];
+        if (palabra(r, "para")) { jtc_descarga_cancela(); g_jc_aviso = 0; put(out, max, &p, "Descarga de car\303\241tulas parada.\n"); return 1; }
+        const char *d = palabra(r, "descarga");
+        if (d) {
+            lib_asegura();   /* SOMA_737: la lista, sin buscar */
+            int c = -1, todo = 0;
+            { const char *t2 = palabra(d, "todo"); if (t2) { todo = 1; d = t2; } }   /* SOMA_714: sin "todo", solo las de tus juegos y las fichas escritas */
+            if (*d) { char k[80]; k[0] = 0; cat(k, "/", sizeof k); cat(k, d, sizeof k); cat(k, "/x", sizeof k); c = jt_consola_por_carpeta(k);
+                      if (c < 0) { put(out, max, &p, "No conozco esa consola (md, sms, gg, nes, snes, a26, ng).\n"); return 1; } }
+            int n = 0;
+            for (int i = 0; i < jt_n(); i++) {                          /* las de la enciclopedia */
+                const struct jt_juego *j = jt_juego(i); if (c >= 0 && j->consola != c) continue;
+                const char *rom = ""; for (int k = 0; k < g_nlib; k++) if (g_lib[k].cat == i) { rom = g_lib[k].ruta; break; }
+                if (!todo && !j->sinopsis[0] && !rom[0]) continue;
+                if (jtc_busca(j->consola, i, rom) < 0) n += jtc_descarga_pide(j->consola, i, rom, j->titulo);
+            }
+            for (int k = 0; k < g_nlib; k++) {                          /* y tus ROM de fuera de ella */
+                if (g_lib[k].cat >= 0 || g_lib[k].jt < 0 || (c >= 0 && g_lib[k].jt != c)) continue;
+                if (jtc_busca(g_lib[k].jt, -1, g_lib[k].ruta) < 0) n += jtc_descarga_pide(g_lib[k].jt, -1, g_lib[k].ruta, g_lib[k].nombre);
+            }
+            if (n) g_jc_aviso = 1;
+            jc_despierta();
+            m[0] = 0; cat(m, "Buscando ", sizeof m); num(m, sizeof m, n); cat(m, n == 1 ? " car\303\241tula" : " car\303\241tulas", sizeof m);
+            cat(m, " en libretro-thumbnails (se guardan en ", sizeof m); cat(m, roms_dir(), sizeof m); cat(m, "/caratulas). Mira el avance con: megadrive caratulas\n", sizeof m);
+            put(out, max, &p, m); return 1;
+        }
+        lib_asegura();   /* SOMA_737: la lista, sin buscar */
+        int h, tt, b; jtc_descarga_estado(&h, &tt, &b);
+        m[0] = 0; cat(m, "Car\303\241tulas encontradas en tus carpetas: ", sizeof m); num(m, sizeof m, jtc_n()); cat(m, ".\n", sizeof m); put(out, max, &p, m);
+        if (tt) { m[0] = 0; cat(m, h < tt ? "Descargando: " : "\303\232ltima descarga: ", sizeof m); num(m, sizeof m, h); cat(m, " de ", sizeof m); num(m, sizeof m, tt); cat(m, " (", sizeof m); num(m, sizeof m, b); cat(m, " encontradas).\n", sizeof m); put(out, max, &p, m); }
+        put(out, max, &p, "Ponlas en una carpeta caratulas junto a tus ROM (o al lado de cada ROM con su mismo nombre).\nUso: megadrive caratulas [descarga [todo] [consola] | para]  (todo: tambi\303\251n las de los juegos que no tienes)\n");
+        return 1;
+    }
+    if ((r = palabra(args, "ficha"))) {                      /* SOMA_696_JUEGOTECA: la ficha del juego (el que se juega o el que se diga) */
+        jt_carga();
+        int c = S ? jt_consola_por_nombre(S->nombre) : -1, i = *r ? jt_busca(-1, r) : g_jt_juego;
+        const char *clave = g_jt_clave; char k[JT_CLAVE_MAX];
+        if (*r && i >= 0) { jt_clave(jt_juego(i)->consola, jt_juego(i)->titulo, k, sizeof k); clave = k; c = jt_juego(i)->consola; }
+        if (i < 0 && !(!*r && g_jugando)) { put(out, max, &p, "Ese juego no est\303\241 en la enciclopedia de la Juegoteca.\n"); return 1; }
+        char t[200];
+        if (i >= 0) {
+            const struct jt_juego *j = jt_juego(i);
+            t[0] = 0; cat(t, j->titulo, sizeof t); cat(t, " (", sizeof t); cat(t, jt_consola(j->consola)->nombre, sizeof t); cat(t, ", ", sizeof t); num(t, sizeof t, j->anio); cat(t, ")\n", sizeof t); put(out, max, &p, t);
+            t[0] = 0; cat(t, j->desarrolla, sizeof t); cat(t, " / ", sizeof t); cat(t, j->edita, sizeof t); cat(t, "  \302\267  ", sizeof t); cat(t, j->genero, sizeof t); cat(t, "  \302\267  ", sizeof t); cat(t, j->jugadores, sizeof t); cat(t, " jugador(es)\n", sizeof t); put(out, max, &p, t);
+            if (j->sinopsis[0]) put(out, max, &p, j->sinopsis);          /* SOMA_730_SINOPSIS: o el resumen del catalogo */
+            else { char rs[600]; jt_resumen(j, rs, sizeof rs); put(out, max, &p, rs); put(out, max, &p, " (resumen del cat\303\241logo)"); }
+            put(out, max, &p, "\n");
+        } else { put(out, max, &p, g_titulo); put(out, max, &p, ": no est\303\241 en la enciclopedia (se guarda igual en tu colecci\303\263n).\n"); }
+        const struct jt_mio *m = jt_mio(clave, 0);
+        t[0] = 0; cat(t, "Tu colecci\303\263n: ", sizeof t);
+        if (!m) cat(t, "sin jugar", sizeof t);
+        else { cat(t, jt_estado_nombre(m->estado), sizeof t); cat(t, ", ", sizeof t); num(t, sizeof t, m->minutos); cat(t, " min", sizeof t);
+               if (m->nota != JT_SIN_NOTA) { cat(t, ", nota ", sizeof t); num(t, sizeof t, m->nota); }
+               if (m->fav) cat(t, ", favorito", sizeof t); }
+        cat(t, "\n", sizeof t); put(out, max, &p, t);
+        (void)c;
+        return 1;
+    }
+    if ((r = palabra(args, "neogeo"))) {                                 /* SOMA_724_BARRAS_NEOGEO: megadrive neogeo [auto|aes|mvs] */
+        if (palabra(r, "auto")) ng_modo_pon(0); else if (palabra(r, "aes")) ng_modo_pon(1); else if (palabra(r, "mvs")) ng_modo_pon(2);
+        else if (*r) { put(out, max, &p, "Uso: megadrive neogeo auto|aes|mvs\n"); return 1; }
+        static const char *const T[3] = { "autom\303\241tico (seg\303\272n la BIOS)", "AES (consola)", "MVS (recreativa)" };
+        put(out, max, &p, "Neo Geo: "); put(out, max, &p, T[g_ng_modo % 3]);
+        put(out, max, &p, "\n"); ++g_ver; return 1;
+    }
+    if ((r = palabra(args, "imagen"))) {                     /* SOMA_695_FILTROS: megadrive imagen [nitida|suave|lineas|crt|lcd|pixel] */
+        static const char *const M[EF_N] = { "nitida", "suave", "lineas", "crt", "lcd", "pixel" };
+        int m = -1; for (int i = 0; i < EF_N; i++) if (palabra(r, M[i])) m = i;
+        if (m >= 0) { g_filtro = m; conf_guarda(); ++g_ver; }
+        else if (*r) { put(out, max, &p, "Uso: megadrive imagen nitida|suave|lineas|crt|lcd|pixel\n"); return 1; }
+        put(out, max, &p, "Imagen: "); put(out, max, &p, ef_nombre(g_filtro));
+        if (g_filw > 0) { char t[96]; t[0] = 0; cat(t, " (", sizeof t); num(t, sizeof t, g_filw); cat(t, "x", sizeof t); num(t, sizeof t, g_filh); cat(t, ", filtrada en el proceso de la consola)", sizeof t); put(out, max, &p, t); }
+        put(out, max, &p, "\n");
+        return 1;
+    }
+    if ((r = palabra(args, "consola"))) {                    /* SOMA_691_ATARI_MANDOS: los interruptores de la consola */
+        if (!g_jugando || !(g_interr & EI_HAY)) { put(out, max, &p, "Esta consola no tiene interruptores (los tiene el Atari 2600).\n"); return 1; }
+        int a = palabra(r, "reset") ? A_IRESET : palabra(r, "select") ? A_ISELECT : palabra(r, "dif1") ? A_IDIF1 : palabra(r, "dif2") ? A_IDIF2
+              : palabra(r, "color") ? A_IBN : palabra(r, "paddles") ? A_IPADDLES : 0;
+        if (!a) { put(out, max, &p, "Uso: megadrive consola reset|select|dif1|dif2|color|paddles\n"); return 1; }
+        accion(a);
+        for (int i = 0; i < 50 && (g_pulso_tog || g_pulso_reset > 0 || g_pulso_select > 0); i++) thread_sleep(10);
+        thread_sleep(60);
+        put(out, max, &p, g_msg[0] ? g_msg : "Hecho."); put(out, max, &p, "\n");
         return 1;
     }
     if (palabra(args, "mandos")) {                           /* SOMA_382_MANDOS: los mandos USB y lo que pulsan */
@@ -1225,8 +2603,12 @@ int md_cmd(const char *args, char *out, uint32_t max)
         extern uint32_t fwcfg_read_file(const char *name, char *out, uint32_t max);
         char *b = (char *)kmalloc(MD_ROM_MAX); if (!b) { put(out, max, &p, "Sin memoria.\n"); return 1; }
         uint32_t k = fwcfg_read_file("opt/soma/rom", b, MD_ROM_MAX);
-        const char *q = palabra(args, "qemu"); char dst[40]; cpy(dst, "/tmp/qemu.", sizeof dst); cat(dst, (*q == 's' || *q == 'g' || *q == 'n') ? q : "md", sizeof dst);   /* SOMA_378: megadrive qemu sms|gg (SOMA_379: |nes) */
+        const char *q = palabra(args, "qemu"); char dst[40]; cpy(dst, "/tmp/qemu.", sizeof dst); { char ex[12]; uint32_t k = 0; while (k + 1 < sizeof ex && ((q[k] >= 'a' && q[k] <= 'z') || (q[k] >= '0' && q[k] <= '9'))) { ex[k] = q[k]; k++; } ex[k] = 0; cat(dst, k ? ex : "md", sizeof dst); }   /* SOMA_703: cualquier extension */   /* SOMA_378: megadrive qemu sms|gg (SOMA_379: |nes; SOMA_690: |a26; SOMA_694: |zip) */
         if (!k || vfs_write(dst, b, k) < 0) { kfree(b); put(out, max, &p, "QEMU no trae opt/soma/rom.\n"); return 1; }
+        k = fwcfg_read_file("opt/soma/bios", b, EMU_PIEZA_MAX_K);       /* SOMA_692_NEOGEO: la BIOS de prueba, junto a la ROM */
+        if (k) (void)vfs_write("/tmp/bios.rom", b, k);
+        k = fwcfg_read_file("opt/soma/caratula", b, EMU_PIEZA_MAX_K);   /* SOMA_698_CARATULAS: una caratula de prueba, al lado de la ROM */
+        if (k) (void)vfs_write("/tmp/qemu.png", b, k);
         kfree(b); gui_open_megadrive(dst); put(out, max, &p, "ROM de QEMU en "); put(out, max, &p, dst); put(out, max, &p, ": jugando.\n"); return 1;
     }
 #endif
@@ -1235,10 +2617,17 @@ int md_cmd(const char *args, char *out, uint32_t max)
     while (k && ruta[k - 1] == ' ') ruta[--k] = 0;
     if (!emu_es_rom(ruta)) {
         /* un nombre de la biblioteca */
-        lib_busca();
+        lib_asegura();   /* SOMA_737: la lista, sin buscar */
         for (int i = 0; i < g_nlib; i++) { char a[80]; cpy(a, g_lib[i].nombre, sizeof a); int ok = 1; for (uint32_t j = 0; ruta[j] && ok; j++) if (baja(a[j]) != baja(ruta[j])) ok = 0; if (ok) { cpy(ruta, g_lib[i].ruta, sizeof ruta); break; } }
     }
-    if (!emu_es_rom(ruta)) { put(out, max, &p, "No encuentro esa ROM. Uso: megadrive /usuario/roms/juego.md (o .sms, .gg, .nes, .sfc)\n"); return 1; }
+    if (!emu_es_rom(ruta)) {                                             /* SOMA_701: o su titulo en la enciclopedia ("megadrive super metroid") */
+        int c, ci, li; char clave[JT_CLAVE_MAX], ti[96];
+        if (jto_resuelve(ruta, &c, &ci, &li, clave, ti, sizeof ti)) {
+            if (li >= 0) cpy(ruta, g_lib[li].ruta, sizeof ruta);
+            else { put(out, max, &p, ti); put(out, max, &p, ": est\303\241 en la Juegoteca, pero no tienes su ROM. Mira su ficha con: megadrive ficha "); put(out, max, &p, ti); put(out, max, &p, "\n"); return 1; }
+        }
+    }
+    if (!emu_es_rom(ruta)) { put(out, max, &p, "No encuentro esa ROM. Uso: megadrive /modelos/roms/juego.md (o cualquier ROM de las consolas)\n"); return 1; }
     gui_open_megadrive(ruta);
     put(out, max, &p, "Abriendo "); put(out, max, &p, ruta); put(out, max, &p, " en Consolas.\n");
     return 1;

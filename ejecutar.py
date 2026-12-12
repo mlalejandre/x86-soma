@@ -372,7 +372,8 @@ SRCFS_ENTRY = 64
 SRCFS_LIMIT_LBA = 16384
 SRCFS_DATA_SECTORS = SRCFS_LIMIT_LBA - (SRCFS_LBA + SRCFS_INDEX_SECTORS)
 # Tablas de datos (no son codigo): si las fuentes no caben, se omiten primero, las mas grandes antes.
-SRCFS_LOW_PRIORITY = ("fonts/", "icons/", "cursors/", "arch/x86_64/sbx_testimg.h")   # PARCHE 138: imagenes de prueba (datos)
+SRCFS_LOW_PRIORITY = ("fonts/", "icons/", "cursors/", "arch/x86_64/sbx_testimg.h",   # PARCHE 138: imagenes de prueba (datos)
+                      "apps/juegoteca_datos.h")   # SOMA_717_REVISION_USUARIO: el catalogo generado (1,9 MB); el modulo de arranque (607) lo lleva siempre
 # SOMA_426_SRCFS: los archivos van seguidos, sin rellenar cada uno hasta el final de su sector (con ~800 fuentes se perdian ~200 KiB
 # y la region volvia a estar llena). El byte donde empieza cada uno dentro de su primer sector va en los bits 8..16 de flags: srcfs.c
 # lo sabe leer, y un indice sin esos bits se lee como antes.
@@ -551,6 +552,12 @@ def pack_sources() -> None:
     max_entries = SRCFS_INDEX_SECTORS * SECTOR // SRCFS_ENTRY - 1
     if len(files) > max_entries:
         print(f"[SRCFS] AVISO: {len(files)} archivos; solo caben {max_entries}")
+        # SOMA_717_REVISION_USUARIO: antes se cortaba por orden alfabetico y se quedaba fuera codigo de user/; ahora ceden antes las
+        # tablas de datos (las mas pequenas: liberan una entrada cada una perdiendo lo menos posible). El modulo de arranque (607) lleva todo.
+        bajos = sorted((f for f in files if f.relative_to(SRC_DIR).as_posix().startswith(SRCFS_LOW_PRIORITY)), key=lambda f: f.stat().st_size)
+        for f in bajos[:max(0, len(files) - max_entries)]:
+            files.remove(f)
+            print(f"[SRCFS] sin entradas para todo: se omite {f.relative_to(SRC_DIR).as_posix()}")
         files = files[:max_entries]
     if SRCFS_BLOQUES:                                  # SOMA_453_SRCFS_LZMA: v03, en bloques LZMA
         return _pack_bloques(files)

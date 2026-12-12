@@ -1,9 +1,10 @@
 /* shell_agente.c: agentes y modelo: soma, mayordomo, llm, fuentes del sistema (src), entorno y source.
  * SOMA_233_SHELL_PARTIDO: NO se compila por separado. Lo incluye src/agent/shell.c en su sitio (una sola unidad de
  * compilacion: usa las funciones auxiliares y la tabla de ordenes de shell.c, y el nucleo compilado sale identico). */
+int md_app_jugador_crea(const char *frase, char *out, uint32_t max);   /* SOMA_726_JUGADOR: md_app.c */
 static int cmd_soma(const char *args, char *out_buf, uint32_t max_out)
 {
-    (void)out_buf; (void)max_out;
+    if (args && md_app_jugador_crea(args, out_buf, max_out)) return 1;   /* "hazme un juego de Mega Drive...": el Programador en su lenguaje */
     agent_run("soma", args);
     return 1;
 }

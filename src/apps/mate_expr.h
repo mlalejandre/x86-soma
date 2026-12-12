@@ -85,6 +85,11 @@ extern long mt_pasos;                             /* trabajo del calculo (simpli
 extern char *mt_pila_base;
 /* el tiempo: cada 1024 llamadas se mira el reloj; si se pasa del limite, se abandona el calculo (mate.c) */
 #ifndef MT_PILA_MAX
+#if defined(__has_feature)                                               /* SOMA_750_GITHUB: clang lo dice asi */
+#if __has_feature(address_sanitizer) && !defined(__SANITIZE_ADDRESS__)
+#define __SANITIZE_ADDRESS__ 1
+#endif
+#endif
 #if defined(__SANITIZE_ADDRESS__)
 #define MT_PILA_MAX 400000          /* con ASan los marcos son mucho mayores */
 #else

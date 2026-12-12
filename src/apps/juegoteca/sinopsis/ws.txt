@@ -1,0 +1,40 @@
+# SOMA_730_SINOPSIS: sinopsis escritas para juegos del catalogo de WonderSwan (ver sinopsis/md.txt).
+
+@ Clock Tower for WonderSwan
+anio: 1999
+sinopsis: Jennifer, una huérfana, llega a una mansión de Noruega y la persigue un asesino con unas tijeras gigantes, el Scissorman. Se juega señalando dónde ir y qué usar, y hay varios finales según lo que se descubre.
+
+@ Rockman & Forte - Mirai Kara no Chousensha
+anio: 1999
+sinopsis: Mega Man y Bass se enfrentan a unos robots que han llegado del futuro, cada uno con sus habilidades. Es una entrega propia de la portátil de Bandai, que solo salió en Japón.
+
+@ Puyo Puyo Tsuu
+sinopsis: Caen parejas de gotas de colores que desaparecen al juntar cuatro iguales, y las cadenas mandan piedras al rival, que ahora se pueden contrarrestar. Es la segunda entrega de la serie de Compile.
+
+@ Puzzle Bobble
+anio: 1999
+sinopsis: Bub y Bob lanzan burbujas de colores desde abajo para juntarlas de tres en tres y vaciar la pantalla antes de que el techo baje demasiado. Es la versión portátil del puzle de Taito.
+
+
+@ Crazy Climber
+anio: 1999
+sinopsis: Un escalador sube por la fachada de un rascacielos agarrándose a las ventanas, que se cierran, mientras le tiran macetas y objetos desde arriba. Es la versión de la recreativa de Nichibutsu.
+
+@ Pocket Fighter
+sinopsis: Personajes de Capcom con cabezas grandes, como Ryu, Chun-Li o Morrigan, combaten con golpes especiales y cambios de traje muy cómicos. Es la versión portátil de la recreativa.
+
+@ Space Invaders
+anio: 1999
+sinopsis: Filas de invasores bajan hacia la Tierra y un cañón los derriba desde abajo, escondiéndose tras los búnkeres. Es la versión portátil del clásico de Taito.
+
+@ Lode Runner for WonderSwan
+anio: 1999
+sinopsis: Un ladrón recoge el oro de cada pantalla, cavando agujeros en el suelo para atrapar a los guardias que lo persiguen. Es una versión del clásico para la portátil de Bandai.
+
+@ Magical Drop for WonderSwan
+anio: 1999
+sinopsis: Bolas de colores bajan desde arriba y hay que recogerlas y lanzarlas para juntar tres iguales antes de que lleguen abajo. Es la versión portátil de la serie de Data East.
+
+@ Densha de Go! 2
+anio: 2000
+sinopsis: Se conduce un tren japonés de verdad por nuevas líneas, respetando los horarios y parando con precisión en cada andén. Es la continuación portátil de la serie de Taito.

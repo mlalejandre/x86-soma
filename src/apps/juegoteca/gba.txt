@@ -1,0 +1,192 @@
+# SOMA_710_GBA: Game Boy Advance
+nombre: Game Boy Advance
+fabricante: Nintendo
+año: 2001
+cpu: ARM7TDMI a 16,78 MHz (y, para los juegos de la Game Boy, un SM83 dentro)
+sonido: Los 4 canales de la Game Boy y dos de muestras de 8 bits (Direct Sound), en estéreo por los auriculares
+imagen: 240 × 160 píxeles, 32 768 colores (512 a la vez en los modos de casillas), 4 planos (dos con giro y zoom) y 128 sprites
+ventas: 81,51 millones, contando la SP y la Micro
+color: 4338CA
+resumen: La sucesora de la Game Boy, con la pantalla apaisada y la potencia de una Super Nintendo en el bolsillo. Juega los
+  cartuchos de la Game Boy y la Color. En 2003 llegó la SP, plegable, con la pantalla iluminada y batería recargable.
+curiosidad: Muchos juegos de la Super Nintendo pasaron a ella casi sin cambios, por eso tantas series volvieron en versión
+  «Advance».
+libretro: Nintendo - Game Boy Advance
+
+@ Super Mario Advance
+año: 2001
+desarrolla: Nintendo R&D2
+edita: Nintendo
+género: Plataformas
+jugadores: 1-4
+también: Super Mario Bros. 2|Super Mario USA
+caratula: Super Mario Advance (USA, Europe)
+sinopsis: Mario, Luigi, Peach y Toad recorren el mundo de los sueños de Subcon arrancando verduras para lanzarlas contra los
+  enemigos de Wart. Además trae una versión del Mario Bros. original para hasta cuatro jugadores.
+curiosidad: Salió con la consola. Es una versión nueva del Super Mario Bros. 2 americano, y trae el Mario Bros. de recreativa
+  para cuatro jugadores.
+
+@ Mario Kart: Super Circuit
+año: 2001
+desarrolla: Intelligent Systems
+edita: Nintendo
+género: Carreras
+jugadores: 1-4
+también: Mario Kart Super Circuit
+caratula: Mario Kart - Super Circuit (USA)
+sinopsis: Las carreras de karts de Mario en 20 circuitos nuevos, con caparazones, plátanos y monedas, en la línea del de la Super
+  Nintendo. Además se desbloquean los 20 circuitos de Super Mario Kart, y cuatro consolas conectadas pueden jugar con un solo cartucho.
+curiosidad: Trae también, como extra, los 20 circuitos del primer Mario Kart.
+
+@ The Legend of Zelda: The Minish Cap
+año: 2004
+desarrolla: Capcom
+edita: Nintendo
+género: Aventura, acción
+jugadores: 1
+también: The Minish Cap|Zelda Minish Cap
+caratula: Legend of Zelda, The - The Minish Cap (USA)
+sinopsis: Link se encoge hasta el tamaño de los Minish gracias a Ezlo, un gorro que habla, para salvar a Zelda, convertida en
+  piedra por el brujo Vaati.
+curiosidad: Lo hizo el equipo Flagship de Capcom, que antes había hecho los Oracle de la Game Boy Color.
+
+@ Metroid Fusion
+año: 2002
+desarrolla: Nintendo R&D1
+edita: Nintendo
+género: Acción, exploración
+jugadores: 1
+sinopsis: Samus, infectada por el parásito X, explora una estación espacial perseguida por el SA-X, un doble suyo con todos sus
+  poderes. Un ordenador de la Federación da las órdenes en cada zona, y los poderes se recuperan absorbiendo los parásitos X de los jefes.
+curiosidad: Fue el primer Metroid nuevo en ocho años, desde Super Metroid.
+
+@ Metroid: Zero Mission
+año: 2004
+desarrolla: Nintendo R&D1
+edita: Nintendo
+género: Acción, exploración
+jugadores: 1
+también: Metroid Zero Mission
+caratula: Metroid - Zero Mission (USA)
+sinopsis: Una versión nueva del primer Metroid: Samus baja al planeta Zebes contra los piratas espaciales, Kraid, Ridley y Mother
+  Brain, con zonas y un final nuevos.
+curiosidad: Al acabarlo se desbloquea el Metroid original de la NES.
+
+@ Pokémon Ruby
+año: 2002
+desarrolla: Game Freak
+edita: Nintendo
+género: Rol
+jugadores: 1-4
+también: Pokemon Ruby|Pokémon Sapphire|Pokemon Sapphire|Pokémon Rubí|Pokémon Zafiro|Pokemon - Ruby Version
+caratula: Pokemon - Ruby Version (USA)
+sinopsis: Un nuevo entrenador recorre la región de Hoenn, con 135 Pokémon nuevos, combates dobles y concursos, y se enfrenta al
+  Team Magma o al Team Aqua.
+curiosidad: El cartucho lleva un reloj con pila para el paso del tiempo en el juego; en SOMA ese reloj aún no se emula.
+
+@ Pokémon Emerald
+año: 2004
+desarrolla: Game Freak
+edita: Nintendo
+género: Rol
+jugadores: 1-4
+también: Pokemon Emerald|Pokémon Esmeralda
+caratula: Pokemon - Emerald Version (USA, Europe)
+sinopsis: Una versión nueva de Rubí y Zafiro en la que los dos equipos villanos aparecen a la vez, con el Frente Batalla al final. Por primera vez en la portátil, los Pokémon se mueven en los combates, y la historia de Rayquaza cambia respecto a Rubí y Zafiro.
+curiosidad: Los Pokémon se mueven al entrar en combate, por primera vez en la Advance.
+
+@ Pokémon FireRed
+año: 2004
+desarrolla: Game Freak
+edita: Nintendo
+género: Rol
+jugadores: 1-4
+también: Pokemon FireRed|Pokémon LeafGreen|Pokémon Rojo Fuego|Pokémon Verde Hoja|Pokemon - FireRed Version
+caratula: Pokemon - FireRed Version (USA)
+sinopsis: Una versión nueva de los primeros Pokémon: Kanto otra vez, con los gráficos de la Advance y unas islas nuevas al final. Fue el primer Pokémon que venía con un adaptador inalámbrico para cambiar y combatir sin cables.
+curiosidad: Venía con un adaptador inalámbrico para jugar e intercambiar sin cable.
+
+@ Advance Wars
+año: 2001
+desarrolla: Intelligent Systems
+edita: Nintendo
+género: Estrategia
+jugadores: 1-4
+sinopsis: Guerras por turnos entre ejércitos de colores, con infantería, tanques, aviones y barcos, y comandantes con poderes
+  especiales. Lo hizo Intelligent Systems, y además de la campaña tiene partidas libres en muchos mapas y un editor para crear los propios.
+curiosidad: Su salida en Japón se aplazó tras los atentados del 11 de septiembre, y allí llegó años después.
+
+@ Fire Emblem
+año: 2003
+desarrolla: Intelligent Systems
+edita: Nintendo
+género: Estrategia, rol
+jugadores: 1
+también: Fire Emblem: Rekka no Ken|The Blazing Blade
+sinopsis: Lyn, Eliwood y Hector se unen contra una orden secreta, en batallas por turnos donde un soldado que cae no vuelve. Es el primero de la saga que salió fuera de Japón, y su comienzo, con la historia de Lyn, sirve de tutorial.
+curiosidad: Fue el primer Fire Emblem que salió fuera de Japón.
+
+@ Golden Sun
+año: 2001
+desarrolla: Camelot
+edita: Nintendo
+género: Rol
+jugadores: 1
+sinopsis: Isaac y sus amigos usan la psinergia, una magia que también sirve para mover cosas del escenario, para impedir que se
+  enciendan los faros que liberarían el poder de la alquimia.
+curiosidad: Sus gráficos y su música mostraron hasta dónde podía llegar la consola en su primer año.
+
+@ Castlevania: Aria of Sorrow
+año: 2003
+desarrolla: Konami
+edita: Konami
+género: Acción, exploración
+jugadores: 1
+también: Aria of Sorrow
+caratula: Castlevania - Aria of Sorrow (USA)
+sinopsis: En 2035, el estudiante Soma Cruz despierta dentro del castillo de Drácula durante un eclipse y aprende a robar las
+  almas de los monstruos para usar sus poderes.
+curiosidad: Su protagonista se llama Soma, como este sistema.
+
+@ WarioWare, Inc.: Mega Microgame$!
+año: 2003
+desarrolla: Nintendo R&D1
+edita: Nintendo
+género: Acción, varios
+jugadores: 1-2
+también: WarioWare|Made in Wario
+caratula: WarioWare, Inc. - Mega Microgame$! (USA)
+sinopsis: Más de 200 microjuegos de unos segundos, cada uno con una orden de una palabra, que se suceden cada vez más deprisa. Wario abre una empresa de videojuegos para hacerse rico, y cada uno de sus amigos aporta su propia serie de microjuegos.
+curiosidad: Wario monta una empresa de videojuegos para hacerse rico, y así empieza su saga.
+
+@ Mario & Luigi: Superstar Saga
+año: 2003
+desarrolla: AlphaDream
+edita: Nintendo
+género: Rol
+jugadores: 1
+también: Mario and Luigi Superstar Saga
+caratula: Mario & Luigi - Superstar Saga (USA)
+sinopsis: Mario y Luigi viajan al reino de Beanbean para recuperar la voz de Peach, robada por la bruja Cackletta, y se ayudan en
+  cada salto y cada golpe.
+curiosidad: Cada hermano se maneja con un botón, también en los combates.
+
+@ Final Fantasy Tactics Advance
+año: 2003
+desarrolla: Square
+edita: Nintendo
+género: Estrategia, rol
+jugadores: 1
+sinopsis: Marche y sus amigos acaban dentro del mundo de un libro mágico, Ivalice, y combaten por turnos con jueces que imponen
+  reglas a cada batalla.
+curiosidad: Fue el regreso de Square a una consola de Nintendo, y lo publicó la propia Nintendo.
+
+@ Mother 3
+año: 2006
+desarrolla: Brownie Brown
+edita: Nintendo
+género: Rol
+jugadores: 1
+sinopsis: Lucas vive en las islas Nowhere, donde la llegada de unos desconocidos lo cambia todo; un juego de rol con combates al
+  ritmo de la música. Solo salió en Japón, en 2006, y lo escribió Shigesato Itoi, el creador de EarthBound.
+curiosidad: Solo salió en Japón, después de años de espera y de pasar por la Nintendo 64.

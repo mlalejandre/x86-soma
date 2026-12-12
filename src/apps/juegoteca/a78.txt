@@ -1,0 +1,172 @@
+# SOMA_708_ATARI7800: Atari 7800
+nombre: Atari 7800
+fabricante: Atari
+año: 1986
+cpu: SALLY (un 6502 de MOS) a 1,79 MHz
+sonido: La TIA del Atari 2600 (2 canales); algunos cartuchos llevan además un chip POKEY
+imagen: MARIA: 160 o 320 píxeles de ancho y hasta 240 líneas, 256 colores (25 a la vez por línea) y muchos objetos por línea con listas de visualización
+ventas: unos 3,77 millones
+color: 9F1239
+resumen: La diseñó General Computer Corporation para sustituir a la Atari 5200. Se anunció en 1984, pero la venta de Atari a Jack
+  Tramiel la dejó en un almacén hasta 1986, cuando la NES ya mandaba. Su chip de vídeo, MARIA, podía mover muchísimos objetos a la
+  vez, ideal para las conversiones de recreativas.
+curiosidad: Juega casi todos los cartuchos del Atari 2600. Y sus propios cartuchos llevan una firma digital: sin ella, la consola
+  no los arranca.
+libretro: Atari - 7800
+
+@ Pole Position II
+año: 1987
+desarrolla: General Computer Corporation
+edita: Atari
+género: Carreras
+jugadores: 1
+sinopsis: Carreras de Fórmula 1 en los cuatro circuitos de la recreativa de Namco, primero contra el reloj y luego contra los demás
+  coches. Hay cuatro circuitos, entre ellos el de Fuji, y una vuelta de clasificación decide el puesto de salida.
+curiosidad: Era el juego que venía con la consola.
+
+@ Asteroids
+año: 1986
+desarrolla: General Computer Corporation
+edita: Atari
+género: Matamarcianos
+jugadores: 1-2
+sinopsis: Una nave triangular dispara y gira en el centro de un campo de asteroides que se parten en trozos más pequeños con cada
+  disparo, mientras aparecen platillos enemigos.
+curiosidad: A diferencia de la recreativa, los asteroides tienen color y relieve, y dos jugadores pueden jugar a la vez.
+
+@ Centipede
+año: 1986
+desarrolla: General Computer Corporation
+edita: Atari
+género: Matamarcianos
+jugadores: 1-2
+sinopsis: Desde el fondo de un campo de setas, un gnomo dispara a un ciempiés que baja zigzagueando, a una araña, a una pulga y a un
+  escorpión. La pulga siembra setas nuevas por la pantalla, y las setas dañadas se recuperan y dan puntos al perder una vida.
+curiosidad: La recreativa de 1981 la diseñó Dona Bailey, una de las primeras mujeres en hacer videojuegos.
+
+@ Food Fight
+año: 1986
+desarrolla: General Computer Corporation
+edita: Atari
+género: Acción
+jugadores: 1
+sinopsis: Charley Chuck tiene que llegar hasta un cucurucho de helado antes de que se derrita, esquivando a los cocineros y
+  tirándoles la comida que encuentra por el suelo.
+curiosidad: General Computer Corporation, que diseñó la consola, había hecho también la recreativa en 1983.
+
+@ Robotron: 2084
+año: 1986
+desarrolla: General Computer Corporation
+edita: Atari
+género: Acción
+jugadores: 1
+sinopsis: El último superhéroe de la humanidad dispara en todas direcciones contra oleadas de robots para salvar a la última familia
+  humana. Se maneja con dos joysticks a la vez, uno para moverse y otro para disparar, y cada familiar rescatado da más puntos que el anterior.
+curiosidad: Como la recreativa usaba dos palancas, una para moverse y otra para disparar, aquí se puede jugar con dos joysticks.
+
+@ Ms. Pac-Man
+año: 1987
+desarrolla: General Computer Corporation
+edita: Atari
+género: Laberintos
+jugadores: 1-2
+sinopsis: Ms. Pac-Man se come los puntos de cuatro laberintos distintos, perseguida por cuatro fantasmas, y las píldoras grandes le
+  permiten comérselos a ellos.
+curiosidad: La recreativa nació en General Computer Corporation como una mejora sin licencia de Pac-Man, que Midway acabó comprando.
+
+@ Galaga
+año: 1987
+desarrolla: General Computer Corporation
+edita: Atari
+género: Matamarcianos
+jugadores: 1-2
+sinopsis: La nave lucha contra insectos espaciales que llegan en formación y bajan en picado. Si el jefe atrapa la nave, se puede
+  rescatar para disparar con dos.
+curiosidad: Es una de las conversiones más fieles de la recreativa de Namco en las consolas de su época.
+
+@ Joust
+año: 1987
+desarrolla: General Computer Corporation
+edita: Atari
+género: Acción
+jugadores: 1-2
+sinopsis: Un caballero montado en un avestruz vuela y choca contra los jinetes enemigos: gana el que va más alto. Los vencidos
+  dejan un huevo que hay que recoger antes de que salga otro jinete.
+curiosidad: Los dos jugadores vuelan a la vez, en un avestruz y una cigüeña, y pueden ayudarse o atacarse.
+
+@ Dig Dug
+año: 1987
+desarrolla: General Computer Corporation
+edita: Atari
+género: Acción, laberintos
+jugadores: 1-2
+sinopsis: Dig Dug cava túneles bajo tierra e infla a los Pooka y a los dragones Fygar con su bomba hasta que revientan, o les tira
+  piedras encima. Aplastar enemigos con una roca da más puntos cuantos más caen a la vez, y el último que queda intenta escapar por arriba.
+curiosidad: Su protagonista, Taizo Hori, es el padre de Susumu, el de Mr. Driller, otro juego de Namco.
+
+@ Xevious
+año: 1987
+desarrolla: General Computer Corporation
+edita: Atari
+género: Matamarcianos
+jugadores: 1-2
+sinopsis: La nave Solvalou vuela sobre un paisaje, dispara a lo que vuela y lanza bombas a lo que está en tierra. Algunos tesoros están ocultos en el suelo, como la torre Sol, que aparece al bombardear el lugar justo.
+curiosidad: La recreativa de Namco de 1983 fue de los primeros matamarcianos con paisajes y una historia detrás.
+
+@ Desert Falcon
+año: 1987
+desarrolla: General Computer Corporation
+edita: Atari
+género: Matamarcianos
+jugadores: 1-2
+sinopsis: Un halcón vuela en perspectiva isométrica sobre el desierto de Egipto, recogiendo jeroglíficos que le dan poderes y
+  enfrentándose a la Esfinge.
+curiosidad: Se hizo para el 7800 y también salió en el 2600.
+
+@ Karateka
+año: 1988
+desarrolla: Ibid
+edita: Atari
+género: Lucha
+jugadores: 1
+sinopsis: Un karateka sube hasta la fortaleza de Akuma, combatiendo a sus guardias uno a uno, para rescatar a la princesa Mariko. Lo creó Jordan Mechner, el autor de Prince of Persia, que animó a los luchadores a partir de grabaciones de personas reales.
+curiosidad: Es de Jordan Mechner, que después haría Prince of Persia, y destacaba por sus animaciones.
+
+@ Ballblazer
+año: 1988
+desarrolla: General Computer Corporation
+edita: Atari
+género: Deportes
+jugadores: 1-2
+sinopsis: Dos rotofoils se disputan una pelota de energía en un campo futurista, con la pantalla partida, para meterla en la
+  portería del rival. Lo creó Lucasfilm Games, y la pantalla partida permite jugar contra otra persona o contra un droide de la consola.
+curiosidad: Era un juego de Lucasfilm Games. La música va en un chip POKEY dentro del cartucho, que SOMA aún no emula.
+
+@ Commando
+año: 1989
+desarrolla: Sculptured Software
+edita: Atari
+género: Acción
+jugadores: 1
+sinopsis: Super Joe avanza solo por territorio enemigo, disparando y lanzando granadas, en la versión de la recreativa de Capcom. Al final de cada zona hay una fortaleza de la que salen soldados en masa, y las granadas sirven para limpiar los nidos de ametralladoras.
+curiosidad: Como Ballblazer, lleva un chip POKEY en el cartucho para la música, que SOMA aún no emula.
+
+@ Ninja Golf
+año: 1990
+desarrolla: BlueSky Software
+edita: Atari
+género: Deportes, acción
+jugadores: 1
+sinopsis: Un ninja juega al golf y, entre golpe y golpe, recorre el campo a patadas y con estrellas contra otros ninjas, topos,
+  serpientes y un dragón en cada green.
+curiosidad: Está considerado uno de los juegos más raros y originales de la consola.
+
+@ Midnight Mutants
+año: 1990
+desarrolla: Radioactive Software
+edita: Atari
+género: Aventura, acción
+jugadores: 1
+sinopsis: Jimmy recorre un pueblo lleno de monstruos en la noche de Halloween para salvar a su abuelo, con armas y objetos que va
+  encontrando. El abuelo de Jimmy es Al Lewis, el abuelo de La familia Monster, que aparece en la portada y en el juego.
+curiosidad: El abuelo es Al Lewis, el abuelo de La familia Monster, que aparece en la caja y en el juego.

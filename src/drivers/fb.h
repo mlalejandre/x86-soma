@@ -55,6 +55,10 @@ uint32_t fb_debug_vram_diff(void);                   /* SOMA_209: pixeles de pan
 uint32_t fb_debug_verify(uint32_t bg);               /* pixeles != fondo fuera de lo marcado sucio */
 void fb_debug_stats(uint32_t *frames, uint32_t *bad_total, uint32_t *bad_worst);
 void fb_present_full(void);
+/* SOMA_725_CONSOLAS_REVISION: espera al retrazado vertical si la tarjeta lo dice (el bit 3 del puerto VGA 3DA; se comprueba una vez
+ * que cambia de verdad). 1 si se espero; 0 si no se puede saber (y no espera). Para los juegos: sin el, la copia a la pantalla
+ * puede caer a mitad del barrido y se ve un corte horizontal. */
+int  fb_espera_retrazo(void);
 
 /* SOMA_PARCHE_021_FPU: pantalla en exclusiva para un proceso de usuario. Mientras dura, la GUI no dibuja. */
 int  fb_user_begin(uint32_t w, uint32_t h);      /* 0 | -16 ocupada | -19 sin pantalla grafica | -22 tamano no valido */

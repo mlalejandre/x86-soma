@@ -166,7 +166,7 @@ int js_bin_bytes(jv v, const uint8_t **p, uint32_t *n)
     if (o->cls == JC_ABUF) { const struct jbuf *b = (const struct jbuf *)o->u.host.p; *p = b->d; *n = b->len; return 1; }
     if (o->cls == JC_TYPED || o->cls == JC_DVIEW) {
         const struct jta *t = (const struct jta *)o->u.host.p; uint32_t cnt = o->cls == JC_TYPED ? view_len(t) : (t->track ? (t->buf->len > t->off ? t->buf->len - t->off : 0) : ((uint64_t)t->off + t->len <= t->buf->len ? t->len : 0));
-        *p = t->buf->d + t->off; *n = o->cls == JC_TYPED ? cnt * TA_SZ[t->kind] : cnt; return 1;
+        *p = t->buf->d ? t->buf->d + t->off : t->buf->d; *n = o->cls == JC_TYPED ? cnt * TA_SZ[t->kind] : cnt; return 1;   /* SOMA_750_GITHUB: sin sumar a un puntero nulo (UB) */
     }
     return 0;
 }

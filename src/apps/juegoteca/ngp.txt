@@ -1,0 +1,65 @@
+# SOMA_713_NGP: Neo Geo Pocket
+nombre: Neo Geo Pocket
+fabricante: SNK
+año: 1998
+cpu: Toshiba TLCS-900/H a 6,144 MHz, y un Z80 a 3,072 MHz para el sonido
+sonido: Un T6W28 (tres canales de tono y uno de ruido, en estéreo) y dos DAC de 6 bits
+imagen: 160 × 152 píxeles en 8 tonos de gris, dos planos de casillas y 64 sprites
+ventas: poco más de 100 000 (solo salió en Japón y en Hong Kong)
+color: 374151
+resumen: La primera portátil de SNK, en blanco y negro, con la palanca de microinterruptores que la hizo famosa entre los
+  aficionados a la lucha. Salió en Japón en octubre de 1998 y duró apenas medio año: en marzo de 1999 llegó la Color, que juega
+  también todos sus cartuchos.
+curiosidad: Las pilas le duraban unas 40 horas, y una pila de botón guardaba la hora y la configuración aunque se quitaran.
+libretro: SNK - Neo Geo Pocket
+
+@ King of Fighters R-1
+año: 1998
+desarrolla: SNK
+edita: SNK
+género: Lucha
+jugadores: 1-2
+también: The King of Fighters R-1
+caratula: King of Fighters R-1 - Pocket Fighting Series (Japan, Europe) (En,Ja)
+sinopsis: Los luchadores de The King of Fighters, en pequeño y con cabezas grandes, en combates por equipos de tres. Se basa en The King of Fighters '97, con la historia de Orochi y luchadores como Kyo, Iori y Terry.
+curiosidad: Fue uno de los juegos con los que salió la consola, y con el cable se pelea contra otra Pocket.
+
+@ Samurai Shodown!
+año: 1998
+desarrolla: SNK
+edita: SNK
+género: Lucha
+jugadores: 1-2
+caratula: Samurai Shodown! - Pocket Fighting Series (Japan, Europe) (En,Ja)
+sinopsis: Los espadachines de Samurai Shodown en duelos de uno contra uno, con armas que se pueden perder en el combate. Con personajes como Haohmaru, Nakoruru o Ukyo, mantiene la barra de rabia de la recreativa.
+curiosidad: En Japón se llamó Samurai Spirits!, como la serie de recreativa.
+
+@ Baseball Stars
+año: 1998
+desarrolla: SNK
+edita: SNK
+género: Deportes
+jugadores: 1-2
+caratula: Baseball Stars - Pocket Sports Series (Japan, Europe) (En,Ja)
+sinopsis: Béisbol por equipos con jugadores de dibujos, en partidos o en una liga. Fue uno de los juegos de lanzamiento de la Neo Geo Pocket en blanco y negro, en 1998.
+curiosidad: Viene de la serie de SNK que empezó en la NES y siguió en la Neo Geo.
+
+@ Neo Geo Cup '98
+año: 1998
+desarrolla: SNK
+edita: SNK
+género: Deportes
+jugadores: 1-2
+caratula: Neo Geo Cup '98 (Japan, Europe) (En,Ja)
+sinopsis: Fútbol de selecciones para el año del Mundial de Francia, con partidos sueltos y un campeonato entero. Hay selecciones de todo el mundo y tandas de penaltis, todo con figuras pequeñas en blanco y negro.
+curiosidad: Tuvo una versión en color, Neo Geo Cup '98 Plus, para la Pocket Color.
+
+@ Pocket Tennis
+año: 1998
+desarrolla: SNK
+edita: SNK
+género: Deportes
+jugadores: 1-2
+caratula: Pocket Tennis - Pocket Sports Series (Japan, Europe) (En,Ja)
+sinopsis: Tenis de individuales y dobles con jugadores de cabeza grande en varias pistas. Se juega con el pequeño joystick de la consola, que deja dirigir los golpes con precisión, y hay un torneo completo.
+curiosidad: También tuvo su versión para la Pocket Color.

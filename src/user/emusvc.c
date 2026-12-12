@@ -7,6 +7,8 @@
 #include "sbxrt.h"
 #include "../core/emu_abi.h"
 #include "../apps/emu_sis.h"
+#include "../apps/emu_filtro.h"       /* SOMA_695_FILTROS */
+#include "../apps/ng_zip.h"           /* SOMA_738_ZIP */
 #include "../arch/x86_64/usermode.h"
 
 #define BAR() __asm__ volatile ("" ::: "memory")
@@ -28,6 +30,7 @@ static struct emu_ctl *const C = (struct emu_ctl *)(uintptr_t)EMU_SH_VA;
 static uint8_t *const SH = (uint8_t *)(uintptr_t)EMU_SH_VA;
 static const struct emu_sis *S;
 static void *E;
+static struct ef_estado *g_ef;             /* SOMA_695_FILTROS: sus tablas (en el monton: el hilo del nucleo secundario no puede pedir paginas) */
 
 /* ---------------------------------------------------------------- el cuadro en un nucleo secundario (como SOMA_449, ahora en ring 3) */
 struct emu_hilo { uint32_t seq; int nucleo; };
@@ -51,6 +54,8 @@ static void cuadro_entero(uint32_t seq, int nucleo)
 {
     volatile int32_t *r = C->r;
     S->mandos(E, C->a[0], C->a[1], (int)C->a[2]);
+    if (S->extra) S->extra(E, C->a[5]);                                      /* SOMA_691_ATARI_MANDOS */
+    if (S->teclado) { uint8_t k[32]; for (int i = 0; i < 32; i++) k[i] = C->teclas[i]; S->teclado(E, k); }   /* SOMA_705_MSX */
     int dibuja = C->a[3] != 0;
     S->cuadro(E, dibuja);
     int w = 0, h = 0, st = 0;
@@ -62,10 +67,16 @@ static void cuadro_entero(uint32_t seq, int nucleo)
         uint32_t *o = (uint32_t *)(void *)(SH + EMU_IMG_OFF);
         for (int y = 0; y < h; y++) memcpy(o + (uint32_t)y * (uint32_t)w, p + (uint32_t)y * (uint32_t)st, (uint32_t)w * 4u);
         r[2] = S->ancho_tv(E, w);
+        uint32_t fl = C->a[4], modo = EMU_F_MODO(fl), ow = EMU_F_ANCHO(fl), oh = EMU_F_ALTO(fl);   /* SOMA_695_FILTROS */
+        if (modo && g_ef && ow && oh && ow <= EMU_FIL_W && oh <= EMU_FIL_H && w > 0 && h > 0) {
+            ef_aplica(g_ef, (int)modo, p, w, h, st, (uint32_t *)(void *)(SH + EMU_FIL_OFF), (int)ow, (int)oh);
+            C->fil_w = (int32_t)ow; C->fil_h = (int32_t)oh;
+        } else C->fil_w = C->fil_h = 0;
     }
     r[0] = w; r[1] = h;
     r[3] = S->saca(E, (int16_t *)(void *)(SH + EMU_AUD_OFF), (int)EMU_AUD_PARES);
     r[4] = S->pal(E);
+    r[7] = S->interruptores ? (int32_t)S->interruptores(E) : 0;
     r[5] = nucleo;                                                           /* 1 = en un nucleo secundario (cual: r[6]) */
     __atomic_store_n(&C->hecho, seq, __ATOMIC_RELEASE);
 }
@@ -109,22 +120,35 @@ static void toca_monton(void)
     for (uint64_t p = SBX_HEAP_VA; p < sbx_brk; p += 4096) { volatile uint8_t *b = (volatile uint8_t *)(uintptr_t)p; *b = *b; }
 }
 
-static int carga(const struct emu_req *q, const uint8_t *rom_in, uint32_t len_in)
+/* SOMA_692_NEOGEO: las piezas de la BIOS que llegaron (EMU_C_PIEZA) */
+static uint8_t *g_pz[EMU_PIEZAS]; static uint32_t g_ptam[EMU_PIEZAS], g_precibido[EMU_PIEZAS];
+static int prepara(const struct emu_req *q, uint32_t n)
 {
     uint32_t ns = 0; while (EMU_SISTEMAS[ns]) ns++;
-    if (q->sis >= ns || len_in < sizeof *q || q->n > len_in - (uint32_t)sizeof *q) { copia_txt(C->err, sizeof C->err, "entrada mal formada"); return -1; }
+    if (q->sis >= ns) { copia_txt(C->err, sizeof C->err, "entrada mal formada"); return -1; }
     S = EMU_SISTEMAS[q->sis];
-    if (q->n > S->rom_max || S->estado_tam() > EMU_BUF_MAX) { copia_txt(C->err, sizeof C->err, "ROM demasiado grande"); return -1; }
+    if (n > S->rom_max || S->estado_tam() > EMU_EST_MAX) { copia_txt(C->err, sizeof C->err, "ROM demasiado grande"); return -1; }
     E = kmalloc(S->tam);
-    uint8_t *rom = (uint8_t *)kmalloc(q->n ? q->n : 1);
     g_pila = (uint8_t *)kmalloc(PILA_HILO);
-    if (!E || !rom) { copia_txt(C->err, sizeof C->err, "sin memoria"); return -1; }
+    g_ef = (struct ef_estado *)kmalloc(sizeof *g_ef);                       /* SOMA_695_FILTROS */
+    if (g_ef) memset(g_ef, 0, sizeof *g_ef);
+    if (!E) { copia_txt(C->err, sizeof C->err, "sin memoria"); return -1; }
     memset(E, 0, S->tam);
-    memcpy(rom, rom_in, q->n);
     if (g_pila) memset(g_pila, 0, PILA_HILO);
+    return 0;
+}
+static int arranca(const struct emu_req *q, uint8_t *rom, uint32_t n, int region)
+{
     char ruta[sizeof q->ruta]; copia_txt(ruta, sizeof ruta, q->ruta);
-    if (S->carga(E, rom, q->n, S->region ? q->region : -1, ruta)) {
-        const char *pq = S->no_juega ? S->no_juega(rom, q->n) : 0;
+    if (S != &EMU_NG && ngz_es_zip(rom, n)) {                               /* SOMA_738_ZIP: la ROM, dentro de un .zip: aqui se saca */
+        uint32_t t = 0; uint8_t *z = emu_zip_saca(rom, n, &t);
+        if (!z) { copia_txt(C->err, sizeof C->err, "No se pudo descomprimir la ROM del .zip (o no tiene ninguna, o est\303\241 da\303\261ado)."); return 1; }
+        rom = z; n = t;
+    }
+    int r = S->carga_piezas ? S->carga_piezas(E, rom, n, (const uint8_t *const *)(g_pz + 1), g_ptam + 1, region, ruta)   /* g_pz[0]: la ROM (no se usa) */
+                            : S->carga(E, rom, n, S->region ? region : -1, ruta);
+    if (r) {
+        const char *pq = S->no_juega ? S->no_juega(rom, n) : 0;
         copia_txt(C->err, sizeof C->err, pq ? pq : "");
         return 1;
     }
@@ -136,15 +160,94 @@ static int carga(const struct emu_req *q, const uint8_t *rom_in, uint32_t len_in
     toca_monton();
     return 0;
 }
+static int carga(const struct emu_req *q, const uint8_t *rom_in, uint32_t len_in)
+{
+    if (len_in < sizeof *q || q->n > len_in - (uint32_t)sizeof *q) { copia_txt(C->err, sizeof C->err, "entrada mal formada"); return -1; }
+    if (prepara(q, q->n)) return -1;
+    uint8_t *rom = (uint8_t *)kmalloc(q->n ? q->n : 1);
+    if (!rom) { copia_txt(C->err, sizeof C->err, "sin memoria"); return -1; }
+    memcpy(rom, rom_in, q->n);
+    return arranca(q, rom, q->n, q->region);
+}
+/* SOMA_692_NEOGEO: la ROM y las piezas llegan a trozos por la region compartida; con EMU_C_ARRANCA, a cargar */
+static int carga_trozos(const struct emu_req *q)
+{
+    if (prepara(q, q->n)) return -1;
+    uint8_t *rom = (uint8_t *)kmalloc(q->n ? q->n : 1);
+    if (!rom) { copia_txt(C->err, sizeof C->err, "sin memoria para la ROM"); return -1; }
+    uint32_t recibido = 0;
+    BAR();
+    C->estado = EMU_E_PIDE;
+    for (;;) {
+        BAR();
+        uint32_t seq = C->seq;
+        if (seq == C->hecho) { espera(10000); continue; }
+        uint32_t cmd = C->cmd, id = C->a[0], off = C->a[1], k = C->a[2], tot = C->a[3];   /* cada valor, una sola vez */
+        BAR();
+        if (cmd == EMU_C_FIN) { C->hecho = seq; return -2; }
+        if (cmd == EMU_C_ARRANCA) {
+            for (uint32_t i = 1; i < EMU_PIEZAS; i++) if (g_pz[i] && g_precibido[i] != g_ptam[i]) { g_pz[i] = 0; g_ptam[i] = 0; }   /* a medias: como si no estuviera */
+            emu_hora_s = (int64_t)((uint64_t)C->a[5] << 32 | C->a[4]);          /* SOMA_724_BARRAS_NEOGEO: la hora, para el reloj del MVS */
+            int e = recibido == q->n ? arranca(q, rom, q->n, (int)id) : -1;
+            if (recibido != q->n) copia_txt(C->err, sizeof C->err, "la ROM no ha llegado entera");
+            C->hecho = seq;
+            return e;
+        }
+        int32_t r = -1;
+        if (cmd == EMU_C_PIEZA && k <= EMU_BUF_MAX && id < EMU_PIEZAS) {
+            if (id == 0) {
+                if (tot == q->n && off <= q->n && k <= q->n - off) { memcpy(rom + off, SH + EMU_BUF_OFF, k); recibido += k; r = 0; }
+            } else if (tot && tot <= EMU_PIEZA_MAX && off <= tot && k <= tot - off) {
+                if (!g_pz[id]) { g_pz[id] = (uint8_t *)kmalloc(tot); g_ptam[id] = tot; g_precibido[id] = 0; }
+                if (g_pz[id] && g_ptam[id] == tot) { memcpy(g_pz[id] + off, SH + EMU_BUF_OFF, k); g_precibido[id] += k; r = 0; }
+            }
+        }
+        C->r[0] = r;
+        BAR();
+        C->hecho = seq;
+    }
+}
 
+/* SOMA_715_NEOGEO_CD: el estado entero, para pasarlo a trozos */
+static uint8_t *g_est; static uint32_t g_est_n, g_est_cap;
+static int est_buf(uint32_t t)
+{
+    if (g_est && g_est_cap >= t) return 0;
+    if (g_est) kfree(g_est);
+    g_est = (uint8_t *)kmalloc(t); g_est_cap = g_est ? t : 0;
+    return g_est ? 0 : -1;
+}
 static void orden(uint32_t cmd)
 {
     volatile int32_t *r = C->r;
     switch (cmd) {
     case EMU_C_REINICIA: S->reinicia(E); break;
     case EMU_C_SALIDA: S->salida(E, (int)C->a[0]); break;
-    case EMU_C_GUARDA: r[0] = (int32_t)S->estado_guarda(E, SH + EMU_BUF_OFF, EMU_BUF_MAX); break;
-    case EMU_C_CARGA_EST: { uint32_t n = C->a[0]; r[0] = n > EMU_BUF_MAX ? -1 : S->estado_carga(E, SH + EMU_BUF_OFF, n); break; }
+    case EMU_C_GUARDA: {                                                     /* SOMA_715_NEOGEO_CD: a trozos si no cabe en BUF */
+        uint32_t off = C->a[0];
+        r[1] = 0;
+        if (!off) {
+            uint32_t t = S->estado_tam();
+            g_est_n = 0;
+            if (t <= EMU_BUF_MAX) { r[0] = r[1] = (int32_t)S->estado_guarda(E, SH + EMU_BUF_OFF, EMU_BUF_MAX); break; }
+            if (t > EMU_EST_MAX || est_buf(t)) { r[0] = 0; break; }
+            g_est_n = S->estado_guarda(E, g_est, t);
+        }
+        if (!g_est || off >= g_est_n) { r[0] = (int32_t)g_est_n; break; }
+        uint32_t k = g_est_n - off > EMU_BUF_MAX ? EMU_BUF_MAX : g_est_n - off;
+        memcpy(SH + EMU_BUF_OFF, g_est + off, k);
+        r[0] = (int32_t)g_est_n; r[1] = (int32_t)k;
+        break; }
+    case EMU_C_CARGA_EST: {
+        uint32_t n = C->a[0], off = C->a[1], tot = C->a[2] ? C->a[2] : C->a[0];   /* una sola lectura de cada uno */
+        r[1] = 0;
+        if (n > EMU_BUF_MAX || tot > EMU_EST_MAX || off > tot || n > tot - off) { r[0] = -1; break; }
+        if (!off && n == tot) { r[0] = S->estado_carga(E, SH + EMU_BUF_OFF, n); break; }
+        if (!off ? est_buf(tot) : (!g_est || g_est_cap < tot)) { r[0] = -1; break; }
+        memcpy(g_est + off, SH + EMU_BUF_OFF, n);
+        if (off + n == tot) r[0] = S->estado_carga(E, g_est, tot);
+        else { r[0] = 0; r[1] = 1; }                                         /* faltan trozos */
+        break; }
     case EMU_C_SRAM_LEE: {
         uint32_t tam = 0; int sucia = 0; uint8_t *m = S->sram(E, &tam, &sucia);
         if (!m || tam > EMU_BUF_MAX) tam = 0;
@@ -164,12 +267,15 @@ static void orden(uint32_t cmd)
     }
 }
 
+static void *reserva(uint32_t n) { return kmalloc(n); }               /* SOMA_694_NEOGEO_ZIP: para montar los .zip */
 int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
 {
     (void)out;
+    emu_reserva = reserva; emu_libera = kfree;
     C->version = EMU_VERSION; C->magic = EMU_MAGIC;
     const struct emu_req *q = (const struct emu_req *)(const void *)data;
-    int e = in->len >= sizeof *q ? carga(q, data + sizeof *q, in->len) : -1;
+    int e = in->len < sizeof *q ? -1 : (q->res & EMU_R_TROZOS) ? carga_trozos(q) : carga(q, data + sizeof *q, in->len);
+    if (e == -2) return 0;                                                   /* el nucleo lo dejo antes de arrancar */
     C->r[7] = e;                                                             /* -1 no se pudo preparar; 1 la consola no la acepta */
     BAR();
     C->estado = e == 0 ? EMU_E_LISTO : EMU_E_ERROR;

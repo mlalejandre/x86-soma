@@ -36,7 +36,7 @@ uint64_t timer_get_uptime_ms(void);
 void fm_refresh(void);
 int  fm_clip_op(int op);
 
-#define MAX_FM_FILES 256
+#define MAX_FM_FILES 2048                                              /* SOMA_740_ARCHIVOS_ROMS: antes 256 (una carpeta de ROM tiene cientos) */
 #define FM_ROW_H     24
 #define LIB_MAX      512
 #define UNDO_MAX     128
@@ -116,7 +116,7 @@ struct fm_undo { char from[FM_PATH]; char to[FM_PATH]; uint8_t store; };
 struct fm_hist { uint8_t view, cat; char path[FM_PATH]; };
 struct fm_crumb { int32_t x, w; uint8_t view, cat; const char *label; uint8_t llen; uint16_t plen; };
 struct fm_inst {
-    struct fm_item file_list[MAX_FM_FILES];
+    struct fm_item *file_list; int file_cap;                      /* SOMA_740: crece al listar (256, 512... hasta MAX_FM_FILES) */
     int file_count, selected_idx, scroll_offset;
     enum fm_sort_mode sort_mode;
     char current_folder[FM_PATH];
@@ -151,6 +151,19 @@ static int fm_iused[FM_INST_MAX + 1], fm_iready;
 static struct fm_inst *FMI = &fm_inst1;
 static void fm_iboot(void) { if (!fm_iready) { fm_iready = 1; fm_inst_defaults(&fm_inst1); } }
 #define file_list (FMI->file_list)
+/* SOMA_740_ARCHIVOS_ROMS: sitio para una entrada mas en la lista; crece al doble (una carpeta de ROM tiene cientos) */
+static int fm_sitio(void)
+{
+    if (FMI->file_count < FMI->file_cap) return 1;
+    if (FMI->file_cap >= MAX_FM_FILES) return 0;
+    int c = FMI->file_cap ? FMI->file_cap * 2 : 256; if (c > MAX_FM_FILES) c = MAX_FM_FILES;
+    struct fm_item *n = (struct fm_item *)kmalloc((size_t)c * sizeof *n);
+    if (!n) return 0;
+    for (int i = 0; i < FMI->file_count; ++i) n[i] = file_list[i];
+    if (file_list) kfree(file_list);
+    file_list = n; FMI->file_cap = c;
+    return 1;
+}
 #define file_count (FMI->file_count)
 #define selected_idx (FMI->selected_idx)
 #define scroll_offset (FMI->scroll_offset)
@@ -352,10 +365,10 @@ static struct bigfs *fm_big(void) {
 static char ram_buf[4096];
 
 /* SOMA_268_ACCESO: "Mi unidad" (/usuario) es donde trabaja el gestor; el resto del sistema se puede ver pero no cambiar (solo /tmp, temporal) */
-static int fm_es_unid(const char *p) { return p && ((str_starts_with(p, "/usuario") && (p[8] == '/' || p[8] == '\0')) || vfs_es_usb(p)); }   /* SOMA_363: y /usb */
+static int fm_es_unid(const char *p) { return p && ((str_starts_with(p, "/usuario") && (p[8] == '/' || p[8] == '\0')) || vfs_es_usb(p) || fm_ed_es_roms(p)); }   /* SOMA_363: y /usb */   /* SOMA_740_ARCHIVOS_ROMS: y /modelos/roms */
 static int fm_puede(const char *p) {
     if (vfs_es_usb(p) && unid_ruta(p, 0) < 0) { fm_say(medios_es_raiz(p) || str_eq(p, "/usb") ? "En /usb solo estan los medios: entra en uno" : "Este medio USB es de solo lectura (FAT)"); return 0; }   /* SOMA_363 */
-    if (usuario_ruta_escribible(p)) return 1;
+    if (usuario_ruta_escribible(p) || fm_ed_es_roms(p)) return 1;                       /* SOMA_740_ARCHIVOS_ROMS: tus ROM, tambien */
     fm_say("Solo puedes cambiar archivos en Mi unidad (/usuario)");
     return 0;
 }
@@ -543,9 +556,25 @@ static int fm_cmp(const struct fm_item *a, const struct fm_item *b) {
     }
     return r ? r : str_cmp_ci(a->name, b->name);
 }
+/* SOMA_740_ARCHIVOS_ROMS: con miles de archivos (una carpeta de ROM) se ordena por mezcla; la insercion movia millones de filas */
+static void fm_mezcla(struct fm_item *a, struct fm_item *t, int n)
+{
+    if (n < 2) return;
+    int m = n / 2; fm_mezcla(a, t, m); fm_mezcla(a + m, t, n - m);
+    if (fm_cmp(&a[m - 1], &a[m]) <= 0) return;                            /* ya en orden */
+    int i = 0, j = m, k = 0;
+    while (i < m && j < n) t[k++] = fm_cmp(&a[i], &a[j]) <= 0 ? a[i++] : a[j++];
+    while (i < m) t[k++] = a[i++];
+    while (j < n) t[k++] = a[j++];
+    for (k = 0; k < n; k++) a[k] = t[k];
+}
 static void fm_sort_list(void) {
     if (file_count <= 1) return;
     if (fm_view == FV_LIB && !fm_filter_len) return;
+    if (file_count > 64) {
+        struct fm_item *t = (struct fm_item *)kmalloc((size_t)file_count * sizeof *t);
+        if (t) { fm_mezcla(file_list, t, file_count); kfree(t); return; }
+    }
     for (int i = 1; i < file_count; ++i) {
         struct fm_item tmp = file_list[i];
         int j = i - 1;
@@ -593,7 +622,7 @@ static int fm_match(const char *name) { return !fm_filter_len || str_contains_ci
 /* SOMA_363_ACCESO: /usb (los medios) y los medios FAT (solo lectura) */
 static void fm_reload_usb(void) {
     if (medios_es_raiz(current_folder) || str_eq(current_folder, "/usb")) {
-        for (int i = 0; i < medios_n() && file_count < MAX_FM_FILES; ++i) {
+        for (int i = 0; i < medios_n() && fm_sitio(); ++i) {
             struct medio_info mi; if (medios_info(i, &mi) || mi.tipo == MEDIO_OTRO || !fm_match(mi.etiqueta)) continue;
             struct fm_item *it = &file_list[file_count++];
             fm_item_clear(it);
@@ -604,11 +633,12 @@ static void fm_reload_usb(void) {
         return;
     }
     int cap = 128, total = 0;
+    if (medios_fat_listar(current_folder, 0, 0, &total) >= 0 && total > cap) cap = total + 8 < MAX_FM_FILES ? total + 8 : MAX_FM_FILES;   /* SOMA_740 */
     struct fat_dirent *d = (struct fat_dirent *)kmalloc((size_t)cap * sizeof *d);
     if (!d) { fm_say("Memoria insuficiente"); return; }
     int n = medios_fat_listar(current_folder, d, cap, &total);
     if (n < 0) { fm_say("Ese medio USB ya no esta"); kfree(d); return; }
-    for (int i = 0; i < n && file_count < MAX_FM_FILES; ++i) {
+    for (int i = 0; i < n && fm_sitio(); ++i) {
         if (d[i].name[0] == '.' || !fm_match(d[i].name)) continue;
         struct fm_item *it = &file_list[file_count++];
         fm_item_clear(it);
@@ -622,13 +652,14 @@ static void fm_reload_usb(void) {
 }
 static void fm_reload_unid(void) {
     if (vfs_es_usb(current_folder) && unid_ruta(current_folder, 0) < 0) { fm_reload_usb(); return; }   /* SOMA_363_ACCESO */
-    int cap = MAX_FM_FILES, total = 0, n;                       /* un nombre exFAT ocupa hasta 768 bytes: ~200 KiB para 256 entradas */
+    int cap = MAX_FM_FILES, total = 0, n;                       /* un nombre exFAT ocupa hasta 768 bytes */
+    if (unid_listar(current_folder, 0, 0, &total) >= 0 && total + 8 < cap) cap = total + 8;   /* SOMA_740: solo lo que hay */
     struct exfat_dirent *d = (struct exfat_dirent *)kmalloc((size_t)cap * sizeof *d);
     if (!d) { cap = 64; d = (struct exfat_dirent *)kmalloc((size_t)cap * sizeof *d); }
     if (!d) { fm_say("Memoria insuficiente"); return; }
     n = unid_listar(current_folder, d, cap, &total);
     if (n < 0) { fm_say(vfs_es_usb(current_folder) ? "Ese medio USB ya no esta" : "La unidad del usuario no esta disponible en este pendrive"); kfree(d); return; }
-    for (int i = 0; i < n && file_count < MAX_FM_FILES; ++i) {
+    for (int i = 0; i < n && fm_sitio(); ++i) {
         if (!fm_match(d[i].name)) continue;
         struct fm_item *it = &file_list[file_count++];
         fm_item_clear(it);
@@ -651,7 +682,7 @@ static void fm_reload_ram(void) {
     int is_root = str_eq(current_folder, "/");
     const char *p = fm_ram_list_begin();
     char fname[80];
-    while (p && file_count < MAX_FM_FILES && fm_ram_next(&p, fname, sizeof(fname))) {
+    while (p && fm_sitio() && fm_ram_next(&p, fname, sizeof(fname))) {
         const char *rel = 0;
         if (is_root) { if (fname[0] == '/') rel = fname + 1; }
         else if (str_starts_with(fname, current_folder) && fname[cur_len] == '/') rel = fname + cur_len + 1;
@@ -693,7 +724,7 @@ static void fm_reload_big(void) {
     int t = bigfs_lookup(fs, current_folder, &dir);
     if (t != (int)BIGFS_T_DIR) { fm_say("Carpeta no encontrada en BIGFS"); return; }
     uint32_t cur = 0; struct bigfs_stat st;
-    while (file_count < MAX_FM_FILES && bigfs_readdir(fs, dir, &cur, &st) == 1) {
+    while (fm_sitio() && bigfs_readdir(fs, dir, &cur, &st) == 1) {
         if (st.name[0] == '.' && st.name[1] == '\0') continue;
         if (!fm_match(st.name)) continue;
         struct fm_item *it = &file_list[file_count++];
@@ -722,7 +753,7 @@ static void fm_reload_lib(void) {
         }
         return;
     }
-    for (int i = 0; i < lib_n && file_count < MAX_FM_FILES; ++i) {
+    for (int i = 0; i < lib_n && fm_sitio(); ++i) {
         if (fm_view == FV_CAT && lib[i].cat != fm_cat) continue;
         const char *nm = fm_base(lib[i].path);
         if (!fm_match(nm)) continue;
@@ -804,7 +835,7 @@ void fm_open_folder(const char *folder) { ++fm_ver; fm_abre_carpeta(folder); ++f
 static void fm_go_up(void) {
     if (fm_view == FV_CAT) { fm_goto(FV_LIB, 0, 0); return; }
     if (fm_view == FV_LIB) return;
-    if (str_eq(current_folder, "/") || str_eq(current_folder, "/usuario") || str_eq(current_folder, "/usb")) return;      /* SOMA_273_ARCHIVOS: no se sube de Mi unidad (SOMA_363: ni de /usb) */
+    if (str_eq(current_folder, "/") || str_eq(current_folder, "/usuario") || str_eq(current_folder, "/usb") || str_eq(current_folder, "/modelos/roms")) return;   /* SOMA_740 */      /* SOMA_273_ARCHIVOS: no se sube de Mi unidad (SOMA_363: ni de /usb) */
     char parent[FM_PATH];
     fm_get_parent_folder(current_folder, parent, sizeof(parent));
     fm_goto(fm_view, parent, 0);
@@ -1237,6 +1268,10 @@ static void fm_side_medios(void) {
     uint32_t v = medios_version();
     if (v == side_med_ver && side_n >= side_n_carpetas) return;
     side_med_ver = v; side_n = side_n_carpetas;
+    int rt = 0; if (side_n + 2 <= SIDE_MAX && unid_listar("/modelos/roms", 0, 0, &rt) >= 0) {   /* SOMA_740_ARCHIVOS_ROMS: la carpeta de ROM de Consolas */
+        side_rows[side_n].kind = 0; side_rows[side_n].label = "CONSOLAS"; side_rows[side_n].path = 0; side_rows[side_n].cat = 0; side_n++;
+        side_rows[side_n].kind = 1; side_rows[side_n].label = "ROM y BIOS"; side_rows[side_n].path = "/modelos/roms"; side_rows[side_n].cat = 0; side_n++;
+    }
     int hay = 0;
     for (int i = 0; i < medios_n(); ++i) { struct medio_info mi; if (!medios_info(i, &mi) && mi.tipo != MEDIO_OTRO) hay = 1; }
     if (!hay || side_n + 2 > SIDE_MAX) return;
@@ -1998,10 +2033,12 @@ static int fm_open_item(struct fm_item *it, char *out_path, uint32_t max_out) {
         if ((fm_has_ext(it->name, "md") || fm_has_ext(it->name, "gen") || fm_has_ext(it->name, "smd") || fm_has_ext(it->name, "bin")) && it->size >= 0x200 && it->size <= (8u << 20)) {
             extern int md_cabecera_ok(const uint8_t *cab, uint32_t n, uint32_t tam);
             char cab[0x110]; int64_t r = fm_read_head(it->store, it->full_path, cab, sizeof cab);
-            rom = r >= 0x105 && md_cabecera_ok((const uint8_t *)cab, (uint32_t)r, (uint32_t)it->size);
+            rom = (r >= 0x105 && md_cabecera_ok((const uint8_t *)cab, (uint32_t)r, (uint32_t)it->size)) || fm_has_ext(it->name, "gen");   /* SOMA_734: .gen siempre es de Mega Drive */
         }
         if (!rom && (fm_has_ext(it->name, "sms") || fm_has_ext(it->name, "gg") || fm_has_ext(it->name, "nes")) && it->size >= 0x2000 && it->size <= (4u << 20) + 528) rom = 1;   /* SOMA_378: Master System y Game Gear (SOMA_379: y NES) */
         if (!rom && (fm_has_ext(it->name, "sfc") || fm_has_ext(it->name, "smc")) && it->size >= 0x8000 && it->size <= (8u << 20)) rom = 1;   /* SOMA_380: Super Nintendo */
+        if (!rom && fm_has_ext(it->name, "a26") && it->size >= 1024 && it->size <= (512u << 10)) rom = 1;   /* SOMA_694: Atari 2600 (690) */
+        if (!rom && fm_has_ext(it->name, "neo") && it->size > 4096 && it->size <= (96u << 20)) rom = 1;      /* y Neo Geo (692) */
         if (rom) { extern void gui_open_megadrive(const char *rom); gui_open_megadrive(it->full_path); return FM_ACT_EXT; }
     }
     if (fm_has_ext(it->name, "conf") && it->size > 40 && it->size < 8192) {          /* SOMA_371_VPN: un .conf de WireGuard abre la VPN */
@@ -2804,7 +2841,7 @@ void fm_inst_drop(int slot)
     if (slot < 1 || slot > FM_INST_MAX || !fm_iused[slot]) return;
     fm_iused[slot] = 0;
     if (FMI == fm_insts[slot]) FMI = &fm_inst1;
-    if (slot != 1 && fm_insts[slot]) { kfree(fm_insts[slot]); fm_insts[slot] = 0; }
+    if (slot != 1 && fm_insts[slot]) { if (fm_insts[slot]->file_list) kfree(fm_insts[slot]->file_list); kfree(fm_insts[slot]); fm_insts[slot] = 0; }   /* SOMA_740: y su lista */
 }
 int fm_inst_find(const char *path)
 {

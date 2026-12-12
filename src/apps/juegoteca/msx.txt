@@ -1,0 +1,178 @@
+# SOMA_705_MSX: MSX
+nombre: MSX
+fabricante: ASCII / Microsoft
+año: 1983
+cpu: Zilog Z80A a 3,58 MHz
+sonido: General Instrument AY-3-8910 (3 canales de tono, ruido y envolvente); algunos cartuchos de Konami llevan su propio chip, el SCC
+imagen: Texas Instruments TMS9918A (TMS9929A en los de Europa): 256 × 192 píxeles, 15 colores y 32 sprites (4 por línea)
+ventas: unos 5 millones, contando los MSX2
+color: 4D7C0F
+resumen: No era una máquina sino una norma: Kazuhiko Nishi, de ASCII, y Microsoft la presentaron en 1983 para que ordenadores de
+  muchas marcas (Sony, Philips, Panasonic, Toshiba, Yamaha...) pudieran usar los mismos programas y periféricos. Triunfó en Japón,
+  los Países Bajos, España, Brasil y Oriente Próximo, y Konami hizo para ella algunos de sus mejores juegos.
+curiosidad: Las ranuras de cartucho del MSX hacían de consola: bastaba con encender el ordenador con un juego puesto para jugar al
+  momento.
+libretro: Microsoft - MSX
+
+@ Knightmare
+año: 1986
+desarrolla: Konami
+edita: Konami
+género: Matamarcianos
+jugadores: 1
+también: Majou Densetsu|Knightmare - Majou Densetsu
+sinopsis: El caballero Popolon avanza por un mundo de fantasía, con desplazamiento vertical, disparando flechas, espadas y fuego a
+  los monstruos para rescatar a la princesa Aphrodite de las garras del hechicero Hudnos.
+curiosidad: Popolon y Aphrodite volvieron en The Maze of Galious, y Konami los recuperó años después en otros juegos.
+
+@ The Maze of Galious
+año: 1987
+desarrolla: Konami
+edita: Konami
+género: Aventura, plataformas
+jugadores: 1
+también: Knightmare II|Maze of Galious|Knightmare II - The Maze of Galious
+sinopsis: Popolon y Aphrodite entran en el castillo de Galious para salvar a su hijo, aún por nacer. Se cambia de personaje en
+  cualquier momento y se explora un castillo enorme con diez mundos interiores, cada uno con su jefe.
+curiosidad: Es uno de los primeros juegos de exploración a la manera de Metroid, y se considera de lo mejor del MSX.
+
+@ Nemesis
+año: 1986
+desarrolla: Konami
+edita: Konami
+género: Matamarcianos
+jugadores: 1
+también: Gradius
+sinopsis: La nave Vic Viper se enfrenta al imperio Bacterion con la barra de mejoras de Gradius: velocidad, misiles, láser, opciones
+  y escudo, en la versión para MSX de la recreativa.
+curiosidad: Su desplazamiento va a saltos de ocho píxeles, porque el chip de vídeo del MSX no sabe desplazar la pantalla.
+
+@ Nemesis 2
+año: 1987
+desarrolla: Konami
+edita: Konami
+género: Matamarcianos
+jugadores: 1
+también: Gradius 2
+sinopsis: Una continuación hecha solo para el MSX, con historia propia, escenas entre fases y armas nuevas que se roban a los jefes. El doctor Venom ha vuelto para atacar el planeta Nemesis, y el piloto James Burton vuelve a los mandos de la nave Metalion.
+curiosidad: Fue el primer juego con el SCC, el chip de sonido que Konami metió en sus cartuchos para mejorar la música del MSX.
+
+@ Salamander
+año: 1987
+desarrolla: Konami
+edita: Konami
+género: Matamarcianos
+jugadores: 1-2
+sinopsis: La versión para MSX de la recreativa, que alterna fases horizontales y verticales y añade una historia propia y fases
+  nuevas. Además, guarda un final distinto si se juega con el cartucho de Nemesis 2 puesto en la otra ranura.
+curiosidad: Con el cartucho de Nemesis 2 en la segunda ranura se puede llegar al verdadero final.
+
+@ Parodius
+año: 1988
+desarrolla: Konami
+edita: Konami
+género: Matamarcianos
+jugadores: 1
+sinopsis: Una parodia de Gradius protagonizada por un pulpo, un pingüino y otros personajes de Konami, con fases llenas de chistes y
+  música clásica. Salió solo para MSX en 1988, antes que las versiones de recreativa.
+curiosidad: Es el primer Parodius: la saga nació en el MSX antes de saltar a las recreativas.
+
+@ King's Valley
+año: 1985
+desarrolla: Konami
+edita: Konami
+género: Puzles, plataformas
+jugadores: 1
+sinopsis: El explorador Vick recorre las cámaras de una pirámide recogiendo las piedras del alma, con picos para cavar y espadas
+  para defenderse de las momias.
+curiosidad: Tuvo una continuación, King's Valley II, con un editor para crear pirámides propias.
+
+@ Penguin Adventure
+año: 1986
+desarrolla: Konami
+edita: Konami
+género: Acción
+jugadores: 1
+también: Yume Tairiku Adventure
+sinopsis: El pingüino Penta corre por un mundo lleno de peligros para conseguir la manzana dorada que curará a la princesa Penguin.
+  Hay tiendas, objetos ocultos y varios finales.
+curiosidad: Hideo Kojima, el creador de Metal Gear, trabajó en él como ayudante de dirección.
+
+@ Road Fighter
+año: 1985
+desarrolla: Konami
+edita: Konami
+género: Carreras
+jugadores: 1
+sinopsis: Un coche rojo corre por carreteras llenas de tráfico, vistas desde arriba, recogiendo combustible y esquivando a los
+  demás antes de llegar a la meta.
+curiosidad: Es la versión para MSX de la recreativa de Konami de 1984.
+
+@ Yie Ar Kung-Fu
+año: 1985
+desarrolla: Konami
+edita: Konami
+género: Lucha
+jugadores: 1-2
+sinopsis: Oolong se enfrenta uno a uno a luchadores con armas o estilos distintos, combinando puñetazos y patadas con la
+  palanca. Cada rival tiene su propia forma de luchar, unos con armas y otros con técnicas a distancia, y para ganar hay que aprender a leer sus ataques.
+curiosidad: La recreativa de 1985 fue uno de los primeros juegos de lucha uno contra uno.
+
+@ Antarctic Adventure
+año: 1984
+desarrolla: Konami
+edita: Konami
+género: Carreras
+jugadores: 1
+sinopsis: El pingüino Penta cruza la Antártida de base en base, saltando grietas y peces antes de que se acabe el tiempo. Hay que llegar a cada base dentro del tiempo, recogiendo los peces y las banderas que dan puntos, y caer en un agujero cuesta segundos.
+curiosidad: Fue uno de los primeros juegos de Konami para MSX.
+
+@ TwinBee
+año: 1986
+desarrolla: Konami
+edita: Konami
+género: Matamarcianos
+jugadores: 1-2
+sinopsis: Dos naves con brazos disparan a las nubes para soltar campanas que, según su color, dan disparo doble, velocidad o
+  escudo. Cada disparo a una campana le cambia el color, así que hay que elegir cuándo recogerla, y los enemigos de tierra se bombardean aparte.
+curiosidad: La recreativa es de 1985, y la saga se hizo muy popular en Japón.
+
+@ The Goonies
+año: 1986
+desarrolla: Konami
+edita: Konami
+género: Plataformas
+jugadores: 1
+también: Goonies
+sinopsis: Basado en la película de 1985: Mikey rescata a sus amigos de los Fratelli recorriendo sótanos y cuevas en busca del
+  tesoro de Willy el Tuerto.
+curiosidad: Es un juego distinto del que Konami hizo para la Famicom.
+
+@ Zanac
+año: 1986
+desarrolla: Compile
+edita: Pony Canyon
+género: Matamarcianos
+jugadores: 1
+sinopsis: Un matamarcianos vertical en el que la nave AFX-6502 Zanac se enfrenta a un sistema de defensa alienígena. Es de Compile, y la dificultad se adapta a cómo juega cada uno: si se destruye mucho y deprisa, los enemigos se vuelven más agresivos.
+curiosidad: Su dificultad se ajusta sola según cómo juegue cada uno, algo muy poco habitual en la época.
+
+@ Eggerland Mystery
+año: 1985
+desarrolla: HAL Laboratory
+edita: HAL Laboratory
+género: Puzles
+jugadores: 1
+sinopsis: Lolo empuja bloques y recoge corazones en cada sala para abrir el cofre y pasar a la siguiente, esquivando a los
+  monstruos que lo vigilan. Algunos monstruos se convierten en huevo de un disparo y sirven de bloque o de balsa en el agua, y la salida solo se abre tras recoger todos los corazones.
+curiosidad: Es el origen de la saga Adventures of Lolo, que HAL llevó después a la NES.
+
+@ Hydlide
+año: 1985
+desarrolla: T&E Soft
+edita: T&E Soft
+género: Rol, acción
+jugadores: 1
+sinopsis: El caballero Jim busca las tres hadas que devolverán la paz al reino de Fairyland, en un juego de rol con combates en
+  tiempo real. Jim recupera vida quedándose quieto, y alterna entre ataque y defensa para pelear en el campo, las mazmorras y el castillo del demonio Varalys.
+curiosidad: Fue uno de los primeros juegos de rol de acción, anterior a The Legend of Zelda.

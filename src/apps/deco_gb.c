@@ -1,0 +1,790 @@
+/* SOMA_731_DECONSTRUCTOR: la Game Boy y la Game Boy Color en el Deconstructor (ver deco.h).
+ *  1. Se juega solo 30 segundos (1800 cuadros) con pulsaciones de mando a ratos, instruccion a instruccion: se apunta que bytes
+ *     de la ROM se ejecutan, y cada 6 cuadros que hay en la memoria de video (tiles, sprites, el fondo, las paletas, la onda) y
+ *     que se manda al sonido (para el VGM) y lo que suena (para el WAV).
+ *  2. Los tiles vistos se buscan en la ROM: las tiradas de tiles seguidos son regiones de graficos (van a tiles/ como PNG y el
+ *     ensamblador las incluye con incpng). Las paletas de la Color y las ondas que esten en la ROM, igual (incpal, incwave).
+ *  3. El codigo: un archivo por banco de 16 KB. Lo que se ejecuto, y lo que se sigue de ahi (saltos y lo que viene detras de un
+ *     salto que no se tomo), como instrucciones; los destinos de los saltos, con etiqueta (L01_4A2F: banco 1, direccion $4A2F);
+ *     lo demas, como datos (db). */
+#include "deco.h"
+#include "deco_int.h"
+#include "gb.h"
+
+#define CUADROS     1800
+#define CADA        6
+#define CICLOS_CUADRO 70224
+#define TV_MAX      8192
+#define SPR_MAX     120
+#define FON_MAX     16
+#define PAL_MAX     128
+#define ONDA_MAX    32
+#define EV_MAX      (1u << 20)
+#define MATCH_MAX   (1u << 20)
+
+static const uint32_t GRIS[4] = { 0xFFFFFFFFu, 0xFFAAAAAAu, 0xFF555555u, 0xFF000000u };
+#define TRANSP 0xFFFF00FFu
+
+struct tv { uint8_t b[16]; uint32_t h; int32_t off; uint32_t veces; };
+struct celda { uint16_t x, y; uint32_t tv; uint8_t fl; uint32_t col[4]; uint32_t hash; };
+struct vista { uint32_t *px; uint16_t w, h; struct celda *c; uint32_t nc; uint32_t firma; };
+struct ev { uint32_t t; uint8_t r, v; };
+struct cap {
+    struct gb *g; const uint8_t *rom; uint32_t n;
+    uint8_t *ejec, *ini;                                            /* bits: byte ejecutado; inicio de instruccion ejecutada */
+    struct tv *tv; uint32_t ntv; uint32_t *tvh; uint32_t tvh_cap;   /* tiles vistos y su tabla */
+    struct vista spr[SPR_MAX]; uint32_t nspr;
+    struct vista fon[FON_MAX]; uint32_t nfon; uint32_t *fon_ult;     /* el ultimo mapa guardado (para no repetir) */
+    uint8_t pal[PAL_MAX][8]; uint32_t npal;                           /* paletas de la Color vistas */
+    uint8_t dmgp[PAL_MAX][3]; uint32_t ndmgp;
+    uint8_t onda[ONDA_MAX][16]; uint32_t nonda;
+    struct ev *ev; uint32_t nev; uint64_t t2;                        /* sonido: escrituras con su momento */
+    int16_t *wav; uint32_t nwav, capwav;                              /* pares estereo */
+    int sin_mem;
+};
+static int bit(const uint8_t *m, uint32_t i) { return m[i >> 3] >> (i & 7) & 1; }
+static void pon_bit(uint8_t *m, uint32_t i) { m[i >> 3] |= (uint8_t)(1u << (i & 7)); }
+static uint32_t muestras(uint64_t t2) { return (uint32_t)(t2 * 44100u / (2ull * 4194304u)); }
+
+static void oye(void *ctx, uint8_t reg, uint8_t v)
+{
+    struct cap *c = (struct cap *)ctx;
+    if (c->nev >= EV_MAX) return;
+    c->ev[c->nev].t = muestras(c->t2); c->ev[c->nev].r = (uint8_t)(reg - 0x10); c->ev[c->nev].v = v; c->nev++;
+}
+static uint8_t mando(uint32_t f)
+{
+    if (f < 90) return 0;
+    uint32_t k = f - 90; uint8_t b = 0;
+    if ((k < 600 && k % 120 < 6) || k % 600 < 6) b |= GB_START;
+    if (k > 200 && k % 37 < 4) b |= GB_A;
+    if (k > 300 && k % 89 < 3) b |= GB_B;
+    if (k > 240) { uint32_t m = (k / 30) % 8; b |= m < 4 ? GB_DCHA : m == 4 ? GB_IZQ : m == 5 ? GB_ARRIBA : m == 6 ? GB_ABAJO : 0; }
+    return b;
+}
+/* ---------------------------------------------------------------- tiles vistos */
+static int trivial(const uint8_t *b, uint32_t n) { for (uint32_t i = 1; i < n; i++) if (b[i] != b[0]) return 0; return 1; }
+static int32_t tv_pon(struct cap *c, const uint8_t *b)
+{
+    uint32_t h = fnv(b, 16), i = h & (c->tvh_cap - 1);
+    while (c->tvh[i]) { struct tv *t = &c->tv[c->tvh[i] - 1]; int ig = 1; for (int k = 0; k < 16; k++) if (t->b[k] != b[k]) { ig = 0; break; } if (ig) { t->veces++; return (int32_t)(c->tvh[i] - 1); } i = (i + 1) & (c->tvh_cap - 1); }
+    if (c->ntv >= TV_MAX) return -1;
+    struct tv *t = &c->tv[c->ntv]; dmov(t->b, b, 16); t->h = h; t->off = -1; t->veces = 1;
+    c->tvh[i] = ++c->ntv;
+    return (int32_t)(c->ntv - 1);
+}
+static uint32_t rgb15(const uint8_t *p) { uint32_t v = p[0] | p[1] << 8, r = (v & 31) * 255 / 31, g = (v >> 5 & 31) * 255 / 31, b = (v >> 10 & 31) * 255 / 31; return 0xFF000000u | r << 16 | g << 8 | b; }
+/* los 16 bytes del tile i (0-383) del banco de VRAM vb */
+static const uint8_t *tile_vram(const struct gb *g, int vb, uint32_t i) { return g->vram + vb * 0x2000 + i * 16; }
+/* dibuja un tile (con espejos) en px y deja su celda */
+static void dibuja(uint32_t *px, uint32_t w, uint32_t x0, uint32_t y0, const uint8_t *tb, int fl, const uint32_t *col, int transp, uint8_t *idxo)
+{
+    uint8_t idx[64]; teja_lee(TEJA_2BPP, tb, idx);
+    for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) {
+        uint8_t v = idx[(fl & 2 ? 7 - y : y) * 8 + (fl & 1 ? 7 - x : x)];
+        if (idxo) idxo[y * 8 + x] = v;
+        if (transp && !v) continue;
+        px[(y0 + (uint32_t)y) * w + x0 + (uint32_t)x] = col[v];
+    }
+}
+static uint32_t celda_hash(const uint32_t *px, uint32_t w, uint32_t x0, uint32_t y0, const uint32_t *col)
+{
+    uint8_t idx[64];
+    for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) idx[y * 8 + x] = (uint8_t)color_cerca(px[(y0 + (uint32_t)y) * w + x0 + (uint32_t)x], col, 4);
+    return fnv(idx, 64);
+}
+/* ---------------------------------------------------------------- una foto de la memoria de video */
+static void foto(struct cap *c)
+{
+    struct gb *g = c->g;
+    uint8_t lcdc = g->io[0x40];
+    /* los tiles */
+    for (int vb = 0; vb < (g->cgb ? 2 : 1); vb++)
+        for (uint32_t i = 0; i < 384; i++) { const uint8_t *b = tile_vram(g, vb, i); if (!trivial(b, 16)) tv_pon(c, b); }
+    /* las paletas */
+    if (g->cgb) {
+        for (int k = 0; k < 16; k++) {
+            const uint8_t *p = k < 8 ? g->cram_bg + k * 8 : g->cram_obj + (k - 8) * 8;
+            if (trivial(p, 8)) continue;
+            uint32_t j = 0; for (; j < c->npal; j++) { int ig = 1; for (int x = 0; x < 8; x++) if (c->pal[j][x] != p[x]) { ig = 0; break; } if (ig) break; }
+            if (j == c->npal && c->npal < PAL_MAX) dmov(c->pal[c->npal++], p, 8);
+        }
+    } else {
+        uint8_t t[3] = { g->io[0x47], g->io[0x48], g->io[0x49] };
+        uint32_t j = 0; for (; j < c->ndmgp; j++) if (c->dmgp[j][0] == t[0] && c->dmgp[j][1] == t[1] && c->dmgp[j][2] == t[2]) break;
+        if (j == c->ndmgp && c->ndmgp < PAL_MAX) dmov(c->dmgp[c->ndmgp++], t, 3);
+    }
+    /* la onda */
+    { const uint8_t *o = g->son.onda[0];                             /* FF30-FF3F viven en el sonido */
+      if (!trivial(o, 16)) { uint32_t j = 0; for (; j < c->nonda; j++) { int ig = 1; for (int x = 0; x < 16; x++) if (c->onda[j][x] != o[x]) { ig = 0; break; } if (ig) break; }
+                             if (j == c->nonda && c->nonda < ONDA_MAX) dmov(c->onda[c->nonda++], o, 16); } }
+    if (!(lcdc & 0x80)) return;
+    /* los sprites: los de OAM que se tocan, juntos */
+    if ((lcdc & 2) && c->nspr < SPR_MAX) {
+        int alto = lcdc & 4 ? 16 : 8; int grupo[40], ok[40]; int x[40], y[40];
+        for (int i = 0; i < 40; i++) { y[i] = g->oam[i * 4] - 16; x[i] = g->oam[i * 4 + 1] - 8; ok[i] = y[i] > -alto && y[i] < 144 && x[i] > -8 && x[i] < 160; grupo[i] = i; }
+        for (int i = 0; i < 40; i++) for (int j = i + 1; j < 40; j++) if (ok[i] && ok[j] && x[i] <= x[j] + 8 && x[j] <= x[i] + 8 && y[i] <= y[j] + alto && y[j] <= y[i] + alto) {
+            int a = grupo[i], b = grupo[j]; if (a == b) continue;
+            for (int k = 0; k < 40; k++) if (grupo[k] == b) grupo[k] = a;
+        }
+        for (int gr = 0; gr < 40 && c->nspr < SPR_MAX; gr++) {
+            int x0 = 9999, y0 = 9999, x1 = -9999, y1 = -9999, n = 0;
+            for (int i = 0; i < 40; i++) if (ok[i] && grupo[i] == gr) { n++; if (x[i] < x0) x0 = x[i]; if (y[i] < y0) y0 = y[i]; if (x[i] + 8 > x1) x1 = x[i] + 8; if (y[i] + alto > y1) y1 = y[i] + alto; }
+            if (!n || x1 - x0 > 64 || y1 - y0 > 64) continue;
+            uint32_t w = (uint32_t)(x1 - x0), h = (uint32_t)(y1 - y0);
+            uint32_t *px = (uint32_t *)deco_alloc(w * h * 4); struct celda *ce = (struct celda *)deco_alloc((uint32_t)n * 2 * (uint32_t)sizeof *ce);
+            if (!px || !ce) { if (px) deco_free(px); if (ce) deco_free(ce); c->sin_mem = 1; return; }
+            for (uint32_t k = 0; k < w * h; k++) px[k] = TRANSP;
+            uint32_t nc = 0;
+            for (int i = 39; i >= 0; i--) {                             /* el de menor numero, encima */
+                if (!ok[i] || grupo[i] != gr) continue;
+                uint8_t ti = g->oam[i * 4 + 2], at = g->oam[i * 4 + 3];
+                int fl = (at & 0x20 ? 1 : 0) | (at & 0x40 ? 2 : 0), vb = g->cgb && (at & 8) ? 1 : 0;
+                uint32_t col[4];
+                if (g->cgb) { const uint8_t *p = g->cram_obj + (at & 7) * 8; for (int k = 0; k < 4; k++) col[k] = rgb15(p + k * 2); }
+                else { uint8_t obp = g->io[at & 0x10 ? 0x49 : 0x48]; for (int k = 0; k < 4; k++) col[k] = GRIS[obp >> (k * 2) & 3]; }
+                col[0] = TRANSP;
+                for (int parte = 0; parte < (alto == 16 ? 2 : 1); parte++) {
+                    uint8_t t = alto == 16 ? (uint8_t)((ti & 0xFE) | ((parte ^ (fl & 2 ? 1 : 0)) & 1)) : ti;
+                    const uint8_t *tb = tile_vram(g, vb, t);
+                    uint32_t cx = (uint32_t)(x[i] - x0), cy = (uint32_t)(y[i] - y0 + parte * 8);
+                    dibuja(px, w, cx, cy, tb, fl, col, 1, 0);
+                    int rep = col[1] == col[2] || col[1] == col[3] || col[2] == col[3];   /* dos iguales: no se puede volver del dibujo al tile */
+                    if (!trivial(tb, 16)) { int32_t k = tv_pon(c, tb); if (k >= 0 && !rep) { struct celda *q = &ce[nc++]; q->x = (uint16_t)cx; q->y = (uint16_t)cy; q->tv = (uint32_t)k; q->fl = (uint8_t)fl; dmov(q->col, col, 16); } }
+                }
+            }
+            for (uint32_t k = 0; k < nc; k++) ce[k].hash = celda_hash(px, w, ce[k].x, ce[k].y, ce[k].col);
+            uint32_t firma = fnv((const uint8_t *)px, w * h * 4) ^ w * 131 ^ h;
+            int repe = 0; for (uint32_t k = 0; k < c->nspr; k++) if (c->spr[k].firma == firma && c->spr[k].w == w && c->spr[k].h == h) { repe = 1; break; }
+            if (repe || !nc) { deco_free(px); deco_free(ce); continue; }
+            struct vista *v = &c->spr[c->nspr++]; v->px = px; v->w = (uint16_t)w; v->h = (uint16_t)h; v->c = ce; v->nc = nc; v->firma = firma;
+        }
+    }
+    /* el fondo: el mapa entero de 32x32 tiles */
+    if ((lcdc & 1) || g->cgb) {
+        uint32_t base = lcdc & 8 ? 0x1C00 : 0x1800, cambia = 0, mapa[1024];
+        for (uint32_t i = 0; i < 1024; i++) { uint8_t t = g->vram[base + i], a = g->cgb ? g->vram[0x2000 + base + i] : 0; mapa[i] = (uint32_t)t | (uint32_t)a << 8; if (c->fon_ult[i] != mapa[i]) cambia++; }
+        if ((c->nfon == 0 || cambia > 200) && c->nfon < FON_MAX) {
+            uint32_t *px = (uint32_t *)deco_alloc(256 * 256 * 4); struct celda *ce = (struct celda *)deco_alloc(1024 * (uint32_t)sizeof *ce);
+            if (!px || !ce) { if (px) deco_free(px); if (ce) deco_free(ce); c->sin_mem = 1; return; }
+            uint32_t nc = 0;
+            for (uint32_t i = 0; i < 1024; i++) {
+                uint8_t t = (uint8_t)mapa[i], a = (uint8_t)(mapa[i] >> 8);
+                uint32_t ti = lcdc & 0x10 ? t : (uint32_t)(256 + (int8_t)t);
+                int vb = g->cgb && (a & 8) ? 1 : 0, fl = g->cgb ? ((a & 0x20 ? 1 : 0) | (a & 0x40 ? 2 : 0)) : 0;
+                uint32_t col[4];
+                if (g->cgb) { const uint8_t *p = g->cram_bg + (a & 7) * 8; for (int k = 0; k < 4; k++) col[k] = rgb15(p + k * 2); }
+                else for (int k = 0; k < 4; k++) col[k] = GRIS[g->io[0x47] >> (k * 2) & 3];
+                const uint8_t *tb = tile_vram(g, vb, ti);
+                uint32_t cx = (i % 32) * 8, cy = (i / 32) * 8;
+                dibuja(px, 256, cx, cy, tb, fl, col, 0, 0);
+                if (!trivial(tb, 16)) {
+                    /* con colores repetidos (paleta de DMG con dos iguales) no se puede volver del dibujo al tile: sin celda */
+                    int rep = 0; for (int p1 = 0; p1 < 4; p1++) for (int p2 = p1 + 1; p2 < 4; p2++) if (col[p1] == col[p2]) rep = 1;
+                    int32_t k = tv_pon(c, tb);
+                    if (k >= 0 && !rep) { struct celda *q = &ce[nc++]; q->x = (uint16_t)cx; q->y = (uint16_t)cy; q->tv = (uint32_t)k; q->fl = (uint8_t)fl; dmov(q->col, col, 16); q->hash = 0; }
+                }
+            }
+            if (nc < 4) { deco_free(px); deco_free(ce); return; }       /* casi vacio: no se guarda */
+            for (uint32_t k = 0; k < nc; k++) ce[k].hash = celda_hash(px, 256, ce[k].x, ce[k].y, ce[k].col);
+            struct vista *v = &c->fon[c->nfon++]; v->px = px; v->w = 256; v->h = 256; v->c = ce; v->nc = nc; v->firma = 0;
+            for (uint32_t i = 0; i < 1024; i++) c->fon_ult[i] = mapa[i];
+        }
+    }
+}
+/* ---------------------------------------------------------------- jugar */
+static int juega(struct cap *c, const struct deco_es *es)
+{
+    struct gb *g = c->g;
+    uint8_t *copia = (uint8_t *)deco_alloc(c->n);
+    if (!copia) return DECO_E_MEMORIA;
+    dmov(copia, c->rom, c->n);
+    if (gb_carga(g, copia, c->n, -1, "deco")) { deco_free(copia); return DECO_E_ROM; }
+    g->destino = g->pantalla;
+    gb_pon_salida(g, 44100);
+    g->oye = oye; g->oye_ctx = c;
+    int16_t tmp[4096];
+    for (uint32_t f = 0; f < CUADROS; f++) {
+        if (es->cancela && es->cancela(es->ctx)) { deco_free(copia); return DECO_E_CANCELA; }
+        if (es->fase && f % 60 == 0) es->fase(es->ctx, DECO_F_JUEGA, (int)(f * 100 / CUADROS));
+        g->botones = mando(f);
+        g->cuadro_listo = 0;
+        int32_t hechos = 0, tope = CICLOS_CUADRO * (g->doble ? 2 : 1);
+        while (!g->cuadro_listo && hechos < tope + 1000) {
+            uint32_t o = gb_rom_dir(g, g->pc);
+            if (o != 0xFFFFFFFFu) {
+                pon_bit(c->ini, o);
+                int l = lr_largo(c->rom + o, c->n - o); if (l < 1) l = 1;
+                for (int k = 0; k < l && o + (uint32_t)k < c->n; k++) pon_bit(c->ejec, o + (uint32_t)k);
+            }
+            int ci = gb_paso(g); hechos += ci;
+            c->t2 += g->doble ? (uint64_t)ci : 2ull * (uint64_t)ci;
+        }
+        g->cuadros++;
+        for (;;) {
+            int k = gb_saca(g, tmp, 2048); if (k <= 0) break;
+            if (c->nwav + (uint32_t)k > c->capwav) {
+                uint32_t nc = c->capwav ? c->capwav * 2 : 44100 * 4; while (nc < c->nwav + (uint32_t)k) nc *= 2;
+                int16_t *w = (int16_t *)deco_alloc(nc * 4); if (!w) { deco_free(copia); return DECO_E_MEMORIA; }
+                if (c->wav) { dmov(w, c->wav, c->nwav * 4); deco_free(c->wav); }
+                c->wav = w; c->capwav = nc;
+            }
+            dmov(c->wav + c->nwav * 2, tmp, (uint32_t)k * 4); c->nwav += (uint32_t)k;
+        }
+        if (f % CADA == 0) foto(c);
+        if (c->sin_mem) { deco_free(copia); return DECO_E_MEMORIA; }
+    }
+    g->oye = 0;
+    deco_free(copia);
+    return 0;
+}
+
+/* ---------------------------------------------------------------- las regiones de la ROM que no son codigo */
+enum { RG_GRAF = 1, RG_PAL, RG_ONDA };
+struct region { uint32_t off, len; int tipo; char archivo[48]; uint32_t ntejas; };
+struct match { uint32_t off, tv; };
+static void ordena(struct match *m, uint32_t n)                    /* por desplazamiento (montones: n puede ser grande) */
+{
+    for (uint32_t i = n / 2; i-- > 0; ) { uint32_t r = i; for (;;) { uint32_t h = 2 * r + 1; if (h >= n) break; if (h + 1 < n && m[h + 1].off > m[h].off) h++; if (m[r].off >= m[h].off) break; struct match t = m[r]; m[r] = m[h]; m[h] = t; r = h; } }
+    for (uint32_t k = n; k-- > 1; ) { struct match t = m[0]; m[0] = m[k]; m[k] = t; uint32_t r = 0; for (;;) { uint32_t h = 2 * r + 1; if (h >= k) break; if (h + 1 < k && m[h + 1].off > m[h].off) h++; if (m[r].off >= m[h].off) break; struct match q = m[r]; m[r] = m[h]; m[h] = q; r = h; } }
+}
+static int ejecutado(const struct cap *c, uint32_t off, uint32_t len) { for (uint32_t i = 0; i < len; i++) if (off + i < c->n && bit(c->ejec, off + i)) return 1; return 0; }
+static int solapa(const struct region *rg, uint32_t nr, uint32_t off, uint32_t len) { for (uint32_t i = 0; i < nr; i++) if (off < rg[i].off + rg[i].len && rg[i].off < off + len) return 1; return 0; }
+static void nombre_off(char *o, uint32_t cap, const char *pre, uint32_t off, const char *ext)
+{
+    struct tx t; dzero(&t, sizeof t); tx_pon(&t, pre); tx_hex(&t, off, 6); tx_pon(&t, ext); dcp(o, t.d ? t.d : "", cap); tx_libera(&t);
+}
+static uint32_t busca_regiones(struct cap *c, struct region *rg, uint32_t maxr)
+{
+    uint32_t nr = 0;
+    /* los tiles vistos, en la ROM */
+    uint32_t cap = 1; while (cap < c->ntv * 2 + 2) cap <<= 1;
+    uint32_t *tab = (uint32_t *)deco_alloc(cap * 4); struct match *m = (struct match *)deco_alloc(MATCH_MAX * (uint32_t)sizeof *m);
+    if (!tab || !m) { if (tab) deco_free(tab); if (m) deco_free(m); return 0; }
+    for (uint32_t i = 0; i < cap; i++) tab[i] = 0;
+    for (uint32_t i = 0; i < c->ntv; i++) { uint32_t j = c->tv[i].h & (cap - 1); while (tab[j]) j = (j + 1) & (cap - 1); tab[j] = i + 1; }
+    uint32_t nm = 0;
+    for (uint32_t o = 0; o + 16 <= c->n && nm < MATCH_MAX; o++) {
+        uint32_t h = fnv(c->rom + o, 16), j = h & (cap - 1);
+        while (tab[j]) {
+            const struct tv *t = &c->tv[tab[j] - 1];
+            if (t->h == h) { int ig = 1; for (int k = 0; k < 16; k++) if (t->b[k] != c->rom[o + (uint32_t)k]) { ig = 0; break; } if (ig) { m[nm].off = o; m[nm].tv = tab[j] - 1; nm++; break; } }
+            j = (j + 1) & (cap - 1);
+        }
+    }
+    deco_free(tab);
+    ordena(m, nm);
+    /* tiradas de tiles seguidos (cada 16 bytes, con huecos de hasta 8 tiles), dentro de un banco y sin codigo ejecutado */
+    for (uint32_t i = 0; i < nm && nr < maxr; ) {
+        uint32_t ini = m[i].off, fin = ini + 16, cuantos = 1, j = i + 1;
+        if (ejecutado(c, ini, 16)) { i++; continue; }
+        while (j < nm) {
+            uint32_t o = m[j].off;
+            if (o < fin) { j++; continue; }                             /* otro tile que encaja a medias: no es de esta tirada */
+            if ((o - ini) % 16 || o - fin > 8 * 16 || o / 0x4000 != ini / 0x4000 || ejecutado(c, fin, o + 16 - fin)) break;
+            fin = o + 16; cuantos++; j++;
+        }
+        if (cuantos >= 2 && !solapa(rg, nr, ini, fin - ini)) {
+            struct region *r = &rg[nr++]; r->off = ini; r->len = fin - ini; r->tipo = RG_GRAF; r->ntejas = r->len / 16;
+            nombre_off(r->archivo, sizeof r->archivo, "tiles/rom_", ini, ".png");
+            for (uint32_t k = i; k < j; k++) if (m[k].off >= ini && m[k].off < fin && (m[k].off - ini) % 16 == 0 && c->tv[m[k].tv].off < 0) c->tv[m[k].tv].off = (int32_t)m[k].off;
+        }
+        i = j;
+    }
+    deco_free(m);
+    /* las paletas de la Color (8 bytes) y las ondas (16), si estan en la ROM */
+    for (uint32_t p = 0; p < c->npal && nr < maxr; p++)
+        for (uint32_t o = 0; o + 8 <= c->n; o++) {
+            int ig = 1; for (int k = 0; k < 8; k++) if (c->rom[o + (uint32_t)k] != c->pal[p][k]) { ig = 0; break; }
+            if (!ig || ejecutado(c, o, 8) || solapa(rg, nr, o, 8) || o / 0x4000 != (o + 7) / 0x4000) continue;
+            struct region *r = &rg[nr++]; r->off = o; r->len = 8; r->tipo = RG_PAL; nombre_off(r->archivo, sizeof r->archivo, "paletas/pal_", o, ".txt");
+            break;
+        }
+    for (uint32_t p = 0; p < c->nonda && nr < maxr; p++)
+        for (uint32_t o = 0; o + 16 <= c->n; o++) {
+            int ig = 1; for (int k = 0; k < 16; k++) if (c->rom[o + (uint32_t)k] != c->onda[p][k]) { ig = 0; break; }
+            if (!ig || ejecutado(c, o, 16) || solapa(rg, nr, o, 16) || o / 0x4000 != (o + 15) / 0x4000) continue;
+            struct region *r = &rg[nr++]; r->off = o; r->len = 16; r->tipo = RG_ONDA; nombre_off(r->archivo, sizeof r->archivo, "sonidos/onda_", o, ".txt");
+            break;
+        }
+    /* en orden */
+    for (uint32_t a = 1; a < nr; a++) { struct region t = rg[a]; uint32_t b = a; while (b > 0 && rg[b - 1].off > t.off) { rg[b] = rg[b - 1]; b--; } rg[b] = t; }
+    return nr;
+}
+
+/* ---------------------------------------------------------------- el codigo */
+struct gen { struct cap *c; uint8_t *codigo, *etiq; uint32_t banco; int intento; char nom[24]; };
+static int cifras_banco(uint32_t n) { return n > 256u * 0x4000u ? 3 : 2; }       /* mas de 256 bancos: tres cifras */
+static uint32_t dir_de(uint32_t off) { return off < 0x4000 ? off : 0x4000 + (off & 0x3FFF); }
+/* el desplazamiento en la ROM del destino de un salto desde el banco b; 0xFFFFFFFF si no se sabe */
+static uint32_t destino_off(const struct cap *c, uint32_t b, uint16_t d)
+{
+    if (d < 0x4000) return d;
+    if (d >= 0x8000) return 0xFFFFFFFFu;
+    if (b) return b * 0x4000u + (d - 0x4000u);
+    return c->n <= 0x8000 ? d : 0xFFFFFFFFu;
+}
+static void nombre_etiq(char *o, uint32_t off, uint32_t n)
+{
+    struct tx t; dzero(&t, sizeof t); tx_c(&t, 'L'); tx_hex(&t, off / 0x4000, cifras_banco(n)); tx_c(&t, '_'); tx_hex(&t, dir_de(off), 4);
+    dcp(o, t.d ? t.d : "L", 24); tx_libera(&t);
+}
+static const char *etiqueta(void *ctx, uint16_t d, int salto)
+{
+    struct gen *gn = (struct gen *)ctx;
+    if (!salto || gn->intento) return 0;
+    uint32_t o = destino_off(gn->c, gn->banco, d);
+    if (o == 0xFFFFFFFFu || o >= gn->c->n || !bit(gn->etiq, o)) return 0;
+    nombre_etiq(gn->nom, o, gn->c->n);
+    return gn->nom;
+}
+/* que bytes son instrucciones: lo ejecutado y lo que se sigue de ahi; se apunta en codigo (inicios) */
+static void marca_codigo(struct cap *c, const struct region *rg, uint32_t nr, uint8_t *codigo)
+{
+    uint8_t *en_rg = (uint8_t *)deco_alloc(c->n / 8 + 1); if (!en_rg) return;
+    dzero(en_rg, c->n / 8 + 1);
+    for (uint32_t i = 0; i < nr; i++) for (uint32_t k = 0; k < rg[i].len; k++) pon_bit(en_rg, rg[i].off + k);
+    /* pila de inicios por seguir */
+    uint32_t cap = 65536, np = 0; uint32_t *pila = (uint32_t *)deco_alloc(cap * 4);
+    if (!pila) { deco_free(en_rg); return; }
+    for (uint32_t o = 0; o < c->n; o++) if (bit(c->ini, o) && !bit(en_rg, o)) { pon_bit(codigo, o); if (np < cap) pila[np++] = o; }
+    uint32_t pasos = 0;
+    while (np && pasos < 4000000) {
+        uint32_t o = pila[--np], b = o / 0x4000;
+        for (int k = 0; k < 512 && o < c->n; k++, pasos++) {
+            uint32_t fin_b = (b + 1) * 0x4000u; if (fin_b > c->n) fin_b = c->n;
+            int l = lr_largo(c->rom + o, fin_b - o);
+            if (!l) break;
+            int choca = 0; for (int x = 0; x < l; x++) if (bit(en_rg, o + (uint32_t)x)) choca = 1;
+            if (choca) break;
+            if (k && bit(codigo, o) && bit(c->ini, o)) break;            /* ya seguido */
+            pon_bit(codigo, o);
+            uint16_t d = 0; int f = lr_flujo(c->rom + o, fin_b - o, (uint16_t)dir_de(o), &d);
+            if (f == DECO_FL_SALTO || f == DECO_FL_SI || f == DECO_FL_LLAMA) {
+                uint32_t t = destino_off(c, b, d);
+                if (t != 0xFFFFFFFFu && t < c->n && !bit(codigo, t) && !bit(en_rg, t) && np < cap) pila[np++] = t;
+            }
+            if (f == DECO_FL_SALTO || f == DECO_FL_FIN) break;
+            o += (uint32_t)l;
+            if (o >= fin_b) break;
+        }
+    }
+    deco_free(pila); deco_free(en_rg);
+}
+/* el largo de la instruccion en o si de verdad va a ir como instruccion; 0 si van datos */
+static int instr_en(const struct cap *c, const uint8_t *codigo, const struct region *rg, uint32_t nr, uint32_t o, uint32_t fin_b, uint32_t sig_rg)
+{
+    if (!bit(codigo, o)) return 0;
+    int l = lr_largo(c->rom + o, fin_b - o); if (!l) return 0;
+    if (o + (uint32_t)l > sig_rg) return 0;
+    for (int x = 1; x < l; x++) if (bit(codigo, o + (uint32_t)x) && bit(c->ini, o + (uint32_t)x) && !bit(c->ini, o)) return 0;   /* tapa una instruccion ejecutada */
+    (void)rg; (void)nr;
+    return l;
+}
+static void dato_linea(struct tx *t, const uint8_t *p, uint32_t n) { tx_pon(t, "    db "); for (uint32_t i = 0; i < n; i++) { if (i) tx_pon(t, ", "); tx_c(t, '$'); tx_hex(t, p[i], 2); } tx_c(t, '\n'); }
+static int hace_codigo(struct cap *c, struct region *rg, uint32_t nr, struct mfs *m, int intento, struct deco_res *r, struct tx *mapa)
+{
+    uint8_t *codigo = (uint8_t *)deco_alloc(c->n / 8 + 1), *etiq = (uint8_t *)deco_alloc(c->n / 8 + 1);
+    if (!codigo || !etiq) { if (codigo) deco_free(codigo); if (etiq) deco_free(etiq); return DECO_E_MEMORIA; }
+    dzero(codigo, c->n / 8 + 1); dzero(etiq, c->n / 8 + 1);
+    if (intento < 2) marca_codigo(c, rg, nr, codigo);
+    uint32_t bancos = (c->n + 0x3FFF) / 0x4000;
+    /* primero, que inicios van de verdad (y asi a que destinos se les pone etiqueta) */
+    for (uint32_t b = 0; b < bancos; b++) {
+        uint32_t ini = b * 0x4000, fin = ini + 0x4000 > c->n ? c->n : ini + 0x4000, ir = 0;
+        while (ir < nr && rg[ir].off < ini) ir++;
+        for (uint32_t o = ini; o < fin; ) {
+            if (ir < nr && rg[ir].off == o) { o += rg[ir].len; ir++; continue; }
+            uint32_t sig = ir < nr && rg[ir].off < fin ? rg[ir].off : fin;
+            int l = instr_en(c, codigo, rg, nr, o, fin, sig);
+            if (!l) { o++; continue; }
+            uint16_t d = 0; int f = lr_flujo(c->rom + o, fin - o, (uint16_t)dir_de(o), &d);
+            if (f == DECO_FL_SALTO || f == DECO_FL_SI || f == DECO_FL_LLAMA) { uint32_t t = destino_off(c, b, d); if (t != 0xFFFFFFFFu && t < c->n) pon_bit(etiq, t); }
+            o += (uint32_t)l;
+        }
+    }
+    /* las etiquetas solo donde de verdad empieza una instruccion: se comprueba al escribir (si no, no se pone y el salto va con numero) */
+    struct gen gn; dzero(&gn, sizeof gn); gn.c = c; gn.codigo = codigo; gn.etiq = etiq; gn.intento = intento;
+    /* quitar las etiquetas que no caen en un inicio */
+    for (uint32_t b = 0; b < bancos; b++) {
+        uint32_t ini = b * 0x4000, fin = ini + 0x4000 > c->n ? c->n : ini + 0x4000, ir = 0;
+        while (ir < nr && rg[ir].off < ini) ir++;
+        for (uint32_t o = ini; o < fin; ) {
+            if (ir < nr && rg[ir].off == o) { for (uint32_t k = 0; k < rg[ir].len; k++) if (bit(etiq, o + k)) etiq[(o + k) >> 3] &= (uint8_t)~(1u << ((o + k) & 7)); o += rg[ir].len; ir++; continue; }
+            uint32_t sig = ir < nr && rg[ir].off < fin ? rg[ir].off : fin;
+            int l = instr_en(c, codigo, rg, nr, o, fin, sig);
+            if (!l) { if (bit(etiq, o)) etiq[o >> 3] &= (uint8_t)~(1u << (o & 7)); o++; continue; }
+            for (int x = 1; x < l; x++) if (bit(etiq, o + (uint32_t)x)) etiq[(o + (uint32_t)x) >> 3] &= (uint8_t)~(1u << ((o + (uint32_t)x) & 7));
+            o += (uint32_t)l;
+        }
+    }
+    for (uint32_t b = 0; b < bancos; b++) {
+        uint32_t ini = b * 0x4000, fin = ini + 0x4000 > c->n ? c->n : ini + 0x4000, ir = 0;
+        gn.banco = b;
+        struct tx t; dzero(&t, sizeof t);
+        tx_pon(&t, "; codigo/banco_"); tx_hex(&t, b, cifras_banco(c->n)); tx_pon(&t, ".asm: el banco "); tx_num(&t, b); tx_pon(&t, " de la ROM ($"); tx_hex(&t, ini, 6); tx_pon(&t, "-$"); tx_hex(&t, fin - 1, 6);
+        tx_pon(&t, "),\n; que el programa ve en $"); tx_hex(&t, dir_de(ini), 4); tx_pon(&t, "-$"); tx_hex(&t, dir_de(fin - 1), 4); tx_pon(&t, ".\n");
+        tx_pon(&t, "; Hecho por el Deconstructor de SOMA. Lo que se ejecut\303\263 al jugar (y lo que se sigue de ah\303\255) va como instrucciones;\n");
+        tx_pon(&t, "; lo dem\303\241s, como datos (db). Las etiquetas (L01_4A2F) son destinos de saltos: banco 1, direcci\303\263n $4A2F.\n");
+        tx_pon(&t, "; Se puede editar: \302\253Reconstruir\302\273 lo vuelve a montar. Si cambias el tama\303\261o de algo, lo de detr\303\241s se mueve.\n\n");
+        tx_pon(&t, "    rom $"); tx_hex(&t, ini, 6); tx_pon(&t, "\n    org $"); tx_hex(&t, dir_de(ini), 4); tx_pon(&t, "\n\n");
+        uint8_t pend[16]; uint32_t np = 0;
+        while (ir < nr && rg[ir].off < ini) ir++;
+        for (uint32_t o = ini; o < fin; ) {
+            uint32_t sig = ir < nr && rg[ir].off < fin ? rg[ir].off : fin;
+            int en_rg = ir < nr && rg[ir].off == o;
+            int l = en_rg ? 0 : instr_en(c, codigo, rg, nr, o, fin, sig);
+            int lab = !intento && !en_rg && bit(etiq, o);
+            if ((en_rg || l || lab || np == 16) && np) { dato_linea(&t, pend, np); r->datos += np; np = 0; }
+            if (lab) { char e[24]; nombre_etiq(e, o, c->n); tx_pon(&t, e); tx_pon(&t, ":\n"); }
+            if (o == 0x100) tx_pon(&t, "    ; aqu\303\255 empieza el juego (el arranque de la consola salta a $0100)\n");
+            if (en_rg) {
+                struct region *q = &rg[ir];
+                if (q->tipo == RG_GRAF) { tx_pon(&t, "    incpng \""); tx_pon(&t, q->archivo); tx_pon(&t, "\", 2bpp, "); tx_num(&t, q->ntejas); tx_c(&t, '\n'); }
+                else if (q->tipo == RG_PAL) { tx_pon(&t, "    incpal \""); tx_pon(&t, q->archivo); tx_pon(&t, "\", 4\n"); }
+                else { tx_pon(&t, "    incwave \""); tx_pon(&t, q->archivo); tx_pon(&t, "\", 32\n"); }
+                o += q->len; ir++; continue;
+            }
+            if (l) {
+                char ins[96]; lr_dis(c->rom + o, fin - o, (uint16_t)dir_de(o), ins, sizeof ins, etiqueta, &gn);
+                tx_pon(&t, "    "); tx_pon(&t, ins); tx_c(&t, '\n');
+                r->instrucciones++; o += (uint32_t)l; continue;
+            }
+            pend[np++] = c->rom[o]; o++;
+        }
+        if (np) { dato_linea(&t, pend, np); r->datos += np; }
+        char ruta[40]; struct tx rn; dzero(&rn, sizeof rn); tx_pon(&rn, "codigo/banco_"); tx_hex(&rn, b, cifras_banco(c->n)); tx_pon(&rn, ".asm"); dcp(ruta, rn.d ? rn.d : "", sizeof ruta); tx_libera(&rn);
+        if (mfs_texto(m, ruta, &t)) { deco_free(codigo); deco_free(etiq); return DECO_E_MEMORIA; }
+        tx_pon(mapa, "archivo "); tx_pon(mapa, ruta); tx_c(mapa, '\n');
+        r->codigo_archivos++;
+    }
+    deco_free(codigo); deco_free(etiq);
+    return 0;
+}
+
+/* ---------------------------------------------------------------- el sonido */
+static void vgm_espera(struct tx *t, uint32_t d)
+{
+    while (d) {
+        if (d == 735) { tx_c(t, (char)0x62); return; }
+        if (d == 882) { tx_c(t, (char)0x63); return; }
+        if (d <= 16) { tx_c(t, (char)(0x70 + d - 1)); return; }
+        uint32_t k = d > 65535 ? 65535 : d;
+        tx_c(t, (char)0x61); tx_c(t, (char)(k & 255)); tx_c(t, (char)(k >> 8)); d -= k;
+    }
+}
+static void le32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
+static int hace_vgm(struct cap *c, struct mfs *m, const char *ruta, uint32_t s0, uint32_t s1)
+{
+    struct tx t; dzero(&t, sizeof t);
+    for (int i = 0; i < 0x100; i++) tx_c(&t, 0);
+    /* como esta el sonido al empezar: lo ultimo escrito antes de s0 */
+    int16_t estado[0x30]; for (int i = 0; i < 0x30; i++) estado[i] = -1;
+    uint32_t e = 0;
+    for (; e < c->nev && c->ev[e].t < s0; e++) estado[c->ev[e].r] = c->ev[e].v;
+    if (estado[0x16] >= 0) { tx_c(&t, (char)0xB3); tx_c(&t, 0x16); tx_c(&t, (char)estado[0x16]); }
+    for (int r = 0x20; r < 0x30; r++) if (estado[r] >= 0) { tx_c(&t, (char)0xB3); tx_c(&t, (char)r); tx_c(&t, (char)estado[r]); }
+    for (int r = 0; r < 0x16; r++) if (estado[r] >= 0) { tx_c(&t, (char)0xB3); tx_c(&t, (char)r); tx_c(&t, (char)estado[r]); }
+    uint32_t ahora = s0;
+    for (; e < c->nev && c->ev[e].t < s1; e++) {
+        if (c->ev[e].t > ahora) { vgm_espera(&t, c->ev[e].t - ahora); ahora = c->ev[e].t; }
+        tx_c(&t, (char)0xB3); tx_c(&t, (char)c->ev[e].r); tx_c(&t, (char)c->ev[e].v);
+    }
+    if (s1 > ahora) vgm_espera(&t, s1 - ahora);
+    tx_c(&t, (char)0x66);
+    if (t.err || !t.d) { tx_libera(&t); return -1; }
+    uint8_t *h = (uint8_t *)t.d;
+    h[0] = 'V'; h[1] = 'g'; h[2] = 'm'; h[3] = ' ';
+    le32(h + 0x04, t.n - 4); le32(h + 0x08, 0x161); le32(h + 0x18, s1 - s0); le32(h + 0x34, 0x100 - 0x34); le32(h + 0x80, 4194304);
+    uint8_t *d = (uint8_t *)t.d; uint32_t n = t.n; t.d = 0;
+    return mfs_pon(m, ruta, d, n);
+}
+static int hace_wav(struct mfs *m, const char *ruta, const int16_t *s, uint32_t pares)
+{
+    uint32_t n = 44 + pares * 4; uint8_t *d = (uint8_t *)deco_alloc(n); if (!d) return -1;
+    const char *cab = "RIFF"; for (int i = 0; i < 4; i++) d[i] = (uint8_t)cab[i];
+    le32(d + 4, n - 8); d[8] = 'W'; d[9] = 'A'; d[10] = 'V'; d[11] = 'E'; d[12] = 'f'; d[13] = 'm'; d[14] = 't'; d[15] = ' ';
+    le32(d + 16, 16); d[20] = 1; d[21] = 0; d[22] = 2; d[23] = 0; le32(d + 24, 44100); le32(d + 28, 44100 * 4); d[32] = 4; d[33] = 0; d[34] = 16; d[35] = 0;
+    d[36] = 'd'; d[37] = 'a'; d[38] = 't'; d[39] = 'a'; le32(d + 40, pares * 4);
+    dmov(d + 44, s, pares * 4);
+    return mfs_pon(m, ruta, d, n);
+}
+/* las escenas: trozos con sonido separados por mas de 1,5 s de silencio */
+static uint32_t musica(struct cap *c, struct mfs *m)
+{
+    uint32_t win = 4410, nw = c->nwav / win, nesc = 0, i = 0;
+    while (i < nw && nesc < 8) {
+        while (i < nw) { int pico = 0; for (uint32_t k = i * win * 2; k < (i + 1) * win * 2; k++) { int v = c->wav[k] < 0 ? -c->wav[k] : c->wav[k]; if (v > pico) pico = v; } if (pico > 300) break; i++; }
+        if (i >= nw) break;
+        uint32_t a = i, sil = 0, z = i;
+        while (i < nw && sil < 15) { int pico = 0; for (uint32_t k = i * win * 2; k < (i + 1) * win * 2; k++) { int v = c->wav[k] < 0 ? -c->wav[k] : c->wav[k]; if (v > pico) pico = v; } if (pico > 300) { sil = 0; z = i + 1; } else sil++; i++; }
+        if (z - a < 20) continue;                                     /* menos de 2 s: un efecto, no una escena */
+        char r1[48], r2[48]; struct tx t; dzero(&t, sizeof t);
+        tx_pon(&t, "musica/escena_"); tx_num(&t, nesc + 1 < 10 ? 0 : (nesc + 1) / 10); tx_num(&t, (nesc + 1) % 10);
+        dcp(r1, t.d ? t.d : "", sizeof r1); tx_libera(&t);
+        dcp(r2, r1, sizeof r2); { uint32_t k = dl(r1); dcp(r1 + k, ".vgm", sizeof r1 - k); dcp(r2 + k, ".wav", sizeof r2 - k); }
+        if (hace_vgm(c, m, r1, a * win, z * win) || hace_wav(m, r2, c->wav + a * win * 2, (z - a) * win)) break;
+        nesc++;
+    }
+    return nesc;
+}
+
+/* ---------------------------------------------------------------- los textos */
+static const char *const LEEME =
+    "El Deconstructor de SOMA\n"
+    "========================\n\n"
+    "Esta carpeta es un juego desmontado. Con ella se vuelve a montar la ROM: en la ficha del juego, \302\253Reconstruir\302\273\n"
+    "(o en la Terminal: megadrive reconstruye <carpeta>). Sin tocar nada, la ROM sale id\303\251ntica a la original.\n\n"
+    "juego.txt      los datos del juego (cabecera, tama\303\261o, sumas) y su ficha de la Juegoteca\n"
+    "mapa.txt       qu\303\251 hay en cada trozo de la ROM y en qu\303\251 archivo. No lo cambies.\n"
+    "codigo/        el programa en ensamblador del procesador de la Game Boy (sintaxis de RGBDS), un archivo por banco de 16 KB.\n"
+    "               Lo que se ejecut\303\263 al jugar va como instrucciones; lo dem\303\241s, como datos (db). Se puede editar.\n"
+    "               Directivas: rom (sitio en la ROM), org (direcci\303\263n que ve el programa), db, dw, ds,\n"
+    "               incpng (tiles de un PNG), incpal (una paleta), incwave (una onda), incbin.\n"
+    "tiles/         los gr\303\241ficos que est\303\241n en la ROM, 16 tiles por fila, en cuatro grises. Ed\303\255talos con cualquier\n"
+    "               programa de dibujo sin cambiar el tama\303\261o: cada gris es un color del tile.\n"
+    "               no_en_rom.png: tiles que se vieron pero que en la ROM est\303\241n comprimidos o los hace el programa.\n"
+    "sprites/       los sprites que se vieron, montados, con sus colores. El rosa es transparente.\n"
+    "fondos/        los fondos que se vieron (el mapa entero, 256x256).\n"
+    "               Si cambias un sprite o un fondo, el cambio va a sus tiles de la ROM (vistas.txt dice de cu\303\241les).\n"
+    "               Si el mismo tile se dibuja distinto en dos sitios, al montar se dice cu\303\241les.\n"
+    "paletas/       las paletas (Game Boy Color): un color por l\303\255nea en el formato de la consola ($7FFF), y el PNG con\n"
+    "               las muestras. Las que est\303\241n en la ROM (pal_XXXXXX.txt) se pueden cambiar.\n"
+    "musica/        lo que son\303\263 al jugar, por escenas: VGM (lo que se mand\303\263 al chip de sonido) y WAV.\n"
+    "               Las notas siguen en el c\303\263digo, como datos: la m\303\272sica se cambia ah\303\255.\n"
+    "sonidos/       las ondas del canal de muestras (32 valores de 0 a F) y c\303\263mo suenan. Las de la ROM se pueden cambiar.\n"
+    "vista_previa.png  un vistazo.\n\n"
+    "Solo con juegos que tengas derecho a desmontar: los libres, o los tuyos.\n";
+
+static void cab_gb(struct tx *t, const uint8_t *rom, uint32_t n)
+{
+    char nm[17]; int k = 0; for (int i = 0; i < 16 && rom[0x134 + i] >= 32 && rom[0x134 + i] < 127; i++) nm[k++] = (char)rom[0x134 + i];
+    nm[k] = 0;
+    tx_pon(t, "nombre interno: "); tx_pon(t, nm); tx_c(t, '\n');
+    tx_pon(t, "color: "); tx_pon(t, rom[0x143] == 0xC0 ? "solo Game Boy Color" : rom[0x143] == 0x80 ? "Game Boy y Game Boy Color" : "Game Boy"); tx_c(t, '\n');
+    tx_pon(t, "super game boy: "); tx_pon(t, rom[0x146] == 3 ? "s\303\255" : "no"); tx_c(t, '\n');
+    tx_pon(t, "cartucho: $"); tx_hex(t, rom[0x147], 2); tx_c(t, '\n');
+    tx_pon(t, "bancos de rom: "); tx_num(t, (n + 0x3FFF) / 0x4000); tx_c(t, '\n');
+    tx_pon(t, "ram del cartucho: $"); tx_hex(t, rom[0x149], 2); tx_c(t, '\n');
+    tx_pon(t, "destino: "); tx_pon(t, rom[0x14A] ? "fuera de Jap\303\263n" : "Jap\303\263n"); tx_c(t, '\n');
+    tx_pon(t, "version: "); tx_num(t, rom[0x14C]); tx_c(t, '\n');
+    uint8_t s = 0; for (int i = 0x134; i <= 0x14C; i++) s = (uint8_t)(s - rom[i] - 1);
+    tx_pon(t, "suma de la cabecera: $"); tx_hex(t, rom[0x14D], 2); tx_pon(t, s == rom[0x14D] ? " (bien)" : " (no cuadra)"); tx_c(t, '\n');
+    tx_pon(t, "suma global: $"); tx_hex(t, (uint32_t)rom[0x14E] << 8 | rom[0x14F], 4); tx_c(t, '\n');
+}
+void deco_gb_sumas(uint8_t *rom, uint32_t n)
+{
+    if (n < 0x150) return;
+    uint8_t s = 0; for (int i = 0x134; i <= 0x14C; i++) s = (uint8_t)(s - rom[i] - 1);
+    rom[0x14D] = s;
+    uint32_t g = 0; for (uint32_t i = 0; i < n; i++) if (i != 0x14E && i != 0x14F) g += rom[i];
+    rom[0x14E] = (uint8_t)(g >> 8); rom[0x14F] = (uint8_t)g;
+}
+
+/* ---------------------------------------------------------------- todo */
+static void escala(uint32_t *d, uint32_t dw, uint32_t dx, uint32_t dy, uint32_t w, uint32_t h, const uint32_t *s, uint32_t sw, uint32_t sh)
+{
+    for (uint32_t y = 0; y < h; y++) for (uint32_t x = 0; x < w; x++) { uint32_t v = s[(y * sh / h) * sw + x * sw / w]; if (v != TRANSP) d[(dy + y) * dw + dx + x] = v; }
+}
+static void libera_cap(struct cap *c)
+{
+    if (c->g) deco_free(c->g);
+    if (c->ejec) deco_free(c->ejec);
+    if (c->ini) deco_free(c->ini);
+    if (c->tv) deco_free(c->tv);
+    if (c->tvh) deco_free(c->tvh);
+    if (c->fon_ult) deco_free(c->fon_ult);
+    if (c->ev) deco_free(c->ev);
+    if (c->wav) deco_free(c->wav);
+    for (uint32_t i = 0; i < c->nspr; i++) { deco_free(c->spr[i].px); deco_free(c->spr[i].c); }
+    for (uint32_t i = 0; i < c->nfon; i++) { deco_free(c->fon[i].px); deco_free(c->fon[i].c); }
+}
+static void dos(struct tx *t, uint32_t v) { if (v < 100) tx_c(t, '0'); if (v < 10) tx_c(t, '0'); tx_num(t, v); }
+void deco_gb_suelta(void *cap) { struct cap *c = (struct cap *)cap; if (c) { libera_cap(c); deco_free(c); } }
+/* captura: la partida jugada; en el primer intento se juega y se guarda ahi, en los siguientes se reutiliza (deco_gb_suelta al acabar) */
+int deco_gb_deshace(int sis, const uint8_t *rom, uint32_t n, const char *nombre, const char *ficha, const struct deco_es *es,
+                    struct mfs *m, struct deco_res *r, char *err, uint32_t cap_err, int intento, void **captura)
+{
+    (void)sis;
+    if (n < 0x8000 || n > GB_ROM_MAX || n % 0x4000) { derr(err, cap_err, "Esta ROM no es de Game Boy (o no tiene un tama\303\261o de cartucho).", "", ""); return DECO_E_ROM; }
+    struct cap *c = (struct cap *)*captura;
+    if (c) for (uint32_t i = 0; i < c->ntv; i++) c->tv[i].off = -1;          /* lo unico que cambia al buscar las regiones */
+    else {
+        c = (struct cap *)deco_alloc((uint32_t)sizeof *c);
+        if (!c) return DECO_E_MEMORIA;
+        dzero(c, sizeof *c);
+        c->rom = rom; c->n = n;
+        c->g = (struct gb *)deco_alloc((uint32_t)sizeof(struct gb));
+        c->ejec = (uint8_t *)deco_alloc(n / 8 + 1); c->ini = (uint8_t *)deco_alloc(n / 8 + 1);
+        c->tv = (struct tv *)deco_alloc(TV_MAX * (uint32_t)sizeof(struct tv)); c->tvh_cap = TV_MAX * 2; c->tvh = (uint32_t *)deco_alloc(c->tvh_cap * 4);
+        c->fon_ult = (uint32_t *)deco_alloc(1024 * 4); c->ev = (struct ev *)deco_alloc(EV_MAX * (uint32_t)sizeof(struct ev));
+        if (!c->g || !c->ejec || !c->ini || !c->tv || !c->tvh || !c->fon_ult || !c->ev) { libera_cap(c); deco_free(c); return DECO_E_MEMORIA; }
+        dzero(c->g, sizeof(struct gb)); dzero(c->ejec, n / 8 + 1); dzero(c->ini, n / 8 + 1); dzero(c->tvh, c->tvh_cap * 4);
+        for (int i = 0; i < 1024; i++) c->fon_ult[i] = 0xFFFFFFFFu;
+        int x = juega(c, es);
+        if (x) { if (x == DECO_E_ROM) derr(err, cap_err, "La Game Boy no arranca con esta ROM.", "", ""); libera_cap(c); deco_free(c); return x; }
+        *captura = c;
+    }
+    if (es->fase) es->fase(es->ctx, DECO_F_GRAFICOS, 0);
+    for (uint32_t i = 0; i < n; i++) if (bit(c->ejec, i)) r->ejecutado++;
+    struct region *rg = (struct region *)deco_alloc(4096 * (uint32_t)sizeof *rg);
+    if (!rg) return DECO_E_MEMORIA;
+    uint32_t nr = intento >= 2 ? 0 : busca_regiones(c, rg, 4096);
+    r->rom_tam = n; r->tiles_vistos = c->ntv; r->sprites = c->nspr; r->fondos = c->nfon; r->paletas = c->npal + c->ndmgp; r->ondas = c->nonda;
+    int fallo = 0;
+    /* tiles/: cada region, en grises; y los que no estan en la ROM */
+    for (uint32_t i = 0; i < nr && !fallo; i++) {
+        struct region *q = &rg[i];
+        if (q->tipo == RG_GRAF) {
+            uint32_t w, h; uint32_t *px = hoja_hace(TEJA_2BPP, rom + q->off, q->ntejas, GRIS, &w, &h);
+            if (!px || mfs_png(m, q->archivo, px, w, h)) fallo = 1;
+            if (px) deco_free(px);
+            r->graficos++; r->tiles_rom += q->ntejas;
+        } else if (q->tipo == RG_PAL) {
+            struct tx t; dzero(&t, sizeof t);
+            tx_pon(&t, "; una paleta de la Game Boy Color que est\303\241 en la ROM ($"); tx_hex(&t, q->off, 6); tx_pon(&t, "): cuatro colores, uno por l\303\255nea,\n");
+            tx_pon(&t, "; en el formato de la consola: $BBBBBGGGGGRRRRR (5 bits por color, de 0 a 31). Al lado, como #RRGGBB.\n");
+            for (int k = 0; k < 4; k++) { uint32_t v = rom[q->off + (uint32_t)k * 2] | rom[q->off + (uint32_t)k * 2 + 1] << 8; tx_c(&t, '$'); tx_hex(&t, v, 4); tx_pon(&t, "    ; #"); tx_hex(&t, rgb15(rom + q->off + k * 2) & 0xFFFFFF, 6); tx_c(&t, '\n'); }
+            if (mfs_texto(m, q->archivo, &t)) fallo = 1;
+        } else {
+            struct tx t; dzero(&t, sizeof t);
+            tx_pon(&t, "; una onda del canal 3 que est\303\241 en la ROM ($"); tx_hex(&t, q->off, 6); tx_pon(&t, "): 32 valores de 0 a F, uno detr\303\241s de otro.\n");
+            for (int k = 0; k < 16; k++) { tx_hex(&t, rom[q->off + (uint32_t)k] >> 4, 1); tx_c(&t, ' '); tx_hex(&t, rom[q->off + (uint32_t)k] & 15, 1); tx_c(&t, k == 7 || k == 15 ? '\n' : ' '); }
+            if (mfs_texto(m, q->archivo, &t)) fallo = 1;
+        }
+    }
+    {   /* los que no estan en la ROM */
+        uint32_t nf = 0; for (uint32_t i = 0; i < c->ntv; i++) if (c->tv[i].off < 0) nf++;
+        r->tiles_fuera = nf;
+        if (nf && !fallo) {
+            uint8_t *d = (uint8_t *)deco_alloc(nf * 16);
+            if (d) { uint32_t k = 0; for (uint32_t i = 0; i < c->ntv; i++) if (c->tv[i].off < 0) dmov(d + 16 * k++, c->tv[i].b, 16);
+                     uint32_t w, h; uint32_t *px = hoja_hace(TEJA_2BPP, d, nf, GRIS, &w, &h);
+                     if (!px || mfs_png(m, "tiles/no_en_rom.png", px, w, h)) fallo = 1;
+                     if (px) deco_free(px);
+                     deco_free(d); }
+        }
+    }
+    /* sprites/, fondos/ y vistas.txt */
+    struct tx vis; dzero(&vis, sizeof vis);
+    tx_pon(&vis, "# vistas.txt: de qu\303\251 tile de la ROM sale cada trozo de 8x8 de los sprites y los fondos. No lo cambies.\n");
+    tx_pon(&vis, "# c x y desplazamiento espejos(1 horizontal, 2 vertical) firma colores\n");
+    for (int tipo = 0; tipo < 2 && !fallo; tipo++) {
+        uint32_t nv = tipo ? c->nfon : c->nspr;
+        for (uint32_t i = 0; i < nv && !fallo; i++) {
+            struct vista *v = tipo ? &c->fon[i] : &c->spr[i];
+            struct tx rn; dzero(&rn, sizeof rn); tx_pon(&rn, tipo ? "fondos/fondo_" : "sprites/sprite_"); dos(&rn, i + 1); tx_pon(&rn, ".png");
+            char ruta[48]; dcp(ruta, rn.d ? rn.d : "", sizeof ruta); tx_libera(&rn);
+            if (mfs_png(m, ruta, v->px, v->w, v->h)) { fallo = 1; break; }
+            tx_pon(&vis, "vista \""); tx_pon(&vis, ruta); tx_pon(&vis, "\" 2bpp\n");
+            for (uint32_t k = 0; k < v->nc; k++) {
+                const struct celda *q = &v->c[k]; int32_t off = c->tv[q->tv].off;
+                if (off < 0) continue;
+                tx_pon(&vis, "c "); tx_num(&vis, q->x); tx_c(&vis, ' '); tx_num(&vis, q->y); tx_c(&vis, ' '); tx_hex(&vis, (uint32_t)off, 6); tx_c(&vis, ' '); tx_num(&vis, q->fl); tx_c(&vis, ' ');
+                tx_hex(&vis, q->hash, 8);
+                for (int z = 0; z < 4; z++) { tx_c(&vis, ' '); tx_hex(&vis, q->col[z] & 0xFFFFFF, 6); }
+                tx_c(&vis, '\n');
+            }
+        }
+    }
+    if (!fallo && mfs_texto(m, "vistas.txt", &vis)) fallo = 1;
+    if (vis.d) tx_libera(&vis);
+    /* paletas/: las muestras de todas; y las de la Game Boy de siempre, en texto */
+    if (!fallo && (c->npal || c->ndmgp)) {
+        uint32_t filas = c->npal ? c->npal : c->ndmgp * 3, w = 4 * 16, h = filas * 16;
+        uint32_t *px = (uint32_t *)deco_alloc(w * h * 4);
+        struct tx t; dzero(&t, sizeof t);
+        tx_pon(&t, "; las paletas que se vieron al jugar");
+        if (px) {
+            for (uint32_t p = 0; p < filas; p++) for (int k = 0; k < 4; k++) {
+                uint32_t col = c->npal ? rgb15(c->pal[p] + k * 2) : GRIS[c->dmgp[p / 3][p % 3] >> (k * 2) & 3];
+                for (uint32_t y = 0; y < 16; y++) for (uint32_t x = 0; x < 16; x++) px[(p * 16 + y) * w + (uint32_t)k * 16 + x] = col;
+            }
+            if (mfs_png(m, "paletas/paletas.png", px, w, h)) fallo = 1;
+            deco_free(px);
+        }
+        if (c->npal) {
+            tx_pon(&t, " (Game Boy Color: cuatro colores $BBBBBGGGGGRRRRR por paleta)\n");
+            for (uint32_t p = 0; p < c->npal; p++) { for (int k = 0; k < 4; k++) { tx_pon(&t, k ? " $" : "$"); tx_hex(&t, (uint32_t)c->pal[p][k * 2] | (uint32_t)c->pal[p][k * 2 + 1] << 8, 4); } tx_c(&t, '\n'); }
+        } else {
+            tx_pon(&t, " (Game Boy: BGP, OBP0 y OBP1; cada par de bits es el gris de un color: 0 blanco ... 3 negro)\n");
+            for (uint32_t p = 0; p < c->ndmgp; p++) { tx_pon(&t, "BGP $"); tx_hex(&t, c->dmgp[p][0], 2); tx_pon(&t, "  OBP0 $"); tx_hex(&t, c->dmgp[p][1], 2); tx_pon(&t, "  OBP1 $"); tx_hex(&t, c->dmgp[p][2], 2); tx_c(&t, '\n'); }
+        }
+        if (!fallo && mfs_texto(m, "paletas/vistas.txt", &t)) fallo = 1;
+        if (t.d) tx_libera(&t);
+    }
+    /* sonidos/: las ondas (las de la ROM ya tienen su texto); todas, tambien en WAV */
+    for (uint32_t i = 0; i < c->nonda && !fallo; i++) {
+        uint32_t pares = 22050; int16_t *s = (int16_t *)deco_alloc(pares * 4);
+        if (!s) { fallo = 1; break; }
+        for (uint32_t k = 0; k < pares; k++) { uint32_t pos = (k * 440u * 32u / 44100u) % 32u; uint8_t b = c->onda[i][pos / 2]; int v = pos & 1 ? b & 15 : b >> 4; int16_t a = (int16_t)((v - 8) * 2000); s[k * 2] = a; s[k * 2 + 1] = a; }
+        struct tx rn; dzero(&rn, sizeof rn); tx_pon(&rn, "sonidos/onda_vista_"); dos(&rn, i + 1);
+        char base[48]; dcp(base, rn.d ? rn.d : "", sizeof base); tx_libera(&rn);
+        char rw[56]; dcp(rw, base, sizeof rw); { uint32_t k = dl(rw); dcp(rw + k, ".wav", sizeof rw - k); }
+        if (hace_wav(m, rw, s, pares)) fallo = 1;
+        deco_free(s);
+    }
+    /* musica/ */
+    if (!fallo) { if (es->fase) es->fase(es->ctx, DECO_F_SONIDO, 0); r->musicas = musica(c, m); }
+    /* el codigo y el mapa */
+    struct tx mapa; dzero(&mapa, sizeof mapa);
+    if (!fallo) {
+        if (es->fase) es->fase(es->ctx, DECO_F_CODIGO, 0);
+        tx_pon(&mapa, "# mapa.txt: lo que lee el Deconstructor de SOMA para volver a montar la ROM. No lo cambies.\n");
+        tx_pon(&mapa, "formato: 1\nconsola: "); tx_pon(&mapa, sis == DECO_GBC ? "gbc" : "gb"); tx_pon(&mapa, "\nrom: "); tx_num(&mapa, n); tx_pon(&mapa, "\ncpu: lr35902\n");
+        { uint8_t *cp = (uint8_t *)deco_alloc(n); int bien = 0;                   /* sumas: si las de la cabecera ya cuadraban, se rehacen al montar */
+          if (cp) { dmov(cp, rom, n); deco_gb_sumas(cp, n); bien = n >= 0x150 && cp[0x14D] == rom[0x14D] && cp[0x14E] == rom[0x14E] && cp[0x14F] == rom[0x14F]; deco_free(cp); }
+          tx_pon(&mapa, bien ? "sumas: si\n" : "sumas: no   (la ROM original no las tra\303\255a bien: se dejan como est\303\251n)\n"); }
+        struct tx cod; dzero(&cod, sizeof cod);
+        if (hace_codigo(c, rg, nr, m, intento, r, &cod)) fallo = 1;
+        tx_pon(&mapa, "resumen:");
+        uint32_t v[] = { r->codigo_archivos, r->instrucciones, r->datos, r->graficos, r->tiles_rom, r->tiles_vistos, r->tiles_fuera, r->sprites, r->fondos, r->paletas, r->musicas, r->ondas, r->ejecutado, n };
+        for (uint32_t i = 0; i < sizeof v / sizeof v[0]; i++) { tx_c(&mapa, ' '); tx_num(&mapa, v[i]); }
+        tx_pon(&mapa, "\n# codigo, en este orden\n");
+        tx_pon(&mapa, cod.d ? cod.d : ""); tx_libera(&cod);
+        tx_pon(&mapa, "# los trozos de la ROM que no son codigo ni datos: desde hasta tipo archivo\n");
+        for (uint32_t i = 0; i < nr; i++) { tx_pon(&mapa, "trozo "); tx_hex(&mapa, rg[i].off, 6); tx_c(&mapa, ' '); tx_hex(&mapa, rg[i].off + rg[i].len, 6); tx_pon(&mapa, rg[i].tipo == RG_GRAF ? " graficos " : rg[i].tipo == RG_PAL ? " paleta " : " onda "); tx_pon(&mapa, rg[i].archivo); tx_c(&mapa, '\n'); }
+        if (mfs_texto(m, "mapa.txt", &mapa)) fallo = 1;
+    }
+    if (mapa.d) tx_libera(&mapa);
+    /* juego.txt */
+    if (!fallo) {
+        struct tx t; dzero(&t, sizeof t);
+        tx_pon(&t, "# juego.txt: hecho por el Deconstructor de SOMA (formato 1)\n");
+        tx_pon(&t, "titulo: "); tx_pon(&t, nombre); tx_c(&t, '\n');
+        tx_pon(&t, "consola: "); tx_pon(&t, sis == DECO_GBC ? "Game Boy Color" : "Game Boy"); tx_c(&t, '\n');
+        tx_pon(&t, "tama\303\261o: "); tx_num(&t, n); tx_pon(&t, " bytes\ncrc32: "); tx_hex(&t, deco_crc32(rom, n), 8); tx_pon(&t, "\nsha256: "); tx_sha(&t, rom, n); tx_c(&t, '\n');
+        cab_gb(&t, rom, n);
+        tx_pon(&t, "\n# c\303\263mo se hizo\njugado: "); tx_num(&t, CUADROS); tx_pon(&t, " cuadros (30 segundos) con pulsaciones de mando a ratos\n");
+        tx_pon(&t, "ejecutado: "); tx_num(&t, r->ejecutado); tx_pon(&t, " bytes de la ROM\ninstrucciones: "); tx_num(&t, r->instrucciones); tx_pon(&t, "\ndatos: "); tx_num(&t, r->datos); tx_pon(&t, " bytes\n");
+        tx_pon(&t, "graficos: "); tx_num(&t, r->graficos); tx_pon(&t, " regiones, "); tx_num(&t, r->tiles_rom); tx_pon(&t, " tiles (de "); tx_num(&t, r->tiles_vistos); tx_pon(&t, " vistos; "); tx_num(&t, r->tiles_fuera); tx_pon(&t, " no est\303\241n tal cual en la ROM)\n");
+        tx_pon(&t, "sprites: "); tx_num(&t, r->sprites); tx_pon(&t, "\nfondos: "); tx_num(&t, r->fondos); tx_pon(&t, "\npaletas: "); tx_num(&t, r->paletas); tx_pon(&t, "\nmusica: "); tx_num(&t, r->musicas); tx_pon(&t, " escenas\nondas: "); tx_num(&t, r->ondas); tx_c(&t, '\n');
+        if (intento == 1) tx_pon(&t, "nota: los saltos van con n\303\272meros, sin etiquetas (con etiquetas no sal\303\255a la misma ROM)\n");
+        if (intento >= 2) tx_pon(&t, "nota: todo el c\303\263digo va como datos (con instrucciones no sal\303\255a la misma ROM)\n");
+        if (ficha && ficha[0]) { tx_pon(&t, "\n# la ficha de la Juegoteca\n"); tx_pon(&t, ficha); if (ficha[dl(ficha) - 1] != '\n') tx_c(&t, '\n'); }
+        if (mfs_texto(m, "juego.txt", &t)) fallo = 1;
+        struct tx l; dzero(&l, sizeof l); tx_pon(&l, LEEME); if (mfs_texto(m, "LEEME.txt", &l)) fallo = 1;
+    }
+    /* la vista previa: el primer fondo y los sprites */
+    if (!fallo) {
+        uint32_t W = 320, H = 180; uint32_t *px = (uint32_t *)deco_alloc(W * H * 4);
+        if (px) {
+            for (uint32_t i = 0; i < W * H; i++) px[i] = 0xFF101826u;
+            if (c->nfon) { uint32_t mj = 0; for (uint32_t i = 1; i < c->nfon; i++) if (c->fon[i].nc > c->fon[mj].nc) mj = i;   /* el mas lleno */
+                           escala(px, W, 4, 4, 172, 172, c->fon[mj].px, 256, 256); }
+            uint32_t x = 184, y = 4, alto = 0;
+            for (uint32_t i = 0; i < c->nspr; i++) {
+                uint32_t w = c->spr[i].w * 2u, h = c->spr[i].h * 2u;
+                if (x + w > W - 4) { x = 184; y += alto + 4; alto = 0; }
+                if (y + h > H - 4) break;
+                escala(px, W, x, y, w, h, c->spr[i].px, c->spr[i].w, c->spr[i].h);
+                x += w + 4; if (h > alto) alto = h;
+            }
+            if (mfs_png(m, "vista_previa.png", px, W, H)) fallo = 1;
+            if (!intento) { if (r->previa) deco_free(r->previa); r->previa = px; r->prev_w = W; r->prev_h = H; } else deco_free(px);
+        }
+    }
+    deco_free(rg);
+    if (fallo) { derr(err, cap_err, "Sin memoria para hacer la carpeta.", "", ""); return DECO_E_MEMORIA; }
+    return 0;
+}

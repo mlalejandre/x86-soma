@@ -1,0 +1,202 @@
+# SOMA_730_SINOPSIS: sinopsis escritas para juegos del catalogo de Master System (ver sinopsis/md.txt).
+
+@ Alex Kidd: The Lost Stars
+anio: 1988
+sinopsis: Las estrellas del zodiaco han desaparecido del cielo y Alex Kidd las busca por mundos de juguete, de fruta o de cristal, saltando y disparando. Es la adaptación de la recreativa de Sega, con voces digitalizadas.
+
+@ Alex Kidd in Shinobi World
+anio: 1990
+sinopsis: Alex Kidd entra en el mundo de Shinobi para rescatar a su novia del Dark Ninja, en una parodia con espada, saltos entre paredes y jefes que imitan a los de Shinobi. Se puede convertir en tornado al trepar por una farola.
+
+@ Alex Kidd - High-Tech World
+anio: 1989
+sinopsis: Alex Kidd quiere llegar a High-Tech World, el salón recreativo de la ciudad, antes de que cierre, y busca por su castillo las ocho piezas de un mapa. Es una aventura con conversaciones y pistas, más que de plataformas.
+
+@ Wonder Boy
+anio: 1987
+sinopsis: Tom-Tom corre por la isla para rescatar a su novia Tanya del Rey Oscuro, comiendo fruta para que no se le acabe la energía y montando en monopatín. Es la versión de la recreativa de Escape, que en NES se convirtió en Adventure Island.
+
+@ Space Harrier
+anio: 1986
+sinopsis: Harrier vuela por la Tierra de los Dragones disparando a enemigos que se le acercan desde el horizonte, en una de las primeras recreativas en 3D falso de Sega. La versión de Master System lo lleva a 8 bits con enemigos grandes y un suelo que se desplaza con mucha fluidez.
+
+@ After Burner
+anio: 1987
+sinopsis: Un F-14 Tomcat cruza el mundo combatiendo cazas enemigos con su cañón y sus misiles y repostando en el aire entre zonas. La versión de Master System mantiene el giro de 360 grados y la sensación de velocidad de la recreativa.
+
+@ Golden Axe Warrior
+sinopsis: Un guerrero recorre el reino de Firewood para recuperar los nueve cristales robados por Death Adder, en una aventura vista desde arriba muy parecida a The Legend of Zelda. Hay mazmorras, armas que se mejoran y personajes del Golden Axe original.
+
+@ Golden Axe
+anio: 1989
+sinopsis: El guerrero Tarik, el único de los tres héroes de la recreativa, cruza el reino para vencer a Death Adder y su hacha dorada. Antes de empezar se elige la magia, de rayo, fuego o tierra, que se lanza con las pociones.
+
+@ Double Dragon
+sinopsis: Los hermanos Billy y Jimmy Lee recorren la ciudad a golpes para rescatar a Marian de la banda de los Black Warriors. La versión de Master System permite jugar a dobles a la vez, como en la recreativa.
+
+@ Rastan
+sinopsis: El bárbaro Rastan cruza un reino de fantasía con su espada, colgándose de cuerdas y enfrentándose a dragones y monstruos. Puede recoger armas como el hacha y la maza, y escudos que lo protegen durante un tiempo.
+
+@ Ninja Gaiden
+sinopsis: Ryu Hayabusa viaja a Japón para recuperar un pergamino sagrado robado, con su espada, sus saltos entre paredes y artes ninja. Es una aventura propia de Master System, distinta de las de NES, que solo salió en Europa.
+
+@ Sonic Chaos
+sinopsis: Robotnik roba la Esmeralda del Caos roja y la Isla del Sur empieza a hundirse, y Sonic y Tails tienen que recuperarla. Tails puede volar y Sonic tiene zapatos cohete y de muelle, en una entrega rápida y colorida.
+
+@ Land of Illusion Starring Mickey Mouse
+sinopsis: Mickey se duerme y despierta en un pueblo cuyo cristal mágico ha robado el Príncipe Fantasma, y tiene que recuperarlo cruzando bosques, cuevas y castillos. Algunos objetos le permiten encogerse o trepar por cuerdas para llegar a zonas nuevas.
+
+@ Lucky Dime Caper Starring Donald Duck
+sinopsis: La bruja Magica De Spell rapta a los sobrinos de Donald para quitarle al tío Gilito su moneda de la suerte, y Donald los busca por medio mundo. Lleva un mazo que cambia por discos voladores en las tiendas.
+
+@ Deep Duck Trouble Starring Donald Duck
+anio: 1993
+sinopsis: El tío Gilito se ha hinchado como un globo por culpa de un collar maldito, y Donald recorre una isla de aventuras para devolverlo a su sitio. Puede empujar bloques y patear a los enemigos, en una secuela de Lucky Dime Caper.
+
+@ Asterix and the Secret Mission
+anio: 1993
+sinopsis: Astérix y Obélix buscan los ingredientes de la poción mágica para salvar a su aldea, con fases distintas para cada uno. Astérix es ágil y Obélix rompe bloques de un golpe, y se puede elegir con quién jugar cada fase.
+
+@ Streets of Rage
+sinopsis: Axel, Blaze y Adam limpian la ciudad de la banda de Mr. X a puñetazos, en una adaptación del juego de Mega Drive. La versión de 8 bits tiene fases recortadas, pero mantiene a los tres personajes y sus golpes.
+
+@ Streets of Rage II
+anio: 1993
+sinopsis: Axel, Blaze y Skate rescatan a su amigo Adam de la banda de Mr. X, en una versión de 8 bits del juego de Mega Drive. No está Max, el luchador más grande del original.
+
+@ Mortal Kombat
+anio: 1993
+sinopsis: Los siete luchadores del primer Mortal Kombat se enfrentan en el torneo de Shang Tsung, con sus golpes especiales y remates. La versión de Master System es una de las más completas de 8 bits.
+
+@ Prince of Persia
+sinopsis: El príncipe tiene una hora para escapar de las mazmorras del visir Jaffar y rescatar a la princesa, con saltos medidos y duelos a espada. La animación de la versión de Master System imita la del original de ordenador.
+
+@ Lemmings
+anio: 1992
+sinopsis: Unas criaturas pequeñas caminan sin pensar hacia delante, y hay que darles órdenes, como cavar o construir escaleras, para que lleguen a la salida. Cada nivel pide salvar a un número mínimo de ellas.
+
+@ Bomber Raid
+anio: 1989
+sinopsis: Un avión de combate cruza territorio enemigo en un matamarcianos vertical, con aviones que se unen a los lados para disparar más. Lo hizo Sanritsu, y es de los últimos matamarcianos de Sega para la consola.
+
+@ Aztec Adventure
+anio: 1987
+sinopsis: Nino, un explorador, busca el Paraíso Dorado de los aztecas cruzando selvas y templos. Con el dinero que gana puede contratar a enemigos vencidos para que luchen a su lado.
+
+@ Miracle Warriors: Seal of the Dark Lord
+anio: 1987
+sinopsis: Un héroe recorre el mundo para reunir los tres colmillos que dan poder al Sello del Señor Oscuro y vencer a Terarin. Es un juego de rol de Kogado, con combates por turnos y compañeros que se unen en el viaje.
+
+@ Ultima IV: Quest of the Avatar
+anio: 1990
+sinopsis: El objetivo no es vencer a un villano, sino convertirse en el Avatar, un ejemplo de las ocho virtudes de Britannia, como la honestidad o la compasión. Cada acción cuenta, y robar o mentir aleja al jugador de su meta.
+
+@ Spellcaster
+anio: 1988
+sinopsis: El joven mago Kane recorre el Japón antiguo para vencer a un culto maligno, alternando fases de plataformas con escenas de aventura en las que se eligen acciones. Aprende hechizos para abrir caminos y vencer a los jefes.
+
+@ Master of Darkness
+sinopsis: El psicólogo Ferdinand Social persigue a Drácula por el Londres victoriano, en una aventura muy parecida a Castlevania, con cuchillos, hachas y pistolas. Lo hizo Sims, y solo salió en Europa y Brasil.
+
+@ Penguin Land
+anio: 1987
+sinopsis: Un pingüino tiene que bajar un huevo hasta el fondo de cada pantalla rompiendo bloques, sin que el huevo caiga desde muy alto ni lo alcancen los osos polares. Incluye un editor para crear pantallas propias.
+
+@ Fantasy Zone II
+sinopsis: La nave Opa-Opa vuelve a la Zona de Fantasía, donde unas bases enemigas se han instalado en cada mundo, y tiene que derribarlas. Con el dinero de los enemigos se compran motores y armas, y cada mundo tiene varias zonas unidas por portales.
+
+@ Fantasy Zone - The Maze
+anio: 1987
+sinopsis: Opa-Opa recorre laberintos comiendo puntos y huyendo de los enemigos, en un juego al estilo de Pac-Man con los personajes de Fantasy Zone. Con monedas se compran armas para defenderse.
+
+@ Zillion II: The Tri Formation
+anio: 1987
+sinopsis: JJ, el héroe de Zillion, monta en su moto, que se transforma en armadura, para enfrentarse al imperio Norsa. A diferencia del primero, es un juego de acción y disparos de desplazamiento lateral.
+
+@ Global Defense
+anio: 1987
+sinopsis: Un satélite defiende la Tierra de misiles nucleares disparando a los proyectiles antes de que caigan, con una mira que se mueve por la pantalla. Es la versión de la recreativa SDI de Sega.
+
+@ Choplifter
+anio: 1986
+sinopsis: Un helicóptero rescata rehenes tras las líneas enemigas, aterrizando junto a sus barracones y llevándolos a la base mientras esquiva tanques y aviones. Se adaptó del clásico de ordenador de Dan Gorlin.
+
+@ Black Belt
+anio: 1986
+sinopsis: Riki, un maestro de artes marciales, se enfrenta a la banda de Wang para rescatar a su novia Kyoko, a puñetazos y patadas. En Japón era un juego del manga El puño de la estrella del Norte, cambiado para Occidente.
+
+@ Enduro Racer
+sinopsis: Una moto de enduro corre por pistas de tierra con saltos, rocas y árboles, en una vista en diagonal. Los puntos ganados en cada carrera se gastan en mejoras de la moto antes de la siguiente.
+
+@ Super Monaco GP
+sinopsis: Carreras de Fórmula 1 con vista desde detrás del coche, en un campeonato completo en el que se cambia de equipo según los resultados. Hay pantalla partida para dos jugadores.
+
+@ Ayrton Senna's Super Monaco GP II
+anio: 1992
+sinopsis: Ayrton Senna dio su nombre a esta segunda parte, en la que se puede correr un campeonato completo contra él. Cada circuito tiene su presentación con consejos del piloto.
+
+@ World Soccer
+anio: 1987
+sinopsis: Fútbol de selecciones de todo el mundo, con penaltis, chilenas y partidos para uno o dos jugadores. Fue uno de los primeros juegos de deportes de Sega para la consola.
+
+@ California Games
+anio: 1989
+sinopsis: Surf, monopatín en la pista en U, BMX, patines y footbag en las playas y calles de California, con hasta ocho jugadores por turnos. Es la adaptación del clásico de Epyx.
+
+@ Wonder Boy in Monster World
+anio: 1993
+sinopsis: El joven Shion sale a salvar Monster World de una invasión de monstruos, comprando armas, armaduras y botas que le abren zonas nuevas. Es la versión de 8 bits de la aventura de Mega Drive.
+
+@ Ys
+sinopsis: El espadachín Adol Christin llega a la isla de Esteria y busca los seis libros de Ys para descubrir qué pasó en el antiguo reino. Se ataca chocando contra los enemigos, desde un lado y no de frente, en un juego de rol de Falcom.
+
+@ Dynamite Dux
+anio: 1989
+sinopsis: Dos patos de juguete, Bin y Pin, recorren la ciudad a puñetazos y con armas como bazucas y lanzallamas para rescatar a la novia de su dueño. Es la adaptación de la recreativa de Sega.
+
+@ Psychic World
+anio: 1991
+sinopsis: Lucia busca a su hermana, raptada por un monstruo nacido de un experimento psíquico, y usa poderes como el hielo, el fuego o el sonido para avanzar. Se adaptó del juego de MSX Psychic World de Hertz.
+
+@ Ghost House
+sinopsis: Mick recorre una mansión encantada en busca de cinco joyas, saltando por escaleras y pegando a fantasmas, momias y murciélagos. Para acabar cada vuelta hay que derrotar a los cinco Dráculas de la casa.
+
+@ Quartet
+anio: 1987
+sinopsis: Cuatro mercenarios, Joe, Mary, Edgar y Lee, recorren una colonia espacial tomada por piratas, con armas que se mejoran. Es la adaptación de la recreativa de Sega, con un jefe al final de cada fase.
+
+@ Ecco the Dolphin
+anio: 1993
+sinopsis: El delfín Ecco busca a su manada, que una tormenta se llevó del mar, nadando por cuevas y océanos y usando su sonar para orientarse. Es la versión de 8 bits del juego de Mega Drive, con laberintos propios.
+
+@ The Ninja
+sinopsis: El ninja Kazamaru cruza un territorio enemigo para rescatar a la princesa Kurumi, lanzando estrellas y cuchillos, en vista desde arriba. Hay que encontrar cinco pergaminos ocultos en el camino para llegar al final.
+
+@ Galaxy Force
+sinopsis: Una nave vuela por planetas de fuego, de agua y de cristal y se mete dentro de sus fortalezas, en vista desde detrás. Es la adaptación de la recreativa de Sega, famosa por sus cabinas que se movían.
+
+@ Operation Wolf
+anio: 1990
+sinopsis: Un comando se cuela en un campamento enemigo para rescatar a unos rehenes, disparando con una mira o con la pistola Light Phaser. Hay que vigilar las balas y las granadas, que no sobran.
+
+@ Bubble Bobble
+anio: 1988
+sinopsis: Bub y Bob atrapan a los enemigos en burbujas y las revientan, en las doscientas pantallas de esta versión de 8 bits. Se puede jugar a dobles a la vez, y hay salas secretas y finales distintos.
+
+@ Rainbow Islands
+sinopsis: Bub y Bob, ya convertidos en chicos, suben por islas lanzando arcoíris que sirven de arma y de puente. Hay que llegar a la cima de cada isla antes de que suba el agua.
+
+@ The New Zealand Story
+anio: 1992
+sinopsis: El kiwi Tiki rescata a sus amigos, que una foca leopardo ha raptado para un zoo, cruzando laberintos con arco y flechas y montando en globos y vehículos. Es la adaptación de la recreativa de Taito.
+
+@ Paperboy
+sinopsis: Un repartidor en bicicleta lanza periódicos a los buzones de sus clientes, esquivando perros, coches y obreros por la calle. Si falla, los suscriptores se dan de baja, y romper las ventanas de los que no lo son da puntos.
+
+@ Captain Silver
+sinopsis: Jim Aykroyd busca el tesoro del pirata Capitán Silver con una espada que dispara, cruzando pueblos, barcos y cuevas. Con monedas compra mejoras para su arma y su salto.
+
+# el mismo juego con el nombre de otra region (igual: copia la ficha del otro)
+
+@ Fantasy Zone II - Opa-Opa no Namida
+igual: Fantasy Zone II

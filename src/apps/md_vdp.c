@@ -64,9 +64,10 @@ static void dma_68k(struct vdp *v)
     }
     v->reg[19] = v->reg[20] = 0;
     v->reg[21] = (uint8_t)(src >> 1); v->reg[22] = (uint8_t)(src >> 9);
-    /* la 68000 se para: en el borrado vertical caben ~200 bytes por linea; con imagen, 18 */
-    int libre = (v->estado & 0x0008) || !(v->reg[1] & 0x40);
-    v->dma_ciclos += (int)(n * (libre ? 4u : 44u));
+    /* SOMA_718_MD_FLUIDEZ: la 68000 se para mientras dura; cuanto, lo calcula md_core.c, que sabe en que linea y en que punto de
+     * ella esta (antes se contaba aqui y siempre como si fuera con imagen: el bit del borrado vertical no se guarda en v->estado,
+     * se calcula al leerlo, asi que la DMA de la interrupcion V costaba diez veces mas de la cuenta y los juegos se ralentizaban) */
+    v->dma_ciclos += (int)n;
 }
 static void dma_relleno(struct vdp *v, uint16_t d)
 {
@@ -192,6 +193,33 @@ static void plano(struct vdp *v, int cual, int y, uint8_t *buf, int ancho, int v
     int th = im2 ? 16 : 8, tb = im2 ? 64 : 32;
     int linea_y = im2 ? y * 2 + (v->impar ? 1 : 0) : y;
     int alto_px = hc * th, ancho_px = wc * 8;
+    /* SOMA_718_MD_FLUIDEZ: la casilla (su entrada del mapa y su fila de 8 puntos) se lee una vez y vale para los puntos que caen en
+     * ella; antes cada punto leia el mapa y hacia dos divisiones. El resultado es el mismo punto a punto (desplazamiento por columnas,
+     * el fallo de la ventana...): solo se reutiliza lo leido mientras la casilla y la fila no cambian. */
+    int tsh = im2 ? 4 : 3;
+    if (!col2 && !(cual == 0 && ventana_x0 == 0 && ventana_x1 > 0 && shift)) {
+        /* lo comun: el mismo desplazamiento vertical en toda la linea; casilla a casilla, ocho puntos de cada vez */
+        int py = (linea_y + (v->vsram[cual] & (im2 ? 0x7FF : 0x3FF))) & (alto_px - 1);
+        int fy0 = py & (th - 1);
+        uint32_t fila_mapa = base + (uint32_t)((py >> tsh) * wc) * 2;
+        int x = 0;
+        while (x < ancho) {
+            if (x >= ventana_x0 && x < ventana_x1) { buf[x++] = 0; continue; }
+            int px = (x - xs) & (ancho_px - 1);
+            uint32_t ent = rd16(v, fila_mapa + (uint32_t)(px >> 3) * 2);
+            int fy = (ent & 0x1000) ? th - 1 - fy0 : fy0;
+            uint32_t a = (ent & 0x7FF) * (uint32_t)tb + (uint32_t)fy * 4;
+            uint32_t fila = (uint32_t)v->vram[a & 0xFFFF] << 24 | (uint32_t)v->vram[(a + 1) & 0xFFFF] << 16 | (uint32_t)v->vram[(a + 2) & 0xFFFF] << 8 | v->vram[(a + 3) & 0xFFFF];
+            uint8_t atr = (uint8_t)(((ent >> 9) & 0x30) | ((ent & 0x8000) ? 0xC0 : 0));
+            int vuelta = (ent & 0x0800) ? 7 : 0;
+            for (int fx = px & 7; fx < 8 && x < ancho; fx++, x++) {
+                if (x >= ventana_x0 && x < ventana_x1) { buf[x] = 0; continue; }
+                buf[x] = (uint8_t)(((fila >> (28 - (fx ^ vuelta) * 4)) & 15) | atr);
+            }
+        }
+        return;
+    }
+    uint32_t clave_ant = 0xFFFFFFFFu, ent = 0, fila = 0; uint8_t atr = 0;
     for (int x = 0; x < ancho; x++) {
         if (x >= ventana_x0 && x < ventana_x1) { buf[x] = 0; continue; }
         int vs, bug = 0;
@@ -207,14 +235,19 @@ static void plano(struct vdp *v, int cual, int y, uint8_t *buf, int ancho, int v
         vs &= im2 ? 0x7FF : 0x3FF;
         int py = (linea_y + vs) & (alto_px - 1);
         int px = (x - xs + bug) & (ancho_px - 1);
-        uint32_t ent = rd16(v, base + (uint32_t)((py / th) * wc + (px >> 3)) * 2);
-        int fy = py % th, fx = px & 7;
-        if (ent & 0x1000) fy = th - 1 - fy;
+        uint32_t clave = (uint32_t)py << 16 | (uint32_t)(px >> 3);
+        if (clave != clave_ant) {
+            clave_ant = clave;
+            ent = rd16(v, base + (uint32_t)((py >> tsh) * wc + (px >> 3)) * 2);
+            int fy = py & (th - 1);
+            if (ent & 0x1000) fy = th - 1 - fy;
+            uint32_t a = (ent & 0x7FF) * (uint32_t)tb + (uint32_t)fy * 4;
+            fila = (uint32_t)v->vram[a & 0xFFFF] << 24 | (uint32_t)v->vram[(a + 1) & 0xFFFF] << 16 | (uint32_t)v->vram[(a + 2) & 0xFFFF] << 8 | v->vram[(a + 3) & 0xFFFF];
+            atr = (uint8_t)(((ent >> 9) & 0x30) | ((ent & 0x8000) ? 0xC0 : 0));
+        }
+        int fx = px & 7;
         if (ent & 0x0800) fx = 7 - fx;
-        uint32_t a = ((ent & 0x7FF) * (uint32_t)tb + (uint32_t)fy * 4 + (uint32_t)(fx >> 1)) & 0xFFFF;
-        uint8_t b = v->vram[a];
-        int c = (fx & 1) ? (b & 15) : (b >> 4);
-        buf[x] = (uint8_t)(c | ((ent >> 9) & 0x30) | ((ent & 0x8000) ? 0xC0 : 0));
+        buf[x] = (uint8_t)(((fila >> (28 - fx * 4)) & 15) | atr);
     }
 }
 static void ventana(struct vdp *v, int y, uint8_t *buf, int x0, int x1, int im2)
@@ -225,8 +258,8 @@ static void ventana(struct vdp *v, int y, uint8_t *buf, int x0, int x1, int im2)
     int th = im2 ? 16 : 8, tb = im2 ? 64 : 32;
     int ly = im2 ? y * 2 + (v->impar ? 1 : 0) : y;
     for (int x = x0; x < x1; x++) {
-        uint32_t ent = rd16(v, base + (uint32_t)((ly / th) * wc + (x >> 3)) * 2);
-        int fy = ly % th, fx = x & 7;
+        uint32_t ent = rd16(v, base + (uint32_t)((ly >> (im2 ? 4 : 3)) * wc + (x >> 3)) * 2);
+        int fy = ly & (th - 1), fx = x & 7;
         if (ent & 0x1000) fy = th - 1 - fy;
         if (ent & 0x0800) fx = 7 - fx;
         uint32_t a = ((ent & 0x7FF) * (uint32_t)tb + (uint32_t)fy * 4 + (uint32_t)(fx >> 1)) & 0xFFFF;
@@ -262,20 +295,25 @@ static void sprites(struct vdp *v, int y, uint8_t *buf, int ancho, int im2)
             if (at & 0x1000) fila = hcel * th - 1 - fila;
             int ancho_spr = wcel * 8;
             int x0 = sx - 128;
-            for (int px = 0; px < ancho_spr; px++) {
-                if (puntos >= max_puntos) { desb_puntos = 1; break; }
-                puntos++;
-                if (enmascarado) continue;
-                int xx = x0 + px;
-                if (xx < 0 || xx >= ancho) continue;
-                int c = (at & 0x0800) ? ancho_spr - 1 - px : px;
-                uint32_t tile = ((at & 0x7FF) + (uint32_t)((c >> 3) * hcel + fila / th)) & 0x7FF;
-                uint32_t dir = (tile * (uint32_t)tb + (uint32_t)(fila % th) * 4 + (uint32_t)((c & 7) >> 1)) & 0xFFFF;
-                uint8_t b = v->vram[dir];
-                int col = (c & 1) ? (b & 15) : (b >> 4);
-                if (!col) continue;
-                if (buf[xx] & 15) { v->estado |= 0x0020; continue; }
-                buf[xx] = (uint8_t)(col | ((at >> 9) & 0x30) | ((at & 0x8000) ? 0xC0 : 0));
+            uint32_t fcel = (uint32_t)(fila >> (im2 ? 4 : 3)), foff = (uint32_t)(fila & (th - 1)) * 4;   /* SOMA_718: sin divisiones */
+            uint8_t atr = (uint8_t)(((at >> 9) & 0x30) | ((at & 0x8000) ? 0xC0 : 0));
+            int hflip = (at & 0x0800) != 0;
+            if (enmascarado || x0 >= ancho || x0 + ancho_spr <= 0) {     /* no se ve: solo cuenta sus puntos */
+                if (puntos + ancho_spr > max_puntos) { puntos = max_puntos; desb_puntos = 1; } else puntos += ancho_spr;
+            } else for (int cx = 0; cx < wcel && !desb_puntos; cx++) {   /* SOMA_718: casilla a casilla (su fila de 8 puntos, una vez) */
+                uint32_t tile = ((at & 0x7FF) + (uint32_t)(hflip ? wcel - 1 - cx : cx) * (uint32_t)hcel + fcel) & 0x7FF;
+                uint32_t dir = tile * (uint32_t)tb + foff;
+                uint32_t f8 = (uint32_t)v->vram[dir & 0xFFFF] << 24 | (uint32_t)v->vram[(dir + 1) & 0xFFFF] << 16 | (uint32_t)v->vram[(dir + 2) & 0xFFFF] << 8 | v->vram[(dir + 3) & 0xFFFF];
+                for (int k = 0; k < 8; k++) {
+                    if (puntos >= max_puntos) { desb_puntos = 1; break; }
+                    puntos++;
+                    int xx = x0 + cx * 8 + k;
+                    if (xx < 0 || xx >= ancho) continue;
+                    int col = (int)(f8 >> (28 - (hflip ? 7 - k : k) * 4)) & 15;
+                    if (!col) continue;
+                    if (buf[xx] & 15) { v->estado |= 0x0020; continue; }
+                    buf[xx] = (uint8_t)(col | atr);
+                }
             }
             if (desb_puntos) { v->estado |= 0x0040; break; }
         }
@@ -286,6 +324,7 @@ static void sprites(struct vdp *v, int y, uint8_t *buf, int ancho, int im2)
     g_desb_ant = desb_puntos;
 }
 
+uint8_t vdp_fondo[VDP_ANCHO];
 void vdp_linea(struct vdp *v, int y)
 {
     if (!v->pantalla || y < 0 || y >= VDP_ALTO) return;
@@ -293,7 +332,7 @@ void vdp_linea(struct vdp *v, int y)
     uint32_t *out = v->pantalla + (uint32_t)y * VDP_ANCHO;
     g_bajo = !(v->reg[0] & 0x04);
     uint32_t bg = color(v->cram[v->reg[7] & 0x3F], 0);
-    if (!(v->reg[1] & 0x40)) { for (int x = 0; x < VDP_ANCHO; x++) out[x] = bg; return; }
+    if (!(v->reg[1] & 0x40)) { for (int x = 0; x < VDP_ANCHO; x++) { out[x] = bg; vdp_fondo[x] = 1; } return; }
     static uint8_t A[320], B[320], S[320];
     int im2 = (v->reg[12] & 6) == 6;
     /* la ventana */
@@ -311,17 +350,31 @@ void vdp_linea(struct vdp *v, int y)
     plano(v, 1, y, B, ancho, 0, 0, im2);
     sprites(v, y, S, ancho, im2);
     int sh = (v->reg[12] & 0x08) != 0;
+    static uint32_t pal[64]; static uint16_t pal_cram[64]; static int pal_bajo = -1;   /* SOMA_718: los 64 colores, convertidos solo si cambian */
+    {   int cambia = pal_bajo != g_bajo;
+        for (int i = 0; i < 64 && !cambia; i++) cambia = pal_cram[i] != v->cram[i];
+        if (cambia) { for (int i = 0; i < 64; i++) { pal_cram[i] = v->cram[i]; pal[i] = color(v->cram[i], 0); } pal_bajo = g_bajo; } }
+    static uint8_t gana[64]; static int gana_ok;                     /* SOMA_718: que capa se ve, por (B, prio B, A, prio A, S, prio S) */
+    if (!gana_ok) {
+        for (int k = 0; k < 64; k++) {
+            int c = 0;
+            if ((k & 1) && !(k & 2)) c = 1;
+            if ((k & 4) && !(k & 8)) c = 2;
+            if ((k & 16) && !(k & 32)) c = 3;
+            if ((k & 1) && (k & 2)) c = 1;
+            if ((k & 4) && (k & 8)) c = 2;
+            if ((k & 16) && (k & 32)) c = 3;
+            gana[k] = (uint8_t)c;
+        }
+        gana_ok = 1;
+    }
     for (int x = 0; x < ancho; x++) {
         uint8_t a = A[x], b = B[x], s = S[x];
         int ah = a & 0x80, bh = b & 0x80, shi = s & 0x80;
-        uint8_t p = 0; int capa = 0;      /* 0 fondo, 1 B, 2 A, 3 sprite */
-        if ((b & 15) && !bh) { p = b; capa = 1; }
-        if ((a & 15) && !ah) { p = a; capa = 2; }
-        if ((s & 15) && !shi) { p = s; capa = 3; }
-        if ((b & 15) && bh) { p = b; capa = 1; }
-        if ((a & 15) && ah) { p = a; capa = 2; }
-        if ((s & 15) && shi) { p = s; capa = 3; }
-        if (!sh) { out[x] = capa ? color(v->cram[p & 0x3F], 0) : bg; continue; }
+        int capa = gana[((b & 15) ? 1 : 0) | (bh ? 2 : 0) | ((a & 15) ? 4 : 0) | (ah ? 8 : 0) | ((s & 15) ? 16 : 0) | (shi ? 32 : 0)];   /* 0 fondo, 1 B, 2 A, 3 sprite */
+        uint8_t p = capa == 1 ? b : capa == 2 ? a : capa == 3 ? s : 0;
+        vdp_fondo[x] = (uint8_t)(!capa || (p & 0x3F) == (v->reg[7] & 0x3F));
+        if (!sh) { out[x] = capa ? pal[p & 0x3F] : bg; continue; }
         /* sombra y brillo */
         int modo = (ah || bh) ? 0 : 1;                       /* sin prioridad en los planos: sombra */
         if (capa == 3) {
@@ -339,5 +392,5 @@ void vdp_linea(struct vdp *v, int y)
         }
         out[x] = color(capa ? v->cram[p & 0x3F] : v->cram[v->reg[7] & 0x3F], modo);
     }
-    for (int x = ancho; x < VDP_ANCHO; x++) out[x] = 0;
+    for (int x = ancho; x < VDP_ANCHO; x++) { out[x] = 0; vdp_fondo[x] = 1; }
 }

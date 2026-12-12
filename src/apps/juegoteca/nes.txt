@@ -1,0 +1,261 @@
+# SOMA_696_JUEGOTECA: NES / Famicom
+nombre: NES
+fabricante: Nintendo
+año: 1983
+cpu: Ricoh 2A03 (un 6502 sin modo decimal) a 1,79 MHz
+sonido: integrado en la CPU: dos pulsos, un triángulo, ruido y muestras DPCM
+imagen: 256 × 240 píxeles, 25 colores a la vez de una paleta de 54
+ventas: unos 62 millones
+color: 52525B
+resumen: La Family Computer (Famicom) salió en Japón en julio de 1983. Rediseñada como Nintendo Entertainment System, llegó a
+  Norteamérica en 1985 y a Europa en 1986 y 1987, y devolvió la confianza en las consolas tras la crisis de 1983. Con ella nacieron
+  Super Mario Bros., The Legend of Zelda y Metroid.
+curiosidad: La NES americana se cargaba por delante, como un vídeo, para que no pareciera un juguete.
+
+libretro: Nintendo - Nintendo Entertainment System
+@ Super Mario Bros.
+año: 1985
+desarrolla: Nintendo
+edita: Nintendo
+género: Plataformas
+jugadores: 1-2
+sinopsis: Bowser, el rey de los koopa, ha secuestrado a la princesa Peach y ha convertido a los habitantes del Reino Champiñón en
+  bloques. Mario cruza ocho mundos de cuatro niveles saltando, cogiendo champiñones y flores de fuego para llegar al castillo
+  donde la tienen.
+curiosidad: Casi todos los niveles caben en unos pocos kilobytes: las nubes y los arbustos son el mismo dibujo con otro color.
+
+@ Super Mario Bros. 3
+año: 1988
+desarrolla: Nintendo
+edita: Nintendo
+género: Plataformas
+jugadores: 1-2
+caratula: Super Mario Bros. 3 (USA)
+sinopsis: Los siete hijos de Bowser han robado las varitas de los reyes del Reino Champiñón y los han convertido en animales. Mario
+  y Luigi cruzan ocho mundos con mapa propio, trajes de mapache, rana o martillo y fases en barcos voladores.
+curiosidad: Se presentó en Estados Unidos en la película The Wizard antes de salir a la venta, y vendió más de diecisiete millones
+  de cartuchos.
+
+@ The Legend of Zelda
+año: 1986
+desarrolla: Nintendo
+edita: Nintendo
+género: Aventura
+jugadores: 1
+también: Zelda no Densetsu|Legend of Zelda
+sinopsis: Ganon ha robado la Trifuerza del Poder y la princesa Zelda ha partido la de la Sabiduría en ocho pedazos para esconderlos.
+  El joven Link explora a su aire Hyrule y sus mazmorras para reunirlos.
+curiosidad: Fue de los primeros cartuchos con pila para guardar la partida, y en Occidente venía en un cartucho dorado.
+
+@ Zelda II: The Adventure of Link
+año: 1987
+desarrolla: Nintendo
+edita: Nintendo
+género: Aventura, rol
+jugadores: 1
+también: Link no Bouken
+sinopsis: La princesa Zelda duerme bajo un hechizo y Link debe colocar seis cristales en seis palacios para despertarla. El mapa se ve
+  desde arriba y los combates, de lado, con niveles de experiencia y magias.
+curiosidad: Es el único Zelda clásico con combates de lado y experiencia, y por eso tiene tanto partidarios como detractores.
+
+@ Metroid
+año: 1986
+desarrolla: Nintendo
+edita: Nintendo
+género: Acción, aventura
+jugadores: 1
+sinopsis: Los piratas espaciales han robado un organismo capaz de absorber energía. La cazarrecompensas Samus Aran se adentra en el
+  planeta Zebes, un laberinto que se abre a medida que encuentra nuevas habilidades.
+curiosidad: Al terminar rápido el juego se descubría que bajo la armadura había una mujer, algo que nadie esperaba en 1986.
+
+@ Mega Man 2
+año: 1988
+desarrolla: Capcom
+edita: Capcom
+género: Acción, plataformas
+jugadores: 1
+también: Rockman 2
+sinopsis: El doctor Wily vuelve con ocho robots nuevos. Mega Man los derrota en el orden que quiera y se queda con el arma de cada
+  uno, que es justo el punto débil de otro.
+curiosidad: Se hizo casi a escondidas, en el tiempo libre del equipo, porque el primero no había vendido lo esperado.
+
+@ Mega Man
+año: 1987
+desarrolla: Capcom
+edita: Capcom
+género: Acción, plataformas
+jugadores: 1
+también: Rockman
+sinopsis: El doctor Wily reprograma seis robots de su antiguo socio, el doctor Light. Rock, el robot ayudante, se convierte en Mega
+  Man para detenerlos, robándole el arma a cada jefe que derrota.
+curiosidad: La caja americana mostraba a un Mega Man que no se parecía nada al del juego, y es famosa por eso.
+
+@ Castlevania
+año: 1986
+desarrolla: Konami
+edita: Konami
+género: Acción, plataformas
+jugadores: 1
+también: Akumajou Dracula
+sinopsis: Cada cien años Drácula despierta, y esta vez Simon Belmont entra en su castillo con el látigo de su familia. Velas que
+  esconden armas secundarias, saltos sin corrección en el aire y monstruos del cine clásico de terror.
+curiosidad: En Japón salió primero en disquete para el Famicom Disk System, y la versión de cartucho llegó después.
+
+@ Contra
+año: 1988
+desarrolla: Konami
+edita: Konami
+género: Acción, disparos
+jugadores: 1-2
+también: Probotector|Gryzor
+sinopsis: Dos comandos, Bill y Lance, desembarcan en una isla tomada por alienígenas. Se corre, se salta y se dispara en ocho
+  direcciones, con armas como la dispersión, y hay fases en pseudo 3D dentro de las bases.
+curiosidad: Con el código de Konami (arriba, arriba, abajo, abajo, izquierda, derecha, izquierda, derecha, B, A) se empieza con
+  treinta vidas.
+
+@ Gradius
+año: 1986
+desarrolla: Konami
+edita: Konami
+género: Matamarcianos
+jugadores: 1-2
+también: Nemesis
+sinopsis: La nave Vic Viper ataca el planeta Gradius. Las cápsulas que sueltan los enemigos iluminan una barra de mejoras y el
+  jugador elige cuál activar: velocidad, misiles, láser, opciones o escudo.
+curiosidad: Aquí nació el código de Konami: su programador lo puso para poder probarlo con todas las mejoras.
+
+@ Punch-Out!!
+año: 1987
+desarrolla: Nintendo
+edita: Nintendo
+género: Deportes, lucha
+jugadores: 1
+también: Mike Tyson's Punch-Out!!
+sinopsis: Little Mac, un boxeador pequeño del Bronx, sube por los circuitos hasta el campeón. Cada rival tiene sus tics y hay que
+  aprender a leerlos para esquivar y contraatacar.
+curiosidad: La primera versión tenía a Mike Tyson como rival final; cuando terminó la licencia, en 1990, lo cambiaron por Mr. Dream.
+
+@ Duck Hunt
+año: 1984
+desarrolla: Nintendo
+edita: Nintendo
+género: Disparos
+jugadores: 1-2
+sinopsis: Con la pistola Zapper se disparan patos que salen volando de la hierba, o platos en el tiro al plato. Un perro de caza
+  recoge las piezas y se ríe cuando se falla.
+curiosidad: Venía con la consola en Estados Unidos, a veces en el mismo cartucho que Super Mario Bros.
+
+@ Tetris
+año: 1989
+desarrolla: Nintendo
+edita: Nintendo
+género: Puzles
+jugadores: 1
+sinopsis: Caen piezas de cuatro cuadrados que hay que girar y encajar para completar líneas, que desaparecen. Cada diez líneas el
+  ritmo sube. Es la versión de Nintendo para la NES, con el modo A, sin final, y el modo B, de veinticinco líneas desde una altura elegida, y tres músicas a elegir.
+curiosidad: Lo inventó Alekséi Pázhitnov en Moscú en 1984. Hoy hay campeonatos de esta versión en los que se juega mucho más allá del
+  nivel 29, que antes se creía imposible.
+
+@ Kirby's Adventure
+año: 1993
+desarrolla: HAL Laboratory
+edita: Nintendo
+género: Plataformas
+jugadores: 1
+también: Hoshi no Kirby: Yume no Izumi no Monogatari
+sinopsis: Rey Dedede ha roto la Vara Estrella que alimenta los sueños de Dream Land. Kirby se traga a los enemigos y copia sus
+  poderes, desde la espada hasta el fuego, para recuperar los pedazos.
+curiosidad: Fue la primera vez que Kirby copiaba habilidades, algo que ya no ha dejado de hacer.
+
+@ DuckTales
+año: 1989
+desarrolla: Capcom
+edita: Capcom
+género: Plataformas
+jugadores: 1
+sinopsis: Basado en la serie de Disney: el tío Gilito busca tesoros por el Amazonas, Transilvania, el Himalaya, África y la Luna,
+  saltando sobre su bastón como si fuera un muelle.
+curiosidad: La música de la Luna es de las más recordadas de la consola.
+
+@ Final Fantasy
+año: 1987
+desarrolla: Square
+edita: Square
+género: Rol
+jugadores: 1
+sinopsis: Cuatro Guerreros de la Luz llegan con cuatro cristales apagados y se enfrentan a Garland y a los cuatro demonios que han
+  robado los elementos. Se escoge la profesión de cada uno al principio.
+curiosidad: Su título suele explicarse como la última apuesta de una Square en apuros; su éxito la salvó.
+
+@ Dragon Quest
+año: 1986
+desarrolla: Chunsoft
+edita: Enix
+género: Rol
+jugadores: 1
+también: Dragon Warrior
+sinopsis: El descendiente del héroe Erdrick debe derrotar al Señor de los Dragones y rescatar a la princesa de Alefgard, solo, combate
+  a combate y subiendo de nivel.
+curiosidad: Sus personajes los dibujó Akira Toriyama, el autor de Dragon Ball, y su música la compuso Koichi Sugiyama.
+
+@ Ninja Gaiden
+año: 1988
+desarrolla: Tecmo
+edita: Tecmo
+género: Acción, plataformas
+jugadores: 1
+también: Ninja Ryuukenden|Shadow Warriors
+sinopsis: Ryu Hayabusa viaja a Estados Unidos para averiguar quién mató a su padre. Se agarra a las paredes, salta entre ellas y
+  corta enemigos que reaparecen sin parar, con escenas de cine entre fase y fase.
+curiosidad: Sus escenas animadas entre fases eran muy raras en 1988, y su dificultad se hizo legendaria.
+
+@ Excitebike
+año: 1984
+desarrolla: Nintendo
+edita: Nintendo
+género: Carreras
+jugadores: 1
+sinopsis: Carreras de motocross de lado, con rampas y baches: hay que cuidar el motor para que no se recaliente y aterrizar bien de
+  los saltos. Se corre solo o entre pilotos que también se caen, y un modo de diseño permite crear circuitos propios colocando rampas y obstáculos.
+curiosidad: Tenía un editor para diseñar circuitos propios, aunque en el cartucho americano no se podían guardar.
+
+@ Kid Icarus
+año: 1986
+desarrolla: Nintendo
+edita: Nintendo
+género: Acción, plataformas
+jugadores: 1
+también: Hikari Shinwa: Palutena no Kagami
+sinopsis: Medusa encierra a la diosa Palutena y el joven ángel Pit sube desde el inframundo hasta los cielos con su arco para
+  rescatarla y recuperar los tres tesoros sagrados.
+curiosidad: Se hizo a la vez que Metroid, con parte del mismo equipo.
+
+@ Bubble Bobble
+año: 1988
+desarrolla: Taito
+edita: Taito
+género: Plataformas
+jugadores: 1-2
+sinopsis: Bub y Bob, dos dragoncitos, atrapan a los enemigos en burbujas y las revientan. Hay cien pantallas hasta rescatar a sus
+  novias. Las burbujas también sirven de plataforma para subir, y si se tarda demasiado en una pantalla aparece Baron von Blubba, un fantasma al que no se puede vencer.
+curiosidad: Sus finales cambian según se juegue solo o en pareja, y ciertos trucos revelan un modo más difícil.
+
+@ Batman
+año: 1989
+desarrolla: Sunsoft
+edita: Sunsoft
+género: Acción, plataformas
+jugadores: 1
+sinopsis: Basado en la película de 1989, Batman recorre Gotham y la catedral hasta el Joker con su batarang, una pistola de
+  dardos y un salto contra la pared.
+curiosidad: Su música, de Naoki Kodaka, se considera de lo mejor del sonido de la NES.
+
+@ Ice Climber
+año: 1985
+desarrolla: Nintendo
+edita: Nintendo
+género: Plataformas
+jugadores: 1-2
+sinopsis: Popo y Nana suben montañas de hielo rompiendo el techo con un martillo, esquivando focas y yetis, para recuperar las
+  verduras que les ha robado un cóndor.
+curiosidad: Los dos protagonistas volvieron mucho después como personajes de Super Smash Bros.

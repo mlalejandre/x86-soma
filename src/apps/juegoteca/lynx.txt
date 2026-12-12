@@ -1,0 +1,179 @@
+# SOMA_712_LYNX: Atari Lynx
+nombre: Atari Lynx
+fabricante: Atari
+año: 1989
+cpu: 65SC02 (un 6502 CMOS) a unos 4 MHz, con dos chips propios de 16 bits: Mikey (imagen, sonido, temporizadores) y Suzy
+  (sprites con zoom y la unidad de calcular)
+sonido: 4 canales de 8 bits, en estéreo en el Lynx II
+imagen: 160 × 102 píxeles, 16 colores a la vez de 4096, en una pantalla en color retroiluminada de 3,5 pulgadas
+ventas: menos de 3 millones
+color: B45309
+resumen: La primera consola portátil en color con la pantalla iluminada. La diseñaron en Epyx los creadores del Amiga y la sacó
+  Atari en 1989, el mismo año que la Game Boy. Sus sprites se agrandan, encogen y deforman por hardware, algo que ninguna
+  consola de sobremesa de su tiempo hacía. En 1991 llegó el Lynx II, más pequeño.
+curiosidad: Se puede dar la vuelta para jugar con la mano izquierda: la imagen gira y la cruceta también. Con el cable ComLynx
+  se juntan varias consolas para jugar en grupo.
+libretro: Atari - Lynx
+
+@ California Games
+año: 1989
+desarrolla: Epyx
+edita: Atari
+género: Deportes
+jugadores: 1-4
+caratula: California Games (USA, Europe)
+sinopsis: Surf, monopatín en la pista en U, BMX y footbag en las playas y calles de California. Venía con la consola en muchos paquetes, y hasta cuatro jugadores pueden competir con el cable ComLynx.
+curiosidad: Venía con la consola en Norteamérica. Es una versión nueva del juego de Epyx de 1987 para ordenadores.
+
+@ Blue Lightning
+año: 1989
+desarrolla: Epyx
+edita: Atari
+género: Disparos
+jugadores: 1
+caratula: Blue Lightning (USA, Europe)
+sinopsis: Un caza a reacción en misiones a ras de suelo contra aviones, barcos y tanques enemigos, vistos desde detrás. Fue uno de los juegos de lanzamiento de la Lynx y presumía de su efecto de escalado para los objetos del suelo.
+curiosidad: Fue uno de los juegos con los que salió la consola, para lucir el zoom de los sprites.
+
+@ Chip's Challenge
+año: 1989
+desarrolla: Epyx
+edita: Atari
+género: Puzle
+jugadores: 1
+caratula: Chip's Challenge (USA, Europe)
+sinopsis: Chip recorre 148 niveles recogiendo chips de ordenador entre puertas, llaves, agua, fuego y monstruos. Lo diseñó Chuck Sommerville para la Lynx y luego pasó al PC, donde se hizo muy popular en Windows.
+curiosidad: Salió primero en el Lynx; la versión para Windows de 1991 lo hizo famoso.
+
+@ The Gates of Zendocon
+año: 1989
+desarrolla: Epyx
+edita: Atari
+género: Disparos
+jugadores: 1
+caratula: Gates of Zendocon (USA, Europe)
+sinopsis: Una nave atraviesa los portales de una red de universos de una araña cósmica, Zendocon, hasta llegar a ella. Tiene 51 niveles, y la nave puede rescatar a otras que la siguen y disparan con ella.
+curiosidad: Tiene 51 niveles, y se puede elegir la ruta por los portales.
+
+@ Electrocop
+año: 1989
+desarrolla: Epyx
+edita: Atari
+género: Acción
+jugadores: 1
+caratula: Electrocop (USA, Europe)
+sinopsis: Un policía robot entra en una fortaleza llena de máquinas para rescatar a la hija del presidente. Fue uno de los juegos de lanzamiento de la Lynx, con pasillos en perspectiva y terminales que se piratean para abrir puertas.
+curiosidad: Iba a salir en la Atari 7800 y en ordenadores, pero se quedó solo en el Lynx.
+
+@ Klax
+año: 1990
+desarrolla: Atari
+edita: Atari
+género: Puzle
+jugadores: 1
+caratula: Klax (USA, Europe)
+sinopsis: Unas fichas de colores caen por una cinta y hay que recogerlas y apilarlas en columnas, filas y diagonales del mismo
+  color. Es la adaptación de la recreativa de Atari, y se juega con la Lynx en vertical.
+curiosidad: Viene de la recreativa de Atari Games, y en el Lynx se juega con la consola de pie.
+
+@ Rampage
+año: 1990
+desarrolla: Atari
+edita: Atari
+género: Acción
+jugadores: 1-4
+caratula: Rampage (USA, Europe)
+sinopsis: Tres personas convertidas en monstruos gigantes destrozan ciudades enteras mientras el ejército intenta pararlas. George, Lizzie y Ralph comen personas y destrozan edificios, y hasta cuatro jugadores pueden jugar con el cable ComLynx.
+curiosidad: Hasta cuatro jugadores con el cable ComLynx, uno más que en la recreativa de Bally Midway.
+
+@ RoadBlasters
+año: 1990
+desarrolla: Atari
+edita: Atari
+género: Carreras
+jugadores: 1
+caratula: RoadBlasters (USA, Europe)
+sinopsis: Un coche armado corre por carreteras llenas de enemigos, y cada tramo hay que acabarlo antes de que se acabe la
+  gasolina. Es la adaptación de la recreativa de Atari Games, con 50 rondas y armas extra que deja caer un avión de apoyo.
+curiosidad: Viene de la recreativa de Atari Games de 1987.
+
+@ Todd's Adventures in Slime World
+año: 1990
+desarrolla: Epyx
+edita: Atari
+género: Acción
+jugadores: 1-8
+caratula: Todd's Adventures in Slime World (USA, Europe)
+sinopsis: Todd explora las cuevas de un planeta cubierto de limo buscando gemas, sin dejar que el limo lo cubra entero. Pueden jugar hasta ocho personas conectadas por cable, y hay que lavarse en las fuentes para quitarse el limo de encima.
+curiosidad: Se juntan hasta ocho consolas con el cable ComLynx para jugar a la vez.
+
+@ Xenophobe
+año: 1990
+desarrolla: Atari
+edita: Atari
+género: Acción
+jugadores: 1-4
+caratula: Xenophobe (USA, Europe)
+sinopsis: Una estación espacial invadida por alienígenas y unos exterminadores que van limpiándola piso a piso. Es la adaptación de la recreativa de Bally Midway, y hay que limpiar cada estación antes de que los alienígenas acaben con ella.
+curiosidad: La recreativa de Bally Midway tenía tres jugadores en pantalla partida; en el Lynx se juntan cuatro consolas.
+
+@ Ninja Gaiden
+año: 1990
+desarrolla: Atari
+edita: Atari
+género: Beat 'em up
+jugadores: 1-2
+caratula: Ninja Gaiden (USA, Europe)
+sinopsis: Un ninja recorre las calles a golpes y patadas contra una secta, con ataques que rebotan en las paredes. Se basa en la recreativa de Tecmo, un juego de peleas muy distinto de los Ninja Gaiden de NES.
+curiosidad: No es el de la NES: viene de la recreativa de Tecmo de 1988, que se llamaba Shadow Warriors en Europa.
+
+@ Shanghai
+año: 1990
+desarrolla: Atari
+edita: Atari
+género: Puzle
+jugadores: 1-2
+caratula: Shanghai (USA, Europe)
+sinopsis: El solitario de fichas de mahjong: quitar las fichas de dos en dos hasta vaciar el montón. Hay varias formas de montón y una ayuda que señala las parejas que se pueden quitar.
+curiosidad: Es la versión del juego de Activision de 1986, que fue de los primeros en llevar el solitario de mahjong a los
+  ordenadores.
+
+@ Zarlor Mercenary
+año: 1990
+desarrolla: Epyx
+edita: Atari
+género: Disparos
+jugadores: 1-4
+caratula: Zarlor Mercenary (USA, Europe)
+sinopsis: Mercenarios a sueldo contra la invasión de los zarlor; lo que se gana en cada nivel se gasta en armas. Se elige entre seis mercenarios, y hasta cuatro jugadores pueden jugar a la vez con el cable ComLynx.
+curiosidad: Hasta cuatro jugadores a la vez con el cable ComLynx.
+
+@ S.T.U.N. Runner
+año: 1991
+desarrolla: Atari
+edita: Atari
+género: Carreras
+jugadores: 1
+caratula: S.T.U.N. Runner (USA, Europe)
+sinopsis: Un vehículo del futuro corre por túneles y tubos a toda velocidad, disparando a lo que se cruce. Es la adaptación de la recreativa en polígonos de Atari Games, de las más ambiciosas de una portátil de su época.
+curiosidad: La recreativa de Atari Games de 1989 tenía polígonos; en el Lynx se hizo con sprites escalados.
+
+@ Warbirds
+año: 1991
+desarrolla: Atari
+edita: Atari
+género: Simulador de vuelo
+jugadores: 1-4
+caratula: Warbirds (USA, Europe)
+sinopsis: Combates aéreos entre biplanos de la Primera Guerra Mundial, vistos desde la cabina. Hasta cuatro jugadores pueden combatir entre sí conectando sus consolas con el cable ComLynx.
+curiosidad: Con el cable ComLynx, hasta cuatro pilotos en el mismo cielo.
+
+@ Ms. Pac-Man
+año: 1990
+desarrolla: Atari
+edita: Atari
+género: Laberintos
+jugadores: 1-2
+caratula: Ms. Pac-Man (USA, Europe)
+sinopsis: Ms. Pac-Man se come los puntos de cada laberinto mientras huye de los cuatro fantasmas. Tiene varios laberintos que se van alternando y frutas que rebotan por los pasillos.
+curiosidad: Los laberintos se desplazan, porque no caben enteros en la pantalla del Lynx.

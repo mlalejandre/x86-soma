@@ -127,7 +127,7 @@ static void mkv_tracks(struct mkv *k, uint64_t p, uint64_t end, void *(*alloc)(u
                         if (!mkv_hdr(k, r, &id3, &s3, &d3) || s3 == MKV_UNKNOWN) break;
                         if (id3 == MKV_ID_PIXW) t.w = (uint32_t)mkv_uint(k, d3, s3);
                         else if (id3 == MKV_ID_PIXH) t.h = (uint32_t)mkv_uint(k, d3, s3);
-                        else if (id3 == MKV_ID_SRATE) t.rate = (uint32_t)mkv_float(k, d3, s3);
+                        else if (id3 == MKV_ID_SRATE) { double f = mkv_float(k, d3, s3); t.rate = f > 0 && f < 1e7 ? (uint32_t)f : 0; }   /* SOMA_750_GITHUB: un archivo roto no da un numero imposible (UB al convertir) */
                         else if (id3 == MKV_ID_CHANS) t.ch = (uint32_t)mkv_uint(k, d3, s3);
                         r = d3 + s3;
                     }
@@ -221,7 +221,7 @@ static int mkv_open(struct mkv *k, mkv_rd_fn rd, uint64_t fsize, void *(*alloc)(
         p = d + sz;
     }
     if (!k->first_cluster || (!k->v.present && !k->a.present)) return 0;
-    if (dur > 0 && dur < 1e15) k->dur_us = (uint64_t)(dur * (double)k->scale_ns / 1000.0);
+    if (dur > 0 && dur < 1e15) { double v = dur * (double)k->scale_ns / 1000.0; if (v < 1.8e19) k->dur_us = (uint64_t)v; }   /* SOMA_750_GITHUB: sin desbordar */
     if (cues_pos && mkv_hdr(k, cues_pos, &id, &sz, &d) && id == MKV_ID_CUES && sz != MKV_UNKNOWN) mkv_read_cues(k, d, d + sz, alloc);
     k->pos = k->first_cluster;
     return 1;

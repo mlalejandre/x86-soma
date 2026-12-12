@@ -15,6 +15,20 @@ enum { MD_ARRIBA = 1, MD_ABAJO = 2, MD_IZQ = 4, MD_DCHA = 8, MD_B = 16, MD_C = 3
 struct md_mando { uint16_t botones; uint8_t datos, ctrl; int seis, cont, th_ant; int linea_th; };
 
 #define MD_ROM_MAX (8u << 20)
+/* SOMA_711_32X: lo que se engancha a la Mega Drive (el 32X): el bus de la 68000, los otros procesadores (corren hasta mclk, a
+ * tramos de linea) y cada linea (despues de dibujar la de la Mega Drive). Las funciones reciben la struct md, que va al principio de
+ * la del que se engancha. */
+#define MD_TRAMOS 6
+struct md;
+struct md_ext {
+    uint8_t  (*lee8)(struct md *m, uint32_t a);
+    uint16_t (*lee16)(struct md *m, uint32_t a);
+    void (*esc8)(struct md *m, uint32_t a, uint8_t v);
+    void (*esc16)(struct md *m, uint32_t a, uint16_t v);
+    void (*tramo)(struct md *m, int64_t mclk);
+    void (*linea)(struct md *m, int linea, int alto);
+    uint16_t (*dma16)(struct md *m, uint32_t a);   /* SOMA_716_MEGACD: (opcional) lo que lee la DMA del VDP */
+};
 struct md {
     struct m68k cpu;
     struct z80 z;
@@ -34,6 +48,11 @@ struct md {
     uint64_t cuadros;
     uint32_t pantalla[VDP_ANCHO * VDP_ALTO];
     char titulo[49];
+    const struct md_ext *ext;                  /* SOMA_711_32X (0 = Mega Drive sola); no va en las partidas */
+    /* SOMA_734_DECONSTRUCTOR_MD: el Deconstructor mira cada instruccion y cada escritura al sonido (0 = nadie); no van en las partidas */
+    void (*deco_traza)(void *ctx, uint32_t pc);
+    void (*deco_oye)(void *ctx, int chip, int puerto, uint8_t v, int64_t mclk);   /* chip 0 YM2612 (puerto 0-3), 1 SN76489 */
+    void *deco_ctx;
 };
 /* rom: buffer de MD_ROM_MAX bytes (se puede desentrelazar en el sitio). Devuelve 0 si es una ROM de Mega Drive. */
 int  md_carga(struct md *m, uint8_t *rom, uint32_t tam, int region);   /* region: -1 auto, 0 Japon, 1 America, 2 Europa */

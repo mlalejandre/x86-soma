@@ -226,6 +226,12 @@ static int cmd_suma(const char *args, char *out_buf, uint32_t max_out)
 static int cmd_descargar(const char *args, char *out_buf, uint32_t max_out)
 {
     if (agent_net_denied("descargar", args, out_buf, max_out)) return 1;   /* SOMA_193 */
+    {   /* SOMA_733_GESTOR_DESCARGAS: descargar gestor <url> | lista | pausa | sigue | cancela | quita | limpia | ventana (el Gestor) */
+        extern int gestor_orden(const char *a, char *o, uint32_t m); extern void gui_open_descargas(void);
+        const char *a = args ? args : ""; while (*a == ' ') a++;
+        if (a[0] == 'v' && a[1] == 'e' && a[2] == 'n' && a[3] == 't' && a[4] == 'a' && a[5] == 'n' && a[6] == 'a') { gui_open_descargas(); uint32_t p = 0; soma_str_put(out_buf, max_out, &p, "Gestor de descargas abierto.\n"); return 1; }
+        if (!agent_dispatch_mode && gestor_orden(a, out_buf, max_out)) return 1;
+    }
     char rep[256]; rep[0] = 0;
     char url[300], dst[192]; uint32_t p = 0, k = 0;                 /* SOMA_363: las rutas de /usuario pueden ser largas */
     while (args && *args == ' ') args++;
