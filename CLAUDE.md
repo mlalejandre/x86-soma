@@ -15,6 +15,19 @@ Lo que llega de fuera (web, correo, documentos, archivos comprimidos...) se anal
 
 **Idioma:** todo en castellano: interfaz, mensajes, comentarios del código, documentación y conversación con el autor.
 
+## Empezar una sesión de cero  <!-- SOMA_753_SESION -->
+
+El autor abre una conversación nueva con el mensaje de [`docs/EMPEZAR_SESION.md`](docs/EMPEZAR_SESION.md). Lo primero, en este orden:
+
+1. **El repositorio:** `https://github.com/mlalejandre/x86-soma` (rama `main`). Trabajar en una rama local sacada de `origin/main`
+   (`git checkout -b trabajo origin/main`): `origin/main` es exactamente lo que el autor tiene. **Nunca hacer `git push`**: publica
+   el autor.
+2. **La máquina:** `sh tools/prepara_sesion.sh` (QEMU x86 y ARM, grub, clang con ASan, compiladores de GitHub; se puede repetir).
+3. **El número del siguiente parche:** el mayor `SOMA_NNN` de `git log --format=%s origin/main`, más uno.
+4. **Leer** este archivo entero y, de lo que se vaya a tocar, su apartado del `CHANGELOG.md` y su `docs/PARCHE_*.md`.
+5. **Preguntar** lo que no esté claro antes de algo largo; si el autor dice que se va (a dormir...), trabajar sin preguntar y
+   dejarle al final un resumen.
+
 ## Mapa del código
 
 | Carpeta | Qué hay |
@@ -120,19 +133,53 @@ python3 tools/github_check.py --completo --clang   # ANTES DE CADA PUBLICACION: 
   Para ver desde Linux lo que fallaría en el Mac: `make comprueba-mac` (compila cada prueba además contra las cabeceras de
   macOS con zig; `pip install ziglang`) y `make comprueba-arm` (las ejecuta en AArch64 con qemu-aarch64).  <!-- SOMA_650_CI_MAC -->
 
-## Cómo son los parches
+## Cómo son los parches  <!-- SOMA_753_SESION -->
 
-El autor aplica los cambios con **parches autocontenidos** en Python: `parche_NNN_nombre.py` (no se suben al repositorio).
+Cada parche es **un commit** sobre `origin/main` (más los de la misma tanda), y se entrega como archivo de `git format-patch`.
 
-- `python3 parche_NNN_nombre.py` lo aplica; `--comprobar` dice si está aplicado (sin compilador); `--revertir` lo quita y deja los
-  archivos **idénticos** a como estaban. Requiere el parche anterior. Después hace falta `make`.
-- Cada parche trae su `docs/PARCHE_NNN_NOMBRE.md` (qué hace, archivos, pruebas), su apartado en `CHANGELOG.md` precedido de
-  `<!-- SOMA_NNN_NOMBRE -->` y, si cambia algo visible, una línea o sección en el `README.md` con la misma marca.
-- En el código, los cambios llevan un comentario con la marca `SOMA_NNN_NOMBRE`; así se encuentra qué parche introdujo qué
-  (`grep -rn SOMA_463 src`).
-- Antes de entregar uno: aplicarlo sobre una copia limpia, `make ci` en verde, `python3 tools/github_check.py` en verde (las dos
-  arquitecturas con los compiladores de GitHub, ver arriba), probar en QEMU lo que se ve, y comprobar que `--revertir` deja todo igual.
-- Los exportadores (`exportar_txt.py`, `tools/exporta_para_claude.py`) **nunca** incluyen claves ni archivos `.conf`.
+**Lo que lleva cada parche** (el número NNN y un NOMBRE corto en mayúsculas):
+
+- En el código, la marca `SOMA_NNN_NOMBRE` en un comentario junto a cada cambio (`grep -rn SOMA_463 src` dice qué hizo el 463).
+- `docs/PARCHE_NNN_NOMBRE.md`: qué hace, por qué, cómo funciona y sus pruebas, en castellano claro.
+- Su apartado en `CHANGELOG.md`, precedido de `<!-- SOMA_NNN_NOMBRE -->`, **encima** del apartado del parche anterior (arriba del todo).
+- Una línea en `README.md` con la misma marca, **después** de la línea del parche anterior.
+- Sus pruebas en el `Makefile` (dentro de `test`), junto a las de lo que toca.
+- Su documento en la lista de su tema en `tools/exporta_para_claude.py`.
+- `python3 tools/indice_docs.py` (rehace `docs/INDICE.md`) y `python3 tools/audit.py --strict`, que tiene que decir `bien`
+  (rechaza `sprintf` en las pruebas: `snprintf`).
+- Comentarios del código en ASCII sin tildes; los textos que ve el usuario, con tildes en escapes octales (`"\303\241"` = á).
+- No tocar los archivos de `protected.txt` (entre otros `src/fs/fs.c`, `src/agent/shell.c`, `src/core/thread.c`, `src/ui/console.c`).
+- Todo lo que corre código de fuera (emuladores, decodificadores, red) va en **ring 3** en x86_64; en el núcleo de aarch64 no hay
+  coma flotante (`-mgeneral-regs-only`).
+
+**Antes de entregarlo** (para que los fallos no se acumulen hasta la publicación, lo que pasó en el 750):
+
+| Si el parche toca... | Comprobar |
+|---|---|
+| código de SOMA | `make ARCH=x86_64 WERROR=1`, `make ARCH=aarch64 WERROR=1`, `make test-rapido` (pruebas del anfitrión, con caché), `python3 tools/github_check.py` (`TODO BIEN`), y `make ci-nucleo` (unos 10 min) si toca el núcleo o algo que se ve en QEMU |
+| solo guiones o documentación | su prueba propia y `audit.py --strict` (segundos) |
+| una publicación grande | además `python3 tools/github_check.py --completo --clang` (2-3 horas): avisar al autor antes |
+
+Si se ve en pantalla, mirarlo: las capturas de las pruebas (`test_mdapp_372` las deja en el directorio que se le pase) o QEMU.
+
+**Entregarlo:**
+
+```
+git add -A && git commit        # mensaje "SOMA_NNN: ...", con las líneas Co-Authored-By y Claude-Session que pida la sesión
+git format-patch -1 --binary --stdout > /home/claude/parches/parche_NNN_nombre.patch
+```
+
+y mandarlo con capturas si las hay, con un resumen corto en castellano (qué cambia para el autor, no cómo se hizo).
+
+**El autor**, en su Mac (`soma 2.0`, compila con Docker):
+
+```
+python3 aplicarparches.py      # cada .patch de la carpeta, un commit; si uno no entra, lo deshace entero y dice qué pasar a Claude
+python3 publicar.py            # comprueba (Docker + QEMU en el Mac), y git push
+python3 publicar.py --imagen   # además, la imagen del pendrive como Release de GitHub (no va en git)
+```
+
+Las órdenes que se le den al autor, sin comentarios `#` ni `!`: su terminal es zsh y los toma como órdenes.
 
 ## Reglas de diseño que se mantienen
 
@@ -167,7 +214,7 @@ El autor aplica los cambios con **parches autocontenidos** en Python: `parche_NN
   esperan **textos exactos** de la consola serie y de las órdenes: antes de cambiar un mensaje, buscarlo en `tools/` y `tests/`
   (el 435 cambió el de `media list` y `fault-check` dejó de pasar hasta el 467).
 
-## Estado del proyecto (diciembre de 2026, parche 750)  <!-- SOMA_621_GITHUB --> <!-- SOMA_640_GITHUB --> <!-- SOMA_645_GITHUB_ESTABLE --> <!-- SOMA_750_GITHUB -->
+## Estado del proyecto (diciembre de 2026, parche 753)  <!-- SOMA_621_GITHUB --> <!-- SOMA_640_GITHUB --> <!-- SOMA_645_GITHUB_ESTABLE --> <!-- SOMA_750_GITHUB -->
 
 Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 
@@ -362,6 +409,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   (`bios_falta`, `aviso_bios`); **748** caché del catálogo (`cc_asegura`) y contador de saltos (`g_saltados`, `g_perdidos`);
   **749** campos de varias líneas proporcionales (`tfield.prop`). `tf_render` devuelve el recorte de quien lo pinta.
 - **750** puesta al día para GitHub (README, este archivo, exportadores) y `github_check --completo --clang`.
+- **751-752** un commit por parche (`aplicarparches.py` con `git am`, nunca a medias) y `publicar.py` (comprueba y `git push`; en el
+  Mac compila en Docker). La imagen del pendrive va en las Releases de GitHub: el historial se limpió de las 40 imágenes viejas
+  (`git filter-repo`, de 629 MB a 37 MB).  <!-- SOMA_751_PUBLICAR --> <!-- SOMA_752_PUBLICAR_MAC -->
+- **753** empezar una sesión de cero: `docs/EMPEZAR_SESION.md` (el mensaje del autor), `tools/prepara_sesion.sh` y este archivo.
 
 Para trabajar en Consolas:
 
@@ -383,15 +434,6 @@ huellas 06cb:009a (con el portátil delante; emparejar y cargar firmware solo co
 De Presentaciones quedan: celdas combinadas, selección de varios elementos y el libro de Excel dentro de los gráficos del .pptx;
 de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «demasiado corta»).  <!-- SOMA_640_GITHUB -->
 
-## Cómo llegan los parches a GitHub  <!-- SOMA_751_PUBLICAR -->
-
-- Antes de cada tanda: `git fetch` y partir de `origin/main` (lo que el autor ya publicó), con los parches de la tanda encima.
-- Cada parche es **un commit** y se entrega con `git format-patch -1 --binary --stdout > parche_NNN_nombre.patch`.
-- Antes de entregarlo, además de `make ci-nucleo`: `make test-rapido` (las pruebas del anfitrión; `ci-nucleo` no las pasa) y
-  `python3 tools/github_check.py`. Así los fallos no se acumulan hasta la publicación (lo que pasó en el 750).
-- El autor los aplica con `python3 aplicarparches.py` (un commit por parche, nunca a medias) y sube con `python3 publicar.py`
-  (comprueba, `make ci-nucleo` y `git push`; `--imagen` publica la imagen del pendrive como Release de GitHub, que ya no va en git).
-
 ## Para empezar una tarea
 
 1. Leer el apartado de `CHANGELOG.md` y el `docs/PARCHE_*.md` de lo que se va a tocar (o `python3 tools/exporta_para_claude.py
@@ -400,3 +442,16 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
 3. Hacer el cambio con su marca `SOMA_NNN_...`, su prueba en el Makefile, su documento y su apartado del CHANGELOG.
 4. `make ci`, `make ARCH=x86_64 WERROR=1`, `make ARCH=aarch64 WERROR=1` y, si se ve en pantalla, probarlo en QEMU.
 5. `python3 tools/github_check.py` en verde (`TODO BIEN`). Antes de publicar en GitHub, `--completo --clang`.  <!-- SOMA_645_GITHUB_ESTABLE -->
+
+## Lo siguiente (diciembre de 2026)  <!-- SOMA_753_SESION -->
+
+- **El Deconstructor completo** (lo pidió el autor). Hoy juega 30 s fijos y solo saca lo que se ve al principio. Plan:
+  - explorar jugando de verdad, por ramas con partidas guardadas, guiado por el código nuevo que se alcanza;
+  - seguir el código de toda la ROM, también lo que no se ejecuta (vectores, llamadas, tablas de saltos, bancos);
+  - sacar como gráficos editables las zonas que lo parezcan;
+  - un informe de cobertura.
+
+  Primero Game Boy, luego Mega Drive, luego una consola por parche (NES, Master System y Game Gear, Super Nintendo...).
+- **`fuzz_js_541` con clang en Linux:** fallo interno de ASan al liberar memoria del recolector de JavaScript. Con gcc y valgrind
+  está limpio, y GitHub no lo ejecuta (`docs/PARCHE_750_GITHUB.md`).
+- Del autor, sin fecha: Amiga 500 y MS-DOS en Consolas (aparcados); lo de «Ideas pendientes» de arriba.
