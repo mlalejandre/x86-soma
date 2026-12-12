@@ -767,6 +767,7 @@ Consolas fluida (748): buscar hasta 4 veces mas rapido y contador de saltos para
 Notas proporcionales (749): tus notas y tu descripcion con la letra de la interfaz; ver `docs/PARCHE_749_NOTAS_PROPORCIONALES.md`.  <!-- SOMA_749_NOTAS -->
 Publicacion (750): documentacion y exportadores al dia y comprobaciones de GitHub en verde; ver `docs/PARCHE_750_GITHUB.md`.  <!-- SOMA_750_GITHUB -->
 Publicar (751): un commit por parche con `aplicarparches.py` y `python3 publicar.py` para subir a GitHub; la imagen, en las Releases; ver `docs/PARCHE_751_PUBLICAR.md`.  <!-- SOMA_751_PUBLICAR -->
+Publicar en el Mac (752): publicar.py compila en Docker y arranca en el QEMU del Mac; ver `docs/PARCHE_752_PUBLICAR_MAC.md`.  <!-- SOMA_752_PUBLICAR_MAC -->
 
 Se juegan con el teclado o con **mandos USB** (los HID, como DualShock 4, DualSense, 8BitDo o los genéricos, y los Xbox 360 y
 Xbox One / Series por cable; dos jugadores). El botón **Mandos** muestra los conectados, el mando en vivo y deja cambiar cada

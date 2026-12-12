@@ -13,7 +13,10 @@ Antes de tocar GitHub comprueba, y para si algo no cuadra:
   3. que tu main solo va por delante de GitHub. Si GitHub tiene commits que tu no (y tu nada nuevo), los trae (--ff-only);
      si los dos teneis commits distintos, para y explica que hacer;
   4. que ningun archivo de lo que se sube pasa de 50 MB ni parece una clave (.env, .pem, id_rsa, .conf de la VPN);
-  5. make ci-nucleo (lo mismo que comprueba GitHub al arrancar SOMA en QEMU).
+  5. las pruebas: en Linux, make ci-nucleo (lo mismo que comprueba GitHub). En el Mac (SOMA_752_PUBLICAR_MAC) se compila
+     dentro de Docker, con el contenedor de ejecutar.py (el x86_64-elf-gcc del Mac no trae las cabeceras de C que piden las
+     bibliotecas de video), con -Werror y el limite de tamano, y se arranca SOMA en el QEMU del Mac; las demas pruebas en QEMU
+     las pasa GitHub Actions en cada subida.
 Despues: git push origin main.
 
 La imagen del pendrive no va en git (cada una eran 27 MB mas en el historial para siempre): con --imagen se hace con
@@ -21,6 +24,7 @@ construyeimagen.py --carpeta y se sube como Release de GitHub con la herramienta
 La primera vez que se ejecuta, si la imagen esta en git, la saca del indice en un commit (el archivo sigue en tu carpeta).
 """
 import os
+import platform
 import re
 import subprocess
 import sys
@@ -121,11 +125,50 @@ def revisa_lo_que_sube(ref):
              + "\n".join(f"    {r} ({t / 1e6:.1f} MB)" for r, t in grandes))
 
 
+DOCKER_IMAGE = "soma-toolchain"
+
+
+def pruebas_docker(log):
+    """SOMA_752_PUBLICAR_MAC: compilar como en ejecutar.py (Docker) y arrancar en el QEMU del equipo."""
+    if subprocess.run("command -v docker", shell=True, capture_output=True).returncode != 0:
+        para("Para comprobar antes de subir hace falta Docker (el mismo con el que compilas). Instala Docker Desktop, o sube\n"
+             "sin comprobar con: python3 publicar.py --sin-pruebas (GitHub lo comprobara igualmente).")
+    if subprocess.run(["docker", "info"], capture_output=True).returncode != 0:
+        para("Docker no esta en marcha: abre Docker Desktop y vuelve a ejecutarme.")
+    if subprocess.run(["docker", "image", "inspect", DOCKER_IMAGE], capture_output=True).returncode != 0:
+        print(f"Preparando el contenedor {DOCKER_IMAGE} (solo la primera vez, unos minutos) ...", flush=True)
+        if subprocess.run(["docker", "build", "--platform", "linux/amd64", "-t", DOCKER_IMAGE, "."], cwd=RAIZ).returncode != 0:
+            para("No se pudo preparar el contenedor de Docker.")
+    t0 = time.time()
+    print(f"Compilando en Docker con -Werror (unos minutos; la salida va a {log.relative_to(RAIZ)}) ...", flush=True)
+    orden = ["docker", "run", "--rm", "--platform", "linux/amd64", "-u", f"{os.getuid()}:{os.getgid()}",
+             "-v", f"{RAIZ}:/soma", "-w", "/soma", DOCKER_IMAGE, "sh", "-c",
+             "make -j4 ARCH=x86_64 WERROR=1 && make ARCH=x86_64 size-check SIZE_FALLAR=90"]
+    with log.open("w") as f:
+        rc = subprocess.run(orden, cwd=RAIZ, stdout=f, stderr=subprocess.STDOUT).returncode
+    if rc != 0:
+        cola = log.read_text(errors="replace").splitlines()[-25:]
+        para("La compilacion en Docker ha fallado. Lo ultimo de la salida (pasaselo a Claude):\n" + "\n".join("    " + l for l in cola))
+    print(f"compilacion: bien ({(time.time() - t0) / 60:.1f} min)")
+    if subprocess.run("command -v qemu-system-x86_64", shell=True, capture_output=True).returncode != 0:
+        print("(sin qemu-system-x86_64 en este equipo: el arranque lo comprobara GitHub)")
+        return
+    with log.open("a") as f:
+        rc = subprocess.run(["make", "ARCH=x86_64", "boot-smoke", "BOOT_MAX_S=90"], cwd=RAIZ, stdout=f, stderr=subprocess.STDOUT).returncode
+    if rc != 0:
+        cola = log.read_text(errors="replace").splitlines()[-15:]
+        para("SOMA no arranca en QEMU. Lo ultimo de la salida (pasaselo a Claude):\n" + "\n".join("    " + l for l in cola))
+    print("arranque en QEMU: bien")
+
+
 def pruebas():
     if SIN_PRUEBAS:
         print("(sin make ci-nucleo)")
         return
     log = RAIZ / "build" / "publicar_ci.log"
+    if os.environ.get("PUBLICAR_SO", platform.system()) != "Linux" and os.environ.get("PUBLICAR_PRUEBAS") != "make":
+        log.parent.mkdir(exist_ok=True)
+        return pruebas_docker(log)
     log.parent.mkdir(exist_ok=True)
     print(f"make ci-nucleo (unos 10 minutos; la salida va a {log.relative_to(RAIZ)}) ...", flush=True)
     t0 = time.time()

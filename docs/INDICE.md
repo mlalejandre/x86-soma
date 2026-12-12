@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-565 documentos.
+566 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 752 | [publicar.py comprueba en el Mac con Docker](PARCHE_752_PUBLICAR_MAC.md) |
 | 751 | [aplicar parches y publicar en GitHub sin dolores de cabeza](PARCHE_751_PUBLICAR.md) |
 | 750 | [listo para publicar en GitHub (parches 690 a 749)](PARCHE_750_GITHUB.md) |
 | 749 | [tus notas y tu descripción, con la letra de la interfaz](PARCHE_749_NOTAS_PROPORCIONALES.md) |

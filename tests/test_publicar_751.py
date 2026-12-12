@@ -194,6 +194,22 @@ def main():
         rc, out = publica("--imagen", env=dict(ENV, PATH=str(sinbin)))
         ck(rc == 2 and "gh" in out, "sin gh, --imagen explica como instalarlo:\n" + out)
 
+        # 15 (SOMA_752_PUBLICAR_MAC). en el Mac compila dentro de Docker (un docker de mentira apunta lo que se le pide)
+        falso = td / "binmac"; falso.mkdir()
+        (falso / "docker").write_text("#!/bin/sh\necho \"$@\" >> " + str(td / "docker.txt") + "\nexit 0\n"); (falso / "docker").chmod(0o755)
+        escribe(autor / "Makefile", "ci-nucleo:\n\t@exit 1\nboot-smoke:\n\t@echo arranca\n"); commit(autor, "SOMA_762: makefile del mac")
+        rc, out = publica(env=dict(ENV, PUBLICAR_SO="Darwin", PATH=str(falso) + ":" + os.environ["PATH"]))
+        hecho = (td / "docker.txt").read_text() if (td / "docker.txt").exists() else ""
+        ck(rc == 0 and "compilacion: bien" in out and "make -j4 ARCH=x86_64 WERROR=1" in hecho and "soma-toolchain" in hecho,
+           "en el Mac compila en Docker (y no usa make ci-nucleo):\n" + out + hecho)
+        sindock = td / "binsd"; sindock.mkdir()
+        for h in ("git", "make", "sh"):
+            if shutil.which(h):
+                os.symlink(shutil.which(h), sindock / h)
+        escribe(autor / "src" / "i.c", "int i;\n"); commit(autor, "SOMA_763: i")
+        rc, out = publica(env=dict(ENV, PUBLICAR_SO="Darwin", PATH=str(sindock)))
+        ck(rc == 2 and "Docker" in out, "en el Mac sin Docker lo dice y no sube:\n" + out)
+
         # 14. --simular no toca nada
         escribe(autor / "src" / "h.c", "int h;\n"); commit(autor, "SOMA_761: h")
         antes = g(gh, "rev-parse", "main")[1].strip()

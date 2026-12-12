@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_752_PUBLICAR_MAC -->
+### publicar.py en el Mac (752)
+- En el Mac las pruebas se compilan dentro de Docker (el contenedor de `ejecutar.py`; el `x86_64-elf-gcc` del Mac no trae
+  `stdio.h` para las bibliotecas de video) y SOMA se arranca en el QEMU del Mac. Ver `docs/PARCHE_752_PUBLICAR_MAC.md`.
+
 <!-- SOMA_751_PUBLICAR -->
 ### Aplicar parches y publicar sin dolores de cabeza (751)
 - `aplicarparches.py`: un commit por parche (`git am --3way`), solo con la copia limpia, reconoce lo ya aplicado por el numero
