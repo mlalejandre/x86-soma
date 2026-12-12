@@ -158,7 +158,7 @@ TEMAS = {
     "pruebas": (["tools/pruebas_rapidas.py", "tools/cc_cache.py", "tools/prueba_aarch64.py", "Makefile", "docs/PARCHE_374_PRUEBAS_RAPIDAS.md"],
                 "las pruebas: make test-rapido (paralelo y con cache) y make test-aarch64"),
     "compilar": (["Makefile", "ejecutar.py", "construyeimagen.py", "Dockerfile", "linker_*.ld", "protected.txt",
-                  "aplicarparches.py", "publicar.py", "tests/test_publicar_751.py", "docs/PARCHE_751_PUBLICAR.md", "docs/PARCHE_752_PUBLICAR_MAC.md", "docs/PARCHE_753_SESION.md", "docs/PARCHE_754_LIMPIEZA.md", "docs/EMPEZAR_SESION.md", "tools/prepara_sesion.sh", "CLAUDE.md"],   # SOMA_751_PUBLICAR
+                  "aplicarparches.py", "publicar.py", "tests/test_publicar_751.py", "docs/PARCHE_751_PUBLICAR.md", "docs/PARCHE_752_PUBLICAR_MAC.md", "docs/PARCHE_753_SESION.md", "docs/PARCHE_754_LIMPIEZA.md", "docs/PARCHE_755_LEEME_IMAGEN.md", "docs/EMPEZAR_SESION.md", "tools/prepara_sesion.sh", "CLAUDE.md"],   # SOMA_751_PUBLICAR
                  "compilacion y arranque"),
     # SOMA_430_GITHUB: temas de los parches 387 a 429
     "minero": (["src/core/minero_*.[ch]", "src/core/ntfs.[ch]", "src/core/ntfsw.[ch]", "src/core/ext4.[ch]", "src/core/ext4w.[ch]", "src/core/fat.[ch]",

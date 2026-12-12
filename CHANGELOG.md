@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_755_LEEME_IMAGEN -->
+### publicar.py --imagen deja la copia limpia (755)
+- Tras publicar la imagen, `imagen/LEEME.md` vuelve a ser el de git (construyeimagen.py lo reescribe con la fecha), y
+  aplicarparches.py ya no se encuentra cambios sin confirmar. Ver `docs/PARCHE_755_LEEME_IMAGEN.md`.
+
 <!-- SOMA_754_LIMPIEZA -->
 ### Limpieza de la raiz (754)
 - Fuera `prompt.txt` (el mensaje de inicio de la epoca de los parches en Python; lo sustituye `docs/EMPEZAR_SESION.md`) y

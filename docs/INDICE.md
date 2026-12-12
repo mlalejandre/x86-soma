@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-568 documentos.
+569 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 755 | [después de publicar la imagen, la copia sigue limpia](PARCHE_755_LEEME_IMAGEN.md) |
 | 754 | [fuera dos archivos sueltos que ya no se usan](PARCHE_754_LIMPIEZA.md) |
 | 753 | [todo listo para empezar una sesión de cero](PARCHE_753_SESION.md) |
 | 752 | [publicar.py comprueba en el Mac con Docker](PARCHE_752_PUBLICAR_MAC.md) |

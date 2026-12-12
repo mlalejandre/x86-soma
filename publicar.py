@@ -189,6 +189,15 @@ def comprueba_gh():
 
 
 def publica_imagen():
+    try:
+        return _publica_imagen()
+    finally:
+        # SOMA_755_LEEME_IMAGEN: construyeimagen.py reescribe imagen/LEEME.md con la fecha y el tamano de esta imagen; el de git es
+        # el general (la imagen esta en las Releases). Se deja como estaba para que la copia siga limpia.
+        git("checkout", "-q", "--", "imagen/LEEME.md")
+
+
+def _publica_imagen():
     print("\nHaciendo la imagen del pendrive (construyeimagen.py --carpeta) ...", flush=True)
     if subprocess.run([sys.executable, "construyeimagen.py", "--carpeta"], cwd=RAIZ).returncode != 0:
         print("La imagen no se pudo hacer; el codigo ya esta subido.")

@@ -210,6 +210,16 @@ def main():
         rc, out = publica(env=dict(ENV, PUBLICAR_SO="Darwin", PATH=str(sindock)))
         ck(rc == 2 and "Docker" in out, "en el Mac sin Docker lo dice y no sube:\n" + out)
 
+        # 16 (SOMA_755_LEEME_IMAGEN). tras --imagen, imagen/LEEME.md queda como en git (construyeimagen lo reescribe)
+        escribe(autor / "imagen" / "LEEME.md", "leeme"); commit(autor, "leeme de la imagen")
+        escribe(autor / "construyeimagen.py", "import pathlib; pathlib.Path('imagen/LEEME.md').write_text('reescrito'); "
+                "pathlib.Path('imagen/x.img.xz').write_text('x')\n"); commit(autor, "construyeimagen de mentira")
+        falsogh = td / "bingh"; falsogh.mkdir()
+        (falsogh / "gh").write_text("#!/bin/sh\n[ \"$1 $2\" = \"release view\" ] && exit 1\nexit 0\n"); (falsogh / "gh").chmod(0o755)
+        rc, out = publica("--imagen", "--sin-pruebas", env=dict(ENV, PATH=str(falsogh) + ":" + os.environ["PATH"]))
+        ck(rc == 0 and "Release" in out and (autor / "imagen" / "LEEME.md").read_text() == "leeme"
+           and g(autor, "status", "--porcelain")[1].strip() == "", "tras --imagen la copia sigue limpia:\n" + out)
+
         # 14. --simular no toca nada
         escribe(autor / "src" / "h.c", "int h;\n"); commit(autor, "SOMA_761: h")
         antes = g(gh, "rev-parse", "main")[1].strip()
