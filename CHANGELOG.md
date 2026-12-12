@@ -6,6 +6,14 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_756_CI_MAC_GESTOR -->
+### La CI del Mac, en verde otra vez (756)
+- `test_gestor_app_733` (733) compilaba las fuentes de `web_font.c`, que van incrustadas con secciones ELF en ensamblador y no
+  ensamblan en macOS: la CI del Mac se paraba ahí. Ahora, como `test_memview_283` y `test_chatapp_285`, en el Mac se omite
+  diciéndolo (en Linux x86_64 sigue siendo obligatoria).
+- `tools/audit.py --strict` avisa de cualquier prueba del Makefile que compile un archivo así sin protegerla, para que la CI de
+  Linux lo diga antes que la del Mac. Prueba: `tests/test_audit_mac_756.py`. Ver `docs/PARCHE_756_CI_MAC_GESTOR.md`.
+
 <!-- SOMA_755_LEEME_IMAGEN -->
 ### publicar.py --imagen deja la copia limpia (755)
 - Tras publicar la imagen, `imagen/LEEME.md` vuelve a ser el de git (construyeimagen.py lo reescribe con la fecha), y

@@ -123,6 +123,8 @@ python3 tools/github_check.py --completo --clang   # ANTES DE CADA PUBLICACION: 
 - `printf` con formatos que cuadren; sin variables sin usar.
 - El Mac de la CI es **ARM** (Apple Silicon): una prueba que incluya código con ensamblador x86 (drivers, `memfn.h`, `io.h`) va
   dentro de `if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then ...; else echo "...: SE OMITE"; fi`.
+  Igual una prueba que compile `web_font.c` (fuentes incrustadas con `.section .rodata`, ELF): `if $(HOST_CC) ...; then ...;
+  else echo "...: SE OMITE"; fi` (`audit.py --strict` lo vigila).  <!-- SOMA_756_CI_MAC_GESTOR -->
 - Lo que gcc perdona y clang no: estructuras sin inicializar que una función libera (`pt_carga` sustituye la partitura).
   Para probar sin Mac: `clang --target=aarch64-linux-gnu -fsigned-char` compila las pruebas como allí.
 - En las pruebas, nada de `sprintf`/`vsprintf`/`gets`/`tmpnam`/`mktemp`/`vfork` (el SDK de macOS las marca obsoletas): `snprintf`.

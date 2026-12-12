@@ -85,6 +85,44 @@ def mac_check(root: Path):
             if rel not in SETJMP_PERMITIDOS:
                 for m in sj_re.finditer(sin):
                     out.append((rel, i, "__builtin_" + m.group(1) + ": clang no lo tiene en AArch64; usa salto.h"))
+    out += mac_secciones_elf(root)                      # SOMA_756_CI_MAC_GESTOR
+    return out
+
+
+# SOMA_756_CI_MAC_GESTOR: las fuentes incrustadas con ensamblador ELF (".section .rodata" ... ".previous", p. ej. web_font.c) no
+# ensamblan en macOS (Mach-O). Una prueba del Makefile que compile uno de esos archivos tiene que ir en "if ...; else ... SE OMITE".
+ELF_ASM_RE = re.compile(r'\.section \.rodata|#include\s+"(?:web_fontdata|web_fuentes_extra)\.h"')
+
+
+def mac_secciones_elf(root: Path):
+    mk = root / "Makefile"
+    if not mk.is_file():
+        return []
+    con_elf = set()
+    for base in ("src", "tests"):
+        d = root / base
+        if not d.is_dir():
+            continue
+        for p in d.rglob("*.c"):
+            if ELF_ASM_RE.search(p.read_text(encoding="utf-8", errors="replace")):
+                con_elf.add(p.relative_to(root).as_posix())
+    out = []
+    lineas = mk.read_text(encoding="utf-8", errors="replace").splitlines()
+    i = 0
+    while i < len(lineas):
+        n, linea = i + 1, lineas[i]
+        while linea.endswith("\\") and i + 1 < len(lineas):
+            i += 1
+            linea = linea[:-1] + " " + lineas[i]
+        i += 1
+        if "[prueba]" not in linea or "SE OMITE" in linea:
+            continue
+        for f in sorted(con_elf):
+            if re.search(r"(?<![\w/])" + re.escape(f) + r"(?!\w)", linea):
+                m = re.search(r"\[prueba\] ([\w.-]+)", linea)
+                out.append(("Makefile", n, f"{m.group(1) if m else 'prueba'}: compila {f} (secciones ELF, no ensambla en macOS);"
+                            " ponla en if ...; else ... SE OMITE"))
+                break
     return out
 
 
