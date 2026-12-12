@@ -86,7 +86,7 @@ TEMAS = {
                    "third_party/micropython/LEEME_SOMA.md", "tests/prueba_python_237.py",
                    "tests/prueba_python_239.py", "tests/test_coder_py_239.c", "src/apps/coder_core.*", "src/ui/gui_lang.c"]),
     "t480s":      ("portatil ThinkPad T480s: ACPI, energia, teclado, USB, audio, WiFi, arranque", ["src/arch/x86_64/*", "src/ui/console.c",
-                   "construyeimagen.py", "ejecutar.py", "grub/*"]),
+                   "construyeimagen.py", "ejecutar.py", "grub/*", "aplicarparches.py", "publicar.py"]),   # SOMA_751_PUBLICAR
     "herramientas": ("scripts del anfitrion y pruebas", ["*.py", "tools/*", "tests/*", "Makefile", "Dockerfile"]),
     # SOMA_301_EXPORTAR: temas de los ultimos avances (parches 250-300)
     "ia":         ("la IA de SOMA: el agente, el camino de cada peticion (LCM o modelo), el LLM y la memoria",

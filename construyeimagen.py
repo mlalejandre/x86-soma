@@ -159,7 +159,9 @@ def comprimir(img, xz):
 # ------------------------------------------------------------------ opcion 2: carpeta para el repositorio
 LEEME_CARPETA = """# SOMA {ver} — imagen lista para el pendrive (opción rápida)
 
-Esta carpeta trae SOMA **ya compilado** como imagen de disco. Solo tienes que grabarla en un pendrive y arrancar el PC desde él.
+SOMA **ya compilado** como imagen de disco: solo tienes que grabarla en un pendrive y arrancar el PC desde él. La imagen se
+descarga de la página **Releases** del repositorio (https://github.com/mlalejandre/x86-soma/releases/latest): no va dentro de git, para que el repositorio no crezca 27 MB en
+cada versión (SOMA_751_PUBLICAR).
 Si prefieres compilarlo tú mismo, sigue las instrucciones del [README principal](../README.md#-novedad-de-la-v03-arrancar-soma-desde-un-pendrive-en-un-pc-x86_64).
 
 | Archivo | Qué es |
@@ -271,7 +273,7 @@ def opcion_carpeta():
     print(f"\n[OK] Carpeta {OUT_DIR.relative_to(ROOT)}/ lista:")
     for p in sorted(OUT_DIR.iterdir()):
         print(f"   {p.name:44s} {p.stat().st_size / 1e6:8.2f} MB")
-    print("\nPuedes subirla al repositorio tal cual (git add imagen). Las instrucciones estan en imagen/LEEME.md.")
+    print("\nPara publicarla como Release de GitHub: python3 publicar.py --imagen (SOMA_751). Las instrucciones estan en imagen/LEEME.md.")
 
 
 # ------------------------------------------------------------------ opcion 1: grabar en un pendrive

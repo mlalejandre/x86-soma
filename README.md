@@ -149,11 +149,11 @@ voz que pongas en la carpeta `modelos/` del proyecto (whisper.cpp `ggml-*.bin`, 
 
 ### ⚡ Opción rápida: imagen ya compilada
 
-En la carpeta [`imagen/`](imagen/LEEME.md) del repositorio hay una imagen de SOMA lista para grabar en el pendrive con
-**balenaEtcher** o **Rufus**, sin compilar nada; sus instrucciones para Windows, macOS y Linux están en `imagen/LEEME.md`.
+En la página [**Releases**](https://github.com/mlalejandre/x86-soma/releases/latest) del repositorio hay una imagen de SOMA lista para grabar en el pendrive con
+**balenaEtcher** o **Rufus**, sin compilar nada; sus instrucciones para Windows, macOS y Linux están en [`imagen/LEEME.md`](imagen/LEEME.md).  <!-- SOMA_751_PUBLICAR -->
 
 Si prefieres compilarla tú, usa `python3 construyeimagen.py`: compila y **graba la imagen en el pendrive** (Linux y macOS)
-o **genera la carpeta `imagen/`** (imagen comprimida + instrucciones) para publicarla. También puedes seguir los pasos de abajo.
+o **genera la carpeta `imagen/`** (imagen comprimida + instrucciones); `python3 publicar.py --imagen` la publica como Release. También puedes seguir los pasos de abajo.
 
 > ⚠️ Los pasos de abajo **borran el pendrive entero**. Comprueba dos veces que eliges el pendrive y no el disco del ordenador.
 
@@ -181,7 +181,7 @@ Si macOS dice que no puede leer un disco, es la partición `DATOS`: pulsa **Igno
 
 #### 🪟 Windows
 
-Graba la imagen de la carpeta [`imagen/`](imagen/LEEME.md) con **balenaEtcher** o **Rufus** (modo imagen DD). Para actualizar
+Graba la imagen de la página [Releases](https://github.com/mlalejandre/x86-soma/releases/latest) con **balenaEtcher** o **Rufus** (modo imagen DD). Para actualizar
 después sin perder nada, hazlo desde Linux o macOS con `construyeimagen.py --grabar`.
 
 Un pendrive preparado a mano con las dos particiones antiguas (`SOMA` y `SOMADATA`) sigue arrancando y guardando, pero sin
@@ -766,6 +766,7 @@ Consolas guia (747): bienvenida en tres pasos, juegos del catalogo aparte, contr
 Consolas fluida (748): buscar hasta 4 veces mas rapido y contador de saltos para encontrar tirones; ver `docs/PARCHE_748_FLUIDEZ.md`.  <!-- SOMA_748_FLUIDEZ -->
 Notas proporcionales (749): tus notas y tu descripcion con la letra de la interfaz; ver `docs/PARCHE_749_NOTAS_PROPORCIONALES.md`.  <!-- SOMA_749_NOTAS -->
 Publicacion (750): documentacion y exportadores al dia y comprobaciones de GitHub en verde; ver `docs/PARCHE_750_GITHUB.md`.  <!-- SOMA_750_GITHUB -->
+Publicar (751): un commit por parche con `aplicarparches.py` y `python3 publicar.py` para subir a GitHub; la imagen, en las Releases; ver `docs/PARCHE_751_PUBLICAR.md`.  <!-- SOMA_751_PUBLICAR -->
 
 Se juegan con el teclado o con **mandos USB** (los HID, como DualShock 4, DualSense, 8BitDo o los genéricos, y los Xbox 360 y
 Xbox One / Series por cable; dos jugadores). El botón **Mandos** muestra los conectados, el mando en vivo y deja cambiar cada

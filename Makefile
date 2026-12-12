@@ -1371,6 +1371,7 @@ test:
 	python3 tests/test_size_check_310.py      # SOMA_310_PRESUPUESTO
 	python3 tests/test_programas_mod_643.py   # SOMA_643_PROGRAMAS_MODULO
 	python3 tests/test_github_ci_645.py   # SOMA_645_GITHUB_ESTABLE
+	@echo "[prueba] test_publicar_751"; python3 tests/test_publicar_751.py   # SOMA_751_PUBLICAR: aplicarparches (un commit por parche) y publicar.py
 	python3 tests/test_srcfs_pack.py --emit build/tests/srcfs.img build/tests/srcfs.manifest
 	./build/tests/test_srcfs build/tests/srcfs.img build/tests/srcfs.manifest
 	./build/tests/test_srcfs build/tests/srcfs.img build/tests/srcfs.manifest --roto   # SOMA_453_SRCFS_LZMA: disco estropeado

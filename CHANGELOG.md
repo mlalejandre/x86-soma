@@ -6,6 +6,14 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_751_PUBLICAR -->
+### Aplicar parches y publicar sin dolores de cabeza (751)
+- `aplicarparches.py`: un commit por parche (`git am --3way`), solo con la copia limpia, reconoce lo ya aplicado por el numero
+  del commit y, si un parche no entra, lo deshace entero: nunca deja conflictos a medias.
+- `publicar.py`: comprueba (copia limpia, solo por delante de GitHub, sin archivos enormes ni claves), pasa `make ci-nucleo` y
+  hace `git push`; `--imagen` publica la imagen del pendrive como Release de GitHub (fuera de git). Ver
+  `docs/PARCHE_751_PUBLICAR.md`.
+
 <!-- SOMA_750_GITHUB -->
 ### Listo para publicar en GitHub (750)
 - README (aviso de la publicacion 690-750 y el apartado Consolas con los 25 sistemas), CLAUDE.md (estado hasta el 750 y como se

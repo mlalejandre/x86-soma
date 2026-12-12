@@ -1,6 +1,8 @@
 # SOMA 0.3-prebeta — imagen lista para el pendrive (opción rápida)
 
-Esta carpeta trae SOMA **ya compilado** como imagen de disco. Solo tienes que grabarla en un pendrive y arrancar el PC desde él.
+SOMA **ya compilado** como imagen de disco: solo tienes que grabarla en un pendrive y arrancar el PC desde él. La imagen se
+descarga de la página **Releases** del repositorio (https://github.com/mlalejandre/x86-soma/releases/latest): no va dentro de git, para que el repositorio no crezca 27 MB en
+cada versión (SOMA_751_PUBLICAR).
 Si prefieres compilarlo tú mismo, sigue las instrucciones del [README principal](../README.md#-novedad-de-la-v03-arrancar-soma-desde-un-pendrive-en-un-pc-x86_64).
 
 | Archivo | Qué es |

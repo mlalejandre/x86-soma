@@ -87,3 +87,6 @@ correo.conf
 .zim_a_soma_temporal/
 # SOMA_645_GITHUB_ESTABLE: dependencias que deja gcc -MMD si se compila fuera de make (no van al repositorio)
 /*.d
+# SOMA_751_PUBLICAR: la imagen del pendrive va en las Releases de GitHub (publicar.py --imagen), no en git
+imagen/*.img.xz
+imagen/*.img.xz.sha256

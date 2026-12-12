@@ -383,6 +383,15 @@ huellas 06cb:009a (con el portátil delante; emparejar y cargar firmware solo co
 De Presentaciones quedan: celdas combinadas, selección de varios elementos y el libro de Excel dentro de los gráficos del .pptx;
 de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «demasiado corta»).  <!-- SOMA_640_GITHUB -->
 
+## Cómo llegan los parches a GitHub  <!-- SOMA_751_PUBLICAR -->
+
+- Antes de cada tanda: `git fetch` y partir de `origin/main` (lo que el autor ya publicó), con los parches de la tanda encima.
+- Cada parche es **un commit** y se entrega con `git format-patch -1 --binary --stdout > parche_NNN_nombre.patch`.
+- Antes de entregarlo, además de `make ci-nucleo`: `make test-rapido` (las pruebas del anfitrión; `ci-nucleo` no las pasa) y
+  `python3 tools/github_check.py`. Así los fallos no se acumulan hasta la publicación (lo que pasó en el 750).
+- El autor los aplica con `python3 aplicarparches.py` (un commit por parche, nunca a medias) y sube con `python3 publicar.py`
+  (comprueba, `make ci-nucleo` y `git push`; `--imagen` publica la imagen del pendrive como Release de GitHub, que ya no va en git).
+
 ## Para empezar una tarea
 
 1. Leer el apartado de `CHANGELOG.md` y el `docs/PARCHE_*.md` de lo que se va a tocar (o `python3 tools/exporta_para_claude.py
