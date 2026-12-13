@@ -455,6 +455,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   `fm_extra.inc`.  <!-- SOMA_768_ARCHIVOS_AUDITORIA -->
 - **769** renombrar en lote: `fm_lote.h` (puro, los nombres) y `fm_lote.inc` (el diálogo `FM_MODAL_LOTE`); deshacer con
   `0x80` = carpeta.  <!-- SOMA_769_RENOMBRAR_LOTE -->
+- **770** pestañas en Archivos: `fm_pestanas.h` (puro) y `fm_pestanas.inc`; la que se ve vive en la ventana, las otras en
+  `fm_tab`.  <!-- SOMA_770_PESTANAS -->
 
 Para trabajar en Consolas:
 
@@ -491,7 +493,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   Hechos: 762 el motor de operaciones, 763 la selección múltiple, 764 arrastrar y soltar en Archivos, 765 soltar en las
   aplicaciones, 766 fechas y nombres largos y 767 buscar en las subcarpetas. Siguen: las aplicaciones como origen (una imagen
   del navegador, un adjunto de Correo...). Pedido el 13-12 (en este orden): 768 Abrir con, favoritos, ocultos y expulsar (hecho);
-  769 renombrar en lote (hecho); 770 pestañas; 771 el escritorio con archivos (soltar en el escritorio pregunta si ordenarlo por tipo;
+  769 renombrar en lote (hecho); 770 pestañas (hecho); 771 el escritorio con archivos (soltar en el escritorio pregunta si ordenarlo por tipo;
   clic derecho > Ordenar); 772 el dock (esquina opuesta a la barra, papelera, lanzadores arrastrados desde el menú de SOMA,
   se oculta solo).
 

@@ -123,6 +123,8 @@ struct fm_undo { char from[FM_PATH]; char to[FM_PATH]; uint8_t store; };
 /* SOMA_214_ARCHIVOS: varias ventanas del explorador. Carpeta, lista, seleccion, orden, vista, filtro, historial, menus y
  * dialogos viven en una instancia por ventana; la Biblioteca, el deshacer y la cache de miniaturas se comparten. */
 struct fm_hist { uint8_t view, cat; char path[FM_PATH]; };
+#include "fm_pestanas.h"     /* SOMA_770_PESTANAS */
+struct fm_tab;
 struct fm_crumb { int32_t x, w; uint8_t view, cat; const char *label; uint8_t llen; uint16_t plen; };
 struct fm_inst {
     struct fm_item *file_list; int file_cap;                      /* SOMA_740: crece al listar (256, 512... hasta MAX_FM_FILES) */
@@ -157,12 +159,15 @@ struct fm_inst {
     /* SOMA_767_BUSCAR: la busqueda que se ve (su numero), cuantos resultados se han puesto ya, si ya se ordeno, de que vista venia */
     uint32_t busca_gen; int busca_visto, busca_orden, busca_vista, busca_mira;
     int side_scroll;           /* SOMA_768: la barra lateral se desplaza con la rueda (favoritos y USB no siempre caben) */
+    /* SOMA_770_PESTANAS: las pestanas (se piden al abrir la segunda), la que se ve, la del raton (x2, +1 en su x) y la de soltar */
+    struct fm_tab *tabs; int ntabs, tab_act, tab_hover, arr_tab;
 };
 #define FM_INST_MAX 8
 static void fm_inst_defaults(struct fm_inst *p)
 {
     char *b = (char *)p; for (size_t i = 0; i < sizeof *p; ++i) b[i] = 0;
     p->selected_idx = -1; p->sort_mode = FM_SORT_NAME_ASC; p->ancla = -1; p->colapsa = -1; p->pulsa = -1; p->arr_sobre = -1; p->arr_lado = -1;
+    p->tab_hover = -1; p->arr_tab = -1;                           /* SOMA_770_PESTANAS */
     const char *w = "/usuario"; int k = 0; while (w[k]) { p->current_folder[k] = w[k]; k++; } p->current_folder[k] = 0;
     p->fm_view = FV_RAM; p->modal_mode = FM_MODAL_NONE; p->g_vis_rows = 10;
     p->fm_hover = -1; p->fm_hover_ui = -1; p->fm_hover_side = -1; p->fm_ctx_hover = -1; p->g_vis_cols = 1; p->fm_hpos = -1;
@@ -1307,7 +1312,8 @@ static void fl_make(struct fl *L, uint32_t wx, uint32_t wy, uint32_t ww, uint32_
     L->srch_x = r - L->srch_w;
     L->crumb_x = x; L->crumb_w = L->srch_x - (L->srch_w ? 8 : 0) - x; if (L->crumb_w < 40) L->crumb_w = 40;
     L->side_w = L->w < 620 ? 150 : 196;
-    L->body_y = L->y + FM_TB_H; L->st_y = L->y + L->h - FM_ST_H; L->body_h = L->st_y - L->body_y; if (L->body_h < 40) L->body_h = 40;
+    L->body_y = L->y + FM_TB_H + (FMI->ntabs >= 2 ? FMP_ALTO : 0);   /* SOMA_770_PESTANAS: la tira */
+    L->st_y = L->y + L->h - FM_ST_H; L->body_h = L->st_y - L->body_y; if (L->body_h < 40) L->body_h = 40;
     L->main_x = L->x + L->side_w; L->main_w = L->w - L->side_w;
     L->det_w = L->main_w >= 660 ? 280 : 0;
     L->det_x = L->x + L->w - L->det_w;
@@ -1511,7 +1517,8 @@ enum { FMI_OPEN = 1, FMI_CUT, FMI_COPY, FMI_PASTE, FMI_REN, FMI_DEL, FMI_NFOL, F
        FMI_ARC_AQUI, FMI_ARC_CARPETA, FMI_ARC_ZIP, FMI_ARC_DLG,   /* SOMA_460_COMPRESOR */
        FMI_RECUPERA, FMI_VACIA,                                    /* SOMA_603_PAPELERA */
        FMI_UBICA,                                                  /* SOMA_767_BUSCAR: abrir la carpeta que lo contiene */
-       FMI_ACON, FMI_FAV, FMI_OCULTOS, FMI_EXPULSA };              /* SOMA_768_ARCHIVOS_AUDITORIA */
+       FMI_ACON, FMI_FAV, FMI_OCULTOS, FMI_EXPULSA,                /* SOMA_768_ARCHIVOS_AUDITORIA */
+       FMI_PESTANA };                                              /* SOMA_770_PESTANAS */
 struct fm_mi { const char *label; const char *key; int id; };
 static const struct fm_mi fm_menu_item[] = {
     { "Abrir", "Intro", FMI_OPEN }, { "Abrir con...", 0, FMI_ACON }, { 0, 0, 0 },
@@ -1556,7 +1563,8 @@ static const struct fm_mi fm_menu_bg[] = {                       /* SOMA_768: si
     { "Pegar", "Ctrl+V", FMI_PASTE }, { 0, 0, 0 },
     { "Organizar por categor\xC3\xAD" "as", 0, FMI_ORG }, { "Actualizar", 0, FMI_REF }, { 0, 0, 0 },
     { "Ver como iconos", 0, FMI_VIEW }, { "Mostrar archivos ocultos", "Ctrl+H", FMI_OCULTOS },
-    { "A\303\261adir a favoritos", 0, FMI_FAV }, { "Expulsar este USB", 0, FMI_EXPULSA },
+    { "A\303\261adir a favoritos", 0, FMI_FAV }, { "Expulsar este USB", 0, FMI_EXPULSA }, { 0, 0, 0 },
+    { "Nueva pesta\303\261a", "Ctrl+T", FMI_PESTANA },               /* SOMA_770_PESTANAS */
 };
 #define FM_CTX_W 240
 #define FM_CTX_IH 26
@@ -1585,7 +1593,8 @@ static int fm_menu_enabled(int id) {
     case FMI_CUT: case FMI_COPY: case FMI_DEL: return (it && it->store != ST_VIRT) || fm_n_sel() > 1;
     case FMI_PASTE: return fm_real() && clip_kind && clip_kind() != 0;
     case FMI_NFOL: case FMI_NFIL: case FMI_ORG: return fm_real();
-    case FMI_ACON: return it && !it->is_dir && it->store != ST_VIRT;                 /* SOMA_768_ARCHIVOS_AUDITORIA */
+    case FMI_ACON: return it && it->store != ST_VIRT && (!it->is_dir || (it->store == ST_RAM && fm_n_sel() <= 1));   /* SOMA_768 (770: en una carpeta, abrirla en una pestana) */
+    case FMI_PESTANA: return (fm_view == FV_RAM || fm_view == FV_BUSCA) && FMI->ntabs < FMP_MAX;   /* SOMA_770_PESTANAS */
     case FMI_FAV: { const char *r = fm_ctx_kind ? current_folder : (it && it->is_dir && it->store == ST_RAM ? it->full_path : 0);
                     return r && fm_view == FV_RAM && fm_es_unid(r) && !str_eq(r, "/usuario"); }
     case FMI_EXPULSA: return fm_view == FV_RAM && vfs_es_usb(current_folder) && !medios_es_raiz(current_folder);
@@ -1619,6 +1628,7 @@ static void fm_draw_menu(void) {
         const char *lab = m[i].label;
         if (m[i].id == FMI_VIEW) lab = fm_mode == 1 ? "Ver como lista" : "Ver como iconos";
         if (m[i].id == FMI_REN && fm_n_sel() > 1) lab = "Renombrar en lote...";            /* SOMA_769 */
+        if (m[i].id == FMI_ACON) { struct fm_item *ai = fm_sel_item(); if (ai && ai->is_dir) lab = "Abrir en una pesta\303\261a nueva"; }   /* SOMA_770 */
         if (m[i].id == FMI_OCULTOS) lab = fm_ocultos ? "Ocultar archivos ocultos" : "Mostrar archivos ocultos";   /* SOMA_768 */
         if (m[i].id == FMI_FAV) { struct fm_item *fi = fm_sel_item(); const char *r = fm_ctx_kind ? current_folder : (fi ? fi->full_path : "");
             lab = fm_es_fav(r) >= 0 ? "Quitar de favoritos" : "A\303\261adir a favoritos"; }
@@ -1904,6 +1914,8 @@ static int fmj_mouse(const struct fl *L, int32_t mx, int32_t my, uint32_t wx, ui
 static int fmj_tecla(char c);
 static void fmj_selecciona(void);
 
+#include "fm_pestanas.inc"    /* SOMA_770_PESTANAS: pestanas en Archivos */
+
 void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int show_cursor) {
     fm_gt_budget = 1;
     fmj_recoge();                                                 /* SOMA_762_MOTOR_ARCHIVOS: si acabo, el aviso y recargar */
@@ -1963,6 +1975,8 @@ void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t w
         fb_reset_clip();
         if (fm_filter_len) { int32_t cx = L.srch_x + L.srch_w - 16, cy = L.by + FM_BTN / 2; fb_line_aa((cx - 4) * 16, (cy - 4) * 16, (cx + 4) * 16, (cy + 4) * 16, 22, 0xFF8A97ADu); fb_line_aa((cx - 4) * 16, (cy + 4) * 16, (cx + 4) * 16, (cy - 4) * 16, 22, 0xFF8A97ADu); }
     }
+
+    fm_tab_dibuja(&L, arr_aqui);                                  /* SOMA_770_PESTANAS: la tira, con dos o mas */
 
     /* 2. barra lateral */
     fb_fill_rect((uint32_t)L.x, (uint32_t)L.body_y, (uint32_t)L.side_w, (uint32_t)L.body_h, KC_SIDE);
@@ -2627,7 +2641,8 @@ static int fm_menu_exec(int id, char *out_path, uint32_t max_out) {
     case FMI_ORG: fm_ask_organize(); break;
     case FMI_REF: fm_refresh(); break;
     case FMI_VIEW: fm_toggle_view(); break;
-    case FMI_ACON: fm_ask_abrir_con(); break;                     /* SOMA_768_ARCHIVOS_AUDITORIA */
+    case FMI_ACON: if (it && it->is_dir) fm_tab_nueva(it->full_path); else fm_ask_abrir_con(); break;   /* SOMA_768 (770: una carpeta, en una pestana) */
+    case FMI_PESTANA: fm_tab_nueva(current_folder); break;        /* SOMA_770_PESTANAS */
     case FMI_OCULTOS: fm_ocultos_cambia(); break;
     case FMI_EXPULSA: fm_expulsa(current_folder); break;
     case FMI_FAV: { char r[FM_PATH]; str_copy(r, fm_ctx_kind ? current_folder : (it ? it->full_path : ""), sizeof r); if (r[0]) fm_fav_cambia(r); } break;
@@ -2687,6 +2702,7 @@ int fm_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint
         if (i >= 0) return fm_menu_exec(m[i].id, out_path, max_out);
         return 0;
     }
+    if (fm_tab_click(&L, mx, my)) return 0;                       /* SOMA_770_PESTANAS */
 
     int tb = fm_tb_hit(&L, mx, my);
     if (tb != FB_SRCH && my >= L.y && my < L.y + FM_TB_H) fm_search_active = 0;
@@ -2837,6 +2853,8 @@ int fm_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t wi
     int redraw = 0, press = left_held && !fm_prev_left;
     int inside = mx >= L.x && mx < L.x + L.w && my >= L.y && my < L.y + L.h;
     fm_mx = mx; fm_my = my; fm_prev_left = left_held;
+    { int c770, h770 = fm_tab_hit(&L, mx, my, &c770); h770 = h770 * 2 + c770;   /* SOMA_770_PESTANAS: la del raton y su x */
+      if (h770 != FMI->tab_hover) { FMI->tab_hover = h770; redraw = 1; } }
     if (!left_held) { if (fm_sb_drag) redraw = 1; fm_sb_drag = 0; fm_swallow = 0; }
     if (fmj_activo()) {                                           /* SOMA_762_MOTOR_ARCHIVOS */
         redraw |= fmj_mouse(&L, mx, my, win_x, win_y, win_w, win_h);
@@ -2958,6 +2976,7 @@ void fm_handle_key(char c) {
     int mods = keyboard_last_mods(), ext = (mods & 4) != 0, ctl = (mods & 1) != 0, shf = (mods & 2) != 0;
     int cols = g_vis_cols > 0 ? g_vis_cols : 1;
     int vr = g_vis_rows > 0 ? g_vis_rows : 10;
+    if (fm_tab_tecla(c, ctl, shf)) return;                        /* SOMA_770_PESTANAS: Ctrl+T, Ctrl+W, Ctrl+Tab... */
     if (fm_search_active) {
         if (c == 27) { fm_filter[0] = '\0'; fm_filter_len = 0; fm_search_active = 0; fm_filter_changed(); }
         else if (c == '\r' || c == '\n') { fm_search_active = 0; if (fm_filter_len && (fm_view == FV_RAM || fm_view == FV_BIG)) fm_busca_lanza(); }   /* SOMA_767 */
@@ -3189,12 +3208,16 @@ int fm_arr_destino(int slot, int32_t mx, int32_t my, uint32_t wx, uint32_t wy, u
     if (slot < 1 || slot > FM_INST_MAX || !fm_insts[slot]) return 0;
     struct fm_inst *antes = FMI; FMI = fm_insts[slot];
     int ok = 0; dest[0] = 0;
-    FMI->arr_sobre = -1; FMI->arr_lado = -1; FMI->arr_aqui = 0;
+    FMI->arr_sobre = -1; FMI->arr_lado = -1; FMI->arr_aqui = 0; FMI->arr_tab = -1;
     struct fl L; fl_make(&L, wx, wy, ww, wh);
     char d[FOP_RUTA]; d[0] = 0;
-    int idx = fm_item_at(&L, mx, my), sh = side_hit(&L, mx, my);
+    int idx = fm_item_at(&L, mx, my), sh = side_hit(&L, mx, my), c770, tk = fm_tab_hit(&L, mx, my, &c770);
     if (modal_mode != FM_MODAL_NONE) { FMI = antes; return 0; }
-    if (idx >= 0 && file_list[idx].is_dir && file_list[idx].store != ST_VIRT) {          /* sobre una carpeta: dentro de ella */
+    if (tk >= 0) {                                                                         /* SOMA_770_PESTANAS: sobre una pestana */
+        str_copy(d, tk == FMI->tab_act ? current_folder : FMI->tabs[tk].path, sizeof d);
+        if (tk == FMI->tab_act && fm_view != FV_RAM) d[0] = 0;
+        FMI->arr_tab = tk;
+    } else if (idx >= 0 && file_list[idx].is_dir && file_list[idx].store != ST_VIRT) {          /* sobre una carpeta: dentro de ella */
         if (file_list[idx].store == ST_BIG) ap(d, sizeof d, "/big");
         ap(d, sizeof d, file_list[idx].full_path);
         FMI->arr_sobre = idx;
@@ -3207,14 +3230,14 @@ int fm_arr_destino(int slot, int32_t mx, int32_t my, uint32_t wx, uint32_t wy, u
         FMI->arr_aqui = 1;
     }
     if (d[0] && fop_soma_escribible(d) && !fm_arr_contiene(rutas, n, d) && (ctrl || !fm_arr_todas_en(rutas, n, d))) { str_copy(dest, d, max); ok = 1; }
-    if (!ok) { FMI->arr_sobre = -1; FMI->arr_lado = -1; FMI->arr_aqui = 0; }
+    if (!ok) { FMI->arr_sobre = -1; FMI->arr_lado = -1; FMI->arr_aqui = 0; FMI->arr_tab = -1; }
     ++fm_ver;
     FMI = antes;
     return ok;
 }
 void fm_arr_suelta(int slot, const char *dest, const char *rutas, uint32_t n, int copia) {
     fm_select(slot);
-    FMI->arr_sobre = -1; FMI->arr_lado = -1; FMI->arr_aqui = 0;
+    FMI->arr_sobre = -1; FMI->arr_lado = -1; FMI->arr_aqui = 0; FMI->arr_tab = -1;
     ++fm_ver;
     const char *fu[64]; const char **lista = fu; int k = 0, cap = 64;
     char *copia_r = (char *)kmalloc(n + 1);
@@ -3307,6 +3330,7 @@ void fm_inst_drop(int slot)
     if (slot < 1 || slot > FM_INST_MAX || !fm_iused[slot]) return;
     fm_iused[slot] = 0;
     if (FMI == fm_insts[slot]) FMI = &fm_inst1;
+    if (fm_insts[slot]) fm_tab_libera(fm_insts[slot]);                   /* SOMA_770_PESTANAS */
     if (slot != 1 && fm_insts[slot]) { if (fm_insts[slot]->file_list) kfree(fm_insts[slot]->file_list); kfree(fm_insts[slot]); fm_insts[slot] = 0; }   /* SOMA_740: y su lista */
 }
 int fm_inst_find(const char *path)

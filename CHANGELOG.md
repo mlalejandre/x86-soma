@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_770_PESTANAS -->
+### Archivos: pestañas (770)
+- Varias carpetas en la misma ventana: Ctrl+T (o el +), «Abrir en una pestaña nueva» en el menú de una carpeta, Ctrl+W,
+  Ctrl+Tab; cada una con su historial, y se puede soltar algo arrastrado sobre una pestaña. Ver `docs/PARCHE_770_PESTANAS.md`.
+
 <!-- SOMA_769_RENOMBRAR_LOTE -->
 ### Archivos: renombrar varios a la vez (769)
 - Con varios seleccionados, Renombrar numera («Vacaciones 1.jpg», «Vacaciones 2.jpg»...) o reemplaza un texto en todos; se ve
