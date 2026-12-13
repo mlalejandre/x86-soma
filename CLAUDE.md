@@ -439,6 +439,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).
 - **761** la carpeta de ROM de las Consolas (`/modelos/roms`) se edita desde Archivos como Mi unidad. En `fm.c` se pregunta
   siempre `fm_escribible()`, nunca `usuario_ruta_escribible` a pelo (está en `agent_policy.h`, protegido, y no la conoce).  <!-- SOMA_761_ROMS_EDITABLES -->
+- **762** copiar y mover en Archivos va por el motor `fop.c` (puro, con `struct fop_ops`; los discos en `fop_soma.c`) en el hilo
+  «archivos» (`fm_trabajo.inc`): por trozos, progreso, cancelar y conflictos. Todo lo que copie o mueva archivos (arrastrar,
+  la selección múltiple) se lanza con `fm_trabajo_lanza()`; nada copia archivos enteros en el hilo de la ventana.  <!-- SOMA_762_MOTOR_ARCHIVOS -->
 
 Para trabajar en Consolas:
 
@@ -472,7 +475,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
 ## Lo siguiente (diciembre de 2026)  <!-- SOMA_753_SESION -->
 
 - **Archivos y arrastrar y soltar** (lo pidió el autor; decide lo que sea mejor para quien lo usa).  <!-- SOMA_761_ROMS_EDITABLES -->
-  En orden: 762 el motor de operaciones (copiar y mover carpetas, en segundo plano, con progreso, cancelar y conflictos);
+  En orden: 762 el motor de operaciones (hecho);
   763 la selección múltiple (Ctrl y Mayús con clic y flechas, Ctrl+A, rectángulo, acciones en lote, F2, Supr, Ctrl+N; las letras
   saltan al nombre); 764 arrastrar y soltar (núcleo `gui_arrastre.c` y Archivos: entre volúmenes copia, en el mismo mueve, Ctrl
   copia, Mayús mueve). Después: fechas y nombres largos, búsqueda en subcarpetas, y soltar en Bloc, editor de código, visor de

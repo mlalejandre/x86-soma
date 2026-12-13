@@ -47,7 +47,9 @@ TEMAS = {
     "llm": (["docs/PARCHE_355_STRATA.md", "docs/PARCHE_356_STRATA_UNO.md", "tests/test_strata_355.py", "tests/prueba_strata_qemu_355.py", "src/agent/llm.[ch]", "src/agent/llm_proto.[ch]", "src/agent/llm_limites*.inc", "src/agent/agent.[ch]", "src/net/http.[ch]",
              "src/apps/web_net.h", "tests/test_llm_*.c"],
             "el dialogo con el modelo de lenguaje (proveedores, tamanos, llm-limites)"),
-    "archivos": (["src/apps/fm.[ch]", "src/apps/fm_edit.h", "src/apps/savedlg.[ch]", "src/apps/papelera.[ch]", "src/core/acceso.[ch]",   # SOMA_761_ROMS_EDITABLES
+    "archivos": (["src/apps/fm.[ch]", "src/apps/fm_edit.h", "src/apps/fm_trabajo.inc", "src/apps/fop.[ch]", "src/apps/fop_soma.[ch]",   # SOMA_762_MOTOR_ARCHIVOS
+                  "tests/test_fop_762.c", "tests/test_fop_soma_762.c", "tests/test_fm_trabajo_762.py", "tests/prueba_archivos_762.py", "docs/PARCHE_762_MOTOR_ARCHIVOS.md",
+                  "src/apps/savedlg.[ch]", "src/apps/papelera.[ch]", "src/core/acceso.[ch]",   # SOMA_761_ROMS_EDITABLES
                   "tests/test_fm_273.c", "tests/test_acceso_363.c", "tests/*archivos_571*", "tests/test_roms_editables_761.py",
                   "docs/PARCHE_268_ACCESO.md", "docs/PARCHE_273_ARCHIVOS.md", "docs/PARCHE_363_ACCESO_USUARIO.md", "docs/PARCHE_551_ARCHIVOS_QUIETOS.md",
                   "docs/PARCHE_603_PAPELERA.md", "docs/PARCHE_761_ROMS_EDITABLES.md"],

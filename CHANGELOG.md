@@ -6,6 +6,15 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_762_MOTOR_ARCHIVOS -->
+### Archivos: copiar y mover carpetas, en segundo plano (762)
+- Ya se pueden copiar y mover carpetas enteras, y archivos de cualquier tamaño (antes, como mucho 32 MiB y cargados enteros).
+- Se hace por detrás: si tarda, una tarjeta enseña el progreso con **Cancelar**, y se puede seguir usando Archivos.
+- Si ya hay uno con el mismo nombre, pregunta: reemplazar, conservar los dos o saltar (y «lo mismo con los demás»). Reemplazar
+  no pierde el original si algo falla. Pegar en la misma carpeta crea «nombre (copia)».
+- Mover en la misma unidad es al momento; entre Mi unidad, la carpeta de ROM y un USB, copia y borra lo que se copió bien.
+- Al acabar, un aviso dice lo que ha pasado y queda seleccionado lo pegado. Ver `docs/PARCHE_762_MOTOR_ARCHIVOS.md`.
+
 <!-- SOMA_761_ROMS_EDITABLES -->
 ### Archivos: la carpeta de ROM se edita como Mi unidad (761)
 - En la carpeta de ROM de las Consolas ya se puede renombrar, borrar, mover, cortar y pegar desde Archivos; antes solo se podía

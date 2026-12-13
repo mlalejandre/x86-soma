@@ -178,7 +178,7 @@ OBJS_CORE = \
 	$(BUILD)/browser.o $(BUILD)/web_visor.o \
 	$(BUILD)/image.o \
 	$(BUILD)/imgview.o \
-	$(BUILD)/fm.o \
+	$(BUILD)/fm.o $(BUILD)/fop.o $(BUILD)/fop_soma.o \
 	$(BUILD)/notepad.o \
 	$(BUILD)/memview.o \
 	$(BUILD)/chat.o $(BUILD)/chat_core.o $(BUILD)/chat_md.o \
@@ -1182,6 +1182,8 @@ test:
 	$(HOST_CC) $(TEST_CFLAGS) -DMED_HOST_TEST tests/test_emu_medida_759.c src/apps/emu_medida.c src/core/medidas.c -o build/tests/test_emu_medida_759 && ./build/tests/test_emu_medida_759   # SOMA_759_BANCO_SNES: megadrive medir
 	python3 tests/snes_banco_759.py build/tests/snes_banco_759.sfc && $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/apps tests/banco_emu_759.c $(BANCO_SRCS) -o build/tests/banco_emu_759_prueba && ASAN_OPTIONS=detect_leaks=0 ./build/tests/banco_emu_759_prueba comprueba build/tests/snes_banco_759.sfc   # SOMA_759_BANCO_SNES: la ROM pesada del banco hace lo que debe
 	$(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/apps -Isrc/core tests/banco_caratulas_760.c src/apps/jt_caratula.c src/apps/juegoteca.c src/core/exfat.c -o build/tests/banco_caratulas_760 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/banco_caratulas_760 --comprueba 300   # SOMA_760_CARATULAS_YA: al desplazar, las caratulas no esperan al disco
+	$(HOST_CC) $(TEST_CFLAGS) tests/test_fop_762.c src/apps/fop.c -o build/tests/test_fop_762 && ./build/tests/test_fop_762   # SOMA_762_MOTOR_ARCHIVOS: copiar y mover (conflictos, cancelar, sin espacio)
+	$(HOST_CC) $(TEST_CFLAGS) tests/test_fop_soma_762.c src/apps/fop.c src/apps/fop_soma.c src/core/unidades.c src/core/exfat.c -o build/tests/test_fop_soma_762 && ./build/tests/test_fop_soma_762   # SOMA_762_MOTOR_ARCHIVOS: sobre exFAT de verdad
 	@echo "[prueba] test_filtro_695"; $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/apps tests/test_filtro_695.c src/apps/emu_filtro.c -o build/tests/test_filtro_695 && ./build/tests/test_filtro_695   # SOMA_695_FILTROS: nitida, suave, lineas, CRT, LCD y pixel art
 	@echo "[prueba] test_juegoteca_696"; python3 tools/juegoteca_gen.py --comprobar && $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/apps tests/test_juegoteca_696.c src/apps/juegoteca.c -o build/tests/test_juegoteca_696 && ./build/tests/test_juegoteca_696   # SOMA_696_JUEGOTECA: catalogo, reconocer ROM, coleccion
 	@echo "[prueba] test_deco_731"; $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/apps -Isrc/core -Itests tests/test_deco_731.c $(DECO_SRCS) src/apps/gb.c src/apps/dmg_son.c src/apps/md_core.c src/apps/md_m68k.c src/apps/md_z80.c src/apps/md_vdp.c src/apps/md_son.c src/apps/arc_inflate.c src/core/png_enc.c src/core/tlscrypto.c src/core/crypto.c -lm -o build/tests/test_deco_731 && ./build/tests/test_deco_731   # SOMA_731_DECONSTRUCTOR: ida y vuelta de las instrucciones, PNG, un cartucho deconstruido, reconstruido identico y con cambios

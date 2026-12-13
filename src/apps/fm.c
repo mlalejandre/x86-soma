@@ -135,6 +135,7 @@ struct fm_inst {
     struct fm_hist fm_histv[16]; int fm_hn, fm_hpos;
     struct fm_crumb crumbs[24]; int ncr, cr_first;
     uint32_t visto_cambio;     /* SOMA_460_COMPRESOR: el ultimo aviso de cambio atendido */
+    uint32_t visto_trabajo;    /* SOMA_762_MOTOR_ARCHIVOS: el ultimo pegado ya seleccionado en esta ventana */
 };
 #define FM_INST_MAX 8
 static void fm_inst_defaults(struct fm_inst *p)
@@ -373,7 +374,7 @@ static int fm_escribible(const char *p) { return usuario_ruta_escribible(p) || (
 static int fm_puede(const char *p) {
     if (vfs_es_usb(p) && unid_ruta(p, 0) < 0) { fm_say(medios_es_raiz(p) || str_eq(p, "/usb") ? "En /usb solo estan los medios: entra en uno" : "Este medio USB es de solo lectura (FAT)"); return 0; }   /* SOMA_363 */
     if (fm_escribible(p)) return 1;                       /* SOMA_740_ARCHIVOS_ROMS: tus ROM, tambien */
-    fm_say("Solo puedes cambiar archivos en Mi unidad (/usuario)");
+    fm_say("Solo puedes cambiar archivos en Mi unidad (/usuario), un USB o la carpeta de ROM");
     return 0;
 }
 
@@ -1724,13 +1725,26 @@ static int fm_undo_x(const struct fl *L) { return L->x + L->w - 10 - 92; }
 /* SOMA_460_COMPRESOR: otra aplicacion (el Compresor) ha creado archivos: las ventanas que ven esa carpeta (o todas) se releen */
 static volatile uint32_t fm_cambio_n; static char fm_cambio_dir[FM_PATH];
 void fm_avisa_cambio(const char *carpeta) { ++fm_ver; str_copy(fm_cambio_dir, carpeta ? carpeta : "", sizeof(fm_cambio_dir)); fm_cambio_n++; }
+/* SOMA_762_MOTOR_ARCHIVOS: el trabajo de copiar y mover (fm_trabajo.inc, mas abajo) */
+static int fmj_activo(void);
+static int fmj_pregunta_abierta(void);
+static void fmj_recoge(void);
+static void fmj_dibuja_tarjeta(const struct fl *L);
+static void fmj_dibuja_pregunta(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh);
+static int fmj_click(const struct fl *L, int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh);
+static int fmj_mouse(const struct fl *L, int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh);
+static int fmj_tecla(char c);
+static void fmj_selecciona(void);
+
 void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int show_cursor) {
     fm_gt_budget = 1;
+    fmj_recoge();                                                 /* SOMA_762_MOTOR_ARCHIVOS: si acabo, el aviso y recargar */
     fm_pend = 0;                                                  /* SOMA_551_ARCHIVOS_QUIETOS: fm_grid_thumb lo pone si decodifica */
     if (FMI->visto_cambio != fm_cambio_n) {
         FMI->visto_cambio = fm_cambio_n;
         if (fm_view == FV_RAM && (!fm_cambio_dir[0] || str_eq(current_folder, fm_cambio_dir))) fm_refresh();
     }
+    fmj_selecciona();                                             /* SOMA_762_MOTOR_ARCHIVOS: lo pegado, seleccionado */
     (void)show_cursor;
     struct fl L; fl_make(&L, win_x, win_y, win_w, win_h);
     fm_hist_sync();
@@ -1803,7 +1817,7 @@ void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t w
         }
     }
     fb_reset_clip();
-    if (L.body_h > 300) {                                           /* SOMA_273_ARCHIVOS: ayuda discreta */
+    if (L.body_h > 300 && (!SIDE_N || side_y(&L, SIDE_N - 1) + SIDE_ITEM_H + 8 <= L.body_y + L.body_h - 56)) {   /* SOMA_273_ARCHIVOS: ayuda discreta; SOMA_762: solo si cabe bajo la lista */
         ftx(L.x + 16, L.body_y + L.body_h - 52, 16, "Clic derecho para", 11, KC_FAINT, 0);
         ftx(L.x + 16, L.body_y + L.body_h - 36, 16, "crear, renombrar,", 11, KC_FAINT, 0);
         ftx(L.x + 16, L.body_y + L.body_h - 20, 16, "copiar o eliminar", 11, KC_FAINT, 0);
@@ -1936,8 +1950,10 @@ void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t w
     fb_reset_clip();
 
     /* 6. menu y dialogo */
+    fmj_dibuja_tarjeta(&L);                                       /* SOMA_762_MOTOR_ARCHIVOS: progreso y pregunta */
     fm_draw_menu();
     if (modal_mode != FM_MODAL_NONE) fm_draw_modal(win_x, win_y, win_w, win_h, now);
+    fmj_dibuja_pregunta(win_x, win_y, win_w, win_h);
 }
 
 /* ====================================================================
@@ -2378,6 +2394,7 @@ int fm_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint
     fm_clamp_scroll(&L);
     fm_mx = mx; fm_my = my;
     if (fm_swallow) { fm_swallow = 0; return 0; }
+    if (fmj_click(&L, mx, my, win_x, win_y, win_w, win_h)) return 0;   /* SOMA_762_MOTOR_ARCHIVOS */
 
     if (modal_mode != FM_MODAL_NONE) {
         uint32_t bx, by, mw, mh; fm_modal_rect(win_x, win_y, win_w, win_h, &bx, &by, &mw, &mh);
@@ -2482,7 +2499,11 @@ int fm_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t wi
     int inside = mx >= L.x && mx < L.x + L.w && my >= L.y && my < L.y + L.h;
     fm_mx = mx; fm_my = my; fm_prev_left = left_held;
     if (!left_held) { if (fm_sb_drag) redraw = 1; fm_sb_drag = 0; fm_swallow = 0; }
-    if (modal_mode != FM_MODAL_NONE) return 0;
+    if (fmj_activo()) {                                           /* SOMA_762_MOTOR_ARCHIVOS */
+        redraw |= fmj_mouse(&L, mx, my, win_x, win_y, win_w, win_h);
+        if (fmj_pregunta_abierta()) return redraw;
+    }
+    if (modal_mode != FM_MODAL_NONE) return redraw;
     if (fm_ctx_open) {
         int h = fm_menu_hit(mx, my);
         if (h != fm_ctx_hover) { fm_ctx_hover = h; redraw = 1; }
@@ -2529,6 +2550,7 @@ int fm_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t wi
 int fm_escape(void) {
     ++fm_ver;                                                     /* SOMA_551_ARCHIVOS_QUIETOS */
 
+    if (fmj_tecla(27)) return 1;                                  /* SOMA_762_MOTOR_ARCHIVOS: cancelar en la pregunta */
     if (fm_ctx_open) { fm_ctx_open = 0; fm_ctx_hover = -1; return 1; }
     if (modal_mode != FM_MODAL_NONE) { modal_mode = FM_MODAL_NONE; return 1; }
     if (fm_search_active || fm_filter_len) { fm_filter[0] = '\0'; fm_filter_len = 0; fm_search_active = 0; scroll_offset = 0; fm_reload(); return 1; }
@@ -2539,6 +2561,7 @@ static void fm_filter_changed(void) { scroll_offset = 0; fm_reload(); }
 
 void fm_handle_key(char c) {
     ++fm_ver;                                                     /* SOMA_551_ARCHIVOS_QUIETOS */
+    if (fmj_tecla(c)) return;                                     /* SOMA_762_MOTOR_ARCHIVOS */
 
     if (fm_ctx_open) { fm_ctx_open = 0; fm_ctx_hover = -1; if (c == 27) return; }
     if (modal_mode != FM_MODAL_NONE) {
@@ -2620,12 +2643,7 @@ extern void clip_toast(const char *msg) __attribute__((weak));
 #define FMC_CHUNK (64u * 1024u)
 
 static void fmc_toast(const char *m) { if (clip_toast) clip_toast(m); fm_say(m); }
-
-/* el portapapeles guarda rutas; las de BIGFS llevan el prefijo /big como en las ordenes del shell */
-static int fmc_split(const char *clip, const char **path) {
-    if (str_starts_with(clip, "/big/")) { *path = clip + 4; return ST_BIG; }
-    *path = clip; return ST_RAM;
-}
+#include "fm_trabajo.inc"      /* SOMA_762_MOTOR_ARCHIVOS: copiar y mover en segundo plano */
 
 static void fmc_dest(char *out, uint32_t max, int store, const char *name) {
     char stem[48], ext[16]; uint32_t sn = 0, en = 0, nl = str_len(name);
@@ -2646,74 +2664,13 @@ static void fmc_dest(char *out, uint32_t max, int store, const char *name) {
 }
 
 /* copia un archivo entre almacenes; devuelve 0 si fue bien */
-static int fmc_copy(int s_store, const char *src, int d_store, const char *dst, const char **why) {
-    *why = "No se pudo copiar";
-    if (s_store == ST_RAM) {
-        if (vfs_size(src) < 0) { *why = "El archivo original ya no existe"; return -1; }
-        uint32_t rl = 0; char *buf = vfs_read_alloc(src, &rl);   /* PARCHE 087 */
-        if (!buf) { *why = "Memoria insuficiente"; return -1; }
-        int r = (int)rl;
-        int rc = -1;
-        if (d_store == ST_RAM) {
-            if (!fm_escribible(dst)) *why = "Solo puedes guardar en Mi unidad (/usuario), un USB o la carpeta de ROM";   /* SOMA_268_ACCESO */
-            else if (str_len(dst) >= (fm_es_unid(dst) ? FM_PATH : FS_NAME_MAX)) *why = "Ruta demasiado larga";
-            else if (vfs_write(dst, buf, (uint32_t)r) >= 0) rc = 0;
-            else *why = "RamFS lleno o sin permisos";
-        } else {
-            struct bigfs *fs = fm_big(); uint32_t ino;
-            if (fs && bigfs_create(fs, dst, &ino) == 0) {
-                if (r == 0 || bigfs_write(fs, ino, 0, buf, (uint64_t)r) == (int64_t)r) rc = 0;
-                else { bigfs_unlink(fs, dst); *why = "BIGFS sin espacio"; }
-            }
-        }
-        kfree(buf);
-        return rc;
-    }
-    struct bigfs *fs = fm_big(); uint32_t sino;
-    if (!fs || bigfs_lookup(fs, src, &sino) != (int)BIGFS_T_FILE) { *why = "El archivo original ya no existe"; return -1; }
-    struct bigfs_stat st;
-    if (bigfs_stat(fs, sino, &st) < 0) return -1;
-    if (d_store == ST_RAM && st.size > FS_FILE_MAX) { *why = "Demasiado grande para RamFS (max 32 MiB)"; return -1; }
-    char *buf = (char *)kmalloc(FMC_CHUNK);
-    if (!buf) { *why = "Memoria insuficiente"; return -1; }
-    int rc = -1;
-    if (d_store == ST_RAM) {
-        if (!fm_escribible(dst)) *why = "Solo puedes guardar en Mi unidad (/usuario), un USB o la carpeta de ROM";   /* SOMA_268_ACCESO */
-        else if (str_len(dst) >= (fm_es_unid(dst) ? FM_PATH : FS_NAME_MAX)) *why = "Ruta demasiado larga";
-        else {
-            char *all = (char *)kmalloc((size_t)st.size + 1);  /* PARCHE 087: el archivo entero, no solo el primer trozo */
-            if (!all) *why = "Memoria insuficiente";
-            else {
-                int64_t r = bigfs_read(fs, sino, 0, all, st.size);
-                if (r == (int64_t)st.size && vfs_write(dst, all, (uint32_t)r) >= 0) rc = 0;
-                else *why = "No se pudo escribir en RamFS (sin memoria?)";
-                kfree(all);
-            }
-        }
-    } else {
-        uint32_t dino;
-        if (bigfs_create(fs, dst, &dino) == 0) {
-            uint64_t off = 0; rc = 0;
-            while (off < st.size) {
-                uint64_t n = st.size - off; if (n > FMC_CHUNK) n = FMC_CHUNK;
-                int64_t r = bigfs_read(fs, sino, off, buf, n);
-                if (r <= 0 || bigfs_write(fs, dino, off, buf, (uint64_t)r) != r) { rc = -1; break; }
-                off += (uint64_t)r;
-            }
-            if (rc) { bigfs_unlink(fs, dst); *why = "BIGFS sin espacio o error de escritura"; }
-        }
-    }
-    kfree(buf);
-    return rc;
-}
-
 int fm_clip_op(int op) {
     ++fm_ver;                                                     /* SOMA_551_ARCHIVOS_QUIETOS */
 
     if (op == FMC_OP_COPY || op == FMC_OP_CUT) {
         struct fm_item *it = fm_sel_item();
         if (!it) { fmc_toast("Selecciona un archivo primero"); return 1; }
-        if (it->is_dir) { fmc_toast("Las carpetas no se pueden copiar aun"); return 1; }
+        if (it->store == ST_VIRT) { fmc_toast("Las categor\303\255as de la Biblioteca no se copian"); return 1; }   /* SOMA_762: las carpetas, si */
         if (!clip_set_file) return 1;
         char cp[FM_PATH + 8]; cp[0] = '\0';
         if (it->store == ST_BIG) ap(cp, sizeof(cp), "/big");
@@ -2729,27 +2686,14 @@ int fm_clip_op(int op) {
     int dstore = (fm_view == FV_BIG) ? ST_BIG : ST_RAM;
     int kind = clip_kind();
     char dest[FM_PATH]; dest[0] = 0;
-    if (kind == FMC_KIND_FILE) {
+    if (kind == FMC_KIND_FILE) {                                  /* SOMA_762_MOTOR_ARCHIVOS: archivos y carpetas, en segundo plano */
         uint32_t n = 0; const char *clip = clip_text ? clip_text(&n) : 0;
-        if (!clip) { fmc_toast("El portapapeles esta vacio"); return 1; }
-        const char *src; int sstore = fmc_split(clip, &src);
-        fmc_dest(dest, sizeof(dest), dstore, fm_base(src));
-        int cut = clip_file_is_cut ? clip_file_is_cut() : 0;
-        const char *why = "";
-        int movido = 0;
-        if (cut && sstore == dstore) {
-            char same[FM_PATH]; fm_build_path(current_folder, fm_base(src), same, sizeof(same));
-            if (str_eq(same, src)) { fmc_toast("El archivo ya esta en esta carpeta"); return 1; }
-            movido = fm_move(dstore, src, dest) == 0;                  /* SOMA_761_ROMS_EDITABLES: entre dos unidades (Mi unidad y la */
-        }                                                              /* carpeta de ROM) no se puede renombrar: se copia y se borra */
-        if (movido) {
-            if (clip_file_done) clip_file_done();
-            fmc_toast("Archivo movido aqui");
-        } else {
-            if (fmc_copy(sstore, src, dstore, dest, &why) != 0) { fmc_toast(why); return 1; }
-            if (cut) { fm_delete_item(sstore, src, 0); if (clip_file_done) clip_file_done(); }
-            fmc_toast(cut ? "Archivo movido aqui" : "Archivo pegado");
-        }
+        if (!clip || !n) { fmc_toast("El portapapeles esta vacio"); return 1; }
+        char dst[FM_PATH + 8]; dst[0] = 0;
+        if (dstore == ST_BIG) ap(dst, sizeof(dst), "/big");
+        ap(dst, sizeof(dst), current_folder);
+        fm_trabajo_pega(clip, n, dst, clip_file_is_cut ? clip_file_is_cut() : 0);
+        return 1;
     } else if (kind == FMC_KIND_IMAGE) {
         uint8_t *bmp = (uint8_t *)kmalloc(FMC_MAX);
         if (!bmp) { fmc_toast("Memoria insuficiente"); return 1; }
@@ -2877,6 +2821,7 @@ uint32_t fm_version(void)
 {
     if (fm_pend) return ++fm_ver;
     uint64_t now = timer_get_uptime_ms();
+    if (fmj && fmj->estado && now - fmj->ult >= 100) { fmj->ult = now; ++fm_ver; }   /* SOMA_762_MOTOR_ARCHIVOS: el progreso se mueve */
     uint32_t avisos = 0;
     for (int k = 1; k <= FM_INST_MAX; ++k)
         if (fm_iused[k] && fm_insts[k] && fm_insts[k]->fm_msg[0] && now < fm_insts[k]->fm_msg_until) avisos |= 1u << k;

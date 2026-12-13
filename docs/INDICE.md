@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-575 documentos.
+576 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 762 | [copiar y mover carpetas, en segundo plano](PARCHE_762_MOTOR_ARCHIVOS.md) |
 | 761 | [la carpeta de ROM se edita desde Archivos](PARCHE_761_ROMS_EDITABLES.md) |
 | 760 | [las carátulas de la Juegoteca, al momento](PARCHE_760_CARATULAS_YA.md) |
 | 759 | [medir antes de arreglar (Super Nintendo, sonido y modos de imagen)](PARCHE_759_BANCO_SNES.md) |

@@ -33,7 +33,7 @@ if defi:
        "fm_escribible = Mi unidad/tmp/usb o la carpeta de ROM sin '..'")
 fuera = fm.replace(defi.group(0), "") if defi else fm
 ck("usuario_ruta_escribible(" not in fuera, "fm.c solo usa usuario_ruta_escribible dentro de fm_escribible")
-ck(fm.count("fm_escribible(") >= 8, "mover, borrar, copiar y pegar miran fm_escribible")
+ck(fm.count("fm_escribible(") >= 6, "mover, borrar y pegar miran fm_escribible")
 borra = re.search(r"static void fm_delete_item\([^)]*\) \{(.*?)\n\}", fm, re.S)
 ck(borra is not None and "fm_escribible(path)" in borra.group(1), "borrar en la carpeta de ROM")
 mueve = re.search(r"static int fm_move_ram\([^)]*\) \{(.*?)\n\}", fm, re.S)
@@ -41,8 +41,10 @@ ck(mueve is not None and "fm_escribible(from)" in mueve.group(1) and "fm_escribi
    "renombrar y mover en la carpeta de ROM")
 pega = fm[fm.find("if (kind == FMC_KIND_FILE)"):]
 pega = pega[:pega.find("} else if (kind == FMC_KIND_IMAGE)")]
-ck("movido" in pega and "fmc_copy(" in pega and "fm_delete_item(sstore, src, 0)" in pega,
-   "cortar y pegar entre Mi unidad y la carpeta de ROM: si no se puede renombrar, se copia y se borra")
+# SOMA_762_MOTOR_ARCHIVOS: pegar va por el motor (fop.c), que copia y borra si no se puede renombrar entre volumenes
+ck("fm_trabajo_pega(" in pega, "cortar y pegar entre Mi unidad y la carpeta de ROM: por el motor de archivos")
+soma = lee("src/apps/fop_soma.c")
+ck("usuario_ruta_escribible(p) || (fm_ed_es_roms(p) && fm_ed_ruta_ok(p))" in soma, "el motor deja escribir en los mismos sitios que Archivos")
 
 acc = lee("src/core/acceso.c")
 cuerpo = acc[acc.find("int acceso_ruta_ok("):]

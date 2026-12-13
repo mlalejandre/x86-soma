@@ -777,6 +777,7 @@ Comprobar en el Mac (758): `publicar.py` ya compila las pruebas en el Mac sin el
 Medir las consolas (759): `make banco-emu` y `megadrive medir` (tirones, coste de emular y de cada modo de imagen, sonido); ver `docs/PARCHE_759_BANCO_SNES.md`.  <!-- SOMA_759_BANCO_SNES -->
 Carátulas al momento (760): un álbum en vez de miles de archivos, más memoria y carga por adelantado; ver `docs/PARCHE_760_CARATULAS_YA.md`.  <!-- SOMA_760_CARATULAS_YA -->
 La carpeta de ROM se edita desde Archivos (761): renombrar, borrar, mover y pegar como en Mi unidad; ver `docs/PARCHE_761_ROMS_EDITABLES.md`.  <!-- SOMA_761_ROMS_EDITABLES -->
+Copiar y mover carpetas en segundo plano (762): progreso, cancelar y preguntar si ya existe; ver `docs/PARCHE_762_MOTOR_ARCHIVOS.md`.  <!-- SOMA_762_MOTOR_ARCHIVOS -->
 
 Se juegan con el teclado o con **mandos USB** (los HID, como DualShock 4, DualSense, 8BitDo o los genéricos, y los Xbox 360 y
 Xbox One / Series por cable; dos jugadores). El botón **Mandos** muestra los conectados, el mando en vivo y deja cambiar cada
