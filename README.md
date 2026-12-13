@@ -778,6 +778,7 @@ Medir las consolas (759): `make banco-emu` y `megadrive medir` (tirones, coste d
 Carátulas al momento (760): un álbum en vez de miles de archivos, más memoria y carga por adelantado; ver `docs/PARCHE_760_CARATULAS_YA.md`.  <!-- SOMA_760_CARATULAS_YA -->
 La carpeta de ROM se edita desde Archivos (761): renombrar, borrar, mover y pegar como en Mi unidad; ver `docs/PARCHE_761_ROMS_EDITABLES.md`.  <!-- SOMA_761_ROMS_EDITABLES -->
 Copiar y mover carpetas en segundo plano (762): progreso, cancelar y preguntar si ya existe; ver `docs/PARCHE_762_MOTOR_ARCHIVOS.md`.  <!-- SOMA_762_MOTOR_ARCHIVOS -->
+Seleccionar varios en Archivos (763): Ctrl y Mayús con clic y flechas, rectángulo, Ctrl+A y teclear para saltar; ver `docs/PARCHE_763_SELECCION_MULTIPLE.md`.  <!-- SOMA_763_SELECCION_MULTIPLE -->
 
 Se juegan con el teclado o con **mandos USB** (los HID, como DualShock 4, DualSense, 8BitDo o los genéricos, y los Xbox 360 y
 Xbox One / Series por cable; dos jugadores). El botón **Mandos** muestra los conectados, el mando en vivo y deja cambiar cada

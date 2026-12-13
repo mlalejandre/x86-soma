@@ -1184,6 +1184,7 @@ test:
 	$(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/apps -Isrc/core tests/banco_caratulas_760.c src/apps/jt_caratula.c src/apps/juegoteca.c src/core/exfat.c -o build/tests/banco_caratulas_760 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/banco_caratulas_760 --comprueba 300   # SOMA_760_CARATULAS_YA: al desplazar, las caratulas no esperan al disco
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_fop_762.c src/apps/fop.c -o build/tests/test_fop_762 && ./build/tests/test_fop_762   # SOMA_762_MOTOR_ARCHIVOS: copiar y mover (conflictos, cancelar, sin espacio)
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_fop_soma_762.c src/apps/fop.c src/apps/fop_soma.c src/core/unidades.c src/core/exfat.c -o build/tests/test_fop_soma_762 && ./build/tests/test_fop_soma_762   # SOMA_762_MOTOR_ARCHIVOS: sobre exFAT de verdad
+	$(HOST_CC) $(TEST_CFLAGS) tests/test_fm_sel_763.c -o build/tests/test_fm_sel_763 && ./build/tests/test_fm_sel_763   # SOMA_763_SELECCION_MULTIPLE: Ctrl, Mayus, todo y teclear para saltar
 	@echo "[prueba] test_filtro_695"; $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/apps tests/test_filtro_695.c src/apps/emu_filtro.c -o build/tests/test_filtro_695 && ./build/tests/test_filtro_695   # SOMA_695_FILTROS: nitida, suave, lineas, CRT, LCD y pixel art
 	@echo "[prueba] test_juegoteca_696"; python3 tools/juegoteca_gen.py --comprobar && $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/apps tests/test_juegoteca_696.c src/apps/juegoteca.c -o build/tests/test_juegoteca_696 && ./build/tests/test_juegoteca_696   # SOMA_696_JUEGOTECA: catalogo, reconocer ROM, coleccion
 	@echo "[prueba] test_deco_731"; $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/apps -Isrc/core -Itests tests/test_deco_731.c $(DECO_SRCS) src/apps/gb.c src/apps/dmg_son.c src/apps/md_core.c src/apps/md_m68k.c src/apps/md_z80.c src/apps/md_vdp.c src/apps/md_son.c src/apps/arc_inflate.c src/core/png_enc.c src/core/tlscrypto.c src/core/crypto.c -lm -o build/tests/test_deco_731 && ./build/tests/test_deco_731   # SOMA_731_DECONSTRUCTOR: ida y vuelta de las instrucciones, PNG, un cartucho deconstruido, reconstruido identico y con cambios
@@ -1379,6 +1380,8 @@ test:
 	python3 tests/test_audit_mac_756.py   # SOMA_756_CI_MAC_GESTOR: audit avisa de pruebas con secciones ELF sin SE OMITE
 	python3 tests/test_mac_check_757.py   # SOMA_757_CI_MAC_ENLAZA: mac_check compila y enlaza las pruebas como en el Mac de GitHub
 	python3 tests/test_roms_editables_761.py   # SOMA_761_ROMS_EDITABLES: la carpeta de ROM se edita como Mi unidad
+	python3 tests/test_fm_trabajo_762.py   # SOMA_762_MOTOR_ARCHIVOS: Archivos copia y mueve en segundo plano (SOMA_763: faltaba en make test)
+	python3 tests/test_fm_seleccion_763.py   # SOMA_763_SELECCION_MULTIPLE: Archivos con varios a la vez
 	@echo "[prueba] test_publicar_751"; python3 tests/test_publicar_751.py   # SOMA_751_PUBLICAR: aplicarparches (un commit por parche) y publicar.py
 	python3 tests/test_srcfs_pack.py --emit build/tests/srcfs.img build/tests/srcfs.manifest
 	./build/tests/test_srcfs build/tests/srcfs.img build/tests/srcfs.manifest

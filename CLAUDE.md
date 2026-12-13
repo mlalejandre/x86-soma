@@ -442,6 +442,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **762** copiar y mover en Archivos va por el motor `fop.c` (puro, con `struct fop_ops`; los discos en `fop_soma.c`) en el hilo
   «archivos» (`fm_trabajo.inc`): por trozos, progreso, cancelar y conflictos. Todo lo que copie o mueva archivos (arrastrar,
   la selección múltiple) se lanza con `fm_trabajo_lanza()`; nada copia archivos enteros en el hilo de la ventana.  <!-- SOMA_762_MOTOR_ARCHIVOS -->
+- **763** seleccionar varios en Archivos (`fm_sel.h`, puro): la marca va en cada `fm_item`, `selected_idx` es el foco. Las
+  letras saltan al nombre; las órdenes van con Ctrl (F2-F12 no llegan a las aplicaciones: `console.c` está protegido).  <!-- SOMA_763_SELECCION_MULTIPLE -->
 
 Para trabajar en Consolas:
 
@@ -475,9 +477,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
 ## Lo siguiente (diciembre de 2026)  <!-- SOMA_753_SESION -->
 
 - **Archivos y arrastrar y soltar** (lo pidió el autor; decide lo que sea mejor para quien lo usa).  <!-- SOMA_761_ROMS_EDITABLES -->
-  En orden: 762 el motor de operaciones (hecho);
-  763 la selección múltiple (Ctrl y Mayús con clic y flechas, Ctrl+A, rectángulo, acciones en lote, F2, Supr, Ctrl+N; las letras
-  saltan al nombre); 764 arrastrar y soltar (núcleo `gui_arrastre.c` y Archivos: entre volúmenes copia, en el mismo mueve, Ctrl
+  En orden: 762 el motor de operaciones y 763 la selección múltiple (hechos); 764 arrastrar y soltar (núcleo `gui_arrastre.c` y Archivos: entre volúmenes copia, en el mismo mueve, Ctrl
   copia, Mayús mueve). Después: fechas y nombres largos, búsqueda en subcarpetas, y soltar en Bloc, editor de código, visor de
   imágenes, Correo (adjunta), Terminal (pega la ruta) y el panel de SOMA; luego las apps como origen.
 

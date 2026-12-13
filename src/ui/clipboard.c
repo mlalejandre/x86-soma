@@ -88,7 +88,7 @@ int clip_set_text(const char *s, uint32_t n)
 int clip_set_file(const char *path, int is_cut)
 {
     uint32_t n = cstrlen(path);
-    if (n == 0 || n > 200) return -1;
+    if (n == 0 || n > CLIP_FILE_MAX) return -1;                         /* SOMA_763: varias rutas, una por linea (antes 200 bytes) */
     struct clip_ent e; memset(&e, 0, sizeof e);
     e.text = (char *)kmalloc(n + 1); if (!e.text) return -1;
     memcpy(e.text, path, n); e.text[n] = 0; e.len = n; e.kind = CLIP_FILE; e.cut = is_cut ? 1 : 0;

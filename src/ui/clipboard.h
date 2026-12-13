@@ -12,7 +12,7 @@
 #define CLIP_NONE  0
 #define CLIP_TEXT  1
 #define CLIP_IMAGE 2
-#define CLIP_FILE  3          /* ruta de un archivo (el texto del portapapeles es la ruta) */
+#define CLIP_FILE  3          /* ruta de un archivo (el texto del portapapeles es la ruta); SOMA_763: o varias, una por linea */
 
 #define CLIP_OP_COPY  0
 #define CLIP_OP_CUT   1
@@ -20,6 +20,7 @@
 
 #define CLIP_HIST_MAX     8
 #define CLIP_TEXT_MAX     65536u
+#define CLIP_FILE_MAX     (512u * 1024u)   /* SOMA_763_SELECCION_MULTIPLE: rutas de lo copiado en Archivos */
 #define CLIP_IMG_MAX_PIX  (1280u * 1024u)
 
 /* --- contenido --- */
