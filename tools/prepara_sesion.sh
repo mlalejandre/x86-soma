@@ -31,8 +31,17 @@ else
     echo "== compiladores de GitHub: ya estan en /opt/soma-cc"
 fi
 
+# SOMA_757_CI_MAC_ENLAZA: zig (compila y enlaza las pruebas como en el Mac de GitHub: tools/mac_check.py, dentro de github_check)
+if python3 -c "import ziglang" >/dev/null 2>&1; then
+    echo "== zig (pruebas como en macOS): ya esta"
+else
+    echo "== instalando zig (pruebas como en macOS)"
+    pip install -q --break-system-packages ziglang >/dev/null 2>&1 || pip install -q ziglang >/dev/null 2>&1 || true
+fi
+
 echo "== comprobacion"
 MAL=0
+python3 -c "import ziglang" >/dev/null 2>&1 && echo "   bien  zig (macOS)" || { echo "   FALTA zig (pip install ziglang)"; MAL=1; }
 for h in make gcc python3 qemu-system-x86_64 qemu-system-aarch64 grub-mkrescue xorriso aarch64-linux-gnu-gcc clang; do
     if command -v "$h" >/dev/null 2>&1; then echo "   bien  $h"; else echo "   FALTA $h"; MAL=1; fi
 done

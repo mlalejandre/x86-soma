@@ -6,6 +6,7 @@ Uso (desde la raiz del repositorio):
     python3 publicar.py --imagen     ademas hace la imagen del pendrive y la publica como Release de GitHub
     python3 publicar.py --simular    dice lo que haria, sin pruebas y sin subir nada
     python3 publicar.py --sin-pruebas  sin make ci-nucleo (solo si acabas de pasarlo)
+    python3 publicar.py --sin-mac    sin compilar las pruebas del anfitrion en el Mac (SOMA_757_CI_MAC_ENLAZA)
 
 Antes de tocar GitHub comprueba, y para si algo no cuadra:
   1. que no hay un git am, rebase o merge a medias ni parches .patch sin aplicar;
@@ -16,7 +17,8 @@ Antes de tocar GitHub comprueba, y para si algo no cuadra:
   5. las pruebas: en Linux, make ci-nucleo (lo mismo que comprueba GitHub). En el Mac (SOMA_752_PUBLICAR_MAC) se compila
      dentro de Docker, con el contenedor de ejecutar.py (el x86_64-elf-gcc del Mac no trae las cabeceras de C que piden las
      bibliotecas de video), con -Werror y el limite de tamano, y se arranca SOMA en el QEMU del Mac; las demas pruebas en QEMU
-     las pasa GitHub Actions en cada subida.
+     las pasa GitHub Actions en cada subida. Antes, en el Mac (SOMA_757_CI_MAC_ENLAZA), tools/mac_check.py --nativo compila y
+     enlaza las pruebas del anfitrion con el cc del Mac: lo que haria fallar la comprobacion de macOS de GitHub para aqui.
 Despues: git push origin main.
 
 La imagen del pendrive no va en git (cada una eran 27 MB mas en el historial para siempre): con --imagen se hace con
@@ -161,10 +163,40 @@ def pruebas_docker(log):
     print("arranque en QEMU: bien")
 
 
+def pruebas_mac():
+    """SOMA_757_CI_MAC_ENLAZA: en un Mac, compilar y enlazar las pruebas del anfitrion con el cc del propio Mac (el mismo tipo
+    de maquina que la comprobacion de macOS de GitHub), sin ejecutarlas. La primera vez tarda unos minutos; luego, segundos."""
+    if platform.system() != "Darwin" or "--sin-mac" in ARGS or os.environ.get("PUBLICAR_SO"):
+        return
+    if subprocess.run("command -v cc && command -v make", shell=True, capture_output=True).returncode != 0:
+        print("(sin comprobar las pruebas en este Mac: no hay cc; se instala con: xcode-select --install)")
+        return
+    log = RAIZ / "build" / "publicar_mac.log"
+    log.parent.mkdir(exist_ok=True)
+    print(f"Pruebas del anfitrion compiladas en este Mac (la primera vez, unos minutos; la salida va a {log.relative_to(RAIZ)}) ...", flush=True)
+    try:
+        with log.open("w") as f:
+            rc = subprocess.run([sys.executable, "tools/mac_check.py", "--nativo"], cwd=RAIZ, stdout=f, stderr=subprocess.STDOUT).returncode
+    except OSError as e:
+        print(f"(no pude comprobar las pruebas en este Mac: {e}; sigo)")
+        return
+    if rc == 1:
+        t = log.read_text(errors="replace")
+        cola = t[t.find("HARIAN FALLAR"):].splitlines()[:40] if "HARIAN FALLAR" in t else t.splitlines()[-25:]
+        para("Hay pruebas que no compilan en este Mac: la comprobacion de macOS de GitHub fallaria. Pasale esto a Claude:\n"
+             + "\n".join("    " + l for l in cola)
+             + "\n(Para subir de todos modos: python3 publicar.py --sin-mac)")
+    if rc != 0:
+        print("(no pude comprobar las pruebas en este Mac; sigo. Detalle en " + str(log.relative_to(RAIZ)) + ")")
+        return
+    print("pruebas del anfitrion en este Mac: bien")
+
+
 def pruebas():
     if SIN_PRUEBAS:
         print("(sin make ci-nucleo)")
         return
+    pruebas_mac()
     log = RAIZ / "build" / "publicar_ci.log"
     if os.environ.get("PUBLICAR_SO", platform.system()) != "Linux" and os.environ.get("PUBLICAR_PRUEBAS") != "make":
         log.parent.mkdir(exist_ok=True)

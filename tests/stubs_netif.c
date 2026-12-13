@@ -4,3 +4,4 @@ const struct netif_ops *netif_active(void) { return 0; }
 int netif_count(void) { return 0; }
 
 #include "stubs_vpn_off.c"   /* SOMA_371_VPN */
+#include "stubs_cf_off.c"    /* SOMA_757_CI_MAC_ENLAZA */

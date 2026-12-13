@@ -1372,6 +1372,7 @@ test:
 	python3 tests/test_programas_mod_643.py   # SOMA_643_PROGRAMAS_MODULO
 	python3 tests/test_github_ci_645.py   # SOMA_645_GITHUB_ESTABLE
 	python3 tests/test_audit_mac_756.py   # SOMA_756_CI_MAC_GESTOR: audit avisa de pruebas con secciones ELF sin SE OMITE
+	python3 tests/test_mac_check_757.py   # SOMA_757_CI_MAC_ENLAZA: mac_check compila y enlaza las pruebas como en el Mac de GitHub
 	@echo "[prueba] test_publicar_751"; python3 tests/test_publicar_751.py   # SOMA_751_PUBLICAR: aplicarparches (un commit por parche) y publicar.py
 	python3 tests/test_srcfs_pack.py --emit build/tests/srcfs.img build/tests/srcfs.manifest
 	./build/tests/test_srcfs build/tests/srcfs.img build/tests/srcfs.manifest
@@ -1468,6 +1469,11 @@ ci-nucleo:
 #   make comprueba-mac   compila cada prueba ademas contra las cabeceras de macOS (zig cc; pip install ziglang)
 #   make comprueba-arm   compila las pruebas para AArch64 y las ejecuta con qemu-aarch64 (char con signo, como en el Mac)
 # Ver docs/PARCHE_650_CI_MAC.md. No forman parte de make ci (tardan; la CI del Mac es la que manda).
+# SOMA_757_CI_MAC_ENLAZA: make mac-check = python3 tools/mac_check.py: compila Y ENLAZA para macOS las ordenes del compilador de
+# make test, sin ejecutar las pruebas y solo lo que ha cambiado (va dentro de tools/github_check.py, en cada parche).
+.PHONY: mac-check
+mac-check:
+	python3 tools/mac_check.py
 comprueba-mac:
 	@python3 -c "import ziglang" 2>/dev/null || { echo "falta zig: pip install ziglang"; exit 1; }
 	@rm -f build/ci_mac.txt; mkdir -p build

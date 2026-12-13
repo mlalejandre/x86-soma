@@ -6,6 +6,18 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_757_CI_MAC_ENLAZA -->
+### La CI del Mac: las pruebas de red enlazan, y se comprueba antes de subir (757)
+- Seis pruebas de la pila de red (`test_tcp_reap`, `test_tcp_send`, `test_tcp_rx`, `test_tcp_446`, `test_arp_191`, `fuzz_net`) no
+  enlazaban en macOS: `ip.c` y `tcp.c` llaman al cortafuegos (611) con símbolos débiles, y el enlazador del Mac no acepta uno
+  sin definir. Ahora llevan un cortafuegos de mentira (`tests/stubs_cf_off.c`: todo permitido, sin sigilo), que es lo que hacían.
+- **`tools/mac_check.py`**: compila y **enlaza** para macOS (zig) todas las órdenes del compilador de `make test`, sin ejecutar
+  las pruebas y repitiendo solo lo que cambia (10 min la primera vez, segundos después). Antes solo se compilaba, y los fallos
+  del enlazador no se veían hasta GitHub. Va dentro de `tools/github_check.py` (en cada parche; sin zig no hay aprobado),
+  `tools/prepara_sesion.sh` instala zig, y `make comprueba-mac` también enlaza.
+- `publicar.py`, en el Mac, compila antes de subir las pruebas con el `cc` del propio Mac (`mac_check.py --nativo`; `--sin-mac`
+  para saltarlo). Prueba: `tests/test_mac_check_757.py`. Ver `docs/PARCHE_757_CI_MAC_ENLAZA.md`.
+
 <!-- SOMA_756_CI_MAC_GESTOR -->
 ### La CI del Mac, en verde otra vez (756)
 - `test_gestor_app_733` (733) compilaba las fuentes de `web_font.c`, que van incrustadas con secciones ELF en ensamblador y no

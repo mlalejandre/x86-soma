@@ -22,7 +22,7 @@ El autor abre una conversación nueva con el mensaje de [`docs/EMPEZAR_SESION.md
 1. **El repositorio:** `https://github.com/mlalejandre/x86-soma` (rama `main`). Trabajar en una rama local sacada de `origin/main`
    (`git checkout -b trabajo origin/main`): `origin/main` es exactamente lo que el autor tiene. **Nunca hacer `git push`**: publica
    el autor.
-2. **La máquina:** `sh tools/prepara_sesion.sh` (QEMU x86 y ARM, grub, clang con ASan, compiladores de GitHub; se puede repetir).
+2. **La máquina:** `sh tools/prepara_sesion.sh` (QEMU x86 y ARM, grub, clang con ASan, compiladores de GitHub, zig para comprobar como en macOS; se puede repetir).
 3. **El número del siguiente parche:** el mayor `SOMA_NNN` de `git log --format=%s origin/main`, más uno.
 4. **Leer** este archivo entero y, de lo que se vaya a tocar, su apartado del `CHANGELOG.md` y su `docs/PARCHE_*.md`.
 5. **Preguntar** lo que no esté claro antes de algo largo; si el autor dice que se va (a dormir...), trabajar sin preguntar y
@@ -95,8 +95,11 @@ QEMU 8.2), `macos-26` y el contenedor Debian del `Dockerfile` (gcc 12). El traba
 
 ```
 sh tools/compiladores_github.sh          # una vez por sesion: gcc 12 y gcc 15 + binutils de Ubuntu 26.04 en /opt/soma-cc (~1 min)
-python3 tools/github_check.py            # EN CADA PARCHE, antes de entregarlo: x86_64 y aarch64 con -Werror con los tres
+python3 tools/github_check.py            # EN CADA PARCHE, antes de entregarlo: las pruebas compiladas y enlazadas como en
+                                         # el Mac de GitHub (mac_check), x86_64 y aarch64 con -Werror con los tres
                                          # compiladores, size-check y los arranques (10-20 min; la segunda vez, menos)
+python3 tools/mac_check.py               # solo lo del Mac (segundos si ya se paso): SIEMPRE que se toquen tests/, el Makefile
+                                         # o un .c/.h que compile alguna prueba, aunque el parche sea pequeno
 python3 tools/github_check.py --completo --clang   # ANTES DE CADA PUBLICACION: ademas make ci con el gcc de GitHub y con
                                          # gcc 15, todas las pruebas de QEMU de la CI y make ci con clang (2-3 horas)
 ```
@@ -117,7 +120,9 @@ python3 tools/github_check.py --completo --clang   # ANTES DE CADA PUBLICACION: 
 ### Lo que rompe la CI de macOS (clang con `-Werror`) y hay que evitar
 
 - Texto no ASCII en cadenas de C: con **escapes octales de 3 cifras** (`"\303\241"` para «á»), nunca UTF-8 tal cual.
-- Nada de símbolos débiles (`__attribute__((weak))`) sin definir: el enlazador de macOS no los acepta (usa punteros a función).
+- Nada de símbolos débiles (`__attribute__((weak))`, `#pragma weak`) sin definir: el enlazador de macOS no los acepta (usa
+  punteros a función). Si un `.c` de `src/` ya los usa, cada prueba que lo enlace sin el módulo lleva su definición de mentira
+  (`tests/stubs_cf_off.c`, `tests/stubs_vpn_off.c`, incluidos desde `tests/stubs_netif.c`).  <!-- SOMA_757_CI_MAC_ENLAZA -->
 - Nada de funciones anidadas (extensión de gcc).
 - Ningún `char x[N] = "..."` con la cadena justa de N caracteres; nada sin declarar; comentarios en ASCII mejor.
 - `printf` con formatos que cuadren; sin variables sin usar.
@@ -132,8 +137,13 @@ python3 tools/github_check.py --completo --clang   # ANTES DE CADA PUBLICACION: 
 - Nada de `__builtin_setjmp`/`__builtin_longjmp` nuevos (clang no los tiene en AArch64): `src/core/salto.h`
   (`SALTO_PON`/`SALTO_VE`; en el núcleo siguen siendo los builtins).
 - `python3 tools/audit.py --strict` (va en `make ci`) busca las tres cosas, así la CI de Linux avisa antes que la del Mac.
-  Para ver desde Linux lo que fallaría en el Mac: `make comprueba-mac` (compila cada prueba además contra las cabeceras de
-  macOS con zig; `pip install ziglang`) y `make comprueba-arm` (las ejecuta en AArch64 con qemu-aarch64).  <!-- SOMA_650_CI_MAC -->
+- **`python3 tools/mac_check.py`** (757; dentro de `github_check.py`): saca de `make -n test` todas las órdenes del compilador
+  de las pruebas, como si fuera el Mac de GitHub, y las **compila y enlaza** para macOS con zig (`pip install ziglang`), sin
+  ejecutarlas y repitiendo solo lo que cambia. Solo vale «`mac_check: TODO BIEN`»; sin zig sale 2 y no es un aprobado. Con
+  `--guiones` ejecuta además los guiones de Python de las pruebas con el compilador espía (lo pasa `github_check --completo`).
+  En el Mac del autor, `publicar.py` pasa `mac_check.py --nativo` (el `cc` del Mac) antes de subir.
+  `make comprueba-mac` hace lo mismo ejecutando todas las pruebas (1 hora) y `make comprueba-arm` las ejecuta en AArch64 con
+  qemu-aarch64 (char con signo, como en el Mac).  <!-- SOMA_650_CI_MAC SOMA_757_CI_MAC_ENLAZA -->
 
 ## Cómo son los parches  <!-- SOMA_753_SESION -->
 
@@ -159,7 +169,8 @@ Cada parche es **un commit** sobre `origin/main` (más los de la misma tanda), y
 | Si el parche toca... | Comprobar |
 |---|---|
 | código de SOMA | `make ARCH=x86_64 WERROR=1`, `make ARCH=aarch64 WERROR=1`, `make test-rapido` (pruebas del anfitrión, con caché), `python3 tools/github_check.py` (`TODO BIEN`), y `make ci-nucleo` (unos 10 min) si toca el núcleo o algo que se ve en QEMU |
-| solo guiones o documentación | su prueba propia y `audit.py --strict` (segundos) |
+| pruebas (`tests/`), el `Makefile` o guiones | su prueba propia, `audit.py --strict` y `python3 tools/mac_check.py` (`TODO BIEN`; segundos si ya se pasó) |
+| solo documentación | `audit.py --strict` (segundos) |
 | una publicación grande | además `python3 tools/github_check.py --completo --clang` (2-3 horas): avisar al autor antes |
 
 Si se ve en pantalla, mirarlo: las capturas de las pruebas (`test_mdapp_372` las deja en el directorio que se le pase) o QEMU.
@@ -415,6 +426,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   Mac compila en Docker). La imagen del pendrive va en las Releases de GitHub: el historial se limpió de las 40 imágenes viejas
   (`git filter-repo`, de 629 MB a 37 MB).  <!-- SOMA_751_PUBLICAR --> <!-- SOMA_752_PUBLICAR_MAC -->
 - **753** empezar una sesión de cero: `docs/EMPEZAR_SESION.md` (el mensaje del autor), `tools/prepara_sesion.sh` y este archivo.
+- **756-757** la CI del Mac: `test_gestor_app_733` se omite allí; las pruebas de red llevan el cortafuegos de mentira
+  (`tests/stubs_cf_off.c`); y `tools/mac_check.py` compila y enlaza las pruebas como en el Mac en cada parche (`github_check.py`)
+  y, con el `cc` del Mac, en `publicar.py`.
 
 Para trabajar en Consolas:
 

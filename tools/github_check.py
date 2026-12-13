@@ -4,7 +4,10 @@ ademas con los compiladores que GitHub usara despues. Asi un parche no llega a G
 
     python3 tools/github_check.py            rapida: lo que mas se rompe al cambiar de compilador (10-20 min). En CADA parche.
     python3 tools/github_check.py --completo todo lo de GitHub, con su compilador y con gcc 15 (2-3 horas). ANTES DE PUBLICAR.
-    opciones: --clang (make ci tambien con clang, lo mas parecido a macOS), --solo sistema,gcc15,gcc12, --sin-copiar
+    opciones: --clang (make ci tambien con clang, lo mas parecido a macOS), --solo mac,sistema,gcc15,gcc12, --sin-copiar
+
+SOMA_757_CI_MAC_ENLAZA: el primer paso ("mac") compila y enlaza todas las pruebas del anfitrion como en el Mac de GitHub
+(tools/mac_check.py, con zig): lo que alli no compilaria o no enlazaria sale aqui, antes de subir.
 
 Compiladores (los instala sin tocar el del sistema: sh tools/compiladores_github.sh):
     sistema  gcc 13 de Ubuntu 24.04 = el de las comprobaciones de GitHub que cuentan (ci.yml fija ubuntu-24.04)
@@ -103,7 +106,7 @@ class Informe:
         fallos = sum(1 for x in self.filas if x[2] == "FALLA")
         faltas = sum(1 for x in self.filas if x[2] == "FALTA")
         msg = ("TODO BIEN: GitHub no deberia dar errores" if not fallos and not faltas else
-               f"{fallos} FALLOS" if fallos else f"incompleto: faltan {faltas} compiladores (sh tools/compiladores_github.sh)")
+               f"{fallos} FALLOS" if fallos else f"incompleto: faltan {faltas} compiladores (sh tools/prepara_sesion.sh)")
         print(f"github_check: {msg} ({int(time.time() - self.t0) // 60} min). Detalle: build/github_check.txt")
         self.f.write(msg + "\n"); self.f.close()
         return 1 if fallos else (2 if faltas else 0)
@@ -115,6 +118,14 @@ def main():
     ap.add_argument("--solo", default=""); ap.add_argument("--sin-copiar", action="store_true", help="usa las copias como estan")
     a = ap.parse_args()
     I = Informe()
+    # SOMA_757_CI_MAC_ENLAZA: lo primero, las pruebas del anfitrion compiladas Y ENLAZADAS como en el Mac de GitHub (zig cc para
+    # aarch64-macos). Es rapido (solo repite lo que cambia) y es donde mas se ha roto GitHub. Sin zig no hay aprobado (salida 2).
+    if not a.solo or "mac" in a.solo.split(","):
+        if subprocess.run([sys.executable, "-c", "import ziglang"], capture_output=True).returncode != 0:
+            I.falta("mac", "falta zig para comprobar las pruebas como en macOS: pip install ziglang (o sh tools/prepara_sesion.sh)")
+        else:
+            I.paso("mac", "pruebas del anfitrion compiladas y enlazadas para macOS (tools/mac_check.py)",
+                   f"{sys.executable} tools/mac_check.py" + (" --guiones" if a.completo else ""), RAIZ, tiempo=3 * 3600, escanear=False)
     for comp, path in compiladores([x for x in a.solo.split(",") if x]):
         if path == "":
             I.falta(comp, f"no esta en {CC_DIR}/{comp}/bin"); continue

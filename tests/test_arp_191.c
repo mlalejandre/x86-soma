@@ -141,3 +141,4 @@ int main(void)
 }
 
 #include "stubs_vpn_off.c"   /* SOMA_371_VPN */
+#include "stubs_cf_off.c"    /* SOMA_757_CI_MAC_ENLAZA */
