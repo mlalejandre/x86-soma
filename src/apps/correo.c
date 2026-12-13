@@ -2282,10 +2282,9 @@ void correo_transporte_libera(struct co_tr *t)
 /* SOMA_357_CONTACTOS: "Escribir correo" desde la ficha de un contacto: redaccion nueva con el destinatario puesto y el foco en el asunto */
 /* SOMA_360_HOJA_GRAFICOS: un correo nuevo con un archivo adjunto (la hoja de calculo, por ejemplo). Solo archivos de /tmp y /usuario
  * y nunca configuracion ni claves; se envia cuando el usuario pulsa Enviar. 0 = abierto; -1 = no (msg dice por que) */
-int correo_redactar_adjunto(const char *ruta, const char *para, const char *asunto, char *msg, uint32_t cap)
+/* SOMA_765_SOLTAR: lo que se puede adjuntar (antes dentro de correo_redactar_adjunto): el tamano, o -1 (msg dice por que) */
+static int adj_valida(const char *ruta, char *msg, uint32_t cap)
 {
-    if (msg && cap) msg[0] = 0;
-    if (!g_ini) correo_init();
     if (!ruta || !(co_iempieza(ruta, "/tmp/") || co_iempieza(ruta, "/usuario/"))) { co_cpy(msg, "Solo se adjuntan archivos de /usuario o /tmp", cap); return -1; }
     for (const char *z = ruta; *z; ++z) if (z[0] == '/' && z[1] == '.') { co_cpy(msg, "Ruta no valida", cap); return -1; }
     { static const char *const NO[] = { ".conf", ".key", ".pem", ".p12", ".pfx", ".cfg", ".ini", ".env", ".age", 0 };
@@ -2293,12 +2292,33 @@ int correo_redactar_adjunto(const char *ruta, const char *para, const char *asun
     int t = vfs_size(ruta);
     if (t <= 0) { co_cpy(msg, "No encuentro el archivo", cap); return -1; }
     if ((uint32_t)t > CORREO_ADJ_MAX) { co_cpy(msg, "El archivo pasa de 20 MB", cap); return -1; }
+    return t;
+}
+int correo_redactar_adjunto(const char *ruta, const char *para, const char *asunto, char *msg, uint32_t cap)
+{
+    if (msg && cap) msg[0] = 0;
+    if (!g_ini) correo_init();
+    int t = adj_valida(ruta, msg, cap);
+    if (t < 0) return -1;
     if (!g_hay_cuenta) { abre_ventana_cuenta(); cambia(); co_cpy(msg, "Configura antes una cuenta de correo", cap); return -1; }
     abre_redaccion(R_NUEVO);
     scpy(g_comp_adj, ruta, sizeof g_comp_adj); g_comp_adj_tam = (uint32_t)t;
     if (para && para[0]) tf_set(&f_para, para);
     if (asunto && asunto[0]) tf_set(&f_asunto, asunto);
     g_foco = para && para[0] ? &f_cuerpo : &f_para;
+    cambia();
+    return 0;
+}
+/* SOMA_765_SOLTAR: un archivo soltado en Correo: al correo que se esta escribiendo o, si no hay, a uno nuevo. 0 = adjuntado */
+int correo_arr_adjunta(const char *ruta, char *msg, uint32_t cap)
+{
+    if (msg && cap) msg[0] = 0;
+    if (!g_ini) correo_init();
+    if (!g_comp) return correo_redactar_adjunto(ruta, "", "", msg, cap);
+    int t = adj_valida(ruta, msg, cap);
+    if (t < 0) return -1;
+    if (g_comp_adj[0]) co_cpy(msg, "Solo cabe un adjunto: se cambia por el nuevo", cap);
+    scpy(g_comp_adj, ruta, sizeof g_comp_adj); g_comp_adj_tam = (uint32_t)t;
     cambia();
     return 0;
 }

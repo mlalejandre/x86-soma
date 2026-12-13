@@ -29,4 +29,5 @@ void correo_redactar_a(const char *email);   /* SOMA_357_CONTACTOS: un correo nu
 /* SOMA_360_HOJA_GRAFICOS: un correo nuevo con ese archivo adjunto (solo /usuario o /tmp, nunca configuracion ni claves; 20 MB) */
 #define CORREO_ADJ_MAX (20u << 20)
 int  correo_redactar_adjunto(const char *ruta, const char *para, const char *asunto, char *msg, uint32_t cap);
+int  correo_arr_adjunta(const char *ruta, char *msg, uint32_t cap);   /* SOMA_765_SOLTAR: al que se escribe, o a uno nuevo */
 #endif

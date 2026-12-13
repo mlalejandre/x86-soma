@@ -1383,6 +1383,7 @@ test:
 	python3 tests/test_fm_trabajo_762.py   # SOMA_762_MOTOR_ARCHIVOS: Archivos copia y mueve en segundo plano (SOMA_763: faltaba en make test)
 	python3 tests/test_fm_seleccion_763.py   # SOMA_763_SELECCION_MULTIPLE: Archivos con varios a la vez
 	python3 tests/test_arrastre_764.py   # SOMA_764_ARRASTRAR: arrastrar y soltar
+	python3 tests/test_soltar_765.py   # SOMA_765_SOLTAR: soltar archivos en Terminal, chat, Correo, Bloc, codigo, imagenes y PDF
 	@echo "[prueba] test_publicar_751"; python3 tests/test_publicar_751.py   # SOMA_751_PUBLICAR: aplicarparches (un commit por parche) y publicar.py
 	python3 tests/test_srcfs_pack.py --emit build/tests/srcfs.img build/tests/srcfs.manifest
 	./build/tests/test_srcfs build/tests/srcfs.img build/tests/srcfs.manifest

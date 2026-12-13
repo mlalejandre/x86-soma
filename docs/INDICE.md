@@ -3,10 +3,12 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-577 documentos.
+579 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 765 | [soltar archivos en las aplicaciones](PARCHE_765_SOLTAR.md) |
+| 764 | [arrastrar y soltar](PARCHE_764_ARRASTRAR.md) |
 | 763 | [seleccionar varios en Archivos](PARCHE_763_SELECCION_MULTIPLE.md) |
 | 762 | [copiar y mover carpetas, en segundo plano](PARCHE_762_MOTOR_ARCHIVOS.md) |
 | 761 | [la carpeta de ROM se edita desde Archivos](PARCHE_761_ROMS_EDITABLES.md) |

@@ -446,6 +446,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   letras saltan al nombre; las órdenes van con Ctrl (F2-F12 no llegan a las aplicaciones: `console.c` está protegido).  <!-- SOMA_763_SELECCION_MULTIPLE -->
 - **764** arrastrar y soltar: el escritorio lo lleva (`gui_arrastre.c`); una aplicación es origen llamando a `arr_empieza` y
   destino con su `*_arr_destino` y `*_arr_suelta` en `arr_mira` y `arr_suelta`. Archivos es las dos cosas.  <!-- SOMA_764_ARRASTRAR -->
+- **765** soltar en las demás aplicaciones: `arr_app_accion` (qué acepta cada una) y `arr_entrega` (qué hace) en
+  `gui_arrastre.c`. Una aplicación nueva que abra archivos se añade ahí.  <!-- SOMA_765_SOLTAR -->
 
 Para trabajar en Consolas:
 
@@ -479,9 +481,9 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
 ## Lo siguiente (diciembre de 2026)  <!-- SOMA_753_SESION -->
 
 - **Archivos y arrastrar y soltar** (lo pidió el autor; decide lo que sea mejor para quien lo usa).  <!-- SOMA_761_ROMS_EDITABLES -->
-  Hechos: 762 el motor de operaciones, 763 la selección múltiple y 764 arrastrar y soltar en Archivos. Siguen: soltar en Bloc,
-  editor de código, visor de imágenes, Correo (adjunta), Terminal (pega la ruta) y el panel de SOMA; las apps como origen;
-  fechas y nombres largos en Archivos, y búsqueda en subcarpetas.
+  Hechos: 762 el motor de operaciones, 763 la selección múltiple, 764 arrastrar y soltar en Archivos y 765 soltar en las
+  aplicaciones. Siguen: las aplicaciones como origen (una imagen del navegador, un adjunto de Correo...); fechas y nombres
+  largos en Archivos, y búsqueda en subcarpetas.
 
 - **El Deconstructor completo** (lo pidió el autor). Hoy juega 30 s fijos y solo saca lo que se ve al principio. Plan:
   - explorar jugando de verdad, por ramas con partidas guardadas, guiado por el código nuevo que se alcanza;

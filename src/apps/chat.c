@@ -833,6 +833,17 @@ static void anade_adjunto(const char *ruta)
     scpy(g_adj[g_nadj++], ruta, 160);
 }
 
+/* SOMA_765_SOLTAR: un archivo soltado en el chat de SOMA se adjunta a la pregunta que se esta escribiendo. 0 = bien */
+int chat_arr_adjunta(const char *ruta)
+{
+    if (!g_ini) chat_init();
+    if (!ruta || !ruta[0] || slen(ruta) >= 160) return -1;
+    int antes = g_nadj;
+    anade_adjunto(ruta);
+    cambia();
+    return g_nadj > antes ? 0 : -1;
+}
+
 /* ---------------------------------------------------------------- init */
 void chat_init(void)
 {

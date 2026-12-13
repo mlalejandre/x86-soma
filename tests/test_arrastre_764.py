@@ -41,7 +41,7 @@ h = lee("src/ui/gui_arrastre.h")
 ck('#include "gui_arrastre.c"' in gui and "static void arr_dibuja(void);" in gui, "gui.c incluye el arrastre")
 i = gui.find("if (arr_activo()) {")
 ck(i > 0 and i < gui.find("if (m_dx != 0 || m_dy != 0) {"), "mientras se arrastra, el escritorio lleva el raton antes que nadie")
-bloque = gui[i:i + 800]
+bloque = gui[i:i + 1400]   # SOMA_765: el bloque crece (repinta el Terminal)
 ck("arr_suelta();" in bloque and "arr_mueve();" in bloque and "continue;" in bloque, "mover y soltar, sin pasar por la aplicacion")
 ck("arr_dibuja();" in funcion(fot, "static void her_refresh_all_real(void)\n{"), "la tarjeta, al final de cada fotograma")
 ck("her_bring_to_front(dest)" in funcion(arr, "static void arr_suelta(void)"), "al soltar, la ventana de destino pasa al frente")

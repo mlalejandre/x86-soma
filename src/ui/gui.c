@@ -1320,7 +1320,12 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 if (mouse_x >= (int32_t)cur_w) mouse_x = (int32_t)cur_w - 1;
                 if (mouse_y < 0) mouse_y = 0;
                 if (mouse_y >= (int32_t)cur_h) mouse_y = (int32_t)cur_h - 1;
-                if (!mouse_left_held()) { arr_suelta(); HER_SYNC_WIN(); arr_pinta(); } else arr_mueve();
+                if (!mouse_left_held()) {
+                    arr_suelta(); HER_SYNC_WIN(); arr_pinta();
+                    if (current_app == APP_TERMINAL_SHELL) {      /* SOMA_765_SOLTAR: la ruta pegada en la linea, ya */
+                        render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1); fb_present();
+                    }
+                } else arr_mueve();
                 continue;
             }
             if (m_dx != 0 || m_dy != 0) {

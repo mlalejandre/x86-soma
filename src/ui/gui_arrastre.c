@@ -12,6 +12,7 @@ static struct {
     int32_t x, y;                       /* el puntero */
     int dest;                           /* la ventana de debajo (indice en her_windows) o -1 */
     int acepta, copia;
+    const char *accion;                 /* SOMA_765_SOLTAR: lo que pasaria al soltar en otra aplicacion ("Abrir", "Adjuntar"...) */
     char carpeta[1024];                 /* donde caeria */
     uint64_t ult;
     int32_t px, py, pw, ph;             /* donde se dibujo la tarjeta la ultima vez (para borrarla con el modo eco) */
@@ -58,10 +59,68 @@ static void arr_primera(char *out, uint32_t max)
     out[i] = 0;
 }
 
+/* SOMA_765_SOLTAR: la extension de una ruta esta en la lista ("png jpg ...", en minusculas) */
+static int arr_ext_en(const char *r, uint32_t n, const char *lista)
+{
+    uint32_t p = n;
+    while (p > 0 && r[p - 1] != '.' && r[p - 1] != '/') p--;
+    if (p == 0 || r[p - 1] != '.') return 0;
+    char e[12]; uint32_t k = 0;
+    for (uint32_t i = p; i < n && k + 1 < sizeof e; ++i) { char c = r[i]; e[k++] = (char)(c >= 'A' && c <= 'Z' ? c + 32 : c); }
+    e[k] = 0;
+    if (!k || p + k != n) return 0;
+    for (const char *l = lista; *l; ) {
+        uint32_t j = 0;
+        while (l[j] && l[j] != ' ') j++;
+        if (j == k) { uint32_t q = 0; while (q < k && l[q] == e[q]) q++; if (q == k) return 1; }
+        l += j; while (*l == ' ') l++;
+    }
+    return 0;
+}
+static const char *const ARR_IMG = "png jpg jpeg gif bmp webp svg ico";
+static const char *const ARR_TXT = "txt md csv tsv json log conf ini xml html htm css js ts py c h cpp hpp rs go java sh sl lua toml yaml yml tex srt";
+/* todas las rutas son archivos (no carpetas) con una de esas extensiones (lista 0: cualquiera); cuantas en *n */
+static int arr_todas(const char *lista, int *n)
+{
+    int k = 0;
+    for (uint32_t i = 0; i < g_arr.n; ) {
+        uint32_t j = i;
+        while (j < g_arr.n && g_arr.datos[j] != '\n') j++;
+        if (j > i) {
+            char r[1024]; uint32_t l = j - i < sizeof r - 1 ? j - i : sizeof r - 1;
+            memcpy(r, g_arr.datos + i, l); r[l] = 0;
+            uint64_t t = 0; int d = 0;
+            if (fop_soma_es_big(r)) return 0;                        /* las apps abren rutas del VFS */
+            if (vfs_size(r) < 0) { if (unid_tam(r, &t, &d) || d) return 0; }
+            if (lista && !arr_ext_en(r, l, lista)) return 0;
+            k++;
+        }
+        i = j + 1;
+    }
+    if (n) *n = k;
+    return k > 0;
+}
+/* lo que haria la aplicacion `app` con lo arrastrado (0 = no lo acepta) */
+static const char *arr_app_accion(enum app_mode app)
+{
+    int n = 0;
+    switch (app) {
+    case APP_TERMINAL_SHELL: return "Pegar la ruta";
+    case APP_AGENT_CHAT:     return arr_todas(0, &n) && n <= 6 ? "Adjuntar" : 0;
+    case APP_CORREO:         return arr_todas(0, &n) && n == 1 ? "Adjuntar" : 0;
+    case APP_NOTEPAD:        return arr_todas(ARR_TXT, &n) && n <= 8 ? "Abrir" : 0;
+    case APP_CODER_APP:      return arr_todas(ARR_TXT, &n) && n <= 8 ? "Abrir" : 0;
+    case APP_IMAGE_VIEWER:   return arr_todas(ARR_IMG, &n) && n <= 8 ? "Abrir" : 0;
+    case APP_PAINT:          return arr_todas("png jpg jpeg bmp gif", &n) && n == 1 ? "Abrir" : 0;
+    case APP_PDF:            return arr_todas("pdf", &n) && n <= 8 ? "Abrir" : 0;
+    default:                 return 0;
+    }
+}
+
 /* que ventana hay bajo (x, y) y si acepta lo arrastrado */
 static void arr_mira(int32_t x, int32_t y)
 {
-    g_arr.dest = -1; g_arr.acepta = 0; g_arr.carpeta[0] = 0;
+    g_arr.dest = -1; g_arr.acepta = 0; g_arr.carpeta[0] = 0; g_arr.accion = 0;
     if (hz_y_en_barra(y, fb_get_height(), 2)) return;               /* la barra de abajo no es un destino */
     for (int i = her_num_windows - 1; i >= 0; --i) {
         struct her_win_node *w = &her_windows[i];
@@ -74,7 +133,11 @@ static void arr_mira(int32_t x, int32_t y)
             if (g_arr.acepta) {
                 char p[1024]; arr_primera(p, sizeof p);
                 g_arr.copia = arr_copia(fop_soma_mismo_disco(p, g_arr.carpeta), fop_soma_escribible(p), keyboard_ctrl_held(), keyboard_shift_held());
+                g_arr.accion = g_arr.copia ? "Copiar aqu\303\255" : "Mover aqu\303\255";
             }
+        } else if (g_arr.tipo == ARR_RUTAS) {                             /* SOMA_765_SOLTAR: las demas aplicaciones */
+            g_arr.accion = arr_app_accion(w->app);
+            g_arr.acepta = g_arr.accion != 0;
         }
         return;
     }
@@ -85,7 +148,7 @@ static void arr_dibuja(void)
 {
     if (!g_arr.activo) return;
     int32_t x = g_arr.x + 16, y = g_arr.y + 14;
-    const char *ac = g_arr.acepta ? (g_arr.copia ? "Copiar aqu\303\255" : "Mover aqu\303\255") : (g_arr.dest >= 0 ? "Aqu\303\255 no" : 0);
+    const char *ac = g_arr.acepta ? g_arr.accion : (g_arr.dest >= 0 ? "Aqu\303\255 no" : 0);
     int32_t tw = si_text_w(g_arr.etiqueta, 13, 1), aw = ac ? si_text_w(ac, 11, 1) + 16 : 0;
     int32_t w = 46 + (tw > aw ? tw : aw) + 16, h = ac ? 56 : 40;
     if (w > 340) w = 340;
@@ -118,7 +181,7 @@ static void arr_dibuja(void)
         si_text_c(ix + 14, iy + 12, bw, 16, nb, 10, 0x00FFFFFF, 1);
     }
     if (ac) {
-        uint32_t col = g_arr.acepta ? (g_arr.copia ? 0xFF15803Du : 0xFF1D4ED8u) : 0xFF7F1D1Du;
+        uint32_t col = !g_arr.acepta ? 0xFF7F1D1Du : (g_arr.carpeta[0] && !g_arr.copia) ? 0xFF1D4ED8u : 0xFF15803Du;
         fb_fill_rrect_aa(x + 44, y + 32, aw, 18, 9, col);
         si_text_c(x + 44, y + 32, aw, 18, ac, 11, 0x00FFFFFF, 1);
     }
@@ -142,6 +205,43 @@ static void arr_mueve(void)
     arr_pinta();
 }
 
+/* SOMA_765_SOLTAR: lo soltado en otra aplicacion, ruta a ruta */
+static void arr_entrega(enum app_mode app)
+{
+    char msg[160]; msg[0] = 0; int bien = 0, mal = 0;
+    for (uint32_t i = 0; i < g_arr.n; ) {
+        uint32_t j = i;
+        while (j < g_arr.n && g_arr.datos[j] != '\n') j++;
+        if (j > i) {
+            char r[1024]; uint32_t l = j - i < sizeof r - 1 ? j - i : sizeof r - 1;
+            memcpy(r, g_arr.datos + i, l); r[l] = 0;
+            switch (app) {
+            case APP_TERMINAL_SHELL: {                                   /* la ruta en la linea de ordenes, con comillas si hace falta */
+                int com = 0; for (uint32_t k = 0; k < l; ++k) if (r[k] == ' ' || r[k] == '\'' || r[k] == '"') com = 1;
+                char t[1100]; uint32_t q = 0;
+                if (cur_cmd_len && cur_cmd[cur_cursor_pos ? cur_cursor_pos - 1 : 0] != ' ' && cur_cursor_pos) t[q++] = ' ';
+                if (com) t[q++] = '"';
+                for (uint32_t k = 0; k < l && q + 3 < sizeof t; ++k) { if (com && (r[k] == '"' || r[k] == '\\')) t[q++] = '\\'; t[q++] = r[k]; }
+                if (com) t[q++] = '"';
+                t[q++] = ' ';
+                if (cur_cmd_len + q + 1 >= sizeof cur_cmd) { mal++; break; }
+                for (uint32_t k = cur_cmd_len; k > cur_cursor_pos; --k) cur_cmd[k - 1 + q] = cur_cmd[k - 1];
+                for (uint32_t k = 0; k < q; ++k) cur_cmd[cur_cursor_pos + k] = t[k];
+                cur_cmd_len += q; cur_cursor_pos += q; cur_cmd[cur_cmd_len] = 0;
+                bien++;
+                break;
+            }
+            case APP_AGENT_CHAT: if (chat_arr_adjunta(r) == 0) bien++; else mal++; break;
+            case APP_CORREO:     if (correo_arr_adjunta(r, msg, sizeof msg) == 0) bien++; else mal++; break;
+            default:             her_open_app_path(app, r, fb_get_width(), fb_get_height()); bien++; break;   /* abrir: Bloc, codigo, imagen, PDF */
+            }
+        }
+        i = j + 1;
+    }
+    if (msg[0]) clip_toast(msg);
+    else if (mal && !bien) clip_toast("No se pudo");
+}
+
 /* se ha soltado el boton */
 static void arr_suelta(void)
 {
@@ -153,6 +253,7 @@ static void arr_suelta(void)
         struct her_win_node *w = &her_windows[her_num_windows - 1];
         her_win_x = w->x; her_win_y = w->y; her_win_w = w->w; her_win_h = w->h;   /* el bucle hace HER_SYNC_WIN */
         if (w->app == APP_FILE_MANAGER) fm_arr_suelta(w->term_slot, g_arr.carpeta, g_arr.datos, g_arr.n, g_arr.copia);
+        else arr_entrega(w->app);                                       /* SOMA_765_SOLTAR */
     }
     arr_termina();
 }

@@ -24,6 +24,7 @@ int  chat_clip_op(int op);
 int  chat_escape(void);                  /* 1 = Esc usado (cierra una ventana, para la respuesta...) */
 const char *chat_url(void);
 const char *chat_path(void);
+int  chat_arr_adjunta(const char *ruta);     /* SOMA_765_SOLTAR: adjunta a la pregunta (como el clip); 0 = bien */
 /* desde el agente (cualquier hilo): fases del trabajo y ordenes; desde el bucle de la GUI: fin del turno del agente */
 void chat_fase(const char *que);
 void chat_pensamiento(const char *pensamiento);   /* SOMA_364_CHAT_VIVO: lo que piensa el agente en cada paso (el clic en "pensando" lo ensena) */

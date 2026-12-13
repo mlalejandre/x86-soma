@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_765_SOLTAR -->
+### Soltar archivos en las aplicaciones (765)
+- Arrastrar desde Archivos a otra ventana: el Terminal pega la ruta, el chat de SOMA y Correo adjuntan, y Bloc de notas, editor
+  de código, visor de imágenes, Paint y el lector de PDF lo abren. La tarjeta dice qué pasará (o «Aquí no»). Ver
+  `docs/PARCHE_765_SOLTAR.md`.
+
 <!-- SOMA_764_ARRASTRAR -->
 ### Arrastrar y soltar (764)
 - En Archivos se arrastra lo seleccionado a otra carpeta: de la lista, de la barra lateral o el hueco de la carpeta que se ve,
