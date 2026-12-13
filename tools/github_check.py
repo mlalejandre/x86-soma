@@ -16,7 +16,7 @@ Compiladores (los instala sin tocar el del sistema: sh tools/compiladores_github
 Cada uno compila en su propia copia del arbol (/tmp/soma-ghc/<nombre>), que se actualiza solo con lo que cambia: la segunda vez
 compila solo lo necesario. El arbol de trabajo no se toca. Devuelve 0 solo si todo pasa; un compilador que falta NO cuenta como
 pasado (se dice, y la salida es 2). Informe: build/github_check.txt."""
-import argparse, os, re, shutil, subprocess, sys, time
+import argparse, filecmp, os, re, shutil, subprocess, sys, time
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COPIAS = os.environ.get("SOMA_GHC_DIR", "/tmp/soma-ghc")
@@ -52,10 +52,16 @@ def sincroniza(dest):
             sd = os.stat(d)
             if sd.st_size == so.st_size and int(sd.st_mtime) == int(so.st_mtime):
                 continue
+            if sd.st_size == so.st_size and filecmp.cmp(o, d, shallow=False):   # lo mismo: solo la fecha
+                os.utime(d, (so.st_atime, so.st_mtime))
+                continue
         except FileNotFoundError:
             pass
         os.makedirs(os.path.dirname(d), exist_ok=True)
-        shutil.copy2(o, d)
+        # SOMA_774: con la fecha de ahora, no la del original. Con copy2, un archivo que vuelve a una version anterior (otra copia del
+        # arbol, otro parche) quedaba mas viejo que su .o y make no lo recompilaba: "undefined reference" a algo que si estaba.
+        shutil.copyfile(o, d)
+        shutil.copymode(o, d)
     for base, dirs, fs in os.walk(dest):
         dirs[:] = [x for x in dirs if not (base == dest and x == "build")]
         for f in fs:

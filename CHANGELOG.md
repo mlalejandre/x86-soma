@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_774_DECO_COMPLETO -->
+### Consolas: el Deconstructor completo (1): Game Boy (774)
+- Tras los 30 segundos, explora por ramas con partidas guardadas; sigue el código sin ejecutarlo (cambios de banco, tablas de
+  `jp hl`, despachadores tipo `rst $28`) y deja `cobertura.txt`. Ver `docs/PARCHE_774_DECO_COMPLETO.md`.
+
 <!-- SOMA_773_IRET -->
 ### Núcleo: una vuelta a ring 3 que falla termina el proceso, no el sistema (773)
 - El pánico de la issue #1 (#GP 0x18 en `0x10035B`, hilo «svc», etapa 13/13) era la vuelta de una interrupción a un servicio de

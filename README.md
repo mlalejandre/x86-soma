@@ -789,6 +789,7 @@ Pestañas en Archivos (770): Ctrl+T, Ctrl+W, Ctrl+Tab y soltar sobre una pestañ
 Archivos en el escritorio y ordenarlos por tipo (771); ver `docs/PARCHE_771_ESCRITORIO.md`.  <!-- SOMA_771_ESCRITORIO -->
 El dock de la esquina: lanzadores y Papelera, con su menú y ocultarse solo (772); ver `docs/PARCHE_772_DOCK.md`.  <!-- SOMA_772_DOCK -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
+El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 
 Se juegan con el teclado o con **mandos USB** (los HID, como DualShock 4, DualSense, 8BitDo o los genéricos, y los Xbox 360 y
 Xbox One / Series por cable; dos jugadores). El botón **Mandos** muestra los conectados, el mando en vivo y deja cambiar cada

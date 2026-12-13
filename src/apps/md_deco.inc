@@ -346,7 +346,7 @@ static void pinta_deco(int x, int y, int w, int h)
     yy += 50;
     if (g_dc.estado == 1) {                                             /* trabajando: las fases */
         int fw = w - 60 > 620 ? 620 : w - 60, fx = x + (w - fw) / 2;
-        txcen(x, yy, w, 26, g_dc.op == 1 ? "Desmontando el juego: se juega solo unos segundos para ver sus gr\303\241ficos y o\303\255r su m\303\272sica." : "Volviendo a montar la ROM con lo que hay en la carpeta.", 13, K_DIM, 0);
+        txcen(x, yy, w, 26, g_dc.op == 1 ? "Desmontando el juego: se juega solo un rato, y se explora por ramas, para ver su c\303\263digo y sus gr\303\241ficos y o\303\255r su m\303\272sica." : "Volviendo a montar la ROM con lo que hay en la carpeta.", 13, K_DIM, 0);
         yy += 40;
         int desde = g_dc.op == 1 ? DECO_F_LEE : DECO_F_MONTA, hasta = g_dc.op == 1 ? DECO_F_GUARDA : DECO_F_MONTA;
         for (int f = desde; f <= hasta; f++) {
@@ -382,7 +382,8 @@ static void pinta_deco(int x, int y, int w, int h)
     const uint32_t *k = g_dc.cuenta;
     char l[120];
 #define LIN(...) do { l[0] = 0; __VA_ARGS__; } while (0)
-    LIN(num(l, sizeof l, (int)k[0]); cat(l, k[0] == 1 ? " archivo \302\267 " : " archivos \302\267 ", sizeof l); num(l, sizeof l, (int)k[1]); cat(l, " instrucciones", sizeof l));
+    LIN(num(l, sizeof l, (int)k[0]); cat(l, k[0] == 1 ? " archivo \302\267 " : " archivos \302\267 ", sizeof l); num(l, sizeof l, (int)k[1]); cat(l, " instrucciones", sizeof l);
+        if (k[13]) { cat(l, " \302\267 ", sizeof l); num(l, sizeof l, (int)((uint64_t)k[12] * 100u / k[13])); cat(l, "% ejecutado", sizeof l); });   /* SOMA_774 (cobertura.txt) */
     dc_tarjeta(rx, py, cw, "C\303\263digo", l, 0x38BDF8u);
     LIN(num(l, sizeof l, (int)k[3]); cat(l, " regiones \302\267 ", sizeof l); num(l, sizeof l, (int)k[4]); cat(l, " tiles editables", sizeof l));
     dc_tarjeta(rx + cw + 12, py, cw, "Gr\303\241ficos", l, 0xA78BFAu);

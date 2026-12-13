@@ -463,6 +463,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   se guarda en `/etc/escritorio.conf` (DOCK, DOCKMODO).  <!-- SOMA_772_DOCK -->
 - **773** (issue #1) si el `iretq` de `isr_common_stub` (`isr_vuelta_iretq`) falla volviendo a ring 3, `idt.c` termina el proceso
   y escribe el marco; `tests/prueba_iret_773.py` lo provoca con gdb.  <!-- SOMA_773_IRET -->
+- **774** Deconstructor completo (1), Game Boy: `explora` (ramas con partidas guardadas, semilla de la ROM), `traza` (banco,
+  tablas de `jp hl`, despachadores) y `cobertura.txt`, todo en `deco_gb.c`.  <!-- SOMA_774_DECO_COMPLETO -->
 
 Para trabajar en Consolas:
 
@@ -510,6 +512,8 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   - un informe de cobertura.
 
   Primero Game Boy, luego Mega Drive, luego una consola por parche (NES, Master System y Game Gear, Super Nintendo...).
+  Hecho: 774 Game Boy (explorar por ramas, seguir el código sin ejecutarlo, cobertura.txt). Sigue: gráficos que lo parezcan
+  (Game Boy), después la Mega Drive.
 - **`fuzz_js_541` con clang en Linux:** fallo interno de ASan al liberar memoria del recolector de JavaScript. Con gcc y valgrind
   está limpio, y GitHub no lo ejecuta (`docs/PARCHE_750_GITHUB.md`).
 - Del autor, sin fecha: Amiga 500 y MS-DOS en Consolas (aparcados); lo de «Ideas pendientes» de arriba.
