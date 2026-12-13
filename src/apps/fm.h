@@ -9,6 +9,7 @@ void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t w
 int  fm_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, char *out_path, uint32_t max_out);
 void fm_handle_key(char c);
 void fm_open_folder(const char *folder);
+int  fm_abre_ruta(const char *ruta, char *out, uint32_t max);   /* SOMA_771_ESCRITORIO: abrir como con doble clic (2: la imagen, en out) */
 void fm_avisa_cambio(const char *carpeta);   /* SOMA_460_COMPRESOR: carpeta con archivos nuevos (0 o "" = cualquiera) */
 /* SOMA_PARCHE_028_UI: raton completo (movimiento, rueda, barra, boton derecho); 1 = repintar. fm_escape: 1 = Esc usado */
 int  fm_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int wheel, int left_held, int right_click);

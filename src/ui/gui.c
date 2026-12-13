@@ -215,6 +215,13 @@ static void hz_tema_app(int a) { fb_tema_pon(hz_tema_claro && hz_tema_tematizabl
 static void hz_fondo_elige(void);              /* SOMA_501_FONDO: la tarjeta para elegir el fondo */
 static int hz_fondo_tick(uint32_t W, uint32_t H);
 static void hzp_fondo(uint32_t W, uint32_t H);   /* SOMA_484_HZ_PANEL: gui_panel.c */
+/* SOMA_771_ESCRITORIO: los archivos del escritorio (gui_escritorio.c) */
+static void esc_dibuja(uint32_t W, uint32_t H);
+static int  esc_clic(int32_t mx, int32_t my, uint32_t W, uint32_t H);
+static int  esc_mueve(int32_t mx, int32_t my, int boton, uint32_t W, uint32_t H);
+static int  esc_tecla(char c, uint32_t W, uint32_t H);
+static void esc_menu(int32_t mx, int32_t my, uint32_t W, uint32_t H);
+static int  esc_tick(uint32_t W, uint32_t H);
 static void her_hint_dibuja(uint32_t W, uint32_t H);   /* SOMA_489_HZ_UNICO: gui_panel.c */
 static void hzp_pide_letra(char c);               /* SOMA_484_HZ_PANEL: gui_panel.c */
 static void hz_barra_dibuja(uint32_t W, uint32_t H);   /* gui_horizonte.c */
@@ -462,6 +469,7 @@ static void arr_dibuja(void);          /* SOMA_764_ARRASTRAR: la tarjeta de lo q
 #include "gui_pantalla.c"        /* SOMA_497_PANTALLA: SOMA mira la pantalla cuando se le pide */
 #include "gui_fondo.c"           /* SOMA_501_FONDO: fondo de pantalla (dibujados por SOMA o una imagen) */
 #include "gui_arrastre.c"        /* SOMA_764_ARRASTRAR: arrastrar y soltar entre ventanas */
+#include "gui_escritorio.c"      /* SOMA_771_ESCRITORIO: archivos en el escritorio y ordenarlos */
 #include "gui_latido.c"          /* SOMA_545_LATIDO_QUIETO: con todo quieto, el latido solo repinta la barra */
 
 static int gui_desktop_live;
@@ -942,6 +950,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         term_ui_foco(current_app == APP_TERMINAL_SHELL);                 /* SOMA_681_QUIETA: sin foco, el cursor no parpadea */
         if (term_cola_tick()) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }      /* SOMA_679_PESTANAS_VIVAS: lo apuntado en las Terminales */
         if (hz_fondo_tick(fb_get_width(), fb_get_height())) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }   /* SOMA_501_FONDO */
+        if (esc_tick(fb_get_width(), fb_get_height())) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }      /* SOMA_771_ESCRITORIO */
         {   /* SOMA_649_TERMINAL_VIVA: mientras SOMA (pedida desde la Terminal) o una orden lenta trabajan, la linea dice que pasa */
             static uint64_t tv_t, tv_ini; static int tv_on;
             int mis = g_term_mis_slot >= 0 && g_agent_thr_on && !g_agent_thr_done;
@@ -1334,6 +1343,10 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 if (mouse_x >= (int32_t)cur_w) mouse_x = (int32_t)cur_w - 1;
                 if (mouse_y < 0) mouse_y = 0;
                 if (mouse_y >= (int32_t)cur_h) mouse_y = (int32_t)cur_h - 1;
+                if (!her_dragging && !her_resizing && !hz_sep_k && esc_mueve(mouse_x, mouse_y, mouse_left_held(), cur_w, cur_h)) {   /* SOMA_771_ESCRITORIO */
+                    if (arr_activo()) continue;                      /* se ha empezado a arrastrar un icono del escritorio */
+                    her_refresh_all(); fb_present();
+                }
                 if (hz_sep_k) {                                      /* SOMA_476_HZ_COLUMNAS: arrastrando el separador entre dos columnas */
                     if (mouse_left_held()) {
                         hz_sep_mueve(mouse_x, cur_w, cur_h); HER_SYNC_WIN();
@@ -1614,6 +1627,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
 
                 if (!her_inside) {
                     agent_global_focus = 1;
+                    esc_clic(mouse_x, mouse_y, cur_w, cur_h);          /* SOMA_771_ESCRITORIO: seleccionar o abrir un icono */
                     her_refresh_all();
                     fb_present();
                     continue;
@@ -1927,6 +1941,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
 
             {                                                                /* SOMA_484_HZ_PANEL; SOMA_491_LIMPIEZA: en el escritorio vacio, las letras abren el panel */
                 agent_global_focus = 0;
+                if (current_app == APP_DESKTOP && esc_tecla(c, fb_get_width(), fb_get_height())) { her_refresh_all(); fb_present(); continue; }   /* SOMA_771_ESCRITORIO */
                 if (current_app == APP_DESKTOP) { if ((uint8_t)c >= 32 && c != 127) hzp_pide_letra(c); continue; }
             }
             if (current_app == APP_SOMA_APP) { /*PL12_SOMA_KEY*/

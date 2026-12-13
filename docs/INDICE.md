@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-584 documentos.
+585 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 771 | [archivos en el escritorio y ordenarlos](PARCHE_771_ESCRITORIO.md) |
 | 770 | [pestañas en Archivos](PARCHE_770_PESTANAS.md) |
 | 769 | [renombrar varios a la vez](PARCHE_769_RENOMBRAR_LOTE.md) |
 | 768 | [Abrir con, favoritos, archivos ocultos y expulsar un USB](PARCHE_768_ARCHIVOS_AUDITORIA.md) |

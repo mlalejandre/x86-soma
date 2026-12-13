@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_771_ESCRITORIO -->
+### Escritorio: archivos en el escritorio y ordenarlos (771)
+- Lo de `/usuario/Escritorio` sale en el escritorio (abrir, arrastrar, Papelera). Al soltar algo en el escritorio pregunta si se
+  ordena: cada archivo va a su carpeta según el tipo (Documentos › PDF, Imágenes...); si no, se queda hasta «clic derecho >
+  Ordenar». Ver `docs/PARCHE_771_ESCRITORIO.md`.
+
 <!-- SOMA_770_PESTANAS -->
 ### Archivos: pestañas (770)
 - Varias carpetas en la misma ventana: Ctrl+T (o el +), «Abrir en una pestaña nueva» en el menú de una carpeta, Ctrl+W,

@@ -4,6 +4,9 @@
  * y recibe lo arrastrado. */
 #include "gui_arrastre.h"
 #include "fop_soma.h"
+#include "escritorio.h"                 /* SOMA_771_ESCRITORIO: soltar en el escritorio */
+#define ARR_DEST_ESCRITORIO (-2)
+static void str_copy_arr(char *d, const char *s, uint32_t max) { uint32_t i = 0; while (s[i] && i + 1 < max) { d[i] = s[i]; i++; } d[i] = 0; }
 
 static struct {
     int activo, tipo, cuantos, es_dir;
@@ -141,6 +144,13 @@ static void arr_mira(int32_t x, int32_t y)
         }
         return;
     }
+    if (g_arr.tipo == ARR_RUTAS && esc_acepta_rutas(g_arr.datos, g_arr.n)) {   /* SOMA_771_ESCRITORIO: en el escritorio vacio */
+        char p[1024]; arr_primera(p, sizeof p);
+        g_arr.dest = ARR_DEST_ESCRITORIO; g_arr.acepta = 1;
+        str_copy_arr(g_arr.carpeta, ESC_DIR, sizeof g_arr.carpeta);
+        g_arr.copia = arr_copia(fop_soma_mismo_disco(p, ESC_DIR), fop_soma_escribible(p), keyboard_ctrl_held(), keyboard_shift_held());
+        g_arr.accion = g_arr.copia ? "Copiar al escritorio" : "Llevar al escritorio";
+    }
 }
 
 /* la tarjeta junto al puntero */
@@ -254,6 +264,8 @@ static void arr_suelta(void)
         her_win_x = w->x; her_win_y = w->y; her_win_w = w->w; her_win_h = w->h;   /* el bucle hace HER_SYNC_WIN */
         if (w->app == APP_FILE_MANAGER) fm_arr_suelta(w->term_slot, g_arr.carpeta, g_arr.datos, g_arr.n, g_arr.copia);
         else arr_entrega(w->app);                                       /* SOMA_765_SOLTAR */
+    } else if (acepta && dest == ARR_DEST_ESCRITORIO) {                 /* SOMA_771_ESCRITORIO: al acabar, pregunta si se ordena */
+        if (esc_recibe(g_arr.datos, g_arr.n, g_arr.copia)) clip_toast("Espera a que termine lo que est\303\241 haciendo el escritorio");
     }
     arr_termina();
 }

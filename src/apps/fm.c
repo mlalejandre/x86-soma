@@ -2351,6 +2351,23 @@ static int fm_open_item(struct fm_item *it, char *out_path, uint32_t max_out) {
     return FM_ACT_EXT;
 }
 
+/* SOMA_771_ESCRITORIO: abrir un archivo como con doble clic en Archivos (desde el escritorio). 2 = la imagen va en out */
+int fm_abre_ruta(const char *ruta, char *out, uint32_t max)
+{
+    static struct fm_item it;
+    fm_iboot();
+    uint8_t *z = (uint8_t *)&it; for (uint32_t i = 0; i < sizeof it; ++i) z[i] = 0;
+    str_copy(it.full_path, ruta, sizeof it.full_path);
+    str_copy(it.name, fm_base(ruta), sizeof it.name);
+    uint64_t t = 0; int d = 0;
+    int64_t v = vfs_size(ruta);
+    if (v >= 0) t = (uint64_t)v; else if (unid_tam(ruta, &t, &d)) return 0;
+    if (d) return 0;
+    it.size = t; it.store = ST_RAM; it.cat = (uint8_t)fm_cat_of(it.name);
+    if (out && max) out[0] = 0;
+    return fm_open_item(&it, out, max);
+}
+
 static void fm_select_name(const char *name) {
     int i = fm_find_item_index(name);
     if (i >= 0) fm_set_sel(i); else fm_update_preview(-1);

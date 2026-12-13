@@ -65,6 +65,7 @@ static void render_desktop(void)
 
     uint64_t r5;
     hzp_fondo(cur_w, cur_h);                                /* SOMA_484_HZ_PANEL; SOMA_489_HZ_UNICO: fondo en calma (SOMA esta en el panel lateral) */
+    esc_dibuja(cur_w, cur_h);                               /* SOMA_771_ESCRITORIO: los archivos del escritorio */
     r5 = tmp_tsc(); tmp_rd[1] += r5 - r1;
     her_hint_dibuja(cur_w, cur_h);                          /* SOMA_489_HZ_UNICO: los avisos del escritorio (rescate de una aplicacion...) */
 

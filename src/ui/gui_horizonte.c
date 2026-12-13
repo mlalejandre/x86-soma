@@ -1899,7 +1899,7 @@ static int hz_clic_derecho(int32_t mx, int32_t my, uint32_t W, uint32_t H)
             const struct her_win_node *v = &her_windows[i];
             if (mx >= (int32_t)v->x && mx < (int32_t)(v->x + v->w) && my >= (int32_t)v->y && my < (int32_t)(v->y + v->h)) return 0;
         }
-        hz_fondo_elige();
+        esc_menu(mx, my, W, H);                              /* SOMA_771_ESCRITORIO: abrir, ordenar... y el fondo de pantalla */
         return 1;
     }
     static struct hz_menu M;

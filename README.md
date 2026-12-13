@@ -786,6 +786,7 @@ Buscar en las subcarpetas (767): Intro en la búsqueda de Archivos, sin mayúscu
 Abrir con, favoritos, ocultos y expulsar un USB en Archivos (768); ver `docs/PARCHE_768_ARCHIVOS_AUDITORIA.md`.  <!-- SOMA_768_ARCHIVOS_AUDITORIA -->
 Renombrar varios a la vez en Archivos (769): numerar o reemplazar texto; ver `docs/PARCHE_769_RENOMBRAR_LOTE.md`.  <!-- SOMA_769_RENOMBRAR_LOTE -->
 Pestañas en Archivos (770): Ctrl+T, Ctrl+W, Ctrl+Tab y soltar sobre una pestaña; ver `docs/PARCHE_770_PESTANAS.md`.  <!-- SOMA_770_PESTANAS -->
+Archivos en el escritorio y ordenarlos por tipo (771); ver `docs/PARCHE_771_ESCRITORIO.md`.  <!-- SOMA_771_ESCRITORIO -->
 
 Se juegan con el teclado o con **mandos USB** (los HID, como DualShock 4, DualSense, 8BitDo o los genéricos, y los Xbox 360 y
 Xbox One / Series por cable; dos jugadores). El botón **Mandos** muestra los conectados, el mando en vivo y deja cambiar cada
