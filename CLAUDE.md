@@ -432,11 +432,13 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   fija que en otro equipo puede no existir).
 - **759** medir las consolas: `make banco-emu` (ms por cuadro de la Super Nintendo y de cada modo de imagen, con la ROM pesada
   `tests/snes_banco_759.py`) y `megadrive medir` en SOMA (tirones en pantalla, coste de emular y filtrar, sonido). Antes de
-  tocar la velocidad de una consola o de un modo de imagen, medir con los dos y comparar después. Plan: 761 el ritmo con sonido,
-  762 los modos de imagen (el CRT), 763 la imagen de la SNES si hace falta (`docs/PARCHE_759_BANCO_SNES.md`).
+  tocar la velocidad de una consola o de un modo de imagen, medir con los dos y comparar después. Plan (aplazado por el autor,
+  sin número todavía): el ritmo con sonido, los modos de imagen (el CRT) y la imagen de la SNES (`docs/PARCHE_759_BANCO_SNES.md`).
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).
+- **761** la carpeta de ROM de las Consolas (`/modelos/roms`) se edita desde Archivos como Mi unidad. En `fm.c` se pregunta
+  siempre `fm_escribible()`, nunca `usuario_ruta_escribible` a pelo (está en `agent_policy.h`, protegido, y no la conoce).  <!-- SOMA_761_ROMS_EDITABLES -->
 
 Para trabajar en Consolas:
 
@@ -468,6 +470,13 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
 5. `python3 tools/github_check.py` en verde (`TODO BIEN`). Antes de publicar en GitHub, `--completo --clang`.  <!-- SOMA_645_GITHUB_ESTABLE -->
 
 ## Lo siguiente (diciembre de 2026)  <!-- SOMA_753_SESION -->
+
+- **Archivos y arrastrar y soltar** (lo pidió el autor; decide lo que sea mejor para quien lo usa).  <!-- SOMA_761_ROMS_EDITABLES -->
+  En orden: 762 el motor de operaciones (copiar y mover carpetas, en segundo plano, con progreso, cancelar y conflictos);
+  763 la selección múltiple (Ctrl y Mayús con clic y flechas, Ctrl+A, rectángulo, acciones en lote, F2, Supr, Ctrl+N; las letras
+  saltan al nombre); 764 arrastrar y soltar (núcleo `gui_arrastre.c` y Archivos: entre volúmenes copia, en el mismo mueve, Ctrl
+  copia, Mayús mueve). Después: fechas y nombres largos, búsqueda en subcarpetas, y soltar en Bloc, editor de código, visor de
+  imágenes, Correo (adjunta), Terminal (pega la ruta) y el panel de SOMA; luego las apps como origen.
 
 - **El Deconstructor completo** (lo pidió el autor). Hoy juega 30 s fijos y solo saca lo que se ve al principio. Plan:
   - explorar jugando de verdad, por ramas con partidas guardadas, guiado por el código nuevo que se alcanza;

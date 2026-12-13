@@ -77,5 +77,6 @@ int acceso_ruta_ok(const char *r)
 {
     char c[AGENT_POLICY_PATH_MAX + 1];
     if (!r || !agent_path_canon(r, c, sizeof c)) return 0;
-    return agent_path_has_prefix(c, "/usuario") || agent_path_has_prefix(c, "/usb");
+    return agent_path_has_prefix(c, "/usuario") || agent_path_has_prefix(c, "/usb")
+        || agent_path_has_prefix(c, "/modelos/roms");                    /* SOMA_761_ROMS_EDITABLES: la carpeta de ROM de las Consolas */
 }

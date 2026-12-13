@@ -165,8 +165,8 @@ static void do_save(void)
       g_sa[0] = g_sb[0] = g_cur[0] = s_len(g_name); }
     char path[200]; s_cpy(path, to_big() ? g_dir + 4 : g_dir, sizeof path);
     int n = s_len(path); if (!n || path[0] != '/') { s_cpy(g_msg, "La carpeta debe empezar por /", sizeof g_msg); g_msg_ok = 0; return; }
-    if (!usuario_ruta_escribible(path) || (!acceso_ruta_ok(path) && acceso_usuario())) {   /* SOMA_363_ACCESO */
-        s_cpy(g_msg, acceso_usuario() ? "Solo se puede guardar en Mi unidad (/usuario) o en un USB" : "Sin unidad del usuario: solo en /tmp", sizeof g_msg); g_msg_ok = 0; return;
+    if (!(usuario_ruta_escribible(path) || acceso_ruta_ok(path)) || (!acceso_ruta_ok(path) && acceso_usuario())) {   /* SOMA_363_ACCESO; SOMA_761: y la carpeta de ROM */
+        s_cpy(g_msg, acceso_usuario() ? "Solo se puede guardar en Mi unidad (/usuario), en un USB o en la carpeta de ROM" : "Sin unidad del usuario: solo en /tmp", sizeof g_msg); g_msg_ok = 0; return;
     }
     if (path[n - 1] != '/') s_cat(path, "/", sizeof path);
     s_cat(path, g_name, sizeof path);

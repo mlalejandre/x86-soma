@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_761_ROMS_EDITABLES -->
+### Archivos: la carpeta de ROM se edita como Mi unidad (761)
+- En la carpeta de ROM de las Consolas ya se puede renombrar, borrar, mover, cortar y pegar desde Archivos; antes solo se podía
+  crear. Cortar en Mi unidad y pegar en la carpeta de ROM (o al revés) mueve el archivo aunque sean dos particiones.
+- El Bloc la abre y «Guardar como» guarda en ella. Borrar ahí es para siempre, con confirmación (la Papelera está en Mi unidad).
+- Los modelos de IA de `/modelos` siguen sin tocarse. Ver `docs/PARCHE_761_ROMS_EDITABLES.md`.
+
 <!-- SOMA_760_CARATULAS_YA -->
 ### Consolas: las carátulas de la Juegoteca, al momento (760)
 - Al desplazarse, las carátulas tardaban segundos: cada una era un archivo suelto y costaba varias búsquedas en carpetas de miles

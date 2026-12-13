@@ -47,6 +47,11 @@ TEMAS = {
     "llm": (["docs/PARCHE_355_STRATA.md", "docs/PARCHE_356_STRATA_UNO.md", "tests/test_strata_355.py", "tests/prueba_strata_qemu_355.py", "src/agent/llm.[ch]", "src/agent/llm_proto.[ch]", "src/agent/llm_limites*.inc", "src/agent/agent.[ch]", "src/net/http.[ch]",
              "src/apps/web_net.h", "tests/test_llm_*.c"],
             "el dialogo con el modelo de lenguaje (proveedores, tamanos, llm-limites)"),
+    "archivos": (["src/apps/fm.[ch]", "src/apps/fm_edit.h", "src/apps/savedlg.[ch]", "src/apps/papelera.[ch]", "src/core/acceso.[ch]",   # SOMA_761_ROMS_EDITABLES
+                  "tests/test_fm_273.c", "tests/test_acceso_363.c", "tests/*archivos_571*", "tests/test_roms_editables_761.py",
+                  "docs/PARCHE_268_ACCESO.md", "docs/PARCHE_273_ARCHIVOS.md", "docs/PARCHE_363_ACCESO_USUARIO.md", "docs/PARCHE_551_ARCHIVOS_QUIETOS.md",
+                  "docs/PARCHE_603_PAPELERA.md", "docs/PARCHE_761_ROMS_EDITABLES.md"],
+                 "el gestor de Archivos: carpetas, copiar y pegar, papelera y donde puede escribir la persona"),
     "agente": (["src/agent/agent.[ch]", "src/agent/agent_ruta.[ch]", "src/agent/shell.[ch]", "src/agent/shell_agente.c", "src/agent/lcm_soma.inc"],
                "el orquestador, las rutas de una peticion y el terminal"),
     "maquetador": (["src/agent/docagent.[ch]", "src/apps/docgen.[ch]", "src/apps/layout.[ch]", "tests/test_docgen_*.c"],

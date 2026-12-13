@@ -366,9 +366,13 @@ static char ram_buf[4096];
 
 /* SOMA_268_ACCESO: "Mi unidad" (/usuario) es donde trabaja el gestor; el resto del sistema se puede ver pero no cambiar (solo /tmp, temporal) */
 static int fm_es_unid(const char *p) { return p && ((str_starts_with(p, "/usuario") && (p[8] == '/' || p[8] == '\0')) || vfs_es_usb(p) || fm_ed_es_roms(p)); }   /* SOMA_363: y /usb */   /* SOMA_740_ARCHIVOS_ROMS: y /modelos/roms */
+/* SOMA_761_ROMS_EDITABLES: donde se puede cambiar algo desde aqui: Mi unidad, /tmp, los USB exFAT y la carpeta de ROM de las Consolas
+ * (/modelos/roms; la unidad MODELOS deja escribir ahi desde el 732). Antes mover, borrar y pegar solo miraban usuario_ruta_escribible
+ * (protegida: no conoce /modelos/roms), asi que en la carpeta de ROM renombrar y borrar no hacian nada y pegar decia que no */
+static int fm_escribible(const char *p) { return usuario_ruta_escribible(p) || (fm_ed_es_roms(p) && fm_ed_ruta_ok(p)); }   /* sin ".." */
 static int fm_puede(const char *p) {
     if (vfs_es_usb(p) && unid_ruta(p, 0) < 0) { fm_say(medios_es_raiz(p) || str_eq(p, "/usb") ? "En /usb solo estan los medios: entra en uno" : "Este medio USB es de solo lectura (FAT)"); return 0; }   /* SOMA_363 */
-    if (usuario_ruta_escribible(p) || fm_ed_es_roms(p)) return 1;                       /* SOMA_740_ARCHIVOS_ROMS: tus ROM, tambien */
+    if (fm_escribible(p)) return 1;                       /* SOMA_740_ARCHIVOS_ROMS: tus ROM, tambien */
     fm_say("Solo puedes cambiar archivos en Mi unidad (/usuario)");
     return 0;
 }
@@ -413,7 +417,7 @@ static int64_t fm_read_head(int store, const char *path, char *buf, uint32_t n) 
 }
 
 static int fm_move_ram(const char *from, const char *to) {
-    if (!usuario_ruta_escribible(from) || !usuario_ruta_escribible(to)) return -5;      /* SOMA_268_ACCESO */
+    if (!fm_escribible(from) || !fm_escribible(to)) return -5;      /* SOMA_268_ACCESO */
     if (fm_es_unid(to) && fm_es_unid(from) && llv_en_caja(to) == llv_en_caja(from)) return fm_exists(ST_RAM, to) ? -2 : vfs_unid_rename(from, to);   /* SOMA_585: a la caja o desde ella, copiando (se cifra o se descifra) */
     if (str_len(to) >= (fm_es_unid(to) ? FM_PATH : FS_NAME_MAX)) return -3;
     if (fm_exists(ST_RAM, to)) return -2;
@@ -454,7 +458,7 @@ static void fm_delete_item(int store, const char *path, int is_dir) {
         if (is_dir) fm_delete_big_rec(fs, path, 0); else bigfs_unlink(fs, path);
         return;
     }
-    if (!usuario_ruta_escribible(path)) return;                                       /* SOMA_268_ACCESO */
+    if (!fm_escribible(path)) return;                                       /* SOMA_268_ACCESO */
     if (fm_es_unid(path)) { vfs_unid_borrar_rec(path); return; }
     if (!is_dir) { vfs_delete(path); return; }
     uint32_t tl = str_len(path);
@@ -2651,7 +2655,7 @@ static int fmc_copy(int s_store, const char *src, int d_store, const char *dst, 
         int r = (int)rl;
         int rc = -1;
         if (d_store == ST_RAM) {
-            if (!usuario_ruta_escribible(dst)) *why = "Solo puedes guardar en Mi unidad (/usuario)";   /* SOMA_268_ACCESO */
+            if (!fm_escribible(dst)) *why = "Solo puedes guardar en Mi unidad (/usuario), un USB o la carpeta de ROM";   /* SOMA_268_ACCESO */
             else if (str_len(dst) >= (fm_es_unid(dst) ? FM_PATH : FS_NAME_MAX)) *why = "Ruta demasiado larga";
             else if (vfs_write(dst, buf, (uint32_t)r) >= 0) rc = 0;
             else *why = "RamFS lleno o sin permisos";
@@ -2674,7 +2678,7 @@ static int fmc_copy(int s_store, const char *src, int d_store, const char *dst, 
     if (!buf) { *why = "Memoria insuficiente"; return -1; }
     int rc = -1;
     if (d_store == ST_RAM) {
-        if (!usuario_ruta_escribible(dst)) *why = "Solo puedes guardar en Mi unidad (/usuario)";   /* SOMA_268_ACCESO */
+        if (!fm_escribible(dst)) *why = "Solo puedes guardar en Mi unidad (/usuario), un USB o la carpeta de ROM";   /* SOMA_268_ACCESO */
         else if (str_len(dst) >= (fm_es_unid(dst) ? FM_PATH : FS_NAME_MAX)) *why = "Ruta demasiado larga";
         else {
             char *all = (char *)kmalloc((size_t)st.size + 1);  /* PARCHE 087: el archivo entero, no solo el primer trozo */
@@ -2732,10 +2736,13 @@ int fm_clip_op(int op) {
         fmc_dest(dest, sizeof(dest), dstore, fm_base(src));
         int cut = clip_file_is_cut ? clip_file_is_cut() : 0;
         const char *why = "";
+        int movido = 0;
         if (cut && sstore == dstore) {
             char same[FM_PATH]; fm_build_path(current_folder, fm_base(src), same, sizeof(same));
             if (str_eq(same, src)) { fmc_toast("El archivo ya esta en esta carpeta"); return 1; }
-            if (fm_move(dstore, src, dest) != 0) { fmc_toast("No se pudo mover el archivo"); return 1; }
+            movido = fm_move(dstore, src, dest) == 0;                  /* SOMA_761_ROMS_EDITABLES: entre dos unidades (Mi unidad y la */
+        }                                                              /* carpeta de ROM) no se puede renombrar: se copia y se borra */
+        if (movido) {
             if (clip_file_done) clip_file_done();
             fmc_toast("Archivo movido aqui");
         } else {
@@ -2750,7 +2757,7 @@ int fm_clip_op(int op) {
         if (bn < 0) { kfree(bmp); fmc_toast("Imagen demasiado grande para guardarla aqui"); return 1; }
         fmc_dest(dest, sizeof(dest), dstore, "portapapeles.bmp");
         int ok = 0;
-        if (dstore == ST_RAM) ok = (usuario_ruta_escribible(dest) && str_len(dest) < (fm_es_unid(dest) ? FM_PATH : FS_NAME_MAX) && vfs_write(dest, (const char *)bmp, (uint32_t)bn) >= 0);   /* SOMA_268_ACCESO */
+        if (dstore == ST_RAM) ok = (fm_escribible(dest) && str_len(dest) < (fm_es_unid(dest) ? FM_PATH : FS_NAME_MAX) && vfs_write(dest, (const char *)bmp, (uint32_t)bn) >= 0);   /* SOMA_268_ACCESO */
         else { struct bigfs *fs = fm_big(); uint32_t ino; ok = (fs && bigfs_create(fs, dest, &ino) == 0 && bigfs_write(fs, ino, 0, bmp, (uint64_t)bn) == (int64_t)bn); }
         kfree(bmp);
         if (!ok) { fmc_toast("No se pudo guardar la imagen"); return 1; }
@@ -2760,7 +2767,7 @@ int fm_clip_op(int op) {
         fmc_dest(dest, sizeof(dest), dstore, "portapapeles.txt");
         int ok = 0;
         if (t) {
-            if (dstore == ST_RAM) ok = (usuario_ruta_escribible(dest) && str_len(dest) < (fm_es_unid(dest) ? FM_PATH : FS_NAME_MAX) && vfs_write(dest, t, n) >= 0);   /* SOMA_268_ACCESO */
+            if (dstore == ST_RAM) ok = (fm_escribible(dest) && str_len(dest) < (fm_es_unid(dest) ? FM_PATH : FS_NAME_MAX) && vfs_write(dest, t, n) >= 0);   /* SOMA_268_ACCESO */
             else { struct bigfs *fs = fm_big(); uint32_t ino; ok = (fs && bigfs_create(fs, dest, &ino) == 0 && (n == 0 || bigfs_write(fs, ino, 0, t, n) == (int64_t)n)); }
         }
         if (!ok) { fmc_toast("No se pudo guardar el texto"); return 1; }

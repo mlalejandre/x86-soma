@@ -89,6 +89,8 @@ int main(void)
         CK(acceso_libre("/usuario/Im\xC3\xA1genes/Fotos", "foto_", ".jpg", nm, sizeof nm) == 0 && strstr(nm, "foto_001.jpg"), "primer nombre libre: %s", nm);
         CK(unid_escribir(nm, "x", 1, 0) == 0 && acceso_libre("/usuario/Im\xC3\xA1genes/Fotos", "foto_", ".jpg", nm, sizeof nm) == 0 && strstr(nm, "foto_002.jpg"), "el siguiente: %s", nm);
         CK(acceso_ruta_ok("/usuario/Documentos") && acceso_ruta_ok("/usb/FO_TOS/a") && !acceso_ruta_ok("/workspace/a") && !acceso_ruta_ok("/usuario/../etc"), "acceso_ruta_ok");
+        CK(acceso_ruta_ok("/modelos/roms") && acceso_ruta_ok("/modelos/roms/snes/Juego.sfc"), "SOMA_761: acceso_ruta_ok: la carpeta de ROM");
+        CK(!acceso_ruta_ok("/modelos") && !acceso_ruta_ok("/modelos/x.gguf") && !acceso_ruta_ok("/modelos/romsx/a") && !acceso_ruta_ok("/modelos/roms/../x.gguf"), "SOMA_761: acceso_ruta_ok: ni los modelos ni '..'");
     }
 
     /* politica: donde puede escribir la persona */

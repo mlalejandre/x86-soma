@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-574 documentos.
+575 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 761 | [la carpeta de ROM se edita desde Archivos](PARCHE_761_ROMS_EDITABLES.md) |
 | 760 | [las carátulas de la Juegoteca, al momento](PARCHE_760_CARATULAS_YA.md) |
 | 759 | [medir antes de arreglar (Super Nintendo, sonido y modos de imagen)](PARCHE_759_BANCO_SNES.md) |
 | 758 | [la comprobación de publicar.py en el Mac funciona de verdad](PARCHE_758_MAC_NATIVO.md) |

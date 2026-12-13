@@ -1376,6 +1376,7 @@ test:
 	python3 tests/test_github_ci_645.py   # SOMA_645_GITHUB_ESTABLE
 	python3 tests/test_audit_mac_756.py   # SOMA_756_CI_MAC_GESTOR: audit avisa de pruebas con secciones ELF sin SE OMITE
 	python3 tests/test_mac_check_757.py   # SOMA_757_CI_MAC_ENLAZA: mac_check compila y enlaza las pruebas como en el Mac de GitHub
+	python3 tests/test_roms_editables_761.py   # SOMA_761_ROMS_EDITABLES: la carpeta de ROM se edita como Mi unidad
 	@echo "[prueba] test_publicar_751"; python3 tests/test_publicar_751.py   # SOMA_751_PUBLICAR: aplicarparches (un commit por parche) y publicar.py
 	python3 tests/test_srcfs_pack.py --emit build/tests/srcfs.img build/tests/srcfs.manifest
 	./build/tests/test_srcfs build/tests/srcfs.img build/tests/srcfs.manifest
