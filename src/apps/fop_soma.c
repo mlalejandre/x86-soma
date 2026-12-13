@@ -328,6 +328,15 @@ static int o_renombra(void *cv, const char *de, const char *a)
 }
 
 static int o_escribible(void *cv, const char *p) { (void)cv; return fop_soma_escribible(p); }
+/* SOMA_764_ARRASTRAR: el mismo disco (para decidir si arrastrar mueve o copia): la misma unidad exFAT, RamFS o BIGFS */
+int fop_soma_mismo_disco(const char *a, const char *b)
+{
+    if (!a || !b) return 0;
+    int ka = clase(a), kb = clase(b);
+    if (ka != kb || ka == K_FAT) return 0;
+    if (ka == K_UNID) { const char *r; return unid_ruta(a, &r) == unid_ruta(b, &r); }
+    return 1;
+}
 static void o_cede(void *cv) { (void)cv; thread_preempt_point(); }
 
 int fop_soma_abre(struct fop_ops *o)

@@ -30,6 +30,7 @@
 #include "web_img.h"      /* SOMA_PARCHE_028_UI: miniaturas PNG/JPEG/GIF/BMP */
 #include "fm_edit.h"      /* SOMA_273_ARCHIVOS: edicion de texto de los dialogos */
 #include "fm_sel.h"       /* SOMA_763_SELECCION_MULTIPLE */
+#include "gui_arrastre.h"  /* SOMA_764_ARRASTRAR */
 int keyboard_last_mods(void);      /* SOMA_763: Ctrl 1, Mayus 2, tecla especial 4 (console.c) */
 #include "papelera.h"     /* SOMA_603_PAPELERA */
 #include "clipboard.h"    /* keyboard_shift_held */
@@ -143,12 +144,15 @@ struct fm_inst {
     int ancla, banda, banda_ctrl, colapsa;
     int32_t bx0, by0, bx1, by1; uint64_t banda_t;
     char salta[24]; int salta_n; uint64_t salta_t;
+    /* SOMA_764_ARRASTRAR: donde se pulso (para empezar a arrastrar al moverse) y, como destino, la carpeta resaltada */
+    int pulsa; int32_t pulsa_x, pulsa_y;
+    int arr_sobre, arr_lado, arr_aqui;
 };
 #define FM_INST_MAX 8
 static void fm_inst_defaults(struct fm_inst *p)
 {
     char *b = (char *)p; for (size_t i = 0; i < sizeof *p; ++i) b[i] = 0;
-    p->selected_idx = -1; p->sort_mode = FM_SORT_NAME_ASC; p->ancla = -1; p->colapsa = -1;
+    p->selected_idx = -1; p->sort_mode = FM_SORT_NAME_ASC; p->ancla = -1; p->colapsa = -1; p->pulsa = -1; p->arr_sobre = -1; p->arr_lado = -1;
     const char *w = "/usuario"; int k = 0; while (w[k]) { p->current_folder[k] = w[k]; k++; } p->current_folder[k] = 0;
     p->fm_view = FV_RAM; p->modal_mode = FM_MODAL_NONE; p->g_vis_rows = 10;
     p->fm_hover = -1; p->fm_hover_ui = -1; p->fm_hover_side = -1; p->fm_ctx_hover = -1; p->g_vis_cols = 1; p->fm_hpos = -1;
@@ -1778,6 +1782,7 @@ static int fm_undo_x(const struct fl *L) { return L->x + L->w - 10 - 92; }
 /* SOMA_460_COMPRESOR: otra aplicacion (el Compresor) ha creado archivos: las ventanas que ven esa carpeta (o todas) se releen */
 static volatile uint32_t fm_cambio_n; static char fm_cambio_dir[FM_PATH];
 void fm_avisa_cambio(const char *carpeta) { ++fm_ver; str_copy(fm_cambio_dir, carpeta ? carpeta : "", sizeof(fm_cambio_dir)); fm_cambio_n++; }
+static int fm_slot_de(const struct fm_inst *p);                    /* SOMA_764_ARRASTRAR (mas abajo) */
 /* SOMA_762_MOTOR_ARCHIVOS: el trabajo de copiar y mover (fm_trabajo.inc, mas abajo) */
 static int fmj_activo(void);
 static int fmj_pregunta_abierta(void);
@@ -1800,6 +1805,7 @@ void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t w
     fmj_selecciona();                                             /* SOMA_762_MOTOR_ARCHIVOS: lo pegado, seleccionado */
     (void)show_cursor;
     struct fl L; fl_make(&L, win_x, win_y, win_w, win_h);
+    int arr_aqui = arr_activo() && arr_destino_es(ARR_APP_ARCHIVOS, fm_slot_de(FMI));   /* SOMA_764: lo arrastrado esta sobre esta ventana */
     fm_hist_sync();
     fm_clamp_scroll(&L);
     uint64_t now = timer_get_uptime_ms();
@@ -1855,6 +1861,7 @@ void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t w
         int y = side_y(&L, i);
         if (s->kind == 0) { ftx(L.x + 16, y + 6, SIDE_HEAD_H - 6, s->label, 11, KC_FAINT, 1); continue; }
         int cur = side_is_cur(s), hov = (fm_hover_side == i);
+        if (arr_aqui && FMI->arr_lado == i) fb_stroke_rrect_aa(L.x + 8, y + 1, L.side_w - 16, SIDE_ITEM_H - 2, 7, 0xFF38BDF8u);   /* SOMA_764 */
         if (cur) fb_fill_rounded_rect(L.x + 8, y + 1, L.side_w - 16, SIDE_ITEM_H - 2, 7, KC_SELBG);
         else if (hov) fb_fill_rounded_rect(L.x + 8, y + 1, L.side_w - 16, SIDE_ITEM_H - 2, 7, KC_HOVER);
         uint32_t tc = cur ? 0x00FFFFFF : 0x00C9D2DF;
@@ -1925,7 +1932,8 @@ void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t w
             int32_t ry = L.items_y + r * FM_ROW;
             struct fm_item *it = &file_list[idx];
             int sel = (it->marca & 1) != 0, hov = (idx == fm_hover);   /* SOMA_763: todos los marcados */
-            if (sel) fb_fill_rounded_rect(mx0 + 8, ry + 1, mw - 28, FM_ROW - 2, 7, KC_SELBG);
+            if (arr_aqui && FMI->arr_sobre == idx) { fb_fill_rounded_rect(mx0 + 8, ry + 1, mw - 28, FM_ROW - 2, 7, 0x00173A5E); fb_stroke_rrect_aa(mx0 + 8, ry + 1, mw - 28, FM_ROW - 2, 7, 0xFF38BDF8u); }   /* SOMA_764 */
+            else if (sel) fb_fill_rounded_rect(mx0 + 8, ry + 1, mw - 28, FM_ROW - 2, 7, KC_SELBG);
             else if (hov) fb_fill_rounded_rect(mx0 + 8, ry + 1, mw - 28, FM_ROW - 2, 7, KC_HOVER);
             fm_icon2(mx0 + 16, ry + 5, 20, it->cat, it->is_dir, it->store == ST_VIRT, it->name);
             int32_t name_w = (L.has_type ? L.col_type : L.col_size) - (mx0 + 44) - 12;
@@ -1949,7 +1957,8 @@ void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t w
             struct fm_item *it = &file_list[idx];
             int32_t tx0 = mx0 + 12 + c * FM_TILE_W, ty0 = L.items_y + r * FM_TILE_H;
             int sel = (it->marca & 1) != 0, hov = (idx == fm_hover);   /* SOMA_763: todos los marcados */
-            if (sel) { fb_fill_rounded_rect(tx0 + 3, ty0 + 2, FM_TILE_W - 6, FM_TILE_H - 4, 10, KC_SELBG); fb_stroke_rrect_aa(tx0 + 3, ty0 + 2, FM_TILE_W - 6, FM_TILE_H - 4, 10, 0xFF2F6FB0u); }
+            if (arr_aqui && FMI->arr_sobre == idx) { fb_fill_rounded_rect(tx0 + 3, ty0 + 2, FM_TILE_W - 6, FM_TILE_H - 4, 10, 0x00173A5E); fb_stroke_rrect_aa(tx0 + 3, ty0 + 2, FM_TILE_W - 6, FM_TILE_H - 4, 10, 0xFF38BDF8u); }   /* SOMA_764 */
+            else if (sel) { fb_fill_rounded_rect(tx0 + 3, ty0 + 2, FM_TILE_W - 6, FM_TILE_H - 4, 10, KC_SELBG); fb_stroke_rrect_aa(tx0 + 3, ty0 + 2, FM_TILE_W - 6, FM_TILE_H - 4, 10, 0xFF2F6FB0u); }
             else if (hov) fb_fill_rounded_rect(tx0 + 3, ty0 + 2, FM_TILE_W - 6, FM_TILE_H - 4, 10, KC_HOVER);
             {
                 const struct fm_gthumb *gt = fm_grid_thumb(it);
@@ -1970,6 +1979,8 @@ void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t w
             if (sb[0]) ftx(tx0 + (FM_TILE_W - ftw(sb, 10)) / 2, ty0 + 82, 16, sb, 10, KC_FAINT, 0);
         }
     }
+    if (arr_aqui && FMI->arr_aqui)                                /* SOMA_764_ARRASTRAR: caeria en la carpeta que se ve */
+        fb_stroke_rrect_aa(L.main_x + 3, L.items_y + 1, L.sb_x - L.main_x - 4, L.items_h - 3, 8, 0xFF38BDF8u);
     if (FMI->banda) {                                             /* SOMA_763_SELECCION_MULTIPLE: el rectangulo */
         int32_t off = fm_first_row(&L) * (fm_mode == 1 ? FM_TILE_H : FM_ROW);
         int32_t x0 = L.main_x + (FMI->bx0 < FMI->bx1 ? FMI->bx0 : FMI->bx1), x1 = L.main_x + (FMI->bx0 < FMI->bx1 ? FMI->bx1 : FMI->bx0);
@@ -2585,6 +2596,8 @@ int fm_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint
     if (my >= L.items_y && my < L.items_y + L.items_h && mx >= L.main_x && mx < L.sb_x) {
         int idx = fm_item_at(&L, mx, my), ctrl = keyboard_ctrl_held(), shift = keyboard_shift_held();
         FMI->colapsa = -1;
+        FMI->pulsa = idx >= 0 && file_list[idx].store != ST_VIRT ? idx : -1;      /* SOMA_764: si se mueve con el boton pulsado, se arrastra */
+        FMI->pulsa_x = mx; FMI->pulsa_y = my;
         if (idx < 0) {
             struct fms s = fm_fms();
             if (!ctrl && !shift && s.m) { fms_nada(&s); fm_foco(-1); }
@@ -2612,6 +2625,8 @@ int fm_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint
 
 /* SOMA_PARCHE_028_UI: movimiento, rueda, arrastre de la barra y boton derecho con la posicion real del puntero.
  * Devuelve 1 si hay que repintar. */
+static void fm_arr_empieza(int idx);                              /* SOMA_764_ARRASTRAR (al final, con el trabajo de archivos) */
+
 /* SOMA_763_SELECCION_MULTIPLE: el rectangulo sigue al raton; marca lo que toca (con Ctrl o Mayus, ademas de lo que habia) y, en
  * los bordes, desplaza la lista */
 static void fm_banda_mueve(const struct fl *L, int32_t mx, int32_t my) {
@@ -2679,6 +2694,11 @@ int fm_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t wi
         if (y < L.y + 4) y = L.y + 4;
         fm_ctx_x = x; fm_ctx_y = y; fm_ctx_open = 1; fm_ctx_hover = fm_menu_hit(mx, my);
         return 1;
+    }
+    if (!left_held) FMI->pulsa = -1;
+    else if (FMI->pulsa >= 0 && FMI->pulsa < file_count && !FMI->banda && !fm_sb_drag) {   /* SOMA_764_ARRASTRAR: empieza el arrastre */
+        int32_t dx = mx - FMI->pulsa_x, dy = my - FMI->pulsa_y;
+        if (dx * dx + dy * dy > 36) { int i = FMI->pulsa; FMI->pulsa = -1; FMI->colapsa = -1; fm_arr_empieza(i); return 1; }
     }
     if (!left_held && FMI->colapsa >= 0) {                        /* SOMA_763: clic sin arrastrar sobre el grupo: solo ese */
         if (FMI->colapsa < file_count) fm_set_sel(FMI->colapsa);
@@ -2931,6 +2951,107 @@ int fm_clip_op(int op) {
     return 1;
 }
 
+
+/* SOMA_764_ARRASTRAR: arrastrar lo seleccionado (o solo lo pulsado, si no estaba seleccionado): sus rutas, una por linea */
+static void fm_arr_empieza(int idx) {
+    if (idx < 0 || idx >= file_count) return;
+    if (!(file_list[idx].marca & 1)) fm_set_sel(idx);
+    uint32_t cap = 0; int n = 0, k = -1;
+    for (int i = 0; i < file_count; ++i) if ((file_list[i].marca & 1) && file_list[i].store != ST_VIRT) { cap += str_len(file_list[i].full_path) + 6; n++; k = i; }
+    if (!n) return;
+    char *b = (char *)kmalloc(cap + 1);
+    if (!b) return;
+    b[0] = 0;
+    for (int i = 0; i < file_count; ++i) if ((file_list[i].marca & 1) && file_list[i].store != ST_VIRT) {
+        if (b[0]) ap(b, cap + 1, "\n");
+        if (file_list[i].store == ST_BIG) ap(b, cap + 1, "/big");
+        ap(b, cap + 1, file_list[i].full_path);
+    }
+    char et[96]; et[0] = 0;
+    if (n == 1) str_copy(et, file_list[k].name, sizeof et);
+    else { ap_u(et, sizeof et, (uint64_t)n); ap(et, sizeof et, " elementos"); }
+    arr_empieza(ARR_RUTAS, b, str_len(b), et, n, n == 1 ? file_list[k].is_dir : 0);
+    kfree(b);
+}
+static int fm_slot_de(const struct fm_inst *p) { for (int k = 1; k <= FM_INST_MAX; ++k) if (fm_insts[k] == p && fm_iused[k]) return k; return p == &fm_inst1 ? 1 : 0; }
+/* una de las rutas de lo arrastrado es `r` o la contiene (no se suelta una carpeta dentro de si misma) */
+static int fm_arr_contiene(const char *rutas, uint32_t n, const char *r) {
+    char u[FOP_RUTA]; uint32_t i = 0;
+    while (i < n) {
+        uint32_t k = 0;
+        while (i < n && rutas[i] != '\n') { if (k + 1 < sizeof u) u[k++] = rutas[i]; i++; }
+        u[k] = 0; i++;
+        if (k && fop_dentro(r, u)) return 1;
+    }
+    return 0;
+}
+/* todas las rutas estan ya en la carpeta `d` */
+static int fm_arr_todas_en(const char *rutas, uint32_t n, const char *d) {
+    char u[FOP_RUTA], pd[FOP_RUTA]; uint32_t i = 0;
+    while (i < n) {
+        uint32_t k = 0;
+        while (i < n && rutas[i] != '\n') { if (k + 1 < sizeof u) u[k++] = rutas[i]; i++; }
+        u[k] = 0; i++;
+        if (!k) continue;
+        fmj_padre(u, pd, sizeof pd);
+        if (!fmj_misma_carpeta(pd, d)) return 0;
+    }
+    return 1;
+}
+int fm_arr_destino(int slot, int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, const char *rutas, uint32_t n, int ctrl,
+                   char *dest, uint32_t max) {
+    fm_iboot();
+    if (slot < 1 || slot > FM_INST_MAX || !fm_insts[slot]) return 0;
+    struct fm_inst *antes = FMI; FMI = fm_insts[slot];
+    int ok = 0; dest[0] = 0;
+    FMI->arr_sobre = -1; FMI->arr_lado = -1; FMI->arr_aqui = 0;
+    struct fl L; fl_make(&L, wx, wy, ww, wh);
+    char d[FOP_RUTA]; d[0] = 0;
+    int idx = fm_item_at(&L, mx, my), sh = side_hit(&L, mx, my);
+    if (modal_mode != FM_MODAL_NONE) { FMI = antes; return 0; }
+    if (idx >= 0 && file_list[idx].is_dir && file_list[idx].store != ST_VIRT) {          /* sobre una carpeta: dentro de ella */
+        if (file_list[idx].store == ST_BIG) ap(d, sizeof d, "/big");
+        ap(d, sizeof d, file_list[idx].full_path);
+        FMI->arr_sobre = idx;
+    } else if (sh >= 0 && side_rows[sh].kind == 1) {                                    /* sobre una carpeta de la barra lateral */
+        str_copy(d, side_rows[sh].path, sizeof d);
+        FMI->arr_lado = sh;
+    } else if ((fm_view == FV_RAM || fm_view == FV_BIG) && mx >= L.main_x && my >= L.body_y && my < L.st_y) {   /* la carpeta que se ve */
+        if (fm_view == FV_BIG) ap(d, sizeof d, "/big");
+        ap(d, sizeof d, current_folder);
+        FMI->arr_aqui = 1;
+    }
+    if (d[0] && fop_soma_escribible(d) && !fm_arr_contiene(rutas, n, d) && (ctrl || !fm_arr_todas_en(rutas, n, d))) { str_copy(dest, d, max); ok = 1; }
+    if (!ok) { FMI->arr_sobre = -1; FMI->arr_lado = -1; FMI->arr_aqui = 0; }
+    ++fm_ver;
+    FMI = antes;
+    return ok;
+}
+void fm_arr_suelta(int slot, const char *dest, const char *rutas, uint32_t n, int copia) {
+    fm_select(slot);
+    FMI->arr_sobre = -1; FMI->arr_lado = -1; FMI->arr_aqui = 0;
+    ++fm_ver;
+    const char *fu[64]; const char **lista = fu; int k = 0, cap = 64;
+    char *copia_r = (char *)kmalloc(n + 1);
+    if (!copia_r) { fm_say("Memoria insuficiente"); return; }
+    for (uint32_t i = 0; i < n; ++i) copia_r[i] = rutas[i] == '\n' ? 0 : rutas[i];
+    copia_r[n] = 0;
+    for (uint32_t i = 0; i < n; ) {
+        if (!copia_r[i]) { i++; continue; }
+        if (k == cap) {
+            const char **nl = (const char **)kmalloc((size_t)cap * 4 * sizeof *nl);
+            if (!nl) break;
+            for (int j = 0; j < k; ++j) nl[j] = lista[j];
+            if (lista != fu) kfree((void *)lista);
+            lista = nl; cap *= 4;
+        }
+        lista[k++] = copia_r + i;
+        i += str_len(copia_r + i);
+    }
+    if (k) fm_trabajo_lanza(copia ? FOP_COPIAR : FOP_MOVER, lista, k, dest, 0);
+    if (lista != fu) kfree((void *)lista);
+    kfree(copia_r);
+}
 
 #undef file_list
 #undef file_count

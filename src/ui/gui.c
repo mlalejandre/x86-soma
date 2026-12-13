@@ -435,6 +435,7 @@ static uint32_t her_app_min_w(enum app_mode app)
 }
 
 /* SOMA_234_GUI_PARTIDO: el escritorio, por temas (se incluyen aqui, en este orden; ver la cabecera de cada archivo) */
+static void arr_dibuja(void);          /* SOMA_764_ARRASTRAR: la tarjeta de lo que se arrastra (gui_arrastre.c), al final de cada fotograma */
 #include "gui_estado.c"          /* SOMA_491_LIMPIEZA (antes gui_vortice.c): matematicas y estado de SOMA (la respuesta) */
 #include "gui_prompter.c"        /* SOMA_259_ORBE: la respuesta como un teleprompter, con formato, y la barra de fases */
 #include "gui_iconos.c"          /* catalogo de aplicaciones e iconos vectoriales */
@@ -460,6 +461,7 @@ static uint32_t her_app_min_w(enum app_mode app)
 #include "gui_panel.c"           /* SOMA_484_HZ_PANEL: el panel lateral de SOMA (tecla Windows) */
 #include "gui_pantalla.c"        /* SOMA_497_PANTALLA: SOMA mira la pantalla cuando se le pide */
 #include "gui_fondo.c"           /* SOMA_501_FONDO: fondo de pantalla (dibujados por SOMA o una imagen) */
+#include "gui_arrastre.c"        /* SOMA_764_ARRASTRAR: arrastrar y soltar entre ventanas */
 #include "gui_latido.c"          /* SOMA_545_LATIDO_QUIETO: con todo quieto, el latido solo repinta la barra */
 
 static int gui_desktop_live;
@@ -1312,6 +1314,15 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 if (current_app == APP_TERMINAL_SHELL) term_mouse_up(mouse_x, mouse_y);
             }
 
+            if (arr_activo()) {                                   /* SOMA_764_ARRASTRAR: el escritorio lleva el raton mientras se arrastra */
+                mouse_x += m_dx; mouse_y -= m_dy;
+                if (mouse_x < 0) mouse_x = 0;
+                if (mouse_x >= (int32_t)cur_w) mouse_x = (int32_t)cur_w - 1;
+                if (mouse_y < 0) mouse_y = 0;
+                if (mouse_y >= (int32_t)cur_h) mouse_y = (int32_t)cur_h - 1;
+                if (!mouse_left_held()) { arr_suelta(); HER_SYNC_WIN(); arr_pinta(); } else arr_mueve();
+                continue;
+            }
             if (m_dx != 0 || m_dy != 0) {
                 mouse_x += m_dx; mouse_y -= m_dy;
                 if (mouse_x < 0) mouse_x = 0;

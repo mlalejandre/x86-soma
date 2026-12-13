@@ -19,5 +19,10 @@ void fm_select(int slot);
 void fm_inst_drop(int slot);
 int  fm_inst_find(const char *path);
 const char *fm_inst_name(int slot);
+/* SOMA_764_ARRASTRAR: Archivos como destino de lo arrastrado (rutas, una por linea). fm_arr_destino: la carpeta donde caeria
+ * (dest) si se soltara en (mx, my) de la ventana `slot`; 1 = se acepta. fm_arr_suelta: lo copia o lo mueve ahi (en segundo plano) */
+int  fm_arr_destino(int slot, int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, const char *rutas, uint32_t n, int ctrl,
+                    char *dest, uint32_t max);
+void fm_arr_suelta(int slot, const char *dest, const char *rutas, uint32_t n, int copia);
 
 #endif

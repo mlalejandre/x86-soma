@@ -51,6 +51,7 @@ TEMAS = {
                   "tests/test_fop_762.c", "tests/test_fop_soma_762.c", "tests/test_fm_trabajo_762.py", "tests/prueba_archivos_762.py", "docs/PARCHE_762_MOTOR_ARCHIVOS.md",
                   "src/apps/fm_sel.h", "src/ui/clipboard.[ch]", "tests/test_fm_sel_763.c", "tests/test_fm_seleccion_763.py", "tests/prueba_seleccion_763.py",   # SOMA_763_SELECCION_MULTIPLE
                   "docs/PARCHE_763_SELECCION_MULTIPLE.md",
+                  "src/ui/gui_arrastre.[ch]", "tests/test_arrastre_764.py", "tests/prueba_arrastrar_764.py", "docs/PARCHE_764_ARRASTRAR.md",   # SOMA_764_ARRASTRAR
                   "src/apps/savedlg.[ch]", "src/apps/papelera.[ch]", "src/core/acceso.[ch]",   # SOMA_761_ROMS_EDITABLES
                   "tests/test_fm_273.c", "tests/test_acceso_363.c", "tests/*archivos_571*", "tests/test_roms_editables_761.py",
                   "docs/PARCHE_268_ACCESO.md", "docs/PARCHE_273_ARCHIVOS.md", "docs/PARCHE_363_ACCESO_USUARIO.md", "docs/PARCHE_551_ARCHIVOS_QUIETOS.md",

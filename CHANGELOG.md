@@ -6,6 +6,15 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_764_ARRASTRAR -->
+### Arrastrar y soltar (764)
+- En Archivos se arrastra lo seleccionado a otra carpeta: de la lista, de la barra lateral o el hueco de la carpeta que se ve,
+  en la misma ventana o en otra. Junto al puntero se ve qué se lleva y si se moverá o se copiará.
+- En el mismo disco mueve; entre discos copia. Ctrl obliga a copiar y Mayús a mover. Lo hace el motor del 762 (progreso,
+  cancelar, preguntar si ya existe).
+- El escritorio lleva el arrastre para todas las aplicaciones: las siguientes solo tienen que decir qué aceptan. Ver
+  `docs/PARCHE_764_ARRASTRAR.md`.
+
 <!-- SOMA_763_SELECCION_MULTIPLE -->
 ### Archivos: seleccionar varios a la vez (763)
 - Ctrl+clic, Mayús+clic, un rectángulo arrastrando desde un hueco, Ctrl+A y Mayús con las flechas.

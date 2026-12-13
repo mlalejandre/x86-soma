@@ -444,6 +444,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   la selección múltiple) se lanza con `fm_trabajo_lanza()`; nada copia archivos enteros en el hilo de la ventana.  <!-- SOMA_762_MOTOR_ARCHIVOS -->
 - **763** seleccionar varios en Archivos (`fm_sel.h`, puro): la marca va en cada `fm_item`, `selected_idx` es el foco. Las
   letras saltan al nombre; las órdenes van con Ctrl (F2-F12 no llegan a las aplicaciones: `console.c` está protegido).  <!-- SOMA_763_SELECCION_MULTIPLE -->
+- **764** arrastrar y soltar: el escritorio lo lleva (`gui_arrastre.c`); una aplicación es origen llamando a `arr_empieza` y
+  destino con su `*_arr_destino` y `*_arr_suelta` en `arr_mira` y `arr_suelta`. Archivos es las dos cosas.  <!-- SOMA_764_ARRASTRAR -->
 
 Para trabajar en Consolas:
 
@@ -477,9 +479,9 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
 ## Lo siguiente (diciembre de 2026)  <!-- SOMA_753_SESION -->
 
 - **Archivos y arrastrar y soltar** (lo pidió el autor; decide lo que sea mejor para quien lo usa).  <!-- SOMA_761_ROMS_EDITABLES -->
-  En orden: 762 el motor de operaciones y 763 la selección múltiple (hechos); 764 arrastrar y soltar (núcleo `gui_arrastre.c` y Archivos: entre volúmenes copia, en el mismo mueve, Ctrl
-  copia, Mayús mueve). Después: fechas y nombres largos, búsqueda en subcarpetas, y soltar en Bloc, editor de código, visor de
-  imágenes, Correo (adjunta), Terminal (pega la ruta) y el panel de SOMA; luego las apps como origen.
+  Hechos: 762 el motor de operaciones, 763 la selección múltiple y 764 arrastrar y soltar en Archivos. Siguen: soltar en Bloc,
+  editor de código, visor de imágenes, Correo (adjunta), Terminal (pega la ruta) y el panel de SOMA; las apps como origen;
+  fechas y nombres largos en Archivos, y búsqueda en subcarpetas.
 
 - **El Deconstructor completo** (lo pidió el autor). Hoy juega 30 s fijos y solo saca lo que se ve al principio. Plan:
   - explorar jugando de verdad, por ramas con partidas guardadas, guiado por el código nuevo que se alcanza;

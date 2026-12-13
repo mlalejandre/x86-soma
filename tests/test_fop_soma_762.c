@@ -13,6 +13,7 @@
 #include "fop_soma.h"
 #include "medios.h"
 #include "bigfs_glue.h"
+#include "gui_arrastre.h"   /* SOMA_764_ARRASTRAR: arr_copia */
 
 static int ok_n, fallos_n;
 #define CK(c, ...) do { if (c) ok_n++; else { fallos_n++; printf("FALLO %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -158,6 +159,14 @@ int main(void)
     CK(!fop_soma_escribible("/modelos/modelo.gguf") && !fop_soma_escribible("/modelos") && !fop_soma_escribible("/modelos/roms/../x") && !fop_soma_escribible("/etc/a"),
        "ni los modelos ni el sistema");
     CK(fop_soma_es_big("/big") && fop_soma_es_big("/big/a") && !fop_soma_es_big("/bigote"), "el prefijo de BIGFS");
+    /* SOMA_764_ARRASTRAR: arrastrar mueve en el mismo disco y copia entre discos; Ctrl copia, Mayus mueve */
+    CK(fop_soma_mismo_disco("/usuario/a", "/usuario/Fotos/b") && fop_soma_mismo_disco("/tmp/a", "/tmp/b/c") && fop_soma_mismo_disco("/big/a", "/big"),
+       "el mismo disco: Mi unidad, RamFS, BIGFS");
+    CK(!fop_soma_mismo_disco("/usuario/a", "/modelos/roms/a") && !fop_soma_mismo_disco("/usuario/a", "/usb/KINGSTON/a") && !fop_soma_mismo_disco("/usuario/a", "/tmp")
+       && !fop_soma_mismo_disco("/tmp/a", "/big/a") && !fop_soma_mismo_disco(0, "/tmp"), "discos distintos");
+    CK(arr_copia(1, 1, 0, 0) == 0 && arr_copia(0, 1, 0, 0) == 1, "sin teclas: mueve en el mismo disco, copia entre discos");
+    CK(arr_copia(1, 1, 1, 0) == 1 && arr_copia(0, 1, 0, 1) == 0 && arr_copia(1, 1, 1, 1) == 1, "Ctrl copia, Mayus mueve (con las dos, copia)");
+    CK(arr_copia(1, 0, 0, 1) == 1, "lo que no se puede cambiar (un USB FAT, los modelos) siempre se copia");
 
     struct fop_trabajo t; int r;
     /* 1. una carpeta de Mi unidad a la carpeta de ROM (otro volumen): por trozos */

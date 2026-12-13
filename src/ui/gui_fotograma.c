@@ -519,6 +519,7 @@ static void her_refresh_all_real(void)
     { struct her_win_node *last = &her_windows[her_num_windows - 1];
       her_win_focus(last->app, last->term_slot); }
     hz_barra_dibuja(fb_get_width(), fb_get_height());        /* SOMA_471_HZ_BARRA: encima de las sombras de las ventanas */
+    arr_dibuja();                                            /* SOMA_764_ARRASTRAR: lo que se arrastra, encima de todo */
     hz_tema_app(current_app);                                /* SOMA_502_TEMA: lo siguiente lo dibuja la aplicacion activa */
 }
 
