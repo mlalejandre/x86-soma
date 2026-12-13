@@ -55,6 +55,7 @@ TEMAS = {
                   "tests/test_soltar_765.py", "docs/PARCHE_765_SOLTAR.md",   # SOMA_765_SOLTAR
                   "src/apps/fm_fecha.h", "tests/test_fm_fecha_766.c", "tests/test_fm_largos_766.py", "docs/PARCHE_766_FECHAS.md",   # SOMA_766_FECHAS
                   "tests/test_buscar_767.py", "docs/PARCHE_767_BUSCAR.md",   # SOMA_767_BUSCAR
+                  "src/apps/fm_extra.inc", "src/core/medios.[ch]", "tests/test_archivos_768.py", "tests/prueba_archivos_768.py", "docs/PARCHE_768_ARCHIVOS_AUDITORIA.md",   # SOMA_768
                   "src/apps/savedlg.[ch]", "src/apps/papelera.[ch]", "src/core/acceso.[ch]",   # SOMA_761_ROMS_EDITABLES
                   "tests/test_fm_273.c", "tests/test_acceso_363.c", "tests/*archivos_571*", "tests/test_roms_editables_761.py",
                   "docs/PARCHE_268_ACCESO.md", "docs/PARCHE_273_ARCHIVOS.md", "docs/PARCHE_363_ACCESO_USUARIO.md", "docs/PARCHE_551_ARCHIVOS_QUIETOS.md",

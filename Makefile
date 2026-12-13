@@ -1387,6 +1387,7 @@ test:
 	python3 tests/test_soltar_765.py   # SOMA_765_SOLTAR: soltar archivos en Terminal, chat, Correo, Bloc, codigo, imagenes y PDF
 	python3 tests/test_fm_largos_766.py   # SOMA_766_FECHAS: fechas, nombres y rutas largas en Archivos
 	python3 tests/test_buscar_767.py   # SOMA_767_BUSCAR: buscar en las subcarpetas
+	python3 tests/test_archivos_768.py   # SOMA_768_ARCHIVOS_AUDITORIA: abrir con, favoritos, ocultos y expulsar
 	@echo "[prueba] test_publicar_751"; python3 tests/test_publicar_751.py   # SOMA_751_PUBLICAR: aplicarparches (un commit por parche) y publicar.py
 	python3 tests/test_srcfs_pack.py --emit build/tests/srcfs.img build/tests/srcfs.manifest
 	./build/tests/test_srcfs build/tests/srcfs.img build/tests/srcfs.manifest

@@ -451,6 +451,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **766** fechas (`fm_fecha.h`) y nombres largos en Archivos: `FM_PATH` 512 y nombres de 256 bytes; lo que no cabe no se
   enseña (nunca una ruta cortada).  <!-- SOMA_766_FECHAS -->
 - **767** buscar en las subcarpetas: `fop_busca` (puro, con `fop_ops`) en el hilo «buscar» y la vista `FV_BUSCA`.  <!-- SOMA_767_BUSCAR -->
+- **768** Abrir con, favoritos (`/usuario/.archivos/favoritos.txt`), ocultos (Ctrl+H) y expulsar un USB (`medios_expulsa`), en
+  `fm_extra.inc`.  <!-- SOMA_768_ARCHIVOS_AUDITORIA -->
 
 Para trabajar en Consolas:
 
@@ -486,8 +488,10 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
 - **Archivos y arrastrar y soltar** (lo pidió el autor; decide lo que sea mejor para quien lo usa).  <!-- SOMA_761_ROMS_EDITABLES -->
   Hechos: 762 el motor de operaciones, 763 la selección múltiple, 764 arrastrar y soltar en Archivos, 765 soltar en las
   aplicaciones, 766 fechas y nombres largos y 767 buscar en las subcarpetas. Siguen: las aplicaciones como origen (una imagen
-  del navegador, un adjunto de Correo...); de la auditoría, «Abrir con», favoritos, ver ocultos, expulsar un USB, renombrar en
-  lote y pestañas.
+  del navegador, un adjunto de Correo...). Pedido el 13-12 (en este orden): 768 Abrir con, favoritos, ocultos y expulsar (hecho);
+  769 renombrar en lote; 770 pestañas; 771 el escritorio con archivos (soltar en el escritorio pregunta si ordenarlo por tipo;
+  clic derecho > Ordenar); 772 el dock (esquina opuesta a la barra, papelera, lanzadores arrastrados desde el menú de SOMA,
+  se oculta solo).
 
 - **El Deconstructor completo** (lo pidió el autor). Hoy juega 30 s fijos y solo saca lo que se ve al principio. Plan:
   - explorar jugando de verdad, por ramas con partidas guardadas, guiado por el código nuevo que se alcanza;

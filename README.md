@@ -783,6 +783,7 @@ Arrastrar y soltar (764): en Archivos, entre carpetas y ventanas; mover en el mi
 Soltar archivos en las aplicaciones (765): Terminal, chat de SOMA, Correo, Bloc, código, imágenes, Paint y PDF; ver `docs/PARCHE_765_SOLTAR.md`.  <!-- SOMA_765_SOLTAR -->
 Fechas y nombres largos en Archivos (766): columna Modificado, ordenar por fecha, nombres de 255 bytes y rutas de 511; ver `docs/PARCHE_766_FECHAS.md`.  <!-- SOMA_766_FECHAS -->
 Buscar en las subcarpetas (767): Intro en la búsqueda de Archivos, sin mayúsculas ni tildes, en segundo plano; ver `docs/PARCHE_767_BUSCAR.md`.  <!-- SOMA_767_BUSCAR -->
+Abrir con, favoritos, ocultos y expulsar un USB en Archivos (768); ver `docs/PARCHE_768_ARCHIVOS_AUDITORIA.md`.  <!-- SOMA_768_ARCHIVOS_AUDITORIA -->
 
 Se juegan con el teclado o con **mandos USB** (los HID, como DualShock 4, DualSense, 8BitDo o los genéricos, y los Xbox 360 y
 Xbox One / Series por cable; dos jugadores). El botón **Mandos** muestra los conectados, el mando en vivo y deja cambiar cada

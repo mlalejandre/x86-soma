@@ -401,6 +401,7 @@ static void fm_busca_actualiza(void)
         const struct fm_res *e = &fmb.res[i];
         FMI->busca_visto = i + 1;
         if (FMI->busca_mira && !fmb_sigue(e)) continue;           /* al recargar: lo borrado o movido ya no sale */
+        if (fm_es_oculto(fop_base(e->ruta), 0)) continue;         /* SOMA_768: los ocultos, solo si se piden */
         const char *r = e->ruta; int big = fop_soma_es_big(r);
         if (big) r = r[4] ? r + 4 : "/";
         struct fm_item *it = &file_list[file_count++];

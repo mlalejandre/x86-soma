@@ -75,6 +75,7 @@ int medios_info(int i, struct medio_info *o)
     if (i < 0 || i >= g_n) return -1;
     lk();
     struct medio *m = &g_m[i];
+    if (!m->on) { ulk(); return -1; }                                 /* SOMA_768_ARCHIVOS_AUDITORIA: expulsado */
     cpy(o->ruta, sizeof o->ruta, "/usb/"); { uint32_t k = sl(o->ruta); cpy(o->ruta + k, sizeof o->ruta - k, m->nombre); }
     cpy(o->etiqueta, sizeof o->etiqueta, m->nombre); cpy(o->fs, sizeof o->fs, m->fs); cpy(o->dispositivo, sizeof o->dispositivo, m->disp);
     o->tipo = m->tipo; o->solo_lectura = m->tipo != MEDIO_EXFAT;
@@ -190,6 +191,41 @@ static uint32_t m_now(void)
     return (y << 25) | ((uint32_t)t.month << 21) | ((uint32_t)t.day << 16) | ((uint32_t)t.hour << 11) | ((uint32_t)t.min << 5) | ((uint32_t)t.sec / 2);
 }
 
+/* SOMA_768_ARCHIVOS_AUDITORIA: los discos expulsados (por su nombre y tamano) no se vuelven a montar hasta que se quitan */
+struct expulsado { char disp[40]; uint64_t sect; int visto; };
+static struct expulsado g_exp[4];
+static int g_nexp;
+static int eq(const char *a, const char *b) { while (*a && *a == *b) { ++a; ++b; } return *a == *b; }
+static int es_expulsado(const char *disp, uint64_t sect)
+{
+    for (int i = 0; i < g_nexp; ++i) if (g_exp[i].sect == sect && eq(g_exp[i].disp, disp)) { g_exp[i].visto = 1; return 1; }
+    return 0;
+}
+int medios_expulsa(const char *ruta)
+{
+    lk();
+    int i = de_ruta(ruta, 0);
+    if (i < 0) { ulk(); return -1; }
+    int dev = g_m[i].dev;
+    const struct xhci_msc_info *mi = xhci_msc_get_n(dev);
+    uint64_t sect = mi ? mi->sectors : 0;
+    if (!es_expulsado(g_m[i].disp, sect)) {
+        if (g_nexp == 4) { for (int k = 1; k < 4; ++k) g_exp[k - 1] = g_exp[k]; g_nexp = 3; }
+        cpy(g_exp[g_nexp].disp, sizeof g_exp[g_nexp].disp, g_m[i].disp); g_exp[g_nexp].sect = sect; g_exp[g_nexp].visto = 1; g_nexp++;
+    }
+    for (int j = 0; j < g_n; ++j) {                                    /* todas las particiones del mismo disco */
+        if (g_m[j].dev != dev || !g_m[j].on) continue;
+        if (g_m[j].unid >= 0) { unid_desmontar(g_m[j].unid); g_m[j].unid = -1; }
+        if (g_m[j].fat) { kfree(g_m[j].fat); g_m[j].fat = 0; }
+        g_m[j].on = 0;
+    }
+    for (int t = 0; t < 50; t++) { if (xhci_msc_sync_n(dev) == 0 || !xhci_rescanning()) break; thread_sleep(10); }
+    ++g_ver;
+    ulk();
+    kprint("MEDIOS: expulsado "); kprint(ruta); kprint(" (ya se puede quitar)\n");
+    return 0;
+}
+
 static void desmonta_todo(void)
 {
     for (int i = 0; i < g_n; ++i) {
@@ -241,6 +277,7 @@ static void monta_todo(void)
     static uint8_t buf[512 * 34] __attribute__((aligned(16)));
     static struct dc_tabla t;
     int nd = xhci_msc_count(), prim = usbdisk_disco_sistema(), disco = 0;
+    for (int k = 0; k < g_nexp; ++k) g_exp[k].visto = 0;              /* SOMA_768: los que sigan enchufados se quedan fuera */
     const struct usbdisk_info *ui = usbdisk_info();
     uint32_t firma = ui && ui->active ? ui->disk_sig : 0;
     for (int d = 0; d < nd; ++d) {
@@ -250,6 +287,7 @@ static void monta_todo(void)
             ((uint32_t)buf[440] | (uint32_t)buf[441] << 8 | (uint32_t)buf[442] << 16 | (uint32_t)buf[443] << 24) == firma) continue;   /* ni aunque haya cambiado de numero */
         char disp[40]; cpy(disp, sizeof disp, mi->vendor); { uint32_t k = sl(disp); if (k + 2 < sizeof disp) { disp[k++] = ' '; disp[k] = 0; } cpy(disp + k, sizeof disp - k, mi->product); }
         ++disco;
+        if (es_expulsado(disp, mi->sectors)) continue;                  /* SOMA_768_ARCHIVOS_AUDITORIA: expulsado y aun enchufado */
         if (dc_lee(dev_rd, (void *)(intptr_t)d, mi->sectors, &t, buf) != 0) continue;
         char et[40];
         if (t.esquema == DC_NADA) {
@@ -265,6 +303,12 @@ static void monta_todo(void)
         }
     }
 }
+static void olvida_quitados(void)                                    /* SOMA_768: los expulsados que ya no estan, fuera de la lista */
+{
+    int k = 0;
+    for (int i = 0; i < g_nexp; ++i) if (g_exp[i].visto) g_exp[k++] = g_exp[i];
+    g_nexp = k;
+}
 static uint32_t g_gen_visto = 0xFFFFFFFFu;
 static int g_vivo;
 static void hilo(void *a)
@@ -278,7 +322,7 @@ static void hilo(void *a)
             thread_sleep(300);                                              /* que usbdisk elija antes el disco del sistema */
             if (xhci_rescanning()) continue;
             g_gen_visto = xhci_msc_generation();
-            lk(); desmonta_todo(); if (cuantos > 0) monta_todo(); ulk();
+            lk(); desmonta_todo(); if (cuantos > 0) { monta_todo(); olvida_quitados(); } else g_nexp = 0; ulk();
             ++g_ver;
         }
         thread_sleep(1000);
@@ -295,4 +339,5 @@ void medios_refresca(void) { g_pide = 1; }
 #else
 void medios_inicia(void) { vfs_medios = &g_ops; }
 void medios_refresca(void) { }
+int  medios_expulsa(const char *ruta) { (void)ruta; return -1; }   /* SOMA_768: sin USB externos en aarch64 */
 #endif

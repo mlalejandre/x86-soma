@@ -15,6 +15,9 @@ struct medio_info { char ruta[56]; char etiqueta[40]; int tipo; int solo_lectura
 
 void medios_inicia(void);                                   /* el hilo que monta y vuelve a montar (x86_64) */
 void medios_refresca(void);                                 /* volver a mirar ahora (tras enchufar algo) */
+/* SOMA_768_ARCHIVOS_AUDITORIA: expulsar el disco de una ruta /usb/NOMBRE (todas sus particiones): se desmonta y no se vuelve a
+ * montar hasta que se quita y se vuelve a enchufar. 0 = ya se puede quitar, -1 = no es un medio montado */
+int  medios_expulsa(const char *ruta);
 int  medios_n(void);
 int  medios_info(int i, struct medio_info *o);              /* 0 = bien */
 uint32_t medios_version(void);                              /* cambia al montar o desmontar */
