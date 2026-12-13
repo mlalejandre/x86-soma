@@ -732,6 +732,19 @@ static int hzp_tecla(struct hz_panel *P, char c)
     return 0;
 }
 static char hzp_url[768];                                /* SOMA_493: el enlace elegido en la respuesta (se abre al cerrar el panel) */
+/* SOMA_772_DOCK: la aplicacion de la fila de la lista que hay en (x, y) (indice del catalogo) o -1 */
+static int hzp_arr_app = -1;
+static int hzp_fila_app(struct hz_panel *P, int32_t mx, int32_t my)
+{
+    hzp_filas(P);
+    if (!hzp_lista(P)) return -1;
+    for (int k = 0; k < P->filas_vis && P->prim + k < P->nf; ++k) {
+        struct hz_rect r = { P->fila0.x, P->fila0.y + k * 42, P->fila0.w, P->fila0.h };
+        const struct hz_fila *f = &P->f[P->prim + k];
+        if (hz_dentro(r, mx, my)) return f->tipo == HZF_APP && f->ent >= 0 && f->ent < HER_DOCK_ITEM_COUNT ? f->ent : -1;
+    }
+    return -1;
+}
 static int hzp_clic(struct hz_panel *P, int32_t mx, int32_t my)
 {
     if (!hz_dentro(P->r, mx, my)) return 1;                  /* fuera del panel: se deja de usar */
@@ -1012,8 +1025,16 @@ static int hz_panel(uint32_t W, uint32_t H)
             if (arrastra_barra) { if (mouse_left_held()) { prm_barra_lleva(mouse_y); sucio = 1; } else arrastra_barra = 0; }
             if (clk) hzp_filas(&P);                          /* SOMA_512_PANEL: la lista, arrastrando su barra o la propia lista */
             if (clk && hzp_lista_barra_en(&P, mouse_x, mouse_y)) { lista_barra = 1; hzp_lista_barra_lleva(&P, mouse_y); sucio = 1; clk = 0; }
-            else if (clk && hzp_lista_en(&P, mouse_x, mouse_y)) { lista_toque = 1; lista_x0 = mouse_x; lista_y0 = mouse_y; lista_p0 = P.prim; lista_movida = 0; clk = 0; }
+            else if (clk && (hzp_lista_en(&P, mouse_x, mouse_y) || hzp_fila_app(&P, mouse_x, mouse_y) >= 0)) { lista_toque = 1;   /* SOMA_772: o una aplicacion (se puede arrastrar al dock) */
+                 lista_x0 = mouse_x; lista_y0 = mouse_y; lista_p0 = P.prim; lista_movida = 0; clk = 0; }
             if (lista_barra) { if (mouse_left_held()) { hzp_lista_barra_lleva(&P, mouse_y); sucio = 1; } else lista_barra = 0; }
+            if (lista_toque && mouse_left_held() && !lista_movida) {   /* SOMA_772_DOCK: una aplicacion arrastrada a un lado va al dock */
+                int32_t dxh = mouse_x - lista_x0, dyh = mouse_y - lista_y0;
+                if ((dxh > 16 || dxh < -16) && dxh * dxh > 4 * dyh * dyh) {
+                    int k = hzp_fila_app(&P, lista_x0, lista_y0);
+                    if (k >= 0) { hzp_arr_app = k; lista_toque = 0; fin = 1; break; }
+                }
+            }
             if (lista_toque && mouse_left_held()) {
                 int32_t d = mouse_y - lista_y0;
                 if (d > 8 || d < -8) lista_movida = 1;
@@ -1097,6 +1118,7 @@ static int hz_panel(uint32_t W, uint32_t H)
         her_open_app(APP_WEB_BROWSER, W, H); browser_load_url(u);
         return 1;
     }
+    if (hzp_arr_app >= 0) { int k = hzp_arr_app; hzp_arr_app = -1; dock_arrastra_app(k, 0); return 1; }   /* SOMA_772_DOCK */
     if (I->accion != HZA_NADA) return hz_inicio_hace(I, W, H);
     return 1;
 }

@@ -6,6 +6,8 @@
 #include "fop_soma.h"
 #include "escritorio.h"                 /* SOMA_771_ESCRITORIO: soltar en el escritorio */
 #define ARR_DEST_ESCRITORIO (-2)
+#define ARR_DEST_DOCK (-3)                  /* SOMA_772_DOCK */
+#define ARR_DEST_QUITAR (-4)                /* un lanzador del dock, soltado fuera */
 static void str_copy_arr(char *d, const char *s, uint32_t max) { uint32_t i = 0; while (s[i] && i + 1 < max) { d[i] = s[i]; i++; } d[i] = 0; }
 
 static struct {
@@ -125,6 +127,13 @@ static void arr_mira(int32_t x, int32_t y)
 {
     g_arr.dest = -1; g_arr.acepta = 0; g_arr.carpeta[0] = 0; g_arr.accion = 0;
     if (hz_y_en_barra(y, fb_get_height(), 2)) return;               /* la barra de abajo no es un destino */
+    {   int ac = 0; const char *a = 0;                                  /* SOMA_772_DOCK: el dock va encima de todo */
+        if (dock_arr_mira(g_arr.tipo, g_arr.datos, g_arr.n, x, y, &ac, &a)) { g_arr.dest = ARR_DEST_DOCK; g_arr.acepta = ac; g_arr.accion = a; g_arr.copia = 0; return; }
+    }
+    if (g_arr.tipo == ARR_APP) {                                    /* un lanzador fuera del dock: si salio de el, se quita */
+        if (dock_arr_de) { g_arr.dest = ARR_DEST_QUITAR; g_arr.acepta = 1; g_arr.accion = "Quitar del dock"; g_arr.copia = 1; }
+        return;
+    }
     for (int i = her_num_windows - 1; i >= 0; --i) {
         struct her_win_node *w = &her_windows[i];
         if (x < (int32_t)w->x || x >= (int32_t)(w->x + w->w) || y < (int32_t)w->y || y >= (int32_t)(w->y + w->h)) continue;
@@ -175,6 +184,10 @@ static void arr_dibuja(void)
     fb_stroke_rrect_aa(x, y, w, h, 10, 0xFF3A4760u);
     /* icono: una carpeta o una hoja; con varios, otra detras */
     int32_t ix = x + 12, iy = y + 10;
+    if (g_arr.tipo == ARR_APP) {                                       /* SOMA_772_DOCK: el icono de la aplicacion */
+        int k = 0; for (uint32_t i = 0; i < g_arr.n && g_arr.datos[i] >= '0' && g_arr.datos[i] <= '9'; ++i) k = k * 10 + (g_arr.datos[i] - '0');
+        hz_icono_dock(k, ix + 11, iy + 11, 28, 256);
+    } else
     for (int k = g_arr.cuantos > 1 ? 1 : 0; k >= 0; --k) {
         int32_t ox = ix + k * 4, oy = iy - k * 4;
         if (g_arr.es_dir) { fb_fill_rrect_aa(ox, oy + 2, 22, 16, 3, k ? 0xFFB8903Au : 0xFFE9B949u); fb_fill_rrect_aa(ox, oy, 10, 5, 2, k ? 0xFFB8903Au : 0xFFE9B949u); }
@@ -264,8 +277,13 @@ static void arr_suelta(void)
         her_win_x = w->x; her_win_y = w->y; her_win_w = w->w; her_win_h = w->h;   /* el bucle hace HER_SYNC_WIN */
         if (w->app == APP_FILE_MANAGER) fm_arr_suelta(w->term_slot, g_arr.carpeta, g_arr.datos, g_arr.n, g_arr.copia);
         else arr_entrega(w->app);                                       /* SOMA_765_SOLTAR */
+    } else if (acepta && dest == ARR_DEST_DOCK) {                     /* SOMA_772_DOCK */
+        dock_arr_suelta(g_arr.tipo, g_arr.datos, g_arr.n);
+    } else if (acepta && dest == ARR_DEST_QUITAR) {
+        dock_arr_quita(g_arr.tipo, g_arr.datos, g_arr.n);
     } else if (acepta && dest == ARR_DEST_ESCRITORIO) {                 /* SOMA_771_ESCRITORIO: al acabar, pregunta si se ordena */
         if (esc_recibe(g_arr.datos, g_arr.n, g_arr.copia)) clip_toast("Espera a que termine lo que est\303\241 haciendo el escritorio");
     }
+    dock_arr_de = 0;                                                    /* SOMA_772_DOCK */
     arr_termina();
 }

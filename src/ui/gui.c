@@ -222,6 +222,20 @@ static int  esc_mueve(int32_t mx, int32_t my, int boton, uint32_t W, uint32_t H)
 static int  esc_tecla(char c, uint32_t W, uint32_t H);
 static void esc_menu(int32_t mx, int32_t my, uint32_t W, uint32_t H);
 static int  esc_tick(uint32_t W, uint32_t H);
+/* SOMA_772_DOCK: el dock de la esquina (gui_dock.c) */
+static void dock_dibuja(uint32_t W, uint32_t H);
+static int  dock_clic(int32_t mx, int32_t my, uint32_t W, uint32_t H);
+static int  dock_suelta(int32_t mx, int32_t my, uint32_t W, uint32_t H);
+static int  dock_mueve(int32_t mx, int32_t my, int boton, uint32_t W, uint32_t H);
+static int  dock_clic_derecho(int32_t mx, int32_t my, uint32_t W, uint32_t H);
+static int  dock_tick(void);
+static void dock_lee_linea(const char *l, const char *e);
+static uint32_t dock_escribe(char *b, uint32_t n, uint32_t max);
+static int  dock_arr_mira(int tipo, const char *datos, uint32_t n, int32_t x, int32_t y, int *acepta, const char **accion);
+static void dock_arr_suelta(int tipo, const char *datos, uint32_t n);
+static int  dock_arr_quita(int tipo, const char *datos, uint32_t n);
+static void dock_arrastra_app(int k, int del_dock);
+static int  dock_arr_de;
 static void her_hint_dibuja(uint32_t W, uint32_t H);   /* SOMA_489_HZ_UNICO: gui_panel.c */
 static void hzp_pide_letra(char c);               /* SOMA_484_HZ_PANEL: gui_panel.c */
 static void hz_barra_dibuja(uint32_t W, uint32_t H);   /* gui_horizonte.c */
@@ -470,6 +484,7 @@ static void arr_dibuja(void);          /* SOMA_764_ARRASTRAR: la tarjeta de lo q
 #include "gui_fondo.c"           /* SOMA_501_FONDO: fondo de pantalla (dibujados por SOMA o una imagen) */
 #include "gui_arrastre.c"        /* SOMA_764_ARRASTRAR: arrastrar y soltar entre ventanas */
 #include "gui_escritorio.c"      /* SOMA_771_ESCRITORIO: archivos en el escritorio y ordenarlos */
+#include "gui_dock.c"            /* SOMA_772_DOCK: el dock de la esquina (Papelera y lanzadores) */
 #include "gui_latido.c"          /* SOMA_545_LATIDO_QUIETO: con todo quieto, el latido solo repinta la barra */
 
 static int gui_desktop_live;
@@ -951,6 +966,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         if (term_cola_tick()) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }      /* SOMA_679_PESTANAS_VIVAS: lo apuntado en las Terminales */
         if (hz_fondo_tick(fb_get_width(), fb_get_height())) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }   /* SOMA_501_FONDO */
         if (esc_tick(fb_get_width(), fb_get_height())) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }      /* SOMA_771_ESCRITORIO */
+        if (dock_tick()) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }                                     /* SOMA_772_DOCK */
         {   /* SOMA_649_TERMINAL_VIVA: mientras SOMA (pedida desde la Terminal) o una orden lenta trabajan, la linea dice que pasa */
             static uint64_t tv_t, tv_ini; static int tv_on;
             int mis = g_term_mis_slot >= 0 && g_agent_thr_on && !g_agent_thr_done;
@@ -1321,6 +1337,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     paint_handle_mouse(mouse_x, mouse_y, 0, win_x, win_y, win_w, win_h);
                 }
                 if (current_app == APP_TERMINAL_SHELL) term_mouse_up(mouse_x, mouse_y);
+                if (dock_suelta(mouse_x, mouse_y, cur_w, cur_h)) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }   /* SOMA_772_DOCK: el clic, al soltar */
             }
 
             if (arr_activo()) {                                   /* SOMA_764_ARRASTRAR: el escritorio lleva el raton mientras se arrastra */
@@ -1343,6 +1360,11 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 if (mouse_x >= (int32_t)cur_w) mouse_x = (int32_t)cur_w - 1;
                 if (mouse_y < 0) mouse_y = 0;
                 if (mouse_y >= (int32_t)cur_h) mouse_y = (int32_t)cur_h - 1;
+                if (!her_dragging && !her_resizing && !hz_sep_k) {   /* SOMA_772_DOCK: resaltar, sacarlo del borde, arrastrar un lanzador */
+                    int d772 = dock_mueve(mouse_x, mouse_y, mouse_left_held(), cur_w, cur_h);
+                    if (arr_activo()) continue;
+                    if (d772) { her_refresh_all(); fb_present(); }
+                }
                 if (!her_dragging && !her_resizing && !hz_sep_k && esc_mueve(mouse_x, mouse_y, mouse_left_held(), cur_w, cur_h)) {   /* SOMA_771_ESCRITORIO */
                     if (arr_activo()) continue;                      /* se ha empezado a arrastrar un icono del escritorio */
                     her_refresh_all(); fb_present();
@@ -1539,6 +1561,10 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 continue;
             }
             if (m_left_click && hz_sep_clic(mouse_x, mouse_y, cur_w, cur_h)) continue;   /* SOMA_476_HZ_COLUMNAS */
+            if (m_left_click && dock_clic(mouse_x, mouse_y, cur_w, cur_h)) {      /* SOMA_772_DOCK: el dock va encima de las ventanas */
+                if (!mouse_left_held() && dock_suelta(mouse_x, mouse_y, cur_w, cur_h)) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }
+                continue;
+            }
             if (m_left_click) {
                 int win_clicked = -1;
                 int win_hit_code = 0;

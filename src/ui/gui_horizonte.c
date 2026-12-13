@@ -13,8 +13,8 @@ static struct hz_mru her_mru;
 
 /* SOMA_480_HZ_PULIDO: el icono de cada aplicacion (el vectorial del escritorio, con su color) en pequeno, rasterizado al tamano
  * exacto (sin escalar: nitido) y guardado. Lo usan la barra, Inicio, la lista, Alt+Tab, las pestanas y el titulo con Horizonte. */
-#define HZ_ICO_TAM 5
-static const uint8_t hz_ico_tam[HZ_ICO_TAM] = { 14, 16, 18, 20, 28 };
+#define HZ_ICO_TAM 7
+static const uint8_t hz_ico_tam[HZ_ICO_TAM] = { 14, 16, 18, 20, 28, 32, 36 };   /* SOMA_772_DOCK: + 32 y 36 (el dock) */
 static uint32_t *hz_ico_cache[HER_DOCK_ITEM_COUNT][HZ_ICO_TAM];
 static int hz_icono_dock(int i, int32_t cx, int32_t cy, int D, uint32_t brillo)
 {
@@ -1886,6 +1886,7 @@ static void hz_soma_menu(int32_t mx, int32_t my);       /* SOMA_478_HZ_SOMA, al 
 static int hz_clic_derecho(int32_t mx, int32_t my, uint32_t W, uint32_t H)
 {
     if (gui_bloqueo_activo || gui_pp_activo) return 0;
+    if (dock_clic_derecho(mx, my, W, H)) return 1;           /* SOMA_772_DOCK: su menu */
     uint32_t wid = 0;
     struct hz_barra_g g; hz_geom_actual(W, H, &g);
     if (hz_dentro(g.barra, mx, my)) {

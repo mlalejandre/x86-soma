@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #define ARR_RUTAS 1                     /* datos: rutas completas, una por linea (las de BIGFS con el prefijo /big) */
+#define ARR_APP   2                     /* SOMA_772_DOCK: un lanzador; datos: el indice en el catalogo de aplicaciones */
 
 /* 0 = empezado. etiqueta: lo que se ve en la tarjeta (un nombre o "3 elementos"); cuantos y es_dir, para el icono */
 int  arr_empieza(int tipo, const char *datos, uint32_t n, const char *etiqueta, int cuantos, int es_dir);

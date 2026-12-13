@@ -7,18 +7,19 @@
  * desaparecen al guardar. */
 static void her_desk_save(void)
 {
-    char b[260]; uint32_t n = 0;
+    char b[700]; uint32_t n = 0;                             /* SOMA_772_DOCK: + el dock */
     const char *t = hz_barra_arriba ? "BARRA arriba\n" : "BARRA abajo\n";
     while (*t) b[n++] = *t++;
     t = hz_tema_claro ? "TEMA claro\n" : "TEMA oscuro\n"; while (*t) b[n++] = *t++;   /* SOMA_502_TEMA */
     t = "FONDO "; while (*t) b[n++] = *t++;                   /* SOMA_501_FONDO */
     for (const char *s = hz_fondo_spec; *s && n + 2 < sizeof b; s++) b[n++] = *s;
     b[n++] = '\n';
+    n = dock_escribe(b, n, sizeof b);                         /* SOMA_772_DOCK: «DOCK WEB FILES TERM» y «DOCKMODO 1» */
     (void)vfs_write("/etc/escritorio.conf", b, n);
 }
 static void her_desk_load(void)
 {
-    char b[640]; int n = vfs_read("/etc/escritorio.conf", b, sizeof b - 1);
+    char b[1024]; int n = vfs_read("/etc/escritorio.conf", b, sizeof b - 1);
     if (n <= 0) return;
     b[n] = 0;
     for (char *l = b; *l; ) {
@@ -29,6 +30,7 @@ static void her_desk_load(void)
             uint32_t k = 0; for (char *s = l + 6; s < e && *s != '\r' && k + 1 < sizeof hz_fondo_spec; s++) hz_fondo_spec[k++] = *s;
             hz_fondo_spec[k] = 0;
         }
+        dock_lee_linea(l, e);                                     /* SOMA_772_DOCK */
         if (!*e) break;
         l = e + 1;
     }

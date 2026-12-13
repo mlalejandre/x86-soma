@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_772_DOCK -->
+### Escritorio: el dock de la esquina (772)
+- En la esquina derecha opuesta a la barra: lanzadores (se añaden arrastrándolos desde el panel de SOMA) y la Papelera (soltar
+  archivos encima). Menú propio; siempre visible, oculto si una ventana lo tapa u oculto automáticamente. Ver
+  `docs/PARCHE_772_DOCK.md`.
+
 <!-- SOMA_771_ESCRITORIO -->
 ### Escritorio: archivos en el escritorio y ordenarlos (771)
 - Lo de `/usuario/Escritorio` sale en el escritorio (abrir, arrastrar, Papelera). Al soltar algo en el escritorio pregunta si se

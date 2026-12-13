@@ -459,6 +459,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   `fm_tab`.  <!-- SOMA_770_PESTANAS -->
 - **771** el escritorio con archivos: `escritorio.c` (lista y trabajos en el hilo «escritorio»), `esc_orden.h` (a dónde va cada
   tipo) y `gui_escritorio.c` (dibujo, ratón, menú y la pregunta). Soltar en el escritorio = `ARR_DEST_ESCRITORIO`.  <!-- SOMA_771_ESCRITORIO -->
+- **772** el dock: `dock_geom.h` (puro) y `gui_dock.c`; `ARR_APP` arrastra un lanzador (desde el panel de SOMA o el propio dock);
+  se guarda en `/etc/escritorio.conf` (DOCK, DOCKMODO).  <!-- SOMA_772_DOCK -->
 
 Para trabajar en Consolas:
 
@@ -496,7 +498,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   aplicaciones, 766 fechas y nombres largos y 767 buscar en las subcarpetas. Siguen: las aplicaciones como origen (una imagen
   del navegador, un adjunto de Correo...). Pedido el 13-12 (en este orden): 768 Abrir con, favoritos, ocultos y expulsar (hecho);
   769 renombrar en lote (hecho); 770 pestañas (hecho); 771 el escritorio con archivos (hecho) (soltar en el escritorio pregunta si ordenarlo por tipo;
-  clic derecho > Ordenar); 772 el dock (esquina opuesta a la barra, papelera, lanzadores arrastrados desde el menú de SOMA,
+  clic derecho > Ordenar); 772 el dock, hecho (esquina opuesta a la barra, papelera, lanzadores arrastrados desde el menú de SOMA,
   se oculta solo).
 
 - **El Deconstructor completo** (lo pidió el autor). Hoy juega 30 s fijos y solo saca lo que se ve al principio. Plan:
