@@ -1565,6 +1565,10 @@ void md_app_init(void)
     jtc_pon_ops(&JC_OPS);                                              /* SOMA_698_CARATULAS */
     jtc_lado_en_disco(0);                                              /* SOMA_737_LISTA_ROMS: al pintar, sin preguntar al disco */
     (void)vfs_unid_mkdir("/usuario/.consolas"); jtc_pon_miniaturas("/usuario/.consolas/miniaturas");   /* SOMA_739_RAPIDO */
+    jtc_pon_album("/usuario/.consolas/caratulas");                      /* SOMA_760_CARATULAS_YA: un archivo, no miles */
+#ifndef WEB_HOST_TEST
+    { uint64_t m = (uint64_t)kheap_max_bytes() / 16u; if (m > (192ull << 20)) m = 192ull << 20; jtc_pon_memoria(m); }   /* T480s: 192 MB, ~1500 tarjetas */
+#endif
     tf_init(&g_tfbus, g_bus, sizeof g_bus, 0);                         /* SOMA_697: el buscador y tus notas */
     g_tfbus.prop = 1;                                                    /* SOMA_745: con la letra de la interfaz */
     tf_init(&g_tfnot, g_notas, sizeof g_notas, 1);
@@ -2528,6 +2532,11 @@ int md_cmd(const char *args, char *out, uint32_t max)
     if ((r = palabra(args, "caratulas")) || (r = palabra(args, "car\303\241tulas"))) {   /* SOMA_698_CARATULAS */
         char m[200];
         if (palabra(r, "para")) { jtc_descarga_cancela(); g_jc_aviso = 0; put(out, max, &p, "Descarga de car\303\241tulas parada.\n"); return 1; }
+        if (palabra(r, "rehace")) {                                     /* SOMA_760_CARATULAS_YA */
+            jtc_album_vacia(); jc_despierta(); ++g_ver;
+            put(out, max, &p, "El \303\241lbum de car\303\241tulas empieza de cero: se vuelven a preparar desde las im\303\241genes (\303\272til si cambiaste car\303\241tulas por fuera de SOMA con el mismo nombre).\n");
+            return 1;
+        }
         const char *d = palabra(r, "descarga");
         if (d) {
             lib_asegura();   /* SOMA_737: la lista, sin buscar */
@@ -2555,8 +2564,9 @@ int md_cmd(const char *args, char *out, uint32_t max)
         lib_asegura();   /* SOMA_737: la lista, sin buscar */
         int h, tt, b; jtc_descarga_estado(&h, &tt, &b);
         m[0] = 0; cat(m, "Car\303\241tulas encontradas en tus carpetas: ", sizeof m); num(m, sizeof m, jtc_n()); cat(m, ".\n", sizeof m); put(out, max, &p, m);
+        if (jtc_album_n()) { m[0] = 0; cat(m, "Preparadas en el \303\241lbum (se pintan al momento): ", sizeof m); num(m, sizeof m, jtc_album_n()); cat(m, ".\n", sizeof m); put(out, max, &p, m); }   /* SOMA_760 */
         if (tt) { m[0] = 0; cat(m, h < tt ? "Descargando: " : "\303\232ltima descarga: ", sizeof m); num(m, sizeof m, h); cat(m, " de ", sizeof m); num(m, sizeof m, tt); cat(m, " (", sizeof m); num(m, sizeof m, b); cat(m, " encontradas).\n", sizeof m); put(out, max, &p, m); }
-        put(out, max, &p, "Ponlas en una carpeta caratulas junto a tus ROM (o al lado de cada ROM con su mismo nombre).\nUso: megadrive caratulas [descarga [todo] [consola] | para]  (todo: tambi\303\251n las de los juegos que no tienes)\n");
+        put(out, max, &p, "Ponlas en una carpeta caratulas junto a tus ROM (o al lado de cada ROM con su mismo nombre).\nUso: megadrive caratulas [descarga [todo] [consola] | para | rehace]  (todo: tambi\303\251n las de los juegos que no tienes)\n");
         return 1;
     }
     if ((r = palabra(args, "ficha"))) {                      /* SOMA_696_JUEGOTECA: la ficha del juego (el que se juega o el que se diga) */

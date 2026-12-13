@@ -10,13 +10,19 @@
  *    caratula generada hasta que llega la de verdad.
  *  - Descarga, solo si la pides (boton o orden): libretro-thumbnails (thumbnails.libretro.com/<sistema>/Named_Boxarts/<nombre>.png),
  *    por netsvc (ring 3). Se guarda en /usuario/roms/caratulas/<consola>/ solo si es un PNG que imgdec sabe decodificar.
+ *  - SOMA_760_CARATULAS_YA: un ALBUM: todas las tarjetas ya hechas, a su tamano exacto, en un solo archivo (<prefijo>.alb) con su
+ *    indice (<prefijo>.idx, que se lee una vez). Antes, cada miniatura era un archivo suelto y cada caratula costaba varias busquedas
+ *    en carpetas de miles de archivos (en el exFAT del pendrive, recorriendolas sector a sector): unos 0,7 s por fila al desplazar.
+ *    Ahora, una lectura. La cache en memoria crece con la RAM (jtc_pon_memoria) y la ventana pide por adelantado las filas de
+ *    alrededor y, en reposo, el resto de la lista (jtc_precarga): al desplazar, las caratulas ya estan.
  * El modulo es puro (sin sistema: todo por las ops) y se prueba en el anfitrion: tests/test_caratula_698.c. */
 #ifndef SOMA_JT_CARATULA_H
 #define SOMA_JT_CARATULA_H
 #include <stdint.h>
 
 #define JTC_MAX     16384                   /* caratulas en el indice (SOMA_739: miles de juegos; antes 8192) */
-#define JTC_CACHE   80                      /* imagenes ya reducidas en memoria */
+#define JTC_CACHE   80                      /* imagenes ya reducidas en memoria (sin jtc_pon_memoria) */
+#define JTC_CACHE_MAX 2048                  /* SOMA_760_CARATULAS_YA: con jtc_pon_memoria, hasta estas */
 #define JTC_DMAX    2048                    /* descargas en cola */
 #define JTC_ARCHIVO_MAX (8u << 20)          /* imagen mas grande que se lee */
 enum { JTC_NADA = 0, JTC_PIDE, JTC_LISTA, JTC_MAL, JTC_HACIENDO };   /* SOMA_739: HACIENDO = un hilo la esta preparando */
@@ -35,6 +41,7 @@ struct jtc_ops {
     void    (*libera)(void *p);
     void    (*cierra)(void);                                                       /* el cerrojo de la cache y de las colas */
     void    (*abre)(void);
+    int     (*anade)(const char *ruta, const uint8_t *d, uint32_t n);              /* SOMA_760: al final del archivo (lo crea). 0 = bien */
 };
 void jtc_pon_ops(const struct jtc_ops *o);
 void jtc_pon_roms(const char *dir);
@@ -44,7 +51,18 @@ void jtc_pon_miniaturas(const char *dir);
 #define JTC_MINI_W 200
 #define JTC_MINI_H 280
 uint32_t jtc_miniaturas_hechas(void);                   /* las que se han escrito (pruebas) */
-uint32_t jtc_miniaturas_leidas(void);                   /* las que se han usado */                    /* SOMA_732_ROMS_UNA: la carpeta de ROM (por omision /usuario/roms) */
+uint32_t jtc_miniaturas_leidas(void);                   /* las que se han usado */
+/* SOMA_760_CARATULAS_YA: el album (<prefijo>.alb y <prefijo>.idx; "" = sin album, como antes), la memoria para la cache, y pedir
+ * una caratula sin pintarla: prio 1 = cerca de lo que se ve (puede sacar de la cache lo que lleva rato sin pintarse), 0 = en reposo
+ * (solo si hay sitio libre). Lo que se ve (jtc_imagen) va siempre antes. */
+void jtc_pon_album(const char *prefijo);
+void jtc_pon_memoria(uint64_t bytes);
+void jtc_precarga(int i, int w, int h, int prio);
+int  jtc_album_n(void);                                  /* tarjetas en el album (cargado) */
+int  jtc_cache_cabe(void);                               /* cuantas caben en la cache */
+void jtc_olvida(const char *ruta);                       /* SOMA reescribio esa caratula en el mismo sitio: que no salga la vieja */
+void jtc_album_vacia(void);                              /* el album, de cero (cambiaron por fuera de SOMA con el mismo nombre) */
+#define JTC_ALB_MAX 32768                    /* SOMA_732_ROMS_UNA: la carpeta de ROM (por omision /usuario/roms) */
 const char *jtc_carpeta_roms(void);
 /* SOMA_732_CARATULA_MANUAL: las que elige el jugador, en <roms>/caratulas/mias/<consola>/<nombre>.<ext>: ganan a las demas */
 int  jtc_es_mia_ruta(const char *ruta);

@@ -775,6 +775,7 @@ CI del Mac (756): la prueba del Gestor de descargas se omite en macOS y audit.py
 CI del Mac (757): las pruebas de red enlazan en macOS y `tools/mac_check.py` compila y enlaza todas las pruebas como en el Mac antes de subir; ver `docs/PARCHE_757_CI_MAC_ENLAZA.md`.  <!-- SOMA_757_CI_MAC_ENLAZA -->
 Comprobar en el Mac (758): `publicar.py` ya compila las pruebas en el Mac sin el falso «277 fallan»; ver `docs/PARCHE_758_MAC_NATIVO.md`.  <!-- SOMA_758_MAC_NATIVO -->
 Medir las consolas (759): `make banco-emu` y `megadrive medir` (tirones, coste de emular y de cada modo de imagen, sonido); ver `docs/PARCHE_759_BANCO_SNES.md`.  <!-- SOMA_759_BANCO_SNES -->
+Carátulas al momento (760): un álbum en vez de miles de archivos, más memoria y carga por adelantado; ver `docs/PARCHE_760_CARATULAS_YA.md`.  <!-- SOMA_760_CARATULAS_YA -->
 
 Se juegan con el teclado o con **mandos USB** (los HID, como DualShock 4, DualSense, 8BitDo o los genéricos, y los Xbox 360 y
 Xbox One / Series por cable; dos jugadores). El botón **Mandos** muestra los conectados, el mando en vivo y deja cambiar cada

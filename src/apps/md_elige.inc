@@ -130,6 +130,7 @@ static void pk_usa(void)
     char a[220];
     if (pk_destino(ext, a, sizeof a) || vfs_write(a, d, n) < 0) { kfree(d); avisa_t("No se pudo guardar la car\303\241tula en la carpeta de ROM.", 1); return; }
     kfree(d);
+    jtc_olvida(a);                                                       /* SOMA_760: si ya habia una con ese nombre, no vuelve la vieja */
     (void)jtc_anade(a, 1);                                               /* ya es la de este juego */
     lib_reindexa_caratulas(); lib_lista_guarda();                       /* SOMA_737_LISTA_ROMS: sin la de antes, y apuntada */
     for (int j = 0; j < g_nlib; j++) g_lib[j].cov_ver = 0;

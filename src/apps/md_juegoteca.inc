@@ -218,8 +218,10 @@ static int cat_coincide(int i, const char *bus)
     return 0;
 }
 static void cuentas_rehace(void);
+static uint32_t g_it_gen;                                               /* SOMA_760: cambia cada vez que se rehace la lista */
 static void items_rehace(void)
 {
+    g_it_gen++;
     jt_carga(); generos(); cuentas_rehace(); cc_asegura();
     g_nit = 0;
     for (int i = 0; i < CAT_LIB_MAX; i++) g_cat_lib[i] = -1;               /* SOMA_698: de cada juego del catalogo, su ROM (una vez) */
@@ -478,7 +480,23 @@ static void jc_libera(void *p) { if (p) kfree(p); }
 static struct kmutex g_jc_lk; static int g_jc_lk_ok;
 static void jc_cierra(void) { if (!g_jc_lk_ok) { kmutex_init(&g_jc_lk, "caratulas"); g_jc_lk_ok = 1; } kmutex_lock(&g_jc_lk); }
 static void jc_abre(void) { kmutex_unlock(&g_jc_lk); }
-static const struct jtc_ops JC_OPS = { tam_archivo, lee_trozo, jc_dec, jc_libimg, jc_desc, jc_escribe, jc_carpeta, jc_reserva, jc_libera, jc_cierra, jc_abre };
+/* SOMA_760_CARATULAS_YA: anadir al final (el album de caratulas). En Mi unidad, de verdad al final; fuera (en QEMU, la memoria), leyendo
+ * y reescribiendo, que alli es pequeno */
+static int jc_anade(const char *r, const uint8_t *d, uint32_t n)
+{
+#ifndef WEB_HOST_TEST
+    if (unid_ruta(r, 0) >= 0) return unid_anadir(r, d, n, 0) ? -1 : 0;
+#endif
+    int t = vfs_size(r); if (t < 0) t = 0;
+    uint8_t *b = (uint8_t *)kmalloc((uint32_t)t + n);
+    if (!b) return -1;
+    if (t && vfs_read_at(r, 0, b, (uint32_t)t) != t) { kfree(b); return -1; }
+    __builtin_memcpy(b + t, d, n);
+    int e = vfs_write(r, (const char *)b, (uint32_t)t + n) < 0 ? -1 : 0;
+    kfree(b);
+    return e;
+}
+static const struct jtc_ops JC_OPS = { tam_archivo, lee_trozo, jc_dec, jc_libimg, jc_desc, jc_escribe, jc_carpeta, jc_reserva, jc_libera, jc_cierra, jc_abre, jc_anade };
 /* SOMA_739_RAPIDO: dos hilos (mientras uno lee del disco o espera a imgdec, el otro prepara otra); cada vuelta cede la CPU si toca */
 #define JC_HILOS 2
 static volatile int g_jc_hilo[JC_HILOS]; static int g_jc_aviso;
@@ -696,6 +714,29 @@ static void pinta_caja(int x, int y, int w, int h, const struct jt_item *t, uint
                          txc(x + 10, y + h - pie + 4, w - 20, 20, g, 11, 0x00E2E8F0u, 0); }
         if (an) { char a[8]; a[0] = 0; num(a, sizeof a, an); txc(x + 10, y + h - pie + 22, w - 20, 22, a, 12, 0x00F8FAFCu, WF_BOLD); }
     } else if (an) { char a[8]; a[0] = 0; num(a, sizeof a, an); txc(x + 6, y + h - pie, w - 12, pie, a, 10, 0x00E5E7EBu, 0); }
+}
+/* SOMA_760_CARATULAS_YA: que al desplazar ya esten. Las dos filas de debajo de lo que se ve y la de encima, con prioridad (la ventana
+ * las pide como si fueran a verse); y, en reposo, poco a poco el resto de la lista desde donde se esta (solo si cabe en la cache: no
+ * saca nada). El hilo de las caratulas siempre hace antes lo que se ve. */
+static int rejilla_item(int sl_, int sep, int pad) { return sep < 0 ? sl_ : sl_ < pad ? (sl_ < sep ? sl_ : -1) : sep + (sl_ - pad); }
+static void rejilla_precarga(int f0, int f_ult, int filas, int col, int slots, int sep, int pad, int cwd)
+{
+    int pedidas = 0;
+    for (int f = f_ult + 1; f <= f_ult + 2 && f < filas; f++)
+        for (int c = 0; c < col; c++) { int sl_ = f * col + c; if (sl_ >= slots) break; int i = rejilla_item(sl_, sep, pad);
+                                         if (i >= 0 && g_it[i].cov >= 0) { jtc_precarga(g_it[i].cov, cwd, 200, 1); pedidas++; } }
+    if (f0 > 0)
+        for (int c = 0; c < col; c++) { int sl_ = (f0 - 1) * col + c; if (sl_ >= slots) break; int i = rejilla_item(sl_, sep, pad);
+                                         if (i >= 0 && g_it[i].cov >= 0) { jtc_precarga(g_it[i].cov, cwd, 200, 1); pedidas++; } }
+    /* en reposo: unas pocas cada vez que se pinta, recorriendo la lista desde la vista hacia abajo y despues desde el principio */
+    static uint32_t gen; static int k;
+    if (gen != g_it_gen) { gen = g_it_gen; k = 0; }
+    int base = (f_ult + 3) * col;
+    for (int q = 0; q < 16 && k < slots; k++) {
+        int sl_ = (base + k) % (slots ? slots : 1), i = rejilla_item(sl_, sep, pad);
+        if (i >= 0 && g_it[i].cov >= 0) { jtc_precarga(g_it[i].cov, cwd, 200, 0); q++; pedidas++; }
+    }
+    if (pedidas) jc_despierta();
 }
 static void pinta_caratula(int x, int y, int w, int h, const struct jt_item *t)
 {
@@ -1015,9 +1056,11 @@ static void pinta_juegoteca(int x, int y, int w, int h)
             if (qw > 60) { fb_fill_rect_alpha(qx, hy + 8, qw, 28, 0xFF000000u | K_WIN); tx_corto(qx, hy + 8, qw - 8, 28, q, 11, K_DIM, 0); }
         }
     }
+    int f_ult = f0;                                                       /* SOMA_760: la ultima fila que se ve */
     for (int f = f0; f < filas; f++) {
         int fy = arriba + f * fila + (fsep >= 0 && f >= fsep ? seph : 0) - g_scroll_v;
         if (fy >= y + h) break;
+        f_ult = f;
         for (int c = 0; c < col; c++) {
             int sl_ = f * col + c; if (sl_ >= slots) break;
             int i = sep < 0 ? sl_ : sl_ < pad ? (sl_ < sep ? sl_ : -1) : sep + (sl_ - pad);
@@ -1052,6 +1095,7 @@ static void pinta_juegoteca(int x, int y, int w, int h)
             }
         }
     }
+    rejilla_precarga(f0, f_ult, filas, col, slots, sep, pad, cwd);        /* SOMA_760_CARATULAS_YA */
      clip_saca(rc_); }
     barra_v(BARRA_REJILLA, cx + cw + 8, arriba, alto, g_scroll_v, tope, filas * fila + seph, alto - fila / 2);   /* SOMA_724: la barra, que se arrastra */
 }

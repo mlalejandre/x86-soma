@@ -6,6 +6,16 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_760_CARATULAS_YA -->
+### Consolas: las carátulas de la Juegoteca, al momento (760)
+- Al desplazarse, las carátulas tardaban segundos: cada una era un archivo suelto y costaba varias búsquedas en carpetas de miles
+  de archivos, que en el exFAT del pendrive se recorren sector a sector. Ahora van todas en un álbum
+  (`/usuario/.consolas/caratulas.alb`, con su índice): pintar una es una lectura. Con 2.000 carátulas, cada fila nueva pasa de
+  esperar unas 6.800 lecturas (~2 s) a ninguna.
+- En memoria caben unas 1.500 (antes 80), y la ventana pide por adelantado las filas de alrededor y, en reposo, el resto.
+- `megadrive caratulas rehace`: el álbum de cero (si cambias carátulas por fuera de SOMA con el mismo nombre).
+  `make banco-caratulas` lo mide. Ver `docs/PARCHE_760_CARATULAS_YA.md`.
+
 <!-- SOMA_759_BANCO_SNES -->
 ### Consolas: medir antes de arreglar la Super Nintendo (759)
 - `make banco-emu`: cuánto cuesta emular un cuadro de Super Nintendo y cada modo de imagen, con una ROM pesada nueva

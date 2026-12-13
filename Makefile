@@ -1181,6 +1181,7 @@ test:
 	@echo "[prueba] test_ngzip_694"; python3 tests/ng_rom_692.py build/tests/ng_prueba_692.neo build/tests/ng_bios_692.rom && python3 tests/ng_zip_694.py build/tests/ng_prueba_692.neo build/tests/ng_bios_692.rom build/tests/ng_prueba_694.zip build/tests/neogeo_694.zip && $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/apps tests/test_ngzip_694.c src/apps/ng.c src/apps/ng_son.c src/apps/ng_zip.c src/apps/arc_inflate.c src/apps/a26.c src/apps/cpu6502.c src/apps/emu_sis.c $(EMU_NUEVOS) src/apps/nes.c src/apps/cpu65816.c src/apps/spc700.c src/apps/snes.c src/apps/snes_ppu.c src/apps/snes_apu.c src/apps/sms.c src/apps/md_z80.c src/apps/md_core.c src/apps/md_m68k.c src/apps/md_vdp.c src/apps/md_son.c -lm -o build/tests/test_ngzip_694 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_ngzip_694 build/tests/ng_prueba_692.neo build/tests/ng_bios_692.rom build/tests/ng_prueba_694.zip build/tests/neogeo_694.zip   # SOMA_694_NEOGEO_ZIP: los .zip de MAME y neogeo.zip
 	$(HOST_CC) $(TEST_CFLAGS) -DMED_HOST_TEST tests/test_emu_medida_759.c src/apps/emu_medida.c src/core/medidas.c -o build/tests/test_emu_medida_759 && ./build/tests/test_emu_medida_759   # SOMA_759_BANCO_SNES: megadrive medir
 	python3 tests/snes_banco_759.py build/tests/snes_banco_759.sfc && $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/apps tests/banco_emu_759.c $(BANCO_SRCS) -o build/tests/banco_emu_759_prueba && ASAN_OPTIONS=detect_leaks=0 ./build/tests/banco_emu_759_prueba comprueba build/tests/snes_banco_759.sfc   # SOMA_759_BANCO_SNES: la ROM pesada del banco hace lo que debe
+	$(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/apps -Isrc/core tests/banco_caratulas_760.c src/apps/jt_caratula.c src/apps/juegoteca.c src/core/exfat.c -o build/tests/banco_caratulas_760 && ASAN_OPTIONS=detect_leaks=0 ./build/tests/banco_caratulas_760 --comprueba 300   # SOMA_760_CARATULAS_YA: al desplazar, las caratulas no esperan al disco
 	@echo "[prueba] test_filtro_695"; $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/apps tests/test_filtro_695.c src/apps/emu_filtro.c -o build/tests/test_filtro_695 && ./build/tests/test_filtro_695   # SOMA_695_FILTROS: nitida, suave, lineas, CRT, LCD y pixel art
 	@echo "[prueba] test_juegoteca_696"; python3 tools/juegoteca_gen.py --comprobar && $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/apps tests/test_juegoteca_696.c src/apps/juegoteca.c -o build/tests/test_juegoteca_696 && ./build/tests/test_juegoteca_696   # SOMA_696_JUEGOTECA: catalogo, reconocer ROM, coleccion
 	@echo "[prueba] test_deco_731"; $(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/apps -Isrc/core -Itests tests/test_deco_731.c $(DECO_SRCS) src/apps/gb.c src/apps/dmg_son.c src/apps/md_core.c src/apps/md_m68k.c src/apps/md_z80.c src/apps/md_vdp.c src/apps/md_son.c src/apps/arc_inflate.c src/core/png_enc.c src/core/tlscrypto.c src/core/crypto.c -lm -o build/tests/test_deco_731 && ./build/tests/test_deco_731   # SOMA_731_DECONSTRUCTOR: ida y vuelta de las instrucciones, PNG, un cartucho deconstruido, reconstruido identico y con cambios
@@ -1482,6 +1483,14 @@ banco-emu:
 	$(HOST_CC) -std=gnu11 -O2 -g -Isrc/apps -Isrc/core tests/banco_emu_759.c $(patsubst src/apps/%.c,build/banco/%.o,$(BANCO_SRCS)) -o build/banco/banco_emu_759
 	./build/banco/banco_emu_759 snes $(BANCO_ROM) $(or $(BANCO_N),600)
 	./build/banco/banco_emu_759 filtros $(BANCO_ROM) 30
+
+# SOMA_760_CARATULAS_YA: cuanto disco hay que esperar al desplazarse por la Juegoteca (exFAT de verdad, disco en memoria que cuenta
+# las lecturas). make banco-caratulas [BANCO_N=2000]. Con ANTES=1, contra el jt_caratula.c del 759 (git show), para comparar.
+.PHONY: banco-caratulas
+banco-caratulas:
+	@mkdir -p build/banco
+	$(HOST_CC) -std=gnu11 -O2 -g -Isrc/apps -Isrc/core tests/banco_caratulas_760.c src/apps/jt_caratula.c src/apps/juegoteca.c src/core/exfat.c -o build/banco/banco_caratulas_760
+	./build/banco/banco_caratulas_760 $(or $(BANCO_N),600)
 
 # SOMA_650_CI_MAC: comprobar desde Linux lo que fallaria en la CI de macOS (Apple Silicon), sin un Mac.
 #   make comprueba-mac   compila cada prueba ademas contra las cabeceras de macOS (zig cc; pip install ziglang)

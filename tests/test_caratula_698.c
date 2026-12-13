@@ -52,7 +52,18 @@ static int f_carpeta(const char *r) { int i; for (i = 0; i < g_ndir; i++) if (!s
 static int g_res;
 static void *f_res(uint32_t n) { g_res++; return malloc(n ? n : 1); }
 static void f_lib(void *p) { if (p) g_res--; free(p); }
-static const struct jtc_ops OPS = { f_tam, f_trozo, f_dec, f_lib_img, f_desc, f_escribe, f_carpeta, f_res, f_lib, 0, 0 };
+static const struct jtc_ops OPS = { f_tam, f_trozo, f_dec, f_lib_img, f_desc, f_escribe, f_carpeta, f_res, f_lib, 0, 0, 0 };
+/* SOMA_760_CARATULAS_YA: con album (anadir al final de un archivo) y cuantas veces se pregunta por cada ruta */
+static int g_tams_de(const char *pref);
+static char g_tam_ruta[64][200]; static int g_ntam;
+static int64_t f_tam2(const char *r) { if (g_ntam < 64) snprintf(g_tam_ruta[g_ntam++], 200, "%s", r); return f_tam(r); }
+static int g_tams_de(const char *pref) { int n = 0; for (int i = 0; i < g_ntam; i++) n += !strncmp(g_tam_ruta[i], pref, strlen(pref)); return n; }
+static int f_anade(const char *r, const uint8_t *d, uint32_t n)
+{
+    struct arch *a = busca(r); uint32_t v = a ? a->n : 0;
+    uint8_t *x = malloc(v + n); if (a) memcpy(x, a->d, v); memcpy(x + v, d, n); pon(r, x, v + n); free(x); return 0;
+}
+static const struct jtc_ops OPS_ALB = { f_tam2, f_trozo, f_dec, f_lib_img, f_desc, f_escribe, f_carpeta, f_res, f_lib, 0, 0, f_anade };
 
 static void trabaja_todo(void) { for (int i = 0; i < 1000 && jtc_trabaja(); i++) {} }
 
@@ -190,6 +201,89 @@ int main(void)
       CK(b3 == 1 && jtc_descarga_en_alterna() == 1 && !jtc_descarga_no_guardadas() && busca("/usuario/caratulas/md/Aaahh!!! Real Monsters (USA).png") && jtc_busca(JT_MD, mons, 0) >= 0,
          "la carpeta de ROM no deja: en /usuario/caratulas");
       g_escribe_mal = 0; }
+    /* ---- SOMA_760_CARATULAS_YA: el album */
+    {   jtc_vacia(); jtc_pon_ops(&OPS_ALB); jtc_pon_miniaturas(""); jtc_pon_album("/usuario/.consolas/caratulas");
+        pon_img("/r/caratulas/md/Alb Uno.png", 300, 420, 0xFF2060A0u); pon_img("/r/caratulas/md/Alb Dos.png", 512, 360, 0xFFA02060u);
+        jtc_anade("/r/caratulas/md/Alb Uno.png", 0); jtc_anade("/r/caratulas/md/Alb Dos.png", 0);
+        int d0 = g_decs; jtc_cuadro();
+        jtc_imagen(0, 156, 200, &iw, &ih); jtc_imagen(1, 156, 200, &iw, &ih); trabaja_todo();
+        struct arch *alb = busca("/usuario/.consolas/caratulas.alb"), *idx = busca("/usuario/.consolas/caratulas.idx");
+        CK(g_decs == d0 + 2 && alb && idx && jtc_album_n() == 2 && idx->n == 8 + 2 * 28 && alb->n == 16 + (156 * 200 + 156 * 109) * 2u,
+           "SOMA_760: la primera vez se decodifica y queda en el album (un solo archivo y su indice)");
+        const uint32_t *p1 = jtc_imagen(0, 156, 200, &iw, &ih); uint32_t c1 = p1 ? p1[100] : 0;
+        /* una sesion nueva: memoria vacia y el album sin cargar */
+        jtc_vacia(); jtc_pon_album("/usuario/.consolas/caratulas");
+        jtc_anade("/r/caratulas/md/Alb Uno.png", 0); jtc_anade("/r/caratulas/md/Alb Dos.png", 0);
+        d0 = g_decs; g_ntam = 0; jtc_cuadro();
+        jtc_imagen(0, 156, 200, &iw, &ih); jtc_imagen(1, 156, 200, &iw, &ih); trabaja_todo();
+        const uint32_t *p2 = jtc_imagen(0, 156, 200, &iw, &ih); int iw2 = iw, ih2 = ih;
+        const uint32_t *p3 = jtc_imagen(1, 156, 200, &iw, &ih);
+        CK(p2 && p3 && g_decs == d0 && iw2 == 156 && ih2 == 200 && iw == 156 && ih == 109, "SOMA_760: en la sesion siguiente, del album: sin decodificar");
+        CK(g_tams_de("/r/") == 0, "SOMA_760: sin preguntar al disco por la caratula original (en el pendrive era lo lento)");
+        { int dr = (int)(c1 >> 16 & 255) - (int)(p2[100] >> 16 & 255), dg = (int)(c1 >> 8 & 255) - (int)(p2[100] >> 8 & 255), db = (int)(c1 & 255) - (int)(p2[100] & 255);
+          CK(dr * dr + dg * dg + db * db < 3 * 8 * 8, "SOMA_760: el color, como el original (RGB565 con trama)"); }
+        /* la de la lista (76 x 98) sale de la de la cuadricula, sin decodificar */
+        d0 = g_decs; jtc_imagen(0, 76, 98, &iw, &ih); trabaja_todo();
+        CK(jtc_imagen(0, 76, 98, &iw, &ih) && iw == 76 && ih == 98 && g_decs == d0 && jtc_album_n() == 3, "SOMA_760: la pequena, de la grande del album (y se guarda)");
+        /* la grande de la ficha no va al album */
+        jtc_imagen(0, 280, 364, &iw, &ih); trabaja_todo();
+        CK(jtc_imagen(0, 280, 364, &iw, &ih) && jtc_album_n() == 3, "SOMA_760: la de la ficha, del original y fuera del album");
+        /* un corte de luz a medias: el ultimo registro del indice cortado, y uno que apunta mas alla del album: se ignoran */
+        idx = busca("/usuario/.consolas/caratulas.idx"); alb = busca("/usuario/.consolas/caratulas.alb");
+        idx->n -= 10; alb->n -= 76 * 98 * 2 + 100;                        /* la ultima del indice cortada, y la de Dos sin todos sus puntos */
+        jtc_vacia(); jtc_pon_album("/usuario/.consolas/caratulas"); jtc_anade("/r/caratulas/md/Alb Uno.png", 0); jtc_anade("/r/caratulas/md/Alb Dos.png", 0);
+        d0 = g_decs; jtc_cuadro(); jtc_imagen(0, 156, 200, &iw, &ih); jtc_imagen(1, 156, 200, &iw, &ih); trabaja_todo();
+        CK(jtc_imagen(0, 156, 200, &iw, &ih) && jtc_imagen(1, 156, 200, &iw, &ih) && g_decs == d0 + 1, "SOMA_760: lo cortado se ignora y se hace otra vez; lo demas sirve");
+        CK((busca("/usuario/.consolas/caratulas.idx")->n - 8) % 28 == 0, "SOMA_760: y lo que se anade despues queda alineado");
+        /* una caratula reescrita en el mismo sitio (Elegir imagen, o una descarga encima): no vuelve la vieja */
+        pon_img("/r/caratulas/md/Alb Uno.png", 300, 420, 0xFF10F010u);
+        jtc_olvida("/r/caratulas/md/Alb Uno.png"); jtc_cuadro();
+        CK(!jtc_imagen(0, 156, 200, &iw, &ih), "SOMA_760: olvidada: se pide otra vez");
+        trabaja_todo();
+        p1 = jtc_imagen(0, 156, 200, &iw, &ih);
+        CK(p1 && (p1[100] >> 8 & 255) > 0xD0, "SOMA_760: y sale la nueva");
+        jtc_vacia(); jtc_pon_album("/usuario/.consolas/caratulas"); jtc_anade("/r/caratulas/md/Alb Uno.png", 0);
+        d0 = g_decs; jtc_cuadro(); jtc_imagen(0, 156, 200, &iw, &ih); trabaja_todo(); p1 = jtc_imagen(0, 156, 200, &iw, &ih);
+        CK(p1 && (p1[100] >> 8 & 255) > 0xD0 && g_decs == d0, "SOMA_760: en la sesion siguiente, la nueva (del album) y nunca la vieja");
+        /* el album de cero */
+        jtc_album_vacia(); trabaja_todo();
+        CK(busca("/usuario/.consolas/caratulas.alb")->n == 16 && busca("/usuario/.consolas/caratulas.idx")->n == 8 && jtc_album_n() == 0, "SOMA_760: el album, de cero");
+        /* prioridades: lo que se ve, despues lo de cerca, despues lo de reposo; lo de reposo no saca nada de la cache */
+        jtc_vacia(); jtc_pon_album("");
+        for (int k = 0; k < 6; k++) { char r[80]; snprintf(r, sizeof r, "/r/caratulas/md/p%d.png", k); pon_img(r, 10, 10, 0xFF000000u + (uint32_t)k); jtc_anade(r, 0); }
+        jtc_cuadro();
+        jtc_precarga(0, 156, 200, 0); jtc_precarga(1, 156, 200, 1); jtc_imagen(2, 156, 200, &iw, &ih);
+        jtc_trabaja(); int e2 = jtc_estado(2, 156, 200), e1 = jtc_estado(1, 156, 200), e0 = jtc_estado(0, 156, 200);
+        jtc_trabaja(); int e1b = jtc_estado(1, 156, 200), e0b = jtc_estado(0, 156, 200);
+        CK(e2 == JTC_LISTA && e1 == JTC_PIDE && e0 == JTC_PIDE && e1b == JTC_LISTA && e0b == JTC_PIDE, "SOMA_760: primero lo que se ve, despues lo de cerca, despues lo de reposo");
+        CK(jtc_nuevo() && (trabaja_todo(), !jtc_nuevo()), "SOMA_760: solo lo que se ve pide repintar");
+        jtc_imagen(3, 156, 200, &iw, &ih); jtc_precarga(3, 156, 200, 0);
+        CK(jtc_estado(3, 156, 200) == JTC_PIDE && (jtc_trabaja(), jtc_estado(3, 156, 200) == JTC_LISTA), "SOMA_760: pedida en reposo y despues vista: sube");
+        /* la cache llena: lo de reposo no entra, lo de cerca si (sacando lo que lleva cuadros sin pintarse) */
+        jtc_vacia(); trabaja_todo();
+        for (int k = 0; k < JTC_CACHE + 3; k++) { char r[80]; snprintf(r, sizeof r, "/r/caratulas/md/q%d.png", k); pon_img(r, 10, 10, 0xFF000000u + (uint32_t)k); jtc_anade(r, 0); }
+        jtc_cuadro(); for (int k = 0; k < JTC_CACHE; k++) jtc_imagen(k, 156, 200, &iw, &ih);
+        trabaja_todo(); jtc_cuadro();
+        jtc_precarga(JTC_CACHE, 156, 200, 0); jtc_precarga(JTC_CACHE + 1, 156, 200, 1);
+        CK(jtc_estado(JTC_CACHE, 156, 200) == JTC_NADA && jtc_estado(JTC_CACHE + 1, 156, 200) == JTC_NADA, "SOMA_760: con todo recien pintado no se saca nada por adelantado");
+        jtc_cuadro(); jtc_cuadro(); jtc_cuadro();
+        jtc_precarga(JTC_CACHE, 156, 200, 0); jtc_precarga(JTC_CACHE + 1, 156, 200, 1);
+        CK(jtc_estado(JTC_CACHE, 156, 200) == JTC_NADA && jtc_estado(JTC_CACHE + 1, 156, 200) == JTC_PIDE, "SOMA_760: unos cuadros despues, lo de cerca entra y lo de reposo no");
+        /* mas memoria, mas sitio */
+        int antes = jtc_cache_cabe(); jtc_pon_memoria(192u << 20);
+        CK(antes == JTC_CACHE && jtc_cache_cabe() > 1000 && jtc_cache_cabe() <= JTC_CACHE_MAX, "SOMA_760: la cache crece con la memoria que se le da");
+        jtc_precarga(JTC_CACHE + 2, 156, 200, 0);
+        CK(jtc_estado(JTC_CACHE + 2, 156, 200) == JTC_PIDE, "SOMA_760: y con sitio libre, lo de reposo entra");
+        trabaja_todo();
+        /* en reposo solo del album: una que no esta no se decodifica (el original esta en carpetas enormes) ni se vuelve a pedir */
+        jtc_vacia(); jtc_pon_album("/usuario/.consolas/caratulas"); pon_img("/r/caratulas/md/Reposo.png", 300, 420, 0xFF406080u); jtc_anade("/r/caratulas/md/Reposo.png", 0);
+        int d1 = g_decs; g_ntam = 0;
+        jtc_precarga(0, 156, 200, 0); trabaja_todo();
+        CK(g_decs == d1 && g_tams_de("/r/") == 0 && jtc_estado(0, 156, 200) == JTC_NADA, "SOMA_760: en reposo, una que no esta en el album se deja (sin tocar el original)");
+        jtc_precarga(0, 156, 200, 0);
+        CK(jtc_estado(0, 156, 200) == JTC_NADA && !jtc_pendiente(), "SOMA_760: y no se vuelve a pedir en reposo");
+        jtc_cuadro(); jtc_imagen(0, 156, 200, &iw, &ih); trabaja_todo();
+        CK(g_decs == d1 + 1 && jtc_imagen(0, 156, 200, &iw, &ih), "SOMA_760: cuando se ve, si se hace (y queda en el album)"); }
     jtc_vacia();
     printf("%s  Caratulas (698): %d comprobaciones, %d fallos\n", fails ? "MAL" : "ok", checks, fails);
     return fails ? 1 : 0;

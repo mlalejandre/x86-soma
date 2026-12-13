@@ -1391,10 +1391,12 @@ int main(int argc, char **argv)
     /* SOMA_739_RAPIDO: miniaturas, imagenes de las consolas y miles de ROM */
     {   CK(jtc_miniaturas_hechas() >= 1, "SOMA_739: las caratulas pintadas dejan su miniatura");
         int smi = 0; for (int i = 0; i < nf; i++) if (strstr(F[i].nom, "/usuario/.consolas/miniaturas/") && strstr(F[i].nom, ".smi")) smi++;
-        CK(smi >= 1, "SOMA_739: en /usuario/.consolas/miniaturas");
-        uint32_t le = jtc_miniaturas_leidas();
+        int alb = busca_f("/usuario/.consolas/caratulas.alb"), idx = busca_f("/usuario/.consolas/caratulas.idx");
+        CK(smi == 0 && alb >= 0 && idx >= 0 && F[alb].n > 16 && jtc_album_n() >= 1, "SOMA_760: en un solo album (/usuario/.consolas/caratulas.alb), no en miles de archivos");
+        jtc_vacia(); g_lib_hecha = 0; lib_asegura(); g_modo = MO_BIBLIO; g_jv = JV_MIOS; g_it_hecho = 0; pinta(); pinta();   /* las de este tamano, hechas */
+        uint32_t le = jtc_miniaturas_leidas(), he = jtc_miniaturas_hechas();
         jtc_vacia(); g_lib_hecha = 0; lib_asegura(); g_modo = MO_BIBLIO; g_jv = JV_MIOS; g_it_hecho = 0; pinta(); pinta();
-        CK(jtc_miniaturas_leidas() > le, "SOMA_739: y la proxima vez se pinta de la miniatura (sin decodificar)");
+        CK(jtc_miniaturas_leidas() > le && jtc_miniaturas_hechas() == he, "SOMA_739/760: y la proxima vez se pinta del album (sin decodificar)");
         const uint32_t *ci = ci_imagen(JT_MD, 1); if (!ci) { jc_despierta(); ci = ci_imagen(JT_MD, 1); }
         int opaco = 0; if (ci) for (int i = 0; i < CI_G * CI_G; i++) if ((ci[i] >> 24) == 255) opaco++;
         CK(ci && opaco > CI_G * CI_G / 8, "SOMA_739: la imagen de la Mega Drive (decodificada en imgdec)");

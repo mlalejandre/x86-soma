@@ -434,6 +434,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   `tests/snes_banco_759.py`) y `megadrive medir` en SOMA (tirones en pantalla, coste de emular y filtrar, sonido). Antes de
   tocar la velocidad de una consola o de un modo de imagen, medir con los dos y comparar después. Plan: 761 el ritmo con sonido,
   762 los modos de imagen (el CRT), 763 la imagen de la SNES si hace falta (`docs/PARCHE_759_BANCO_SNES.md`).
+- **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
+  `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
+  puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).
 
 Para trabajar en Consolas:
 
