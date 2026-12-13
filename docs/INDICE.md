@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-588 documentos.
+589 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 775 | [el Deconstructor completo (2): los gráficos que no se vieron (Game Boy)](PARCHE_775_DECO_GRAFICOS.md) |
 | 774 | [el Deconstructor completo (1): Game Boy, explorar por ramas y seguir todo el código](PARCHE_774_DECO_COMPLETO.md) |
 | 773 | [una vuelta a ring 3 que falla ya no detiene el sistema](PARCHE_773_IRET.md) |
 | 772 | [el dock de la esquina](PARCHE_772_DOCK.md) |

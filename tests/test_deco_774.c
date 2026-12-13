@@ -4,7 +4,9 @@
  *  - una tabla de saltos con jp hl (ld hl, Tabla ... jp hl) de la que solo se usa la primera entrada;
  *  - un despachador en rst $28 (pop hl ... jp hl) con su tabla detras de la llamada;
  *  - una llamada a otro banco (ld a, 2 / ld [$2000], a / call $4000) por un camino que no se toma.
- * Todo sale como instrucciones (y las tablas como dw con etiquetas), cobertura.txt lo cuenta, y la carpeta vuelve a dar la ROM. */
+ * Todo sale como instrucciones (y las tablas como dw con etiquetas), cobertura.txt lo cuenta, y la carpeta vuelve a dar la ROM.
+ * SOMA_775_DECO_GRAFICOS: en el banco 1 hay 12 tiles de 2048 que el cartucho nunca ensena: salen como tiles/parece_004100.png;
+ * un texto y un mapa de tiles (numeros seguidos) que hay al lado, no. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -54,6 +56,35 @@ static const char *const FUENTE =
     "    rom $000700\n    org $0700\n"
     "Secreto:\n    ld a, $5A\n    ld [$C200], a\n"
     "Fin:\n    jr Fin\n"
+    "    rom $004100\n    org $4100\n"
+    "    db $3F,$C0,$3F,$C0,$3F,$C0,$3F,$C0,$3F,$C0,$3F,$C0,$3F,$C0,$3F,$C0\n"
+    "    db $FF,$00,$FF,$00,$FF,$00,$FF,$00,$FF,$00,$FF,$00,$FF,$00,$FF,$00\n"
+    "    db $FF,$00,$FF,$00,$FF,$00,$FF,$00,$FF,$00,$FF,$00,$FF,$00,$FF,$00\n"
+    "    db $FC,$03,$FC,$03,$FC,$03,$FC,$03,$FC,$03,$FC,$03,$FC,$03,$FC,$03\n"
+    "    db $3F,$C0,$3F,$C0,$3F,$C0,$3F,$C0,$3F,$C0,$3F,$C0,$3F,$C0,$3F,$C0\n"
+    "    db $FF,$00,$FF,$00,$FF,$00,$FF,$00,$FF,$00,$FF,$00,$FF,$00,$FF,$00\n"
+    "    db $FF,$00,$FF,$00,$FF,$00,$FF,$00,$FF,$00,$FF,$00,$FF,$00,$FF,$00\n"
+    "    db $FC,$03,$FC,$03,$FC,$03,$FC,$03,$FC,$03,$FC,$03,$FC,$03,$FC,$03\n"
+    "    db $3F,$C0,$3F,$C0,$3F,$C0,$3F,$C0,$3F,$C0,$3F,$C0,$00,$FF,$00,$FF\n"
+    "    db $FF,$00,$FF,$00,$FF,$00,$FF,$00,$FF,$00,$FF,$00,$00,$FF,$00,$FF\n"
+    "    db $FF,$00,$FF,$00,$FF,$00,$FF,$00,$FF,$00,$FF,$00,$00,$FF,$00,$FF\n"
+    "    db $FC,$03,$FC,$03,$FC,$03,$FC,$03,$FC,$03,$FC,$03,$00,$FF,$00,$FF\n"
+    "    rom $004300\n    org $4300\n"
+    "    db $45,$4C,$20,$44,$45,$43,$4F,$4E,$53,$54,$52,$55,$43,$54,$4F,$52\n"
+    "    db $20,$44,$45,$20,$53,$4F,$4D,$41,$20,$44,$45,$53,$4D,$4F,$4E,$54\n"
+    "    db $41,$20,$4A,$55,$45,$47,$4F,$53,$20,$4C,$49,$42,$52,$45,$53,$2E\n"
+    "    db $20,$50,$55,$4C,$53,$41,$20,$53,$54,$41,$52,$54,$20,$50,$41,$52\n"
+    "    db $41,$20,$45,$4D,$50,$45,$5A,$41,$52,$20,$4C,$41,$20,$50,$41,$52\n"
+    "    db $54,$49,$44,$41,$2E\n"
+    "    rom $004400\n    org $4400\n"
+    "    db $00,$00,$10,$11,$12,$13,$14,$15,$00,$00,$20,$21,$22,$23,$24,$25\n"
+    "    db $00,$00,$10,$11,$12,$13,$14,$15,$00,$00,$20,$21,$22,$23,$24,$25\n"
+    "    db $00,$00,$10,$11,$12,$13,$14,$15,$00,$00,$20,$21,$22,$23,$24,$25\n"
+    "    db $00,$00,$10,$11,$12,$13,$14,$15,$00,$00,$20,$21,$22,$23,$24,$25\n"
+    "    db $00,$00,$10,$11,$12,$13,$14,$15,$00,$00,$20,$21,$22,$23,$24,$25\n"
+    "    db $00,$00,$10,$11,$12,$13,$14,$15,$00,$00,$20,$21,$22,$23,$24,$25\n"
+    "    db $00,$00,$10,$11,$12,$13,$14,$15,$00,$00,$20,$21,$22,$23,$24,$25\n"
+    "    db $00,$00,$10,$11,$12,$13,$14,$15,$00,$00,$20,$21,$22,$23,$24,$25\n"
     "    rom $008000\n    org $4000\n"
     "Banco2:\n    ld b, $07\n    ret\n";
 
@@ -75,7 +106,7 @@ int main(void)
     printf("   codigo %u archivos, %u instrucciones, %u datos; %u ejecutados\n", r.codigo_archivos, r.instrucciones, r.datos, r.ejecutado);
     CHECK(!x && r.identica && r.codigo_archivos == 4);
     const char *b0 = texto("codigo/banco_00.asm"), *b2 = texto("codigo/banco_02.asm"), *cob = texto("cobertura.txt");
-    if (getenv("DECO_VER")) printf("%s\n----\n%s\n----\n%.600s\n", b0, cob, b2);
+    if (getenv("DECO_VER")) { printf("%s\n----\n%s\n----\n%.600s\n", b0, cob, b2); for (int i = 0; i < nA; i++) printf("archivo %s\n", A[i].ruta); printf("%s\n", texto("codigo/banco_01.asm")); }
     /* la exploracion: SELECT lleva a Secreto (por un jp hl calculado: sin ejecutarlo no se llega) */
     CHECK(strstr(b0, "ld [$C200], a") != 0);
     const char *m = strstr(cob, " m\303\241s explorando");
@@ -92,6 +123,12 @@ int main(void)
     CHECK(strstr(b2, "ld b, $07") && strstr(b2, "L02_4000:"));
     CHECK(strstr(cob, "banco 02:") && strstr(cob, "tablas de saltos (jp hl): 1") && strstr(cob, "despachador (rst o call): 1"));
     CHECK(strstr(texto("juego.txt"), "explorando por ramas") != 0);
+    /* SOMA_775: los graficos que no se vieron */
+    const char *b1 = texto("codigo/banco_01.asm");
+    CHECK(busca("tiles/parece_004100.png") >= 0 && strstr(b1, "incpng \"tiles/parece_004100.png\", 2bpp, 12"));
+    CHECK(busca("tiles/parece_004300.png") < 0 && busca("tiles/parece_004400.png") < 0);
+    { int n = 0; for (int i = 0; i < nA; i++) if (strstr(A[i].ruta, "tiles/parece_")) n++; CHECK(n == 1); }
+    CHECK(strstr(cob, "12 tiles en 1 zonas no se vieron") != 0);
     /* y vuelve a dar la ROM */
     struct deco_res q; char e2[256] = "";
     int y = deco_rehace(&ES, &q, e2, sizeof e2);

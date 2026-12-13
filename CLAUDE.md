@@ -465,6 +465,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   y escribe el marco; `tests/prueba_iret_773.py` lo provoca con gdb.  <!-- SOMA_773_IRET -->
 - **774** Deconstructor completo (1), Game Boy: `explora` (ramas con partidas guardadas, semilla de la ROM), `traza` (banco,
   tablas de `jp hl`, despachadores) y `cobertura.txt`, todo en `deco_gb.c`.  <!-- SOMA_774_DECO_COMPLETO -->
+- **775** Deconstructor completo (2): `teja_parece`/`parecen_graficos` (deco_gb.c) sacan como `tiles/parece_*.png` las zonas con
+  forma de tiles que no se vieron.  <!-- SOMA_775_DECO_GRAFICOS -->
 
 Para trabajar en Consolas:
 
@@ -512,8 +514,8 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   - un informe de cobertura.
 
   Primero Game Boy, luego Mega Drive, luego una consola por parche (NES, Master System y Game Gear, Super Nintendo...).
-  Hecho: 774 Game Boy (explorar por ramas, seguir el código sin ejecutarlo, cobertura.txt). Sigue: gráficos que lo parezcan
-  (Game Boy), después la Mega Drive.
+  Hecho: 774 Game Boy (explorar por ramas, seguir el código sin ejecutarlo, cobertura.txt) y 775 sus gráficos que no se vieron.
+  Sigue: la Mega Drive con lo mismo.
 - **`fuzz_js_541` con clang en Linux:** fallo interno de ASan al liberar memoria del recolector de JavaScript. Con gcc y valgrind
   está limpio, y GitHub no lo ejecuta (`docs/PARCHE_750_GITHUB.md`).
 - Del autor, sin fecha: Amiga 500 y MS-DOS en Consolas (aparcados); lo de «Ideas pendientes» de arriba.

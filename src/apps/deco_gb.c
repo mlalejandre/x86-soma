@@ -57,6 +57,7 @@ struct cap {
     uint32_t cuadros_expl, tramos, tramos_nuevos, ramas;            /* la exploracion */
     uint32_t estaticos, tablas, entradas, despachos, cambios_banco; /* lo que se siguio sin ejecutar */
     uint32_t *dmap, dmap_cap, ndmap;                                 /* destinos sabidos por el banco (instruccion+1, destino) */
+    uint32_t parece_zonas, parece_tejas;                             /* SOMA_775: graficos que no se vieron pero lo parecen */
 };
 static int bit(const uint8_t *m, uint32_t i) { return m[i >> 3] >> (i & 7) & 1; }
 static void pon_bit(uint8_t *m, uint32_t i) { m[i >> 3] |= (uint8_t)(1u << (i & 7)); }
@@ -612,6 +613,8 @@ static int cobertura(struct cap *c, struct mfs *m, const uint32_t *cob, uint32_t
     for (int k = 0; k < COB_N; k++) { tx_pon(&t, "  "); pct(&t, tot[k], c->n); tx_c(&t, ' '); tx_pon(&t, NOM[k]); tx_pon(&t, " ("); tx_num(&t, tot[k]); tx_pon(&t, " bytes)\n"); }
     tx_pon(&t, "  "); pct(&t, ej, c->n); tx_pon(&t, " se ejecut\303\263 al jugar\n");
     uint32_t vacio = 0; for (uint32_t i = 0; i < c->n; ) { uint8_t v = c->rom[i]; uint32_t j = i; while (j < c->n && c->rom[j] == v) j++; if (j - i >= 64 && (v == 0xFF || v == 0x00)) vacio += j - i; i = j; }
+    if (c->parece_zonas) { tx_pon(&t, "  de los gr\303\241ficos, "); tx_num(&t, c->parece_tejas); tx_pon(&t, " tiles en "); tx_num(&t, c->parece_zonas);
+                           tx_pon(&t, " zonas no se vieron al jugar pero lo parecen (tiles/parece_*.png)\n"); }   /* SOMA_775 */
     tx_pon(&t, "  de los datos, "); tx_num(&t, vacio); tx_pon(&t, " bytes son relleno ($FF o $00 seguidos): sitio libre del cartucho\n\n");
     tx_pon(&t, "banco a banco (c\303\263digo, tablas, gr\303\241ficos, paletas y ondas, datos, ejecutado):\n");
     for (uint32_t b = 0; b < bancos; b++) {
@@ -691,7 +694,9 @@ static int hace_codigo(struct cap *c, struct region *rg, uint32_t nr, struct mfs
             if (o == 0x100) tx_pon(&t, "    ; aqu\303\255 empieza el juego (el arranque de la consola salta a $0100)\n");
             if (en_rg) {
                 struct region *q = &rg[ir];
-                if (q->tipo == RG_GRAF) { tx_pon(&t, "    incpng \""); tx_pon(&t, q->archivo); tx_pon(&t, "\", 2bpp, "); tx_num(&t, q->ntejas); tx_c(&t, '\n'); }
+                if (q->tipo == RG_GRAF) { tx_pon(&t, "    incpng \""); tx_pon(&t, q->archivo); tx_pon(&t, "\", 2bpp, "); tx_num(&t, q->ntejas);
+                                          if (q->archivo[6] == 'p') tx_pon(&t, "    ; parecen gr\303\241ficos: no se vieron al jugar");   /* SOMA_775 */
+                                          tx_c(&t, '\n'); }
                 else if (q->tipo == RG_PAL) { tx_pon(&t, "    incpal \""); tx_pon(&t, q->archivo); tx_pon(&t, "\", 4\n"); }
                 else { tx_pon(&t, "    incwave \""); tx_pon(&t, q->archivo); tx_pon(&t, "\", 32\n"); }
                 cob[b * COB_N + (q->tipo == RG_GRAF ? COB_GRAF : COB_OTRO)] += q->len;
@@ -808,6 +813,8 @@ static const char *const LEEME =
     "tiles/         los gr\303\241ficos que est\303\241n en la ROM, 16 tiles por fila, en cuatro grises. Ed\303\255talos con cualquier\n"
     "               programa de dibujo sin cambiar el tama\303\261o: cada gris es un color del tile.\n"
     "               no_en_rom.png: tiles que se vieron pero que en la ROM est\303\241n comprimidos o los hace el programa.\n"
+    "               parece_XXXXXX.png: datos que no se vieron al jugar pero tienen forma de tiles. Si no lo son, no pasa\n"
+    "               nada: sin tocarlos vuelven a dar los mismos bytes.\n"
     "sprites/       los sprites que se vieron, montados, con sus colores. El rosa es transparente.\n"
     "fondos/        los fondos que se vieron (el mapa entero, 256x256).\n"
     "               Si cambias un sprite o un fondo, el cambio va a sus tiles de la ROM (vistas.txt dice de cu\303\241les).\n"
@@ -867,6 +874,74 @@ static void libera_cap(struct cap *c)
 }
 static void dos(struct tx *t, uint32_t v) { if (v < 100) tx_c(t, '0'); if (v < 10) tx_c(t, '0'); tx_num(t, v); }
 void deco_gb_suelta(void *cap) { struct cap *c = (struct cap *)cap; if (c) { libera_cap(c); deco_free(c); } }
+/* SOMA_775_DECO_GRAFICOS: los graficos que no se vieron al jugar (niveles posteriores, menus a los que no se llego) pero estan en
+ * la ROM tal cual. Entre lo que no es codigo, ni tabla, ni otra region, ni se ejecuto, se miran los trozos de 16 bytes (alineados a 16):
+ * un tile de 2 bits por pixel son 8 filas de dos planos, y en un dibujo de verdad los dos planos casi siempre van de la mano (iguales,
+ * uno vacio o lleno, uno contenido en el otro, o sin pixeles en comun), las filas se repiten y no todo es texto. Si al menos 4 seguidos lo cumplen, es una
+ * region de graficos mas (tiles/parece_XXXXXX.png). Si no lo era, no pasa nada: el PNG vuelve a dar los mismos bytes. */
+static int pc8(uint8_t x) { int n = 0; while (x) { n += x & 1; x >>= 1; } return n; }
+/* 1 si los 16 bytes parecen un tile, 0 si no, -1 si son todos iguales (un tile vacio: ni si ni no) */
+static int teja_parece(const uint8_t *b)
+{
+    int igual = 1; for (int k = 1; k < 16; k++) if (b[k] != b[0]) { igual = 0; break; }
+    if (igual) return -1;
+    int buenas = 0, texto = 0, tri = 0, ham = 0, llenas = 0;
+    for (int f = 0; f < 8; f++) {
+        uint8_t lo = b[f * 2], hi = b[f * 2 + 1];
+        if (lo == hi || !lo || !hi || lo == 0xFF || hi == 0xFF || (lo & hi) == lo || (lo & hi) == hi || !(lo & hi)) buenas++;
+        if (pc8((uint8_t)(lo | hi)) >= 3) llenas++;
+        if (f) ham += pc8((uint8_t)((lo | hi) ^ (b[f * 2 - 2] | b[f * 2 - 1])));
+    }
+    for (int k = 0; k < 16; k++) if (b[k] >= 0x20 && b[k] < 0x7F) texto++;
+    for (int k = 0; k + 2 < 16; k++) if (b[k + 1] == (uint8_t)(b[k] + 1) && b[k + 2] == (uint8_t)(b[k] + 2)) tri++;
+    if (texto >= 15 || tri >= 2) return 0;                          /* un texto, o numeros seguidos (un mapa de tiles) */
+    return buenas >= 6 && ham <= 24 && llenas >= 2;
+}
+static uint32_t parecen_graficos(struct cap *c, struct region *rg, uint32_t nr, uint32_t maxr)
+{
+    uint32_t nb = c->n / 8 + 1;
+    uint8_t *codigo = (uint8_t *)deco_alloc(nb), *tabw = (uint8_t *)deco_alloc(nb), *ocupa = (uint8_t *)deco_alloc(nb);
+    if (!codigo || !tabw || !ocupa) { if (codigo) deco_free(codigo); if (tabw) deco_free(tabw); if (ocupa) deco_free(ocupa); return nr; }
+    dzero(codigo, nb); dzero(tabw, nb); dzero(ocupa, nb);
+    marca_codigo(c, rg, nr, codigo, tabw);                           /* que es codigo (hace_codigo lo vuelve a hacer, con las zonas nuevas) */
+    for (uint32_t i = 0; i < nr; i++) for (uint32_t k = 0; k < rg[i].len; k++) pon_bit(ocupa, rg[i].off + k);
+    for (uint32_t o = 0; o < c->n; o++) if (bit(codigo, o)) { uint32_t fin_b = (o / 0x4000 + 1) * 0x4000u; if (fin_b > c->n) fin_b = c->n;
+        int l = lr_largo(c->rom + o, fin_b - o); for (int x = 0; x < (l ? l : 1) && o + (uint32_t)x < c->n; x++) pon_bit(ocupa, o + (uint32_t)x); }
+    for (uint32_t o = 0; o + 1 < c->n; o++) if (bit(tabw, o)) { pon_bit(ocupa, o); pon_bit(ocupa, o + 1); }
+    for (uint32_t o = 0; o < c->n; o++) if (bit(c->ejec, o)) pon_bit(ocupa, o);
+    for (uint32_t o = 0; o < 0x150 && o < c->n; o++) pon_bit(ocupa, o);   /* los vectores y la cabecera */
+    uint32_t nuevas = 0;
+    /* los tiles de una region van seguidos desde su principio, que no tiene por que caer en un multiplo de 16: se prueban las 16 fases */
+    for (uint32_t fase = 0; fase < 16 && nr < maxr; fase++) {
+        for (uint32_t o = fase; o + 16 <= c->n && nr < maxr; ) {
+            int ocu = 0; for (int k = 0; k < 16; k++) if (bit(ocupa, o + (uint32_t)k)) { ocu = 1; break; }
+            if (ocu || teja_parece(c->rom + o) != 1) { o += 16; continue; }
+            /* una zona: desde un tile que lo parece; se para en algo ocupado, en otro banco, tras 3 que no lo parecen o 8 vacios */
+            uint32_t ini = o, ult = o, si = 0, no = 0, malos = 0, vacios = 0;
+            for (uint32_t q = o; q + 16 <= c->n && q / 0x4000 == ini / 0x4000 && (q + 15) / 0x4000 == ini / 0x4000; q += 16) {
+                int ocq = 0; for (int k = 0; k < 16; k++) if (bit(ocupa, q + (uint32_t)k)) { ocq = 1; break; }
+                if (ocq) break;
+                int v = teja_parece(c->rom + q);
+                if (v == 1) { si++; ult = q; malos = 0; vacios = 0; }
+                else if (v == 0) { no++; if (++malos >= 3) break; }
+                else if (++vacios >= 8) break;
+            }
+            uint32_t n = (ult - ini) / 16 + 1, si_z = 0, no_z = 0;
+            for (uint32_t q = ini; q <= ult; q += 16) { int v = teja_parece(c->rom + q); if (v == 1) si_z++; else if (v == 0) no_z++; }
+            (void)si; (void)no;
+            if (n >= 8 && si_z * 4 >= (si_z + no_z) * 3) {
+                struct region *r = &rg[nr++]; r->off = ini; r->len = n * 16; r->tipo = RG_GRAF; r->ntejas = n;
+                nombre_off(r->archivo, sizeof r->archivo, "tiles/parece_", ini, ".png");
+                for (uint32_t k = 0; k < r->len; k++) pon_bit(ocupa, ini + k);
+                c->parece_zonas++; c->parece_tejas += n; nuevas++;
+            }
+            o = ult + 16;
+        }
+    }
+    if (nuevas) for (uint32_t a = 1; a < nr; a++) { struct region t = rg[a]; uint32_t b = a; while (b > 0 && rg[b - 1].off > t.off) { rg[b] = rg[b - 1]; b--; } rg[b] = t; }
+    deco_free(codigo); deco_free(tabw); deco_free(ocupa);
+    return nr;
+}
 /* captura: la partida jugada; en el primer intento se juega y se guarda ahi, en los siguientes se reutiliza (deco_gb_suelta al acabar) */
 int deco_gb_deshace(int sis, const uint8_t *rom, uint32_t n, const char *nombre, const char *ficha, const struct deco_es *es,
                     struct mfs *m, struct deco_res *r, char *err, uint32_t cap_err, int intento, void **captura)
@@ -896,6 +971,8 @@ int deco_gb_deshace(int sis, const uint8_t *rom, uint32_t n, const char *nombre,
     struct region *rg = (struct region *)deco_alloc(4096 * (uint32_t)sizeof *rg);
     if (!rg) return DECO_E_MEMORIA;
     uint32_t nr = intento >= 2 ? 0 : busca_regiones(c, rg, 4096);
+    c->parece_zonas = c->parece_tejas = 0;
+    if (intento < 2) nr = parecen_graficos(c, rg, nr, 4096);        /* SOMA_775_DECO_GRAFICOS */
     r->rom_tam = n; r->tiles_vistos = c->ntv; r->sprites = c->nspr; r->fondos = c->nfon; r->paletas = c->npal + c->ndmgp; r->ondas = c->nonda;
     int fallo = 0;
     /* tiles/: cada region, en grises; y los que no estan en la ROM */
