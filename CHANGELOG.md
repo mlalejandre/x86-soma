@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_766_FECHAS -->
+### Archivos: fechas y nombres largos (766)
+- Columna «Modificado» («Hoy 14:30», «Ayer», «3 dic 2024»), ordenar por fecha y la fecha en los detalles.
+- Nombres de hasta 255 bytes y rutas de hasta 511 (antes 63 y 159: con nombres largos se apuntaba a otra ruta). Lo que no cabe
+  no se enseña y se dice. Ver `docs/PARCHE_766_FECHAS.md`.
+
 <!-- SOMA_765_SOLTAR -->
 ### Soltar archivos en las aplicaciones (765)
 - Arrastrar desde Archivos a otra ventana: el Terminal pega la ruta, el chat de SOMA y Correo adjuntan, y Bloc de notas, editor

@@ -1775,7 +1775,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                         notepad_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
                         notepad_render_window(win_x, win_y, win_w, win_h, 1);
                     } else if (current_app == APP_FILE_MANAGER) {
-                        char target_file[160]; target_file[0] = '\0';
+                        char target_file[512]; target_file[0] = '\0';     /* SOMA_766_FECHAS: rutas largas (antes 160) */
                         int action = fm_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h, target_file, sizeof(target_file));
                         if (action == 5) { /* SOMA_PARCHE_ARCHIVOS: el explorador ha abierto otra ventana */
                             HER_SYNC_WIN(); her_refresh_all();

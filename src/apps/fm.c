@@ -30,6 +30,8 @@
 #include "web_img.h"      /* SOMA_PARCHE_028_UI: miniaturas PNG/JPEG/GIF/BMP */
 #include "fm_edit.h"      /* SOMA_273_ARCHIVOS: edicion de texto de los dialogos */
 #include "fm_sel.h"       /* SOMA_763_SELECCION_MULTIPLE */
+#include "fm_fecha.h"     /* SOMA_766_FECHAS */
+#include "hora.h"         /* SOMA_766_FECHAS: hora_local, para "Hoy" y "Ayer" */
 #include "gui_arrastre.h"  /* SOMA_764_ARRASTRAR */
 int keyboard_last_mods(void);      /* SOMA_763: Ctrl 1, Mayus 2, tecla especial 4 (console.c) */
 #include "papelera.h"     /* SOMA_603_PAPELERA */
@@ -43,7 +45,7 @@ int  fm_clip_op(int op);
 #define FM_ROW_H     24
 #define LIB_MAX      512
 #define UNDO_MAX     128
-#define FM_PATH      160
+#define FM_PATH      512          /* SOMA_766_FECHAS: antes 160 (las rutas largas se cortaban y apuntaban a otro sitio) */
 
 /* ---- categorias ---- */
 enum { FC_IMG = 0, FC_VID, FC_AUD, FC_DOC, FC_TXT, FC_PRG, FC_WEB, FC_ZIP, FC_OTR, FM_NCAT };
@@ -92,11 +94,12 @@ enum fm_modal_mode {
 enum fm_sort_mode {
     FM_SORT_NAME_ASC = 0, FM_SORT_NAME_DESC,
     FM_SORT_SIZE_ASC,     FM_SORT_SIZE_DESC,
-    FM_SORT_TYPE_ASC,     FM_SORT_TYPE_DESC
+    FM_SORT_TYPE_ASC,     FM_SORT_TYPE_DESC,
+    FM_SORT_DATE_ASC,     FM_SORT_DATE_DESC        /* SOMA_766_FECHAS */
 };
 
 struct fm_item {
-    char     name[64];
+    char     name[256];  /* SOMA_766_FECHAS: antes 64 (los nombres largos se cortaban) */
     char     full_path[FM_PATH];
     uint64_t size;
     uint8_t  is_dir;
@@ -104,6 +107,7 @@ struct fm_item {
     uint8_t  cat;
     uint8_t  marca;      /* SOMA_763_SELECCION_MULTIPLE: bit 0 = seleccionado; bit 1 = lo estaba al empezar el rectangulo */
     uint16_t sub_count;
+    uint32_t fecha;      /* SOMA_766_FECHAS: ultima modificacion, formato DOS (fecha << 16 | hora); 0 = no se sabe */
 };
 
 struct lib_ent {
@@ -127,7 +131,7 @@ struct fm_inst {
     char preview_text[256], preview_extra[64];
     uint64_t last_click_time;
     enum fm_modal_mode modal_mode;
-    char modal_input[64]; uint32_t modal_input_len; char modal_target[FM_PATH];
+    char modal_input[256]; uint32_t modal_input_len; char modal_target[FM_PATH];
     uint32_t modal_caret, modal_s0, modal_s1; char modal_err[72];     /* SOMA_273_ARCHIVOS */
     char fm_filter[24]; uint32_t fm_filter_len; int fm_search_active;
     char fm_msg[112]; uint64_t fm_msg_until; char st_info[160];
@@ -574,6 +578,8 @@ static int fm_cmp(const struct fm_item *a, const struct fm_item *b) {
     case FM_SORT_SIZE_DESC: if (a->size != b->size) r = a->size < b->size ? 1 : -1; break;
     case FM_SORT_TYPE_ASC:  if (a->cat != b->cat) r = (int)a->cat - (int)b->cat; break;
     case FM_SORT_TYPE_DESC: if (a->cat != b->cat) r = (int)b->cat - (int)a->cat; break;
+    case FM_SORT_DATE_ASC:  if (a->fecha != b->fecha) r = a->fecha > b->fecha ? 1 : -1; break;   /* SOMA_766 */
+    case FM_SORT_DATE_DESC: if (a->fecha != b->fecha) r = a->fecha < b->fecha ? 1 : -1; break;
     default: break;
     }
     return r ? r : str_cmp_ci(a->name, b->name);
@@ -614,7 +620,7 @@ static struct fm_item *fm_sel_item(void) {
 
 static void fm_item_clear(struct fm_item *it) {
     it->name[0] = '\0'; it->full_path[0] = '\0'; it->size = 0;
-    it->is_dir = 0; it->store = ST_RAM; it->cat = FC_OTR; it->marca = 0; it->sub_count = 0;
+    it->is_dir = 0; it->store = ST_RAM; it->cat = FC_OTR; it->marca = 0; it->sub_count = 0; it->fecha = 0;
 }
 
 static void fm_update_status(void) {
@@ -642,6 +648,14 @@ static int fm_match(const char *name) { return !fm_filter_len || str_contains_ci
 
 /* SOMA_268_ACCESO: el contenido de una carpeta de /usuario (exFAT): se lee directamente de la unidad, con tamanos y carpetas reales */
 /* SOMA_363_ACCESO: /usb (los medios) y los medios FAT (solo lectura) */
+/* SOMA_766_FECHAS: un nombre que no cabe (o cuya ruta no cabe) no se ensena: una ruta cortada apuntaria a otro archivo */
+static int fm_largo(const char *nombre) { return str_len(nombre) >= 256 || str_len(current_folder) + 1 + str_len(nombre) >= FM_PATH; }
+static void fm_di_largos(int n) {
+    if (!n) return;
+    char m[96]; m[0] = 0; ap_u(m, sizeof m, (uint64_t)n);
+    ap(m, sizeof m, n == 1 ? " elemento con un nombre o una ruta demasiado larga no se muestra" : " elementos con nombres o rutas demasiado largas no se muestran");
+    fm_say(m);
+}
 static void fm_reload_usb(void) {
     if (medios_es_raiz(current_folder) || str_eq(current_folder, "/usb")) {
         for (int i = 0; i < medios_n() && fm_sitio(); ++i) {
@@ -660,15 +674,19 @@ static void fm_reload_usb(void) {
     if (!d) { fm_say("Memoria insuficiente"); return; }
     int n = medios_fat_listar(current_folder, d, cap, &total);
     if (n < 0) { fm_say("Ese medio USB ya no esta"); kfree(d); return; }
+    int largos = 0;
     for (int i = 0; i < n && fm_sitio(); ++i) {
         if (d[i].name[0] == '.' || !fm_match(d[i].name)) continue;
+        if (fm_largo(d[i].name)) { largos++; continue; }          /* SOMA_766_FECHAS: nunca una ruta cortada */
         struct fm_item *it = &file_list[file_count++];
         fm_item_clear(it);
         str_copy(it->name, d[i].name, sizeof(it->name));
         fm_build_path(current_folder, d[i].name, it->full_path, sizeof(it->full_path));
         it->is_dir = d[i].is_dir ? 1 : 0;
+        it->fecha = ((uint32_t)d[i].date << 16) | d[i].time;      /* SOMA_766_FECHAS */
         if (!it->is_dir) { it->size = d[i].size; it->cat = (uint8_t)fm_cat_of(d[i].name); }
     }
+    fm_di_largos(largos);
     if (total > n) fm_say("Hay mas elementos de los que caben en la vista");
     kfree(d);
 }
@@ -681,13 +699,16 @@ static void fm_reload_unid(void) {
     if (!d) { fm_say("Memoria insuficiente"); return; }
     n = unid_listar(current_folder, d, cap, &total);
     if (n < 0) { fm_say(vfs_es_usb(current_folder) ? "Ese medio USB ya no esta" : "La unidad del usuario no esta disponible en este pendrive"); kfree(d); return; }
+    int largos = 0;
     for (int i = 0; i < n && fm_sitio(); ++i) {
         if (!fm_match(d[i].name)) continue;
+        if (fm_largo(d[i].name)) { largos++; continue; }          /* SOMA_766_FECHAS: nunca una ruta cortada */
         struct fm_item *it = &file_list[file_count++];
         fm_item_clear(it);
         str_copy(it->name, d[i].name, sizeof(it->name));
         fm_build_path(current_folder, d[i].name, it->full_path, sizeof(it->full_path));
         it->is_dir = d[i].is_dir ? 1 : 0;
+        it->fecha = d[i].mtime;                                   /* SOMA_766_FECHAS */
         if (!it->is_dir) { it->size = d[i].size; it->cat = (uint8_t)fm_cat_of(d[i].name); }
         else {                                                    /* SOMA_483_HZ_DATOS: cuantos hay dentro (antes salia siempre 0) */
             static struct exfat_dirent uno; int tot = 0;
@@ -695,6 +716,7 @@ static void fm_reload_unid(void) {
         }
     }
     if (total > n) fm_say("Hay mas elementos de los que caben en la vista");
+    fm_di_largos(largos);
     kfree(d);
 }
 
@@ -1233,6 +1255,7 @@ struct fl {
     int32_t main_x, main_w, det_x, det_w;
     int32_t hdr_y, items_y, items_h, sb_x;
     int32_t col_type, col_size, has_type;
+    int32_t col_fecha, has_fecha;                                 /* SOMA_766_FECHAS: la columna Modificado */
     int32_t cols, vis, rows_vis;                /* en iconos: columnas, elementos visibles y filas visibles */
     int32_t st_y;
 };
@@ -1260,8 +1283,10 @@ static void fl_make(struct fl *L, uint32_t wx, uint32_t wy, uint32_t ww, uint32_
     L->items_h = L->body_y + L->body_h - L->items_y; if (L->items_h < FM_ROW) L->items_h = FM_ROW;
     L->sb_x = L->main_x + L->main_w - 12;
     L->col_size = L->main_x + L->main_w - 22 - 90;
+    L->has_fecha = L->main_w >= 620;                              /* SOMA_766_FECHAS */
+    L->col_fecha = L->has_fecha ? L->col_size - 140 : L->col_size;
     L->has_type = L->main_w >= 400;
-    L->col_type = L->has_type ? L->col_size - (L->main_w >= 560 ? 170 : 120) : L->col_size;
+    L->col_type = L->has_type ? L->col_fecha - (L->main_w >= 560 ? (L->has_fecha ? 130 : 170) : 120) : L->col_fecha;
     if (grid) {
         L->cols = (L->main_w - 24) / FM_TILE_W; if (L->cols < 1) L->cols = 1;
         L->rows_vis = L->items_h / FM_TILE_H; if (L->rows_vis < 1) L->rows_vis = 1;
@@ -1585,7 +1610,7 @@ static void fm_modal_rect(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, ui
     *my = wy + (wh > *mh ? (wh - *mh) / 2 : 10);
 }
 static uint32_t fm_dg_n = 0, fm_dg_c = 0;       /* SOMA_273_ARCHIVOS: teclas que llegan al dialogo (diagnostico) */
-static int fm_pw(const char *s, uint32_t n) { char t[72]; uint32_t i = 0; for (; i < n && i < sizeof(t) - 1 && s[i]; ++i) t[i] = s[i]; t[i] = '\0'; return ftw(t, 14); }
+static int fm_pw(const char *s, uint32_t n) { char t[260]; uint32_t i = 0; for (; i < n && i < sizeof(t) - 1 && s[i]; ++i) t[i] = s[i]; t[i] = '\0'; return ftw(t, 14); }
 static void fm_draw_modal(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, uint64_t now) {
     uint32_t mx, my, mw, mh; fm_modal_rect(win_x, win_y, win_w, win_h, &mx, &my, &mw, &mh);
     fb_fill_rect_alpha((int32_t)win_x, (int32_t)win_y, (int32_t)win_w, (int32_t)win_h, 0x90060910u);
@@ -1619,6 +1644,8 @@ static void fm_draw_modal(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32
         fb_fill_rounded_rect(fx, fy, fw, 34, 8, KC_FIELD);
         fb_stroke_rrect_aa(fx, fy, fw, 34, 8, modal_err[0] ? 0xFFEF4444u : (0xFF000000u | KC_ACC));
         int32_t tx0 = fx + 12;
+        { int32_t cx = fm_pw(modal_input, modal_caret);           /* SOMA_766_FECHAS: un nombre largo se desplaza para que se vea el cursor */
+          if (cx > fw - 36) tx0 -= cx - (fw - 36); }
         fb_set_clip(fx + 6, fy, fw - 12, 34);
         if (modal_s1 > modal_s0) {                                          /* SOMA_273_ARCHIVOS: tramo seleccionado */
             int32_t x0 = tx0 + fm_pw(modal_input, modal_s0), x1 = tx0 + fm_pw(modal_input, modal_s1);
@@ -1629,8 +1656,7 @@ static void fm_draw_modal(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32
         fb_reset_clip();
         if (modal_err[0]) ftx(fx, fy + 38, 16, modal_err, 12, 0x00FCA5A5, 0);
         else ftx(fx, fy + 38, 16, "Intro: aceptar    Esc: cancelar    Ctrl+A: seleccionar todo", 11, KC_FAINT, 0);
-        { char dg[64]; dg[0] = '\0'; ap(dg, sizeof(dg), "teclas recibidas: "); ap_u(dg, sizeof(dg), fm_dg_n); ap(dg, sizeof(dg), "   ultima: ");
-          ap_u(dg, sizeof(dg), fm_dg_c); ftx((int32_t)mx + 22, (int32_t)(my + mh - 20), 14, dg, 10, 0x00394456, 0); }   /* diagnostico temporal del parche 273 */
+        /* SOMA_766_FECHAS: fuera el diagnostico temporal del 273 (contaba las teclas del dialogo) */
     }
     int del = (modal_mode == FM_MODAL_DELETE_CONFIRM);
     uint32_t ok_x = mx + mw - 210, by = my + mh - 50;
@@ -1720,7 +1746,10 @@ static void fm_draw_details(const struct fl *L) {
     if (it->store == ST_VIRT) ap(v, sizeof(v), "Biblioteca");
     else { fm_get_parent_folder(it->full_path, v, sizeof(v)); }
     ftx(px, ty, 18, "Ubicaci\xC3\xB3n", 12, KC_FAINT, 0); ftx_fit(px + 80, ty, 18, v, 12, KC_TXT, 0, pw - 80); ty += 22;
-    ftx(px, ty, 18, "Almac\xC3\xA9n", 12, KC_FAINT, 0); ftx(px + 80, ty, 18, fm_almacen(it), 12, KC_TXT, 0);   /* SOMA_483_HZ_DATOS */ ty += 28;
+    ftx(px, ty, 18, "Almac\xC3\xA9n", 12, KC_FAINT, 0); ftx(px + 80, ty, 18, fm_almacen(it), 12, KC_TXT, 0);   /* SOMA_483_HZ_DATOS */ ty += 22;
+    if (it->fecha) { char fb[32]; fmf_completa(it->fecha, fb, sizeof fb);       /* SOMA_766_FECHAS */
+        ftx(px, ty, 18, "Modificado", 12, KC_FAINT, 0); ftx(px + 80, ty, 18, fb, 12, KC_TXT, 0); ty += 22; }
+    ty += 6;
     /* contenido */
     int32_t by, bw; fm_det_buttons(L, &by, &bw);
     if (preview_text[0] && ty + 40 < by && !(it->cat == FC_IMG && fm_th_state == 1)) {
@@ -1783,6 +1812,7 @@ static int fm_undo_x(const struct fl *L) { return L->x + L->w - 10 - 92; }
 static volatile uint32_t fm_cambio_n; static char fm_cambio_dir[FM_PATH];
 void fm_avisa_cambio(const char *carpeta) { ++fm_ver; str_copy(fm_cambio_dir, carpeta ? carpeta : "", sizeof(fm_cambio_dir)); fm_cambio_n++; }
 static int fm_slot_de(const struct fm_inst *p);                    /* SOMA_764_ARRASTRAR (mas abajo) */
+static int fm_hoy_a = 2026, fm_hoy_m = 1, fm_hoy_d = 1;          /* SOMA_766_FECHAS: el dia de hoy (hora local), para "Hoy" y "Ayer" */
 /* SOMA_762_MOTOR_ARCHIVOS: el trabajo de copiar y mover (fm_trabajo.inc, mas abajo) */
 static int fmj_activo(void);
 static int fmj_pregunta_abierta(void);
@@ -1797,6 +1827,7 @@ static void fmj_selecciona(void);
 void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int show_cursor) {
     fm_gt_budget = 1;
     fmj_recoge();                                                 /* SOMA_762_MOTOR_ARCHIVOS: si acabo, el aviso y recargar */
+    { struct rtc_time hoy; hora_local(&hoy); if (hoy.year >= 2000) { fm_hoy_a = hoy.year; fm_hoy_m = hoy.month; fm_hoy_d = hoy.day; } }   /* SOMA_766 */
     fm_pend = 0;                                                  /* SOMA_551_ARCHIVOS_QUIETOS: fm_grid_thumb lo pone si decodifica */
     if (FMI->visto_cambio != fm_cambio_n) {
         FMI->visto_cambio = fm_cambio_n;
@@ -1901,13 +1932,15 @@ void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t w
     if (fm_mode == 0) {
         fb_fill_rect((uint32_t)mx0, (uint32_t)L.hdr_y, (uint32_t)mw, FM_HDR, KC_WIN);
         fb_fill_rect((uint32_t)(mx0 + 10), (uint32_t)(L.hdr_y + FM_HDR - 1), (uint32_t)(mw - 20), 1, KC_LINE);
-        int sn = (sort_mode <= FM_SORT_NAME_DESC), sz = (sort_mode == FM_SORT_SIZE_ASC || sort_mode == FM_SORT_SIZE_DESC), stp = (sort_mode >= FM_SORT_TYPE_ASC);
-        int asc = (sort_mode == FM_SORT_NAME_ASC || sort_mode == FM_SORT_SIZE_ASC || sort_mode == FM_SORT_TYPE_ASC);
-        const char *hn[3] = { "Nombre", bib ? "Ubicaci\xC3\xB3n" : "Tipo", "Tama\xC3\xB1o" };
-        int32_t hx[3] = { mx0 + 44, L.col_type, L.col_size };
-        int act[3] = { sn, stp && !bib, sz };
-        for (int k = 0; k < 3; ++k) {
+        int sn = (sort_mode <= FM_SORT_NAME_DESC), sz = (sort_mode == FM_SORT_SIZE_ASC || sort_mode == FM_SORT_SIZE_DESC);
+        int stp = (sort_mode == FM_SORT_TYPE_ASC || sort_mode == FM_SORT_TYPE_DESC), sfe = (sort_mode == FM_SORT_DATE_ASC || sort_mode == FM_SORT_DATE_DESC);
+        int asc = (sort_mode == FM_SORT_NAME_ASC || sort_mode == FM_SORT_SIZE_ASC || sort_mode == FM_SORT_TYPE_ASC || sort_mode == FM_SORT_DATE_ASC);
+        const char *hn[4] = { "Nombre", bib ? "Ubicaci\xC3\xB3n" : "Tipo", "Modificado", "Tama\xC3\xB1o" };   /* SOMA_766_FECHAS */
+        int32_t hx[4] = { mx0 + 44, L.col_type, L.col_fecha, L.col_size };
+        int act[4] = { sn, stp && !bib, sfe, sz };
+        for (int k = 0; k < 4; ++k) {
             if (k == 1 && !L.has_type) continue;
+            if (k == 2 && !L.has_fecha) continue;
             ftx(hx[k], L.hdr_y, FM_HDR, hn[k], 12, act[k] ? KC_ACC : KC_DIM, act[k]);
             if (act[k]) { int32_t ax = hx[k] + ftw(hn[k], 12) + 12, ay = L.hdr_y + FM_HDR / 2; uint32_t c = 0xFF000000u | KC_ACC;
                 if (asc) { fb_line_aa((ax - 4) * 16, (ay + 2) * 16, ax * 16, (ay - 2) * 16, 20, c); fb_line_aa(ax * 16, (ay - 2) * 16, (ax + 4) * 16, (ay + 2) * 16, 20, c); }
@@ -1943,7 +1976,11 @@ void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t w
                 if (bib) { if (it->store == ST_BIG) ap(tb, sizeof(tb), "BIGFS:"); char dir[FM_PATH]; fm_get_parent_folder(it->full_path, dir, sizeof(dir)); ap(tb, sizeof(tb), dir); }
                 else if (it->is_dir) ap(tb, sizeof(tb), it->store == ST_VIRT ? "Categoria" : "Carpeta");
                 else ap(tb, sizeof(tb), fm_kind(it));               /* SOMA_483_HZ_DATOS */
-                ftx_fit(L.col_type, ry, FM_ROW, tb, 12, sel ? 0x00C8D7EA : KC_DIM, 0, L.col_size - L.col_type - 12);
+                ftx_fit(L.col_type, ry, FM_ROW, tb, 12, sel ? 0x00C8D7EA : KC_DIM, 0, L.col_fecha - L.col_type - 12);
+            }
+            if (L.has_fecha && it->fecha) {                       /* SOMA_766_FECHAS */
+                char fb[32]; fmf_txt(it->fecha, fm_hoy_a, fm_hoy_m, fm_hoy_d, fb, sizeof fb);
+                ftx_fit(L.col_fecha, ry, FM_ROW, fb, 12, sel ? 0x00C8D7EA : KC_DIM, 0, L.col_size - L.col_fecha - 12);
             }
             char sb[32]; sb[0] = '\0';
             if (it->is_dir) { if (it->store == ST_BIG) ap(sb, sizeof(sb), "--"); else { ap_u(sb, sizeof(sb), it->sub_count); ap(sb, sizeof(sb), it->sub_count == 1 ? " elemento" : " elementos"); } }
@@ -2465,6 +2502,7 @@ static void fm_modal_confirm(void) {
 static void fm_sort_click(int col) {
     if (col == 0) sort_mode = (sort_mode == FM_SORT_NAME_ASC) ? FM_SORT_NAME_DESC : FM_SORT_NAME_ASC;
     else if (col == 1) sort_mode = (sort_mode == FM_SORT_TYPE_ASC) ? FM_SORT_TYPE_DESC : FM_SORT_TYPE_ASC;
+    else if (col == 3) sort_mode = (sort_mode == FM_SORT_DATE_DESC) ? FM_SORT_DATE_ASC : FM_SORT_DATE_DESC;   /* SOMA_766: lo nuevo primero */
     else sort_mode = (sort_mode == FM_SORT_SIZE_ASC) ? FM_SORT_SIZE_DESC : FM_SORT_SIZE_ASC;
     fm_sort_list();
     selected_idx = -1; preview_text[0] = '\0'; preview_extra[0] = '\0';
@@ -2579,6 +2617,7 @@ int fm_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint
     /* cabecera de columnas */
     if (fm_mode == 0 && my >= L.hdr_y && my < L.hdr_y + FM_HDR && mx >= L.main_x && mx < L.sb_x) {
         if (mx >= L.col_size) fm_sort_click(2);
+        else if (L.has_fecha && mx >= L.col_fecha) fm_sort_click(3);                   /* SOMA_766_FECHAS */
         else if (L.has_type && mx >= L.col_type) fm_sort_click(1);
         else fm_sort_click(0);
         return 0;
