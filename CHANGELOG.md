@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_773_IRET -->
+### Núcleo: una vuelta a ring 3 que falla termina el proceso, no el sistema (773)
+- El pánico de la issue #1 (#GP 0x18 en `0x10035B`, hilo «svc», etapa 13/13) era la vuelta de una interrupción a un servicio de
+  ring 3. Ahora se termina ese proceso y se cuenta el marco. Ver `docs/PARCHE_773_IRET.md`.
+
 <!-- SOMA_772_DOCK -->
 ### Escritorio: el dock de la esquina (772)
 - En la esquina derecha opuesta a la barra: lanzadores (se añaden arrastrándolos desde el panel de SOMA) y la Papelera (soltar

@@ -788,6 +788,7 @@ Renombrar varios a la vez en Archivos (769): numerar o reemplazar texto; ver `do
 Pestañas en Archivos (770): Ctrl+T, Ctrl+W, Ctrl+Tab y soltar sobre una pestaña; ver `docs/PARCHE_770_PESTANAS.md`.  <!-- SOMA_770_PESTANAS -->
 Archivos en el escritorio y ordenarlos por tipo (771); ver `docs/PARCHE_771_ESCRITORIO.md`.  <!-- SOMA_771_ESCRITORIO -->
 El dock de la esquina: lanzadores y Papelera, con su menú y ocultarse solo (772); ver `docs/PARCHE_772_DOCK.md`.  <!-- SOMA_772_DOCK -->
+Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 
 Se juegan con el teclado o con **mandos USB** (los HID, como DualShock 4, DualSense, 8BitDo o los genéricos, y los Xbox 360 y
 Xbox One / Series por cable; dos jugadores). El botón **Mandos** muestra los conectados, el mando en vivo y deja cambiar cada

@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-586 documentos.
+587 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 773 | [una vuelta a ring 3 que falla ya no detiene el sistema](PARCHE_773_IRET.md) |
 | 772 | [el dock de la esquina](PARCHE_772_DOCK.md) |
 | 771 | [archivos en el escritorio y ordenarlos](PARCHE_771_ESCRITORIO.md) |
 | 770 | [pestañas en Archivos](PARCHE_770_PESTANAS.md) |

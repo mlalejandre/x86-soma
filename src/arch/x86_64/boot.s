@@ -299,6 +299,8 @@ isr_common_stub:
     popq %r15
 
     addq $16, %rsp
+    .global isr_vuelta_iretq            /* SOMA_773_IRET: si esta vuelta falla, idt.c sabe que es aqui */
+isr_vuelta_iretq:
     iretq
 
 .section .rodata

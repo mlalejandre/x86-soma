@@ -436,6 +436,25 @@ void isr_exception_handler(struct trap_frame *tf)
         tf->rflags = (tf->rflags | 0x200) & ~0x40500ull;
         return;
     }
+    /* SOMA_773_IRET: la vuelta a ring 3 (el iretq de isr_common_stub) fallo con #GP, #SS o #NP. El marco al que se volvia esta en
+     * tf->rsp; si era de un proceso de usuario, se termina ese proceso (como cualquier otro fallo suyo) en vez de detener el sistema,
+     * y se cuenta el marco para poder entender por que. Visto en un equipo real (issue #1): #GP 0x18 al volver al servicio "svc". */
+    if ((tf->vector == 13 || tf->vector == 12 || tf->vector == 11) && (tf->cs & 3) == 0) {
+        extern const uint8_t isr_vuelta_iretq[];
+        if (tf->rip == (uint64_t)(uintptr_t)isr_vuelta_iretq) {
+            const uint64_t *m = (const uint64_t *)(uintptr_t)tf->rsp;   /* RIP, CS, RFLAGS, RSP, SS */
+            kprint("[IRET] la vuelta de una interrupcion fallo: vector "); kprint_dec((uint32_t)tf->vector);
+            kprint(" codigo 0x"); kprint_hex32((uint32_t)tf->error_code);
+            kprint(" | RIP 0x"); kprint_hex32((uint32_t)(m[0] >> 32)); kprint_hex32((uint32_t)m[0]);
+            kprint(" CS 0x"); kprint_hex32((uint32_t)m[1]); kprint(" RFLAGS 0x"); kprint_hex32((uint32_t)m[2]);
+            kprint(" RSP 0x"); kprint_hex32((uint32_t)(m[3] >> 32)); kprint_hex32((uint32_t)m[3]);
+            kprint(" SS 0x"); kprint_hex32((uint32_t)m[4]); kprint("\n");
+            if ((m[1] & 3) == 3) {                                         /* como un fallo en ring 3 (lo mismo que abajo) */
+                if (smp_user_fault(tf->vector, m[0], 0)) return;           /* un hilo de usuario en otro nucleo (no vuelve) */
+                if (usermode_active()) usermode_on_fault(tf->vector, m[0], 0);   /* el proceso de este nucleo (no vuelve) */
+            }
+        }
+    }
     /* SOMA_PARCHE_014_RING3: una excepcion en ring 3 mata el proceso de usuario, no el kernel */
     if ((tf->cs & 3) == 3 && tf->vector < 32 && smp_user_fault(tf->vector, tf->rip, read_cr2())) return;   /* SOMA_244_HILOS (no vuelve) */
     if ((tf->cs & 3) == 3 && usermode_active()) {

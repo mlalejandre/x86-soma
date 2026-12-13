@@ -461,6 +461,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   tipo) y `gui_escritorio.c` (dibujo, ratón, menú y la pregunta). Soltar en el escritorio = `ARR_DEST_ESCRITORIO`.  <!-- SOMA_771_ESCRITORIO -->
 - **772** el dock: `dock_geom.h` (puro) y `gui_dock.c`; `ARR_APP` arrastra un lanzador (desde el panel de SOMA o el propio dock);
   se guarda en `/etc/escritorio.conf` (DOCK, DOCKMODO).  <!-- SOMA_772_DOCK -->
+- **773** (issue #1) si el `iretq` de `isr_common_stub` (`isr_vuelta_iretq`) falla volviendo a ring 3, `idt.c` termina el proceso
+  y escribe el marco; `tests/prueba_iret_773.py` lo provoca con gdb.  <!-- SOMA_773_IRET -->
 
 Para trabajar en Consolas:
 

@@ -1396,6 +1396,7 @@ test:
 	python3 tests/test_pestanas_770.py   # SOMA_770_PESTANAS: pestanas en Archivos
 	python3 tests/test_escritorio_771.py   # SOMA_771_ESCRITORIO: archivos en el escritorio y ordenarlos
 	python3 tests/test_dock_772.py   # SOMA_772_DOCK: el dock de la esquina
+	python3 tests/test_iret_773.py   # SOMA_773_IRET: una vuelta a ring 3 que falla termina el proceso, no el sistema
 	@echo "[prueba] test_publicar_751"; python3 tests/test_publicar_751.py   # SOMA_751_PUBLICAR: aplicarparches (un commit por parche) y publicar.py
 	python3 tests/test_srcfs_pack.py --emit build/tests/srcfs.img build/tests/srcfs.manifest
 	./build/tests/test_srcfs build/tests/srcfs.img build/tests/srcfs.manifest
