@@ -322,3 +322,127 @@ static int fmj_tecla(char c)
     else if (c == '\r' || c == '\n') fmj_contesta(FMJ_B_AMBOS);
     return 1;
 }
+
+/* ==================================================================== SOMA_767_BUSCAR
+ * Buscar en las subcarpetas: Intro en el cuadro de busqueda busca lo escrito en la carpeta que se ve y en todas las de dentro, en
+ * el hilo "buscar" (fop_busca, sin distinguir mayusculas ni tildes). Los resultados aparecen segun se encuentran (la vista
+ * FV_BUSCA, con la columna Ubicacion); Esc para la busqueda y, otra vez, vuelve a la carpeta. Una busqueda a la vez. */
+#define FMB_MAX 2000
+struct fm_res { char ruta[FM_PATH + 8]; uint8_t dir; uint64_t tam; };
+static struct {
+    volatile int estado, cancelar, n, lleno;          /* estado: 0 nada, 1 buscando, 2 acabada */
+    volatile uint32_t carpetas;
+    uint32_t gen;
+    char raiz[FM_PATH + 8], patron[24];
+    struct fm_res *res;
+    struct fop_ops o;
+} fmb;
+
+static int fm_busca_ocupada(void) { return fmb.estado == 1; }
+static int fmb_sigue(const struct fm_res *e)
+{
+    if (fop_soma_es_big(e->ruta)) return 1;
+    if (unid_ruta(e->ruta, 0) >= 0) { uint64_t t = 0; int d = 0; return unid_tam(e->ruta, &t, &d) == 0; }
+    return e->dir || vfs_size(e->ruta) >= 0;
+}
+static int fmb_cb(void *ctx, const char *r, int dir, uint64_t tam)
+{
+    (void)ctx;
+    if (fmb.n >= FMB_MAX) { fmb.lleno = 1; return 1; }
+    if (str_len(r) >= sizeof fmb.res[0].ruta) return 0;
+    struct fm_res *e = &fmb.res[fmb.n];
+    str_copy(e->ruta, r, sizeof e->ruta); e->dir = (uint8_t)(dir ? 1 : 0); e->tam = tam;
+    __atomic_thread_fence(__ATOMIC_RELEASE);                  /* la ventana lee n y despues la entrada */
+    fmb.n = fmb.n + 1;
+    return 0;
+}
+static void fmb_hilo(void *arg)
+{
+    (void)arg;
+    if (fop_soma_abre(&fmb.o) == 0) {
+        fop_busca(&fmb.o, fmb.raiz, fmb.patron, fmb_cb, 0, &fmb.cancelar, &fmb.carpetas);
+        fop_soma_cierra(&fmb.o);
+    }
+    fmb.estado = 2; ++fm_ver;
+}
+static void fm_busca_lanza(void)
+{
+    if (fmb.estado == 1) { fmb.cancelar = 1; fm_say("Parando la b\303\272squeda anterior: pulsa Intro otra vez"); return; }
+    if (!fmb.res) fmb.res = (struct fm_res *)kmalloc((size_t)FMB_MAX * sizeof *fmb.res);
+    if (!fmb.res) { fm_say("Memoria insuficiente"); return; }
+    fmb.raiz[0] = 0;
+    if (fm_view == FV_BIG) ap(fmb.raiz, sizeof fmb.raiz, "/big");
+    ap(fmb.raiz, sizeof fmb.raiz, current_folder);
+    str_copy(fmb.patron, fm_filter, sizeof fmb.patron);
+    fmb.n = 0; fmb.lleno = 0; fmb.carpetas = 0; fmb.cancelar = 0; fmb.gen++;
+    FMI->busca_gen = fmb.gen; FMI->busca_visto = 0; FMI->busca_orden = 0; FMI->busca_vista = fm_view;
+    fm_view = FV_BUSCA; fm_search_active = 0;
+    file_count = 0; selected_idx = -1; scroll_offset = 0; preview_text[0] = 0; preview_extra[0] = 0;
+    fmb.estado = 1; ++fm_ver;
+    if (!thread_create("buscar", fmb_hilo, 0)) fmb_hilo(0);
+}
+/* volver a la carpeta desde la que se busco (y parar la busqueda si sigue) */
+static void fm_busca_sal(void)
+{
+    if (fmb.estado == 1 && FMI->busca_gen == fmb.gen) fmb.cancelar = 1;
+    int v = FMI->busca_vista == FV_BIG ? FV_BIG : FV_RAM;
+    char d[FM_PATH]; str_copy(d, current_folder, sizeof d);
+    fm_view = v;
+    fm_goto(v, d, 0);
+}
+/* los resultados que han llegado desde la ultima vez; al acabar, ordenados (sin perder el elemento activo) */
+static void fm_busca_actualiza(void)
+{
+    if (fm_view != FV_BUSCA || FMI->busca_gen != fmb.gen || !fmb.res) return;
+    int n = fmb.n;
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+    int antes = FMI->busca_visto;
+    for (int i = FMI->busca_visto; i < n && fm_sitio(); ++i) {
+        const struct fm_res *e = &fmb.res[i];
+        FMI->busca_visto = i + 1;
+        if (FMI->busca_mira && !fmb_sigue(e)) continue;           /* al recargar: lo borrado o movido ya no sale */
+        const char *r = e->ruta; int big = fop_soma_es_big(r);
+        if (big) r = r[4] ? r + 4 : "/";
+        struct fm_item *it = &file_list[file_count++];
+        fm_item_clear(it);
+        str_copy(it->name, fop_base(r), sizeof(it->name));
+        str_copy(it->full_path, r, sizeof(it->full_path));
+        it->store = (uint8_t)(big ? ST_BIG : ST_RAM);
+        it->is_dir = e->dir;
+        if (!e->dir) { it->size = e->tam; it->cat = (uint8_t)fm_cat_of(it->name); }
+    }
+    if (FMI->busca_visto != antes) ++fm_ver;
+    if (fmb.estado == 2 && !FMI->busca_orden && FMI->busca_visto == fmb.n) {
+        char foco[FM_PATH]; foco[0] = 0;
+        if (selected_idx >= 0 && selected_idx < file_count) str_copy(foco, file_list[selected_idx].full_path, sizeof foco);
+        fm_sort_list();
+        if (foco[0]) for (int i = 0; i < file_count; ++i) if (str_eq(file_list[i].full_path, foco)) { selected_idx = i; break; }
+        FMI->busca_orden = 1; ++fm_ver;
+    }
+}
+static void fm_reload_busca(void)
+{
+    FMI->busca_visto = 0; FMI->busca_orden = 0;
+    if (FMI->busca_gen != fmb.gen) return;                    /* otra ventana ha buscado despues: estos resultados ya no estan */
+    FMI->busca_mira = fmb.n <= 600;                           /* rehacer la lista (tras borrar, mover...): mirar que sigue */
+    fm_busca_actualiza();
+    FMI->busca_mira = 0;
+}
+/* la linea de estado; con out = 0, para la busqueda (Esc) */
+static void fm_busca_estado(char *out, uint32_t max)
+{
+    if (!out) { if (fmb.estado == 1) { fmb.cancelar = 1; fm_say("B\303\272squeda parada"); } return; }
+    out[0] = 0;
+    if (FMI->busca_gen != fmb.gen) { ap(out, max, "Se ha buscado otra cosa en otra ventana: vuelve atr\303\241s"); return; }
+    uint32_t n = (uint32_t)fmb.n, c = fmb.carpetas;
+    if (fmb.estado == 1) {
+        ap(out, max, "Buscando \302\253"); ap(out, max, fmb.patron); ap(out, max, "\302\273...  ");
+        ap_u(out, max, c); ap(out, max, c == 1 ? " carpeta, " : " carpetas, "); ap_u(out, max, n); ap(out, max, n == 1 ? " encontrado" : " encontrados");
+        ap(out, max, "   (Esc para)");
+        return;
+    }
+    ap_u(out, max, n); ap(out, max, n == 1 ? " encontrado" : " encontrados"); ap(out, max, " con \302\253"); ap(out, max, fmb.patron);
+    ap(out, max, "\302\273 en "); ap_u(out, max, c); ap(out, max, c == 1 ? " carpeta" : " carpetas");
+    if (fmb.lleno) ap(out, max, "  (hay m\303\241s: escribe algo m\303\241s concreto)");
+    else if (fmb.cancelar) ap(out, max, "  (parada)");
+}

@@ -79,7 +79,7 @@ static const struct { const char *e; uint8_t c; } ext_tab[] = {
 };
 
 /* ---- tipos ---- */
-enum fm_view_kind { FV_RAM = 0, FV_BIG = 1, FV_LIB = 2, FV_CAT = 3 };
+enum fm_view_kind { FV_RAM = 0, FV_BIG = 1, FV_LIB = 2, FV_CAT = 3, FV_BUSCA = 4 };   /* SOMA_767_BUSCAR: resultados de buscar en subcarpetas */
 enum { ST_RAM = 0, ST_BIG = 1, ST_VIRT = 2 };
 
 enum fm_modal_mode {
@@ -151,6 +151,8 @@ struct fm_inst {
     /* SOMA_764_ARRASTRAR: donde se pulso (para empezar a arrastrar al moverse) y, como destino, la carpeta resaltada */
     int pulsa; int32_t pulsa_x, pulsa_y;
     int arr_sobre, arr_lado, arr_aqui;
+    /* SOMA_767_BUSCAR: la busqueda que se ve (su numero), cuantos resultados se han puesto ya, si ya se ordeno, de que vista venia */
+    uint32_t busca_gen; int busca_visto, busca_orden, busca_vista, busca_mira;
 };
 #define FM_INST_MAX 8
 static void fm_inst_defaults(struct fm_inst *p)
@@ -813,9 +815,17 @@ static void fm_update_preview(int idx);
 static void fm_side_rebuild(void);
 static void fm_side_medios(void);
 
+static void fm_reload_busca(void);                                /* SOMA_767_BUSCAR (fm_trabajo.inc) */
+/* SOMA_767_BUSCAR: buscar en subcarpetas (fm_trabajo.inc) */
+static void fm_busca_lanza(void);
+static void fm_busca_sal(void);
+static void fm_busca_actualiza(void);
+static int  fm_busca_ocupada(void);
+static void fm_busca_estado(char *out, uint32_t max);
 static void fm_reload(void) {
     file_count = 0; selected_idx = -1;
     preview_text[0] = '\0'; preview_extra[0] = '\0';
+    if (fm_view == FV_BUSCA) { fm_reload_busca(); fm_update_status(); return; }
     if (fm_view == FV_RAM) fm_reload_ram();
     else if (fm_view == FV_BIG) fm_reload_big();
     else fm_reload_lib();
@@ -877,6 +887,7 @@ static void fm_abre_carpeta(const char *folder) {          /* SOMA_551_ARCHIVOS_
 void fm_open_folder(const char *folder) { ++fm_ver; fm_abre_carpeta(folder); ++fm_ver; }   /* SOMA_551_ARCHIVOS_QUIETOS */
 
 static void fm_go_up(void) {
+    if (fm_view == FV_BUSCA) { fm_busca_sal(); return; }          /* SOMA_767_BUSCAR */
     if (fm_view == FV_CAT) { fm_goto(FV_LIB, 0, 0); return; }
     if (fm_view == FV_LIB) return;
     if (str_eq(current_folder, "/") || str_eq(current_folder, "/usuario") || str_eq(current_folder, "/usb") || str_eq(current_folder, "/modelos/roms")) return;   /* SOMA_740 */      /* SOMA_273_ARCHIVOS: no se sube de Mi unidad (SOMA_363: ni de /usb) */
@@ -1018,6 +1029,7 @@ static int fm_hist_same(const struct fm_hist *h) {
     return str_eq(h->path, current_folder);
 }
 static void fm_hist_sync(void) {
+    if (fm_view == FV_BUSCA) return;                              /* SOMA_767: los resultados no van al historial */
     if (fm_hpos >= 0 && fm_hist_same(&fm_histv[fm_hpos])) return;
     if (fm_hpos + 1 >= 16) { for (int i = 1; i < 16; ++i) fm_histv[i - 1] = fm_histv[i]; fm_hpos--; }
     fm_hpos++; fm_hn = fm_hpos + 1;
@@ -1283,7 +1295,7 @@ static void fl_make(struct fl *L, uint32_t wx, uint32_t wy, uint32_t ww, uint32_
     L->items_h = L->body_y + L->body_h - L->items_y; if (L->items_h < FM_ROW) L->items_h = FM_ROW;
     L->sb_x = L->main_x + L->main_w - 12;
     L->col_size = L->main_x + L->main_w - 22 - 90;
-    L->has_fecha = L->main_w >= 620;                              /* SOMA_766_FECHAS */
+    L->has_fecha = L->main_w >= 620 && fm_view != FV_BUSCA;      /* SOMA_766_FECHAS (SOMA_767: los resultados no la tienen; mas sitio a Ubicacion) */
     L->col_fecha = L->has_fecha ? L->col_size - 140 : L->col_size;
     L->has_type = L->main_w >= 400;
     L->col_type = L->has_type ? L->col_fecha - (L->main_w >= 560 ? (L->has_fecha ? 130 : 170) : 120) : L->col_fecha;
@@ -1375,18 +1387,19 @@ static void fm_build_crumbs(const struct fl *L) {
         CR_ADD(FV_LIB, 0, "Biblioteca", 10, 0);
         if (fm_view == FV_CAT) CR_ADD(FV_CAT, fm_cat, cat_name[fm_cat], str_len(cat_name[fm_cat]), 0);
     } else {
-        int usb = fm_view == FV_RAM && vfs_es_usb(current_folder);                 /* SOMA_363_ACCESO */
+        int vw = fm_view == FV_BUSCA ? (FMI->busca_vista == FV_BIG ? FV_BIG : FV_RAM) : fm_view;   /* SOMA_767: los resultados, en su carpeta */
+        int usb = vw == FV_RAM && vfs_es_usb(current_folder);                     /* SOMA_363_ACCESO */
         if (usb) CR_ADD(FV_RAM, 0, "USB", 3, 4);
-        else if (fm_view == FV_RAM) CR_ADD(FV_RAM, 0, "Mi unidad", 9, 8);
+        else if (vw == FV_RAM) CR_ADD(FV_RAM, 0, "Mi unidad", 9, 8);
         else CR_ADD(FV_BIG, 0, "BIGFS", 5, 1);
         const char *p = current_folder;
-        uint32_t pos = usb ? 4 : (fm_view == FV_RAM && fm_es_unid(current_folder)) ? 8 : 0;
+        uint32_t pos = usb ? 4 : (vw == FV_RAM && fm_es_unid(current_folder)) ? 8 : 0;
         while (p[pos]) {
             while (p[pos] == '/') pos++;
             if (!p[pos]) break;
             uint32_t st = pos;
             while (p[pos] && p[pos] != '/') pos++;
-            CR_ADD(fm_view, 0, p + st, pos - st, pos);
+            CR_ADD(vw, 0, p + st, pos - st, pos);
         }
     }
     #undef CR_ADD
@@ -1462,7 +1475,8 @@ static int fm_a_papelera(const struct fm_item *it) { return it && it->store == S
 /* ---- menu contextual ---- */
 enum { FMI_OPEN = 1, FMI_CUT, FMI_COPY, FMI_PASTE, FMI_REN, FMI_DEL, FMI_NFOL, FMI_NFIL, FMI_ORG, FMI_REF, FMI_VIEW, FMI_PATH, FMI_CODE, FMI_NOTE,
        FMI_ARC_AQUI, FMI_ARC_CARPETA, FMI_ARC_ZIP, FMI_ARC_DLG,   /* SOMA_460_COMPRESOR */
-       FMI_RECUPERA, FMI_VACIA };                                  /* SOMA_603_PAPELERA */
+       FMI_RECUPERA, FMI_VACIA,                                    /* SOMA_603_PAPELERA */
+       FMI_UBICA };                                                /* SOMA_767_BUSCAR: abrir la carpeta que lo contiene */
 struct fm_mi { const char *label; const char *key; int id; };
 static const struct fm_mi fm_menu_item[] = {
     { "Abrir", "Intro", FMI_OPEN }, { 0, 0, 0 },
@@ -1470,6 +1484,13 @@ static const struct fm_mi fm_menu_item[] = {
     { "Renombrar", "Ctrl+R", FMI_REN }, { "Eliminar", "Supr", FMI_DEL }, { 0, 0, 0 },
     { "Copiar ruta", 0, FMI_PATH }, { "Comprimir en ZIP", 0, FMI_ARC_ZIP }, { "Comprimir...", 0, FMI_ARC_DLG }, { 0, 0, 0 },
     { "Nueva carpeta", "Ctrl+N", FMI_NFOL }, { "Nuevo archivo", "Ctrl+May\303\272s+N", FMI_NFIL },
+};
+/* SOMA_767_BUSCAR: en los resultados de una busqueda */
+static const struct fm_mi fm_menu_busca[] = {
+    { "Abrir", "Intro", FMI_OPEN }, { "Abrir la carpeta que lo contiene", 0, FMI_UBICA }, { 0, 0, 0 },
+    { "Cortar", "Ctrl+X", FMI_CUT }, { "Copiar", "Ctrl+C", FMI_COPY }, { 0, 0, 0 },
+    { "Renombrar", "Ctrl+R", FMI_REN }, { "Eliminar", "Supr", FMI_DEL }, { 0, 0, 0 },
+    { "Copiar ruta", 0, FMI_PATH },
 };
 /* SOMA_460_COMPRESOR: los comprimidos se abren con el Compresor y se extraen desde aqui */
 static const struct fm_mi fm_menu_arc[] = {
@@ -1509,6 +1530,7 @@ static const struct fm_mi *fm_menu(int *n) {
         if (fm_ctx_kind == 0) { *n = (int)(sizeof(fm_menu_pap) / sizeof(fm_menu_pap[0])); return fm_menu_pap; }
         *n = (int)(sizeof(fm_menu_pap_bg) / sizeof(fm_menu_pap_bg[0])); return fm_menu_pap_bg;
     }
+    if (fm_ctx_kind == 0 && fm_view == FV_BUSCA) { *n = (int)(sizeof(fm_menu_busca) / sizeof(fm_menu_busca[0])); return fm_menu_busca; }   /* SOMA_767 */
     if (fm_ctx_kind == 0 && fm_es_prog(fm_sel_item())) { *n = (int)(sizeof(fm_menu_prog) / sizeof(fm_menu_prog[0])); return fm_menu_prog; }   /* SOMA_436_EJECUTAR */
     if (fm_ctx_kind == 0 && fm_sel_item() && !fm_sel_item()->is_dir && arc_es_comprimido(fm_sel_item()->name)) { *n = (int)(sizeof(fm_menu_arc) / sizeof(fm_menu_arc[0])); return fm_menu_arc; }   /* SOMA_460_COMPRESOR */
     if (fm_ctx_kind == 0) { *n = (int)(sizeof(fm_menu_item) / sizeof(fm_menu_item[0])); return fm_menu_item; }
@@ -1521,7 +1543,7 @@ extern int clip_set_text(const char *s, uint32_t n) __attribute__((weak));
 static int fm_menu_enabled(int id) {
     struct fm_item *it = fm_sel_item();
     switch (id) {
-    case FMI_OPEN: case FMI_PATH: case FMI_CODE: case FMI_NOTE: case FMI_RECUPERA: return it != 0;
+    case FMI_OPEN: case FMI_PATH: case FMI_CODE: case FMI_NOTE: case FMI_RECUPERA: case FMI_UBICA: return it != 0;
     case FMI_VACIA: return pap_cuenta() > 0;                                          /* SOMA_603 */
     case FMI_REN: return it && it->store != ST_VIRT && fm_n_sel() <= 1;                    /* SOMA_763: de uno en uno */
     case FMI_CUT: case FMI_COPY: case FMI_DEL: return (it && it->store != ST_VIRT) || fm_n_sel() > 1;
@@ -1796,7 +1818,7 @@ static int fm_tb_hit(const struct fl *L, int32_t mx, int32_t my) {
 }
 static int fm_btn_enabled(int i) {
     switch (i) {
-    case FB_BACK: return fm_hpos > 0;
+    case FB_BACK: return fm_hpos > 0 || fm_view == FV_BUSCA;
     case FB_FWD: return fm_hpos + 1 < fm_hn;
     case FB_UP: return !(fm_view == FV_LIB || ((fm_view == FV_RAM || fm_view == FV_BIG) && str_eq(current_folder, "/")));
     case FB_NFOL: case FB_NFIL: case FB_ORG: return fm_real();
@@ -1834,6 +1856,7 @@ void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t w
         if (fm_view == FV_RAM && (!fm_cambio_dir[0] || str_eq(current_folder, fm_cambio_dir))) fm_refresh();
     }
     fmj_selecciona();                                             /* SOMA_762_MOTOR_ARCHIVOS: lo pegado, seleccionado */
+    fm_busca_actualiza();                                         /* SOMA_767_BUSCAR: los resultados nuevos */
     (void)show_cursor;
     struct fl L; fl_make(&L, win_x, win_y, win_w, win_h);
     int arr_aqui = arr_activo() && arr_destino_es(ARR_APP_ARCHIVOS, fm_slot_de(FMI));   /* SOMA_764: lo arrastrado esta sobre esta ventana */
@@ -1928,7 +1951,7 @@ void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t w
     /* 3. lista / iconos */
     int32_t mx0 = L.main_x, mw = L.main_w;
     fb_fill_rect((uint32_t)mx0, (uint32_t)L.body_y, (uint32_t)mw, (uint32_t)L.body_h, KC_WIN);
-    int bib = (fm_view == FV_CAT || (fm_view == FV_LIB && fm_filter_len));
+    int bib = (fm_view == FV_CAT || (fm_view == FV_LIB && fm_filter_len) || fm_view == FV_BUSCA);   /* SOMA_767: la columna Ubicacion */
     if (fm_mode == 0) {
         fb_fill_rect((uint32_t)mx0, (uint32_t)L.hdr_y, (uint32_t)mw, FM_HDR, KC_WIN);
         fb_fill_rect((uint32_t)(mx0 + 10), (uint32_t)(L.hdr_y + FM_HDR - 1), (uint32_t)(mw - 20), 1, KC_LINE);
@@ -1952,6 +1975,7 @@ void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t w
         int32_t cy = L.items_y + L.items_h / 2 - 70;
         fm_icon2(mx0 + mw / 2 - 32, cy, 64, FC_OTR, 1, 0, 0);
         const char *a = "Esta carpeta est\xC3\xA1 vac\xC3\xAD" "a", *b = "Clic derecho para crear una carpeta o un archivo";
+        if (fm_view == FV_BUSCA) { int busy = fm_busca_ocupada(); a = busy ? "Buscando..." : "No hay nada que se llame as\xC3\xAD"; b = busy ? "Los resultados aparecen seg\xC3\xBAn se encuentran" : "Prueba con otra palabra o busca desde una carpeta m\xC3\xA1s arriba"; }   /* SOMA_767 */
         if (fm_view == FV_BIG && fm_big_state == 2) { a = "El almacen BIGFS no esta formateado"; b = "En el terminal ejecuta:  big format yes"; }
         else if (fm_view == FV_BIG && fm_big_state == 3) { a = "BIGFS no disponible"; b = bigfs_strerror(fm_big_err); }
         else if (fm_filter_len) { a = "Sin resultados"; b = "Prueba con otro texto de busqueda"; }
@@ -2050,6 +2074,8 @@ void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t w
     {
         char sb[200]; sb[0] = '\0'; uint32_t col = KC_DIM;
         if (fm_msg[0] && now < fm_msg_until) { str_copy(sb, fm_msg, sizeof(sb)); col = 0x00FDE68A; }
+        else if (fm_view == FV_BUSCA && !fm_n_sel()) { fm_busca_estado(sb, sizeof(sb)); col = fm_busca_ocupada() ? 0x0067E8F9 : KC_TXT; }   /* SOMA_767 */
+        else if (fm_search_active && fm_filter_len && fm_view == FV_RAM) { str_copy(sb, "Intro: buscar tambi\xC3\xA9n en las subcarpetas", sizeof(sb)); col = 0x0067E8F9; }
         else if (fm_hover_ui >= 0 && fm_hover_ui < FB_N) { str_copy(sb, fb_tip[fm_hover_ui], sizeof(sb)); col = KC_TXT; }
         else {
             ap_u(sb, sizeof(sb), (uint64_t)file_count); ap(sb, sizeof(sb), file_count == 1 ? " elemento" : " elementos");
@@ -2527,6 +2553,16 @@ static int fm_menu_exec(int id, char *out_path, uint32_t max_out) {
     case FMI_ORG: fm_ask_organize(); break;
     case FMI_REF: fm_refresh(); break;
     case FMI_VIEW: fm_toggle_view(); break;
+    case FMI_UBICA:                                                /* SOMA_767_BUSCAR */
+        if (it) {
+            char p[FM_PATH + 8], nom[256]; p[0] = 0;
+            if (it->store == ST_BIG) ap(p, sizeof(p), "/big");
+            char d[FM_PATH]; fm_get_parent_folder(it->full_path, d, sizeof(d)); ap(p, sizeof(p), d);
+            str_copy(nom, it->name, sizeof(nom));
+            fm_abre_carpeta(p);
+            fm_select_name(nom);
+        }
+        break;
     case FMI_PATH:
         if (it && clip_set_text) {
             char p[FM_PATH + 8]; p[0] = '\0';
@@ -2569,9 +2605,9 @@ int fm_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint
     if (tb >= 0 && tb < FB_N) {
         if (!fm_btn_enabled(tb)) return 0;
         switch (tb) {
-        case FB_BACK: fm_hist_go(-1); break;
+        case FB_BACK: if (fm_view == FV_BUSCA) fm_busca_sal(); else fm_hist_go(-1); break;
         case FB_FWD: fm_hist_go(1); break;
-        case FB_UP: fm_go_up(); break;
+        case FB_UP: if (fm_view == FV_BUSCA) fm_busca_sal(); else fm_go_up(); break;
         case FB_LIST: fm_mode = 0; fm_reveal = 1; break;
         case FB_GRID: fm_mode = 1; fm_reveal = 1; break;
         case FB_NFOL: fm_new_item(1); break;
@@ -2777,6 +2813,7 @@ int fm_escape(void) {
     if (fmj_tecla(27)) return 1;                                  /* SOMA_762_MOTOR_ARCHIVOS: cancelar en la pregunta */
     if (fm_ctx_open) { fm_ctx_open = 0; fm_ctx_hover = -1; return 1; }
     if (modal_mode != FM_MODAL_NONE) { modal_mode = FM_MODAL_NONE; return 1; }
+    if (fm_view == FV_BUSCA) { if (fm_busca_ocupada()) fm_busca_estado(0, 0); else fm_busca_sal(); return 1; }   /* SOMA_767: para; otra vez, vuelve */
     if (fm_search_active || fm_filter_len) { fm_filter[0] = '\0'; fm_filter_len = 0; fm_search_active = 0; scroll_offset = 0; fm_reload(); return 1; }
     if (fm_n_sel() > 1) { int f = selected_idx; fm_set_sel(f); return 1; }   /* SOMA_763: Esc deja solo el foco */
     return 0;
@@ -2816,7 +2853,7 @@ void fm_handle_key(char c) {
     int vr = g_vis_rows > 0 ? g_vis_rows : 10;
     if (fm_search_active) {
         if (c == 27) { fm_filter[0] = '\0'; fm_filter_len = 0; fm_search_active = 0; fm_filter_changed(); }
-        else if (c == '\r' || c == '\n') fm_search_active = 0;
+        else if (c == '\r' || c == '\n') { fm_search_active = 0; if (fm_filter_len && (fm_view == FV_RAM || fm_view == FV_BIG)) fm_busca_lanza(); }   /* SOMA_767 */
         else if (c == '\b' || (uint8_t)c == 127) {
             if (fm_filter_len > 0) { fm_filter[--fm_filter_len] = '\0'; fm_filter_changed(); }
             else fm_search_active = 0;
@@ -3191,6 +3228,7 @@ uint32_t fm_version(void)
     if (fm_pend) return ++fm_ver;
     uint64_t now = timer_get_uptime_ms();
     if (fmj && fmj->estado && now - fmj->ult >= 100) { fmj->ult = now; ++fm_ver; }   /* SOMA_762_MOTOR_ARCHIVOS: el progreso se mueve */
+    { static uint64_t ult767; if (fm_busca_ocupada() && now - ult767 >= 200) { ult767 = now; ++fm_ver; } }   /* SOMA_767: los resultados llegan */
     uint32_t avisos = 0;
     for (int k = 1; k <= FM_INST_MAX; ++k)
         if (fm_iused[k] && fm_insts[k] && fm_insts[k]->fm_msg[0] && now < fm_insts[k]->fm_msg_until) avisos |= 1u << k;

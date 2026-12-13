@@ -97,6 +97,9 @@ static int o_mismo(void *c, const char *a, const char *b) { (void)c; return vol(
 static int o_escribible(void *c, const char *r) { (void)c; return strncmp(r, "/ro", 3) != 0; }
 static const struct fop_ops OPS = { 0, o_reserva, o_libera, o_info, o_lista, o_lee, o_escribe, o_mkdir, o_borra, o_renombra, o_mismo, o_escribible, o_cede };
 
+static char v_rutas[32][128]; static int n_vistos, tope_vistos = 100;
+static int encontrado_f(void *c, const char *r, int d, uint64_t t) { (void)c; (void)d; (void)t; if (n_vistos < 32) snprintf(v_rutas[n_vistos], 128, "%s", r); n_vistos++; return n_vistos >= tope_vistos; }
+static int visto(const char *r) { for (int i = 0; i < n_vistos && i < 32; i++) if (!strcmp(v_rutas[i], r)) return 1; return 0; }
 static int respuesta, preguntas;
 static int pregunta(struct fop_trabajo *t, const char *r, int d) { (void)t; (void)r; (void)d; preguntas++; return respuesta; }
 
@@ -297,6 +300,25 @@ int main(void)
     CK(t.arch_hechos == t.arch_tot && t.arch_tot == 1 + 4 + 1, "progreso de varias: %u/%u", t.arch_hechos, t.arch_tot);
 
     CK(total_mal == 0, "el tamano final se anuncia bien (%d)", total_mal);
+
+    /* 16. SOMA_767_BUSCAR: buscar en subcarpetas, sin mayusculas ni tildes, sin mirar dentro de las carpetas con punto */
+    CK(fop_contiene("Canci\303\263n de Mar\303\255a.mp3", "cancion") && fop_contiene("CANCI\303\223N", "ci\303\263n") && fop_contiene("abc", ""), "tildes y mayusculas");
+    CK(!fop_contiene("hola", "holas") && !fop_contiene("", "a") && fop_contiene("a\303\261o", "ano") && fop_contiene("ma\303\221ana", "mana"), "las enes y lo que no esta");
+    base(); mkd("/a/Docs/.oculta"); mkf("/a/Docs/.oculta/nota.txt", "x"); mkf("/a/Docs/Sub/Notas viejas.TXT", "y");
+    {
+        volatile int cancela = 0; volatile uint32_t carp = 0;
+        n_vistos = 0;
+        r = fop_busca(&OPS, "/a/Docs/", "nota", encontrado_f, 0, &cancela, &carp);
+        CK(r == 0 && n_vistos == 2 && carp == 3, "busca: %d encontrados en %u carpetas (Docs, Sub y Vacia)", n_vistos, (unsigned)carp);
+        CK(visto("/a/Docs/nota.txt") && visto("/a/Docs/Sub/Notas viejas.TXT") && !visto("/a/Docs/.oculta/nota.txt"), "los de las carpetas con punto no");
+        n_vistos = 0; tope_vistos = 1;
+        r = fop_busca(&OPS, "/a", "t", encontrado_f, 0, &cancela, &carp);
+        CK(r == 0 && n_vistos == 1, "parar al primero");
+        n_vistos = 0; tope_vistos = 100; cancela = 1;
+        r = fop_busca(&OPS, "/a", "t", encontrado_f, 0, &cancela, &carp);
+        CK(r == FOP_E_CANCELADO && n_vistos == 0, "cancelar");
+        CK(reservas == 0, "sin fugas (%ld)", reservas);
+    }
     limpia();
     printf("test_fop_762: %d comprobaciones, %d fallos\n", ok_n + fallos_n, fallos_n);
     return fallos_n ? 1 : 0;

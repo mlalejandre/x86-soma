@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-580 documentos.
+581 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 767 | [buscar en las subcarpetas](PARCHE_767_BUSCAR.md) |
 | 766 | [fechas y nombres largos en Archivos](PARCHE_766_FECHAS.md) |
 | 765 | [soltar archivos en las aplicaciones](PARCHE_765_SOLTAR.md) |
 | 764 | [arrastrar y soltar](PARCHE_764_ARRASTRAR.md) |

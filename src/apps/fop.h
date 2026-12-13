@@ -75,6 +75,14 @@ int  fop_ejecuta(struct fop_trabajo *t);        /* hace el trabajo; FOP_BIEN, FO
 void fop_termina(struct fop_trabajo *t);        /* libera lo reservado (se puede llamar siempre) */
 int  fop_haz(struct fop_trabajo *t);            /* prepara + ejecuta + termina */
 
+/* SOMA_767_BUSCAR: busca en `raiz` y sus subcarpetas los nombres que contienen `patron` (sin distinguir mayusculas ni tildes;
+ * las carpetas que empiezan por "." no se miran). Llama a `encontrado` por cada uno (lo que devuelva distinto de 0 para la
+ * busqueda). *carpetas cuenta las recorridas. Devuelve 0, FOP_E_CANCELADO o FOP_E_MEMORIA. */
+int  fop_busca(const struct fop_ops *o, const char *raiz, const char *patron,
+               int (*encontrado)(void *ctx, const char *ruta, int es_dir, uint64_t tam), void *ctx,
+               volatile int *cancelar, volatile uint32_t *carpetas);
+int  fop_contiene(const char *nombre, const char *patron);     /* 1 si nombre contiene patron (sin mayusculas ni tildes) */
+
 /* "nombre (copia).ext", "nombre (copia 2).ext"... que no exista en la carpeta `dir`. 0 = bien */
 int  fop_nombre_libre(const struct fop_ops *o, const char *dir, const char *nombre, int es_dir, char *out, uint32_t max);
 /* 1 si `ruta` es `dir` o esta dentro */

@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_767_BUSCAR -->
+### Archivos: buscar en las subcarpetas (767)
+- Intro en el cuadro de búsqueda busca también en todas las carpetas de dentro, sin distinguir mayúsculas ni tildes. Los
+  resultados salen según se encuentran, con su ubicación; Esc para y vuelve. Ver `docs/PARCHE_767_BUSCAR.md`.
+
 <!-- SOMA_766_FECHAS -->
 ### Archivos: fechas y nombres largos (766)
 - Columna «Modificado» («Hoy 14:30», «Ayer», «3 dic 2024»), ordenar por fecha y la fecha en los detalles.

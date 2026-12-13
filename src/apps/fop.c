@@ -386,6 +386,89 @@ void fop_termina(struct fop_trabajo *t)
     t->rs = t->rd = 0; t->buf = 0; t->nbuf = 0;
 }
 
+/* ------------------------------------------------------------------ buscar (SOMA_767_BUSCAR) */
+/* una letra en minusculas y sin tilde (las latinas de dos bytes, 0xC3 xx, pasan a su letra base); devuelve los bytes leidos */
+static int pliega(const char *s, char *c)
+{
+    uint8_t a = (uint8_t)s[0];
+    if (a >= 'A' && a <= 'Z') { *c = (char)(a + 32); return 1; }
+    if (a == 0xC3 && s[1]) {
+        static const char T[65] = "aaaaaaaceeeeiiiidnooooo/ouuuuyts" "aaaaaaaceeeeiiiidnooooo/ouuuuyty";
+        uint8_t b = (uint8_t)s[1];
+        if (b >= 0x80 && b <= 0xBF) { *c = T[b - 0x80]; return 2; }
+    }
+    *c = (char)a;
+    return 1;
+}
+int fop_contiene(const char *nombre, const char *patron)
+{
+    if (!patron || !patron[0]) return 1;
+    if (!nombre) return 0;
+    char p[96]; uint32_t np = 0;
+    for (const char *s = patron; *s && np + 1 < sizeof p; ) s += pliega(s, &p[np++]);
+    for (const char *s = nombre; *s; ) {
+        const char *q = s; uint32_t k = 0; char c;
+        while (k < np && *q) { q += pliega(q, &c); if (c != p[k]) break; k++; }
+        if (k == np) return 1;
+        s += pliega(s, &c);
+    }
+    return 0;
+}
+struct busca_ctx {
+    const struct fop_ops *o; const char *patron;
+    int (*encontrado)(void *ctx, const char *ruta, int es_dir, uint64_t tam); void *ctx;
+    volatile int *cancelar; volatile uint32_t *carpetas;
+    char *r; int parar;
+};
+static int busca_rec(struct busca_ctx *b, uint32_t l, int prof)
+{
+    const struct fop_ops *o = b->o;
+    if (b->cancelar && *b->cancelar) return FOP_E_CANCELADO;
+    if (b->carpetas) (*b->carpetas)++;
+    if (o->cede) o->cede(o->ctx);
+    uint32_t cap = 4096, n = 0; char *ls = 0;
+    for (int vuelta = 0; vuelta < 3 && !ls; vuelta++) {
+        char *x = (char *)o->reserva(o->ctx, cap + 1);
+        if (!x) return FOP_E_MEMORIA;
+        int r = o->lista(o->ctx, b->r, x, cap);
+        if (r < 0) { o->libera(o->ctx, x); return 0; }
+        if ((uint32_t)r <= cap) { x[r] = 0; n = (uint32_t)r; ls = x; }
+        else { o->libera(o->ctx, x); cap = (uint32_t)r + 64; }
+    }
+    if (!ls) return 0;
+    int res = 0;
+    for (uint32_t p = 0; p < n && !res && !b->parar; p += sl(ls + p) + 1) {
+        const char *nom = ls + p;
+        if (!nom[0]) continue;
+        uint32_t l2 = une(b->r, l, nom);
+        if (!l2) continue;
+        uint64_t tam = 0; int dir = 0;
+        if (o->info(o->ctx, b->r, &tam, &dir) == 0) {
+            if (fop_contiene(nom, b->patron) && b->encontrado(b->ctx, b->r, dir, tam)) b->parar = 1;
+            if (dir && nom[0] != '.' && prof + 1 < FOP_PROF && !b->parar) res = busca_rec(b, l2, prof + 1);
+        }
+        b->r[l] = 0;
+        if (b->cancelar && *b->cancelar) res = FOP_E_CANCELADO;
+    }
+    o->libera(o->ctx, ls);
+    return res;
+}
+int fop_busca(const struct fop_ops *o, const char *raiz, const char *patron,
+              int (*encontrado)(void *ctx, const char *ruta, int es_dir, uint64_t tam), void *ctx,
+              volatile int *cancelar, volatile uint32_t *carpetas)
+{
+    struct busca_ctx b;
+    b.o = o; b.patron = patron; b.encontrado = encontrado; b.ctx = ctx; b.cancelar = cancelar; b.carpetas = carpetas; b.parar = 0;
+    b.r = (char *)o->reserva(o->ctx, FOP_RUTA);
+    if (!b.r) return FOP_E_MEMORIA;
+    cpy(b.r, raiz, FOP_RUTA);
+    uint32_t l = sl(b.r);
+    while (l > 1 && b.r[l - 1] == '/') b.r[--l] = 0;
+    int r = busca_rec(&b, l, 0);
+    o->libera(o->ctx, b.r);
+    return r;
+}
+
 int fop_haz(struct fop_trabajo *t)
 {
     int r = fop_prepara(t);
