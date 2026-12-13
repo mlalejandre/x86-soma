@@ -426,9 +426,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   Mac compila en Docker). La imagen del pendrive va en las Releases de GitHub: el historial se limpió de las 40 imágenes viejas
   (`git filter-repo`, de 629 MB a 37 MB).  <!-- SOMA_751_PUBLICAR --> <!-- SOMA_752_PUBLICAR_MAC -->
 - **753** empezar una sesión de cero: `docs/EMPEZAR_SESION.md` (el mensaje del autor), `tools/prepara_sesion.sh` y este archivo.
-- **756-757** la CI del Mac: `test_gestor_app_733` se omite allí; las pruebas de red llevan el cortafuegos de mentira
+- **756-758** la CI del Mac: `test_gestor_app_733` se omite allí; las pruebas de red llevan el cortafuegos de mentira
   (`tests/stubs_cf_off.c`); y `tools/mac_check.py` compila y enlaza las pruebas como en el Mac en cada parche (`github_check.py`)
-  y, con el `cc` del Mac, en `publicar.py`.
+  y, con el `cc` del Mac, en `publicar.py` (758: en una carpeta temporal propia; una herramienta nunca escribe en una carpeta
+  fija que en otro equipo puede no existir).
 
 Para trabajar en Consolas:
 

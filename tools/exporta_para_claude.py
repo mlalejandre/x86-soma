@@ -217,7 +217,7 @@ TEMAS = {
     "github": ([".github/workflows/ci.yml", "Dockerfile", "tools/github_check.py", "tools/compiladores_github.sh", "tests/test_github_ci_645.py",
                 "tools/size_check.py", "tools/boot_smoke.py", "docs/PARCHE_64[02]_*.md", "docs/PARCHE_645_*.md",
                 "tools/audit.py", "tests/test_audit_mac_756.py", "docs/PARCHE_756_*.md",   # SOMA_756_CI_MAC_GESTOR
-                "tools/mac_check.py", "tools/ci_mac/*.py", "tests/test_mac_check_757.py", "tests/stubs_cf_off.c", "docs/PARCHE_757_*.md"],   # SOMA_757_CI_MAC_ENLAZA
+                "tools/mac_check.py", "tools/ci_mac/*.py", "tests/test_mac_check_757.py", "tests/stubs_cf_off.c", "docs/PARCHE_757_*.md", "docs/PARCHE_758_*.md"],   # SOMA_757_CI_MAC_ENLAZA
                "las comprobaciones de GitHub: maquinas fijas, aviso de compilador nuevo y github_check antes de subir (640, 642, 645)"),
     "arranque": (["src/arch/x86_64/progmod.[ch]", "src/arch/x86_64/progz.[ch]", "tools/programas_mod.py", "src/arch/x86_64/pmm_core.h",
                   "linker_x86_64.ld", "grub/grub.cfg", "grub/grub-t480s.cfg", "tests/*programas*_643*", "docs/PARCHE_64[13]_*.md"],

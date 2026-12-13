@@ -65,8 +65,9 @@ def prueba(args, cxx=False, deps=None, cwd=None):
     """Compila (y enlaza, si la orden no lleva -c) para macOS. Devuelve (estado, texto): 'bien', 'falla' o 'nose'."""
     if not fuentes(args) or {"-E", "-M", "-MM"} & set(args):
         return "nose", ""
-    os.makedirs("/tmp/soma_ci_mac", exist_ok=True)
-    fd, out = tempfile.mkstemp(suffix=".o" if "-c" in args else ".bin", dir="/tmp/soma_ci_mac"); os.close(fd)
+    import shutil
+    d = tempfile.mkdtemp(prefix="soma_mac_check_")           # SOMA_758_MAC_NATIVO: una carpeta propia, nunca una fija
+    out = os.path.join(d, "salida.o" if "-c" in args else "salida")
     try:
         z, motivo = orden_zig(args, out, deps, cxx)
         if z is None:
@@ -79,6 +80,4 @@ def prueba(args, cxx=False, deps=None, cwd=None):
             return "bien", ""
         return "falla", "\n".join(err[:40])
     finally:
-        for f in (out, out + ".dSYM"):
-            if os.path.isfile(f):
-                os.unlink(f)
+        shutil.rmtree(d, ignore_errors=True)

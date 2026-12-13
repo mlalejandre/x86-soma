@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_758_MAC_NATIVO -->
+### publicar.py: la comprobación en el Mac funciona de verdad (758)
+- Con el 757, `publicar.py` se negaba a subir con 277 pruebas «que no compilan en el Mac». No eran las pruebas: `mac_check.py`
+  dejaba cada compilación en una carpeta fija de `/tmp` que no creaba. Ahora cada una va a una carpeta temporal propia, lo
+  guardado por el 757 deja de valer, y si falla casi todo a la vez se dice «no comprobado» y no se bloquea la subida.
+  Ver `docs/PARCHE_758_MAC_NATIVO.md`.
+
 <!-- SOMA_757_CI_MAC_ENLAZA -->
 ### La CI del Mac: las pruebas de red enlazan, y se comprueba antes de subir (757)
 - Seis pruebas de la pila de red (`test_tcp_reap`, `test_tcp_send`, `test_tcp_rx`, `test_tcp_446`, `test_arp_191`, `fuzz_net`) no

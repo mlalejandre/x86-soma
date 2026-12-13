@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-571 documentos.
+572 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 758 | [la comprobación de publicar.py en el Mac funciona de verdad](PARCHE_758_MAC_NATIVO.md) |
 | 757 | [la CI del Mac deja de romperse por sorpresa](PARCHE_757_CI_MAC_ENLAZA.md) |
 | 756 | [la CI del Mac, en verde otra vez](PARCHE_756_CI_MAC_GESTOR.md) |
 | 755 | [después de publicar la imagen, la copia sigue limpia](PARCHE_755_LEEME_IMAGEN.md) |

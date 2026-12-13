@@ -76,5 +76,34 @@ if z.hay_zig():
 else:
     print("  (sin zig no se prueban los casos de verdad: pip install ziglang)")
 
+# --- SOMA_758_MAC_NATIVO: el modo del Mac (publicar.py: mac_check --nativo) con el cc de este equipo y SIN /tmp/soma_ci_mac:
+# en el 757 la salida iba a esa carpeta, que en el Mac nadie creaba, y fallaban todas las ordenes
+import shutil, subprocess, tempfile as tf
+if shutil.which("cc"):
+    viejo = tf.tempdir
+    with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as tmp:
+        tf.tempdir = os.path.join(tmp, "nueva")                 # una carpeta temporal que aun no existe, como /tmp/soma_ci_mac en el Mac
+        os.makedirs(tf.tempdir)
+        Path(d, "bien.c").write_text('int main(void) { return 0; }\n')
+        Path(d, "mal.c").write_text('int main(void) { return no_existe(); }\n')
+        raiz = m.RAIZ
+        m.RAIZ = Path(d)
+        try:
+            e, txt = m.nativa({"args": ["-O1", "bien.c", "-o", "build/tests/bien"], "cxx": False})
+            ck(e == "bien", "nativa: un programa bueno compila y enlaza: %s %s" % (e, txt[:200]))
+            e, txt = m.nativa({"args": ["-O1", "-c", "bien.c", "-o", "bien.o"], "cxx": False})
+            ck(e == "bien", "nativa: solo compilar: %s" % e)
+            e, txt = m.nativa({"args": ["-O1", "mal.c", "-o", "mal"], "cxx": False})
+            ck(e == "falla" and "no_existe" in txt, "nativa: uno malo falla con su error: %s" % e)
+            ck(sorted(os.listdir(d)) == ["bien.c", "mal.c"] and os.listdir(tf.tempdir) == [], "nativa no deja nada, ni en la carpeta ni en la temporal")
+        finally:
+            m.RAIZ = raiz; tf.tempdir = viejo
+ck(m.sospechoso(277, 361) and m.sospechoso(20, 30) and not m.sospechoso(19, 20) and not m.sospechoso(30, 361),
+   "si falla casi todo a la vez es la comprobacion, no las pruebas")
+mc = (RAIZ / "tools/mac_check.py").read_text()
+ck('VERSION = "3"' in mc, "lo guardado por el 757 no vale")
+ck(not any("soma_ci_mac" in (RAIZ / f).read_text() for f in ("tools/mac_check.py", "tools/ci_mac/zigmac.py", "tools/ci_mac/maccc.py")),
+   "nada escribe en una carpeta fija que en otro equipo no existe (asi se escapo el fallo del 757: aqui existia)")
+
 print("test_mac_check_757: %d comprobaciones, %d fallos" % (n, fallos))
 sys.exit(1 if fallos else 0)

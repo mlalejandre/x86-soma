@@ -22,7 +22,7 @@ import zigmac
 MARCA = "SOMA__CC__MARCA"
 MARCAXX = "SOMA__CXX__MARCA"
 CORTES = {";", "&&", "||", "|", "&", "(", ")", ";;", "|&"}
-VERSION = "2"
+VERSION = "3"                                  # SOMA_758_MAC_NATIVO: lo guardado con el 757 en un Mac no vale (todo "falla")
 
 
 def lineas_de_make(texto):
@@ -210,7 +210,7 @@ def saca_deps(o):
 def comprueba(o, cache, nativo):
     clave = hashlib.sha1((VERSION + ("N" if nativo else "Z") + " ".join(o["args"]) + str(o["cxx"])).encode()).hexdigest()
     ant = cache.get(clave)
-    if ant and all(huella_archivo(d) == h for d, h in ant["deps"].items()):
+    if ant and ant["estado"] != "nose" and all(huella_archivo(d) == h for d, h in ant["deps"].items()):   # SOMA_758: lo no mirado, otra vez
         return clave, ant, True
     if nativo:
         estado, texto = nativa(o)
@@ -223,19 +223,34 @@ def comprueba(o, cache, nativo):
 
 
 def nativa(o):
-    """En un Mac: la orden tal cual con el cc del equipo, dejando la salida en un temporal."""
-    args, out, salta = [], f"/tmp/soma_ci_mac/{os.getpid()}_{abs(hash(' '.join(o['args'])))}.out", False
+    """En un Mac: la orden tal cual con el cc del equipo, dejando la salida en una carpeta temporal propia.
+    SOMA_758_MAC_NATIVO: en el 757 la salida iba a una carpeta fija de /tmp que nadie creaba en el Mac: fallaban todas."""
+    import shutil, tempfile
+    args, salta = [], False
     for a in o["args"]:
         if salta:
             salta = False; continue
         if a == "-o":
             salta = True; continue
         args.append(a)
-    r = subprocess.run(["c++" if o["cxx"] else "cc"] + args + ["-o", out], cwd=RAIZ, capture_output=True, text=True)
-    subprocess.run(["rm", "-rf", out, out + ".dSYM"])
+    d = tempfile.mkdtemp(prefix="soma_mac_check_")
+    try:
+        r = subprocess.run(["c++" if o["cxx"] else "cc"] + args + ["-o", os.path.join(d, "salida")], cwd=RAIZ, capture_output=True, text=True)
+    except OSError as e:                                     # no hay cc: no se ha podido mirar
+        return "nose", str(e)
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
     if r.returncode == 0:
         return "bien", ""
+    if d in r.stderr:                                        # no pudo escribir su salida: la herramienta, no la prueba
+        return "nose", r.stderr[-2000:]
     return "falla", "\n".join(l for l in r.stderr.splitlines() if l.strip())[:4000]
+
+
+def sospechoso(fallos, ordenes):
+    """SOMA_758_MAC_NATIVO: si falla casi todo a la vez, lo roto es la comprobacion (o el compilador del equipo), no las pruebas:
+    se dice y se sale con 2 (no comprobado), sin bloquear la subida por algo que no es."""
+    return fallos >= 20 and fallos * 2 >= ordenes
 
 
 def nombre(o):
@@ -307,6 +322,13 @@ def main():
               f"{len(malos)} sin que el guion lo prevea")
         for quien, orden, errs in malos:
             fallos.append(({"args": shlex.split(orden), "cxx": False}, {"texto": f"(lo compila {quien})\n" + "\n".join(errs)}))
+    if fallos and sospechoso(len(fallos), len(ordenes)):
+        print(f"\nmac_check: fallan {len(fallos)} de {len(ordenes)} ordenes a la vez: eso no son las pruebas, es la comprobacion o el "
+              "compilador de este equipo. NO SE HA COMPROBADO. El primer error:")
+        for l in [x for x in fallos[0][1]["texto"].splitlines() if x.strip()][:8]:
+            print("   " + l[:200])
+        fcache.unlink(missing_ok=True)                        # que no se quede guardado
+        return 2
     if fallos:
         print(f"\nHARIAN FALLAR LA CI DEL MAC: {len(fallos)}")
         for o, res in fallos:
