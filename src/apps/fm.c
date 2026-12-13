@@ -86,6 +86,7 @@ enum fm_modal_mode {
     FM_MODAL_NONE = 0,
     FM_MODAL_NEW_FILE,
     FM_MODAL_ABRIR_CON,      /* SOMA_768_ARCHIVOS_AUDITORIA */
+    FM_MODAL_LOTE,           /* SOMA_769_RENOMBRAR_LOTE */
     FM_MODAL_NEW_FOLDER,
     FM_MODAL_RENAME,
     FM_MODAL_DELETE_CONFIRM,
@@ -148,6 +149,7 @@ struct fm_inst {
      * y desde el primer elemento), el clic que deja uno solo al soltar y lo tecleado para saltar */
     int ancla, banda, banda_ctrl, colapsa;
     int32_t bx0, by0, bx1, by1; uint64_t banda_t;
+    char lote_otro[128]; uint8_t lote_modo, lote_campo; int lote_n;   /* SOMA_769_RENOMBRAR_LOTE: el campo que no se edita */
     char salta[24]; int salta_n; uint64_t salta_t;
     /* SOMA_764_ARRASTRAR: donde se pulso (para empezar a arrastrar al moverse) y, como destino, la carpeta resaltada */
     int pulsa; int32_t pulsa_x, pulsa_y;
@@ -664,6 +666,7 @@ static void fm_abrir_con_hazlo(void);
 static int  fm_ac_fila(uint32_t my0, int32_t my);
 static void fm_ac_dibuja(uint32_t mx, uint32_t my, uint32_t mw);
 static int fm_ac_n, fm_ac_sel, fm_ocultos;
+static void fm_lote_dibuja(uint32_t mx, uint32_t my, uint32_t mw, uint64_t now);   /* SOMA_769_RENOMBRAR_LOTE (fm_lote.inc) */
 #define FM_FAV_MAX 12
 static char fm_fav[FM_FAV_MAX][FM_PATH];
 static int fm_fav_n, fm_fav_cargado;
@@ -1578,7 +1581,7 @@ static int fm_menu_enabled(int id) {
     switch (id) {
     case FMI_OPEN: case FMI_PATH: case FMI_CODE: case FMI_NOTE: case FMI_RECUPERA: case FMI_UBICA: return it != 0;
     case FMI_VACIA: return pap_cuenta() > 0;                                          /* SOMA_603 */
-    case FMI_REN: return it && it->store != ST_VIRT && fm_n_sel() <= 1;                    /* SOMA_763: de uno en uno */
+    case FMI_REN: return (it && it->store != ST_VIRT) || fm_n_sel() > 1;                   /* SOMA_769: tambien varios a la vez */
     case FMI_CUT: case FMI_COPY: case FMI_DEL: return (it && it->store != ST_VIRT) || fm_n_sel() > 1;
     case FMI_PASTE: return fm_real() && clip_kind && clip_kind() != 0;
     case FMI_NFOL: case FMI_NFIL: case FMI_ORG: return fm_real();
@@ -1615,6 +1618,7 @@ static void fm_draw_menu(void) {
         int en = fm_menu_enabled(m[i].id), hot = en && i == fm_ctx_hover;
         const char *lab = m[i].label;
         if (m[i].id == FMI_VIEW) lab = fm_mode == 1 ? "Ver como lista" : "Ver como iconos";
+        if (m[i].id == FMI_REN && fm_n_sel() > 1) lab = "Renombrar en lote...";            /* SOMA_769 */
         if (m[i].id == FMI_OCULTOS) lab = fm_ocultos ? "Ocultar archivos ocultos" : "Mostrar archivos ocultos";   /* SOMA_768 */
         if (m[i].id == FMI_FAV) { struct fm_item *fi = fm_sel_item(); const char *r = fm_ctx_kind ? current_folder : (fi ? fi->full_path : "");
             lab = fm_es_fav(r) >= 0 ? "Quitar de favoritos" : "A\303\261adir a favoritos"; }
@@ -1669,6 +1673,7 @@ static void fm_usage(int32_t x, int32_t y, int32_t w, const char *label, const c
 static void fm_modal_rect(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, uint32_t *mx, uint32_t *my, uint32_t *mw, uint32_t *mh) {
     *mw = 440; *mh = (modal_mode == FM_MODAL_ORGANIZE) ? 196 : (modal_mode == FM_MODAL_DELETE_CONFIRM ? 158 : 184);
     if (modal_mode == FM_MODAL_ABRIR_CON) *mh = (uint32_t)(52 + 34 * fm_ac_n + 64);    /* SOMA_768 */
+    if (modal_mode == FM_MODAL_LOTE) { *mw = 480; *mh = 330; }                        /* SOMA_769 */
     *mx = wx + (ww > *mw ? (ww - *mw) / 2 : 10);
     *my = wy + (wh > *mh ? (wh - *mh) / 2 : 10);
 }
@@ -1689,6 +1694,8 @@ static void fm_draw_modal(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32
         ftx((int32_t)(mx + mw - 106) + (86 - ftw("Cancelar", 13)) / 2, (int32_t)oby, 32, "Cancelar", 13, KC_TXT, 0);
         return;
     }
+    if (modal_mode == FM_MODAL_LOTE) fm_lote_dibuja(mx, my, mw, now);                 /* SOMA_769_RENOMBRAR_LOTE */
+    else {
     const char *t = "Accion";
     if (modal_mode == FM_MODAL_NEW_FILE)            t = "Nuevo archivo";
     else if (modal_mode == FM_MODAL_NEW_FOLDER)     t = "Nueva carpeta";
@@ -1730,10 +1737,11 @@ static void fm_draw_modal(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32
         else ftx(fx, fy + 38, 16, "Intro: aceptar    Esc: cancelar    Ctrl+A: seleccionar todo", 11, KC_FAINT, 0);
         /* SOMA_766_FECHAS: fuera el diagnostico temporal del 273 (contaba las teclas del dialogo) */
     }
+    }
     int del = (modal_mode == FM_MODAL_DELETE_CONFIRM);
     uint32_t ok_x = mx + mw - 210, by = my + mh - 50;
     fb_fill_rounded_rect((int32_t)ok_x, (int32_t)by, 96, 32, 8, del ? 0x00C2283A : KC_PRIMARY);
-    const char *okl = del ? "Eliminar" : (modal_mode == FM_MODAL_ORGANIZE ? "Organizar" : "Aceptar");
+    const char *okl = del ? "Eliminar" : (modal_mode == FM_MODAL_ORGANIZE ? "Organizar" : (modal_mode == FM_MODAL_LOTE ? "Renombrar" : "Aceptar"));
     ftx((int32_t)ok_x + (96 - ftw(okl, 13)) / 2, (int32_t)by, 32, okl, 13, 0x00FFFFFF, 1);
     uint32_t can_x = mx + mw - 106;
     fb_fill_rounded_rect((int32_t)can_x, (int32_t)by, 86, 32, 8, 0x00252E40);
@@ -2380,7 +2388,10 @@ static void fm_ask_delete(void) {
     if (it->store == ST_BIG) { str_copy(modal_target, "BIGFS:", sizeof(modal_target)); ap(modal_target, sizeof(modal_target), it->full_path); }
     else str_copy(modal_target, it->full_path, sizeof(modal_target));
 }
+static void fm_ask_lote(void);
+static int fm_renombra_ruta(int store, int es_dir, const char *de, const char *a);
 static void fm_ask_rename(void) {
+    if (fm_n_sel() > 1) { fm_ask_lote(); return; }                  /* SOMA_769_RENOMBRAR_LOTE: varios a la vez */
     struct fm_item *it = fm_sel_item();
     if (!it) return;
     if (it->store == ST_VIRT) { fm_say("Las categorias de la Biblioteca no se pueden renombrar"); return; }
@@ -2479,7 +2490,8 @@ static void fm_organize(void) {
 static void fm_undo(void) {
     int ok = 0, bad = 0;
     for (int i = undo_n - 1; i >= 0; --i) {
-        if (fm_move(undo_log[i].store, undo_log[i].to, undo_log[i].from) == 0) ok++; else bad++;
+        int st769 = undo_log[i].store & 0x7F, dir769 = (undo_log[i].store & 0x80) != 0;   /* SOMA_769: 0x80 = una carpeta renombrada */
+        if ((dir769 ? fm_renombra_ruta(st769, 1, undo_log[i].to, undo_log[i].from) : fm_move(st769, undo_log[i].to, undo_log[i].from)) == 0) ok++; else bad++;
         if (undo_log[i].store == ST_BIG) {      /* quitar la carpeta de categoria si ha quedado vacia */
             char dir[FM_PATH]; fm_get_parent_folder(undo_log[i].to, dir, sizeof(dir));
             for (int c = 0; c < FM_NCAT; ++c)
@@ -2497,11 +2509,14 @@ static void fm_undo(void) {
 
 static int fm_valid_name(const char *n) { return fm_ed_name_ok(n); }      /* SOMA_273_ARCHIVOS: tambien sin : * ? " < > | \\ ni punto o espacio al final */
 
+#include "fm_lote.inc"        /* SOMA_769_RENOMBRAR_LOTE: renombrar varios a la vez */
+
 static void fm_modal_confirm(void) {
     enum fm_modal_mode mode = modal_mode;
     modal_mode = FM_MODAL_NONE;
     if (mode == FM_MODAL_ORGANIZE) { fm_organize(); return; }
     if (mode == FM_MODAL_ABRIR_CON) { fm_abrir_con_hazlo(); return; }   /* SOMA_768_ARCHIVOS_AUDITORIA */
+    if (mode == FM_MODAL_LOTE) { fm_lote_hazlo(); return; }            /* SOMA_769_RENOMBRAR_LOTE */
 
     if (mode == FM_MODAL_NEW_FILE || mode == FM_MODAL_NEW_FOLDER) {
         if (!fm_valid_name(modal_input)) { modal_mode = mode; str_copy(modal_err, "Nombre no v\xC3\xA1lido: no puede estar vac\xC3\xADo ni llevar / \\ : * ? \" < > |", sizeof(modal_err)); return; }
@@ -2540,11 +2555,8 @@ static void fm_modal_confirm(void) {
         char parent[FM_PATH], nf[FM_PATH];
         fm_get_parent_folder(it->full_path, parent, sizeof(parent));
         fm_build_path(parent, modal_input, nf, sizeof(nf));
-        int rc;
-        if (it->store == ST_RAM && (!fm_puede(it->full_path) || !fm_puede(nf))) return;   /* SOMA_268_ACCESO */
-        if (it->is_dir && it->store == ST_RAM && fm_es_unid(nf)) rc = vfs_unid_rename(it->full_path, nf);
-        else if (it->is_dir && it->store == ST_RAM) rc = fm_rename_ram_dir(it->full_path, nf);
-        else rc = fm_move(it->store, it->full_path, nf);
+        int rc = fm_renombra_item(it, nf);                             /* SOMA_769: el mismo camino que en lote */
+        if (rc == -5) return;                                           /* SOMA_268_ACCESO: ya lo ha dicho */
         if (rc != 0) fm_say("No se pudo renombrar (el nombre ya existe o es demasiado largo)");
         else fm_say("Renombrado");
         lib_dirty = 1; fm_reload();
@@ -2653,6 +2665,7 @@ int fm_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint
 
     if (modal_mode != FM_MODAL_NONE) {
         uint32_t bx, by, mw, mh; fm_modal_rect(win_x, win_y, win_w, win_h, &bx, &by, &mw, &mh);
+        if (modal_mode == FM_MODAL_LOTE && fm_lote_click(bx, by, mw, mx, my)) return 0;        /* SOMA_769_RENOMBRAR_LOTE */
         if (modal_mode == FM_MODAL_ABRIR_CON && mx >= (int32_t)bx && mx < (int32_t)(bx + mw)) {   /* SOMA_768: una fila; doble clic abre */
             int f = fm_ac_fila(by, my);
             if (f >= 0) {
@@ -2924,6 +2937,7 @@ void fm_handle_key(char c) {
             return;
         }
         if (modal_mode == FM_MODAL_ORGANIZE || modal_mode == FM_MODAL_DELETE_CONFIRM) return;       /* solo Intro/Esc */
+        if (modal_mode == FM_MODAL_LOTE && c == 9) { fm_lote_campo(!FMI->lote_campo); return; }   /* SOMA_769: Tab, el otro campo */
         struct fm_ed e; fm_ed_load(&e);
         modal_err[0] = '\0';
         if (c == '\b' || (uint8_t)c == 127) fm_ed_back(&e);
@@ -2935,6 +2949,7 @@ void fm_handle_key(char c) {
         else if (c == 1) fm_ed_select_all(&e);                /* Ctrl+A */
         else if (fm_ed_char_ok(c) || (uint8_t)c >= 128) fm_ed_insert(&e, c);       /* los bytes UTF-8 (tildes, enes) pasan tal cual */
         fm_ed_store(&e);
+        if (modal_mode == FM_MODAL_LOTE) fm_lote_revisa();                 /* SOMA_769: lo que se ve se actualiza al escribir */
         return;
     }
     /* SOMA_763_SELECCION_MULTIPLE: las teclas de siempre. Las flechas, Inicio, Fin, RePag y AvPag mueven el foco (con Mayus marcan
@@ -2978,7 +2993,7 @@ void fm_handle_key(char c) {
     if (ctl && !ext) {
         if (c == 1) { struct fms s = fm_fms(); if (s.m) fms_todo(&s); if (selected_idx < 0 && file_count) fm_foco(0); return; }   /* Ctrl+A */
         if (c == 14) { fm_new_item(shf ? 0 : 1); return; }                               /* Ctrl+N carpeta, Ctrl+Mayus+N archivo */
-        if (c == 18) { if (it) fm_ask_rename(); return; }                                 /* Ctrl+R */
+        if (c == 18) { if (it || fm_n_sel() > 1) fm_ask_rename(); return; }               /* Ctrl+R (SOMA_769: tambien varios) */
         if (c == 26) { if (undo_n > 0) fm_undo(); return; }                               /* Ctrl+Z */
         if (c == 6) { fm_search_active = 1; return; }                                     /* Ctrl+F: buscar */
         if (c == 8) { fm_ocultos_cambia(); return; }                                      /* SOMA_768: Ctrl+H, ver los ocultos */

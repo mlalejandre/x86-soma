@@ -54,7 +54,7 @@ ck("fm_n_sel() > 1" in funcion(fm, "int fm_clip_op(int op) {") and '"\\n"' in fu
 ck("int nsel = fm_n_sel();" in funcion(fm, "static void fm_ask_delete(void) {") and "nsel > 1" in funcion(fm, "static void fm_ask_delete(void) {"), "eliminar: todos")
 ck("FM_MODAL_DELETE_CONFIRM && fm_n_sel() > 1" in fm, "la confirmacion borra todos")
 ck("elementos seleccionados" in fm, "el panel de detalles resume la seleccion")
-ck("case FMI_REN: return it && it->store != ST_VIRT && fm_n_sel() <= 1;" in fm, "renombrar, de uno en uno")
+ck("case FMI_REN: return (it && it->store != ST_VIRT) || fm_n_sel() > 1;" in fm, "renombrar: uno o varios a la vez (769)")
 ck('"Ctrl+R", FMI_REN' in fm and '"Ctrl+N", FMI_NFOL' in fm, "el menu ensena las teclas nuevas")
 
 cl = lee("src/ui/clipboard.c")

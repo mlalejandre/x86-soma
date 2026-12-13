@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_769_RENOMBRAR_LOTE -->
+### Archivos: renombrar varios a la vez (769)
+- Con varios seleccionados, Renombrar numera («Vacaciones 1.jpg», «Vacaciones 2.jpg»...) o reemplaza un texto en todos; se ve
+  cómo quedarán, no deja nombres repetidos y Ctrl+Z lo deshace. Ver `docs/PARCHE_769_RENOMBRAR_LOTE.md`.
+
 <!-- SOMA_768_ARCHIVOS_AUDITORIA -->
 ### Archivos: abrir con, favoritos, ocultos y expulsar un USB (768)
 - «Abrir con...» con las aplicaciones que le van primero; favoritos en la barra lateral; los archivos ocultos no se ven (Ctrl+H
