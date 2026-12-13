@@ -172,6 +172,16 @@ uint32_t audio_sys_flush(void)
 }
 
 uint32_t audio_sys_fifo_bytes(void) { return sizeof g_fifo; }
+/* SOMA_759_BANCO_SNES: cuanto sonido hay por delante de lo que esta sonando (la cola y lo ya colocado en la tarjeta), en ms */
+uint32_t audio_sys_por_delante_ms(void)
+{
+    if (!g_open) return 0;
+    kmutex_lock(&g_lock);
+    uint64_t b = g_audio.fifo_fill + (g_audio.started && g_audio.placed > g_audio.played ? g_audio.placed - g_audio.played : 0);
+    uint32_t r = g_audio.rate;
+    kmutex_unlock(&g_lock);
+    return r ? (uint32_t)(b * 1000u / ((uint64_t)r * AUDIO_FRAME)) : 0;
+}
 void audio_sys_set_tap(audio_tap_fn f) { g_tap = f; }          /* SOMA_179_T480S */
 
 void audio_sys_close(int drain)

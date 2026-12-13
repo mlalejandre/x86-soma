@@ -430,6 +430,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   (`tests/stubs_cf_off.c`); y `tools/mac_check.py` compila y enlaza las pruebas como en el Mac en cada parche (`github_check.py`)
   y, con el `cc` del Mac, en `publicar.py` (758: en una carpeta temporal propia; una herramienta nunca escribe en una carpeta
   fija que en otro equipo puede no existir).
+- **759** medir las consolas: `make banco-emu` (ms por cuadro de la Super Nintendo y de cada modo de imagen, con la ROM pesada
+  `tests/snes_banco_759.py`) y `megadrive medir` en SOMA (tirones en pantalla, coste de emular y filtrar, sonido). Antes de
+  tocar la velocidad de una consola o de un modo de imagen, medir con los dos y comparar después. Plan: 761 el ritmo con sonido,
+  762 los modos de imagen (el CRT), 763 la imagen de la SNES si hace falta (`docs/PARCHE_759_BANCO_SNES.md`).
 
 Para trabajar en Consolas:
 

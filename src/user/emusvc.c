@@ -48,6 +48,7 @@ static uint8_t *g_pila;
 static int g_hilos = 1;                          /* 0: el nucleo no los da (sin nucleos secundarios) o uno fallo */
 static struct emu_hilo g_h;
 
+static inline uint64_t ciclos(void) { uint32_t lo, hi; __asm__ volatile ("rdtsc" : "=a"(lo), "=d"(hi)); return (uint64_t)hi << 32 | lo; }   /* SOMA_759_BANCO_SNES */
 /* mandos, el cuadro, la imagen y el sonido; lo ultimo, la respuesta (hecho = seq): con el hilo en un nucleo secundario, el nucleo 0
  * la ve en cuanto acaba, sin esperar a que este proceso se entere */
 static void cuadro_entero(uint32_t seq, int nucleo)
@@ -57,7 +58,10 @@ static void cuadro_entero(uint32_t seq, int nucleo)
     if (S->extra) S->extra(E, C->a[5]);                                      /* SOMA_691_ATARI_MANDOS */
     if (S->teclado) { uint8_t k[32]; for (int i = 0; i < 32; i++) k[i] = C->teclas[i]; S->teclado(E, k); }   /* SOMA_705_MSX */
     int dibuja = C->a[3] != 0;
+    uint64_t t0 = ciclos();                                                  /* SOMA_759_BANCO_SNES: lo que tarda cada parte */
     S->cuadro(E, dibuja);
+    uint64_t t1 = ciclos();
+    C->t_emu = t1 - t0 > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)(t1 - t0); C->t_fil = 0;
     int w = 0, h = 0, st = 0;
     if (dibuja) {
         const uint32_t *p = S->imagen(E, &w, &h, &st);
@@ -69,7 +73,10 @@ static void cuadro_entero(uint32_t seq, int nucleo)
         r[2] = S->ancho_tv(E, w);
         uint32_t fl = C->a[4], modo = EMU_F_MODO(fl), ow = EMU_F_ANCHO(fl), oh = EMU_F_ALTO(fl);   /* SOMA_695_FILTROS */
         if (modo && g_ef && ow && oh && ow <= EMU_FIL_W && oh <= EMU_FIL_H && w > 0 && h > 0) {
+            uint64_t f0 = ciclos();
             ef_aplica(g_ef, (int)modo, p, w, h, st, (uint32_t *)(void *)(SH + EMU_FIL_OFF), (int)ow, (int)oh);
+            uint64_t f1 = ciclos();
+            C->t_fil = f1 - f0 > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)(f1 - f0 ? f1 - f0 : 1);
             C->fil_w = (int32_t)ow; C->fil_h = (int32_t)oh;
         } else C->fil_w = C->fil_h = 0;
     }

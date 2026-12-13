@@ -42,6 +42,16 @@
 #include "emu_abi.h"
 extern const uint8_t _binary_emusvc_elf_start[], _binary_emusvc_elf_end[];
 #endif
+#include "emu_medida.h"     /* SOMA_759_BANCO_SNES: megadrive medir */
+#ifndef WEB_HOST_TEST
+#include "sysinfo.h"
+#include "arch.h"
+#define MED_CICLOS() arch_cycle_counter()                    /* el contador del procesador y cuantos da por milisegundo */
+#define MED_POR_MS tsc_ticks_per_ms
+#else
+#define MED_CICLOS() ((uint64_t)timer_get_uptime_ms() * 1000u)
+#define MED_POR_MS 1000u
+#endif
 
 extern int keyboard_ctrl_held(void);
 extern int keyboard_shift_held(void);
@@ -1058,6 +1068,13 @@ static int x_pal(void)
     return S->pal(E);
 #endif
 }
+/* SOMA_759_BANCO_SNES: megadrive medir. g_med lo escribe el hilo de la partida (y em_visto, el de la ventana); la orden pide
+ * empezar con g_med_pide y el hilo la pone a cero, asi no se cruzan. */
+static struct emu_med g_med;
+static volatile int g_med_pide;                                          /* 1 = empezar de cero */
+static uint32_t g_med_emu, g_med_fil;                                    /* lo que dijo el ultimo cuadro (us) */
+static uint32_t us_de(uint64_t ciclos) { uint64_t t = MED_POR_MS ? ciclos * 1000u / MED_POR_MS : 0; return t > 0xFFFFFFFFu ? 0xFFFFFFFFu : (uint32_t)t; }
+static uint64_t ahora_us(void) { return MED_POR_MS ? MED_CICLOS() * 1000u / MED_POR_MS : timer_get_uptime_ms() * 1000u; }
 /* mandos, un cuadro (dibujado o no) y su sonido: devuelve los pares de muestras en g_audio_buf (<0 si la consola se paro) */
 static int x_cuadro(int dibuja)
 {
@@ -1070,6 +1087,7 @@ static int x_cuadro(int dibuja)
     int n = g_rctl->r[3], pal = g_rctl->r[4], nu = g_rctl->r[5] ? g_rctl->r[6] : 0;
     g_interr = (uint32_t)g_rctl->r[7];
     g_r_pal = pal != 0; g_r_nucleo = nu > 0 && nu < 256 ? nu : 0;
+    g_med_emu = us_de(g_rctl->t_emu); g_med_fil = us_de(g_rctl->t_fil);   /* SOMA_759_BANCO_SNES */
     if (dibuja) copia_frente();
     if (n < 0 || n > (int)EMU_AUD_PARES) n = 0;
     if (n) r_cp(EMU_AUD_OFF, (uint8_t *)g_audio_buf, (uint32_t)n * 4u, 0);
@@ -1078,9 +1096,12 @@ static int x_cuadro(int dibuja)
     S->mandos(E, g_botones | g_pad[0] | botones_ventana(), g_pad[1], g_seis);
     if (S->extra) S->extra(E, extra_ventana());                          /* SOMA_691_ATARI_MANDOS */
     if (S->teclado) { uint8_t k[32]; teclas_pc(k); S->teclado(E, k); }   /* SOMA_705_MSX */
+    uint64_t c0 = MED_CICLOS();                                  /* SOMA_759_BANCO_SNES */
     emu_cuadro(dibuja);
+    uint64_t c1 = MED_CICLOS();
     g_interr = S->interruptores ? S->interruptores(E) : 0;                                                  /* SOMA_449_CONSOLAS */
     if (dibuja) copia_frente();
+    g_med_emu = us_de(c1 - c0); g_med_fil = g_filtro && dibuja ? us_de(MED_CICLOS() - c1) : 0;
     return S->saca(E, g_audio_buf, 2048);
 #endif
 }
@@ -1088,11 +1109,17 @@ static void emu_hilo(void *arg)
 {
     (void)arg;
     int audio = 0, saltar = 0, saltos = 0, cuadros = 0, saltados = 0;
-    uint64_t siguiente = 0, t_fps = timer_get_uptime_ms(), t_sram = 0, t_jt = 0;
+    uint64_t siguiente = 0, t_fps = timer_get_uptime_ms(), t_sram = 0, t_jt = 0, t_med = 0;
     while (g_hilo_vivo) {
         if (g_orden) { g_ocupado = 1; orden(); g_ocupado = 0; }
         uint64_t ahora = timer_get_uptime_ms();
         int activo = g_jugando && !g_pausa && ahora - g_ult_tick < 500;
+        if (g_med_pide) { g_med_pide = 0; em_reinicia(&g_med); g_med.activa = 1; t_med = 0; }   /* SOMA_759_BANCO_SNES */
+        if (g_med.activa) {
+            if (activo && t_med && ahora > t_med && ahora - t_med < 1000) g_med.jugado_ms += ahora - t_med;
+            if (!activo && t_med) em_pausa(&g_med);
+            t_med = activo ? ahora : 0;
+        }
         if (activo && t_jt && ahora > t_jt) jt_cuenta(ahora - t_jt);    /* SOMA_696_JUEGOTECA: el tiempo jugado */
         t_jt = activo ? ahora : 0;
         if (!activo) {
@@ -1115,7 +1142,7 @@ static void emu_hilo(void *arg)
             if (audio_sys_status(st) == 0) {
                 uint32_t fifo = audio_sys_fifo_bytes();
                 uint64_t cola = fifo > st[0] ? fifo - st[0] : 0;
-                if (cola > (uint64_t)FREC * 4u * 60u / 1000u) { thread_sleep(2); continue; }    /* con 60 ms en cola, a esperar */
+                if (cola > (uint64_t)FREC * 4u * 60u / 1000u) { if (g_med.activa) em_espera(&g_med, 2); thread_sleep(2); continue; }    /* con 60 ms en cola, a esperar */
                 atras = cola < (uint64_t)FREC * 4u * 20u / 1000u;                               /* quedan menos de 20 ms */
             }
         } else {
@@ -1127,9 +1154,17 @@ static void emu_hilo(void *arg)
             if (t > siguiente + 100000) siguiente = t;
         }
         int pinta = !saltar;
+        uint64_t c0 = MED_CICLOS();                              /* SOMA_759_BANCO_SNES */
         int n = x_cuadro(pinta);                                         /* SOMA_577: en su proceso */
         if (n < 0) continue;
+        uint64_t c1 = MED_CICLOS();
         if (audio && n) (void)audio_sys_write(g_audio_buf, (uint32_t)n * 4u);
+        if (g_med.activa) {
+            if (atras) g_med.atras++;
+            em_cuadro(&g_med, pinta, ahora_us(), g_med_emu, pinta ? g_med_fil : 0, us_de(c1 - c0));
+            if (audio) { uint64_t st[3]; uint32_t h = audio_sys_status(st) == 0 ? (uint32_t)st[2] : 0;
+                         em_sonido(&g_med, 1, audio_sys_por_delante_ms(), us_de(MED_CICLOS() - c1), h); }
+        }
         if (atras && saltos < 3) { saltar = 1; saltos++; } else { saltar = 0; saltos = 0; }
         if (pinta) cuadros++; else saltados++;                           /* SOMA_718: el contador dice los que se ven, no los que se emulan */
         if (ahora - t_fps >= 1000) { g_fps = cuadros; cuadros = 0; g_saltados = saltados; saltados = 0; t_fps = ahora; }
@@ -1832,7 +1867,8 @@ int md_app_tick(void)
     for (int i = 0; i < 256; i++) g_ant[i] = (uint8_t)pulsada((uint8_t)i);
     int rs = 0;                                                          /* SOMA_743: un cuadro nuevo del juego, y nada mas */
     {   static uint32_t perd; static uint64_t t_perd;                    /* SOMA_748: cuadros que llegaron y no se mostraron */
-        if (g_seq != g_seq_visto) { uint32_t d = g_seq - g_seq_visto; if (d > 1 && d < 100 && g_jugando && !g_pausa) perd += d - 1; g_seq_visto = g_seq; rs = 1; }
+        if (g_seq != g_seq_visto) { uint32_t d = g_seq - g_seq_visto; if (d > 1 && d < 100 && g_jugando && !g_pausa) perd += d - 1; g_seq_visto = g_seq; rs = 1;
+                                    if (g_med.activa && g_jugando && !g_pausa) em_visto(&g_med, ahora_us()); }   /* SOMA_759_BANCO_SNES */
         if (ahora - t_perd >= 1000) { g_perdidos = g_jugando && !g_pausa ? (int)perd : 0; perd = 0; t_perd = ahora; } }
     if (g_ocupado || g_orden) r = 1;
     if (jc_tick()) r = 1;                                                /* SOMA_698_CARATULAS: llego una caratula o acabo una descarga */
@@ -2393,7 +2429,28 @@ int md_cmd(const char *args, char *out, uint32_t max)
         }
         if (!g_nlib) { put(out, max, &p, "No he encontrado juegos en "); put(out, max, &p, roms_dir()); put(out, max, &p, ", /usuario, /usb ni /tmp.\n"); }
         for (int i = 0; i < g_nlib; i++) { put(out, max, &p, "  "); put(out, max, &p, g_lib[i].ruta); put(out, max, &p, "\n"); }
-        put(out, max, &p, "Consolas: Mega Drive, Master System, Game Gear, NES, Super Nintendo, Atari 2600 y Neo Geo.\nUso: megadrive <rom> | megadrive ventana | megadrive pausa | megadrive guarda [n] | megadrive carga [n] | megadrive para | megadrive nucleo on|off | megadrive consola reset|select|dif1|dif2|color|paddles | megadrive ficha [juego] | megadrive caratulas [descarga]\nJuegoteca: megadrive juegoteca [consola|favoritos|recientes|tengo] | megadrive busca <texto> | megadrive nota <juego> <1-10> | megadrive favorito <juego> | megadrive estado <juego> <estado> | megadrive apunta <juego>: <texto>\nDeconstructor (Game Boy, Color y Mega Drive): megadrive deconstruye <juego> | megadrive reconstruye [juego] | megadrive deconstructor\n");   /* SOMA_731 */
+        put(out, max, &p, "Consolas: Mega Drive, Master System, Game Gear, NES, Super Nintendo, Atari 2600 y Neo Geo.\nUso: megadrive <rom> | megadrive ventana | megadrive pausa | megadrive medir | megadrive guarda [n] | megadrive carga [n] | megadrive para | megadrive nucleo on|off | megadrive consola reset|select|dif1|dif2|color|paddles | megadrive ficha [juego] | megadrive caratulas [descarga]\nJuegoteca: megadrive juegoteca [consola|favoritos|recientes|tengo] | megadrive busca <texto> | megadrive nota <juego> <1-10> | megadrive favorito <juego> | megadrive estado <juego> <estado> | megadrive apunta <juego>: <texto>\nDeconstructor (Game Boy, Color y Mega Drive): megadrive deconstruye <juego> | megadrive reconstruye [juego] | megadrive deconstructor\n");   /* SOMA_731 */
+        return 1;
+    }
+    if (palabra(args, "medir")) {                                       /* SOMA_759_BANCO_SNES: la primera vez empieza, la segunda informa */
+        if (!g_med.activa) {
+            g_med_pide = 1;
+            put(out, max, &p, "Midiendo. Juega al menos 30 segundos con la ventana de Consolas delante (sin pausa) y vuelve a escribir "
+                              "megadrive medir: dir\303\251 cada cu\303\241nto llega un cuadro a la pantalla, lo que tarda cada parte y "
+                              "c\303\263mo va el sonido. Para comparar, mide una vez con sonido y otra sin \303\251l, y con y sin modo de imagen.");
+            return 1;
+        }
+        static struct emu_med m;                                         /* una copia: el hilo de la partida sigue escribiendo */
+        m = g_med; g_med.activa = 0;
+        m.titulo[0] = m.sistema[0] = m.filtro_txt[0] = 0;
+        cat(m.titulo, g_titulo, sizeof m.titulo); cat(m.sistema, S ? S->nombre : "", sizeof m.sistema); cat(m.filtro_txt, ef_nombre(g_filtro), sizeof m.filtro_txt);
+        m.filtro = g_filtro; m.dest_w = g_filtro ? g_dest_w : 0; m.dest_h = g_filtro ? g_dest_h : 0;
+#ifdef EMU_REMOTO
+        if (g_ridx >= 0) { m.sis_w = g_rctl->r[0]; m.sis_h = g_rctl->r[1]; }
+#endif
+        uint32_t n = em_informe(&m, out, max);
+        if (n && vfs_write("/usuario/medida_consolas.txt", out, n) == (int)n)
+            { p = n; put(out, max, &p, "(Guardado tambi\303\251n en /usuario/medida_consolas.txt)\n"); }
         return 1;
     }
     if ((r = palabra(args, "pide"))) {                                   /* SOMA_726_JUGADOR: megadrive pide quiero jugar al sonic */

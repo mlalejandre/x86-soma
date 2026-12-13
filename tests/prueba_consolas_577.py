@@ -31,6 +31,7 @@ def rom_md_zip(ruta):   # SOMA_738_ZIP: la ROM de la Mega Drive dentro de un .zi
 CONSOLAS = [('md', 'md', rom_md), ('mdzip', 'zip', rom_md_zip), ('md718', 'md', rom_gen('md_rom_718.py')),   # SOMA_718_MD_FLUIDEZ: 80 sprites y DMA en cada cuadro
             ('sms', 'sms', rom_gen('sms_rom_378.py')), ('nes', 'nes', rom_gen('nes_rom_379.py')),
             ('snes', 'sfc', rom_gen('snes_rom_380.py')), ('a26', 'a26', rom_gen('a26_rom_690.py')),   # SOMA_690_ATARI2600
+            ('snesbanco', 'sfc', rom_gen('snes_banco_759.py')),   # SOMA_759_BANCO_SNES: la ROM pesada y megadrive medir
             ('sg', 'sg', rom_gen('sg_rom_703.py')),   # SOMA_703_SG1000
             ('coleco', 'col', lambda ruta: (subprocess.run([sys.executable, os.path.join(RAIZ, 'tests', 'cv_rom_704.py'), ruta], check=True), subprocess.run([sys.executable, os.path.join(RAIZ, 'tests', 'cv_bios_704.py'), ruta + '.bios'], check=True))),   # SOMA_704_COLECOVISION: con su BIOS de prueba
             ('msx', 'rom', lambda ruta: (subprocess.run([sys.executable, os.path.join(RAIZ, 'tests', 'msx_rom_705.py'), ruta], check=True), subprocess.run([sys.executable, os.path.join(RAIZ, 'tests', 'msx_bios_705.py'), ruta + '.bios'], check=True))),   # SOMA_705_MSX
@@ -63,6 +64,8 @@ def una(c):
     ordenes = ['@9000', abre, '@8000', 'megadrive', 'megadrive guarda 2', 'megadrive carga 2']
     if nombre == 'snes':                 # SOMA_695_FILTROS: la imagen CRT, hecha en el proceso de la consola
         ordenes += ['megadrive imagen crt', '@2500', 'megadrive imagen', 'megadrive imagen nitida']
+    if nombre == 'snesbanco':            # SOMA_759_BANCO_SNES: medir mientras se juega, con la imagen CRT
+        ordenes += ['megadrive medir', 'megadrive imagen crt', '@8000', 'megadrive medir', 'megadrive imagen nitida']
     if nombre == 'a26':                  # SOMA_691_ATARI_MANDOS: los interruptores de la consola
         ordenes += ['megadrive consola dif1', 'megadrive consola color', '@400', 'megadrive juegos', 'megadrive consola reset']
         ordenes += ['megadrive ficha', 'megadrive ficha Metal Slug']   # SOMA_696_JUEGOTECA
@@ -160,6 +163,13 @@ def una(c):
                     ('md: reconstruida identica (%s)' % d2.strip()[-60:], 'reconstruida: id\u00e9ntica a la original' in d2)]
     if nombre == 'snes':
         pruebas += [('snes: imagen CRT filtrada en ring 3 (%s)' % bloque('megadrive imagen').strip(), 'CRT (' in bloque('megadrive imagen') and 'filtrada en el proceso' in bloque('megadrive imagen'))]
+    if nombre == 'snesbanco':            # SOMA_759_BANCO_SNES
+        m = bloque('megadrive medir', 2)
+        pruebas += [('snesbanco: megadrive medir empieza', 'Midiendo' in bloque('megadrive medir')),
+                    ('snesbanco: el informe (%s)' % ' / '.join(l.strip() for l in m.strip().splitlines()[:3]),
+                     'SOMA BANCO SNES (Super Nintendo)' in m and 'CRT a ' in m and re.search(r'emular un cuadro: media \d+,\d\d ms', m) is not None
+                     and re.search(r'modo de imagen: media \d+,\d\d ms', m) is not None and re.search(r'[1-9]\d* dibujados', m) is not None
+                     and 'entre cuadros que llegan a la ventana' in m)]
     if nombre == 'a26':
         pruebas += [
             ('a26: interruptores (%s)' % bloque('megadrive juegos').split('\n')[1].strip(),

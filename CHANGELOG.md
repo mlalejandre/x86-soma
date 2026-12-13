@@ -6,6 +6,18 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_759_BANCO_SNES -->
+### Consolas: medir antes de arreglar la Super Nintendo (759)
+- `make banco-emu`: cuánto cuesta emular un cuadro de Super Nintendo y cada modo de imagen, con una ROM pesada nueva
+  (`tests/snes_banco_759.py`: tres planos, 128 sprites, las 8 voces con eco) y el código compilado como en el proceso de la
+  partida. Emular cuesta unos 4 ms de los 16,7 de cada cuadro, y el sonido solo el 6 % de eso. El CRT cuesta 12 ms a
+  1280×960, unas 8 veces lo que los demás modos.
+- `megadrive medir`: mide mientras se juega cada cuánto llega un cuadro a la pantalla (tirones), lo que tarda emular y filtrar,
+  y cómo va el sonido; lo guarda en `/usuario/medida_consolas.txt`. La partida da los tiempos con el contador del procesador
+  (`EMU_VERSION` 7).
+- No cambia cómo se juega. Lo que dicen los números y el plan (761 el ritmo con sonido, 762 los modos de imagen):
+  `docs/PARCHE_759_BANCO_SNES.md`.
+
 <!-- SOMA_758_MAC_NATIVO -->
 ### publicar.py: la comprobación en el Mac funciona de verdad (758)
 - Con el 757, `publicar.py` se negaba a subir con 277 pruebas «que no compilan en el Mac». No eran las pruebas: `mac_check.py`

@@ -65,6 +65,7 @@ int audio_sys_open(uint32_t r, uint32_t o) { (void)r; (void)o; return -19; }
 int audio_sys_write(const void *p, uint32_t n) { (void)p; return (int)n; }
 int audio_sys_status(uint64_t o[3]) { o[0] = 0; return -1; }
 uint32_t audio_sys_fifo_bytes(void) { return 0; }
+uint32_t audio_sys_por_delante_ms(void) { return 0; }   /* SOMA_759_BANCO_SNES */
 void audio_sys_close(int d) { (void)d; }
 /* SOMA_698_CARATULAS: imgdec y netsvc de mentira: una "imagen" es la cabecera PNG, ancho, alto (2 bytes cada uno) y un color */
 #include "web_img.h"
