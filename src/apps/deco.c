@@ -110,6 +110,8 @@ void teja_lee(int fmt, const uint8_t *b, uint8_t *idx)
         for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) { int s = 7 - x; idx[y * 8 + x] = (uint8_t)((b[y * 4] >> s & 1) | (b[y * 4 + 1] >> s & 1) << 1 | (b[y * 4 + 2] >> s & 1) << 2 | (b[y * 4 + 3] >> s & 1) << 3); }
     } else if (fmt == TEJA_SNES) {                                        /* SOMA_779: planos 0/1 por filas y luego 2/3 */
         for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) { int s = 7 - x; idx[y * 8 + x] = (uint8_t)((b[y * 2] >> s & 1) | (b[y * 2 + 1] >> s & 1) << 1 | (b[16 + y * 2] >> s & 1) << 2 | (b[16 + y * 2 + 1] >> s & 1) << 3); }
+    } else if (fmt == TEJA_NGP) {                                         /* SOMA_793: una palabra por fila; el pixel de la izquierda arriba */
+        for (int y = 0; y < 8; y++) { uint16_t w = (uint16_t)(b[y * 2] | b[y * 2 + 1] << 8); for (int x = 0; x < 8; x++) idx[y * 8 + x] = (uint8_t)(w >> (2 * (7 - x)) & 3); }
     } else if (fmt == TEJA_2BPP) {
         for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) idx[y * 8 + x] = (uint8_t)((b[y * 2] >> (7 - x) & 1) | (b[y * 2 + 1] >> (7 - x) & 1) << 1);
     } else {
@@ -136,6 +138,8 @@ void teja_pon(int fmt, const uint8_t *idx, uint8_t *b)
         for (int y = 0; y < 8; y++) for (int p = 0; p < 4; p++) { uint8_t v = 0; for (int x = 0; x < 8; x++) v |= (uint8_t)((idx[y * 8 + x] >> p & 1) << (7 - x)); b[y * 4 + p] = v; }
     } else if (fmt == TEJA_SNES) {
         for (int y = 0; y < 8; y++) for (int p = 0; p < 4; p++) { uint8_t v = 0; for (int x = 0; x < 8; x++) v |= (uint8_t)((idx[y * 8 + x] >> p & 1) << (7 - x)); b[(p >> 1) * 16 + y * 2 + (p & 1)] = v; }
+    } else if (fmt == TEJA_NGP) {
+        for (int y = 0; y < 8; y++) { uint16_t w = 0; for (int x = 0; x < 8; x++) w |= (uint16_t)((idx[y * 8 + x] & 3) << (2 * (7 - x))); b[y * 2] = (uint8_t)w; b[y * 2 + 1] = (uint8_t)(w >> 8); }
     } else if (fmt == TEJA_2BPP) {
         for (int y = 0; y < 8; y++) { uint8_t lo = 0, hi = 0; for (int x = 0; x < 8; x++) { lo |= (uint8_t)((idx[y * 8 + x] & 1) << (7 - x)); hi |= (uint8_t)((idx[y * 8 + x] >> 1 & 1) << (7 - x)); } b[y * 2] = lo; b[y * 2 + 1] = hi; }
     } else {
@@ -497,6 +501,7 @@ static void linea(struct ens *e, char *l)
             else if (palabra(r, "1bpp", &r)) fmt = TEJA_1BPP;                  /* SOMA_782: la Atari 2600 */
             else if (palabra(r, "neofix", &r)) fmt = TEJA_NEOFIX;              /* SOMA_787: la Neo Geo */
             else if (palabra(r, "neospr", &r)) fmt = TEJA_NEOSPR;
+            else if (palabra(r, "ngp", &r)) fmt = TEJA_NGP;                    /* SOMA_793: la Neo Geo Pocket */
             else if (palabra(r, "a78h", &r)) fmt = TEJA_A78H;                  /* SOMA_786: el Atari 7800 (paginas de MARIA) */
             else if (palabra(r, "c64spr", &r)) {                                 /* SOMA_791: sprites del C64 */
                 int32_t v[40]; int k = 0;
@@ -522,7 +527,7 @@ static void linea(struct ens *e, char *l)
                 incluye_a78(e, ruta, fmt, fila, nb);
                 return;
             }
-            if (fmt < 0) { ens_error(e, "incpng: 1bpp, 2bpp, 4bpp, nes, sms, snes, pcespr, gba, a78, a78h, neofix, neospr, lynx o c64spr"); return; }
+            if (fmt < 0) { ens_error(e, "incpng: 1bpp, 2bpp, 4bpp, nes, sms, snes, pcespr, gba, a78, a78h, neofix, neospr, ngp, lynx o c64spr"); return; }
             r = salta(r); if (*r == ',') r++;
             int32_t n; if (deco_expr(&r, 0, 0, &n, 0)) { ens_error(e, "incpng: falta el numero de tiles"); return; }
             incluye_png(e, ruta, fmt, n, r);
@@ -545,6 +550,7 @@ static void linea(struct ens *e, char *l)
           : e->cpu == ENS_V30 ? v30_ensambla(s, (uint16_t)e->pc, sim_fn, e, o, &ee)  /* SOMA_788 */
           : e->cpu == ENS_C02 ? c02_ensambla(s, (uint16_t)e->pc, sim_fn, e, o, &ee)  /* SOMA_789: el 65SC02 del Lynx */
           : e->cpu == ENS_SH2 ? sh2_ensambla(s, e->pc, sim_fn, e, o, &ee)          /* SOMA_790: el SH-2 del 32X */
+          : e->cpu == ENS_T900 ? t900_ensambla(s, e->pc, sim_fn, e, o, &ee)        /* SOMA_793: el TLCS-900/H de la Neo Geo Pocket */
           : m68_ensambla(s, e->pc, sim_fn, e, o, &ee);   /* SOMA_734: el 68000; SOMA_777: el 6502 */
     if (n <= 0) { ens_error(e, "no es una instrucci\303\263n ni una directiva que conozca"); return; }
     if (e->pasada == 2) {
@@ -620,7 +626,7 @@ int vistas_aplica(const struct deco_es *es, uint8_t *rom, uint32_t rom_tam, uint
         if (palabra(s, "vista", &q)) {
             if (px) { deco_free(px); px = 0; }
             if (cadena(&q, vista, sizeof vista)) { q = salta(q); uint32_t j = 0; while (*q && *q != ' ' && j + 1 < sizeof vista) vista[j++] = *q++; vista[j] = 0; }
-            q = salta(q); fmt = palabra(q, "4bpp", &q) ? TEJA_4BPP : palabra(q, "nes", &q) ? TEJA_NES : palabra(q, "snes", &q) ? TEJA_SNES : palabra(q, "sms", &q) ? TEJA_SMS : palabra(q, "pcespr", &q) ? TEJA_PCESPR : palabra(q, "gba", &q) ? TEJA_GBA : palabra(q, "1bpp", &q) ? TEJA_1BPP : palabra(q, "neofix", &q) ? TEJA_NEOFIX : palabra(q, "neospr", &q) ? TEJA_NEOSPR : TEJA_2BPP;
+            q = salta(q); fmt = palabra(q, "4bpp", &q) ? TEJA_4BPP : palabra(q, "nes", &q) ? TEJA_NES : palabra(q, "snes", &q) ? TEJA_SNES : palabra(q, "sms", &q) ? TEJA_SMS : palabra(q, "pcespr", &q) ? TEJA_PCESPR : palabra(q, "gba", &q) ? TEJA_GBA : palabra(q, "1bpp", &q) ? TEJA_1BPP : palabra(q, "neofix", &q) ? TEJA_NEOFIX : palabra(q, "neospr", &q) ? TEJA_NEOSPR : palabra(q, "ngp", &q) ? TEJA_NGP : TEJA_2BPP;
             uint8_t *d = 0; int dn = es->lee(es->ctx, vista, &d);
             if (dn < 0) continue;                                       /* la borraron: no se cambia nada */
             const char *pe = 0; px = deco_png_lee(d, (uint32_t)dn, &w, &h, &pe); deco_free(d);
@@ -667,7 +673,7 @@ int vistas_aplica(const struct deco_es *es, uint8_t *rom, uint32_t rom_tam, uint
 
 /* ================================================================ montar la ROM de una carpeta */
 const uint8_t *(*deco_pide_bios)(const char *nombre, uint32_t *n);   /* SOMA_784 */
-const char *deco_ext(int sis) { return sis == DECO_CPC ? "sna" : sis == DECO_C64 ? "prg" : sis == DECO_32X ? "32x" : sis == DECO_LYNX ? "lnx" : sis == DECO_WS ? "ws" : sis == DECO_NG ? "neo" : sis == DECO_A78 ? "a78" : sis == DECO_CV ? "col" : sis == DECO_MSX ? "rom" : sis == DECO_SG ? "sg" : sis == DECO_A26 ? "a26" : sis == DECO_GBA ? "gba" : sis == DECO_PCE ? "pce" : sis == DECO_SNES ? "sfc" : sis == DECO_SMS ? "sms" : sis == DECO_GG ? "gg" : sis == DECO_NES ? "nes" : sis == DECO_MD ? "md" : sis == DECO_GBC ? "gbc" : "gb"; }
+const char *deco_ext(int sis) { return sis == DECO_NGP ? "ngp" : sis == DECO_CPC ? "sna" : sis == DECO_C64 ? "prg" : sis == DECO_32X ? "32x" : sis == DECO_LYNX ? "lnx" : sis == DECO_WS ? "ws" : sis == DECO_NG ? "neo" : sis == DECO_A78 ? "a78" : sis == DECO_CV ? "col" : sis == DECO_MSX ? "rom" : sis == DECO_SG ? "sg" : sis == DECO_A26 ? "a26" : sis == DECO_GBA ? "gba" : sis == DECO_PCE ? "pce" : sis == DECO_SNES ? "sfc" : sis == DECO_SMS ? "sms" : sis == DECO_GG ? "gg" : sis == DECO_NES ? "nes" : sis == DECO_MD ? "md" : sis == DECO_GBC ? "gbc" : "gb"; }
 /* el valor de "clave: valor" en un texto; 0 si no esta */
 int texto_valor(const uint8_t *t, uint32_t n, const char *clave, char *o, uint32_t cap)
 {
@@ -694,11 +700,11 @@ int deco_rehace(const struct deco_es *es, struct deco_res *r, char *err, uint32_
     uint8_t *mapa = 0; int mn = es->lee(es->ctx, "mapa.txt", &mapa);
     if (mn < 0) { derr(err, cap, "Esta carpeta no es del Deconstructor (falta mapa.txt).", "", ""); return DECO_E_FORMATO; }
     char v[96]; int sis = 0; uint32_t tam = 0; int cpu = ENS_LR;
-    if (texto_valor(mapa, (uint32_t)mn, "consola", v, sizeof v)) sis = dig(v, "gb") ? DECO_GB : dig(v, "gbc") ? DECO_GBC : dig(v, "md") ? DECO_MD : dig(v, "nes") ? DECO_NES : dig(v, "sms") ? DECO_SMS : dig(v, "gg") ? DECO_GG : dig(v, "snes") ? DECO_SNES : dig(v, "pce") ? DECO_PCE : dig(v, "gba") ? DECO_GBA : dig(v, "a26") ? DECO_A26 : dig(v, "sg") ? DECO_SG : dig(v, "msx") ? DECO_MSX : dig(v, "cv") ? DECO_CV : dig(v, "a78") ? DECO_A78 : dig(v, "ng") ? DECO_NG : dig(v, "ws") ? DECO_WS : dig(v, "lynx") ? DECO_LYNX : dig(v, "32x") ? DECO_32X : dig(v, "c64") ? DECO_C64 : dig(v, "cpc") ? DECO_CPC : 0;
+    if (texto_valor(mapa, (uint32_t)mn, "consola", v, sizeof v)) sis = dig(v, "gb") ? DECO_GB : dig(v, "gbc") ? DECO_GBC : dig(v, "md") ? DECO_MD : dig(v, "nes") ? DECO_NES : dig(v, "sms") ? DECO_SMS : dig(v, "gg") ? DECO_GG : dig(v, "snes") ? DECO_SNES : dig(v, "pce") ? DECO_PCE : dig(v, "gba") ? DECO_GBA : dig(v, "a26") ? DECO_A26 : dig(v, "sg") ? DECO_SG : dig(v, "msx") ? DECO_MSX : dig(v, "cv") ? DECO_CV : dig(v, "a78") ? DECO_A78 : dig(v, "ng") ? DECO_NG : dig(v, "ws") ? DECO_WS : dig(v, "lynx") ? DECO_LYNX : dig(v, "32x") ? DECO_32X : dig(v, "c64") ? DECO_C64 : dig(v, "cpc") ? DECO_CPC : dig(v, "ngp") ? DECO_NGP : 0;
     if (texto_valor(mapa, (uint32_t)mn, "rom", v, sizeof v)) { const char *p = v; tam = decn(&p); }
     int sumas = !(texto_valor(mapa, (uint32_t)mn, "sumas", v, sizeof v) && v[0] == 'n' && v[1] == 'o' && (v[2] == 0 || v[2] == ' '));   /* "sumas: no": la ROM no las traia bien; se dejan como esten */
     int reves = texto_valor(mapa, (uint32_t)mn, "bits", v, sizeof v) && v[0] == 'a' && v[1] == 'l' && v[2] == ' ' && v[3] == 'r';   /* SOMA_780: los volcados de la TurboGrafx */
-    if (!sis || tam < (sis == DECO_NES ? 0x4010u : sis == DECO_SMS || sis == DECO_GG || sis == DECO_PCE ? 0x2000u : sis == DECO_GBA ? 0xC0u : sis == DECO_A26 ? 0x800u : sis == DECO_SG ? 0x1000u : sis == DECO_MSX ? 0x2000u : sis == DECO_CV ? 0x400u : sis == DECO_A78 ? 0x800u : sis == DECO_NG ? 0x1000u : sis == DECO_WS ? 0x10000u : sis == DECO_LYNX ? 0x140u : sis == DECO_32X ? 0x400u : sis == DECO_C64 ? 3u : sis == DECO_CPC ? 0x100u : 0x8000u) || tam > (sis == DECO_NG ? (96u << 20) : (32u << 20))) { deco_free(mapa); derr(err, cap, "mapa.txt: la consola o el tama\303\261o no se entienden.", "", ""); return DECO_E_FORMATO; }
+    if (!sis || tam < (sis == DECO_NES ? 0x4010u : sis == DECO_SMS || sis == DECO_GG || sis == DECO_PCE ? 0x2000u : sis == DECO_GBA ? 0xC0u : sis == DECO_A26 ? 0x800u : sis == DECO_SG ? 0x1000u : sis == DECO_MSX ? 0x2000u : sis == DECO_CV ? 0x400u : sis == DECO_A78 ? 0x800u : sis == DECO_NG ? 0x1000u : sis == DECO_WS ? 0x10000u : sis == DECO_LYNX ? 0x140u : sis == DECO_32X ? 0x400u : sis == DECO_C64 ? 3u : sis == DECO_CPC ? 0x100u : sis == DECO_NGP ? 0x40u : 0x8000u) || tam > (sis == DECO_NG ? (96u << 20) : (32u << 20))) { deco_free(mapa); derr(err, cap, "mapa.txt: la consola o el tama\303\261o no se entienden.", "", ""); return DECO_E_FORMATO; }
     if (sis == DECO_MD || sis == DECO_NG || sis == DECO_32X) cpu = ENS_68K;   /* SOMA_790: el 32X (los SH-2, con "cpu sh2") */                   /* SOMA_787: la Neo Geo (el Z80, con "cpu z80") */
     if (sis == DECO_NES) cpu = ENS_6502;                                  /* SOMA_777 */
     if (sis == DECO_SMS || sis == DECO_GG) cpu = ENS_Z80;                 /* SOMA_778 */
@@ -711,6 +717,7 @@ int deco_rehace(const struct deco_es *es, struct deco_res *r, char *err, uint32_
     if (sis == DECO_LYNX) cpu = ENS_C02;                                   /* SOMA_789 */
     if (sis == DECO_C64) cpu = ENS_6502;                                   /* SOMA_791: el 6510 */
     if (sis == DECO_CPC) cpu = ENS_Z80;                                    /* SOMA_792 */
+    if (sis == DECO_NGP) cpu = ENS_T900;                                   /* SOMA_793 */
     /* los archivos de codigo, en orden: las lineas "archivo <ruta>" */
     const char *arch[512]; char *rutas = (char *)deco_alloc(512 * 64); uint32_t na = 0;
     if (!rutas) { deco_free(mapa); return DECO_E_MEMORIA; }
@@ -754,6 +761,7 @@ int deco_rehace(const struct deco_es *es, struct deco_res *r, char *err, uint32_
     }
     struct tx nom; dzero(&nom, sizeof nom); tx_pon(&nom, "reconstruida."); tx_pon(&nom, deco_ext(sis));
     if (sis == DECO_WS && tam >= 16 && (e.rom[tam - 9] & 1)) tx_c(&nom, 'c');   /* SOMA_788: la de la Color, .wsc */
+    if (sis == DECO_NGP) { tx_libera(&nom); dzero(&nom, sizeof nom); tx_pon(&nom, "reconstruida."); tx_pon(&nom, deco_ngp_ext(e.rom, tam)); }   /* SOMA_793: .ngp o .ngc */
     if (sis == DECO_CPC) { tx_libera(&nom); dzero(&nom, sizeof nom); tx_pon(&nom, "reconstruida."); tx_pon(&nom, deco_cpc_ext(e.rom, tam)); }   /* SOMA_792: .sna o .dsk */
     if (sis == DECO_C64) { tx_libera(&nom); dzero(&nom, sizeof nom); tx_pon(&nom, "reconstruida."); tx_pon(&nom, deco_c64_ext(e.rom, tam)); }   /* SOMA_791: .crt, .prg, .t64 o .d64 */
     if (sis == DECO_LYNX && !(tam >= 4 && e.rom[0] == 'L' && e.rom[1] == 'Y' && e.rom[2] == 'N' && e.rom[3] == 'X')) { tx_libera(&nom); dzero(&nom, sizeof nom); tx_pon(&nom, "reconstruida.lyx"); }   /* SOMA_789: sin cabecera */
@@ -773,7 +781,7 @@ void deco_res_libera(struct deco_res *r)
 }
 
 /* ================================================================ deshacer: la carpeta, comprobada */
-static void suelta(int sis, void *captura) { if (sis == DECO_MD) deco_md_suelta(captura); else if (sis == DECO_NES) deco_nes_suelta(captura); else if (sis == DECO_SMS || sis == DECO_GG) deco_sms_suelta(captura); else if (sis == DECO_SNES) deco_snes_suelta(captura); else if (sis == DECO_PCE) deco_pce_suelta(captura); else if (sis == DECO_GBA) deco_gba_suelta(captura); else if (sis == DECO_A26) deco_a26_suelta(captura); else if (sis == DECO_SG) deco_sg_suelta(captura); else if (sis == DECO_MSX) deco_msx_suelta(captura); else if (sis == DECO_CV) deco_cv_suelta(captura); else if (sis == DECO_A78) deco_a78_suelta(captura); else if (sis == DECO_NG) deco_ng_suelta(captura); else if (sis == DECO_WS) deco_ws_suelta(captura); else if (sis == DECO_LYNX) deco_lynx_suelta(captura); else if (sis == DECO_32X) deco_32x_suelta(captura); else if (sis == DECO_C64) deco_c64_suelta(captura); else if (sis == DECO_CPC) deco_cpc_suelta(captura); else deco_gb_suelta(captura); }   /* SOMA_734, SOMA_777 */
+static void suelta(int sis, void *captura) { if (sis == DECO_MD) deco_md_suelta(captura); else if (sis == DECO_NES) deco_nes_suelta(captura); else if (sis == DECO_SMS || sis == DECO_GG) deco_sms_suelta(captura); else if (sis == DECO_SNES) deco_snes_suelta(captura); else if (sis == DECO_PCE) deco_pce_suelta(captura); else if (sis == DECO_GBA) deco_gba_suelta(captura); else if (sis == DECO_A26) deco_a26_suelta(captura); else if (sis == DECO_SG) deco_sg_suelta(captura); else if (sis == DECO_MSX) deco_msx_suelta(captura); else if (sis == DECO_CV) deco_cv_suelta(captura); else if (sis == DECO_A78) deco_a78_suelta(captura); else if (sis == DECO_NG) deco_ng_suelta(captura); else if (sis == DECO_WS) deco_ws_suelta(captura); else if (sis == DECO_LYNX) deco_lynx_suelta(captura); else if (sis == DECO_32X) deco_32x_suelta(captura); else if (sis == DECO_C64) deco_c64_suelta(captura); else if (sis == DECO_CPC) deco_cpc_suelta(captura); else if (sis == DECO_NGP) deco_ngp_suelta(captura); else deco_gb_suelta(captura); }   /* SOMA_734, SOMA_777 */
 int deco_deshace(int sis, const uint8_t *rom, uint32_t n, const char *nombre, const char *ficha, const struct deco_es *es,
                  struct deco_res *r, char *err, uint32_t cap)
 {
@@ -801,6 +809,7 @@ int deco_deshace(int sis, const uint8_t *rom, uint32_t n, const char *nombre, co
     else if (sis == DECO_32X) x = deco_32x_deshace(rom, n, nombre, ficha, es, m, r, err, cap, 0, &captura);   /* SOMA_790 */
     else if (sis == DECO_C64) x = deco_c64_deshace(rom, n, nombre, ficha, es, m, r, err, cap, 0, &captura);   /* SOMA_791 */
     else if (sis == DECO_CPC) x = deco_cpc_deshace(rom, n, nombre, ficha, es, m, r, err, cap, 0, &captura);   /* SOMA_792 */
+    else if (sis == DECO_NGP) x = deco_ngp_deshace(rom, n, nombre, ficha, es, m, r, err, cap, 0, &captura);   /* SOMA_793 */
     else { derr(err, cap, "Esta consola todav\303\255a no se puede deconstruir.", "", ""); x = DECO_E_ROM; }
     if (x) { suelta(sis, captura); mfs_libera(m); deco_free(m); deco_res_libera(r); return x; }
     /* la prueba: con la carpeta se vuelve a montar la misma ROM; si no, con menos etiquetas, y si no, todo como datos */
@@ -812,7 +821,7 @@ int deco_deshace(int sis, const uint8_t *rom, uint32_t n, const char *nombre, co
         int igual_ = !k && rr.rom_tam == n && rr.rom_hecha;
         if (igual_) for (uint32_t i = 0; i < n; i++) if (rr.rom_hecha[i] != rom[i]) { igual_ = 0; break; }
         deco_res_libera(&rr);
-        { for (uint32_t i = 0; i < m->n; i++) if (dig(m->a[i].ruta, "reconstruida.gb") || dig(m->a[i].ruta, "reconstruida.gbc") || dig(m->a[i].ruta, "reconstruida.md") || dig(m->a[i].ruta, "reconstruida.nes") || dig(m->a[i].ruta, "reconstruida.sms") || dig(m->a[i].ruta, "reconstruida.gg") || dig(m->a[i].ruta, "reconstruida.sfc") || dig(m->a[i].ruta, "reconstruida.pce") || dig(m->a[i].ruta, "reconstruida.gba") || dig(m->a[i].ruta, "reconstruida.a26") || dig(m->a[i].ruta, "reconstruida.sg") || dig(m->a[i].ruta, "reconstruida.rom") || dig(m->a[i].ruta, "reconstruida.col") || dig(m->a[i].ruta, "reconstruida.a78") || dig(m->a[i].ruta, "reconstruida.neo") || dig(m->a[i].ruta, "reconstruida.ws") || dig(m->a[i].ruta, "reconstruida.wsc") || dig(m->a[i].ruta, "reconstruida.lnx") || dig(m->a[i].ruta, "reconstruida.lyx") || dig(m->a[i].ruta, "reconstruida.32x") || dig(m->a[i].ruta, "reconstruida.prg") || dig(m->a[i].ruta, "reconstruida.crt") || dig(m->a[i].ruta, "reconstruida.t64") || dig(m->a[i].ruta, "reconstruida.d64") || dig(m->a[i].ruta, "reconstruida.sna") || dig(m->a[i].ruta, "reconstruida.dsk")) {
+        { for (uint32_t i = 0; i < m->n; i++) if (dig(m->a[i].ruta, "reconstruida.gb") || dig(m->a[i].ruta, "reconstruida.gbc") || dig(m->a[i].ruta, "reconstruida.md") || dig(m->a[i].ruta, "reconstruida.nes") || dig(m->a[i].ruta, "reconstruida.sms") || dig(m->a[i].ruta, "reconstruida.gg") || dig(m->a[i].ruta, "reconstruida.sfc") || dig(m->a[i].ruta, "reconstruida.pce") || dig(m->a[i].ruta, "reconstruida.gba") || dig(m->a[i].ruta, "reconstruida.a26") || dig(m->a[i].ruta, "reconstruida.sg") || dig(m->a[i].ruta, "reconstruida.rom") || dig(m->a[i].ruta, "reconstruida.col") || dig(m->a[i].ruta, "reconstruida.a78") || dig(m->a[i].ruta, "reconstruida.neo") || dig(m->a[i].ruta, "reconstruida.ws") || dig(m->a[i].ruta, "reconstruida.wsc") || dig(m->a[i].ruta, "reconstruida.lnx") || dig(m->a[i].ruta, "reconstruida.lyx") || dig(m->a[i].ruta, "reconstruida.32x") || dig(m->a[i].ruta, "reconstruida.prg") || dig(m->a[i].ruta, "reconstruida.crt") || dig(m->a[i].ruta, "reconstruida.t64") || dig(m->a[i].ruta, "reconstruida.d64") || dig(m->a[i].ruta, "reconstruida.sna") || dig(m->a[i].ruta, "reconstruida.dsk") || dig(m->a[i].ruta, "reconstruida.ngp") || dig(m->a[i].ruta, "reconstruida.ngc")) {
               deco_free(m->a[i].d); m->a[i] = m->a[--m->n]; break; } }
         if (igual_) { r->identica = 1; break; }
         if (intento >= 2) { suelta(sis, captura); mfs_libera(m); deco_free(m); deco_res_libera(r); derr(err, cap, "La carpeta no vuelve a dar la misma ROM: ", e2[0] ? e2 : "no s\303\251 por qu\303\251", ""); return DECO_E_VUELTA; }
@@ -835,6 +844,7 @@ int deco_deshace(int sis, const uint8_t *rom, uint32_t n, const char *nombre, co
           : sis == DECO_32X ? deco_32x_deshace(rom, n, nombre, ficha, es, m, r, err, cap, intento + 1, &captura)
           : sis == DECO_C64 ? deco_c64_deshace(rom, n, nombre, ficha, es, m, r, err, cap, intento + 1, &captura)
           : sis == DECO_CPC ? deco_cpc_deshace(rom, n, nombre, ficha, es, m, r, err, cap, intento + 1, &captura)
+          : sis == DECO_NGP ? deco_ngp_deshace(rom, n, nombre, ficha, es, m, r, err, cap, intento + 1, &captura)
           : deco_gb_deshace(sis, rom, n, nombre, ficha, es, m, r, err, cap, intento + 1, &captura);
         if (x) { suelta(sis, captura); mfs_libera(m); deco_free(m); deco_res_libera(r); return x; }
     }

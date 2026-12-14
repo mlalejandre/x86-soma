@@ -549,6 +549,11 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **792** Deconstructor completo (19), Amstrad CPC: `deco_cpc.c`, el de 791 con el Z80 (`z80_dis`/`z80_flujo`/`z80_ensambla`) y
   `cpc_vista` (cpc.c); sin gráficos. BIOS: 12 bytes con los largos (sistema, AMSDOS, BASIC) y detrás las tres
   (`deco_pide_bios("cpc")`; md_deco con `busca_bios(&EMU_CPC, 1..3)`). `deco_cpc_ext`: .sna o .dsk.  <!-- SOMA_792_DECO_CPC -->
+- **793** Deconstructor completo (20), Neo Geo Pocket: `deco_t900.c` (TLCS-900/H como tlcs900.c: `operando` (prefijo y operando A),
+  `cuerpo` (segundo byte por clase K_SRC0-2, K_DST, K_REG0-2), `solo` (sin prefijo); `struct cuerpo` con los campos numéricos;
+  ensamblador por formas: `prepara` indexa clase+segundo byte con A = "@" (y las variantes `_p`, y las fijas como ldi/cpi/ret cc),
+  `lee_opa`/`pon_prefijo` codifican el operando A) y `deco_ngp.c` (el motor del C64: el cartucho directo en $200000/$800000, la RAM
+  por búsqueda; `TEJA_NGP`, `incpng ngp`). `deco_traza` en ngp.c; `ENS_T900`.  <!-- SOMA_793_DECO_NGP -->
 
 Para trabajar en Consolas:
 
@@ -598,8 +603,8 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   Primero Game Boy, luego Mega Drive, luego una consola por parche (NES, Master System y Game Gear, Super Nintendo...).
   Hecho: 774 Game Boy (explorar por ramas, seguir el código sin ejecutarlo, cobertura.txt), 775 sus gráficos que no se vieron
   776 todo ello en la Mega Drive, 777 la NES, 778 Master System y Game Gear, 779 Super Nintendo, 780 PC Engine, 781 Game Boy
-  Advance, 782 Atari 2600, 783 SG-1000, 784 MSX, 785 ColecoVision, 786 Atari 7800, 787 Neo Geo, 788 WonderSwan, 789 Lynx, 790 32X, 791 Commodore 64
-  y 792 Amstrad CPC. Siguen las demás (Neo Geo Pocket, Neo Geo CD, Mega CD), una por parche.
+  Advance, 782 Atari 2600, 783 SG-1000, 784 MSX, 785 ColecoVision, 786 Atari 7800, 787 Neo Geo, 788 WonderSwan, 789 Lynx, 790 32X, 791 Commodore 64,
+  792 Amstrad CPC y 793 Neo Geo Pocket. Siguen las de disco (Neo Geo CD, Mega CD), una por parche.
 - **`fuzz_js_541` con clang en Linux:** fallo interno de ASan al liberar memoria del recolector de JavaScript. Con gcc y valgrind
   está limpio, y GitHub no lo ejecuta (`docs/PARCHE_750_GITHUB.md`).
 - Del autor, sin fecha: Amiga 500 y MS-DOS en Consolas (aparcados); lo de «Ideas pendientes» de arriba.

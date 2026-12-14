@@ -52,6 +52,9 @@ struct ngp {
     uint32_t pantalla[NGP_ANCHO * NGP_ALTO];
     uint32_t *destino;
     char titulo[13];
+    /* SOMA_793_DECO_NGP: el Deconstructor mira cada instruccion del TLCS-900/H (0 = nadie); no va en las partidas */
+    void (*deco_traza)(void *ctx, uint32_t pc);
+    void *deco_ctx;
 };
 int  ngp_carga(struct ngp *g, uint8_t *rom, uint32_t tam, const char *ruta);
 void ngp_reinicia(struct ngp *g);

@@ -29,7 +29,7 @@ int  mfs_png(struct mfs *m, const char *ruta, const uint32_t *px, uint32_t w, ui
 void mfs_libera(struct mfs *m);
 
 /* tiles */
-enum { TEJA_2BPP = 0, TEJA_4BPP = 1, TEJA_NES = 2, TEJA_SMS = 3, TEJA_SNES = 4, TEJA_PCESPR = 5, TEJA_GBA = 6, TEJA_1BPP = 7, TEJA_A78 = 8, TEJA_A78H = 9, TEJA_NEOFIX = 10, TEJA_NEOSPR = 11 };   /* SOMA_777: la NES: 2 bits en dos planos de 8 bytes; SOMA_778: 4 planos por fila;
+enum { TEJA_2BPP = 0, TEJA_4BPP = 1, TEJA_NES = 2, TEJA_SMS = 3, TEJA_SNES = 4, TEJA_PCESPR = 5, TEJA_GBA = 6, TEJA_1BPP = 7, TEJA_A78 = 8, TEJA_A78H = 9, TEJA_NEOFIX = 10, TEJA_NEOSPR = 11, TEJA_NGP = 12 };   /* SOMA_777: la NES: 2 bits en dos planos de 8 bytes; SOMA_778: 4 planos por fila;
                                                                                        SOMA_779: la SNES: los planos 0 y 1 por filas (16 bytes) y luego el 2 y el 3;
                                                                                        SOMA_780: los sprites de la PC Engine, de 16x16 (4 planos de 16 palabras);
                                                                                        SOMA_781: la GBA: 4 bits por pixel, el de la izquierda en los 4 bajos;
@@ -50,7 +50,7 @@ uint32_t fnv(const uint8_t *p, uint32_t n);
 uint32_t *hoja_hace(int fmt, const uint8_t *d, uint32_t ntejas, const uint32_t *col, uint32_t *w, uint32_t *h);
 
 /* el ensamblador */
-enum { ENS_LR = 1, ENS_68K = 2, ENS_6502 = 3, ENS_Z80 = 4, ENS_65816 = 5, ENS_HUC = 6, ENS_ARM = 7, ENS_V30 = 8, ENS_C02 = 9, ENS_SH2 = 10 };   /* SOMA_788: el V30MZ de la WonderSwan */   /* SOMA_779: el 65C816; SOMA_780: el HuC6280; SOMA_781: el ARM7TDMI (modo: arm/thumb) */
+enum { ENS_LR = 1, ENS_68K = 2, ENS_6502 = 3, ENS_Z80 = 4, ENS_65816 = 5, ENS_HUC = 6, ENS_ARM = 7, ENS_V30 = 8, ENS_C02 = 9, ENS_SH2 = 10, ENS_T900 = 11 };   /* SOMA_788: el V30MZ de la WonderSwan */   /* SOMA_779: el 65C816; SOMA_780: el HuC6280; SOMA_781: el ARM7TDMI (modo: arm/thumb) */
 struct simbolo { char nombre[40]; int32_t v; };
 struct ens {
     const struct deco_es *es;
@@ -183,4 +183,13 @@ int  deco_cpc_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const 
                       struct mfs *m, struct deco_res *r, char *err, uint32_t cap_err, int intento, void **captura);
 void deco_cpc_suelta(void *captura);
 const char *deco_cpc_ext(const uint8_t *d, uint32_t n);                          /* "sna" o "dsk" */
+/* SOMA_793_DECO_NGP: la Neo Geo Pocket (deco_ngp.c; el TLCS-900/H de deco_t900.c): de bytes a texto (0 si no es una instruccion
+ * que se pueda escribir; destino: el del salto o 0xFFFFFFFF; flujo: DECO_FL_*) y de texto a bytes */
+int  t900_dis(const uint8_t *b, uint32_t n, uint32_t pc, char *o, uint32_t cap, const char *(*etiqueta)(void *, uint32_t), void *ctx, uint32_t *destino, int *flujo);
+int  t900_largo(const uint8_t *b, uint32_t n);
+int  t900_ensambla(const char *lin, uint32_t pc, int (*sim)(void *, const char *, int32_t *), void *ctx, uint8_t *out, const char **err);
+int  deco_ngp_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const char *ficha, const struct deco_es *es,
+                      struct mfs *m, struct deco_res *r, char *err, uint32_t cap_err, int intento, void **captura);
+void deco_ngp_suelta(void *captura);
+const char *deco_ngp_ext(const uint8_t *d, uint32_t n);                          /* "ngp" o "ngc" (la de color) */
 #endif

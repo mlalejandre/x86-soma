@@ -531,6 +531,7 @@ void ngp_cuadro(struct ngp *g)
     int lineas = 0, total = g->vreg[6] + 1;
     if (total < 153) total = 199;
     while (lineas < total) {
+        if (g->deco_traza) g->deco_traza(g->deco_ctx, g->cpu.pc);         /* SOMA_793 */
         int c = tl_paso(&g->cpu);
         temporizadores(g, c);
         if (g->z80_on) { g->z80_t += c; while (g->z80_t > 0) g->z80_t -= 2 * z80_paso(&g->z); }
