@@ -42,7 +42,7 @@ uint8_t sg_ent(struct sg *s, uint8_t p)
 void sg_sal(struct sg *s, uint8_t p, uint8_t v)
 {
     switch (p & 0xC0) {
-    case 0x40: sn_escribe(&s->psg, v); return;
+    case 0x40: if (s->deco_oye) s->deco_oye(s->deco_ctx, 0, v, s->ciclos); sn_escribe(&s->psg, v); return;   /* SOMA_783 */
     case 0x80: if (p & 1) tms_ctrl(&s->vdp, v); else tms_dato(&s->vdp, v); s->z.irq = s->vdp.irq; return;
     default: return;
     }
@@ -95,15 +95,27 @@ void sg_cuadro(struct sg *s)
         if (y == TMS_ALTO) { tms_fin_cuadro(&s->vdp); }
         s->z.irq = s->vdp.irq;
         while (s->ciclo_linea < CICLOS_LINEA) {
+            if (s->deco_traza) s->deco_traza(s->deco_ctx, s->z.pc);   /* SOMA_783 */
             int c = z80_paso(&s->z);
             if (c <= 0) c = 4;
-            s->ciclo_linea += c;
+            s->ciclo_linea += c; s->ciclos += c;
             sn_avanza(&s->psg, c);
         }
         s->ciclo_linea -= CICLOS_LINEA;
         if (y < TMS_ALTO) tms_linea(&s->vdp, y, s->destino ? s->destino + y * TMS_ANCHO : 0);
     }
     s->cuadros++;
+}
+uint32_t sg_rom_dir(const struct sg *s, uint16_t a)
+{
+    if (a >= 0xC000) return 0xFFFFFFFFu;
+    if (s->mapeador) {
+        if (a < 0x400) return a;
+        uint32_t p = ((s->marco[1 + (a >> 14)] & (s->bancos - 1)) << 14) | (a & 0x3FFF);
+        return p < s->rom_tam ? p : 0xFFFFFFFFu;
+    }
+    if (a >= 0x8000 && s->rom_tam <= 0x8000) return 0xFFFFFFFFu;     /* la RAM del cartucho */
+    return a < s->rom_tam ? a : 0xFFFFFFFFu;
 }
 void sg_pon_salida(struct sg *s, int frec) { sn_salida(&s->psg, frec); }
 int sg_saca(struct sg *s, int16_t *o, int max) { return sn_saca(&s->psg, o, max); }

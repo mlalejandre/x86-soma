@@ -6,6 +6,14 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_783_DECO_SG -->
+### Consolas: el Deconstructor completo (10): SG-1000 (783)
+- La SG-1000 entra en el Deconstructor con todo: los patrones de un bit del TMS9918 (del fondo y de los sprites de 8x8 y 16x16)
+  buscados en la ROM y editables en PNG, el fondo y los sprites con sus colores (un píxel cambiado va al bit de su patrón), los
+  patrones que no se vieron, el código por bancos de 16 KB con o sin el mapeador de Sega, las tablas de saltos y los despachadores
+  como en la Master System, la música en VGM y WAV, exploración por ramas (también con la pausa) y `cobertura.txt`. Ver
+  `docs/PARCHE_783_DECO_SG.md`.
+
 <!-- SOMA_782_DECO_A26 -->
 ### Consolas: el Deconstructor completo (9): Atari 2600 (782)
 - La Atari 2600 entra en el Deconstructor con todo: los nueve tipos de cartucho (2K, 4K, F8, F6, F4, FA, E0, E7 y 3F), cada banco

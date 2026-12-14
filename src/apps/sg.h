@@ -29,6 +29,12 @@ struct sg {
     uint32_t pantalla[TMS_ANCHO * TMS_ALTO];
     uint32_t *destino;
     char titulo[40];
+    /* SOMA_783_DECO_SG: el Deconstructor ve cada instruccion (antes de hacerla) y lo que se manda al SN76489; fuera de la partida
+     * guardada (sg_carga los pone a cero) */
+    void (*deco_traza)(void *ctx, uint16_t pc);
+    void (*deco_oye)(void *ctx, int puerto, uint8_t v, int64_t ciclo);
+    void *deco_ctx;
+    int64_t ciclos;
 };
 
 int  sg_carga(struct sg *s, uint8_t *rom, uint32_t tam, int region, const char *ruta);   /* region: 2 = PAL; 0 bien */
@@ -36,6 +42,7 @@ void sg_reinicia(struct sg *s);
 void sg_cuadro(struct sg *s);
 void sg_pon_salida(struct sg *s, int frec);
 int  sg_saca(struct sg *s, int16_t *o, int max);
+uint32_t sg_rom_dir(const struct sg *s, uint16_t a);               /* SOMA_783: el sitio en la ROM de la direccion a (0xFFFFFFFF si no es ROM) */
 uint32_t sg_estado_tam(void);
 uint32_t sg_estado_guarda(const struct sg *s, uint8_t *b, uint32_t cap);
 int  sg_estado_carga(struct sg *s, const uint8_t *b, uint32_t n);

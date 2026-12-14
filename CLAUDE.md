@@ -498,6 +498,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   ejecutaron; los dibujos: una escritura en GRP0/GRP1 con el valor del último byte leído del cartucho marca esa fila en `graf`;
   tablas partidas de `jmp (zp)` y el truco de `rts`; vectores por banco), `TEJA_1BPP` en deco.c (`incpng ..., 1bpp`), y
   `a26_rom_dir`/`deco_traza`/`deco_lee`/`deco_tia` en a26.c. Usa `m65_dis`/`m65_ensambla` de la NES.  <!-- SOMA_782_DECO_A26 -->
+- **783** Deconstructor completo (10), SG-1000: `deco_sg.c` sale de `deco_sms.c` (mismo Z80, SN76489 y mapeador); lo distinto,
+  el TMS9918: patrones de 8 bytes (`TB`, `TEJA_1BPP`), modos I y II, sprites de 16x16 en orden TL/BL/TR/BR, celdas con 2 colores
+  en `vistas.txt` (en el fondo, solo si sus 8 filas los tienen iguales y distintos), regiones de 4 patrones como mínimo y `parece_`
+  de un bit (16 como mínimo). `sg_rom_dir`/`deco_traza`/`deco_oye` en sg.c.  <!-- SOMA_783_DECO_SG -->
 
 Para trabajar en Consolas:
 
@@ -547,7 +551,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   Primero Game Boy, luego Mega Drive, luego una consola por parche (NES, Master System y Game Gear, Super Nintendo...).
   Hecho: 774 Game Boy (explorar por ramas, seguir el código sin ejecutarlo, cobertura.txt), 775 sus gráficos que no se vieron
   776 todo ello en la Mega Drive, 777 la NES, 778 Master System y Game Gear, 779 Super Nintendo, 780 PC Engine, 781 Game Boy
-  Advance y 782 Atari 2600. Siguen las demás (las de Z80 con el TMS9918, Neo Geo...), una por parche.
+  Advance, 782 Atari 2600 y 783 SG-1000. Siguen las demás (ColecoVision y MSX, con el mismo TMS9918; Neo Geo...), una por parche.
 - **`fuzz_js_541` con clang en Linux:** fallo interno de ASan al liberar memoria del recolector de JavaScript. Con gcc y valgrind
   está limpio, y GitHub no lo ejecuta (`docs/PARCHE_750_GITHUB.md`).
 - Del autor, sin fecha: Amiga 500 y MS-DOS en Consolas (aparcados); lo de «Ideas pendientes» de arriba.
