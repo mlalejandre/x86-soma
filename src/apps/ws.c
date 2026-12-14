@@ -32,6 +32,14 @@ uint8_t ws_lee(struct ws *w, uint32_t a)
     if (d >= w->rom_tam) d %= w->rom_tam;
     return w->rom[d];
 }
+uint32_t ws_rom_dir(const struct ws *w, uint32_t a)                     /* SOMA_788: como ws_lee, sin leer */
+{
+    a &= 0xFFFFF;
+    if (a < 0x20000) return 0xFFFFFFFFu;
+    uint32_t banco = a < 0x30000 ? w->io[0xC2] : a < 0x40000 ? w->io[0xC3] : ((uint32_t)(w->io[0xC0] & 0x3F) << 4 | a >> 16);
+    uint32_t d = (banco & (w->bancos - 1)) * 0x10000u + (a & 0xFFFF);
+    return d < w->rom_tam ? d : d % w->rom_tam;
+}
 void ws_esc(struct ws *w, uint32_t a, uint8_t v)
 {
     a &= 0xFFFFF;
@@ -295,6 +303,7 @@ void ws_cuadro(struct ws *w)
     int32_t hechos = 0;
     w->dibuja = 1;
     while (hechos < tope) {
+        if (w->deco_traza) w->deco_traza(w->deco_ctx, w->cpu.s[V_CS], w->cpu.ip);   /* SOMA_788 */
         int c = v30_paso(&w->cpu);
         hechos += c; w->ciclo += c;
         sonido_avanza(w, c);
@@ -348,6 +357,7 @@ int ws_carga(struct ws *w, const uint8_t *rom, uint32_t tam, int modo, const cha
     if (!ws_cabecera(rom, tam) || tam > WS_ROM_MAX) return -1;
     int fs = w->frec_salida;
     w->rom = rom; w->rom_tam = tam;
+    w->deco_traza = 0; w->deco_ctx = 0;                                  /* SOMA_788: sin el Deconstructor */
     uint32_t b = 1; while (b * 0x10000u < tam) b <<= 1;
     w->bancos = b;
     const uint8_t *h = rom + tam - 16;

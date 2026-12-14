@@ -521,6 +521,12 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   `hace_m` (Z80, `zini`); S y C enteras (`TEJA_NEOFIX`, `TEJA_NEOSPR`); V con incbin. Directiva `cpu z80|68000` en deco.c (cada
   archivo vuelve al de la consola). `deco_pide_bios`: las libres primero, luego la del jugador (`g_dc_bios` de `busca_bios`).
   `deco_traza`/`deco_ztraza` en ng.c.  <!-- SOMA_787_DECO_NG -->
+- **788** Deconstructor completo (15), WonderSwan: `deco_v30.c` (V30MZ: `v30_dis`, `v30_largo`, `v30_ensambla` por generar y
+  comprobar; cifras = tamaño, `.d`, `jmp short`, `jmp far $S:$O`, prefijos `lock rep seg:`; las etiquetas se buscan antes de pasar
+  a minúsculas) y `deco_ws.c`: un archivo por banco de 64 KB con `org` = la IP más vista (`ipc`/`ipn`), `fijo[ventana]` = el
+  banco visto en ella, `dmap` para los `jmp/call far`; tablas `jmp/call word [bx+tabla]`; casillas de `$2000`/`$4000`
+  (2bpp/sms/4bpp); `deco_ws_sumas`; `.wsc` si la cabecera es de la Color. `ENS_V30` en deco.c (y `es:` no es etiqueta).
+  `deco_traza(ctx, cs, ip)` y `ws_rom_dir` en ws.c.  <!-- SOMA_788_DECO_WS -->
 
 Para trabajar en Consolas:
 
@@ -570,8 +576,8 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   Primero Game Boy, luego Mega Drive, luego una consola por parche (NES, Master System y Game Gear, Super Nintendo...).
   Hecho: 774 Game Boy (explorar por ramas, seguir el código sin ejecutarlo, cobertura.txt), 775 sus gráficos que no se vieron
   776 todo ello en la Mega Drive, 777 la NES, 778 Master System y Game Gear, 779 Super Nintendo, 780 PC Engine, 781 Game Boy
-  Advance, 782 Atari 2600, 783 SG-1000, 784 MSX, 785 ColecoVision, 786 Atari 7800 y 787 Neo Geo. Siguen las demás (WonderSwan,
-  Lynx, Neo Geo Pocket, 32X...), una por parche.
+  Advance, 782 Atari 2600, 783 SG-1000, 784 MSX, 785 ColecoVision, 786 Atari 7800, 787 Neo Geo y 788 WonderSwan. Siguen las demás
+  (Lynx, Neo Geo Pocket, 32X...), una por parche.
 - **`fuzz_js_541` con clang en Linux:** fallo interno de ASan al liberar memoria del recolector de JavaScript. Con gcc y valgrind
   está limpio, y GitHub no lo ejecuta (`docs/PARCHE_750_GITHUB.md`).
 - Del autor, sin fecha: Amiga 500 y MS-DOS en Consolas (aparcados); lo de «Ideas pendientes» de arriba.

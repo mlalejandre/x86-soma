@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_788_DECO_WS -->
+### Consolas: el Deconstructor completo (15): WonderSwan (788)
+- Los juegos de WonderSwan y WonderSwan Color entran en el Deconstructor con todo: un desensamblador y ensamblador nuevo del NEC
+  V30MZ (ida y vuelta exacta), un archivo por banco de 64 KB con su IP, los saltos lejanos entre bancos y las tablas de saltos,
+  las casillas de 2 y 4 bits en PNG editables, la cabecera y su suma (que se rehace al montar), fotos, WAV, exploración por ramas
+  y `cobertura.txt`. Ver `docs/PARCHE_788_DECO_WS.md`.
+
 <!-- SOMA_787_DECO_NG -->
 ### Consolas: el Deconstructor completo (14): Neo Geo (787)
 - Los juegos de Neo Geo (.neo) entran en el Deconstructor con todo, jugados con tu BIOS: la ROM P del 68000 como la ve la consola

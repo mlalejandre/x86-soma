@@ -50,7 +50,7 @@ uint32_t fnv(const uint8_t *p, uint32_t n);
 uint32_t *hoja_hace(int fmt, const uint8_t *d, uint32_t ntejas, const uint32_t *col, uint32_t *w, uint32_t *h);
 
 /* el ensamblador */
-enum { ENS_LR = 1, ENS_68K = 2, ENS_6502 = 3, ENS_Z80 = 4, ENS_65816 = 5, ENS_HUC = 6, ENS_ARM = 7 };   /* SOMA_779: el 65C816; SOMA_780: el HuC6280; SOMA_781: el ARM7TDMI (modo: arm/thumb) */
+enum { ENS_LR = 1, ENS_68K = 2, ENS_6502 = 3, ENS_Z80 = 4, ENS_65816 = 5, ENS_HUC = 6, ENS_ARM = 7, ENS_V30 = 8 };   /* SOMA_788: el V30MZ de la WonderSwan */   /* SOMA_779: el 65C816; SOMA_780: el HuC6280; SOMA_781: el ARM7TDMI (modo: arm/thumb) */
 struct simbolo { char nombre[40]; int32_t v; };
 struct ens {
     const struct deco_es *es;
@@ -143,4 +143,13 @@ void deco_a78_suelta(void *captura);
 int  deco_ng_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const char *ficha, const struct deco_es *es,
                      struct mfs *m, struct deco_res *r, char *err, uint32_t cap_err, int intento, void **captura);
 void deco_ng_suelta(void *captura);
+/* SOMA_788_DECO_WS: el NEC V30MZ (deco_v30.c). destino: el del salto cercano (16 bits) o 0x10000000 | la direccion lineal de uno
+ * lejano, o 0xFFFFFFFF; flujo: DECO_FL_* */
+int  v30_dis(const uint8_t *b, uint32_t n, uint16_t ip, char *o, uint32_t cap, const char *(*etiqueta)(void *, uint32_t), void *ctx, uint32_t *destino, int *flujo);
+int  v30_largo(const uint8_t *b, uint32_t n);
+int  v30_ensambla(const char *lin, uint16_t ip, int (*sim)(void *, const char *, int32_t *), void *ctx, uint8_t *out, const char **err);
+int  deco_ws_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const char *ficha, const struct deco_es *es,
+                     struct mfs *m, struct deco_res *r, char *err, uint32_t cap_err, int intento, void **captura);
+void deco_ws_suelta(void *captura);
+void deco_ws_sumas(uint8_t *rom, uint32_t n);                                    /* la suma de los ultimos 2 bytes */
 #endif

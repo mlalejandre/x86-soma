@@ -46,6 +46,9 @@ struct ws {
     uint32_t girada[WS_ANCHO * WS_ALTO];
     int dibuja;
     char titulo[40];
+    /* SOMA_788_DECO_WS: el Deconstructor ve cada instruccion (CS e IP, antes de hacerla); ws_carga lo pone a cero */
+    void (*deco_traza)(void *ctx, uint16_t cs, uint16_t ip);
+    void *deco_ctx;
 };
 
 /* modo: -1 segun el cartucho, 0 WonderSwan, 1 Color. 0 bien */
@@ -55,6 +58,7 @@ void ws_cuadro(struct ws *w);              /* 1/60 de segundo */
 void ws_pon_salida(struct ws *w, int frec);
 int  ws_saca(struct ws *w, int16_t *o, int max);
 const uint32_t *ws_imagen(struct ws *w, int *an, int *al);
+uint32_t ws_rom_dir(const struct ws *w, uint32_t lineal);           /* SOMA_788: el sitio en la ROM de una direccion de 20 bits, o 0xFFFFFFFF */
 uint32_t ws_estado_tam(void);
 uint32_t ws_estado_guarda(const struct ws *w, uint8_t *b, uint32_t cap);
 int  ws_estado_carga(struct ws *w, const uint8_t *b, uint32_t n);

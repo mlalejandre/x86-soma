@@ -803,6 +803,7 @@ Y los cartuchos del MSX, con C-BIOS (784); ver `docs/PARCHE_784_DECO_MSX.md`.  <
 Y la ColecoVision, con tu BIOS (785); ver `docs/PARCHE_785_DECO_CV.md`.  <!-- SOMA_785_DECO_CV -->
 Y el Atari 7800, con las páginas de MARIA en hojas editables (786); ver `docs/PARCHE_786_DECO_A78.md`.  <!-- SOMA_786_DECO_A78 -->
 Y la Neo Geo (.neo), con los sprites y la capa fija editables (787); ver `docs/PARCHE_787_DECO_NG.md`.  <!-- SOMA_787_DECO_NG -->
+Y la WonderSwan y la Color, con su V30MZ (788); ver `docs/PARCHE_788_DECO_WS.md`.  <!-- SOMA_788_DECO_WS -->
 
 Se juegan con el teclado o con **mandos USB** (los HID, como DualShock 4, DualSense, 8BitDo o los genéricos, y los Xbox 360 y
 Xbox One / Series por cable; dos jugadores). El botón **Mandos** muestra los conectados, el mando en vivo y deja cambiar cada
