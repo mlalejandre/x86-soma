@@ -29,11 +29,13 @@ int  mfs_png(struct mfs *m, const char *ruta, const uint32_t *px, uint32_t w, ui
 void mfs_libera(struct mfs *m);
 
 /* tiles */
-enum { TEJA_2BPP = 0, TEJA_4BPP = 1, TEJA_NES = 2, TEJA_SMS = 3, TEJA_SNES = 4, TEJA_PCESPR = 5, TEJA_GBA = 6, TEJA_1BPP = 7, TEJA_A78 = 8, TEJA_A78H = 9 };   /* SOMA_777: la NES: 2 bits en dos planos de 8 bytes; SOMA_778: 4 planos por fila;
+enum { TEJA_2BPP = 0, TEJA_4BPP = 1, TEJA_NES = 2, TEJA_SMS = 3, TEJA_SNES = 4, TEJA_PCESPR = 5, TEJA_GBA = 6, TEJA_1BPP = 7, TEJA_A78 = 8, TEJA_A78H = 9, TEJA_NEOFIX = 10, TEJA_NEOSPR = 11 };   /* SOMA_777: la NES: 2 bits en dos planos de 8 bytes; SOMA_778: 4 planos por fila;
                                                                                        SOMA_779: la SNES: los planos 0 y 1 por filas (16 bytes) y luego el 2 y el 3;
                                                                                        SOMA_780: los sprites de la PC Engine, de 16x16 (4 planos de 16 palabras);
                                                                                        SOMA_781: la GBA: 4 bits por pixel, el de la izquierda en los 4 bajos;
                                                                                        SOMA_782: 1 bit, un byte por fila (los jugadores de la Atari 2600) */
+/* SOMA_787_DECO_NG: la Neo Geo: TEJA_NEOFIX, la capa fija (8x8, 4 bits, 32 bytes en columnas de dos pixeles) y TEJA_NEOSPR, los
+ * sprites (16x16, 4 bits, 128 bytes: la ROM C con C1 y C2 entrelazadas; la mitad derecha primero) */
 /* SOMA_786_DECO_A78: TEJA_A78 y TEJA_A78H son las paginas de MARIA (no son tiles: ver incpng en deco.c). Una fila de una hoja de
  * graficos del 7800 -> pixeles y al reves: 2 bits por pixel (a78, 4 por byte) o 1 (a78h, 8) */
 void a78_fila_px(int fmt, const uint8_t *b, uint32_t n, uint32_t *px);
@@ -137,4 +139,8 @@ void deco_cv_suelta(void *captura);
 int  deco_a78_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const char *ficha, const struct deco_es *es,
                       struct mfs *m, struct deco_res *r, char *err, uint32_t cap_err, int intento, void **captura);
 void deco_a78_suelta(void *captura);
+/* SOMA_787_DECO_NG: la Neo Geo (deco_ng.c; el 68000 de deco_68k.c, el Z80 de deco_z80.c, TEJA_NEOFIX y TEJA_NEOSPR) */
+int  deco_ng_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const char *ficha, const struct deco_es *es,
+                     struct mfs *m, struct deco_res *r, char *err, uint32_t cap_err, int intento, void **captura);
+void deco_ng_suelta(void *captura);
 #endif

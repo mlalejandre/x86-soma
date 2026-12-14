@@ -461,6 +461,7 @@ static void corre_68k(struct ng *n, int64_t hasta)
     int guarda = 0;
     while (n->ciclos68 < hasta && guarda++ < 4096) {
         n->cpu.ipl = nivel(n);
+        if (n->deco_traza) n->deco_traza(n->deco_ctx, n->cpu.pc);       /* SOMA_787 */
         n->ciclos68 += m68k_paso(&n->cpu);
     }
     if (n->ciclos68 < hasta) n->ciclos68 = hasta;                  /* la CPU parada (STOP) o atascada: el tiempo sigue */
@@ -471,6 +472,7 @@ static void corre_z80(struct ng *n, int64_t hasta)
     while (n->ciclosz < hasta && guarda++ < 4096) {
         if (n->nmi_pend && n->nmi_on) { n->nmi_pend = 0; int c = z80_nmi(&n->z); n->ciclosz += c; ng_son_avanza(&n->son, c, &n->v); }
         n->z.irq = ng_son_irq(&n->son);
+        if (n->deco_ztraza) n->deco_ztraza(n->deco_ctx, n->z.pc);      /* SOMA_787 */
         int c = z80_paso(&n->z);
         n->ciclosz += c;
         ng_son_avanza(&n->son, c, &n->v);

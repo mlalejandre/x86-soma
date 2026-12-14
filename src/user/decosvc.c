@@ -74,12 +74,15 @@ static int k_lee(void *ctx, const char *ruta, uint8_t **d)
 static void k_fase(void *ctx, int fase, int pct) { (void)ctx; (void)pide(DECO_P_FASE, (uint32_t)fase, (uint32_t)pct, 0); }
 static int k_cancela(void *ctx) { (void)ctx; BAR(); return C->cancelar != 0; }
 
-/* SOMA_785_DECO_CV: la BIOS del jugador que manda el nucleo (la de la ColecoVision); las demas, las libres de SOMA */
+/* SOMA_785_DECO_CV: la BIOS del jugador que manda el nucleo (la de la ColecoVision; SOMA_787: o la de la Neo Geo); las libres de
+ * SOMA (C-BIOS), por su nombre */
 static const uint8_t *g_bios; static uint32_t g_bios_n;
 static const uint8_t *pide_bios(const char *nombre, uint32_t *n)
 {
-    if (g_bios_n && nombre[0] == 'c' && nombre[1] == 'o' && nombre[2] == 'l') { *n = g_bios_n; return g_bios; }
-    return emu_bios_libre(nombre, n);
+    const uint8_t *b = emu_bios_libre(nombre, n);
+    if (b) return b;
+    if (g_bios_n) { *n = g_bios_n; return g_bios; }
+    return 0;
 }
 int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
 {

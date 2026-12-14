@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_787_DECO_NG -->
+### Consolas: el Deconstructor completo (14): Neo Geo (787)
+- Los juegos de Neo Geo (.neo) entran en el Deconstructor con todo, jugados con tu BIOS: la ROM P del 68000 como la ve la consola
+  (las tablas de saltos, los vectores y las entradas de la cabecera NEO-GEO), la M del Z80 (con la directiva nueva `cpu z80`), la
+  capa fija y los sprites enteros en PNG editables (formatos `neofix` y `neospr`), las muestras ADPCM tal cual, fotos, WAV,
+  exploración por ramas y `cobertura.txt`. Ver `docs/PARCHE_787_DECO_NG.md`.
+
 <!-- SOMA_786_DECO_A78 -->
 ### Consolas: el Deconstructor completo (13): Atari 7800 (786)
 - El Atari 7800 entra en el Deconstructor con todo: los gráficos que lee MARIA (cada línea de un dibujo en la página siguiente)

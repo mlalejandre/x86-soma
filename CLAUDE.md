@@ -516,6 +516,11 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   marca `graf`/`g320`; `regiones()` junta páginas seguidas en hojas (`struct hoja`) y emite una `struct region` por página;
   `incpng ruta, a78|a78h, fila, n` (`incluye_a78`, `a78_fila_px`/`a78_fila_bytes` en deco.c). `a78_rom_dir` en a78.c.
   <!-- SOMA_786_DECO_A78 -->
+- **787** Deconstructor completo (14), Neo Geo: `deco_ng.c` con el 68000 de `deco_md.c` sobre `c->v`, la ROM P como la ve el
+  68000 (`$000000` y `$200000`, el hueco marcado en `en_rg`; `neo_de()` da el sitio en el .neo); las entradas `$122-$134`; M con
+  `hace_m` (Z80, `zini`); S y C enteras (`TEJA_NEOFIX`, `TEJA_NEOSPR`); V con incbin. Directiva `cpu z80|68000` en deco.c (cada
+  archivo vuelve al de la consola). `deco_pide_bios`: las libres primero, luego la del jugador (`g_dc_bios` de `busca_bios`).
+  `deco_traza`/`deco_ztraza` en ng.c.  <!-- SOMA_787_DECO_NG -->
 
 Para trabajar en Consolas:
 
@@ -565,8 +570,8 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   Primero Game Boy, luego Mega Drive, luego una consola por parche (NES, Master System y Game Gear, Super Nintendo...).
   Hecho: 774 Game Boy (explorar por ramas, seguir el código sin ejecutarlo, cobertura.txt), 775 sus gráficos que no se vieron
   776 todo ello en la Mega Drive, 777 la NES, 778 Master System y Game Gear, 779 Super Nintendo, 780 PC Engine, 781 Game Boy
-  Advance, 782 Atari 2600, 783 SG-1000, 784 MSX, 785 ColecoVision y 786 Atari 7800. Siguen las demás (Lynx, WonderSwan,
-  Neo Geo...), una por parche.
+  Advance, 782 Atari 2600, 783 SG-1000, 784 MSX, 785 ColecoVision, 786 Atari 7800 y 787 Neo Geo. Siguen las demás (WonderSwan,
+  Lynx, Neo Geo Pocket, 32X...), una por parche.
 - **`fuzz_js_541` con clang en Linux:** fallo interno de ASan al liberar memoria del recolector de JavaScript. Con gcc y valgrind
   está limpio, y GitHub no lo ejecuta (`docs/PARCHE_750_GITHUB.md`).
 - Del autor, sin fecha: Amiga 500 y MS-DOS en Consolas (aparcados); lo de «Ideas pendientes» de arriba.

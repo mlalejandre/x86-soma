@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-600 documentos.
+601 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 787 | [el Deconstructor completo (14): Neo Geo](PARCHE_787_DECO_NG.md) |
 | 786 | [el Deconstructor completo (13): Atari 7800](PARCHE_786_DECO_A78.md) |
 | 785 | [el Deconstructor completo (12): ColecoVision](PARCHE_785_DECO_CV.md) |
 | 784 | [el Deconstructor completo (11): MSX](PARCHE_784_DECO_MSX.md) |

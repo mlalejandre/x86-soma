@@ -73,6 +73,10 @@ struct ng {
         int tp_hz, tp_per;                /* la senal TP: hz (64...4096) o un pulso cada tp_per segundos */
         uint32_t us;                      /* microsegundos del segundo en curso */
     } rtc;
+    /* SOMA_787_DECO_NG: el Deconstructor ve cada instruccion del 68000 y del Z80 (antes de hacerla); ng_carga los pone a cero */
+    void (*deco_traza)(void *ctx, uint32_t pc);
+    void (*deco_ztraza)(void *ctx, uint16_t pc);
+    void *deco_ctx;
     uint32_t *destino;
     uint32_t rgb[2][4096];                /* las paletas ya en XRGB (se rehacen al escribirlas y al cargar un estado) */
     uint32_t pantalla[NG_ANCHO * NG_ALTO];
