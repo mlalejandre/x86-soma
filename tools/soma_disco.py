@@ -1377,13 +1377,16 @@ def _modelos(dev, p, modelos_equipo, log, ya=None):
     ex.mkdirs("/voz")
     for m in modelos_equipo:
         m = Path(m)
-        dst = "/voz/" + m.name
+        # SOMA_797_IA_API: un .gguf es un modelo de lenguaje y su licencia va a su lado: van en MODELOS (lo busca ahi `ia instalar` y el
+        # lanzador), no en voz/.
+        llm = m.suffix.lower() == ".gguf" or m.name.endswith("-LICENSE.txt")
+        dst = ("/" if llm else "/voz/") + m.name
         if ex.existe(dst) and ex._busca(dst).size == m.stat().st_size:
             continue
         if m.stat().st_size + (64 << 20) > ex.libre():
             log(f"  (no cabe {m.name} en MODELOS: se salta)")
             continue
-        log(f"  modelo {m.name} ({m.stat().st_size >> 20} MiB) -> MODELOS/voz")
+        log(f"  modelo {m.name} ({m.stat().st_size >> 20} MiB) -> MODELOS{'' if llm else '/voz'}")
         with open(m, "rb") as f:
             ex.escribir(dst, origen=f, tam=m.stat().st_size)
     ex.cierra()

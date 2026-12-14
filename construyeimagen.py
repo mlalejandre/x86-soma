@@ -127,12 +127,14 @@ def leeme_sistema():
 
 
 def modelos_proyecto():
-    """modelos de voz de la carpeta modelos/ del proyecto (whisper.cpp y Piper) -> MODELOS/voz del pendrive"""
+    """modelos de la carpeta modelos/ del proyecto: los de voz (whisper.cpp y Piper) -> MODELOS/voz; los .gguf de lenguaje (LFM2...) ->
+    MODELOS (raiz). SOMA_797_IA_API: se baja el .gguf con tools/baja_lfm2.py a modelos/ y sale en la imagen sin ir en git."""
     d = ROOT / "modelos"
     if not d.is_dir():
         return []
     return sorted(p for p in d.iterdir() if p.is_file() and not p.name.startswith(".") and
-                  (p.name.startswith("ggml-") and p.suffix == ".bin" or p.name.endswith(".onnx") or p.name.endswith(".onnx.json")))
+                  (p.name.startswith("ggml-") and p.suffix == ".bin" or p.name.endswith(".onnx") or p.name.endswith(".onnx.json")
+                   or p.suffix.lower() == ".gguf" or p.name.endswith("-LICENSE.txt")))
 
 
 def escribir_imagen(ruta):
@@ -141,7 +143,10 @@ def escribir_imagen(ruta):
         f.truncate(TOTAL_SECT * SECTOR)
     with open(ruta, "r+b") as f:
         dev = sd.Disco(f, TOTAL_SECT)
-        sd.grabar(dev, EFI.read_bytes(), leeme_sistema(), informe_vacio(), log=lambda m: print(" ", m.strip()), imagen=True)
+        # SOMA_797_IA_API: la imagen que se publica (imagen/) lleva tambien los modelos del proyecto: los de voz a MODELOS/voz y los
+        # .gguf (LFM2...) a MODELOS. Antes solo los pasaba la ruta de grabar a pendrive.
+        sd.grabar(dev, EFI.read_bytes(), leeme_sistema(), informe_vacio(), modelos_equipo=modelos_proyecto(),
+                  log=lambda m: print(" ", m.strip()), imagen=True)
 
 
 def comprimir(img, xz):

@@ -45,7 +45,7 @@ TEMAS = {
               "src/ui/gui.c", "src/ui/sysicon.[ch]", "tests/test_orbe_*.c"],
              "el orbe: texto de las respuestas, barra de fases, turnos del agente"),
     "llm": (["docs/PARCHE_355_STRATA.md", "docs/PARCHE_356_STRATA_UNO.md", "tests/test_strata_355.py", "tests/prueba_strata_qemu_355.py", "src/agent/llm.[ch]", "src/agent/llm_proto.[ch]", "src/agent/llm_limites*.inc", "src/agent/agent.[ch]", "src/net/http.[ch]",
-             "src/apps/web_net.h", "tests/test_llm_*.c"],
+             "src/apps/web_net.h", "tests/test_llm_*.c", "docs/PARCHE_797_IA_API_LOCAL.md", "tools/baja_lfm2.py"],
             "el dialogo con el modelo de lenguaje (proveedores, tamanos, llm-limites)"),
     "archivos": (["src/apps/fm.[ch]", "src/apps/fm_edit.h", "src/apps/fm_trabajo.inc", "src/apps/fop.[ch]", "src/apps/fop_soma.[ch]",   # SOMA_762_MOTOR_ARCHIVOS
                   "tests/test_fop_762.c", "tests/test_fop_soma_762.c", "tests/test_fm_trabajo_762.py", "tests/prueba_archivos_762.py", "docs/PARCHE_762_MOTOR_ARCHIVOS.md",

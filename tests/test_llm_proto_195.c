@@ -32,6 +32,16 @@ int main(void)
     CK(llm_proto_reply(&c, "{\"id\":\"x\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"reasoning_content\":\"pienso \\\"content\\\": no\",\"content\":\"{\\\"thought\\\":\\\"ok\\\",\\\"action\\\":\\\"final\\\"}\"},\"finish_reason\":\"stop\"}],\"usage\":{}}", out, sizeof out) && !strcmp(out, "{\"thought\":\"ok\",\"action\":\"final\"}"), "local: respuesta [%s]", out);
     CK(llm_proto_model_list(&c, "{\"object\":\"list\",\"data\":[{\"id\":\"nail-35b\",\"object\":\"model\",\"owned_by\":\"llamacpp\"},{\"id\":\"qwen/qwen3-8b\",\"object\":\"model\"}]}", out, sizeof out) == 2 && !strcmp(out, "nail-35b\nqwen/qwen3-8b\n"), "local: modelos [%s]", out);
 
+    /* --- SOMA_797_IA_API: el proveedor "local" con una API compatible con OpenAI en internet (Groq, DeepSeek...) */
+    { static struct llm_conf a; static char b2[65536]; a = c;
+      CK(llm_conf_set(&a, LLM_LOCAL, "servidor", "https://api.deepseek.com") == 0 && llm_conf_set(&a, LLM_LOCAL, "modelo", "deepseek-chat") == 0, "api: configuracion");
+      CK(llm_proto_chat(&a, "x", 0, b2, sizeof b2, &h) == LLM_P_NOKEY, "api: fuera de la red local pide clave");
+      CK(llm_conf_set(&a, LLM_LOCAL, "clave", "sk-deepseek") == 0 && llm_proto_chat(&a, "x", 1, b2, sizeof b2, &h) > 0, "api: con clave");
+      CK(!strcmp(h.url, "https://api.deepseek.com/v1/chat/completions") && !strcmp(h.headers, "Authorization: Bearer sk-deepseek\r\n"), "api: URL y clave [%s] [%s]", h.url, h.headers);
+      CK(strstr(b2, "\"response_format\":{\"type\":\"json_object\"}") && !strstr(b2, "schema") && strstr(b2, "\"max_tokens\":8192}") && !strstr(b2, "temperature") && strstr(b2, "SOLO con el objeto JSON"), "api: cuerpo como OpenAI, no como llama.cpp %s", b2);
+      CK(llm_conf_set(&a, LLM_LOCAL, "servidor", "https://api.groq.com/openai") == 0 && llm_proto_models(&a, &h) == LLM_P_OK && !strcmp(h.url, "https://api.groq.com/openai/v1/models"), "api: Groq lista sus modelos en %s", h.url);
+      CK(!strcmp(llm_prov_name(LLM_LOCAL), "local") && !strcmp(llm_prov_label(LLM_LOCAL), "Local o API"), "api: nombre y etiqueta"); }
+
     /* --- OpenAI */
     c.prov = LLM_OPENAI;
     CK(llm_proto_chat(&c, "x", 0, body, sizeof body, &h) == LLM_P_NOMODEL, "openai: sin modelo");

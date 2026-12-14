@@ -30,7 +30,8 @@ static void sb_json(struct sb *b, const char *s)
 }
 
 static const char *const NAMES[LLM_NPROV] = { "local", "openai", "claude", "gemini", "soma" };
-static const char *const LABELS[LLM_NPROV] = { "Local / red local", "ChatGPT (OpenAI)", "Claude (Anthropic)", "Gemini (Google)", "En SOMA (motor local)" };
+/* SOMA_797_IA_API: el proveedor "local" sirve tambien para una API compatible con OpenAI en internet (Groq, DeepSeek, OpenRouter...). */
+static const char *const LABELS[LLM_NPROV] = { "Local o API", "ChatGPT (OpenAI)", "Claude (Anthropic)", "Gemini (Google)", "En SOMA (motor local)" };
 static const char *const DEF_BASE[LLM_NPROV] = { "http://192.168.1.200:8087", "https://api.openai.com", "https://api.anthropic.com", "https://generativelanguage.googleapis.com", "http://soma" };
 static const char *const DEF_MODEL[LLM_NPROV] = { "qwen4-35b-a3b",   /* SOMA_536_SEPPIA: Seppia (antes nail-35b) */
                                                     "", "claude-sonnet-5-5", "", "lfm2" };
@@ -196,6 +197,8 @@ static int prep(const struct llm_conf *c, struct llm_http *h, int need_model)
     if (!base_host(c->base[p], &hl, &https)) return LLM_P_BADURL;
     if (need_model && !c->model[p][0]) return LLM_P_NOMODEL;
     if (p != LLM_LOCAL && p != LLM_SOMA && !c->key[p][0]) return LLM_P_NOKEY;   /* SOMA_329: el motor local no tiene clave */
+    /* SOMA_797_IA_API: fuera de la red local, el proveedor "local" es una API compatible con OpenAI (Groq, DeepSeek...) y pide clave. */
+    if (p == LLM_LOCAL && !llm_base_is_private(c->base[p]) && !c->key[p][0]) return LLM_P_NOKEY;
     if (c->key[p][0] && !https && !llm_base_is_private(c->base[p])) return LLM_P_INSECURE;
     struct sb b = { h->headers, 0, sizeof h->headers, 0 };
     if (c->key[p][0]) {
@@ -248,6 +251,8 @@ int llm_proto_chat(const struct llm_conf *c, const char *prompt, int json_mode, 
 {
     int r = prep(c, h, 1); if (r != LLM_P_OK) return r;
     int p = c->prov;
+    /* SOMA_797_IA_API: API compatible con OpenAI en internet (Groq, DeepSeek...): peticion como la de OpenAI, no como la de llama.cpp. */
+    int api = p == LLM_LOCAL && !llm_base_is_private(c->base[p]);
     struct sb u = { h->url, 0, sizeof h->url, 0 }, b = { body, 0, max, 0 };
     h->method = "POST";
     sb_s(&u, c->base[p]);
@@ -265,9 +270,10 @@ int llm_proto_chat(const struct llm_conf *c, const char *prompt, int json_mode, 
         sb_s(&b, "}}");
     } else {
         sb_s(&u, "/v1/chat/completions");
-        sb_s(&b, "{\"model\":\""); sb_json(&b, c->model[p]); sb_s(&b, "\",\"messages\":[{\"role\":\"system\",\"content\":\""); sb_json(&b, SYS_PROMPT); if (json_mode && p == LLM_OPENAI) sb_json(&b, SYS_JSON);
+        sb_s(&b, "{\"model\":\""); sb_json(&b, c->model[p]); sb_s(&b, "\",\"messages\":[{\"role\":\"system\",\"content\":\""); sb_json(&b, SYS_PROMPT); if (json_mode && (p == LLM_OPENAI || api)) sb_json(&b, SYS_JSON);
         sb_s(&b, "\"},{\"role\":\"user\",\"content\":\""); sb_json(&b, prompt); sb_s(&b, "\"}]");
         if (p == LLM_OPENAI) { if (json_mode) sb_s(&b, ",\"response_format\":{\"type\":\"json_object\"}"); if (llm_proto_max_tokens) { sb_s(&b, ",\"max_completion_tokens\":"); sb_u(&b, llm_proto_max_tokens); } sb_c(&b, '}'); }
+        else if (api) { if (json_mode) sb_s(&b, ",\"response_format\":{\"type\":\"json_object\"}"); if (llm_proto_max_tokens) { sb_s(&b, ",\"max_tokens\":"); sb_u(&b, llm_proto_max_tokens); } sb_c(&b, '}'); }
         else { if (json_mode) sb_s(&b, LOCAL_JSON_FMT); sb_s(&b, muestreo(c, ",\"temperature\":0.2")); if (llm_proto_max_tokens) { sb_s(&b, ",\"max_tokens\":"); sb_u(&b, llm_proto_max_tokens); } sb_c(&b, '}'); }
     }
     h->url[u.n] = 0; body[b.n] = 0;

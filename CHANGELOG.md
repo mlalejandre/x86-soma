@@ -6,6 +6,16 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_797_IA_API_LOCAL -->
+### IA: modelo local en la imagen y API compatible con OpenAI (Groq, DeepSeek…) (797)
+- El proveedor **Local o API** sirve para una API compatible con OpenAI en internet: con una dirección `https://` fuera de la red
+  local manda la petición como OpenAI (`response_format: json_object`, `max_tokens`, sin la gramática de llama.cpp) y pide clave;
+  en Ajustes desaparecen el lanzador y sus botones. Ejemplos: Groq (`https://api.groq.com/openai`), DeepSeek
+  (`https://api.deepseek.com`), OpenRouter (`https://openrouter.ai/api`).
+- **Modelo local**: `tools/baja_lfm2.py` baja LFM2.5-350M (licencia LFM Open, con su SHA-256) a `modelos/`, y `construyeimagen.py`
+  copia los `.gguf` y su licencia a la raíz de MODELOS. En SOMA, **En SOMA → lfm2** lo instala solo la primera vez. Ver
+  `docs/PARCHE_797_IA_API_LOCAL.md`.
+
 <!-- SOMA_796_ISO_CI -->
 ### La ISO se compila en GitHub (796)
 - `.github/workflows/iso.yml`: a mano (Actions > ISO > Run workflow) o al subir una etiqueta `v*`, GitHub compila x86_64 con

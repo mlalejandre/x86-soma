@@ -331,7 +331,8 @@ static void pp_ia_datos_ok(struct pp_estado *e)
     int prov = e->ia_tipo == PPI_RED ? LLM_LOCAL : pp_nubes[e->ia_nube];
     const char *campo = e->ia_tipo == PPI_RED ? "servidor" : "clave";
     if (!e->ia_ntxt || llm_conf_set(&pp_ia_c, prov, campo, e->ia_txt) != 0) {
-        pp_cat(e->ia_msg, sizeof e->ia_msg, e->ia_tipo == PPI_RED ? "Escribe la direcci\303\263n del servidor (por ejemplo 192.168.1.200:8087)." : "Escribe la clave de la API de ese proveedor.");
+        /* SOMA_797_IA_API: el mismo paso vale para un servidor de la red o para una API compatible con OpenAI (Groq, DeepSeek...). */
+        pp_cat(e->ia_msg, sizeof e->ia_msg, e->ia_tipo == PPI_RED ? "Escribe la direcci\303\263n del servidor o de la API (por ejemplo 192.168.1.200:8087 o https://api.groq.com/openai)." : "Escribe la clave de la API de ese proveedor.");
         return;
     }
     pp_ia_c.prov = prov; e->ia_fase = PPF_MODELO; e->ia_nmod = 0;
@@ -404,7 +405,7 @@ static void pp_ia_dibuja(uint32_t w, uint32_t h, const struct pp_estado *e, stru
             pp_campo(f1.x, f1.y, f1.w, e->ia_txt, e->ia_ntxt, 1, "Clave de la API (se guarda cifrada si hay contrase\303\261a)");
             pp_centro(cx, f1.y + 56, "Lo que preguntes viajar\303\241 a los servidores de ese proveedor.", 13, PP_DIM, 0, t.w - 60);
         } else {
-            pp_centro(cx, ty + 40, "La direcci\303\263n del ordenador que tiene el modelo (te la da quien lo instal\303\263).", 15, PP_DIM, 0, t.w - 60);
+            pp_centro(cx, ty + 40, "La direcci\303\263n del servidor con el modelo o de una API compatible.", 15, PP_DIM, 0, t.w - 60);
             pp_campo(f1.x, f1.y - 30, f1.w, e->ia_txt, e->ia_ntxt, 0, "Por ejemplo 192.168.1.200:8087");
         }
     } else if (e->ia_fase == PPF_MODELO) {
