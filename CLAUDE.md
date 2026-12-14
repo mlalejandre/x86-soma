@@ -449,6 +449,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **800** `escritorio medir` (`esc_medida.c`) y `make banco-escritorio` (`tools/escritorio_banco.py`): antes y despues de tocar el
   escritorio, medir. Toda ventana se pinta con `her_pinta_app(APP_…)` (= `her_render_app_body`): no llamar a la funcion de pintar de
   una aplicacion directamente desde `gui.c`.  <!-- SOMA_800_ESCRITORIO_MEDIR -->
+- **801** el latido (`gui_latido.c`): el raton dentro del cuerpo de una ventana no cuenta en la firma; la ventana de arriba que se
+  pinta sola pone la firma al dia (`hz_lq_arriba_pintada`); elegir sesion de Terminal no sube su version. Lo que se dibuje encima de
+  las ventanas en el latido despues de ellas (hoy solo el dock) tiene que entrar en `dock_pisa` o equivalente. `escritorio latido`
+  dice por que un latido fue completo; `escritorio raton X Y [rueda N]` para las pruebas.  <!-- SOMA_801_LATIDO_JUSTO -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

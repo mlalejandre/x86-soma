@@ -23,6 +23,8 @@ struct esc_med {
     struct esc_coste recomp;                             /* recomponer el escritorio entero */
     struct esc_coste volcado;                            /* fb_present */
     uint64_t volcado_px;                                 /* puntos volcados a la pantalla */
+    uint32_t lat_completos, lat_barra, lat_al_dia;       /* SOMA_801_LATIDO_JUSTO: latidos completos, solo de la barra, y veces que la
+                                                          * ventana de arriba se pinto sola y el latido no tuvo que volver a pintarla */
 };
 
 void escm_reinicia(struct esc_med *m, uint64_t ahora_us);

@@ -2,8 +2,8 @@
 """SOMA_800_ESCRITORIO_MEDIR: un uso del escritorio siempre igual, medido con 'escritorio medir' (make banco-escritorio).
 
 Arranca build/soma.iso en QEMU, abre varias ventanas (Archivos, Terminal, Calculadora, Monitor y la Juegoteca de Consolas, delante),
-empieza 'escritorio medir' y, durante --segundos, mueve el raton por encima de las ventanas y gira la rueda (con el monitor de QEMU,
-como lo haria una persona); despues imprime el informe. Sirve para comparar antes y despues de un cambio en el escritorio:
+empieza 'escritorio medir' y, durante --segundos, mueve el raton por encima de la ventana de delante y gira la rueda (lo hace SOMA
+con 'escritorio raton', como un raton USB); despues imprime el informe. Sirve para comparar antes y despues de un cambio en el escritorio:
 
   python3 tools/escritorio_banco.py --guarda antes.txt     (con el codigo de antes)
   python3 tools/escritorio_banco.py --guarda despues.txt   (con el de despues)
@@ -21,7 +21,10 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import perfil_reposo as pr  # noqa: E402  (el monitor de QEMU)
+import perfil_reposo as pr  # noqa: E402  (el monitor de QEMU, para las capturas)
+import pixeles_iguales as pix  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 VENTANAS = ["archivos", "terminal", "calculadora", "monitor", "megadrive ventana"]
 
@@ -32,17 +35,28 @@ def main():
     ap.add_argument("--nucleos", type=int, default=2)
     ap.add_argument("--memoria", default="1G")
     ap.add_argument("--guarda", help="guarda el informe en este archivo")
+    ap.add_argument("--compara", action="store_true", help="al acabar, compara la pantalla con la de un latido completo (escritorio latido off)")
     a = ap.parse_args()
     qemu = shutil.which("qemu-system-x86_64")
     iso = Path("build/soma.iso")
     if not qemu or not iso.is_file():
         print("no se puede probar: falta qemu-system-x86_64 o build/soma.iso (compila con make)")
         return 2
+    # SOMA_801: el raton lo mueve SOMA (escritorio raton: como un raton USB), siempre igual: vueltas alrededor del centro de la ventana
+    # de delante y la rueda adelante y atras. Antes lo movia el monitor de QEMU y el puntero acababa donde no se esperaba.
     ordenes = ["@6000"]
     for v in VENTANAS:
         ordenes += [v, "@2000"]
-    ordenes += ["@3000", "escritorio latencia", "echo BANCO_EMPIEZA", "escritorio medir", "@%d" % (a.segundos * 1000), "escritorio medir",
-                "escritorio latencia", "echo BANCO_FIN"]   # latencia: la primera vez la pone a cero; la segunda dice quien pidio recomponer
+    ordenes += ["@3000", "escritorio ventanas", "escritorio raton 772 499", "@500", "escritorio latencia", "echo BANCO_EMPIEZA", "escritorio medir"]
+    pasos = a.segundos * 5
+    for k in range(pasos):                                   # cada 200 ms
+        ang = k * 0.35
+        x, y = 772 + int(160 * math.cos(ang)), 499 + int(120 * math.sin(ang))
+        rueda = (" rueda %d" % (1 if (k // 8) % 2 else -1)) if k % 2 == 0 else ""
+        ordenes += ["escritorio raton %d %d%s" % (x, y, rueda), "@200"]
+    ordenes += ["escritorio medir", "escritorio latencia", "escritorio latido", "echo BANCO_FIN"]
+    if a.compara:   # SOMA_801: la pantalla que dejan los atajos y la de un latido completo, punto a punto
+        ordenes += ["@1500", "echo FOTO_A", "@2500", "escritorio latido off", "@1500", "echo FOTO_B", "@2500", "escritorio latido on", "echo FOTO_FIN"]
     with tempfile.TemporaryDirectory(prefix="soma_banco_") as td:
         td = Path(td)
         disco, log, cf, mon = td / "hdd.img", td / "serie.log", td / "cmds.txt", td / "mon.sock"
@@ -56,26 +70,23 @@ def main():
              "-monitor", "unix:%s,server,nowait" % mon],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         texto = ""
+        fotos = {}
         try:
-            m = pr.Monitor(mon)
-            limite = time.time() + 240 + a.segundos
-            movido = False
+            m = pr.Monitor(mon) if a.compara else None
+            limite = time.time() + 300 + a.segundos * 2
             while time.time() < limite and proc.poll() is None:
                 texto = log.read_text("utf-8", "replace") if log.exists() else ""
                 if "KERNEL PANIC" in texto:
                     print("panico durante el banco"); return 1
-                if not movido and "\nBANCO_EMPIEZA\n" in texto:
-                    movido = True
-                    fin = time.time() + a.segundos - 2
-                    k = 0
-                    while time.time() < fin:            # el raton da vueltas por encima de las ventanas y la rueda va y viene
-                        ang = k * 0.35
-                        dx, dy = int(40 * math.cos(ang)), int(30 * math.sin(ang))
-                        dz = (1 if (k // 12) % 2 else -1) if k % 3 == 0 else 0
-                        m.s.sendall(("mouse_move %d %d %d\n" % (dx, dy, dz)).encode()); m.lee()
-                        k += 1
-                        time.sleep(0.05)
-                if "\nBANCO_FIN\n" in texto:
+                for f in ("A", "B"):
+                    if m and f not in fotos and ("\nFOTO_%s\n" % f) in texto:
+                        ruta = td / ("foto_%s.ppm" % f)
+                        m.s.sendall(("screendump %s\n" % ruta).encode()); m.lee()
+                        for _ in range(60):
+                            if ruta.exists() and ruta.stat().st_size > 1000: break
+                            time.sleep(0.05)
+                        time.sleep(0.3); fotos[f] = pix.lee_ppm(ruta)
+                if "\nBANCO_FIN\n" in texto and (not a.compara or "\nFOTO_FIN\n" in texto):
                     break
                 time.sleep(0.2)
         finally:
@@ -86,9 +97,25 @@ def main():
         print(texto[-2000:])
         return 1
     inf = texto[i:].split("[CMD-FIN]")[0].split("(Guardado")[0].rstrip() + "\n"
-    j = texto.rfind("[CMD] escritorio latencia")
-    if j > i:
-        inf += "".join("  " + l + "\n" for l in texto[j:].split("[CMD-FIN]")[0].splitlines()[1:] if l.strip())
+    for o in ("escritorio ventanas", "escritorio latencia", "escritorio latido"):
+        j = texto.rfind("[CMD] " + o)
+        if j > i or (j >= 0 and o == "escritorio ventanas"):   # las ventanas, de antes de medir
+            inf += "".join("  " + l + "\n" for l in texto[j:].split("[CMD-FIN]")[0].splitlines()[1:] if l.strip())
+    if a.compara:
+        if len(fotos) < 2:
+            inf += "  comparar con un latido completo: no salieron las capturas\n"
+        else:
+            (w, h, ra), (_, _, rb) = fotos["A"], fotos["B"]
+            dif = [(i // 3) for i in range(0, len(ra), 3) if ra[i:i + 3] != rb[i:i + 3]]
+            if not dif:
+                inf += "  comparar con un latido completo: la pantalla es identica punto a punto\n"
+            else:
+                fuera = [d for d in dif if d // w >= 40]   # la barra (arriba, 40 px) tiene el orbe y el reloj, que cambian solos
+                if not fuera:
+                    inf += "  comparar con un latido completo: identica fuera de la barra (en la barra, %d puntos del orbe y del reloj, que se mueven solos)\n" % len(dif)
+                else:
+                    xs, ys = [d % w for d in fuera], [d // w for d in fuera]
+                    inf += "  comparar con un latido completo: %d puntos distintos fuera de la barra, en x=%d-%d y=%d-%d\n" % (len(fuera), min(xs), max(xs), min(ys), max(ys))
     print(inf, end="")
     if a.guarda:
         Path(a.guarda).write_text(inf)

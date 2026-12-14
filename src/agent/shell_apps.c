@@ -530,7 +530,7 @@ extern volatile int gui_rescue_inject;                            /* SOMA_221_RE
 static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
 {
     while (args && *args == ' ') args++;
-    if (args && args[0] == 'r') { gui_desktop_layout_reset(); kprint("escritorio: la barra arriba, como al principio\n"); }   /* SOMA_489_HZ_UNICO */
+    if (args && args[0] == 'r' && !(args[1] == 'a' && args[2] == 't')) { gui_desktop_layout_reset(); kprint("escritorio: la barra arriba, como al principio\n"); }   /* SOMA_489_HZ_UNICO */
     else if (args && args[0] == 'b' && args[1] == 'o') {     /* SOMA_452_BORDE_VIVO: escritorio borde on|off (SOMA_489: 'ba' es la barra) */
         extern int her_borde_on;
         const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
@@ -555,6 +555,15 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
         if (q[0] == 'o' && q[1] == 'f') hz_lq_on = 0; else if (q[0] == 'o' && q[1] == 'n') hz_lq_on = 1;
         kprint(hz_lq_on ? "escritorio: con todo quieto, el latido solo repinta la barra" : "escritorio: cada latido recompone la pantalla entera");
         kprint(" | latidos solo de la barra: "); kprint_dec(hz_lq_stat[0]); kprint(", completos: "); kprint_dec(hz_lq_stat[1]); kprint("\n");
+        { extern const char *hz_lq_porque; extern uint32_t hz_lq_stat_dir;   /* SOMA_801_LATIDO_JUSTO */
+          kprint("  la ventana de arriba se pinto sola y ya estaba al dia: "); kprint_dec(hz_lq_stat_dir); kprint(" veces\n");
+          if (hz_lq_porque) { kprint("  el ultimo latido tuvo que ser completo por: "); kprint(hz_lq_porque); kprint("\n"); }
+          { extern const char *hz_lq_dir_porque; if (hz_lq_dir_porque) { kprint("  la ultima vez que no estaba al dia: "); kprint(hz_lq_dir_porque); kprint("\n"); } }
+          { extern uint32_t hz_lq_fallo[6]; static const char *const n[6] = { "sin firma del ultimo latido", "otra ventana arriba", "el dock", "sin firma", "cambio algo mas", "sin firma nueva" };
+            { extern uint32_t hz_lq_raton_info(int32_t *x, int32_t *y); int32_t rx, ry; uint32_t w = hz_lq_raton_info(&rx, &ry);
+              kprint("  el raton: ("); kprint_dec((uint32_t)rx); kprint(","); kprint_dec((uint32_t)ry); kprint(") ");
+              if (w) { kprint("dentro de la ventana #"); kprint_dec(w); kprint("\n"); } else kprint("fuera del cuerpo de las ventanas (cuenta el punto exacto)\n"); }
+            kprint("  no estaba al dia por:"); for (int i = 0; i < 6; i++) if (hz_lq_fallo[i]) { kprint(" "); kprint(n[i]); kprint(" "); kprint_dec(hz_lq_fallo[i]); kprint(";"); } kprint("\n"); } }
     }
     else if (args && args[0] == 'e' && args[1] == 's' && args[2] == 'p' && args[3] == 'e') {   /* SOMA_560_ESCRITORIO_ESPERA: escritorio espera [on|off] */
         extern int gui_espera_on;
@@ -581,6 +590,21 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
         int tipo = (q[0] == 'b') ? 1 : 2; while (*q && *q != ' ') q++; while (*q == ' ') q++;
         int v = 0; while (*q >= '0' && *q <= '9') v = v * 10 + (*q++ - '0');
         extern void clip_osd(int tipo, int pct); clip_osd(tipo, v); kprint("escritorio: tarjeta del brillo / volumen\n");
+    }
+    else if (args && args[0] == 'r' && args[1] == 'a' && args[2] == 't') {   /* SOMA_801_LATIDO_JUSTO: escritorio raton X Y [rueda N] */
+        extern void gui_raton_ve(int32_t x, int32_t y, int rueda);
+        const char *q = args; while (*q && *q != ' ') q++;
+        int32_t v[3] = { 0, 0, 0 }; int n = 0;
+        for (; n < 3; n++) {
+            while (*q == ' ') q++;
+            if (n == 2) { if (q[0] != 'r') break; while (*q && *q != ' ') q++; while (*q == ' ') q++; }
+            int neg = *q == '-'; if (neg) q++;
+            if (*q < '0' || *q > '9') break;
+            while (*q >= '0' && *q <= '9') v[n] = v[n] * 10 + (*q++ - '0');
+            if (neg) v[n] = -v[n];
+        }
+        if (n < 2) kprint("uso: escritorio raton X Y [rueda N] (lleva el puntero alli y gira la rueda; para las pruebas)\n");
+        else gui_raton_ve(v[0], v[1], v[2]);
     }
     else if (args && args[0] == 'm' && args[1] == 'e') {     /* SOMA_800_ESCRITORIO_MEDIR: escritorio medir (la primera vez empieza, la segunda informa) */
         extern uint32_t gui_escritorio_medir(char *out, uint32_t max);
@@ -705,7 +729,7 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
                       : "escritorio: la proxima aplicacion que se dibuje hace un acceso a memoria no valido\n");
     }
 #endif
-    else kprint("uso: escritorio reiniciar | escritorio medir | escritorio borde on|off | escritorio barra [arriba|abajo] | escritorio lateral prueba | escritorio buscar TEXTO | escritorio tamano 1280x720 | escritorio ventanas [N apartar|traer|maximizar|cerrar | deshacer] | escritorio abierto | escritorio ayuda | escritorio columna izquierda|derecha|centro|soltar [N] | escritorio prueba [n|todas|horizonte] | escritorio fallo memoria|cuelgue|monticulo\n");
+    else kprint("uso: escritorio reiniciar | escritorio medir | escritorio raton X Y [rueda N] | escritorio borde on|off | escritorio barra [arriba|abajo] | escritorio lateral prueba | escritorio buscar TEXTO | escritorio tamano 1280x720 | escritorio ventanas [N apartar|traer|maximizar|cerrar | deshacer] | escritorio abierto | escritorio ayuda | escritorio columna izquierda|derecha|centro|soltar [N] | escritorio prueba [n|todas|horizonte] | escritorio fallo memoria|cuelgue|monticulo\n");
     if (out_buf && max_out) out_buf[0] = 0;
     return 1;
 }

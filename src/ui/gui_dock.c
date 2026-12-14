@@ -93,6 +93,18 @@ static int dock_tapado(const struct dock_g *g)
     }
     return 0;
 }
+/* SOMA_801_LATIDO_JUSTO: 1 si lo que dibuja el dock (escondido, su pestana; a la vista, con sus curvas y la etiqueta de encima) puede
+ * caer sobre la ventana. Con margen de sobra: equivocarse solo cuesta un latido completo */
+static int dock_fraccion(void);
+static int dock_pisa(const struct her_win_node *w)
+{
+    uint32_t W = fb_get_width(), H = fb_get_height();
+    if (gui_bloqueo_activo || gui_pp_activo || W < 480u || H < 360u) return 0;   /* entonces no se dibuja */
+    struct dock_g g; dock_g_actual(&g);
+    int32_t x0 = g.x - 40, x1 = g.x + g.w + 40, y0 = g.y - 72, y1 = g.y + g.h + 72;
+    if (dock_fraccion() <= 0 && !dock_anim_t) { int32_t px, py, pw, ph; dock_pestana(&g, (int32_t)H, &px, &py, &pw, &ph); x0 = px - 32; x1 = px + pw + 32; y0 = py - 32; y1 = py + ph + 32; }
+    return (int32_t)w->x < x1 && (int32_t)(w->x + w->w) > x0 && (int32_t)w->y < y1 && (int32_t)(w->y + w->h) > y0;
+}
 static int dock_debe_verse(void)
 {
     struct dock_g g; dock_g_actual(&g);

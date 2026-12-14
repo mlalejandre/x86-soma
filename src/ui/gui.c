@@ -474,7 +474,22 @@ static uint64_t escm_ahora_us(void) { return tsc_ticks_per_ms ? tmp_tsc() * 1000
 /* SOMA_800_ESCRITORIO_MEDIR: el cuerpo de la ventana activa. Todo lo que pinta una ventana pasa por her_render_app_body (antes, 168
  * sitios de gui.c llamaban a la funcion de cada aplicacion por su cuenta, sin su recorte ni su cuenta de CPU): un solo sitio
  * donde medir, y el primer paso para que el bucle no tenga que conocer cada aplicacion por su nombre */
-#define her_pinta_app(a) her_render_app_body((a), win_x, win_y, win_w, win_h, 1)
+#define her_pinta_app(a) her_pinta_directa((a), win_x, win_y, win_w, win_h)
+static void hz_lq_arriba_pintada(uint64_t now);          /* SOMA_801_LATIDO_JUSTO (gui_latido.c) */
+static void her_render_app_body(enum app_mode app, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int is_focused);   /* gui_fotograma.c */
+extern uint32_t hz_lq_stat[2], hz_lq_stat_dir; static uint32_t escm_lat0[3];   /* SOMA_801: los latidos al empezar a medir */
+/* SOMA_801_LATIDO_JUSTO: si es la ventana de arriba, el latido ya no necesita volver a pintarla */
+static int her_es_arriba(enum app_mode app, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
+{
+    if (her_num_windows <= 0) return 0;
+    const struct her_win_node *t = &her_windows[her_num_windows - 1];
+    return t->app == app && !t->cajon && HER_CLI_X(t->x) == wx && HER_CLI_Y(t->y) == wy && HER_CLI_W(t->w) == ww && HER_CLI_H(t->h) == wh;
+}
+static void her_pinta_directa(enum app_mode app, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
+{
+    her_render_app_body(app, wx, wy, ww, wh, 1);
+    if (her_es_arriba(app, wx, wy, ww, wh)) hz_lq_arriba_pintada(timer_get_uptime_ms());
+}
 static uint64_t her_dormido, escm_px0;                   /* ciclos que el escritorio durmio en esta vuelta; puntos volcados al empezar */
 extern uint64_t fb_vol_ciclos, fb_vol_max, fb_dirty_px; extern uint32_t fb_vol_n;
 static void her_duerme(uint32_t ms) { uint64_t t = tmp_tsc(); thread_sleep(ms); her_dormido += tmp_tsc() - t; }
@@ -567,7 +582,16 @@ uint32_t gui_escritorio_medir(char *out, uint32_t max)
     m = g_escm; g_escm.activa = 0;
     m.volcado.n = fb_vol_n; m.volcado.suma_us = escm_us(fb_vol_ciclos); m.volcado.max_us = escm_us(fb_vol_max);
     m.volcado_px = fb_dirty_px - escm_px0;
+    m.lat_completos = hz_lq_stat[1] - escm_lat0[0]; m.lat_barra = hz_lq_stat[0] - escm_lat0[1]; m.lat_al_dia = hz_lq_stat_dir - escm_lat0[2];   /* SOMA_801 */
     return escm_informe(&m, escm_ahora_us(), escm_nombre, out, max);
+}
+/* SOMA_801_LATIDO_JUSTO: escritorio raton X Y [rueda N] (para las pruebas y make banco-escritorio): lleva el puntero a (X, Y) y gira la
+ * rueda N muescas (+ = hacia arriba), entregandolo como un raton USB: pasa por el camino de siempre (resaltados, la rueda de la
+ * ventana que esta debajo) */
+void gui_raton_ve(int32_t x, int32_t y, int rueda)
+{
+    int32_t dx = x - g_mouse_x_s, dy = y - g_mouse_y_s;
+    mouse_inject(dx, -dy, 0, rueda);
 }
 int gui_stress_request(int n, char *out, uint32_t max)
 {
@@ -818,7 +842,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
     while (1) {
         {   /* SOMA_800_ESCRITORIO_MEDIR: lo que trabajo la vuelta anterior (desde su principio, sin lo que durmio) */
             static uint64_t vt; uint64_t c = tmp_tsc();
-            if (g_escm_pide) { g_escm_pide = 0; escm_reinicia(&g_escm, escm_ahora_us()); fb_vol_ciclos = 0; fb_vol_max = 0; fb_vol_n = 0; escm_px0 = fb_dirty_px; g_escm.activa = 1; vt = 0; }
+            if (g_escm_pide) { g_escm_pide = 0; escm_reinicia(&g_escm, escm_ahora_us()); fb_vol_ciclos = 0; fb_vol_max = 0; fb_vol_n = 0; escm_px0 = fb_dirty_px; escm_lat0[0] = hz_lq_stat[1]; escm_lat0[1] = hz_lq_stat[0]; escm_lat0[2] = hz_lq_stat_dir; g_escm.activa = 1; vt = 0; }
             if (g_escm.activa && vt && c > vt) { uint64_t tr = c - vt; escm_vuelta(&g_escm, escm_us(tr > her_dormido ? tr - her_dormido : 0)); }
             vt = c; her_dormido = 0;
         }
@@ -905,7 +929,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             HER_SYNC_WIN(); her_pinta_app(APP_HOJA); fb_present();
         }
         if (current_app == APP_MEGADRIVE && !her_dragging && !her_resizing && md_app_tick()) {   /* SOMA_372_MEGADRIVE: el cuadro nuevo del juego */
-            HER_SYNC_WIN(); if (!HER_MIDE(APP_MEGADRIVE, md_app_render_rapido(win_x, win_y, win_w, win_h))) her_pinta_app(APP_MEGADRIVE);   /* SOMA_743: solo la imagen, si es lo unico que cambio */
+            HER_SYNC_WIN(); if (!HER_MIDE(APP_MEGADRIVE, md_app_render_rapido(win_x, win_y, win_w, win_h))) her_pinta_app(APP_MEGADRIVE); else if (her_es_arriba(APP_MEGADRIVE, win_x, win_y, win_w, win_h)) hz_lq_arriba_pintada(timer_get_uptime_ms());   /* SOMA_801: el cuadro del juego, tambien */   /* SOMA_743: solo la imagen, si es lo unico que cambio */
             if (md_app_sincro()) { uint64_t r0 = arch_cycle_counter(); (void)fb_espera_retrazo(); md_app_retrazo(arch_cycle_counter() - r0); }   /* SOMA_725_CONSOLAS_REVISION: el cuadro, sin cortes (SOMA_796_CAMINO: y lo que tarda, para medir) */
             fb_present();
         }

@@ -73,7 +73,10 @@ uint32_t term_ui_version(void)
 int term_ui_select(int slot)
 {
     if (slot < 0 || slot >= TERM_SLOT_MAX) return 0;
-    ++tu_ver;                                                     /* SOMA_547_TERMINAL_QUIETA */
+    /* SOMA_801_LATIDO_JUSTO: elegir la sesion activa no cambia lo que se ve en ninguna ventana (cada Terminal pinta la suya), asi que
+     * ya no sube la version. Antes subia, y el latido elige la sesion de cada Terminal para pintarla y despues la devuelve: con una
+     * Terminal abierta detras de otra ventana, su version cambiaba en cada latido y el escritorio se recomponia entero 30 veces por
+     * segundo, sin parar. Una sesion nueva si cambia lo que se ve: esa sube la version (SOMA_547_TERMINAL_QUIETA) */
     if (slot == 0) { TC = &TC_default; term_active_slot = 0; g_inited = term_slot_inited[0]; }
     else {
         if (!term_slots[slot]) {
@@ -81,6 +84,7 @@ int term_ui_select(int slot)
             if (!term_slots[slot]) return 0;
             tc_init(term_slots[slot], 80);
             term_slot_inited[slot] = 1;
+            ++tu_ver;
         }
         TC = term_slots[slot]; term_active_slot = slot; g_inited = term_slot_inited[slot];
     }

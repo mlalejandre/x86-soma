@@ -232,15 +232,21 @@ static uint32_t her_term_mezcla(uint32_t h, const char *s, uint32_t n, uint32_t 
     for (uint32_t i = 0; i < n; ++i) h = (h ^ (uint8_t)s[i]) * 16777619u;
     return (h ^ len) * 16777619u ^ cur * 2246822519u;
 }
+/* SOMA_801_LATIDO_JUSTO: lo escrito en cada sesion, sea o no la activa (la activa lo tiene en cur_cmd; las demas, en su sesion). Antes
+ * se mezclaban cual era la activa y cur_cmd tal cual: el latido activa la sesion de cada Terminal para pintarla, asi que la version con
+ * la que se guardaba su copia nunca era la de despues, y una Terminal de detras se pintaba entera en cada recomposicion */
 static uint32_t her_term_version(void)
 {
-    uint32_t h = term_ui_version() * 2654435761u ^ (uint32_t)her_term_live;
-    h = her_term_mezcla(h, cur_cmd, cur_cmd_len < sizeof cur_cmd ? cur_cmd_len : (uint32_t)sizeof cur_cmd, cur_cmd_len, cur_cursor_pos);
+    uint32_t h = term_ui_version() * 2654435761u;
+    int hay = 0;
     for (int s = 1; s < 16; ++s) {
         const struct her_terminal_session *q = &her_term_sessions[s];
         if (!q->used) continue;
-        h = her_term_mezcla(h ^ (uint32_t)s, q->cmd, q->len < sizeof q->cmd ? q->len : (uint32_t)sizeof q->cmd, q->len, q->cursor);
-    }
+        hay = 1;
+        if (s == her_term_live) h = her_term_mezcla(h ^ (uint32_t)s, cur_cmd, cur_cmd_len < sizeof cur_cmd ? cur_cmd_len : (uint32_t)sizeof cur_cmd, cur_cmd_len, cur_cursor_pos);
+        else h = her_term_mezcla(h ^ (uint32_t)s, q->cmd, q->len < sizeof q->cmd ? q->len : (uint32_t)sizeof q->cmd, q->len, q->cursor);
+    }                                                        /* (sin activa, cur_cmd es una copia de la ultima: no cuenta) */
+    if (!hay) h = her_term_mezcla(h, cur_cmd, cur_cmd_len < sizeof cur_cmd ? cur_cmd_len : (uint32_t)sizeof cur_cmd, cur_cmd_len, cur_cursor_pos);
     return h;
 }
 static int her_app_version(enum app_mode a, uint32_t *v)

@@ -57,6 +57,10 @@ uint32_t escm_informe(const struct esc_med *m, uint64_t ahora_us, const char *(*
     ps(o, cap, &p, "; de m\303\241s de 50 ms (se nota al mover el rat\303\263n): "); pn(o, cap, &p, med_mas_de(&m->trabajo, 50)); ps(o, cap, &p, "\n");
     if (dur_us) { uint64_t pct = m->vuelta.suma_us * 1000u / dur_us; ps(o, cap, &p, "  el n\303\272cleo 0 ocupado por el escritorio: "); pn(o, cap, &p, pct / 10u); ps(o, cap, &p, ","); pn(o, cap, &p, pct % 10u); ps(o, cap, &p, " % del tiempo\n"); }
     ps(o, cap, &p, "  recomponer el escritorio entero: "); coste(o, cap, &p, &m->recomp); ps(o, cap, &p, "\n");
+    if (m->lat_completos || m->lat_barra || m->lat_al_dia) {               /* SOMA_801_LATIDO_JUSTO */
+        ps(o, cap, &p, "  latidos: "); pn(o, cap, &p, m->lat_completos); ps(o, cap, &p, " completos y "); pn(o, cap, &p, m->lat_barra);
+        ps(o, cap, &p, " solo de la barra; la ventana de arriba ya estaba al d\303\255a "); pn(o, cap, &p, m->lat_al_dia); ps(o, cap, &p, " veces\n");
+    }
     ps(o, cap, &p, "  volcar a la pantalla: "); coste(o, cap, &p, &m->volcado);
     if (s) { ps(o, cap, &p, "; "); pn(o, cap, &p, m->volcado_px / s / 1000u); ps(o, cap, &p, " mil puntos por segundo"); }
     ps(o, cap, &p, "\n");

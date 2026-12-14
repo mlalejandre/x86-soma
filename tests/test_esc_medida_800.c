@@ -21,7 +21,9 @@ int main(void)
     escm_pinta(&M, -1, 5); escm_pinta(&M, ESC_APPS, 5);                                     /* fuera de rango: no cuenta */
     escm_recompone(&M, 8000); escm_recompone(&M, 12000);
     for (int i = 0; i < 50; i++) escm_volcado(&M, 1000, 200000);
+    M.lat_completos = 12; M.lat_barra = 290; M.lat_al_dia = 41;                             /* SOMA_801 */
     n = escm_informe(&M, 11000000, nombre, T, sizeof T);                                    /* 10 s */
+    CK(strstr(T, "latidos: 12 completos y 290 solo de la barra; la ventana de arriba ya estaba al d\303\255a 41 veces"), "SOMA_801: latidos:\n%s", T);
     CK(n == strlen(T) && n > 400, "informe de %u bytes", n);
     CK(strstr(T, "Medida del escritorio: 10 s"), "cabecera:\n%s", T);
     CK(strstr(T, "vueltas del escritorio: 100 (10 por segundo); trabajando: media 4,60 ms, p95 20 ms, peor 60,00 ms"), "vueltas:\n%s", T);

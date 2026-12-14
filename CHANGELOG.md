@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_801_LATIDO_JUSTO -->
+### Escritorio: el latido solo recompone lo que hace falta (801)
+- Mover el ratón dentro de una ventana ya no recompone el escritorio entero cada 33 ms; una Terminal abierta detrás de otra ventana
+  ya no lo recompone 30 veces por segundo sin parar; y cuando la ventana de delante se repinta sola, el latido no la vuelve a pintar.
+  Con la Juegoteca delante y el ratón en movimiento, el escritorio pasa de ocupar el 99 % del núcleo 0 al 79 %, y las
+  recomposiciones enteras, de 439 a 62. La pantalla queda idéntica. Ver `docs/PARCHE_801_LATIDO_JUSTO.md`.
+
 <!-- SOMA_800_ESCRITORIO_MEDIR -->
 ### Escritorio: medirlo, y un solo sitio por el que se pinta una ventana (800)
 - `escritorio medir` (como `megadrive medir`): lo que trabaja cada vuelta del escritorio, lo que cuesta recomponer y volcar, y cada

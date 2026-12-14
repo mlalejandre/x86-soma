@@ -17,6 +17,12 @@ static int hz_lq_valida;
 static uint64_t hz_lq_completo_ms;
 uint32_t hz_lq_stat[2];                                      /* latidos solo de la barra, latidos completos */
 static int hz_lq_quieto;                                     /* SOMA_560_ESCRITORIO_ESPERA: 1 si el ultimo latido fue solo de la barra */
+static uint32_t hz_lq_arriba_wid, hz_lq_arriba_ver; static int hz_lq_arriba_ok;   /* SOMA_801_LATIDO_JUSTO */
+uint32_t hz_lq_stat_dir;
+const char *hz_lq_porque, *hz_lq_dir_porque;
+uint32_t hz_lq_fallo[6];                                      /* SOMA_801: por que la ventana de arriba no estaba al dia (las veces) */
+/* 0 sin firma del ultimo latido, 1 otra ventana arriba, 2 el dock, 3 sin firma ahora, 4 cambio algo mas, 5 la firma con la version de
+ * ahora no sale */                                     /* SOMA_801: por que el ultimo latido no pudo tener firma (0 = la tuvo) */                                     /* SOMA_801: veces que la ventana de arriba se pinto sola y no hizo falta recomponer */
 
 static uint64_t hz_lq_mezcla(uint64_t h, uint64_t v)
 {
@@ -24,20 +30,44 @@ static uint64_t hz_lq_mezcla(uint64_t h, uint64_t v)
     return h * 0x100000001B3ull;
 }
 
-/* 1 y la firma en *k si el escritorio se puede describir con ella; 0 si el latido tiene que ser completo */
-static int hz_lq_firma(uint64_t *k, uint64_t now)
+/* SOMA_801_LATIDO_JUSTO: el raton en la firma. Lo que el escritorio dibuja segun donde esta el raton (los botones del titulo, las
+ * pestanas de una pila, la barra, el aviso de Deshacer) cae fuera del cuerpo de las ventanas; dentro, cada aplicacion se repinta ella
+ * sola cuando cambia algo bajo el raton. Asi que, con el raton dentro del cuerpo de la ventana de arriba en ese punto, la firma dice
+ * "dentro de tal ventana" y no el punto exacto: moverlo por dentro ya no recompone el escritorio entero cada 33 ms */
+static uint64_t hz_lq_raton(void)
 {
-    if (!hz_lq_on || !her_eco_on || !her_bc_on || her_eco_verify) return 0;
-    if (her_dragging || her_resizing || mouse_left_held()) return 0;
-    if (gui_bloqueo_activo || gui_pp_activo || hzp_abierto || hz_mov_ocultando) return 0;
-    if (settings_opacity() < 100) return 0;
-    if (her_hint_msg && now < her_hint_until) return 0;
-    if (her_ans && her_ans_reveal < her_ans_len) return 0;  /* la respuesta de SOMA aun se esta mostrando */
+    int32_t mx = g_mouse_x_s, my = g_mouse_y_s;
+    if (!hz_dh_vivo()) for (int i = her_num_windows - 1; i >= 0; --i) {
+        const struct her_win_node *w = &her_windows[i];
+        if (hz_tapada_en_pila(i)) continue;
+        if (mx < (int32_t)w->x || my < (int32_t)w->y || mx >= (int32_t)(w->x + w->w) || my >= (int32_t)(w->y + w->h)) continue;
+        int32_t cx = (int32_t)HER_CLI_X(w->x), cy = (int32_t)HER_CLI_Y(w->y);
+        if (mx >= cx && my >= cy && mx < cx + (int32_t)HER_CLI_W(w->w) && my < cy + (int32_t)HER_CLI_H(w->h))
+            return 0xC0E7000000000000ull | (uint64_t)w->wid;
+        break;                                               /* en su marco: el punto exacto */
+    }
+    return (uint64_t)(uint32_t)mouse_x << 32 | (uint32_t)mouse_y;
+}
+/* 1 y la firma en *k si el escritorio se puede describir con ella; 0 si el latido tiene que ser completo. SOMA_801: con sust, la
+ * ventana sust_wid cuenta con la version sust_ver (la que tenia en el ultimo latido completo) */
+static int hz_lq_firma_(uint64_t *k, uint64_t now, int sust, uint32_t sust_wid, uint32_t sust_ver);
+/* SOMA_801: para escritorio latido: donde esta el raton y como lo cuenta la firma (0 = el punto exacto; si no, la ventana) */
+uint32_t hz_lq_raton_info(int32_t *x, int32_t *y) { *x = g_mouse_x_s; *y = g_mouse_y_s; uint64_t r = hz_lq_raton(); return (r >> 48) == 0xC0E7u ? (uint32_t)r : 0; }
+static int hz_lq_firma(uint64_t *k, uint64_t now) { return hz_lq_firma_(k, now, 0, 0, 0); }
+static int hz_lq_firma_(uint64_t *k, uint64_t now, int sust, uint32_t sust_wid, uint32_t sust_ver)
+{
+    if (!hz_lq_on || !her_eco_on || !her_bc_on || her_eco_verify) { hz_lq_porque = "apagado"; return 0; }
+    if (her_dragging || her_resizing || mouse_left_held()) { hz_lq_porque = "arrastrando"; return 0; }
+    if (gui_bloqueo_activo || gui_pp_activo || hzp_abierto || hz_mov_ocultando) { hz_lq_porque = gui_bloqueo_activo ? "bloqueo" : gui_pp_activo ? "primeros pasos" : hzp_abierto ? "panel de SOMA" : "apartando"; return 0; }
+    if (settings_opacity() < 100) { hz_lq_porque = "transparencia"; return 0; }
+    if (her_hint_msg && now < her_hint_until) { hz_lq_porque = "aviso en pantalla"; return 0; }
+    if (her_ans && her_ans_reveal < her_ans_len) { hz_lq_porque = "respuesta de SOMA"; return 0; }  /* la respuesta de SOMA aun se esta mostrando */
+    hz_lq_porque = 0;
     uint64_t h = 0x5EED5A1Cull;
     h = hz_lq_mezcla(h, (uint64_t)her_num_windows);
     h = hz_lq_mezcla(h, (uint64_t)her_min_count);
     h = hz_lq_mezcla(h, (uint64_t)current_app);
-    h = hz_lq_mezcla(h, (uint64_t)(uint32_t)mouse_x << 32 | (uint32_t)mouse_y);
+    h = hz_lq_mezcla(h, hz_lq_raton());                     /* SOMA_801_LATIDO_JUSTO (antes, el punto exacto siempre) */
     h = hz_lq_mezcla(h, (uint64_t)console_kbd_events());
     h = hz_lq_mezcla(h, (uint64_t)her_bc_gen());
     h = hz_lq_mezcla(h, (uint64_t)fb_get_width() << 32 | fb_get_height());
@@ -48,7 +78,8 @@ static int hz_lq_firma(uint64_t *k, uint64_t now)
         uint32_t v;
         /* SOMA_552_NAVEGADOR_QUIETO: el navegador tiene version pero no copia de su ventana (seria de varios MiB): en los latidos
          * completos se sigue dibujando entero, y en los de solo la barra no hace falta */
-        if (w->cajon || (!her_bc_app_ok(w->app) && w->app != APP_WEB_BROWSER) || !her_app_version(w->app, &v)) return 0;
+        if (w->cajon || (!her_bc_app_ok(w->app) && w->app != APP_WEB_BROWSER) || !her_app_version(w->app, &v)) { hz_lq_porque = w->cajon ? "un cajon de la barra" : gui_app_title((int)w->app); return 0; }   /* SOMA_801: el motivo, para escritorio latido */
+        if (sust && w->wid == sust_wid) v = sust_ver;       /* SOMA_801_LATIDO_JUSTO */
         h = hz_lq_mezcla(h, (uint64_t)w->app << 32 | w->wid);
         h = hz_lq_mezcla(h, (uint64_t)w->term_slot << 32 | v);
         h = hz_lq_mezcla(h, (uint64_t)w->x << 32 | w->y);
@@ -74,5 +105,27 @@ static int hz_lq_basta_barra(uint64_t now)
     hz_lq_quieto = ok && hz_lq_valida && k == hz_lq_clave_ant;
     hz_lq_clave_ant = k; hz_lq_valida = ok; hz_lq_completo_ms = now;
     hz_lq_stat[1]++;
+    hz_lq_arriba_ok = 0;                                    /* SOMA_801: la ventana de arriba y su version en este latido completo */
+    if (ok && her_num_windows > 0) { const struct her_win_node *t = &her_windows[her_num_windows - 1]; uint32_t v;
+                                     if (her_app_version(t->app, &v)) { hz_lq_arriba_wid = t->wid; hz_lq_arriba_ver = v; hz_lq_arriba_ok = 1; } }
     return 0;
+}
+/* SOMA_801_LATIDO_JUSTO: la ventana de arriba se acaba de pintar entera ella sola (un clic, la rueda, su tic, un cuadro del juego):
+ * su contenido ya esta en pantalla. Antes, como su version habia cambiado, el latido siguiente recomponia el escritorio entero y la
+ * volvia a pintar: cada cambio de la Juegoteca o cada cuadro de un juego costaba dos pintados de su ventana y una recomposicion.
+ * Ahora, si eso es lo unico que cambio desde el ultimo latido completo (la firma con su version de entonces es la misma) y el dock no
+ * cae encima de ella (es lo unico que el latido pinta sobre las ventanas despues de ellas, fuera de la barra), la firma se pone al
+ * dia: el latido siguiente pinta solo la barra, y lo que hay en pantalla es lo mismo que si hubiera recompuesto. */
+static void hz_lq_arriba_pintada(uint64_t now)
+{
+    if (!hz_lq_valida || !hz_lq_arriba_ok || her_num_windows <= 0) { hz_lq_dir_porque = "sin firma del ultimo latido"; hz_lq_fallo[0]++; return; }
+    const struct her_win_node *t = &her_windows[her_num_windows - 1];
+    uint32_t v; uint64_t ka, kn;
+    if (t->wid != hz_lq_arriba_wid || !her_app_version(t->app, &v)) { hz_lq_dir_porque = "otra ventana arriba"; hz_lq_fallo[1]++; return; }
+    if (dock_pisa(t)) { hz_lq_dir_porque = "el dock cae encima"; hz_lq_fallo[2]++; return; }
+    if (!hz_lq_firma_(&ka, now, 1, t->wid, hz_lq_arriba_ver)) { hz_lq_dir_porque = hz_lq_porque ? hz_lq_porque : "sin firma"; hz_lq_fallo[3]++; return; }
+    if (ka != hz_lq_clave_ant) { hz_lq_dir_porque = "cambio algo mas"; hz_lq_fallo[4]++; return; }   /* cambio algo mas: latido completo */
+    if (!hz_lq_firma(&kn, now)) { hz_lq_fallo[5]++; return; }
+    hz_lq_dir_porque = 0;
+    hz_lq_clave_ant = kn; hz_lq_arriba_ver = v; hz_lq_stat_dir++;
 }
