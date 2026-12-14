@@ -286,14 +286,18 @@ def main():
             ck(lee(fs, "/INFORME.TXT") == nuevo_inf, "actualizar: se conserva INFORME.TXT")
             img.cierra()
             fsck_fat(img, ps[0], tmp, "actualizar SISTEMA")
-            # con modelos del equipo: se anaden a MODELOS/voz y lo demas sigue igual
+            # con modelos del equipo: los de voz van a MODELOS/voz, los .gguf (y su licencia) a MODELOS; lo demas sigue igual
             mdir = Path(tmp) / "modelos"
             mdir.mkdir()
             (mdir / "ggml-base-q5_1.bin").write_bytes(random.Random(9).randbytes(1_500_000))
+            (mdir / "LFM2.5-prueba.gguf").write_bytes(b"GGUF" + random.Random(10).randbytes(200_000))
+            (mdir / "LFM2.5-prueba-LICENSE.txt").write_bytes(b"licencia de prueba")
             antes = [img.huella(p.lba, p.n) for p in (ps[1], ps[3])]
-            graba(img, efi=EFI2, modelos_equipo=[mdir / "ggml-base-q5_1.bin"])
+            graba(img, efi=EFI2, modelos_equipo=[mdir / "ggml-base-q5_1.bin", mdir / "LFM2.5-prueba.gguf", mdir / "LFM2.5-prueba-LICENSE.txt"])
             d, mo = exfat_de(img, ps[2])
             ck(lee(mo, "/voz/ggml-base-q5_1.bin") == (mdir / "ggml-base-q5_1.bin").read_bytes(), "actualizar: modelo del equipo -> MODELOS/voz")
+            ck(lee(mo, "/LFM2.5-prueba.gguf") == (mdir / "LFM2.5-prueba.gguf").read_bytes(), "actualizar: .gguf del equipo -> MODELOS (raiz)")
+            ck(lee(mo, "/LFM2.5-prueba-LICENSE.txt") == b"licencia de prueba", "actualizar: licencia del modelo -> MODELOS")
             img.cierra()
             ck([img.huella(p.lba, p.n) for p in (ps[1], ps[3])] == antes, "actualizar con modelos: DATOS y USUARIO intactos")
             fsck_exfat(img, ps[2], tmp, "actualizar MODELOS")

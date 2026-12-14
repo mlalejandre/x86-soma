@@ -6,6 +6,41 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_798_IMAGEN_CI -->
+### La imagen del pendrive se construye en GitHub (798)
+- `.github/workflows/imagen.yml`: a mano (Actions > Imagen del pendrive > Run workflow) o al subir una etiqueta `v*`, GitHub compila
+  x86_64, baja el modelo local LFM2.5-350M (parche 797) y deja `imagen/soma-*-x86_64-usb.img.xz`, su `.sha256` y `LEEME.md` como
+  *artifact*; si se pide, crea la Release `imagen-<fecha>`. Ver `docs/PARCHE_798_IMAGEN_CI.md`.
+
+<!-- SOMA_797_IA_API_LOCAL -->
+### IA: modelo local en la imagen y API compatible con OpenAI (Groq, DeepSeek…) (797)
+- El proveedor **Local o API** sirve para una API compatible con OpenAI en internet: con una dirección `https://` fuera de la red
+  local manda la petición como OpenAI (`response_format: json_object`, `max_tokens`, sin la gramática de llama.cpp) y pide clave;
+  en Ajustes desaparecen el lanzador y sus botones. Ejemplos: Groq (`https://api.groq.com/openai`), DeepSeek
+  (`https://api.deepseek.com`), OpenRouter (`https://openrouter.ai/api`).
+- **Modelo local**: `tools/baja_lfm2.py` baja LFM2.5-350M (licencia LFM Open, con su SHA-256) a `modelos/`, y `construyeimagen.py`
+  copia los `.gguf` y su licencia a la raíz de MODELOS. En SOMA, **En SOMA → lfm2** lo instala solo la primera vez. Ver
+  `docs/PARCHE_797_IA_API_LOCAL.md`.
+
+<!-- SOMA_796_ISO_CI -->
+### La ISO se compila en GitHub (796)
+- `.github/workflows/iso.yml`: a mano (Actions > ISO > Run workflow) o al subir una etiqueta `v*`, GitHub compila x86_64 con
+  `-Werror`, pasa el presupuesto de la imagen y deja `soma.iso` y `soma.elf` como *artifact* (30 días). No sustituye a
+  `publicar.py` ni crea Releases. Ver `docs/PARCHE_796_ISO_CI.md`.
+
+<!-- SOMA_795_SEGURIDAD_RED -->
+### Red: lo que llega de fuera, comprobado (795)
+- Una descarga HTTPS con `Content-Length` o `chunked` que se corta a medias ya no se da por completa: se marca `WN_CORTE_RED` y el
+  gestor de descargas la enseña como cortada.
+- La respuesta de `netsvc` se copia acotada a lo que queda del búfer: un servicio aislado comprometido ya no puede hacer que el
+  núcleo lea (y devuelva) memoria suya.
+- `x509` exige `keyCertSign` a los emisores, respeta `pathLenConstraint`, pide `serverAuth` a la hoja si trae EKU y **falla cerrado**
+  si la fecha del equipo no está puesta (`X509_E_NOHORA`); con `soma.tlsverificar=off` se puede seguir navegando sin verificar.
+- El panel HTTP solo sirve la pizarra del agente con la misma condición que `/api/blackboard` (máquina virtual) y escapa el HTML,
+  también en los nombres del explorador.
+- Un archivo de SOMAFS con el CRC malo ya no se carga (antes solo se avisaba; `/etc/init.sh` se ejecuta al arrancar).
+- DHCP: el fin de opciones va siempre en el último byte y ninguna opción se sale de los 300. Ver `docs/PARCHE_795_SEGURIDAD_RED.md`.
+
 <!-- SOMA_794_DOCK_SOLAPA -->
 ### Escritorio: el dock, una solapa que sale del borde (794)
 - El dock deja de ser una pastilla flotante: es una solapa del color de la barra pegada a la esquina de abajo a la derecha (arriba

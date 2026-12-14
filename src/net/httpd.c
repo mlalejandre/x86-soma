@@ -48,6 +48,25 @@ static int str_eq(const char *a, const char *b)
 /* PARCHE 031: el servidor entregaba cualquier ruta del VFS salvo tres patrones: historial del shell (/etc/history.txt),
  * conversaciones y memoria del agente (/mem/, /etc/mem_*.txt), temporales, etc. Ahora solo se sirven rutas "normales"
  * (sin .. ni // ni /./) fuera de las zonas privadas; /agent/ solo expone la pizarra publica. */
+static int httpd_default_mode(void);   /* SOMA_795_SEGURIDAD_RED: la pizarra se sirve con la misma politica que /api/blackboard */
+
+/* SOMA_795_SEGURIDAD_RED: lo que se escribe en el panel es texto, no HTML. La pizarra del agente lleva la ultima respuesta del modelo
+ * (lo que has preguntado) y un nombre de archivo puede traer '<': antes se escribian tal cual y el navegador de quien mirara el panel
+ * los ejecutaba como HTML (XSS) o los interpretaba. Se escapan los cinco caracteres significativos. */
+static void put_html(char *out, uint32_t max, uint32_t *pos, const char *s)
+{
+    for (; s && *s; ++s) {
+        switch (*s) {
+        case '&':  soma_str_put(out, max, pos, "&amp;");  break;
+        case '<':  soma_str_put(out, max, pos, "&lt;");   break;
+        case '>':  soma_str_put(out, max, pos, "&gt;");   break;
+        case '"':  soma_str_put(out, max, pos, "&quot;"); break;
+        case '\'': soma_str_put(out, max, pos, "&#39;");  break;
+        default: { char c[2]; c[0] = *s; c[1] = '\0'; soma_str_put(out, max, pos, c); } break;
+        }
+    }
+}
+
 static void render_dashboard(char *resp_body, uint32_t max_len, uint32_t *body_pos)
 {
     uint64_t ms = timer_get_uptime_ms();
@@ -124,12 +143,14 @@ static void render_dashboard(char *resp_body, uint32_t max_len, uint32_t *body_p
         "<pre>"
     );
     static char bb_txt[1024];
-    int r = vfs_read("/agent/blackboard.txt", bb_txt, sizeof(bb_txt) - 1);
+    /* SOMA_795_SEGURIDAD_RED: la pizarra lleva lo que has preguntado. En un equipo real con 'httpd on' la veia toda la WiFi: se sirve
+     * solo con la misma condicion que /api/blackboard (maquina virtual). Y escapada: el modelo puede escribir '<script>'. */
+    int r = httpd_default_mode() ? vfs_read("/agent/blackboard.txt", bb_txt, sizeof(bb_txt) - 1) : -1;
     if (r > 0) {
         bb_txt[r] = '\0';
-        soma_str_put(resp_body, max_len, body_pos, bb_txt);
+        put_html(resp_body, max_len, body_pos, bb_txt);
     } else {
-        soma_str_put(resp_body, max_len, body_pos, "(Pizarra vacia o inicializandose)");
+        soma_str_put(resp_body, max_len, body_pos, "(Pizarra no disponible en este equipo)");
     }
     soma_str_put(resp_body, max_len, body_pos, "</pre>\n</div>\n</div>\n");
 
@@ -166,7 +187,7 @@ static void render_dashboard(char *resp_body, uint32_t max_len, uint32_t *body_p
                 if (!httpd_path_allowed(full)) continue;
             }
             soma_str_put(resp_body, max_len, body_pos, "<tr><td><b>");
-            soma_str_put(resp_body, max_len, body_pos, fname);
+            put_html(resp_body, max_len, body_pos, fname);      /* SOMA_795_SEGURIDAD_RED: el nombre puede traer '<' */
             soma_str_put(resp_body, max_len, body_pos, "</b></td><td>");
 
             static char test_read[64];
@@ -179,7 +200,7 @@ static void render_dashboard(char *resp_body, uint32_t max_len, uint32_t *body_p
             }
 
             soma_str_put(resp_body, max_len, body_pos, "</td><td><a class='btn-link' href='");
-            soma_str_put(resp_body, max_len, body_pos, fname);
+            put_html(resp_body, max_len, body_pos, fname);      /* SOMA_795_SEGURIDAD_RED: tambien en el atributo href */
             soma_str_put(resp_body, max_len, body_pos, "' target='_blank'>Ver Archivo</a></td></tr>\n");
         }
     }

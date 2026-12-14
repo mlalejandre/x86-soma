@@ -473,7 +473,13 @@ static int load_file_from_disk(int i)
             uint32_t want; memcpy(&want, hdr.pad, 4);
             if (slotio_crc32(0, files[i].data, hdr.size) != want) {
                 fs_crc_bad++;
-                kprint("VFS: AVISO: el archivo '"); kprint(hdr.name); kprint("' no coincide con su CRC (dato danado en disco)\n");
+                /* SOMA_795_SEGURIDAD_RED: un archivo que no cuadra con su CRC no se carga. Antes solo se avisaba por la consola y se
+                 * usaba igual: una corrupcion del pendrive (o una imagen retocada) se convertia en contenido valido, y /etc/init.sh se
+                 * ejecuta al arrancar. Queda fuera del VFS de esta sesion; en disco no se toca. */
+                kprint("VFS: el archivo '"); kprint(hdr.name); kprint("' no coincide con su CRC (dato danado): no se carga\n");
+                drop_data(i);
+                files[i].size = 0; files[i].used = 0; files[i].dirty = 0; files[i].name[0] = '\0';
+                return 0;
             }
         }
     } else {

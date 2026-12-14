@@ -340,7 +340,10 @@ static const int IA_FMAX[4] = { LLM_BASE_MAX - 1, LLM_MODEL_MAX - 1, LLM_KEY_MAX
 static const char *const IA_FIELD[4] = { "servidor", "modelo", "clave", "clave-lanzador" };
 static int g_ia_listmode;                             /* SOMA_196: 0 = modelos del servidor en marcha; 1 = modelos que el lanzador puede arrancar */
 static char g_ia_pick[LLM_MODEL_MAX];
-static int ia_nf(void) { return g_ia.prov == LLM_LOCAL ? 4 : g_ia.prov == LLM_SOMA ? 2 : 3; }   /* el lanzador solo existe para el servidor local; SOMA_329: el motor local no tiene clave */
+/* SOMA_797_IA_API: el lanzador solo existe para el servidor de la red local. Si "Local o API" apunta a una API de internet (https), no
+ * se ensena el campo del lanzador ni los botones de arrancarlo: son tres campos como en el resto de proveedores. */
+static int ia_es_red(void) { return g_ia.prov == LLM_LOCAL && llm_base_is_private(g_ia.base[LLM_LOCAL]); }
+static int ia_nf(void) { return g_ia.prov == LLM_LOCAL ? (ia_es_red() ? 4 : 3) : g_ia.prov == LLM_SOMA ? 2 : 3; }   /* SOMA_329: el motor local no tiene clave */
 static int g_ia_loaded, g_ia_focus = -1, g_ia_show, g_ia_first;
 static char g_ia_msg[220]; static int g_ia_msg_ok;
 static volatile int g_ia_busy, g_ia_job, g_ia_ver; static int g_ia_seen;
@@ -421,8 +424,8 @@ static void ia_worker(void *arg)                       /* la red va en su hilo: 
         int ok = llm_chat("Responde unicamente con estas tres palabras: SOMA TEST OK", reply, sizeof reply, 60000);
         g_ia_msg[0] = 0;
         if (ok) { s_cat(g_ia_msg, "Funciona (", sizeof g_ia_msg); s_num(g_ia_msg, sizeof g_ia_msg, (int)(timer_get_uptime_ms() - t0)); s_cat(g_ia_msg, " ms). El modelo responde: ", sizeof g_ia_msg); s_cat(g_ia_msg, reply, sizeof g_ia_msg); }
-        else { s_cat(g_ia_msg, "No funciona. ", sizeof g_ia_msg); s_cat(g_ia_msg, llm_last_error, sizeof g_ia_msg); if (g_ia.prov == LLM_LOCAL) s_cat(g_ia_msg, ". Si esta apagado: Arrancar servidor.", sizeof g_ia_msg); }   /* SOMA_329: el motor local explica que falta en llm_last_error */
-        if (!ok && g_ia.prov == LLM_LOCAL) {                                     /* SOMA_410_IA_EQUIPO: el motivo de verdad */
+        else { s_cat(g_ia_msg, "No funciona. ", sizeof g_ia_msg); s_cat(g_ia_msg, llm_last_error, sizeof g_ia_msg); if (ia_es_red()) s_cat(g_ia_msg, ". Si esta apagado: Arrancar servidor.", sizeof g_ia_msg); }   /* SOMA_329: el motor local explica que falta en llm_last_error */
+        if (!ok && ia_es_red()) {                                                /* SOMA_410_IA_EQUIPO: el motivo de verdad (solo el servidor de la red) */
             static char d[400]; int k = llm_diagnostico(d, sizeof d);
             if (k != LLM_D_LISTO) { g_ia_msg[0] = 0; s_cat(g_ia_msg, "No funciona. ", sizeof g_ia_msg); s_cat(g_ia_msg, d, sizeof g_ia_msg); }
         }
@@ -431,8 +434,8 @@ static void ia_worker(void *arg)                       /* la red va en su hilo: 
     } else {
         int n = llm_list_models(g_ia_models, sizeof g_ia_models);
         g_ia_nmodels = n > 0 ? n : 0; g_ia_first = 0; g_ia_msg[0] = 0;
-        if (n < 0 && g_ia.prov == LLM_LOCAL) { ia_sin_servidor(1); g_ia_busy = 0; g_ia_ver++; thread_exit(); }   /* SOMA_410_IA_EQUIPO */
-        if (n < 0 && g_ia.prov == LLM_LOCAL) { s_cat(g_ia_msg, "El servidor no responde. Si esta apagado, pulsa Arrancar servidor.", sizeof g_ia_msg); g_ia_msg_ok = 0; }
+        if (n < 0 && ia_es_red()) { ia_sin_servidor(1); g_ia_busy = 0; g_ia_ver++; thread_exit(); }   /* SOMA_410_IA_EQUIPO */
+        if (n < 0 && ia_es_red()) { s_cat(g_ia_msg, "El servidor no responde. Si esta apagado, pulsa Arrancar servidor.", sizeof g_ia_msg); g_ia_msg_ok = 0; }
         else if (n < 0) { s_cat(g_ia_msg, "No se pudo pedir la lista. ", sizeof g_ia_msg); s_cat(g_ia_msg, llm_last_error, sizeof g_ia_msg); g_ia_msg_ok = 0; }
         else if (!n) { s_cat(g_ia_msg, "El servidor no devolvio ningun modelo: escribe el nombre a mano.", sizeof g_ia_msg); g_ia_msg_ok = 0; }
         else { s_num(g_ia_msg, sizeof g_ia_msg, n); s_cat(g_ia_msg, " modelos. Pulsa uno para elegirlo y despues Guardar y probar.", sizeof g_ia_msg); g_ia_msg_ok = -1; }
@@ -690,7 +693,7 @@ static void ia_field(int x, int y, int w, const char *s, int focus, const char *
 static void render_ia(const struct sl *L)
 {
     struct ial A; ia_load(); ia_lay(L, &A);
-    static const char *const prov[5] = { "Local / red", "ChatGPT", "Claude", "Gemini", "En SOMA" };   /* SOMA_329_IA_LOCAL */
+    static const char *const prov[5] = { "Local o API", "ChatGPT", "Claude", "Gemini", "En SOMA" };   /* SOMA_329_IA_LOCAL; SOMA_797_IA_API */
     static const char *const lab[4] = { "Servidor", "Modelo", "Clave", "Lanzador" };
     static const char *const hint[4] = { "ip:puerto o https://servidor", "pulsa Ver modelos o escribe el nombre", "clave de la API", "clave que muestra soma_lanzador.py en el servidor" };
     tx(L->cx, L->y + 18, 30, "Inteligencia artificial", 20, KC_TXT, 1);
@@ -704,7 +707,7 @@ static void render_ia(const struct sl *L)
             static char m[LLM_KEY_MAX]; int n = s_len(g_ia_f[k]);
             for (int i = 0; i < n; i++) m[i] = (g_ia_show || (g_ia_focus != k && i >= n - 4 && n > 8)) ? g_ia_f[k][i] : '*';
             m[n] = 0;
-            ia_field(A.f_x, A.f_y[k], A.f_w - 52, m, g_ia_focus == k, k == 2 && g_ia.prov == LLM_LOCAL ? "no hace falta (solo si tu servidor la pide)" : hint[k]);
+            ia_field(A.f_x, A.f_y[k], A.f_w - 52, m, g_ia_focus == k, k == 2 && ia_es_red() ? "no hace falta (solo si tu servidor la pide)" : hint[k]);
             if (k == 2) tx(A.eye_x + 4, A.f_y[k], 30, g_ia_show ? "ocultar" : "ver", 11, KC_ACC, 0);
         } else ia_field(A.f_x, A.f_y[k], A.f_w, g_ia_f[k], g_ia_focus == k, g_ia.prov == LLM_SOMA ? (k == 0 ? "no hace falta: corre en este equipo" : "nombre del .gguf (p. ej. lfm2)") : hint[k]);
     }
@@ -755,7 +758,7 @@ static int click_ia(const struct sl *L, int32_t mx, int32_t my)
         if (g_ia_busy) return 1;
         int p = seg_index(L, mx, 5);
         if (p != g_ia.prov) { (void)ia_fields_to(0); g_ia.prov = p; ia_fields_from(); g_ia_nmodels = 0; g_ia_listmode = 0; g_ia_show = 0;
-            g_ia_msg[0] = 0; s_cat(g_ia_msg, p == LLM_LOCAL ? "Servidor de tu equipo o de tu red local (llama.cpp, Ollama, LM Studio...). Pulsa Guardar y probar."
+            g_ia_msg[0] = 0; s_cat(g_ia_msg, p == LLM_LOCAL ? "Servidor de tu red (llama.cpp, Ollama, LM Studio) o una API compatible con OpenAI (Groq, DeepSeek, OpenRouter...). Pulsa Guardar y probar."
                                          : p == LLM_SOMA ? "El modelo corre aqui, sin servidor ni red (modelos pequenos, p. ej. LFM2.5 350M). Copia el .gguf en la carpeta MODELOS del pendrive."
                                          : "Hace falta la clave de la API de ese proveedor. Lo que preguntes viajara a sus servidores.", sizeof g_ia_msg); g_ia_msg_ok = -1; }
         return 1;

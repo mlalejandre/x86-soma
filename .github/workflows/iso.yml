@@ -1,0 +1,38 @@
+name: ISO
+
+# SOMA_796_ISO_CI: compilar la ISO en GitHub, sin depender del Mac. A mano (Actions > ISO > Run workflow) o al subir una
+# etiqueta v*; deja build/soma.iso y build/soma.elf como artifact descargable. No sustituye a publicar.py (que comprueba y
+# publica); sirve para compilar y probar en cualquier rama y para bajar una ISO sin compilar nada en casa.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  iso:
+    name: Compilar la ISO (x86_64)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc g++ make binutils python3 \
+            grub-pc-bin grub-efi-amd64-bin grub-common xorriso mtools
+      - name: 'Compilar (sin warnings: -Werror)'
+        run: make ARCH=x86_64 WERROR=1
+      - name: Presupuesto de la imagen del nucleo
+        run: make ARCH=x86_64 size-check SIZE_FALLAR=90
+      - name: Guardar la ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: soma-iso
+          path: |
+            build/soma.iso
+            build/soma.elf
+          if-no-files-found: error
+          retention-days: 30

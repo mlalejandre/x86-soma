@@ -45,7 +45,7 @@ TEMAS = {
               "src/ui/gui.c", "src/ui/sysicon.[ch]", "tests/test_orbe_*.c"],
              "el orbe: texto de las respuestas, barra de fases, turnos del agente"),
     "llm": (["docs/PARCHE_355_STRATA.md", "docs/PARCHE_356_STRATA_UNO.md", "tests/test_strata_355.py", "tests/prueba_strata_qemu_355.py", "src/agent/llm.[ch]", "src/agent/llm_proto.[ch]", "src/agent/llm_limites*.inc", "src/agent/agent.[ch]", "src/net/http.[ch]",
-             "src/apps/web_net.h", "tests/test_llm_*.c"],
+             "src/apps/web_net.h", "tests/test_llm_*.c", "docs/PARCHE_797_IA_API_LOCAL.md", "tools/baja_lfm2.py"],
             "el dialogo con el modelo de lenguaje (proveedores, tamanos, llm-limites)"),
     "archivos": (["src/apps/fm.[ch]", "src/apps/fm_edit.h", "src/apps/fm_trabajo.inc", "src/apps/fop.[ch]", "src/apps/fop_soma.[ch]",   # SOMA_762_MOTOR_ARCHIVOS
                   "tests/test_fop_762.c", "tests/test_fop_soma_762.c", "tests/test_fm_trabajo_762.py", "tests/prueba_archivos_762.py", "docs/PARCHE_762_MOTOR_ARCHIVOS.md",
@@ -117,7 +117,7 @@ TEMAS = {
                    "src/apps/gestor_desc.[ch]", "src/apps/gestor_app.[ch]", "src/apps/web_tipo.h", "tests/test_gestor_733.c", "tests/test_gestor_app_733.c", "tests/prueba_descargas_733.py", "docs/PARCHE_733_GESTOR_DESCARGAS.md"],   # SOMA_538_GITHUB
                   "el navegador: motor en ring 3, memoria, imagenes, maquetacion, CSS, JavaScript y Canvas"),   # SOMA_341_NAVEGADOR_MEMORIA
     "red": (["src/net/*.[ch]", "tests/test_red_hostil_340.c", "tests/fuzz_net.c", "tests/test_httpd_policy.c",
-             "docs/PARCHE_340_RED_HOSTIL.md"],
+             "docs/PARCHE_340_RED_HOSTIL.md", "docs/PARCHE_795_SEGURIDAD_RED.md", "tests/test_seg_red_795.py", "tests/test_dhcp_795.c"],
             "la pila de red del nucleo: TCP/IP, DNS, DHCP y el panel web"),   # SOMA_340_RED_HOSTIL
     # SOMA_377_GITHUB: las aplicaciones de los parches 357 a 376
     "contactos": (["src/apps/contactos*.[ch]", "src/agent/shell_contactos.c", "tests/*contactos*_357*", "docs/PARCHE_357_CONTACTOS.md"],
@@ -238,7 +238,8 @@ TEMAS = {
     "github": ([".github/workflows/ci.yml", "Dockerfile", "tools/github_check.py", "tools/compiladores_github.sh", "tests/test_github_ci_645.py",
                 "tools/size_check.py", "tools/boot_smoke.py", "docs/PARCHE_64[02]_*.md", "docs/PARCHE_645_*.md",
                 "tools/audit.py", "tests/test_audit_mac_756.py", "docs/PARCHE_756_*.md",   # SOMA_756_CI_MAC_GESTOR
-                "tools/mac_check.py", "tools/ci_mac/*.py", "tests/test_mac_check_757.py", "tests/stubs_cf_off.c", "docs/PARCHE_757_*.md", "docs/PARCHE_758_*.md"],   # SOMA_757_CI_MAC_ENLAZA
+                "tools/mac_check.py", "tools/ci_mac/*.py", "tests/test_mac_check_757.py", "tests/stubs_cf_off.c", "docs/PARCHE_757_*.md", "docs/PARCHE_758_*.md",
+"docs/PARCHE_796_ISO_CI.md", "docs/PARCHE_798_IMAGEN_CI.md"],   # SOMA_757_CI_MAC_ENLAZA
                "las comprobaciones de GitHub: maquinas fijas, aviso de compilador nuevo y github_check antes de subir (640, 642, 645)"),
     "arranque": (["src/arch/x86_64/progmod.[ch]", "src/arch/x86_64/progz.[ch]", "tools/programas_mod.py", "src/arch/x86_64/pmm_core.h",
                   "linker_x86_64.ld", "grub/grub.cfg", "grub/grub-t480s.cfg", "tests/*programas*_643*", "docs/PARCHE_64[13]_*.md"],

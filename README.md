@@ -810,6 +810,10 @@ Y el 32X, con la 68000 y los dos SH-2 en la misma carpeta (790); ver `docs/PARCH
 Y el Commodore 64 (cartuchos, programas, cintas y discos), con tu KERNAL (791); ver `docs/PARCHE_791_DECO_C64.md`.  <!-- SOMA_791_DECO_C64 -->
 Y el Amstrad CPC (instantáneas y discos), con tu ROM del sistema (792); ver `docs/PARCHE_792_DECO_CPC.md`.  <!-- SOMA_792_DECO_CPC -->
 Y la Neo Geo Pocket (y la Color), con su TLCS-900/H (793); ver `docs/PARCHE_793_DECO_NGP.md`.  <!-- SOMA_793_DECO_NGP -->
+Seguridad de red (795): descargas truncadas, respuesta de `netsvc`, x509 (`keyCertSign`/`pathLen`/EKU) y fecha, la pizarra del panel, CRC y DHCP; ver `docs/PARCHE_795_SEGURIDAD_RED.md`.  <!-- SOMA_795_SEGURIDAD_RED -->
+La ISO se compila en GitHub (796): Actions > ISO > Run workflow, o al subir una etiqueta `v*`; ver `docs/PARCHE_796_ISO_CI.md`.  <!-- SOMA_796_ISO_CI -->
+IA (797): «Local o API» funciona con Groq y DeepSeek (API compatible con OpenAI) y la imagen puede llevar el modelo local LFM2.5-350M; ver `docs/PARCHE_797_IA_API_LOCAL.md`.  <!-- SOMA_797_IA_API_LOCAL -->
+La imagen del pendrive se construye en GitHub (798): Actions > Imagen del pendrive > Run workflow; ver `docs/PARCHE_798_IMAGEN_CI.md`.  <!-- SOMA_798_IMAGEN_CI -->
 
 Se juegan con el teclado o con **mandos USB** (los HID, como DualShock 4, DualSense, 8BitDo o los genéricos, y los Xbox 360 y
 Xbox One / Series por cable; dos jugadores). El botón **Mandos** muestra los conectados, el mando en vivo y deja cambiar cada
