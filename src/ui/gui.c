@@ -464,6 +464,22 @@ static void arr_dibuja(void);          /* SOMA_764_ARRASTRAR: la tarjeta de lo q
 #include "gui_agente.c"          /* el agente en su propio hilo y los turnos de pantalla */
 #include "gui_voz.c"             /* SOMA_245_PTT: dictado para todo el sistema (mantener Alt) */
 #include "gui_medidas.c"         /* SOMA_489_HZ_UNICO: lo que queda de gui_orbe_fx.c y gui_cosmos.c (medidas del fotograma, apartar) */
+/* SOMA_800_ESCRITORIO_MEDIR: escritorio medir (esc_medida.c, puro). g_escm lo escriben el hilo del escritorio y fb_present */
+#include "esc_medida.c"
+extern uint64_t tsc_ticks_per_ms;
+static struct esc_med g_escm;
+static volatile int g_escm_pide;                         /* 1 = empezar de cero (lo pide la orden; lo hace el escritorio) */
+static uint32_t escm_us(uint64_t ciclos) { uint64_t t = tsc_ticks_per_ms ? ciclos * 1000u / tsc_ticks_per_ms : 0; return t > 0xFFFFFFFFu ? 0xFFFFFFFFu : (uint32_t)t; }
+static uint64_t escm_ahora_us(void) { return tsc_ticks_per_ms ? tmp_tsc() * 1000u / tsc_ticks_per_ms : timer_get_uptime_ms() * 1000u; }
+/* SOMA_800_ESCRITORIO_MEDIR: el cuerpo de la ventana activa. Todo lo que pinta una ventana pasa por her_render_app_body (antes, 168
+ * sitios de gui.c llamaban a la funcion de cada aplicacion por su cuenta, sin su recorte ni su cuenta de CPU): un solo sitio
+ * donde medir, y el primer paso para que el bucle no tenga que conocer cada aplicacion por su nombre */
+#define her_pinta_app(a) her_render_app_body((a), win_x, win_y, win_w, win_h, 1)
+static uint64_t her_dormido, escm_px0;                   /* ciclos que el escritorio durmio en esta vuelta; puntos volcados al empezar */
+extern uint64_t fb_vol_ciclos, fb_vol_max, fb_dirty_px; extern uint32_t fb_vol_n;
+static void her_duerme(uint32_t ms) { uint64_t t = tmp_tsc(); thread_sleep(ms); her_dormido += tmp_tsc() - t; }
+static void her_duerme_aviso(uint32_t ms, volatile int *a) { uint64_t t = tmp_tsc(); thread_sleep_aviso(ms, a); her_dormido += tmp_tsc() - t; }
+#define HER_MIDE(a, expr) ({ uint64_t mide_t0_ = tmp_tsc(); int mide_r_ = (expr); if (g_escm.activa) escm_pinta(&g_escm, (int)(a), escm_us(tmp_tsc() - mide_t0_)); mide_r_; })
 #include "gui_orbe_min.c"        /* SOMA_469_HZ_ORBE: el orbe minimo (disco, aro, halo y tres orbitas) */
 #include "gui_fotograma.c"       /* dibujo de cada fotograma */
 #include "gui_borde.c"           /* SOMA_452_BORDE_VIVO: el destello que recorre el borde de las ventanas que trabajan */
@@ -539,6 +555,19 @@ static void her_after_resize(uint32_t cw, uint32_t ch)
     hz_col_tras_resolucion(cw, ch);                              /* SOMA_476_HZ_COLUMNAS */
     if (g_mouse_x_s >= (int32_t)cw) g_mouse_x_s = (int32_t)cw - 1;
     if (g_mouse_y_s >= (int32_t)ch) g_mouse_y_s = (int32_t)ch - 1;
+}
+/* SOMA_800_ESCRITORIO_MEDIR: escritorio medir. La primera vez empieza (lo hace el escritorio en su siguiente vuelta); la segunda, el
+ * informe. Devuelve la longitud del informe (0 si acaba de empezar) */
+static const char *escm_nombre(int app) { return gui_app_title(app); }
+uint32_t gui_escritorio_medir(char *out, uint32_t max)
+{
+    if (!out || !max) return 0;
+    if (!g_escm.activa) { g_escm_pide = 1; gui_despierta(); out[0] = 0; return 0; }
+    static struct esc_med m;                             /* una copia: el escritorio sigue escribiendo */
+    m = g_escm; g_escm.activa = 0;
+    m.volcado.n = fb_vol_n; m.volcado.suma_us = escm_us(fb_vol_ciclos); m.volcado.max_us = escm_us(fb_vol_max);
+    m.volcado_px = fb_dirty_px - escm_px0;
+    return escm_informe(&m, escm_ahora_us(), escm_nombre, out, max);
 }
 int gui_stress_request(int n, char *out, uint32_t max)
 {
@@ -787,6 +816,12 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
     uint64_t last_clock_time = timer_get_uptime_ms();
 
     while (1) {
+        {   /* SOMA_800_ESCRITORIO_MEDIR: lo que trabajo la vuelta anterior (desde su principio, sin lo que durmio) */
+            static uint64_t vt; uint64_t c = tmp_tsc();
+            if (g_escm_pide) { g_escm_pide = 0; escm_reinicia(&g_escm, escm_ahora_us()); fb_vol_ciclos = 0; fb_vol_max = 0; fb_vol_n = 0; escm_px0 = fb_dirty_px; g_escm.activa = 1; vt = 0; }
+            if (g_escm.activa && vt && c > vt) { uint64_t tr = c - vt; escm_vuelta(&g_escm, escm_us(tr > her_dormido ? tr - her_dormido : 0)); }
+            vt = c; her_dormido = 0;
+        }
         {   /* SOMA_515_FLUIDEZ: cuanto tarda cada vuelta del escritorio (lo que no responde el raton): 'escritorio latencia' */
             uint64_t ahora = timer_get_uptime_ms();
             if (gui_lat_ult) { uint32_t d = (uint32_t)(ahora - gui_lat_ult); if (d > gui_lat_max) gui_lat_max = d; if (d >= 100u) gui_lat_lentas++; gui_lat_vueltas++; }
@@ -810,7 +845,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         gui_soma_service(mouse_x, mouse_y);
         if (g_gui_req) {                /* PARCHE 091: el agente pide la pantalla; se la cedemos en este punto seguro */
             g_gui_grant = 1;
-            while (g_gui_req && g_agent_thr_on) thread_sleep(1);
+            while (g_gui_req && g_agent_thr_on) her_duerme(1);   /* SOMA_800: esperar el turno del agente no es trabajo */
             g_gui_grant = 0;
             HER_SYNC_WIN(); her_refresh_all(); fb_present();
         }
@@ -819,22 +854,22 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             HER_SYNC_WIN(); her_refresh_all(); fb_present();
         }
         if (current_app == APP_SETTINGS && !her_dragging && !her_resizing && settings_tick()) {   /* SOMA_175C: Ajustes > Redes al dia */
-            HER_SYNC_WIN(); settings_render_window(win_x, win_y, win_w, win_h, 1); fb_present();   /* SOMA_175C2: solo su ventana (antes */
+            HER_SYNC_WIN(); her_pinta_app(APP_SETTINGS); fb_present();   /* SOMA_175C2: solo su ventana (antes */
         }                                                                                         /* se recomponia todo el escritorio) */
         if (current_app == APP_DISCOS && !her_dragging && !her_resizing && discos_gui_tick()) {   /* SOMA_331_DISCOS: progreso de lo que se esta escribiendo */
-            HER_SYNC_WIN(); discos_gui_render(win_x, win_y, win_w, win_h, 1); fb_present();
+            HER_SYNC_WIN(); her_pinta_app(APP_DISCOS); fb_present();
         }
         if (current_app == APP_AGENTS && !her_dragging && !her_resizing && agentes_gui_tick()) {   /* SOMA_338_AGENTES: la mision en curso, al momento */
-            HER_SYNC_WIN(); agentes_gui_render(win_x, win_y, win_w, win_h, 1); fb_present();
+            HER_SYNC_WIN(); her_pinta_app(APP_AGENTS); fb_present();
         }
         if (current_app == APP_CONTACTOS && !her_dragging && !her_resizing && contactos_gui_tick()) {   /* SOMA_357_CONTACTOS: voz, fotos que llegan, miniaturas */
-            HER_SYNC_WIN(); contactos_gui_render(win_x, win_y, win_w, win_h, 1); fb_present();
+            HER_SYNC_WIN(); her_pinta_app(APP_CONTACTOS); fb_present();
         } else if (current_app != APP_CONTACTOS) (void)contactos_tick();
         if (current_app == APP_WIKI && !her_dragging && !her_resizing && wiki_gui_tick()) {    /* SOMA_438_WIKIPEDIA: el articulo y sus imagenes, la descarga */
-            HER_SYNC_WIN(); wiki_gui_render(win_x, win_y, win_w, win_h, 1); fb_present();
+            HER_SYNC_WIN(); her_pinta_app(APP_WIKI); fb_present();
         }
         if (current_app == APP_PARTITURA && !her_dragging && !her_resizing && partitura_gui_tick()) {   /* SOMA_451_PARTITURAS: lo que suena y la grabacion */
-            HER_SYNC_WIN(); partitura_gui_render(win_x, win_y, win_w, win_h, 1); fb_present();
+            HER_SYNC_WIN(); her_pinta_app(APP_PARTITURA); fb_present();
         } else if (current_app != APP_PARTITURA) {
             if (partitura_gui_ocupada() && her_find_window(APP_PARTITURA) < 0) {   /* cerrada (no minimizada) mientras tocaba: se para */
                 int min = 0; for (int q = 0; q < her_min_count; q++) if (her_minimized[q].app == APP_PARTITURA) min = 1;
@@ -843,10 +878,10 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             (void)partitura_gui_tick();
         }
         if (current_app == APP_COMPRESOR && !her_dragging && !her_resizing && arc_gui_tick()) {   /* SOMA_460_COMPRESOR: el progreso y el final del trabajo */
-            HER_SYNC_WIN(); arc_gui_render(win_x, win_y, win_w, win_h, 1); fb_present();
+            HER_SYNC_WIN(); her_pinta_app(APP_COMPRESOR); fb_present();
         } else if (current_app != APP_COMPRESOR) (void)arc_gui_tick();
         if (current_app == APP_MONTAJE && !her_dragging && !her_resizing && montaje_gui_tick()) {   /* SOMA_624_MONTAJE_APP: vista previa, miniaturas, exportar */
-            HER_SYNC_WIN(); montaje_gui_render(win_x, win_y, win_w, win_h, 1); fb_present();
+            HER_SYNC_WIN(); her_pinta_app(APP_MONTAJE); fb_present();
         } else if (current_app != APP_MONTAJE) {
             static int mj_abierta;                               /* cerrada (no apartada): la vista previa suelta el decodificador */
             int hay = her_find_window(APP_MONTAJE) >= 0;
@@ -855,7 +890,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             mj_abierta = hay;
         }
         if (current_app == APP_PRESENTA && !her_dragging && !her_resizing && pres_gui_tick()) {   /* SOMA_633_PRES_VENTANA: cursor, cambios de la orden, autoguardado */
-            HER_SYNC_WIN(); pres_gui_render(win_x, win_y, win_w, win_h, 1); fb_present();
+            HER_SYNC_WIN(); her_pinta_app(APP_PRESENTA); fb_present();
         } else if (current_app != APP_PRESENTA) {
             static int pr_abierta;                               /* cerrada: suelta las miniaturas y el lienzo */
             int hay = her_find_window(APP_PRESENTA) >= 0;
@@ -864,33 +899,33 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             pr_abierta = hay;
         }
         if (current_app == APP_RED && !her_dragging && !her_resizing && red_gui_tick()) {     /* SOMA_437_RED: el radar y los equipos que aparecen */
-            HER_SYNC_WIN(); red_gui_render(win_x, win_y, win_w, win_h, 1); fb_present();
+            HER_SYNC_WIN(); her_pinta_app(APP_RED); fb_present();
         }
         if (current_app == APP_HOJA && !her_dragging && !her_resizing && hoja_gui_tick()) {   /* SOMA_359_HOJA_VENTANA: avisos y cambios hechos con la orden `hoja` */
-            HER_SYNC_WIN(); hoja_gui_render(win_x, win_y, win_w, win_h, 1); fb_present();
+            HER_SYNC_WIN(); her_pinta_app(APP_HOJA); fb_present();
         }
         if (current_app == APP_MEGADRIVE && !her_dragging && !her_resizing && md_app_tick()) {   /* SOMA_372_MEGADRIVE: el cuadro nuevo del juego */
-            HER_SYNC_WIN(); if (!md_app_render_rapido(win_x, win_y, win_w, win_h)) md_app_render(win_x, win_y, win_w, win_h, 1);   /* SOMA_743: solo la imagen, si es lo unico que cambio */
+            HER_SYNC_WIN(); if (!HER_MIDE(APP_MEGADRIVE, md_app_render_rapido(win_x, win_y, win_w, win_h))) her_pinta_app(APP_MEGADRIVE);   /* SOMA_743: solo la imagen, si es lo unico que cambio */
             if (md_app_sincro()) { uint64_t r0 = arch_cycle_counter(); (void)fb_espera_retrazo(); md_app_retrazo(arch_cycle_counter() - r0); }   /* SOMA_725_CONSOLAS_REVISION: el cuadro, sin cortes (SOMA_796_CAMINO: y lo que tarda, para medir) */
             fb_present();
         }
         if (current_app == APP_DESCARGAS && !her_dragging && !her_resizing && gestor_app_tick()) {   /* SOMA_733_GESTOR_DESCARGAS: el avance */
-            HER_SYNC_WIN(); gestor_app_render(win_x, win_y, win_w, win_h, 1); fb_present();
+            HER_SYNC_WIN(); her_pinta_app(APP_DESCARGAS); fb_present();
         }
         if (current_app == APP_CALCULADORA && !her_dragging && !her_resizing && calc_app_tick()) {   /* SOMA_373_MATEMATICO: el resultado del hilo de calculo */
-            HER_SYNC_WIN(); calc_app_render(win_x, win_y, win_w, win_h, 1); fb_present();
+            HER_SYNC_WIN(); her_pinta_app(APP_CALCULADORA); fb_present();
         }
         if (current_app == APP_MINERO && !her_dragging && !her_resizing && minero_gui_tick()) {   /* SOMA_415_MINERO: la carpeta leida y el progreso de la copia */
-            HER_SYNC_WIN(); minero_gui_render(win_x, win_y, win_w, win_h, 1); fb_present();
+            HER_SYNC_WIN(); her_pinta_app(APP_MINERO); fb_present();
         }
         if (current_app == APP_VPN && !her_dragging && !her_resizing && vpn_app_tick()) {   /* SOMA_371_VPN: el estado del tunel y los contadores */
-            HER_SYNC_WIN(); vpn_app_render(win_x, win_y, win_w, win_h, 1); fb_present();
+            HER_SYNC_WIN(); her_pinta_app(APP_VPN); fb_present();
         }
         if (!her_dragging && !her_resizing && ssh_app_tick() && current_app == APP_SSH) {   /* SOMA_370_SSH: la salida del equipo (la sesion sigue aunque la ventana no este delante) */
-            HER_SYNC_WIN(); ssh_app_render(win_x, win_y, win_w, win_h, 1); fb_present();
+            HER_SYNC_WIN(); her_pinta_app(APP_SSH); fb_present();
         }
         if (current_app == APP_DOCUMENTO && !her_dragging && !her_resizing && doc_gui_tick()) {   /* SOMA_368_DOCUMENTOS: avisos, la IA y cambios hechos con la orden `documento` */
-            HER_SYNC_WIN(); doc_gui_render(win_x, win_y, win_w, win_h, 1); fb_present();
+            HER_SYNC_WIN(); her_pinta_app(APP_DOCUMENTO); fb_present();
         }
         if (current_app == APP_DOCUMENTO) {                              /* SOMA_455_VINCULOS: un vinculo que se pidio abrir (Ctrl+clic, el menu) */
             const char *u = doc_gui_url_pendiente();
@@ -905,14 +940,14 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             if (ntk == 3) {                                     /* SOMA_432_NOTICIAS_ENLACE: ya se sabe la direccion de la noticia en el medio */
                 char url[NT_URL]; const char *u = noticias_gui_url(); uint32_t k = 0; while (u[k] && k + 1 < sizeof url) { url[k] = u[k]; k++; } url[k] = 0;
                 her_open_app(APP_WEB_BROWSER, cur_w, cur_h); HER_SYNC_WIN(); browser_load_url(url); her_refresh_all(); fb_present();
-            } else if (ntk) { HER_SYNC_WIN(); noticias_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+            } else if (ntk) { HER_SYNC_WIN(); her_pinta_app(APP_NOTICIAS); fb_present(); }
         }
         {   /* SOMA_333_SALIDA: lo que imprime el programa que lanzo el programador (se recoge aunque su ventana no este delante) */
             static uint64_t cr_t, cr_full; uint64_t t = timer_get_uptime_ms();
             if (t - cr_t >= 50 && !her_dragging && !her_resizing) {
                 cr_t = t;
                 int cr = coder_app_tick();
-                if (cr && current_app == APP_CODER_APP) { HER_SYNC_WIN(); coder_app_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                if (cr && current_app == APP_CODER_APP) { HER_SYNC_WIN(); her_pinta_app(APP_CODER_APP); fb_present(); }
                 else if (cr == 1 && t - cr_full >= 250) { cr_full = t; HER_SYNC_WIN(); her_refresh_all(); fb_present(); }
             }
         }
@@ -1045,7 +1080,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
          * (la hora y el estado de SOMA en la barra); el raton y las teclas se atienden igual de rapido */
         if (her_num_windows == 0 && !her_agent_busy && !her_dragging && !her_resizing) her152_period = 250u;
         /* SOMA_561_HILOS_AVISADOS: con todo quieto, la espera del final de la vuelta (SOMA_560) ya ha dormido hasta el latido */
-        if (!(gui_espera_on && hz_lq_quieto) && !kgetc_ready() && timer_get_uptime_ms() - her_last_anim < her152_period - 3u && !her_dragging && !her_resizing && !mouse_left_held()) thread_sleep(1);
+        if (!(gui_espera_on && hz_lq_quieto) && !kgetc_ready() && timer_get_uptime_ms() - her_last_anim < her152_period - 3u && !her_dragging && !her_resizing && !mouse_left_held()) her_duerme(1);   /* SOMA_800 */
         uint64_t now = timer_get_uptime_ms();
         /* SOMA_353_VENTANA_FANTASMA: la ventana se puede abrir o mover desde otro hilo (la orden 'navegador', el agente: her_open_app
          * con el turno de la GUI) y eso cambia her_win_*, pero no estas copias del bucle hasta el siguiente HER_SYNC_WIN. Mientras,
@@ -1173,7 +1208,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 uint64_t wf0 = timer_get_uptime_ms(); (void)wf0;
                 acct_set_owner((uint8_t)(ACCT_APP0 + APP_WEB_BROWSER));
                 fb_set_clip((int32_t)win_x, (int32_t)win_y, (int32_t)win_w, (int32_t)win_h);
-                browser_render_window(win_x, win_y, win_w, win_h, 1);
+                her_pinta_app(APP_WEB_BROWSER);
                 fb_reset_clip();
                 acct_set_owner(ACCT_DESKTOP);
                 mouse_draw_cursor(mouse_x, mouse_y);
@@ -1349,7 +1384,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 if (!mouse_left_held()) {
                     arr_suelta(); HER_SYNC_WIN(); arr_pinta();
                     if (current_app == APP_TERMINAL_SHELL) {      /* SOMA_765_SOLTAR: la ruta pegada en la linea, ya */
-                        render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1); fb_present();
+                        her_pinta_app(APP_TERMINAL_SHELL); fb_present();
                     }
                 } else arr_mueve();
                 continue;
@@ -1424,13 +1459,13 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
 
                 if (current_app == APP_PAINT && !her_dragging && !her_resizing && mouse_left_held()) {
                     paint_handle_mouse(mouse_x, mouse_y, 1, win_x, win_y, win_w, win_h);
-                    paint_render_window(win_x, win_y, win_w, win_h, 1);
+                    her_pinta_app(APP_PAINT);
                 }
 
                 mouse_draw_cursor(mouse_x, mouse_y);
             }
 
-            if (agenda_gui_aviso() && current_app == APP_AGENDA) { agenda_gui_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); }   /* SOMA_272_AGENDA: avisos activos, con o sin ventana */
+            if (agenda_gui_aviso() && current_app == APP_AGENDA) { her_pinta_app(APP_AGENDA); fb_present(); }   /* SOMA_272_AGENDA: avisos activos, con o sin ventana */
             acct_set_owner((uint8_t)(ACCT_APP0 + current_app));   /* PARCHE 089 */
             {   /* SOMA_PARCHE_024_TERM: rueda y boton derecho */
                 int wheel = mouse_wheel_take();
@@ -1441,93 +1476,93 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 if (current_app == APP_WEB_BROWSER) browser_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held()); /* SOMA_PARCHE_NAVEGADOR */
                 if (current_app == APP_FILE_MANAGER && !her_dragging && !her_resizing) {   /* SOMA_PARCHE_028_UI */
                     if (fm_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick))
-                        fm_render_window(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_FILE_MANAGER);
                 }
                 if (current_app == APP_AGENTS && !her_dragging && !her_resizing) {     /* SOMA_338_AGENTES: rueda y resaltado */
-                    if (agentes_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel)) { agentes_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (agentes_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel)) { her_pinta_app(APP_AGENTS); fb_present(); }
                 }
                 if (current_app == APP_CONTACTOS && !her_dragging && !her_resizing) {   /* SOMA_357_CONTACTOS: rueda y arrastre en los campos */
-                    if (contactos_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { contactos_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (contactos_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { her_pinta_app(APP_CONTACTOS); fb_present(); }
                 }
                 if (current_app == APP_MONTAJE && !her_dragging && !her_resizing) {   /* SOMA_624_MONTAJE_APP: rueda, arrastres en la linea de tiempo */
-                    if (montaje_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { montaje_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (montaje_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { her_pinta_app(APP_MONTAJE); fb_present(); }
                 }
                 if (current_app == APP_PRESENTA && !her_dragging && !her_resizing) {   /* SOMA_633_PRES_VENTANA: arrastrar elementos y diapositivas, rueda */
-                    if (pres_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { pres_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (pres_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { her_pinta_app(APP_PRESENTA); fb_present(); }
                 }
                 if (current_app == APP_COMPRESOR && !her_dragging && !her_resizing) {   /* SOMA_460_COMPRESOR: rueda en la lista, arrastre en los campos */
-                    if (arc_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { arc_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (arc_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { her_pinta_app(APP_COMPRESOR); fb_present(); }
                 }
                 if (current_app == APP_PARTITURA && !her_dragging && !her_resizing) {   /* SOMA_451_PARTITURAS: rueda, nota bajo el raton, clic derecho */
-                    if (partitura_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { partitura_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (partitura_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { her_pinta_app(APP_PARTITURA); fb_present(); }
                 }
                 if (current_app == APP_WIKI && !her_dragging && !her_resizing) {     /* SOMA_438_WIKIPEDIA: rueda, sugerencias y arrastres */
-                    if (wiki_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { wiki_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (wiki_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { her_pinta_app(APP_WIKI); fb_present(); }
                 }
                 if (current_app == APP_RED && !her_dragging && !her_resizing) {    /* SOMA_437_RED: resaltado al pasar y rueda en la lista */
-                    if (red_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { red_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (red_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { her_pinta_app(APP_RED); fb_present(); }
                 }
                 if (current_app == APP_HOJA && !her_dragging && !her_resizing) {   /* SOMA_359_HOJA_VENTANA: rueda, arrastres y menu del boton derecho */
-                    if (hoja_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { hoja_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (hoja_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { her_pinta_app(APP_HOJA); fb_present(); }
                 }
                 if (current_app == APP_MEGADRIVE && !her_dragging && !her_resizing) {   /* SOMA_372_MEGADRIVE: rueda en la biblioteca */
-                    if (md_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { md_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (md_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { her_pinta_app(APP_MEGADRIVE); fb_present(); }
                 }
                 if (current_app == APP_DESCARGAS && !her_dragging && !her_resizing) {   /* SOMA_733_GESTOR_DESCARGAS: rueda y resaltado */
-                    if (gestor_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { gestor_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (gestor_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { her_pinta_app(APP_DESCARGAS); fb_present(); }
                 }
                 if (current_app == APP_CALCULADORA && !her_dragging && !her_resizing) {   /* SOMA_373_MATEMATICO: rueda en el historial, seleccion, teclas bajo el raton */
-                    if (calc_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { calc_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (calc_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { her_pinta_app(APP_CALCULADORA); fb_present(); }
                 }
                 if (current_app == APP_MINERO && !her_dragging && !her_resizing) {   /* SOMA_415_MINERO: rueda y resaltado en la lista */
-                    if (minero_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { minero_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (minero_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { her_pinta_app(APP_MINERO); fb_present(); }
                 }
                 if (current_app == APP_VPN && !her_dragging && !her_resizing) {   /* SOMA_371_VPN: seleccion arrastrando y rueda en el .conf */
-                    if (vpn_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { vpn_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (vpn_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { her_pinta_app(APP_VPN); fb_present(); }
                 }
                 if (current_app == APP_SSH && !her_dragging && !her_resizing) {   /* SOMA_370_SSH: elegir arrastrando, rueda, boton derecho */
-                    if (ssh_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { ssh_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (ssh_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { her_pinta_app(APP_SSH); fb_present(); }
                 }
                 if (current_app == APP_DOCUMENTO && !her_dragging && !her_resizing) {   /* SOMA_368_DOCUMENTOS: rueda, seleccion arrastrando y menu del boton derecho */
-                    if (doc_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { doc_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (doc_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { her_pinta_app(APP_DOCUMENTO); fb_present(); }
                 }
                 if (current_app == APP_NOTICIAS && !her_dragging && !her_resizing) {   /* SOMA_337_NOTICIAS: rueda y resaltado */
-                    if (noticias_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel)) { noticias_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (noticias_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel)) { her_pinta_app(APP_NOTICIAS); fb_present(); }
                 }
                 if (current_app == APP_CODER_APP && !her_dragging && !her_resizing) {   /* PARCHE 093: arrastre de seleccion y rueda */
-                    if (coder_app_mouse(mouse_x, mouse_y, wheel, mouse_left_held())) { coder_app_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (coder_app_mouse(mouse_x, mouse_y, wheel, mouse_left_held())) { her_pinta_app(APP_CODER_APP); fb_present(); }
                 }
                 if (current_app == APP_CORREO && !her_dragging && !her_resizing) {   /* SOMA_295_CORREO: rueda, resaltado y arrastre en los campos */
-                    if (correo_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { correo_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (correo_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { her_pinta_app(APP_CORREO); fb_present(); }
                 }
                 if (current_app == APP_AGENT_CHAT && !her_dragging && !her_resizing) {   /* SOMA_285_CHAT: rueda, resaltado de enlaces y botones, arrastre */
-                    if (chat_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { chat_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (chat_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { her_pinta_app(APP_AGENT_CHAT); fb_present(); }
                 }
                 if (current_app == APP_AGENT_MEMORY && !her_dragging && !her_resizing) {   /* SOMA_283_MEMORIA_APP: rueda, resaltado y arrastre en los campos */
-                    if (memview_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { memview_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (memview_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { her_pinta_app(APP_AGENT_MEMORY); fb_present(); }
                 }
                 if (current_app == APP_SYSMON && !her_dragging && !her_resizing) {   /* PARCHE 089: muestra por segundo y rueda */
                     int rd = sysmon_tick();
                     if (sysmon_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel)) rd = 1;
-                    if (rd) { sysmon_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (rd) { her_pinta_app(APP_SYSMON); fb_present(); }
                 }
                 if (current_app == APP_CAPTURE && !her_dragging && !her_resizing) {    /* SOMA_179_T480S: tiempo y nivel en vivo */
-                    if (capapp_tick()) { capapp_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (capapp_tick()) { her_pinta_app(APP_CAPTURE); fb_present(); }
                 }
                 if (current_app == APP_CAMERA && !her_dragging && !her_resizing) {     /* SOMA_178_T480S: imagen en vivo */
-                    if (camapp_tick()) { camapp_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (camapp_tick()) { her_pinta_app(APP_CAMERA); fb_present(); }
                 }
                 if (current_app == APP_RECORDER && !her_dragging && !her_resizing) {   /* SOMA_177_T480S: nivel y tiempo en vivo */
-                    if (recorder_tick()) { recorder_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (recorder_tick()) { her_pinta_app(APP_RECORDER); fb_present(); }
                 }
                 if (current_app == APP_YOUTUBE && !her_dragging && !her_resizing) {    /* SOMA_250_YOUTUBE: rueda, resaltado y seleccion en la busqueda */
-                    if (youtube_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { youtube_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (youtube_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { her_pinta_app(APP_YOUTUBE); fb_present(); }
                 }
                 if (current_app == APP_PDF && !her_dragging && !her_resizing) {      /* PARCHE 088: rueda y arrastre del lector PDF */
-                    if (pdfview_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { pdfview_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (pdfview_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { her_pinta_app(APP_PDF); fb_present(); }
                 }
                 if (current_app == APP_IMAGE_VIEWER && !her_dragging && !her_resizing) {   /* PARCHE 088: rueda y arrastre del visor */
-                    if (imgview_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { imgview_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (imgview_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { her_pinta_app(APP_IMAGE_VIEWER); fb_present(); }
                 }
                 if (current_app == APP_SETTINGS && !her_dragging && !her_resizing) {  /* PARCHE 085: deslizador de opacidad */
                     if (settings_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, mouse_left_held())) { her_refresh_all(); fb_present(); }
@@ -1535,17 +1570,17 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 }
                 if (current_app == APP_LAYOUT && !her_dragging && !her_resizing) {   /* PARCHE 084: rueda y barra del maquetador */
                     if (layout_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held()))
-                        layout_render_window(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_LAYOUT);
                 }
                 if (current_app == APP_NOTEPAD && !her_dragging && !her_resizing) {   /* SOMA_PARCHE_028_UI: arrastre, rueda y menu contextual del Notepad con la posicion real del puntero */
                     if (notepad_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick))
-                        notepad_render_window(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_NOTEPAD);
                 }
                 if (current_app == APP_TERMINAL_SHELL && point_in_rect(mouse_x, mouse_y, win_x, win_y, win_w, win_h)) {
                     int redraw = 0;
                     if (wheel && term_wheel(wheel)) redraw = 1;
                     if (rclick && term_mouse_right(mouse_x, mouse_y, win_x, win_y, win_w, win_h)) redraw = 1;
-                    if (redraw) render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1);
+                    if (redraw) her_pinta_app(APP_TERMINAL_SHELL);
                 }
                 if (current_app == APP_WEB_BROWSER && rclick && point_in_rect(mouse_x, mouse_y, win_x, win_y, win_w, win_h)) {   /* PARCHE 085 */
                     if (browser_right_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h)) her_refresh_all();
@@ -1663,142 +1698,142 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     agent_global_focus = 0;   /* SOMA_285_CHAT: el chat tiene su propio cuadro de texto (el orbe no se queda las teclas) */
                     if (current_app == APP_YOUTUBE) {                /* SOMA_250_YOUTUBE */
                         youtube_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        youtube_render_window(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_YOUTUBE);
                     } else
                     if (current_app == APP_RECORDER) {               /* SOMA_177_T480S */
                         recorder_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        recorder_render_window(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_RECORDER);
                     } else
                     if (current_app == APP_CAPTURE) {                /* SOMA_179_T480S */
                         capapp_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        capapp_render_window(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_CAPTURE);
                     } else
                     if (current_app == APP_CAMERA) {                 /* SOMA_178_T480S */
                         camapp_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        camapp_render_window(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_CAMERA);
                     } else
                     if (current_app == APP_CORREO) {                 /* SOMA_295_CORREO */
                         correo_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        correo_render_window(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_CORREO);
                     } else
                     if (current_app == APP_AGENDA) {                 /* SOMA_272_AGENDA */
                         agenda_gui_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        agenda_gui_render_window(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_AGENDA);
                     } else
                     if (current_app == APP_SYSMON) {                 /* PARCHE 089 */
                         if (sysmon_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h) == 2) { HER_SYNC_WIN(); her_refresh_all(); }
-                        else sysmon_render_window(win_x, win_y, win_w, win_h, 1);
+                        else her_pinta_app(APP_SYSMON);
                     } else
                     if (current_app == APP_DISCOS) {                 /* SOMA_331_DISCOS */
                         discos_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        discos_gui_render(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_DISCOS);
                     } else
                     if (current_app == APP_AGENTS) {                 /* SOMA_338_AGENTES: Detener, Probar */
                         agentes_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        agentes_gui_render(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_AGENTS);
                     } else
                     if (current_app == APP_MONTAJE) {                /* SOMA_624_MONTAJE_APP */
                         (void)montaje_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        montaje_gui_render(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_MONTAJE);
                     } else
                     if (current_app == APP_PRESENTA) {               /* SOMA_633_PRES_VENTANA */
                         (void)pres_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        pres_gui_render(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_PRESENTA);
                     } else
                     if (current_app == APP_COMPRESOR) {              /* SOMA_460_COMPRESOR */
                         (void)arc_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        arc_gui_render(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_COMPRESOR);
                     } else
                     if (current_app == APP_PARTITURA) {              /* SOMA_451_PARTITURAS */
                         (void)partitura_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        partitura_gui_render(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_PARTITURA);
                     } else
                     if (current_app == APP_WIKI) {                   /* SOMA_438_WIKIPEDIA */
                         wiki_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        wiki_gui_render(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_WIKI);
                     } else
                     if (current_app == APP_RED) {                    /* SOMA_437_RED (2: se abrio el navegador con la web del equipo) */
                         if (red_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h) == 2) { HER_SYNC_WIN(); her_refresh_all(); }
-                        else red_gui_render(win_x, win_y, win_w, win_h, 1);
+                        else her_pinta_app(APP_RED);
                     } else
                     if (current_app == APP_MEGADRIVE) {              /* SOMA_372_MEGADRIVE */
                         (void)md_app_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        md_app_render(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_MEGADRIVE);
                     } else
                     if (current_app == APP_MINERO) {                 /* SOMA_415_MINERO */
                         (void)minero_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        minero_gui_render(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_MINERO);
                     } else
                     if (current_app == APP_DESCARGAS) {              /* SOMA_733_GESTOR_DESCARGAS */
                         (void)gestor_app_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        gestor_app_render(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_DESCARGAS);
                     } else
                     if (current_app == APP_CALCULADORA) {            /* SOMA_373_MATEMATICO */
                         (void)calc_app_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        calc_app_render(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_CALCULADORA);
                     } else
                     if (current_app == APP_VPN) {                    /* SOMA_371_VPN */
                         (void)vpn_app_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        vpn_app_render(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_VPN);
                     } else
                     if (current_app == APP_SSH) {                    /* SOMA_370_SSH */
                         (void)ssh_app_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        ssh_app_render(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_SSH);
                     } else
                     if (current_app == APP_DOCUMENTO) {              /* SOMA_368_DOCUMENTOS */
                         (void)doc_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        doc_gui_render(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_DOCUMENTO);
                     } else
                     if (current_app == APP_HOJA) {                   /* SOMA_359_HOJA_VENTANA */
                         int rc = hoja_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
                         if (rc == 5) { her_open_app(APP_CORREO, cur_w, cur_h); HER_SYNC_WIN(); her_refresh_all(); }   /* SOMA_360: la hoja adjunta en un correo */
-                        else hoja_gui_render(win_x, win_y, win_w, win_h, 1);
+                        else her_pinta_app(APP_HOJA);
                     } else
                     if (current_app == APP_CONTACTOS) {              /* SOMA_357_CONTACTOS: la Camara (foto del contacto) o el Correo */
                         int rc = contactos_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
                         if (rc == 2) { her_open_app(APP_CAMERA, cur_w, cur_h); HER_SYNC_WIN(); her_refresh_all(); }
                         else if (rc == 3) { her_open_app(APP_CORREO, cur_w, cur_h); HER_SYNC_WIN(); correo_redactar_a(contactos_gui_email()); her_refresh_all(); }
                         else if (rc == 4) { her_open_app(APP_HOJA, cur_w, cur_h); HER_SYNC_WIN(); her_refresh_all(); }   /* SOMA_360: la libreta en una hoja */
-                        else contactos_gui_render(win_x, win_y, win_w, win_h, 1);
+                        else her_pinta_app(APP_CONTACTOS);
                     } else
                     if (current_app == APP_NOTICIAS) {               /* SOMA_337_NOTICIAS: un titular se abre en el Navegador */
                         if (noticias_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h) == 3) {
                             char url[NT_URL]; const char *u = noticias_gui_url(); uint32_t k = 0; while (u[k] && k + 1 < sizeof url) { url[k] = u[k]; k++; } url[k] = 0;
                             her_open_app(APP_WEB_BROWSER, cur_w, cur_h); HER_SYNC_WIN(); browser_load_url(url); her_refresh_all();
-                        } else noticias_gui_render(win_x, win_y, win_w, win_h, 1);
+                        } else her_pinta_app(APP_NOTICIAS);
                     } else
                     if (current_app == APP_PDF) {                    /* PARCHE 088 */
                         pdfview_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        pdfview_render_window(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_PDF);
                     } else
                     if (current_app == APP_SETTINGS) {               /* PARCHE 085 */
                         if (settings_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h)) her_refresh_all();
-                        else settings_render_window(win_x, win_y, win_w, win_h, 1);
+                        else her_pinta_app(APP_SETTINGS);
                     } else if (current_app == APP_WEB_BROWSER) {
                         int act = browser_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
                         if (act == 1) { her_aparta_activa(); continue; }
-                        browser_render_window(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_WEB_BROWSER);
                     } else if (current_app == APP_IMAGE_VIEWER) {
                         int act = imgview_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
                         if (act == 1) { her_aparta_activa(); continue; }
-                        imgview_render_window(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_IMAGE_VIEWER);
                     } else if (current_app == APP_CODER_APP) {
                         int act = coder_app_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
                         if (act == 1) { her_aparta_activa(); continue; }
-                        coder_app_render_window(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_CODER_APP);
                     } else if (current_app == APP_PAINT) {
                         int act = paint_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
                         if (act == 1) { her_aparta_activa(); continue; }
-                                            paint_render_window(win_x, win_y, win_w, win_h, 1);
+                                            her_pinta_app(APP_PAINT);
                 } else if (current_app == APP_MEDIA) {
                     media_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                    media_render_window(win_x, win_y, win_w, win_h, 1);
+                    her_pinta_app(APP_MEDIA);
                 } else if (current_app == APP_SOMA_APP) {
                     gui_soma_win_record_click(); /*PL12_SOMA_CLICK*/
                 } else if (current_app == APP_LAYOUT) {
                         int act = layout_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
                         if (act == 1) { her_aparta_activa(); continue; }
-                        else { layout_render_window(win_x, win_y, win_w, win_h, 1); }
+                        else { her_pinta_app(APP_LAYOUT); }
                     } else if (current_app == APP_AGENT_MEMORY) {
                         int act = memview_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
                         if (act == 1) { her_aparta_activa(); continue; }
@@ -1809,11 +1844,11 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                                 HER_SYNC_WIN(); her_refresh_all();
                             }
                         } else {
-                            memview_render_window(win_x, win_y, win_w, win_h, 1);
+                            her_pinta_app(APP_AGENT_MEMORY);
                         }
                     } else if (current_app == APP_NOTEPAD) {
                         notepad_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
-                        notepad_render_window(win_x, win_y, win_w, win_h, 1);
+                        her_pinta_app(APP_NOTEPAD);
                     } else if (current_app == APP_FILE_MANAGER) {
                         char target_file[512]; target_file[0] = '\0';     /* SOMA_766_FECHAS: rutas largas (antes 160) */
                         int action = fm_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h, target_file, sizeof(target_file));
@@ -1822,16 +1857,16 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                         } else if (action == 2) {
                             her_open_app_path(APP_IMAGE_VIEWER, target_file, cur_w, cur_h); HER_SYNC_WIN(); her_refresh_all();   /* SOMA_212_IMAGENES */
                         } else if (action == 3) {
-                            current_app = APP_WEB_BROWSER; render_desktop(); browser_load_url(target_file); browser_render_window(win_x, win_y, win_w, win_h, 1);
+                            current_app = APP_WEB_BROWSER; render_desktop(); browser_load_url(target_file); her_pinta_app(APP_WEB_BROWSER);
                         } else if (action == 4) {
                             her_open_notepad_path(target_file, cur_w, cur_h); HER_SYNC_WIN(); her_refresh_all();   /* SOMA_211_NOTAS */
                         } else {
-                            fm_render_window(win_x, win_y, win_w, win_h, 1);
+                            her_pinta_app(APP_FILE_MANAGER);
                         }
                     } else if (current_app == APP_TERMINAL_SHELL) {
                         struct term_edit ted = { cur_cmd, &cur_cmd_len, &cur_cursor_pos, sizeof(cur_cmd) };
                         term_mouse_down(mouse_x, mouse_y, win_x, win_y, win_w, win_h, &ted);
-                        render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1);
+                        her_pinta_app(APP_TERMINAL_SHELL);
                     } else if (current_app == APP_AGENT_CHAT) {                     /* SOMA_285_CHAT */
                         int act = chat_handle_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
                         if (act == 3) {                                              /* un enlace: al Navegador */
@@ -1839,7 +1874,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                             her_open_app(APP_WEB_BROWSER, cur_w, cur_h); HER_SYNC_WIN(); browser_load_url(url); her_refresh_all();
                         } else if (act == 4) { her_open_notepad_path(chat_path(), cur_w, cur_h); HER_SYNC_WIN(); her_refresh_all(); }
                         else if (act == 5) { her_open_app_path(APP_IMAGE_VIEWER, chat_path(), cur_w, cur_h); HER_SYNC_WIN(); her_refresh_all(); }
-                        else chat_render_window(win_x, win_y, win_w, win_h, 1);
+                        else her_pinta_app(APP_AGENT_CHAT);
                     }
                 }
             }
@@ -1876,7 +1911,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             }
             if (current_app == APP_TERMINAL_SHELL && !tbg_live) {             /* SOMA_670_BUSCAR: Ctrl+F (la flecha derecha tambien es 6: sin Ctrl) */
                 extern int keyboard_last_mods(void);
-                if (term_busca_pantalla(c, (keyboard_last_mods() & 5) == 1)) {   /* SOMA_683: Ctrl+flecha derecha no es Ctrl+F */ render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1); fb_present(); continue; }
+                if (term_busca_pantalla(c, (keyboard_last_mods() & 5) == 1)) {   /* SOMA_683: Ctrl+flecha derecha no es Ctrl+F */ her_pinta_app(APP_TERMINAL_SHELL); fb_present(); continue; }
             }
             if (current_app == APP_TERMINAL_SHELL && term_menu_activo()) {   /* SOMA_658_MENU */
                 int usa = 1;
@@ -1889,10 +1924,10 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     term_menu_cierra();
                 } else if (c == 27) term_menu_cierra();
                 else { term_menu_cierra(); usa = 0; }
-                if (usa) { term_note_input(); render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1); fb_present(); continue; }
+                if (usa) { term_note_input(); her_pinta_app(APP_TERMINAL_SHELL); fb_present(); continue; }
             }
             if (current_app == APP_TERMINAL_SHELL && !tbg_live && term_busca_tecla(c)) {   /* SOMA_651_HISTORIAL: Ctrl+R */
-                render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1); fb_present(); continue;
+                her_pinta_app(APP_TERMINAL_SHELL); fb_present(); continue;
             }
             if (current_app == APP_TERMINAL_SHELL && !tbg_live) {             /* SOMA_683_EDICION: editar la linea como en bash/zsh */
                 extern int keyboard_last_mods(void);
@@ -1911,21 +1946,21 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     if (tc_edita(cur_cmd, sizeof(cur_cmd), &ln, &ps, op, corte, sizeof corte)) { cur_cmd_len = ln; cur_cursor_pos = ps; }
                     if (corte[0]) { extern void tc_clip_set(const char *s, int n); int k = 0; while (corte[k]) k++; tc_clip_set(corte, k); }   /* lo cortado, al portapapeles: Ctrl+V */
                     term_cursor_vivo(); term_set_sugerencia("", 0);
-                    render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1); fb_present(); continue;
+                    her_pinta_app(APP_TERMINAL_SHELL); fb_present(); continue;
                 }
                 if (c == 12 && !ext) {                                       /* Ctrl+L: limpia la pantalla (la linea se queda) */
-                    term_clear(); render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1); fb_present(); continue;
+                    term_clear(); her_pinta_app(APP_TERMINAL_SHELL); fb_present(); continue;
                 }
             }
             if (c == 27 && her_voz_escape()) continue;                       /* SOMA_244_VOZ: Esc cancela el dictado */
             if (her_ayuda_tecla(c)) continue;                                /* SOMA_294_AYUDA: Esc con una tarjeta de ayuda a la vista */
             if (c == 27 && current_app != APP_NOTEPAD && her_stop_escape(agent_global_focus || current_app == APP_DESKTOP)) continue;   /* SOMA_256: Esc detiene la lectura o la mision */
-            if (c == 27 && current_app == APP_CORREO) { if (correo_escape()) { correo_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); } else her_aparta_activa(); continue; }   /* SOMA_295_CORREO */
-            if (c == 27 && current_app == APP_AGENT_CHAT) { (void)chat_escape(); chat_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue; }   /* SOMA_285_CHAT: Esc no sale del escritorio */
+            if (c == 27 && current_app == APP_CORREO) { if (correo_escape()) { her_pinta_app(APP_CORREO); fb_present(); } else her_aparta_activa(); continue; }   /* SOMA_295_CORREO */
+            if (c == 27 && current_app == APP_AGENT_CHAT) { (void)chat_escape(); her_pinta_app(APP_AGENT_CHAT); fb_present(); continue; }   /* SOMA_285_CHAT: Esc no sale del escritorio */
             if (c == 27 && !her_esc_propio(current_app) && current_app != APP_WEB_BROWSER) {   /* SOMA_359_HOJA_VENTANA: las apps con Esc propio lo atienden mas abajo (antes Esc salia del escritorio); SOMA_486_HZ_WEB: con Horizonte, el navegador tambien (suelta la barra de direcciones, cierra la busqueda) */
                 if (current_app == APP_TERMINAL_SHELL && term_popup_open()) {      /* SOMA_PARCHE_024_TERM: Esc cierra el menu */
                     term_popup_close();
-                    render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1);
+                    her_pinta_app(APP_TERMINAL_SHELL);
                     fb_present(); continue;
                 }
                 if (current_app == APP_SOMA_APP) {                                  /* SOMA_239: Esc cierra la ventana de la aplicacion (SOMA-LANG */
@@ -1934,31 +1969,31 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 }
                 if (current_app == APP_TERMINAL_SHELL && term_pagina_activa()) {    /* SOMA_652_PAGINA: Esc deja de paginar */
                     term_pagina_cierra();
-                    render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1);
+                    her_pinta_app(APP_TERMINAL_SHELL);
                     fb_present(); continue;
                 }
                 if (current_app == APP_TERMINAL_SHELL && tbg_live_stop()) {         /* SOMA_237_PYTHON: Esc para python */
-                    render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1);
+                    her_pinta_app(APP_TERMINAL_SHELL);
                     fb_present(); continue;
                 }
                 if (current_app == APP_FILE_MANAGER && fm_escape()) {              /* SOMA_PARCHE_028_UI */
-                    fm_render_window(win_x, win_y, win_w, win_h, 1);
+                    her_pinta_app(APP_FILE_MANAGER);
                     fb_present(); continue;
                 }
                 if (current_app == APP_CODER_APP) {                                 /* PARCHE 093: Esc cierra barras/seleccion del editor, no sale del escritorio */
-                    if (coder_app_escape()) { coder_app_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); }
+                    if (coder_app_escape()) { her_pinta_app(APP_CODER_APP); fb_present(); }
                     continue;
                 }
                 if (current_app == APP_LAYOUT && layout_escape()) {                /* SOMA_254: Esc suelta el campo de texto antes de cerrar */
-                    layout_render_window(win_x, win_y, win_w, win_h, 1);
+                    her_pinta_app(APP_LAYOUT);
                     fb_present(); continue;
                 }
                 if (current_app == APP_YOUTUBE && youtube_escape()) {              /* SOMA_250_YOUTUBE: Esc sale de la caja de busqueda o del video */
-                    youtube_render_window(win_x, win_y, win_w, win_h, 1);
+                    her_pinta_app(APP_YOUTUBE);
                     fb_present(); continue;
                 }
                 if (current_app == APP_NOTEPAD && notepad_escape()) {              /* SOMA_PARCHE_028_UI: Esc cierra el menu o el dialogo del Notepad */
-                    notepad_render_window(win_x, win_y, win_w, win_h, 1);
+                    her_pinta_app(APP_NOTEPAD);
                     fb_present(); continue;
                 }
                 if (current_app == APP_NOTEPAD && her_stop_escape(0)) continue;    /* SOMA_256: en el Bloc de notas, Esc para la lectura despues de cerrar menus */
@@ -1980,157 +2015,157 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             }
             if (current_app == APP_CODER_APP) {
                 coder_app_handle_key(c);
-                coder_app_render_window(win_x, win_y, win_w, win_h, 1);
+                her_pinta_app(APP_CODER_APP);
                 fb_present();
                 continue;
             }
             if (current_app == APP_AGENTS) {                     /* SOMA_338_AGENTES: Esc cierra la ventana */
                 if (!agentes_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
-                agentes_gui_render(win_x, win_y, win_w, win_h, 1);
+                her_pinta_app(APP_AGENTS);
                 fb_present();
                 continue;
             }
 
             if (current_app == APP_YOUTUBE) {                    /* SOMA_250_YOUTUBE */
-                youtube_handle_key(c); youtube_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                youtube_handle_key(c); her_pinta_app(APP_YOUTUBE); fb_present(); continue;
             }
             if (current_app == APP_CAPTURE) {                    /* SOMA_179_T480S */
                 if (c == 27) { her_aparta_activa(); continue; }
-                capapp_handle_key(c); capapp_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                capapp_handle_key(c); her_pinta_app(APP_CAPTURE); fb_present(); continue;
             }
             if (current_app == APP_CAMERA) {                     /* SOMA_178_T480S */
                 if (c == 27) { her_aparta_activa(); continue; }
-                camapp_handle_key(c); camapp_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                camapp_handle_key(c); her_pinta_app(APP_CAMERA); fb_present(); continue;
             }
             if (current_app == APP_RECORDER) {                   /* SOMA_177_T480S */
                 if (c == 27) { micrec_stop(); her_aparta_activa(); continue; }
-                recorder_handle_key(c); recorder_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                recorder_handle_key(c); her_pinta_app(APP_RECORDER); fb_present(); continue;
             }
             if (current_app == APP_CORREO) {                     /* SOMA_295_CORREO: Esc ya se atendio arriba */
-                correo_handle_key(c); correo_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                correo_handle_key(c); her_pinta_app(APP_CORREO); fb_present(); continue;
             }
             if (current_app == APP_AGENDA) {                     /* SOMA_272_AGENDA */
                 if (c == 27) { her_aparta_activa(); continue; }
-                agenda_gui_handle_key(c); agenda_gui_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                agenda_gui_handle_key(c); her_pinta_app(APP_AGENDA); fb_present(); continue;
             }
             if (current_app == APP_SYSMON) {                     /* PARCHE 089 */
                 if (c == 27) { her_aparta_activa(); continue; }
-                sysmon_handle_key(c); sysmon_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                sysmon_handle_key(c); her_pinta_app(APP_SYSMON); fb_present(); continue;
             }
             if (current_app == APP_DISCOS) {                     /* SOMA_331_DISCOS: Esc cierra el dialogo; sin dialogo, la ventana */
                 if (!discos_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
-                discos_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                her_pinta_app(APP_DISCOS); fb_present(); continue;
             }
             if (current_app == APP_PRESENTA) {                   /* SOMA_633_PRES_VENTANA: Esc sin nada abierto cierra */
                 if (!pres_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
-                pres_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                her_pinta_app(APP_PRESENTA); fb_present(); continue;
             }
             if (current_app == APP_MONTAJE) {                    /* SOMA_624_MONTAJE_APP: Esc sin nada abierto cierra */
                 if (!montaje_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
-                montaje_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                her_pinta_app(APP_MONTAJE); fb_present(); continue;
             }
             if (current_app == APP_COMPRESOR) {                  /* SOMA_460_COMPRESOR: Esc sin nada abierto cierra */
                 if (!arc_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
-                arc_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                her_pinta_app(APP_COMPRESOR); fb_present(); continue;
             }
             if (current_app == APP_PARTITURA) {                  /* SOMA_451_PARTITURAS: las letras escriben notas; Esc sin nada abierto cierra */
                 if (!partitura_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
-                partitura_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                her_pinta_app(APP_PARTITURA); fb_present(); continue;
             }
             if (current_app == APP_WIKI) {                       /* SOMA_438_WIKIPEDIA: Esc cierra las sugerencias o la pregunta; si no, la ventana */
                 if (!wiki_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
-                wiki_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                her_pinta_app(APP_WIKI); fb_present(); continue;
             }
             if (current_app == APP_RED) {                        /* SOMA_437_RED: Esc cierra el nombre o quita la seleccion; si no, la ventana */
                 if (!red_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
-                red_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                her_pinta_app(APP_RED); fb_present(); continue;
             }
             if (current_app == APP_MINERO) {                     /* SOMA_415_MINERO: Esc quita lo elegido; sin nada, cierra */
                 if (!minero_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
-                minero_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                her_pinta_app(APP_MINERO); fb_present(); continue;
             }
             if (current_app == APP_DESCARGAS) {                  /* SOMA_733_GESTOR_DESCARGAS: Esc deja el campo; si no, cierra */
                 if (!gestor_app_key(c) && c == 27) { her_aparta_activa(); continue; }
-                gestor_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                her_pinta_app(APP_DESCARGAS); fb_present(); continue;
             }
             if (current_app == APP_CALCULADORA) {                /* SOMA_373_MATEMATICO: Esc borra la entrada; vacia, cierra */
                 if (!calc_app_key(c) && c == 27) { her_aparta_activa(); continue; }
-                calc_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                her_pinta_app(APP_CALCULADORA); fb_present(); continue;
             }
             if (current_app == APP_MEGADRIVE) {                  /* SOMA_372_MEGADRIVE: jugando, el teclado es el mando (Esc = pausa) */
                 if (!md_app_key(c) && c == 27) { her_aparta_activa(); continue; }
-                md_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                her_pinta_app(APP_MEGADRIVE); fb_present(); continue;
             }
             if (current_app == APP_VPN) {                        /* SOMA_371_VPN: Esc vuelve a la lista; en la lista, cierra */
                 if (!vpn_app_key(c) && c == 27) { her_aparta_activa(); continue; }
-                vpn_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                her_pinta_app(APP_VPN); fb_present(); continue;
             }
             if (current_app == APP_SSH) {                        /* SOMA_370_SSH: en la terminal todas las teclas van al equipo (Esc tambien) */
                 if (!ssh_app_key(c) && c == 27) { her_aparta_activa(); continue; }
-                ssh_app_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                her_pinta_app(APP_SSH); fb_present(); continue;
             }
             if (current_app == APP_DOCUMENTO) {                  /* SOMA_368_DOCUMENTOS: Esc cierra menus, barras y la IA; sin nada, la ventana */
                 if (!doc_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
-                doc_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                her_pinta_app(APP_DOCUMENTO); fb_present(); continue;
             }
             if (current_app == APP_HOJA) {                       /* SOMA_359_HOJA_VENTANA: Esc cancela la edicion, cierra menus y barras; sin nada, la ventana */
                 if (!hoja_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
-                hoja_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                her_pinta_app(APP_HOJA); fb_present(); continue;
             }
             if (current_app == APP_CONTACTOS) {                  /* SOMA_357_CONTACTOS: Esc cierra la edicion o la barra; sin nada abierto, la ventana */
                 if (!contactos_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
-                contactos_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                her_pinta_app(APP_CONTACTOS); fb_present(); continue;
             }
             if (current_app == APP_NOTICIAS) {                   /* SOMA_337_NOTICIAS: Esc cierra los ajustes; sin ajustes, la ventana */
                 if (!noticias_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
-                noticias_gui_render(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                her_pinta_app(APP_NOTICIAS); fb_present(); continue;
             }
             if (current_app == APP_PDF) {                        /* PARCHE 088 */
                 if (c == 27) { her_aparta_activa(); continue; }
-                pdfview_handle_key(c); pdfview_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                pdfview_handle_key(c); her_pinta_app(APP_PDF); fb_present(); continue;
             }
             if (current_app == APP_SETTINGS) {                   /* PARCHE 085 */
                 if (c == 27) { her_aparta_activa(); continue; }
-                if (settings_handle_key(c)) her_refresh_all(); else settings_render_window(win_x, win_y, win_w, win_h, 1);
+                if (settings_handle_key(c)) her_refresh_all(); else her_pinta_app(APP_SETTINGS);
                 fb_present(); continue;
             }
             if (current_app == APP_WEB_BROWSER) {
-                browser_handle_key(c); browser_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                browser_handle_key(c); her_pinta_app(APP_WEB_BROWSER); fb_present(); continue;
             }
             if (current_app == APP_IMAGE_VIEWER) {
-                imgview_handle_key(c); imgview_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                imgview_handle_key(c); her_pinta_app(APP_IMAGE_VIEWER); fb_present(); continue;
             }
             if (current_app == APP_FILE_MANAGER) {
-                fm_handle_key(c); fm_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                fm_handle_key(c); her_pinta_app(APP_FILE_MANAGER); fb_present(); continue;
             }
             if (current_app == APP_NOTEPAD) {
-                notepad_handle_key(c); notepad_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                notepad_handle_key(c); her_pinta_app(APP_NOTEPAD); fb_present(); continue;
             }
             if (current_app == APP_AGENT_MEMORY) {
-                memview_handle_key(c); memview_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                memview_handle_key(c); her_pinta_app(APP_AGENT_MEMORY); fb_present(); continue;
             }
             if (current_app == APP_AGENT_CHAT) {                              /* SOMA_285_CHAT */
-                chat_handle_key(c); chat_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                chat_handle_key(c); her_pinta_app(APP_AGENT_CHAT); fb_present(); continue;
             }
             if (current_app == APP_MEDIA) {
-                media_handle_key(c); media_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                media_handle_key(c); her_pinta_app(APP_MEDIA); fb_present(); continue;
             }
             if (current_app == APP_PAINT) {
                 if (c == 27) { her_aparta_activa(); continue; }
-                paint_handle_key(c); paint_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                paint_handle_key(c); her_pinta_app(APP_PAINT); fb_present(); continue;
             }
             if (current_app == APP_LAYOUT) {
                 if (c == 27 && !layout_escape()) {
                     her_aparta_activa();
                     continue;
                 }
-                layout_handle_key(c); layout_render_window(win_x, win_y, win_w, win_h, 1); fb_present(); continue;
+                layout_handle_key(c); her_pinta_app(APP_LAYOUT); fb_present(); continue;
             }
 
             if (current_app == APP_TERMINAL_SHELL) {
                 struct term_edit ted = { cur_cmd, &cur_cmd_len, &cur_cursor_pos, sizeof(cur_cmd) };
                 if (term_key(c, &ted)) {
-                    render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1);
+                    her_pinta_app(APP_TERMINAL_SHELL);
                     fb_present(); continue;
                 }
             }
@@ -2151,13 +2186,13 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     cur_cmd_len = 0; cur_cursor_pos = 0; cur_cmd[0] = 0; term_hist_idx = -1;
                 }
                 term_set_sugerencia("", 0);
-                render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1); fb_present(); continue;
+                her_pinta_app(APP_TERMINAL_SHELL); fb_present(); continue;
             }
 
             if (c == 2) {
                 if (cur_cursor_pos > 0) {
                     cur_cursor_pos--;
-                    if (current_app == APP_TERMINAL_SHELL) render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1);
+                    if (current_app == APP_TERMINAL_SHELL) her_pinta_app(APP_TERMINAL_SHELL);
                     else if (current_app == APP_AGENT_CHAT) render_input_bar_chat("soma> ", COLOR_CYAN, win_x, win_y + win_h - 46, win_w, 46, cur_cmd, cur_cmd_len, cur_cursor_pos, 1);
                     fb_present();
                 }
@@ -2168,14 +2203,14 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 if (cl) {
                     while (*cl && cur_cmd_len + 1 < sizeof(cur_cmd)) cur_cmd[cur_cmd_len++] = *cl++;
                     cur_cmd[cur_cmd_len] = 0; cur_cursor_pos = cur_cmd_len; term_note_input();
-                    render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1); fb_present();
+                    her_pinta_app(APP_TERMINAL_SHELL); fb_present();
                 }
                 continue;
             }
             if (c == 6) {
                 if (cur_cursor_pos < cur_cmd_len) {
                     cur_cursor_pos++;
-                    if (current_app == APP_TERMINAL_SHELL) render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1);
+                    if (current_app == APP_TERMINAL_SHELL) her_pinta_app(APP_TERMINAL_SHELL);
                     else if (current_app == APP_AGENT_CHAT) render_input_bar_chat("soma> ", COLOR_CYAN, win_x, win_y + win_h - 46, win_w, 46, cur_cmd, cur_cmd_len, cur_cursor_pos, 1);
                     fb_present();
                 }
@@ -2193,7 +2228,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     }
                     cur_cmd[cur_cmd_len] = '\0';
                     cur_cursor_pos = cur_cmd_len;
-                    render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1);
+                    her_pinta_app(APP_TERMINAL_SHELL);
                     fb_present();
                 }
                 continue;
@@ -2214,7 +2249,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                         term_hist_idx = -1;
                         cur_cmd_len = 0; cur_cmd[0] = '\0'; cur_cursor_pos = 0;
                     }
-                    render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1);
+                    her_pinta_app(APP_TERMINAL_SHELL);
                     fb_present();
                 }
                 continue;
@@ -2226,13 +2261,13 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     if (cur_cmd_len == 0 && sg[0]) {
                         uint32_t k = 0; while (sg[k] && k + 2 < sizeof(cur_cmd)) { cur_cmd[k] = sg[k]; k++; }
                         cur_cmd[k] = 0; cur_cmd_len = k; cur_cursor_pos = k; term_set_sugerencia("", 0);
-                        render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1); fb_present(); continue;
+                        her_pinta_app(APP_TERMINAL_SHELL); fb_present(); continue;
                     } }
                 {   const char *cl = term_cola(cur_cmd, cur_cmd_len, cur_cursor_pos);   /* SOMA_651_HISTORIAL: Tab escribe lo que propone el historial */
                     if (cl) {
                         while (*cl && cur_cmd_len + 1 < sizeof(cur_cmd)) cur_cmd[cur_cmd_len++] = *cl++;
                         cur_cmd[cur_cmd_len] = 0; cur_cursor_pos = cur_cmd_len;
-                        render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1); fb_present(); continue;
+                        her_pinta_app(APP_TERMINAL_SHELL); fb_present(); continue;
                     } }
                 if (cur_cursor_pos == cur_cmd_len) {
                     static const char *nombres[400]; static struct al_ent ents[160]; static char nueva[512], lista[1600];
@@ -2254,7 +2289,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     }
                     if (lista[0]) {                                           /* SOMA_658_MENU: varias: un menu para elegir */
                         static char ops[60][64]; int no = tc_menu_opciones(lista, ops, 60);
-                        if (no > 1) { term_menu_abre(ops, no, term_menu_desc); render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1); fb_present(); continue; }
+                        if (no > 1) { term_menu_abre(ops, no, term_menu_desc); her_pinta_app(APP_TERMINAL_SHELL); fb_present(); continue; }
                     }
                     if (lista[0]) {
                         static char l2[1700]; uint32_t q = 0; const char *a = "\033[1;30m";
@@ -2263,7 +2298,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                         a = "\033[0m"; while (*a && q + 1 < sizeof l2) l2[q++] = *a++;
                         l2[q] = 0; term_add_line(l2, max_visible_terminal);
                     }
-                    render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1);
+                    her_pinta_app(APP_TERMINAL_SHELL);
                     fb_present();
                 }
                 continue;
@@ -2273,7 +2308,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 if (cur_cursor_pos > 0) {
                     for (uint32_t i = cur_cursor_pos - 1; i < cur_cmd_len; ++i) cur_cmd[i] = cur_cmd[i + 1];
                     cur_cmd_len--; cur_cursor_pos--; cur_cmd[cur_cmd_len] = '\0';
-                    if (current_app == APP_TERMINAL_SHELL) render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1);
+                    if (current_app == APP_TERMINAL_SHELL) her_pinta_app(APP_TERMINAL_SHELL);
                     else render_input_bar_chat("soma> ", COLOR_CYAN, win_x, win_y + win_h - 46, win_w, 46, cur_cmd, cur_cmd_len, cur_cursor_pos, 1);
                     fb_present();
                 }
@@ -2292,12 +2327,12 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     }
                     if (tbg_live_enter(cur_cmd, cur_cmd_len)) {         /* SOMA_237_PYTHON: la linea es para python */
                         cur_cmd_len = 0; cur_cursor_pos = 0; cur_cmd[0] = '\0';
-                        render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1);
+                        her_pinta_app(APP_TERMINAL_SHELL);
                         fb_present(); continue;
                     }
                     if (cur_cmd_len == 0) {
                         term_add_line("\033[1;36msoma\033[1;32m>\033[0m", max_visible_terminal);
-                        render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1);
+                        her_pinta_app(APP_TERMINAL_SHELL);
                         fb_present(); continue;
                     }
                     char echo_line[220]; uint32_t ep = 0;
@@ -2316,7 +2351,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                             if (r != 0) {
                                 (void)term_mision(cur_cmd);
                                 cur_cmd_len = 0; cur_cursor_pos = 0; cur_cmd[0] = '\0';
-                                render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1); fb_present(); continue;
+                                her_pinta_app(APP_TERMINAL_SHELL); fb_present(); continue;
                             }
                             lcm_quita_pendiente();
                             term_add_line("\033[1;30m(no hago lo que propuso SOMA)\033[0m", max_visible_terminal);
@@ -2336,7 +2371,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                             shell_confirma_quita();
                             if (r != 1 && (r == -1 || cur_cmd_len == 0)) {
                                 cur_cmd_len = 0; cur_cursor_pos = 0; cur_cmd[0] = '\0';
-                                render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1); fb_present(); continue;
+                                her_pinta_app(APP_TERMINAL_SHELL); fb_present(); continue;
                             }
                         }
                     }
@@ -2380,10 +2415,10 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                             (void)term_nueva(sn[0] == 'd');
                             HER_SYNC_WIN(); her_refresh_all(); fb_present(); continue;
                         }
-                        if (sr == 2 && sn[0] == 'l') { term_clear(); render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1); fb_present(); continue; }
+                        if (sr == 2 && sn[0] == 'l') { term_clear(); her_pinta_app(APP_TERMINAL_SHELL); fb_present(); continue; }
                         if (sr == 2 && sn[0] == 'r') {                       /* !!: la anterior */
                             int h = term_hist_count - 2; while (h >= 0 && tc_sinonimo(term_hist[h], sn, sizeof sn, nota, sizeof nota) == 2 && sn[0] == 'r') h--;
-                            if (h < 0) { term_add_line("No hay ninguna orden anterior.", max_visible_terminal); render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1); fb_present(); continue; }
+                            if (h < 0) { term_add_line("No hay ninguna orden anterior.", max_visible_terminal); her_pinta_app(APP_TERMINAL_SHELL); fb_present(); continue; }
                             uint32_t k = 0; while (term_hist[h][k] && k + 1 < sizeof cmd_run) { cmd_run[k] = term_hist[h][k]; k++; } cmd_run[k] = 0;
                             static char ln[300]; uint32_t q = 0; soma_str_put(ln, sizeof ln, &q, "\033[1;30m> "); soma_str_put(ln, sizeof ln, &q, cmd_run); soma_str_put(ln, sizeof ln, &q, "\033[0m");
                             term_add_line(ln, max_visible_terminal);
@@ -2402,7 +2437,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                                     soma_str_put(l2, sizeof l2, &q, "  \033[1;30m("); soma_str_put(l2, sizeof l2, &q, mot); soma_str_put(l2, sizeof l2, &q, ")\033[0m");
                                     term_add_line(l2, max_visible_terminal);
                                     term_set_prompt(her_term_live > 0 ? her_term_live : 0, "\302\277Lo hago? (s/n) ");
-                                    render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1); fb_present(); continue;
+                                    her_pinta_app(APP_TERMINAL_SHELL); fb_present(); continue;
                                 }
                             }
                         }
@@ -2524,7 +2559,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                         }
                     }
                     if (!tbg_live) (void)term_indicador();                /* SOMA_647_TERMINAL: cd puede haberla cambiado */
-                    render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1); fb_present(); continue;
+                    her_pinta_app(APP_TERMINAL_SHELL); fb_present(); continue;
 
                 }                                                               /* SOMA_285_CHAT: el chat atiende sus teclas en chat_handle_key */
             }
@@ -2534,7 +2569,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 if (cur_cmd_len < sizeof(cur_cmd) - 2) {
                     for (uint32_t i = cur_cmd_len; i > cur_cursor_pos; --i) cur_cmd[i] = cur_cmd[i - 1];
                     cur_cmd[cur_cursor_pos++] = c; cur_cmd_len++; cur_cmd[cur_cmd_len] = '\0';
-                    if (current_app == APP_TERMINAL_SHELL) render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd, cur_cmd_len, cur_cursor_pos, 1);
+                    if (current_app == APP_TERMINAL_SHELL) her_pinta_app(APP_TERMINAL_SHELL);
                     else render_input_bar_chat("soma> ", COLOR_CYAN, win_x, win_y + win_h - 46, win_w, 46, cur_cmd, cur_cmd_len, cur_cursor_pos, 1);
                     fb_present();
                 }
@@ -2553,7 +2588,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 if (s > tope) s = tope;
                 if (s < 1u) s = 1u;
             }
-            thread_sleep_aviso(s, &gui_espera_aviso);
+            her_duerme_aviso(s, &gui_espera_aviso);                /* SOMA_800_ESCRITORIO_MEDIR: lo que duerme no es trabajo */
         }
     }
     gui_espera_tcb = 0;                                         /* SOMA_560_ESCRITORIO_ESPERA */

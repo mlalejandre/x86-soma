@@ -582,6 +582,14 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
         int v = 0; while (*q >= '0' && *q <= '9') v = v * 10 + (*q++ - '0');
         extern void clip_osd(int tipo, int pct); clip_osd(tipo, v); kprint("escritorio: tarjeta del brillo / volumen\n");
     }
+    else if (args && args[0] == 'm' && args[1] == 'e') {     /* SOMA_800_ESCRITORIO_MEDIR: escritorio medir (la primera vez empieza, la segunda informa) */
+        extern uint32_t gui_escritorio_medir(char *out, uint32_t max);
+        static char inf[4096];
+        uint32_t n = gui_escritorio_medir(inf, sizeof inf);
+        if (!n) kprint("Midiendo el escritorio. Usalo con normalidad (abre, mueve y desplaza ventanas) y vuelve a escribir escritorio medir: "
+                       "dire cuanto trabaja cada vuelta, que ventana se lleva mas tiempo y cuanto cuesta volcar a la pantalla.\n");
+        else { kprint(inf); if (vfs_write("/usuario/medida_escritorio.txt", inf, n) == (int)n) kprint("(Guardado tambien en /usuario/medida_escritorio.txt)\n"); }
+    }
     else if (args && args[0] == 'm' && args[1] == 'o') {     /* SOMA_498_MOVIMIENTO: escritorio movimiento on|off */
         extern int hz_mov_on;
         const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
@@ -697,7 +705,7 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
                       : "escritorio: la proxima aplicacion que se dibuje hace un acceso a memoria no valido\n");
     }
 #endif
-    else kprint("uso: escritorio reiniciar | escritorio borde on|off | escritorio barra [arriba|abajo] | escritorio lateral prueba | escritorio buscar TEXTO | escritorio tamano 1280x720 | escritorio ventanas [N apartar|traer|maximizar|cerrar | deshacer] | escritorio abierto | escritorio ayuda | escritorio columna izquierda|derecha|centro|soltar [N] | escritorio prueba [n|todas|horizonte] | escritorio fallo memoria|cuelgue|monticulo\n");
+    else kprint("uso: escritorio reiniciar | escritorio medir | escritorio borde on|off | escritorio barra [arriba|abajo] | escritorio lateral prueba | escritorio buscar TEXTO | escritorio tamano 1280x720 | escritorio ventanas [N apartar|traer|maximizar|cerrar | deshacer] | escritorio abierto | escritorio ayuda | escritorio columna izquierda|derecha|centro|soltar [N] | escritorio prueba [n|todas|horizonte] | escritorio fallo memoria|cuelgue|monticulo\n");
     if (out_buf && max_out) out_buf[0] = 0;
     return 1;
 }

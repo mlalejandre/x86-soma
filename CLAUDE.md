@@ -446,6 +446,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **798** la Juegoteca: las cajas sin caratula se guardan dibujadas (`pinta_caja_guardada`, 64, por tamano y tema); `fb_line_aa`
   solo hace la raiz en el borde. Un tic de la ventana nunca debe pedir repintar en cada latido (8 ms) para un parpadeo: solo
   cuando cambia la fase.  <!-- SOMA_798_JUEGOTECA_FLUIDA -->
+- **800** `escritorio medir` (`esc_medida.c`) y `make banco-escritorio` (`tools/escritorio_banco.py`): antes y despues de tocar el
+  escritorio, medir. Toda ventana se pinta con `her_pinta_app(APP_…)` (= `her_render_app_body`): no llamar a la funcion de pintar de
+  una aplicacion directamente desde `gui.c`.  <!-- SOMA_800_ESCRITORIO_MEDIR -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

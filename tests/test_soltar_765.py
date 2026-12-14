@@ -55,7 +55,8 @@ ck("adj_valida(ruta, msg, cap)" in funcion(co, "int correo_redactar_adjunto("), 
 ch = lee("src/apps/chat.c")
 ck("anade_adjunto(ruta)" in funcion(ch, "int chat_arr_adjunta(const char *ruta)"), "chat: como el clip")
 gui = lee("src/ui/gui.c")
-ck("render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd" in gui[gui.find("arr_suelta(); HER_SYNC_WIN();"):][:600], "Terminal se repinta con la ruta al soltar")
+tras = gui[gui.find("arr_suelta(); HER_SYNC_WIN();"):][:600]          # SOMA_800: las ventanas se pintan por her_pinta_app
+ck("render_real_terminal(win_x, win_y, win_w, win_h, cur_cmd" in tras or "her_pinta_app(APP_TERMINAL_SHELL)" in tras, "Terminal se repinta con la ruta al soltar")
 ck("tests/test_soltar_765.py" in lee("Makefile"), "esta prueba esta en make test")
 
 print("test_soltar_765: %d comprobaciones, %d fallos" % (ok + fallos, fallos))

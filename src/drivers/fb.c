@@ -1013,10 +1013,28 @@ static void lupa_pinta(int escalado, int32_t cx, int32_t cy)
     }
     fb_lupa_x0 = lx; fb_lupa_y0 = ly; fb_lupa_x1 = lx + LW; fb_lupa_y1 = ly + LH; fb_lupa_pintada = 1;
 }
+/* SOMA_800_ESCRITORIO_MEDIR: lo que cuestan los volcados (escritorio medir), en ciclos del contador del procesador */
+uint64_t fb_vol_ciclos, fb_vol_max; uint32_t fb_vol_n;
+static inline uint64_t fb_ciclos(void)
+{
+#ifdef __x86_64__
+    uint32_t lo, hi; __asm__ volatile ("rdtsc" : "=a"(lo), "=d"(hi)); return (uint64_t)hi << 32 | lo;
+#else
+    uint64_t v; __asm__ volatile ("isb; mrs %0, cntvct_el0" : "=r"(v)); return v;
+#endif
+}
+static void fb_present_real(void);
 void fb_present(void)
 {
     if (!fb_mapped) return;
     if (fb_otro_hilo()) return;                                       /* SOMA_640_GITHUB */
+    uint64_t t0 = fb_ciclos();
+    fb_present_real();
+    uint64_t d = fb_ciclos() - t0;
+    fb_vol_ciclos += d; fb_vol_n++; if (d > fb_vol_max) fb_vol_max = d;
+}
+static void fb_present_real(void)
+{
     fb_presents++;
 #ifndef SOMA_WEBSVC
     med_presente();                                  /* SOMA_396_RENDIMIENTO (no en el proceso del navegador) */

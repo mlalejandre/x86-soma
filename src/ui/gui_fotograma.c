@@ -83,6 +83,7 @@ static void render_desktop(void)
 static void her_render_app_body(enum app_mode app, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int is_focused)
 {
     uint8_t own_prev = acct_set_owner((uint8_t)(ACCT_APP0 + app));   /* PARCHE 089 */
+    uint64_t mide_t0 = tmp_tsc();                                   /* SOMA_800_ESCRITORIO_MEDIR */
     fb_set_clip((int32_t)wx, (int32_t)wy, (int32_t)ww, (int32_t)wh);
 #if defined(__x86_64__)
     if (gui_rescue_inject) {                                      /* SOMA_221_RESCATE: 'escritorio rescate memoria|cuelgue' */
@@ -141,6 +142,7 @@ static void her_render_app_body(enum app_mode app, uint32_t wx, uint32_t wy, uin
     default: break;
     }
     fb_reset_clip();
+    if (g_escm.activa) escm_pinta(&g_escm, (int)app, escm_us(tmp_tsc() - mide_t0));   /* SOMA_800_ESCRITORIO_MEDIR */
     acct_set_owner(own_prev);
 }
 
@@ -383,8 +385,9 @@ const char *gui_ra_arch[8]; int gui_ra_linea[8]; uint32_t gui_ra_cuantas[8], gui
 static void her_refresh_all_real(void);
 static void her_refresh_all_en(const char *f, int l)
 {
-    uint64_t t = timer_get_uptime_ms();
+    uint64_t t = timer_get_uptime_ms(), mide_t0 = tmp_tsc();
     her_refresh_all_real();
+    if (g_escm.activa) escm_recompone(&g_escm, escm_us(tmp_tsc() - mide_t0));   /* SOMA_800_ESCRITORIO_MEDIR */
     uint32_t d = (uint32_t)(timer_get_uptime_ms() - t);
     gui_ra_n++; gui_ra_ms += d; if (d > gui_ra_max) gui_ra_max = d;
     int k = 0; while (k < 8 && gui_ra_arch[k] && !(gui_ra_arch[k] == f && gui_ra_linea[k] == l)) k++;

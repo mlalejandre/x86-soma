@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_800_ESCRITORIO_MEDIR -->
+### Escritorio: medirlo, y un solo sitio por el que se pinta una ventana (800)
+- `escritorio medir` (como `megadrive medir`): lo que trabaja cada vuelta del escritorio, lo que cuesta recomponer y volcar, y cada
+  ventana, cuántas veces se pinta y cuánto tarda. `make banco-escritorio` lo mide con un uso siempre igual en QEMU. Los 168 sitios
+  que pintaban una ventana por su cuenta pasan por uno solo (`her_render_app_body`), con su recorte y su cuenta de CPU. Ver
+  `docs/PARCHE_800_ESCRITORIO_MEDIR.md`.
+
 <!-- SOMA_799_SESION_NTFS -->
 ### Herramientas: la máquina de la sesión, con ntfs-3g (799)
 - `tools/prepara_sesion.sh` instala y comprueba `ntfs-3g`: sin él, `test_ntfsw_428` fallaba en una máquina recién preparada. Ver
