@@ -117,6 +117,14 @@ static void mapea(struct snes *s)
     }
 }
 
+/* SOMA_779_DECO_SNES: el sitio en la ROM de la direccion a (por el mapa de paginas) */
+uint32_t snes_rom_dir(const struct snes *s, uint32_t a)
+{
+    uint32_t p = (a >> 13) & 2047;
+    if (s->pag_t[p] != 0 || !s->pag[p] || s->pag[p] < s->rom || s->pag[p] >= s->rom + s->rom_tam) return 0xFFFFFFFFu;
+    return (uint32_t)(s->pag[p] - s->rom) + (a & 0x1FFF);
+}
+
 /* ================================================================ tiempo */
 static void eventos(struct snes *s);
 static inline void pasa(struct snes *s, int c)
@@ -467,7 +475,7 @@ void snes_cuadro(struct snes *s)
 {
     s->cuadro_listo = 0;
     long tope = 0;
-    while (!s->cuadro_listo && tope++ < 2000000) c65816_paso(&s->cpu);
+    while (!s->cuadro_listo && tope++ < 2000000) { if (s->deco_traza) s->deco_traza(s->deco_ctx, (uint32_t)s->cpu.pb << 16 | s->cpu.pc, s->cpu.p, s->cpu.e); c65816_paso(&s->cpu); }   /* SOMA_779 */
     snes_apu_pon_al_dia(s);
 }
 int snes_ancho(const struct snes *s) { return s->alta_res ? 512 : 256; }

@@ -479,6 +479,12 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   de Zilog), `deco_sms.c` (bancos de 16 KB con su ventana; tablas `ld hl/de/bc` + `jp (hl)` o `call` a un `jp (hl)`, tablas de
   `jp`, despachadores; `deco_sms_sumas`), `TEJA_SMS`/`ENS_Z80` en deco.c, `sms_rom_dir`/`sms_color`/`deco_traza`/`deco_oye` en
   sms.c. Las etiquetas solo si `dir_de(t) == d` (también en la NES).  <!-- SOMA_778_DECO_SMS -->
+- **779** Deconstructor completo (6), Super Nintendo: `deco_65816.c` (tabla de 256 códigos con su modo; el ancho por las cifras;
+  `m816_dis` necesita M y X), `deco_snes.c` (trozos de 32 KB con `org` de 24 bits; el mapa es fijo: `snes_rom_dir` sobre la copia
+  cargada; `mx[]` por byte con las banderas vistas y las que se le ponen al seguir; lo ejecutado se marca antes de seguir nada;
+  tablas `jmp/jsr (tabla,x)`, truco de rts `dw L-1`, `jmp (puntero)`; `.spc` cada segundo; se juega sin pintar: `destino = 0`,
+  10 veces más rápido), `TEJA_SNES`/`ENS_65816`/`dl` de 3 bytes en deco.c, `deco_traza` y `snes_rom_dir` en snes.c.
+  <!-- SOMA_779_DECO_SNES -->
 
 Para trabajar en Consolas:
 
@@ -527,7 +533,8 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
 
   Primero Game Boy, luego Mega Drive, luego una consola por parche (NES, Master System y Game Gear, Super Nintendo...).
   Hecho: 774 Game Boy (explorar por ramas, seguir el código sin ejecutarlo, cobertura.txt), 775 sus gráficos que no se vieron
-  776 todo ello en la Mega Drive, 777 la NES y 778 Master System y Game Gear. Sigue: Super Nintendo (65816), luego las demás.
+  776 todo ello en la Mega Drive, 777 la NES, 778 Master System y Game Gear y 779 Super Nintendo. Siguen las demás (PC Engine,
+  Atari 2600, Game Boy Advance...), una por parche.
 - **`fuzz_js_541` con clang en Linux:** fallo interno de ASan al liberar memoria del recolector de JavaScript. Con gcc y valgrind
   está limpio, y GitHub no lo ejecuta (`docs/PARCHE_750_GITHUB.md`).
 - Del autor, sin fecha: Amiga 500 y MS-DOS en Consolas (aparcados); lo de «Ideas pendientes» de arriba.

@@ -6,6 +6,15 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_779_DECO_SNES -->
+### Consolas: el Deconstructor completo (6): Super Nintendo (779)
+- La Super Nintendo entra en el Deconstructor con todo: el 65C816 de ida y vuelta (el tamaño va en las cifras: `lda #$12` o
+  `lda #$1234`), el programa por trozos de 32 KB con su dirección de 24 bits (LoROM, HiROM y ExHiROM), siguiendo las banderas M y X
+  sin ejecutar (`rep`, `sep`, `php`/`plp`), tiles de 4 y de 2 bits, sprites, el fondo, paletas de la ROM editables, la música en
+  SPC (la memoria del chip de sonido, se oye en cualquier reproductor) y WAV, exploración por ramas, vectores, tablas de saltos
+  (`jmp (tabla,x)`, el truco de `rts`, `jmp (puntero)`), gráficos que no se vieron, `cobertura.txt` y la suma de la cabecera
+  rehecha al montar. Ver `docs/PARCHE_779_DECO_SNES.md`.
+
 <!-- SOMA_778_DECO_SMS -->
 ### Consolas: el Deconstructor completo (5): Master System y Game Gear (778)
 - Entran en el Deconstructor con todo: el Z80 de ida y vuelta, el programa por bancos de 16 KB con su dirección, tiles, sprites,

@@ -95,6 +95,10 @@ struct snes {
     /* sonido */
     int frec_salida; uint32_t pos_rs; int32_t acc_l, acc_r; int acc_n;
     int16_t buf[8192]; int n;
+    /* SOMA_779_DECO_SNES: el Deconstructor ve cada instruccion (pb:pc, P y E, antes de hacerla). Despues de buf: fuera de la partida
+     * guardada; antes de pantalla: snes_carga lo pone a 0 */
+    void (*deco_traza)(void *ctx, uint32_t pc, uint8_t p, uint8_t e);
+    void *deco_ctx;
     /* imagen */
     uint32_t pantalla[SNES_ANCHO * SNES_ALTO];
     uint32_t *destino;
@@ -118,6 +122,7 @@ int  snes_estado_carga(struct snes *s, const uint8_t *b, uint32_t len);
 int  snes_cabecera(const uint8_t *rom, uint32_t tam, int *mapa, uint32_t *inicio, const char **chip);   /* 1 si lo parece */
 /* para las pruebas */
 uint8_t snes_lee(struct snes *s, uint32_t a);
+uint32_t snes_rom_dir(const struct snes *s, uint32_t a);      /* SOMA_779: el sitio en la ROM de la direccion a (0xFFFFFFFF si no es ROM) */
 void snes_esc(struct snes *s, uint32_t a, uint8_t v);
 
 /* entre los ficheros de la consola */

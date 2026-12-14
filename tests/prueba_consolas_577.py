@@ -80,6 +80,8 @@ def una(c):
         ordenes += ['megadrive deconstruye /tmp/qemu.sms', '@90000', 'megadrive deconstructor', 'megadrive reconstruye', '@6000', 'megadrive deconstructor']
     if nombre == 'nes':                  # SOMA_777_DECO_NES: el Deconstructor de la NES, en el proceso decosvc
         ordenes += ['megadrive deconstruye /tmp/qemu.nes', '@150000', 'megadrive deconstructor', 'megadrive reconstruye', '@6000', 'megadrive deconstructor']
+    if nombre == 'snes':                 # SOMA_779_DECO_SNES: el Deconstructor de la Super Nintendo, en el proceso decosvc
+        ordenes += ['megadrive deconstruye /tmp/qemu.sfc', '@120000', 'megadrive deconstructor', 'megadrive reconstruye', '@8000', 'megadrive deconstructor']
     ordenes += ['@500', 'megadrive para', '@1500', 'megadrive']
     if nombre == 'md':                   # SOMA_726_JUGADOR: el agente que lanza juegos, por la orden soma (el mismo camino que el orbe)
         ordenes += ['soma pon el ultimo juego', '@6000', 'megadrive', 'megadrive pide pausa el juego', 'megadrive', 'megadrive pide quita la pausa',
@@ -161,7 +163,7 @@ def una(c):
         d1, d2 = bloque('megadrive deconstructor'), bloque('megadrive deconstructor', 2)
         pruebas += [('gb: deconstruido en ring 3 (%s)' % d1.strip()[:90], 'deconstruido en' in d1 and 'ida y vuelta comprobada' in d1),
                     ('gb: reconstruida identica (%s)' % d2.strip()[-60:], 'reconstruida: id\u00e9ntica a la original' in d2)]
-    if nombre in ('md', 'nes', 'sms'):   # SOMA_734, SOMA_777, SOMA_778
+    if nombre in ('md', 'nes', 'sms', 'snes'):   # SOMA_734, SOMA_777, SOMA_778, SOMA_779
         d1, d2 = bloque('megadrive deconstructor'), bloque('megadrive deconstructor', 2)
         pruebas += [('%s: deconstruido en ring 3 (%s)' % (nombre, d1.strip()[:90]), 'deconstruido en' in d1 and 'ida y vuelta comprobada' in d1),
                     ('%s: reconstruida identica (%s)' % (nombre, d2.strip()[-60:]), 'reconstruida: id\u00e9ntica a la original' in d2)]

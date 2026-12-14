@@ -373,7 +373,9 @@ SRCFS_LIMIT_LBA = 16384
 SRCFS_DATA_SECTORS = SRCFS_LIMIT_LBA - (SRCFS_LBA + SRCFS_INDEX_SECTORS)
 # Tablas de datos (no son codigo): si las fuentes no caben, se omiten primero, las mas grandes antes.
 SRCFS_LOW_PRIORITY = ("fonts/", "icons/", "cursors/", "arch/x86_64/sbx_testimg.h",   # PARCHE 138: imagenes de prueba (datos)
-                      "apps/juegoteca_datos.h")   # SOMA_717_REVISION_USUARIO: el catalogo generado (1,9 MB); el modulo de arranque (607) lo lleva siempre
+                      "apps/juegoteca_datos.h",   # SOMA_717_REVISION_USUARIO: el catalogo generado (1,9 MB); el modulo de arranque (607) lo lleva siempre
+                      "apps/deco")                # SOMA_779_DECO_SNES: el Deconstructor (apps/deco*), que crece con cada consola: la region antigua del
+                                                  # disco esta llena, asi que ahi cede antes que el resto del codigo; el modulo de arranque lo lleva siempre
 # SOMA_426_SRCFS: los archivos van seguidos, sin rellenar cada uno hasta el final de su sector (con ~800 fuentes se perdian ~200 KiB
 # y la region volvia a estar llena). El byte donde empieza cada uno dentro de su primer sector va en los bits 8..16 de flags: srcfs.c
 # lo sabe leer, y un indice sin esos bits se lee como antes.
