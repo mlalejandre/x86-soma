@@ -56,6 +56,11 @@ struct sms {
     uint32_t pantalla[SMS_ANCHO * SMS_ALTO];
     uint32_t *destino;                 /* donde se dibuja (0 = no se dibuja este cuadro) */
     char titulo[40];
+    /* SOMA_778_DECO_SMS: el Deconstructor ve cada instruccion (antes de hacerla) y lo que se manda al sonido (puerto: 0 el SN76489,
+     * 1 el estereo de la Game Gear). Fuera de la partida guardada; sms_carga los pone a 0 */
+    void (*deco_traza)(void *ctx, uint16_t pc);
+    void (*deco_oye)(void *ctx, int puerto, uint8_t v, int64_t ciclo);
+    void *deco_ctx;
 };
 
 /* rom: buffer de SMS_ROM_MAX bytes. gg: -1 por la cabecera/extension, 0 Master System, 1 Game Gear.
@@ -78,4 +83,6 @@ void sms_esc(struct sms *s, uint16_t a, uint8_t v);
 uint8_t sms_ent(struct sms *s, uint8_t p);
 void sms_sal(struct sms *s, uint8_t p, uint8_t v);
 void sms_linea(struct sms *s, int y);                              /* dibuja una linea (pruebas) */
+uint32_t sms_rom_dir(const struct sms *s, uint16_t a);             /* SOMA_778: el sitio en la ROM de la direccion a (0xFFFFFFFF si no es ROM) */
+uint32_t sms_color(const struct sms *s, int i);                    /* SOMA_778: el color i de la CRAM (0-31), RGB */
 #endif

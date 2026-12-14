@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-591 documentos.
+592 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 778 | [el Deconstructor completo (5): Master System y Game Gear](PARCHE_778_DECO_SMS.md) |
 | 777 | [el Deconstructor completo (4): NES](PARCHE_777_DECO_NES.md) |
 | 776 | [el Deconstructor completo (3): Mega Drive](PARCHE_776_DECO_MD_COMPLETO.md) |
 | 775 | [el Deconstructor completo (2): los gráficos que no se vieron (Game Boy)](PARCHE_775_DECO_GRAFICOS.md) |

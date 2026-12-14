@@ -102,7 +102,9 @@ static void irq(struct sms *s)
     const struct sms_vdp *v = &s->vdp;
     s->z.irq = ((v->estado & 0x80) && (v->reg[1] & 0x20)) || (v->linea_pend && (v->reg[0] & 0x10));
 }
-static uint32_t color(const struct sms *s, int i)
+uint32_t sms_color(const struct sms *s, int i);
+static uint32_t color(const struct sms *s, int i) { return sms_color(s, i); }
+uint32_t sms_color(const struct sms *s, int i)
 {
     if (s->gg) {
         int lo = s->vdp.cram[i * 2], hi = s->vdp.cram[i * 2 + 1];
@@ -248,6 +250,20 @@ void sms_esc(struct sms *s, uint16_t a, uint8_t v)
     if (s->codemasters) { if ((a & 0x3FFF) == 0) s->cm[a >> 14] = v; return; }
     if (a >= 0x8000 && (s->marco[0] & 8)) { s->sram[((s->marco[0] & 4) ? 0x4000 : 0) | (a & 0x3FFF)] = v; s->sram_usada = 1; s->sram_sucia = 1; }
 }
+/* SOMA_778_DECO_SMS: el sitio en la ROM de lo que el Z80 ve en a (como sms_lee) */
+uint32_t sms_rom_dir(const struct sms *s, uint16_t a)
+{
+    uint32_t b;
+    if (a >= 0xC000) return 0xFFFFFFFFu;
+    if (s->codemasters) b = s->cm[a >> 14];
+    else if (a < 0x400) return a < s->rom_tam ? a : 0xFFFFFFFFu;
+    else if (a < 0x4000) b = s->marco[1];
+    else if (a < 0x8000) b = s->marco[2];
+    else if (s->marco[0] & 8) return 0xFFFFFFFFu;
+    else b = s->marco[3];
+    uint32_t p = ((b & (s->bancos - 1)) << 14) | (a & 0x3FFF);
+    return p < s->rom_tam ? p : 0xFFFFFFFFu;
+}
 /* ---------------------------------------------------------------- puertos */
 static uint8_t th(const struct sms *s, int puerto_b)
 {
@@ -284,11 +300,11 @@ uint8_t sms_ent(struct sms *s, uint8_t p)
 }
 void sms_sal(struct sms *s, uint8_t p, uint8_t v)
 {
-    if (s->gg && p < 7) { if (p == 6) s->psg_pan = v; return; }
+    if (s->gg && p < 7) { if (p == 6) { s->psg_pan = v; if (s->deco_oye) s->deco_oye(s->deco_ctx, 1, v, s->ciclos); } return; }   /* SOMA_778 */
     switch (p & 0xC1) {
     case 0x00: s->mem_ctrl = v; return;
     case 0x01: s->io_ctrl = v; return;
-    case 0x40: case 0x41: psg_esc(s, v); return;
+    case 0x40: case 0x41: if (s->deco_oye) s->deco_oye(s->deco_ctx, 0, v, s->ciclos); psg_esc(s, v); return;
     case 0x80: vdp_dato(s, v); return;
     case 0x81: vdp_ctrl(s, v); return;
     default: return;
@@ -384,6 +400,7 @@ void sms_cuadro(struct sms *s)
         if (y == h) d->estado |= 0x80;
         irq(s);
         while (s->ciclo_linea < CICLOS_LINEA) {
+            if (s->deco_traza) s->deco_traza(s->deco_ctx, s->z.pc);   /* SOMA_778 */
             int c = z80_paso(&s->z);
             if (c <= 0) c = 4;
             s->ciclo_linea += c; s->ciclos += c;

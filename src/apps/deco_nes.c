@@ -739,7 +739,7 @@ static const char *etiqueta(void *ctx, uint16_t d)
     struct gen *gn = (struct gen *)ctx;
     if (gn->intento) return 0;
     uint32_t t = destino(gn->c, gn->o, d);
-    if (t == NADA || t >= gn->c->n || !bit(gn->etiq, t)) return 0;
+    if (t == NADA || t >= gn->c->n || !bit(gn->etiq, t) || dir_de(gn->c, t) != d) return 0;   /* SOMA_778: la etiqueta vale lo que pone */
     nombre_etiq(gn->c, gn->nom, t);
     return gn->nom;
 }
@@ -857,7 +857,7 @@ static int hace_codigo(struct cap *c, struct region *rg, uint32_t nr, struct mfs
                     uint32_t lo = tb->tipo == TB_HI ? tb->par : tb->off, hi = tb->tipo == TB_W ? NADA : tb->tipo == TB_HI ? tb->off : tb->par;
                     uint16_t dd = entrada(c, lo, hi, k, tb->menos1);
                     uint32_t tt = off_de(c, tb->u, dd);
-                    int con = !intento && tt != NADA && tt < c->n && bit(etiq, tt);
+                    int con = !intento && tt != NADA && tt < c->n && bit(etiq, tt) && dir_de(c, tt) == dd;   /* SOMA_778 */
                     char e1[24]; if (con) nombre_etiq(c, e1, tt);
                     if (tb->tipo == TB_W) {
                         tx_pon(&t, "    dw ");
