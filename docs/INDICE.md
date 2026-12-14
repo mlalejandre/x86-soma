@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-594 documentos.
+595 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 781 | [el Deconstructor completo (8): Game Boy Advance](PARCHE_781_DECO_GBA.md) |
 | 780 | [el Deconstructor completo (7): PC Engine](PARCHE_780_DECO_PCE.md) |
 | 779 | [el Deconstructor completo (6): Super Nintendo](PARCHE_779_DECO_SNES.md) |
 | 778 | [el Deconstructor completo (5): Master System y Game Gear](PARCHE_778_DECO_SMS.md) |

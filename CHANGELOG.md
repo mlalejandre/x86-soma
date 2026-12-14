@@ -6,6 +6,14 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_781_DECO_GBA -->
+### Consolas: el Deconstructor completo (8): Game Boy Advance (781)
+- La GBA entra en el Deconstructor con todo: el ARM7TDMI de ida y vuelta en sus dos modos (ARM y Thumb, con las directivas `arm`
+  y `thumb`), el programa por trozos de 64 KB en su dirección, los literales de `ldr [pc]` como `dd` (con su etiqueta si llevan a
+  código), los saltos a Thumb por `bx`, el `switch` de gcc en Thumb y en ARM, las tablas de punteros a funciones, tiles de 4 bits
+  y paletas de la ROM editables, sprites, el fondo, la música en WAV, exploración por ramas, gráficos que no se vieron,
+  `cobertura.txt` y el byte de comprobación de la cabecera rehecho al montar. Ver `docs/PARCHE_781_DECO_GBA.md`.
+
 <!-- SOMA_780_DECO_PCE -->
 ### Consolas: el Deconstructor completo (7): PC Engine (780)
 - La PC Engine y la TurboGrafx-16 entran en el Deconstructor con todo: el HuC6280 de ida y vuelta (65C02, Rockwell y Hudson:

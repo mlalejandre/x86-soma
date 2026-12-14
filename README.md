@@ -796,6 +796,7 @@ Y la NES ya se puede deconstruir, con todo lo anterior (777); ver `docs/PARCHE_7
 Y la Master System y la Game Gear (778); ver `docs/PARCHE_778_DECO_SMS.md`.  <!-- SOMA_778_DECO_SMS -->
 Y la Super Nintendo, con la música en SPC (779); ver `docs/PARCHE_779_DECO_SNES.md`.  <!-- SOMA_779_DECO_SNES -->
 Y la PC Engine, con los sprites de 16x16 editables (780); ver `docs/PARCHE_780_DECO_PCE.md`.  <!-- SOMA_780_DECO_PCE -->
+Y la Game Boy Advance, en ARM y en Thumb (781); ver `docs/PARCHE_781_DECO_GBA.md`.  <!-- SOMA_781_DECO_GBA -->
 
 Se juegan con el teclado o con **mandos USB** (los HID, como DualShock 4, DualSense, 8BitDo o los genéricos, y los Xbox 360 y
 Xbox One / Series por cable; dos jugadores). El botón **Mandos** muestra los conectados, el mando en vivo y deja cambiar cada

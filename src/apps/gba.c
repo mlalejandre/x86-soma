@@ -493,6 +493,7 @@ int gba_paso(struct gba *g)
         /* lo que despierta a la CPU (IE & IF) aunque IME este a 0 */
         if (rd16(&g->io[0x200]) & rd16(&g->io[0x202])) g->cpu.parado = 0;
     } else {
+        if (g->deco_traza) g->deco_traza(g->deco_ctx, g->cpu.r[15], g->cpu.cpsr);   /* SOMA_781 */
         c = arm7_paso(&g->cpu);
         if (c < 1) c = 1;
     }
@@ -564,6 +565,7 @@ int gba_carga(struct gba *g, const uint8_t *rom, uint32_t tam, const uint8_t *bi
     if (tam < 0xC0 || tam > GBA_ROM_MAX || rom[0xB2] != 0x96) return -1;
     int fs = g->frec_salida;
     g->rom = rom; g->rom_tam = tam;
+    g->deco_traza = 0; g->deco_ctx = 0;                                  /* SOMA_781 */
     g->bios_usuario = bios_u && bios_tam >= GBA_BIOS_TAM ? bios_u : 0;
     g->tipo_guarda = busca(rom, tam, "EEPROM_V") ? GG_EEPROM : busca(rom, tam, "FLASH1M_V") ? GG_FLASH128 :
                      (busca(rom, tam, "FLASH_V") || busca(rom, tam, "FLASH512_V")) ? GG_FLASH64 : busca(rom, tam, "SRAM_V") || busca(rom, tam, "SRAM_F_V") ? GG_SRAM : GG_NADA;

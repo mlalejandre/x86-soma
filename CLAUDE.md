@@ -489,6 +489,11 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   `deco_pce.c` (bancos de 8 KB con ventana `org[]` 0-7, `fijo[]`, `dmap`; tablas como la NES con la RAM en `$2000-$3FFF`; vectores
   `$FFF6`; `vram_bytes`; VGM `$B9`; los volcados al revés: `recta` y `bits: al reves`), `TEJA_PCESPR` de 16x16 con `teja_lado` en
   deco.c (hojas, incpng y vistas), `ENS_HUC`, `pce_rom_dir`/`deco_traza`/`deco_oye` en pce.c.  <!-- SOMA_780_DECO_PCE -->
+- **781** Deconstructor completo (8), GBA: `deco_arm.c` (ARMv4T entero, ARM y Thumb; el inmediato girado: `canonico()` o
+  `#imm8, ror #n`; lo no canónico, datos), `deco_gba.c` (trozos de 64 KB en `$08000000`; `mx[]` con el modo ejecutado y el
+  seguido; `pv[]` por palabra: literal o puntero ARM/Thumb; bx por literal, switch de gcc en los dos modos, tablas de punteros
+  impares), `TEJA_GBA`, `ENS_ARM` con `e->modo` y las directivas `arm`/`thumb`, `dd`; `deco_traza` en gba.c. El cartucho de la
+  prueba sale de gcc (`tests/asm/gba_781`, sus bytes en `tests/gba_rom_781.py`).  <!-- SOMA_781_DECO_GBA -->
 
 Para trabajar en Consolas:
 
@@ -537,8 +542,8 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
 
   Primero Game Boy, luego Mega Drive, luego una consola por parche (NES, Master System y Game Gear, Super Nintendo...).
   Hecho: 774 Game Boy (explorar por ramas, seguir el código sin ejecutarlo, cobertura.txt), 775 sus gráficos que no se vieron
-  776 todo ello en la Mega Drive, 777 la NES, 778 Master System y Game Gear, 779 Super Nintendo y 780 PC Engine. Siguen las
-  demás (Atari 2600, Game Boy Advance, las de Z80 con el TMS9918...), una por parche.
+  776 todo ello en la Mega Drive, 777 la NES, 778 Master System y Game Gear, 779 Super Nintendo, 780 PC Engine y 781 Game Boy
+  Advance. Siguen las demás (Atari 2600, las de Z80 con el TMS9918, Neo Geo...), una por parche.
 - **`fuzz_js_541` con clang en Linux:** fallo interno de ASan al liberar memoria del recolector de JavaScript. Con gcc y valgrind
   está limpio, y GitHub no lo ejecuta (`docs/PARCHE_750_GITHUB.md`).
 - Del autor, sin fecha: Amiga 500 y MS-DOS en Consolas (aparcados); lo de «Ideas pendientes» de arriba.

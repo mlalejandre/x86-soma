@@ -29,9 +29,10 @@ int  mfs_png(struct mfs *m, const char *ruta, const uint32_t *px, uint32_t w, ui
 void mfs_libera(struct mfs *m);
 
 /* tiles */
-enum { TEJA_2BPP = 0, TEJA_4BPP = 1, TEJA_NES = 2, TEJA_SMS = 3, TEJA_SNES = 4, TEJA_PCESPR = 5 };   /* SOMA_777: la NES: 2 bits en dos planos de 8 bytes; SOMA_778: 4 planos por fila;
+enum { TEJA_2BPP = 0, TEJA_4BPP = 1, TEJA_NES = 2, TEJA_SMS = 3, TEJA_SNES = 4, TEJA_PCESPR = 5, TEJA_GBA = 6 };   /* SOMA_777: la NES: 2 bits en dos planos de 8 bytes; SOMA_778: 4 planos por fila;
                                                                                        SOMA_779: la SNES: los planos 0 y 1 por filas (16 bytes) y luego el 2 y el 3;
-                                                                                       SOMA_780: los sprites de la PC Engine, de 16x16 (4 planos de 16 palabras) */
+                                                                                       SOMA_780: los sprites de la PC Engine, de 16x16 (4 planos de 16 palabras);
+                                                                                       SOMA_781: la GBA: 4 bits por pixel, el de la izquierda en los 4 bajos */
 void teja_lee(int fmt, const uint8_t *b, uint8_t *idx);                          /* bytes -> 64 indices (256 si el lado es 16) */
 int  teja_lado(int fmt);                                                         /* SOMA_780: 8, o 16 (TEJA_PCESPR) */
 void teja_pon(int fmt, const uint8_t *idx, uint8_t *b);
@@ -42,11 +43,11 @@ uint32_t fnv(const uint8_t *p, uint32_t n);
 uint32_t *hoja_hace(int fmt, const uint8_t *d, uint32_t ntejas, const uint32_t *col, uint32_t *w, uint32_t *h);
 
 /* el ensamblador */
-enum { ENS_LR = 1, ENS_68K = 2, ENS_6502 = 3, ENS_Z80 = 4, ENS_65816 = 5, ENS_HUC = 6 };   /* SOMA_779: el 65C816; SOMA_780: el HuC6280 */
+enum { ENS_LR = 1, ENS_68K = 2, ENS_6502 = 3, ENS_Z80 = 4, ENS_65816 = 5, ENS_HUC = 6, ENS_ARM = 7 };   /* SOMA_779: el 65C816; SOMA_780: el HuC6280; SOMA_781: el ARM7TDMI (modo: arm/thumb) */
 struct simbolo { char nombre[40]; int32_t v; };
 struct ens {
     const struct deco_es *es;
-    int cpu, big, pasada;
+    int cpu, big, pasada, modo;                                          /* SOMA_781: modo, 0 ARM y 1 Thumb (las directivas arm y thumb) */
     uint8_t *rom, *escrito; uint32_t rom_tam;
     uint32_t rpos, pc;
     struct simbolo *sim; uint32_t sim_cap, sim_n;
@@ -104,4 +105,11 @@ void deco_pce_al_reves(uint8_t *rom, uint32_t n);                               
 int  huc_largo(const uint8_t *b, uint32_t n);
 int  huc_dis(const uint8_t *b, uint32_t n, uint16_t pc, char *o, uint32_t cap, const char *(*etiqueta)(void *, uint16_t), void *ctx, uint16_t *destino, int *flujo);
 int  huc_ensambla(const char *lin, uint16_t pc, int (*sim)(void *, const char *, int32_t *), void *ctx, uint8_t *out, const char **err);
+/* SOMA_781_DECO_GBA: la Game Boy Advance (deco_gba.c) y el ARM7TDMI (deco_arm.c). modo: 0 ARM, 1 Thumb */
+int  deco_gba_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const char *ficha, const struct deco_es *es,
+                      struct mfs *m, struct deco_res *r, char *err, uint32_t cap, int intento, void **captura);
+void deco_gba_suelta(void *captura);
+void deco_gba_sumas(uint8_t *rom, uint32_t n);                                   /* el byte de comprobacion de la cabecera ($BD) */
+int  arm_dis(const uint8_t *b, uint32_t n, uint32_t pc, int modo, char *o, uint32_t cap, const char *(*etiqueta)(void *, uint32_t), void *ctx, uint32_t *destino, int *flujo);
+int  arm_ensambla(const char *lin, uint32_t pc, int modo, int (*sim)(void *, const char *, int32_t *), void *ctx, uint8_t *out, const char **err);
 #endif

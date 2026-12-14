@@ -53,6 +53,10 @@ struct gba {
     int tipo_guarda, guarda_sucia, cuadro_listo;
     int frec_salida; uint32_t frac; int32_t hp_l, hp_r, pa_l, pa_r;
     int16_t buf[4096]; int n;
+    /* SOMA_781_DECO_GBA: el Deconstructor ve cada instruccion (la direccion y el CPSR: el modo Thumb), antes de hacerla. Fuera de
+     * la partida guardada; gba_carga lo pone a 0 */
+    void (*deco_traza)(void *ctx, uint32_t pc, uint32_t cpsr);
+    void *deco_ctx;
     uint32_t pantalla[GBA_ANCHO * GBA_ALTO];
     uint32_t *destino;
     char titulo[40], codigo[8];
