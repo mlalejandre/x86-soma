@@ -51,6 +51,11 @@ struct pce {
     uint8_t *rom; uint32_t rom_tam;
     int frec_salida; uint32_t frac;
     int16_t buf[4096]; int n;
+    /* SOMA_780_DECO_PCE: el Deconstructor ve cada instruccion (antes de hacerla) y lo que va al sonido; pce_carga los pone a 0 */
+    void (*deco_traza)(void *ctx, uint16_t pc);
+    void (*deco_oye)(void *ctx, uint8_t reg, uint8_t v, uint64_t ciclo);
+    void *deco_ctx;
+    uint64_t deco_ciclos;              /* a 7,16 MHz, desde que se cargo */
     uint32_t pal32[512];               /* la paleta ya en RGB */
     uint32_t mapa[128];                /* de cada banco de la tarjeta (00-7F), su sitio en la ROM */
     int ancho;                         /* el de la imagen de este cuadro */
@@ -74,4 +79,5 @@ uint8_t pce_lee(struct pce *p, uint32_t fisica);
 void pce_esc(struct pce *p, uint32_t fisica, uint8_t v);
 void pce_linea(struct pce *p, int y, uint32_t *o);    /* una linea de la zona activa (y desde 0) */
 uint32_t pce_rgb(uint16_t c);
+uint32_t pce_rom_dir(const struct pce *p, uint16_t logica);   /* SOMA_780: el sitio en la ROM de una direccion (0xFFFFFFFF si no es ROM) */
 #endif

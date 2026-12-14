@@ -1072,7 +1072,7 @@ int deco_snes_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const 
         if (d) { uint32_t k = 0; for (uint32_t i = 0; i < c->ntv; i++) if (c->tv[i].fmt == fmt && c->tv[i].off < 0) dmov(d + tb * k++, c->tv[i].b, tb);
                  uint32_t g4[4] = { G[0], G[5], G[10], G[15] };
                  uint32_t w, h; uint32_t *px = hoja_hace(fmt, d, nf, f ? g4 : G, &w, &h);
-                 if (!px || mfs_png(m, f ? "tiles/no_en_rom_2bpp.png" : "tiles/no_en_rom.png", px, w, h)) fallo = 1;
+                 if (!px || mfs_png(m, f ? "tiles/no_en_rom2.png" : "tiles/no_en_rom.png", px, w, h)) fallo = 1;
                  if (px) deco_free(px);
                  deco_free(d); }
     }

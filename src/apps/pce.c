@@ -80,6 +80,7 @@ static void vdc_esc(struct pce *p, uint32_t a, uint8_t v)
 /* ---------------------------------------------------------------- el sonido */
 static void psg_esc(struct pce *p, uint32_t a, uint8_t v)
 {
+    if (p->deco_oye) p->deco_oye(p->deco_ctx, (uint8_t)(a & 15), v, p->deco_ciclos);   /* SOMA_780 */
     struct pce_canal *c = &p->ch[p->psg_sel < 6 ? p->psg_sel : 5];
     switch (a & 15) {
     case 0: p->psg_sel = v & 7; break;
@@ -134,6 +135,13 @@ static void psg_muestra(struct pce *p)
 }
 
 /* ---------------------------------------------------------------- el bus */
+uint32_t pce_rom_dir(const struct pce *p, uint16_t l)
+{
+    uint32_t b = p->cpu.mpr[l >> 13];
+    if (b >= 0x80) return 0xFFFFFFFFu;
+    uint32_t d = ((p->rom_tam > 0x100000u && b >= 0x40) ? 0x80000u + p->sf2 * 0x80000u + (b - 0x40) * 0x2000u : p->mapa[b]) + (l & 0x1FFFu);
+    return d < p->rom_tam ? d : 0xFFFFFFFFu;
+}
 uint8_t pce_lee(struct pce *p, uint32_t f)
 {
     uint32_t b = (f >> 13) & 0xFF, o = f & 0x1FFF;
@@ -273,7 +281,9 @@ void pce_linea(struct pce *p, int ln, uint32_t *o)
 static void corre(struct pce *p, int32_t hasta)
 {
     while (p->ciclo_linea < hasta) {
+        if (p->deco_traza) p->deco_traza(p->deco_ctx, p->cpu.pc);          /* SOMA_780 */
         int c = huc_paso(&p->cpu);
+        p->deco_ciclos += (uint64_t)c;
         p->ciclo_linea += c;
         p->t_ciclos -= c;
         while (p->t_ciclos <= 0) {
@@ -370,6 +380,7 @@ int pce_carga(struct pce *p, uint8_t *rom, uint32_t tam, int region, const char 
     if (reves) for (uint32_t i = 0; i < tam; i++) rom[i] = al_reves8(rom[i]);
     if (!vector_bien(rom, tam, 0)) return -1;
     p->rom = rom; p->rom_tam = tam;
+    p->deco_traza = 0; p->deco_oye = 0; p->deco_ctx = 0; p->deco_ciclos = 0;   /* SOMA_780 */
     p->region_us = region >= 0 ? region == 1 : reves;
     const char *n = ruta ? ruta : ""; for (const char *q = n; *q; q++) if (*q == '/') n = q + 1;
     int k = 0; while (n[k] && n[k] != '.' && k < 38) { p->titulo[k] = n[k]; k++; }

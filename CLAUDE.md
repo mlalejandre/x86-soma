@@ -485,6 +485,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   tablas `jmp/jsr (tabla,x)`, truco de rts `dw L-1`, `jmp (puntero)`; `.spc` cada segundo; se juega sin pintar: `destino = 0`,
   10 veces más rápido), `TEJA_SNES`/`ENS_65816`/`dl` de 3 bytes en deco.c, `deco_traza` y `snes_rom_dir` en snes.c.
   <!-- SOMA_779_DECO_SNES -->
+- **780** Deconstructor completo (7), PC Engine: `deco_huc.c` (234 códigos: 65C02, Rockwell, Hudson; `tii` de 7 bytes),
+  `deco_pce.c` (bancos de 8 KB con ventana `org[]` 0-7, `fijo[]`, `dmap`; tablas como la NES con la RAM en `$2000-$3FFF`; vectores
+  `$FFF6`; `vram_bytes`; VGM `$B9`; los volcados al revés: `recta` y `bits: al reves`), `TEJA_PCESPR` de 16x16 con `teja_lado` en
+  deco.c (hojas, incpng y vistas), `ENS_HUC`, `pce_rom_dir`/`deco_traza`/`deco_oye` en pce.c.  <!-- SOMA_780_DECO_PCE -->
 
 Para trabajar en Consolas:
 
@@ -533,8 +537,8 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
 
   Primero Game Boy, luego Mega Drive, luego una consola por parche (NES, Master System y Game Gear, Super Nintendo...).
   Hecho: 774 Game Boy (explorar por ramas, seguir el código sin ejecutarlo, cobertura.txt), 775 sus gráficos que no se vieron
-  776 todo ello en la Mega Drive, 777 la NES, 778 Master System y Game Gear y 779 Super Nintendo. Siguen las demás (PC Engine,
-  Atari 2600, Game Boy Advance...), una por parche.
+  776 todo ello en la Mega Drive, 777 la NES, 778 Master System y Game Gear, 779 Super Nintendo y 780 PC Engine. Siguen las
+  demás (Atari 2600, Game Boy Advance, las de Z80 con el TMS9918...), una por parche.
 - **`fuzz_js_541` con clang en Linux:** fallo interno de ASan al liberar memoria del recolector de JavaScript. Con gcc y valgrind
   está limpio, y GitHub no lo ejecuta (`docs/PARCHE_750_GITHUB.md`).
 - Del autor, sin fecha: Amiga 500 y MS-DOS en Consolas (aparcados); lo de «Ideas pendientes» de arriba.

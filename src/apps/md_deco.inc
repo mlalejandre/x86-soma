@@ -36,8 +36,8 @@ static struct dc g_dc;
 static const char *const DC_FASES[DECO_F_N] = { "", "Leer la ROM", "Jugar para verlo todo", "Buscar los gr\303\241ficos en la ROM",
     "Desensamblar el c\303\263digo", "El sonido", "Comprobar que vuelve a dar la ROM", "Guardar la carpeta", "Montar la ROM" };
 
-int dc_vale(int consola) { return consola == JT_GB || consola == JT_GBC || consola == JT_MD || consola == JT_NES || consola == JT_SMS || consola == JT_GG || consola == JT_SNES; }    /* SOMA_734: y la Mega Drive; SOMA_777: y la NES; SOMA_778: Master System y Game Gear; SOMA_779: Super Nintendo */
-static int dc_sis(int consola) { return consola == JT_SNES ? DECO_SNES : consola == JT_SMS ? DECO_SMS : consola == JT_GG ? DECO_GG : consola == JT_NES ? DECO_NES : consola == JT_MD ? DECO_MD : consola == JT_GBC ? DECO_GBC : DECO_GB; }
+int dc_vale(int consola) { return consola == JT_GB || consola == JT_GBC || consola == JT_MD || consola == JT_NES || consola == JT_SMS || consola == JT_GG || consola == JT_SNES || consola == JT_PCE; }    /* SOMA_734: y la Mega Drive; SOMA_777: y la NES; SOMA_778: Master System y Game Gear; SOMA_779: Super Nintendo; SOMA_780: PC Engine */
+static int dc_sis(int consola) { return consola == JT_PCE ? DECO_PCE : consola == JT_SNES ? DECO_SNES : consola == JT_SMS ? DECO_SMS : consola == JT_GG ? DECO_GG : consola == JT_NES ? DECO_NES : consola == JT_MD ? DECO_MD : consola == JT_GBC ? DECO_GBC : DECO_GB; }
 
 /* una ruta de la carpeta, como la pide el Deconstructor: relativa, sin "..", con caracteres normales y poco profunda */
 static int dc_ruta_ok(const char *r)
@@ -279,7 +279,7 @@ static int dc_empieza(int op)
 /* abre la vista con una ROM (de la biblioteca: k >= 0); si su carpeta no existe y se pide, empieza */
 static int dc_abre_rom(const char *ruta, const char *ti, int consola, int catk, int k, int empezar)
 {
-    if (!dc_vale(consola)) { avisa_t("De momento se pueden deconstruir los juegos de Game Boy, Game Boy Color, Mega Drive, NES, Master System, Game Gear y Super Nintendo.", 1); return 0; }
+    if (!dc_vale(consola)) { avisa_t("De momento se pueden deconstruir los juegos de Game Boy, Game Boy Color, Mega Drive, NES, Master System, Game Gear, Super Nintendo y PC Engine.", 1); return 0; }
     if (g_dc.estado == 1) { g_modo = MO_DECO; return 1; }
     if (!iguales(g_dc.rom, ruta)) { if (g_dc.prev) kfree(g_dc.prev); memset(&g_dc, 0, sizeof g_dc); }
     cpy(g_dc.titulo, ti, sizeof g_dc.titulo); cpy(g_dc.rom, ruta, sizeof g_dc.rom);
@@ -440,7 +440,7 @@ static int dc_ordenes(const char *args, char *out, uint32_t max, uint32_t *pp)
     if ((r = palabra(args, "deconstruye"))) {
         lib_asegura();   /* SOMA_737: la lista, sin buscar */
         int k = dc_busca_lib(r), ok;
-        int ext = r[0] == '/' ? (acaba(r, ".gbc") ? JT_GBC : acaba(r, ".gb") ? JT_GB : acaba(r, ".md") || acaba(r, ".bin") || acaba(r, ".gen") ? JT_MD : acaba(r, ".nes") ? JT_NES : acaba(r, ".sms") ? JT_SMS : acaba(r, ".gg") ? JT_GG : acaba(r, ".sfc") || acaba(r, ".smc") ? JT_SNES : -1) : -1;   /* o una ROM por su ruta (SOMA_777: .nes; SOMA_778: .sms, .gg; SOMA_779: .sfc, .smc) */
+        int ext = r[0] == '/' ? (acaba(r, ".gbc") ? JT_GBC : acaba(r, ".gb") ? JT_GB : acaba(r, ".md") || acaba(r, ".bin") || acaba(r, ".gen") ? JT_MD : acaba(r, ".nes") ? JT_NES : acaba(r, ".sms") ? JT_SMS : acaba(r, ".gg") ? JT_GG : acaba(r, ".sfc") || acaba(r, ".smc") ? JT_SNES : acaba(r, ".pce") ? JT_PCE : -1) : -1;   /* o una ROM por su ruta (SOMA_777: .nes; SOMA_778: .sms, .gg; SOMA_779: .sfc, .smc; SOMA_780: .pce) */
         if (k < 0 && (ext < 0 || vfs_size(r) <= 0)) { put(out, max, pp, "No encuentro ese juego entre los tuyos de las consolas que se pueden deconstruir.\n"); return 1; }
         g_sel = -1;
         if (k >= 0) ok = dc_abre(k, 0);

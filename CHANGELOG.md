@@ -6,6 +6,15 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_780_DECO_PCE -->
+### Consolas: el Deconstructor completo (7): PC Engine (780)
+- La PC Engine y la TurboGrafx-16 entran en el Deconstructor con todo: el HuC6280 de ida y vuelta (65C02, Rockwell y Hudson:
+  `tam`, `st0`, `tii`...), el programa por bancos de 8 KB con su ventana, los tiles del fondo y los sprites de 16x16 editables
+  (formato nuevo `pcespr`), paletas de la ROM en texto, VGM del sonido del HuC6280 y WAV, exploración por ramas, vectores,
+  tablas de saltos (`jmp (tabla,x)`, punteros y el truco de `rts`, también partidas), gráficos que no se vieron, `cobertura.txt`
+  y los volcados americanos con los bits al revés (se desmontan derechos y se montan como estaban). Ver
+  `docs/PARCHE_780_DECO_PCE.md`.
+
 <!-- SOMA_779_DECO_SNES -->
 ### Consolas: el Deconstructor completo (6): Super Nintendo (779)
 - La Super Nintendo entra en el Deconstructor con todo: el 65C816 de ida y vuelta (el tamaño va en las cifras: `lda #$12` o

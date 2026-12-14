@@ -12,7 +12,7 @@ mapa.txt         consola: snes; cpu: 65816; "sumas: si" si la de la cabecera cua
 codigo/banco_XX.asm   el programa del 65C816, un archivo por trozo de 32 KB, con la dirección de 24 bits en que se ejecuta
 codigo/copiadora.asm  los 512 bytes que algunas copias llevan delante (si los hay)
 tiles/           rom_XXXXXX.png (de 4 bits, formato snes de incpng), rom2_XXXXXX.png (de 2 bits), parece_XXXXXX.png,
-                 no_en_rom.png y no_en_rom_2bpp.png
+                 no_en_rom.png y no_en_rom2.png
 sprites/ fondos/ vistas.txt   como en las otras: un cambio en el PNG va a su tile de la ROM (cada vista con su formato)
 paletas/         paletas.png (las 256 de la CGRAM que se vieron) y rom_XXXXXX.txt: las que están tal cual en la ROM, editables
 musica/          escenas en SPC y WAV
