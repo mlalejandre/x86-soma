@@ -6,12 +6,13 @@
 #   sh tools/prepara_sesion.sh --compila  ademas compila x86_64 y aarch64 con -Werror (unos 8 minutos)
 #
 # Instala: QEMU de x86_64 y de ARM (las pruebas en QEMU), grub y xorriso (la ISO), el compilador cruzado de aarch64, clang con sus
-# bibliotecas de ASan (make ci con clang) y los compiladores de GitHub (gcc 12 y gcc 15, tools/compiladores_github.sh).
+# bibliotecas de ASan (make ci con clang), los compiladores de GitHub (gcc 12 y gcc 15, tools/compiladores_github.sh) y ntfs-3g
+# (SOMA_799_SESION_NTFS: test_ntfsw_428 no se omite sin sus herramientas: falla).
 set -e
 cd "$(dirname "$0")/.."
 
 PAQ="qemu-system-x86 qemu-system-arm qemu-efi-aarch64 grub-pc-bin grub-efi-amd64-bin grub-common xorriso mtools
-     gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu clang libclang-rt-18-dev nasm python3-pil"
+     gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu clang libclang-rt-18-dev nasm python3-pil ntfs-3g"   # SOMA_799_SESION_NTFS: ntfs-3g, para test_ntfsw_428
 FALTAN=""
 for p in $PAQ; do
     dpkg -s "$p" >/dev/null 2>&1 || FALTAN="$FALTAN $p"
@@ -42,7 +43,7 @@ fi
 echo "== comprobacion"
 MAL=0
 python3 -c "import ziglang" >/dev/null 2>&1 && echo "   bien  zig (macOS)" || { echo "   FALTA zig (pip install ziglang)"; MAL=1; }
-for h in make gcc python3 qemu-system-x86_64 qemu-system-aarch64 grub-mkrescue xorriso aarch64-linux-gnu-gcc clang; do
+for h in make gcc python3 qemu-system-x86_64 qemu-system-aarch64 grub-mkrescue xorriso aarch64-linux-gnu-gcc clang mkntfs ntfscat ntfsfix ntfsresize; do   # SOMA_799_SESION_NTFS
     if command -v "$h" >/dev/null 2>&1; then echo "   bien  $h"; else echo "   FALTA $h"; MAL=1; fi
 done
 ls /usr/lib/llvm-*/lib/clang/*/lib/linux/libclang_rt.asan-x86_64.a >/dev/null 2>&1 && echo "   bien  ASan de clang" || { echo "   FALTA ASan de clang"; MAL=1; }

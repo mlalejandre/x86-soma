@@ -57,6 +57,7 @@ ck(z.limpia_errores("error: undefined symbol: ___sanitizer_set_death_callback\n 
 # --- esta enganchado donde tiene que estar
 ck("tools/mac_check.py" in (RAIZ / "tools/github_check.py").read_text(), "github_check.py llama a mac_check.py")
 ck("ziglang" in (RAIZ / "tools/prepara_sesion.sh").read_text(), "prepara_sesion.sh instala zig")
+ck("ntfs-3g" in (RAIZ / "tools/prepara_sesion.sh").read_text() and "mkntfs" in (RAIZ / "tools/prepara_sesion.sh").read_text(), "SOMA_799: prepara_sesion.sh instala y comprueba ntfs-3g")
 ck("--nativo" in (RAIZ / "publicar.py").read_text() and "--sin-mac" in (RAIZ / "publicar.py").read_text(), "publicar.py lo pasa en el Mac")
 ck("stubs_cf_off.c" in (RAIZ / "tests/stubs_netif.c").read_text() and "stubs_cf_off.c" in (RAIZ / "tests/test_arp_191.c").read_text(),
    "las pruebas de red llevan el cortafuegos apagado")
