@@ -6,7 +6,12 @@
  *     de 16 colores que esten en la ROM, en texto (paletas/, incpal).
  *  3. El codigo: un archivo por cada 64 KB (codigo/rom_00.asm...), con el ensamblador del 68000 de deco_68k.c. Cada instruccion se
  *     comprueba antes de escribirla (el texto vuelve a dar sus bytes); si no, va como datos.
- *  4. La musica: VGM (YM2612 y SN76489, como la consola) y WAV de lo que sono. */
+ *  4. La musica: VGM (YM2612 y SN76489, como la consola) y WAV de lo que sono.
+ * SOMA_776_DECO_MD_COMPLETO: lo mismo que la Game Boy en el 774 y el 775: tras los 30 segundos se explora por ramas (partidas
+ * guardadas donde aparece codigo nuevo y pulsaciones al azar, siempre las mismas para la misma ROM); el codigo se sigue tambien
+ * desde los vectores del 68000 y por las tablas de saltos (lea tabla,an ... jmp (an); jmp tabla(pc,dn.w) con una tabla de
+ * desplazamientos o de bra); las zonas con forma de tiles de 4 bits que no se vieron salen como tiles/parece_*.png; y
+ * cobertura.txt cuenta cuanto es codigo, tablas, graficos o datos y cuanto se ejecuto. */
 #include "deco.h"
 #include "deco_int.h"
 #include "md_core.h"
@@ -23,11 +28,20 @@
 #define MCLK      53693175u
 #define TRANSP    0xFFFF00FFu
 #define ARCH_TAM  0x10000u                                               /* cada archivo de codigo: 64 KB */
+/* SOMA_776_DECO_MD_COMPLETO */
+#define EXPLORA_CUADROS 10800
+#define TRAMO     240
+#define RAMAS     12
+#define QUIETOS   12
+#define TABLA_MAX 256
 
 struct tv { uint8_t b[32]; uint32_t h; int32_t off; };
 struct celda { uint16_t x, y; uint32_t tv; uint8_t fl; uint32_t col[16]; uint32_t hash; };
 struct vista { uint32_t *px; uint16_t w, h; struct celda *c; uint32_t nc; uint32_t firma; };
 struct ev { uint32_t t; uint8_t chip, puerto, v; };
+/* SOMA_776: una tabla de saltos: de direcciones (dc.l L_x) o de desplazamientos desde base (dc.w L_x-L_base) */
+enum { TB_L = 1, TB_W };
+struct tabla { uint32_t off, n, base; int tipo; };
 struct cap {
     struct md *m; const uint8_t *rom; uint32_t n;
     uint8_t *ini;                                                       /* bits: inicio de instruccion ejecutada */
@@ -38,13 +52,17 @@ struct cap {
     struct ev *ev; uint32_t nev;
     int16_t *wav; uint32_t nwav, capwav;
     int sin_mem;
+    /* SOMA_776_DECO_MD_COMPLETO */
+    uint32_t nejec, ejec_base, cuadros_expl, tramos, tramos_nuevos, ramas;
+    uint32_t estaticos, vectores, tablas, entradas, parece_zonas, parece_tejas;
+    struct tabla *tab; uint32_t ntab, tab_cap; uint8_t *tabmap;          /* las tablas de saltos que se leyeron (y sus bytes) */
 };
 static int bit(const uint8_t *m, uint32_t i) { return m[i >> 3] >> (i & 7) & 1; }
 static void pon_bit(uint8_t *m, uint32_t i) { m[i >> 3] |= (uint8_t)(1u << (i & 7)); }
 static void quita_bit(uint8_t *m, uint32_t i) { m[i >> 3] &= (uint8_t)~(1u << (i & 7)); }
 static uint32_t rgb9(uint16_t w) { uint32_t r = (w >> 1 & 7) * 36, g = (w >> 5 & 7) * 36, b = (w >> 9 & 7) * 36; return 0xFF000000u | r << 16 | g << 8 | b; }
 
-static void traza(void *ctx, uint32_t pc) { struct cap *c = (struct cap *)ctx; if (pc < c->n && !(pc & 1)) pon_bit(c->ini, pc); }
+static void traza(void *ctx, uint32_t pc) { struct cap *c = (struct cap *)ctx; if (pc < c->n && !(pc & 1) && !bit(c->ini, pc)) { pon_bit(c->ini, pc); c->nejec++; } }
 static void oye(void *ctx, int chip, int puerto, uint8_t v, int64_t mclk)
 {
     struct cap *c = (struct cap *)ctx;
@@ -179,6 +197,57 @@ static void foto(struct cap *c)
     }
 }
 /* ---------------------------------------------------------------- jugar */
+/* SOMA_776_DECO_MD_COMPLETO: explorar por ramas (como deco_gb.c): la rama que mas da, tramos de 4 s con pulsaciones al azar, y
+ * una rama nueva donde aparece codigo nuevo. Sin sonido. */
+static uint32_t azar(uint32_t *s) { uint32_t x = *s; x ^= x << 13; x ^= x >> 17; x ^= x << 5; return *s = x ? x : 0x2545F491u; }
+static const uint16_t COMBOS[] = { 0, MD_A, MD_B, MD_C, MD_START, MD_DCHA, MD_IZQ, MD_ARRIBA, MD_ABAJO, MD_DCHA | MD_A, MD_IZQ | MD_B,
+                                   MD_DCHA | MD_C, MD_ARRIBA | MD_A, MD_ABAJO | MD_B, MD_A | MD_B | MD_C, MD_B | MD_C, MD_A | MD_C, MD_A | MD_B, MD_A, MD_DCHA, MD_START };
+static int explora(struct cap *c, const struct deco_es *es)
+{
+    struct md *m = c->m;
+    uint32_t tam = md_estado_tam();
+    uint8_t *est[RAMAS]; uint32_t pts[RAMAS], usos[RAMAS]; int n = 0;
+    est[0] = (uint8_t *)deco_alloc(tam);
+    uint8_t *hall = (uint8_t *)deco_alloc(tam);                      /* la partida justo donde aparecio lo ultimo nuevo del tramo */
+    if (!est[0] || !hall) { if (est[0]) deco_free(est[0]); if (hall) deco_free(hall); return 0; }
+    if (!md_estado_guarda(m, est[0], tam)) { deco_free(est[0]); deco_free(hall); return 0; }
+    pts[0] = 1; usos[0] = 0; n = 1;
+    int ult = 0;                                                     /* la ultima rama guardada: la que mas lejos ha llegado */
+    uint32_t sem = 0x9E3779B9u ^ c->n ^ (uint32_t)c->rom[0x18E] << 8 ^ c->rom[0x18F], quietos = 0;
+    int16_t tmp[2048];
+    while (c->cuadros_expl + TRAMO <= EXPLORA_CUADROS && quietos < QUIETOS) {
+        if (es->cancela && es->cancela(es->ctx)) { for (int i = 0; i < n; i++) deco_free(est[i]); deco_free(hall); return DECO_E_CANCELA; }
+        if (es->fase) es->fase(es->ctx, DECO_F_JUEGA, (int)((CUADROS + c->cuadros_expl) * 100 / (CUADROS + EXPLORA_CUADROS)));
+        int k = 0;
+        for (int i = 1; i < n; i++) if ((uint64_t)pts[i] * (usos[k] + 1) > (uint64_t)pts[k] * (usos[i] + 1)) k = i;
+        if (c->tramos & 1) k = ult;                                    /* un tramo de cada dos, desde la ultima */
+        if (md_estado_carga(m, est[k], tam)) break;
+        usos[k]++;
+        uint32_t antes = c->nejec, visto = c->nejec, dura = 0; uint16_t bot = 0; int hay = 0;
+        for (uint32_t f = 0; f < TRAMO; f++) {
+            if (!dura) { uint32_t r = azar(&sem); dura = 4 + r % 28; bot = COMBOS[(r >> 8) % (sizeof COMBOS / sizeof COMBOS[0])]; }
+            dura--;
+            m->pad[0].botones = bot;
+            md_cuadro(m);
+            while (son_saca(&m->son, tmp, 1024) > 0) { }
+            if ((c->cuadros_expl + f) % 12 == 0) foto(c);
+            if (c->sin_mem) { for (int i = 0; i < n; i++) deco_free(est[i]); deco_free(hall); return DECO_E_MEMORIA; }
+            if (c->nejec != visto) { visto = c->nejec; hay = md_estado_guarda(m, hall, tam); }
+        }
+        c->cuadros_expl += TRAMO; c->tramos++;
+        uint32_t nuevos = c->nejec - antes;
+        if (!nuevos) { quietos++; continue; }
+        quietos = 0; c->tramos_nuevos++; pts[k] += nuevos;
+        int s = n;
+        if (n < RAMAS) { est[n] = (uint8_t *)deco_alloc(tam); if (est[n]) n++; else s = -1; }
+        else { s = -1; for (int i = 0; i < n; i++) if (i != k && (s < 0 || (uint64_t)pts[i] * (usos[s] + 1) < (uint64_t)pts[s] * (usos[i] + 1))) s = i; }
+        if (s >= 0 && hay) { uint8_t *x = est[s]; est[s] = hall; hall = x; pts[s] = nuevos; usos[s] = 0; c->ramas++; ult = s; }
+        else if (s == n - 1 && s > 0 && !hay) { deco_free(est[--n]); }
+    }
+    for (int i = 0; i < n; i++) deco_free(est[i]);
+    deco_free(hall);
+    return 0;
+}
 static int juega(struct cap *c, const struct deco_es *es)
 {
     struct md *m = c->m;
@@ -192,7 +261,7 @@ static int juega(struct cap *c, const struct deco_es *es)
     int16_t tmp[4096];
     for (uint32_t f = 0; f < CUADROS; f++) {
         if (es->cancela && es->cancela(es->ctx)) { m->deco_traza = 0; m->deco_oye = 0; deco_free(copia); return DECO_E_CANCELA; }
-        if (es->fase && f % 60 == 0) es->fase(es->ctx, DECO_F_JUEGA, (int)(f * 100 / CUADROS));
+        if (es->fase && f % 60 == 0) es->fase(es->ctx, DECO_F_JUEGA, (int)(f * 100 / (CUADROS + EXPLORA_CUADROS)));
         m->pad[0].botones = mando(f);
         md_cuadro(m);
         for (;;) {
@@ -208,9 +277,12 @@ static int juega(struct cap *c, const struct deco_es *es)
         if (f % CADA == 0) foto(c);
         if (c->sin_mem) { deco_free(copia); return DECO_E_MEMORIA; }
     }
-    m->deco_traza = 0; m->deco_oye = 0;
+    m->deco_oye = 0;
+    c->ejec_base = c->nejec;
+    int x = explora(c, es);                                          /* SOMA_776 */
+    m->deco_traza = 0;
     deco_free(copia);
-    return 0;
+    return x;
 }
 
 /* ---------------------------------------------------------------- las regiones de la ROM que no son codigo */
@@ -280,10 +352,10 @@ static const char *etiqueta(void *ctx, uint32_t d)
     nombre_etiq(gn->nom, d); return gn->nom;
 }
 /* una instruccion en o que se puede escribir (su texto vuelve a dar sus bytes). Su largo, 0 si no */
-static int instr_ok(const struct cap *c, uint32_t o, uint32_t hasta, uint32_t *destino, int *flujo)
+static int instr_ok_t(const struct cap *c, uint32_t o, uint32_t hasta, uint32_t *destino, int *flujo, char *t)
 {
-    if (o & 1) return 0;
-    char t[160]; uint32_t de; int l = m68_dis(c->rom + o, hasta - o, o, t, sizeof t, 0, 0, &de);
+    if (o & 1 || o >= hasta) return 0;
+    uint32_t de; int l = m68_dis(c->rom + o, hasta - o, o, t, 160, 0, 0, &de);
     if (!l) return 0;
     uint8_t b[24]; const char *e = 0; int k = m68_ensambla(t, o, 0, 0, b, &e);
     if (k != l || e) return 0;
@@ -296,32 +368,227 @@ static int instr_ok(const struct cap *c, uint32_t o, uint32_t hasta, uint32_t *d
     }
     return l;
 }
+static int instr_ok(const struct cap *c, uint32_t o, uint32_t hasta, uint32_t *destino, int *flujo) { char t[160]; return instr_ok_t(c, o, hasta, destino, flujo, t); }
+/* SOMA_776_DECO_MD_COMPLETO: seguir el codigo sin ejecutarlo. Se recorre en orden lo que se ejecuto (cada tramo seguido, como
+ * se escribio), despues los vectores del 68000 y lo que se va encontrando: destinos de saltos y llamadas, y las tablas de saltos.
+ * Para las tablas se lleva, en cada tramo, que tabla hay en cada registro:
+ *   lea tabla(pc),an / lea (tabla).l,an                  an apunta a una tabla
+ *   movea.l d(an,xn),am / movea.l tabla(pc,xn),am         am sale de una tabla de direcciones: jmp (am) o jsr (am) la usan
+ *   move.w d(an,xn),dm / move.w tabla(pc,xn),dm           dm sale de una tabla de desplazamientos: jmp/jsr base(pc,dm.w) o d(an,dm.w)
+ *   jmp/jsr tabla(pc,xn) sin lo anterior                   la tabla son instrucciones bra.w (o jmp (x).l) seguidas
+ * y cmpi.w #n,dn delante dice cuantas entradas hay (n+1). Una entrada vale si lleva a algo que se puede escribir como instruccion
+ * (y, en las de direcciones, a algo que empieza como una rutina: tras un rts, o ya ejecutado); la tabla se acaba en la primera
+ * que no vale, o donde empieza el codigo al que salta. */
+struct reg_t { uint32_t lea[8], tw[8], tl[8], tope[8], cmp[8]; uint8_t edad_cmp[8]; };
+static uint16_t be16(const uint8_t *p) { return (uint16_t)(p[0] << 8 | p[1]); }
+static uint32_t be32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
+#define NADA 0xFFFFFFFFu
+struct mc { struct cap *c; uint8_t *codigo, *dentro, *etiq, *en_rg; uint32_t *pila, np, cap; };
+static int libre(struct mc *q, uint32_t o, uint32_t l)
+{
+    for (uint32_t i = 0; i < l; i++) { uint32_t x = o + i; if (x >= q->c->n || bit(q->codigo, x) || bit(q->dentro, x) || bit(q->en_rg, x) || bit(q->c->tabmap, x)) return 0; }
+    return 1;
+}
+static void empuja(struct mc *q, uint32_t d) { if (q->np < q->cap && !bit(q->codigo, d) && !bit(q->dentro, d)) q->pila[q->np++] = d; }
+/* empieza como una rutina: ya se ejecuto, o va detras de rts/rte/jmp/bra, o es link/movem */
+static int rutina(const struct cap *c, uint32_t d)
+{
+    if (bit(c->ini, d)) return 1;
+    uint16_t w = be16(c->rom + d), a = be16(c->rom + d - 2);
+    return a == 0x4E75 || a == 0x4E73 || (a & 0xFF00) == 0x6000 || w == 0x4E56 || w == 0x48E7 || (be16(c->rom + d - 6) == 0x4EF9) || (be16(c->rom + d - 4) & 0xFF00) == 0x6000;
+}
+static int destino_ok(struct mc *q, uint32_t d, int de_rutina)
+{
+    struct cap *c = q->c;
+    if (d < 0x200 || d >= c->n || (d & 1) || bit(q->en_rg, d) || bit(c->tabmap, d) || bit(q->dentro, d)) return 0;
+    if (bit(q->codigo, d) || bit(c->ini, d)) return 1;
+    if (!instr_ok(c, d, c->n, 0, 0)) return 0;
+    return !de_rutina || rutina(c, d);
+}
+/* lee una tabla en off; tipo TB_L (direcciones) o TB_W (desplazamientos desde base). Devuelve las entradas (0: no hay tabla) */
+static uint32_t lee_tabla(struct mc *q, uint32_t off, int tipo, uint32_t base, uint32_t tope)
+{
+    struct cap *c = q->c; uint32_t paso = tipo == TB_L ? 4 : 2, n = 0, menor = NADA;
+    if (off & 1 || off < 0x200) return 0;
+    if (tope > TABLA_MAX) tope = TABLA_MAX;
+    for (uint32_t i = 0; i < c->ntab; i++) if (c->tab[i].off == off) return 0;   /* ya leida */
+    for (; n < tope; n++) {
+        uint32_t e = off + n * paso;
+        if (e + paso > c->n || e >= menor || !libre(q, e, paso)) break;
+        uint32_t d = tipo == TB_L ? be32(c->rom + e) : (base + (uint32_t)(int32_t)(int16_t)be16(c->rom + e)) & 0xFFFFFFu;
+        if (d >= off && d < e + paso) break;                           /* a la propia tabla: no */
+        if (!destino_ok(q, d, tipo == TB_L)) break;
+        if (d > off && d < menor) menor = d;
+    }
+    if (!n) return 0;
+    if (c->ntab >= c->tab_cap) {
+        uint32_t nc = c->tab_cap ? c->tab_cap * 2 : 64; struct tabla *t = (struct tabla *)deco_alloc(nc * (uint32_t)sizeof *t);
+        if (!t) return 0;
+        if (c->tab) { dmov(t, c->tab, c->ntab * (uint32_t)sizeof *t); deco_free(c->tab); }
+        c->tab = t; c->tab_cap = nc;
+    }
+    struct tabla *t = &c->tab[c->ntab++]; t->off = off; t->n = n; t->tipo = tipo; t->base = base;
+    for (uint32_t i = 0; i < n * paso; i++) pon_bit(c->tabmap, off + i);
+    pon_bit(q->etiq, off);
+    if (tipo == TB_W) pon_bit(q->etiq, base);
+    for (uint32_t k = 0; k < n; k++) {
+        uint32_t e = off + k * paso, d = tipo == TB_L ? be32(c->rom + e) : (base + (uint32_t)(int32_t)(int16_t)be16(c->rom + e)) & 0xFFFFFFu;
+        pon_bit(q->etiq, d); empuja(q, d);
+    }
+    c->tablas++; c->entradas += n;
+    return n;
+}
+/* la tabla de instrucciones en base (jmp tabla(pc,dn) sin desplazamientos): bra.w o jmp (x).l seguidos */
+static void tabla_bra(struct mc *q, uint32_t base, uint32_t tope)
+{
+    struct cap *c = q->c; uint32_t n = 0, menor = NADA;
+    if (tope > TABLA_MAX) tope = TABLA_MAX;
+    uint16_t w0 = base + 6 <= c->n ? be16(c->rom + base) : 0; uint32_t paso = w0 == 0x6000 ? 4 : w0 == 0x4EF9 ? 6 : 0;
+    if (!paso) return;
+    for (uint32_t o = base; n < tope && o + paso <= c->n && o < menor && be16(c->rom + o) == w0; o += paso, n++) {
+        uint32_t d = paso == 4 ? (o + 2 + (uint32_t)(int32_t)(int16_t)be16(c->rom + o + 2)) & 0xFFFFFFu : be32(c->rom + o + 2);
+        if (!destino_ok(q, o, 0) || !destino_ok(q, d, 0)) break;
+        if (d > base && d < menor) menor = d;
+        empuja(q, o);
+    }
+    if (n) { c->tablas++; c->entradas += n; }
+}
+/* el registro que escribe una instruccion (por su texto: lo que va tras la ultima coma, o el unico operando): 0-7 d, 8-15 a, -1 */
+static int escribe_reg(const char *t)
+{
+    const char *u = 0, *p = t; int par = 0;
+    if ((t[0] == 'c' && t[1] == 'm' && t[2] == 'p') || (t[0] == 't' && t[1] == 's' && t[2] == 't') || (t[0] == 'b' && t[1] == 't' && t[2] == 's')) return -1;
+    while (*p && *p != ' ') p++;
+    if (!*p) return -1;
+    const char *op = p + 1; u = op;
+    for (p = op; *p; p++) { if (*p == '(') par++; else if (*p == ')') par--; else if (*p == ',' && !par) u = p + 1; }
+    if ((u[0] == 'd' || u[0] == 'a') && u[1] >= '0' && u[1] <= '7' && !u[2]) return (u[0] == 'a' ? 8 : 0) + (u[1] - '0');
+    if (u[0] == 's' && u[1] == 'p' && !u[2]) return 15;
+    return -1;
+}
+static void olvida(struct reg_t *r, int k)
+{
+    if (k < 0) return;
+    if (k >= 8) { r->lea[k - 8] = NADA; r->tl[k - 8] = NADA; }
+    else { r->tw[k] = NADA; }
+}
+static void traza_tramo(struct mc *q, uint32_t o)
+{
+    struct cap *c = q->c; struct reg_t r;
+    for (int i = 0; i < 8; i++) { r.lea[i] = r.tw[i] = r.tl[i] = r.cmp[i] = NADA; r.tope[i] = TABLA_MAX; r.edad_cmp[i] = 0; }
+    for (int k = 0; k < 4096 && o < c->n; k++) {
+        if (bit(q->codigo, o) || bit(q->dentro, o) || bit(c->tabmap, o)) break;    /* ya seguido, o dentro de otra instruccion o tabla */
+        uint32_t de = NADA; int fl = 0; char t[160];
+        int l = instr_ok_t(c, o, c->n, &de, &fl, t);
+        if (!l) break;
+        int choca = 0; for (int x = 0; x < l; x++) if (bit(q->en_rg, o + (uint32_t)x) || bit(c->tabmap, o + (uint32_t)x) || (x && bit(q->codigo, o + (uint32_t)x))) choca = 1;
+        if (choca) break;
+        pon_bit(q->codigo, o);
+        if (!bit(c->ini, o)) c->estaticos++;
+        for (int x = 1; x < l; x++) pon_bit(q->dentro, o + (uint32_t)x);
+        if (de != NADA && de < c->n && !(de & 1)) { pon_bit(q->etiq, de); if (fl && !bit(q->en_rg, de)) empuja(q, de); }
+        /* las tablas */
+        const uint8_t *b = c->rom + o; uint16_t w = be16(b); int ea = w & 0x3F, rd = w >> 9 & 7;
+        uint16_t x2 = l >= 4 ? be16(b + 2) : 0; int xi = x2 >> 12 & 15; uint32_t d8 = (uint32_t)(int32_t)(int8_t)(x2 & 0xFF);
+        int escrito = escribe_reg(t);
+        for (int i = 0; i < 8; i++) if (r.edad_cmp[i] && ++r.edad_cmp[i] > 10) { r.edad_cmp[i] = 0; r.cmp[i] = NADA; }
+        if ((w & 0xFFF8) == 0x0C40 || (w & 0xFFF8) == 0x0C80 || (w & 0xF1FF) == 0xB07C) {   /* cmpi.w/.l #n,dn; cmp.w #n,dn */
+            int dn = (w & 0xF000) == 0xB000 ? rd : (w & 7);
+            uint32_t v = (w & 0xFFF8) == 0x0C80 ? be32(b + 2) : x2;
+            r.cmp[dn] = v; r.edad_cmp[dn] = 1;
+        }
+        uint32_t tope = xi < 8 && r.cmp[xi] != NADA && r.cmp[xi] < TABLA_MAX ? r.cmp[xi] + 1 : TABLA_MAX;
+        if ((w & 0xF1FF) == 0x41FA) { olvida(&r, 8 + rd); r.lea[rd] = (o + 2 + (uint32_t)(int32_t)(int16_t)x2) & 0xFFFFFFu; }
+        else if ((w & 0xF1FF) == 0x41F9) { olvida(&r, 8 + rd); r.lea[rd] = be32(b + 2); }
+        else if ((w & 0xF1FF) == 0x41F8) { olvida(&r, 8 + rd); r.lea[rd] = (uint32_t)(int32_t)(int16_t)x2 & 0xFFFFFFu; }
+        else if ((w & 0xF1FF) == 0x207C) { olvida(&r, 8 + rd); r.lea[rd] = be32(b + 2); }       /* movea.l #tabla,an */
+        else if ((w & 0xF1FF) == 0x207B && !(x2 & 0x0700)) { olvida(&r, 8 + rd); r.tl[rd] = (o + 2 + d8) & 0xFFFFFFu; r.tope[rd] = tope; }
+        else if ((w & 0xF1F8) == 0x2070 && !(x2 & 0x0700)) { uint32_t L = r.lea[w & 7]; olvida(&r, 8 + rd); if (L != NADA) { r.tl[rd] = (L + d8) & 0xFFFFFFu; r.tope[rd] = tope; } }
+        else if ((w & 0xF1FF) == 0x303B && !(x2 & 0x0700)) { olvida(&r, rd); r.tw[rd] = (o + 2 + d8) & 0xFFFFFFu; r.tope[rd] = tope; }
+        else if ((w & 0xF1F8) == 0x3030 && !(x2 & 0x0700)) { uint32_t L = r.lea[w & 7]; olvida(&r, rd); if (L != NADA) { r.tw[rd] = (L + d8) & 0xFFFFFFu; r.tope[rd] = tope; } }
+        else if ((w & 0xFF80) == 0x4E80) {                            /* jsr (0x4E80) / jmp (0x4EC0) */
+            if ((ea & 0x38) == 0x10) { int an = ea & 7; if (r.tl[an] != NADA) lee_tabla(q, r.tl[an], TB_L, 0, r.tope[an]); }
+            else if (ea == 0x3B && !(x2 & 0x0700)) {
+                uint32_t base = (o + 2 + d8) & 0xFFFFFFu;
+                if (xi < 8 && r.tw[xi] != NADA) lee_tabla(q, r.tw[xi], TB_W, base, r.tope[xi]);
+                else tabla_bra(q, base, tope);
+            } else if ((ea & 0x38) == 0x30 && !(x2 & 0x0700) && r.lea[ea & 7] != NADA) {
+                uint32_t base = (r.lea[ea & 7] + d8) & 0xFFFFFFu;
+                if (xi < 8 && r.tw[xi] != NADA) lee_tabla(q, r.tw[xi], TB_W, base, r.tope[xi]);
+                else tabla_bra(q, base, tope);
+            }
+        }
+        else if (escrito >= 0) olvida(&r, escrito);
+        if ((w & 0xFFC0) == 0x4E80 || (w & 0xFF00) == 0x6100) { olvida(&r, 0); olvida(&r, 1); olvida(&r, 8); olvida(&r, 9); }   /* una llamada: d0-d1/a0-a1 */
+        if (fl == 2) break;
+        o += (uint32_t)l;
+    }
+}
 static void marca_codigo(struct cap *c, const struct region *rg, uint32_t nr, uint8_t *codigo, uint8_t *etiq)
 {
-    uint8_t *en_rg = (uint8_t *)deco_alloc(c->n / 8 + 1); if (!en_rg) return;
-    dzero(en_rg, c->n / 8 + 1);
-    for (uint32_t i = 0; i < nr; i++) for (uint32_t k = 0; k < rg[i].len; k++) pon_bit(en_rg, rg[i].off + k);
-    uint32_t cap = 65536, np = 0; uint32_t *pila = (uint32_t *)deco_alloc(cap * 4);
-    if (!pila) { deco_free(en_rg); return; }
-    for (uint32_t o = 0x200; o < c->n; o += 2) if (bit(c->ini, o) && !bit(en_rg, o) && np < cap) pila[np++] = o;
-    uint32_t pasos = 0;
-    while (np && pasos < 4000000) {
-        uint32_t o = pila[--np];
-        for (int k = 0; k < 2048 && o < c->n; k++, pasos++) {
-            if (bit(codigo, o) || bit(codigo + c->n / 8 + 1, o)) break;      /* ya seguido, o dentro de otra instruccion */
-            uint32_t de = 0xFFFFFFFFu; int fl = 0;
-            int l = instr_ok(c, o, c->n, &de, &fl);
-            if (!l) break;
-            int choca = 0; for (int x = 0; x < l; x++) if (bit(en_rg, o + (uint32_t)x) || (x && bit(codigo, o + (uint32_t)x))) choca = 1;
-            if (choca) break;
-            pon_bit(codigo, o);
-            for (int x = 1; x < l; x++) pon_bit(codigo + c->n / 8 + 1, o + (uint32_t)x);   /* el resto de la instruccion */
-            if (de != 0xFFFFFFFFu && de < c->n && !(de & 1)) { pon_bit(etiq, de); if (fl && !bit(codigo, de) && !bit(en_rg, de) && np < cap) pila[np++] = de; }
-            if (fl == 2) break;
-            o += (uint32_t)l;
-        }
+    uint32_t nb = c->n / 8 + 1;
+    struct mc q; dzero(&q, sizeof q); q.c = c; q.codigo = codigo; q.dentro = codigo + nb; q.etiq = etiq;
+    q.en_rg = (uint8_t *)deco_alloc(nb); q.cap = 65536; q.pila = (uint32_t *)deco_alloc(q.cap * 4);
+    if (!c->tabmap) c->tabmap = (uint8_t *)deco_alloc(nb);
+    if (!q.en_rg || !q.pila || !c->tabmap) { if (q.en_rg) deco_free(q.en_rg); if (q.pila) deco_free(q.pila); return; }
+    dzero(q.en_rg, nb); dzero(c->tabmap, nb);
+    c->ntab = 0; c->estaticos = 0; c->vectores = 0; c->tablas = 0; c->entradas = 0;
+    for (uint32_t i = 0; i < nr; i++) for (uint32_t k = 0; k < rg[i].len; k++) pon_bit(q.en_rg, rg[i].off + k);
+    for (uint32_t o = 0x200; o < c->n; o += 2) if (bit(c->ini, o) && !bit(q.en_rg, o)) traza_tramo(&q, o);   /* lo ejecutado, en orden */
+    for (uint32_t v = 4; v < 0x100; v += 4) {                          /* los vectores: arranque, excepciones, interrupciones, trap */
+        uint32_t d = be32(c->rom + v);
+        if (destino_ok(&q, d, 0)) { pon_bit(etiq, d); if (!bit(codigo, d)) { traza_tramo(&q, d); if (bit(codigo, d)) c->vectores++; } }
     }
-    deco_free(pila); deco_free(en_rg);
+    uint32_t pasos = 0;
+    while (q.np && pasos++ < 400000) traza_tramo(&q, q.pila[--q.np]);
+    deco_free(q.pila); deco_free(q.en_rg);
+}
+/* SOMA_776_DECO_MD_COMPLETO: cobertura.txt, como en la Game Boy (deco_gb.c), por trozos de 64 KB */
+enum { COB_CODIGO, COB_TABLA, COB_GRAF, COB_OTRO, COB_DATOS, COB_N };
+static void pct(struct tx *t, uint32_t a, uint32_t b)
+{
+    uint32_t p = b ? (uint32_t)((uint64_t)a * 1000 / b) : 0;
+    tx_c(t, ' '); if (p < 1000) tx_c(t, ' '); if (p < 100) tx_c(t, ' ');
+    tx_num(t, p / 10); tx_c(t, ','); tx_num(t, p % 10); tx_c(t, '%');
+}
+static int cobertura(struct cap *c, struct mfs *m, const uint32_t *cob, uint32_t narch)
+{
+    struct tx t; dzero(&t, sizeof t);
+    uint32_t tot[COB_N] = { 0 }, ej = 0;
+    for (uint32_t a = 0; a < narch; a++) for (int k = 0; k < COB_N; k++) tot[k] += cob[a * COB_N + k];
+    for (uint32_t i = 0; i < c->n; i += 2) if (bit(c->ini, i)) ej += 2;
+    tx_pon(&t, "# cobertura.txt: cu\303\241nto de la ROM ha entendido el Deconstructor de SOMA\n\n");
+    tx_pon(&t, "c\303\263mo se jug\303\263:\n");
+    tx_pon(&t, "  30 segundos con pulsaciones de mando a ratos (1.800 cuadros)\n");
+    tx_pon(&t, "  y despu\303\251s, explorando por ramas: "); tx_num(&t, c->cuadros_expl); tx_pon(&t, " cuadros en "); tx_num(&t, c->tramos);
+    tx_pon(&t, " tramos de 4 s; "); tx_num(&t, c->tramos_nuevos); tx_pon(&t, " dieron c\303\263digo nuevo y de ellos salieron "); tx_num(&t, c->ramas);
+    tx_pon(&t, " ramas (partidas guardadas)\n");
+    tx_pon(&t, "  ejecutado: "); tx_num(&t, ej); tx_pon(&t, " bytes ("); tx_num(&t, c->ejec_base * 2); tx_pon(&t, " en los 30 segundos y ");
+    tx_num(&t, c->nejec > c->ejec_base ? (c->nejec - c->ejec_base) * 2 : 0); tx_pon(&t, " m\303\241s explorando)\n\n");
+    tx_pon(&t, "lo que se sigui\303\263 sin ejecutarlo:\n");
+    tx_pon(&t, "  instrucciones encontradas siguiendo el c\303\263digo: "); tx_num(&t, c->estaticos); tx_c(&t, '\n');
+    tx_pon(&t, "  vectores del 68000 que llevan a c\303\263digo no ejecutado: "); tx_num(&t, c->vectores); tx_c(&t, '\n');
+    tx_pon(&t, "  tablas de saltos (jmp/jsr con una tabla de direcciones, de desplazamientos o de bra): "); tx_num(&t, c->tablas);
+    tx_pon(&t, "; "); tx_num(&t, c->entradas); tx_pon(&t, " entradas en total\n\n");
+    tx_pon(&t, "en toda la ROM ("); tx_num(&t, c->n); tx_pon(&t, " bytes):\n");
+    static const char *const NOM[COB_N] = { "c\303\263digo (instrucciones)", "tablas de saltos", "gr\303\241ficos (PNG editables)", "paletas", "datos sin saber qu\303\251 son" };
+    for (int k = 0; k < COB_N; k++) { tx_pon(&t, "  "); pct(&t, tot[k], c->n); tx_c(&t, ' '); tx_pon(&t, NOM[k]); tx_pon(&t, " ("); tx_num(&t, tot[k]); tx_pon(&t, " bytes)\n"); }
+    tx_pon(&t, "  "); pct(&t, ej, c->n); tx_pon(&t, " se ejecut\303\263 al jugar\n");
+    uint32_t vacio = 0; for (uint32_t i = 0; i < c->n; ) { uint8_t v = c->rom[i]; uint32_t j = i; while (j < c->n && c->rom[j] == v) j++; if (j - i >= 64 && (v == 0xFF || v == 0x00)) vacio += j - i; i = j; }
+    if (c->parece_zonas) { tx_pon(&t, "  de los gr\303\241ficos, "); tx_num(&t, c->parece_tejas); tx_pon(&t, " tiles en "); tx_num(&t, c->parece_zonas);
+                           tx_pon(&t, " zonas no se vieron al jugar pero lo parecen (tiles/parece_*.png)\n"); }
+    tx_pon(&t, "  de los datos, "); tx_num(&t, vacio); tx_pon(&t, " bytes son relleno ($FF o $00 seguidos): sitio libre del cartucho\n\n");
+    tx_pon(&t, "archivo a archivo (c\303\263digo, tablas, gr\303\241ficos, paletas, datos, ejecutado):\n");
+    for (uint32_t a = 0; a < narch; a++) {
+        uint32_t ini = a * ARCH_TAM, fin = ini + ARCH_TAM > c->n ? c->n : ini + ARCH_TAM, eb = 0;
+        for (uint32_t i = ini; i < fin; i += 2) if (bit(c->ini, i)) eb += 2;
+        tx_pon(&t, "  rom_"); tx_hex(&t, a, 2); tx_pon(&t, ".asm:");
+        for (int k = 0; k < COB_N; k++) pct(&t, cob[a * COB_N + k], fin - ini);
+        tx_pon(&t, "   ej."); pct(&t, eb, fin - ini); tx_c(&t, '\n');
+    }
+    tx_pon(&t, "\nLo que queda como datos puede ser c\303\263digo al que no se lleg\303\263 (niveles posteriores, saltos calculados que no se\n");
+    tx_pon(&t, "pudieron seguir), gr\303\241ficos comprimidos, textos, mapas o la m\303\272sica. Se monta igual y se puede editar a mano.\n");
+    return mfs_texto(m, "cobertura.txt", &t) ? -1 : 0;
 }
 static void dato_linea(struct tx *t, const uint8_t *p, uint32_t n) { tx_pon(t, "    dc.b "); for (uint32_t i = 0; i < n; i++) { if (i) tx_pon(t, ","); tx_c(t, '$'); tx_hex(t, p[i], 2); } tx_c(t, '\n'); }
 static int hace_codigo(struct cap *c, struct region *rg, uint32_t nr, struct mfs *m, int intento, struct deco_res *r, struct tx *mapa)
@@ -331,16 +598,25 @@ static int hace_codigo(struct cap *c, struct region *rg, uint32_t nr, struct mfs
     if (!codigo || !etiq) { if (codigo) deco_free(codigo); if (etiq) deco_free(etiq); return DECO_E_MEMORIA; }
     dzero(codigo, nb * 2); dzero(etiq, nb);
     if (intento < 2) marca_codigo(c, rg, nr, codigo, etiq);
-    for (uint32_t o = 0; o < c->n; o++) if (bit(etiq, o) && !bit(codigo, o)) quita_bit(etiq, o);   /* etiquetas solo en inicios */
+    if (intento < 2) for (uint32_t i = 0; i < c->ntab; i++) { uint32_t f = c->tab[i].off + c->tab[i].n * (c->tab[i].tipo == TB_L ? 4u : 2u);   /* SOMA_776 */
+        for (uint32_t k = 0; k < nr; k++) if (c->tab[i].off < rg[k].off + rg[k].len && rg[k].off < f) { c->tab[i].n = 0; break; } }
+    uint8_t *tini = (uint8_t *)deco_alloc(nb); if (!tini) { deco_free(codigo); deco_free(etiq); return DECO_E_MEMORIA; }
+    dzero(tini, nb);
+    if (intento < 2) for (uint32_t i = 0; i < c->ntab; i++) if (c->tab[i].n) pon_bit(tini, c->tab[i].off);
+    for (uint32_t o = 0; o < c->n; o++) if (bit(etiq, o) && !bit(codigo, o) && !bit(tini, o)) quita_bit(etiq, o);   /* etiquetas solo en inicios (y tablas) */
     for (uint32_t i = 0; i < nr; i++) for (uint32_t k = 0; k < rg[i].len; k++) quita_bit(etiq, rg[i].off + k);
     struct gen gn; dzero(&gn, sizeof gn); gn.c = c; gn.etiq = etiq; gn.intento = intento;
     uint32_t narch = (c->n + ARCH_TAM - 1) / ARCH_TAM, ir = 0;
+    uint32_t *cob = (uint32_t *)deco_alloc(narch * COB_N * 4);
+    if (!cob) { deco_free(codigo); deco_free(etiq); deco_free(tini); return DECO_E_MEMORIA; }
+    dzero(cob, narch * COB_N * 4);
     for (uint32_t a = 0; a < narch; a++) {
         uint32_t ini = a * ARCH_TAM, fin = ini + ARCH_TAM > c->n ? c->n : ini + ARCH_TAM;
         struct tx t; dzero(&t, sizeof t);
         tx_pon(&t, "; codigo/rom_"); tx_hex(&t, a, 2); tx_pon(&t, ".asm: la ROM de $"); tx_hex(&t, ini, 6); tx_pon(&t, " a $"); tx_hex(&t, fin - 1, 6); tx_pon(&t, " (Motorola 68000).\n");
         tx_pon(&t, "; Hecho por el Deconstructor de SOMA. Lo que se ejecut\303\263 al jugar (y lo que se sigue de ah\303\255) va como instrucciones;\n");
         tx_pon(&t, "; lo dem\303\241s, como datos (dc.b). Las etiquetas (L_000200) son destinos de saltos: su direcci\303\263n.\n");
+        tx_pon(&t, "; Las tablas de saltos van como dc.l L_... (direcciones) o dc.w L_...-L_... (desplazamientos).\n");   /* SOMA_776 */
         tx_pon(&t, "; Los tama\303\261os van siempre (.b .w .l; los saltos .s o .w) para que salgan los mismos bytes. Se puede editar:\n");
         tx_pon(&t, "; \302\253Reconstruir\302\273 lo vuelve a montar. Si cambias el tama\303\261o de algo, lo de detr\303\241s se mueve.\n\n");
         tx_pon(&t, "    rom $"); tx_hex(&t, ini, 6); tx_pon(&t, "\n    org $"); tx_hex(&t, ini, 6); tx_pon(&t, "\n\n");
@@ -351,6 +627,25 @@ static int hace_codigo(struct cap *c, struct region *rg, uint32_t nr, struct mfs
             int en_rg = ir < nr && rg[ir].off == o;
             uint32_t sig = ir < nr && rg[ir].off < fin ? rg[ir].off : fin;
             int l = 0;
+            if (!en_rg && bit(tini, o)) {                                  /* SOMA_776: una tabla de saltos */
+                const struct tabla *tb = 0; for (uint32_t i = 0; i < c->ntab; i++) if (c->tab[i].off == o && c->tab[i].n) { tb = &c->tab[i]; break; }
+                uint32_t paso = tb && tb->tipo == TB_L ? 4 : 2;
+                if (tb && o + tb->n * paso <= sig) {
+                    if (np) { dato_linea(&t, pend, np); r->datos += np; np = 0; }
+                    if (!intento && bit(etiq, o)) { char e[16]; nombre_etiq(e, o); tx_pon(&t, e); tx_pon(&t, ":\n"); }
+                    tx_pon(&t, "    ; tabla de saltos ("); tx_num(&t, tb->n); tx_pon(&t, tb->tipo == TB_L ? " direcciones)\n" : " desplazamientos)\n");
+                    for (uint32_t k = 0; k < tb->n; k++) {
+                        uint32_t e = o + k * paso, d = tb->tipo == TB_L ? be32(c->rom + e) : (tb->base + (uint32_t)(int32_t)(int16_t)be16(c->rom + e)) & 0xFFFFFFu;
+                        int con = !intento && d < c->n && bit(etiq, d) && (tb->tipo == TB_L || bit(etiq, tb->base));
+                        tx_pon(&t, tb->tipo == TB_L ? "    dc.l " : "    dc.w ");
+                        if (con) { char e1[16]; nombre_etiq(e1, d); tx_pon(&t, e1); if (tb->tipo == TB_W) { nombre_etiq(e1, tb->base); tx_c(&t, '-'); tx_pon(&t, e1); } }
+                        else { tx_c(&t, '$'); if (tb->tipo == TB_L) tx_hex(&t, be32(c->rom + e), 8); else tx_hex(&t, be16(c->rom + e), 4); }
+                        tx_c(&t, '\n');
+                    }
+                    cob[a * COB_N + COB_TABLA] += tb->n * paso;
+                    o += tb->n * paso; continue;
+                }
+            }
             if (!en_rg && bit(codigo, o)) { l = instr_ok(c, o, c->n, 0, 0); if (o + (uint32_t)l > sig) l = 0; }
             int lab = !intento && !en_rg && l && bit(etiq, o);
             if ((en_rg || l || np == 16) && np) { dato_linea(&t, pend, np); r->datos += np; np = 0; }
@@ -358,16 +653,21 @@ static int hace_codigo(struct cap *c, struct region *rg, uint32_t nr, struct mfs
             if (o == 0x200 && a == 0) tx_pon(&t, "    ; aqu\303\255 suele empezar el programa (el vector de arranque dice d\303\263nde)\n");
             if (en_rg) {
                 struct region *q = &rg[ir];
-                if (q->tipo == RG_GRAF) { tx_pon(&t, "    incpng \""); tx_pon(&t, q->archivo); tx_pon(&t, "\", 4bpp, "); tx_num(&t, q->ntejas); tx_c(&t, '\n'); }
+                if (q->tipo == RG_GRAF) {
+                    if (q->archivo[6] == 'p') tx_pon(&t, "    ; parecen gr\303\241ficos: no se vieron al jugar\n");
+                    tx_pon(&t, "    incpng \""); tx_pon(&t, q->archivo); tx_pon(&t, "\", 4bpp, "); tx_num(&t, q->ntejas); tx_c(&t, '\n'); }
                 else { tx_pon(&t, "    incpal \""); tx_pon(&t, q->archivo); tx_pon(&t, "\", 16\n"); }
+                cob[a * COB_N + (q->tipo == RG_GRAF ? COB_GRAF : COB_OTRO)] += q->len;
                 o += q->len; ir++; continue;
             }
             if (l) {
                 char ins[160]; m68_dis(c->rom + o, c->n - o, o, ins, sizeof ins, etiqueta, &gn, 0);
                 tx_pon(&t, "    "); tx_pon(&t, ins); tx_c(&t, '\n');
+                cob[a * COB_N + COB_CODIGO] += (uint32_t)l;
                 r->instrucciones++; o += (uint32_t)l; continue;
             }
             pend[np++] = c->rom[o]; o++;
+            cob[a * COB_N + COB_DATOS]++;
         }
         if (np) { dato_linea(&t, pend, np); r->datos += np; }
         char ruta[40]; struct tx rn; dzero(&rn, sizeof rn); tx_pon(&rn, "codigo/rom_"); tx_hex(&rn, a, 2); tx_pon(&rn, ".asm"); dcp(ruta, rn.d ? rn.d : "", sizeof ruta); tx_libera(&rn);
@@ -375,8 +675,9 @@ static int hace_codigo(struct cap *c, struct region *rg, uint32_t nr, struct mfs
         tx_pon(mapa, "archivo "); tx_pon(mapa, ruta); tx_c(mapa, '\n');
         r->codigo_archivos++;
     }
-    deco_free(codigo); deco_free(etiq);
-    return 0;
+    int x = cobertura(c, m, cob, narch);
+    deco_free(codigo); deco_free(etiq); deco_free(tini); deco_free(cob);
+    return x ? DECO_E_MEMORIA : 0;
 }
 
 /* ---------------------------------------------------------------- el sonido */
@@ -481,6 +782,8 @@ static const char *const LEEME =
     "fondos/        el plano A de la pantalla, entero, con sus colores. Igual que los sprites.\n"
     "paletas/       paletas.png (las que se vieron) y pal_XXXXXX.txt: las de la ROM, editables (16 colores $0BGR).\n"
     "musica/        cada escena (lo que suena entre silencios) en VGM (YM2612 y SN76489, como la consola) y en WAV.\n"
+    "cobertura.txt  cu\303\241nto de la ROM es c\303\263digo, tablas de saltos, gr\303\241ficos o datos, y cu\303\241nto se ejecut\303\263 al jugar.\n"
+    "               tiles/parece_*.png: gr\303\241ficos que no se vieron al jugar pero lo parecen (si no lo eran, dan igual).\n"
     "reconstruida.md  la ROM vuelta a montar (tras \302\253Reconstruir\302\273).\n\n"
     "La m\303\272sica se cambia en el c\303\263digo (los datos del motor de sonido del juego); el VGM y el WAV son para escucharla.\n";
 static void texto_cab(struct tx *t, const char *et, const uint8_t *p, uint32_t n)
@@ -518,12 +821,114 @@ static void libera_cap(struct cap *c)
     if (c->fon_ult) deco_free(c->fon_ult);
     if (c->ev) deco_free(c->ev);
     if (c->wav) deco_free(c->wav);
+    if (c->tab) deco_free(c->tab);
+    if (c->tabmap) deco_free(c->tabmap);
     for (uint32_t i = 0; i < c->nspr; i++) { deco_free(c->spr[i].px); deco_free(c->spr[i].c); }
     for (uint32_t i = 0; i < c->nfon; i++) { deco_free(c->fon[i].px); deco_free(c->fon[i].c); }
 }
 static void dos(struct tx *t, uint32_t v) { if (v < 100) tx_c(t, '0'); if (v < 10) tx_c(t, '0'); tx_num(t, v); }
 void deco_md_suelta(void *cap) { struct cap *c = (struct cap *)cap; if (c) { libera_cap(c); deco_free(c); } }
 static const uint32_t *grises16(void) { static uint32_t g[16]; for (int i = 0; i < 16; i++) { uint32_t v = (uint32_t)(255 - i * 255 / 15); g[i] = 0xFF000000u | v << 16 | v << 8 | v; } return g; }
+/* SOMA_776_DECO_MD_COMPLETO: los graficos que no se vieron al jugar, como en la Game Boy (775), con tiles de 4 bits por pixel
+ * (32 bytes: 8 filas de 8 pixeles, dos por byte). En un dibujo de verdad casi ningun pixel esta solo (tiene al lado, arriba o
+ * abajo otro de su color), hay pocos colores y las filas se repiten; en el codigo y los datos no. Se descartan ademas las tablas
+ * de palabras (columnas 0 y 4 fijas, numeros seguidos, bytes con signo pequenos). Una zona: 8 o mas seguidos, 3 de cada 4 que
+ * lo parecen, tan parecidos en vertical como en horizontal, y con filas repetidas (lo comprimido no repite nada). */
+static int teja_parece4(const uint8_t *b)
+{
+    int ceros = 0, unos = 0; for (int k = 0; k < 32; k++) { if (!b[k]) ceros++; else if (b[k] == 0xFF) unos++; }
+    if (ceros >= 24 || unos >= 24) return -1;                       /* casi vacio (o relleno): ni si ni no */
+    uint8_t p[8][8]; uint32_t usados = 0; int cero = 0, pe = 0, pos = 0, neg = 0, txt = 0, fuera = 0;
+    for (int y = 0; y < 8; y++) for (int x = 0; x < 4; x++) { uint8_t v = b[y * 4 + x]; p[y][x * 2] = v >> 4; p[y][x * 2 + 1] = v & 15; }
+    for (int k = 0; k < 32; k++) {
+        if (b[k] >= 0x20 && b[k] < 0x7F) { txt++; if ((b[k] & 15) < 2 || (b[k] & 15) > 7) fuera++; }
+        if (b[k] <= 4 || b[k] >= 0xFC) pe++;
+        if (b[k] >= 1 && b[k] <= 4) pos = 1;
+        if (b[k] >= 0xFC) neg = 1;
+    }
+    if (pe >= 28 && pos && neg) return 0;
+    if (txt >= 28 && fuera >= 8) return 0;                          /* un texto (un dibujo con los colores 2 a 7 tambien es ASCII) */                            /* bytes con signo pequenos: velocidades, choques... */
+    int inc = 0; for (int k = 0; k + 3 < 32; k += 2) if ((uint16_t)(be16(b + k + 2)) == (uint16_t)(be16(b + k) + 1)) inc++;
+    if (inc >= 3) return 0;                                         /* numeros seguidos: un mapa de tiles */
+    int col = p[0][0], fija = 1; uint32_t otras = 0;
+    for (int y = 0; y < 8; y++) { if (p[y][0] != col || p[y][4] != col) fija = 0; for (int x = 0; x < 8; x++) if (x != 0 && x != 4) otras |= 1u << p[y][x]; }
+    int no = 0; for (int k = 0; k < 16; k++) if (otras >> k & 1) no++;
+    if (fija && no >= 3) return 0;                                  /* columnas 0 y 4 fijas: palabras ($0XXX) */
+    int iso = 0, isonz = 0, iso2 = 0, rid = 0;
+    for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) {
+        uint8_t v = p[y][x]; usados |= 1u << v; if (!v) cero++;
+        int vert = (y > 0 && p[y - 1][x] == v) || (y < 7 && p[y + 1][x] == v);
+        int lado = (x > 0 && p[y][x - 1] == v) || (x < 7 && p[y][x + 1] == v);
+        int fuera = (!(x & 1) && x > 0 && p[y][x - 1] == v) || ((x & 1) && x < 7 && p[y][x + 1] == v);   /* al lado, en otro byte */
+        if (!vert && !lado) { iso++; if (v) isonz++; }
+        if (v && !vert && !fuera) iso2++;
+    }
+    for (int y = 1; y < 8; y++) { int ig = 1; for (int x = 0; x < 8; x++) if (p[y][x] != p[y - 1][x]) ig = 0; rid += ig; }
+    int u = 0; for (int k = 0; k < 16; k++) if (usados >> k & 1) u++;
+    int nz = 64 - cero;
+    return iso <= 12 && u <= 12 && rid < 7 && isonz * 4 <= nz && iso2 * 2 <= nz;
+}
+static void parecidos(const uint8_t *b, uint32_t *he, uint32_t *ve)
+{
+    for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) {
+        uint8_t v = (uint8_t)(x & 1 ? b[y * 4 + x / 2] & 15 : b[y * 4 + x / 2] >> 4);
+        if (x < 7) { uint8_t w = (uint8_t)(x & 1 ? b[y * 4 + x / 2 + 1] >> 4 : b[y * 4 + x / 2] & 15); if (v == w) (*he)++; }
+        if (y > 0) { uint8_t w = (uint8_t)(x & 1 ? b[(y - 1) * 4 + x / 2] & 15 : b[(y - 1) * 4 + x / 2] >> 4); if (v == w) (*ve)++; }
+    }
+}
+static void ordena32(uint32_t *a, uint32_t n)
+{
+    for (uint32_t h = n / 2; h > 0; h /= 2) for (uint32_t i = h; i < n; i++) { uint32_t t = a[i], j = i; while (j >= h && a[j - h] > t) { a[j] = a[j - h]; j -= h; } a[j] = t; }
+}
+static uint32_t parecen_graficos(struct cap *c, const uint8_t *ocupa0, struct region *rg, uint32_t nr, uint32_t maxr)
+{
+    uint32_t nb = c->n / 8 + 1;
+    uint8_t *ocupa = (uint8_t *)deco_alloc(nb); if (!ocupa) return nr;
+    dmov(ocupa, ocupa0, nb);
+    for (uint32_t i = 0; i < nr; i++) for (uint32_t k = 0; k < rg[i].len; k++) pon_bit(ocupa, rg[i].off + k);
+    for (uint32_t o = 0; o < 0x200 && o < c->n; o++) pon_bit(ocupa, o);   /* los vectores y la cabecera */
+    uint32_t nuevas = 0;
+    for (uint32_t fase = 0; fase < 32 && nr < maxr; fase += 2) {
+        for (uint32_t o = 0x200 + fase; o + 32 <= c->n && nr < maxr; ) {
+            int ocu = 0; for (int k = 0; k < 32; k++) if (bit(ocupa, o + (uint32_t)k)) { ocu = 1; break; }
+            if (ocu || teja_parece4(c->rom + o) != 1) { o += 32; continue; }
+            /* una zona: se para en algo ocupado, en otro archivo de 64 KB, tras 3 que no lo parecen o 8 vacios */
+            uint32_t ini = o, ult = o, malos = 0, vacios = 0;
+            for (uint32_t q = o; q + 32 <= c->n && q / ARCH_TAM == ini / ARCH_TAM && (q + 31) / ARCH_TAM == ini / ARCH_TAM; q += 32) {
+                int ocq = 0; for (int k = 0; k < 32; k++) if (bit(ocupa, q + (uint32_t)k)) { ocq = 1; break; }
+                if (ocq) break;
+                int v = teja_parece4(c->rom + q);
+                if (v == 1) { ult = q; malos = 0; vacios = 0; }
+                else if (v == 0) { if (++malos >= 3) break; }
+                else if (++vacios >= 8) break;
+            }
+            uint32_t n = (ult - ini) / 32 + 1, si = 0, no = 0, he = 0, ve = 0;
+            for (uint32_t q = ini; q <= ult; q += 32) { int v = teja_parece4(c->rom + q); if (v == 1) si++; else if (v == 0) no++; parecidos(c->rom + q, &he, &ve); }
+            int vale = n >= 8 && si * 4 >= (si + no) * 3 && ve * 5 >= he * 4 && ve <= he * 2;
+            if (vale) {                                                 /* filas repetidas: al menos 8 de cada 100 */
+                uint32_t nf = n * 8, rep = 0; uint32_t *f = (uint32_t *)deco_alloc(nf * 4);
+                if (!f) vale = 0;
+                else {
+                    for (uint32_t k = 0; k < nf; k++) f[k] = be32(c->rom + ini + k * 4);
+                    ordena32(f, nf);
+                    for (uint32_t k = 0; k < nf; ) { uint32_t j = k; while (j < nf && f[j] == f[k]) j++; if (j - k > 1) rep += j - k; k = j; }
+                    deco_free(f);
+                    vale = rep * 100 >= nf * 8;
+                }
+            }
+            if (vale) {
+                struct region *r = &rg[nr++]; r->off = ini; r->len = n * 32; r->tipo = RG_GRAF; r->ntejas = n;
+                nombre_off(r->archivo, sizeof r->archivo, "tiles/parece_", ini, ".png");
+                for (uint32_t k = 0; k < r->len; k++) pon_bit(ocupa, ini + k);
+                c->parece_zonas++; c->parece_tejas += n; nuevas++;
+            }
+            o = ult + 32;
+        }
+    }
+    if (nuevas) for (uint32_t a = 1; a < nr; a++) { struct region t = rg[a]; uint32_t b = a; while (b > 0 && rg[b - 1].off > t.off) { rg[b] = rg[b - 1]; b--; } rg[b] = t; }
+    deco_free(ocupa);
+    return nr;
+}
 int deco_md_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const char *ficha, const struct deco_es *es,
                     struct mfs *m, struct deco_res *r, char *err, uint32_t cap_err, int intento, void **captura)
 {
@@ -554,7 +959,7 @@ int deco_md_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
     uint8_t *ocupa = 0;
     if (intento < 2) {
         uint32_t nb = n / 8 + 1; uint8_t *cod = (uint8_t *)deco_alloc(nb * 2), *et = (uint8_t *)deco_alloc(nb);
-        if (cod && et) { dzero(cod, nb * 2); dzero(et, nb); marca_codigo(c, 0, 0, cod, et); ocupa = (uint8_t *)deco_alloc(nb); if (ocupa) for (uint32_t i = 0; i < nb; i++) ocupa[i] = cod[i] | cod[nb + i]; }
+        if (cod && et) { dzero(cod, nb * 2); dzero(et, nb); marca_codigo(c, 0, 0, cod, et); ocupa = (uint8_t *)deco_alloc(nb); if (ocupa) for (uint32_t i = 0; i < nb; i++) ocupa[i] = (uint8_t)(cod[i] | cod[nb + i] | c->ini[i] | (c->tabmap ? c->tabmap[i] : 0)); }
         if (cod) deco_free(cod);
         if (et) deco_free(et);
     }
@@ -562,6 +967,8 @@ int deco_md_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
     struct region *rg = (struct region *)deco_alloc(4096 * (uint32_t)sizeof *rg);
     if (!rg) { if (ocupa) deco_free(ocupa); return DECO_E_MEMORIA; }
     uint32_t nr = intento >= 2 ? 0 : busca_regiones(c, ocupa, rg, 4096);
+    c->parece_zonas = c->parece_tejas = 0;
+    if (ocupa && intento < 2) nr = parecen_graficos(c, ocupa, rg, nr, 4096);   /* SOMA_776 */
     if (ocupa) deco_free(ocupa);
     r->rom_tam = n; r->tiles_vistos = c->ntv; r->sprites = c->nspr; r->fondos = c->nfon; r->paletas = c->npal;
     int fallo = 0;
@@ -649,7 +1056,8 @@ int deco_md_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
         tx_pon(&t, "titulo: "); tx_pon(&t, nombre); tx_pon(&t, "\nconsola: Mega Drive\n");
         tx_pon(&t, "tama\303\261o: "); tx_num(&t, n); tx_pon(&t, " bytes\ncrc32: "); tx_hex(&t, deco_crc32(rom, n), 8); tx_pon(&t, "\nsha256: "); tx_sha(&t, rom, n); tx_c(&t, '\n');
         cab_md(&t, rom, n);
-        tx_pon(&t, "\n# c\303\263mo se hizo\njugado: "); tx_num(&t, CUADROS); tx_pon(&t, " cuadros (30 segundos) con pulsaciones de mando a ratos\n");
+        tx_pon(&t, "\n# c\303\263mo se hizo\njugado: "); tx_num(&t, CUADROS); tx_pon(&t, " cuadros (30 segundos) con pulsaciones de mando a ratos, y ");
+        tx_num(&t, c->cuadros_expl); tx_pon(&t, " explorando por ramas ("); tx_num(&t, c->ramas); tx_pon(&t, " partidas guardadas); ver cobertura.txt\n");   /* SOMA_776 */
         tx_pon(&t, "ejecutado: "); tx_num(&t, r->ejecutado); tx_pon(&t, " bytes (inicios de instrucci\303\263n)\ninstrucciones: "); tx_num(&t, r->instrucciones); tx_pon(&t, "\ndatos: "); tx_num(&t, r->datos); tx_pon(&t, " bytes\n");
         tx_pon(&t, "graficos: "); tx_num(&t, r->graficos); tx_pon(&t, " regiones, "); tx_num(&t, r->tiles_rom); tx_pon(&t, " tiles (de "); tx_num(&t, r->tiles_vistos); tx_pon(&t, " vistos; "); tx_num(&t, r->tiles_fuera); tx_pon(&t, " no est\303\241n tal cual en la ROM)\n");
         tx_pon(&t, "sprites: "); tx_num(&t, r->sprites); tx_pon(&t, "\nfondos: "); tx_num(&t, r->fondos); tx_pon(&t, "\npaletas: "); tx_num(&t, r->paletas); tx_pon(&t, "\nmusica: "); tx_num(&t, r->musicas); tx_pon(&t, " escenas\n");

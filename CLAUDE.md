@@ -467,6 +467,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   tablas de `jp hl`, despachadores) y `cobertura.txt`, todo en `deco_gb.c`.  <!-- SOMA_774_DECO_COMPLETO -->
 - **775** Deconstructor completo (2): `teja_parece`/`parecen_graficos` (deco_gb.c) sacan como `tiles/parece_*.png` las zonas con
   forma de tiles que no se vieron.  <!-- SOMA_775_DECO_GRAFICOS -->
+- **776** Deconstructor completo (3), Mega Drive: `explora` (ramas; se guarda la partida en el cuadro en que aparece código
+  nuevo), `traza_tramo`/`lee_tabla`/`tabla_bra` (vectores y tablas de saltos del 68000, en `c->tab`; `hace_codigo` las escribe
+  como `dc.l`/`dc.w`), `teja_parece4`/`parecen_graficos` (4bpp; ajustado con los ejemplos de SGDK) y `cobertura` en deco_md.c.
+  <!-- SOMA_776_DECO_MD_COMPLETO -->
 
 Para trabajar en Consolas:
 
@@ -514,8 +518,8 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   - un informe de cobertura.
 
   Primero Game Boy, luego Mega Drive, luego una consola por parche (NES, Master System y Game Gear, Super Nintendo...).
-  Hecho: 774 Game Boy (explorar por ramas, seguir el código sin ejecutarlo, cobertura.txt) y 775 sus gráficos que no se vieron.
-  Sigue: la Mega Drive con lo mismo.
+  Hecho: 774 Game Boy (explorar por ramas, seguir el código sin ejecutarlo, cobertura.txt), 775 sus gráficos que no se vieron
+  y 776 todo ello en la Mega Drive. Sigue: la NES con lo mismo (y luego Master System y Game Gear, Super Nintendo...).
 - **`fuzz_js_541` con clang en Linux:** fallo interno de ASan al liberar memoria del recolector de JavaScript. Con gcc y valgrind
   está limpio, y GitHub no lo ejecuta (`docs/PARCHE_750_GITHUB.md`).
 - Del autor, sin fecha: Amiga 500 y MS-DOS en Consolas (aparcados); lo de «Ideas pendientes» de arriba.

@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_776_DECO_MD_COMPLETO -->
+### Consolas: el Deconstructor completo (3): Mega Drive (776)
+- Lo mismo que la Game Boy: explora por ramas con partidas guardadas, sigue el código desde los vectores y por las tablas de
+  saltos del 68000 (`dc.l L_…`, `dc.w L_…-L_…`, tablas de `bra.w`), saca como `tiles/parece_*.png` las zonas con forma de tiles
+  de 4 bits que no se vieron y deja `cobertura.txt`. Ver `docs/PARCHE_776_DECO_MD_COMPLETO.md`.
+
 <!-- SOMA_775_DECO_GRAFICOS -->
 ### Consolas: el Deconstructor completo (2): los gráficos que no se vieron (775)
 - Las zonas de la ROM con forma de tiles que no salieron al jugar también son PNG editables (`tiles/parece_*.png`). Ver
