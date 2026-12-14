@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-611 documentos.
+612 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 798 | [la Juegoteca, sin repintar de más](PARCHE_798_JUEGOTECA_FLUIDA.md) |
 | 797 | [el CRT y los modos de imagen, en dos núcleos y sin cálculos repetidos](PARCHE_797_CRT.md) |
 | 796 | [el camino del cuadro](PARCHE_796_CAMINO.md) |
 | 795 | [el ritmo con sonido](PARCHE_795_RITMO.md) |

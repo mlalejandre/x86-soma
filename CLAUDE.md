@@ -443,6 +443,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **797** el CRT con su tabla por tamano (`crt_tabla`, en `tmp` y `crt_m`) y los modos de imagen por filas en dos nucleos
   (`ef_prepara`/`ef_filas`; en `emusvc.c`, `lanza_mitad`/`filtra_cuadro`). Un modo nuevo que solo mire su fila de origen se
   reparte solo; si necesita una pasada sobre toda la imagen, `ef_prepara` debe devolver 0. `EMU_VERSION` 8.  <!-- SOMA_797_CRT -->
+- **798** la Juegoteca: las cajas sin caratula se guardan dibujadas (`pinta_caja_guardada`, 64, por tamano y tema); `fb_line_aa`
+  solo hace la raiz en el borde. Un tic de la ventana nunca debe pedir repintar en cada latido (8 ms) para un parpadeo: solo
+  cuando cambia la fase.  <!-- SOMA_798_JUEGOTECA_FLUIDA -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

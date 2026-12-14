@@ -1505,6 +1505,30 @@ int main(int argc, char **argv)
         CK(abajo > 20 && T.cur <= 8, "SOMA_749: la flecha abajo baja una linea y la de arriba vuelve cerca de donde estaba");
         g_sel = 0; g_modo = MO_FICHA; pinta(); g_modo = MO_BIBLIO;
     }
+    {   /* SOMA_798_JUEGOTECA_FLUIDA: las cajas de los juegos sin caratula se dibujan una vez y despues se copian; sale igual punto a
+         * punto que dibujandolas cada vez, en dos tamanos, con el desplazamiento a medias (tarjetas cortadas por arriba) y con tema claro */
+        g_modo = MO_BIBLIO; g_jv = JV_TODO; g_bus[0] = 0; tf_set(&g_tfbus, ""); g_it_hecho = 0; g_mx = g_my = -1;
+        static const int T[2][2] = { { 1100, 760 }, { 1920, 1080 } };
+        int ow = g_ww, oh = g_hh, malos = 0;
+        uint32_t *a = malloc((size_t)1920 * 1080 * 4);
+        for (int k = 0; k < 4; k++) {
+            g_ww = g_fbw = T[k & 1][0]; g_hh = g_fbh = T[k & 1][1]; fb_reset_clip();
+            fb_tema_pon(k >= 2); g_scroll = g_scroll_v = k == 1 ? 137 : 0;
+            g_cj_on = 1; pinta(); uint32_t h0 = g_cj_hechas, c0 = g_cj_copiadas;
+            pinta(); memcpy(a, g_fb, (size_t)g_fbw * g_fbh * 4);
+            CK(g_cj_hechas == h0 && g_cj_copiadas > c0, "SOMA_798: la segunda vez, las cajas se copian (no se dibujan)");
+            g_cj_on = 0; pinta(); g_cj_on = 1;
+            int d = 0; for (int i = 0; i < g_fbw * g_fbh; i++) if (a[i] != g_fb[i]) d++;
+            if (d) { malos++; printf("   %dx%d (paso %d): %d puntos distintos\n", g_fbw, g_fbh, k, d); }
+        }
+        CK(g_cj_hechas > 8 && malos == 0, "SOMA_798: las cajas guardadas salen igual que dibujandolas");
+        {   int fase0 = g_rd_fase, n = 0; uint64_t t0 = g_ult_tick;          /* una ROM bajando: un segundo de latidos de 8 ms */
+            g_rd_fase = 2; for (int i = 0; i < 125; i++) { g_ult_tick += 8; n += rd_tick(); }
+            g_rd_fase = fase0; g_ult_tick = t0; (void)rd_tick();
+            CK(n >= 1 && n <= 3, "SOMA_798: con una ROM bajando, 2 repintados por segundo (no 62)"); }
+        free(a); fb_tema_pon(0); g_scroll = g_scroll_v = 0;
+        g_ww = g_fbw = ow; g_hh = g_fbh = oh; fb_reset_clip(); pinta();
+    }
     {   /* SOMA_746_SIN_SOLAPES: las pantallas de Consolas, en 800x600, 1100x760 y 1920x1080 */
         g_modo = MO_BIBLIO; g_jv = JV_TODO; g_bus[0] = 0; tf_set(&g_tfbus, ""); g_jt_tengo = 0; g_jt_genero = -1; g_it_hecho = 0; g_scroll = g_scroll_v = 0;
         CK(mira_solapes("todos") == 0, "SOMA_746: Todos los juegos no se pisa");

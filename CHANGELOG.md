@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_798_JUEGOTECA_FLUIDA -->
+### Consolas: la Juegoteca, sin repintar de más (798)
+- Las cajas de los juegos sin carátula se dibujan una vez y después solo se copian (salen igual), las líneas suavizadas de todo el
+  escritorio son unas 9 veces más rápidas con el mismo resultado, y mientras bajan carátulas o una ROM la ventana ya no se repinta
+  60 veces por segundo. Pintar la Juegoteca a 1920×1080 cuesta algo más de la mitad que antes. Ver
+  `docs/PARCHE_798_JUEGOTECA_FLUIDA.md`.
+
 <!-- SOMA_797_CRT -->
 ### Consolas: el CRT y los modos de imagen, en dos núcleos (797)
 - El CRT calculaba en cada cuadro la curvatura del cristal, el perfil de las líneas y la viñeta, que no dependen del juego: ahora van

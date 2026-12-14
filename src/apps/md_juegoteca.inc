@@ -605,7 +605,11 @@ static int jc_tick(void)
         else avisa_t("Ninguno de esos juegos tiene car\303\241tula en libretro-thumbnails (o sus ROM no tienen el nombre de No-Intro).", 1);
         r = 1;
     }
-    if (total && hechas < total) r = r || (g_ult_tick / 500) % 2;        /* el progreso */
+    /* el progreso. SOMA_798_JUEGOTECA_FLUIDA: antes, mientras bajaban, repintaba la ventana entera en cada latido (cada 8 ms) durante
+     * medio segundo de cada segundo; ahora cuando avanza y cada medio segundo */
+    {   static int fase = -1, hechas_ant = -1;
+        if (total && hechas < total) { int f = (int)(g_ult_tick / 500) % 2; if (f != fase || hechas != hechas_ant) { fase = f; hechas_ant = hechas; r = 1; } }
+        else { fase = -1; hechas_ant = -1; } }
     return r;
 }
 /* ---------------------------------------------------------------- SOMA_728_CAJAS: la caratula hecha aqui, como una caja de la epoca
@@ -715,6 +719,50 @@ static void pinta_caja(int x, int y, int w, int h, const struct jt_item *t, uint
         if (an) { char a[8]; a[0] = 0; num(a, sizeof a, an); txc(x + 10, y + h - pie + 22, w - 20, 22, a, 12, 0x00F8FAFCu, WF_BOLD); }
     } else if (an) { char a[8]; a[0] = 0; num(a, sizeof a, an); txc(x + 6, y + h - pie, w - 12, pie, a, 10, 0x00E5E7EBu, 0); }
 }
+/* SOMA_798_JUEGOTECA_FLUIDA: la caja de un juego sin caratula (pinta_caja) es un dibujo vectorial con decenas de lineas y circulos
+ * suavizados, el titulo con sombra, el genero y el ano: en el perfil de la Juegoteca, mas de la mitad de lo que cuesta pintarla. Y
+ * se pintaba entera cada vez que algo cambiaba (el raton pasa a otra tarjeta, cada paso del desplazamiento suave). Ahora se dibuja
+ * una vez, en una imagen aparte (fb_target_begin), y despues solo se copia. La caja es opaca y su dibujo no depende de donde
+ * este, asi que sale igual punto a punto. Se guardan las CJ_N ultimas usadas (cada una con su tamano y su tema). */
+#define CJ_N 64
+static struct { uint32_t *px; int w, h, tema; uint32_t clave, uso; } g_cj[CJ_N];
+static uint32_t g_cj_uso, g_cj_hechas, g_cj_copiadas;                    /* para las pruebas: cuantas se dibujaron y cuantas se copiaron */
+static int g_cj_on = 1;                                                  /* 0: sin guardar (la prueba compara las dos) */
+static uint32_t cj_clave(const struct jt_item *t, const char *ti, uint32_t col, const struct jt_ficha_consola *c)
+{
+    uint32_t h = caja_hash(ti);
+    h = (h ^ (uint32_t)t->consola) * 16777619u; h = (h ^ (uint32_t)(t->cat + 1)) * 16777619u; h = (h ^ (uint32_t)(t->lib + 1)) * 16777619u;
+    h = (h ^ col) * 16777619u; h = (h ^ (uint32_t)it_anio(t)) * 16777619u;
+    if (c) h = (h ^ caja_hash(c->nombre)) * 16777619u;
+    if (t->cat >= 0) h = (h ^ caja_hash(jt_juego(t->cat)->genero)) * 16777619u;
+    return h;
+}
+static void pinta_caja_guardada(int x, int y, int w, int h, const struct jt_item *t, uint32_t col, const struct jt_ficha_consola *c)
+{
+#ifdef WEB_HOST_TEST
+    if (g_zona_on) { pinta_caja(x, y, w, h, t, col, c); return; }    /* la prueba de solapes mira lo que se dibuja */
+#endif
+    if (!g_cj_on || fb_target_on() || w <= 0 || h <= 0 || w > 1024 || h > 1024) { pinta_caja(x, y, w, h, t, col, c); return; }
+    char tmp[96]; const char *ti = it_titulo(t, tmp, sizeof tmp);
+    uint32_t k = cj_clave(t, ti, col, c); int tema = fb_tema_puesto();
+    int libre = 0;
+    for (int i = 0; i < CJ_N; i++) {
+        if (g_cj[i].px && g_cj[i].clave == k && g_cj[i].w == w && g_cj[i].h == h && g_cj[i].tema == tema) {
+            g_cj[i].uso = ++g_cj_uso; g_cj_copiadas++;
+            fb_blit(x, y, g_cj[i].px, w, h, w);
+            return;
+        }
+        if (g_cj[i].uso < g_cj[libre].uso) libre = i;                    /* la que hace mas que no se usa (o una vacia) */
+    }
+    if (g_cj[libre].px && (g_cj[libre].w != w || g_cj[libre].h != h)) { kfree(g_cj[libre].px); g_cj[libre].px = 0; }
+    if (!g_cj[libre].px) g_cj[libre].px = (uint32_t *)kmalloc((size_t)w * (size_t)h * 4u);
+    if (!g_cj[libre].px) { pinta_caja(x, y, w, h, t, col, c); return; } /* sin memoria: como antes */
+    fb_target_begin(g_cj[libre].px, (uint32_t)w, (uint32_t)h);
+    pinta_caja(0, 0, w, h, t, col, c);
+    fb_target_end();
+    g_cj[libre].w = w; g_cj[libre].h = h; g_cj[libre].tema = tema; g_cj[libre].clave = k; g_cj[libre].uso = ++g_cj_uso; g_cj_hechas++;
+    fb_blit(x, y, g_cj[libre].px, w, h, w);
+}
 /* SOMA_760_CARATULAS_YA: que al desplazar ya esten. Las dos filas de debajo de lo que se ve y la de encima, con prioridad (la ventana
  * las pide como si fueran a verse); y, en reposo, poco a poco el resto de la lista desde donde se esta (solo si cabe en la cache: no
  * saca nada). El hilo de las caratulas siempre hace antes lo que se ve. */
@@ -753,7 +801,7 @@ static void pinta_caratula(int x, int y, int w, int h, const struct jt_item *t)
         }
         jc_despierta();
     }
-    pinta_caja(x, y, w, h, t, col, c);                                   /* SOMA_728_CAJAS: una caja de verdad, hecha aqui */
+    pinta_caja_guardada(x, y, w, h, t, col, c);                          /* SOMA_728_CAJAS: una caja de verdad, hecha aqui (SOMA_798: y guardada) */
     if (t->lib < 0) fb_fill_rect_alpha(x, y, w, h, 0x70000000u);         /* no la tienes: atenuada */
 }
 
@@ -1220,7 +1268,12 @@ static int rd_pide(int consola, int cat_, int libre, const char *url, const char
 /* en cada tick: si acabo, a la biblioteca */
 static int rd_tick(void)
 {
-    if (__atomic_load_n(&g_rd_fase, __ATOMIC_ACQUIRE) != 3) return g_rd_fase == 2 && (g_ult_tick / 500) % 2;
+    if (__atomic_load_n(&g_rd_fase, __ATOMIC_ACQUIRE) != 3) {           /* SOMA_798_JUEGOTECA_FLUIDA: cada medio segundo (antes, en cada latido de cada medio segundo) */
+        static int fase = -1; int f = (int)(g_ult_tick / 500) % 2;
+        if (g_rd_fase != 2) { fase = -1; return 0; }
+        if (f == fase) return 0;
+        fase = f; return 1;
+    }
     g_rd_fase = 0;
     if (g_rd_bien) { char er[160]; if (lib_lista_vincula(g_rd_ruta, g_rd.libre >= 0 ? -1 : g_rd.cat, -1, er, sizeof er)) { lib_anade(g_rd_ruta, g_rd_tam, 0); lib_lista_guarda(); }   /* SOMA_738: la del juego de la ficha */
                      g_it_hecho = 0; g_bajar_url = 0; g_url_txt[0] = 0; tf_set(&g_tfurl, ""); avisa(g_rd_msg);

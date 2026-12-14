@@ -1830,6 +1830,9 @@ void fb_line_aa(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t width16,
     fb_damage(cx, cy, cw, ch);
     uint32_t *target = fb_target();
     int64_t vx = x1 - x0, vy = y1 - y0, len2 = vx * vx + vy * vy;
+    int64_t ll = (int64_t)hw * 16 + 128;                              /* SOMA_798: la cobertura es ll - d (d en 1/256 px) */
+    if (ll <= 0) return;
+    uint64_t ll2 = (uint64_t)(ll * ll); int64_t lk = (ll * ll + 255) / 256, lf2 = ll > 255 ? (ll - 255) * (ll - 255) : -1;
     for (int32_t py = cy; py < cy + ch; ++py) {
         uint32_t *row = target + (uint32_t)py * fb_cur_w;
         int64_t qy = (int64_t)py * 16 + 8 - y0;
@@ -1840,12 +1843,21 @@ void fb_line_aa(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t width16,
                 int64_t t = qx * vx + qy * vy;
                 if (t <= 0) d2 = qx * qx + qy * qy;
                 else if (t >= len2) { int64_t ex = qx - vx, ey = qy - vy; d2 = ex * ex + ey * ey; }
-                else { int64_t cr = qx * vy - qy * vx; d2 = (cr * cr) / len2; }
+                else { int64_t cr = qx * vy - qy * vx, c2 = cr * cr; if (c2 >= lk * len2) continue; d2 = c2 / len2; }   /* SOMA_798: lejos, sin dividir */
             }
-            int32_t d = (int32_t)ui_isqrt64((uint64_t)d2 << 8);     /* 1/256 px */
-            int32_t c = (hw * 16 + 128 - d);                        /* cobertura *256 */
-            if (c <= 0) continue;
-            uint32_t a = c >= 256 ? amax : ((uint32_t)c * amax) >> 8;
+            /* SOMA_798_JUEGOTECA_FLUIDA: la raiz cuadrada (32 vueltas) se hacia en todos los puntos de la caja de la linea, tambien en
+             * los que quedan lejos (en una diagonal, casi todos) y en los del centro. Ahora solo en el borde: d = raiz(v) entera,
+             * asi que la cobertura c = L - d es <= 0 si v >= L*L, y >= 256 si v < (L-255)^2. Sale exactamente lo mismo */
+            uint64_t v = (uint64_t)d2 << 8;
+            if (v >= ll2) continue;
+            uint32_t a;
+            if ((int64_t)v < lf2) a = amax;
+            else {
+                int32_t d = (int32_t)ui_isqrt64(v);                 /* 1/256 px */
+                int32_t c = (hw * 16 + 128 - d);                    /* cobertura *256 */
+                if (c <= 0) continue;
+                a = c >= 256 ? amax : ((uint32_t)c * amax) >> 8;
+            }
             ui_mix(row + px, rgb, a);
         }
     }
