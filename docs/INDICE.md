@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-609 documentos.
+610 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 796 | [la ISO se compila en GitHub](PARCHE_796_ISO_CI.md) |
 | 795 | [seguridad de red: lo que llega de fuera, comprobado](PARCHE_795_SEGURIDAD_RED.md) |
 | 794 | [el dock, una solapa que sale del borde](PARCHE_794_DOCK_SOLAPA.md) |
 | 793 | [el Deconstructor completo (20): Neo Geo Pocket](PARCHE_793_DECO_NGP.md) |

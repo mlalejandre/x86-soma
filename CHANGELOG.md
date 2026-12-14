@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_796_ISO_CI -->
+### La ISO se compila en GitHub (796)
+- `.github/workflows/iso.yml`: a mano (Actions > ISO > Run workflow) o al subir una etiqueta `v*`, GitHub compila x86_64 con
+  `-Werror`, pasa el presupuesto de la imagen y deja `soma.iso` y `soma.elf` como *artifact* (30 días). No sustituye a
+  `publicar.py` ni crea Releases. Ver `docs/PARCHE_796_ISO_CI.md`.
+
 <!-- SOMA_795_SEGURIDAD_RED -->
 ### Red: lo que llega de fuera, comprobado (795)
 - Una descarga HTTPS con `Content-Length` o `chunked` que se corta a medias ya no se da por completa: se marca `WN_CORTE_RED` y el
