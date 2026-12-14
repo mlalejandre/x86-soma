@@ -813,6 +813,7 @@ Y la Neo Geo Pocket (y la Color), con su TLCS-900/H (793); ver `docs/PARCHE_793_
 Seguridad de red (795): descargas truncadas, respuesta de `netsvc`, x509 (`keyCertSign`/`pathLen`/EKU) y fecha, la pizarra del panel, CRC y DHCP; ver `docs/PARCHE_795_SEGURIDAD_RED.md`.  <!-- SOMA_795_SEGURIDAD_RED -->
 La ISO se compila en GitHub (796): Actions > ISO > Run workflow, o al subir una etiqueta `v*`; ver `docs/PARCHE_796_ISO_CI.md`.  <!-- SOMA_796_ISO_CI -->
 IA (797): «Local o API» funciona con Groq y DeepSeek (API compatible con OpenAI) y la imagen puede llevar el modelo local LFM2.5-350M; ver `docs/PARCHE_797_IA_API_LOCAL.md`.  <!-- SOMA_797_IA_API_LOCAL -->
+La imagen del pendrive se construye en GitHub (798): Actions > Imagen del pendrive > Run workflow; ver `docs/PARCHE_798_IMAGEN_CI.md`.  <!-- SOMA_798_IMAGEN_CI -->
 
 Se juegan con el teclado o con **mandos USB** (los HID, como DualShock 4, DualSense, 8BitDo o los genéricos, y los Xbox 360 y
 Xbox One / Series por cable; dos jugadores). El botón **Mandos** muestra los conectados, el mando en vivo y deja cambiar cada

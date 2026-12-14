@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_798_IMAGEN_CI -->
+### La imagen del pendrive se construye en GitHub (798)
+- `.github/workflows/imagen.yml`: a mano (Actions > Imagen del pendrive > Run workflow) o al subir una etiqueta `v*`, GitHub compila
+  x86_64, baja el modelo local LFM2.5-350M (parche 797) y deja `imagen/soma-*-x86_64-usb.img.xz`, su `.sha256` y `LEEME.md` como
+  *artifact*; si se pide, crea la Release `imagen-<fecha>`. Ver `docs/PARCHE_798_IMAGEN_CI.md`.
+
 <!-- SOMA_797_IA_API_LOCAL -->
 ### IA: modelo local en la imagen y API compatible con OpenAI (Groq, DeepSeek…) (797)
 - El proveedor **Local o API** sirve para una API compatible con OpenAI en internet: con una dirección `https://` fuera de la red

@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-611 documentos.
+612 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 798 | [la imagen del pendrive se construye en GitHub](PARCHE_798_IMAGEN_CI.md) |
 | 797 | [IA: un modelo local que viene puesto y API compatible (Groq, DeepSeek…)](PARCHE_797_IA_API_LOCAL.md) |
 | 796 | [la ISO se compila en GitHub](PARCHE_796_ISO_CI.md) |
 | 795 | [seguridad de red: lo que llega de fuera, comprobado](PARCHE_795_SEGURIDAD_RED.md) |

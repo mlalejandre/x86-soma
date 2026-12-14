@@ -1,0 +1,63 @@
+name: Imagen del pendrive
+
+# SOMA_798_IMAGEN_CI: construye en GitHub la imagen del pendrive que se graba con balenaEtcher o Rufus (la de imagen/), sin el Mac.
+# A mano (Actions > Imagen del pendrive > Run workflow) deja la imagen como artifact; si se marca "publicar" (o se sube una
+# etiqueta v*) la adjunta a una Release imagen-AAAA-MM-DD. Incluye el modelo local LFM2.5-350M (229 MiB) salvo que se desmarque.
+# La ISO del nucleo (soma.iso) es otro flujo: .github/workflows/iso.yml (parche 796).
+
+on:
+  workflow_dispatch:
+    inputs:
+      modelo:
+        description: 'Incluir el modelo local LFM2.5-350M (229 MiB)'
+        type: boolean
+        default: true
+      publicar:
+        description: 'Publicar la imagen como Release (imagen-AAAA-MM-DD)'
+        type: boolean
+        default: false
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  imagen:
+    name: Imagen del pendrive (x86_64, UEFI)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc g++ make binutils python3 python3-pil \
+            grub-common grub-efi-amd64-bin xorriso mtools
+      - name: Modelo local (LFM2.5-350M)
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.modelo }}
+        run: python3 tools/baja_lfm2.py
+      - name: Compilar y crear la imagen
+        run: python3 construyeimagen.py --carpeta --local
+      - name: Guardar la imagen
+        uses: actions/upload-artifact@v4
+        with:
+          name: soma-imagen-pendrive
+          path: |
+            imagen/soma-*-x86_64-usb.img.xz
+            imagen/soma-*-x86_64-usb.img.xz.sha256
+            imagen/LEEME.md
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publicar la Release
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.publicar) || startsWith(github.ref, 'refs/tags/') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="imagen-$(date -u +%Y-%m-%d)"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" imagen/soma-*-x86_64-usb.img.xz imagen/soma-*-x86_64-usb.img.xz.sha256 imagen/LEEME.md --clobber
+          else
+            gh release create "$tag" imagen/soma-*-x86_64-usb.img.xz imagen/soma-*-x86_64-usb.img.xz.sha256 imagen/LEEME.md \
+              --target "$GITHUB_SHA" --title "Imagen de SOMA $tag" --latest \
+              --notes "Imagen de SOMA lista para grabar en un pendrive con balenaEtcher o Rufus. Instrucciones: imagen/LEEME.md"
+          fi
