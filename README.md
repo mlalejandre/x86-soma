@@ -805,6 +805,7 @@ Y el Atari 7800, con las páginas de MARIA en hojas editables (786); ver `docs/P
 Y la Neo Geo (.neo), con los sprites y la capa fija editables (787); ver `docs/PARCHE_787_DECO_NG.md`.  <!-- SOMA_787_DECO_NG -->
 Y la WonderSwan y la Color, con su V30MZ (788); ver `docs/PARCHE_788_DECO_WS.md`.  <!-- SOMA_788_DECO_WS -->
 Y el Atari Lynx, con sus sprites editables (789); ver `docs/PARCHE_789_DECO_LYNX.md`.  <!-- SOMA_789_DECO_LYNX -->
+Y el 32X, con la 68000 y los dos SH-2 en la misma carpeta (790); ver `docs/PARCHE_790_DECO_32X.md`.  <!-- SOMA_790_DECO_32X -->
 
 Se juegan con el teclado o con **mandos USB** (los HID, como DualShock 4, DualSense, 8BitDo o los genéricos, y los Xbox 360 y
 Xbox One / Series por cable; dos jugadores). El botón **Mandos** muestra los conectados, el mando en vivo y deja cambiar cada

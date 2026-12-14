@@ -534,6 +534,12 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   en deco_huc.c (`ENS_C02`). Sprites: `deco_spr` en lynx_suzy.c, `lnx_spr_lee`/`lnx_spr_hace` (cada línea, la forma más corta
   que se lee igual) e `incpng ruta, lynx, bpp, literal, bytes, lineas...` con `.bin` al lado si hace falta. `codigo/cargador.txt`
   con `lynx_descifra`. `.lyx` sin cabecera.  <!-- SOMA_789_DECO_LYNX -->
+- **790** Deconstructor completo (17), 32X: `deco_sh2.c` (SH-2: `sh2_dis`, `sh2_retardo`, `sh2_ensambla` por fuerza bruta: las
+  65536 agrupadas por la forma del texto sin números, `CUBOS`; saltos y cargas pc, directos) y `deco_32x.c`: `traza68` (ventanas
+  $000000/$880000/$900000, RAM por búsqueda) y `trazash` ($02000000; SDRAM por búsqueda, `struct esp`, el trozo de `$3D4` primero);
+  `reclama` guarda en `cl` el `struct dt` (procesador y dirección menos sitio) de cada instrucción; `pon_trozos`; pools de `mov.l`
+  con etiqueta y `dl` si llevan a código. `cpu sh2` en deco.c; `deco_md_sumas` también para el 32X; `deco_traza` en sh2.h.
+  <!-- SOMA_790_DECO_32X -->
 
 Para trabajar en Consolas:
 
@@ -583,8 +589,8 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   Primero Game Boy, luego Mega Drive, luego una consola por parche (NES, Master System y Game Gear, Super Nintendo...).
   Hecho: 774 Game Boy (explorar por ramas, seguir el código sin ejecutarlo, cobertura.txt), 775 sus gráficos que no se vieron
   776 todo ello en la Mega Drive, 777 la NES, 778 Master System y Game Gear, 779 Super Nintendo, 780 PC Engine, 781 Game Boy
-  Advance, 782 Atari 2600, 783 SG-1000, 784 MSX, 785 ColecoVision, 786 Atari 7800, 787 Neo Geo, 788 WonderSwan y 789 Lynx. Siguen las demás
-  (Neo Geo Pocket, 32X...), una por parche.
+  Advance, 782 Atari 2600, 783 SG-1000, 784 MSX, 785 ColecoVision, 786 Atari 7800, 787 Neo Geo, 788 WonderSwan, 789 Lynx y 790 32X. Siguen las
+  demás (Neo Geo Pocket...), una por parche.
 - **`fuzz_js_541` con clang en Linux:** fallo interno de ASan al liberar memoria del recolector de JavaScript. Con gcc y valgrind
   está limpio, y GitHub no lo ejecuta (`docs/PARCHE_750_GITHUB.md`).
 - Del autor, sin fecha: Amiga 500 y MS-DOS en Consolas (aparcados); lo de «Ideas pendientes» de arriba.

@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_790_DECO_32X -->
+### Consolas: el Deconstructor completo (17): 32X (790)
+- Los juegos del 32X entran en el Deconstructor con todo: el programa de la 68000 y el de los dos SH-2 en la misma carpeta, cada
+  trozo con su procesador y su dirección (también lo que se ejecuta en la SDRAM, buscado en la ROM). Un desensamblador y
+  ensamblador nuevo del SH-2 (ida y vuelta exacta), las cargas relativas a pc con etiqueta, las casillas de la Mega Drive en PNG,
+  la suma de la cabecera, fotos, WAV, exploración por ramas y `cobertura.txt`. Ver `docs/PARCHE_790_DECO_32X.md`.
+
 <!-- SOMA_789_DECO_LYNX -->
 ### Consolas: el Deconstructor completo (16): Atari Lynx (789)
 - Los juegos del Lynx entran en el Deconstructor con todo. Como el Lynx copia el cartucho a la RAM antes de ejecutarlo, el código

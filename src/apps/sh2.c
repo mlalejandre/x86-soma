@@ -724,6 +724,7 @@ int sh2_paso(struct sh2 *c)
     if (c->t >= c->t_evento) temporizadores(c);
     if ((c->irl || c->oc_nivel) && interrupcion(c)) return (int)(c->t - t0);
     if (c->dormido) { c->t += 1; return 1; }
+    if (c->deco_traza) c->deco_traza(c->deco_ctx, c->pc);              /* SOMA_790 */
     uint16_t op = busca(c, c->pc);
     c->pc += 2;
     ejecuta(c, op);
@@ -741,6 +742,7 @@ void sh2_corre(struct sh2 *c, int64_t hasta)
             c->saltado += s; c->t += s;
             continue;
         }
+        if (c->deco_traza) c->deco_traza(c->deco_ctx, c->pc);          /* SOMA_790 */
         uint16_t op = busca(c, c->pc);
         c->pc += 2;
         ejecuta(c, op);

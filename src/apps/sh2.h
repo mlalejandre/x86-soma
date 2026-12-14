@@ -42,6 +42,9 @@ struct sh2 {
     int (*espera)(void *ctx, uint32_t a);      /* ciclos de espera de una lectura de datos en el bus (puede ser 0) */
     struct sh2 *otro;              /* el otro SH-2 (el puerto serie) */
     struct sh2_zona zona[SH2_ZONAS];
+    /* SOMA_790_DECO_32X: el Deconstructor mira cada instruccion (0 = nadie); no va en las partidas */
+    void (*deco_traza)(void *ctx, uint32_t pc);
+    void *deco_ctx;
 };
 #define SH2_ESTADO ((uint32_t)__builtin_offsetof(struct sh2, ctx))
 

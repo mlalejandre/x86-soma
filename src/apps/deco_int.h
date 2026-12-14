@@ -50,7 +50,7 @@ uint32_t fnv(const uint8_t *p, uint32_t n);
 uint32_t *hoja_hace(int fmt, const uint8_t *d, uint32_t ntejas, const uint32_t *col, uint32_t *w, uint32_t *h);
 
 /* el ensamblador */
-enum { ENS_LR = 1, ENS_68K = 2, ENS_6502 = 3, ENS_Z80 = 4, ENS_65816 = 5, ENS_HUC = 6, ENS_ARM = 7, ENS_V30 = 8, ENS_C02 = 9 };   /* SOMA_788: el V30MZ de la WonderSwan */   /* SOMA_779: el 65C816; SOMA_780: el HuC6280; SOMA_781: el ARM7TDMI (modo: arm/thumb) */
+enum { ENS_LR = 1, ENS_68K = 2, ENS_6502 = 3, ENS_Z80 = 4, ENS_65816 = 5, ENS_HUC = 6, ENS_ARM = 7, ENS_V30 = 8, ENS_C02 = 9, ENS_SH2 = 10 };   /* SOMA_788: el V30MZ de la WonderSwan */   /* SOMA_779: el 65C816; SOMA_780: el HuC6280; SOMA_781: el ARM7TDMI (modo: arm/thumb) */
 struct simbolo { char nombre[40]; int32_t v; };
 struct ens {
     const struct deco_es *es;
@@ -162,4 +162,12 @@ void deco_lynx_suelta(void *captura);
 int  lnx_spr_lee(const uint8_t *d, uint32_t n, int bpp, int lit, uint8_t *px, uint32_t ancho_max, uint32_t lineas_max, uint32_t *w, uint32_t *h, int *nq, uint32_t *lq, uint32_t *bytes);
 int  lnx_spr_hace(const uint8_t *px, uint32_t w, uint32_t h, int bpp, int lit, int nq, const uint32_t *lq, uint8_t *o, uint32_t cap);
 uint32_t lnx_gris(int bpp, int v);                                               /* el gris de un color (0xFF: fuera de la linea) */
+/* SOMA_790_DECO_32X: el 32X (deco_32x.c; la 68000 de deco_68k.c y el SH-2 de deco_sh2.c). El SH-2: 2 bytes (big endian) o 0;
+ * destino: el del salto o la llamada (0xFFFFFFFF si no se sabe); flujo: DECO_FL_*; sh2_retardo: 1 si lleva ranura de retardo */
+int  sh2_dis(const uint8_t *b, uint32_t n, uint32_t pc, char *o, uint32_t cap, const char *(*etiqueta)(void *, uint32_t), void *ctx, uint32_t *destino, int *flujo);
+int  sh2_retardo(const uint8_t *b);
+int  sh2_ensambla(const char *lin, uint32_t pc, int (*sim)(void *, const char *, int32_t *), void *ctx, uint8_t *out, const char **err);
+int  deco_32x_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const char *ficha, const struct deco_es *es,
+                      struct mfs *m, struct deco_res *r, char *err, uint32_t cap_err, int intento, void **captura);
+void deco_32x_suelta(void *captura);
 #endif
