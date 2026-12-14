@@ -88,6 +88,9 @@ struct c64 {
     uint32_t pantalla[C64_ANCHO * C64_ALTO];
     uint32_t *destino;
     char titulo[40];
+    /* SOMA_791_DECO_C64: el Deconstructor mira cada instruccion (0 = nadie); no va en las partidas */
+    void (*deco_traza)(void *ctx, uint16_t pc);
+    void *deco_ctx;
 };
 
 /* rom: el .prg, .t64, .d64 o .crt; kernal, basic (8 KB) y chargen (4 KB). 0 bien, -1 el archivo no vale, -2 faltan las ROM */
@@ -103,6 +106,7 @@ uint32_t c64_estado_guarda(const struct c64 *m, uint8_t *b, uint32_t cap);
 int  c64_estado_carga(struct c64 *m, const uint8_t *b, uint32_t n);
 /* piezas (pruebas y c64_vic.c / c64_sid.c) */
 uint8_t c64_lee(struct c64 *m, uint16_t a);
+int  c64_vista(const struct c64 *m, uint16_t a);   /* SOMA_791: lo que ve la CPU en a, sin tocar nada: el byte, -1 la E/S o -2 una ROM del C64 */
 void c64_esc(struct c64 *m, uint16_t a, uint8_t v);
 uint8_t c64_vic_lee_mem(const struct c64 *m, uint16_t a);   /* lo que ve el VIC (14 bits dentro de su banco) */
 void c64_vic_linea(struct c64 *m);                          /* pinta la linea m->raster */

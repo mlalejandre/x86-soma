@@ -151,6 +151,19 @@ uint8_t c64_lee(struct c64 *m, uint16_t a)
     }
     return m->ram[a];
 }
+int c64_vista(const struct c64 *m, uint16_t a)
+{
+    int c = cfg(m), lo = c & 1, hi = (c >> 1) & 1, ch = (c >> 2) & 1;
+    switch (a >> 12) {
+    case 0x0: if (a < 2) return -1; break;
+    case 0x8: case 0x9: { const uint8_t *r = roml(m); if (r && lo && hi) return r[a & 0x1FFF]; break; }
+    case 0xA: case 0xB: { const uint8_t *r = romh(m); if (r && hi) return r[a & 0x1FFF]; if (lo && hi && m->basic) return -2; break; }
+    case 0xD: if (!(lo || hi)) break; return ch ? -1 : -2;
+    case 0xE: case 0xF: if (hi && m->kernal) return -2; break;
+    default: break;
+    }
+    return m->ram[a];
+}
 void c64_esc(struct c64 *m, uint16_t a, uint8_t v)
 {
     if (a == 0) { m->ddr = v; return; }
@@ -444,6 +457,7 @@ static void corre(struct c64 *m, int ciclos)
     while (m->credito > 0) {
         if (m->cpu.pc == 0xF4A5 && trampa_load(m)) { m->credito -= 30; continue; }
         m->cpu.irq = m->irq_vic || (m->cia[0].icr & 0x80);
+        if (m->deco_traza) m->deco_traza(m->deco_ctx, m->cpu.pc);          /* SOMA_791 */
         int c = c6502_paso(&m->cpu);
         if (c <= 0) c = 2;
         m->credito -= c;

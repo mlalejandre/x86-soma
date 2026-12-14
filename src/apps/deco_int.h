@@ -170,4 +170,12 @@ int  sh2_ensambla(const char *lin, uint32_t pc, int (*sim)(void *, const char *,
 int  deco_32x_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const char *ficha, const struct deco_es *es,
                       struct mfs *m, struct deco_res *r, char *err, uint32_t cap_err, int intento, void **captura);
 void deco_32x_suelta(void *captura);
+/* SOMA_791_DECO_C64: el Commodore 64 (deco_c64.c; el 6510 es el 6502 de deco_6502.c). Los sprites: c64_spr_png/c64_spr_bytes */
+int  deco_c64_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const char *ficha, const struct deco_es *es,
+                      struct mfs *m, struct deco_res *r, char *err, uint32_t cap_err, int intento, void **captura);
+void deco_c64_suelta(void *captura);
+const char *deco_c64_ext(const uint8_t *d, uint32_t n);                          /* "crt", "t64", "d64" o "prg" */
+uint32_t c64_spr_gris(int mc, int v);
+void c64_spr_png(const uint8_t *d, int mc, uint32_t *px, uint32_t w, uint32_t x0);
+void c64_spr_bytes(const uint32_t *px, uint32_t w, uint32_t x0, int mc, uint8_t *d);
 #endif
