@@ -178,4 +178,9 @@ const char *deco_c64_ext(const uint8_t *d, uint32_t n);                         
 uint32_t c64_spr_gris(int mc, int v);
 void c64_spr_png(const uint8_t *d, int mc, uint32_t *px, uint32_t w, uint32_t x0);
 void c64_spr_bytes(const uint32_t *px, uint32_t w, uint32_t x0, int mc, uint8_t *d);
+/* SOMA_792_DECO_CPC: el Amstrad CPC (deco_cpc.c; el Z80 de deco_z80.c) */
+int  deco_cpc_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const char *ficha, const struct deco_es *es,
+                      struct mfs *m, struct deco_res *r, char *err, uint32_t cap_err, int intento, void **captura);
+void deco_cpc_suelta(void *captura);
+const char *deco_cpc_ext(const uint8_t *d, uint32_t n);                          /* "sna" o "dsk" */
 #endif

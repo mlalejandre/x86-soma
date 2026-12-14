@@ -807,6 +807,7 @@ Y la WonderSwan y la Color, con su V30MZ (788); ver `docs/PARCHE_788_DECO_WS.md`
 Y el Atari Lynx, con sus sprites editables (789); ver `docs/PARCHE_789_DECO_LYNX.md`.  <!-- SOMA_789_DECO_LYNX -->
 Y el 32X, con la 68000 y los dos SH-2 en la misma carpeta (790); ver `docs/PARCHE_790_DECO_32X.md`.  <!-- SOMA_790_DECO_32X -->
 Y el Commodore 64 (cartuchos, programas, cintas y discos), con tu KERNAL (791); ver `docs/PARCHE_791_DECO_C64.md`.  <!-- SOMA_791_DECO_C64 -->
+Y el Amstrad CPC (instantáneas y discos), con tu ROM del sistema (792); ver `docs/PARCHE_792_DECO_CPC.md`.  <!-- SOMA_792_DECO_CPC -->
 
 Se juegan con el teclado o con **mandos USB** (los HID, como DualShock 4, DualSense, 8BitDo o los genéricos, y los Xbox 360 y
 Xbox One / Series por cable; dos jugadores). El botón **Mandos** muestra los conectados, el mando en vivo y deja cambiar cada

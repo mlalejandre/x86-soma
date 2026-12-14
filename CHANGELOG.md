@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_792_DECO_CPC -->
+### Consolas: el Deconstructor completo (19): Amstrad CPC (792)
+- Las instantáneas (.sna) y los discos (.dsk) del Amstrad CPC entran en el Deconstructor, jugados con tu ROM del sistema: el código
+  del Z80 por trozos (lo que se ejecuta desde la RAM, buscado en el archivo), fotos, WAV del AY, exploración por ramas y
+  `cobertura.txt`. Ver `docs/PARCHE_792_DECO_CPC.md`.
+
 <!-- SOMA_791_DECO_C64 -->
 ### Consolas: el Deconstructor completo (18): Commodore 64 (791)
 - Los juegos del Commodore 64 (.crt, .prg, .t64 y .d64) entran en el Deconstructor con todo, jugados con tu KERNAL: el código del

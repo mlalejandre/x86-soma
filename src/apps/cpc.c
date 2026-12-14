@@ -43,6 +43,12 @@ uint8_t cpc_lee(struct cpc *c, uint16_t a)
     if (s == 3 && !(c->rmr & 8)) return (c->rom_arriba == 7 && c->amsdos ? c->amsdos : c->basic)[a & 0x3FFF];
     return c->ram[(uint32_t)BANCOS[c->ram_cfg & 7][s] * 0x4000u + (a & 0x3FFFu)];
 }
+int cpc_vista(const struct cpc *c, uint16_t a)
+{
+    int s = a >> 14;
+    if ((s == 0 && !(c->rmr & 4)) || (s == 3 && !(c->rmr & 8))) return -2;
+    return c->ram[(uint32_t)BANCOS[c->ram_cfg & 7][s] * 0x4000u + (a & 0x3FFFu)];
+}
 void cpc_esc(struct cpc *c, uint16_t a, uint8_t v) { c->ram[(uint32_t)BANCOS[c->ram_cfg & 7][a >> 14] * 0x4000u + (a & 0x3FFFu)] = v; }
 
 /* ---------------------------------------------------------------- el teclado y el tecleo del arranque */
@@ -223,6 +229,7 @@ static int linea(struct cpc *c)
     c->us += 64;
     while (c->us > 0) {
         int acepta = c->z.irq && c->z.iff1 && !c->z.ei;
+        if (c->deco_traza) c->deco_traza(c->deco_ctx, c->z.pc);           /* SOMA_792 */
         int t = z80_paso(&c->z);
         if (t <= 0) t = 4;
         if (acepta) { c->z.irq = 0; c->cuenta_int &= 0x1F; }        /* la Gate Array ve el acuse: quita el bit 5 */

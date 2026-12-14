@@ -71,6 +71,9 @@ struct cpc {
     uint32_t pantalla[CPC_ANCHO * CPC_ALTO];
     uint32_t *destino;
     char titulo[40];
+    /* SOMA_792_DECO_CPC: el Deconstructor mira cada instruccion (0 = nadie); no va en las partidas */
+    void (*deco_traza)(void *ctx, uint16_t pc);
+    void *deco_ctx;
 };
 
 /* rom: el .dsk o el .sna; sis: 32 KB (sistema y BASIC, del 6128 o del 464); amsdos: 16 KB o 0 (sin el, los discos no van).
@@ -90,6 +93,7 @@ int  cpc_es_sna(const uint8_t *d, uint32_t n);
 int  cpc_arranque(const struct cpc *c, char *o, uint32_t cap);
 /* piezas (pruebas y el Deconstructor) */
 uint8_t cpc_lee(struct cpc *c, uint16_t a);
+int  cpc_vista(const struct cpc *c, uint16_t a);   /* SOMA_792: lo que ve la CPU en a: el byte de la RAM o -2 si es la ROM */
 void cpc_esc(struct cpc *c, uint16_t a, uint8_t v);
 uint8_t cpc_ent(struct cpc *c, uint16_t p);
 void cpc_sal(struct cpc *c, uint16_t p, uint8_t v);

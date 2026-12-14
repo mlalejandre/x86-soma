@@ -546,6 +546,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   en el archivo; `incpng ruta, c64spr, n, mc, relleno...` (`c64_spr_png`/`c64_spr_bytes`) y `1bpp`. BIOS: kernal+basic+chargen
   seguidos (`deco_pide_bios("c64")`; md_deco con `busca_bios(&EMU_C64, 1..3)`). `deco_c64_ext` nombra la reconstruida.
   <!-- SOMA_791_DECO_C64 -->
+- **792** Deconstructor completo (19), Amstrad CPC: `deco_cpc.c`, el de 791 con el Z80 (`z80_dis`/`z80_flujo`/`z80_ensambla`) y
+  `cpc_vista` (cpc.c); sin gráficos. BIOS: 12 bytes con los largos (sistema, AMSDOS, BASIC) y detrás las tres
+  (`deco_pide_bios("cpc")`; md_deco con `busca_bios(&EMU_CPC, 1..3)`). `deco_cpc_ext`: .sna o .dsk.  <!-- SOMA_792_DECO_CPC -->
 
 Para trabajar en Consolas:
 
@@ -595,8 +598,8 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   Primero Game Boy, luego Mega Drive, luego una consola por parche (NES, Master System y Game Gear, Super Nintendo...).
   Hecho: 774 Game Boy (explorar por ramas, seguir el código sin ejecutarlo, cobertura.txt), 775 sus gráficos que no se vieron
   776 todo ello en la Mega Drive, 777 la NES, 778 Master System y Game Gear, 779 Super Nintendo, 780 PC Engine, 781 Game Boy
-  Advance, 782 Atari 2600, 783 SG-1000, 784 MSX, 785 ColecoVision, 786 Atari 7800, 787 Neo Geo, 788 WonderSwan, 789 Lynx, 790 32X y 791 Commodore
-  64. Siguen las demás (Amstrad CPC, Neo Geo Pocket, Neo Geo CD, Mega CD), una por parche.
+  Advance, 782 Atari 2600, 783 SG-1000, 784 MSX, 785 ColecoVision, 786 Atari 7800, 787 Neo Geo, 788 WonderSwan, 789 Lynx, 790 32X, 791 Commodore 64
+  y 792 Amstrad CPC. Siguen las demás (Neo Geo Pocket, Neo Geo CD, Mega CD), una por parche.
 - **`fuzz_js_541` con clang en Linux:** fallo interno de ASan al liberar memoria del recolector de JavaScript. Con gcc y valgrind
   está limpio, y GitHub no lo ejecuta (`docs/PARCHE_750_GITHUB.md`).
 - Del autor, sin fecha: Amiga 500 y MS-DOS en Consolas (aparcados); lo de «Ideas pendientes» de arriba.

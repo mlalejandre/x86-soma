@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-605 documentos.
+606 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 792 | [el Deconstructor completo (19): Amstrad CPC](PARCHE_792_DECO_CPC.md) |
 | 791 | [el Deconstructor completo (18): Commodore 64](PARCHE_791_DECO_C64.md) |
 | 790 | [el Deconstructor completo (17): 32X](PARCHE_790_DECO_32X.md) |
 | 789 | [el Deconstructor completo (16): Atari Lynx](PARCHE_789_DECO_LYNX.md) |
