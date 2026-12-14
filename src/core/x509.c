@@ -30,6 +30,8 @@ const char *x509_err_name(int e)
     case X509_E_NOTCA: return "un certificado intermedio no es de autoridad";
     case X509_E_TOOLONG: return "cadena de certificados demasiado larga";
     case X509_E_CV: return "el servidor no demuestra tener la clave del certificado";
+    case X509_E_NOHORA: return "no se puede comprobar el certificado porque la fecha del equipo no esta puesta";
+    case X509_E_EKU: return "el certificado no sirve para servir paginas HTTPS";
     default: return "error de certificado";
     }
 }
@@ -438,12 +440,19 @@ static const uint8_t OID_P256[]       = { 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x
 static const uint8_t OID_P384[]       = { 0x2B, 0x81, 0x04, 0x00, 0x22 };
 static const uint8_t OID_BASIC[]      = { 0x55, 0x1D, 0x13 };
 static const uint8_t OID_SAN[]        = { 0x55, 0x1D, 0x11 };
+/* SOMA_795_SEGURIDAD_RED: keyUsage (2.5.29.15), extendedKeyUsage (2.5.29.37) y el OID de serverAuth (1.3.6.1.5.5.7.3.1). */
+static const uint8_t OID_KEYUSAGE[]   = { 0x55, 0x1D, 0x0F };
+static const uint8_t OID_EKU[]        = { 0x55, 0x1D, 0x25 };
+static const uint8_t OID_SERVERAUTH[] = { 0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x01 };
 
 /* ================================================================ X.509 */
 enum { SIG_NONE = 0, SIG_RSA, SIG_EC };
 struct x509 {
     struct der tbs, issuer, subject, spki, sig, san;      /* tbs/issuer/subject/spki: elemento completo (con cabecera) */
     int sig_kind, sig_hash, is_ca, has_san;
+    /* SOMA_795_SEGURIDAD_RED: lo que traen basicConstraints, keyUsage y extendedKeyUsage. */
+    int has_ku, key_cert_sign, has_pathlen, has_eku, eku_server;
+    uint8_t pathlen;
     uint64_t not_before, not_after;
     struct x509_key key;
 };
@@ -539,7 +548,29 @@ static int x509_parse(const uint8_t *cert, uint32_t len, struct x509 *c)
             if (der_is(&eo, OID_BASIC, 3)) {
                 struct der bc, b;
                 if (!der_expect(&ev, 0x30, &bc)) return X509_E_FORMAT;
-                if (der_len(&bc) && bc.p[0] == 0x01) { if (!der_get(&bc, &t, &b) || der_len(&b) != 1) return X509_E_FORMAT; c->is_ca = b.p[0] != 0; }
+                if (der_len(&bc) && bc.p[0] == 0x01) {
+                    if (!der_get(&bc, &t, &b) || der_len(&b) != 1) return X509_E_FORMAT;
+                    c->is_ca = b.p[0] != 0;
+                    if (der_len(&bc)) {                                     /* SOMA_795_SEGURIDAD_RED: pathLenConstraint */
+                        if (!der_get(&bc, &t, &b) || t != 0x02 || der_len(&b) == 0 || der_len(&b) > 2) return X509_E_FORMAT;
+                        uint32_t v = 0; for (uint32_t q = 0; q < der_len(&b); ++q) v = (v << 8) | b.p[q];
+                        c->has_pathlen = 1; c->pathlen = v > 255 ? 255 : (uint8_t)v;
+                    }
+                }
+            } else if (der_is(&eo, OID_KEYUSAGE, 3)) {
+                /* SOMA_795_SEGURIDAD_RED: BIT STRING; el bit 5 (0x04 del primer byte de datos) es keyCertSign. */
+                struct der bs;
+                if (!der_expect(&ev, 0x03, &bs) || der_len(&bs) < 2) return X509_E_FORMAT;
+                c->has_ku = 1; c->key_cert_sign = (bs.p[1] & 0x04) != 0;
+            } else if (der_is(&eo, OID_EKU, 3)) {
+                /* SOMA_795_SEGURIDAD_RED: SEQUENCE de OID; interesa serverAuth. */
+                struct der seq, ek;
+                if (!der_expect(&ev, 0x30, &seq)) return X509_E_FORMAT;
+                c->has_eku = 1;
+                while (der_len(&seq)) {
+                    if (!der_expect(&seq, 0x06, &ek)) return X509_E_FORMAT;
+                    if (der_is(&ek, OID_SERVERAUTH, 8)) c->eku_server = 1;
+                }
             } else if (der_is(&eo, OID_SAN, 3)) {
                 if (!der_expect(&ev, 0x30, &c->san)) return X509_E_FORMAT;
                 c->has_san = 1;
@@ -703,6 +734,10 @@ int x509_verify_tls_chain(const uint8_t *msg, uint32_t len, const char *host, ui
     int r = x509_parse(cp[0], cl[0], &cur);
     if (r != X509_OK) return r;
     if (cur.key.type == X509_K_NONE) return X509_E_ALG;
+    /* SOMA_795_SEGURIDAD_RED: sin fecha del equipo no se pueden comprobar las fechas: antes se aceptaba cualquier certificado (tambien
+     * uno caducado) y se presentaba como verificado. Se falla cerrado; para diagnosticar queda soma.tlsverificar=off. */
+    if (!now) return X509_E_NOHORA;
+    if (cur.has_eku && !cur.eku_server) return X509_E_EKU;          /* SOMA_773: la hoja tiene que valer para HTTPS */
     if (!host || !x509_host_ok(&cur, host)) return X509_E_HOST;
     if (leaf) *leaf = cur.key;
     uint8_t used[CHAIN_MAX] = { 1 };
@@ -717,6 +752,8 @@ int x509_verify_tls_chain(const uint8_t *msg, uint32_t len, const char *host, ui
             seen = 1;
             if (!x509_sig_ok(&cur, &cand.key)) continue;
             if (!cand.is_ca) { notca = 1; continue; }
+            if (cand.has_ku && !cand.key_cert_sign) { notca = 1; continue; }             /* SOMA_773: sin keyCertSign no emite */
+            if (cand.has_pathlen && depth > (int)cand.pathlen) { notca = 1; continue; }  /* SOMA_773: pathLenConstraint */
             next = i;
         }
         if (next < 0) return notca ? X509_E_NOTCA : seen ? X509_E_SIG : X509_E_UNTRUSTED;

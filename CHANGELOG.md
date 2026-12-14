@@ -6,6 +6,19 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_795_SEGURIDAD_RED -->
+### Red: lo que llega de fuera, comprobado (795)
+- Una descarga HTTPS con `Content-Length` o `chunked` que se corta a medias ya no se da por completa: se marca `WN_CORTE_RED` y el
+  gestor de descargas la enseña como cortada.
+- La respuesta de `netsvc` se copia acotada a lo que queda del búfer: un servicio aislado comprometido ya no puede hacer que el
+  núcleo lea (y devuelva) memoria suya.
+- `x509` exige `keyCertSign` a los emisores, respeta `pathLenConstraint`, pide `serverAuth` a la hoja si trae EKU y **falla cerrado**
+  si la fecha del equipo no está puesta (`X509_E_NOHORA`); con `soma.tlsverificar=off` se puede seguir navegando sin verificar.
+- El panel HTTP solo sirve la pizarra del agente con la misma condición que `/api/blackboard` (máquina virtual) y escapa el HTML,
+  también en los nombres del explorador.
+- Un archivo de SOMAFS con el CRC malo ya no se carga (antes solo se avisaba; `/etc/init.sh` se ejecuta al arrancar).
+- DHCP: el fin de opciones va siempre en el último byte y ninguna opción se sale de los 300. Ver `docs/PARCHE_795_SEGURIDAD_RED.md`.
+
 <!-- SOMA_794_DOCK_SOLAPA -->
 ### Escritorio: el dock, una solapa que sale del borde (794)
 - El dock deja de ser una pastilla flotante: es una solapa del color de la barra pegada a la esquina de abajo a la derecha (arriba

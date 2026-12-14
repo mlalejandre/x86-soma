@@ -112,8 +112,13 @@ static int fetch_iso(const struct wn_req *rq, struct wn_resp *rs, struct wn_vivo
     if (r == 0) {
         const uint8_t *s = c->out.inline_data; uint32_t avail = c->out.inline_len, k = 0;
         const uint8_t *fld[4]; for (int f = 0; f < 4; ++f) { fld[f] = s + (k < avail ? k : avail); while (k < avail && s[k]) k++; k++; }
-        cpy(rs->ctype, sizeof rs->ctype, fld[0], avail); cpy(rs->charset, sizeof rs->charset, fld[1], avail);
-        cpy(rs->final_url, sizeof rs->final_url, fld[2], avail); cpy(rs->err, sizeof rs->err, fld[3], avail);
+        /* SOMA_795_SEGURIDAD_RED: cada campo se copia desde SU puntero y con lo que queda por delante, no con `avail` entero. Si el
+         * servicio no cierra un campo, fld[] queda al final del bufer y antes se leia mas alla de inline_data (el heap del nucleo)
+         * hasta llenar el destino: un netsvc comprometido devolvia asi memoria del nucleo a la ventana. */
+        cpy(rs->ctype, sizeof rs->ctype, fld[0], avail - (uint32_t)(fld[0] - s));
+        cpy(rs->charset, sizeof rs->charset, fld[1], avail - (uint32_t)(fld[1] - s));
+        cpy(rs->final_url, sizeof rs->final_url, fld[2], avail - (uint32_t)(fld[2] - s));
+        cpy(rs->err, sizeof rs->err, fld[3], avail - (uint32_t)(fld[3] - s));
         if (c->out.status == 0 && c->out.val[0] >= 100 && c->out.val[0] <= 999 && c->out.data_len <= q->max_body) {
             rs->status = c->out.val[0]; rs->redirects = c->out.val[1] < 0 ? 0 : c->out.val[1]; rs->via_gateway = (c->out.val[2] & 1) ? 1 : 0;
             { int64_t f = (int64_t)(((uint64_t)(uint32_t)c->out.val[4] << 32) | (uint32_t)c->out.val[3]); rs->fecha = f > 0 && f < 253402300800LL ? f : 0; }   /* SOMA_587 */

@@ -117,7 +117,7 @@ TEMAS = {
                    "src/apps/gestor_desc.[ch]", "src/apps/gestor_app.[ch]", "src/apps/web_tipo.h", "tests/test_gestor_733.c", "tests/test_gestor_app_733.c", "tests/prueba_descargas_733.py", "docs/PARCHE_733_GESTOR_DESCARGAS.md"],   # SOMA_538_GITHUB
                   "el navegador: motor en ring 3, memoria, imagenes, maquetacion, CSS, JavaScript y Canvas"),   # SOMA_341_NAVEGADOR_MEMORIA
     "red": (["src/net/*.[ch]", "tests/test_red_hostil_340.c", "tests/fuzz_net.c", "tests/test_httpd_policy.c",
-             "docs/PARCHE_340_RED_HOSTIL.md"],
+             "docs/PARCHE_340_RED_HOSTIL.md", "docs/PARCHE_795_SEGURIDAD_RED.md", "tests/test_seg_red_795.py", "tests/test_dhcp_795.c"],
             "la pila de red del nucleo: TCP/IP, DNS, DHCP y el panel web"),   # SOMA_340_RED_HOSTIL
     # SOMA_377_GITHUB: las aplicaciones de los parches 357 a 376
     "contactos": (["src/apps/contactos*.[ch]", "src/agent/shell_contactos.c", "tests/*contactos*_357*", "docs/PARCHE_357_CONTACTOS.md"],

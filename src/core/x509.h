@@ -15,7 +15,10 @@ enum {
     X509_E_HOST,          /* el certificado no es de este sitio */
     X509_E_NOTCA,         /* un certificado intermedio no es de autoridad */
     X509_E_TOOLONG,       /* cadena demasiado larga */
-    X509_E_CV             /* la firma del saludo (CertificateVerify) no es valida: el servidor no tiene la clave del certificado */
+    X509_E_CV,            /* la firma del saludo (CertificateVerify) no es valida: el servidor no tiene la clave del certificado */
+    /* SOMA_795_SEGURIDAD_RED */
+    X509_E_NOHORA,        /* no se sabe la fecha del equipo: no se pueden comprobar las fechas del certificado */
+    X509_E_EKU            /* el certificado no sirve para servir HTTPS (extendedKeyUsage sin serverAuth) */
 };
 const char *x509_err_name(int e);
 
@@ -32,7 +35,9 @@ uint32_t x509_root_count(void);
 int  x509_add_anchors_pem(const char *pem, uint32_t len);
 
 /* Valida la cadena del mensaje Certificate de TLS 1.3 (cuerpo, sin la cabecera de 4 bytes) para `host` en el instante `now` (segundos
- * Unix; 0 = reloj desconocido: no se comprueban las fechas). Si es valida deja en *leaf la clave del servidor (apunta dentro de msg). */
+ * Unix; 0 = reloj desconocido: se rechaza con X509_E_NOHORA, porque sin fecha no se puede saber si un certificado esta caducado).
+ * SOMA_795_SEGURIDAD_RED: ademas exige keyCertSign a los emisores, respeta pathLenConstraint y pide serverAuth a la hoja cuando el
+ * certificado trae extendedKeyUsage. Si es valida deja en *leaf la clave del servidor (apunta dentro de msg). */
 int x509_verify_tls_chain(const uint8_t *msg, uint32_t len, const char *host, uint64_t now, struct x509_key *leaf);
 /* Comprueba el CertificateVerify de TLS 1.3 (cuerpo: esquema u16, longitud u16, firma) sobre la huella de 32 bytes del saludo. */
 int x509_verify_tls_cv(const struct x509_key *leaf, const uint8_t *cv, uint32_t cvlen, const uint8_t transcript_hash[32]);

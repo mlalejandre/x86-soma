@@ -474,7 +474,7 @@ conectada:;
                 }
             }
             if (hl > 0) {
-                if (clen >= 0 && out->len >= (uint32_t)hl + (uint32_t)clen) { fin_ok = out->len == (uint32_t)hl + (uint32_t)clen; break; }
+                if (clen >= 0 && out->len >= (uint32_t)hl + (uint32_t)clen) { fin_ok = 1; break; }   /* SOMA_773: el cuerpo esta entero (si sobran bytes, tambien) */
                 if (chunked && out->len >= 5 && out->len > (uint32_t)hl && !memcmp(out->p + out->len - 5, "0\r\n\r\n", 5)) { fin_ok = 1; break; }
             }
             continue;
@@ -489,6 +489,11 @@ conectada:;
         }
         web_yield();
     }
+    /* SOMA_795_SEGURIDAD_RED: una respuesta con Content-Length o chunked solo vale si llego entera. Si la conexion se cierra antes
+     * (un corte de TCP, o de TLS sin close_notify, que tls13_recv da como fin), antes se devolvia con rc = 0 y corte = 0: un atacante
+     * en la misma red cortaba una descarga a medias y la aplicacion la daba por completa. Se marca como corte de red, que es lo que ya
+     * entienden el gestor de descargas, el cliente del modelo y el navegador. */
+    if (rc == 0 && !g_corte && hl > 0 && !fin_ok && (clen >= 0 || chunked)) g_corte = WN_CORTE_RED;
     kfree(tmp);
     if (rc == 0 && keep_ok && fin_ok && !conn_close && ka_put(ip, port, tls_sni, h, tls)) {   /* SOMA_343: se guarda abierta */
         net_client_unlock();
