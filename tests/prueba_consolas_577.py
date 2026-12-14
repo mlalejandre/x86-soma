@@ -76,6 +76,8 @@ def una(c):
         ordenes += ['megadrive deconstruye /tmp/qemu.gb', '@30000', 'megadrive deconstructor', 'megadrive reconstruye', '@3000', 'megadrive deconstructor']
     if nombre == 'md':                   # SOMA_734_DECONSTRUCTOR_MD: el Deconstructor de la Mega Drive, tambien en el proceso decosvc
         ordenes += ['megadrive deconstruye /tmp/qemu.md', '@60000', 'megadrive deconstructor', 'megadrive reconstruye', '@6000', 'megadrive deconstructor']
+    if nombre == 'nes':                  # SOMA_777_DECO_NES: el Deconstructor de la NES, en el proceso decosvc
+        ordenes += ['megadrive deconstruye /tmp/qemu.nes', '@150000', 'megadrive deconstructor', 'megadrive reconstruye', '@6000', 'megadrive deconstructor']
     ordenes += ['@500', 'megadrive para', '@1500', 'megadrive']
     if nombre == 'md':                   # SOMA_726_JUGADOR: el agente que lanza juegos, por la orden soma (el mismo camino que el orbe)
         ordenes += ['soma pon el ultimo juego', '@6000', 'megadrive', 'megadrive pide pausa el juego', 'megadrive', 'megadrive pide quita la pausa',
@@ -106,7 +108,7 @@ def una(c):
             time.sleep(1); sal = leer()
             if '[CMD] megadrive guarda 2' in sal: break
         captura(ppm)
-        for _ in range(120):   # SOMA_731: el Deconstructor tarda (en QEMU sin aceleracion)
+        for _ in range(240):   # SOMA_731: el Deconstructor tarda (en QEMU sin aceleracion; SOMA_777: la NES, mas)
             time.sleep(1); sal = leer()
             if '[CMD] uptime' in sal and '[CMD-FIN]' in sal.split('[CMD] uptime')[-1]: break
         q.terminate()
@@ -157,10 +159,10 @@ def una(c):
         d1, d2 = bloque('megadrive deconstructor'), bloque('megadrive deconstructor', 2)
         pruebas += [('gb: deconstruido en ring 3 (%s)' % d1.strip()[:90], 'deconstruido en' in d1 and 'ida y vuelta comprobada' in d1),
                     ('gb: reconstruida identica (%s)' % d2.strip()[-60:], 'reconstruida: id\u00e9ntica a la original' in d2)]
-    if nombre == 'md':                   # SOMA_734
+    if nombre in ('md', 'nes'):          # SOMA_734, SOMA_777
         d1, d2 = bloque('megadrive deconstructor'), bloque('megadrive deconstructor', 2)
-        pruebas += [('md: deconstruido en ring 3 (%s)' % d1.strip()[:90], 'deconstruido en' in d1 and 'ida y vuelta comprobada' in d1),
-                    ('md: reconstruida identica (%s)' % d2.strip()[-60:], 'reconstruida: id\u00e9ntica a la original' in d2)]
+        pruebas += [('%s: deconstruido en ring 3 (%s)' % (nombre, d1.strip()[:90]), 'deconstruido en' in d1 and 'ida y vuelta comprobada' in d1),
+                    ('%s: reconstruida identica (%s)' % (nombre, d2.strip()[-60:]), 'reconstruida: id\u00e9ntica a la original' in d2)]
     if nombre == 'snes':
         pruebas += [('snes: imagen CRT filtrada en ring 3 (%s)' % bloque('megadrive imagen').strip(), 'CRT (' in bloque('megadrive imagen') and 'filtrada en el proceso' in bloque('megadrive imagen'))]
     if nombre == 'snesbanco':            # SOMA_759_BANCO_SNES

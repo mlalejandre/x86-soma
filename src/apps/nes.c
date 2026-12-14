@@ -17,6 +17,8 @@ static const uint32_t PALETA[64] = {
     0xF8F8F8, 0x3CBCFC, 0x6888FC, 0x9878F8, 0xF878F8, 0xF85898, 0xF87858, 0xFCA044, 0xF8B800, 0xB8F818, 0x58D854, 0x58F898, 0x00E8D8, 0x787878, 0x000000, 0x000000,
     0xFCFCFC, 0xA4E4FC, 0xB8B8F8, 0xD8B8F8, 0xF8B8F8, 0xF8A4C0, 0xF0D0B0, 0xFCE0A8, 0xF8D878, 0xD8F878, 0xB8F8B8, 0xB8F8D8, 0x00FCFC, 0xF8D8F8, 0x000000, 0x000000 };
 
+uint32_t nes_color(int i) { return PALETA[i & 63]; }   /* SOMA_777_DECO_NES */
+
 /* ================================================================ cartucho y mapeadores */
 static void bancos(struct nes *n)
 {
@@ -537,7 +539,7 @@ void nes_esc(struct nes *n, uint16_t a, uint8_t v)
         if (e) { n->sh_mando[0] = n->botones[0]; n->sh_mando[1] = n->botones[1]; }
         return;
     }
-    if (a <= 0x4017) { sincroniza(n); apu_esc(n, a, v); return; }
+    if (a <= 0x4017) { sincroniza(n); if (n->deco_oye) n->deco_oye(n->deco_ctx, a, v, n->cpu.ciclos); apu_esc(n, a, v); return; }   /* SOMA_777 */
     if (a < 0x6000) return;
     if (a < 0x8000) { if (n->prg_ram_on) { n->prg_ram[a & 0x1FFF] = v; n->prg_ram_sucia = 1; } return; }
     mapper_esc(n, a, v);

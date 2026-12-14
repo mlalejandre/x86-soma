@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_777_DECO_NES -->
+### Consolas: el Deconstructor completo (4): NES (777)
+- La NES entra en el Deconstructor con todo: el 6502 de ida y vuelta, el programa por trozos de 8 KB con su dirección, el CHR
+  como PNG, sprites, fondos, paletas y música (VGM de la APU), exploración por ramas, las tablas de saltos de la NES (truco de
+  `rts`, `jmp (zp)`, despachadores), los gráficos que no se vieron y `cobertura.txt`. Ver `docs/PARCHE_777_DECO_NES.md`.
+
 <!-- SOMA_776_DECO_MD_COMPLETO -->
 ### Consolas: el Deconstructor completo (3): Mega Drive (776)
 - Lo mismo que la Game Boy: explora por ramas con partidas guardadas, sigue el código desde los vectores y por las tablas de

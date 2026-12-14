@@ -792,6 +792,7 @@ Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `doc
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->
 El de Mega Drive hace lo mismo: explora por ramas, sigue las tablas de saltos del 68000, saca los gráficos que no se vieron y deja `cobertura.txt` (776); ver `docs/PARCHE_776_DECO_MD_COMPLETO.md`.  <!-- SOMA_776_DECO_MD_COMPLETO -->
+Y la NES ya se puede deconstruir, con todo lo anterior (777); ver `docs/PARCHE_777_DECO_NES.md`.  <!-- SOMA_777_DECO_NES -->
 
 Se juegan con el teclado o con **mandos USB** (los HID, como DualShock 4, DualSense, 8BitDo o los genéricos, y los Xbox 360 y
 Xbox One / Series por cable; dos jugadores). El botón **Mandos** muestra los conectados, el mando en vivo y deja cambiar cada

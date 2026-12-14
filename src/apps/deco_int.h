@@ -29,7 +29,7 @@ int  mfs_png(struct mfs *m, const char *ruta, const uint32_t *px, uint32_t w, ui
 void mfs_libera(struct mfs *m);
 
 /* tiles */
-enum { TEJA_2BPP = 0, TEJA_4BPP = 1 };
+enum { TEJA_2BPP = 0, TEJA_4BPP = 1, TEJA_NES = 2 };            /* SOMA_777: la NES: 2 bits en dos planos de 8 bytes */
 void teja_lee(int fmt, const uint8_t *b, uint8_t *idx);                          /* bytes -> 64 indices */
 void teja_pon(int fmt, const uint8_t *idx, uint8_t *b);
 uint32_t teja_bytes(int fmt);
@@ -39,7 +39,7 @@ uint32_t fnv(const uint8_t *p, uint32_t n);
 uint32_t *hoja_hace(int fmt, const uint8_t *d, uint32_t ntejas, const uint32_t *col, uint32_t *w, uint32_t *h);
 
 /* el ensamblador */
-enum { ENS_LR = 1, ENS_68K = 2 };
+enum { ENS_LR = 1, ENS_68K = 2, ENS_6502 = 3 };
 struct simbolo { char nombre[40]; int32_t v; };
 struct ens {
     const struct deco_es *es;
@@ -68,4 +68,11 @@ void deco_md_suelta(void *captura);
 void deco_md_sumas(uint8_t *rom, uint32_t n);                                    /* la suma de la cabecera de Sega ($18E) */
 int  m68_dis(const uint8_t *b, uint32_t n, uint32_t pc, char *o, uint32_t cap, const char *(*etiqueta)(void *, uint32_t), void *ctx, uint32_t *destino);
 int  m68_ensambla(const char *lin, uint32_t pc, int (*sim)(void *, const char *, int32_t *), void *ctx, uint8_t *out, const char **err);
+/* SOMA_777_DECO_NES: la NES (deco_nes.c) y el 6502 (deco_6502.c). flujo: 0 sigue, 1 salta y sigue, 2 no sigue */
+int  deco_nes_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const char *ficha, const struct deco_es *es,
+                      struct mfs *m, struct deco_res *r, char *err, uint32_t cap, int intento, void **captura);
+void deco_nes_suelta(void *captura);
+int  m65_largo(const uint8_t *b, uint32_t n);
+int  m65_dis(const uint8_t *b, uint32_t n, uint16_t pc, char *o, uint32_t cap, const char *(*etiqueta)(void *, uint16_t), void *ctx, uint16_t *destino, int *flujo);
+int  m65_ensambla(const char *lin, uint16_t pc, int (*sim)(void *, const char *, int32_t *), void *ctx, uint8_t *out, const char **err);
 #endif

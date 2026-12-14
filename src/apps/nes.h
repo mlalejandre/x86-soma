@@ -67,6 +67,10 @@ struct nes {
     /* sonido */
     int frec_salida; uint32_t pos_rs; int64_t acc; int acc_n; int32_t hp_x, hp_y;
     int16_t buf[8192]; int n;
+    /* SOMA_777_DECO_NES: el Deconstructor oye lo que se manda a la APU ($4000-$4017; ciclo de la CPU). Despues de buf: fuera de la
+     * partida guardada; antes de pantalla: nes_carga lo pone a 0 */
+    void (*deco_oye)(void *ctx, uint16_t reg, uint8_t v, uint64_t ciclo);
+    void *deco_ctx;
     uint32_t pantalla[NES_ANCHO * NES_ALTO];
     uint32_t *destino;
     char titulo[40];
@@ -87,4 +91,5 @@ void nes_esc(struct nes *n, uint16_t a, uint8_t v);
 uint8_t nes_ppu_lee(struct nes *n, uint16_t a);
 int  nes_cabecera(const uint8_t *rom, uint32_t tam, int *mapper, uint32_t *prg, uint32_t *chr);   /* 1 si es iNES */
 int  nes_paso(struct nes *n);       /* una instruccion con la PPU y la APU que le tocan; devuelve los ciclos */
+uint32_t nes_color(int i);          /* SOMA_777: un color de la paleta de la 2C02 (0-63), RGB */
 #endif

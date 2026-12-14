@@ -32,7 +32,7 @@
 #include <stdint.h>
 
 #define DECO_FORMATO 1
-enum { DECO_GB = 1, DECO_GBC = 2, DECO_MD = 3 };
+enum { DECO_GB = 1, DECO_GBC = 2, DECO_MD = 3, DECO_NES = 4 };   /* SOMA_777_DECO_NES: la NES */
 /* las fases, para la barra de progreso */
 enum { DECO_F_LEE = 1, DECO_F_JUEGA, DECO_F_GRAFICOS, DECO_F_CODIGO, DECO_F_SONIDO, DECO_F_COMPRUEBA, DECO_F_GUARDA, DECO_F_MONTA, DECO_F_N };
 /* errores */
@@ -80,7 +80,7 @@ int deco_deshace(int sis, const uint8_t *rom, uint32_t n, const char *nombre, co
                  struct deco_res *r, char *err, uint32_t cap);
 /* la carpeta -> la ROM ("reconstruida.<ext>" en la misma carpeta). 0 bien, o DECO_E_* (err: el archivo y la linea) */
 int deco_rehace(const struct deco_es *es, struct deco_res *r, char *err, uint32_t cap);
-/* la extension de la ROM de una consola ("gb", "gbc", "md") */
+/* la extension de la ROM de una consola ("gb", "gbc", "md", "nes") */
 const char *deco_ext(int sis);
 /* de juego.txt o mapa.txt de una carpeta ya hecha, el resumen ("12 archivos de codigo, 340 tiles..."); 0 si no lo es */
 int deco_resumen_de(const char *mapa, uint32_t n, struct deco_res *r);

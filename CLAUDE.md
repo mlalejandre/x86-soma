@@ -471,6 +471,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   nuevo), `traza_tramo`/`lee_tabla`/`tabla_bra` (vectores y tablas de saltos del 68000, en `c->tab`; `hace_codigo` las escribe
   como `dc.l`/`dc.w`), `teja_parece4`/`parecen_graficos` (4bpp; ajustado con los ejemplos de SGDK) y `cobertura` en deco_md.c.
   <!-- SOMA_776_DECO_MD_COMPLETO -->
+- **777** Deconstructor completo (4), NES: `deco_6502.c` (dis/ensamblador; tamaño por las cifras, `#<`/`#>`), `deco_nes.c`
+  (trozos de 8 KB con su ventana `org[]`, `fijo[]`, `dmap`; tablas de rts/`jmp (zp)`/despachador; `teja_parece` de la NES;
+  `cobertura`), `TEJA_NES` e `ENS_6502` en deco.c, `nes_color` y `deco_oye` en nes.c. `DECO_NES_EMU` en el Makefile.
+  <!-- SOMA_777_DECO_NES -->
 
 Para trabajar en Consolas:
 
@@ -519,7 +523,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
 
   Primero Game Boy, luego Mega Drive, luego una consola por parche (NES, Master System y Game Gear, Super Nintendo...).
   Hecho: 774 Game Boy (explorar por ramas, seguir el código sin ejecutarlo, cobertura.txt), 775 sus gráficos que no se vieron
-  y 776 todo ello en la Mega Drive. Sigue: la NES con lo mismo (y luego Master System y Game Gear, Super Nintendo...).
+  776 todo ello en la Mega Drive y 777 la NES entera. Sigue: Master System y Game Gear (Z80), luego Super Nintendo...
 - **`fuzz_js_541` con clang en Linux:** fallo interno de ASan al liberar memoria del recolector de JavaScript. Con gcc y valgrind
   está limpio, y GitHub no lo ejecuta (`docs/PARCHE_750_GITHUB.md`).
 - Del autor, sin fecha: Amiga 500 y MS-DOS en Consolas (aparcados); lo de «Ideas pendientes» de arriba.

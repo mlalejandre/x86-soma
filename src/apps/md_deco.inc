@@ -1,5 +1,5 @@
 /* SOMA_731_DECONSTRUCTOR: el Deconstructor en Consolas (incluido en md_app.c). Ver src/apps/deco.h.
- *   - En la ficha de un juego que tienes (de Game Boy o Game Boy Color), el boton "Deconstruir": abre la vista del Deconstructor y
+ *   - En la ficha de un juego que tienes (de Game Boy, Game Boy Color, Mega Drive o NES), el boton "Deconstruir": abre la vista del Deconstructor y
  *     lo hace (o, si ya se hizo, ensena lo que hay). La carpeta: /usuario/deconstruidos/<juego>.
  *   - En la vista: el avance por fases, y al acabar lo que salio (codigo, graficos, sprites, fondos, paletas, musica, ondas) con
  *     la vista previa; "Abrir la carpeta" (en Archivos), "Reconstruir la ROM" (la carpeta -> reconstruida.gb; dice si es identica a
@@ -36,8 +36,8 @@ static struct dc g_dc;
 static const char *const DC_FASES[DECO_F_N] = { "", "Leer la ROM", "Jugar para verlo todo", "Buscar los gr\303\241ficos en la ROM",
     "Desensamblar el c\303\263digo", "El sonido", "Comprobar que vuelve a dar la ROM", "Guardar la carpeta", "Montar la ROM" };
 
-int dc_vale(int consola) { return consola == JT_GB || consola == JT_GBC || consola == JT_MD; }    /* SOMA_734: y la Mega Drive */
-static int dc_sis(int consola) { return consola == JT_MD ? DECO_MD : consola == JT_GBC ? DECO_GBC : DECO_GB; }
+int dc_vale(int consola) { return consola == JT_GB || consola == JT_GBC || consola == JT_MD || consola == JT_NES; }    /* SOMA_734: y la Mega Drive; SOMA_777: y la NES */
+static int dc_sis(int consola) { return consola == JT_NES ? DECO_NES : consola == JT_MD ? DECO_MD : consola == JT_GBC ? DECO_GBC : DECO_GB; }
 
 /* una ruta de la carpeta, como la pide el Deconstructor: relativa, sin "..", con caracteres normales y poco profunda */
 static int dc_ruta_ok(const char *r)
@@ -279,7 +279,7 @@ static int dc_empieza(int op)
 /* abre la vista con una ROM (de la biblioteca: k >= 0); si su carpeta no existe y se pide, empieza */
 static int dc_abre_rom(const char *ruta, const char *ti, int consola, int catk, int k, int empezar)
 {
-    if (!dc_vale(consola)) { avisa_t("De momento se pueden deconstruir los juegos de Game Boy, Game Boy Color y Mega Drive.", 1); return 0; }
+    if (!dc_vale(consola)) { avisa_t("De momento se pueden deconstruir los juegos de Game Boy, Game Boy Color, Mega Drive y NES.", 1); return 0; }
     if (g_dc.estado == 1) { g_modo = MO_DECO; return 1; }
     if (!iguales(g_dc.rom, ruta)) { if (g_dc.prev) kfree(g_dc.prev); memset(&g_dc, 0, sizeof g_dc); }
     cpy(g_dc.titulo, ti, sizeof g_dc.titulo); cpy(g_dc.rom, ruta, sizeof g_dc.rom);
@@ -440,7 +440,7 @@ static int dc_ordenes(const char *args, char *out, uint32_t max, uint32_t *pp)
     if ((r = palabra(args, "deconstruye"))) {
         lib_asegura();   /* SOMA_737: la lista, sin buscar */
         int k = dc_busca_lib(r), ok;
-        int ext = r[0] == '/' ? (acaba(r, ".gbc") ? JT_GBC : acaba(r, ".gb") ? JT_GB : acaba(r, ".md") || acaba(r, ".bin") || acaba(r, ".gen") ? JT_MD : -1) : -1;   /* o una ROM por su ruta */
+        int ext = r[0] == '/' ? (acaba(r, ".gbc") ? JT_GBC : acaba(r, ".gb") ? JT_GB : acaba(r, ".md") || acaba(r, ".bin") || acaba(r, ".gen") ? JT_MD : acaba(r, ".nes") ? JT_NES : -1) : -1;   /* o una ROM por su ruta (SOMA_777: .nes) */
         if (k < 0 && (ext < 0 || vfs_size(r) <= 0)) { put(out, max, pp, "No encuentro ese juego entre los tuyos de Game Boy, Game Boy Color o Mega Drive.\n"); return 1; }
         g_sel = -1;
         if (k >= 0) ok = dc_abre(k, 0);
