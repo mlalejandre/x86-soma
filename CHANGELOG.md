@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_797_CRT -->
+### Consolas: el CRT y los modos de imagen, en dos núcleos (797)
+- El CRT calculaba en cada cuadro la curvatura del cristal, el perfil de las líneas y la viñeta, que no dependen del juego: ahora van
+  en una tabla por tamaño y sale exactamente igual. Además, Nítida, Suave, Líneas y CRT se reparten entre dos núcleos: mientras uno
+  hace la mitad de arriba, otro hace la de abajo. En el T480s, el CRT costaba casi el doble que emular la Super Nintendo; ahora,
+  menos de la mitad. `megadrive imagen` y `megadrive medir` dicen si se usaron dos núcleos. Ver `docs/PARCHE_797_CRT.md`.
+
 <!-- SOMA_796_CAMINO -->
 ### Consolas: el camino del cuadro (796)
 - Lo que retrasaba cada cuadro entre la consola y la pantalla: la espera al retrazado ya no tiene parado el núcleo 0 (cede el

@@ -1126,6 +1126,7 @@ static int x_pal(void)
 static struct emu_med g_med;
 static volatile int g_med_pide;                                          /* 1 = empezar de cero */
 static uint32_t g_med_emu, g_med_fil;                                    /* lo que dijo el ultimo cuadro (us) */
+static int g_fil_partes;                                                 /* SOMA_797_CRT: en cuantos nucleos se aplico el ultimo modo de imagen */
 static uint32_t us_de(uint64_t ciclos) { uint64_t t = MED_POR_MS ? ciclos * 1000u / MED_POR_MS : 0; return t > 0xFFFFFFFFu ? 0xFFFFFFFFu : (uint32_t)t; }
 static uint64_t ahora_us(void) { return MED_POR_MS ? MED_CICLOS() * 1000u / MED_POR_MS : timer_get_uptime_ms() * 1000u; }
 /* mandos, un cuadro (dibujado o no) y su sonido: devuelve los pares de muestras en g_audio_buf (<0 si la consola se paro) */
@@ -1141,6 +1142,7 @@ static int x_cuadro(int dibuja)
     g_interr = (uint32_t)g_rctl->r[7];
     g_r_pal = pal != 0; g_r_nucleo = nu > 0 && nu < 256 ? nu : 0;
     g_med_emu = us_de(g_rctl->t_emu); g_med_fil = us_de(g_rctl->t_fil);   /* SOMA_759_BANCO_SNES */
+    if (dibuja) { g_fil_partes = (int)g_rctl->fil_partes; if (g_med.activa && g_fil_partes == 2) g_med.fil_dos++; }   /* SOMA_797_CRT */
     if (dibuja) copia_frente();
     if (n < 0 || n > (int)EMU_AUD_PARES) n = 0;
     if (n) r_cp(EMU_AUD_OFF, (uint8_t *)g_audio_buf, (uint32_t)n * 4u, 0);
@@ -2680,7 +2682,7 @@ int md_cmd(const char *args, char *out, uint32_t max)
         if (m >= 0) { g_filtro = m; conf_guarda(); ++g_ver; }
         else if (*r) { put(out, max, &p, "Uso: megadrive imagen nitida|suave|lineas|crt|lcd|pixel\n"); return 1; }
         put(out, max, &p, "Imagen: "); put(out, max, &p, ef_nombre(g_filtro));
-        if (g_filw > 0) { char t[96]; t[0] = 0; cat(t, " (", sizeof t); num(t, sizeof t, g_filw); cat(t, "x", sizeof t); num(t, sizeof t, g_filh); cat(t, ", filtrada en el proceso de la consola)", sizeof t); put(out, max, &p, t); }
+        if (g_filw > 0) { char t[96]; t[0] = 0; cat(t, " (", sizeof t); num(t, sizeof t, g_filw); cat(t, "x", sizeof t); num(t, sizeof t, g_filh); cat(t, g_fil_partes == 2 ? ", filtrada en el proceso de la consola, en dos n\303\272cleos)" : ", filtrada en el proceso de la consola)", sizeof t); put(out, max, &p, t); }   /* SOMA_797_CRT */
         put(out, max, &p, "\n");
         return 1;
     }

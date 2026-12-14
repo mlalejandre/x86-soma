@@ -17,7 +17,8 @@
 
 #define EMU_SH_VA     0x8020000000ULL
 #define EMU_MAGIC     0x534F554Du          /* "MUOS" */
-#define EMU_VERSION   7u                   /* SOMA_759_BANCO_SNES: t_emu y t_fil, lo que tardo el cuadro;
+#define EMU_VERSION   8u                   /* SOMA_797_CRT: fil_partes, en cuantos nucleos se aplico el modo de imagen;
+                                            * SOMA_759_BANCO_SNES: t_emu y t_fil, lo que tardo el cuadro;
                                             * SOMA_691_ATARI_MANDOS: a[5] y r[7] en EMU_C_CUADRO; SOMA_695_FILTROS: la imagen filtrada;
                                             * SOMA_705_MSX: las teclas del PC; SOMA_710_GBA: el bufer de 1 MiB;
                                             * SOMA_715_NEOGEO_CD: los estados grandes, a trozos */
@@ -75,6 +76,7 @@ struct emu_ctl {
     volatile uint8_t teclas[32];           /* SOMA_705_MSX: en EMU_C_CUADRO, las teclas del PC pulsadas (256 bits), para emu_sis.teclado */
     volatile uint32_t t_emu, t_fil;        /* SOMA_759_BANCO_SNES: en EMU_C_CUADRO, ciclos del contador del procesador (rdtsc) que
                                             * tardo emularlo y aplicarle el modo de imagen (0 = no se aplico) */
+    volatile uint32_t fil_partes;          /* SOMA_797_CRT: en EMU_C_CUADRO, en cuantos nucleos se aplico el modo de imagen (0, 1 o 2) */
 };
 /* EMU_C_CUADRO   a = {b0, b1, seis, dibuja, flags, extra} r = {w, h, ancho_tv, pares de sonido, pal, 1 si fue en un nucleo secundario, cual,
  *                interruptores}  (SOMA_691: extra y interruptores, los de emu_sis: paddles e interruptores del Atari 2600)

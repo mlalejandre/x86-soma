@@ -791,6 +791,7 @@ El dock de la esquina: lanzadores y Papelera, con su menú y ocultarse solo (772
 El dock, ahora una solapa que sale de la esquina de la pantalla como los cajones de la barra (794); ver `docs/PARCHE_794_DOCK_SOLAPA.md`.  <!-- SOMA_794_DOCK_SOLAPA -->
 Consolas con sonido sin tirones: manda el reloj y el sonido se ajusta solo (795); ver `docs/PARCHE_795_RITMO.md`.  <!-- SOMA_795_RITMO -->
 Consolas: el cuadro llega antes a la pantalla (796); ver `docs/PARCHE_796_CAMINO.md`.  <!-- SOMA_796_CAMINO -->
+Consolas: el CRT y los modos de imagen, sin cálculos repetidos y en dos núcleos (797); ver `docs/PARCHE_797_CRT.md`.  <!-- SOMA_797_CRT -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

@@ -122,6 +122,7 @@ uint32_t em_informe(const struct emu_med *m, char *o, uint32_t cap)
     hist(o, cap, &p, "  entre cuadros que llegan a la ventana (lo que se ve): ", &m->vistos, m->jugado_ms);
     coste(o, cap, &p, "  emular un cuadro: ", &m->emu);
     coste(o, cap, &p, "  modo de imagen: ", &m->fil);
+    if (m->fil.n) { ps(o, cap, &p, "  modo de imagen en dos n\303\272cleos: "); pn(o, cap, &p, m->fil_dos); ps(o, cap, &p, " de "); pn(o, cap, &p, m->fil.n); ps(o, cap, &p, " cuadros\n"); }   /* SOMA_797_CRT */
     coste(o, cap, &p, "  pedir el cuadro y tenerlo (todo): ", &m->ida);
     if (m->retrazo.n) coste(o, cap, &p, "  el escritorio esperando al retrazado: ", &m->retrazo);   /* SOMA_796_CAMINO */
     if (m->con_sonido) {

@@ -71,6 +71,52 @@ int main(void)
     ef_aplica(&E, EF_SUAVE, src, 0, 8, 8, out, 16, 16);
     ef_aplica(&E, EF_SUAVE, 0, 8, 8, 8, out, 16, 16);
     CK(!strcmp(ef_nombre(EF_CRT), "CRT") && ef_nombre(-3), "nombres");
+    {   /* SOMA_797_CRT: el CRT con su tabla por punto sale exactamente igual que calculando cada punto (el de antes), con imagenes
+         * de colores al azar, varias consolas y varios tamanos de ventana, y con stride mayor que el ancho */
+        static uint32_t img[512 * 480], ref[EF_MAX_W * EF_MAX_H];
+        static struct ef_estado E2;
+        uint32_t semilla = 12345u;
+        for (int i = 0; i < 512 * 480; i++) { semilla = semilla * 1103515245u + 12345u; img[i] = (semilla >> 8) & 0xFFFFFFu; }
+        static const int T[][5] = { { 256, 224, 256, 1121, 841 }, { 320, 224, 320, 1280, 960 }, { 160, 144, 160, 800, 720 },
+                                    { 512, 448, 512, 1024, 896 }, { 256, 240, 300, 768, 672 }, { 224, 144, 224, 1279, 959 }, { 64, 48, 64, 7, 5 } };
+        int malos = 0;
+        for (unsigned k = 0; k < sizeof T / sizeof T[0]; k++) {
+            int w = T[k][0], h = T[k][1], st = T[k][2], ow = T[k][3], oh = T[k][4];
+            ef_crt_tablas = 0; ef_aplica(&E2, EF_CRT, img, w, h, st, ref, ow, oh);
+            ef_crt_tablas = 1; ef_aplica(&E, EF_CRT, img, w, h, st, out, ow, oh);
+            CK(E.crt_ok, "SOMA_797: la tabla del CRT esta hecha (%dx%d a %dx%d)", w, h, ow, oh);
+            int d = 0; for (int i = 0; i < ow * oh; i++) if (out[i] != ref[i]) d++;
+            if (d) { malos++; printf("   %dx%d a %dx%d: %d puntos distintos\n", w, h, ow, oh, d); }
+            ef_aplica(&E, EF_CRT, img + 7, w, h, st, out, ow, oh);           /* otro cuadro: la tabla se queda */
+            ef_crt_tablas = 0; ef_aplica(&E2, EF_CRT, img + 7, w, h, st, ref, ow, oh); ef_crt_tablas = 1;
+            d = 0; for (int i = 0; i < ow * oh; i++) if (out[i] != ref[i]) d++;
+            if (d) { malos++; printf("   %dx%d a %dx%d (otro cuadro): %d puntos distintos\n", w, h, ow, oh, d); }
+        }
+        CK(malos == 0, "SOMA_797: el CRT de la tabla sale igual que el de antes, punto a punto");
+        ef_aplica(&E, EF_PIXEL, img, 256, 224, 256, out, 768, 672);           /* otro modo usa tmp: al volver, la tabla se rehace */
+        ef_aplica(&E, EF_CRT, img, 256, 224, 256, out, 768, 672);
+        ef_crt_tablas = 0; ef_aplica(&E2, EF_CRT, img, 256, 224, 256, ref, 768, 672); ef_crt_tablas = 1;
+        CK(!memcmp(out, ref, 768u * 672u * 4u), "SOMA_797: CRT tras Pixel art, igual");
+        static uint32_t grande[640 * 480];
+        for (int i = 0; i < 640 * 480; i++) grande[i] = img[i % (512 * 480)];
+        ef_aplica(&E, EF_CRT, grande, 640, 480, 640, out, 1280, 960);       /* mas de 512 de ancho: sin tabla, como antes */
+        ef_crt_tablas = 0; ef_aplica(&E2, EF_CRT, grande, 640, 480, 640, ref, 1280, 960); ef_crt_tablas = 1;
+        CK(!E.crt_ok && !memcmp(out, ref, 1280u * 960u * 4u), "SOMA_797: una imagen de 640 de ancho, sin tabla y bien");
+        /* en dos nucleos: ef_prepara y dos ef_filas (cada una con su fila de Suave) dan lo mismo que ef_aplica entero */
+        int partidos = 0, enteros = 0;
+        for (int m = 0; m < EF_N; m++) {
+            ef_aplica(&E2, m, img, 256, 224, 256, ref, 1121, 841);
+            for (int i = 0; i < 1121 * 841; i++) out[i] = 0x123456;
+            if (ef_prepara(&E, m, 256, 224, 256, 1121, 841)) {
+                partidos++;
+                ef_filas(&E, m, img, 256, 224, 256, out, 1121, 841, 420, 841, 1);   /* la de abajo primero: el orden no importa */
+                ef_filas(&E, m, img, 256, 224, 256, out, 1121, 841, 0, 420, 0);
+            } else { enteros++; ef_aplica(&E, m, img, 256, 224, 256, out, 1121, 841); }
+            CK(!memcmp(out, ref, 1121u * 841u * 4u), "SOMA_797: el modo %d repartido en dos sale igual", m);
+        }
+        CK(partidos == 4 && enteros == 2, "SOMA_797: Nitida, Suave, Lineas y CRT se reparten; LCD y Pixel art no (%d, %d)", partidos, enteros);
+        CK(!ef_prepara(&E, EF_CRT, 256, 224, 256, 2000, 841) && !ef_prepara(&E, EF_CRT, 0, 224, 256, 100, 100), "SOMA_797: tamanos imposibles");
+    }
     printf("%s filtros (695): %d comprobaciones, %d fallos\n", fallos ? "MAL" : "ok ", total, fallos);
     return fallos ? 1 : 0;
 }

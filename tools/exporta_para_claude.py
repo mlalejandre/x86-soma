@@ -142,6 +142,7 @@ TEMAS = {
                    "src/apps/emu_medida.[ch]", "tests/*_759*", "docs/PARCHE_759_BANCO_SNES.md",   # SOMA_759_BANCO_SNES
                    "src/apps/emu_ritmo.h", "tests/*_795*", "docs/PARCHE_795_RITMO.md",   # SOMA_795_RITMO
                    "docs/PARCHE_796_CAMINO.md",   # SOMA_796_CAMINO
+                   "docs/PARCHE_797_CRT.md",   # SOMA_797_CRT
                    "src/apps/juegoteca*.[ch]", "src/apps/juegoteca/*.txt", "tools/juegoteca_gen.py", "tests/*juegoteca*", "docs/PARCHE_696_JUEGOTECA.md",
                    "src/apps/md_juegoteca.inc", "docs/PARCHE_697_JUEGOTECA_VENTANA.md",
                    "src/apps/jt_caratula.[ch]", "tests/*caratula_698*", "docs/PARCHE_698_CARATULAS.md",

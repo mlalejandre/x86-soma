@@ -28,9 +28,17 @@ struct ef_estado {
     int16_t cerca[EF_MAX_W], x0[EF_MAX_W], x1[EF_MAX_W], px[EF_MAX_W];   /* SOMA_717_REVISION_USUARIO: por columna, la de origen mas cercana, las dos de la mezcla y la de PIXEL */
     uint8_t fxb[EF_MAX_W], borde[EF_MAX_W];       /* SOMA_717: su peso (Q8) y si la siguiente columna es otra (LCD) */
     uint32_t fila[512];                              /* SOMA_717: SUAVE, una fila ya mezclada en vertical */
-    uint32_t tmp[EF_MAX_W * EF_MAX_H];            /* PIXEL: Scale2x / Scale3x antes de ajustar */
+    uint32_t fila2[512];                             /* SOMA_797_CRT: la de la otra mitad (en el segundo nucleo) */
+    uint32_t tmp[EF_MAX_W * EF_MAX_H];            /* PIXEL: Scale2x / Scale3x antes de ajustar; CRT: su tabla por punto (SOMA_797) */
+    uint8_t crt_m[EF_MAX_W * EF_MAX_H];           /* SOMA_797_CRT: CRT, el brillo de cada punto (perfil x vineta, Q8) */
+    int crt_ok;                                   /* SOMA_797_CRT: la tabla del CRT esta hecha para estos tamanos */
 };
+extern int ef_crt_tablas;                         /* SOMA_797_CRT: 1 (siempre); 0 = el calculo de antes, para la prueba que los compara */
 const char *ef_nombre(int modo);
 /* aplica el modo a src (w x h, stride st) y deja ow x oh pixeles seguidos en dst (ow <= EF_MAX_W, oh <= EF_MAX_H) */
 void ef_aplica(struct ef_estado *e, int modo, const uint32_t *src, int w, int h, int st, uint32_t *dst, int ow, int oh);
+/* SOMA_797_CRT: en dos nucleos. ef_prepara (una vez por cuadro, antes que nada) deja las tablas y dice si el modo se reparte por
+ * filas (1) o no (LCD y Pixel art: 0, ef_aplica entero); despues cada nucleo hace sus filas [y0, y1) con ef_filas, parte 0 o 1 */
+int ef_prepara(struct ef_estado *e, int modo, int w, int h, int st, int ow, int oh);
+void ef_filas(struct ef_estado *e, int modo, const uint32_t *src, int w, int h, int st, uint32_t *dst, int ow, int oh, int y0, int y1, int parte);
 #endif

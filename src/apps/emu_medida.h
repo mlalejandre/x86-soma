@@ -18,7 +18,8 @@ struct emu_med {
     uint32_t con_sonido, esperas;                          /* cuadros con el sonido abierto; veces que se espero a la tarjeta */
     uint64_t espera_ms;
     struct em_coste emu, fil, ida, son;                    /* emular, filtrar, pedir el cuadro y tenerlo, escribir el sonido */
-    struct em_coste retrazo;                               /* SOMA_796_CAMINO: el escritorio esperando al retrazado antes de ensenarlo */
+    struct em_coste retrazo;
+    uint32_t fil_dos;                                      /* SOMA_797_CRT: cuadros con el modo de imagen repartido en dos nucleos */                               /* SOMA_796_CAMINO: el escritorio esperando al retrazado antes de ensenarlo */
     uint32_t cola_min, cola_max;                           /* ms de sonido por delante de lo que suena (cola + tarjeta) */
     uint64_t cola_suma;                                    /* SOMA_795_RITMO: para la media */
     int64_t aj_suma; int32_t aj_min, aj_max; uint32_t aj_n; /* SOMA_795_RITMO: el ajuste fino del sonido (ppm) */

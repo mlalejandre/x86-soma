@@ -49,6 +49,57 @@ static int g_hilos = 1;                          /* 0: el nucleo no los da (sin 
 static struct emu_hilo g_h;
 
 static inline uint64_t ciclos(void) { uint32_t lo, hi; __asm__ volatile ("rdtsc" : "=a"(lo), "=d"(hi)); return (uint64_t)hi << 32 | lo; }   /* SOMA_759_BANCO_SNES */
+
+/* ---------------------------------------------------------------- SOMA_797_CRT: la mitad de abajo del modo de imagen, en otro nucleo
+ * Con un modo que se reparte por filas (Nitida, Suave, Lineas, CRT), se lanza con el cuadro un segundo hilo que espera (con pause)
+ * a que el primero haya emulado: entonces el primero hace la mitad de arriba y este la de abajo, a la vez. Si ese cuadro al final
+ * no lleva modo de imagen, termina sin hacer nada. Sin un segundo nucleo libre (o si fallo), todo en uno, como antes. */
+static uint8_t *g_pila2;
+static int g_mitad_ok = 1; static volatile int g_mitad_lanzada;  /* lanzada: la mira el hilo del cuadro desde su nucleo */
+static volatile uint32_t g_m_estado, g_m_fin;      /* estado: 0 esperando, 1 hay trabajo, 2 nada; fin: 1 la mitad de abajo esta */
+static struct { const uint32_t *p; int w, h, st, modo, ow, oh, y0; } g_mt;
+static struct emu_hilo g_h2;
+void emu_mitad_cuerpo(struct emu_hilo *h);
+void emu_mitad_cuerpo(struct emu_hilo *h)
+{
+    (void)h;
+    uint64_t t0 = ciclos();
+    uint32_t e;
+    while ((e = __atomic_load_n(&g_m_estado, __ATOMIC_ACQUIRE)) == 0) {
+        __asm__ volatile ("pause");
+        if (ciclos() - t0 > (1ull << 31)) return;   /* ~1 s: el primero no llego (no deberia: el proceso pone 2) */
+    }
+    if (e == 1) ef_filas(g_ef, g_mt.modo, g_mt.p, g_mt.w, g_mt.h, g_mt.st, (uint32_t *)(void *)(SH + EMU_FIL_OFF), g_mt.ow, g_mt.oh, g_mt.y0, g_mt.oh, 1);
+    __atomic_store_n(&g_m_fin, 1, __ATOMIC_RELEASE);
+}
+__asm__(".text\n.global emu_mitad_entra, emu_mitad_sale\n"
+        "emu_mitad_entra:\n"
+        "    call emu_mitad_cuerpo\n"
+        "emu_mitad_sale:\n"
+        "    ud2\n");
+extern char emu_mitad_entra[], emu_mitad_sale[];
+/* el modo de imagen de este cuadro: repartido con el segundo hilo si se puede */
+static void filtra_cuadro(int modo, const uint32_t *p, int w, int h, int st, int ow, int oh)
+{
+    uint32_t *dst = (uint32_t *)(void *)(SH + EMU_FIL_OFF);
+    int lanzada = __atomic_load_n(&g_mitad_lanzada, __ATOMIC_ACQUIRE);    /* (si aun no esta lanzada, todo aqui: recoge_mitad la para) */
+    if (lanzada && ef_prepara(g_ef, modo, w, h, st, ow, oh)) {
+        int y0 = oh / 2;
+        g_mt.p = p; g_mt.w = w; g_mt.h = h; g_mt.st = st; g_mt.modo = modo; g_mt.ow = ow; g_mt.oh = oh; g_mt.y0 = y0;
+        __atomic_store_n(&g_m_estado, 1, __ATOMIC_RELEASE);
+        ef_filas(g_ef, modo, p, w, h, st, dst, ow, oh, 0, y0, 0);
+        uint64_t t0 = ciclos();
+        C->fil_partes = 2;
+        while (!__atomic_load_n(&g_m_fin, __ATOMIC_ACQUIRE)) {
+            __asm__ volatile ("pause");
+            if (ciclos() - t0 > (1ull << 28)) { ef_filas(g_ef, modo, p, w, h, st, dst, ow, oh, y0, oh, 0); C->fil_partes = 1; break; }   /* ~0,1 s: lo hago yo */
+        }
+        return;
+    }
+    if (lanzada) __atomic_store_n(&g_m_estado, 2, __ATOMIC_RELEASE);
+    ef_aplica(g_ef, modo, p, w, h, st, dst, ow, oh);
+    C->fil_partes = 1;
+}
 /* mandos, el cuadro, la imagen y el sonido; lo ultimo, la respuesta (hecho = seq): con el hilo en un nucleo secundario, el nucleo 0
  * la ve en cuanto acaba, sin esperar a que este proceso se entere */
 static void cuadro_entero(uint32_t seq, int nucleo)
@@ -61,7 +112,7 @@ static void cuadro_entero(uint32_t seq, int nucleo)
     uint64_t t0 = ciclos();                                                  /* SOMA_759_BANCO_SNES: lo que tarda cada parte */
     S->cuadro(E, dibuja);
     uint64_t t1 = ciclos();
-    C->t_emu = t1 - t0 > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)(t1 - t0); C->t_fil = 0;
+    C->t_emu = t1 - t0 > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)(t1 - t0); C->t_fil = 0; C->fil_partes = 0;
     int w = 0, h = 0, st = 0;
     if (dibuja) {
         const uint32_t *p = S->imagen(E, &w, &h, &st);
@@ -77,12 +128,13 @@ static void cuadro_entero(uint32_t seq, int nucleo)
         }
         if (filtra) {
             uint64_t f0 = ciclos();
-            ef_aplica(g_ef, (int)modo, p, w, h, st, (uint32_t *)(void *)(SH + EMU_FIL_OFF), (int)ow, (int)oh);
+            filtra_cuadro((int)modo, p, w, h, st, (int)ow, (int)oh);         /* SOMA_797_CRT: en dos nucleos si se puede */
             uint64_t f1 = ciclos();
             C->t_fil = f1 - f0 > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)(f1 - f0 ? f1 - f0 : 1);
             C->fil_w = (int32_t)ow; C->fil_h = (int32_t)oh;
         } else C->fil_w = C->fil_h = 0;
     }
+    if (__atomic_load_n(&g_mitad_lanzada, __ATOMIC_ACQUIRE) && !__atomic_load_n(&g_m_estado, __ATOMIC_ACQUIRE)) __atomic_store_n(&g_m_estado, 2, __ATOMIC_RELEASE);   /* SOMA_797: no hubo */
     r[0] = w; r[1] = h;
     r[3] = S->saca(E, (int16_t *)(void *)(SH + EMU_AUD_OFF), (int)EMU_AUD_PARES);
     r[4] = S->pal(E);
@@ -90,7 +142,41 @@ static void cuadro_entero(uint32_t seq, int nucleo)
     r[5] = nucleo;                                                           /* 1 = en un nucleo secundario (cual: r[6]) */
     __atomic_store_n(&C->hecho, seq, __ATOMIC_RELEASE);
 }
+/* SOMA_797_CRT: el segundo hilo, si el cuadro se dibuja con un modo que se reparte; -1 si no */
+static long lanza_mitad(int sin_hilos)
+{
+    uint32_t modo = EMU_F_MODO(C->a[4]);
+    if (sin_hilos || !g_mitad_ok || !g_pila2 || !g_ef || !C->a[3] || !modo || modo == EF_LCD || modo == EF_PIXEL) return -1;
+    uint64_t q[4];
+    q[0] = (uint64_t)(uintptr_t)emu_mitad_entra;
+    q[1] = ((uint64_t)(uintptr_t)g_pila2 + PILA_HILO) & ~(uint64_t)15;
+    q[2] = (uint64_t)(uintptr_t)&g_h2;
+    q[3] = (uint64_t)(uintptr_t)emu_mitad_sale;
+    BAR();
+    long c = sc2(SYS_SOMA_THR, 1, (long)(uintptr_t)q);
+    if (c > 0) { __atomic_store_n(&g_mitad_lanzada, 1, __ATOMIC_RELEASE); return c; }
+    if (c == -38 || c == -22) g_mitad_ok = 0;
+    return -1;
+}
+static void recoge_mitad(long c2)
+{
+    if (c2 <= 0) return;
+    if (!__atomic_load_n(&g_m_estado, __ATOMIC_ACQUIRE)) __atomic_store_n(&g_m_estado, 2, __ATOMIC_RELEASE);   /* el primero fallo: que acabe */
+    long r;
+    while ((r = sc2(SYS_SOMA_THR, 3, c2)) == 1) duerme(1);
+    if (r != 0) g_mitad_ok = 0;                                              /* fallo en el segundo nucleo: desde ahora, en uno */
+    __atomic_store_n(&g_mitad_lanzada, 0, __ATOMIC_RELEASE);
+}
+static void cuadro_uno(uint32_t seq, int sin_hilos, long *c2);
+/* SOMA_797_CRT: primero el hilo del cuadro (que no pierda su nucleo secundario) y despues, si queda otro nucleo, el de la mitad */
 static void cuadro(uint32_t seq, int sin_hilos)
+{
+    long c2 = -1;
+    g_m_estado = 0; g_m_fin = 0; __atomic_store_n(&g_mitad_lanzada, 0, __ATOMIC_RELEASE);
+    cuadro_uno(seq, sin_hilos, &c2);
+    recoge_mitad(c2);
+}
+static void cuadro_uno(uint32_t seq, int sin_hilos, long *c2)
 {
     if (!sin_hilos && g_hilos && g_pila) {
         g_h.seq = seq; g_h.nucleo = 0;
@@ -103,6 +189,7 @@ static void cuadro(uint32_t seq, int sin_hilos)
         g_h.nucleo = 1;
         long c = sc2(SYS_SOMA_THR, 1, (long)(uintptr_t)q);
         if (c > 0) {
+            *c2 = lanza_mitad(sin_hilos);                                    /* SOMA_797_CRT: emulando ya; la mitad, si hay otro nucleo */
             C->r[6] = (int32_t)c;                                            /* en cual (para el informe de la orden megadrive) */
             long r;
             while ((r = sc2(SYS_SOMA_THR, 3, c)) == 1) duerme(1);           /* mientras, el nucleo 0 hace lo demas */
@@ -114,6 +201,7 @@ static void cuadro(uint32_t seq, int sin_hilos)
         }
         if (c == -38 || c == -22) g_hilos = 0;                               /* no hay hilos para este proceso */
     }
+    *c2 = lanza_mitad(sin_hilos);                                            /* SOMA_797_CRT: el cuadro aqui; la mitad, en un nucleo secundario */
     cuadro_entero(seq, 0);
 }
 
@@ -140,6 +228,8 @@ static int prepara(const struct emu_req *q, uint32_t n)
     if (n > S->rom_max || S->estado_tam() > EMU_EST_MAX) { copia_txt(C->err, sizeof C->err, "ROM demasiado grande"); return -1; }
     E = kmalloc(S->tam);
     g_pila = (uint8_t *)kmalloc(PILA_HILO);
+    g_pila2 = (uint8_t *)kmalloc(PILA_HILO);                                /* SOMA_797_CRT: la del segundo hilo */
+    if (g_pila2) memset(g_pila2, 0, PILA_HILO);
     g_ef = (struct ef_estado *)kmalloc(sizeof *g_ef);                       /* SOMA_695_FILTROS */
     if (g_ef) memset(g_ef, 0, sizeof *g_ef);
     if (!E) { copia_txt(C->err, sizeof C->err, "sin memoria"); return -1; }
