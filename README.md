@@ -797,6 +797,7 @@ La máquina de una sesión nueva trae ntfs-3g para las pruebas de NTFS (799); ve
 `escritorio medir` y `make banco-escritorio`: qué ventana frena el escritorio (800); ver `docs/PARCHE_800_ESCRITORIO_MEDIR.md`.  <!-- SOMA_800_ESCRITORIO_MEDIR -->
 El latido del escritorio solo recompone lo que hace falta (801); ver `docs/PARCHE_801_LATIDO_JUSTO.md`.  <!-- SOMA_801_LATIDO_JUSTO -->
 La Juegoteca repinta solo lo que cambia (802); ver `docs/PARCHE_802_JUEGOTECA_PARCIAL.md`.  <!-- SOMA_802_JUEGOTECA_PARCIAL -->
+Con transparencia, el latido tampoco recompone si nada cambió (803); ver `docs/PARCHE_803_LATIDO_TRANSPARENTE.md`.  <!-- SOMA_803_LATIDO_TRANSPARENTE -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

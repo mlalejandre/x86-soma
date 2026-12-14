@@ -559,11 +559,17 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
           kprint("  la ventana de arriba se pinto sola y ya estaba al dia: "); kprint_dec(hz_lq_stat_dir); kprint(" veces\n");
           if (hz_lq_porque) { kprint("  el ultimo latido tuvo que ser completo por: "); kprint(hz_lq_porque); kprint("\n"); }
           { extern const char *hz_lq_dir_porque; if (hz_lq_dir_porque) { kprint("  la ultima vez que no estaba al dia: "); kprint(hz_lq_dir_porque); kprint("\n"); } }
-          { extern uint32_t hz_lq_fallo[6]; static const char *const n[6] = { "sin firma del ultimo latido", "otra ventana arriba", "el dock", "sin firma", "cambio algo mas", "sin firma nueva" };
+          { extern uint32_t hz_lq_fallo[7]; static const char *const n[7] = { "sin firma del ultimo latido", "otra ventana arriba", "el dock", "sin firma", "cambio algo mas", "sin firma nueva", "transparencia" };
             { extern uint32_t hz_lq_raton_info(int32_t *x, int32_t *y); int32_t rx, ry; uint32_t w = hz_lq_raton_info(&rx, &ry);
               kprint("  el raton: ("); kprint_dec((uint32_t)rx); kprint(","); kprint_dec((uint32_t)ry); kprint(") ");
               if (w) { kprint("dentro de la ventana #"); kprint_dec(w); kprint("\n"); } else kprint("fuera del cuerpo de las ventanas (cuenta el punto exacto)\n"); }
-            kprint("  no estaba al dia por:"); for (int i = 0; i < 6; i++) if (hz_lq_fallo[i]) { kprint(" "); kprint(n[i]); kprint(" "); kprint_dec(hz_lq_fallo[i]); kprint(";"); } kprint("\n"); } }
+            kprint("  no estaba al dia por:"); for (int i = 0; i < 7; i++) if (hz_lq_fallo[i]) { kprint(" "); kprint(n[i]); kprint(" "); kprint_dec(hz_lq_fallo[i]); kprint(";"); } kprint("\n"); } }
+    }
+    else if (args && args[0] == 'o' && args[1] == 'p') {     /* SOMA_803_LATIDO_TRANSPARENTE: escritorio opacidad [40..100] (sin guardarla) */
+        extern int settings_opacity(void); extern void settings_pon_opacidad(int v);
+        const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
+        if (*q >= '0' && *q <= '9') { int v = 0; while (*q >= '0' && *q <= '9') v = v * 10 + (*q++ - '0'); settings_pon_opacidad(v); }
+        kprint("escritorio: opacidad de las ventanas "); kprint_dec((uint32_t)settings_opacity()); kprint(" % (100: opacas; no se guarda: para guardarla, Ajustes)\n");
     }
     else if (args && args[0] == 'e' && args[1] == 's' && args[2] == 'p' && args[3] == 'e') {   /* SOMA_560_ESCRITORIO_ESPERA: escritorio espera [on|off] */
         extern int gui_espera_on;

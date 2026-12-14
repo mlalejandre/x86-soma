@@ -1411,6 +1411,7 @@ test:
 	python3 tests/test_fm_trabajo_762.py   # SOMA_762_MOTOR_ARCHIVOS: Archivos copia y mueve en segundo plano (SOMA_763: faltaba en make test)
 	python3 tests/test_fm_seleccion_763.py   # SOMA_763_SELECCION_MULTIPLE: Archivos con varios a la vez
 	python3 tests/test_arrastre_764.py   # SOMA_764_ARRASTRAR: arrastrar y soltar
+	python3 tests/test_latido_803.py   # SOMA_803_LATIDO_TRANSPARENTE: con transparencia, el latido tambien se ahorra la recomposicion
 	python3 tests/test_soltar_765.py   # SOMA_765_SOLTAR: soltar archivos en Terminal, chat, Correo, Bloc, codigo, imagenes y PDF
 	python3 tests/test_fm_largos_766.py   # SOMA_766_FECHAS: fechas, nombres y rutas largas en Archivos
 	python3 tests/test_buscar_767.py   # SOMA_767_BUSCAR: buscar en las subcarpetas

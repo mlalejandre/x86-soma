@@ -222,7 +222,7 @@ TEMAS = {
     "redlocal": (["src/apps/red.[ch]", "src/apps/red_gui.[ch]", "src/net/red_proto.[ch]", "tests/test_red_4*.c", "docs/PARCHE_437_*.md", "docs/PARCHE_450_*.md"],
                  "Red local: el mapa de los equipos de la red"),
     "horizonte": (["src/ui/gui_horizonte.c", "src/ui/gui_panel.c", "src/ui/gui_fondo.c", "src/ui/gui_pantalla.c", "src/ui/gui_borde.c", "src/ui/gui_voz.c",
-                   "src/ui/gui_gelatina.c", "src/ui/gui_cajon.c", "src/ui/horizonte_*.h", "src/ui/esc_medida.[ch]", "tools/escritorio_banco.py", "tests/*_800*", "docs/PARCHE_800_*.md", "src/ui/gui_latido.c", "docs/PARCHE_801_*.md", "docs/PARCHE_802_*.md", "docs/PARCHE_4[6-9]?_*.md", "docs/PARCHE_50[0-8]_*.md", "docs/HORIZONTE_FINAL.md"],
+                   "src/ui/gui_gelatina.c", "src/ui/gui_cajon.c", "src/ui/horizonte_*.h", "src/ui/esc_medida.[ch]", "tools/escritorio_banco.py", "tests/*_800*", "docs/PARCHE_800_*.md", "src/ui/gui_latido.c", "docs/PARCHE_801_*.md", "docs/PARCHE_802_*.md", "docs/PARCHE_803_*.md", "tests/test_latido_803.py", "docs/PARCHE_4[6-9]?_*.md", "docs/PARCHE_50[0-8]_*.md", "docs/HORIZONTE_FINAL.md"],
                   "el escritorio Horizonte: barra, panel de SOMA, ventanas fluidas, movimiento, fondo, tema y cajones (468-508)"),
     # SOMA_621_GITHUB: lo nuevo de la publicacion 539-620
     "captura": (["src/core/scrcap*.[ch]", "src/core/h264_enc.[ch]", "src/core/h264_tablas.inc", "src/core/mp4_wr.[ch]", "src/apps/capapp.[ch]",

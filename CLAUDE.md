@@ -457,6 +457,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   apuntarse con `zs_pon` (si no, no se repinta al moverse el raton), y todo cambio que no sea raton ni rejilla, hacer `++g_ver`
   (sin `g_ver_seg++`). Las zonas de clic y los recortes guardados, con `fb_get_clip_logico`. Comprobar con
   `make banco-escritorio BANCO_ARGS="--antes 'megadrive parcial comprueba'"` (0 distintas).  <!-- SOMA_802_JUEGOTECA_PARCIAL -->
+- **803** con transparencia el latido tambien tiene firma; pero una ventana translucida que se pinta sola no pone la firma al dia
+  (`hz_lq_arriba_pintada`): su mezcla en el bufer no queda igual. Probar cambios del escritorio tambien con
+  `--antes 'escritorio opacidad 85'` y `--compara` sin el Monitor (`--ventanas`), y en reposo con `--quieto`.  <!-- SOMA_803_LATIDO_TRANSPARENTE -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

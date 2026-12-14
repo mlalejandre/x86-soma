@@ -111,6 +111,8 @@ static void tx(int32_t x, int32_t top, int32_t h, const char *s, int px, uint32_
 }
 
 int settings_opacity(void) { return g_opacity; }
+/* SOMA_803_LATIDO_TRANSPARENTE: 'escritorio opacidad N' (pruebas y medidas; no se guarda): la de la barra de Apariencia */
+void settings_pon_opacidad(int v) { if (v < 40) v = 40; if (v > 100) v = 100; g_opacity = v; st_ver++; }
 int settings_active_opaque(void) { return g_active_opaque; }
 
 static void save(void)

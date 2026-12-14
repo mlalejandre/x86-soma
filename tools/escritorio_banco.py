@@ -36,6 +36,9 @@ def main():
     ap.add_argument("--memoria", default="1G")
     ap.add_argument("--guarda", help="guarda el informe en este archivo")
     ap.add_argument("--compara", action="store_true", help="al acabar, compara la pantalla con la de un latido completo (escritorio latido off)")
+    ap.add_argument("--quieto", action="store_true", help="SOMA_803: sin mover el raton (el escritorio en reposo)")
+    ap.add_argument("--fotos", help="SOMA_803: con --compara, guarda aqui las dos capturas (foto_A.ppm y foto_B.ppm)")
+    ap.add_argument("--ventanas", help="SOMA_803: las ventanas que se abren, separadas por comas (por defecto: %s)" % ",".join(VENTANAS))
     ap.add_argument("--antes", action="append", default=[], help="SOMA_802: una orden antes de medir (se puede repetir), p. ej. 'megadrive parcial off'")
     a = ap.parse_args()
     qemu = shutil.which("qemu-system-x86_64")
@@ -46,8 +49,8 @@ def main():
     # SOMA_801: el raton lo mueve SOMA (escritorio raton: como un raton USB), siempre igual: vueltas alrededor del centro de la ventana
     # de delante y la rueda adelante y atras. Antes lo movia el monitor de QEMU y el puntero acababa donde no se esperaba.
     ordenes = ["@6000"]
-    for v in VENTANAS:
-        ordenes += [v, "@2000"]
+    for v in (a.ventanas.split(",") if a.ventanas else VENTANAS):
+        ordenes += [v.strip(), "@2000"]
     ordenes += ["@3000", "escritorio ventanas", "escritorio raton 772 499", "@500", "escritorio latencia"] + a.antes
     ordenes += ["megadrive parcial reinicia", "echo BANCO_EMPIEZA", "escritorio medir"]   # SOMA_802: la Juegoteca, desde aqui
     pasos = a.segundos * 5
@@ -55,7 +58,7 @@ def main():
         ang = k * 0.35
         x, y = 772 + int(160 * math.cos(ang)), 499 + int(120 * math.sin(ang))
         rueda = (" rueda %d" % (1 if (k // 8) % 2 else -1)) if k % 2 == 0 else ""
-        ordenes += ["escritorio raton %d %d%s" % (x, y, rueda), "@200"]
+        ordenes += ["@200"] if a.quieto else ["escritorio raton %d %d%s" % (x, y, rueda), "@200"]
     ordenes += ["escritorio medir", "escritorio latencia", "escritorio latido", "megadrive parcial", "echo BANCO_FIN"]
     if a.compara:   # SOMA_801: la pantalla que dejan los atajos y la de un latido completo, punto a punto
         ordenes += ["@1500", "echo FOTO_A", "@2500", "escritorio latido off", "@1500", "echo FOTO_B", "@2500", "escritorio latido on", "echo FOTO_FIN"]
@@ -88,6 +91,8 @@ def main():
                             if ruta.exists() and ruta.stat().st_size > 1000: break
                             time.sleep(0.05)
                         time.sleep(0.3); fotos[f] = pix.lee_ppm(ruta)
+                        if a.fotos:
+                            Path(a.fotos).mkdir(parents=True, exist_ok=True); shutil.copy(ruta, Path(a.fotos) / ruta.name)
                 if "\nBANCO_FIN\n" in texto and (not a.compara or "\nFOTO_FIN\n" in texto):
                     break
                 time.sleep(0.2)

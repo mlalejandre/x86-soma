@@ -7,7 +7,7 @@
  * (SOMA_480) y se dibuja encima de todo. El resultado en pantalla es el mismo.
  *
  * No hay firma (y el latido es completo, como antes) si alguna ventana es de una aplicacion sin version (su contenido puede cambiar
- * sin avisar), con transparencia, mientras se arrastra o se cambia el tamano, con un aviso en pantalla que caduca, con el panel de
+ * sin avisar), mientras se arrastra o se cambia el tamano, con un aviso en pantalla que caduca, con el panel de
  * SOMA abierto, con la pantalla de bloqueo o el asistente, o si la copia de las ventanas esta apagada ('escritorio eco off'). Cada
  * segundo hay ademas un latido completo de seguridad (cada 4 s con todo quieto mas de 10 s, SOMA_681). 'escritorio latido on|off' lo enciende o lo apaga y dice cuantos latidos
  * fueron solo de la barra. */
@@ -20,7 +20,7 @@ static int hz_lq_quieto;                                     /* SOMA_560_ESCRITO
 static uint32_t hz_lq_arriba_wid, hz_lq_arriba_ver; static int hz_lq_arriba_ok;   /* SOMA_801_LATIDO_JUSTO */
 uint32_t hz_lq_stat_dir;
 const char *hz_lq_porque, *hz_lq_dir_porque;
-uint32_t hz_lq_fallo[6];                                      /* SOMA_801: por que la ventana de arriba no estaba al dia (las veces) */
+uint32_t hz_lq_fallo[7];                                      /* SOMA_801: por que la ventana de arriba no estaba al dia (las veces) */
 /* 0 sin firma del ultimo latido, 1 otra ventana arriba, 2 el dock, 3 sin firma ahora, 4 cambio algo mas, 5 la firma con la version de
  * ahora no sale */                                     /* SOMA_801: por que el ultimo latido no pudo tener firma (0 = la tuvo) */                                     /* SOMA_801: veces que la ventana de arriba se pinto sola y no hizo falta recomponer */
 
@@ -59,7 +59,9 @@ static int hz_lq_firma_(uint64_t *k, uint64_t now, int sust, uint32_t sust_wid, 
     if (!hz_lq_on || !her_eco_on || !her_bc_on || her_eco_verify) { hz_lq_porque = "apagado"; return 0; }
     if (her_dragging || her_resizing || mouse_left_held()) { hz_lq_porque = "arrastrando"; return 0; }
     if (gui_bloqueo_activo || gui_pp_activo || hzp_abierto || hz_mov_ocultando) { hz_lq_porque = gui_bloqueo_activo ? "bloqueo" : gui_pp_activo ? "primeros pasos" : hzp_abierto ? "panel de SOMA" : "apartando"; return 0; }
-    if (settings_opacity() < 100) { hz_lq_porque = "transparencia"; return 0; }
+    /* SOMA_803_LATIDO_TRANSPARENTE: con transparencia tambien hay firma (antes no: cada latido recomponia todas las ventanas, aunque
+     * nada cambiara). La ventana activa se mezcla al volcar con el fondo guardado en la ultima recomposicion (fb_tr), que no cambia si
+     * no cambia nada de la firma; las de detras se mezclan al recomponer. La opacidad y "la activa opaca" van en la firma (her_bc_gen) */
     if (her_hint_msg && now < her_hint_until) { hz_lq_porque = "aviso en pantalla"; return 0; }
     if (her_ans && her_ans_reveal < her_ans_len) { hz_lq_porque = "respuesta de SOMA"; return 0; }  /* la respuesta de SOMA aun se esta mostrando */
     hz_lq_porque = 0;
@@ -123,6 +125,10 @@ static void hz_lq_arriba_pintada(uint64_t now)
     uint32_t v; uint64_t ka, kn;
     if (t->wid != hz_lq_arriba_wid || !her_app_version(t->app, &v)) { hz_lq_dir_porque = "otra ventana arriba"; hz_lq_fallo[1]++; return; }
     if (dock_pisa(t)) { hz_lq_dir_porque = "el dock cae encima"; hz_lq_fallo[2]++; return; }
+    /* SOMA_803_LATIDO_TRANSPARENTE: translucida, la ventana que se pinta sola deja en el bufer la mezcla a medias (fb_tr la rehace solo
+     * donde cambia el valor, y con las esquinas redondeadas; diferencias de 1 o 2 tonos): el latido siguiente la recompone entera, como
+     * antes. Con transparencia, solo se ahorra el latido cuando de verdad no cambio nada */
+    if (settings_opacity() < 100 && !settings_active_opaque()) { hz_lq_dir_porque = "transparencia"; hz_lq_fallo[6]++; return; }
     if (!hz_lq_firma_(&ka, now, 1, t->wid, hz_lq_arriba_ver)) { hz_lq_dir_porque = hz_lq_porque ? hz_lq_porque : "sin firma"; hz_lq_fallo[3]++; return; }
     if (ka != hz_lq_clave_ant) { hz_lq_dir_porque = "cambio algo mas"; hz_lq_fallo[4]++; return; }   /* cambio algo mas: latido completo */
     if (!hz_lq_firma(&kn, now)) { hz_lq_fallo[5]++; return; }
