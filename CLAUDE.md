@@ -507,6 +507,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   `traza_pc`; `destino()` lo mira primero); la cabecera AB como `dw`; VGM del AY. La BIOS: `deco_pide_bios` (deco.h), que ponen
   decosvc y md_deco.inc (`emu_bios_libre`) y las pruebas (del disco); `DECO_E_BIOS`. `msx_rom_dir`/`deco_traza`/`deco_oye` en
   msx.c.  <!-- SOMA_784_DECO_MSX -->
+- **785** Deconstructor completo (12), ColecoVision: `deco_cv.c` sale de `deco_sg.c` (ventanas `$8000`/`$C000`; MegaCart con el
+  último banco fijo en `$8000`; la cabecera AA 55/55 AA: arranque en `+$0A` y 8 `jp` de `+$0C`). La BIOS del jugador:
+  `busca_bios(&EMU_CV, ...)` en `dc_trabaja`, `g_dc_bios`; al proceso, `deco_req.bios_n` detrás de la ficha (`DECO_VERSION` 2);
+  `deco_pide_bios("colecovision.rom")`. `cv_rom_dir`/`deco_traza`/`deco_oye` en coleco.c.  <!-- SOMA_785_DECO_CV -->
 
 Para trabajar en Consolas:
 
@@ -556,8 +560,8 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   Primero Game Boy, luego Mega Drive, luego una consola por parche (NES, Master System y Game Gear, Super Nintendo...).
   Hecho: 774 Game Boy (explorar por ramas, seguir el código sin ejecutarlo, cobertura.txt), 775 sus gráficos que no se vieron
   776 todo ello en la Mega Drive, 777 la NES, 778 Master System y Game Gear, 779 Super Nintendo, 780 PC Engine, 781 Game Boy
-  Advance, 782 Atari 2600, 783 SG-1000 y 784 MSX. Siguen las demás (ColecoVision, que necesita la BIOS del jugador; Neo Geo...),
-  una por parche.
+  Advance, 782 Atari 2600, 783 SG-1000, 784 MSX y 785 ColecoVision. Siguen las demás (Neo Geo, Atari 7800, Lynx,
+  WonderSwan...), una por parche.
 - **`fuzz_js_541` con clang en Linux:** fallo interno de ASan al liberar memoria del recolector de JavaScript. Con gcc y valgrind
   está limpio, y GitHub no lo ejecuta (`docs/PARCHE_750_GITHUB.md`).
 - Del autor, sin fecha: Amiga 500 y MS-DOS en Consolas (aparcados); lo de «Ideas pendientes» de arriba.

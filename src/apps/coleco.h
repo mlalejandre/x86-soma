@@ -33,6 +33,12 @@ struct coleco {
     uint32_t pantalla[TMS_ANCHO * TMS_ALTO];
     uint32_t *destino;
     char titulo[40];
+    /* SOMA_785_DECO_CV: el Deconstructor ve cada instruccion (antes de hacerla) y lo que se manda al SN76489; fuera de la partida
+     * guardada (cv_carga los pone a cero) */
+    void (*deco_traza)(void *ctx, uint16_t pc);
+    void (*deco_oye)(void *ctx, int puerto, uint8_t v, int64_t ciclo);
+    void *deco_ctx;
+    int64_t ciclos;
 };
 
 /* bios: CV_BIOS bytes. region: 2 = PAL. 0 bien, -1 la ROM no vale, -2 sin BIOS */
@@ -41,6 +47,7 @@ void cv_reinicia(struct coleco *c);
 void cv_cuadro(struct coleco *c);
 void cv_pon_salida(struct coleco *c, int frec);
 int  cv_saca(struct coleco *c, int16_t *o, int max);
+uint32_t cv_rom_dir(const struct coleco *c, uint16_t a);           /* SOMA_785: el sitio en el cartucho de la direccion a (0xFFFFFFFF si no es) */
 uint32_t cv_estado_tam(void);
 uint32_t cv_estado_guarda(const struct coleco *c, uint8_t *b, uint32_t cap);
 int  cv_estado_carga(struct coleco *c, const uint8_t *b, uint32_t n);

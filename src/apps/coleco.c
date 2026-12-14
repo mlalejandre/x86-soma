@@ -61,7 +61,7 @@ void cv_sal(struct coleco *c, uint8_t p, uint8_t v)
     case 0x80: c->modo_teclado = 1; return;
     case 0xC0: c->modo_teclado = 0; return;
     case 0xA0: if (p & 1) tms_ctrl(&c->vdp, v); else tms_dato(&c->vdp, v); return;
-    case 0xE0: sn_escribe(&c->psg, v); return;
+    case 0xE0: if (c->deco_oye) c->deco_oye(c->deco_ctx, 0, v, c->ciclos); sn_escribe(&c->psg, v); return;   /* SOMA_785 */
     default: return;
     }
 }
@@ -114,15 +114,22 @@ void cv_cuadro(struct coleco *c)
         while (c->ciclo_linea < CICLOS_LINEA) {
             if (c->vdp.irq && !c->irq_ant) c->ciclo_linea += z80_nmi(&c->z);   /* la interrupcion del video, por flanco, a la NMI */
             c->irq_ant = c->vdp.irq;
+            if (c->deco_traza) c->deco_traza(c->deco_ctx, c->z.pc);     /* SOMA_785 */
             int n = z80_paso(&c->z);
             if (n <= 0) n = 4;
-            c->ciclo_linea += n;
+            c->ciclo_linea += n; c->ciclos += n;
             sn_avanza(&c->psg, n);
         }
         c->ciclo_linea -= CICLOS_LINEA;
         if (y < TMS_ALTO) tms_linea(&c->vdp, y, c->destino ? c->destino + y * TMS_ANCHO : 0);
     }
     c->cuadros++;
+}
+uint32_t cv_rom_dir(const struct coleco *c, uint16_t a)
+{
+    if (a < 0x8000) return 0xFFFFFFFFu;
+    if (!c->megacart) { uint32_t p = a - 0x8000u; return p < c->rom_tam ? p : 0xFFFFFFFFu; }
+    return a < 0xC000 ? (c->bancos - 1) * 0x4000u + (a & 0x3FFF) : c->banco * 0x4000u + (a & 0x3FFF);
 }
 void cv_pon_salida(struct coleco *c, int frec) { sn_salida(&c->psg, frec); }
 int cv_saca(struct coleco *c, int16_t *o, int max) { return sn_saca(&c->psg, o, max); }

@@ -74,17 +74,25 @@ static int k_lee(void *ctx, const char *ruta, uint8_t **d)
 static void k_fase(void *ctx, int fase, int pct) { (void)ctx; (void)pide(DECO_P_FASE, (uint32_t)fase, (uint32_t)pct, 0); }
 static int k_cancela(void *ctx) { (void)ctx; BAR(); return C->cancelar != 0; }
 
+/* SOMA_785_DECO_CV: la BIOS del jugador que manda el nucleo (la de la ColecoVision); las demas, las libres de SOMA */
+static const uint8_t *g_bios; static uint32_t g_bios_n;
+static const uint8_t *pide_bios(const char *nombre, uint32_t *n)
+{
+    if (g_bios_n && nombre[0] == 'c' && nombre[1] == 'o' && nombre[2] == 'l') { *n = g_bios_n; return g_bios; }
+    return emu_bios_libre(nombre, n);
+}
 int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
 {
     (void)out;
     C->version = DECO_VERSION; C->magic = DECO_MAGIC; C->err[0] = 0; C->rom_nombre[0] = 0;
     C->estado = DECO_EST_TRABAJANDO;
-    deco_pide_bios = emu_bios_libre;                                    /* SOMA_784_DECO_MSX: las BIOS libres de SOMA (C-BIOS) */
+    deco_pide_bios = pide_bios;                                         /* SOMA_784_DECO_MSX: las BIOS libres de SOMA (C-BIOS); SOMA_785: y la del jugador */
     const struct deco_req *q = (const struct deco_req *)(const void *)data;
     int r = DECO_E_FORMATO;
     struct deco_es es = { 0, k_escribe, k_lee, k_fase, k_cancela };
     struct deco_res res; memset(&res, 0, sizeof res);
-    if (in->len >= sizeof *q && (uint64_t)sizeof *q + q->rom_n + q->ficha_n == in->len) {
+    if (in->len >= sizeof *q && (uint64_t)sizeof *q + q->rom_n + q->ficha_n + q->bios_n == in->len) {
+        g_bios = data + sizeof *q + q->rom_n + q->ficha_n; g_bios_n = q->bios_n;
         char nombre[128]; for (uint32_t k = 0; k < sizeof nombre; k++) nombre[k] = q->nombre[k];
         nombre[sizeof nombre - 1] = 0;
         if (q->op == DECO_OP_DESHACE) {

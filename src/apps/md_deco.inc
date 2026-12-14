@@ -17,6 +17,8 @@ void *deco_alloc(uint32_t n) { return kmalloc(n ? n : 1); }
 void  deco_free(void *p) { kfree(p); }
 #endif
 #define DC_BASE "/usuario/deconstruidos"
+/* SOMA_785_DECO_CV: la BIOS del jugador que necesita la consola (la de la ColecoVision), leida de roms/bios como al jugar */
+static uint8_t *g_dc_bios; static uint32_t g_dc_bios_n;
 
 struct dc {
     volatile int fase, pct;
@@ -36,8 +38,8 @@ static struct dc g_dc;
 static const char *const DC_FASES[DECO_F_N] = { "", "Leer la ROM", "Jugar para verlo todo", "Buscar los gr\303\241ficos en la ROM",
     "Desensamblar el c\303\263digo", "El sonido", "Comprobar que vuelve a dar la ROM", "Guardar la carpeta", "Montar la ROM" };
 
-int dc_vale(int consola) { return consola == JT_GB || consola == JT_GBC || consola == JT_MD || consola == JT_NES || consola == JT_SMS || consola == JT_GG || consola == JT_SNES || consola == JT_PCE || consola == JT_GBA || consola == JT_A26 || consola == JT_SG || consola == JT_MSX; }    /* SOMA_734: y la Mega Drive; SOMA_777: y la NES; SOMA_778: Master System y Game Gear; SOMA_779: Super Nintendo; SOMA_780: PC Engine; SOMA_781: Game Boy Advance; SOMA_782: Atari 2600; SOMA_783: SG-1000; SOMA_784: MSX */
-static int dc_sis(int consola) { return consola == JT_MSX ? DECO_MSX : consola == JT_SG ? DECO_SG : consola == JT_A26 ? DECO_A26 : consola == JT_GBA ? DECO_GBA : consola == JT_PCE ? DECO_PCE : consola == JT_SNES ? DECO_SNES : consola == JT_SMS ? DECO_SMS : consola == JT_GG ? DECO_GG : consola == JT_NES ? DECO_NES : consola == JT_MD ? DECO_MD : consola == JT_GBC ? DECO_GBC : DECO_GB; }
+int dc_vale(int consola) { return consola == JT_GB || consola == JT_GBC || consola == JT_MD || consola == JT_NES || consola == JT_SMS || consola == JT_GG || consola == JT_SNES || consola == JT_PCE || consola == JT_GBA || consola == JT_A26 || consola == JT_SG || consola == JT_MSX || consola == JT_CV; }    /* SOMA_734: y la Mega Drive; SOMA_777: y la NES; SOMA_778: Master System y Game Gear; SOMA_779: Super Nintendo; SOMA_780: PC Engine; SOMA_781: Game Boy Advance; SOMA_782: Atari 2600; SOMA_783: SG-1000; SOMA_784: MSX; SOMA_785: ColecoVision */
+static int dc_sis(int consola) { return consola == JT_CV ? DECO_CV : consola == JT_MSX ? DECO_MSX : consola == JT_SG ? DECO_SG : consola == JT_A26 ? DECO_A26 : consola == JT_GBA ? DECO_GBA : consola == JT_PCE ? DECO_PCE : consola == JT_SNES ? DECO_SNES : consola == JT_SMS ? DECO_SMS : consola == JT_GG ? DECO_GG : consola == JT_NES ? DECO_NES : consola == JT_MD ? DECO_MD : consola == JT_GBC ? DECO_GBC : DECO_GB; }
 
 /* una ruta de la carpeta, como la pide el Deconstructor: relativa, sin "..", con caracteres normales y poco profunda */
 static int dc_ruta_ok(const char *r)
@@ -163,15 +165,16 @@ static int dc_atiende(struct dc_remoto *x)
 }
 static int dc_corre(const uint8_t *rom, uint32_t rn, const char *ficha)
 {
-    uint32_t fn = ficha ? sl(ficha) : 0, len = (uint32_t)sizeof(struct deco_req) + rn + fn;
+    uint32_t fn = ficha ? sl(ficha) : 0, bn = rn ? g_dc_bios_n : 0, len = (uint32_t)sizeof(struct deco_req) + rn + fn + bn;
     uint8_t *buf = (uint8_t *)kmalloc(len);
     struct dc_remoto *x = (struct dc_remoto *)kmalloc(sizeof *x);
     if (!buf || !x) { if (buf) kfree(buf); if (x) kfree(x); cpy(g_dc.err, "Sin memoria", sizeof g_dc.err); return DECO_E_MEMORIA; }
     memset(x, 0, sizeof *x);
     struct deco_req *q = (struct deco_req *)buf; memset(q, 0, sizeof *q);
-    q->op = (uint32_t)g_dc.op; q->sis = (uint32_t)g_dc.sis; q->rom_n = rn; q->ficha_n = fn; cpy(q->nombre, g_dc.titulo, sizeof q->nombre);
+    q->op = (uint32_t)g_dc.op; q->sis = (uint32_t)g_dc.sis; q->rom_n = rn; q->ficha_n = fn; q->bios_n = bn; cpy(q->nombre, g_dc.titulo, sizeof q->nombre);
     if (rn) memcpy(buf + sizeof *q, rom, rn);
     if (fn) memcpy(buf + sizeof *q + rn, ficha, fn);
+    if (bn) memcpy(buf + sizeof *q + rn + fn, g_dc_bios, bn);           /* SOMA_785 */
     sbx_prepare(&x->c, 0, buf, len, DECO_HEAP);
     x->idx = sbx_lanza_ex(&x->c, "deconstructor", _binary_decosvc_elf_start, (size_t)(_binary_decosvc_elf_end - _binary_decosvc_elf_start),
                           0x7FFFFFFFu, 1u << SYS_SLEEP, &x->sh, DECO_SH_VA, DECO_SH_PAGES, SBX_L_AVISO);
@@ -196,7 +199,7 @@ static int dc_corre(const uint8_t *rom, uint32_t rn, const char *ficha)
     }
     DBAR();
     if (C->estado == DECO_EST_ACABADO && C->magic == DECO_MAGIC && !roto) {
-        r = C->resultado; if (r > 0 || r < DECO_E_CANCELA) r = DECO_E_FORMATO;
+        r = C->resultado; if (r > 0 || r < DECO_E_BIOS) r = DECO_E_FORMATO;
         char t[sizeof C->err]; memcpy(t, C->err, sizeof t); t[sizeof t - 1] = 0; cpy(g_dc.err, t, sizeof g_dc.err);
         if (g_dc.op == 1) for (int i = 0; i < 16; i++) g_dc.cuenta[i] = C->cuenta[i];   /* al reconstruir, el resumen es el de la carpeta */
         g_dc.identica = C->identica != 0; g_dc.cambios = C->cambios; g_dc.archivos = C->archivos; g_dc.bytes = C->bytes;
@@ -220,11 +223,16 @@ static int dc_es_lee(void *ctx, const char *ruta, uint8_t **d)
 }
 static void dc_es_fase(void *ctx, int f, int p) { (void)ctx; g_dc.fase = f; g_dc.pct = p; }
 static int dc_es_cancela(void *ctx) { (void)ctx; return g_dc.cancelar; }
+static const uint8_t *dc_pide_bios(const char *nombre, uint32_t *n)   /* SOMA_784: C-BIOS para el MSX; SOMA_785: la del jugador */
+{
+    if (g_dc_bios_n && nombre[0] == 'c' && nombre[1] == 'o' && nombre[2] == 'l') { *n = g_dc_bios_n; return g_dc_bios; }
+    return emu_bios_libre(nombre, n);
+}
 static int dc_corre(const uint8_t *rom, uint32_t rn, const char *ficha)
 {
     struct deco_es es = { 0, dc_es_escribe, dc_es_lee, dc_es_fase, dc_es_cancela };
     struct deco_res r; memset(&r, 0, sizeof r);
-    deco_pide_bios = emu_bios_libre;                                    /* SOMA_784_DECO_MSX: C-BIOS, para el MSX */
+    deco_pide_bios = dc_pide_bios;
     int x = g_dc.op == 1 ? deco_deshace(g_dc.sis, rom, rn, g_dc.titulo, ficha, &es, &r, g_dc.err, sizeof g_dc.err) : deco_rehace(&es, &r, g_dc.err, sizeof g_dc.err);
     uint32_t v[] = { r.codigo_archivos, r.instrucciones, r.datos, r.graficos, r.tiles_rom, r.tiles_vistos, r.tiles_fuera, r.sprites, r.fondos, r.paletas, r.musicas, r.ondas, r.ejecutado, r.rom_tam };
     if (g_dc.op == 1) for (uint32_t i = 0; i < 14; i++) g_dc.cuenta[i] = v[i];
@@ -253,7 +261,12 @@ static void dc_trabaja(void)
             if (lb) { cat(ficha, "licencia: ", sizeof ficha); cat(ficha, lb->licencia, sizeof ficha); cat(ficha, " (", sizeof ficha); cat(ficha, lb->autor, sizeof ficha); cat(ficha, ")\n", sizeof ficha); }
             if (j->sinopsis[0]) { cat(ficha, "sinopsis: ", sizeof ficha); cat(ficha, j->sinopsis, sizeof ficha); cat(ficha, "\n", sizeof ficha); }
         }
+        if (g_dc.sis == DECO_CV) {                                     /* SOMA_785_DECO_CV: la BIOS de la ColecoVision, como al jugar */
+            char bp[220]; int var = 0;
+            if (busca_bios(&EMU_CV, 1, g_dc.rom, bp, sizeof bp, &var) > 0) { uint32_t bn = 0; char *b = vfs_read_alloc(bp, &bn); if (b && bn == 8192) { g_dc_bios = (uint8_t *)b; g_dc_bios_n = bn; } else if (b) kfree(b); }
+        }
         g_dc.r = dc_corre((const uint8_t *)rom, n, ficha);
+        if (g_dc_bios) { kfree(g_dc_bios); g_dc_bios = 0; g_dc_bios_n = 0; }
         kfree(rom);
         if (!g_dc.r) { g_dc.hecho = 1; g_dc.rehecha = 0; dc_lee_previa(); }
     } else {
@@ -280,7 +293,7 @@ static int dc_empieza(int op)
 /* abre la vista con una ROM (de la biblioteca: k >= 0); si su carpeta no existe y se pide, empieza */
 static int dc_abre_rom(const char *ruta, const char *ti, int consola, int catk, int k, int empezar)
 {
-    if (!dc_vale(consola)) { avisa_t("De momento se pueden deconstruir los juegos de Game Boy, Game Boy Color, Mega Drive, NES, Master System, Game Gear, Super Nintendo, PC Engine, Game Boy Advance, Atari 2600, SG-1000 y MSX.", 1); return 0; }
+    if (!dc_vale(consola)) { avisa_t("De momento se pueden deconstruir los juegos de Game Boy, Game Boy Color, Mega Drive, NES, Master System, Game Gear, Super Nintendo, PC Engine, Game Boy Advance, Atari 2600, SG-1000, MSX y ColecoVision.", 1); return 0; }
     if (g_dc.estado == 1) { g_modo = MO_DECO; return 1; }
     if (!iguales(g_dc.rom, ruta)) { if (g_dc.prev) kfree(g_dc.prev); memset(&g_dc, 0, sizeof g_dc); }
     cpy(g_dc.titulo, ti, sizeof g_dc.titulo); cpy(g_dc.rom, ruta, sizeof g_dc.rom);
@@ -441,7 +454,7 @@ static int dc_ordenes(const char *args, char *out, uint32_t max, uint32_t *pp)
     if ((r = palabra(args, "deconstruye"))) {
         lib_asegura();   /* SOMA_737: la lista, sin buscar */
         int k = dc_busca_lib(r), ok;
-        int ext = r[0] == '/' ? (acaba(r, ".gbc") ? JT_GBC : acaba(r, ".gb") ? JT_GB : acaba(r, ".md") || acaba(r, ".bin") || acaba(r, ".gen") ? JT_MD : acaba(r, ".nes") ? JT_NES : acaba(r, ".sms") ? JT_SMS : acaba(r, ".gg") ? JT_GG : acaba(r, ".sfc") || acaba(r, ".smc") ? JT_SNES : acaba(r, ".pce") ? JT_PCE : acaba(r, ".gba") ? JT_GBA : acaba(r, ".a26") ? JT_A26 : acaba(r, ".sg") || acaba(r, ".sc") ? JT_SG : acaba(r, ".rom") || acaba(r, ".mx1") ? JT_MSX : -1) : -1;   /* o una ROM por su ruta (SOMA_777: .nes; SOMA_778: .sms, .gg; SOMA_779: .sfc, .smc; SOMA_780: .pce; SOMA_781: .gba; SOMA_782: .a26; SOMA_783: .sg, .sc; SOMA_784: .rom, .mx1) */
+        int ext = r[0] == '/' ? (acaba(r, ".gbc") ? JT_GBC : acaba(r, ".gb") ? JT_GB : acaba(r, ".md") || acaba(r, ".bin") || acaba(r, ".gen") ? JT_MD : acaba(r, ".nes") ? JT_NES : acaba(r, ".sms") ? JT_SMS : acaba(r, ".gg") ? JT_GG : acaba(r, ".sfc") || acaba(r, ".smc") ? JT_SNES : acaba(r, ".pce") ? JT_PCE : acaba(r, ".gba") ? JT_GBA : acaba(r, ".a26") ? JT_A26 : acaba(r, ".sg") || acaba(r, ".sc") ? JT_SG : acaba(r, ".rom") || acaba(r, ".mx1") ? JT_MSX : acaba(r, ".col") || acaba(r, ".cv") ? JT_CV : -1) : -1;   /* o una ROM por su ruta (SOMA_777: .nes; SOMA_778: .sms, .gg; SOMA_779: .sfc, .smc; SOMA_780: .pce; SOMA_781: .gba; SOMA_782: .a26; SOMA_783: .sg, .sc; SOMA_784: .rom, .mx1; SOMA_785: .col, .cv) */
         if (k < 0 && (ext < 0 || vfs_size(r) <= 0)) { put(out, max, pp, "No encuentro ese juego entre los tuyos de las consolas que se pueden deconstruir.\n"); return 1; }
         g_sel = -1;
         if (k >= 0) ok = dc_abre(k, 0);

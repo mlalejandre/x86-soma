@@ -125,4 +125,8 @@ void deco_sg_suelta(void *captura);
 int  deco_msx_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const char *ficha, const struct deco_es *es,
                       struct mfs *m, struct deco_res *r, char *err, uint32_t cap_err, int intento, void **captura);
 void deco_msx_suelta(void *captura);
+/* SOMA_785_DECO_CV: la ColecoVision (deco_cv.c; como la SG-1000, con la BIOS del jugador por deco_pide_bios) */
+int  deco_cv_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const char *ficha, const struct deco_es *es,
+                     struct mfs *m, struct deco_res *r, char *err, uint32_t cap_err, int intento, void **captura);
+void deco_cv_suelta(void *captura);
 #endif

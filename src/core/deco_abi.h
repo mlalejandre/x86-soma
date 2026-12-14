@@ -3,7 +3,8 @@
  * red, ni la pantalla: los archivos de la carpeta del juego se los da y se los guarda el nucleo, que comprueba cada ruta (dentro de
  * la carpeta, sin "..", caracteres normales) y cada tamano.
  *
- * Entrada (datos de sbx_in): struct deco_req, detras la ROM (rom_n bytes) y la ficha (ficha_n bytes, texto).
+ * Entrada (datos de sbx_in): struct deco_req, detras la ROM (rom_n bytes), la ficha (ficha_n bytes, texto) y la BIOS que haga falta
+ * (bios_n bytes; SOMA_785_DECO_CV: la de la ColecoVision, del jugador).
  * Region compartida en DECO_SH_VA:
  *   pagina 0        struct deco_ctl (peticiones del proceso, respuestas del nucleo, el resultado)
  *   DECO_BUF_OFF    los bytes que van y vienen (hasta DECO_BUF_MAX)
@@ -14,7 +15,7 @@
 
 #define DECO_SH_VA     0x8020000000ULL
 #define DECO_MAGIC     0x4F434544u          /* "DECO" */
-#define DECO_VERSION   1u
+#define DECO_VERSION   2u                    /* SOMA_785: bios_n */
 #define DECO_BUF_OFF   4096u
 #define DECO_BUF_MAX   (1024u * 1024u)
 #define DECO_SH_PAGES  ((DECO_BUF_OFF + DECO_BUF_MAX) / 4096u)
@@ -31,7 +32,7 @@ enum { DECO_P_ESCRIBE = 1,    /* ruta, off, len (en BUF), total: un trozo de un 
 
 struct deco_req {
     uint32_t op, sis;
-    uint32_t rom_n, ficha_n;
+    uint32_t rom_n, ficha_n, bios_n;
     char nombre[128];
 };
 
