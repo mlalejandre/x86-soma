@@ -206,6 +206,7 @@ int suzy_pinta(struct lynx *l)
         int todo_fuera = 1;
         if (c1 & 0x04) continue;                                          /* saltar este */
         R[R_SPRDLINE] = w16(l, t); R[R_HPOS] = w16(l, (uint16_t)(t + 2)); R[R_VPOS] = w16(l, (uint16_t)(t + 4)); t = (uint16_t)(t + 6);
+        if (l->deco_spr) l->deco_spr(l->deco_ctx, R[R_SPRDLINE], c0, c1);   /* SOMA_789_DECO_LYNX */
         int prof = (c1 >> 4) & 3, estira = prof >= 2, inclina = prof >= 3;
         if (prof >= 1) { R[R_HSIZ] = w16(l, t); R[R_VSIZ] = w16(l, (uint16_t)(t + 2)); t = (uint16_t)(t + 4); }
         if (prof >= 2) { R[R_STRETCH] = w16(l, t); t = (uint16_t)(t + 2); }

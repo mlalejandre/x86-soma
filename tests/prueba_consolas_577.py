@@ -98,6 +98,8 @@ def una(c):
         ordenes += ['megadrive deconstruye /tmp/qemu.a78', '@90000', 'megadrive deconstructor', 'megadrive reconstruye', '@6000', 'megadrive deconstructor']
     if nombre == 'neogeo':               # SOMA_787_DECO_NG: el Deconstructor de la Neo Geo (con la BIOS de prueba), en el proceso decosvc
         ordenes += ['megadrive deconstruye /tmp/qemu.neo', '@150000', 'megadrive deconstructor', 'megadrive reconstruye', '@15000', 'megadrive deconstructor']
+    if nombre == 'lynx':                 # SOMA_789_DECO_LYNX: el Deconstructor del Lynx, en el proceso decosvc
+        ordenes += ['megadrive deconstruye /tmp/qemu.lnx', '@90000', 'megadrive deconstructor', 'megadrive reconstruye', '@6000', 'megadrive deconstructor']
     if nombre in ('ws', 'wsc'):          # SOMA_788_DECO_WS: el Deconstructor de la WonderSwan (y de la Color), en el proceso decosvc
         ordenes += ['megadrive deconstruye /tmp/qemu.%s' % nombre, '@90000', 'megadrive deconstructor', 'megadrive reconstruye', '@6000', 'megadrive deconstructor']
     ordenes += ['@500', 'megadrive para', '@1500', 'megadrive']
@@ -181,7 +183,7 @@ def una(c):
         d1, d2 = bloque('megadrive deconstructor'), bloque('megadrive deconstructor', 2)
         pruebas += [('gb: deconstruido en ring 3 (%s)' % d1.strip()[:90], 'deconstruido en' in d1 and 'ida y vuelta comprobada' in d1),
                     ('gb: reconstruida identica (%s)' % d2.strip()[-60:], 'reconstruida: id\u00e9ntica a la original' in d2)]
-    if nombre in ('md', 'nes', 'sms', 'snes', 'pce', 'gba', 'a26', 'sg', 'msxcb', 'coleco', 'a78', 'neogeo', 'ws', 'wsc'):   # SOMA_734, SOMA_777, SOMA_778, SOMA_779, SOMA_780, SOMA_781, SOMA_782, SOMA_783, SOMA_784, SOMA_785, SOMA_786, SOMA_787, SOMA_788
+    if nombre in ('md', 'nes', 'sms', 'snes', 'pce', 'gba', 'a26', 'sg', 'msxcb', 'coleco', 'a78', 'neogeo', 'ws', 'wsc', 'lynx'):   # SOMA_734, SOMA_777, SOMA_778, SOMA_779, SOMA_780, SOMA_781, SOMA_782, SOMA_783, SOMA_784, SOMA_785, SOMA_786, SOMA_787, SOMA_788, SOMA_789
         d1, d2 = bloque('megadrive deconstructor'), bloque('megadrive deconstructor', 2)
         pruebas += [('%s: deconstruido en ring 3 (%s)' % (nombre, d1.strip()[:90]), 'deconstruido en' in d1 and 'ida y vuelta comprobada' in d1),
                     ('%s: reconstruida identica (%s)' % (nombre, d2.strip()[-60:]), 'reconstruida: id\u00e9ntica a la original' in d2)]

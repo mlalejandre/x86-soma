@@ -32,7 +32,7 @@
 #include <stdint.h>
 
 #define DECO_FORMATO 1
-enum { DECO_GB = 1, DECO_GBC = 2, DECO_MD = 3, DECO_NES = 4, DECO_SMS = 5, DECO_GG = 6, DECO_SNES = 7, DECO_PCE = 8, DECO_GBA = 9, DECO_A26 = 10, DECO_SG = 11, DECO_MSX = 12, DECO_CV = 13, DECO_A78 = 14, DECO_NG = 15, DECO_WS = 16 };   /* SOMA_777_DECO_NES: la NES; SOMA_778: Master System y Game Gear; SOMA_779: Super Nintendo; SOMA_780: PC Engine; SOMA_781: Game Boy Advance; SOMA_782: Atari 2600 */
+enum { DECO_GB = 1, DECO_GBC = 2, DECO_MD = 3, DECO_NES = 4, DECO_SMS = 5, DECO_GG = 6, DECO_SNES = 7, DECO_PCE = 8, DECO_GBA = 9, DECO_A26 = 10, DECO_SG = 11, DECO_MSX = 12, DECO_CV = 13, DECO_A78 = 14, DECO_NG = 15, DECO_WS = 16, DECO_LYNX = 17 };   /* SOMA_777_DECO_NES: la NES; SOMA_778: Master System y Game Gear; SOMA_779: Super Nintendo; SOMA_780: PC Engine; SOMA_781: Game Boy Advance; SOMA_782: Atari 2600 */
 /* las fases, para la barra de progreso */
 enum { DECO_F_LEE = 1, DECO_F_JUEGA, DECO_F_GRAFICOS, DECO_F_CODIGO, DECO_F_SONIDO, DECO_F_COMPRUEBA, DECO_F_GUARDA, DECO_F_MONTA, DECO_F_N };
 /* errores */
@@ -84,7 +84,7 @@ int deco_deshace(int sis, const uint8_t *rom, uint32_t n, const char *nombre, co
                  struct deco_res *r, char *err, uint32_t cap);
 /* la carpeta -> la ROM ("reconstruida.<ext>" en la misma carpeta). 0 bien, o DECO_E_* (err: el archivo y la linea) */
 int deco_rehace(const struct deco_es *es, struct deco_res *r, char *err, uint32_t cap);
-/* la extension de la ROM de una consola ("gb", "gbc", "md", "nes", "sms", "gg", "sfc", "pce", "gba", "a26", "sg", "rom", "col", "a78", "neo", "ws") */
+/* la extension de la ROM de una consola ("gb", "gbc", "md", "nes", "sms", "gg", "sfc", "pce", "gba", "a26", "sg", "rom", "col", "a78", "neo", "ws", "lnx") */
 const char *deco_ext(int sis);
 /* de juego.txt o mapa.txt de una carpeta ya hecha, el resumen ("12 archivos de codigo, 340 tiles..."); 0 si no lo es */
 int deco_resumen_de(const char *mapa, uint32_t n, struct deco_res *r);

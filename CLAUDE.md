@@ -527,6 +527,13 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   banco visto en ella, `dmap` para los `jmp/call far`; tablas `jmp/call word [bx+tabla]`; casillas de `$2000`/`$4000`
   (2bpp/sms/4bpp); `deco_ws_sumas`; `.wsc` si la cabecera es de la Color. `ENS_V30` en deco.c (y `es:` no es etiqueta).
   `deco_traza(ctx, cs, ip)` y `ws_rom_dir` en ws.c.  <!-- SOMA_788_DECO_WS -->
+- **789** Deconstructor completo (16), Lynx: `deco_lynx.c`. El cartucho no se ejecuta: `deco_cart` marca lo leído (`leido`,
+  `leido_t`), y `busca_trozo` encuentra los bytes de la RAM de una instrucción nueva en lo leído (índice `hcab`/`hsig` por 4 bytes,
+  lo más reciente) y lo extiende: `struct seg` (cart, RAM, largo); `mseg` por dirección, `fallo` para no repetir. `pon_trozos`
+  los deja sin solaparse; `cart_XX.asm` por 64 KB con `rom`/`org` por trozo y etiquetas `Lnn_XXXX`. 65SC02: `c02_dis`/`c02_ensambla`
+  en deco_huc.c (`ENS_C02`). Sprites: `deco_spr` en lynx_suzy.c, `lnx_spr_lee`/`lnx_spr_hace` (cada línea, la forma más corta
+  que se lee igual) e `incpng ruta, lynx, bpp, literal, bytes, lineas...` con `.bin` al lado si hace falta. `codigo/cargador.txt`
+  con `lynx_descifra`. `.lyx` sin cabecera.  <!-- SOMA_789_DECO_LYNX -->
 
 Para trabajar en Consolas:
 
@@ -576,8 +583,8 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   Primero Game Boy, luego Mega Drive, luego una consola por parche (NES, Master System y Game Gear, Super Nintendo...).
   Hecho: 774 Game Boy (explorar por ramas, seguir el código sin ejecutarlo, cobertura.txt), 775 sus gráficos que no se vieron
   776 todo ello en la Mega Drive, 777 la NES, 778 Master System y Game Gear, 779 Super Nintendo, 780 PC Engine, 781 Game Boy
-  Advance, 782 Atari 2600, 783 SG-1000, 784 MSX, 785 ColecoVision, 786 Atari 7800, 787 Neo Geo y 788 WonderSwan. Siguen las demás
-  (Lynx, Neo Geo Pocket, 32X...), una por parche.
+  Advance, 782 Atari 2600, 783 SG-1000, 784 MSX, 785 ColecoVision, 786 Atari 7800, 787 Neo Geo, 788 WonderSwan y 789 Lynx. Siguen las demás
+  (Neo Geo Pocket, 32X...), una por parche.
 - **`fuzz_js_541` con clang en Linux:** fallo interno de ASan al liberar memoria del recolector de JavaScript. Con gcc y valgrind
   está limpio, y GitHub no lo ejecuta (`docs/PARCHE_750_GITHUB.md`).
 - Del autor, sin fecha: Amiga 500 y MS-DOS en Consolas (aparcados); lo de «Ideas pendientes» de arriba.

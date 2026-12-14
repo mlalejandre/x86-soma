@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_789_DECO_LYNX -->
+### Consolas: el Deconstructor completo (16): Atari Lynx (789)
+- Los juegos del Lynx entran en el Deconstructor con todo. Como el Lynx copia el cartucho a la RAM antes de ejecutarlo, el código
+  va por trozos: los bytes del cartucho que acaban tal cual en la RAM, cada uno con su dirección. El 65SC02, los saltos y las
+  tablas, los sprites de Suzy en PNG editables (se vuelven a empaquetar al montar), el primer cargador descifrado para leerlo,
+  fotos, WAV, exploración por ramas y `cobertura.txt`. Ver `docs/PARCHE_789_DECO_LYNX.md`.
+
 <!-- SOMA_788_DECO_WS -->
 ### Consolas: el Deconstructor completo (15): WonderSwan (788)
 - Los juegos de WonderSwan y WonderSwan Color entran en el Deconstructor con todo: un desensamblador y ensamblador nuevo del NEC

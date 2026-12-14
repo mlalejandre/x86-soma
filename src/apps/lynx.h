@@ -54,6 +54,12 @@ struct lynx {
     uint32_t rgb[16];
     uint32_t *destino;
     char titulo[33];
+    /* SOMA_789_DECO_LYNX: para el Deconstructor (fuera de la partida guardada; lynx_carga los pone a cero): cada instruccion, cada
+     * byte que se lee del cartucho (su sitio, sin la cabecera del .lnx) y cada sprite que pinta Suzy (donde estan sus datos) */
+    void (*deco_traza)(void *ctx, uint16_t pc);
+    void (*deco_cart)(void *ctx, uint32_t off);
+    void (*deco_spr)(void *ctx, uint16_t datos, uint8_t ctl0, uint8_t ctl1);
+    void *deco_ctx;
 };
 int  lynx_carga(struct lynx *l, const uint8_t *rom, uint32_t tam, const char *ruta);
 void lynx_reinicia(struct lynx *l);

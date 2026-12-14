@@ -50,7 +50,7 @@ uint32_t fnv(const uint8_t *p, uint32_t n);
 uint32_t *hoja_hace(int fmt, const uint8_t *d, uint32_t ntejas, const uint32_t *col, uint32_t *w, uint32_t *h);
 
 /* el ensamblador */
-enum { ENS_LR = 1, ENS_68K = 2, ENS_6502 = 3, ENS_Z80 = 4, ENS_65816 = 5, ENS_HUC = 6, ENS_ARM = 7, ENS_V30 = 8 };   /* SOMA_788: el V30MZ de la WonderSwan */   /* SOMA_779: el 65C816; SOMA_780: el HuC6280; SOMA_781: el ARM7TDMI (modo: arm/thumb) */
+enum { ENS_LR = 1, ENS_68K = 2, ENS_6502 = 3, ENS_Z80 = 4, ENS_65816 = 5, ENS_HUC = 6, ENS_ARM = 7, ENS_V30 = 8, ENS_C02 = 9 };   /* SOMA_788: el V30MZ de la WonderSwan */   /* SOMA_779: el 65C816; SOMA_780: el HuC6280; SOMA_781: el ARM7TDMI (modo: arm/thumb) */
 struct simbolo { char nombre[40]; int32_t v; };
 struct ens {
     const struct deco_es *es;
@@ -152,4 +152,14 @@ int  deco_ws_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const c
                      struct mfs *m, struct deco_res *r, char *err, uint32_t cap_err, int intento, void **captura);
 void deco_ws_suelta(void *captura);
 void deco_ws_sumas(uint8_t *rom, uint32_t n);                                    /* la suma de los ultimos 2 bytes */
+/* SOMA_789_DECO_LYNX: el Atari Lynx (deco_lynx.c; el 65SC02: el HuC6280 de deco_huc.c sin lo de Hudson ni Rockwell) */
+int  c02_dis(const uint8_t *b, uint32_t n, uint16_t pc, char *o, uint32_t cap, const char *(*etiqueta)(void *, uint16_t), void *ctx, uint16_t *destino, int *flujo);
+int  c02_ensambla(const char *lin, uint16_t pc, int (*sim)(void *, const char *, int32_t *), void *ctx, uint8_t *out, const char **err);
+int  deco_lynx_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const char *ficha, const struct deco_es *es,
+                       struct mfs *m, struct deco_res *r, char *err, uint32_t cap_err, int intento, void **captura);
+void deco_lynx_suelta(void *captura);
+/* los datos de un sprite: px de ancho_max por fila (0xFF fuera de la linea); lq, las lineas de cada cuadrante; bytes, lo que ocupa */
+int  lnx_spr_lee(const uint8_t *d, uint32_t n, int bpp, int lit, uint8_t *px, uint32_t ancho_max, uint32_t lineas_max, uint32_t *w, uint32_t *h, int *nq, uint32_t *lq, uint32_t *bytes);
+int  lnx_spr_hace(const uint8_t *px, uint32_t w, uint32_t h, int bpp, int lit, int nq, const uint32_t *lq, uint8_t *o, uint32_t cap);
+uint32_t lnx_gris(int bpp, int v);                                               /* el gris de un color (0xFF: fuera de la linea) */
 #endif

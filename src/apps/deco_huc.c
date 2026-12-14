@@ -217,3 +217,27 @@ int huc_ensambla(const char *lin, uint16_t pc, int (*sim)(void *, const char *, 
     out[0] = (uint8_t)c; out[1] = (uint8_t)v; if (l == 3) out[2] = (uint8_t)(v >> 8);
     return l;
 }
+
+/* SOMA_789_DECO_LYNX: el 65SC02 del Lynx: el HuC6280 sin las de Rockwell (rmb, smb, bbr, bbs) ni las de Hudson. Mismo texto. */
+static int de_hudson(const char *t)
+{
+    static const char *const NO[] = { "bbr", "bbs", "rmb", "smb", "bsr", "cla", "clx", "cly", "csh", "csl", "sax", "say", "sxy", "set",
+                                      "st0", "st1", "st2", "tai", "tam", "tdd", "tia", "tii", "tin", "tma", "tst", 0 };
+    while (*t == ' ' || *t == '\t') t++;
+    char w[8]; int k = 0;
+    while (k < 7 && t[k] && t[k] != ' ' && t[k] != '\t') { char c = t[k]; w[k] = (char)(c >= 'A' && c <= 'Z' ? c + 32 : c); k++; }
+    w[k] = 0;
+    for (int i = 0; NO[i]; i++) { int j = 0; while (NO[i][j] && NO[i][j] == w[j]) j++; if (!NO[i][j] && (!w[j] || (w[j] >= '0' && w[j] <= '7' && !w[j + 1]))) return 1; }
+    return 0;
+}
+int c02_dis(const uint8_t *b, uint32_t n, uint16_t pc, char *o, uint32_t cap, const char *(*et)(void *, uint16_t), void *ctx, uint16_t *destino, int *flujo)
+{
+    int l = huc_dis(b, n, pc, o, cap, et, ctx, destino, flujo);
+    if (l && de_hudson(o)) { if (cap) o[0] = 0; return 0; }
+    return l;
+}
+int c02_ensambla(const char *lin, uint16_t pc, int (*sim)(void *, const char *, int32_t *), void *ctx, uint8_t *out, const char **err)
+{
+    if (de_hudson(lin)) { if (err) *err = "esa instrucci\303\263n no es del 65SC02 del Lynx"; return 0; }
+    return huc_ensambla(lin, pc, sim, ctx, out, err);
+}

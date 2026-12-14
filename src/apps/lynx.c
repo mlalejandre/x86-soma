@@ -62,7 +62,7 @@ static uint8_t cart_lee(struct lynx *l, int banco)
     if (blq) {
         uint32_t base = banco ? l->blq0 * 256 : 0;
         uint32_t a = base + (uint32_t)l->desp * blq + (l->contador & (blq - 1));
-        if (a < l->cart_tam && (banco || a < l->blq0 * 256)) v = l->cart[a];
+        if (a < l->cart_tam && (banco || a < l->blq0 * 256)) { v = l->cart[a]; if (l->deco_cart) l->deco_cart(l->deco_ctx, a); }   /* SOMA_789 */
     }
     if (!l->estrobo) l->contador = (uint16_t)((l->contador + 1) & 0x7FF);
     return v;
@@ -372,6 +372,7 @@ int lynx_carga(struct lynx *l, const uint8_t *rom, uint32_t tam, const char *rut
     l->bits0 = pot2(l->blq0); l->bits1 = pot2(l->blq1);
     if (l->cart_tam < 256) return -1;
     l->destino = l->pantalla;
+    l->deco_traza = 0; l->deco_cart = 0; l->deco_spr = 0; l->deco_ctx = 0;   /* SOMA_789_DECO_LYNX: sin el Deconstructor */
     lynx_reinicia(l);
     return 0;
 }
@@ -401,7 +402,7 @@ void lynx_cuadro(struct lynx *l)
                 if (h <= l->t) h = l->t + 1;
                 l->t = h;
             }
-        } else l->t += (int64_t)w65c02_paso(&l->cpu) * CICLO;
+        } else { if (l->deco_traza) l->deco_traza(l->deco_ctx, l->cpu.pc); l->t += (int64_t)w65c02_paso(&l->cpu) * CICLO; }   /* SOMA_789 */
         if (l->t >= l->t_evento) sincroniza(l);
         if (paso) while ((l->frac >> 16) <= (uint64_t)l->t) { muestra(l); l->frac += paso; }
     }
