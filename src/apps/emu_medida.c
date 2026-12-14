@@ -42,12 +42,19 @@ void em_sonido(struct emu_med *m, int abierto, uint32_t cola_ms, uint32_t escrib
     m->con_sonido++;
     if (cola_ms < m->cola_min) m->cola_min = cola_ms;
     if (cola_ms > m->cola_max) m->cola_max = cola_ms;
+    m->cola_suma += cola_ms;                                                 /* SOMA_795_RITMO */
     em_coste_pon(&m->son, escribir_us);
     if (m->huecos_hay && huecos_total > m->huecos_ult) m->huecos += huecos_total - m->huecos_ult;
     m->huecos_ult = huecos_total; m->huecos_hay = 1;
 }
 
 void em_espera(struct emu_med *m, uint32_t ms) { m->esperas++; m->espera_ms += ms; }
+void em_ajuste(struct emu_med *m, int32_t ppm)                         /* SOMA_795_RITMO */
+{
+    if (!m->aj_n || ppm < m->aj_min) m->aj_min = ppm;
+    if (!m->aj_n || ppm > m->aj_max) m->aj_max = ppm;
+    m->aj_suma += ppm; m->aj_n++;
+}
 void em_pausa(struct emu_med *m) { m->t_hecho_us = 0; m->t_visto_us = 0; m->huecos_hay = 0; }
 
 /* ---------------------------------------------------------------- el informe */
@@ -64,6 +71,14 @@ static void pms(char *o, uint32_t cap, uint32_t *p, uint64_t us)   /* 1234 us ->
     pn(o, cap, p, c / 100u); ps(o, cap, p, ",");
     if (c % 100u < 10u) ps(o, cap, p, "0");
     pn(o, cap, p, c % 100u); ps(o, cap, p, " ms");
+}
+static void ppc(char *o, uint32_t cap, uint32_t *p, int64_t ppm)   /* SOMA_795_RITMO: -1234 ppm -> "-0,12 %" */
+{
+    ps(o, cap, p, ppm < 0 ? "-" : "+");
+    uint64_t c = (uint64_t)((ppm < 0 ? -ppm : ppm) + 50) / 100u;
+    pn(o, cap, p, c / 100u); ps(o, cap, p, ",");
+    if (c % 100u < 10u) ps(o, cap, p, "0");
+    pn(o, cap, p, c % 100u); ps(o, cap, p, " %");
 }
 static void coste(char *o, uint32_t cap, uint32_t *p, const char *que, const struct em_coste *c)
 {
@@ -109,9 +124,14 @@ uint32_t em_informe(const struct emu_med *m, char *o, uint32_t cap)
     coste(o, cap, &p, "  pedir el cuadro y tenerlo (todo): ", &m->ida);
     if (m->con_sonido) {
         coste(o, cap, &p, "  escribir el sonido: ", &m->son);
-        ps(o, cap, &p, "  sonido por delante: entre "); pn(o, cap, &p, m->cola_min == 0xFFFFFFFFu ? 0 : m->cola_min); ps(o, cap, &p, " y ");
+        ps(o, cap, &p, "  sonido por delante: media "); pn(o, cap, &p, m->cola_suma / m->con_sonido);   /* SOMA_795_RITMO: y la media */
+        ps(o, cap, &p, " ms, entre "); pn(o, cap, &p, m->cola_min == 0xFFFFFFFFu ? 0 : m->cola_min); ps(o, cap, &p, " y ");
         pn(o, cap, &p, m->cola_max); ps(o, cap, &p, " ms; "); pn(o, cap, &p, m->esperas); ps(o, cap, &p, " esperas a la tarjeta (");
         pn(o, cap, &p, m->espera_ms); ps(o, cap, &p, " ms); "); pn(o, cap, &p, m->huecos); ps(o, cap, &p, " cortes del sonido\n");
+        if (m->aj_n) {                                                       /* SOMA_795_RITMO: cuanto se ha ajustado el sonido */
+            ps(o, cap, &p, "  ajuste fino del sonido: media "); ppc(o, cap, &p, m->aj_suma / (int64_t)m->aj_n);
+            ps(o, cap, &p, ", entre "); ppc(o, cap, &p, m->aj_min); ps(o, cap, &p, " y "); ppc(o, cap, &p, m->aj_max); ps(o, cap, &p, "\n");
+        }
     }
     return p;
 }

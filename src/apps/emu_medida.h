@@ -19,6 +19,8 @@ struct emu_med {
     uint64_t espera_ms;
     struct em_coste emu, fil, ida, son;                    /* emular, filtrar, pedir el cuadro y tenerlo, escribir el sonido */
     uint32_t cola_min, cola_max;                           /* ms de sonido por delante de lo que suena (cola + tarjeta) */
+    uint64_t cola_suma;                                    /* SOMA_795_RITMO: para la media */
+    int64_t aj_suma; int32_t aj_min, aj_max; uint32_t aj_n; /* SOMA_795_RITMO: el ajuste fino del sonido (ppm) */
     uint32_t huecos, huecos_ult; int huecos_hay;           /* el sonido se quedo sin datos (se oye un corte); el contador de la tarjeta */
     struct med_hist hechos, vistos;                        /* ms entre dos cuadros dibujados / entre dos cuadros nuevos en la ventana */
     uint64_t t_hecho_us, t_visto_us;                       /* el ultimo de cada (0 = ninguno aun) */
@@ -32,7 +34,8 @@ void em_coste_pon(struct em_coste *c, uint32_t us);
 void em_cuadro(struct emu_med *m, int dibujado, uint64_t ahora_us, uint32_t emu_us, uint32_t fil_us, uint32_t ida_us);
 void em_visto(struct emu_med *m, uint64_t ahora_us);       /* llego un cuadro nuevo a la ventana */
 void em_sonido(struct emu_med *m, int abierto, uint32_t cola_ms, uint32_t escribir_us, uint32_t huecos_total);
-void em_espera(struct emu_med *m, uint32_t ms);            /* se espero porque la cola de sonido estaba llena */
+void em_espera(struct emu_med *m, uint32_t ms);
+void em_ajuste(struct emu_med *m, int32_t ppm);           /* SOMA_795_RITMO: el ajuste fino del sonido de este cuadro */            /* se espero porque la cola de sonido estaba llena */
 void em_pausa(struct emu_med *m);                          /* el juego se paro: el proximo hueco no cuenta */
 uint32_t em_informe(const struct emu_med *m, char *out, uint32_t cap);
 #endif

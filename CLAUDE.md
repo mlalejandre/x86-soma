@@ -434,6 +434,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   `tests/snes_banco_759.py`) y `megadrive medir` en SOMA (tirones en pantalla, coste de emular y filtrar, sonido). Antes de
   tocar la velocidad de una consola o de un modo de imagen, medir con los dos y comparar después. Plan (aplazado por el autor,
   sin número todavía): el ritmo con sonido, los modos de imagen (el CRT) y la imagen de la SNES (`docs/PARCHE_759_BANCO_SNES.md`).
+- **795** el ritmo con sonido (`emu_ritmo.h`): en `emu_hilo` manda siempre el reloj; lo que dura un cuadro sale de las muestras
+  que da la consola (por eso la consola da sonido siempre) y el sonido se remuestrea ±0,5 % para quedarse a `ER_OBJETIVO_MS`. La
+  partida no espera nunca a la tarjeta.  <!-- SOMA_795_RITMO -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_795_RITMO -->
+### Consolas: el ritmo con sonido (795)
+- Con sonido, cada cuadro sale cuando le toca por el reloj, como sin sonido, y la partida ya no espera a la tarjeta: el sonido se
+  ajusta unas décimas por mil para quedarse unos 80 ms por delante (antes, hasta 244). En el T480s, la Mega Drive daba 248 tirones
+  por minuto con el cuadro en 6 ms de los 16,7. Cada consola va a su velocidad de verdad también sin sonido (la NES a 60,1, la
+  WonderSwan a 75,5). Reiniciar ya no deja el juego mudo y `megadrive medir` dice el ajuste. Ver `docs/PARCHE_795_RITMO.md`.
+
 <!-- SOMA_794_DOCK_SOLAPA -->
 ### Escritorio: el dock, una solapa que sale del borde (794)
 - El dock deja de ser una pastilla flotante: es una solapa del color de la barra pegada a la esquina de abajo a la derecha (arriba

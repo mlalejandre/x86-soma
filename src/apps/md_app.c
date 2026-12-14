@@ -43,6 +43,7 @@
 extern const uint8_t _binary_emusvc_elf_start[], _binary_emusvc_elf_end[];
 #endif
 #include "emu_medida.h"     /* SOMA_759_BANCO_SNES: megadrive medir */
+#include "emu_ritmo.h"      /* SOMA_795_RITMO: el ritmo con sonido */
 #ifndef WEB_HOST_TEST
 #include "sysinfo.h"
 #include "arch.h"
@@ -1105,13 +1106,23 @@ static int x_cuadro(int dibuja)
     return S->saca(E, g_audio_buf, 2048);
 #endif
 }
+/* SOMA_795_RITMO: la duracion de los cuadros de esta consola y el ajuste fino del sonido (emu_ritmo.h) */
+static struct er_ritmo g_ritmo;
+static int16_t g_audio_rs[2 * (2048u + 2048u / 128u + 2u)];          /* lo que da un cuadro (como mucho 2048 pares) remuestreado */
+static int16_t g_silencio[2 * 1024];
+static void sonido_silencio(uint32_t ms)                                 /* rellena la tarjeta (al abrir y si se iba a quedar sin nada) */
+{
+    uint32_t pares = FREC / 1000u * ms;
+    while (pares) { uint32_t k = pares > 1024u ? 1024u : pares; (void)audio_sys_write(g_silencio, k * 4u); pares -= k; }
+}
 static void emu_hilo(void *arg)
 {
     (void)arg;
-    int audio = 0, saltar = 0, saltos = 0, cuadros = 0, saltados = 0;
+    int audio = 0, salida = 0, saltar = 0, saltos = 0, cuadros = 0, saltados = 0;
     uint64_t siguiente = 0, t_fps = timer_get_uptime_ms(), t_sram = 0, t_jt = 0, t_med = 0;
+    er_reinicia(&g_ritmo);
     while (g_hilo_vivo) {
-        if (g_orden) { g_ocupado = 1; orden(); g_ocupado = 0; }
+        if (g_orden) { g_ocupado = 1; orden(); g_ocupado = 0; salida = 0; er_reinicia(&g_ritmo); if (audio) er_sonido_empieza(&g_ritmo); }   /* SOMA_795: otra partida o reiniciada: su sonido otra vez */
         uint64_t ahora = timer_get_uptime_ms();
         int activo = g_jugando && !g_pausa && ahora - g_ult_tick < 500;
         if (g_med_pide) { g_med_pide = 0; em_reinicia(&g_med); g_med.activa = 1; t_med = 0; }   /* SOMA_759_BANCO_SNES */
@@ -1124,46 +1135,46 @@ static void emu_hilo(void *arg)
         t_jt = activo ? ahora : 0;
         if (!activo) {
             emu_suelta_nucleo();                                         /* SOMA_449: el nucleo vuelve al escritorio */
-            if (audio) { audio_sys_close(0); audio = 0; x_salida(0); }
+            if (audio) { audio_sys_close(0); audio = 0; }
             if (g_jugando && ahora - t_sram > 2000) { guarda_sram(); t_sram = ahora; }
             g_fps = 0; g_saltados = 0;
             thread_sleep(20); siguiente = 0;
             continue;
         }
-        if (g_sonido && !audio && audio_sys_available() && audio_sys_open(FREC, 0xFFFEu) == 0) { audio = 1; x_salida(FREC); }
-        if (!g_sonido && audio) { audio_sys_close(0); audio = 0; x_salida(0); }
-        uint32_t us_cuadro = x_pal() ? 20000u : 16683u;
-        /* SOMA_718_MD_FLUIDEZ: un cuadro se deja sin pintar solo si de verdad vamos atrasados (poco sonido en cola, o el reloj por
-         * delante del cuadro que toca). Antes bastaba con que uno tardase mas de 16,7 ms medidos en milisegundos enteros: un cuadro de
-         * 16,2 ms o un cambio de hilo a destiempo se saltaba el siguiente, y eso era un tiron aunque el contador marcase 60. */
-        int atras = 0;
-        if (audio) {
-            uint64_t st[3];
-            if (audio_sys_status(st) == 0) {
-                uint32_t fifo = audio_sys_fifo_bytes();
-                uint64_t cola = fifo > st[0] ? fifo - st[0] : 0;
-                if (cola > (uint64_t)FREC * 4u * 60u / 1000u) { if (g_med.activa) em_espera(&g_med, 2); thread_sleep(2); continue; }    /* con 60 ms en cola, a esperar */
-                atras = cola < (uint64_t)FREC * 4u * 20u / 1000u;                               /* quedan menos de 20 ms */
-            }
-        } else {
-            uint64_t t = ahora * 1000u;
-            if (!siguiente) siguiente = t;
-            if (t + 1000 < siguiente) { thread_sleep(1); continue; }
-            atras = t > siguiente + us_cuadro;                                                  /* mas de un cuadro tarde */
-            siguiente += us_cuadro;
-            if (t > siguiente + 100000) siguiente = t;
-        }
+        /* SOMA_795_RITMO: la consola da siempre su sonido, tambien sin el (el 759 midio que emularlo cuesta lo mismo: solo se tiraban
+         * las muestras), porque de el sale lo que dura un cuadro de esa consola. Con el sonido quitado, simplemente no se escribe */
+        if (!salida) { x_salida(FREC); salida = 1; }
+        if (g_sonido && !audio && audio_sys_available() && audio_sys_open(FREC, 0xFFFEu) == 0) { audio = 1; er_sonido_empieza(&g_ritmo); sonido_silencio(ER_OBJETIVO_MS); }
+        if (!g_sonido && audio) { audio_sys_close(0); audio = 0; }
+        uint32_t us_cuadro = er_periodo_us(&g_ritmo, FREC, x_pal() ? 20000u : 16683u);
+        /* SOMA_718_MD_FLUIDEZ: un cuadro se deja sin pintar solo si de verdad vamos atrasados (el reloj mas de un cuadro por delante
+         * del que toca). SOMA_795_RITMO: con sonido tambien manda el reloj (antes, la cola de sonido: cuadros a 16, 18 o 20 ms y
+         * esperas de 2 ms a la tarjeta), y en microsegundos (antes, milisegundos enteros) */
+        uint64_t t = ahora_us();
+        if (!siguiente) siguiente = t;
+        if (t + 1000 < siguiente) { thread_sleep(1); continue; }
+        int atras = t > siguiente + us_cuadro;                                                  /* mas de un cuadro tarde */
+        siguiente += us_cuadro;
+        if (t > siguiente + 100000) siguiente = t;
         int pinta = !saltar;
         uint64_t c0 = MED_CICLOS();                              /* SOMA_759_BANCO_SNES */
         int n = x_cuadro(pinta);                                         /* SOMA_577: en su proceso */
         if (n < 0) continue;
         uint64_t c1 = MED_CICLOS();
-        if (audio && n) (void)audio_sys_write(g_audio_buf, (uint32_t)n * 4u);
+        er_apunta(&g_ritmo, n);
+        uint32_t delante = 0;
+        if (audio && n) {                                                /* SOMA_795: el ajuste fino; la partida no espera nunca al sonido */
+            delante = audio_sys_por_delante_ms();
+            (void)er_ajusta(&g_ritmo, delante);
+            if (delante < ER_HUECO_MS) sonido_silencio(ER_OBJETIVO_MS - delante);   /* tras una parada larga: mejor un silencio que cortes seguidos */
+            uint32_t m = er_remuestrea(&g_ritmo, g_audio_buf, (uint32_t)n, g_audio_rs, (uint32_t)(sizeof g_audio_rs / 4u));
+            if (delante <= ER_SOBRA_MS && m) (void)audio_sys_write(g_audio_rs, m * 4u);
+        }
         if (g_med.activa) {
             if (atras) g_med.atras++;
             em_cuadro(&g_med, pinta, ahora_us(), g_med_emu, pinta ? g_med_fil : 0, us_de(c1 - c0));
             if (audio) { uint64_t st[3]; uint32_t h = audio_sys_status(st) == 0 ? (uint32_t)st[2] : 0;
-                         em_sonido(&g_med, 1, audio_sys_por_delante_ms(), us_de(MED_CICLOS() - c1), h); }
+                         em_sonido(&g_med, 1, delante, us_de(MED_CICLOS() - c1), h); em_ajuste(&g_med, g_ritmo.ppm); }
         }
         if (atras && saltos < 3) { saltar = 1; saltos++; } else { saltar = 0; saltos = 0; }
         if (pinta) cuadros++; else saltados++;                           /* SOMA_718: el contador dice los que se ven, no los que se emulan */
@@ -2449,9 +2460,7 @@ int md_cmd(const char *args, char *out, uint32_t max)
         m.titulo[0] = m.sistema[0] = m.filtro_txt[0] = 0;
         cat(m.titulo, g_titulo, sizeof m.titulo); cat(m.sistema, S ? S->nombre : "", sizeof m.sistema); cat(m.filtro_txt, ef_nombre(g_filtro), sizeof m.filtro_txt);
         m.filtro = g_filtro; m.dest_w = g_filtro ? g_dest_w : 0; m.dest_h = g_filtro ? g_dest_h : 0;
-#ifdef EMU_REMOTO
-        if (g_ridx >= 0) { m.sis_w = g_rctl->r[0]; m.sis_h = g_rctl->r[1]; }
-#endif
+        m.sis_w = g_jugando ? g_fw : 0; m.sis_h = g_jugando ? g_fh : 0;   /* SOMA_795_RITMO: antes r[0] y r[1], que la memoria del cartucho pisa ("2048x0") */
         uint32_t n = em_informe(&m, out, max);
         if (n && vfs_write("/usuario/medida_consolas.txt", out, n) == (int)n)
             { p = n; put(out, max, &p, "(Guardado tambi\303\251n en /usuario/medida_consolas.txt)\n"); }

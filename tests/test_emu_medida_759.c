@@ -44,7 +44,9 @@ int main(void)
     /* el informe */
     strcpy(M.titulo, "Juego de prueba"); strcpy(M.sistema, "Super Nintendo"); strcpy(M.filtro_txt, "CRT");
     M.dest_w = 1280; M.dest_h = 960; M.sis_w = 256; M.sis_h = 224;
+    em_ajuste(&M, 300); em_ajuste(&M, -1250); em_ajuste(&M, 50);       /* SOMA_795_RITMO */
     uint32_t n = em_informe(&M, T, sizeof T);
+    CK(strstr(T, "sonido por delante: media ") && strstr(T, "ajuste fino del sonido: media -0,03 %, entre -0,13 % y +0,03 %"), "SOMA_795: la media y el ajuste:\n%s", T);
     CK(n == strlen(T) && n > 300, "informe de %u bytes", n);
     CK(strstr(T, "Juego de prueba (Super Nintendo)") && strstr(T, "CRT a 1280x960") && strstr(T, "256x224") && strstr(T, "con sonido"), "cabecera:\n%s", T);
     CK(strstr(T, "6 tirones (>25 ms)") && strstr(T, "36 y 0 por minuto"), "tirones por minuto:\n%s", T);

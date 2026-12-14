@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-608 documentos.
+609 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 795 | [el ritmo con sonido](PARCHE_795_RITMO.md) |
 | 794 | [el dock, una solapa que sale del borde](PARCHE_794_DOCK_SOLAPA.md) |
 | 793 | [el Deconstructor completo (20): Neo Geo Pocket](PARCHE_793_DECO_NGP.md) |
 | 792 | [el Deconstructor completo (19): Amstrad CPC](PARCHE_792_DECO_CPC.md) |

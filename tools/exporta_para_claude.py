@@ -140,6 +140,7 @@ TEMAS = {
                    "src/apps/ng*.[ch]", "tests/*ng*_692*", "src/core/emu_abi.h", "src/user/emusvc.c", "docs/PARCHE_692_NEOGEO.md", "docs/PARCHE_693_NEOGEO_SONIDO.md", "tests/*ngson*_693*", "docs/PARCHE_694_NEOGEO_ZIP.md", "tests/*ng_zip_694*", "tests/*ngzip*_694*",
                    "src/apps/emu_filtro.[ch]", "tests/*filtro_695*", "docs/PARCHE_695_FILTROS.md",
                    "src/apps/emu_medida.[ch]", "tests/*_759*", "docs/PARCHE_759_BANCO_SNES.md",   # SOMA_759_BANCO_SNES
+                   "src/apps/emu_ritmo.h", "tests/*_795*", "docs/PARCHE_795_RITMO.md",   # SOMA_795_RITMO
                    "src/apps/juegoteca*.[ch]", "src/apps/juegoteca/*.txt", "tools/juegoteca_gen.py", "tests/*juegoteca*", "docs/PARCHE_696_JUEGOTECA.md",
                    "src/apps/md_juegoteca.inc", "docs/PARCHE_697_JUEGOTECA_VENTANA.md",
                    "src/apps/jt_caratula.[ch]", "tests/*caratula_698*", "docs/PARCHE_698_CARATULAS.md",
