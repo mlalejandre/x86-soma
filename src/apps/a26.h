@@ -75,6 +75,12 @@ struct a26 {
     int16_t buf[4096]; int n;
     const uint8_t *rom;
     uint32_t *destino;
+    /* SOMA_782_DECO_A26: el Deconstructor ve cada instruccion (antes de hacerla), lo que se lee del cartucho y lo que se escribe en
+     * la TIA. a26_carga los pone a 0 */
+    void (*deco_traza)(void *ctx, uint16_t pc);
+    void (*deco_lee)(void *ctx, uint16_t dir, uint8_t v);
+    void (*deco_tia)(void *ctx, uint8_t reg, uint8_t v);
+    void *deco_ctx;
     uint32_t pantalla[A26_ANCHO * A26_LINEAS];
     /* SOMA_735_ATARI_FOSFORO: el fosforo de la tele. Muchos juegos (Ms. Pac-Man, los textos de 20 letras) pintan la mitad de las
      * lineas en un cuadro y la otra mitad en el siguiente: la tele las junta; aqui, la imagen es la media de los dos ultimos cuadros */
@@ -99,4 +105,5 @@ const char *a26_tipo_nombre(int tipo);
 int  a26_paso(struct a26 *a);
 uint8_t a26_lee(struct a26 *a, uint16_t dir);
 void a26_esc(struct a26 *a, uint16_t dir, uint8_t v);
+uint32_t a26_rom_dir(const struct a26 *a, uint16_t dir);   /* SOMA_782: el sitio en la ROM de una direccion (0xFFFFFFFF si no es ROM) */
 #endif

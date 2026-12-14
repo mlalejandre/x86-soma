@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_782_DECO_A26 -->
+### Consolas: el Deconstructor completo (9): Atari 2600 (782)
+- La Atari 2600 entra en el Deconstructor con todo: los nueve tipos de cartucho (2K, 4K, F8, F6, F4, FA, E0, E7 y 3F), cada banco
+  en la dirección en que lo ve el 6507, los dibujos de los jugadores (las filas que se escriben en `GRP0` y `GRP1`) en PNG de 1 bit
+  editables, las tablas partidas de `jmp (zp)`, el truco de `rts`, los vectores de cada banco, fotos de la pantalla, la música en
+  WAV, exploración por ramas (con Reset y Select) y `cobertura.txt`. Ver `docs/PARCHE_782_DECO_A26.md`.
+
 <!-- SOMA_781_DECO_GBA -->
 ### Consolas: el Deconstructor completo (8): Game Boy Advance (781)
 - La GBA entra en el Deconstructor con todo: el ARM7TDMI de ida y vuelta en sus dos modos (ARM y Thumb, con las directivas `arm`

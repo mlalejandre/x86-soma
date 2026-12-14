@@ -410,12 +410,29 @@ static void cart_esc(struct a26 *a, uint16_t off, uint8_t v)
     }
 }
 
+/* SOMA_782_DECO_A26: el sitio en la ROM de una direccion del cartucho; 0xFFFFFFFF si no lo es (la RAM de los cartuchos) */
+uint32_t a26_rom_dir(const struct a26 *a, uint16_t d)
+{
+    d &= 0x1FFF;
+    if (!(d & 0x1000)) return 0xFFFFFFFFu;
+    uint32_t off = d & 0xFFFu, r;
+    if (a->tipo == A26_E7) {
+        if (off < 0x800) { if (a->e7_sl == 7) return 0xFFFFFFFFu; r = (uint32_t)a->e7_sl * 2048u + off; }
+        else if (off < 0xA00) return 0xFFFFFFFFu;
+        else r = 0x3800u + off - 0x800u;
+    } else {
+        if (a->sc && off < (a->tipo == A26_FA ? 0x200u : 0x100u)) return 0xFFFFFFFFu;
+        r = a->map[off >> 10] + (off & 0x3FFu);
+    }
+    return r < a->rom_tam ? r : 0xFFFFFFFFu;
+}
+
 /* ================================================================ el bus del 6507 (13 lineas) */
 uint8_t a26_lee(struct a26 *a, uint16_t d)
 {
     d &= 0x1FFF;
     uint8_t v;
-    if (d & 0x1000) v = cart_lee(a, d & 0xFFF);
+    if (d & 0x1000) { v = cart_lee(a, d & 0xFFF); if (a->deco_lee) a->deco_lee(a->deco_ctx, d, v); }   /* SOMA_782 */
     else if (!(d & 0x80)) { al_dia(a, ahora(a)); v = tia_lee(a, (uint8_t)(d & 0x0F)); }
     else if (!(d & 0x200)) v = a->ram[d & 0x7F];
     else v = riot_lee(a, d);
@@ -428,7 +445,7 @@ void a26_esc(struct a26 *a, uint16_t d, uint8_t v)
     a->bus = v;
     if (d & 0x1000) { cart_esc(a, d & 0xFFF, v); return; }
     if (a->tipo == A26_3F && d < 0x40) { a->banco = v; bancos(a); }      /* Tigervision: el banco se elige escribiendo en $00-$3F */
-    if (!(d & 0x80)) { al_dia(a, ahora(a)); tia_esc(a, (uint8_t)(d & 0x3F), v); }
+    if (!(d & 0x80)) { al_dia(a, ahora(a)); tia_esc(a, (uint8_t)(d & 0x3F), v); if (a->deco_tia) a->deco_tia(a->deco_ctx, (uint8_t)(d & 0x3F), v); }   /* SOMA_782 */
     else if (!(d & 0x200)) a->ram[d & 0x7F] = v;
     else riot_esc(a, d, v);
 }
@@ -438,6 +455,7 @@ static void c_esc(void *ctx, uint16_t d, uint8_t v) { a26_esc((struct a26 *)ctx,
 int a26_paso(struct a26 *a)
 {
     a->ini = a->reloj;
+    if (a->deco_traza) a->deco_traza(a->deco_ctx, a->cpu.pc);           /* SOMA_782 */
     int c = c6502_paso(&a->cpu);
     al_dia(a, a->ini + (uint64_t)c * 3u);
     if (a->tia.wsync) {                                            /* WSYNC: la CPU espera al principio de la linea siguiente */

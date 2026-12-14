@@ -494,6 +494,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   seguido; `pv[]` por palabra: literal o puntero ARM/Thumb; bx por literal, switch de gcc en los dos modos, tablas de punteros
   impares), `TEJA_GBA`, `ENS_ARM` con `e->modo` y las directivas `arm`/`thumb`, `dd`; `deco_traza` en gba.c. El cartucho de la
   prueba sale de gcc (`tests/asm/gba_781`, sus bytes en `tests/gba_rom_781.py`).  <!-- SOMA_781_DECO_GBA -->
+- **782** Deconstructor completo (9), Atari 2600: `deco_a26.c` (bancos de 1, 2 o 4 KB según el tipo, `org[]` de donde se
+  ejecutaron; los dibujos: una escritura en GRP0/GRP1 con el valor del último byte leído del cartucho marca esa fila en `graf`;
+  tablas partidas de `jmp (zp)` y el truco de `rts`; vectores por banco), `TEJA_1BPP` en deco.c (`incpng ..., 1bpp`), y
+  `a26_rom_dir`/`deco_traza`/`deco_lee`/`deco_tia` en a26.c. Usa `m65_dis`/`m65_ensambla` de la NES.  <!-- SOMA_782_DECO_A26 -->
 
 Para trabajar en Consolas:
 
@@ -542,8 +546,8 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
 
   Primero Game Boy, luego Mega Drive, luego una consola por parche (NES, Master System y Game Gear, Super Nintendo...).
   Hecho: 774 Game Boy (explorar por ramas, seguir el código sin ejecutarlo, cobertura.txt), 775 sus gráficos que no se vieron
-  776 todo ello en la Mega Drive, 777 la NES, 778 Master System y Game Gear, 779 Super Nintendo, 780 PC Engine y 781 Game Boy
-  Advance. Siguen las demás (Atari 2600, las de Z80 con el TMS9918, Neo Geo...), una por parche.
+  776 todo ello en la Mega Drive, 777 la NES, 778 Master System y Game Gear, 779 Super Nintendo, 780 PC Engine, 781 Game Boy
+  Advance y 782 Atari 2600. Siguen las demás (las de Z80 con el TMS9918, Neo Geo...), una por parche.
 - **`fuzz_js_541` con clang en Linux:** fallo interno de ASan al liberar memoria del recolector de JavaScript. Con gcc y valgrind
   está limpio, y GitHub no lo ejecuta (`docs/PARCHE_750_GITHUB.md`).
 - Del autor, sin fecha: Amiga 500 y MS-DOS en Consolas (aparcados); lo de «Ideas pendientes» de arriba.

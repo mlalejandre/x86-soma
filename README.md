@@ -797,6 +797,7 @@ Y la Master System y la Game Gear (778); ver `docs/PARCHE_778_DECO_SMS.md`.  <!-
 Y la Super Nintendo, con la música en SPC (779); ver `docs/PARCHE_779_DECO_SNES.md`.  <!-- SOMA_779_DECO_SNES -->
 Y la PC Engine, con los sprites de 16x16 editables (780); ver `docs/PARCHE_780_DECO_PCE.md`.  <!-- SOMA_780_DECO_PCE -->
 Y la Game Boy Advance, en ARM y en Thumb (781); ver `docs/PARCHE_781_DECO_GBA.md`.  <!-- SOMA_781_DECO_GBA -->
+Y la Atari 2600, con los dibujos de los jugadores editables (782); ver `docs/PARCHE_782_DECO_A26.md`.  <!-- SOMA_782_DECO_A26 -->
 
 Se juegan con el teclado o con **mandos USB** (los HID, como DualShock 4, DualSense, 8BitDo o los genéricos, y los Xbox 360 y
 Xbox One / Series por cable; dos jugadores). El botón **Mandos** muestra los conectados, el mando en vivo y deja cambiar cada
