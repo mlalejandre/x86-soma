@@ -350,6 +350,7 @@ void jtc_precarga(int i, int w, int h, int prio)
     ulk();
 }
 int jtc_nuevo(void) { int n = g_nuevo; g_nuevo = 0; return n; }
+int jtc_hay_nuevo(void) { return g_nuevo; }                            /* SOMA_802: sin gastarlo */
 
 /* leer y decodificar una (fuera del cerrojo): pixeles ya encajados, o 0 */
 /* SOMA_739_RAPIDO: las miniaturas. <dir>/<hash de la ruta>.smi: "SMI1", ancho y alto (16 bits), el tamano de la caratula de la

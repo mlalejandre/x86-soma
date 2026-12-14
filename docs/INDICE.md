@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-615 documentos.
+616 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 802 | [la Juegoteca repinta solo lo que cambia](PARCHE_802_JUEGOTECA_PARCIAL.md) |
 | 801 | [el latido del escritorio solo recompone lo que hace falta](PARCHE_801_LATIDO_JUSTO.md) |
 | 800 | [medir el escritorio, y un solo sitio por el que se pinta una ventana](PARCHE_800_ESCRITORIO_MEDIR.md) |
 | 799 | [la máquina de la sesión, con ntfs-3g](PARCHE_799_SESION_NTFS.md) |

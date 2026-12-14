@@ -453,6 +453,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   pinta sola pone la firma al dia (`hz_lq_arriba_pintada`); elegir sesion de Terminal no sube su version. Lo que se dibuje encima de
   las ventanas en el latido despues de ellas (hoy solo el dock) tiene que entrar en `dock_pisa` o equivalente. `escritorio latido`
   dice por que un latido fue completo; `escritorio raton X Y [rueda N]` para las pruebas.  <!-- SOMA_801_LATIDO_JUSTO -->
+- **802** la Juegoteca por trozos (`md_app_render_parcial`): lo que se pinte distinto segun el raton en Consolas tiene que
+  apuntarse con `zs_pon` (si no, no se repinta al moverse el raton), y todo cambio que no sea raton ni rejilla, hacer `++g_ver`
+  (sin `g_ver_seg++`). Las zonas de clic y los recortes guardados, con `fb_get_clip_logico`. Comprobar con
+  `make banco-escritorio BANCO_ARGS="--antes 'megadrive parcial comprueba'"` (0 distintas).  <!-- SOMA_802_JUEGOTECA_PARCIAL -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

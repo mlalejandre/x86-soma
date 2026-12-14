@@ -209,6 +209,18 @@ int fb_init(void)
 /* SOMA_519_TAPADAS: limite exterior del recorte. Mientras esta puesto, todo recorte que pida quien dibuje (y el "sin recorte") se
  * queda dentro de el: el escritorio lo pone en la parte visible de una ventana tapada a medias. */
 static int clip_lim_on; static int32_t clip_lx0, clip_ly0, clip_lx1, clip_ly1;
+/* SOMA_802_JUEGOTECA_PARCIAL: el recorte que se pidio, antes de meterlo en el limite. Quien guarda el recorte para devolverlo
+ * despues (o apunta sus zonas de clic segun lo que se ve) usa este: asi, pintar solo un trozo de una ventana (con el limite en ese
+ * trozo) deja sus zonas de clic igual que pintarla entera */
+static int32_t clip_rx0, clip_ry0, clip_rx1 = FB_RES_FHD_W, clip_ry1 = FB_RES_FHD_H;
+void fb_get_clip_logico(int32_t *x0, int32_t *y0, int32_t *x1, int32_t *y1)
+{
+    if (!clip_lim_on) { fb_get_clip(x0, y0, x1, y1); return; }
+    if (x0) *x0 = clip_rx0;
+    if (y0) *y0 = clip_ry0;
+    if (x1) *x1 = clip_rx1;
+    if (y1) *y1 = clip_ry1;
+}
 void fb_clip_limite(int32_t x, int32_t y, int32_t w, int32_t h)
 {
     clip_lim_on = 1; clip_lx0 = x; clip_ly0 = y; clip_lx1 = x + w; clip_ly1 = y + h;
@@ -217,6 +229,7 @@ void fb_clip_limite(int32_t x, int32_t y, int32_t w, int32_t h)
 void fb_clip_sin_limite(void) { clip_lim_on = 0; fb_reset_clip(); }
 static void clip_al_limite(void)
 {
+    clip_rx0 = clip_x0; clip_ry0 = clip_y0; clip_rx1 = clip_x1; clip_ry1 = clip_y1;   /* SOMA_802 */
     if (!clip_lim_on) return;
     if (clip_x0 < clip_lx0) clip_x0 = clip_lx0;
     if (clip_y0 < clip_ly0) clip_y0 = clip_ly0;
@@ -229,6 +242,7 @@ void fb_set_clip(int32_t x, int32_t y, int32_t w, int32_t h)
 {
     if (w <= 0 || h <= 0) {
         clip_x0 = clip_x1 = clip_y0 = clip_y1 = 0;
+        clip_rx0 = clip_rx1 = clip_ry0 = clip_ry1 = 0;               /* SOMA_802 */
         return;
     }
     clip_x0 = (x < 0) ? 0 : x;
@@ -348,6 +362,7 @@ void fb_target_begin(uint32_t *buf, uint32_t w, uint32_t h)
     tg_dc = dirty_count; tg_dn = drawn_count; memcpy(tg_dr, dirty_rects, sizeof tg_dr); memcpy(tg_dn_r, drawn_rects, sizeof tg_dn_r);
     fb_backbuffer = buf; fb_cur_w = w; fb_cur_h = h;
     clip_x0 = 0; clip_y0 = 0; clip_x1 = (int32_t)w; clip_y1 = (int32_t)h;
+    clip_rx0 = 0; clip_ry0 = 0; clip_rx1 = (int32_t)w; clip_ry1 = (int32_t)h;   /* SOMA_802 */
 }
 /* SOMA_502_TEMA: tema claro. Con fb_tema_pon(1) los colores de las primitivas (rellenos, bordes, lineas, texto) se pasan a su
  * version clara: se invierte la luminancia percibida conservando el tono (desplazando los tres canales a la vez), de modo que los fondos
@@ -379,6 +394,7 @@ void fb_target_end(void)
     if (!tg_on) return;
     tg_on = 0; fb_backbuffer = tg_bb; fb_cur_w = tg_w; fb_cur_h = tg_h;
     clip_x0 = tg_c[0]; clip_y0 = tg_c[1]; clip_x1 = tg_c[2]; clip_y1 = tg_c[3];
+    clip_rx0 = clip_x0; clip_ry0 = clip_y0; clip_rx1 = clip_x1; clip_ry1 = clip_y1;   /* SOMA_802 (dentro de un bufer no hay limite) */
     dirty_count = tg_dc; drawn_count = tg_dn; memcpy(dirty_rects, tg_dr, sizeof tg_dr); memcpy(drawn_rects, tg_dn_r, sizeof tg_dn_r);
 }
 #ifdef SOMA_WEBSVC
@@ -596,6 +612,25 @@ void fb_tr_begin(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t alpha)
     fb_rows_run(copy_rows, &k, y, y + h, (int64_t)w * h);
 }
 void fb_tr_off(void) { tr_alpha = 255; }
+/* SOMA_802_JUEGOTECA_PARCIAL: 1 si la ventana activa es translucida. Su mezcla se hace en el propio bufer (y se recuerda lo ya
+ * mezclado), asi que entonces no se pueden mover sus puntos de sitio: hay que pintarlos */
+int fb_tr_activa(void) { return tr_alpha < 255 && tr_under && fb_backbuffer; }
+/* SOMA_802_JUEGOTECA_PARCIAL: mueve lo pintado en un rectangulo dy filas (dy < 0: hacia arriba). Las filas que quedan sin nada
+ * se dejan como estaban: quien lo llama las pinta. Para desplazar una lista sin volver a pintar lo que ya se ve */
+void fb_mueve_v(int32_t x, int32_t y, int32_t w, int32_t h, int32_t dy)
+{
+    if (!fb_backbuffer || !dy) return;
+    if (x < 0) { w += x; x = 0; }
+    if (y < 0) { h += y; y = 0; }
+    if (x + w > (int32_t)fb_cur_w) w = (int32_t)fb_cur_w - x;
+    if (y + h > (int32_t)fb_cur_h) h = (int32_t)fb_cur_h - y;
+    int32_t n = h - (dy < 0 ? -dy : dy);
+    if (w <= 0 || n <= 0) return;
+    uint32_t *t = fb_target();
+    if (dy < 0) for (int32_t r = 0; r < n; r++) memcpy(t + (uint32_t)(y + r) * fb_cur_w + (uint32_t)x, t + (uint32_t)(y + r - dy) * fb_cur_w + (uint32_t)x, (size_t)w * 4);
+    else for (int32_t r = n - 1; r >= 0; r--) memcpy(t + (uint32_t)(y + r + dy) * fb_cur_w + (uint32_t)x, t + (uint32_t)(y + r) * fb_cur_w + (uint32_t)x, (size_t)w * 4);
+    fb_damage(x, y, w, h);
+}
 void fb_tr_release(void) { tr_alpha = 255; if (tr_under) kfree(tr_under); if (tr_last) kfree(tr_last); tr_under = tr_last = 0; tr_cap = 0; }   /* PARCHE 086 */
 void fb_tr_exclude(int32_t x, int32_t y, int32_t w, int32_t h) { tr_ex_x = x; tr_ex_y = y; tr_ex_w = w; tr_ex_h = h; }
 /* Mezcla inmediata de una ventana que no se volvera a pintar sola (las de detras): under = copia previa del rectangulo */

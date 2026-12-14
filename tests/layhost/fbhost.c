@@ -4,8 +4,30 @@
 #include <string.h>
 uint32_t *g_fb; int g_fbw, g_fbh;
 static int cx0, cy0, cx1 = 1 << 30, cy1 = 1 << 30;
-void fb_set_clip(int32_t x, int32_t y, int32_t w, int32_t h) { cx0 = x; cy0 = y; cx1 = x + w; cy1 = y + h; }
+/* SOMA_802_JUEGOTECA_PARCIAL: el limite del recorte (como fb.c) y el recorte pedido antes de el */
+static int lim_on, lx0, ly0, lx1, ly1, rx0, ry0, rx1 = 1 << 30, ry1 = 1 << 30;
+void fb_set_clip(int32_t x, int32_t y, int32_t w, int32_t h)
+{
+    cx0 = x; cy0 = y; cx1 = x + w; cy1 = y + h; rx0 = cx0; ry0 = cy0; rx1 = cx1; ry1 = cy1;
+    if (lim_on) { if (cx0 < lx0) cx0 = lx0; if (cy0 < ly0) cy0 = ly0; if (cx1 > lx1) cx1 = lx1; if (cy1 > ly1) cy1 = ly1; if (cx1 < cx0) cx1 = cx0; if (cy1 < cy0) cy1 = cy0; }
+}
 void fb_get_clip(int32_t *x0, int32_t *y0, int32_t *x1, int32_t *y1) { *x0 = cx0; *y0 = cy0; *x1 = cx1; *y1 = cy1; }
+void fb_get_clip_logico(int32_t *x0, int32_t *y0, int32_t *x1, int32_t *y1) { *x0 = rx0; *y0 = ry0; *x1 = rx1; *y1 = ry1; }
+void fb_clip_limite(int32_t x, int32_t y, int32_t w, int32_t h) { lim_on = 1; lx0 = x; ly0 = y; lx1 = x + w; ly1 = y + h; fb_set_clip(rx0, ry0, rx1 - rx0, ry1 - ry0); }
+void fb_clip_sin_limite(void) { lim_on = 0; fb_set_clip(rx0, ry0, rx1 - rx0, ry1 - ry0); }
+int fb_tr_activa(void) { return 0; }
+void fb_mueve_v(int32_t x, int32_t y, int32_t w, int32_t h, int32_t dy)
+{
+    if (!g_fb || !dy) return;
+    if (x < 0) { w += x; x = 0; }
+    if (y < 0) { h += y; y = 0; }
+    if (x + w > g_fbw) w = g_fbw - x;
+    if (y + h > g_fbh) h = g_fbh - y;
+    int n = h - (dy < 0 ? -dy : dy);
+    if (w <= 0 || n <= 0) return;
+    if (dy < 0) for (int r = 0; r < n; r++) memmove(g_fb + (size_t)(y + r) * g_fbw + x, g_fb + (size_t)(y + r - dy) * g_fbw + x, (size_t)w * 4);
+    else for (int r = n - 1; r >= 0; r--) memmove(g_fb + (size_t)(y + r + dy) * g_fbw + x, g_fb + (size_t)(y + r) * g_fbw + x, (size_t)w * 4);
+}
 /* SOMA_200: los bucles solo recorren lo visible. Antes recorrian la caja entera aunque quedase fuera: una caja de 99999999 px
  * (el fuzzing las genera) tardaba minutos. El nucleo real ya recorta antes de recorrer (clip_rect en fb.c). */
 static inline void vis(long long a, long long n, int lo, int hi, int lim, int *i0, int *i1)

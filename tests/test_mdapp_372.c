@@ -1546,6 +1546,54 @@ int main(int argc, char **argv)
         CK(malos == 0, "SOMA_746: la ficha de ninguna consola se pisa (la descripcion y su imagen)");
         g_modo = MO_BIBLIO; g_jv = JV_TODO; g_it_hecho = 0;
     }
+    {   /* SOMA_802_JUEGOTECA_PARCIAL (al final: deja pedidas caratulas que llegan luego) */
+        g_modo = MO_BIBLIO; g_jv = JV_TODO; g_mx = g_my = -1; fb_tema_pon(0); fb_reset_clip();
+            static int g_pp_dbg[2];
+            {   /* SOMA_802_JUEGOTECA_PARCIAL: raton, rueda y deslizamiento al azar: lo pintado por trozos es lo de pintarla entera */
+                g_bus[0] = 0; g_it_hecho = 0; g_scroll = g_scroll_v = 0; g_cur_vis = 0; pinta(); pinta();
+                size_t nb = (size_t)g_fbw * g_fbh; uint32_t *a = malloc(nb * 4);
+                uint32_t sem = 802, n0 = g_pp_mov; int parc = 0, dif = 0, malas = 0;
+                double tp = 0, te = 0; int ne = 0;
+                for (int it = 0; it < 600; it++) {
+                    sem = sem * 1103515245u + 12345u; int mx = (int)((sem >> 8) % WW);
+                    sem = sem * 1103515245u + 12345u; int my = (int)((sem >> 8) % HH);
+                    sem = sem * 1103515245u + 12345u; int rueda = (sem >> 8) % 4 == 0 ? (((sem >> 12) & 1) ? 1 : -1) : 0;
+                    if (it % 3) { mx = 300 + (int)((sem >> 16) % (WW - 340)); my = 200 + (int)((sem >> 20) % (HH - 220)); }   /* casi siempre, por la rejilla */
+                    int r = md_app_mouse(mx, my, 0, 0, WW, HH, rueda, 0, 0);
+                    g_ms += 16; r |= md_app_tick();
+                    if (!r) continue;
+                    struct timespec q0, q1; clock_gettime(CLOCK_MONOTONIC, &q0);
+                    g_pp_dbg[0] = g_pp.mx; g_pp_dbg[1] = g_pp.my;
+                    int pr = md_app_render_parcial(0, 0, WW, HH);
+                    clock_gettime(CLOCK_MONOTONIC, &q1);
+                    if (pr) {
+                        parc++; tp += (q1.tv_sec - q0.tv_sec) * 1e3 + (q1.tv_nsec - q0.tv_nsec) / 1e6;
+                        memcpy(a, g_fb, nb * 4);
+                        clock_gettime(CLOCK_MONOTONIC, &q0); md_app_render(0, 0, WW, HH, 1); clock_gettime(CLOCK_MONOTONIC, &q1);
+                        te += (q1.tv_sec - q0.tv_sec) * 1e3 + (q1.tv_nsec - q0.tv_nsec) / 1e6; ne++;
+                        int d = 0, x0 = 1 << 30, y0 = 1 << 30, x1 = -1, y1 = -1; for (size_t q = 0; q < nb; q++) if (a[q] != g_fb[q]) { d++; int qx = (int)(q % (size_t)g_fbw), qy = (int)(q / (size_t)g_fbw); if (qx < x0) x0 = qx; if (qy < y0) y0 = qy; if (qx > x1) x1 = qx; if (qy > y1) y1 = qy; }
+                        if (d) { malas++; dif += d; if (getenv("PP_DEPURA")) printf("   PP it %d: %d puntos en x %d-%d y %d-%d; raton %d,%d antes %d,%d; rejilla %d,%d %dx%d\n", it, d, x0, x1, y0, y1, mx, my, g_pp_dbg[0], g_pp_dbg[1], g_rej_x, g_rej_y, g_rej_w, g_rej_h); if (getenv("PP_DEPURA")) { printf("     dy %d:", g_ppd_dy); for (int i = 0; i < g_ppd_n; i++) printf(" [%d,%d %dx%d]", g_ppd[i].x, g_ppd[i].y, g_ppd[i].w, g_ppd[i].h); printf("\n"); } }
+                    } else md_app_render(0, 0, WW, HH, 1);
+                }
+                {   struct timespec q0, q1; clock_gettime(CLOCK_MONOTONIC, &q0);
+                    for (int i = 0; i < 20; i++) { g_pp_dentro = 1; fb_clip_limite(5, 5, 1, 1); md_app_render(0, 0, WW, HH, 1); fb_clip_sin_limite(); g_pp_dentro = 0; }
+                    clock_gettime(CLOCK_MONOTONIC, &q1);
+                    printf("   SOMA_802: recorrerla con un punto de recorte: %.2f ms\n", ((q1.tv_sec - q0.tv_sec) * 1e3 + (q1.tv_nsec - q0.tv_nsec) / 1e6) / 20); }
+                int mov = (int)(g_pp_mov - n0);
+                free(a);
+                printf("   SOMA_802: %d repintados por trozos (%d moviendo la rejilla): %.2f ms cada uno, entera %.2f ms; %d distintos de pintarla entera (%d puntos)\n",
+                       parc, mov, parc ? tp / parc : 0, ne ? te / ne : 0, malas, dif);
+                CK(parc > 150 && mov > 20, "SOMA_802: el raton y la rueda repintan la Juegoteca por trozos");
+                CK(malas == 0, "SOMA_802: y queda igual, punto a punto, que pintandola entera");
+                {   int nh = g_nh; struct hit h0[MAXH]; memcpy(h0, g_hit, sizeof h0);   /* las zonas de clic, las mismas */
+                    g_mx = 700; g_my = 500; (void)md_app_mouse(700, 500, 0, 0, WW, HH, -1, 0, 0); for (int i = 0; i < 6; i++) { g_ms += 16; md_app_tick(); }
+                    int pr = md_app_render_parcial(0, 0, WW, HH); int nh2 = g_nh; struct hit h2[MAXH]; memcpy(h2, g_hit, sizeof h2);
+                    md_app_render(0, 0, WW, HH, 1);
+                    CK(pr && nh2 == g_nh && !memcmp(h2, g_hit, sizeof(struct hit) * (size_t)g_nh), "SOMA_802: por trozos, las zonas de clic salen como pintandola entera");
+                    (void)nh; (void)h0; }
+                g_mx = g_my = g_raton_x = g_raton_y = -1; (void)jt_raton(-1, -1); g_scroll = g_scroll_v = 0; pinta();   /* como estaba */
+            }
+    }
     printf("test_mdapp_372: %d comprobaciones, %d fallos, %d capturas\n", checks, fails, g_shots);
     return fails != 0;
 }

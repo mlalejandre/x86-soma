@@ -1521,7 +1521,7 @@ static struct zona g_zona[ZONAS_MAX]; static int g_nzona, g_zona_on;
 static void zona(int x, int y, int w, int h, int tipo, const char *q)
 {
     if (!g_zona_on || w <= 0 || h <= 0 || g_nzona >= ZONAS_MAX) return;
-    int32_t a, b, c, d; fb_get_clip(&a, &b, &c, &d);
+    int32_t a, b, c, d; fb_get_clip_logico(&a, &b, &c, &d);
     int x0 = x > a ? x : a, y0 = y > b ? y : b, x1 = x + w < c ? x + w : c, y1 = y + h < d ? y + h : d;
     if (x1 - x0 < 2 || y1 - y0 < 2) return;
     struct zona *z = &g_zona[g_nzona++]; z->x0 = x0; z->y0 = y0; z->x1 = x1; z->y1 = y1; z->tipo = tipo; z->corte = x0 != x || x1 != x + w;
@@ -1538,7 +1538,7 @@ static const char *g_tip[MAXH]; static int g_mx = -1, g_my = -1;        /* SOMA_
 static int hit(int x, int y, int w, int h, int tipo, int val)        /* 1 si se apunto (se ve algo de el) */
 {
     if (tipo != H_BARRA) zona(x, y, w, h, Z_BOTON, 0);
-    { int32_t a, b, c, d; fb_get_clip(&a, &b, &c, &d);
+    { int32_t a, b, c, d; fb_get_clip_logico(&a, &b, &c, &d);   /* SOMA_802: el recorte pedido, aunque se pinte solo un trozo */
       int x0 = x > a ? x : a, y0 = y > b ? y : b, x1 = x + w < c ? x + w : c, y1 = y + h < d ? y + h : d;
       if (x1 <= x0 || y1 <= y0) return 0;
       x = x0; y = y0; w = x1 - x0; h = y1 - y0; }
@@ -1546,9 +1546,31 @@ static int hit(int x, int y, int w, int h, int tipo, int val)        /* 1 si se 
     g_tip[g_nh] = 0; struct hit *t = &g_hit[g_nh++]; t->x = x; t->y = y; t->w = w; t->h = h; t->tipo = tipo; t->val = val;
     return 1;
 }
+/* SOMA_802_JUEGOTECA_PARCIAL: lo que se pinta distinto segun donde este el raton (un boton que se ilumina, una barra que se
+ * ensancha, la tarjeta que se levanta): donde mira el raton (q) y lo que se pinta (p). Con el raton, solo se repintan las que
+ * cambian. rej: va dentro de la rejilla de la Juegoteca (se mueve con ella) */
+struct zsens { int qx, qy, qw, qh, px, py, pw, ph, rej; };
+static int g_pp_dentro;                                                 /* pintando un trozo (md_app_render_parcial) */
+/* pintando un trozo, lo que cae entero fuera de el no se prepara (saldria recortado igual): el texto y los iconos */
+static int pp_fuera(int x, int y, int w, int h)
+{
+    if (!g_pp_dentro) return 0;
+    int32_t a, b, c, d; fb_get_clip(&a, &b, &c, &d);
+    return x >= c || y >= d || x + w <= a || y + h <= b;
+}
+#define ZS_MAX 320
+static struct zsens g_zs[ZS_MAX]; static int g_nzs, g_zs_lleno;
+static void zs_pon(int qx, int qy, int qw, int qh, int px, int py, int pw, int ph, int rej)
+{
+    if (qw <= 0 || qh <= 0) return;
+    if (g_nzs >= ZS_MAX) { g_zs_lleno = 1; return; }
+    struct zsens *z = &g_zs[g_nzs++];
+    z->qx = qx; z->qy = qy; z->qw = qw; z->qh = qh; z->px = px; z->py = py; z->pw = pw; z->ph = ph; z->rej = rej;
+}
 static int g_init, g_modo = MO_BIBLIO, g_exacta, g_scroll;
 static int g_alto_fijo = 700;                                           /* SOMA_747_GUIA: para decidir la disposicion sin que salte al salir un mensaje */
 static uint32_t g_ver = 1, g_seq_visto;
+static uint32_t g_ver_seg;                                              /* SOMA_802: los ++g_ver que solo movieron la rejilla o el raton */
 static struct tfield g_tf; static char g_bf[220]; static int g_foco;
 static uint8_t g_ant[256];
 
@@ -1558,6 +1580,7 @@ static int tw(const char *s, int px, int fl) { int n = (int)sl(s); return has_wf
 static void tx(int x, int top, int h, const char *s, int px, uint32_t col, int fl)
 {
     int n = (int)sl(s); if (!n) return;
+    if (pp_fuera(x - 4, top - 2 * px - 8, 1 << 20, h + 4 * px + 16)) return;   /* SOMA_802 (hacia la derecha, hasta donde llegue) */
     if (has_wf()) { int p = wf_ui_px(px);
 #ifdef WEB_HOST_TEST
         if (g_zona_on) { int base = top + (h + (p * 72) / 100) / 2; zona(x, base - (p * 72) / 100, tw(s, px, fl), (p * 92) / 100, Z_TEXTO, s); }
@@ -1569,19 +1592,20 @@ static void tx(int x, int top, int h, const char *s, int px, uint32_t col, int f
 struct recorte { int32_t x0, y0, x1, y1; };
 static struct recorte clip_mete(int x, int y, int w, int h)
 {
-    struct recorte s; fb_get_clip(&s.x0, &s.y0, &s.x1, &s.y1);
+    struct recorte s; fb_get_clip_logico(&s.x0, &s.y0, &s.x1, &s.y1);   /* SOMA_802: el pedido (con el limite lo pone fb_set_clip) */
     int x0 = x > s.x0 ? x : s.x0, y0 = y > s.y0 ? y : s.y0, x1 = x + w < s.x1 ? x + w : s.x1, y1 = y + h < s.y1 ? y + h : s.y1;
     if (x1 > x0 && y1 > y0) fb_set_clip(x0, y0, x1 - x0, y1 - y0); else fb_set_clip(0, 0, 0, 0);
     return s;
 }
 static void clip_saca(struct recorte s) { fb_set_clip(s.x0, s.y0, s.x1 - s.x0, s.y1 - s.y0); }
-static void txc(int x, int y, int w, int h, const char *s, int px, uint32_t col, int fl) { if (w <= 0 || h <= 0) return; struct recorte r = clip_mete(x, y, w, h); tx(x, y, h, s, px, col, fl); clip_saca(r); }
+static void txc(int x, int y, int w, int h, const char *s, int px, uint32_t col, int fl) { if (w <= 0 || h <= 0 || pp_fuera(x, y, w, h)) return; struct recorte r = clip_mete(x, y, w, h); tx(x, y, h, s, px, col, fl); clip_saca(r); }
 static void txcen(int x, int y, int w, int h, const char *s, int px, uint32_t col, int fl) { int t = tw(s, px, fl); txc(t < w ? x + (w - t) / 2 : x, y, t < w ? t + 2 : w, h, s, px, col, fl); }   /* SOMA_727: centrado */
 static void rect(int x, int y, int w, int h, uint32_t c) { if (w > 0 && h > 0) { if (x < 0) { w += x; x = 0; } if (y < 0) { h += y; y = 0; } if (w > 0 && h > 0) fb_fill_rect((uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h, c); } }
 static int boton(int x, int y, int w, const char *t, int on, int val, uint32_t col)
 {
     if (!w) w = tw(t, 13, 0) + 22;
     int encima = g_mx >= x && g_mx < x + w && g_my >= y && g_my < y + 30;   /* SOMA_722: se ilumina bajo el raton */
+    zs_pon(x, y, w, 30, x, y, w, 30, 0);                                 /* SOMA_802 */
     fb_fill_rrect_aa(x, y, w, 30, 7, on ? 0xFF1A3558u : encima ? 0xFF1E2A3Fu : 0xFF151E2Eu);
     tx(x + (w - tw(t, 13, 0)) / 2, y, 30, t, 13, col ? col : on ? K_ACC2 : K_TXT, 0);
     hit(x, y, w, 30, H_BOTON, val);
@@ -1613,6 +1637,14 @@ static void dc_accion(int a);
 static int  dc_tick(void);
 static int  dc_ordenes(const char *args, char *out, uint32_t max, uint32_t *pp);
 #include "md_desc.inc"                                                 /* SOMA_732_DESCRIPCION */
+/* SOMA_802_JUEGOTECA_PARCIAL: el campo de texto devuelve el recorte que leyo, que con un limite puesto ya viene recortado: se le
+ * devuelve el pedido (si no, las zonas de clic de lo que se pinta despues saldrian recortadas al trozo) */
+static void tfr(struct tfield *t, int x, int y, int w, int h, int focused, const char *ph, uint32_t col)
+{
+    struct recorte s; fb_get_clip_logico(&s.x0, &s.y0, &s.x1, &s.y1);
+    tf_render(t, x, y, w, h, focused, ph, col);
+    clip_saca(s);
+}
 #include "md_juegoteca.inc"                                            /* SOMA_697_JUEGOTECA_VENTANA */
 #include "md_roms.inc"                                                 /* SOMA_732: una sola carpeta de ROM y la busqueda en un hilo */
 #include "md_elige.inc"                                                /* SOMA_732_CARATULA_MANUAL */
@@ -1944,10 +1976,11 @@ int md_app_tick(void)
     if (g_ocupado || g_orden) r = 1;
     if (jc_tick()) r = 1;                                                /* SOMA_698_CARATULAS: llego una caratula o acabo una descarga */
     if (rd_tick()) r = 1;                                                /* SOMA_721_DESCARGAS: acabo la de una ROM */
-    if (jt_anima()) r = 1;                                              /* SOMA_702: el desplazamiento suave */
-    if (r || g_ver != g_ver_tick) g_todo = 1;                            /* SOMA_743: algo mas que la imagen: la ventana entera */
+    int ra = jt_anima();                                                 /* SOMA_702: el desplazamiento suave */
+    if (r || ra || g_ver != g_ver_tick) g_todo = 1;                      /* SOMA_743: algo mas que la imagen: la ventana entera */
     else if (g_fps != g_fps_pintado || g_saltados + g_perdidos != g_saltos_pintado) { g_solo_barra = 1; rs = 1; }   /* SOMA_796_CAMINO: solo la cifra de la barra */
-    r |= rs;
+    if (ra && !r && !rs) g_ver_seg++;                                    /* SOMA_802: solo se movio la rejilla (abajo, ++g_ver) */
+    r |= ra | rs;
     if (r) ++g_ver;
     g_ver_tick = g_ver;
     return r;
@@ -2180,11 +2213,28 @@ static void pinta_barra(int x, int y, int w)
         txc(bx, by, rx - bx - 10, 30, t, 12, K_DIM, 0);
     }
 }
+/* SOMA_802_JUEGOTECA_PARCIAL: como quedo la ventana la ultima vez que se pinto (entera o por trozos) */
+static struct { int ok, x, y, w, h, scroll, mx, my, cur, cur_vis, barra_arr, msg, rx, ry, rw, rh; uint32_t ver, seg, jtc, gen; } g_pp;
+static uint32_t g_pp_ent, g_pp_n, g_pp_mov, g_pp_nada, g_pp_vuelve, g_pp_cmp, g_pp_dif, g_pp_cmp_mal;
+static uint64_t g_pp_px, g_pp_px_ent, g_pp_us, g_pp_us_ent; static uint32_t g_pp_pasadas;
+static int g_pp_on = 1, g_pp_comprueba, g_pp_dmal[4];               /* dmal: donde cayo la primera diferencia */
+static void pp_fija(int x, int y, int w, int h)
+{
+    const char *tp = tip_bajo();
+    g_pp.ok = g_modo == MO_BIBLIO && !g_zs_lleno && g_rej_w > 0 && g_rej_h > 0 && !(tp && tp[0]);
+    g_pp.x = x; g_pp.y = y; g_pp.w = w; g_pp.h = h; g_pp.scroll = g_scroll_v; g_pp.mx = g_mx; g_pp.my = g_my;
+    g_pp.cur = g_cur; g_pp.cur_vis = g_cur_vis; g_pp.barra_arr = g_barra_arr; g_pp.msg = g_msg[0] != 0;
+    g_pp.rx = g_rej_x; g_pp.ry = g_rej_y; g_pp.rw = g_rej_w; g_pp.rh = g_rej_h;
+    g_pp.ver = g_ver; g_pp.seg = g_ver_seg; g_pp.jtc = jtc_version(); g_pp.gen = g_it_gen;
+}
 void md_app_render(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int focused)
 {
     (void)focused;
     md_app_init(); g_nh = 0;
-    jtc_cuadro();                                                        /* SOMA_698: lo que se pinte ahora no sale de la cache */
+    g_nzs = 0; g_zs_lleno = 0; g_rej_w = 0;                              /* SOMA_802 */
+    uint64_t pp_t0 = ahora_us();                                         /* SOMA_802: cuanto cuesta entera */
+    if (!g_pp_dentro) { g_pp_ent++; g_pp_px_ent += (uint64_t)ww * wh; }
+    if (!g_pp_dentro) jtc_cuadro();                                      /* SOMA_698: lo que se pinte ahora no sale de la cache (SOMA_802: un trozo es del mismo cuadro) */
     if (g_modo == MO_JUEGO && !g_jugando && g_orden != O_CARGA && !g_ocupado) g_modo = MO_BIBLIO;   /* SOMA_697: sin juego, la Juegoteca */
     int x = (int)wx, y = (int)wy, w = (int)ww, h = (int)wh;
     fb_fill_rect(wx, wy, ww, wh, K_WIN);
@@ -2209,6 +2259,8 @@ void md_app_render(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int focus
     g_solo_barra = 0;                                                         /* SOMA_796_CAMINO */
     g_rap_x = x; g_rap_y = y; g_rap_w = w; g_rap_h = h;
     if (g_modo != MO_JUEGO) g_rap_x = -1;
+    pp_fija(x, y, w, h);                                                 /* SOMA_802 */
+    if (!g_pp_dentro) g_pp_us_ent += ahora_us() - pp_t0;
 }
 /* SOMA_743_CUADRO_RAPIDO: solo la imagen del juego, si es lo unico que cambio desde el ultimo pintado entero (misma ventana, mismo
  * sitio y tamano de la imagen, sin mensaje, pausa ni globo de ayuda). 0 si hay que pintar la ventana entera */
@@ -2237,6 +2289,130 @@ int md_app_render_rapido(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
     frente_abre();
     fb_reset_clip();
     return 1;
+}
+
+/* SOMA_802_JUEGOTECA_PARCIAL: la Juegoteca, repintando solo lo que cambio desde el ultimo pintado, si lo unico que cambio fue el
+ * raton (la tarjeta que se levanta, el boton que se ilumina) o por donde va la rejilla (la rueda, el deslizamiento, arrastrar su
+ * barra). Lo que ya esta pintado de la rejilla se sube o se baja (fb_mueve_v) y se pinta la franja que aparece; del raton, las
+ * zonas que cambian (g_zs). Cada trozo se pinta con la ventana entera debajo de un limite (fb_clip_limite): sale lo mismo que
+ * pintandola entera, por construccion. 0 si hay que pintarla entera. Solo para la ventana de arriba, sin nada encima (gui.c) */
+struct pp_r { int x, y, w, h; };
+#define PP_MAX 12
+#define PP_FRANJA 40                                                    /* lo que pinta una fila que entra (su sombra, arriba) */
+static void pp_mete(struct pp_r *d, int *n, int x, int y, int w, int h, int x0, int y0, int x1, int y1)
+{
+    if (x < x0) { w -= x0 - x; x = x0; }
+    if (y < y0) { h -= y0 - y; y = y0; }
+    if (x + w > x1) w = x1 - x;
+    if (y + h > y1) h = y1 - y;
+    if (w <= 0 || h <= 0) return;
+    for (int i = 0; i < *n; i++) {                                       /* se junta con otro si la union no sobra mucho */
+        struct pp_r *o = &d[i];
+        int ux = x < o->x ? x : o->x, uy = y < o->y ? y : o->y;
+        int ux1 = x + w > o->x + o->w ? x + w : o->x + o->w, uy1 = y + h > o->y + o->h ? y + h : o->y + o->h;
+        int64_t u = (int64_t)(ux1 - ux) * (uy1 - uy), s = (int64_t)w * h + (int64_t)o->w * o->h;
+        if (u <= s + s / 4 + 4096) { o->x = ux; o->y = uy; o->w = ux1 - ux; o->h = uy1 - uy; return; }
+    }
+    if (*n < PP_MAX) { d[(*n)++] = (struct pp_r){ x, y, w, h }; return; }
+    struct pp_r *o = &d[*n - 1];                                         /* no caben: con el ultimo */
+    int ux = x < o->x ? x : o->x, uy = y < o->y ? y : o->y, ux1 = x + w > o->x + o->w ? x + w : o->x + o->w, uy1 = y + h > o->y + o->h ? y + h : o->y + o->h;
+    o->x = ux; o->y = uy; o->w = ux1 - ux; o->h = uy1 - uy;
+}
+#ifdef WEB_HOST_TEST
+static struct pp_r g_ppd[PP_MAX]; static int g_ppd_n, g_ppd_dy;
+#endif
+static int pp_esquina(int px, int py, int w, int h) { return (px < 16 || px >= w - 16) && (py < 16 || py >= h - 16); }   /* SOMA_802 */
+static int pp_dentro(int px, int py, int x, int y, int w, int h) { return px >= x && px < x + w && py >= y && py < y + h; }
+int md_app_render_parcial(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
+{
+    md_app_init();
+    int x = (int)wx, y = (int)wy, w = (int)ww, h = (int)wh;
+    if (!g_pp_on || !g_pp.ok || g_modo != MO_BIBLIO || x != g_pp.x || y != g_pp.y || w != g_pp.w || h != g_pp.h) return 0;
+    if (g_ver - g_pp.ver != g_ver_seg - g_pp.seg) return 0;            /* cambio algo mas que el raton o la rejilla */
+    if (g_cur != g_pp.cur || g_cur_vis != g_pp.cur_vis || g_barra_arr != g_pp.barra_arr || (g_msg[0] != 0) != g_pp.msg) return 0;
+    if (jtc_version() != g_pp.jtc || jtc_hay_nuevo() || !g_it_hecho || g_it_gen != g_pp.gen) return 0;   /* caratulas o lista nuevas */
+    { const char *t = tip_bajo(); if (t && t[0]) return 0; }            /* el globo va encima de todo */
+    struct pp_r d[PP_MAX]; int nd = 0;
+    int gx = g_pp.rx, gy = g_pp.ry, gw = g_pp.rw, gh = g_pp.rh, dy = g_scroll_v - g_pp.scroll, sv = g_scroll_v, mov = 0;
+    if (dy) {
+        int ady = dy < 0 ? -dy : dy;
+        if (ady + PP_FRANJA >= gh || fb_tr_activa()) pp_mete(d, &nd, gx, gy, gw, gh, x, y, x + w, y + h);
+        else {
+            fb_mueve_v(gx, gy, gw, gh, -dy); mov = 1;
+            if (dy > 0) pp_mete(d, &nd, gx, gy + gh - ady - PP_FRANJA, gw, ady + PP_FRANJA, x, y, x + w, y + h);
+            else {
+                pp_mete(d, &nd, gx, gy, gw, ady + PP_FRANJA, x, y, x + w, y + h);
+                pp_mete(d, &nd, gx, gy + gh - PP_FRANJA, gw, PP_FRANJA, x, y, x + w, y + h);   /* la fila que sale por abajo ya no se pinta, ni su sombra */
+            }
+        }
+        const struct barra *b = &g_barra[BARRA_REJILLA];                 /* el tirador de su barra */
+        pp_mete(d, &nd, b->x - 6, b->y, 16, b->h, x, y, x + w, y + h);
+    }
+    for (int i = 0; i < g_nzs; i++) {                                    /* lo que cambia con el raton */
+        const struct zsens *z = &g_zs[i];
+        int s = z->rej ? dy : 0;
+        int antes = pp_dentro(g_pp.mx, g_pp.my, z->qx, z->qy, z->qw, z->qh), ahora = pp_dentro(g_mx, g_my, z->qx, z->qy - s, z->qw, z->qh);
+        if (z->rej) { antes = antes && pp_dentro(g_pp.mx, g_pp.my, gx, gy, gw, gh); ahora = ahora && pp_dentro(g_mx, g_my, gx, gy, gw, gh); }   /* la tarjeta se levanta solo con el raton en la rejilla */
+        if (antes == ahora) continue;
+        if (z->rej) {                                                    /* dentro de la rejilla, y donde esta ahora */
+            int py = z->py - s, ph = z->ph, px = z->px, pw = z->pw;
+            if (px < gx) { pw -= gx - px; px = gx; }
+            if (px + pw > gx + gw) pw = gx + gw - px;
+            if (py < gy) { ph -= gy - py; py = gy; }
+            if (py + ph > gy + gh) ph = gy + gh - py;
+            pp_mete(d, &nd, px, py, pw, ph, x, y, x + w, y + h);
+        } else pp_mete(d, &nd, z->px, z->py, z->pw, z->ph, x, y, x + w, y + h);
+    }
+#ifdef WEB_HOST_TEST
+    g_ppd_n = nd; g_ppd_dy = dy; for (int i = 0; i < nd; i++) g_ppd[i] = d[i];
+#endif
+    g_pp_n++; if (mov) g_pp_mov++; if (!nd) g_pp_nada++;
+    if (!nd) { pp_fija(x, y, w, h); return 1; }                          /* nada se ve distinto */
+    g_pp_dentro = 1; uint64_t t0 = ahora_us(); g_pp_pasadas += (uint32_t)nd;
+    for (int i = 0; i < nd; i++) { fb_clip_limite(d[i].x, d[i].y, d[i].w, d[i].h); md_app_render(wx, wy, ww, wh, 1); g_pp_px += (uint64_t)d[i].w * d[i].h; }
+    fb_clip_sin_limite();
+    g_pp_dentro = 0; g_pp_us += ahora_us() - t0;
+    if (g_it_gen != g_pp.gen || g_scroll_v != sv || g_rej_x != gx || g_rej_y != gy || g_rej_w != gw || g_rej_h != gh) {
+        g_pp_vuelve++; md_app_render(wx, wy, ww, wh, 1); return 1;       /* cambio la disposicion al pintar: entera */
+    }
+#ifndef WEB_HOST_TEST
+    if (g_pp_comprueba) {                                                /* 'megadrive parcial comprueba': lo mismo que entera? */
+        uint32_t *a = fb_rect_save(x, y, w, h);
+        md_app_render(wx, wy, ww, wh, 1); g_pp_ent--; g_pp_px_ent -= (uint64_t)ww * wh;
+        uint32_t *b = fb_rect_save(x, y, w, h);
+        if (a && b) {
+            uint32_t dif = 0; int x0 = w, y0 = h, x1 = -1, y1 = -1;
+            /* las esquinas: el escritorio las redondea al volcar (fb_cguard); entera, en el bufer quedan en cuadrado hasta entonces */
+            for (int64_t k = 0; k < (int64_t)w * h; k++) if (a[k] != b[k] && !pp_esquina((int)(k % w), (int)(k / w), w, h)) { dif++; int kx = (int)(k % w), ky = (int)(k / w); if (kx < x0) x0 = kx; if (kx > x1) x1 = kx; if (ky < y0) y0 = ky; if (ky > y1) y1 = ky; }
+            g_pp_cmp++; g_pp_dif += dif;
+            if (dif) { g_pp_cmp_mal++; if (!g_pp_dmal[2]) { g_pp_dmal[0] = x + x0; g_pp_dmal[1] = y + y0; g_pp_dmal[2] = x1 - x0 + 1; g_pp_dmal[3] = y1 - y0 + 1; } }
+        }
+        if (a) kfree(a);
+        if (b) kfree(b);
+    }
+#endif
+    return 1;
+}
+/* SOMA_802: 'megadrive parcial' */
+static void put(char *o, uint32_t cap, uint32_t *p, const char *s);
+static void pp_informe(char *out, uint32_t max, uint32_t *p)
+{
+    char t[200]; t[0] = 0;
+    cat(t, "Juegoteca por trozos (802): ", sizeof t); cat(t, g_pp_on ? "s\303\255" : "no (megadrive parcial on)", sizeof t); cat(t, "\n", sizeof t); put(out, max, p, t);
+    t[0] = 0; cat(t, "  pintada entera ", sizeof t); num(t, sizeof t, (int)g_pp_ent); cat(t, " veces (", sizeof t); num(t, sizeof t, (int)(g_pp_px_ent / 1000000u)); cat(t, " millones de puntos)\n", sizeof t); put(out, max, p, t);
+    t[0] = 0; cat(t, "  por trozos ", sizeof t); num(t, sizeof t, (int)g_pp_n); cat(t, " veces (", sizeof t); num(t, sizeof t, (int)(g_pp_px / 1000000u)); cat(t, " millones de puntos): ", sizeof t);
+    num(t, sizeof t, (int)g_pp_mov); cat(t, " moviendo la rejilla, ", sizeof t); num(t, sizeof t, (int)g_pp_nada); cat(t, " sin nada que pintar, ", sizeof t);
+    num(t, sizeof t, (int)g_pp_vuelve); cat(t, " que acabaron enteras\n", sizeof t); put(out, max, p, t);
+    {   uint32_t np = g_pp_n - g_pp_nada; t[0] = 0;
+        cat(t, "  tiempo: entera ", sizeof t); num(t, sizeof t, (int)(g_pp_ent ? g_pp_us_ent / g_pp_ent : 0)); cat(t, " us de media; por trozos ", sizeof t);
+        num(t, sizeof t, (int)(np ? g_pp_us / np : 0)); cat(t, " us (", sizeof t); num(t, sizeof t, (int)(np ? g_pp_pasadas * 10u / np : 0)); cat(t, " decimas de trozo por vez)\n", sizeof t); put(out, max, p, t); }
+    if (g_pp_comprueba || g_pp_cmp) {
+        t[0] = 0; cat(t, "  comprobadas contra la ventana entera: ", sizeof t); num(t, sizeof t, (int)g_pp_cmp); cat(t, ", distintas ", sizeof t); num(t, sizeof t, (int)g_pp_cmp_mal);
+        cat(t, " (", sizeof t); num(t, sizeof t, (int)g_pp_dif); cat(t, " puntos)", sizeof t);
+        if (g_pp_dmal[2]) { cat(t, "; la primera en x=", sizeof t); num(t, sizeof t, g_pp_dmal[0]); cat(t, " y=", sizeof t); num(t, sizeof t, g_pp_dmal[1]); cat(t, " ", sizeof t);
+                            num(t, sizeof t, g_pp_dmal[2]); cat(t, "x", sizeof t); num(t, sizeof t, g_pp_dmal[3]); }
+        cat(t, "\n", sizeof t); put(out, max, p, t);
+    }
 }
 
 /* ---------------------------------------------------------------- acciones */
@@ -2328,18 +2504,19 @@ static int g_held_ant;
 int md_app_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int wheel, int held, int rclick)
 {
     (void)wx; (void)wy; (void)ww; (void)wh; (void)rclick;
-    int r = 0;
+    int r = 0, inseguro = 0;                                             /* SOMA_802: inseguro, algo mas que el raton y la rejilla */
     struct tfield *tf = campo();                                         /* SOMA_697 (SOMA_721: y la direccion) */
-    if (g_foco && held && tf->dragging && tf_drag(tf, mx, my, held)) r = 1;
-    if (!held && g_held_ant) tf_drag(tf, mx, my, 0);
+    if (g_foco && held && tf->dragging && tf_drag(tf, mx, my, held)) r = inseguro = 1;
+    if (!held && g_held_ant) { tf_drag(tf, mx, my, 0); inseguro = 1; }
     g_held_ant = held;
-    if (g_barra_arr) { if (held) { if (barra_arrastra(my)) r = 1; } else g_barra_arr = 0; }   /* SOMA_724: arrastrar la barra */
-    if (wheel && g_modo == MO_BIBLIO && mx < g_lado_x1 && my >= g_lado_y0 && my < g_lado_y1) { g_lado_scroll -= wheel * 30; r = 1; }   /* SOMA_703: la lista de consolas */
+    if (g_barra_arr) { if (held) { if (barra_arrastra(my)) { r = 1; if (g_barra_arr != BARRA_REJILLA) inseguro = 1; } } else g_barra_arr = 0; }   /* SOMA_724: arrastrar la barra (SOMA_802: la de la rejilla solo la mueve) */
+    if (wheel && g_modo == MO_BIBLIO && mx < g_lado_x1 && my >= g_lado_y0 && my < g_lado_y1) { g_lado_scroll -= wheel * 30; r = inseguro = 1; }   /* SOMA_703: la lista de consolas */
     else if (wheel && g_modo == MO_BIBLIO) { g_scroll -= wheel * (g_fila_h / 2); g_cur_vis = 0; r = 1; }   /* SOMA_702: media fila, y se llega deslizando */
     else if (wheel && g_modo == MO_CONSOLA) { g_cons_scroll -= wheel * 40; r = 1; }   /* SOMA_724: la ficha de la consola */
     else if (wheel && g_modo == MO_FICHA) { g_ficha_scroll -= wheel * 40; r = 1; }   /* SOMA_746: y la de un juego */
     else if (wheel && g_modo == MO_ELIGE) { g_pk.scroll -= wheel * 3; r = 1; }   /* SOMA_732: la lista de imagenes */
     if (g_modo == MO_BIBLIO && jt_raton(mx, my)) r = 1;                  /* SOMA_702: la tarjeta bajo el raton */
+    if (g_modo != MO_BIBLIO) inseguro = 1;                               /* SOMA_802: el repintado por trozos es de la Juegoteca */
     if (g_paddles && g_modo == MO_JUEGO && g_jugando && g_img_w > 0) {  /* SOMA_691_ATARI_MANDOS: el raton es el paddle */
         int p = (mx - g_img_x) * 255 / g_img_w;
         g_paddle_pos = p < 0 ? 0 : p > 255 ? 255 : p;
@@ -2352,7 +2529,7 @@ int md_app_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, 
         const char *tp = tip_bajo();
         if (tp != tip_ant || sobre != sobre_ant) { tip_ant = tp; sobre_ant = sobre; if (g_modo != MO_JUEGO || g_pausa) r = 1; }
     }
-    if (r) ++g_ver;
+    if (r) { ++g_ver; if (!inseguro) g_ver_seg++; }                      /* SOMA_802 */
     return r;
 }
 int md_app_key(char ch)
@@ -2718,6 +2895,14 @@ int md_cmd(const char *args, char *out, uint32_t max)
         if (r[0] == 'o' && r[1] == 'f') g_multinucleo = 0; else if (r[0] == 'o' && r[1] == 'n') g_multinucleo = 1;
         put(out, max, &p, g_multinucleo ? "Las consolas emulan en un n\303\272cleo propio cuando lo hay (megadrive nucleo off: en el 0, como antes).\n"
                                         : "Las consolas emulan en el n\303\272cleo 0, como antes (megadrive nucleo on: en uno propio).\n");
+        return 1;
+    }
+    if ((r = palabra(args, "parcial"))) {                    /* SOMA_802_JUEGOTECA_PARCIAL: megadrive parcial [on|off|comprueba|reinicia] */
+        if (r[0] == 'o' && r[1] == 'n') g_pp_on = 1;
+        else if (r[0] == 'o' && r[1] == 'f') g_pp_on = 0;
+        else if (palabra(r, "comprueba")) g_pp_comprueba = 1;
+        else if (palabra(r, "reinicia")) { g_pp_ent = g_pp_n = g_pp_mov = g_pp_nada = g_pp_vuelve = g_pp_cmp = g_pp_dif = g_pp_cmp_mal = 0; g_pp_px = g_pp_px_ent = g_pp_us = g_pp_us_ent = 0; g_pp_pasadas = 0; }
+        pp_informe(out, max, &p);
         return 1;
     }
 #ifdef EMU_REMOTO

@@ -495,6 +495,16 @@ extern uint64_t fb_vol_ciclos, fb_vol_max, fb_dirty_px; extern uint32_t fb_vol_n
 static void her_duerme(uint32_t ms) { uint64_t t = tmp_tsc(); thread_sleep(ms); her_dormido += tmp_tsc() - t; }
 static void her_duerme_aviso(uint32_t ms, volatile int *a) { uint64_t t = tmp_tsc(); thread_sleep_aviso(ms, a); her_dormido += tmp_tsc() - t; }
 #define HER_MIDE(a, expr) ({ uint64_t mide_t0_ = tmp_tsc(); int mide_r_ = (expr); if (g_escm.activa) escm_pinta(&g_escm, (int)(a), escm_us(tmp_tsc() - mide_t0_)); mide_r_; })
+/* SOMA_802_JUEGOTECA_PARCIAL: Consolas repinta solo lo que cambio (el raton, la rejilla que se desplaza) moviendo lo que ya esta
+ * en pantalla: solo si es la ventana de arriba y nada se pinta encima de ella (el dock; la barra queda fuera de las ventanas) */
+static int dock_pisa(const struct her_win_node *w);                     /* gui_dock.c */
+static int her_md_parcial(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
+{
+    if (!her_es_arriba(APP_MEGADRIVE, wx, wy, ww, wh) || dock_pisa(&her_windows[her_num_windows - 1])) return 0;
+    if (!HER_MIDE(APP_MEGADRIVE, md_app_render_parcial(wx, wy, ww, wh))) return 0;
+    hz_lq_arriba_pintada(timer_get_uptime_ms());
+    return 1;
+}
 #include "gui_orbe_min.c"        /* SOMA_469_HZ_ORBE: el orbe minimo (disco, aro, halo y tres orbitas) */
 #include "gui_fotograma.c"       /* dibujo de cada fotograma */
 #include "gui_borde.c"           /* SOMA_452_BORDE_VIVO: el destello que recorre el borde de las ventanas que trabajan */
@@ -929,7 +939,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             HER_SYNC_WIN(); her_pinta_app(APP_HOJA); fb_present();
         }
         if (current_app == APP_MEGADRIVE && !her_dragging && !her_resizing && md_app_tick()) {   /* SOMA_372_MEGADRIVE: el cuadro nuevo del juego */
-            HER_SYNC_WIN(); if (!HER_MIDE(APP_MEGADRIVE, md_app_render_rapido(win_x, win_y, win_w, win_h))) her_pinta_app(APP_MEGADRIVE); else if (her_es_arriba(APP_MEGADRIVE, win_x, win_y, win_w, win_h)) hz_lq_arriba_pintada(timer_get_uptime_ms());   /* SOMA_801: el cuadro del juego, tambien */   /* SOMA_743: solo la imagen, si es lo unico que cambio */
+            HER_SYNC_WIN(); if (!HER_MIDE(APP_MEGADRIVE, md_app_render_rapido(win_x, win_y, win_w, win_h))) { if (!her_md_parcial(win_x, win_y, win_w, win_h)) her_pinta_app(APP_MEGADRIVE); } else if (her_es_arriba(APP_MEGADRIVE, win_x, win_y, win_w, win_h)) hz_lq_arriba_pintada(timer_get_uptime_ms());   /* SOMA_801: el cuadro del juego, tambien */   /* SOMA_743: solo la imagen, si es lo unico que cambio */
             if (md_app_sincro()) { uint64_t r0 = arch_cycle_counter(); (void)fb_espera_retrazo(); md_app_retrazo(arch_cycle_counter() - r0); }   /* SOMA_725_CONSOLAS_REVISION: el cuadro, sin cortes (SOMA_796_CAMINO: y lo que tarda, para medir) */
             fb_present();
         }
@@ -1530,7 +1540,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     if (hoja_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { her_pinta_app(APP_HOJA); fb_present(); }
                 }
                 if (current_app == APP_MEGADRIVE && !her_dragging && !her_resizing) {   /* SOMA_372_MEGADRIVE: rueda en la biblioteca */
-                    if (md_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { her_pinta_app(APP_MEGADRIVE); fb_present(); }
+                    if (md_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { if (!her_md_parcial(win_x, win_y, win_w, win_h)) her_pinta_app(APP_MEGADRIVE); fb_present(); }   /* SOMA_802 */
                 }
                 if (current_app == APP_DESCARGAS && !her_dragging && !her_resizing) {   /* SOMA_733_GESTOR_DESCARGAS: rueda y resaltado */
                     if (gestor_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { her_pinta_app(APP_DESCARGAS); fb_present(); }

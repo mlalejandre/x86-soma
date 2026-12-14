@@ -86,6 +86,7 @@ int  jtc_estado(int i, int w, int h);
 int  jtc_pendiente(void);                              /* hay trabajo para jtc_trabaja */
 int  jtc_trabaja(void);                                /* una tarea (leer y decodificar, o una descarga): 1 si hizo algo */
 int  jtc_nuevo(void);                                  /* 1 (una vez) si llego algo que pintar */
+int  jtc_hay_nuevo(void);                              /* SOMA_802: lo mismo, sin gastarlo */
 
 /* descargas de libretro-thumbnails */
 int  jtc_descarga_pide(int consola, int cat, const char *rom, const char *titulo);   /* 1 si entra en la cola */

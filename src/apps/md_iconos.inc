@@ -32,6 +32,7 @@ static void caja(int u, int v, int w, int h)                             /* rect
 }
 static void icono(int ico, int x, int y, int s, uint32_t col)
 {
+    if (pp_fuera(x - 8, y - 8, 2 * s + 16, 2 * s + 16)) return;           /* SOMA_802_JUEGOTECA_PARCIAL */
     g_ico_x = x; g_ico_y = y; g_ico_s = s; g_ico_c = 0xFF000000u | (col & 0xFFFFFF); g_ico_w = s * 16 / 12 < 16 ? 16 : s * 16 / 12;
     switch (ico) {
     case I_BIBLIO: caja(3, 3, 7, 7); caja(14, 3, 7, 7); caja(3, 14, 7, 7); caja(14, 14, 7, 7); break;
@@ -92,6 +93,7 @@ static int ibtn(int x, int y, int w, int ico, const char *texto, const char *tip
     int tt = texto && texto[0];
     if (!w) w = tt ? 18 + 8 + tw(texto, 13, 0) + 24 : 34;
     int encima = g_mx >= x && g_mx < x + w && g_my >= y && g_my < y + 30;
+    zs_pon(x, y, w, 30, x, y, w, 30, 0);                                 /* SOMA_802_JUEGOTECA_PARCIAL */
     fb_fill_rrect_aa(x, y, w, 30, 7, on ? 0xFF1A3558u : encima ? 0xFF1E2A3Fu : 0xFF151E2Eu);
     uint32_t c = col ? col : on ? K_ACC2 : K_TXT;
     if (tt) { int iw = 18 + 7 + tw(texto, 13, 0), ix = x + (w - iw) / 2; icono(ico, ix, y + 6, 18, c); tx(ix + 25, y, 30, texto, 13, c, 0); }

@@ -19,6 +19,8 @@ static int32_t g_ord[JT_ITEMS_MAX], g_ord_t[JT_ITEMS_MAX];             /* SOMA_7
 #define CAT_LIB_MAX JT_CATALOGO_MAX
 static int16_t g_cat_lib[CAT_LIB_MAX];
 static int g_sep = -1, g_sep_pad, g_sep_h;                              /* SOMA_747_GUIA: el primero que no tienes, su casilla y el alto del titulo */
+#define ZS_MARGEN 32                                                    /* SOMA_802_JUEGOTECA_PARCIAL */
+static int g_rej_x, g_rej_y, g_rej_w, g_rej_h;                          /* SOMA_802: la rejilla tal como se pinto (0 de ancho: no hay) */
 static int g_scroll_v, g_cols = 1, g_fila_h = 264, g_rejilla_h = 400, g_scroll_tope, g_cur, g_cur_vis, g_raton_x = -1, g_raton_y = -1;   /* SOMA_702 */
 static int g_jv = JV_TODO, g_jt_tengo, g_jt_genero = -1, g_jt_orden, g_jt_abrir, g_sel = -1;
 static int g_ficha_pend = -1;                                          /* SOMA_726_JUGADOR: abrir la ficha de este juego al rehacer la vista */
@@ -60,6 +62,7 @@ static void txm(int x, int y, int w, int h, const char *s, int px, uint32_t col,
 /* una linea que no cabe acaba en puntos suspensivos */
 static void tx_corto(int x, int y, int w, int h, const char *s, int px, uint32_t col, int fl)
 {
+    if (pp_fuera(x - 4, y - 2 * px - 8, w + 8, h + 4 * px + 16)) return;   /* SOMA_802 */
     /* SOMA_745: si no cabe, con "..." al final; se busca el corte por mitades y sin partir una letra UTF-8 (antes, de uno en uno y
      * podia dejar media letra) */
     char b[400]; cpy(b, s, sizeof b);
@@ -333,6 +336,7 @@ static void barra_v(int id, int x, int y, int h, int pos, int tope, int total, i
     int bh = total > 0 ? (int)((int64_t)h * h / total) : h; if (bh < 30) bh = 30; if (bh > h) bh = h;
     b->x = x; b->y = y; b->h = h; b->bh = bh; b->tope = tope; b->pag = pag;
     if (tope <= 0) return;
+    zs_pon(x - 6, y, 16, h, x - 6, y, 16, h, 0);                         /* SOMA_802 */
     int sobre = g_barra_arr == id || (g_mx >= x - 6 && g_mx < x + 10 && g_my >= y && g_my < y + h);
     int by = barra_by(b, pos);
     if (sobre) fb_fill_rrect_aa(x - 1, y, 8, h, 4, 0x18FFFFFFu);
@@ -791,6 +795,7 @@ static void pinta_caratula(int x, int y, int w, int h, const struct jt_item *t)
     const struct jt_ficha_consola *c = jt_consola(t->consola);
     uint32_t col = c ? c->color : 0x404040;
     zona(x, y, w, h, Z_IMAGEN, "caratula");                              /* SOMA_746_SIN_SOLAPES */
+    if (pp_fuera(x, y, w, h)) return;                                    /* SOMA_802: dentro de su caja */
     if (t->cov >= 0) {                                                   /* SOMA_698: la de verdad, si ya esta */
         int iw = 0, ih = 0; const uint32_t *px = jtc_imagen(t->cov, w, h, &iw, &ih);
         if (px) {
@@ -938,7 +943,7 @@ static void pinta_juegoteca(int x, int y, int w, int h)
         int sitio = cw - 34 - 12, fil = ib_ancho("Tengo") + ib_ancho(gt) + ib_ancho(ot) + 3 * 6, bw = cw > 600 ? 300 : cw / 2, solo_icono = 0;
         if (bw + 10 + fil > sitio) bw = sitio - 10 - fil;
         if (bw < 180) { solo_icono = 1; bw = sitio - 10 - 3 * (34 + 6); if (bw > 300) bw = 300; }
-        tf_render(&g_tfbus, cx, yy, bw, 32, g_foco == 2, bw >= 290 ? "Buscar t\303\255tulo, estudio o g\303\251nero" : "Buscar\342\200\246", K_TXT);
+        tfr(&g_tfbus, cx, yy, bw, 32, g_foco == 2, bw >= 290 ? "Buscar t\303\255tulo, estudio o g\303\251nero" : "Buscar\342\200\246", K_TXT);
         hit(cx, yy, bw, 32, H_CAMPO, 2);
         int bx = cx + bw + 10;
         bx += ibtn(bx, yy + 1, 0, I_FILTRO, solo_icono ? 0 : "Tengo", "Solo los juegos que tienes", g_jt_tengo, A_JT_TENGO, 0) + 6;
@@ -948,7 +953,7 @@ static void pinta_juegoteca(int x, int y, int w, int h)
     ibtn(cx + cw - 34, yy + 1, 34, g_jt_abrir ? I_CERRAR : I_ABRIR, 0, g_jt_abrir ? "Cerrar" : "Abrir una ROM por su ruta", g_jt_abrir, A_JT_ABRIR, 0);
     yy += 44;
     if (g_jt_abrir) {                                                    /* una ROM por su ruta (lo de antes) */
-        tf_render(&g_tf, cx, yy, cw - 120, 30, g_foco == 1, "/modelos/roms/juego.sfc", K_TXT);
+        tfr(&g_tf, cx, yy, cw - 120, 30, g_foco == 1, "/modelos/roms/juego.sfc", K_TXT);
         hit(cx, yy, cw - 120, 30, H_CAMPO, 1);
         ibtn(cx + cw - 110, yy, 110, I_PLAY, "Jugar", 0, 1, A_ABRIR, 0);
         yy += 42;
@@ -1090,6 +1095,7 @@ static void pinta_juegoteca(int x, int y, int w, int h)
     if (g_cur >= g_nit) g_cur = g_nit - 1;
     int arriba = yy;
     { struct recorte rc_ = clip_mete(cx - 6, arriba, cw + 12, alto);
+    { int32_t a, b, c, d; fb_get_clip_logico(&a, &b, &c, &d); g_rej_x = a; g_rej_y = b; g_rej_w = c - a; g_rej_h = d - b; }   /* SOMA_802 */
     int f0 = (g_scroll_v - seph) / fila; if (f0 < 0) f0 = 0;
     if (sep >= 0) {                                                      /* SOMA_747_GUIA: el titulo de los que no tienes */
         int hy = arriba + fsep * fila - g_scroll_v;
@@ -1116,6 +1122,9 @@ static void pinta_juegoteca(int x, int y, int w, int h)
             const struct jt_item *t = &g_it[i];
             int bx2 = cx + c * (cwd + gap), by = fy;
             int sobre = g_raton_x >= bx2 && g_raton_x < bx2 + cwd && g_raton_y >= fy && g_raton_y < fy + chd && g_raton_y >= arriba && g_raton_y < y + h;
+            /* SOMA_802: la tarjeta levantada, con su sombra (hasta 26 puntos) y su borde. Donde mira, sin recortar: se recorta a la
+             * rejilla al comparar (en otra posicion de la rejilla, lo que entra por abajo tambien cuenta) */
+            zs_pon(bx2, fy, cwd, chd, bx2 - ZS_MARGEN, fy - 3 - ZS_MARGEN, cwd + 2 * ZS_MARGEN, chd + 3 + 2 * ZS_MARGEN, 1);
             int cursor = g_cur_vis && i == g_cur;
             if (sobre || cursor) by -= 3;                                 /* la tarjeta se levanta */
             fb_draw_shadow(bx2, by, cwd, 200, 8, sobre || cursor ? 18 : 10, sobre || cursor ? 8 : 4, sobre || cursor ? 0x90000000u : 0x60000000u);
@@ -1390,7 +1399,7 @@ static void pinta_ficha(int x, int y, int w, int h)
         txc(rx, ry - 8, rw, 20, z, 11, K_DIM, 0); ry += 18;
     }
     if (!lb && t->lib < 0 && g_bajar_url) {                              /* SOMA_721: desde una direccion que pegas tu */
-        tf_render(&g_tfurl, rx, ry, rw - 130, 30, g_foco == 4, "https://\342\200\246 (la direcci\303\263n de la ROM)", K_TXT);
+        tfr(&g_tfurl, rx, ry, rw - 130, 30, g_foco == 4, "https://\342\200\246 (la direcci\303\263n de la ROM)", K_TXT);
         hit(rx, ry, rw - 130, 30, H_CAMPO, 4);
         ibtn(rx + rw - 120, ry, 120, I_BAJA, "Descargar", 0, 1, A_JT_BAJA_IR, 0);
         ry += 36;
@@ -1419,7 +1428,7 @@ static void pinta_ficha(int x, int y, int w, int h)
     if (g_desc_edita == g_sel) {
         int eh = y + h - 120 - (ry + g_ficha_scroll) - 48; if (eh > 260) eh = 260; if (eh < 90) eh = 90;
         tx(rx, ry, 20, "TU DESCRIPCI\303\223N", 10, K_ACC2, WF_BOLD); ry += 22;
-        tf_render(&g_tfdesc, rx, ry, rw, eh, g_foco == 5, "De qu\303\251 va el juego, con tus palabras\342\200\246", K_TXT); hit(rx, ry, rw, eh, H_CAMPO, 5);
+        tfr(&g_tfdesc, rx, ry, rw, eh, g_foco == 5, "De qu\303\251 va el juego, con tus palabras\342\200\246", K_TXT); hit(rx, ry, rw, eh, H_CAMPO, 5);
         ry += eh + 10;
         int bx = rx;
         bx += ibtn(bx, ry, 0, I_GUARDA, "Guardar", "Guardar tu descripci\303\263n de este juego", 0, A_JT_DESC_GUARDA, 0x0086EFACu) + 10;
@@ -1477,7 +1486,7 @@ static void pinta_ficha(int x, int y, int w, int h)
     int nh = y + h - ny - 66; if (nh > 220) nh = 220;
     if (nh > 60) tx(cx, ny, 22, "Tus notas", 13, K_DIM, WF_BOLD);
     txc(cx, y + h - 26, w - 60, 20, "\342\206\220 \342\206\222 otro juego  \302\267  1\342\200\2460 tu nota  \302\267  F favorito  \302\267  Intro jugar  \302\267  Esc volver", 10, K_DIM, 0);   /* SOMA_702 */
-    if (nh > 60) { tf_render(&g_tfnot, cx, ny + 26, cvw, nh, g_foco == 3, "Trucos, d\303\263nde te quedaste, qu\303\251 te pareci\303\263\342\200\246", K_TXT); hit(cx, ny + 26, cvw, nh, H_CAMPO, 3); }
+    if (nh > 60) { tfr(&g_tfnot, cx, ny + 26, cvw, nh, g_foco == 3, "Trucos, d\303\263nde te quedaste, qu\303\251 te pareci\303\263\342\200\246", K_TXT); hit(cx, ny + 26, cvw, nh, H_CAMPO, 3); }
 }
 
 /* ---------------------------------------------------------------- la ficha de una consola */
