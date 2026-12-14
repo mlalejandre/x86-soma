@@ -460,6 +460,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **803** con transparencia el latido tambien tiene firma; pero una ventana translucida que se pinta sola no pone la firma al dia
   (`hz_lq_arriba_pintada`): su mezcla en el bufer no queda igual. Probar cambios del escritorio tambien con
   `--antes 'escritorio opacidad 85'` y `--compara` sin el Monitor (`--ventanas`), y en reposo con `--quieto`.  <!-- SOMA_803_LATIDO_TRANSPARENTE -->
+- **804** al recomponer, la ventana de arriba al dia se pone de la pantalla (`her_ca_*` en `gui_fotograma.c`, `fb_vigila` en
+  `fb.c`). Quien dibuje en el bufer sin `fb_damage` (o con `vg_calla`) lo rompe: todo dibujo tiene que avisar del dano. Lo que
+  pinte encima de la ventana activa fuera de la recomposicion, igual. Comprobar con
+  `make banco-escritorio BANCO_ARGS="--antes 'escritorio cuerpo comprueba'"` (0 distintas).  <!-- SOMA_804_CUERPO_AL_DIA -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

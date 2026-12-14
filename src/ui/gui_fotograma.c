@@ -385,6 +385,71 @@ static uint32_t her_bc_put(const struct her_win_node *win, int compare_only)
     return bad;
 }
 
+/* SOMA_804_CUERPO_AL_DIA: la ventana de arriba se pinta sola (con el raton, sus tics) y queda en pantalla tal cual. Cuando algo
+ * obliga a recomponer el escritorio entero (otra ventana que cambia detras, un latido completo), antes se volvia a pintar entera
+ * aunque no hubiera cambiado. Ahora, si desde que se pinto nada dibujo en su cuerpo (fb_vigila) y su version es la misma, lo que hay
+ * en pantalla se guarda como su copia (her_bc) y la recomposicion la pone, sin pintarla. Las dos esquinas de abajo se guardan aparte
+ * al pintarla: el volcado las redondea en el propio bufer (fb_cguard), y la copia tiene que llevarlas como las pinto la aplicacion */
+#define HER_CA_E 12
+static struct { int ok; uint32_t wid, slot, x, y, w, h, ver, gen, vig; enum app_mode app; uint32_t esq[2][HER_CA_E * HER_CA_E]; } her_ca;
+int her_ca_on = 1, her_ca_comprueba;
+uint32_t her_ca_stat[6];                                         /* reutilizada, pintada, comprobadas, distintas, puntos, armadas */
+static int her_ca_geo(const struct her_win_node *win)
+{
+    return win->wid == her_ca.wid && win->app == her_ca.app && (uint32_t)win->term_slot == her_ca.slot && win->x == her_ca.x && win->y == her_ca.y && win->w == her_ca.w && win->h == her_ca.h;
+}
+static int her_bc_rect(const struct her_win_node *win, int32_t *x, int32_t *y, int32_t *w, int32_t *h);
+static int her_bc_app_ok(enum app_mode a);
+static uint32_t her_bc_gen(void);
+/* recien pintada entera (en_recompone: dentro de la recomposicion, con el tema de la aplicacion ya puesto) */
+static void her_ca_arma(const struct her_win_node *win, int en_recompone)
+{
+    uint32_t v; int32_t x, y, w, h;
+    her_ca.ok = 0;
+    if (!her_ca_on || win->cajon || settings_opacity() < 100 || !her_bc_app_ok(win->app) || !her_app_version(win->app, &v) || !her_bc_rect(win, &x, &y, &w, &h)) return;
+    if (w < 2 * HER_CA_E || h < 2 * HER_CA_E) return;
+    if (!en_recompone && fb_tema_puesto() != (hz_tema_claro && hz_tema_tematizable(win->app))) return;   /* con el tema de la recomposicion */
+    if (!fb_read_rect(x, y + h - HER_CA_E, HER_CA_E, HER_CA_E, her_ca.esq[0]) || !fb_read_rect(x + w - HER_CA_E, y + h - HER_CA_E, HER_CA_E, HER_CA_E, her_ca.esq[1])) return;
+    fb_vigila(x, y, w, h);
+    her_ca.wid = win->wid; her_ca.app = win->app; her_ca.slot = (uint32_t)win->term_slot; her_ca.x = win->x; her_ca.y = win->y; her_ca.w = win->w; her_ca.h = win->h;
+    her_ca.ver = v; her_ca.gen = her_bc_gen(); her_ca.vig = fb_vigila_cuenta(); her_ca.ok = 1; her_ca_stat[5]++;
+}
+/* se pinto un trozo sin tocar las esquinas de abajo (Consolas por trozos): sigue al dia con su version nueva */
+static void her_ca_sigue(const struct her_win_node *win)
+{
+    uint32_t v;
+    if (!her_ca.ok || !her_ca_geo(win) || !her_app_version(win->app, &v)) { her_ca.ok = 0; return; }
+    her_ca.ver = v; her_ca.vig = fb_vigila_cuenta();
+}
+static int her_ca_vale(const struct her_win_node *win)
+{
+    uint32_t v;
+    return her_ca_on && her_ca.ok && her_ca_geo(win) && !win->cajon && settings_opacity() >= 100 && her_app_version(win->app, &v) && v == her_ca.ver &&
+           her_ca.gen == her_bc_gen() && fb_vigila_cuenta() == her_ca.vig;
+}
+
+/* SOMA_804_CUERPO_AL_DIA: antes de borrar nada, la de arriba (al dia en pantalla) pasa a ser su copia, con sus esquinas de verdad */
+static int her_ca_guarda(const struct her_win_node *win, uint64_t now)
+{
+    int32_t x, y, w, h;
+    if (!her_eco_on || !her_bc_on || !her_ca_vale(win) || !her_bc_rect(win, &x, &y, &w, &h)) return 0;
+    struct her_bc *e = her_bc_find(win->app, win->term_slot, 1);
+    volatile uint32_t *bb = fb_get_buffer(); uint32_t W = fb_get_width();
+    if (!e || !bb) return 0;
+    size_t need = (size_t)w * (size_t)h * 4u;
+    if (need > e->cap) {
+        if (e->px) kfree(e->px);
+        e->px = (uint32_t *)kmalloc(need); e->cap = e->px ? need : 0;
+        if (!e->px) return 0;
+    }
+    for (int32_t r = 0; r < h; ++r) memcpy(e->px + (size_t)r * (size_t)w, (const void *)(bb + (size_t)(y + r) * W + (size_t)x), (size_t)w * 4u);
+    for (int32_t r = 0; r < HER_CA_E; ++r) {
+        memcpy(e->px + (size_t)(h - HER_CA_E + r) * (size_t)w, her_ca.esq[0] + r * HER_CA_E, HER_CA_E * 4u);
+        memcpy(e->px + (size_t)(h - HER_CA_E + r) * (size_t)w + (size_t)(w - HER_CA_E), her_ca.esq[1] + r * HER_CA_E, HER_CA_E * 4u);
+    }
+    e->x = win->x; e->y = win->y; e->w = win->w; e->h = win->h; e->top = 1; e->t = now; e->sum_ok = 0; e->ver = her_ca.ver; e->gen = her_ca.gen;
+    return 1;
+}
 /* SOMA_518_DIAGNOSTICO: cuantas recomposiciones enteras del escritorio, cuanto tardan y quien las pide ('escritorio latencia') */
 uint32_t gui_ra_n, gui_ra_max; uint64_t gui_ra_ms;
 const char *gui_ra_arch[8]; int gui_ra_linea[8]; uint32_t gui_ra_cuantas[8], gui_ra_lenta[8];
@@ -457,6 +522,11 @@ static void her_refresh_all_real(void)
     uint64_t t0 = tmp_tsc();
     int bc_live[HER_MAX_WINDOWS];
     uint64_t bc_now = timer_get_uptime_ms();
+    int ca_usada = 0;                                            /* SOMA_804: la de arriba, de la pantalla */
+    if (her_num_windows > 0 && !acc_lee_pendiente()) {
+        const struct her_win_node *t = &her_windows[her_num_windows - 1];
+        if (!(her_eco_on && her_bc_on && her_bc_live(t, 1, bc_now))) ca_usada = her_ca_guarda(t, bc_now);
+    }
     {
         int base = her_bc_base_ok; her_bc_base_ok = 0;
         for (int i = 0; i < HER_MAX_WINDOWS; ++i) bc_live[i] = 0;
@@ -515,7 +585,9 @@ static void her_refresh_all_real(void)
             hz_tema_shell();
             if (bc_live[i]) { if (her_bc_put(win, 1)) her_eco_stat[4]++; her_eco_stat[2]++; } else her_eco_stat[3]++;
             if (!lim) her_bc_store(win, top, bc_now);             /* SOMA_519_TAPADAS: recortada, la copia saldria a medias */
+            if (top) her_ca_stat[1]++;                               /* SOMA_804: la de arriba se pinto */
         }
+        if (top && !lim) her_ca_arma(win, 1);                    /* SOMA_804: al dia, con sus esquinas antes de redondearlas */
         if (lim) fb_clip_sin_limite();
         if (lee) acc_captura_fin();                              /* SOMA_601 */
         uint64_t t3 = tmp_tsc(); tmp_pf[2] += t3 - t2;
@@ -532,6 +604,18 @@ static void her_refresh_all_real(void)
     hz_tema_shell(); dock_dibuja(fb_get_width(), fb_get_height());   /* SOMA_772_DOCK: encima de las ventanas */
     arr_dibuja();                                            /* SOMA_764_ARRASTRAR: lo que se arrastra, encima de todo */
     hz_tema_app(current_app);                                /* SOMA_502_TEMA: lo siguiente lo dibuja la aplicacion activa */
+    if (ca_usada) her_ca_stat[0]++;
+    if (ca_usada && her_ca_comprueba) {                          /* SOMA_804: 'escritorio cuerpo comprueba': lo mismo que pintandola? */
+        const struct her_win_node *t = &her_windows[her_num_windows - 1];
+        int32_t x = (int32_t)t->x, y = (int32_t)t->y, w = (int32_t)t->w, h = (int32_t)t->h;
+        uint32_t *a = fb_rect_save(x, y, w, h);
+        struct her_bc *e = her_bc_find(t->app, t->term_slot, 0); if (e) e->ver ^= 0x80000000u;   /* que no valga: se pinta */
+        int on = her_ca_on; her_ca_on = 0; her_refresh_all_real(); her_ca_on = on;
+        uint32_t *b = fb_rect_save(x, y, w, h);
+        if (a && b) { uint32_t d = 0; for (int64_t k = 0; k < (int64_t)w * h; k++) if (a[k] != b[k]) d++; her_ca_stat[2]++; if (d) { her_ca_stat[3]++; her_ca_stat[4] += d; } }
+        if (a) kfree(a);
+        if (b) kfree(b);
+    }
 }
 
 static void her_open_app(enum app_mode app, uint32_t cur_w, uint32_t cur_h)

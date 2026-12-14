@@ -485,10 +485,12 @@ static int her_es_arriba(enum app_mode app, uint32_t wx, uint32_t wy, uint32_t w
     const struct her_win_node *t = &her_windows[her_num_windows - 1];
     return t->app == app && !t->cajon && HER_CLI_X(t->x) == wx && HER_CLI_Y(t->y) == wy && HER_CLI_W(t->w) == ww && HER_CLI_H(t->h) == wh;
 }
+static void her_ca_arma(const struct her_win_node *win, int en_recompone);   /* SOMA_804_CUERPO_AL_DIA (gui_fotograma.c) */
+static void her_ca_sigue(const struct her_win_node *win);
 static void her_pinta_directa(enum app_mode app, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
 {
     her_render_app_body(app, wx, wy, ww, wh, 1);
-    if (her_es_arriba(app, wx, wy, ww, wh)) hz_lq_arriba_pintada(timer_get_uptime_ms());
+    if (her_es_arriba(app, wx, wy, ww, wh)) { hz_lq_arriba_pintada(timer_get_uptime_ms()); her_ca_arma(&her_windows[her_num_windows - 1], 0); }   /* SOMA_804: al dia */
 }
 static uint64_t her_dormido, escm_px0;                   /* ciclos que el escritorio durmio en esta vuelta; puntos volcados al empezar */
 extern uint64_t fb_vol_ciclos, fb_vol_max, fb_dirty_px; extern uint32_t fb_vol_n;
@@ -503,6 +505,7 @@ static int her_md_parcial(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
     if (!her_es_arriba(APP_MEGADRIVE, wx, wy, ww, wh) || dock_pisa(&her_windows[her_num_windows - 1])) return 0;
     if (!HER_MIDE(APP_MEGADRIVE, md_app_render_parcial(wx, wy, ww, wh))) return 0;
     hz_lq_arriba_pintada(timer_get_uptime_ms());
+    her_ca_sigue(&her_windows[her_num_windows - 1]);                   /* SOMA_804: los trozos no tocan las esquinas de abajo */
     return 1;
 }
 #include "gui_orbe_min.c"        /* SOMA_469_HZ_ORBE: el orbe minimo (disco, aro, halo y tres orbitas) */

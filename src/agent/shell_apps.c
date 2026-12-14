@@ -571,6 +571,16 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
         if (*q >= '0' && *q <= '9') { int v = 0; while (*q >= '0' && *q <= '9') v = v * 10 + (*q++ - '0'); settings_pon_opacidad(v); }
         kprint("escritorio: opacidad de las ventanas "); kprint_dec((uint32_t)settings_opacity()); kprint(" % (100: opacas; no se guarda: para guardarla, Ajustes)\n");
     }
+    else if (args && args[0] == 'c' && args[1] == 'u' && args[2] == 'e') {   /* SOMA_804_CUERPO_AL_DIA: escritorio cuerpo [on|off|comprueba|reinicia] */
+        extern int her_ca_on, her_ca_comprueba; extern uint32_t her_ca_stat[6];
+        const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
+        if (q[0] == 'o' && q[1] == 'f') her_ca_on = 0; else if (q[0] == 'o' && q[1] == 'n') her_ca_on = 1;
+        else if (q[0] == 'c') her_ca_comprueba = 1; else if (q[0] == 'r') for (int i = 0; i < 6; i++) her_ca_stat[i] = 0;
+        kprint(her_ca_on ? "escritorio: al recomponer, la ventana de arriba al dia se pone de la pantalla (sin pintarla)\n" : "escritorio: al recomponer, la ventana de arriba se pinta siempre\n");
+        kprint("  recomposiciones con la de arriba puesta de la pantalla: "); kprint_dec(her_ca_stat[0]); kprint("; pintandola: "); kprint_dec(her_ca_stat[1]);
+        kprint("; quedo al dia "); kprint_dec(her_ca_stat[5]); kprint(" veces\n");
+        if (her_ca_comprueba || her_ca_stat[2]) { kprint("  comprobadas contra pintarla: "); kprint_dec(her_ca_stat[2]); kprint(", distintas "); kprint_dec(her_ca_stat[3]); kprint(" ("); kprint_dec(her_ca_stat[4]); kprint(" puntos)\n"); }
+    }
     else if (args && args[0] == 'e' && args[1] == 's' && args[2] == 'p' && args[3] == 'e') {   /* SOMA_560_ESCRITORIO_ESPERA: escritorio espera [on|off] */
         extern int gui_espera_on;
         const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;

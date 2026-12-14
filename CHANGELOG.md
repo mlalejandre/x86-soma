@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_804_CUERPO_AL_DIA -->
+### Escritorio: al recomponer, la ventana de arriba que ya está al día no se vuelve a pintar (804)
+- Cuando algo obliga a recomponer el escritorio entero, la ventana activa ya no se vuelve a pintar si lo que hay en pantalla es lo
+  último que pintó: se pone tal cual. Vale para cualquier aplicación con versión. En QEMU, cada recomposición baja de 57 a 32 ms y
+  las vueltas de más de 50 ms del escritorio, de 50 a 6. Queda idéntico, comprobado con `escritorio cuerpo comprueba`. Ver
+  `docs/PARCHE_804_CUERPO_AL_DIA.md`.
+
 <!-- SOMA_803_LATIDO_TRANSPARENTE -->
 ### Escritorio: con las ventanas translúcidas, el latido tampoco recompone si nada cambió (803)
 - Con transparencia, cada latido recomponía todas las ventanas, unas 14 veces por segundo, aunque no cambiara nada. En el

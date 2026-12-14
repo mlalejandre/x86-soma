@@ -402,9 +402,16 @@ void fb_target_end(void)
  * sobre la superficie que se fija con fb_target_begin(). */
 void fb_offscreen_enable(void) { fb_active = 1; }
 #endif
+/* SOMA_804_CUERPO_AL_DIA: vigilar un rectangulo (el cuerpo de la ventana de arriba): cuenta cada dibujo que cae en el. No cuentan
+ * lo que solo pide volver a volcar sin tocar el bufer (el puntero) ni las esquinas redondeadas (fb_cguard: el escritorio guarda
+ * las de verdad). Con la cuenta quieta desde que la ventana se pinto, lo que hay en el bufer es lo que pinto */
+static int32_t vg_x0, vg_y0, vg_x1, vg_y1; static int vg_on, vg_calla; static uint32_t vg_n;
+void fb_vigila(int32_t x, int32_t y, int32_t w, int32_t h) { vg_on = w > 0 && h > 0; vg_x0 = x; vg_y0 = y; vg_x1 = x + w; vg_y1 = y + h; vg_n++; }
+uint32_t fb_vigila_cuenta(void) { return vg_n; }
 void fb_damage(int32_t x, int32_t y, int32_t w, int32_t h)
 {
     if (w <= 0 || h <= 0) return;
+    if (vg_on && !vg_calla && !tg_on && x < vg_x1 && x + w > vg_x0 && y < vg_y1 && y + h > vg_y0) vg_n++;   /* SOMA_804 */
     if (fb_otro_hilo()) return;                                       /* SOMA_640_GITHUB: lo de otro hilo no se presenta encima */
     int32_t x0 = (x < 0) ? 0 : x;
     int32_t y0 = (y < 0) ? 0 : y;
@@ -789,7 +796,7 @@ static void fb_present_scaled(void)
     int32_t hy = (int32_t)((int64_t)(cursor_pos_y + cursor_hot_y) * fb_hw_h / fb_cur_h) - cursor_hot_y;
     if (cursor_drawn_visible && (cursor_drawn_x != hx || cursor_drawn_y != hy || !cursor_visible)) {
         int32_t lx = (int32_t)((int64_t)cursor_drawn_x * fb_cur_w / fb_hw_w) - 2, ly = (int32_t)((int64_t)cursor_drawn_y * fb_cur_h / fb_hw_h) - 2;
-        fb_damage(lx, ly, cursor_overlay_w * (int32_t)fb_cur_w / (int32_t)fb_hw_w + 5, cursor_overlay_h * (int32_t)fb_cur_h / (int32_t)fb_hw_h + 5);
+        vg_calla++; fb_damage(lx, ly, cursor_overlay_w * (int32_t)fb_cur_w / (int32_t)fb_hw_w + 5, cursor_overlay_h * (int32_t)fb_cur_h / (int32_t)fb_hw_h + 5); vg_calla--;   /* SOMA_804: el puntero no toca el bufer */
     }
     if (dirty_count > 0) {
         fb_dirty_n++;
@@ -1100,7 +1107,7 @@ static void fb_present_real(void)
     if (fb_backbuffer) {
         /* Si el cursor cambió de posición o visibilidad, restaurar el fondo viejo en VRAM */
         if (cursor_drawn_visible && (cursor_drawn_x != cursor_pos_x || cursor_drawn_y != cursor_pos_y || !cursor_visible)) {
-            fb_damage(cursor_drawn_x, cursor_drawn_y, cursor_overlay_w, cursor_overlay_h);
+            vg_calla++; fb_damage(cursor_drawn_x, cursor_drawn_y, cursor_overlay_w, cursor_overlay_h); vg_calla--;   /* SOMA_804 */
         }
 
         /* 1. Volcar sólo los rectángulos sucios */
@@ -1966,7 +1973,7 @@ static void cg_apply(struct fb_cguard *g, int force)
         }
     }
     g->applied = 1;
-    if (touched) { fb_damage(g->x, g->y + g->h - r, r, r); fb_damage(g->x + g->w - r, g->y + g->h - r, r, r); }
+    if (touched) { vg_calla++; fb_damage(g->x, g->y + g->h - r, r, r); fb_damage(g->x + g->w - r, g->y + g->h - r, r, r); vg_calla--; }   /* SOMA_804: las esquinas, aparte */
 }
 void fb_cguard_apply(struct fb_cguard *g, uint32_t border_argb)
 {

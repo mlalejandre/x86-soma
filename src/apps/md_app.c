@@ -2345,8 +2345,9 @@ int md_app_render_parcial(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
                 pp_mete(d, &nd, gx, gy + gh - PP_FRANJA, gw, PP_FRANJA, x, y, x + w, y + h);   /* la fila que sale por abajo ya no se pinta, ni su sombra */
             }
         }
-        const struct barra *b = &g_barra[BARRA_REJILLA];                 /* el tirador de su barra */
-        pp_mete(d, &nd, b->x - 6, b->y, 16, b->h, x, y, x + w, y + h);
+        const struct barra *b = &g_barra[BARRA_REJILLA];                 /* el tirador de su barra: donde estaba y donde esta */
+        { int y0 = barra_by(b, g_pp.scroll), y1 = barra_by(b, g_scroll_v);
+          pp_mete(d, &nd, b->x - 6, y0 < y1 ? y0 : y1, 16, (y0 < y1 ? y1 - y0 : y0 - y1) + b->bh, x, y, x + w, y + h); }
     }
     for (int i = 0; i < g_nzs; i++) {                                    /* lo que cambia con el raton */
         const struct zsens *z = &g_zs[i];
@@ -2366,6 +2367,8 @@ int md_app_render_parcial(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
 #ifdef WEB_HOST_TEST
     g_ppd_n = nd; g_ppd_dy = dy; for (int i = 0; i < nd; i++) g_ppd[i] = d[i];
 #endif
+    for (int i = 0; i < nd; i++)                                         /* SOMA_804: las esquinas de abajo, nunca (el escritorio las guarda) */
+        if (d[i].y + d[i].h > y + h - 12 && (d[i].x < x + 12 || d[i].x + d[i].w > x + w - 12)) { g_pp_vuelve++; return 0; }   /* entera, desde el escritorio */
     g_pp_n++; if (mov) g_pp_mov++; if (!nd) g_pp_nada++;
     if (!nd) { pp_fija(x, y, w, h); return 1; }                          /* nada se ve distinto */
     g_pp_dentro = 1; uint64_t t0 = ahora_us(); g_pp_pasadas += (uint32_t)nd;

@@ -72,7 +72,9 @@ void fb_clip_limite(int32_t x, int32_t y, int32_t w, int32_t h);   /* SOMA_519_T
 void fb_clip_sin_limite(void);
 void fb_get_clip_logico(int32_t *x0, int32_t *y0, int32_t *x1, int32_t *y1);   /* SOMA_802: el pedido, antes del limite */
 void fb_mueve_v(int32_t x, int32_t y, int32_t w, int32_t h, int32_t dy);         /* SOMA_802: mover lo pintado dy filas */
-int  fb_tr_activa(void);                                                         /* SOMA_802: la ventana activa es translucida */
+int  fb_tr_activa(void);
+void fb_vigila(int32_t x, int32_t y, int32_t w, int32_t h);                      /* SOMA_804: contar lo que se dibuja ahi */
+uint32_t fb_vigila_cuenta(void);                                                         /* SOMA_802: la ventana activa es translucida */
 void fb_get_clip(int32_t *x0, int32_t *y0, int32_t *x1, int32_t *y1);
 
 /* Primitivas gráficas optimizadas */
