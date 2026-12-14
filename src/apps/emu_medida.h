@@ -18,6 +18,7 @@ struct emu_med {
     uint32_t con_sonido, esperas;                          /* cuadros con el sonido abierto; veces que se espero a la tarjeta */
     uint64_t espera_ms;
     struct em_coste emu, fil, ida, son;                    /* emular, filtrar, pedir el cuadro y tenerlo, escribir el sonido */
+    struct em_coste retrazo;                               /* SOMA_796_CAMINO: el escritorio esperando al retrazado antes de ensenarlo */
     uint32_t cola_min, cola_max;                           /* ms de sonido por delante de lo que suena (cola + tarjeta) */
     uint64_t cola_suma;                                    /* SOMA_795_RITMO: para la media */
     int64_t aj_suma; int32_t aj_min, aj_max; uint32_t aj_n; /* SOMA_795_RITMO: el ajuste fino del sonido (ppm) */
@@ -35,7 +36,8 @@ void em_cuadro(struct emu_med *m, int dibujado, uint64_t ahora_us, uint32_t emu_
 void em_visto(struct emu_med *m, uint64_t ahora_us);       /* llego un cuadro nuevo a la ventana */
 void em_sonido(struct emu_med *m, int abierto, uint32_t cola_ms, uint32_t escribir_us, uint32_t huecos_total);
 void em_espera(struct emu_med *m, uint32_t ms);
-void em_ajuste(struct emu_med *m, int32_t ppm);           /* SOMA_795_RITMO: el ajuste fino del sonido de este cuadro */            /* se espero porque la cola de sonido estaba llena */
+void em_ajuste(struct emu_med *m, int32_t ppm);
+void em_retrazo(struct emu_med *m, uint32_t us);          /* SOMA_796_CAMINO: lo que espero el escritorio al retrazado */           /* SOMA_795_RITMO: el ajuste fino del sonido de este cuadro */            /* se espero porque la cola de sonido estaba llena */
 void em_pausa(struct emu_med *m);                          /* el juego se paro: el proximo hueco no cuenta */
 uint32_t em_informe(const struct emu_med *m, char *out, uint32_t cap);
 #endif

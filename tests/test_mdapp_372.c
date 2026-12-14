@@ -1236,6 +1236,19 @@ int main(int argc, char **argv)
                     int dif = 0; for (int yy = g_rap_dy; yy < g_rap_dy + g_rap_dh; yy++) for (int xx = g_rap_dx; xx < g_rap_dx + g_rap_dw; xx++) if (r1[yy * g_fbw + xx] != g_fb[yy * g_fbw + xx]) dif++;
                     CK(dif == 0 && g_rap_dw > 256, "SOMA_743: la imagen sale igual que pintando la ventana entera");
                     free(r1);
+                    {   /* SOMA_796_CAMINO: cambian los fps (cada segundo): la barra y la imagen, no la ventana entera; sale igual */
+                        pinta(); juega(1); md_app_tick(); g_todo = 0;
+                        g_fps = g_fps_pintado + 7; md_app_tick();
+                        CK(g_solo_barra && !g_todo, "SOMA_796: otros fps no piden la ventana entera");
+                        uint32_t *r2 = malloc((size_t)g_fbw * g_fbh * 4);
+                        CK(md_app_render_rapido(0, 0, WW, HH) && !g_solo_barra && g_fps_pintado == g_fps, "SOMA_796: la barra y la imagen");
+                        memcpy(r2, g_fb, (size_t)g_fbw * g_fbh * 4);
+                        pinta();
+                        int d2 = 0; for (int yy = 0; yy < HH; yy++) for (int xx = 0; xx < WW; xx++) if (r2[yy * g_fbw + xx] != g_fb[yy * g_fbw + xx]) d2++;
+                        if (d2) printf("   %d puntos distintos\n", d2);
+                        CK(d2 == 0, "SOMA_796: sale igual que pintando la ventana entera");
+                        free(r2);
+                    }
                     juega(1); avisa("Partida guardada"); md_app_tick();
                     CK(!md_app_render_rapido(0, 0, WW, HH), "SOMA_743: con un mensaje, la ventana entera");
                     g_msg[0] = 0; md_app_tick(); pinta(); juega(1); md_app_tick();

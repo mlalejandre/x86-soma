@@ -1109,6 +1109,8 @@ void fb_present(void)
 }
 
 #if defined(__x86_64__) && !defined(SOMA_WEBSVC)
+#include "arch.h"                                                     /* SOMA_796_CAMINO: el contador del procesador */
+#include "sysinfo.h"
 static int fb_vs_estado;                                              /* SOMA_725: 0 sin probar, 1 el bit vale, -1 no */
 int fb_espera_retrazo(void)
 {
@@ -1120,7 +1122,14 @@ int fb_espera_retrazo(void)
         if (fb_vs_estado < 0) return 0;
     }
     if (inb(0x3DA) & 8) return 1;                                     /* ya en el retrazado: a copiar */
-    for (int i = 0; i < 40000; i++) if (inb(0x3DA) & 8) return 1;     /* como mucho, un cuadro de 25 Hz */
+    /* SOMA_796_CAMINO: el escritorio es cooperativo en el nucleo 0 y esto lo tenia ocupado hasta 40.000 lecturas del puerto (en un
+     * equipo real, mas de 30 ms): mientras, el hilo de la partida no podia pedir el cuadro siguiente. Ahora cede el turno cada pocas
+     * lecturas y no espera mas de 20 ms por el contador del procesador */
+    uint64_t t0 = arch_cycle_counter(), tope = tsc_ticks_per_ms ? tsc_ticks_per_ms * 20u : 0;
+    for (int i = 0; i < 40000; i++) {
+        if (inb(0x3DA) & 8) return 1;
+        if ((i & 31) == 31) { thread_yield(); if (tope && arch_cycle_counter() - t0 > tope) return 0; }
+    }
     return 0;
 }
 #else
@@ -2096,6 +2105,11 @@ void fb_blit_scale(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_
     fb_damage(cx, cy, cw, ch);
     uint32_t *target = fb_target();
 
+    if (sw == dw && sh == dh) {                                         /* SOMA_796_CAMINO: 1:1 (la imagen ya filtrada a su tamano): */
+        for (int32_t r = 0; r < ch; ++r)                                /* fila a fila, sin la cuenta de cada punto */
+            memcpy(target + (uint32_t)(cy + r) * fb_cur_w + (uint32_t)cx, src + (uint32_t)(cy - dy + r) * (uint32_t)stride + (uint32_t)(cx - dx), (size_t)cw * 4u);
+        return;
+    }
     uint32_t step_x = ((uint32_t)sw << 16) / (uint32_t)dw;
     uint32_t step_y = ((uint32_t)sh << 16) / (uint32_t)dh;
 

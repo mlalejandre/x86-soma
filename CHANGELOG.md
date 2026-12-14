@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_796_CAMINO -->
+### Consolas: el camino del cuadro (796)
+- Lo que retrasaba cada cuadro entre la consola y la pantalla: la espera al retrazado ya no tiene parado el núcleo 0 (cede el
+  turno y no pasa de 20 ms), la cifra de fps repinta solo la barra, la imagen ya filtrada se copia fila a fila, el proceso de la
+  consola no copia la imagen sin filtrar cuando hay modo de imagen, la memoria del cartucho se escribe en otro hilo y el cuadro se
+  recoge en cuanto está. `megadrive medir` dice cuánto espera el escritorio al retrazado. Ver `docs/PARCHE_796_CAMINO.md`.
+
 <!-- SOMA_795_RITMO -->
 ### Consolas: el ritmo con sonido (795)
 - Con sonido, cada cuadro sale cuando le toca por el reloj, como sin sonido, y la partida ya no espera a la tarjeta: el sonido se

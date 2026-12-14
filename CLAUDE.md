@@ -437,6 +437,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **795** el ritmo con sonido (`emu_ritmo.h`): en `emu_hilo` manda siempre el reloj; lo que dura un cuadro sale de las muestras
   que da la consola (por eso la consola da sonido siempre) y el sonido se remuestrea ±0,5 % para quedarse a `ER_OBJETIVO_MS`. La
   partida no espera nunca a la tarjeta.  <!-- SOMA_795_RITMO -->
+- **796** el camino del cuadro: el nucleo 0 es cooperativo, asi que nada que se haga en el escritorio mientras se juega puede
+  esperar en bucle sin ceder (`fb_espera_retrazo` cede y tiene tope); con solo fps nuevos se repinta la barra (`g_solo_barra`); la
+  memoria del cartucho se escribe en el hilo `consolas-sram` (`guarda_sram_fondo`).  <!-- SOMA_796_CAMINO -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

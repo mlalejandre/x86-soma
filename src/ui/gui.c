@@ -871,7 +871,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         }
         if (current_app == APP_MEGADRIVE && !her_dragging && !her_resizing && md_app_tick()) {   /* SOMA_372_MEGADRIVE: el cuadro nuevo del juego */
             HER_SYNC_WIN(); if (!md_app_render_rapido(win_x, win_y, win_w, win_h)) md_app_render(win_x, win_y, win_w, win_h, 1);   /* SOMA_743: solo la imagen, si es lo unico que cambio */
-            if (md_app_sincro()) (void)fb_espera_retrazo();               /* SOMA_725_CONSOLAS_REVISION: el cuadro, sin cortes */
+            if (md_app_sincro()) { uint64_t r0 = arch_cycle_counter(); (void)fb_espera_retrazo(); md_app_retrazo(arch_cycle_counter() - r0); }   /* SOMA_725_CONSOLAS_REVISION: el cuadro, sin cortes (SOMA_796_CAMINO: y lo que tarda, para medir) */
             fb_present();
         }
         if (current_app == APP_DESCARGAS && !her_dragging && !her_resizing && gestor_app_tick()) {   /* SOMA_733_GESTOR_DESCARGAS: el avance */

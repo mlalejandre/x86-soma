@@ -55,6 +55,7 @@ void em_ajuste(struct emu_med *m, int32_t ppm)                         /* SOMA_7
     if (!m->aj_n || ppm > m->aj_max) m->aj_max = ppm;
     m->aj_suma += ppm; m->aj_n++;
 }
+void em_retrazo(struct emu_med *m, uint32_t us) { em_coste_pon(&m->retrazo, us); }   /* SOMA_796_CAMINO */
 void em_pausa(struct emu_med *m) { m->t_hecho_us = 0; m->t_visto_us = 0; m->huecos_hay = 0; }
 
 /* ---------------------------------------------------------------- el informe */
@@ -122,6 +123,7 @@ uint32_t em_informe(const struct emu_med *m, char *o, uint32_t cap)
     coste(o, cap, &p, "  emular un cuadro: ", &m->emu);
     coste(o, cap, &p, "  modo de imagen: ", &m->fil);
     coste(o, cap, &p, "  pedir el cuadro y tenerlo (todo): ", &m->ida);
+    if (m->retrazo.n) coste(o, cap, &p, "  el escritorio esperando al retrazado: ", &m->retrazo);   /* SOMA_796_CAMINO */
     if (m->con_sonido) {
         coste(o, cap, &p, "  escribir el sonido: ", &m->son);
         ps(o, cap, &p, "  sonido por delante: media "); pn(o, cap, &p, m->cola_suma / m->con_sonido);   /* SOMA_795_RITMO: y la media */

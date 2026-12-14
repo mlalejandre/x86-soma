@@ -14,6 +14,7 @@ int  md_app_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
 int  md_app_tick(void);
 int  md_app_render_rapido(uint32_t x, uint32_t y, uint32_t w, uint32_t h);   /* SOMA_743: solo la imagen del juego (0 = pinta la ventana entera) */
 int  md_app_sincro(void);       /* SOMA_725_CONSOLAS_REVISION: 1 si se esta jugando (la ventana espera al retrazado para copiar el cuadro) */
+void md_app_retrazo(uint64_t ciclos);   /* SOMA_796_CAMINO: lo que espero el escritorio al retrazado (para megadrive medir) */
 uint32_t md_app_version(void);
 int  md_app_clip_op(int op);
 void md_app_abre(const char *ruta);               /* juega esa ROM */

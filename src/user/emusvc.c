@@ -68,11 +68,14 @@ static void cuadro_entero(uint32_t seq, int nucleo)
         if (w > (int)EMU_IMG_W) w = (int)EMU_IMG_W;
         if (h > (int)EMU_IMG_H) h = (int)EMU_IMG_H;
         if (w < 0 || h < 0 || !p) w = h = 0;
-        uint32_t *o = (uint32_t *)(void *)(SH + EMU_IMG_OFF);
-        for (int y = 0; y < h; y++) memcpy(o + (uint32_t)y * (uint32_t)w, p + (uint32_t)y * (uint32_t)st, (uint32_t)w * 4u);
         r[2] = S->ancho_tv(E, w);
         uint32_t fl = C->a[4], modo = EMU_F_MODO(fl), ow = EMU_F_ANCHO(fl), oh = EMU_F_ALTO(fl);   /* SOMA_695_FILTROS */
-        if (modo && g_ef && ow && oh && ow <= EMU_FIL_W && oh <= EMU_FIL_H && w > 0 && h > 0) {
+        int filtra = modo && g_ef && ow && oh && ow <= EMU_FIL_W && oh <= EMU_FIL_H && w > 0 && h > 0;
+        if (!filtra) {                                                       /* SOMA_796_CAMINO: con modo de imagen, el nucleo solo lee la */
+            uint32_t *o = (uint32_t *)(void *)(SH + EMU_IMG_OFF);           /* filtrada: la copia sin filtrar sobraba */
+            for (int y = 0; y < h; y++) memcpy(o + (uint32_t)y * (uint32_t)w, p + (uint32_t)y * (uint32_t)st, (uint32_t)w * 4u);
+        }
+        if (filtra) {
             uint64_t f0 = ciclos();
             ef_aplica(g_ef, (int)modo, p, w, h, st, (uint32_t *)(void *)(SH + EMU_FIL_OFF), (int)ow, (int)oh);
             uint64_t f1 = ciclos();

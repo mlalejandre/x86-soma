@@ -418,12 +418,19 @@ static int r_orden(uint32_t cmd, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t
     uint32_t seq = g_rctl->seq + 1; g_rctl->seq = seq;
     usermode_avisa(g_ridx);
     uint64_t t0 = timer_get_uptime_ms();
+    /* SOMA_796_CAMINO: un cuadro tarda casi lo mismo que el anterior. Hasta poco antes de eso se duerme a trozos de 1 ms; desde
+     * ahi, y como mucho 2 ms de mas, se mira cediendo el turno (sin dormir): antes se veia hasta 1-2 ms despues de estar hecho */
+    static uint64_t dura;                                               /* ciclos que tardo el ultimo cuadro */
+    uint64_t c0 = MED_CICLOS(), ms = MED_POR_MS, ojo = cmd == EMU_C_CUADRO && ms ? dura : 0;
     while (g_rctl->hecho != seq) {
         if (!r_vivo() || timer_get_uptime_ms() - t0 > 5000) { r_cae(!r_vivo()); return -1; }
-        thread_sleep(1);
+        uint64_t p = MED_CICLOS() - c0;
+        if (ojo && p + ms * 3u / 2u >= ojo && p < ojo + ms * 2u) thread_yield();
+        else thread_sleep(1);
         RBAR();
     }
     RBAR();
+    if (cmd == EMU_C_CUADRO) dura = MED_CICLOS() - c0;
     return 0;
 }
 /* lanza el proceso con la ROM: 0 bien; 1 la consola no la acepta (motivo en por); -1 no se pudo */
@@ -506,8 +513,53 @@ static void r_texto(char *d, uint32_t cap, const char *s, uint32_t scap)
 
 static void nombre_guardado(char *o, int cap, const char *ext) { o[0] = 0; cat(o, S ? S->carpeta : "/md", cap); cat(o, "/", cap); cat(o, g_base, cap); cat(o, ext, cap); }
 static void guarda_al_salir(void);                                     /* SOMA_726_JUGADOR */
+/* SOMA_796_CAMINO: escribir la memoria del cartucho en el disco (en el T480s, el pendrive) puede tardar decenas de ms, y se hacia en
+ * el hilo de la partida, entre dos cuadros: un cuadro tarde. Mientras se juega, el hilo de la partida solo la copia y la marca
+ * limpia; la escribe el hilo "consolas-sram". Si falla, se reintenta la misma copia. Las demas (al parar, al reiniciar...) siguen
+ * en el momento, despues de la que este en curso (nunca una vieja encima de una nueva). */
+static uint8_t *volatile g_sram_buf; static uint32_t g_sram_n; static char g_sram_ruta[64]; static volatile int g_sram_ocupado;
+static void sram_escribe(void *a)
+{
+    (void)a;
+    if (g_sram_buf && vfs_write(g_sram_ruta, (const char *)g_sram_buf, g_sram_n) >= 0) { kfree(g_sram_buf); g_sram_buf = 0; }
+    __atomic_store_n(&g_sram_ocupado, 0, __ATOMIC_RELEASE);
+}
+static void sram_espera(void) { while (__atomic_load_n(&g_sram_ocupado, __ATOMIC_ACQUIRE)) thread_sleep(2); }
+static void guarda_sram(void);
+static void guarda_sram_fondo(void)
+{
+#if defined(WEB_HOST_TEST)
+    guarda_sram();
+#else
+    if (__atomic_load_n(&g_sram_ocupado, __ATOMIC_ACQUIRE)) return;    /* la anterior aun se esta escribiendo */
+    if (!g_sram_buf) {                                                    /* (si no, la que fallo: se reintenta) */
+        uint8_t *m = 0; uint32_t t = 0; int su = 0;
+#ifdef EMU_REMOTO
+        if (!S || g_ridx < 0 || r_orden(EMU_C_SRAM_LEE, 0, 0, 0, 0, 0)) return;
+        t = (uint32_t)g_rctl->r[0]; su = g_rctl->r[1];
+        if (!t || !su || t > EMU_BUF_MAX) return;
+#else
+        if (!S || !E || !(m = S->sram(E, &t, &su)) || !t || !su) return;
+#endif
+        uint8_t *b = (uint8_t *)kmalloc(t);
+        if (!b) return;
+#ifdef EMU_REMOTO
+        r_cp(EMU_BUF_OFF, b, t, 0);
+        (void)m; (void)r_orden(EMU_C_SRAM_LIMPIA, 0, 0, 0, 0, 0);
+#else
+        for (uint32_t i = 0; i < t; i++) b[i] = m[i];
+        S->sram_limpia(E);
+#endif
+        nombre_guardado(g_sram_ruta, sizeof g_sram_ruta, ".srm"); g_sram_n = t; g_sram_buf = b;
+    }
+    __atomic_store_n(&g_sram_ocupado, 1, __ATOMIC_RELEASE);
+    if (!thread_create("consolas-sram", sram_escribe, 0)) sram_escribe(0);
+#endif
+}
 static void guarda_sram(void)
 {
+    sram_espera();                                                        /* SOMA_796: primero la que se este escribiendo */
+    if (g_sram_buf) sram_escribe(0);                                      /* y una que fallo, antes que la de ahora */
 #ifdef EMU_REMOTO
     if (!S || g_ridx < 0) return;
     if (r_orden(EMU_C_SRAM_LEE, 0, 0, 0, 0, 0)) return;
@@ -1179,7 +1231,7 @@ static void emu_hilo(void *arg)
         if (atras && saltos < 3) { saltar = 1; saltos++; } else { saltar = 0; saltos = 0; }
         if (pinta) cuadros++; else saltados++;                           /* SOMA_718: el contador dice los que se ven, no los que se emulan */
         if (ahora - t_fps >= 1000) { g_fps = cuadros; cuadros = 0; g_saltados = saltados; saltados = 0; t_fps = ahora; }
-        if (ahora - t_sram > 3000) { guarda_sram(); t_sram = ahora; }
+        if (ahora - t_sram > 3000) { guarda_sram_fondo(); t_sram = ahora; }   /* SOMA_796_CAMINO: la escribe otro hilo */
         thread_yield();
     }
     emu_suelta_nucleo();
@@ -1595,6 +1647,7 @@ void md_app_init(void)
 }
 uint32_t md_app_version(void) { return g_ver; }
 int md_app_sincro(void) { return g_modo == MO_JUEGO && g_jugando && !g_pausa; }   /* SOMA_725 */
+void md_app_retrazo(uint64_t ciclos) { if (g_med.activa) em_retrazo(&g_med, us_de(ciclos)); }   /* SOMA_796_CAMINO */
 void md_app_abre(const char *ruta)
 {
     md_app_init();
@@ -1859,6 +1912,7 @@ static void pinta_mandos(int x, int y, int w, int h)
  * cooperativo y retrasaba al hilo de la consola. Esos retrasos acababan en cuadros saltados: tirones en NES y Super Nintendo,
  * sobre todo sin sonido (donde marca el ritmo el reloj). Ahora, si solo cambio la imagen, se pinta solo la imagen */
 static int g_todo = 1; static uint32_t g_ver_tick; static int g_fps_pintado = -1;
+static int g_solo_barra, g_nh_barra;                                    /* SOMA_796_CAMINO: cambiaron los fps (solo la barra) y sus botones */
 static int g_rap_x = -1, g_rap_y, g_rap_w, g_rap_h, g_rap_dx, g_rap_dy, g_rap_dw, g_rap_dh;
 int md_app_tick(void)
 {
@@ -1889,7 +1943,8 @@ int md_app_tick(void)
     if (jc_tick()) r = 1;                                                /* SOMA_698_CARATULAS: llego una caratula o acabo una descarga */
     if (rd_tick()) r = 1;                                                /* SOMA_721_DESCARGAS: acabo la de una ROM */
     if (jt_anima()) r = 1;                                              /* SOMA_702: el desplazamiento suave */
-    if (r || g_ver != g_ver_tick || g_fps != g_fps_pintado || g_saltados + g_perdidos != g_saltos_pintado) g_todo = 1;   /* SOMA_743: algo mas que la imagen: la ventana entera */
+    if (r || g_ver != g_ver_tick) g_todo = 1;                            /* SOMA_743: algo mas que la imagen: la ventana entera */
+    else if (g_fps != g_fps_pintado || g_saltados + g_perdidos != g_saltos_pintado) { g_solo_barra = 1; rs = 1; }   /* SOMA_796_CAMINO: solo la cifra de la barra */
     r |= rs;
     if (r) ++g_ver;
     g_ver_tick = g_ver;
@@ -2132,6 +2187,7 @@ void md_app_render(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int focus
     int x = (int)wx, y = (int)wy, w = (int)ww, h = (int)wh;
     fb_fill_rect(wx, wy, ww, wh, K_WIN);
     pinta_barra(x, y, w);
+    g_nh_barra = g_nh;                                                   /* SOMA_796_CAMINO */
     int pie = g_msg[0] ? 26 : 0;
     int ay = y + TB_H, ah = h - TB_H - pie;
     g_alto_fijo = h - TB_H;                                              /* SOMA_747: el alto sin la barra de mensajes (que va y viene) */
@@ -2148,6 +2204,7 @@ void md_app_render(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int focus
     if (pie) { rect(x, y + h - pie, w, pie, g_msg_err ? 0x003B1111u : K_BAR); tx_corto(x + 16, y + h - pie, w - 32, pie, g_msg, 12, g_msg_err ? 0x00FCA5A5u : K_ACC2, 0); }   /* SOMA_745: con "..." si no cabe */
     pinta_tip(x, y, w, h);                                               /* SOMA_722_ICONOS: el nombre del boton bajo el raton */
     g_todo = 0; g_fps_pintado = g_fps; g_saltos_pintado = g_saltados + g_perdidos;   /* SOMA_743 (SOMA_748: y los saltos) */
+    g_solo_barra = 0;                                                         /* SOMA_796_CAMINO */
     g_rap_x = x; g_rap_y = y; g_rap_w = w; g_rap_h = h;
     if (g_modo != MO_JUEGO) g_rap_x = -1;
 }
@@ -2163,6 +2220,13 @@ int md_app_render_rapido(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
     if (g_exacta) { int k = w / tv; if (ah / fh < k) k = ah / fh; if (k < 1) k = 1; dw = tv * k; dh = fh * k; }
     else { dh = ah; dw = dh * aw / ah2; if (dw > w) { dw = w; dh = dw * ah2 / aw; } }
     if (x + (w - dw) / 2 != g_rap_dx || ay + (ah - dh) / 2 != g_rap_dy || dw != g_rap_dw || dh != g_rap_dh) return 0;   /* cambio el tamano de la imagen */
+    if (g_solo_barra) {                                                       /* SOMA_796_CAMINO: los fps cambian cada segundo: la barra, no */
+        int nh = g_nh; g_nh = 0;                                         /* la ventana entera (sus botones son los primeros) */
+        fb_set_clip(x, (int)wy, w, TB_H); pinta_barra(x, (int)wy, w); fb_reset_clip();
+        int igual = g_nh == g_nh_barra; g_nh = nh;
+        g_solo_barra = 0; g_fps_pintado = g_fps; g_saltos_pintado = g_saltados + g_perdidos;
+        if (!igual) g_todo = 1;                                          /* (no deberia: la proxima vez, entera) */
+    }
     fb_set_clip(x, ay, w, ah);
     frente_cierra();
     int fiw = g_filw, fih = g_filh;
