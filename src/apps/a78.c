@@ -34,6 +34,19 @@ static uint8_t cart_lee(struct a78 *m, uint16_t a)
     return m->rom[a - base];
 }
 
+uint32_t a78_rom_dir(const struct a78 *m, uint16_t a)                    /* SOMA_786: como cart_lee, sin leer */
+{
+    if (a < 0x4000) return 0xFFFFFFFFu;
+    if (m->supergame) {
+        if (a >= 0xC000) return (m->bancos - 1) * 0x4000u + (a & 0x3FFF);
+        if (a >= 0x8000) return ((m->banco + (uint32_t)m->sg144) % m->bancos) * 0x4000u + (a & 0x3FFF);
+        if (m->ram4000) return 0xFFFFFFFFu;
+        if (m->sg144) return a & 0x3FFF;
+        return (m->bancos >= 2 ? m->bancos - 2 : 0) * 0x4000u + (a & 0x3FFF);
+    }
+    uint32_t base = 0x10000u - (m->rom_tam > 0xC000u ? 0xC000u : m->rom_tam);
+    return a >= base ? a - base : 0xFFFFFFFFu;
+}
 /* ---------------------------------------------------------------- el bus */
 /* el temporizador del RIOT: t_cnt son ciclos (INTIM * intervalo + lo que falta); al pasar de 0 cuenta de 1 en 1 desde FF */
 static void riot_tick(struct a78 *m, int c)
@@ -161,6 +174,7 @@ static int hueco(const struct a78 *m, uint16_t a) { return (a & 0x8000) && ((m->
 static void grafico(struct a78 *m, uint16_t a, int wm, int canguro)
 {
     if (hueco(m, a)) return;                                             /* un hueco de la DMA: no lee nada ni avanza */
+    if (m->deco_graf) m->deco_graf(m->deco_ctx, a, wm, m->maria[0x1C] & 3);   /* SOMA_786 */
     uint8_t d = a78_lee(m, a);
     if (wm) { celda2(m, d & 12, (uint8_t)((d >> 6) & 3), canguro); celda2(m, (uint8_t)((d >> 4) & 3), (uint8_t)((d & 3) << 2), canguro); }
     else { celda1(m, (uint8_t)(d >> 6), canguro); celda1(m, (uint8_t)((d >> 4) & 3), canguro); celda1(m, (uint8_t)((d >> 2) & 3), canguro); celda1(m, d & 3, canguro); }
@@ -255,7 +269,7 @@ static void sonido(struct a78 *m)
 static void cpu_hasta(struct a78 *m, int32_t relojes)
 {
     m->frac_cpu += relojes;
-    while (m->frac_cpu >= 4 && !m->wsync) { int c = c6502_paso(&m->cpu); m->frac_cpu -= c * 4; riot_tick(m, c); }
+    while (m->frac_cpu >= 4 && !m->wsync) { if (m->deco_traza) m->deco_traza(m->deco_ctx, m->cpu.pc); int c = c6502_paso(&m->cpu); m->frac_cpu -= c * 4; riot_tick(m, c); }   /* SOMA_786 */
 }
 #define ACTIVA (RELOJES_LINEA - 320)    /* SOMA_740: donde empieza la parte visible de la linea */
 void a78_cuadro(struct a78 *m)
@@ -330,6 +344,7 @@ int a78_carga(struct a78 *m, const uint8_t *rom, uint32_t tam, int region, const
     if (cab) { rom += 128; tam -= 128; }
     if (tam < 2048 || tam > 512u * 1024u) return -1;
     m->rom = rom; m->rom_tam = tam;
+    m->deco_traza = 0; m->deco_graf = 0; m->deco_ctx = 0;               /* SOMA_786: sin el Deconstructor */
     m->supergame = (tipo & 2) || tam > 0xC000u;
     m->ram4000 = (tipo & 4) != 0;
     m->bancos = tam / 0x4000u; if (m->supergame && m->bancos < 2) return -1;

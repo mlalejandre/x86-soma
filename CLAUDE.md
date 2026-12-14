@@ -511,6 +511,11 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   último banco fijo en `$8000`; la cabecera AA 55/55 AA: arranque en `+$0A` y 8 `jp` de `+$0C`). La BIOS del jugador:
   `busca_bios(&EMU_CV, ...)` en `dc_trabaja`, `g_dc_bios`; al proceso, `deco_req.bios_n` detrás de la ficha (`DECO_VERSION` 2);
   `deco_pide_bios("colecovision.rom")`. `cv_rom_dir`/`deco_traza`/`deco_oye` en coleco.c.  <!-- SOMA_785_DECO_CV -->
+- **786** Deconstructor completo (13), Atari 7800: `deco_a78.c` sale de `deco_a26.c` (6502; `org[]` como direcciones y `fijo[]`
+  por ventana de 16 KB; SuperGame; la cabecera .a78 en `codigo/cabecera.asm`, `c->ini`). Los gráficos: `deco_graf` en `grafico()`
+  marca `graf`/`g320`; `regiones()` junta páginas seguidas en hojas (`struct hoja`) y emite una `struct region` por página;
+  `incpng ruta, a78|a78h, fila, n` (`incluye_a78`, `a78_fila_px`/`a78_fila_bytes` en deco.c). `a78_rom_dir` en a78.c.
+  <!-- SOMA_786_DECO_A78 -->
 
 Para trabajar en Consolas:
 
@@ -560,8 +565,8 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   Primero Game Boy, luego Mega Drive, luego una consola por parche (NES, Master System y Game Gear, Super Nintendo...).
   Hecho: 774 Game Boy (explorar por ramas, seguir el código sin ejecutarlo, cobertura.txt), 775 sus gráficos que no se vieron
   776 todo ello en la Mega Drive, 777 la NES, 778 Master System y Game Gear, 779 Super Nintendo, 780 PC Engine, 781 Game Boy
-  Advance, 782 Atari 2600, 783 SG-1000, 784 MSX y 785 ColecoVision. Siguen las demás (Neo Geo, Atari 7800, Lynx,
-  WonderSwan...), una por parche.
+  Advance, 782 Atari 2600, 783 SG-1000, 784 MSX, 785 ColecoVision y 786 Atari 7800. Siguen las demás (Lynx, WonderSwan,
+  Neo Geo...), una por parche.
 - **`fuzz_js_541` con clang en Linux:** fallo interno de ASan al liberar memoria del recolector de JavaScript. Con gcc y valgrind
   está limpio, y GitHub no lo ejecuta (`docs/PARCHE_750_GITHUB.md`).
 - Del autor, sin fecha: Amiga 500 y MS-DOS en Consolas (aparcados); lo de «Ideas pendientes» de arriba.

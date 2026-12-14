@@ -52,6 +52,11 @@ struct a78 {
     uint8_t celdas[160], previa[160]; int previa_hay;   /* SOMA_740_A7800_MARIA: la linea que prepara MARIA y la que ensena */
     uint8_t cpal, hpos;                /* la paleta (en los bits 4-2) y la posicion del objeto en curso */
     char titulo[40];
+    /* SOMA_786_DECO_A78: el Deconstructor ve cada instruccion (antes de hacerla) y cada byte de graficos que lee MARIA (su direccion,
+     * el modo de escritura y el de lectura de CTRL); fuera de la partida guardada (a78_carga los pone a cero) */
+    void (*deco_traza)(void *ctx, uint16_t pc);
+    void (*deco_graf)(void *ctx, uint16_t dir, int wm, int rm);
+    void *deco_ctx;
 };
 
 /* region: -1 la de la cabecera, 0/1 NTSC, 2 PAL. 0 bien */
@@ -60,6 +65,7 @@ void a78_reinicia(struct a78 *m);
 void a78_cuadro(struct a78 *m);
 void a78_pon_salida(struct a78 *m, int frec);
 int  a78_saca(struct a78 *m, int16_t *o, int max);
+uint32_t a78_rom_dir(const struct a78 *m, uint16_t a);             /* SOMA_786: el sitio en la ROM (sin la cabecera) de la direccion a, o 0xFFFFFFFF */
 uint32_t a78_estado_tam(void);
 uint32_t a78_estado_guarda(const struct a78 *m, uint8_t *b, uint32_t cap);
 int  a78_estado_carga(struct a78 *m, const uint8_t *b, uint32_t n);
