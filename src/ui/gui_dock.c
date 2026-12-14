@@ -1,8 +1,10 @@
-/* gui_dock.c: SOMA_772_DOCK: el dock de la esquina.
+/* gui_dock.c: SOMA_772_DOCK: el dock.
  * NO se compila por separado: lo incluye src/ui/gui.c (despues de gui_escritorio.c). Las cuentas, en dock_geom.h.
  *
- * Una pastilla de cristal en la esquina derecha opuesta a la barra (abajo si la barra va arriba, arriba si va abajo), por encima
- * de las ventanas. Lleva los lanzadores que se elijan y, tras una raya, la Papelera (con un numero si tiene algo).
+ * SOMA_794_DOCK_SOLAPA: una solapa del color de la barra que sale del borde de la pantalla opuesto a la barra (abajo si la barra va
+ * arriba, arriba si va abajo), en la esquina derecha, pegada a los dos bordes, con las curvas de la union como los cajones de la
+ * barra (hacia el borde de abajo y hacia el de la derecha); al salir crece
+ * desde el borde y al esconderse vuelve a el, y escondida deja una pestana pequena. Va por encima de las ventanas. Lleva los lanzadores que se elijan y, tras una raya, la Papelera (con un numero si tiene algo).
  *   - Un clic en un lanzador trae su ventana (la mas reciente, tambien si estaba apartada) o abre la aplicacion. Un punto debajo
  *     dice que esta abierta. Al pasar el raton, el icono crece un poco y sale su nombre.
  *   - Un clic en la Papelera la abre en Archivos. Soltar archivos sobre ella los manda a la Papelera; soltarlos sobre un lanzador
@@ -11,10 +13,10 @@
  *     categoria o lo buscado) y se sueltan en el dock, donde se quiera. Arrastrar uno del dock lo cambia de sitio; soltarlo fuera
  *     lo quita.
  *   - Su menu (clic derecho): Abrir / Nueva ventana, Quitar del dock; en la Papelera, Abrir y Vaciar; y siempre como se muestra:
- *     Siempre visible, Ocultar si una ventana lo tapa (lo de siempre) u Ocultar siempre. Oculto, queda una rayita en el borde:
- *     acercar el raton al borde lo saca.
+ *     Siempre visible, Ocultar si una ventana lo tapa (lo de siempre) u Ocultar siempre. Oculto, queda la pestana en el borde:
+ *     acercar el raton al borde (o a la pestana) lo saca.
  * Gasta poco: se dibuja con el fotograma de siempre (unos rectangulos y los iconos ya rasterizados de la barra), el raton solo
- * repinta si cambia lo resaltado y la animacion de salir y esconderse dura 140 ms. Se guarda en /etc/escritorio.conf
+ * repinta si cambia lo resaltado y la animacion de salir y esconderse dura 180 ms. Se guarda en /etc/escritorio.conf
  * ("DOCK WEB FILES TERM", "DOCKMODO 1"). */
 #include "dock_geom.h"
 
@@ -28,7 +30,7 @@ static int dock_vis_obj = 1, dock_vis_de = 1;        /* se tiene que ver / se ve
 static uint64_t dock_anim_t;                         /* cuando empezo (0 = quieta) */
 static int dock_pulsa = DOCK_FUERA; static int32_t dock_px, dock_py;
 static uint64_t dock_suelta_t;                       /* cuando salio el raton (para esconderse sin prisas) */
-#define DOCK_ANIM_MS 140u
+#define DOCK_ANIM_MS 180u                            /* SOMA_794_DOCK_SOLAPA: como los cajones de la barra */
 
 static void dock_g_actual(struct dock_g *g) { dock_geom((int32_t)fb_get_width(), (int32_t)fb_get_height(), hz_barra_arriba, hz_barra_alto(fb_get_height()), dock_n, g); }
 static const char *dock_nombre(int k) { return k >= 0 && k < HER_DOCK_ITEM_COUNT ? hz_catalogo[k].nombre : ""; }
@@ -102,8 +104,7 @@ static int dock_fraccion(void)
     if (!dock_anim_t) return dock_vis_obj ? 1024 : 0;
     uint64_t d = timer_get_uptime_ms() - dock_anim_t;
     if (d >= DOCK_ANIM_MS) { dock_anim_t = 0; return dock_vis_obj ? 1024 : 0; }
-    int e = (int)(d * 1024u / DOCK_ANIM_MS);
-    e = 1024 - (1024 - e) * (1024 - e) / 1024;              /* sale deprisa y frena */
+    int e = hz_cj_suave(d, DOCK_ANIM_MS);                     /* sale deprisa y frena, como los cajones */
     return dock_vis_obj ? e : 1024 - e;
 }
 /* mira si tiene que cambiar; 1 = hay que repintar */
@@ -131,60 +132,102 @@ static void dock_papelera_icono(int32_t cx, int32_t cy, int D, int llena)
         fb_fill_rrect_aa(cx - 1, cy - h / 2 - 3, w / 2, 6, 1, 0xFF93C5FDu);
     }
 }
+/* SOMA_794_DOCK_SOLAPA: el resalte de un icono bajo el raton, como los botones de la barra */
 static void dock_tile(int32_t cx, int32_t cy, int D, int hov)
 {
-    fb_fill_rrect_aa(cx - D / 2, cy - D / 2, D, D, D / 4, hov ? 0xFF26324Au : 0xFF1A2335u);
-    fb_stroke_rrect_aa(cx - D / 2, cy - D / 2, D, D, D / 4, hov ? 0xFF4B5D7Eu : 0xFF2C3850u);
-    fb_fill_rect((uint32_t)(cx - D / 2 + D / 4), (uint32_t)(cy - D / 2 + 1), (uint32_t)(D / 2), 1, 0x00405070);   /* el brillo de arriba */
+    if (hov) fb_fill_rrect_aa(cx - D / 2, cy - D / 2, D, D, 12, 0xFF18213Au);
 }
 static void dock_etiqueta(const struct dock_g *g, int32_t cx, const char *t)
 {
     int32_t w = si_text_w(t, 12, 1) + 22, h = 26;
     int32_t x = cx - w / 2, W = (int32_t)fb_get_width();
     if (x + w > W - 6) x = W - 6 - w;
-    int32_t y = g->abajo ? g->y - h - 8 : g->y + g->h + 8;
-    fb_draw_shadow(x, y, w, h, 8, 10, 4, 0x70000000u);
-    fb_fill_rrect_aa(x, y, w, h, 8, 0xF0121826u);
-    fb_stroke_rrect_aa(x, y, w, h, 8, 0xFF334055u);
+    if (x < 6) x = 6;
+    int32_t y = g->abajo ? g->y - h - 10 : g->y + g->h + 10;
+    fb_fill_rrect_aa(x, y, w, h, 8, 0xF8000000u | HZ_BARRA_FONDO);
+    fb_stroke_rrect_aa(x, y, w, h, 8, 0xFF263A5Eu);
     si_text_c(x, y, w, h, t, 12, 0x00F1F5F9, 1);
 }
+/* la forma de la solapa: un rectangulo del color de la barra pegado al borde yb (H abajo, 0 arriba), con las esquinas de fuera
+ * redondeadas y las de la union con el borde curvadas hacia fuera, como los cajones de la barra. hv: cuanto asoma (0..h).
+ * esquina = 1: pegada tambien al borde derecho de la pantalla (x + w == W): solo se redondea la esquina de fuera de la izquierda y
+ * la union con el borde derecho tambien se curva (encima de la solapa, contra el borde). */
+static void dock_forma(int32_t x, int32_t w, int32_t h, int32_t hv, int abajo, int32_t yb, int esquina)
+{
+    if (hv <= 0) return;
+    int32_t y = abajo ? yb - hv : yb + hv - h;                    /* sale de debajo del borde: asoma su lado de fuera */
+    int32_t R = h < 2 * HZ_CJ_R ? h / 2 : HZ_CJ_R, F = hv < HZ_CJ_F ? hv : HZ_CJ_F;
+    int32_t y0 = abajo ? yb - hv : yb, ch = hv;                   /* lo que asoma */
+    if (esquina) { if (abajo) y0 -= F; ch += F; }                 /* y la curva contra el borde derecho, por fuera */
+    fb_set_clip(x - F - 1, y0, esquina ? w + F + 1 : w + 2 * F + 2, ch);
+    uint32_t c = 0xFF000000u | HZ_BARRA_FONDO;
+    int32_t wr = esquina ? w + R : w;                             /* en la esquina, sin redondear el lado del borde derecho */
+    if (abajo) fb_fill_rrect_aa(x, y, wr, h + R, R, c);
+    else fb_fill_rrect_aa(x, y - R, wr, h + R, R, c);
+    hz_cj_curva(x, yb, -1, !abajo, F, HZ_BARRA_FONDO);
+    if (esquina) hz_cj_curva(x + w, abajo ? yb - hv : yb + hv, -1, !abajo, F, HZ_BARRA_FONDO);   /* contra el borde derecho */
+    else hz_cj_curva(x + w, yb, 1, !abajo, F, HZ_BARRA_FONDO);
+    fb_damage(x - F - 1, y0, esquina ? w + F + 1 : w + 2 * F + 2, ch);
+}
+/* la aplicacion de la ventana de delante (la activa), para marcarla en el dock */
+static enum app_mode dock_app_activa(void)
+{
+    for (int i = her_num_windows - 1; i >= 0; --i) if (!her_windows[i].cajon && !hz_tapada_en_pila(i)) return her_windows[i].app;
+    return APP_DESKTOP;
+}
+static void dock_dibuja_(uint32_t W, uint32_t H);
 static void dock_dibuja(uint32_t W, uint32_t H)
 {
     if (gui_bloqueo_activo || gui_pp_activo || W < 480u || H < 360u) return;
+    int32_t c0, c1, c2, c3; fb_get_clip(&c0, &c1, &c2, &c3);
+    int tema = fb_tema_puesto(); hz_tema_shell();
+    fb_reset_clip();
+    dock_dibuja_(W, H);
+    fb_tema_pon(tema);
+    fb_set_clip(c0, c1, c2 - c0, c3 - c1);
+}
+static void dock_dibuja_(uint32_t W, uint32_t H)
+{
     struct dock_g g; dock_g_actual(&g);
+    int32_t yb = g.abajo ? (int32_t)H : 0;
     int f = dock_fraccion();
-    if (f <= 0) {                                                  /* escondido: una rayita en el borde */
-        int32_t cx = g.x + g.w / 2, y = g.abajo ? (int32_t)H - 5 : 2;
-        fb_fill_rrect_aa(cx - 28, y, 56, 3, 1, 0x60E2E8F0u);
+    if (f <= 0) {                                                  /* escondida: una pestana pequena en el borde */
+        int32_t px, py, pw, ph; dock_pestana(&g, (int32_t)H, &px, &py, &pw, &ph);
+        dock_forma(px, pw, ph, ph, g.abajo, yb, 0);
+        fb_reset_clip();
+        fb_fill_rrect_aa(px + pw / 2 - 13, g.abajo ? py + 4 : py + ph - 6, 26, 2, 1, 0xFF3A4866u);   /* un asa */
         return;
     }
-    int32_t sale = (g.h + DOCK_MARGEN + 6) * (1024 - f) / 1024;  /* cuanto falta por salir */
+    int32_t hv = g.h * f / 1024;
+    dock_forma(g.x, g.w, g.h, hv, g.abajo, yb, g.x + g.w >= (int32_t)W);   /* deja el recorte en lo que asoma */
+    int32_t sale = g.h - hv;                                       /* lo que aun esta detras del borde */
     g.y += g.abajo ? sale : -sale;
-    fb_draw_shadow(g.x, g.y, g.w, g.h, 18, 22, 8, 0x80000000u);
-    fb_fill_rrect_aa(g.x, g.y, g.w, g.h, 18, 0xE00F1522u);
-    fb_stroke_rrect_aa(g.x, g.y, g.w, g.h, 18, 0xFF2E3A52u);
-    fb_fill_rect((uint32_t)(g.x + 18), (uint32_t)(g.y + 1), (uint32_t)(g.w - 36), 1, 0x003A4866);   /* el filo de arriba, con luz */
     int32_t cy = dock_cy(&g);
+    int32_t ya = g.abajo ? g.y + g.h - 5 : g.y + 1;               /* la marca de abierta, del lado del borde */
+    enum app_mode activa = dock_app_activa();
     for (int i = 0; i < dock_n; ++i) {
         int k = dock_it[i], hov = dock_hover == i && f == 1024;
-        int32_t cx = dock_cx(&g, dock_n, i), d = hov ? DOCK_ICO + 4 : DOCK_ICO - 2, c2 = cy - (hov ? 3 : 0);
-        dock_tile(cx, c2, d, hov);
-        hz_icono_dock(k, cx, c2, hov ? 36 : 32, 256);
-        if (dock_ventana(her_dock_items[k].app)) fb_fill_rrect_aa(cx - 2, g.y + g.h - 6, 5, 5, 2, 0xFF7DD3FCu);   /* abierta */
+        int32_t cx = dock_cx(&g, dock_n, i);
+        dock_tile(cx, cy, DOCK_ICO + 4, hov);
+        hz_icono_dock(k, cx, cy, hov ? 36 : 32, 256);
+        enum app_mode app = her_dock_items[k].app;
+        if (app == activa) fb_fill_rrect_aa(cx - 8, ya, 16, 4, 2, 0xFF7FB2FFu);      /* la de delante: una rayita */
+        else if (dock_ventana(app)) fb_fill_rrect_aa(cx - 2, ya, 4, 4, 2, 0xFF7C93B8u);   /* abierta: un punto */
     }
-    if (dock_n) fb_fill_rect((uint32_t)(dock_cx(&g, dock_n, DOCK_PAPELERA) - DOCK_ICO / 2 - DOCK_SEP / 2), (uint32_t)(g.y + 14), 1, (uint32_t)(g.h - 28), 0x00334055);
+    if (dock_n) fb_fill_rect((uint32_t)(dock_cx(&g, dock_n, DOCK_PAPELERA) - DOCK_ICO / 2 - DOCK_SEP / 2), (uint32_t)(cy - 15), 1, 30, 0x00263A5E);
     {
         int hov = dock_hover == DOCK_PAPELERA && f == 1024, n = pap_cuenta();
-        int32_t cx = dock_cx(&g, dock_n, DOCK_PAPELERA), d = hov ? DOCK_ICO + 4 : DOCK_ICO - 2, c2 = cy - (hov ? 3 : 0);
-        dock_tile(cx, c2, d, hov);
-        dock_papelera_icono(cx, c2 + 1, hov ? 32 : 28, n > 0);
+        int32_t cx = dock_cx(&g, dock_n, DOCK_PAPELERA), d = DOCK_ICO + 4;
+        dock_tile(cx, cy, d, hov);
+        dock_papelera_icono(cx, cy + 1, hov ? 32 : 28, n > 0);
         if (n > 0) {                                               /* cuantos hay, en una bolita */
             char nb[8]; int q = n > 99 ? 99 : n, m = 0; if (q >= 10) nb[m++] = (char)('0' + q / 10); nb[m++] = (char)('0' + q % 10); nb[m] = 0;
             int32_t bw = m == 1 ? 18 : 24;
-            fb_fill_rrect_aa(cx + d / 2 - bw + 4, c2 - d / 2 - 4, bw, 18, 9, 0xFF2563EBu);
-            si_text_c(cx + d / 2 - bw + 4, c2 - d / 2 - 4, bw, 18, nb, 10, 0x00FFFFFF, 1);
+            fb_fill_rrect_aa(cx + 22 - bw, cy - 22, bw, 18, 9, 0xFF2563EBu);
+            si_text_c(cx + 22 - bw, cy - 22, bw, 18, nb, 10, 0x00FFFFFF, 1);
         }
     }
+    fb_reset_clip();
     if (f == 1024 && !arr_activo() && !dock_menu_abierto) {
         if (dock_hover >= 0 && dock_hover < dock_n) dock_etiqueta(&g, dock_cx(&g, dock_n, dock_hover), dock_nombre(dock_it[dock_hover]));
         else if (dock_hover == DOCK_PAPELERA) dock_etiqueta(&g, dock_cx(&g, dock_n, DOCK_PAPELERA), pap_cuenta() ? "Papelera" : "Papelera (vac\303\255a)");
@@ -199,7 +242,7 @@ static int dock_arr_mira(int tipo, const char *datos, uint32_t n, int32_t x, int
     struct dock_g g; dock_g_actual(&g);
     int antes = dock_llamado;
     dock_llamado = dock_llama(&g, (int32_t)fb_get_width(), (int32_t)fb_get_height(), x, y) || dock_hit(&g, dock_n, x, y) != DOCK_FUERA ||
-                   (dock_llamado && x >= g.x - 20 && (g.abajo ? y >= g.y - 20 : y < g.y + g.h + 20));
+                   (dock_llamado && dock_cerca(&g, x, y, 20));
     if (antes != dock_llamado) dock_actualiza();
     dock_arr_sobre = DOCK_FUERA; dock_arr_hueco = -1;
     *acepta = 0; *accion = 0;
@@ -314,8 +357,8 @@ static void dock_menu_dib(void *ctx, uint32_t W, uint32_t H)
     struct dock_menu *M = (struct dock_menu *)ctx;
     dock_menu_geom(M, W, H);
     fb_draw_shadow(M->r.x, M->r.y, M->r.w, M->r.h, 14, 20, 6, 0x90000000u);
-    fb_fill_rrect_aa(M->r.x, M->r.y, M->r.w, M->r.h, 14, 0xF8141B29u);
-    fb_stroke_rrect_aa(M->r.x, M->r.y, M->r.w, M->r.h, 14, 0xFF334055u);
+    fb_fill_rrect_aa(M->r.x, M->r.y, M->r.w, M->r.h, 14, 0xFF000000u | HZ_BARRA_FONDO);   /* SOMA_794_DOCK_SOLAPA: del color de la barra */
+    fb_stroke_rrect_aa(M->r.x, M->r.y, M->r.w, M->r.h, 14, 0xFF263A5Eu);
     for (int i = 0; i < M->n; ++i) {
         int op = M->op[i], act = dock_menu_act(op);
         struct hz_rect f = { M->r.x + 6, dock_menu_fila_y(M, i), M->r.w - 12, 30 };
@@ -470,7 +513,7 @@ static int dock_mueve(int32_t mx, int32_t my, int boton, uint32_t W, uint32_t H)
     }
     int r = 0;
     int dentro = dock_hit(&g, dock_n, mx, my) != DOCK_FUERA;
-    int cerca = dock_llamado && mx >= g.x - 24 && (g.abajo ? my >= g.y - 24 : my < g.y + g.h + 24);
+    int cerca = dock_llamado && dock_cerca(&g, mx, my, 24);
     int llama = dentro || cerca || dock_llama(&g, (int32_t)W, (int32_t)H, mx, my);
     uint64_t t = timer_get_uptime_ms();
     if (llama) { dock_suelta_t = 0; if (!dock_llamado) { dock_llamado = 1; r |= dock_actualiza(); } }

@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_794_DOCK_SOLAPA -->
+### Escritorio: el dock, una solapa que sale del borde (794)
+- El dock deja de ser una pastilla flotante: es una solapa del color de la barra pegada a la esquina de abajo a la derecha (arriba
+  a la derecha si la barra va abajo), con las curvas de la unión como el Calendario o Ajustes que salen de la barra. Sale creciendo desde el
+  borde y vuelve a él; escondido queda una pestaña pequeña. Ver `docs/PARCHE_794_DOCK_SOLAPA.md`.
+
 <!-- SOMA_793_DECO_NGP -->
 ### Consolas: el Deconstructor completo (20): Neo Geo Pocket (793)
 - Los juegos de la Neo Geo Pocket y la Pocket Color entran en el Deconstructor con todo: un desensamblador y ensamblador nuevo del

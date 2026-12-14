@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""SOMA_772_DOCK: en QEMU con un pendrive de SOMA de verdad. El dock sale abajo a la derecha (la barra va arriba) con Internet,
+"""SOMA_772_DOCK: en QEMU con un pendrive de SOMA de verdad. El dock sale abajo (la barra va arriba; SOMA_794_DOCK_SOLAPA: una
+solapa en la esquina derecha, pegada a los bordes) con Internet,
 Archivos, Terminal y la Papelera. Al pasar el raton sale el nombre. La Calculadora, buscada en el panel de SOMA y
 arrastrada al dock, queda entre Archivos y Terminal; Terminal, arrastrado fuera, se quita. Con Archivos abierto, un punto. Un archivo
 arrastrado desde Archivos a la Papelera va a la Papelera (se mira en el pendrive). El menu del dock pone «Ocultar
-automaticamente»: se esconde y sale al acercar el raton al borde (se mira /etc/escritorio.conf: DOCKMODO 2).
+automaticamente»: se esconde (queda la pestana) y sale al acercar el raton al borde (se mira /etc/escritorio.conf: DOCKMODO 2).
     make ARCH=x86_64 && python3 tests/prueba_dock_772.py [carpeta_capturas]"""
 import os, re, socket, struct, subprocess, sys, tempfile, time
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -81,25 +82,26 @@ def main():
         ir2(x0, y0); time.sleep(0.4); m('mouse_button 1', 0.3)
         mueve(x0 + 4, y0 - 4, 4, 0.2); mueve((x0 + x1) // 2, (y0 + y1) // 2, 20, 0.08); mueve(x1, y1, 20, 0.08)
         time.sleep(0.6)
-    # el dock (1920 x 1080, barra arriba, 3 lanzadores): x 1669..1906, y 1000..1066; iconos en 1702, 1756, 1810; Papelera en 1873
+    # el dock (1920 x 1080, barra arriba, 3 lanzadores; SOMA_794_DOCK_SOLAPA): x 1687..1920, y 1016..1080; iconos en 1721, 1773, 1825
+    # (y 1047); Papelera en 1886. Con 4 lanzadores: x 1635..1920, iconos en 1669, 1721, 1773, 1825
     s = ''
     try:
         ck(espera('LISTO'), 'arranca'); time.sleep(8)
         foto('1_dock')
-        ir2(1702, 1033); time.sleep(1.0); foto('2_nombre')
+        ir2(1721, 1047); time.sleep(1.0); foto('2_nombre')
         ir2(900, 500); time.sleep(0.5)                               # la Calculadora, del panel de SOMA al dock
         for c in 'calc': m('sendkey ' + c, 0.3)
         time.sleep(2.5); foto('2b_panel')
         ir2(120, 188); time.sleep(0.4); m('mouse_button 1', 0.3)
         mueve(150, 190, 4, 0.08); time.sleep(1.5)
-        mueve(1300, 700, 40, 0.06); mueve(1783, 1033, 20, 0.06); time.sleep(0.8); foto('2c_al_dock')
+        mueve(1300, 700, 40, 0.06); mueve(1799, 1047, 20, 0.06); time.sleep(0.8); foto('2c_al_dock')
         m('mouse_button 0', 1.5); ir2(900, 500); time.sleep(1.0); foto('2d_anadida')
-        arrastra(1810, 1033, 1500, 700); foto('2e_quitar'); m('mouse_button 0', 1.5); foto('2f_quitada')
+        arrastra(1825, 1047, 1500, 700); foto('2e_quitar'); m('mouse_button 0', 1.5); foto('2f_quitada')
         ck(espera('[CMD] echo DOS'), 'Archivos abierto'); time.sleep(6)
         foto('3_abierto')
-        arrastra(1500, 162, 1873, 1033); foto('4_a_la_papelera'); m('mouse_button 0', 2.5); foto('5_en_la_papelera')
-        clic(1671, 1033, 2, 1.2); foto('6_menu')
-        clic(1650, 965, 1, 1.5); ir2(900, 600); time.sleep(1.5); foto('7_oculto')
+        arrastra(1500, 162, 1886, 1047); foto('4_a_la_papelera'); m('mouse_button 0', 2.5); foto('5_en_la_papelera')
+        clic(1689, 1047, 2, 1.2); foto('6_menu')
+        clic(1689, 981, 1, 1.5); ir2(900, 600); time.sleep(1.5); foto('7_oculto')
         ir2(1800, 1079); time.sleep(1.0); foto('8_sale')
         espera('[CMD] uptime', 200); time.sleep(2)
         s = leer()

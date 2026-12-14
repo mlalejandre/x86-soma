@@ -1,31 +1,42 @@
-/* dock_geom.h: SOMA_772_DOCK: las cuentas del dock (puro; tests/test_dock_772.c).
- * El dock es una pastilla en la esquina derecha opuesta a la barra: abajo a la derecha si la barra va arriba, arriba a la derecha
- * si va abajo. Lleva los lanzadores que se elijan (indices del catalogo de aplicaciones) y, al final, tras una raya, la Papelera. */
+/* dock_geom.h: SOMA_772_DOCK: las cuentas del dock (puro; tests/test_dock_772.c y tests/test_dock_794.c).
+ * SOMA_794_DOCK_SOLAPA: el dock es una solapa del color de la barra que sale del borde de la pantalla opuesto a la barra (abajo si
+ * la barra va arriba, arriba si va abajo), en la esquina derecha, pegada a los dos bordes, como los cajones que salen de la barra
+ * (507). Lleva los
+ * lanzadores que se elijan (indices del catalogo de aplicaciones) y, al final, tras una raya, la Papelera. Escondida, queda una
+ * pestana pequena en el borde. */
 #ifndef DOCK_GEOM_H
 #define DOCK_GEOM_H
 #include <stdint.h>
 
 #define DOCK_MAX    12      /* lanzadores */
-#define DOCK_ICO    46      /* cada icono */
-#define DOCK_PAD    10      /* margen dentro de la pastilla */
+#define DOCK_ICO    44      /* cada icono */
+#define DOCK_PAD    12      /* margen dentro de la solapa, a los lados */
 #define DOCK_GAP    8       /* entre iconos */
 #define DOCK_SEP    17      /* la raya antes de la Papelera */
-#define DOCK_MARGEN 14      /* a los bordes de la pantalla */
-#define DOCK_ALTO   (DOCK_ICO + 2 * DOCK_PAD)
+#define DOCK_ALTO   (DOCK_ICO + 20)
+#define DOCK_PEST_W 76      /* la pestana que queda escondida */
+#define DOCK_PEST_H 9
 
 enum { DOCK_FUERA = -1, DOCK_PAPELERA = -2, DOCK_HUECO = -3 };
 
 struct dock_g { int32_t x, y, w, h; int abajo; };
 
-/* n lanzadores; barra_arriba: donde esta la barra; barra_alto: su alto */
+/* n lanzadores; barra_arriba: donde esta la barra; barra_alto: su alto. abajo = 1: sale del borde de abajo */
 static inline void dock_geom(int32_t W, int32_t H, int barra_arriba, int32_t barra_alto, int n, struct dock_g *g)
 {
     (void)barra_alto;
     g->w = 2 * DOCK_PAD + n * (DOCK_ICO + DOCK_GAP) + (n ? DOCK_SEP - DOCK_GAP : 0) + DOCK_ICO;
     g->h = DOCK_ALTO;
-    g->x = W - DOCK_MARGEN - g->w;
+    g->x = W - g->w;                             /* a la derecha, pegada a la esquina */
     g->abajo = barra_arriba;
-    g->y = barra_arriba ? H - DOCK_MARGEN - g->h : DOCK_MARGEN;
+    g->y = barra_arriba ? H - g->h : 0;          /* pegada al borde */
+}
+/* la pestana que queda en el borde cuando esta escondida (centrada bajo la solapa) */
+static inline void dock_pestana(const struct dock_g *g, int32_t H, int32_t *x, int32_t *y, int32_t *w, int32_t *h)
+{
+    *w = DOCK_PEST_W; *h = DOCK_PEST_H;
+    *x = g->x + g->w / 2 - DOCK_PEST_W / 2;
+    *y = g->abajo ? H - DOCK_PEST_H : 0;
 }
 /* el centro del icono i (0..n-1) o de la Papelera (DOCK_PAPELERA) */
 static inline int32_t dock_cx(const struct dock_g *g, int n, int i)
@@ -33,7 +44,7 @@ static inline int32_t dock_cx(const struct dock_g *g, int n, int i)
     if (i == DOCK_PAPELERA || i >= n) return g->x + g->w - DOCK_PAD - DOCK_ICO / 2;
     return g->x + DOCK_PAD + i * (DOCK_ICO + DOCK_GAP) + DOCK_ICO / 2;
 }
-static inline int32_t dock_cy(const struct dock_g *g) { return g->y + g->h / 2; }
+static inline int32_t dock_cy(const struct dock_g *g) { return g->y + g->h / 2 + (g->abajo ? -1 : 1); }   /* un poco hacia fuera: el punto de abierta va del lado del borde */
 /* que hay en (x, y): un lanzador (0..n-1), la Papelera, el hueco de la pastilla o fuera */
 static inline int dock_hit(const struct dock_g *g, int n, int32_t x, int32_t y)
 {
@@ -84,11 +95,19 @@ static inline int dock_se_ve(int modo, int tapado, int raton, int ocupado)
     if (modo == DOCK_SI_TAPA) return !tapado;
     return 0;
 }
-/* el raton llama al dock oculto: en el borde de la pantalla de su lado, a la altura del dock (con margen) */
+/* el raton llama al dock oculto: en el borde de la pantalla de su lado, a lo ancho de la solapa (con margen), o sobre la pestana */
 static inline int dock_llama(const struct dock_g *g, int32_t W, int32_t H, int32_t x, int32_t y)
 {
     (void)W;
-    if (x < g->x - 60) return 0;
+    if (x < g->x - 40 || x >= g->x + g->w + 40) return 0;
+    int32_t px, py, pw, ph; dock_pestana(g, H, &px, &py, &pw, &ph);
+    if (x >= px - 6 && x < px + pw + 6 && (g->abajo ? y >= py - 6 : y < py + ph + 6)) return 1;
     return g->abajo ? y >= H - 3 : y <= 2;
+}
+/* el raton sigue cerca de la solapa ya sacada (m px de margen): no se esconde todavia */
+static inline int dock_cerca(const struct dock_g *g, int32_t x, int32_t y, int32_t m)
+{
+    if (x < g->x - m || x >= g->x + g->w + m) return 0;
+    return g->abajo ? y >= g->y - m : y < g->y + g->h + m;
 }
 #endif

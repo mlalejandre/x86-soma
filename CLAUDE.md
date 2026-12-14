@@ -461,6 +461,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   tipo) y `gui_escritorio.c` (dibujo, ratón, menú y la pregunta). Soltar en el escritorio = `ARR_DEST_ESCRITORIO`.  <!-- SOMA_771_ESCRITORIO -->
 - **772** el dock: `dock_geom.h` (puro) y `gui_dock.c`; `ARR_APP` arrastra un lanzador (desde el panel de SOMA o el propio dock);
   se guarda en `/etc/escritorio.conf` (DOCK, DOCKMODO).  <!-- SOMA_772_DOCK -->
+  **794**: es una solapa en la esquina derecha, pegada al borde opuesto a la barra y al derecho (`dock_forma` con `hz_cj_curva`, del color `HZ_BARRA_FONDO`);
+  escondida, `dock_pestana`. `dock_cerca` y `dock_llama` en `dock_geom.h`.  <!-- SOMA_794_DOCK_SOLAPA -->
 - **773** (issue #1) si el `iretq` de `isr_common_stub` (`isr_vuelta_iretq`) falla volviendo a ring 3, `idt.c` termina el proceso
   y escribe el marco; `tests/prueba_iret_773.py` lo provoca con gdb.  <!-- SOMA_773_IRET -->
 - **774** Deconstructor completo (1), Game Boy: `explora` (ramas con partidas guardadas, semilla de la ROM), `traza` (banco,
@@ -592,7 +594,7 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   del navegador, un adjunto de Correo...). Pedido el 13-12 (en este orden): 768 Abrir con, favoritos, ocultos y expulsar (hecho);
   769 renombrar en lote (hecho); 770 pestañas (hecho); 771 el escritorio con archivos (hecho) (soltar en el escritorio pregunta si ordenarlo por tipo;
   clic derecho > Ordenar); 772 el dock, hecho (esquina opuesta a la barra, papelera, lanzadores arrastrados desde el menú de SOMA,
-  se oculta solo).
+  se oculta solo); 794: el dock es una solapa del color de la barra pegada a la esquina derecha, como los cajones (pedido el 14-12).
 
 - **El Deconstructor completo** (lo pidió el autor). Hoy juega 30 s fijos y solo saca lo que se ve al principio. Plan:
   - explorar jugando de verdad, por ramas con partidas guardadas, guiado por el código nuevo que se alcanza;

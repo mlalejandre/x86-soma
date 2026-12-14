@@ -10,10 +10,10 @@ int main(void)
 {
     struct dock_g g;
     dock_geom(1920, 1080, 1, 40, 3, &g);
-    CK(g.abajo && g.y == 1080 - DOCK_MARGEN - DOCK_ALTO && g.x + g.w == 1920 - DOCK_MARGEN, "barra arriba: abajo a la derecha (%d,%d)", g.x, g.y);
+    CK(g.abajo && g.y + g.h == 1080, "barra arriba: abajo (%d,%d)", g.x, g.y); CK(g.x + g.w == 1920, "a la derecha");   /* SOMA_794_DOCK_SOLAPA: en la esquina derecha, pegada a los bordes */
     CK(g.w == 2 * DOCK_PAD + 3 * (DOCK_ICO + DOCK_GAP) + DOCK_SEP - DOCK_GAP + DOCK_ICO, "ancho con 3 y la Papelera");
     struct dock_g a; dock_geom(1920, 1080, 0, 40, 3, &a);
-    CK(!a.abajo && a.y == DOCK_MARGEN, "barra abajo: arriba a la derecha");
+    CK(!a.abajo && a.y == 0, "barra abajo: arriba");
     struct dock_g v; dock_geom(1920, 1080, 1, 40, 0, &v);
     CK(v.w == 2 * DOCK_PAD + DOCK_ICO, "sin lanzadores: solo la Papelera");
     CK(dock_hit(&g, 3, dock_cx(&g, 3, 0), dock_cy(&g)) == 0, "el primero");

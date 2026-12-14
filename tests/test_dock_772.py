@@ -44,7 +44,7 @@ ck("dock_mueve(mouse_x, mouse_y, mouse_left_held(), cur_w, cur_h)" in gui and "d
 ck("dock_clic_derecho(mx, my, W, H)" in lee("src/ui/gui_horizonte.c"), "su menu con el clic derecho")
 ck("{ 2, 3, 1 }" in dk and "DOCK_SI_TAPA" in dk, "Internet, Archivos y Terminal; se oculta si una ventana lo tapa")
 ge = funcion(lee("src/ui/dock_geom.h"), "static inline void dock_geom(")
-ck("barra_arriba ? H - DOCK_MARGEN - g->h : DOCK_MARGEN" in ge and "W - DOCK_MARGEN - g->w" in ge, "en la esquina derecha opuesta a la barra")
+ck("barra_arriba ? H - g->h : 0" in ge and "g->x = W - g->w;" in ge, "en la esquina derecha opuesta a la barra (SOMA_794_DOCK_SOLAPA: pegada a los bordes)")
 mi = funcion(ar, "static void arr_mira(int32_t x, int32_t y)")
 ck("dock_arr_mira(g_arr.tipo" in mi and "ARR_DEST_QUITAR" in mi, "soltar en el dock, o un lanzador fuera para quitarlo")
 su = funcion(dk, "static void dock_arr_suelta(int tipo, const char *datos, uint32_t n)")
@@ -53,8 +53,11 @@ ck("pap_mueve(r, m, sizeof m)" in su and "arr_entrega(app)" in su and "dock_pon(
 ck("hzp_fila_app(&P, lista_x0, lista_y0)" in pa and "dock_arrastra_app(k, 0)" in pa, "desde el menu de SOMA")
 ck("dock_escribe(b, n, sizeof b)" in ve and "dock_lee_linea(l, e)" in ve, "se guarda en /etc/escritorio.conf")
 ck("Ocultar autom\\303\\241ticamente" in dk and "Ocultar si una ventana lo tapa" in dk and "Siempre visible" in dk, "los tres modos")
-ck("DOCK_ANIM_MS 140u" in dk and "t - ult < 120u" in dk, "poco gasto: animacion corta y mirar pocas veces")
+ck("DOCK_ANIM_MS 180u" in dk and "t - ult < 120u" in dk, "poco gasto: animacion corta y mirar pocas veces")
 ck("pap_vacia(" in funcion(dk, "static void dock_vacia(void)"), "vaciar la Papelera (preguntando)")
+fo794 = funcion(dk, "static void dock_forma(")
+ck("hz_cj_curva(x, yb, -1, !abajo" in fo794 and "HZ_BARRA_FONDO" in fo794, "SOMA_794_DOCK_SOLAPA: la solapa, del color de la barra con las curvas de la union")
+ck("dock_pestana(&g" in funcion(dk, "static void dock_dibuja_(uint32_t W, uint32_t H)\n{"), "SOMA_794_DOCK_SOLAPA: escondida, la pestana")
 for f in ("src/ui/gui_dock.c", "src/ui/dock_geom.h"):
     try:
         lee(f).encode("ascii")
