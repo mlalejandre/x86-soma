@@ -45,6 +45,12 @@ struct msx {
     uint32_t pantalla[TMS_ANCHO * TMS_ALTO];
     uint32_t *destino;
     char titulo[40];
+    /* SOMA_784_DECO_MSX: el Deconstructor ve cada instruccion (antes de hacerla) y lo que se manda al AY-3-8910 (puerto 0: el
+     * registro; 1: el valor); fuera de la partida guardada (msx_carga los pone a cero) */
+    void (*deco_traza)(void *ctx, uint16_t pc);
+    void (*deco_oye)(void *ctx, int puerto, uint8_t v, int64_t ciclo);
+    void *deco_ctx;
+    int64_t ciclos;
 };
 
 /* bios: MSX_BIOS bytes; logo: 16 KB o 0. region: 2 = PAL. 0 bien, -1 la ROM no vale, -2 sin BIOS */
@@ -54,6 +60,7 @@ void msx_cuadro(struct msx *m);
 void msx_pon_salida(struct msx *m, int frec);
 int  msx_saca(struct msx *m, int16_t *o, int max);
 void msx_teclas_pc(struct msx *m, const uint8_t *pulsadas);   /* las 256 teclas del PC (32 bytes, un bit cada una) */
+uint32_t msx_rom_dir(const struct msx *m, uint16_t a);             /* SOMA_784: el sitio en el cartucho de la direccion a (0xFFFFFFFF si no es) */
 uint32_t msx_estado_tam(void);
 uint32_t msx_estado_guarda(const struct msx *m, uint8_t *b, uint32_t cap);
 int  msx_estado_carga(struct msx *m, const uint8_t *b, uint32_t n);

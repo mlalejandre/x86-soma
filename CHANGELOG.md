@@ -6,6 +6,14 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_784_DECO_MSX -->
+### Consolas: el Deconstructor completo (11): MSX (784)
+- Los cartuchos del MSX entran en el Deconstructor con todo, jugados con C-BIOS (la BIOS libre que trae SOMA): sin mapeador y los
+  MegaROM (Konami, Konami con SCC, ASCII 8 KB y 16 KB), cada banco en la ventana en que se ejecutó, las llamadas a otro banco con
+  su etiqueta, la cabecera AB (INIT, STATEMENT, DEVICE, TEXT), los patrones, el fondo y los sprites del TMS9918 editables como en la
+  SG-1000, la música en VGM (el AY-3-8910) y WAV, exploración por ramas (con la palanca y el teclado) y `cobertura.txt`. Ver
+  `docs/PARCHE_784_DECO_MSX.md`.
+
 <!-- SOMA_783_DECO_SG -->
 ### Consolas: el Deconstructor completo (10): SG-1000 (783)
 - La SG-1000 entra en el Deconstructor con todo: los patrones de un bit del TMS9918 (del fondo y de los sprites de 8x8 y 16x16)

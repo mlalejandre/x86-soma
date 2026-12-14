@@ -134,8 +134,8 @@ void msx_sal(struct msx *m, uint8_t p, uint8_t v)
     switch (p) {
     case 0x98: tms_dato(&m->vdp, v); return;
     case 0x99: tms_ctrl(&m->vdp, v); m->z.irq = m->vdp.irq; return;
-    case 0xA0: ay_dir(&m->psg, v); return;
-    case 0xA1: ay_escribe(&m->psg, v); return;
+    case 0xA0: if (m->deco_oye) m->deco_oye(m->deco_ctx, 0, v, m->ciclos); ay_dir(&m->psg, v); return;   /* SOMA_784 */
+    case 0xA1: if (m->deco_oye) m->deco_oye(m->deco_ctx, 1, v, m->ciclos); ay_escribe(&m->psg, v); return;
     case 0xA8: m->ppi_a = v; return;
     case 0xAA: m->ppi_c = v; return;
     case 0xAB: if (!(v & 0x80)) { int b = (v >> 1) & 7; if (v & 1) m->ppi_c |= (uint8_t)(1 << b); else m->ppi_c &= (uint8_t)~(1 << b); } return;
@@ -228,10 +228,11 @@ void msx_cuadro(struct msx *m)
         if (y == TMS_ALTO) tms_fin_cuadro(&m->vdp);
         m->z.irq = m->vdp.irq;
         while (m->ciclo_linea < CICLOS_LINEA) {
+            if (m->deco_traza) m->deco_traza(m->deco_ctx, m->z.pc);     /* SOMA_784 */
             int c = z80_paso(&m->z);
             if (c <= 0) c = 4;
             c++;                                                         /* el ciclo de espera del M1 del MSX */
-            m->ciclo_linea += c;
+            m->ciclo_linea += c; m->ciclos += c;
             if (m->mapeador == MSX_KONAMI_SCC) m->psg.extra = scc_avanza(&m->scc, c) / 3;
             m->medio += c; ay_avanza(&m->psg, m->medio >> 1); m->medio &= 1;
         }
@@ -239,6 +240,17 @@ void msx_cuadro(struct msx *m)
         if (y < TMS_ALTO) tms_linea(&m->vdp, y, m->destino ? m->destino + y * TMS_ANCHO : 0);
     }
     m->cuadros++;
+}
+uint32_t msx_rom_dir(const struct msx *m, uint16_t a)
+{
+    if (((m->ppi_a >> ((a >> 14) * 2)) & 3) != 1) return 0xFFFFFFFFu;  /* esa pagina no es la del cartucho */
+    uint32_t p;
+    if (m->mapeador == MSX_PLANO) { p = (uint32_t)a - m->base; return a >= m->base && p < m->rom_tam ? p : 0xFFFFFFFFu; }
+    if (a < 0x4000 || a >= 0xC000) return 0xFFFFFFFFu;
+    if (scc_visible(m) && a >= 0x9800 && a < 0xA000) return 0xFFFFFFFFu;
+    if (m->mapeador == MSX_ASCII16) { uint32_t b = m->banco[a < 0x8000 ? 0 : 2]; p = (b * 0x4000u + (a & 0x3FFF)) % (m->bancos8 * 0x2000u); }
+    else { uint32_t b = m->banco[(a - 0x4000) >> 13] & (m->bancos8 - 1); p = b * 0x2000u + (a & 0x1FFF); }
+    return p < m->rom_tam ? p : 0xFFFFFFFFu;
 }
 void msx_pon_salida(struct msx *m, int frec) { ay_salida(&m->psg, frec); }
 int msx_saca(struct msx *m, int16_t *o, int max) { return ay_saca(&m->psg, o, max); }

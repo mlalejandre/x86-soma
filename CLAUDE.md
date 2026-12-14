@@ -502,6 +502,11 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   el TMS9918: patrones de 8 bytes (`TB`, `TEJA_1BPP`), modos I y II, sprites de 16x16 en orden TL/BL/TR/BR, celdas con 2 colores
   en `vistas.txt` (en el fondo, solo si sus 8 filas los tienen iguales y distintos), regiones de 4 patrones como mínimo y `parece_`
   de un bit (16 como mínimo). `sg_rom_dir`/`deco_traza`/`deco_oye` en sg.c.  <!-- SOMA_783_DECO_SG -->
+- **784** Deconstructor completo (11), MSX: `deco_msx.c` sale de `deco_sg.c`; bancos de `c->U` (16 KB sin mapeador o ASCII16, 8 KB
+  los demás) en ventanas de `U` (`org[]`, `fijo[]`, `vent[][8]`); `dmap` de las llamadas a otro banco apuntado al jugar (`prev` en
+  `traza_pc`; `destino()` lo mira primero); la cabecera AB como `dw`; VGM del AY. La BIOS: `deco_pide_bios` (deco.h), que ponen
+  decosvc y md_deco.inc (`emu_bios_libre`) y las pruebas (del disco); `DECO_E_BIOS`. `msx_rom_dir`/`deco_traza`/`deco_oye` en
+  msx.c.  <!-- SOMA_784_DECO_MSX -->
 
 Para trabajar en Consolas:
 
@@ -551,7 +556,8 @@ de Montaje, probar la voz en off con un micrófono de verdad (en QEMU sale «dem
   Primero Game Boy, luego Mega Drive, luego una consola por parche (NES, Master System y Game Gear, Super Nintendo...).
   Hecho: 774 Game Boy (explorar por ramas, seguir el código sin ejecutarlo, cobertura.txt), 775 sus gráficos que no se vieron
   776 todo ello en la Mega Drive, 777 la NES, 778 Master System y Game Gear, 779 Super Nintendo, 780 PC Engine, 781 Game Boy
-  Advance, 782 Atari 2600 y 783 SG-1000. Siguen las demás (ColecoVision y MSX, con el mismo TMS9918; Neo Geo...), una por parche.
+  Advance, 782 Atari 2600, 783 SG-1000 y 784 MSX. Siguen las demás (ColecoVision, que necesita la BIOS del jugador; Neo Geo...),
+  una por parche.
 - **`fuzz_js_541` con clang en Linux:** fallo interno de ASan al liberar memoria del recolector de JavaScript. Con gcc y valgrind
   está limpio, y GitHub no lo ejecuta (`docs/PARCHE_750_GITHUB.md`).
 - Del autor, sin fecha: Amiga 500 y MS-DOS en Consolas (aparcados); lo de «Ideas pendientes» de arriba.

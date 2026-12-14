@@ -4,6 +4,7 @@
 #include "sbxrt.h"
 #include "../core/deco_abi.h"
 #include "../apps/deco.h"
+#include "../apps/emu_bios_libres.h"
 #include "../arch/x86_64/usermode.h"
 
 #define BAR() __asm__ volatile ("" ::: "memory")
@@ -78,6 +79,7 @@ int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
     (void)out;
     C->version = DECO_VERSION; C->magic = DECO_MAGIC; C->err[0] = 0; C->rom_nombre[0] = 0;
     C->estado = DECO_EST_TRABAJANDO;
+    deco_pide_bios = emu_bios_libre;                                    /* SOMA_784_DECO_MSX: las BIOS libres de SOMA (C-BIOS) */
     const struct deco_req *q = (const struct deco_req *)(const void *)data;
     int r = DECO_E_FORMATO;
     struct deco_es es = { 0, k_escribe, k_lee, k_fase, k_cancela };

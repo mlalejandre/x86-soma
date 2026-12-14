@@ -799,6 +799,7 @@ Y la PC Engine, con los sprites de 16x16 editables (780); ver `docs/PARCHE_780_D
 Y la Game Boy Advance, en ARM y en Thumb (781); ver `docs/PARCHE_781_DECO_GBA.md`.  <!-- SOMA_781_DECO_GBA -->
 Y la Atari 2600, con los dibujos de los jugadores editables (782); ver `docs/PARCHE_782_DECO_A26.md`.  <!-- SOMA_782_DECO_A26 -->
 Y la SG-1000, con los patrones del TMS9918 editables (783); ver `docs/PARCHE_783_DECO_SG.md`.  <!-- SOMA_783_DECO_SG -->
+Y los cartuchos del MSX, con C-BIOS (784); ver `docs/PARCHE_784_DECO_MSX.md`.  <!-- SOMA_784_DECO_MSX -->
 
 Se juegan con el teclado o con **mandos USB** (los HID, como DualShock 4, DualSense, 8BitDo o los genéricos, y los Xbox 360 y
 Xbox One / Series por cable; dos jugadores). El botón **Mandos** muestra los conectados, el mando en vivo y deja cambiar cada
