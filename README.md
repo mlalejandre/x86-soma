@@ -822,6 +822,7 @@ El navegador guarda y rellena las contraseñas, cifradas con el llavero (824); v
 Botón y panel de descargas en el navegador (825); ver `docs/PARCHE_825_DESCARGAS.md`.  <!-- SOMA_825_DESCARGAS -->
 El navegador guarda la página como PDF (826); ver `docs/PARCHE_826_PDF.md`.  <!-- SOMA_826_PDF -->
 La consola de la página en el navegador (827); ver `docs/PARCHE_827_CONSOLA.md`.  <!-- SOMA_827_CONSOLA -->
+Preguntar a SOMA sobre la página, desde el navegador (828); ver `docs/PARCHE_828_IA.md`.  <!-- SOMA_828_IA -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

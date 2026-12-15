@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_828_IA -->
+### Navegador: preguntar a SOMA sobre la página (828)
+- Ctrl+Mayús+A abre un panel para preguntar al modelo de SOMA sobre la página (resumir, puntos clave, explicarlo fácil o
+  cualquier pregunta), y lo seleccionado se puede explicar desde el botón derecho. Ver `docs/PARCHE_828_IA.md`.
+
 <!-- SOMA_827_CONSOLA -->
 ### Navegador: la consola de la página (827)
 - Ctrl+Mayús+J: los mensajes de la página (log, avisos y errores) y una línea para ejecutar JavaScript en ella. Ver

@@ -86,5 +86,6 @@ struct wb;
 enum { WSEL_CLEAR = 0, WSEL_START, WSEL_EXTEND, WSEL_WORD, WSEL_PARA, WSEL_ALL };
 int wl_sel(struct wlay *L, int kind, int px, int py);
 int wl_sel_text(struct wlay *L, struct wb *out, uint32_t max);   /* el texto seleccionado (UTF-8, con saltos de linea); bytes */
-int wl_sel_has(const struct wlay *L);   /* URL de imagen elegida para <img>/<input type=image> */        /* valor visible de un campo */
+int wl_sel_has(const struct wlay *L);
+int wl_texto_vis(struct wlay *L, struct wb *out, uint32_t max);       /* SOMA_828_IA: todo el texto visible, en orden de lectura */   /* URL de imagen elegida para <img>/<input type=image> */        /* valor visible de un campo */
 #endif

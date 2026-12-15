@@ -103,6 +103,7 @@ int  wp_sel_text(struct wpage *p, char *out, uint32_t max);   /* bytes copiados 
 int  wp_set_files(struct wpage *p, const char *rutas);
 int  wp_autollena(struct wpage *p, const char *usuario, const char *clave);   /* SOMA_824_CLAVES */
 int  wp_imprime(struct wpage *p, int ancho, int alto, int i, uint32_t *buf);
+int  wp_texto(struct wpage *p, char *out, uint32_t max);     /* SOMA_828_IA: el texto visible de la pagina */
 uint32_t wp_consola(uint32_t desde, char *o, uint32_t cap, uint32_t *hasta);   /* SOMA_827_CONSOLA: mensajes de la pagina */   /* SOMA_826_PDF: el trozo i, al ancho del papel; i < 0 deshace */        /* SOMA_823_SUBIR: lo elegido para el campo que lo pidio ("\n" entre rutas) */
 
 /* servicios aportados por quien enlaza (browser.c en el kernel; arnes en pruebas) */

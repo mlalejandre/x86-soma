@@ -3587,3 +3587,16 @@ int wp_imprime(struct wpage *p, int ancho, int alto, int i, uint32_t *buf)
     fb_target_end();
     return p->lay->doc_h;
 }
+
+/* SOMA_828_IA: el texto de la pagina para preguntar a SOMA */
+int wp_texto(struct wpage *p, char *out, uint32_t max)
+{
+    if (!out || !max) return 0;
+    out[0] = 0;
+    if (!p || !p->lay || p->lay_busy) return 0;
+    struct wb b = { 0, 0, 0, 0 };
+    int n = wl_texto_vis(p->lay, &b, max - 1);
+    if (n > 0 && b.p) memcpy(out, b.p, (uint32_t)n); else n = 0;
+    out[n] = 0; wb_free(&b);
+    return n;
+}

@@ -3525,12 +3525,12 @@ static void sel_pinta(struct wpt *P, const struct wbox *b, const struct wfrag *f
     if (x1 > x0) fillr(P, x + x0, by - f->asc, x1 - x0, f->asc + f->dsc, SEL_FONDO);
 }
 /* el texto seleccionado, como lo copia Chrome: saltos de linea entre lineas, una linea en blanco entre parrafos separados */
-struct sw_txt { struct wdoc *d; struct wb *o; uint32_t max; int have; const struct wbox *lb; int ly, lx1, lbot, lpx; };
+struct sw_txt { struct wdoc *d; struct wb *o; uint32_t max; int have; const struct wbox *lb; int ly, lx1, lbot, lpx; int todo; };   /* todo: SOMA_828, toda la pagina */
 static void sw_trim(struct wb *o) { while (o->len && o->p[o->len - 1] == ' ') o->p[--o->len] = 0; }
 static int sw_txt_fn(void *ud, const struct sw_frag *q)
 {
-    struct sw_txt *t = (struct sw_txt *)ud; const struct wfrag *f = q->f; uint32_t lo, hi;
-    if (!sw_frag_sel(t->d, f, q->fo, &lo, &hi)) return 0;
+    struct sw_txt *t = (struct sw_txt *)ud; const struct wfrag *f = q->f; uint32_t lo = 0, hi = f->len;
+    if (!t->todo && !sw_frag_sel(t->d, f, q->fo, &lo, &hi)) return 0;
     if (t->o->len >= t->max) return 1;
     if (t->have) {
         if (q->y != t->ly) {
@@ -3558,5 +3558,16 @@ int wl_sel_text(struct wlay *L, struct wb *out, uint32_t max)
         if (out->len > l0 && ((unsigned char)out->p[out->len - 1]) >= 0xC0) out->len--;
         if (out->p) out->p[out->len] = 0;
     }
+    return (int)(out->len - l0);
+}
+
+/* SOMA_828_IA: todo el texto que se ve de la pagina, en el orden de lectura (lo mismo que Ctrl+A y copiar, sin tocar la seleccion) */
+int wl_texto_vis(struct wlay *L, struct wb *out, uint32_t max)
+{
+    if (!L || !L->root || !out) return 0;
+    uint32_t l0 = out->len;
+    struct sw_txt t; memset(&t, 0, sizeof t); t.d = L->d; t.o = out; t.max = l0 + max; t.todo = 1;
+    sw_walk(L, sw_txt_fn, &t);
+    sw_trim(out);
     return (int)(out->len - l0);
 }

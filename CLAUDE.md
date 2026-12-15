@@ -514,6 +514,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   (vuelve a su ancho).  <!-- SOMA_826_PDF -->
 - **827** consola del navegador: el anillo de `wlog` (`about:log`) guarda todos los niveles; para ver que hace una pagina, abre
   la consola (Ctrl+Mayus+J) antes que mirar el puerto serie.  <!-- SOMA_827_CONSOLA -->
+- **828** preguntar a SOMA en el navegador: el modelo va en su propio hilo (`navegador_ia`), nunca en el del escritorio ni en el
+  trabajador del navegador.  <!-- SOMA_828_IA -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).
