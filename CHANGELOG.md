@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_827_CONSOLA -->
+### Navegador: la consola de la página (827)
+- Ctrl+Mayús+J: los mensajes de la página (log, avisos y errores) y una línea para ejecutar JavaScript en ella. Ver
+  `docs/PARCHE_827_CONSOLA.md`.
+
 <!-- SOMA_826_PDF -->
 ### Navegador: guardar como PDF (826)
 - Ctrl+P o el botón derecho guardan la página como PDF A4 en Documentos. Ver `docs/PARCHE_826_PDF.md`.

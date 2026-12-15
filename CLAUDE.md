@@ -512,6 +512,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   la ventana de siempre (y las pruebas de pixeles) no cambian.  <!-- SOMA_825_DESCARGAS -->
 - **826** guardar como PDF: `wp_imprime` cambia el ancho de la pagina mientras dura; siempre llamarla al final con i = -1
   (vuelve a su ancho).  <!-- SOMA_826_PDF -->
+- **827** consola del navegador: el anillo de `wlog` (`about:log`) guarda todos los niveles; para ver que hace una pagina, abre
+  la consola (Ctrl+Mayus+J) antes que mirar el puerto serie.  <!-- SOMA_827_CONSOLA -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

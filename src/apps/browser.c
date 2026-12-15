@@ -154,7 +154,7 @@ static void on_gui_stack(void (*fn)(void *), void *arg)
 
 /* ------------------------------------------------------------ estado */
 struct tab { char url[2048]; char title[64]; int scroll; struct wp_hist hist[WP_HIST]; int hn, hpos; };
-enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST, J_MARC, J_MARCPAG, J_MARCQ, J_REABRE, J_FONDO, J_SESION, J_PRUEBA_SES, J_PKDIR, J_FILES, J_CLESCRIBE, J_CLPAG, J_IMPRIME };   /* SOMA_826: J_IMPRIME */   /* SOMA_823: J_PKDIR, J_FILES; SOMA_824: J_CLESCRIBE, J_CLPAG */   /* SOMA_822: J_REABRE, J_FONDO, J_SESION */   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST; SOMA_821: J_MARC, J_MARCPAG */
+enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST, J_MARC, J_MARCPAG, J_MARCQ, J_REABRE, J_FONDO, J_SESION, J_PRUEBA_SES, J_PKDIR, J_FILES, J_CLESCRIBE, J_CLPAG, J_IMPRIME, J_CONEVAL };   /* SOMA_827: J_CONEVAL */   /* SOMA_826: J_IMPRIME */   /* SOMA_823: J_PKDIR, J_FILES; SOMA_824: J_CLESCRIBE, J_CLPAG */   /* SOMA_822: J_REABRE, J_FONDO, J_SESION */   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST; SOMA_821: J_MARC, J_MARCPAG */
 struct job { int type, a, b, c; char *s; };
 
 static struct wpage *s_pg;
@@ -182,6 +182,12 @@ static int s_cl_ok;                                              /* 1 = s_cl tie
 static uint32_t s_cl_seq, s_cl_gen, s_cl_guardados; static int s_cl_of;   /* la burbuja: 0 no, 1 guardar, 2 actualizar */
 static char s_cl_of_o[WC_LEN], s_cl_of_u[WC_LEN], s_cl_of_k[WC_LEN];
 static int s_sug_n, s_sug_hl, s_sug_vis, s_url_comp; static uint32_t s_sug_gen;
+/* SOMA_827_CONSOLA: la consola de la pagina (Ctrl+Mayus+J): sus mensajes y una linea para ejecutar JavaScript */
+#define CON_H 210
+#define CON_N 200
+static int s_con_open, s_con_foco; static uint32_t s_con_gen, s_con_desde;
+static char s_con_l[CON_N][180]; static uint8_t s_con_lv[CON_N]; static uint32_t s_con_n;   /* nivel: 0 log, 1 aviso, 2 error, 8 lo escrito, 9 el resultado */
+static char s_con_in[512]; static int s_con_len;
 static int64_t s_dl_desde = -1;                                   /* SOMA_825_DESCARGAS: se abrio el navegador (UTC); el boton, con descargas de despues */
 static int s_dl_hay, s_dl_abierto; static uint32_t s_dl_ver; static uint64_t s_dl_auto_ms; static uint32_t s_dl_ult_id;
 /* SOMA_823_SUBIR: el selector de archivos para un <input type=file> */
@@ -985,6 +991,38 @@ static void pdf_guarda(struct wpage *p)
     if (pdf) kfree(pdf);
     kfree(hoja); if (trozo) kfree(trozo);
 }
+static void con_pon(int lv, const char *t)                       /* con la llave del historial: la tocan el trabajador y la interfaz */
+{
+    hist_toma(); uint32_t i = s_con_n++ % CON_N; wu_copy(s_con_l[i], t, sizeof s_con_l[i]); s_con_lv[i] = (uint8_t)lv; s_con_gen++; hist_suelta();
+}
+static void con_trae(void)                                         /* hilo trabajador: lo nuevo de la pagina */
+{
+    static char b[24 * 1024]; int n = -1; uint32_t hasta = s_con_desde;
+#if defined(__x86_64__)
+    if (s_r3) { int32_t a[1] = { (int32_t)s_con_desde }; n = web_r3_call(W3C_CONSOLA, a, 1, 0, 0, b, sizeof b - 1, 1500); if (n >= 4) { memcpy(&hasta, b, 4); memmove(b, b + 4, (uint32_t)n - 4); n -= 4; } else n = -1; }
+    else
+#endif
+    n = (int)wp_consola(s_con_desde, b, sizeof b - 1, &hasta);
+    if (n < 0) return;
+    b[n] = 0; s_con_desde = hasta;
+    for (char *q = b; *q; ) {
+        char *e = q; while (*e && *e != '\n') e++;
+        char c = *e; *e = 0;
+        if (q[0] >= '0' && q[0] <= '9' && q[1] == '\t') con_pon(q[0] - '0', q + 2);
+        q = c ? e + 1 : e;
+    }
+}
+static void con_ejecuta(struct wpage *p, const char *code)          /* hilo trabajador */
+{
+    static char o[4096]; o[0] = 0;
+#if defined(__x86_64__)
+    if (s_r3) { int n = web_r3_call(W3C_EVAL_RES, 0, 0, code, wu_strlen(code), o, sizeof o - 1, 5000); o[n > 0 ? n : 0] = 0; if (n < 0) wu_copy(o, "(la pagina no contesto)", sizeof o); }
+    else
+#endif
+    wp_eval_js(p, code, o, sizeof o);
+    con_trae();                                                    /* primero lo que haya escrito el codigo (console.log...) */
+    con_pon(9, o[0] ? o : "undefined");
+}
 static int s_ses_intentada; static volatile int s_prueba_ses;
 static void run_job(struct job *j)
 {
@@ -1031,6 +1069,7 @@ static void run_job(struct job *j)
     case J_CLESCRIBE: cl_escribe(); break;                                    /* SOMA_824_CLAVES */
     case J_CLPAG: hist_carga(); cl_carga(); cl_pagina(); break;
     case J_IMPRIME: s_job_busy = 1; pdf_guarda(p); s_job_busy = 0; break;     /* SOMA_826_PDF */
+    case J_CONEVAL: if (j->s) con_ejecuta(p, j->s); break;                    /* SOMA_827_CONSOLA */
     case J_FILES:
 #if defined(__x86_64__)
         if (s_r3) { int32_t n = 0; (void)web_r3_call(W3C_SET_FILES, 0, 0, j->s ? j->s : "", j->s ? wu_strlen(j->s) : 0, &n, sizeof n, 4000); break; }
@@ -1191,6 +1230,7 @@ static void worker_run(void)
             next = wp_tick(s_pg, now);
             hist_apunta(s_pg);                                          /* SOMA_820_HISTORIAL */
             { static uint64_t ses_ms; if (s_pg->phase == WP_IDLE && !s_job_busy && now - ses_ms > 2000) { ses_ms = now; ses_guarda(); } }   /* SOMA_822 */
+            { static uint64_t con_ms; if (s_con_open && now - con_ms > 400) { con_ms = now; con_trae(); } }   /* SOMA_827: la consola, al dia */
             if (next < 2) next = 2;
             if (next > 40) next = 40;
         }
@@ -1268,6 +1308,10 @@ static void dl_mira(void);                                       /* SOMA_825_DES
 static void dl_boton(const struct geo *g, int ny);
 static void dl_panel(const struct geo *g);
 static int dl_clic(const struct geo *g, int mx, int my, int solo_mira);
+static void con_alterna(void);                                   /* SOMA_827_CONSOLA */
+static int con_tecla(int k, const char *u, int un);
+static void con_render(const struct geo *g, int wx, int ww);
+static int con_clic(const struct geo *g, int mx, int my);
 static int sug_fila(const struct geo *g, int mx, int my);
 
 static void geo_of(struct geo *g, int wx, int wy, int ww, int wh)
@@ -1276,6 +1320,7 @@ static void geo_of(struct geo *g, int wx, int wy, int ww, int wh)
     g->mb_y = 0; if (s_marc.n > 0) { g->mb_y = g->nav_y + NAV_H; g->vy += MB_H; }   /* SOMA_821_MARCADORES: con marcadores, su barra */
     g->vw = ww; g->stat_y = wy + wh - STAT_H; g->vh = g->stat_y - g->vy; if (g->vh < 32) g->vh = 32;
     g->ub_x = wx + 10 + 4 * NAVSTEP + 2; g->ub_w = (wx + ww - 10) - g->ub_x; if (g->ub_w < 60) g->ub_w = 60;
+    if (s_con_open && g->vh > CON_H + 80) g->vh -= CON_H;           /* SOMA_827_CONSOLA: debajo de la pagina, encima de la linea de estado */
     g->dl_x = 0; if (s_dl_hay && g->ub_w > 200) { g->ub_w -= NAVSTEP + 4; g->dl_x = g->ub_x + g->ub_w + 6; }   /* SOMA_825: sitio para su boton */
 }
 static int tab_width(int ww) { int t = (ww - 20 - 34) / (s_ntabs ? s_ntabs : 1); return t > 210 ? 210 : (t < 40 ? 40 : t); }
@@ -1755,6 +1800,7 @@ static uint64_t browser152_key(int ww, int wh)
     MIX(s_pk_open); MIX(s_pk_gen); MIX(s_pk_listo); MIX(s_pk_n);     /* SOMA_823_SUBIR */
     MIX(s_cl_gen); MIX(s_cl_of);                                     /* SOMA_824_CLAVES */
     dl_mira(); MIX(s_dl_ver); MIX(s_dl_abierto); MIX(s_dl_hay);       /* SOMA_825_DESCARGAS */
+    MIX(s_con_open); MIX(s_con_foco); MIX(s_con_gen); if (s_con_open && s_con_foco) MIX(web_now_ms() / 500);   /* SOMA_827_CONSOLA */
     if (s_dl_abierto && s_dl_auto_ms) MIX((web_now_ms() - s_dl_auto_ms) / 4000);
     {
 #if defined(__x86_64__)
@@ -2009,7 +2055,7 @@ tras_pagina:
         fb_reset_clip();
     }
     { struct geo gs; geo_of(&gs, wx, wy, ww, wh); mb_render(&gs, wx, ww); sug_render(&gs); }   /* SOMA_821: barra de marcadores; SOMA_820: sugerencias */
-    { struct geo gc; geo_of(&gc, wx, wy, ww, wh); cl_mira(); cl_render(&gc); dl_panel(&gc); }   /* SOMA_824: guardar la contrasena; SOMA_825: descargas */
+    { struct geo gc; geo_of(&gc, wx, wy, ww, wh); con_render(&gc, wx, ww); cl_mira(); cl_render(&gc); dl_panel(&gc); }   /* SOMA_827: consola; SOMA_824: contrasena; SOMA_825: descargas */
     pk_mira(); pk_render(wx, wy, ww, wh);                                 /* SOMA_823_SUBIR: el selector de archivos */
     cm_render(wx, wy, ww, wh);                                            /* PARCHE 085 */
     savedlg_render(wx, wy, ww, wh);
@@ -2101,6 +2147,7 @@ static void url_key(int k, const char *u, int un)
         url_set_from_edit();
         if (wu_strieq(s_url, "historial") || wu_strieq(s_url, "soma:historial")) { hist_abre(); return; }
         if (wu_strieq(s_url, "marcadores") || wu_strieq(s_url, "soma:marcadores")) { marc_abre(); return; }   /* SOMA_821 */
+        if (wu_strieq(s_url, "consola")) { url_set_from_edit(); s_url_comp = 0; sug_cierra(); s_url_focus = 0; if (!s_con_open) con_alterna(); return; }   /* SOMA_827 */
         if (wu_strieq(s_url, "contrase\303\261as") || wu_strieq(s_url, "contrasenas") || wu_strieq(s_url, "claves")) { pag_abre(J_CLPAG, CL_URL, "claves_web.html"); return; }   /* SOMA_824 */
         s_url_comp = 0; sug_cierra(); url_go(); return;
     }
@@ -2244,6 +2291,8 @@ void browser_handle_key(char c)
     if ((k == 8 || k == 'h' || k == 'H') && keyboard_ctrl_held()) { hist_abre(); return; }   /* SOMA_820_HISTORIAL: Ctrl+H */
     if ((k == 4 || k == 'd' || k == 'D') && keyboard_ctrl_held()) { q_push(J_MARC, 0, 0, 0, 0); return; }   /* SOMA_821: Ctrl+D */
     if ((k == 16 || k == 'p' || k == 'P') && keyboard_ctrl_held() && !s_url_focus) { q_push(J_IMPRIME, 0, 0, 0, 0); return; }   /* SOMA_826: Ctrl+P */
+    if ((k == 10 || k == 'j' || k == 'J') && keyboard_ctrl_held() && keyboard_shift_held()) { con_alterna(); return; }   /* SOMA_827: Ctrl+Mayus+J */
+    if (s_con_open && s_con_foco && con_tecla(k, u, un)) return;
     if ((k == 15 || k == 'o' || k == 'O') && keyboard_ctrl_held() && keyboard_shift_held()) { marc_abre(); return; }   /* Ctrl+Mayus+O */
     if (((k == 1 && keyboard_ctrl_held()) || ((k == 'a' || k == 'A') && keyboard_ctrl_held())) && !wv_activo()) {   /* SOMA_819_CAMPOS: Ctrl+A */
         if (s_url_focus) { s_url_all = 1; s_url_cur = s_url_len; return; }
@@ -2296,6 +2345,7 @@ int browser_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y,
     if (pk_click(mx, my, wx, wy, ww, wh)) return 0;                      /* SOMA_823_SUBIR: el selector de archivos es modal */
     if (cl_click(&g, mx, my)) return 0;                                  /* SOMA_824_CLAVES */
     if (dl_clic(&g, mx, my, 0)) return 0;                                /* SOMA_825_DESCARGAS: su boton y su panel */
+    if (con_clic(&g, mx, my)) return 0;                                  /* SOMA_827_CONSOLA */
     if (cm_click(mx, my, wx, wy, ww, wh)) return 0;
     {   /* SOMA_820_HISTORIAL: un clic en una sugerencia de la barra */
         int f = sug_fila(&g, mx, my);
@@ -3329,5 +3379,92 @@ int browser_pdf_prueba(char *o, uint32_t cap)
     wu_copy(q, bien == total ? "BIEN: " : "MAL: ", r); { uint32_t k = wu_strlen(q); q += k; r -= k; }
     char nb[4]; nb[0] = (char)('0' + bien); nb[1] = 0; wu_copy(q, nb, r); { uint32_t k = wu_strlen(q); q += k; r -= k; }
     wu_copy(q, " de 5 (hecho, es un PDF, tres hojas, la pagina vuelve a su ancho, sin pisar)", r);
+    return bien == total;
+}
+
+/* ------------------------------------------------------------ SOMA_827_CONSOLA: dibujo y teclado */
+static void con_alterna(void)
+{
+    s_con_open = !s_con_open; s_con_foco = s_con_open; s_con_gen++;
+    if (s_con_open && !s_con_n) con_pon(0, "Consola de la p\303\241gina. Escribe JavaScript y pulsa Intro (Ctrl+May\303\272s+J la cierra).");
+    s_url_focus = 0; s_url_all = 0; sug_cierra();
+}
+static int con_tecla(int k, const char *u, int un)
+{
+    if (k == 27) { s_con_foco = 0; s_con_gen++; return 1; }
+    if (k == 10 || k == 13) {
+        if (!s_con_len) return 1;
+        s_con_in[s_con_len] = 0; con_pon(8, s_con_in); q_push(J_CONEVAL, 0, 0, 0, s_con_in);
+        s_con_len = 0; s_con_in[0] = 0; return 1;
+    }
+    if (k == 8 || k == 127) { if (s_con_len > 0) { s_con_len--; while (s_con_len > 0 && ((uint8_t)s_con_in[s_con_len] & 0xC0) == 0x80) s_con_len--; s_con_in[s_con_len] = 0; s_con_gen++; } return 1; }
+    if (k == 12 && keyboard_ctrl_held()) { hist_toma(); s_con_n = 0; s_con_gen++; hist_suelta(); return 1; }   /* Ctrl+L: limpiar */
+    if (un > 0 && (uint8_t)u[0] >= 32 && s_con_len + un < (int)sizeof s_con_in - 1) { memcpy(s_con_in + s_con_len, u, (uint32_t)un); s_con_len += un; s_con_in[s_con_len] = 0; s_con_gen++; return 1; }
+    return 0;
+}
+static void con_render(const struct geo *g, int wx, int ww)
+{
+    if (!s_con_open) return;
+    int y0 = g->vy + g->vh, h = CON_H;
+    fb_fill_rect((uint32_t)wx, (uint32_t)y0, (uint32_t)ww, (uint32_t)h, 0x000E1420);
+    fb_fill_rect((uint32_t)wx, (uint32_t)y0, (uint32_t)ww, 1, 0x002A3446);
+    tx(wx + 12, y0 + 6, "Consola", 7, 12, C_DIM, 1);
+    int lh = 17, iy = y0 + h - 26, filas = (iy - (y0 + 26)) / lh;
+    fb_set_clip(wx + 8, y0 + 24, ww - 16, iy - (y0 + 24));
+    hist_toma();
+    uint32_t n = s_con_n, desde = n > (uint32_t)filas ? n - (uint32_t)filas : 0; if (n - desde > CON_N) desde = n - CON_N;
+    int y = y0 + 26;
+    for (uint32_t i = desde; i < n; i++, y += lh) {
+        uint32_t k = i % CON_N; int lv = s_con_lv[k];
+        uint32_t col = lv == 2 ? 0x00F87171 : lv == 1 ? 0x00FBBF24 : lv == 8 ? 0x0060A5FA : lv == 9 ? 0x00A7F3D0 : C_TXT;
+        if (lv == 2) fb_fill_rect((uint32_t)(wx + 8), (uint32_t)y, (uint32_t)(ww - 16), (uint32_t)lh, 0x00261418);
+        const char *pre = lv == 8 ? "> " : lv == 9 ? "\342\206\220 " : "";
+        int pw = 0; if (pre[0]) { tx(wx + 12, y + 1, pre, (int)wu_strlen(pre), 13, col, 0); pw = 18; }
+        tx(wx + 12 + pw, y + 1, s_con_l[k], (int)wu_strlen(s_con_l[k]), 13, col, 0);
+    }
+    hist_suelta();
+    fb_reset_clip();
+    fb_fill_rounded_rect(wx + 8, iy - 2, ww - 16, 24, 6, s_con_foco ? 0x00182238 : 0x00121A28);
+    tx(wx + 14, iy + 2, ">", 1, 13, 0x0060A5FA, 0);
+    fb_set_clip(wx + 28, iy - 2, ww - 44, 24);
+    int cw = tx_w(s_con_in, s_con_len, 13, 0), off = cw > ww - 60 ? cw - (ww - 60) : 0;
+    tx(wx + 28 - off, iy + 2, s_con_in, s_con_len, 13, C_TXT, 0);
+    if (s_con_foco && ((web_now_ms() / 500) & 1)) fb_fill_rect((uint32_t)(wx + 28 + cw - off), (uint32_t)(iy + 1), 2, 16, C_CYA);
+    fb_reset_clip();
+}
+static int con_clic(const struct geo *g, int mx, int my)
+{
+    if (!s_con_open) return 0;
+    int y0 = g->vy + g->vh;
+    if (my >= y0 && my < y0 + CON_H) { s_con_foco = 1; s_url_focus = 0; s_url_all = 0; s_con_gen++; return 1; }
+    if (s_con_foco) { s_con_foco = 0; s_con_gen++; }
+    return 0;
+}
+
+/* SOMA_827_CONSOLA: 'navegador consola': los mensajes de la pagina llegan y el JavaScript escrito se ejecuta */
+static int con_tiene(int lv, const char *t) { int r = 0; hist_toma(); for (uint32_t i = s_con_n > CON_N ? s_con_n - CON_N : 0; i < s_con_n; i++) if (s_con_lv[i % CON_N] == lv && wu_find(s_con_l[i % CON_N], t)) r = 1; hist_suelta(); return r; }
+int browser_con_prueba(char *o, uint32_t cap)
+{
+    int bien = 0, total = 0;
+    if (cap) o[0] = 0;
+    static const char P[] = "<!DOCTYPE html><title>Consola827</title><p>c</p><script>console.log('hola 827');console.warn('aviso 827');console.error('fallo 827')</script>";
+    (void)vfs_write("/tmp/con827.html", P, sizeof P - 1);
+    gui_open_browser("file:///tmp/con827.html"); sp_espera_url("con827", 15000); thread_sleep(300);
+    if (!s_con_open) con_alterna();
+    for (int i = 0; i < 60 && !con_tiene(2, "fallo 827"); i++) thread_sleep(50);
+    total++; if (con_tiene(0, "hola 827") && con_tiene(1, "aviso 827") && con_tiene(2, "fallo 827")) bien++; else kprint("[827] no llegaron los mensajes\n");
+    q_push(J_CONEVAL, 0, 0, 0, "1+2");
+    for (int i = 0; i < 60 && !con_tiene(9, "3"); i++) thread_sleep(50);
+    total++; if (con_tiene(9, "3")) bien++; else kprint("[827] 1+2 no dio 3\n");
+    q_push(J_CONEVAL, 0, 0, 0, "console.log('desde la consola'); document.title");
+    for (int i = 0; i < 60 && !con_tiene(9, "Consola827"); i++) thread_sleep(50);
+    total++; if (con_tiene(9, "Consola827") && con_tiene(0, "desde la consola")) bien++; else kprint("[827] el codigo no ve la pagina\n");
+    struct geo g; geo_of(&g, 0, 0, 1200, 800); int vh1 = g.vh;
+    con_alterna(); geo_of(&g, 0, 0, 1200, 800);
+    total++; if (g.vh == vh1 + CON_H) bien++; else kprint("[827] al cerrarla la pagina no recupera su alto\n");
+    char *q = o; uint32_t r = cap;
+    wu_copy(q, bien == total ? "BIEN: " : "MAL: ", r); { uint32_t k = wu_strlen(q); q += k; r -= k; }
+    char nb[4]; nb[0] = (char)('0' + bien); nb[1] = 0; wu_copy(q, nb, r); { uint32_t k = wu_strlen(q); q += k; r -= k; }
+    wu_copy(q, " de 4 (mensajes, ejecutar, ver la pagina, cerrar)", r);
     return bien == total;
 }

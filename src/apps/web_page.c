@@ -34,12 +34,26 @@ struct wp_svg { uint32_t hash; char *markup; uint32_t len; uint32_t color; };
 __attribute__((weak)) int wp_fs_read(const char *path, char **out, uint32_t *len) { (void)path; *out = 0; *len = 0; return -1; }
 __attribute__((weak)) void wp_log(int level, const char *msg) { (void)level; (void)msg; }
 /* SOMA_187A: ultimos avisos y errores del navegador y de los scripts, visibles en about:log (diagnostico en el portatil, sin puerto serie) */
-#define WLOG_N 48
+#define WLOG_N 160                      /* SOMA_827_CONSOLA: eran 48; ahora tambien console.log (nivel 0), para la consola */
 static char s_wlog[WLOG_N][180]; static uint8_t s_wlog_lv[WLOG_N]; static uint32_t s_wlog_n;
 static void wlog(int level, const char *msg)
 {
-    if (msg && level >= 1) { uint32_t i = s_wlog_n++ % WLOG_N; wu_copy(s_wlog[i], msg, sizeof s_wlog[i]); s_wlog_lv[i] = (uint8_t)level; }
+    if (msg && level >= 0) { uint32_t i = s_wlog_n++ % WLOG_N; wu_copy(s_wlog[i], msg, sizeof s_wlog[i]); s_wlog_lv[i] = (uint8_t)level; }
     wp_log(level, msg);
+}
+/* SOMA_827_CONSOLA: lo apuntado desde el numero `desde`: una linea por mensaje, "nivel<TAB>texto". *hasta: el numero siguiente */
+uint32_t wp_consola(uint32_t desde, char *o, uint32_t cap, uint32_t *hasta)
+{
+    uint32_t p = 0, n = s_wlog_n, i = desde;
+    if (n - i > WLOG_N) i = n - WLOG_N;
+    for (; i < n && p + 190 < cap; i++) {
+        uint32_t k = i % WLOG_N; o[p++] = (char)('0' + (s_wlog_lv[k] > 9 ? 9 : s_wlog_lv[k])); o[p++] = '\t';
+        for (const char *m = s_wlog[k]; *m && p + 2 < cap; m++) o[p++] = (*m == '\n' || *m == '\t') ? ' ' : *m;
+        o[p++] = '\n';
+    }
+    if (cap) o[p < cap ? p : cap - 1] = 0;
+    if (hasta) *hasta = i;
+    return p;
 }
 
 void wd_decode_entities(const char *s, uint32_t n, struct wb *out);
