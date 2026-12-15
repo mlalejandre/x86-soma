@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_811_RESTO_DONDE -->
+### Escritorio: `escritorio latencia` dice qué hay dentro de «el resto» (811)
+- La vuelta más lenta del escritorio ya no deja un «resto» sin explicar: se reparte en 33 tramos con nombre (los tics de cada
+  aplicación, el ratón, el teclado, el latido...) y se dice el más largo y qué aplicación estaba delante. Ver
+  `docs/PARCHE_811_RESTO_DONDE.md`.
+
 <!-- SOMA_810_TURNO_CORTO -->
 ### Escritorio: el agente no deja el escritorio parado al escribir un archivo grande o al abrir una página (810)
 - Al escribir un archivo «en vivo», el Bloc de notas lo teclea en como mucho 40 pasos (con 100 KB eran 500, más de 10 s con el

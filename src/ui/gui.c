@@ -504,6 +504,21 @@ static void her_vl_pinta(int app, uint64_t c) { if (her_vl_dentro) return; her_v
 static void her_duerme(uint32_t ms) { uint64_t t = tmp_tsc(); thread_sleep(ms); t = tmp_tsc() - t; her_dormido += t; her_vl[VL_DUERME] += t; }
 static void her_duerme_agente(uint32_t ms) { uint64_t t = tmp_tsc(); thread_sleep(ms); t = tmp_tsc() - t; her_dormido += t; her_vl[VL_AGENTE] += t; }   /* SOMA_806 */
 static void her_duerme_aviso(uint32_t ms, volatile int *a) { uint64_t t = tmp_tsc(); thread_sleep_aviso(ms, a); t = tmp_tsc() - t; her_dormido += t; her_vl[VL_DUERME] += t; }
+/* SOMA_811_RESTO_DONDE: "el resto" de la vuelta (lo que no es dormir, recomponer, pintar ni volcar) se reparte en tramos con
+ * nombre. Cada marca mide lo que paso desde la anterior quitando lo que ya cuentan las otras partes; el tramo mas largo de la vuelta
+ * mas lenta sale en 'escritorio latencia', con la aplicacion delante en ese momento */
+static uint64_t her_vr_t, her_vr_cuenta, her_vr_max; static const char *her_vr_nom; static int her_vr_app = -1;
+const char *gui_vr_nom; uint32_t gui_vr_ms; int gui_vr_app = -1;
+static uint64_t her_vr_contado(void) { uint64_t c = fb_vol_ciclos - her_vl_vol0; for (int k = 0; k < VL_VUELCA; ++k) c += her_vl[k]; return c; }
+static void her_vr_empieza(void) { her_vr_t = tmp_tsc(); her_vr_cuenta = her_vr_contado(); her_vr_max = 0; her_vr_nom = 0; her_vr_app = -1; }
+static void her_vr_marca(const char *nom)
+{
+    uint64_t t = tmp_tsc(), c = her_vr_contado(), d = t - her_vr_t, o = c - her_vr_cuenta;
+    d = d > o ? d - o : 0;
+    if (d > her_vr_max) { her_vr_max = d; her_vr_nom = nom; her_vr_app = current_app; }
+    her_vr_t = t; her_vr_cuenta = c;
+}
+#define VRM(n) her_vr_marca(n)
 #define HER_MIDE(a, expr) ({ uint64_t mide_t0_ = tmp_tsc(); int mide_r_ = (expr); uint64_t mide_d_ = tmp_tsc() - mide_t0_; if (g_escm.activa) escm_pinta(&g_escm, (int)(a), escm_us(mide_d_)); her_vl_pinta((int)(a), mide_d_); mide_r_; })
 /* SOMA_802_JUEGOTECA_PARCIAL: Consolas repinta solo lo que cambio (el raton, la rejilla que se desplaza) moviendo lo que ya esta
  * en pantalla: solo si es la ventana de arriba y nada se pinta encima de ella (el dock; la barra queda fuera de las ventanas) */
@@ -562,7 +577,7 @@ static void her_duerme_atento(uint32_t ms)
     while (timer_get_uptime_ms() < fin) {
         if (kgetc_ready() || mouse_pendiente() || console_kbd_events() != kev) return;
         uint64_t r = fin - timer_get_uptime_ms();
-        thread_sleep(r < 2u ? (uint32_t)r : 2u);
+        her_duerme(r < 2u ? (uint32_t)r : 2u);             /* SOMA_811_RESTO_DONDE: dormir, no trabajo (salia como "el latido") */
     }
 }
 /* SOMA_560_ESCRITORIO_ESPERA: el bucle del escritorio dormia 1 ms por vuelta y en cada vuelta sondeaba teclado, raton y los tics:
@@ -620,12 +635,17 @@ void gui_vl_texto(char *o, uint32_t max)
         if (!gui_vl_ms[k]) continue;
         VLP(k0 ? " " : ", "); k0 = 0; VLP(N[k]); VLP(" "); VLN(gui_vl_ms[k]); VLP(" ms");
         if (k == VL_PINTA && gui_vl_app >= 0) { VLP(" (sobre todo "); VLP(gui_app_title(gui_vl_app)); VLP(", "); VLN(gui_vl_app_ms); VLP(" ms)"); }
+        if (k == VL_RESTO && gui_vr_nom && gui_vr_ms) {              /* SOMA_811_RESTO_DONDE */
+            VLP(" (sobre todo "); VLP(gui_vr_nom); VLP(", "); VLN(gui_vr_ms); VLP(" ms");
+            if (gui_vr_app >= 0 && gui_vr_app != APP_DESKTOP) { VLP(", con "); VLP(gui_app_title(gui_vr_app)); VLP(" delante"); }
+            VLP(")");
+        }
     }
     if (k0) VLP(" sin nada que destaque");
     VLP("\n");
     #undef VLP
     #undef VLN
-    gui_vl_total = 0;
+    gui_vl_total = 0; gui_vr_nom = 0; gui_vr_ms = 0; gui_vr_app = -1;
 }
 uint32_t gui_escritorio_medir(char *out, uint32_t max)
 {
@@ -895,12 +915,13 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
     while (1) {
         {   /* SOMA_800_ESCRITORIO_MEDIR: lo que trabajo la vuelta anterior (desde su principio, sin lo que durmio) */
             static uint64_t vt; uint64_t c = tmp_tsc();
-            if (g_escm_pide) { g_escm_pide = 0; escm_reinicia(&g_escm, escm_ahora_us()); fb_vol_ciclos = 0; fb_vol_max = 0; fb_vol_n = 0; escm_px0 = fb_dirty_px; escm_lat0[0] = hz_lq_stat[1]; escm_lat0[1] = hz_lq_stat[0]; escm_lat0[2] = hz_lq_stat_dir; g_escm.activa = 1; vt = 0; }
+            if (g_escm_pide) { g_escm_pide = 0; escm_reinicia(&g_escm, escm_ahora_us()); fb_vol_ciclos = 0; her_vl_vol0 = 0;   /* SOMA_811: sin esto, la vuelta salia con el volcado dado la vuelta */ fb_vol_max = 0; fb_vol_n = 0; escm_px0 = fb_dirty_px; escm_lat0[0] = hz_lq_stat[1]; escm_lat0[1] = hz_lq_stat[0]; escm_lat0[2] = hz_lq_stat_dir; g_escm.activa = 1; vt = 0; }
             if (g_escm.activa && vt && c > vt) { uint64_t tr = c - vt; escm_vuelta(&g_escm, escm_us(tr > her_dormido ? tr - her_dormido : 0)); }
             vt = c; her_dormido = 0;
         }
         {   /* SOMA_515_FLUIDEZ: cuanto tarda cada vuelta del escritorio (lo que no responde el raton): 'escritorio latencia' */
             uint64_t ahora = timer_get_uptime_ms();
+            VRM("la espera del final");                                /* SOMA_811_RESTO_DONDE */
             if (gui_lat_ult) { uint32_t d = (uint32_t)(ahora - gui_lat_ult); if (d > gui_lat_max) gui_lat_max = d; if (d >= 100u) gui_lat_lentas++; gui_lat_vueltas++;
                 uint32_t dv = her_vl_t0 ? escm_us(tmp_tsc() - her_vl_t0) / 1000u : d;   /* SOMA_806: con el mismo reloj que las partes */
                 if (dv > gui_vl_total) {                               /* SOMA_806_VUELTA_LENTA: la mas larga, y en que se fue */
@@ -909,11 +930,11 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     uint32_t suma = 0;
                     for (int k = 0; k < VL_RESTO; ++k) { gui_vl_ms[k] = escm_us(her_vl[k]) / 1000u; suma += gui_vl_ms[k]; }
                     gui_vl_ms[VL_RESTO] = d > suma ? d - suma : 0;
-                    gui_vl_total = d; gui_vl_app = her_vl_app; gui_vl_app_ms = escm_us(her_vl_app_c) / 1000u; gui_vl_cuando = ahora;
+                    gui_vl_total = d; gui_vr_nom = her_vr_nom; gui_vr_ms = escm_us(her_vr_max) / 1000u; gui_vr_app = her_vr_app; gui_vl_app = her_vl_app; gui_vl_app_ms = escm_us(her_vl_app_c) / 1000u; gui_vl_cuando = ahora;
                 } }
             gui_lat_ult = ahora;
             for (int k = 0; k < VL_N; ++k) her_vl[k] = 0;              /* SOMA_806 */
-            her_vl_app = -1; her_vl_app_c = 0; her_vl_vol0 = fb_vol_ciclos; her_vl_t0 = tmp_tsc();
+            her_vl_app = -1; her_vl_app_c = 0; her_vl_vol0 = fb_vol_ciclos; her_vl_t0 = tmp_tsc(); her_vr_empieza();
         }
         acct_set_owner(ACCT_DESKTOP);   /* PARCHE 089: el bucle y la animacion son del escritorio; cada aplicacion se cuenta al dibujarse y al recibir eventos */
         hz_tema_app(current_app);       /* SOMA_502_TEMA: lo que dibuje directamente la aplicacion activa, con su tema */
@@ -930,7 +951,9 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         her_jb_armed = 1;
 #endif
         { extern void shell_lock_drop(void); shell_lock_drop(); }             /* PARCHE 100 */
+        VRM("el principio de la vuelta");
         gui_soma_service(mouse_x, mouse_y);
+        VRM("el servicio de SOMA");
         if (g_gui_req) {                /* PARCHE 091: el agente pide la pantalla; se la cedemos en este punto seguro */
             g_gui_grant = 1;
             while (g_gui_req && g_agent_thr_on) her_duerme_agente(1);   /* SOMA_800: esperar el turno del agente no es trabajo (SOMA_806: y se cuenta aparte) */
@@ -941,6 +964,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             { uint64_t tt = tmp_tsc(); gui_turn_service(); her_vl[VL_TURNO] += tmp_tsc() - tt; }   /* SOMA_806 */
             HER_SYNC_WIN(); her_refresh_all(); fb_present();
         }
+        VRM("el turno del agente o de otro hilo");
         if (current_app == APP_SETTINGS && !her_dragging && !her_resizing && settings_tick()) {   /* SOMA_175C: Ajustes > Redes al dia */
             HER_SYNC_WIN(); her_pinta_app(APP_SETTINGS); fb_present();   /* SOMA_175C2: solo su ventana (antes */
         }                                                                                         /* se recomponia todo el escritorio) */
@@ -950,12 +974,15 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         if (current_app == APP_AGENTS && !her_dragging && !her_resizing && agentes_gui_tick()) {   /* SOMA_338_AGENTES: la mision en curso, al momento */
             HER_SYNC_WIN(); her_pinta_app(APP_AGENTS); fb_present();
         }
+        VRM("los tics de Ajustes, Discos y Agentes");
         if (current_app == APP_CONTACTOS && !her_dragging && !her_resizing && contactos_gui_tick()) {   /* SOMA_357_CONTACTOS: voz, fotos que llegan, miniaturas */
             HER_SYNC_WIN(); her_pinta_app(APP_CONTACTOS); fb_present();
         } else if (current_app != APP_CONTACTOS) (void)contactos_tick();
+        VRM("el tic de Contactos");
         if (current_app == APP_WIKI && !her_dragging && !her_resizing && wiki_gui_tick()) {    /* SOMA_438_WIKIPEDIA: el articulo y sus imagenes, la descarga */
             HER_SYNC_WIN(); her_pinta_app(APP_WIKI); fb_present();
         }
+        VRM("el tic de Wikipedia");
         if (current_app == APP_PARTITURA && !her_dragging && !her_resizing && partitura_gui_tick()) {   /* SOMA_451_PARTITURAS: lo que suena y la grabacion */
             HER_SYNC_WIN(); her_pinta_app(APP_PARTITURA); fb_present();
         } else if (current_app != APP_PARTITURA) {
@@ -965,9 +992,11 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             }
             (void)partitura_gui_tick();
         }
+        VRM("el tic de Partituras");
         if (current_app == APP_COMPRESOR && !her_dragging && !her_resizing && arc_gui_tick()) {   /* SOMA_460_COMPRESOR: el progreso y el final del trabajo */
             HER_SYNC_WIN(); her_pinta_app(APP_COMPRESOR); fb_present();
         } else if (current_app != APP_COMPRESOR) (void)arc_gui_tick();
+        VRM("el tic del Compresor");
         if (current_app == APP_MONTAJE && !her_dragging && !her_resizing && montaje_gui_tick()) {   /* SOMA_624_MONTAJE_APP: vista previa, miniaturas, exportar */
             HER_SYNC_WIN(); her_pinta_app(APP_MONTAJE); fb_present();
         } else if (current_app != APP_MONTAJE) {
@@ -977,6 +1006,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             if (mj_abierta && !hay) montaje_gui_cierra();
             mj_abierta = hay;
         }
+        VRM("el tic de Montaje");
         if (current_app == APP_PRESENTA && !her_dragging && !her_resizing && pres_gui_tick()) {   /* SOMA_633_PRES_VENTANA: cursor, cambios de la orden, autoguardado */
             HER_SYNC_WIN(); her_pinta_app(APP_PRESENTA); fb_present();
         } else if (current_app != APP_PRESENTA) {
@@ -986,17 +1016,20 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             if (pr_abierta && !hay) pres_gui_cierra();
             pr_abierta = hay;
         }
+        VRM("el tic de Presentaciones");
         if (current_app == APP_RED && !her_dragging && !her_resizing && red_gui_tick()) {     /* SOMA_437_RED: el radar y los equipos que aparecen */
             HER_SYNC_WIN(); her_pinta_app(APP_RED); fb_present();
         }
         if (current_app == APP_HOJA && !her_dragging && !her_resizing && hoja_gui_tick()) {   /* SOMA_359_HOJA_VENTANA: avisos y cambios hechos con la orden `hoja` */
             HER_SYNC_WIN(); her_pinta_app(APP_HOJA); fb_present();
         }
+        VRM("los tics de Red y Hoja");
         if (current_app == APP_MEGADRIVE && !her_dragging && !her_resizing && md_app_tick()) {   /* SOMA_372_MEGADRIVE: el cuadro nuevo del juego */
             HER_SYNC_WIN(); if (!HER_MIDE(APP_MEGADRIVE, md_app_render_rapido(win_x, win_y, win_w, win_h))) { if (!her_md_parcial(win_x, win_y, win_w, win_h)) her_pinta_app(APP_MEGADRIVE); } else if (her_es_arriba(APP_MEGADRIVE, win_x, win_y, win_w, win_h)) { her_md_pinto(); hz_lq_arriba_pintada(timer_get_uptime_ms()); }   /* SOMA_808 */   /* SOMA_801: el cuadro del juego, tambien */   /* SOMA_743: solo la imagen, si es lo unico que cambio */
             if (md_app_sincro()) { uint64_t r0 = arch_cycle_counter(); (void)fb_espera_retrazo(); md_app_retrazo(arch_cycle_counter() - r0); }   /* SOMA_725_CONSOLAS_REVISION: el cuadro, sin cortes (SOMA_796_CAMINO: y lo que tarda, para medir) */
             fb_present();
         }
+        VRM("el cuadro de la Juegoteca");
         if (current_app == APP_DESCARGAS && !her_dragging && !her_resizing && gestor_app_tick()) {   /* SOMA_733_GESTOR_DESCARGAS: el avance */
             HER_SYNC_WIN(); her_pinta_app(APP_DESCARGAS); fb_present();
         }
@@ -1012,6 +1045,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         if (!her_dragging && !her_resizing && ssh_app_tick() && current_app == APP_SSH) {   /* SOMA_370_SSH: la salida del equipo (la sesion sigue aunque la ventana no este delante) */
             HER_SYNC_WIN(); her_pinta_app(APP_SSH); fb_present();
         }
+        VRM("los tics de Descargas, Calculadora, Minero, VPN y SSH");
         if (current_app == APP_DOCUMENTO && !her_dragging && !her_resizing && doc_gui_tick()) {   /* SOMA_368_DOCUMENTOS: avisos, la IA y cambios hechos con la orden `documento` */
             HER_SYNC_WIN(); her_pinta_app(APP_DOCUMENTO); fb_present();
         }
@@ -1030,6 +1064,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 her_open_app(APP_WEB_BROWSER, cur_w, cur_h); HER_SYNC_WIN(); browser_load_url(url); her_refresh_all(); fb_present();
             } else if (ntk) { HER_SYNC_WIN(); her_pinta_app(APP_NOTICIAS); fb_present(); }
         }
+        VRM("los tics de Documentos y Noticias");
         {   /* SOMA_333_SALIDA: lo que imprime el programa que lanzo el programador (se recoge aunque su ventana no este delante) */
             static uint64_t cr_t, cr_full; uint64_t t = timer_get_uptime_ms();
             if (t - cr_t >= 50 && !her_dragging && !her_resizing) {
@@ -1039,6 +1074,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 else if (cr == 1 && t - cr_full >= 250) { cr_full = t; HER_SYNC_WIN(); her_refresh_all(); fb_present(); }
             }
         }
+        VRM("el tic del Programador");
         if (tbg_state == 2) {           /* SOMA_175B3: termino una orden lenta del terminal */
             int old_slot = her_term_live;
             if (her_tbg_slot > 0 && her_tbg_slot < 16 && her_term_sessions[her_tbg_slot].used)
@@ -1084,12 +1120,15 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             uint64_t t = timer_get_uptime_ms();
             if (t - py_last >= 50) { py_last = t; if (tbg_stream()) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); } }
         }
+        VRM("las \303\263rdenes del Terminal");
         if (cola_tick(2500u)) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }   /* SOMA_496_COLA: pausas, Paint en segundo plano, la siguiente */
         term_ui_foco(current_app == APP_TERMINAL_SHELL);                 /* SOMA_681_QUIETA: sin foco, el cursor no parpadea */
         if (term_cola_tick()) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }      /* SOMA_679_PESTANAS_VIVAS: lo apuntado en las Terminales */
+        VRM("la cola y las Terminales");
         if (hz_fondo_tick(fb_get_width(), fb_get_height())) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }   /* SOMA_501_FONDO */
         if (esc_tick(fb_get_width(), fb_get_height())) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }      /* SOMA_771_ESCRITORIO */
         if (dock_tick()) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }                                     /* SOMA_772_DOCK */
+        VRM("el fondo, el escritorio y el dock");
         {   /* SOMA_649_TERMINAL_VIVA: mientras SOMA (pedida desde la Terminal) o una orden lenta trabajan, la linea dice que pasa */
             static uint64_t tv_t, tv_ini; static int tv_on;
             int mis = g_term_mis_slot >= 0 && g_agent_thr_on && !g_agent_thr_done;
@@ -1118,6 +1157,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 }
             } else if (tv_on) { tv_on = 0; for (int z = 0; z < 16; z++) term_set_estado_en(z, ""); HER_SYNC_WIN(); her_refresh_all(); fb_present(); }
         }
+        VRM("la l\303\255nea de estado de la Terminal");
         if (g_agent_thr_done) {         /* PARCHE 091: la mision termino */
             agent_turn_finish();
             HER_SYNC_WIN(); her_refresh_all(); fb_present();
@@ -1183,6 +1223,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             continue;
         }
 
+        VRM("el final de la misi\303\263n y la primera espera");
         gui_desktop_live = 1;
         if (her_borde_tick()) fb_present();                     /* SOMA_452_BORDE_VIVO: el destello del borde avanza (sin repintar) */
         if (hz_soma_tick(cur_w, cur_h)) fb_present();           /* SOMA_478_HZ_SOMA: solo la barra (no se abre nada ni cambia el foco) */
@@ -1202,6 +1243,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             HER_SYNC_WIN(); her_refresh_all(); fb_present();
             continue;
         }
+        VRM("el borde, la barra y los ajustes");
         her_mru_tick();                                         /* SOMA_470_HZ_IDENT */
         if (hz_pet) {                                           /* SOMA_470_HZ_IDENT: escritorio ventanas | escritorio prueba todas */
             hz_atiende_peticion(cur_w, cur_h);
@@ -1258,6 +1300,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             fb_present();
             continue;
         }
+        VRM("bloqueo, reposo y pantallas completas");
         int her_super = (int)console_take_super();
         if (hz_super_pedido) { hz_super_pedido = 0; her_super = 1; }   /* SOMA_471_HZ_BARRA: el campo de la barra */
         if (hz_abierto_pedido) { hz_abierto_pedido = 0; if (!gui_bloqueo_activo) { hz_todo_abierto(); her_refresh_all(); } }   /* SOMA_474_HZ_ABIERTO */
@@ -1284,6 +1327,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             continue;
         }
 
+        VRM("la tecla Windows y los paneles");
         /* SOMA_152_WEB_FLUIDO: fotograma solo de la ventana del navegador (sin recomponer el escritorio) */
         int her152_full = 0;
         if (her152_fast) {
@@ -1311,6 +1355,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 }
             }
         }
+        VRM("el fotograma del navegador");
         /* --- el latido del escritorio: recompone la pantalla a su ritmo (her152_period) --- */
         if (her152_full || now - her_last_anim >= her152_period) {
             her_last_anim = now;
@@ -1322,11 +1367,13 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 thread_yield();                                 /* el coste del latido (h155_cost) se queda el del ultimo completo: el ritmo no cambia */
                 goto hz_lq_fin;
             }
+            VRM("el latido: decidir");
             uint64_t pf0 = timer_get_uptime_ms(); (void)pf0;
             her_eco_period = her152_period;
             her_bc_en_latido = 1;                               /* SOMA_558_PROGRAMAR_QUIETO: solo aqui se guardan las copias */
             {   int32_t zx, zy, zw, zh;                         /* SOMA_807_RECOMPONER_ZONA: solo cambiaron algunas ventanas: lo suyo */
                 if (!(hz_lq_zona(now, &zx, &zy, &zw, &zh) && her_refresh_zona(zx, zy, zw, zh))) her_refresh_all(); }
+            VRM("el latido: recomponer");
             hz_lq_vguarda();                                    /* SOMA_807: las versiones de este latido */
             her_bc_en_latido = 0;
             mouse_draw_cursor(mouse_x, mouse_y);
@@ -1334,7 +1381,9 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             if (ver_now) her_eco_stat[5] += fb_debug_verify(0x00000000);
             { uint64_t tp = tmp_tsc(); fb_present(); tmp_pf[4] += tmp_tsc() - tp; }
             if (ver_now) { her_eco_stat[6] += fb_debug_vram_diff(); her_eco_stat[7]++; }
+            VRM("el latido: volcar");
             her_bc_baseline();
+            VRM("el latido: copias de referencia");
             if (tmp_pfn >= 60) {                                         /* SOMA_164B: medias de 60 fotogramas para 'orbe' */
                 for (int q = 0; q < 8; q++) { orb_perf_last[q] = tmp_pf[q] / tmp_pfn; orb_perf_last[8 + q] = tmp_rd[q] / tmp_pfn; tmp_pf[q] = 0; tmp_rd[q] = 0; }
                 orb_perf_period = her152_period; orb_perf_windows = (uint32_t)her_num_windows; tmp_pfn = 0;
@@ -1351,10 +1400,11 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                  * encadenarian). Si cabe, el periodo ya limita la CPU del escritorio y dormir solo retrasaba el raton y las teclas: un
                  * fotograma de 30 ms dejaba la pantalla quieta 60 ms. */
                 if (fc >= her152_period && fc >= 8u && !her_dragging && !her_resizing) { her_duerme_atento((uint32_t)(fc > 100u ? 100u : fc)); fc = 0; }   /* SOMA_405_HILOS_JUSTOS: dormir atento (y abajo solo cede) */
-                if (fc >= her152_period && fc >= 8u && !her_dragging && !her_resizing) thread_sleep((uint32_t)(fc > 100u ? 100u : fc)); else thread_yield();
+                if (fc >= her152_period && fc >= 8u && !her_dragging && !her_resizing) her_duerme((uint32_t)(fc > 100u ? 100u : fc)); else thread_yield();   /* SOMA_811: dormir es dormir */
             }
         }
         hz_lq_fin:;                                             /* SOMA_545_LATIDO_QUIETO */
+        VRM("ceder la CPU tras el latido (otro hilo la tuvo)");   /* thread_yield: lo que tarde en volver es de otro hilo de este nucleo */
 
         if (now - last_clock_time >= 1000) {
             /* SOMA_399_RELOJ_FANTASMA: aqui se pintaban cada segundo la hora y la bateria de la antigua barra de abajo (x=140 y x=270),
@@ -1434,6 +1484,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             }
         }
 
+        VRM("Captura, C\303\241mara, Grabadora, Paint y Monitor");
         if (now - last_cursor_time >= 400) {
             cursor_visible = !cursor_visible;
             last_cursor_time = now;
@@ -1972,6 +2023,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             fb_present();
         }
 
+        VRM("el rat\303\263n");
         if (kgetc_ready()) {
             char c = kgetc();
             if (c == 27 && timer_get_uptime_ms() - hz_cierre_ms < 250u) continue;   /* SOMA_472_HZ_CAMPO: el Esc que cerro una superficie no llega a la ventana */
@@ -2666,6 +2718,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 }
             }
         }
+        VRM("el teclado");
         /* SOMA_PARCHE_007_IDLE: la animacion ya esta limitada por tiempo (33 ms) y el reloj
          * a 1 s; entre medias solo se sondean teclado y raton. Dormir 1 ms deja correr a idle. */
         {   /* SOMA_560_ESCRITORIO_ESPERA: hasta el siguiente latido (como mucho 8 ms) o hasta que llegue algo */
