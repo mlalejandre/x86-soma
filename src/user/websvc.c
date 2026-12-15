@@ -197,6 +197,7 @@ static void fill_state(void)
     S->focus_text = P->focus != 0; S->alert_pending = P->alert_pending;
     if (P->scroll_req) { S->scroll_req += P->scroll_req; P->scroll_req = 0; }   /* SOMA_203: suma acumulada; el nucleo aplica la diferencia (antes se repetia la ultima peticion con cada estado) */
     S->inner_scroll = !P->lay_busy && (scan_flags() & 2) != 0;
+    S->sel_on = P->lay && !P->lay_busy && wl_sel_has(P->lay);                        /* SOMA_818_SELECCION */
     S->img_ok = P->img_ok; S->img_fail = P->img_fail; S->nimg = P->nimg; S->heap_used = (uint32_t)(h_used >> 10);
     scopy(S->url, P->url, sizeof S->url); scopy(S->title, P->title, sizeof S->title); scopy(S->status, wp_status(P), sizeof S->status);
     scopy(S->alert_msg, P->alert_msg, sizeof S->alert_msg);
@@ -427,6 +428,12 @@ static void run_cmd(void)
     case W3C_FIND: wp_find_scroll(P, d); break;
     case W3C_ZOOM: { int z = a[0] < 30 ? 30 : a[0] > 300 ? 300 : a[0]; if (z != g_wc_zoom) { g_wc_zoom = z; P->need_style = 1; } break; }   /* SOMA_532_ZOOM */
     case W3C_ALERT_ACK: P->alert_pending = 0; break;
+    case W3C_SEL: (void)wp_sel(P, a[0], a[1], a[2]); break;                          /* SOMA_818_SELECCION */
+    case W3C_SEL_TEXT: {
+        static char t[W3_REPLY_MAX];
+        int n = wp_sel_text(P, t, sizeof t);
+        reply(n > 0 ? 1 : 0, t, n > 0 ? (uint32_t)n : 0); break;
+    }
     case W3C_INNER_SCROLL:                             /* SOMA_203: si ninguna caja bajo el cursor puede moverse mas, la rueda es de la pagina */
         if (P->lay && !P->lay_busy && wl_inner_scroll(P->lay, a[0], a[1], a[2])) reply(1, 0, 0);
         else __atomic_add_fetch(&P->scroll_req, a[2], __ATOMIC_RELEASE);

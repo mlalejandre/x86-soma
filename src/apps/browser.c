@@ -144,7 +144,7 @@ static void on_gui_stack(void (*fn)(void *), void *arg)
 
 /* ------------------------------------------------------------ estado */
 struct tab { char url[2048]; char title[64]; int scroll; struct wp_hist hist[WP_HIST]; int hn, hpos; };
-enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT };
+enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY };   /* SOMA_818: J_SEL, J_COPY */
 struct job { int type, a, b, c; char *s; };
 
 static struct wpage *s_pg;
@@ -514,6 +514,54 @@ static void media_check350(struct wpage *p) { (void)p; }
 static void r3_pull_hist(struct wpage *p) { (void)p; }
 #endif
 
+/* ------------------------------------------------------------ SOMA_818_SELECCION: seleccionar y copiar texto
+ * Pulsar en la pagina pone el ancla; arrastrar mas de 4 px selecciona (y, pasado el borde de la vista, desplaza); doble clic
+ * elige la palabra y triple clic el parrafo (arrastrando despues, por palabras o parrafos); Mayus+clic alarga la seleccion;
+ * Ctrl+A todo; Ctrl+C o el menu del boton derecho copian. La seleccion la lleva el motor (web_layout.c, wl_sel); aqui solo se
+ * piden los cambios al hilo trabajador, como el resto de eventos. */
+static volatile int s_sel_arm, s_sel_drag, s_sel_ext, s_sel_ex, s_sel_ey;   /* el boton sigue pulsado; ya se arrastra; extension pendiente */
+static int s_sel_mx0, s_sel_my0, s_clicks;
+static uint32_t s_sel_copias;                                    /* para las pruebas: textos copiados */
+static void sel_cmd(struct wpage *p, int kind, int x, int y)    /* hilo trabajador */
+{
+#if defined(__x86_64__)
+    if (s_r3) { int32_t a[3] = { kind, x, y }; (void)web_r3_send(W3C_SEL, a, 3, 0, 0); return; }
+#endif
+    (void)wp_sel(p, kind, x, y);
+}
+static int sel_hay(struct wpage *p)
+{
+#if defined(__x86_64__)
+    if (s_r3) { const struct w3_state *st = web_r3_state(); return st && st->sel_on; }
+#endif
+    return p && p->lay && !p->lay_busy && wl_sel_has(p->lay);
+}
+static int sel_texto(struct wpage *p, char *out, uint32_t max, uint32_t espera_ms)
+{
+    if (!out || max < 2) return 0;
+    out[0] = 0;
+#if defined(__x86_64__)
+    if (s_r3) { int n = web_r3_call(W3C_SEL_TEXT, 0, 0, 0, 0, out, max - 1, espera_ms); if (n < 0) n = 0; out[n] = 0; return n; }
+#endif
+    (void)espera_ms;
+    return wp_sel_text(p, out, max);
+}
+static int campo_activo(struct wpage *p)                          /* un campo de texto tiene el foco: Ctrl+A y Ctrl+C son suyos */
+{
+#if defined(__x86_64__)
+    if (s_r3) { const struct w3_state *st = web_r3_state(); return st && st->focus_text; }
+#endif
+    return p && p->focus != 0;
+}
+#define SEL_COPIA_MAX CLIP_TEXT_MAX
+static void sel_copia(struct wpage *p)                            /* hilo trabajador */
+{
+    char *b = (char *)kmalloc(SEL_COPIA_MAX); if (!b) return;
+    int n = sel_texto(p, b, SEL_COPIA_MAX, 3000);
+    if (n > 0 && clip_set_text(b, (uint32_t)n) >= 0) { s_sel_copias++; clip_toast("Texto copiado"); }
+    kfree(b);
+}
+
 /* ------------------------------------------------------------ cola de trabajos */
 static void start_worker(void);
 static int q_push(int type, int a, int b, int c, const char *s)
@@ -566,6 +614,8 @@ static void run_job(struct job *j)
     case J_RELOAD: s_job_busy = 1; wp_navigate(p, p->url, WPN_RELOAD); s_job_busy = 0; break;
     case J_CLICK: wp_mouse_click(p, j->a, j->b, j->c & 15, (j->c >> 4) & 15, (j->c >> 8) & 1); break;
     case J_KEY: wp_key(p, j->a, j->s ? j->s : "", j->c); break;
+    case J_SEL: sel_cmd(p, j->a, j->b, j->c); break;                         /* SOMA_818_SELECCION */
+    case J_COPY: sel_copia(p); break;
     case J_SELECT: if (p->dd_sel) wp_select_choose(p, p->dd_sel, j->a); break;
     case J_EVAL: { char o[64]; wp_eval_js(p, j->s ? j->s : "", o, sizeof o); break; }
     case J_FIND: wp_find_scroll(p, j->s ? j->s : ""); break;
@@ -702,6 +752,7 @@ static void worker_run(void)
         if (s_pg && now - s_last_render < 4000) {
             if (s152_hover_deferred && s152_tgt < 0 && now - s152_scroll_ms >= 150) { s152_hover_deferred = 0; s_move_pending = 1; }   /* SOMA_152 */
             if (s_move_pending) { s_move_pending = 0; if (s_pg->lay) wp_mouse_move(s_pg, s_move_x + s_pg->sx, s_move_y + s_pg->sy); }
+            if (s_sel_ext) { s_sel_ext = 0; sel_cmd(s_pg, WSEL_EXTEND, s_sel_ex, s_sel_ey); }   /* SOMA_818_SELECCION: lo ultimo del arrastre */
             next = wp_tick(s_pg, now);
             if (next < 2) next = 2;
             if (next > 40) next = 40;
@@ -998,9 +1049,10 @@ static uint64_t page_key(struct wpage *p, int w, int h, int include_sy)
 }
 
 /* ------------------------------------------------------------ PARCHE 085: menu del boton derecho */
-enum { CM_SAVE_IMG = 0, CM_COPY_IMG, CM_COPY_URL, CM_BACK, CM_FWD, CM_RELOAD, CM_COPY_LINK };
-static int s_cm_open, s_cm_x, s_cm_y, s_cm_n, s_cm_hl = -1; static int s_cm_items[8];
+enum { CM_SAVE_IMG = 0, CM_COPY_IMG, CM_COPY_URL, CM_BACK, CM_FWD, CM_RELOAD, CM_COPY_LINK, CM_COPY_SEL, CM_SEARCH_SEL };   /* SOMA_818: copiar y buscar lo seleccionado */
+static int s_cm_open, s_cm_x, s_cm_y, s_cm_n, s_cm_hl = -1; static int s_cm_items[16];   /* SOMA_818: con seleccion, imagen y enlace llegan a 9 */
 static char s_cm_img[512], s_cm_link[512];
+static char s_cm_sel[256], s_cm_sel_lbl[96];                            /* SOMA_818_SELECCION: el principio de lo seleccionado */
 static const char *cm_label(int id)
 {
     switch (id) {
@@ -1008,6 +1060,8 @@ static const char *cm_label(int id)
     case CM_COPY_IMG: return "Copiar imagen";
     case CM_COPY_URL: return "Copiar direcci\303\263n de la imagen";
     case CM_COPY_LINK: return "Copiar direcci\303\263n del enlace";
+    case CM_COPY_SEL: return "Copiar";
+    case CM_SEARCH_SEL: return s_cm_sel_lbl;
     case CM_BACK: return "Atr\303\241s";
     case CM_FWD: return "Adelante";
     default: return "Recargar";
@@ -1015,6 +1069,7 @@ static const char *cm_label(int id)
 }
 #define CM_W 250
 #define CM_IH 30
+static int cm_grupo(int id) { return id == CM_COPY_SEL || id == CM_SEARCH_SEL ? 0 : id <= CM_COPY_URL ? 1 : id == CM_COPY_LINK ? 2 : 3; }   /* SOMA_818: una raya entre grupos */
 static void cm_geom(int *x, int *y, int *h, int wx, int wy, int ww, int wh)
 {
     *h = s_cm_n * CM_IH + 12; *x = s_cm_x; *y = s_cm_y;
@@ -1035,15 +1090,48 @@ static void cm_render(int wx, int wy, int ww, int wh)
         int iy = y + 6 + i * CM_IH, id = s_cm_items[i];
         int dis = (id == CM_BACK && !wp_can_back(s_pg)) || (id == CM_FWD && !wp_can_fwd(s_pg));
         if (i == s_cm_hl && !dis) fb_fill_rounded_rect(x + 6, iy, CM_W - 12, CM_IH, 7, 0x00243352);
-        if (i > 0 && (id == CM_BACK || id == CM_COPY_LINK) && s_cm_items[i - 1] < CM_BACK) fb_fill_rect((uint32_t)(x + 12), (uint32_t)(iy - 1), CM_W - 24, 1, 0x002A3446);
+        if (i > 0 && cm_grupo(id) != cm_grupo(s_cm_items[i - 1])) fb_fill_rect((uint32_t)(x + 12), (uint32_t)(iy - 1), CM_W - 24, 1, 0x002A3446);
         /* iconitos */
         int ix = x + 22, icy = iy + CM_IH / 2; uint32_t ic = dis ? 0xFF475569u : 0xFFAEB8C8u;
         if (id == CM_SAVE_IMG) { fb_stroke_rrect_aa(ix - 7, icy - 7, 14, 14, 2, ic); fb_fill_rect((uint32_t)(ix - 3), (uint32_t)(icy - 7), 6, 4, ic & 0xFFFFFF); }
-        else if (id == CM_COPY_IMG || id == CM_COPY_URL || id == CM_COPY_LINK) { fb_stroke_rrect_aa(ix - 6, icy - 4, 10, 11, 2, ic); fb_stroke_rrect_aa(ix - 3, icy - 7, 10, 11, 2, ic); }
+        else if (id == CM_SEARCH_SEL) { fb_stroke_rrect_aa(ix - 7, icy - 7, 11, 11, 6, ic); fb_line_aa((ix + 2) * 16, (icy + 2) * 16, (ix + 6) * 16, (icy + 6) * 16, 24, ic); }
+        else if (id == CM_COPY_IMG || id == CM_COPY_URL || id == CM_COPY_LINK || id == CM_COPY_SEL) { fb_stroke_rrect_aa(ix - 6, icy - 4, 10, 11, 2, ic); fb_stroke_rrect_aa(ix - 3, icy - 7, 10, 11, 2, ic); }
         else if (id == CM_BACK || id == CM_FWD) { int sg = id == CM_BACK ? -1 : 1; fb_line_aa((ix - sg * 5) * 16, icy * 16, (ix + sg * 5) * 16, icy * 16, 22, ic); fb_line_aa((ix + sg * 5) * 16, icy * 16, (ix + sg * 1) * 16, (icy - 4) * 16, 22, ic); fb_line_aa((ix + sg * 5) * 16, icy * 16, (ix + sg * 1) * 16, (icy + 4) * 16, 22, ic); }
         else { fb_stroke_rrect_aa(ix - 6, icy - 6, 12, 12, 6, ic); }
         tx(x + 40, iy + 7, cm_label(id), (int)wu_strlen(cm_label(id)), 13, dis ? 0x00475569 : C_TXT, 0);
     }
+}
+/* SOMA_818_SELECCION: «Buscar "..." en la web»: una linea, los blancos juntos, como mucho 22 caracteres y puntos suspensivos */
+static void cm_sel_etiqueta(void)
+{
+    char t[64]; int n = 0, cars = 0, sp = 0, corta = 0;
+    for (const char *q = s_cm_sel; *q; q++) {
+        unsigned char c = (unsigned char)*q;
+        if (c == '\n' || c == '\t' || c == '\r' || c == ' ') { sp = n > 0; continue; }
+        if ((c & 0xC0) != 0x80) { if (cars + sp >= 22) { corta = 1; break; } if (sp) { t[n++] = ' '; cars++; sp = 0; } cars++; }
+        if (n >= (int)sizeof t - 8) { corta = 1; break; }
+        t[n++] = (char)c;
+    }
+    while (n > 0 && ((unsigned char)t[n - 1] & 0xC0) == 0xC0) n--;   /* nunca medio caracter */
+    t[n] = 0;
+    wu_copy(s_cm_sel_lbl, "Buscar \342\200\234", sizeof s_cm_sel_lbl);
+    uint32_t l = wu_strlen(s_cm_sel_lbl); wu_copy(s_cm_sel_lbl + l, t, sizeof s_cm_sel_lbl - l);
+    l = wu_strlen(s_cm_sel_lbl); wu_copy(s_cm_sel_lbl + l, corta ? "\342\200\246\342\200\235 en la web" : "\342\200\235 en la web", sizeof s_cm_sel_lbl - l);
+}
+static void cm_busca_sel(void)                                          /* en una pestana nueva, como Chrome */
+{
+    static const char H[] = "0123456789ABCDEF";
+    char u[1024]; uint32_t n = 0; const char *pre = "https://html.duckduckgo.com/html/?q=";
+    wu_copy(u, pre, sizeof u); n = wu_strlen(u); int sp = 0;
+    for (const char *q = s_cm_sel; *q && n + 4 < sizeof u; q++) {
+        unsigned char c = (unsigned char)*q;
+        if (c <= ' ') { sp = n > wu_strlen(pre); continue; }
+        if (sp) { u[n++] = '+'; sp = 0; }
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~') u[n++] = (char)c;
+        else { u[n++] = '%'; u[n++] = H[c >> 4]; u[n++] = H[c & 15]; }
+    }
+    u[n] = 0;
+    if (n > wu_strlen(pre)) { if (s_ntabs < MAX_TABS) q_push(J_NEWTAB, 0, 0, 0, u); else q_push(J_LOAD, 0, 0, 0, u); }
 }
 struct rclick_args { struct wpage *p; int px, py; struct wnode *node, *link; };
 static void rclick_thunk(void *v) { struct rclick_args *a = (struct rclick_args *)v; a->link = 0; if (s_r3) { a->node = r3_right_hit(a->p, a->px, a->py, &a->link); return; } /* SOMA_203 */ a->node = wl_hit(a->p->lay, a->px, a->py, &a->link, 0); }
@@ -1053,7 +1141,11 @@ int browser_right_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, 
     if (!s_inited || !s_pg) return 0;
     if (savedlg_active()) return 0;
     struct wpage *p = s_pg; struct geo g; geo_of(&g, (int)win_x, (int)win_y, (int)win_w, (int)win_h);
-    s_cm_n = 0; s_cm_img[0] = 0; s_cm_link[0] = 0; s_cm_hl = -1;
+    s_cm_n = 0; s_cm_img[0] = 0; s_cm_link[0] = 0; s_cm_hl = -1; s_cm_sel[0] = 0;
+    if (sel_hay(p) && !wv_activo() && p->phase == WP_IDLE) {             /* SOMA_818_SELECCION: lo seleccionado, primero (como Chrome) */
+        int n = sel_texto(p, s_cm_sel, sizeof s_cm_sel, 800);
+        if (n > 0) { cm_sel_etiqueta(); s_cm_items[s_cm_n++] = CM_COPY_SEL; s_cm_items[s_cm_n++] = CM_SEARCH_SEL; }
+    }
     if (in_r(mx, my, g.vx, g.vy, g.vw - SB_W, g.vh) && p->lay && !p->lay_busy && !wv_activo()) {   /* SOMA_289_VISOR: en el visor no hay elementos */
         struct rclick_args ra = { p, mx - g.vx + p->sx, my - g.vy + p->sy, 0, 0 }; on_gui_stack(rclick_thunk, &ra);
         const char *src = ra.node ? wl_img_src(ra.node) : 0;
@@ -1084,6 +1176,8 @@ static int cm_click(int32_t mx, int32_t my, int wx, int wy, int ww, int wh)
     case CM_COPY_IMG: if (wp_img_get(s_pg, s_cm_img, &px, &w, &hh, 0, 0) && clip_set_image(px, w, hh) >= 0) clip_toast("Imagen copiada"); break;
     case CM_COPY_URL: clip_set_text(s_cm_img, 0); clip_toast("Direcci\303\263n de la imagen copiada"); break;
     case CM_COPY_LINK: clip_set_text(s_cm_link, 0); clip_toast("Direcci\303\263n del enlace copiada"); break;
+    case CM_COPY_SEL: q_push(J_COPY, 0, 0, 0, 0); break;                    /* SOMA_818_SELECCION: entero (aqui solo esta el principio) */
+    case CM_SEARCH_SEL: cm_busca_sel(); break;
     case CM_BACK: if (wp_can_back(s_pg)) q_push(J_BACK, 0, 0, 0, 0); break;
     case CM_FWD: if (wp_can_fwd(s_pg)) q_push(J_FWD, 0, 0, 0, 0); break;
     default: q_push(J_RELOAD, 0, 0, 0, 0); break;
@@ -1469,6 +1563,11 @@ void browser_handle_key(char c)
         if (k == 27) { s_pg->dd_sel = 0; s_dd_hl = -1; return; }
     }
     if (wv_activo()) { if (k < 0x80) (void)wv_tecla(c); return; }        /* SOMA_289_VISOR: el teclado es del visor */
+    {   /* SOMA_818_SELECCION: Ctrl+C copia lo seleccionado y Ctrl+A lo selecciona todo (salvo en un campo de texto, que son suyos) */
+        int ctrl = keyboard_ctrl_held();
+        if ((k == 3 || ((k == 'c' || k == 'C') && ctrl)) && !campo_activo(s_pg)) { if (sel_hay(s_pg)) q_push(J_COPY, 0, 0, 0, 0); return; }
+        if (((k == 1 && ctrl) || ((k == 'a' || k == 'A') && ctrl)) && !campo_activo(s_pg)) { q_push(J_SEL, WSEL_ALL, 0, 0, 0); return; }
+    }
     if (k == '/' && !s_pg->focus) { s_find_open = 1; return; }
     if (k == 0x100) { q_push(J_KEY, 0x100, 0, 0, u); return; }
     q_push(J_KEY, k, 0, 0, u);
@@ -1553,9 +1652,16 @@ int browser_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y,
         s_dd_hl = -1;
     }
     uint64_t now = web_now_ms(); int dbl = 0;
-    if (now - s_last_click_t < 400 && (mx - s_last_cx) * (mx - s_last_cx) + (my - s_last_cy) * (my - s_last_cy) < 36) dbl = 1;
-    s_last_click_t = dbl ? 0 : now; s_last_cx = mx; s_last_cy = my;
-    q_push(J_CLICK, mx - g.vx + p->sx, my - g.vy + p->sy, 0 | (dbl << 8), 0);
+    /* SOMA_818_SELECCION: uno, dos o tres clics seguidos en el mismo sitio (el cuarto vuelve a ser uno) */
+    if (now - s_last_click_t < 400 && (mx - s_last_cx) * (mx - s_last_cx) + (my - s_last_cy) * (my - s_last_cy) < 36) s_clicks = s_clicks >= 3 ? 1 : s_clicks + 1;
+    else s_clicks = 1;
+    dbl = s_clicks == 2;
+    s_last_click_t = now; s_last_cx = mx; s_last_cy = my;
+    int dx = mx - g.vx + p->sx, dy = my - g.vy + p->sy;
+    q_push(J_CLICK, dx, dy, 0 | (dbl << 8), 0);
+    if (s_clicks == 1 && keyboard_shift_held() && sel_hay(p)) q_push(J_SEL, WSEL_EXTEND, dx, dy, 0);
+    else q_push(J_SEL, s_clicks == 3 ? WSEL_PARA : s_clicks == 2 ? WSEL_WORD : WSEL_START, dx, dy, 0);
+    s_sel_arm = 1; s_sel_drag = 0; s_sel_mx0 = mx; s_sel_my0 = my;
     return 0;
 }
 
@@ -1601,6 +1707,24 @@ void browser_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint3
         return;
     }
     int inview = in_r(mx, my, g.vx, g.vy, g.vw - SB_W, g.vh) && !p->alert_pending;
+    if (s_sel_arm) {                                                      /* SOMA_818_SELECCION: arrastre que selecciona */
+        if (!held) { s_sel_arm = 0; s_sel_drag = 0; }
+        else {
+            int ddx = mx - s_sel_mx0, ddy = my - s_sel_my0;
+            if (!s_sel_drag && ddx * ddx + ddy * ddy > 16) s_sel_drag = 1;
+            if (s_sel_drag) {
+                int borde = 0;                                            /* pasado el borde de la vista: la pagina se desplaza */
+                if (my < g.vy + 8) borde = -((g.vy + 8 - my) / 2 + 4); else if (my > g.vy + g.vh - 8) borde = (my - (g.vy + g.vh - 8)) / 2 + 4;
+                if (borde) { if (borde < -60) borde = -60; if (borde > 60) borde = 60; wp_scroll_by(p, 0, borde); s152_input_ms = web_now_ms(); }
+                int cx = mx < g.vx ? g.vx : mx > g.vx + g.vw - SB_W - 1 ? g.vx + g.vw - SB_W - 1 : mx;
+                int cy = my < g.vy ? g.vy : my > g.vy + g.vh - 1 ? g.vy + g.vh - 1 : my;
+                s_sel_ex = cx - g.vx + p->sx; s_sel_ey = cy - g.vy + p->sy; s_sel_ext = 1;
+                s_last_render = web_now_ms(); s_hover_href[0] = 0;
+                set_cursor(CURSOR_TEXT);
+                return;
+            }
+        }
+    }
     if (s_sb_drag) { if (held) { sb_to(&g, my); s152_input_ms = web_now_ms(); } else s_sb_drag = 0; }
     if (wheel && inview && keyboard_ctrl_held()) { browser_zoom(wheel > 0 ? 1 : -1); s_last_render = web_now_ms(); return; }   /* SOMA_532_ZOOM: Ctrl + rueda */
     if (wheel && inview && p->lay && !p->lay_busy && wl_inner_scroll(p->lay, mx - g.vx + p->sx, my - g.vy + p->sy, -wheel * SOMA_WEB_WHEEL_PX)) { s_last_render = web_now_ms(); s152_input_ms = s_last_render; }   /* SOMA_181: cajas con overflow:auto */
@@ -1640,4 +1764,91 @@ int browser_is_loading(void)
 {
     if (!s_inited || !s_pg) return 0;
     return s_job_busy || s_qh != s_qt || s_pg->phase == WP_FETCH || s_pg->phase == WP_RES || s_pg->phase == WP_SCRIPT;
+}
+
+/* SOMA_818_SELECCION: Ctrl+C, Ctrl+X y Ctrl+V los recoge el escritorio (gui.c, portapapeles) antes que el navegador: llegan aqui.
+ * Copiar: la direccion si se esta editando; si no, lo seleccionado en la pagina. Pegar: en la direccion, en la busqueda o, si no,
+ * en el campo de la pagina que tenga el foco (como si se escribiera). */
+int browser_clip_op(int op)
+{
+    ensure_init(); if (!s_pg) return 0;
+    s_last_render = web_now_ms(); s152_input_ms = s_last_render;
+    if (op == CLIP_OP_COPY || op == CLIP_OP_CUT) {
+        if (s_url_focus) {
+            clip_set_text(s_url, (uint32_t)s_url_len); clip_toast("Direcci\303\263n copiada");
+            if (op == CLIP_OP_CUT && s_url_all) { s_url_len = s_url_cur = 0; s_url[0] = 0; s_url_all = 0; }
+            return 1;
+        }
+        if (s_find_open) return 1;
+        if (sel_hay(s_pg)) { q_push(J_COPY, 0, 0, 0, 0); return 1; }
+        if (!campo_activo(s_pg)) clip_toast("Selecciona texto para copiarlo (arrastrando, o con doble clic)");
+        return 1;
+    }
+    if (op == CLIP_OP_PASTE) {                                           /* como antes: equivale a escribir el texto */
+        uint32_t n = 0; const char *t = clip_text(&n);
+        if (!t || n == 0) { clip_toast("El portapapeles est\303\241 vac\303\255o"); return 1; }
+        for (uint32_t i = 0; i < n && i < 2000; i++) {
+            char ch = t[i];
+            if (ch == '\n' || ch == '\r' || ch == '\t') ch = ' ';
+            if ((uint8_t)ch < 32) continue;
+            browser_handle_key(ch);
+        }
+        return 1;
+    }
+    return 0;
+}
+
+/* SOMA_818_SELECCION: 'navegador seleccion': prueba de punta a punta con el motor de verdad (aislado en x86_64). Abre una pagina,
+ * hace doble clic en una palabra, arrastra por una linea y selecciona todo, y mira lo que llega al portapapeles cada vez. */
+static int sp_espera_idle(uint32_t ms)
+{
+    for (uint32_t t = 0; t < ms; t += 50) {
+        thread_sleep(50);
+        if (!browser_is_loading() && s_qh == s_qt && !s_job_busy && s_pg && s_pg->phase == WP_IDLE && wu_find(s_pg->url, "Sel818")) return 1;
+    }
+    return 0;
+}
+static int sp_copia(char *o, uint32_t cap)
+{
+    uint32_t c0 = s_sel_copias; q_push(J_COPY, 0, 0, 0, 0);
+    for (int i = 0; i < 60 && s_sel_copias == c0; i++) thread_sleep(50);
+    if (s_sel_copias == c0) { o[0] = 0; return 0; }
+    uint32_t n = 0; const char *t = clip_text(&n); if (!t) n = 0;
+    if (n >= cap) n = cap - 1;
+    if (n) memcpy(o, t, n);
+    o[n] = 0; return 1;
+}
+static void sp_paso(int kind, int x, int y) { q_push(J_SEL, kind, x, y, 0); for (int i = 0; i < 40; i++) { thread_sleep(25); if (s_qh == s_qt && !s_job_busy) break; } thread_sleep(150); }
+void gui_open_browser(const char *url);
+int browser_sel_prueba(char *o, uint32_t cap)
+{
+    static const char URL[] = "data:text/html;charset=utf-8,<title>Sel818</title><body style=\"margin:0\"><p style=\"margin:0 0 30px;font:40px/50px sans-serif\">Hola mundo</p><p style=\"margin:0;font:20px sans-serif\">Segundo p%C3%A1rrafo</p></body>";
+    char t[256]; int bien = 0, total = 0;
+    if (cap) o[0] = 0;
+    gui_open_browser(URL);
+    if (!sp_espera_idle(15000)) {
+        kprint("[818] fase "); kprint_dec((uint32_t)(s_pg ? s_pg->phase : -1)); kprint(" cargando "); kprint_dec((uint32_t)browser_is_loading());
+        kprint(" ocupado "); kprint_dec((uint32_t)s_job_busy); kprint(" url "); kprint(s_pg ? s_pg->url : "-"); kprint("\n");
+        wu_copy(o, "MAL: la pagina de prueba no cargo", cap); return 0;
+    }
+    thread_sleep(600);
+    sp_paso(WSEL_WORD, 30, 25);
+    total++; if (sel_hay(s_pg) && sp_copia(t, sizeof t) && wu_streq(t, "Hola")) bien++; else kprint("[818] doble clic: fallo\n");
+    sp_paso(WSEL_START, 2, 25); sp_paso(WSEL_EXTEND, 600, 25);
+    total++; if (sp_copia(t, sizeof t) && wu_streq(t, "Hola mundo")) bien++; else { kprint("[818] arrastre: '"); kprint(t); kprint("'\n"); }
+    sp_paso(WSEL_ALL, 0, 0);
+    total++; if (sp_copia(t, sizeof t) && wu_streq(t, "Hola mundo\n\nSegundo p\303\241rrafo")) bien++; else { kprint("[818] todo: '"); kprint(t); kprint("'\n"); }
+    sp_paso(WSEL_CLEAR, 0, 0);
+    total++; if (!sel_hay(s_pg)) bien++; else kprint("[818] borrar: sigue seleccionado\n");
+    sp_paso(WSEL_WORD, 30, 25);                                          /* Ctrl+C por donde llega del escritorio (gui.c) */
+    { uint32_t c0 = s_sel_copias; browser_clip_op(CLIP_OP_COPY); for (int i = 0; i < 60 && s_sel_copias == c0; i++) thread_sleep(50);
+      uint32_t n = 0; const char *ct = clip_text(&n); total++;
+      if (s_sel_copias != c0 && ct && n == 4 && !memcmp(ct, "Hola", 4)) bien++; else kprint("[818] Ctrl+C: fallo\n"); }
+    sp_paso(WSEL_START, 30, 25); sp_paso(WSEL_EXTEND, 120, 85);          /* se deja algo seleccionado, para verlo */
+    char *q = o; uint32_t r = cap;
+    wu_copy(q, bien == total ? "BIEN: " : "MAL: ", r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
+    char nb[12]; int k = 0; int v = bien; char rv[12]; do { rv[k++] = (char)('0' + v % 10); v /= 10; } while (v); int j = 0; while (k) nb[j++] = rv[--k]; nb[j] = 0;
+    wu_copy(q, nb, r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
+    wu_copy(q, bien == total ? " de 5 (doble clic, arrastre, todo, borrar y Ctrl+C)" : " de 5 (ver la consola)", r);
+    return bien == total;
 }

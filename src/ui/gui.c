@@ -856,19 +856,10 @@ static int soma_clip_apply(int op)
     case APP_PRESENTA:     if (pres_gui_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;     /* SOMA_633_PRES_VENTANA */
     case APP_YOUTUBE:      if (youtube_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_250_YOUTUBE: la caja de busqueda */
     case APP_LAYOUT:       if (layout_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;     /* SOMA_254: ruta y descripcion del Maquetador */
-    case APP_WEB_BROWSER:
-        if (op == CLIP_OP_PASTE) {                       /* equivale a escribir el texto en el campo activo */
-            uint32_t n = 0; const char *t = clip_text(&n);
-            if (!t || n == 0) { clip_toast("El portapapeles est\303\241 vac\303\255o"); return 1; }
-            for (uint32_t i = 0; i < n && i < 2000; i++) {
-                char ch = t[i];
-                if (ch == '\n' || ch == '\r' || ch == '\t') ch = ' ';
-                if ((uint8_t)ch < 32) continue;
-                browser_handle_key(ch);
-            }
-            clip_toast("Pegado en el navegador");
-        } else clip_toast("Copiar texto de una p\303\241gina todav\303\255a no est\303\241 disponible (s\303\255 la direcci\303\263n de un enlace o de una imagen: clic derecho)");
-        return 1;
+    case APP_WEB_BROWSER: {                              /* SOMA_818_SELECCION: copiar el texto seleccionado, cortar y pegar: los resuelve el navegador */
+        int browser_clip_op(int op);
+        browser_clip_op(op); her_refresh_all(); fb_present();
+        return 1; }
     case APP_TERMINAL_SHELL:
         if (op == CLIP_OP_PASTE && clip_overlay_active() == 0 && clip_kind() != CLIP_NONE) {
             struct term_edit ted = { cur_cmd, &cur_cmd_len, &cur_cursor_pos, sizeof(cur_cmd) };

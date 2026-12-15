@@ -86,6 +86,8 @@ enum {                     /* ordenes nucleo -> motor (w3_cmd.op) */
     W3C_GET_IMG,           /* SOMA_203: a = {1 = con pixels}; datos = src -> respuesta: struct w3_img_reply (+ pixels via blob_va/blob_len) */
     W3C_CRASH,             /* solo pruebas (`panic web`): a = {0 puntero nulo | 1 instruccion no valida | 2 bucle sin fin | 3 agotar la memoria} */
     W3C_ZOOM,              /* SOMA_532_ZOOM: a = {porcentaje 30..300}: las unidades absolutas del CSS y las imagenes, como el zoom de Chrome */
+    W3C_SEL,               /* SOMA_818_SELECCION: a = {WSEL_*, x, y} (coordenadas de documento) */
+    W3C_SEL_TEXT,          /* SOMA_818_SELECCION: respuesta: el texto seleccionado (UTF-8, sin 0 final) */
 };
 
 struct w3_cmd {            /* al principio de W3_IN_VA; los datos van en W3_IN_VA + 256 */
@@ -120,6 +122,7 @@ struct w3_state {          /* al principio de W3_OUT_VA */
     uint32_t heap_used;
     int32_t  inner_scroll;             /* SOMA_203: la pagina tiene cajas con desplazamiento propio (la rueda se decide en el motor) */
     uint32_t blob_len; uint64_t blob_va; /* SOMA_203: datos grandes de la ultima respuesta, dentro del monton del proceso */
+    int32_t  sel_on, sel_pad;          /* SOMA_818_SELECCION: hay texto seleccionado */
     char     url[4096];
     char     title[160];
     char     status[112];

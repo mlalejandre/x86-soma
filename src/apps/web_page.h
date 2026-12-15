@@ -91,6 +91,9 @@ void wp_select_choose(struct wpage *p, struct wnode *sel, int index);
 void wp_eval_js(struct wpage *p, const char *code, char *out, uint32_t max);
 void wp_find_scroll(struct wpage *p, const char *text);      /* busca texto y desplaza */
 const char *wp_status(const struct wpage *p);
+/* SOMA_818_SELECCION: seleccion de texto (hilo trabajador). kind = WSEL_*; px, py en coordenadas de pagina */
+int  wp_sel(struct wpage *p, int kind, int px, int py);
+int  wp_sel_text(struct wpage *p, char *out, uint32_t max);   /* bytes copiados (sin el 0 final) */
 
 /* servicios aportados por quien enlaza (browser.c en el kernel; arnes en pruebas) */
 int  wp_fs_read(const char *path, char **out, uint32_t *len);         /* 0 = OK; *out con kmalloc */

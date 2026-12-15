@@ -80,5 +80,11 @@ const char *wl_ctl_text(struct wnode *n);
 const char *wl_img_src(const struct wnode *n);
 int wl_select_count(struct wnode *n);
 struct wnode *wl_select_option(struct wnode *n, int i);
-int wl_select_index(struct wnode *n);   /* URL de imagen elegida para <img>/<input type=image> */        /* valor visible de un campo */
+int wl_select_index(struct wnode *n);
+struct wb;
+/* SOMA_818_SELECCION: seleccionar texto con el raton. px, py en coordenadas de pagina. Devuelve 1 si la seleccion cambio */
+enum { WSEL_CLEAR = 0, WSEL_START, WSEL_EXTEND, WSEL_WORD, WSEL_PARA, WSEL_ALL };
+int wl_sel(struct wlay *L, int kind, int px, int py);
+int wl_sel_text(struct wlay *L, struct wb *out, uint32_t max);   /* el texto seleccionado (UTF-8, con saltos de linea); bytes */
+int wl_sel_has(const struct wlay *L);   /* URL de imagen elegida para <img>/<input type=image> */        /* valor visible de un campo */
 #endif

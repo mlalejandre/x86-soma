@@ -30,6 +30,7 @@ enum wtag {
 #define WNF_OPEN     0x80
 #define WNF_EDITED   0x100  /* valor de formulario modificado por el usuario */
 #define WNF_PSEUDO   0x200
+#define WNF_SEL      0x800  /* SOMA_818_SELECCION: texto con parte seleccionada (web_layout.c, wl_sel) */
 #define WNF_IMGEV    0x400  /* SOMA_346: ya se le disparo load/error a esta <img> con su src actual */  /* SOMA_188: ::before/::after sintetico (fuera de la lista de hijos; invisible para el DOM de JS) */
 
 struct wattr { struct wattr *next; const char *name; const char *val; };
@@ -78,6 +79,12 @@ struct wdoc {
     struct wnode *focus;
     void *sheets;                  /* hojas de estilo (web_css) */
     uint32_t nodes;
+    /* SOMA_818_SELECCION: el texto seleccionado con el raton. Cada extremo es (nodo de texto, posicion en su texto ya
+     * normalizado por la maquetacion). sel_a..sel_b: lo que fija el ancla (una palabra o un parrafo con doble y triple clic);
+     * sel_s..sel_e: la seleccion, ordenada. sel_gen sube con cada cambio (obliga a repintar) */
+    struct wnode *sel_an, *sel_bn, *sel_sn, *sel_en;
+    uint32_t sel_ao, sel_bo, sel_so, sel_eo;
+    int sel_on, sel_gran; uint32_t sel_gen;
 };
 
 /* creacion / DOM */

@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_818_SELECCION -->
+### Navegador: seleccionar y copiar texto (818)
+- Arrastrar, doble clic (palabra), triple clic (párrafo), Mayús+clic, Ctrl+A y Ctrl+C, como en Chrome. Con algo seleccionado, el
+  botón derecho ofrece «Copiar» y «Buscar en la web». Ver `docs/PARCHE_818_SELECCION.md`.
+
 <!-- SOMA_817_ACPI_APARTE -->
 ### ACPI: el DSDT del Dell OptiPlex 5090 carga entero (817)
 - Una región del AML que choca con la ventana de la pantalla (o con el montón, o ya ocupada) se proyecta en una ventana aparte en vez

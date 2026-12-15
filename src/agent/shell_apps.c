@@ -1188,6 +1188,13 @@ static int cmd_navegador(const char *args, char *out_buf, uint32_t max_out)
         soma_str_put(out_buf, max_out, &p, "Hecho.");
         return 1;
     }
+    if (args && args[0] == 's' && args[1] == 'e' && args[2] == 'l') {   /* SOMA_818_SELECCION: "navegador seleccion" (prueba) */
+        int browser_sel_prueba(char *o, uint32_t cap); char r[160];
+        browser_sel_prueba(r, sizeof r);
+        kprint("navegador seleccion: "); kprint(r); kprint("\n");
+        soma_str_put(out_buf, max_out, &p, r);
+        return 1;
+    }
     if (es_medidas) {   /* SOMA_523_NAVEGADOR: "navegador medidas" */
         void web_r3_rueda_stats(uint32_t *max, uint32_t *n, uint32_t *lentas, uint32_t *media, int reset);
         uint32_t mx = 0, n = 0, le = 0, me = 0; web_r3_rueda_stats(&mx, &n, &le, &me, 1);

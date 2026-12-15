@@ -494,6 +494,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   (`fb_cursor_rescate`) la usa para no pisarse con el volcado.  <!-- SOMA_816_RATON_PRIMERO -->
 - **817** una region del AML que no cabe en su misma direccion se proyecta aparte (`acpi_mapa.h`, ventana en 511 GiB): no
   rechazarla, que un fallo al cargar el DSDT lo tira entero.  <!-- SOMA_817_ACPI_APARTE -->
+- **818** seleccion de texto del navegador: la lleva el motor (`wl_sel` en `web_layout.c`, extremos = texto + posicion en el
+  texto normalizado); un cambio sube `wdoc.sel_gen`, que entra en `wl_inner_gen` para repintar.  <!-- SOMA_818_SELECCION -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

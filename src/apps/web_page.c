@@ -3295,3 +3295,21 @@ int wp_tick(struct wpage *p, uint64_t now)
     if (netwait && next > 4) next = 4;                        /* SOMA_152D: volver pronto a recoger la descarga */
     return scripting ? (p->script_wait ? 4 : 1) : next;
 }
+
+/* SOMA_818_SELECCION */
+int wp_sel(struct wpage *p, int kind, int px, int py)
+{
+    if (!p || !p->lay || p->lay_busy) return 0;
+    return wl_sel(p->lay, kind, px, py);
+}
+int wp_sel_text(struct wpage *p, char *out, uint32_t max)
+{
+    if (!out || !max) return 0;
+    out[0] = 0;
+    if (!p || !p->lay || p->lay_busy || !wl_sel_has(p->lay)) return 0;
+    struct wb b = { 0, 0, 0, 0 };
+    int n = wl_sel_text(p->lay, &b, max - 1);
+    if (n > 0 && b.p) memcpy(out, b.p, (uint32_t)n); else n = 0;
+    out[n] = 0; wb_free(&b);
+    return n;
+}

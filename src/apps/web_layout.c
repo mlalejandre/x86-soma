@@ -2779,6 +2779,7 @@ static void paint_ctl(struct wpt *P, struct wbox *b, int x, int y, int alpha)
     }
 }
 
+static void sel_pinta(struct wpt *P, const struct wbox *b, const struct wfrag *f, int x, int by);   /* SOMA_818_SELECCION */
 static void paint_text_lines(struct wpt *P, struct wbox *b, int x, int y, int alpha)
 {
     for (int i = 0; i < b->ndecos; i++) {
@@ -2814,6 +2815,7 @@ static void paint_text_lines(struct wpt *P, struct wbox *b, int x, int y, int al
         if (f->y == done_y) continue;
         if (by - f->asc > P->cy1 || by + f->dsc < P->cy0 || x + f->x > P->cx1 || x + f->x + f->w < P->cx0) continue;
         if (s->visibility || s->fs_zero) continue;   /* SOMA_188: font-size: 0 no se dibuja */
+        if (f->node && (f->node->flags & WNF_SEL) && P->L->d && P->L->d->sel_on) sel_pinta(P, b, f, x + f->x, by);   /* SOMA_818_SELECCION */
         int last_on_line = i + 1 >= b->nfrags || b->frags[i + 1].y != f->y;
         if ((ell && f->x + f->w > limit) || (f->y == clamp_y && last_on_line)) {
             static const char E3[] = "\xE2\x80\xA6"; int fl2 = fontfl(s), ew = textw(s, E3, 3);
@@ -3172,7 +3174,7 @@ int wl_inner_scroll(struct wlay *L, int px, int py, int dy)
     }
     return 0;
 }
-uint32_t wl_inner_gen(const struct wlay *L) { return L ? L->inner_gen + wd_canvas.serial : 0; }   /* SOMA_526_CANVAS: un dibujo en un canvas pide repintar */
+uint32_t wl_inner_gen(const struct wlay *L) { return L ? L->inner_gen + wd_canvas.serial + (L->d ? L->d->sel_gen : 0) : 0; }   /* SOMA_818_SELECCION: y la seleccion */   /* SOMA_526_CANVAS: un dibujo en un canvas pide repintar */
 /* SOMA_203: lo que el navegador aislado necesita saber de la pagina para desplazarla sin repintar: bit 0 = hay elementos fijos o
  * pegajosos (un fotograma corrido los moveria de sitio); bit 1 = hay cajas con desplazamiento propio (la rueda puede ser suya). */
 int wl_scan_flags(struct wlay *L)
@@ -3244,4 +3246,279 @@ int wl_node_rect(struct wlay *L, struct wnode *n, int *x, int *y, int *w, int *h
     if (w) *w = rw;
     if (h) *h = rh;
     return 1;
+}
+
+/* ============================== SOMA_818_SELECCION ==============================
+ * Seleccionar texto con el raton, como en Chrome: arrastrar, doble clic (palabra), triple clic (parrafo), Ctrl+A (todo) y el
+ * texto para Ctrl+C. Los extremos son (nodo de texto, posicion en el texto normalizado de su elemento en linea: el mismo que
+ * apuntan los fragmentos). El orden es el del recorrido de la maquetacion (el de pintado y lectura), no el del DOM: asi lo
+ * seleccionado es justo lo que se ve entre los dos extremos. */
+struct sw_frag { struct wbox *b; const struct wfrag *f; const struct wii *it; int x, y; uint32_t fo; };
+typedef int (*sw_fn)(void *ud, const struct sw_frag *q);   /* 1 = parar */
+static int sw_text_ok(const struct wfrag *f)
+{
+    if (!f->node || f->node->type != WN_TEXT || !f->len || !f->st || f->st->visibility || f->st->fs_zero) return 0;
+    if (f->node->parent && (f->node->parent->flags & WNF_PSEUDO)) return 0;   /* ::before / ::after no se seleccionan (Chrome igual) */
+    return 1;
+}
+static int sw_box(struct wlay *L, struct wbox *b, int ox, int oy, int depth, sw_fn fn, void *ud);
+static int sw_items(struct wlay *L, struct wbox *b, int x, int y, int depth, sw_fn fn, void *ud)
+{
+    int k = 0;
+    for (int i = 0; i < b->nfrags; i++) {
+        const struct wfrag *f = &b->frags[i]; const struct wii *it = 0;
+        for (int k2 = k; k2 < b->nitems; k2++) {                  /* el elemento en linea del fragmento (van en orden) */
+            const struct wii *c = &b->items[k2];
+            if (c->type == II_TEXT && c->node == f->node && f->txt >= c->txt && f->txt + f->len <= c->txt + c->len) {
+                for (; k < k2; k++) { const struct wii *a = &b->items[k]; if ((a->type == II_ATOM || a->type == II_FLOAT) && a->box && sw_box(L, a->box, x, y, depth + 1, fn, ud)) return 1; }
+                it = c; break;
+            }
+        }
+        if (!it || !sw_text_ok(f)) continue;
+        struct sw_frag q = { b, f, it, x + f->x, y + f->y, (uint32_t)(f->txt - it->txt) };
+        if (fn(ud, &q)) return 1;
+    }
+    for (; k < b->nitems; k++) { const struct wii *a = &b->items[k]; if ((a->type == II_ATOM || a->type == II_FLOAT) && a->box && sw_box(L, a->box, x, y, depth + 1, fn, ud)) return 1; }
+    return 0;
+}
+static int sw_box(struct wlay *L, struct wbox *b, int ox, int oy, int depth, sw_fn fn, void *ud)
+{
+    if (depth > 90 || web_stack_left() < 4000) return 0;
+    const struct wstyle *s = b->st; int anon = (b->flags & BF_ANON) != 0;
+    if (s && !anon && s->display == D_NONE) return 0;
+    int x = ox + b->x + b->rdx, y = oy + b->y + b->rdy;
+    if (s && !anon && s->position == P_STICKY) y += sticky_dy(L, b, y, L->scroll_y);
+    y -= box_scroll(b);
+    if (b->kind == BK_REPL || b->ctl) return 0;                 /* imagenes y controles de formulario: lo suyo lo llevan ellos */
+    if (b->items && sw_items(L, b, x, y, depth, fn, ud)) return 1;
+    for (struct wbox *c = b->first; c; c = c->next) if (!(c->flags & BF_ABS) && sw_box(L, c, x, y, depth + 1, fn, ud)) return 1;
+    {   /* absolutos de este bloque (la cadena esta al reves) */
+        struct wbox *arr[64]; int n = 0;
+        for (struct wbox *a = b->abs_chain; a; a = a->abs_next) if (n < 64) arr[n++] = a;
+        for (int i = n - 1; i >= 0; i--) {
+            int fx = (arr[i]->flags & BF_FIXED) != 0;
+            if (sw_box(L, arr[i], fx ? L->scroll_x : x, fx ? L->scroll_y : y, depth + 1, fn, ud)) return 1;
+        }
+    }
+    return 0;
+}
+static void sw_walk(struct wlay *L, sw_fn fn, void *ud) { if (L && L->root) (void)sw_box(L, L->root, 0, 0, 0, fn, ud); }
+
+/* posicion (en bytes del fragmento) mas cercana a la x dada, por caracteres UTF-8 */
+static uint32_t sw_char_at(const struct wfrag *f, int rel)
+{
+    if (rel <= 0) return 0;
+    uint32_t a = 0; int prev = 0;
+    while (a < f->len) {
+        uint32_t nx = a + 1; while (nx < f->len && ((unsigned char)f->txt[nx] & 0xC0) == 0x80) nx++;
+        int w = textw(f->st, f->txt, nx);
+        if (rel < (prev + w) / 2 + (w - prev) % 2) return a;     /* antes de la mitad del caracter */
+        prev = w; a = nx;
+    }
+    return f->len;
+}
+struct sw_hit { int px, py; int best, exact; struct wnode *n; uint32_t off; const struct wii *it; struct wbox *b; const struct wfrag *f; };
+static int sw_hit_fn(void *ud, const struct sw_frag *q)
+{
+    struct sw_hit *h = (struct sw_hit *)ud; const struct wfrag *f = q->f;
+    int top = q->y - f->asc, bot = q->y + f->dsc, x0 = q->x, x1 = q->x + f->w;
+    int dy = h->py < top ? top - h->py : h->py >= bot ? h->py - bot + 1 : 0;
+    int dx = h->px < x0 ? x0 - h->px : h->px >= x1 ? h->px - x1 + 1 : 0;
+    int d = dy * 64 + (dx > 4000 ? 4000 : dx);                  /* primero la linea, luego lo cerca que esta en ella */
+    if (d < h->best) {
+        h->best = d; h->exact = dx == 0 && dy == 0; h->n = f->node; h->it = q->it; h->b = q->b; h->f = f;
+        h->off = q->fo + sw_char_at(f, h->px - q->x);
+    }
+    return 0;
+}
+static int sw_point(struct wlay *L, int px, int py, struct sw_hit *h)
+{
+    memset(h, 0, sizeof *h); h->px = px; h->py = py; h->best = 0x7FFFFFFF;
+    sw_walk(L, sw_hit_fn, h);
+    return h->n != 0;
+}
+/* orden del recorrido: -1, 0, 1 */
+struct sw_ord { struct wnode *a, *b; int fa, fb, i; };
+static int sw_ord_fn(void *ud, const struct sw_frag *q)
+{
+    struct sw_ord *o = (struct sw_ord *)ud; o->i++;
+    if (!o->fa && q->f->node == o->a) o->fa = o->i;
+    if (!o->fb && q->f->node == o->b) o->fb = o->i;
+    return o->fa && o->fb;
+}
+static int sw_cmp(struct wlay *L, struct wnode *a, uint32_t ao, struct wnode *b, uint32_t bo)
+{
+    if (a == b) return ao < bo ? -1 : ao > bo;
+    struct sw_ord o = { a, b, 0, 0, 0 }; sw_walk(L, sw_ord_fn, &o);
+    if (!o.fa) return 1;
+    if (!o.fb) return -1;
+    return o.fa < o.fb ? -1 : 1;
+}
+/* marca WNF_SEL en los textos entre el principio y el final (y la quita en los demas) */
+struct sw_mark { struct wnode *s, *e; int in, n; };
+static int sw_mark_fn(void *ud, const struct sw_frag *q)
+{
+    struct sw_mark *m = (struct sw_mark *)ud; struct wnode *n = q->f->node;
+    if (m->in == 2 && n != m->e) m->in = 0;                       /* pasado el ultimo texto */
+    if (n && n == m->s) m->in = 1;
+    if (m->in) { if (!(n->flags & WNF_SEL)) m->n++; n->flags |= WNF_SEL; } else n->flags &= (uint16_t)~WNF_SEL;
+    if (n == m->e && m->in == 1) m->in = 2;                       /* el resto de fragmentos del ultimo texto siguen marcados */
+    return 0;
+}
+static int sw_word_ch(const char *t, uint32_t i)
+{
+    unsigned char c = (unsigned char)t[i];
+    if (c >= 0x80) {                                               /* letras con tilde, n, etc. Comillas y rayas tipograficas, no */
+        if (c == 0xE2 || c == 0xC2) return 0;
+        if ((c & 0xC0) == 0x80) { uint32_t k = i; while (k > 0 && ((unsigned char)t[k] & 0xC0) == 0x80) k--; return sw_word_ch(t, k); }
+        return 1;
+    }
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+}
+static void sw_word(const struct wii *it, uint32_t off, uint32_t *a, uint32_t *b)
+{
+    const char *t = it->txt; uint32_t n = it->len;
+    if (off > n) off = n;
+    uint32_t s = off, e = off;
+    int en_palabra = (off < n && sw_word_ch(t, off)) || (off > 0 && sw_word_ch(t, off - 1));
+    if (en_palabra) {
+        if (!(off < n && sw_word_ch(t, off))) s = e = off - 1;
+        while (s > 0 && sw_word_ch(t, s - 1)) s--;
+        while (e < n && sw_word_ch(t, e)) e++;
+    } else if (off < n) {                                          /* un blanco o un signo: solo ese caracter (Chrome) */
+        e = off + 1; while (e < n && ((unsigned char)t[e] & 0xC0) == 0x80) e++;
+    }
+    *a = s; *b = e;
+}
+struct sw_para { struct wbox *b; struct wnode *fn, *ln; uint32_t fo, lo; };
+static int sw_para_fn(void *ud, const struct sw_frag *q)
+{
+    struct sw_para *p = (struct sw_para *)ud;
+    if (p->b && q->b != p->b) return 0;                           /* p->b = 0: todo el documento (Ctrl+A) */
+    if (!p->fn) { p->fn = q->f->node; p->fo = q->fo; }
+    p->ln = q->f->node; p->lo = q->fo + q->f->len;
+    return 0;
+}
+static void sw_apply(struct wlay *L)
+{
+    struct wdoc *d = L->d;
+    struct sw_mark m = { d->sel_on ? d->sel_sn : 0, d->sel_on ? d->sel_en : 0, 0, 0 };
+    sw_walk(L, sw_mark_fn, &m);
+    d->sel_gen++;
+}
+static void sw_set(struct wlay *L, struct wnode *sn, uint32_t so, struct wnode *en, uint32_t eo)
+{
+    struct wdoc *d = L->d;
+    if (sw_cmp(L, sn, so, en, eo) > 0) { struct wnode *t = sn; sn = en; en = t; uint32_t u = so; so = eo; eo = u; }
+    d->sel_sn = sn; d->sel_so = so; d->sel_en = en; d->sel_eo = eo;
+    d->sel_on = !(sn == en && so == eo);
+}
+int wl_sel_has(const struct wlay *L) { return L && L->d && L->d->sel_on; }
+int wl_sel(struct wlay *L, int kind, int px, int py)
+{
+    if (!L || !L->root || !L->d) return 0;
+    struct wdoc *d = L->d; struct sw_hit h; uint32_t g0 = d->sel_gen; int was = d->sel_on;
+    switch (kind) {
+    case WSEL_CLEAR:
+        if (!d->sel_on && !d->sel_an) return 0;
+        d->sel_on = 0; d->sel_an = d->sel_bn = 0; sw_apply(L); return was;
+    case WSEL_START: {                                             /* el ancla; la seleccion empieza al arrastrar */
+        struct wbox *bx = 0; (void)wl_hit(L, px, py, 0, &bx);
+        if (bx && bx->ctl) { d->sel_an = d->sel_bn = 0; if (d->sel_on) { d->sel_on = 0; sw_apply(L); } return was; }   /* en un campo: lo suyo */
+        if (!sw_point(L, px, py, &h)) return 0;
+        d->sel_an = d->sel_bn = h.n; d->sel_ao = d->sel_bo = h.off; d->sel_gran = 0;
+        if (d->sel_on) { d->sel_on = 0; sw_apply(L); }
+        return was;
+    }
+    case WSEL_EXTEND: {
+        if (!d->sel_an || !sw_point(L, px, py, &h)) return 0;
+        uint32_t a = h.off, b = h.off;
+        struct wnode *an = h.n, *bn = h.n;                        /* lo que abarca el punto, segun se empezo (letra, palabra, parrafo) */
+        if (d->sel_gran == 1) sw_word(h.it, h.off, &a, &b);
+        if (d->sel_gran == 2) { struct sw_para pp = { h.b, 0, 0, 0, 0 }; sw_walk(L, sw_para_fn, &pp); if (pp.fn) { an = pp.fn; a = pp.fo; bn = pp.ln; b = pp.lo; } }
+        struct wnode *osn = d->sel_sn, *oen = d->sel_en; uint32_t oso = d->sel_so, oeo = d->sel_eo; int oon = d->sel_on;
+        if (sw_cmp(L, an, a, d->sel_an, d->sel_ao) < 0) sw_set(L, an, a, d->sel_bn, d->sel_bo);
+        else sw_set(L, d->sel_an, d->sel_ao, bn, b);
+        if (oon == d->sel_on && osn == d->sel_sn && oen == d->sel_en && oso == d->sel_so && oeo == d->sel_eo) return 0;   /* nada nuevo: no se repinta */
+        sw_apply(L); return d->sel_gen != g0;
+    }
+    case WSEL_WORD: {
+        if (!sw_point(L, px, py, &h) || !h.exact) return 0;
+        uint32_t a, b; sw_word(h.it, h.off, &a, &b);
+        d->sel_an = d->sel_bn = h.n; d->sel_ao = a; d->sel_bo = b; d->sel_gran = 1;
+        sw_set(L, h.n, a, h.n, b); sw_apply(L); return 1;
+    }
+    case WSEL_PARA: {
+        if (!sw_point(L, px, py, &h) || !h.exact) return 0;
+        struct sw_para pp = { h.b, 0, 0, 0, 0 }; sw_walk(L, sw_para_fn, &pp);
+        if (!pp.fn) return 0;
+        d->sel_an = pp.fn; d->sel_ao = pp.fo; d->sel_bn = pp.ln; d->sel_bo = pp.lo; d->sel_gran = 2;
+        sw_set(L, pp.fn, pp.fo, pp.ln, pp.lo); sw_apply(L); return 1;
+    }
+    case WSEL_ALL: {
+        struct sw_para all = { 0, 0, 0, 0, 0 }; sw_walk(L, sw_para_fn, &all);
+        if (!all.fn) return 0;
+        d->sel_an = all.fn; d->sel_ao = all.fo; d->sel_bn = all.ln; d->sel_bo = all.lo; d->sel_gran = 0;
+        sw_set(L, all.fn, all.fo, all.ln, all.lo); sw_apply(L); return 1;
+    }
+    }
+    return 0;
+}
+
+/* el texto de un fragmento que cae dentro de la seleccion: [*lo, *hi) en bytes del fragmento; 0 = nada */
+static int sw_frag_sel(const struct wdoc *d, const struct wfrag *f, uint32_t fo, uint32_t *lo, uint32_t *hi)
+{
+    if (!d->sel_on || !f->node || !(f->node->flags & WNF_SEL)) return 0;
+    uint32_t a = 0, b = f->len;
+    if (f->node == d->sel_sn) { if (d->sel_so >= fo + f->len) return 0; if (d->sel_so > fo) a = d->sel_so - fo; }
+    if (f->node == d->sel_en) { if (d->sel_eo <= fo) return 0; if (d->sel_eo < fo + f->len) b = d->sel_eo - fo; }
+    if (b <= a) return 0;
+    *lo = a; *hi = b; return 1;
+}
+#define SEL_FONDO 0xFFACCEF7u                                      /* el azul claro de la seleccion de Chrome */
+static void sel_pinta(struct wpt *P, const struct wbox *b, const struct wfrag *f, int x, int by)
+{
+    uint32_t fo = 0; int ok = 0;
+    for (int k = 0; k < b->nitems; k++) { const struct wii *c = &b->items[k];
+        if (c->type == II_TEXT && c->node == f->node && f->txt >= c->txt && f->txt + f->len <= c->txt + c->len) { fo = (uint32_t)(f->txt - c->txt); ok = 1; break; } }
+    uint32_t lo, hi;
+    if (!ok || !sw_frag_sel(P->L->d, f, fo, &lo, &hi)) return;
+    int x0 = lo ? textw(f->st, f->txt, lo) : 0, x1 = hi >= f->len ? f->w : textw(f->st, f->txt, hi);
+    if (x1 > x0) fillr(P, x + x0, by - f->asc, x1 - x0, f->asc + f->dsc, SEL_FONDO);
+}
+/* el texto seleccionado, como lo copia Chrome: saltos de linea entre lineas, una linea en blanco entre parrafos separados */
+struct sw_txt { struct wdoc *d; struct wb *o; uint32_t max; int have; const struct wbox *lb; int ly, lx1, lbot, lpx; };
+static void sw_trim(struct wb *o) { while (o->len && o->p[o->len - 1] == ' ') o->p[--o->len] = 0; }
+static int sw_txt_fn(void *ud, const struct sw_frag *q)
+{
+    struct sw_txt *t = (struct sw_txt *)ud; const struct wfrag *f = q->f; uint32_t lo, hi;
+    if (!sw_frag_sel(t->d, f, q->fo, &lo, &hi)) return 0;
+    if (t->o->len >= t->max) return 1;
+    if (t->have) {
+        if (q->y != t->ly) {
+            sw_trim(t->o);
+            int gap = (q->y - f->asc) - t->lbot;
+            wb_add(t->o, q->b != t->lb && gap > t->lpx / 3 ? "\n\n" : "\n");
+        } else if (q->b != t->lb && q->x > t->lx1 + t->lpx) wb_addc(t->o, '\t');   /* otra celda en la misma linea */
+        else if (q->x > t->lx1 + 1 && t->o->len && t->o->p[t->o->len - 1] != ' ' && f->txt[lo] != ' ') wb_addc(t->o, ' ');
+    }
+    uint32_t n = hi - lo; if (t->o->len + n > t->max) n = t->max - t->o->len;
+    wb_addn(t->o, f->txt + lo, n);
+    t->have = 1; t->lb = q->b; t->ly = q->y; t->lx1 = q->x + f->w; t->lbot = q->y + f->dsc; t->lpx = f->st->font_px > 0 ? f->st->font_px : 16;
+    return 0;
+}
+int wl_sel_text(struct wlay *L, struct wb *out, uint32_t max)
+{
+    if (!wl_sel_has(L) || !out) return 0;
+    uint32_t l0 = out->len;
+    struct sw_txt t; memset(&t, 0, sizeof t); t.d = L->d; t.o = out; t.max = l0 + max;
+    sw_walk(L, sw_txt_fn, &t);
+    sw_trim(out);
+    while (out->len > l0 && out->p[l0] == ' ') { memmove(out->p + l0, out->p + l0 + 1, out->len - l0); out->len--; }
+    if (out->len >= l0 + max) {                                    /* no partir un caracter UTF-8 */
+        while (out->len > l0 && ((unsigned char)out->p[out->len - 1] & 0xC0) == 0x80) out->len--;
+        if (out->len > l0 && ((unsigned char)out->p[out->len - 1]) >= 0xC0) out->len--;
+        if (out->p) out->p[out->len] = 0;
+    }
+    return (int)(out->len - l0);
 }
