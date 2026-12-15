@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-625 documentos.
+626 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 812 | [`escritorio latencia` dice quién usa la CPU cuando el escritorio la cede](PARCHE_812_CEDER_QUIEN.md) |
 | 811 | [`escritorio latencia` dice qué hay dentro de «el resto»](PARCHE_811_RESTO_DONDE.md) |
 | 810 | [el agente no retiene la pantalla más de lo necesario](PARCHE_810_TURNO_CORTO.md) |
 | 809 | [quién tuvo la pantalla mientras el escritorio esperaba](PARCHE_809_TURNO_QUIEN.md) |

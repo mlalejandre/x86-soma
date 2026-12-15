@@ -1411,6 +1411,7 @@ test:
 	python3 tests/test_fm_trabajo_762.py   # SOMA_762_MOTOR_ARCHIVOS: Archivos copia y mueve en segundo plano (SOMA_763: faltaba en make test)
 	python3 tests/test_fm_seleccion_763.py   # SOMA_763_SELECCION_MULTIPLE: Archivos con varios a la vez
 	python3 tests/test_arrastre_764.py   # SOMA_764_ARRASTRAR: arrastrar y soltar
+	python3 tests/test_ceder_812.py   # SOMA_812_CEDER_QUIEN: quien usa la CPU cuando el escritorio la cede
 	python3 tests/test_resto_811.py   # SOMA_811_RESTO_DONDE: que hay dentro de "el resto" de la vuelta mas lenta
 	python3 tests/test_turno_corto_810.py   # SOMA_810_TURNO_CORTO: el agente no retiene la pantalla mas de lo necesario
 	python3 tests/test_turno_809.py   # SOMA_809_TURNO_QUIEN: el turno de pantalla mas largo y quien lo tuvo

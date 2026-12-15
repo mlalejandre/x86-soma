@@ -668,6 +668,16 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
                 gui_turno_max_ms = gui_turno_n = gui_turno_lentos = 0; gui_turno_hilo[0] = 0; gui_turno_mision[0] = 0;
             }
         }
+        {   /* SOMA_812_CEDER_QUIEN: cuando el escritorio cede la CPU tras un fotograma, cuanto tarda en volver y quien la uso */
+            extern uint32_t gui_cede_max_ms, gui_cede_n, gui_cede_lentos, gui_cede_hilo_ms; extern char gui_cede_hilo[32];
+            if (gui_cede_n) {
+                kprint("  ceder la CPU tras un fotograma: "); kprint_dec(gui_cede_n); kprint(" veces, de 20 ms o mas "); kprint_dec(gui_cede_lentos);
+                kprint("; la mas larga "); kprint_dec(gui_cede_max_ms); kprint(" ms");
+                if (gui_cede_hilo[0]) { kprint(", el hilo que mas CPU uso mientras: "); kprint(gui_cede_hilo); kprint(" ("); kprint_dec(gui_cede_hilo_ms); kprint(" ms)"); }
+                kprint("\n");
+                gui_cede_max_ms = gui_cede_n = gui_cede_lentos = gui_cede_hilo_ms = 0; gui_cede_hilo[0] = 0;
+            }
+        }
         gui_lat_max = 0; gui_lat_lentas = 0; gui_lat_vueltas = 0;
         {   /* SOMA_518_DIAGNOSTICO: las recomposiciones enteras y quien las pidio (archivo y linea de la llamada) */
             extern uint32_t gui_ra_n, gui_ra_max; extern uint64_t gui_ra_ms; extern const char *gui_ra_arch[8]; extern int gui_ra_linea[8]; extern uint32_t gui_ra_cuantas[8], gui_ra_lenta[8];

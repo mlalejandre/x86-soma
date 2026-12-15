@@ -480,6 +480,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   pantalla mientras. Las animaciones con el turno, con un numero de pasos acotado.  <!-- SOMA_810_TURNO_CORTO -->
 - **811** algo nuevo en el bucle del escritorio (`gui.c`) va entre dos marcas `VRM("...")` con nombre propio: si no, su tiempo sale
   en `escritorio latencia` a nombre del tramo de al lado.  <!-- SOMA_811_RESTO_DONDE -->
+- **812** el bucle del escritorio no llama a `thread_yield` directo: `her_cede()` (lo cuenta y apunta quien uso la CPU mientras).
+  Dormir, con `her_duerme`.  <!-- SOMA_812_CEDER_QUIEN -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

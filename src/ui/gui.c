@@ -497,7 +497,7 @@ extern uint64_t fb_vol_ciclos, fb_vol_max, fb_dirty_px; extern uint32_t fb_vol_n
 /* SOMA_806_VUELTA_LENTA: en que se fue cada vuelta del escritorio (en ciclos), para saber de la mas larga que la hizo larga: esperar
  * el turno del agente o de otro hilo que dibuja, dormir, recomponer el escritorio entero, pintar ventanas (y cual la que mas), volcar
  * a la pantalla; el resto es todo lo demas (teclado, raton, los tics de las aplicaciones). 'escritorio latencia' lo dice */
-enum { VL_AGENTE, VL_TURNO, VL_DUERME, VL_RECOMPONE, VL_PINTA, VL_VUELCA, VL_RESTO, VL_N };
+enum { VL_AGENTE, VL_TURNO, VL_DUERME, VL_RECOMPONE, VL_PINTA, VL_VUELCA, VL_CEDE, VL_RESTO, VL_N };   /* SOMA_812: VL_CEDE */
 static uint64_t her_vl[VL_N], her_vl_app_c, her_vl_vol0, her_vl_t0; static int her_vl_app = -1, her_vl_dentro;
 uint32_t gui_vl_ms[VL_N], gui_vl_total, gui_vl_app_ms; int gui_vl_app = -1; uint64_t gui_vl_cuando;
 static void her_vl_pinta(int app, uint64_t c) { if (her_vl_dentro) return; her_vl[VL_PINTA] += c; if (c > her_vl_app_c) { her_vl_app_c = c; her_vl_app = app; } }
@@ -509,7 +509,7 @@ static void her_duerme_aviso(uint32_t ms, volatile int *a) { uint64_t t = tmp_ts
  * mas lenta sale en 'escritorio latencia', con la aplicacion delante en ese momento */
 static uint64_t her_vr_t, her_vr_cuenta, her_vr_max; static const char *her_vr_nom; static int her_vr_app = -1;
 const char *gui_vr_nom; uint32_t gui_vr_ms; int gui_vr_app = -1;
-static uint64_t her_vr_contado(void) { uint64_t c = fb_vol_ciclos - her_vl_vol0; for (int k = 0; k < VL_VUELCA; ++k) c += her_vl[k]; return c; }
+static uint64_t her_vr_contado(void) { uint64_t c = fb_vol_ciclos - her_vl_vol0 + her_vl[VL_CEDE]; for (int k = 0; k < VL_VUELCA; ++k) c += her_vl[k]; return c; }   /* SOMA_812: y lo cedido */
 static void her_vr_empieza(void) { her_vr_t = tmp_tsc(); her_vr_cuenta = her_vr_contado(); her_vr_max = 0; her_vr_nom = 0; her_vr_app = -1; }
 static void her_vr_marca(const char *nom)
 {
@@ -567,6 +567,45 @@ static int gui_desktop_live;
 static volatile int gui_res_req; static volatile uint32_t gui_res_w, gui_res_h;
 void gui_request_resolution(uint32_t w, uint32_t h) { gui_res_w = w; gui_res_h = h; gui_res_req = 1; }
 int gui_bloqueo_escritorio_vivo(void) { return gui_desktop_live; }   /* SOMA_394_BLOQUEO */
+/* SOMA_812_CEDER_QUIEN: tras un fotograma el escritorio cede la CPU (thread_yield) para que corran los demas hilos. En QEMU, con el
+ * navegador abriendo una pagina, la vuelta volvia 29 ms despues: otro hilo de este nucleo se quedo la CPU y el raton esperaba. Se
+ * cuenta aparte ("cediendo la CPU") y del rato mas largo se apunta que hilo uso mas CPU mientras (por sus ciclos antes y despues).
+ * Con varios nucleos, un hilo que trabaja en otro tambien suma ciclos: por eso se dice "el que mas CPU uso", no "el que la tuvo". */
+#define HER_CD_MAX 160
+static struct thread_info her_cd_a[HER_CD_MAX], her_cd_b[HER_CD_MAX];
+uint32_t gui_cede_max_ms, gui_cede_n, gui_cede_lentos, gui_cede_hilo_ms; char gui_cede_hilo[32];
+static void her_cede(void)
+{
+    int na = thread_snapshot(her_cd_a, HER_CD_MAX);
+    uint64_t t = tmp_tsc();
+    thread_yield();
+    t = tmp_tsc() - t;
+    her_vl[VL_CEDE] += t;
+    uint32_t ms = escm_us(t) / 1000u;
+    gui_cede_n++;
+    if (ms >= 20u) gui_cede_lentos++;
+    if (ms < 2u || ms <= gui_cede_max_ms) return;
+    int nb = thread_snapshot(her_cd_b, HER_CD_MAX);
+    struct tcb *yo = thread_current();
+    uint64_t mejor = 0; int mi = -1;
+    for (int i = 0; i < nb; ++i) {
+        if (yo && her_cd_b[i].tid == yo->tid) continue;
+        if (her_cd_b[i].name[0] == 'i' && her_cd_b[i].name[1] == 'd' && her_cd_b[i].name[2] == 'l' && her_cd_b[i].name[3] == 'e') continue;
+        for (int j = 0; j < na; ++j) {
+            if (her_cd_a[j].tid != her_cd_b[i].tid) continue;
+            uint64_t d = her_cd_b[i].cycles > her_cd_a[j].cycles ? her_cd_b[i].cycles - her_cd_a[j].cycles : 0;
+            if (d > mejor) { mejor = d; mi = i; }
+            break;
+        }
+    }
+    gui_cede_max_ms = ms;
+    gui_cede_hilo[0] = 0; gui_cede_hilo_ms = 0;
+    if (mi >= 0) {
+        uint32_t k = 0; while (her_cd_b[mi].name[k] && k + 1 < sizeof gui_cede_hilo) { gui_cede_hilo[k] = her_cd_b[mi].name[k]; k++; }
+        gui_cede_hilo[k] = 0;
+        gui_cede_hilo_ms = escm_us(mejor) / 1000u;
+    }
+}
 /* SOMA_405_ENTRADA_ATENTA: dormir `ms` para dejar la CPU a otros hilos (la pagina que carga, el agente), pero en tramos de 2 ms y
  * despertando en cuanto llega una tecla o el raton se mueve: antes el escritorio dormia a ciegas hasta 150 ms y en ese rato ni el
  * puntero ni lo que se escribia aparecian. Sin nadie tocando nada, duerme lo mismo que antes. */
@@ -622,7 +661,7 @@ static const char *escm_nombre(int app) { return gui_app_title(app); }
 void gui_vl_texto(char *o, uint32_t max)
 {
     static const char *const N[VL_N] = { "esperando al agente", "esperando a otro hilo que dibuja", "durmiendo", "recomponiendo el escritorio",
-                                         "pintando ventanas", "volcando a la pantalla", "el resto (teclado, raton, tics de las aplicaciones)" };
+                                         "pintando ventanas", "volcando a la pantalla", "cediendo la CPU a otros hilos", "el resto (teclado, raton, tics de las aplicaciones)" };
     uint32_t p = 0;
     #define VLP(t) do { const char *s_ = (t); while (s_ && *s_ && p + 1 < max) o[p++] = *s_++; o[p] = 0; } while (0)
     #define VLN(v) do { char b_[12]; int n_ = 0; uint32_t v_ = (v); do { b_[n_++] = (char)('0' + v_ % 10u); v_ /= 10u; } while (v_ && n_ < 11); while (n_ && p + 1 < max) o[p++] = b_[--n_]; o[p] = 0; } while (0)
@@ -1351,7 +1390,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     uint64_t fc = timer_get_uptime_ms() - wf0;
                     uint64_t d = fc * (browser_loading() ? 3u : 1u);
                     if (d > 150u) d = 150u;
-                    if (d >= 2u) her_duerme_atento((uint32_t)d); else thread_yield();   /* SOMA_405_ENTRADA_ATENTA */
+                    if (d >= 2u) her_duerme_atento((uint32_t)d); else her_cede();   /* SOMA_405_ENTRADA_ATENTA; SOMA_812 */
                 }
             }
         }
@@ -1364,7 +1403,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 hz_barra_dibuja(fb_get_width(), fb_get_height());
                 mouse_draw_cursor(mouse_x, mouse_y);
                 fb_present();
-                thread_yield();                                 /* el coste del latido (h155_cost) se queda el del ultimo completo: el ritmo no cambia */
+                her_cede();                                     /* SOMA_812; el coste del latido (h155_cost) se queda el del ultimo completo: el ritmo no cambia */
                 goto hz_lq_fin;
             }
             VRM("el latido: decidir");
@@ -1400,11 +1439,11 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                  * encadenarian). Si cabe, el periodo ya limita la CPU del escritorio y dormir solo retrasaba el raton y las teclas: un
                  * fotograma de 30 ms dejaba la pantalla quieta 60 ms. */
                 if (fc >= her152_period && fc >= 8u && !her_dragging && !her_resizing) { her_duerme_atento((uint32_t)(fc > 100u ? 100u : fc)); fc = 0; }   /* SOMA_405_HILOS_JUSTOS: dormir atento (y abajo solo cede) */
-                if (fc >= her152_period && fc >= 8u && !her_dragging && !her_resizing) her_duerme((uint32_t)(fc > 100u ? 100u : fc)); else thread_yield();   /* SOMA_811: dormir es dormir */
+                if (fc >= her152_period && fc >= 8u && !her_dragging && !her_resizing) her_duerme((uint32_t)(fc > 100u ? 100u : fc)); else her_cede();   /* SOMA_811: dormir es dormir; SOMA_812: ceder, contado */
             }
         }
         hz_lq_fin:;                                             /* SOMA_545_LATIDO_QUIETO */
-        VRM("ceder la CPU tras el latido (otro hilo la tuvo)");   /* thread_yield: lo que tarde en volver es de otro hilo de este nucleo */
+        VRM("el final del latido");                             /* SOMA_812: lo cedido ya se cuenta aparte (VL_CEDE) */
 
         if (now - last_clock_time >= 1000) {
             /* SOMA_399_RELOJ_FANTASMA: aqui se pintaban cada segundo la hora y la bateria de la antigua barra de abajo (x=140 y x=270),

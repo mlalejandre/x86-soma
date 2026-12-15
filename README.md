@@ -806,6 +806,7 @@ Con ventanas translúcidas, mover el ratón ya no recompone todo (808); ver `doc
 `escritorio latencia` dice quién tuvo la pantalla mientras el escritorio esperaba (809); ver `docs/PARCHE_809_TURNO_QUIEN.md`.  <!-- SOMA_809_TURNO_QUIEN -->
 El agente no deja el escritorio parado al escribir un archivo grande o al abrir una página (810); ver `docs/PARCHE_810_TURNO_CORTO.md`.  <!-- SOMA_810_TURNO_CORTO -->
 `escritorio latencia` dice qué hay dentro de «el resto» de la vuelta más lenta (811); ver `docs/PARCHE_811_RESTO_DONDE.md`.  <!-- SOMA_811_RESTO_DONDE -->
+`escritorio latencia` dice quién usa la CPU cuando el escritorio la cede tras un fotograma (812); ver `docs/PARCHE_812_CEDER_QUIEN.md`.  <!-- SOMA_812_CEDER_QUIEN -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->
