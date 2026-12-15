@@ -813,6 +813,7 @@ Una ventana recién abierta ya no desaparece al hacer clic en otro sitio (814); 
 El puntero se mueve aunque el escritorio esté ocupado (816); ver `docs/PARCHE_816_RATON_PRIMERO.md`.  <!-- SOMA_816_RATON_PRIMERO -->
 El DSDT del Dell OptiPlex 5090 carga entero (817); ver `docs/PARCHE_817_ACPI_APARTE.md`.  <!-- SOMA_817_ACPI_APARTE -->
 En el navegador se puede seleccionar y copiar texto, como en Chrome (818); ver `docs/PARCHE_818_SELECCION.md`.  <!-- SOMA_818_SELECCION -->
+Y en sus campos de texto, seleccionar, cortar y pegar (819); ver `docs/PARCHE_819_CAMPOS.md`.  <!-- SOMA_819_CAMPOS -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

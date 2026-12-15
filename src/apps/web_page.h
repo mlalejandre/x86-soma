@@ -11,6 +11,9 @@ enum { WP_IDLE = 0, WP_FETCH, WP_RES, WP_SCRIPT, WP_IMAGES };
 enum { WPN_NORMAL = 0, WPN_REPLACE = 1, WPN_RELOAD = 2, WPN_NOHIST = 4, WPN_NOSORRY = 8 };
 enum { WPS_OK = 0, WPS_BUSY, WPS_ERR };
 enum { WPK_NONE = 0, WPK_TEXT, WPK_LINK };      /* cursor sugerido */
+/* SOMA_819_CAMPOS: teclas que la interfaz manda a un campo de texto (fuera del rango de los caracteres): cortar lo seleccionado y
+ * pegar (el texto va en utf8) */
+enum { WPK_CORTAR = 0x112, WPK_PEGAR = 0x113 };
 
 struct wp_hist { char url[2048]; int scroll_y; char title[64]; };   /* SOMA 188B: 2048 (era 512): las busquedas de Google pasan de 512 */
 struct wp_img { char *url; int w, h; uint32_t *px; int state; int has_alpha; int tries; uint32_t hash; int pw, ph; uint32_t serial; /* SOMA_152 */ int frames, cur; uint16_t *delay; uint32_t total_ms; /* SOMA_180: animacion (px tiene `frames` fotogramas de pw*ph) */ int size_dep; /* SOMA_152B */
@@ -62,6 +65,7 @@ struct wpage {
     /* SOMA_188: cola de transitionend/animationstart/animationend (no se anima; se avisa a su tiempo) */
     struct { struct wnode *n; uint64_t at; const char *name; uint16_t ms; uint8_t kind; } aq188[48];
     int naq188;
+    struct wnode *fdrag;                          /* SOMA_819_CAMPOS: campo de texto en el que se esta arrastrando para seleccionar */
 };
 
 struct wpage *wp_new(void);

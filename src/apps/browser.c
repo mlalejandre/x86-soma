@@ -1049,7 +1049,7 @@ static uint64_t page_key(struct wpage *p, int w, int h, int include_sy)
 }
 
 /* ------------------------------------------------------------ PARCHE 085: menu del boton derecho */
-enum { CM_SAVE_IMG = 0, CM_COPY_IMG, CM_COPY_URL, CM_BACK, CM_FWD, CM_RELOAD, CM_COPY_LINK, CM_COPY_SEL, CM_SEARCH_SEL };   /* SOMA_818: copiar y buscar lo seleccionado */
+enum { CM_SAVE_IMG = 0, CM_COPY_IMG, CM_COPY_URL, CM_BACK, CM_FWD, CM_RELOAD, CM_COPY_LINK, CM_COPY_SEL, CM_SEARCH_SEL, CM_F_CUT, CM_F_COPY, CM_F_PASTE, CM_F_ALL };   /* SOMA_819: los de un campo de texto */   /* SOMA_818: copiar y buscar lo seleccionado */
 static int s_cm_open, s_cm_x, s_cm_y, s_cm_n, s_cm_hl = -1; static int s_cm_items[16];   /* SOMA_818: con seleccion, imagen y enlace llegan a 9 */
 static char s_cm_img[512], s_cm_link[512];
 static char s_cm_sel[256], s_cm_sel_lbl[96];                            /* SOMA_818_SELECCION: el principio de lo seleccionado */
@@ -1062,6 +1062,10 @@ static const char *cm_label(int id)
     case CM_COPY_LINK: return "Copiar direcci\303\263n del enlace";
     case CM_COPY_SEL: return "Copiar";
     case CM_SEARCH_SEL: return s_cm_sel_lbl;
+    case CM_F_CUT: return "Cortar";
+    case CM_F_COPY: return "Copiar";
+    case CM_F_PASTE: return "Pegar";
+    case CM_F_ALL: return "Seleccionar todo";
     case CM_BACK: return "Atr\303\241s";
     case CM_FWD: return "Adelante";
     default: return "Recargar";
@@ -1069,7 +1073,7 @@ static const char *cm_label(int id)
 }
 #define CM_W 250
 #define CM_IH 30
-static int cm_grupo(int id) { return id == CM_COPY_SEL || id == CM_SEARCH_SEL ? 0 : id <= CM_COPY_URL ? 1 : id == CM_COPY_LINK ? 2 : 3; }   /* SOMA_818: una raya entre grupos */
+static int cm_grupo(int id) { return id >= CM_F_CUT ? 4 : id == CM_COPY_SEL || id == CM_SEARCH_SEL ? 0 : id <= CM_COPY_URL ? 1 : id == CM_COPY_LINK ? 2 : 3; }   /* SOMA_818: una raya entre grupos */
 static void cm_geom(int *x, int *y, int *h, int wx, int wy, int ww, int wh)
 {
     *h = s_cm_n * CM_IH + 12; *x = s_cm_x; *y = s_cm_y;
@@ -1095,7 +1099,10 @@ static void cm_render(int wx, int wy, int ww, int wh)
         int ix = x + 22, icy = iy + CM_IH / 2; uint32_t ic = dis ? 0xFF475569u : 0xFFAEB8C8u;
         if (id == CM_SAVE_IMG) { fb_stroke_rrect_aa(ix - 7, icy - 7, 14, 14, 2, ic); fb_fill_rect((uint32_t)(ix - 3), (uint32_t)(icy - 7), 6, 4, ic & 0xFFFFFF); }
         else if (id == CM_SEARCH_SEL) { fb_stroke_rrect_aa(ix - 7, icy - 7, 11, 11, 6, ic); fb_line_aa((ix + 2) * 16, (icy + 2) * 16, (ix + 6) * 16, (icy + 6) * 16, 24, ic); }
-        else if (id == CM_COPY_IMG || id == CM_COPY_URL || id == CM_COPY_LINK || id == CM_COPY_SEL) { fb_stroke_rrect_aa(ix - 6, icy - 4, 10, 11, 2, ic); fb_stroke_rrect_aa(ix - 3, icy - 7, 10, 11, 2, ic); }
+        else if (id == CM_F_CUT) { fb_line_aa((ix - 5) * 16, (icy - 7) * 16, (ix + 3) * 16, (icy + 4) * 16, 20, ic); fb_line_aa((ix + 5) * 16, (icy - 7) * 16, (ix - 3) * 16, (icy + 4) * 16, 20, ic); fb_stroke_rrect_aa(ix - 7, icy + 3, 5, 5, 2, ic); fb_stroke_rrect_aa(ix + 2, icy + 3, 5, 5, 2, ic); }
+        else if (id == CM_F_PASTE) { fb_stroke_rrect_aa(ix - 6, icy - 5, 12, 13, 2, ic); fb_fill_rect((uint32_t)(ix - 3), (uint32_t)(icy - 7), 6, 3, ic & 0xFFFFFF); }
+        else if (id == CM_F_ALL) { fb_stroke_rrect_aa(ix - 7, icy - 6, 14, 12, 2, ic); fb_fill_rect((uint32_t)(ix - 4), (uint32_t)(icy - 1), 8, 2, ic & 0xFFFFFF); }
+        else if (id == CM_COPY_IMG || id == CM_COPY_URL || id == CM_COPY_LINK || id == CM_COPY_SEL || id == CM_F_COPY) { fb_stroke_rrect_aa(ix - 6, icy - 4, 10, 11, 2, ic); fb_stroke_rrect_aa(ix - 3, icy - 7, 10, 11, 2, ic); }
         else if (id == CM_BACK || id == CM_FWD) { int sg = id == CM_BACK ? -1 : 1; fb_line_aa((ix - sg * 5) * 16, icy * 16, (ix + sg * 5) * 16, icy * 16, 22, ic); fb_line_aa((ix + sg * 5) * 16, icy * 16, (ix + sg * 1) * 16, (icy - 4) * 16, 22, ic); fb_line_aa((ix + sg * 5) * 16, icy * 16, (ix + sg * 1) * 16, (icy + 4) * 16, 22, ic); }
         else { fb_stroke_rrect_aa(ix - 6, icy - 6, 12, 12, 6, ic); }
         tx(x + 40, iy + 7, cm_label(id), (int)wu_strlen(cm_label(id)), 13, dis ? 0x00475569 : C_TXT, 0);
@@ -1142,6 +1149,9 @@ int browser_right_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, 
     if (savedlg_active()) return 0;
     struct wpage *p = s_pg; struct geo g; geo_of(&g, (int)win_x, (int)win_y, (int)win_w, (int)win_h);
     s_cm_n = 0; s_cm_img[0] = 0; s_cm_link[0] = 0; s_cm_hl = -1; s_cm_sel[0] = 0;
+    if (campo_activo(p) && !wv_activo() && in_r(mx, my, g.vx, g.vy, g.vw - SB_W, g.vh)) {   /* SOMA_819_CAMPOS: en un campo, lo de editar */
+        s_cm_items[s_cm_n++] = CM_F_CUT; s_cm_items[s_cm_n++] = CM_F_COPY; s_cm_items[s_cm_n++] = CM_F_PASTE; s_cm_items[s_cm_n++] = CM_F_ALL;
+    } else
     if (sel_hay(p) && !wv_activo() && p->phase == WP_IDLE) {             /* SOMA_818_SELECCION: lo seleccionado, primero (como Chrome) */
         int n = sel_texto(p, s_cm_sel, sizeof s_cm_sel, 800);
         if (n > 0) { cm_sel_etiqueta(); s_cm_items[s_cm_n++] = CM_COPY_SEL; s_cm_items[s_cm_n++] = CM_SEARCH_SEL; }
@@ -1162,6 +1172,7 @@ int browser_right_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, 
     s_cm_open = 1; s_cm_x = mx + 2; s_cm_y = my + 2;
     return 1;
 }
+int browser_clip_op(int op);
 static int cm_click(int32_t mx, int32_t my, int wx, int wy, int ww, int wh)
 {
     if (!s_cm_open) return 0;
@@ -1178,6 +1189,10 @@ static int cm_click(int32_t mx, int32_t my, int wx, int wy, int ww, int wh)
     case CM_COPY_LINK: clip_set_text(s_cm_link, 0); clip_toast("Direcci\303\263n del enlace copiada"); break;
     case CM_COPY_SEL: q_push(J_COPY, 0, 0, 0, 0); break;                    /* SOMA_818_SELECCION: entero (aqui solo esta el principio) */
     case CM_SEARCH_SEL: cm_busca_sel(); break;
+    case CM_F_CUT: browser_clip_op(CLIP_OP_CUT); break;                    /* SOMA_819_CAMPOS */
+    case CM_F_COPY: browser_clip_op(CLIP_OP_COPY); break;
+    case CM_F_PASTE: browser_clip_op(CLIP_OP_PASTE); break;
+    case CM_F_ALL: q_push(J_SEL, WSEL_ALL, 0, 0, 0); break;
     case CM_BACK: if (wp_can_back(s_pg)) q_push(J_BACK, 0, 0, 0, 0); break;
     case CM_FWD: if (wp_can_fwd(s_pg)) q_push(J_FWD, 0, 0, 0, 0); break;
     default: q_push(J_RELOAD, 0, 0, 0, 0); break;
@@ -1553,6 +1568,11 @@ void browser_handle_key(char c)
     if (k == 20) { q_push(J_NEWTAB, 0, 0, 0, 0); return; }
     if (k == 23) { q_push(J_CLOSE, s_cur, 0, 0, 0); return; }
     if (k == 18) { q_push(J_RELOAD, 0, 0, 0, 0); return; }
+    if (((k == 1 && keyboard_ctrl_held()) || ((k == 'a' || k == 'A') && keyboard_ctrl_held())) && !wv_activo()) {   /* SOMA_819_CAMPOS: Ctrl+A */
+        if (s_url_focus) { s_url_all = 1; s_url_cur = s_url_len; return; }
+        if (s_find_open) return;
+        q_push(J_SEL, WSEL_ALL, 0, 0, 0); return;                         /* el campo con el foco o, si no, la pagina */
+    }
     if (s_url_focus) { url_key(k, u, un); return; }
     if (s_find_open) { find_key(k, u, un); return; }
     if (s_pg->dd_sel) {
@@ -1566,11 +1586,14 @@ void browser_handle_key(char c)
     {   /* SOMA_818_SELECCION: Ctrl+C copia lo seleccionado y Ctrl+A lo selecciona todo (salvo en un campo de texto, que son suyos) */
         int ctrl = keyboard_ctrl_held();
         if ((k == 3 || ((k == 'c' || k == 'C') && ctrl)) && !campo_activo(s_pg)) { if (sel_hay(s_pg)) q_push(J_COPY, 0, 0, 0, 0); return; }
-        if (((k == 1 && ctrl) || ((k == 'a' || k == 'A') && ctrl)) && !campo_activo(s_pg)) { q_push(J_SEL, WSEL_ALL, 0, 0, 0); return; }
+
     }
     if (k == '/' && !s_pg->focus) { s_find_open = 1; return; }
-    if (k == 0x100) { q_push(J_KEY, 0x100, 0, 0, u); return; }
-    q_push(J_KEY, k, 0, 0, u);
+    {   /* SOMA_819_CAMPOS: Mayus (bit 0) y Ctrl (bit 1), como los recibe wp_key: Mayus + flechas selecciona en el campo */
+        int mods = (keyboard_shift_held() ? 1 : 0) | (keyboard_ctrl_held() ? 2 : 0);
+        if (k == 0x100) { q_push(J_KEY, 0x100, 0, mods, u); return; }
+        q_push(J_KEY, k, 0, mods, u);
+    }
 }
 
 static int sb_geom(struct geo *g, int *th, int *tr)
@@ -1780,11 +1803,26 @@ int browser_clip_op(int op)
             return 1;
         }
         if (s_find_open) return 1;
+        if (campo_activo(s_pg)) {                                        /* SOMA_819_CAMPOS: lo seleccionado en el campo (lo decide el motor) */
+            q_push(J_COPY, 0, 0, 0, 0);
+            if (op == CLIP_OP_CUT) q_push(J_KEY, WPK_CORTAR, 0, 0, 0);
+            return 1;
+        }
         if (sel_hay(s_pg)) { q_push(J_COPY, 0, 0, 0, 0); return 1; }
-        if (!campo_activo(s_pg)) clip_toast("Selecciona texto para copiarlo (arrastrando, o con doble clic)");
+        clip_toast("Selecciona texto para copiarlo (arrastrando, o con doble clic)");
         return 1;
     }
-    if (op == CLIP_OP_PASTE) {                                           /* como antes: equivale a escribir el texto */
+    if (op == CLIP_OP_PASTE && !s_url_focus && !s_find_open && !wv_activo()) {   /* SOMA_819_CAMPOS: en el campo de la pagina, de una vez */
+        uint32_t n = 0; const char *t = clip_text(&n);
+        if (!t || n == 0) { clip_toast("El portapapeles est\303\241 vac\303\255o"); return 1; }
+        if (!campo_activo(s_pg)) return 1;
+        char *c = (char *)kmalloc(n + 1); if (!c) return 1;
+        memcpy(c, t, n); c[n] = 0;
+        for (uint32_t i = 0; i < n; i++) if (!c[i]) c[i] = ' ';
+        q_push(J_KEY, WPK_PEGAR, 0, 0, c); kfree(c);
+        return 1;
+    }
+    if (op == CLIP_OP_PASTE) {                                           /* en la direccion o en la busqueda: como si se escribiera */
         uint32_t n = 0; const char *t = clip_text(&n);
         if (!t || n == 0) { clip_toast("El portapapeles est\303\241 vac\303\255o"); return 1; }
         for (uint32_t i = 0; i < n && i < 2000; i++) {
@@ -1850,5 +1888,52 @@ int browser_sel_prueba(char *o, uint32_t cap)
     char nb[12]; int k = 0; int v = bien; char rv[12]; do { rv[k++] = (char)('0' + v % 10); v /= 10; } while (v); int j = 0; while (k) nb[j++] = rv[--k]; nb[j] = 0;
     wu_copy(q, nb, r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
     wu_copy(q, bien == total ? " de 5 (doble clic, arrastre, todo, borrar y Ctrl+C)" : " de 5 (ver la consola)", r);
+    return bien == total;
+}
+
+/* SOMA_819_CAMPOS: 'navegador campos': seleccionar, copiar, cortar y pegar dentro de un campo de texto, de punta a punta */
+static void sp_tecla(int k, int mods, const char *u) { q_push(J_KEY, k, 0, mods, u); for (int i = 0; i < 40; i++) { thread_sleep(25); if (s_qh == s_qt && !s_job_busy) break; } thread_sleep(150); }
+static int sp_mira(const char *quiere, const char *paso)
+{
+    char t[128]; int ok = sp_copia(t, sizeof t) && wu_streq(t, quiere);
+    if (!ok) { kprint("[819] "); kprint(paso); kprint(": '"); kprint(t); kprint("' (esperado '"); kprint(quiere); kprint("')\n"); }
+    return ok;
+}
+int browser_campos_prueba(char *o, uint32_t cap)
+{
+    static const char URL[] = "data:text/html;charset=utf-8,<title>Campos819</title><body style=margin:0><input id=c value='uno dos tres' style='display:block;margin:0;border:0;padding:0 5px;height:30px;width:400px;font:20px monospace'><input id=k type=password value=secreta style='display:block;margin:0;border:0;padding:0 5px;height:30px;width:400px;font:20px monospace'></body>";
+    int bien = 0, total = 0;
+    if (cap) o[0] = 0;
+    gui_open_browser(URL);
+    for (int i = 0; i < 300; i++) { thread_sleep(50); if (!browser_is_loading() && s_qh == s_qt && !s_job_busy && s_pg && s_pg->phase == WP_IDLE && wu_find(s_pg->url, "Campos819")) break; }
+    if (!s_pg || !wu_find(s_pg->url, "Campos819")) { wu_copy(o, "MAL: la pagina de prueba no cargo", cap); return 0; }
+    thread_sleep(600);
+    /* "dos" empieza en el caracter 4: 5 px de relleno + 4 x 12 px */
+    q_push(J_CLICK, 70, 15, 0, 0); sp_paso(WSEL_START, 70, 15);
+    sp_paso(WSEL_WORD, 70, 15);
+    total++; bien += sp_mira("dos", "doble clic en el campo");
+    sp_tecla(WPK_PEGAR, 0, "DOS");
+    sp_paso(WSEL_ALL, 0, 0);
+    total++; bien += sp_mira("uno DOS tres", "pegar sobre lo seleccionado y Ctrl+A");
+    sp_tecla(5, 0, ""); for (int i = 0; i < 4; i++) sp_tecla(2, 1, "");
+    total++; bien += sp_mira("tres", "Mayus + flecha izquierda desde el final");
+    q_push(J_COPY, 0, 0, 0, 0); sp_tecla(WPK_CORTAR, 0, 0);
+    sp_paso(WSEL_ALL, 0, 0);
+    total++; bien += sp_mira("uno DOS ", "cortar");
+    sp_tecla('x', 0, "x");
+    sp_paso(WSEL_ALL, 0, 0);
+    total++; bien += sp_mira("x", "escribir sobre lo seleccionado");
+    sp_tecla(2, 0, ""); sp_tecla(WPK_PEGAR, 0, "a\nb");                  /* en una linea, el salto pasa a ser un blanco */
+    sp_paso(WSEL_ALL, 0, 0);
+    total++; bien += sp_mira("a bx", "pegar varias lineas en un campo de una linea");
+    q_push(J_CLICK, 70, 45, 0, 0); sp_paso(WSEL_START, 70, 45); sp_paso(WSEL_ALL, 0, 0);
+    { uint32_t c0 = s_sel_copias; q_push(J_COPY, 0, 0, 0, 0); for (int i = 0; i < 20; i++) thread_sleep(50);
+      total++; if (s_sel_copias == c0) bien++; else kprint("[819] una contrasena se ha copiado\n"); }
+    q_push(J_CLICK, 6, 15, 0, 0); sp_paso(WSEL_START, 6, 15); sp_paso(WSEL_EXTEND, 300, 15);      /* arrastrar dentro del campo */
+    total++; bien += sp_mira("a bx", "arrastrar en el campo");
+    char *q = o; uint32_t r = cap;
+    wu_copy(q, bien == total ? "BIEN: " : "MAL: ", r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
+    char nb[8]; nb[0] = (char)('0' + bien); nb[1] = 0; wu_copy(q, nb, r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
+    wu_copy(q, " de 8 (palabra, pegar, Mayus+flecha, cortar, escribir, varias lineas, contrasena, arrastrar)", r);
     return bien == total;
 }

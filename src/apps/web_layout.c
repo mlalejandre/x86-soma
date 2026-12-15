@@ -27,6 +27,7 @@ static int lenv(const struct wlen *l, int base, int def)
     return def;
 }
 static int fontfl(const struct wstyle *s) { return (s->bold ? WF_BOLD : 0) | (s->italic ? WF_ITALIC : 0) | (s->mono ? WF_MONO : 0) | (s->serif ? WF_SERIF : 0) | WF_FACE(s->wface); }   /* SOMA_348: cara de @font-face */
+#define SEL_FONDO_CAMPO 0xFFACCEF7u                               /* SOMA_819_CAMPOS: el mismo azul que la seleccion de la pagina */
 static int textw(const struct wstyle *s, const char *t, uint32_t n)
 {
     int w = ceil64(wf_width64(t, n, s->font_px, fontfl(s)));
@@ -2711,8 +2712,36 @@ static void paint_ctl(struct wpt *P, struct wbox *b, int x, int y, int alpha)
             if (s->ph_bold >= 0) fl = (fl & ~WF_BOLD) | (s->ph_bold ? WF_BOLD : 0);
         }
         int is_focus = (L->focus == n);
+        /* SOMA_819_CAMPOS: lo seleccionado dentro del campo, en bytes de t (en una contrasena, t son puntos de 3 bytes) */
+        int fs_a = 0, fs_b = 0, fs_on = 0;
+        if (is_focus && !showph && n->sel_anc > 0 && n->sel_anc - 1 != n->sel) {
+            const char *v = wl_ctl_text(n); int vl = (int)wu_strlen(v), x0 = n->sel_anc - 1, x1 = n->sel;
+            if (x0 > vl) x0 = vl;
+            if (x1 < 0) x1 = 0;
+            if (x1 > vl) x1 = vl;
+            fs_a = x0 < x1 ? x0 : x1; fs_b = x0 < x1 ? x1 : x0; fs_on = fs_b > fs_a;
+            if (fs_on && pw) {                                   /* de bytes del valor a puntos */
+                int ca = 0, cb = 0; for (int i = 0; i < fs_b; ) { uint32_t adv; wu_utf8_next(v + i, &adv); i += adv ? (int)adv : 1; if (i <= fs_a) ca++; cb++; }
+                fs_a = ca * 3; fs_b = cb * 3;
+            }
+        }
         if (b->ctl == CTL_TEXTAREA) {
             int lh = wc_line_px(s), line = 0; uint32_t ls = 0;
+            if (fs_on) {                                         /* SOMA_819_CAMPOS: linea a linea */
+                int ln2 = 0; uint32_t l0 = 0;
+                for (uint32_t i = 0; i <= tl; i++) {
+                    if (i == tl || t[i] == '\n') {
+                        int a2 = fs_a > (int)l0 ? fs_a : (int)l0, b2 = fs_b < (int)i ? fs_b : (int)i;
+                        int fin = fs_b > (int)i && i < tl;          /* la seleccion sigue en la linea de abajo: el salto se ve */
+                        if (b2 > a2 || (fin && a2 <= (int)i)) {
+                            int xa = textw(s, t + l0, (uint32_t)(a2 - (int)l0)), xb = b2 > a2 ? textw(s, t + l0, (uint32_t)(b2 - (int)l0)) : xa;
+                            if (fin) xb += wmax(4, px / 3);
+                            fillr(&Q, cx_ + xa, cy_ + ln2 * lh, xb - xa, lh, SEL_FONDO_CAMPO);
+                        }
+                        ln2++; l0 = i + 1; if (ln2 * lh > ch + lh) break;
+                    }
+                }
+            }
             for (uint32_t i = 0; i <= tl; i++) {
                 if (i == tl || t[i] == '\n') { if (i > ls) wf_draw(cx_, cy_ + line * lh + asc, t + ls, i - ls, px, tc & 0xFFFFFF, fl, tal); line++; ls = i + 1; if (line * lh > ch + lh) break; }
             }
@@ -2721,6 +2750,10 @@ static void paint_ctl(struct wpt *P, struct wbox *b, int x, int y, int alpha)
             int cur = n->sel < 0 ? 0 : (n->sel > (int)tl ? (int)tl : n->sel); if (showph) cur = 0;
             int carx = textw(s, t, cur), off = carx > cw - 3 ? carx - cw + 3 : 0;
             int ty = cy_ + (ch - (asc + dsc)) / 2 + asc;
+            if (fs_on) {                                         /* SOMA_819_CAMPOS */
+                int xa = textw(s, t, (uint32_t)fs_a), xb = textw(s, t, (uint32_t)fs_b);
+                fillr(&Q, cx_ + xa - off, ty - asc, xb - xa, asc + dsc, SEL_FONDO_CAMPO);
+            }
             wf_draw(cx_ - off, ty, t, tl, px, tc & 0xFFFFFF, fl, tal);
             if (is_focus && L->caret_on) fillr(&Q, cx_ + carx - off, cy_ + 1, 1, ch - 2, col);
         }

@@ -2792,6 +2792,8 @@ static void set_focus(struct wpage *p, struct wnode *n)
 {
     if (p->focus == n) return;
     struct wnode *old = p->focus;
+    if (old) old->sel_anc = 0;                                   /* SOMA_819_CAMPOS: al salir del campo se pierde su seleccion (Chrome igual) */
+    if (p->fdrag && p->fdrag != n) p->fdrag = 0;
     if (old) {
         const char *cur = old->value ? old->value : wd_attr(old, "value");
         if (is_text_ctl(old) && cur != p->focus_orig && (old->flags & WNF_EDITED)) fire(p, old, "change", 0, 0, 0, 0, 0);
@@ -2984,7 +2986,7 @@ void wp_mouse_click(struct wpage *p, int px, int py, int button, int mods, int d
     struct wnode *f = focusable(n);
     if (!f || !is_text_ctl(f)) { struct wnode *tc = (f && f->tag != WT_A && f->tag != WT_BUTTON) || !f ? text_ctl_at(p, n, px, py) : 0; if (tc) { int inside = !f; for (struct wnode *a = tc->parent; a && !inside; a = a->parent) if (a == f) inside = 1; if (inside) f = tc; } }
     if (!mdn && !p->dead && n->parent) set_focus(p, f);
-    if (f && is_text_ctl(f) && p->focus == f) { f->sel = caret_from_click(p, f, px, py); f->flags |= WNF_EDITED; }
+    if (f && is_text_ctl(f) && p->focus == f) { f->sel = caret_from_click(p, f, px, py); f->flags |= WNF_EDITED; f->sel_anc = 0; }   /* SOMA_819: un clic quita la seleccion del campo */
     if (f && is_text_ctl(f) && p->focus == f) caret_reset(p);
     fire(p, n, "pointerup", cx, cy, button, 0, mods);
     if (!pdn) fire(p, n, "mouseup", cx, cy, button, 0, mods);
@@ -3046,13 +3048,60 @@ static int utf8_next(const char *s, int len, int i) { if (i >= len) return len; 
 static int line_start(const char *s, int i) { while (i > 0 && s[i - 1] != '\n') i--; return i; }
 static int line_end(const char *s, int len, int i) { while (i < len && s[i] != '\n') i++; return i; }
 /* devuelve 1 si la tecla se consumio */
-static int text_edit(struct wpage *p, struct wnode *n, int key, const char *utf8)
+/* SOMA_819_CAMPOS: la seleccion de un campo de texto, ordenada; 0 = no hay */
+static int fsel(const struct wnode *n, int len, int *a, int *b)
+{
+    if (!n || n->sel_anc <= 0) return 0;
+    int x = n->sel_anc - 1, y = n->sel;
+    if (x > len) x = len;
+    if (y < 0) y = 0;
+    if (y > len) y = len;
+    if (x == y) return 0;
+    *a = x < y ? x : y; *b = x < y ? y : x; return 1;
+}
+static int es_clave(const struct wnode *n) { const char *t = n ? wd_attr(n, "type") : 0; return n && n->tag == WT_INPUT && t && wu_strieq(t, "password"); }
+static int text_edit(struct wpage *p, struct wnode *n, int key, const char *utf8, int mods)
 {
     if (wd_attr(n, "readonly")) return key == 13 || key == 10 ? 0 : (key == 16 || key == 14 ? 0 : 1);
     const char *cur = wl_ctl_text(n); int len = (int)wu_strlen(cur); int c = n->sel < 0 ? 0 : n->sel > len ? len : n->sel; int multi = n->tag == WT_TEXTAREA;
     char *buf = (char *)kmalloc((uint32_t)len + 8 + (utf8 ? wu_strlen(utf8) : 0)); if (!buf) return 1;
     memcpy(buf, cur, (uint32_t)len + 1);
     int edit = 0, data = 0; int nc = c;
+    {   /* SOMA_819_CAMPOS: Mayus + flechas, Inicio o Fin seleccionan; sin Mayus, la flecha deja el cursor en un extremo de lo seleccionado;
+         * borrar, escribir, Intro y pegar sustituyen lo seleccionado */
+        int sa = 0, sb = 0, has = fsel(n, len, &sa, &sb);
+        int mueve = key == 2 || key == 6 || key == 1 || key == 5 || ((key == 16 || key == 14) && multi);
+        if (mueve) {
+            if (mods & 1) { if (n->sel_anc <= 0) n->sel_anc = c + 1; }
+            else if (has && (key == 2 || key == 6)) { n->sel = key == 2 ? sa : sb; n->sel_anc = 0; caret_reset(p); kfree(buf); return 1; }
+            else n->sel_anc = 0;
+        } else if (has && (key == 8 || key == 127 || key == 4 || key == WPK_CORTAR || key == WPK_PEGAR || ((key == 13 || key == 10) && multi) ||
+                           (utf8 && utf8[0] && (unsigned char)utf8[0] >= 32 && key != 27 && key != 9))) {
+            memmove(buf + sa, buf + sb, (uint32_t)(len - sb + 1)); len -= sb - sa; c = nc = sa; n->sel_anc = 0; edit = 1;
+            if (key == 8 || key == 127 || key == 4 || key == WPK_CORTAR) { set_value(p, n, buf, (uint32_t)len, nc); fire(p, n, "input", 0, 0, 0, 0, 0); kfree(buf); return 1; }
+        } else if (key == WPK_CORTAR) { kfree(buf); return 1; }
+        if (key == WPK_PEGAR) {                                  /* el texto pegado: en una linea, los saltos pasan a ser blancos */
+            const char *ml = wd_attr(n, "maxlength"); int maxc = ml && wu_atoi(ml) > 0 ? wu_atoi(ml) : 1 << 30, chars = 0;
+            for (int i = 0; i < len; i = utf8_next(buf, len, i)) chars++;
+            uint32_t ul = utf8 ? wu_strlen(utf8) : 0;
+            if (ul > 65536) ul = 65536;
+            if (len + (int)ul > 200000) ul = 0;
+            char *nb = (char *)kmalloc((uint32_t)len + ul + 8); if (!nb) { kfree(buf); return 1; }
+            memcpy(nb, buf, (uint32_t)c); uint32_t k = (uint32_t)c;
+            for (uint32_t i = 0; i < ul && chars < maxc; ) {
+                unsigned char ch = (unsigned char)utf8[i];
+                if (ch == '\r') { i++; continue; }
+                if (ch < 32 && !(ch == '\n' && multi)) { if (ch == '\n' || ch == '\t') { nb[k++] = ' '; chars++; } i++; continue; }
+                uint32_t e = i + 1; while (e < ul && ((unsigned char)utf8[e] & 0xC0) == 0x80) e++;
+                memcpy(nb + k, utf8 + i, e - i); k += e - i; i = e; chars++;
+            }
+            int ins = (int)k - c;
+            memcpy(nb + k, buf + c, (uint32_t)(len - c + 1));
+            kfree(buf); buf = nb; len += ins; nc = c + ins;
+            set_value(p, n, buf, (uint32_t)len, nc); fire(p, n, "input", 0, 0, 0, 0, 0);
+            kfree(buf); return 1;
+        }
+    }
     if (key == 8 || key == 127) { if (c > 0) { int pc = utf8_prev(buf, c); memmove(buf + pc, buf + c, (uint32_t)(len - c + 1)); len -= c - pc; nc = pc; edit = 1; } }
     else if (key == 4) { if (c < len) { int nx = utf8_next(buf, len, c); memmove(buf + c, buf + nx, (uint32_t)(len - nx + 1)); len -= nx - c; edit = 1; } }
     else if (key == 2) { nc = utf8_prev(buf, c); n->sel = nc; caret_reset(p); kfree(buf); return 1; }
@@ -3119,6 +3168,10 @@ void wp_key(struct wpage *p, int key, const char *utf8, int mods)
     p->user_acted = 1;
     p->forced = 0; ensure_layout(p);
     focus_fixup(p);
+    if (key == WPK_CORTAR || key == WPK_PEGAR) {                 /* SOMA_819_CAMPOS: no son teclas: van al campo tal cual */
+        if (p->focus && is_text_ctl(p->focus)) (void)text_edit(p, p->focus, key, utf8, 0);
+        flush_nav(p); return;
+    }
     char kn[24]; int kc; key_info(key, utf8, kn, sizeof kn, &kc);
     struct wnode *target = p->focus ? p->focus : p->doc->body ? p->doc->body : p->doc->root;
     int pd = fire(p, target, "keydown", 0, 0, kc, kn, mods);
@@ -3129,7 +3182,7 @@ void wp_key(struct wpage *p, int key, const char *utf8, int mods)
         struct wnode *f = p->focus; int done = 0;
         if (key == 9) { focus_move(p, (mods & 1) ? -1 : 1); done = 1; }
         else if (f && is_text_ctl(f)) {
-            done = text_edit(p, f, key, utf8);
+            done = text_edit(p, f, key, utf8, mods);
             if (!done && (key == 13 || key == 10) && f->tag == WT_INPUT) {
                 fire(p, f, "change", 0, 0, 0, 0, 0); struct wnode *form = enclosing_form(f);
                 if (form) do_submit(p, form, default_button(form));
@@ -3297,15 +3350,63 @@ int wp_tick(struct wpage *p, uint64_t now)
 }
 
 /* SOMA_818_SELECCION */
+/* SOMA_819_CAMPOS: dentro de un campo de texto con el foco, la seleccion es la del campo: arrastrar, doble clic (palabra), triple
+ * clic y Ctrl+A (todo el campo) */
+static int campo_bajo(struct wpage *p, struct wnode *f, int px, int py)
+{
+    int x, y, w, h;
+    return f && is_text_ctl(f) && p->lay && wl_node_rect(p->lay, f, &x, &y, &w, &h) && px >= x && px < x + w && py >= y && py < y + h;
+}
+static int palabra_ch(const char *t, int i) { unsigned char c = (unsigned char)t[i]; return c >= 0x80 || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; }
+static int sel_campo(struct wpage *p, int kind, int px, int py)
+{
+    struct wnode *f = p->focus;
+    if (kind == WSEL_START) p->fdrag = 0;
+    if (kind == WSEL_EXTEND && p->fdrag && p->fdrag == f) {
+        int c = caret_from_click(p, f, px, py);
+        if (c == f->sel) return 1;
+        f->sel = c; caret_reset(p); return 1;
+    }
+    if (!f || !is_text_ctl(f)) return 0;
+    const char *t = wl_ctl_text(f); int len = (int)wu_strlen(t);
+    if (kind == WSEL_ALL) { f->sel_anc = 1; f->sel = len; if (!len) f->sel_anc = 0; caret_reset(p); return 1; }
+    if (!campo_bajo(p, f, px, py)) return 0;
+    if (kind == WSEL_START) { p->fdrag = f; f->sel_anc = f->sel + 1; return 1; }   /* el clic ya puso el cursor */
+    if (kind == WSEL_WORD) {
+        int c = f->sel < 0 ? 0 : f->sel > len ? len : f->sel, a = c, b = c;
+        if (es_clave(f)) { a = 0; b = len; }                     /* en una contrasena, todo (Chrome igual) */
+        else if ((c < len && palabra_ch(t, c)) || (c > 0 && palabra_ch(t, c - 1))) {
+            if (!(c < len && palabra_ch(t, c))) a = b = c - 1;
+            while (a > 0 && palabra_ch(t, a - 1)) a--;
+            while (b < len && palabra_ch(t, b)) b++;
+        } else if (c < len) b = utf8_next(t, len, c);
+        f->sel_anc = a + 1; f->sel = b; p->fdrag = f; caret_reset(p); return 1;
+    }
+    if (kind == WSEL_PARA) {                                     /* la linea (en un area de texto) o el campo entero */
+        int c = f->sel < 0 ? 0 : f->sel > len ? len : f->sel, a = 0, b = len;
+        if (f->tag == WT_TEXTAREA) { a = line_start(t, c); b = line_end(t, len, c); }
+        f->sel_anc = a + 1; f->sel = b; p->fdrag = f; caret_reset(p); return 1;
+    }
+    return 0;
+}
 int wp_sel(struct wpage *p, int kind, int px, int py)
 {
     if (!p || !p->lay || p->lay_busy) return 0;
+    if (sel_campo(p, kind, px, py)) { (void)wl_sel(p->lay, WSEL_CLEAR, 0, 0); return 1; }   /* SOMA_819_CAMPOS */
     return wl_sel(p->lay, kind, px, py);
 }
 int wp_sel_text(struct wpage *p, char *out, uint32_t max)
 {
     if (!out || !max) return 0;
     out[0] = 0;
+    if (p && p->focus && is_text_ctl(p->focus)) {                /* SOMA_819_CAMPOS: lo seleccionado en el campo (nunca de una contrasena) */
+        const char *t = wl_ctl_text(p->focus); int len = (int)wu_strlen(t), a, b;
+        if (fsel(p->focus, len, &a, &b)) {
+            if (es_clave(p->focus)) return 0;
+            uint32_t n = (uint32_t)(b - a); if (n > max - 1) n = max - 1;
+            memcpy(out, t + a, n); out[n] = 0; return (int)n;
+        }
+    }
     if (!p || !p->lay || p->lay_busy || !wl_sel_has(p->lay)) return 0;
     struct wb b = { 0, 0, 0, 0 };
     int n = wl_sel_text(p->lay, &b, max - 1);
