@@ -133,6 +133,7 @@ struct w3_state {          /* al principio de W3_OUT_VA */
     int32_t  sel_on, sel_pad;          /* SOMA_818_SELECCION: hay texto seleccionado */
     uint32_t pide_seq; int32_t pide_multi; char pide_acepta[96];   /* SOMA_823_SUBIR: un <input type=file> pide archivo (sube con cada clic) */
     uint32_t cl_seq, cl_pad; char cl_origen[128], cl_usuario[128], cl_clave[128];   /* SOMA_824_CLAVES: contrasena enviada (sube con cada una) */
+    int32_t  media_x, media_y, media_w, media_h;   /* SOMA_832_VIDEO_EN_PAGINA: el <video> del clic (coordenadas del documento) */
     char     url[4096];
     char     title[160];
     char     status[112];

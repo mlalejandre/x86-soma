@@ -246,6 +246,7 @@ static int start_i(struct vpi *I, uint32_t idx, const struct vps_source *src, ch
 int vps_start(const struct vps_source *src, char *err, uint32_t emax) { PL->mode = VP_MODE_PLAY; PL->max_ms = 0; return start_i(PL, 0, src, err, emax); }
 void vps_stop(void) { stop_i(PL); }
 int  vps_active(void) { return PL->state != VPS_IDLE; }
+uint32_t vps_gen(void) { return PL->gen; }                              /* SOMA_832_VIDEO_EN_PAGINA */
 void vps_pause(int on) { struct vp_ctrl *c = PL->ctrl; PL->paused = on ? 1 : 0; if (c) c->paused = (uint32_t)PL->paused; }
 void vps_seek(uint32_t ms) { struct vp_ctrl *c = PL->ctrl; if (!c) return; c->cmd = VP_CMD_SEEK; c->cmd_arg = ms; c->cmd_seq = c->cmd_seq + 1; }
 

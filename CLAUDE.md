@@ -522,6 +522,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   `web_r3.c/.h` (protegidos) con permiso del autor (15/12/2026).  <!-- SOMA_830_BUSCAR -->
 - **831** modo privado del navegador: lo que se guarde en disco (historial, sesion, contrasenas) mira `s_priv`; el motor aparta
   cookies y almacenamiento con `wp_privado`, y `websvc` no entrega copias al nucleo mientras dura.  <!-- SOMA_831_PRIVADO -->
+- **832** el reproductor nativo (`vps_*`) es uno para todo el sistema: quien lo arranque guarda `vps_gen()` y, si cambia, se retira
+  sin llamar a `vps_stop` (el video ya es de otro).  <!-- SOMA_832_VIDEO_EN_PAGINA -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

@@ -117,6 +117,16 @@ static int64_t nsrc_fetch(void *ctx, uint64_t off, uint8_t *buf, uint32_t max, u
     return (int64_t)got;
 }
 static void nsrc_close(void *ctx) { struct nsrc *s = (struct nsrc *)ctx; if (s->open) yh_close(&s->c, 1); kfree(s); }
+/* SOMA_832_VIDEO_EN_PAGINA: la fuente de un MP4 http(s) para el reproductor nativo (el video de una pagina, que el navegador pinta
+ * dentro de ella). 1 = hecha (vps_start la cierra). */
+int yt_fuente_mp4(const char *url, struct vps_source *o)
+{
+    if (!url || !o || (!yt_starts(url, "http://") && !yt_starts(url, "https://"))) return 0;
+    struct nsrc *s = (struct nsrc *)kmalloc(sizeof *s); if (!s) return 0;
+    s->open = 0; s->pos = 0; s->total = 0; s->hdr = "User-Agent: SOMA-Video/1\r\n"; yt_scopy(s->url, sizeof s->url, url);
+    o->fetch = nsrc_fetch; o->close = nsrc_close; o->ctx = s;
+    return 1;
+}
 
 static void nat_stop(void) { if (vps_active()) vps_stop(); nat_on = 0; }
 
@@ -150,9 +160,11 @@ static void native_job(uint32_t g, const char *id, uint32_t t)
     nat_seek_ms = t * 1000u;
     yt_scopy(nat_id, sizeof nat_id, id);
     str_live = g;
+    const uint32_t mi_gen = vps_gen();                                   /* SOMA_832: si otro (el navegador) arranca un video, es suyo */
     uint64_t t0 = ms(); int seeked = nat_seek_ms == 0; const char *why = "sustituido";
     while (str_req == g) {
         if (ui_gone()) { why = "ventana cerrada"; break; }
+        if (vps_gen() != mi_gen) { why = "otro reproductor"; break; }
         struct vps_info vi; vps_get_info(&vi);
         if (vi.state == VPS_ERROR) { str_fail(g, vi.err[0] ? vi.err : "El video no se puede reproducir"); why = "error"; break; }
         if (vi.state == VPS_IDLE) { why = "parado"; break; }
@@ -169,7 +181,8 @@ static void native_job(uint32_t g, const char *id, uint32_t t)
         yt_put(l, sizeof l, &q, " errores), "); yt_put(l, sizeof l, &q, why); yt_put(l, sizeof l, &q, "\n");
         kprint(l);
     }
-    vps_stop();
+    if (vps_gen() == mi_gen) vps_stop();
+    else nat_on = 0;
 }
 #else
 static void nat_stop(void) { nat_on = 0; }

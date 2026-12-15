@@ -162,6 +162,7 @@ void vps_pause(int on);
 void vps_seek(uint32_t ms);
 void vps_get_info(struct vps_info *o);
 const uint32_t *vps_frame(uint32_t *w, uint32_t *h, uint32_t *seq);        /* el ultimo fotograma (XRGB, w pixeles por fila) o 0 */
+uint32_t vps_gen(void);                                                    /* SOMA_832: sube con cada start/stop (quien lo usa ve si se lo han quitado) */
 
 /* SOMA_622_MONTAJE_DECOD: fotogramas para el editor de video. VPF_N instancias independientes (k = 0..VPF_N-1: dos videos a la vez
  * para encadenar uno con otro). vpf_start lanza el proceso y pide los fotogramas desde start_ms; vpf_seek los pide desde otro punto

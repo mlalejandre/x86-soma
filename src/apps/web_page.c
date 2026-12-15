@@ -3052,8 +3052,10 @@ static void video_play350(struct wpage *p, struct wnode *v)
     }
     char u[WN_URL_MAX]; if (src) abs_url(p, src, u, sizeof u);
     if (!src || (!wu_startsi(u, "http://") && !wu_startsi(u, "https://"))) { set_status(p, WPS_ERR, "Este video no esta en MP4 (H.264): SOMA no lo sabe reproducir"); return; }
+    p->media_x = p->media_y = p->media_w = p->media_h = 0;               /* SOMA_832_VIDEO_EN_PAGINA: la ventana lo pinta ahi mismo */
+    if (p->lay) { int x, y, w, h; if (wl_node_rect(p->lay, v, &x, &y, &w, &h) && w >= 32 && h >= 24) { p->media_x = x; p->media_y = y; p->media_w = w; p->media_h = h; } }
     wu_copy(p->media_url, u, sizeof p->media_url); p->media_seq++;
-    set_status(p, WPS_OK, "Abriendo el video en el reproductor de SOMA...");
+    set_status(p, WPS_OK, p->media_w ? "Reproduciendo el video..." : "Abriendo el video en el reproductor de SOMA...");
 }
 static void activate_node(struct wpage *p, struct wnode *n, int px, int py)
 {

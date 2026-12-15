@@ -49,6 +49,7 @@ struct wpage {
     int script_phase, script_guard, script_status; /* SOMA_152B: scripts repartidos en turnos (la pagina se usa mientras) */
     int img_relayout_due;                         /* SOMA_152B: una imagen de la que dependia la maquetacion ya llego */
     uint32_t media_seq; char media_url[1024];      /* SOMA_350_NAVEGADOR_VIDEO: video pedido con un clic (lo abre la ventana) */
+    int32_t media_x, media_y, media_w, media_h;     /* SOMA_832_VIDEO_EN_PAGINA: donde esta ese <video> (coordenadas del documento) */
     int defer_ph347;                              /* SOMA_347_NAVEGADOR_DEFER: 1 = ya se analizo el documento: tocan los scripts diferidos */
     struct wnode *jsimg[64]; int njsimg;          /* SOMA_346_NAVEGADOR_RENDER: <img> cuyo src cambio el JS (se les dispara load/error) */
     int img_ev_done; uint32_t img_ev_gen; uint64_t img_ev_t;   /* SOMA_346: cuando se repasaron por ultima vez las <img> del documento */

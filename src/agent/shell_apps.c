@@ -1188,6 +1188,13 @@ static int cmd_navegador(const char *args, char *out_buf, uint32_t max_out)
         soma_str_put(out_buf, max_out, &p, "Hecho.");
         return 1;
     }
+    if (args && args[0] == 'v' && args[1] == 'i' && args[2] == 'd' && args[3] == 'e' && args[4] == 'o' && args[5] == ' ') {   /* SOMA_832_VIDEO_EN_PAGINA: "navegador video <url>" (prueba) */
+        int browser_vid_prueba(const char *url, char *o, uint32_t cap); char r[200];
+        browser_vid_prueba(args + 6, r, sizeof r);
+        kprint("navegador video: "); kprint(r); kprint("\n");
+        soma_str_put(out_buf, max_out, &p, r);
+        return 1;
+    }
     if (args && args[0] == 'p' && args[1] == 'r' && args[2] == 'i' && args[3] == 'v') {   /* SOMA_831_PRIVADO: "navegador privado" (prueba) */
         int browser_priv_prueba(char *o, uint32_t cap); char r[200];
         browser_priv_prueba(r, sizeof r);

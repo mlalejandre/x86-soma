@@ -508,10 +508,12 @@ static void me_vp_sesion(void)
     char err[128];
     if (!vps_start(&src, err, sizeof err)) { setmsg(err, ""); state = ST_ERROR; me_vp_suelta = 1; return; }
     me_vp = 1; fw = fh = 0;
-    uint32_t seq0 = 0; int fin = 0, pausa = 0;
+    uint32_t seq0 = 0; int fin = 0, pausa = 0, otro = 0;
+    const uint32_t mi_gen = vps_gen();                                   /* SOMA_832: si otro (el navegador) arranca un video, es suyo */
     for (;;) {
         struct vps_info vi; vps_get_info(&vi);
         if (cmd_stop || cmd_open) break;
+        if (vps_gen() != mi_gen) { otro = 1; break; }
         if (gui_seen && timer_get_uptime_ms() - last_render_ms > IDLE_STOP_MS) break;
         if (vi.state == VPS_ERROR) { setmsg(vi.err[0] ? vi.err : "No se pudo reproducir", ""); state = ST_ERROR; break; }
         if (vi.state == VPS_PLAYING || vi.state == VPS_ENDED) {
@@ -529,7 +531,7 @@ static void me_vp_sesion(void)
         thread_sleep(15);
     }
     if (fin) { pos_us = dur_us; state = ST_ENDED; setmsg("", ""); }
-    else { vps_stop(); if (state != ST_ERROR) { state = ST_IDLE; pos_us = 0; me_vp = 0; } }
+    else { if (!otro) vps_stop(); if (state != ST_ERROR) { state = ST_IDLE; pos_us = 0; me_vp = 0; } }
     for (int i = 0; i < 300 && !me_vp_suelta; i++) thread_sleep(10);   /* vplay suelta la fuente antes de cerrarla */
     kprint(fin ? "[media] fin (reproductor aislado)\n" : "[media] parado (reproductor aislado)\n");
 }
