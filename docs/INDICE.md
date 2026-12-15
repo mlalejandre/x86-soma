@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-646 documentos.
+647 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 833 | [WebAssembly en el navegador](PARCHE_833_WASM.md) |
 | 832 | [el vídeo se ve dentro de la página](PARCHE_832_VIDEO_EN_PAGINA.md) |
 | 831 | [modo privado del navegador](PARCHE_831_PRIVADO.md) |
 | 830 | [buscar en la página como Chrome](PARCHE_830_BUSCAR.md) |

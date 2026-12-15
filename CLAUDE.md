@@ -524,6 +524,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   cookies y almacenamiento con `wp_privado`, y `websvc` no entrega copias al nucleo mientras dura.  <!-- SOMA_831_PRIVADO -->
 - **832** el reproductor nativo (`vps_*`) es uno para todo el sistema: quien lo arranque guarda `vps_gen()` y, si cambia, se retira
   sin llamar a `vps_stop` (el video ya es de otro).  <!-- SOMA_832_VIDEO_EN_PAGINA -->
+- **833** WebAssembly (`web_js_wasm.c`): todo acceso se comprueba al ejecutar (el motor corre en el nucleo en aarch64); bucles y
+  llamadas pasan por `JS_STEP`. Comparar con V8: `node` esta en `/opt/node22/bin` y clang compila a wasm32.  <!-- SOMA_833_WASM -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

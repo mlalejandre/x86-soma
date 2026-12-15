@@ -827,6 +827,7 @@ Modo lectura en el navegador (829); ver `docs/PARCHE_829_LECTURA.md`.  <!-- SOMA
 Buscar en la página como Chrome (830); ver `docs/PARCHE_830_BUSCAR.md`.  <!-- SOMA_830_BUSCAR -->
 El navegador tiene modo privado (831); ver `docs/PARCHE_831_PRIVADO.md`.  <!-- SOMA_831_PRIVADO -->
 Los vídeos de las páginas se ven dentro de ellas (832); ver `docs/PARCHE_832_VIDEO_EN_PAGINA.md`.  <!-- SOMA_832_VIDEO_EN_PAGINA -->
+El navegador ejecuta WebAssembly (833); ver `docs/PARCHE_833_WASM.md`.  <!-- SOMA_833_WASM -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

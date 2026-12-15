@@ -592,6 +592,7 @@ void js_lib_init(struct jrt *rt)
     for (int i = 0; CS[i].n; i++) js_method(rt, con, CS[i].n, console_fn, 0, CS[i].m);
     js_lib_arrays_init(rt); js_lib_numbers_init(rt); js_lib_async_init(rt); js_regex_init(rt); js_co_init(rt);   /* SOMA_183 */
     js_bin_init(rt);                                                                                      /* SOMA_186 */
+    { void js_wasm_init(struct jrt *rt); js_wasm_init(rt); }                                                             /* SOMA_833_WASM */
     js_proxy_init(rt); js_big_init(rt);                                                                                    /* SOMA_188 */
     js_module_init(rt);                                                                                   /* SOMA_188 */
 }

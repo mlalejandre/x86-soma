@@ -49,7 +49,8 @@ MAC_TESTS = ("sprintf", "vsprintf", "gets", "tmpnam", "tempnam", "mktemp", "vfor
 # __builtin_setjmp/__builtin_longjmp: clang no los tiene en AArch64. Lo nuevo usa src/core/salto.h; estos ya estaban y sus
 # pruebas se omiten en el Mac diciendolo (no compilan alli por otras razones: ensamblador x86, secciones ELF).
 SETJMP_PERMITIDOS = {"src/core/salto.h", "src/ui/gui.c", "src/apps/browser.c", "src/apps/web_js_co.c", "src/apps/web_js_api.c",
-                     "src/apps/web_js_run.c", "src/apps/web_js_lib4.c", "src/apps/web_js_parse.c", "src/ui/gui_lang.c"}
+                     "src/apps/web_js_run.c", "src/apps/web_js_lib4.c", "src/apps/web_js_parse.c", "src/ui/gui_lang.c",
+                     "src/apps/web_js_wasm.c"}   # SOMA_833_WASM: se engancha a las excepciones del motor JS (js_throw usa __builtin_longjmp)
 
 
 def mac_check(root: Path):

@@ -1188,6 +1188,13 @@ static int cmd_navegador(const char *args, char *out_buf, uint32_t max_out)
         soma_str_put(out_buf, max_out, &p, "Hecho.");
         return 1;
     }
+    if (args && args[0] == 'w' && args[1] == 'a' && args[2] == 's' && args[3] == 'm') {   /* SOMA_833_WASM: "navegador wasm" (prueba) */
+        int browser_wasm_prueba(char *o, uint32_t cap); char r[200];
+        browser_wasm_prueba(r, sizeof r);
+        kprint("navegador wasm: "); kprint(r); kprint("\n");
+        soma_str_put(out_buf, max_out, &p, r);
+        return 1;
+    }
     if (args && args[0] == 'v' && args[1] == 'i' && args[2] == 'd' && args[3] == 'e' && args[4] == 'o' && args[5] == ' ') {   /* SOMA_832_VIDEO_EN_PAGINA: "navegador video <url>" (prueba) */
         int browser_vid_prueba(const char *url, char *o, uint32_t cap); char r[200];
         browser_vid_prueba(args + 6, r, sizeof r);

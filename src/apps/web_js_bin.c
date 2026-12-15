@@ -142,6 +142,15 @@ static jobj *buf_make(struct jrt *rt, jobj *proto, uint32_t len, uint32_t maxlen
     o->u.host.p = b; return o;
 }
 jobj *js_bin_buffer_new(struct jrt *rt, uint32_t len) { return buf_make(rt, rt->p_abuf, len, len, 0, 0); }
+/* SOMA_833_WASM: la memoria de WebAssembly (hasta 64 MiB): bloque "atomico" (el recolector no la recorre buscando punteros) y a cero */
+jobj *js_bin_buffer_atomic(struct jrt *rt, uint32_t len)
+{
+    if ((uint64_t)js_gc_live(rt) + len + (512u << 10) > rt->heap_cap) js_throw_err(rt, E_RANGE, "No se pudo reservar la memoria de WebAssembly (%u bytes)", (unsigned)len);
+    jobj *o = js_obj_new(rt, rt->p_abuf); o->cls = JC_ABUF;
+    struct jbuf *b = (struct jbuf *)js_alloc(rt, sizeof *b); b->d = len ? (uint8_t *)js_alloc_atomic(rt, len) : 0; if (b->d) memset(b->d, 0, len);
+    b->len = len; b->maxlen = len;
+    o->u.host.p = b; return o;
+}
 static jobj *view_make(struct jrt *rt, jobj *proto, int kind, jobj *bufobj, uint32_t off, uint32_t len, int track)
 {
     jobj *o = js_obj_new(rt, proto); o->cls = kind == TA_N ? JC_DVIEW : JC_TYPED; o->u.host.kind = kind;

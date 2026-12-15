@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_833_WASM -->
+### Navegador: WebAssembly (833)
+- El motor de JavaScript ejecuta WebAssembly 1.0 (más multi-value, memoria en bloque, conversión saturada y extensión de signo),
+  con la API completa de promesas. Mismos resultados que V8 en las pruebas; `soma.wasm=off` lo quita. Ver `docs/PARCHE_833_WASM.md`.
+
 <!-- SOMA_832_VIDEO_EN_PAGINA -->
 ### Navegador: el vídeo se ve dentro de la página (832)
 - Un clic en un `<video>` MP4 lo reproduce en su sitio, con sonido y controles (pausa, barra para saltar, tiempo, ver en grande y

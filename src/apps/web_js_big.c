@@ -95,6 +95,7 @@ static int big_parse(const char *s, uint32_t n, i128 *out)
     }
     *out = neg ? -(i128)v : (i128)v; return 1;
 }
+jv js_big_from_i64(struct jrt *rt, int64_t v) { return bnew(rt, (i128)v); }   /* SOMA_833_WASM: los i64 de WebAssembly */
 jv js_big_literal(struct jrt *rt, jstr *digits)
 {
     i128 x = 0; if (!big_parse(digits->d, digits->len, &x)) js_throw_err(rt, E_SYNTAX, "Literal BigInt no valido");

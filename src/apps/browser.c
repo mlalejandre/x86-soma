@@ -4140,3 +4140,29 @@ int browser_vid_prueba(const char *url, char *o, uint32_t cap)
 #else
 int browser_vid_prueba(const char *url, char *o, uint32_t cap) { (void)url; wu_copy(o, "BIEN: 0 de 0 (en aarch64 no hay reproductor nativo)", cap); return 1; }
 #endif
+
+/* SOMA_833_WASM: 'navegador wasm': una pagina carga un modulo de WebAssembly (fib y hipotenusa, hecho con clang) con la API de
+ * promesas, lo ejecuta y pone el resultado en el titulo. */
+int browser_wasm_prueba(char *o, uint32_t cap)
+{
+    if (cap) o[0] = 0;
+    static const char P[] = "<!DOCTYPE html><title>esperando</title><body><p id=r>...</p><script>"
+        "var B=new Uint8Array([" "0,97,115,109,1,0,0,0,1,12,2,96,1,127,1,127,96,2,124,124,1,124,3,3,2,0,1,5,3,1,0,2,6,8,1,127,1,65,128,136,4,11,7,22,3,6,109,101,109,111,114,121,2,0,3,1"
+        "02,105,98,0,0,3,104,121,112,0,1,10,85,2,68,1,3,127,2,64,32,0,65,2,78,13,0,32,0,65,0,106,15,11,65,0,33,1,3,64,32,0,65,127,106,16,128,128,128,128,0,32,1"
+        ",106,33,1,32,0,65,3,75,33,2,32,0,65,126,106,34,3,33,0,32,2,13,0,11,32,3,32,1,106,11,14,0,32,0,32,0,162,32,1,32,1,162,160,159,11,0,47,4,110,97,109,101,"
+        "0,7,6,112,46,119,97,115,109,1,11,2,0,3,102,105,98,1,3,104,121,112,7,18,1,0,15,95,95,115,116,97,99,107,95,112,111,105,110,116,101,114,0,56,9,112,114,11"
+        "1,100,117,99,101,114,115,1,12,112,114,111,99,101,115,115,101,100,45,98,121,1,12,85,98,117,110,116,117,32,99,108,97,110,103,17,49,56,46,49,46,51,32,40,"
+        "49,117,98,117,110,116,117,49,41,0,44,15,116,97,114,103,101,116,95,102,101,97,116,117,114,101,115,2,43,15,109,117,116,97,98,108,101,45,103,108,111,98,9"
+        "7,108,115,43,8,115,105,103,110,45,101,120,116" "]);"
+        "if(typeof WebAssembly!=='object'){document.title='W833:sin WebAssembly'}else "
+        "WebAssembly.instantiate(B).then(function(x){var e=x.instance.exports;document.title='W833:'+e.fib(22)+','+e.hyp(5,12)+','+(e.memory.buffer.byteLength>>16);"
+        "document.getElementById('r').textContent=document.title}).catch(function(err){document.title='W833:error '+err})"
+        "</script></body>";
+    (void)vfs_write("/tmp/w833.html", P, sizeof P - 1);
+    gui_open_browser("file:///tmp/w833.html"); sp_espera_url("w833", 15000);
+    int ok = sp_espera_titulo("W833:", 15000) && wu_streq(s_pg->title, "W833:17711,13,2");
+    char *q = o; uint32_t r = cap;
+    wu_copy(q, ok ? "BIEN: " : "MAL: ", r); { uint32_t k = wu_strlen(q); q += k; r -= k; }
+    wu_copy(q, s_pg->title, r);
+    return ok;
+}
