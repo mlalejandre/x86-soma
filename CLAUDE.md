@@ -502,6 +502,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   (`hist_apunta`), nunca el del escritorio; la lista va con `hist_toma`/`hist_suelta`.  <!-- SOMA_820_HISTORIAL -->
 - **821** marcadores del navegador: `web_marc.c` (puro); la barra solo existe con marcadores (`geo.mb_y`), asi la ventana de
   siempre no cambia; las paginas de SOMA (historial, marcadores) se abren con `pag_abre`.  <!-- SOMA_821_MARCADORES -->
+- **822** pestanas: una con `hpos == -1` y direccion aun no se ha cargado (de fondo o de la sesion); `tab_load` la carga. Si
+  `MAX_TABS` pasa de 20, cambia los codigos de resalte (`10+i`, `30+i`, `50`).  <!-- SOMA_822_PESTANAS -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

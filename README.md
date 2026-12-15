@@ -816,6 +816,7 @@ En el navegador se puede seleccionar y copiar texto, como en Chrome (818); ver `
 Y en sus campos de texto, seleccionar, cortar y pegar (819); ver `docs/PARCHE_819_CAMPOS.md`.  <!-- SOMA_819_CAMPOS -->
 El navegador guarda el historial y su barra sugiere y completa (820); ver `docs/PARCHE_820_HISTORIAL.md`.  <!-- SOMA_820_HISTORIAL -->
 Y marcadores, con su barra y su página (821); ver `docs/PARCHE_821_MARCADORES.md`.  <!-- SOMA_821_MARCADORES -->
+Pestañas como en Chrome: 20, reabrir, de fondo y la sesión (822); ver `docs/PARCHE_822_PESTANAS.md`.  <!-- SOMA_822_PESTANAS -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

@@ -1188,6 +1188,13 @@ static int cmd_navegador(const char *args, char *out_buf, uint32_t max_out)
         soma_str_put(out_buf, max_out, &p, "Hecho.");
         return 1;
     }
+    if (args && args[0] == 'p' && args[1] == 'e' && args[2] == 's') {   /* SOMA_822_PESTANAS: "navegador pestanas" (prueba) */
+        int browser_pest_prueba(char *o, uint32_t cap); char r[200];
+        browser_pest_prueba(r, sizeof r);
+        kprint("navegador pestanas: "); kprint(r); kprint("\n");
+        soma_str_put(out_buf, max_out, &p, r);
+        return 1;
+    }
     if (args && args[0] == 'm' && args[1] == 'a' && args[2] == 'r') {   /* SOMA_821_MARCADORES: "navegador marcadores" (prueba) */
         int browser_marc_prueba(char *o, uint32_t cap); char r[200];
         browser_marc_prueba(r, sizeof r);

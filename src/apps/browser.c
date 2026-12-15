@@ -42,7 +42,7 @@
 #endif
 #include "console.h"
 
-#define MAX_TABS 6
+#define MAX_TABS 20                 /* SOMA_822_PESTANAS: eran 6; las de detras no gastan memoria del motor (se recargan al volver) */
 #define HOME_URL "file:///sys/inicio_web.html"            /* SOMA_486_HZ_WEB: una pagina de inicio para personas (antes la demostracion del motor) */
 #define HOME_RUTA "/sys/inicio_web.html"
 static const char HOME_CSS_OSCURO[] =
@@ -147,7 +147,7 @@ static void on_gui_stack(void (*fn)(void *), void *arg)
 
 /* ------------------------------------------------------------ estado */
 struct tab { char url[2048]; char title[64]; int scroll; struct wp_hist hist[WP_HIST]; int hn, hpos; };
-enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST, J_MARC, J_MARCPAG, J_MARCQ };   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST; SOMA_821: J_MARC, J_MARCPAG */
+enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST, J_MARC, J_MARCPAG, J_MARCQ, J_REABRE, J_FONDO, J_SESION, J_PRUEBA_SES };   /* SOMA_822: J_REABRE, J_FONDO, J_SESION */   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST; SOMA_821: J_MARC, J_MARCPAG */
 struct job { int type, a, b, c; char *s; };
 
 static struct wpage *s_pg;
@@ -703,12 +703,98 @@ static void tab_load(int i)
     r3_force_hist = 1;                                                      /* SOMA_202 */
 #endif
     if (t->url[0] && t->hpos >= 0) { s_pg->hist[t->hpos].scroll_y = t->scroll; wp_navigate(s_pg, t->url, WPN_NOHIST); }
+    else if (t->url[0]) wp_navigate(s_pg, t->url, 0);              /* SOMA_822_PESTANAS: de fondo o de la sesion anterior: aun sin historial */
     else wp_navigate(s_pg, HOME_URL, 0);
 }
 
+/* SOMA_822_PESTANAS: las cerradas se guardan (Ctrl+Mayus+T las reabre, con su historial); una pestana de fondo (Ctrl+clic en un
+ * enlace) se crea sin cargarla: se carga al ir a ella, como las demas de detras. La sesion (las pestanas abiertas y cual se ve) se
+ * guarda en /etc/navegador_sesion.txt y vuelve al abrir el navegador. */
+#define CERR_MAX 10
+#define SES_RUTA "/etc/navegador_sesion.txt"
+static struct tab *s_cerr[CERR_MAX]; static int s_ncerr;
+static uint32_t s_ses_firma, s_ses_guardadas; static int s_ses_lista;
+static void cerr_pon(struct tab *t)
+{
+    if (!t) return;
+    if (!t->url[0] || wu_startsi(t->url, "about:")) { kfree(t); return; }
+    if (s_ncerr == CERR_MAX) { kfree(s_cerr[0]); for (int k = 1; k < CERR_MAX; k++) s_cerr[k - 1] = s_cerr[k]; s_ncerr--; }
+    s_cerr[s_ncerr++] = t;
+}
+static void tab_inserta(int pos, struct tab *t)                    /* en pos, corriendo las de detras */
+{
+    if (s_ntabs >= MAX_TABS || !t) return;
+    if (pos < 0) pos = 0;
+    if (pos > s_ntabs) pos = s_ntabs;
+    for (int k = s_ntabs; k > pos; k--) s_tabs[k] = s_tabs[k - 1];
+    s_tabs[pos] = t; s_ntabs++;
+    if (s_cur >= pos) s_cur++;
+}
+static uint32_t ses_firma(void)
+{
+    uint32_t h = 2166136261u ^ (uint32_t)s_ntabs ^ ((uint32_t)s_cur << 8);
+    for (int i = 0; i < s_ntabs; i++) { const char *u = i == s_cur ? (s_pg ? s_pg->url : "") : s_tabs[i] ? s_tabs[i]->url : ""; for (; *u; u++) { h ^= (uint8_t)*u; h *= 16777619u; } h ^= 0x7Fu; h *= 16777619u; }
+    return h;
+}
+static void ses_guarda(void)                                        /* hilo trabajador: una linea por pestana ("*" delante, la que se ve) */
+{
+    uint32_t f = ses_firma(); if (f == s_ses_firma) return;
+    char *b = (char *)kmalloc(MAX_TABS * 2200 + 16); if (!b) return;
+    uint32_t n = 0;
+    for (int i = 0; i < s_ntabs; i++) {
+        const char *u = i == s_cur ? s_pg->url : s_tabs[i]->url; const char *t = i == s_cur ? s_pg->title : s_tabs[i]->title;
+        if (!u[0] || wu_startsi(u, "about:") || wu_startsi(u, "data:")) continue;
+        if (i == s_cur) b[n++] = '*';
+        for (; *u && n < MAX_TABS * 2200 - 100; u++) b[n++] = *u;
+        b[n++] = '\t';
+        for (int k = 0; t[k] && k < 60; k++) b[n++] = (t[k] == '\t' || t[k] == '\n') ? ' ' : t[k];
+        b[n++] = '\n';
+    }
+    if (vfs_write(SES_RUTA, b, n) >= 0) { s_ses_firma = f; s_ses_guardadas++; }
+    kfree(b);
+}
+static int ses_restaura(void)                                       /* al abrir: las pestanas de la vez anterior (sin cargarlas) */
+{
+    uint32_t l = 0; char *a = vfs_read_alloc(SES_RUTA, &l); if (!a) return 0;
+    int vista = -1, n = 0;
+    for (uint32_t i = 0; i < l && n < MAX_TABS; ) {
+        uint32_t e = i; while (e < l && a[e] != '\n') e++;
+        uint32_t u0 = i; int es = 0; if (u0 < e && a[u0] == '*') { es = 1; u0++; }
+        uint32_t t = u0; while (t < e && a[t] != '\t') t++;
+        if (t > u0 && t < e && t - u0 < 2048) {                       /* url, tabulador y titulo (una linea sin tabulador: rota) */
+            struct tab *tb = n == 0 ? s_tabs[0] : tab_new();
+            if (tb) {
+                memcpy(tb->url, a + u0, t - u0); tb->url[t - u0] = 0;
+                uint32_t tl = t < e ? e - t - 1 : 0; if (tl >= sizeof tb->title) tl = sizeof tb->title - 1;
+                if (tl) memcpy(tb->title, a + t + 1, tl);
+                tb->title[tl] = 0; tb->hpos = -1; tb->hn = 0;
+                if (n > 0) s_tabs[s_ntabs++] = tb;
+                if (es) vista = n;
+                n++;
+            }
+        }
+        i = e + 1;
+    }
+    kfree(a);
+    if (!n) return 0;
+    s_cur = vista >= 0 && vista < s_ntabs ? vista : 0;
+    return 1;
+}
+
+static int s_ses_intentada; static volatile int s_prueba_ses;
 static void run_job(struct job *j)
 {
     struct wpage *p = s_pg; if (!p) return;
+    if (!s_ses_intentada && (j->type == J_HOME || j->type == J_LOAD)) {   /* SOMA_822_PESTANAS: al abrir, la sesion anterior */
+        s_ses_intentada = 1;
+        if (ses_restaura()) {
+            s_ses_lista = 1; s_ses_firma = ses_firma();
+            if (j->type == J_HOME) { s_job_busy = 1; tab_load(s_cur); s_job_busy = 0; return; }
+            struct tab *t = s_ntabs < MAX_TABS ? tab_new() : 0;       /* lo que se pidio, en una pestana nueva al final */
+            if (t) { s_tabs[s_ntabs] = t; s_cur = s_ntabs++; p->hn = 0; p->hpos = -1; }
+            else s_cur = s_ntabs - 1;
+        }
+    }
     switch (j->type) {
     case J_LOAD: s_job_busy = 1; wp_navigate(p, j->s ? j->s : "", j->a ? WPN_REPLACE : 0); s_job_busy = 0; break;
     case J_HOME: s_job_busy = 1; home_asegura(); wp_navigate(p, HOME_URL, 0); s_job_busy = 0; break;
@@ -722,6 +808,35 @@ static void run_job(struct job *j)
     case J_HIST: hist_carga(); hist_pagina(); break;                          /* SOMA_820_HISTORIAL: la pagina, antes de abrirla */
     case J_MARC: marc_alterna(p); break;                                      /* SOMA_821_MARCADORES */
     case J_MARCPAG: hist_carga(); marc_pagina(); break;
+    case J_REABRE:                                                            /* SOMA_822_PESTANAS: Ctrl+Mayus+T */
+        if (s_ncerr > 0 && s_ntabs < MAX_TABS) {
+            struct tab *t = s_cerr[--s_ncerr]; s_job_busy = 1; tab_save();
+            tab_inserta(s_cur + 1, t); tab_load(s_cur + 1); s_job_busy = 0;
+        }
+        break;
+    case J_FONDO:                                                             /* Ctrl+clic: pestana nueva detras de esta, sin cargarla */
+        if (j->s && s_ntabs < MAX_TABS) {
+            struct tab *t = tab_new(); if (!t) break;
+            wu_copy(t->url, j->s, sizeof t->url); wu_copy(t->title, j->s, sizeof t->title);
+            int pos = s_cur + 1; while (pos < s_ntabs && s_tabs[pos] && s_tabs[pos]->hpos == -1 && s_tabs[pos]->hn == 0 && s_tabs[pos]->url[0]) pos++;   /* tras las otras de fondo */
+            tab_inserta(pos, t);
+        }
+        break;
+    case J_SESION: ses_guarda(); break;
+    case J_PRUEBA_SES: {                                                      /* SOMA_822: solo 'navegador pestanas' (restaurar la sesion) */
+        static const char F[] = "file:///tmp/s1.html\tUno\n*file:///tmp/s2.html\tDos\nroto\nfile:///tmp/s3.html\t\n";
+        struct tab *bk[MAX_TABS]; int bn = s_ntabs, bc = s_cur; for (int i = 0; i < bn; i++) bk[i] = s_tabs[i];
+        char *antes = 0; uint32_t al = 0; antes = vfs_read_alloc(SES_RUTA, &al);
+        (void)vfs_write(SES_RUTA, F, sizeof F - 1);
+        struct tab *t0 = tab_new(); if (!t0) { if (antes) kfree(antes); break; }
+        s_tabs[0] = t0; s_ntabs = 1; s_cur = 0;
+        int ok = ses_restaura();
+        s_prueba_ses = ok && s_ntabs == 3 && s_cur == 1 && wu_streq(s_tabs[0]->url, "file:///tmp/s1.html") && wu_streq(s_tabs[1]->title, "Dos") && wu_streq(s_tabs[2]->url, "file:///tmp/s3.html") && s_tabs[2]->hpos == -1 ? 1 : 2;
+        for (int i = 0; i < s_ntabs; i++) kfree(s_tabs[i]);
+        for (int i = 0; i < bn; i++) s_tabs[i] = bk[i];
+        s_ntabs = bn; s_cur = bc;
+        if (antes) { (void)vfs_write(SES_RUTA, antes, al); kfree(antes); }
+        break; }
     case J_MARCQ: if (j->s) { hist_toma(); int q = wm_quita(&s_marc, j->s); hist_suelta(); if (q) { marc_guarda(); clip_toast("Quitada de marcadores"); } } break;
     case J_SELECT: if (p->dd_sel) wp_select_choose(p, p->dd_sel, j->a); break;
     case J_EVAL: { char o[64]; wp_eval_js(p, j->s ? j->s : "", o, sizeof o); break; }
@@ -750,8 +865,8 @@ static void run_job(struct job *j)
     case J_CLOSE: {
         int i = j->a; if (i < 0 || i >= s_ntabs) break;
         if (s_ntabs == 1) { s_job_busy = 1; s_pg->hn = 0; s_pg->hpos = -1; wp_navigate(s_pg, "about:blank", 0); s_job_busy = 0; break; }
-        if (i != s_cur) { kfree(s_tabs[i]); for (int k = i; k < s_ntabs - 1; k++) s_tabs[k] = s_tabs[k + 1]; s_ntabs--; if (s_cur > i) s_cur--; break; }
-        kfree(s_tabs[i]); for (int k = i; k < s_ntabs - 1; k++) s_tabs[k] = s_tabs[k + 1]; s_ntabs--;
+        if (i != s_cur) { cerr_pon(s_tabs[i]); for (int k = i; k < s_ntabs - 1; k++) s_tabs[k] = s_tabs[k + 1]; s_ntabs--; if (s_cur > i) s_cur--; break; }   /* SOMA_822: se guarda */
+        tab_save(); cerr_pon(s_tabs[i]); for (int k = i; k < s_ntabs - 1; k++) s_tabs[k] = s_tabs[k + 1]; s_ntabs--;
         int n = i < s_ntabs ? i : s_ntabs - 1; s_job_busy = 1; tab_load(n); s_job_busy = 0; break; }
     default: break;
     }
@@ -862,6 +977,7 @@ static void worker_run(void)
             if (s_sel_ext) { s_sel_ext = 0; sel_cmd(s_pg, WSEL_EXTEND, s_sel_ex, s_sel_ey); }   /* SOMA_818_SELECCION: lo ultimo del arrastre */
             next = wp_tick(s_pg, now);
             hist_apunta(s_pg);                                          /* SOMA_820_HISTORIAL */
+            { static uint64_t ses_ms; if (s_pg->phase == WP_IDLE && !s_job_busy && now - ses_ms > 2000) { ses_ms = now; ses_guarda(); } }   /* SOMA_822 */
             if (next < 2) next = 2;
             if (next > 40) next = 40;
         }
@@ -1164,7 +1280,7 @@ static uint64_t page_key(struct wpage *p, int w, int h, int include_sy)
 }
 
 /* ------------------------------------------------------------ PARCHE 085: menu del boton derecho */
-enum { CM_SAVE_IMG = 0, CM_COPY_IMG, CM_COPY_URL, CM_BACK, CM_FWD, CM_RELOAD, CM_COPY_LINK, CM_COPY_SEL, CM_SEARCH_SEL, CM_F_CUT, CM_F_COPY, CM_F_PASTE, CM_F_ALL, CM_M_TAB, CM_M_QUITA };   /* SOMA_821: los de un marcador */   /* SOMA_819: los de un campo de texto */   /* SOMA_818: copiar y buscar lo seleccionado */
+enum { CM_SAVE_IMG = 0, CM_COPY_IMG, CM_COPY_URL, CM_BACK, CM_FWD, CM_RELOAD, CM_COPY_LINK, CM_COPY_SEL, CM_SEARCH_SEL, CM_F_CUT, CM_F_COPY, CM_F_PASTE, CM_F_ALL, CM_M_TAB, CM_M_QUITA, CM_L_TAB };   /* SOMA_822: abrir el enlace en otra pestana */   /* SOMA_821: los de un marcador */   /* SOMA_819: los de un campo de texto */   /* SOMA_818: copiar y buscar lo seleccionado */
 static int s_cm_open, s_cm_x, s_cm_y, s_cm_n, s_cm_hl = -1; static int s_cm_items[16];   /* SOMA_818: con seleccion, imagen y enlace llegan a 9 */
 static char s_cm_img[512], s_cm_link[WH_URL];   /* SOMA_821: el enlace, tan largo como un marcador */
 static char s_cm_sel[256], s_cm_sel_lbl[96];                            /* SOMA_818_SELECCION: el principio de lo seleccionado */
@@ -1183,6 +1299,7 @@ static const char *cm_label(int id)
     case CM_F_ALL: return "Seleccionar todo";
     case CM_M_TAB: return "Abrir en una pesta\303\261a nueva";
     case CM_M_QUITA: return "Quitar de marcadores";
+    case CM_L_TAB: return "Abrir enlace en una pesta\303\261a nueva";
     case CM_BACK: return "Atr\303\241s";
     case CM_FWD: return "Adelante";
     default: return "Recargar";
@@ -1190,7 +1307,7 @@ static const char *cm_label(int id)
 }
 #define CM_W 250
 #define CM_IH 30
-static int cm_grupo(int id) { return id >= CM_M_TAB ? 5 : id >= CM_F_CUT ? 4 : id == CM_COPY_SEL || id == CM_SEARCH_SEL ? 0 : id <= CM_COPY_URL ? 1 : id == CM_COPY_LINK ? 2 : 3; }   /* SOMA_818: una raya entre grupos */
+static int cm_grupo(int id) { return id == CM_L_TAB ? 2 : id >= CM_M_TAB ? 5 : id >= CM_F_CUT ? 4 : id == CM_COPY_SEL || id == CM_SEARCH_SEL ? 0 : id <= CM_COPY_URL ? 1 : id == CM_COPY_LINK ? 2 : 3; }   /* SOMA_818: una raya entre grupos */
 static void cm_geom(int *x, int *y, int *h, int wx, int wy, int ww, int wh)
 {
     *h = s_cm_n * CM_IH + 12; *x = s_cm_x; *y = s_cm_y;
@@ -1257,6 +1374,19 @@ static void cm_busca_sel(void)                                          /* en un
     u[n] = 0;
     if (n > wu_strlen(pre)) { if (s_ntabs < MAX_TABS) q_push(J_NEWTAB, 0, 0, 0, u); else q_push(J_LOAD, 0, 0, 0, u); }
 }
+/* SOMA_822_PESTANAS: la direccion completa del enlace bajo (x, y) de la pagina; 0 = no hay */
+static int enlace_en(struct wpage *p, int x, int y, char *o, uint32_t cap)
+{
+    const char *h = 0;
+#if defined(__x86_64__)
+    if (s_r3) { struct wnode *lk = 0; (void)r3_right_hit(p, x, y, &lk); h = lk ? r3_rhit_link : 0; }
+    else
+#endif
+    if (p->lay && !p->lay_busy) { struct wnode *lk = 0; (void)wl_hit(p->lay, x, y, &lk, 0); h = lk ? wd_attr(lk, "href") : 0; }
+    if (!h || !h[0] || wu_startsi(h, "javascript:") || h[0] == '#') return 0;
+    if (wn_url_resolve(p->url, h, o, cap) != 0 || !o[0]) wu_copy(o, h, cap);
+    return 1;
+}
 struct rclick_args { struct wpage *p; int px, py; struct wnode *node, *link; };
 static void rclick_thunk(void *v) { struct rclick_args *a = (struct rclick_args *)v; a->link = 0; if (s_r3) { a->node = r3_right_hit(a->p, a->px, a->py, &a->link); return; } /* SOMA_203 */ a->node = wl_hit(a->p->lay, a->px, a->py, &a->link, 0); }
 /* lo llama gui.c con cada pulsacion del boton derecho dentro de la ventana */
@@ -1287,7 +1417,14 @@ int browser_right_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, 
             s_cm_items[s_cm_n++] = CM_COPY_URL;
         }
         const char *h = ra.link ? wd_attr(ra.link, "href") : 0;
-        if (h && h[0]) { wu_copy(s_cm_link, h, sizeof s_cm_link); s_cm_items[s_cm_n++] = CM_COPY_LINK; }
+        if (h && h[0]) {
+            wu_copy(s_cm_link, h, sizeof s_cm_link);
+            if (s_ntabs < MAX_TABS && !wu_startsi(h, "javascript:") && h[0] != '#') {   /* SOMA_822: primero, abrirlo en otra pestana */
+                char u[WH_URL]; if (wn_url_resolve(p->url, h, u, sizeof u) == 0 && u[0]) wu_copy(s_cm_link, u, sizeof s_cm_link);
+                s_cm_items[s_cm_n++] = CM_L_TAB;
+            }
+            s_cm_items[s_cm_n++] = CM_COPY_LINK;
+        }
     }
     s_cm_items[s_cm_n++] = CM_BACK; s_cm_items[s_cm_n++] = CM_FWD; s_cm_items[s_cm_n++] = CM_RELOAD;
     s_cm_open = 1; s_cm_x = mx + 2; s_cm_y = my + 2;
@@ -1316,6 +1453,7 @@ static int cm_click(int32_t mx, int32_t my, int wx, int wy, int ww, int wh)
     case CM_F_ALL: q_push(J_SEL, WSEL_ALL, 0, 0, 0); break;
     case CM_M_TAB: if (s_ntabs < MAX_TABS) q_push(J_NEWTAB, 0, 0, 0, s_cm_link); else q_push(J_LOAD, 0, 0, 0, s_cm_link); break;   /* SOMA_821 */
     case CM_M_QUITA: q_push(J_MARCQ, 0, 0, 0, s_cm_link); break;
+    case CM_L_TAB: q_push(J_FONDO, 0, 0, 0, s_cm_link); break;              /* SOMA_822 */
     case CM_BACK: if (wp_can_back(s_pg)) q_push(J_BACK, 0, 0, 0, 0); break;
     case CM_FWD: if (wp_can_fwd(s_pg)) q_push(J_FWD, 0, 0, 0, 0); break;
     default: q_push(J_RELOAD, 0, 0, 0, 0); break;
@@ -1460,8 +1598,10 @@ void browser_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint3
         else if (i + 1 != s_cur && i + 1 < s_ntabs) fb_fill_rect((uint32_t)(x + tabw - 3), (uint32_t)(g.tab_y + 12), 1, TAB_H - 20, C_LINE);
         int busy_tab = cur && (s_job_busy || p->phase != WP_IDLE);
         ico_globe(x + 9, g.tab_y + 6 + (TAB_H - 6) / 2, busy_tab ? (0xFF000000u | C_CYA) : (cur ? 0xFF8A97ADu : 0xFF55627Au));
-        int n = fit(ti, tabw - 58, 12, 0); tx(x + 28, g.tab_y + 12, ti, n, 12, cur ? C_TXT : C_DIM, 0);
+        int estrecha = tabw < 76;                                       /* SOMA_822_PESTANAS: muchas pestanas: solo el icono (y la x en la de delante) */
+        if (!estrecha) { int n = fit(ti, tabw - 58, 12, 0); tx(x + 28, g.tab_y + 12, ti, n, 12, cur ? C_TXT : C_DIM, 0); }
         int cxm = x + tabw - 18, cym = g.tab_y + 6 + (TAB_H - 6) / 2;
+        if (estrecha && !cur && s_hover_ui != 30 + i && s_hover_ui != 10 + i) continue;
         if (s_hover_ui == 30 + i) fb_fill_rounded_rect(cxm - 9, cym - 9, 18, 18, 9, cur ? C_HOVER : 0x00232B3D);
         { uint32_t col = s_hover_ui == 30 + i ? 0xFFFFFFFFu : 0xFF7C8AA0u; fb_line_aa(cxm * 16 - 52, cym * 16 - 52, cxm * 16 + 52, cym * 16 + 52, 22, col); fb_line_aa(cxm * 16 - 52, cym * 16 + 52, cxm * 16 + 52, cym * 16 - 52, 22, col); }
     }
@@ -1834,7 +1974,15 @@ void browser_handle_key(char c)
     if (k == 6) { s_find_open = 1; s_url_focus = 0; return; }             /* SOMA_532_ZOOM: Ctrl+F busca en la pagina (y "/" sigue valiendo) */
     if (k == 31 || k == 30) { browser_zoom(k == 31 ? 1 : -1); return; }   /* SOMA_532_ZOOM: el teclado da 31 con Ctrl + y 30 con Ctrl - (como en la terminal) */
     if (k == '0' && keyboard_ctrl_held()) { browser_zoom(0); return; }
+    if (k == 20 && keyboard_shift_held()) { q_push(J_REABRE, 0, 0, 0, 0); return; }   /* SOMA_822: Ctrl+Mayus+T */
     if (k == 20) { q_push(J_NEWTAB, 0, 0, 0, 0); return; }
+    if (keyboard_ctrl_held() && s_ntabs > 1) {                          /* SOMA_822: Ctrl+Tab, Ctrl+AvPag/RePag, Ctrl+1..9 */
+        int dest = -1;
+        if (k == 9) dest = keyboard_shift_held() ? (s_cur + s_ntabs - 1) % s_ntabs : (s_cur + 1) % s_ntabs;
+        else if (k == 29) dest = (s_cur + 1) % s_ntabs; else if (k == 28) dest = (s_cur + s_ntabs - 1) % s_ntabs;
+        else if (k >= '1' && k <= '8') dest = k - '1' < s_ntabs ? k - '1' : -1; else if (k == '9') dest = s_ntabs - 1;
+        if (dest >= 0) { if (dest != s_cur) q_push(J_SWITCH, dest, 0, 0, 0); s_url_focus = 0; s_url_all = 0; sug_cierra(); return; }
+    }
     if (k == 23) { q_push(J_CLOSE, s_cur, 0, 0, 0); return; }
     if (k == 18) { q_push(J_RELOAD, 0, 0, 0, 0); return; }
     if ((k == 8 || k == 'h' || k == 'H') && keyboard_ctrl_held()) { hist_abre(); return; }   /* SOMA_820_HISTORIAL: Ctrl+H */
@@ -1959,6 +2107,9 @@ int browser_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y,
     dbl = s_clicks == 2;
     s_last_click_t = now; s_last_cx = mx; s_last_cy = my;
     int dx = mx - g.vx + p->sx, dy = my - g.vy + p->sy;
+    if (keyboard_ctrl_held() && !dbl && s_ntabs < MAX_TABS) {            /* SOMA_822_PESTANAS: Ctrl+clic en un enlace: pestana de fondo */
+        char u[WH_URL]; if (enlace_en(p, dx, dy, u, sizeof u)) { q_push(J_FONDO, 0, 0, 0, u); return 0; }
+    }
     q_push(J_CLICK, dx, dy, 0 | (dbl << 8), 0);
     if (s_clicks == 1 && keyboard_shift_held() && sel_hay(p)) q_push(J_SEL, WSEL_EXTEND, dx, dy, 0);
     else q_push(J_SEL, s_clicks == 3 ? WSEL_PARA : s_clicks == 2 ? WSEL_WORD : WSEL_START, dx, dy, 0);
@@ -2392,5 +2543,50 @@ int browser_marc_prueba(char *o, uint32_t cap)
     wu_copy(q, bien == total ? "BIEN: " : "MAL: ", r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
     char nb[4]; nb[0] = (char)('0' + bien); nb[1] = 0; wu_copy(q, nb, r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
     wu_copy(q, " de 8 (Ctrl+D, archivo, quitar, barra, sugerencia, clic en la barra, pagina, quitar en la pagina)", r);
+    return bien == total;
+}
+
+/* SOMA_822_PESTANAS: 'navegador pestanas': de punta a punta */
+int browser_pest_prueba(char *o, uint32_t cap)
+{
+    int bien = 0, total = 0;
+    if (cap) o[0] = 0;
+    static const char A[] = "<!DOCTYPE html><title>Uno</title><a id=e href=t822b.html style='display:block;font:40px sans-serif'>enlace</a>",
+                      B[] = "<!DOCTYPE html><title>Dos</title><p>dos</p>", C[] = "<!DOCTYPE html><title>Tres</title><p>tres</p>";
+    (void)vfs_write("/tmp/t822a.html", A, sizeof A - 1); (void)vfs_write("/tmp/t822b.html", B, sizeof B - 1); (void)vfs_write("/tmp/t822c.html", C, sizeof C - 1);
+    gui_open_browser("file:///tmp/t822a.html"); sp_espera_url("t822a", 15000);
+    int n0 = s_ntabs;
+    q_push(J_NEWTAB, 0, 0, 0, "file:///tmp/t822c.html"); sp_espera_url("t822c", 15000);
+    total++; if (s_ntabs == n0 + 1) bien++; else kprint("[822] pestana nueva\n");
+    q_push(J_CLOSE, s_cur, 0, 0, 0); sp_cola(); sp_espera_url("t822a", 15000);
+    int nc = s_ncerr;
+    total++; if (s_ntabs == n0 && nc >= 1 && wu_find(s_cerr[nc - 1]->url, "t822c")) bien++; else kprint("[822] cerrar guarda la pestana\n");
+    q_push(J_REABRE, 0, 0, 0, 0); sp_cola();
+    total++; if (sp_espera_url("t822c", 15000) && s_ntabs == n0 + 1 && s_ncerr == nc - 1) bien++; else kprint("[822] Ctrl+Mayus+T no la reabrio\n");
+    q_push(J_SWITCH, s_cur - 1, 0, 0, 0); sp_cola(); sp_espera_url("t822a", 15000);
+    /* el enlace de la pagina, en una de fondo (lo mismo que Ctrl+clic y el menu) */
+    char u[WH_URL]; int hay = 0;
+    for (int i = 0; i < 20 && !hay; i++) { hay = enlace_en(s_pg, 20, 25, u, sizeof u); if (!hay) thread_sleep(100); }
+    total++; if (hay && wu_streq(u, "file:///tmp/t822b.html")) bien++; else { kprint("[822] el enlace bajo el puntero: '"); kprint(hay ? u : "-"); kprint("'\n"); }
+    int cur0 = s_cur, nt = s_ntabs;
+    if (hay) q_push(J_FONDO, 0, 0, 0, u);
+    sp_cola();
+    total++;
+    if (s_ntabs == nt + 1 && s_cur == cur0 && wu_streq(s_tabs[cur0 + 1]->url, "file:///tmp/t822b.html") && s_tabs[cur0 + 1]->hpos == -1 && wu_find(s_pg->url, "t822a")) bien++;
+    else kprint("[822] la de fondo: no esta detras, o se cargo, o se cambio de pestana\n");
+    q_push(J_SWITCH, cur0 + 1, 0, 0, 0);
+    total++; if (sp_espera_url("t822b", 15000)) bien++; else kprint("[822] al ir a la de fondo no se cargo\n");
+    uint32_t g0 = s_ses_guardadas;
+    for (int i = 0; i < 120 && s_ses_guardadas == g0; i++) thread_sleep(50);
+    { uint32_t l = 0; char *a = vfs_read_alloc(SES_RUTA, &l); total++;
+      if (a && wu_find(a, "*file:///tmp/t822b.html\tDos") && wu_find(a, "t822a.html\tUno")) bien++; else kprint("[822] la sesion no se guardo bien\n");
+      if (a) kfree(a); }
+    s_prueba_ses = 0; q_push(J_PRUEBA_SES, 0, 0, 0, 0);
+    for (int i = 0; i < 100 && !s_prueba_ses; i++) thread_sleep(50);
+    total++; if (s_prueba_ses == 1) bien++; else kprint("[822] restaurar la sesion\n");
+    char *q = o; uint32_t r = cap;
+    wu_copy(q, bien == total ? "BIEN: " : "MAL: ", r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
+    char nb[4]; nb[0] = (char)('0' + bien); nb[1] = 0; wu_copy(q, nb, r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
+    wu_copy(q, " de 8 (nueva, cerrar, reabrir, enlace, de fondo, cargar al ir, guardar la sesion, restaurarla)", r);
     return bien == total;
 }
