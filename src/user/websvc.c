@@ -370,6 +370,7 @@ static uint32_t s_sv_ck, s_sv_st; static uint64_t s_sv_ms;
 static void save_state(void)
 {
     uint64_t now = timer_get_uptime_ms();
+    if (wp_es_privado()) return;                                        /* SOMA_831_PRIVADO: lo privado no sale del proceso */
     if (!P || (wn_cookie_gen() == s_sv_ck && wp_store_gen() == s_sv_st) || now - s_sv_ms < 1000) return;
     s_sv_ms = now;
     struct wb b = { 0, 0, 0, 0 }; uint32_t hd[2] = { W3_SAVE_MAGIC, 0 };
@@ -433,6 +434,7 @@ static void run_cmd(void)
     case W3C_SEL: (void)wp_sel(P, a[0], a[1], a[2]); break;                          /* SOMA_818_SELECCION */
     case W3C_BUSCA: { static char q[128]; uint32_t l = C->len < sizeof q - 1 ? C->len : sizeof q - 1; memcpy(q, d, l); q[l] = 0;   /* SOMA_830 */
         int32_t r[2] = { 0, 0 }; (void)wp_busca(P, q, a[0], &r[0], &r[1]); reply(1, r, sizeof r); break; }
+    case W3C_PRIVADO: { int32_t m = wp_privado(P, a[0]); s_sv_ck = wn_cookie_gen(); s_sv_st = wp_store_gen(); reply(1, &m, 4); break; }   /* SOMA_831_PRIVADO: lo de antes no se vuelve a entregar */
     case W3C_TEXTO: { static char t[W3_REPLY_MAX]; int n = wp_texto(P, t, sizeof t, a[0]); reply(n > 0 ? 1 : 0, t, n > 0 ? (uint32_t)n : 0); break; }   /* SOMA_828 */
     case W3C_CONSOLA: { static char t[24 * 1024]; uint32_t h = 0; uint32_t n = wp_consola((uint32_t)a[0], t + 4, sizeof t - 4, &h); memcpy(t, &h, 4); reply(1, t, n + 4); break; }   /* SOMA_827 */
     case W3C_EVAL_RES: { static char o[4096]; o[0] = 0; wp_eval_js(P, d, o, sizeof o); uint32_t ol = 0; while (ol < sizeof o && o[ol]) ol++; reply(1, o, ol); break; }

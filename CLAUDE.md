@@ -520,6 +520,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   (`/sys/*_web.html`) se generan en el trabajador y no van al historial.  <!-- SOMA_829_LECTURA -->
 - **830** quien guarde punteros a nodos fuera del documento (como la busqueda) se engancha a `wd_al_liberar`. Los 818-830 tocan `web_page.c`, `websvc.c`, `web_r3_abi.h` y
   `web_r3.c/.h` (protegidos) con permiso del autor (15/12/2026).  <!-- SOMA_830_BUSCAR -->
+- **831** modo privado del navegador: lo que se guarde en disco (historial, sesion, contrasenas) mira `s_priv`; el motor aparta
+  cookies y almacenamiento con `wp_privado`, y `websvc` no entrega copias al nucleo mientras dura.  <!-- SOMA_831_PRIVADO -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

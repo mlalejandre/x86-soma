@@ -105,6 +105,8 @@ int  wp_autollena(struct wpage *p, const char *usuario, const char *clave);   /*
 int  wp_imprime(struct wpage *p, int ancho, int alto, int i, uint32_t *buf);
 int  wp_texto(struct wpage *p, char *out, uint32_t max, int lectura);   /* SOMA_828_IA: el texto visible; lectura (829): solo el articulo */
 int  wp_busca(struct wpage *p, const char *q, int dir, int *total, int *actual);   /* SOMA_830_BUSCAR */
+int  wp_privado(struct wpage *p, int on);                       /* SOMA_831_PRIVADO: entra (1) o sale (0); devuelve el modo */
+int  wp_es_privado(void);
 uint32_t wp_consola(uint32_t desde, char *o, uint32_t cap, uint32_t *hasta);   /* SOMA_827_CONSOLA: mensajes de la pagina */   /* SOMA_826_PDF: el trozo i, al ancho del papel; i < 0 deshace */        /* SOMA_823_SUBIR: lo elegido para el campo que lo pidio ("\n" entre rutas) */
 
 /* servicios aportados por quien enlaza (browser.c en el kernel; arnes en pruebas) */

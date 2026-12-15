@@ -3616,3 +3616,34 @@ int wp_busca(struct wpage *p, const char *q, int dir, int *total, int *actual)
     }
     return n;
 }
+
+/* ------------------------------------------------------------ SOMA_831_PRIVADO: el modo privado
+ * Al entrar se aparta lo que la navegacion normal tenia (cookies y localStorage/sessionStorage) y se empieza sin nada; al salir se
+ * tira lo de la sesion privada y vuelve lo apartado. La cache de subrecursos se vacia al entrar y al salir (no debe servir para
+ * reconocer al usuario de un lado a otro). Mientras dura, websvc no entrega copias al nucleo (wp_es_privado). */
+static uint8_t *g_priv_ck; static uint32_t g_priv_ckn;
+static struct wb g_priv_st;
+static int g_priv;
+int wp_es_privado(void) { return g_priv; }
+int wp_privado(struct wpage *p, int on)
+{
+    on = on ? 1 : 0;
+    if (on == g_priv) return g_priv;
+    if (on) {
+        g_priv_ck = (uint8_t *)kmalloc(64u << 10);
+        g_priv_ckn = g_priv_ck ? wn_cookie_export(g_priv_ck, 64u << 10) : 0;
+        memset(&g_priv_st, 0, sizeof g_priv_st); wp_store_export(p, &g_priv_st);
+        wn_cookie_clear(); store_clear(&g_local); if (p && p->ss) store_clear(p->ss);
+    } else {
+        wn_cookie_clear(); store_clear(&g_local); if (p && p->ss) store_clear(p->ss);
+        if (g_priv_ck) { if (g_priv_ckn) (void)wn_cookie_import(g_priv_ck, g_priv_ckn); kfree(g_priv_ck); g_priv_ck = 0; g_priv_ckn = 0; }
+        if (p && !g_priv_st.err && g_priv_st.p) (void)wp_store_import(p, g_priv_st.p, g_priv_st.len);
+        wb_free(&g_priv_st);
+    }
+#if defined(SOMA_WEBSVC)
+    whc_clear();                                                       /* la cache solo existe en el proceso del motor */
+#endif
+    g_store_gen++;
+    g_priv = on;
+    return g_priv;
+}

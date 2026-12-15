@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_831_PRIVADO -->
+### Navegador: modo privado (831)
+- Ctrl+Mayús+N (o el menú del botón derecho) abre el modo privado: sin historial ni sesión, sin ofrecer guardar contraseñas, con
+  cookies y almacenamiento propios que se tiran al salir; vuelven las pestañas de antes. Ver `docs/PARCHE_831_PRIVADO.md`.
+
 <!-- SOMA_830_BUSCAR -->
 ### Navegador: buscar en la página como Chrome (830)
 - Ctrl+F marca todas las coincidencias (la actual en naranja), dice «3 de 12», Intro y Mayús+Intro recorren, sin distinguir

@@ -59,7 +59,7 @@ ck(c.find("WSEL_ALL") < c.find("if (s_url_focus) { url_key"), "Ctrl+A antes de l
 ck("s_url_all = 1; s_url_cur = s_url_len;" in c, "Ctrl+A en la barra: toda la direccion")
 ck("int mods = (keyboard_shift_held() ? 1 : 0) | (keyboard_ctrl_held() ? 2 : 0);" in c, "las teclas llevan Mayus y Ctrl")
 ck("CM_F_CUT" in br and "CM_F_PASTE" in br and "\"Seleccionar todo\"" in br, "menu del boton derecho en un campo")
-ck("static int s_cm_items[16];" in br, "el menu cabe (con seleccion, imagen y enlace eran 9 de 8)")
+ck("static int s_cm_items[20];" in br, "el menu cabe (con seleccion, imagen y enlace eran 9 de 8; SOMA_831: 20)")
 ck("browser_campos_prueba" in sh and "navegador campos" in sh, "la prueba de punta a punta")
 print("test_campos_819: %d bien, %d fallos" % (ok, fallos))
 sys.exit(1 if fallos else 0)

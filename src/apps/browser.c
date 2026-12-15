@@ -155,7 +155,7 @@ static void on_gui_stack(void (*fn)(void *), void *arg)
 
 /* ------------------------------------------------------------ estado */
 struct tab { char url[2048]; char title[64]; int scroll; struct wp_hist hist[WP_HIST]; int hn, hpos; };
-enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST, J_MARC, J_MARCPAG, J_MARCQ, J_REABRE, J_FONDO, J_SESION, J_PRUEBA_SES, J_PKDIR, J_FILES, J_CLESCRIBE, J_CLPAG, J_IMPRIME, J_CONEVAL, J_IA, J_LECTURA, J_BUSCA };   /* SOMA_830: J_BUSCA */   /* SOMA_829: J_LECTURA */   /* SOMA_828: J_IA */   /* SOMA_827: J_CONEVAL */   /* SOMA_826: J_IMPRIME */   /* SOMA_823: J_PKDIR, J_FILES; SOMA_824: J_CLESCRIBE, J_CLPAG */   /* SOMA_822: J_REABRE, J_FONDO, J_SESION */   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST; SOMA_821: J_MARC, J_MARCPAG */
+enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST, J_MARC, J_MARCPAG, J_MARCQ, J_REABRE, J_FONDO, J_SESION, J_PRUEBA_SES, J_PKDIR, J_FILES, J_CLESCRIBE, J_CLPAG, J_IMPRIME, J_CONEVAL, J_IA, J_LECTURA, J_BUSCA, J_PRIVADO };   /* SOMA_831: J_PRIVADO */   /* SOMA_830: J_BUSCA */   /* SOMA_829: J_LECTURA */   /* SOMA_828: J_IA */   /* SOMA_827: J_CONEVAL */   /* SOMA_826: J_IMPRIME */   /* SOMA_823: J_PKDIR, J_FILES; SOMA_824: J_CLESCRIBE, J_CLPAG */   /* SOMA_822: J_REABRE, J_FONDO, J_SESION */   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST; SOMA_821: J_MARC, J_MARCPAG */
 struct job { int type, a, b, c; char *s; };
 
 static struct wpage *s_pg;
@@ -248,6 +248,7 @@ void wp_log(int level, const char *msg)
  * abajo por envoltorios bx_*: en modo normal llaman a la de siempre; en modo aislado mandan una orden al proceso o responden con
  * el ultimo estado recibido. Asi el resto del archivo no cambia. Los punteros a nodos y a la maquetacion son centinelas: nunca se
  * siguen (el arbol de la pagina esta en otro espacio de direcciones). */
+static volatile int s_priv;                       /* SOMA_831_PRIVADO: modo privado */
 #if defined(__x86_64__)
 #include "web_r3.h"
 #define R3_CONF "/etc/navegador.conf"
@@ -276,6 +277,7 @@ static int r3_ensure(struct wpage *p)
     if (web_r3_start(p->vw > 0 ? p->vw : 1024, p->vh > 0 ? p->vh : 700) != 0) return 0;
     r3_sy_sent = r3_sx_sent = r3_sy_seen = -1; r3_alert_shown = r3_dd_shown = 0;
     if (s_zoom != 100) { int32_t z[1] = { s_zoom }; (void)web_r3_send(W3C_ZOOM, z, 1, 0, 0); }   /* SOMA_532_ZOOM: el proceso nuevo, con el zoom de antes */
+    if (s_priv) { int32_t a1[1] = { 1 }, m = -1; (void)web_r3_call(W3C_PRIVADO, a1, 1, 0, 0, &m, 4, 3000); }   /* SOMA_831_PRIVADO: el proceso nuevo trae lo normal: se aparta otra vez */
     return 1;
 }
 static void r3_push_hist(struct wpage *p) { int32_t a[2] = { p->hn, p->hpos }; uint32_t s2 = web_r3_send(W3C_SET_HIST, a, 2, p->hist, sizeof p->hist); if (s2) (void)web_r3_wait(s2, 3000); }
@@ -753,7 +755,7 @@ static void hist_apunta(struct wpage *p)                         /* hilo trabaja
         s_job_busy = 1; wp_navigate(p, HIST_URL, WPN_REPLACE); s_job_busy = 0;
         return;
     }
-    if (wh_apuntable(p->url)) {
+    if (!s_priv && wh_apuntable(p->url)) {                         /* SOMA_831_PRIVADO: en privado, nada al historial */
         if (!wu_streq(p->url, s_hist_ult)) { hist_toma(); wh_add(&s_hist, p->url, p->title, hora_utc_seg()); hist_suelta(); wu_copy(s_hist_ult, p->url, sizeof s_hist_ult); }
         else if (p->title[0]) { hist_toma(); wh_titulo(&s_hist, p->url, p->title); hist_suelta(); }
     }
@@ -833,6 +835,7 @@ static uint32_t ses_firma(void)
 }
 static void ses_guarda(void)                                        /* hilo trabajador: una linea por pestana ("*" delante, la que se ve) */
 {
+    if (s_priv) return;                                             /* SOMA_831_PRIVADO: queda la sesion normal, guardada al entrar */
     uint32_t f = ses_firma(); if (f == s_ses_firma) return;
     char *b = (char *)kmalloc(MAX_TABS * 2200 + 16); if (!b) return;
     uint32_t n = 0;
@@ -1121,6 +1124,85 @@ static void lec_hace(struct wpage *p)                              /* hilo traba
     wb_free(&o);
 }
 static int s_ses_intentada; static volatile int s_prueba_ses;
+/* ------------------------------------------------------------ SOMA_831_PRIVADO: el modo privado (como la ventana de incognito)
+ * Ctrl+Mayus+N, el menu del boton derecho o "Abrir enlace en modo privado" lo abren: las pestanas normales se apartan (y su sesion
+ * queda guardada) y se empieza con una sola, con la pagina que explica el modo. Mientras dura: nada al historial ni a la sesion, no
+ * se ofrece guardar contrasenas (rellenar las guardadas, si) y el motor usa cookies y almacenamiento propios, vacios al empezar
+ * (wp_privado). Al salir (el mismo atajo, la pastilla "Privado" o cerrar la ventana) se tiran las pestanas privadas, las cerradas
+ * en privado, sus cookies y su almacenamiento, y vuelven las normales tal como estaban. Las descargas y los marcadores se quedan:
+ * los pidio el usuario. */
+#define PRIV_PAG "/sys/privado_web.html"
+#define PRIV_URL "file:///sys/privado_web.html"
+static struct tab *s_priv_tabs[MAX_TABS]; static int s_priv_n, s_priv_cur, s_priv_ncerr;
+static uint32_t s_priv_veces;                                     /* para las pruebas: entradas y salidas */
+static void priv_motor(struct wpage *p, int on)                     /* hilo trabajador */
+{
+#if defined(__x86_64__)
+    if (s_r3) { int32_t a[1] = { on }, m = -1; if (web_r3_alive() || r3_ensure(p)) (void)web_r3_call(W3C_PRIVADO, a, 1, 0, 0, &m, 4, 3000); return; }
+#endif
+    (void)wp_privado(p, on);
+}
+static void priv_pagina(void)
+{
+    const int claro = gui_tema_claro();
+    static const char A[] = "<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'><title>Navegaci\303\263n privada</title><style>"
+        "body{margin:0;font:15px/1.55 sans-serif;display:flex;justify-content:center}"
+        "main{max-width:620px;padding:56px 28px}h1{font-size:26px;margin:0 0 6px}p.s{margin:0 0 26px}"
+        "ul{padding-left:20px;margin:6px 0 20px}li{margin:3px 0}h2{font-size:15px;margin:18px 0 4px}";
+    static const char OSC[] = "body{background:#1b1530;color:#e6e1f5}p.s,li{color:#c4bcdc}h2{color:#fff}.m{color:#b9a7ff}";
+    static const char CLA[] = "body{background:#f3f0fb;color:#241c3d}p.s,li{color:#4a4166}h2{color:#120c26}.m{color:#5b3fd1}";
+    static const char B[] = "</style></head><body><main><div class='m' style='font-size:44px;line-height:1'>&#9679;</div>"
+        "<h1>Est\303\241s en modo privado</h1><p class='s'>Lo que hagas en estas pesta\303\261as no se queda en este ordenador.</p>"
+        "<h2>SOMA no guarda</h2><ul><li>las p\303\241ginas que visites (el historial)</li><li>las cookies ni los datos de las webs"
+        "</li><li>lo que escribas en los formularios, ni las contrase\303\261as nuevas</li><li>las pesta\303\261as abiertas, para la "
+        "pr\303\263xima vez</li></ul><h2>S\303\255 se quedan</h2><ul><li>los archivos que descargues</li><li>los marcadores que "
+        "a\303\261adas</li></ul><h2>Y tu actividad sigue siendo visible para</h2><ul><li>las webs que visitas</li><li>quien gestione "
+        "la red (tu empresa, tu centro de estudios) y tu proveedor de Internet</li></ul><p class='s'>Para salir, pulsa la "
+        "pastilla \302\253Privado\302\273 de arriba a la derecha o Ctrl+May\303\272s+N: se cierran estas pesta\303\261as y vuelven "
+        "las de antes.</p></main></body></html>";
+    char *b = (char *)kmalloc(sizeof A + sizeof OSC + sizeof B + 8); if (!b) return;
+    uint32_t n = 0;
+    memcpy(b + n, A, sizeof A - 1); n += sizeof A - 1;
+    if (claro) { memcpy(b + n, CLA, sizeof CLA - 1); n += sizeof CLA - 1; } else { memcpy(b + n, OSC, sizeof OSC - 1); n += sizeof OSC - 1; }
+    memcpy(b + n, B, sizeof B - 1); n += sizeof B - 1;
+    (void)vfs_write(PRIV_PAG, b, n);
+    kfree(b);
+}
+static void priv_entra(struct wpage *p, const char *url)           /* hilo trabajador */
+{
+    if (s_priv) { if (url && url[0] && s_ntabs < MAX_TABS) { struct tab *t = tab_new(); if (!t) return; s_job_busy = 1; tab_save(); s_tabs[s_ntabs] = t; s_cur = s_ntabs++; p->hn = 0; p->hpos = -1; wp_navigate(p, url, 0); s_job_busy = 0; } return; }
+    struct tab *t = tab_new(); if (!t) return;
+    s_job_busy = 1;
+    ses_guarda(); tab_save();
+    for (int i = 0; i < s_ntabs; i++) { s_priv_tabs[i] = s_tabs[i]; s_tabs[i] = 0; }
+    s_priv_n = s_ntabs; s_priv_cur = s_cur; s_priv_ncerr = s_ncerr;
+    priv_motor(p, 1); s_priv = 1; s_priv_veces++;
+    priv_pagina();
+    s_tabs[0] = t; s_ntabs = 1; s_cur = 0;
+    p->hn = 0; p->hpos = -1;
+#if defined(__x86_64__)
+    r3_force_hist = 1;
+#endif
+    wp_navigate(p, url && url[0] ? url : PRIV_URL, 0);
+    s_job_busy = 0;
+}
+static void priv_sale(struct wpage *p, int cargar)                 /* hilo trabajador */
+{
+    if (!s_priv) return;
+    s_job_busy = 1;
+    for (int i = 0; i < s_ntabs; i++) { kfree(s_tabs[i]); s_tabs[i] = 0; }
+    while (s_ncerr > s_priv_ncerr) kfree(s_cerr[--s_ncerr]);            /* las cerradas en privado, fuera */
+    if (s_ncerr > s_priv_ncerr) s_ncerr = s_priv_ncerr;
+    priv_motor(p, 0); s_priv = 0; s_priv_veces++;
+    for (int i = 0; i < s_priv_n; i++) { s_tabs[i] = s_priv_tabs[i]; s_priv_tabs[i] = 0; }
+    s_ntabs = s_priv_n; s_cur = s_priv_cur; s_priv_n = 0;
+    if (s_ntabs <= 0) { s_tabs[0] = tab_new(); s_ntabs = 1; s_cur = 0; }
+    if (s_cur >= s_ntabs) s_cur = s_ntabs - 1;
+    (void)vfs_delete(PRIV_PAG);
+    if (cargar && s_tabs[s_cur]) tab_load(s_cur);
+    s_job_busy = 0;
+}
+
 static void run_job(struct job *j)
 {
     struct wpage *p = s_pg; if (!p) return;
@@ -1212,7 +1294,9 @@ static void run_job(struct job *j)
             s_pg->hn = 0; s_pg->hpos = -1; wp_navigate(s_pg, j->s && j->s[0] ? j->s : HOME_URL, 0); s_job_busy = 0;
         }
         break;
+    case J_PRIVADO: if (j->a) priv_entra(p, j->s); else priv_sale(p, 1); break;   /* SOMA_831_PRIVADO */
     case J_SHUT: {                                       /* SOMA_527_MEMORIA: se cerro la ventana: fuera pestanas, pagina y proceso */
+        if (s_priv) priv_sale(p, 0);                     /* SOMA_831_PRIVADO: cerrar la ventana acaba el modo privado */
         s_job_busy = 1;
         for (int k = 1; k < s_ntabs; k++) { kfree(s_tabs[k]); s_tabs[k] = 0; }
         s_ntabs = 1; s_cur = 0;
@@ -1438,7 +1522,8 @@ static void geo_of(struct geo *g, int wx, int wy, int ww, int wh)
     if (s_ia_open && g->vw > IA_W + 320) g->vw -= IA_W;              /* SOMA_828_IA: el panel, a la derecha de la pagina */           /* SOMA_827_CONSOLA: debajo de la pagina, encima de la linea de estado */
     g->dl_x = 0; if (s_dl_hay && g->ub_w > 200) { g->ub_w -= NAVSTEP + 4; g->dl_x = g->ub_x + g->ub_w + 6; }   /* SOMA_825: sitio para su boton */
 }
-static int tab_width(int ww) { int t = (ww - 20 - 34) / (s_ntabs ? s_ntabs : 1); return t > 210 ? 210 : (t < 40 ? 40 : t); }
+#define PRIV_W 100                                                /* SOMA_831_PRIVADO: la pastilla "Privado" */
+static int tab_width(int ww) { if (s_priv) ww -= PRIV_W + 8; int t = (ww - 20 - 34) / (s_ntabs ? s_ntabs : 1); return t > 210 ? 210 : (t < 40 ? 40 : t); }
 static int in_r(int px, int py, int x, int y, int w, int h) { return px >= x && py >= y && px < x + w && py < y + h; }
 static int tx_w(const char *s, int n, int px, int fl)
 {
@@ -1668,8 +1753,8 @@ static uint64_t page_key(struct wpage *p, int w, int h, int include_sy)
 }
 
 /* ------------------------------------------------------------ PARCHE 085: menu del boton derecho */
-enum { CM_SAVE_IMG = 0, CM_COPY_IMG, CM_COPY_URL, CM_BACK, CM_FWD, CM_RELOAD, CM_COPY_LINK, CM_COPY_SEL, CM_SEARCH_SEL, CM_F_CUT, CM_F_COPY, CM_F_PASTE, CM_F_ALL, CM_M_TAB, CM_M_QUITA, CM_L_TAB, CM_PDF, CM_IA_SEL, CM_IA_PAG, CM_LEC };   /* SOMA_829: modo lectura */   /* SOMA_828: preguntar a SOMA */   /* SOMA_826: guardar como PDF */   /* SOMA_822: abrir el enlace en otra pestana */   /* SOMA_821: los de un marcador */   /* SOMA_819: los de un campo de texto */   /* SOMA_818: copiar y buscar lo seleccionado */
-static int s_cm_open, s_cm_x, s_cm_y, s_cm_n, s_cm_hl = -1; static int s_cm_items[16];   /* SOMA_818: con seleccion, imagen y enlace llegan a 9 */
+enum { CM_SAVE_IMG = 0, CM_COPY_IMG, CM_COPY_URL, CM_BACK, CM_FWD, CM_RELOAD, CM_COPY_LINK, CM_COPY_SEL, CM_SEARCH_SEL, CM_F_CUT, CM_F_COPY, CM_F_PASTE, CM_F_ALL, CM_M_TAB, CM_M_QUITA, CM_L_TAB, CM_PDF, CM_IA_SEL, CM_IA_PAG, CM_LEC, CM_PRIV, CM_L_PRIV };   /* SOMA_831: modo privado */   /* SOMA_829: modo lectura */   /* SOMA_828: preguntar a SOMA */   /* SOMA_826: guardar como PDF */   /* SOMA_822: abrir el enlace en otra pestana */   /* SOMA_821: los de un marcador */   /* SOMA_819: los de un campo de texto */   /* SOMA_818: copiar y buscar lo seleccionado */
+static int s_cm_open, s_cm_x, s_cm_y, s_cm_n, s_cm_hl = -1; static int s_cm_items[20];   /* SOMA_818: con seleccion, imagen y enlace llegan a 9; SOMA_831: 20 */
 static char s_cm_img[512], s_cm_link[WH_URL];   /* SOMA_821: el enlace, tan largo como un marcador */
 static char s_cm_sel[256], s_cm_sel_lbl[96];                            /* SOMA_818_SELECCION: el principio de lo seleccionado */
 static const char *cm_label(int id)
@@ -1692,6 +1777,8 @@ static const char *cm_label(int id)
     case CM_IA_SEL: return "Preguntar a SOMA sobre esto";
     case CM_IA_PAG: return "Preguntar a SOMA sobre la p\303\241gina";
     case CM_LEC: return "Modo lectura";
+    case CM_PRIV: return s_priv ? "Salir del modo privado" : "Nueva ventana privada";
+    case CM_L_PRIV: return "Abrir enlace en modo privado";
     case CM_BACK: return "Atr\303\241s";
     case CM_FWD: return "Adelante";
     default: return "Recargar";
@@ -1699,7 +1786,7 @@ static const char *cm_label(int id)
 }
 #define CM_W 250
 #define CM_IH 30
-static int cm_grupo(int id) { return id == CM_LEC ? 3 : id == CM_IA_SEL ? 0 : id == CM_IA_PAG ? 3 : id == CM_PDF ? 3 : id == CM_L_TAB ? 2 : id >= CM_M_TAB ? 5 : id >= CM_F_CUT ? 4 : id == CM_COPY_SEL || id == CM_SEARCH_SEL ? 0 : id <= CM_COPY_URL ? 1 : id == CM_COPY_LINK ? 2 : 3; }   /* SOMA_818: una raya entre grupos */
+static int cm_grupo(int id) { return id == CM_PRIV ? 6 : id == CM_L_PRIV ? 2 : id == CM_LEC ? 3 : id == CM_IA_SEL ? 0 : id == CM_IA_PAG ? 3 : id == CM_PDF ? 3 : id == CM_L_TAB ? 2 : id >= CM_M_TAB ? 5 : id >= CM_F_CUT ? 4 : id == CM_COPY_SEL || id == CM_SEARCH_SEL ? 0 : id <= CM_COPY_URL ? 1 : id == CM_COPY_LINK ? 2 : 3; }   /* SOMA_818: una raya entre grupos */
 static void cm_geom(int *x, int *y, int *h, int wx, int wy, int ww, int wh)
 {
     *h = s_cm_n * CM_IH + 12; *x = s_cm_x; *y = s_cm_y;
@@ -1814,12 +1901,14 @@ int browser_right_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, 
             if (s_ntabs < MAX_TABS && !wu_startsi(h, "javascript:") && h[0] != '#') {   /* SOMA_822: primero, abrirlo en otra pestana */
                 char u[WH_URL]; if (wn_url_resolve(p->url, h, u, sizeof u) == 0 && u[0]) wu_copy(s_cm_link, u, sizeof s_cm_link);
                 s_cm_items[s_cm_n++] = CM_L_TAB;
+                if (!s_priv) s_cm_items[s_cm_n++] = CM_L_PRIV;              /* SOMA_831_PRIVADO */
             }
             s_cm_items[s_cm_n++] = CM_COPY_LINK;
         }
     }
     s_cm_items[s_cm_n++] = CM_BACK; s_cm_items[s_cm_n++] = CM_FWD; s_cm_items[s_cm_n++] = CM_RELOAD;
     if (p->url[0] && !wv_activo() && p->phase == WP_IDLE) { s_cm_items[s_cm_n++] = CM_PDF; s_cm_items[s_cm_n++] = CM_IA_PAG; if (s_cm_n < 16) s_cm_items[s_cm_n++] = CM_LEC; }   /* SOMA_826, SOMA_828, SOMA_829 */
+    if (s_cm_n > 0 && s_cm_n < 20 && !wv_activo()) s_cm_items[s_cm_n++] = CM_PRIV;   /* SOMA_831_PRIVADO */
     s_cm_open = 1; s_cm_x = mx + 2; s_cm_y = my + 2;
     return 1;
 }
@@ -1850,6 +1939,8 @@ static int cm_click(int32_t mx, int32_t my, int wx, int wy, int ww, int wh)
     case CM_PDF: q_push(J_IMPRIME, 0, 0, 0, 0); break;                       /* SOMA_826 */
     case CM_IA_PAG: if (!s_ia_open) ia_alterna(); s_ia_foco = 1; break;      /* SOMA_828 */
     case CM_LEC: lec_alterna(); break;                                       /* SOMA_829 */
+    case CM_PRIV: q_push(J_PRIVADO, !s_priv, 0, 0, 0); break;                /* SOMA_831 */
+    case CM_L_PRIV: q_push(J_PRIVADO, 1, 0, 0, s_cm_link); break;
     case CM_IA_SEL: {
         if (!s_ia_open) ia_alterna();
         char q[300]; wu_copy(q, "Expl\303\255came esto de la p\303\241gina: \302\253", sizeof q); uint32_t l = wu_strlen(q);
@@ -2007,7 +2098,8 @@ void browser_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint3
     s152_drawn_key = browser152_key(ww, wh);
 
     fb_reset_clip();
-    fb_fill_rect(win_x, win_y, win_w, (uint32_t)(g.vy - wy), C_BG);
+    const uint32_t c_bg = s_priv ? 0x001B1530u : C_BG, c_panel = s_priv ? 0x00292044u : C_PANEL;   /* SOMA_831_PRIVADO: morado oscuro */
+    fb_fill_rect(win_x, win_y, win_w, (uint32_t)(g.vy - wy), c_bg);
 
     /* pestanas */
     int tabw = tab_width(ww);
@@ -2015,7 +2107,7 @@ void browser_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint3
     for (int i = 0; i < s_ntabs; i++) {
         int x = wx + 10 + i * tabw, cur = i == s_cur; char ti[96];
         if (cur) page_title(ti, sizeof ti); else wu_copy(ti, s_tabs[i]->title[0] ? wt_marca_nombre(s_tabs[i]->title) : s_tabs[i]->url, sizeof ti);
-        if (cur) { fb_fill_rounded_rect(x, g.tab_y + 6, tabw - 4, TAB_H + 4, 9, C_PANEL); }
+        if (cur) { fb_fill_rounded_rect(x, g.tab_y + 6, tabw - 4, TAB_H + 4, 9, c_panel); }
         else if (s_hover_ui == 10 + i || s_hover_ui == 30 + i) fb_fill_rounded_rect(x, g.tab_y + 6, tabw - 4, TAB_H - 10, 8, 0x00161B28);
         else if (i + 1 != s_cur && i + 1 < s_ntabs) fb_fill_rect((uint32_t)(x + tabw - 3), (uint32_t)(g.tab_y + 12), 1, TAB_H - 20, C_LINE);
         int busy_tab = cur && (s_job_busy || p->phase != WP_IDLE);
@@ -2033,9 +2125,16 @@ void browser_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint3
         ico_plus(x + 12, cym, s_hover_ui == 50 ? 0xFFFFFFFFu : 0xFF8A97ADu);
     }
     fb_reset_clip();
+    if (s_priv) {                                                           /* SOMA_831_PRIVADO: la pastilla; pulsarla sale */
+        int px = wx + ww - 10 - PRIV_W, cym = g.tab_y + 6 + (TAB_H - 6) / 2, ho = s_hover_ui == 60;
+        fb_fill_rounded_rect(px, cym - 13, PRIV_W, 26, 13, ho ? 0x004A3A7Au : 0x00392D63u);
+        fb_fill_rounded_rect(px + 9, cym - 6, 12, 12, 6, 0x00B9A7FFu);
+        fb_fill_rounded_rect(px + 12, cym - 3, 6, 6, 3, ho ? 0x004A3A7Au : 0x00392D63u);
+        { const char *et = ho ? "Salir" : "Privado"; tx(px + 28, cym - 8, et, (int)wu_strlen(et), 13, 0x00EDE7FF, 1); }
+    }
 
     /* navegacion */
-    fb_fill_rect(win_x, (uint32_t)g.nav_y, win_w, NAV_H, C_PANEL);
+    fb_fill_rect(win_x, (uint32_t)g.nav_y, win_w, NAV_H, c_panel);
     int nb = wx + 10, ny = g.nav_y + (NAV_H - NAVB) / 2;
     int busy = s_job_busy || p->phase != WP_IDLE;
     int canb = wp_can_back(p), canf = wp_can_fwd(p);
@@ -2435,6 +2534,7 @@ void browser_handle_key(char c)
     if (s_ia_open && s_ia_foco && ia_tecla(k, u, un)) return;
     if (s_con_open && s_con_foco && con_tecla(k, u, un)) return;
     if ((k == 15 || k == 'o' || k == 'O') && keyboard_ctrl_held() && keyboard_shift_held()) { marc_abre(); return; }   /* Ctrl+Mayus+O */
+    if ((k == 14 || k == 'n' || k == 'N') && keyboard_ctrl_held() && keyboard_shift_held()) { q_push(J_PRIVADO, !s_priv, 0, 0, 0); return; }   /* SOMA_831_PRIVADO: Ctrl+Mayus+N */
     if (((k == 1 && keyboard_ctrl_held()) || ((k == 'a' || k == 'A') && keyboard_ctrl_held())) && !wv_activo()) {   /* SOMA_819_CAMPOS: Ctrl+A */
         if (s_url_focus) { s_url_all = 1; s_url_cur = s_url_len; return; }
         if (s_find_open) return;
@@ -2507,6 +2607,7 @@ int browser_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y,
             if (in_r(mx, my, x, g.tab_y, tabw - 2, TAB_H)) { if (mx >= x + tabw - 30) q_push(J_CLOSE, i, 0, 0, 0); else if (i != s_cur) q_push(J_SWITCH, i, 0, 0, 0); return 0; }
         }
         if (s_ntabs < MAX_TABS && in_r(mx, my, wx + 10 + s_ntabs * tabw, g.tab_y, 30, TAB_H)) q_push(J_NEWTAB, 0, 0, 0, 0);
+        if (s_priv && in_r(mx, my, wx + ww - 10 - PRIV_W, g.tab_y, PRIV_W, TAB_H)) q_push(J_PRIVADO, 0, 0, 0, 0);   /* SOMA_831_PRIVADO */
         return 0;
     }
     int ny = g.nav_y + (NAV_H - NAVB) / 2;
@@ -2591,6 +2692,7 @@ void browser_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint3
             int tabw = tab_width(ww);
             for (int i = 0; i < s_ntabs; i++) { int x = wx + 10 + i * tabw; if (in_r(mx, my, x, g.tab_y, tabw - 2, TAB_H)) h = (mx >= x + tabw - 30 ? 30 : 10) + i; }
             if (h < 0 && s_ntabs < MAX_TABS && in_r(mx, my, wx + 10 + s_ntabs * tabw, g.tab_y, 30, TAB_H)) h = 50;
+            if (h < 0 && s_priv && in_r(mx, my, wx + ww - 10 - PRIV_W, g.tab_y, PRIV_W, TAB_H)) h = 60;   /* SOMA_831_PRIVADO */
         } else if (my >= g.nav_y && my < g.nav_y + NAV_H) {
             for (int i = 0; i < 4; i++) if (in_r(mx, my, nb + i * NAVSTEP, ny, NAVB, NAVB)) h = i;
             if (in_r(mx, my, g.ub_x + g.ub_w - 34, ny, 34, NAVB)) h = 4;
@@ -3252,6 +3354,7 @@ static void cl_mira(void)
     { sq = s_pg->cl_seq; o = s_pg->cl_origen; u = s_pg->cl_usuario; k = s_pg->cl_clave; }
     if (sq == s_cl_seq) return;
     s_cl_seq = sq; if (!sq) return;
+    if (s_priv) return;                                            /* SOMA_831_PRIVADO: en privado no se ofrece guardarla */
     hist_toma(); int q = wc_que_ofrecer(&s_cl, o, u, k); hist_suelta();
     if (!q) return;
     wu_copy(s_cl_of_o, o, sizeof s_cl_of_o); wu_copy(s_cl_of_u, u, sizeof s_cl_of_u); wu_copy(s_cl_of_k, k, sizeof s_cl_of_k);
@@ -3799,5 +3902,44 @@ int browser_bus_prueba(char *o, uint32_t cap)
     wu_copy(q, bien == total ? "BIEN: " : "MAL: ", r); { uint32_t k = wu_strlen(q); q += k; r -= k; }
     char nb[4]; nb[0] = (char)('0' + bien); nb[1] = 0; wu_copy(q, nb, r); { uint32_t k = wu_strlen(q); q += k; r -= k; }
     wu_copy(q, " de 5 (cuenta al escribir, siguiente, ir a la de abajo, sin resultados, cerrar)", r);
+    return bien == total;
+}
+
+/* SOMA_831_PRIVADO: 'navegador privado': de punta a punta. Una pagina normal guarda un dato en localStorage; en privado no se ve,
+ * no entra en el historial ni en la sesion; al salir vuelven las pestanas de antes y el dato normal (no el privado). */
+static int sp_espera_titulo(const char *pre, uint32_t ms)
+{
+    for (uint32_t t = 0; t < ms; t += 50) { thread_sleep(50); if (s_pg && wu_starts(s_pg->title, pre)) return 1; }
+    return 0;
+}
+int browser_priv_prueba(char *o, uint32_t cap)
+{
+    int bien = 0, total = 0;
+    if (cap) o[0] = 0;
+    static const char A[] = "<!DOCTYPE html><title>x</title><script>localStorage.setItem('k831','normal');document.title='A831';</script><p>normal</p>";
+    static const char B[] = "<!DOCTYPE html><title>x</title><script>document.title='B831:'+(localStorage.getItem('k831')||'vacio');localStorage.setItem('k831','privado');</script><p>privada</p>";
+    static const char C[] = "<!DOCTYPE html><title>x</title><script>document.title='C831:'+(localStorage.getItem('k831')||'vacio');</script><p>otra vez normal</p>";
+    (void)vfs_write("/tmp/p831a.html", A, sizeof A - 1); (void)vfs_write("/tmp/p831b.html", B, sizeof B - 1); (void)vfs_write("/tmp/p831c.html", C, sizeof C - 1);
+    gui_open_browser("file:///tmp/p831a.html"); sp_espera_url("p831a", 15000); (void)sp_espera_titulo("A831", 5000); thread_sleep(600);
+    if (s_priv) { q_push(J_PRIVADO, 0, 0, 0, 0); for (int i = 0; i < 100 && s_priv; i++) thread_sleep(50); }
+    int tabs0 = s_ntabs; uint32_t v0 = s_priv_veces; char nb0[2];
+    q_push(J_PRIVADO, 1, 0, 0, 0);
+    total++; if (sp_espera_url("privado_web.html", 15000) && s_priv && s_ntabs == 1 && s_priv_veces == v0 + 1) bien++; else kprint("[831] no entro en el modo privado\n");
+    browser_load_url("file:///tmp/p831b.html"); sp_espera_url("p831b", 15000);
+    total++; if (sp_espera_titulo("B831:", 5000) && wu_streq(s_pg->title, "B831:vacio")) bien++; else { kprint("[831] en privado se ve lo normal: '"); kprint(s_pg->title); kprint("'\n"); }
+    thread_sleep(3500);                                                   /* lo que tardarian en guardarse historial y sesion */
+    hist_toma(); int en_hist = 0; for (int i = 0; i < s_hist.n; i++) if (wu_find(s_hist.e[i].url, "p831b") || wu_find(s_hist.e[i].url, "privado_web")) en_hist = 1; hist_suelta();
+    total++; if (!en_hist) bien++; else kprint("[831] lo privado entro en el historial\n");
+    { uint32_t l = 0; char *a = vfs_read_alloc(SES_RUTA, &l); total++;
+      if (!a || (!wu_find(a, "p831b") && !wu_find(a, "privado_web"))) bien++; else kprint("[831] lo privado entro en la sesion\n");
+      if (a) kfree(a); }
+    q_push(J_PRIVADO, 0, 0, 0, 0);
+    total++; if (sp_espera_url("p831a", 15000) && !s_priv && s_ntabs == tabs0 && vfs_read(PRIV_PAG, nb0, 1) <= 0) bien++; else { kprint("[831] al salir no volvieron las pestanas: "); kprint_dec((uint32_t)s_ntabs); kprint("\n"); }
+    browser_load_url("file:///tmp/p831c.html"); sp_espera_url("p831c", 15000);
+    total++; if (sp_espera_titulo("C831:", 5000) && wu_streq(s_pg->title, "C831:normal")) bien++; else { kprint("[831] al salir no vuelve lo normal: '"); kprint(s_pg->title); kprint("'\n"); }
+    char *q = o; uint32_t r = cap;
+    wu_copy(q, bien == total ? "BIEN: " : "MAL: ", r); { uint32_t k = wu_strlen(q); q += k; r -= k; }
+    char nb[4]; nb[0] = (char)('0' + bien); nb[1] = 0; wu_copy(q, nb, r); { uint32_t k = wu_strlen(q); q += k; r -= k; }
+    wu_copy(q, " de 6 (entrar, sin lo normal, sin historial, sin sesion, volver las pestanas, volver lo normal)", r);
     return bien == total;
 }

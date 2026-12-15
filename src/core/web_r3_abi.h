@@ -95,6 +95,7 @@ enum {                     /* ordenes nucleo -> motor (w3_cmd.op) */
     W3C_EVAL_RES,          /* SOMA_827_CONSOLA: datos = codigo JS -> respuesta: el resultado como texto */
     W3C_IMPRIME,           /* SOMA_826_PDF: a = {ancho, alto, i}: el trozo i de la pagina maquetada a ese ancho (pixeles en blob); i < 0: deshace */
     W3C_AUTOLLENA,         /* SOMA_824_CLAVES: datos = usuario \0 contrasena: rellena el formulario de entrada de la pagina */         /* SOMA_823_SUBIR: datos = rutas elegidas, separadas por "\n" (vacio = cancelado) -> respuesta a[0] cuantas */
+    W3C_PRIVADO,           /* SOMA_831_PRIVADO: a = {on}: entra o sale del modo privado -> respuesta: {modo} */
 };
 
 struct w3_cmd {            /* al principio de W3_IN_VA; los datos van en W3_IN_VA + 256 */
