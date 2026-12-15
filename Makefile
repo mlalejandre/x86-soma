@@ -1418,6 +1418,7 @@ test:
 	python3 tests/test_fm_trabajo_762.py   # SOMA_762_MOTOR_ARCHIVOS: Archivos copia y mueve en segundo plano (SOMA_763: faltaba en make test)
 	python3 tests/test_fm_seleccion_763.py   # SOMA_763_SELECCION_MULTIPLE: Archivos con varios a la vez
 	python3 tests/test_arrastre_764.py   # SOMA_764_ARRASTRAR: arrastrar y soltar
+	python3 tests/test_lectura_829.py   # SOMA_829_LECTURA: modo lectura
 	python3 tests/test_ia_828.py   # SOMA_828_IA: preguntar a SOMA sobre la pagina
 	python3 tests/test_consola_827.py   # SOMA_827_CONSOLA: la consola de la pagina
 	python3 tests/test_pdf_826.py   # SOMA_826_PDF: guardar como PDF

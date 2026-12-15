@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-642 documentos.
+643 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 829 | [el modo lectura del navegador](PARCHE_829_LECTURA.md) |
 | 828 | [preguntar a SOMA sobre la página](PARCHE_828_IA.md) |
 | 827 | [la consola de la página](PARCHE_827_CONSOLA.md) |
 | 826 | [guardar una página como PDF](PARCHE_826_PDF.md) |

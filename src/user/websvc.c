@@ -431,7 +431,7 @@ static void run_cmd(void)
     case W3C_ZOOM: { int z = a[0] < 30 ? 30 : a[0] > 300 ? 300 : a[0]; if (z != g_wc_zoom) { g_wc_zoom = z; P->need_style = 1; } break; }   /* SOMA_532_ZOOM */
     case W3C_ALERT_ACK: P->alert_pending = 0; break;
     case W3C_SEL: (void)wp_sel(P, a[0], a[1], a[2]); break;                          /* SOMA_818_SELECCION */
-    case W3C_TEXTO: { static char t[W3_REPLY_MAX]; int n = wp_texto(P, t, sizeof t); reply(n > 0 ? 1 : 0, t, n > 0 ? (uint32_t)n : 0); break; }   /* SOMA_828 */
+    case W3C_TEXTO: { static char t[W3_REPLY_MAX]; int n = wp_texto(P, t, sizeof t, a[0]); reply(n > 0 ? 1 : 0, t, n > 0 ? (uint32_t)n : 0); break; }   /* SOMA_828 */
     case W3C_CONSOLA: { static char t[24 * 1024]; uint32_t h = 0; uint32_t n = wp_consola((uint32_t)a[0], t + 4, sizeof t - 4, &h); memcpy(t, &h, 4); reply(1, t, n + 4); break; }   /* SOMA_827 */
     case W3C_EVAL_RES: { static char o[4096]; o[0] = 0; wp_eval_js(P, d, o, sizeof o); uint32_t ol = 0; while (ol < sizeof o && o[ol]) ol++; reply(1, o, ol); break; }
     case W3C_IMPRIME: {                                                                  /* SOMA_826_PDF */

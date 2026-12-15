@@ -3525,12 +3525,25 @@ static void sel_pinta(struct wpt *P, const struct wbox *b, const struct wfrag *f
     if (x1 > x0) fillr(P, x + x0, by - f->asc, x1 - x0, f->asc + f->dsc, SEL_FONDO);
 }
 /* el texto seleccionado, como lo copia Chrome: saltos de linea entre lineas, una linea en blanco entre parrafos separados */
-struct sw_txt { struct wdoc *d; struct wb *o; uint32_t max; int have; const struct wbox *lb; int ly, lx1, lbot, lpx; int todo; };   /* todo: SOMA_828, toda la pagina */
+struct sw_txt { struct wdoc *d; struct wb *o; uint32_t max; int have; const struct wbox *lb; int ly, lx1, lbot, lpx; int todo; struct wnode *dentro; int lectura; };   /* todo: SOMA_828, toda la pagina; dentro/lectura: SOMA_829 */
+/* SOMA_829_LECTURA: lo que no es el articulo: menus, cabeceras, pies, laterales, formularios y botones */
+static int sw_fuera_lectura(const struct wnode *n, const struct wnode *dentro)
+{
+    int en = dentro == 0;
+    for (const struct wnode *a = n ? n->parent : 0; a; a = a->parent) {
+        if (a == dentro) en = 1;
+        if (a->type != WN_ELEM) continue;
+        if (a->tag == WT_NAV || a->tag == WT_HEADER || a->tag == WT_FOOTER || a->tag == WT_ASIDE || a->tag == WT_FORM || a->tag == WT_BUTTON) return 1;
+        const char *r = wd_attr(a, "role"); if (r && (wu_strieq(r, "navigation") || wu_strieq(r, "banner") || wu_strieq(r, "contentinfo") || wu_strieq(r, "complementary"))) return 1;
+    }
+    return !en;
+}
 static void sw_trim(struct wb *o) { while (o->len && o->p[o->len - 1] == ' ') o->p[--o->len] = 0; }
 static int sw_txt_fn(void *ud, const struct sw_frag *q)
 {
     struct sw_txt *t = (struct sw_txt *)ud; const struct wfrag *f = q->f; uint32_t lo = 0, hi = f->len;
     if (!t->todo && !sw_frag_sel(t->d, f, q->fo, &lo, &hi)) return 0;
+    if (t->lectura && sw_fuera_lectura(f->node, t->dentro)) return 0;   /* SOMA_829_LECTURA */
     if (t->o->len >= t->max) return 1;
     if (t->have) {
         if (q->y != t->ly) {
@@ -3562,11 +3575,21 @@ int wl_sel_text(struct wlay *L, struct wb *out, uint32_t max)
 }
 
 /* SOMA_828_IA: todo el texto que se ve de la pagina, en el orden de lectura (lo mismo que Ctrl+A y copiar, sin tocar la seleccion) */
-int wl_texto_vis(struct wlay *L, struct wb *out, uint32_t max)
+int wl_texto_vis(struct wlay *L, struct wb *out, uint32_t max, int lectura)
 {
     if (!L || !L->root || !out) return 0;
     uint32_t l0 = out->len;
-    struct sw_txt t; memset(&t, 0, sizeof t); t.d = L->d; t.o = out; t.max = l0 + max; t.todo = 1;
+    struct sw_txt t; memset(&t, 0, sizeof t); t.d = L->d; t.o = out; t.max = l0 + max; t.todo = 1; t.lectura = lectura;
+    if (lectura && L->d && L->d->root) {                               /* SOMA_829: con <article> o <main>, solo lo de dentro */
+        struct wnode *art = 0, *mai = 0;
+        for (struct wnode *n = L->d->root; n && !art; ) {
+            if (n->type == WN_ELEM && n->tag == WT_ARTICLE) art = n; else if (!mai && n->type == WN_ELEM && n->tag == WT_MAIN) mai = n;
+            if (n->first) { n = n->first; continue; }
+            while (n && !n->next) n = n->parent;
+            if (n) n = n->next;
+        }
+        t.dentro = art ? art : mai;
+    }
     sw_walk(L, sw_txt_fn, &t);
     sw_trim(out);
     return (int)(out->len - l0);

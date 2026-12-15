@@ -155,7 +155,7 @@ static void on_gui_stack(void (*fn)(void *), void *arg)
 
 /* ------------------------------------------------------------ estado */
 struct tab { char url[2048]; char title[64]; int scroll; struct wp_hist hist[WP_HIST]; int hn, hpos; };
-enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST, J_MARC, J_MARCPAG, J_MARCQ, J_REABRE, J_FONDO, J_SESION, J_PRUEBA_SES, J_PKDIR, J_FILES, J_CLESCRIBE, J_CLPAG, J_IMPRIME, J_CONEVAL, J_IA };   /* SOMA_828: J_IA */   /* SOMA_827: J_CONEVAL */   /* SOMA_826: J_IMPRIME */   /* SOMA_823: J_PKDIR, J_FILES; SOMA_824: J_CLESCRIBE, J_CLPAG */   /* SOMA_822: J_REABRE, J_FONDO, J_SESION */   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST; SOMA_821: J_MARC, J_MARCPAG */
+enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST, J_MARC, J_MARCPAG, J_MARCQ, J_REABRE, J_FONDO, J_SESION, J_PRUEBA_SES, J_PKDIR, J_FILES, J_CLESCRIBE, J_CLPAG, J_IMPRIME, J_CONEVAL, J_IA, J_LECTURA };   /* SOMA_829: J_LECTURA */   /* SOMA_828: J_IA */   /* SOMA_827: J_CONEVAL */   /* SOMA_826: J_IMPRIME */   /* SOMA_823: J_PKDIR, J_FILES; SOMA_824: J_CLESCRIBE, J_CLPAG */   /* SOMA_822: J_REABRE, J_FONDO, J_SESION */   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST; SOMA_821: J_MARC, J_MARCPAG */
 struct job { int type, a, b, c; char *s; };
 
 static struct wpage *s_pg;
@@ -1063,11 +1063,61 @@ static void ia_lanza(struct wpage *p, int i, const char *q)       /* hilo trabaj
     struct ia_pet *a = (struct ia_pet *)kmalloc(sizeof *a); if (!a) { s_ia_ocupado = 0; return; }
     a->i = i; wu_copy(a->q, q, sizeof a->q); wu_copy(a->tit, p->title, sizeof a->tit); wu_copy(a->url, p->url, sizeof a->url); a->texto[0] = 0;
 #if defined(__x86_64__)
-    if (s_r3) { int n = web_r3_call(W3C_TEXTO, 0, 0, 0, 0, a->texto, sizeof a->texto - 1, 4000); a->texto[n > 0 ? n : 0] = 0; }
+    if (s_r3) { int32_t m[1] = { 0 }; int n = web_r3_call(W3C_TEXTO, m, 1, 0, 0, a->texto, sizeof a->texto - 1, 4000); a->texto[n > 0 ? n : 0] = 0; }
     else
 #endif
-    (void)wp_texto(p, a->texto, sizeof a->texto);
+    (void)wp_texto(p, a->texto, sizeof a->texto, 0);
     if (!thread_create("navegador_ia", ia_hilo, a)) { kfree(a); hist_toma(); wu_copy(s_ia[i].r, "No se pudo preguntar (sin hilos libres)", sizeof s_ia[0].r); s_ia[i].estado = 2; s_ia_gen++; hist_suelta(); s_ia_ocupado = 0; }
+}
+/* SOMA_829_LECTURA: el modo lectura. El texto visible de la pagina (el mismo que lee SOMA, 828), sin menus ni anuncios alrededor,
+ * en una pagina limpia: letra grande con serifa, 680 px de ancho, el tema del escritorio. Los bloques (separados por una linea en
+ * blanco) son parrafos; los cortos y sin punto final al principio de un bloque, titulos. Atras vuelve a la pagina. */
+#define LEC_PAG "/sys/lectura_web.html"
+#define LEC_URL "file:///sys/lectura_web.html"
+static uint32_t s_lec_hechas;
+static void lec_html(struct wb *o, const char *s, uint32_t n)
+{
+    for (uint32_t i = 0; i < n; i++) { char c = s[i]; if (c == '<') wb_add(o, "&lt;"); else if (c == '>') wb_add(o, "&gt;"); else if (c == '&') wb_add(o, "&amp;"); else wb_addc(o, c); }
+}
+static void lec_hace(struct wpage *p)                              /* hilo trabajador */
+{
+    char *t = (char *)kmalloc(160 * 1024); if (!t) return;
+    int n = 0;
+#if defined(__x86_64__)
+    if (s_r3) { int32_t m[1] = { 1 }; n = web_r3_call(W3C_TEXTO, m, 1, 0, 0, t, 160 * 1024 - 1, 4000); if (n < 0) n = 0; }
+    else
+#endif
+    n = wp_texto(p, t, 160 * 1024, 1);
+    t[n] = 0;
+    if (n < 40) { kfree(t); clip_toast("Esta p\303\241gina no tiene texto que leer"); return; }
+    int claro = gui_tema_claro();
+    struct wb o = { 0, 0, 0, 0 };
+    wb_add(&o, "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Lectura: "); lec_html(&o, p->title, wu_strlen(p->title)); wb_add(&o, "</title><style>");
+    wb_add(&o, claro ? "body{background:#fbf8f1;color:#2b2a27}a{color:#6b5b3e}.f{color:#8b8170}" : "body{background:#16181d;color:#e4e1da}a{color:#c9b68f}.f{color:#8d877a}");
+    wb_add(&o, "body{margin:0;font:21px/1.6 serif}.c{max-width:680px;margin:0 auto;padding:48px 24px 80px}h1{font:600 34px/1.25 sans-serif;margin:0 0 8px}"
+               "h2{font:600 24px/1.3 sans-serif;margin:34px 0 8px}.f{font:14px sans-serif;margin-bottom:32px}p{margin:0 0 18px}</style></head><body><div class=\"c\"><h1>");
+    lec_html(&o, p->title[0] ? p->title : "Lectura", wu_strlen(p->title[0] ? p->title : "Lectura"));
+    wb_add(&o, "</h1><div class=\"f\">"); { const char *u = p->url; if (wu_starts(u, "https://")) u += 8; else if (wu_starts(u, "http://")) u += 7; wb_add(&o, "<a href=\""); lec_html(&o, p->url, wu_strlen(p->url)); wb_add(&o, "\">"); lec_html(&o, u, wu_strlen(u)); wb_add(&o, "</a>"); }
+    wb_add(&o, " \302\267 modo lectura</div>");
+    for (char *q = t; *q; ) {                                      /* bloque a bloque */
+        char *e = q; while (*e && !(e[0] == '\n' && e[1] == '\n')) e++;
+        uint32_t l = (uint32_t)(e - q);
+        while (l && (q[0] == ' ' || q[0] == '\n')) { q++; l--; }
+        if (l) {
+            int corto = l < 90 && q[l - 1] != '.' && q[l - 1] != ':' && q[l - 1] != ',';
+            int una = 1; for (uint32_t i = 0; i < l; i++) if (q[i] == '\n') una = 0;
+            int es_tit = corto && una;
+            if (l == wu_strlen(p->title) && wu_strneq(q, p->title, l)) { q = *e ? e + 2 : e; continue; }   /* el titulo ya esta arriba */
+            wb_add(&o, es_tit ? "<h2>" : "<p>");
+            for (uint32_t i = 0; i < l; ) { uint32_t k = i; while (k < l && q[k] != '\n') k++; lec_html(&o, q + i, k - i); if (k < l) wb_add(&o, es_tit ? " " : "<br>"); i = k + 1; }
+            wb_add(&o, es_tit ? "</h2>" : "</p>");
+        }
+        q = *e ? e + 2 : e;
+    }
+    wb_add(&o, "</div></body></html>");
+    kfree(t);
+    if (o.p && vfs_write(LEC_PAG, o.p, o.len) >= 0) { s_lec_hechas++; s_job_busy = 1; wp_navigate(p, LEC_URL, 0); s_job_busy = 0; }
+    wb_free(&o);
 }
 static int s_ses_intentada; static volatile int s_prueba_ses;
 static void run_job(struct job *j)
@@ -1117,6 +1167,7 @@ static void run_job(struct job *j)
     case J_IMPRIME: s_job_busy = 1; pdf_guarda(p); s_job_busy = 0; break;     /* SOMA_826_PDF */
     case J_CONEVAL: if (j->s) con_ejecuta(p, j->s); break;                    /* SOMA_827_CONSOLA */
     case J_IA: if (j->s) ia_lanza(p, j->a, j->s); break;                      /* SOMA_828_IA */
+    case J_LECTURA: lec_hace(p); break;                                       /* SOMA_829_LECTURA */
     case J_FILES:
 #if defined(__x86_64__)
         if (s_r3) { int32_t n = 0; (void)web_r3_call(W3C_SET_FILES, 0, 0, j->s ? j->s : "", j->s ? wu_strlen(j->s) : 0, &n, sizeof n, 4000); break; }
@@ -1360,6 +1411,7 @@ static int con_tecla(int k, const char *u, int un);
 static void con_render(const struct geo *g, int wx, int ww);
 static int con_clic(const struct geo *g, int mx, int my);
 static void ia_alterna(void);                                    /* SOMA_828_IA */
+static void lec_alterna(void);                                   /* SOMA_829_LECTURA */
 static int ia_pregunta(const char *q);
 static int ia_tecla(int k, const char *u, int un);
 static void ia_render(const struct geo *g, int wx, int ww);
@@ -1606,7 +1658,7 @@ static uint64_t page_key(struct wpage *p, int w, int h, int include_sy)
 }
 
 /* ------------------------------------------------------------ PARCHE 085: menu del boton derecho */
-enum { CM_SAVE_IMG = 0, CM_COPY_IMG, CM_COPY_URL, CM_BACK, CM_FWD, CM_RELOAD, CM_COPY_LINK, CM_COPY_SEL, CM_SEARCH_SEL, CM_F_CUT, CM_F_COPY, CM_F_PASTE, CM_F_ALL, CM_M_TAB, CM_M_QUITA, CM_L_TAB, CM_PDF, CM_IA_SEL, CM_IA_PAG };   /* SOMA_828: preguntar a SOMA */   /* SOMA_826: guardar como PDF */   /* SOMA_822: abrir el enlace en otra pestana */   /* SOMA_821: los de un marcador */   /* SOMA_819: los de un campo de texto */   /* SOMA_818: copiar y buscar lo seleccionado */
+enum { CM_SAVE_IMG = 0, CM_COPY_IMG, CM_COPY_URL, CM_BACK, CM_FWD, CM_RELOAD, CM_COPY_LINK, CM_COPY_SEL, CM_SEARCH_SEL, CM_F_CUT, CM_F_COPY, CM_F_PASTE, CM_F_ALL, CM_M_TAB, CM_M_QUITA, CM_L_TAB, CM_PDF, CM_IA_SEL, CM_IA_PAG, CM_LEC };   /* SOMA_829: modo lectura */   /* SOMA_828: preguntar a SOMA */   /* SOMA_826: guardar como PDF */   /* SOMA_822: abrir el enlace en otra pestana */   /* SOMA_821: los de un marcador */   /* SOMA_819: los de un campo de texto */   /* SOMA_818: copiar y buscar lo seleccionado */
 static int s_cm_open, s_cm_x, s_cm_y, s_cm_n, s_cm_hl = -1; static int s_cm_items[16];   /* SOMA_818: con seleccion, imagen y enlace llegan a 9 */
 static char s_cm_img[512], s_cm_link[WH_URL];   /* SOMA_821: el enlace, tan largo como un marcador */
 static char s_cm_sel[256], s_cm_sel_lbl[96];                            /* SOMA_818_SELECCION: el principio de lo seleccionado */
@@ -1629,6 +1681,7 @@ static const char *cm_label(int id)
     case CM_PDF: return "Guardar como PDF\342\200\246";
     case CM_IA_SEL: return "Preguntar a SOMA sobre esto";
     case CM_IA_PAG: return "Preguntar a SOMA sobre la p\303\241gina";
+    case CM_LEC: return "Modo lectura";
     case CM_BACK: return "Atr\303\241s";
     case CM_FWD: return "Adelante";
     default: return "Recargar";
@@ -1636,7 +1689,7 @@ static const char *cm_label(int id)
 }
 #define CM_W 250
 #define CM_IH 30
-static int cm_grupo(int id) { return id == CM_IA_SEL ? 0 : id == CM_IA_PAG ? 3 : id == CM_PDF ? 3 : id == CM_L_TAB ? 2 : id >= CM_M_TAB ? 5 : id >= CM_F_CUT ? 4 : id == CM_COPY_SEL || id == CM_SEARCH_SEL ? 0 : id <= CM_COPY_URL ? 1 : id == CM_COPY_LINK ? 2 : 3; }   /* SOMA_818: una raya entre grupos */
+static int cm_grupo(int id) { return id == CM_LEC ? 3 : id == CM_IA_SEL ? 0 : id == CM_IA_PAG ? 3 : id == CM_PDF ? 3 : id == CM_L_TAB ? 2 : id >= CM_M_TAB ? 5 : id >= CM_F_CUT ? 4 : id == CM_COPY_SEL || id == CM_SEARCH_SEL ? 0 : id <= CM_COPY_URL ? 1 : id == CM_COPY_LINK ? 2 : 3; }   /* SOMA_818: una raya entre grupos */
 static void cm_geom(int *x, int *y, int *h, int wx, int wy, int ww, int wh)
 {
     *h = s_cm_n * CM_IH + 12; *x = s_cm_x; *y = s_cm_y;
@@ -1756,7 +1809,7 @@ int browser_right_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, 
         }
     }
     s_cm_items[s_cm_n++] = CM_BACK; s_cm_items[s_cm_n++] = CM_FWD; s_cm_items[s_cm_n++] = CM_RELOAD;
-    if (p->url[0] && !wv_activo() && p->phase == WP_IDLE) { s_cm_items[s_cm_n++] = CM_PDF; s_cm_items[s_cm_n++] = CM_IA_PAG; }   /* SOMA_826, SOMA_828 */
+    if (p->url[0] && !wv_activo() && p->phase == WP_IDLE) { s_cm_items[s_cm_n++] = CM_PDF; s_cm_items[s_cm_n++] = CM_IA_PAG; if (s_cm_n < 16) s_cm_items[s_cm_n++] = CM_LEC; }   /* SOMA_826, SOMA_828, SOMA_829 */
     s_cm_open = 1; s_cm_x = mx + 2; s_cm_y = my + 2;
     return 1;
 }
@@ -1786,6 +1839,7 @@ static int cm_click(int32_t mx, int32_t my, int wx, int wy, int ww, int wh)
     case CM_L_TAB: q_push(J_FONDO, 0, 0, 0, s_cm_link); break;              /* SOMA_822 */
     case CM_PDF: q_push(J_IMPRIME, 0, 0, 0, 0); break;                       /* SOMA_826 */
     case CM_IA_PAG: if (!s_ia_open) ia_alterna(); s_ia_foco = 1; break;      /* SOMA_828 */
+    case CM_LEC: lec_alterna(); break;                                       /* SOMA_829 */
     case CM_IA_SEL: {
         if (!s_ia_open) ia_alterna();
         char q[300]; wu_copy(q, "Expl\303\255came esto de la p\303\241gina: \302\253", sizeof q); uint32_t l = wu_strlen(q);
@@ -2335,7 +2389,7 @@ void browser_handle_key(char c)
         int ad = 0, ao = 0; uint32_t aq = 0; console_ptt_state(&ad, &ao, &aq);
         if (ad && (k == 2 || k == 6)) { if (k == 2 ? wp_can_back(s_pg) : wp_can_fwd(s_pg)) q_push(k == 2 ? J_BACK : J_FWD, 0, 0, 0, 0); s_url_focus = 0; s_url_all = 0; return; }
     }
-    if (k == 12) { s_url_focus = 1; s_url_all = 1; s_url_cur = s_url_len; s_url_comp = 0; sug_cierra(); return; }
+    if (k == 12 && !keyboard_shift_held()) { s_url_focus = 1; s_url_all = 1; s_url_cur = s_url_len; s_url_comp = 0; sug_cierra(); return; }   /* SOMA_829: Ctrl+Mayus+L es el modo lectura */
     if (k == 6) { s_find_open = 1; s_url_focus = 0; return; }             /* SOMA_532_ZOOM: Ctrl+F busca en la pagina (y "/" sigue valiendo) */
     if (k == 31 || k == 30) { browser_zoom(k == 31 ? 1 : -1); return; }   /* SOMA_532_ZOOM: el teclado da 31 con Ctrl + y 30 con Ctrl - (como en la terminal) */
     if (k == '0' && keyboard_ctrl_held()) { browser_zoom(0); return; }
@@ -2355,6 +2409,7 @@ void browser_handle_key(char c)
     if ((k == 16 || k == 'p' || k == 'P') && keyboard_ctrl_held() && !s_url_focus) { q_push(J_IMPRIME, 0, 0, 0, 0); return; }   /* SOMA_826: Ctrl+P */
     if ((k == 10 || k == 'j' || k == 'J') && keyboard_ctrl_held() && keyboard_shift_held()) { con_alterna(); return; }   /* SOMA_827: Ctrl+Mayus+J */
     if ((k == 1 || k == 'a' || k == 'A') && keyboard_ctrl_held() && keyboard_shift_held()) { ia_alterna(); return; }   /* SOMA_828: Ctrl+Mayus+A */
+    if ((k == 12 || k == 'l' || k == 'L') && keyboard_ctrl_held() && keyboard_shift_held()) { lec_alterna(); return; }   /* SOMA_829: Ctrl+Mayus+L */
     if (s_ia_open && s_ia_foco && ia_tecla(k, u, un)) return;
     if (s_con_open && s_con_foco && con_tecla(k, u, un)) return;
     if ((k == 15 || k == 'o' || k == 'O') && keyboard_ctrl_held() && keyboard_shift_held()) { marc_abre(); return; }   /* Ctrl+Mayus+O */
@@ -3657,5 +3712,39 @@ int browser_ia_prueba(char *o, uint32_t cap)
     wu_copy(q, bien == total ? "BIEN: " : "MAL: ", r); { uint32_t k = wu_strlen(q); q += k; r -= k; }
     char nb[4]; nb[0] = (char)('0' + bien); nb[1] = 0; wu_copy(q, nb, r); { uint32_t k = wu_strlen(q); q += k; r -= k; }
     wu_copy(q, " de 4 (sitio para el panel, preguntar, el modelo recibe la pagina y contesta, una a la vez)", r);
+    return bien == total;
+}
+
+/* SOMA_829_LECTURA: Ctrl+Mayus+L: entra en el modo lectura o, si ya se esta en el, vuelve a la pagina */
+static void lec_alterna(void)
+{
+    s_url_focus = 0; s_url_all = 0; sug_cierra();
+    if (wu_find(s_pg->url, "lectura_web.html")) { if (wp_can_back(s_pg)) q_push(J_BACK, 0, 0, 0, 0); return; }
+    q_push(J_LECTURA, 0, 0, 0, 0);
+}
+
+/* SOMA_829_LECTURA: 'navegador lectura': una pagina con menu, anuncio y articulo; el modo lectura tiene el articulo en parrafos */
+int browser_lec_prueba(char *o, uint32_t cap)
+{
+    int bien = 0, total = 0;
+    if (cap) o[0] = 0;
+    static const char P[] = "<!DOCTYPE html><title>Las abejas</title><body><nav>Inicio | Noticias</nav><article><h1>Las abejas</h1>"
+        "<h2>La colmena</h2><p>Las abejas viven en colmenas de miles de individuos y fabrican miel con el nectar de las flores.</p>"
+        "<p>La reina pone los huevos <b>y</b> las obreras <i>cuidan</i> de todo lo demas.</p></article></body>";
+    (void)vfs_write("/tmp/lec829.html", P, sizeof P - 1);
+    gui_open_browser("file:///tmp/lec829.html"); sp_espera_url("lec829", 15000); thread_sleep(300);
+    uint32_t h0 = s_lec_hechas; lec_alterna();
+    total++; if (sp_espera_url("lectura_web.html", 15000) && s_lec_hechas > h0) bien++; else kprint("[829] no entro en el modo lectura\n");
+    uint32_t l = 0; char *a = vfs_read_alloc(LEC_PAG, &l);
+    total++; if (a && wu_find(a, "<h1>Las abejas</h1>") && wu_find(a, "<h2>La colmena</h2>")) bien++; else kprint("[829] titulos\n");
+    total++; if (a && wu_find(a, "<p>La reina pone los huevos y las obreras cuidan de todo lo demas.</p>")) bien++; else kprint("[829] el parrafo con negrita y cursiva, entero\n");
+    total++; if (a && !wu_find(a, "<h2>Las abejas</h2>") && !wu_find(a, "Noticias")) bien++; else kprint("[829] el titulo repetido o el menu\n");
+    if (a) kfree(a);
+    lec_alterna();
+    total++; if (sp_espera_url("lec829", 15000)) bien++; else kprint("[829] Ctrl+Mayus+L otra vez no volvio\n");
+    char *q = o; uint32_t r = cap;
+    wu_copy(q, bien == total ? "BIEN: " : "MAL: ", r); { uint32_t k = wu_strlen(q); q += k; r -= k; }
+    char nb[4]; nb[0] = (char)('0' + bien); nb[1] = 0; wu_copy(q, nb, r); { uint32_t k = wu_strlen(q); q += k; r -= k; }
+    wu_copy(q, " de 5 (entrar, titulos, parrafos, sin menu ni el titulo repetido, volver)", r);
     return bien == total;
 }
