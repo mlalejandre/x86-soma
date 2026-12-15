@@ -8,7 +8,7 @@
 #define HORIZONTE_MRU_H
 #include <stdint.h>
 
-#define HZ_MRU_MAX 32            /* >= ventanas visibles (10) + apartadas (16) */
+#define HZ_MRU_MAX 64            /* >= ventanas visibles (24) + apartadas (32) (SOMA_805; antes 32 = 10 + 16) */
 
 struct hz_mru { uint32_t id[HZ_MRU_MAX]; int n; };
 

@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_805_VENTANAS_DE_SOBRA -->
+### Escritorio: caben 24 ventanas y se avisa cuando no cabe otra (805)
+- Caben 24 ventanas a la vista y 32 apartadas (antes 10 y 16). Abrir una ventana, una Terminal o traer una apartada sin sitio ya
+  no se queda en nada: se dice. Las copias de las ventanas tienen un presupuesto según la memoria (un octavo de lo que puede crecer
+  el montón): sin sitio, esa ventana se pinta como antes. `escritorio ventanas` dice cuánto ocupan. Ver
+  `docs/PARCHE_805_VENTANAS_DE_SOBRA.md`.
+
 <!-- SOMA_804_CUERPO_AL_DIA -->
 ### Escritorio: al recomponer, la ventana de arriba que ya está al día no se vuelve a pintar (804)
 - Cuando algo obliga a recomponer el escritorio entero, la ventana activa ya no se vuelve a pintar si lo que hay en pantalla es lo

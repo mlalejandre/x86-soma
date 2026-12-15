@@ -111,7 +111,12 @@ static int hz_soma_estado_c(void) { return hz_soma_estado(); }
 static void hz_lista_ventanas(void)
 {
     uint32_t p = 0; char nm[96];
-    hz_put(&p, "Ventanas: "); hz_num(&p, (uint32_t)her_num_windows); hz_put(&p, " a la vista, "); hz_num(&p, (uint32_t)her_min_count); hz_put(&p, " apartadas\n");
+    hz_put(&p, "Ventanas: "); hz_num(&p, (uint32_t)her_num_windows); hz_put(&p, " a la vista, "); hz_num(&p, (uint32_t)her_min_count); hz_put(&p, " apartadas");
+    hz_put(&p, " (caben "); hz_num(&p, HER_MAX_WINDOWS); hz_put(&p, " y "); hz_num(&p, HER_MINIMIZED_MAX); hz_put(&p, ")\n");   /* SOMA_805_VENTANAS_DE_SOBRA */
+    {   size_t u, t; uint32_t ss; gui_bc_memoria(&u, &t, &ss);
+        hz_put(&p, "  copias de las ventanas: "); hz_num(&p, (uint32_t)(u >> 20)); hz_put(&p, " MiB de "); hz_num(&p, (uint32_t)(t >> 20)); hz_put(&p, " MiB");
+        if (ss) { hz_put(&p, "; sin sitio "); hz_num(&p, ss); hz_put(&p, " veces (esas se pintan enteras)"); }
+        hz_put(&p, "\n"); }
     for (int i = her_num_windows - 1; i >= 0; --i) {
         const struct her_win_node *v = &her_windows[i];
         her_win_nombre(v, nm, sizeof nm);

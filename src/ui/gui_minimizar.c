@@ -30,7 +30,12 @@ static void her_minimize_window(int idx)
 }
 static void her_restore_minimized(int idx)
 {
-    if (idx < 0 || idx >= her_min_count || her_num_windows >= HER_MAX_WINDOWS) return;
+    if (idx < 0 || idx >= her_min_count) return;
+    if (her_num_windows >= HER_MAX_WINDOWS) {                    /* SOMA_805_VENTANAS_DE_SOBRA: antes no volvia, sin decir nada */
+        her_hint_msg = "No caben m\303\241s ventanas a la vista: aparta o cierra alguna para traer esta";
+        her_hint_until = timer_get_uptime_ms() + 4000u;
+        return;
+    }
     struct her_win_node v = her_minimized[idx];
     for (int j = idx; j < her_min_count - 1; ++j) her_minimized[j] = her_minimized[j + 1];
     --her_min_count;

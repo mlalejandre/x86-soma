@@ -300,6 +300,22 @@ static struct her_bc *her_bc_find(enum app_mode app, int slot, int create)
     }
     return 0;
 }
+/* SOMA_805_VENTANAS_DE_SOBRA: las copias de las ventanas (hasta ~8 MiB cada una a pantalla completa) tienen un presupuesto: un
+ * octavo de lo que puede crecer el monticulo (x86_64: la mitad de la RAM, hasta 8 GiB; aarch64: 64 MiB fijos, y ahi un octavo son
+ * 8 MiB). Sin sitio, esa ventana no se copia y se pinta en cada recomposicion, como sin copias: mas lento, igual en pantalla */
+uint32_t her_bc_sin_sitio;
+static size_t her_bc_total(void) { size_t t = 0; for (int i = 0; i < HER_MAX_WINDOWS; ++i) if (her_bcs[i].used && her_bcs[i].px) t += her_bcs[i].cap; return t; }
+static size_t her_bc_tope(void) { return kheap_max_bytes() / 8u; }
+static int her_bc_cabe(const struct her_bc *e, size_t need)
+{
+    if (need <= e->cap && e->px) return 1;
+    size_t ya = her_bc_total() - (e->px ? e->cap : 0);
+    if (ya + need <= her_bc_tope()) return 1;
+    her_bc_sin_sitio++;
+    return 0;
+}
+/* para 'escritorio ventanas' */
+void gui_bc_memoria(size_t *usado, size_t *tope, uint32_t *sin_sitio) { *usado = her_bc_total(); *tope = her_bc_tope(); *sin_sitio = her_bc_sin_sitio; }
 static int her_bc_rect(const struct her_win_node *win, int32_t *x, int32_t *y, int32_t *w, int32_t *h)
 {
     *x = (int32_t)HER_CLI_X(win->x); *y = (int32_t)HER_CLI_Y(win->y); *w = (int32_t)HER_CLI_W(win->w); *h = (int32_t)HER_CLI_H(win->h);
@@ -362,6 +378,7 @@ static void her_bc_store(const struct her_win_node *win, int top, uint64_t now)
     volatile uint32_t *bb = fb_get_buffer(); uint32_t W = fb_get_width();
     if (!e || !bb) return;
     size_t need = (size_t)w * (size_t)h * 4u;
+    if (!her_bc_cabe(e, need)) return;                            /* SOMA_805: sin sitio en el presupuesto */
     if (need > e->cap) {
         if (e->px) kfree(e->px);
         e->px = (uint32_t *)kmalloc(need); e->cap = e->px ? need : 0;
@@ -437,6 +454,7 @@ static int her_ca_guarda(const struct her_win_node *win, uint64_t now)
     volatile uint32_t *bb = fb_get_buffer(); uint32_t W = fb_get_width();
     if (!e || !bb) return 0;
     size_t need = (size_t)w * (size_t)h * 4u;
+    if (!her_bc_cabe(e, need)) return 0;                          /* SOMA_805: sin sitio en el presupuesto */
     if (need > e->cap) {
         if (e->px) kfree(e->px);
         e->px = (uint32_t *)kmalloc(need); e->cap = e->px ? need : 0;
@@ -637,11 +655,19 @@ static void her_open_app(enum app_mode app, uint32_t cur_w, uint32_t cur_h)
         if (mi >= 0) { her_restore_minimized(mi); return; }
     }
 
-    if (her_num_windows >= HER_MAX_WINDOWS) return; /* No destruir silenciosamente otra ventana. */
+    if (her_num_windows >= HER_MAX_WINDOWS) {                /* No destruir silenciosamente otra ventana. SOMA_805: y decirlo */
+        her_hint_msg = "No caben m\303\241s ventanas a la vista: aparta o cierra alguna";
+        her_hint_until = timer_get_uptime_ms() + 4000u;
+        return;
+    }
     int terminal_slot = 0;
     if (app == APP_TERMINAL_SHELL) {
         terminal_slot = her_term_alloc();
-        if (!terminal_slot) return;
+        if (!terminal_slot) {                                   /* SOMA_805_VENTANAS_DE_SOBRA: antes, sin decir nada */
+            her_hint_msg = "No caben m\303\241s Terminales (15): cierra alguna";
+            her_hint_until = timer_get_uptime_ms() + 4000u;
+            return;
+        }
         if (!term_ui_select(terminal_slot)) { her_term_kill(terminal_slot); return; }
     }
     if (her_multi_app(app) && app != APP_TERMINAL_SHELL) {    /* SOMA_211_NOTAS / SOMA_212: cada ventana, su documento */

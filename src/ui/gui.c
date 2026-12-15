@@ -171,7 +171,7 @@ static int her_esc_propio(enum app_mode a)
 static enum app_mode g_pending_app = APP_DESKTOP;   /* SOMA_PARCHE_023_MEDIA: app que debe abrirse al arrancar la GUI (orden de shell previa a ella) */
 
 /* SOMA MULTI-WINDOW STACKING ARCHITECTURE */
-#define HER_MAX_WINDOWS 10
+#define HER_MAX_WINDOWS 24   /* SOMA_805_VENTANAS_DE_SOBRA: antes 10 (con pestanas en pila se llegaba pronto, y la 11 no se abria sin decir nada) */
 
 struct her_win_node {
     enum app_mode app;
@@ -269,7 +269,7 @@ static int her_active_win_idx = -1;   /* Índice de la ventana enfocada en el to
 
 /* SOMA_203_INSTANCIAS: visibles y minimizadas son entidades distintas.
  * Cada nodo tiene un identificador estable de sesion de terminal. */
-#define HER_MINIMIZED_MAX 16
+#define HER_MINIMIZED_MAX 32   /* SOMA_805_VENTANAS_DE_SOBRA: antes 16 */
 static struct her_win_node her_minimized[HER_MINIMIZED_MAX];
 static int her_min_count;
 /* SOMA_206: aviso breve del escritorio y puntero global */
