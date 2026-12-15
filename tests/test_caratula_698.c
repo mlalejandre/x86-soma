@@ -34,9 +34,12 @@ static int f_dec(const uint8_t *d, uint32_t n, int mw, int mh, uint32_t **px, in
 static void f_lib_img(uint32_t *p) { free(p); }
 static char g_urls[40][600]; static int g_nurl;
 static struct { const char *url; int w, h; int html; } WEB[8]; static int NWEB; static int g_libretro_caido;   /* SOMA_725 */
+static int g_cortes, g_ndesc;                                       /* SOMA_834: las proximas g_cortes peticiones no llegan a ningun servidor */
 static int f_desc(const char *url, uint8_t **d, uint32_t *n)
 {
+    g_ndesc++;
     if (g_nurl < 40) snprintf(g_urls[g_nurl++], 600, "%s", url);
+    if (g_cortes > 0) { g_cortes--; return -2; }
     if (g_libretro_caido == 2 || (g_libretro_caido && strstr(url, "thumbnails.libretro.com"))) return -2;   /* SOMA_725: ese servidor no contesta */
     for (int i = 0; i < NWEB; i++) if (!strcmp(WEB[i].url, url)) {
         *d = malloc(64);
@@ -52,7 +55,7 @@ static int f_carpeta(const char *r) { int i; for (i = 0; i < g_ndir; i++) if (!s
 static int g_res;
 static void *f_res(uint32_t n) { g_res++; return malloc(n ? n : 1); }
 static void f_lib(void *p) { if (p) g_res--; free(p); }
-static const struct jtc_ops OPS = { f_tam, f_trozo, f_dec, f_lib_img, f_desc, f_escribe, f_carpeta, f_res, f_lib, 0, 0, 0 };
+static const struct jtc_ops OPS = { f_tam, f_trozo, f_dec, f_lib_img, f_desc, f_escribe, f_carpeta, f_res, f_lib, 0, 0, 0, 0 };
 /* SOMA_760_CARATULAS_YA: con album (anadir al final de un archivo) y cuantas veces se pregunta por cada ruta */
 static int g_tams_de(const char *pref);
 static char g_tam_ruta[64][200]; static int g_ntam;
@@ -63,9 +66,9 @@ static int f_anade(const char *r, const uint8_t *d, uint32_t n)
     struct arch *a = busca(r); uint32_t v = a ? a->n : 0;
     uint8_t *x = malloc(v + n); if (a) memcpy(x, a->d, v); memcpy(x + v, d, n); pon(r, x, v + n); free(x); return 0;
 }
-static const struct jtc_ops OPS_ALB = { f_tam2, f_trozo, f_dec, f_lib_img, f_desc, f_escribe, f_carpeta, f_res, f_lib, 0, 0, f_anade };
+static const struct jtc_ops OPS_ALB = { f_tam2, f_trozo, f_dec, f_lib_img, f_desc, f_escribe, f_carpeta, f_res, f_lib, 0, 0, f_anade, 0 };
 
-static void trabaja_todo(void) { for (int i = 0; i < 1000 && jtc_trabaja(); i++) {} }
+static void trabaja_todo(void) { for (int i = 0; i < 20000 && jtc_trabaja(); i++) {} }   /* SOMA_834: tandas de miles */
 
 int main(void)
 {
@@ -175,8 +178,30 @@ int main(void)
       CK(g_nurl >= 1 && strstr(g_urls[0], "raw.githubusercontent.com"), "y en la tanda siguiente se empieza por el que contesta");
       CK(!jtc_descarga_sin_red(), "hay red");
       g_libretro_caido = 2; g_nurl = 0; jtc_descarga_pide(JT_SNES, -1, "", "Sin Red"); trabaja_todo(); jtc_descarga_estado(&h2, &t2, &b2);
-      CK(jtc_descarga_sin_red() && b2 == 0 && g_nurl == 2, "sin ningun servidor: se dice, y sin probar los otros nombres");
+      CK(jtc_descarga_sin_red() && b2 == 0 && g_nurl == 6, "sin ningun servidor: se dice tras 3 intentos (SOMA_834), y sin probar los otros nombres");
       g_libretro_caido = 0; }
+    /* SOMA_834_CARATULAS_TODAS: un corte de red a mitad no para la tanda (antes, dos fallos seguidos y "no hay conexion" para todas
+     * las que quedaban: se paraba sola en 400-500); una consola con 3000 juegos entra entera en la cola; una caida larga si para */
+    { int h4, t4, b4;
+      jtc_vacia(); jtc_descarga_cancela(); trabaja_todo();
+      jtc_descarga_pide(JT_MD, sonic, 0, 0); jtc_descarga_pide(JT_SNES, -1, "/usb/x/Juego Raro (Japan) (Rev 1).sfc", "Juego Raro");
+      g_cortes = 4; trabaja_todo(); jtc_descarga_estado(&h4, &t4, &b4);
+      CK(b4 == 2 && h4 == 2 && t4 == 2 && !jtc_descarga_sin_red(), "un corte: las dos se encuentran al reintentar, y la cuenta no cambia");
+      int pedidas = 0; char rom[64];
+      for (int i = 0; i < 3000; i++) { snprintf(rom, sizeof rom, "/usb/x/Prueba %d (Japan).sfc", i); pedidas += jtc_descarga_pide(JT_SNES, -1, rom, ""); }
+      jtc_descarga_estado(&h4, &t4, &b4);
+      CK(pedidas == 3000 && t4 == 3000, "3000 juegos en la cola (antes, 2048)");
+      g_cortes = 2; g_ndesc = 0; trabaja_todo(); jtc_descarga_estado(&h4, &t4, &b4);
+      CK(h4 == 3000 && t4 == 3000 && !jtc_descarga_sin_red() && g_ndesc >= 3000, "las 3000 se prueban, aunque al principio falle la red");
+      jtc_descarga_cancela(); trabaja_todo();
+      for (int i = 0; i < 40; i++) { snprintf(rom, sizeof rom, "/usb/x/Caida %d (Japan).sfc", i); jtc_descarga_pide(JT_SNES, -1, rom, ""); }
+      g_libretro_caido = 2; g_ndesc = 0; trabaja_todo(); jtc_descarga_estado(&h4, &t4, &b4);
+      CK(jtc_descarga_sin_red() && h4 == t4 && t4 == 40 && g_ndesc <= 2 * 8 + 2, "caida larga: tras 8 juegos seguidos sin red se para, y se dice");
+      g_libretro_caido = 0;
+      jtc_vacia(); int dentro = 0; char ru[96];                     /* el indice: mas de 16384 caratulas (antes, el tope) */
+      for (int i = 0; i < 20000; i++) { snprintf(ru, sizeof ru, "/usuario/roms/caratulas/snes/Juego Numero %d (USA).png", i); dentro += jtc_anade(ru, 1); }
+      CK(dentro == 20000 && jtc_n() == 20000, "20000 caratulas en el indice (antes, 16384)");
+      jtc_vacia(); }
     /* SOMA_735_CARATULAS: libretro contesta sin la imagen (404, o una pagina con 200): se mira GitHub igual */
     { int h3, t3, b3;
       WEB[4].url = "https://raw.githubusercontent.com/libretro-thumbnails/Sega_-_Mega_Drive_-_Genesis/master/Named_Boxarts/Aaahh%21%21%21%20Real%20Monsters%20%28USA%29.png"; WEB[4].w = 479; WEB[4].h = 680;

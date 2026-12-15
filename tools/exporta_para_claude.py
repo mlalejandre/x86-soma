@@ -148,6 +148,7 @@ TEMAS = {
                    "src/apps/md_juegoteca.inc", "docs/PARCHE_697_JUEGOTECA_VENTANA.md",
                    "src/apps/jt_caratula.[ch]", "tests/*caratula_698*", "docs/PARCHE_698_CARATULAS.md",
                    "tests/banco_caratulas_760.c", "docs/PARCHE_760_CARATULAS_YA.md",   # SOMA_760_CARATULAS_YA
+                   "tests/test_caratulas_todas_834.py", "docs/PARCHE_834_*.md",   # SOMA_834_CARATULAS_TODAS
                    "tools/juegoteca_catalogo.py", "docs/PARCHE_714_JUEGOTECA_COMPLETA.md",
                    "src/apps/tms9918.[ch]", "src/apps/sn76489.[ch]", "src/apps/sg.[ch]", "tests/*sg_*703*", "tests/asm/*", "tools/ihx_a_bin.py", "tools/rom_prueba_py.py", "docs/PARCHE_703_SG1000.md",
                    "src/apps/coleco.[ch]", "tests/*coleco_704*", "tests/cv_*704*", "docs/PARCHE_704_COLECOVISION.md",

@@ -20,10 +20,11 @@
 #define SOMA_JT_CARATULA_H
 #include <stdint.h>
 
-#define JTC_MAX     16384                   /* caratulas en el indice (SOMA_739: miles de juegos; antes 8192) */
+#define JTC_MAX     32768                   /* caratulas en el indice (SOMA_739: miles de juegos; antes 8192; SOMA_834: 32768, el tope de los indices de 16 bits) */
 #define JTC_CACHE   80                      /* imagenes ya reducidas en memoria (sin jtc_pon_memoria) */
 #define JTC_CACHE_MAX 2048                  /* SOMA_760_CARATULAS_YA: con jtc_pon_memoria, hasta estas */
-#define JTC_DMAX    2048                    /* descargas en cola */
+#define JTC_DMAX    2048                    /* descargas en cola al empezar (SOMA_834: crece hasta JTC_DMAX_TOPE) */
+#define JTC_DMAX_TOPE 32768                 /* SOMA_834_CARATULAS_TODAS: una consola con miles de juegos cabe entera */
 #define JTC_ARCHIVO_MAX (8u << 20)          /* imagen mas grande que se lee */
 enum { JTC_NADA = 0, JTC_PIDE, JTC_LISTA, JTC_MAL, JTC_HACIENDO };   /* SOMA_739: HACIENDO = un hilo la esta preparando */
 
@@ -42,6 +43,7 @@ struct jtc_ops {
     void    (*cierra)(void);                                                       /* el cerrojo de la cache y de las colas */
     void    (*abre)(void);
     int     (*anade)(const char *ruta, const uint8_t *d, uint32_t n);              /* SOMA_760: al final del archivo (lo crea). 0 = bien */
+    void    (*espera)(uint32_t ms);                                                /* SOMA_834: dormir el hilo de descargas (0 = no se espera) */
 };
 void jtc_pon_ops(const struct jtc_ops *o);
 void jtc_pon_roms(const char *dir);

@@ -500,7 +500,12 @@ static int jc_anade(const char *r, const uint8_t *d, uint32_t n)
     kfree(b);
     return e;
 }
-static const struct jtc_ops JC_OPS = { tam_archivo, lee_trozo, jc_dec, jc_libimg, jc_desc, jc_escribe, jc_carpeta, jc_reserva, jc_libera, jc_cierra, jc_abre, jc_anade };
+#ifndef WEB_HOST_TEST
+static void jc_espera(uint32_t ms) { thread_sleep(ms); }                 /* SOMA_834_CARATULAS_TODAS: pausa cuando falla la red */
+#else
+#define jc_espera 0
+#endif
+static const struct jtc_ops JC_OPS = { tam_archivo, lee_trozo, jc_dec, jc_libimg, jc_desc, jc_escribe, jc_carpeta, jc_reserva, jc_libera, jc_cierra, jc_abre, jc_anade, jc_espera };
 /* SOMA_739_RAPIDO: dos hilos (mientras uno lee del disco o espera a imgdec, el otro prepara otra); cada vuelta cede la CPU si toca */
 #define JC_HILOS 2
 static volatile int g_jc_hilo[JC_HILOS]; static int g_jc_aviso;

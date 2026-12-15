@@ -1261,20 +1261,20 @@ static struct exfat_dirent *lib_lista_unid(const char *dir, int *n)    /* todas 
     if (k <= 0) { kfree(d); return 0; }
     *n = k; return d;
 }
-#define LIB_MAX 8192                                                    /* SOMA_697: una coleccion de verdad (antes 64); SOMA_739: miles (antes 512) */
+#define LIB_MAX 16384                                                   /* SOMA_697: una coleccion de verdad (antes 64); SOMA_739: miles (antes 512); SOMA_834: 16384 (con varias consolas de miles se llenaba y las carpetas que quedaban, con sus caratulas, no se miraban) */
 struct juego { char ruta[220], nombre[80]; uint32_t tam; int8_t jt; int16_t cat, cov; uint32_t cov_ver, h; };   /* SOMA_739: h, el hash de la ruta (para no compararlas todas) */   /* SOMA_698: y su caratula (cov, valida mientras jtc_version() == cov_ver) */   /* SOMA_697: su consola y su ficha (o -1) */
 static struct juego g_lib[LIB_MAX]; static int g_nlib, g_lib_hecha;
 static uint32_t g_lib_medios;                                                      /* SOMA_384_ROMS_USB: los medios cuando se busco */
 static int g_lib_aviso;                                                  /* SOMA_732: al acabar de buscar, decir cuantos (boton Buscar) */
 /* SOMA_732_ARRANQUE: la busqueda de ROM se hace en un hilo aparte, sobre una lista propia que la ventana toma al acabar (lib_publica):
  * nunca se para la ventana ni el sistema leyendo cientos de ROM del pendrive. L = 0: directamente en la biblioteca */
-#define LIB_IMG_MAX 16384
+#define LIB_IMG_MAX 32768                                               /* SOMA_834_CARATULAS_TODAS: antes 16384 */
 static uint32_t lib_hash(const char *r) { uint32_t h = 2166136261u; while (*r) { h ^= (uint8_t)*r++; h *= 16777619u; } return h; }
 struct libscan { struct juego *j; int n; char (*img)[220]; int nimg;
                  /* SOMA_742_BUSCA_POCO_A_POCO: lo que ya se conocia (copia de la biblioteca al empezar: sus ROM no se vuelven a leer) y
                   * lo que la ventana ya ha incorporado (pub, ipub) */
                  struct juego *prev; int nprev; int16_t *pidx; int pub, ipub; };
-#define LIB_PIDX 16384                                                  /* el indice de las conocidas (hash abierto; LIB_MAX * 2) */
+#define LIB_PIDX 32768                                                  /* el indice de las conocidas (hash abierto; LIB_MAX * 2) */
 /* SOMA_742: la que ya estaba en la biblioteca con esa ruta y ese tamano (o 0) */
 static const struct juego *lib_conocida(const struct libscan *L, uint32_t hr, const char *r, uint64_t tam)
 {

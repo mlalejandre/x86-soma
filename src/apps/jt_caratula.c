@@ -686,8 +686,14 @@ static uint32_t *prepara(const char *ruta, int w, int h, int *iw, int *ih, int *
 }
 
 /* ================================================================ descargas */
-struct jtc_d { int8_t consola; int16_t cat; char rom[220]; char titulo[96]; };
+struct jtc_d { int8_t consola; uint8_t reint; int16_t cat; char rom[220]; char titulo[96]; };   /* SOMA_834: reint = intentos fallidos por la red */
 static struct jtc_d *g_d; static volatile int g_dn, g_dhechas, g_dbien, g_dlee;
+/* SOMA_834_CARATULAS_TODAS: la cola crece (antes, 2048: de una consola con 3000 juegos se pedian 2048 y el resto, nada); lo que falla
+ * por la red se vuelve a poner al final (g_dreint cuenta esas repeticiones, que no son juegos nuevos); y la tanda solo se da por
+ * perdida tras una caida larga de verdad (g_sin_red), no al primer corte. */
+static int g_dcap; static volatile int g_dreint, g_sin_red, g_dcancela, g_red_seguidas;
+#define JTC_REINT 3                                                  /* intentos de un juego cuando falla la red */
+#define JTC_RED_SEGUIDAS 8                                           /* juegos seguidos sin red (con esperas crecientes): se para */
 
 void jtc_nombre_libretro(const char *s, char *o, uint32_t cap)
 {
@@ -728,21 +734,26 @@ static volatile int g_dno_guarda;                                 /* SOMA_735: b
 int jtc_descarga_no_guardadas(void) { return g_dno_guarda; }
 static volatile int g_dalterna;                                   /* SOMA_737: las guardadas en /usuario/caratulas */
 int jtc_descarga_en_alterna(void) { return g_dalterna; }
-int jtc_descarga_sin_red(void) { return g_caida[0] && g_caida[1]; }
+int jtc_descarga_sin_red(void) { return g_sin_red; }
 int jtc_descarga_pide(int consola, int cat, const char *rom, const char *titulo)
 {
     if (consola < 0 || consola >= JT_N || !O || !O->reserva) return 0;
     lk();
-    if (!g_d) g_d = (struct jtc_d *)O->reserva((uint32_t)(JTC_DMAX * sizeof *g_d));
-    if (g_dlee == g_dn) { g_dn = g_dlee = g_dhechas = g_dbien = 0; g_caida[0] = g_caida[1] = 0; g_dno_guarda = 0; g_dalterna = 0; }   /* tanda nueva (SOMA_725: y se prueban otra vez los servidores) */
-    int ok = g_d && g_dn < JTC_DMAX;
+    if (!g_d) { g_d = (struct jtc_d *)O->reserva((uint32_t)(JTC_DMAX * sizeof *g_d)); g_dcap = g_d ? JTC_DMAX : 0; }
+    if (g_dlee == g_dn) { g_dn = g_dlee = g_dhechas = g_dbien = 0; g_caida[0] = g_caida[1] = 0; g_dno_guarda = 0; g_dalterna = 0; g_dreint = 0; g_sin_red = 0; g_dcancela = 0; g_red_seguidas = 0; }   /* tanda nueva (SOMA_725: y se prueban otra vez los servidores) */
+    if (g_d && g_dn >= g_dcap && g_dcap < JTC_DMAX_TOPE && O->libera) {   /* SOMA_834: la cola crece */
+        int nc = g_dcap * 2 > JTC_DMAX_TOPE ? JTC_DMAX_TOPE : g_dcap * 2;
+        struct jtc_d *n = (struct jtc_d *)O->reserva((uint32_t)nc * sizeof *n);
+        if (n) { for (int i = 0; i < g_dn; i++) n[i] = g_d[i]; O->libera(g_d); g_d = n; g_dcap = nc; }
+    }
+    int ok = g_d && g_dn < g_dcap;
     if (ok) for (int i = g_dlee; i < g_dn; i++) if (g_d[i].consola == consola && g_d[i].cat == cat && iguales(g_d[i].rom, rom ? rom : "") && (cat >= 0 || iguales(g_d[i].titulo, titulo ? titulo : ""))) ok = 0;
-    if (ok) { struct jtc_d *e = &g_d[g_dn]; e->consola = (int8_t)consola; e->cat = (int16_t)cat; cpy(e->rom, rom ? rom : "", sizeof e->rom); cpy(e->titulo, titulo ? titulo : "", sizeof e->titulo); g_dn++; }
+    if (ok) { struct jtc_d *e = &g_d[g_dn]; e->consola = (int8_t)consola; e->reint = 0; e->cat = (int16_t)cat; cpy(e->rom, rom ? rom : "", sizeof e->rom); cpy(e->titulo, titulo ? titulo : "", sizeof e->titulo); g_dn++; }
     ulk();
     return ok;
 }
-void jtc_descarga_estado(int *hechas, int *total, int *bien) { *hechas = g_dhechas; *total = g_dn; *bien = g_dbien; }
-void jtc_descarga_cancela(void) { lk(); if (g_dlee < g_dn) { g_dhechas += g_dn - g_dlee; g_dlee = g_dn; } ulk(); }
+void jtc_descarga_estado(int *hechas, int *total, int *bien) { *hechas = g_dhechas - g_dreint; *total = g_dn - g_dreint; *bien = g_dbien; }
+void jtc_descarga_cancela(void) { lk(); g_dcancela = 1; if (g_dlee < g_dn) { g_dhechas += g_dn - g_dlee; g_dlee = g_dn; } ulk(); }
 
 static int es_png(const uint8_t *d, uint32_t n) { return n > 8 && d[0] == 0x89 && d[1] == 'P' && d[2] == 'N' && d[3] == 'G' && d[4] == 13 && d[5] == 10 && d[6] == 26 && d[7] == 10; }
 /* "Sonic the Hedgehog" -> "Sonic The Hedgehog" (No-Intro escribe en mayuscula cada palabra) */
@@ -779,6 +790,7 @@ static int intenta(const struct jtc_d *e, const char *nombre)
 {
     char url[600];
     if (!nombre[0]) return 0;
+    if (g_caida[0] && g_caida[1]) return -1;                         /* SOMA_834: en este juego ya no contesto ninguno */
     int primero = g_fuente;
     for (int k = 0; k < 2; k++) {
         int f = (primero + k) & 1;
@@ -786,6 +798,7 @@ static int intenta(const struct jtc_d *e, const char *nombre)
         uint8_t *d = 0; uint32_t n = 0;
         int r = O->descarga(url, &d, &n);
         if (r == -2) { g_caida[f] = 1; if (d) O->libera(d); continue; }
+        g_red_seguidas = 0;                                           /* SOMA_834: contesta (con o sin imagen): hay red */
         int ok = 0, imagen = 0;
         if (r == 0 && d && es_png(d, n) && n <= JTC_ARCHIVO_MAX) {
             uint32_t *px = 0; int w = 0, h = 0;
@@ -796,7 +809,7 @@ static int intenta(const struct jtc_d *e, const char *nombre)
         if (d) O->libera(d);
         if (imagen) { g_fuente = f; return ok; }
     }
-    return 0;
+    return g_caida[0] && g_caida[1] ? -1 : 0;
 }
 /* SOMA_721_DESCARGAS: la imagen de un juego libre, de su direccion (PNG, JPEG, GIF o BMP: la decodifica imgdec) */
 static int intenta_libre(const struct jtc_d *e, const struct jt_juego *j)
@@ -821,25 +834,32 @@ static int intenta_libre(const struct jtc_d *e, const struct jt_juego *j)
     O->libera(d);
     return ok;
 }
-static void descarga_una(const struct jtc_d *e)
+/* 1 encontrada, 0 no esta, -1 la red no dejo saberlo (SOMA_834) */
+static int descarga_una(const struct jtc_d *e)
 {
     const struct jt_juego *j = jt_juego(e->cat);
-    char b[200], t[160];
-    if (j && j->libre >= 0) { if (intenta_libre(e, j)) g_dbien++; return; }   /* SOMA_721: no estan en libretro-thumbnails */
-    if (jtc_descarga_sin_red()) return;                               /* SOMA_725: sin conexion, no se prueban los otros nombres */
-    if (j && j->caratula && j->caratula[0] && intenta(e, j->caratula)) { g_dbien++; return; }
-    if (e->rom[0]) { base_sin_ext(e->rom, b, sizeof b); if (intenta(e, b)) { g_dbien++; return; } }
+    char b[200], t[160]; int r;
+    if (j && j->libre >= 0) { if (intenta_libre(e, j)) { g_dbien++; return 1; } return 0; }   /* SOMA_721: no estan en libretro-thumbnails */
+    g_caida[0] = g_caida[1] = 0;                                      /* SOMA_834: cada juego prueba otra vez los dos servidores */
+    if (j && j->caratula && j->caratula[0] && (r = intenta(e, j->caratula)) != 0) { if (r > 0) g_dbien++; return r; }
+    if (e->rom[0]) { base_sin_ext(e->rom, b, sizeof b); if ((r = intenta(e, b)) != 0) { if (r > 0) g_dbien++; return r; } }
     const char *ti = j ? j->titulo : e->titulo;
-    if (!ti || !ti[0]) return;
+    if (!ti || !ti[0]) return 0;
     static const char *const R[] = { " (USA)", " (USA, Europe)", " (World)", " (Europe)", " (Japan)", "" };
     for (int v = 0; v < 2; v++) {                                    /* el titulo tal cual y con mayusculas de No-Intro */
         if (v) { capitaliza(ti, t, sizeof t); if (iguales(t, ti)) break; } else cpy(t, ti, sizeof t);
         for (unsigned i = 0; i < sizeof R / sizeof R[0]; i++) {
             cpy(b, t, sizeof b); cat_(b, R[i], sizeof b);
-            if (intenta(e, b)) { g_dbien++; return; }
-            if (jtc_descarga_sin_red()) return;
+            if ((r = intenta(e, b)) != 0) { if (r > 0) g_dbien++; return r; }
         }
     }
+    return 0;
+}
+/* SOMA_834: esperar sin dejar de atender a "parar" */
+static void espera_red(uint32_t ms)
+{
+    if (!O->espera) return;
+    for (uint32_t t = 0; t < ms && !g_dcancela; t += 200) O->espera(200);
 }
 
 /* ================================================================ el trabajo */
@@ -880,8 +900,19 @@ int jtc_trabaja(void)
     if (g_dlee < g_dn && g_d) {
         struct jtc_d e = g_d[g_dlee++];
         ulk();
-        if (O->descarga && O->escribe && O->carpeta) descarga_una(&e);
-        lk(); g_dhechas++; g_nuevo = 1; ulk();
+        int r = 0;
+        if (g_sin_red) r = 0;                                         /* SOMA_834: caida larga: el resto de la tanda no se prueba */
+        else if (O->descarga && O->escribe && O->carpeta) r = descarga_una(&e);
+        lk();
+        if (r < 0 && !g_dcancela) {                                   /* SOMA_834: la red fallo: otra vez al final, tras una pausa */
+            g_red_seguidas++;
+            if (e.reint + 1 >= JTC_REINT || g_red_seguidas >= JTC_RED_SEGUIDAS) g_sin_red = 1;
+            else if (g_dn < g_dcap) { e.reint++; g_d[g_dn++] = e; g_dreint++; }
+        }
+        g_dhechas++; g_nuevo = 1;
+        int seg = g_red_seguidas;
+        ulk();
+        if (r < 0 && !g_sin_red) { uint32_t ms = 2000u << (seg > 5 ? 5 : seg - 1); espera_red(ms > 60000u ? 60000u : ms); }
         return 1;
     }
     ulk();
