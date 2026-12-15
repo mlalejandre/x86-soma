@@ -656,7 +656,7 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
         extern uint32_t gui_lat_max, gui_lat_lentas, gui_lat_vueltas;
         kprint("escritorio: vuelta mas larga "); kprint_dec(gui_lat_max); kprint(" ms; de 100 ms o mas: "); kprint_dec(gui_lat_lentas);
         kprint(" de "); kprint_dec(gui_lat_vueltas); kprint("\n");
-        { extern void gui_vl_texto(char *o, uint32_t max); static char vl[512]; gui_vl_texto(vl, sizeof vl); kprint(vl); }   /* SOMA_806_VUELTA_LENTA */
+        { extern void gui_vl_texto(char *o, uint32_t max); static char vl[1024]; gui_vl_texto(vl, sizeof vl); kprint(vl); }   /* SOMA_806_VUELTA_LENTA; SOMA_815: 1024, dice de donde venia */
         {   /* SOMA_809_TURNO_QUIEN: el turno de pantalla mas largo (el escritorio esperaba) y quien lo tuvo */
             extern uint32_t gui_turno_max_ms, gui_turno_n, gui_turno_lentos; extern uintptr_t gui_turno_desde; extern char gui_turno_hilo[32], gui_turno_mision[72];
             extern void panic_hex64(uint64_t v);

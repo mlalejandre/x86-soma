@@ -513,13 +513,30 @@ static void her_duerme_aviso(uint32_t ms, volatile int *a) { uint64_t t = tmp_ts
  * mas lenta sale en 'escritorio latencia', con la aplicacion delante en ese momento */
 static uint64_t her_vr_t, her_vr_cuenta, her_vr_max; static const char *her_vr_nom; static int her_vr_app = -1;
 const char *gui_vr_nom; uint32_t gui_vr_ms; int gui_vr_app = -1;
+/* SOMA_815_RESTO_DESDE: "la espera del final" recoge todo lo que salta al principio de la vuelta (casi todas las teclas y clics que
+ * atiende una aplicacion acaban en continue). Para saber que fue, cada tramo apunta tambien de que marca venia y que aplicacion
+ * estaba delante al empezarlo; y se apunta la ultima tecla y el ultimo clic (con su aplicacion) de la vuelta */
+static const char *her_vr_prev = "el principio de la vuelta", *her_vr_desde; static int her_vr_prev_app = -1;
+static int her_vr_tecla = -1, her_vr_tecla_app = -1, her_vr_clic = 0, her_vr_clic_app = -1;
+static int her_vr_m_tecla = -1, her_vr_m_tecla_app = -1, her_vr_m_clic = 0, her_vr_m_clic_app = -1;
+const char *gui_vr_desde; int gui_vr_tecla = -1, gui_vr_tecla_app = -1, gui_vr_clic, gui_vr_clic_app = -1;
 static uint64_t her_vr_contado(void) { uint64_t c = fb_vol_ciclos - her_vl_vol0 + her_vl[VL_CEDE]; for (int k = 0; k < VL_VUELCA; ++k) c += her_vl[k]; return c; }   /* SOMA_812: y lo cedido */
-static void her_vr_empieza(void) { her_vr_t = tmp_tsc(); her_vr_cuenta = her_vr_contado(); her_vr_max = 0; her_vr_nom = 0; her_vr_app = -1; }
+static void her_vr_empieza(void)
+{
+    her_vr_t = tmp_tsc(); her_vr_cuenta = her_vr_contado(); her_vr_max = 0; her_vr_nom = 0; her_vr_app = -1;
+    her_vr_prev = "el principio de la vuelta"; her_vr_prev_app = current_app; her_vr_desde = 0;     /* SOMA_815_RESTO_DESDE */
+    her_vr_tecla = -1; her_vr_tecla_app = -1; her_vr_clic = 0; her_vr_clic_app = -1;
+}
 static void her_vr_marca(const char *nom)
 {
     uint64_t t = tmp_tsc(), c = her_vr_contado(), d = t - her_vr_t, o = c - her_vr_cuenta;
     d = d > o ? d - o : 0;
-    if (d > her_vr_max) { her_vr_max = d; her_vr_nom = nom; her_vr_app = current_app; }
+    if (d > her_vr_max) {
+        her_vr_max = d; her_vr_nom = nom; her_vr_desde = her_vr_prev;
+        her_vr_app = her_vr_prev_app >= 0 ? her_vr_prev_app : (int)current_app;   /* SOMA_815: la de delante al empezar el tramo */
+        her_vr_m_tecla = her_vr_tecla; her_vr_m_tecla_app = her_vr_tecla_app; her_vr_m_clic = her_vr_clic; her_vr_m_clic_app = her_vr_clic_app;
+    }
+    her_vr_prev = nom; her_vr_prev_app = current_app;
     her_vr_t = t; her_vr_cuenta = c;
 }
 #define VRM(n) her_vr_marca(n)
@@ -681,6 +698,16 @@ void gui_vl_texto(char *o, uint32_t max)
         if (k == VL_RESTO && gui_vr_nom && gui_vr_ms) {              /* SOMA_811_RESTO_DONDE */
             VLP(" (sobre todo "); VLP(gui_vr_nom); VLP(", "); VLN(gui_vr_ms); VLP(" ms");
             if (gui_vr_app >= 0 && gui_vr_app != APP_DESKTOP) { VLP(", con "); VLP(gui_app_title(gui_vr_app)); VLP(" delante"); }
+            else if (gui_vr_app == APP_DESKTOP) VLP(", sin ventana delante");          /* SOMA_815_RESTO_DESDE */
+            if (gui_vr_desde) { VLP("; ven\303\255a de "); VLP(gui_vr_desde); }
+            if (gui_vr_tecla >= 0) {
+                VLP("; la \303\272ltima tecla: ");
+                int t = gui_vr_tecla;
+                if (t == 10 || t == 13) VLP("Intro"); else if (t == 27) VLP("Esc"); else if (t == 9) VLP("Tab"); else if (t == 8) VLP("Retroceso");
+                else if (t == ' ') VLP("Espacio"); else if (t > 32 && t < 127) { char k[2] = { (char)t, 0 }; VLP(k); } else { VLP("codigo "); VLN((uint32_t)t); }
+                if (gui_vr_tecla_app >= 0) { VLP(" en "); VLP(gui_vr_tecla_app == APP_DESKTOP ? "el escritorio" : gui_app_title(gui_vr_tecla_app)); }
+            }
+            if (gui_vr_clic) { VLP("; hubo un clic"); if (gui_vr_clic_app >= 0) { VLP(" en "); VLP(gui_vr_clic_app == APP_DESKTOP ? "el escritorio" : gui_app_title(gui_vr_clic_app)); } }
             VLP(")");
         }
     }
@@ -688,7 +715,7 @@ void gui_vl_texto(char *o, uint32_t max)
     VLP("\n");
     #undef VLP
     #undef VLN
-    gui_vl_total = 0; gui_vr_nom = 0; gui_vr_ms = 0; gui_vr_app = -1;
+    gui_vl_total = 0; gui_vr_nom = 0; gui_vr_ms = 0; gui_vr_app = -1; gui_vr_desde = 0; gui_vr_tecla = -1; gui_vr_clic = 0;
 }
 uint32_t gui_escritorio_medir(char *out, uint32_t max)
 {
@@ -974,7 +1001,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     uint32_t suma = 0;
                     for (int k = 0; k < VL_RESTO; ++k) { gui_vl_ms[k] = escm_us(her_vl[k]) / 1000u; suma += gui_vl_ms[k]; }
                     gui_vl_ms[VL_RESTO] = d > suma ? d - suma : 0;
-                    gui_vl_total = d; gui_vr_nom = her_vr_nom; gui_vr_ms = escm_us(her_vr_max) / 1000u; gui_vr_app = her_vr_app; gui_vl_app = her_vl_app; gui_vl_app_ms = escm_us(her_vl_app_c) / 1000u; gui_vl_cuando = ahora;
+                    gui_vl_total = d; gui_vr_nom = her_vr_nom; gui_vr_ms = escm_us(her_vr_max) / 1000u; gui_vr_app = her_vr_app; gui_vr_desde = her_vr_desde; gui_vr_tecla = her_vr_m_tecla; gui_vr_tecla_app = her_vr_m_tecla_app; gui_vr_clic = her_vr_m_clic; gui_vr_clic_app = her_vr_m_clic_app; gui_vl_app = her_vl_app; gui_vl_app_ms = escm_us(her_vl_app_c) / 1000u; gui_vl_cuando = ahora;
                 } }
             gui_lat_ult = ahora;
             for (int k = 0; k < VL_N; ++k) her_vl[k] = 0;              /* SOMA_806 */
@@ -1543,6 +1570,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         int m_left_click = 0;
 
         if (her_mouse_poll_merged(&m_dx, &m_dy, &m_left_click)) {
+            if (m_left_click) { her_vr_clic = 1; her_vr_clic_app = current_app; }   /* SOMA_815_RESTO_DESDE */
             if (!mouse_left_held()) {
                 if (her_dragging && hz_col_previa && her_num_windows > 0) {   /* SOMA_476_HZ_COLUMNAS: soltar en el hueco ofrecido */
                     int lado = hz_col_previa; hz_col_previa = 0; her_dragging = 0;
@@ -2082,6 +2110,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         VRM("el rat\303\263n");
         if (kgetc_ready()) {
             char c = kgetc();
+            her_vr_tecla = (uint8_t)c; her_vr_tecla_app = current_app;   /* SOMA_815_RESTO_DESDE */
             if (c == 27 && timer_get_uptime_ms() - hz_cierre_ms < 250u) continue;   /* SOMA_472_HZ_CAMPO: el Esc que cerro una superficie no llega a la ventana */
             if (c == '\t' && !gui_bloqueo_activo && !gui_pp_activo && hz_alt_abajo()) {   /* SOMA_475_HZ_TECLAS: Alt+Tab (con una sola ventana no hace nada: no es un tabulador) */
                 hz_alttab(cur_w, cur_h);

@@ -45,7 +45,7 @@ m = re.search(r"static void her_vr_marca\(const char \*nom\)\n\{(.*?)\n\}", gui,
 ck(m is not None, "her_vr_marca")
 cuerpo = m.group(1) if m else ""
 ck("d > o ? d - o : 0" in cuerpo, "se quita lo que ya cuentan las otras partes (sin dar la vuelta)")
-ck("her_vr_app = current_app" in cuerpo, "se apunta la aplicacion delante")
+ck("her_vr_app = " in cuerpo and "current_app" in cuerpo, "se apunta la aplicacion delante (815: la de al empezar el tramo)")
 ck("for (int k = 0; k < VL_VUELCA; ++k) c += her_vl[k]" in gui and "fb_vol_ciclos - her_vl_vol0" in gui, "lo contado: las partes y el volcado")
 ck("gui_vr_nom = her_vr_nom;" in gui and "gui_vr_ms = escm_us(her_vr_max) / 1000u" in gui, "se guarda con la vuelta mas lenta")
 ck("k == VL_RESTO && gui_vr_nom" in gui and "delante" in gui, "'escritorio latencia' lo dice")
