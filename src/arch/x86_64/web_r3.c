@@ -249,6 +249,21 @@ int web_r3_get_image(const char *src, int want_px, const uint32_t **px, int *w, 
     if (h) *h = ir.h;
     return 1;
 }
+/* SOMA_826_PDF: el trozo i de la pagina al ancho del papel. *px queda en el buffer de imagen del nucleo (web_r3_image_free) */
+int web_r3_imprime(int ancho, int alto, int i, const uint32_t **px)
+{
+    int32_t a[3] = { ancho, alto, i }, r[3];
+    if (!web_r3_alive()) return -1;
+    uint32_t s = web_r3_send(W3C_IMPRIME, a, 3, 0, 0);
+    if (!s) return -1;
+    if (i >= 0) { web_r3_image_free(); g_blob_seq = s; }
+    if (web_r3_wait(s, 8000) != 1 || g_reply_seq != s || g_reply_len != sizeof r) { if (g_blob_seq == s) g_blob_seq = 0; return -1; }
+    memcpy(r, g_reply, sizeof r);
+    if (i < 0) return 0;
+    if (r[0] < 0 || r[1] != ancho || r[2] != alto || !g_blob || g_blob_len != (uint32_t)ancho * (uint32_t)alto * 4u) return -1;
+    if (px) *px = (const uint32_t *)(const void *)g_blob;
+    return r[0];
+}
 void web_r3_stats2(uint32_t *frames, uint32_t *paint_last, uint32_t *paint_avg, uint32_t *frame_h, uint32_t *saves, uint32_t *save_len)
 {
     if (frames) *frames = g_paint_n;

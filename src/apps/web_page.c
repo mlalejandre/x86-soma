@@ -3554,3 +3554,22 @@ int wp_sel_text(struct wpage *p, char *out, uint32_t max)
     out[n] = 0; wb_free(&b);
     return n;
 }
+
+#include "fb.h"                                                   /* SOMA_826_PDF: pintar en un buffer propio */
+/* SOMA_826_PDF: "Guardar como PDF". La pagina se maqueta al ancho del papel y se pinta trozo a trozo (i: el trozo, de alto
+ * `alto`) en buf. i < 0: vuelve al tamano de antes. Devuelve el alto del documento (o -1) */
+int wp_imprime(struct wpage *p, int ancho, int alto, int i, uint32_t *buf)
+{
+    static int vw0, vh0, sy0, activo;
+    if (!p) return -1;
+    if (i < 0) { if (activo) { wp_set_viewport(p, vw0, vh0); p->sy = sy0; activo = 0; } return 0; }
+    if (!activo) { vw0 = p->vw; vh0 = p->vh; sy0 = p->sy; activo = 1; }
+    wp_set_viewport(p, ancho, alto);
+    p->forced = 0; ensure_layout(p);
+    if (!p->lay || p->lay_busy || !buf) return -1;
+    fb_target_begin(buf, (uint32_t)ancho, (uint32_t)alto);
+    fb_fill_rect(0, 0, (uint32_t)ancho, (uint32_t)alto, 0x00FFFFFF);
+    wl_paint(p->lay, 0, 0, ancho, alto, 0, i * alto);
+    fb_target_end();
+    return p->lay->doc_h;
+}

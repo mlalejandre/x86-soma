@@ -431,6 +431,16 @@ static void run_cmd(void)
     case W3C_ZOOM: { int z = a[0] < 30 ? 30 : a[0] > 300 ? 300 : a[0]; if (z != g_wc_zoom) { g_wc_zoom = z; P->need_style = 1; } break; }   /* SOMA_532_ZOOM */
     case W3C_ALERT_ACK: P->alert_pending = 0; break;
     case W3C_SEL: (void)wp_sel(P, a[0], a[1], a[2]); break;                          /* SOMA_818_SELECCION */
+    case W3C_IMPRIME: {                                                                  /* SOMA_826_PDF */
+        static uint32_t *buf; static uint32_t cap; int32_t r[3] = { -1, 0, 0 };
+        int w = a[0], h = a[1];
+        if (a[2] < 0) { (void)wp_imprime(P, w, h, -1, 0); r[0] = 0; reply(1, r, sizeof r); break; }
+        if (w >= 200 && h >= 200 && w <= 2400 && h <= 3400) {
+            uint32_t n = (uint32_t)w * (uint32_t)h;
+            if (n > cap) { if (buf) kfree(buf); buf = (uint32_t *)kmalloc(n * 4u); cap = buf ? n : 0; }
+            if (buf) { r[0] = wp_imprime(P, w, h, a[2], buf); r[1] = w; r[2] = h; if (r[0] >= 0) { S->blob_va = (uint64_t)(uintptr_t)buf; S->blob_len = n * 4u; } }
+        }
+        reply(1, r, sizeof r); break; }
     case W3C_AUTOLLENA: { char u[160], k[160]; uint32_t i = 0; while (i < C->len && d[i] && i < sizeof u - 1) { u[i] = d[i]; i++; } u[i] = 0;   /* SOMA_824_CLAVES */
         uint32_t j = 0; i++; while (i < C->len && d[i] && j < sizeof k - 1) k[j++] = d[i++]; k[j] = 0;
         int32_t r = wp_autollena(P, u, k); reply(1, &r, sizeof r); break; }

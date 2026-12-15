@@ -12,6 +12,7 @@
 #include "web_claves.h"                                 /* SOMA_824_CLAVES */
 #include "llavero.h"
 #include "gestor_desc.h"                                /* SOMA_825_DESCARGAS */
+#include "pdfw.h"                                       /* SOMA_826_PDF */
 #include "hora.h"
 #include "acceso.h"                                    /* SOMA_823_SUBIR */
 #include "unidades.h"
@@ -153,7 +154,7 @@ static void on_gui_stack(void (*fn)(void *), void *arg)
 
 /* ------------------------------------------------------------ estado */
 struct tab { char url[2048]; char title[64]; int scroll; struct wp_hist hist[WP_HIST]; int hn, hpos; };
-enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST, J_MARC, J_MARCPAG, J_MARCQ, J_REABRE, J_FONDO, J_SESION, J_PRUEBA_SES, J_PKDIR, J_FILES, J_CLESCRIBE, J_CLPAG };   /* SOMA_823: J_PKDIR, J_FILES; SOMA_824: J_CLESCRIBE, J_CLPAG */   /* SOMA_822: J_REABRE, J_FONDO, J_SESION */   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST; SOMA_821: J_MARC, J_MARCPAG */
+enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST, J_MARC, J_MARCPAG, J_MARCQ, J_REABRE, J_FONDO, J_SESION, J_PRUEBA_SES, J_PKDIR, J_FILES, J_CLESCRIBE, J_CLPAG, J_IMPRIME };   /* SOMA_826: J_IMPRIME */   /* SOMA_823: J_PKDIR, J_FILES; SOMA_824: J_CLESCRIBE, J_CLPAG */   /* SOMA_822: J_REABRE, J_FONDO, J_SESION */   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST; SOMA_821: J_MARC, J_MARCPAG */
 struct job { int type, a, b, c; char *s; };
 
 static struct wpage *s_pg;
@@ -921,6 +922,69 @@ static void pk_lista(const char *dir)
     }
     s_pk_listo = 1; s_pk_gen++;
 }
+/* SOMA_826_PDF: Guardar como PDF (Ctrl+P). La pagina, al ancho de un A4 (718 px de texto, margenes de 38 px), en trozos del alto
+ * de una hoja; cada hoja, una imagen en el PDF (pdfw). Va a Documentos (o a /tmp sin la unidad de la persona) con el titulo de la
+ * pagina por nombre, sin pisar otro. Como mucho 60 hojas. Lo hace el hilo trabajador */
+#define PDF_W 794
+#define PDF_H 1123
+#define PDF_M 38
+static char s_pdf_ult[256]; static uint32_t s_pdf_hechos;
+static void pdf_nombre(const char *tit, char *o, uint32_t cap)
+{
+    char b[80]; uint32_t n = 0;
+    for (const char *q = tit; *q && n + 1 < sizeof b; q++) { unsigned char c = (unsigned char)*q; if (c < 32 || c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') c = ' '; if (c == ' ' && (!n || b[n - 1] == ' ')) continue; b[n++] = (char)c; }
+    while (n && b[n - 1] == ' ') n--;
+    while (n && ((unsigned char)b[n - 1] & 0xC0) == 0xC0) n--;
+    b[n] = 0; if (!n) wu_copy(b, "P\303\241gina web", sizeof b);
+    const char *dir = acceso_usuario() ? "/usuario/Documentos" : "/tmp";
+    for (int k = 1; k < 100; k++) {
+        wu_copy(o, dir, cap); uint32_t l = wu_strlen(o); wu_copy(o + l, "/", cap - l); l = wu_strlen(o); wu_copy(o + l, b, cap - l); l = wu_strlen(o);
+        if (k > 1) { char e[8]; int q = 0; e[q++] = ' '; e[q++] = '('; if (k >= 10) e[q++] = (char)('0' + k / 10); e[q++] = (char)('0' + k % 10); e[q++] = ')'; e[q] = 0; wu_copy(o + l, e, cap - l); l = wu_strlen(o); }
+        wu_copy(o + l, ".pdf", cap - l);
+        if (vfs_size(o) < 0) return;
+    }
+}
+static void pdf_guarda(struct wpage *p)
+{
+    const int cw = PDF_W - 2 * PDF_M, ch = PDF_H - 2 * PDF_M;
+    uint32_t *hoja = (uint32_t *)kmalloc((uint32_t)PDF_W * PDF_H * 4u);
+    uint32_t *trozo = s_r3 ? 0 : (uint32_t *)kmalloc((uint32_t)cw * ch * 4u);
+    struct pdfw *w = pdfw_new(p->title[0] ? p->title : p->url, "SOMA");
+    if (!hoja || !w || (!s_r3 && !trozo)) { if (hoja) kfree(hoja); if (trozo) kfree(trozo); if (w) pdfw_free(w); clip_toast("No hay memoria para hacer el PDF"); return; }
+    clip_toast("Haciendo el PDF\342\200\246");
+    int hojas = 0, alto = 0, ok = 1;
+    for (int i = 0; i < 60 && ok; i++) {
+        const uint32_t *px = 0; int dh;
+#if defined(__x86_64__)
+        if (s_r3) dh = web_r3_imprime(cw, ch, i, &px);
+        else
+#endif
+        { dh = wp_imprime(p, cw, ch, i, trozo); px = trozo; }
+        if (dh < 0 || !px) { ok = 0; break; }
+        alto = dh;
+        for (int y = 0; y < PDF_H; y++) for (int x = 0; x < PDF_W; x++) hoja[y * PDF_W + x] = 0xFFFFFFFFu;
+        int filas = alto - i * ch < ch ? alto - i * ch : ch;
+        for (int y = 0; y < filas; y++) for (int x = 0; x < cw; x++) hoja[(y + PDF_M) * PDF_W + x + PDF_M] = 0xFF000000u | px[y * cw + x];
+        if (pdfw_page(w, hoja, PDF_W, PDF_H, 595, 842) != 0) { ok = 0; break; }
+        hojas++;
+        if ((i + 1) * ch >= alto) break;
+    }
+#if defined(__x86_64__)
+    if (s_r3) { (void)web_r3_imprime(cw, ch, -1, 0); web_r3_image_free(); }
+    else
+#endif
+    (void)wp_imprime(p, cw, ch, -1, 0);
+    uint32_t len = 0; uint8_t *pdf = hojas ? pdfw_finish(w, &len) : 0;
+    if (!hojas) pdfw_free(w);
+    char ruta[256]; pdf_nombre(p->title, ruta, sizeof ruta);
+    if (pdf && len && vfs_write(ruta, (const char *)pdf, len) >= 0) {
+        wu_copy(s_pdf_ult, ruta, sizeof s_pdf_ult); s_pdf_hechos++;
+        char m[300]; wu_copy(m, "Guardado como PDF: ", sizeof m); uint32_t l = wu_strlen(m); const char *b = ruta; for (const char *q = ruta; *q; q++) if (*q == '/') b = q + 1;
+        wu_copy(m + l, b, sizeof m - l); clip_toast_ms(m, 4000);
+    } else clip_toast("No se pudo guardar el PDF");
+    if (pdf) kfree(pdf);
+    kfree(hoja); if (trozo) kfree(trozo);
+}
 static int s_ses_intentada; static volatile int s_prueba_ses;
 static void run_job(struct job *j)
 {
@@ -966,6 +1030,7 @@ static void run_job(struct job *j)
     case J_PKDIR: if (j->s) pk_lista(j->s); break;                            /* SOMA_823_SUBIR */
     case J_CLESCRIBE: cl_escribe(); break;                                    /* SOMA_824_CLAVES */
     case J_CLPAG: hist_carga(); cl_carga(); cl_pagina(); break;
+    case J_IMPRIME: s_job_busy = 1; pdf_guarda(p); s_job_busy = 0; break;     /* SOMA_826_PDF */
     case J_FILES:
 #if defined(__x86_64__)
         if (s_r3) { int32_t n = 0; (void)web_r3_call(W3C_SET_FILES, 0, 0, j->s ? j->s : "", j->s ? wu_strlen(j->s) : 0, &n, sizeof n, 4000); break; }
@@ -1443,7 +1508,7 @@ static uint64_t page_key(struct wpage *p, int w, int h, int include_sy)
 }
 
 /* ------------------------------------------------------------ PARCHE 085: menu del boton derecho */
-enum { CM_SAVE_IMG = 0, CM_COPY_IMG, CM_COPY_URL, CM_BACK, CM_FWD, CM_RELOAD, CM_COPY_LINK, CM_COPY_SEL, CM_SEARCH_SEL, CM_F_CUT, CM_F_COPY, CM_F_PASTE, CM_F_ALL, CM_M_TAB, CM_M_QUITA, CM_L_TAB };   /* SOMA_822: abrir el enlace en otra pestana */   /* SOMA_821: los de un marcador */   /* SOMA_819: los de un campo de texto */   /* SOMA_818: copiar y buscar lo seleccionado */
+enum { CM_SAVE_IMG = 0, CM_COPY_IMG, CM_COPY_URL, CM_BACK, CM_FWD, CM_RELOAD, CM_COPY_LINK, CM_COPY_SEL, CM_SEARCH_SEL, CM_F_CUT, CM_F_COPY, CM_F_PASTE, CM_F_ALL, CM_M_TAB, CM_M_QUITA, CM_L_TAB, CM_PDF };   /* SOMA_826: guardar como PDF */   /* SOMA_822: abrir el enlace en otra pestana */   /* SOMA_821: los de un marcador */   /* SOMA_819: los de un campo de texto */   /* SOMA_818: copiar y buscar lo seleccionado */
 static int s_cm_open, s_cm_x, s_cm_y, s_cm_n, s_cm_hl = -1; static int s_cm_items[16];   /* SOMA_818: con seleccion, imagen y enlace llegan a 9 */
 static char s_cm_img[512], s_cm_link[WH_URL];   /* SOMA_821: el enlace, tan largo como un marcador */
 static char s_cm_sel[256], s_cm_sel_lbl[96];                            /* SOMA_818_SELECCION: el principio de lo seleccionado */
@@ -1463,6 +1528,7 @@ static const char *cm_label(int id)
     case CM_M_TAB: return "Abrir en una pesta\303\261a nueva";
     case CM_M_QUITA: return "Quitar de marcadores";
     case CM_L_TAB: return "Abrir enlace en una pesta\303\261a nueva";
+    case CM_PDF: return "Guardar como PDF\342\200\246";
     case CM_BACK: return "Atr\303\241s";
     case CM_FWD: return "Adelante";
     default: return "Recargar";
@@ -1470,7 +1536,7 @@ static const char *cm_label(int id)
 }
 #define CM_W 250
 #define CM_IH 30
-static int cm_grupo(int id) { return id == CM_L_TAB ? 2 : id >= CM_M_TAB ? 5 : id >= CM_F_CUT ? 4 : id == CM_COPY_SEL || id == CM_SEARCH_SEL ? 0 : id <= CM_COPY_URL ? 1 : id == CM_COPY_LINK ? 2 : 3; }   /* SOMA_818: una raya entre grupos */
+static int cm_grupo(int id) { return id == CM_PDF ? 3 : id == CM_L_TAB ? 2 : id >= CM_M_TAB ? 5 : id >= CM_F_CUT ? 4 : id == CM_COPY_SEL || id == CM_SEARCH_SEL ? 0 : id <= CM_COPY_URL ? 1 : id == CM_COPY_LINK ? 2 : 3; }   /* SOMA_818: una raya entre grupos */
 static void cm_geom(int *x, int *y, int *h, int wx, int wy, int ww, int wh)
 {
     *h = s_cm_n * CM_IH + 12; *x = s_cm_x; *y = s_cm_y;
@@ -1590,6 +1656,7 @@ int browser_right_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, 
         }
     }
     s_cm_items[s_cm_n++] = CM_BACK; s_cm_items[s_cm_n++] = CM_FWD; s_cm_items[s_cm_n++] = CM_RELOAD;
+    if (p->url[0] && !wv_activo() && p->phase == WP_IDLE) s_cm_items[s_cm_n++] = CM_PDF;   /* SOMA_826 */
     s_cm_open = 1; s_cm_x = mx + 2; s_cm_y = my + 2;
     return 1;
 }
@@ -1617,6 +1684,7 @@ static int cm_click(int32_t mx, int32_t my, int wx, int wy, int ww, int wh)
     case CM_M_TAB: if (s_ntabs < MAX_TABS) q_push(J_NEWTAB, 0, 0, 0, s_cm_link); else q_push(J_LOAD, 0, 0, 0, s_cm_link); break;   /* SOMA_821 */
     case CM_M_QUITA: q_push(J_MARCQ, 0, 0, 0, s_cm_link); break;
     case CM_L_TAB: q_push(J_FONDO, 0, 0, 0, s_cm_link); break;              /* SOMA_822 */
+    case CM_PDF: q_push(J_IMPRIME, 0, 0, 0, 0); break;                       /* SOMA_826 */
     case CM_BACK: if (wp_can_back(s_pg)) q_push(J_BACK, 0, 0, 0, 0); break;
     case CM_FWD: if (wp_can_fwd(s_pg)) q_push(J_FWD, 0, 0, 0, 0); break;
     default: q_push(J_RELOAD, 0, 0, 0, 0); break;
@@ -2175,6 +2243,7 @@ void browser_handle_key(char c)
     if (k == 18) { q_push(J_RELOAD, 0, 0, 0, 0); return; }
     if ((k == 8 || k == 'h' || k == 'H') && keyboard_ctrl_held()) { hist_abre(); return; }   /* SOMA_820_HISTORIAL: Ctrl+H */
     if ((k == 4 || k == 'd' || k == 'D') && keyboard_ctrl_held()) { q_push(J_MARC, 0, 0, 0, 0); return; }   /* SOMA_821: Ctrl+D */
+    if ((k == 16 || k == 'p' || k == 'P') && keyboard_ctrl_held() && !s_url_focus) { q_push(J_IMPRIME, 0, 0, 0, 0); return; }   /* SOMA_826: Ctrl+P */
     if ((k == 15 || k == 'o' || k == 'O') && keyboard_ctrl_held() && keyboard_shift_held()) { marc_abre(); return; }   /* Ctrl+Mayus+O */
     if (((k == 1 && keyboard_ctrl_held()) || ((k == 'a' || k == 'A') && keyboard_ctrl_held())) && !wv_activo()) {   /* SOMA_819_CAMPOS: Ctrl+A */
         if (s_url_focus) { s_url_all = 1; s_url_cur = s_url_len; return; }
@@ -3218,5 +3287,47 @@ int browser_dl_prueba(const char *url, char *o, uint32_t cap)
     wu_copy(q, bien == total ? "BIEN: " : "MAL: ", r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
     char nb[4]; nb[0] = (char)('0' + bien); nb[1] = 0; wu_copy(q, nb, r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
     wu_copy(q, " de 5 (sin boton al principio, boton y panel, acabada, estado, el panel se cierra)", r);
+    return bien == total;
+}
+
+/* SOMA_826_PDF: 'navegador pdf': una pagina de unas tres hojas, Guardar como PDF, y mirar el archivo */
+static int cuenta_hojas(const char *a, uint32_t l)
+{
+    int n = 0; for (uint32_t i = 0; i + 11 < l; i++) if (!memcmp(a + i, "/Type /Page", 11) && a[i + 11] != 's') n++;
+    if (!n) for (uint32_t i = 0; i + 10 < l; i++) if (!memcmp(a + i, "/Type/Page", 10) && a[i + 10] != 's') n++;
+    return n;
+}
+int browser_pdf_prueba(char *o, uint32_t cap)
+{
+    int bien = 0, total = 0;
+    if (cap) o[0] = 0;
+    static const char P[] = "<!DOCTYPE html><title>Prueba PDF 826</title><body style='margin:0;font:20px sans-serif'><h1>Principio</h1><div style='height:2400px;background:#e0e8ff'>medio</div><p>Final</p></body>";
+    (void)vfs_write("/tmp/pdf826.html", P, sizeof P - 1);
+    gui_open_browser("file:///tmp/pdf826.html"); sp_espera_url("pdf826", 15000); thread_sleep(500);
+    int vw0 = s_pg->vw;
+    uint32_t h0 = s_pdf_hechos;
+    q_push(J_IMPRIME, 0, 0, 0, 0);
+    for (int i = 0; i < 400 && s_pdf_hechos == h0; i++) thread_sleep(50);
+    total++; if (s_pdf_hechos > h0 && wu_find(s_pdf_ult, "Prueba PDF 826")) bien++; else { kprint("[826] no se hizo: '"); kprint(s_pdf_ult); kprint("'\n"); }
+    uint32_t l = 0; char *a = s_pdf_ult[0] ? vfs_read_alloc(s_pdf_ult, &l) : 0;
+    total++; if (a && l > 1000 && !memcmp(a, "%PDF", 4)) bien++; else kprint("[826] no es un PDF\n");
+    int hs = a ? cuenta_hojas(a, l) : 0;
+    total++; if (hs == 3) bien++; else { kprint("[826] hojas: "); kprint_dec((uint32_t)hs); kprint("\n"); }
+    if (a) kfree(a);
+    thread_sleep(1500);
+#if defined(__x86_64__)
+    const struct w3_state *st = s_r3 ? web_r3_state() : 0;
+    total++; if (!st || st->vw == vw0) bien++; else { kprint("[826] la pagina no volvio a su ancho: "); kprint_dec((uint32_t)st->vw); kprint("\n"); }
+#else
+    total++; if (s_pg->vw == vw0) bien++;
+#endif
+    (void)vw0;
+    q_push(J_IMPRIME, 0, 0, 0, 0); uint32_t h1 = s_pdf_hechos;           /* otra vez: otro nombre, sin pisar */
+    for (int i = 0; i < 400 && s_pdf_hechos == h1; i++) thread_sleep(50);
+    total++; if (wu_find(s_pdf_ult, "Prueba PDF 826 (2).pdf")) bien++; else { kprint("[826] el segundo: '"); kprint(s_pdf_ult); kprint("'\n"); }
+    char *q = o; uint32_t r = cap;
+    wu_copy(q, bien == total ? "BIEN: " : "MAL: ", r); { uint32_t k = wu_strlen(q); q += k; r -= k; }
+    char nb[4]; nb[0] = (char)('0' + bien); nb[1] = 0; wu_copy(q, nb, r); { uint32_t k = wu_strlen(q); q += k; r -= k; }
+    wu_copy(q, " de 5 (hecho, es un PDF, tres hojas, la pagina vuelve a su ancho, sin pisar)", r);
     return bien == total;
 }

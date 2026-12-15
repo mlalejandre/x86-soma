@@ -9,6 +9,7 @@ void web_r3_liberar(void);                         /* SOMA_527_MEMORIA: al cerra
 int  web_r3_alive(void);                           /* 0 = no hay proceso (nunca lanzado, o ha muerto y ya esta recogido) */
 uint32_t web_r3_send(int op, const int32_t *a, int na, const void *data, uint32_t len);   /* encola una orden; devuelve su numero (0 = no se pudo) */
 int  web_r3_wait(uint32_t seq, uint32_t timeout_ms);                                       /* 1 terminada | 0 aun no | -1 el proceso murio */
+int  web_r3_imprime(int ancho, int alto, int i, const uint32_t **px);   /* SOMA_826_PDF: alto del documento o -1 */
 void web_r3_permite(const char *ruta);   /* SOMA_823_SUBIR: el proceso podra leer ese archivo (lo eligio la persona) */
 int  web_r3_call(int op, const int32_t *a, int na, const void *data, uint32_t len, void *out, uint32_t max, uint32_t timeout_ms);   /* bytes de respuesta o -1 */
 void web_r3_request_stop(void);                    /* parar la carga en curso */

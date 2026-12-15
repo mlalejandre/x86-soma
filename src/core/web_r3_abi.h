@@ -89,6 +89,7 @@ enum {                     /* ordenes nucleo -> motor (w3_cmd.op) */
     W3C_SEL,               /* SOMA_818_SELECCION: a = {WSEL_*, x, y} (coordenadas de documento) */
     W3C_SEL_TEXT,          /* SOMA_818_SELECCION: respuesta: el texto seleccionado (UTF-8, sin 0 final) */
     W3C_SET_FILES,
+    W3C_IMPRIME,           /* SOMA_826_PDF: a = {ancho, alto, i}: el trozo i de la pagina maquetada a ese ancho (pixeles en blob); i < 0: deshace */
     W3C_AUTOLLENA,         /* SOMA_824_CLAVES: datos = usuario \0 contrasena: rellena el formulario de entrada de la pagina */         /* SOMA_823_SUBIR: datos = rutas elegidas, separadas por "\n" (vacio = cancelado) -> respuesta a[0] cuantas */
 };
 
