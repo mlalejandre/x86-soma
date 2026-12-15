@@ -761,6 +761,11 @@ static void her_open_app(enum app_mode app, uint32_t cur_w, uint32_t cur_h)
     her_windows[idx].term_slot = terminal_slot;
     her_windows[idx].dragging = 0;
     her_windows[idx].resizing = 0;
+    /* SOMA_814_VENTANA_LIMPIA: el hueco puede traer lo de una ventana ya cerrada (la lista se compacta, no se borra). Si fue un cajon
+     * (Ajustes desde la red, el Calendario desde el reloj), la nueva nacia como cajon y un clic fuera la cerraba sin avisar */
+    her_windows[idx].cajon = 0;
+    her_windows[idx].max = 0;
+    her_windows[idx].col = 0;
 
     her_win_tam_inicial(cur_w, cur_h);
     her_windows[idx].w = her_win_w;

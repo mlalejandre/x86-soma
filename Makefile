@@ -1412,6 +1412,7 @@ test:
 	python3 tests/test_fm_trabajo_762.py   # SOMA_762_MOTOR_ARCHIVOS: Archivos copia y mueve en segundo plano (SOMA_763: faltaba en make test)
 	python3 tests/test_fm_seleccion_763.py   # SOMA_763_SELECCION_MULTIPLE: Archivos con varios a la vez
 	python3 tests/test_arrastre_764.py   # SOMA_764_ARRASTRAR: arrastrar y soltar
+	python3 tests/test_ventana_limpia_814.py   # SOMA_814_VENTANA_LIMPIA: una ventana nueva no hereda la marca de cajon
 	python3 tests/test_modelado_813.py   # SOMA_813_MODELADO_3D: la aplicacion enganchada en el escritorio, el orbe y los archivos
 	python3 tests/test_ceder_812.py   # SOMA_812_CEDER_QUIEN: quien usa la CPU cuando el escritorio la cede
 	python3 tests/test_resto_811.py   # SOMA_811_RESTO_DONDE: que hay dentro de "el resto" de la vuelta mas lenta

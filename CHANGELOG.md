@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_814_VENTANA_LIMPIA -->
+### Escritorio: una ventana recién abierta ya no desaparece al hacer clic en otro sitio (814)
+- Tras abrir Ajustes o el Calendario como cajón desde la barra, la siguiente ventana heredaba la marca de cajón y un clic fuera la
+  cerraba. Ahora cada ventana nueva nace limpia. Ver `docs/PARCHE_814_VENTANA_LIMPIA.md`.
+
 <!-- SOMA_813_MODELADO_3D -->
 ### Modelado 3D: diseño 3D con IA, como Blender pero sencillo (813)
 - Aplicación nueva en Inicio › Crear: piezas (cubo, esfera, cilindro, cono, plano, toro, pirámide) e importar OBJ y STL; una vista

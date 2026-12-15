@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-627 documentos.
+628 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 814 | [una ventana recién abierta ya no desaparece al hacer clic en otro sitio](PARCHE_814_VENTANA_LIMPIA.md) |
 | 813 | [Modelado 3D: una aplicación de diseño 3D con IA (como Blender, sencilla)](PARCHE_813_MODELADO_3D.md) |
 | 812 | [`escritorio latencia` dice quién usa la CPU cuando el escritorio la cede](PARCHE_812_CEDER_QUIEN.md) |
 | 811 | [`escritorio latencia` dice qué hay dentro de «el resto»](PARCHE_811_RESTO_DONDE.md) |

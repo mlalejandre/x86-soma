@@ -486,6 +486,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   Sin `float` ni `double` (milimetros enteros y Q16; lo vigila `test_modelado_813.py`). El formato `.s3d` es el que escribe la IA:
   una clave nueva se anade en `atributo()` de `m3d.c`, en `m3d_escribe_obj` y en el prompt (`M3D_IA_SISTEMA`); una pieza nueva, en
   `enum m3d_tipo`, `TIPO[]`, `prim_init` y el prompt. Lo que la IA debe cumplir lo comprueba `m3d_problemas`.  <!-- SOMA_813_MODELADO_3D -->
+- **814** un campo nuevo en `struct her_win_node` se pone a cero en `her_open_app` (`gui_fotograma.c`): la lista de ventanas se
+  compacta sin borrarse y el hueco trae lo de la ventana anterior.  <!-- SOMA_814_VENTANA_LIMPIA -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).
