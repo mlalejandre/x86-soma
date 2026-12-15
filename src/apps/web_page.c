@@ -3600,3 +3600,19 @@ int wp_texto(struct wpage *p, char *out, uint32_t max, int lectura)
     out[n] = 0; wb_free(&b);
     return n;
 }
+
+/* SOMA_830_BUSCAR: buscar en la pagina; lleva la vista a la coincidencia actual si no se ve. Devuelve cuantas */
+int wp_busca(struct wpage *p, const char *q, int dir, int *total, int *actual)
+{
+    if (total) *total = 0;
+    if (actual) *actual = 0;
+    if (!p || !p->lay || p->lay_busy) return 0;
+    int x = -1, y = -1;
+    int n = wl_busca(p->lay, q, dir, p->sy, total, actual, &x, &y);
+    if (n && y >= 0 && (y < p->sy + 30 || y > p->sy + p->vh - 60)) {
+        int m = wp_doc_height(p) - p->vh; if (m < 0) m = 0;
+        int sy = y - p->vh / 3; if (sy < 0) sy = 0; if (sy > m) sy = m;
+        p->sy = sy; wp_scroll_by(p, 0, 0);
+    }
+    return n;
+}

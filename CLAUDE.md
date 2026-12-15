@@ -518,6 +518,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   trabajador del navegador.  <!-- SOMA_828_IA -->
 - **829** modo lectura: `wl_texto_vis(..., 1)` deja fuera nav/header/footer/aside/form/button; las paginas de SOMA del navegador
   (`/sys/*_web.html`) se generan en el trabajador y no van al historial.  <!-- SOMA_829_LECTURA -->
+- **830** quien guarde punteros a nodos fuera del documento (como la busqueda) se engancha a `wd_al_liberar`. Los 818-830 tocan `web_page.c`, `websvc.c`, `web_r3_abi.h` y
+  `web_r3.c/.h` (protegidos) con permiso del autor (15/12/2026).  <!-- SOMA_830_BUSCAR -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

@@ -1188,6 +1188,13 @@ static int cmd_navegador(const char *args, char *out_buf, uint32_t max_out)
         soma_str_put(out_buf, max_out, &p, "Hecho.");
         return 1;
     }
+    if (args && args[0] == 'b' && args[1] == 'u' && args[2] == 's') {   /* SOMA_830_BUSCAR: "navegador buscar" (prueba) */
+        int browser_bus_prueba(char *o, uint32_t cap); char r[200];
+        browser_bus_prueba(r, sizeof r);
+        kprint("navegador buscar: "); kprint(r); kprint("\n");
+        soma_str_put(out_buf, max_out, &p, r);
+        return 1;
+    }
     if (args && args[0] == 'l' && args[1] == 'e' && args[2] == 'c') {   /* SOMA_829_LECTURA: "navegador lectura" (prueba) */
         int browser_lec_prueba(char *o, uint32_t cap); char r[200];
         browser_lec_prueba(r, sizeof r);

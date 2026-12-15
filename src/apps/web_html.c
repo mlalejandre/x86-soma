@@ -130,7 +130,8 @@ struct wdoc *wd_new(void)
 
 struct wd_canvas_hooks wd_canvas;   /* SOMA_526_CANVAS */
 int (*wd_archivo)(const struct wnode *n, int i, const char **nombre, uint32_t *tam, const char **tipo);   /* SOMA_823_SUBIR */
-void wd_free(struct wdoc *d) { if (!d) return; if (wd_canvas.doc_free) wd_canvas.doc_free(d); wa_free_all(&d->ar); kfree(d); }
+void (*wd_al_liberar)(struct wdoc *d);   /* SOMA_830_BUSCAR: quien guarde punteros a nodos de un documento se entera de que se va */
+void wd_free(struct wdoc *d) { if (!d) return; if (wd_canvas.doc_free) wd_canvas.doc_free(d); if (wd_al_liberar) wd_al_liberar(d); wa_free_all(&d->ar); kfree(d); }
 
 static struct wnode *new_node(struct wdoc *d, int type)
 {

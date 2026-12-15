@@ -87,5 +87,8 @@ enum { WSEL_CLEAR = 0, WSEL_START, WSEL_EXTEND, WSEL_WORD, WSEL_PARA, WSEL_ALL }
 int wl_sel(struct wlay *L, int kind, int px, int py);
 int wl_sel_text(struct wlay *L, struct wb *out, uint32_t max);   /* el texto seleccionado (UTF-8, con saltos de linea); bytes */
 int wl_sel_has(const struct wlay *L);
+/* SOMA_830_BUSCAR: busca q (sin mayusculas ni tildes) y marca las coincidencias; dir 0 = la misma busqueda (o una nueva: la
+ * primera desde vista_y), 1 = siguiente, -1 = anterior; q vacio = borrar. Da cuantas, cual (1..) y donde esta (pagina) */
+int wl_busca(struct wlay *L, const char *q, int dir, int vista_y, int *total, int *actual, int *mx, int *my);
 int wl_texto_vis(struct wlay *L, struct wb *out, uint32_t max, int lectura);   /* lectura: SOMA_829, sin menus ni laterales */       /* SOMA_828_IA: todo el texto visible, en orden de lectura */   /* URL de imagen elegida para <img>/<input type=image> */        /* valor visible de un campo */
 #endif

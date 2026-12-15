@@ -2818,6 +2818,7 @@ static void paint_ctl(struct wpt *P, struct wbox *b, int x, int y, int alpha)
 }
 
 static void sel_pinta(struct wpt *P, const struct wbox *b, const struct wfrag *f, int x, int by);   /* SOMA_818_SELECCION */
+static void bus_pinta(struct wpt *P, const struct wbox *b, const struct wfrag *f, int x, int by);   /* SOMA_830_BUSCAR */
 static void paint_text_lines(struct wpt *P, struct wbox *b, int x, int y, int alpha)
 {
     for (int i = 0; i < b->ndecos; i++) {
@@ -2853,6 +2854,7 @@ static void paint_text_lines(struct wpt *P, struct wbox *b, int x, int y, int al
         if (f->y == done_y) continue;
         if (by - f->asc > P->cy1 || by + f->dsc < P->cy0 || x + f->x > P->cx1 || x + f->x + f->w < P->cx0) continue;
         if (s->visibility || s->fs_zero) continue;   /* SOMA_188: font-size: 0 no se dibuja */
+        if (f->node && (f->node->flags & WNF_BUSCA)) bus_pinta(P, b, f, x + f->x, by);   /* SOMA_830_BUSCAR: antes que la seleccion */
         if (f->node && (f->node->flags & WNF_SEL) && P->L->d && P->L->d->sel_on) sel_pinta(P, b, f, x + f->x, by);   /* SOMA_818_SELECCION */
         int last_on_line = i + 1 >= b->nfrags || b->frags[i + 1].y != f->y;
         if ((ell && f->x + f->w > limit) || (f->y == clamp_y && last_on_line)) {
@@ -3593,4 +3595,117 @@ int wl_texto_vis(struct wlay *L, struct wb *out, uint32_t max, int lectura)
     sw_walk(L, sw_txt_fn, &t);
     sw_trim(out);
     return (int)(out->len - l0);
+}
+
+/* ============================== SOMA_830_BUSCAR ==============================
+ * Buscar en la pagina como Chrome: todas las coincidencias en amarillo, la actual en naranja, "3 de 12", siguiente y anterior.
+ * Cada coincidencia: (texto, posicion en su texto normalizado, largo). Sin distinguir mayusculas (ASCII) ni tildes (a/a, e/e...,
+ * n/n). Solo dentro de un mismo texto (como mucho 500). Un documento cada vez (el que se busca). */
+#define BUS_MAX 500
+static struct { struct wnode *n; uint32_t off, len; } g_bus[BUS_MAX];
+static int g_nbus, g_bus_cur = -1; static const struct wdoc *g_bus_doc; static char g_bus_q[128];
+static int bus_base(const unsigned char *s, uint32_t *adv)         /* la letra sin tilde y en minuscula; adv: bytes que ocupa */
+{
+    unsigned char c = s[0];
+    if (c < 0x80) { *adv = 1; return c >= 'A' && c <= 'Z' ? c + 32 : c; }
+    if (c == 0xC3 && s[1]) {
+        *adv = 2; unsigned char d = s[1];
+        if (d == 0xA1 || d == 0x81 || d == 0xA0 || d == 0x80 || d == 0xA4 || d == 0x84 || d == 0xA2 || d == 0x82) return 'a';
+        if (d == 0xA9 || d == 0x89 || d == 0xA8 || d == 0x88 || d == 0xAB || d == 0x8B || d == 0xAA || d == 0x8A) return 'e';
+        if (d == 0xAD || d == 0x8D || d == 0xAC || d == 0x8C || d == 0xAF || d == 0x8F || d == 0xAE || d == 0x8E) return 'i';
+        if (d == 0xB3 || d == 0x93 || d == 0xB2 || d == 0x92 || d == 0xB6 || d == 0x96 || d == 0xB4 || d == 0x94) return 'o';
+        if (d == 0xBA || d == 0x9A || d == 0xB9 || d == 0x99 || d == 0xBC || d == 0x9C || d == 0xBB || d == 0x9B) return 'u';
+        if (d == 0xB1 || d == 0x91) return 'n';
+        if (d == 0xA7 || d == 0x87) return 'c';
+        return 0x100 + d;
+    }
+    uint32_t k = 1; while (s[k] && (s[k] & 0xC0) == 0x80) k++;
+    *adv = k; return 0x200 + c;
+}
+static int bus_casa(const char *t, uint32_t n, uint32_t i, const char *q, uint32_t *largo)   /* lo buscado empieza en t[i]? */
+{
+    uint32_t a = i, b = 0, qn = 0; while (q[qn]) qn++;
+    while (b < qn) {
+        if (a >= n) return 0;
+        uint32_t aa, bb; int x = bus_base((const unsigned char *)t + a, &aa), y = bus_base((const unsigned char *)q + b, &bb);
+        if (x != y) return 0;
+        a += aa; b += bb;
+    }
+    *largo = a - i; return 1;
+}
+struct bus_rec { const char *q; struct wnode *last; int vista, primera; int vy; };
+static int bus_fn(void *ud, const struct sw_frag *q)
+{
+    struct bus_rec *r = (struct bus_rec *)ud; const struct wfrag *f = q->f;
+    if (f->node == r->last) return 0;                              /* cada texto una vez: su texto entero (el del elemento en linea) */
+    r->last = f->node;
+    const char *t = q->it->txt; uint32_t n = q->it->len;
+    for (uint32_t i = 0; i < n && g_nbus < BUS_MAX; ) {
+        uint32_t l;
+        if (bus_casa(t, n, i, r->q, &l)) {
+            g_bus[g_nbus].n = f->node; g_bus[g_nbus].off = i; g_bus[g_nbus].len = l;
+            if (r->primera < 0 && q->y >= r->vy) r->primera = g_nbus;   /* la primera desde lo que se ve (Chrome igual) */
+            g_nbus++; f->node->flags |= WNF_BUSCA; i += l ? l : 1;
+        } else { i++; while (i < n && ((unsigned char)t[i] & 0xC0) == 0x80) i++; }
+    }
+    return g_nbus >= BUS_MAX;
+}
+struct bus_sitio { struct wnode *n; uint32_t off; int x, y, h, hallado; };
+static int bus_sitio_fn(void *ud, const struct sw_frag *q)
+{
+    struct bus_sitio *s = (struct bus_sitio *)ud; const struct wfrag *f = q->f;
+    if (f->node != s->n || s->off < q->fo || s->off >= q->fo + f->len) return 0;
+    s->x = q->x + textw(f->st, f->txt, s->off - q->fo); s->y = q->y - f->asc; s->h = f->asc + f->dsc; s->hallado = 1;
+    return 1;
+}
+static void bus_limpia_marcas(struct wlay *L)
+{
+    for (int i = 0; i < g_nbus; i++) if (g_bus[i].n) g_bus[i].n->flags &= (uint16_t)~WNF_BUSCA;
+    g_nbus = 0; g_bus_cur = -1; g_bus_q[0] = 0;
+    if (L) L->inner_gen++;
+}
+static void bus_olvida(struct wdoc *d) { if (d == g_bus_doc) { g_nbus = 0; g_bus_cur = -1; g_bus_doc = 0; g_bus_q[0] = 0; } }
+int wl_busca(struct wlay *L, const char *q, int dir, int vista_y, int *total, int *actual, int *mx, int *my)
+{
+    wd_al_liberar = bus_olvida;
+    if (total) *total = 0;
+    if (actual) *actual = 0;
+    if (!L || !L->root || !L->d) return 0;
+    if (!q || !q[0]) { if (g_bus_doc == L->d) bus_limpia_marcas(L); g_bus_doc = L->d; return 0; }
+    int igual = g_bus_doc == L->d && g_nbus >= 0;
+    for (uint32_t i = 0; igual && (q[i] || g_bus_q[i]); i++) if (q[i] != g_bus_q[i]) igual = 0;
+    if (!igual) {                                                  /* otra busqueda (u otra pagina): desde cero */
+        if (g_bus_doc == L->d) bus_limpia_marcas(L); else { g_nbus = 0; g_bus_cur = -1; }
+        g_bus_doc = L->d;
+        uint32_t k = 0; while (q[k] && k + 1 < sizeof g_bus_q) { g_bus_q[k] = q[k]; k++; } g_bus_q[k] = 0;
+        struct bus_rec r = { g_bus_q, 0, 0, -1, vista_y };
+        sw_walk(L, bus_fn, &r);
+        g_bus_cur = g_nbus ? (r.primera >= 0 ? r.primera : 0) : -1;
+        L->inner_gen++;
+    } else if (g_nbus && dir) { g_bus_cur = (g_bus_cur + (dir > 0 ? 1 : g_nbus - 1)) % g_nbus; L->inner_gen++; }
+    if (total) *total = g_nbus;
+    if (actual) *actual = g_bus_cur + 1;
+    if (g_bus_cur >= 0 && (mx || my)) {
+        struct bus_sitio st = { g_bus[g_bus_cur].n, g_bus[g_bus_cur].off, 0, 0, 0, 0 };
+        sw_walk(L, bus_sitio_fn, &st);
+        if (mx) *mx = st.hallado ? st.x : -1;
+        if (my) *my = st.hallado ? st.y : -1;
+    }
+    return g_nbus;
+}
+static void bus_pinta(struct wpt *P, const struct wbox *b, const struct wfrag *f, int x, int by)
+{
+    if (P->L->d != g_bus_doc || !g_nbus) return;
+    uint32_t fo = 0; int ok = 0;
+    for (int k = 0; k < b->nitems; k++) { const struct wii *c = &b->items[k];
+        if (c->type == II_TEXT && c->node == f->node && f->txt >= c->txt && f->txt + f->len <= c->txt + c->len) { fo = (uint32_t)(f->txt - c->txt); ok = 1; break; } }
+    if (!ok) return;
+    for (int i = 0; i < g_nbus; i++) {
+        if (g_bus[i].n != f->node) continue;
+        uint32_t a = g_bus[i].off, e = a + g_bus[i].len;
+        if (e <= fo || a >= fo + f->len) continue;
+        uint32_t lo = a > fo ? a - fo : 0, hi = e - fo < f->len ? e - fo : f->len;
+        int x0 = lo ? textw(f->st, f->txt, lo) : 0, x1 = hi >= f->len ? f->w : textw(f->st, f->txt, hi);
+        if (x1 > x0) fillr(P, x + x0, by - f->asc, x1 - x0, f->asc + f->dsc, i == g_bus_cur ? 0xFFFF9632u : 0xFFFFE066u);
+    }
 }
