@@ -118,6 +118,7 @@ static const char *arr_app_accion(enum app_mode app)
     case APP_IMAGE_VIEWER:   return arr_todas(ARR_IMG, &n) && n <= 8 ? "Abrir" : 0;
     case APP_PAINT:          return arr_todas("png jpg jpeg bmp gif", &n) && n == 1 ? "Abrir" : 0;
     case APP_PDF:            return arr_todas("pdf", &n) && n <= 8 ? "Abrir" : 0;
+    case APP_MODELADO:       return arr_todas("s3d obj stl", &n) && n <= 8 ? "Abrir" : 0;   /* SOMA_813_MODELADO_3D: una escena o mallas que importar */
     default:                 return 0;
     }
 }
@@ -256,6 +257,7 @@ static void arr_entrega(enum app_mode app)
             }
             case APP_AGENT_CHAT: if (chat_arr_adjunta(r) == 0) bien++; else mal++; break;
             case APP_CORREO:     if (correo_arr_adjunta(r, msg, sizeof msg) == 0) bien++; else mal++; break;
+            case APP_MODELADO:   gui_open_modelado(r); bien++; break;   /* SOMA_813_MODELADO_3D */
             default:             her_open_app_path(app, r, fb_get_width(), fb_get_height()); bien++; break;   /* abrir: Bloc, codigo, imagen, PDF */
             }
         }

@@ -135,6 +135,7 @@ static void her_render_app_body(enum app_mode app, uint32_t wx, uint32_t wy, uin
     case APP_MONTAJE:       montaje_gui_render(wx, wy, ww, wh, is_focused); break;         /* SOMA_624_MONTAJE_APP */
     case APP_PRESENTA:      pres_gui_render(wx, wy, ww, wh, is_focused); break;            /* SOMA_633_PRES_VENTANA */
     case APP_DESCARGAS:     gestor_app_render(wx, wy, ww, wh, is_focused); break;          /* SOMA_733_GESTOR_DESCARGAS */
+    case APP_MODELADO:      m3d_gui_render(wx, wy, ww, wh, is_focused); break;             /* SOMA_813_MODELADO_3D */
     case APP_CORREO:        correo_render_window(wx, wy, ww, wh, is_focused); break;       /* SOMA_295_CORREO */
     case APP_RECORDER:      recorder_render_window(wx, wy, ww, wh, is_focused); break;  /* SOMA_177_T480S */
     case APP_CAMERA:        camapp_render_window(wx, wy, ww, wh, is_focused); break;     /* SOMA_178_T480S */
@@ -259,6 +260,7 @@ static int her_app_version(enum app_mode a, uint32_t *v)
     if (a == APP_MONTAJE) { *v = montaje_gui_version(); return 1; }  /* SOMA_624_MONTAJE_APP */
     if (a == APP_PRESENTA) { *v = pres_gui_version(); return 1; }   /* SOMA_633_PRES_VENTANA */
     if (a == APP_DESCARGAS) { *v = gestor_app_version(); return 1; }   /* SOMA_733_GESTOR_DESCARGAS */
+    if (a == APP_MODELADO) { *v = m3d_gui_version(); return 1; }       /* SOMA_813_MODELADO_3D */
     if (a == APP_PAINT) { *v = paint_version(); return 1; }   /* SOMA_546_APPS_QUIETAS */
     if (a == APP_IMAGE_VIEWER) { *v = imgview_version(); return 1; }   /* SOMA_548_IMAGENES_QUIETAS */
     if (a == APP_PDF) { *v = pdfview_version(); return 1; }   /* SOMA_549_PDF_QUIETO */
@@ -285,7 +287,7 @@ static int her_bc_base_ok; static uint64_t her_bc_input_ms;
 static int her_bc_en_latido;
 static int her_bc_app_ok(enum app_mode a)
 {
-    if (a == APP_MINERO || a == APP_PARTITURA || a == APP_COMPRESOR || a == APP_MONTAJE || a == APP_PRESENTA || a == APP_DESCARGAS) return 1;   /* SOMA_415_MINERO; SOMA_451_PARTITURAS; SOMA_460_COMPRESOR; SOMA_624_MONTAJE_APP */
+    if (a == APP_MINERO || a == APP_PARTITURA || a == APP_COMPRESOR || a == APP_MONTAJE || a == APP_PRESENTA || a == APP_DESCARGAS || a == APP_MODELADO) return 1;   /* SOMA_813_MODELADO_3D; SOMA_415_MINERO; SOMA_451_PARTITURAS; SOMA_460_COMPRESOR; SOMA_624_MONTAJE_APP */
     if (a == APP_PAINT) return 1;                                /* SOMA_546_APPS_QUIETAS: Dibujar tiene version */
     /* SOMA_554_TRES_QUIETAS: Wikipedia, Discos y Noticias (en la lista de abajo) ya tenian version; ahora recoge tambien lo que
      * pintan segun el reloj */
@@ -769,13 +771,14 @@ static void her_open_app(enum app_mode app, uint32_t cur_w, uint32_t cur_h)
         if (app == APP_COMPRESOR) mh = 520u;   /* SOMA_460_COMPRESOR */
         if (app == APP_MONTAJE) mh = 680u;     /* SOMA_624_MONTAJE_APP */
         if (app == APP_PRESENTA) mh = 660u;    /* SOMA_633_PRES_VENTANA */
+        if (app == APP_MODELADO) mh = 660u;    /* SOMA_813_MODELADO_3D */
         if (cur_w > 64u && mw > cur_w - 32u) mw = cur_w - 32u;
         if ((app == APP_PAINT || app == APP_LAYOUT || app == APP_SETTINGS || app == APP_PDF || app == APP_SYSMON || app == APP_AGENDA || app == APP_CONTACTOS || app == APP_HOJA || app == APP_WIKI || app == APP_RED || app == APP_DOCUMENTO || app == APP_SSH || app == APP_MEGADRIVE || app == APP_CALCULADORA || app == APP_CODER_APP || app == APP_RECORDER || app == APP_CAMERA || app == APP_CAPTURE || app == APP_MEDIA || app == APP_YOUTUBE || app == APP_PARTITURA) && cur_h > 96u && mh > cur_h - 60u) mh = cur_h - 60u;
         if (app == APP_MINERO && cur_h > 96u && mh > cur_h - 60u) mh = cur_h - 60u;   /* SOMA_415_MINERO */
         if (app == APP_COMPRESOR && cur_h > 96u && mh > cur_h - 60u) mh = cur_h - 60u;   /* SOMA_460_COMPRESOR */
         if (her_windows[idx].w < mw) her_windows[idx].w = mw;
         if (cur_h > 96u && mh <= cur_h - 48u && her_windows[idx].h < mh) her_windows[idx].h = mh;
-        if ((app == APP_WEB_BROWSER || app == APP_PDF || app == APP_IMAGE_VIEWER || app == APP_SYSMON || app == APP_CODER_APP || app == APP_YOUTUBE || app == APP_AGENT_CHAT || app == APP_CORREO || app == APP_HOJA || app == APP_DOCUMENTO || app == APP_SSH || app == APP_MEGADRIVE || app == APP_PARTITURA || app == APP_WIKI) && cur_w > 400u && cur_h > 300u) {   /* SOMA_513_WIKI: la Wikipedia tambien abre grande */   /* SOMA_451_PARTITURAS: grande */   /* SOMA_285_CHAT: el chat tambien abre grande */   /* PARCHE 088: tambien PDF e imagenes */   /* PARCHE 086: el navegador abre grande (2/3 de ancho, 85 % de alto) */
+        if ((app == APP_WEB_BROWSER || app == APP_PDF || app == APP_IMAGE_VIEWER || app == APP_SYSMON || app == APP_CODER_APP || app == APP_YOUTUBE || app == APP_AGENT_CHAT || app == APP_CORREO || app == APP_HOJA || app == APP_DOCUMENTO || app == APP_SSH || app == APP_MEGADRIVE || app == APP_PARTITURA || app == APP_WIKI || app == APP_MODELADO) && cur_w > 400u && cur_h > 300u) {   /* SOMA_813_MODELADO_3D: grande, como el Navegador */   /* SOMA_513_WIKI: la Wikipedia tambien abre grande */   /* SOMA_451_PARTITURAS: grande */   /* SOMA_285_CHAT: el chat tambien abre grande */   /* PARCHE 088: tambien PDF e imagenes */   /* PARCHE 086: el navegador abre grande (2/3 de ancho, 85 % de alto) */
             uint32_t bw = cur_w * 2u / 3u, bh = cur_h * 85u / 100u;
             if (bw > 1400u) bw = 1400u;
             if (bw < mw) bw = mw;
@@ -863,6 +866,7 @@ static void her_open_app(enum app_mode app, uint32_t cur_w, uint32_t cur_h)
     case APP_MONTAJE:      montaje_gui_init(); break;       /* SOMA_624_MONTAJE_APP */
     case APP_PRESENTA:     pres_gui_init(); break;          /* SOMA_633_PRES_VENTANA */
     case APP_DESCARGAS:    gestor_app_init(); break;        /* SOMA_733_GESTOR_DESCARGAS */
+    case APP_MODELADO:     m3d_gui_init(); break;           /* SOMA_813_MODELADO_3D */
     case APP_CORREO:       correo_init(); break;            /* SOMA_295_CORREO */
     case APP_RECORDER:     recorder_init(); break;          /* SOMA_177_T480S */
     case APP_CAMERA:       camapp_init(); break;            /* SOMA_178_T480S */

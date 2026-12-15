@@ -38,7 +38,7 @@ El autor abre una conversación nueva con el mensaje de [`docs/EMPEZAR_SESION.md
 | `src/fs` | VFS (`fs.c`: `vfs_read_alloc`, `vfs_write`), SOMAFS, SRCFS |
 | `src/net` | IP, TCP, UDP, DNS, HTTP, TLS, SSH, WireGuard |
 | `src/ui` | escritorio (`gui.c`, `gui_abrir.c` abre las ventanas), orbe, ventanas, fuentes, `textfield.c` |
-| `src/apps` | las aplicaciones: navegador (`web_*`), Procesador de textos (`doc*`, con el Maquetador `layout.c`, `docgen.c`, `tex.c`), Hoja (`hoja*`), Calculadora y motor matemático (`mate*`, `calc_app.c`, problemas: `problema.c`, `magnitudes.c`, `mate_tex.c`), Compresor (`arc*`), Partituras (`partitura*`, `sinte.c`), Wikipedia (`wiki*`, `swk.c`, `zim.c`), Red local (`red*`), Consolas (`md_*`, `nes`, `snes*`, `a26`, `ng*`, la Juegoteca: `juegoteca*`, `jt_caratula`, `md_juegoteca.inc`), Correo, Noticias, YouTube, Paint... |
+| `src/apps` | las aplicaciones: navegador (`web_*`), Procesador de textos (`doc*`, con el Maquetador `layout.c`, `docgen.c`, `tex.c`), Hoja (`hoja*`), Calculadora y motor matemático (`mate*`, `calc_app.c`, problemas: `problema.c`, `magnitudes.c`, `mate_tex.c`), Compresor (`arc*`), Partituras (`partitura*`, `sinte.c`), Wikipedia (`wiki*`, `swk.c`, `zim.c`), Red local (`red*`), Modelado 3D (`m3d*`, 813), Consolas (`md_*`, `nes`, `snes*`, `a26`, `ng*`, la Juegoteca: `juegoteca*`, `jt_caratula`, `md_juegoteca.inc`), Correo, Noticias, YouTube, Paint... |
 | `src/agent` | el agente: rutas de las peticiones (`agent.c`, `agent_ruta.c`), LLM (`llm.c`, `llm_proto.c`), el LCM (`lcm_*.inc`: entiende órdenes sin modelo), shell (`shell*.c`), el matemático, el maquetador con IA |
 | `src/user` | programas de ring 3: servicios aislados (`netsvc`, `leesvc`, `zdec`, ...), Python, TinyCC, JavaScript, IA local |
 | `tests/` | pruebas en el anfitrión (C con ASan/UBSan y Python); muchas pintan las ventanas y guardan capturas |
@@ -482,6 +482,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   en `escritorio latencia` a nombre del tramo de al lado.  <!-- SOMA_811_RESTO_DONDE -->
 - **812** el bucle del escritorio no llama a `thread_yield` directo: `her_cede()` (lo cuenta y apunta quien uso la CPU mientras).
   Dormir, con `her_duerme`.  <!-- SOMA_812_CEDER_QUIEN -->
+- **813** Modelado 3D (`m3d*.c`): el modelo (`m3d.c`), el dibujo (`m3d_vista.c`), la IA (`m3d_ia.c`) y la ventana (`m3d_gui.c`).
+  Sin `float` ni `double` (milimetros enteros y Q16; lo vigila `test_modelado_813.py`). El formato `.s3d` es el que escribe la IA:
+  una clave nueva se anade en `atributo()` de `m3d.c`, en `m3d_escribe_obj` y en el prompt (`M3D_IA_SISTEMA`); una pieza nueva, en
+  `enum m3d_tipo`, `TIPO[]`, `prim_init` y el prompt. Lo que la IA debe cumplir lo comprueba `m3d_problemas`.  <!-- SOMA_813_MODELADO_3D -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

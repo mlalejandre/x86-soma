@@ -103,6 +103,16 @@ int orquesta_archivo(const char *mision, char *out, uint32_t cap)
     /* SOMA_726_JUGADOR: "quiero jugar al Sonic de Mega Drive", "pon el ultimo juego", "guarda la partida": el jugador (Consolas), sin
      * modelo y al momento. Va lo primero porque "abre el juego Tetris" o "carga la partida" no son de archivos */
     if (md_app_jugador_agente(mision, out, cap)) { gui_fase("jugador"); return 1; }
+    /* SOMA_813_MODELADO_3D: "disena una silla en 3D", "hazme un modelo 3D de una casa", "abre el modelado 3D": la IA escribe la escena,
+     * se comprueba (nada atraviesa el suelo ni flota sin motivo), se guarda en Proyectos/Modelos 3D y se abre en Modelado 3D */
+    {   extern int m3d_ia_quiere(const char *m), m3d_ia_orbe(const char *m, char *o, uint32_t c);
+        if (m3d_ia_quiere(mision)) {
+            kprint("\n\033[1;36m[MODELADO 3D] La IA dise\303\261a la escena y te la dejo abierta en Modelado 3D.\033[0m\n");
+            gui_fase("escribir"); gui_aviso("La IA dise\303\261a la escena y te la dejo abierta en Modelado 3D.");
+            (void)m3d_ia_orbe(mision, out, cap);
+            return 1;
+        }
+    }
     struct ar_accion q;
     if (!ar_accion_archivo(mision, &q)) return 0;
     uint32_t p = 0; if (cap) out[0] = 0;

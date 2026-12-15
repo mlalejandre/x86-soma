@@ -2815,9 +2815,11 @@ enum { HZS_LIBRE = 0, HZS_ESCUCHA, HZS_TRABAJA, HZS_RESPONDE, HZS_LEE, HZS_LISTA
 /* SOMA_488_HZ_IA_APPS: la IA tambien trabaja dentro de las aplicaciones (Partituras, el Procesador de textos, la Hoja de calculo);
  * cada una publica su estado (el mismo que enciende el borde vivo de su ventana). Devuelve el texto para la barra o 0. */
 int partitura_ia_estado(void);                             /* src/apps/partitura_ia.c (PT_IA_PENSANDO = 1) */
+int m3d_ia_estado(void);                                   /* SOMA_813_MODELADO_3D: src/apps/m3d_ia.c (M3D_IA_PENSANDO = 1) */
 static const char *hz_soma_app_ia(void)
 {
     if (partitura_ia_estado() == 1) return "componiendo en Partituras";
+    if (m3d_ia_estado() == 1) return "dise\303\261ando en Modelado 3D";   /* SOMA_813_MODELADO_3D */
     if (doc_ia_estado() == DIA_PENSANDO) return "escribiendo tu documento";
     if (hoja_ia_estado() == HIA_PENSANDO) return "pensando en tu hoja";
     return 0;

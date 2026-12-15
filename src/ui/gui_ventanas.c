@@ -126,6 +126,7 @@ static void her_draw_one_window_chrome(struct her_win_node *win, int is_active)
         case APP_MONTAJE:        title = "Montaje"; break;          /* SOMA_624_MONTAJE_APP */
         case APP_PRESENTA:       title = "Presentaciones"; break;   /* SOMA_633_PRES_VENTANA */
         case APP_DESCARGAS:      title = "Descargas"; break;        /* SOMA_733_GESTOR_DESCARGAS */
+        case APP_MODELADO:       title = "Modelado 3D"; break;      /* SOMA_813_MODELADO_3D */
         case APP_AGENDA:         title = "Calendario"; break;                /* SOMA_272_AGENDA */
         case APP_CORREO:         title = "Correo"; break;                    /* SOMA_295_CORREO */
         case APP_RECORDER:       title = "Grabadora"; break;
@@ -558,6 +559,7 @@ int gui_abre_archivo(const char *ruta)
     else if (EXT("zip") || EXT("rar") || EXT("7z") || EXT("tar") || EXT("gz") || EXT("tgz") || EXT("xz") || EXT("bz2")) gui_open_compresor(ruta);
     else if (EXT("wav") || EXT("avi") || EXT("mp4") || EXT("mp3")) gui_open_media(ruta);
     else if (EXT("py") || EXT("c") || EXT("js") || EXT("soma") || EXT("html") || EXT("css") || EXT("h")) gui_open_coder_file(ruta);
+    else if (EXT("s3d") || EXT("obj") || EXT("stl")) gui_open_modelado(ruta);   /* SOMA_813_MODELADO_3D */
     else gui_open_notepad(ruta);
 #undef EXT
     return 1;

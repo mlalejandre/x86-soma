@@ -6,6 +6,16 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_813_MODELADO_3D -->
+### Modelado 3D: diseño 3D con IA, como Blender pero sencillo (813)
+- Aplicación nueva en Inicio › Crear: piezas (cubo, esfera, cilindro, cono, plano, toro, pirámide) e importar OBJ y STL; una vista
+  3D que se gira, se desplaza y se acerca con el ratón, donde se eligen y se arrastran las piezas; y un panel con posición, giro,
+  medidas y color. Deshacer, guardar (`.s3d`, texto) y exportar a OBJ+MTL (Blender) y STL (impresoras 3D).
+- La barra de abajo acepta piezas escritas a mano o peticiones a la IA («una mesa con cuatro sillas», «pon la lámpara más alta»).
+  SOMA comprueba lo que escribe el modelo (nada atraviesa el suelo ni flota sin motivo) y, si algo falla, se lo devuelve una vez.
+  Desde el orbe: «diseña una silla en 3D».
+- Dibujo por programa, sin coma flotante. Ver `docs/PARCHE_813_MODELADO_3D.md`.
+
 <!-- SOMA_812_CEDER_QUIEN -->
 ### Escritorio: `escritorio latencia` dice quién usa la CPU cuando el escritorio la cede (812)
 - Lo que tarda el escritorio en volver tras ceder la CPU después de un fotograma se cuenta aparte, y del rato más largo se dice

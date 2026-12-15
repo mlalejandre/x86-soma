@@ -36,6 +36,7 @@ void gui_open_ssh(const char *equipo);          /* SOMA_370_SSH: la aplicacion S
 void gui_open_vpn(void);                        /* SOMA_371_VPN: la aplicacion VPN */
 void gui_open_megadrive(const char *rom);       /* SOMA_372_MEGADRIVE: la consola (y jugar esa ROM) */
 void gui_open_descargas(void);                   /* SOMA_733_GESTOR_DESCARGAS: el Gestor de descargas */
+void gui_open_modelado(const char *ruta);       /* SOMA_813_MODELADO_3D: Modelado 3D (y ese archivo .s3d, .obj o .stl) */
 void gui_open_calculadora(const char *expr);    /* SOMA_373_MATEMATICO: la calculadora (y calcular esa expresion) */
 void gui_open_problema(const char *enunciado);  /* SOMA_464_PROBLEMAS: la calculadora en modo Problemas con ese enunciado */
 void gui_open_minero(void);                     /* SOMA_415_MINERO: El Minero */

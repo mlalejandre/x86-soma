@@ -65,6 +65,7 @@ static const struct { const char *e; uint8_t c; } ext_tab[] = {
     {"webp", FC_IMG}, {"tga", FC_IMG}, {"svg", FC_IMG},
     {"avi", FC_VID}, {"mp4", FC_VID}, {"mkv", FC_VID}, {"mov", FC_VID}, {"webm", FC_VID}, {"mpg", FC_VID}, {"mpeg", FC_VID},
     {"spt", FC_AUD}, {"abc", FC_AUD}, {"mxl", FC_AUD},   /* SOMA_483_HZ_DATOS: partituras (las abre Partituras) */
+    {"s3d", FC_DOC}, {"obj", FC_DOC}, {"stl", FC_DOC},   /* SOMA_813_MODELADO_3D: modelos 3D (los abre Modelado 3D) */
     {"wav", FC_AUD}, {"mp3", FC_AUD}, {"ogg", FC_AUD}, {"flac", FC_AUD}, {"mid", FC_AUD}, {"aac", FC_AUD}, {"m4a", FC_AUD},
     {"pdf", FC_DOC}, {"doc", FC_DOC}, {"docx", FC_DOC}, {"odt", FC_DOC}, {"rtf", FC_DOC}, {"xls", FC_DOC},
     {"xlsx", FC_DOC}, {"ods", FC_DOC}, {"ppt", FC_DOC}, {"pptx", FC_DOC}, {"csv", FC_DOC},
@@ -1010,6 +1011,7 @@ static void fm_update_preview(int idx) {
 static const char *fm_kind(const struct fm_item *it)
 {
     if (!it->is_dir && (fm_has_ext(it->name, "spt") || fm_has_ext(it->name, "abc") || fm_has_ext(it->name, "mxl"))) return "Partitura";
+    if (!it->is_dir && (fm_has_ext(it->name, "s3d") || fm_has_ext(it->name, "obj") || fm_has_ext(it->name, "stl"))) return "Modelo 3D";   /* SOMA_813_MODELADO_3D */
     return cat_kind[it->cat];
 }
 static const char *fm_almacen(const struct fm_item *it)
@@ -2275,6 +2277,9 @@ static int fm_open_item(struct fm_item *it, char *out_path, uint32_t max_out) {
     }
     if (fm_has_ext(it->name, "spt") || fm_has_ext(it->name, "mid") || fm_has_ext(it->name, "midi") || fm_has_ext(it->name, "musicxml") || fm_has_ext(it->name, "abc")) {   /* SOMA_451_PARTITURAS: partituras y MIDI (SOMA_463: y ABC) */
         extern void gui_open_partitura(const char *ruta); gui_open_partitura(it->full_path); return FM_ACT_EXT;
+    }
+    if (fm_has_ext(it->name, "s3d") || fm_has_ext(it->name, "obj") || fm_has_ext(it->name, "stl")) {   /* SOMA_813_MODELADO_3D */
+        extern void gui_open_modelado(const char *ruta); gui_open_modelado(it->full_path); return FM_ACT_EXT;
     }
     {   /* SOMA_372_MEGADRIVE: ROM de Mega Drive (.md .gen .smd; .bin solo con la cabecera SEGA) */
         int rom = 0;                                            /* .md tambien es Markdown: manda la cabecera */

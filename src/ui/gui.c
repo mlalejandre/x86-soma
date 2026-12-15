@@ -74,6 +74,7 @@
 #include "vpn_app.h"                               /* SOMA_371_VPN */
 #include "calc_app.h"                              /* SOMA_373_MATEMATICO */
 #include "gestor_app.h"                            /* SOMA_733_GESTOR_DESCARGAS */
+#include "m3d_gui.h"                               /* SOMA_813_MODELADO_3D */
 #include "minero_gui.h"                            /* SOMA_415_MINERO */
 #include "md_app.h"                                /* SOMA_372_MEGADRIVE */
 #include "doc.h"
@@ -152,6 +153,7 @@ enum app_mode {
     , APP_MONTAJE    /* SOMA_624_MONTAJE_APP: el editor de video */
     , APP_PRESENTA   /* SOMA_633_PRES_VENTANA: Presentaciones (como PowerPoint) */
     , APP_DESCARGAS  /* SOMA_733_GESTOR_DESCARGAS: el Gestor de descargas */
+    , APP_MODELADO   /* SOMA_813_MODELADO_3D: modelado 3D (como Blender, sencillo) con IA */
 };
 
 static enum app_mode current_app = APP_DESKTOP;
@@ -165,6 +167,7 @@ static int her_esc_propio(enum app_mode a)
     if (a == APP_MONTAJE) return 1;     /* SOMA_624_MONTAJE_APP: Esc cierra el dialogo o quita lo elegido; si no, cierra */
     if (a == APP_PRESENTA) return 1;    /* SOMA_633_PRES_VENTANA: Esc deja de escribir, cierra el dialogo o quita lo elegido */
     if (a == APP_DESCARGAS) return 1;   /* SOMA_733_GESTOR_DESCARGAS: Esc deja el campo; si no, cierra */
+    if (a == APP_MODELADO) return 1;    /* SOMA_813_MODELADO_3D: Esc deja de escribir o quita la pieza elegida; si no, cierra */
     return a == APP_AGENTS || a == APP_CAPTURE || a == APP_CAMERA || a == APP_RECORDER || a == APP_AGENDA || a == APP_SYSMON ||
            a == APP_DISCOS || a == APP_CONTACTOS || a == APP_NOTICIAS || a == APP_HOJA || a == APP_DOCUMENTO || a == APP_SSH || a == APP_VPN || a == APP_MEGADRIVE || a == APP_CALCULADORA;   /* SOMA_368_DOCUMENTOS; SOMA_370_SSH; SOMA_371_VPN; SOMA_372_MEGADRIVE || a == APP_RED || a == APP_WIKI; SOMA_373_MATEMATICO */
 }
@@ -433,6 +436,7 @@ static uint32_t her_app_min_w(enum app_mode app)
     case APP_MEGADRIVE:      return 700u;   /* SOMA_372_MEGADRIVE */
     case APP_CALCULADORA:    return 520u;   /* SOMA_373_MATEMATICO */
     case APP_DESCARGAS:      return 640u;   /* SOMA_733_GESTOR_DESCARGAS */
+    case APP_MODELADO:       return 1000u;  /* SOMA_813_MODELADO_3D: las piezas, la vista y el panel */
     case APP_MINERO:         return 880u;   /* SOMA_415_MINERO */
     case APP_RED:            return 980u;   /* SOMA_437_RED: mapa + ficha */
     case APP_WIKI:           return 900u;   /* SOMA_438_WIKIPEDIA: buscador + articulo */
@@ -759,6 +763,7 @@ static int soma_clip_apply(int op)
     case APP_VPN:          if (vpn_app_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_371_VPN: los campos y el .conf pegado */
     case APP_MEGADRIVE:    if (md_app_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_372_MEGADRIVE: la ruta de la ROM */
     case APP_DESCARGAS:    if (gestor_app_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_733_GESTOR_DESCARGAS: pegar una direccion */
+    case APP_MODELADO:     if (m3d_gui_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;     /* SOMA_813_MODELADO_3D: pegar en la barra, copiar la pieza */
     case APP_CALCULADORA:  if (calc_app_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_373_MATEMATICO: la entrada; sin seleccion, Ctrl+C copia el resultado */
     case APP_MINERO:       if (minero_gui_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;   /* SOMA_415_MINERO: Ctrl+C copia lo elegido, Ctrl+V lo pega aqui */
     case APP_RED:          if (red_gui_clip_op(op)) { her_refresh_all(); fb_present(); } return 1;    /* SOMA_437_RED */
@@ -1072,6 +1077,11 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         if (current_app == APP_DESCARGAS && !her_dragging && !her_resizing && gestor_app_tick()) {   /* SOMA_733_GESTOR_DESCARGAS: el avance */
             HER_SYNC_WIN(); her_pinta_app(APP_DESCARGAS); fb_present();
         }
+        VRM("el tic de Descargas");
+        if (current_app == APP_MODELADO && !her_dragging && !her_resizing && m3d_gui_tick()) {   /* SOMA_813_MODELADO_3D: la IA trabaja o ha terminado */
+            HER_SYNC_WIN(); her_pinta_app(APP_MODELADO); fb_present();
+        }
+        VRM("el tic de Modelado 3D");
         if (current_app == APP_CALCULADORA && !her_dragging && !her_resizing && calc_app_tick()) {   /* SOMA_373_MATEMATICO: el resultado del hilo de calculo */
             HER_SYNC_WIN(); her_pinta_app(APP_CALCULADORA); fb_present();
         }
@@ -1084,7 +1094,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         if (!her_dragging && !her_resizing && ssh_app_tick() && current_app == APP_SSH) {   /* SOMA_370_SSH: la salida del equipo (la sesion sigue aunque la ventana no este delante) */
             HER_SYNC_WIN(); her_pinta_app(APP_SSH); fb_present();
         }
-        VRM("los tics de Descargas, Calculadora, Minero, VPN y SSH");
+        VRM("los tics de Calculadora, Minero, VPN y SSH");
         if (current_app == APP_DOCUMENTO && !her_dragging && !her_resizing && doc_gui_tick()) {   /* SOMA_368_DOCUMENTOS: avisos, la IA y cambios hechos con la orden `documento` */
             HER_SYNC_WIN(); her_pinta_app(APP_DOCUMENTO); fb_present();
         }
@@ -1689,6 +1699,9 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 if (current_app == APP_MEGADRIVE && !her_dragging && !her_resizing) {   /* SOMA_372_MEGADRIVE: rueda en la biblioteca */
                     if (md_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { if (!her_md_parcial(win_x, win_y, win_w, win_h)) her_pinta_app(APP_MEGADRIVE); fb_present(); }   /* SOMA_802 */
                 }
+                if (current_app == APP_MODELADO && !her_dragging && !her_resizing) {   /* SOMA_813_MODELADO_3D: girar, desplazar, mover piezas, rueda */
+                    if (m3d_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { her_pinta_app(APP_MODELADO); fb_present(); }
+                }
                 if (current_app == APP_DESCARGAS && !her_dragging && !her_resizing) {   /* SOMA_733_GESTOR_DESCARGAS: rueda y resaltado */
                     if (gestor_app_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { her_pinta_app(APP_DESCARGAS); fb_present(); }
                 }
@@ -1948,6 +1961,10 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     if (current_app == APP_DESCARGAS) {              /* SOMA_733_GESTOR_DESCARGAS */
                         (void)gestor_app_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
                         her_pinta_app(APP_DESCARGAS);
+                    } else
+                    if (current_app == APP_MODELADO) {               /* SOMA_813_MODELADO_3D */
+                        (void)m3d_gui_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
+                        her_pinta_app(APP_MODELADO);
                     } else
                     if (current_app == APP_CALCULADORA) {            /* SOMA_373_MATEMATICO */
                         (void)calc_app_click(mouse_x, mouse_y, win_x, win_y, win_w, win_h);
@@ -2269,6 +2286,10 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             if (current_app == APP_DESCARGAS) {                  /* SOMA_733_GESTOR_DESCARGAS: Esc deja el campo; si no, cierra */
                 if (!gestor_app_key(c) && c == 27) { her_aparta_activa(); continue; }
                 her_pinta_app(APP_DESCARGAS); fb_present(); continue;
+            }
+            if (current_app == APP_MODELADO) {                   /* SOMA_813_MODELADO_3D: Esc deja de escribir o quita lo elegido; si no, cierra */
+                if (!m3d_gui_key(c) && c == 27) { her_aparta_activa(); continue; }
+                her_pinta_app(APP_MODELADO); fb_present(); continue;
             }
             if (current_app == APP_CALCULADORA) {                /* SOMA_373_MATEMATICO: Esc borra la entrada; vacia, cierra */
                 if (!calc_app_key(c) && c == 27) { her_aparta_activa(); continue; }
