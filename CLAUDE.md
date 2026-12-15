@@ -472,6 +472,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **807** recomponer por zona (`her_refresh_zona`, `fb_zona`). Todo lo que escriba en el bufer durante una recomposicion tiene que
   respetar el recorte (o `fb_zona_rect`); lo que no pueda, marcar `zona_fallo` o no hacerse con zona. Comprobar con
   `make banco-escritorio BANCO_ARGS="--antes 'escritorio zona comprueba'"`, tambien con `--antes 'escritorio opacidad 85'`.  <!-- SOMA_807_RECOMPONER_ZONA -->
+- **808** lo que la ventana de arriba pinte ella sola fuera de `her_pinta_directa` (otro camino rapido como el de Consolas) tiene que
+  apuntarse con `fb_tr_fuerza` antes de `hz_lq_arriba_pintada`; si no, con transparencia quedan puntos sin mezclar.  <!-- SOMA_808_MEZCLA_JUSTA -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

@@ -139,7 +139,9 @@ static void hz_lq_arriba_pintada(uint64_t now)
     /* SOMA_803_LATIDO_TRANSPARENTE: translucida, la ventana que se pinta sola deja en el bufer la mezcla a medias (fb_tr la rehace solo
      * donde cambia el valor, y con las esquinas redondeadas; diferencias de 1 o 2 tonos): el latido siguiente la recompone entera, como
      * antes. Con transparencia, solo se ahorra el latido cuando de verdad no cambio nada */
-    if (settings_opacity() < 100 && !settings_active_opaque()) { hz_lq_dir_porque = "transparencia"; hz_lq_fallo[6]++; return; }
+    /* SOMA_808_MEZCLA_JUSTA: ahora lo que se pinta sola se mezcla siempre al volcar (fb_tr_fuerza) y las esquinas van antes que la
+     * mezcla (SOMA_807): queda igual que recomponiendo. Solo si no cupo en la lista de lo recien pintado, el latido siguiente entero */
+    if (settings_opacity() < 100 && !settings_active_opaque() && !fb_tr_fuerza_ok()) { hz_lq_dir_porque = "transparencia"; hz_lq_fallo[6]++; return; }
     if (!hz_lq_firma_(&ka, now, 1, t->wid, hz_lq_arriba_ver)) { hz_lq_dir_porque = hz_lq_porque ? hz_lq_porque : "sin firma"; hz_lq_fallo[3]++; return; }
     if (ka != hz_lq_clave_ant) { hz_lq_dir_porque = "cambio algo mas"; hz_lq_fallo[4]++; return; }   /* cambio algo mas: latido completo */
     if (!hz_lq_firma(&kn, now)) { hz_lq_fallo[5]++; return; }

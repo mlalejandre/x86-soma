@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_808_MEZCLA_JUSTA -->
+### Escritorio: con ventanas translúcidas, mover el ratón ya no recompone todo (808)
+- Con transparencia, cada vez que la ventana activa se repintaba sola, el escritorio se recomponía entero. Ahora lo que acaba de
+  pintar se mezcla bien al volcar, y basta. Con el ratón y la rueda sobre Consolas, las recomposiciones enteras bajan de 190 a 12 en
+  20 s, el escritorio da 21 vueltas por segundo en vez de 9 y la pantalla queda idéntica. Ver `docs/PARCHE_808_MEZCLA_JUSTA.md`.
+
 <!-- SOMA_807_RECOMPONER_ZONA -->
 ### Escritorio: cuando cambia una ventana de detrás, se recompone solo lo suyo (807)
 - Si solo cambió el contenido de algunas ventanas (el Monitor, un radar, una descarga), el escritorio recompone solo lo que ocupan, y

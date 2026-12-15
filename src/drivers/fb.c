@@ -591,7 +591,49 @@ uint64_t fb_parallel_rects(void) { return fb_par_rects; }
  * mezclado y se deja. Las zonas excluidas (menus emergentes) quedan opacas. */
 static uint32_t *tr_under, *tr_last; static uint32_t tr_cap;
 static int32_t tr_x, tr_y, tr_w, tr_h; static uint32_t tr_alpha = 255; static int tr_fresh;
-static int32_t tr_fz_x0, tr_fz_y0, tr_fz_x1, tr_fz_y1; static int tr_fz;   /* SOMA_807: se mezcla siempre (lo recompuesto en la zona) */
+/* SOMA_808_MEZCLA_JUSTA: lo recien pintado de la ventana translucida (lo recompuesto en una zona, SOMA_807; lo que se pinta ella
+ * sola): al volcar se mezcla siempre. El resto de lo sucio, solo donde el valor cambio desde la ultima mezcla (lo que no se repinto ya
+ * esta mezclado), y ahi un punto recien pintado que coincidiera con lo ya mezclado se quedaba sin mezclar. Sin solapes: cada punto se
+ * mezcla una vez. Si no caben, tr_fz_lleno (el escritorio recompone entero en el latido siguiente) */
+#define TR_FZ_MAX 24
+struct tr_r { int32_t x0, y0, x1, y1; };
+static struct tr_r tr_fzl[TR_FZ_MAX]; static int tr_fzn, tr_fz_lleno, tr_forzar;
+static void tr_fz_pon(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
+{
+    if (x0 < tr_x) x0 = tr_x;
+    if (y0 < tr_y) y0 = tr_y;
+    if (x1 > tr_x + tr_w) x1 = tr_x + tr_w;
+    if (y1 > tr_y + tr_h) y1 = tr_y + tr_h;
+    if (x0 >= x1 || y0 >= y1 || tr_fz_lleno) return;
+    struct tr_r q[TR_FZ_MAX * 4 + 4]; int nq = 1; q[0] = (struct tr_r){ x0, y0, x1, y1 };
+    for (int e = 0; e < tr_fzn && nq > 0; ++e) {                      /* menos lo que ya esta */
+        struct tr_r t = tr_fzl[e], o[TR_FZ_MAX * 4 + 4]; int m = 0;
+        for (int i = 0; i < nq; ++i) {
+            struct tr_r r = q[i];
+            if (t.x1 <= r.x0 || t.x0 >= r.x1 || t.y1 <= r.y0 || t.y0 >= r.y1) { if (m < TR_FZ_MAX * 4 + 4) o[m++] = r; else { tr_fz_lleno = 1; return; } continue; }
+            int32_t my0 = t.y0 > r.y0 ? t.y0 : r.y0, my1 = t.y1 < r.y1 ? t.y1 : r.y1;
+            struct tr_r p[4]; int k = 0;
+            if (t.y0 > r.y0) p[k++] = (struct tr_r){ r.x0, r.y0, r.x1, t.y0 };
+            if (t.y1 < r.y1) p[k++] = (struct tr_r){ r.x0, t.y1, r.x1, r.y1 };
+            if (t.x0 > r.x0) p[k++] = (struct tr_r){ r.x0, my0, t.x0, my1 };
+            if (t.x1 < r.x1) p[k++] = (struct tr_r){ t.x1, my0, r.x1, my1 };
+            for (int j = 0; j < k; ++j) { if (m >= TR_FZ_MAX * 4 + 4) { tr_fz_lleno = 1; return; } o[m++] = p[j]; }
+        }
+        for (int i = 0; i < m; ++i) q[i] = o[i];
+        nq = m;
+    }
+    if (tr_fzn + nq > TR_FZ_MAX) { tr_fz_lleno = 1; return; }
+    for (int i = 0; i < nq; ++i) tr_fzl[tr_fzn++] = q[i];
+}
+/* 1 si queda apuntado (o no hace falta: opaca); 0 si no cabe (que el escritorio no de la ventana por mezclada bien) */
+int fb_tr_fuerza(int32_t x, int32_t y, int32_t w, int32_t h)
+{
+    if (tr_alpha >= 255 || !tr_under || !fb_backbuffer || w <= 0 || h <= 0) return 1;
+    tr_fz_pon(x, y, x + w, y + h);
+    return !tr_fz_lleno;
+}
+int fb_tr_fuerza_ok(void) { return !tr_fz_lleno; }
+void fb_tr_no_cabe(void) { if (tr_alpha < 255 && tr_under) tr_fz_lleno = 1; }
 static int32_t tr_ex_x, tr_ex_y, tr_ex_w, tr_ex_h;
 static int tr_alloc(void)
 {
@@ -638,8 +680,8 @@ void fb_tr_begin(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t alpha)
         if (zx1 <= zx0 || zy1 <= zy0) return;
         struct cp_ctx k = { tr_under + (uint32_t)zy0 * fb_cur_w, fb_cur_w, (uint32_t)zx0, zx0, zx1 - zx0, zy0 };
         fb_rows_run(copy_rows, &k, zy0, zy1, (int64_t)(zx1 - zx0) * (zy1 - zy0));
-        if (tr_fz) { if (zx0 < tr_fz_x0) tr_fz_x0 = zx0; if (zy0 < tr_fz_y0) tr_fz_y0 = zy0; if (zx1 > tr_fz_x1) tr_fz_x1 = zx1; if (zy1 > tr_fz_y1) tr_fz_y1 = zy1; }
-        else { tr_fz = 1; tr_fz_x0 = zx0; tr_fz_y0 = zy0; tr_fz_x1 = zx1; tr_fz_y1 = zy1; }
+        tr_fz_pon(zx0, zy0, zx1, zy1);                                /* SOMA_808: se mezcla siempre al volcar */
+        if (tr_fz_lleno) zona_fallo = 1;
         return;
     }
     tr_alpha = alpha > 255 ? 255 : alpha;
@@ -714,7 +756,7 @@ static void tr_process_rect(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
         uint32_t o = (uint32_t)y * fb_cur_w;
         for (int32_t x = x0; x < x1; x++) {
             uint32_t c = fb_backbuffer[o + (uint32_t)x];
-            if (!tr_fresh && c == tr_last[o + (uint32_t)x] && !(tr_fz && x >= tr_fz_x0 && x < tr_fz_x1 && y >= tr_fz_y0 && y < tr_fz_y1)) continue;
+            if (!tr_fresh && !tr_forzar && c == tr_last[o + (uint32_t)x]) continue;   /* SOMA_808: lo apuntado, siempre */
             if (ey && x >= tr_ex_x && x < tr_ex_x + tr_ex_w) { tr_last[o + (uint32_t)x] = c; continue; }
             uint32_t m = tr_mix(c, tr_under[o + (uint32_t)x], a);
             fb_backbuffer[o + (uint32_t)x] = m; tr_last[o + (uint32_t)x] = m;
@@ -738,8 +780,13 @@ static void tr_present(void)
 {
     if (tr_alpha >= 255 || !tr_under || !fb_backbuffer) return;
     if (tr_fresh) { tr_process_rect_par(tr_x, tr_y, tr_x + tr_w, tr_y + tr_h); fb_damage(tr_x, tr_y, tr_w, tr_h); tr_fresh = 0; }
-    else for (int i = 0; i < dirty_count; i++) tr_process_rect_par(dirty_rects[i].x0, dirty_rects[i].y0, dirty_rects[i].x1, dirty_rects[i].y1);
-    tr_ex_w = 0; tr_fz = 0;                                           /* SOMA_807 */
+    else {
+        tr_forzar = 1;                                                /* SOMA_808: primero lo recien pintado (queda con tr_last al dia) */
+        for (int i = 0; i < tr_fzn; i++) tr_process_rect_par(tr_fzl[i].x0, tr_fzl[i].y0, tr_fzl[i].x1, tr_fzl[i].y1);
+        tr_forzar = 0;
+        for (int i = 0; i < dirty_count; i++) tr_process_rect_par(dirty_rects[i].x0, dirty_rects[i].y0, dirty_rects[i].x1, dirty_rects[i].y1);
+    }
+    tr_ex_w = 0; tr_fzn = 0; tr_fz_lleno = 0;                         /* SOMA_807 / SOMA_808 */
 }
 
 /* PARCHE 089: datos para el Monitor del sistema */

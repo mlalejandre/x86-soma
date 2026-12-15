@@ -490,7 +490,7 @@ static void her_ca_sigue(const struct her_win_node *win);
 static void her_pinta_directa(enum app_mode app, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
 {
     her_render_app_body(app, wx, wy, ww, wh, 1);
-    if (her_es_arriba(app, wx, wy, ww, wh)) { hz_lq_arriba_pintada(timer_get_uptime_ms()); her_ca_arma(&her_windows[her_num_windows - 1], 0); }   /* SOMA_804: al dia */
+    if (her_es_arriba(app, wx, wy, ww, wh)) { (void)fb_tr_fuerza((int32_t)wx, (int32_t)wy, (int32_t)ww, (int32_t)wh); hz_lq_arriba_pintada(timer_get_uptime_ms());   /* SOMA_808: toda pintada de nuevo */ her_ca_arma(&her_windows[her_num_windows - 1], 0); }   /* SOMA_804: al dia */
 }
 static uint64_t her_dormido, escm_px0;                   /* ciclos que el escritorio durmio en esta vuelta; puntos volcados al empezar */
 extern uint64_t fb_vol_ciclos, fb_vol_max, fb_dirty_px; extern uint32_t fb_vol_n;
@@ -508,10 +508,18 @@ static void her_duerme_aviso(uint32_t ms, volatile int *a) { uint64_t t = tmp_ts
 /* SOMA_802_JUEGOTECA_PARCIAL: Consolas repinta solo lo que cambio (el raton, la rejilla que se desplaza) moviendo lo que ya esta
  * en pantalla: solo si es la ventana de arriba y nada se pinta encima de ella (el dock; la barra queda fuera de las ventanas) */
 static int dock_pisa(const struct her_win_node *w);                     /* gui_dock.c */
+/* SOMA_808_MEZCLA_JUSTA: lo que acaba de pintar Consolas (trozos o un cuadro), para mezclarlo bien si es translucida */
+static void her_md_pinto(void)
+{
+    int32_t r[4 * 16]; int n = md_app_pintado(r, 16);
+    if (n < 0) { fb_tr_no_cabe(); return; }                             /* no caben: el latido siguiente, entero */
+    for (int i = 0; i < n; ++i) (void)fb_tr_fuerza(r[4 * i], r[4 * i + 1], r[4 * i + 2], r[4 * i + 3]);
+}
 static int her_md_parcial(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
 {
     if (!her_es_arriba(APP_MEGADRIVE, wx, wy, ww, wh) || dock_pisa(&her_windows[her_num_windows - 1])) return 0;
     if (!HER_MIDE(APP_MEGADRIVE, md_app_render_parcial(wx, wy, ww, wh))) return 0;
+    her_md_pinto();                                                     /* SOMA_808 */
     hz_lq_arriba_pintada(timer_get_uptime_ms());
     her_ca_sigue(&her_windows[her_num_windows - 1]);                   /* SOMA_804: los trozos no tocan las esquinas de abajo */
     return 1;
@@ -985,7 +993,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             HER_SYNC_WIN(); her_pinta_app(APP_HOJA); fb_present();
         }
         if (current_app == APP_MEGADRIVE && !her_dragging && !her_resizing && md_app_tick()) {   /* SOMA_372_MEGADRIVE: el cuadro nuevo del juego */
-            HER_SYNC_WIN(); if (!HER_MIDE(APP_MEGADRIVE, md_app_render_rapido(win_x, win_y, win_w, win_h))) { if (!her_md_parcial(win_x, win_y, win_w, win_h)) her_pinta_app(APP_MEGADRIVE); } else if (her_es_arriba(APP_MEGADRIVE, win_x, win_y, win_w, win_h)) hz_lq_arriba_pintada(timer_get_uptime_ms());   /* SOMA_801: el cuadro del juego, tambien */   /* SOMA_743: solo la imagen, si es lo unico que cambio */
+            HER_SYNC_WIN(); if (!HER_MIDE(APP_MEGADRIVE, md_app_render_rapido(win_x, win_y, win_w, win_h))) { if (!her_md_parcial(win_x, win_y, win_w, win_h)) her_pinta_app(APP_MEGADRIVE); } else if (her_es_arriba(APP_MEGADRIVE, win_x, win_y, win_w, win_h)) { her_md_pinto(); hz_lq_arriba_pintada(timer_get_uptime_ms()); }   /* SOMA_808 */   /* SOMA_801: el cuadro del juego, tambien */   /* SOMA_743: solo la imagen, si es lo unico que cambio */
             if (md_app_sincro()) { uint64_t r0 = arch_cycle_counter(); (void)fb_espera_retrazo(); md_app_retrazo(arch_cycle_counter() - r0); }   /* SOMA_725_CONSOLAS_REVISION: el cuadro, sin cortes (SOMA_796_CAMINO: y lo que tarda, para medir) */
             fb_present();
         }

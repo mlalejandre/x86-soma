@@ -2262,6 +2262,17 @@ void md_app_render(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int focus
     pp_fija(x, y, w, h);                                                 /* SOMA_802 */
     if (!g_pp_dentro) g_pp_us_ent += ahora_us() - pp_t0;
 }
+struct pp_r { int x, y, w, h; };
+#define PP_MAX 12
+/* SOMA_808_MEZCLA_JUSTA: lo que pinto el ultimo repintado por trozos o el ultimo cuadro (para que el escritorio lo mezcle bien si la
+ * ventana es translucida) */
+static struct pp_r g_pinto[PP_MAX + 1]; static int g_npinto;
+int md_app_pintado(int32_t *xywh, int max)
+{
+    int n = 0;
+    for (int i = 0; i < g_npinto && n < max; ++i, ++n) { xywh[4 * n] = g_pinto[i].x; xywh[4 * n + 1] = g_pinto[i].y; xywh[4 * n + 2] = g_pinto[i].w; xywh[4 * n + 3] = g_pinto[i].h; }
+    return g_npinto > max ? -1 : n;
+}
 /* SOMA_743_CUADRO_RAPIDO: solo la imagen del juego, si es lo unico que cambio desde el ultimo pintado entero (misma ventana, mismo
  * sitio y tamano de la imagen, sin mensaje, pausa ni globo de ayuda). 0 si hay que pintar la ventana entera */
 int md_app_render_rapido(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
@@ -2274,6 +2285,9 @@ int md_app_render_rapido(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
     if (g_exacta) { int k = w / tv; if (ah / fh < k) k = ah / fh; if (k < 1) k = 1; dw = tv * k; dh = fh * k; }
     else { dh = ah; dw = dh * aw / ah2; if (dw > w) { dw = w; dh = dw * ah2 / aw; } }
     if (x + (w - dw) / 2 != g_rap_dx || ay + (ah - dh) / 2 != g_rap_dy || dw != g_rap_dw || dh != g_rap_dh) return 0;   /* cambio el tamano de la imagen */
+    g_npinto = 0;                                                        /* SOMA_808: la imagen (y la barra, si se pinta) */
+    g_pinto[g_npinto++] = (struct pp_r){ g_rap_dx, g_rap_dy, dw, dh };
+    if (g_solo_barra) g_pinto[g_npinto++] = (struct pp_r){ x, (int)wy, w, TB_H };
     if (g_solo_barra) {                                                       /* SOMA_796_CAMINO: los fps cambian cada segundo: la barra, no */
         int nh = g_nh; g_nh = 0;                                         /* la ventana entera (sus botones son los primeros) */
         fb_set_clip(x, (int)wy, w, TB_H); pinta_barra(x, (int)wy, w); fb_reset_clip();
@@ -2296,9 +2310,13 @@ int md_app_render_rapido(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
  * barra). Lo que ya esta pintado de la rejilla se sube o se baja (fb_mueve_v) y se pinta la franja que aparece; del raton, las
  * zonas que cambian (g_zs). Cada trozo se pinta con la ventana entera debajo de un limite (fb_clip_limite): sale lo mismo que
  * pintandola entera, por construccion. 0 si hay que pintarla entera. Solo para la ventana de arriba, sin nada encima (gui.c) */
-struct pp_r { int x, y, w, h; };
-#define PP_MAX 12
 #define PP_FRANJA 40                                                    /* lo que pinta una fila que entra (su sombra, arriba) */
+/* SOMA_808: el rectangulo toca una de las dos esquinas de abajo (12x12) de la ventana [x0,x1)x[y0,y1) */
+static int pp_esq(int x, int y, int w, int h, int x0, int y0, int x1, int y1)
+{
+    (void)y0;
+    return y + h > y1 - 12 && (x < x0 + 12 || x + w > x1 - 12);
+}
 static void pp_mete(struct pp_r *d, int *n, int x, int y, int w, int h, int x0, int y0, int x1, int y1)
 {
     if (x < x0) { w -= x0 - x; x = x0; }
@@ -2311,6 +2329,8 @@ static void pp_mete(struct pp_r *d, int *n, int x, int y, int w, int h, int x0, 
         int ux = x < o->x ? x : o->x, uy = y < o->y ? y : o->y;
         int ux1 = x + w > o->x + o->w ? x + w : o->x + o->w, uy1 = y + h > o->y + o->h ? y + h : o->y + o->h;
         int64_t u = (int64_t)(ux1 - ux) * (uy1 - uy), s = (int64_t)w * h + (int64_t)o->w * o->h;
+        /* SOMA_808: sin llegar a una esquina de abajo que ninguno de los dos tocaba (si no, la ventana se pinta entera, SOMA_804) */
+        if (pp_esq(ux, uy, ux1 - ux, uy1 - uy, x0, y0, x1, y1) && !pp_esq(x, y, w, h, x0, y0, x1, y1) && !pp_esq(o->x, o->y, o->w, o->h, x0, y0, x1, y1)) continue;
         if (u <= s + s / 4 + 4096) { o->x = ux; o->y = uy; o->w = ux1 - ux; o->h = uy1 - uy; return; }
     }
     if (*n < PP_MAX) { d[(*n)++] = (struct pp_r){ x, y, w, h }; return; }
@@ -2370,7 +2390,8 @@ int md_app_render_parcial(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
     for (int i = 0; i < nd; i++)                                         /* SOMA_804: las esquinas de abajo, nunca (el escritorio las guarda) */
         if (d[i].y + d[i].h > y + h - 12 && (d[i].x < x + 12 || d[i].x + d[i].w > x + w - 12)) { g_pp_vuelve++; return 0; }   /* entera, desde el escritorio */
     g_pp_n++; if (mov) g_pp_mov++; if (!nd) g_pp_nada++;
-    if (!nd) { pp_fija(x, y, w, h); return 1; }                          /* nada se ve distinto */
+    if (!nd) { g_npinto = 0; pp_fija(x, y, w, h); return 1; }          /* nada se ve distinto */
+    g_npinto = nd; for (int i = 0; i < nd; ++i) g_pinto[i] = d[i];     /* SOMA_808 */
     g_pp_dentro = 1; uint64_t t0 = ahora_us(); g_pp_pasadas += (uint32_t)nd;
     for (int i = 0; i < nd; i++) { fb_clip_limite(d[i].x, d[i].y, d[i].w, d[i].h); md_app_render(wx, wy, ww, wh, 1); g_pp_px += (uint64_t)d[i].w * d[i].h; }
     fb_clip_sin_limite();

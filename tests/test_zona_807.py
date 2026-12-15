@@ -43,7 +43,7 @@ ck("if (zona_on && !zona_tiene(px, py)) continue;" in funcion(fb, "static void c
 kp = funcion(fb, "void fb_cguard_keep(const struct fb_cguard *g)\n{")
 ck("zona_tiene(ox + i, oy + j)" in kp and "zona_fallo = 1" in kp, "las esquinas guardadas de la de arriba: las de la zona nuevas, las de fuera como estaban")
 tb = funcion(fb, "void fb_tr_begin(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t alpha)\n{")
-ck("zona_fallo = 1" in tb and "tr_fz = 1" in tb, "la transparencia de la activa: el fondo de la zona, y se mezcla al volcar")
+ck("zona_fallo = 1" in tb and ("tr_fz = 1" in tb or "tr_fz_pon(zx0, zy0, zx1, zy1)" in tb), "la transparencia de la activa: el fondo de la zona, y se mezcla al volcar")   # SOMA_808: con la lista
 ck("fb_cguard_present(); tr_present(); cg_res_al_dia();" in fb, "translucida: primero las esquinas, despues la mezcla (como al recomponer)")
 fo = lee("src/ui/gui_fotograma.c")
 ck("fb_zona_rect(&za, &zb, &zc, &zd)" in funcion(fo, "static uint32_t her_bc_put(const struct her_win_node *win, int compare_only)\n{"), "la copia de una ventana, solo en la zona")
