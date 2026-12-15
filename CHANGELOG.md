@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_816_RATON_PRIMERO -->
+### Escritorio: el puntero se mueve aunque el escritorio esté ocupado (816)
+- Al cargar una ROM o en un clic largo, el ratón se frenaba: lo dibuja el bucle del escritorio. Ahora, si el escritorio lleva más de
+  30 ms sin dar la vuelta, el ratón USB o Bluetooth mueve el puntero directamente en la pantalla. `escritorio rescate prueba`. Ver
+  `docs/PARCHE_816_RATON_PRIMERO.md`.
+
 <!-- SOMA_815_RESTO_DESDE -->
 ### Escritorio: `escritorio latencia` dice qué tecla o clic causó un parón (815)
 - Si la vuelta más lenta se fue en «la espera del final», ahora dice de qué tramo venía, qué aplicación estaba delante, la última

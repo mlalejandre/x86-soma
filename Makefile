@@ -1412,6 +1412,7 @@ test:
 	python3 tests/test_fm_trabajo_762.py   # SOMA_762_MOTOR_ARCHIVOS: Archivos copia y mueve en segundo plano (SOMA_763: faltaba en make test)
 	python3 tests/test_fm_seleccion_763.py   # SOMA_763_SELECCION_MULTIPLE: Archivos con varios a la vez
 	python3 tests/test_arrastre_764.py   # SOMA_764_ARRASTRAR: arrastrar y soltar
+	python3 tests/test_raton_primero_816.py   # SOMA_816_RATON_PRIMERO: el puntero no espera al escritorio
 	python3 tests/test_resto_desde_815.py   # SOMA_815_RESTO_DESDE: que tecla o clic causo un paron
 	python3 tests/test_ventana_limpia_814.py   # SOMA_814_VENTANA_LIMPIA: una ventana nueva no hereda la marca de cajon
 	python3 tests/test_modelado_813.py   # SOMA_813_MODELADO_3D: la aplicacion enganchada en el escritorio, el orbe y los archivos

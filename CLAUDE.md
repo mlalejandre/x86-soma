@@ -490,6 +490,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   compacta sin borrarse y el hueco trae lo de la ventana anterior.  <!-- SOMA_814_VENTANA_LIMPIA -->
 - **815** si `escritorio latencia` culpa a «la espera del final», mira «venía de» y la última tecla o clic: es lo que atendió una
   aplicación en el hilo del escritorio.  <!-- SOMA_815_RESTO_DESDE -->
+- **816** quien escriba en la pantalla (VRAM) fuera de `fb_present` toma `fb_vram_llave`: el puntero de rescate
+  (`fb_cursor_rescate`) la usa para no pisarse con el volcado.  <!-- SOMA_816_RATON_PRIMERO -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

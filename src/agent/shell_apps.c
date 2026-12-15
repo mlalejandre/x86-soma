@@ -530,7 +530,7 @@ extern volatile int gui_rescue_inject;                            /* SOMA_221_RE
 static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
 {
     while (args && *args == ' ') args++;
-    if (args && args[0] == 'r' && !(args[1] == 'a' && args[2] == 't')) { gui_desktop_layout_reset(); kprint("escritorio: la barra arriba, como al principio\n"); }   /* SOMA_489_HZ_UNICO */
+    if (args && args[0] == 'r' && !(args[1] == 'a' && args[2] == 't') && !(args[1] == 'e' && args[2] == 's')) {   /* SOMA_816: "rescate" no es reiniciar */ gui_desktop_layout_reset(); kprint("escritorio: la barra arriba, como al principio\n"); }   /* SOMA_489_HZ_UNICO */
     else if (args && args[0] == 'b' && args[1] == 'o') {     /* SOMA_452_BORDE_VIVO: escritorio borde on|off (SOMA_489: 'ba' es la barra) */
         extern int her_borde_on;
         const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
@@ -652,6 +652,17 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
         if (q[0] == 'o' && q[1] == 'f') hz_mov_on = 0; else if (q[0] == 'o' && q[1] == 'n') hz_mov_on = 1;
         kprint(hz_mov_on ? "escritorio: las ventanas y el panel se deslizan al moverse (escritorio movimiento off para que salten)\n" : "escritorio: sin movimiento (escritorio movimiento on para volver a ponerlo)\n");
     }
+    else if (args && args[0] == 'r' && args[1] == 'e' && args[2] == 's' && args[3] == 'c' && args[4] == 'a') {   /* SOMA_816_RATON_PRIMERO: escritorio rescate [on|off|prueba] */
+        extern int gui_rescate_on, gui_rescate_prueba(char *o, uint32_t cap); extern uint32_t gui_rescates;
+        const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
+        if (q[0] == 'p') { static char o[200]; (void)gui_rescate_prueba(o, sizeof o); kprint(o); }
+        else {
+            if (q[0] == 'o' && q[1] == 'f') gui_rescate_on = 0; else if (q[0] == 'o' && q[1] == 'n') gui_rescate_on = 1;
+            kprint(gui_rescate_on ? "escritorio: el puntero se mueve aunque el escritorio este ocupado (escritorio rescate off para quitarlo); veces: "
+                                  : "escritorio: el puntero espera al escritorio (escritorio rescate on para volver a ponerlo); veces: ");
+            kprint_dec(gui_rescates); kprint("\n");
+        }
+    }
     else if (args && args[0] == 'l' && args[1] == 'a' && args[2] == 't' && args[3] == 'e' && args[4] == 'n') {   /* SOMA_515_FLUIDEZ: escritorio latencia (y la pone a cero); no confundir con escritorio lateral */
         extern uint32_t gui_lat_max, gui_lat_lentas, gui_lat_vueltas;
         kprint("escritorio: vuelta mas larga "); kprint_dec(gui_lat_max); kprint(" ms; de 100 ms o mas: "); kprint_dec(gui_lat_lentas);
@@ -678,6 +689,8 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
                 gui_cede_max_ms = gui_cede_n = gui_cede_lentos = gui_cede_hilo_ms = 0; gui_cede_hilo[0] = 0;
             }
         }
+        {   extern uint32_t gui_rescates; static uint32_t visto;   /* SOMA_816_RATON_PRIMERO */
+            if (gui_rescates != visto) { kprint("  el puntero se movio sin el escritorio (estaba ocupado): "); kprint_dec(gui_rescates - visto); kprint(" veces\n"); visto = gui_rescates; } }
         gui_lat_max = 0; gui_lat_lentas = 0; gui_lat_vueltas = 0;
         {   /* SOMA_518_DIAGNOSTICO: las recomposiciones enteras y quien las pidio (archivo y linea de la llamada) */
             extern uint32_t gui_ra_n, gui_ra_max; extern uint64_t gui_ra_ms; extern const char *gui_ra_arch[8]; extern int gui_ra_linea[8]; extern uint32_t gui_ra_cuantas[8], gui_ra_lenta[8];

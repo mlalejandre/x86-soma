@@ -588,6 +588,61 @@ static int gui_desktop_live;
 static volatile int gui_res_req; static volatile uint32_t gui_res_w, gui_res_h;
 void gui_request_resolution(uint32_t w, uint32_t h) { gui_res_w = w; gui_res_h = h; gui_res_req = 1; }
 int gui_bloqueo_escritorio_vivo(void) { return gui_desktop_live; }   /* SOMA_394_BLOQUEO */
+/* SOMA_816_RATON_PRIMERO: el puntero no espera al escritorio. Cada vuelta apunta cuando empezo; si lleva mas de GUI_RESCATE_MS sin
+ * dar la vuelta (leyendo una ROM del USB, atendiendo un clic largo, esperando un turno de pantalla) y llega movimiento del raton
+ * (USB o Bluetooth, desde su hilo o mientras otro hilo espera al USB), el puntero se mueve ya en la pantalla (fb_cursor_rescate).
+ * Cuando el escritorio vuelve, lee lo pendiente y llega al mismo sitio */
+#define GUI_RESCATE_MS 30u
+volatile uint64_t gui_vuelta_ms;
+int gui_rescate_on = 1;
+uint32_t gui_rescates;
+void gui_raton_rescate(void)
+{
+    if (!gui_rescate_on || !gui_desktop_live || !gui_vuelta_ms) return;
+    if (timer_get_uptime_ms() - gui_vuelta_ms < GUI_RESCATE_MS) return;   /* el escritorio esta vivo: lo pinta el */
+    int32_t x, y; mouse_sombra(&x, &y);
+    int32_t w = (int32_t)fb_get_width(), h = (int32_t)fb_get_height();
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    if (x >= w) x = w - 1;
+    if (y >= h) y = h - 1;
+    if (fb_cursor_rescate(x, y)) gui_rescates++;
+}
+/* 'escritorio rescate prueba': como al leer una ROM del USB. El hilo del escritorio se queda ocupado 120 ms sin dar la vuelta y,
+ * mientras, le llega el raton (como cuando espera al disco USB y atiende de paso los informes del raton): el puntero tiene que
+ * moverse 64 px solo, sin que el escritorio lo pinte */
+static volatile int gui_rp_pide, gui_rp_hecho;
+static void gui_rescate_paron(void)                         /* en el bucle del escritorio */
+{
+    if (!gui_rp_pide) return;
+    gui_rp_pide = 0;
+    for (int i = 0; i < 12; i++) {
+        uint64_t t = timer_get_uptime_ms();
+        while (timer_get_uptime_ms() - t < 10u) __asm__ volatile ("" ::: "memory");   /* ocupado de verdad: sin ceder */
+        if (i >= 4) mouse_inject(8, 0, mouse_left_held() ? 1 : 0, 0);
+    }
+    gui_rp_hecho = 1;
+}
+int gui_rescate_prueba(char *o, uint32_t cap)
+{
+    uint32_t p = 0; if (cap) o[0] = 0;
+    #define RP(t) do { const char *s_ = (t); while (*s_ && p + 1 < cap) o[p++] = *s_++; if (cap) o[p] = 0; } while (0)
+    if (!gui_desktop_live) { RP("rescate: hace falta el escritorio\n"); return -1; }
+    int32_t x0, y0, x1, y1; fb_cursor_pintado(&x0, &y0);
+    uint32_t r0 = gui_rescates;
+    gui_rp_hecho = 0; gui_rp_pide = 1; gui_despierta();
+    for (int k = 0; k < 300 && !gui_rp_hecho; k++) thread_sleep(10);
+    fb_cursor_pintado(&x1, &y1);                            /* antes de que el escritorio vuelva a pintarlo */
+    uint32_t r = gui_rescates - r0;
+    int bien = gui_rp_hecho && r >= 5 && (x1 - x0 >= 56 || x0 >= (int32_t)fb_get_width() - 90);   /* 8 movimientos de 8 px */
+    RP(!gui_rp_hecho ? "rescate: FALLO, el escritorio no hizo la prueba\n" : bien ? "rescate: BIEN, con el escritorio ocupado el puntero se movio solo " : "rescate: FALLO, con el escritorio ocupado el puntero se movio ");
+    if (gui_rp_hecho) {
+        { char b[12]; int n = 0; int32_t v = x1 - x0; if (v < 0) { RP("-"); v = -v; } do { b[n++] = (char)('0' + v % 10); v /= 10; } while (v && n < 11); char c[12]; int k = 0; while (n) c[k++] = b[--n]; c[k] = 0; RP(c); }
+        RP(" px ("); { char b[12]; int n = 0; uint32_t v = r; do { b[n++] = (char)('0' + v % 10); v /= 10; } while (v && n < 11); char c[12]; int k = 0; while (n) c[k++] = b[--n]; c[k] = 0; RP(c); } RP(" veces)\n");
+    }
+    #undef RP
+    return bien ? 0 : -1;
+}
 /* SOMA_812_CEDER_QUIEN: tras un fotograma el escritorio cede la CPU (thread_yield) para que corran los demas hilos. En QEMU, con el
  * navegador abriendo una pagina, la vuelta volvia 29 ms despues: otro hilo de este nucleo se quedo la CPU y el raton esperaba. Se
  * cuenta aparte ("cediendo la CPU") y del rato mas largo se apunta que hilo uso mas CPU mientras (por sus ciclos antes y despues).
@@ -990,6 +1045,8 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             if (g_escm.activa && vt && c > vt) { uint64_t tr = c - vt; escm_vuelta(&g_escm, escm_us(tr > her_dormido ? tr - her_dormido : 0)); }
             vt = c; her_dormido = 0;
         }
+        gui_vuelta_ms = timer_get_uptime_ms();                 /* SOMA_816_RATON_PRIMERO: el escritorio esta vivo */
+        gui_rescate_paron();                                   /* SOMA_816: 'escritorio rescate prueba' */
         {   /* SOMA_515_FLUIDEZ: cuanto tarda cada vuelta del escritorio (lo que no responde el raton): 'escritorio latencia' */
             uint64_t ahora = timer_get_uptime_ms();
             VRM("la espera del final");                                /* SOMA_811_RESTO_DONDE */

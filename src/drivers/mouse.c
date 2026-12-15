@@ -436,6 +436,7 @@ int mouse_right_take_click(void) { if (mouse_right_clicks > 0) { mouse_right_cli
 static volatile int32_t inj_dx, inj_dy, inj_wheel; static volatile uint8_t inj_btn, inj_dirty;
 
 void gui_despierta(void);                                        /* SOMA_560_ESCRITORIO_ESPERA (gui.c) */
+void gui_raton_rescate(void);                                    /* SOMA_816_RATON_PRIMERO (gui.c) */
 void mouse_inject(int32_t dx, int32_t dy, uint8_t buttons, int wheel)
 {
     gui_despierta();
@@ -443,6 +444,7 @@ void mouse_inject(int32_t dx, int32_t dy, uint8_t buttons, int wheel)
     MOUSE_IRQ_SAVE(fl);
     inj_dx += dx; inj_dy += dy; inj_wheel += wheel; inj_btn = buttons; inj_dirty = 1;
     MOUSE_IRQ_RESTORE(fl);
+    if (dx || dy) gui_raton_rescate();                           /* SOMA_816_RATON_PRIMERO: si el escritorio no da la vuelta, el puntero se mueve igual */
 }
 
 /* ==== SOMA_617_TACTIL: pantalla tactil (y punteros absolutos). xHCI deja aqui los fotogramas de contactos (desde su
@@ -603,6 +605,14 @@ int mouse_pendiente(void)
     return 0;
 }
 
+/* SOMA_816_RATON_PRIMERO: donde estara el puntero cuando el escritorio lea lo que espera (lo inyectado por el USB o el Bluetooth,
+ * con la velocidad de Ajustes): lo que dibujo el escritorio mas lo pendiente. Sin clic ni rueda: eso lo atiende el escritorio */
+void mouse_sombra(int32_t *x, int32_t *y)
+{
+    int32_t dx = inj_dx, dy = inj_dy;
+    if (g_mouse_speed != 100) { dx = dx * g_mouse_speed / 100; dy = dy * g_mouse_speed / 100; }
+    *x = tac_px + dx; *y = tac_py - dy;
+}
 int mouse_poll(int32_t *out_dx, int32_t *out_dy, int *out_left_click)
 {
     int r = mouse_poll_raw(out_dx, out_dy, out_left_click);

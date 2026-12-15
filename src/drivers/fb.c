@@ -1145,12 +1145,20 @@ static inline uint64_t fb_ciclos(void)
 #endif
 }
 static void fb_present_real(void);
+/* SOMA_816_RATON_PRIMERO: la llave de la pantalla. El volcado la toma (esperando, es corto); el puntero de rescate solo la prueba
+ * (fb_cursor_rescate): si el volcado esta en marcha, no hace falta, ya pinta el puntero el */
+static volatile int fb_vram_llave;
+static void vram_toma(void) { while (__atomic_exchange_n(&fb_vram_llave, 1, __ATOMIC_ACQUIRE)) __asm__ volatile ("" ::: "memory"); }
+static void vram_suelta(void) { __atomic_store_n(&fb_vram_llave, 0, __ATOMIC_RELEASE); }
+uint32_t fb_rescates;
 void fb_present(void)
 {
     if (!fb_mapped) return;
     if (fb_otro_hilo()) return;                                       /* SOMA_640_GITHUB */
     uint64_t t0 = fb_ciclos();
+    vram_toma();                                                      /* SOMA_816_RATON_PRIMERO */
     fb_present_real();
+    vram_suelta();
     uint64_t d = fb_ciclos() - t0;
     fb_vol_ciclos += d; fb_vol_n++; if (d > fb_vol_max) fb_vol_max = d;
 }
@@ -1305,6 +1313,53 @@ void fb_cursor_hide(void)
 {
     cursor_visible = 0;
 }
+
+/* SOMA_816_RATON_PRIMERO: mover el puntero ya dibujado sin esperar al escritorio. Lo de debajo de donde estaba se repone del
+ * bufer de atras (que es lo que se volco) y se pinta en el sitio nuevo, solo en la pantalla. No en los modos que transforman lo
+ * volcado (escala, filtros y lupa de accesibilidad) ni con la pantalla de un programa a pantalla completa. 1 = movido */
+int fb_cursor_rescate(int32_t x, int32_t y)
+{
+    if (!fb_mapped || !fb_backbuffer || !cursor_overlay_img || !cursor_visible || cursor_overlay_w <= 0 || cursor_overlay_h <= 0) return 0;
+    if (fb_user_owned || fb_acc_filtro || fb_acc_lupa) return 0;
+#if defined(__x86_64__)
+    if (fb_sc_on) return 0;
+#endif
+    if (__atomic_exchange_n(&fb_vram_llave, 1, __ATOMIC_ACQUIRE)) return 0;   /* volcando: lo pinta el volcado */
+    int32_t nx = x - cursor_hot_x, ny = y - cursor_hot_y;
+    if (cursor_drawn_visible && nx == cursor_drawn_x && ny == cursor_drawn_y) { vram_suelta(); return 1; }
+    if (cursor_drawn_visible) {                                       /* lo que tapaba, como estaba */
+        int32_t x0 = cursor_drawn_x < 0 ? 0 : cursor_drawn_x, y0 = cursor_drawn_y < 0 ? 0 : cursor_drawn_y;
+        int32_t x1 = cursor_drawn_x + cursor_overlay_w, y1 = cursor_drawn_y + cursor_overlay_h;
+        if (x1 > (int32_t)fb_cur_w) x1 = (int32_t)fb_cur_w;
+        if (y1 > (int32_t)fb_cur_h) y1 = (int32_t)fb_cur_h;
+        for (int32_t r = y0; r < y1 && x1 > x0; ++r) {
+            uint32_t off = (uint32_t)(r * (int32_t)fb_cur_w + x0);
+            if (!FB_HW_NATIVE()) { fb_hw_put_span(x0, r, fb_backbuffer + off, x1 - x0); continue; }
+            for (int32_t c = 0; c < x1 - x0; ++c) fb_vram[off + (uint32_t)c] = fb_backbuffer[off + (uint32_t)c];
+            FB_SYNC(&fb_vram[off], (size_t)(x1 - x0) * 4);
+        }
+    }
+    for (int32_t r = 0; r < cursor_overlay_h; ++r) {                  /* el puntero, en el sitio nuevo (como en el volcado) */
+        int32_t vy = ny + r;
+        if (vy < 0 || vy >= (int32_t)fb_cur_h) continue;
+        for (int32_t c = 0; c < cursor_overlay_w; ++c) {
+            int32_t vx = nx + c;
+            if (vx < 0 || vx >= (int32_t)fb_cur_w) continue;
+            uint32_t fg = cursor_overlay_img[r * cursor_overlay_w + c];
+            if ((fg >> 24) == 0) continue;
+            uint32_t off = (uint32_t)(vy * (int32_t)fb_cur_w + vx);
+            uint32_t px = acc_px(fb_blend_color(fb_backbuffer[off], fg));
+            if (!FB_HW_NATIVE()) { fb_hw_put_span(vx, vy, &px, 1); continue; }
+            fb_vram[off] = px;
+            FB_SYNC(&fb_vram[off], 4);
+        }
+    }
+    cursor_pos_x = cursor_drawn_x = nx; cursor_pos_y = cursor_drawn_y = ny; cursor_drawn_visible = 1;
+    fb_rescates++;
+    vram_suelta();
+    return 1;
+}
+void fb_cursor_pintado(int32_t *x, int32_t *y) { *x = cursor_drawn_x + cursor_hot_x; *y = cursor_drawn_y + cursor_hot_y; }   /* SOMA_816 */
 
 int fb_set_mode(uint32_t width, uint32_t height)
 {
