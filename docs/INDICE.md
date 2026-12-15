@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-622 documentos.
+623 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 809 | [quién tuvo la pantalla mientras el escritorio esperaba](PARCHE_809_TURNO_QUIEN.md) |
 | 808 | [con ventanas translúcidas, la ventana activa que se pinta sola no obliga a recomponer](PARCHE_808_MEZCLA_JUSTA.md) |
 | 807 | [recomponer solo la zona de las ventanas que cambiaron](PARCHE_807_RECOMPONER_ZONA.md) |
 | 806 | [en qué se fue la vuelta más larga del escritorio](PARCHE_806_VUELTA_LENTA.md) |

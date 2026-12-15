@@ -657,6 +657,17 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
         kprint("escritorio: vuelta mas larga "); kprint_dec(gui_lat_max); kprint(" ms; de 100 ms o mas: "); kprint_dec(gui_lat_lentas);
         kprint(" de "); kprint_dec(gui_lat_vueltas); kprint("\n");
         { extern void gui_vl_texto(char *o, uint32_t max); static char vl[512]; gui_vl_texto(vl, sizeof vl); kprint(vl); }   /* SOMA_806_VUELTA_LENTA */
+        {   /* SOMA_809_TURNO_QUIEN: el turno de pantalla mas largo (el escritorio esperaba) y quien lo tuvo */
+            extern uint32_t gui_turno_max_ms, gui_turno_n, gui_turno_lentos; extern uintptr_t gui_turno_desde; extern char gui_turno_hilo[32], gui_turno_mision[72];
+            extern void panic_hex64(uint64_t v);
+            if (gui_turno_n) {
+                kprint("  turnos de pantalla (el escritorio espera a otro hilo): "); kprint_dec(gui_turno_n); kprint(", de 100 ms o mas "); kprint_dec(gui_turno_lentos);
+                kprint("; el mas largo "); kprint_dec(gui_turno_max_ms); kprint(" ms, del hilo "); kprint(gui_turno_hilo[0] ? gui_turno_hilo : "?");
+                kprint(", pedido desde "); panic_hex64((uint64_t)gui_turno_desde); kprint("\n");
+                if (gui_turno_mision[0]) { kprint("    mision del agente: "); kprint(gui_turno_mision); kprint("\n"); }
+                gui_turno_max_ms = gui_turno_n = gui_turno_lentos = 0; gui_turno_hilo[0] = 0; gui_turno_mision[0] = 0;
+            }
+        }
         gui_lat_max = 0; gui_lat_lentas = 0; gui_lat_vueltas = 0;
         {   /* SOMA_518_DIAGNOSTICO: las recomposiciones enteras y quien las pidio (archivo y linea de la llamada) */
             extern uint32_t gui_ra_n, gui_ra_max; extern uint64_t gui_ra_ms; extern const char *gui_ra_arch[8]; extern int gui_ra_linea[8]; extern uint32_t gui_ra_cuantas[8], gui_ra_lenta[8];

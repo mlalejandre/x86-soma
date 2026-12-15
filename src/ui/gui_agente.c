@@ -16,19 +16,42 @@ static volatile int g_gui_req, g_gui_grant; static int g_gui_depth;
 static char g_agent_mission[SOMA_AGENT_CMD_MAX];
 static char *g_chat_mis; static const char *g_agent_mis_ptr;   /* SOMA_285_CHAT: la mision del chat (sin el limite de 256 del orbe) */
 static int gui_in_agent_thread(void) { struct tcb *t = thread_current(); return g_agent_thr_on && t && t->tid == g_agent_tid; }
-int gui_enter(void)
+/* SOMA_809_TURNO_QUIEN: mientras un hilo tiene el turno de pantalla, el escritorio espera (no responde al raton). Se apunta el turno
+ * mas largo: cuanto, el hilo, desde donde se pidio (la direccion: addr2line -f -e build/x86_64/soma.elf 0x...) y, si era el agente,
+ * su mision. 'escritorio latencia' lo dice */
+uint32_t gui_turno_max_ms, gui_turno_n, gui_turno_lentos; uintptr_t gui_turno_desde; char gui_turno_hilo[32], gui_turno_mision[72];
+static uint64_t g_turno_t0[2]; static uintptr_t g_turno_ra[2];
+static void gui_turno_empieza(int k, uintptr_t ra) { g_turno_t0[k] = timer_get_uptime_ms(); g_turno_ra[k] = ra; }
+static void gui_turno_acaba(int k)
+{
+    uint64_t t0 = g_turno_t0[k]; if (!t0) return;
+    uint32_t d = (uint32_t)(timer_get_uptime_ms() - t0); g_turno_t0[k] = 0;
+    gui_turno_n++; if (d >= 100u) gui_turno_lentos++;
+    if (d <= gui_turno_max_ms) return;
+    gui_turno_max_ms = d; gui_turno_desde = g_turno_ra[k];
+    struct tcb *t = thread_current(); int i = 0;
+    if (t) for (; i < 31 && t->name[i]; ++i) gui_turno_hilo[i] = t->name[i];
+    gui_turno_hilo[i] = 0;
+    i = 0;
+    if (k == 0) { const char *m = g_agent_mis_ptr ? g_agent_mis_ptr : g_agent_mission; for (; m && i < 71 && m[i]; ++i) gui_turno_mision[i] = m[i]; }
+    gui_turno_mision[i] = 0;
+}
+static int gui_enter_ra(uintptr_t ra)
 {
     if (!gui_in_agent_thread() || !g_gui_loop_on) return 0;
     if (g_gui_depth++ > 0) return 1;
     g_gui_req = 1;
     gui_despierta();                                             /* SOMA_560_ESCRITORIO_ESPERA */
     for (uint32_t i = 0; !g_gui_grant && g_gui_loop_on && i < 60000u; i++) thread_sleep(1);
+    gui_turno_empieza(0, ra);                                    /* SOMA_809: desde aqui el escritorio espera */
     return 1;
 }
+int gui_enter(void) { return gui_enter_ra((uintptr_t)__builtin_return_address(0)); }
 void gui_leave(int tok)
 {
     if (!tok) return;
     if (--g_gui_depth > 0) return;
+    gui_turno_acaba(0);                                          /* SOMA_809 */
     g_gui_req = 0;
     while (g_gui_grant && g_gui_loop_on && g_agent_thr_on) thread_sleep(1);   /* SOMA_248_DOC: que el bucle lo vea antes de volver a pedir */
 }
@@ -39,7 +62,7 @@ static volatile uint32_t g_turn_gui_tid, g_turn_tid; static volatile int g_turn_
 int gui_turn_begin(void)
 {
     if (!g_gui_loop_on) return 0;
-    if (gui_in_agent_thread()) return gui_enter();
+    if (gui_in_agent_thread()) return gui_enter_ra((uintptr_t)__builtin_return_address(0));   /* SOMA_809: quien lo pidio de verdad */
     struct tcb *t = thread_current();
     if (!t || t->tid == g_turn_gui_tid) return 0;
     if (g_turn_tid == t->tid) { g_turn_depth++; return 2; }
@@ -47,12 +70,14 @@ int gui_turn_begin(void)
     g_turn_depth = 1; g_turn_req = 1;
     gui_despierta();                                             /* SOMA_560_ESCRITORIO_ESPERA */
     for (uint32_t i = 0; !g_turn_grant && g_gui_loop_on && i < 60000u; i++) thread_sleep(1);
+    gui_turno_empieza(1, (uintptr_t)__builtin_return_address(0));   /* SOMA_809 */
     return 2;
 }
 void gui_turn_end(int tok)
 {
     if (tok != 2) { gui_leave(tok); return; }
     if (--g_turn_depth > 0) return;
+    gui_turno_acaba(1);                                          /* SOMA_809 */
     g_turn_req = 0;
     while (g_turn_grant && g_gui_loop_on) thread_sleep(1);
     g_turn_tid = 0;

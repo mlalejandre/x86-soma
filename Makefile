@@ -1411,6 +1411,7 @@ test:
 	python3 tests/test_fm_trabajo_762.py   # SOMA_762_MOTOR_ARCHIVOS: Archivos copia y mueve en segundo plano (SOMA_763: faltaba en make test)
 	python3 tests/test_fm_seleccion_763.py   # SOMA_763_SELECCION_MULTIPLE: Archivos con varios a la vez
 	python3 tests/test_arrastre_764.py   # SOMA_764_ARRASTRAR: arrastrar y soltar
+	python3 tests/test_turno_809.py   # SOMA_809_TURNO_QUIEN: el turno de pantalla mas largo y quien lo tuvo
 	python3 tests/test_mezcla_808.py   # SOMA_808_MEZCLA_JUSTA: lo recien pintado de la translucida se mezcla siempre
 	python3 tests/test_zona_807.py   # SOMA_807_RECOMPONER_ZONA: recomponer solo la zona de las ventanas que cambiaron
 	python3 tests/test_vuelta_806.py   # SOMA_806_VUELTA_LENTA: en que se fue la vuelta mas larga del escritorio
@@ -1528,6 +1529,13 @@ BANCO_CFLAGS = -std=gnu11 -O2 -fno-stack-protector -g -Isrc/apps -Isrc/core $(if
 # SOMA_800_ESCRITORIO_MEDIR: un uso del escritorio siempre igual en QEMU (ventanas, raton y rueda) medido con escritorio medir.
 # make banco-escritorio [BANCO_ARGS='--guarda antes.txt']
 .PHONY: banco-escritorio
+# SOMA_809_TURNO_QUIEN: de que funcion es una direccion que da 'escritorio latencia' (con el soma.elf de esa misma compilacion)
+donde:
+	@if [ -z "$(DIR)" ]; then echo "uso: make donde DIR=0x... (la direccion de 'escritorio latencia')"; exit 2; fi
+	@ELF=build/x86_64/soma.elf; T=$$(command -v addr2line || command -v llvm-addr2line || command -v x86_64-linux-gnu-addr2line); \
+	if [ -z "$$T" ]; then echo "falta addr2line (binutils o llvm)"; exit 2; fi; $$T -f -e $$ELF $(DIR) | head -1
+.PHONY: donde
+
 banco-escritorio: all
 	python3 tools/escritorio_banco.py $(BANCO_ARGS)
 

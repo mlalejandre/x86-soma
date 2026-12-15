@@ -803,6 +803,7 @@ Caben 24 ventanas, se avisa cuando no cabe otra y las copias tienen presupuesto 
 `escritorio latencia` dice en qué se fue la vuelta más larga (806); ver `docs/PARCHE_806_VUELTA_LENTA.md`.  <!-- SOMA_806_VUELTA_LENTA -->
 Cuando cambia una ventana de detrás, se recompone solo lo suyo (807); ver `docs/PARCHE_807_RECOMPONER_ZONA.md`.  <!-- SOMA_807_RECOMPONER_ZONA -->
 Con ventanas translúcidas, mover el ratón ya no recompone todo (808); ver `docs/PARCHE_808_MEZCLA_JUSTA.md`.  <!-- SOMA_808_MEZCLA_JUSTA -->
+`escritorio latencia` dice quién tuvo la pantalla mientras el escritorio esperaba (809); ver `docs/PARCHE_809_TURNO_QUIEN.md`.  <!-- SOMA_809_TURNO_QUIEN -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

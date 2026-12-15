@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_809_TURNO_QUIEN -->
+### Escritorio: `escritorio latencia` dice quién tuvo la pantalla mientras el escritorio esperaba (809)
+- Cuando el agente u otro hilo coge el turno de pantalla, el escritorio espera. Ahora se apunta el turno más largo: cuánto, el hilo,
+  desde dónde se pidió (`make donde DIR=0x...` lo traduce a la función) y la misión del agente. Ver `docs/PARCHE_809_TURNO_QUIEN.md`.
+
 <!-- SOMA_808_MEZCLA_JUSTA -->
 ### Escritorio: con ventanas translúcidas, mover el ratón ya no recompone todo (808)
 - Con transparencia, cada vez que la ventana activa se repintaba sola, el escritorio se recomponía entero. Ahora lo que acaba de
