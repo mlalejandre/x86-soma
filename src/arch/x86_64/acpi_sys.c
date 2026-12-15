@@ -81,6 +81,32 @@ static void mapa_aviso(const char *que, uint64_t addr, uint64_t len)
     mapa_avisos++;
     kprint("ACPI: region 0x"); kprint_hex32((uint32_t)(addr >> 32)); kprint_hex32((uint32_t)addr); kprint(" ("); kprint_dec((uint32_t)len); kprint(" bytes) "); kprint(que); kprint("\n");
 }
+/* SOMA_817_ACPI_APARTE: la proyeccion aparte (acpi_mapa.h). Las regiones se quedan proyectadas, como las de siempre */
+static struct acpi_apartes g_aparte;
+static volatile int g_aparte_llave;
+uint32_t acpi_apartes_n;
+static void *aparte(uacpi_phys_addr addr, uacpi_size len, const char *por)
+{
+    while (__atomic_exchange_n(&g_aparte_llave, 1, __ATOMIC_ACQUIRE)) thread_yield();
+    uint64_t va = 0, fis = 0, n = 0;
+    void *r = UACPI_MAP_FAILED;
+    int k = acpi_aparte_busca(&g_aparte, addr, len, &va, &fis, &n);
+    if (k == 0) r = (void *)(uintptr_t)va;
+    else if (k < 0) mapa_aviso("no se puede proyectar (ni aparte: no queda sitio)", addr, len);
+    else {
+        int ok = 1;
+        for (uint64_t o = 0; o < n && ok; o += 4096) if (vmm_virt_to_phys(va + o) != 0) ok = 0;
+        if (!ok) mapa_aviso("no se puede proyectar (el sitio aparte esta ocupado)", addr, len);
+        for (uint64_t o = 0; o < n && ok; o += 4096) {
+            uint64_t fl = VMM_FLAG_PRESENT | VMM_FLAG_WRITABLE | VMM_FLAG_NX;
+            if (!pmm_range_is_ram(fis + o, 4096)) fl |= (1ULL << 3) | (1ULL << 4);                  /* PWT | PCD */
+            if (vmm_map_page(va + o, fis + o, fl) != 0) ok = 0;
+        }
+        if (ok) { acpi_aparte_apunta(&g_aparte, fis, va, n); acpi_apartes_n++; mapa_aviso(por, addr, len); r = (void *)(uintptr_t)(va + (addr - fis)); }
+    }
+    __atomic_store_n(&g_aparte_llave, 0, __ATOMIC_RELEASE);
+    return r;
+}
 void *uacpi_kernel_map(uacpi_phys_addr addr, uacpi_size len)
 {
     if (!len) len = 1;
@@ -92,13 +118,13 @@ void *uacpi_kernel_map(uacpi_phys_addr addr, uacpi_size len)
         mapa_aviso("fuera de la memoria fisica: se lee como hardware ausente (FF)", addr, len);
         return ausente + (addr & 0xFFFu);
     }
-    if (cl == ACPI_MAPA_NO) { mapa_aviso("no se puede proyectar (choca con el monton del nucleo)", addr, len); return UACPI_MAP_FAILED; }
+    if (cl == ACPI_MAPA_NO) return aparte(addr, len, "proyectada aparte (en su sitio esta el monton del nucleo)");   /* SOMA_817 */
     uint64_t a = addr & ~0xFFFULL, e = (addr + len + 0xFFFULL) & ~0xFFFULL;
     for (uint64_t va = a; va < e; va += 4096) {
         if (va < 0x40000000ULL) continue;
-        if (va >= FB_VIRT_ADDR && va < FB_VIRT_ADDR + 0x4000000ULL) { mapa_aviso("no se puede proyectar (choca con la pantalla)", addr, len); return UACPI_MAP_FAILED; }
+        if (va >= FB_VIRT_ADDR && va < FB_VIRT_ADDR + 0x4000000ULL) return aparte(addr, len, "proyectada aparte (en su sitio esta la pantalla)");   /* SOMA_817 */
         uint64_t cur = vmm_virt_to_phys(va);
-        if (cur != 0 && cur != va) { mapa_aviso("no se puede proyectar (ocupada)", addr, len); return UACPI_MAP_FAILED; }   /* ocupada por otra cosa */
+        if (cur != 0 && cur != va) return aparte(addr, len, "proyectada aparte (su sitio lo ocupa otra cosa)");   /* SOMA_817: antes, fallaba */
         uint64_t fl = VMM_FLAG_PRESENT | VMM_FLAG_WRITABLE | VMM_FLAG_NX;
         if (!pmm_range_is_ram(va, 4096)) fl |= (1ULL << 3) | (1ULL << 4);                        /* PWT | PCD */
         if (vmm_map_page(va, va, fl) != 0) return UACPI_MAP_FAILED;

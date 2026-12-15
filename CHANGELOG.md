@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_817_ACPI_APARTE -->
+### ACPI: el DSDT del Dell OptiPlex 5090 carga entero (817)
+- Una región del AML que choca con la ventana de la pantalla (o con el montón, o ya ocupada) se proyecta en una ventana aparte en vez
+  de rechazarse. En el OptiPlex, `0xE00A3000` (CNVi) abortaba la carga de todo el DSDT. Ver `docs/PARCHE_817_ACPI_APARTE.md`.
+
 <!-- SOMA_816_RATON_PRIMERO -->
 ### Escritorio: el puntero se mueve aunque el escritorio esté ocupado (816)
 - Al cargar una ROM o en un clic largo, el ratón se frenaba: lo dibuja el bucle del escritorio. Ahora, si el escritorio lleva más de
