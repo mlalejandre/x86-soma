@@ -494,9 +494,17 @@ static void her_pinta_directa(enum app_mode app, uint32_t wx, uint32_t wy, uint3
 }
 static uint64_t her_dormido, escm_px0;                   /* ciclos que el escritorio durmio en esta vuelta; puntos volcados al empezar */
 extern uint64_t fb_vol_ciclos, fb_vol_max, fb_dirty_px; extern uint32_t fb_vol_n;
-static void her_duerme(uint32_t ms) { uint64_t t = tmp_tsc(); thread_sleep(ms); her_dormido += tmp_tsc() - t; }
-static void her_duerme_aviso(uint32_t ms, volatile int *a) { uint64_t t = tmp_tsc(); thread_sleep_aviso(ms, a); her_dormido += tmp_tsc() - t; }
-#define HER_MIDE(a, expr) ({ uint64_t mide_t0_ = tmp_tsc(); int mide_r_ = (expr); if (g_escm.activa) escm_pinta(&g_escm, (int)(a), escm_us(tmp_tsc() - mide_t0_)); mide_r_; })
+/* SOMA_806_VUELTA_LENTA: en que se fue cada vuelta del escritorio (en ciclos), para saber de la mas larga que la hizo larga: esperar
+ * el turno del agente o de otro hilo que dibuja, dormir, recomponer el escritorio entero, pintar ventanas (y cual la que mas), volcar
+ * a la pantalla; el resto es todo lo demas (teclado, raton, los tics de las aplicaciones). 'escritorio latencia' lo dice */
+enum { VL_AGENTE, VL_TURNO, VL_DUERME, VL_RECOMPONE, VL_PINTA, VL_VUELCA, VL_RESTO, VL_N };
+static uint64_t her_vl[VL_N], her_vl_app_c, her_vl_vol0, her_vl_t0; static int her_vl_app = -1, her_vl_dentro;
+uint32_t gui_vl_ms[VL_N], gui_vl_total, gui_vl_app_ms; int gui_vl_app = -1; uint64_t gui_vl_cuando;
+static void her_vl_pinta(int app, uint64_t c) { if (her_vl_dentro) return; her_vl[VL_PINTA] += c; if (c > her_vl_app_c) { her_vl_app_c = c; her_vl_app = app; } }
+static void her_duerme(uint32_t ms) { uint64_t t = tmp_tsc(); thread_sleep(ms); t = tmp_tsc() - t; her_dormido += t; her_vl[VL_DUERME] += t; }
+static void her_duerme_agente(uint32_t ms) { uint64_t t = tmp_tsc(); thread_sleep(ms); t = tmp_tsc() - t; her_dormido += t; her_vl[VL_AGENTE] += t; }   /* SOMA_806 */
+static void her_duerme_aviso(uint32_t ms, volatile int *a) { uint64_t t = tmp_tsc(); thread_sleep_aviso(ms, a); t = tmp_tsc() - t; her_dormido += t; her_vl[VL_DUERME] += t; }
+#define HER_MIDE(a, expr) ({ uint64_t mide_t0_ = tmp_tsc(); int mide_r_ = (expr); uint64_t mide_d_ = tmp_tsc() - mide_t0_; if (g_escm.activa) escm_pinta(&g_escm, (int)(a), escm_us(mide_d_)); her_vl_pinta((int)(a), mide_d_); mide_r_; })
 /* SOMA_802_JUEGOTECA_PARCIAL: Consolas repinta solo lo que cambio (el raton, la rejilla que se desplaza) moviendo lo que ya esta
  * en pantalla: solo si es la ventana de arriba y nada se pinta encima de ella (el dock; la barra queda fuera de las ventanas) */
 static int dock_pisa(const struct her_win_node *w);                     /* gui_dock.c */
@@ -587,6 +595,30 @@ static void her_after_resize(uint32_t cw, uint32_t ch)
 /* SOMA_800_ESCRITORIO_MEDIR: escritorio medir. La primera vez empieza (lo hace el escritorio en su siguiente vuelta); la segunda, el
  * informe. Devuelve la longitud del informe (0 si acaba de empezar) */
 static const char *escm_nombre(int app) { return gui_app_title(app); }
+/* SOMA_806_VUELTA_LENTA: para 'escritorio latencia' */
+void gui_vl_texto(char *o, uint32_t max)
+{
+    static const char *const N[VL_N] = { "esperando al agente", "esperando a otro hilo que dibuja", "durmiendo", "recomponiendo el escritorio",
+                                         "pintando ventanas", "volcando a la pantalla", "el resto (teclado, raton, tics de las aplicaciones)" };
+    uint32_t p = 0;
+    #define VLP(t) do { const char *s_ = (t); while (s_ && *s_ && p + 1 < max) o[p++] = *s_++; o[p] = 0; } while (0)
+    #define VLN(v) do { char b_[12]; int n_ = 0; uint32_t v_ = (v); do { b_[n_++] = (char)('0' + v_ % 10u); v_ /= 10u; } while (v_ && n_ < 11); while (n_ && p + 1 < max) o[p++] = b_[--n_]; o[p] = 0; } while (0)
+    if (!max) return;
+    o[0] = 0;
+    if (!gui_vl_total) return;
+    VLP("  la mas larga ("); VLN(gui_vl_total); VLP(" ms, hace "); VLN((uint32_t)((timer_get_uptime_ms() - gui_vl_cuando) / 1000u)); VLP(" s):");
+    int k0 = 1;
+    for (int k = 0; k < VL_N; ++k) {
+        if (!gui_vl_ms[k]) continue;
+        VLP(k0 ? " " : ", "); k0 = 0; VLP(N[k]); VLP(" "); VLN(gui_vl_ms[k]); VLP(" ms");
+        if (k == VL_PINTA && gui_vl_app >= 0) { VLP(" (sobre todo "); VLP(gui_app_title(gui_vl_app)); VLP(", "); VLN(gui_vl_app_ms); VLP(" ms)"); }
+    }
+    if (k0) VLP(" sin nada que destaque");
+    VLP("\n");
+    #undef VLP
+    #undef VLN
+    gui_vl_total = 0;
+}
 uint32_t gui_escritorio_medir(char *out, uint32_t max)
 {
     if (!out || !max) return 0;
@@ -861,8 +893,19 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         }
         {   /* SOMA_515_FLUIDEZ: cuanto tarda cada vuelta del escritorio (lo que no responde el raton): 'escritorio latencia' */
             uint64_t ahora = timer_get_uptime_ms();
-            if (gui_lat_ult) { uint32_t d = (uint32_t)(ahora - gui_lat_ult); if (d > gui_lat_max) gui_lat_max = d; if (d >= 100u) gui_lat_lentas++; gui_lat_vueltas++; }
+            if (gui_lat_ult) { uint32_t d = (uint32_t)(ahora - gui_lat_ult); if (d > gui_lat_max) gui_lat_max = d; if (d >= 100u) gui_lat_lentas++; gui_lat_vueltas++;
+                uint32_t dv = her_vl_t0 ? escm_us(tmp_tsc() - her_vl_t0) / 1000u : d;   /* SOMA_806: con el mismo reloj que las partes */
+                if (dv > gui_vl_total) {                               /* SOMA_806_VUELTA_LENTA: la mas larga, y en que se fue */
+                    d = dv;
+                    her_vl[VL_VUELCA] = fb_vol_ciclos - her_vl_vol0;
+                    uint32_t suma = 0;
+                    for (int k = 0; k < VL_RESTO; ++k) { gui_vl_ms[k] = escm_us(her_vl[k]) / 1000u; suma += gui_vl_ms[k]; }
+                    gui_vl_ms[VL_RESTO] = d > suma ? d - suma : 0;
+                    gui_vl_total = d; gui_vl_app = her_vl_app; gui_vl_app_ms = escm_us(her_vl_app_c) / 1000u; gui_vl_cuando = ahora;
+                } }
             gui_lat_ult = ahora;
+            for (int k = 0; k < VL_N; ++k) her_vl[k] = 0;              /* SOMA_806 */
+            her_vl_app = -1; her_vl_app_c = 0; her_vl_vol0 = fb_vol_ciclos; her_vl_t0 = tmp_tsc();
         }
         acct_set_owner(ACCT_DESKTOP);   /* PARCHE 089: el bucle y la animacion son del escritorio; cada aplicacion se cuenta al dibujarse y al recibir eventos */
         hz_tema_app(current_app);       /* SOMA_502_TEMA: lo que dibuje directamente la aplicacion activa, con su tema */
@@ -882,12 +925,12 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         gui_soma_service(mouse_x, mouse_y);
         if (g_gui_req) {                /* PARCHE 091: el agente pide la pantalla; se la cedemos en este punto seguro */
             g_gui_grant = 1;
-            while (g_gui_req && g_agent_thr_on) her_duerme(1);   /* SOMA_800: esperar el turno del agente no es trabajo */
+            while (g_gui_req && g_agent_thr_on) her_duerme_agente(1);   /* SOMA_800: esperar el turno del agente no es trabajo (SOMA_806: y se cuenta aparte) */
             g_gui_grant = 0;
             HER_SYNC_WIN(); her_refresh_all(); fb_present();
         }
         if (g_turn_req) {               /* SOMA_248_DOC: otro hilo dibuja fuera de pantalla (documentos) */
-            gui_turn_service();
+            { uint64_t tt = tmp_tsc(); gui_turn_service(); her_vl[VL_TURNO] += tmp_tsc() - tt; }   /* SOMA_806 */
             HER_SYNC_WIN(); her_refresh_all(); fb_present();
         }
         if (current_app == APP_SETTINGS && !her_dragging && !her_resizing && settings_tick()) {   /* SOMA_175C: Ajustes > Redes al dia */

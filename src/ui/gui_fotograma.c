@@ -143,6 +143,7 @@ static void her_render_app_body(enum app_mode app, uint32_t wx, uint32_t wy, uin
     }
     fb_reset_clip();
     if (g_escm.activa) escm_pinta(&g_escm, (int)app, escm_us(tmp_tsc() - mide_t0));   /* SOMA_800_ESCRITORIO_MEDIR */
+    her_vl_pinta((int)app, tmp_tsc() - mide_t0);                    /* SOMA_806_VUELTA_LENTA */
     acct_set_owner(own_prev);
 }
 
@@ -475,7 +476,9 @@ static void her_refresh_all_real(void);
 static void her_refresh_all_en(const char *f, int l)
 {
     uint64_t t = timer_get_uptime_ms(), mide_t0 = tmp_tsc();
+    her_vl_dentro++;                                              /* SOMA_806: lo pintado dentro es de la recomposicion */
     her_refresh_all_real();
+    her_vl_dentro--; her_vl[VL_RECOMPONE] += tmp_tsc() - mide_t0;
     if (g_escm.activa) escm_recompone(&g_escm, escm_us(tmp_tsc() - mide_t0));   /* SOMA_800_ESCRITORIO_MEDIR */
     uint32_t d = (uint32_t)(timer_get_uptime_ms() - t);
     gui_ra_n++; gui_ra_ms += d; if (d > gui_ra_max) gui_ra_max = d;

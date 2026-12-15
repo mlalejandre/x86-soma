@@ -467,6 +467,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **805** `HER_MAX_WINDOWS` 24 y `HER_MINIMIZED_MAX` 32 (`HZ_MRU_MAX` tiene que ser al menos la suma). Toda reserva de copia de
   ventana pasa por `her_bc_cabe` (presupuesto: un octavo de `kheap_max_bytes`). Lo que no se pueda hacer por un limite se dice con
   `her_hint_msg`, nunca un `return` callado.  <!-- SOMA_805_VENTANAS_DE_SOBRA -->
+- **806** el bucle del escritorio cuenta en que se va cada vuelta (`her_vl[]` en `gui.c`). Una espera nueva del escritorio va con
+  `her_duerme*` (o suma su parte en `her_vl`), no con `thread_sleep` a pelo: si no, sale en «el resto».  <!-- SOMA_806_VUELTA_LENTA -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

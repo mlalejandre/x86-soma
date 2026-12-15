@@ -1411,6 +1411,7 @@ test:
 	python3 tests/test_fm_trabajo_762.py   # SOMA_762_MOTOR_ARCHIVOS: Archivos copia y mueve en segundo plano (SOMA_763: faltaba en make test)
 	python3 tests/test_fm_seleccion_763.py   # SOMA_763_SELECCION_MULTIPLE: Archivos con varios a la vez
 	python3 tests/test_arrastre_764.py   # SOMA_764_ARRASTRAR: arrastrar y soltar
+	python3 tests/test_vuelta_806.py   # SOMA_806_VUELTA_LENTA: en que se fue la vuelta mas larga del escritorio
 	python3 tests/test_ventanas_805.py   # SOMA_805_VENTANAS_DE_SOBRA: 24 ventanas y 32 apartadas, se dice cuando no cabe, presupuesto de copias
 	python3 tests/test_cuerpo_804.py   # SOMA_804_CUERPO_AL_DIA: al recomponer, la ventana de arriba al dia no se vuelve a pintar
 	python3 tests/test_latido_803.py   # SOMA_803_LATIDO_TRANSPARENTE: con transparencia, el latido tambien se ahorra la recomposicion

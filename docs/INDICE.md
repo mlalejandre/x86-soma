@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-619 documentos.
+620 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 806 | [en qué se fue la vuelta más larga del escritorio](PARCHE_806_VUELTA_LENTA.md) |
 | 805 | [caben más ventanas, se avisa cuando no cabe otra y las copias tienen presupuesto](PARCHE_805_VENTANAS_DE_SOBRA.md) |
 | 804 | [al recomponer, la ventana de arriba que ya está al día no se vuelve a pintar](PARCHE_804_CUERPO_AL_DIA.md) |
 | 803 | [con transparencia, el latido tampoco recompone si nada cambió](PARCHE_803_LATIDO_TRANSPARENTE.md) |

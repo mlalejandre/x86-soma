@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_806_VUELTA_LENTA -->
+### Escritorio: `escritorio latencia` dice en qué se fue la vuelta más larga (806)
+- Además de cuánto duró, dice en qué se fue: esperando al agente o a otro hilo que dibuja, durmiendo, recomponiendo, pintando
+  ventanas (y cuál), volcando a la pantalla o el resto. Para encontrar las paradas de varios segundos medidas en el ThinkPad. Ver
+  `docs/PARCHE_806_VUELTA_LENTA.md`.
+
 <!-- SOMA_805_VENTANAS_DE_SOBRA -->
 ### Escritorio: caben 24 ventanas y se avisa cuando no cabe otra (805)
 - Caben 24 ventanas a la vista y 32 apartadas (antes 10 y 16). Abrir una ventana, una Terminal o traer una apartada sin sitio ya

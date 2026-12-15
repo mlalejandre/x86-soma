@@ -800,6 +800,7 @@ La Juegoteca repinta solo lo que cambia (802); ver `docs/PARCHE_802_JUEGOTECA_PA
 Con transparencia, el latido tampoco recompone si nada cambió (803); ver `docs/PARCHE_803_LATIDO_TRANSPARENTE.md`.  <!-- SOMA_803_LATIDO_TRANSPARENTE -->
 Al recomponer, la ventana de arriba al día no se vuelve a pintar (804); ver `docs/PARCHE_804_CUERPO_AL_DIA.md`.  <!-- SOMA_804_CUERPO_AL_DIA -->
 Caben 24 ventanas, se avisa cuando no cabe otra y las copias tienen presupuesto (805); ver `docs/PARCHE_805_VENTANAS_DE_SOBRA.md`.  <!-- SOMA_805_VENTANAS_DE_SOBRA -->
+`escritorio latencia` dice en qué se fue la vuelta más larga (806); ver `docs/PARCHE_806_VUELTA_LENTA.md`.  <!-- SOMA_806_VUELTA_LENTA -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->
