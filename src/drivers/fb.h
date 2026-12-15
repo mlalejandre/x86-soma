@@ -70,6 +70,10 @@ void fb_set_clip(int32_t x, int32_t y, int32_t w, int32_t h);
 void fb_reset_clip(void);
 void fb_clip_limite(int32_t x, int32_t y, int32_t w, int32_t h);   /* SOMA_519_TAPADAS: ningun recorte sale de ahi */
 void fb_clip_sin_limite(void);
+void fb_zona(int32_t x, int32_t y, int32_t w, int32_t h);   /* SOMA_807: todo el dibujo, solo dentro de ahi */
+void fb_zona_quita(void);
+int  fb_zona_fallo(void);
+int  fb_zona_rect(int32_t *x0, int32_t *y0, int32_t *x1, int32_t *y1);
 void fb_get_clip_logico(int32_t *x0, int32_t *y0, int32_t *x1, int32_t *y1);   /* SOMA_802: el pedido, antes del limite */
 void fb_mueve_v(int32_t x, int32_t y, int32_t w, int32_t h, int32_t dy);         /* SOMA_802: mover lo pintado dy filas */
 int  fb_tr_activa(void);

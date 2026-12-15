@@ -32,11 +32,12 @@ static int hz_icono_dock(int i, int32_t cx, int32_t cy, int D, uint32_t brillo)
     if (!buf) return 0;
     const uint32_t *spr = hz_ico_cache[i][t];
     int32_t x0 = cx - D / 2, y0 = cy - D / 2;
+    int32_t za = 0, zb = 0, zc = W, zd = Hh; (void)fb_zona_rect(&za, &zb, &zc, &zd);   /* SOMA_807: dentro de la zona (mezcla con lo de debajo) */
     for (int y = 0; y < D; ++y) {
-        int32_t py = y0 + y; if (py < 0 || py >= Hh) continue;
+        int32_t py = y0 + y; if (py < 0 || py >= Hh || py < zb || py >= zd) continue;
         volatile uint32_t *dst = buf + (uint32_t)py * (uint32_t)W;
         for (int x = 0; x < D; ++x) {
-            int32_t px = x0 + x; if (px < 0 || px >= W) continue;
+            int32_t px = x0 + x; if (px < 0 || px >= W || px < za || px >= zc) continue;
             uint32_t p = spr[y * D + x], al = ((p >> 24) * brillo) >> 8;
             if (al) dst[px] = icon_blend(dst[px], (al << 24) | (p & 0x00FFFFFFu)) & 0x00FFFFFFu;
         }
@@ -474,6 +475,7 @@ static void hz_barra_dibuja_(uint32_t W, uint32_t H)
         si_icon(SI_POWER, g.apagar.x + g.apagar.w / 2, g.apagar.y + g.apagar.h / 2, 18, 0x00FB7185u);
     }
     fb_damage(g.barra.x, g.barra.y, g.barra.w, g.barra.h);
+    { int32_t za, zb, zc, zd; if (fb_zona_rect(&za, &zb, &zc, &zd)) firma = 0; }   /* SOMA_807: en una zona no se ve entera: no se guarda */
     if (firma) {                                             /* SOMA_480_HZ_PULIDO: se guarda para el siguiente fotograma */
         if (hz_bc && (hz_bc_w != g.barra.w || hz_bc_h != g.barra.h)) { kfree(hz_bc); hz_bc = 0; }
         if (!hz_bc) { hz_bc = fb_rect_save(g.barra.x, g.barra.y, g.barra.w, g.barra.h); hz_bc_w = g.barra.w; hz_bc_h = g.barra.h; }

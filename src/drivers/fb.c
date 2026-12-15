@@ -209,13 +209,19 @@ int fb_init(void)
 /* SOMA_519_TAPADAS: limite exterior del recorte. Mientras esta puesto, todo recorte que pida quien dibuje (y el "sin recorte") se
  * queda dentro de el: el escritorio lo pone en la parte visible de una ventana tapada a medias. */
 static int clip_lim_on; static int32_t clip_lx0, clip_ly0, clip_lx1, clip_ly1;
+/* SOMA_807_RECOMPONER_ZONA: la zona: un limite por fuera del limite. El escritorio recompone solo la parte de la pantalla donde
+ * cambio algo con todo el dibujo (fondo, sombras, ventanas, barra) dentro de ella: sale lo mismo que recomponiendo entero. No vale
+ * dentro de un bufer propio (fb_target_begin: ahi las coordenadas no son las de la pantalla) */
+static int zona_on, zona_fallo; static int32_t zona_x0, zona_y0, zona_x1, zona_y1;
+static int tg_on;
+static int zona_tiene(int32_t x, int32_t y) { return x >= zona_x0 && x < zona_x1 && y >= zona_y0 && y < zona_y1; }
 /* SOMA_802_JUEGOTECA_PARCIAL: el recorte que se pidio, antes de meterlo en el limite. Quien guarda el recorte para devolverlo
  * despues (o apunta sus zonas de clic segun lo que se ve) usa este: asi, pintar solo un trozo de una ventana (con el limite en ese
  * trozo) deja sus zonas de clic igual que pintarla entera */
 static int32_t clip_rx0, clip_ry0, clip_rx1 = FB_RES_FHD_W, clip_ry1 = FB_RES_FHD_H;
 void fb_get_clip_logico(int32_t *x0, int32_t *y0, int32_t *x1, int32_t *y1)
 {
-    if (!clip_lim_on) { fb_get_clip(x0, y0, x1, y1); return; }
+    if (!clip_lim_on && !zona_on) { fb_get_clip(x0, y0, x1, y1); return; }   /* SOMA_807: tambien con zona */
     if (x0) *x0 = clip_rx0;
     if (y0) *y0 = clip_ry0;
     if (x1) *x1 = clip_rx1;
@@ -230,14 +236,25 @@ void fb_clip_sin_limite(void) { clip_lim_on = 0; fb_reset_clip(); }
 static void clip_al_limite(void)
 {
     clip_rx0 = clip_x0; clip_ry0 = clip_y0; clip_rx1 = clip_x1; clip_ry1 = clip_y1;   /* SOMA_802 */
-    if (!clip_lim_on) return;
-    if (clip_x0 < clip_lx0) clip_x0 = clip_lx0;
-    if (clip_y0 < clip_ly0) clip_y0 = clip_ly0;
-    if (clip_x1 > clip_lx1) clip_x1 = clip_lx1;
-    if (clip_y1 > clip_ly1) clip_y1 = clip_ly1;
+    if (clip_lim_on) {
+        if (clip_x0 < clip_lx0) clip_x0 = clip_lx0;
+        if (clip_y0 < clip_ly0) clip_y0 = clip_ly0;
+        if (clip_x1 > clip_lx1) clip_x1 = clip_lx1;
+        if (clip_y1 > clip_ly1) clip_y1 = clip_ly1;
+    }
+    if (zona_on && !tg_on) {                                          /* SOMA_807 */
+        if (clip_x0 < zona_x0) clip_x0 = zona_x0;
+        if (clip_y0 < zona_y0) clip_y0 = zona_y0;
+        if (clip_x1 > zona_x1) clip_x1 = zona_x1;
+        if (clip_y1 > zona_y1) clip_y1 = zona_y1;
+    }
     if (clip_x1 < clip_x0) clip_x1 = clip_x0;
     if (clip_y1 < clip_y0) clip_y1 = clip_y0;
 }
+void fb_zona(int32_t x, int32_t y, int32_t w, int32_t h) { zona_on = 1; zona_fallo = 0; zona_x0 = x; zona_y0 = y; zona_x1 = x + w; zona_y1 = y + h; fb_reset_clip(); }
+void fb_zona_quita(void) { zona_on = 0; fb_reset_clip(); }
+int  fb_zona_fallo(void) { return zona_fallo; }                       /* 1: algo no se pudo hacer solo en la zona (hay que entera) */
+int  fb_zona_rect(int32_t *x0, int32_t *y0, int32_t *x1, int32_t *y1) { if (!zona_on) return 0; *x0 = zona_x0; *y0 = zona_y0; *x1 = zona_x1; *y1 = zona_y1; return 1; }
 void fb_set_clip(int32_t x, int32_t y, int32_t w, int32_t h)
 {
     if (w <= 0 || h <= 0) {
@@ -500,6 +517,7 @@ static inline void fast_copy_span(volatile uint32_t *dst, const uint32_t *src, i
     }
 }
 
+static void cg_res_al_dia(void);                 /* SOMA_807 */
 static void fb_cguard_present(void);
 static void fb_cguard_drop(void);
 /* Presentación a VRAM con superposición de cursor */
@@ -573,6 +591,7 @@ uint64_t fb_parallel_rects(void) { return fb_par_rects; }
  * mezclado y se deja. Las zonas excluidas (menus emergentes) quedan opacas. */
 static uint32_t *tr_under, *tr_last; static uint32_t tr_cap;
 static int32_t tr_x, tr_y, tr_w, tr_h; static uint32_t tr_alpha = 255; static int tr_fresh;
+static int32_t tr_fz_x0, tr_fz_y0, tr_fz_x1, tr_fz_y1; static int tr_fz;   /* SOMA_807: se mezcla siempre (lo recompuesto en la zona) */
 static int32_t tr_ex_x, tr_ex_y, tr_ex_w, tr_ex_h;
 static int tr_alloc(void)
 {
@@ -612,13 +631,24 @@ static void copy_rows(void *c, int32_t y0, int32_t y1)
 }
 void fb_tr_begin(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t alpha)
 {
+    if (zona_on) {                                                    /* SOMA_807: solo lo de la zona, y se mezcla al volcar */
+        uint32_t a = alpha > 255 ? 255 : alpha; int32_t x2 = x, y2 = y, w2 = w, h2 = h;
+        if (a >= 255 || !fb_backbuffer || !tr_clip(&x2, &y2, &w2, &h2) || a != tr_alpha || x2 != tr_x || y2 != tr_y || w2 != tr_w || h2 != tr_h || !tr_under) { zona_fallo = 1; return; }
+        int32_t zx0 = x2 > zona_x0 ? x2 : zona_x0, zy0 = y2 > zona_y0 ? y2 : zona_y0, zx1 = x2 + w2 < zona_x1 ? x2 + w2 : zona_x1, zy1 = y2 + h2 < zona_y1 ? y2 + h2 : zona_y1;
+        if (zx1 <= zx0 || zy1 <= zy0) return;
+        struct cp_ctx k = { tr_under + (uint32_t)zy0 * fb_cur_w, fb_cur_w, (uint32_t)zx0, zx0, zx1 - zx0, zy0 };
+        fb_rows_run(copy_rows, &k, zy0, zy1, (int64_t)(zx1 - zx0) * (zy1 - zy0));
+        if (tr_fz) { if (zx0 < tr_fz_x0) tr_fz_x0 = zx0; if (zy0 < tr_fz_y0) tr_fz_y0 = zy0; if (zx1 > tr_fz_x1) tr_fz_x1 = zx1; if (zy1 > tr_fz_y1) tr_fz_y1 = zy1; }
+        else { tr_fz = 1; tr_fz_x0 = zx0; tr_fz_y0 = zy0; tr_fz_x1 = zx1; tr_fz_y1 = zy1; }
+        return;
+    }
     tr_alpha = alpha > 255 ? 255 : alpha;
     if (tr_alpha >= 255 || !fb_backbuffer || !tr_clip(&x, &y, &w, &h) || !tr_alloc()) { tr_alpha = 255; return; }
     tr_x = x; tr_y = y; tr_w = w; tr_h = h; tr_fresh = 1;
     struct cp_ctx k = { tr_under + (uint32_t)y * fb_cur_w, fb_cur_w, (uint32_t)x, x, w, y };
     fb_rows_run(copy_rows, &k, y, y + h, (int64_t)w * h);
 }
-void fb_tr_off(void) { tr_alpha = 255; }
+void fb_tr_off(void) { if (zona_on) { if (tr_alpha < 255) zona_fallo = 1; return; } tr_alpha = 255; }   /* SOMA_807: en una zona no cambia */
 /* SOMA_802_JUEGOTECA_PARCIAL: 1 si la ventana activa es translucida. Su mezcla se hace en el propio bufer (y se recuerda lo ya
  * mezclado), asi que entonces no se pueden mover sus puntos de sitio: hay que pintarlos */
 int fb_tr_activa(void) { return tr_alpha < 255 && tr_under && fb_backbuffer; }
@@ -653,7 +683,9 @@ void fb_rect_blend_saved(uint32_t *saved, int32_t x, int32_t y, int32_t w, int32
 {
     if (!saved) return;
     if (fb_backbuffer && alpha < 255 && tr_clip(&x, &y, &w, &h))
-        for (int32_t r = 0; r < h; r++) for (int32_t c = 0; c < w; c++) { uint32_t o = (uint32_t)(y + r) * fb_cur_w + (uint32_t)(x + c); fb_backbuffer[o] = tr_mix(fb_backbuffer[o], saved[r * w + c], alpha); }
+        for (int32_t r = 0; r < h; r++) for (int32_t c = 0; c < w; c++) {
+            if (zona_on && !zona_tiene(x + c, y + r)) continue;         /* SOMA_807: fuera de la zona ya esta mezclado */
+            uint32_t o = (uint32_t)(y + r) * fb_cur_w + (uint32_t)(x + c); fb_backbuffer[o] = tr_mix(fb_backbuffer[o], saved[r * w + c], alpha); }
     kfree(saved);
 }
 /* SOMA_567_PANEL_SUAVE: pinta la mezcla de dos copias del mismo rectangulo (de = alfa 0, a = alfa 255) sin liberarlas: el fundido
@@ -682,7 +714,7 @@ static void tr_process_rect(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
         uint32_t o = (uint32_t)y * fb_cur_w;
         for (int32_t x = x0; x < x1; x++) {
             uint32_t c = fb_backbuffer[o + (uint32_t)x];
-            if (!tr_fresh && c == tr_last[o + (uint32_t)x]) continue;
+            if (!tr_fresh && c == tr_last[o + (uint32_t)x] && !(tr_fz && x >= tr_fz_x0 && x < tr_fz_x1 && y >= tr_fz_y0 && y < tr_fz_y1)) continue;
             if (ey && x >= tr_ex_x && x < tr_ex_x + tr_ex_w) { tr_last[o + (uint32_t)x] = c; continue; }
             uint32_t m = tr_mix(c, tr_under[o + (uint32_t)x], a);
             fb_backbuffer[o + (uint32_t)x] = m; tr_last[o + (uint32_t)x] = m;
@@ -707,7 +739,7 @@ static void tr_present(void)
     if (tr_alpha >= 255 || !tr_under || !fb_backbuffer) return;
     if (tr_fresh) { tr_process_rect_par(tr_x, tr_y, tr_x + tr_w, tr_y + tr_h); fb_damage(tr_x, tr_y, tr_w, tr_h); tr_fresh = 0; }
     else for (int i = 0; i < dirty_count; i++) tr_process_rect_par(dirty_rects[i].x0, dirty_rects[i].y0, dirty_rects[i].x1, dirty_rects[i].y1);
-    tr_ex_w = 0;
+    tr_ex_w = 0; tr_fz = 0;                                           /* SOMA_807 */
 }
 
 /* PARCHE 089: datos para el Monitor del sistema */
@@ -1081,8 +1113,14 @@ static void fb_present_real(void)
 #ifndef SOMA_WEBSVC
     med_presente();                                  /* SOMA_396_RENDIMIENTO (no en el proceso del navegador) */
 #endif
+    /* SOMA_807_RECOMPONER_ZONA: translucida, primero las esquinas (sobre lo que pinto la aplicacion, como al recomponer) y despues
+     * la mezcla; lo mezclado queda apuntado como hecho. Antes, al reves: las esquinas se rehacian sobre lo ya mezclado y salian
+     * distintas segun la ventana se hubiera pintado sola o al recomponer. Opaca, como siempre */
+    if (!fb_sin_capas() && tr_alpha < 255 && tr_under) { fb_cguard_present(); tr_present(); cg_res_al_dia(); }
+    else {
     if (!fb_sin_capas()) tr_present();          /* PARCHE 085: antes que las esquinas y los avisos (esos van opacos) */
     if (!fb_sin_capas()) fb_cguard_present();   /* SOMA_PARCHE_028_UI: esquinas redondeadas de la ventana activa */
+    }
     int tema_ant = fb_tema; fb_tema = 0;              /* SOMA_502_TEMA: los avisos flotantes, siempre igual (oscuros) */
     if (!fb_sin_capas()) clip_overlay_draw();   /* SOMA_PARCHE_PORTAPAPELES: avisos y panel del portapapeles */
 #ifndef SOMA_WEBSVC
@@ -1405,10 +1443,12 @@ static void fb_clear_part(int idx, int n, void *arg)
     if (b > a) fast_fill_span(j->p + a, j->color, (int32_t)(b - a));
 }
 static void fb_clear_c(uint32_t color);
+static int fb_clear_zona(uint32_t color, int imagen);
 void fb_clear(uint32_t color) { fb_clear_c(tema_c(color, 0)); }   /* SOMA_502_TEMA */
 static void fb_clear_c(uint32_t color)
 {
     if (!fb_active) return;
+    if (fb_clear_zona(color, 0)) return;                              /* SOMA_807 */
     fb_cguard_drop();                /* SOMA_PARCHE_028_UI: el fondo guardado ya no vale */
     uint32_t *target = fb_target();
     uint32_t total = fb_cur_w * fb_cur_h;
@@ -1429,10 +1469,27 @@ static void fb_clear_c(uint32_t color)
 static const uint32_t *fb_fondo_px; static uint32_t fb_fondo_w, fb_fondo_h;
 void fb_fondo_pon(const uint32_t *px, uint32_t w, uint32_t h) { fb_fondo_px = px; fb_fondo_w = w; fb_fondo_h = h; drawn_valid = 0; }
 static int fb_fondo_vale(void) { return fb_fondo_px && fb_fondo_w == fb_cur_w && fb_fondo_h == fb_cur_h; }
+/* SOMA_807_RECOMPONER_ZONA: con una zona puesta, borrar es poner el fondo (la imagen o el color) solo en la zona. Lo dibujado fuera
+ * sigue como estaba (y en la lista de lo dibujado: el proximo borrado entero lo borra) */
+static int fb_clear_zona(uint32_t color, int imagen)
+{
+    if (!zona_on || tg_on) return 0;
+    int32_t x0 = zona_x0 < 0 ? 0 : zona_x0, y0 = zona_y0 < 0 ? 0 : zona_y0, x1 = zona_x1 > (int32_t)fb_cur_w ? (int32_t)fb_cur_w : zona_x1, y1 = zona_y1 > (int32_t)fb_cur_h ? (int32_t)fb_cur_h : zona_y1;
+    if (x1 <= x0 || y1 <= y0) return 1;
+    uint32_t *target = fb_target();
+    for (int32_t y = y0; y < y1; ++y) {
+        uint32_t *d = target + (uint32_t)y * fb_cur_w + (uint32_t)x0;
+        if (imagen) memcpy(d, fb_fondo_px + (uint32_t)y * fb_cur_w + (uint32_t)x0, (size_t)(x1 - x0) * 4u);
+        else fast_fill_span(d, color, x1 - x0);
+    }
+    fb_damage(x0, y0, x1 - x0, y1 - y0);
+    return 1;
+}
 void fb_clear_fondo(uint32_t color)
 {
     if (!fb_active) return;
     if (!fb_fondo_vale()) { fb_clear(color); return; }
+    if (fb_clear_zona(color, 1)) return;                              /* SOMA_807 */
     fb_cguard_drop();
     uint32_t *target = fb_target();
     uint32_t total = fb_cur_w * fb_cur_h;
@@ -1444,6 +1501,7 @@ void fb_clear_changed_fondo(uint32_t color)
 {
     if (!fb_active) return;
     if (!fb_fondo_vale()) { fb_clear_changed(color); return; }
+    if (fb_clear_zona(color, 1)) return;                              /* SOMA_807 */
     if (!drawn_valid || drawn_bg != FB_BG_IMAGEN) { fb_clear_fondo(color); return; }
     fb_cguard_drop();
     uint32_t *target = fb_target();
@@ -1468,6 +1526,7 @@ void fb_clear_changed(uint32_t color)
 {
     if (!fb_active) return;
     color = tema_c(color, 0);                                            /* SOMA_502_TEMA */
+    if (fb_clear_zona(color, 0)) return;                              /* SOMA_807 */
     if (!drawn_valid || color != drawn_bg) { fb_clear_c(color); return; }
     fb_cguard_drop();
 
@@ -1958,6 +2017,7 @@ static void cg_apply(struct fb_cguard *g, int force)
         for (int32_t j = 0; j < r; ++j) for (int32_t i = 0; i < r; ++i) {
             int32_t px = ox + i, py = oy + j;
             if (px < 0 || py < 0 || px >= (int32_t)fb_cur_w || py >= (int32_t)fb_cur_h) continue;
+            if (zona_on && !zona_tiene(px, py)) continue;                    /* SOMA_807: fuera de la zona ya esta hecho */
             int32_t ci = side ? r - 1 - i : i, cj = r - 1 - j;                /* indices desde el vertice exterior */
             int32_t d = ui_corner_d256(r, ci, cj);
             uint32_t co = ui_cov(r * 256, d);
@@ -1985,10 +2045,37 @@ void fb_cguard_apply(struct fb_cguard *g, uint32_t border_argb)
 static struct fb_cguard cg_kept;
 void fb_cguard_keep(const struct fb_cguard *g)
 {
+    if (zona_on) {                                                    /* SOMA_807: de la zona, lo nuevo; fuera, lo guardado */
+        if (!g || !g->valid || !cg_kept.valid || g->x != cg_kept.x || g->y != cg_kept.y || g->w != cg_kept.w || g->h != cg_kept.h || g->r != cg_kept.r) { zona_fallo = 1; return; }
+        int32_t r = g->r;
+        for (int side = 0; side < 2; ++side) {
+            int32_t ox = side ? g->x + g->w - r : g->x, oy = g->y + g->h - r;
+            for (int32_t j = 0; j < r; ++j) for (int32_t i = 0; i < r; ++i) if (zona_tiene(ox + i, oy + j)) {
+                cg_kept.save[side][j * FB_CGUARD_R + i] = g->save[side][j * FB_CGUARD_R + i];
+                cg_kept.res[side][j * FB_CGUARD_R + i] = g->res[side][j * FB_CGUARD_R + i];
+            }
+        }
+        cg_kept.border = g->border;
+        return;
+    }
     if (!g || !g->valid) { cg_kept.valid = 0; return; }
     memcpy(&cg_kept, g, sizeof cg_kept);
 }
 static void fb_cguard_present(void) { if (cg_kept.valid) cg_apply(&cg_kept, 0); }
+/* SOMA_807: tras mezclar la ventana translucida, lo que queda en sus esquinas es lo hecho (no hay que rehacerlo en el proximo volcado) */
+static void cg_res_al_dia(void)
+{
+    if (!cg_kept.valid || !fb_backbuffer) return;
+    int32_t r = cg_kept.r;
+    for (int side = 0; side < 2; ++side) {
+        int32_t ox = side ? cg_kept.x + cg_kept.w - r : cg_kept.x, oy = cg_kept.y + cg_kept.h - r;
+        for (int32_t j = 0; j < r; ++j) for (int32_t i = 0; i < r; ++i) {
+            int32_t px = ox + i, py = oy + j;
+            if (px < 0 || py < 0 || px >= (int32_t)fb_cur_w || py >= (int32_t)fb_cur_h) continue;
+            cg_kept.res[side][j * FB_CGUARD_R + i] = fb_backbuffer[(uint32_t)py * fb_cur_w + (uint32_t)px] & 0x00FFFFFFu;
+        }
+    }
+}
 static void fb_cguard_drop(void) { cg_kept.valid = 0; }
 /* Recorte redondeado para contenido (overflow:hidden + border-radius en la web): se guardan las 4 esquinas de la caja
  * antes de pintarla (buf: 4*r*r pixeles) y, pintado el contenido, se repone lo que queda fuera del arco. */

@@ -1317,7 +1317,9 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             uint64_t pf0 = timer_get_uptime_ms(); (void)pf0;
             her_eco_period = her152_period;
             her_bc_en_latido = 1;                               /* SOMA_558_PROGRAMAR_QUIETO: solo aqui se guardan las copias */
-            her_refresh_all();
+            {   int32_t zx, zy, zw, zh;                         /* SOMA_807_RECOMPONER_ZONA: solo cambiaron algunas ventanas: lo suyo */
+                if (!(hz_lq_zona(now, &zx, &zy, &zw, &zh) && her_refresh_zona(zx, zy, zw, zh))) her_refresh_all(); }
+            hz_lq_vguarda();                                    /* SOMA_807: las versiones de este latido */
             her_bc_en_latido = 0;
             mouse_draw_cursor(mouse_x, mouse_y);
             int ver_now = her_eco_verify && ((++her_eco_vn & 7u) == 0);
@@ -1415,6 +1417,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     }
                     int opaque = settings_opacity() >= 100;
                     if (!covered && opaque) her_render_app_body(APP_SYSMON, HER_CLI_X(sw->x), HER_CLI_Y(sw->y), HER_CLI_W(sw->w), HER_CLI_H(sw->h), si == her_num_windows - 1);
+                    else if (her_refresh_zona((int32_t)sw->x, (int32_t)sw->y, (int32_t)sw->w, (int32_t)sw->h)) hz_lq_ventana_al_dia(sw->wid);   /* SOMA_807: solo lo suyo */
                     else her_refresh_all();
                     mouse_draw_cursor(mouse_x, mouse_y);
                     fb_present();

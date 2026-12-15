@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_807_RECOMPONER_ZONA -->
+### Escritorio: cuando cambia una ventana de detrás, se recompone solo lo suyo (807)
+- Si solo cambió el contenido de algunas ventanas (el Monitor, un radar, una descarga), el escritorio recompone solo lo que ocupan, y
+  la pantalla queda idéntica a recomponer entera (comprobado con `escritorio zona comprueba`, también con transparencia). De paso, las
+  esquinas de la ventana activa translúcida salen siempre iguales. Ver `docs/PARCHE_807_RECOMPONER_ZONA.md`.
+
 <!-- SOMA_806_VUELTA_LENTA -->
 ### Escritorio: `escritorio latencia` dice en qué se fue la vuelta más larga (806)
 - Además de cuánto duró, dice en qué se fue: esperando al agente o a otro hilo que dibuja, durmiendo, recomponiendo, pintando

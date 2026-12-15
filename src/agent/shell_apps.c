@@ -565,6 +565,22 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
               if (w) { kprint("dentro de la ventana #"); kprint_dec(w); kprint("\n"); } else kprint("fuera del cuerpo de las ventanas (cuenta el punto exacto)\n"); }
             kprint("  no estaba al dia por:"); for (int i = 0; i < 7; i++) if (hz_lq_fallo[i]) { kprint(" "); kprint(n[i]); kprint(" "); kprint_dec(hz_lq_fallo[i]); kprint(";"); } kprint("\n"); } }
     }
+    else if (args && args[0] == 'z' && args[1] == 'o') {     /* SOMA_807_RECOMPONER_ZONA: escritorio zona [on|off|comprueba|reinicia] */
+        extern int her_zona_activo, her_zona_comprueba; extern uint32_t her_zona_stat[8];
+        const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
+        if (q[0] == 'o' && q[1] == 'f') her_zona_activo = 0; else if (q[0] == 'o' && q[1] == 'n') her_zona_activo = 1;
+        else if (q[0] == 'c') her_zona_comprueba = 1; else if (q[0] == 'r') for (int i = 0; i < 8; i++) her_zona_stat[i] = 0;
+        kprint(her_zona_activo ? "escritorio: si solo cambian algunas ventanas, se recompone solo lo suyo\n" : "escritorio: se recompone siempre entero\n");
+        kprint("  recomposiciones por zona: "); kprint_dec(her_zona_stat[0]);
+        if (her_zona_stat[6]) { kprint(" (de media, el "); kprint_dec((uint32_t)((uint64_t)her_zona_stat[5] * 100u / her_zona_stat[6])); kprint(" % de la pantalla)"); }
+        kprint("; enteras porque la zona no bastaba: "); kprint_dec(her_zona_stat[1]); kprint("\n");
+        if (her_zona_comprueba || her_zona_stat[2]) { kprint("  comprobadas contra recomponer entero: "); kprint_dec(her_zona_stat[2]); kprint(", distintas "); kprint_dec(her_zona_stat[3]); kprint(" ("); kprint_dec(her_zona_stat[4]); kprint(" puntos)");
+            if (her_zona_stat[7]) { kprint("; sin comparar porque una ventana cambio entretanto: "); kprint_dec(her_zona_stat[7]); }
+            kprint("\n");
+            extern int32_t her_zona_dmal[8];
+            if (her_zona_dmal[2]) { kprint("  la primera en x="); kprint_dec((uint32_t)her_zona_dmal[0]); kprint(" y="); kprint_dec((uint32_t)her_zona_dmal[1]); kprint(" "); kprint_dec((uint32_t)her_zona_dmal[2]); kprint("x"); kprint_dec((uint32_t)her_zona_dmal[3]);
+                                    kprint(", con la zona en x="); kprint_dec((uint32_t)her_zona_dmal[4]); kprint(" y="); kprint_dec((uint32_t)her_zona_dmal[5]); kprint(" "); kprint_dec((uint32_t)her_zona_dmal[6]); kprint("x"); kprint_dec((uint32_t)her_zona_dmal[7]); kprint("\n"); } }
+    }
     else if (args && args[0] == 'o' && args[1] == 'p') {     /* SOMA_803_LATIDO_TRANSPARENTE: escritorio opacidad [40..100] (sin guardarla) */
         extern int settings_opacity(void); extern void settings_pon_opacidad(int v);
         const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;

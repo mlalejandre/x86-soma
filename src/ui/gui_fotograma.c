@@ -394,12 +394,14 @@ static uint32_t her_bc_put(const struct her_win_node *win, int compare_only)
     struct her_bc *e = her_bc_find(win->app, win->term_slot, 0);
     volatile uint32_t *bb = fb_get_buffer(); uint32_t W = fb_get_width();
     if (!e || !e->px || !bb || !her_bc_rect(win, &x, &y, &w, &h)) return 0;
-    for (int32_t r = 0; r < h; ++r) {
+    int32_t za = x, zb = y, zc = x + w, zd = y + h;                /* SOMA_807_RECOMPONER_ZONA: solo lo de la zona */
+    if (fb_zona_rect(&za, &zb, &zc, &zd)) { if (za < x) za = x; if (zb < y) zb = y; if (zc > x + w) zc = x + w; if (zd > y + h) zd = y + h; if (zc <= za || zd <= zb) return 0; }
+    for (int32_t r = zb - y; r < zd - y; ++r) {
         uint32_t *d = (uint32_t *)(bb + (size_t)(y + r) * W + (size_t)x); const uint32_t *sp = e->px + (size_t)r * (size_t)w;
-        if (compare_only) { for (int32_t i = 0; i < w; ++i) if (d[i] != sp[i]) bad++; }
-        else memcpy(d, sp, (size_t)w * 4u);
+        if (compare_only) { for (int32_t i = za - x; i < zc - x; ++i) if (d[i] != sp[i]) bad++; }
+        else memcpy(d + (za - x), sp + (za - x), (size_t)(zc - za) * 4u);
     }
-    if (!compare_only) fb_damage(x, y, w, h);
+    if (!compare_only) fb_damage(za, zb, zc - za, zd - zb);
     return bad;
 }
 
@@ -538,13 +540,21 @@ static int hz_visible(int i, struct hz_rc *c)
     if (c->x0 == (int32_t)w->x && c->y0 == (int32_t)w->y && c->x1 == (int32_t)(w->x + w->w) && c->y1 == (int32_t)(w->y + w->h)) return 2;
     return 1;
 }
+/* SOMA_807_RECOMPONER_ZONA: recomponer solo una parte de la pantalla (her_refresh_zona, abajo) */
+static int her_zona_on;
+static int32_t her_zona_x0, her_zona_y0, her_zona_x1, her_zona_y1;
+static int her_zona_toca(const struct her_win_node *w)            /* la ventana o su sombra (hasta 30 puntos) caen en la zona */
+{
+    int32_t m = 40;
+    return (int32_t)w->x - m < her_zona_x1 && (int32_t)(w->x + w->w) + m > her_zona_x0 && (int32_t)w->y - m < her_zona_y1 && (int32_t)(w->y + w->h) + m > her_zona_y0;
+}
 static void her_refresh_all_real(void)
 {
     uint64_t t0 = tmp_tsc();
     int bc_live[HER_MAX_WINDOWS];
     uint64_t bc_now = timer_get_uptime_ms();
     int ca_usada = 0;                                            /* SOMA_804: la de arriba, de la pantalla */
-    if (her_num_windows > 0 && !acc_lee_pendiente()) {
+    if (her_num_windows > 0 && !acc_lee_pendiente() && !her_zona_on) {   /* SOMA_807: en una zona, la copia saldria a medias */
         const struct her_win_node *t = &her_windows[her_num_windows - 1];
         if (!(her_eco_on && her_bc_on && her_bc_live(t, 1, bc_now))) ca_usada = her_ca_guarda(t, bc_now);
     }
@@ -563,7 +573,7 @@ static void her_refresh_all_real(void)
     render_desktop();
     tmp_pf[0] += tmp_tsc() - t0; tmp_pfn++;
     her_in_refresh = 0;
-    fb_cguard_keep(0);
+    if (!her_zona_on) fb_cguard_keep(0);                         /* SOMA_807: en una zona, la de arriba guarda sus esquinas de fuera */
     if (settings_opacity() >= 100) fb_tr_release();             /* PARCHE 086: sin transparencia no se guardan las dos capas de pantalla */
     if (her_num_windows == 0) { dock_dibuja(fb_get_width(), fb_get_height()); arr_dibuja(); fb_tr_off(); return; }   /* SOMA_772_DOCK (y SOMA_771: lo que se arrastra sin ventanas) */
 
@@ -572,6 +582,7 @@ static void her_refresh_all_real(void)
         int top = (i == her_num_windows - 1);
         struct fb_cguard *cg = &her_cguards[i];
         if (hz_tapada_en_pila(i)) continue;   /* SOMA_477_HZ_PILAS: tapada entera por otra de su pila: no se dibuja (sus tick siguen) */
+        if (her_zona_on && !her_zona_toca(win)) continue;          /* SOMA_807: ni ella ni su sombra caen en la zona */
         int lee = top && acc_lee_pendiente();                    /* SOMA_601_ACCESIBILIDAD: se pinta entera y se recoge su texto */
         if (lee) { bc_live[i] = 0; acc_captura_empieza((int32_t)win->x, (int32_t)win->y, (int32_t)win->w, (int32_t)win->h); }
         struct hz_rc vc; int vis = top ? 2 : hz_visible(i, &vc);   /* SOMA_519_TAPADAS */
@@ -605,10 +616,10 @@ static void her_refresh_all_real(void)
             her_render_app_body(win->app, HER_CLI_X(win->x), HER_CLI_Y(win->y), HER_CLI_W(win->w), HER_CLI_H(win->h), top);
             hz_tema_shell();
             if (bc_live[i]) { if (her_bc_put(win, 1)) her_eco_stat[4]++; her_eco_stat[2]++; } else her_eco_stat[3]++;
-            if (!lim) her_bc_store(win, top, bc_now);             /* SOMA_519_TAPADAS: recortada, la copia saldria a medias */
+            if (!lim && !her_zona_on) her_bc_store(win, top, bc_now);   /* SOMA_519_TAPADAS: recortada, la copia saldria a medias (SOMA_807: y en una zona) */
             if (top) her_ca_stat[1]++;                               /* SOMA_804: la de arriba se pinto */
         }
-        if (top && !lim) her_ca_arma(win, 1);                    /* SOMA_804: al dia, con sus esquinas antes de redondearlas */
+        if (top && !lim && !her_zona_on) her_ca_arma(win, 1);                    /* SOMA_804: al dia, con sus esquinas antes de redondearlas */
         if (lim) fb_clip_sin_limite();
         if (lee) acc_captura_fin();                              /* SOMA_601 */
         uint64_t t3 = tmp_tsc(); tmp_pf[2] += t3 - t2;
@@ -617,7 +628,7 @@ static void her_refresh_all_real(void)
         fb_cguard_apply(cg, win->cajon ? 0xFF0B1220u : her_win_border_color(top));   /* SOMA_507_CAJONES: el cajon, sin borde */
         if (win->cajon) hz_cajon_union(win);                      /* SOMA_507_CAJONES: las curvas de la union con la barra */
         if (top) fb_cguard_keep(cg);          /* la ventana activa se repinta sola entre fotogramas: fb_present repone sus esquinas */
-        if (her_eco_on) fb_damage((int32_t)win->x, (int32_t)win->y, (int32_t)win->w, (int32_t)win->h);   /* SOMA_209: para el borrado por zonas */
+        if (her_eco_on && !her_zona_on) fb_damage((int32_t)win->x, (int32_t)win->y, (int32_t)win->w, (int32_t)win->h);   /* SOMA_209: para el borrado por zonas */
     }
     { struct her_win_node *last = &her_windows[her_num_windows - 1];
       her_win_focus(last->app, last->term_slot); }
@@ -637,6 +648,66 @@ static void her_refresh_all_real(void)
         if (a) kfree(a);
         if (b) kfree(b);
     }
+}
+
+/* SOMA_807_RECOMPONER_ZONA: recompone solo el rectangulo dado: el mismo dibujo que la recomposicion entera (fondo, sombras, cada
+ * ventana que cae ahi, la barra, el dock), con todo recortado a la zona (fb_zona). Lo de fuera no cambia: es lo de la ultima vez.
+ * Si algo no se puede hacer solo en la zona (la transparencia de la activa cambio de sitio, sus esquinas), recompone entera.
+ * 'escritorio zona [on|off|comprueba|reinicia]' */
+static uint32_t her_zona_versiones(void)                        /* las versiones de todas las ventanas, mezcladas */
+{
+    uint32_t h = 2166136261u, v;
+    for (int i = 0; i < her_num_windows; ++i) { h = (h ^ (her_app_version(her_windows[i].app, &v) ? v : 0xFFFFFFFFu)) * 16777619u; h = (h ^ her_windows[i].wid) * 16777619u; }
+    return h;
+}
+int her_zona_activo = 1, her_zona_comprueba; int32_t her_zona_dmal[8];   /* donde cayo la primera diferencia, y su zona */
+uint32_t her_zona_stat[8];                                       /* ... y [7]: sin comparar (algo cambio entre las dos) */                                       /* zonas, enteras por fallo, comprobadas, distintas, puntos, area (Kpx), area entera (Kpx) */
+static int her_refresh_zona(int32_t x, int32_t y, int32_t w, int32_t h)
+{
+    int32_t W = (int32_t)fb_get_width(), H = (int32_t)fb_get_height();
+    if (x < 0) { w += x; x = 0; }
+    if (y < 0) { h += y; y = 0; }
+    if (x + w > W) w = W - x;
+    if (y + h > H) h = H - y;
+    if (!her_zona_activo || w <= 0 || h <= 0 || acc_lee_pendiente() || her_eco_verify || her_num_windows == 0) return 0;
+    uint64_t t0 = tmp_tsc();
+    uint32_t vh0 = her_zona_versiones();                         /* para la comprobacion: que nada cambie entre las dos */
+    her_zona_x0 = x; her_zona_y0 = y; her_zona_x1 = x + w; her_zona_y1 = y + h;
+    fb_zona(x, y, w, h); her_zona_on = 1;
+    her_vl_dentro++;
+    her_refresh_all_real();
+    her_vl_dentro--;
+    her_zona_on = 0; fb_zona_quita();
+    if (!fb_zona_fallo()) hz_barra_dibuja((uint32_t)W, (uint32_t)H);   /* la barra, como en un latido de solo la barra (la hora, las fichas) */
+    her_vl[VL_RECOMPONE] += tmp_tsc() - t0;
+    if (g_escm.activa) escm_recompone(&g_escm, escm_us(tmp_tsc() - t0));
+    if (fb_zona_fallo()) { her_zona_stat[1]++; her_refresh_all(); return 1; }
+    her_zona_stat[0]++; her_zona_stat[5] += (uint32_t)(((int64_t)w * h) >> 10); her_zona_stat[6] += (uint32_t)(((int64_t)W * H) >> 10);
+    if (her_zona_comprueba) {                                    /* lo mismo que recomponiendo entero? (tras volcar: la transparencia) */
+        struct hz_rect u = hz_area_util((uint32_t)W, (uint32_t)H);   /* sin la barra: el orbe y el reloj cambian solos */
+        fb_present();
+        uint32_t *a = fb_rect_save(u.x, u.y, u.w, u.h);
+        her_refresh_all_real(); fb_present();
+        uint32_t *b = fb_rect_save(u.x, u.y, u.w, u.h);
+        if (her_zona_versiones() != vh0) { her_zona_stat[7]++; if (a) kfree(a); if (b) kfree(b); return 1; }   /* algo cambio entretanto: no se compara */
+        if (a && b) {
+            uint32_t d = 0; int32_t qx0 = 1 << 30, qy0 = 1 << 30, qx1 = -1, qy1 = -1;
+            for (int64_t k = 0; k < (int64_t)u.w * u.h; k++) {
+                if (a[k] == b[k]) continue;
+                d++; int32_t px = u.x + (int32_t)(k % u.w), py = u.y + (int32_t)(k / u.w);
+                if (px < qx0) qx0 = px;
+                if (px > qx1) qx1 = px;
+                if (py < qy0) qy0 = py;
+                if (py > qy1) qy1 = py;
+            }
+            her_zona_stat[2]++;
+            if (d) { her_zona_stat[3]++; her_zona_stat[4] += d; if (!her_zona_dmal[2]) { her_zona_dmal[0] = qx0; her_zona_dmal[1] = qy0; her_zona_dmal[2] = qx1 - qx0 + 1; her_zona_dmal[3] = qy1 - qy0 + 1;
+                                                                                         her_zona_dmal[4] = x; her_zona_dmal[5] = y; her_zona_dmal[6] = w; her_zona_dmal[7] = h; } }
+        }
+        if (a) kfree(a);
+        if (b) kfree(b);
+    }
+    return 1;
 }
 
 static void her_open_app(enum app_mode app, uint32_t cur_w, uint32_t cur_h)

@@ -24,6 +24,15 @@ uint32_t hz_lq_fallo[7];                                      /* SOMA_801: por q
 /* 0 sin firma del ultimo latido, 1 otra ventana arriba, 2 el dock, 3 sin firma ahora, 4 cambio algo mas, 5 la firma con la version de
  * ahora no sale */                                     /* SOMA_801: por que el ultimo latido no pudo tener firma (0 = la tuvo) */                                     /* SOMA_801: veces que la ventana de arriba se pinto sola y no hizo falta recomponer */
 
+/* SOMA_807_RECOMPONER_ZONA: la version de cada ventana en el ultimo latido completo (o recompuesto por zona) */
+static uint32_t hz_lq_vwid[HER_MAX_WINDOWS], hz_lq_vver[HER_MAX_WINDOWS]; static int hz_lq_vn;
+static int hz_lq_zona_ok; static uint64_t hz_lq_zona_clave;     /* la firma del ultimo latido completo, antes de que este la cambie */
+static int hz_lq_vver_de(uint32_t wid, uint32_t *v) { for (int i = 0; i < hz_lq_vn; ++i) if (hz_lq_vwid[i] == wid) { *v = hz_lq_vver[i]; return 1; } return 0; }
+static void hz_lq_vguarda(void)
+{
+    hz_lq_vn = 0;
+    for (int i = 0; i < her_num_windows && hz_lq_vn < HER_MAX_WINDOWS; ++i) { uint32_t v; if (her_app_version(her_windows[i].app, &v)) { hz_lq_vwid[hz_lq_vn] = her_windows[i].wid; hz_lq_vver[hz_lq_vn] = v; hz_lq_vn++; } }
+}
 static uint64_t hz_lq_mezcla(uint64_t h, uint64_t v)
 {
     h ^= v + 0x9E3779B97F4A7C15ull + (h << 6) + (h >> 2);
@@ -81,7 +90,8 @@ static int hz_lq_firma_(uint64_t *k, uint64_t now, int sust, uint32_t sust_wid, 
         /* SOMA_552_NAVEGADOR_QUIETO: el navegador tiene version pero no copia de su ventana (seria de varios MiB): en los latidos
          * completos se sigue dibujando entero, y en los de solo la barra no hace falta */
         if (w->cajon || (!her_bc_app_ok(w->app) && w->app != APP_WEB_BROWSER) || !her_app_version(w->app, &v)) { hz_lq_porque = w->cajon ? "un cajon de la barra" : gui_app_title((int)w->app); return 0; }   /* SOMA_801: el motivo, para escritorio latido */
-        if (sust && w->wid == sust_wid) v = sust_ver;       /* SOMA_801_LATIDO_JUSTO */
+        if (sust == 1 && w->wid == sust_wid) v = sust_ver;  /* SOMA_801_LATIDO_JUSTO */
+        if (sust == 2 && !hz_lq_vver_de(w->wid, &v)) { hz_lq_porque = "ventana nueva"; return 0; }   /* SOMA_807: todas con su version de entonces */
         h = hz_lq_mezcla(h, (uint64_t)w->app << 32 | w->wid);
         h = hz_lq_mezcla(h, (uint64_t)w->term_slot << 32 | v);
         h = hz_lq_mezcla(h, (uint64_t)w->x << 32 | w->y);
@@ -105,6 +115,7 @@ static int hz_lq_basta_barra(uint64_t now)
     if (ok && hz_lq_valida && k == hz_lq_clave_ant && now - hz_lq_completo_ms < seguro) { hz_lq_stat[0]++; hz_lq_quieto = 1; return 1; }
     /* SOMA_561_HILOS_AVISADOS: el latido completo de seguridad de cada segundo (con la misma firma) no es que algo cambie */
     hz_lq_quieto = ok && hz_lq_valida && k == hz_lq_clave_ant;
+    hz_lq_zona_ok = hz_lq_valida; hz_lq_zona_clave = hz_lq_clave_ant;   /* SOMA_807: para hz_lq_zona (las versiones, tras recomponer) */
     hz_lq_clave_ant = k; hz_lq_valida = ok; hz_lq_completo_ms = now;
     hz_lq_stat[1]++;
     hz_lq_arriba_ok = 0;                                    /* SOMA_801: la ventana de arriba y su version en este latido completo */
@@ -134,4 +145,45 @@ static void hz_lq_arriba_pintada(uint64_t now)
     if (!hz_lq_firma(&kn, now)) { hz_lq_fallo[5]++; return; }
     hz_lq_dir_porque = 0;
     hz_lq_clave_ant = kn; hz_lq_arriba_ver = v; hz_lq_stat_dir++;
+    for (int i = 0; i < hz_lq_vn; ++i) if (hz_lq_vwid[i] == t->wid) hz_lq_vver[i] = v;   /* SOMA_807 */
+}
+
+/* SOMA_807_RECOMPONER_ZONA: el latido no basta con la barra. Si lo unico que cambio desde el ultimo latido completo son las versiones de
+ * algunas ventanas (su contenido: un radar que gira, el Monitor, una descarga), basta con recomponer lo que ocupan esas ventanas: la
+ * firma con las versiones de entonces es la de entonces. 1 y la zona (la union de esas ventanas) si se puede; 0 si hay que recomponer
+ * entero (algo mas cambio, o la zona seria casi toda la pantalla). La llama el latido justo despues de hz_lq_basta_barra */
+static int hz_lq_zona(uint64_t now, int32_t *zx, int32_t *zy, int32_t *zw, int32_t *zh)
+{
+    uint64_t k0 = 0;
+    if (!hz_lq_zona_ok || !hz_lq_valida) return 0;
+    if (!hz_lq_firma_(&k0, now, 2, 0, 0) || k0 != hz_lq_zona_clave) return 0;   /* algo mas que las versiones */
+    int32_t x0 = 1 << 30, y0 = 1 << 30, x1 = -1, y1 = -1; int n = 0;
+    for (int i = 0; i < her_num_windows; ++i) {
+        const struct her_win_node *w = &her_windows[i]; uint32_t v, va;
+        if (hz_tapada_en_pila(i) || !her_app_version(w->app, &v) || !hz_lq_vver_de(w->wid, &va) || v == va) continue;
+        if ((int32_t)w->x < x0) x0 = (int32_t)w->x;
+        if ((int32_t)w->y < y0) y0 = (int32_t)w->y;
+        if ((int32_t)(w->x + w->w) > x1) x1 = (int32_t)(w->x + w->w);
+        if ((int32_t)(w->y + w->h) > y1) y1 = (int32_t)(w->y + w->h);
+        n++;
+    }
+    if (!n) return 0;
+    int64_t a = (int64_t)(x1 - x0) * (y1 - y0), pant = (int64_t)fb_get_width() * fb_get_height();
+    if (a * 10 > pant * 6) return 0;                             /* mas de un 60 % de la pantalla: entera */
+    *zx = x0; *zy = y0; *zw = x1 - x0; *zh = y1 - y0;
+    return 1;
+}
+/* SOMA_807: la ventana wid se acaba de recomponer en su zona (el Monitor tapado, cada segundo): para el latido, al dia */
+static void hz_lq_ventana_al_dia(uint32_t wid)
+{
+    uint64_t k = 0; int i, j = -1;
+    for (i = 0; i < her_num_windows; ++i) if (her_windows[i].wid == wid) break;
+    if (i >= her_num_windows || !hz_lq_valida) return;
+    for (int q = 0; q < hz_lq_vn; ++q) if (hz_lq_vwid[q] == wid) j = q;
+    uint32_t v; if (j < 0 || !her_app_version(her_windows[i].app, &v)) return;
+    uint32_t va = hz_lq_vver[j];
+    if (!hz_lq_firma_(&k, timer_get_uptime_ms(), 2, 0, 0) || k != hz_lq_clave_ant) return;   /* antes estaba al dia con las de entonces */
+    hz_lq_vver[j] = v;
+    if (!hz_lq_firma_(&k, timer_get_uptime_ms(), 2, 0, 0)) { hz_lq_vver[j] = va; return; }
+    hz_lq_clave_ant = k;
 }

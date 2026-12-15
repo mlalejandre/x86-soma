@@ -52,14 +52,14 @@ def main():
     for v in (a.ventanas.split(",") if a.ventanas else VENTANAS):
         ordenes += [v.strip(), "@2000"]
     ordenes += ["@3000", "escritorio ventanas", "escritorio raton 772 499", "@500", "escritorio latencia"] + a.antes
-    ordenes += ["megadrive parcial reinicia", "escritorio cuerpo reinicia", "echo BANCO_EMPIEZA", "escritorio medir"]   # SOMA_802: la Juegoteca, desde aqui
+    ordenes += ["megadrive parcial reinicia", "escritorio cuerpo reinicia", "escritorio zona reinicia", "echo BANCO_EMPIEZA", "escritorio medir"]   # SOMA_802: la Juegoteca, desde aqui
     pasos = a.segundos * 5
     for k in range(pasos):                                   # cada 200 ms
         ang = k * 0.35
         x, y = 772 + int(160 * math.cos(ang)), 499 + int(120 * math.sin(ang))
         rueda = (" rueda %d" % (1 if (k // 8) % 2 else -1)) if k % 2 == 0 else ""
         ordenes += ["@200"] if a.quieto else ["escritorio raton %d %d%s" % (x, y, rueda), "@200"]
-    ordenes += ["escritorio medir", "escritorio latencia", "escritorio latido", "megadrive parcial", "escritorio cuerpo", "echo BANCO_FIN"]
+    ordenes += ["escritorio medir", "escritorio latencia", "escritorio latido", "megadrive parcial", "escritorio cuerpo", "escritorio zona", "echo BANCO_FIN"]
     if a.compara:   # SOMA_801: la pantalla que dejan los atajos y la de un latido completo, punto a punto
         ordenes += ["@1500", "echo FOTO_A", "@2500", "escritorio latido off", "@1500", "echo FOTO_B", "@2500", "escritorio latido on", "echo FOTO_FIN"]
     with tempfile.TemporaryDirectory(prefix="soma_banco_") as td:
@@ -104,7 +104,7 @@ def main():
         print(texto[-2000:])
         return 1
     inf = texto[i:].split("[CMD-FIN]")[0].split("(Guardado")[0].rstrip() + "\n"
-    for o in ("escritorio ventanas", "escritorio latencia", "escritorio latido", "megadrive parcial", "escritorio cuerpo"):
+    for o in ("escritorio ventanas", "escritorio latencia", "escritorio latido", "megadrive parcial", "escritorio cuerpo", "escritorio zona"):
         j = texto.rfind("[CMD] " + o)
         if j > i or (j >= 0 and o == "escritorio ventanas"):   # las ventanas, de antes de medir
             inf += "".join("  " + l + "\n" for l in texto[j:].split("[CMD-FIN]")[0].splitlines()[1:] if l.strip())

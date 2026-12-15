@@ -469,6 +469,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   `her_hint_msg`, nunca un `return` callado.  <!-- SOMA_805_VENTANAS_DE_SOBRA -->
 - **806** el bucle del escritorio cuenta en que se va cada vuelta (`her_vl[]` en `gui.c`). Una espera nueva del escritorio va con
   `her_duerme*` (o suma su parte en `her_vl`), no con `thread_sleep` a pelo: si no, sale en «el resto».  <!-- SOMA_806_VUELTA_LENTA -->
+- **807** recomponer por zona (`her_refresh_zona`, `fb_zona`). Todo lo que escriba en el bufer durante una recomposicion tiene que
+  respetar el recorte (o `fb_zona_rect`); lo que no pueda, marcar `zona_fallo` o no hacerse con zona. Comprobar con
+  `make banco-escritorio BANCO_ARGS="--antes 'escritorio zona comprueba'"`, tambien con `--antes 'escritorio opacidad 85'`.  <!-- SOMA_807_RECOMPONER_ZONA -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).
