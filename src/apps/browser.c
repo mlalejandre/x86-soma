@@ -7,6 +7,8 @@
 #include "savedlg.h"
 #include "acct.h"                                 /* PARCHE 085 */
 #include "../ui/clipboard.h"
+#include "web_hist.h"                                   /* SOMA_820_HISTORIAL */
+#include "hora.h"
 #include "web_page.h"
 #include "web_font.h"
 #include "fb.h"
@@ -144,7 +146,7 @@ static void on_gui_stack(void (*fn)(void *), void *arg)
 
 /* ------------------------------------------------------------ estado */
 struct tab { char url[2048]; char title[64]; int scroll; struct wp_hist hist[WP_HIST]; int hn, hpos; };
-enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY };   /* SOMA_818: J_SEL, J_COPY */
+enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST };   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST */
 struct job { int type, a, b, c; char *s; };
 
 static struct wpage *s_pg;
@@ -165,6 +167,8 @@ static volatile int s152_hover_deferred;
 static uint32_t s_win_x, s_win_y, s_win_w, s_win_h;
 
 static char s_url[2048]; static int s_url_len, s_url_cur, s_url_focus, s_url_all;
+static struct { char url[WH_URL]; char tit[WH_TIT]; } s_sug[WH_SUG];   /* SOMA_820_HISTORIAL: la lista de la barra */
+static int s_sug_n, s_sug_hl, s_sug_vis, s_url_comp; static uint32_t s_sug_gen;
 static char s_find[80]; static int s_find_len, s_find_open;
 static int s_zoom = 100; static uint64_t s_zoom_ms;              /* SOMA_532_ZOOM: zoom de la pagina (Ctrl + / Ctrl - / Ctrl 0) */
 static char s_hover_href[300]; static char s_jserr[140]; static uint64_t s_jserr_t;
@@ -562,6 +566,61 @@ static void sel_copia(struct wpage *p)                            /* hilo trabaj
     kfree(b);
 }
 
+/* ------------------------------------------------------------ SOMA_820_HISTORIAL
+ * Las paginas visitadas (de todas las pestanas) se apuntan al terminar de cargar, se guardan en /etc/navegador_historial.txt y dan
+ * las sugerencias de la barra de direcciones y la pagina del historial (Ctrl+H). La lista (web_hist.c) la tocan el hilo
+ * trabajador (apunta y guarda) y el de la interfaz (sugiere): va con una llave. */
+#define HIST_RUTA "/etc/navegador_historial.txt"
+#define HIST_PAG  "/sys/historial_web.html"
+#define HIST_URL  "file:///sys/historial_web.html"
+static struct wh s_hist;
+static volatile int s_hist_llave;
+static int s_hist_cargado; static uint32_t s_hist_gen_guardado; static uint64_t s_hist_ms_guardado;
+static char s_hist_ult[WH_URL];
+static uint32_t s_hist_guardados;                                /* para las pruebas */
+static void hist_toma(void) { while (__atomic_exchange_n(&s_hist_llave, 1, __ATOMIC_ACQUIRE)) thread_yield(); }
+static void hist_suelta(void) { __atomic_store_n(&s_hist_llave, 0, __ATOMIC_RELEASE); }
+static int hist_desfase(int64_t min_utc) { return hora_desfase_en(min_utc); }
+static void hist_carga(void)                                      /* hilo trabajador */
+{
+    if (s_hist_cargado) return;
+    s_hist_cargado = 1;
+    uint32_t l = 0; char *a = vfs_read_alloc(HIST_RUTA, &l);
+    if (a) { hist_toma(); wh_carga(&s_hist, a, l); hist_suelta(); kfree(a); }
+    s_hist_gen_guardado = s_hist.gen;
+}
+static void hist_guarda(void)
+{
+    uint32_t cap = WH_MAX * (WH_URL + WH_TIT + 48) + 16; char *b = (char *)kmalloc(cap); if (!b) return;
+    hist_toma(); uint32_t g = s_hist.gen, n = wh_guarda(&s_hist, b, cap); hist_suelta();
+    if (vfs_write(HIST_RUTA, b, n) >= 0) { s_hist_gen_guardado = g; s_hist_guardados++; }
+    s_hist_ms_guardado = web_now_ms();
+    kfree(b);
+}
+static void hist_pagina(void)
+{
+    uint32_t cap = WH_MAX * 1400 + 8192; char *b = (char *)kmalloc(cap); if (!b) return;
+    hist_toma(); uint32_t n = wh_pagina(&s_hist, hora_utc_seg(), hist_desfase, gui_tema_claro(), b, cap); hist_suelta();
+    (void)vfs_write(HIST_PAG, b, n);
+    kfree(b);
+}
+static void hist_apunta(struct wpage *p)                         /* hilo trabajador, en cada vuelta */
+{
+    hist_carga();
+    if (!p || p->phase != WP_IDLE || s_job_busy || !p->url[0]) return;
+    if (wu_find(p->url, "historial_web.html?borrar")) {           /* el enlace "Borrar el historial" de su pagina */
+        hist_toma(); wh_borra(&s_hist); hist_suelta(); s_hist_ult[0] = 0;
+        hist_guarda(); hist_pagina();
+        s_job_busy = 1; wp_navigate(p, HIST_URL, WPN_REPLACE); s_job_busy = 0;
+        return;
+    }
+    if (wh_apuntable(p->url)) {
+        if (!wu_streq(p->url, s_hist_ult)) { hist_toma(); wh_add(&s_hist, p->url, p->title, hora_utc_seg()); hist_suelta(); wu_copy(s_hist_ult, p->url, sizeof s_hist_ult); }
+        else if (p->title[0]) { hist_toma(); wh_titulo(&s_hist, p->url, p->title); hist_suelta(); }
+    }
+    if (s_hist.gen != s_hist_gen_guardado && web_now_ms() - s_hist_ms_guardado > 3000) hist_guarda();
+}
+
 /* ------------------------------------------------------------ cola de trabajos */
 static void start_worker(void);
 static int q_push(int type, int a, int b, int c, const char *s)
@@ -616,6 +675,7 @@ static void run_job(struct job *j)
     case J_KEY: wp_key(p, j->a, j->s ? j->s : "", j->c); break;
     case J_SEL: sel_cmd(p, j->a, j->b, j->c); break;                         /* SOMA_818_SELECCION */
     case J_COPY: sel_copia(p); break;
+    case J_HIST: hist_carga(); hist_pagina(); break;                          /* SOMA_820_HISTORIAL: la pagina, antes de abrirla */
     case J_SELECT: if (p->dd_sel) wp_select_choose(p, p->dd_sel, j->a); break;
     case J_EVAL: { char o[64]; wp_eval_js(p, j->s ? j->s : "", o, sizeof o); break; }
     case J_FIND: wp_find_scroll(p, j->s ? j->s : ""); break;
@@ -754,6 +814,7 @@ static void worker_run(void)
             if (s_move_pending) { s_move_pending = 0; if (s_pg->lay) wp_mouse_move(s_pg, s_move_x + s_pg->sx, s_move_y + s_pg->sy); }
             if (s_sel_ext) { s_sel_ext = 0; sel_cmd(s_pg, WSEL_EXTEND, s_sel_ex, s_sel_ey); }   /* SOMA_818_SELECCION: lo ultimo del arrastre */
             next = wp_tick(s_pg, now);
+            hist_apunta(s_pg);                                          /* SOMA_820_HISTORIAL */
             if (next < 2) next = 2;
             if (next > 40) next = 40;
         }
@@ -812,6 +873,8 @@ static void ensure_init(void)
 static int s_font;
 static int s_hover_ui = -1;        /* elemento de la interfaz bajo el puntero: 0..3 botones, 4 ir, 10+i pestana, 30+i cierre de pestana, 50 nueva pestana */
 struct geo { int vx, vy, vw, vh, tab_y, nav_y, stat_y, ub_x, ub_w; };
+static void sug_render(const struct geo *g);                     /* SOMA_820_HISTORIAL */
+static int sug_fila(const struct geo *g, int mx, int my);
 
 static void geo_of(struct geo *g, int wx, int wy, int ww, int wh)
 {
@@ -1258,6 +1321,7 @@ static uint64_t browser152_key(int ww, int wh)
     MIX(s_ntabs); MIX(s_cur); MIX(wp_can_back(p)); MIX(wp_can_fwd(p)); MIX(s_url_focus); MIX(s_url_all); MIX(s_url_len); MIX(s_url_cur);
     MIX(s_find_open); MIX(s_find_len); MIX(s_zoom); if (web_now_ms() - s_zoom_ms < 1600) MIX((web_now_ms() - s_zoom_ms) / 1500); MIX(p->alert_pending); MIX(s_cm_open); MIX(s_cm_hl); MIX(s_cm_x); MIX(s_cm_y); MIX(s_sb_drag);
     MIX(wp_doc_height(p)); MIX(p->vh); MIX(s_dd_hl); MIX(wv_huella());   /* SOMA_289_VISOR */
+    MIX(s_sug_gen); MIX(s_sug_hl); MIX(s_sug_vis); MIX(s_sug_n); MIX(s_url_comp);   /* SOMA_820_HISTORIAL */
     if (busy) MIX(now / 90);                                   /* puntos animados de la linea de estado */
     if (s_url_focus || s_find_open) MIX(now / 500);            /* cursor parpadeante de los campos */
     k = mix_str152(k, s_url); k = mix_str152(k, p->status); k = mix_str152(k, s_hover_href); k = mix_str152(k, p->title); k = mix_str152(k, p->url);
@@ -1367,6 +1431,10 @@ void browser_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint3
         int cw = tx_w(s_url, s_url_cur, 14, 0);
         if (cw > inw - 4) off = cw - (inw - 4);
         if (s_url_focus && s_url_all && s_url_len) fb_fill_rounded_rect(tx0 - 2, ny + 6, (tx_w(s_url, s_url_len, 14, 0) > inw ? inw : tx_w(s_url, s_url_len, 14, 0)) + 4, NAVB - 12, 3, 0x00214E86);
+        if (s_url_focus && !s_url_all && s_url_comp > 0 && s_url_comp < s_url_len) {   /* SOMA_820_HISTORIAL: lo completado, seleccionado */
+            int c0 = tx_w(s_url, s_url_comp, 14, 0), c1 = tx_w(s_url, s_url_len, 14, 0);
+            fb_fill_rounded_rect(tx0 + c0 - off, ny + 6, c1 - c0 + 2, NAVB - 12, 3, 0x00214E86);
+        }
         tx(tx0 - off, ny + 8, s_url, s_url_len, 14, C_TXT, 0);
         if (s_url_focus && ((web_now_ms() / 500) & 1)) fb_fill_rect((uint32_t)(tx0 + cw - off), (uint32_t)(ny + 7), 2, NAVB - 14, C_CYA);
         fb_reset_clip();
@@ -1479,6 +1547,7 @@ tras_pagina:
         if (busy) { int k = (int)((web_now_ms() / 90) % 8); for (int i = 0; i < 3; i++) fb_fill_rrect_aa(wx + ww - 40 + i * 9, g.stat_y + STAT_H / 2 - 2, 5, 5, 2, (0xFF000000u | C_CYA) - (((k + i * 2) % 8) > 3 ? 0x90000000u : 0u)); }
         fb_reset_clip();
     }
+    { struct geo gs; geo_of(&gs, wx, wy, ww, wh); sug_render(&gs); }       /* SOMA_820_HISTORIAL: las sugerencias de la barra */
     cm_render(wx, wy, ww, wh);                                            /* PARCHE 085 */
     savedlg_render(wx, wy, ww, wh);
     (void)show_cursor;
@@ -1498,7 +1567,7 @@ static void url_insert(const char *b, int n)
     for (int i = s_url_len; i >= s_url_cur; i--) s_url[i + n] = s_url[i];
     memcpy(s_url + s_url_cur, b, (uint32_t)n); s_url_len += n; s_url_cur += n; s_url[s_url_len] = 0;
 }
-static void url_key(int k, const char *u, int un)
+static void url_key0(int k, const char *u, int un)
 {
     if (k == 10 || k == 13) { url_go(); return; }
     if (k == 27) { s_url_focus = 0; s_url_all = 0; return; }
@@ -1513,6 +1582,118 @@ static void url_key(int k, const char *u, int un)
     if (k == 1) { s_url_all = 0; s_url_cur = 0; return; }
     if (k == 5) { s_url_all = 0; s_url_cur = s_url_len; return; }
     if (un > 0 && (uint8_t)u[0] >= 32 && k != 127) url_insert(u, un);
+}
+/* SOMA_820_HISTORIAL: la barra de direcciones sugiere, como la de Chrome. Al escribir, debajo sale una lista: lo escrito (ir a esa
+ * direccion o buscarlo) y las paginas del historial que casan. Las flechas eligen, Intro va y Esc la cierra. Si lo escrito es el
+ * principio de un sitio visitado, se completa en la misma barra (lo completado, seleccionado: escribir sigue, borrar lo quita) */
+static void sug_cierra(void) { if (s_sug_vis || s_sug_n) s_sug_gen++; s_sug_vis = 0; s_sug_n = 0; s_sug_hl = 0; }
+static void url_sin_comp(void) { if (s_url_comp > 0 && s_url_comp <= s_url_len) { s_url_len = s_url_comp; s_url[s_url_len] = 0; if (s_url_cur > s_url_len) s_url_cur = s_url_len; } s_url_comp = 0; }
+static void sug_recalcula(int completar)
+{
+    int qn = s_url_comp > 0 ? s_url_comp : s_url_len; char q[256];
+    s_sug_gen++; s_sug_hl = 0;
+    if (!s_url_focus || qn <= 0 || qn >= (int)sizeof q) { s_sug_vis = 0; s_sug_n = 0; return; }
+    memcpy(q, s_url, (uint32_t)qn); q[qn] = 0;
+    int idx[WH_SUG]; char comp[WH_URL]; int c = 0;
+    hist_toma();
+    int n = wh_sugiere(&s_hist, q, idx, WH_SUG - 1);
+    for (int i = 0; i < n; i++) { wu_copy(s_sug[i].url, s_hist.e[idx[i]].url, sizeof s_sug[i].url); wu_copy(s_sug[i].tit, s_hist.e[idx[i]].tit, sizeof s_sug[i].tit); }
+    if (completar && s_url_cur == s_url_len) c = wh_completa(&s_hist, q, comp, sizeof comp);
+    hist_suelta();
+    s_sug_n = n; s_sug_vis = 1;
+    if (c && wu_strlen(comp) < sizeof s_url) { wu_copy(s_url, comp, sizeof s_url); s_url_comp = qn; s_url_len = (int)wu_strlen(s_url); s_url_cur = s_url_len; }
+}
+static void hist_abre(void)                                       /* Ctrl+H: en una pestana nueva, como Chrome */
+{
+    q_push(J_HIST, 0, 0, 0, 0);
+    for (int i = 0; i < s_ntabs; i++) {                           /* si ya hay una pestana con el historial, esa (al dia) */
+        const char *u = i == s_cur ? s_pg->url : s_tabs[i] ? s_tabs[i]->url : "";
+        if (wu_find(u, "historial_web.html")) { if (i == s_cur) q_push(J_RELOAD, 0, 0, 0, 0); else q_push(J_SWITCH, i, 0, 0, 0); s_url_focus = 0; s_url_all = 0; sug_cierra(); return; }
+    }
+    if (s_ntabs < MAX_TABS) q_push(J_NEWTAB, 0, 0, 0, HIST_URL); else q_push(J_LOAD, 0, 0, 0, HIST_URL);
+    s_url_focus = 0; s_url_all = 0; sug_cierra();
+}
+static int sug_parece_dir(const char *t)                          /* una direccion (se va) y no una busqueda */
+{
+    int punto = 0; for (const char *q = t; *q; q++) { if (*q == ' ') return 0; if (*q == '.' || *q == ':' || *q == '/') punto = 1; }
+    return punto;
+}
+static void url_key(int k, const char *u, int un)
+{
+    if (s_sug_vis && (k == 14 || k == 16)) {                      /* flechas: elegir en la lista */
+        int filas = 1 + s_sug_n; s_sug_hl = (s_sug_hl + (k == 14 ? 1 : filas - 1)) % filas; s_sug_gen++; return;
+    }
+    if (k == 10 || k == 13) {
+        if (s_sug_vis && s_sug_hl > 0 && s_sug_hl <= s_sug_n) { q_push(J_LOAD, 0, 0, 0, s_sug[s_sug_hl - 1].url); s_url_focus = 0; s_url_all = 0; s_url_comp = 0; sug_cierra(); return; }
+        url_set_from_edit();
+        if (wu_strieq(s_url, "historial") || wu_strieq(s_url, "soma:historial")) { hist_abre(); return; }
+        s_url_comp = 0; sug_cierra(); url_go(); return;
+    }
+    if (k == 27) {
+        if (s_sug_vis || s_url_comp) { url_sin_comp(); sug_cierra(); return; }
+        url_key0(k, u, un); return;
+    }
+    if (k == 8 || k == 127 || k == 4) {
+        if (s_url_comp) { url_sin_comp(); sug_recalcula(0); return; }   /* borrar quita primero lo completado */
+        url_key0(k, u, un); sug_recalcula(0); return;
+    }
+    if (k == 2 || k == 6 || k == 1 || k == 5) { s_url_comp = 0; url_key0(k, u, un); return; }   /* se acepta lo completado */
+    if (un > 0 && (uint8_t)u[0] >= 32 && k != 127) {
+        if (s_url_comp) { url_sin_comp(); s_url_cur = s_url_len; }
+        url_key0(k, u, un); sug_recalcula(1); return;
+    }
+    url_key0(k, u, un);
+}
+#define SUG_FH 36
+static int sug_geom(const struct geo *g, int *x, int *y, int *w, int *h)
+{
+    if (!s_url_focus || !s_sug_vis) return 0;
+    int ny = g->nav_y + (NAV_H - NAVB) / 2;
+    *x = g->ub_x; *y = ny + NAVB + 4; *w = g->ub_w; *h = (1 + s_sug_n) * SUG_FH + 8;
+    return 1;
+}
+static void ico_lupa(int x, int cy, uint32_t col) { fb_stroke_rrect_aa(x - 6, cy - 6, 10, 10, 5, col); fb_line_aa((x + 2) * 16, (cy + 2) * 16, (x + 6) * 16, (cy + 6) * 16, 24, col); }
+static void ico_reloj(int x, int cy, uint32_t col) { fb_stroke_rrect_aa(x - 7, cy - 7, 14, 14, 7, col); fb_line_aa(x * 16, (cy - 4) * 16, x * 16, cy * 16, 20, col); fb_line_aa(x * 16, cy * 16, (x + 3) * 16, (cy + 2) * 16, 20, col); }
+static void sug_render(const struct geo *g)
+{
+    int x, y, w, h; if (!sug_geom(g, &x, &y, &w, &h)) return;
+    fb_draw_shadow(x, y, w, h, 10, 18, 6, 0xA0000000u);
+    fb_fill_rrect_aa(x, y, w, h, 10, 0xFF161D2Bu);
+    fb_stroke_rrect_aa(x, y, w, h, 10, 0xFF2A3446u);
+    fb_tr_exclude(x - 2, y - 2, w + 4, h + 4);
+    for (int i = 0; i <= s_sug_n; i++) {
+        int ry = y + 4 + i * SUG_FH, cy = ry + SUG_FH / 2;
+        if (i == s_sug_hl) fb_fill_rounded_rect(x + 6, ry, w - 12, SUG_FH, 7, 0x00243352);
+        fb_set_clip(x + 8, ry, w - 16, SUG_FH);
+        char l[400]; uint32_t n = 0;
+        if (i == 0) {
+            char t[160]; int tn = s_url_len < (int)sizeof t - 1 ? s_url_len : (int)sizeof t - 1; memcpy(t, s_url, (uint32_t)tn); t[tn] = 0;   /* con lo completado: es adonde va Intro */
+            if (sug_parece_dir(t)) { ico_globe(x + 24, cy, 0xFFAEB8C8u); wu_copy(l, t, sizeof l); }
+            else {
+                ico_lupa(x + 24, cy, 0xFFAEB8C8u);
+                wu_copy(l, t, sizeof l); n = wu_strlen(l); wu_copy(l + n, " \342\200\224 Buscar en DuckDuckGo", sizeof l - n);
+            }
+            tx(x + 44, cy - 8, l, (int)wu_strlen(l), 14, C_TXT, 0);
+        } else {
+            ico_reloj(x + 24, cy, 0xFF8A97ADu);
+            const char *ti = s_sug[i - 1].tit[0] ? s_sug[i - 1].tit : s_sug[i - 1].url;
+            int tw = tx_w(ti, (int)wu_strlen(ti), 14, 0), maxt = (w - 60) * 3 / 5;
+            if (tw > maxt) tw = maxt;
+            fb_set_clip(x + 44, ry, tw, SUG_FH);
+            tx(x + 44, cy - 8, ti, (int)wu_strlen(ti), 14, C_TXT, 0);
+            fb_set_clip(x + 8, ry, w - 16, SUG_FH);
+            const char *u = s_sug[i - 1].url; if (wu_starts(u, "https://")) u += 8; else if (wu_starts(u, "http://")) u += 7;
+            wu_copy(l, "\342\200\224 ", sizeof l); n = wu_strlen(l); wu_copy(l + n, u, sizeof l - n);
+            tx(x + 44 + tw + 8, cy - 7, l, (int)wu_strlen(l), 13, 0x0060A5FA, 0);
+        }
+        fb_reset_clip();
+    }
+}
+static int sug_fila(const struct geo *g, int mx, int my)          /* fila bajo el puntero, o -1 */
+{
+    int x, y, w, h; if (!sug_geom(g, &x, &y, &w, &h)) return -1;
+    if (!in_r(mx, my, x, y, w, h)) return -1;
+    int i = (my - y - 4) / SUG_FH; return i < 0 ? 0 : i > s_sug_n ? s_sug_n : i;
 }
 static void find_key(int k, const char *u, int un)
 {
@@ -1561,13 +1742,14 @@ void browser_handle_key(char c)
         int ad = 0, ao = 0; uint32_t aq = 0; console_ptt_state(&ad, &ao, &aq);
         if (ad && (k == 2 || k == 6)) { if (k == 2 ? wp_can_back(s_pg) : wp_can_fwd(s_pg)) q_push(k == 2 ? J_BACK : J_FWD, 0, 0, 0, 0); s_url_focus = 0; s_url_all = 0; return; }
     }
-    if (k == 12) { s_url_focus = 1; s_url_all = 1; s_url_cur = s_url_len; return; }
+    if (k == 12) { s_url_focus = 1; s_url_all = 1; s_url_cur = s_url_len; s_url_comp = 0; sug_cierra(); return; }
     if (k == 6) { s_find_open = 1; s_url_focus = 0; return; }             /* SOMA_532_ZOOM: Ctrl+F busca en la pagina (y "/" sigue valiendo) */
     if (k == 31 || k == 30) { browser_zoom(k == 31 ? 1 : -1); return; }   /* SOMA_532_ZOOM: el teclado da 31 con Ctrl + y 30 con Ctrl - (como en la terminal) */
     if (k == '0' && keyboard_ctrl_held()) { browser_zoom(0); return; }
     if (k == 20) { q_push(J_NEWTAB, 0, 0, 0, 0); return; }
     if (k == 23) { q_push(J_CLOSE, s_cur, 0, 0, 0); return; }
     if (k == 18) { q_push(J_RELOAD, 0, 0, 0, 0); return; }
+    if ((k == 8 || k == 'h' || k == 'H') && keyboard_ctrl_held()) { hist_abre(); return; }   /* SOMA_820_HISTORIAL: Ctrl+H */
     if (((k == 1 && keyboard_ctrl_held()) || ((k == 'a' || k == 'A') && keyboard_ctrl_held())) && !wv_activo()) {   /* SOMA_819_CAMPOS: Ctrl+A */
         if (s_url_focus) { s_url_all = 1; s_url_cur = s_url_len; return; }
         if (s_find_open) return;
@@ -1617,6 +1799,10 @@ int browser_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y,
     int wx = (int)win_x, wy = (int)win_y, ww = (int)win_w, wh = (int)win_h; struct geo g; geo_of(&g, wx, wy, ww, wh);
     if (savedlg_click(mx, my, wx, wy, ww, wh)) return 0;                 /* PARCHE 085: dialogo y menu primero */
     if (cm_click(mx, my, wx, wy, ww, wh)) return 0;
+    {   /* SOMA_820_HISTORIAL: un clic en una sugerencia de la barra */
+        int f = sug_fila(&g, mx, my);
+        if (f >= 0) { s_sug_hl = f; url_key(13, "", 0); return 0; }
+    }
     if (p->alert_pending) {
         int aw = ww > 460 ? 420 : ww - 40, ax = wx + (ww - aw) / 2, ay = wy + wh / 2 - 50;
         if (in_r(mx, my, ax + aw - 92, ay + 62, 80, 28)) p->alert_pending = 0;
@@ -1641,14 +1827,14 @@ int browser_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y,
         else if (in_r(mx, my, nb + 3 * NAVSTEP, ny, NAVB, NAVB)) { q_push(J_HOME, 0, 0, 0, 0); s_url_focus = 0; }
         else if (in_r(mx, my, g.ub_x + g.ub_w - 34, ny, 34, NAVB)) url_go();
         else if (in_r(mx, my, g.ub_x, ny, g.ub_w, NAVB)) {
-            if (!s_url_focus) { s_url_focus = 1; s_url_all = 1; s_url_cur = s_url_len; }
-            else { s_url_all = 0; int best = 0, bd = 1 << 30; int inw = g.ub_w - 36 - 40, cwc = tx_w(s_url, s_url_cur, 14, 0), off = cwc > inw - 4 ? cwc - (inw - 4) : 0; int rel = mx - (g.ub_x + 36) + off;
+            if (!s_url_focus) { s_url_focus = 1; s_url_all = 1; s_url_cur = s_url_len; s_url_comp = 0; sug_cierra(); }
+            else { s_url_all = 0; s_url_comp = 0; int best = 0, bd = 1 << 30; int inw = g.ub_w - 36 - 40, cwc = tx_w(s_url, s_url_cur, 14, 0), off = cwc > inw - 4 ? cwc - (inw - 4) : 0; int rel = mx - (g.ub_x + 36) + off;
                 for (int i = 0; i <= s_url_len; i++) { if (i < s_url_len && ((uint8_t)s_url[i] & 0xC0) == 0x80) continue; int d = tx_w(s_url, i, 14, 0) - rel; if (d < 0) d = -d; if (d < bd) { bd = d; best = i; } }
                 s_url_cur = best; }
         }
         return 0;
     }
-    s_url_focus = 0; s_url_all = 0;
+    s_url_focus = 0; s_url_all = 0; s_url_comp = 0; sug_cierra();           /* SOMA_820: fuera de la barra se cierra su lista */
     if (!in_r(mx, my, g.vx, g.vy, g.vw, g.vh)) return 0;
     if (wv_activo()) { (void)wv_click(mx, my, g.vx, g.vy, g.vw, g.vh); return 0; }   /* SOMA_289_VISOR */
     /* barra de desplazamiento */
@@ -1715,6 +1901,8 @@ void browser_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint3
             if (in_r(mx, my, g.ub_x + g.ub_w - 34, ny, 34, NAVB)) h = 4;
         }
         s_hover_ui = held ? -1 : h;
+        int f = sug_fila(&g, mx, my);                                     /* SOMA_820_HISTORIAL: resalte en la lista de la barra */
+        if (f >= 0) { if (f != s_sug_hl) { s_sug_hl = f; s_sug_gen++; } set_cursor(CURSOR_HAND); return; }
     }
     if (s_cm_open) {                                                      /* PARCHE 085: resalte en el menu */
         int x, y, h; cm_geom(&x, &y, &h, (int)win_x, (int)win_y, (int)win_w, (int)win_h);
@@ -1935,5 +2123,74 @@ int browser_campos_prueba(char *o, uint32_t cap)
     wu_copy(q, bien == total ? "BIEN: " : "MAL: ", r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
     char nb[8]; nb[0] = (char)('0' + bien); nb[1] = 0; wu_copy(q, nb, r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
     wu_copy(q, " de 8 (palabra, pegar, Mayus+flecha, cortar, escribir, varias lineas, contrasena, arrastrar)", r);
+    return bien == total;
+}
+
+/* SOMA_820_HISTORIAL: 'navegador historial': de punta a punta. Visita dos paginas, mira el historial y su archivo, escribe en la
+ * barra (sugerencias, flecha abajo e Intro, completar), abre la pagina del historial y la borra con su enlace. Deja el historial
+ * como estaba. */
+static int sp_espera_url(const char *frag, uint32_t ms)
+{
+    for (uint32_t t = 0; t < ms; t += 50) {
+        thread_sleep(50);
+        if (!browser_is_loading() && s_qh == s_qt && !s_job_busy && s_pg && s_pg->phase == WP_IDLE && wu_find(s_pg->url, frag)) return 1;
+    }
+    return 0;
+}
+static void sp_teclea(const char *t) { for (; *t; t++) browser_handle_key(*t); }
+int browser_hist_prueba(char *o, uint32_t cap)
+{
+    int bien = 0, total = 0;
+    if (cap) o[0] = 0;
+    gui_open_browser("about:blank"); thread_sleep(800);
+    for (int i = 0; i < 100 && !s_hist_cargado; i++) thread_sleep(50);
+    struct wh *copia = (struct wh *)kmalloc(sizeof *copia);
+    if (!copia) { wu_copy(o, "MAL: sin memoria", cap); return 0; }
+    hist_toma(); *copia = s_hist; wh_borra(&s_hist); hist_suelta(); s_hist_ult[0] = 0;
+    static const char A[] = "<!DOCTYPE html><title>Pagina Alfa</title><p>alfa</p>", B[] = "<!DOCTYPE html><title>Beta</title><p>beta</p>";
+    (void)vfs_write("/tmp/h820a.html", A, sizeof A - 1); (void)vfs_write("/tmp/h820b.html", B, sizeof B - 1);
+    browser_load_url("file:///tmp/h820a.html"); int ok1 = sp_espera_url("h820a", 15000); thread_sleep(400);
+    browser_load_url("file:///tmp/h820b.html"); int ok2 = sp_espera_url("h820b", 15000); thread_sleep(400);
+    total++;
+    if (ok1 && ok2 && s_hist.n == 2 && wu_find(s_hist.e[0].url, "h820b") && wu_streq(s_hist.e[0].tit, "Beta") && wu_streq(s_hist.e[1].tit, "Pagina Alfa")) bien++;
+    else { kprint("[820] apuntar: n="); kprint_dec((uint32_t)s_hist.n); kprint(ok1 && ok2 ? "" : " (no cargaron)"); kprint("\n"); }
+    uint32_t g0 = s_hist_guardados;
+    for (int i = 0; i < 120 && s_hist_guardados == g0; i++) thread_sleep(50);
+    { uint32_t l = 0; char *a = vfs_read_alloc(HIST_RUTA, &l); total++;
+      if (a && wu_find(a, "h820b.html\tBeta") && wu_find(a, "Pagina Alfa")) bien++; else kprint("[820] el archivo del historial no tiene las dos\n");
+      if (a) kfree(a); }
+    /* la barra: "alfa" sugiere la pagina Alfa; flecha abajo e Intro van alli */
+    s_url_focus = 1; s_url_all = 1; s_url_cur = s_url_len; s_url_comp = 0; sug_cierra();
+    sp_teclea("alfa");
+    total++;
+    if (s_sug_vis && s_sug_n == 1 && wu_find(s_sug[0].url, "h820a") && wu_streq(s_url, "alfa")) bien++; else { kprint("[820] sugerencias: "); kprint_dec((uint32_t)s_sug_n); kprint(" '"); kprint(s_url); kprint("'\n"); }
+    browser_handle_key(14); browser_handle_key(13);
+    total++; if (sp_espera_url("h820a", 15000) && !s_sug_vis) bien++; else kprint("[820] flecha abajo e Intro no fueron a la sugerencia\n");
+    thread_sleep(400);
+    /* completar: "/tmp/h820" ya es una direccion visitada */
+    s_url_focus = 1; s_url_all = 1; s_url_cur = s_url_len; s_url_comp = 0; sug_cierra();
+    sp_teclea("/tmp/h820");
+    total++;
+    if (s_url_comp == 9 && wu_strlen(s_url) > 9 && wu_find(s_url, "/tmp/h820") == s_url) bien++; else { kprint("[820] completar: '"); kprint(s_url); kprint("'\n"); }
+    browser_handle_key(8);
+    total++; if (s_url_comp == 0 && wu_streq(s_url, "/tmp/h820")) bien++; else { kprint("[820] borrar lo completado: '"); kprint(s_url); kprint("'\n"); }
+    browser_handle_key(27); browser_handle_key(27);
+    /* la pagina del historial */
+    hist_abre();
+    total++;
+    if (sp_espera_url("historial_web.html", 15000)) {
+        uint32_t l = 0; char *a = vfs_read_alloc(HIST_PAG, &l);
+        if (a && wu_find(a, "Pagina Alfa") && wu_find(a, "<h2>Hoy</h2>") && wu_find(a, "?borrar")) bien++; else kprint("[820] la pagina del historial no tiene lo visitado\n");
+        if (a) kfree(a);
+    } else kprint("[820] la pagina del historial no se abrio\n");
+    browser_load_url(HIST_URL "?borrar");
+    for (int i = 0; i < 200 && s_hist.n; i++) thread_sleep(50);
+    total++; if (s_hist.n == 0 && sp_espera_url("historial_web.html", 10000) && !wu_find(s_pg->url, "?borrar")) bien++; else { kprint("[820] borrar: n="); kprint_dec((uint32_t)s_hist.n); kprint("\n"); }
+    hist_toma(); s_hist = *copia; s_hist.gen++; hist_suelta(); s_hist_ult[0] = 0; kfree(copia);   /* el historial de verdad, como estaba */
+    hist_guarda();
+    char *q = o; uint32_t r = cap;
+    wu_copy(q, bien == total ? "BIEN: " : "MAL: ", r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
+    char nb[4]; nb[0] = (char)('0' + bien); nb[1] = 0; wu_copy(q, nb, r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
+    wu_copy(q, " de 8 (apuntar, guardar, sugerir, elegir, completar, borrar lo completado, pagina, borrar el historial)", r);
     return bien == total;
 }

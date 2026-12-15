@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-633 documentos.
+634 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 820 | [historial del navegador y barra de direcciones que sugiere](PARCHE_820_HISTORIAL.md) |
 | 819 | [seleccionar, copiar, cortar y pegar en los campos de texto del navegador](PARCHE_819_CAMPOS.md) |
 | 818 | [seleccionar y copiar texto en el navegador](PARCHE_818_SELECCION.md) |
 | 817 | [el ACPI del Dell OptiPlex 5090 carga entero](PARCHE_817_ACPI_APARTE.md) |

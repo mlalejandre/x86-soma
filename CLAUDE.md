@@ -498,6 +498,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   texto normalizado); un cambio sube `wdoc.sel_gen`, que entra en `wl_inner_gen` para repintar.  <!-- SOMA_818_SELECCION -->
 - **819** campos de texto del navegador: `wnode.sel_anc` (ancla + 1) con `sel` (cursor); `text_edit` recibe los modificadores;
   cortar y pegar son las teclas `WPK_CORTAR`/`WPK_PEGAR`. Una contrasena nunca sale por `wp_sel_text`.  <!-- SOMA_819_CAMPOS -->
+- **820** historial del navegador: `web_hist.c` (puro, probado en el anfitrion); lo apunta y guarda el hilo trabajador
+  (`hist_apunta`), nunca el del escritorio; la lista va con `hist_toma`/`hist_suelta`.  <!-- SOMA_820_HISTORIAL -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).
