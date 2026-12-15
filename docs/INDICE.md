@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-638 documentos.
+639 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 825 | [el botón de descargas del navegador](PARCHE_825_DESCARGAS.md) |
 | 824 | [el navegador guarda y rellena las contraseñas](PARCHE_824_CLAVES.md) |
 | 823 | [subir archivos desde el navegador](PARCHE_823_SUBIR.md) |
 | 822 | [pestañas como en Chrome](PARCHE_822_PESTANAS.md) |

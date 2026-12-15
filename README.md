@@ -819,6 +819,7 @@ Y marcadores, con su barra y su página (821); ver `docs/PARCHE_821_MARCADORES.m
 Pestañas como en Chrome: 20, reabrir, de fondo y la sesión (822); ver `docs/PARCHE_822_PESTANAS.md`.  <!-- SOMA_822_PESTANAS -->
 Se pueden subir archivos en los formularios (823); ver `docs/PARCHE_823_SUBIR.md`.  <!-- SOMA_823_SUBIR -->
 El navegador guarda y rellena las contraseñas, cifradas con el llavero (824); ver `docs/PARCHE_824_CLAVES.md`.  <!-- SOMA_824_CLAVES -->
+Botón y panel de descargas en el navegador (825); ver `docs/PARCHE_825_DESCARGAS.md`.  <!-- SOMA_825_DESCARGAS -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

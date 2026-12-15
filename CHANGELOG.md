@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_825_DESCARGAS -->
+### Navegador: botón y panel de descargas (825)
+- Junto a la barra de direcciones, con el progreso; el panel enseña las últimas, las abre, las pausa o las reanuda, y lleva a la
+  carpeta y al Gestor. Ver `docs/PARCHE_825_DESCARGAS.md`.
+
 <!-- SOMA_824_CLAVES -->
 ### Navegador: guarda y rellena las contraseñas (824)
 - Al entrar en un sitio ofrece guardar la contraseña (Guardar / Nunca / Ahora no) y la rellena la próxima vez. Van cifradas con

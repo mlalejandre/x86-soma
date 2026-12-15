@@ -1188,6 +1188,13 @@ static int cmd_navegador(const char *args, char *out_buf, uint32_t max_out)
         soma_str_put(out_buf, max_out, &p, "Hecho.");
         return 1;
     }
+    if (args && args[0] == 'd' && args[1] == 'e' && args[2] == 's') {   /* SOMA_825_DESCARGAS: "navegador descargas <url>" (prueba) */
+        int browser_dl_prueba(const char *url, char *o, uint32_t cap); char r[200]; const char *u = args + 10; while (*u == ' ') u++;
+        browser_dl_prueba(u, r, sizeof r);
+        kprint("navegador descargas: "); kprint(r); kprint("\n");
+        soma_str_put(out_buf, max_out, &p, r);
+        return 1;
+    }
     if (args && args[0] == 'c' && args[1] == 'l' && args[2] == 'a') {   /* SOMA_824_CLAVES: "navegador claves <url>" (prueba) */
         int browser_claves_prueba(const char *url, char *o, uint32_t cap); char r[200]; const char *u = args + 6; while (*u == ' ') u++;
         browser_claves_prueba(u, r, sizeof r);

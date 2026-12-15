@@ -11,6 +11,7 @@
 #include "web_marc.h"                                   /* SOMA_821_MARCADORES */
 #include "web_claves.h"                                 /* SOMA_824_CLAVES */
 #include "llavero.h"
+#include "gestor_desc.h"                                /* SOMA_825_DESCARGAS */
 #include "hora.h"
 #include "acceso.h"                                    /* SOMA_823_SUBIR */
 #include "unidades.h"
@@ -180,6 +181,8 @@ static int s_cl_ok;                                              /* 1 = s_cl tie
 static uint32_t s_cl_seq, s_cl_gen, s_cl_guardados; static int s_cl_of;   /* la burbuja: 0 no, 1 guardar, 2 actualizar */
 static char s_cl_of_o[WC_LEN], s_cl_of_u[WC_LEN], s_cl_of_k[WC_LEN];
 static int s_sug_n, s_sug_hl, s_sug_vis, s_url_comp; static uint32_t s_sug_gen;
+static int64_t s_dl_desde = -1;                                   /* SOMA_825_DESCARGAS: se abrio el navegador (UTC); el boton, con descargas de despues */
+static int s_dl_hay, s_dl_abierto; static uint32_t s_dl_ver; static uint64_t s_dl_auto_ms; static uint32_t s_dl_ult_id;
 /* SOMA_823_SUBIR: el selector de archivos para un <input type=file> */
 #define PK_MAX 200
 struct pk_ent { char nom[96]; uint8_t dir, marca; uint32_t tam; };
@@ -1180,7 +1183,7 @@ static void ensure_init(void)
 
 static int s_font;
 static int s_hover_ui = -1;        /* elemento de la interfaz bajo el puntero: 0..3 botones, 4 ir, 10+i pestana, 30+i cierre de pestana, 50 nueva pestana */
-struct geo { int vx, vy, vw, vh, tab_y, nav_y, stat_y, ub_x, ub_w, mb_y; };   /* mb_y: SOMA_821, la barra de marcadores (0 = no hay) */
+struct geo { int vx, vy, vw, vh, tab_y, nav_y, stat_y, ub_x, ub_w, mb_y, dl_x; };   /* dl_x: SOMA_825, el boton de descargas (0 = no hay) */   /* mb_y: SOMA_821, la barra de marcadores (0 = no hay) */
 #define MB_H 30
 static void sug_render(const struct geo *g);                     /* SOMA_820_HISTORIAL */
 static void ico_estrella(int x, int cy, uint32_t col, int llena); /* SOMA_821_MARCADORES */
@@ -1196,6 +1199,10 @@ static void cl_mira(void);                                       /* SOMA_824_CLA
 static void cl_render(const struct geo *g);
 static int cl_click(const struct geo *g, int mx, int my);
 static void cl_responde(int r);
+static void dl_mira(void);                                       /* SOMA_825_DESCARGAS */
+static void dl_boton(const struct geo *g, int ny);
+static void dl_panel(const struct geo *g);
+static int dl_clic(const struct geo *g, int mx, int my, int solo_mira);
 static int sug_fila(const struct geo *g, int mx, int my);
 
 static void geo_of(struct geo *g, int wx, int wy, int ww, int wh)
@@ -1204,6 +1211,7 @@ static void geo_of(struct geo *g, int wx, int wy, int ww, int wh)
     g->mb_y = 0; if (s_marc.n > 0) { g->mb_y = g->nav_y + NAV_H; g->vy += MB_H; }   /* SOMA_821_MARCADORES: con marcadores, su barra */
     g->vw = ww; g->stat_y = wy + wh - STAT_H; g->vh = g->stat_y - g->vy; if (g->vh < 32) g->vh = 32;
     g->ub_x = wx + 10 + 4 * NAVSTEP + 2; g->ub_w = (wx + ww - 10) - g->ub_x; if (g->ub_w < 60) g->ub_w = 60;
+    g->dl_x = 0; if (s_dl_hay && g->ub_w > 200) { g->ub_w -= NAVSTEP + 4; g->dl_x = g->ub_x + g->ub_w + 6; }   /* SOMA_825: sitio para su boton */
 }
 static int tab_width(int ww) { int t = (ww - 20 - 34) / (s_ntabs ? s_ntabs : 1); return t > 210 ? 210 : (t < 40 ? 40 : t); }
 static int in_r(int px, int py, int x, int y, int w, int h) { return px >= x && py >= y && px < x + w && py < y + h; }
@@ -1678,6 +1686,8 @@ static uint64_t browser152_key(int ww, int wh)
     MIX(s_marc.gen); MIX(s_marc.n);                                 /* SOMA_821_MARCADORES */
     MIX(s_pk_open); MIX(s_pk_gen); MIX(s_pk_listo); MIX(s_pk_n);     /* SOMA_823_SUBIR */
     MIX(s_cl_gen); MIX(s_cl_of);                                     /* SOMA_824_CLAVES */
+    dl_mira(); MIX(s_dl_ver); MIX(s_dl_abierto); MIX(s_dl_hay);       /* SOMA_825_DESCARGAS */
+    if (s_dl_abierto && s_dl_auto_ms) MIX((web_now_ms() - s_dl_auto_ms) / 4000);
     {
 #if defined(__x86_64__)
         uint32_t cs = s_r3 ? (web_r3_state() ? web_r3_state()->cl_seq : 0) : p->cl_seq;
@@ -1743,6 +1753,7 @@ void browser_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint3
     ensure_init(); if (!s_pg) return;
     struct wpage *p = s_pg; int wx = (int)win_x, wy = (int)win_y, ww = (int)win_w, wh = (int)win_h;
     r3_sync(p);                                                             /* SOMA_202 */
+    dl_mira();                                                              /* SOMA_825_DESCARGAS: antes de la geometria */
     media_check350(p);                                                      /* SOMA_350: clic en un <video> */
     if (wv_sync(p->title, p->url)) q_push(J_VISOR, 0, 0, 0, 0);            /* SOMA_289_VISOR: la pagina es un PDF o un .tex */
     s_win_x = win_x; s_win_y = win_y; s_win_w = win_w; s_win_h = win_h;
@@ -1824,6 +1835,7 @@ void browser_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint3
         fb_fill_rounded_rect(gx, gy, 24, 24, 12, s_hover_ui == 4 ? 0x000E7FD6 : (s_url_focus ? 0x000B6BCB : 0x00222B3D));
         ico_back(gx + 12, gy + 12, 0xFFFFFFFFu, 1);
     }
+    dl_boton(&g, ny);                                                     /* SOMA_825_DESCARGAS */
     fb_fill_rect((uint32_t)g.vx, (uint32_t)(g.vy - 2), (uint32_t)g.vw, 2, 0x00141926);
     if (busy) { int pw = (g.vw * (p->progress < 5 ? 5 : p->progress > 100 ? 100 : p->progress)) / 100; fb_fill_rect((uint32_t)g.vx, (uint32_t)(g.vy - 2), (uint32_t)pw, 2, C_CYA); }
 
@@ -1929,7 +1941,7 @@ tras_pagina:
         fb_reset_clip();
     }
     { struct geo gs; geo_of(&gs, wx, wy, ww, wh); mb_render(&gs, wx, ww); sug_render(&gs); }   /* SOMA_821: barra de marcadores; SOMA_820: sugerencias */
-    { struct geo gc; geo_of(&gc, wx, wy, ww, wh); cl_mira(); cl_render(&gc); }   /* SOMA_824_CLAVES: la burbuja de guardar la contrasena */
+    { struct geo gc; geo_of(&gc, wx, wy, ww, wh); cl_mira(); cl_render(&gc); dl_panel(&gc); }   /* SOMA_824: guardar la contrasena; SOMA_825: descargas */
     pk_mira(); pk_render(wx, wy, ww, wh);                                 /* SOMA_823_SUBIR: el selector de archivos */
     cm_render(wx, wy, ww, wh);                                            /* PARCHE 085 */
     savedlg_render(wx, wy, ww, wh);
@@ -2214,6 +2226,7 @@ int browser_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y,
     if (savedlg_click(mx, my, wx, wy, ww, wh)) return 0;                 /* PARCHE 085: dialogo y menu primero */
     if (pk_click(mx, my, wx, wy, ww, wh)) return 0;                      /* SOMA_823_SUBIR: el selector de archivos es modal */
     if (cl_click(&g, mx, my)) return 0;                                  /* SOMA_824_CLAVES */
+    if (dl_clic(&g, mx, my, 0)) return 0;                                /* SOMA_825_DESCARGAS: su boton y su panel */
     if (cm_click(mx, my, wx, wy, ww, wh)) return 0;
     {   /* SOMA_820_HISTORIAL: un clic en una sugerencia de la barra */
         int f = sug_fila(&g, mx, my);
@@ -2324,6 +2337,7 @@ void browser_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint3
             else if (in_r(mx, my, g.ub_x, ny, g.ub_w, NAVB)) h = 6;                           /* la barra de direcciones */
         }
         if (h < 0 && g.mb_y && my >= g.mb_y && my < g.mb_y + MB_H) h = mb_clic(&g, mx, my, 2);   /* SOMA_821: resalte en la barra de marcadores */
+        { int d = dl_clic(&g, mx, my, 1); if (d >= 0) h = d; }                                   /* SOMA_825: el boton y el panel de descargas */
         s_hover_ui = held ? -1 : h;
         int f = sug_fila(&g, mx, my);                                     /* SOMA_820_HISTORIAL: resalte en la lista de la barra */
         if (f >= 0) { if (f != s_sug_hl) { s_sug_hl = f; s_sug_gen++; } set_cursor(CURSOR_HAND); return; }
@@ -3062,5 +3076,147 @@ int browser_claves_prueba(const char *url, char *o, uint32_t cap)
     wu_copy(q, bien == total ? "BIEN: " : "MAL: ", r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
     char nb[4]; nb[0] = (char)('0' + bien); nb[1] = 0; wu_copy(q, nb, r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
     wu_copy(q, " de 6 (ofrecer, guardar, archivo, rellenar, no repetir, pagina sin la contrasena)", r);
+    return bien == total;
+}
+
+/* ------------------------------------------------------------ SOMA_825_DESCARGAS: el boton de descargas, como el de Chrome
+ * Sale a la derecha de la barra de direcciones en cuanto hay una descarga empezada desde que se abrio el navegador (antes, la
+ * ventana es la de siempre). Un aro dice cuanto llevan las que bajan. Al empezar una, se abre solo su panel unos segundos. El
+ * panel: las ultimas cinco (nombre y como van); un clic en una acabada la abre con su aplicacion; Pausa/Seguir; abajo, "Abrir la
+ * carpeta" y "Ver todas" (el Gestor de descargas). */
+#define DL_N 5
+#define DL_W 380
+#define DL_FH 50
+static struct gd_info s_dl[DL_N]; static int s_dl_n;
+static void dl_mira(void)                                          /* hilo de la interfaz, al pintar: barato si nada cambio */
+{
+    if (s_dl_desde < 0) s_dl_desde = hora_utc_seg();
+    uint32_t v = gd_version(); if (v == s_dl_ver) return;
+    s_dl_ver = v; s_dl_n = 0;
+    for (int i = 0; i < gd_n() && s_dl_n < DL_N; i++) {
+        if (gd_info_i(i, &s_dl[s_dl_n]) != 0) break;
+        if (s_dl[s_dl_n].creada >= s_dl_desde - 2) s_dl_n++;
+    }
+    s_dl_hay = s_dl_n > 0;
+    if (s_dl_n && s_dl[0].id != s_dl_ult_id) { s_dl_ult_id = s_dl[0].id; s_dl_abierto = 1; s_dl_auto_ms = web_now_ms(); }   /* una nueva: el panel, un momento */
+}
+static int dl_progreso(void)                                       /* 0..1000 de las que bajan; -1 = ninguna */
+{
+    uint64_t h = 0, t = 0; int a = 0;
+    for (int i = 0; i < s_dl_n; i++) if (s_dl[i].estado == GD_BAJANDO || s_dl[i].estado == GD_ESPERA) { a = 1; h += s_dl[i].hecho; t += s_dl[i].total; }
+    if (!a) return -1;
+    return t ? (int)(h * 1000u / t) : 0;
+}
+static void dl_boton(const struct geo *g, int ny)
+{
+    if (!g->dl_x) return;
+    int x = g->dl_x, cx = x + NAVB / 2, cy = ny + NAVB / 2, pr = dl_progreso();
+    if (s_hover_ui == 7 || s_dl_abierto) fb_fill_rounded_rect(x, ny, NAVB, NAVB, NAVB / 2, C_HOVER);
+    uint32_t col = pr >= 0 ? (0xFF000000u | C_CYA) : 0xFFE2E8F0u;
+    fb_line_aa(cx * 16, (cy - 7) * 16, cx * 16, (cy + 3) * 16, 24, col);
+    fb_line_aa((cx - 5) * 16, (cy - 2) * 16, cx * 16, (cy + 3) * 16, 24, col); fb_line_aa((cx + 5) * 16, (cy - 2) * 16, cx * 16, (cy + 3) * 16, 24, col);
+    fb_line_aa((cx - 7) * 16, (cy + 7) * 16, (cx + 7) * 16, (cy + 7) * 16, 24, col);
+    if (pr >= 0) {                                                 /* el aro: un arco de puntos hasta donde va */
+        static const int8_t C[24][2] = { {0,-13},{3,-13},{6,-11},{9,-9},{11,-6},{13,-3},{13,0},{13,3},{11,6},{9,9},{6,11},{3,13},{0,13},{-3,13},{-6,11},{-9,9},{-11,6},{-13,3},{-13,0},{-13,-3},{-11,-6},{-9,-9},{-6,-11},{-3,-13} };
+        int hasta = pr * 24 / 1000;
+        for (int i = 0; i < 24; i++) fb_fill_rrect_aa(cx + C[i][0] - 1, cy + C[i][1] - 1, 3, 3, 1, i < hasta ? (0xFF000000u | C_CYA) : 0xFF2A3446u);
+    }
+}
+static void dl_tam(uint64_t t, char *o, uint32_t cap)
+{
+    uint64_t v; const char *u; int dec = 0;
+    if (t >= 1024ull * 1024 * 1024) { v = t * 10 / (1024ull * 1024 * 1024); u = " GB"; dec = 1; } else if (t >= 1024 * 1024) { v = t * 10 / (1024 * 1024); u = " MB"; dec = 1; } else if (t >= 1024) { v = t / 1024; u = " KB"; } else { v = t; u = " B"; }
+    char b[24]; int n = 0; uint64_t e = dec ? v / 10 : v; do { b[n++] = (char)('0' + e % 10); e /= 10; } while (e);
+    uint32_t p = 0; while (n && p + 1 < cap) o[p++] = b[--n];
+    if (dec && p + 3 < cap) { o[p++] = ','; o[p++] = (char)('0' + v % 10); }
+    o[p] = 0; wu_copy(o + p, u, cap - p);
+}
+static void dl_estado(const struct gd_info *d, char *o, uint32_t cap)
+{
+    char a[24], b[24]; o[0] = 0;
+    switch (d->estado) {
+    case GD_HECHA: dl_tam(d->total ? d->total : d->hecho, a, sizeof a); wu_copy(o, "Hecha \302\267 ", cap); { uint32_t l = wu_strlen(o); wu_copy(o + l, a, cap - l); } break;
+    case GD_PAUSA: wu_copy(o, "En pausa", cap); break;
+    case GD_ERROR: wu_copy(o, d->err[0] ? d->err : "Error", cap); break;
+    case GD_CANCELADA: wu_copy(o, "Cancelada", cap); break;
+    default: {
+        dl_tam(d->hecho, a, sizeof a);
+        if (d->total) { dl_tam(d->total, b, sizeof b); int pc = (int)(d->hecho * 100 / d->total); char n[8]; int k = 0; char r[8]; do { r[k++] = (char)('0' + pc % 10); pc /= 10; } while (pc); int j = 0; while (k) n[j++] = r[--k]; n[j] = 0;
+            wu_copy(o, n, cap); uint32_t l = wu_strlen(o); wu_copy(o + l, " % \302\267 ", cap - l); l = wu_strlen(o); wu_copy(o + l, a, cap - l); l = wu_strlen(o); wu_copy(o + l, " de ", cap - l); l = wu_strlen(o); wu_copy(o + l, b, cap - l); }
+        else { wu_copy(o, d->estado == GD_ESPERA ? "Esperando \302\267 " : "Bajando \302\267 ", cap); uint32_t l = wu_strlen(o); wu_copy(o + l, a, cap - l); }
+    } }
+}
+static void dl_geom(const struct geo *g, int *x, int *y, int *h) { *x = g->dl_x + NAVB - DL_W; *y = g->nav_y + NAV_H - 4; *h = s_dl_n * DL_FH + 62; }
+static void dl_panel(const struct geo *g)
+{
+    if (!g->dl_x || !s_dl_abierto) return;
+    if (s_dl_auto_ms && web_now_ms() - s_dl_auto_ms > 4000 && s_hover_ui < 200) { s_dl_abierto = 0; s_dl_auto_ms = 0; return; }   /* el abierto solo se cierra solo */
+    int x, y, h; dl_geom(g, &x, &y, &h);
+    fb_draw_shadow(x, y, DL_W, h, 12, 20, 6, 0xA0000000u);
+    fb_fill_rrect_aa(x, y, DL_W, h, 12, 0xFF161D2Bu); fb_stroke_rrect_aa(x, y, DL_W, h, 12, 0xFF2A3446u);
+    fb_tr_exclude(x - 2, y - 2, DL_W + 4, h + 4);
+    for (int i = 0; i < s_dl_n; i++) {
+        const struct gd_info *d = &s_dl[i]; int ry = y + 8 + i * DL_FH;
+        if (s_hover_ui == 200 + i) fb_fill_rounded_rect(x + 6, ry, DL_W - 12, DL_FH - 4, 8, 0x00243352);
+        fb_stroke_rrect_aa(x + 18, ry + 10, 18, 24, 3, d->estado == GD_ERROR ? 0xFFF87171u : 0xFFAEB8C8u);
+        fb_set_clip(x + 48, ry, DL_W - 120, DL_FH); tx(x + 48, ry + 8, d->nombre, (int)wu_strlen(d->nombre), 13, C_TXT, 0);
+        char e[140]; dl_estado(d, e, sizeof e); tx(x + 48, ry + 26, e, (int)wu_strlen(e), 12, d->estado == GD_ERROR ? 0x00F87171 : C_DIM, 0); fb_reset_clip();
+        if (d->estado == GD_BAJANDO || d->estado == GD_ESPERA || d->estado == GD_PAUSA || d->estado == GD_ERROR) {
+            const char *b = d->estado == GD_BAJANDO || d->estado == GD_ESPERA ? "Pausa" : d->estado == GD_ERROR ? "Reintentar" : "Seguir";
+            int bw = tx_w(b, (int)wu_strlen(b), 12, 0) + 18;
+            fb_fill_rounded_rect(x + DL_W - 16 - bw, ry + 11, bw, 24, 12, 0x00222B3D); tx(x + DL_W - 16 - bw + 9, ry + 15, b, (int)wu_strlen(b), 12, C_TXT, 0);
+        }
+    }
+    int by = y + h - 46;
+    fb_fill_rounded_rect(x + 14, by, 150, 32, 16, 0x00222B3D); tx(x + 30, by + 8, "Abrir la carpeta", 16, 13, C_TXT, 0);
+    fb_fill_rounded_rect(x + DL_W - 124, by, 110, 32, 16, 0x000B6BCB); tx(x + DL_W - 110, by + 8, "Ver todas", 9, 13, 0x00FFFFFF, 0);
+}
+static int dl_clic(const struct geo *g, int mx, int my, int solo_mira)   /* solo_mira: codigo de resalte (7 boton, 200+i fila, -1) */
+{
+    int ny = g->nav_y + (NAV_H - NAVB) / 2;
+    if (g->dl_x && in_r(mx, my, g->dl_x, ny, NAVB, NAVB)) { if (solo_mira) return 7; s_dl_abierto = !s_dl_abierto; s_dl_auto_ms = 0; return 1; }
+    if (!g->dl_x || !s_dl_abierto) return solo_mira ? -1 : 0;
+    int x, y, h; dl_geom(g, &x, &y, &h);
+    if (!in_r(mx, my, x, y, DL_W, h)) { if (!solo_mira) s_dl_abierto = 0; return solo_mira ? -1 : 0; }   /* fuera: se cierra y el clic sigue */
+    if (solo_mira) { int i = (my - y - 8) / DL_FH; return my >= y + 8 && i >= 0 && i < s_dl_n ? 200 + i : 199; }
+    s_dl_auto_ms = 0;
+    int by = y + h - 46;
+    if (in_r(mx, my, x + 14, by, 150, 32)) { const char *c = s_dl_n && s_dl[0].ruta[0] ? s_dl[0].ruta : "/usuario/Descargas"; char d[GD_RUTA_MAX]; wu_copy(d, c, sizeof d); int l = (int)wu_strlen(d); while (l > 1 && d[l - 1] != '/') l--; if (l > 1) d[l - 1] = 0; gui_open_file_manager(d); s_dl_abierto = 0; return 1; }
+    if (in_r(mx, my, x + DL_W - 124, by, 110, 32)) { gui_open_descargas(); s_dl_abierto = 0; return 1; }
+    int i = (my - y - 8) / DL_FH; if (my < y + 8 || i < 0 || i >= s_dl_n) return 1;
+    const struct gd_info *d = &s_dl[i]; int ry = y + 8 + i * DL_FH;
+    if (mx > x + DL_W - 130 && my >= ry + 11 && my < ry + 35 && d->estado != GD_HECHA && d->estado != GD_CANCELADA) {
+        if (d->estado == GD_BAJANDO || d->estado == GD_ESPERA) gd_pausa(d->id); else gd_reanuda(d->id);
+        return 1;
+    }
+    if (d->estado == GD_HECHA && d->ruta[0]) { int gui_abre_archivo(const char *ruta); (void)gui_abre_archivo(d->ruta); s_dl_abierto = 0; }
+    return 1;
+}
+
+/* SOMA_825_DESCARGAS: 'navegador descargas <url de un archivo>' (tests/prueba_descargas_825.py) */
+int browser_dl_prueba(const char *url, char *o, uint32_t cap)
+{
+    int bien = 0, total = 0;
+    if (cap) o[0] = 0;
+    if (!url || !url[0]) { wu_copy(o, "uso: navegador descargas <url>", cap); return 0; }
+    gui_open_browser("about:blank"); thread_sleep(1000);
+    total++; { struct geo g; geo_of(&g, 0, 0, 1200, 800); if (!g.dl_x) bien++; else kprint("[825] el boton ya estaba sin descargas\n"); }
+    char u[300]; wu_copy(u, url, sizeof u);
+    browser_load_url(u);
+    for (int i = 0; i < 200 && !s_dl_hay; i++) thread_sleep(50);
+    struct geo g; geo_of(&g, 0, 0, 1200, 800);
+    total++; if (s_dl_hay && g.dl_x > 0 && s_dl_abierto) bien++; else kprint("[825] al empezar, ni boton ni panel\n");
+    int hecha = 0; for (int i = 0; i < 400 && !hecha; i++) { thread_sleep(50); dl_mira(); hecha = s_dl_n && s_dl[0].estado == GD_HECHA; }
+    total++;
+    if (hecha && s_dl[0].ruta[0] && vfs_size(s_dl[0].ruta) == (int)s_dl[0].total) bien++;
+    else { kprint("[825] no acabo: "); kprint(s_dl_n ? s_dl[0].ruta : "-"); kprint("\n"); }
+    char e[140]; if (s_dl_n) dl_estado(&s_dl[0], e, sizeof e); else e[0] = 0;
+    total++; if (wu_starts(e, "Hecha")) bien++; else { kprint("[825] estado: '"); kprint(e); kprint("'\n"); }
+    for (int i = 0; i < 160 && s_dl_abierto; i++) thread_sleep(50);
+    total++; if (!s_dl_abierto) bien++; else kprint("[825] el panel abierto solo no se cerro\n");
+    char *q = o; uint32_t r = cap;
+    wu_copy(q, bien == total ? "BIEN: " : "MAL: ", r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
+    char nb[4]; nb[0] = (char)('0' + bien); nb[1] = 0; wu_copy(q, nb, r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
+    wu_copy(q, " de 5 (sin boton al principio, boton y panel, acabada, estado, el panel se cierra)", r);
     return bien == total;
 }
