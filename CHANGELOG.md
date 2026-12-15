@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_823_SUBIR -->
+### Navegador: subir archivos en los formularios (823)
+- `<input type="file">` abre un selector de archivos de SOMA; lo elegido se envía en el formulario y lo ve el JavaScript
+  (`input.files`). Una página de la red solo puede leer lo que la persona eligió. Ver `docs/PARCHE_823_SUBIR.md`.
+
 <!-- SOMA_822_PESTANAS -->
 ### Navegador: pestañas como en Chrome (822)
 - Hasta 20 pestañas; Ctrl+Mayús+T reabre la cerrada; Ctrl+Tab, Ctrl+AvPág/RePág y Ctrl+1..9 cambian; Ctrl+clic en un enlace la

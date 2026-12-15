@@ -109,6 +109,8 @@ struct wd_canvas_hooks {
     int  (*page_img)(struct wdoc *d, struct wnode *img, const uint32_t **px, int *w, int *h, int *alpha);
 };
 extern struct wd_canvas_hooks wd_canvas;
+/* SOMA_823_SUBIR: los archivos elegidos en un <input type=file> (input.files para el JavaScript); lo pone web_page.c */
+extern int (*wd_archivo)(const struct wnode *n, int i, const char **nombre, uint32_t *tam, const char **tipo);
 void wd_set_attr(struct wdoc *d, struct wnode *n, const char *name, const char *val);
 void wd_del_attr(struct wnode *n, const char *name);
 int  wd_tag_of(const char *name, uint32_t n);

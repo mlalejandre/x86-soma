@@ -1417,6 +1417,7 @@ test:
 	python3 tests/test_fm_trabajo_762.py   # SOMA_762_MOTOR_ARCHIVOS: Archivos copia y mueve en segundo plano (SOMA_763: faltaba en make test)
 	python3 tests/test_fm_seleccion_763.py   # SOMA_763_SELECCION_MULTIPLE: Archivos con varios a la vez
 	python3 tests/test_arrastre_764.py   # SOMA_764_ARRASTRAR: arrastrar y soltar
+	python3 tests/test_subir_823.py   # SOMA_823_SUBIR: subir archivos desde el navegador
 	python3 tests/test_pestanas_822.py   # SOMA_822_PESTANAS: pestanas como en Chrome
 	python3 tests/test_marcadores_821.py   # SOMA_821_MARCADORES: marcadores del navegador
 	python3 tests/test_historial_820.py   # SOMA_820_HISTORIAL: historial y barra que sugiere

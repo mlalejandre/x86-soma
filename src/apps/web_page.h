@@ -66,6 +66,7 @@ struct wpage {
     struct { struct wnode *n; uint64_t at; const char *name; uint16_t ms; uint8_t kind; } aq188[48];
     int naq188;
     struct wnode *fdrag;                          /* SOMA_819_CAMPOS: campo de texto en el que se esta arrastrando para seleccionar */
+    struct wnode *pide_archivo; uint32_t pide_seq; char pide_acepta[96]; int pide_multi;   /* SOMA_823_SUBIR: un <input type=file> pide archivo */
 };
 
 struct wpage *wp_new(void);
@@ -98,6 +99,7 @@ const char *wp_status(const struct wpage *p);
 /* SOMA_818_SELECCION: seleccion de texto (hilo trabajador). kind = WSEL_*; px, py en coordenadas de pagina */
 int  wp_sel(struct wpage *p, int kind, int px, int py);
 int  wp_sel_text(struct wpage *p, char *out, uint32_t max);   /* bytes copiados (sin el 0 final) */
+int  wp_set_files(struct wpage *p, const char *rutas);        /* SOMA_823_SUBIR: lo elegido para el campo que lo pidio ("\n" entre rutas) */
 
 /* servicios aportados por quien enlaza (browser.c en el kernel; arnes en pruebas) */
 int  wp_fs_read(const char *path, char **out, uint32_t *len);         /* 0 = OK; *out con kmalloc */

@@ -622,7 +622,7 @@ static void repl_size(struct wlay *L, struct wbox *b, int cbw, int cbh, int *pw,
     case CTL_BTN_INPUT: { const char *t = wl_ctl_text(n); nw = textw(s, t, wu_strlen(t)); nh = lh; break; }
     case CTL_RANGE: nw = 129; nh = 16; break;
     case CTL_COLOR: nw = 38; nh = 15; break;
-    case CTL_FILE: nw = 200; nh = lh; break;
+    case CTL_FILE: nw = 260; nh = lh; break;                       /* SOMA_823_SUBIR: los textos en espanol son mas largos */
     case CTL_SELECT: {
         struct wnode *o[256]; int c = 0, mx = 0; opt_collect(n, o, &c, 256);
         for (int i = 0; i < c; i++) { const char *l = opt_label(o[i]); int t = textw(s, l, wu_strlen(l)); if (t > mx) mx = t; }
@@ -2790,8 +2790,13 @@ static void paint_ctl(struct wpt *P, struct wbox *b, int x, int y, int alpha)
         rrect(P, kx - 6, cy_ + ch / 2 - 6, 12, 12, 6, mul_alpha(0xFF2563EBu, alpha)); break; }
     case CTL_COLOR: { const char *v = n->value ? n->value : wd_attr(n, "value"); rrect(P, cx_, cy_, cw, ch, 2, mul_alpha(parse_hex_attr(v), alpha)); break; }
     case CTL_FILE: {
-        fillr(P, cx_, cy_, 90, ch, mul_alpha(0xFFE9EAEDu, alpha)); wf_draw(cx_ + 6, cy_ + (ch - (asc + dsc)) / 2 + asc, "Choose file", 11, px, 0x222222, fl, alpha);
-        wf_draw(cx_ + 98, cy_ + (ch - (asc + dsc)) / 2 + asc, "No file chosen", 14, px, 0x666666, fl, alpha); break; }
+        /* SOMA_823_SUBIR: en espanol, como Chrome en espanol, y con lo elegido */
+        const char *bt = wd_attr(n, "multiple") ? "Elegir archivos" : "Elegir archivo"; int bw = textw(s, bt, wu_strlen(bt)) + 14;
+        const char *el = n->value && n->value[0] ? n->value : "Ning\303\272n archivo seleccionado";
+        fillr(P, cx_, cy_, bw, ch, mul_alpha(0xFFE9EAEDu, alpha)); wf_draw(cx_ + 7, cy_ + (ch - (asc + dsc)) / 2 + asc, bt, wu_strlen(bt), px, 0x222222, fl, alpha);
+        struct wpt Q = *P; clip_isect(&Q, cx_, cy_, cw, wmax(ch, 1));
+        wf_draw(cx_ + bw + 8, cy_ + (ch - (asc + dsc)) / 2 + asc, el, wu_strlen(el), px, n->value && n->value[0] ? 0x222222 : 0x666666, fl, alpha);
+        clip_apply(P); break; }
     default:
         if (n->tag == WT_VIDEO || n->tag == WT_AUDIO || n->tag == WT_IFRAME) {
             fillr(P, cx_, cy_, cw, ch, mul_alpha(n->tag == WT_IFRAME ? 0xFFF4F4F4u : 0xFF111111u, alpha));

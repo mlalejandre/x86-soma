@@ -50,6 +50,7 @@ static int32_t g_acc_seen, g_scroll_pend;           /* desplazamientos pedidos p
 static uint8_t *g_save; static uint32_t g_save_len, g_save_cap, g_saves; static uint64_t g_save_ms;   /* cookies + almacenamiento del ultimo proceso */
 static uint32_t g_blob_seq; static uint8_t *g_blob; static uint32_t g_blob_len;                        /* pixeles pedidos con W3C_GET_IMG */
 static int g_vw_ok[2], g_vh_ok[2];                  /* tamanos de vista pedidos por el nucleo (el actual y el anterior): un fotograma no puede ser mayor */
+static char g_elegidas[16][256]; static int g_nelegidas;       /* SOMA_823_SUBIR: ver web_r3_permite */
 static volatile int g_local_ok;                     /* la pagina pedida por el USUARIO es local: solo entonces el proceso puede pedir archivos */
 static int url_is_local(const char *u) { return u && ((u[0] == 'f' && u[1] == 'i' && u[2] == 'l' && u[3] == 'e' && u[4] == ':') || (u[0] == 'a' && u[1] == 'b' && u[2] == 'o' && u[3] == 'u' && u[4] == 't' && u[5] == ':') || u[0] == '/'); }
 #define ST_HDR ((uint32_t)offsetof(struct w3_state, reply))
@@ -177,6 +178,7 @@ uint32_t web_r3_send(int op, const int32_t *a, int na, const void *data, uint32_
 {
     if (!g_up || len > W3_CMD_DATA_MAX) return 0;
     if ((op == W3C_INIT || op == W3C_VIEWPORT) && na >= 2) { g_vw_ok[1] = g_vw_ok[0]; g_vh_ok[1] = g_vh_ok[0]; g_vw_ok[0] = a[0]; g_vh_ok[0] = a[1]; }
+    if (op == W3C_NAVIGATE) g_nelegidas = 0;                                /* SOMA_823_SUBIR: otra pagina, otros permisos */
     if (op == W3C_NAVIGATE) { char u[8]; uint32_t i = 0; for (; i < 7 && i < len; i++) u[i] = ((const char *)data)[i]; u[i] = 0; g_local_ok = url_is_local(u); }
     if (op == W3C_HISTORY) g_local_ok = (na >= 2 && a[1] == 1);          /* a[1] = 1: la interfaz sabe que esa entrada del historial es local */
     struct qcmd *c;
@@ -482,13 +484,26 @@ int64_t web_r3_sys_fs(int proc_idx, uint64_t what)
      * de la red no puede leer el disco. La unica excepcion son las autoridades de certificacion anadidas por el usuario (publicas). */
     static const char pem[] = "/etc/tls_confianza.pem"; int is_pem = 1;
     for (uint32_t i = 0; i < sizeof pem; i++) if (path[i] != pem[i]) { is_pem = 0; break; }
-    if (!is_pem && !g_local_ok) return -1;
+    int elegida = 0;                                                   /* SOMA_823_SUBIR: un archivo que la persona eligio para subirlo */
+    for (int k = 0; k < g_nelegidas && !elegida; k++) { int i = 0; while (path[i] && path[i] == g_elegidas[k][i]) i++; elegida = !path[i] && !g_elegidas[k][i]; }
+    if (!is_pem && !g_local_ok && !elegida) return -1;
     uint32_t len = 0; char *d = vfs_read_alloc(path, &len);          /* y aun asi con la politica del hilo del navegador: sin secretos */
     if (!d) return -1;
     int64_t r = -1;
     if (len && len <= W3_FILE_MAX && in_write(W3_FILE_OFF, d, len) == 0) r = (int64_t)len;
     kfree(d);
     return r;
+}
+
+/* SOMA_823_SUBIR: las rutas que la persona elige en el selector de archivos (para un <input type=file>). Solo esas puede leer el
+ * proceso aunque la pagina sea de la red. Se olvidan al cambiar de pagina (cuando la interfaz pide otra navegacion) */
+void web_r3_permite(const char *ruta)
+{
+    if (!ruta || ruta[0] != '/') return;
+    uint32_t l = 0; while (ruta[l]) l++;
+    if (l >= sizeof g_elegidas[0]) return;
+    if (g_nelegidas == 16) { for (int k = 1; k < 16; k++) memcpy(g_elegidas[k - 1], g_elegidas[k], sizeof g_elegidas[0]); g_nelegidas--; }
+    memcpy(g_elegidas[g_nelegidas++], ruta, l + 1);
 }
 
 /* ---------------------------------------------------------------- prueba sin interfaz: `webr3 <url>` */

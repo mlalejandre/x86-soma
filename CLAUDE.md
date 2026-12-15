@@ -504,6 +504,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   siempre no cambia; las paginas de SOMA (historial, marcadores) se abren con `pag_abre`.  <!-- SOMA_821_MARCADORES -->
 - **822** pestanas: una con `hpos == -1` y direccion aun no se ha cargado (de fondo o de la sesion); `tab_load` la carga. Si
   `MAX_TABS` pasa de 20, cambia los codigos de resalte (`10+i`, `30+i`, `50`).  <!-- SOMA_822_PESTANAS -->
+- **823** subir archivos: el proceso del navegador solo lee del disco con la pagina local, o lo que la persona eligio
+  (`web_r3_permite`, se olvida al navegar). No abrir esa puerta para nada mas.  <!-- SOMA_823_SUBIR -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

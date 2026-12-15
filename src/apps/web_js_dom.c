@@ -769,7 +769,15 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         if (n->type == WN_TEXT || n->type == WN_COMMENT) return jint(js_u16len_n(n->name, n->tlen));      /* SOMA_185: unidades UTF-16 */
         if (n->tag == WT_SELECT) { struct wnode *o[256]; int c = 0; opt_collect(n, o, &c, 256); return jint(c); }
         { struct wnode *buf[512]; int c = 0; collect_controls(n, buf, &c, 512); return jint(c); }
-    case P_FILES: return jobjv(js_arr_new(rt, 0));
+    case P_FILES: {                                                /* SOMA_823_SUBIR: los elegidos (nombre, tamano, tipo) */
+        jobj *a = js_arr_new(rt, 0); const char *nom, *tipo; uint32_t tam;
+        for (int i = 0; wd_archivo && i < 16 && wd_archivo(n, i, &nom, &tam, &tipo); i++) {
+            jobj *o = js_obj_new(rt, rt->p_object);
+            js_set_c(rt, o, "name", S(rt, nom)); js_set_c(rt, o, "size", jnum(f64_from_i64((int64_t)tam))); js_set_c(rt, o, "type", S(rt, tipo));
+            js_set_c(rt, o, "lastModified", jnum(f64_from_i64((int64_t)web_now_ms())));
+            js_arr_push(rt, a, jobjv(o));
+        }
+        return jobjv(a); }
     case P_SELSTART: case P_SELEND: { jv tmp = jundef(); const char *v = ctl_value(rt, n, &tmp); int len = (int)wu_strlen(v); if (set) { n->sel = (int32_t)f64_to_i64(js_tonum(rt, a0)); return jundef(); } return jint(n->sel > 0 && n->sel <= len ? n->sel : (magic == P_SELEND ? len : len)); }
     case P_VALIDITY: { jobj *o = js_obj_new(rt, rt->p_object); js_set_c(rt, o, "valid", jbool(1)); js_set_c(rt, o, "valueMissing", jbool(0)); return jobjv(o); }
     case P_WILLVALIDATE: return jbool(1);

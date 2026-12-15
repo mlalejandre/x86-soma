@@ -10,6 +10,9 @@
 #include "web_hist.h"                                   /* SOMA_820_HISTORIAL */
 #include "web_marc.h"                                   /* SOMA_821_MARCADORES */
 #include "hora.h"
+#include "acceso.h"                                    /* SOMA_823_SUBIR */
+#include "unidades.h"
+#include "exfat.h"
 #include "web_page.h"
 #include "web_font.h"
 #include "fb.h"
@@ -147,7 +150,7 @@ static void on_gui_stack(void (*fn)(void *), void *arg)
 
 /* ------------------------------------------------------------ estado */
 struct tab { char url[2048]; char title[64]; int scroll; struct wp_hist hist[WP_HIST]; int hn, hpos; };
-enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST, J_MARC, J_MARCPAG, J_MARCQ, J_REABRE, J_FONDO, J_SESION, J_PRUEBA_SES };   /* SOMA_822: J_REABRE, J_FONDO, J_SESION */   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST; SOMA_821: J_MARC, J_MARCPAG */
+enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST, J_MARC, J_MARCPAG, J_MARCQ, J_REABRE, J_FONDO, J_SESION, J_PRUEBA_SES, J_PKDIR, J_FILES };   /* SOMA_823: J_PKDIR, J_FILES */   /* SOMA_822: J_REABRE, J_FONDO, J_SESION */   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST; SOMA_821: J_MARC, J_MARCPAG */
 struct job { int type, a, b, c; char *s; };
 
 static struct wpage *s_pg;
@@ -171,6 +174,12 @@ static char s_url[2048]; static int s_url_len, s_url_cur, s_url_focus, s_url_all
 static struct { char url[WH_URL]; char tit[WH_TIT]; int marc; } s_sug[WH_SUG];   /* SOMA_820_HISTORIAL: la lista de la barra (marc: SOMA_821, es un marcador) */
 static struct wm s_marc;                                         /* SOMA_821_MARCADORES (con la llave del historial) */
 static int s_sug_n, s_sug_hl, s_sug_vis, s_url_comp; static uint32_t s_sug_gen;
+/* SOMA_823_SUBIR: el selector de archivos para un <input type=file> */
+#define PK_MAX 200
+struct pk_ent { char nom[96]; uint8_t dir, marca; uint32_t tam; };
+static struct pk_ent *s_pk_e; static volatile int s_pk_n, s_pk_listo;
+static int s_pk_open, s_pk_hl, s_pk_top, s_pk_multi; static uint32_t s_pk_seq, s_pk_gen;
+static char s_pk_dir[192], s_pk_acepta[96];
 static char s_find[80]; static int s_find_len, s_find_open;
 static int s_zoom = 100; static uint64_t s_zoom_ms;              /* SOMA_532_ZOOM: zoom de la pagina (Ctrl + / Ctrl - / Ctrl 0) */
 static char s_hover_href[300]; static char s_jserr[140]; static uint64_t s_jserr_t;
@@ -781,6 +790,68 @@ static int ses_restaura(void)                                       /* al abrir:
     return 1;
 }
 
+/* SOMA_823_SUBIR: lista una carpeta (hilo trabajador: puede ser el pendrive). Carpetas primero; de los archivos, solo los que
+ * casan con accept del campo (imagenes, .pdf, ...) */
+static int pk_acepta(const char *nom)
+{
+    if (!s_pk_acepta[0]) return 1;
+    static const char *const IM[] = { ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".svg", 0 }, *const AU[] = { ".mp3", ".wav", ".ogg", ".flac", ".m4a", 0 },
+                      *const VI[] = { ".mp4", ".webm", ".mov", ".avi", ".mkv", 0 }, *const TX[] = { ".txt", ".csv", ".html", ".md", 0 };
+    uint32_t nl = wu_strlen(nom);
+    for (const char *a = s_pk_acepta; *a; ) {
+        while (*a == ' ' || *a == ',') a++;
+        char t[40]; int k = 0; while (*a && *a != ',' && k < 39) t[k++] = (char)wu_lower(*a++);
+        while (k && t[k - 1] == ' ') k--;
+        t[k] = 0; if (!k) continue;
+        const char *const *L = wu_streq(t, "image/*") ? IM : wu_streq(t, "audio/*") ? AU : wu_streq(t, "video/*") ? VI : wu_streq(t, "text/*") ? TX : 0;
+        if (L) { for (int i = 0; L[i]; i++) { uint32_t e = wu_strlen(L[i]); if (nl > e && wu_strieq(nom + nl - e, L[i])) return 1; } continue; }
+        if (t[0] == '.') { if (nl > (uint32_t)k && wu_strieq(nom + nl - k, t)) return 1; continue; }
+        const char *sl = wu_find(t, "/");                          /* image/png -> .png; application/pdf -> .pdf */
+        if (sl && sl[1]) { char e[40]; e[0] = '.'; wu_copy(e + 1, sl + 1, sizeof e - 1); uint32_t el = wu_strlen(e); if (nl > el && wu_strieq(nom + nl - el, e)) return 1; if (wu_streq(e, ".jpeg") && nl > 4 && wu_strieq(nom + nl - 4, ".jpg")) return 1; }
+    }
+    return 0;
+}
+static int pk_cmp(const char *a, const char *b) { while (*a && wu_lower((unsigned char)*a) == wu_lower((unsigned char)*b)) { a++; b++; } return wu_lower((unsigned char)*a) - wu_lower((unsigned char)*b); }
+static void pk_mete(const char *nom, int dir, uint32_t tam)
+{
+    if (s_pk_n >= PK_MAX || !nom[0] || nom[0] == '.') return;
+    if (!dir && !pk_acepta(nom)) return;
+    int i = s_pk_n;                                                /* carpetas primero; dentro, por nombre */
+    while (i > 0 && (s_pk_e[i - 1].dir < dir || (s_pk_e[i - 1].dir == dir && pk_cmp(s_pk_e[i - 1].nom, nom) > 0))) { s_pk_e[i] = s_pk_e[i - 1]; i--; }
+    wu_copy(s_pk_e[i].nom, nom, sizeof s_pk_e[i].nom); s_pk_e[i].dir = (uint8_t)dir; s_pk_e[i].tam = tam; s_pk_e[i].marca = 0;
+    s_pk_n++;
+}
+static void pk_lista(const char *dir)
+{
+    if (!s_pk_e) s_pk_e = (struct pk_ent *)kmalloc(sizeof *s_pk_e * PK_MAX);
+    s_pk_listo = 0; s_pk_n = 0;
+    if (!s_pk_e) { s_pk_listo = 1; return; }
+    if (wu_starts(dir, "/usuario") || wu_starts(dir, "/usb")) {
+        struct exfat_dirent *e = (struct exfat_dirent *)kmalloc(sizeof *e * PK_MAX); int tot = 0;
+        int m = e ? unid_listar(dir, e, PK_MAX, &tot) : 0;
+        for (int i = 0; i < m; i++) pk_mete(e[i].name, e[i].is_dir ? 1 : 0, (uint32_t)(e[i].size > 0xFFFFFFFFu ? 0xFFFFFFFFu : e[i].size));
+        if (e) kfree(e);
+    } else {                                                       /* el disco del sistema: nombres completos, una carpeta por nivel */
+        char *b = (char *)kmalloc(64 * 1024); uint32_t dl = wu_strlen(dir);
+        if (b) {
+            vfs_format_list_ext(wu_streq(dir, "/tmp"), dir, b, 64 * 1024);   /* /tmp va oculto en los listados normales */
+            const char *q = wu_starts(b, "Archivos: ") ? b + 10 : b;
+            while (*q) {
+                const char *e = q; while (*e && !(e[0] == ',' && e[1] == ' ')) e++;
+                char n[256]; uint32_t l = (uint32_t)(e - q); if (l >= sizeof n) l = sizeof n - 1;
+                memcpy(n, q, l); n[l] = 0;
+                if (wu_starts(n, dir) && n[dl] == '/') {
+                    const char *r = n + dl + 1; const char *sl = wu_find(r, "/");
+                    if (sl) { char c[96]; uint32_t cl = (uint32_t)(sl - r); if (cl >= sizeof c) cl = sizeof c - 1; memcpy(c, r, cl); c[cl] = 0; int ya = 0; for (int i = 0; i < s_pk_n; i++) if (s_pk_e[i].dir && wu_streq(s_pk_e[i].nom, c)) ya = 1; if (!ya) pk_mete(c, 1, 0); }
+                    else { int t = vfs_size(n); pk_mete(r, 0, t > 0 ? (uint32_t)t : 0); }
+                }
+                q = *e ? e + 2 : e;
+            }
+            kfree(b);
+        }
+    }
+    s_pk_listo = 1; s_pk_gen++;
+}
 static int s_ses_intentada; static volatile int s_prueba_ses;
 static void run_job(struct job *j)
 {
@@ -823,6 +894,12 @@ static void run_job(struct job *j)
         }
         break;
     case J_SESION: ses_guarda(); break;
+    case J_PKDIR: if (j->s) pk_lista(j->s); break;                            /* SOMA_823_SUBIR */
+    case J_FILES:
+#if defined(__x86_64__)
+        if (s_r3) { int32_t n = 0; (void)web_r3_call(W3C_SET_FILES, 0, 0, j->s ? j->s : "", j->s ? wu_strlen(j->s) : 0, &n, sizeof n, 4000); break; }
+#endif
+        (void)wp_set_files(p, j->s ? j->s : ""); break;
     case J_PRUEBA_SES: {                                                      /* SOMA_822: solo 'navegador pestanas' (restaurar la sesion) */
         static const char F[] = "file:///tmp/s1.html\tUno\n*file:///tmp/s2.html\tDos\nroto\nfile:///tmp/s3.html\t\n";
         struct tab *bk[MAX_TABS]; int bn = s_ntabs, bc = s_cur; for (int i = 0; i < bn; i++) bk[i] = s_tabs[i];
@@ -1041,6 +1118,12 @@ static void sug_render(const struct geo *g);                     /* SOMA_820_HIS
 static void ico_estrella(int x, int cy, uint32_t col, int llena); /* SOMA_821_MARCADORES */
 static void mb_render(const struct geo *g, int wx, int ww);
 static int mb_clic(const struct geo *g, int mx, int my, int derecho);
+static void pk_render(int wx, int wy, int ww, int wh);             /* SOMA_823_SUBIR */
+static int pk_click(int mx, int my, int wx, int wy, int ww, int wh);
+static int pk_raton(int mx, int my, int wheel, int wx, int wy, int ww, int wh);
+static int pk_tecla(int k);
+static void pk_mira(void);
+static void pk_lista(const char *dir);
 static int sug_fila(const struct geo *g, int mx, int my);
 
 static void geo_of(struct geo *g, int wx, int wy, int ww, int wh)
@@ -1521,6 +1604,14 @@ static uint64_t browser152_key(int ww, int wh)
     MIX(wp_doc_height(p)); MIX(p->vh); MIX(s_dd_hl); MIX(wv_huella());   /* SOMA_289_VISOR */
     MIX(s_sug_gen); MIX(s_sug_hl); MIX(s_sug_vis); MIX(s_sug_n); MIX(s_url_comp);   /* SOMA_820_HISTORIAL */
     MIX(s_marc.gen); MIX(s_marc.n);                                 /* SOMA_821_MARCADORES */
+    MIX(s_pk_open); MIX(s_pk_gen); MIX(s_pk_listo); MIX(s_pk_n);     /* SOMA_823_SUBIR */
+    {
+#if defined(__x86_64__)
+        uint32_t sq = s_r3 ? (web_r3_state() ? web_r3_state()->pide_seq : 0) : p->pide_seq;
+#else
+        uint32_t sq = p->pide_seq;
+#endif
+        MIX(sq); }
     if (busy) MIX(now / 90);                                   /* puntos animados de la linea de estado */
     if (s_url_focus || s_find_open) MIX(now / 500);            /* cursor parpadeante de los campos */
     k = mix_str152(k, s_url); k = mix_str152(k, p->status); k = mix_str152(k, s_hover_href); k = mix_str152(k, p->title); k = mix_str152(k, p->url);
@@ -1758,6 +1849,7 @@ tras_pagina:
         fb_reset_clip();
     }
     { struct geo gs; geo_of(&gs, wx, wy, ww, wh); mb_render(&gs, wx, ww); sug_render(&gs); }   /* SOMA_821: barra de marcadores; SOMA_820: sugerencias */
+    pk_mira(); pk_render(wx, wy, ww, wh);                                 /* SOMA_823_SUBIR: el selector de archivos */
     cm_render(wx, wy, ww, wh);                                            /* PARCHE 085 */
     savedlg_render(wx, wy, ww, wh);
     (void)show_cursor;
@@ -1953,6 +2045,7 @@ void browser_handle_key(char c)
     s_last_render = web_now_ms(); s152_input_ms = s_last_render;
     int k = (uint8_t)c;
     if (savedlg_key(c)) return;                                           /* PARCHE 085 */
+    if (pk_tecla((uint8_t)c)) return;                                     /* SOMA_823_SUBIR */
     if (s_cm_open && k == 27) { s_cm_open = 0; return; }
     if (s_pg->alert_pending) { if (k == 10 || k == 13 || k == 27 || k == ' ') s_pg->alert_pending = 0; return; }
     /* ensamblar UTF-8 */
@@ -2036,6 +2129,7 @@ int browser_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y,
     struct wpage *p = s_pg; s_last_render = web_now_ms(); s152_input_ms = s_last_render;
     int wx = (int)win_x, wy = (int)win_y, ww = (int)win_w, wh = (int)win_h; struct geo g; geo_of(&g, wx, wy, ww, wh);
     if (savedlg_click(mx, my, wx, wy, ww, wh)) return 0;                 /* PARCHE 085: dialogo y menu primero */
+    if (pk_click(mx, my, wx, wy, ww, wh)) return 0;                      /* SOMA_823_SUBIR: el selector de archivos es modal */
     if (cm_click(mx, my, wx, wy, ww, wh)) return 0;
     {   /* SOMA_820_HISTORIAL: un clic en una sugerencia de la barra */
         int f = sug_fila(&g, mx, my);
@@ -2157,6 +2251,7 @@ void browser_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint3
         return;
     }
     if (savedlg_active()) { set_cursor(CURSOR_ARROW); return; }
+    if (pk_raton(mx, my, wheel, (int)win_x, (int)win_y, (int)win_w, (int)win_h)) return;   /* SOMA_823_SUBIR */
     if (wv_activo()) {                                                    /* SOMA_289_VISOR: rueda, arrastre y resalte, en el visor */
         if (in_r(mx, my, g.vx, g.vy, g.vw, g.vh) || held) { (void)wv_raton(mx, my, g.vx, g.vy, g.vw, g.vh, wheel, held); if (wheel) { s_last_render = web_now_ms(); s152_input_ms = s_last_render; } }
         if (s_hover_href[0]) s_hover_href[0] = 0;
@@ -2588,5 +2683,197 @@ int browser_pest_prueba(char *o, uint32_t cap)
     wu_copy(q, bien == total ? "BIEN: " : "MAL: ", r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
     char nb[4]; nb[0] = (char)('0' + bien); nb[1] = 0; wu_copy(q, nb, r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
     wu_copy(q, " de 8 (nueva, cerrar, reabrir, enlace, de fondo, cargar al ir, guardar la sesion, restaurarla)", r);
+    return bien == total;
+}
+
+/* ------------------------------------------------------------ SOMA_823_SUBIR: el selector de archivos
+ * Sale cuando la pagina pide un archivo (clic en un <input type=file>). Lista la carpeta (la lee el hilo trabajador), con las de
+ * la persona a mano; un clic en una carpeta entra, en un archivo lo elige (con multiple, lo marca y "Subir" los manda). Esc o
+ * "Cancelar" cierran sin cambiar nada. Lo elegido se permite leer al proceso del navegador (web_r3_permite) y se le entrega. */
+static const char *const PK_SITIOS[][2] = { { "Documentos", "/usuario/Documentos" }, { "Im\303\241genes", "/usuario/Im\303\241genes" },
+    { "Descargas", "/usuario/Descargas" }, { "V\303\255deos", "/usuario/V\303\255deos" }, { "Audio", "/usuario/Audio" } };
+#define PK_FH 28
+static void pk_va(const char *dir) { wu_copy(s_pk_dir, dir, sizeof s_pk_dir); s_pk_hl = 0; s_pk_top = 0; s_pk_listo = 0; s_pk_n = 0; s_pk_gen++; q_push(J_PKDIR, 0, 0, 0, s_pk_dir); }
+static void pk_abre(const char *acepta, int multi)
+{
+    wu_copy(s_pk_acepta, acepta ? acepta : "", sizeof s_pk_acepta); s_pk_multi = multi; s_pk_open = 1;
+    int img = wu_find(s_pk_acepta, "image") != 0;
+    if (!s_pk_dir[0]) pk_va(acceso_usuario() ? PK_SITIOS[img ? 1 : 0][1] : "/tmp"); else pk_va(s_pk_dir);   /* la ultima carpeta usada */
+}
+static void pk_cierra(const char *rutas)                          /* rutas: "" = cancelado */
+{
+#if defined(__x86_64__)
+    for (const char *r = rutas; r && *r; ) { const char *e = r; while (*e && *e != '\n') e++; char u[256]; uint32_t l = (uint32_t)(e - r); if (l < sizeof u) { memcpy(u, r, l); u[l] = 0; web_r3_permite(u); } r = *e ? e + 1 : e; }
+#endif
+    q_push(J_FILES, 0, 0, 0, rutas ? rutas : "");
+    s_pk_open = 0; s_pk_gen++;
+}
+static void pk_ruta(int i, char *o, uint32_t cap) { wu_copy(o, s_pk_dir, cap); uint32_t l = wu_strlen(o); if (l + 1 < cap) { o[l++] = '/'; o[l] = 0; } wu_copy(o + l, s_pk_e[i].nom, cap - l); }
+static void pk_sube(void)                                         /* con multiple: los marcados (o el resaltado) */
+{
+    char r[2048]; uint32_t n = 0; r[0] = 0;
+    for (int i = 0; i < s_pk_n; i++) if (!s_pk_e[i].dir && s_pk_e[i].marca) { char u[256]; pk_ruta(i, u, sizeof u); uint32_t l = wu_strlen(u); if (n + l + 2 < sizeof r) { if (n) r[n++] = '\n'; memcpy(r + n, u, l); n += l; r[n] = 0; } }
+    if (!n && s_pk_hl >= 0 && s_pk_hl < s_pk_n && !s_pk_e[s_pk_hl].dir) pk_ruta(s_pk_hl, r, sizeof r);
+    if (r[0]) pk_cierra(r);
+}
+static void pk_activa(int i)
+{
+    if (!s_pk_listo || i < 0 || i >= s_pk_n) return;
+    char u[256]; pk_ruta(i, u, sizeof u);
+    if (s_pk_e[i].dir) { pk_va(u); return; }
+    if (s_pk_multi) { s_pk_e[i].marca ^= 1; s_pk_hl = i; s_pk_gen++; return; }
+    pk_cierra(u);
+}
+static void pk_sube_dir(void)
+{
+    char d[192]; wu_copy(d, s_pk_dir, sizeof d); int l = (int)wu_strlen(d);
+    while (l > 1 && d[l - 1] != '/') l--;
+    if (l > 1) l--;
+    d[l > 0 ? l : 1] = 0; if (!d[0]) { d[0] = '/'; d[1] = 0; }
+    if (!wu_streq(d, s_pk_dir) && !wu_streq(d, "/")) pk_va(d);
+}
+struct pk_geo { int x, y, w, h, ly, filas, sx, sy; };
+static void pk_geom(struct pk_geo *k, int wx, int wy, int ww, int wh)
+{
+    k->w = ww - 40 < 640 ? ww - 40 : 640; k->h = wh - 80 < 470 ? wh - 80 : 470;
+    k->x = wx + (ww - k->w) / 2; k->y = wy + (wh - k->h) / 2;
+    k->sy = k->y + 50; k->sx = k->x + 16;                          /* los sitios */
+    k->ly = k->y + 128; k->filas = (k->h - 128 - 58) / PK_FH; if (k->filas < 1) k->filas = 1;
+}
+static void pk_tam(uint32_t t, char *o)
+{
+    uint32_t v = t, k = 0; const char *u = " B";
+    if (t >= 1024u * 1024u) { v = t / (1024u * 1024u); k = (t / (1024u * 1024u / 10u)) % 10u; u = " MB"; } else if (t >= 1024u) { v = t / 1024u; u = " KB"; }
+    char b[16]; int n = 0; do { b[n++] = (char)('0' + v % 10); v /= 10; } while (v);
+    int p = 0; while (n) o[p++] = b[--n];
+    if (u[1] == 'M' && t < 100u * 1024u * 1024u) { o[p++] = ','; o[p++] = (char)('0' + k); }
+    wu_copy(o + p, u, 8);
+}
+static void pk_render(int wx, int wy, int ww, int wh)
+{
+    if (!s_pk_open) return;
+    struct pk_geo k; pk_geom(&k, wx, wy, ww, wh);
+    fb_draw_shadow(k.x, k.y, k.w, k.h, 14, 24, 8, 0xB0000000u);
+    fb_fill_rrect_aa(k.x, k.y, k.w, k.h, 14, 0xFF161D2Bu); fb_stroke_rrect_aa(k.x, k.y, k.w, k.h, 14, 0xFF2A3446u);
+    fb_tr_exclude(k.x - 2, k.y - 2, k.w + 4, k.h + 4);
+    const char *ti = s_pk_multi ? "Elegir archivos para subir" : "Elegir un archivo para subir";
+    tx(k.x + 18, k.y + 16, ti, (int)wu_strlen(ti), 15, C_TXT, 1);
+    int x = k.sx;                                                  /* los sitios de la persona */
+    if (acceso_usuario()) for (int i = 0; i < 5; i++) {
+        int w = tx_w(PK_SITIOS[i][0], (int)wu_strlen(PK_SITIOS[i][0]), 13, 0) + 22, act = wu_starts(s_pk_dir, PK_SITIOS[i][1]);
+        fb_fill_rounded_rect(x, k.sy, w, 28, 14, act ? 0x00243352 : 0x00222B3D);
+        tx(x + 11, k.sy + 6, PK_SITIOS[i][0], (int)wu_strlen(PK_SITIOS[i][0]), 13, C_TXT, 0); x += w + 6;
+    }
+    /* la carpeta, con el boton de subir un nivel */
+    fb_fill_rounded_rect(k.x + 16, k.y + 88, 28, 28, 14, 0x00222B3D); ico_back(k.x + 30, k.y + 102, 0xFFE2E8F0u, 0);
+    fb_set_clip(k.x + 52, k.y + 88, k.w - 70, 28); tx(k.x + 52, k.y + 94, s_pk_dir, (int)wu_strlen(s_pk_dir), 13, C_DIM, 0); fb_reset_clip();
+    fb_set_clip(k.x + 8, k.ly, k.w - 16, k.filas * PK_FH);
+    if (!s_pk_listo) tx(k.x + 24, k.ly + 8, "Cargando\342\200\246", 11, 13, C_DIM, 0);
+    else if (!s_pk_n) tx(k.x + 24, k.ly + 8, "Aqu\303\255 no hay nada que se pueda subir", 37, 13, C_DIM, 0);
+    for (int r = 0; s_pk_listo && r < k.filas && s_pk_top + r < s_pk_n; r++) {
+        int i = s_pk_top + r, ry = k.ly + r * PK_FH, cy = ry + PK_FH / 2; const struct pk_ent *e = &s_pk_e[i];
+        if (i == s_pk_hl) fb_fill_rounded_rect(k.x + 10, ry, k.w - 20, PK_FH, 7, 0x00243352);
+        if (s_pk_multi && !e->dir) { fb_stroke_rrect_aa(k.x + 18, cy - 7, 14, 14, 3, 0xFF8A97ADu); if (e->marca) fb_fill_rrect_aa(k.x + 21, cy - 4, 8, 8, 2, 0xFF38BDF8u); }
+        if (e->dir) { fb_fill_rounded_rect(k.x + 40, cy - 6, 16, 12, 2, 0x00F59E0B); fb_fill_rect((uint32_t)(k.x + 40), (uint32_t)(cy - 8), 7, 3, 0x00F59E0B); }
+        else { fb_stroke_rrect_aa(k.x + 42, cy - 8, 12, 16, 2, 0xFFAEB8C8u); }
+        tx(k.x + 64, cy - 8, e->nom, (int)wu_strlen(e->nom), 13, C_TXT, 0);
+        if (!e->dir) { char t[24]; pk_tam(e->tam, t); int tw = tx_w(t, (int)wu_strlen(t), 12, 0); tx(k.x + k.w - 24 - tw, cy - 7, t, (int)wu_strlen(t), 12, C_DIM, 0); }
+    }
+    fb_reset_clip();
+    /* los botones */
+    int by = k.y + k.h - 46;
+    fb_fill_rounded_rect(k.x + k.w - 120, by, 104, 32, 16, 0x00222B3D); tx(k.x + k.w - 100, by + 8, "Cancelar", 8, 13, C_TXT, 0);
+    if (s_pk_multi) {
+        int m = 0; for (int i = 0; i < s_pk_n; i++) if (s_pk_e[i].marca) m++;
+        fb_fill_rounded_rect(k.x + k.w - 232, by, 104, 32, 16, m ? 0x000B6BCB : 0x00222B3D);
+        char l[24]; wu_copy(l, "Subir", sizeof l); if (m) { l[5] = ' '; l[6] = (char)('0' + (m > 9 ? 9 : m)); l[7] = 0; }
+        tx(k.x + k.w - 212, by + 8, l, (int)wu_strlen(l), 13, C_TXT, 0);
+    }
+}
+static int pk_click(int mx, int my, int wx, int wy, int ww, int wh)
+{
+    if (!s_pk_open) return 0;
+    struct pk_geo k; pk_geom(&k, wx, wy, ww, wh);
+    if (!in_r(mx, my, k.x, k.y, k.w, k.h)) return 1;               /* fuera: nada (el dialogo es modal) */
+    int x = k.sx;
+    if (acceso_usuario()) for (int i = 0; i < 5; i++) { int w = tx_w(PK_SITIOS[i][0], (int)wu_strlen(PK_SITIOS[i][0]), 13, 0) + 22; if (in_r(mx, my, x, k.sy, w, 28)) { pk_va(PK_SITIOS[i][1]); return 1; } x += w + 6; }
+    if (in_r(mx, my, k.x + 16, k.y + 88, 28, 28)) { pk_sube_dir(); return 1; }
+    int by = k.y + k.h - 46;
+    if (in_r(mx, my, k.x + k.w - 120, by, 104, 32)) { pk_cierra(""); return 1; }
+    if (s_pk_multi && in_r(mx, my, k.x + k.w - 232, by, 104, 32)) { pk_sube(); return 1; }
+    if (in_r(mx, my, k.x + 8, k.ly, k.w - 16, k.filas * PK_FH)) pk_activa(s_pk_top + (my - k.ly) / PK_FH);
+    return 1;
+}
+static int pk_raton(int mx, int my, int wheel, int wx, int wy, int ww, int wh)
+{
+    if (!s_pk_open) return 0;
+    struct pk_geo k; pk_geom(&k, wx, wy, ww, wh);
+    if (wheel) { s_pk_top -= wheel * 3; if (s_pk_top > s_pk_n - k.filas) s_pk_top = s_pk_n - k.filas; if (s_pk_top < 0) s_pk_top = 0; s_pk_gen++; }
+    if (in_r(mx, my, k.x + 8, k.ly, k.w - 16, k.filas * PK_FH)) { int i = s_pk_top + (my - k.ly) / PK_FH; if (i < s_pk_n && i != s_pk_hl) { s_pk_hl = i; s_pk_gen++; } }
+    set_cursor(CURSOR_ARROW);
+    return 1;
+}
+static int pk_tecla(int k)
+{
+    if (!s_pk_open) return 0;
+    if (k == 27) { pk_cierra(""); return 1; }
+    if (k == 14 && s_pk_hl + 1 < s_pk_n) s_pk_hl++;
+    else if (k == 16 && s_pk_hl > 0) s_pk_hl--;
+    else if (k == 10 || k == 13) { if (s_pk_multi && s_pk_hl < s_pk_n && !s_pk_e[s_pk_hl].dir) pk_sube(); else pk_activa(s_pk_hl); }
+    else if (k == ' ' && s_pk_multi) pk_activa(s_pk_hl);
+    else if (k == 8 || k == 127) pk_sube_dir();
+    if (s_pk_hl < s_pk_top) s_pk_top = s_pk_hl;
+    if (s_pk_hl >= s_pk_top + 10) s_pk_top = s_pk_hl - 9;
+    s_pk_gen++;
+    return 1;
+}
+static void pk_mira(void)                                         /* la pagina pidio un archivo? */
+{
+    uint32_t sq = 0; const char *ac = ""; int mu = 0;
+#if defined(__x86_64__)
+    if (s_r3) { const struct w3_state *st = web_r3_state(); if (st) { sq = st->pide_seq; ac = st->pide_acepta; mu = st->pide_multi; } }
+    else
+#endif
+    { sq = s_pg->pide_seq; ac = s_pg->pide_acepta; mu = s_pg->pide_multi; }
+    if (sq != s_pk_seq) { s_pk_seq = sq; if (sq && !s_pk_open) pk_abre(ac, mu); }
+}
+
+/* SOMA_823_SUBIR: 'navegador subir [url]': de punta a punta. Sin url, una pagina local: clic en el campo, el selector sale, se
+ * elige /tmp/sub823.txt y el JavaScript de la pagina ve el nombre y el tamano (input.files). Con url (tests/prueba_subir_823.py),
+ * la pagina de la red tiene un formulario multipart: se elige igual y se envia (el servidor del anfitrion mira lo que llega). */
+int browser_subir_prueba(const char *url, char *o, uint32_t cap)
+{
+    int bien = 0, total = 0;
+    if (cap) o[0] = 0;
+    static const char T[] = "hola subida 823";
+    (void)vfs_write("/tmp/sub823.txt", T, sizeof T - 1);
+    static const char P[] = "<!DOCTYPE html><title>Sub823</title><body style='margin:0'><form method=post enctype=multipart/form-data action=/subir>"
+                            "<input id=f name=archivo type=file style='display:block;margin:0;width:400px;height:30px' onchange=\"document.title=this.files[0].name+':'+this.files[0].size\">"
+                            "<input name=nota value=hola></form></body>";
+    if (!url || !url[0]) { (void)vfs_write("/tmp/sub823.html", P, sizeof P - 1); url = "file:///tmp/sub823.html"; }
+    gui_open_browser(url);
+    for (int i = 0; i < 300; i++) { thread_sleep(50); if (!browser_is_loading() && s_qh == s_qt && !s_job_busy && s_pg && s_pg->phase == WP_IDLE && s_pg->title[0] == 'S') break; }
+    thread_sleep(500);
+    q_push(J_CLICK, 100, 15, 0, 0);
+    for (int i = 0; i < 80 && !s_pk_open; i++) thread_sleep(50);
+    total++; if (s_pk_open) bien++; else kprint("[823] el selector no salio\n");
+    for (int i = 0; i < 100 && s_pk_open && !s_pk_listo; i++) thread_sleep(50);
+    if (s_pk_open && !wu_streq(s_pk_dir, "/tmp")) { pk_va("/tmp"); for (int i = 0; i < 100 && !s_pk_listo; i++) thread_sleep(50); }
+    int k = -1; for (int i = 0; i < s_pk_n; i++) if (wu_streq(s_pk_e[i].nom, "sub823.txt")) k = i;
+    total++; if (k >= 0 && s_pk_e[k].tam == sizeof T - 1) bien++; else kprint("[823] el archivo no esta en la lista de /tmp\n");
+    thread_sleep(800);                                                    /* para verlo en una captura */
+    if (k >= 0) pk_activa(k);
+    for (int i = 0; i < 100 && !wu_find(s_pg->title, ":15"); i++) thread_sleep(50);
+    total++; if (!s_pk_open && wu_streq(s_pg->title, "sub823.txt:15")) bien++; else { kprint("[823] input.files: '"); kprint(s_pg->title); kprint("'\n"); }
+    if (!wu_starts(url, "file:")) {                                       /* a la red: se envia */
+        q_push(J_EVAL, 0, 0, 0, "document.forms[0].submit()");
+        for (int i = 0; i < 200 && !wu_find(s_pg->url, "/subir"); i++) thread_sleep(50);
+        for (int i = 0; i < 100 && (browser_is_loading() || s_pg->phase != WP_IDLE); i++) thread_sleep(50);
+        total++; if (wu_find(s_pg->url, "/subir")) bien++; else kprint("[823] el formulario no se envio\n");
+    }
+    char *q = o; uint32_t r = cap;
+    wu_copy(q, bien == total ? "BIEN: " : "MAL: ", r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
+    char nb[4]; nb[0] = (char)('0' + bien); nb[1] = ' '; nb[2] = 0; wu_copy(q, nb, r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
+    wu_copy(q, total == 4 ? "de 4 (selector, lista, input.files, enviado)" : "de 3 (selector, lista, input.files)", r);
     return bien == total;
 }

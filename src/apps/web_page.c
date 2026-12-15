@@ -1743,6 +1743,83 @@ static void ensure_layout(struct wpage *p)
 
 /* ------------------------------------------------------------ formularios */
 static int ctl_disabled(const struct wnode *n) { return (n->flags & WNF_DISABLED) || wd_attr(n, "disabled"); }
+/* SOMA_823_SUBIR: los archivos elegidos en los <input type=file> (todos los de la pagina, como mucho 16). La ruta la elige la persona
+ * en el selector de la interfaz; el contenido se lee al enviar el formulario (con el motor aislado, por SYS_WEB_FS, que solo deja
+ * leer las rutas que la persona eligio). Se olvidan al cambiar de pagina. */
+#define SUB_MAX 16
+static struct { struct wnode *n; struct wdoc *d; char ruta[256]; char nombre[96]; uint32_t tam; } g_sub[SUB_MAX];
+static int g_nsub;
+static const char *sub_tipo(const char *nom)
+{
+    static const char *const T[][2] = { { ".jpg", "image/jpeg" }, { ".jpeg", "image/jpeg" }, { ".png", "image/png" }, { ".gif", "image/gif" }, { ".webp", "image/webp" },
+        { ".svg", "image/svg+xml" }, { ".pdf", "application/pdf" }, { ".txt", "text/plain" }, { ".html", "text/html" }, { ".csv", "text/csv" }, { ".json", "application/json" },
+        { ".zip", "application/zip" }, { ".mp3", "audio/mpeg" }, { ".wav", "audio/wav" }, { ".mp4", "video/mp4" }, { ".doc", "application/msword" },
+        { ".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }, { ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" } };
+    uint32_t l = wu_strlen(nom);
+    for (uint32_t i = 0; i < sizeof T / sizeof T[0]; i++) { uint32_t e = wu_strlen(T[i][0]); if (l > e && wu_strieq(nom + l - e, T[i][0])) return T[i][1]; }
+    return "application/octet-stream";
+}
+static int sub_de(const struct wnode *n, int i, const char **nombre, uint32_t *tam, const char **tipo)   /* el i-esimo de ese campo */
+{
+    for (int k = 0; k < g_nsub; k++) if (g_sub[k].n == n) { if (i-- == 0) { if (nombre) *nombre = g_sub[k].nombre; if (tam) *tam = g_sub[k].tam; if (tipo) *tipo = sub_tipo(g_sub[k].nombre); return k; } }
+    return -1;
+}
+static void sub_olvida(const struct wdoc *d) { int w = 0; for (int k = 0; k < g_nsub; k++) if (g_sub[k].d != d) g_sub[w++] = g_sub[k]; g_nsub = w; }
+static int sub_hook(const struct wnode *n, int i, const char **nombre, uint32_t *tam, const char **tipo) { return sub_de(n, i, nombre, tam, tipo) >= 0; }
+static void add_pair(struct wb *q, const char *name, const char *val, int multipart, const char *boundary);
+static void add_archivos(struct wb *q, struct wnode *n, const char *name, int multipart, const char *boundary)
+{
+    int k = 0, hay = 0; const char *nom = 0;
+    for (; sub_de(n, k, &nom, 0, 0) >= 0; k++) {
+        hay = 1;
+        if (!multipart) { add_pair(q, name, nom, 0, boundary); continue; }   /* sin multipart, solo el nombre (Chrome igual) */
+        int e = sub_de(n, k, 0, 0, 0); char *dat = 0; uint32_t len = 0;
+        if (wp_fs_read(g_sub[e].ruta, &dat, &len) != 0) { dat = 0; len = 0; }
+        wb_add(q, "--"); wb_add(q, boundary); wb_add(q, "\r\nContent-Disposition: form-data; name=\""); wb_add(q, name);
+        wb_add(q, "\"; filename=\""); wb_add(q, nom); wb_add(q, "\"\r\nContent-Type: "); wb_add(q, sub_tipo(nom)); wb_add(q, "\r\n\r\n");
+        if (dat && len) wb_addn(q, dat, len);
+        wb_add(q, "\r\n");
+        if (dat) kfree(dat);
+    }
+    if (!hay && multipart) {                                       /* sin archivo: la parte vacia */
+        wb_add(q, "--"); wb_add(q, boundary); wb_add(q, "\r\nContent-Disposition: form-data; name=\""); wb_add(q, name);
+        wb_add(q, "\"; filename=\"\"\r\nContent-Type: application/octet-stream\r\n\r\n\r\n");
+    }
+}
+/* la interfaz entrega lo elegido: rutas separadas por saltos de linea (vacio = cancelar). Devuelve cuantos */
+int wp_set_files(struct wpage *p, const char *rutas)
+{
+    struct wnode *n = p ? p->pide_archivo : 0;
+    if (!n || !(n->flags & WNF_INDOC)) return 0;
+    p->pide_archivo = 0;
+    if (!rutas || !rutas[0]) return 0;                             /* cancelado: lo de antes se queda (Chrome igual) */
+    int w = 0; for (int k = 0; k < g_nsub; k++) if (g_sub[k].n != n) g_sub[w++] = g_sub[k];
+    g_nsub = w;
+    int multi = wd_attr(n, "multiple") != 0, cuantos = 0;
+    for (const char *r = rutas; *r && g_nsub < SUB_MAX; ) {
+        const char *e = r; while (*e && *e != '\n') e++;
+        uint32_t l = (uint32_t)(e - r);
+        if (l > 0 && l < sizeof g_sub[0].ruta) {
+            char ruta[256]; memcpy(ruta, r, l); ruta[l] = 0;
+            char *dat = 0; uint32_t len = 0;
+            if (wp_fs_read(ruta, &dat, &len) == 0) {
+                if (dat) kfree(dat);
+                const char *b = ruta; for (const char *q = ruta; *q; q++) if (*q == '/') b = q + 1;
+                g_sub[g_nsub].n = n; g_sub[g_nsub].d = p->doc; wu_copy(g_sub[g_nsub].ruta, ruta, sizeof g_sub[0].ruta);
+                wu_copy(g_sub[g_nsub].nombre, b, sizeof g_sub[0].nombre); g_sub[g_nsub].tam = len; g_nsub++; cuantos++;
+                if (!multi) break;
+            }
+        }
+        r = *e ? e + 1 : e;
+    }
+    if (cuantos) {
+        const char *nom = 0; sub_de(n, 0, &nom, 0, 0);
+        char v[112]; if (cuantos == 1) wu_copy(v, nom, sizeof v); else { v[0] = (char)('0' + (cuantos > 9 ? 9 : cuantos)); v[1] = 0; wu_copy(v + 1, " archivos", sizeof v - 1); }
+        n->value = wa_strndup(&p->doc->ar, v, wu_strlen(v)); n->flags |= WNF_EDITED; p->need_style = 1;
+        fire(p, n, "input", 0, 0, 0, 0, 0); fire(p, n, "change", 0, 0, 0, 0, 0);
+    }
+    return cuantos;
+}
 static void add_pair(struct wb *q, const char *name, const char *val, int multipart, const char *boundary)
 {
     if (multipart) {
@@ -1763,7 +1840,8 @@ static void form_data(struct wnode *form, struct wnode *submitter, struct wb *q,
                 if (n->tag == WT_INPUT) {
                     const char *t = wd_attr(n, "type"); char tl[16]; wu_copy(tl, t ? t : "text", sizeof tl); for (char *c = tl; *c; c++) *c = (char)wu_lower(*c);
                     if (wu_streq(tl, "submit") || wu_streq(tl, "image") || wu_streq(tl, "button")) { if (n == submitter) { const char *v = wl_ctl_text(n); add_pair(q, name, v, multipart, boundary); } }
-                    else if (wu_streq(tl, "reset") || wu_streq(tl, "file")) { if (wu_streq(tl, "file") && multipart) add_pair(q, name, "", multipart, boundary); }
+                    else if (wu_streq(tl, "file")) add_archivos(q, n, name, multipart, boundary);   /* SOMA_823_SUBIR */
+                    else if (wu_streq(tl, "reset")) { }
                     else if (wu_streq(tl, "checkbox") || wu_streq(tl, "radio")) { if (n->flags & WNF_CHECKED) { const char *v = wd_attr(n, "value"); add_pair(q, name, v ? v : "on", multipart, boundary); } }
                     else add_pair(q, name, wl_ctl_text(n), multipart, boundary);
                 } else if (n->tag == WT_TEXTAREA) {
@@ -2179,7 +2257,7 @@ static void reset_doc(struct wpage *p)
     if (p->js) { wjs_free(p->js); p->js = 0; }
     if (l) wl_free(l);
     if (p->css) { wc_free(p->css); p->css = 0; }
-    if (p->doc) { wd_free(p->doc); p->doc = 0; }
+    if (p->doc) { sub_olvida(p->doc); wd_free(p->doc); p->doc = 0; }   /* SOMA_823_SUBIR: los archivos elegidos eran de ese documento */
     img_free_all(p); p->img_ok = p->img_fail = p->img_logged = 0; p->img_why[0] = 0;
     p->focus = p->hover = 0; p->dd_sel = 0; p->focus_orig = 0; p->hover_rules = 0; p->styles_pending = 0; p->need_style = 0; p->caret_on = 0; p->nav_at = 0; p->forced = 0; p->naq188 = 0;
     p->script_phase = 0; p->script_guard = 0; p->img_relayout_due = 0;   /* SOMA_152B */
@@ -2711,6 +2789,7 @@ struct wpage *wp_new(void)
 {
     struct wpage *p = (struct wpage *)kmalloc(sizeof *p); if (!p) return 0;
     memset(p, 0, sizeof *p); host_init(p); p->hpos = -1; p->vw = 800; p->vh = 560;
+    wd_archivo = sub_hook;                                         /* SOMA_823_SUBIR */
 #if SOMA_WEB_ASYNC_IMAGES
     wn_http_lock_init(); /* registrar mutex de cookies+HTTP ANTES de iniciar web_img_io */
 #endif
@@ -2925,7 +3004,11 @@ static void activate_node(struct wpage *p, struct wnode *n, int px, int py)
             else if (wu_streq(tl, "submit") || wu_streq(tl, "image")) do_submit(p, enclosing_form(a), a);
             else if (wu_streq(tl, "reset")) { struct wnode *f = enclosing_form(a); if (f) form_reset(p, f); }
             else if (wu_streq(tl, "button") || wu_streq(tl, "hidden") || wu_streq(tl, "color")) { }
-            else if (wu_streq(tl, "file")) set_status(p, WPS_ERR, "La seleccion de archivos no esta soportada");
+            else if (wu_streq(tl, "file")) {                    /* SOMA_823_SUBIR: lo pide a la interfaz, que abre el selector */
+                p->pide_archivo = a; p->pide_seq++;
+                const char *ac = wd_attr(a, "accept"); wu_copy(p->pide_acepta, ac ? ac : "", sizeof p->pide_acepta);
+                p->pide_multi = wd_attr(a, "multiple") != 0;
+            }
             else if (wu_streq(tl, "range")) {
                 int x, y, w, h; if (p->lay && px && wl_node_rect(p->lay, a, &x, &y, &w, &h) && w > 8) {
                     const char *mn = wd_attr(a, "min"), *mx = wd_attr(a, "max"); int lo = mn ? wu_atoi(mn) : 0, hi = mx ? wu_atoi(mx) : 100; int v = lo + (px - x) * (hi - lo) / w; if (v < lo) v = lo; if (v > hi) v = hi;
