@@ -127,9 +127,9 @@ static int contiene(const char *s, const char *p, uint32_t pn)   /* sin distingu
     }
     return r;
 }
-static int puntua(const struct wh_ent *e, int pos, const char *q)
+int wh_casa(const char *url, const char *tit, const char *q)
 {
-    const char *u = sin_esquema(e->url); int sc = 0;
+    const char *u = sin_esquema(url); int sc = 0;
     while (*q == ' ') q++;
     uint32_t qn = sl(q); while (qn && q[qn - 1] == ' ') qn--;
     if (!qn) return -1;
@@ -139,11 +139,17 @@ static int puntua(const struct wh_ent *e, int pos, const char *q)
         while (i < qn && q[i] == ' ') i++;
         uint32_t j = i; while (j < qn && q[j] != ' ') j++;
         if (j == i) break;
-        int a = contiene(u, q + i, j - i), b = contiene(e->tit, q + i, j - i);
+        int a = contiene(u, q + i, j - i), b = contiene(tit, q + i, j - i);
         if (!a && !b) return -1;
         sc += (a == 2 || b == 2) ? 120 : 40;
         i = j;
     }
+    return sc;
+}
+static int puntua(const struct wh_ent *e, int pos, const char *q)
+{
+    int sc = wh_casa(e->url, e->tit, q);
+    if (sc < 0) return -1;
     sc += (int)(e->n > 20 ? 20 : e->n) * 15;                       /* las mas visitadas */
     sc += (WH_MAX - pos) / 3;                                      /* y las recientes */
     return sc;

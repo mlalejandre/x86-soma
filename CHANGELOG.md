@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_821_MARCADORES -->
+### Navegador: marcadores (821)
+- Ctrl+D o la estrella guardan la página; barra de marcadores bajo la de direcciones; su página con Ctrl+Mayús+O. La barra de
+  direcciones los sugiere primero. Ver `docs/PARCHE_821_MARCADORES.md`.
+
 <!-- SOMA_820_HISTORIAL -->
 ### Navegador: historial y barra de direcciones que sugiere (820)
 - Las páginas visitadas se guardan entre reinicios; Ctrl+H abre el historial por días, con un enlace para borrarlo. La barra

@@ -50,9 +50,10 @@ ck("sug_render(&gs);" in br and br.find("sug_render(&gs);") < br.find("cm_render
 ck("int f = sug_fila(&g, mx, my);" in br, "clic y resalte con el raton")
 ck("s_url_focus = 0; s_url_all = 0; s_url_comp = 0; sug_cierra();" in br, "un clic fuera de la barra la cierra")
 ck("(k == 8 || k == 'h' || k == 'H') && keyboard_ctrl_held()" in br, "Ctrl+H")
-m = re.search(r"static void hist_abre\(void\).*?\n\{(.*?)\n\}\n", br, re.S)
+# SOMA_821: hist_abre pasa por pag_abre (la misma para los marcadores)
+m = re.search(r"static void pag_abre\(int job, const char \*url, const char \*nombre\)[^\n]*\n\{(.*?)\n\}\n", br, re.S)
 c = m.group(1) if m else ""
-ck(c.find("J_HIST") < c.find("J_NEWTAB") and "historial_web.html" in c, "la pagina se genera antes de abrirla, y se reutiliza su pestana")
+ck('pag_abre(J_HIST, HIST_URL, "historial_web.html")' in br and c.find("q_push(job") >= 0 and c.find("q_push(job") < c.find("J_NEWTAB"), "la pagina se genera antes de abrirla, y se reutiliza su pestana")
 ck("browser_hist_prueba" in sh and "navegador historial" in sh, "la prueba de punta a punta")
 print("test_historial_820: %d bien, %d fallos" % (ok, fallos))
 sys.exit(1 if fallos else 0)

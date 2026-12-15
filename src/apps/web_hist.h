@@ -24,6 +24,7 @@ void wh_carga(struct wh *h, const char *s, uint32_t n);
 /* las entradas que casan con lo escrito, de mejor a peor: todas las palabras en la direccion o en el titulo; primero la que empieza
  * por lo escrito (sin http:// ni www.), luego las mas visitadas y recientes. Devuelve cuantas (como mucho max) */
 int  wh_sugiere(const struct wh *h, const char *q, int *idx, int max);
+int  wh_casa(const char *url, const char *tit, const char *q);        /* SOMA_821: si casa (puntos) o -1; sin visitas ni fecha */
 /* lo que se completa en la barra al escribir el principio de una direccion visitada ("wik" -> "wikipedia.org/"); 0 = nada */
 int  wh_completa(const struct wh *h, const char *q, char *o, uint32_t cap);
 /* la pagina del historial: por dias (Hoy, Ayer, 14 de diciembre de 2026), con la hora y un enlace para borrarlo.

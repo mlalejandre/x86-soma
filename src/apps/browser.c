@@ -8,6 +8,7 @@
 #include "acct.h"                                 /* PARCHE 085 */
 #include "../ui/clipboard.h"
 #include "web_hist.h"                                   /* SOMA_820_HISTORIAL */
+#include "web_marc.h"                                   /* SOMA_821_MARCADORES */
 #include "hora.h"
 #include "web_page.h"
 #include "web_font.h"
@@ -146,7 +147,7 @@ static void on_gui_stack(void (*fn)(void *), void *arg)
 
 /* ------------------------------------------------------------ estado */
 struct tab { char url[2048]; char title[64]; int scroll; struct wp_hist hist[WP_HIST]; int hn, hpos; };
-enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST };   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST */
+enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST, J_MARC, J_MARCPAG, J_MARCQ };   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST; SOMA_821: J_MARC, J_MARCPAG */
 struct job { int type, a, b, c; char *s; };
 
 static struct wpage *s_pg;
@@ -167,7 +168,8 @@ static volatile int s152_hover_deferred;
 static uint32_t s_win_x, s_win_y, s_win_w, s_win_h;
 
 static char s_url[2048]; static int s_url_len, s_url_cur, s_url_focus, s_url_all;
-static struct { char url[WH_URL]; char tit[WH_TIT]; } s_sug[WH_SUG];   /* SOMA_820_HISTORIAL: la lista de la barra */
+static struct { char url[WH_URL]; char tit[WH_TIT]; int marc; } s_sug[WH_SUG];   /* SOMA_820_HISTORIAL: la lista de la barra (marc: SOMA_821, es un marcador) */
+static struct wm s_marc;                                         /* SOMA_821_MARCADORES (con la llave del historial) */
 static int s_sug_n, s_sug_hl, s_sug_vis, s_url_comp; static uint32_t s_sug_gen;
 static char s_find[80]; static int s_find_len, s_find_open;
 static int s_zoom = 100; static uint64_t s_zoom_ms;              /* SOMA_532_ZOOM: zoom de la pagina (Ctrl + / Ctrl - / Ctrl 0) */
@@ -581,6 +583,11 @@ static uint32_t s_hist_guardados;                                /* para las pru
 static void hist_toma(void) { while (__atomic_exchange_n(&s_hist_llave, 1, __ATOMIC_ACQUIRE)) thread_yield(); }
 static void hist_suelta(void) { __atomic_store_n(&s_hist_llave, 0, __ATOMIC_RELEASE); }
 static int hist_desfase(int64_t min_utc) { return hora_desfase_en(min_utc); }
+/* SOMA_821_MARCADORES: /etc/navegador_marcadores.txt; su pagina, /sys/marcadores_web.html (con ?quitar=N para quitar uno) */
+#define MARC_RUTA "/etc/navegador_marcadores.txt"
+#define MARC_PAG  "/sys/marcadores_web.html"
+#define MARC_URL  "file:///sys/marcadores_web.html"
+static uint32_t s_marc_guardados;
 static void hist_carga(void)                                      /* hilo trabajador */
 {
     if (s_hist_cargado) return;
@@ -588,6 +595,34 @@ static void hist_carga(void)                                      /* hilo trabaj
     uint32_t l = 0; char *a = vfs_read_alloc(HIST_RUTA, &l);
     if (a) { hist_toma(); wh_carga(&s_hist, a, l); hist_suelta(); kfree(a); }
     s_hist_gen_guardado = s_hist.gen;
+    l = 0; a = vfs_read_alloc(MARC_RUTA, &l);                     /* SOMA_821_MARCADORES */
+    if (a) { hist_toma(); wm_carga(&s_marc, a, l); hist_suelta(); kfree(a); }
+}
+static void marc_guarda(void)
+{
+    uint32_t cap = WM_MAX * (WH_URL + WH_TIT + 4) + 16; char *b = (char *)kmalloc(cap); if (!b) return;
+    hist_toma(); uint32_t n = wm_guarda(&s_marc, b, cap); hist_suelta();
+    if (vfs_write(MARC_RUTA, b, n) >= 0) s_marc_guardados++;
+    kfree(b);
+}
+static void marc_pagina(void)
+{
+    uint32_t cap = WM_MAX * 1600 + 8192; char *b = (char *)kmalloc(cap); if (!b) return;
+    hist_toma(); uint32_t n = wm_pagina(&s_marc, gui_tema_claro(), MARC_URL, b, cap); hist_suelta();
+    (void)vfs_write(MARC_PAG, b, n);
+    kfree(b);
+}
+static void marc_alterna(struct wpage *p)                         /* Ctrl+D o la estrella: pone o quita la pagina */
+{
+    hist_carga();
+    if (!p || !p->url[0]) return;
+    int quitado = 0, puesto = 0;
+    hist_toma();
+    if (wm_busca(&s_marc, p->url) >= 0) quitado = wm_quita(&s_marc, p->url);
+    else if (wh_apuntable(p->url)) puesto = wm_pon(&s_marc, p->url, p->title);
+    hist_suelta();
+    if (quitado || puesto) { marc_guarda(); clip_toast(quitado ? "Quitada de marcadores" : "P\303\241gina a\303\261adida a marcadores"); }
+    else clip_toast(s_marc.n >= WM_MAX ? "No caben m\303\241s marcadores (200)" : "Esta p\303\241gina no se puede guardar en marcadores");
 }
 static void hist_guarda(void)
 {
@@ -608,6 +643,15 @@ static void hist_apunta(struct wpage *p)                         /* hilo trabaja
 {
     hist_carga();
     if (!p || p->phase != WP_IDLE || s_job_busy || !p->url[0]) return;
+    { const char *q = wu_find(p->url, "marcadores_web.html?quitar=");   /* SOMA_821_MARCADORES: "Quitar" en su pagina */
+      if (q) {
+          int i = 0; for (q += 27; *q >= '0' && *q <= '9' && i < 100000; q++) i = i * 10 + (*q - '0');
+          hist_toma(); int ok = wm_quita_i(&s_marc, i); hist_suelta();
+          if (ok) marc_guarda();
+          marc_pagina();
+          s_job_busy = 1; wp_navigate(p, MARC_URL, WPN_REPLACE); s_job_busy = 0;
+          return;
+      } }
     if (wu_find(p->url, "historial_web.html?borrar")) {           /* el enlace "Borrar el historial" de su pagina */
         hist_toma(); wh_borra(&s_hist); hist_suelta(); s_hist_ult[0] = 0;
         hist_guarda(); hist_pagina();
@@ -676,6 +720,9 @@ static void run_job(struct job *j)
     case J_SEL: sel_cmd(p, j->a, j->b, j->c); break;                         /* SOMA_818_SELECCION */
     case J_COPY: sel_copia(p); break;
     case J_HIST: hist_carga(); hist_pagina(); break;                          /* SOMA_820_HISTORIAL: la pagina, antes de abrirla */
+    case J_MARC: marc_alterna(p); break;                                      /* SOMA_821_MARCADORES */
+    case J_MARCPAG: hist_carga(); marc_pagina(); break;
+    case J_MARCQ: if (j->s) { hist_toma(); int q = wm_quita(&s_marc, j->s); hist_suelta(); if (q) { marc_guarda(); clip_toast("Quitada de marcadores"); } } break;
     case J_SELECT: if (p->dd_sel) wp_select_choose(p, p->dd_sel, j->a); break;
     case J_EVAL: { char o[64]; wp_eval_js(p, j->s ? j->s : "", o, sizeof o); break; }
     case J_FIND: wp_find_scroll(p, j->s ? j->s : ""); break;
@@ -872,13 +919,18 @@ static void ensure_init(void)
 
 static int s_font;
 static int s_hover_ui = -1;        /* elemento de la interfaz bajo el puntero: 0..3 botones, 4 ir, 10+i pestana, 30+i cierre de pestana, 50 nueva pestana */
-struct geo { int vx, vy, vw, vh, tab_y, nav_y, stat_y, ub_x, ub_w; };
+struct geo { int vx, vy, vw, vh, tab_y, nav_y, stat_y, ub_x, ub_w, mb_y; };   /* mb_y: SOMA_821, la barra de marcadores (0 = no hay) */
+#define MB_H 30
 static void sug_render(const struct geo *g);                     /* SOMA_820_HISTORIAL */
+static void ico_estrella(int x, int cy, uint32_t col, int llena); /* SOMA_821_MARCADORES */
+static void mb_render(const struct geo *g, int wx, int ww);
+static int mb_clic(const struct geo *g, int mx, int my, int derecho);
 static int sug_fila(const struct geo *g, int mx, int my);
 
 static void geo_of(struct geo *g, int wx, int wy, int ww, int wh)
 {
     g->tab_y = wy + TB_H; g->nav_y = g->tab_y + TAB_H; g->vx = wx; g->vy = g->nav_y + NAV_H + 2;
+    g->mb_y = 0; if (s_marc.n > 0) { g->mb_y = g->nav_y + NAV_H; g->vy += MB_H; }   /* SOMA_821_MARCADORES: con marcadores, su barra */
     g->vw = ww; g->stat_y = wy + wh - STAT_H; g->vh = g->stat_y - g->vy; if (g->vh < 32) g->vh = 32;
     g->ub_x = wx + 10 + 4 * NAVSTEP + 2; g->ub_w = (wx + ww - 10) - g->ub_x; if (g->ub_w < 60) g->ub_w = 60;
 }
@@ -1112,9 +1164,9 @@ static uint64_t page_key(struct wpage *p, int w, int h, int include_sy)
 }
 
 /* ------------------------------------------------------------ PARCHE 085: menu del boton derecho */
-enum { CM_SAVE_IMG = 0, CM_COPY_IMG, CM_COPY_URL, CM_BACK, CM_FWD, CM_RELOAD, CM_COPY_LINK, CM_COPY_SEL, CM_SEARCH_SEL, CM_F_CUT, CM_F_COPY, CM_F_PASTE, CM_F_ALL };   /* SOMA_819: los de un campo de texto */   /* SOMA_818: copiar y buscar lo seleccionado */
+enum { CM_SAVE_IMG = 0, CM_COPY_IMG, CM_COPY_URL, CM_BACK, CM_FWD, CM_RELOAD, CM_COPY_LINK, CM_COPY_SEL, CM_SEARCH_SEL, CM_F_CUT, CM_F_COPY, CM_F_PASTE, CM_F_ALL, CM_M_TAB, CM_M_QUITA };   /* SOMA_821: los de un marcador */   /* SOMA_819: los de un campo de texto */   /* SOMA_818: copiar y buscar lo seleccionado */
 static int s_cm_open, s_cm_x, s_cm_y, s_cm_n, s_cm_hl = -1; static int s_cm_items[16];   /* SOMA_818: con seleccion, imagen y enlace llegan a 9 */
-static char s_cm_img[512], s_cm_link[512];
+static char s_cm_img[512], s_cm_link[WH_URL];   /* SOMA_821: el enlace, tan largo como un marcador */
 static char s_cm_sel[256], s_cm_sel_lbl[96];                            /* SOMA_818_SELECCION: el principio de lo seleccionado */
 static const char *cm_label(int id)
 {
@@ -1129,6 +1181,8 @@ static const char *cm_label(int id)
     case CM_F_COPY: return "Copiar";
     case CM_F_PASTE: return "Pegar";
     case CM_F_ALL: return "Seleccionar todo";
+    case CM_M_TAB: return "Abrir en una pesta\303\261a nueva";
+    case CM_M_QUITA: return "Quitar de marcadores";
     case CM_BACK: return "Atr\303\241s";
     case CM_FWD: return "Adelante";
     default: return "Recargar";
@@ -1136,7 +1190,7 @@ static const char *cm_label(int id)
 }
 #define CM_W 250
 #define CM_IH 30
-static int cm_grupo(int id) { return id >= CM_F_CUT ? 4 : id == CM_COPY_SEL || id == CM_SEARCH_SEL ? 0 : id <= CM_COPY_URL ? 1 : id == CM_COPY_LINK ? 2 : 3; }   /* SOMA_818: una raya entre grupos */
+static int cm_grupo(int id) { return id >= CM_M_TAB ? 5 : id >= CM_F_CUT ? 4 : id == CM_COPY_SEL || id == CM_SEARCH_SEL ? 0 : id <= CM_COPY_URL ? 1 : id == CM_COPY_LINK ? 2 : 3; }   /* SOMA_818: una raya entre grupos */
 static void cm_geom(int *x, int *y, int *h, int wx, int wy, int ww, int wh)
 {
     *h = s_cm_n * CM_IH + 12; *x = s_cm_x; *y = s_cm_y;
@@ -1212,6 +1266,10 @@ int browser_right_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, 
     if (savedlg_active()) return 0;
     struct wpage *p = s_pg; struct geo g; geo_of(&g, (int)win_x, (int)win_y, (int)win_w, (int)win_h);
     s_cm_n = 0; s_cm_img[0] = 0; s_cm_link[0] = 0; s_cm_hl = -1; s_cm_sel[0] = 0;
+    if (mb_clic(&g, mx, my, 1)) {                                         /* SOMA_821_MARCADORES: sobre un marcador de la barra */
+        s_cm_items[s_cm_n++] = CM_M_TAB; s_cm_items[s_cm_n++] = CM_M_QUITA;
+        s_cm_open = 1; s_cm_x = mx + 2; s_cm_y = my + 2; return 1;
+    }
     if (campo_activo(p) && !wv_activo() && in_r(mx, my, g.vx, g.vy, g.vw - SB_W, g.vh)) {   /* SOMA_819_CAMPOS: en un campo, lo de editar */
         s_cm_items[s_cm_n++] = CM_F_CUT; s_cm_items[s_cm_n++] = CM_F_COPY; s_cm_items[s_cm_n++] = CM_F_PASTE; s_cm_items[s_cm_n++] = CM_F_ALL;
     } else
@@ -1256,6 +1314,8 @@ static int cm_click(int32_t mx, int32_t my, int wx, int wy, int ww, int wh)
     case CM_F_COPY: browser_clip_op(CLIP_OP_COPY); break;
     case CM_F_PASTE: browser_clip_op(CLIP_OP_PASTE); break;
     case CM_F_ALL: q_push(J_SEL, WSEL_ALL, 0, 0, 0); break;
+    case CM_M_TAB: if (s_ntabs < MAX_TABS) q_push(J_NEWTAB, 0, 0, 0, s_cm_link); else q_push(J_LOAD, 0, 0, 0, s_cm_link); break;   /* SOMA_821 */
+    case CM_M_QUITA: q_push(J_MARCQ, 0, 0, 0, s_cm_link); break;
     case CM_BACK: if (wp_can_back(s_pg)) q_push(J_BACK, 0, 0, 0, 0); break;
     case CM_FWD: if (wp_can_fwd(s_pg)) q_push(J_FWD, 0, 0, 0, 0); break;
     default: q_push(J_RELOAD, 0, 0, 0, 0); break;
@@ -1322,6 +1382,7 @@ static uint64_t browser152_key(int ww, int wh)
     MIX(s_find_open); MIX(s_find_len); MIX(s_zoom); if (web_now_ms() - s_zoom_ms < 1600) MIX((web_now_ms() - s_zoom_ms) / 1500); MIX(p->alert_pending); MIX(s_cm_open); MIX(s_cm_hl); MIX(s_cm_x); MIX(s_cm_y); MIX(s_sb_drag);
     MIX(wp_doc_height(p)); MIX(p->vh); MIX(s_dd_hl); MIX(wv_huella());   /* SOMA_289_VISOR */
     MIX(s_sug_gen); MIX(s_sug_hl); MIX(s_sug_vis); MIX(s_sug_n); MIX(s_url_comp);   /* SOMA_820_HISTORIAL */
+    MIX(s_marc.gen); MIX(s_marc.n);                                 /* SOMA_821_MARCADORES */
     if (busy) MIX(now / 90);                                   /* puntos animados de la linea de estado */
     if (s_url_focus || s_find_open) MIX(now / 500);            /* cursor parpadeante de los campos */
     k = mix_str152(k, s_url); k = mix_str152(k, p->status); k = mix_str152(k, s_hover_href); k = mix_str152(k, p->title); k = mix_str152(k, p->url);
@@ -1427,6 +1488,15 @@ void browser_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint3
         int secure = wu_startsi(s_url, "https://");
         if (secure) ico_lock(g.ub_x + 14, ny + NAVB / 2 + 1, wn_https_unverified() ? 0xFFF59E0Bu : 0xFF10B981u);   /* SOMA_176A: ambar = cifrado pero certificado sin verificar */ else ico_globe(g.ub_x + 14, ny + NAVB / 2, 0xFF8A97ADu);
         int tx0 = g.ub_x + 36, inw = g.ub_w - 36 - 40, off = 0;
+        /* SOMA_821_MARCADORES: la estrella, si la pagina esta en marcadores o el puntero esta en la barra */
+        int marcada = 0; if (p->url[0] && !s_url_focus) { hist_toma(); marcada = wm_busca(&s_marc, p->url) >= 0; hist_suelta(); }
+        int estrella = !s_url_focus && p->url[0] && (marcada || s_hover_ui == 5 || s_hover_ui == 6);
+        if (estrella) {
+            int sx = g.ub_x + g.ub_w - 30 - 30, sy = ny + NAVB / 2;
+            if (s_hover_ui == 5) fb_fill_rounded_rect(sx, sy - 12, 24, 24, 12, C_HOVER);
+            ico_estrella(sx + 12, sy, marcada ? 0xFFFBBF24u : 0xFF8A97ADu, marcada);
+            inw -= 30;
+        }
         fb_set_clip(tx0, ny + 2, inw, NAVB - 4);
         int cw = tx_w(s_url, s_url_cur, 14, 0);
         if (cw > inw - 4) off = cw - (inw - 4);
@@ -1547,7 +1617,7 @@ tras_pagina:
         if (busy) { int k = (int)((web_now_ms() / 90) % 8); for (int i = 0; i < 3; i++) fb_fill_rrect_aa(wx + ww - 40 + i * 9, g.stat_y + STAT_H / 2 - 2, 5, 5, 2, (0xFF000000u | C_CYA) - (((k + i * 2) % 8) > 3 ? 0x90000000u : 0u)); }
         fb_reset_clip();
     }
-    { struct geo gs; geo_of(&gs, wx, wy, ww, wh); sug_render(&gs); }       /* SOMA_820_HISTORIAL: las sugerencias de la barra */
+    { struct geo gs; geo_of(&gs, wx, wy, ww, wh); mb_render(&gs, wx, ww); sug_render(&gs); }   /* SOMA_821: barra de marcadores; SOMA_820: sugerencias */
     cm_render(wx, wy, ww, wh);                                            /* PARCHE 085 */
     savedlg_render(wx, wy, ww, wh);
     (void)show_cursor;
@@ -1594,25 +1664,35 @@ static void sug_recalcula(int completar)
     s_sug_gen++; s_sug_hl = 0;
     if (!s_url_focus || qn <= 0 || qn >= (int)sizeof q) { s_sug_vis = 0; s_sug_n = 0; return; }
     memcpy(q, s_url, (uint32_t)qn); q[qn] = 0;
-    int idx[WH_SUG]; char comp[WH_URL]; int c = 0;
+    int idx[WH_SUG + 8]; char comp[WH_URL]; int c = 0, n = 0;
     hist_toma();
-    int n = wh_sugiere(&s_hist, q, idx, WH_SUG - 1);
-    for (int i = 0; i < n; i++) { wu_copy(s_sug[i].url, s_hist.e[idx[i]].url, sizeof s_sug[i].url); wu_copy(s_sug[i].tit, s_hist.e[idx[i]].tit, sizeof s_sug[i].tit); }
+    {   /* SOMA_821_MARCADORES: primero hasta dos marcadores (con su estrella); luego el historial, sin repetir */
+        int mi[2], mn = wm_sugiere(&s_marc, q, mi, 2);
+        for (int i = 0; i < mn; i++) { wu_copy(s_sug[n].url, s_marc.e[mi[i]].url, sizeof s_sug[n].url); wu_copy(s_sug[n].tit, s_marc.e[mi[i]].tit, sizeof s_sug[n].tit); s_sug[n].marc = 1; n++; }
+    }
+    int hn = wh_sugiere(&s_hist, q, idx, WH_SUG);
+    for (int i = 0; i < hn && n < WH_SUG - 1; i++) {
+        int dup = 0; for (int k = 0; k < n; k++) if (wu_streq(s_sug[k].url, s_hist.e[idx[i]].url)) dup = 1;
+        if (dup) continue;
+        wu_copy(s_sug[n].url, s_hist.e[idx[i]].url, sizeof s_sug[n].url); wu_copy(s_sug[n].tit, s_hist.e[idx[i]].tit, sizeof s_sug[n].tit); s_sug[n].marc = 0; n++;
+    }
     if (completar && s_url_cur == s_url_len) c = wh_completa(&s_hist, q, comp, sizeof comp);
     hist_suelta();
     s_sug_n = n; s_sug_vis = 1;
     if (c && wu_strlen(comp) < sizeof s_url) { wu_copy(s_url, comp, sizeof s_url); s_url_comp = qn; s_url_len = (int)wu_strlen(s_url); s_url_cur = s_url_len; }
 }
-static void hist_abre(void)                                       /* Ctrl+H: en una pestana nueva, como Chrome */
+static void pag_abre(int job, const char *url, const char *nombre)   /* una pagina de SOMA en una pestana nueva (o en la suya, al dia) */
 {
-    q_push(J_HIST, 0, 0, 0, 0);
-    for (int i = 0; i < s_ntabs; i++) {                           /* si ya hay una pestana con el historial, esa (al dia) */
-        const char *u = i == s_cur ? s_pg->url : s_tabs[i] ? s_tabs[i]->url : "";
-        if (wu_find(u, "historial_web.html")) { if (i == s_cur) q_push(J_RELOAD, 0, 0, 0, 0); else q_push(J_SWITCH, i, 0, 0, 0); s_url_focus = 0; s_url_all = 0; sug_cierra(); return; }
-    }
-    if (s_ntabs < MAX_TABS) q_push(J_NEWTAB, 0, 0, 0, HIST_URL); else q_push(J_LOAD, 0, 0, 0, HIST_URL);
+    q_push(job, 0, 0, 0, 0);
     s_url_focus = 0; s_url_all = 0; sug_cierra();
+    for (int i = 0; i < s_ntabs; i++) {
+        const char *u = i == s_cur ? s_pg->url : s_tabs[i] ? s_tabs[i]->url : "";
+        if (wu_find(u, nombre)) { if (i == s_cur) q_push(J_RELOAD, 0, 0, 0, 0); else q_push(J_SWITCH, i, 0, 0, 0); return; }
+    }
+    if (s_ntabs < MAX_TABS) q_push(J_NEWTAB, 0, 0, 0, url); else q_push(J_LOAD, 0, 0, 0, url);
 }
+static void hist_abre(void) { pag_abre(J_HIST, HIST_URL, "historial_web.html"); }     /* Ctrl+H */
+static void marc_abre(void) { pag_abre(J_MARCPAG, MARC_URL, "marcadores_web.html"); } /* SOMA_821: Ctrl+Mayus+O */
 static int sug_parece_dir(const char *t)                          /* una direccion (se va) y no una busqueda */
 {
     int punto = 0; for (const char *q = t; *q; q++) { if (*q == ' ') return 0; if (*q == '.' || *q == ':' || *q == '/') punto = 1; }
@@ -1627,6 +1707,7 @@ static void url_key(int k, const char *u, int un)
         if (s_sug_vis && s_sug_hl > 0 && s_sug_hl <= s_sug_n) { q_push(J_LOAD, 0, 0, 0, s_sug[s_sug_hl - 1].url); s_url_focus = 0; s_url_all = 0; s_url_comp = 0; sug_cierra(); return; }
         url_set_from_edit();
         if (wu_strieq(s_url, "historial") || wu_strieq(s_url, "soma:historial")) { hist_abre(); return; }
+        if (wu_strieq(s_url, "marcadores") || wu_strieq(s_url, "soma:marcadores")) { marc_abre(); return; }   /* SOMA_821 */
         s_url_comp = 0; sug_cierra(); url_go(); return;
     }
     if (k == 27) {
@@ -1652,6 +1733,13 @@ static int sug_geom(const struct geo *g, int *x, int *y, int *w, int *h)
     *x = g->ub_x; *y = ny + NAVB + 4; *w = g->ub_w; *h = (1 + s_sug_n) * SUG_FH + 8;
     return 1;
 }
+/* SOMA_821_MARCADORES: la estrella (rellena = marcada) */
+static void ico_estrella(int x, int cy, uint32_t col, int llena)
+{
+    static const int8_t P[10][2] = { {0,-8},{2,-3},{8,-3},{3,1},{5,7},{0,3},{-5,7},{-3,1},{-8,-3},{-2,-3} };
+    for (int i = 0; i < 10; i++) { int j = (i + 1) % 10; fb_line_aa((x + P[i][0]) * 16, (cy + P[i][1]) * 16, (x + P[j][0]) * 16, (cy + P[j][1]) * 16, 20, col); }
+    if (llena) fb_fill_rrect_aa(x - 4, cy - 4, 8, 8, 4, col);
+}
 static void ico_lupa(int x, int cy, uint32_t col) { fb_stroke_rrect_aa(x - 6, cy - 6, 10, 10, 5, col); fb_line_aa((x + 2) * 16, (cy + 2) * 16, (x + 6) * 16, (cy + 6) * 16, 24, col); }
 static void ico_reloj(int x, int cy, uint32_t col) { fb_stroke_rrect_aa(x - 7, cy - 7, 14, 14, 7, col); fb_line_aa(x * 16, (cy - 4) * 16, x * 16, cy * 16, 20, col); fb_line_aa(x * 16, cy * 16, (x + 3) * 16, (cy + 2) * 16, 20, col); }
 static void sug_render(const struct geo *g)
@@ -1675,7 +1763,7 @@ static void sug_render(const struct geo *g)
             }
             tx(x + 44, cy - 8, l, (int)wu_strlen(l), 14, C_TXT, 0);
         } else {
-            ico_reloj(x + 24, cy, 0xFF8A97ADu);
+            if (s_sug[i - 1].marc) ico_estrella(x + 24, cy, 0xFFFBBF24u, 1); else ico_reloj(x + 24, cy, 0xFF8A97ADu);   /* SOMA_821 */
             const char *ti = s_sug[i - 1].tit[0] ? s_sug[i - 1].tit : s_sug[i - 1].url;
             int tw = tx_w(ti, (int)wu_strlen(ti), 14, 0), maxt = (w - 60) * 3 / 5;
             if (tw > maxt) tw = maxt;
@@ -1750,6 +1838,8 @@ void browser_handle_key(char c)
     if (k == 23) { q_push(J_CLOSE, s_cur, 0, 0, 0); return; }
     if (k == 18) { q_push(J_RELOAD, 0, 0, 0, 0); return; }
     if ((k == 8 || k == 'h' || k == 'H') && keyboard_ctrl_held()) { hist_abre(); return; }   /* SOMA_820_HISTORIAL: Ctrl+H */
+    if ((k == 4 || k == 'd' || k == 'D') && keyboard_ctrl_held()) { q_push(J_MARC, 0, 0, 0, 0); return; }   /* SOMA_821: Ctrl+D */
+    if ((k == 15 || k == 'o' || k == 'O') && keyboard_ctrl_held() && keyboard_shift_held()) { marc_abre(); return; }   /* Ctrl+Mayus+O */
     if (((k == 1 && keyboard_ctrl_held()) || ((k == 'a' || k == 'A') && keyboard_ctrl_held())) && !wv_activo()) {   /* SOMA_819_CAMPOS: Ctrl+A */
         if (s_url_focus) { s_url_all = 1; s_url_cur = s_url_len; return; }
         if (s_find_open) return;
@@ -1803,6 +1893,7 @@ int browser_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y,
         int f = sug_fila(&g, mx, my);
         if (f >= 0) { s_sug_hl = f; url_key(13, "", 0); return 0; }
     }
+    if (mb_clic(&g, mx, my, 0)) return 0;                                /* SOMA_821_MARCADORES: la barra de marcadores */
     if (p->alert_pending) {
         int aw = ww > 460 ? 420 : ww - 40, ax = wx + (ww - aw) / 2, ay = wy + wh / 2 - 50;
         if (in_r(mx, my, ax + aw - 92, ay + 62, 80, 28)) p->alert_pending = 0;
@@ -1826,6 +1917,7 @@ int browser_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y,
         else if (in_r(mx, my, nb + 2 * NAVSTEP, ny, NAVB, NAVB)) { if (s_job_busy || p->phase != WP_IDLE) p->stop = 1; else q_push(J_RELOAD, 0, 0, 0, 0); }
         else if (in_r(mx, my, nb + 3 * NAVSTEP, ny, NAVB, NAVB)) { q_push(J_HOME, 0, 0, 0, 0); s_url_focus = 0; }
         else if (in_r(mx, my, g.ub_x + g.ub_w - 34, ny, 34, NAVB)) url_go();
+        else if (!s_url_focus && p->url[0] && in_r(mx, my, g.ub_x + g.ub_w - 60, ny, 28, NAVB)) q_push(J_MARC, 0, 0, 0, 0);   /* SOMA_821: la estrella */
         else if (in_r(mx, my, g.ub_x, ny, g.ub_w, NAVB)) {
             if (!s_url_focus) { s_url_focus = 1; s_url_all = 1; s_url_cur = s_url_len; s_url_comp = 0; sug_cierra(); }
             else { s_url_all = 0; s_url_comp = 0; int best = 0, bd = 1 << 30; int inw = g.ub_w - 36 - 40, cwc = tx_w(s_url, s_url_cur, 14, 0), off = cwc > inw - 4 ? cwc - (inw - 4) : 0; int rel = mx - (g.ub_x + 36) + off;
@@ -1899,7 +1991,10 @@ void browser_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint3
         } else if (my >= g.nav_y && my < g.nav_y + NAV_H) {
             for (int i = 0; i < 4; i++) if (in_r(mx, my, nb + i * NAVSTEP, ny, NAVB, NAVB)) h = i;
             if (in_r(mx, my, g.ub_x + g.ub_w - 34, ny, 34, NAVB)) h = 4;
+            else if (in_r(mx, my, g.ub_x + g.ub_w - 60, ny, 28, NAVB)) h = 5;                 /* SOMA_821: la estrella */
+            else if (in_r(mx, my, g.ub_x, ny, g.ub_w, NAVB)) h = 6;                           /* la barra de direcciones */
         }
+        if (h < 0 && g.mb_y && my >= g.mb_y && my < g.mb_y + MB_H) h = mb_clic(&g, mx, my, 2);   /* SOMA_821: resalte en la barra de marcadores */
         s_hover_ui = held ? -1 : h;
         int f = sug_fila(&g, mx, my);                                     /* SOMA_820_HISTORIAL: resalte en la lista de la barra */
         if (f >= 0) { if (f != s_sug_hl) { s_sug_hl = f; s_sug_gen++; } set_cursor(CURSOR_HAND); return; }
@@ -2192,5 +2287,110 @@ int browser_hist_prueba(char *o, uint32_t cap)
     wu_copy(q, bien == total ? "BIEN: " : "MAL: ", r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
     char nb[4]; nb[0] = (char)('0' + bien); nb[1] = 0; wu_copy(q, nb, r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
     wu_copy(q, " de 8 (apuntar, guardar, sugerir, elegir, completar, borrar lo completado, pagina, borrar el historial)", r);
+    return bien == total;
+}
+
+/* SOMA_821_MARCADORES: la barra de marcadores, bajo la de direcciones (solo si hay alguno). Cada uno: el globo y su nombre corto;
+ * los que no caben, en su pagina (el boton >>). Clic: abrir (Ctrl+clic: en una pestana nueva); boton derecho: abrir en otra
+ * pestana o quitar. Los marcadores se copian con la llave puesta: el trabajador puede estar cambiandolos */
+#define MB_MAXV 32
+static int mb_x[MB_MAXV], mb_w[MB_MAXV], mb_nv, mb_mas_x;
+static char mb_url[MB_MAXV][WH_URL];
+static void mb_layout(const struct geo *g, int wx, int ww, char lbl[][64])
+{
+    mb_nv = 0; mb_mas_x = 0;
+    int x = wx + 10, fin = wx + ww - 44;
+    hist_toma();
+    for (int i = 0; i < s_marc.n && mb_nv < MB_MAXV; i++) {
+        char et[64]; wm_etiqueta(&s_marc.e[i], et, sizeof et, 20);
+        int w = 34 + tx_w(et, (int)wu_strlen(et), 13, 0) + 10;
+        if (x + w > fin) { mb_mas_x = fin + 6; break; }
+        mb_x[mb_nv] = x; mb_w[mb_nv] = w; wu_copy(mb_url[mb_nv], s_marc.e[i].url, sizeof mb_url[0]);
+        if (lbl) wu_copy(lbl[mb_nv], et, 64);
+        mb_nv++; x += w + 4;
+    }
+    hist_suelta();
+    (void)g;
+}
+static void mb_render(const struct geo *g, int wx, int ww)
+{
+    if (!g->mb_y) return;
+    static char lbl[MB_MAXV][64];
+    fb_fill_rect((uint32_t)wx, (uint32_t)g->mb_y, (uint32_t)ww, MB_H, 0x00141926);
+    mb_layout(g, wx, ww, lbl);
+    for (int i = 0; i < mb_nv; i++) {
+        int cy = g->mb_y + MB_H / 2;
+        if (s_hover_ui == 100 + i) fb_fill_rounded_rect(mb_x[i], g->mb_y + 3, mb_w[i], MB_H - 6, 8, C_HOVER);
+        ico_globe(mb_x[i] + 14, cy, 0xFF8A97ADu);
+        tx(mb_x[i] + 32, cy - 8, lbl[i], (int)wu_strlen(lbl[i]), 13, C_TXT, 0);
+    }
+    if (mb_mas_x) {
+        int cy = g->mb_y + MB_H / 2;
+        if (s_hover_ui == 99) fb_fill_rounded_rect(mb_mas_x, g->mb_y + 3, 30, MB_H - 6, 8, C_HOVER);
+        tx(mb_mas_x + 9, cy - 9, "\302\273", 2, 15, C_TXT, 0);
+    }
+}
+/* derecho: 0 = clic, 1 = boton derecho (deja la direccion en s_cm_link), 2 = solo dice que hay debajo (100 + i, 99 = >>, -1) */
+static int mb_clic(const struct geo *g, int mx, int my, int derecho)
+{
+    if (!g->mb_y || my < g->mb_y || my >= g->mb_y + MB_H) return derecho == 2 ? -1 : 0;
+    int wx = g->vx, ww = g->vw;
+    mb_layout(g, wx, ww, 0);
+    for (int i = 0; i < mb_nv; i++) if (mx >= mb_x[i] && mx < mb_x[i] + mb_w[i]) {
+        if (derecho == 2) return 100 + i;
+        if (derecho == 1) { wu_copy(s_cm_link, mb_url[i], sizeof s_cm_link); return 1; }
+        if (keyboard_ctrl_held() && s_ntabs < MAX_TABS) q_push(J_NEWTAB, 0, 0, 0, mb_url[i]); else q_push(J_LOAD, 0, 0, 0, mb_url[i]);
+        s_url_focus = 0; s_url_all = 0; sug_cierra();
+        return 1;
+    }
+    if (mb_mas_x && mx >= mb_mas_x && mx < mb_mas_x + 30) { if (derecho == 2) return 99; if (!derecho) { marc_abre(); return 1; } }
+    return derecho == 2 ? -1 : derecho == 1 ? 0 : 1;               /* un clic en el hueco de la barra no va a la pagina */
+}
+
+/* SOMA_821_MARCADORES: 'navegador marcadores': de punta a punta. Deja los marcadores como estaban */
+static void sp_cola(void) { for (int i = 0; i < 80; i++) { thread_sleep(25); if (s_qh == s_qt && !s_job_busy) break; } thread_sleep(200); }
+int browser_marc_prueba(char *o, uint32_t cap)
+{
+    int bien = 0, total = 0;
+    if (cap) o[0] = 0;
+    gui_open_browser("about:blank"); thread_sleep(800);
+    for (int i = 0; i < 100 && !s_hist_cargado; i++) thread_sleep(50);
+    struct wm *copia = (struct wm *)kmalloc(sizeof *copia);
+    if (!copia) { wu_copy(o, "MAL: sin memoria", cap); return 0; }
+    hist_toma(); *copia = s_marc; s_marc.n = 0; s_marc.gen++; hist_suelta();
+    static const char A[] = "<!DOCTYPE html><title>Pagina Alfa</title><p>alfa</p>", B[] = "<!DOCTYPE html><title>Beta</title><p>beta</p>";
+    (void)vfs_write("/tmp/m821a.html", A, sizeof A - 1); (void)vfs_write("/tmp/m821b.html", B, sizeof B - 1);
+    browser_load_url("file:///tmp/m821a.html"); sp_espera_url("m821a", 15000);
+    uint32_t g0 = s_marc_guardados;
+    q_push(J_MARC, 0, 0, 0, 0); sp_cola();
+    total++; if (s_marc.n == 1 && wu_streq(s_marc.e[0].tit, "Pagina Alfa") && s_marc_guardados > g0) bien++; else { kprint("[821] Ctrl+D: n="); kprint_dec((uint32_t)s_marc.n); kprint("\n"); }
+    { uint32_t l = 0; char *a = vfs_read_alloc(MARC_RUTA, &l); total++; if (a && wu_find(a, "m821a.html\tPagina Alfa")) bien++; else kprint("[821] el archivo no lo tiene\n"); if (a) kfree(a); }
+    q_push(J_MARC, 0, 0, 0, 0); sp_cola();
+    total++; if (s_marc.n == 0) bien++; else kprint("[821] Ctrl+D otra vez no lo quito\n");
+    q_push(J_MARC, 0, 0, 0, 0); sp_cola();
+    browser_load_url("file:///tmp/m821b.html"); sp_espera_url("m821b", 15000);
+    q_push(J_MARC, 0, 0, 0, 0); sp_cola();
+    struct geo g; geo_of(&g, 0, 0, 1200, 800);
+    mb_layout(&g, 0, 1200, 0);
+    total++; if (s_marc.n == 2 && g.mb_y > 0 && mb_nv == 2) bien++; else { kprint("[821] la barra: "); kprint_dec((uint32_t)mb_nv); kprint("\n"); }
+    s_url_focus = 1; s_url_all = 1; s_url_cur = s_url_len; s_url_comp = 0; sug_cierra();
+    sp_teclea("alfa");
+    total++; if (s_sug_n >= 1 && s_sug[0].marc && wu_find(s_sug[0].url, "m821a")) bien++; else kprint("[821] la barra de direcciones no sugiere el marcador\n");
+    browser_handle_key(27); browser_handle_key(27); s_url_focus = 0;
+    (void)mb_clic(&g, mb_x[0] + 5, g.mb_y + 5, 0);
+    total++; if (sp_espera_url("m821a", 15000)) bien++; else kprint("[821] el clic en la barra no abrio el marcador\n");
+    marc_abre();
+    total++;
+    if (sp_espera_url("marcadores_web.html", 15000)) { uint32_t l = 0; char *a = vfs_read_alloc(MARC_PAG, &l); if (a && wu_find(a, "Pagina Alfa") && wu_find(a, "?quitar=1")) bien++; else kprint("[821] la pagina no los tiene\n"); if (a) kfree(a); }
+    else kprint("[821] la pagina no se abrio\n");
+    browser_load_url(MARC_URL "?quitar=0");
+    for (int i = 0; i < 200 && s_marc.n != 1; i++) thread_sleep(50);
+    total++; if (s_marc.n == 1 && wu_streq(s_marc.e[0].tit, "Beta") && sp_espera_url("marcadores_web.html", 10000) && !wu_find(s_pg->url, "?quitar")) bien++; else kprint("[821] quitar desde la pagina\n");
+    hist_toma(); s_marc = *copia; s_marc.gen++; hist_suelta(); kfree(copia);
+    marc_guarda();
+    char *q = o; uint32_t r = cap;
+    wu_copy(q, bien == total ? "BIEN: " : "MAL: ", r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
+    char nb[4]; nb[0] = (char)('0' + bien); nb[1] = 0; wu_copy(q, nb, r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
+    wu_copy(q, " de 8 (Ctrl+D, archivo, quitar, barra, sugerencia, clic en la barra, pagina, quitar en la pagina)", r);
     return bien == total;
 }
