@@ -1869,8 +1869,65 @@ static void queue_nav(struct wpage *p, const char *url, int mode)
     }
     wu_copy(p->nav_url, url, sizeof p->nav_url); p->nav_mode = mode; p->nav_pending = 1; p->nav_at = 0;
 }
+/* SOMA_824_CLAVES: al enviar un formulario con una contrasena escrita, se ofrece guardarla (la interfaz pregunta). El usuario es el
+ * campo de texto, correo o telefono con valor que va antes de la contrasena (o el que tenga autocomplete=username) */
+static int es_texto_usuario(const struct wnode *n)
+{
+    if (!n || n->type != WN_ELEM || n->tag != WT_INPUT) return 0;
+    const char *t = wd_attr(n, "type"); return !t || !*t || wu_strieq(t, "text") || wu_strieq(t, "email") || wu_strieq(t, "tel");
+}
+static void origen_de(const char *url, char *o, uint32_t cap)    /* esquema://sitio[:puerto] */
+{
+    uint32_t i = 0; const char *u = url; int barras = 0;
+    for (; *u && i + 1 < cap; u++) { if (*u == '/' && ++barras == 3) break; o[i++] = *u; }
+    o[i] = 0;
+}
+static void claves_captura(struct wpage *p, struct wnode *form)
+{
+    struct wnode *usuario = 0, *clave = 0, *ultimo_texto = 0;
+    for (struct wnode *n = form->first; n; ) {
+        if (n->type == WN_ELEM && n->tag == WT_INPUT) {
+            const char *t = wd_attr(n, "type"), *ac = wd_attr(n, "autocomplete");
+            const char *v = wl_ctl_text(n);
+            if (t && wu_strieq(t, "password")) { if (!clave && v && v[0]) { clave = n; if (!usuario) usuario = ultimo_texto; } }
+            else if (es_texto_usuario(n) && v && v[0]) { if (ac && wu_strieq(ac, "username")) usuario = n; else if (!clave) ultimo_texto = n; }
+        }
+        if (n->first) { n = n->first; continue; }
+        while (n && n != form && !n->next) n = n->parent;
+        if (!n || n == form) break;
+        n = n->next;
+    }
+    if (!clave || !wu_starts(p->url, "http")) return;              /* solo paginas de la red */
+    origen_de(p->url, p->cl_origen, sizeof p->cl_origen);
+    wu_copy(p->cl_usuario, usuario ? wl_ctl_text(usuario) : "", sizeof p->cl_usuario);
+    wu_copy(p->cl_clave, wl_ctl_text(clave), sizeof p->cl_clave);
+    p->cl_seq++;
+}
+/* la interfaz rellena: el primer campo de contrasena vacio y, antes de el, el de usuario vacio. 1 = relleno */
+int wp_autollena(struct wpage *p, const char *usuario, const char *clave)
+{
+    if (!p || !p->doc || !clave || !clave[0]) return 0;
+    struct wnode *ult = 0, *pw = 0;
+    for (struct wnode *n = p->doc->root; n && !pw; ) {
+        if (n->type == WN_ELEM && n->tag == WT_INPUT && !ctl_disabled(n) && n->st && n->st->display != D_NONE) {
+            const char *t = wd_attr(n, "type");
+            if (t && wu_strieq(t, "password")) { const char *v = wl_ctl_text(n); if (!v || !v[0]) pw = n; }
+            else if (es_texto_usuario(n)) ult = n;
+        }
+        if (n->first) { n = n->first; continue; }
+        while (n && !n->next) n = n->parent;
+        if (n) n = n->next;
+    }
+    if (!pw) return 0;
+    if (ult && usuario && usuario[0]) { const char *v = wl_ctl_text(ult); if (!v || !v[0]) { ult->value = wa_strndup(&p->doc->ar, usuario, wu_strlen(usuario)); ult->flags |= WNF_EDITED; ult->sel = (int32_t)wu_strlen(usuario); fire(p, ult, "input", 0, 0, 0, 0, 0); fire(p, ult, "change", 0, 0, 0, 0, 0); } }
+    pw->value = wa_strndup(&p->doc->ar, clave, wu_strlen(clave)); pw->flags |= WNF_EDITED; pw->sel = (int32_t)wu_strlen(clave);
+    fire(p, pw, "input", 0, 0, 0, 0, 0); fire(p, pw, "change", 0, 0, 0, 0, 0);
+    p->need_style = 1;
+    return 1;
+}
 static void form_submit(struct wpage *p, struct wnode *form, struct wnode *submitter)
 {
+    if (form) claves_captura(p, form);                              /* SOMA_824_CLAVES */
     if (!form) return;
     const char *meth = submitter ? wd_attr(submitter, "formmethod") : 0; if (!meth) meth = wd_attr(form, "method");
     const char *act = submitter ? wd_attr(submitter, "formaction") : 0; if (!act) act = wd_attr(form, "action");

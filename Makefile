@@ -175,7 +175,7 @@ OBJS_CORE = \
 	$(BUILD)/gui_font.o $(BUILD)/soma_fonts.o $(BUILD)/accesib.o $(BUILD)/permisos.o $(BUILD)/avisos.o \
 	$(BUILD)/mouse.o \
 	$(BUILD)/gui.o \
-	$(BUILD)/browser.o $(BUILD)/web_visor.o $(BUILD)/web_hist.o $(BUILD)/web_marc.o \
+	$(BUILD)/browser.o $(BUILD)/web_visor.o $(BUILD)/web_hist.o $(BUILD)/web_marc.o $(BUILD)/web_claves.o \
 	$(BUILD)/image.o \
 	$(BUILD)/imgview.o \
 	$(BUILD)/fm.o $(BUILD)/fop.o $(BUILD)/fop_soma.o $(BUILD)/escritorio.o \
@@ -1154,6 +1154,7 @@ test:
 	@echo "[prueba] test_acpi_aparte_817"; $(HOST_CC) $(TEST_CFLAGS) tests/test_acpi_aparte_817.c -o build/tests/test_acpi_aparte_817 && ./build/tests/test_acpi_aparte_817   # SOMA_817_ACPI_APARTE: lo que no cabe en su sitio, aparte
 	@echo "[prueba] test_web_hist_820"; $(HOST_CC) $(TEST_CFLAGS) tests/test_web_hist_820.c src/apps/web_hist.c -o build/tests/test_web_hist_820 && ./build/tests/test_web_hist_820   # SOMA_820_HISTORIAL: el historial del navegador
 	@echo "[prueba] test_web_marc_821"; $(HOST_CC) $(TEST_CFLAGS) tests/test_web_marc_821.c src/apps/web_marc.c src/apps/web_hist.c -o build/tests/test_web_marc_821 && ./build/tests/test_web_marc_821   # SOMA_821_MARCADORES: los marcadores del navegador
+	@echo "[prueba] test_web_claves_824"; $(HOST_CC) $(TEST_CFLAGS) tests/test_web_claves_824.c src/apps/web_claves.c -o build/tests/test_web_claves_824 && ./build/tests/test_web_claves_824   # SOMA_824_CLAVES: contrasenas del navegador
 	@echo "[prueba] test_vt_370"; $(HOST_CC) $(TEST_CFLAGS) -Isrc/apps tests/test_vt_370.c src/apps/vt_core.c -o build/tests/test_vt_370 && ./build/tests/test_vt_370   # SOMA_370_SSH: el emulador de terminal
 	HOST_CC="$(HOST_CC)" python3 tests/test_ssh_370.py   # SOMA_370_SSH: el cliente SSH contra OpenSSH de verdad (si hay sshd y se es root), Ed25519 contra OpenSSL y servidor falso
 	@echo "[prueba] test_sshapp_370"; if $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DPLATFORM_X86 -DWEB_HOST_TEST -Itests/stubs_textos -Itests -Isrc -Isrc/core -Isrc/drivers -Isrc/fs -Isrc/net -Isrc/ui -Isrc/apps -Isrc/agent -Isrc/lang -Isrc/arch/x86_64 -Isrc/fonts -Isrc/icons tests/test_sshapp_370.c src/apps/vt_core.c src/net/ssh_proto.c src/core/ed25519.c src/core/x509.c src/core/tlscrypto.c src/core/crypto.c src/core/png_enc.c src/ui/textfield.c tests/layhost/fbhost.c src/apps/web_font.c src/ui/soma_fonts.c -lm -o build/tests/test_sshapp_370; then ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_sshapp_370; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_sshapp_370: no compila en este equipo: SE OMITE"; fi   # SOMA_370_SSH: la aplicacion pintada de verdad
@@ -1417,6 +1418,7 @@ test:
 	python3 tests/test_fm_trabajo_762.py   # SOMA_762_MOTOR_ARCHIVOS: Archivos copia y mueve en segundo plano (SOMA_763: faltaba en make test)
 	python3 tests/test_fm_seleccion_763.py   # SOMA_763_SELECCION_MULTIPLE: Archivos con varios a la vez
 	python3 tests/test_arrastre_764.py   # SOMA_764_ARRASTRAR: arrastrar y soltar
+	python3 tests/test_claves_824.py   # SOMA_824_CLAVES: contrasenas del navegador
 	python3 tests/test_subir_823.py   # SOMA_823_SUBIR: subir archivos desde el navegador
 	python3 tests/test_pestanas_822.py   # SOMA_822_PESTANAS: pestanas como en Chrome
 	python3 tests/test_marcadores_821.py   # SOMA_821_MARCADORES: marcadores del navegador

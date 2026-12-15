@@ -198,6 +198,7 @@ static void fill_state(void)
     if (P->scroll_req) { S->scroll_req += P->scroll_req; P->scroll_req = 0; }   /* SOMA_203: suma acumulada; el nucleo aplica la diferencia (antes se repetia la ultima peticion con cada estado) */
     S->inner_scroll = !P->lay_busy && (scan_flags() & 2) != 0;
     S->sel_on = P->lay && !P->lay_busy && wl_sel_has(P->lay);                        /* SOMA_818_SELECCION */
+    S->cl_seq = P->cl_seq; scopy(S->cl_origen, P->cl_origen, sizeof S->cl_origen); scopy(S->cl_usuario, P->cl_usuario, sizeof S->cl_usuario); scopy(S->cl_clave, P->cl_clave, sizeof S->cl_clave);   /* SOMA_824 */
     S->pide_seq = P->pide_seq; S->pide_multi = P->pide_multi; scopy(S->pide_acepta, P->pide_acepta, sizeof S->pide_acepta);   /* SOMA_823_SUBIR */
     S->img_ok = P->img_ok; S->img_fail = P->img_fail; S->nimg = P->nimg; S->heap_used = (uint32_t)(h_used >> 10);
     scopy(S->url, P->url, sizeof S->url); scopy(S->title, P->title, sizeof S->title); scopy(S->status, wp_status(P), sizeof S->status);
@@ -430,6 +431,9 @@ static void run_cmd(void)
     case W3C_ZOOM: { int z = a[0] < 30 ? 30 : a[0] > 300 ? 300 : a[0]; if (z != g_wc_zoom) { g_wc_zoom = z; P->need_style = 1; } break; }   /* SOMA_532_ZOOM */
     case W3C_ALERT_ACK: P->alert_pending = 0; break;
     case W3C_SEL: (void)wp_sel(P, a[0], a[1], a[2]); break;                          /* SOMA_818_SELECCION */
+    case W3C_AUTOLLENA: { char u[160], k[160]; uint32_t i = 0; while (i < C->len && d[i] && i < sizeof u - 1) { u[i] = d[i]; i++; } u[i] = 0;   /* SOMA_824_CLAVES */
+        uint32_t j = 0; i++; while (i < C->len && d[i] && j < sizeof k - 1) k[j++] = d[i++]; k[j] = 0;
+        int32_t r = wp_autollena(P, u, k); reply(1, &r, sizeof r); break; }
     case W3C_SET_FILES: { static char r[2048]; uint32_t l = C->len < sizeof r - 1 ? C->len : sizeof r - 1; memcpy(r, d, l); r[l] = 0;   /* SOMA_823_SUBIR */
         int32_t n = wp_set_files(P, r); reply(1, &n, sizeof n); break; }
     case W3C_SEL_TEXT: {

@@ -9,6 +9,8 @@
 #include "../ui/clipboard.h"
 #include "web_hist.h"                                   /* SOMA_820_HISTORIAL */
 #include "web_marc.h"                                   /* SOMA_821_MARCADORES */
+#include "web_claves.h"                                 /* SOMA_824_CLAVES */
+#include "llavero.h"
 #include "hora.h"
 #include "acceso.h"                                    /* SOMA_823_SUBIR */
 #include "unidades.h"
@@ -150,7 +152,7 @@ static void on_gui_stack(void (*fn)(void *), void *arg)
 
 /* ------------------------------------------------------------ estado */
 struct tab { char url[2048]; char title[64]; int scroll; struct wp_hist hist[WP_HIST]; int hn, hpos; };
-enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST, J_MARC, J_MARCPAG, J_MARCQ, J_REABRE, J_FONDO, J_SESION, J_PRUEBA_SES, J_PKDIR, J_FILES };   /* SOMA_823: J_PKDIR, J_FILES */   /* SOMA_822: J_REABRE, J_FONDO, J_SESION */   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST; SOMA_821: J_MARC, J_MARCPAG */
+enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST, J_MARC, J_MARCPAG, J_MARCQ, J_REABRE, J_FONDO, J_SESION, J_PRUEBA_SES, J_PKDIR, J_FILES, J_CLESCRIBE, J_CLPAG };   /* SOMA_823: J_PKDIR, J_FILES; SOMA_824: J_CLESCRIBE, J_CLPAG */   /* SOMA_822: J_REABRE, J_FONDO, J_SESION */   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST; SOMA_821: J_MARC, J_MARCPAG */
 struct job { int type, a, b, c; char *s; };
 
 static struct wpage *s_pg;
@@ -173,6 +175,10 @@ static uint32_t s_win_x, s_win_y, s_win_w, s_win_h;
 static char s_url[2048]; static int s_url_len, s_url_cur, s_url_focus, s_url_all;
 static struct { char url[WH_URL]; char tit[WH_TIT]; int marc; } s_sug[WH_SUG];   /* SOMA_820_HISTORIAL: la lista de la barra (marc: SOMA_821, es un marcador) */
 static struct wm s_marc;                                         /* SOMA_821_MARCADORES (con la llave del historial) */
+static struct wc s_cl;                                           /* SOMA_824_CLAVES (con la misma llave) */
+static int s_cl_ok;                                              /* 1 = s_cl tiene lo del archivo (o no hay archivo): se puede escribir */
+static uint32_t s_cl_seq, s_cl_gen, s_cl_guardados; static int s_cl_of;   /* la burbuja: 0 no, 1 guardar, 2 actualizar */
+static char s_cl_of_o[WC_LEN], s_cl_of_u[WC_LEN], s_cl_of_k[WC_LEN];
 static int s_sug_n, s_sug_hl, s_sug_vis, s_url_comp; static uint32_t s_sug_gen;
 /* SOMA_823_SUBIR: el selector de archivos para un <input type=file> */
 #define PK_MAX 200
@@ -597,6 +603,7 @@ static int hist_desfase(int64_t min_utc) { return hora_desfase_en(min_utc); }
 #define MARC_PAG  "/sys/marcadores_web.html"
 #define MARC_URL  "file:///sys/marcadores_web.html"
 static uint32_t s_marc_guardados;
+static void cl_carga(void);                                      /* SOMA_824_CLAVES */
 static void hist_carga(void)                                      /* hilo trabajador */
 {
     if (s_hist_cargado) return;
@@ -604,8 +611,57 @@ static void hist_carga(void)                                      /* hilo trabaj
     uint32_t l = 0; char *a = vfs_read_alloc(HIST_RUTA, &l);
     if (a) { hist_toma(); wh_carga(&s_hist, a, l); hist_suelta(); kfree(a); }
     s_hist_gen_guardado = s_hist.gen;
+    cl_carga();                                                    /* SOMA_824_CLAVES */
     l = 0; a = vfs_read_alloc(MARC_RUTA, &l);                     /* SOMA_821_MARCADORES */
     if (a) { hist_toma(); wm_carga(&s_marc, a, l); hist_suelta(); kfree(a); }
+}
+/* SOMA_824_CLAVES: /etc/secreto/ va cifrado con el llavero (si hay contrasena de sesion) y los agentes no lo leen. Con el llavero
+ * aun cerrado el archivo no se puede leer: entonces no se escribe (se perderia lo que hay); se vuelve a probar mas tarde */
+#define CL_RUTA "/etc/secreto/navegador_claves.txt"
+#define CL_PAG  "/sys/claves_web.html"
+#define CL_URL  "file:///sys/claves_web.html"
+static void cl_carga(void)
+{
+    if (s_cl_ok) return;
+    uint32_t l = 0; char *a = vfs_read_alloc(CL_RUTA, &l);
+    if (a) { hist_toma(); struct wc *t = &s_cl; wc_carga(t, a, l); hist_suelta(); for (uint32_t i = 0; i < l; i++) a[i] = 0; kfree(a); s_cl_ok = 1; }
+    else if (vfs_size(CL_RUTA) <= 0) s_cl_ok = 1;                 /* no hay archivo: se empieza de cero */
+}
+static void cl_escribe(void)
+{
+    cl_carga();
+    if (!s_cl_ok) { clip_toast("No se puede guardar la contrase\303\261a: el llavero est\303\241 cerrado"); return; }
+    uint32_t cap = WC_MAX * (3 * WC_LEN + 8) + 16; char *b = (char *)kmalloc(cap); if (!b) return;
+    hist_toma(); uint32_t n = wc_texto(&s_cl, b, cap); hist_suelta();
+    if (vfs_write(CL_RUTA, b, n) >= 0) s_cl_guardados++;
+    for (uint32_t i = 0; i < n; i++) b[i] = 0;
+    kfree(b);
+}
+static void cl_pagina(void)
+{
+    uint32_t cap = WC_MAX * 900 + 8192; char *b = (char *)kmalloc(cap); if (!b) return;
+    hist_toma(); uint32_t n = wc_pagina(&s_cl, gui_tema_claro(), llavero_existe(), CL_URL, b, cap); hist_suelta();
+    (void)vfs_write(CL_PAG, b, n);
+    kfree(b);
+}
+static char s_cl_ult[WH_URL];
+static void cl_autollena(struct wpage *p)                         /* hilo trabajador: pagina nueva de un sitio con cuenta guardada */
+{
+    if (!wu_starts(p->url, "http") || wu_streq(p->url, s_cl_ult)) return;
+    wu_copy(s_cl_ult, p->url, sizeof s_cl_ult);
+    cl_carga();
+    char o[WC_LEN]; uint32_t i = 0; int barras = 0; for (const char *u = p->url; *u && i + 1 < sizeof o; u++) { if (*u == '/' && ++barras == 3) break; o[i++] = *u; } o[i] = 0;
+    char d[2 * WC_LEN + 2]; uint32_t n = 0;
+    hist_toma(); int k = wc_primera(&s_cl, o);
+    if (k >= 0) { uint32_t ul = wu_strlen(s_cl.e[k].usuario), kl = wu_strlen(s_cl.e[k].clave); memcpy(d, s_cl.e[k].usuario, ul + 1); memcpy(d + ul + 1, s_cl.e[k].clave, kl); n = ul + 1 + kl; d[n] = 0; }
+    hist_suelta();
+    if (k < 0) return;
+#if defined(__x86_64__)
+    if (s_r3) { int32_t r = 0; (void)web_r3_call(W3C_AUTOLLENA, 0, 0, d, n, &r, sizeof r, 3000); }
+    else
+#endif
+    (void)wp_autollena(p, d, d + wu_strlen(d) + 1);
+    for (uint32_t z = 0; z < sizeof d; z++) d[z] = 0;
 }
 static void marc_guarda(void)
 {
@@ -652,6 +708,16 @@ static void hist_apunta(struct wpage *p)                         /* hilo trabaja
 {
     hist_carga();
     if (!p || p->phase != WP_IDLE || s_job_busy || !p->url[0]) return;
+    { const char *q = wu_find(p->url, "claves_web.html?quitar=");       /* SOMA_824_CLAVES: "Quitar" en su pagina */
+      if (q) {
+          int i = 0; for (q += 23; *q >= '0' && *q <= '9' && i < 100000; q++) i = i * 10 + (*q - '0');
+          cl_carga();
+          if (s_cl_ok) { hist_toma(); int ok = wc_quita_i(&s_cl, i); hist_suelta(); if (ok) cl_escribe(); }
+          cl_pagina();
+          s_job_busy = 1; wp_navigate(p, CL_URL, WPN_REPLACE); s_job_busy = 0;
+          return;
+      } }
+    cl_autollena(p);                                               /* SOMA_824_CLAVES */
     { const char *q = wu_find(p->url, "marcadores_web.html?quitar=");   /* SOMA_821_MARCADORES: "Quitar" en su pagina */
       if (q) {
           int i = 0; for (q += 27; *q >= '0' && *q <= '9' && i < 100000; q++) i = i * 10 + (*q - '0');
@@ -895,6 +961,8 @@ static void run_job(struct job *j)
         break;
     case J_SESION: ses_guarda(); break;
     case J_PKDIR: if (j->s) pk_lista(j->s); break;                            /* SOMA_823_SUBIR */
+    case J_CLESCRIBE: cl_escribe(); break;                                    /* SOMA_824_CLAVES */
+    case J_CLPAG: hist_carga(); cl_carga(); cl_pagina(); break;
     case J_FILES:
 #if defined(__x86_64__)
         if (s_r3) { int32_t n = 0; (void)web_r3_call(W3C_SET_FILES, 0, 0, j->s ? j->s : "", j->s ? wu_strlen(j->s) : 0, &n, sizeof n, 4000); break; }
@@ -1124,6 +1192,10 @@ static int pk_raton(int mx, int my, int wheel, int wx, int wy, int ww, int wh);
 static int pk_tecla(int k);
 static void pk_mira(void);
 static void pk_lista(const char *dir);
+static void cl_mira(void);                                       /* SOMA_824_CLAVES */
+static void cl_render(const struct geo *g);
+static int cl_click(const struct geo *g, int mx, int my);
+static void cl_responde(int r);
 static int sug_fila(const struct geo *g, int mx, int my);
 
 static void geo_of(struct geo *g, int wx, int wy, int ww, int wh)
@@ -1605,6 +1677,14 @@ static uint64_t browser152_key(int ww, int wh)
     MIX(s_sug_gen); MIX(s_sug_hl); MIX(s_sug_vis); MIX(s_sug_n); MIX(s_url_comp);   /* SOMA_820_HISTORIAL */
     MIX(s_marc.gen); MIX(s_marc.n);                                 /* SOMA_821_MARCADORES */
     MIX(s_pk_open); MIX(s_pk_gen); MIX(s_pk_listo); MIX(s_pk_n);     /* SOMA_823_SUBIR */
+    MIX(s_cl_gen); MIX(s_cl_of);                                     /* SOMA_824_CLAVES */
+    {
+#if defined(__x86_64__)
+        uint32_t cs = s_r3 ? (web_r3_state() ? web_r3_state()->cl_seq : 0) : p->cl_seq;
+#else
+        uint32_t cs = p->cl_seq;
+#endif
+        MIX(cs); }
     {
 #if defined(__x86_64__)
         uint32_t sq = s_r3 ? (web_r3_state() ? web_r3_state()->pide_seq : 0) : p->pide_seq;
@@ -1849,6 +1929,7 @@ tras_pagina:
         fb_reset_clip();
     }
     { struct geo gs; geo_of(&gs, wx, wy, ww, wh); mb_render(&gs, wx, ww); sug_render(&gs); }   /* SOMA_821: barra de marcadores; SOMA_820: sugerencias */
+    { struct geo gc; geo_of(&gc, wx, wy, ww, wh); cl_mira(); cl_render(&gc); }   /* SOMA_824_CLAVES: la burbuja de guardar la contrasena */
     pk_mira(); pk_render(wx, wy, ww, wh);                                 /* SOMA_823_SUBIR: el selector de archivos */
     cm_render(wx, wy, ww, wh);                                            /* PARCHE 085 */
     savedlg_render(wx, wy, ww, wh);
@@ -1940,6 +2021,7 @@ static void url_key(int k, const char *u, int un)
         url_set_from_edit();
         if (wu_strieq(s_url, "historial") || wu_strieq(s_url, "soma:historial")) { hist_abre(); return; }
         if (wu_strieq(s_url, "marcadores") || wu_strieq(s_url, "soma:marcadores")) { marc_abre(); return; }   /* SOMA_821 */
+        if (wu_strieq(s_url, "contrase\303\261as") || wu_strieq(s_url, "contrasenas") || wu_strieq(s_url, "claves")) { pag_abre(J_CLPAG, CL_URL, "claves_web.html"); return; }   /* SOMA_824 */
         s_url_comp = 0; sug_cierra(); url_go(); return;
     }
     if (k == 27) {
@@ -2046,6 +2128,7 @@ void browser_handle_key(char c)
     int k = (uint8_t)c;
     if (savedlg_key(c)) return;                                           /* PARCHE 085 */
     if (pk_tecla((uint8_t)c)) return;                                     /* SOMA_823_SUBIR */
+    if (s_cl_of && (uint8_t)c == 27) { cl_responde(0); return; }         /* SOMA_824_CLAVES: Esc = ahora no */
     if (s_cm_open && k == 27) { s_cm_open = 0; return; }
     if (s_pg->alert_pending) { if (k == 10 || k == 13 || k == 27 || k == ' ') s_pg->alert_pending = 0; return; }
     /* ensamblar UTF-8 */
@@ -2130,6 +2213,7 @@ int browser_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y,
     int wx = (int)win_x, wy = (int)win_y, ww = (int)win_w, wh = (int)win_h; struct geo g; geo_of(&g, wx, wy, ww, wh);
     if (savedlg_click(mx, my, wx, wy, ww, wh)) return 0;                 /* PARCHE 085: dialogo y menu primero */
     if (pk_click(mx, my, wx, wy, ww, wh)) return 0;                      /* SOMA_823_SUBIR: el selector de archivos es modal */
+    if (cl_click(&g, mx, my)) return 0;                                  /* SOMA_824_CLAVES */
     if (cm_click(mx, my, wx, wy, ww, wh)) return 0;
     {   /* SOMA_820_HISTORIAL: un clic en una sugerencia de la barra */
         int f = sug_fila(&g, mx, my);
@@ -2875,5 +2959,108 @@ int browser_subir_prueba(const char *url, char *o, uint32_t cap)
     wu_copy(q, bien == total ? "BIEN: " : "MAL: ", r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
     char nb[4]; nb[0] = (char)('0' + bien); nb[1] = ' '; nb[2] = 0; wu_copy(q, nb, r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
     wu_copy(q, total == 4 ? "de 4 (selector, lista, input.files, enviado)" : "de 3 (selector, lista, input.files)", r);
+    return bien == total;
+}
+
+/* ------------------------------------------------------------ SOMA_824_CLAVES: la burbuja "Guardar la contrasena"
+ * Sale arriba a la derecha de la pagina cuando esta envia un formulario con una contrasena que no estaba guardada (o con otra
+ * distinta). Guardar / Actualizar, Nunca (en este sitio) o Ahora no. La copia de la contrasena se borra al responder */
+#define CLB_W 392
+#define CLB_H 132
+static void cl_mira(void)
+{
+    uint32_t sq = 0; const char *o = "", *u = "", *k = "";
+#if defined(__x86_64__)
+    if (s_r3) { const struct w3_state *st = web_r3_state(); if (st) { sq = st->cl_seq; o = st->cl_origen; u = st->cl_usuario; k = st->cl_clave; } }
+    else
+#endif
+    { sq = s_pg->cl_seq; o = s_pg->cl_origen; u = s_pg->cl_usuario; k = s_pg->cl_clave; }
+    if (sq == s_cl_seq) return;
+    s_cl_seq = sq; if (!sq) return;
+    hist_toma(); int q = wc_que_ofrecer(&s_cl, o, u, k); hist_suelta();
+    if (!q) return;
+    wu_copy(s_cl_of_o, o, sizeof s_cl_of_o); wu_copy(s_cl_of_u, u, sizeof s_cl_of_u); wu_copy(s_cl_of_k, k, sizeof s_cl_of_k);
+    s_cl_of = q; s_cl_gen++;
+}
+static void cl_responde(int r)                                     /* 1 guardar, 2 nunca, 0 ahora no */
+{
+    if (!s_cl_of) return;
+    if (r) { hist_toma(); if (r == 1) wc_guarda_cuenta(&s_cl, s_cl_of_o, s_cl_of_u, s_cl_of_k); else wc_pon_nunca(&s_cl, s_cl_of_o); hist_suelta(); q_push(J_CLESCRIBE, 0, 0, 0, 0); }
+    if (r == 1) clip_toast(s_cl_of == 2 ? "Contrase\303\261a actualizada" : "Contrase\303\261a guardada");
+    memset(s_cl_of_k, 0, sizeof s_cl_of_k); s_cl_of = 0; s_cl_gen++;
+}
+static void cl_geom(const struct geo *g, int *x, int *y) { *x = g->vx + g->vw - SB_W - CLB_W - 12; *y = g->vy + 8; }
+static void cl_render(const struct geo *g)
+{
+    if (!s_cl_of) return;
+    int x, y; cl_geom(g, &x, &y);
+    fb_draw_shadow(x, y, CLB_W, CLB_H, 12, 20, 6, 0xA0000000u);
+    fb_fill_rrect_aa(x, y, CLB_W, CLB_H, 12, 0xFF161D2Bu); fb_stroke_rrect_aa(x, y, CLB_W, CLB_H, 12, 0xFF2A3446u);
+    fb_tr_exclude(x - 2, y - 2, CLB_W + 4, CLB_H + 4);
+    const char *t = s_cl_of == 2 ? "\302\277Actualizar la contrase\303\261a?" : "\302\277Guardar la contrase\303\261a?";
+    tx(x + 18, y + 14, t, (int)wu_strlen(t), 15, C_TXT, 1);
+    char l[2 * WC_LEN + 16]; wu_copy(l, s_cl_of_u[0] ? s_cl_of_u : "(sin usuario)", sizeof l); uint32_t n = wu_strlen(l);
+    wu_copy(l + n, " \302\267 ", sizeof l - n); n = wu_strlen(l);
+    const char *o = s_cl_of_o; if (wu_starts(o, "https://")) o += 8; else if (wu_starts(o, "http://")) o += 7;
+    wu_copy(l + n, o, sizeof l - n);
+    fb_set_clip(x + 18, y + 40, CLB_W - 36, 22); tx(x + 18, y + 44, l, (int)wu_strlen(l), 13, C_DIM, 0); fb_reset_clip();
+    int by = y + CLB_H - 48;
+    const char *g1 = s_cl_of == 2 ? "Actualizar" : "Guardar";
+    fb_fill_rounded_rect(x + CLB_W - 124, by, 108, 32, 16, 0x000B6BCB); tx(x + CLB_W - 124 + (108 - tx_w(g1, (int)wu_strlen(g1), 13, 0)) / 2, by + 8, g1, (int)wu_strlen(g1), 13, 0x00FFFFFF, 0);
+    fb_fill_rounded_rect(x + CLB_W - 232, by, 100, 32, 16, 0x00222B3D); tx(x + CLB_W - 232 + 18, by + 8, "Ahora no", 8, 13, C_TXT, 0);
+    if (s_cl_of == 1) { fb_fill_rounded_rect(x + 16, by, 80, 32, 16, 0x00222B3D); tx(x + 34, by + 8, "Nunca", 5, 13, C_TXT, 0); }
+}
+static int cl_click(const struct geo *g, int mx, int my)
+{
+    if (!s_cl_of) return 0;
+    int x, y; cl_geom(g, &x, &y);
+    if (!in_r(mx, my, x, y, CLB_W, CLB_H)) return 0;               /* fuera: la pagina sigue (la burbuja se queda) */
+    int by = y + CLB_H - 48;
+    if (in_r(mx, my, x + CLB_W - 124, by, 108, 32)) cl_responde(1);
+    else if (in_r(mx, my, x + CLB_W - 232, by, 100, 32)) cl_responde(0);
+    else if (s_cl_of == 1 && in_r(mx, my, x + 16, by, 80, 32)) cl_responde(2);
+    return 1;
+}
+
+/* SOMA_824_CLAVES: 'navegador claves <url>' (tests/prueba_claves_824.py): entra en un sitio (lo hace el JavaScript de la pagina
+ * de prueba), guarda la contrasena con la burbuja, vuelve y mira que se rellena; enviar la misma no la ofrece otra vez. Deja
+ * las contrasenas como estaban */
+int browser_claves_prueba(const char *url, char *o, uint32_t cap)
+{
+    int bien = 0, total = 0;
+    if (cap) o[0] = 0;
+    if (!url || !url[0]) { wu_copy(o, "uso: navegador claves <url de la pagina de prueba>", cap); return 0; }
+    gui_open_browser("about:blank"); thread_sleep(800);
+    for (int i = 0; i < 100 && !s_hist_cargado; i++) thread_sleep(50);
+    struct wc *copia = (struct wc *)kmalloc(sizeof *copia); if (!copia) { wu_copy(o, "MAL: sin memoria", cap); return 0; }
+    hist_toma(); *copia = s_cl; memset(&s_cl, 0, sizeof s_cl); hist_suelta(); s_cl_ult[0] = 0;
+    char u2[300]; wu_copy(u2, url, sizeof u2);
+    browser_load_url(u2); sp_espera_url("10.0.2.2", 15000); thread_sleep(500);
+    q_push(J_EVAL, 0, 0, 0, "var f=document.forms[0];f.u.value='ana';f.p.value='x1';f.submit()");
+    for (int i = 0; i < 200 && !s_cl_of; i++) thread_sleep(50);
+    total++; if (s_cl_of == 1 && wu_streq(s_cl_of_u, "ana") && wu_find(s_cl_of_o, "10.0.2.2")) bien++; else { kprint("[824] la burbuja no salio: "); kprint_dec((uint32_t)s_cl_of); kprint("\n"); }
+    thread_sleep(1500);                                                    /* para verla en una captura */
+    uint32_t g0 = s_cl_guardados;
+    cl_responde(1);
+    for (int i = 0; i < 100 && s_cl_guardados == g0; i++) thread_sleep(50);
+    total++; if (s_cl.n == 1 && wu_streq(s_cl.e[0].clave, "x1") && s_cl_guardados > g0) bien++; else kprint("[824] no se guardo\n");
+    { uint32_t l = 0; char *a = vfs_read_alloc(CL_RUTA, &l); total++; if (a && wu_find(a, "\tana\tx1\t0")) bien++; else kprint("[824] el archivo no la tiene\n"); if (a) { for (uint32_t z = 0; z < l; z++) a[z] = 0; kfree(a); } }
+    sp_espera_url("10.0.2.2", 15000); thread_sleep(300);
+    s_cl_ult[0] = 0; browser_load_url(u2);                                 /* otra vez: se rellena */
+    for (int i = 0; i < 200 && !wu_find(s_pg->title, "lleno:"); i++) thread_sleep(50);
+    total++; if (wu_streq(s_pg->title, "lleno:ana:x1")) bien++; else { kprint("[824] relleno: '"); kprint(s_pg->title); kprint("'\n"); }
+    q_push(J_EVAL, 0, 0, 0, "document.forms[0].submit()");
+    thread_sleep(2500);
+    total++; if (!s_cl_of) bien++; else { kprint("[824] la misma contrasena se ofrecio otra vez\n"); cl_responde(0); }
+    pag_abre(J_CLPAG, CL_URL, "claves_web.html");
+    total++;
+    if (sp_espera_url("claves_web.html", 15000)) { uint32_t l = 0; char *a = vfs_read_alloc(CL_PAG, &l); if (a && wu_find(a, "ana") && !wu_find(a, "x1")) bien++; else kprint("[824] la pagina (sin la contrasena)\n"); if (a) kfree(a); }
+    else kprint("[824] la pagina no se abrio\n");
+    hist_toma(); s_cl = *copia; s_cl.gen++; hist_suelta(); memset(copia, 0, sizeof *copia); kfree(copia);
+    q_push(J_CLESCRIBE, 0, 0, 0, 0);
+    char *q = o; uint32_t r = cap;
+    wu_copy(q, bien == total ? "BIEN: " : "MAL: ", r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
+    char nb[4]; nb[0] = (char)('0' + bien); nb[1] = 0; wu_copy(q, nb, r); { uint32_t l = wu_strlen(q); q += l; r -= l; }
+    wu_copy(q, " de 6 (ofrecer, guardar, archivo, rellenar, no repetir, pagina sin la contrasena)", r);
     return bien == total;
 }
