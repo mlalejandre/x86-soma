@@ -29,6 +29,9 @@ static int g_seguir_it = -1;                                           /* SOMA_7
 static int est9_de(int k);                                             /* md_jugador.inc */
 static struct tfield g_tfbus; static char g_bus[64];
 static struct tfield g_tfnot; static char g_notas[JT_NOTAS_MAX]; static struct jt_mio *g_notas_de;
+/* SOMA_835_FISICO: el filtro "En fisico", y en la ficha la fecha y el precio de compra (campos 6 y 7) */
+static int g_jt_fisico, g_fis_n, g_fis_conprecio; static int64_t g_fis_suma;
+static struct tfield g_tffecha, g_tfprecio; static char g_fecha_txt[16], g_precio_txt[24]; static struct jt_mio *g_fis_de;
 static char g_generos[24][24]; static int g_ngen;
 
 /* ---------------------------------------------------------------- utilidades */
@@ -226,7 +229,7 @@ static void items_rehace(void)
 {
     g_it_gen++;
     jt_carga(); generos(); cuentas_rehace(); cc_asegura();
-    g_nit = 0;
+    g_nit = 0; g_fis_n = 0; g_fis_conprecio = 0; g_fis_suma = 0;      /* SOMA_835 */
     for (int i = 0; i < CAT_LIB_MAX; i++) g_cat_lib[i] = -1;               /* SOMA_698: de cada juego del catalogo, su ROM (una vez) */
     for (int k = g_nlib - 1; k >= 0; k--) if (g_lib[k].cat >= 0 && g_lib[k].cat < CAT_LIB_MAX) g_cat_lib[g_lib[k].cat] = (int16_t)k;
     uint32_t cv = jtc_version();
@@ -259,6 +262,8 @@ static void items_rehace(void)
             }
             if (bus[0] && !difuso && !contiene_n(t.norm, bus) && !(t.cat >= 0 && cat_coincide(t.cat, bus))) continue;   /* SOMA_748: lo que mas descarta, primero */
             const struct jt_mio *m = jt_mio(t.clave, 0);
+            if (g_jt_fisico && !(m && m->fisico)) continue;                   /* SOMA_835_FISICO */
+            if (m && m->fisico) { g_fis_n++; if (m->precio >= 0) { g_fis_suma += m->precio; g_fis_conprecio++; } }
             t.anio = (int16_t)it_anio(&t); t.nota = m ? m->nota : JT_SIN_NOTA; t.minutos = m ? m->minutos : 0; t.ultima = m ? m->ultima : 0;
             if (g_jv == JV_FAV && !(m && m->fav)) continue;
             if (g_jv == JV_RECIENTES && !(m && m->ultima)) continue;
@@ -945,13 +950,14 @@ static void pinta_juegoteca(int x, int y, int w, int h)
         char gt[40]; cpy(gt, g_jt_genero >= 0 && g_jt_genero < g_ngen ? g_generos[g_jt_genero] : "todos", sizeof gt);
         static const char *const ON[JO_N] = { "t\303\255tulo", "a\303\261o", "tu nota", "\303\272ltima partida", "tiempo jugado" };
         const char *ot = ON[g_jt_orden % JO_N];
-        int sitio = cw - 34 - 12, fil = ib_ancho("Tengo") + ib_ancho(gt) + ib_ancho(ot) + 3 * 6, bw = cw > 600 ? 300 : cw / 2, solo_icono = 0;
+        int sitio = cw - 34 - 12, fil = ib_ancho("Tengo") + ib_ancho("En f\303\255sico") + ib_ancho(gt) + ib_ancho(ot) + 4 * 6, bw = cw > 600 ? 300 : cw / 2, solo_icono = 0;   /* SOMA_835: y En fisico */
         if (bw + 10 + fil > sitio) bw = sitio - 10 - fil;
-        if (bw < 180) { solo_icono = 1; bw = sitio - 10 - 3 * (34 + 6); if (bw > 300) bw = 300; }
+        if (bw < 180) { solo_icono = 1; bw = sitio - 10 - 4 * (34 + 6); if (bw > 300) bw = 300; }
         tfr(&g_tfbus, cx, yy, bw, 32, g_foco == 2, bw >= 290 ? "Buscar t\303\255tulo, estudio o g\303\251nero" : "Buscar\342\200\246", K_TXT);
         hit(cx, yy, bw, 32, H_CAMPO, 2);
         int bx = cx + bw + 10;
         bx += ibtn(bx, yy + 1, 0, I_FILTRO, solo_icono ? 0 : "Tengo", "Solo los juegos que tienes", g_jt_tengo, A_JT_TENGO, 0) + 6;
+        bx += ibtn(bx, yy + 1, 0, I_CAJA_FIS, solo_icono ? 0 : "En f\303\255sico", "Solo los que tienes en f\303\255sico (cartucho, CD, caja)", g_jt_fisico, A_JT_FISICO, 0) + 6;   /* SOMA_835 */
         bx += ibtn(bx, yy + 1, 0, I_ETIQUETA, solo_icono ? 0 : gt, "G\303\251nero (pulsa para cambiarlo)", g_jt_genero >= 0, A_JT_GENERO, 0) + 6;
         bx += ibtn(bx, yy + 1, 0, I_ORDEN, solo_icono ? 0 : ot, "Orden (pulsa para cambiarlo)", 0, A_JT_ORDEN, 0) + 6;
     }
@@ -980,6 +986,14 @@ static void pinta_juegoteca(int x, int y, int w, int h)
                        zona(cx + cw - 170 - 12 - 84, yy + 4, 84, 84, Z_IMAGEN, "consola"); fb_blit_alpha(cx + cw - 170 - 12 - 84, yy + 4, m, 84, 84, 84); }
         { int ab = aviso_bios(cx, yy + 104, cw, g_jv); if (ab) yy += ab + 12; }   /* SOMA_747_GUIA */
         yy += 104;
+    }
+    if (g_jt_fisico) {                                                   /* SOMA_835_FISICO: cuantos y lo gastado */
+        char l[160]; l[0] = 0; cat(l, "EN F\303\215SICO  \302\267  ", sizeof l); num(l, sizeof l, g_fis_n); cat(l, g_fis_n == 1 ? " juego" : " juegos", sizeof l);
+        if (g_fis_conprecio) { char p[32]; jt_precio_txt((int32_t)(g_fis_suma > 2000000000 ? 2000000000 : g_fis_suma), p, sizeof p); cat(l, "  \302\267  ", sizeof l); cat(l, p, sizeof l); cat(l, " en total", sizeof l);
+                               if (g_fis_conprecio < g_fis_n) { cat(l, " (de ", sizeof l); num(l, sizeof l, g_fis_conprecio); cat(l, " con precio)", sizeof l); } }
+        fb_fill_rrect_aa(cx, yy, cw, 34, 10, 0xFF0F3B3Au);
+        tx_corto(cx + 14, yy + 3, cw - 28, 28, l, 13, 0x00CCFBF1u, WF_BOLD);
+        yy += 44;
     }
     /* SOMA_702_JUEGOTECA_PULIDA: sin ninguna ROM, como empezar */
     int bienv = !g_nlib && (g_jv == JV_TODO || g_jv == JV_MIOS) && !g_bus[0];
@@ -1138,6 +1152,7 @@ static void pinta_juegoteca(int x, int y, int w, int h)
             else if (sobre) fb_stroke_rrect_aa(bx2 - 2, by - 2, cwd + 4, 204, 5, 0x90FFFFFFu);
             const struct jt_mio *m = jt_mio(t->clave, 0);
             if (m && m->fav) { fb_fill_circle(bx2 + cwd - 16, by + 16, 11, 0x00F59E0Bu); txm(bx2 + cwd - 27, by + 5, 22, 22, "\342\230\205", 13, 0x00FFFFFFu, 0); }
+            if (m && m->fisico) { int ew = tw("F\303\215SICO", 10, WF_BOLD) + 14; fb_fill_rrect_aa(bx2 + 6, by + 6, ew, 20, 6, 0xE00D9488u); txm(bx2 + 6, by + 6, ew, 20, "F\303\215SICO", 10, 0x00FFFFFFu, WF_BOLD); }   /* SOMA_835 */
             char tmp[96]; tx_corto(bx2, fy + 204, cwd, 22, it_titulo(t, tmp, sizeof tmp), 12, K_TXT, WF_BOLD);
             char l2[48]; l2[0] = 0;
             if (m && m->nota != JT_SIN_NOTA) { cat(l2, "\342\230\205 ", sizeof l2); num(l2, sizeof l2, m->nota); cat(l2, "/10  ", sizeof l2); }
@@ -1163,6 +1178,25 @@ static void pinta_juegoteca(int x, int y, int w, int h)
 }
 
 /* ---------------------------------------------------------------- la ficha de un juego */
+/* SOMA_835_FISICO: la fecha y el precio escritos, a la coleccion (si no se entienden, se dice y se dejan como estaban) */
+static void fis_carga(struct jt_mio *m)
+{
+    g_fis_de = m;
+    jt_fecha_txt(m ? m->compra : 0, g_fecha_txt, sizeof g_fecha_txt); tf_set(&g_tffecha, g_fecha_txt);
+    char p[24]; jt_precio_txt(m ? m->precio : -1, p, sizeof p); { int k = (int)sl(p); if (k > 4) p[k - 4] = 0; }   /* sin el simbolo: se escribe el numero */
+    tf_set(&g_tfprecio, p);
+}
+static void fis_guarda(void)
+{
+    struct jt_mio *m = g_fis_de; if (!m || !m->fisico) return;
+    uint32_t f; int32_t p; int cambia = 0;
+    if (jt_fecha_lee(g_fecha_txt, &f)) { if (f != m->compra) { m->compra = f; cambia = 1; } }
+    else avisa_t("Esa fecha no la entiendo: escr\303\255bela como 15/03/1993.", 1);
+    if (jt_precio_lee(g_precio_txt, &p)) { if (p != m->precio) { m->precio = p; cambia = 1; } }
+    else avisa_t("Ese precio no lo entiendo: escr\303\255belo como 49,95.", 1);
+    if (cambia) { jt_col_marca(); jt_guarda(); g_it_hecho = 0; }
+    fis_carga(m);
+}
 static void notas_guarda(void)
 {
     if (!g_notas_de) return;
@@ -1305,6 +1339,7 @@ static void pinta_ficha(int x, int y, int w, int h)
     const struct jt_ficha_consola *f = jt_consola(t->consola);
     struct jt_mio *m = jt_mio(t->clave, 1);
     if (m && g_notas_de != m) { notas_guarda(); g_notas_de = m; tf_set(&g_tfnot, m->notas); }
+    if (m && g_fis_de != m) { fis_guarda(); fis_carga(m); }              /* SOMA_835_FISICO */
     int cvw = w > 1500 ? 320 : w > 900 ? 280 : 200, cvh = cvw * 13 / 10;   /* SOMA_748: en pantalla grande, mayor */
     if (cvh > g_alto_fijo - 382) { cvh = g_alto_fijo - 382; if (cvh < 195) cvh = 195; cvw = cvh * 10 / 13; }   /* SOMA_746: ventana baja: caratula menor, sitio para tus notas */
     /* SOMA_702: el fondo es la propia caratula, muy ampliada y oscurecida (o el color de la consola si aun no esta) */
@@ -1396,8 +1431,19 @@ static void pinta_ficha(int x, int y, int w, int h)
     if (t->lib < 0 && g_rd_fase != 2) bx += ibtn(bx, ry, 0, I_CARPETA, "Buscar en el disco", "Elegir la ROM (o el .zip) de este juego en tus carpetas o en un pendrive", !lb, A_PK_ROM, 0) + 10;   /* SOMA_738_ROM_DISCO */
     fila_sitio(&bx, &ry, rx, rw, 34);
     bx += ibtn(bx, ry, 34, I_ESTRELLA, 0, m && m->fav ? "Quitar de favoritos (F)" : "A\303\261adir a favoritos (F)", m && m->fav, A_JT_FAV, m && m->fav ? 0x00FBBF24u : 0) + 10;
-    { char e[48]; e[0] = 0; cat(e, "Estado: ", sizeof e); cat(e, jt_estado_nombre(m ? m->estado : 0), sizeof e); fila_sitio(&bx, &ry, rx, rw, tw(e, 13, 0) + 22); boton(bx, ry, 0, e, m && m->estado, A_JT_ESTADO, 0); }
+    { char e[48]; e[0] = 0; cat(e, "Estado: ", sizeof e); cat(e, jt_estado_nombre(m ? m->estado : 0), sizeof e); fila_sitio(&bx, &ry, rx, rw, tw(e, 13, 0) + 22); bx += boton(bx, ry, 0, e, m && m->estado, A_JT_ESTADO, 0) + 10; }
+    fila_sitio(&bx, &ry, rx, rw, ib_ancho("En f\303\255sico"));            /* SOMA_835_FISICO */
+    bx += ibtn(bx, ry, 0, I_CAJA_FIS, "En f\303\255sico", m && m->fisico ? "Lo tienes en f\303\255sico (pulsa para quitarlo)" : "Marcar que lo tienes en f\303\255sico (cartucho, CD, caja)", m && m->fisico, A_JT_FIS_MARCA, m && m->fisico ? 0x002DD4BFu : 0) + 10;
     ry += 44;
+    if (m && m->fisico) {                                                /* SOMA_835: fecha y precio de compra, si quieres */
+        tx(rx, ry, 30, "Comprado el", 13, K_DIM, 0);
+        int fx = rx + tw("Comprado el", 13, 0) + 10;
+        tfr(&g_tffecha, fx, ry, 130, 30, g_foco == 6, "dd/mm/aaaa", K_TXT); hit(fx, ry, 130, 30, H_CAMPO, 6);
+        int px = fx + 130 + 22; tx(px, ry, 30, "por", 13, K_DIM, 0); px += tw("por", 13, 0) + 10;
+        tfr(&g_tfprecio, px, ry, 110, 30, g_foco == 7, "0,00 \342\202\254", K_TXT); hit(px, ry, 110, 30, H_CAMPO, 7);
+        txc(px + 120, ry, rx + rw - px - 120, 30, "(opcional; Intro para guardar)", 11, K_DIM, 0);
+        ry += 40;
+    }
     if (lb && t->lib < 0) {                                              /* SOMA_721: de donde viene y su licencia */
         char z[200]; z[0] = 0; cat(z, "Juego libre  \302\267  licencia ", sizeof z); cat(z, lb->licencia, sizeof z); cat(z, "  \302\267  Homebrew Hub (gbdev)  \302\267  ", sizeof z);
         num(z, sizeof z, (int)((lb->tam + 1023) / 1024)); cat(z, " KB, comprobado con SHA-256", sizeof z);
@@ -1562,11 +1608,13 @@ static void jt_accion(int a)
     struct jt_mio *m = g_sel >= 0 && g_sel < g_nit ? jt_mio(g_it[g_sel].clave, 1) : 0;
     switch (a) {
     case A_JT_TENGO: g_jt_tengo = !g_jt_tengo; g_it_hecho = 0; g_scroll = g_scroll_v = 0; g_cur = 0; break;
+    case A_JT_FISICO: g_jt_fisico = !g_jt_fisico; g_it_hecho = 0; g_scroll = g_scroll_v = 0; g_cur = 0; break;   /* SOMA_835_FISICO */
+    case A_JT_FIS_MARCA: if (m) { m->fisico = !m->fisico; if (!m->fisico) { m->compra = 0; m->precio = -1; } fis_carga(m); jt_col_marca(); jt_guarda(); g_it_hecho = 0; } break;
     case A_JT_GENERO: generos(); g_jt_genero = g_jt_genero + 1 >= g_ngen ? -1 : g_jt_genero + 1; g_it_hecho = 0; g_scroll = g_scroll_v = 0; g_cur = 0; break;
     case A_JT_ORDEN: g_jt_orden = (g_jt_orden + 1) % JO_N; g_it_hecho = 0; break;
     case A_JT_ABRIR: g_jt_abrir = !g_jt_abrir; g_foco = g_jt_abrir ? 1 : 0; break;
     case A_JT_CONSOLA: g_modo = MO_CONSOLA; g_cons_scroll = 0; break;
-    case A_JT_VOLVER: notas_guarda(); g_foco = 0; g_modo = MO_BIBLIO; g_it_hecho = 0; break;
+    case A_JT_VOLVER: notas_guarda(); fis_guarda(); g_foco = 0; g_modo = MO_BIBLIO; g_it_hecho = 0; break;
     case A_JT_FAV: if (m) { m->fav = !m->fav; jt_col_marca(); jt_guarda(); g_it_hecho = 0; } break;
     case A_JT_ESTADO: if (m) { m->estado = (uint8_t)((m->estado + 1) % JE_N); jt_col_marca(); jt_guarda(); } break;
     case A_JT_ANT: if (g_sel > 0) { notas_guarda(); g_sel--; g_cur = g_sel; g_foco = 0; } break;   /* SOMA_702 */
@@ -1639,9 +1687,10 @@ static void jto_linea(char *o, uint32_t max, int consola, const char *titulo, in
     if (m && m->nota != JT_SIN_NOTA) { cat(o, "  \302\267 ", (int)max); num(o, (int)max, m->nota); cat(o, "/10", (int)max); }
     if (m && m->estado) { cat(o, "  \302\267 ", (int)max); cat(o, jt_estado_nombre(m->estado), (int)max); }
     if (m && m->minutos) { char z[24]; tiempo_txt(m->minutos, z, sizeof z); cat(o, "  \302\267 ", (int)max); cat(o, z, (int)max); }
+    if (m && m->fisico) { char z[32]; cat(o, "  \302\267 en f\303\255sico", (int)max); jt_precio_txt(m->precio, z, sizeof z); if (z[0]) { cat(o, " (", (int)max); cat(o, z, (int)max); cat(o, ")", (int)max); } }   /* SOMA_835 */
     cat(o, "\n", (int)max);
 }
-/* la lista: vista = consola (-1 todas), filtro 0 todo, 1 favoritos, 2 jugados, 3 los que tienes; bus = texto (normalizado) */
+/* la lista: vista = consola (-1 todas), filtro 0 todo, 1 favoritos, 2 jugados, 3 los que tienes, 4 en fisico (SOMA_835); bus = texto (normalizado) */
 static int jto_lista(char *o, uint32_t max, int vista, int filtro, const char *bus)
 {
     jt_carga();
@@ -1662,7 +1711,7 @@ static int jto_lista(char *o, uint32_t max, int vista, int filtro, const char *b
             }
             if (vista >= 0 && c != vista) continue;
             const struct jt_mio *m = jt_mio(clave, 0);
-            if ((filtro == 1 && !(m && m->fav)) || (filtro == 2 && !(m && m->ultima)) || (filtro == 3 && !tengo)) continue;
+            if ((filtro == 1 && !(m && m->fav)) || (filtro == 2 && !(m && m->ultima)) || (filtro == 3 && !tengo) || (filtro == 4 && !(m && m->fisico))) continue;
             if (bus && bus[0]) {
                 jt_normaliza(ti, n1, sizeof n1);
                 if (!contiene_n(n1, bus) && !(!pasada && cat_coincide(i, bus))) continue;
@@ -1683,8 +1732,9 @@ static int jt_ordenes(const char *args, char *o, uint32_t max)
             if (palabra(r, "favoritos")) filtro = 1;
             else if (palabra(r, "recientes") || palabra(r, "jugados")) filtro = 2;
             else if (palabra(r, "tengo") || palabra(r, "mios") || palabra(r, "m\303\255os")) filtro = 3;
+            else if (palabra(r, "fisico") || palabra(r, "f\303\255sico")) filtro = 4;                   /* SOMA_835_FISICO */
             else { char k[60]; k[0] = 0; cat(k, "/", sizeof k); cat(k, r, sizeof k); cat(k, "/x", sizeof k); vista = jt_consola_por_carpeta(k);
-                   if (vista < 0) { cat(o, "Uso: megadrive juegoteca [md|sms|gg|nes|snes|a26|ng|favoritos|recientes|tengo]\n", (int)max); return 1; } }
+                   if (vista < 0) { cat(o, "Uso: megadrive juegoteca [md|sms|gg|nes|snes|a26|ng|favoritos|recientes|tengo|fisico]\n", (int)max); return 1; } }
         }
         int t = jto_lista(o, max, vista, filtro, 0);
         if (!t) cat(o, filtro == 1 ? "A\303\272n no tienes favoritos.\n" : filtro == 2 ? "A\303\272n no has jugado a nada.\n" : "Nada.\n", (int)max);
@@ -1695,6 +1745,34 @@ static int jt_ordenes(const char *args, char *o, uint32_t max)
         char b[64]; jt_normaliza(r, b, sizeof b);
         if (!b[0]) { cat(o, "Uso: megadrive busca <t\303\255tulo, estudio o g\303\251nero>\n", (int)max); return 1; }
         if (!jto_lista(o, max, -1, 0, b)) cat(o, "No hay nada con eso en la Juegoteca.\n", (int)max);
+        return 1;
+    }
+    if ((r = palabra(args, "fisico")) || (r = palabra(args, "f\303\255sico"))) {   /* SOMA_835_FISICO: megadrive fisico <juego>[: no | fecha precio] */
+        char juego[120], dato[80]; cpy(juego, r, sizeof juego); dato[0] = 0;
+        { char *dp = juego; while (*dp && *dp != ':') dp++; if (*dp) { cpy(dato, salta(dp + 1), sizeof dato); *dp = 0; } }
+        { int k = (int)sl(juego); while (k && juego[k - 1] == ' ') juego[--k] = 0; }
+        if (!juego[0]) { cat(o, "Uso: megadrive fisico <juego>[: no | <fecha> <precio>]   (ej.: megadrive fisico sonic 2: 15/03/1993 49,95)\n", (int)max); return 1; }
+        int c, ci, li; char clave[JT_CLAVE_MAX], ti[96];
+        if (!jto_resuelve(juego, &c, &ci, &li, clave, ti, sizeof ti)) { cat(o, "No encuentro ese juego en la Juegoteca (prueba con megadrive busca).\n", (int)max); return 1; }
+        jt_carga();
+        struct jt_mio *m = jt_mio(clave, 1);
+        if (!m) { cat(o, "Tu colecci\303\263n est\303\241 llena.\n", (int)max); return 1; }
+        if (palabra(dato, "no") || palabra(dato, "quita")) { m->fisico = 0; m->compra = 0; m->precio = -1; }
+        else {
+            char f[40], p[40]; f[0] = p[0] = 0; const char *s = dato; uint32_t k = 0;
+            while (*s && *s != ' ' && k + 1 < sizeof f) f[k++] = *s++;
+            f[k] = 0; cpy(p, salta(s), sizeof p);
+            uint32_t fv = m->compra; int32_t pv = m->precio;
+            if (f[0] && !jt_fecha_lee(f, &fv)) { if (!p[0] && jt_precio_lee(f, &pv)) fv = m->compra; else { cat(o, "Esa fecha no la entiendo: escr\303\255bela como 15/03/1993.\n", (int)max); return 1; } }
+            if (p[0] && !jt_precio_lee(p, &pv)) { cat(o, "Ese precio no lo entiendo: escr\303\255belo como 49,95.\n", (int)max); return 1; }
+            m->fisico = 1; m->compra = fv; m->precio = pv;
+        }
+        if (g_fis_de == m) fis_carga(m);
+        jt_col_marca(); jt_guarda(); g_it_hecho = 0; ++g_ver;
+        jto_linea(o, max, c, ti, ci >= 0 ? jt_juego(ci)->anio : 0, li >= 0, m);
+        if (m->fisico) { char fz[16], pz[32]; jt_fecha_txt(m->compra, fz, sizeof fz); jt_precio_txt(m->precio, pz, sizeof pz);
+                         cat(o, "  En f\303\255sico", (int)max); if (fz[0]) { cat(o, ", comprado el ", (int)max); cat(o, fz, (int)max); } if (pz[0]) { cat(o, " por ", (int)max); cat(o, pz, (int)max); } cat(o, ".\n", (int)max); }
+        else cat(o, "  Ya no est\303\241 en tu colecci\303\263n en f\303\255sico.\n", (int)max);
         return 1;
     }
     int q = (r = palabra(args, "nota")) ? 1 : (r = palabra(args, "favorito")) ? 2 : (r = palabra(args, "estado")) ? 3 : (r = palabra(args, "apunta")) ? 4 : 0;

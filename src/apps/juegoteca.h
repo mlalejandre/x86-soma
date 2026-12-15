@@ -43,6 +43,9 @@ struct jt_mio {
     uint32_t minutos;
     int64_t ultima;                       /* minutos UTC desde 1970 de la ultima partida (0 = nunca) */
     char notas[JT_NOTAS_MAX];
+    uint8_t fisico;                       /* SOMA_835_FISICO: lo tienes en fisico (cartucho, CD, caja), no solo en ROM */
+    uint32_t compra;                      /* fecha de compra AAAAMMDD (0 = sin fecha) */
+    int32_t precio;                       /* precio de compra en centimos (-1 = sin precio) */
 };
 
 /* el catalogo */
@@ -71,4 +74,13 @@ uint32_t jt_col_escribe(char *o, uint32_t cap);                 /* bytes escrito
 int  jt_col_sucia(void);
 void jt_col_marca(void);
 void jt_col_limpia(void);
+/* SOMA_835_FISICO: tu coleccion en fisico. En su propio archivo (/etc/juegoteca_fisico.txt: "SOMA-JUEGOTECA-FISICO 1" y una linea
+ * por juego: clave TAB AAAAMMDD TAB centimos TAB, 0 y -1 = sin dato), para que /etc/juegoteca.txt siga en su formato de siempre.
+ * jt_fis_lee no vacia la coleccion: se lee despues de jt_col_lee. Fechas y precios se escriben como en Espana. */
+int  jt_fis_lee(const char *t, uint32_t n);                     /* juegos leidos */
+uint32_t jt_fis_escribe(char *o, uint32_t cap);                 /* bytes escritos (0 si no cabe) */
+int  jt_fecha_lee(const char *s, uint32_t *aaaammdd);           /* "15/03/1993", "15-3-93", "1993-03-15" o "" (0). 1 = bien */
+int  jt_precio_lee(const char *s, int32_t *centimos);           /* "49,95", "49.95 \342\202\254", "50" o "" (-1). 1 = bien */
+void jt_fecha_txt(uint32_t aaaammdd, char *o, uint32_t cap);    /* "15/03/1993" ("" sin fecha) */
+void jt_precio_txt(int32_t centimos, char *o, uint32_t cap);    /* "1.234,50 \342\202\254" ("" sin precio) */
 #endif

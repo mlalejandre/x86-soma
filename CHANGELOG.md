@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_835_FISICO -->
+### Consolas: tu colección en físico (835)
+- En la ficha, «En físico» con la fecha y el precio de compra (opcionales); en la lista, el filtro «En físico» con lo gastado; y
+  `megadrive fisico <juego>[: fecha precio | no]`. Ver `docs/PARCHE_835_FISICO.md`.
+
 <!-- SOMA_834_CARATULAS_TODAS -->
 ### Consolas: la búsqueda de carátulas sigue hasta el final (834)
 - Un corte de red ya no para la tanda (se reintenta tras una pausa); la cola y la biblioteca admiten consolas de miles de juegos

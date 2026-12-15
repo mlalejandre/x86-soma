@@ -649,6 +649,7 @@ static void rec_cambia_raiz(const char *de, const char *a)
  * /etc/juegoteca.txt (lo escribe SOMA; al leerlo se comprueba todo). Al empezar una partida se reconoce el juego en la enciclopedia
  * y se apunta la fecha; mientras se juega, el hilo de la consola cuenta los minutos y lo guarda como mucho una vez por minuto. */
 #define CONF_JT "/etc/juegoteca.txt"
+#define CONF_JT_FIS "/etc/juegoteca_fisico.txt"                       /* SOMA_835_FISICO: lo que tienes en fisico (fecha y precio) */
 static int g_jt_cargada, g_jt_juego = -1;
 static char g_jt_clave[JT_CLAVE_MAX];
 static uint64_t g_jt_ms;
@@ -658,6 +659,8 @@ static void jt_carga(void)
     g_jt_cargada = 1;
     uint32_t n = 0; char *b = vfs_read_alloc(CONF_JT, &n);
     if (b) { (void)jt_col_lee(b, n); kfree(b); }
+    n = 0; b = vfs_read_alloc(CONF_JT_FIS, &n);                        /* SOMA_835_FISICO: despues, sobre lo leido */
+    if (b) { (void)jt_fis_lee(b, n); kfree(b); }
 }
 static void jt_guarda(void)
 {
@@ -665,7 +668,10 @@ static void jt_guarda(void)
     uint32_t cap = 640u * 1024u; char *b = (char *)kmalloc(cap);
     if (!b) return;
     uint32_t n = jt_col_escribe(b, cap);
-    if (n && vfs_write(CONF_JT, b, n) >= 0) jt_col_limpia();
+    int bien = n && vfs_write(CONF_JT, b, n) >= 0;
+    n = jt_fis_escribe(b, cap);                                        /* SOMA_835_FISICO */
+    if (!n || vfs_write(CONF_JT_FIS, b, n) < 0) bien = 0;
+    if (bien) jt_col_limpia();
     kfree(b);
 }
 static int64_t hora_local_s(void)                                     /* SOMA_724: para los relojes de las consolas (el MVS) */
@@ -1499,7 +1505,7 @@ enum { A_ABRIR = 1, A_PAUSA, A_REINICIO, A_GUARDA, A_CARGA, A_RMENOS, A_RMAS, A_
        A_IMAGEN,                                                          /* SOMA_695_FILTROS */
        A_JT_TENGO, A_JT_GENERO, A_JT_ORDEN, A_JT_ABRIR, A_JT_CONSOLA, A_JT_VOLVER, A_JT_FAV, A_JT_ESTADO, A_JT_JUGAR,   /* SOMA_697 */
        A_JT_DESCARGA, A_JT_DESC_PARA, A_JT_DESC_UNA,                      /* SOMA_698_CARATULAS */
-       A_JT_ANT, A_JT_SIG,                                                /* SOMA_702 */
+       A_JT_FISICO, A_JT_FIS_MARCA, A_JT_ANT, A_JT_SIG,                    /* SOMA_702; SOMA_835_FISICO: el filtro y la marca de la ficha */
        A_ROMS, A_ROMS_ORDENA,                                             /* SOMA_720_CARPETA_ROMS */
        A_JT_BAJA, A_JT_BAJA_URL, A_JT_BAJA_IR,                            /* SOMA_721_DESCARGAS */
        A_CREA, A_EDITA,                                                   /* SOMA_723_CREADOR_MD */
@@ -1670,6 +1676,7 @@ void md_app_init(void)
     g_tfbus.prop = 1;                                                    /* SOMA_745: con la letra de la interfaz */
     tf_init(&g_tfnot, g_notas, sizeof g_notas, 1);
     tf_init(&g_tfdesc, g_desc_buf, sizeof g_desc_buf, 1);                 /* SOMA_732_DESCRIPCION */
+    tf_init(&g_tffecha, g_fecha_txt, sizeof g_fecha_txt, 0); tf_init(&g_tfprecio, g_precio_txt, sizeof g_precio_txt, 0);   /* SOMA_835_FISICO */
     tf_init(&g_tfurl, g_url_txt, sizeof g_url_txt, 0);                  /* SOMA_721_DESCARGAS */
     g_tf.prop = 1; g_tfurl.prop = 1;
     g_tfnot.prop = 1; g_tfdesc.prop = 1;                                 /* SOMA_749_NOTAS: tus notas y tu descripcion, tambien */
@@ -2500,7 +2507,7 @@ static void accion(int a)
     }
     ++g_ver;
 }
-static struct tfield *campo(void) { return g_foco == 2 ? &g_tfbus : g_foco == 3 ? &g_tfnot : g_foco == 4 ? &g_tfurl : g_foco == 5 ? &g_tfdesc : &g_tf; }   /* SOMA_732: 5 la descripcion */   /* SOMA_721 */
+static struct tfield *campo(void) { return g_foco == 2 ? &g_tfbus : g_foco == 3 ? &g_tfnot : g_foco == 4 ? &g_tfurl : g_foco == 5 ? &g_tfdesc : g_foco == 6 ? &g_tffecha : g_foco == 7 ? &g_tfprecio : &g_tf; }   /* SOMA_835: 6 y 7, fecha y precio de compra */   /* SOMA_732: 5 la descripcion */   /* SOMA_721 */
 int md_app_clip_op(int op)
 {
     md_app_init();
@@ -2513,13 +2520,15 @@ int md_app_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, 
     md_app_init(); ++g_ver;
     for (int i = g_nh - 1; i >= 0; i--) {
         struct hit *t = &g_hit[i]; if (mx < t->x || mx >= t->x + t->w || my < t->y || my >= t->y + t->h) continue;
-        if (t->tipo == H_BOTON) { g_foco = 0; accion(t->val); return 0; }
+        if (t->tipo == H_BOTON) { if (g_foco == 6 || g_foco == 7) fis_guarda(); g_foco = 0; accion(t->val); return 0; }   /* SOMA_835: lo escrito en la fecha o el precio, antes */
         if (t->tipo == H_BARRA) { barra_pulsa(t->val, my); return 0; }     /* SOMA_724_BARRAS_NEOGEO */
         if (t->tipo == H_CAMPO) {                                       /* SOMA_697: 1 la ruta, 2 el buscador, 3 tus notas */
+            if ((g_foco == 6 || g_foco == 7) && t->val != g_foco) fis_guarda();   /* SOMA_835 */
             g_foco = t->val ? t->val : 1;
             tf_press(campo(), mx, my, keyboard_shift_held()); return 0; }
     }
     if (g_foco == 3) notas_guarda();                                    /* SOMA_697 */
+    if (g_foco == 6 || g_foco == 7) fis_guarda();                       /* SOMA_835_FISICO */
     g_foco = 0;
     if (g_modo == MO_JUEGO && g_jugando && !g_paddles) g_pausa = !g_pausa;   /* un clic en el juego: pausa (con paddles, dispara) */
     return 0;
@@ -2580,7 +2589,8 @@ int md_app_key(char ch)
     if (c == 27 && (g_modo == MO_FICHA || g_modo == MO_CONSOLA) && !g_foco) { jt_accion(A_JT_VOLVER); return 1; }   /* SOMA_697 */
     if (c == 27 && g_modo == MO_DECO) { accion(A_DECO_VOLVER); return 1; }   /* SOMA_731 */
     if (g_modo == MO_ELIGE && pk_tecla(c)) return 1;                    /* SOMA_732 */
-    if (c == 27) { if (g_foco == 3) notas_guarda(); if (g_foco) { g_foco = 0; return 1; } if (g_jugando) { g_modo = MO_JUEGO; return 1; } return 0; }
+    if (c == 27) { if (g_foco == 3) notas_guarda(); if (g_foco == 6 || g_foco == 7) fis_guarda(); if (g_foco) { g_foco = 0; return 1; } if (g_jugando) { g_modo = MO_JUEGO; return 1; } return 0; }
+    if (g_foco == 6 || g_foco == 7) { int r = tf_key(g_foco == 6 ? &g_tffecha : &g_tfprecio, ch, keyboard_ctrl_held(), keyboard_shift_held()); if (r == TF_ENTER || ch == '\t') { fis_guarda(); g_foco = g_foco == 6 && ch == '\t' ? 7 : 0; } return 1; }   /* SOMA_835_FISICO */
     if (g_foco == 2) { int r = tf_key(&g_tfbus, ch, keyboard_ctrl_held(), keyboard_shift_held()); if (r == TF_EDIT) { g_it_hecho = 0; g_scroll = g_scroll_v = 0; g_cur = 0; } return 1; }
     if (g_foco == 3) { (void)tf_key(&g_tfnot, ch, keyboard_ctrl_held(), keyboard_shift_held()); return 1; }
     if (g_foco == 5) { (void)tf_key(&g_tfdesc, ch, keyboard_ctrl_held(), keyboard_shift_held()); return 1; }   /* SOMA_732_DESCRIPCION */

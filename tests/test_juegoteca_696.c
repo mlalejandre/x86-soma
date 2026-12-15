@@ -104,6 +104,38 @@ int main(void)
     CK(r == 2 && jt_mio("md:x", 0)->nota == JT_SIN_NOTA && jt_mio("md:x", 0)->estado == JE_NADA && jt_mio("md:x", 0)->minutos == 0
        && !jt_mio("md:y", 0) && !strcmp(jt_mio("md:z", 0)->notas, "ok"), "valores fuera de rango, saneados (%d)", r);
     CK(jt_col_lee("OTRA COSA\nmd:a\t1\t1\t1\t1\t1\t\n", 30) == 0, "sin la cabecera, nada");
+    /* SOMA_835_FISICO: en fisico, con fecha y precio, en su propio archivo */
+    {   uint32_t f; int32_t pr; char t[40];
+        CK(jt_fecha_lee("15/03/1993", &f) && f == 19930315, "fecha dd/mm/aaaa");
+        CK(jt_fecha_lee("5-3-93", &f) && f == 19930305, "fecha corta con anio de dos cifras");
+        CK(jt_fecha_lee("2024-02-29", &f) && f == 20240229, "fecha aaaa-mm-dd, bisiesto");
+        CK(!jt_fecha_lee("29/02/2023", &f) && !jt_fecha_lee("31/04/2000", &f) && !jt_fecha_lee("1/1/1960", &f) && !jt_fecha_lee("hoy", &f), "fechas imposibles, no");
+        CK(jt_fecha_lee("", &f) && f == 0, "sin fecha");
+        CK(jt_precio_lee("49,95", &pr) && pr == 4995 && jt_precio_lee("49.9", &pr) && pr == 4990 && jt_precio_lee("50", &pr) && pr == 5000, "precios");
+        CK(jt_precio_lee("12,50 \342\202\254", &pr) && pr == 1250 && jt_precio_lee("30 EUR", &pr) && pr == 3000, "con el euro");
+        CK(!jt_precio_lee("1,234", &pr) && !jt_precio_lee("abc", &pr) && !jt_precio_lee("-5", &pr), "precios raros, no");
+        CK(jt_precio_lee("", &pr) && pr == -1, "sin precio");
+        jt_fecha_txt(19930315, t, sizeof t); CK(!strcmp(t, "15/03/1993"), "fecha escrita");
+        jt_precio_txt(123450, t, sizeof t); CK(!strcmp(t, "1.234,50 \342\202\254"), "precio escrito: %s", t);
+        jt_precio_txt(5, t, sizeof t); CK(!strcmp(t, "0,05 \342\202\254"), "centimos: %s", t);
+        jt_col_vacia();
+        struct jt_mio *a = jt_mio("md:sonic the hedgehog", 1), *b = jt_mio("snes:super metroid", 1), *c = jt_mio("nes:zelda", 1);
+        a->fisico = 1; a->compra = 19910723; a->precio = 5995; b->fisico = 1; c->fav = 1;
+        CK(a->precio == 5995 && b->precio == -1 && c->precio == -1, "sin precio al crear");
+        char buf[4096]; uint32_t n = jt_fis_escribe(buf, sizeof buf);
+        CK(n && strstr(buf, "md:sonic the hedgehog\t19910723\t5995\t\n") && strstr(buf, "snes:super metroid\t0\t-1\t\n") && !strstr(buf, "zelda"), "el archivo: %s", buf);
+        char col[8192]; uint32_t nc = jt_col_escribe(col, sizeof col);
+        CK(nc && !strstr(col, "metroid"), "juegoteca.txt sigue igual (lo de en fisico no va ahi)");
+        jt_col_vacia(); (void)jt_col_lee(col, nc);
+        CK(jt_fis_lee(buf, n) == 2, "se lee");
+        a = jt_mio("md:sonic the hedgehog", 0); b = jt_mio("snes:super metroid", 0); c = jt_mio("nes:zelda", 0);
+        CK(a && a->fisico && a->compra == 19910723 && a->precio == 5995 && b && b->fisico && !b->compra && b->precio == -1 && c && c->fav && !c->fisico, "ida y vuelta");
+        CK(!jt_col_sucia(), "leer no ensucia");
+        const char *roto = "SOMA-JUEGOTECA-FISICO 1\nmd:a\t19991340\t100\t\nmd:b\tx\t1\t\nsin tab\nmd:c\t20000101\t-7\t\n";
+        jt_col_vacia();
+        CK(jt_fis_lee(roto, (uint32_t)strlen(roto)) == 2 && jt_mio("md:a", 0)->compra == 0 && jt_mio("md:a", 0)->precio == 100 && !jt_mio("md:b", 0) && jt_mio("md:c", 0)->precio == -1, "roto: saneado");
+        CK(jt_fis_lee("OTRA\nmd:z\t0\t0\t\n", 18) == 0, "sin cabecera, nada");
+    }
     jt_col_vacia();
     char cl[32]; int llenas = 0;
     for (int i = 0; i < JT_MIO_MAX + 10; i++) { snprintf(cl, sizeof cl, "md:juego %d", i); if (jt_mio(cl, 1)) llenas++; }

@@ -528,6 +528,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   llamadas pasan por `JS_STEP`. Comparar con V8: `node` esta en `/opt/node22/bin` y clang compila a wasm32.  <!-- SOMA_833_WASM -->
 - **834** caratulas: un fallo de red nunca da la tanda por perdida al primer corte (`JTC_REINT`, `JTC_RED_SEGUIDAS`); los indices de la
   Juegoteca son de 16 bits: ningun tope por encima de 32768.  <!-- SOMA_834_CARATULAS_TODAS -->
+- **835** la coleccion en fisico va en `/etc/juegoteca_fisico.txt` (`jt_fis_lee/escribe`): no cambiar el formato de `/etc/juegoteca.txt`
+  (lo leen versiones anteriores). Las acciones nuevas de la Juegoteca, dentro de `A_JT_TENGO..A_JT_SIG` y por debajo de 100.  <!-- SOMA_835_FISICO -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

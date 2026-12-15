@@ -301,7 +301,7 @@ struct jt_mio *jt_mio(const char *clave, int crea)
     struct jt_mio *m = &g_mio[g_nmio++];
     uint8_t *z = (uint8_t *)m; for (uint32_t i = 0; i < sizeof *m; i++) z[i] = 0;
     cpy(m->clave, clave, sizeof m->clave);
-    m->nota = JT_SIN_NOTA;
+    m->nota = JT_SIN_NOTA; m->precio = -1;                             /* SOMA_835 */
     g_sucia = 1;
     return m;
 }
@@ -363,7 +363,7 @@ uint32_t jt_col_escribe(char *o, uint32_t cap)
     PON("SOMA-JUEGOTECA 1\n");
     for (int i = 0; i < g_nmio; i++) {
         const struct jt_mio *m = &g_mio[i];
-        if (!m->fav && m->nota == JT_SIN_NOTA && !m->estado && !m->minutos && !m->ultima && !m->notas[0]) continue;   /* vacio: no se guarda */
+        if (!m->fav && m->nota == JT_SIN_NOTA && !m->estado && !m->minutos && !m->ultima && !m->notas[0]) continue;   /* vacio: no se guarda (SOMA_835: lo de en fisico, en su archivo) */
         char num[24];
         PON(m->clave); PON("\t");
         int64_t v[5] = { m->fav, m->nota == JT_SIN_NOTA ? -1 : m->nota, m->estado, m->minutos, m->ultima };
@@ -385,4 +385,117 @@ uint32_t jt_col_escribe(char *o, uint32_t cap)
     if (k < cap) o[k] = 0;
 #undef PON
     return k;
+}
+
+/* ---------------------------------------------------------------- SOMA_835_FISICO: tu coleccion en fisico */
+static int dig(char c) { return c >= '0' && c <= '9'; }
+static int dias_mes(int a, int m) { static const uint8_t D[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 }; return m == 2 && ((a % 4 == 0 && a % 100) || a % 400 == 0) ? 29 : D[m - 1]; }
+int jt_fecha_lee(const char *s, uint32_t *o)
+{
+    *o = 0;
+    while (*s == ' ') s++;
+    if (!*s) return 1;
+    int v[3] = { 0, 0, 0 }, nd[3] = { 0, 0, 0 }, k = 0;
+    for (; *s && k < 3; s++) {
+        if (dig(*s)) { if (nd[k] >= 4) return 0; v[k] = v[k] * 10 + (*s - '0'); nd[k]++; }
+        else if ((*s == '/' || *s == '-' || *s == '.') && nd[k]) k++;
+        else if (*s == ' ') break;
+        else return 0;
+    }
+    while (*s == ' ') s++;
+    if (*s || k != 2 || !nd[2]) return 0;
+    int a, m, d;
+    if (nd[0] == 4) { a = v[0]; m = v[1]; d = v[2]; } else { d = v[0]; m = v[1]; a = v[2]; if (nd[2] == 2) a += a >= 70 ? 1900 : 2000; else if (nd[2] != 4) return 0; }
+    if (a < 1970 || a > 2100 || m < 1 || m > 12 || d < 1 || d > dias_mes(a, m)) return 0;
+    *o = (uint32_t)(a * 10000 + m * 100 + d);
+    return 1;
+}
+int jt_precio_lee(const char *s, int32_t *o)
+{
+    *o = -1;
+    while (*s == ' ') s++;
+    if (!*s) return 1;
+    int64_t e = 0; int c = 0, nc = -1, dd = 0;
+    for (; *s; s++) {
+        if (dig(*s)) { if (nc >= 0) { if (++nc > 2) return 0; c = c * 10 + (*s - '0'); } else { e = e * 10 + (*s - '0'); if (++dd > 7) return 0; } }
+        else if ((*s == ',' || *s == '.') && nc < 0 && dd) nc = 0;
+        else if (*s == ' ' || (uint8_t)*s >= 0x80 || *s == 'E' || *s == 'e' || *s == 'U' || *s == 'R' || *s == 'u' || *s == 'r') continue;   /* " EUR", el simbolo del euro */
+        else return 0;
+    }
+    if (!dd) return 0;
+    if (nc == 1) c *= 10;
+    *o = (int32_t)(e * 100 + c);
+    return 1;
+}
+void jt_fecha_txt(uint32_t f, char *o, uint32_t cap)
+{
+    if (!cap) return;
+    o[0] = 0;
+    if (!f || cap < 11) return;
+    uint32_t a = f / 10000, m = f / 100 % 100, d = f % 100;
+    o[0] = (char)('0' + d / 10); o[1] = (char)('0' + d % 10); o[2] = '/'; o[3] = (char)('0' + m / 10); o[4] = (char)('0' + m % 10); o[5] = '/';
+    o[6] = (char)('0' + a / 1000 % 10); o[7] = (char)('0' + a / 100 % 10); o[8] = (char)('0' + a / 10 % 10); o[9] = (char)('0' + a % 10); o[10] = 0;
+}
+void jt_precio_txt(int32_t p, char *o, uint32_t cap)
+{
+    if (!cap) return;
+    o[0] = 0;
+    if (p < 0 || cap < 24) return;
+    char r[24]; int k = 0; uint32_t e = (uint32_t)p / 100, c = (uint32_t)p % 100;
+    r[k++] = (char)('0' + c % 10); r[k++] = (char)('0' + c / 10); r[k++] = ',';
+    int g = 0; do { if (g == 3) { r[k++] = '.'; g = 0; } r[k++] = (char)('0' + e % 10); e /= 10; g++; } while (e && k < 20);
+    uint32_t j = 0; while (k) o[j++] = r[--k];
+    o[j++] = ' '; o[j++] = (char)0xE2; o[j++] = (char)0x82; o[j++] = (char)0xAC; o[j] = 0;
+}
+int jt_fis_lee(const char *t, uint32_t n)
+{
+    const char *p = t, *fin = t + n;
+    const char *cab = "SOMA-JUEGOTECA-FISICO 1";
+    for (uint32_t i = 0; cab[i]; i++) if (p + i >= fin || p[i] != cab[i]) return 0;
+    while (p < fin && *p != '\n') p++;
+    int leidas = 0, sucia = g_sucia;
+    while (p < fin) {
+        if (*p == '\n') { p++; continue; }
+        const char *l = p; while (p < fin && *p != '\n') p++;
+        const char *lf = p, *q = l;
+        char clave[JT_CLAVE_MAX]; uint32_t k = 0;
+        while (q < lf && *q != '\t' && k + 1 < sizeof clave) clave[k++] = *q++;
+        clave[k] = 0;
+        if (q >= lf || *q != '\t' || !k) continue;
+        q++;
+        int ok = 1; int64_t f = numero(&q, lf, &ok), pr = numero(&q, lf, &ok);
+        if (!ok) continue;
+        char ft[12]; uint32_t fv = 0;
+        if (f > 0) { jt_fecha_txt((uint32_t)(f > 99999999 ? 0 : f), ft, sizeof ft); if (!jt_fecha_lee(ft, &fv)) fv = 0; }
+        struct jt_mio *m = jt_mio(clave, 1);
+        if (!m) break;
+        m->fisico = 1; m->compra = fv; m->precio = pr >= 0 && pr <= 999999999 ? (int32_t)pr : -1;
+        leidas++;
+    }
+    g_sucia = sucia;                                                    /* leer no ensucia */
+    return leidas;
+}
+uint32_t jt_fis_escribe(char *o, uint32_t cap)
+{
+    uint32_t k = 0;
+#define PON(s) do { const char *s_ = (s); while (*s_) { if (k + 1 >= cap) return 0; o[k++] = *s_++; } } while (0)
+    PON("SOMA-JUEGOTECA-FISICO 1\n");
+    for (int i = 0; i < g_nmio; i++) {
+        const struct jt_mio *m = &g_mio[i];
+        if (!m->fisico) continue;
+        PON(m->clave); PON("\t");
+        int64_t v[2] = { m->compra, m->precio < 0 ? -1 : m->precio };
+        for (int x = 0; x < 2; x++) {
+            char num[24], r[24]; int64_t a = v[x]; int neg = a < 0; uint64_t u = neg ? (uint64_t)(-a) : (uint64_t)a; int d = 0;
+            do { r[d++] = (char)('0' + u % 10); u /= 10; } while (u && d < 22);
+            int z = 0; if (neg) num[z++] = '-';
+            while (d) num[z++] = r[--d];
+            num[z++] = '\t'; num[z] = 0;                              /* numero() quiere un tabulador detras de cada uno */
+            PON(num);
+        }
+        PON("\n");
+    }
+    o[k] = 0;
+    return k;
+#undef PON
 }
