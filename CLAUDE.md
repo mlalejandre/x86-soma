@@ -476,6 +476,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   apuntarse con `fb_tr_fuerza` antes de `hz_lq_arriba_pintada`; si no, con transparencia quedan puntos sin mezclar.  <!-- SOMA_808_MEZCLA_JUSTA -->
 - **809** quien tenga el turno de pantalla (`gui_enter` / `gui_turn_begin`) no debe hacer nada lento con el (red, disco grande,
   pensar el agente): el escritorio espera. `escritorio latencia` dice el turno mas largo; `make donde DIR=0x...`, de donde.  <!-- SOMA_809_TURNO_QUIEN -->
+- **810** para esperar algo con el turno del agente cogido (sin dibujar), `gui_turno_respira(ms)`, no `thread_sleep`: devuelve la
+  pantalla mientras. Las animaciones con el turno, con un numero de pasos acotado.  <!-- SOMA_810_TURNO_CORTO -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

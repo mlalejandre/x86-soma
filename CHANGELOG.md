@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_810_TURNO_CORTO -->
+### Escritorio: el agente no deja el escritorio parado al escribir un archivo grande o al abrir una página (810)
+- Al escribir un archivo «en vivo», el Bloc de notas lo teclea en como mucho 40 pasos (con 100 KB eran 500, más de 10 s con el
+  escritorio parado). Al abrir una página, el agente ya no retiene la pantalla mientras espera a que cargue. Ver
+  `docs/PARCHE_810_TURNO_CORTO.md`.
+
 <!-- SOMA_809_TURNO_QUIEN -->
 ### Escritorio: `escritorio latencia` dice quién tuvo la pantalla mientras el escritorio esperaba (809)
 - Cuando el agente u otro hilo coge el turno de pantalla, el escritorio espera. Ahora se apunta el turno más largo: cuánto, el hilo,

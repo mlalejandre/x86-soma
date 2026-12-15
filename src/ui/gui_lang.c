@@ -553,8 +553,10 @@ static void gui_live_file_hook_body(const char *name, const char *data, uint32_t
     notepad_live_begin(name, data, len);
     gui_live_paint();
 
+    /* SOMA_810_TURNO_CORTO: como mucho 40 pasos. Cada uno es una recomposicion entera y 20 ms, con el turno de pantalla cogido (el
+     * escritorio no responde): antes, con tope de 200 letras por paso, un archivo de 100 KB eran 500 pasos, 10 s o mas congelado */
     uint32_t chunk = 4u + len / 80u;
-    if (chunk > 200u) chunk = 200u;
+    if (chunk < (len + 39u) / 40u) chunk = (len + 39u) / 40u;
 
     while (notepad_live_step(chunk) > 0) {
         gui_live_paint();

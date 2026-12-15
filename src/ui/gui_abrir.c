@@ -26,9 +26,9 @@ static void gui_open_browser__impl(const char *url)
     }
     if (gui_win_open(APP_WEB_BROWSER)) {
         /* browser_init() lanza la demo en segundo plano: esperar antes de cargar la URL */
-        for (int i = 0; i < 300 && browser_is_loading(); ++i) thread_sleep(10);
+        for (int i = 0; i < 300 && browser_is_loading(); ++i) gui_turno_respira(10);   /* SOMA_810: sin tener la pantalla */
         browser_load_url(url);
-        for (int i = 0; i < 30 && browser_is_loading(); ++i) thread_sleep(10);
+        for (int i = 0; i < 30 && browser_is_loading(); ++i) gui_turno_respira(10);
         gui_live_paint();
         return;
     }
@@ -37,7 +37,7 @@ static void gui_open_browser__impl(const char *url)
     agent_global_focus = 0;
     browser_init();
     browser_load_url(url);
-    for (int i = 0; i < 30 && browser_is_loading(); ++i) thread_sleep(10);
+    for (int i = 0; i < 30 && browser_is_loading(); ++i) gui_turno_respira(10);
     g_pending_app = APP_WEB_BROWSER;                    /* PARCHE 086: antes se abria el escritorio sin la ventana */
     cmd_vsoma("", 0, 0);
     g_pending_app = APP_DESKTOP;

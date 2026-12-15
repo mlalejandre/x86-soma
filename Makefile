@@ -1411,6 +1411,7 @@ test:
 	python3 tests/test_fm_trabajo_762.py   # SOMA_762_MOTOR_ARCHIVOS: Archivos copia y mueve en segundo plano (SOMA_763: faltaba en make test)
 	python3 tests/test_fm_seleccion_763.py   # SOMA_763_SELECCION_MULTIPLE: Archivos con varios a la vez
 	python3 tests/test_arrastre_764.py   # SOMA_764_ARRASTRAR: arrastrar y soltar
+	python3 tests/test_turno_corto_810.py   # SOMA_810_TURNO_CORTO: el agente no retiene la pantalla mas de lo necesario
 	python3 tests/test_turno_809.py   # SOMA_809_TURNO_QUIEN: el turno de pantalla mas largo y quien lo tuvo
 	python3 tests/test_mezcla_808.py   # SOMA_808_MEZCLA_JUSTA: lo recien pintado de la translucida se mezcla siempre
 	python3 tests/test_zona_807.py   # SOMA_807_RECOMPONER_ZONA: recomponer solo la zona de las ventanas que cambiaron

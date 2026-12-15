@@ -47,6 +47,21 @@ static int gui_enter_ra(uintptr_t ra)
     return 1;
 }
 int gui_enter(void) { return gui_enter_ra((uintptr_t)__builtin_return_address(0)); }
+/* SOMA_810_TURNO_CORTO: esperar sin tener la pantalla. Si el hilo del agente tiene el turno (y no anidado), lo devuelve mientras
+ * espera ms y luego lo vuelve a pedir: el escritorio sigue vivo. Para esperas en las que el agente no dibuja (que cargue una pagina) */
+static void gui_turno_respira(uint32_t ms)
+{
+    if (!gui_in_agent_thread() || g_gui_depth != 1 || !g_gui_grant || !g_gui_loop_on) { thread_sleep(ms); return; }
+    uintptr_t ra = g_turno_ra[0];
+    gui_turno_acaba(0);
+    g_gui_req = 0;
+    while (g_gui_grant && g_gui_loop_on && g_agent_thr_on) thread_sleep(1);
+    thread_sleep(ms);
+    g_gui_req = 1;
+    gui_despierta();
+    for (uint32_t i = 0; !g_gui_grant && g_gui_loop_on && i < 60000u; i++) thread_sleep(1);
+    gui_turno_empieza(0, ra);
+}
 void gui_leave(int tok)
 {
     if (!tok) return;
