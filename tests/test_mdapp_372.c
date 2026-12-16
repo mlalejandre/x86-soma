@@ -185,6 +185,71 @@ void fb_blit_scale(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_
 }
 void fb_blit_scale_suave(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_t *src, int32_t sw, int32_t sh, int32_t stride) { fb_blit_scale(dx, dy, dw, dh, src, sw, sh, stride); }   /* SOMA_702 */
 
+/* SOMA_854_JUEGOTECA_EXPORTA: un compresor de mentira ("SZIP": nombre, tamano y bytes de cada archivo, en el vfs de las pruebas)
+ * con la misma interfaz que arc.c (el de verdad se prueba en test_arc_460 y en QEMU) */
+#include "arc.h"
+int arc_puede_escribir(const char *r) { return !strncmp(r, "/usuario", 8) || !strncmp(r, "/usb/", 5); }
+void arc_tam_txt(uint64_t b, char *o, uint32_t cap) { snprintf(o, cap, "%llu bytes", (unsigned long long)b); }
+void arc_libre(const char *r, char *o, uint32_t cap)
+{
+    snprintf(o, cap, "%s", r); if (busca_f(r) < 0) return;
+    const char *pt = strrchr(r, '.'); int lp = pt ? (int)(pt - r) : (int)strlen(r);
+    for (int k = 2; k < 100; k++) { snprintf(o, cap, "%.*s (%d)%s", lp, r, k, pt ? pt : ""); if (busca_f(o) < 0) return; }
+}
+static int g_szip_creados;
+static int sz_tiene(const char *zip, const char *nombre);
+int arc_crea_con(const char *salida, const char *const *f, const char *const *d, int nf, int nivel, const char *clave, struct arc_prog *p, char *err, uint32_t cap)
+{
+    (void)nivel; (void)clave;
+    if (busca_f(salida) >= 0) { snprintf(err, cap, "ya existe"); return -1; }
+    size_t c = 64, k; for (int i = 0; i < nf; i++) { int j = busca_f(f[i]); c += strlen(d[i]) + 32 + (j >= 0 ? F[j].n : 0); }
+    char *b = malloc(c); k = (size_t)snprintf(b, c, "SZIP\n");
+    for (int i = 0; i < nf; i++) {
+        int j = busca_f(f[i]); if (j < 0) { free(b); snprintf(err, cap, "no esta %s", f[i]); return -1; }
+        k += (size_t)snprintf(b + k, c - k, "%s\n%u\n", d[i], F[j].n); memcpy(b + k, F[j].d, F[j].n); k += F[j].n;
+        if (p) { p->ok++; p->hecho += F[j].n; }
+    }
+    vfs_write(salida, b, (uint32_t)k); free(b); g_szip_creados++;
+    return 0;
+}
+static char *g_sz_dat; static uint32_t *g_sz_off, *g_sz_len;
+int arc_abre(const char *ruta, struct arc_abierto *a, struct arc_prog *p, char *err, uint32_t cap)
+{
+    (void)p; memset(a, 0, sizeof *a); snprintf(a->ruta, sizeof a->ruta, "%s", ruta);
+    int j = busca_f(ruta); if (j < 0 || F[j].n < 5 || memcmp(F[j].d, "SZIP\n", 5)) { snprintf(err, cap, "no es un archivo comprimido"); return ARC_E_FORMATO; }
+    free(g_sz_dat); free(g_sz_off); free(g_sz_len);
+    g_sz_dat = malloc(F[j].n + 1); memcpy(g_sz_dat, F[j].d, F[j].n); uint32_t n = F[j].n;
+    a->l.e = calloc(256, sizeof *a->l.e); a->l.nombres = calloc(1, 1 << 16); g_sz_off = calloc(256, 4); g_sz_len = calloc(256, 4);
+    for (uint32_t i = 5; i < n && a->l.n < 256; ) {
+        char *nl = memchr(g_sz_dat + i, '\n', n - i); if (!nl) break;
+        uint32_t ln = (uint32_t)(nl - (g_sz_dat + i)); struct arc_ent *e = &a->l.e[a->l.n];
+        e->nombre = a->l.nn; memcpy(a->l.nombres + a->l.nn, g_sz_dat + i, ln); a->l.nombres[a->l.nn + ln] = 0; a->l.nn += ln + 1; e->nlen = (uint16_t)ln; e->tipo = ARC_T_ARCHIVO;
+        i += ln + 1; uint32_t t = (uint32_t)strtoul(g_sz_dat + i, &nl, 10); i = (uint32_t)(nl - g_sz_dat) + 1;
+        g_sz_off[a->l.n] = i; g_sz_len[a->l.n] = t; e->tam = t; a->l.n++; i += t;
+    }
+    a->formato = ARC_ZIP; return 0;
+}
+void arc_cierra(struct arc_abierto *a) { free(a->l.e); free(a->l.nombres); a->l.e = 0; a->l.nombres = 0; a->l.n = 0; }
+static int sz_tiene(const char *zip, const char *nombre)              /* el indice de esa entrada (-1 no esta); sin nombre, cuantas hay */
+{
+    static struct arc_abierto a; char e[80]; if (arc_abre(zip, &a, 0, e, sizeof e)) return -1;
+    int r = nombre ? -1 : (int)a.l.n;
+    if (nombre) for (uint32_t i = 0; i < a.l.n; i++) if (!strcmp(a.l.nombres + a.l.e[i].nombre, nombre)) { r = (int)i; break; }
+    arc_cierra(&a); return r;
+}
+int arc_extrae(const struct arc_abierto *a, const uint8_t *sel, const char *quita, const char *dest, const char *clave, int modo, struct arc_prog *p, char *err, uint32_t cap)
+{
+    (void)clave; (void)err; (void)cap;
+    for (uint32_t i = 0; i < a->l.n; i++) {
+        if (sel && !sel[i]) continue;
+        const char *nm = a->l.nombres + a->l.e[i].nombre; if (quita && *quita && !strncmp(nm, quita, strlen(quita))) nm += strlen(quita);
+        char r[400]; snprintf(r, sizeof r, "%s/%s", dest, nm);
+        if (busca_f(r) >= 0 && modo == ARC_X_SALTA) { if (p) p->saltados++; continue; }
+        vfs_write(r, g_sz_dat + g_sz_off[i], g_sz_len[i]); if (p) p->ok++;
+    }
+    return 0;
+}
+
 #include "../src/apps/md_app.c"
 #include "md_rom_prueba.h"
 #include "nes.h"
@@ -352,6 +417,77 @@ int main(int argc, char **argv)
         o[0] = 0; md_cmd("juegoteca duplicados quita", o, sizeof o); CK(strstr(o, "1 ROM quitada (1 en la Papelera)") && busca_f("/usuario/Papelera/Otra cosa [b1].md") >= 0, o);
         accion(A_JT_VOLVER); CK(g_modo == MO_BIBLIO, "SOMA_853: Volver");
         vfs_write("/etc/juegoteca_roms.txt", guarda, (uint32_t)strlen(guarda)); g_lib_hecha = 0; g_nlib = 0; lib_asegura(); g_dup_hecho = 0; g_it_hecho = 0; g_modo = modo0;
+    }
+    {   /* SOMA_854_JUEGOTECA_EXPORTA: exportar todo, exportar solo los datos, importar en un equipo vacio y juntar con lo que hay */
+        char guarda[2048]; snprintf(guarda, sizeof guarda, "%s", lee("/etc/juegoteca_roms.txt")); int modo0 = g_modo;
+        jt_carga(); jt_guarda(); desc_lee();
+        char *col0 = strdup(lee(CONF_JT)), *fis0 = strdup(lee(CONF_JT_FIS)), *desc0 = strdup(lee(DESC_CONF));
+        static const char *const R[] = { "/usuario/roms/Sonic the Hedgehog (Europe).md", "/usuario/roms/megadrive/Casero.md", 0 };
+        char lista[1024]; int k = snprintf(lista, sizeof lista, "# lista\n");
+        for (int i = 0; R[i]; i++) { rom[sizeof rom - 1] = (uint8_t)(0x40 + i); vfs_write(R[i], (const char *)rom, sizeof rom); k += snprintf(lista + k, sizeof lista - k, "R\t131072\t0\t%s\n", R[i]); }
+        rom[sizeof rom - 1] = 0;
+        vfs_write("/etc/juegoteca_roms.txt", lista, (uint32_t)k); g_lib_hecha = 0; g_nlib = 0; lib_asegura();
+        CK(g_nlib == 2, "SOMA_854: dos ROM en la lista");
+        const char *CAR = "/usuario/roms/caratulas/megadrive/Sonic the Hedgehog (Europe).png";
+        { uint8_t b[16]; vfs_write(CAR, (const char *)b, img_falsa(b, 300, 420, 0xFF8040C0u)); (void)jtc_anade(CAR, 0); }
+        char clave[JT_CLAVE_MAX]; jt_clave(JT_MD, "Sonic the Hedgehog", clave, sizeof clave);
+        { struct jt_mio *m = jt_mio(clave, 1); m->fav = 1; m->nota = 8; snprintf(m->notas, sizeof m->notas, "Mi nota"); m->fisico = 1; m->compra = 20240105; m->precio = 1999; jt_col_marca(); jt_guarda(); }
+        CK(desc_pon(clave, "Mi sinopsis") == 0, "SOMA_854: una descripcion escrita");
+        char o[3000]; o[0] = 0; md_cmd("juegoteca exporta todo", o, sizeof o);
+        const char *z0 = "/usuario/Juegoteca.zip", *z = lee(z0);
+        CK(strstr(o, "Exportada en /usuario/Juegoteca.zip:") && strstr(o, "1 descripciones") && strstr(o, "1 en f\303\255sico") && strstr(o, "2 ROM en la lista") && strstr(o, "1 car\303\241tulas") && strstr(o, "2 archivos de ROM"), o);
+        CK(sz_tiene(z0, "juegoteca.txt") == 0 && sz_tiene(z0, "coleccion.txt") > 0 && sz_tiene(z0, "descripciones.txt") > 0 && sz_tiene(z0, "fisico.txt") > 0 && sz_tiene(z0, "roms.txt") > 0
+           && sz_tiene(z0, "caratulas/megadrive/Sonic the Hedgehog (Europe).png") > 0 && sz_tiene(z0, "roms/megadrive/Sonic the Hedgehog (Europe).md") > 0 && sz_tiene(z0, "roms/megadrive/Casero.md") > 0
+           && strstr(z, "SOMA-JUEGOTECA-EXPORTA 1\ncontiene\tdatos lista fisico caratulas roms\n") && strstr(z, "md\tSonic the Hedgehog\t") && strstr(z, "Mi sinopsis"), "SOMA_854: el .zip lleva todo, con sus carpetas");
+        CK(busca_f(EX_TMP_MAN) < 0 && busca_f(EX_TMP_LISTA) < 0 && !g_ex_f && !g_ex_fase, "SOMA_854: sin restos");
+        /* la pagina: solo los datos escritos, a Mi unidad */
+        g_ex_sel = EX_DATOS; g_modo = MO_BIBLIO; accion(A_COL_ABRE); pinta(); foto("854_exportar");
+        CK(hay_texto("EXPORTAR E IMPORTAR") && hay_texto("Datos escritos") && hay_texto("Archivos de ROM") && hay_texto("Exportar a Mi unidad") && hay_texto("Juegoteca.zip (Mi unidad)"), "SOMA_854: la seccion de la pagina");
+        CK(mira_solapes("exportar") == 0, "SOMA_854: sin solapes");
+        accion(A_EX_OP0 + 3); CK(g_ex_sel == (EX_DATOS | EX_CARAT), "SOMA_854: marcar una opcion"); accion(A_EX_OP0 + 3); CK(g_ex_sel == EX_DATOS, "SOMA_854: y desmarcarla");
+        accion(A_EX_EXP0);
+        z = lee("/usuario/Juegoteca (2).zip");
+        CK(strstr(g_ex_msg, "Exportada en /usuario/Juegoteca (2).zip") && strstr(z, "\ncoleccion.txt\n") && strstr(z, "\ndescripciones.txt\n") && !strstr(z, "roms/") && !strstr(z, "caratulas/") && !strstr(z, "fisico.txt") && sz_tiene("/usuario/Juegoteca (2).zip", 0) == 3, g_ex_msg);
+        CK(g_ex_narch == 2, "SOMA_854: los dos .zip, para importar");
+        /* otro equipo: sin nada */
+        for (int i = 0; R[i]; i++) vfs_delete(R[i]);
+        vfs_delete(CAR); jtc_vacia(); (void)desc_pon(clave, ""); jt_col_vacia(); jt_col_marca(); jt_guarda();
+        vfs_write("/etc/juegoteca_roms.txt", "# lista\n", 8); g_lib_hecha = 0; g_nlib = 0; lib_asegura();
+        CK(g_nlib == 0 && !jt_mio(clave, 0) && !desc_de(clave), "SOMA_854: el equipo, vacio");
+        { int i = 0; while (i < g_ex_narch && strcmp(g_ex_arch[i], "/usuario/Juegoteca.zip")) i++;
+          accion(A_EX_IMP0 + i); }
+        { struct jt_mio *m = jt_mio(clave, 0); const char *d = desc_de(clave);
+          CK(m && m->fav && m->nota == 8 && !strcmp(m->notas, "Mi nota") && m->fisico && m->precio == 1999 && m->compra == 20240105, "SOMA_854: los datos y lo fisico vuelven");
+          CK(d && !strcmp(d, "Mi sinopsis") && strstr(lee(DESC_CONF), "Mi sinopsis"), "SOMA_854: la descripcion vuelve (y se guarda)"); }
+        CK(g_nlib == 2 && busca_f("/usuario/roms/megadrive/Sonic the Hedgehog (Europe).md") >= 0 && (busca_f("/usuario/roms/megadrive/Casero.md") >= 0 && F[busca_f("/usuario/roms/megadrive/Casero.md")].n == sizeof rom && (uint8_t)F[busca_f("/usuario/roms/megadrive/Casero.md")].d[sizeof rom - 1] == 0x41)
+           && strstr(lee("/etc/juegoteca_roms.txt"), "/usuario/roms/megadrive/Casero.md"), "SOMA_854: las ROM, a tu carpeta y a la Juegoteca");
+        CK(busca_f("/usuario/roms/caratulas/megadrive/Sonic the Hedgehog (Europe).png") >= 0 && jtc_n() == 1, "SOMA_854: y la caratula");
+        CK(strstr(g_ex_msg, "Importada: ") && strstr(g_ex_msg, " juegos con datos, 1 descripciones nuevas, 1 en f\303\255sico, 2 ROM nuevas, 1 car\303\241tulas; 2 de la lista no est\303\241n aqu\303\255 o ya estaban.") != 0, g_ex_msg);
+        { int resto = 0; for (int i = 0; i < nf; i++) if (!strncmp(F[i].nom, EX_TMP_DIR, strlen(EX_TMP_DIR))) resto++; CK(resto == 0 && !g_ex_arc_ok, "SOMA_854: sin la carpeta de paso"); }
+        o[0] = 0; md_cmd("juegoteca importa /usuario/Juegoteca.zip", o, sizeof o);
+        CK(strstr(o, "2 ROM que ya ten\303\255as (no se copian)") && g_nlib == 2, o);
+        /* juntar: lo de aqui se queda y se suma lo que llega */
+        { struct jt_mio *m = jt_mio(clave, 0); m->nota = 5; m->fav = 0; snprintf(m->notas, sizeof m->notas, "Otra"); m->minutos = 3; jt_col_marca(); jt_guarda(); }
+        o[0] = 0; md_cmd("juegoteca importa /usuario/Juegoteca (2).zip", o, sizeof o);
+        { struct jt_mio *m = jt_mio(clave, 0);
+          CK(m && m->nota == 8 && m->fav && !strcmp(m->notas, "Otra\nMi nota") && m->minutos == 3 && g_nlib == 2 && strstr(o, "Importada: ") && strstr(o, " juegos con datos.\n"), o); }
+        o[0] = 0; md_cmd("juegoteca importa /usuario/Juegoteca (2).zip", o, sizeof o);
+        CK(!strcmp(jt_mio(clave, 0)->notas, "Otra\nMi nota"), "SOMA_854: importar dos veces no repite las notas");
+        vfs_write("/usuario/otro.zip", "SZIP\nhola.txt\n2\nhi", 19);
+        o[0] = 0; md_cmd("juegoteca importa /usuario/otro.zip", o, sizeof o); CK(strstr(o, "no es una Juegoteca exportada desde SOMA") != 0, o);
+        o[0] = 0; md_cmd("juegoteca exporta nada", o, sizeof o); CK(strstr(o, "No entiendo \"nada\"") != 0, o);
+        o[0] = 0; md_cmd("juegoteca importa /usuario/no_esta.zip", o, sizeof o); CK(strstr(o, "No encuentro ese archivo") != 0, o);
+        accion(A_JT_VOLVER);
+        /* como estaba */
+        vfs_delete("/usuario/Juegoteca.zip"); vfs_delete("/usuario/Juegoteca (2).zip"); vfs_delete("/usuario/otro.zip"); vfs_delete(CAR);
+        for (int i = 0; R[i]; i++) vfs_delete(R[i]);
+        vfs_delete("/usuario/roms/megadrive/Sonic the Hedgehog (Europe).md"); vfs_delete("/usuario/roms/megadrive/Casero.md");
+        jtc_vacia();
+        vfs_write(CONF_JT, col0, (uint32_t)strlen(col0)); vfs_write(CONF_JT_FIS, fis0, (uint32_t)strlen(fis0)); vfs_write(DESC_CONF, desc0, (uint32_t)strlen(desc0));
+        (void)jt_col_lee(col0, (uint32_t)strlen(col0)); (void)jt_fis_lee(fis0, (uint32_t)strlen(fis0));
+        for (int i = 0; i < g_ndesc; i++) kfree(g_desc[i].txt);
+        g_ndesc = 0; g_desc_leido = 0; free(col0); free(fis0); free(desc0);
+        vfs_write("/etc/juegoteca_roms.txt", guarda, (uint32_t)strlen(guarda)); g_lib_hecha = 0; g_nlib = 0; lib_asegura(); g_dup_hecho = 0; g_it_hecho = 0; g_modo = modo0; g_ex_msg[0] = 0;
     }
     juega(300);
     CK(md_app_tick() == 0 || 1, "tick");

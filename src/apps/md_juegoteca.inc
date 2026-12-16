@@ -1727,6 +1727,10 @@ static int jto_lista(char *o, uint32_t max, int vista, int filtro, const char *b
     return tot;
 }
 static int dup_orden(const char *r, char *o, uint32_t max);              /* SOMA_853 (abajo) */
+static int ex_orden(const char *r, int importa, char *o, uint32_t max);  /* SOMA_854_JUEGOTECA_EXPORTA (md_exporta.inc) */
+static void ex_accion(int a);
+static void ex_abre_pagina(void);
+static int pinta_exporta(int cx, int y0, int cw);
 static void dup_calcula(void);
 static int jt_ordenes(const char *args, char *o, uint32_t max)
 {
@@ -1735,6 +1739,9 @@ static int jt_ordenes(const char *args, char *o, uint32_t max)
         int vista = -1, filtro = 0;
         {   const char *d = palabra(r, "duplicados"); if (!d) d = palabra(r, "repetidas");   /* SOMA_853_DUPLICADOS */
             if (d) { jt_carga(); lib_asegura(); dup_calcula(); return dup_orden(d, o, max); } }
+        {   const char *d;                                                   /* SOMA_854_JUEGOTECA_EXPORTA */
+            if ((d = palabra(r, "exporta")) || (d = palabra(r, "exportar"))) return ex_orden(d, 0, o, max);
+            if ((d = palabra(r, "importa")) || (d = palabra(r, "importar"))) return ex_orden(d, 1, o, max); }
         if (*r) {
             if (palabra(r, "favoritos")) filtro = 1;
             else if (palabra(r, "recientes") || palabra(r, "jugados")) filtro = 2;
@@ -2022,8 +2029,9 @@ static void col_accion(int a)
     if (a >= A_COL_DUP0 && a < A_COL_DUP0 + LIB_MAX) {                    /* esta es la que se queda */
         int l = a - A_COL_DUP0, g = dup_grupo_de(l); if (g >= 0) g_dup_queda[g] = l; g_col_confirma = 0; return;
     }
+    if (a >= A_EX_OP0 && a <= A_EX_MIRA) { ex_accion(a); return; }      /* SOMA_854_JUEGOTECA_EXPORTA */
     switch (a) {
-    case A_COL_ABRE: g_col_volver = g_modo == MO_COLECCION ? MO_BIBLIO : g_modo; g_modo = MO_COLECCION; g_col_scroll = 0; g_col_confirma = 0; g_col_msg[0] = 0; dup_calcula(); break;
+    case A_COL_ABRE: g_col_volver = g_modo == MO_COLECCION ? MO_BIBLIO : g_modo; g_modo = MO_COLECCION; g_col_scroll = 0; g_col_confirma = 0; g_col_msg[0] = 0; dup_calcula(); ex_abre_pagina(); break;
     case A_COL_QUITA: if (g_dup_sobran && !lib_buscando()) g_col_confirma = 1; break;
     case A_COL_NO: g_col_confirma = 0; break;
     case A_COL_SI: {
@@ -2051,6 +2059,7 @@ static void pinta_coleccion(int x, int y, int w, int h)
     if (cw > 960) { cx = x + (w - 960) / 2; cw = 960; }
     ibtn(cx, yy, 0, I_ATRAS, "Volver", "Volver (Esc)", 0, A_JT_VOLVER, 0); yy += 52;
     tx(cx, yy, 40, "Tu colecci\303\263n", 28, 0x00FFFFFFu, WF_BOLD); yy += 44;
+    yy += pinta_exporta(cx, yy, cw);                                     /* SOMA_854_JUEGOTECA_EXPORTA */
     tx(cx, yy, 20, "ROM REPETIDAS", 10, K_ACC2, WF_BOLD); yy += 26;
     if (lib_buscando()) { yy += parrafo(cx, yy, cw, "Est\303\241 buscando ROM: espera a que acabe para ver las repetidas.", 14, K_DIM, 3) + 10; }
     else if (!g_dup_ng) {

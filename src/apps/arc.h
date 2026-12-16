@@ -41,6 +41,7 @@ int  arc_extrae(const struct arc_abierto *a, const uint8_t *sel, const char *qui
 /* comprime fuentes (archivos o carpetas, rutas enteras) en salida; el formato sale de la extension (.zip .tar .tgz .tar.gz .gz).
  * nivel 0..9; clave: solo ZIP (AES-256). Si salida ya existe: error. */
 int  arc_crea(const char *salida, const char *const *fuentes, int nf, int nivel, const char *clave, struct arc_prog *p, char *err, uint32_t cap);
+int  arc_crea_con(const char *salida, const char *const *fuentes, const char *const *dentro, int nf, int nivel, const char *clave, struct arc_prog *p, char *err, uint32_t cap);   /* SOMA_854: con el nombre de dentro */
 
 /* utilidades */
 int  arc_puede_escribir(const char *ruta);                     /* 1 si la ruta es de /usuario o de un USB exFAT */

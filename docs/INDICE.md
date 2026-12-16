@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-667 documentos.
+668 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 854 | [Exportar e importar la Juegoteca](PARCHE_854_JUEGOTECA_EXPORTA.md) |
 | 853 | [la Juegoteca quita las ROM repetidas](PARCHE_853_DUPLICADOS.md) |
 | 852 | [sin rastro negro del ratón mientras se carga (pendrive)](PARCHE_852_RASTRO_RATON.md) |
 | 851 | [el navegador usa la memoria del equipo (YouTube en un portátil de 16 GiB)](PARCHE_851_MEMORIA_GRANDE.md) |

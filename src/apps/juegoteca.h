@@ -70,6 +70,7 @@ int  jt_mio_n(void);
 struct jt_mio *jt_mio_i(int i);
 void jt_col_vacia(void);
 int  jt_col_lee(const char *t, uint32_t n);                     /* entradas leidas */
+int  jt_col_mezcla(const char *t, uint32_t n);                  /* SOMA_854: sin vaciar: junta lo que llega con lo que hay */
 uint32_t jt_col_escribe(char *o, uint32_t cap);                 /* bytes escritos (0 si no cabe) */
 int  jt_col_sucia(void);
 void jt_col_marca(void);

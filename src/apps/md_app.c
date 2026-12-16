@@ -21,6 +21,7 @@
 #include "emu_filtro.h"     /* SOMA_695_FILTROS: los modos de imagen */
 #include "juegoteca.h"      /* SOMA_696_JUEGOTECA: la enciclopedia y tu coleccion */
 #include "papelera.h"       /* SOMA_853_DUPLICADOS: las ROM repetidas de Mi unidad, a la Papelera */
+#include "arc.h"            /* SOMA_854_JUEGOTECA_EXPORTA: tu Juegoteca en un .zip */
 #include "jt_caratula.h"    /* SOMA_698_CARATULAS */
 #include "jt_consolas_img.h"   /* SOMA_739_RAPIDO */
 #include "emu_bios_libres.h"   /* SOMA_741_CBIOS */
@@ -1517,7 +1518,8 @@ enum { A_ABRIR = 1, A_PAUSA, A_REINICIO, A_GUARDA, A_CARGA, A_RMENOS, A_RMAS, A_
        A_PK_ABRE, A_PK_CANCELA, A_PK_USA, A_PK_QUITA, A_PK_ARRIBA, A_PK_LUGAR0, A_PK_LUGAR_FIN = A_PK_LUGAR0 + 5,   /* SOMA_732_CARATULA_MANUAL */
        A_PK_ROM,                                                          /* SOMA_738_ROM_DISCO */
        A_JUEGO0 = 100, A_REC0 = 200, A_MANDO0 = 300, A_ASIG0 = 320,
-       A_COL_ABRE = 3200, A_COL_QUITA, A_COL_SI, A_COL_NO, A_COL_FIN = 3250,   /* SOMA_853_DUPLICADOS: la pagina de tu coleccion */
+       A_COL_ABRE = 3200, A_COL_QUITA, A_COL_SI, A_COL_NO, A_EX_OP0 = 3210, A_EX_EXP0 = 3216, A_EX_IMP0 = 3224, A_EX_CANCELA = 3240, A_EX_MIRA, A_COL_FIN = 3250,   /* SOMA_854: exportar e importar */
+         /* SOMA_853_DUPLICADOS: la pagina de tu coleccion */
        A_COL_DUP0 = 20000,                                                /* + el indice de la ROM: que se quede esa */
        A_JT_VISTA0 = 3010, A_JT_NOTA0 = 3100, A_JT_ITEM0 = 100000, A_JT_PLAY0 = 200000, A_PK_ITEM0 = 400000 };   /* SOMA_714: el catalogo entero cabe en las fichas */   /* SOMA_702: y jugar desde la tarjeta */      /* SOMA_697: caratulas, vistas (-3..6) y nota (0..10) */
 /* SOMA_746_SIN_SOLAPES: en las pruebas se apunta lo que se pinta (textos, botones, imagenes), recortado a lo que se ve, para
@@ -1656,6 +1658,7 @@ static void tfr(struct tfield *t, int x, int y, int w, int h, int focused, const
 }
 #include "md_juegoteca.inc"                                            /* SOMA_697_JUEGOTECA_VENTANA */
 #include "md_roms.inc"                                                 /* SOMA_732: una sola carpeta de ROM y la busqueda en un hilo */
+#include "md_exporta.inc"                                              /* SOMA_854_JUEGOTECA_EXPORTA */
 #include "md_elige.inc"                                                /* SOMA_732_CARATULA_MANUAL */
 
 void md_app_init(void)
@@ -1986,6 +1989,7 @@ int md_app_tick(void)
     if (g_ocupado || g_orden) r = 1;
     if (jc_tick()) r = 1;                                                /* SOMA_698_CARATULAS: llego una caratula o acabo una descarga */
     if (rd_tick()) r = 1;                                                /* SOMA_721_DESCARGAS: acabo la de una ROM */
+    if (ex_tick()) r = 1;                                                /* SOMA_854_JUEGOTECA_EXPORTA: va o acabo el .zip */
     int ra = jt_anima();                                                 /* SOMA_702: el desplazamiento suave */
     if (r || ra || g_ver != g_ver_tick) g_todo = 1;                      /* SOMA_743: algo mas que la imagen: la ventana entera */
     else if (g_fps != g_fps_pintado || g_saltados + g_perdidos != g_saltos_pintado) { g_solo_barra = 1; rs = 1; }   /* SOMA_796_CAMINO: solo la cifra de la barra */

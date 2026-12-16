@@ -316,9 +316,12 @@ static int64_t numero(const char **p, const char *fin, int *ok)
     if (*p < fin && **p == '\t') (*p)++; else *ok = 0;
     return neg ? -v : v;
 }
-int jt_col_lee(const char *t, uint32_t n)
+/* SOMA_854_JUEGOTECA_EXPORTA: mezcla = 1 no vacia la coleccion y junta lo que llega con lo que hay: favorito si lo es en alguna,
+ * la nota y el estado que llegan si los hay, los minutos y la ultima partida, los mayores; las notas, las de aqui y debajo las que
+ * llegan (si no estaban ya) */
+static int col_lee(const char *t, uint32_t n, int mezcla)
 {
-    jt_col_vacia();
+    if (!mezcla) jt_col_vacia();
     const char *p = t, *fin = t + n;
     const char *cab = "SOMA-JUEGOTECA 1";
     for (uint32_t i = 0; cab[i]; i++) if (p + i >= fin || p[i] != cab[i]) return 0;
@@ -338,24 +341,38 @@ int jt_col_lee(const char *t, uint32_t n)
         if (!ok) continue;
         struct jt_mio *m = jt_mio(clave, 1);
         if (!m) break;
-        m->fav = fav != 0;
-        m->nota = nota >= 0 && nota <= 10 ? (uint8_t)nota : JT_SIN_NOTA;
-        m->estado = est >= 0 && est < JE_N ? (uint8_t)est : JE_NADA;
-        m->minutos = min >= 0 && min < 100000000 ? (uint32_t)min : 0;
-        m->ultima = ult >= 0 ? ult : 0;
-        uint32_t j = 0;
-        while (q < lf && j + 1 < sizeof m->notas) {
+        char nt[JT_NOTAS_MAX]; uint32_t j = 0;
+        while (q < lf && j + 1 < sizeof nt) {
             char c = *q++;
             if (c == '\\' && q < lf) { char e = *q++; c = e == 'n' ? '\n' : e == 't' ? '\t' : e; }
             if ((uint8_t)c < 32 && c != '\n' && c != '\t') continue;
-            m->notas[j++] = c;
+            nt[j++] = c;
         }
-        m->notas[j] = 0;
+        nt[j] = 0;
+        uint8_t nn = nota >= 0 && nota <= 10 ? (uint8_t)nota : JT_SIN_NOTA, ne = est >= 0 && est < JE_N ? (uint8_t)est : JE_NADA;
+        uint32_t nm = min >= 0 && min < 100000000 ? (uint32_t)min : 0; int64_t nu = ult >= 0 ? ult : 0;
+        if (!mezcla) { m->fav = fav != 0; m->nota = nn; m->estado = ne; m->minutos = nm; m->ultima = nu; cpy(m->notas, nt, sizeof m->notas); }
+        else {
+            if (fav) m->fav = 1;
+            if (nn != JT_SIN_NOTA) m->nota = nn;
+            if (ne != JE_NADA) m->estado = ne;
+            if (nm > m->minutos) m->minutos = nm;
+            if (nu > m->ultima) m->ultima = nu;
+            if (nt[0] && !m->notas[0]) cpy(m->notas, nt, sizeof m->notas);
+            else if (nt[0]) {
+                int esta = 0; uint32_t a = sl(m->notas), b = sl(nt);
+                for (uint32_t i = 0; i + b <= a && !esta; i++) { uint32_t k = 0; while (k < b && m->notas[i + k] == nt[k]) k++; if (k == b) esta = 1; }
+                if (!esta && a + 1 + b + 1 <= sizeof m->notas) { m->notas[a] = '\n'; cpy(m->notas + a + 1, nt, (uint32_t)sizeof m->notas - a - 1); }
+            }
+            g_sucia = 1;
+        }
         leidas++;
     }
-    g_sucia = 0;
+    if (!mezcla) g_sucia = 0;
     return leidas;
 }
+int jt_col_lee(const char *t, uint32_t n) { return col_lee(t, n, 0); }
+int jt_col_mezcla(const char *t, uint32_t n) { return col_lee(t, n, 1); }
 uint32_t jt_col_escribe(char *o, uint32_t cap)
 {
     uint32_t k = 0;
@@ -469,7 +486,9 @@ int jt_fis_lee(const char *t, uint32_t n)
         if (f > 0) { jt_fecha_txt((uint32_t)(f > 99999999 ? 0 : f), ft, sizeof ft); if (!jt_fecha_lee(ft, &fv)) fv = 0; }
         struct jt_mio *m = jt_mio(clave, 1);
         if (!m) break;
-        m->fisico = 1; m->compra = fv; m->precio = pr >= 0 && pr <= 999999999 ? (int32_t)pr : -1;
+        m->fisico = 1;                                                  /* SOMA_854: al importar se junta: lo que no llega no borra lo que hay */
+        if (fv) m->compra = fv;
+        if (pr >= 0 && pr <= 999999999) m->precio = (int32_t)pr;
         leidas++;
     }
     g_sucia = sucia;                                                    /* leer no ensucia */

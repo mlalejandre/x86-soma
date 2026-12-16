@@ -568,6 +568,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   Comprobar con `pantalla rastro` en QEMU.  <!-- SOMA_852_RASTRO_RATON -->
 - **853** Juegoteca: pagina `MO_COLECCION` (acciones `A_COL_*` en 3200 y `A_COL_DUP0` + indice de ROM) con las ROM repetidas
   (`dup_calcula` en md_juegoteca.inc; `jt_rom_puntos` en juegoteca.c). Borrar siempre pasa por la Papelera si es de Mi unidad.  <!-- SOMA_853_DUPLICADOS -->
+- **854** Juegoteca: exportar/importar en .zip (`md_exporta.inc`, acciones `A_EX_*` en 3210-3241). Crear con `arc_crea_con`
+  (nombre de dentro por archivo); importar junta (`jt_col_mezcla`), nunca vacia. El hilo solo comprime/saca; juntar, en la ventana.  <!-- SOMA_854_JUEGOTECA_EXPORTA -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

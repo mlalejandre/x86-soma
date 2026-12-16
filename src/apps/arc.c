@@ -687,6 +687,12 @@ static int crea_prog_fn(void *ctx, uint64_t n) { struct arc_prog *p = (struct ar
 
 int arc_crea(const char *salida, const char *const *fuentes, int nf, int nivel, const char *clave, struct arc_prog *p, char *err, uint32_t cap)
 {
+    return arc_crea_con(salida, fuentes, 0, nf, nivel, clave, p, err, cap);
+}
+/* SOMA_854_JUEGOTECA_EXPORTA: lo mismo, con el nombre que lleva dentro cada archivo (dentro[i], con carpetas: "roms/megadrive/x.md");
+ * dentro == 0 o dentro[i] vacio: su nombre, como siempre */
+int arc_crea_con(const char *salida, const char *const *fuentes, const char *const *dentro, int nf, int nivel, const char *clave, struct arc_prog *p, char *err, uint32_t cap)
+{
     if (err && cap) err[0] = 0;
     int fm = arc_formato_de_nombre(salida);
     if (fm != ARC_ZIP && fm != ARC_TAR && fm != ARC_TGZ && fm != ARC_GZ) { error(err, cap, "Formato de salida no v\303\241lido (usa .zip, .tar, .tar.gz, .tgz o .gz): ", base(salida)); return ARC_E_METODO; }
@@ -700,7 +706,7 @@ int arc_crea(const char *salida, const char *const *fuentes, int nf, int nivel, 
     for (int i = 0; i < nf && !it.err; i++) {
         int dir = 0;
         if (!arc_existe(fuentes[i], &dir)) { error(err, cap, "No existe ", fuentes[i]); items_libera(&it); return ARC_E_LEER; }
-        char nom[256]; cpy(nom, base(fuentes[i]), sizeof nom);
+        char nom[256]; cpy(nom, dentro && dentro[i] && dentro[i][0] ? dentro[i] : base(fuentes[i]), sizeof nom);
         uint32_t k = sl(nom); while (k && nom[k - 1] == '/') nom[--k] = 0;
         if (dir) {
             if (unid_ruta(fuentes[i], 0) < 0) { error(err, cap, "Solo se pueden comprimir carpetas de Mi unidad o de un USB exFAT: ", fuentes[i]); items_libera(&it); return ARC_E_LEER; }

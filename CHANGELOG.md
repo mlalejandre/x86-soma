@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_854_JUEGOTECA_EXPORTA -->
+### Juegoteca: exportar e importar en un .zip (854)
+- En «Tu colección»: se elige qué va dentro (datos escritos —notas, descripciones, valoración…—, lista de ROM, formatos físicos,
+  carátulas y archivos de ROM) y se exporta a Mi unidad o a un pendrive. Importar junta el .zip con lo que hay, sin borrar
+  nada. Órdenes `megadrive juegoteca exporta|importa`. Ver `docs/PARCHE_854_JUEGOTECA_EXPORTA.md`.
+
 <!-- SOMA_853_DUPLICADOS -->
 ### Juegoteca: quitar las ROM repetidas (853)
 - Botón «Colección»: muestra los juegos con más de una ROM, marca la mejor (volcado bueno, España o Europa, sin hacks) y quita las

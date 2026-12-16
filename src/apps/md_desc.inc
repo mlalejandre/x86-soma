@@ -56,7 +56,10 @@ static const char *desc_de(const char *clave)
     return 0;
 }
 /* pone (texto con algo) o quita (vacio o 0) la de un juego. 0 bien */
-static int desc_pon(const char *clave, const char *txt)
+static int desc_pon_g(const char *clave, const char *txt, int guarda);
+static int desc_pon(const char *clave, const char *txt) { return desc_pon_g(clave, txt, 1); }
+/* SOMA_854_JUEGOTECA_EXPORTA: guarda = 0, sin escribir el archivo (al importar muchas, se guarda una vez al final) */
+static int desc_pon_g(const char *clave, const char *txt, int guarda)
 {
     desc_lee();
     if (!clave || !clave[0] || sl(clave) >= JT_CLAVE_MAX) return -1;
@@ -64,14 +67,14 @@ static int desc_pon(const char *clave, const char *txt)
     uint32_t n = txt ? sl(txt) : 0; while (n && (txt[n - 1] == ' ' || txt[n - 1] == '\n')) n--;
     if (n >= DESC_TXT) n = DESC_TXT - 1;
     int i = 0; while (i < g_ndesc && !iguales(g_desc[i].clave, clave)) i++;
-    if (!n) { if (i < g_ndesc) { kfree(g_desc[i].txt); g_desc[i] = g_desc[--g_ndesc]; } return desc_guarda(); }
+    if (!n) { if (i < g_ndesc) { kfree(g_desc[i].txt); g_desc[i] = g_desc[--g_ndesc]; } return guarda ? desc_guarda() : 0; }
     char *x = (char *)kmalloc(n + 1); if (!x) return -1;
     for (uint32_t k = 0; k < n; k++) x[k] = txt[k];
     x[n] = 0;
     if (i == g_ndesc) { if (g_ndesc >= DESC_MAX) { kfree(x); return -1; } g_ndesc++; cpy(g_desc[i].clave, clave, sizeof g_desc[i].clave); g_desc[i].txt = 0; }
     if (g_desc[i].txt) kfree(g_desc[i].txt);
     g_desc[i].txt = x;
-    return desc_guarda();
+    return guarda ? desc_guarda() : 0;
 }
 /* el editor de la ficha */
 static struct tfield g_tfdesc; static char g_desc_buf[DESC_TXT]; static int g_desc_edita = -1;   /* el item que se edita (-1 nada) */
