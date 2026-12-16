@@ -1422,7 +1422,7 @@ static jv instantiate(struct jrt *rt, struct wmod *m, jv imp)
 
 /* ------------------------------------------------------------ __wasm */
 enum { W_VALIDATE = 0, W_COMPILE, W_IMPORTS, W_EXPORTS, W_INST, W_MEMNEW, W_MEMBUF, W_MEMGROW, W_TABNEW, W_TABLEN, W_TABGET, W_TABSET, W_TABGROW,
-       W_GLOBNEW, W_GLOBGET, W_GLOBSET, W_ERRORS, W_TAGNEW, W_EXCNEW, W_EXCARG, W_EXCIS, W_TAGTIPO };   /* SOMA_838: Tag y Exception */
+       W_GLOBNEW, W_GLOBGET, W_GLOBSET, W_ERRORS, W_TAGNEW, W_EXCNEW, W_EXCARG, W_EXCIS, W_TAGTIPO, W_BYTES };   /* SOMA_838: Tag y Exception */
 static uint8_t type_of_name(struct jrt *rt, jv v)
 {
     jstr *s = js_tostr(rt, v); const char *d = s->d; uint32_t n = s->len;
@@ -1534,6 +1534,10 @@ static jv wasm_op(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         for (uint32_t i = 0; i < tg->t.np; i++) { uint8_t t = tg->t.p[i]; js_arr_push(rt, a, jstrv(js_str_cstr(rt, t == T_I32 ? "i32" : t == T_I64 ? "i64" : t == T_F32 ? "f32" : t == T_F64 ? "f64" : t == T_FUNCREF ? "anyfunc" : "externref"))); }
         return jobjv(a);
     }
+    case W_BYTES: {                                                      /* SOMA_840: los bytes de un modulo (para mandarlo a un worker) */
+        struct wmod *m = (struct wmod *)hget(ARG(0), HW_MOD); if (!m) js_throw_err(rt, E_TYPE, "WebAssembly.Module: se esperaba un modulo");
+        return jobjv(js_bin_u8_new(rt, m->b, m->len));
+    }
     case W_ERRORS:
         if (thisv.t == JT_OBJ) { static const char *const K[3] = { "__e0", "__e1", "__e2" }; for (int i = 0; i < 3; i++) js_def(rt, thisv.u.o, js_intern_c(rt, K[i]), ARG(i), 0); }
         return jundef();
@@ -1559,8 +1563,8 @@ void js_wasm_init(struct jrt *rt)
 {
     if (!js_wasm_on() || !js_bin_on()) return;
     static const char *const N[] = { "validate", "compile", "imports", "exports", "instantiate", "memNew", "memBuf", "memGrow", "tabNew", "tabLen", "tabGet", "tabSet",
-                                     "tabGrow", "globNew", "globGet", "globSet", "setErrors", "tagNew", "excNew", "excArg", "excIs", "tagType" };
+                                     "tabGrow", "globNew", "globGet", "globSet", "setErrors", "tagNew", "excNew", "excArg", "excIs", "tagType", "bytes" };
     jobj *o = js_obj_new(rt, rt->p_object);
-    for (int i = 0; i <= W_TAGTIPO; i++) js_method(rt, o, N[i], wasm_op, 3, i);
+    for (int i = 0; i <= W_BYTES; i++) js_method(rt, o, N[i], wasm_op, 3, i);
     js_def(rt, rt->global, js_intern_c(rt, "__wasm"), jobjv(o), 0);
 }

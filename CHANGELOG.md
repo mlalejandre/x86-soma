@@ -6,6 +6,14 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_840_WEB_WORKERS -->
+### Navegador: Web Workers (840)
+- `new Worker(url)` ya funciona (antes lanzaba un error): desde una URL, un Blob o un `data:`, con `postMessage`/`onmessage`,
+  `importScripts`, `close`, `terminate`, errores como evento `error` y workers dentro de workers.
+- Los mensajes, `structuredClone` y `MessageChannel` usan ahora el clonado estructurado de verdad: ciclos, `Map`, `Set`,
+  `Date`, `BigInt`, buffers y vistas, transferencia, `Blob`, errores y módulos de WebAssembly.
+- De paso: `new WebAssembly.Module(arrayBuffer)` fallaba (solo iba con arrays tipados). Ver `docs/PARCHE_840_WEB_WORKERS.md`.
+
 <!-- SOMA_839_WASM_SIMD -->
 ### Navegador: WebAssembly con SIMD (839)
 - Los módulos con SIMD (`v128`, las 236 órdenes de SIMD fijo: enteros de 8 a 64 bits, flotantes, cargas y guardados por carril,

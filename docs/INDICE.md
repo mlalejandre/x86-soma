@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-653 documentos.
+654 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 840 | [Web Workers y clonado estructurado](PARCHE_840_WEB_WORKERS.md) |
 | 839 | [WebAssembly con SIMD](PARCHE_839_WASM_SIMD.md) |
 | 838 | [WebAssembly con excepciones](PARCHE_838_WASM_EXCEPCIONES.md) |
 | 837 | [el puntero del trackpad también se mueve con el escritorio ocupado](PARCHE_837_TRACKPAD_RESCATE.md) |

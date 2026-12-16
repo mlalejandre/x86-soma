@@ -4141,6 +4141,31 @@ int browser_vid_prueba(const char *url, char *o, uint32_t cap)
 int browser_vid_prueba(const char *url, char *o, uint32_t cap) { (void)url; wu_copy(o, "BIEN: 0 de 0 (en aarch64 no hay reproductor nativo)", cap); return 1; }
 #endif
 
+/* SOMA_840_WEB_WORKERS: 'navegador worker': la pagina crea un worker desde un Blob, le transfiere un buffer, el worker suma, crea
+ * un nieto desde data: y contesta; el resultado va al titulo. */
+int browser_worker_prueba(char *o, uint32_t cap)
+{
+    if (cap) o[0] = 0;
+    static const char P[] = "<!DOCTYPE html><title>esperando</title><body><p id=r>...</p><script>"
+        "if(typeof Worker!=='function'){document.title='W840:sin Worker'}else{"
+        "var src='onmessage=function(e){var a=new Uint32Array(e.data.buf),s=0;for(var i=0;i<a.length;i++)s+=a[i];"
+        "var n=new Worker(\"data:text/javascript,onmessage=function(e){postMessage(e.data*2)}\");"
+        "n.onmessage=function(f){postMessage({suma:s,doble:f.data,m:e.data.m.get(\"k\"),ventana:typeof window})};n.postMessage(s)}';"
+        "var w=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));"
+        "var buf=new Uint32Array([1,2,3,4,5,6,7,8,9,10]).buffer;"
+        "w.onmessage=function(e){var d=e.data;document.title='W840:'+d.suma+','+d.doble+','+d.m+','+d.ventana+','+buf.byteLength;document.getElementById('r').textContent=document.title};"
+        "w.onerror=function(e){document.title='W840:error '+e.message};"
+        "w.postMessage({buf:buf,m:new Map([['k','v']])},[buf])}"
+        "</script></body>";
+    (void)vfs_write("/tmp/w840.html", P, sizeof P - 1);
+    gui_open_browser("file:///tmp/w840.html"); sp_espera_url("w840", 15000);
+    int ok = sp_espera_titulo("W840:", 15000) && wu_streq(s_pg->title, "W840:55,110,v,undefined,0");
+    char *q = o; uint32_t r = cap;
+    wu_copy(q, ok ? "BIEN: " : "MAL: ", r); { uint32_t k = wu_strlen(q); q += k; r -= k; }
+    wu_copy(q, s_pg->title, r);
+    return ok;
+}
+
 /* SOMA_833_WASM: 'navegador wasm': una pagina carga un modulo de WebAssembly (fib y hipotenusa, hecho con clang) con la API de
  * promesas, lo ejecuta y pone el resultado en el titulo. */
 int browser_wasm_prueba(char *o, uint32_t cap)

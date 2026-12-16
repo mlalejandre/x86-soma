@@ -202,6 +202,7 @@ void wjs_free(struct wjs *js)
 {
     if (!js) return;
     struct jrt *rt = &js->rt;
+    js_worker_free_all(rt);   /* SOMA_840_WEB_WORKERS: sus workers primero (viven fuera del arena) */
     js_co_free_all(rt);   /* SOMA_183: pilas de las corrutinas (viven fuera del arena) */
     wa_free_all(&rt->ar); js_gc_free_all(rt);
     if (rt->sstack) kfree(rt->sstack);
@@ -219,18 +220,20 @@ int wjs_eval_str(struct wjs *js, const char *src, char *out, uint32_t max)
     if (max) out[0] = 0;
     return pcall(js, do_eval, &e);
 }
+int wjs_call_in(struct wjs *js, void (*fn)(struct jrt *, void *), void *ud) { return pcall(js, fn, ud); }   /* SOMA_840_WEB_WORKERS */
 struct pumpargs { int ran, next; };
 static void do_pump(struct jrt *rt, void *u) { struct pumpargs *p = (struct pumpargs *)u; p->next = js_pump_timers(rt, &p->ran); }
 int wjs_pump(struct wjs *js, uint64_t now_ms, int *ran)
 {
     (void)now_ms; struct pumpargs p; p.ran = 0; p.next = -1;
     if (pcall(js, do_pump, &p) != 0 && js->rt.halted) return -1;
+    if (js->rt.wk_list) p.next = js_worker_pump(&js->rt, now_ms, p.next, &p.ran);   /* SOMA_840_WEB_WORKERS: fuera de la tarea de la pagina */
     if (ran) *ran = p.ran;
     return p.next;
 }
 /* SOMA_274_JS: acceso al interprete para que un programa anfitrion (jsrun) registre sus propias funciones nativas */
 struct jrt *wjs_rt(struct wjs *js) { return &js->rt; }
-int wjs_has_timers(struct wjs *js) { return js->rt.timers != 0 || js->rt.mhead != 0; }
+int wjs_has_timers(struct wjs *js) { return js->rt.timers != 0 || js->rt.mhead != 0 || js->rt.wk_list != 0; }
 struct dispargs { struct wnode *t; const char *type; int x, y, key, mods; const char *keystr; int res; };
 static void do_dispatch(struct jrt *rt, void *u) { struct dispargs *d = (struct dispargs *)u; d->res = js_dom_dispatch(rt, d->t, d->type, d->x, d->y, d->key, d->keystr, d->mods); js_run_micro(rt); }
 int wjs_dispatch(struct wjs *js, struct wnode *target, const char *type, int x, int y, int key, const char *keystr, int mods)

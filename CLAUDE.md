@@ -539,6 +539,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   o de llamadas, revisar `x->depth = d_mio` y la restauracion de `x->lp`. Casos: `tests/gen_wasm_838.py` (regenerar con Node).  <!-- SOMA_838_WASM_EXCEPCIONES -->
 - **839** SIMD de wasm: un v128 ocupa una posicion de la pila con la mitad alta en `x->hi`. Todo lo que mueva valores (PUSHV, locales,
   globales, `MUEVE` en bloques y saltos, select, excepciones) tiene que llevar tambien `hi`. Casos: `tests/gen_wasm_839.py`.  <!-- SOMA_839_WASM_SIMD -->
+- **840** Workers: cada uno es otra `struct wjs` (con documento vacio y sin `window`), bombeada desde `wjs_pump` de quien la creo
+  y FUERA de su `pcall`; todo en el mismo hilo. Los mensajes se copian fuera de los arenas (kmalloc). En el prelude, `ArrayBuffer` a
+  secas es el disfraz de antes del 186: usar `g.ArrayBuffer`.  <!-- SOMA_840_WEB_WORKERS -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

@@ -85,6 +85,7 @@ struct jrt {
     struct wa_arena ar; uint32_t heap_cap;
     char *sstack, *stop, *send;
     struct jtry *try_top; int depth; uint32_t steps; uint32_t step_limit; int halted; char errbuf[256];
+    struct wkr *wk_list, *wk_yo; uint32_t wk_next;            /* SOMA_840_WEB_WORKERS: los workers que creo este motor; wk_yo si es uno */
     jobj *global; struct scope *gscope;
     jobj *p_object, *p_function, *p_array, *p_string, *p_number, *p_boolean, *p_error, *p_date, *p_regexp, *p_promise, *p_map, *p_set, *p_iter, *p_symbol, *p_bigint;
     jobj *p_errs[8];
@@ -322,6 +323,13 @@ void  js_dom_set_ready(struct jrt *rt, const char *st);   /* SOMA_347_NAVEGADOR_
 void  js_dom_set_script(struct jrt *rt, struct wnode *n);
 void  js_dom_set_url(struct jrt *rt, const char *url);
 int   js_pump_timers(struct jrt *rt, int *ran);
+/* SOMA_840_WEB_WORKERS (web_js_worker.c) */
+void  js_worker_init(struct jrt *rt);
+int   js_worker_pump(struct jrt *rt, uint64_t now, int next, int *ran);
+int   js_worker_hay(struct jrt *rt);
+void  js_worker_free_all(struct jrt *rt);
+struct jrt *wjs_rt(struct wjs *js);
+int   wjs_call_in(struct wjs *js, void (*fn)(struct jrt *, void *), void *ud);
 jobj *js_regex_new(struct jrt *rt, jstr *src, jstr *flags);
 uint64_t web_epoch_ms(void);
 /* codigos de operacion de String (lib2 y regex) */
