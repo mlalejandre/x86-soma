@@ -370,19 +370,25 @@ static int bu_cmp(const struct bigu *a, const struct bigu *b) { if (a->n != b->n
 static void bu_sub(struct bigu *a, const struct bigu *b) { int64_t br = 0; for (int i = 0; i < a->n; i++) { int64_t v = (int64_t)a->w[i] - (i < b->n ? b->w[i] : 0) - br; if (v < 0) { v += 4294967296LL; br = 1; } else br = 0; a->w[i] = (uint32_t)v; } while (a->n && !a->w[a->n - 1]) a->n--; }
 static void bu_shl1_or(struct bigu *a, int bit) { uint32_t c = (uint32_t)bit; for (int i = 0; i < a->n; i++) { uint32_t nc = a->w[i] >> 31; a->w[i] = (a->w[i] << 1) | c; c = nc; } if (c && a->n < BL) a->w[a->n++] = c; }
 static void pow10_big(struct bigu *b, int k) { bu_set(b, 1); while (k >= 9) { bu_mulsmall(b, 1000000000u); k -= 9; } uint32_t m = 1; while (k-- > 0) m *= 10; if (m > 1) bu_mulsmall(b, m); }
-static f64 parse_exact(uint64_t m, int e10)
+static f64 parse_exact(u128 m, int e10)   /* SOMA_848: mantisa de 128 bits (hasta 38 cifras) */
 {
     if (!m) return 0;
     if (e10 > 310) return F64_INF;
-    if (e10 < -345) return 0;
+    if (e10 < -383) return 0;                     /* SOMA_848: con 38 cifras, 1e-345 ya no es cero seguro */
     struct bigu P; pow10_big(&P, e10 >= 0 ? e10 : -e10);
     if (e10 >= 0) {
         bu_mulsmall(&P, 1);   /* no-op */
         struct bigu B; B.n = 0; /* B = P * m */
-        uint64_t mlo = m & 0xFFFFFFFFu, mhi = m >> 32; struct bigu T1 = P, T2 = P; bu_mulsmall(&T1, (uint32_t)mlo); bu_mulsmall(&T2, (uint32_t)mhi);
-        /* B = T1 + (T2 << 32) */
-        uint64_t c = 0; int n = (T1.n > T2.n + 1 ? T1.n : T2.n + 1); if (n > BL) n = BL; B.n = n;
-        for (int i = 0; i < n; i++) { uint64_t v = c + (i < T1.n ? T1.w[i] : 0) + (i >= 1 && i - 1 < T2.n ? T2.w[i - 1] : 0); B.w[i] = (uint32_t)v; c = v >> 32; }
+        /* B = suma de P * (palabra k de m) << 32k. SOMA_848_NUMERO_A_TEXTO: antes con dos palabras y el ultimo acarreo se perdia
+         * ("18446744073709552000" daba 384) */
+        for (int i = 0; i < BL; i++) B.w[i] = 0;
+        for (int k = 0; k < 4; k++) {
+            uint32_t wk = (uint32_t)(m >> (32 * k)); if (!wk) continue;
+            struct bigu T = P; bu_mulsmall(&T, wk); uint64_t c = 0; int i = 0;
+            for (; i < T.n && i + k < BL; i++) { uint64_t v = c + B.w[i + k] + T.w[i]; B.w[i + k] = (uint32_t)v; c = v >> 32; }
+            for (; c && i + k < BL; i++) { uint64_t v = c + B.w[i + k]; B.w[i + k] = (uint32_t)v; c = v >> 32; }
+        }
+        B.n = BL;
         while (B.n && !B.w[B.n - 1]) B.n--;
         int L = bu_bits(&B); uint64_t top = 0; int st = 0;
         for (int i = 0; i < 64; i++) { top = (top << 1) | (uint64_t)bu_bit(&B, L - 1 - i); }
@@ -390,7 +396,7 @@ static f64 parse_exact(uint64_t m, int e10)
         if (L < 64) { top = 0; for (int i = L - 1; i >= 0; i--) top = (top << 1) | (uint64_t)bu_bit(&B, i); top <<= (64 - L); }
         return rp(0, L - 1, top >> 1, st | (int)(top & 1));
     }
-    int bm = 64 - __builtin_clzll(m), bD = bu_bits(&P);
+    uint64_t mh = (uint64_t)(m >> 64); int bm = mh ? 128 - __builtin_clzll(mh) : 64 - __builtin_clzll((uint64_t)m), bD = bu_bits(&P);
     int sft = bD - bm + 66; if (sft < 0) sft = 0;
     struct bigu R; R.n = 0; u128 q = 0;
     int total = bm + sft;
@@ -408,14 +414,14 @@ f64 f64_parse(const char *s, const char **end)
 {
     const char *p = s; int neg = 0;
     if (*p == '+') p++; else if (*p == '-') { neg = 1; p++; }
-    uint64_t m = 0; int nd = 0, exp10 = 0, any = 0, drop = 0, inexact = 0;
-    while (*p >= '0' && *p <= '9') { any = 1; if (nd < 19) { m = m * 10 + (uint64_t)(*p - '0'); if (m) nd++; } else { drop++; if (*p != '0') inexact = 1; } p++; }
+    u128 m = 0; int nd = 0, exp10 = 0, any = 0, drop = 0, inexact = 0;   /* SOMA_848: hasta 38 cifras (antes 19) */
+    while (*p >= '0' && *p <= '9') { any = 1; if (nd < 38) { m = m * 10 + (u128)(*p - '0'); if (m) nd++; } else { drop++; if (*p != '0') inexact = 1; } p++; }
     exp10 += drop;
     if (*p == '.') {
         const char *q = p + 1;
         if ((*q >= '0' && *q <= '9') || any) {
             p = q;
-            while (*p >= '0' && *p <= '9') { any = 1; if (nd < 19) { m = m * 10 + (uint64_t)(*p - '0'); if (m) nd++; exp10--; } else if (!m) exp10--; else if (*p != '0') inexact = 1; p++; }
+            while (*p >= '0' && *p <= '9') { any = 1; if (nd < 38) { m = m * 10 + (u128)(*p - '0'); if (m) nd++; exp10--; } else if (!m) exp10--; else if (*p != '0') inexact = 1; p++; }
         }
     }
     if (!any) { if (end) *end = 0; return F64_NAN; }
@@ -426,8 +432,15 @@ f64 f64_parse(const char *s, const char **end)
     }
     if (end) *end = p;
     f64 v;
-    if (m < (1ULL << 53) && exp10 >= -22 && exp10 <= 22 && !inexact) { v = f64_from_u64(m); v = scale10(v, exp10); }
-    else { if (inexact) { /* digitos recortados: se anade uno pegajoso para el redondeo */ if (m < 1844674407370955160ULL) { m = m * 10 + 1; exp10--; } } v = parse_exact(m, exp10); }
+    if (m < ((u128)1 << 53) && exp10 >= -22 && exp10 <= 22 && !inexact) { v = f64_from_u64((uint64_t)m); v = scale10(v, exp10); }
+    else if (inexact) {
+        /* SOMA_848_NUMERO_A_TEXTO: mas de 38 cifras: el valor esta entre m*10^e y (m+1)*10^e. Si los dos extremos dan el mismo doble,
+         * ese es (redondear es monotono). Si no, una cifra mas con un 1 pegajoso. */
+        f64 v1 = parse_exact(m, exp10), v2 = parse_exact(m + 1, exp10);
+        if (v1 == v2) v = v1;
+        else { u128 tope = 1; for (int i = 0; i < 37; i++) tope *= 10; v = m < tope ? parse_exact(m * 10 + 1, exp10 - 1) : v1; }
+    }
+    else v = parse_exact(m, exp10);
     return neg ? (v | SIGN) : v;
 }
 
@@ -528,9 +541,21 @@ int f64_to_str(f64 a, char *out, int radix)
     int even = !(m & 1);
     char cand[LIMBS * 9 + 4]; int cl = len, cpt = pt; memcpy(cand, dig, (size_t)len + 1);
     for (int p = 1; p < len; p++) {
-        char d2[LIMBS * 9 + 4]; memcpy(d2, dig, (size_t)len + 1); int pt2 = pt; int l2 = round_digits(d2, len, p, &pt2);
-        int c1 = dcmp(d2, l2, pt2, lo, llo, plo), c2 = dcmp(d2, l2, pt2, hi, lhi, phi);
-        if ((c1 > 0 || (even && c1 == 0)) && (c2 < 0 || (even && c2 == 0))) { memcpy(cand, d2, (size_t)l2 + 1); cl = l2; cpt = pt2; break; }
+        /* SOMA_848_NUMERO_A_TEXTO: con p cifras hay dos candidatos, el de abajo (cortar) y el de arriba (cortar y sumar uno); vale
+         * cualquiera que caiga dentro del intervalo que vuelve a dar el mismo doble, y si valen los dos, el mas cercano y, a igual
+         * distancia, el de ultima cifra par (Number::toString, paso 5). Antes solo se probaba el redondeo hacia arriba en el medio:
+         * 2^-25 salia ...313e-8 (V8: ...312e-8) y las potencias de dos, con el intervalo mas corto por abajo, salian con una cifra
+         * de mas (2^-77 -> 6.6174449004242214e-24; V8: 6.617444900424222e-24). */
+        int mitad = dig[p] > '5' ? 1 : dig[p] < '5' ? -1 : (len > p + 1 ? 1 : 0);       /* lo que sobra frente a medio */
+        int arriba_antes = mitad > 0 || (mitad == 0 && ((dig[p - 1] - '0') & 1));
+        int hecho = 0;
+        for (int v = 0; v < 2 && !hecho; v++) {
+            int sube = v == 0 ? arriba_antes : !arriba_antes;
+            char d2[LIMBS * 9 + 4]; memcpy(d2, dig, (size_t)len + 1); d2[p] = sube ? '9' : '0'; int pt2 = pt; int l2 = round_digits(d2, len, p, &pt2);
+            int c1 = dcmp(d2, l2, pt2, lo, llo, plo), c2 = dcmp(d2, l2, pt2, hi, lhi, phi);
+            if ((c1 > 0 || (even && c1 == 0)) && (c2 < 0 || (even && c2 == 0))) { memcpy(cand, d2, (size_t)l2 + 1); cl = l2; cpt = pt2; hecho = 1; }
+        }
+        if (hecho) break;
     }
     return o + emit_js(cand, cl, cpt, out + o);
 }

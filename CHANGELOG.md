@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_848_NUMERO_A_TEXTO -->
+### Navegador: números a texto y de texto como V8 (848)
+- `String(x)` ya elige la cifra par en los empates y no añade una cifra de más en las potencias de dos.
+- `Number("18446744073709552000")` daba 384, y los números de más de 19 cifras salían a veces con el doble de al lado.
+  Ahora todo coincide con V8 en cientos de miles de casos. Ver `docs/PARCHE_848_NUMERO_A_TEXTO.md`.
+
 <!-- SOMA_847_ENTEROS_53 -->
 ### Navegador más rápido (5): enteros grandes (847)
 - Las cuentas con enteros de hasta 2^53 (marcas de tiempo, restos y productos grandes) se hacen con enteros de la CPU: −13 % en

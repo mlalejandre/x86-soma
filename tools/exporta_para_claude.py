@@ -162,6 +162,7 @@ TEMAS = {
                    "tests/test_f64_hw_845.c", "docs/PARCHE_845_*.md",   # SOMA_845_F64_HW
                    "tests/test_lexer_846.c", "docs/PARCHE_846_*.md",   # SOMA_846_LEXER_RAPIDO
                    "tests/test_enteros_847.c", "tests/gen_enteros_847.py", "tests/enteros_847_casos.h", "docs/PARCHE_847_*.md",   # SOMA_847_ENTEROS_53
+                   "tests/test_numero_848.c", "tests/gen_numero_848.py", "tests/numero_848_casos.h", "docs/PARCHE_848_*.md",   # SOMA_848_NUMERO_A_TEXTO
                    "tools/juegoteca_catalogo.py", "docs/PARCHE_714_JUEGOTECA_COMPLETA.md",
                    "src/apps/tms9918.[ch]", "src/apps/sn76489.[ch]", "src/apps/sg.[ch]", "tests/*sg_*703*", "tests/asm/*", "tools/ihx_a_bin.py", "tools/rom_prueba_py.py", "docs/PARCHE_703_SG1000.md",
                    "src/apps/coleco.[ch]", "tests/*coleco_704*", "tests/cv_*704*", "docs/PARCHE_704_COLECOVISION.md",

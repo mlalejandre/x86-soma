@@ -557,6 +557,7 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   tablas salen solas (maximo 8 por primer caracter). Cambios en el analizador: `test_lexer_846` (huella de 10 000 arboles).  <!-- SOMA_846_LEXER_RAPIDO -->
 - **847** `bin_op` tiene dos niveles de enteros (30 bits y 53 bits) antes de f64. Si se toca: `test_enteros_847` (contra V8,
   `tests/gen_enteros_847.py` lo regenera con node).  <!-- SOMA_847_ENTEROS_53 -->
+- **848** `f64_to_str`/`f64_parse` (web_f64.c) coinciden con V8: si se tocan, `test_numero_848` (`tests/gen_numero_848.py` con node).  <!-- SOMA_848_NUMERO_A_TEXTO -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).
