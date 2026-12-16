@@ -2783,7 +2783,7 @@ static int nav_core(struct wpage *p, const char *url_in, int flags, const char *
         if (vt) { wn_free(&rs); return visor_page(p, final_url, vt, flags); }
     }
     if (rc != 0 || !rs.body) {
-        const char *hint = wu_startsi(url, "https://") && wn_https_unverified() ? (wn_tls_last_error()[0] ? wn_tls_last_error() : "Conexion segura directa (TLS 1.3). Comprueba la red; algunos sitios antiguos solo admiten TLS 1.2.") : wu_startsi(url, "https://") ? "Las paginas HTTPS pasan por la pasarela del equipo anfitrion (puerto 8096). ejecutar.py la arranca sola; si lanzas QEMU a mano, inicia antes tools/web_gateway.py." : "Comprueba la direccion y la conexion de red.";
+        const char *hint = wu_startsi(url, "https://") && wn_https_directo() ? (wn_tls_last_error()[0] ? wn_tls_last_error() : "Conexion segura directa (TLS 1.3). Comprueba la red (WiFi o cable conectados y con direccion); algunos sitios antiguos solo admiten TLS 1.2.")   /* SOMA_849_RED_ACTUAL: en un equipo real no se habla de la pasarela de QEMU (antes solo con soma.tlsverificar=off) */ : wu_startsi(url, "https://") ? "Las paginas HTTPS pasan por la pasarela del equipo anfitrion (puerto 8096). ejecutar.py la arranca sola; si lanzas QEMU a mano, inicia antes tools/web_gateway.py." : "Comprueba la direccion y la conexion de red.";
         page_error(&page, "No se pudo cargar la pagina", rs.err[0] ? rs.err : "error de red", url, hint);
         html = page.p; hlen = page.len; err = 1; set_status(p, WPS_ERR, rs.err[0] ? rs.err : "Error de red"); wu_copy(final_url, url, sizeof final_url);
     } else {

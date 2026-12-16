@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-662 documentos.
+663 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 849 | [https en el portátil aunque el navegador se abra antes de tener red](PARCHE_849_RED_ACTUAL.md) |
 | 848 | [números a texto y texto a números exactamente como V8](PARCHE_848_NUMERO_A_TEXTO.md) |
 | 847 | [cuentas con enteros grandes (hasta 2^53) sin pasar por coma flotante](PARCHE_847_ENTEROS_53.md) |
 | 846 | [el analizador de JavaScript lee los scripts un 30 % más rápido](PARCHE_846_LEXER_RAPIDO.md) |

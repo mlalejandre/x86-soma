@@ -558,6 +558,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **847** `bin_op` tiene dos niveles de enteros (30 bits y 53 bits) antes de f64. Si se toca: `test_enteros_847` (contra V8,
   `tests/gen_enteros_847.py` lo regenera con node).  <!-- SOMA_847_ENTEROS_53 -->
 - **848** `f64_to_str`/`f64_parse` (web_f64.c) coinciden con V8: si se tocan, `test_numero_848` (`tests/gen_numero_848.py` con node).  <!-- SOMA_848_NUMERO_A_TEXTO -->
+- **849** El proceso del navegador recibe la IP en cada `W3C_NAVIGATE`/`W3C_HISTORY` (`a[6]`, marca `W3_NET_MARCA` en `a[7]`); pasarela
+  solo en 10.0.2.x. No usar `a[6]`/`a[7]` de esas ordenes para otra cosa.  <!-- SOMA_849_RED_ACTUAL -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

@@ -418,7 +418,10 @@ static void run_cmd(void)
         if (!P) { P = wp_new(); if (P) restore_state(); }
         if (!P) ws_exit(-79);
         wp_set_viewport(P, a[0], a[1]);
-    } else if (P) switch (C->op) {
+    } else if (P && (C->op == W3C_NAVIGATE || C->op == W3C_HISTORY) && a[7] == W3_NET_MARCA) {   /* SOMA_849_RED_ACTUAL */
+        net_ip[0] = (uint8_t)((uint32_t)a[6] >> 24); net_ip[1] = (uint8_t)((uint32_t)a[6] >> 16); net_ip[2] = (uint8_t)((uint32_t)a[6] >> 8); net_ip[3] = (uint8_t)a[6];
+    }
+    if (C->op != W3C_INIT && P) switch (C->op) {
     case W3C_NAVIGATE: P->stop = 0; wp_navigate(P, d, a[0]); break;
     case W3C_HISTORY: P->stop = 0; wp_history_go(P, a[0]); break;
     case W3C_VIEWPORT: if (a[0] > 0 && a[1] > 0 && a[0] <= W3_MAX_W && a[1] <= W3_MAX_H) wp_set_viewport(P, a[0], a[1]); break;

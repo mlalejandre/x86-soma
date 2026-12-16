@@ -292,7 +292,7 @@ static int https_direct(void)
 #ifdef SOMA_FORCE_HTTPS_DIRECT
     return 1;                                                           /* solo pruebas en QEMU */
 #else
-    return !(net_ip[0] == 10 && net_ip[1] == 0 && net_ip[2] == 2) && (net_ip[0] | net_ip[1] | net_ip[2] | net_ip[3]);
+    return !(net_ip[0] == 10 && net_ip[1] == 0 && net_ip[2] == 2);   /* SOMA_849_RED_ACTUAL: sin direccion todavia tampoco hay pasarela de QEMU: directo (y el error dira que mires la red) */
 #endif
 }
 #endif
@@ -302,6 +302,7 @@ int wn_https_unverified(void) { return https_direct() && !tls13_verify; }   /* S
 int wn_https_directo(void) { return https_direct(); }                    /* SOMA_316_RED_AISLADA: se lo dice a netsvc */
 #else
 int wn_https_unverified(void) { return https_direct(); }                 /* para el candado del navegador */
+int wn_https_directo(void) { return https_direct(); }                    /* SOMA_849_RED_ACTUAL: tambien para el aviso de error */
 #endif
 static char tls_last_err[96];
 const char *wn_tls_last_error(void) { return tls_last_err; }

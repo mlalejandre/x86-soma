@@ -190,6 +190,9 @@ uint32_t web_r3_send(int op, const int32_t *a, int na, const void *data, uint32_
         if (len) { c->data = (char *)kmalloc(len); if (!c->data) return 0; memcpy(c->data, data, len); c->len = len; }
         memset(c->a, 0, sizeof c->a);
         for (int i = 0; i < na && i < 8; i++) c->a[i] = a[i];
+        if (op == W3C_NAVIGATE || op == W3C_HISTORY) {   /* SOMA_849_RED_ACTUAL: la direccion de red de ahora (W3_NET_MARCA en a[7]) */
+            c->a[6] = (int32_t)(((uint32_t)net_ip[0] << 24) | ((uint32_t)net_ip[1] << 16) | ((uint32_t)net_ip[2] << 8) | net_ip[3]); c->a[7] = W3_NET_MARCA;
+        }
         q_t++;
         uint32_t tid = usermode_proc_tid(g_idx); if (tid) thread_wake(tid);
         return c->seq;
