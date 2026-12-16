@@ -534,6 +534,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   solo respaldo. No sacar archivos a `SRCFS_LOW_PRIORITY` para que quepan: no hace falta.  <!-- SOMA_836_FUENTES_RESPALDO -->
 - **837** `ps2_pendiente` repite el marco de paquetes y la aceleracion de `mouse_poll_raw`/`syn_poll` sobre copias: si cambia uno,
   cambiar el otro (si no, el puntero salta al volver el escritorio).  <!-- SOMA_837_TRACKPAD_RESCATE -->
+- **838** Excepciones de wasm: una funcion con `try`/`try_table` corre bajo su propio jtry en `wcall`; `atrapa()` recorre sus
+  etiquetas de dentro afuera. Los `catch` de un try van encadenados por `sig` (no son contiguos). Al cambiar la pila de etiquetas
+  o de llamadas, revisar `x->depth = d_mio` y la restauracion de `x->lp`. Casos: `tests/gen_wasm_838.py` (regenerar con Node).  <!-- SOMA_838_WASM_EXCEPCIONES -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

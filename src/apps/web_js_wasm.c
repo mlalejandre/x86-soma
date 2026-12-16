@@ -2,8 +2,12 @@
  *
  * Un interprete del formato binario de WebAssembly 1.0 (MVP) mas lo que los compiladores de hoy generan por defecto: varios valores
  * de vuelta (multi-value), extension de signo, conversion saturada (0xFC 0-7), memoria en bloque (memory.copy/fill/init, data.drop),
- * globales mutables importadas y tablas de funciones. No hay SIMD (0xFD), hilos ni excepciones: un modulo que los use no compila
+ * globales mutables importadas y tablas de funciones. No hay SIMD (0xFD) ni hilos: un modulo que los use no compila
  * (CompileError) y la pagina puede caer a su version en JavaScript, como en un navegador sin ellos.
+ * SOMA_838_WASM_EXCEPCIONES: excepciones (seccion de etiquetas, try/catch/catch_all/delegate/rethrow/throw de la propuesta
+ * antigua, la que emiten clang y Emscripten con -fwasm-exceptions, y try_table/throw_ref con exnref de la nueva). Una funcion con
+ * try se ejecuta bajo un jtry propio (wcall); atrapa() busca de dentro afuera en las etiquetas de esa funcion. Las trampas no se
+ * atrapan; las excepciones de JS si, con catch_all. En JS: WebAssembly.Tag y WebAssembly.Exception.
  *
  * Todo se comprueba al ejecutar: pila de valores, etiquetas, locales, globales, indices de funcion y de tabla, tipos de
  * call_indirect y cada acceso a memoria. Un modulo mal hecho acaba en una trampa (RuntimeError), nunca fuera de sus datos. Los
@@ -25,13 +29,18 @@
 #define WA_MAX_LOCALS 50000u
 #define WA_MAX_TABLE 10000000u
 
-enum { T_I32 = 0x7F, T_I64 = 0x7E, T_F32 = 0x7D, T_F64 = 0x7C, T_V128 = 0x7B, T_FUNCREF = 0x70, T_EXTERNREF = 0x6F };
-enum { K_FUNC = 0, K_TABLE, K_MEM, K_GLOBAL };
+enum { T_I32 = 0x7F, T_I64 = 0x7E, T_F32 = 0x7D, T_F64 = 0x7C, T_V128 = 0x7B, T_FUNCREF = 0x70, T_EXTERNREF = 0x6F, T_EXNREF = 0x69 };   /* SOMA_838: exnref */
+enum { K_FUNC = 0, K_TABLE, K_MEM, K_GLOBAL, K_TAG };   /* SOMA_838_WASM_EXCEPCIONES: K_TAG */
 #define REF_NULL 0xFFFFFFFFu
 
 struct wtype { uint32_t np, nr; uint8_t *p, *r; };
-struct wctl { uint32_t pc, else_pc, end_pc; };          /* pc = byte de la orden block/loop/if */
-struct wfunc { uint32_t type; uint32_t code, end; uint32_t nloc; uint8_t *loct; struct wctl *ctl; uint32_t nctl; int ready; };
+struct wctl { uint32_t pc, else_pc, end_pc; int32_t delegate; uint32_t cat0, ncat, catu; };   /* pc = byte de la orden block/loop/if/try;
+                                                           * SOMA_838: un try tiene sus catch en f->cat[cat0..cat0+ncat) o delegate >= 0 */
+/* SOMA_838_WASM_EXCEPCIONES: una clausula. try (el de siempre): k 0 catch tag, 1 catch_all; pc = donde empieza su cuerpo.
+ * try_table (exnref): k 0 catch, 1 catch_ref, 2 catch_all, 3 catch_all_ref; pc = la etiqueta a la que salta. */
+struct wcatch { uint8_t k; uint32_t tag, pc, sig; };   /* SOMA_838: sig = la siguiente clausula del mismo try (los catch de un try
+                                                           * se intercalan con los de los try que hay dentro de sus catch) */
+struct wfunc { uint32_t type; uint32_t code, end; uint32_t nloc; uint8_t *loct; struct wctl *ctl; uint32_t nctl; int ready; struct wcatch *cat; uint32_t ncat; int con_try; };
 struct wimp { char *mod, *name; uint8_t kind; uint32_t type; uint32_t min, max; uint8_t has_max, gt, gmut, reft; };
 struct wexp { char *name; uint8_t kind; uint32_t idx; };
 struct wglobd { uint8_t t, mut; uint8_t init_kind; uint64_t init; };   /* init_kind 0 constante, 1 global.get init, 2 ref.func init */
@@ -48,6 +57,7 @@ struct wmod {
     int has_mem; uint32_t mmin, mmax; uint8_t mhas_max;
     struct wexp *exps; uint32_t nexps;
     int has_start; uint32_t start;
+    uint32_t *tagt; uint32_t ntags, ntagimp;                 /* SOMA_838: tipo de cada etiqueta de excepcion (importadas primero) */
     struct welem *elems; uint32_t nelems;
     struct wdata *datas; uint32_t ndatas; int has_datacount; uint32_t datacount;
 };
@@ -56,11 +66,14 @@ struct winst;
 struct wref { struct winst *in; uint32_t f; };            /* in == 0: nulo */
 struct wtab { struct wref *e; uint32_t n, max; jv h; };
 struct wglob { uint8_t t, mut; uint64_t v; jv h; };
+struct wtagobj { struct wtype t; jv h; };                 /* SOMA_838: una etiqueta (su identidad: la comparten quien la importa) */
+struct wexc { struct wtagobj *tag; uint32_t n; uint64_t *v; };   /* SOMA_838: una excepcion de wasm (y WebAssembly.Exception) */
 struct winst {
     struct wmod *m; struct wmem *mem; struct wtab *tab; struct wglob **g; jv *impf; uint8_t *ddrop, *edrop;
     struct wref *fref;                                     /* por funcion: quien la ejecuta (las importadas de otro modulo wasm) */
     jv *fwrap;                                             /* la funcion de JS de cada funcion (la misma cada vez) */
     struct wex *ex; jv self;
+    struct wtagobj **tags;                                 /* SOMA_838 */
 };
 
 /* ------------------------------------------------------------ errores */
@@ -109,7 +122,7 @@ static uint8_t rvalt(struct rd *r)
 {
     uint8_t t = rb(r);
     if (t == T_V128) CERR(r->rt, "WebAssembly: SIMD (v128) no esta disponible en SOMA");
-    if (t != T_I32 && t != T_I64 && t != T_F32 && t != T_F64 && t != T_FUNCREF && t != T_EXTERNREF) CERR(r->rt, "WebAssembly: tipo de valor desconocido");
+    if (t != T_I32 && t != T_I64 && t != T_F32 && t != T_F64 && t != T_FUNCREF && t != T_EXTERNREF && t != T_EXNREF) CERR(r->rt, "WebAssembly: tipo de valor desconocido");
     return t;
 }
 static void rlimits(struct rd *r, uint32_t *mn, uint32_t *mx, uint8_t *hm)
@@ -140,7 +153,7 @@ static void rmemarg(struct rd *r) { (void)ru32(r); (void)ru32(r); }
 static void rblocktype(struct rd *r)
 {
     uint8_t c = r->p < r->end ? r->b[r->p] : 0;
-    if (c == 0x40 || c == T_I32 || c == T_I64 || c == T_F32 || c == T_F64 || c == T_FUNCREF || c == T_EXTERNREF) { r->p++; return; }
+    if (c == 0x40 || c == T_I32 || c == T_I64 || c == T_F32 || c == T_F64 || c == T_FUNCREF || c == T_EXTERNREF || c == T_EXNREF) { r->p++; return; }
     if (c == T_V128) CERR(r->rt, "WebAssembly: SIMD (v128) no esta disponible en SOMA");
     (void)rs64(r, 33);
 }
@@ -148,7 +161,13 @@ static void rblocktype(struct rd *r)
 static int skip_imm(struct rd *r, uint8_t op)
 {
     switch (op) {
-    case 0x02: case 0x03: case 0x04: rblocktype(r); return 1;
+    case 0x02: case 0x03: case 0x04: case 0x06: rblocktype(r); return 1;   /* SOMA_838: 0x06 try */
+    case 0x07: case 0x08: case 0x09: case 0x18: (void)ru32(r); return 1;   /* SOMA_838: catch, throw, rethrow, delegate */
+    case 0x19: case 0x0A: return 1;                                        /* SOMA_838: catch_all, throw_ref */
+    case 0x1F: {                                                           /* SOMA_838: try_table bt vec(clausula) */
+        rblocktype(r); uint32_t n = ru32(r); if (n > r->end - r->p) CERR(r->rt, "WebAssembly: try_table demasiado larga");
+        for (uint32_t i = 0; i < n; i++) { uint8_t k = rb(r); if (k > 3) CERR(r->rt, "WebAssembly: clausula de try_table no valida"); if (k < 2) (void)ru32(r); (void)ru32(r); }
+        return 1; }
     case 0x0C: case 0x0D: case 0x10: case 0x20: case 0x21: case 0x22: case 0x23: case 0x24: case 0x25: case 0x26: case 0xD2: (void)ru32(r); return 1;
     case 0x0E: { uint32_t n = ru32(r); if (n > r->end - r->p) CERR(r->rt, "WebAssembly: br_table demasiado larga"); for (uint32_t i = 0; i <= n; i++) (void)ru32(r); return 1; }
     case 0x11: (void)ru32(r); (void)ru32(r); return 1;
@@ -184,19 +203,52 @@ static int skip_imm(struct rd *r, uint8_t op)
     }
 }
 /* mapa de bloques de una funcion: donde acaba cada block/loop/if y donde esta su else */
+static struct wcatch *k_pon(struct jrt *rt, struct wcatch *k, uint32_t *kn, uint32_t *kcap, uint8_t kk, uint32_t tg, uint32_t pc)   /* SOMA_838 */
+{
+    if (*kn >= 4000000u) CERR(rt, "WebAssembly: demasiados catch");
+    if (*kn == *kcap) {
+        uint32_t nc = *kcap ? *kcap * 2 : 8; struct wcatch *nk = (struct wcatch *)js_alloc_atomic(rt, nc * sizeof *k);
+        if (*kn) memcpy(nk, k, *kn * sizeof *k);
+        k = nk; *kcap = nc;
+    }
+    k[*kn].k = kk; k[*kn].tag = tg; k[*kn].pc = pc; k[*kn].sig = *kn + 1; (*kn)++;
+    return k;
+}
 static void build_ctl(struct jrt *rt, struct wmod *m, struct wfunc *f)
 {
     struct rd r = { rt, m->b, f->code, f->end };
     uint32_t cap = 16, n = 0, sp = 0, scap = 16;
     struct wctl *c = (struct wctl *)js_alloc(rt, cap * sizeof *c); uint32_t *st = (uint32_t *)js_alloc_atomic(rt, scap * 4);
+    uint32_t kcap = 0, kn = 0; struct wcatch *k = 0;             /* SOMA_838: las clausulas de los try */
+#define K_PON(kk, tg, pp) k = k_pon(rt, k, &kn, &kcap, (kk), (tg), (pp))
     int closed = 0;
     while (r.p < r.end) {
         uint32_t at = r.p; uint8_t op = rb(&r);
-        if (op == 0x02 || op == 0x03 || op == 0x04) {
+        if (op == 0x02 || op == 0x03 || op == 0x04 || op == 0x06 || op == 0x1F) {
             if (n == cap) { struct wctl *nc = (struct wctl *)js_alloc(rt, cap * 2 * sizeof *c); memcpy(nc, c, cap * sizeof *c); c = nc; cap *= 2; }
             if (sp == scap) { uint32_t *ns = (uint32_t *)js_alloc_atomic(rt, scap * 2 * 4); memcpy(ns, st, scap * 4); st = ns; scap *= 2; }
             if (n >= 4000000u) CERR(rt, "WebAssembly: funcion con demasiados bloques");
-            c[n].pc = at; c[n].else_pc = 0; c[n].end_pc = 0; st[sp++] = n++;
+            c[n].pc = at; c[n].else_pc = 0; c[n].end_pc = 0; c[n].delegate = -1; c[n].cat0 = kn; c[n].ncat = 0; c[n].catu = 0; st[sp++] = n++;
+            if (op == 0x06) f->con_try = 1;
+            if (op == 0x1F) {                                     /* try_table: sus clausulas ya, con la etiqueta a la que saltan */
+                f->con_try = 1; rblocktype(&r); uint32_t nk = ru32(&r); if (nk > r.end - r.p) CERR(rt, "WebAssembly: try_table demasiado larga");
+                for (uint32_t i = 0; i < nk; i++) { uint8_t kk = rb(&r); if (kk > 3) CERR(rt, "WebAssembly: clausula de try_table no valida"); uint32_t tg = kk < 2 ? ru32(&r) : 0; uint32_t lb = ru32(&r); K_PON(kk, tg, lb); }
+                c[n - 1].ncat = nk;
+                continue;
+            }
+        } else if (op == 0x07 || op == 0x19) {                    /* SOMA_838: catch / catch_all de un try */
+            if (!sp || m->b[c[st[sp - 1]].pc] != 0x06 || c[st[sp - 1]].delegate >= 0) CERR(rt, "WebAssembly: catch fuera de un try");
+            uint32_t tg = op == 0x07 ? ru32(&r) : 0;
+            struct wctl *cc = &c[st[sp - 1]];
+            if (cc->ncat && k[cc->catu].k == 1) CERR(rt, "WebAssembly: catch despues de catch_all");
+            if (cc->ncat) k[cc->catu].sig = kn; else cc->cat0 = kn;    /* encadena con la anterior de este try */
+            cc->catu = kn; K_PON(op == 0x07 ? 0 : 1, tg, r.p); cc->ncat++;
+            continue;
+        } else if (op == 0x18) {                                  /* SOMA_838: delegate cierra el try */
+            if (!sp || m->b[c[st[sp - 1]].pc] != 0x06 || c[st[sp - 1]].ncat) CERR(rt, "WebAssembly: delegate fuera de un try");
+            uint32_t l = ru32(&r); if (l > 1000000u) CERR(rt, "WebAssembly: delegate no valido");
+            c[st[sp - 1]].delegate = (int32_t)l; c[st[--sp]].end_pc = r.p;
+            continue;
         } else if (op == 0x05) {
             if (!sp || m->b[c[st[sp - 1]].pc] != 0x04) CERR(rt, "WebAssembly: else fuera de un if");
             c[st[sp - 1]].else_pc = r.p;
@@ -208,7 +260,8 @@ static void build_ctl(struct jrt *rt, struct wmod *m, struct wfunc *f)
         if (!skip_imm(&r, op)) CERR(rt, "WebAssembly: instruccion desconocida");
     }
     if (!closed || sp) CERR(rt, "WebAssembly: bloques sin cerrar");
-    f->ctl = c; f->nctl = n; f->ready = 1;
+#undef K_PON
+    f->ctl = c; f->nctl = n; f->ready = 1; f->cat = k; f->ncat = kn;
 }
 static const struct wctl *ctl_of(const struct wfunc *f, uint32_t pc)
 {
@@ -226,12 +279,16 @@ static struct wmod *decode(struct jrt *rt, const uint8_t *src, uint32_t len)
     m->b = (uint8_t *)js_alloc_atomic(rt, len); memcpy(m->b, src, len); m->len = len;
     struct rd r = { rt, m->b, 8, len };
     int last = 0; uint32_t nfdecl = 0; uint32_t *fdecl = 0;
+    uint32_t ntagdef = 0, *tagdef = 0;                                   /* SOMA_838 */
     while (r.p < r.end) {
         uint8_t id = rb(&r); uint32_t sz = ru32(&r);
         if (sz > r.end - r.p) CERR(rt, "WebAssembly: seccion fuera del modulo");
         struct rd s = { rt, m->b, r.p, r.p + sz }; r.p += sz;
         if (id == 0) continue;                                              /* personalizada (nombres, depuracion) */
-        int orden = id == 12 ? 10 : id >= 10 ? id + 1 : id;                 /* datacount (12) va entre element (9) y code (10) */
+        static const uint8_t RANGO[14] = { 0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 19, 11 };   /* datacount (12) entre element y code;
+                                                                             * SOMA_838: tag (13) entre memory y global */
+        if (id > 13) CERR(rt, "WebAssembly: seccion desconocida");
+        int orden = RANGO[id];
         if (orden <= last) CERR(rt, "WebAssembly: secciones desordenadas o repetidas");
         last = orden;
         switch (id) {
@@ -257,6 +314,7 @@ static struct wmod *decode(struct jrt *rt, const uint8_t *src, uint32_t len)
                 case K_TABLE: im->reft = rb(&s); rlimits(&s, &im->min, &im->max, &im->has_max); if (m->ntabimp++) CERR(rt, "WebAssembly: solo se admite una tabla"); break;
                 case K_MEM: rlimits(&s, &im->min, &im->max, &im->has_max); if (m->nmemimp++) CERR(rt, "WebAssembly: solo se admite una memoria"); break;
                 case K_GLOBAL: im->gt = rvalt(&s); im->gmut = rb(&s); if (im->gmut > 1) CERR(rt, "WebAssembly: global no valida"); m->nglobimp++; break;
+                case K_TAG: if (rb(&s) != 0) CERR(rt, "WebAssembly: etiqueta no valida"); im->type = ru32(&s); if (im->type >= m->ntypes || m->types[im->type].nr) CERR(rt, "WebAssembly: tipo de etiqueta no valido"); m->ntagimp++; break;   /* SOMA_838 */
                 default: CERR(rt, "WebAssembly: tipo de importacion desconocido");
                 }
             }
@@ -282,9 +340,14 @@ static struct wmod *decode(struct jrt *rt, const uint8_t *src, uint32_t len)
         case 7: {
             uint32_t n = ru32(&s); if (n > WA_MAX_FUNCS) CERR(rt, "WebAssembly: demasiadas exportaciones");
             m->exps = (struct wexp *)js_alloc(rt, (n ? n : 1) * sizeof *m->exps); m->nexps = n;
-            for (uint32_t i = 0; i < n; i++) { m->exps[i].name = rname(&s); m->exps[i].kind = rb(&s); m->exps[i].idx = ru32(&s); if (m->exps[i].kind > K_GLOBAL) CERR(rt, "WebAssembly: exportacion desconocida"); }
+            for (uint32_t i = 0; i < n; i++) { m->exps[i].name = rname(&s); m->exps[i].kind = rb(&s); m->exps[i].idx = ru32(&s); if (m->exps[i].kind > K_TAG) CERR(rt, "WebAssembly: exportacion desconocida"); }
             break; }
         case 8: m->has_start = 1; m->start = ru32(&s); break;
+        case 13: {                                                       /* SOMA_838_WASM_EXCEPCIONES: etiquetas de excepcion */
+            ntagdef = ru32(&s); if (ntagdef > WA_MAX_FUNCS) CERR(rt, "WebAssembly: demasiadas etiquetas");
+            tagdef = (uint32_t *)js_alloc_atomic(rt, (ntagdef ? ntagdef : 1) * 4);
+            for (uint32_t i = 0; i < ntagdef; i++) { if (rb(&s) != 0) CERR(rt, "WebAssembly: etiqueta no valida"); tagdef[i] = ru32(&s); if (tagdef[i] >= m->ntypes || m->types[tagdef[i]].nr) CERR(rt, "WebAssembly: tipo de etiqueta no valido"); }
+            break; }
         case 9: {
             uint32_t n = ru32(&s); if (n > WA_MAX_FUNCS) CERR(rt, "WebAssembly: demasiados segmentos de tabla");
             m->elems = (struct welem *)js_alloc(rt, (n ? n : 1) * sizeof *m->elems); m->nelems = n;
@@ -341,9 +404,13 @@ static struct wmod *decode(struct jrt *rt, const uint8_t *src, uint32_t len)
     }
     if (nfdecl && !m->funcs) CERR(rt, "WebAssembly: faltan los cuerpos de las funciones");
     if (!m->funcs) { m->nfuncs = m->nfimp; m->funcs = (struct wfunc *)js_alloc(rt, (m->nfuncs ? m->nfuncs : 1) * sizeof *m->funcs); for (uint32_t i = 0, k = 0; i < m->nimps; i++) if (m->imps[i].kind == K_FUNC) m->funcs[k++].type = m->imps[i].type; }
+    m->ntags = m->ntagimp + ntagdef;                                     /* SOMA_838: los tipos de las etiquetas, importadas primero */
+    m->tagt = (uint32_t *)js_alloc_atomic(rt, (m->ntags ? m->ntags : 1) * 4);
+    for (uint32_t i = 0, k = 0; i < m->nimps; i++) if (m->imps[i].kind == K_TAG) m->tagt[k++] = m->imps[i].type;
+    for (uint32_t i = 0; i < ntagdef; i++) m->tagt[m->ntagimp + i] = tagdef[i];
     for (uint32_t i = 0; i < m->nexps; i++) {
         struct wexp *e = &m->exps[i];
-        uint32_t lim = e->kind == K_FUNC ? m->nfuncs : e->kind == K_GLOBAL ? m->nglobimp + m->nglobs : 1;
+        uint32_t lim = e->kind == K_FUNC ? m->nfuncs : e->kind == K_GLOBAL ? m->nglobimp + m->nglobs : e->kind == K_TAG ? m->ntags : 1;
         if (e->idx >= lim || (e->kind == K_TABLE && !m->has_table && !m->ntabimp) || (e->kind == K_MEM && !m->has_mem && !m->nmemimp)) CERR(rt, "WebAssembly: exportacion de algo que no existe");
         for (uint32_t k = 0; k < i; k++) if (wu_streq(m->exps[k].name, e->name)) CERR(rt, "WebAssembly: exportacion repetida");
     }
@@ -446,13 +513,15 @@ static uint64_t from_js(struct jrt *rt, uint8_t t, jv v)
 }
 
 /* ------------------------------------------------------------ el interprete */
-struct wlab { uint32_t cont, height, arity, nres; };
-struct wex { struct jrt *rt; uint64_t *st; uint32_t sp, cap; struct wlab *lab; uint32_t lp, lcap; int depth; };
+struct wlab { uint32_t cont, height, arity, nres; uint32_t kind, ctl; jv exc; };   /* SOMA_838: kind LK_*, ctl = indice en f->ctl, exc = la
+                                                           * excepcion que atiende un catch (para rethrow) */
+enum { LK_BLOQUE = 0, LK_TRY, LK_CATCH, LK_TRYT };
+struct wex { struct jrt *rt; uint64_t *st; uint32_t sp, cap; struct wlab *lab; uint32_t lp, lcap; int depth; jv *exn; uint32_t nexn, cexn; };   /* SOMA_838: exn = las exnref */
 static struct wex *ex_new(struct jrt *rt)
 {
     struct wex *x = (struct wex *)js_alloc(rt, sizeof *x); x->rt = rt;
     x->cap = 4096; x->st = (uint64_t *)js_alloc_atomic(rt, x->cap * 8);
-    x->lcap = 1024; x->lab = (struct wlab *)js_alloc_atomic(rt, x->lcap * sizeof *x->lab);
+    x->lcap = 1024; x->lab = (struct wlab *)js_alloc(rt, x->lcap * sizeof *x->lab);   /* SOMA_838: guarda punteros (exc): no atomico */
     return x;
 }
 static void ex_room(struct wex *x, uint32_t n)
@@ -466,7 +535,7 @@ static void lab_room(struct wex *x)
 {
     if (x->lp < x->lcap) return;
     if (x->lcap >= WA_LABELS) TRAP(x->rt, "WebAssembly: demasiados bloques anidados");
-    struct wlab *nl = (struct wlab *)js_alloc_atomic(x->rt, x->lcap * 2 * sizeof *nl); memcpy(nl, x->lab, x->lcap * sizeof *nl); x->lab = nl; x->lcap *= 2;
+    struct wlab *nl = (struct wlab *)js_alloc(x->rt, x->lcap * 2 * sizeof *nl); memcpy(nl, x->lab, x->lcap * sizeof *nl); x->lab = nl; x->lcap *= 2;
 }
 static int same_type(const struct wtype *a, const struct wtype *b)
 {
@@ -498,7 +567,7 @@ static void blocktype(struct wex *x, struct wmod *m, struct rd *r, uint32_t *np,
 {
     uint8_t c = r->p < r->end ? r->b[r->p] : 0;
     if (c == 0x40) { r->p++; *np = 0; *nr = 0; return; }
-    if (c == T_I32 || c == T_I64 || c == T_F32 || c == T_F64 || c == T_FUNCREF || c == T_EXTERNREF) { r->p++; *np = 0; *nr = 1; return; }
+    if (c == T_I32 || c == T_I64 || c == T_F32 || c == T_F64 || c == T_FUNCREF || c == T_EXTERNREF || c == T_EXNREF) { r->p++; *np = 0; *nr = 1; return; }
     int64_t ti = rs64(r, 33); if (ti < 0 || (uint64_t)ti >= m->ntypes) TRAP(x->rt, "WebAssembly: tipo de bloque no existe");
     *np = m->types[ti].np; *nr = m->types[ti].nr;
 }
@@ -517,26 +586,82 @@ static void blocktype(struct wex *x, struct wmod *m, struct rd *r, uint32_t *np,
 #define MEMREFS(sz, val) uint32_t al_ = ru32(&r); (void)al_; uint32_t off_ = ru32(&r); uint64_t val = POPV(); uint64_t ea = (uint64_t)(uint32_t)POPV() + off_; if (ea + (sz) > ms) TRAP(rt, "WebAssembly: acceso fuera de la memoria"); uint8_t *mp = md + ea
 #define MEMSYNC() do { struct jbuf *jb_ = mem_jb(in->mem); md = jb_ ? jb_->d : 0; ms = jb_ && jb_->d ? jb_->len : 0; } while (0)
 
-static void wcall(struct wex *x, struct winst *in, uint32_t fi)
+/* SOMA_838_WASM_EXCEPCIONES: una excepcion de wasm es un objeto de JS (WebAssembly.Exception: su prototipo lo deja el prelude en
+ * __wasm.__xp) con la etiqueta y los valores; asi puede cruzar a JS y volver. Las trampas (RuntimeError) llevan __trampa y no se
+ * atrapan con catch_all: en wasm no son excepciones. */
+enum { HW_EXC = 0x5710, HW_TAG };
+static jv exc_nueva(struct jrt *rt, struct wtagobj *tg, const uint64_t *v)
+{
+    struct wexc *e = (struct wexc *)js_alloc(rt, sizeof *e); e->tag = tg; e->n = tg->t.np;
+    e->v = (uint64_t *)js_alloc_atomic(rt, (e->n ? e->n : 1) * 8); if (e->n) memcpy(e->v, v, (size_t)e->n * 8);
+    jv w = js_get_c(rt, jobjv(rt->global), "__wasm"); jv pr = w.t == JT_OBJ ? js_get_c(rt, w, "__xp") : jundef();
+    jobj *o = js_obj_new(rt, pr.t == JT_OBJ ? pr.u.o : rt->p_object); o->cls = JC_HOST; o->u.host.kind = HW_EXC; o->u.host.p = e;
+    return jobjv(o);
+}
+static int es_trampa(struct jrt *rt, jv e)                     /* un WebAssembly.RuntimeError (__e2): las trampas no se atrapan */
+{
+    if (e.t != JT_OBJ) return 0;
+    jv w = js_get_c(rt, jobjv(rt->global), "__wasm"); jv c = w.t == JT_OBJ ? js_get_c(rt, w, "__e2") : jundef();
+    jv pr = c.t == JT_OBJ ? js_get_c(rt, c, "prototype") : jundef(); if (pr.t != JT_OBJ) return 0;
+    for (jobj *o = e.u.o->proto; o; o = o->proto) if (o == pr.u.o) return 1;
+    return 0;
+}
+static uint32_t exn_guarda(struct wex *x, jv e)
+{
+    if (x->nexn == x->cexn) {
+        if (x->cexn >= 1000000u) TRAP(x->rt, "WebAssembly: demasiadas exnref");
+        uint32_t nc = x->cexn ? x->cexn * 2 : 16; jv *n = (jv *)js_alloc(x->rt, nc * sizeof *n);
+        if (x->nexn) memcpy(n, x->exn, x->nexn * sizeof *n);
+        x->exn = n; x->cexn = nc;
+    }
+    x->exn[x->nexn++] = e; return x->nexn;
+}
+/* busca, de dentro afuera, un try de esta funcion que atrape exc. 1 = atrapada (sigue en *npc), 2 = un try_table salto al bloque de
+ * la funcion (return), 0 = no es para esta funcion */
+static int atrapa(struct wex *x, struct winst *in, struct wfunc *f, uint32_t lbase, jv exc, uint32_t *npc)
+{
+    struct jrt *rt = x->rt;
+    if (rt->halted || es_trampa(rt, exc)) return 0;
+    struct wexc *we = (struct wexc *)hget(exc, HW_EXC);
+    uint32_t li = x->lp;
+    while (li > lbase + 1) {
+        li--;
+        struct wlab *L = &x->lab[li];
+        if (L->kind != LK_TRY && L->kind != LK_TRYT) continue;
+        const struct wctl *c = &f->ctl[L->ctl];
+        if (L->kind == LK_TRY && c->delegate >= 0) {                       /* delegate l: como si saltara en el bloque l de fuera */
+            if ((uint32_t)c->delegate + 1 >= li - lbase) return 0;          /* el de la funcion o mas alla: a quien la llamo */
+            li -= (uint32_t)c->delegate; continue;
+        }
+        for (uint32_t k = 0, ci = c->cat0; k < c->ncat; k++, ci = f->cat[ci].sig) {
+            const struct wcatch *w = &f->cat[ci];
+            int todo = L->kind == LK_TRY ? w->k == 1 : w->k >= 2, ref = L->kind == LK_TRYT && (w->k & 1);
+            if (!todo && (!we || w->tag >= in->m->ntags || we->tag != in->tags[w->tag])) continue;
+            uint32_t nv = todo ? 0 : we->n;
+            if (L->kind == LK_TRY) {
+                x->lp = li + 1; L->kind = LK_CATCH; L->exc = exc;
+                x->sp = L->height; ex_room(x, nv + 1);
+                for (uint32_t i = 0; i < nv; i++) x->st[x->sp++] = we->v[i];
+                *npc = w->pc; return 1;
+            }
+            if (w->pc + 1 > li - lbase) TRAP(rt, "WebAssembly: try_table salta a un bloque que no existe");
+            uint32_t tg = li - 1 - w->pc; struct wlab T = x->lab[tg];
+            x->sp = T.height; ex_room(x, nv + 2);
+            for (uint32_t i = 0; i < nv; i++) x->st[x->sp++] = we->v[i];
+            if (ref) x->st[x->sp++] = exn_guarda(x, exc);
+            if (tg == lbase) { x->lp = lbase; return 2; }
+            if (T.cont <= c->pc) { x->lp = tg + 1; *npc = T.cont; } else { x->lp = tg; *npc = T.cont; }
+            return 1;
+        }
+    }
+    return 0;
+}
+/* SOMA_838_WASM_EXCEPCIONES: el bucle del interprete, aparte de wcall: tras atrapar una excepcion se vuelve a entrar en el desde el
+ * catch (pc). Vuelve al acabar la funcion (end o return), con los resultados encima de la pila. */
+static void wrun(struct wex *x, struct winst *in, struct wfunc *f, struct wtype *t, uint32_t base, uint32_t floor, uint32_t lbase, uint32_t pc)
 {
     struct jrt *rt = x->rt; struct wmod *m = in->m;
-    if (fi >= m->nfuncs) TRAP(rt, "WebAssembly: funcion no existe");
-    if (fi < m->nfimp) {
-        struct wref *fr = &in->fref[fi];
-        if (fr->in) { wcall(x, fr->in, fr->f); return; }
-        call_js(x, in, fi); return;
-    }
-    if (++x->depth > WA_DEPTH) { x->depth--; TRAP(rt, "WebAssembly: demasiadas llamadas anidadas (recursion)"); }
-    js_check_stack(rt);                                           /* la pila de C del interprete (la grande de JS, con margen) */
-    JS_STEP(rt); FUEL(rt);
-    struct wfunc *f = &m->funcs[fi]; struct wtype *t = &m->types[f->type];
-    if (x->sp < t->np) TRAP(rt, "WebAssembly: faltan argumentos");
-    uint32_t base = x->sp - t->np;
-    ex_room(x, f->nloc + 8);
-    for (uint32_t i = 0; i < f->nloc; i++) x->st[x->sp++] = 0;
-    uint32_t floor = x->sp, lbase = x->lp;
-    lab_room(x); x->lab[x->lp++] = (struct wlab){ f->end, floor, t->nr, t->nr };
-    struct rd r = { rt, m->b, f->code, f->end };
+    struct rd r = { rt, m->b, pc, f->end };
     uint8_t *md; uint64_t ms; MEMSYNC();
     uint32_t nl = t->np + f->nloc;
     for (;;) {
@@ -549,7 +674,7 @@ static void wcall(struct wex *x, struct winst *in, uint32_t fi)
             const struct wctl *c = ctl_of(f, at); if (!c) TRAP(rt, "WebAssembly: bloque sin mapa");
             uint32_t np, nr; blocktype(x, m, &r, &np, &nr);
             if (x->sp < floor + np) TRAP(rt, "WebAssembly: pila de valores vacia");
-            lab_room(x); x->lab[x->lp++] = (struct wlab){ op == 0x03 ? r.p : c->end_pc, x->sp - np, op == 0x03 ? np : nr, nr };
+            lab_room(x); x->lab[x->lp++] = (struct wlab){ op == 0x03 ? r.p : c->end_pc, x->sp - np, op == 0x03 ? np : nr, nr, LK_BLOQUE, 0, { 0 } };
             if (op == 0x03) { JS_STEP(rt); FUEL(rt); }
             break; }
         case 0x04: {
@@ -557,17 +682,42 @@ static void wcall(struct wex *x, struct winst *in, uint32_t fi)
             uint32_t np, nr; blocktype(x, m, &r, &np, &nr);
             uint32_t cond = (uint32_t)POPV();
             if (x->sp < floor + np) TRAP(rt, "WebAssembly: pila de valores vacia");
-            if (cond) { lab_room(x); x->lab[x->lp++] = (struct wlab){ c->end_pc, x->sp - np, nr, nr }; }
-            else if (c->else_pc) { lab_room(x); x->lab[x->lp++] = (struct wlab){ c->end_pc, x->sp - np, nr, nr }; r.p = c->else_pc; }
+            if (cond) { lab_room(x); x->lab[x->lp++] = (struct wlab){ c->end_pc, x->sp - np, nr, nr, LK_BLOQUE, 0, { 0 } }; }
+            else if (c->else_pc) { lab_room(x); x->lab[x->lp++] = (struct wlab){ c->end_pc, x->sp - np, nr, nr, LK_BLOQUE, 0, { 0 } }; r.p = c->else_pc; }
             else r.p = c->end_pc;
             break; }
-        case 0x05: case 0x0B: {                                 /* fin de la rama "then" (salta al end) o end de un bloque */
+        case 0x06: case 0x1F: {                                 /* SOMA_838: try / try_table: un bloque que atrapa */
+            const struct wctl *c = ctl_of(f, at); if (!c) TRAP(rt, "WebAssembly: bloque sin mapa");
+            uint32_t np, nr; blocktype(x, m, &r, &np, &nr);
+            if (op == 0x1F) { uint32_t nk = ru32(&r); for (uint32_t i = 0; i < nk; i++) { uint8_t kk = rb(&r); if (kk < 2) (void)ru32(&r); (void)ru32(&r); } }
+            if (x->sp < floor + np) TRAP(rt, "WebAssembly: pila de valores vacia");
+            lab_room(x); x->lab[x->lp++] = (struct wlab){ c->end_pc, x->sp - np, nr, nr, op == 0x06 ? LK_TRY : LK_TRYT, (uint32_t)(c - f->ctl), jundef() };
+            break; }
+        case 0x18: {                                            /* SOMA_838: delegate al acabar el try sin excepcion: como end */
+            (void)ru32(&r);
+            struct wlab L = x->lab[x->lp - 1];
+            if (x->sp < L.height + L.nres) TRAP(rt, "WebAssembly: faltan resultados del bloque");
+            if (x->sp != L.height + L.nres) { memmove(&x->st[L.height], &x->st[x->sp - L.nres], (size_t)L.nres * 8); x->sp = L.height + L.nres; }
+            x->lp--; break; }
+        case 0x08: {                                            /* SOMA_838: throw */
+            uint32_t ti = ru32(&r); if (ti >= m->ntags || !in->tags[ti]) TRAP(rt, "WebAssembly: etiqueta no existe");
+            struct wtagobj *tg = in->tags[ti]; if (x->sp < floor + tg->t.np) TRAP(rt, "WebAssembly: faltan valores para throw");
+            jv e = exc_nueva(rt, tg, &x->st[x->sp - tg->t.np]); x->sp -= tg->t.np;
+            js_throw(rt, e); }
+        case 0x09: {                                            /* SOMA_838: rethrow */
+            uint32_t d = ru32(&r); if (d >= x->lp - lbase) TRAP(rt, "WebAssembly: rethrow a un bloque que no existe");
+            struct wlab L = x->lab[x->lp - 1 - d]; if (L.kind != LK_CATCH) TRAP(rt, "WebAssembly: rethrow fuera de un catch");
+            js_throw(rt, L.exc); }
+        case 0x0A: {                                            /* SOMA_838: throw_ref */
+            uint64_t v = POPV(); if (!v || v > x->nexn) TRAP(rt, "WebAssembly: throw_ref de una referencia nula");
+            js_throw(rt, x->exn[v - 1]); }
+        case 0x05: case 0x0B: case 0x07: case 0x19: {          /* fin de la rama "then" o del cuerpo de un try / catch (salta al end) o end */
             struct wlab L = x->lab[x->lp - 1];
             if (x->sp < L.height + L.nres) TRAP(rt, "WebAssembly: faltan resultados del bloque");
             if (x->sp != L.height + L.nres) { memmove(&x->st[L.height], &x->st[x->sp - L.nres], (size_t)L.nres * 8); x->sp = L.height + L.nres; }
             x->lp--;
-            if (x->lp == lbase) goto fin;
-            if (op == 0x05) r.p = L.cont;
+            if (x->lp == lbase) return;
+            if (op != 0x0B) r.p = L.cont;
             break; }
         case 0x0C: case 0x0D: case 0x0E: {
             uint32_t d;
@@ -582,13 +732,13 @@ static void wcall(struct wex *x, struct winst *in, uint32_t fi)
             uint32_t li = x->lp - 1 - d; struct wlab L = x->lab[li];
             if (x->sp < L.height + L.arity) TRAP(rt, "WebAssembly: faltan valores para el salto");
             memmove(&x->st[L.height], &x->st[x->sp - L.arity], (size_t)L.arity * 8); x->sp = L.height + L.arity;
-            if (li == lbase) { x->lp = lbase; goto fin; }        /* al bloque de la funcion: return */
+            if (li == lbase) { x->lp = lbase; return; }        /* al bloque de la funcion: return */
             if (L.cont <= at) { x->lp = li + 1; r.p = L.cont; JS_STEP(rt); FUEL(rt); }   /* loop: hacia atras, el bloque sigue */
             else { x->lp = li; r.p = L.cont; }
             break; }
         case 0x0F: {
             uint32_t n = t->nr; if (x->sp < floor + n) TRAP(rt, "WebAssembly: faltan resultados");
-            memmove(&x->st[floor], &x->st[x->sp - n], (size_t)n * 8); x->sp = floor + n; x->lp = lbase; goto fin; }
+            memmove(&x->st[floor], &x->st[x->sp - n], (size_t)n * 8); x->sp = floor + n; x->lp = lbase; return; }
         case 0x10: {
             uint32_t callee = ru32(&r); if (callee >= m->nfuncs) TRAP(rt, "WebAssembly: funcion no existe");
             uint32_t np = m->types[m->funcs[callee].type].np; if (x->sp < floor + np) TRAP(rt, "WebAssembly: faltan argumentos");
@@ -799,7 +949,43 @@ static void wcall(struct wex *x, struct winst *in, uint32_t fi)
         default: TRAP(rt, "WebAssembly: instruccion no admitida");
         }
     }
-fin:
+}
+
+static void wcall(struct wex *x, struct winst *in, uint32_t fi)
+{
+    struct jrt *rt = x->rt; struct wmod *m = in->m;
+    if (fi >= m->nfuncs) TRAP(rt, "WebAssembly: funcion no existe");
+    if (fi < m->nfimp) {
+        struct wref *fr = &in->fref[fi];
+        if (fr->in) { wcall(x, fr->in, fr->f); return; }
+        call_js(x, in, fi); return;
+    }
+    if (++x->depth > WA_DEPTH) { x->depth--; TRAP(rt, "WebAssembly: demasiadas llamadas anidadas (recursion)"); }
+    js_check_stack(rt);                                           /* la pila de C del interprete (la grande de JS, con margen) */
+    JS_STEP(rt); FUEL(rt);
+    struct wfunc *f = &m->funcs[fi]; struct wtype *t = &m->types[f->type];
+    if (x->sp < t->np) TRAP(rt, "WebAssembly: faltan argumentos");
+    uint32_t base = x->sp - t->np;
+    ex_room(x, f->nloc + 8);
+    for (uint32_t i = 0; i < f->nloc; i++) x->st[x->sp++] = 0;
+    uint32_t floor = x->sp, lbase = x->lp;
+    lab_room(x); x->lab[x->lp++] = (struct wlab){ f->end, floor, t->nr, t->nr, LK_BLOQUE, 0, { 0 } };
+    volatile uint32_t pc = f->code; const int d_mio = x->depth;
+    if (!f->con_try) wrun(x, in, f, t, base, floor, lbase, pc);
+    else for (;;) {                                                     /* SOMA_838: la funcion tiene try: se atrapan aqui */
+        struct jtry tb; tb.up = rt->try_top; tb.depth = rt->depth; tb.sstop = rt->stop; tb.scope = 0; rt->try_top = &tb;
+        if (__builtin_setjmp(tb.jb)) {
+            rt->depth = tb.depth; rt->stop = tb.sstop; rt->try_top = tb.up;
+            x->depth = d_mio;                                           /* las llamadas de dentro que no acabaron */
+            uint32_t npc = 0; int r = atrapa(x, in, f, lbase, tb.exc, &npc);
+            if (!r) { x->lp = lbase; js_throw(rt, tb.exc); }            /* no es para esta funcion: sigue hacia fuera */
+            if (r == 2) break;                                          /* un try_table salto al bloque de la funcion: return */
+            pc = npc; continue;
+        }
+        wrun(x, in, f, t, base, floor, lbase, pc);
+        rt->try_top = tb.up;
+        break;
+    }
     {
         uint32_t n = t->nr;
         if (x->sp < floor + n) TRAP(rt, "WebAssembly: faltan resultados de la funcion");
@@ -842,6 +1028,7 @@ static jv to_js(struct jrt *rt, struct winst *in, uint8_t t, uint64_t v)
 static jv run_export(struct jrt *rt, struct winst *in, uint32_t fi, jv *args, int argc)
 {
     struct wex *x = in->ex; struct wtype *t = &in->m->types[in->m->funcs[fi].type];
+    if (x->depth == 0) { x->sp = x->lp = 0; x->nexn = 0; }       /* SOMA_838: nada en marcha: lo que quedo de un script parado se tira */
     volatile uint32_t sp0 = x->sp, lp0 = x->lp; volatile int d0 = x->depth;
     struct jtry tb; tb.up = rt->try_top; tb.depth = rt->depth; tb.sstop = rt->stop; tb.scope = 0; rt->try_top = &tb;
     if (__builtin_setjmp(tb.jb)) { rt->depth = tb.depth; rt->stop = tb.sstop; x->sp = sp0; x->lp = lp0; x->depth = d0; js_throw(rt, tb.exc); }
@@ -877,7 +1064,7 @@ static struct wtab *tab_new(struct jrt *rt, uint32_t n, uint32_t max)
     t->e = (struct wref *)js_alloc(rt, (n ? n : 1) * sizeof *t->e);
     return t;
 }
-static const char *kind_name(uint8_t k) { return k == K_FUNC ? "function" : k == K_TABLE ? "table" : k == K_MEM ? "memory" : "global"; }
+static const char *kind_name(uint8_t k) { return k == K_FUNC ? "function" : k == K_TABLE ? "table" : k == K_MEM ? "memory" : k == K_TAG ? "tag" : "global"; }
 static jv instantiate(struct jrt *rt, struct wmod *m, jv imp)
 {
     struct winst *in = (struct winst *)js_alloc(rt, sizeof *in); memset(in, 0, sizeof *in);
@@ -888,7 +1075,8 @@ static jv instantiate(struct jrt *rt, struct wmod *m, jv imp)
     in->ddrop = (uint8_t *)js_alloc_atomic(rt, m->ndatas + 1); memset(in->ddrop, 0, m->ndatas + 1);
     in->edrop = (uint8_t *)js_alloc_atomic(rt, m->nelems + 1); memset(in->edrop, 0, m->nelems + 1);
     if (m->nimps && imp.t != JT_OBJ) js_throw_err(rt, E_TYPE, "WebAssembly: el modulo necesita un objeto de importaciones");
-    uint32_t fi = 0, gi = 0;
+    in->tags = (struct wtagobj **)js_alloc(rt, (m->ntags ? m->ntags : 1) * sizeof *in->tags);   /* SOMA_838 */
+    uint32_t fi = 0, gi = 0, ti = 0;
     for (uint32_t i = 0; i < m->nimps; i++) {
         struct wimp *im = &m->imps[i]; char msg[200];
         jv mo = js_get_c(rt, imp, im->mod);
@@ -917,8 +1105,13 @@ static jv instantiate(struct jrt *rt, struct wmod *m, jv imp)
             if (gc) { if (gc->t != im->gt || gc->mut != im->gmut) LERR(rt, msg); in->g[gi++] = gc; break; }
             if (im->gmut || (v.t != JT_NUM && !js_is_big(v))) LERR(rt, msg);
             gc = (struct wglob *)js_alloc(rt, sizeof *gc); gc->t = im->gt; gc->v = from_js(rt, im->gt, v); in->g[gi++] = gc; break; }
+        case K_TAG: {                                                    /* SOMA_838: la etiqueta tiene que ser la misma (identidad) */
+            struct wtagobj *tg = (struct wtagobj *)hget(hobj_of(rt, v), HW_TAG);
+            if (!tg || !same_type(&tg->t, &m->types[im->type])) LERR(rt, msg);
+            in->tags[ti++] = tg; break; }
         }
     }
+    for (; ti < m->ntags; ti++) { struct wtagobj *tg = (struct wtagobj *)js_alloc(rt, sizeof *tg); tg->t = m->types[m->tagt[ti]]; tg->h = jundef(); in->tags[ti] = tg; }
     if (m->has_mem) { uint32_t mx = m->mhas_max ? m->mmax : WA_MAX_PAGES; if (mx > WA_MAX_PAGES) mx = WA_MAX_PAGES; if (m->mmin > mx) js_throw_err(rt, E_RANGE, "WebAssembly: la memoria pedida pasa del limite de SOMA (64 MiB)"); in->mem = mem_new(rt, m->mmin, mx); }
     if (m->has_table) in->tab = tab_new(rt, m->tmin, m->thas_max ? m->tmax : WA_MAX_TABLE);
     for (uint32_t i = 0; i < m->nglobs; i++) {
@@ -958,6 +1151,7 @@ static jv instantiate(struct jrt *rt, struct wmod *m, jv imp)
         if (e->kind == K_FUNC) val = func_wrap(rt, in, e->idx);
         else if (e->kind == K_MEM) { if (in->mem->h.t != JT_OBJ) in->mem->h = hnew(rt, HW_MEM, in->mem); val = in->mem->h; }
         else if (e->kind == K_TABLE) { if (in->tab->h.t != JT_OBJ) in->tab->h = hnew(rt, HW_TAB, in->tab); val = in->tab->h; }
+        else if (e->kind == K_TAG) { struct wtagobj *tg = in->tags[e->idx]; if (tg->h.t != JT_OBJ) tg->h = hnew(rt, HW_TAG, tg); val = tg->h; }
         else { struct wglob *gc = in->g[e->idx]; if (gc->h.t != JT_OBJ) gc->h = hnew(rt, HW_GLOB, gc); val = gc->h; }
         jobj *t = js_arr_new(rt, 3); js_arr_push(rt, t, jstrv(js_str_cstr(rt, e->name))); js_arr_push(rt, t, jstrv(js_str_cstr(rt, kind_name(e->kind)))); js_arr_push(rt, t, val);
         js_arr_push(rt, out, jobjv(t));
@@ -967,7 +1161,7 @@ static jv instantiate(struct jrt *rt, struct wmod *m, jv imp)
 
 /* ------------------------------------------------------------ __wasm */
 enum { W_VALIDATE = 0, W_COMPILE, W_IMPORTS, W_EXPORTS, W_INST, W_MEMNEW, W_MEMBUF, W_MEMGROW, W_TABNEW, W_TABLEN, W_TABGET, W_TABSET, W_TABGROW,
-       W_GLOBNEW, W_GLOBGET, W_GLOBSET, W_ERRORS };
+       W_GLOBNEW, W_GLOBGET, W_GLOBSET, W_ERRORS, W_TAGNEW, W_EXCNEW, W_EXCARG, W_EXCIS, W_TAGTIPO };   /* SOMA_838: Tag y Exception */
 static uint8_t type_of_name(struct jrt *rt, jv v)
 {
     jstr *s = js_tostr(rt, v); const char *d = s->d; uint32_t n = s->len;
@@ -1048,6 +1242,37 @@ static jv wasm_op(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         if (!gc->mut) js_throw_err(rt, E_TYPE, "WebAssembly.Global: no se puede cambiar (no es mutable)");
         gc->v = from_js(rt, gc->t, ARG(1)); return jundef();
     }
+    case W_TAGNEW: {                                                     /* SOMA_838: tagNew(['i32', ...]) */
+        jv ps = ARG(0); if (ps.t != JT_OBJ) js_throw_err(rt, E_TYPE, "WebAssembly.Tag: faltan los parametros");
+        uint32_t n = (uint32_t)f64_to_i32(js_tonum(rt, js_get(rt, ps, rt->s_length))); if (n > 1000) js_throw_err(rt, E_RANGE, "WebAssembly.Tag: demasiados parametros");
+        struct wtagobj *tg = (struct wtagobj *)js_alloc(rt, sizeof *tg); tg->t.np = n; tg->t.nr = 0;
+        tg->t.p = (uint8_t *)js_alloc_atomic(rt, n + 1); tg->t.r = tg->t.p + n;
+        for (uint32_t i = 0; i < n; i++) { tg->t.p[i] = type_of_name(rt, js_getv(rt, ps, jnum(i))); }
+        tg->h = hnew(rt, HW_TAG, tg); return tg->h;
+    }
+    case W_EXCNEW: {                                                     /* excNew(tag, [valores]) */
+        struct wtagobj *tg = (struct wtagobj *)hget(ARG(0), HW_TAG); if (!tg) js_throw_err(rt, E_TYPE, "WebAssembly.Exception: se esperaba un WebAssembly.Tag");
+        jv vs = ARG(1); uint32_t n = vs.t == JT_OBJ ? (uint32_t)f64_to_i32(js_tonum(rt, js_get(rt, vs, rt->s_length))) : 0;
+        if (n != tg->t.np) js_throw_err(rt, E_TYPE, "WebAssembly.Exception: el numero de valores no es el de la etiqueta");
+        uint64_t *v = (uint64_t *)js_alloc_atomic(rt, (n ? n : 1) * 8);
+        for (uint32_t i = 0; i < n; i++) v[i] = from_js(rt, tg->t.p[i], js_getv(rt, vs, jnum(i)));
+        return exc_nueva(rt, tg, v);
+    }
+    case W_EXCARG: case W_EXCIS: {                                       /* excArg(exc, tag, i) / excIs(exc, tag) */
+        struct wexc *e = (struct wexc *)hget(ARG(0), HW_EXC); struct wtagobj *tg = (struct wtagobj *)hget(ARG(1), HW_TAG);
+        if (!e || !tg) js_throw_err(rt, E_TYPE, "WebAssembly.Exception: se esperaba una excepcion y su etiqueta");
+        if (magic == W_EXCIS) return jbool(e->tag == tg);
+        if (e->tag != tg) js_throw_err(rt, E_TYPE, "WebAssembly.Exception.getArg: la etiqueta no es la de la excepcion");
+        uint32_t i = (uint32_t)f64_to_i32(js_tonum(rt, ARG(2)));                 /* el prelude ya lo pasa por >>> 0 */
+        if (i >= e->n) js_throw_err(rt, E_RANGE, "WebAssembly.Exception.getArg: indice fuera de rango");
+        return to_js(rt, 0, tg->t.p[i], e->v[i]);
+    }
+    case W_TAGTIPO: {                                                    /* tagType(tag) -> ['i32', ...] */
+        struct wtagobj *tg = (struct wtagobj *)hget(ARG(0), HW_TAG); if (!tg) js_throw_err(rt, E_TYPE, "WebAssembly.Tag no valida");
+        jobj *a = js_arr_new(rt, tg->t.np);
+        for (uint32_t i = 0; i < tg->t.np; i++) { uint8_t t = tg->t.p[i]; js_arr_push(rt, a, jstrv(js_str_cstr(rt, t == T_I32 ? "i32" : t == T_I64 ? "i64" : t == T_F32 ? "f32" : t == T_F64 ? "f64" : t == T_FUNCREF ? "anyfunc" : "externref"))); }
+        return jobjv(a);
+    }
     case W_ERRORS:
         if (thisv.t == JT_OBJ) { static const char *const K[3] = { "__e0", "__e1", "__e2" }; for (int i = 0; i < 3; i++) js_def(rt, thisv.u.o, js_intern_c(rt, K[i]), ARG(i), 0); }
         return jundef();
@@ -1073,8 +1298,8 @@ void js_wasm_init(struct jrt *rt)
 {
     if (!js_wasm_on() || !js_bin_on()) return;
     static const char *const N[] = { "validate", "compile", "imports", "exports", "instantiate", "memNew", "memBuf", "memGrow", "tabNew", "tabLen", "tabGet", "tabSet",
-                                     "tabGrow", "globNew", "globGet", "globSet", "setErrors" };
+                                     "tabGrow", "globNew", "globGet", "globSet", "setErrors", "tagNew", "excNew", "excArg", "excIs", "tagType" };
     jobj *o = js_obj_new(rt, rt->p_object);
-    for (int i = 0; i <= W_ERRORS; i++) js_method(rt, o, N[i], wasm_op, 3, i);
+    for (int i = 0; i <= W_TAGTIPO; i++) js_method(rt, o, N[i], wasm_op, 3, i);
     js_def(rt, rt->global, js_intern_c(rt, "__wasm"), jobjv(o), 0);
 }
