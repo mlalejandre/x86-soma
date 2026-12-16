@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-656 documentos.
+657 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 843 | [expresiones regulares sin buscar en vano, y banco de velocidad del motor JS](PARCHE_843_REGEX_RAPIDO.md) |
 | 842 | [scripts grandes (YouTube llegaba cortado)](PARCHE_842_SCRIPTS_GRANDES.md) |
 | 841 | [SharedArrayBuffer, Atomics e hilos de WebAssembly](PARCHE_841_HILOS.md) |
 | 840 | [Web Workers y clonado estructurado](PARCHE_840_WEB_WORKERS.md) |

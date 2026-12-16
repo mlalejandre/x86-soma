@@ -547,6 +547,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   esperas se anidan en la pila de C (LIFO). `js_wk_asiste` solo desde tareas largas de la pagina.  <!-- SOMA_841_HILOS -->
 - **842** Topes de descarga del navegador: `WP_MAX_SCRIPT`/`WP_MAX_FETCH` en `web_page.c`. Una respuesta con `rs.corte` (red o
   descompresion al tope) no se ejecuta ni se guarda en la cache.  <!-- SOMA_842_SCRIPTS_GRANDES -->
+- **843** Velocidad del navegador: medir con `make banco-js` (`--guarda`/`--compara`) antes y despues; cada tarea comprueba su
+  resultado. En `web_regex.c`, `anclado`/`primeros` son por encima: si se toca el analizador de regex, `test_regex_843` (4000 contra V8).  <!-- SOMA_843_REGEX_RAPIDO -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_843_REGEX_RAPIDO -->
+### Navegador más rápido (1): expresiones regulares (843)
+- Las regex ancladas con `^` ya no se prueban en cada posición del texto, y las demás saltan lo que no puede empezar un
+  emparejamiento. Convertir Markdown con marked va 7,7 veces más rápido.
+- Nuevo banco de velocidad del motor JS con bibliotecas reales (`make banco-js`). Ver `docs/PARCHE_843_REGEX_RAPIDO.md`.
+
 <!-- SOMA_842_SCRIPTS_GRANDES -->
 ### Navegador: los scripts grandes llegan enteros (842)
 - Los scripts de más de 2 MiB (el módulo base de YouTube) llegaban cortados y daban un SyntaxError engañoso. Ahora el tope es

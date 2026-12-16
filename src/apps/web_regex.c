@@ -11,7 +11,8 @@ struct rnode {
     struct rnode *next, *altnext, *alts;          /* alts: lista de secuencias (GROUP/LOOK) o cuerpo (REPEAT) */
     struct rng *rs; int nrs; char *name;
 };
-struct wre { struct rnode top; int ngroups, flags; char *names[WRE_MAXG + 1]; int first; };
+struct wre { struct rnode top; int ngroups, flags; char *names[WRE_MAXG + 1]; int first;
+    uint8_t anclado, hay_primeros; uint32_t primeros[8]; };   /* SOMA_843: ^ al principio de todo; bytes con los que puede empezar */
 
 /* ------------------------------------------------------------------ analisis */
 struct rp { struct wre *re; struct wa_arena *ar; const char *e, *cur; char *err; uint32_t errmax; int failed, depth, uni; };
@@ -285,6 +286,61 @@ static struct rnode *parse_disj(struct rp *p, struct rnode *holder)
     }
     return holder;
 }
+/* SOMA_843_REGEX_RAPIDO: que puede ser lo primero de un emparejamiento, para no intentarlo en cada posicion del texto.
+ * - anclado: todas las alternativas empiezan por ^ y no hay /m: solo puede empezar en 0 (los analizadores, como marked, prueban
+ *   /^.../ sobre lo que queda del texto en cada paso: antes eso recorria todo el texto cada vez).
+ * - primeros: el conjunto (por encima) de bytes con los que puede empezar lo que se empareje; solo bytes ASCII y bytes que abren
+ *   un caracter UTF-8 (nunca los de continuacion), asi que saltar los demas no cae en mitad de un caracter. Si algo puede
+ *   emparejar vacio o no se sabe (referencias atras, clases negadas), no hay conjunto y se prueba en cada posicion, como antes. */
+static void pon_byte(uint32_t *b, uint32_t x) { b[x >> 5] |= 1u << (x & 31); }
+static void pon_altos(uint32_t *b) { for (uint32_t x = 0xC0; x < 0x100; x++) pon_byte(b, x); }
+static void pon_cp(uint32_t *b, uint32_t cp, int icase)
+{
+    if (cp >= 0x80) { pon_altos(b); return; }
+    pon_byte(b, cp);
+    if (icase) { pon_byte(b, fold(cp)); pon_byte(b, upper(cp)); if (cp == 'k' || cp == 'K' || cp == 's' || cp == 'S') pon_altos(b); }   /* K de Kelvin, s larga */
+}
+static int primeros_seq(const struct rnode *n, uint32_t *b, int icase, int hondo)
+{
+    if (hondo > 24) return 0;
+    for (; n; n = n->next) {
+        switch (n->t) {
+        case R_EMPTY: case R_BOL: case R_EOL: case R_WORDB: case R_NWORDB: case R_LOOK: continue;   /* no gastan caracter */
+        case R_CHAR: pon_cp(b, (uint32_t)n->a, icase); return 1;
+        case R_ANY: for (uint32_t x = 0; x < 0x80; x++) pon_byte(b, x); pon_altos(b); return 1;
+        case R_CLASS:
+            if (n->neg) { for (uint32_t x = 0; x < 0x80; x++) pon_byte(b, x); pon_altos(b); return 1; }
+            for (int i = 0; i < n->nrs; i++) {
+                uint32_t lo = n->rs[i].lo, hi = n->rs[i].hi;
+                if (hi >= 0x80) pon_altos(b);
+                for (uint32_t x = lo; x <= hi && x < 0x80; x++) pon_cp(b, x, icase);
+            }
+            if (icase) pon_altos(b);                                  /* plegado fuera de ASCII */
+            return 1;
+        case R_GROUP:
+            for (const struct rnode *a = n->alts; a; a = a->altnext) if (!primeros_seq(a, b, icase, hondo + 1)) return 0;
+            return 1;
+        case R_REPEAT:
+            if (!primeros_seq(n->alts, b, icase, hondo + 1)) return 0;
+            if (n->min > 0) return 1;
+            continue;                                                 /* puede no estar: tambien lo que sigue */
+        default: return 0;                                            /* referencias atras: no se sabe */
+        }
+    }
+    return 0;                                                         /* puede emparejar vacio */
+}
+static void analiza_inicio(struct wre *re)
+{
+    int anc = 1;
+    for (const struct rnode *a = re->top.alts; a; a = a->altnext) {
+        const struct rnode *n = a; while (n && n->t == R_EMPTY) n = n->next;
+        if (!n || n->t != R_BOL) anc = 0;
+    }
+    re->anclado = (uint8_t)(anc && !(re->flags & WRE_M));
+    uint32_t b[8]; memset(b, 0, sizeof b); int ok = 1;
+    for (const struct rnode *a = re->top.alts; a && ok; a = a->altnext) ok = primeros_seq(a, b, (re->flags & WRE_I) != 0, 0);
+    if (ok) { memcpy(re->primeros, b, sizeof b); re->hay_primeros = 1; }
+}
 struct wre *wre_compile(struct wa_arena *ar, const char *pat, uint32_t n, int flags, char *err, uint32_t errmax)
 {
     struct wre *re = (struct wre *)wa_zalloc(ar, (uint32_t)sizeof *re);
@@ -297,6 +353,7 @@ struct wre *wre_compile(struct wa_arena *ar, const char *pat, uint32_t n, int fl
     if (p.failed) return 0;
     if (!re->top.alts->altnext && re->top.alts->t == R_CHAR && re->top.alts->a < 128 && !(flags & WRE_I)) re->first = re->top.alts->a;
     if (!re->top.alts->altnext && re->top.alts->t == R_REPEAT && re->top.alts->min > 0 && re->top.alts->alts->t == R_CHAR && re->top.alts->alts->a < 128 && !(flags & WRE_I)) re->first = re->top.alts->alts->a;
+    analiza_inicio(re);
     return re;
 }
 int wre_ngroups(const struct wre *re) { return re->ngroups; }
@@ -495,12 +552,19 @@ int wre_match_at(const struct wre *re, const char *s, uint32_t len, uint32_t pos
 int wre_exec(const struct wre *re, const char *s, uint32_t len, uint32_t start, int32_t *caps)
 {
     struct mc c; mc_init(&c, re, s, len, caps);
+    if (re->anclado && !(re->flags & WRE_Y) && start > 0) return 0;     /* SOMA_843: ^ sin /m solo empareja en 0 */
     for (uint32_t i = start; i <= len; ) {
         if (re->first >= 0 && !(re->flags & WRE_Y)) { while (i < len && (uint8_t)s[i] != (uint8_t)re->first) i++; if (i >= len) return 0; }
+        else if (re->hay_primeros && !(re->flags & WRE_Y)) {             /* SOMA_843: saltar lo que no puede empezar */
+            const uint32_t *pb = re->primeros;
+            while (i < len && !(pb[(uint8_t)s[i] >> 5] & (1u << ((uint8_t)s[i] & 31)))) i++;
+            if (i >= len) return 0;                                    /* hace falta al menos un caracter */
+        }
         int r = attempt(&c, i);
         if (r > 0) { caps[0] = (int32_t)i; caps[1] = (int32_t)c.end; return 1; }
         if (r < 0) return -1;
         if (re->flags & WRE_Y) return 0;
+        if (re->anclado) return 0;                                     /* SOMA_843 */
         if (i >= len) break;
         uint32_t adv; rd(&c, i, &adv); i += adv;
     }
