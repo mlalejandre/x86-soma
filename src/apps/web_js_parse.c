@@ -284,9 +284,28 @@ static struct jn *parse_block(struct ps *p);
 static void add_var(struct ps *p, jstr *name)
 {
     struct jfi *fi = p->fc ? p->fc->fi : 0; if (!fi) return;
-    for (int i = 0; i < fi->nvn; i++) if (fi->vn[i] == name) return;
-    jstr **nv = (jstr **)pal(p, (uint32_t)(fi->nvn + 1) * sizeof(jstr *)); if (fi->nvn) memcpy(nv, fi->vn, (uint32_t)fi->nvn * sizeof(jstr *));
-    nv[fi->nvn++] = name; fi->vn = nv; fi->ncap++;
+    /* SOMA_850_SCRIPTS_ENORMES: antes cada variable nueva copiaba la lista entera a un bloque nuevo y la buscaba de principio a fin:
+     * cuadratico en tiempo y en memoria. La funcion que envuelve un script grande declara decenas de miles de nombres (el modulo
+     * base de YouTube, mas de 65 535): analizar mermaid (3,4 MB) reservaba 324 MiB solo en estas copias. Ahora la lista crece al
+     * doble y, a partir de 16 nombres, un indice por puntero (los nombres estan internados) dice si ya esta. Mismo orden que antes. */
+    if (fi->nvn >= 16) {
+        if (!fi->vh || (uint32_t)fi->nvn * 2u >= fi->vhcap) {
+            uint32_t hc = 64; while (hc < (uint32_t)fi->nvn * 4u) hc *= 2;
+            jstr **h = (jstr **)pal(p, hc * (uint32_t)sizeof(jstr *)); if (!h) perr(p, "memoria agotada");
+            for (int i = 0; i < fi->nvn; i++) { uint32_t k = (uint32_t)(((uintptr_t)fi->vn[i] >> 4) * 2654435761u) & (hc - 1); while (h[k]) k = (k + 1) & (hc - 1); h[k] = fi->vn[i]; }
+            fi->vh = h; fi->vhcap = hc;
+        }
+        uint32_t k = (uint32_t)(((uintptr_t)name >> 4) * 2654435761u) & (fi->vhcap - 1);
+        while (fi->vh[k]) { if (fi->vh[k] == name) return; k = (k + 1) & (fi->vhcap - 1); }
+        fi->vh[k] = name;
+    } else for (int i = 0; i < fi->nvn; i++) if (fi->vn[i] == name) return;
+    if (fi->nvn >= fi->vcap) {
+        int nc = fi->vcap ? fi->vcap * 2 : 8;
+        jstr **nv = (jstr **)pal(p, (uint32_t)nc * sizeof(jstr *)); if (!nv) perr(p, "memoria agotada");
+        if (fi->nvn) memcpy(nv, fi->vn, (uint32_t)fi->nvn * sizeof(jstr *));
+        fi->vn = nv; fi->vcap = nc;
+    }
+    fi->vn[fi->nvn++] = name; fi->ncap++;
 }
 static void note_lex(struct ps *p) { if (p->bcap) (*p->bcap)++; }
 static void collect_names(struct ps *p, struct jn *pat, int isvar)

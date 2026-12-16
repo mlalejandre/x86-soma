@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_850_SCRIPTS_ENORMES -->
+### Navegador: YouTube ya no dice «script demasiado grande» (850)
+- Declarar variables al analizar era cuadrático: mermaid (3,4 MB) gastaba 420 MiB y ahora 90. La comprobación previa ya no pide
+  64 bytes por byte de fuente sino 24, lo que de verdad ocupa. Mismo árbol. Ver `docs/PARCHE_850_SCRIPTS_ENORMES.md`.
+
 <!-- SOMA_849_RED_ACTUAL -->
 ### Navegador: https en el portátil aunque se abra antes de tener red (849)
 - El navegador se quedaba con la dirección de red de cuando arrancó: abierto antes de que la WiFi conectara, intentaba la pasarela

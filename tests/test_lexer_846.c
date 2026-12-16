@@ -20,7 +20,7 @@ uint32_t web_stack_left(void) { return 1024u * 1024u; }
 int g_jsco_off;
 static void jlog(void *ud, int level, const char *msg) { (void)ud; (void)level; (void)msg; }
 static void dirty(void *ud, int v) { (void)ud; (void)v; }
-#define HUELLA 0xda50e73bdae17980ULL
+#define HUELLA 0x6e20b28ea6eb0472ULL   /* SOMA_850: la huella ya no lee el jfi de un campo de clase como si fuera un nodo */
 static const char *base; static size_t blen; static uint64_t H;
 static void hb(const void *p, size_t n) { const uint8_t *b = (const uint8_t *)p; for (size_t i = 0; i < n; i++) { H ^= b[i]; H *= 1099511628211ull; } }
 static void hu(uint64_t v) { hb(&v, 8); }
@@ -37,7 +37,7 @@ static void nodo(struct jn *n, int prof)
             hu(f->srclen); if (f->src && f->src >= base && f->src + f->srclen <= base + blen) hb(f->src, f->srclen); else hu(0x5555);
             hu((uint64_t)f->nparams); hu((uint64_t)f->has_await); hu((uint64_t)f->strict);
         }
-        hu(1); nodo(n->a, prof + 1); hu(2); nodo(n->b, prof + 1); hu(3); nodo(n->c, prof + 1); hu(4); nodo(n->d, prof + 1); hu(5);
+        hu(1); nodo(n->a, prof + 1); hu(2); nodo(n->b, prof + 1); hu(3); if (!(n->fl & NF_FIELD)) nodo(n->c, prof + 1); else if (n->c) { struct jfi *f = (struct jfi *)n->c; hu((uint64_t)f->nvn); for (int i = 0; i < f->nvn; i++) hs(f->vn[i]); hu((uint64_t)f->ncap); }   /* campo de clase: c es su jfi */ hu(4); nodo(n->d, prof + 1); hu(5);
     }
 }
 static struct jrt *rt; static uint64_t total = 1469598103934665603ull; static int nprog, nerr;

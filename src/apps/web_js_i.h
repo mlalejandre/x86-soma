@@ -53,7 +53,8 @@ enum {
 };
 enum { NF_ARROW = 1, NF_ASYNC = 2, NF_EXPRBODY = 4, NF_METHOD = 8, NF_GETTER = 16, NF_SETTER = 32, NF_STATIC = 64, NF_CTOR = 128, NF_DERIVED = 256,
        NF_COMPUTED = 512, NF_SHORT = 1024, NF_OPT = 2048, NF_PAREN = 4096, NF_FIELD = 8192, NF_LEX = 16384, NF_GEN = 32768 };
-struct jfi { jstr **vn; int nvn; int ncap; int has_closure; int uses_args; jstr *name; const char *src; uint32_t srclen; int nparams; int has_await; int strict; /* SOMA 188B: codigo estricto ('use strict', clases) */ };
+struct jfi { jstr **vn; int nvn; int ncap; int vcap; jstr **vh; uint32_t vhcap;   /* SOMA_850: capacidad de vn e indice de nombres (add_var) */
+    int has_closure; int uses_args; jstr *name; const char *src; uint32_t srclen; int nparams; int has_await; int strict; /* SOMA 188B: codigo estricto ('use strict', clases) */ };
 struct jn {
     uint8_t t, op; uint16_t fl; int line;
 #ifdef WJS_DEBUG_COL

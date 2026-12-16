@@ -155,9 +155,11 @@ struct evargs { const char *src; uint32_t len; const char *name; char *out; uint
 static void do_eval(struct jrt *rt, void *u)
 {
     struct evargs *e = (struct evargs *)u; int line = 0; char msg[160];
-    /* SOMA 188B: analizar un script cuesta unos 64 bytes de monton por byte de fuente y el interprete no tiene recolector: si no
-     * cabe, se rechaza antes de empezar en vez de gastar toda la memoria en un arbol a medias y dejar la pagina sin JavaScript. */
-    if (e->len > (64u << 10) && (uint64_t)e->len * 64u + js_gc_live(rt) > rt->heap_cap)
+    /* SOMA 188B: si el arbol no cabe, se rechaza antes de empezar en vez de gastar toda la memoria en un arbol a medias.
+     * SOMA_850_SCRIPTS_ENORMES: la cuenta era de 64 bytes de monton por byte de fuente, de antes del recolector y con add_var
+     * cuadratico; ahora el arbol ocupa 23-33 bytes por byte (vue, react-dom, chart, mermaid) y lo que sobra lo recoge el recolector.
+     * Con 64, el modulo base de YouTube (7 MiB) se rechazaba con 206 MiB libres. Si aun asi no cabe, salta el tope del monton. */
+    if (e->len > (64u << 10) && (uint64_t)e->len * 24u + js_gc_live(rt) > rt->heap_cap)
         js_throw_err(rt, E_RANGE, "script demasiado grande para la memoria del navegador (%d KiB de fuente, %d MiB libres)", (int)(e->len >> 10), (int)((rt->heap_cap > js_gc_live(rt) ? rt->heap_cap - js_gc_live(rt) : 0) >> 20));
     struct jn *prog = js_parse(rt, e->src, e->len, &line, msg, sizeof msg);
     if (!prog) js_throw_err(rt, E_SYNTAX, "%s (%s, linea %d)", msg, e->name ? e->name : "script", line);

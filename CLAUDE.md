@@ -560,6 +560,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **848** `f64_to_str`/`f64_parse` (web_f64.c) coinciden con V8: si se tocan, `test_numero_848` (`tests/gen_numero_848.py` con node).  <!-- SOMA_848_NUMERO_A_TEXTO -->
 - **849** El proceso del navegador recibe la IP en cada `W3C_NAVIGATE`/`W3C_HISTORY` (`a[6]`, marca `W3_NET_MARCA` en `a[7]`); pasarela
   solo en 10.0.2.x. No usar `a[6]`/`a[7]` de esas ordenes para otra cosa.  <!-- SOMA_849_RED_ACTUAL -->
+- **850** `add_var` (web_js_parse.c) es lineal (`vcap`, indice `vh`): nada en el analizador puede copiar listas enteras por
+  elemento. `test_scripts_enormes_850` lo vigila.  <!-- SOMA_850_SCRIPTS_ENORMES -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).
