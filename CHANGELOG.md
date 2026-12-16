@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_855_DUPLICADOS_FLUIDOS -->
+### Tu colección: se desplaza entera y quitar repetidas no para el sistema (855)
+- La página se desplaza con la rueda, una barra y el teclado, y los repetidos salen por orden alfabético. Quitar miles de ROM va
+  en un hilo con progreso y «Cancelar»: la ventana ya no se queda parada ni se cierra a los 10 s. Ver
+  `docs/PARCHE_855_DUPLICADOS_FLUIDOS.md`.
+
 <!-- SOMA_854_JUEGOTECA_EXPORTA -->
 ### Juegoteca: exportar e importar en un .zip (854)
 - En «Tu colección»: se elige qué va dentro (datos escritos —notas, descripciones, valoración…—, lista de ROM, formatos físicos,

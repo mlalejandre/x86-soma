@@ -418,6 +418,31 @@ int main(int argc, char **argv)
         accion(A_JT_VOLVER); CK(g_modo == MO_BIBLIO, "SOMA_853: Volver");
         vfs_write("/etc/juegoteca_roms.txt", guarda, (uint32_t)strlen(guarda)); g_lib_hecha = 0; g_nlib = 0; lib_asegura(); g_dup_hecho = 0; g_it_hecho = 0; g_modo = modo0;
     }
+    {   /* SOMA_855_DUPLICADOS_FLUIDOS: muchas repetidas: la lista se desplaza (rueda, teclas y barra) y quitarlas no para la ventana */
+        char guarda[2048]; snprintf(guarda, sizeof guarda, "%s", lee("/etc/juegoteca_roms.txt")); int modo0 = g_modo;
+        enum { NJ = 300 }; size_t cap = NJ * 2 * 120 + 64; char *lista = malloc(cap); int k = snprintf(lista, cap, "# lista\n");
+        for (int i = 0; i < NJ; i++) for (int r = 0; r < 2; r++) {
+            char ru[120]; snprintf(ru, sizeof ru, "/usuario/roms/Juego %03d (%s).md", i, r ? "USA" : "Europe");
+            vfs_write(ru, "ROM", 3); k += snprintf(lista + k, cap - (size_t)k, "R\t131072\t0\t%s\n", ru); }
+        vfs_write("/etc/juegoteca_roms.txt", lista, (uint32_t)k); free(lista); g_lib_hecha = 0; g_nlib = 0; lib_asegura();
+        g_modo = MO_BIBLIO; accion(A_COL_ABRE); pinta();
+        CK(g_dup_ng == NJ && g_dup_sobran == NJ && hay_texto("Juego 000 (Europe)") && !hay_texto("Juego 299 (Europe)"), "SOMA_855: 300 juegos repetidos; se ven los primeros");
+        for (int i = 0; i < 400; i++) { md_app_mouse(500, 600, 0, 0, WW, HH, -3, 0, 0); pinta(); }
+        CK(g_col_scroll > 0 && hay_texto("Juego 299 (Europe)") && !hay_texto("Juego 000 (Europe)"), "SOMA_855: con la rueda se llega al final");
+        md_app_key(1); pinta(); CK(g_col_scroll == 0 && hay_texto("Juego 000 (Europe)"), "SOMA_855: Inicio vuelve arriba");
+        md_app_key(29); pinta(); CK(g_col_scroll > 0, "SOMA_855: AvPag baja");
+        md_app_key(5); pinta(); CK(hay_texto("Juego 299 (Europe)"), "SOMA_855: Fin, al final");
+        foto("855_duplicados_final");
+        CK(g_col_barra_h > 0 && g_col_barra_h < 200, "SOMA_855: hay barra de desplazamiento");
+        CK(hay_texto("Quitar 300 ROM repetidas"), "SOMA_855: abajo del todo, Quitar sigue a mano (arriba)");
+        accion(A_COL_QUITA); pinta(); CK(g_col_confirma && hay_texto("\302\277Quitar 300 ROM?"), "SOMA_855: y al pulsarlo se ve la pregunta");
+        accion(A_COL_SI);
+        CK(g_col_quita_fase == 0 && g_nlib == NJ && g_dup_ng == 0 && strstr(g_col_msg, "300 ROM quitadas (300 en la Papelera)"), g_col_msg);
+        CK(busca_f("/usuario/Papelera/Juego 123 (USA).md") >= 0 && busca_f("/usuario/roms/Juego 123 (Europe).md") >= 0, "SOMA_855: a la Papelera las que sobran");
+        for (int i = 0; i < NJ; i++) { char ru[120]; snprintf(ru, sizeof ru, "/usuario/roms/Juego %03d (Europe).md", i); vfs_delete(ru); snprintf(ru, sizeof ru, "/usuario/Papelera/Juego %03d (USA).md", i); vfs_delete(ru); }
+        accion(A_JT_VOLVER);
+        vfs_write("/etc/juegoteca_roms.txt", guarda, (uint32_t)strlen(guarda)); g_lib_hecha = 0; g_nlib = 0; lib_asegura(); g_dup_hecho = 0; g_it_hecho = 0; g_modo = modo0; g_col_msg[0] = 0;
+    }
     {   /* SOMA_854_JUEGOTECA_EXPORTA: exportar todo, exportar solo los datos, importar en un equipo vacio y juntar con lo que hay */
         char guarda[2048]; snprintf(guarda, sizeof guarda, "%s", lee("/etc/juegoteca_roms.txt")); int modo0 = g_modo;
         jt_carga(); jt_guarda(); desc_lee();

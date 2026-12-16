@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-668 documentos.
+669 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 855 | [Tu colección: se desplaza entera y quitar no para el sistema](PARCHE_855_DUPLICADOS_FLUIDOS.md) |
 | 854 | [Exportar e importar la Juegoteca](PARCHE_854_JUEGOTECA_EXPORTA.md) |
 | 853 | [la Juegoteca quita las ROM repetidas](PARCHE_853_DUPLICADOS.md) |
 | 852 | [sin rastro negro del ratón mientras se carga (pendrive)](PARCHE_852_RASTRO_RATON.md) |

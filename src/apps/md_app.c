@@ -1518,7 +1518,7 @@ enum { A_ABRIR = 1, A_PAUSA, A_REINICIO, A_GUARDA, A_CARGA, A_RMENOS, A_RMAS, A_
        A_PK_ABRE, A_PK_CANCELA, A_PK_USA, A_PK_QUITA, A_PK_ARRIBA, A_PK_LUGAR0, A_PK_LUGAR_FIN = A_PK_LUGAR0 + 5,   /* SOMA_732_CARATULA_MANUAL */
        A_PK_ROM,                                                          /* SOMA_738_ROM_DISCO */
        A_JUEGO0 = 100, A_REC0 = 200, A_MANDO0 = 300, A_ASIG0 = 320,
-       A_COL_ABRE = 3200, A_COL_QUITA, A_COL_SI, A_COL_NO, A_EX_OP0 = 3210, A_EX_EXP0 = 3216, A_EX_IMP0 = 3224, A_EX_CANCELA = 3240, A_EX_MIRA, A_COL_FIN = 3250,   /* SOMA_854: exportar e importar */
+       A_COL_ABRE = 3200, A_COL_QUITA, A_COL_SI, A_COL_NO, A_EX_OP0 = 3210, A_EX_EXP0 = 3216, A_EX_IMP0 = 3224, A_EX_CANCELA = 3240, A_EX_MIRA, A_COL_CANCELA = 3245, A_COL_FIN = 3250,   /* SOMA_854: exportar e importar */
          /* SOMA_853_DUPLICADOS: la pagina de tu coleccion */
        A_COL_DUP0 = 20000,                                                /* + el indice de la ROM: que se quede esa */
        A_JT_VISTA0 = 3010, A_JT_NOTA0 = 3100, A_JT_ITEM0 = 100000, A_JT_PLAY0 = 200000, A_PK_ITEM0 = 400000 };   /* SOMA_714: el catalogo entero cabe en las fichas */   /* SOMA_702: y jugar desde la tarjeta */      /* SOMA_697: caratulas, vistas (-3..6) y nota (0..10) */
@@ -1990,6 +1990,7 @@ int md_app_tick(void)
     if (jc_tick()) r = 1;                                                /* SOMA_698_CARATULAS: llego una caratula o acabo una descarga */
     if (rd_tick()) r = 1;                                                /* SOMA_721_DESCARGAS: acabo la de una ROM */
     if (ex_tick()) r = 1;                                                /* SOMA_854_JUEGOTECA_EXPORTA: va o acabo el .zip */
+    if (col_tick()) r = 1;                                               /* SOMA_855_DUPLICADOS_FLUIDOS: quitando repetidas */
     int ra = jt_anima();                                                 /* SOMA_702: el desplazamiento suave */
     if (r || ra || g_ver != g_ver_tick) g_todo = 1;                      /* SOMA_743: algo mas que la imagen: la ventana entera */
     else if (g_fps != g_fps_pintado || g_saltados + g_perdidos != g_saltos_pintado) { g_solo_barra = 1; rs = 1; }   /* SOMA_796_CAMINO: solo la cifra de la barra */
@@ -2597,7 +2598,8 @@ int md_app_key(char ch)
     }
     if (c == 27 && g_modo == MO_FICHA && g_desc_edita >= 0) { desc_accion(A_JT_DESC_CANCELA); return 1; }   /* SOMA_732: Esc deja la descripcion como estaba */
     if (c == 27 && (g_modo == MO_FICHA || g_modo == MO_CONSOLA) && !g_foco) { jt_accion(A_JT_VOLVER); return 1; }
-    if (c == 27 && g_modo == MO_COLECCION) { col_accion(A_JT_VOLVER); return 1; }   /* SOMA_853 */   /* SOMA_697 */
+    if (c == 27 && g_modo == MO_COLECCION) { col_accion(A_JT_VOLVER); return 1; }   /* SOMA_853 */
+    if (g_modo == MO_COLECCION && col_tecla(c)) return 1;               /* SOMA_855_DUPLICADOS_FLUIDOS */   /* SOMA_697 */
     if (c == 27 && g_modo == MO_DECO) { accion(A_DECO_VOLVER); return 1; }   /* SOMA_731 */
     if (g_modo == MO_ELIGE && pk_tecla(c)) return 1;                    /* SOMA_732 */
     if (c == 27) { if (g_foco == 3) notas_guarda(); if (g_foco == 6 || g_foco == 7) fis_guarda(); if (g_foco) { g_foco = 0; return 1; } if (g_jugando) { g_modo = MO_JUEGO; return 1; } return 0; }

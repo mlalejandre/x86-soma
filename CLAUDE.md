@@ -570,6 +570,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   (`dup_calcula` en md_juegoteca.inc; `jt_rom_puntos` en juegoteca.c). Borrar siempre pasa por la Papelera si es de Mi unidad.  <!-- SOMA_853_DUPLICADOS -->
 - **854** Juegoteca: exportar/importar en .zip (`md_exporta.inc`, acciones `A_EX_*` en 3210-3241). Crear con `arc_crea_con`
   (nombre de dentro por archivo); importar junta (`jt_col_mezcla`), nunca vacia. El hilo solo comprime/saca; juntar, en la ventana.  <!-- SOMA_854_JUEGOTECA_EXPORTA -->
+- **855** Tu coleccion: la pagina entera se desplaza (`BARRA_COLECCION`, `col_tecla`); quitar repetidas en hilo (`col_q_prepara` /
+  `col_q_trabaja` / `col_q_acaba`, `col_tick`). Nada que tarde segundos en la ventana: el sistema la cierra a los 10 s.  <!-- SOMA_855_DUPLICADOS_FLUIDOS -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).
