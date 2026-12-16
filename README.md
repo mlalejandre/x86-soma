@@ -838,6 +838,7 @@ El navegador tiene Web Workers (`new Worker`, `postMessage`, `importScripts`) y 
 El navegador tiene `SharedArrayBuffer`, `Atomics` (`wait`/`notify` entre la página y sus workers) y memoria compartida y atómicas de WebAssembly (841); ver `docs/PARCHE_841_HILOS.md`.  <!-- SOMA_841_HILOS -->
 Los scripts de más de 2 MiB (YouTube) ya no llegan cortados: hasta 16 MiB por script y 24 MiB por `fetch` (842); ver `docs/PARCHE_842_SCRIPTS_GRANDES.md`.  <!-- SOMA_842_SCRIPTS_GRANDES -->
 Expresiones regulares mucho más rápidas en los analizadores (marked ×7,7) y banco de velocidad del motor JS, `make banco-js` (843); ver `docs/PARCHE_843_REGEX_RAPIDO.md`.  <!-- SOMA_843_REGEX_RAPIDO -->
+Las fotos JPEG se decodifican hasta 2 veces más rápido y los PNG con un 18 % menos de trabajo, con los mismos píxeles, y banco `make banco-pagina` (844); ver `docs/PARCHE_844_IMAGENES_RAPIDAS.md`.  <!-- SOMA_844_IMAGENES_RAPIDAS -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

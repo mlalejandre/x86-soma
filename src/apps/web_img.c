@@ -14,7 +14,6 @@ void wi_free(struct wimg *o) { if (o && o->px) kfree(o->px); if (o && o->delay) 
 /* ------------------------------ PNG ------------------------------ */
 static uint32_t be32(const uint8_t *p) { return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3]; }
 
-static int paeth(int a, int b, int c) { int p = a + b - c, pa = p > a ? p - a : a - p, pb = p > b ? p - b : b - p, pc = p > c ? p - c : c - p; return (pa <= pb && pa <= pc) ? a : (pb <= pc ? b : c); }
 
 /* des-filtra una imagen (o pasada) de w x h: cada fila = 1 byte de filtro + stride bytes */
 static int unfilter(uint8_t *d, int h, int stride, int bpp)
@@ -26,8 +25,26 @@ static int unfilter(uint8_t *d, int h, int stride, int bpp)
         case 0: break;
         case 1: for (int i = bpp; i < stride; i++) row[i] = (uint8_t)(row[i] + row[i - bpp]); break;
         case 2: if (prev) for (int i = 0; i < stride; i++) row[i] = (uint8_t)(row[i] + prev[i]); break;
-        case 3: for (int i = 0; i < stride; i++) { int a = i >= bpp ? row[i - bpp] : 0, b = prev ? prev[i] : 0; row[i] = (uint8_t)(row[i] + ((a + b) >> 1)); } break;
-        case 4: for (int i = 0; i < stride; i++) { int a = i >= bpp ? row[i - bpp] : 0, b = prev ? prev[i] : 0, c = (i >= bpp && prev) ? prev[i - bpp] : 0; row[i] = (uint8_t)(row[i] + paeth(a, b, c)); } break;
+        /* SOMA_844_IMAGENES_RAPIDAS: Average y Paeth sin preguntar en cada byte si hay fila de arriba o pixel a la izquierda: los primeros
+         * bpp bytes aparte, y sin fila de arriba son Sub o nada. Mismo resultado byte a byte (tests/test_jpeg_rapido_844.c tambien
+         * decodifica PNG con los cinco filtros). */
+        case 3: {
+            int i0 = bpp < stride ? bpp : stride;
+            if (!prev) { for (int i = bpp; i < stride; i++) row[i] = (uint8_t)(row[i] + (row[i - bpp] >> 1)); break; }
+            for (int i = 0; i < i0; i++) row[i] = (uint8_t)(row[i] + (prev[i] >> 1));
+            for (int i = i0; i < stride; i++) row[i] = (uint8_t)(row[i] + ((row[i - bpp] + prev[i]) >> 1));
+            break; }
+        case 4: {
+            int i0 = bpp < stride ? bpp : stride;
+            if (!prev) { for (int i = bpp; i < stride; i++) row[i] = (uint8_t)(row[i] + row[i - bpp]); break; }   /* paeth(a,0,0) = a */
+            for (int i = 0; i < i0; i++) row[i] = (uint8_t)(row[i] + prev[i]);                                    /* paeth(0,b,0) = b */
+            for (int i = i0; i < stride; i++) {
+                int a = row[i - bpp], b = prev[i], c = prev[i - bpp];
+                int pa = b - c, pb = a - c, pc = pa + pb;                                      /* |p-a|, |p-b|, |p-c| con p = a+b-c */
+                pa = pa < 0 ? -pa : pa; pb = pb < 0 ? -pb : pb; pc = pc < 0 ? -pc : pc;
+                row[i] = (uint8_t)(row[i] + ((pa <= pb && pa <= pc) ? a : (pb <= pc ? b : c)));
+            }
+            break; }
         default: return -1;
         }
         prev = row;

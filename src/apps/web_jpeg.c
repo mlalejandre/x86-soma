@@ -288,42 +288,70 @@ int wj_decode(const uint8_t *d, uint32_t n, struct wimg *o, int scale)
             }
             kfree(c->coef); c->coef = 0;
         }
-        /* posicion de cada pixel de salida en cada plano (1/256 de muestra), con centrado de JPEG/JFIF */
-        for (int y = 0; y < OH; y++) {
-            if ((y & 31) == 0) wu_tick();
-            int comp[4];
-            for (int x = 0; x < OW; x++) {
-                for (int i = 0; i < J->ncomp; i++) {
-                    struct jc *c = &J->c[i]; const uint8_t *pl = planes[i]; int pw = pw_[i];
-                    if (c->h == J->hmax && c->v == J->vmax) { comp[i] = pl[(size_t)y * pw + x]; continue; }
-                    int fx = ((2 * x + 1) * c->h * 128) / J->hmax - 128, fy = ((2 * y + 1) * c->v * 128) / J->vmax - 128;
-                    if (fx < 0) fx = 0;
-                    if (fy < 0) fy = 0;
-                    int x0 = fx >> 8, y0 = fy >> 8, ax = fx & 255, ay = fy & 255;
-                    if (x0 >= cw_[i] - 1) { x0 = cw_[i] - 1; ax = 0; }
-                    if (y0 >= ch_[i] - 1) { y0 = ch_[i] - 1; ay = 0; }
-                    const uint8_t *r0 = pl + (size_t)y0 * pw, *r1 = ay ? r0 + pw : r0;
-                    int x1 = ax ? x0 + 1 : x0;
-                    int top = r0[x0] * (256 - ax) + r0[x1] * ax, bot = r1[x0] * (256 - ax) + r1[x1] * ax;
-                    comp[i] = (top * (256 - ay) + bot * ay + 32768) >> 16;
+        /* posicion de cada pixel de salida en cada plano (1/256 de muestra), con centrado de JPEG/JFIF.
+         * SOMA_844_IMAGENES_RAPIDAS: la misma cuenta de siempre, pero las posiciones de cada columna se calculan una vez por imagen (no en
+         * cada pixel, con dos divisiones) y cada fila de cada plano se agranda entera antes de pasar a color; el color, con la rama
+         * del espacio de color fuera del bucle. Los pixeles salen identicos (tests/test_jpeg_rapido_844.c). */
+        {
+            int nc = J->ncomp, ycc = nc == 3 ? (J->adobe != 0) : (J->adobe == 2);
+            int *tx0[4] = { 0 }, *tax[4] = { 0 }, *fila[4] = { 0 }; int lleno[4] = { 0 }, malo = 0;
+            for (int i = 0; i < nc; i++) {
+                struct jc *c = &J->c[i];
+                fila[i] = (int *)kmalloc((size_t)OW * sizeof(int)); if (!fila[i]) malo = 1;
+                lleno[i] = c->h == J->hmax && c->v == J->vmax;
+                if (lleno[i] || malo) continue;
+                tx0[i] = (int *)kmalloc((size_t)OW * sizeof(int)); tax[i] = (int *)kmalloc((size_t)OW * sizeof(int));
+                if (!tx0[i] || !tax[i]) { malo = 1; continue; }
+                for (int x = 0; x < OW; x++) {
+                    int fx = ((2 * x + 1) * c->h * 128) / J->hmax - 128; if (fx < 0) fx = 0;
+                    int x0 = fx >> 8, ax = fx & 255; if (x0 >= cw_[i] - 1) { x0 = cw_[i] - 1; ax = 0; }
+                    tx0[i][x] = x0; tax[i][x] = ax;
                 }
-                int r, g, b;
-                if (J->ncomp == 1) r = g = b = comp[0];
-                else {
-                    int ycc = J->ncomp == 3 ? (J->adobe != 0) : (J->adobe == 2);
+            }
+            if (malo) { for (int i = 0; i < 4; i++) { if (tx0[i]) kfree(tx0[i]); if (tax[i]) kfree(tax[i]); if (fila[i]) kfree(fila[i]); } goto out2; }
+            for (int y = 0; y < OH; y++) {
+                if ((y & 31) == 0) wu_tick();
+                for (int i = 0; i < nc; i++) {
+                    struct jc *c = &J->c[i]; const uint8_t *pl = planes[i]; int pw = pw_[i]; int *f = fila[i];
+                    if (lleno[i]) { const uint8_t *r = pl + (size_t)y * pw; for (int x = 0; x < OW; x++) f[x] = r[x]; continue; }
+                    int fy = ((2 * y + 1) * c->v * 128) / J->vmax - 128; if (fy < 0) fy = 0;
+                    int y0 = fy >> 8, ay = fy & 255; if (y0 >= ch_[i] - 1) { y0 = ch_[i] - 1; ay = 0; }
+                    const uint8_t *r0 = pl + (size_t)y0 * pw, *r1 = ay ? r0 + pw : r0;
+                    const int *X0 = tx0[i], *AX = tax[i];
+                    for (int x = 0; x < OW; x++) {
+                        int x0 = X0[x], ax = AX[x], x1 = ax ? x0 + 1 : x0;
+                        int top = r0[x0] * (256 - ax) + r0[x1] * ax, bot = r1[x0] * (256 - ax) + r1[x1] * ax;
+                        f[x] = (top * (256 - ay) + bot * ay + 32768) >> 16;
+                    }
+                }
+                uint32_t *dst = o->px + (size_t)y * OW;
+                if (nc == 1) { const int *f0 = fila[0]; for (int x = 0; x < OW; x++) { uint32_t v = (uint32_t)f0[x]; dst[x] = 0xFF000000u | (v << 16) | (v << 8) | v; } continue; }
+                if (nc == 3 && ycc) {
+                    const int *f0 = fila[0], *f1 = fila[1], *f2 = fila[2];
+                    for (int x = 0; x < OW; x++) {
+                        int Y = f0[x], cb = f1[x] - 128, cr = f2[x] - 128;
+                        int r = clamp255(Y + ((91881 * cr + 32768) >> 16)), g = clamp255(Y - ((22554 * cb + 46802 * cr - 32768) >> 16)), b = clamp255(Y + ((116130 * cb + 32768) >> 16));
+                        dst[x] = 0xFF000000u | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+                    }
+                    continue;
+                }
+                for (int x = 0; x < OW; x++) {                         /* el resto (RGB, CMYK, YCCK, dos planos): como antes */
+                    int comp[4] = { 0, 0, 0, 0 }; for (int i = 0; i < nc; i++) comp[i] = fila[i][x];
+                    int r, g, b;
                     if (ycc) {
                         int Y = comp[0], cb = comp[1] - 128, cr = comp[2] - 128;
                         r = clamp255(Y + ((91881 * cr + 32768) >> 16)); g = clamp255(Y - ((22554 * cb + 46802 * cr - 32768) >> 16)); b = clamp255(Y + ((116130 * cb + 32768) >> 16));
                     } else { r = comp[0]; g = comp[1]; b = comp[2]; }
-                    if (J->ncomp == 4) {   /* CMYK: con marcador Adobe los valores van invertidos (lo habitual de Photoshop) */
+                    if (nc == 4) {   /* CMYK: con marcador Adobe los valores van invertidos (lo habitual de Photoshop) */
                         int k = comp[3];
                         if (ycc) { r = 255 - r; g = 255 - g; b = 255 - b; }   /* YCCK: la transformada da el complemento */
                         if (J->adobe >= 0) { r = r * k / 255; g = g * k / 255; b = b * k / 255; }
                         else { r = (255 - r) * (255 - k) / 255; g = (255 - g) * (255 - k) / 255; b = (255 - b) * (255 - k) / 255; }
                     }
+                    dst[x] = 0xFF000000u | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
                 }
-                o->px[(size_t)y * OW + x] = 0xFF000000u | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
             }
+            for (int i = 0; i < 4; i++) { if (tx0[i]) kfree(tx0[i]); if (tax[i]) kfree(tax[i]); if (fila[i]) kfree(fila[i]); }
         }
         o->w = OW; o->h = OH; o->nw = J->W; o->nh = J->H; rc = 0;
     }

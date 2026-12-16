@@ -158,6 +158,7 @@ TEMAS = {
                    "src/apps/web_js_atomics.c", "tests/test_hilos_841.py", "tests/test_web_hilos_841.c", "tests/gen_wasm_841.py", "tests/web_wasm_841_casos.h", "docs/PARCHE_841_*.md",   # SOMA_841_HILOS
                    "tests/test_scripts_grandes_842.py", "docs/PARCHE_842_*.md",   # SOMA_842_SCRIPTS_GRANDES
                    "tests/banco_js_843.c", "tests/test_regex_843.c", "tests/gen_regex_843.py", "tests/regex_843_casos.h", "docs/PARCHE_843_*.md",   # SOMA_843_REGEX_RAPIDO
+                   "tests/test_jpeg_rapido_844.c", "tests/banco_pagina_844.c", "tests/datos/img_844/*", "docs/PARCHE_844_*.md",   # SOMA_844_IMAGENES_RAPIDAS
                    "tools/juegoteca_catalogo.py", "docs/PARCHE_714_JUEGOTECA_COMPLETA.md",
                    "src/apps/tms9918.[ch]", "src/apps/sn76489.[ch]", "src/apps/sg.[ch]", "tests/*sg_*703*", "tests/asm/*", "tools/ihx_a_bin.py", "tools/rom_prueba_py.py", "docs/PARCHE_703_SG1000.md",
                    "src/apps/coleco.[ch]", "tests/*coleco_704*", "tests/cv_*704*", "docs/PARCHE_704_COLECOVISION.md",

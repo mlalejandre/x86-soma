@@ -549,6 +549,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   descompresion al tope) no se ejecuta ni se guarda en la cache.  <!-- SOMA_842_SCRIPTS_GRANDES -->
 - **843** Velocidad del navegador: medir con `make banco-js` (`--guarda`/`--compara`) antes y despues; cada tarea comprueba su
   resultado. En `web_regex.c`, `anclado`/`primeros` son por encima: si se toca el analizador de regex, `test_regex_843` (4000 contra V8).  <!-- SOMA_843_REGEX_RAPIDO -->
+- **844** Decodificar imagenes: en `web_jpeg.c` la conversion de color usa tablas por columna (`tx0`/`tax`) y caminos para 1 y 3
+  componentes. Cualquier cambio en `web_jpeg.c`/`web_img.c` debe dar los mismos pixeles: `test_jpeg_rapido_844` (huellas del de antes).  <!-- SOMA_844_IMAGENES_RAPIDAS -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).
