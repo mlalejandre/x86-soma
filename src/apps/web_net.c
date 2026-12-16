@@ -744,6 +744,7 @@ static int do_hop(const struct wn_req *rq, const char *url_in, const char *metho
     if (enc_br && body.len) {                                              /* SOMA_348_FUENTES_WEB: Brotli */
         struct wb un = {0}; int br = wbr_decode((const uint8_t *)body.p, body.len, &un, maxb + 65536);
         if (br < 0 && !un.len) { wb_free(&un); wb_free(&body); return -8; }
+        if (un.len > maxb) H->corte = WN_CORTE_TAMANO;                    /* SOMA_842: descomprimido llego al tope: esta cortado */
         wb_free(&body); body = un;
     }
 #else
@@ -752,6 +753,7 @@ static int do_hop(const struct wn_req *rq, const char *url_in, const char *metho
     if ((enc_gz || enc_df) && body.len) {
         struct wb un = {0}; int zr = wz_inflate((const uint8_t *)body.p, body.len, enc_gz ? 2 : 3, &un, maxb + 65536);
         if (zr < 0 && !un.len) { wb_free(&un); wb_free(&body); return -8; }
+        if (un.len > maxb) H->corte = WN_CORTE_TAMANO;                    /* SOMA_842 */
         wb_free(&body); body = un;
     }
     H->body = body; *via_gw = gateway; (void)connect_host;

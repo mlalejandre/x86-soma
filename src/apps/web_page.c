@@ -22,6 +22,10 @@
 #define WP_UA "Mozilla/5.0 (X11; SOMA) AppleWebKit/537.36 (KHTML, like Gecko) SOMA-Browser/2.0 Safari/537.36"
 #define WP_MAX_HTML (3u << 20)
 #define WP_MAX_RES (2u << 20)
+/* SOMA_842_SCRIPTS_GRANDES: un script (y lo que pide fetch/XHR) puede ser mucho mayor que una hoja de estilo: el modulo base de YouTube
+ * pasa de 2 MiB y llegaba cortado, con un SyntaxError "cadena sin cerrar" al final. */
+#define WP_MAX_SCRIPT (web_big_mem() ? (16u << 20) : (6u << 20))
+#define WP_MAX_FETCH  (web_big_mem() ? (24u << 20) : (6u << 20))
 #define WP_IMG_BUDGET (web_img_budget())   /* SOMA_188: 192 MiB con memoria grande (portales de noticias pasaban de 20) */
 #define WP_IMG_STORE_PIX (1024u * 768u)     /* SOMA_PARCHE_028_UI: una imagen se guarda con hasta ~0,8 Mpx (la pagina rara vez la muestra mayor) */
 #define WP_IMG_MAX_PIXELS (2200u * 1600u)
@@ -36,6 +40,15 @@ __attribute__((weak)) void wp_log(int level, const char *msg) { (void)level; (vo
 /* SOMA_187A: ultimos avisos y errores del navegador y de los scripts, visibles en about:log (diagnostico en el portatil, sin puerto serie) */
 #define WLOG_N 160                      /* SOMA_827_CONSOLA: eran 48; ahora tambien console.log (nivel 0), para la consola */
 static char s_wlog[WLOG_N][180]; static uint8_t s_wlog_lv[WLOG_N]; static uint32_t s_wlog_n;
+static void wlog(int level, const char *msg);
+/* SOMA_842: un script que llego incompleto no se ejecuta (daria un SyntaxError engañoso al final); se dice por que */
+static int script_cortado(const struct wn_resp *rs, const char *u)
+{
+    if (!rs->corte) return 0;
+    char m[180]; uint32_t k = wu_copy(m, rs->corte == WN_CORTE_TAMANO ? "script demasiado grande, no se ejecuta: " : rs->corte == WN_CORTE_TIEMPO ? "script cortado (tiempo agotado), no se ejecuta: " : "script cortado (la conexion se rompio), no se ejecuta: ", sizeof m);
+    wu_copy(m + k, u ? u : "", sizeof m - k); wlog(2, m);
+    return 1;
+}
 static void wlog(int level, const char *msg)
 {
     if (msg && level >= 0) { uint32_t i = s_wlog_n++ % WLOG_N; wu_copy(s_wlog[i], msg, sizeof s_wlog[i]); s_wlog_lv[i] = (uint8_t)level; }
@@ -287,7 +300,7 @@ static int hc_fetch(const struct wn_req *rq, struct wn_resp *rs)
     int get = (!rq->method || !*rq->method || wu_streq(rq->method, "GET")) && !rq->body_len && !rq->extra_headers && !rq->via_gateway && !rq->no_redirect;
     if (get && whc_get(rq->url, rq->want_binary, rq->max_body, rs)) return 0;
     int rc = wb_network_fetch(rq, rs);
-    if (get && rc == 0) whc_put(rq->url, rq->want_binary, rs);
+    if (get && rc == 0 && !rs->corte) whc_put(rq->url, rq->want_binary, rs);   /* SOMA_842: lo cortado no se guarda */
     return rc;
 #else
     return wb_network_fetch(rq, rs);
@@ -795,7 +808,7 @@ static void s152d_io_thread_body(void *arg)
         struct wn_req rq; struct wn_resp rs;
         memset(&rq, 0, sizeof rq); memset(&rs, 0, sizeof rs);
         rq.url = s152d_io.url; rq.referer = s152d_io.referer;
-        rq.timeout_ms = 12000; rq.max_body = WP_MAX_RES; rq.cancel = &s152d_io.cancel;
+        rq.timeout_ms = 12000; rq.max_body = WP_MAX_SCRIPT; rq.cancel = &s152d_io.cancel;
         int rc = __atomic_load_n(&s152d_io.cancel, __ATOMIC_ACQUIRE) ? -13 : wb_network_fetch(&rq, &rs);
         if (__atomic_load_n(&s152d_io.cancel, __ATOMIC_ACQUIRE)) { wn_free(&rs); rc = -13; }
         s152d_io.response = rs; s152d_io.rc = rc;
@@ -1077,7 +1090,7 @@ static void dl_script_job(void *arg)
 {
     struct dlimg *j = (struct dlimg *)arg;
     struct wn_req rq; memset(&rq, 0, sizeof rq); memset(&j->rs, 0, sizeof j->rs);
-    rq.url = j->url; rq.referer = j->ref; rq.timeout_ms = 12000; rq.max_body = WP_MAX_RES;   /* como load_sub para un script */
+    rq.url = j->url; rq.referer = j->ref; rq.timeout_ms = 12000; rq.max_body = WP_MAX_SCRIPT;   /* como load_sub para un script */
     j->rc = hc_fetch(&rq, &j->rs);   /* SOMA_353: puede salir de la cache */
     j->done = 1;
 }
@@ -2151,9 +2164,9 @@ static int host_fetch(void *ud, const char *method, const char *url, const char 
     char o_doc[160], o_dst[160]; wn_url_origin(p->url, o_doc, sizeof o_doc); wn_url_origin(url, o_dst, sizeof o_dst);
     int cross = (wu_startsi(p->url, "http://") || wu_startsi(p->url, "https://")) && !web_mismo_origen(o_doc, o_dst) && !wu_startsi(url, "data:");
     int rc;
-    if (!cross) rc = load_sub(p, url, method, body, blen, rct, 1, 4u << 20, 15000, &rs);   /* SOMA_191: fetch/XHR de la pagina */
+    if (!cross) rc = load_sub(p, url, method, body, blen, rct, 1, WP_MAX_FETCH, 15000, &rs);   /* SOMA_191: fetch/XHR de la pagina */
     else if (wp_url_is_local(url)) { memset(&rs, 0, sizeof rs); rc = -12; }
-    else rc = load_res_c(p, url, method, body, blen, rct, 1, 4u << 20, 15000, &rs, with_cred ? WPF_CRED : WPF_CORS);
+    else rc = load_res_c(p, url, method, body, blen, rct, 1, WP_MAX_FETCH, 15000, &rs, with_cred ? WPF_CRED : WPF_CORS);
     if (rc != 0) { wn_free(&rs); return -1; }
     if (cross) {
         char o_fin[160]; wn_url_origin(rs.final_url[0] ? rs.final_url : url, o_fin, sizeof o_fin);
@@ -2162,6 +2175,7 @@ static int host_fetch(void *ud, const char *method, const char *url, const char 
             wn_free(&rs); return -1;
         }
     }
+    if (rs.corte) { wlog(1, rs.corte == WN_CORTE_TAMANO ? "fetch/XHR: respuesta demasiado grande, se da como error de red" : "fetch/XHR: respuesta incompleta, se da como error de red"); wn_free(&rs); return -1; }   /* SOMA_842 */
     *status = rs.status; *out = rs.body; *outlen = rs.len; rs.body = 0; wu_copy(ctype, rs.ctype, ctmax);
     return 0;
 }
@@ -2212,8 +2226,8 @@ static int dyn_script_step(struct wpage *p, struct wnode *s, int async)
     }
     int af = async ? script_fetch152(p, s, u, &rs, &lrc) : -1;
     if (af == 0) return 0;
-    if (af < 0) lrc = load_sub(p, u, 0, 0, 0, 0, 0, WP_MAX_RES, 12000, &rs);   /* SOMA_191 */
-    if (lrc == 0 && rs.body && rs.status >= 200 && rs.status < 300) {
+    if (af < 0) lrc = load_sub(p, u, 0, 0, 0, 0, 0, WP_MAX_SCRIPT, 12000, &rs);   /* SOMA_191 */
+    if (lrc == 0 && rs.body && rs.status >= 200 && rs.status < 300 && !script_cortado(&rs, u)) {
         to_utf8(&rs, 0); wjs_set_script(p->js, s); wjs_eval(p->js, rs.body, rs.len, u); wjs_set_script(p->js, 0); ok = 1;
     }
     wn_free(&rs);
@@ -2508,8 +2522,8 @@ static int run_scripts_budget(struct wpage *p, uint32_t budget_ms)
             /* SOMA_152D: si se puede, la descarga va al hilo de E/S y este turno termina; se retoma al llegar */
             int af = budget_ms ? script_fetch152(p, s, u, &rs, &lrc) : -1;
             if (af == 0) { p->script_wait = s; more = 1; break; }
-            if (af < 0) lrc = load_sub(p, u, 0, 0, 0, 0, 0, WP_MAX_RES, 12000, &rs);   /* SOMA_191 */
-            if (lrc == 0 && rs.body && rs.status >= 200 && rs.status < 300) {
+            if (af < 0) lrc = load_sub(p, u, 0, 0, 0, 0, 0, WP_MAX_SCRIPT, 12000, &rs);   /* SOMA_191 */
+            if (lrc == 0 && rs.body && rs.status >= 200 && rs.status < 300 && !script_cortado(&rs, u)) {
                 to_utf8(&rs, 0);
                 if (module && mods) { set_status(p, WPS_BUSY, "Ejecutando modulos..."); run_module(p, s, u, rs.body, rs.len); wjs_dispatch(p->js, s, "load", 0, 0, 0, 0, 0); wn_free(&rs); continue; }   /* SOMA_188 */
                 if (module && has_module_syntax(rs.body, rs.len)) { wn_free(&rs); wjs_dispatch(p->js, s, "error", 0, 0, 0, 0, 0); continue; }
