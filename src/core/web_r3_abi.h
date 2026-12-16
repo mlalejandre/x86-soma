@@ -20,12 +20,14 @@
 #define W3_IN_VA      SBX_IN_VA
 #define W3_OUT_VA     SBX_OUT_VA
 #define W3_HEAP_VA    SBX_HEAP_VA
-#define W3_SURF_VA    0x8040000000ULL            /* USER_BASE + 1 GiB */
+#define W3_SURF_VA    0x8100000000ULL            /* USER_BASE + 4 GiB (SOMA_851_MEMORIA_GRANDE: antes + 1 GiB, que limitaba el monton a 768 MiB) */
 /* SOMA_341_NAVEGADOR_MEMORIA: el monton del navegador era el de cualquier servicio aislado (192 MiB) y el motor lo tomaba por toda
  * la memoria del equipo: 24 MiB para imagenes y "sin memoria para mas imagenes" en los periodicos aunque QEMU tuviera 4 GiB.
  * Ahora el nucleo le da la mitad de la memoria libre al arrancarlo, entre 192 MiB y 768 MiB (lo que cabe hasta W3_SURF_VA), y se
  * lo dice en W3C_INIT a[4] (MiB). El monton es bajo demanda: solo ocupa lo que se toca. */
-#define W3_HEAP_MAX   (768u << 20)
+/* SOMA_851_MEMORIA_GRANDE: hasta 3 GiB (antes 768 MiB aunque el equipo tuviera 16 GiB: YouTube, con un modulo de 9,5 MiB, no cabia).
+ * Sigue siendo la mitad de lo libre al arrancar; con poca memoria nada cambia. */
+#define W3_HEAP_MAX   (3072u << 20)
 #define W3_HEAP_MIN   (192u << 20)
 static inline uint32_t w3_heap_bytes(uint64_t free_bytes)
 {

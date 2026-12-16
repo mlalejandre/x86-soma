@@ -88,6 +88,12 @@ static const struct tc CASOS[] = {
       "WebAssembly.instantiate(B.buffer.slice(0)).then(function(x){ R=[WebAssembly.validate(B.buffer), new WebAssembly.Instance(new WebAssembly.Module(B.buffer)).exports.mul(3,4), x.instance.exports.mul(5,5)].join(); });", "true,12,25" },
     /* Worker sin new, URL que no existe */
     { "var r=[]; try{ Worker('w1.js'); }catch(e){ r.push(e.name); } var w=new Worker('no_existe.js'); w.onerror=function(e){ r.push('error'); R=r.join(); };", "TypeError,error" },
+    /* SOMA_851_PUERTOS: MessagePort en la lista de transferencia (YouTube: "Solo se pueden transferir ArrayBuffer" y la pagina caia) */
+    { "var c=new MessageChannel(); var o=structuredClone({p:c.port1,n:1},{transfer:[c.port1]}); var r=[typeof o.p.postMessage, o.n];"
+      "try{ structuredClone({q:new MessageChannel().port1}); r.push('sin error'); }catch(e){ r.push(e.name); } R=r.join();", "function,1,DataCloneError" },
+    { "var u=URL.createObjectURL(new Blob(['onmessage=function(e){ postMessage(typeof e.data.p.postMessage+\\',\\'+e.data.x); }'])); var w=new Worker(u); var c=new MessageChannel();"
+      "w.onmessage=function(e){ R='puerto:'+e.data; }; w.postMessage({p:c.port2,x:5},[c.port2]);", "puerto:function,5" },
+    { "var c=new MessageChannel(); addEventListener('message',function(e){ R=e.data+':'+e.ports.length+':'+(e.ports[0]===c.port1); }); postMessage('hola','*',[c.port1]);", "hola:1:true" },
 };
 int main(void)
 {

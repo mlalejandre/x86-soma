@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_851_MEMORIA_GRANDE -->
+### Navegador: usa la memoria del equipo (851)
+- El montón del navegador salía de los 512 MiB bajos que comparte todo el núcleo y tenía un tope de 768 MiB: en un portátil de 16 GiB
+  YouTube no cabía y otras páginas se cerraban por falta de memoria. Ahora sale de toda la memoria, hasta 3 GiB.
+- `postMessage` acepta `MessagePort` en la lista de transferencia. Ver `docs/PARCHE_851_MEMORIA_GRANDE.md`.
+
 <!-- SOMA_850_SCRIPTS_ENORMES -->
 ### Navegador: YouTube ya no dice «script demasiado grande» (850)
 - Declarar variables al analizar era cuadrático: mermaid (3,4 MB) gastaba 420 MiB y ahora 90. La comprobación previa ya no pide

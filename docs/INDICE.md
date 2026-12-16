@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-664 documentos.
+665 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 851 | [el navegador usa la memoria del equipo (YouTube en un portátil de 16 GiB)](PARCHE_851_MEMORIA_GRANDE.md) |
 | 850 | [los scripts enormes (YouTube) se analizan con 4 veces menos memoria](PARCHE_850_SCRIPTS_ENORMES.md) |
 | 849 | [https en el portátil aunque el navegador se abra antes de tener red](PARCHE_849_RED_ACTUAL.md) |
 | 848 | [números a texto y texto a números exactamente como V8](PARCHE_848_NUMERO_A_TEXTO.md) |

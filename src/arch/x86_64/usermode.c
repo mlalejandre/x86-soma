@@ -952,6 +952,31 @@ static int64_t usermode_syscall_cuerpo(uint64_t nr, uint64_t a0, uint64_t a1, ui
     }
 }
 
+/* SOMA_851_MEMORIA_GRANDE: el nucleo lee memoria de un proceso por sus propias direcciones. Hace falta para las regiones con marcos de
+ * la reserva ALTA (por encima de 512 MiB, sin proyeccion de identidad): el monton del navegador. Por cada trozo (sin cruzar pagina):
+ * sin interrupciones (el hilo no puede cambiar de procesador ni de espacio), CR3 del proceso, copia con SMAP abierto y CR3 de vuelta.
+ * La parte del nucleo de la PML4 es la misma en todos los espacios. Quien llama asegura que esas paginas estan puestas. */
+int usermode_lee_proc(int idx, uint64_t va, void *dst, uint32_t n)
+{
+    if (idx < 0 || idx >= USER_MAX_PROCS || procs[idx].state != 1 || !procs[idx].as) return -1;
+    if (va < USER_BASE || va + n < va || va + n > USER_BASE + 0x8000000000ULL) return -1;
+    uint64_t as = procs[idx].as; uint8_t *d = (uint8_t *)dst;
+    while (n) {
+        uint32_t c = 4096u - (uint32_t)(va & 0xFFFu); if (c > n) c = n;
+        uint64_t fl, viejo;
+        __asm__ volatile ("pushfq; pop %0; cli" : "=r"(fl) : : "memory");
+        __asm__ volatile ("mov %%cr3, %0" : "=r"(viejo));
+        int cambia = (viejo & ~0xFFFULL) != as;
+        if (cambia) __asm__ volatile ("mov %0, %%cr3" : : "r"(as) : "memory");
+        if (smap_on) __asm__ volatile ("stac" ::: "memory");
+        const volatile uint8_t *s = (const volatile uint8_t *)va; for (uint32_t i = 0; i < c; ++i) d[i] = s[i];
+        if (smap_on) __asm__ volatile ("clac" ::: "memory");
+        if (cambia) __asm__ volatile ("mov %0, %%cr3" : : "r"(viejo) : "memory");
+        if (fl & 0x200) __asm__ volatile ("sti" ::: "memory");
+        d += c; va += c; n -= c;
+    }
+    return 0;
+}
 int usermode_active(void) { return usermode_cur != 0; }
 /* PARCHE 139 */
 int usermode_cur_index(void) { return usermode_cur ? (int)(usermode_cur - procs) : -1; }

@@ -125,7 +125,7 @@ static inline int web_big_mem(void) { return kheap_max_bytes() >= ((size_t)960 <
 /* SOMA 189: memoria para imagenes decodificadas = 1/8 del monton, entre 20 y 192 MiB */
 #if defined(SOMA_WEBSVC)
 static inline uint32_t web_img_budget(void) { size_t m = kheap_max_bytes() / 4; if (m < ((size_t)20 << 20)) m = (size_t)20 << 20; if (m > ((size_t)192 << 20)) m = (size_t)192 << 20; return (uint32_t)m; }
-static inline uint32_t web_js_heap_big(void) { size_t m = kheap_max_bytes() / 3; if (m < ((size_t)24 << 20)) m = (size_t)24 << 20; if (m > ((size_t)1536 << 20)) m = (size_t)1536 << 20; return (uint32_t)m; }
+static inline uint32_t web_js_heap_big(void) { size_t k = kheap_max_bytes(), m = k >= ((size_t)1536 << 20) ? k / 2 : k / 3; if (m < ((size_t)24 << 20)) m = (size_t)24 << 20; if (m > ((size_t)1536 << 20)) m = (size_t)1536 << 20; return (uint32_t)m; }   /* SOMA_851_MEMORIA_GRANDE: con monton grande, la mitad para JS */
 #else
 static inline uint32_t web_img_budget(void) { size_t m = kheap_max_bytes() / 8; if (m < ((size_t)20 << 20)) m = (size_t)20 << 20; if (m > ((size_t)192 << 20)) m = (size_t)192 << 20; return (uint32_t)m; }
 static inline uint32_t web_js_heap_big(void) { size_t m = kheap_max_bytes() / 4; if (m < ((size_t)24 << 20)) m = (size_t)24 << 20; if (m > ((size_t)1536 << 20)) m = (size_t)1536 << 20; return (uint32_t)m; }

@@ -1209,6 +1209,13 @@ static int cmd_navegador(const char *args, char *out_buf, uint32_t max_out)
         soma_str_put(out_buf, max_out, &p, r);
         return 1;
     }
+    if (args && args[0] == 'm' && args[1] == 'e' && args[2] == 'm') {   /* SOMA_851_MEMORIA_GRANDE: "navegador memoria" */
+        int browser_memoria_prueba(char *o, uint32_t cap); char r[200];
+        browser_memoria_prueba(r, sizeof r);
+        kprint("navegador memoria: "); kprint(r); kprint("\n");
+        soma_str_put(out_buf, max_out, &p, r);
+        return 1;
+    }
     if (args && args[0] == 'w' && args[1] == 'a' && args[2] == 's' && args[3] == 'm') {   /* SOMA_833_WASM: "navegador wasm" (prueba) */
         int browser_wasm_prueba(char *o, uint32_t cap); char r[200];
         browser_wasm_prueba(r, sizeof r);

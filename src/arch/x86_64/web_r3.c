@@ -61,6 +61,8 @@ static void reg_free(struct uregion *r)
     if (r->frames) { for (uint32_t k = 0; k < r->npages; ++k) if (r->frames[k]) pmm_free_frame((uintptr_t)r->frames[k]); kfree(r->frames); }
     r->frames = 0; r->npages = 0; r->used = 0;
 }
+/* SOMA_851_MEMORIA_GRANDE: demand 2 = el monton del navegador con marcos de la reserva alta (antes salian de los 512 MiB bajos, que
+ * comparte todo el nucleo: con 16 GiB el navegador moria con -7000 sin haber llegado a su tope) */
 static int reg_init(struct uregion *r, uint64_t va, uint32_t npages, uint64_t flags, int demand)
 {
     r->va = va; r->npages = npages; r->used = 0; r->flags = flags; r->demand = demand;
@@ -77,7 +79,10 @@ static void reg_read(const struct uregion *r, uint64_t off, void *dst, uint64_t 
     uint8_t *d = (uint8_t *)dst;
     while (n) {
         uint64_t k = off >> 12, o = off & 0xFFF, c = 4096 - o; if (c > n) c = n;
-        if (k < r->npages && r->frames[k]) memcpy(d, (const uint8_t *)(uintptr_t)r->frames[k] + o, c); else memset(d, 0, c);
+        if (k < r->npages && r->frames[k]) {
+            if (r->demand == 2 && r->frames[k] + 4096u > (512ULL << 20)) { if (usermode_lee_proc(g_idx, r->va + k * 4096u + o, d, (uint32_t)c) != 0) memset(d, 0, c); }   /* SOMA_851: reserva alta */
+            else memcpy(d, (const uint8_t *)(uintptr_t)r->frames[k] + o, c);
+        } else memset(d, 0, c);
         d += c; off += c; n -= c;
     }
 }
@@ -148,7 +153,7 @@ int web_r3_start(int vw, int vh)
     if (!g_st || !g_reply) return -1;
     memset(g_st, 0, ST_HDR); g_reply_len = 0; g_fseq = 0; g_fw = g_fh = 0; g_stop_req = 0; g_acc_seen = 0; g_scroll_pend = 0; g_blob_seq = 0;
     if (reg_init(&r_in, W3_IN_VA, W3_IN_MAX / 4096u, NXR, 1) || reg_init(&r_out, W3_OUT_VA, W3_OUT_PAGES, NXW, 0) ||
-        reg_init(&r_heap, W3_HEAP_VA, (g_heap_bytes = w3_heap_bytes(pmm_libre_bytes())) / 4096u, NXW, 1) || reg_init(&r_surf, W3_SURF_VA, (uint32_t)(W3_SURF_MAX / 4096u), NXW, 1)) { teardown(); return -1; }
+        reg_init(&r_heap, W3_HEAP_VA, (g_heap_bytes = w3_heap_bytes(pmm_libre_bytes())) / 4096u, NXW, 2) || reg_init(&r_surf, W3_SURF_VA, (uint32_t)(W3_SURF_MAX / 4096u), NXW, 1)) { teardown(); return -1; }
     r_in.demand = 0;                                /* la entrada solo crece cuando el NUCLEO escribe en ella */
     { uintptr_t f = pmm_alloc_frame(); if (!f) { teardown(); return -1; } memset((void *)f, 0, 4096); r_in.frames[0] = f; r_in.used = 1; }
     struct uexec_spec sp; memset(&sp, 0, sizeof sp);

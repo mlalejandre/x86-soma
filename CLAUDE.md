@@ -562,6 +562,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   solo en 10.0.2.x. No usar `a[6]`/`a[7]` de esas ordenes para otra cosa.  <!-- SOMA_849_RED_ACTUAL -->
 - **850** `add_var` (web_js_parse.c) es lineal (`vcap`, indice `vh`): nada en el analizador puede copiar listas enteras por
   elemento. `test_scripts_enormes_850` lo vigila.  <!-- SOMA_850_SCRIPTS_ENORMES -->
+- **851** El monton del navegador es de la reserva alta (`demand = 2`): el nucleo no puede leerlo por identidad; `reg_read` usa
+  `usermode_lee_proc` (CR3 del proceso). La superficie queda en la baja. Medir con `navegador memoria` (QEMU con 4 GiB).  <!-- SOMA_851_MEMORIA_GRANDE -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

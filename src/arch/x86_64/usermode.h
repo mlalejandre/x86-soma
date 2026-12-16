@@ -179,4 +179,5 @@ int  usermode_active(void);
 void usermode_on_fault(uint64_t vector, uint64_t rip, uint64_t cr2);   /* no vuelve si estaba en ring 3 */
 void usermode_on_tick(uint64_t now_ms, uint64_t cs);                   /* no vuelve si vencio el plazo */
 
+int usermode_lee_proc(int idx, uint64_t va, void *dst, uint32_t n);   /* SOMA_851_MEMORIA_GRANDE */
 #endif

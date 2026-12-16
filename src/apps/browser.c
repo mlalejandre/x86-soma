@@ -4223,6 +4223,24 @@ int browser_velocidad_prueba(char *o, uint32_t cap)
     return ok;
 }
 
+/* SOMA_851_MEMORIA_GRANDE: 'navegador memoria': la pagina reserva y escribe 640 MiB en bloques de 8 MiB. Antes, el monton del navegador
+ * salia de los 512 MiB bajos que comparte todo el nucleo y el proceso moria (-7000) mucho antes, aunque el equipo tuviera 16 GiB. */
+int browser_memoria_prueba(char *o, uint32_t cap)
+{
+    if (cap) o[0] = 0;
+    static const char P[] = "<!DOCTYPE html><title>esperando</title><body><script>"
+        "setTimeout(function(){var a=[],mb=0;try{for(var i=0;i<80;i++){var b=new Uint8Array(8<<20);for(var k=0;k<b.length;k+=4096)b[k]=i+1;a.push(b);mb+=8}}catch(e){document.title='M851:fallo '+mb+' '+e.message;return}"
+        "var s=0;for(var i=0;i<a.length;i++)s+=a[i][4096*7]&255;document.title='M851:'+mb+' MiB '+s},50)"
+        "</script></body>";
+    (void)vfs_write("/tmp/m851.html", P, sizeof P - 1);
+    gui_open_browser("file:///tmp/m851.html"); sp_espera_url("m851", 15000);
+    int ok = sp_espera_titulo("M851:", 120000) && wu_streq(s_pg->title, "M851:640 MiB 3240");
+    char *q = o; uint32_t r = cap;
+    wu_copy(q, ok ? "BIEN: " : "MAL: ", r); { uint32_t k = wu_strlen(q); q += k; r -= k; }
+    wu_copy(q, s_pg ? s_pg->title : "sin pagina (el proceso del navegador murio?)", r);
+    return ok;
+}
+
 /* SOMA_833_WASM: 'navegador wasm': una pagina carga un modulo de WebAssembly (fib y hipotenusa, hecho con clang) con la API de
  * promesas, lo ejecuta y pone el resultado en el titulo. */
 int browser_wasm_prueba(char *o, uint32_t cap)
