@@ -203,6 +203,7 @@ void wjs_free(struct wjs *js)
     if (!js) return;
     struct jrt *rt = &js->rt;
     js_worker_free_all(rt);   /* SOMA_840_WEB_WORKERS: sus workers primero (viven fuera del arena) */
+    js_atomics_olvida(rt); js_sab_suelta_todo(rt);   /* SOMA_841_HILOS: sus esperas y sus bloques compartidos */
     js_co_free_all(rt);   /* SOMA_183: pilas de las corrutinas (viven fuera del arena) */
     wa_free_all(&rt->ar); js_gc_free_all(rt);
     if (rt->sstack) kfree(rt->sstack);
@@ -222,7 +223,13 @@ int wjs_eval_str(struct wjs *js, const char *src, char *out, uint32_t max)
 }
 int wjs_call_in(struct wjs *js, void (*fn)(struct jrt *, void *), void *ud) { return pcall(js, fn, ud); }   /* SOMA_840_WEB_WORKERS */
 struct pumpargs { int ran, next; };
-static void do_pump(struct jrt *rt, void *u) { struct pumpargs *p = (struct pumpargs *)u; p->next = js_pump_timers(rt, &p->ran); }
+static void do_pump(struct jrt *rt, void *u)
+{
+    struct pumpargs *p = (struct pumpargs *)u;
+    if (rt->nsab) js_atomics_pump(rt);                       /* SOMA_841_HILOS: los waitAsync despiertos o vencidos */
+    p->next = js_pump_timers(rt, &p->ran);
+    if (rt->nsab && js_atomics_hay(rt) && (p->next < 0 || p->next > 5)) p->next = 5;   /* alguien puede hacer notify: volver pronto */
+}
 int wjs_pump(struct wjs *js, uint64_t now_ms, int *ran)
 {
     (void)now_ms; struct pumpargs p; p.ran = 0; p.next = -1;

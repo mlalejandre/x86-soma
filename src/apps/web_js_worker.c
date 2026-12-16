@@ -18,7 +18,7 @@
 #define WK_COLA_MAX (64u << 20)      /* bytes en cola hacia un lado: mas es un bucle que no consume */
 #define WK_TASK_MS 60000u
 
-struct wkmsg { struct wkmsg *next; char *j; uint32_t jn, nb; uint8_t **b; uint32_t *bl; uint8_t error; };
+struct wkmsg { struct wkmsg *next; char *j; uint32_t jn, nb; uint8_t **b; uint32_t *bl; uint8_t error; uint32_t nsh; struct wshared **sh; };   /* SOMA_841: sh = SharedArrayBuffer (compartidos, no copiados) */
 struct wkcola { struct wkmsg *ini, *fin; uint32_t bytes; };
 enum { WK_ESPERA = 0, WK_LISTO, WK_CERRADO };
 struct wkr {
@@ -33,6 +33,8 @@ static void msg_libera(struct wkmsg *m)
 {
     if (!m) return;
     for (uint32_t i = 0; i < m->nb; i++) if (m->b[i]) kfree(m->b[i]);
+    for (uint32_t i = 0; i < m->nsh; i++) js_sab_suelta(m->sh[i]);
+    if (m->sh) kfree(m->sh);
     if (m->b) kfree(m->b);
     if (m->bl) kfree(m->bl);
     if (m->j) kfree(m->j);
@@ -49,7 +51,7 @@ static struct wkmsg *cola_saca(struct wkcola *c)
     return m;
 }
 /* copia (texto, [ArrayBuffer...]) de JS a un mensaje fuera del arena */
-static struct wkmsg *msg_de_js(struct jrt *rt, jv texto, jv bufs)
+static struct wkmsg *msg_de_js(struct jrt *rt, jv texto, jv bufs, jv sabs)
 {
     jstr *s = js_tostr(rt, texto);
     uint32_t nb = 0;
@@ -70,6 +72,16 @@ static struct wkmsg *msg_de_js(struct jrt *rt, jv texto, jv bufs)
         m->b[i] = (uint8_t *)kmalloc(n ? n : 1); m->bl[i] = n;
         if (!m->b[i]) { msg_libera(m); js_throw_err(rt, E_RANGE, "postMessage: sin memoria"); }
         if (n) memcpy(m->b[i], p, n);
+    }
+    uint32_t ns = sabs.t == JT_OBJ && sabs.u.o->cls == JC_ARRAY ? sabs.u.o->alen : 0;   /* SOMA_841: los compartidos van por referencia */
+    if (ns) {
+        m->sh = (struct wshared **)kmalloc(ns * sizeof *m->sh); if (!m->sh) { msg_libera(m); js_throw_err(rt, E_RANGE, "postMessage: sin memoria"); }
+        for (uint32_t i = 0; i < ns; i++) {
+            jv v = sabs.u.o->el[i];
+            struct jbuf *jb = v.t == JT_OBJ && v.u.o->cls == JC_ABUF ? (struct jbuf *)v.u.o->u.host.p : 0;
+            if (!jb || !jb->blk) { msg_libera(m); js_throw_err(rt, E_TYPE, "postMessage: SharedArrayBuffer no valido"); }
+            m->sh[i] = jb->blk; jb->blk->refs++; m->nsh = i + 1;   /* el mensaje retiene el bloque hasta entregarse */
+        }
     }
     return m;
 }
@@ -125,7 +137,7 @@ static int wh_computed(void *ud, struct wnode *n, const char *prop, char *out, u
 static int wh_img_info(void *ud, struct wnode *img, int *w, int *h) { (void)ud; (void)img; *w = *h = 0; return 0; }
 
 /* ------------------------------------------------------------ __wk: lo nativo */
-enum { K_NUEVO, K_FUENTE, K_ENVIAR, K_CERRAR, K_CARGAR };
+enum { K_NUEVO, K_FUENTE, K_ENVIAR, K_CERRAR, K_CARGAR, K_SAB };
 static jv wk_op(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
     (void)thisv;
@@ -152,7 +164,7 @@ static jv wk_op(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         if (!w || w->estado == WK_CERRADO) return jundef();          /* a un worker terminado: se pierde, como en un navegador */
         c = id ? &w->a_hijo : &w->a_padre;
         if (c->bytes > WK_COLA_MAX) js_throw_err(rt, E_RANGE, "postMessage: la cola de mensajes del worker esta llena");
-        cola_pon(c, msg_de_js(rt, ARG(1), ARG(2)));
+        cola_pon(c, msg_de_js(rt, ARG(1), ARG(2), ARG(3)));
         return jundef();
     }
     case K_CERRAR: {                                                 /* cerrar(id): terminate() desde la pagina; cerrar(0): close() del worker */
@@ -160,6 +172,11 @@ static jv wk_op(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         struct wkr *w = id ? wk_busca(rt, id) : rt->wk_yo; if (!w) return jundef();
         if (id) { w->estado = WK_CERRADO; cola_vacia(&w->a_hijo); cola_vacia(&w->a_padre); } else w->quiere_cerrar = 1;
         return jundef();
+    }
+    case K_SAB: {                                                    /* sab(x): otro SharedArrayBuffer sobre la misma memoria (structuredClone) */
+        jv v = ARG(0); struct jbuf *jb = v.t == JT_OBJ && v.u.o->cls == JC_ABUF ? (struct jbuf *)v.u.o->u.host.p : 0;
+        if (!jb || !jb->blk) js_throw_err(rt, E_TYPE, "se esperaba un SharedArrayBuffer");
+        return jobjv(js_sab_objeto(rt, jb->blk, jb->len));
     }
     case K_CARGAR: {                                                 /* cargar(url): importScripts, sincrono */
         const struct wjs_host *h = rt->host; if (!h || !h->fetch) js_throw_err(rt, E_ERROR, "importScripts: sin red");
@@ -175,9 +192,10 @@ static jv wk_op(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 }
 void js_worker_init(struct jrt *rt)
 {
-    static const char *const N[] = { "nuevo", "fuente", "enviar", "cerrar", "cargar" };
+    js_atomics_init(rt);                                             /* SOMA_841_HILOS */
+    static const char *const N[] = { "nuevo", "fuente", "enviar", "cerrar", "cargar", "sab" };
     jobj *o = js_obj_new(rt, rt->p_object);
-    for (int i = 0; i <= K_CARGAR; i++) js_method(rt, o, N[i], wk_op, 3, i);
+    for (int i = 0; i <= K_SAB; i++) js_method(rt, o, N[i], wk_op, 4, i);
     js_def(rt, rt->global, js_intern_c(rt, "__wk"), jobjv(o), 0);
 }
 
@@ -193,8 +211,10 @@ static void do_entrega(struct jrt *rt, void *u)
         if (m->bl[i]) memcpy(((struct jbuf *)ab->u.host.p)->d, m->b[i], m->bl[i]);
         js_arr_push(rt, bs, jobjv(ab));
     }
-    jv a[4] = { jnum(f64_from_i64(e->id)), jstrv(js_str_new(rt, m->j, m->jn)), jobjv(bs), jbool(m->error) };
-    js_call(rt, f, jundef(), a, 4);
+    jobj *ss = js_arr_new(rt, m->nsh);
+    for (uint32_t i = 0; i < m->nsh; i++) js_arr_push(rt, ss, jobjv(js_sab_objeto(rt, m->sh[i], m->sh[i]->len)));
+    jv a[5] = { jnum(f64_from_i64(e->id)), jstrv(js_str_new(rt, m->j, m->jn)), jobjv(bs), jbool(m->error), jobjv(ss) };
+    js_call(rt, f, jundef(), a, 5);
     js_run_micro(rt);
 }
 static const char WK_GLOBAL[] =
@@ -209,7 +229,7 @@ static const char WK_GLOBAL[] =
     "  g.WorkerGlobalScope = WorkerGlobalScope; g.DedicatedWorkerGlobalScope = DedicatedWorkerGlobalScope;\n"
     "  g.self = g; g.name = g.__wkNombre || ''; try { delete g.__wkNombre; } catch (e) {}\n"
     "  g.onmessage = null; g.onmessageerror = null; g.onerror = null;\n"
-    "  g.postMessage = function (d, t) { var m = g.__clonado.ser(d, t); W.enviar(0, m.j, m.b); g.__clonado.separa(m); };\n"
+    "  g.postMessage = function (d, t) { var m = g.__clonado.ser(d, t); W.enviar(0, m.j, m.b, m.s); g.__clonado.separa(m); };\n"
     "  g.close = function () { W.cerrar(0); };\n"
     "  g.importScripts = function () {\n"
     "    for (var i = 0; i < arguments.length; i++) {\n"
@@ -248,30 +268,65 @@ static void wk_arranca(struct jrt *rt, struct wkr *w)
     (void)wjs_eval(w->hijo, w->src, w->srcn, w->url);
     kfree(w->src); w->src = 0; w->srcn = 0;
 }
-/* entrega lo pendiente y bombea cada worker de rt. Devuelve el proximo plazo (ms, -1 nada) combinado con next */
+/* entrega lo pendiente y bombea cada worker de rt. Devuelve el proximo plazo (ms, -1 nada) combinado con next.
+ * SOMA_841_HILOS: tambien se llama desde dentro de una tarea (Atomics.wait de un worker, la espera activa de la pagina): nunca se
+ * entra en un motor que esta a mitad de una tarea (in_task), pero si en sus workers; y los terminados solo se liberan en la vuelta
+ * de fuera (wk_bombeo == 1), que es la que recorre la lista. */
 int js_worker_pump(struct jrt *rt, uint64_t now, int next, int *ran)
 {
+    if (rt->wk_bombeo > 32) return next;                             /* esperas anidadas sin fin: no mas hondo */
+    rt->wk_bombeo++;
     for (int vuelta = 0; vuelta < 4; vuelta++) {
         int hubo = 0;
         for (struct wkr *w = rt->wk_list; w; w = w->next) {
             if (w->estado == WK_ESPERA && w->src) { wk_arranca(rt, w); hubo = 1; }
             if (w->estado == WK_LISTO && w->hijo) {
-                struct wkmsg *m; int n = 0;
-                while (n < 64 && (m = cola_saca(&w->a_hijo))) { struct entrega e = { 0, m }; (void)wjs_call_in(w->hijo, do_entrega, &e); msg_libera(m); n++; hubo = 1; }
-                int r2 = 0; int t = wjs_pump(w->hijo, now, &r2); if (r2) hubo = 1;
-                if (t >= 0 && (next < 0 || t < next)) next = t;
-                if (wjs_halted(w->hijo) || w->quiere_cerrar) { w->estado = WK_CERRADO; cola_vacia(&w->a_hijo); }
+                struct jrt *hr = wjs_rt(w->hijo);
+                if (!hr->in_task) {
+                    struct wkmsg *m; int n = 0;
+                    while (n < 64 && (m = cola_saca(&w->a_hijo))) { struct entrega e = { 0, m }; (void)wjs_call_in(w->hijo, do_entrega, &e); msg_libera(m); n++; hubo = 1; }
+                    int r2 = 0; int t = wjs_pump(w->hijo, now, &r2); if (r2) hubo = 1;
+                    if (t >= 0 && (next < 0 || t < next)) next = t;
+                    if (wjs_halted(w->hijo) || w->quiere_cerrar) { w->estado = WK_CERRADO; cola_vacia(&w->a_hijo); }
+                } else if (hr->wk_list) {                            /* esta esperando: sus workers si pueden seguir */
+                    int r2 = 0; int t = js_worker_pump(hr, now, -1, &r2); if (r2) hubo = 1;
+                    if (t >= 0 && (next < 0 || t < next)) next = t;
+                }
             }
-            struct wkmsg *m; int n = 0;
-            while (n < 64 && (m = cola_saca(&w->a_padre))) { struct entrega e = { w->id, m }; (void)wjs_call_in(rt->js, do_entrega, &e); msg_libera(m); n++; hubo = 1; }
+            if (!rt->in_task) {
+                struct wkmsg *m; int n = 0;
+                while (n < 64 && (m = cola_saca(&w->a_padre))) { struct entrega e = { w->id, m }; (void)wjs_call_in(rt->js, do_entrega, &e); msg_libera(m); n++; hubo = 1; }
+            }
         }
-        /* los cerrados ya sin nada que entregar se liberan */
-        struct wkr **pp = &rt->wk_list;
-        while (*pp) { struct wkr *w = *pp; if (w->estado == WK_CERRADO && !w->a_padre.ini) { *pp = w->next; wk_libera(w); } else pp = &w->next; }
+        if (rt->wk_bombeo == 1) {                                    /* los cerrados ya sin nada que entregar se liberan */
+            struct wkr **pp = &rt->wk_list;
+            while (*pp) { struct wkr *w = *pp; if (w->estado == WK_CERRADO && !w->a_padre.ini) { *pp = w->next; wk_libera(w); } else pp = &w->next; }
+        }
         if (!hubo) break;
         if (ran) *ran = 1;
     }
-    for (struct wkr *w = rt->wk_list; w; w = w->next) if (w->a_padre.ini || (w->estado == WK_LISTO && w->a_hijo.ini) || (w->estado == WK_ESPERA && w->src)) next = 0;
+    for (struct wkr *w = rt->wk_list; w; w = w->next) if ((w->a_padre.ini && !rt->in_task) || (w->estado == WK_LISTO && w->a_hijo.ini) || (w->estado == WK_ESPERA && w->src)) next = 0;
+    rt->wk_bombeo--;
     return next;
+}
+/* SOMA_841_HILOS: mueve todo el arbol de motores (desde la pagina) salvo lo que esta a mitad de una tarea */
+void js_wk_sched(struct jrt *rt)
+{
+    struct jrt *r = rt; int saltos = 0;
+    while (r->wk_yo && r->wk_yo->padre && saltos++ < 64) r = wjs_rt(r->wk_yo->padre);
+    int ran = 0; uint64_t now = web_now_ms();
+    if (!r->in_task) (void)wjs_pump(r->js, now, &ran);               /* la pagina libre: sus temporizadores y, dentro, sus workers */
+    else if (r->wk_list) (void)js_worker_pump(r, now, -1, &ran);
+}
+/* desde la pagina: una espera activa (Atomics.load/compareExchange/pause en bucle) deja correr a los workers cada milisegundo */
+void js_wk_asiste(struct jrt *rt)
+{
+    if (rt->wk_yo || !rt->wk_list) return;
+    uint64_t now = web_now_ms(); if (now == rt->wk_asiste) return;
+    /* solo si la tarea ya lleva un rato (una espera activa de verdad): desde una tarea corta, un worker que se pusiera a esperar
+     * a esa misma tarea no podria volver hasta que ella acabara */
+    if (!rt->task_start || now - rt->task_start < 3) return;
+    rt->wk_asiste = now;
+    int ran = 0; (void)js_worker_pump(rt, now, -1, &ran);
 }
 int js_worker_hay(struct jrt *rt) { return rt->wk_list != 0; }

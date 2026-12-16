@@ -4141,6 +4141,35 @@ int browser_vid_prueba(const char *url, char *o, uint32_t cap)
 int browser_vid_prueba(const char *url, char *o, uint32_t cap) { (void)url; wu_copy(o, "BIEN: 0 de 0 (en aarch64 no hay reproductor nativo)", cap); return 1; }
 #endif
 
+/* SOMA_841_HILOS: 'navegador hilos': un SharedArrayBuffer entre la pagina y un worker que espera con Atomics.wait hasta que la pagina
+ * hace notify, y dos workers que suman 500 cada uno con i32.atomic.rmw.add en una WebAssembly.Memory compartida. */
+int browser_hilos_prueba(char *o, uint32_t cap)
+{
+    if (cap) o[0] = 0;
+    static const char P[] = "<!DOCTYPE html><title>esperando</title><body><p id=r>...</p><script>"
+        "if(typeof SharedArrayBuffer!=='function'||typeof Worker!=='function'){document.title='W841:sin hilos'}else{"
+        "var SUMA=new Uint8Array(["
+        "0,97,115,109,1,0,0,0,1,5,1,96,1,127,0,2,11,1,3,101,110,118,1,109,2,3,1,1,3,2,1,0,7,8,1,4,115,117,109,97,0,0,10,42,1,40,0,2,64,3,64,32,0,69,1"
+        "3,1,65,0,65,1,254,30,2,0,26,32,0,65,1,107,33,0,12,0,11,11,65,0,65,1,254,0,2,0,26,11"
+        "]);"
+        "var v=[],hechos=0,mem=new WebAssembly.Memory({initial:1,maximum:1,shared:true}),mod=new WebAssembly.Module(SUMA);"
+        "function fin(){if(v.length==2&&hechos==2){document.title='W841:'+v.join(',')+','+new Int32Array(mem.buffer)[0];document.getElementById('r').textContent=document.title}}"
+        "var sab=new SharedArrayBuffer(8),a=new Int32Array(sab);"
+        "var w=new Worker(URL.createObjectURL(new Blob(['onmessage=function(e){var a=new Int32Array(e.data);postMessage(\\\"listo\\\");postMessage(Atomics.wait(a,0,0)+\\\":\\\"+a[1])}'])));"
+        "w.onmessage=function(e){if(e.data=='listo'){a[1]=77;Atomics.store(a,0,1);Atomics.notify(a,0)}else{v.push(e.data);v.push(typeof Atomics.waitAsync);fin()}};"
+        "w.postMessage(sab);"
+        "var u=URL.createObjectURL(new Blob(['onmessage=function(e){new WebAssembly.Instance(e.data.mod,{env:{m:e.data.mem}}).exports.suma(500);postMessage(1)}']));"
+        "for(var k=0;k<2;k++){var x=new Worker(u);x.onmessage=function(){hechos++;fin()};x.postMessage({mod:mod,mem:mem})}}"
+        "</script></body>";
+    (void)vfs_write("/tmp/w841.html", P, sizeof P - 1);
+    gui_open_browser("file:///tmp/w841.html"); sp_espera_url("w841", 15000);
+    int ok = sp_espera_titulo("W841:", 15000) && wu_streq(s_pg->title, "W841:ok:77,function,1000");
+    char *q = o; uint32_t r = cap;
+    wu_copy(q, ok ? "BIEN: " : "MAL: ", r); { uint32_t k = wu_strlen(q); q += k; r -= k; }
+    wu_copy(q, s_pg->title, r);
+    return ok;
+}
+
 /* SOMA_840_WEB_WORKERS: 'navegador worker': la pagina crea un worker desde un Blob, le transfiere un buffer, el worker suma, crea
  * un nieto desde data: y contesta; el resultado va al titulo. */
 int browser_worker_prueba(char *o, uint32_t cap)

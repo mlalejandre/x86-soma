@@ -6,6 +6,14 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_841_HILOS -->
+### Navegador: SharedArrayBuffer, Atomics e hilos de WebAssembly (841)
+- `SharedArrayBuffer` se comparte de verdad entre la página y sus workers (antes cada uno tenía su copia).
+- `Atomics` completo: `wait`/`notify` entre la página y los workers, `waitAsync` y `pause`.
+- WebAssembly con memoria compartida y las órdenes atómicas: comprobadas contra V8, como los programas de C/C++ con hilos
+  (pthreads de Emscripten).
+- Todo va en un solo hilo del sistema, con las limitaciones que explica `docs/PARCHE_841_HILOS.md`.
+
 <!-- SOMA_840_WEB_WORKERS -->
 ### Navegador: Web Workers (840)
 - `new Worker(url)` ya funciona (antes lanzaba un error): desde una URL, un Blob o un `data:`, con `postMessage`/`onmessage`,

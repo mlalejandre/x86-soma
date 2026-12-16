@@ -137,8 +137,57 @@ static jobj *buf_make(struct jrt *rt, jobj *proto, uint32_t len, uint32_t maxlen
 {
     uint32_t cap = resizable ? maxlen : len;
     check_alloc(rt, cap);
+    if (shared) {                                                  /* SOMA_841_HILOS: fuera del arena, para poder compartirlo */
+        struct wshared *sh = js_sab_nuevo(rt, cap); sh->len = len;
+        jobj *o = js_sab_objeto(rt, sh, len); o->proto = proto; return o;
+    }
     jobj *o = js_obj_new(rt, proto); o->cls = JC_ABUF;
     struct jbuf *b = (struct jbuf *)js_alloc(rt, sizeof *b); b->d = cap ? (uint8_t *)js_alloc(rt, cap) : 0; b->len = len; b->maxlen = cap; b->shared = (uint8_t)shared; b->resizable = (uint8_t)resizable;
+    o->u.host.p = b; return o;
+}
+/* ------------------------------ SOMA_841_HILOS: bloques compartidos ------------------------------ */
+#define SAB_MAX (256u << 20)
+struct wshared *js_sab_nuevo(struct jrt *rt, uint32_t cap)
+{
+    if (cap > SAB_MAX) js_throw_err(rt, E_RANGE, "SharedArrayBuffer demasiado grande (%u bytes)", (unsigned)cap);
+    struct wshared *s = (struct wshared *)kmalloc(sizeof *s);
+    uint8_t *d = cap ? (uint8_t *)kmalloc(cap) : 0;
+    if (!s || (cap && !d)) { if (s) kfree(s); if (d) kfree(d); js_throw_err(rt, E_RANGE, "No se pudo reservar el SharedArrayBuffer (%u bytes)", (unsigned)cap); }
+    memset(s, 0, sizeof *s); if (cap) memset(d, 0, cap);
+    s->d = d; s->cap = cap; s->len = cap;
+    js_sab_retiene(rt, s);
+    return s;
+}
+void js_sab_retiene(struct jrt *rt, struct wshared *s)
+{
+    for (uint32_t i = 0; i < rt->nsab; i++) if (rt->sab[i] == s) return;   /* una referencia por motor */
+    if (rt->nsab == rt->csab) {
+        uint32_t nc = rt->csab ? rt->csab * 2 : 8; struct wshared **n = (struct wshared **)kmalloc(nc * sizeof *n);
+        if (!n) js_throw_err(rt, E_RANGE, "SharedArrayBuffer: sin memoria");
+        if (rt->nsab) memcpy(n, rt->sab, rt->nsab * sizeof *n);
+        if (rt->sab) kfree(rt->sab);
+        rt->sab = n; rt->csab = nc;
+    }
+    rt->sab[rt->nsab++] = s; s->refs++;
+}
+void js_sab_suelta(struct wshared *s)
+{
+    if (!s || !s->refs || --s->refs) return;
+    if (s->d) kfree(s->d);
+    kfree(s);
+}
+void js_sab_suelta_todo(struct jrt *rt)
+{
+    for (uint32_t i = 0; i < rt->nsab; i++) js_sab_suelta(rt->sab[i]);
+    if (rt->sab) kfree(rt->sab);
+    rt->sab = 0; rt->nsab = rt->csab = 0;
+}
+jobj *js_sab_objeto(struct jrt *rt, struct wshared *s, uint32_t len)
+{
+    js_sab_retiene(rt, s);
+    jobj *o = js_obj_new(rt, rt->p_sabuf ? rt->p_sabuf : rt->p_abuf); o->cls = JC_ABUF;
+    struct jbuf *b = (struct jbuf *)js_alloc(rt, sizeof *b);
+    b->d = s->d; b->len = len > s->cap ? s->cap : len; b->maxlen = b->len; b->shared = 1; b->resizable = 0; b->blk = s;
     o->u.host.p = b; return o;
 }
 jobj *js_bin_buffer_new(struct jrt *rt, uint32_t len) { return buf_make(rt, rt->p_abuf, len, len, 0, 0); }

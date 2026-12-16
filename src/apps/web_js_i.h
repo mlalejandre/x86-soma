@@ -86,6 +86,8 @@ struct jrt {
     char *sstack, *stop, *send;
     struct jtry *try_top; int depth; uint32_t steps; uint32_t step_limit; int halted; char errbuf[256];
     struct wkr *wk_list, *wk_yo; uint32_t wk_next;            /* SOMA_840_WEB_WORKERS: los workers que creo este motor; wk_yo si es uno */
+    struct wshared **sab; uint32_t nsab, csab;                  /* SOMA_841_HILOS: bloques compartidos que este motor tiene retenidos */
+    uint32_t wa_next; int wk_bombeo; uint64_t wk_asiste;        /* SOMA_841: ids de waitAsync, profundidad del bombeo, ultima ayuda */
     jobj *global; struct scope *gscope;
     jobj *p_object, *p_function, *p_array, *p_string, *p_number, *p_boolean, *p_error, *p_date, *p_regexp, *p_promise, *p_map, *p_set, *p_iter, *p_symbol, *p_bigint;
     jobj *p_errs[8];
@@ -132,7 +134,11 @@ struct jrt {
 /* SOMA_186: datos binarios reales (web_js_bin.c). Un ArrayBuffer (JC_ABUF, u.host.p -> jbuf) es un bloque de bytes del arena; un array tipado
  * (JC_TYPED) o un DataView (JC_DVIEW) es una vista (jta) con desplazamiento y longitud sobre el. Con soma.jsbin=off no se crean (prelude antiguo). */
 enum { TA_I8 = 0, TA_U8, TA_U8C, TA_I16, TA_U16, TA_I32, TA_U32, TA_F32, TA_F64, TA_N };
-struct jbuf { uint8_t *d; uint32_t len, maxlen; uint8_t shared, detached, resizable; };
+/* SOMA_841_HILOS: la memoria de un SharedArrayBuffer es un bloque fuera de los arenas (kmalloc) con cuenta de referencias: lo
+ * comparten los motores (pagina y workers) a los que ha llegado. esperas = los Atomics.wait/waitAsync que duermen en el. */
+struct wwait;
+struct wshared { uint32_t refs, len, cap; uint8_t *d; struct wwait *esperas; };
+struct jbuf { uint8_t *d; uint32_t len, maxlen; uint8_t shared, detached, resizable; struct wshared *blk; };
 struct jta { jobj *bufobj; struct jbuf *buf; uint32_t off, len; uint8_t kind, track; };
 
 /* ---------- utilidades de valores ---------- */
@@ -330,6 +336,20 @@ int   js_worker_hay(struct jrt *rt);
 void  js_worker_free_all(struct jrt *rt);
 struct jrt *wjs_rt(struct wjs *js);
 int   wjs_call_in(struct wjs *js, void (*fn)(struct jrt *, void *), void *ud);
+/* SOMA_841_HILOS (web_js_bin.c, web_js_atomics.c) */
+struct wshared *js_sab_nuevo(struct jrt *rt, uint32_t cap);
+void  js_sab_retiene(struct jrt *rt, struct wshared *s);
+void  js_sab_suelta(struct wshared *s);
+void  js_sab_suelta_todo(struct jrt *rt);
+jobj *js_sab_objeto(struct jrt *rt, struct wshared *s, uint32_t len);
+void  js_atomics_init(struct jrt *rt);
+void  js_atomics_pump(struct jrt *rt);                   /* resuelve los waitAsync despiertos o vencidos de rt */
+int   js_atomics_hay(struct jrt *rt);                    /* rt tiene waitAsync pendientes */
+void  js_atomics_olvida(struct jrt *rt);                 /* quita las esperas de rt (al liberarlo) */
+int   js_atomics_espera(struct jrt *rt, struct wshared *s, uint32_t off, uint64_t ms_max);   /* espera sincrona: 1 ok, 0 vencida */
+int   js_atomics_avisa(struct wshared *s, uint32_t off, uint32_t cuantos);
+void  js_wk_sched(struct jrt *rt);                       /* mueve los demas motores del arbol (los que no estan en una tarea) */
+void  js_wk_asiste(struct jrt *rt);                      /* desde la pagina, con limite de ritmo: deja avanzar a sus workers */
 jobj *js_regex_new(struct jrt *rt, jstr *src, jstr *flags);
 uint64_t web_epoch_ms(void);
 /* codigos de operacion de String (lib2 y regex) */

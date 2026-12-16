@@ -155,6 +155,7 @@ TEMAS = {
                    "tests/test_wasm_838.py", "tests/test_web_wasm_838.c", "tests/gen_wasm_838.py", "tests/web_wasm_838_casos.h", "docs/PARCHE_838_*.md",   # SOMA_838_WASM_EXCEPCIONES
                    "tests/test_wasm_839.py", "tests/test_web_wasm_839.c", "tests/gen_wasm_839.py", "tests/web_wasm_839_casos.h", "docs/PARCHE_839_*.md",   # SOMA_839_WASM_SIMD
                    "src/apps/web_js_worker.c", "tests/test_worker_840.py", "tests/test_web_worker_840.c", "docs/PARCHE_840_*.md",   # SOMA_840_WEB_WORKERS
+                   "src/apps/web_js_atomics.c", "tests/test_hilos_841.py", "tests/test_web_hilos_841.c", "tests/gen_wasm_841.py", "tests/web_wasm_841_casos.h", "docs/PARCHE_841_*.md",   # SOMA_841_HILOS
                    "tools/juegoteca_catalogo.py", "docs/PARCHE_714_JUEGOTECA_COMPLETA.md",
                    "src/apps/tms9918.[ch]", "src/apps/sn76489.[ch]", "src/apps/sg.[ch]", "tests/*sg_*703*", "tests/asm/*", "tools/ihx_a_bin.py", "tools/rom_prueba_py.py", "docs/PARCHE_703_SG1000.md",
                    "src/apps/coleco.[ch]", "tests/*coleco_704*", "tests/cv_*704*", "docs/PARCHE_704_COLECOVISION.md",

@@ -42,7 +42,7 @@ struct wctl { uint32_t pc, else_pc, end_pc; int32_t delegate; uint32_t cat0, nca
 struct wcatch { uint8_t k; uint32_t tag, pc, sig; };   /* SOMA_838: sig = la siguiente clausula del mismo try (los catch de un try
                                                            * se intercalan con los de los try que hay dentro de sus catch) */
 struct wfunc { uint32_t type; uint32_t code, end; uint32_t nloc; uint8_t *loct; struct wctl *ctl; uint32_t nctl; int ready; struct wcatch *cat; uint32_t ncat; int con_try; };
-struct wimp { char *mod, *name; uint8_t kind; uint32_t type; uint32_t min, max; uint8_t has_max, gt, gmut, reft; };
+struct wimp { char *mod, *name; uint8_t kind; uint32_t type; uint32_t min, max; uint8_t has_max, gt, gmut, reft, shared; };
 struct wexp { char *name; uint8_t kind; uint32_t idx; };
 struct wglobd { uint8_t t, mut; uint8_t init_kind; uint64_t init, inith; };   /* init_kind 0 constante, 1 global.get init, 2 ref.func init */
 struct welem { int mode; uint32_t table; uint8_t off_kind; uint64_t off; uint32_t n; uint32_t *f; };   /* mode 0 activo, 1 pasivo, 2 declarativo */
@@ -55,14 +55,14 @@ struct wmod {
     uint32_t nglobimp, ntabimp, nmemimp;
     struct wglobd *globs; uint32_t nglobs;                 /* solo las definidas */
     int has_table; uint32_t tmin, tmax; uint8_t thas_max;
-    int has_mem; uint32_t mmin, mmax; uint8_t mhas_max;
+    int has_mem; uint32_t mmin, mmax; uint8_t mhas_max, mshared;
     struct wexp *exps; uint32_t nexps;
     int has_start; uint32_t start;
     uint32_t *tagt; uint32_t ntags, ntagimp;                 /* SOMA_838: tipo de cada etiqueta de excepcion (importadas primero) */
     struct welem *elems; uint32_t nelems;
     struct wdata *datas; uint32_t ndatas; int has_datacount; uint32_t datacount;
 };
-struct wmem { jobj *buf; uint32_t pages, max; jv h; };
+struct wmem { jobj *buf; uint32_t pages, max; jv h; struct wshared *blk; };   /* SOMA_841: blk = memoria compartida (SharedArrayBuffer) */
 struct winst;
 struct wref { struct winst *in; uint32_t f; };            /* in == 0: nulo */
 struct wtab { struct wref *e; uint32_t n, max; jv h; };
@@ -125,12 +125,16 @@ static uint8_t rvalt(struct rd *r)
     if (t != T_V128 && t != T_I32 && t != T_I64 && t != T_F32 && t != T_F64 && t != T_FUNCREF && t != T_EXTERNREF && t != T_EXNREF) CERR(r->rt, "WebAssembly: tipo de valor desconocido");
     return t;
 }
-static void rlimits(struct rd *r, uint32_t *mn, uint32_t *mx, uint8_t *hm)
+static void rlimits2(struct rd *r, uint32_t *mn, uint32_t *mx, uint8_t *hm, uint8_t *sh)
 {
-    uint8_t f = rb(r); if (f > 1) CERR(r->rt, f == 3 || f == 2 ? "WebAssembly: memoria compartida (hilos) no disponible" : "WebAssembly: limites no validos");
+    uint8_t f = rb(r);
+    if (f > 3 || (f & 2 && !sh)) CERR(r->rt, "WebAssembly: limites no validos");
+    if (f == 2) CERR(r->rt, "WebAssembly: una memoria compartida necesita maximo");   /* SOMA_841_HILOS */
+    if (sh) *sh = (uint8_t)(f >> 1);
     *mn = ru32(r); *hm = f & 1; *mx = *hm ? ru32(r) : 0;
     if (*hm && *mx < *mn) CERR(r->rt, "WebAssembly: maximo menor que el minimo");
 }
+static void rlimits(struct rd *r, uint32_t *mn, uint32_t *mx, uint8_t *hm) { rlimits2(r, mn, mx, hm, 0); }
 /* expresion constante: i32/i64/f32/f64.const, global.get, ref.null, ref.func; acaba en end */
 static void rconst2(struct rd *r, uint8_t *kind, uint64_t *v, uint64_t *vh)
 {
@@ -221,7 +225,11 @@ static int skip_imm(struct rd *r, uint8_t op)
             r->p += 16;
         }
         return 1; }
-    case 0xFE: CERR(r->rt, "WebAssembly: operaciones atomicas (hilos) no disponibles en SOMA");
+    case 0xFE: {                                                /* SOMA_841_HILOS: atomicas */
+        uint32_t s = ru32(r);
+        if (s == 3) { if (rb(r) != 0) CERR(r->rt, "WebAssembly: atomic.fence no valido"); return 1; }
+        if (s <= 2 || (s >= 0x10 && s <= 0x4E)) { rmemarg(r); return 1; }
+        return 0; }
     default:
         if (op >= 0x28 && op <= 0x3E) { rmemarg(r); return 1; }
         if (op == 0x00 || op == 0x01 || op == 0x05 || op == 0x0B || op == 0x0F || op == 0x1A || op == 0x1B || op == 0xD1) return 1;
@@ -339,7 +347,7 @@ static struct wmod *decode(struct jrt *rt, const uint8_t *src, uint32_t len)
                 switch (im->kind) {
                 case K_FUNC: im->type = ru32(&s); if (im->type >= m->ntypes) CERR(rt, "WebAssembly: tipo importado no existe"); m->nfimp++; break;
                 case K_TABLE: im->reft = rb(&s); rlimits(&s, &im->min, &im->max, &im->has_max); if (m->ntabimp++) CERR(rt, "WebAssembly: solo se admite una tabla"); break;
-                case K_MEM: rlimits(&s, &im->min, &im->max, &im->has_max); if (m->nmemimp++) CERR(rt, "WebAssembly: solo se admite una memoria"); break;
+                case K_MEM: rlimits2(&s, &im->min, &im->max, &im->has_max, &im->shared); if (m->nmemimp++) CERR(rt, "WebAssembly: solo se admite una memoria"); break;
                 case K_GLOBAL: im->gt = rvalt(&s); im->gmut = rb(&s); if (im->gmut > 1) CERR(rt, "WebAssembly: global no valida"); m->nglobimp++; break;
                 case K_TAG: if (rb(&s) != 0) CERR(rt, "WebAssembly: etiqueta no valida"); im->type = ru32(&s); if (im->type >= m->ntypes || m->types[im->type].nr) CERR(rt, "WebAssembly: tipo de etiqueta no valido"); m->ntagimp++; break;   /* SOMA_838 */
                 default: CERR(rt, "WebAssembly: tipo de importacion desconocido");
@@ -357,7 +365,7 @@ static struct wmod *decode(struct jrt *rt, const uint8_t *src, uint32_t len)
             break; }
         case 5: {
             uint32_t n = ru32(&s); if (n + m->nmemimp > 1) CERR(rt, "WebAssembly: solo se admite una memoria");
-            if (n) { rlimits(&s, &m->mmin, &m->mmax, &m->mhas_max); m->has_mem = 1; if (m->mmin > 65536u || m->mmax > 65536u) CERR(rt, "WebAssembly: memoria demasiado grande"); }
+            if (n) { rlimits2(&s, &m->mmin, &m->mmax, &m->mhas_max, &m->mshared); m->has_mem = 1; if (m->mmin > 65536u || m->mmax > 65536u) CERR(rt, "WebAssembly: memoria demasiado grande"); }
             break; }
         case 6: {
             uint32_t n = ru32(&s); if (n > WA_MAX_FUNCS) CERR(rt, "WebAssembly: demasiadas globales");
@@ -512,8 +520,37 @@ static struct wmem *mem_new(struct jrt *rt, uint32_t pages, uint32_t max)
     w->buf = js_bin_buffer_atomic(rt, pages * WA_PAGE); w->pages = pages; w->max = max;
     return w;
 }
+/* SOMA_841_HILOS: memoria compartida: se reserva entera hasta el maximo (como mucho 64 MiB) para crecer sin moverse */
+static struct wmem *mem_new_comp(struct jrt *rt, uint32_t pages, uint32_t max)
+{
+    if (max > WA_MAX_PAGES) max = WA_MAX_PAGES;
+    if (pages > max) js_throw_err(rt, E_RANGE, "WebAssembly: SOMA admite como mucho %u paginas de memoria (64 MiB)", WA_MAX_PAGES);
+    struct wmem *w = (struct wmem *)js_alloc(rt, sizeof *w);
+    w->blk = js_sab_nuevo(rt, max * WA_PAGE); w->blk->len = pages * WA_PAGE;
+    w->buf = js_sab_objeto(rt, w->blk, w->blk->len); w->pages = pages; w->max = max;
+    return w;
+}
+static struct wmem *mem_de_bloque(struct jrt *rt, struct wshared *b, uint32_t max)
+{
+    struct wmem *w = (struct wmem *)js_alloc(rt, sizeof *w);
+    w->blk = b; w->buf = js_sab_objeto(rt, b, b->len); w->pages = b->len / WA_PAGE; w->max = max > b->cap / WA_PAGE ? b->cap / WA_PAGE : max;
+    return w;
+}
+static void mem_al_dia(struct jrt *rt, struct wmem *w)            /* otro motor puede haberla hecho crecer */
+{
+    if (!w || !w->blk) return;
+    uint32_t pg = w->blk->len / WA_PAGE;
+    if (pg != w->pages || mem_jb(w)->len != w->blk->len) { w->pages = pg; w->buf = js_sab_objeto(rt, w->blk, w->blk->len); }
+}
 static int32_t mem_grow(struct jrt *rt, struct wmem *w, uint32_t d)
 {
+    if (w->blk) {                                                  /* SOMA_841: en su sitio; el SharedArrayBuffer viejo no se separa */
+        mem_al_dia(rt, w);
+        uint32_t old = w->pages; uint64_t np = (uint64_t)old + d;
+        if (np > w->max || np * WA_PAGE > w->blk->cap) return -1;
+        if (d) { w->blk->len = (uint32_t)np * WA_PAGE; mem_al_dia(rt, w); }
+        return (int32_t)old;
+    }
     uint32_t old = w->pages; uint64_t np = (uint64_t)old + d;
     if (np > w->max || np > WA_MAX_PAGES) return -1;
     if (!d) return (int32_t)old;
@@ -615,7 +652,7 @@ static void blocktype(struct wex *x, struct wmod *m, struct rd *r, uint32_t *np,
 #define UN64(expr) do { uint64_t a = TOP(); SETTOP((uint64_t)(expr)); } while (0)
 #define MEMREF(sz) uint32_t al_ = ru32(&r); (void)al_; uint32_t off_ = ru32(&r); uint64_t ea = (uint64_t)(uint32_t)POPV() + off_; if (ea + (sz) > ms) TRAP(rt, "WebAssembly: acceso fuera de la memoria"); uint8_t *mp = md + ea
 #define MEMREFS(sz, val) uint32_t al_ = ru32(&r); (void)al_; uint32_t off_ = ru32(&r); uint64_t val = POPV(); uint64_t ea = (uint64_t)(uint32_t)POPV() + off_; if (ea + (sz) > ms) TRAP(rt, "WebAssembly: acceso fuera de la memoria"); uint8_t *mp = md + ea
-#define MEMSYNC() do { struct jbuf *jb_ = mem_jb(in->mem); md = jb_ ? jb_->d : 0; ms = jb_ && jb_->d ? jb_->len : 0; } while (0)
+#define MEMSYNC() do { if (in->mem && in->mem->blk) { md = in->mem->blk->d; ms = in->mem->blk->len; break; } struct jbuf *jb_ = mem_jb(in->mem); md = jb_ ? jb_->d : 0; ms = jb_ && jb_->d ? jb_->len : 0; } while (0)
 
 /* SOMA_838_WASM_EXCEPCIONES: una excepcion de wasm es un objeto de JS (WebAssembly.Exception: su prototipo lo deja el prelude en
  * __wasm.__xp) con la etiqueta y los valores; asi puede cruzar a JS y volver. Las trampas (RuntimeError) llevan __trampa y no se
@@ -914,6 +951,50 @@ mal:
 #undef VPOP
 #undef VPUSH
 
+/* ------------------------------------------------------------ SOMA_841_HILOS: atomicas (0xFE) */
+static void atomica(struct wex *x, struct winst *in, struct rd *rp, uint32_t sub, uint32_t floor, uint8_t *md, uint64_t ms)
+{
+    struct jrt *rt = x->rt; struct rd r = *rp;
+    uint32_t al_ = ru32(&r); (void)al_;
+    if (sub == 3) { *rp = r; return; }                              /* atomic.fence: ru32 ya leyo el 0 */
+    uint32_t off_ = ru32(&r);
+    struct wshared *blk = in->mem ? in->mem->blk : 0;
+    if (sub <= 2) {                                                 /* notify / wait32 / wait64 */
+        uint64_t tmo = 0, esp = 0; uint32_t cnt = 0;
+        if (sub == 0) cnt = (uint32_t)POPV(); else { tmo = POPV(); esp = POPV(); }
+        uint64_t ea = (uint64_t)(uint32_t)POPV() + off_; uint32_t sz = sub == 2 ? 8 : 4;
+        if (ea + sz > ms) TRAP(rt, "WebAssembly: acceso fuera de la memoria");
+        if (ea & (sz - 1)) TRAP(rt, "WebAssembly: acceso atomico desalineado");
+        if (sub == 0) { PUSHV(blk ? (uint32_t)js_atomics_avisa(blk, (uint32_t)ea, cnt) : 0u); *rp = r; return; }
+        if (!blk) TRAP(rt, "WebAssembly: wait sobre una memoria que no es compartida");
+        if (!rt->wk_yo) TRAP(rt, "WebAssembly: wait no se puede usar en el hilo principal de la pagina");
+        uint64_t cur = 0; memcpy(&cur, md + ea, sz); if (sz == 4) { cur &= 0xFFFFFFFFu; esp &= 0xFFFFFFFFu; }
+        if (cur != esp) { PUSHV(1u); *rp = r; return; }
+        int64_t ns = (int64_t)tmo; uint64_t mss = ns < 0 ? ~0ull : (uint64_t)ns / 1000000u + ((uint64_t)ns % 1000000u ? 1 : 0);
+        if (mss == 0) { PUSHV(2u); *rp = r; return; }
+        PUSHV(js_atomics_espera(rt, blk, (uint32_t)ea, mss) ? 0u : 2u); *rp = r; return;
+    }
+    if (sub < 0x10 || sub > 0x4E) TRAP(rt, "WebAssembly: instruccion atomica desconocida");
+    static const uint8_t SZ[7] = { 4, 8, 1, 2, 1, 2, 4 };
+    uint32_t k = sub - 0x10, grupo = k / 7, sz = SZ[k % 7];         /* grupo: 0 load, 1 store, 2 add, 3 sub, 4 and, 5 or, 6 xor, 7 xchg, 8 cmpxchg */
+    uint64_t mask = sz == 8 ? ~0ull : (1ull << (sz * 8)) - 1, v = 0, e = 0;
+    if (grupo == 8) { v = POPV(); e = POPV(); } else if (grupo >= 1) v = POPV();
+    uint64_t ea = (uint64_t)(uint32_t)POPV() + off_;
+    if (ea + sz > ms) TRAP(rt, "WebAssembly: acceso fuera de la memoria");
+    if (ea & (sz - 1)) TRAP(rt, "WebAssembly: acceso atomico desalineado");
+    uint8_t *p = md + ea; uint64_t o = 0; memcpy(&o, p, sz); o &= mask; v &= mask; e &= mask;
+    uint64_t n = o;
+    switch (grupo) {
+    case 0: PUSHV(o); if (blk && !rt->wk_yo) js_wk_asiste(rt); *rp = r; return;
+    case 1: memcpy(p, &v, sz); *rp = r; return;
+    case 2: n = o + v; break; case 3: n = o - v; break; case 4: n = o & v; break; case 5: n = o | v; break; case 6: n = o ^ v; break;
+    case 7: n = v; break;
+    default: n = o == e ? v : o; if (blk && !rt->wk_yo) js_wk_asiste(rt); break;
+    }
+    n &= mask; memcpy(p, &n, sz); PUSHV(o);
+    *rp = r;
+}
+
 /* SOMA_838_WASM_EXCEPCIONES: el bucle del interprete, aparte de wcall: tras atrapar una excepcion se vuelve a entrar en el desde el
  * catch (pc). Vuelve al acabar la funcion (end o return), con los resultados encima de la pila. */
 static void wrun(struct wex *x, struct winst *in, struct wfunc *f, struct wtype *t, uint32_t base, uint32_t floor, uint32_t lbase, uint32_t pc)
@@ -1050,7 +1131,7 @@ static void wrun(struct wex *x, struct winst *in, struct wfunc *f, struct wtype 
         case 0x3A: case 0x3C: { MEMREFS(1, v); mp[0] = (uint8_t)v; break; }
         case 0x3B: case 0x3D: { MEMREFS(2, v); uint16_t w = (uint16_t)v; memcpy(mp, &w, 2); break; }
         case 0x3E: { MEMREFS(4, v); uint32_t w = (uint32_t)v; memcpy(mp, &w, 4); break; }
-        case 0x3F: (void)r.b[r.p++]; PUSHV(in->mem ? in->mem->pages : 0); break;
+        case 0x3F: (void)r.b[r.p++]; mem_al_dia(rt, in->mem); PUSHV(in->mem ? in->mem->pages : 0); break;
         case 0x40: { (void)r.b[r.p++]; uint32_t d = (uint32_t)POPV(); int32_t o = in->mem ? mem_grow(rt, in->mem, d) : -1; MEMSYNC(); PUSHV((uint32_t)o); break; }
         case 0x41: PUSHV((uint32_t)(int32_t)rs64(&r, 32)); break;
         case 0x42: PUSHV((uint64_t)rs64(&r, 64)); break;
@@ -1205,6 +1286,7 @@ static void wrun(struct wex *x, struct winst *in, struct wfunc *f, struct wtype 
             }
             break; }
         case 0xFD: { uint32_t sub = ru32(&r); simd(x, &r, sub, floor, md, ms); break; }   /* SOMA_839_WASM_SIMD */
+        case 0xFE: { uint32_t sub = ru32(&r); atomica(x, in, &r, sub, floor, md, ms); MEMSYNC(); break; }   /* SOMA_841_HILOS */
         default: TRAP(rt, "WebAssembly: instruccion no admitida");
         }
     }
@@ -1354,7 +1436,8 @@ static jv instantiate(struct jrt *rt, struct wmod *m, jv imp)
             in->impf[fi++] = v; break; }
         case K_MEM: {
             struct wmem *w = (struct wmem *)hget(hobj_of(rt, v), HW_MEM);
-            if (!w || w->pages < im->min || (im->has_max && (w->max > im->max))) LERR(rt, msg);
+            if (w) mem_al_dia(rt, w);
+            if (!w || w->pages < im->min || (im->has_max && (w->max > im->max)) || (!!w->blk != !!im->shared)) LERR(rt, msg);
             in->mem = w; break; }
         case K_TABLE: {
             struct wtab *t = (struct wtab *)hget(hobj_of(rt, v), HW_TAB);
@@ -1372,7 +1455,7 @@ static jv instantiate(struct jrt *rt, struct wmod *m, jv imp)
         }
     }
     for (; ti < m->ntags; ti++) { struct wtagobj *tg = (struct wtagobj *)js_alloc(rt, sizeof *tg); tg->t = m->types[m->tagt[ti]]; tg->h = jundef(); in->tags[ti] = tg; }
-    if (m->has_mem) { uint32_t mx = m->mhas_max ? m->mmax : WA_MAX_PAGES; if (mx > WA_MAX_PAGES) mx = WA_MAX_PAGES; if (m->mmin > mx) js_throw_err(rt, E_RANGE, "WebAssembly: la memoria pedida pasa del limite de SOMA (64 MiB)"); in->mem = mem_new(rt, m->mmin, mx); }
+    if (m->has_mem) { uint32_t mx = m->mhas_max ? m->mmax : WA_MAX_PAGES; if (mx > WA_MAX_PAGES) mx = WA_MAX_PAGES; if (m->mmin > mx) js_throw_err(rt, E_RANGE, "WebAssembly: la memoria pedida pasa del limite de SOMA (64 MiB)"); in->mem = m->mshared ? mem_new_comp(rt, m->mmin, mx) : mem_new(rt, m->mmin, mx); }
     if (m->has_table) in->tab = tab_new(rt, m->tmin, m->thas_max ? m->tmax : WA_MAX_TABLE);
     for (uint32_t i = 0; i < m->nglobs; i++) {
         struct wglob *gc = (struct wglob *)js_alloc(rt, sizeof *gc); gc->t = m->globs[i].t; gc->mut = m->globs[i].mut;
@@ -1422,7 +1505,7 @@ static jv instantiate(struct jrt *rt, struct wmod *m, jv imp)
 
 /* ------------------------------------------------------------ __wasm */
 enum { W_VALIDATE = 0, W_COMPILE, W_IMPORTS, W_EXPORTS, W_INST, W_MEMNEW, W_MEMBUF, W_MEMGROW, W_TABNEW, W_TABLEN, W_TABGET, W_TABSET, W_TABGROW,
-       W_GLOBNEW, W_GLOBGET, W_GLOBSET, W_ERRORS, W_TAGNEW, W_EXCNEW, W_EXCARG, W_EXCIS, W_TAGTIPO, W_BYTES };   /* SOMA_838: Tag y Exception */
+       W_GLOBNEW, W_GLOBGET, W_GLOBSET, W_ERRORS, W_TAGNEW, W_EXCNEW, W_EXCARG, W_EXCIS, W_TAGTIPO, W_BYTES, W_MEMINFO, W_MEMDESAB };   /* SOMA_838: Tag y Exception */
 static uint8_t type_of_name(struct jrt *rt, jv v)
 {
     jstr *s = js_tostr(rt, v); const char *d = s->d; uint32_t n = s->len;
@@ -1461,11 +1544,20 @@ static jv wasm_op(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     }
     case W_MEMNEW: {
         uint32_t ini = f64_to_u32(js_tonum(rt, ARG(0))); f64 mxv = js_tonum(rt, ARG(1)); uint32_t mx = f64_lt(mxv, 0) ? WA_MAX_PAGES : f64_to_u32(mxv);
-        if (js_truthy(ARG(2))) js_throw_err(rt, E_TYPE, "WebAssembly.Memory: la memoria compartida no esta disponible");
         if (mx < ini) js_throw_err(rt, E_RANGE, "WebAssembly.Memory: maximo menor que el inicial");
+        if (js_truthy(ARG(2))) {                                        /* SOMA_841_HILOS */
+            if (f64_lt(mxv, 0)) js_throw_err(rt, E_TYPE, "WebAssembly.Memory: una memoria compartida necesita maximum");
+            struct wmem *w = mem_new_comp(rt, ini, mx); w->h = hnew(rt, HW_MEM, w); return w->h;
+        }
         struct wmem *w = mem_new(rt, ini, mx > WA_MAX_PAGES ? WA_MAX_PAGES : mx); w->h = hnew(rt, HW_MEM, w); return w->h;
     }
-    case W_MEMBUF: { struct wmem *w = (struct wmem *)hget(ARG(0), HW_MEM); if (!w) js_throw_err(rt, E_TYPE, "WebAssembly.Memory no valida"); return jobjv(w->buf); }
+    case W_MEMBUF: { struct wmem *w = (struct wmem *)hget(ARG(0), HW_MEM); if (!w) js_throw_err(rt, E_TYPE, "WebAssembly.Memory no valida"); mem_al_dia(rt, w); return jobjv(w->buf); }
+    case W_MEMINFO: { struct wmem *w = (struct wmem *)hget(ARG(0), HW_MEM); if (!w) js_throw_err(rt, E_TYPE, "WebAssembly.Memory no valida"); return jnum(f64_from_i64(w->max)); }
+    case W_MEMDESAB: {                                                   /* memDeSab(sab, max): la memoria compartida que llego en un mensaje */
+        jv v = ARG(0); struct jbuf *jb = v.t == JT_OBJ && v.u.o->cls == JC_ABUF ? (struct jbuf *)v.u.o->u.host.p : 0;
+        if (!jb || !jb->blk || jb->blk->cap % WA_PAGE) js_throw_err(rt, E_TYPE, "WebAssembly.Memory: SharedArrayBuffer no valido");
+        struct wmem *w = mem_de_bloque(rt, jb->blk, f64_to_u32(js_tonum(rt, ARG(1)))); w->h = hnew(rt, HW_MEM, w); return w->h;
+    }
     case W_MEMGROW: {
         struct wmem *w = (struct wmem *)hget(ARG(0), HW_MEM); if (!w) js_throw_err(rt, E_TYPE, "WebAssembly.Memory no valida");
         int32_t o = mem_grow(rt, w, f64_to_u32(js_tonum(rt, ARG(1)))); if (o < 0) js_throw_err(rt, E_RANGE, "WebAssembly.Memory.grow: pasa del maximo");
@@ -1563,8 +1655,8 @@ void js_wasm_init(struct jrt *rt)
 {
     if (!js_wasm_on() || !js_bin_on()) return;
     static const char *const N[] = { "validate", "compile", "imports", "exports", "instantiate", "memNew", "memBuf", "memGrow", "tabNew", "tabLen", "tabGet", "tabSet",
-                                     "tabGrow", "globNew", "globGet", "globSet", "setErrors", "tagNew", "excNew", "excArg", "excIs", "tagType", "bytes" };
+                                     "tabGrow", "globNew", "globGet", "globSet", "setErrors", "tagNew", "excNew", "excArg", "excIs", "tagType", "bytes", "memInfo", "memDeSab" };
     jobj *o = js_obj_new(rt, rt->p_object);
-    for (int i = 0; i <= W_BYTES; i++) js_method(rt, o, N[i], wasm_op, 3, i);
+    for (int i = 0; i <= W_MEMDESAB; i++) js_method(rt, o, N[i], wasm_op, 3, i);
     js_def(rt, rt->global, js_intern_c(rt, "__wasm"), jobjv(o), 0);
 }

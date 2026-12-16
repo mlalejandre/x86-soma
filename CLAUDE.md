@@ -542,6 +542,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **840** Workers: cada uno es otra `struct wjs` (con documento vacio y sin `window`), bombeada desde `wjs_pump` de quien la creo
   y FUERA de su `pcall`; todo en el mismo hilo. Los mensajes se copian fuera de los arenas (kmalloc). En el prelude, `ArrayBuffer` a
   secas es el disfraz de antes del 186: usar `g.ArrayBuffer`.  <!-- SOMA_840_WEB_WORKERS -->
+- **841** Hilos: un SharedArrayBuffer es un `struct wshared` fuera de los arenas (refs = motores que lo retienen + mensajes en
+  vuelo). `Atomics.wait` de un worker mueve a los demas motores con `js_wk_sched`; nunca se entra en uno con `in_task`, y las
+  esperas se anidan en la pila de C (LIFO). `js_wk_asiste` solo desde tareas largas de la pagina.  <!-- SOMA_841_HILOS -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).
