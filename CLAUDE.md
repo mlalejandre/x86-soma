@@ -566,6 +566,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   `usermode_lee_proc` (CR3 del proceso). La superficie queda en la baja. Medir con `navegador memoria` (QEMU con 4 GiB).  <!-- SOMA_851_MEMORIA_GRANDE -->
 - **852** `fb_cursor_rescate` no lee el bufer de atras (puede estar a medio pintar): usa `cur_bajo` (guardado al volcar) y la pantalla.
   Comprobar con `pantalla rastro` en QEMU.  <!-- SOMA_852_RASTRO_RATON -->
+- **853** Juegoteca: pagina `MO_COLECCION` (acciones `A_COL_*` en 3200 y `A_COL_DUP0` + indice de ROM) con las ROM repetidas
+  (`dup_calcula` en md_juegoteca.inc; `jt_rom_puntos` en juegoteca.c). Borrar siempre pasa por la Papelera si es de Mi unidad.  <!-- SOMA_853_DUPLICADOS -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

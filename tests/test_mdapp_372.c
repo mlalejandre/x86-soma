@@ -104,6 +104,11 @@ void wn_free_isolated(struct wn_resp *rs) { free(rs->body); rs->body = 0; }
 static char g_dirs[128][200]; static int g_ndirs;
 int vfs_unid_mkdir(const char *n) { for (int i = 0; i < g_ndirs; i++) if (!strcmp(g_dirs[i], n)) return 0; if (g_ndirs < 128) snprintf(g_dirs[g_ndirs++], 200, "%s", n); return 0; }
 int vfs_unid_borrar_rec(const char *n) { size_t l = strlen(n); for (int i = 0; i < nf; ) if (!strncmp(F[i].nom, n, l) && (F[i].nom[l] == '/' || !F[i].nom[l])) { free(F[i].d); F[i] = F[--nf]; } else i++; return 0; }   /* SOMA_731 */
+/* SOMA_853_DUPLICADOS: la Papelera de Mi unidad (la de verdad esta en papelera.c) */
+static int g_pap_n;
+int pap_admite(const char *r) { return !strncmp(r, "/usuario/", 9) && strncmp(r, "/usuario/Papelera/", 18); }
+int pap_mueve(const char *r, char *msg, uint32_t cap) { char d[256]; const char *b = strrchr(r, '/'); snprintf(d, sizeof d, "/usuario/Papelera/%s", b ? b + 1 : r);
+    if (vfs_unid_rename(r, d)) return -1; g_pap_n++; if (cap) snprintf(msg, cap, "En la Papelera: %s", d); return 0; }
 static int hay_dir(const char *n) { for (int i = 0; i < g_ndirs; i++) if (!strcmp(g_dirs[i], n)) return 1; return 0; }
 /* SOMA_732_ROMS_UNA: las unidades (para llevar /usuario/roms a /modelos/roms), sobre los mismos archivos */
 #include "unidades.h"
@@ -317,6 +322,37 @@ int main(int argc, char **argv)
           CK(strstr(o, "en tu lista") && strstr(o, "juegoteca_roms.txt") && g_lista_hay && strstr(lee("/etc/juegoteca_roms.txt"), "# SOMA_737"), o); }
         (void)antes; (void)lib_lista_pon("/usuario/roms/prueba.md");
         CK(g_nlib >= 1 && strstr(lee("/etc/juegoteca_roms.txt"), "/usuario/roms/prueba.md"), "SOMA_737: y vuelve a la lista al jugarla"); }
+    {   /* SOMA_853_DUPLICADOS: ROM repetidas: el mismo juego en varias regiones (se queda Europa), los discos no son repetidos */
+        char guarda[2048]; snprintf(guarda, sizeof guarda, "%s", lee("/etc/juegoteca_roms.txt")); int modo0 = g_modo;
+        static const char *const R[] = { "/usuario/roms/Sonic the Hedgehog (USA).md", "/usuario/roms/Sonic the Hedgehog (Europe).md", "/usb/PEN/Sonic the Hedgehog (Japan).md",
+                                         "/usuario/roms/Aventura (Disc 1).md", "/usuario/roms/Aventura (Disc 2).md", "/usuario/roms/Otra cosa.md", 0 };
+        char lista[2048]; int k = snprintf(lista, sizeof lista, "# lista\n");
+        for (int i = 0; R[i]; i++) { vfs_write(R[i], "ROM", 3); k += snprintf(lista + k, sizeof lista - k, "R\t131072\t0\t%s\n", R[i]); }
+        vfs_write("/etc/juegoteca_roms.txt", lista, (uint32_t)k); g_lib_hecha = 0; g_nlib = 0; lib_asegura();
+        CK(g_nlib == 6, "SOMA_853: seis ROM en la lista");
+        char o[3000]; o[0] = 0; md_cmd("juegoteca duplicados", o, sizeof o);
+        CK(strstr(o, "Sonic the Hedgehog:") && strstr(o, "  se queda  /usuario/roms/Sonic the Hedgehog (Europe).md") && strstr(o, "  sobra     /usuario/roms/Sonic the Hedgehog (USA).md")
+           && strstr(o, "  sobra     /usb/PEN/Sonic the Hedgehog (Japan).md") && !strstr(o, "Aventura") && strstr(o, "1 juego con ROM repetidas, 2 de sobra"), o);
+        g_modo = MO_BIBLIO; accion(A_COL_ABRE); CK(g_modo == MO_COLECCION && g_dup_ng == 1 && g_dup_sobran == 2, "SOMA_853: la pagina de tu coleccion");
+        pinta(); foto("853_duplicados"); CK(hay_texto("ROM REPETIDAS") && hay_texto("Quitar 2 ROM repetidas"), "SOMA_853: dice cuantas sobran");
+        CK(mira_solapes("duplicados") == 0, "SOMA_853: sin solapes");
+        { int l = -1; for (int i = 0; i < g_nlib; i++) if (strstr(g_lib[i].ruta, "(USA)")) l = i;
+          accion(A_COL_DUP0 + l); CK(g_dup_queda[0] == l, "SOMA_853: pulsar otra la deja a ella"); }
+        accion(A_COL_QUITA); pinta(); CK(g_col_confirma && hay_texto("\302\277Quitar 2 ROM?") && hay_texto("Cancelar"), "SOMA_853: antes se pregunta");
+        accion(A_COL_NO); CK(!g_col_confirma && g_nlib == 6, "SOMA_853: cancelar no quita nada");
+        accion(A_COL_QUITA); g_pap_n = 0; accion(A_COL_SI);
+        CK(g_nlib == 4 && busca_f("/usuario/roms/Sonic the Hedgehog (USA).md") >= 0 && busca_f("/usuario/Papelera/Sonic the Hedgehog (Europe).md") >= 0
+           && busca_f("/usb/PEN/Sonic the Hedgehog (Japan).md") < 0 && g_pap_n == 1 && g_dup_ng == 0, "SOMA_853: la de Mi unidad a la Papelera, la del pendrive borrada, se queda la elegida");
+        CK(!strstr(lee("/etc/juegoteca_roms.txt"), "(Europe)") && strstr(lee("/etc/juegoteca_roms.txt"), "(USA)") && strstr(lee("/etc/juegoteca_roms.txt"), "(Disc 2)"), "SOMA_853: y la lista se guarda sin ellas");
+        CK(strstr(g_col_msg, "2 ROM quitadas (1 en la Papelera)") != 0, g_col_msg);
+        o[0] = 0; md_cmd("juegoteca duplicados", o, sizeof o); CK(strstr(o, "No hay ROM repetidas") != 0, o);
+        /* y por la orden: otra vez dos de lo mismo */
+        vfs_write("/usuario/roms/Otra cosa [b1].md", "ROM", 3);
+        { char l2[2048]; snprintf(l2, sizeof l2, "%sR\t131072\t0\t/usuario/roms/Otra cosa [b1].md\n", lee("/etc/juegoteca_roms.txt")); vfs_write("/etc/juegoteca_roms.txt", l2, (uint32_t)strlen(l2)); g_lib_hecha = 0; g_nlib = 0; lib_asegura(); }
+        o[0] = 0; md_cmd("juegoteca duplicados quita", o, sizeof o); CK(strstr(o, "1 ROM quitada (1 en la Papelera)") && busca_f("/usuario/Papelera/Otra cosa [b1].md") >= 0, o);
+        accion(A_JT_VOLVER); CK(g_modo == MO_BIBLIO, "SOMA_853: Volver");
+        vfs_write("/etc/juegoteca_roms.txt", guarda, (uint32_t)strlen(guarda)); g_lib_hecha = 0; g_nlib = 0; lib_asegura(); g_dup_hecho = 0; g_it_hecho = 0; g_modo = modo0;
+    }
     juega(300);
     CK(md_app_tick() == 0 || 1, "tick");
     foto("02_jugando");

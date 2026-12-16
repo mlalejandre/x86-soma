@@ -20,6 +20,7 @@
 #include "mandos.h"         /* SOMA_382_MANDOS: mandos USB */
 #include "emu_filtro.h"     /* SOMA_695_FILTROS: los modos de imagen */
 #include "juegoteca.h"      /* SOMA_696_JUEGOTECA: la enciclopedia y tu coleccion */
+#include "papelera.h"       /* SOMA_853_DUPLICADOS: las ROM repetidas de Mi unidad, a la Papelera */
 #include "jt_caratula.h"    /* SOMA_698_CARATULAS */
 #include "jt_consolas_img.h"   /* SOMA_739_RAPIDO */
 #include "emu_bios_libres.h"   /* SOMA_741_CBIOS */
@@ -1498,7 +1499,7 @@ static void abre_archivos(const char *d) { gui_open_file_manager(d); }
 #endif
 
 /* ---------------------------------------------------------------- la ventana */
-enum { MO_BIBLIO, MO_JUEGO, MO_AYUDA, MO_MANDOS, MO_FICHA, MO_CONSOLA, MO_DECO, MO_ELIGE };   /* SOMA_732: elegir caratula */   /* SOMA_731: el Deconstructor */   /* SOMA_697: la ficha de un juego y la de una consola */
+enum { MO_BIBLIO, MO_JUEGO, MO_AYUDA, MO_MANDOS, MO_FICHA, MO_CONSOLA, MO_DECO, MO_ELIGE, MO_COLECCION };   /* SOMA_853: tu coleccion (duplicados) */   /* SOMA_732: elegir caratula */   /* SOMA_731: el Deconstructor */   /* SOMA_697: la ficha de un juego y la de una consola */
 enum { H_BOTON = 1, H_CAMPO, H_BARRA };                                 /* SOMA_724: H_BARRA, las barras de desplazamiento */
 enum { A_ABRIR = 1, A_PAUSA, A_REINICIO, A_GUARDA, A_CARGA, A_RMENOS, A_RMAS, A_ESCALA, A_SONIDO, A_SEIS, A_AYUDA, A_BIBLIO, A_BUSCAR, A_VOLVER, A_REGION, A_MANDOS, A_MINTER, A_MRESET,
        A_IRESET, A_ISELECT, A_IDIF1, A_IDIF2, A_IBN, A_IPADDLES,          /* SOMA_691_ATARI_MANDOS */
@@ -1516,6 +1517,8 @@ enum { A_ABRIR = 1, A_PAUSA, A_REINICIO, A_GUARDA, A_CARGA, A_RMENOS, A_RMAS, A_
        A_PK_ABRE, A_PK_CANCELA, A_PK_USA, A_PK_QUITA, A_PK_ARRIBA, A_PK_LUGAR0, A_PK_LUGAR_FIN = A_PK_LUGAR0 + 5,   /* SOMA_732_CARATULA_MANUAL */
        A_PK_ROM,                                                          /* SOMA_738_ROM_DISCO */
        A_JUEGO0 = 100, A_REC0 = 200, A_MANDO0 = 300, A_ASIG0 = 320,
+       A_COL_ABRE = 3200, A_COL_QUITA, A_COL_SI, A_COL_NO, A_COL_FIN = 3250,   /* SOMA_853_DUPLICADOS: la pagina de tu coleccion */
+       A_COL_DUP0 = 20000,                                                /* + el indice de la ROM: que se quede esa */
        A_JT_VISTA0 = 3010, A_JT_NOTA0 = 3100, A_JT_ITEM0 = 100000, A_JT_PLAY0 = 200000, A_PK_ITEM0 = 400000 };   /* SOMA_714: el catalogo entero cabe en las fichas */   /* SOMA_702: y jugar desde la tarjeta */      /* SOMA_697: caratulas, vistas (-3..6) y nota (0..10) */
 /* SOMA_746_SIN_SOLAPES: en las pruebas se apunta lo que se pinta (textos, botones, imagenes), recortado a lo que se ve, para
  * comprobar que nada se pisa en ningun tamano de ventana. En SOMA no hace nada */
@@ -2183,7 +2186,7 @@ static void pinta_barra(int x, int y, int w)
     int izq = ib_ancho("Juegoteca") + 12 + (g_jugando ? 34 + 4 + 34 + 12 + 34 + 4 + 34 + 4 + 30 + 2 + tw(rn, 13, WF_BOLD) + 16 + 2 + 30 + 12 : 0);
     int der = 34 + 38 + 38 + 38 + 38 + (S && !S->seis ? 0 : 38) + ib_ancho(ef_nombre(g_filtro)) + 4 + ib_ancho("Am\303\251rica") + 4;
     int corto = izq + der > w - 20, muy_corto = corto && izq + der - (ib_ancho(ef_nombre(g_filtro)) + ib_ancho("Am\303\251rica") - 68) > w - 20;
-    bx += ibtn(bx, by, 0, I_BIBLIO, muy_corto ? 0 : "Juegoteca", "La Juegoteca: tus juegos y la enciclopedia", g_modo == MO_BIBLIO || g_modo == MO_FICHA || g_modo == MO_CONSOLA, A_BIBLIO, 0) + 12;   /* SOMA_697 */
+    bx += ibtn(bx, by, 0, I_BIBLIO, muy_corto ? 0 : "Juegoteca", "La Juegoteca: tus juegos y la enciclopedia", g_modo == MO_BIBLIO || g_modo == MO_FICHA || g_modo == MO_CONSOLA || g_modo == MO_COLECCION, A_BIBLIO, 0) + 12;   /* SOMA_697 */
     if (g_jugando) {
         bx += ibtn(bx, by, 0, g_pausa ? I_PLAY : I_PAUSA, 0, g_pausa ? "Seguir (Esc)" : "Pausa (Esc)", g_pausa, A_PAUSA, 0) + 4;
         bx += ibtn(bx, by, 0, I_REINICIA, 0, "Reiniciar (Tab)", 0, A_REINICIO, 0) + 12;
@@ -2256,6 +2259,7 @@ void md_app_render(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int focus
     else if (g_modo == MO_MANDOS) pinta_mandos(x, ay, w, ah);
     else if (g_modo == MO_FICHA) pinta_ficha(x, ay, w, ah);             /* SOMA_697_JUEGOTECA */
     else if (g_modo == MO_CONSOLA) pinta_consola(x, ay, w, ah);
+    else if (g_modo == MO_COLECCION) pinta_coleccion(x, ay, w, ah);   /* SOMA_853_DUPLICADOS */
     else if (g_modo == MO_DECO) pinta_deco(x, ay, w, ah);               /* SOMA_731_DECONSTRUCTOR */
     else if (g_modo == MO_ELIGE) pinta_elige(x, ay, w, ah);             /* SOMA_732_CARATULA_MANUAL */
     else pinta_juegoteca(x, ay, w, ah);
@@ -2455,6 +2459,7 @@ static void accion(int a)
     if (a == A_PK_ABRE) { pk_abre(g_sel); ++g_ver; return; }           /* SOMA_732_CARATULA_MANUAL */
     if (a == A_PK_ROM) { pk_abre_rom(g_sel); ++g_ver; return; }        /* SOMA_738_ROM_DISCO */
     if ((a >= A_PK_CANCELA && a <= A_PK_LUGAR_FIN) || (a >= A_PK_ITEM0 && a < A_PK_ITEM0 + PK_MAX)) { pk_accion(a); ++g_ver; return; }
+    if ((a >= A_COL_ABRE && a <= A_COL_FIN) || (a >= A_COL_DUP0 && a < A_COL_DUP0 + LIB_MAX)) { col_accion(a); ++g_ver; return; }   /* SOMA_853_DUPLICADOS */
     if (a >= A_JT_VISTA0 - 5 || (a >= A_JT_TENGO && a <= A_JT_SIG) || (a >= A_JT_BAJA && a <= A_JT_BAJA_IR) || a == A_JT_SEGUIR) { jt_accion(a); ++g_ver; return; }   /* SOMA_697_JUEGOTECA (SOMA_698: y las caratulas) */
     if (a >= A_JUEGO0 && a < A_REC0) { if (a - A_JUEGO0 < g_nlib) md_app_abre(g_lib[a - A_JUEGO0].ruta); return; }
     if (a >= A_REC0 && a < A_REC0 + REC_MAX) { if (a - A_REC0 < g_nrec) { char r[220]; cpy(r, g_rec[a - A_REC0], sizeof r); md_app_abre(r); } return; }
@@ -2545,7 +2550,8 @@ int md_app_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, 
     if (g_barra_arr) { if (held) { if (barra_arrastra(my)) { r = 1; if (g_barra_arr != BARRA_REJILLA) inseguro = 1; } } else g_barra_arr = 0; }   /* SOMA_724: arrastrar la barra (SOMA_802: la de la rejilla solo la mueve) */
     if (wheel && g_modo == MO_BIBLIO && mx < g_lado_x1 && my >= g_lado_y0 && my < g_lado_y1) { g_lado_scroll -= wheel * 30; r = inseguro = 1; }   /* SOMA_703: la lista de consolas */
     else if (wheel && g_modo == MO_BIBLIO) { g_scroll -= wheel * (g_fila_h / 2); g_cur_vis = 0; r = 1; }   /* SOMA_702: media fila, y se llega deslizando */
-    else if (wheel && g_modo == MO_CONSOLA) { g_cons_scroll -= wheel * 40; r = 1; }   /* SOMA_724: la ficha de la consola */
+    else if (wheel && g_modo == MO_CONSOLA) { g_cons_scroll -= wheel * 40; r = 1; }
+    else if (wheel && g_modo == MO_COLECCION) { g_col_scroll -= wheel * 40; r = 1; }   /* SOMA_853 */   /* SOMA_724: la ficha de la consola */
     else if (wheel && g_modo == MO_FICHA) { g_ficha_scroll -= wheel * 40; r = 1; }   /* SOMA_746: y la de un juego */
     else if (wheel && g_modo == MO_ELIGE) { g_pk.scroll -= wheel * 3; r = 1; }   /* SOMA_732: la lista de imagenes */
     if (g_modo == MO_BIBLIO && jt_raton(mx, my)) r = 1;                  /* SOMA_702: la tarjeta bajo el raton */
@@ -2586,7 +2592,8 @@ int md_app_key(char ch)
         return 1;
     }
     if (c == 27 && g_modo == MO_FICHA && g_desc_edita >= 0) { desc_accion(A_JT_DESC_CANCELA); return 1; }   /* SOMA_732: Esc deja la descripcion como estaba */
-    if (c == 27 && (g_modo == MO_FICHA || g_modo == MO_CONSOLA) && !g_foco) { jt_accion(A_JT_VOLVER); return 1; }   /* SOMA_697 */
+    if (c == 27 && (g_modo == MO_FICHA || g_modo == MO_CONSOLA) && !g_foco) { jt_accion(A_JT_VOLVER); return 1; }
+    if (c == 27 && g_modo == MO_COLECCION) { col_accion(A_JT_VOLVER); return 1; }   /* SOMA_853 */   /* SOMA_697 */
     if (c == 27 && g_modo == MO_DECO) { accion(A_DECO_VOLVER); return 1; }   /* SOMA_731 */
     if (g_modo == MO_ELIGE && pk_tecla(c)) return 1;                    /* SOMA_732 */
     if (c == 27) { if (g_foco == 3) notas_guarda(); if (g_foco == 6 || g_foco == 7) fis_guarda(); if (g_foco) { g_foco = 0; return 1; } if (g_jugando) { g_modo = MO_JUEGO; return 1; } return 0; }

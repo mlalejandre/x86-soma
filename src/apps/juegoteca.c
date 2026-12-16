@@ -499,3 +499,41 @@ uint32_t jt_fis_escribe(char *o, uint32_t cap)
     return k;
 #undef PON
 }
+
+/* ------------------------------------------------------------------ SOMA_853_DUPLICADOS */
+/* cuanto conviene quedarse con una ROM, por las etiquetas de su nombre (No-Intro y GoodTools): volcado bueno [!] arriba; malos [b],
+ * pirata, hack, trainer, sobrevolcado, arreglado o alternativo abajo; beta, prototipo y demo abajo; la region, de Espana a Japon
+ * (se cuenta la mejor que tenga); una revision un poco arriba. Solo compara ROM del mismo juego: el numero no significa nada suelto. */
+static int jt_tiene(const char *s, const char *t)          /* sin mayusculas */
+{
+    for (; *s; s++) {
+        uint32_t k = 0;
+        while (t[k]) { char a = s[k], b = t[k]; if (a >= 'A' && a <= 'Z') a = (char)(a + 32); if (!a || a != b) break; k++; }
+        if (!t[k]) return 1;
+    }
+    return 0;
+}
+int jt_rom_puntos(const char *nombre)
+{
+    if (!nombre) return 0;
+    int p = 0;
+    if (jt_tiene(nombre, "[!]")) p += 100;
+    if (jt_tiene(nombre, "[b")) p -= 300;
+    if (jt_tiene(nombre, "[h") || jt_tiene(nombre, "(hack") || jt_tiene(nombre, "[p") || jt_tiene(nombre, "(pirate")) p -= 150;
+    if (jt_tiene(nombre, "[t")) p -= 120;
+    if (jt_tiene(nombre, "[o")) p -= 100;
+    if (jt_tiene(nombre, "[f")) p -= 60;
+    if (jt_tiene(nombre, "[a")) p -= 40;
+    if (jt_tiene(nombre, "(beta") || jt_tiene(nombre, "(proto") || jt_tiene(nombre, "(demo") || jt_tiene(nombre, "(sample") || jt_tiene(nombre, "(kiosk")) p -= 80;
+    if (jt_tiene(nombre, "(unl")) p -= 20;
+    int r = 0;
+    if (jt_tiene(nombre, "spain") || jt_tiene(nombre, "(es)") || jt_tiene(nombre, "(s)")) r = 70;
+    else if (jt_tiene(nombre, "europe") || jt_tiene(nombre, "(e)") || jt_tiene(nombre, "(eu")) r = 50;
+    else if (jt_tiene(nombre, "world") || jt_tiene(nombre, "(w)")) r = 45;
+    else if (jt_tiene(nombre, "usa") || jt_tiene(nombre, "(u)") || jt_tiene(nombre, "(ue)")) r = 30;
+    else if (jt_tiene(nombre, "japan") || jt_tiene(nombre, "(j)")) r = 10;
+    p += r;
+    if (jt_tiene(nombre, "(rev") || jt_tiene(nombre, "(v1.1") || jt_tiene(nombre, "(v1.2")) p += 5;
+    return p;
+}
+

@@ -83,4 +83,5 @@ int  jt_fecha_lee(const char *s, uint32_t *aaaammdd);           /* "15/03/1993",
 int  jt_precio_lee(const char *s, int32_t *centimos);           /* "49,95", "49.95 \342\202\254", "50" o "" (-1). 1 = bien */
 void jt_fecha_txt(uint32_t aaaammdd, char *o, uint32_t cap);    /* "15/03/1993" ("" sin fecha) */
 void jt_precio_txt(int32_t centimos, char *o, uint32_t cap);    /* "1.234,50 \342\202\254" ("" sin precio) */
+int jt_rom_puntos(const char *nombre);                          /* SOMA_853_DUPLICADOS: entre varias ROM del mismo juego, la mejor (mas) */
 #endif

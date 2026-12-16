@@ -5,7 +5,7 @@
  * globo al pasar el raton (iboton y g_tip). */
 enum { I_BIBLIO, I_PLAY, I_PAUSA, I_REINICIA, I_GUARDA, I_CARGA, I_MENOS, I_MAS, I_GLOBO, I_IMAGEN, I_AJUSTA, I_PIXEL, I_SONIDO, I_MUDO,
        I_MANDO, I_TECLADO, I_CARPETA, I_BUSCA, I_BAJA, I_FOTO, I_ATRAS, I_ADELANTE, I_ESTRELLA, I_CERRAR, I_FILTRO, I_ORDEN, I_ETIQUETA,
-       I_ABRIR, I_ORDENA, I_CHIP, I_BOT3, I_BOT6, I_CREA, I_DECO, I_VISTO, I_CAJA_FIS, I_N };   /* SOMA_835: I_CAJA_FIS, un cartucho */
+       I_ABRIR, I_ORDENA, I_CHIP, I_BOT3, I_BOT6, I_CREA, I_DECO, I_VISTO, I_CAJA_FIS, I_COLECCION, I_N };   /* SOMA_835: I_CAJA_FIS, un cartucho; SOMA_853: I_COLECCION, tu coleccion (dos cajas) */
 /* coseno y seno de 0, 15, 30... 345 grados, por 1000 */
 static const int16_t ICO_COS[24] = { 1000, 966, 866, 707, 500, 259, 0, -259, -500, -707, -866, -966, -1000, -966, -866, -707, -500, -259, 0, 259, 500, 707, 866, 966 };
 static int g_ico_x, g_ico_y, g_ico_s, g_ico_w; static uint32_t g_ico_c;
@@ -78,6 +78,7 @@ static void icono(int ico, int x, int y, int s, uint32_t col)
     case I_DECO: caja(3, 3, 7, 7); caja(13, 2, 7, 7); caja(4, 14, 7, 7); caja(14, 13, 7, 7);                   /* SOMA_731: un bloque desmontado */
                  L(11, 11, 12, 12); break;
     case I_VISTO: L(5, 12, 10, 17); L(10, 17, 19, 7); break;                                           /* SOMA_731: hecho */
+    case I_COLECCION: caja(3, 6, 12, 15); caja(9, 3, 12, 15); break;   /* SOMA_853_DUPLICADOS: dos cajas, una detras de otra */
     case I_CAJA_FIS: caja(4, 3, 16, 18); caja(7, 6, 10, 8); for (int i = 0; i < 4; i++) L(7 + i * 3, 18, 7 + i * 3, 21); break;   /* SOMA_835_FISICO: un cartucho con su etiqueta */
     default: break;
     }

@@ -847,6 +847,7 @@ El navegador usa la dirección de red actual en cada navegación: https funciona
 Los scripts enormes (el módulo base de YouTube, 7 MiB) se analizan con 4 veces menos memoria (850); ver `docs/PARCHE_850_SCRIPTS_ENORMES.md`.  <!-- SOMA_850_SCRIPTS_ENORMES -->
 El navegador usa la memoria de todo el equipo (hasta 3 GiB) y transfiere MessagePort (851); ver `docs/PARCHE_851_MEMORIA_GRANDE.md`.  <!-- SOMA_851_MEMORIA_GRANDE -->
 El ratón ya no deja rastro negro mientras una aplicación carga del pendrive (852); ver `docs/PARCHE_852_RASTRO_RATON.md`.  <!-- SOMA_852_RASTRO_RATON -->
+La Juegoteca encuentra y quita las ROM repetidas de un mismo juego, quedándose con la mejor (853); ver `docs/PARCHE_853_DUPLICADOS.md`.  <!-- SOMA_853_DUPLICADOS -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

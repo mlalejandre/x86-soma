@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_853_DUPLICADOS -->
+### Juegoteca: quitar las ROM repetidas (853)
+- Botón «Colección»: muestra los juegos con más de una ROM, marca la mejor (volcado bueno, España o Europa, sin hacks) y quita las
+  demás (las de Mi unidad, a la Papelera). Se puede elegir otra. Ver `docs/PARCHE_853_DUPLICADOS.md`.
+
 <!-- SOMA_852_RASTRO_RATON -->
 ### El ratón ya no deja rastro negro mientras se carga (852)
 - Mientras una aplicación lee del pendrive, mover el ratón dejaba un rastro negro unos milisegundos: el puntero reponía lo que tapaba

@@ -926,21 +926,24 @@ static void pinta_juegoteca(int x, int y, int w, int h)
             ibtn(x + sw - 56, y + h - 72, 42, I_CERRAR, 0, "Parar la descarga de car\303\241tulas", 0, A_JT_DESC_PARA, 0);
         } else ibtn(x + 14, y + h - 72, sw - 28, I_FOTO, "Car\303\241tulas", "Descargar las car\303\241tulas que faltan (libretro-thumbnails)", 0, A_JT_DESCARGA, 0);
     }
-    ibtn(x + 14, y + h - 106, sw - 28, I_CREA, "Crear juego", "Crear un juego de Mega Drive en Python, con la IA del Programador", 0, A_CREA, 0x0086EFACu);   /* SOMA_723 */
+    {   int bw2 = (sw - 34) / 2;                                         /* SOMA_853: crear y tu coleccion, a medias */
+        ibtn(x + 14, y + h - 106, bw2, I_CREA, "Crear", "Crear un juego de Mega Drive en Python, con la IA del Programador", 0, A_CREA, 0x0086EFACu);   /* SOMA_723 */
+        ibtn(x + 20 + bw2, y + h - 106, bw2, I_COLECCION, "Colecci\303\263n", "Tu colecci\303\263n: ROM repetidas", 0, A_COL_ABRE, 0); }
     {   /* SOMA_720_CARPETA_ROMS: la carpeta roms (la de la consola que se ve) y buscar otra vez */
         int bw = (sw - 34) / 2;
         ibtn(x + 14, y + h - 38, bw, I_CARPETA, "ROM", g_jv >= 0 ? "Abrir la carpeta de ROM de esta consola en Archivos" : "Abrir la carpeta de ROM en Archivos", 0, A_ROMS, 0);
         ibtn(x + 20 + bw, y + h - 38, bw, I_REINICIA, "Buscar", "Buscar ROM nuevas en tus carpetas y pendrives (y guardar la lista)", 0, A_BUSCAR, 0);   /* SOMA_737 */
     }
     } else {   /* SOMA_746_SIN_SOLAPES: ventana baja: los cuatro, solo con su icono (y su nombre en el globo); la descarga, una raya */
-        int bw = (sw - 28 - 3 * 6) / 4, bx = x + 14, by = y + h - 40;
+        int bw = (sw - 28 - 4 * 6) / 5, bx = x + 14, by = y + h - 40;   /* SOMA_853: cinco */
         if (bajando) { fb_fill_rect_alpha(x + 14, by - 8, sw - 28, 3, 0xFF1A2333u); fb_fill_rect_alpha(x + 14, by - 8, (sw - 28) * hechas / total, 3, 0xFF3B82F6u); }
         ibtn(bx, by, bw, I_CREA, 0, "Crear un juego de Mega Drive en Python, con la IA del Programador", 0, A_CREA, 0x0086EFACu); bx += bw + 6;
         if (bajando) ibtn(bx, by, bw, I_CERRAR, 0, "Parar la descarga de car\303\241tulas", 0, A_JT_DESC_PARA, 0);
         else ibtn(bx, by, bw, I_FOTO, 0, "Descargar las car\303\241tulas que faltan (libretro-thumbnails)", 0, A_JT_DESCARGA, 0);
         bx += bw + 6;
         ibtn(bx, by, bw, I_CARPETA, 0, g_jv >= 0 ? "Abrir la carpeta de ROM de esta consola en Archivos" : "Abrir la carpeta de ROM en Archivos", 0, A_ROMS, 0); bx += bw + 6;
-        ibtn(bx, by, bw, I_REINICIA, 0, "Buscar ROM nuevas en tus carpetas y pendrives (y guardar la lista)", 0, A_BUSCAR, 0);
+        ibtn(bx, by, bw, I_REINICIA, 0, "Buscar ROM nuevas en tus carpetas y pendrives (y guardar la lista)", 0, A_BUSCAR, 0); bx += bw + 6;
+        ibtn(bx, by, bw, I_COLECCION, 0, "Tu colecci\303\263n: ROM repetidas", 0, A_COL_ABRE, 0);   /* SOMA_853 */
     }
     /* arriba: buscador y filtros */
     int cx = x + sw + 18, cw = w - sw - 36;
@@ -1723,11 +1726,15 @@ static int jto_lista(char *o, uint32_t max, int vista, int filtro, const char *b
     if (tot > n) { cat(o, "  \342\200\246 y ", (int)max); num(o, (int)max, tot - n); cat(o, " m\303\241s (en la ventana se ven todos).\n", (int)max); }
     return tot;
 }
+static int dup_orden(const char *r, char *o, uint32_t max);              /* SOMA_853 (abajo) */
+static void dup_calcula(void);
 static int jt_ordenes(const char *args, char *o, uint32_t max)
 {
     const char *r;
     if ((r = palabra(args, "juegoteca")) || (r = palabra(args, "coleccion")) || (r = palabra(args, "colecci\303\263n"))) {
         int vista = -1, filtro = 0;
+        {   const char *d = palabra(r, "duplicados"); if (!d) d = palabra(r, "repetidas");   /* SOMA_853_DUPLICADOS */
+            if (d) { jt_carga(); lib_asegura(); dup_calcula(); return dup_orden(d, o, max); } }
         if (*r) {
             if (palabra(r, "favoritos")) filtro = 1;
             else if (palabra(r, "recientes") || palabra(r, "jugados")) filtro = 2;
@@ -1906,3 +1913,213 @@ static void desc_accion(int a)
         avisa(a == A_JT_DESC_RESTAURA || vacia ? "Vuelve la descripci\303\263n del cat\303\241logo." : "Descripci\303\263n guardada.");
     }
 }
+
+/* ---------------------------------------------------------------- SOMA_853_DUPLICADOS: tu coleccion, sin ROM repetidas */
+/* Dos ROM son del mismo juego si son de la misma consola y son la misma ficha del catalogo o, si no estan en el, tienen el mismo titulo
+ * normalizado (sin las etiquetas de region, version...). Los discos, caras y partes ("(Disc 2)", "(Side B)") cuentan como distintos.
+ * De cada juego se queda la mejor (jt_rom_puntos: volcado bueno, Espana o Europa, sin hacks; a igualdad, la mas grande y la de Mi
+ * unidad) y la persona puede elegir otra. Quitar: las de Mi unidad van a la Papelera; las de un pendrive se borran (se avisa antes);
+ * las de medios de solo lectura se quedan. Las partidas guardadas no se tocan. */
+static int32_t g_dup_ord[LIB_MAX];                                       /* indices de g_lib, agrupados */
+static int32_t g_dup_ini[LIB_MAX / 2 + 1], g_dup_queda[LIB_MAX / 2];     /* donde empieza cada grupo y la que se queda */
+static uint32_t g_dup_h[LIB_MAX];
+static int g_dup_ng, g_dup_sobran, g_dup_hecho, g_col_scroll, g_col_confirma, g_col_volver = MO_BIBLIO;
+static char g_col_msg[200];
+static void dup_tag(const char *n, char *o, uint32_t cap)                /* "(disc 2)" y parecidos, en minusculas */
+{
+    static const char *const T[] = { "(disc", "(disk", "(side", "(cd ", "(tape", "(part", "(cara", "(disco", 0 };
+    o[0] = 0;
+    for (const char *s = n; *s; s++) {
+        if (*s != '(') continue;
+        for (int k = 0; T[k]; k++) {
+            uint32_t i = 0; while (T[k][i] && baja(s[i]) == T[k][i]) i++;
+            if (T[k][i]) continue;
+            uint32_t j = 0; while (s[j] && s[j] != ')' && j + 2 < cap) { o[j] = (char)baja(s[j]); j++; } o[j] = 0; return;
+        }
+    }
+}
+static void dup_clave(int i, char *k, uint32_t cap)
+{
+    const struct juego *g = &g_lib[i]; char t[40];
+    if (g->cat >= 0) { k[0] = '#'; k[1] = 0; num(k, (int)cap, g->jt); cat(k, ":", (int)cap); num(k, (int)cap, g->cat); }
+    else jt_clave(g->jt, g->nombre, k, cap);
+    const char *base = g->ruta; for (const char *s = g->ruta; *s; s++) if (*s == '/') base = s + 1;
+    dup_tag(base, t, sizeof t); if (t[0]) { cat(k, "|", (int)cap); cat(k, t, (int)cap); }
+}
+static int dup_mejor(int a, int b)                                         /* 1 si a es mejor que b */
+{
+    const char *na = g_lib[a].ruta, *nb = g_lib[b].ruta;
+    for (const char *s = g_lib[a].ruta; *s; s++) if (*s == '/') na = s + 1;
+    for (const char *s = g_lib[b].ruta; *s; s++) if (*s == '/') nb = s + 1;
+    int pa = jt_rom_puntos(na), pb = jt_rom_puntos(nb);
+    if (pa != pb) return pa > pb;
+    if (g_lib[a].tam != g_lib[b].tam) return g_lib[a].tam > g_lib[b].tam;
+    int ua = empieza_por(g_lib[a].ruta, "/usuario/"), ub = empieza_por(g_lib[b].ruta, "/usuario/");
+    if (ua != ub) return ua;
+    return a < b;
+}
+static void dup_calcula(void)
+{
+    g_dup_ng = g_dup_sobran = 0; g_dup_hecho = 1;
+    int n = 0; char k[JT_CLAVE_MAX + 48];
+    for (int i = 0; i < g_nlib; i++) {
+        if (g_lib[i].jt < 0) continue;
+        dup_clave(i, k, sizeof k); g_dup_h[i] = lib_hash(k); g_dup_ord[n++] = i;
+    }
+    for (int gap = n / 2; gap > 0; gap /= 2)                               /* por la huella de su clave (Shell) */
+        for (int i = gap; i < n; i++) { int32_t v = g_dup_ord[i]; int j = i; while (j >= gap && (g_dup_h[g_dup_ord[j - gap]] > g_dup_h[v] || (g_dup_h[g_dup_ord[j - gap]] == g_dup_h[v] && g_dup_ord[j - gap] > v))) { g_dup_ord[j] = g_dup_ord[j - gap]; j -= gap; } g_dup_ord[j] = v; }
+    /* los de la misma huella pueden ser de claves distintas (choque): se agrupan comparando la clave; un grupo con una sola, fuera */
+    static int32_t tmp[LIB_MAX]; int w = 0;
+    for (int i = 0; i < n; ) {
+        int j = i; while (j < n && g_dup_h[g_dup_ord[j]] == g_dup_h[g_dup_ord[i]]) j++;
+        for (int a = i; a < j; a++) {
+            if (g_dup_ord[a] < 0) continue;
+            char ka[JT_CLAVE_MAX + 48]; dup_clave(g_dup_ord[a], ka, sizeof ka);
+            int ini = w, mejor = g_dup_ord[a]; tmp[w++] = g_dup_ord[a];
+            for (int b = a + 1; b < j; b++) {
+                if (g_dup_ord[b] < 0) continue;
+                dup_clave(g_dup_ord[b], k, sizeof k);
+                if (!iguales(k, ka)) continue;
+                tmp[w++] = g_dup_ord[b]; if (dup_mejor(g_dup_ord[b], mejor)) mejor = g_dup_ord[b]; g_dup_ord[b] = -1;
+            }
+            g_dup_ord[a] = -1;
+            if (w - ini < 2) { w = ini; continue; }
+            g_dup_ini[g_dup_ng] = ini; g_dup_queda[g_dup_ng] = mejor; g_dup_ng++; g_dup_sobran += w - ini - 1;
+        }
+        i = j;
+    }
+    for (int i = 0; i < w; i++) g_dup_ord[i] = tmp[i];
+    g_dup_ini[g_dup_ng] = w;
+}
+static int dup_grupo_de(int lib)
+{
+    for (int g = 0; g < g_dup_ng; g++) for (int i = g_dup_ini[g]; i < g_dup_ini[g + 1]; i++) if (g_dup_ord[i] == lib) return g;
+    return -1;
+}
+/* quita las que no se quedan: n quitadas; *pap a la Papelera, *mal las que no se pudo (solo lectura...) */
+static int dup_quita(int *pap, int *mal)
+{
+    *pap = *mal = 0; int quitadas = 0;
+    static uint8_t fuera[LIB_MAX];
+    for (int i = 0; i < g_nlib; i++) fuera[i] = 0;
+    for (int g = 0; g < g_dup_ng; g++)
+        for (int i = g_dup_ini[g]; i < g_dup_ini[g + 1]; i++) {
+            int l = g_dup_ord[i]; if (l == g_dup_queda[g]) continue;
+            char m[160]; m[0] = 0;
+            if (pap_admite(g_lib[l].ruta) && pap_mueve(g_lib[l].ruta, m, sizeof m) == 0) { (*pap)++; fuera[l] = 1; quitadas++; }
+            else if (vfs_unid_borrar_rec(g_lib[l].ruta) == 0 && tam_archivo(g_lib[l].ruta) < 0) { fuera[l] = 1; quitadas++; }
+            else (*mal)++;
+        }
+    int w = 0;
+    for (int i = 0; i < g_nlib; i++) if (!fuera[i]) { if (w != i) g_lib[w] = g_lib[i]; w++; }
+    g_nlib = w;
+    if (quitadas) lib_lista_guarda();
+    g_it_hecho = 0; g_sel = g_cur = 0; dup_calcula();
+    return quitadas;
+}
+static void col_accion(int a)
+{
+    if (a >= A_COL_DUP0 && a < A_COL_DUP0 + LIB_MAX) {                    /* esta es la que se queda */
+        int l = a - A_COL_DUP0, g = dup_grupo_de(l); if (g >= 0) g_dup_queda[g] = l; g_col_confirma = 0; return;
+    }
+    switch (a) {
+    case A_COL_ABRE: g_col_volver = g_modo == MO_COLECCION ? MO_BIBLIO : g_modo; g_modo = MO_COLECCION; g_col_scroll = 0; g_col_confirma = 0; g_col_msg[0] = 0; dup_calcula(); break;
+    case A_COL_QUITA: if (g_dup_sobran && !lib_buscando()) g_col_confirma = 1; break;
+    case A_COL_NO: g_col_confirma = 0; break;
+    case A_COL_SI: {
+        g_col_confirma = 0; if (lib_buscando()) break;
+        int pap, mal, n = dup_quita(&pap, &mal);
+        g_col_msg[0] = 0; num(g_col_msg, sizeof g_col_msg, n); cat(g_col_msg, n == 1 ? " ROM quitada" : " ROM quitadas", sizeof g_col_msg);
+        if (pap) { cat(g_col_msg, " (", sizeof g_col_msg); num(g_col_msg, sizeof g_col_msg, pap); cat(g_col_msg, " en la Papelera)", sizeof g_col_msg); }
+        if (mal) { cat(g_col_msg, "; ", sizeof g_col_msg); num(g_col_msg, sizeof g_col_msg, mal); cat(g_col_msg, " no se pudieron quitar (medio de solo lectura)", sizeof g_col_msg); }
+        cat(g_col_msg, ".", sizeof g_col_msg); avisa(g_col_msg); break; }
+    case A_JT_VOLVER: g_modo = g_col_volver == MO_COLECCION ? MO_BIBLIO : g_col_volver; g_col_confirma = 0; g_it_hecho = 0; break;
+    default: break;
+    }
+}
+static void tam_txt(uint32_t b, char *o, int cap)
+{
+    o[0] = 0;
+    if (b >= (1u << 20)) { num(o, cap, b >> 20); cat(o, ",", cap); num(o, cap, ((b & 0xFFFFFu) * 10u) >> 20); cat(o, " MB", cap); }
+    else { num(o, cap, (b + 1023) >> 10); cat(o, " KB", cap); }
+}
+static void pinta_coleccion(int x, int y, int w, int h)
+{
+    if (!g_dup_hecho) dup_calcula();
+    fb_gradient_v(x, y, w, h, 0x00141B2Bu, 0x00090C12u);
+    int cx = x + 40, cw = w - 80, yy = y + 18;
+    if (cw > 960) { cx = x + (w - 960) / 2; cw = 960; }
+    ibtn(cx, yy, 0, I_ATRAS, "Volver", "Volver (Esc)", 0, A_JT_VOLVER, 0); yy += 52;
+    tx(cx, yy, 40, "Tu colecci\303\263n", 28, 0x00FFFFFFu, WF_BOLD); yy += 44;
+    tx(cx, yy, 20, "ROM REPETIDAS", 10, K_ACC2, WF_BOLD); yy += 26;
+    if (lib_buscando()) { yy += parrafo(cx, yy, cw, "Est\303\241 buscando ROM: espera a que acabe para ver las repetidas.", 14, K_DIM, 3) + 10; }
+    else if (!g_dup_ng) {
+        yy += parrafo(cx, yy, cw, g_nlib ? "No hay ROM repetidas: cada juego est\303\241 una sola vez." : "A\303\272n no tienes ROM en la Juegoteca (bot\303\263n Buscar).", 14, K_DIM, 3) + 10;
+        if (g_col_msg[0]) yy += parrafo(cx, yy, cw, g_col_msg, 13, 0x0086EFACu, 3) + 10;
+    } else {
+        char l[200]; l[0] = 0; num(l, sizeof l, g_dup_ng); cat(l, g_dup_ng == 1 ? " juego tiene" : " juegos tienen", sizeof l); cat(l, " m\303\241s de una ROM. De cada uno se queda la marcada en verde (volcado bueno, Espa\303\261a o Europa, sin hacks); pulsa otra para quedarte con esa.", sizeof l);
+        yy += parrafo(cx, yy, cw, l, 14, 0x00E5EAF2u, 4) + 12;
+        if (g_col_confirma) {
+            int bh = 118; fb_fill_rrect_aa(cx, yy, cw, bh, 10, 0xFF3A1216u);
+            char q[220]; q[0] = 0; cat(q, "\302\277Quitar ", sizeof q); num(q, sizeof q, g_dup_sobran); cat(q, g_dup_sobran == 1 ? " ROM?" : " ROM?", sizeof q);
+            tx(cx + 16, yy + 10, 26, q, 16, 0x00FFFFFFu, WF_BOLD);
+            parrafo(cx + 16, yy + 40, cw - 32, "Las de Mi unidad van a la Papelera (se pueden recuperar); las de un pendrive se borran para siempre. Tus partidas guardadas no se tocan.", 12, 0x00FCA5A5u, 3);
+            ibtn(cx + 16, yy + bh - 40, 0, I_CERRAR, "S\303\255, quitar", "Quitar las ROM repetidas", 0, A_COL_SI, 0x00FCA5A5u);
+            ibtn(cx + 180, yy + bh - 40, 0, I_ATRAS, "Cancelar", "No quitar nada", 0, A_COL_NO, 0);
+            yy += bh + 14;
+        } else {
+            char b[60]; b[0] = 0; cat(b, "Quitar ", sizeof b); num(b, sizeof b, g_dup_sobran); cat(b, " ROM repetidas", sizeof b);
+            ibtn(cx, yy, 0, I_CERRAR, b, "Quitar las que no se quedan (antes se pregunta)", 0, A_COL_QUITA, 0x00FCA5A5u); yy += 44;
+        }
+        if (g_col_msg[0]) yy += parrafo(cx, yy, cw, g_col_msg, 13, 0x0086EFACu, 3) + 10;
+        int top = yy, alto = y + h - 12 - top;
+        static int total_ant; { int tope = total_ant - alto; if (tope < 0) tope = 0; if (g_col_scroll > tope) g_col_scroll = tope; if (g_col_scroll < 0) g_col_scroll = 0; }
+        struct recorte rc_ = clip_mete(x, top, w, alto);
+        yy = top - g_col_scroll;
+        for (int g = 0; g < g_dup_ng; g++) {
+            int ng = g_dup_ini[g + 1] - g_dup_ini[g], gh = 30 + ng * 30 + 10;
+            if (yy + gh >= top && yy < top + alto) {
+                int l0 = g_dup_queda[g]; char t[120], tmp[96];
+                if (g_lib[l0].cat >= 0) cpy(t, jt_juego(g_lib[l0].cat)->titulo, sizeof t); else { limpia_nombre(g_lib[l0].nombre, tmp, sizeof tmp); cpy(t, tmp, sizeof t); }
+                const struct jt_ficha_consola *fc = jt_consola(g_lib[l0].jt); if (fc) { cat(t, "  \302\267  ", sizeof t); cat(t, fc->nombre, sizeof t); }
+                fb_fill_rrect_aa(cx, yy, cw, gh - 6, 8, 0x66000000u);
+                tx_corto(cx + 14, yy + 4, cw - 28, 24, t, 13, 0x00FFFFFFu, WF_BOLD);
+                for (int i = 0; i < ng; i++) {
+                    int l = g_dup_ord[g_dup_ini[g] + i], ry = yy + 30 + i * 30, sel = l == g_dup_queda[g];
+                    if (sel) fb_fill_circle(cx + 24, ry + 14, 6, 0x0022C55Eu); else { fb_fill_circle(cx + 24, ry + 14, 6, 0x00445066u); fb_fill_circle(cx + 24, ry + 14, 4, 0x00141B2Bu); }
+                    char sz[24]; tam_txt(g_lib[l].tam, sz, sizeof sz); int sw_ = tw(sz, 11, 0);
+                    tx_corto(cx + 40, ry, cw - 70 - sw_, 28, g_lib[l].ruta, 12, sel ? 0x0086EFACu : K_TXT, sel ? WF_BOLD : 0);
+                    txc(cx + cw - 16 - sw_, ry, sw_ + 2, 28, sz, 11, K_DIM, 0);
+                    hit(cx + 8, ry, cw - 16, 28, H_BOTON, A_COL_DUP0 + l);
+                    if (g_nh > 0) g_tip[g_nh - 1] = sel ? "Esta es la que se queda" : "Quedarse con esta";
+                }
+            }
+            yy += gh;
+        }
+        clip_saca(rc_);
+        total_ant = yy - (top - g_col_scroll);
+    }
+}
+/* "megadrive juegoteca duplicados" las lista; "... duplicados quita" quita las que no se quedan (sin preguntar: lo pide la orden) */
+static int dup_orden(const char *r, char *o, uint32_t max)
+{
+    if (lib_buscando()) { cat(o, "Est\303\241 buscando ROM: espera a que acabe.\n", (int)max); return 1; }
+    if (palabra(r, "quita") || palabra(r, "quitar") || palabra(r, "borra")) {
+        int s = g_dup_sobran, pap, mal, n = s ? dup_quita(&pap, &mal) : (pap = mal = 0);
+        if (!s) { cat(o, "No hay ROM repetidas.\n", (int)max); return 1; }
+        num(o, (int)max, n); cat(o, n == 1 ? " ROM quitada" : " ROM quitadas", (int)max);
+        if (pap) { cat(o, " (", (int)max); num(o, (int)max, pap); cat(o, " en la Papelera)", (int)max); }
+        if (mal) { cat(o, "; ", (int)max); num(o, (int)max, mal); cat(o, " no se pudieron quitar", (int)max); }
+        cat(o, ".\n", (int)max); return 1;
+    }
+    if (!g_dup_ng) { cat(o, "No hay ROM repetidas: cada juego est\303\241 una sola vez.\n", (int)max); return 1; }
+    for (int g = 0; g < g_dup_ng && sl(o) + 300 < max; g++) {
+        int l0 = g_dup_queda[g]; char tmp[96];
+        cat(o, g_lib[l0].cat >= 0 ? jt_juego(g_lib[l0].cat)->titulo : (limpia_nombre(g_lib[l0].nombre, tmp, sizeof tmp), tmp), (int)max); cat(o, ":\n", (int)max);
+        for (int i = g_dup_ini[g]; i < g_dup_ini[g + 1]; i++) { int l = g_dup_ord[i]; cat(o, l == l0 ? "  se queda  " : "  sobra     ", (int)max); cat(o, g_lib[l].ruta, (int)max); cat(o, "\n", (int)max); }
+    }
+    num(o, (int)max, g_dup_ng); cat(o, g_dup_ng == 1 ? " juego con ROM repetidas, " : " juegos con ROM repetidas, ", (int)max);
+    num(o, (int)max, g_dup_sobran); cat(o, " de sobra. Para quitarlas: megadrive juegoteca duplicados quita (las de Mi unidad van a la Papelera).\n", (int)max);
+    return 1;
+}
+
