@@ -555,6 +555,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   Makefile). Deben dar los mismos bits: `test_f64_hw_845`. En QEMU TCG el SSE no acelera; medir con `navegador velocidad`.  <!-- SOMA_845_F64_HW -->
 - **846** Lexico JS por tablas (`lx_init` en `web_js_parse.c`): si se anade un operador o palabra reservada, va en PUNCTS/KW y las
   tablas salen solas (maximo 8 por primer caracter). Cambios en el analizador: `test_lexer_846` (huella de 10 000 arboles).  <!-- SOMA_846_LEXER_RAPIDO -->
+- **847** `bin_op` tiene dos niveles de enteros (30 bits y 53 bits) antes de f64. Si se toca: `test_enteros_847` (contra V8,
+  `tests/gen_enteros_847.py` lo regenera con node).  <!-- SOMA_847_ENTEROS_53 -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-660 documentos.
+661 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 847 | [cuentas con enteros grandes (hasta 2^53) sin pasar por coma flotante](PARCHE_847_ENTEROS_53.md) |
 | 846 | [el analizador de JavaScript lee los scripts un 30 % más rápido](PARCHE_846_LEXER_RAPIDO.md) |
 | 845 | [los números de JavaScript van por el procesador (SSE2) en el navegador](PARCHE_845_F64_HW.md) |
 | 844 | [el navegador decodifica JPEG y PNG más rápido (mismos píxeles)](PARCHE_844_IMAGENES_RAPIDAS.md) |

@@ -772,11 +772,28 @@ static inline int f64_es_int(f64 a, int32_t *o)
     int32_t v = (int32_t)(m >> sh);
     *o = (a >> 63) ? -v : v; return 1;
 }
+/* SOMA_847_ENTEROS_53: lo mismo para enteros de hasta 2^53 (marcas de tiempo, Date.now(), productos y restos de numeros grandes,
+ * sumas de comprobacion): fuera de |v| < 2^30 todo iba por f64. Con dos enteros exactos de |v| < 2^53 la suma, la resta, el producto
+ * que cabe en 64 bits, la division exacta, el resto y las comparaciones son exactos en int64, y jint() redondea el resultado al doble
+ * mas cercano igual que la operacion IEEE (que es el redondeo del resultado exacto). Los operadores de bits usan ToInt32 de un
+ * entero (modulo 2^32). Los ceros con signo, las fracciones y lo demas siguen por f64. */
+static inline int f64_es_int53(f64 a, int64_t *o)
+{
+    if (a == 0) { *o = 0; return 1; }
+    uint32_t e = (uint32_t)(a >> 52) & 0x7FFu;
+    if (e < 1023u || e > 1023u + 52u) return 0;
+    uint32_t sh = 52u - (e - 1023u);
+    uint64_t m = (a & 0xFFFFFFFFFFFFFull) | (1ull << 52);
+    if (sh && (m & ((1ull << sh) - 1))) return 0;
+    int64_t v = (int64_t)(m >> sh);
+    *o = (a >> 63) ? -v : v; return 1;
+}
 static jv bin_op(struct jrt *rt, int op, jv a, jv b)
 {
-    if (a.t == JT_NUM && b.t == JT_NUM) {
-        int32_t x, y;
-        if (f64_es_int(a.u.n, &x) && f64_es_int(b.u.n, &y)) {
+    int64_t X, Y;
+    if (a.t == JT_NUM && b.t == JT_NUM && f64_es_int53(a.u.n, &X) && f64_es_int53(b.u.n, &Y)) {   /* SOMA_847: una sola extraccion */
+        if (X > -(1 << 30) && X < (1 << 30) && Y > -(1 << 30) && Y < (1 << 30)) {
+            int32_t x = (int32_t)X, y = (int32_t)Y;
             switch (op) {
             case B_ADD: return jint((int64_t)x + y);
             case B_SUB: return jint((int64_t)x - y);
@@ -795,6 +812,29 @@ static jv bin_op(struct jrt *rt, int op, jv a, jv b)
             case B_SHL: return jint((int32_t)((uint32_t)x << ((uint32_t)y & 31u)));
             case B_SHR: return jint(x >> ((uint32_t)y & 31u));
             case B_USHR: return jint((int64_t)((uint32_t)x >> ((uint32_t)y & 31u)));
+            default: break;
+            }
+        }
+        {   /* SOMA_847_ENTEROS_53 */
+            int32_t x32 = (int32_t)(uint32_t)(uint64_t)X; uint32_t c = (uint32_t)(uint64_t)Y & 31u;
+            switch (op) {
+            case B_ADD: return jint(X + Y);
+            case B_SUB: return jint(X - Y);
+            case B_MUL: { int64_t r; if (X == 0 || Y == 0 || __builtin_mul_overflow(X, Y, &r)) break; return jint(r); }
+            case B_DIV: if (Y != 0 && X != 0 && X % Y == 0) return jint(X / Y); break;
+            case B_MOD: if (Y != 0) { int64_t r = X % Y; if (!(r == 0 && X < 0)) return jint(r); } break;   /* -n % m == 0 es -0 */
+            case B_LT: return jbool(X < Y);
+            case B_GT: return jbool(X > Y);
+            case B_LE: return jbool(X <= Y);
+            case B_GE: return jbool(X >= Y);
+            case B_EQ: case B_SEQ: return jbool(X == Y);
+            case B_NE: case B_SNE: return jbool(X != Y);
+            case B_AND: return jint(x32 & (int32_t)(uint32_t)(uint64_t)Y);
+            case B_OR: return jint(x32 | (int32_t)(uint32_t)(uint64_t)Y);
+            case B_XOR: return jint(x32 ^ (int32_t)(uint32_t)(uint64_t)Y);
+            case B_SHL: return jint((int32_t)((uint32_t)x32 << c));
+            case B_SHR: return jint(x32 >> c);
+            case B_USHR: return jint((int64_t)((uint32_t)x32 >> c));
             default: break;
             }
         }

@@ -841,6 +841,7 @@ Expresiones regulares mucho más rápidas en los analizadores (marked ×7,7) y b
 Las fotos JPEG se decodifican hasta 2 veces más rápido y los PNG con un 18 % menos de trabajo, con los mismos píxeles, y banco `make banco-pagina` (844); ver `docs/PARCHE_844_IMAGENES_RAPIDAS.md`.  <!-- SOMA_844_IMAGENES_RAPIDAS -->
 El navegador opera los números de JavaScript con SSE2 (mismos bits que el software) y `navegador velocidad` mide su motor JS (845); ver `docs/PARCHE_845_F64_HW.md`.  <!-- SOMA_845_F64_HW -->
 El analizador de JavaScript del navegador trabaja un 30 % menos al cargar bibliotecas, con el mismo árbol (846); ver `docs/PARCHE_846_LEXER_RAPIDO.md`.  <!-- SOMA_846_LEXER_RAPIDO -->
+Las cuentas de JavaScript con enteros de hasta 2^53 (marcas de tiempo) van con enteros de la CPU, con los mismos bits que V8 (847); ver `docs/PARCHE_847_ENTEROS_53.md`.  <!-- SOMA_847_ENTEROS_53 -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->
