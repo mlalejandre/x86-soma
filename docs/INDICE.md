@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-665 documentos.
+666 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 852 | [sin rastro negro del ratón mientras se carga (pendrive)](PARCHE_852_RASTRO_RATON.md) |
 | 851 | [el navegador usa la memoria del equipo (YouTube en un portátil de 16 GiB)](PARCHE_851_MEMORIA_GRANDE.md) |
 | 850 | [los scripts enormes (YouTube) se analizan con 4 veces menos memoria](PARCHE_850_SCRIPTS_ENORMES.md) |
 | 849 | [https en el portátil aunque el navegador se abra antes de tener red](PARCHE_849_RED_ACTUAL.md) |

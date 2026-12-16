@@ -1433,6 +1433,7 @@ test:
 	python3 tests/test_fm_trabajo_762.py   # SOMA_762_MOTOR_ARCHIVOS: Archivos copia y mueve en segundo plano (SOMA_763: faltaba en make test)
 	python3 tests/test_fm_seleccion_763.py   # SOMA_763_SELECCION_MULTIPLE: Archivos con varios a la vez
 	python3 tests/test_arrastre_764.py   # SOMA_764_ARRASTRAR: arrastrar y soltar
+	python3 tests/test_rastro_852.py   # SOMA_852_RASTRO_RATON: sin rastro negro del puntero mientras se carga
 	python3 tests/test_memoria_851.py   # SOMA_851_MEMORIA_GRANDE: el monton del navegador en la reserva alta, hasta 3 GiB
 	python3 tests/test_scripts_grandes_842.py   # SOMA_842_SCRIPTS_GRANDES: scripts de mas de 2 MiB enteros
 	python3 tests/test_hilos_841.py   # SOMA_841_HILOS: hilos en el navegador

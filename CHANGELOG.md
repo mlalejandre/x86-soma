@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_852_RASTRO_RATON -->
+### El ratón ya no deja rastro negro mientras se carga (852)
+- Mientras una aplicación lee del pendrive, mover el ratón dejaba un rastro negro unos milisegundos: el puntero reponía lo que tapaba
+  con una imagen a medio pintar. Ahora repone lo que de verdad había en pantalla. Ver `docs/PARCHE_852_RASTRO_RATON.md`.
+
 <!-- SOMA_851_MEMORIA_GRANDE -->
 ### Navegador: usa la memoria del equipo (851)
 - El montón del navegador salía de los 512 MiB bajos que comparte todo el núcleo y tenía un tope de 768 MiB: en un portátil de 16 GiB

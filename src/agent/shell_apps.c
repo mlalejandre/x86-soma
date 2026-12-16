@@ -366,7 +366,11 @@ static int cmd_ejecutar(const char *args, char *out_buf, uint32_t max_out)
 /* SOMA_154_T480S: "pantalla" */
 static int cmd_pantalla(const char *args, char *out_buf, uint32_t max_out)
 {
-    (void)args; uint32_t p = 0;
+    uint32_t p = 0;
+    while (args && *args == ' ') args++;
+    if (args && args[0] == 'r' && args[1] == 'a' && args[2] == 's') {   /* SOMA_852_RASTRO_RATON: "pantalla rastro" */
+        char r[96]; fb_rastro_prueba(r, sizeof r); kprint("pantalla rastro: "); kprint(r); kprint("\n"); soma_str_put(out_buf, max_out, &p, r); return 1;
+    }
     bootfb_print_info();
     soma_str_put(out_buf, max_out, &p, "");
     return 1;

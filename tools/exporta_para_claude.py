@@ -166,6 +166,7 @@ TEMAS = {
                    "tests/test_red_actual_849.c", "docs/PARCHE_849_*.md",   # SOMA_849_RED_ACTUAL
                    "tests/test_scripts_enormes_850.c", "docs/PARCHE_850_*.md",   # SOMA_850_SCRIPTS_ENORMES
                    "tests/test_memoria_851.py", "docs/PARCHE_851_*.md",   # SOMA_851_MEMORIA_GRANDE
+                   "tests/test_rastro_852.py", "docs/PARCHE_852_*.md",   # SOMA_852_RASTRO_RATON
                    "tools/juegoteca_catalogo.py", "docs/PARCHE_714_JUEGOTECA_COMPLETA.md",
                    "src/apps/tms9918.[ch]", "src/apps/sn76489.[ch]", "src/apps/sg.[ch]", "tests/*sg_*703*", "tests/asm/*", "tools/ihx_a_bin.py", "tools/rom_prueba_py.py", "docs/PARCHE_703_SG1000.md",
                    "src/apps/coleco.[ch]", "tests/*coleco_704*", "tests/cv_*704*", "docs/PARCHE_704_COLECOVISION.md",

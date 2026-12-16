@@ -122,6 +122,13 @@ static int     cursor_visible = 0;
 static int32_t cursor_drawn_x = -1;
 static int32_t cursor_drawn_y = -1;
 static int     cursor_drawn_visible = 0;
+/* SOMA_852_RASTRO_RATON: lo que hay debajo del puntero en la pantalla (lo que se volco), guardado al pintarlo. El puntero de rescate
+ * (fb_cursor_rescate, que lo mueve mientras la aplicacion esta ocupada) reponia el sitio viejo con el bufer de atras: si la
+ * aplicacion estaba a medio pintar (habia borrado su ventana y esperaba al pendrive para seguir), quedaba un rastro negro hasta el
+ * siguiente volcado. Ahora repone esto y, para el sitio nuevo, lee la pantalla. */
+#define CUR_BAJO_MAX 64
+static uint32_t cur_bajo[CUR_BAJO_MAX * CUR_BAJO_MAX];
+static int32_t cur_bajo_x, cur_bajo_y, cur_bajo_w, cur_bajo_h; static int cur_bajo_ok;
 
 /* SOMA_225_AJUSTES: resolucion de trabajo (Ajustes > Pantalla). La interfaz dibuja a una resolucion logica (fb_cur_w x fb_cur_h) y al
  * volcar se escala con filtro bilineal a la de la pantalla (fb_hw_w x fb_hw_h). Funciona igual con la pantalla del firmware (T480s, sin
@@ -1234,6 +1241,15 @@ static void fb_present_real(void)
         if (fb_acc_lupa && !fb_sin_capas()) lupa_pinta(0, cursor_pos_x + cursor_hot_x, cursor_pos_y + cursor_hot_y);   /* SOMA_601 */
         /* 2. Superponer el cursor en VRAM sin tocar el backbuffer */
         if (cursor_visible && cursor_overlay_img && cursor_overlay_w > 0 && cursor_overlay_h > 0) {
+            int guarda = cursor_overlay_w <= CUR_BAJO_MAX && cursor_overlay_h <= CUR_BAJO_MAX;   /* SOMA_852 */
+            cur_bajo_ok = 0;
+            if (guarda) {
+                for (int32_t r = 0; r < cursor_overlay_h; ++r) for (int32_t c = 0; c < cursor_overlay_w; ++c) {
+                    int32_t vx = cursor_pos_x + c, vy = cursor_pos_y + r;
+                    cur_bajo[r * cursor_overlay_w + c] = vx >= 0 && vy >= 0 && vx < (int32_t)fb_cur_w && vy < (int32_t)fb_cur_h ? fb_backbuffer[(uint32_t)(vy * (int32_t)fb_cur_w + vx)] : 0;
+                }
+                cur_bajo_x = cursor_pos_x; cur_bajo_y = cursor_pos_y; cur_bajo_w = cursor_overlay_w; cur_bajo_h = cursor_overlay_h; cur_bajo_ok = 1;
+            }
             for (int32_t r = 0; r < cursor_overlay_h; ++r) {
                 int32_t vy = cursor_pos_y + r;
                 if (vy < 0 || vy >= (int32_t)fb_cur_h) continue;
@@ -1327,7 +1343,26 @@ int fb_cursor_rescate(int32_t x, int32_t y)
     if (__atomic_exchange_n(&fb_vram_llave, 1, __ATOMIC_ACQUIRE)) return 0;   /* volcando: lo pinta el volcado */
     int32_t nx = x - cursor_hot_x, ny = y - cursor_hot_y;
     if (cursor_drawn_visible && nx == cursor_drawn_x && ny == cursor_drawn_y) { vram_suelta(); return 1; }
-    if (cursor_drawn_visible) {                                       /* lo que tapaba, como estaba */
+    /* SOMA_852_RASTRO_RATON: con la copia de lo que habia debajo (y la pantalla con formato propio), nada sale del bufer de atras */
+    int bajo = FB_HW_NATIVE() && cur_bajo_ok && cursor_drawn_visible && cur_bajo_x == cursor_drawn_x && cur_bajo_y == cursor_drawn_y &&
+               cur_bajo_w == cursor_overlay_w && cur_bajo_h == cursor_overlay_h;
+    if (bajo) {
+        for (int32_t r = 0; r < cur_bajo_h; ++r) {
+            int32_t vy = cur_bajo_y + r; if (vy < 0 || vy >= (int32_t)fb_cur_h) continue;
+            for (int32_t c = 0; c < cur_bajo_w; ++c) {
+                int32_t vx = cur_bajo_x + c; if (vx < 0 || vx >= (int32_t)fb_cur_w) continue;
+                uint32_t off = (uint32_t)(vy * (int32_t)fb_cur_w + vx); fb_vram[off] = cur_bajo[r * cur_bajo_w + c];
+            }
+            int32_t a = cur_bajo_x < 0 ? 0 : cur_bajo_x, b = cur_bajo_x + cur_bajo_w > (int32_t)fb_cur_w ? (int32_t)fb_cur_w : cur_bajo_x + cur_bajo_w;
+            if (b > a) FB_SYNC(&fb_vram[(uint32_t)(vy * (int32_t)fb_cur_w + a)], (size_t)(b - a) * 4);
+        }
+        for (int32_t r = 0; r < cursor_overlay_h; ++r) for (int32_t c = 0; c < cursor_overlay_w; ++c) {   /* lo que hay en el sitio nuevo */
+            int32_t vx = nx + c, vy = ny + r;
+            cur_bajo[r * cursor_overlay_w + c] = vx >= 0 && vy >= 0 && vx < (int32_t)fb_cur_w && vy < (int32_t)fb_cur_h ? fb_vram[(uint32_t)(vy * (int32_t)fb_cur_w + vx)] : 0;
+        }
+        cur_bajo_x = nx; cur_bajo_y = ny;
+    } else if (cursor_drawn_visible) {                                /* lo que tapaba, como estaba */
+        cur_bajo_ok = 0;
         int32_t x0 = cursor_drawn_x < 0 ? 0 : cursor_drawn_x, y0 = cursor_drawn_y < 0 ? 0 : cursor_drawn_y;
         int32_t x1 = cursor_drawn_x + cursor_overlay_w, y1 = cursor_drawn_y + cursor_overlay_h;
         if (x1 > (int32_t)fb_cur_w) x1 = (int32_t)fb_cur_w;
@@ -1348,7 +1383,7 @@ int fb_cursor_rescate(int32_t x, int32_t y)
             uint32_t fg = cursor_overlay_img[r * cursor_overlay_w + c];
             if ((fg >> 24) == 0) continue;
             uint32_t off = (uint32_t)(vy * (int32_t)fb_cur_w + vx);
-            uint32_t px = acc_px(fb_blend_color(fb_backbuffer[off], fg));
+            uint32_t px = acc_px(fb_blend_color(bajo ? cur_bajo[r * cursor_overlay_w + c] : fb_backbuffer[off], fg));   /* SOMA_852 */
             if (!FB_HW_NATIVE()) { fb_hw_put_span(vx, vy, &px, 1); continue; }
             fb_vram[off] = px;
             FB_SYNC(&fb_vram[off], 4);
@@ -1358,6 +1393,41 @@ int fb_cursor_rescate(int32_t x, int32_t y)
     fb_rescates++;
     vram_suelta();
     return 1;
+}
+/* SOMA_852_RASTRO_RATON: "pantalla rastro": se vuelca un cuadro de color con el puntero encima, se borra el cuadro en el bufer de
+ * atras sin volcarlo (la aplicacion a medio pintar) y se mueve el puntero con el rescate: donde estaba tiene que quedar el color,
+ * no el negro. Al acabar se repone todo y se vuelca. */
+int fb_rastro_prueba(char *o, uint32_t cap)
+{
+    const char *r = 0;
+    if (!fb_mapped || !fb_backbuffer || !cursor_overlay_img || cursor_overlay_w <= 0 || !FB_HW_NATIVE() || fb_user_owned || fb_acc_filtro || fb_acc_lupa) r = "SE OMITE (sin pantalla propia)";
+#if defined(__x86_64__)
+    if (fb_sc_on) r = "SE OMITE (pantalla escalada)";
+#endif
+    if (!r && (fb_cur_w < 400 || fb_cur_h < 300)) r = "SE OMITE (pantalla pequena)";
+    if (r) { uint32_t k = 0; while (r[k] && k + 1 < cap) { o[k] = r[k]; k++; } if (cap) o[k] = 0; return 1; }
+    enum { X0 = 120, Y0 = 120, LADO = 160 };
+    static uint32_t guarda[LADO * LADO];
+    const uint32_t COL = 0x00336699u;
+    int vis = cursor_visible; int32_t px = cursor_pos_x, py = cursor_pos_y;
+    for (int y = 0; y < LADO; y++) for (int x = 0; x < LADO; x++) { uint32_t off = (uint32_t)((Y0 + y) * (int32_t)fb_cur_w + X0 + x); guarda[y * LADO + x] = fb_backbuffer[off]; fb_backbuffer[off] = COL; }
+    fb_cursor_show(X0 + 20 + cursor_hot_x, Y0 + 20 + cursor_hot_y); fb_damage(X0, Y0, LADO, LADO); fb_present();
+    int32_t vx = cursor_drawn_x, vy = cursor_drawn_y;
+    for (int y = 0; y < LADO; y++) for (int x = 0; x < LADO; x++) fb_backbuffer[(uint32_t)((Y0 + y) * (int32_t)fb_cur_w + X0 + x)] = 0;   /* a medio pintar */
+    int movido = fb_cursor_rescate(X0 + 100 + cursor_hot_x, Y0 + 100 + cursor_hot_y);
+    int malos = 0, total = 0;
+    for (int y = 0; y < cursor_overlay_h; y++) for (int x = 0; x < cursor_overlay_w; x++) {
+        int32_t ax = vx + x, ay = vy + y; if (ax < X0 || ay < Y0 || ax >= X0 + LADO || ay >= Y0 + LADO) continue;
+        total++; if ((fb_vram[(uint32_t)(ay * (int32_t)fb_cur_w + ax)] & 0x00FFFFFFu) != COL) malos++;
+    }
+    for (int y = 0; y < LADO; y++) for (int x = 0; x < LADO; x++) fb_backbuffer[(uint32_t)((Y0 + y) * (int32_t)fb_cur_w + X0 + x)] = guarda[y * LADO + x];
+    cursor_pos_x = px; cursor_pos_y = py; cursor_visible = vis; fb_damage(X0, Y0, LADO, LADO); fb_present();
+    const char *t = !movido ? "SE OMITE (el escritorio volcaba)" : malos ? "MAL: rastro negro donde estaba el puntero" : "BIEN: sin rastro";
+    uint32_t k = 0; while (t[k] && k + 1 < cap) { o[k] = t[k]; k++; }
+    if (movido && malos && k + 24 < cap) { o[k++] = ' '; o[k++] = '('; uint32_t v = (uint32_t)malos; char d[12]; int n = 0; do { d[n++] = (char)('0' + v % 10); v /= 10; } while (v); while (n) o[k++] = d[--n];
+        const char *de = " de "; while (*de) o[k++] = *de++; v = (uint32_t)total; n = 0; do { d[n++] = (char)('0' + v % 10); v /= 10; } while (v); while (n) o[k++] = d[--n]; o[k++] = ')'; }
+    if (cap) o[k] = 0;
+    return movido && !malos;
 }
 void fb_cursor_pintado(int32_t *x, int32_t *y) { *x = cursor_drawn_x + cursor_hot_x; *y = cursor_drawn_y + cursor_hot_y; }   /* SOMA_816 */
 

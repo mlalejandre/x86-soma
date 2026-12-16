@@ -157,6 +157,7 @@ void fb_cursor_show(int32_t x, int32_t y);
 void fb_halo(int i, int on, int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, uint32_t rgb, uint32_t fase16, const int32_t (*ex)[4], int nex);
 int  fb_halo_activos(void);
 void fb_cursor_hide(void);
+int  fb_rastro_prueba(char *o, uint32_t cap);   /* SOMA_852_RASTRO_RATON: "pantalla rastro" */
 int  fb_cursor_rescate(int32_t x, int32_t y);   /* SOMA_816_RATON_PRIMERO: mover el puntero sin esperar al escritorio */
 void fb_cursor_pintado(int32_t *x, int32_t *y); /* SOMA_816: donde esta pintado (el punto activo) */
 
