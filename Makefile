@@ -1420,6 +1420,7 @@ test:
 	python3 tests/test_fm_trabajo_762.py   # SOMA_762_MOTOR_ARCHIVOS: Archivos copia y mueve en segundo plano (SOMA_763: faltaba en make test)
 	python3 tests/test_fm_seleccion_763.py   # SOMA_763_SELECCION_MULTIPLE: Archivos con varios a la vez
 	python3 tests/test_arrastre_764.py   # SOMA_764_ARRASTRAR: arrastrar y soltar
+	python3 tests/test_trackpad_rescate_837.py   # SOMA_837_TRACKPAD_RESCATE: el trackpad PS/2 con el escritorio ocupado
 	python3 tests/test_fisico_835.py   # SOMA_835_FISICO: tu coleccion en fisico
 	python3 tests/test_caratulas_todas_834.py   # SOMA_834_CARATULAS_TODAS: la busqueda de caratulas sigue hasta el final
 	python3 tests/test_wasm_833.py   # SOMA_833_WASM: WebAssembly en el navegador

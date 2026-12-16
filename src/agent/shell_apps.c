@@ -655,7 +655,7 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
     else if (args && args[0] == 'r' && args[1] == 'e' && args[2] == 's' && args[3] == 'c' && args[4] == 'a') {   /* SOMA_816_RATON_PRIMERO: escritorio rescate [on|off|prueba] */
         extern int gui_rescate_on, gui_rescate_prueba(char *o, uint32_t cap); extern uint32_t gui_rescates;
         const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
-        if (q[0] == 'p') { static char o[200]; (void)gui_rescate_prueba(o, sizeof o); kprint(o); }
+        if (q[0] == 'p') { static char o[200]; o[0] = 0; if (q[1] == 's') { o[0] = 'p'; o[1] = 0; } (void)gui_rescate_prueba(o, sizeof o); kprint(o); }   /* SOMA_837: escritorio rescate ps2 */
         else {
             if (q[0] == 'o' && q[1] == 'f') gui_rescate_on = 0; else if (q[0] == 'o' && q[1] == 'n') gui_rescate_on = 1;
             kprint(gui_rescate_on ? "escritorio: el puntero se mueve aunque el escritorio este ocupado (escritorio rescate off para quitarlo); veces: "

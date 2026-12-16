@@ -340,10 +340,11 @@ static void aux_enqueue(uint8_t b)
     if (nx == auxq_tail) { g_aux_drops++; return; }
     auxq[auxq_head] = b; auxq_t[auxq_head] = (uint32_t)timer_get_uptime_ms(); auxq_head = nx;
 }
+void gui_raton_rescate(void);                                    /* SOMA_816_RATON_PRIMERO (gui.c) */
 void i8042_service(void)
 {
     if (!g_ready || g_busy) return;
-    unsigned long fl;
+    unsigned long fl; int aux = 0;
     I8042_IRQ_SAVE(fl);
     for (int n = 0; n < 32; n++) {
         uint8_t st = inb(0x64);
@@ -351,13 +352,33 @@ void i8042_service(void)
         uint8_t b = inb(0x60);
         if (st & (ST_TIMEOUT | ST_PARITY)) { g_err_bytes++; continue; }   /* byte corrupto: Linux tambien lo descarta */
         if (st & ST_AUX) {
-            aux_enqueue(b);
+            aux_enqueue(b); aux = 1;
         } else {
             g_kbd_bytes++;
             keyboard_inject_scancode(b);
         }
     }
     I8042_IRQ_RESTORE(fl);
+    if (aux) gui_raton_rescate();                                /* SOMA_837_TRACKPAD_RESCATE: si el escritorio esta ocupado, el puntero
+                                                                  * se mueve igual (como el USB desde el 816); si no, no hace nada */
+}
+/* SOMA_837_TRACKPAD_RESCATE: mirar la cola sin sacar nada (mouse_sombra calcula a donde iran los paquetes que esperan) */
+int i8042_aux_peek(uint32_t i, uint8_t *b, uint32_t *t_ms)
+{
+    uint32_t tl = auxq_tail, hd = auxq_head;
+    uint32_t n = (hd + AUXQ - tl) % AUXQ;
+    if (i >= n) return 0;
+    uint32_t k = (tl + i) % AUXQ;
+    *b = auxq[k]; if (t_ms) *t_ms = auxq_t[k];
+    return 1;
+}
+void i8042_aux_prueba(const uint8_t *b, int n)
+{
+    unsigned long fl;
+    I8042_IRQ_SAVE(fl);
+    for (int i = 0; i < n; i++) aux_enqueue(b[i]);
+    I8042_IRQ_RESTORE(fl);
+    gui_raton_rescate();
 }
 
 static volatile uint32_t g_irq_count;   /* SOMA_155D: si llegan IRQ 1/12 no hace falta leer el puerto en cada consulta */

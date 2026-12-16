@@ -611,7 +611,11 @@ void gui_raton_rescate(void)
 /* 'escritorio rescate prueba': como al leer una ROM del USB. El hilo del escritorio se queda ocupado 120 ms sin dar la vuelta y,
  * mientras, le llega el raton (como cuando espera al disco USB y atiende de paso los informes del raton): el puntero tiene que
  * moverse 64 px solo, sin que el escritorio lo pinte */
-static volatile int gui_rp_pide, gui_rp_hecho;
+static volatile int gui_rp_pide, gui_rp_hecho, gui_rp_ps2;
+#if defined(__x86_64__)
+#include "i8042.h"
+int mouse_ps2_paquete(void);
+#endif
 static void gui_rescate_paron(void)                         /* en el bucle del escritorio */
 {
     if (!gui_rp_pide) return;
@@ -619,17 +623,32 @@ static void gui_rescate_paron(void)                         /* en el bucle del e
     for (int i = 0; i < 12; i++) {
         uint64_t t = timer_get_uptime_ms();
         while (timer_get_uptime_ms() - t < 10u) __asm__ volatile ("" ::: "memory");   /* ocupado de verdad: sin ceder */
-        if (i >= 4) mouse_inject(8, 0, mouse_left_held() ? 1 : 0, 0);
+        if (i < 4) continue;
+#if defined(__x86_64__)
+        if (gui_rp_ps2) {                                   /* SOMA_837_TRACKPAD_RESCATE: un paquete PS/2 de 8 px a la derecha, por la cola */
+            uint8_t p[4] = { (uint8_t)(0x08 | (mouse_left_held() ? 1 : 0)), 8, 0, 0 };
+            i8042_aux_prueba(p, mouse_ps2_paquete());
+            continue;
+        }
+#endif
+        mouse_inject(8, 0, mouse_left_held() ? 1 : 0, 0);
     }
     gui_rp_hecho = 1;
 }
 int gui_rescate_prueba(char *o, uint32_t cap)
 {
+    int pide_ps2 = cap > 1 && o[0] == 'p';                    /* SOMA_837: o = "p" pide la prueba por la cola PS/2 */
     uint32_t p = 0; if (cap) o[0] = 0;
     #define RP(t) do { const char *s_ = (t); while (*s_ && p + 1 < cap) o[p++] = *s_++; if (cap) o[p] = 0; } while (0)
     if (!gui_desktop_live) { RP("rescate: hace falta el escritorio\n"); return -1; }
     int32_t x0, y0, x1, y1; fb_cursor_pintado(&x0, &y0);
     uint32_t r0 = gui_rescates;
+#if defined(__x86_64__)
+    gui_rp_ps2 = pide_ps2;
+    if (gui_rp_ps2 && i8042_touchpad_abs()) { RP("rescate ps2: el trackpad esta en modo absoluto (gestos); esta prueba es para el modo relativo\n"); return -1; }
+#else
+    (void)pide_ps2; (void)gui_rp_ps2;
+#endif
     gui_rp_hecho = 0; gui_rp_pide = 1; gui_despierta();
     for (int k = 0; k < 300 && !gui_rp_hecho; k++) thread_sleep(10);
     fb_cursor_pintado(&x1, &y1);                            /* antes de que el escritorio vuelva a pintarlo */

@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-650 documentos.
+651 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 837 | [el puntero del trackpad también se mueve con el escritorio ocupado](PARCHE_837_TRACKPAD_RESCATE.md) |
 | 836 | [las fuentes siempre en el módulo de arranque; el disco, solo de respaldo](PARCHE_836_FUENTES_RESPALDO.md) |
 | 835 | [tu colección en físico](PARCHE_835_FISICO.md) |
 | 834 | [la búsqueda de carátulas sigue hasta el final](PARCHE_834_CARATULAS_TODAS.md) |

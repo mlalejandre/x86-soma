@@ -532,6 +532,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   (lo leen versiones anteriores). Las acciones nuevas de la Juegoteca, dentro de `A_JT_TENGO..A_JT_SIG` y por debajo de 100.  <!-- SOMA_835_FISICO -->
 - **836** las fuentes llegan en el modulo de arranque (x86_64 GRUB; aarch64 en `SOMA_SRCFS_MOD_ADDR`): la region SRCFS del disco es
   solo respaldo. No sacar archivos a `SRCFS_LOW_PRIORITY` para que quepan: no hace falta.  <!-- SOMA_836_FUENTES_RESPALDO -->
+- **837** `ps2_pendiente` repite el marco de paquetes y la aceleracion de `mouse_poll_raw`/`syn_poll` sobre copias: si cambia uno,
+  cambiar el otro (si no, el puntero salta al volver el escritorio).  <!-- SOMA_837_TRACKPAD_RESCATE -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

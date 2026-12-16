@@ -11,6 +11,8 @@ void i8042_tick(uint64_t ticks);                    /* desde el reloj (1 kHz): r
 int  i8042_aux_get(uint8_t *b, uint64_t *t_ms);     /* siguiente byte del raton/trackpad (1) o nada (0) */
 int  i8042_aux_present(void);
 int  i8042_aux_pending(void);                       /* SOMA_405_ENTRADA_ATENTA: 1 si hay bytes del raton sin leer (no los saca) */
+int  i8042_aux_peek(uint32_t i, uint8_t *b, uint32_t *t_ms);   /* SOMA_837_TRACKPAD_RESCATE: el byte i de la cola sin sacarlo (1) o nada (0) */
+void i8042_aux_prueba(const uint8_t *b, int n);     /* SOMA_837: como si llegaran del raton (orden escritorio rescate ps2) */
 int  i8042_touchpad(void);                          /* 1 si el puerto auxiliar es un trackpad Synaptics */
 int  i8042_aux_wheel(void);                         /* 1 si el raton envia paquetes IntelliMouse (rueda, 4 bytes) */
 void i8042_aux_stream(int on);                      /* activa/para el envio de movimientos (GUI) */

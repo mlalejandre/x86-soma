@@ -421,6 +421,7 @@ static int mouse_finish_packet(int32_t *out_dx, int32_t *out_dy, int *out_left_c
 }
 
 int mouse_wheel_take(void) { int w = mouse_wheel_acc; mouse_wheel_acc = 0; return w; }
+int mouse_ps2_paquete(void) { return mouse_intelli ? 4 : 3; }   /* SOMA_837: bytes de un paquete del raton PS/2 relativo */
 int mouse_right_take_click(void) { if (mouse_right_clicks > 0) { mouse_right_clicks--; return 1; } return 0; }
 
 #if defined(__x86_64__) || defined(__aarch64__)
@@ -605,11 +606,63 @@ int mouse_pendiente(void)
     return 0;
 }
 
+/* SOMA_837_TRACKPAD_RESCATE: el movimiento de los paquetes PS/2 que esperan en la cola (el trackpad del ThinkPad, un raton PS/2),
+ * sin sacarlos ni tocar nada: se repite lo que hara el escritorio al leerlos (el marco de los paquetes, la aceleracion del
+ * trackpad en modo relativo o los gestos de Synaptics en modo absoluto) sobre COPIAS de su estado. Asi, cuando el escritorio
+ * vuelve y los lee de verdad, llega al mismo sitio y el puntero no salta. */
+static void ps2_pendiente(int32_t *ox, int32_t *oy)
+{
+    *ox = 0; *oy = 0;
+#ifdef __x86_64__
+    uint8_t b; uint32_t t, tl = (uint32_t)mouse_t_last;
+    if (i8042_touchpad_abs()) {
+        struct syn_state s = g_syn; struct syn_out o; uint8_t pk[6]; int n = syn_n;
+        for (int i = 0; i < 6; i++) pk[i] = syn_pkt[i];
+        for (uint32_t i = 0; i < 1024 && i8042_aux_peek(i, &b, &t); i++) {
+            if (n && t - tl > 50u) n = 0;
+            tl = t;
+            if (n == 0 && (b & 0xC8) != 0x80) continue;
+            if (n == 3 && (b & 0xC8) != 0xC0) { n = 0; continue; }
+            pk[n++] = b;
+            if (n < 6) continue;
+            n = 0; syn_process(&s, pk, t, &o); *ox += o.dx; *oy += o.dy;
+        }
+        return;
+    }
+    uint8_t pk[4]; int cyc = mouse_cycle; int32_t rx = acc_rx, ry = acc_ry; int midp = mid_prev;
+    for (int i = 0; i < 4; i++) pk[i] = mouse_packet[i];
+    for (uint32_t i = 0; i < 1024 && i8042_aux_peek(i, &b, &t); i++) {
+        if (cyc != 0 && t - tl > 50u) cyc = 0;
+        tl = t;
+        if (cyc == 0) { if (!(b & 0x08)) continue; pk[0] = b; cyc = 1; continue; }
+        if (cyc == 1) { pk[1] = b; cyc = 2; continue; }
+        if (cyc == 2) { pk[2] = b; if (mouse_intelli) { cyc = 3; continue; } }
+        cyc = 0;
+        if (pk[0] & 0xC0) continue;
+        int32_t dx = pk[1], dy = pk[2];
+        if (pk[0] & 0x10) dx |= (int32_t)0xFFFFFF00;
+        if (pk[0] & 0x20) dy |= (int32_t)0xFFFFFF00;
+        if (i8042_touchpad()) {                                    /* como touchpad_shape, con copias */
+            if (pk[0] & 0x04) { midp = 1; continue; }              /* boton central: desplazamiento, no mueve */
+            midp = 0;
+            int32_t ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy, v = ax > ay ? ax : ay;
+            if (v > 20) v = 20;
+            int32_t f = 256 + v * 24;
+            if (fb_get_width() >= 2400u) f = f * 3 / 2;
+            rx += dx * f; ry += dy * f; dx = rx / 256; dy = ry / 256; rx -= dx * 256; ry -= dy * 256;
+        }
+        *ox += dx; *oy += dy;
+    }
+    (void)midp;
+#endif
+}
 /* SOMA_816_RATON_PRIMERO: donde estara el puntero cuando el escritorio lea lo que espera (lo inyectado por el USB o el Bluetooth,
- * con la velocidad de Ajustes): lo que dibujo el escritorio mas lo pendiente. Sin clic ni rueda: eso lo atiende el escritorio */
+ * con la velocidad de Ajustes): lo que dibujo el escritorio mas lo pendiente. Sin clic ni rueda: eso lo atiende el escritorio.
+ * SOMA_837_TRACKPAD_RESCATE: y lo que espera en la cola PS/2 */
 void mouse_sombra(int32_t *x, int32_t *y)
 {
-    int32_t dx = inj_dx, dy = inj_dy;
+    int32_t pdx, pdy; ps2_pendiente(&pdx, &pdy);
+    int32_t dx = inj_dx + pdx, dy = inj_dy + pdy;
     if (g_mouse_speed != 100) { dx = dx * g_mouse_speed / 100; dy = dy * g_mouse_speed / 100; }
     *x = tac_px + dx; *y = tac_py - dy;
 }
