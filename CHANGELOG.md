@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_845_F64_HW -->
+### Navegador más rápido (3): los números de JavaScript por el procesador (845)
+- El navegador (proceso de ring 3) opera los decimales con SSE2 en vez de por software, con exactamente los mismos bits. Se nota
+  en equipos reales; en QEMU sin KVM no (emula SSE por software).
+- Nueva orden `navegador velocidad` para medir el motor JS en el navegador de verdad. Ver `docs/PARCHE_845_F64_HW.md`.
+
 <!-- SOMA_844_IMAGENES_RAPIDAS -->
 ### Navegador más rápido (2): fotos JPEG y PNG (844)
 - Decodificar un JPEG es hasta 2 veces más rápido (la conversión de color ya no divide en cada píxel) y los filtros de PNG hacen un

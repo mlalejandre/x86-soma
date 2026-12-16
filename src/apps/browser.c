@@ -4195,6 +4195,34 @@ int browser_worker_prueba(char *o, uint32_t cap)
     return ok;
 }
 
+/* SOMA_845_F64_HW: 'navegador velocidad': mide en el navegador de verdad (el proceso de ring 3) lo que tardan unas tareas tipicas de
+ * JavaScript (bucles de enteros y de decimales, trigonometria, objetos, cadenas, JSON, regex y ordenar). Cada tarea comprueba su
+ * resultado contra el de V8: si sale otro, la prueba dice MAL aunque vaya rapida. Sirve para comparar parches en QEMU y en hardware. */
+int browser_velocidad_prueba(char *o, uint32_t cap)
+{
+    if (cap) o[0] = 0;
+    static const char P[] = "<!DOCTYPE html><title>esperando</title><body><p id=r>...</p><script>"
+        "var T=[['ent',1466337392,function(){var s=0;for(var i=0;i<300000;i++){s=(s+i*7)|0}return s}],"
+        "['float',10540858,function(){var s=0;for(var i=1;i<100000;i++){s+=1/i+Math.sqrt(i)*0.5}return Math.round(s)}],"
+        "['trig',31359871,function(){var s=0;for(var i=0;i<20000;i++){s+=Math.sin(i*0.01)*Math.cos(i*0.02)+Math.atan2(i,7)}return Math.round(s*1000)}],"
+        "['obj',200003,function(){function P(x,y){this.x=x;this.y=y}P.prototype.len=function(){return this.x*this.x+this.y*this.y};var t=0;for(var i=0;i<50000;i++){var p=new P(i,i+1);t+=p.len()%7}return t}],"
+        "['cad',148889,function(){var a=[];for(var i=0;i<20000;i++)a.push('k'+i);var s=a.join(',');return s.split(',').length+s.length}],"
+        "['json',10000,function(){var a=[];for(var i=0;i<2000;i++)a.push({id:i,n:'x'+i,v:i/3,t:[1,2,3]});var n=0;for(var k=0;k<5;k++){n+=JSON.parse(JSON.stringify(a)).length}return n}],"
+        "['regex',34890,function(){var s='';for(var i=0;i<3000;i++)s+='abc '+i+' def, ';return s.replace(/(\\d+) def/g,'[$1]').length}],"
+        "['orden',100502,function(){var a=[];for(var i=0;i<20000;i++)a.push((i*7919)%100003);a.sort(function(x,y){return x-y});return a[100]+a[19999]}]];"
+        "var out=[],tot=0,mal='';setTimeout(function(){for(var k=0;k<T.length;k++){var t0=Date.now(),r=T[k][2](),d=Date.now()-t0;tot+=d;"
+        "if(r!==T[k][1])mal+=' '+T[k][0]+'='+r;out.push(T[k][0]+'='+d)}"
+        "document.title=(mal?'V845:MAL'+mal+' ':'V845:')+out.join(' ')+' total='+tot+' ms';document.getElementById('r').textContent=document.title},50)"
+        "</script></body>";
+    (void)vfs_write("/tmp/v845.html", P, sizeof P - 1);
+    gui_open_browser("file:///tmp/v845.html"); sp_espera_url("v845", 15000);
+    int ok = sp_espera_titulo("V845:", 180000) && !wu_starts(s_pg->title, "V845:MAL");
+    char *q = o; uint32_t r = cap;
+    wu_copy(q, ok ? "BIEN: " : "MAL: ", r); { uint32_t k = wu_strlen(q); q += k; r -= k; }
+    wu_copy(q, s_pg ? s_pg->title : "sin pagina", r);
+    return ok;
+}
+
 /* SOMA_833_WASM: 'navegador wasm': una pagina carga un modulo de WebAssembly (fib y hipotenusa, hecho con clang) con la API de
  * promesas, lo ejecuta y pone el resultado en el titulo. */
 int browser_wasm_prueba(char *o, uint32_t cap)

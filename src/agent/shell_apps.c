@@ -1202,6 +1202,13 @@ static int cmd_navegador(const char *args, char *out_buf, uint32_t max_out)
         soma_str_put(out_buf, max_out, &p, r);
         return 1;
     }
+    if (args && args[0] == 'v' && args[1] == 'e' && args[2] == 'l' && args[3] == 'o' && args[4] == 'c') {   /* SOMA_845_F64_HW: "navegador velocidad" */
+        int browser_velocidad_prueba(char *o, uint32_t cap); char r[300];
+        browser_velocidad_prueba(r, sizeof r);
+        kprint("navegador velocidad: "); kprint(r); kprint("\n");
+        soma_str_put(out_buf, max_out, &p, r);
+        return 1;
+    }
     if (args && args[0] == 'w' && args[1] == 'a' && args[2] == 's' && args[3] == 'm') {   /* SOMA_833_WASM: "navegador wasm" (prueba) */
         int browser_wasm_prueba(char *o, uint32_t cap); char r[200];
         browser_wasm_prueba(r, sizeof r);

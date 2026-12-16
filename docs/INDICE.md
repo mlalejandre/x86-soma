@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-658 documentos.
+659 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 845 | [los números de JavaScript van por el procesador (SSE2) en el navegador](PARCHE_845_F64_HW.md) |
 | 844 | [el navegador decodifica JPEG y PNG más rápido (mismos píxeles)](PARCHE_844_IMAGENES_RAPIDAS.md) |
 | 843 | [expresiones regulares sin buscar en vano, y banco de velocidad del motor JS](PARCHE_843_REGEX_RAPIDO.md) |
 | 842 | [scripts grandes (YouTube llegaba cortado)](PARCHE_842_SCRIPTS_GRANDES.md) |

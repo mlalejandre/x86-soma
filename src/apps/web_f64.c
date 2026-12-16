@@ -14,7 +14,7 @@ static int is_zero(f64 a) { return (a & ~SIGN) == 0; }
 
 /* desempaqueta a (e, m) con m normalizado en el bit 62; devuelve 0 si es cero */
 /* SOMA_300_CI: unpack no escribe e/m si el numero es 0; quien llama ya lo descarta, pero gcc 14 (aarch64) no lo ve y avisa: se inicializan a 0 */
-static int unpack(f64 a, int *e, uint64_t *m)
+__attribute__((unused)) static int unpack(f64 a, int *e, uint64_t *m)
 {
     int be = fexp(a); uint64_t f = a & FRAC;
     if (be == 0) {
@@ -24,7 +24,7 @@ static int unpack(f64 a, int *e, uint64_t *m)
     }
     *e = be - 1023; *m = (f | (1ULL << 52)) << 10; return 1;
 }
-static f64 rp(int sign, int e, uint64_t m, int sticky)
+__attribute__((unused)) static f64 rp(int sign, int e, uint64_t m, int sticky)
 {
     uint64_t sg = sign ? SIGN : 0;
     if (!m) return sg;
@@ -45,6 +45,38 @@ static f64 rp(int sign, int e, uint64_t m, int sticky)
     if (bits >= F64_INF) return sg | F64_INF;
     return sg | bits;
 }
+/* SOMA_845_F64_HW: en el proceso del navegador (ring 3, que guarda el estado SSE en cada cambio de hilo) web_f64.c se compila con
+ * SSE2 y las operaciones basicas van por el procesador. SSE2 redondea al mas cercano par como el codigo de software, asi que
+ * suma, resta, producto, cociente, raiz, comparaciones y conversiones dan exactamente los mismos bits (test_f64_hw_845 lo comprueba
+ * con millones de casos). Lo unico que el procesador hace distinto son los bits de un NaN: se devuelve siempre el NaN canonico, como
+ * el software. Exige MXCSR con redondeo al mas cercano y sin FTZ/DAZ (0x1F80, el estado inicial de cada proceso). El nucleo y el
+ * resto de programas siguen con el software (-mgeneral-regs-only). */
+#ifdef SOMA_F64_HW
+static inline double hw_d(f64 a) { double d; __builtin_memcpy(&d, &a, 8); return d; }
+static inline f64 hw_b(double d) { f64 a; __builtin_memcpy(&a, &d, 8); return a; }
+static inline f64 hw_c(f64 r) { return (r & ~SIGN) > F64_INF ? F64_NAN : r; }
+f64 f64_from_u64(uint64_t v) { return hw_b((double)v); }
+f64 f64_from_i64(int64_t v) { return hw_b((double)v); }
+f64 f64_add(f64 a, f64 b) { return hw_c(hw_b(hw_d(a) + hw_d(b))); }
+f64 f64_sub(f64 a, f64 b) { return hw_c(hw_b(hw_d(a) - hw_d(b))); }
+f64 f64_mul(f64 a, f64 b) { return hw_c(hw_b(hw_d(a) * hw_d(b))); }
+f64 f64_div(f64 a, f64 b) { return hw_c(hw_b(hw_d(a) / hw_d(b))); }
+int f64_eq(f64 a, f64 b) { return hw_d(a) == hw_d(b); }
+int f64_lt(f64 a, f64 b) { return hw_d(a) < hw_d(b); }
+int f64_le(f64 a, f64 b) { return hw_d(a) <= hw_d(b); }
+f64 f64_sqrt(f64 a)
+{
+    if (f64_is_nan(a)) return a;                          /* como el software: el NaN de entrada tal cual */
+    double x = hw_d(a), r;
+#if defined(__x86_64__)
+    __asm__("sqrtsd %1, %0" : "=x"(r) : "x"(x));         /* sin llamar a sqrt() (errno) */
+#else
+    r = __builtin_sqrt(x);                               /* solo en las pruebas del anfitrion (Mac con ARM) */
+#endif
+    return hw_c(hw_b(r));
+}
+#endif
+#ifndef SOMA_F64_HW
 f64 f64_from_u64(uint64_t v)
 {
     if (!v) return 0;
@@ -53,6 +85,7 @@ f64 f64_from_u64(uint64_t v)
     return rp(0, e, m, st);
 }
 f64 f64_from_i64(int64_t v) { if (v < 0) return f64_from_u64((uint64_t)0 - (uint64_t)v) | SIGN; return f64_from_u64((uint64_t)v); }
+#endif
 
 static void split(f64 a, int *e, uint64_t *m53)      /* valor = m53 * 2^(e-52) */
 {
@@ -78,6 +111,7 @@ uint32_t f64_to_u32(f64 a)
 }
 int32_t f64_to_i32(f64 a) { return (int32_t)f64_to_u32(a); }
 
+#ifndef SOMA_F64_HW
 f64 f64_add(f64 a, f64 b)
 {
     if (f64_is_nan(a) || f64_is_nan(b)) return F64_NAN;
@@ -131,6 +165,7 @@ f64 f64_div(f64 a, f64 b)
     if (q & (1ULL << 63)) { st |= (int)(q & 1); q >>= 1; } else e -= 1;
     return rp(sg, e, q, st);
 }
+#endif
 f64 f64_mod(f64 a, f64 b)
 {
     if (f64_is_nan(a) || f64_is_nan(b) || f64_is_inf(a) || is_zero(b)) return F64_NAN;
@@ -155,6 +190,7 @@ f64 f64_mod(f64 a, f64 b)
     }
     return res | (a & SIGN);
 }
+#ifndef SOMA_F64_HW
 int f64_eq(f64 a, f64 b) { if (f64_is_nan(a) || f64_is_nan(b)) return 0; if (is_zero(a) && is_zero(b)) return 1; return a == b; }
 int f64_lt(f64 a, f64 b)
 {
@@ -166,6 +202,7 @@ int f64_lt(f64 a, f64 b)
     return a < b;
 }
 int f64_le(f64 a, f64 b) { if (f64_is_nan(a) || f64_is_nan(b)) return 0; return !f64_lt(b, a); }
+#endif
 f64 f64_trunc(f64 a)
 {
     if (!f64_is_finite(a)) return a;
@@ -184,6 +221,7 @@ f64 f64_round(f64 a)
     if (fexp(a) >= 1075) return a;
     return r;
 }
+#ifndef SOMA_F64_HW
 f64 f64_sqrt(f64 a)
 {
     if (f64_is_nan(a)) return a;
@@ -203,6 +241,7 @@ f64 f64_sqrt(f64 a)
     (void)lz;
     return rp(0, e / 2 + (e < 0 && (e & 1) ? 0 : 0), r, st);
 }
+#endif
 
 /* ---------- constantes y funciones elementales ---------- */
 #define C_LN2   0x3FE62E42FEFA39EFULL

@@ -551,6 +551,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   resultado. En `web_regex.c`, `anclado`/`primeros` son por encima: si se toca el analizador de regex, `test_regex_843` (4000 contra V8).  <!-- SOMA_843_REGEX_RAPIDO -->
 - **844** Decodificar imagenes: en `web_jpeg.c` la conversion de color usa tablas por columna (`tx0`/`tax`) y caminos para 1 y 3
   componentes. Cualquier cambio en `web_jpeg.c`/`web_img.c` debe dar los mismos pixeles: `test_jpeg_rapido_844` (huellas del de antes).  <!-- SOMA_844_IMAGENES_RAPIDAS -->
+- **845** `web_f64.c` tiene dos caminos: software (nucleo, jsrun, pruebas) y SSE2 con `SOMA_F64_HW` (solo websvc, lote `f64hw` del
+  Makefile). Deben dar los mismos bits: `test_f64_hw_845`. En QEMU TCG el SSE no acelera; medir con `navegador velocidad`.  <!-- SOMA_845_F64_HW -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).
