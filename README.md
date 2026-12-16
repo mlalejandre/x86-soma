@@ -833,6 +833,7 @@ La Juegoteca apunta los juegos que tienes en físico, con su fecha y su precio d
 Las fuentes de SOMA llegan siempre en el módulo de arranque, también en aarch64 (836); ver `docs/PARCHE_836_FUENTES_RESPALDO.md`.  <!-- SOMA_836_FUENTES_RESPALDO -->
 El puntero del trackpad PS/2 se mueve aunque el escritorio esté ocupado (837); ver `docs/PARCHE_837_TRACKPAD_RESCATE.md`.  <!-- SOMA_837_TRACKPAD_RESCATE -->
 El WebAssembly del navegador admite excepciones: try/catch de C++ y Rust, `try_table` con `exnref`, `WebAssembly.Tag` y `WebAssembly.Exception` (838); ver `docs/PARCHE_838_WASM_EXCEPCIONES.md`.  <!-- SOMA_838_WASM_EXCEPCIONES -->
+El WebAssembly del navegador admite SIMD (`v128`, las 236 órdenes de SIMD fijo), comprobado orden por orden contra V8 (839); ver `docs/PARCHE_839_WASM_SIMD.md`.  <!-- SOMA_839_WASM_SIMD -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

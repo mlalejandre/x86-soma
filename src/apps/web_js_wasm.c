@@ -2,8 +2,9 @@
  *
  * Un interprete del formato binario de WebAssembly 1.0 (MVP) mas lo que los compiladores de hoy generan por defecto: varios valores
  * de vuelta (multi-value), extension de signo, conversion saturada (0xFC 0-7), memoria en bloque (memory.copy/fill/init, data.drop),
- * globales mutables importadas y tablas de funciones. No hay SIMD (0xFD) ni hilos: un modulo que los use no compila
+ * globales mutables importadas y tablas de funciones. No hay hilos ni SIMD relajado: un modulo que los use no compila
  * (CompileError) y la pagina puede caer a su version en JavaScript, como en un navegador sin ellos.
+ * SOMA_839_WASM_SIMD: SIMD fijo (v128, las 236 ordenes 0xFD), en simd(); la mitad alta de cada valor va en x->hi.
  * SOMA_838_WASM_EXCEPCIONES: excepciones (seccion de etiquetas, try/catch/catch_all/delegate/rethrow/throw de la propuesta
  * antigua, la que emiten clang y Emscripten con -fwasm-exceptions, y try_table/throw_ref con exnref de la nueva). Una funcion con
  * try se ejecuta bajo un jtry propio (wcall); atrapa() busca de dentro afuera en las etiquetas de esa funcion. Las trampas no se
@@ -43,7 +44,7 @@ struct wcatch { uint8_t k; uint32_t tag, pc, sig; };   /* SOMA_838: sig = la sig
 struct wfunc { uint32_t type; uint32_t code, end; uint32_t nloc; uint8_t *loct; struct wctl *ctl; uint32_t nctl; int ready; struct wcatch *cat; uint32_t ncat; int con_try; };
 struct wimp { char *mod, *name; uint8_t kind; uint32_t type; uint32_t min, max; uint8_t has_max, gt, gmut, reft; };
 struct wexp { char *name; uint8_t kind; uint32_t idx; };
-struct wglobd { uint8_t t, mut; uint8_t init_kind; uint64_t init; };   /* init_kind 0 constante, 1 global.get init, 2 ref.func init */
+struct wglobd { uint8_t t, mut; uint8_t init_kind; uint64_t init, inith; };   /* init_kind 0 constante, 1 global.get init, 2 ref.func init */
 struct welem { int mode; uint32_t table; uint8_t off_kind; uint64_t off; uint32_t n; uint32_t *f; };   /* mode 0 activo, 1 pasivo, 2 declarativo */
 struct wdata { int active; uint32_t mem; uint8_t off_kind; uint64_t off; uint32_t pos, len; };
 struct wmod {
@@ -65,9 +66,9 @@ struct wmem { jobj *buf; uint32_t pages, max; jv h; };
 struct winst;
 struct wref { struct winst *in; uint32_t f; };            /* in == 0: nulo */
 struct wtab { struct wref *e; uint32_t n, max; jv h; };
-struct wglob { uint8_t t, mut; uint64_t v; jv h; };
+struct wglob { uint8_t t, mut; uint64_t v, vh; jv h; };   /* SOMA_839: vh = mitad alta de un v128 */
 struct wtagobj { struct wtype t; jv h; };                 /* SOMA_838: una etiqueta (su identidad: la comparten quien la importa) */
-struct wexc { struct wtagobj *tag; uint32_t n; uint64_t *v; };   /* SOMA_838: una excepcion de wasm (y WebAssembly.Exception) */
+struct wexc { struct wtagobj *tag; uint32_t n; uint64_t *v, *vh; };   /* SOMA_839: vh = mitades altas (v128) */   /* SOMA_838: una excepcion de wasm (y WebAssembly.Exception) */
 struct winst {
     struct wmod *m; struct wmem *mem; struct wtab *tab; struct wglob **g; jv *impf; uint8_t *ddrop, *edrop;
     struct wref *fref;                                     /* por funcion: quien la ejecuta (las importadas de otro modulo wasm) */
@@ -121,8 +122,7 @@ static char *rname(struct rd *r)
 static uint8_t rvalt(struct rd *r)
 {
     uint8_t t = rb(r);
-    if (t == T_V128) CERR(r->rt, "WebAssembly: SIMD (v128) no esta disponible en SOMA");
-    if (t != T_I32 && t != T_I64 && t != T_F32 && t != T_F64 && t != T_FUNCREF && t != T_EXTERNREF && t != T_EXNREF) CERR(r->rt, "WebAssembly: tipo de valor desconocido");
+    if (t != T_V128 && t != T_I32 && t != T_I64 && t != T_F32 && t != T_F64 && t != T_FUNCREF && t != T_EXTERNREF && t != T_EXNREF) CERR(r->rt, "WebAssembly: tipo de valor desconocido");
     return t;
 }
 static void rlimits(struct rd *r, uint32_t *mn, uint32_t *mx, uint8_t *hm)
@@ -132,9 +132,9 @@ static void rlimits(struct rd *r, uint32_t *mn, uint32_t *mx, uint8_t *hm)
     if (*hm && *mx < *mn) CERR(r->rt, "WebAssembly: maximo menor que el minimo");
 }
 /* expresion constante: i32/i64/f32/f64.const, global.get, ref.null, ref.func; acaba en end */
-static void rconst(struct rd *r, uint8_t *kind, uint64_t *v)
+static void rconst2(struct rd *r, uint8_t *kind, uint64_t *v, uint64_t *vh)
 {
-    uint8_t op = rb(r);
+    uint8_t op = rb(r); if (vh) *vh = 0;
     switch (op) {
     case 0x41: *kind = 0; *v = (uint64_t)(uint32_t)(int32_t)rs64(r, 32); break;
     case 0x42: *kind = 0; *v = (uint64_t)rs64(r, 64); break;
@@ -143,19 +143,36 @@ static void rconst(struct rd *r, uint8_t *kind, uint64_t *v)
     case 0x23: *kind = 1; *v = ru32(r); break;
     case 0xD0: (void)rb(r); *kind = 0; *v = REF_NULL; break;
     case 0xD2: *kind = 2; *v = ru32(r); break;
+    case 0xFD: {                                                    /* SOMA_839: v128.const */
+        if (ru32(r) != 12 || !vh || r->end - r->p < 16) CERR(r->rt, "WebAssembly: expresion constante no admitida");
+        memcpy(v, r->b + r->p, 8); memcpy(vh, r->b + r->p + 8, 8); r->p += 16; *kind = 0; break; }
     default: CERR(r->rt, "WebAssembly: expresion constante no admitida");
     }
     if (rb(r) != 0x0B) CERR(r->rt, "WebAssembly: expresion constante sin end");
 }
+static void rconst(struct rd *r, uint8_t *kind, uint64_t *v) { rconst2(r, kind, v, 0); }
 
 /* ------------------------------------------------------------ recorrer el codigo: longitud de cada orden */
 static void rmemarg(struct rd *r) { (void)ru32(r); (void)ru32(r); }
 static void rblocktype(struct rd *r)
 {
     uint8_t c = r->p < r->end ? r->b[r->p] : 0;
-    if (c == 0x40 || c == T_I32 || c == T_I64 || c == T_F32 || c == T_F64 || c == T_FUNCREF || c == T_EXTERNREF || c == T_EXNREF) { r->p++; return; }
-    if (c == T_V128) CERR(r->rt, "WebAssembly: SIMD (v128) no esta disponible en SOMA");
+    if (c == 0x40 || c == T_I32 || c == T_I64 || c == T_F32 || c == T_F64 || c == T_FUNCREF || c == T_EXTERNREF || c == T_EXNREF || c == T_V128) { r->p++; return; }
     (void)rs64(r, 33);
+}
+/* SOMA_839_WASM_SIMD: los inmediatos de cada orden 0xFD. -1 = no existe (o es de SIMD relajado). SI_NL = numero de carriles */
+enum { SI_NL = 0x1F, SI_MEM = 0x20, SI_LANE = 0x40, SI_16 = 0x80 };
+static int simd_imm(uint32_t s)
+{
+    if (s <= 11) return SI_MEM;                                     /* v128.load*, load*_splat, v128.store */
+    if (s == 12 || s == 13) return SI_16;                           /* v128.const, i8x16.shuffle */
+    if (s >= 21 && s <= 34) { static const uint8_t NL[14] = { 16, 16, 16, 8, 8, 8, 4, 4, 2, 2, 4, 4, 2, 2 }; return SI_LANE | NL[s - 21]; }
+    if (s >= 84 && s <= 91) { static const uint8_t NL[4] = { 16, 8, 4, 2 }; return SI_MEM | SI_LANE | NL[(s - 84) & 3]; }   /* load/store*_lane */
+    if (s == 92 || s == 93) return SI_MEM;                          /* v128.load32_zero/load64_zero */
+    if (s > 255) return -1;
+    static const uint8_t HUECO[] = { 154, 162, 165, 166, 175, 176, 178, 179, 180, 187, 194, 197, 198, 207, 208, 210, 211, 212, 226, 238 };
+    for (unsigned i = 0; i < sizeof HUECO; i++) if (s == HUECO[i]) return -1;
+    return 0;
 }
 /* salta los inmediatos de la orden op (ya leida). 0 = orden desconocida */
 static int skip_imm(struct rd *r, uint8_t op)
@@ -193,7 +210,17 @@ static int skip_imm(struct rd *r, uint8_t op)
         default: return 0;
         }
     }
-    case 0xFD: CERR(r->rt, "WebAssembly: SIMD no esta disponible en SOMA");
+    case 0xFD: {                                                /* SOMA_839_WASM_SIMD */
+        uint32_t s = ru32(r); int n = simd_imm(s);
+        if (n < 0) CERR(r->rt, s >= 0x100 ? "WebAssembly: SIMD relajado (relaxed-simd) no disponible en SOMA" : "WebAssembly: instruccion SIMD desconocida");
+        if (n & SI_MEM) rmemarg(r);
+        if (n & SI_LANE) { uint8_t l = rb(r); if (l >= (n & SI_NL)) CERR(r->rt, "WebAssembly: carril SIMD no valido"); }
+        if (n & SI_16) {
+            if (r->end - r->p < 16) CERR(r->rt, "WebAssembly: constante cortada");
+            if (s == 13) for (int i = 0; i < 16; i++) if (r->b[r->p + i] >= 32) CERR(r->rt, "WebAssembly: i8x16.shuffle con un carril no valido");
+            r->p += 16;
+        }
+        return 1; }
     case 0xFE: CERR(r->rt, "WebAssembly: operaciones atomicas (hilos) no disponibles en SOMA");
     default:
         if (op >= 0x28 && op <= 0x3E) { rmemarg(r); return 1; }
@@ -335,7 +362,7 @@ static struct wmod *decode(struct jrt *rt, const uint8_t *src, uint32_t len)
         case 6: {
             uint32_t n = ru32(&s); if (n > WA_MAX_FUNCS) CERR(rt, "WebAssembly: demasiadas globales");
             m->globs = (struct wglobd *)js_alloc(rt, (n ? n : 1) * sizeof *m->globs); m->nglobs = n;
-            for (uint32_t i = 0; i < n; i++) { m->globs[i].t = rvalt(&s); m->globs[i].mut = rb(&s); rconst(&s, &m->globs[i].init_kind, &m->globs[i].init); }
+            for (uint32_t i = 0; i < n; i++) { m->globs[i].t = rvalt(&s); m->globs[i].mut = rb(&s); rconst2(&s, &m->globs[i].init_kind, &m->globs[i].init, &m->globs[i].inith); }
             break; }
         case 7: {
             uint32_t n = ru32(&s); if (n > WA_MAX_FUNCS) CERR(rt, "WebAssembly: demasiadas exportaciones");
@@ -508,6 +535,7 @@ static uint64_t from_js(struct jrt *rt, uint8_t t, jv v)
     case T_I64: if (!js_is_big(v)) { if (v.t == JT_OBJ) v = js_toprim(rt, v, 0); if (!js_is_big(v)) js_throw_err(rt, E_TYPE, "WebAssembly: un valor i64 tiene que ser BigInt"); } return js_big_low64(v);
     case T_F32: return to_f32(js_tonum(rt, v));
     case T_F64: return js_tonum(rt, v);
+    case T_V128: js_throw_err(rt, E_TYPE, "WebAssembly: un v128 no puede venir de JavaScript");   /* SOMA_839: como en los navegadores */
     default: if (v.t == JT_NULL) return REF_NULL; js_throw_err(rt, E_TYPE, "WebAssembly: referencias desde JavaScript no admitidas");
     }
 }
@@ -516,11 +544,11 @@ static uint64_t from_js(struct jrt *rt, uint8_t t, jv v)
 struct wlab { uint32_t cont, height, arity, nres; uint32_t kind, ctl; jv exc; };   /* SOMA_838: kind LK_*, ctl = indice en f->ctl, exc = la
                                                            * excepcion que atiende un catch (para rethrow) */
 enum { LK_BLOQUE = 0, LK_TRY, LK_CATCH, LK_TRYT };
-struct wex { struct jrt *rt; uint64_t *st; uint32_t sp, cap; struct wlab *lab; uint32_t lp, lcap; int depth; jv *exn; uint32_t nexn, cexn; };   /* SOMA_838: exn = las exnref */
+struct wex { struct jrt *rt; uint64_t *st, *hi; uint32_t sp, cap; struct wlab *lab; uint32_t lp, lcap; int depth; jv *exn; uint32_t nexn, cexn; };   /* SOMA_838: exn = las exnref */
 static struct wex *ex_new(struct jrt *rt)
 {
     struct wex *x = (struct wex *)js_alloc(rt, sizeof *x); x->rt = rt;
-    x->cap = 4096; x->st = (uint64_t *)js_alloc_atomic(rt, x->cap * 8);
+    x->cap = 4096; x->st = (uint64_t *)js_alloc_atomic(rt, x->cap * 8); x->hi = (uint64_t *)js_alloc_atomic(rt, x->cap * 8);   /* SOMA_839: hi = la mitad alta de un v128 */
     x->lcap = 1024; x->lab = (struct wlab *)js_alloc(rt, x->lcap * sizeof *x->lab);   /* SOMA_838: guarda punteros (exc): no atomico */
     return x;
 }
@@ -529,7 +557,8 @@ static void ex_room(struct wex *x, uint32_t n)
     if (x->sp + n <= x->cap) return;
     uint64_t want = (uint64_t)x->sp + n; uint32_t nc = x->cap; while (nc < want) nc *= 2;
     if (nc > WA_STACK) TRAP(x->rt, "WebAssembly: pila de valores agotada (demasiada recursion)");
-    uint64_t *ns = (uint64_t *)js_alloc_atomic(x->rt, nc * 8); memcpy(ns, x->st, (size_t)x->sp * 8); x->st = ns; x->cap = nc;
+    uint64_t *ns = (uint64_t *)js_alloc_atomic(x->rt, nc * 8); memcpy(ns, x->st, (size_t)x->sp * 8); x->st = ns;
+    uint64_t *nh = (uint64_t *)js_alloc_atomic(x->rt, nc * 8); memcpy(nh, x->hi, (size_t)x->sp * 8); x->hi = nh; x->cap = nc;
 }
 static void lab_room(struct wex *x)
 {
@@ -552,10 +581,10 @@ static void call_js(struct wex *x, struct winst *in, uint32_t fi)
     x->sp = base;
     jv r = js_call(rt, in->impf[fi], jundef(), a, (int)t->np);
     ex_room(x, t->nr);
-    if (t->nr == 1) x->st[x->sp++] = from_js(rt, t->r[0], r);
+    if (t->nr == 1) { uint64_t q = from_js(rt, t->r[0], r); x->hi[x->sp] = 0; x->st[x->sp++] = q; }
     else if (t->nr > 1) {
         if (r.t != JT_OBJ) js_throw_err(rt, E_TYPE, "WebAssembly: la funcion importada tenia que devolver %u valores", (unsigned)t->nr);
-        for (uint32_t i = 0; i < t->nr; i++) { jv e = js_getv(rt, r, jnum(f64_from_i64(i))); x->st[x->sp++] = from_js(rt, t->r[i], e); }
+        for (uint32_t i = 0; i < t->nr; i++) { jv e = js_getv(rt, r, jnum(f64_from_i64(i))); uint64_t q = from_js(rt, t->r[i], e); x->hi[x->sp] = 0; x->st[x->sp++] = q; }
     }
 }
 static uint64_t const_val(struct winst *in, uint8_t kind, uint64_t v)
@@ -567,13 +596,15 @@ static void blocktype(struct wex *x, struct wmod *m, struct rd *r, uint32_t *np,
 {
     uint8_t c = r->p < r->end ? r->b[r->p] : 0;
     if (c == 0x40) { r->p++; *np = 0; *nr = 0; return; }
-    if (c == T_I32 || c == T_I64 || c == T_F32 || c == T_F64 || c == T_FUNCREF || c == T_EXTERNREF || c == T_EXNREF) { r->p++; *np = 0; *nr = 1; return; }
+    if (c == T_I32 || c == T_I64 || c == T_F32 || c == T_F64 || c == T_FUNCREF || c == T_EXTERNREF || c == T_EXNREF || c == T_V128) { r->p++; *np = 0; *nr = 1; return; }
     int64_t ti = rs64(r, 33); if (ti < 0 || (uint64_t)ti >= m->ntypes) TRAP(x->rt, "WebAssembly: tipo de bloque no existe");
     *np = m->types[ti].np; *nr = m->types[ti].nr;
 }
 
 #define POPV() (x->sp > floor ? x->st[--x->sp] : (TRAP(rt, "WebAssembly: pila de valores vacia"), 0ull))
-#define PUSHV(v) do { uint64_t v_ = (uint64_t)(v); if (x->sp >= x->cap) ex_room(x, 1); x->st[x->sp++] = v_; } while (0)
+#define PUSHV(v) do { uint64_t v_ = (uint64_t)(v); if (x->sp >= x->cap) ex_room(x, 1); x->hi[x->sp] = 0; x->st[x->sp++] = v_; } while (0)
+#define PUSH2(v, h) do { uint64_t v_ = (uint64_t)(v), h_ = (uint64_t)(h); if (x->sp >= x->cap) ex_room(x, 1); x->hi[x->sp] = h_; x->st[x->sp++] = v_; } while (0)   /* SOMA_839 */
+#define MUEVE(dst, src, n) do { memmove(&x->st[dst], &x->st[src], (size_t)(n) * 8); memmove(&x->hi[dst], &x->hi[src], (size_t)(n) * 8); } while (0)
 #define TOP() (x->sp > floor ? x->st[x->sp - 1] : (TRAP(rt, "WebAssembly: pila de valores vacia"), 0ull))
 #define SETTOP(v) (x->st[x->sp - 1] = (uint64_t)(v))
 #define BIN32(expr) do { uint32_t b = (uint32_t)POPV(); uint32_t a = (uint32_t)TOP(); (void)a; (void)b; SETTOP((uint32_t)(expr)); } while (0)
@@ -590,10 +621,11 @@ static void blocktype(struct wex *x, struct wmod *m, struct rd *r, uint32_t *np,
  * __wasm.__xp) con la etiqueta y los valores; asi puede cruzar a JS y volver. Las trampas (RuntimeError) llevan __trampa y no se
  * atrapan con catch_all: en wasm no son excepciones. */
 enum { HW_EXC = 0x5710, HW_TAG };
-static jv exc_nueva(struct jrt *rt, struct wtagobj *tg, const uint64_t *v)
+static jv exc_nueva(struct jrt *rt, struct wtagobj *tg, const uint64_t *v, const uint64_t *vh)
 {
     struct wexc *e = (struct wexc *)js_alloc(rt, sizeof *e); e->tag = tg; e->n = tg->t.np;
     e->v = (uint64_t *)js_alloc_atomic(rt, (e->n ? e->n : 1) * 8); if (e->n) memcpy(e->v, v, (size_t)e->n * 8);
+    e->vh = (uint64_t *)js_alloc_atomic(rt, (e->n ? e->n : 1) * 8); memset(e->vh, 0, (e->n ? e->n : 1) * 8); if (e->n && vh) memcpy(e->vh, vh, (size_t)e->n * 8);
     jv w = js_get_c(rt, jobjv(rt->global), "__wasm"); jv pr = w.t == JT_OBJ ? js_get_c(rt, w, "__xp") : jundef();
     jobj *o = js_obj_new(rt, pr.t == JT_OBJ ? pr.u.o : rt->p_object); o->cls = JC_HOST; o->u.host.kind = HW_EXC; o->u.host.p = e;
     return jobjv(o);
@@ -641,14 +673,14 @@ static int atrapa(struct wex *x, struct winst *in, struct wfunc *f, uint32_t lba
             if (L->kind == LK_TRY) {
                 x->lp = li + 1; L->kind = LK_CATCH; L->exc = exc;
                 x->sp = L->height; ex_room(x, nv + 1);
-                for (uint32_t i = 0; i < nv; i++) x->st[x->sp++] = we->v[i];
+                for (uint32_t i = 0; i < nv; i++) { x->hi[x->sp] = we->vh[i]; x->st[x->sp++] = we->v[i]; }
                 *npc = w->pc; return 1;
             }
             if (w->pc + 1 > li - lbase) TRAP(rt, "WebAssembly: try_table salta a un bloque que no existe");
             uint32_t tg = li - 1 - w->pc; struct wlab T = x->lab[tg];
             x->sp = T.height; ex_room(x, nv + 2);
-            for (uint32_t i = 0; i < nv; i++) x->st[x->sp++] = we->v[i];
-            if (ref) x->st[x->sp++] = exn_guarda(x, exc);
+            for (uint32_t i = 0; i < nv; i++) { x->hi[x->sp] = we->vh[i]; x->st[x->sp++] = we->v[i]; }
+            if (ref) { uint32_t q = exn_guarda(x, exc); x->hi[x->sp] = 0; x->st[x->sp++] = q; }
             if (tg == lbase) { x->lp = lbase; return 2; }
             if (T.cont <= c->pc) { x->lp = tg + 1; *npc = T.cont; } else { x->lp = tg; *npc = T.cont; }
             return 1;
@@ -656,6 +688,232 @@ static int atrapa(struct wex *x, struct winst *in, struct wfunc *f, uint32_t lba
     }
     return 0;
 }
+/* ------------------------------------------------------------ SOMA_839_WASM_SIMD: v128
+ * Un v128 ocupa una posicion de la pila: la mitad baja en st, la alta en hi. Los carriles se ven con la union (el anfitrion es
+ * little-endian, como wasm: x86_64 y aarch64). Los flotantes van por web_f64.c como los escalares: f32 se calcula en f64 y se
+ * redondea (exacto para + - * / y raiz). Los NaN que salen de una operacion son el canonico; wasm deja libre la carga util. */
+typedef union { uint8_t b[16]; int8_t sb[16]; uint16_t h[8]; int16_t sh[8]; uint32_t w[4]; int32_t sw[4]; uint64_t d[2]; int64_t sd[2]; } v128;
+static int32_t sat_s(int64_t v, int bits) { int64_t lo = -(1LL << (bits - 1)), hi = (1LL << (bits - 1)) - 1; return (int32_t)(v < lo ? lo : v > hi ? hi : v); }
+static uint32_t sat_u(int64_t v, int bits) { int64_t hi = (1LL << bits) - 1; return (uint32_t)(v < 0 ? 0 : v > hi ? hi : v); }
+static uint32_t f32_op(int op, uint32_t a, uint32_t b)
+{
+    f64 x = F32(a), y = F32(b);
+    switch (op) {
+    case 0: return to_f32(f64_add(x, y)); case 1: return to_f32(f64_sub(x, y)); case 2: return to_f32(f64_mul(x, y));
+    case 3: return to_f32(f64_div(x, y)); case 4: return to_f32(fmin2(x, y)); case 5: return to_f32(fmax2(x, y));
+    case 6: return f64_lt(y, x) ? b : a;                            /* pmin */
+    default: return f64_lt(x, y) ? b : a;                           /* pmax */
+    }
+}
+static f64 f64_op(int op, f64 x, f64 y)
+{
+    switch (op) {
+    case 0: return f64_add(x, y); case 1: return f64_sub(x, y); case 2: return f64_mul(x, y); case 3: return f64_div(x, y);
+    case 4: return fmin2(x, y); case 5: return fmax2(x, y); case 6: return f64_lt(y, x) ? y : x;
+    default: return f64_lt(x, y) ? y : x;
+    }
+}
+static int fcmp(int op, f64 x, f64 y)                              /* eq ne lt gt le ge */
+{
+    switch (op) { case 0: return f64_eq(x, y); case 1: return !f64_eq(x, y); case 2: return f64_lt(x, y); case 3: return f64_lt(y, x); case 4: return f64_le(x, y); default: return f64_le(y, x); }
+}
+static f64 fredondea(int op, f64 x)                                /* ceil floor trunc nearest */
+{
+    switch (op) { case 0: return f64_ceil(x); case 1: return f64_floor(x); case 2: return f64_trunc(x); default: return fnearest(x); }
+}
+static uint32_t trunc_sat32(f64 v, int u)                          /* como 0xFC 0-3 */
+{
+    if (fnan(v)) return 0;
+    f64 tr = f64_trunc(v);
+    if (u) return f64_le(tr, C_M1) ? 0u : f64_lt(tr, C_2_32) ? (uint32_t)f64_to_i64(tr) : 0xFFFFFFFFu;
+    return f64_le(tr, C_M2_31m1) ? 0x80000000u : f64_lt(tr, C_2_31) ? (uint32_t)(int32_t)f64_to_i64(tr) : 0x7FFFFFFFu;
+}
+/* comparacion entera de carriles: k = 0 eq, 1 ne, 2 lt_s, 3 lt_u, 4 gt_s, 5 gt_u, 6 le_s, 7 le_u, 8 ge_s, 9 ge_u */
+static int icmp(int k, int64_t sa, int64_t sb, uint64_t ua, uint64_t ub)
+{
+    switch (k) {
+    case 0: return ua == ub; case 1: return ua != ub; case 2: return sa < sb; case 3: return ua < ub; case 4: return sa > sb;
+    case 5: return ua > ub; case 6: return sa <= sb; case 7: return ua <= ub; case 8: return sa >= sb; default: return ua >= ub;
+    }
+}
+static int64_t lane_s(const v128 *v, int w, int i) { return w == 1 ? v->sb[i] : w == 2 ? v->sh[i] : w == 4 ? v->sw[i] : v->sd[i]; }
+static uint64_t lane_u(const v128 *v, int w, int i) { return w == 1 ? v->b[i] : w == 2 ? v->h[i] : w == 4 ? v->w[i] : v->d[i]; }
+static void lane_put(v128 *v, int w, int i, uint64_t x) { if (w == 1) v->b[i] = (uint8_t)x; else if (w == 2) v->h[i] = (uint16_t)x; else if (w == 4) v->w[i] = (uint32_t)x; else v->d[i] = x; }
+/* las operaciones enteras que se repiten igual en i8x16, i16x8, i32x4 e i64x2 */
+enum { E_ADD, E_SUB, E_MUL, E_ADDS, E_ADDU, E_SUBS, E_SUBU, E_MINS, E_MINU, E_MAXS, E_MAXU, E_AVGR, E_SHL, E_SHRS, E_SHRU, E_ABS, E_NEG, E_POP };
+static v128 entero(int e, int w, const v128 *a, const v128 *b, uint32_t sh)
+{
+    v128 r; int n = 16 / w, bits = w * 8; uint64_t mask = bits == 64 ? ~0ull : (1ull << bits) - 1;
+    for (int i = 0; i < n; i++) {
+        int64_t sa = lane_s(a, w, i), sb = b ? lane_s(b, w, i) : 0; uint64_t ua = lane_u(a, w, i), ub = b ? lane_u(b, w, i) : 0; uint64_t x = 0;
+        switch (e) {
+        case E_ADD: x = ua + ub; break; case E_SUB: x = ua - ub; break; case E_MUL: x = ua * ub; break;
+        case E_ADDS: x = (uint64_t)(int64_t)sat_s(sa + sb, bits); break; case E_ADDU: x = sat_u((int64_t)(ua + ub), bits); break;
+        case E_SUBS: x = (uint64_t)(int64_t)sat_s(sa - sb, bits); break; case E_SUBU: x = sat_u((int64_t)ua - (int64_t)ub, bits); break;
+        case E_MINS: x = (uint64_t)(sa < sb ? sa : sb); break; case E_MINU: x = ua < ub ? ua : ub; break;
+        case E_MAXS: x = (uint64_t)(sa > sb ? sa : sb); break; case E_MAXU: x = ua > ub ? ua : ub; break;
+        case E_AVGR: x = (ua + ub + 1) >> 1; break;
+        case E_SHL: x = ua << (sh & (bits - 1)); break;
+        case E_SHRS: x = (uint64_t)(sa >> (sh & (bits - 1))); break;
+        case E_SHRU: x = ua >> (sh & (bits - 1)); break;
+        case E_ABS: x = sa < 0 ? (uint64_t)0 - ua : ua; break;
+        case E_NEG: x = (uint64_t)0 - ua; break;
+        default: { uint64_t q = ua; x = 0; while (q) { q &= q - 1; x++; } break; }   /* sin __builtin_popcount: websvc no enlaza libgcc */
+        }
+        lane_put(&r, w, i, x & mask);
+    }
+    return r;
+}
+/* SIMD: una orden 0xFD (sub ya leido). Las de memoria usan md/ms de wrun */
+#define VPOP(v) do { if (x->sp <= floor) TRAP(rt, "WebAssembly: pila de valores vacia"); x->sp--; (v).d[0] = x->st[x->sp]; (v).d[1] = x->hi[x->sp]; } while (0)
+#define VPUSH(v) PUSH2((v).d[0], (v).d[1])
+static void simd(struct wex *x, struct rd *rp, uint32_t sub, uint32_t floor, uint8_t *md, uint64_t ms)
+{
+    struct jrt *rt = x->rt; struct rd r = *rp; v128 a, b, c, o; memset(&o, 0, sizeof o);
+    if (sub <= 11 || sub == 92 || sub == 93) {                       /* memoria */
+        if (sub == 11) { VPOP(a); MEMREF(16); memcpy(mp, a.b, 16); *rp = r; return; }
+        static const uint8_t SZ[12] = { 16, 8, 8, 8, 8, 8, 8, 1, 2, 4, 8, 0 };
+        uint32_t sz = sub == 92 ? 4 : sub == 93 ? 8 : SZ[sub];
+        MEMREF(sz); uint8_t t[16]; memcpy(t, mp, sz);
+        switch (sub) {
+        case 0: memcpy(o.b, t, 16); break;
+        case 1: for (int i = 0; i < 8; i++) o.sh[i] = (int8_t)t[i]; break;
+        case 2: for (int i = 0; i < 8; i++) o.h[i] = t[i]; break;
+        case 3: for (int i = 0; i < 4; i++) { int16_t q; memcpy(&q, t + 2 * i, 2); o.sw[i] = q; } break;
+        case 4: for (int i = 0; i < 4; i++) { uint16_t q; memcpy(&q, t + 2 * i, 2); o.w[i] = q; } break;
+        case 5: for (int i = 0; i < 2; i++) { int32_t q; memcpy(&q, t + 4 * i, 4); o.sd[i] = q; } break;
+        case 6: for (int i = 0; i < 2; i++) { uint32_t q; memcpy(&q, t + 4 * i, 4); o.d[i] = q; } break;
+        case 7: case 8: case 9: case 10: for (uint32_t i = 0; i < 16; i += sz) memcpy(o.b + i, t, sz); break;
+        default: memcpy(o.b, t, sz); break;                          /* load32_zero / load64_zero */
+        }
+        VPUSH(o); *rp = r; return;
+    }
+    if (sub >= 84 && sub <= 91) {                                    /* load*_lane / store*_lane */
+        uint32_t w = 1u << ((sub - 84) & 3); VPOP(a);
+        uint32_t al_ = ru32(&r); (void)al_; uint32_t off_ = ru32(&r); uint8_t l = rb(&r);
+        uint64_t ea = (uint64_t)(uint32_t)POPV() + off_; if (ea + w > ms) TRAP(rt, "WebAssembly: acceso fuera de la memoria");
+        if (l >= 16 / w) TRAP(rt, "WebAssembly: carril SIMD no valido");
+        if (sub < 88) { memcpy(a.b + l * w, md + ea, w); VPUSH(a); } else memcpy(md + ea, a.b + l * w, w);
+        *rp = r; return;
+    }
+    switch (sub) {
+    case 12: memcpy(o.b, r.b + r.p, 16); r.p += 16; VPUSH(o); break;
+    case 13: { VPOP(b); VPOP(a); uint8_t ab[32]; memcpy(ab, a.b, 16); memcpy(ab + 16, b.b, 16);
+        for (int i = 0; i < 16; i++) { uint8_t l = r.b[r.p + i]; o.b[i] = l < 32 ? ab[l] : 0; } r.p += 16; VPUSH(o); break; }
+    case 14: VPOP(b); VPOP(a); for (int i = 0; i < 16; i++) o.b[i] = b.b[i] < 16 ? a.b[b.b[i]] : 0; VPUSH(o); break;
+    case 15: { uint64_t v = POPV(); for (int i = 0; i < 16; i++) o.b[i] = (uint8_t)v; VPUSH(o); break; }
+    case 16: { uint64_t v = POPV(); for (int i = 0; i < 8; i++) o.h[i] = (uint16_t)v; VPUSH(o); break; }
+    case 17: case 19: { uint64_t v = POPV(); for (int i = 0; i < 4; i++) o.w[i] = (uint32_t)v; VPUSH(o); break; }
+    case 18: case 20: { uint64_t v = POPV(); o.d[0] = o.d[1] = v; VPUSH(o); break; }
+    case 21: case 22: case 24: case 25: case 27: case 29: case 31: case 33: {   /* extract_lane */
+        uint8_t l = rb(&r); VPOP(a); uint64_t v;
+        switch (sub) {
+        case 21: if (l >= 16) goto mal; v = (uint32_t)(int32_t)a.sb[l]; break; case 22: if (l >= 16) goto mal; v = a.b[l]; break;
+        case 24: if (l >= 8) goto mal; v = (uint32_t)(int32_t)a.sh[l]; break; case 25: if (l >= 8) goto mal; v = a.h[l]; break;
+        case 27: case 31: if (l >= 4) goto mal; v = a.w[l]; break;
+        default: if (l >= 2) goto mal; v = a.d[l]; break;
+        }
+        PUSHV(v); break; }
+    case 23: case 26: case 28: case 30: case 32: case 34: {          /* replace_lane */
+        uint8_t l = rb(&r); uint64_t v = POPV(); VPOP(a);
+        int w = sub == 23 ? 1 : sub == 26 ? 2 : (sub == 28 || sub == 32) ? 4 : 8; if (l >= 16 / w) goto mal;
+        lane_put(&a, w, l, v); VPUSH(a); break; }
+    case 77: VPOP(a); a.d[0] = ~a.d[0]; a.d[1] = ~a.d[1]; VPUSH(a); break;
+    case 78: case 79: case 80: case 81: VPOP(b); VPOP(a);
+        for (int i = 0; i < 2; i++) o.d[i] = sub == 78 ? a.d[i] & b.d[i] : sub == 79 ? a.d[i] & ~b.d[i] : sub == 80 ? a.d[i] | b.d[i] : a.d[i] ^ b.d[i];
+        VPUSH(o); break;
+    case 82: VPOP(c); VPOP(b); VPOP(a); for (int i = 0; i < 2; i++) o.d[i] = (a.d[i] & c.d[i]) | (b.d[i] & ~c.d[i]); VPUSH(o); break;
+    case 83: VPOP(a); PUSHV((a.d[0] | a.d[1]) ? 1u : 0u); break;
+    case 94: VPOP(a); o.w[0] = to_f32(a.d[0]); o.w[1] = to_f32(a.d[1]); VPUSH(o); break;
+    case 95: VPOP(a); o.d[0] = f32_f64(a.w[0]); o.d[1] = f32_f64(a.w[1]); VPUSH(o); break;
+    case 99: case 131: case 163: case 195: {                         /* all_true */
+        int w = sub == 99 ? 1 : sub == 131 ? 2 : sub == 163 ? 4 : 8; VPOP(a); uint32_t t = 1;
+        for (int i = 0; i < 16 / w; i++) if (!lane_u(&a, w, i)) t = 0;
+        PUSHV(t); break; }
+    case 100: case 132: case 164: case 196: {                        /* bitmask */
+        int w = sub == 100 ? 1 : sub == 132 ? 2 : sub == 164 ? 4 : 8; VPOP(a); uint32_t t = 0;
+        for (int i = 0; i < 16 / w; i++) if (lane_s(&a, w, i) < 0) t |= 1u << i;
+        PUSHV(t); break; }
+    case 101: case 102: case 133: case 134: {                        /* narrow */
+        int w = sub <= 102 ? 2 : 4, u = sub == 102 || sub == 134, n = 16 / w; VPOP(b); VPOP(a);
+        for (int i = 0; i < 2 * n; i++) { int64_t v = i < n ? lane_s(&a, w, i) : lane_s(&b, w, i - n); lane_put(&o, w / 2, i, u ? sat_u(v, w * 4) : (uint32_t)sat_s(v, w * 4)); }
+        VPUSH(o); break; }
+    case 103: case 104: case 105: case 106: VPOP(a); for (int i = 0; i < 4; i++) o.w[i] = to_f32(fredondea(sub - 103, F32(a.w[i]))); VPUSH(o); break;
+    case 116: case 117: case 122: case 148: VPOP(a); for (int i = 0; i < 2; i++) o.d[i] = fredondea(sub == 116 ? 0 : sub == 117 ? 1 : sub == 122 ? 2 : 3, a.d[i]); VPUSH(o); break;
+    case 124: case 125: case 126: case 127: {                        /* extadd_pairwise */
+        int w = sub <= 125 ? 1 : 2, u = sub & 1; VPOP(a);
+        for (int i = 0; i < 8 / w; i++) { int64_t v = u ? (int64_t)(lane_u(&a, w, 2 * i) + lane_u(&a, w, 2 * i + 1)) : lane_s(&a, w, 2 * i) + lane_s(&a, w, 2 * i + 1); lane_put(&o, w * 2, i, (uint64_t)v); }
+        VPUSH(o); break; }
+    case 130: VPOP(b); VPOP(a); for (int i = 0; i < 8; i++) o.sh[i] = (int16_t)sat_s(((int64_t)a.sh[i] * b.sh[i] + 0x4000) >> 15, 16); VPUSH(o); break;
+    case 135: case 136: case 137: case 138: case 167: case 168: case 169: case 170: case 199: case 200: case 201: case 202: {   /* extend */
+        int w = sub <= 138 ? 1 : sub <= 170 ? 2 : 4, k = sub <= 138 ? sub - 135 : sub <= 170 ? sub - 167 : sub - 199, alto = k & 1, u = k >= 2, n = 8 / w;
+        VPOP(a); for (int i = 0; i < n; i++) { int j = i + (alto ? n : 0); lane_put(&o, w * 2, i, u ? lane_u(&a, w, j) : (uint64_t)lane_s(&a, w, j)); }
+        VPUSH(o); break; }
+    case 156: case 157: case 158: case 159: case 188: case 189: case 190: case 191: case 220: case 221: case 222: case 223: {   /* extmul */
+        int w = sub <= 159 ? 1 : sub <= 191 ? 2 : 4, k = sub <= 159 ? sub - 156 : sub <= 191 ? sub - 188 : sub - 220, alto = k & 1, u = k >= 2, n = 8 / w;
+        VPOP(b); VPOP(a);
+        for (int i = 0; i < n; i++) { int j = i + (alto ? n : 0); lane_put(&o, w * 2, i, u ? lane_u(&a, w, j) * lane_u(&b, w, j) : (uint64_t)(lane_s(&a, w, j) * lane_s(&b, w, j))); }
+        VPUSH(o); break; }
+    case 186: VPOP(b); VPOP(a); for (int i = 0; i < 4; i++) o.w[i] = (uint32_t)((int64_t)a.sh[2 * i] * b.sh[2 * i] + (int64_t)a.sh[2 * i + 1] * b.sh[2 * i + 1]); VPUSH(o); break;
+    case 224: case 225: case 236: case 237: VPOP(a);                 /* abs / neg flotantes: solo el signo */
+        if (sub == 224 || sub == 236) for (int i = 0; i < 2; i++) o.d[i] = a.d[i] & ~(sub == 224 ? 0x8000000080000000ull : 0x8000000000000000ull);
+        else for (int i = 0; i < 2; i++) o.d[i] = a.d[i] ^ (sub == 225 ? 0x8000000080000000ull : 0x8000000000000000ull);
+        VPUSH(o); break;
+    case 227: VPOP(a); for (int i = 0; i < 4; i++) o.w[i] = to_f32(f64_sqrt(F32(a.w[i]))); VPUSH(o); break;
+    case 239: VPOP(a); for (int i = 0; i < 2; i++) o.d[i] = f64_sqrt(a.d[i]); VPUSH(o); break;
+    case 248: case 249: VPOP(a); for (int i = 0; i < 4; i++) o.w[i] = trunc_sat32(F32(a.w[i]), sub == 249); VPUSH(o); break;
+    case 250: VPOP(a); for (int i = 0; i < 4; i++) o.w[i] = to_f32(f64_from_i64(a.sw[i])); VPUSH(o); break;
+    case 251: VPOP(a); for (int i = 0; i < 4; i++) o.w[i] = to_f32(f64_from_i64((int64_t)a.w[i])); VPUSH(o); break;
+    case 252: case 253: VPOP(a); for (int i = 0; i < 2; i++) o.w[i] = trunc_sat32(a.d[i], sub == 253); VPUSH(o); break;
+    case 254: VPOP(a); for (int i = 0; i < 2; i++) o.d[i] = f64_from_i64(a.sw[i]); VPUSH(o); break;
+    case 255: VPOP(a); for (int i = 0; i < 2; i++) o.d[i] = f64_from_i64((int64_t)a.w[i]); VPUSH(o); break;
+    default:
+        if (sub >= 35 && sub <= 64) {                                /* comparaciones enteras i8x16, i16x8, i32x4 */
+            int w = sub <= 44 ? 1 : sub <= 54 ? 2 : 4, k = (sub - 35) % 10; VPOP(b); VPOP(a);
+            for (int i = 0; i < 16 / w; i++) lane_put(&o, w, i, icmp(k, lane_s(&a, w, i), lane_s(&b, w, i), lane_u(&a, w, i), lane_u(&b, w, i)) ? ~0ull : 0);
+            VPUSH(o); break;
+        }
+        if (sub >= 214 && sub <= 219) {                              /* i64x2 eq ne lt_s gt_s le_s ge_s */
+            static const uint8_t K[6] = { 0, 1, 2, 4, 6, 8 }; VPOP(b); VPOP(a);
+            for (int i = 0; i < 2; i++) o.d[i] = icmp(K[sub - 214], a.sd[i], b.sd[i], a.d[i], b.d[i]) ? ~0ull : 0;
+            VPUSH(o); break;
+        }
+        if (sub >= 65 && sub <= 76) {                                /* comparaciones flotantes */
+            VPOP(b); VPOP(a);
+            if (sub <= 70) for (int i = 0; i < 4; i++) o.w[i] = fcmp(sub - 65, F32(a.w[i]), F32(b.w[i])) ? ~0u : 0;
+            else for (int i = 0; i < 2; i++) o.d[i] = fcmp(sub - 71, a.d[i], b.d[i]) ? ~0ull : 0;
+            VPUSH(o); break;
+        }
+        if (sub >= 228 && sub <= 235) { VPOP(b); VPOP(a); for (int i = 0; i < 4; i++) o.w[i] = f32_op(sub - 228, a.w[i], b.w[i]); VPUSH(o); break; }
+        if (sub >= 240 && sub <= 247) { VPOP(b); VPOP(a); for (int i = 0; i < 2; i++) o.d[i] = f64_op(sub - 240, a.d[i], b.d[i]); VPUSH(o); break; }
+        {   /* las enteras repetidas: (w, e) segun el numero */
+            int w = 0, e = -1;
+            static const struct { uint8_t s, w, e; } T[] = {
+                { 96, 1, E_ABS }, { 97, 1, E_NEG }, { 98, 1, E_POP }, { 107, 1, E_SHL }, { 108, 1, E_SHRS }, { 109, 1, E_SHRU }, { 110, 1, E_ADD },
+                { 111, 1, E_ADDS }, { 112, 1, E_ADDU }, { 113, 1, E_SUB }, { 114, 1, E_SUBS }, { 115, 1, E_SUBU }, { 118, 1, E_MINS }, { 119, 1, E_MINU },
+                { 120, 1, E_MAXS }, { 121, 1, E_MAXU }, { 123, 1, E_AVGR },
+                { 128, 2, E_ABS }, { 129, 2, E_NEG }, { 139, 2, E_SHL }, { 140, 2, E_SHRS }, { 141, 2, E_SHRU }, { 142, 2, E_ADD }, { 143, 2, E_ADDS },
+                { 144, 2, E_ADDU }, { 145, 2, E_SUB }, { 146, 2, E_SUBS }, { 147, 2, E_SUBU }, { 149, 2, E_MUL }, { 150, 2, E_MINS }, { 151, 2, E_MINU },
+                { 152, 2, E_MAXS }, { 153, 2, E_MAXU }, { 155, 2, E_AVGR },
+                { 160, 4, E_ABS }, { 161, 4, E_NEG }, { 171, 4, E_SHL }, { 172, 4, E_SHRS }, { 173, 4, E_SHRU }, { 174, 4, E_ADD }, { 177, 4, E_SUB },
+                { 181, 4, E_MUL }, { 182, 4, E_MINS }, { 183, 4, E_MINU }, { 184, 4, E_MAXS }, { 185, 4, E_MAXU },
+                { 192, 8, E_ABS }, { 193, 8, E_NEG }, { 203, 8, E_SHL }, { 204, 8, E_SHRS }, { 205, 8, E_SHRU }, { 206, 8, E_ADD }, { 209, 8, E_SUB },
+                { 213, 8, E_MUL } };
+            for (unsigned i = 0; i < sizeof T / sizeof T[0]; i++) if (T[i].s == sub) { w = T[i].w; e = T[i].e; break; }
+            if (e < 0) TRAP(rt, "WebAssembly: instruccion SIMD no admitida");
+            if (e == E_SHL || e == E_SHRS || e == E_SHRU) { uint32_t sh = (uint32_t)POPV(); VPOP(a); o = entero(e, w, &a, 0, sh); }
+            else if (e == E_ABS || e == E_NEG || e == E_POP) { VPOP(a); o = entero(e, w, &a, 0, 0); }
+            else { VPOP(b); VPOP(a); o = entero(e, w, &a, &b, 0); }
+            VPUSH(o);
+        }
+    }
+    *rp = r; return;
+mal:
+    TRAP(rt, "WebAssembly: carril SIMD no valido");
+}
+#undef VPOP
+#undef VPUSH
+
 /* SOMA_838_WASM_EXCEPCIONES: el bucle del interprete, aparte de wcall: tras atrapar una excepcion se vuelve a entrar en el desde el
  * catch (pc). Vuelve al acabar la funcion (end o return), con los resultados encima de la pila. */
 static void wrun(struct wex *x, struct winst *in, struct wfunc *f, struct wtype *t, uint32_t base, uint32_t floor, uint32_t lbase, uint32_t pc)
@@ -697,12 +955,12 @@ static void wrun(struct wex *x, struct winst *in, struct wfunc *f, struct wtype 
             (void)ru32(&r);
             struct wlab L = x->lab[x->lp - 1];
             if (x->sp < L.height + L.nres) TRAP(rt, "WebAssembly: faltan resultados del bloque");
-            if (x->sp != L.height + L.nres) { memmove(&x->st[L.height], &x->st[x->sp - L.nres], (size_t)L.nres * 8); x->sp = L.height + L.nres; }
+            if (x->sp != L.height + L.nres) { MUEVE(L.height, x->sp - L.nres, L.nres); x->sp = L.height + L.nres; }
             x->lp--; break; }
         case 0x08: {                                            /* SOMA_838: throw */
             uint32_t ti = ru32(&r); if (ti >= m->ntags || !in->tags[ti]) TRAP(rt, "WebAssembly: etiqueta no existe");
             struct wtagobj *tg = in->tags[ti]; if (x->sp < floor + tg->t.np) TRAP(rt, "WebAssembly: faltan valores para throw");
-            jv e = exc_nueva(rt, tg, &x->st[x->sp - tg->t.np]); x->sp -= tg->t.np;
+            jv e = exc_nueva(rt, tg, &x->st[x->sp - tg->t.np], &x->hi[x->sp - tg->t.np]); x->sp -= tg->t.np;
             js_throw(rt, e); }
         case 0x09: {                                            /* SOMA_838: rethrow */
             uint32_t d = ru32(&r); if (d >= x->lp - lbase) TRAP(rt, "WebAssembly: rethrow a un bloque que no existe");
@@ -714,7 +972,7 @@ static void wrun(struct wex *x, struct winst *in, struct wfunc *f, struct wtype 
         case 0x05: case 0x0B: case 0x07: case 0x19: {          /* fin de la rama "then" o del cuerpo de un try / catch (salta al end) o end */
             struct wlab L = x->lab[x->lp - 1];
             if (x->sp < L.height + L.nres) TRAP(rt, "WebAssembly: faltan resultados del bloque");
-            if (x->sp != L.height + L.nres) { memmove(&x->st[L.height], &x->st[x->sp - L.nres], (size_t)L.nres * 8); x->sp = L.height + L.nres; }
+            if (x->sp != L.height + L.nres) { MUEVE(L.height, x->sp - L.nres, L.nres); x->sp = L.height + L.nres; }
             x->lp--;
             if (x->lp == lbase) return;
             if (op != 0x0B) r.p = L.cont;
@@ -731,14 +989,14 @@ static void wrun(struct wex *x, struct winst *in, struct wfunc *f, struct wtype 
             if (d >= x->lp - lbase) TRAP(rt, "WebAssembly: salto a un bloque que no existe");
             uint32_t li = x->lp - 1 - d; struct wlab L = x->lab[li];
             if (x->sp < L.height + L.arity) TRAP(rt, "WebAssembly: faltan valores para el salto");
-            memmove(&x->st[L.height], &x->st[x->sp - L.arity], (size_t)L.arity * 8); x->sp = L.height + L.arity;
+            MUEVE(L.height, x->sp - L.arity, L.arity); x->sp = L.height + L.arity;
             if (li == lbase) { x->lp = lbase; return; }        /* al bloque de la funcion: return */
             if (L.cont <= at) { x->lp = li + 1; r.p = L.cont; JS_STEP(rt); FUEL(rt); }   /* loop: hacia atras, el bloque sigue */
             else { x->lp = li; r.p = L.cont; }
             break; }
         case 0x0F: {
             uint32_t n = t->nr; if (x->sp < floor + n) TRAP(rt, "WebAssembly: faltan resultados");
-            memmove(&x->st[floor], &x->st[x->sp - n], (size_t)n * 8); x->sp = floor + n; x->lp = lbase; return; }
+            MUEVE(floor, x->sp - n, n); x->sp = floor + n; x->lp = lbase; return; }
         case 0x10: {
             uint32_t callee = ru32(&r); if (callee >= m->nfuncs) TRAP(rt, "WebAssembly: funcion no existe");
             uint32_t np = m->types[m->funcs[callee].type].np; if (x->sp < floor + np) TRAP(rt, "WebAssembly: faltan argumentos");
@@ -755,12 +1013,12 @@ static void wrun(struct wex *x, struct winst *in, struct wfunc *f, struct wtype 
         case 0x1A: (void)POPV(); break;
         case 0x1B: case 0x1C: {
             if (op == 0x1C) { uint32_t n = ru32(&r); for (uint32_t k = 0; k < n; k++) (void)rvalt(&r); }
-            uint32_t c = (uint32_t)POPV(); uint64_t b = POPV(); uint64_t a = TOP(); SETTOP(c ? a : b); break; }
-        case 0x20: { uint32_t i = ru32(&r); if (i >= nl) TRAP(rt, "WebAssembly: local no existe"); PUSHV(x->st[base + i]); break; }
-        case 0x21: { uint32_t i = ru32(&r); if (i >= nl) TRAP(rt, "WebAssembly: local no existe"); x->st[base + i] = POPV(); break; }
-        case 0x22: { uint32_t i = ru32(&r); if (i >= nl) TRAP(rt, "WebAssembly: local no existe"); x->st[base + i] = TOP(); break; }
-        case 0x23: { uint32_t i = ru32(&r); if (i >= m->nglobimp + m->nglobs) TRAP(rt, "WebAssembly: global no existe"); PUSHV(in->g[i]->v); break; }
-        case 0x24: { uint32_t i = ru32(&r); if (i >= m->nglobimp + m->nglobs || !in->g[i]->mut) TRAP(rt, "WebAssembly: global no existe o no se puede cambiar"); in->g[i]->v = POPV(); break; }
+            uint32_t c = (uint32_t)POPV(); uint64_t b = POPV(), bh = x->hi[x->sp]; uint64_t a = TOP(); if (!c) { SETTOP(b); x->hi[x->sp - 1] = bh; } (void)a; break; }
+        case 0x20: { uint32_t i = ru32(&r); if (i >= nl) TRAP(rt, "WebAssembly: local no existe"); PUSH2(x->st[base + i], x->hi[base + i]); break; }
+        case 0x21: { uint32_t i = ru32(&r); if (i >= nl) TRAP(rt, "WebAssembly: local no existe"); x->st[base + i] = POPV(); x->hi[base + i] = x->hi[x->sp]; break; }
+        case 0x22: { uint32_t i = ru32(&r); if (i >= nl) TRAP(rt, "WebAssembly: local no existe"); x->st[base + i] = TOP(); x->hi[base + i] = x->hi[x->sp - 1]; break; }
+        case 0x23: { uint32_t i = ru32(&r); if (i >= m->nglobimp + m->nglobs) TRAP(rt, "WebAssembly: global no existe"); PUSH2(in->g[i]->v, in->g[i]->vh); break; }
+        case 0x24: { uint32_t i = ru32(&r); if (i >= m->nglobimp + m->nglobs || !in->g[i]->mut) TRAP(rt, "WebAssembly: global no existe o no se puede cambiar"); in->g[i]->v = POPV(); in->g[i]->vh = x->hi[x->sp]; break; }
         case 0x25: {
             (void)ru32(&r); uint32_t i = (uint32_t)TOP();
             if (!in->tab || i >= in->tab->n) TRAP(rt, "WebAssembly: indice fuera de la tabla");
@@ -946,6 +1204,7 @@ static void wrun(struct wex *x, struct winst *in, struct wfunc *f, struct wtype 
             default: TRAP(rt, "WebAssembly: instruccion 0xFC desconocida");
             }
             break; }
+        case 0xFD: { uint32_t sub = ru32(&r); simd(x, &r, sub, floor, md, ms); break; }   /* SOMA_839_WASM_SIMD */
         default: TRAP(rt, "WebAssembly: instruccion no admitida");
         }
     }
@@ -967,7 +1226,7 @@ static void wcall(struct wex *x, struct winst *in, uint32_t fi)
     if (x->sp < t->np) TRAP(rt, "WebAssembly: faltan argumentos");
     uint32_t base = x->sp - t->np;
     ex_room(x, f->nloc + 8);
-    for (uint32_t i = 0; i < f->nloc; i++) x->st[x->sp++] = 0;
+    for (uint32_t i = 0; i < f->nloc; i++) { x->hi[x->sp] = 0; x->st[x->sp++] = 0; }
     uint32_t floor = x->sp, lbase = x->lp;
     lab_room(x); x->lab[x->lp++] = (struct wlab){ f->end, floor, t->nr, t->nr, LK_BLOQUE, 0, { 0 } };
     volatile uint32_t pc = f->code; const int d_mio = x->depth;
@@ -989,7 +1248,7 @@ static void wcall(struct wex *x, struct winst *in, uint32_t fi)
     {
         uint32_t n = t->nr;
         if (x->sp < floor + n) TRAP(rt, "WebAssembly: faltan resultados de la funcion");
-        memmove(&x->st[base], &x->st[x->sp - n], (size_t)n * 8); x->sp = base + n;
+        memmove(&x->st[base], &x->st[x->sp - n], (size_t)n * 8); memmove(&x->hi[base], &x->hi[x->sp - n], (size_t)n * 8); x->sp = base + n;
     }
     x->depth--;
 }
@@ -1021,6 +1280,7 @@ static jv to_js(struct jrt *rt, struct winst *in, uint8_t t, uint64_t v)
     case T_F32: return jnum(F32(v));
     case T_F64: { jv r; r.t = JT_NUM; r.u.n = v; return r; }
     case T_FUNCREF: return v == REF_NULL || !in ? jnull() : func_wrap(rt, in, (uint32_t)v);
+    case T_V128: js_throw_err(rt, E_TYPE, "WebAssembly: un v128 no puede pasar a JavaScript");   /* SOMA_839 */
     default: return jnull();
     }
 }
@@ -1033,7 +1293,7 @@ static jv run_export(struct jrt *rt, struct winst *in, uint32_t fi, jv *args, in
     struct jtry tb; tb.up = rt->try_top; tb.depth = rt->depth; tb.sstop = rt->stop; tb.scope = 0; rt->try_top = &tb;
     if (__builtin_setjmp(tb.jb)) { rt->depth = tb.depth; rt->stop = tb.sstop; x->sp = sp0; x->lp = lp0; x->depth = d0; js_throw(rt, tb.exc); }
     ex_room(x, t->np + 1);
-    for (uint32_t i = 0; i < t->np; i++) x->st[x->sp++] = from_js(rt, t->p[i], (int)i < argc ? args[i] : jundef());
+    for (uint32_t i = 0; i < t->np; i++) { uint64_t q = from_js(rt, t->p[i], (int)i < argc ? args[i] : jundef()); x->hi[x->sp] = 0; x->st[x->sp++] = q; }
     wcall(x, in, fi);
     jv res = jundef();
     if (t->nr == 1) res = to_js(rt, in, t->r[0], x->st[x->sp - 1]);
@@ -1118,6 +1378,7 @@ static jv instantiate(struct jrt *rt, struct wmod *m, jv imp)
         struct wglob *gc = (struct wglob *)js_alloc(rt, sizeof *gc); gc->t = m->globs[i].t; gc->mut = m->globs[i].mut;
         if (m->globs[i].init_kind == 1 && m->globs[i].init >= gi) CERR(rt, "WebAssembly: global.get de una global que no existe");
         gc->v = const_val(in, m->globs[i].init_kind, m->globs[i].init);
+        gc->vh = m->globs[i].init_kind == 1 ? (m->globs[i].init < gi && in->g[m->globs[i].init] ? in->g[m->globs[i].init]->vh : 0) : m->globs[i].inith;
         in->g[gi++] = gc;
     }
     /* segmentos: primero se comprueban todos (una instancia a medias no debe tocar una tabla o memoria compartida) */
@@ -1256,7 +1517,7 @@ static jv wasm_op(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         if (n != tg->t.np) js_throw_err(rt, E_TYPE, "WebAssembly.Exception: el numero de valores no es el de la etiqueta");
         uint64_t *v = (uint64_t *)js_alloc_atomic(rt, (n ? n : 1) * 8);
         for (uint32_t i = 0; i < n; i++) v[i] = from_js(rt, tg->t.p[i], js_getv(rt, vs, jnum(i)));
-        return exc_nueva(rt, tg, v);
+        return exc_nueva(rt, tg, v, 0);
     }
     case W_EXCARG: case W_EXCIS: {                                       /* excArg(exc, tag, i) / excIs(exc, tag) */
         struct wexc *e = (struct wexc *)hget(ARG(0), HW_EXC); struct wtagobj *tg = (struct wtagobj *)hget(ARG(1), HW_TAG);

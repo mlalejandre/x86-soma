@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_839_WASM_SIMD -->
+### Navegador: WebAssembly con SIMD (839)
+- Los módulos con SIMD (`v128`, las 236 órdenes de SIMD fijo: enteros de 8 a 64 bits, flotantes, cargas y guardados por carril,
+  `shuffle`, saturaciones, conversiones) ya cargan. Es lo que emiten Emscripten y Rust con `-msimd128` (códecs, físicas, ML).
+  Cada orden, comprobada con 48 entradas contra V8 (Node). Ver `docs/PARCHE_839_WASM_SIMD.md`.
+
 <!-- SOMA_838_WASM_EXCEPCIONES -->
 ### Navegador: WebAssembly con excepciones (838)
 - Los módulos que usan excepciones (C++ con `-fwasm-exceptions`, Emscripten, Rust con `panic=unwind`) ya cargan: `try`/`catch`/

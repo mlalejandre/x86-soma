@@ -4173,17 +4173,20 @@ int browser_wasm_prueba(char *o, uint32_t cap)
         ",2,11,39,1,1,105,2,105,31,64,1,3,0,32,0,8,0,11,208,105,11,33,1,2,127,31,64,1,0,0,0,32,1,10,11,65,127,11,65,7,106,11,34,1,1,127,3,64,32,0,65,1,106,33,0"
         ",32,0,65,5,72,4,64,31,64,1,2,1,65,0,8,0,11,11,11,32,0,11,15,0,31,64,1,0,0,0,32,0,16,0,11,65,121,11,18,0,2,127,31,64,1,0,1,0,32,0,16,0,11,65,127,11,11,"
         "17,0,2,64,31,64,1,2,0,0,11,65,1,15,11,65,2,11" "]);"
+        /* SOMA_839_WASM_SIMD: i32x4.mul, f32x4.sqrt, extract_lane e i8x16.bitmask */
+        "var XS=new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,127,3,3,2,0,0,7,9,2,1,115,0,0,1,109,0,1,10,95,2,70,0,253,12,1,0,0,0,2,0,0,0,3,0,0,0,4,0,0,0,253,12,10,0,0,0,20,0,0,0,30,0,0,0,40,0,0,0,253,181,1,253,27,3,253,12,0,0,128,65,0,0,16,64,0,0,128,191,0,0,0,0,253,227,1,253,31,1,168,106,11,22,0,253,12,128,0,128,0,0,0,0,0,0,0,0,0,0,0,0,0,253,100,11]);"
+        "function simd(){var e=new WebAssembly.Instance(new WebAssembly.Module(XS)).exports;return 'S:'+e.s()+','+e.m()}"
         "function exc(){var TJ=new WebAssembly.Tag({parameters:['i32']});"
         "var a=new WebAssembly.Instance(new WebAssembly.Module(XA),{env:{js:function(v){throw new Error('js '+v)},tj:TJ}}).exports,"
         "b=new WebAssembly.Instance(new WebAssembly.Module(XB)).exports,s;try{a.sale(4)}catch(z){s=z.getArg(a.t1,0)}"
         "return [a.basico(5),a.anidado(3),a.relanza(4),a.delega(6),a.js(1),a.intercalado(8),s,b.tt(3),b.tt(9),b.ref(5),b.bucle()].join()}"
         "if(typeof WebAssembly!=='object'){document.title='W833:sin WebAssembly'}else "
-        "WebAssembly.instantiate(B).then(function(x){var e=x.instance.exports;document.title='W833:'+e.fib(22)+','+e.hyp(5,12)+','+(e.memory.buffer.byteLength>>16)+'|'+exc();"
+        "WebAssembly.instantiate(B).then(function(x){var e=x.instance.exports;document.title='W833:'+e.fib(22)+','+e.hyp(5,12)+','+(e.memory.buffer.byteLength>>16)+'|'+exc()+'|'+simd();"
         "document.getElementById('r').textContent=document.title}).catch(function(err){document.title='W833:error '+err})"
         "</script></body>";
     (void)vfs_write("/tmp/w833.html", P, sizeof P - 1);
     gui_open_browser("file:///tmp/w833.html"); sp_espera_url("w833", 15000);
-    int ok = sp_espera_titulo("W833:", 15000) && wu_streq(s_pg->title, "W833:17711,13,2|105,1003,2004,3006,55,508,4,103,18,12,5");
+    int ok = sp_espera_titulo("W833:", 15000) && wu_streq(s_pg->title, "W833:17711,13,2|105,1003,2004,3006,55,508,4,103,18,12,5|S:161,5");
     char *q = o; uint32_t r = cap;
     wu_copy(q, ok ? "BIEN: " : "MAL: ", r); { uint32_t k = wu_strlen(q); q += k; r -= k; }
     wu_copy(q, s_pg->title, r);
