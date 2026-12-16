@@ -6,7 +6,8 @@ y un indice de 1023 entradas. El modulo va con el nucleo (en la ISO y dentro de 
 estan siempre y coinciden con la version que arranca; antes, en el pendrive la region quedaba vacia.
 
 Formato: el de SRCFSv03 (ejecutar.py, _pack_bloques) con la imagen empezando en el LBA virtual 8192 y un campo mas en la cabecera:
-    "SRCFSv04" u32 count, u32 nbloques, u32 lba de la tabla, u32 sectores de la tabla, u32 sectores del indice
+    "SRCFSv04" u32 count, u32 nbloques, u32 lba de la tabla, u32 sectores de la tabla, u32 sectores del indice,
+    u32 bytes de toda la imagen (SOMA_836_FUENTES_ARM; 0 en las de antes)
 Entradas de 64 bytes: name[48], u32 bloque, u32 tamano, u32 donde empieza dentro del bloque, u32 flags (4).
 Bloques de ~512 KiB con LZMA crudo (o zlib si no hay lzma), con CRC-32 de lo descomprimido.
 
@@ -100,6 +101,7 @@ def empaqueta(arch="x86_64"):
             index[e * 64 + 48:e * 64 + 64] = struct.pack("<IIII", nb, len(datos[i]), off, 4)
             off += len(datos[i])
     cuerpo += b"\0" * (-len(cuerpo) % SECTOR)
+    index[28:32] = struct.pack("<I", len(index) + len(tabla) + len(cuerpo))   # SOMA_836_FUENTES_ARM: la longitud total (aarch64 la copia)
     img = bytes(index + tabla + cuerpo)
     return img, len(fs), len(bloques), sum(len(d) for d in datos)
 

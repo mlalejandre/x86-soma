@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_836_FUENTES_RESPALDO -->
+### Sistema: las fuentes siempre en el módulo de arranque (836)
+- aarch64 también recibe el módulo de fuentes (QEMU: dirección fija; Pi 5: `initramfs` en config.txt) y la región de 4 MiB del
+  disco pasa a ser solo respaldo: ya no hay que sacar código de ella cuando crece. Ver `docs/PARCHE_836_FUENTES_RESPALDO.md`.
+
 <!-- SOMA_835_FISICO -->
 ### Consolas: tu colección en físico (835)
 - En la ficha, «En físico» con la fecha y el precio de compra (opcionales); en la lista, el filtro «En físico» con lo gastado; y

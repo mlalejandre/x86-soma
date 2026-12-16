@@ -251,6 +251,9 @@ static void step_memory(void)
 {
     kheap_init();
     klog_grow();                   /* SOMA_156_T480S: registro del nucleo de 256 KiB (orden dmesg) */
+#ifdef __aarch64__
+    srcfs_temprano();              /* SOMA_836_FUENTES_ARM: el modulo de fuentes, al monton antes de que nada lo pise */
+#endif
 }
 
 static void step_clock(void)

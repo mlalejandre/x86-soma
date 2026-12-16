@@ -217,42 +217,21 @@ def fuentes_reales_arch(arch):
     img = read_image(hdd, ns)
     reales = [p for p in src.rglob("*") if p.is_file() and p.suffix.lower() in {".c", ".h", ".s"}
               and not (len(p.relative_to(src).parts) >= 2 and p.relative_to(src).parts[0] == "arch" and p.relative_to(src).parts[1] != arch)]
-    print(f"  srcfs ({arch}):")
-    # PARCHE 138: la region SRCFS (~4 MiB, pegada a BIGFS) ya estaba llena: lo que garantiza el empaquetador es que TODO EL CODIGO cabe y que solo
-    # ceden las tablas de datos de SRCFS_LOW_PRIORITY (fuentes tipograficas, iconos, imagenes de prueba). Antes se toleraban "5 omitidos" sin mirar cuales.
-    bajos = ns["SRCFS_LOW_PRIORITY"]
-    codigo = [p.relative_to(src).as_posix() for p in reales if not p.relative_to(src).as_posix().startswith(bajos)]
-    fuera = [c for c in codigo if c not in (img or {})]
-    # SOMA_750_GITHUB: con las consolas del 690-749, x86_64 tiene mas archivos de codigo (1.042) que entradas el indice de la region
-    # antigua del disco (1.023, fijo: cambiarlo descolocaria los discos hechos). La region es solo la copia para los discos viejos
-    # (618); el modulo de arranque (607) no tiene limite y lleva todas las fuentes (comprobado abajo y en test_srcfs --modulo).
-    # Aqui puede quedarse fuera solo codigo de los programas de ring 3 (user/, al final por orden de ruta), nunca el del nucleo.
-    check(img is not None and all(c.startswith("user/") for c in fuera), f"todo el codigo del nucleo cabe ({len(codigo) - len(fuera)} de {len(codigo)}; fuera: {[c for c in fuera if not c.startswith('user/')][:5]})")
-    if fuera:
-        print(f"  AVISO: {len(fuera)} archivos de programas de ring 3 no caben en el indice de la region antigua (los lleva el modulo de arranque)")
+    # SOMA_836_FUENTES_RESPALDO: desde el 836 las fuentes llegan siempre en el modulo de arranque, en las dos arquitecturas (x86_64:
+    # GRUB, 607; aarch64: en una direccion fija, srcfs_temprano). Esta region del disco es solo un respaldo "lo que quepa": ya no se
+    # exige que quepa todo el codigo (antes se exigia y habia que ir sacando cosas a SRCFS_LOW_PRIORITY, como en el 779 y el 833).
+    # Lo que si se exige: que el modulo lleve todas las fuentes (abajo), que el respaldo no se salga de su region (aqui, mirando de
+    # verdad donde acaba el ultimo bloque), que lo que lleva este bien y que el nucleo este (core/mem.c).
     modulo_completo(arch, reales)
-    print(f"  srcfs: {len(img or {})} de {len(reales)} archivos; omitidas {len(reales) - len(img or {})} tablas de datos")
-    check("src/core/mem.c".replace("src/", "") in img, "core/mem.c esta empaquetado")
-    # PARCHE 107: ninguna carpeta de src/ puede quedar fuera (antes el corte alfabetico dejaba sin net/, lang/, ui/ y user/)
-    # PARCHE 139: se exigen todas las carpetas de CODIGO; las que son solo tablas de datos (fonts/, icons/, cursors/) pueden ceder enteras
-    en_src = {p.relative_to(src).parts[0] for p in reales if len(p.relative_to(src).parts) > 1 and not p.relative_to(src).as_posix().startswith(bajos)}
-    en_img = {n.split("/")[0] for n in img if "/" in n}
-    check(en_src <= en_img, f"todas las carpetas de codigo de src/ estan en la imagen (faltan {sorted(en_src - en_img)})")
-    cap = ns["SRCFS_DATA_SECTORS"] * SECTOR
-    seguidos = sum(c for (_, c) in {(l, c) for (l, c, _) in img.values()})   # SOMA_453_SRCFS_LZMA: cada bloque una vez
-    print(f"  srcfs: {seguidos // 1024} KiB de {cap // 1024} KiB en bloques LZMA ({(cap - seguidos) // 1024} KiB libres)")
-    # SOMA_578_PRUEBAS_AL_DIA: la region es fija (entre el LBA 8192 y BIGFS: moverla descolocaria los discos ya hechos). Por debajo de
-    # 512 KiB libres se avisa; la prueba falla por debajo de 384 KiB. Aun entonces el codigo cabe: ceden antes las tablas de datos.
-    if cap - seguidos < 512 * 1024:
-        print(f"  AVISO: la region de fuentes se va llenando ({(cap - seguidos) // 1024} KiB libres); ver docs/PARCHE_578_PRUEBAS_AL_DIA.md")
-    # SOMA_618_PRUEBAS: desde el 607 las fuentes van como modulo de arranque (sin limite); la region del disco es solo la copia de los
-    # discos antiguos, asi que bajar de 384 KiB ya no es un fallo: basta con que quepa todo (abajo) y con el aviso de arriba
-    check(cap - seguidos >= 0, f"SOMA_453_SRCFS_LZMA: cabe en la region ({(cap - seguidos) // 1024} KiB libres)")
-    # SOMA_717_REVISION_USUARIO: desde el 714 el catalogo completo de la Juegoteca (apps/juegoteca_datos.h, generado) ya no cabe en la
-    # region antigua; la region es solo la copia de los discos viejos (618) y el modulo de arranque (607, sin limite) lleva todas las
-    # fuentes. Aqui solo pueden faltar tablas de datos de SRCFS_LOW_PRIORITY, nunca codigo (comprobado arriba).
-    faltan = [p.relative_to(src).as_posix() for p in reales if p.relative_to(src).as_posix() not in img]
-    check(all(f.startswith(bajos) or f.startswith("user/") for f in faltan), f"PARCHE 140: con compresion caben todas las fuentes salvo tablas de datos ({len(img)} de {len(reales)}; faltan {faltan[:3]})")
+    fuera = [c for c in reales if c.relative_to(src).as_posix() not in (img or {})]
+    print(f"  srcfs ({arch}): {len(img or {})} de {len(reales)} archivos en la region del disco (respaldo; {len(fuera)} solo en el modulo)")
+    check(img is not None and "core/mem.c" in img, "core/mem.c esta en el respaldo")
+    raw = hdd.read_bytes(); L = ns["SRCFS_LBA"]
+    _, nb, tl, ts = struct.unpack_from("<IIII", raw, L * SECTOR + 8)
+    fin = max((struct.unpack_from("<II", raw, tl * SECTOR + i * 32)[0] + struct.unpack_from("<II", raw, tl * SECTOR + i * 32)[1] for i in range(nb)), default=0)
+    limite = ns["SRCFS_LIMIT_LBA"] * SECTOR
+    print(f"  srcfs ({arch}): el respaldo acaba en el byte {fin} de {limite} ({(limite - fin) // 1024} KiB libres)")
+    check(fin <= limite and raw[limite:limite + 65536] == b"\0" * min(65536, len(raw) - limite), "el respaldo no se sale de su region (BIGFS va detras)")
     bad = [n for n, (_, _, data) in img.items() if data != (src / n).read_bytes()]
     check(not bad, f"contenido distinto en {bad[:3]}")
 
@@ -272,6 +251,24 @@ def modulo_completo(arch, reales):
         check(d[:8] == b"SRCFSv04" and not faltan, f"el modulo de arranque de {arch} lleva todas las fuentes ({cnt}; faltan {faltan[:3]})")
 
 
+def test_modulo_en_cada_arranque():
+    """SOMA_836_FUENTES_RESPALDO: como la region del disco ya es solo respaldo, el modulo tiene que llegar en TODOS los arranques."""
+    txt = lambda r: (ROOT / r).read_text(encoding="utf-8", errors="replace")
+    mk, g, gt = txt("Makefile"), txt("grub/grub.cfg"), txt("grub/grub-t480s.cfg")
+    for nombre, cfg, orden in (("ISO", g, "module "), ("T480s", gt, "module2 ")):
+        entradas = cfg.count("multiboot ") + cfg.count("multiboot2 ")       # las que arrancan el nucleo (no las que encadenan otra version)
+        check(entradas > 0 and cfg.count(orden + "/boot/fuentes.srcfs fuentes.srcfs") >= entradas, f"{nombre}: cada entrada que arranca el nucleo carga fuentes.srcfs ({entradas})")
+    check("cp $(BUILD)/fuentes.srcfs $(BUILD)/isodir/boot/fuentes.srcfs" in mk and "cp $(BUILD)/fuentes.srcfs $(BUILD)/isodir-t480s/boot/fuentes.srcfs" in mk
+          and '"boot/fuentes.srcfs=$(BUILD)/fuentes.srcfs"' in mk, "fuentes.srcfs va en la ISO, en la del T480s y en el pendrive (BOOTX64.EFI)")
+    plat = txt("src/arch/aarch64/platform.h"); sc = txt("src/fs/srcfs.c"); k = txt("src/core/kernel.c")
+    check("#define SOMA_SRCFS_MOD_ADDR  0x4F000000UL" in plat and "#define SOMA_SRCFS_MOD_ADDR  0x30000000UL" in plat, "aarch64: direccion fija del modulo (QEMU y Pi 5)")
+    for r in ("ejecutar.py", "tools/prueba_aarch64.py", "tools/boot_smoke.py"):
+        check("addr=0x4F000000,force-raw=on" in txt(r), f"{r}: QEMU aarch64 deja el modulo en 0x4F000000")
+    check("initramfs fuentes.srcfs 0x30000000" in txt("tools/pi5/pi5.py") and 'd.add_file("fuentes.srcfs"' in txt("tools/pi5/pi5.py"), "Pi 5: config.txt y la tarjeta llevan el modulo")
+    check("srcfs_temprano();" in k and k.find("srcfs_temprano();") < k.find("thread_init();"), "aarch64: se copia al monton antes de crear las pilas de los hilos")
+    check("uint32_t n = le32(p + 28);" in sc and 'index[28:32] = struct.pack("<I"' in txt("tools/srcfs_modulo.py"), "el modulo dice su longitud (byte 28)")
+
+
 def emit(img_path: Path, manifest: Path):
     src = ROOT / "src"
     ns, hdd, log = pack(src, "x86_64")                              # SOMA_453_SRCFS_LZMA: como la imagen de x86_64 de ejecutar.py
@@ -287,7 +284,7 @@ def main():
         emit(Path(sys.argv[2]), Path(sys.argv[3]))
         return 0
     for t in (test_muchos_archivos, test_tope_de_entradas, test_tablas_de_datos_se_omiten_primero,
-              test_nunca_fuera_de_la_region, test_compresion, test_bloques, test_fuentes_reales):
+              test_nunca_fuera_de_la_region, test_compresion, test_bloques, test_fuentes_reales, test_modulo_en_cada_arranque):
         t()
     print(f"[srcfs-pack] {checks} comprobaciones, {fails} fallos")
     return 1 if fails else 0

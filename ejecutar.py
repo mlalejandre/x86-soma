@@ -373,11 +373,10 @@ SRCFS_LIMIT_LBA = 16384
 SRCFS_DATA_SECTORS = SRCFS_LIMIT_LBA - (SRCFS_LBA + SRCFS_INDEX_SECTORS)
 # Tablas de datos (no son codigo): si las fuentes no caben, se omiten primero, las mas grandes antes.
 SRCFS_LOW_PRIORITY = ("fonts/", "icons/", "cursors/", "arch/x86_64/sbx_testimg.h",   # PARCHE 138: imagenes de prueba (datos)
-                      "apps/juegoteca_datos.h",   # SOMA_717_REVISION_USUARIO: el catalogo generado (1,9 MB); el modulo de arranque (607) lo lleva siempre
-                      "apps/browser.c", "apps/web_js_wasm.c",   # SOMA_833_WASM: el navegador (818-833 lo hicieron crecer ~55 KiB comprimidos);
-                                                  # mismo caso que el Deconstructor: el modulo de arranque los lleva siempre
-                      "apps/deco")                # SOMA_779_DECO_SNES: el Deconstructor (apps/deco*), que crece con cada consola: la region antigua del
-                                                  # disco esta llena, asi que ahi cede antes que el resto del codigo; el modulo de arranque lo lleva siempre
+                      "apps/juegoteca_datos.h")   # SOMA_717_REVISION_USUARIO: el catalogo generado (1,9 MB); el modulo de arranque (607) lo lleva siempre
+# SOMA_836_FUENTES_RESPALDO: desde el 836 las fuentes llegan siempre en el modulo de arranque (x86_64: GRUB; aarch64: en una direccion
+# fija, ver srcfs_temprano). Esta region del disco es solo un respaldo "lo que quepa": ya no hace falta que el codigo quepa entero, y
+# se quitan de esta lista el Deconstructor (779) y el navegador (833), que estaban aqui solo para que cupiera lo demas.
 # SOMA_426_SRCFS: los archivos van seguidos, sin rellenar cada uno hasta el final de su sector (con ~800 fuentes se perdian ~200 KiB
 # y la region volvia a estar llena). El byte donde empieza cada uno dentro de su primer sector va en los bits 8..16 de flags: srcfs.c
 # lo sabe leer, y un indice sin esos bits se lee como antes.
@@ -544,6 +543,13 @@ def _otra_arch(p: Path) -> bool:
         return False
     parts = p.relative_to(SRC_DIR).parts
     return len(parts) >= 2 and parts[0] == "arch" and parts[1] != PACK_ARCH
+
+
+def fuentes_arm_args() -> list:
+    """SOMA_836_FUENTES_ARM: en aarch64 no hay GRUB: el modulo de fuentes se deja en la direccion fija de QEMU virt
+    (SOMA_SRCFS_MOD_ADDR en src/arch/aarch64/platform.h) y el nucleo lo copia al arrancar."""
+    f = Path("build/aarch64/fuentes.srcfs")
+    return ["-device", f"loader,file={f},addr=0x4F000000,force-raw=on"] if f.exists() else []
 
 
 def pack_sources() -> None:
@@ -1172,7 +1178,7 @@ def get_qemu_commands(arch: str) -> tuple[str, list[str], list[str]]:
         qemu_bin = "qemu-system-aarch64"
         canary = [
             qemu_bin, "-M", aarch64_machine(), "-cpu", "cortex-a72", "-m", "256M", "-smp", os.environ.get("SOMA_SMP", "4"), "-semihosting",
-            "-kernel", "build/aarch64/soma.elf",
+            "-kernel", "build/aarch64/soma.elf", *fuentes_arm_args(),
             "-netdev", "user,id=net0,hostfwd=tcp:127.0.0.1:8090-:80",
             "-device", "virtio-net-device,netdev=net0",
             "-drive", "file=hdd.img,format=raw,if=none,id=hd0",
@@ -1181,7 +1187,7 @@ def get_qemu_commands(arch: str) -> tuple[str, list[str], list[str]]:
         ]
         main_cmd = [
             qemu_bin, "-M", aarch64_machine(), "-cpu", "cortex-a72", "-m", "256M", "-smp", os.environ.get("SOMA_SMP", "4"), "-semihosting",
-            "-kernel", "build/aarch64/soma.elf",
+            "-kernel", "build/aarch64/soma.elf", *fuentes_arm_args(),
             "-netdev", "user,id=net0,hostfwd=tcp:127.0.0.1:8090-:80",
             "-device", "virtio-net-device,netdev=net0",
             "-drive", "file=hdd.img,format=raw,if=none,id=hd0",

@@ -41,6 +41,8 @@ def qemu_cmd(arch: str, root: Path, disk: Path, serial: Path):
         qemu = shutil.which("qemu-system-aarch64")
         cmd = [qemu, "-M", "virt", "-cpu", "cortex-a72", "-m", "256M", "-no-reboot",
                "-semihosting", "-kernel", str(image),
+               *(["-device", f"loader,file={image.parent / 'fuentes.srcfs'},addr=0x4F000000,force-raw=on"]   # SOMA_836_FUENTES_ARM
+                 if (image.parent / "fuentes.srcfs").exists() else []),
                "-netdev", "user,id=net0", "-device", "virtio-net-device,netdev=net0",
                "-drive", f"file={disk},format=raw,if=none,id=hd0",
                "-device", "virtio-blk-device,drive=hd0",

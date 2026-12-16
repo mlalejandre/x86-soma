@@ -221,6 +221,8 @@ uart_2ndstage=1
 # Imagen por HDMI aunque el monitor tarde en anunciarse
 hdmi_force_hotplug=1
 disable_overscan=1
+# SOMA_836_FUENTES_ARM: las fuentes de SOMA (como el modulo de GRUB en x86_64); el nucleo las busca en esta direccion
+initramfs fuentes.srcfs 0x30000000
 """
 
 
@@ -276,6 +278,10 @@ def sd_card():
     d = mkfat.Disk(size_mib * 2048, 32, mbr=True, spc=1, label="SOMABOOT")
     d.add_file("config.txt", CONFIG_TXT.encode())
     d.add_file("kernel_2712.img", open(kernel, "rb").read())
+    fuentes = os.path.join(ROOT, "build", "aarch64", "fuentes.srcfs")   # SOMA_836_FUENTES_ARM
+    if not os.path.exists(fuentes):
+        subprocess.run([sys.executable, os.path.join(ROOT, "tools", "srcfs_modulo.py"), fuentes, "--arch", "aarch64"], check=True)
+    d.add_file("fuentes.srcfs", open(fuentes, "rb").read())
     if os.path.exists(dtb):
         d.add_file("bcm2712-rpi-5-b.dtb", open(dtb, "rb").read())
     if os.environ.get("SOMA_WIFI_FW", "1") != "0":

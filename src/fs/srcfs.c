@@ -85,6 +85,29 @@ static void srcfs_modulo(void)
         kprint("SRCFS: fuentes del modulo de arranque ("); kprint_dec((uint32_t)(l >> 10)); kprint(" KiB)\n");
     }
 }
+#elif defined(__aarch64__) && !defined(SOMA_HOST_TEST) && !defined(SRCFS_LZMA_DIRECTO)
+/* SOMA_836_FUENTES_ARM: en aarch64 no hay GRUB que cargue el modulo. QEMU lo deja con -device loader y la Pi 5 con "initramfs ... "
+ * en config.txt, los dos en una direccion fija de la plataforma (SOMA_SRCFS_MOD_ADDR). Al arrancar, antes de que los marcos o las
+ * pilas puedan pisarla, srcfs_temprano() lo copia al monton; sin modulo (RAM con cualquier cosa) no se reconoce la cabecera. */
+#include "platform.h"
+static uint8_t *srcfs_copia; static uint32_t srcfs_copia_n;
+void srcfs_temprano(void)
+{
+    const uint8_t *p = (const uint8_t *)(uintptr_t)SOMA_SRCFS_MOD_ADDR;
+    if (memcmp(p, "SRCFSv04", 8) != 0) return;
+    uint32_t n = le32(p + 28);
+    if (n < 1024 || n > SOMA_SRCFS_MOD_MAX || (n & 511u)) return;
+    uint8_t *c = (uint8_t *)kmalloc(n); if (!c) return;
+    memcpy(c, p, n);
+    srcfs_copia = c; srcfs_copia_n = n;
+}
+static void srcfs_modulo(void)
+{
+    static int visto; if (visto) return; visto = 1;
+    if (srcfs_copia && srcfs_usa_imagen(srcfs_copia, srcfs_copia_n) == 0) {
+        kprint("SRCFS: fuentes del modulo de arranque ("); kprint_dec(srcfs_copia_n >> 10); kprint(" KiB)\n");
+    }
+}
 #else
 static void srcfs_modulo(void) {}
 #endif

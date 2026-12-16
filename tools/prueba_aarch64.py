@@ -24,6 +24,7 @@ RAIZ = pathlib.Path(__file__).resolve().parent.parent
 # (orden, texto que debe salir en su respuesta)
 CASOS = [
     ("uptime", "Uptime:"),
+    ("src_cat apps/deco_gb.c 0", "SOMA_"),                     # SOMA_836_FUENTES_ARM: solo esta en el modulo (la region del disco ya no lo lleva)
     ("calc 2^100", "= 1267650600228229401496703205376"),
     ("calc integra(x*e^x, x)", "= x*e^x - e^x + C"),
     ("calc resuelve(x^2-5x+6=0, x)", "= [x = 2, x = 3]"),
@@ -85,6 +86,8 @@ def main() -> int:
             f.truncate(64 << 20)
         cmd = [qemu, "-M", "virt", "-cpu", "cortex-a72", "-m", "512M", "-no-reboot", "-semihosting",
                "-kernel", str(elf), "-drive", f"file={disco},format=raw,if=none,id=hd0",
+               *(["-device", f"loader,file={elf.parent / 'fuentes.srcfs'},addr=0x4F000000,force-raw=on"]   # SOMA_836_FUENTES_ARM
+                 if (elf.parent / "fuentes.srcfs").exists() else []),
                "-device", "virtio-blk-device,drive=hd0", "-serial", "stdio", "-display", "none", "-monitor", "none"]
         p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         salida = bytearray()

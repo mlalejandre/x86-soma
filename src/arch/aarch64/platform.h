@@ -4,6 +4,8 @@
 #if defined(PLATFORM_rpi5)
 #define SOMA_PLATFORM_NAME   "Raspberry Pi 5 (BCM2712)"
 #define SOMA_UART_BASE       0x107d001000ULL   /* UART de depuracion PL011 (conector de 3 pines), la inicializa el firmware */
+#define SOMA_SRCFS_MOD_ADDR  0x30000000UL      /* SOMA_836_FUENTES_ARM: config.txt "initramfs fuentes.srcfs 0x30000000" (fuera de los marcos) */
+#define SOMA_SRCFS_MOD_MAX   0x02000000UL
 #define SOMA_PMM_BASE        0x20000000UL      /* reserva de marcos: RAM de la placa desde 512 MiB (todas las Pi 5 tienen >= 2 GiB) */
 #define SOMA_HAVE_VIRTIO     0
 #define SOMA_SD_BASE         0x1000fff000ULL   /* SDHCI de la ranura de tarjeta (SDIO1) */
@@ -36,6 +38,9 @@
  *   0x40080000 nucleo (hasta 0x44000000: lo comprueba el enlazador) | 0x44000000 heap (64 MiB) |
  *   0x48000000 pilas de hilos (512 ranuras de 64 KiB = 32 MiB) | 0x4A000000 reserva de marcos hasta el final de la RAM
  * SOMA_640_GITHUB: con Montaje y Presentaciones la imagen pasa de 31,5 MiB (el tope era 0x42000000): todo sube 32 MiB. */
+#define SOMA_SRCFS_MOD_ADDR  0x4F000000UL      /* SOMA_836_FUENTES_ARM: -device loader,file=fuentes.srcfs,addr=0x4F000000 (los ultimos 16 MiB de
+                                               * 256 MiB, la RAM mas pequena con que se arranca); se copia al monton antes de los marcos */
+#define SOMA_SRCFS_MOD_MAX   0x01000000UL
 #define SOMA_PMM_BASE        0x4A000000UL
 #define THREAD_MAX_SLOTS     512
 #define SOMA_HAVE_VIRTIO     1
