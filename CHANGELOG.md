@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_846_LEXER_RAPIDO -->
+### Navegador más rápido (4): analizar los scripts (846)
+- El analizador de JavaScript trabaja un 30 % menos al cargar bibliotecas (operadores y palabras reservadas por tabla, cadenas y
+  números sin copias). Da exactamente el mismo árbol: una prueba lo compara con el de antes en 10 000 programas.
+- Arreglado: una función dentro de una plantilla anidada podía guardar un texto de longitud basura. Ver `docs/PARCHE_846_LEXER_RAPIDO.md`.
+
 <!-- SOMA_845_F64_HW -->
 ### Navegador más rápido (3): los números de JavaScript por el procesador (845)
 - El navegador (proceso de ring 3) opera los decimales con SSE2 en vez de por software, con exactamente los mismos bits. Se nota

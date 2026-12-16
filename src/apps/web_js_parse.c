@@ -54,14 +54,21 @@ static struct jn *mk(struct ps *p, int t) { struct jn *n = (struct jn *)pal(p, s
     return n; }
 
 /* ------------------------------ lexer ------------------------------ */
-static int idstart(int c) { return wu_isalpha(c) || c == '_' || c == '$' || c >= 0x80 || c == '#'; }
-static int idpart(int c) { return (idstart(c) && c != '#') || wu_isdigit(c); }   /* SOMA_188: '#' solo al principio (async#m) */
+/* SOMA_846_LEXER_RAPIDO: clases de caracter por tabla (1 = empieza un nombre, 2 = sigue un nombre): antes, varias comparaciones y una
+ * llamada por caracter. Mismas clases que siempre: letras ASCII, '_', '$', bytes >= 0x80 y '#' (solo al principio); digitos siguen. */
+static uint8_t lx_cls[256]; static uint8_t lx_ok;
+static uint8_t lx_pn[256], lx_pi[256][8], lx_pl[64];   /* operadores que empiezan por cada caracter, en el orden de PUNCTS */
+static uint8_t lx_kwl[48], lx_kn[26], lx_ki[26][8];   /* palabras reservadas por su primera letra */
+static void lx_init(void);
+static inline int idstart(int c) { return lx_cls[(uint8_t)c] & 1; }
+static inline int idpart(int c) { return lx_cls[(uint8_t)c] & 2; }
 static const char *KW[] = { "var", "let", "const", "function", "return", "if", "else", "for", "while", "do", "break", "continue", "switch", "case", "default", "throw", "try", "catch", "finally",
     "new", "delete", "typeof", "instanceof", "in", "void", "this", "null", "true", "false", "class", "extends", "super", "yield", "import", "export", "debugger", "with", "enum", 0 };
 static int is_kw(const char *s, uint32_t n)
 {
     if (n < 2 || n > 10 || s[0] < 'b' || s[0] > 'y') return 0;   /* SOMA_352: las palabras reservadas van de "do" a "instanceof" y de b a y */
-    for (int i = 0; KW[i]; i++) if (KW[i][0] == s[0] && wu_strlen(KW[i]) == n && wu_strneq(KW[i], s, n)) return 1;
+    int c = s[0] - 'a';
+    for (int j = 0; j < lx_kn[c]; j++) { int i = lx_ki[c][j]; if (lx_kwl[i] == n && wu_strneq(KW[i], s, n)) return 1; }
     return 0;
 }
 static void skip_ws(struct ps *p)
@@ -102,11 +109,23 @@ static void read_escape(struct ps *p, struct wb *b)
     }
 }
 static jstr *mkstr(struct ps *p, const char *s, uint32_t n) { return js_str_new(p->rt, s, n); }
-static const char *PUNCTS[] = { ">>>=", "...", "===", "!==", "**=", "<<=", ">>=", ">>>", "&&=", "||=", "?\?=", "=>", "==", "!=", "<=", ">=", "&&", "||", "??", "?.", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>", "**",
+static const char *const PUNCTS[] = { ">>>=", "...", "===", "!==", "**=", "<<=", ">>=", ">>>", "&&=", "||=", "?\?=", "=>", "==", "!=", "<=", ">=", "&&", "||", "??", "?.", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>", "**",
     "{", "}", "(", ")", "[", "]", ";", ",", "<", ">", "+", "-", "*", "/", "%", "&", "|", "^", "!", "~", "?", ":", "=", ".", "@", 0 };
+static void lx_init(void)
+{
+    for (int c = 0; c < 256; c++) {
+        int st = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '$' || c >= 0x80 || c == '#';
+        int pt = (st && c != '#') || (c >= '0' && c <= '9');
+        lx_cls[c] = (uint8_t)((st ? 1 : 0) | (pt ? 2 : 0));
+    }
+    for (int i = 0; PUNCTS[i]; i++) { uint8_t c = (uint8_t)PUNCTS[i][0]; lx_pl[i] = (uint8_t)wu_strlen(PUNCTS[i]); if (lx_pn[c] < 8) lx_pi[c][lx_pn[c]++] = (uint8_t)i; }
+    for (int i = 0; KW[i]; i++) { lx_kwl[i] = (uint8_t)wu_strlen(KW[i]); int c = KW[i][0] - 'a'; if (lx_kn[c] < 8) lx_ki[c][lx_kn[c]++] = (uint8_t)i; }
+    lx_ok = 1;
+}
 static void lex(struct ps *p)
 {
     struct tok *t = &p->tok; int nl = 0; (void)nl; t->nl = 0;
+    if (!lx_ok) lx_init();
     if ((++p->ntok & 255) == 0) wu_tick();   /* SOMA 189: analizar un script de megas tarda segundos en un equipo lento; hay que ceder la CPU (la GUI se congelaba y saltaba el vigilante) */
     skip_ws(p);
     t->start = p->cur; t->line = p->line; t->kw = 0; t->str = 0; t->op[0] = 0; t->big = 0;
@@ -141,6 +160,13 @@ static void lex(struct ps *p)
             if (*p->cur == 'n') { t->big = 1; t->str = mkstr(p, s, (uint32_t)(p->cur - s)); p->cur++; }   /* SOMA 188B: literal BigInt */
             t->num = v; return;
         }
+        {   /* SOMA_846_LEXER_RAPIDO: un entero de hasta 15 cifras (casi todos) es exacto en un doble: sin pasar por el texto */
+            const char *k = p->cur; uint64_t v = 0;
+            while (k < p->e && *k >= '0' && *k <= '9' && k - p->cur < 16) { v = v * 10 + (uint64_t)(*k - '0'); k++; }
+            if (k - p->cur <= 15 && (k >= p->e || (*k != '_' && *k != '.' && (*k | 32) != 'e' && *k != 'n' && !(*k >= '0' && *k <= '9')))) {
+                p->cur = k; t->num = f64_from_u64(v); return;
+            }
+        }
         struct wb nb = {0};
         while (p->cur < p->e && (wu_isdigit((unsigned char)*p->cur) || *p->cur == '_')) { if (*p->cur != '_') wb_addc(&nb, *p->cur); p->cur++; }
         if (*p->cur == '.') { wb_addc(&nb, '.'); p->cur++; while (p->cur < p->e && (wu_isdigit((unsigned char)*p->cur) || *p->cur == '_')) { if (*p->cur != '_') wb_addc(&nb, *p->cur); p->cur++; } }
@@ -151,7 +177,12 @@ static void lex(struct ps *p)
         (void)s; t->num = nb.p ? f64_parse(nb.p, 0) : 0; wb_free(&nb); return;
     }
     if (c == '"' || c == '\'') {
-        char q = (char)c; p->cur++; struct wb b = {0};
+        char q = (char)c; p->cur++;
+        {   /* SOMA_846_LEXER_RAPIDO: sin escapes ni saltos de linea (casi todas), la cadena se toma tal cual del texto */
+            const char *k = p->cur; while (k < p->e && *k != q && *k != '\\' && *k != '\n') k++;
+            if (k < p->e && *k == q) { t->type = TK_STR; t->str = mkstr(p, p->cur, (uint32_t)(k - p->cur)); p->cur = k + 1; p->prev_regex_ok = 0; return; }
+        }
+        struct wb b = {0};
         while (p->cur < p->e && *p->cur != q) {
             if (*p->cur == '\\') { p->cur++; read_escape(p, &b); }
             else if (*p->cur == '\n') perr(p, "cadena sin cerrar");
@@ -207,21 +238,24 @@ static void lex(struct ps *p)
         { jstr *fl = mkstr(p, fs, (uint32_t)(p->cur - fs)); t->kw = 0; t->start = (const char *)fl; }
         p->prev_regex_ok = 0; return;
     }
-    for (int i = 0; PUNCTS[i]; i++) {
-        if (PUNCTS[i][0] != (char)c) continue;   /* SOMA_352: antes, strlen y memcmp con los 58 operadores en cada simbolo */
-        uint32_t n = wu_strlen(PUNCTS[i]);
-        if (p->cur + n <= p->e && !memcmp(p->cur, PUNCTS[i], n)) {
+    for (int j = 0; j < lx_pn[c]; j++) {   /* SOMA_846_LEXER_RAPIDO: solo los que empiezan por c, en el mismo orden */
+        int i = lx_pi[c][j];
+        uint32_t n = lx_pl[i];
+        const char *pu = PUNCTS[i]; uint32_t m = 1;
+        if (p->cur + n > p->e) continue;
+        while (m < n && p->cur[m] == pu[m]) m++;
+        if (m == n) {
             if (n == 2 && PUNCTS[i][0] == '?' && PUNCTS[i][1] == '.' && wu_isdigit((unsigned char)p->cur[2])) continue;   /* a?.5:1 */
             memcpy(t->op, PUNCTS[i], n); t->op[n] = 0; t->type = TK_PUNCT; p->cur += n;
-            p->prev_regex_ok = !(wu_streq(t->op, ")") || wu_streq(t->op, "]") || wu_streq(t->op, "}") || wu_streq(t->op, "++") || wu_streq(t->op, "--"));
+            p->prev_regex_ok = !((n == 1 && (c == ')' || c == ']' || c == '}')) || (n == 2 && (c == '+' || c == '-') && t->op[1] == c));
             return;
         }
     }
     perr(p, "caracter inesperado");
 }
 static void next(struct ps *p) { p->prev2_start = p->prev_start; p->prev_start = p->tok.start; p->prev_end = p->cur; lex(p); }
-static int isp(struct ps *p, const char *op) { return p->tok.type == TK_PUNCT && wu_streq(p->tok.op, op); }
-static int isid(struct ps *p, const char *name) { return p->tok.type == TK_ID && wu_streq(p->tok.str->d, name); }
+static int isp(struct ps *p, const char *op) { return p->tok.type == TK_PUNCT && p->tok.op[0] == op[0] && wu_streq(p->tok.op, op); }
+static int isid(struct ps *p, const char *name) { return p->tok.type == TK_ID && p->tok.str->d[0] == name[0] && wu_streq(p->tok.str->d, name); }
 static int eatp(struct ps *p, const char *op) { if (isp(p, op)) { next(p); return 1; } return 0; }
 static void expectp(struct ps *p, const char *op) { if (!eatp(p, op)) { char m[80]; wu_copy(m, "se esperaba '", sizeof m); uint32_t n = wu_strlen(m); wu_copy(m + n, op, sizeof m - n); n = wu_strlen(m); m[n++] = '\''; m[n] = 0; perr(p, m); } }
 static int eatid(struct ps *p, const char *name) { if (isid(p, name)) { next(p); return 1; } return 0; }
@@ -315,10 +349,11 @@ static struct jn *parse_template(struct ps *p, jstr *raw)
             s = tpl_fin_expr(s, e);                                    /* SOMA_523_NAVEGADOR */
             /* sub-analisis */
             struct lstate ls; save(p, &ls); const char *ocur = p->cur, *oe = p->e, *os = p->s; int oline = p->line;
+            const char *ops = p->prev_start, *ops2 = p->prev2_start, *ope = p->prev_end;   /* SOMA_846: el texto de una funcion no puede acabar en otra copia */
             p->cur = st; p->e = s; p->s = st; p->tok.type = TK_PUNCT; next(p);   /* SOMA_188: p->s tambien (perr retrocede hasta p->s: el texto es una copia) */
             struct jn *ex = isp(p, "}") || p->tok.type == TK_EOF ? mk(p, N_UNDEF) : parse_expr(p);
             if (p->tok.type != TK_EOF) perr(p, "plantilla invalida");
-            p->cur = ocur; p->e = oe; p->s = os; p->line = oline; restore(p, &ls);
+            p->cur = ocur; p->e = oe; p->s = os; p->line = oline; restore(p, &ls); p->prev_start = ops; p->prev2_start = ops2; p->prev_end = ope;
             if (!exprs) exprs = ex; else etail->next = ex; etail = ex;
             s++;
         } else wb_addc(&cur, *s++);
@@ -621,8 +656,8 @@ static const struct binop BINOPS[] = { { "??", 1, B_NULLISH }, { "||", 2, B_LOR 
     { "<<", 9, B_SHL }, { ">>", 9, B_SHR }, { ">>>", 9, B_USHR }, { "+", 10, B_ADD }, { "-", 10, B_SUB }, { "*", 11, B_MUL }, { "/", 11, B_DIV }, { "%", 11, B_MOD }, { "**", 12, B_EXP }, { 0, 0, 0 } };
 static int binop_of(struct ps *p, int *prec)
 {
-    if (p->tok.type == TK_PUNCT) { for (int i = 0; BINOPS[i].op; i++) if (wu_streq(p->tok.op, BINOPS[i].op)) { *prec = BINOPS[i].prec; return BINOPS[i].code; } }
-    else if (p->tok.type == TK_ID) {
+    if (p->tok.type == TK_PUNCT) { for (int i = 0; BINOPS[i].op; i++) if (BINOPS[i].op[0] == p->tok.op[0] && wu_streq(p->tok.op, BINOPS[i].op)) {   /* SOMA_846: primero el primer caracter */ *prec = BINOPS[i].prec; return BINOPS[i].code; } }
+    else if (p->tok.type == TK_ID && p->tok.str->d[0] == 'i') {
         if (wu_streq(p->tok.str->d, "instanceof")) { *prec = 8; return B_INSTANCEOF; }
         if (wu_streq(p->tok.str->d, "in") && !p->no_in) { *prec = 8; return B_IN; }
     }
@@ -653,7 +688,7 @@ static int assign_code(struct ps *p)
     if (p->tok.type != TK_PUNCT) return -1;
     static const char *AO[] = { "=", "+=", "-=", "*=", "/=", "%=", "**=", "<<=", ">>=", ">>>=", "&=", "|=", "^=", "&&=", "||=", "?\?=", 0 };
     static const int AC[] = { 0, B_ADD, B_SUB, B_MUL, B_DIV, B_MOD, B_EXP, B_SHL, B_SHR, B_USHR, B_AND, B_OR, B_XOR, B_LAND, B_LOR, B_NULLISH };
-    for (int i = 0; AO[i]; i++) if (wu_streq(p->tok.op, AO[i])) return AC[i];
+    for (int i = 0; AO[i]; i++) if (AO[i][0] == p->tok.op[0] && wu_streq(p->tok.op, AO[i])) return AC[i];
     return -1;
 }
 /* intenta analizar "(params) =>" */

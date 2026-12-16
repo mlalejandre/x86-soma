@@ -553,6 +553,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   componentes. Cualquier cambio en `web_jpeg.c`/`web_img.c` debe dar los mismos pixeles: `test_jpeg_rapido_844` (huellas del de antes).  <!-- SOMA_844_IMAGENES_RAPIDAS -->
 - **845** `web_f64.c` tiene dos caminos: software (nucleo, jsrun, pruebas) y SSE2 con `SOMA_F64_HW` (solo websvc, lote `f64hw` del
   Makefile). Deben dar los mismos bits: `test_f64_hw_845`. En QEMU TCG el SSE no acelera; medir con `navegador velocidad`.  <!-- SOMA_845_F64_HW -->
+- **846** Lexico JS por tablas (`lx_init` en `web_js_parse.c`): si se anade un operador o palabra reservada, va en PUNCTS/KW y las
+  tablas salen solas (maximo 8 por primer caracter). Cambios en el analizador: `test_lexer_846` (huella de 10 000 arboles).  <!-- SOMA_846_LEXER_RAPIDO -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).
