@@ -8,6 +8,7 @@
   - trozos y basura: nada se rompe (ASan)
     python3 tests/test_doc_fmt_458.py"""
 import os, random, shutil, subprocess, sys, tempfile, html.parser
+ASAN_FUGAS = "detect_leaks=0" if sys.platform == "darwin" else "detect_leaks=1"   # SOMA_861_CI_GITHUB: macOS no tiene LeakSanitizer
 RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 fallos = 0; n = 0
 def ck(c, m):
@@ -25,7 +26,7 @@ r = subprocess.run(base_cmd[:4] + san + base_cmd[4:], cwd=RAIZ, capture_output=T
 if r.returncode:
     r = subprocess.run(base_cmd, cwd=RAIZ, capture_output=True, text=True)
 ck(r.returncode == 0, "compila la herramienta: " + r.stderr[:500])
-env = dict(os.environ, ASAN_OPTIONS="detect_leaks=1")
+env = dict(os.environ, ASAN_OPTIONS=ASAN_FUGAS)
 def run(*a):
     return subprocess.run([exe] + list(a), cwd=d, capture_output=True, text=True, env=env)
 def lee(f):

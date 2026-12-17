@@ -6,6 +6,7 @@ contrasena) y pasa por cada una tests/fuzz_archivos_571.c, que la estropea, la a
     python3 tests/fuzz_archivos_571.py [ITERACIONES por muestra, 300] [SEMILLA]
 Codigo de salida 0 = todo limpio; 1 = algun fallo (la muestra que lo provoca queda en build/fuzz/archivos/raiz/usuario/fallo.*)."""
 import base64, bz2, gzip, io, lzma, os, shutil, subprocess, sys, tarfile, zipfile
+ASAN_FUGAS = "detect_leaks=0" if sys.platform == "darwin" else "detect_leaks=1"   # SOMA_861_CI_GITHUB: macOS no tiene LeakSanitizer
 
 RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(RAIZ, "tests"))
@@ -73,7 +74,7 @@ fallos = 0; total = 0
 for k, (nm, dato, clave) in enumerate(muestras):
     p = os.path.join(D, "m", "x_" + nm); open(p, "wb").write(dato)
     q = subprocess.run([EXE, os.path.join(D, "raiz"), p, str(N), str(SEM * 1000 + k), clave or ""], capture_output=True, text=True,
-                       env=dict(os.environ, ASAN_OPTIONS="detect_leaks=1:fast_unwind_on_malloc=0"))
+                       env=dict(os.environ, ASAN_OPTIONS=ASAN_FUGAS + ":fast_unwind_on_malloc=0"))
     total += N
     if q.returncode:
         fallos += 1

@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-674 documentos.
+675 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 861 | [GitHub en verde: gcc 15 y el Mac](PARCHE_861_CI_GITHUB.md) |
 | 860 | [más webs: Alpine.js, Spotify, Twitch y periódicos](PARCHE_860_WEBS2.md) |
 | 859 | [navegar por otras webs](PARCHE_859_WEBS.md) |
 | 858 | [ChatGPT arranca](PARCHE_858_CHATGPT.md) |

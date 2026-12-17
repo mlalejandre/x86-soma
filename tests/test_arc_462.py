@@ -8,6 +8,7 @@
   - si esta `rar` en el equipo, ademas archivos nuevos hechos con el (RAR 5; y RAR 4 si sabe) con datos al azar
     python3 tests/test_arc_462.py"""
 import base64, os, random, shutil, struct, subprocess, sys, tempfile
+ASAN_FUGAS = "detect_leaks=0" if sys.platform == "darwin" else "detect_leaks=1"   # SOMA_861_CI_GITHUB: macOS no tiene LeakSanitizer
 RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.dont_write_bytecode = True                     # (sin __pycache__ en tests/)
 sys.path.insert(0, os.path.join(RAIZ, "tests"))
@@ -36,7 +37,7 @@ def compila(fuentes, exe_, extra):
 dec = os.path.join(d, "arc_dec"); sis = os.path.join(d, "arc_sis")
 if not (compila(DEC, dec, []) and compila(SIS, sis, ["-lpthread"])):
     print("test_arc_462: %d comprobaciones, %d fallos" % (n, fallos)); sys.exit(1)
-env = dict(os.environ, ASAN_OPTIONS="detect_leaks=1")
+env = dict(os.environ, ASAN_OPTIONS=ASAN_FUGAS)
 def run(*a, timeout=900):
     return subprocess.run([str(x) for x in a], cwd=d, capture_output=True, env=env, timeout=timeout)
 def out(p): return p.stdout.decode("utf-8", "replace") + p.stderr.decode("utf-8", "replace")[-800:]

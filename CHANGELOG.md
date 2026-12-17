@@ -6,6 +6,14 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_861_CI_GITHUB -->
+### GitHub en verde: gcc 15 y el Mac (861)
+- `test_mdapp_372` usaba `vfs_unid_rename` antes de declararla (desde el 853): gcc 13 lo pasa con `-w`, gcc 15 (`ubuntu-latest`)
+  no. Ahora se declara antes.
+- En macOS no hay LeakSanitizer y `ASAN_OPTIONS=detect_leaks=1` aborta el programa al empezar: la CI del Mac se paraba en
+  `fuzz-archivos`. El Makefile usa `$(ASAN_FUGAS)` y los guiones de Python `ASAN_FUGAS` (fugas en Linux, no en el Mac);
+  `tools/audit.py --strict` rechaza un `detect_leaks=1` escrito a mano. Ver `docs/PARCHE_861_CI_GITHUB.md`.
+
 <!-- SOMA_860_WEBS2 -->
 ### Más webs: Alpine.js, Spotify, Twitch (860)
 - `with` pasa el objeto como `this` (Alpine.js), los `<template>` vacían su contenido antes de los scripts, `template.content`

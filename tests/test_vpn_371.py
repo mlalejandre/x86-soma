@@ -5,6 +5,7 @@
     compartida; con la clave compartida mala o la clave del servidor mala no hay saludo
     python3 tests/test_vpn_371.py"""
 import os, random, shutil, socket, subprocess, sys, tempfile, threading, time
+ASAN_FUGAS = "detect_leaks=0" if sys.platform == "darwin" else "detect_leaks=1"   # SOMA_861_CI_GITHUB: macOS no tiene LeakSanitizer
 RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 fallos = 0; n = 0
 def ck(c, m):
@@ -110,7 +111,7 @@ else:
             c += "Endpoint = 127.0.0.1:%d\nAllowedIPs = 10.78.0.0/24\nPersistentKeepalive = 25\n" % PUERTO
             f = os.path.join(d, "c.conf"); open(f, "w").write(c); return f
         def prueba(f):
-            p = subprocess.run([cli, f, "10.78.0.1", "7371"], capture_output=True, text=True, timeout=30, env=dict(os.environ, ASAN_OPTIONS="detect_leaks=1"))
+            p = subprocess.run([cli, f, "10.78.0.1", "7371"], capture_output=True, text=True, timeout=30, env=dict(os.environ, ASAN_OPTIONS=ASAN_FUGAS))
             return p.returncode, p.stdout + p.stderr
         rc, o = prueba(conf())
         ck(rc == 0 and "HS_OK" in o and o.count("PING_OK") >= 3 and o.count("UDP_OK eco:hola por el tunel") >= 3 and "REPLAY_OK" in o and "TAMPER_OK" in o and "KEEPALIVE_OK" in o,

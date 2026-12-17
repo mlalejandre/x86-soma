@@ -87,6 +87,7 @@ def mac_check(root: Path):
                 for m in sj_re.finditer(sin):
                     out.append((rel, i, "__builtin_" + m.group(1) + ": clang no lo tiene en AArch64; usa salto.h"))
     out += mac_secciones_elf(root)                      # SOMA_756_CI_MAC_GESTOR
+    out += mac_fugas(root)                              # SOMA_861_CI_GITHUB
     return out
 
 
@@ -124,6 +125,28 @@ def mac_secciones_elf(root: Path):
                 out.append(("Makefile", n, f"{m.group(1) if m else 'prueba'}: compila {f} (secciones ELF, no ensambla en macOS);"
                             " ponla en if ...; else ... SE OMITE"))
                 break
+    return out
+
+
+# SOMA_861_CI_GITHUB: macOS no tiene LeakSanitizer y ASAN_OPTIONS=detect_leaks=1 aborta el programa al empezar. En el Makefile
+# se usa $(ASAN_FUGAS) y en los guiones de Python ASAN_FUGAS (detect_leaks=0 en darwin); aqui se rechaza el valor escrito a mano
+# fuera de esas definiciones.
+FUGAS_RE = re.compile(r"detect_leaks=1")
+
+
+def mac_fugas(root: Path):
+    out = []
+    files = [root / "Makefile"] if (root / "Makefile").is_file() else []
+    if (root / "tests").is_dir():
+        files += sorted(p for p in (root / "tests").rglob("*") if p.suffix in (".py", ".sh", ".c"))
+    for p in files:
+        rel = p.relative_to(root).as_posix()
+        for i, line in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            if not FUGAS_RE.search(line) or line.lstrip().startswith("#"):
+                continue
+            if re.match(r"\s*ASAN_FUGAS\s*:?=", line):
+                continue                                # la definicion (Makefile o Python)
+            out.append((rel, i, "detect_leaks=1 aborta en macOS (no hay LeakSanitizer): usa $(ASAN_FUGAS) / ASAN_FUGAS"))
     return out
 
 

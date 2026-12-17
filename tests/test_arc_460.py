@@ -8,6 +8,7 @@
     cortados, CRC mal y bombas (dice medir menos de lo que sale) dan error sin romper nada (ASan)
     python3 tests/test_arc_460.py"""
 import gzip, io, os, random, shutil, subprocess, sys, tarfile, tempfile, zipfile, zlib
+ASAN_FUGAS = "detect_leaks=0" if sys.platform == "darwin" else "detect_leaks=1"   # SOMA_861_CI_GITHUB: macOS no tiene LeakSanitizer
 RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 fallos = 0; n = 0
 def ck(c, m):
@@ -27,7 +28,7 @@ if r.returncode:
 ck(r.returncode == 0, "compila la herramienta: " + r.stderr[:800])
 if r.returncode:
     print("test_arc_460: %d comprobaciones, %d fallos" % (n, fallos)); sys.exit(1)
-env = dict(os.environ, ASAN_OPTIONS="detect_leaks=1")
+env = dict(os.environ, ASAN_OPTIONS=ASAN_FUGAS)
 def run(*a):
     return subprocess.run([exe] + [str(x) for x in a], cwd=d, capture_output=True, env=env)
 def out(p): return p.stdout.decode("utf-8", "replace")

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """SOMA_756_CI_MAC_GESTOR: tools/audit.py (mac_secciones_elf) avisa de una prueba del Makefile que compila un archivo con
 secciones ELF en ensamblador (las fuentes de web_font.c) sin protegerla con "SE OMITE": en el Mac no ensambla y la CI se para.
+Tambien (861) que no se pidan a mano las fugas de ASan (aborta en macOS).
 Se prueba con un repositorio de mentira y, al final, con el de verdad (que tiene que estar limpio)."""
 import os, sys, tempfile
 from pathlib import Path
@@ -47,6 +48,29 @@ with tempfile.TemporaryDirectory() as t:
     ck(audit.mac_secciones_elf(r) == [], "sin Makefile no hay nada que mirar")
 
 ck(audit.mac_secciones_elf(RAIZ) == [], "el Makefile de SOMA no tiene pruebas con secciones ELF sin proteger")
+
+# SOMA_861_CI_GITHUB: pedir a mano las fugas de ASan aborta en macOS (no hay LeakSanitizer); las definiciones de ASAN_FUGAS valen
+FUGAS = "detect_" "leaks=1"   # partido: este archivo tambien lo mira audit
+with tempfile.TemporaryDirectory() as t:
+    r = Path(t)
+    (r / "tests").mkdir()
+    (r / "Makefile").write_text("\n".join([
+        "# un comentario con " + FUGAS + " no cuenta",
+        "ASAN_FUGAS := " + FUGAS,
+        "test:",
+        "\tASAN_OPTIONS=" + FUGAS + " ./build/tests/mala",
+        "\tASAN_OPTIONS=$(ASAN_FUGAS) ./build/tests/buena", ""]))
+    (r / "tests/t.py").write_text("\n".join([
+        "import os, sys",
+        'ASAN_FUGAS = "detect_leaks=0" if sys.platform == "darwin" else "' + FUGAS + '"',
+        'env = dict(os.environ, ASAN_OPTIONS=ASAN_FUGAS)',
+        'mala = dict(os.environ, ASAN_OPTIONS="' + FUGAS + '")', ""]))
+    res = audit.mac_fugas(r)
+    ck(sorted((f, i) for f, i, _ in res) == [("Makefile", 4), ("tests/t.py", 4)], "avisa solo de los dos a mano: %s" % res)
+    ck(all("ASAN_FUGAS" in m for _, _, m in res), "el aviso dice que usar")
+    ck(any("detect_leaks" in x[2] for x in audit.mac_check(r)), "mac_check (audit --strict) incluye el aviso")
+
+ck(audit.mac_fugas(RAIZ) == [], "SOMA no pide las fugas de ASan a mano: %s" % audit.mac_fugas(RAIZ)[:3])
 
 print("test_audit_mac_756: %d comprobaciones, %d fallos" % (n, fallos))
 sys.exit(1 if fallos else 0)

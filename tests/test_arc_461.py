@@ -9,6 +9,7 @@
   - archivos danados (ASan), contrasena mala, sumas mal, diccionario demasiado grande
     python3 tests/test_arc_461.py"""
 import bz2, io, lzma, os, random, shutil, subprocess, sys, tarfile, tempfile
+ASAN_FUGAS = "detect_leaks=0" if sys.platform == "darwin" else "detect_leaks=1"   # SOMA_861_CI_GITHUB: macOS no tiene LeakSanitizer
 RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 fallos = 0; n = 0
 def ck(c, m):
@@ -42,7 +43,7 @@ def compila(fuentes, exe, extra):
 dec = os.path.join(d, "arc_dec"); sis = os.path.join(d, "arc_sis")
 if not (compila(DEC, dec, []) and compila(SIS, sis, ["-lpthread"])):
     print("test_arc_461: %d comprobaciones, %d fallos" % (n, fallos)); sys.exit(1)
-env = dict(os.environ, ASAN_OPTIONS="detect_leaks=1")
+env = dict(os.environ, ASAN_OPTIONS=ASAN_FUGAS)
 def run(*a, timeout=600):
     return subprocess.run([str(x) for x in a], cwd=d, capture_output=True, env=env, timeout=timeout)
 def out(p): return p.stdout.decode("utf-8", "replace") + p.stderr.decode("utf-8", "replace")[-800:]

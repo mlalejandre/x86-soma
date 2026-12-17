@@ -106,6 +106,7 @@ int vfs_unid_mkdir(const char *n) { for (int i = 0; i < g_ndirs; i++) if (!strcm
 int vfs_unid_borrar_rec(const char *n) { size_t l = strlen(n); for (int i = 0; i < nf; ) if (!strncmp(F[i].nom, n, l) && (F[i].nom[l] == '/' || !F[i].nom[l])) { free(F[i].d); F[i] = F[--nf]; } else i++; return 0; }   /* SOMA_731 */
 /* SOMA_853_DUPLICADOS: la Papelera de Mi unidad (la de verdad esta en papelera.c) */
 static int g_pap_n;
+int vfs_unid_rename(const char *de, const char *a);   /* SOMA_861_CI_GITHUB: se define mas abajo; gcc 14/15 no admiten usarla sin declarar */
 int pap_admite(const char *r) { return !strncmp(r, "/usuario/", 9) && strncmp(r, "/usuario/Papelera/", 18); }
 int pap_mueve(const char *r, char *msg, uint32_t cap) { char d[256]; const char *b = strrchr(r, '/'); snprintf(d, sizeof d, "/usuario/Papelera/%s", b ? b + 1 : r);
     if (vfs_unid_rename(r, d)) return -1; g_pap_n++; if (cap) snprintf(msg, cap, "En la Papelera: %s", d); return 0; }

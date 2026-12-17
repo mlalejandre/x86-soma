@@ -7,6 +7,7 @@
 Hace falta: /usr/sbin/sshd, ssh-keygen y poder crear un usuario (root). Si no, se salta con aviso.
     python3 tests/test_ssh_370.py"""
 import os, random, shutil, socket, subprocess, sys, tempfile, threading, time
+ASAN_FUGAS = "detect_leaks=0" if sys.platform == "darwin" else "detect_leaks=1"   # SOMA_861_CI_GITHUB: macOS no tiene LeakSanitizer
 RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 fallos = 0; n = 0
 def ck(c, m):
@@ -20,7 +21,7 @@ exe = os.path.join(d, "ssh_cli")
 S = ["tests/ssh_cli_370.c", "src/net/ssh_proto.c", "src/core/ed25519.c", "src/core/x509.c", "src/core/tlscrypto.c", "src/core/crypto.c"]
 r = subprocess.run([cc, "-std=gnu11", "-O1", "-g", "-w", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-Isrc/core", "-Isrc/net"] + S + ["-o", exe], cwd=RAIZ, capture_output=True, text=True)
 ck(r.returncode == 0, "compila: " + r.stderr[:400])
-env = dict(os.environ, ASAN_OPTIONS="detect_leaks=1")
+env = dict(os.environ, ASAN_OPTIONS=ASAN_FUGAS)
 
 def cli(port, user, clave="-", semilla="-", orden=None, entrada=None, t=90):
     a = [exe, "127.0.0.1", str(port), user, clave, semilla] + ([orden] if orden is not None else [])

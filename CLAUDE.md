@@ -126,6 +126,8 @@ python3 tools/github_check.py --completo --clang   # ANTES DE CADA PUBLICACION: 
 - Nada de funciones anidadas (extensión de gcc).
 - Ningún `char x[N] = "..."` con la cadena justa de N caracteres; nada sin declarar; comentarios en ASCII mejor.
 - `printf` con formatos que cuadren; sin variables sin usar.
+- Nada de `ASAN_OPTIONS=detect_leaks=1` a mano: en macOS no hay LeakSanitizer y aborta el programa. En el Makefile
+  `ASAN_OPTIONS=$(ASAN_FUGAS)`; en Python, `ASAN_FUGAS` (`detect_leaks=0` si `sys.platform == "darwin"`). `audit.py` lo vigila.  <!-- SOMA_861_CI_GITHUB -->
 - El Mac de la CI es **ARM** (Apple Silicon): una prueba que incluya código con ensamblador x86 (drivers, `memfn.h`, `io.h`) va
   dentro de `if [ "$(HOST_MACHINE)" = x86_64 ] || [ "$(HOST_MACHINE)" = amd64 ]; then ...; else echo "...: SE OMITE"; fi`.
   Igual una prueba que compile `web_font.c` (fuentes incrustadas con `.section .rodata`, ELF): `if $(HOST_CC) ...; then ...;
