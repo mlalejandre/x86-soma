@@ -124,12 +124,23 @@ void js_throw(struct jrt *rt, jv exc)
     t->exc = exc; rt->try_top = t->up; JS_ANTES_DE_SALTAR(); __builtin_longjmp(t->jb, 1);
 }
 /* SOMA_188: traza al estilo de V8: "Nombre: mensaje\n    at f (script:linea)" con las funciones activas */
+void js_fuente_apunta(struct jrt *rt, const char *a, uint32_t len, const char *nom)   /* SOMA_858: este texto es de este script */
+{
+    if (!a || !nom) return;
+    uint32_t i = rt->nfte++ % 32u; rt->fte[i].a = a; rt->fte[i].b = a + len; wu_copy(rt->fte[i].nom, nom, sizeof rt->fte[i].nom);
+}
+static const char *fuente_de(struct jrt *rt, const char *p, const char *def)
+{
+    if (p) for (uint32_t k = 0; k < 32 && k < rt->nfte; k++) { uint32_t i = (rt->nfte - 1 - k) % 32u; if (p >= rt->fte[i].a && p < rt->fte[i].b) return rt->fte[i].nom; }
+    return def;
+}
 void js_stack_trace(struct jrt *rt, const char *head, struct wb *b)
 {
     wb_add(b, head);
-    const char *src = rt->cur_src ? rt->cur_src : "<anonymous>"; int line = rt->cur_line, shown = 0;
+    const char *src0 = rt->cur_src ? rt->cur_src : "<anonymous>", *src = src0; int line = rt->cur_line, shown = 0;
     for (int d = rt->depth - 1; d >= 0 && shown < 10; d--, shown++) {
         if (d >= 40) { line = 0; continue; }
+        src = fuente_de(rt, rt->fsrc[d], src0);
         jstr *nm = rt->fstk[d];
         wb_add(b, "\n    at "); if (nm && nm->len) { wb_addn(b, nm->d, nm->len); wb_add(b, " ("); }
         wb_add(b, src); if (line > 0) { wb_addc(b, ':'); wb_addint(b, line); } if (nm && nm->len) wb_addc(b, ')');
@@ -169,7 +180,7 @@ void js_step(struct jrt *rt)
     static uint64_t last_yield;          /* SOMA_PARCHE_028_UI: cesion por tiempo (los scripts no congelan la GUI) */
     rt->steps = 0;
     { uint64_t t = web_now_ms(); if (t - last_yield >= 4) { last_yield = t; web_yield(); } }
-    if (!rt->halted && rt->task_start && web_now_ms() - rt->task_start > (rt->task_ms ? rt->task_ms : 12000u)) { rt->halted = 1; rt->timed_out = 1; wu_copy(rt->errbuf, "tiempo de ejecucion del script excedido", sizeof rt->errbuf); }   /* SOMA_274_JS: limite configurable */
+    if (!rt->halted && rt->task_start && web_now_ms() > rt->task_start && web_now_ms() - rt->task_start > (rt->task_ms ? rt->task_ms : 12000u)) { rt->halted = 1; rt->timed_out = 1; wu_copy(rt->errbuf, "tiempo de ejecucion del script excedido", sizeof rt->errbuf); }   /* SOMA_274_JS: limite configurable. SOMA_858: task_start puede ir por delante (plazo alargado) */
     if (rt->halted) {                               /* script detenido: salta al marco externo saltandose los try/catch del script */
         if (rt->base_try) rt->try_top = rt->base_try;
         js_throw_err(rt, E_ERROR, "%s", rt->errbuf[0] ? rt->errbuf : "script detenido");
@@ -352,7 +363,10 @@ jobj *js_toobj(struct jrt *rt, jv v)
 {
     if (v.t == JT_OBJ) return v.u.o;
     if (v.t <= JT_NULL) js_throw_err(rt, E_TYPE, "No se puede convertir undefined o null a objeto");
-    jobj *o = js_obj_new(rt, v.t == JT_STR ? rt->p_string : v.t == JT_NUM ? rt->p_number : rt->p_boolean);
+    /* SOMA_858_CHATGPT: Object(simbolo) es un envoltorio de Symbol (antes, de String): core-js mira Object(s) instanceof Symbol y, si no,
+     * cree que no hay simbolos nativos y pone los suyos (cadenas): URLSearchParams y demas dejaban de ser iterables con for-of */
+    int es_sim = v.t == JT_STR && v.u.s->len > 2 && v.u.s->d[0] == '@' && v.u.s->d[1] == '@' && rt->p_symbol;
+    jobj *o = js_obj_new(rt, es_sim ? rt->p_symbol : v.t == JT_STR ? rt->p_string : v.t == JT_NUM ? rt->p_number : rt->p_boolean);
     o->cls = v.t == JT_STR ? JC_STRING : v.t == JT_NUM ? JC_NUMBER : JC_BOOL; o->el = (jv *)js_alloc(rt, sizeof(jv)); o->el[0] = v; return o;
 }
 const char *js_typeof(struct jrt *rt, jv v)
@@ -1223,7 +1237,10 @@ jv js_call(struct jrt *rt, jv fn, jv thisv, jv *args, int argc)
     js_check_stack(rt);
     switch (f->cls) {
     case JC_NATIVE: rt->new_target = 0; rt->cur_native = f; return f->u.nat.f(rt, thisv, args, argc, f->magic);
-    case JC_FUNC: return call_closure(rt, f, thisv, args, argc, 0);
+    case JC_FUNC: { jv r = call_closure(rt, f, thisv, args, argc, 0);
+        rt->sc_flag = 0;   /* SOMA_858_CHATGPT: un "?." que se corto dentro de la funcion no corta la expresion de quien la llamo (zod:
+                            * en x.loose().extend(y) el params?.parent de clone() dejaba la marca puesta y .extend daba undefined) */
+        return r; }
     case JC_PROXY: return js_proxy_call(rt, f, thisv, args, argc);   /* SOMA_188 */
     case JC_BOUND: {
         uint32_t nb = f->alen > 2 ? f->alen - 2 : 0; jv *all = (jv *)js_alloc(rt, (nb + (uint32_t)argc + 1) * (uint32_t)sizeof(jv));
@@ -1270,7 +1287,7 @@ static jv construct_obj(struct jrt *rt, jv fnv, jv *args, int argc, jobj *nt)
     }
     jv self = jundef();
     if (!derived) { jv pr = js_get(rt, jobjv(nt), rt->s_prototype); self = jobjv(js_obj_new(rt, pr.t == JT_OBJ ? pr.u.o : rt->p_object)); init_fields(rt, f, self); }
-    jv r = call_closure(rt, f, self, args, argc, nt);
+    jv r = call_closure(rt, f, self, args, argc, nt); rt->sc_flag = 0;   /* SOMA_858: (como en js_call) */
     return r;
 }
 jv js_construct(struct jrt *rt, jv fn, jv *args, int argc, jobj *newtarget)
@@ -1318,7 +1335,7 @@ static jv call_closure(struct jrt *rt, jobj *fo, jv thisv, jv *args, int argc, j
     if (!arrow) { sc->this_v = thisv; sc->callee = fo; sc->argv = args; sc->argc = argc; sc->newtarget = newtarget; sc->home = fo->u.fn.home; }
     jobj *promise = 0;
     if (is_async) promise = js_promise_new(rt);
-    if (rt->depth >= 0 && rt->depth < 40) { rt->fstk[rt->depth] = fi->name; rt->fline[rt->depth] = rt->cur_line; }   /* SOMA_188 */
+    if (rt->depth >= 0 && rt->depth < 40) { rt->fstk[rt->depth] = fi->name; rt->fline[rt->depth] = rt->cur_line; rt->fsrc[rt->depth] = fi->src; }   /* SOMA_188 */
     rt->depth++;
     struct jtry tb; int caught = 0; jv result = jundef();
     if (is_async || !on_stack) {

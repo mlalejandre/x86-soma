@@ -229,7 +229,7 @@ static const char WK_GLOBAL[] =
     "  g.WorkerGlobalScope = WorkerGlobalScope; g.DedicatedWorkerGlobalScope = DedicatedWorkerGlobalScope;\n"
     "  g.self = g; g.name = g.__wkNombre || ''; try { delete g.__wkNombre; } catch (e) {}\n"
     "  g.onmessage = null; g.onmessageerror = null; g.onerror = null;\n"
-    "  g.postMessage = function (d, t) { var m = g.__clonado.ser(d, t); W.enviar(0, m.j, m.b, m.s); g.__clonado.separa(m); };\n"
+    "  g.postMessage = function (d, t) { var m = g.__clonado.ser(d, t); W.enviar(0, g.__clonado.conPuertos(m), m.b, m.s); g.__clonado.separa(m); };   /* SOMA_858 */\n"
     "  g.close = function () { W.cerrar(0); };\n"
     "  g.importScripts = function () {\n"
     "    for (var i = 0; i < arguments.length; i++) {\n"
@@ -325,7 +325,7 @@ void js_wk_asiste(struct jrt *rt)
     uint64_t now = web_now_ms(); if (now == rt->wk_asiste) return;
     /* solo si la tarea ya lleva un rato (una espera activa de verdad): desde una tarea corta, un worker que se pusiera a esperar
      * a esa misma tarea no podria volver hasta que ella acabara */
-    if (!rt->task_start || now - rt->task_start < 3) return;
+    if (!rt->task_start || now < rt->task_start + 3) return;   /* SOMA_858: (task_start puede ir por delante) */
     rt->wk_asiste = now;
     int ran = 0; (void)js_worker_pump(rt, now, -1, &ran);
 }

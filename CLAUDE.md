@@ -576,6 +576,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   Para depurar una pagina real: `navegador consola vuelca` / `consola ejecuta <js>` (salen por la serie).  <!-- SOMA_856_YOUTUBE_ARRANCA -->
 - **857** Planificador: `consolas` es PRIO_INTERACTIVA (`thread_prio_de_nombre`); `smp_kjob_reserve` prefiere un nucleo fisico
   entero y `user_score` evita el hermano del reservado. Un hilo nuevo que lleve ritmo (audio, cuadros), con nombre en esas listas.  <!-- SOMA_857_EMULADOR_FLUIDO -->
+- **858** JS: `rt->sc_flag` se borra al volver de cada llamada; `from_desc` conserva atributos; `Object(simbolo)` hereda de
+  Symbol; `<link rel=stylesheet>` dispara load (`img_events`). Para depurar una web real: banco en el anfitrion con la pagina y sus
+  scripts (ver el doc 858), trazas con archivo por llamada (`js_fuente_apunta`).  <!-- SOMA_858_CHATGPT -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

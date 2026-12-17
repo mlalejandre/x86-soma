@@ -63,8 +63,17 @@ static void from_desc(struct jrt *rt, jobj *o, jstr *key, jv d)
     if (!js_truthy(c)) fl |= JP_NOCONF;
     jv g = js_get_c(rt, d, "get"), s = js_get_c(rt, d, "set");
     key = js_intern(rt, key);
-    if (js_is_callable(g) || js_is_callable(s)) { fl &= ~JP_RO; js_def_acc(rt, o, key, g, s, fl); return; }
     struct jprop *ex = js_find_own(o, key);
+    /* SOMA_858_CHATGPT: al volver a definir una propiedad que ya existe, enumerable y configurable que no se indican se conservan
+     * tambien al pasar de dato a accesor y de accesor a dato (zod 4 cambia asi el "shape" de sus objetos: con enumerable a false,
+     * {...def} lo perdia y .loose().extend() devolvia undefined) */
+    if (ex && o->cls != JC_ARRAY) {
+        if (e.t == JT_UNDEF) fl = (fl & ~JP_ENUM) | (ex->flags & JP_ENUM);
+        if (c.t == JT_UNDEF) fl = (fl & ~JP_NOCONF) | (ex->flags & JP_NOCONF);
+    }
+    if (js_is_callable(g) || js_is_callable(s)) { fl &= ~JP_RO; js_def_acc(rt, o, key, g, s, fl); return; }
+    if (ex && (ex->flags & JP_ACC) && !js_has(rt, d.u.o, js_intern_c(rt, "value")) && w.t == JT_UNDEF
+        && !js_has(rt, d.u.o, js_intern_c(rt, "get")) && !js_has(rt, d.u.o, js_intern_c(rt, "set"))) { ex->flags = (uint8_t)((fl & ~JP_RO) | JP_ACC); return; }   /* solo atributos */
     if (o->cls == JC_ARRAY) { int64_t ix; if (js_to_index(rt, jstrv(key), &ix)) { js_putv(rt, jobjv(o), jstrv(key), js_get_c(rt, d, "value")); return; } }
     if (ex && !(ex->flags & JP_ACC)) { /* conserva atributos no indicados */
         if (e.t == JT_UNDEF) fl = (fl & ~JP_ENUM) | (ex->flags & JP_ENUM);
@@ -265,6 +274,7 @@ jstr *js_sym_tostring(struct jrt *rt, jstr *s)
 }
 static jv sym_tostring(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
+    if (thisv.t == JT_OBJ && thisv.u.o->cls == JC_STRING && thisv.u.o->el && thisv.u.o->el[0].t == JT_STR) thisv = thisv.u.o->el[0];   /* SOMA_858: Object(s) */
     if (thisv.t != JT_STR || thisv.u.s->len < 3) return jstrv(js_tostr(rt, thisv));
     return jstrv(js_sym_tostring(rt, thisv.u.s));
 }

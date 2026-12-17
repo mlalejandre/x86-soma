@@ -179,6 +179,15 @@ static const struct tc CASES[] = {
     { "BIND/856", "function G5(a,b){this.a=a;this.b=b} var o5=new (Function.prototype.bind.apply(G5,[null,1,2])); o5.a+':'+o5.b+':'+(o5 instanceof G5)", 0, "1:2:true" },
     { "BIND/856", "function G6(a,b){this.s=a+b} var B6=G6.bind({x:1},'p'); var o6=new B6('q'); o6.s+':'+(o6 instanceof B6)+':'+(o6 instanceof G6)", 0, "pq:true:true" },
     { "BIND/856", "class K7{constructor(a,b){this.v=[a,b,new.target===K7]}} var B7=K7.bind(null,'x'); new B7('y').v.join(',')", 0, "x,y,true" },
+    /* SOMA_858_CHATGPT */
+    { "RE/858", "function f8(s){let t;try{t=new URL(s,'https://x/')}catch{return null}/^\\/lib\\/[^/]+$/u.test(t.pathname)&&(t.ok=1);return t.ok||0} f8('/lib/a')+''+f8('/x')", 0, "10" },
+    { "RE/858", "var r8=[];for(let{a:x}of/b/.test('ab')?[{a:1},{a:2}]:[])r8.push(x);r8.join()", 0, "1,2" },
+    { "OPT/858", "var Z8={c(p){return p?.parent?1:2},m(){this.c(undefined);return {k:function(){return 'bien'}}}}; Z8.m().k()", 0, "bien" },
+    { "OPT/858", "function cl8(p){var q=p?.x;return {e:7}} cl8(undefined).e + ':' + (new (function(){this.z=cl8()?.e})()).z", 0, "7:7" },
+    { "DEFP/858", "var d8={t:1,s:{a:1}};Object.defineProperty(d8,'s',{get:function(){return 5}});var k1=Object.keys(d8).join();Object.defineProperty(d8,'s',{value:7});Object.keys(d8).join()+'|'+k1+'|'+JSON.stringify({...d8})", 0, "t,s|t,s|{\"t\":1,\"s\":7}" },
+    { "SYM/858", "var s8=Symbol('q');[Object(s8) instanceof Symbol, typeof Object(s8), Object(s8).toString(), Object(s8).valueOf()===s8].join()", 0, "true,object,Symbol(q),true" },
+    { "BIG64/858", "var b8=new BigInt64Array(2);b8[0]=-3n;b8[1]=2n**62n;var u8=new BigUint64Array(b8.buffer);[String(b8[0]),String(u8[0]),String(b8[1]),b8.length,b8 instanceof BigInt64Array,Object.prototype.toString.call(u8)].join()", 0, "-3,18446744073709551613,4611686018427387904,2,true,[object BigUint64Array]" },
+    { "PERF/858", "var m8=performance.mark('a8');var e8=performance.measure('b8','a8');[m8.entryType,typeof m8.startTime,e8.entryType,e8.duration>=0,performance.getEntriesByName('a8','mark').length,PerformanceObserver.supportedEntryTypes.includes('mark')].join()", 0, "mark,number,measure,true,1,true" },
     { "ARGS/856", "function A9(){return [arguments instanceof Array, Array.isArray(arguments), Object.prototype.toString.call(arguments), arguments.length, Array.prototype.slice.call(arguments).join('-'), [0].concat(Array.from(arguments)).join(''), typeof arguments[Symbol.iterator], Object.getPrototypeOf(arguments)===Object.prototype].join(',')} A9(1,2)", 0, "false,false,[object Arguments],2,1-2,012,function,true" },
     { "BIND/856", "function G8(){return this} var B8=G8.bind(null,1); var B9=B8.bind(null,2); function H9(a,b,c){this.t=[a,b,c].join('')} new (H9.bind(null,1).bind(null,2))(3).t", 0, "123" },
 };

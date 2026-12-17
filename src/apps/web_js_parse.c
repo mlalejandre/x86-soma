@@ -571,6 +571,12 @@ static struct jn *parse_class(struct ps *p, int is_decl)
 }
 static struct jn *parse_primary(struct ps *p)
 {
+    /* SOMA_858_CHATGPT: donde se espera una expresion, "/" solo puede abrir una expresion regular. El lexico, mirando solo la pieza
+     * de antes, la habia leido como division tras un "}" de bloque (try{..}catch{..}/^x/.test(s)) o tras "of" (for(x of/re/..)):
+     * se vuelve a leer, como ya se hacia tras la cabecera de if/for/while (523) */
+    if (p->tok.type == TK_PUNCT && p->tok.op[0] == '/' && (!p->tok.op[1] || (p->tok.op[1] == '=' && !p->tok.op[2]))) {
+        int nl = p->tok.nl; p->cur = p->tok.start; p->line = p->tok.line; p->prev_regex_ok = 1; lex(p); p->tok.nl = nl;
+    }
     struct tok t = p->tok; struct jn *n;
     switch (t.type) {
     case TK_NUM: n = mk(p, N_NUM); n->num = t.num; if (t.big) { n->ival = 0x42; n->str = t.str; } next(p); return n;

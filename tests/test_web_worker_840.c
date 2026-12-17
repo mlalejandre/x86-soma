@@ -94,6 +94,9 @@ static const struct tc CASOS[] = {
     { "var u=URL.createObjectURL(new Blob(['onmessage=function(e){ postMessage(typeof e.data.p.postMessage+\\',\\'+e.data.x); }'])); var w=new Worker(u); var c=new MessageChannel();"
       "w.onmessage=function(e){ R='puerto:'+e.data; }; w.postMessage({p:c.port2,x:5},[c.port2]);", "puerto:function,5" },
     { "var c=new MessageChannel(); addEventListener('message',function(e){ R=e.data+':'+e.ports.length+':'+(e.ports[0]===c.port1); }); postMessage('hola','*',[c.port1]);", "hola:1:true" },
+    /* SOMA_858_CHATGPT: el puerto va solo en la lista de transferencia (no en los datos): al worker le llega en event.ports */
+    { "var u=URL.createObjectURL(new Blob(['onmessage=function(e){ var p=e.ports[0]; p.addEventListener(\\'message\\',function(){}); p.start(); postMessage(e.ports.length+\\',\\'+typeof p.postMessage+\\',\\'+e.data); }'])); var w=new Worker(u); var c=new MessageChannel();"
+      "w.onmessage=function(e){ R='w:'+e.data; }; w.postMessage('conecta',[c.port2]);", "w:1,function,conecta" },
 };
 int main(void)
 {

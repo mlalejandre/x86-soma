@@ -172,6 +172,7 @@ TEMAS = {
                    "docs/PARCHE_855_*.md",   # SOMA_855_DUPLICADOS_FLUIDOS
                    "docs/PARCHE_856_*.md",   # SOMA_856_YOUTUBE_ARRANCA
                    "docs/PARCHE_857_*.md",   # SOMA_857_EMULADOR_FLUIDO
+                   "docs/PARCHE_858_*.md",   # SOMA_858_CHATGPT
                    "tools/juegoteca_catalogo.py", "docs/PARCHE_714_JUEGOTECA_COMPLETA.md",
                    "src/apps/tms9918.[ch]", "src/apps/sn76489.[ch]", "src/apps/sg.[ch]", "tests/*sg_*703*", "tests/asm/*", "tools/ihx_a_bin.py", "tools/rom_prueba_py.py", "docs/PARCHE_703_SG1000.md",
                    "src/apps/coleco.[ch]", "tests/*coleco_704*", "tests/cv_*704*", "docs/PARCHE_704_COLECOVISION.md",

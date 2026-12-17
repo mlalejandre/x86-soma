@@ -103,7 +103,10 @@ struct jrt {
     int in_event; jobj *cur_event; int async_depth;
     jv last_exc; int exc_pending;
     int cur_line; const char *cur_src;
-    jstr *fstk[40]; int fline[40];   /* SOMA_188: nombres de las funciones activas y linea de la llamada (Error.stack) */
+    jstr *fstk[40]; int fline[40];
+    /* SOMA_858_CHATGPT: el texto de cada funcion activa y un registro de que texto es de que script: la traza dice el archivo de
+     * cada llamada (los modulos se evaluan con eval y todos salian con el nombre del primer script) */
+    const char *fsrc[40]; struct { const char *a, *b; char nom[120]; } fte[32]; uint32_t nfte;   /* SOMA_188: nombres de las funciones activas y linea de la llamada (Error.stack) */
     jobj *eval_fn; jstr *s_eval188;   /* SOMA_188: eval nativo (para reconocer el eval directo) */
     char srcname188[96];              /* SOMA_188: copia del nombre del script en curso (cur_src apuntaba a la pila de quien llamaba) */
 #ifdef WJS_DEBUG_COL
@@ -307,6 +310,7 @@ void  js_co_reset(struct jrt *rt);
 int   js_co_available(void);
 /* analisis */
 struct jn *js_parse(struct jrt *rt, const char *src, uint32_t len, int *err_line, char *errmsg, uint32_t errmax);
+void js_fuente_apunta(struct jrt *rt, const char *a, uint32_t len, const char *nom);   /* SOMA_858 */
 jv    js_run_program(struct jrt *rt, struct jn *prog);
 jv    js_eval_string(struct jrt *rt, const char *src, uint32_t len, int *ok);
 /* biblioteca */

@@ -42,7 +42,8 @@ ck("if (rt->nsab) js_atomics_pump(rt);" in api, "los waitAsync se resuelven al b
 ck("Atomics.wait no se puede usar en el hilo principal" in at, "Atomics.wait en la pagina: TypeError")
 ck("js_wk_sched(rt);" in at and "WAIT_TOPE_MS" in at, "una espera mueve a los demas y tiene tope")
 ck("if (!hr->in_task)" in wk and "if (rt->wk_bombeo == 1)" in wk, "el bombeo nunca entra en un motor a mitad de tarea")
-ck("now - rt->task_start < 3" in wk, "la ayuda a la espera activa solo desde una tarea larga")
+ck("now - rt->task_start < 3" in wk or "now < rt->task_start + 3" in wk,   # SOMA_858: sin desbordar si task_start va por delante
+   "la ayuda a la espera activa solo desde una tarea larga")
 ck("m->sh[i] = jb->blk; jb->blk->refs++;" in wk, "postMessage comparte el SharedArrayBuffer, no lo copia")
 ck("static void atomica(" in wa and "case 0xFE: { uint32_t sub = ru32(&r); atomica(" in wa, "el interprete ejecuta 0xFE")
 ck("acceso atomico desalineado" in wa and "wait sobre una memoria que no es compartida" in wa, "trampas de las atomicas")

@@ -161,6 +161,7 @@ static void do_eval(struct jrt *rt, void *u)
      * Con 64, el modulo base de YouTube (7 MiB) se rechazaba con 206 MiB libres. Si aun asi no cabe, salta el tope del monton. */
     if (e->len > (64u << 10) && (uint64_t)e->len * 24u + js_gc_live(rt) > rt->heap_cap)
         js_throw_err(rt, E_RANGE, "script demasiado grande para la memoria del navegador (%d KiB de fuente, %d MiB libres)", (int)(e->len >> 10), (int)((rt->heap_cap > js_gc_live(rt) ? rt->heap_cap - js_gc_live(rt) : 0) >> 20));
+    js_fuente_apunta(rt, e->src, e->len, e->name ? e->name : "script");   /* SOMA_858 */
     struct jn *prog = js_parse(rt, e->src, e->len, &line, msg, sizeof msg);
     if (!prog) js_throw_err(rt, E_SYNTAX, "%s (%s, linea %d)", msg, e->name ? e->name : "script", line);
     wu_copy(rt->srcname188, e->name ? e->name : "script", sizeof rt->srcname188); rt->cur_src = rt->srcname188;   /* SOMA_188 */

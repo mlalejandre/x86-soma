@@ -273,8 +273,20 @@ static jv n_modtransform(struct jrt *rt, jv thisv, jv *args, int argc, int magic
 {
     (void)thisv; (void)magic;
     jstr *s = js_tostr(rt, ARG(0)); struct wb o = {0};
+    /* SOMA_858_CHATGPT: un grafo de modulos se evalua entero en la tarea que lo importa (ChatGPT: unos 20 MiB): cada modulo alarga
+     * el plazo de esa tarea 6 s por MiB, como un script grande (856). Los bucles sin fin se siguen cortando */
+    if (rt->task_start) rt->task_start += (uint64_t)s->len * 6000u >> 20;
     if (js_module_transform(s->d, s->len, &o, js_truthy(ARG(1))) != 0) { wb_free(&o); js_throw_err(rt, E_SYNTAX, "modulo ES no valido"); }
     jv r = jstrv(js_str_new(rt, o.p ? o.p : "", o.len)); wb_free(&o); return r;
+}
+/* SOMA_858_CHATGPT: __evalNombre(fuente, url): eval indirecto que apunta de que archivo es el texto (las trazas de los modulos) */
+static jv n_evalnombre(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
+{
+    (void)thisv; (void)magic;
+    if (ARG(0).t != JT_STR) return ARG(0);
+    jstr *s = args[0].u.s, *u = js_tostr(rt, ARG(1));
+    js_fuente_apunta(rt, s->d, s->len, u->d);
+    int ok; jv r = js_eval_string(rt, s->d, s->len, &ok); if (!ok) js_throw(rt, r); return r;
 }
 #if defined(WEB_HOST_TEST)
 int g_jmod_off;
@@ -295,4 +307,5 @@ void js_module_init(struct jrt *rt)
 {
     if (!js_module_on()) return;
     js_def(rt, rt->global, js_intern_c(rt, "__modTransform"), jobjv(js_native(rt, "__modTransform", n_modtransform, 2, 0)), 0);
+    js_def(rt, rt->global, js_intern_c(rt, "__evalNombre"), jobjv(js_native(rt, "__evalNombre", n_evalnombre, 2, 0)), 0);   /* SOMA_858 */
 }

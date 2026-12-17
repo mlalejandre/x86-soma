@@ -1041,7 +1041,10 @@ static jv g_fetch(struct jrt *rt, jv t, jv *args, int argc, int magic)
     if (!HOST(rt)->fetch) return jnull();
     int status = 0; char *out = 0; uint32_t olen = 0; char ctype[96]; ctype[0] = 0;
     int cred = argc > 4 && js_truthy(args[4]);                                     /* SOMA_390: credentials 'include' / withCredentials */
+    uint64_t t_red = web_now_ms();
     int rc = HOST(rt)->fetch(HOST(rt)->ud, m->d, u->d, b->len ? b->d : 0, b->len, ct->len ? ct->d : 0, cred, &status, &out, &olen, ctype, sizeof ctype);
+    if (rt->task_start) rt->task_start += web_now_ms() - t_red;   /* SOMA_858_CHATGPT: esperar a la red no cuenta como tiempo de script (los
+                                                                    * modulos de ChatGPT, unos 20 MiB, se piden aqui en la misma tarea) */
     if (rc != 0) { if (out) kfree(out); return jnull(); }
     jobj *o = js_obj_new(rt, rt->p_object);
     js_set_c(rt, o, "status", jint(status)); js_set_c(rt, o, "ctype", S(rt, ctype)); js_set_c(rt, o, "url", jstrv(u));

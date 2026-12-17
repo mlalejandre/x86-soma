@@ -2321,6 +2321,16 @@ static int img_events(struct wpage *p, uint64_t now)
             if (e && (e->state == 2 || e->state == 3)) { n->flags |= WNF_IMGEV; wjs_dispatch(p->js, n, e->state == 2 ? "load" : "error", 0, 0, 0, 0, 0); fired = 1; }
         }
     }
+    /* SOMA_858_CHATGPT: el load de las hojas de estilo <link rel=stylesheet>, cuando ya se pidieron (sel 7). No se disparaba nunca: los
+     * cargadores de CSS por trozos (webpack/rspack: mini-css) esperan ese load para seguir, y ChatGPT no llegaba a pintar nada */
+    if (p->gen != p->link_ev_gen || (p->link_ev_pend && now - p->link_ev_t >= 250)) {   /* (la hoja se pide en otra pasada: se vuelve a mirar) */
+        p->link_ev_gen = p->gen; p->link_ev_t = now; p->link_ev_pend = 0;
+        for (struct wnode *n = p->doc->root; n; n = wd_walk_next(n, 0)) {
+            if (n->type != WN_ELEM || n->tag != WT_LINK || (n->flags & WNF_IMGEV)) continue;
+            if (n->sel != 7) { if (rel_has(wd_attr(n, "rel"), "stylesheet") && n->parent) p->link_ev_pend = 1; continue; }
+            n->flags |= WNF_IMGEV; wjs_dispatch(p->js, n, "load", 0, 0, 0, 0, 0); fired = 1;
+        }
+    }
     return fired;
 }
 static void host_scroll_to(void *ud, int x, int y) { struct wpage *p = (struct wpage *)ud; p->sx = x < 0 ? 0 : x; p->sy = y < 0 ? 0 : y; }

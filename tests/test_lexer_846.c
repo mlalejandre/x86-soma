@@ -20,7 +20,7 @@ uint32_t web_stack_left(void) { return 1024u * 1024u; }
 int g_jsco_off;
 static void jlog(void *ud, int level, const char *msg) { (void)ud; (void)level; (void)msg; }
 static void dirty(void *ud, int v) { (void)ud; (void)v; }
-#define HUELLA 0x6e20b28ea6eb0472ULL   /* SOMA_850: la huella ya no lee el jfi de un campo de clase como si fuera un nodo */
+#define HUELLA 0x385d020656fa5992ULL   /* SOMA_858: «/» en posicion de operando es una regex (antes error): cambian los arboles de algunos programas */
 static const char *base; static size_t blen; static uint64_t H;
 static void hb(const void *p, size_t n) { const uint8_t *b = (const uint8_t *)p; for (size_t i = 0; i < n; i++) { H ^= b[i]; H *= 1099511628211ull; } }
 static void hu(uint64_t v) { hb(&v, 8); }
