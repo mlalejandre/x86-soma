@@ -24,4 +24,6 @@ static inline int xhci_arch_alt_bar(uint64_t *bar) { if (rp1_init() != 0) return
 static inline int xhci_map_mmio(uint64_t bar) { (void)bar; return 0; }
 static inline unsigned long irq_save(void) { unsigned long f; __asm__ volatile ("mrs %0, daif\n msr daifset, #2" : "=r"(f) :: "memory"); return f; }
 static inline void irq_restore(unsigned long f) { __asm__ volatile ("msr daif, %0" :: "r"(f) : "memory"); }
+/* SOMA_868_USB_FLUIDO: 1 si se puede ceder la CPU mientras se espera al USB (IRQ sin enmascarar: DAIF.I, bit 7) */
+static inline int xhci_puede_ceder(void) { unsigned long f; __asm__ volatile ("mrs %0, daif" : "=r"(f)); return !(f & (1ul << 7)); }
 #endif

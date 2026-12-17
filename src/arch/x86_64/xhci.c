@@ -125,7 +125,12 @@ static void ev_pump(void)
 
 /* Espera un evento del tipo dado: los de orden se reconocen por el puntero de su TRB; los de transferencia por ranura y extremo (dci),
  * para recibir tambien los errores que se producen en un TRB intermedio (STALL, etc.). */
-static int wait_event(uint32_t type, uint64_t ptr, int slot, int ep, struct xhci_trb *ev, uint32_t ms)
+/* SOMA_868_USB_FLUIDO: con cede = 1 (las transferencias del almacenamiento USB), mientras espera cede la CPU en cada fin de rodaja o
+ * cuando despierta un hilo interactivo (thread_preempt_point). Los hilos del nucleo no se desalojan solos: antes, el hilo que
+ * escribia en el pendrive se quedaba el nucleo 0 todo lo que tardaba cada transferencia (en flash, de varios ms a cientos con la
+ * limpieza interna) y el escritorio se paraba mientras se grababa algo grande. Los eventos que lleguen mientras tanto los guarda
+ * ev_pump en la bandeja (lo llama tambien el hilo usbd), y aqui se recogen al volver. */
+static int wait_event_c(uint32_t type, uint64_t ptr, int slot, int ep, struct xhci_trb *ev, uint32_t ms, int cede)
 {
     uint64_t t0 = timer_ticks; unsigned long guard = 400000000UL;
     for (;;) {
@@ -145,9 +150,11 @@ static int wait_event(uint32_t type, uint64_t ptr, int slot, int ep, struct xhci
         }
         irq_restore(fl);
         if (timer_ticks - t0 > ms || !--guard) return -1;
+        if (cede && xhci_puede_ceder()) thread_preempt_point();          /* SOMA_868_USB_FLUIDO */
         XHCI_RELAX();
     }
 }
+static int wait_event(uint32_t type, uint64_t ptr, int slot, int ep, struct xhci_trb *ev, uint32_t ms) { return wait_event_c(type, ptr, slot, ep, ev, ms, 0); }
 
 static volatile uint8_t last_cc;                                                   /* ultimo codigo de finalizacion de comando (diagnostico) */
 static volatile int cmd_busy;                                                       /* un solo hilo a la vez en el anillo de comandos (usbd recupera extremos HID) */
@@ -1039,7 +1046,7 @@ static int msc_stage(int in, uint64_t phys, uint32_t len, int isp)
     XHCI_MB();
     wr32(db, 4u * mc->slot, dci);
     struct xhci_trb ev;
-    if (wait_event(TRB_EV_TRANSFER, 0, mc->slot, dci, &ev, 5000) != 0) return E_TIMEOUT;
+    if (wait_event_c(TRB_EV_TRANSFER, 0, mc->slot, dci, &ev, 5000, 1) != 0) return E_TIMEOUT;   /* SOMA_868_USB_FLUIDO: cediendo */
     uint8_t code = (uint8_t)(ev.d2 >> 24);
     if (code == 1 || code == 13) return 0;
     msc_recover(in);                                                                                 /* STALL / error de transaccion: el extremo queda detenido */
@@ -1184,7 +1191,15 @@ static int msc_start_one(const struct xhci_info *o, int want, struct xhci_msc_in
 static int msc_toma(int i)
 {
     if (!msc_ready || i < 0 || i >= msc_n || !ms[i].ready) return E_XFER;
-    if (rescan_busy || __sync_lock_test_and_set(&msc_lock, 1)) return E_TIMEOUT;   /* SOMA_162: atomico; nada durante una reexploracion */
+    /* SOMA_162: atomico; nada durante una reexploracion. SOMA_868_USB_FLUIDO: como la transferencia en curso ahora cede la CPU,
+     * otro hilo puede llegar con el cerrojo tomado: espera (durmiendo, para que el que lo tiene avance) en vez de fallar. Sin poder
+     * ceder (interrupciones desactivadas), falla como antes. */
+    for (int t = 0; ; t++) {
+        if (rescan_busy) return E_TIMEOUT;
+        if (!__sync_lock_test_and_set(&msc_lock, 1)) break;
+        if (t >= 15000 || !xhci_puede_ceder()) return E_TIMEOUT;
+        thread_sleep(1);
+    }
     mc = &ms[i];
     return 0;
 }

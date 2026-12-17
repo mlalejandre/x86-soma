@@ -21,4 +21,7 @@ static inline int xhci_map_mmio(uint64_t bar)
 }
 static inline unsigned long irq_save(void) { unsigned long f; __asm__ volatile ("pushfq; cli; popq %0" : "=r"(f) :: "memory"); return f; }
 static inline void irq_restore(unsigned long f) { __asm__ volatile ("pushq %0; popfq" :: "r"(f) : "memory", "cc"); }
+/* SOMA_868_USB_FLUIDO: 1 si se puede ceder la CPU mientras se espera al USB (interrupciones activas: ni en una interrupcion ni con
+ * irq_save tomado) */
+static inline int xhci_puede_ceder(void) { unsigned long f; __asm__ volatile ("pushfq; popq %0" : "=r"(f)); return (int)((f >> 9) & 1); }
 #endif

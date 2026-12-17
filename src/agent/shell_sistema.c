@@ -721,9 +721,69 @@ static void lat_mide(int nuevo, uint32_t *media10, uint32_t *maxima)
     *media10 = g_lat_n ? g_lat_sum * 10u / g_lat_n : 0; *maxima = g_lat_max;
     sched_prioridades = 1;
 }
+/* SOMA_868_USB_FLUIDO: "planificador usb [MiB]": la misma medida mientras un hilo normal escribe un archivo grande en Mi unidad
+ * (el pendrive del que arranca SOMA en el portatil). Antes del 868, cada transferencia USB se esperaba dando vueltas sin ceder el
+ * nucleo 0 y el escritorio se paraba mientras se grababa algo grande. */
+#include "unidades.h"
+static volatile int g_usb_fin; static int g_usb_err; static uint32_t g_usb_ms;
+static uint32_t g_usb_mib = 32;
+static void usb_escritor(void *a)
+{
+    (void)a;
+    static const char RUTA[] = "/usuario/.prueba_usb_868.bin";
+    uint8_t *b = (uint8_t *)kmalloc(1u << 20);
+    g_usb_err = 0; g_usb_ms = 0;
+    if (!b) { g_usb_err = -12; g_usb_fin = 1; return; }
+    for (uint32_t i = 0; i < (1u << 20); i++) b[i] = (uint8_t)(i * 7u + (i >> 12));
+    (void)unid_borrar(RUTA, 1);
+    uint64_t t0 = timer_get_uptime_ms();
+    for (uint32_t m = 0; m < g_usb_mib; m++) {
+        b[0] = (uint8_t)m;
+        int r = m == 0 ? unid_escribir(RUTA, b, 1u << 20, 1) : unid_anadir(RUTA, b, 1u << 20, 1);
+        if (r < 0) { g_usb_err = r; break; }
+    }
+    g_usb_ms = (uint32_t)(timer_get_uptime_ms() - t0);
+    (void)unid_borrar(RUTA, 1);
+    kfree(b);
+    g_usb_fin = 1;
+}
+static void usb_mide(char *out_buf, uint32_t max_out, uint32_t *p)
+{
+    if (!unid_activa(0)) { soma_str_put(out_buf, max_out, p, "Mi unidad no esta disponible (hace falta el pendrive de SOMA)\n"); return; }
+    g_lat_fin = 0; g_usb_fin = 0;
+    uint32_t c0 = sched_preempt_count;
+    struct tcb *t = thread_create("lat_prueba", lat_hilo, 0);
+    if (!t) { soma_str_put(out_buf, max_out, p, "sin hilos\n"); return; }
+    thread_set_prio(t, PRIO_INTERACTIVA);
+    thread_sleep(450);                                              /* que empiece a medir (descarta sus primeros 400 ms) */
+    if (!thread_create("usb_escribe", usb_escritor, 0)) g_usb_fin = 1;
+    while (!g_usb_fin) thread_sleep(20);
+    g_lat_fin = 1; while (g_lat_fin != 2) thread_sleep(5);
+    uint32_t media10 = g_lat_n ? g_lat_sum * 10u / g_lat_n : 0;
+    soma_str_put(out_buf, max_out, p, "Escribir "); soma_str_put_dec(out_buf, max_out, p, g_usb_mib);
+    soma_str_put(out_buf, max_out, p, " MiB en Mi unidad (USB): ");
+    if (g_usb_err) { soma_str_put(out_buf, max_out, p, "error "); soma_str_put_dec(out_buf, max_out, p, (uint32_t)-g_usb_err); soma_str_put(out_buf, max_out, p, "\n"); }
+    else {
+        soma_str_put_dec(out_buf, max_out, p, g_usb_ms); soma_str_put(out_buf, max_out, p, " ms (");
+        uint32_t kbs = g_usb_ms ? (uint32_t)((uint64_t)g_usb_mib * 1024u * 1000u / g_usb_ms) : 0;
+        soma_str_put_dec(out_buf, max_out, p, kbs); soma_str_put(out_buf, max_out, p, " KiB/s)\n");
+    }
+    soma_str_put(out_buf, max_out, p, "  retraso al despertar de un hilo interactivo mientras tanto: media ");
+    soma_str_put_dec(out_buf, max_out, p, media10 / 10); soma_str_put(out_buf, max_out, p, "."); soma_str_put_dec(out_buf, max_out, p, media10 % 10);
+    soma_str_put(out_buf, max_out, p, " ms, maxima "); soma_str_put_dec(out_buf, max_out, p, g_lat_max);
+    soma_str_put(out_buf, max_out, p, " ms (despertares: "); soma_str_put_dec(out_buf, max_out, p, g_lat_n);
+    soma_str_put(out_buf, max_out, p, ", rodajas cedidas: "); soma_str_put_dec(out_buf, max_out, p, sched_preempt_count - c0); soma_str_put(out_buf, max_out, p, ")\n");
+}
 static int cmd_planificador(const char *args, char *out_buf, uint32_t max_out)
 {
     uint32_t p = 0; while (args && *args == ' ') args++;
+    if (args && args[0] == 'u' && args[1] == 's' && args[2] == 'b') {   /* SOMA_868_USB_FLUIDO */
+        const char *v = args + 3; while (*v == ' ') v++;
+        uint32_t n = 0; while (*v >= '0' && *v <= '9') n = n * 10u + (uint32_t)(*v++ - '0');
+        g_usb_mib = n ? (n > 1024 ? 1024 : n) : 32;
+        usb_mide(out_buf, max_out, &p);
+        kprint(out_buf); return 1;
+    }
     if (args && args[0] == 'p') {
         uint32_t m0, x0, m1, x1;
         lat_mide(0, &m0, &x0);
@@ -741,7 +801,7 @@ static int cmd_planificador(const char *args, char *out_buf, uint32_t max_out)
                                                        : "Planificador clasico (en turno), solo para comparar: planificador clasico off lo quita.\n");
     soma_str_put(out_buf, max_out, &p, "  elecciones: "); soma_str_put_dec(out_buf, max_out, &p, el);
     soma_str_put(out_buf, max_out, &p, ", la prioridad cambio el turno en "); soma_str_put_dec(out_buf, max_out, &p, pp);
-    soma_str_put(out_buf, max_out, &p, "\n  la prioridad de cada hilo: orden hilos (columna PRIO). Prueba: planificador prueba\n");
+    soma_str_put(out_buf, max_out, &p, "\n  la prioridad de cada hilo: orden hilos (columna PRIO). Pruebas: planificador prueba | planificador usb [MiB]\n");
     kprint(out_buf);
     return 1;
 }

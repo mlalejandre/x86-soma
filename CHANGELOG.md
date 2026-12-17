@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_868_USB_FLUIDO -->
+### Escribir en el pendrive sin parar el sistema (868)
+- La espera de cada transferencia del almacenamiento USB cede la CPU al acabar la rodaja o al despertar un hilo interactivo (antes
+  daba vueltas sin ceder y el escritorio se paraba mientras se grababa algo grande en el pendrive del sistema), y `msc_toma` espera
+  al cerrojo en vez de fallar. Con 128 MiB escritos en Mi unidad, el retraso máximo de un hilo interactivo baja de 1110 ms a 19 ms
+  en QEMU. Medida nueva: `planificador usb [MiB]`. Ver `docs/PARCHE_868_USB_FLUIDO.md`.
+
 <!-- SOMA_867_HILOS_MEMORIA -->
 ### Los hilos de cálculo pueden usar memoria nueva (867)
 - Un hilo de cálculo (llamada 32) que toca una página bajo demanda aún sin marco ya no muere: el secundario la pide y espera, el

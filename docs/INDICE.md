@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-681 documentos.
+682 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 868 | [Escribir en el pendrive sin parar el sistema](PARCHE_868_USB_FLUIDO.md) |
 | 867 | [Los hilos de cálculo pueden usar memoria nueva](PARCHE_867_HILOS_MEMORIA.md) |
 | 866 | [El VP9 con SSE2, SSSE3 y AVX2](PARCHE_866_VP9_SIMD.md) |
 | 865 | [El VP9 en varios núcleos](PARCHE_865_VP9_HILOS.md) |

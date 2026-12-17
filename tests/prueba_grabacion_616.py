@@ -69,7 +69,8 @@ def main():
         nf = int((re.search(r'nb_read_frames=(\d+)', pr.stdout) or [0, '0'])[1])
         ck('codec_name=h264' in pr.stdout and 'width=1920' in pr.stdout and 'height=1080' in pr.stdout and nf >= 20 and not pr.stderr.strip(), 'MP4: H.264 1920x1080, %d tramas, sin errores' % nf)
         dec = subprocess.run(['ffmpeg', '-v', 'error', '-i', f, '-fps_mode', 'passthrough', '-f', 'null', '-'], capture_output=True, text=True)
-        errs = [l for l in dec.stderr.splitlines() if l.strip() and 'non monotonically increasing dts to muxer' not in l]   # eso es de la salida nula de ffmpeg, no del video
+        errs = [l for l in dec.stderr.splitlines() if l.strip() and 'non monotonically increasing dts to muxer' not in l   # eso es de la salida nula de ffmpeg, no del video
+                and not l.strip().startswith('Last message repeated')]   # SOMA_868_USB_FLUIDO: la repeticion de un mensaje (si fuera un error, ya estaria)
         ck(not errs, 'ffmpeg lo decodifica entero sin errores %s' % ' '.join(errs)[:200])
         pk = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'packet=pts_time,duration_time,flags', '-of', 'csv=p=0', f], capture_output=True, text=True).stdout.split()
         durs = [float(l.split(',')[1]) for l in pk if l.count(',') >= 2]; claves = sum(1 for l in pk if l.endswith('K_') or ',K' in l)

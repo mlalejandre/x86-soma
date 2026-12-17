@@ -1262,7 +1262,7 @@ static const struct command_entry cmd_table[] = {
     { "brillo",       cmd_brillo,       CMD_F_SAFE,   "Brillo de la pantalla y teclas Fn del ThinkPad: brillo | brillo 0-100 | brillo + | brillo -" },
     { "trackpad",     cmd_trackpad,     CMD_F_SAFE,   "Trackpad del portatil: gestos (dos dedos), toque, desplazamiento natural, velocidad" },
     { "accesibilidad", cmd_accesibilidad, CMD_F_SAFE,  "Accesibilidad: contraste | invertir | grises | normal | lupa 2..6|off | pegajosas on|off | lector on|off | leer" },   /* SOMA_601_ACCESIBILIDAD */
-    { "planificador", cmd_planificador, CMD_F_SAFE,   "Prioridades de los hilos y prueba de latencia: planificador | prueba | clasico on|off" },   /* SOMA_602_PLANIFICADOR */
+    { "planificador", cmd_planificador, CMD_F_SAFE,   "Prioridades de los hilos y prueba de latencia: planificador | prueba | usb [MiB] | clasico on|off" },   /* SOMA_602_PLANIFICADOR */
     { "papelera",     cmd_papelera,     CMD_F_SAFE,   "Papelera de Mi unidad: papelera [lista] | mueve <ruta> | recupera <nombre> | vacia" },   /* SOMA_603_PAPELERA */
     { "abrir",        cmd_abrir,        CMD_F_NORMAL, "Abre un archivo con su aplicacion, entra en una carpeta o abre un enlace: abrir carta.txt | abrir Documentos | abrir https://..." },   /* SOMA_668_SINONIMOS */
     { "alias",        cmd_alias,        CMD_F_NORMAL, "Tus atajos: alias docs = cd ~/Documentos (y docs ya funciona) | alias (los lista) | alias -q docs (lo quita)" },   /* SOMA_657_ALIAS */

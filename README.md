@@ -862,6 +862,7 @@ El H.265 en varios núcleos: el principal y hasta dos hilos de cálculo en los n
 El VP9 en varios núcleos: por columnas de tiles y con el filtro en paralelo, misma imagen (865); ver `docs/PARCHE_865_VP9_HILOS.md`.  <!-- SOMA_865_VP9_HILOS -->
 El VP9 con SSE2, SSSE3 y AVX2 (intrínsecos de libvpx, sin ensamblador), misma imagen (866); ver `docs/PARCHE_866_VP9_SIMD.md`.  <!-- SOMA_866_VP9_SIMD -->
 Los hilos de cálculo pueden usar memoria nueva: el núcleo 0 les sirve las páginas bajo demanda (867); ver `docs/PARCHE_867_HILOS_MEMORIA.md`.  <!-- SOMA_867_HILOS_MEMORIA -->
+Escribir mucho en el pendrive del sistema ya no para el escritorio: la espera del USB cede la CPU (868); ver `docs/PARCHE_868_USB_FLUIDO.md`.  <!-- SOMA_868_USB_FLUIDO -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->
