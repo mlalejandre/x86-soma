@@ -6,6 +6,16 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_862_NUCLEOS -->
+### Repartir mejor entre los núcleos (862)
+- `smp_parallel` usa los núcleos libres aunque la IA, la voz o un emulador ocupen otros. Antes, con un solo hilo de usuario,
+  todo el reparto (pintar la pantalla, criptografía) se hacía en el núcleo 0. Nunca usa el hermano de hyperthreading de un
+  núcleo ocupado.
+- Orden de reparto por núcleo físico: primero un secundario por cada núcleo físico distinto, luego los hermanos de
+  hyperthreading (`src/core/smp_reparto.h`, con prueba del anfitrión).
+- Los secundarios solo vacían su TLB cuando el núcleo 0 ha cambiado las tablas de páginas (`vmm_tlb_gen`), y el perfil de
+  energía llega también a los núcleos que estaban calculando. Ver `docs/PARCHE_862_NUCLEOS.md`.
+
 <!-- SOMA_861_CI_GITHUB -->
 ### GitHub en verde: gcc 15 y el Mac (861)
 - `test_mdapp_372` usaba `vfs_unid_rename` antes de declararla (desde el 853): gcc 13 lo pasa con `-w`, gcc 15 (`ubuntu-latest`)

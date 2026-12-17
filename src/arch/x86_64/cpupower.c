@@ -76,11 +76,22 @@ static void hwp_apply_one(int idx, int n, void *arg)
     uint64_t req = (uint64_t)lo | ((uint64_t)hi << 8) | (0ULL << 16) | ((uint64_t)(g.epp_ok ? epp : 0) << 24);
     (void)msr_write_safe(MSR_HWP_REQUEST, req);
 }
+/* SOMA_862_NUCLEOS: version del perfil. El reparto de abajo solo llega a los nucleos libres; uno que calculaba (la IA, la consola)
+ * se pone al dia antes de su siguiente trabajo (cpupower_ap_al_dia, desde el bucle de smp.c). */
+static volatile uint32_t g_perfil_gen;
+void cpupower_ap_al_dia(uint32_t *visto)
+{
+    uint32_t v = __atomic_load_n(&g_perfil_gen, __ATOMIC_ACQUIRE);
+    if (v == *visto) return;
+    *visto = v;
+    hwp_apply_one(0, 1, 0);
+}
 static void apply_profile(void)
 {
     /* reposo: rendimiento = C1 (despertar inmediato), equilibrado/ahorro = el estado profundo elegido */
     g_hint_bsp = (g.profile == CP_RENDIMIENTO || !g.arat) ? 0x00 : g.deep_hint;
     g_hint_ap = g.profile == CP_RENDIMIENTO ? 0x00 : g.deep_hint;
+    __atomic_add_fetch(&g_perfil_gen, 1, __ATOMIC_RELEASE);   /* SOMA_862_NUCLEOS */
     if (g.hwp_on) smp_parallel_n(hwp_apply_one, 0, 64);
 }
 int cpupower_set_profile(int p, int save)
@@ -178,6 +189,7 @@ static struct core_sample s_now[64];
 static void sample_one(int idx, int n, void *arg)
 {
     (void)n; (void)arg;
+    idx = smp_nucleo_actual();                 /* SOMA_862_NUCLEOS: por nucleo, no por trozo (el reparto ya no va en orden) */
     if (idx < 0 || idx >= 64) return;
     struct core_sample *c = &s_now[idx];
     uint64_t v; c->ok = 1;
@@ -188,11 +200,13 @@ static void sample_one(int idx, int n, void *arg)
 }
 static int take(struct core_sample *out, int max)
 {
-    int n = smp_cpus(); if (n > max) n = max; if (n > 64) n = 64;
-    for (int i = 0; i < n; i++) s_now[i].ok = 0;
-    int used = smp_parallel_n(sample_one, 0, n);
-    for (int i = 0; i < used; i++) out[i] = s_now[i];
-    return used;
+    /* SOMA_862_NUCLEOS: cada nucleo deja su lectura en su sitio (sample_one); los ocupados (IA, consola) quedan sin lectura */
+    if (max > 64) max = 64;
+    for (int i = 0; i < max; i++) s_now[i].ok = 0;
+    (void)smp_parallel_n(sample_one, 0, 64);
+    int n = 0;
+    for (int i = 0; i < max; i++) { out[i] = s_now[i]; if (s_now[i].ok) n = i + 1; }
+    return n;
 }
 static uint64_t energy_raw(uint32_t msr) { uint64_t v = 0; msr_read_safe(msr, &v); return v & 0xFFFFFFFFULL; }
 static uint32_t energy_mw(uint64_t e0, uint64_t e1, uint64_t ms)   /* contador de 32 bits que da la vuelta */
@@ -218,6 +232,7 @@ int cpupower_measure(struct cpupower_sample *o, uint32_t ms)
     uint64_t real_ms = dt / tpm; if (!real_ms) real_ms = 1;
     o->ncores = n;
     for (int i = 0; i < n && i < CP_MAXCORE; i++) {
+        if (!a[i].ok || !b[i].ok) { o->temp[i] = -1000; continue; }   /* SOMA_862_NUCLEOS: ocupado (IA, consola): sin lectura */
         uint64_t da = b[i].aperf - a[i].aperf, dm = b[i].mperf - a[i].mperf, dtsc = b[i].tsc - a[i].tsc;
         o->temp[i] = b[i].temp;
         if (g.aperf && dm) { o->mhz[i] = (uint32_t)((uint64_t)tsc_freq_mhz * da / dm); o->busy_pm[i] = dtsc ? (uint32_t)(dm * 1000 / dtsc) : 0; }

@@ -80,6 +80,7 @@ void memprot_apply(void)
         }
     }
     wr_cr3(rd_cr3());                                                         /* vacia la TLB de este nucleo */
+    vmm_tlb_cambio();                                                         /* SOMA_862_NUCLEOS: y la de los secundarios */
     g.mode = strict ? 2 : 1; g.sweeps++; g.exec_fixed += fixed; g.exec_left = left; g.text_kib = text; g.wx_text = wx;
     if (g.sweeps <= 2) {
         kprint("MEMPROT: "); kprint_dec((uint32_t)(fixed / 1024)); kprint(" MiB ("); kprint_dec((uint32_t)fixed);

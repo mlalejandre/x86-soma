@@ -39,6 +39,10 @@ extern volatile uint64_t vmm_tablas_nucleo;               /* SOMA_640_GITHUB: ta
 void     vmm_as_destroy(uint64_t as);                   /* libera sus tablas (NO las paginas hoja: son del proceso) */
 void     vmm_load_as(uint64_t as);                      /* carga CR3 (solo si cambia) */
 uint64_t vmm_kernel_as(void);
+/* SOMA_862_NUCLEOS: sube cada vez que el nucleo 0 cambia una entrada de las tablas del nucleo (invlpg o recarga de CR3 tras
+ * tocarlas). Los secundarios solo vacian su TLB antes de un trabajo si ha cambiado desde la ultima vez (smp.c). */
+extern volatile uint64_t vmm_tlb_gen;
+static inline void vmm_tlb_cambio(void) { __atomic_add_fetch(&vmm_tlb_gen, 1, __ATOMIC_RELEASE); }
 int      vmm_kernel_user_region_empty(void);            /* 1 si la PML4 del kernel no tiene nada en la region de usuario */
 
 /* Cambia las banderas de permisos de una pagina virtual mapeada */

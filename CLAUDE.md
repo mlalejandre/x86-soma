@@ -198,6 +198,12 @@ Las órdenes que se le den al autor, sin comentarios `#` ni `!`: su terminal es 
 
 ## Reglas de diseño que se mantienen
 
+- **Los núcleos** (`docs/PARCHE_862_NUCLEOS.md`): el núcleo 0 lleva el sistema (planificador, interrupciones, procesos de ring 3);
+  los secundarios solo calculan trozos de `smp_parallel` (sin `kprint`, `kmalloc`, red ni ficheros), hilos de usuario sin
+  llamadas al sistema (IA, voz, emuladores) o el trabajo reservado de la consola. `smp_parallel` reparte entre los libres por
+  núcleo físico y nunca usa el hermano de hyperthreading de uno ocupado (`smp_reparto.h`). Quien cambie una entrada presente de
+  las tablas del núcleo fuera de `vmm_map_page`/`vmm_unmap_page`/`vmm_protect_page` llama a `vmm_tlb_cambio()`: los secundarios
+  solo vacían la TLB cuando sube esa versión.  <!-- SOMA_862_NUCLEOS -->
 - **El tema claro lo pone `fb.c`**, no cada pantalla: las primitivas de color pasan su color por `tema_c` mientras `fb_tema_pon(1)`.
   Las imágenes (`fb_blit*`) y lo que se dibuja en un búfer propio nunca cambian. Una aplicación de contenido nueva (cuyo interior
   no debe cambiar de color) se añade a `hz_tema_tematizable` en `gui.c`. Los avisos flotantes se dibujan con el tema quitado.

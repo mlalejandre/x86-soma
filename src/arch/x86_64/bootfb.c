@@ -203,6 +203,7 @@ static void pat_enable_wc(void)
     __asm__ volatile ("wrmsr" :: "a"(lo), "d"(hi), "c"(0x277u));
     __asm__ volatile ("wbinvd" ::: "memory");
     uint64_t cr3; __asm__ volatile ("mov %%cr3, %0" : "=r"(cr3)); __asm__ volatile ("mov %0, %%cr3" :: "r"(cr3) : "memory");
+    vmm_tlb_cambio();                                           /* SOMA_862_NUCLEOS */
 }
 int bootfb_map(void)
 {

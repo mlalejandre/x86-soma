@@ -30,6 +30,7 @@ const char *smp_method(void);
 #ifdef __x86_64__
 const char *smp_why(void);               /* SOMA_159: por que no hay mas nucleos (o "activo") */
 int smp_found(void);                     /* procesadores que declara el firmware (MADT) */
+int smp_nucleo_actual(void);             /* SOMA_862_NUCLEOS: el procesador logico que ejecuta esto (indice de nucleo, -1 = ?) */
 uint64_t smp_core_wakes(int i);          /* veces que el secundario i desperto de hlt */
 uint32_t smp_core_boot_ms(int i);        /* lo que tardo en arrancar */
 uint32_t smp_tramp_addr(void);

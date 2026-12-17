@@ -20,6 +20,7 @@ int  cpupower_set_profile(int p, int save);
 const char *cpupower_profile_name(int p);
 int  cpupower_measure(struct cpupower_sample *o, uint32_t ms);     /* espera ms y mide (todos los nucleos) */
 int  cpupower_live(int *temp_c, uint32_t *mhz, uint32_t *pkg_mw);  /* lectura rapida (Monitor) */
+void cpupower_ap_al_dia(uint32_t *visto);           /* SOMA_862_NUCLEOS: desde el bucle de cada secundario */
 void cpu_idle(void);                               /* hilo inactivo del nucleo 0 */
 void cpu_idle_ap(volatile uint32_t *seq, uint32_t last);
 #endif

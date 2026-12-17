@@ -34,6 +34,8 @@ extern char __bss_end[];
 
 static uint64_t *kernel_pml4 = 0;
 
+volatile uint64_t vmm_tlb_gen;            /* SOMA_862_NUCLEOS: ver vmm.h */
+
 /* PARCHE 104: con VMM_HOST_TEST (solo pruebas en host) las instrucciones privilegiadas se sustituyen; el kernel no cambia. */
 #ifdef VMM_HOST_TEST
 extern uint64_t vmm_host_cr3(void);
@@ -46,6 +48,7 @@ static inline void write_cr0(uint64_t val) { (void)val; }
 static inline void invlpg(uint64_t va)
 {
     __asm__ volatile ("invlpg (%0)" : : "r"(va) : "memory");
+    vmm_tlb_cambio();                     /* SOMA_862_NUCLEOS: los secundarios tambien tienen que olvidarla */
 }
 
 static inline uint64_t read_cr3(void)

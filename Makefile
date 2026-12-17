@@ -909,6 +909,7 @@ test:
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_lexer.c src/lang/lexer.c -o build/tests/test_lexer
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_sbuf.c -o build/tests/test_sbuf
 	$(HOST_CC) $(TEST_CFLAGS) -Isrc/core tests/test_zona_332.c src/core/zona.c -o build/tests/test_zona_332 && ./build/tests/test_zona_332   # SOMA_332_HORA
+	$(HOST_CC) $(TEST_CFLAGS) -Isrc/core tests/test_smp_reparto_862.c -o build/tests/test_smp_reparto_862 && ./build/tests/test_smp_reparto_862   # SOMA_862_NUCLEOS: que nucleos reciben los trozos de smp_parallel
 	$(HOST_CC) $(TEST_CFLAGS) -DCRUN_SOLO_FORMATO tests/test_coder_run_333.c src/apps/coder_run.c -o build/tests/test_coder_run_333 && ./build/tests/test_coder_run_333   # SOMA_333_SALIDA
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_lang.c tests/stubs_common.c tests/stubs_lang.c src/lang/lang.c src/lang/vm.c src/lang/lexer.c -o build/tests/test_lang
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_lang_264.c tests/stubs_common.c tests/stubs_lang.c src/lang/lang.c src/lang/vm.c src/lang/lexer.c -o build/tests/test_lang_264   # SOMA_264_LANG

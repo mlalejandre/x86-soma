@@ -26,6 +26,7 @@
 #include "bootfb.h"
 #include "sysinfo.h"
 #include "cpupower.h"
+#include "smp_reparto.h"   /* SOMA_862_NUCLEOS */
 
 #define SMP_MAX     16
 #define SMP_STACK   (32 * 1024)
@@ -216,6 +217,8 @@ static uint32_t g_tramp;
 static uint32_t g_boot_ms[SMP_MAX];
 static uint32_t g_smt_shift;       /* SOMA_361_HILOS_IA: bits bajos del ID de LAPIC que separan los hilos de un nucleo fisico (0 = sin SMT) */
 static void smt_detecta(void);
+static int g_orden[SMP_MAX], g_norden;   /* SOMA_862_NUCLEOS: los secundarios en el orden de reparto (smp_reparto.h) */
+static uint32_t g_fis[SMP_MAX];          /* SOMA_862_NUCLEOS: nucleo fisico de cada uno */
 
 static inline uint64_t rdtsc_(void) { uint32_t lo, hi; __asm__ volatile ("rdtsc" : "=a"(lo), "=d"(hi)); return (uint64_t)hi << 32 | lo; }
 static inline uint64_t rdmsr_(uint32_t m) { uint32_t lo, hi; __asm__ volatile ("rdmsr" : "=a"(lo), "=d"(hi) : "c"(m)); return (uint64_t)hi << 32 | lo; }
@@ -255,6 +258,8 @@ void smp_ap_main(uint64_t idx)
     s->apic_id = apic_this_id();
     __atomic_store_n(&s->online, 1, __ATOMIC_RELEASE);
     uint32_t last = 0;
+    uint64_t tlb_visto = ~0ULL;              /* SOMA_862_NUCLEOS: version de las tablas de paginas que ve esta TLB */
+    uint32_t energia_vista = 0;              /* SOMA_862_NUCLEOS: version del perfil de energia aplicada aqui */
     for (;;) {
         uint32_t q = __atomic_load_n(&s->seq, __ATOMIC_ACQUIRE);
         if (q == last) {
@@ -267,7 +272,11 @@ void smp_ap_main(uint64_t idx)
                 continue;
             }
         }
-        tlb_flush_all();
+        /* SOMA_862_NUCLEOS: antes se vaciaba la TLB entera en cada trabajo. El nucleo 0 sube vmm_tlb_gen cada vez que cambia una
+         * entrada del nucleo (vmm.c, memprot.c) antes de publicar la secuencia que acabamos de leer: si no ha cambiado, la TLB
+         * sigue siendo buena (un fotograma reparte varias veces y cada vaciado obligaba a rellenarla entera). */
+        { uint64_t g = __atomic_load_n(&vmm_tlb_gen, __ATOMIC_ACQUIRE); if (g != tlb_visto) { tlb_flush_all(); tlb_visto = g; } }
+        cpupower_ap_al_dia(&energia_vista);   /* SOMA_862_NUCLEOS: el perfil cambiado mientras este nucleo calculaba */
         uint64_t t0 = timer_ticks;
         s->fn(s->idx, s->n, s->arg);
         __asm__ volatile ("sfence" ::: "memory");                       /* escrituras write-combining (pantalla) antes de "hecho" */
@@ -401,6 +410,8 @@ void smp_init(void)
     }
     g_ncpu = n;
     smt_detecta();                                                              /* SOMA_361_HILOS_IA */
+    for (int c = 0; c < g_ncpu; c++) g_fis[c] = g_slot[c].apic_id >> g_smt_shift;   /* SOMA_862_NUCLEOS */
+    g_norden = smpr_orden(g_fis, g_ncpu, g_orden);
     if (n > 1) { g_method = apic_lapic_x2() ? "INIT-SIPI por x2APIC" : "INIT-SIPI por xAPIC"; if (!*g_why) g_why = "activo"; }
 out:
     kprint("SMP: "); kprint_dec((uint32_t)g_ncpu); kprint(g_ncpu == 1 ? " nucleo en marcha" : " nucleos en marcha");
@@ -423,7 +434,27 @@ static void smt_detecta(void)
 static uint32_t fisico(int c) { return g_slot[c].apic_id >> g_smt_shift; }
 
 static volatile int g_kres = -1;   /* SOMA_449_CONSOLAS: nucleo reservado para un trabajo largo (smp_kjob_*); -1 = ninguno */
-int smp_cpus(void) { int r = __atomic_load_n(&g_kres, __ATOMIC_ACQUIRE); return g_enabled ? (r > 0 ? r : g_ncpu) : 1; }
+static int ujob_estado(int c);     /* SOMA_862_NUCLEOS: libres() mira g_ujob, definido mas abajo */
+/* SOMA_862_NUCLEOS: secundarios que se pueden usar ahora en un reparto (smp_reparto.h): en marcha, sin hilo de usuario, que no
+ * sean el reservado y sin un hermano de hyperthreading ocupado. Lo leen todos con el reparto tomado o desde el nucleo 0. */
+static int libres(int max, int *sal)
+{
+    uint8_t est[SMP_MAX];
+    int r = __atomic_load_n(&g_kres, __ATOMIC_ACQUIRE);
+    for (int c = 0; c < g_ncpu; c++)
+        est[c] = !g_slot[c].online ? SMPR_FUERA
+               : (c > 0 && (ujob_estado(c) != 0 || c == r)) ? SMPR_OCUPADO : SMPR_LIBRE;
+    return smpr_elige(g_orden, g_norden, g_fis, est, g_ncpu, max, sal);
+}
+int smp_cpus(void) { if (!g_enabled || g_ncpu < 2) return 1; int sal[SMP_MAX]; return 1 + libres(SMP_MAX - 1, sal); }   /* SOMA_862_NUCLEOS */
+/* SOMA_862_NUCLEOS: el procesador logico que ejecuta esto (0 = el del sistema; -1 si no se sabe) */
+int smp_nucleo_actual(void)
+{
+    if (g_ncpu < 2) return 0;                /* un solo nucleo (o sin APIC: el 0 puede no tener su ID apuntado) */
+    uint32_t id = apic_this_id();
+    for (int c = 0; c < g_ncpu; c++) if (g_slot[c].apic_id == id) return c;
+    return -1;
+}
 int smp_enabled(void) { return g_enabled; }
 void smp_set_enabled(int on) { g_enabled = on ? 1 : 0; }
 const char *smp_method(void) { return g_method; }
@@ -435,7 +466,8 @@ int smp_found(void) { return g_found; }
  * nucleo secundario, con el CR3 del proceso y con interrupciones (solo para el aviso de parada; el LAPIC no da otras). El hilo NO
  * puede hacer llamadas al sistema (la instruccion syscall no esta activa en los secundarios: da #UD) ni provocar fallos de pagina
  * que haya que servir (el proceso toca antes su memoria). Termina ejecutando ud2 en j->exit_rip; cualquier otra excepcion lo
- * termina con error. Mientras haya hilos de usuario, smp_parallel calcula solo en el nucleo 0 (no espera a nadie). */
+ * termina con error. smp_parallel no usa los nucleos con hilos de usuario ni sus hermanos de hyperthreading (SOMA_862_NUCLEOS:
+ * antes, con un solo hilo de usuario, todo el reparto se hacia en el nucleo 0). */
 struct ujob {
     uint64_t saved_rsp, cr3, rip, rsp, arg, exit_rip;     /* 0..40: los usa el ensamblador */
     volatile int64_t status;
@@ -449,6 +481,7 @@ struct ujob {
 _Static_assert(__builtin_offsetof(struct ujob, exit_rip) == 40, "struct ujob: desplazamientos del ensamblador");
 #define UJOB_TRAP 16384
 static struct ujob g_ujob[SMP_MAX];
+static int ujob_estado(int c) { return __atomic_load_n(&g_ujob[c].state, __ATOMIC_ACQUIRE); }   /* SOMA_862_NUCLEOS */
 static volatile int g_user_cores;
 extern int64_t smp_user_enter(struct ujob *j);
 extern void smp_user_resume(struct ujob *j, int64_t status) __attribute__((noreturn));
@@ -586,26 +619,29 @@ void smp_user_kill_owner(uint32_t owner)
 
 int smp_parallel_n(smp_fn fn, void *arg, int n)
 {
-    if (__atomic_load_n(&g_user_cores, __ATOMIC_ACQUIRE)) { fn(0, 1, arg); return 1; }   /* SOMA_244: nucleos ocupados por hilos de usuario */
-    if (n <= 1 || __atomic_exchange_n(&g_busy, 1, __ATOMIC_ACQUIRE)) { fn(0, 1, arg); return 1; }   /* sin anidar */
-    int cpus = smp_cpus();                                              /* SOMA_449: ya con el reparto tomado (el nucleo reservado no cuenta) */
-    if (n > cpus) n = cpus;
-    if (n < 2) { __atomic_store_n(&g_busy, 0, __ATOMIC_RELEASE); fn(0, 1, arg); return 1; }
+    if (!g_enabled || g_ncpu < 2 || n <= 1 || __atomic_exchange_n(&g_busy, 1, __ATOMIC_ACQUIRE)) { fn(0, 1, arg); return 1; }   /* sin anidar */
+    /* SOMA_862_NUCLEOS: con el reparto tomado (ni hilos de usuario ni reservas nuevas), los secundarios libres en su orden. Antes
+     * eran los 1..n-1 y, con cualquier hilo de usuario en marcha, todo en este nucleo. */
+    int sel[SMP_MAX];
+    int k = libres(n - 1 < SMP_MAX - 1 ? n - 1 : SMP_MAX - 1, sel);
+    if (k < 1) { __atomic_store_n(&g_busy, 0, __ATOMIC_RELEASE); fn(0, 1, arg); return 1; }
+    n = k + 1;
     uint32_t seq[SMP_MAX];
-    for (int c = 1; c < n; c++) {
-        struct slot *s = &g_slot[c];
-        s->fn = fn; s->arg = arg; s->idx = c; s->n = n;
-        seq[c] = s->seq + 1;
-        __atomic_store_n(&s->seq, seq[c], __ATOMIC_SEQ_CST);
+    for (int i = 0; i < k; i++) {
+        struct slot *s = &g_slot[sel[i]];
+        s->fn = fn; s->arg = arg; s->idx = i + 1; s->n = n;
+        seq[i] = s->seq + 1;
+        __atomic_store_n(&s->seq, seq[i], __ATOMIC_SEQ_CST);
     }
     __asm__ volatile ("mfence" ::: "memory");
-    for (int c = 1; c < n; c++) if (__atomic_load_n(&g_slot[c].sleeping, __ATOMIC_SEQ_CST)) apic_send_ipi(g_slot[c].apic_id, WAKE_VECTOR);
+    for (int i = 0; i < k; i++) if (__atomic_load_n(&g_slot[sel[i]].sleeping, __ATOMIC_SEQ_CST)) apic_send_ipi(g_slot[sel[i]].apic_id, WAKE_VECTOR);
     uint64_t t0 = timer_ticks;
     fn(0, n, arg);
     g_slot[0].jobs++; g_slot[0].busy += timer_ticks - t0;
-    for (int c = 1; c < n; c++) {
+    for (int i = 0; i < k; i++) {
+        int c = sel[i];
         uint64_t warn = rdtsc_() + us_ticks(2000000);
-        while (__atomic_load_n(&g_slot[c].done, __ATOMIC_ACQUIRE) != seq[c]) {
+        while (__atomic_load_n(&g_slot[c].done, __ATOMIC_ACQUIRE) != seq[i]) {
             __asm__ volatile ("pause");
             if (warn && rdtsc_() > warn) { kprint("SMP: el nucleo "); kprint_dec((uint32_t)c); kprint(" tarda mas de 2 s en un trabajo\n"); warn = 0; }
         }
@@ -622,7 +658,7 @@ int smp_busy(void) { return __atomic_load_n(&g_busy, __ATOMIC_ACQUIRE) != 0; }  
 /* ================================================================ SOMA_449_CONSOLAS: un nucleo para un trabajo largo
  * Las consolas emulan cada cuadro en un nucleo secundario mientras el 0 sigue con el escritorio, la red y lo demas (antes todo
  * iba en el 0 y el juego se ralentizaba en cuanto el escritorio o la red tenian trabajo). Se reserva el de indice mas alto que
- * este en otro nucleo fisico que el 0 y sin hilos de usuario; smp_parallel deja de usarlo (y los de encima) mientras dure. Un
+ * este en otro nucleo fisico que el 0 y sin hilos de usuario; smp_parallel deja de usarlo (y su hermano: SOMA_862_NUCLEOS) mientras dure. Un
  * trabajo, como en smp_parallel: solo calculo sobre su memoria (nada de kprint, kmalloc, red ni ficheros). */
 int smp_kjob_reserve(void)
 {
