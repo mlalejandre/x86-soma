@@ -5,8 +5,9 @@ Arranca SOMA con 4 nucleos, reproduce un H.265 de 1280x720 con sonido (media qem
   - que los nucleos secundarios han hecho trabajos durante el video (cpus: los hilos del decodificador);
   - que ningun hilo cae ("hilo terminado por excepcion") ni el reproductor dice "Fallo al decodificar con varios nucleos";
   - que el sistema sigue respondiendo.
-Con SOMA_QEMU_CPU=max, ademas con las rutinas SSE4.2 + AVX2 del 863.
-    make ARCH=x86_64 && python3 tests/prueba_video_hilos_864.py"""
+Con SOMA_QEMU_CPU=max, ademas con las rutinas SSE4.2 + AVX2 del 863. Con el argumento vp9 (SOMA_865), un WebM VP9 de 1280x720 con
+dos columnas de tiles y sonido Opus en lugar del H.265.
+    make ARCH=x86_64 && python3 tests/prueba_video_hilos_864.py [vp9]"""
 import os, re, subprocess, sys, tempfile, time
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -21,14 +22,20 @@ def trabajos(txt):
 def main():
     if not os.path.exists(ISO):
         print('falta', ISO); return 2
-    ordenes = ['@9000', 'big format yes', 'echo V864_A', 'cpus', 'media gui', '@1500', 'media qemu mp4', '@9000', 'media status', 'echo V864_B', 'cpus',
+    vp9 = len(sys.argv) > 1 and sys.argv[1] == 'vp9'            # SOMA_865_VP9_HILOS: un WebM VP9 con 2 columnas de tiles, como YouTube
+    ordenes = ['@9000', 'big format yes', 'echo V864_A', 'cpus', 'media gui', '@1500', 'media qemu ' + ('webm' if vp9 else 'mp4'), '@9000', 'media status', 'echo V864_B', 'cpus',
                'media seek 1', '@3000', 'media status', '@7000', 'media status', 'echo V864_C', 'cpus', 'uptime', 'echo V864_FIN']
     with tempfile.TemporaryDirectory(prefix='soma_864_') as d:
-        hdd, log, med = (os.path.join(d, n) for n in ('hdd.img', 'serie.txt', 'v.mp4'))
+        hdd, log, med = (os.path.join(d, n) for n in ('hdd.img', 'serie.txt', 'v.webm' if vp9 else 'v.mp4'))
         open(hdd, 'wb').truncate(256 << 20)
-        subprocess.run(['ffmpeg', '-nostdin', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30:duration=8',
-                        '-f', 'lavfi', '-i', 'sine=frequency=440:duration=8', '-c:v', 'libx265', '-x265-params', 'log-level=error',
-                        '-tag:v', 'hvc1', '-b:v', '1500k', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', med], check=True)
+        fuente = ['-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30:duration=8', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=8']
+        if vp9:
+            cod = ['-c:v', 'libvpx-vp9', '-b:v', '1800k', '-tile-columns', '2', '-deadline', 'realtime', '-cpu-used', '8', '-pix_fmt', 'yuv420p',
+                   '-c:a', 'libopus']
+        else:
+            cod = ['-c:v', 'libx265', '-x265-params', 'log-level=error', '-tag:v', 'hvc1', '-b:v', '1500k', '-pix_fmt', 'yuv420p', '-c:a', 'aac',
+                   '-movflags', '+faststart']
+        subprocess.run(['ffmpeg', '-nostdin', '-loglevel', 'error', '-y'] + fuente + cod + [med], check=True)
         cpu = ['-cpu', os.environ['SOMA_QEMU_CPU']] if os.environ.get('SOMA_QEMU_CPU') else []
         q = subprocess.Popen(['qemu-system-x86_64', '-machine', 'pc', '-m', '1G', '-smp', '4', *cpu, '-cdrom', ISO, '-boot', 'd',
                               '-smbios', 'type=1,serial=soma-auto', '-drive', f'file={hdd},format=raw,if=virtio',

@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_865_VP9_HILOS -->
+### El VP9 en varios núcleos (865)
+- El VP9 (YouTube) se decodifica por columnas de tiles y se filtra con hilos de cálculo en los núcleos secundarios: libvpx con
+  `CONFIG_MULTITHREAD`, un `<pthread.h>` de ring 3 y una interfaz de trabajadores que lanza un hilo por encargo. Misma imagen bit a
+  bit; ×1,3 con 2 núcleos en el anfitrión. Los trabajadores del filtro se esperan entre sí: un fotograma va con todos los hilos o
+  con uno, según los núcleos libres. Ver `docs/PARCHE_865_VP9_HILOS.md`.
+
 <!-- SOMA_864_VIDEO_HILOS -->
 ### El H.265 en varios núcleos (864)
 - El reproductor aislado decodifica H.265 con el hilo principal y hasta dos hilos de cálculo en los núcleos secundarios

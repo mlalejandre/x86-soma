@@ -20,5 +20,7 @@ void ithread_yield(void) { sched_yield(); }
 void ithread_usleep(unsigned u) { (void)u; sched_yield(); }
 void ithread_set_name(char *n) { (void)n; }
 int ithread_set_affinity(int c) { (void)c; return 0; }
-int vp_nucleos_libres(void) { return 0; }
+int vp_nucleos_libres(void) { return 8; }                    /* SOMA_865: con pthreads siempre hay (lo que se pida) */
 void vp_toca(void *p, size_t n) { (void)p; (void)n; }
+int vp_tocar_monton;                                         /* SOMA_865_VP9_HILOS */
+int vp_hilo_crea(void *h, void *f, void *a) { return ithread_create(h, 0, f, a); }

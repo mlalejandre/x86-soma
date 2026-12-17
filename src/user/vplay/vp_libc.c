@@ -33,8 +33,19 @@ struct blk { uint64_t size; struct blk *next; };
 #define USED ((struct blk *)0x5553454455534544ULL)
 static struct blk *free_list;
 static uint64_t brk_ = VP_HEAP_VA;
+/* SOMA_865_VP9_HILOS: con hilos de calculo (VP9), cada bloque se toca al darlo: los hilos no pueden provocar fallos de pagina.
+ * Lo enciende v9_open antes de crear el decodificador (libvpx reserva con vpx_malloc, que acaba aqui). */
+int vp_tocar_monton;
+void vp_toca(void *p, size_t n);
 
-void *malloc(size_t n)
+static volatile int m_lock;                                   /* SOMA_865: el monton, con cerrojo de espera activa */
+static void ml(void) { while (__atomic_exchange_n(&m_lock, 1, __ATOMIC_ACQUIRE)) __asm__ volatile ("pause"); }
+static void mu(void) { __atomic_store_n(&m_lock, 0, __ATOMIC_RELEASE); }
+static void *malloc_sin(size_t n);
+static void free_sin(void *p);
+void *malloc(size_t n) { ml(); void *p = malloc_sin(n); mu(); return p; }
+void free(void *p) { if (!p) return; ml(); free_sin(p); mu(); }
+static void *malloc_sin(size_t n)
 {
     if (n == 0) n = 1;
     if (n > VP_HEAP_MAX) return 0;
@@ -45,14 +56,16 @@ void *malloc(size_t n)
         if (b->size - need >= 64) { struct blk *r = (struct blk *)((uint8_t *)b + need); r->size = b->size - need; r->next = b->next; *pp = r; b->size = need; }
         else *pp = b->next;
         b->next = USED;
+        if (vp_tocar_monton) vp_toca(b, (size_t)b->size);     /* SOMA_865 */
         return (uint8_t *)b + 16;
     }
     if (VP_HEAP_VA + VP_HEAP_MAX - brk_ < need) return 0;
     struct blk *b = (struct blk *)brk_; brk_ += need;
     b->size = need; b->next = USED;
+    if (vp_tocar_monton) vp_toca(b, (size_t)need);           /* SOMA_865 */
     return (uint8_t *)b + 16;
 }
-void free(void *p)
+static void free_sin(void *p)
 {
     if (!p) return;
     struct blk *b = (struct blk *)((uint8_t *)p - 16);
@@ -189,6 +202,15 @@ static int en_secundario(void)
     uintptr_t sp; __asm__ volatile ("mov %%rsp, %0" : "=r"(sp));
     return vh_pilas && sp >= (uintptr_t)vh_pilas && sp < (uintptr_t)vh_pilas + (size_t)VH_MAX * VH_PILA + 64;
 }
+static void vh_termina(const char *m)                         /* SOMA_865: decirlo y terminar (el sistema para los hilos al acabar) */
+{
+    struct vp_ctrl *c = (struct vp_ctrl *)VP_SH_VA;
+    size_t k = 0;
+    for (; m[k] && k + 1 < sizeof c->err; ++k) c->err[k] = m[k];
+    c->err[k] = 0;
+    c->state = VP_ST_ERROR;
+    u_exit(7);
+}
 static void vh_cae(long st)                                   /* un hilo cayo: decirlo y terminar (no hay forma de recuperar el fotograma) */
 {
     struct vp_ctrl *c = (struct vp_ctrl *)VP_SH_VA;
@@ -272,6 +294,21 @@ void ithread_yield(void)
     u_yield();
 }
 void ithread_usleep(unsigned u) { (void)u; ithread_yield(); }
+/* SOMA_865_VP9_HILOS: los trabajadores de VP9 se esperan entre si (el filtro por filas): un encargo no se puede hacer en el hilo
+ * principal en su lugar, tiene que correr a la vez que los demas. vp_vp9.c solo usa hilos en un fotograma si el sistema dice que hay
+ * nucleos para todos; si aun asi otro proceso se lleva uno en ese instante, se insiste 2 s y, si no, el reproductor lo dice y termina
+ * (antes que quedarse colgado). */
+int vp_hilo_crea(void *h, void *fn, void *arg)
+{
+    uint64_t t0 = u_uptime_ms();
+    for (;;) {
+        if (ithread_create(h, 0, fn, arg) == 0) return 0;
+        if (u_uptime_ms() - t0 > 2000) break;
+        u_yield();
+    }
+    vh_termina("No quedan nucleos libres para decodificar el video");
+    return -1;
+}
 void ithread_set_name(char *n) { (void)n; }
 int ithread_set_affinity(int c) { (void)c; return 0; }      /* SOMA_582: libhevc */
 

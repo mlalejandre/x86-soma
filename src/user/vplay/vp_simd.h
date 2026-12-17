@@ -53,6 +53,7 @@ static inline int vp_nucleos_hevc(void)
     if (n < 1) { int l = vp_nucleos_libres(); n = 1 + (l > 2 ? 2 : l); }
     return n > 4 ? 4 : n;                                     /* libhevc: hasta 4 aqui */
 }
+static inline int vp_nucleos_vp9(void) { return vp_nucleos_hevc(); }   /* SOMA_865_VP9_HILOS: igual que el H.265 */
 
 static inline int vp_simd_nivel(void)
 {

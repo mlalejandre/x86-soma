@@ -182,7 +182,7 @@ int main(int argc, char **argv)
     }
     if (!strcmp(guion, "normal") || !strcmp(guion, "lento")) {
         CHECK(C->state == VP_ST_ENDED, "no termina en ENDED");
-        CHECK(C->frames_shown + C->frames_late == in.v.nsamples && C->frames_late <= in.v.nsamples / 50, "fotogramas publicados %u + tarde %u != %u", C->frames_shown, C->frames_late, in.v.nsamples);
+        CHECK(!in.v.nsamples || (C->frames_shown + C->frames_late == in.v.nsamples && C->frames_late <= in.v.nsamples / 50), "fotogramas publicados %u + tarde %u != %u", C->frames_shown, C->frames_late, in.v.nsamples);   /* SOMA_865: WebM/MKV no tienen indice MP4 */
         CHECK((uint32_t)shown * 100 >= C->frames_shown * 95, "el nucleo solo ha visto %d de %u fotogramas", shown, C->frames_shown);
         CHECK(C->errors == 0, "errores de decodificacion: %u", C->errors);
         uint64_t esperado = in.a.present ? (uint64_t)in.a.nsamples * 1024u * 4u : 0;
