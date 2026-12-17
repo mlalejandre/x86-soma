@@ -268,6 +268,7 @@ void vps_get_info(struct vps_info *o)
     o->pos_ms = c->pos_ms; o->dur_ms = c->dur_ms; o->buffering = c->buffering != 0; o->has_audio = c->has_audio != 0;
     o->w = c->w <= VP_MAX_W ? c->w : 0; o->h = c->h <= VP_MAX_H ? c->h : 0; o->frame_seq = c->frame_seq;
     o->have_bytes = c->in_end; o->frames_shown = c->frames_shown; o->frames_late = c->frames_late; o->errors = c->errors;
+    o->simd = c->simd;                                           /* SOMA_863_VIDEO_SIMD */
     if (o->dur_ms && o->pos_ms > o->dur_ms) o->pos_ms = o->dur_ms;
 }
 

@@ -58,6 +58,7 @@ static volatile int front = -1;
 static uint32_t fw, fh;
 static volatile uint64_t pos_us, dur_us;
 static uint32_t st_frames, st_shown, st_dropped, st_bad, st_late_ms, st_gaps;
+static uint32_t st_simd;                     /* SOMA_863_VIDEO_SIMD: rutinas de video del reproductor aislado (vps_info.simd) */
 static uint64_t st_audio_bytes;
 static volatile uint64_t last_render_ms;
 static volatile int gui_seen;                /* la ventana se ha dibujado alguna vez: solo entonces vale la deteccion de 'ventana cerrada' */
@@ -523,7 +524,7 @@ static void me_vp_sesion(void)
             state = pausa ? ST_PAUSED : ST_PLAYING;
         }
         pos_us = (uint64_t)vi.pos_ms * 1000u; dur_us = (uint64_t)vi.dur_ms * 1000u;
-        buffering = vi.buffering; st_shown = vi.frames_shown; st_dropped = vi.frames_late; st_bad = vi.errors;
+        buffering = vi.buffering; st_shown = vi.frames_shown; st_dropped = vi.frames_late; st_bad = vi.errors; st_simd = vi.simd;
         if (vi.w && vi.h) { fw = vi.w; fh = vi.h; }
         is_audio_only = vi.state == VPS_PLAYING && !vi.w;
         if (vi.frame_seq != seq0) { seq0 = vi.frame_seq; me_fseq++; }
@@ -540,7 +541,7 @@ static void run_session(const char *path)
 {
     state = ST_LOADING; setmsg("Abriendo...", "");
     cmd_stop = 0; cmd_open = 0; cmd_seek_us = -1;
-    st_frames = st_shown = st_dropped = st_bad = st_late_ms = st_gaps = 0; st_audio_bytes = 0;
+    st_frames = st_shown = st_dropped = st_bad = st_late_ms = st_gaps = 0; st_audio_bytes = 0; st_simd = 0;
     pos_us = dur_us = 0; vu_n = 0; is_audio_only = 0;
     audio_on = audio_done = video_done = wall_mode = 0; ncarry = 0; cn_valid = 0; next_idx = 0;
     free_buffers();
@@ -1151,6 +1152,10 @@ int media_command(const char *args, char *out, uint32_t max)
         put_str(out, max, &p, ", retraso max "); put_dec(out, max, &p, st_late_ms); put_str(out, max, &p, " ms, audio ");
         put_dec(out, max, &p, st_audio_bytes); put_str(out, max, &p, " bytes, huecos "); put_dec(out, max, &p, st_gaps);
         if (msg[0]) { put_str(out, max, &p, "\n  "); put_str(out, max, &p, msg); }
+        if (st_simd && !is_audio_only) {                           /* SOMA_863_VIDEO_SIMD */
+            put_str(out, max, &p, "\n  rutinas de video: ");
+            put_str(out, max, &p, st_simd >= 4 ? "SSE4.2 + AVX2" : st_simd == 3 ? "SSE4.2" : "C (el procesador no tiene SSE4.2)");
+        }
         put_str(out, max, &p, "\n");
     } else return 0;       /* 'gui' lo gestiona el shell (abre la ventana) */
     kprint(out);

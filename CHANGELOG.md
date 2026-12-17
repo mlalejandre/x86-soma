@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_863_VIDEO_SIMD -->
+### El vídeo con SSE4.2 y AVX2 (863)
+- El reproductor aislado usa las rutinas SSE4.2 de libavc (H.264) y libhevc (H.265) y una conversión de color con AVX2/SSE4.1,
+  según la CPU. A 720p, 2,2-2,3 veces más rápido, con la imagen idéntica bit a bit a la de las rutas en C. Las rutinas AVX2 de
+  libavc no se usan: no dan la imagen exacta. `media status` dice qué rutinas usa. Ver `docs/PARCHE_863_VIDEO_SIMD.md`.
+
 <!-- SOMA_862_NUCLEOS -->
 ### Repartir mejor entre los núcleos (862)
 - `smp_parallel` usa los núcleos libres aunque la IA, la voz o un emulador ocupen otros. Antes, con un solo hilo de usuario,

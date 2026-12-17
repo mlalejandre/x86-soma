@@ -13,6 +13,7 @@ Sin ffmpeg con libx264 y aac la prueba se salta (no falla)."""
 import concurrent.futures
 import glob
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -50,6 +51,13 @@ def compilar():
     HEVC_INC = ["-I" + os.path.join(T, "libhevc", "common"), "-I" + os.path.join(T, "libhevc", "decoder"), "-DX86", "-DENABLE_MAIN_REXT_PROFILE", "-DDISABLE_AVX2", "-DDISABLE_SEI"]   # SOMA_582_MEDIA_HEVC
     for f in sorted(glob.glob(os.path.join(T, "libhevc", "common", "*.c")) + glob.glob(os.path.join(T, "libhevc", "decoder", "*.c"))):
         trabajos.append((f, os.path.join(OUT, "hevc_" + os.path.basename(f)[:-2] + ".o"), ["-O2", "-w"] + HEVC_INC))
+    # SOMA_863_VIDEO_SIMD: las rutinas x86 de las dos bibliotecas, con las mismas banderas que en ring 3 (Makefile, VP_*_X86_*)
+    if platform.machine().lower() in ("x86_64", "amd64"):
+        for lib, inc, pre in (("libavc", AVC_INC, "avcx_"), ("libhevc", HEVC_INC, "hevcx_")):
+            for f in sorted(glob.glob(os.path.join(T, lib, "x86", "*.c"))):
+                b = os.path.basename(f)
+                isa = [] if "function_selector" in b else ["-mavx2"] if "avx2" in b else ["-msse4.2"] if ("sse42" in b or "ssse3" in b) else []
+                trabajos.append((f, os.path.join(OUT, pre + b[:-2] + ".o"), ["-O2", "-w"] + isa + inc))
     VPX_INC = ["-I" + os.path.join(T, "libvpx"), "-I" + os.path.join(T, "libvpx", "config")]   # SOMA_583_MEDIA_WEBM
     O = os.path.join(T, "opus")
     OPUS_INC = ["-I" + os.path.join(O, d) for d in ("include", "celt", "silk", os.path.join("silk", "float"), "src")] + ["-DOPUS_BUILD", "-DUSE_ALLOCA"]

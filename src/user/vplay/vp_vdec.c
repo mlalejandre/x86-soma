@@ -1,5 +1,5 @@
 /* SOMA_252_VIDEO_NATIVO: los dos decodificadores del reproductor nativo, detras de una interfaz minima.
- *   video: H.264 con libavc (third_party/libavc, Apache 2.0), un solo hilo, rutas en C generico;
+ *   video: H.264 con libavc (third_party/libavc, Apache 2.0), un solo hilo; rutas SSE4.2 segun la CPU (SOMA_863);
  *   audio: AAC con libxaac (third_party/libxaac, Apache 2.0), salida PCM de 16 bits.
  * El audio va aparte (vp_adec.c): los tipos basicos de las dos bibliotecas chocan.
  * Se compila igual para ring 3 (vplay.elf, con vp_libc.c) y para el anfitrion (tests/vplay_host_252.c). */
@@ -21,10 +21,27 @@
 #include "ih264_deblk_edge_filters.h"
 #include "ih264d_structs.h"
 #include "ih264d_function_selector.h"
+#include "vp_simd.h"
 
-/* libavc elige rutinas segun el procesador; aqui siempre las de C (funcionan en cualquier CPU y en QEMU) */
-void ih264d_init_function_ptr(dec_struct_t *ps_codec) { ih264d_init_function_ptr_generic(ps_codec); }
-void ih264d_init_arch(dec_struct_t *ps_codec) { ps_codec->e_processor_arch = ARCH_X86_GENERIC; }
+/* SOMA_863_VIDEO_SIMD: libavc elige rutinas segun el procesador (vp_simd.h). Como el selector de libavc para x86
+ * (decoder/x86/ih264d_function_selector.c, que no se copia): primero las de C y encima las de SSE4.2. Las de AVX2 de libavc NO
+ * se usan: con ellas la imagen no sale igual que con las de C (tests/test_video_simd_863.py lo vio en los dos videos H.264). */
+int vp_simd_forzado = -1;
+void ih264d_init_arch(dec_struct_t *ps_codec)
+{
+    int n = vp_simd_nivel();
+    ps_codec->e_processor_arch = n >= VP_SIMD_SSE42 ? ARCH_X86_SSE42 : ARCH_X86_GENERIC;
+}
+void ih264d_init_function_ptr(dec_struct_t *ps_codec)
+{
+    ih264d_init_function_ptr_generic(ps_codec);
+#if VP_SIMD_X86
+    switch (ps_codec->e_processor_arch) {
+    case ARCH_X86_SSE42: ih264d_init_function_ptr_ssse3(ps_codec); ih264d_init_function_ptr_sse42(ps_codec); break;
+    default: break;
+    }
+#endif
+}
 
 /* ------------------------------------------------------------------ memoria alineada para libavc */
 static void *vp_aalloc(void *ctx, WORD32 align, WORD32 size)
@@ -143,13 +160,69 @@ void vd_reset(void)
     vd_hdr_n = vd_hdr_len;                                       /* el reinicio tambien olvida SPS y PPS */
 }
 
+/* SOMA_863_VIDEO_SIMD: la conversion a XRGB se llevaba casi la mitad del tiempo de reproducir un 720p una vez decodificado con
+ * SSE4.2 (el compilador no la vectoriza). Las mismas cuentas en enteros de 32 bits, 8 pixeles por vuelta con AVX2 y 4 con SSE4.1:
+ * el mismo resultado, bit a bit, que el bucle de C (tests/test_video_simd_863.py). Cada funcion lleva su juego de instrucciones
+ * (atributo target): el resto del archivo sigue en SSE2. */
+#if VP_SIMD_X86
+#include <immintrin.h>
+__attribute__((target("avx2"))) static uint32_t fila_avx2(const uint8_t *py, const uint8_t *pu, const uint8_t *pv, uint32_t *d, uint32_t w)
+{
+    const __m256i k16 = _mm256_set1_epi32(16), k128 = _mm256_set1_epi32(128), k255 = _mm256_set1_epi32(255), k0 = _mm256_setzero_si256();
+    const __m256i c298 = _mm256_set1_epi32(298), c409 = _mm256_set1_epi32(409), c100 = _mm256_set1_epi32(100), c208 = _mm256_set1_epi32(208), c516 = _mm256_set1_epi32(516);
+    const __m256i dup = _mm256_setr_epi32(0, 0, 1, 1, 2, 2, 3, 3);
+    uint32_t i = 0;
+    for (; i + 8 <= w; i += 8) {
+        int64_t y8; int32_t u4, v4;
+        memcpy(&y8, py + i, 8); memcpy(&u4, pu + (i >> 1), 4); memcpy(&v4, pv + (i >> 1), 4);
+        __m256i c = _mm256_sub_epi32(_mm256_cvtepu8_epi32(_mm_cvtsi64_si128(y8)), k16);
+        __m256i dd = _mm256_sub_epi32(_mm256_permutevar8x32_epi32(_mm256_cvtepu8_epi32(_mm_cvtsi32_si128(u4)), dup), k128);
+        __m256i e = _mm256_sub_epi32(_mm256_permutevar8x32_epi32(_mm256_cvtepu8_epi32(_mm_cvtsi32_si128(v4)), dup), k128);
+        __m256i yy = _mm256_add_epi32(_mm256_mullo_epi32(c, c298), k128);
+        __m256i r = _mm256_srai_epi32(_mm256_add_epi32(yy, _mm256_mullo_epi32(e, c409)), 8);
+        __m256i g = _mm256_srai_epi32(_mm256_sub_epi32(_mm256_sub_epi32(yy, _mm256_mullo_epi32(dd, c100)), _mm256_mullo_epi32(e, c208)), 8);
+        __m256i b = _mm256_srai_epi32(_mm256_add_epi32(yy, _mm256_mullo_epi32(dd, c516)), 8);
+        r = _mm256_max_epi32(_mm256_min_epi32(r, k255), k0); g = _mm256_max_epi32(_mm256_min_epi32(g, k255), k0); b = _mm256_max_epi32(_mm256_min_epi32(b, k255), k0);
+        _mm256_storeu_si256((__m256i *)(d + i), _mm256_or_si256(_mm256_or_si256(_mm256_slli_epi32(r, 16), _mm256_slli_epi32(g, 8)), b));
+    }
+    return i;
+}
+__attribute__((target("sse4.2"))) static uint32_t fila_sse41(const uint8_t *py, const uint8_t *pu, const uint8_t *pv, uint32_t *d, uint32_t w)
+{
+    const __m128i k16 = _mm_set1_epi32(16), k128 = _mm_set1_epi32(128), k255 = _mm_set1_epi32(255), k0 = _mm_setzero_si128();
+    const __m128i c298 = _mm_set1_epi32(298), c409 = _mm_set1_epi32(409), c100 = _mm_set1_epi32(100), c208 = _mm_set1_epi32(208), c516 = _mm_set1_epi32(516);
+    uint32_t i = 0;
+    for (; i + 4 <= w; i += 4) {
+        int32_t y4; uint16_t u2, v2;
+        memcpy(&y4, py + i, 4); memcpy(&u2, pu + (i >> 1), 2); memcpy(&v2, pv + (i >> 1), 2);
+        __m128i c = _mm_sub_epi32(_mm_cvtepu8_epi32(_mm_cvtsi32_si128(y4)), k16);
+        __m128i dd = _mm_sub_epi32(_mm_shuffle_epi32(_mm_cvtepu8_epi32(_mm_cvtsi32_si128(u2)), _MM_SHUFFLE(1, 1, 0, 0)), k128);
+        __m128i e = _mm_sub_epi32(_mm_shuffle_epi32(_mm_cvtepu8_epi32(_mm_cvtsi32_si128(v2)), _MM_SHUFFLE(1, 1, 0, 0)), k128);
+        __m128i yy = _mm_add_epi32(_mm_mullo_epi32(c, c298), k128);
+        __m128i r = _mm_srai_epi32(_mm_add_epi32(yy, _mm_mullo_epi32(e, c409)), 8);
+        __m128i g = _mm_srai_epi32(_mm_sub_epi32(_mm_sub_epi32(yy, _mm_mullo_epi32(dd, c100)), _mm_mullo_epi32(e, c208)), 8);
+        __m128i b = _mm_srai_epi32(_mm_add_epi32(yy, _mm_mullo_epi32(dd, c516)), 8);
+        r = _mm_max_epi32(_mm_min_epi32(r, k255), k0); g = _mm_max_epi32(_mm_min_epi32(g, k255), k0); b = _mm_max_epi32(_mm_min_epi32(b, k255), k0);
+        _mm_storeu_si128((__m128i *)(d + i), _mm_or_si128(_mm_or_si128(_mm_slli_epi32(r, 16), _mm_slli_epi32(g, 8)), b));
+    }
+    return i;
+}
+#endif
+
 /* YUV 4:2:0 (BT.601, rango de video) -> XRGB, con enteros */
 void vp_yuv_a_xrgb(const uint8_t *y, uint32_t ys, const uint8_t *u, const uint8_t *v, uint32_t cs, uint32_t w, uint32_t h, uint32_t *dst, uint32_t dstride)
 {
+    static int nivel = -1;                                       /* SOMA_863: se pregunta a la CPU una vez */
+    if (nivel < 0) nivel = vp_simd_nivel();
     for (uint32_t j = 0; j < h; ++j) {
         const uint8_t *py = y + (size_t)j * ys, *pu = u + (size_t)(j >> 1) * cs, *pv = v + (size_t)(j >> 1) * cs;
         uint32_t *d = dst + (size_t)j * dstride;
-        for (uint32_t i = 0; i < w; ++i) {
+        uint32_t i0 = 0;
+#if VP_SIMD_X86
+        if (nivel >= VP_SIMD_AVX2) i0 = fila_avx2(py, pu, pv, d, w);
+        else if (nivel >= VP_SIMD_SSE42) i0 = fila_sse41(py, pu, pv, d, w);
+#endif
+        for (uint32_t i = i0; i < w; ++i) {
             int c = (int)py[i] - 16, dd = (int)pu[i >> 1] - 128, e = (int)pv[i >> 1] - 128;
             int yy = 298 * c + 128;
             int r = (yy + 409 * e) >> 8, g = (yy - 100 * dd - 208 * e) >> 8, b = (yy + 516 * dd) >> 8;

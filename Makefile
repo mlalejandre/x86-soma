@@ -382,6 +382,17 @@ VP_XAAC = third_party/libxaac
 VP_HEVC = third_party/libhevc
 VP_HEVC_SRCS = $(wildcard $(VP_HEVC)/common/*.c) $(wildcard $(VP_HEVC)/decoder/*.c)   # SOMA_582_MEDIA_HEVC
 VP_HEVC_INC = -I$(VP_HEVC)/common -I$(VP_HEVC)/decoder -DX86 -DENABLE_MAIN_REXT_PROFILE -DDISABLE_AVX2 -DDISABLE_SEI
+# SOMA_863_VIDEO_SIMD: las rutinas SSE4.2 de las dos bibliotecas (x86/; las AVX2 de libavc no dan la imagen exacta y no se copian). Cada archivo se compila SOLO con su juego de
+# instrucciones (las "ssse3" con -msse4.2, como en Android: usan SSE4.1; el resto del reproductor sigue en SSE2 y corre en
+# cualquier x86_64) y se eligen al abrir el video segun la CPU (src/user/vplay/vp_simd.h). Los selectores y las tablas, sin banderas: solo rellenan punteros y datos.
+VP_X86_SEL = $(wildcard $(VP_AVC)/x86/*function_selector*.c $(VP_HEVC)/x86/*function_selector*.c)
+VP_AVC_X86_SSSE3 = $(filter-out $(VP_X86_SEL),$(wildcard $(VP_AVC)/x86/*ssse3*.c))
+VP_AVC_X86_SSE42 = $(filter-out $(VP_X86_SEL),$(wildcard $(VP_AVC)/x86/*sse42*.c))
+VP_AVC_X86_BASE = $(filter-out $(VP_AVC_X86_SSSE3) $(VP_AVC_X86_SSE42),$(wildcard $(VP_AVC)/x86/*.c))
+VP_HEVC_X86_SSSE3 = $(filter-out $(VP_X86_SEL),$(wildcard $(VP_HEVC)/x86/*ssse3*.c))
+VP_HEVC_X86_SSE42 = $(filter-out $(VP_X86_SEL),$(wildcard $(VP_HEVC)/x86/*sse42*.c))
+VP_HEVC_X86_BASE = $(filter-out $(VP_HEVC_X86_SSSE3) $(VP_HEVC_X86_SSE42),$(wildcard $(VP_HEVC)/x86/*.c))
+VP_X86_SRCS = $(wildcard $(VP_AVC)/x86/*.c $(VP_HEVC)/x86/*.c)
 VP_VPX = third_party/libvpx
 VP_VPX_SRCS = $(shell find $(VP_VPX) -name '*.c')   # SOMA_583_MEDIA_WEBM: solo el decodificador VP9, en C generico
 VP_VPX_INC = -I$(VP_VPX) -I$(VP_VPX)/config
@@ -393,12 +404,18 @@ VP_XAAC_SRCS = $(wildcard $(VP_XAAC)/common/*.c) $(wildcard $(VP_XAAC)/decoder/*
 VP_CFLAGS = $(filter-out -mgeneral-regs-only -Isrc/core -Wall -Wextra,$(USER_CFLAGS)) -msse2 -mfpmath=sse -fno-math-errno -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -DNDEBUG
 VP_AVC_INC = -I$(VP_AVC)/common -I$(VP_AVC)/decoder -DX86
 VP_XAAC_INC = -I$(VP_XAAC)/common -I$(VP_XAAC)/decoder -I$(VP_XAAC)/decoder/drc_src
-$(BUILD)/user/vplay.elf: $(VP_AVC_SRCS) $(VP_XAAC_SRCS) $(VP_HEVC_SRCS) $(VP_VPX_SRCS) $(VP_OPUS_SRCS) $(shell find $(VP_VPX) $(VP_OPUS) -name '*.h') $(wildcard $(VP_HEVC)/*/*.h) $(wildcard $(VP_AVC)/*/*.h) $(wildcard $(VP_XAAC)/*/*.h) $(wildcard $(VP_XAAC)/decoder/*/*.h) $(wildcard src/user/vplay/*) $(wildcard third_party/audio/*) src/core/h264_enc.c src/core/h264_enc.h src/core/aac_enc.c src/core/aac_enc.h \
+$(BUILD)/user/vplay.elf: $(VP_AVC_SRCS) $(VP_XAAC_SRCS) $(VP_HEVC_SRCS) $(VP_X86_SRCS) $(VP_VPX_SRCS) $(VP_OPUS_SRCS) $(shell find $(VP_VPX) $(VP_OPUS) -name '*.h') $(wildcard $(VP_HEVC)/*/*.h) $(wildcard $(VP_AVC)/*/*.h) $(wildcard $(VP_XAAC)/*/*.h) $(wildcard $(VP_XAAC)/decoder/*/*.h) $(wildcard src/user/vplay/*) $(wildcard third_party/audio/*) src/core/h264_enc.c src/core/h264_enc.h src/core/aac_enc.c src/core/aac_enc.h \
 		src/user/ulib.h src/user/user.ld $(PY_LIBM) | $(BUILD)
 	mkdir -p $(BUILD)/user/vplay
 	+@$(LOTE) $(BUILD)/user/vplay avc avc_ base $(CC) $(VP_CFLAGS) $(VP_AVC_INC) -w ::: $(VP_AVC_SRCS)
 	+@$(LOTE) $(BUILD)/user/vplay xa xa_ base $(CC) $(VP_CFLAGS) $(VP_XAAC_INC) -w -Wno-incompatible-pointer-types ::: $(VP_XAAC_SRCS)   # SOMA_300_CI: libxaac mezcla WORD16/WORD32 en punteros a funcion; gcc 14 lo da como error aunque haya -w
 	+@$(LOTE) $(BUILD)/user/vplay hevc hevc_ base $(CC) $(VP_CFLAGS) $(VP_HEVC_INC) -w ::: $(VP_HEVC_SRCS)   # SOMA_582_MEDIA_HEVC
+	+@$(LOTE) $(BUILD)/user/vplay avcx avcx_ base $(CC) $(VP_CFLAGS) $(VP_AVC_INC) -w ::: $(VP_AVC_X86_BASE)   # SOMA_863_VIDEO_SIMD
+	+@$(LOTE) $(BUILD)/user/vplay avcx3 avcx_ base $(CC) $(VP_CFLAGS) -msse4.2 $(VP_AVC_INC) -w ::: $(VP_AVC_X86_SSSE3)
+	+@$(LOTE) $(BUILD)/user/vplay avcx4 avcx_ base $(CC) $(VP_CFLAGS) -msse4.2 $(VP_AVC_INC) -w ::: $(VP_AVC_X86_SSE42)
+	+@$(LOTE) $(BUILD)/user/vplay hevcx hevcx_ base $(CC) $(VP_CFLAGS) $(VP_HEVC_INC) -w ::: $(VP_HEVC_X86_BASE)
+	+@$(LOTE) $(BUILD)/user/vplay hevcx3 hevcx_ base $(CC) $(VP_CFLAGS) -msse4.2 $(VP_HEVC_INC) -w ::: $(VP_HEVC_X86_SSSE3)
+	+@$(LOTE) $(BUILD)/user/vplay hevcx4 hevcx_ base $(CC) $(VP_CFLAGS) -msse4.2 $(VP_HEVC_INC) -w ::: $(VP_HEVC_X86_SSE42)
 	+@$(LOTE) $(BUILD)/user/vplay vpx vpx_ base $(CC) $(VP_CFLAGS) $(VP_VPX_INC) -w ::: $(VP_VPX_SRCS)   # SOMA_583_MEDIA_WEBM
 	+@$(LOTE) $(BUILD)/user/vplay opus opus_ base $(CC) $(VP_CFLAGS) $(VP_OPUS_INC) -w ::: $(VP_OPUS_SRCS)
 	+@$(LOTE) $(BUILD)/user/vplay m m_ base $(CC) $(VP_CFLAGS) -w -I$(PY_DIR)/libm_dbl/include ::: $(PY_LIBM)
@@ -1431,6 +1448,7 @@ test:
 	./build/tests/test_mp4_252
 	./build/tests/test_yt_inner_252
 	@echo "[prueba] test_vplay_252"; if HOST_CC="$(HOST_CC)" python3 tests/test_vplay_252.py; then :; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_vplay_252: libavc (intrinsecas SSE) no compila en este equipo ($(HOST_SO) $(HOST_MACHINE)); solo se exige en Linux x86_64: SE OMITE"; fi   # SOMA_267_DISCOS
+	@echo "[prueba] test_video_simd_863"; HOST_CC="$(HOST_CC)" python3 tests/test_video_simd_863.py   # SOMA_863_VIDEO_SIMD: SSE4.2/AVX2 dan la misma imagen que C, y cuanto mas rapido (fuera de x86_64 se omite)
 	python3 tests/test_wavcheck.py
 	python3 tests/test_fpcheck.py
 	python3 tests/test_srcfs_pack.py

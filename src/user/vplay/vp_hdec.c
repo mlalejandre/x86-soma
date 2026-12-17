@@ -1,6 +1,6 @@
 /* SOMA_582_MEDIA_HEVC: H.265 (HEVC) en el reproductor aislado, con libhevc (third_party/libhevc, Apache 2.0; el decodificador por
  * software de Android, de los mismos autores que libavc). La misma interfaz que vp_vdec.c (H.264) y la misma forma de usarlo: un
- * hilo, rutas en C generico, salida YUV 4:2:0 de 8 bits que se pasa a XRGB. Va en su propio archivo: iv.h e ivd.h de las dos
+ * hilo, rutas SSE4.2 segun la CPU (SOMA_863), salida YUV 4:2:0 de 8 bits que se pasa a XRGB. Va en su propio archivo: iv.h e ivd.h de las dos
  * bibliotecas se llaman igual. */
 #include <stdint.h>
 #include <stddef.h>
@@ -25,10 +25,25 @@
 #include "ihevcd_defs.h"
 #include "ihevcd_function_selector.h"
 #include "ihevcd_structs.h"
+#include "vp_simd.h"
 
-/* libhevc elige rutinas segun el procesador; aqui siempre las de C (funcionan en cualquier CPU y en QEMU) */
-void ihevcd_init_function_ptr(void *pv_codec) { codec_t *c = (codec_t *)pv_codec; ihevcd_init_function_ptr_generic(&c->s_func_selector); }
-void ihevcd_init_arch(void *pv_codec) { codec_t *c = (codec_t *)pv_codec; c->e_processor_arch = ARCH_X86_GENERIC; }
+/* SOMA_863_VIDEO_SIMD: libhevc elige rutinas segun el procesador (vp_simd.h), como su selector para x86
+ * (decoder/x86/ihevcd_function_selector.c, que no se copia). Se compila con DISABLE_AVX2 (libhevc no trae AVX2 para el
+ * decodificador): con AVX2, las de SSE4.2. */
+void ihevcd_init_arch(void *pv_codec)
+{
+    codec_t *c = (codec_t *)pv_codec;
+    int n = vp_simd_nivel();
+    c->e_processor_arch = n >= VP_SIMD_SSE42 ? ARCH_X86_SSE42 : ARCH_X86_GENERIC;
+}
+void ihevcd_init_function_ptr(void *pv_codec)
+{
+    codec_t *c = (codec_t *)pv_codec;
+    ihevcd_init_function_ptr_generic(&c->s_func_selector);
+#if VP_SIMD_X86
+    if (c->e_processor_arch == ARCH_X86_SSE42) ihevcd_init_function_ptr_sse42(&c->s_func_selector);
+#endif
+}
 
 static void *vp_aalloc(void *ctx, WORD32 align, WORD32 size)
 {

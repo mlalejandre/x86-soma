@@ -275,6 +275,11 @@ TEMAS = {
     "arranque": (["src/arch/x86_64/progmod.[ch]", "src/arch/x86_64/progz.[ch]", "tools/programas_mod.py", "src/arch/x86_64/pmm_core.h",
                   "linker_x86_64.ld", "grub/grub.cfg", "grub/grub-t480s.cfg", "tests/*programas*_643*", "docs/PARCHE_64[13]_*.md"],
                  "el nucleo x86_64: zona baja de 96 MiB y los programas grandes en el modulo de arranque programas.mod (641, 643)"),
+    # SOMA_863_VIDEO_SIMD: el reproductor aislado (sin las bibliotecas de terceros)
+    "video": (["src/user/vplay/*.[ch]", "src/arch/x86_64/vplay_sys.c", "src/apps/media.c", "tests/vplay_host_252.c", "tests/test_vplay_252.py",
+               "tests/test_video_simd_863.py", "tests/prueba_media_579.py", "third_party/libavc/README_SOMA.md", "third_party/libhevc/README_SOMA.md",
+               "docs/PARCHE_252_*.md", "docs/PARCHE_58[0-3]_*.md", "docs/PARCHE_863_*.md"],
+              "el reproductor de video aislado: MP4/MKV/WebM, H.264, H.265, VP9, audio y las rutinas SSE4.2/AVX2 (252, 580-583, 863)"),
     # SOMA_862_NUCLEOS: el reparto entre los nucleos (modelo asimetrico: el 0 lleva el sistema, los demas calculan)
     "nucleos": (["src/core/smp.h", "src/core/smp_reparto.h", "src/arch/x86_64/smp.c", "src/arch/aarch64/smp.c", "src/arch/x86_64/cpupower.[ch]",
                  "tests/test_smp_reparto_862.c", "tests/prueba_nucleos_862.py", "docs/PARCHE_159_*.md", "docs/PARCHE_166_*.md",

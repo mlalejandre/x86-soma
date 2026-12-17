@@ -34,7 +34,11 @@ static uint32_t feed_seq_local; static uint64_t feed_budget; static uint64_t cut
 /* --- observador */
 static uint32_t seen_seq; static int shown; static uint64_t last_pos; static int buffering_seen;
 static uint64_t frame_sum; static int step;
-static uint8_t *pcm_out; static uint64_t pcm_n;                   /* modo audio: lo que el "nucleo" ha recogido */
+static uint8_t *pcm_out; static uint64_t pcm_n;
+/* SOMA_863_VIDEO_SIMD: SOMA_VP_SIMD=0|2|3 fuerza el nivel de las rutinas de video (vp_simd.h); SOMA_VP_HUELLA=1 calcula una huella
+ * de TODOS los pixeles de todos los fotogramas (para comparar niveles bit a bit) */
+extern int vp_simd_forzado;
+static int con_huella; static uint64_t huella = 1469598103934665603ULL;                   /* modo audio: lo que el "nucleo" ha recogido */
 
 /* ---- SOMA_622_MONTAJE_DECOD: el "nucleo" del modo fotogramas */
 static uint32_t fr_ancho; static const char *fr_volcado; static uint32_t fr_want = 1;   /* el primer salto (al 0) lo pide main */
@@ -99,6 +103,7 @@ static void kernel_tick(uint32_t ms)
         const uint32_t *px = (const uint32_t *)(sh + VP_FR_OFF + (size_t)C->frame_buf * VP_FR_BYTES);
         uint64_t s = 0; for (uint32_t i = 0; i < C->w * C->h; i += 97) s += px[i] & 0xFFFFFF;
         frame_sum += s;
+        if (con_huella) for (uint32_t i = 0; i < C->w * C->h; ++i) huella = (huella ^ (px[i] & 0xFFFFFF)) * 1099511628211ULL;   /* SOMA_863 */
         CHECK(C->w >= 16 && C->w <= VP_MAX_W && C->h >= 16 && C->h <= VP_MAX_H, "fotograma de %ux%u", C->w, C->h);
     }
     /* --- guion */
@@ -135,6 +140,7 @@ int main(int argc, char **argv)
     fseek(f, 0, SEEK_END); fsize = (uint64_t)ftell(f); fseek(f, 0, SEEK_SET);
     file = (uint8_t *)malloc(fsize); if (fread(file, 1, fsize, f) != fsize) return 2;
     fclose(f);
+    { const char *e = getenv("SOMA_VP_SIMD"); if (e) vp_simd_forzado = atoi(e); con_huella = getenv("SOMA_VP_HUELLA") != 0; }   /* SOMA_863 */
     guion = argv[2]; int audio_mode = !strncmp(guion, "audio", 5);
     if (argc > 3 && strcmp(guion, "fotogramas")) rate_bps = (uint64_t)atoi(argv[3]) * 1024u;
     if (!strcmp(guion, "corte")) cut_at = fsize / 2;
@@ -192,6 +198,7 @@ int main(int argc, char **argv)
         CHECK(C->state == VP_ST_ENDED || C->state == VP_ST_ERROR, "con la descarga cortada el estado es %u", C->state);
         CHECK(mo > cut_at || shown > 10, "con el indice al principio, antes del corte se vieron %d fotogramas", shown);
     }
+    if (con_huella) printf("[vplay_host_252 %s] huella %016llx de %d fotogramas\n", guion, (unsigned long long)huella, shown);   /* SOMA_863 */
     printf("[vplay_host_252 %s] %s (suma de imagen %llu)\n", guion, fallos ? "FALLOS" : "OK", (unsigned long long)frame_sum);
     return fallos ? 1 : 0;
 }

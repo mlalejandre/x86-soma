@@ -5,6 +5,7 @@ la pantalla, sale con Esc (por el monitor de QEMU) y mira `media status`.
 Comprueba: que reproduce, que la pantalla completa ocupa la pantalla (la imagen llega de un borde al otro, fuera negro), que la
 imagen ampliada es suave (bilineal: muchos colores intermedios en un degradado) y que Esc vuelve al escritorio.
     make ARCH=x86_64 && python3 tests/prueba_media_579.py [formatos...]      (deja build/tests/media_579_*.png)
+SOMA_863: SOMA_QEMU_CPU=max SOMA_SIMD_ESPERA=SSE4.2 ... prueba las rutinas SIMD del reproductor (sin -cpu, QEMU no tiene SSE4.2: C).
 Formatos: avi (MJPEG + PCM, en el nucleo), mp4 (H.264 + AAC a 720p), mp4-1080 y m4a (AAC), mp3, flac y ogg (Vorbis), en el reproductor aislado (SOMA_580, SOMA_581)."""
 import os, re, socket, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
@@ -67,7 +68,8 @@ def una(fmt):
     with tempfile.TemporaryDirectory() as d:
         hdd, raw, mon, med, wav = (os.path.join(d, n) for n in ('hdd.img', 'serie.txt', 'mon.sock', 'm.' + ext, 'salida.wav'))
         open(hdd, 'wb').truncate(256 << 20); genera(fmt, med)
-        q = subprocess.Popen(['qemu-system-x86_64', '-machine', 'pc', '-m', '1G', '-smp', '2', '-cdrom', ISO, '-boot', 'd',
+        cpu = ['-cpu', os.environ['SOMA_QEMU_CPU']] if os.environ.get('SOMA_QEMU_CPU') else []   # SOMA_863_VIDEO_SIMD: p. ej. max (SSE4.2 y AVX2)
+        q = subprocess.Popen(['qemu-system-x86_64', '-machine', 'pc', '-m', '1G', '-smp', '2', *cpu, '-cdrom', ISO, '-boot', 'd',
                               '-drive', f'file={hdd},format=raw,if=virtio', '-fw_cfg', 'name=opt/soma/cmds,string=' + ';'.join(ordenes).replace(',', ',,'),
                               '-fw_cfg', f'name=opt/soma/media,file={med}', '-audiodev', f'wav,id=a0,path={wav}', '-device', 'intel-hda', '-device', 'hda-duplex,audiodev=a0',
                               '-serial', f'file:{raw}', '-display', 'none', '-monitor', f'unix:{mon},server,nowait', '-no-reboot'],
@@ -130,6 +132,10 @@ def una(fmt):
             ('%s: ampliada con suavidad (%d colores)' % (fmt, suave), suave >= 2000),
             ('%s: Esc vuelve al escritorio' % fmt, '[MEDIA] fin de la pantalla completa' in sal and caps.get('ventana') is not None),
         ]
+    if video and os.environ.get('SOMA_SIMD_ESPERA') and fmt not in ('avi',):   # SOMA_863_VIDEO_SIMD: las rutinas que dice usar el reproductor
+        m = re.search(r'rutinas de video: ([^\n]+)', '\n'.join(estados))
+        pruebas.append(('%s: rutinas de video %s (se esperaba %s)' % (fmt, m.group(1) if m else '-', os.environ['SOMA_SIMD_ESPERA']),
+                        bool(m) and m.group(1).startswith(os.environ['SOMA_SIMD_ESPERA'])))
     pruebas.append(('%s: el sistema sigue respondiendo' % fmt, 'Uptime' in sal.split('[CMD] uptime')[-1]))
     return pruebas, sal
 

@@ -14,6 +14,7 @@
 #include "vp_abi.h"
 #include "mp4.h"
 #include "mkv.h"           /* SOMA_583_MEDIA_WEBM */
+#include "vp_simd.h"       /* SOMA_863_VIDEO_SIMD */
 
 #define AHEAD_US     300000u          /* audio decodificado por delante del reloj */
 #define EARLY_US     8000u            /* un fotograma se muestra hasta 8 ms antes de su instante */
@@ -592,6 +593,7 @@ int vp_run(struct vp_env *env, void *shared)
     E = env; C = (struct vp_ctrl *)shared; ring = (uint8_t *)shared + VP_IN_OFF;
     fbuf[0] = (uint32_t *)((uint8_t *)shared + VP_FR_OFF); fbuf[1] = (uint32_t *)((uint8_t *)shared + VP_FR_OFF + VP_FR_BYTES);
     while (C->magic != VP_MAGIC) { E->sleep_ms(5); }
+    C->simd = (uint32_t)vp_simd_nivel() + 1u;                            /* SOMA_863_VIDEO_SIMD: que rutinas de video se usan */
     if (C->mode == VP_MODE_AUDIO) return vp_extract();
     if (C->mode == VP_MODE_FRAMES) return vp_frames();           /* SOMA_622_MONTAJE_DECOD */
     if (C->mode == VP_MODE_CODIFICA) return vp_codifica();      /* SOMA_631_MONTAJE_RING3 */

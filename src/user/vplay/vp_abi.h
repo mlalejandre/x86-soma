@@ -83,6 +83,9 @@ struct vp_ctrl {
     volatile uint32_t enc_listo, enc_sps_n, enc_pps_n;
     uint8_t enc_sps[64], enc_pps[32], enc_asc[4];
     volatile uint32_t enc_ms_cod, enc_ms_espera;   /* proceso -> nucleo: tiempo codificando y esperando trabajo */
+    /* ---- SOMA_863_VIDEO_SIMD (al final): proceso -> nucleo, rutinas de video en uso: 0 = no lo dice (un vplay anterior),
+     * 1 = C, 3 = SSE4.2, 4 = AVX2 (VP_SIMD_* de vp_simd.h + 1) */
+    volatile uint32_t simd;
 };
 #define VPC_MAGIC   0x52435056u              /* "VPCR" */
 #define VPC_AU_MAX  8u                       /* tramas AAC por trabajo */
@@ -154,6 +157,7 @@ struct vps_info {
     uint64_t have_bytes, total_bytes;   /* descargado hasta aqui (desplazamiento en el archivo) y tamano */
     uint32_t frames_shown, frames_late, errors;
     char err[128];
+    uint32_t simd;                  /* SOMA_863_VIDEO_SIMD: el de vp_ctrl */
 };
 int  vps_start(const struct vps_source *src, char *err, uint32_t emax);    /* 1 = en marcha (para antes lo que hubiera) */
 void vps_stop(void);                                                       /* no bloquea mas de medio segundo */
