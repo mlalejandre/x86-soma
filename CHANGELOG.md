@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_864_VIDEO_HILOS -->
+### El H.265 en varios núcleos (864)
+- El reproductor aislado decodifica H.265 con el hilo principal y hasta dos hilos de cálculo en los núcleos secundarios
+  (`ithread_*` sobre la llamada 32, memoria tocada de antemano, cerrojos de espera activa). Misma imagen bit a bit; en el
+  anfitrión, ×1,3-1,6 con 2 núcleos. Si un hilo cae, el reproductor lo dice y termina en vez de colgarse. H.264 sigue con un hilo:
+  los de libavc no aceleraban. Ver `docs/PARCHE_864_VIDEO_HILOS.md`.
+
 <!-- SOMA_863_VIDEO_SIMD -->
 ### El vídeo con SSE4.2 y AVX2 (863)
 - El reproductor aislado usa las rutinas SSE4.2 de libavc (H.264) y libhevc (H.265) y una conversión de color con AVX2/SSE4.1,

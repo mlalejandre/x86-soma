@@ -6,6 +6,7 @@
  * (XCR0 con SSE y AVX: lo activa usermode.c con XSAVE). En una CPU sin SSE4.2 (QEMU con -cpu qemu64) quedan las de C.
  * Las dos bibliotecas dan la misma imagen con cualquier nivel (lo comprueba tests/test_video_simd_863.py, bit a bit). */
 #include <stdint.h>
+#include <stddef.h>
 
 enum { VP_SIMD_C = 0, VP_SIMD_SSE42 = 2, VP_SIMD_AVX2 = 3 };
 
@@ -38,6 +39,20 @@ static inline int vp_simd_cpu(void)
 static inline int vp_simd_cpu(void) { return VP_SIMD_C; }
 #define VP_SIMD_X86 0
 #endif
+
+/* SOMA_864_VIDEO_HILOS: nucleos con los que decodificar. vp_nucleos_video < 1 = automatico: H.264 con uno (los hilos de libavc no
+ * aceleraban) y H.265 con el principal y hasta dos hilos en los nucleos libres (vp_nucleos_libres, en vp_libc.c: la llamada 32
+ * del sistema; en el anfitrion, 0). Un numero lo fuerza (el banco del anfitrion, con SOMA_VP_NUCLEOS). Definida en vp_vdec.c. */
+extern int vp_nucleos_video;
+int  vp_nucleos_libres(void);
+void vp_toca(void *p, size_t n);                             /* toca cada pagina: los hilos no pueden provocar fallos de pagina */
+static inline int vp_nucleos_h264(void) { int n = vp_nucleos_video; return n < 1 ? 1 : n > 3 ? 3 : n; }   /* libavc: 1, 2 o 3 */
+static inline int vp_nucleos_hevc(void)
+{
+    int n = vp_nucleos_video;
+    if (n < 1) { int l = vp_nucleos_libres(); n = 1 + (l > 2 ? 2 : l); }
+    return n > 4 ? 4 : n;                                     /* libhevc: hasta 4 aqui */
+}
 
 static inline int vp_simd_nivel(void)
 {

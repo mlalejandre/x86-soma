@@ -1,6 +1,6 @@
 /* SOMA_582_MEDIA_HEVC: H.265 (HEVC) en el reproductor aislado, con libhevc (third_party/libhevc, Apache 2.0; el decodificador por
  * software de Android, de los mismos autores que libavc). La misma interfaz que vp_vdec.c (H.264) y la misma forma de usarlo: un
- * hilo, rutas SSE4.2 segun la CPU (SOMA_863), salida YUV 4:2:0 de 8 bits que se pasa a XRGB. Va en su propio archivo: iv.h e ivd.h de las dos
+ * varios hilos (SOMA_864: el principal y hasta dos en los nucleos libres), rutas SSE4.2 segun la CPU (SOMA_863), salida YUV 4:2:0 de 8 bits que se pasa a XRGB. Va en su propio archivo: iv.h e ivd.h de las dos
  * bibliotecas se llaman igual. */
 #include <stdint.h>
 #include <stddef.h>
@@ -45,12 +45,14 @@ void ihevcd_init_function_ptr(void *pv_codec)
 #endif
 }
 
+static int hd_n = 1;                                          /* SOMA_864_VIDEO_HILOS: nucleos de este video (vp_nucleos_hevc al abrirlo) */
 static void *vp_aalloc(void *ctx, WORD32 align, WORD32 size)
 {
     (void)ctx;
     if (align < 16) align = 16;
     if (size <= 0) return 0;
     uint8_t *raw = (uint8_t *)malloc((size_t)size + (size_t)align + sizeof(void *));
+    if (raw && hd_n > 1) vp_toca(raw, (size_t)size + (size_t)align + sizeof(void *));   /* SOMA_864_VIDEO_HILOS */
     if (!raw) return 0;
     uintptr_t a = ((uintptr_t)raw + sizeof(void *) + (uintptr_t)align - 1) & ~((uintptr_t)align - 1);
     ((void **)a)[-1] = raw;
@@ -111,6 +113,7 @@ int hd_open(const uint8_t *hdr_annexb, uint32_t hdr_n, uint32_t nal_len, uint32_
 {
     hd_close();
     if (w < 16 || h < 16 || w > VP_MAX_W || h > VP_MAX_H || hdr_n > sizeof hd_hdr) return 0;
+    hd_n = vp_nucleos_hevc();                                 /* SOMA_864_VIDEO_HILOS: antes de reservar nada (vp_aalloc toca con hilos) */
     ihevcd_cxa_create_ip_t cip; ihevcd_cxa_create_op_t cop;
     memset(&cip, 0, sizeof cip); memset(&cop, 0, sizeof cop);
     cip.s_ivd_create_ip_t.e_cmd = IVD_CMD_CREATE;
@@ -126,14 +129,14 @@ int hd_open(const uint8_t *hdr_annexb, uint32_t hdr_n, uint32_t nal_len, uint32_
     {
         ihevcd_cxa_ctl_set_num_cores_ip_t ip; ihevcd_cxa_ctl_set_num_cores_op_t op;
         memset(&ip, 0, sizeof ip); memset(&op, 0, sizeof op);
-        ip.e_cmd = IVD_CMD_VIDEO_CTL; ip.e_sub_cmd = (IVD_CONTROL_API_COMMAND_TYPE_T)IHEVCD_CXA_CMD_CTL_SET_NUM_CORES; ip.u4_num_cores = 1;
+        ip.e_cmd = IVD_CMD_VIDEO_CTL; ip.e_sub_cmd = (IVD_CONTROL_API_COMMAND_TYPE_T)IHEVCD_CXA_CMD_CTL_SET_NUM_CORES; ip.u4_num_cores = (UWORD32)hd_n;
         ip.u4_size = sizeof ip; op.u4_size = sizeof op;
         ihevcd_cxa_api_function(vd, &ip, &op);
     }
     /* salidas: planos Y, U, V con margen (el decodificador copia ahi el fotograma que toca mostrar) */
     uint32_t aw = (w + 63u) & ~63u, ah = (h + 63u) & ~63u;
     hd_out_sz[0] = aw * ah + 4096; hd_out_sz[1] = hd_out_sz[2] = aw * ah / 4 + 4096;
-    for (int i = 0; i < 3; ++i) { hd_out[i] = (uint8_t *)malloc(hd_out_sz[i]); if (!hd_out[i]) { hd_close(); return 0; } }
+    for (int i = 0; i < 3; ++i) { hd_out[i] = (uint8_t *)malloc(hd_out_sz[i]); if (!hd_out[i]) { hd_close(); return 0; } if (hd_n > 1) vp_toca(hd_out[i], hd_out_sz[i]); }   /* SOMA_864: la conversion de formato la hacen los hilos */
     hd_bs_cap = 256u * 1024u; hd_bs = (uint8_t *)malloc(hd_bs_cap);
     if (!hd_bs) { hd_close(); return 0; }
     hd_nal_len = nal_len; hd_w = w; hd_h = h;
@@ -153,7 +156,7 @@ void hd_reset(void)
     {
         ihevcd_cxa_ctl_set_num_cores_ip_t cip; ihevcd_cxa_ctl_set_num_cores_op_t cop;
         memset(&cip, 0, sizeof cip); memset(&cop, 0, sizeof cop);
-        cip.e_cmd = IVD_CMD_VIDEO_CTL; cip.e_sub_cmd = (IVD_CONTROL_API_COMMAND_TYPE_T)IHEVCD_CXA_CMD_CTL_SET_NUM_CORES; cip.u4_num_cores = 1;
+        cip.e_cmd = IVD_CMD_VIDEO_CTL; cip.e_sub_cmd = (IVD_CONTROL_API_COMMAND_TYPE_T)IHEVCD_CXA_CMD_CTL_SET_NUM_CORES; cip.u4_num_cores = (UWORD32)hd_n;
         cip.u4_size = sizeof cip; cop.u4_size = sizeof cop;
         ihevcd_cxa_api_function(vd, &cip, &cop);
     }

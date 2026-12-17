@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-677 documentos.
+678 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 864 | [El H.265 en varios núcleos (fase 2, segunda parte)](PARCHE_864_VIDEO_HILOS.md) |
 | 863 | [El vídeo con SSE4.2 y AVX2 (fase 2, primera parte)](PARCHE_863_VIDEO_SIMD.md) |
 | 862 | [Repartir mejor entre los núcleos (fase 1)](PARCHE_862_NUCLEOS.md) |
 | 861 | [GitHub en verde: gcc 15 y el Mac](PARCHE_861_CI_GITHUB.md) |

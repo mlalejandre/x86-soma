@@ -142,22 +142,136 @@ __asm__(
     "  mov 0(%rdi), %rbx\n  mov 8(%rdi), %rbp\n  mov 16(%rdi), %r12\n  mov 24(%rdi), %r13\n  mov 32(%rdi), %r14\n  mov 40(%rdi), %r15\n"
     "  mov 48(%rdi), %rsp\n  jmp *56(%rdi)\n");
 
-/* ---- hilos de libavc: no hay (un solo nucleo de decodificacion) */
+/* ---- SOMA_864_VIDEO_HILOS: hilos de libhevc en los nucleos secundarios (antes: ninguno, un solo nucleo de decodificacion).
+ * Cada hilo es un hilo de calculo del sistema (llamada 32, SYS_SOMA_THR, como la voz y los emuladores): corre en ring 3 en otro
+ * nucleo y NO puede hacer llamadas al sistema ni provocar fallos de pagina. Por eso:
+ *  - las pilas salen de un bloque fijo tocado de antemano (vh_pilas) y la memoria del decodificador se toca al reservarla
+ *    (vp_hdec.c, vp_toca);
+ *  - los cerrojos son de espera activa y ceder es "pause" en un secundario; en el hilo principal (nucleo 0) es ceder al sistema;
+ *  - libhevc se usa con u4_keep_threads_active = 0: los hilos se crean al empezar cada fotograma y se recogen al acabarlo (cada
+ *    uno es un trabajo finito); si no hay nucleo libre, ithread_create falla y el hilo principal hace ese trabajo (libhevc lo
+ *    admite: tambien saca trabajos de la cola al acabar de leer el fotograma);
+ *  - si un hilo cae (excepcion de la CPU), el reproductor no se queda esperando a los demas: lo dice y termina (el sistema para
+ *    sus hilos al acabar el proceso).
+ * libavc (H.264) sigue con un solo hilo: sus hilos no aceleraban (docs/PARCHE_864_VIDEO_HILOS.md). */
+#define SYS_SOMA_THR 32
+#define VH_MAX  3u                                            /* hilos a la vez (el principal aparte) */
+#define VH_PILA (256u * 1024u)
+struct vh { void (*fn)(void *); void *arg; long core; volatile int libre, hecho; };   /* hecho: ya termino (el sistema libero su nucleo) */
+static struct vh vh_t[VH_MAX];
+static uint8_t *vh_pilas;
+static volatile int vh_fallo;
+void vh_cuerpo(struct vh *t);
+void vh_cuerpo(struct vh *t) { t->fn(t->arg); }
+__asm__(".text\n.global vh_entrada, vh_fin\n"
+        "vh_entrada:\n"                                       /* rdi = struct vh *, rsp alineada a 16 */
+        "    call vh_cuerpo\n"
+        "vh_fin:\n"
+        "    ud2\n");                                         /* el sistema lo reconoce como el final del hilo */
+extern char vh_entrada[], vh_fin[];
+void vp_toca(void *p, size_t n)                               /* una escritura por pagina: que el sistema la ponga ya */
+{
+    for (uintptr_t a = (uintptr_t)p & ~(uintptr_t)4095, e = (uintptr_t)p + n; a < e; a += 4096) { volatile uint8_t *q = (volatile uint8_t *)a; *q = *q; }
+}
+int vp_nucleos_libres(void)
+{
+    if (!vh_pilas) {
+        vh_pilas = (uint8_t *)malloc((size_t)VH_MAX * VH_PILA + 64);
+        if (!vh_pilas) return 0;
+        vp_toca(vh_pilas, (size_t)VH_MAX * VH_PILA + 64);
+        for (uint32_t i = 0; i < VH_MAX; ++i) vh_t[i].libre = 1;
+    }
+    i64 n = u_sys3(SYS_SOMA_THR, 0, 0, 0);
+    return n > 0 ? (int)n : 0;
+}
+static int en_secundario(void)
+{
+    uintptr_t sp; __asm__ volatile ("mov %%rsp, %0" : "=r"(sp));
+    return vh_pilas && sp >= (uintptr_t)vh_pilas && sp < (uintptr_t)vh_pilas + (size_t)VH_MAX * VH_PILA + 64;
+}
+static void vh_cae(long st)                                   /* un hilo cayo: decirlo y terminar (no hay forma de recuperar el fotograma) */
+{
+    struct vp_ctrl *c = (struct vp_ctrl *)VP_SH_VA;
+    static const char m[] = "Fallo al decodificar con varios nucleos (excepcion ";
+    size_t k = 0;
+    for (; m[k]; ++k) c->err[k] = m[k];
+    long v = st <= -1000 && st > -1100 ? -1000 - st : st == -4000 ? 999 : 0;   /* el estado es -1000 - vector de la excepcion */
+    if (v >= 100) c->err[k++] = (char)('0' + v / 100 % 10);
+    if (v >= 10) c->err[k++] = (char)('0' + v / 10 % 10);
+    c->err[k++] = (char)('0' + v % 10); c->err[k++] = ')'; c->err[k] = 0;
+    c->state = VP_ST_ERROR;
+    u_exit(7);
+}
+static void vh_mira(void)                                     /* desde el hilo principal: ha caido alguno de los que estan en marcha? */
+{
+    for (uint32_t i = 0; i < VH_MAX; ++i) {
+        if (vh_t[i].libre || vh_t[i].hecho) continue;
+        i64 r = u_sys3(SYS_SOMA_THR, 3, vh_t[i].core, 0);    /* 0 = termino bien: el sistema ya ha soltado el nucleo; no se pregunta mas */
+        if (r == 0) vh_t[i].hecho = 1;
+        else if (r < 0) { vh_fallo = 1; vh_cae((long)r); }
+    }
+}
 int ithread_get_handle_size(void) { return 8; }
 int ithread_get_mutex_lock_size(void) { return 8; }
 int ithread_get_cond_struct_size(void) { return 8; }
-int ithread_create(void *a, void *b, void *c, void *d) { (void)a; (void)b; (void)c; (void)d; return -1; }
-int ithread_join(void *a, void **b) { (void)a; (void)b; return 0; }
-int ithread_mutex_init(void *a) { (void)a; return 0; }
-int ithread_mutex_destroy(void *a) { (void)a; return 0; }
-int ithread_mutex_lock(void *a) { (void)a; return 0; }
-int ithread_mutex_unlock(void *a) { (void)a; return 0; }
-int ithread_cond_init(void *a) { (void)a; return 0; }
+int ithread_create(void *h, void *attr, void *fn, void *arg)
+{
+    (void)attr;
+    *(long *)h = 0;
+    if (!vh_pilas || en_secundario()) return -1;
+    uint32_t i = 0; while (i < VH_MAX && !vh_t[i].libre) i++;
+    if (i == VH_MAX) return -1;
+    struct vh *t = &vh_t[i];
+    t->fn = (void (*)(void *))fn; t->arg = arg;
+    uint64_t req[4];
+    req[0] = (uint64_t)(uintptr_t)vh_entrada;
+    req[1] = ((uint64_t)(uintptr_t)vh_pilas + (uint64_t)(i + 1) * VH_PILA) & ~(uint64_t)15;
+    req[2] = (uint64_t)(uintptr_t)t;
+    req[3] = (uint64_t)(uintptr_t)vh_fin;
+    i64 c = u_sys3(SYS_SOMA_THR, 1, (i64)(uintptr_t)req, 0);
+    if (c <= 0) return -1;                                    /* sin nucleo libre: el principal hara ese trabajo */
+    t->core = (long)c; t->hecho = 0; t->libre = 0;
+    *(long *)h = (long)i + 1;
+    return 0;
+}
+int ithread_join(void *h, void **v)
+{
+    if (v) *v = 0;
+    long k = *(long *)h;
+    if (k < 1 || k > (long)VH_MAX) return 0;                  /* no llego a arrancar */
+    struct vh *t = &vh_t[k - 1];
+    while (!t->hecho) {
+        i64 r = u_sys3(SYS_SOMA_THR, 3, t->core, 0);          /* 1 = sigue, 0 = bien, <0 = cayo */
+        if (r == 0) break;
+        if (r < 0) { vh_fallo = 1; vh_cae((long)r); }
+        vh_mira();
+        u_yield();
+    }
+    t->libre = 1; *(long *)h = 0;
+    return 0;
+}
+struct vh_mtx { volatile int l; };
+int ithread_mutex_init(void *m) { ((struct vh_mtx *)m)->l = 0; return 0; }
+int ithread_mutex_destroy(void *m) { (void)m; return 0; }
+int ithread_mutex_lock(void *m)
+{
+    struct vh_mtx *x = (struct vh_mtx *)m;
+    while (__atomic_exchange_n(&x->l, 1, __ATOMIC_ACQUIRE)) __asm__ volatile ("pause");
+    return 0;
+}
+int ithread_mutex_unlock(void *m) { __atomic_store_n(&((struct vh_mtx *)m)->l, 0, __ATOMIC_RELEASE); return 0; }
+int ithread_cond_init(void *a) { (void)a; return 0; }        /* con keep_threads_active = 0 no se esperan condiciones */
 int ithread_cond_destroy(void *a) { (void)a; return 0; }
-int ithread_cond_wait(void *a, void *b) { (void)a; (void)b; return 0; }
+int ithread_cond_wait(void *a, void *b) { (void)a; ithread_mutex_unlock(b); ithread_mutex_lock(b); return 0; }
 int ithread_cond_signal(void *a) { (void)a; return 0; }
-void ithread_yield(void) { }
-void ithread_usleep(unsigned u) { (void)u; }
+void ithread_yield(void)
+{
+    if (en_secundario()) { for (int i = 0; i < 16; ++i) __asm__ volatile ("pause"); return; }
+    static uint32_t n;
+    if (vh_pilas && (++n & 255) == 0) vh_mira();              /* el principal espera a un hilo: que no sea a uno caido */
+    u_yield();
+}
+void ithread_usleep(unsigned u) { (void)u; ithread_yield(); }
 void ithread_set_name(char *n) { (void)n; }
 int ithread_set_affinity(int c) { (void)c; return 0; }      /* SOMA_582: libhevc */
 

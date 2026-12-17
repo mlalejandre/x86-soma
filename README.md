@@ -858,6 +858,7 @@ Más webs: Alpine.js (`with`), plantillas, Spotify, Twitch (860); ver `docs/PARC
 GitHub en verde: la prueba de Consolas con gcc 15 y las pruebas con ASan en el Mac (861); ver `docs/PARCHE_861_CI_GITHUB.md`.  <!-- SOMA_861_CI_GITHUB -->
 Repartir mejor entre los núcleos: los libres aunque la IA o una consola ocupen otros, por núcleo físico y sin vaciar la TLB de más (862); ver `docs/PARCHE_862_NUCLEOS.md`.  <!-- SOMA_862_NUCLEOS -->
 El vídeo con SSE4.2 y AVX2: H.264 y H.265 a 720p unas 2,2 veces más rápidos, con la misma imagen (863); ver `docs/PARCHE_863_VIDEO_SIMD.md`.  <!-- SOMA_863_VIDEO_SIMD -->
+El H.265 en varios núcleos: el principal y hasta dos hilos de cálculo en los núcleos secundarios, misma imagen (864); ver `docs/PARCHE_864_VIDEO_HILOS.md`.  <!-- SOMA_864_VIDEO_HILOS -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

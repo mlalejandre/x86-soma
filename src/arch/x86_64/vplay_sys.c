@@ -130,7 +130,9 @@ static void vplay_thread(void *arg)
             c->max_w = I->max_w; c->cmd = VP_CMD_SEEK; c->cmd_arg = I->start_ms; c->cmd_seq = 1; I->want_gen = 1;
         }
         c->magic = VP_MAGIC;
-        struct uexec_spec sp = {0}; sp.may_thr = 0;   /* SOMA_352: entera a cero (max_sockets quedaba con basura de la pila) */
+        struct uexec_spec sp = {0}; sp.may_thr = 2;   /* SOMA_352: entera a cero (max_sockets quedaba con basura de la pila) */
+        /* SOMA_864_VIDEO_HILOS: hilos de calculo en los nucleos secundarios para el H.265 (llamada 32). El 2 no exige AVX2: los hilos
+         * del video usan SSE, que cada nucleo deja listo al empezar un hilo (smp.c, smp_user_job) */
         sp.sysmask = SYSMASK; sp.nregions = 2; sp.regions[0] = &heap; sp.regions[1] = &sh; sp.regions[2] = sp.regions[3] = 0;
         sp.reserve_frames = 4096;                              /* el monton no crece si quedan menos de 16 MiB libres */
         int e = 0;

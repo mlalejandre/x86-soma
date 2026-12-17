@@ -27,6 +27,7 @@
  * (decoder/x86/ih264d_function_selector.c, que no se copia): primero las de C y encima las de SSE4.2. Las de AVX2 de libavc NO
  * se usan: con ellas la imagen no sale igual que con las de C (tests/test_video_simd_863.py lo vio en los dos videos H.264). */
 int vp_simd_forzado = -1;
+int vp_nucleos_video = -1;           /* SOMA_864_VIDEO_HILOS: nucleos para decodificar (vp_simd.h; -1 = automatico) */
 void ih264d_init_arch(dec_struct_t *ps_codec)
 {
     int n = vp_simd_nivel();
@@ -125,7 +126,7 @@ int vd_open(const uint8_t *hdr_annexb, uint32_t hdr_n, uint32_t nal_len, uint32_
     {
         ih264d_ctl_set_num_cores_ip_t ip; ih264d_ctl_set_num_cores_op_t op;
         memset(&ip, 0, sizeof ip); memset(&op, 0, sizeof op);
-        ip.e_cmd = IVD_CMD_VIDEO_CTL; ip.e_sub_cmd = (IVD_CONTROL_API_COMMAND_TYPE_T)IH264D_CMD_CTL_SET_NUM_CORES; ip.u4_num_cores = 1;
+        ip.e_cmd = IVD_CMD_VIDEO_CTL; ip.e_sub_cmd = (IVD_CONTROL_API_COMMAND_TYPE_T)IH264D_CMD_CTL_SET_NUM_CORES; ip.u4_num_cores = (UWORD32)vp_nucleos_h264();
         ip.u4_size = sizeof ip; op.u4_size = sizeof op;
         ih264d_api_function(vd, &ip, &op);
     }
@@ -152,7 +153,7 @@ void vd_reset(void)
     {
         ih264d_ctl_set_num_cores_ip_t cip; ih264d_ctl_set_num_cores_op_t cop;
         memset(&cip, 0, sizeof cip); memset(&cop, 0, sizeof cop);
-        cip.e_cmd = IVD_CMD_VIDEO_CTL; cip.e_sub_cmd = (IVD_CONTROL_API_COMMAND_TYPE_T)IH264D_CMD_CTL_SET_NUM_CORES; cip.u4_num_cores = 1;
+        cip.e_cmd = IVD_CMD_VIDEO_CTL; cip.e_sub_cmd = (IVD_CONTROL_API_COMMAND_TYPE_T)IH264D_CMD_CTL_SET_NUM_CORES; cip.u4_num_cores = (UWORD32)vp_nucleos_h264();
         cip.u4_size = sizeof cip; cop.u4_size = sizeof cop;
         ih264d_api_function(vd, &cip, &cop);
     }

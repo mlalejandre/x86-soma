@@ -33,6 +33,7 @@ int ithread_mutex_init(void*a){(void)a;return 0;} int ithread_mutex_destroy(void
 int ithread_cond_init(void*a){(void)a;return 0;} int ithread_cond_destroy(void*a){(void)a;return 0;} int ithread_cond_wait(void*a,void*b){(void)a;(void)b;return 0;} int ithread_cond_signal(void*a){(void)a;return 0;}
 void ithread_yield(void){} void ithread_usleep(unsigned u){(void)u;} void ithread_set_name(char*n){(void)n;}
 int ithread_set_affinity(int c){(void)c;return 0;}
+int vp_nucleos_libres(void){return 0;} void vp_toca(void*p,unsigned long n){(void)p;(void)n;}
 '''
 
 
