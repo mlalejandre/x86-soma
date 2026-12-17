@@ -582,6 +582,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **859** JS/DOM: errores sin capturar -> `__errHook` (`js_error_event`); `<style>.sheet` reescribe el texto por rafaga;
   `proto_extra` da la interfaz por etiqueta (SVG y HTMLxxx del prologo); `tpl_salta` recursivo. Al probar webs en el banco: los
   modulos y defer van tras el analisis, como en `web_page.c`.  <!-- SOMA_859_WEBS -->
+- **860** JS: `f()` dentro de `with` lleva el objeto como this (`eval_call`); el prologo vacia los `<template>` al empezar y usa
+  accesores nativos (`NFC`) en `content`.  <!-- SOMA_860_WEBS2 -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

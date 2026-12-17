@@ -854,6 +854,7 @@ La aplicación de YouTube arranca: `new` con `bind` y `arguments` como en V8 (85
 Abrir una web ya no ralentiza la consola: prioridad interactiva para su ritmo y su núcleo sin hermano ocupado (857); ver `docs/PARCHE_857_EMULADOR_FLUIDO.md`.  <!-- SOMA_857_EMULADOR_FLUIDO -->
 ChatGPT arranca: trece arreglos del motor de JavaScript y de la página (858); ver `docs/PARCHE_858_CHATGPT.md`.  <!-- SOMA_858_CHATGPT -->
 Navegar por otras webs: plantillas anidadas, módulos con muchos nombres, CSSOM, eventos de error, SVG y más (859); ver `docs/PARCHE_859_WEBS.md`.  <!-- SOMA_859_WEBS -->
+Más webs: Alpine.js (`with`), plantillas, Spotify, Twitch (860); ver `docs/PARCHE_860_WEBS2.md`.  <!-- SOMA_860_WEBS2 -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

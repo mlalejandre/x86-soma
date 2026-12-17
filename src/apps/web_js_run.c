@@ -980,10 +980,14 @@ static jv eval_call(struct jrt *rt, struct jn *n, struct scope *sc)
         }
     } else {
         rt->sc_flag = 0;
+        /* SOMA_860_WEBS2: dentro de with, f() que se resuelve en el objeto del with recibe ese objeto como this (Alpine.js evalua
+         * x-data con with(scope): sus metodos usan this.campo; en arstechnica.com daba false o ReferenceError) */
+        if (callee->t == N_IDENT && sc && sc->has_with) { jobj *w = with_target(rt, sc, callee->str); if (w) { fn = js_get(rt, jobjv(w), callee->str); thisv = jobjv(w); goto llamada; } }
         fn = eval(rt, callee, sc);
         if (rt->sc_flag && (callee->t == N_MEMBER || callee->t == N_CALL)) return jundef();
         if (callee->t == N_IDENT && (callee->str == rt->s_undefined)) {}
     }
+llamada:
     if ((n->fl & NF_OPT) && IS_NULLISH(fn)) { rt->sc_flag = 1; return jundef(); }
     if (!js_is_callable(fn)) js_throw_err(rt, E_TYPE, "%s no es una funcion", callee->t == N_IDENT ? callee->str->d : "la expresion");
     jv *args = eval_args(rt, n->b, sc, &argc, small, 6);

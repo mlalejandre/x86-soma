@@ -179,6 +179,10 @@ static const struct tc CASES[] = {
     { "BIND/856", "function G5(a,b){this.a=a;this.b=b} var o5=new (Function.prototype.bind.apply(G5,[null,1,2])); o5.a+':'+o5.b+':'+(o5 instanceof G5)", 0, "1:2:true" },
     { "BIND/856", "function G6(a,b){this.s=a+b} var B6=G6.bind({x:1},'p'); var o6=new B6('q'); o6.s+':'+(o6 instanceof B6)+':'+(o6 instanceof G6)", 0, "pq:true:true" },
     { "BIND/856", "class K7{constructor(a,b){this.v=[a,b,new.target===K7]}} var B7=K7.bind(null,'x'); new B7('y').v.join(',')", 0, "x,y,true" },
+    /* SOMA_860_WEBS2 */
+    { "WITH/860", "var w0={q:3,f:function(x){return x+this.q}};var px0=new Proxy(w0,{has:function(t,k){return k in t},get:function(t,k){return t[k]}});var fn0=new Function('scope','with (scope) { return f(1) }');fn0(px0)", 0, "4" },
+    { "TPL/860", "Object.defineProperty(HTMLTemplateElement.prototype,'firstChild',{configurable:true,get:function(){return this.content.firstChild}});var t0=document.createElement('template');t0.innerHTML='<b>x</b>';[t0.content.firstChild.tagName,t0.content.childNodes.length].join()", 0, "B,1" },
+    { "IFRW/860", "var f0=document.createElement('iframe');document.body.appendChild(f0);var w0=f0.contentWindow;[w0.Date===Date,typeof w0.JSON.parse,w0.document,w0.parent===window,w0.window===w0].join()", 0, "true,function,,true,true" },
     /* SOMA_859_WEBS */
     { "TPL/859", "var a9={css:function(s){return s.join('|')}}; var f9=function(e){return a9.css`x ${e&&a9.css`${(`}`,'y')}`} z`}; f9(1)", 0, "x | z" },
     { "MOD/859", "var s9='';for(var i=0;i<100;i++)s9+='var v'+i+'='+i+';';s9+='export{'+Array.from({length:100},function(_,i){return 'v'+i+' as e'+i}).join(',')+'}';var m9=__modTransform(s9,false);var i9='import{'+Array.from({length:90},function(_,i){return 'n'+i+' as q'+i}).join(',')+'}from\"./x.js\";';[(m9.match(/defineProperty\\(__exp/g)||[]).length,m9.indexOf('return v99')>0,(__modTransform(i9,false).match(/var q/g)||[]).length].join()", 0, "100,true,90" },
@@ -195,6 +199,7 @@ static const struct tc CASES[] = {
     { "SPEC/859", "var p9=new Promise(function(r){r(1)});var F9=function(ex){ex(function(){},function(){})};p9.constructor={};p9.constructor[Symbol.species]=F9;[p9.then(function(){}) instanceof F9, Promise.resolve(1).then(function(){}) instanceof Promise, Promise[Symbol.species]===Promise].join()", 0, "true,true,true" },
     { "PROT/859", "function B9(){} B9.prototype.k=1;Object.defineProperty(B9,'prototype',{writable:false});function D9(){} Object.setPrototypeOf(D9,B9);function N9(){this.constructor=D9}D9.prototype=(N9.prototype=B9.prototype,new N9);[new D9() instanceof B9,'prototype' in (()=>1),'prototype' in function(){},'prototype' in ({m(){}}).m].join()", 0, "true,false,true,false" },
     { "OFFP/859", "var e9=document.createElement('span');var b9=e9.offsetParent;document.getElementById('p').appendChild(e9);[b9,e9.offsetParent===document.body,document.body.offsetParent,document.documentElement.offsetParent].join()", 0, ",true,," },
+    { "CON/860", "Object.keys(console).indexOf('count')>=0 && Object.keys(console).indexOf('log')>=0", 0, "true" },
     { "IFR/859", "var f9=document.createElement('iframe');var e9=f9.contentWindow;document.body.appendChild(f9);[e9,typeof f9.contentWindow.postMessage,f9.contentWindow===f9.contentWindow,f9.contentWindow.parent===window,f9.contentDocument].join()", 0, ",function,true,true," },
     /* SOMA_858_CHATGPT */
     { "RE/858", "function f8(s){let t;try{t=new URL(s,'https://x/')}catch{return null}/^\\/lib\\/[^/]+$/u.test(t.pathname)&&(t.ok=1);return t.ok||0} f8('/lib/a')+''+f8('/x')", 0, "10" },

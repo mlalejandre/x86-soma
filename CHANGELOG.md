@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_860_WEBS2 -->
+### Más webs: Alpine.js, Spotify, Twitch (860)
+- `with` pasa el objeto como `this` (Alpine.js), los `<template>` vacían su contenido antes de los scripts, `template.content`
+  con accesores nativos (Spotify arranca), `iframe.contentWindow` con las funciones de la ventana y `console` enumerable. Ver
+  `docs/PARCHE_860_WEBS2.md`.
+
 <!-- SOMA_859_WEBS -->
 ### Navegar por otras webs (859)
 - Fallos encontrados al pasar el navegador por vuejs.org, svelte.dev, react.dev, la BBC, Wikipedia, marca.com y rtve.es:
