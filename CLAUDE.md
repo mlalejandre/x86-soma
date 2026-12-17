@@ -579,6 +579,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **858** JS: `rt->sc_flag` se borra al volver de cada llamada; `from_desc` conserva atributos; `Object(simbolo)` hereda de
   Symbol; `<link rel=stylesheet>` dispara load (`img_events`). Para depurar una web real: banco en el anfitrion con la pagina y sus
   scripts (ver el doc 858), trazas con archivo por llamada (`js_fuente_apunta`).  <!-- SOMA_858_CHATGPT -->
+- **859** JS/DOM: errores sin capturar -> `__errHook` (`js_error_event`); `<style>.sheet` reescribe el texto por rafaga;
+  `proto_extra` da la interfaz por etiqueta (SVG y HTMLxxx del prologo); `tpl_salta` recursivo. Al probar webs en el banco: los
+  modulos y defer van tras el analisis, como en `web_page.c`.  <!-- SOMA_859_WEBS -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

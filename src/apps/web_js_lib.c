@@ -83,6 +83,15 @@ static void from_desc(struct jrt *rt, jobj *o, jstr *key, jv d)
     }
     js_def(rt, o, key, js_get_c(rt, d, "value"), fl);
 }
+static int es_ctor858(struct jrt *rt, jv v)                              /* SOMA_858: [[Construct]] */
+{
+    if (v.t != JT_OBJ) return 0;
+    jobj *f = v.u.o;
+    for (int i = 0; i < 8 && (f->cls == JC_BOUND || f->cls == JC_PROXY); i++) { jv t = f->el[0]; if (t.t != JT_OBJ) return 0; f = t.u.o; }
+    if (f->cls == JC_FUNC) { struct jn *nd = f->u.fn.node; return !(nd && (nd->fl & (NF_ARROW | NF_METHOD | NF_GETTER | NF_SETTER | NF_ASYNC | NF_GEN)) && !(nd->fl & NF_CTOR)); }
+    if (f->cls == JC_NATIVE) return js_find_own(f, rt->s_prototype) != 0;
+    return 0;
+}
 static jv obj_ctor(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
     if (rt->new_target && rt->new_target->cls == JC_FUNC) return nt_object(rt, rt->p_object);
@@ -428,7 +437,12 @@ static jv reflect_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         js_put(rt, recv, k, ARG(2)); return jbool(1);
     }
     case R_APPLY: { jv a2[2] = { ARG(1), ARG(2) }; return func_proto(rt, t, a2, 2, F_APPLY); }
-    case R_CONSTRUCT: { jv a = ARG(1); return js_construct(rt, t, a.t == JT_OBJ ? a.u.o->el : 0, a.t == JT_OBJ ? (int)a.u.o->alen : 0, argc > 2 && args[2].t == JT_OBJ ? args[2].u.o : 0); }
+    case R_CONSTRUCT: { jv a = ARG(1);
+        /* SOMA_858: el destino y newTarget tienen que ser constructores (core-js lo mira asi: si no salta, cree que Reflect.construct
+         * no vale, y su isConstructor de respaldo decia que Promise no lo era en react.dev) */
+        if (!es_ctor858(rt, t)) js_throw_err(rt, E_TYPE, "%s no es un constructor", "el destino de Reflect.construct");
+        if (argc > 2 && !es_ctor858(rt, args[2])) js_throw_err(rt, E_TYPE, "%s no es un constructor", "newTarget");
+        return js_construct(rt, t, a.t == JT_OBJ ? a.u.o->el : 0, a.t == JT_OBJ ? (int)a.u.o->alen : 0, argc > 2 && args[2].t == JT_OBJ ? args[2].u.o : 0); }
     case R_GETPROTO: if (t.t != JT_OBJ) js_throw_err(rt, E_TYPE, "Reflect.getPrototypeOf llamado sobre un valor que no es objeto"); return obj_static(rt, thisv, args, argc, O_GETPROTO);
     case R_GETOWNDESC: if (t.t != JT_OBJ) js_throw_err(rt, E_TYPE, "Reflect.getOwnPropertyDescriptor llamado sobre un valor que no es objeto"); return obj_static(rt, thisv, args, argc, O_GETOWNDESC);   /* SOMA_188 */
     case R_SETPROTO: if (t.t != JT_OBJ) js_throw_err(rt, E_TYPE, "Reflect.setPrototypeOf llamado sobre un valor que no es objeto"); obj_static(rt, thisv, args, argc, O_SETPROTO); return jbool(1);

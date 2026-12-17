@@ -155,6 +155,15 @@ static jv array_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     JS_STEP(rt);
     if ((magic == A_PUSH || magic == A_POP || magic == A_SHIFT || magic == A_UNSHIFT || magic == A_SPLICE) && !(thisv.t == JT_OBJ && (thisv.u.o->cls == JC_ARRAY || thisv.u.o->cls == JC_ARGS)))
         return array_generic_mut(rt, thisv, args, argc, magic);
+    if ((magic == A_SORT || magic == A_REVERSE || magic == A_FILL) && thisv.t == JT_OBJ && thisv.u.o->cls != JC_ARRAY && thisv.u.o->cls != JC_ARGS && thisv.u.o->cls != JC_TYPED) {
+        /* SOMA_859_WEBS: sort/reverse/fill genericos sobre objetos con length (jQuery.uniqueSort hace sort.call(objetoJQuery, f) en
+         * Wikipedia): se copia, se ordena la copia y se escribe de vuelta */
+        int64_t len = gen_len(rt, thisv); if (len > 1000000) len = 1000000;
+        jobj *c = js_arr_new(rt, (uint32_t)len + 1); for (int64_t k = 0; k < len; k++) js_arr_push(rt, c, js_get(rt, thisv, ixs(rt, k)));
+        array_proto(rt, jobjv(c), args, argc, magic);
+        for (uint32_t k = 0; k < c->alen; k++) js_put(rt, thisv, ixs(rt, k), c->el[k]);
+        return thisv;
+    }
     switch (magic) {
     case A_PUSH: { jobj *a = as_array(rt, thisv, 1); if (a->frozen) js_throw_err(rt, E_TYPE, "No se puede anadir una propiedad a un objeto congelado"); for (int i = 0; i < argc; i++) js_arr_push(rt, a, args[i]); return jint(a->alen); }
     case A_POP: { jobj *a = as_array(rt, thisv, 1); if (!a->alen || a->frozen) return jundef(); return a->el[--a->alen]; }

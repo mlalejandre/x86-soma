@@ -122,6 +122,47 @@ static void lx_init(void)
     for (int i = 0; KW[i]; i++) { lx_kwl[i] = (uint8_t)wu_strlen(KW[i]); int c = KW[i][0] - 'a'; if (lx_kn[c] < 8) lx_ki[c][lx_kn[c]++] = (uint8_t)i; }
     lx_ok = 1;
 }
+/* SOMA_859_WEBS: salto de plantillas recursivo. Antes la plantilla anidada dentro de ${...} se recorria con un contador
+ * plano y una tercera plantilla con '}' dentro (BBC: a.css`${f(`${(`}`,x)}`}`) la cerraba antes de tiempo. Deja p->cur en la
+ * comilla de cierre. nivel limita la recursion. */
+static void tpl_salta(struct ps *p, int nivel);
+static void tpl_codigo(struct ps *p, int nivel)   /* p->cur tras "${": avanza hasta la '}' que lo cierra (incluida) */
+{
+    int depth = 1; char prev = '{';
+    while (p->cur < p->e) {
+        char c0 = *p->cur;
+        /* SOMA_523_NAVEGADOR: dentro de ${...} hay codigo: comentarios y expresiones regulares (Vue: ${e.replace(/"/g,"&quot;")}),
+         * cuyas comillas no abren cadenas */
+        if (c0 == '/' && p->cur[1] == '/') { while (p->cur < p->e && *p->cur != '\n') p->cur++; continue; }
+        if (c0 == '/' && p->cur[1] == '*') { p->cur += 2; while (p->cur + 1 < p->e && !(p->cur[0] == '*' && p->cur[1] == '/')) { if (*p->cur == '\n') p->line++; p->cur++; } p->cur += 2; continue; }
+        if (c0 == '/' && (prev == '(' || prev == ',' || prev == '=' || prev == ':' || prev == '[' || prev == '!' || prev == '&' || prev == '|' ||
+                          prev == '?' || prev == '{' || prev == '}' || prev == ';' || prev == '+' || prev == '-' || prev == '*' || prev == '%' ||
+                          prev == '<' || prev == '>' || prev == '~' || prev == '^')) {
+            int incls = 0; p->cur++;
+            while (p->cur < p->e && *p->cur != '\n' && (*p->cur != '/' || incls)) { if (*p->cur == '\\') p->cur++; else if (*p->cur == '[') incls = 1; else if (*p->cur == ']') incls = 0; p->cur++; }
+            p->cur++; while (p->cur < p->e && wu_isalpha((unsigned char)*p->cur)) p->cur++;
+            prev = 'a'; continue;
+        }
+        if (c0 != ' ' && c0 != '\t' && c0 != '\n' && c0 != '\r') prev = c0;
+        if (c0 == '{') depth++;
+        else if (c0 == '}') { if (--depth == 0) { p->cur++; return; } }
+        else if (c0 == '"' || c0 == '\'') { char q = *p->cur++; while (p->cur < p->e && *p->cur != q) { if (*p->cur == '\\') p->cur++; else if (*p->cur == '\n') p->line++; p->cur++; } }
+        else if (c0 == '`') { p->cur++; tpl_salta(p, nivel + 1); prev = 'a'; }
+        if (*p->cur == '\n') p->line++;
+        p->cur++;
+    }
+}
+static void tpl_salta(struct ps *p, int nivel)   /* p->cur tras la comilla de apertura */
+{
+    if (nivel > 200) perr(p, "plantillas anidadas en exceso");
+    while (p->cur < p->e) {
+        if (*p->cur == '\\') { p->cur += 2; continue; }
+        if (*p->cur == '`') return;
+        if (*p->cur == '$' && p->cur[1] == '{') { p->cur += 2; tpl_codigo(p, nivel); continue; }
+        if (*p->cur == '\n') p->line++;
+        p->cur++;
+    }
+}
 static void lex(struct ps *p)
 {
     struct tok *t = &p->tok; int nl = 0; (void)nl; t->nl = 0;
@@ -193,34 +234,8 @@ static void lex(struct ps *p)
     }
     if (c == '`') {
         /* plantilla: se guarda el texto crudo completo (sin comillas) para analizarlo despues */
-        p->cur++; const char *s = p->cur; int depth = 0; char prev = '(';   /* SOMA_523: ultimo caracter significativo dentro de ${...} */
-        while (p->cur < p->e) {
-            if (*p->cur == '\\') { p->cur += 2; continue; }
-            if (depth == 0 && *p->cur == '`') break;
-            if (*p->cur == '$' && p->cur[1] == '{') { depth++; p->cur += 2; prev = '{'; continue; }
-            if (depth > 0) {
-                char c0 = *p->cur;
-                /* SOMA_523_NAVEGADOR: dentro de ${...} hay codigo: comentarios y expresiones regulares (Vue: ${e.replace(/"/g,"&quot;")}),
-                 * cuyas comillas no abren cadenas */
-                if (c0 == '/' && p->cur[1] == '/') { while (p->cur < p->e && *p->cur != '\n') p->cur++; continue; }
-                if (c0 == '/' && p->cur[1] == '*') { p->cur += 2; while (p->cur + 1 < p->e && !(p->cur[0] == '*' && p->cur[1] == '/')) { if (*p->cur == '\n') p->line++; p->cur++; } p->cur += 2; continue; }
-                if (c0 == '/' && (prev == '(' || prev == ',' || prev == '=' || prev == ':' || prev == '[' || prev == '!' || prev == '&' || prev == '|' ||
-                                  prev == '?' || prev == '{' || prev == '}' || prev == ';' || prev == '+' || prev == '-' || prev == '*' || prev == '%' ||
-                                  prev == '<' || prev == '>' || prev == '~' || prev == '^')) {
-                    int incls = 0; p->cur++;
-                    while (p->cur < p->e && *p->cur != '\n' && (*p->cur != '/' || incls)) { if (*p->cur == '\\') p->cur++; else if (*p->cur == '[') incls = 1; else if (*p->cur == ']') incls = 0; p->cur++; }
-                    p->cur++; while (p->cur < p->e && wu_isalpha((unsigned char)*p->cur)) p->cur++;
-                    prev = 'a'; continue;
-                }
-                if (c0 != ' ' && c0 != '\t' && c0 != '\n' && c0 != '\r') prev = c0;
-                if (*p->cur == '{') depth++;
-                else if (*p->cur == '}') depth--;
-                else if (*p->cur == '"' || *p->cur == '\'') { char q = *p->cur++; while (p->cur < p->e && *p->cur != q) { if (*p->cur == '\\') p->cur++; p->cur++; } }
-                else if (*p->cur == '`') { /* plantilla anidada */ p->cur++; int d2 = 0; while (p->cur < p->e) { if (*p->cur == '\\') { p->cur += 2; continue; } if (d2 == 0 && *p->cur == '`') break; if (*p->cur == '$' && p->cur[1] == '{') d2++; else if (d2 > 0 && *p->cur == '}') d2--; p->cur++; } }
-            }
-            if (*p->cur == '\n') p->line++;
-            p->cur++;
-        }
+        p->cur++; const char *s = p->cur;
+        tpl_salta(p, 0);
         if (p->cur >= p->e) perr(p, "plantilla sin cerrar");
         t->type = TK_TPL; t->str = mkstr(p, s, (uint32_t)(p->cur - s)); p->cur++; p->prev_regex_ok = 0; return;
     }

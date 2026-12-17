@@ -144,6 +144,57 @@ static void decl_names(struct mtx *m, struct mstate *S)
     }
 }
 
+/* SOMA_859_WEBS: listas de import/export sin tope (antes 64 nombres; vue exporta 85).
+   Dos pasadas: la primera busca el especificador, la segunda emite. */
+static void imp_bind(struct mstate *S, int id, int kind, const struct mtok *nm, const struct mtok *al)
+{
+    wb_add(&S->bind, "var "); addn(&S->bind, al->a, al->b); wb_addc(&S->bind, '='); ivar(&S->bind, id);
+    if (kind == 0) wb_add(&S->bind, ".default");
+    else if (kind == 1) { wb_addc(&S->bind, '['); qname(&S->bind, nm); wb_addc(&S->bind, ']'); }
+    wb_addc(&S->bind, ';');
+}
+static void imp_lista(struct mtx *m, struct mtok cur, struct mtok *spec, struct mstate *S, int id)
+{
+    for (int guard = 0; guard < 4000 && cur.t; guard++) {
+        if (cur.t == 's') { *spec = cur; return; }
+        if (tis(&cur, "from") || tpc(&cur, ',')) { m_next(m, &cur); continue; }
+        if (tpc(&cur, '*')) { struct mtok as, nm; m_next(m, &as); m_next(m, &nm); if (id >= 0) imp_bind(S, id, 2, &nm, &nm); m_next(m, &cur); continue; }
+        if (tpc(&cur, '{')) {
+            struct mtok a; m_next(m, &a);
+            while (a.t && !tpc(&a, '}')) {
+                if (tpc(&a, ',')) { m_next(m, &a); continue; }
+                struct mtok orig = a, loc = a; struct mtok n3; m_next(m, &n3);
+                if (tis(&n3, "as")) { m_next(m, &loc); m_next(m, &n3); }
+                if (id >= 0) imp_bind(S, id, 1, &orig, &loc);
+                a = n3;
+            }
+            m_next(m, &cur); continue;
+        }
+        if (cur.t == 'i') { if (id >= 0) imp_bind(S, id, 0, &cur, &cur); m_next(m, &cur); continue; }
+        m_next(m, &cur);
+    }
+}
+/* recorre «a as b, ...}»; id<0: getter local; id>=0: reexportacion desde __i<id> */
+static void exp_lista(struct mtx *m, struct mstate *S, int id, int emite)
+{
+    struct mtok a; m_next(m, &a);
+    while (a.t && !tpc(&a, '}')) {
+        if (tpc(&a, ',')) { m_next(m, &a); continue; }
+        struct mtok loc = a, ex = a, n3; m_next(m, &n3);
+        if (tis(&n3, "as")) { m_next(m, &ex); m_next(m, &n3); }
+        if (emite) {
+            if (id < 0) getter(&S->get, &ex, loc.a, loc.b, 0);
+            else {
+                char t[24]; int l = wu_itoa(id, t + 3); t[0] = '_'; t[1] = '_'; t[2] = 'i'; t[3 + l] = 0;
+                struct wb e = {0}; wb_add(&e, t); wb_addc(&e, '['); qname(&e, &loc); wb_addc(&e, ']');
+                if (e.p) getter(&S->get, &ex, e.p, e.p + e.len, 0);
+                wb_free(&e);
+            }
+        }
+        a = n3;
+    }
+}
+
 int js_module_transform(const char *src, uint32_t len, struct wb *out, int async_wrap)
 {
     struct mstate S; memset(&S, 0, sizeof S);
@@ -160,36 +211,14 @@ int js_module_transform(const char *src, uint32_t len, struct wb *out, int async
             if (depth != 0) { m = sm; prevk = k; continue; }
             /* import estatico */
             addn(&S.body, copy, k.a);
-            struct mtok names[64], alias[64]; int nn = 0, kinds[64]; struct mtok spec; memset(&spec, 0, sizeof spec);
-            struct mtok cur = n1;
-            for (int guard = 0; guard < 400 && cur.t; guard++) {
-                if (cur.t == 's') { spec = cur; break; }
-                if (tis(&cur, "from") || tpc(&cur, ',')) { m_next(&m, &cur); continue; }
-                if (tpc(&cur, '*')) { struct mtok as, nm; m_next(&m, &as); m_next(&m, &nm); if (nn < 64) { kinds[nn] = 2; names[nn] = nm; alias[nn] = nm; nn++; } m_next(&m, &cur); continue; }
-                if (tpc(&cur, '{')) {
-                    struct mtok a; m_next(&m, &a);
-                    while (a.t && !tpc(&a, '}')) {
-                        if (tpc(&a, ',')) { m_next(&m, &a); continue; }
-                        struct mtok orig = a, loc = a; struct mtok n3; m_next(&m, &n3);
-                        if (tis(&n3, "as")) { m_next(&m, &loc); m_next(&m, &n3); }
-                        if (nn < 64) { kinds[nn] = 1; names[nn] = orig; alias[nn] = loc; nn++; }
-                        a = n3;
-                    }
-                    m_next(&m, &cur); continue;
-                }
-                if (cur.t == 'i') { if (nn < 64) { kinds[nn] = 0; names[nn] = cur; alias[nn] = cur; nn++; } m_next(&m, &cur); continue; }
-                m_next(&m, &cur);
-            }
+            struct mtok spec; memset(&spec, 0, sizeof spec);
+            struct mtx m0 = m;
+            imp_lista(&m, n1, &spec, &S, -1);
             if (!spec.t) { S.body.err = 1; break; }
+            int id = import_var(&S, &spec);
+            { struct mtx m1 = m0; struct mtok sp2; imp_lista(&m1, n1, &sp2, &S, id); }
             stmt_tail(&m);
             newlines(&S.body, k.a, m.p);
-            int id = import_var(&S, &spec);
-            for (int i = 0; i < nn; i++) {
-                wb_add(&S.bind, "var "); addn(&S.bind, alias[i].a, alias[i].b); wb_addc(&S.bind, '='); ivar(&S.bind, id);
-                if (kinds[i] == 0) wb_add(&S.bind, ".default");
-                else if (kinds[i] == 1) { wb_addc(&S.bind, '['); qname(&S.bind, &names[i]); wb_addc(&S.bind, ']'); }
-                wb_addc(&S.bind, ';');
-            }
             copy = m.p; prevk.t = 'p'; prevk.a = ";"; prevk.b = prevk.a + 1; m.prev_t = 'p'; m.prev_c = ';';
             continue;
         }
@@ -210,24 +239,12 @@ int js_module_transform(const char *src, uint32_t len, struct wb *out, int async
                 wb_add(&S.body, "__exp.default="); newlines(&S.body, k.a, n1.b); copy = n1.b; prevk = n1; m.prev_t = 'p'; m.prev_c = '='; continue;
             }
             if (tpc(&n1, '{')) {
-                struct mtok en[64], ln[64]; int ne = 0; struct mtok a; m_next(&m, &a);
-                while (a.t && !tpc(&a, '}')) {
-                    if (tpc(&a, ',')) { m_next(&m, &a); continue; }
-                    struct mtok loc = a, ex = a, n3; m_next(&m, &n3);
-                    if (tis(&n3, "as")) { m_next(&m, &ex); m_next(&m, &n3); }
-                    if (ne < 64) { ln[ne] = loc; en[ne] = ex; ne++; }
-                    a = n3;
-                }
+                struct mtx m0 = m; exp_lista(&m, &S, -1, 0);
                 struct mtx s2 = m; struct mtok f; m_next(&m, &f);
                 if (tis(&f, "from")) {
                     struct mtok spec; m_next(&m, &spec); stmt_tail(&m); int id = import_var(&S, &spec);
-                    for (int i = 0; i < ne; i++) {
-                        char t[24]; int l = wu_itoa(id, t + 3); t[0] = '_'; t[1] = '_'; t[2] = 'i'; t[3 + l] = 0;
-                        struct wb e = {0}; wb_add(&e, t); wb_addc(&e, '['); qname(&e, &ln[i]); wb_addc(&e, ']');
-                        if (e.p) getter(&S.get, &en[i], e.p, e.p + e.len, 0);
-                        wb_free(&e);
-                    }
-                } else { m = s2; stmt_tail(&m); for (int i = 0; i < ne; i++) getter(&S.get, &en[i], ln[i].a, ln[i].b, 0); }
+                    struct mtx m1 = m0; exp_lista(&m1, &S, id, 1);
+                } else { m = s2; stmt_tail(&m); struct mtx m1 = m0; exp_lista(&m1, &S, -1, 1); }
                 newlines(&S.body, k.a, m.p); copy = m.p; prevk.t = 'p'; m.prev_t = 'p'; m.prev_c = ';'; continue;
             }
             if (tpc(&n1, '*')) {

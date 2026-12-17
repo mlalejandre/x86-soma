@@ -80,6 +80,11 @@ static int exec_at(struct jrt *rt, jobj *re, jstr *s, uint32_t start, int32_t *c
 {
     wre_stack_lo = rt->stack_lo ? rt->stack_lo + 16 * 1024 : 0;
     int r = wre_exec(prog(re), s->d, s->len, start, caps);
+    if (r > 0) {   /* SOMA_859_WEBS: para RegExp.$1..$9, lastMatch, leftContext... (anexo B; WikiMiniAtlas en Wikipedia) */
+        int ng = wre_ngroups(prog(re)); if (ng > 9) ng = 9;
+        rt->re_ult = s; rt->re_ung = ng;
+        for (int g = 0; g < 10; g++) { rt->re_ucaps[2 * g] = g <= ng ? caps[2 * g] : -1; rt->re_ucaps[2 * g + 1] = g <= ng ? caps[2 * g + 1] : -1; }
+    }
     return r > 0 ? 1 : 0;
 }
 static uint32_t adv1(const jstr *s, uint32_t i)
@@ -172,6 +177,18 @@ static jv re_getter(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     if (magic == -2) return jstrv(re->u.re.flags);
     int fl = wre_flags(prog(re)); return jbool((fl & magic) != 0);
 }
+static jv re_estatica(struct jrt *rt, jv thisv, jv *args, int argc, int magic)   /* 1..9: $n; 0: lastMatch; 10: lastParen; 11: izquierda; 12: derecha; 13: input */
+{
+    (void)thisv; (void)args; (void)argc;
+    jstr *s = rt->re_ult; if (!s) return jstrv(rt->s_empty);
+    const int32_t *c = rt->re_ucaps; int g = magic;
+    if (magic == 13) return jstrv(s);
+    if (magic == 11) return jstrv(js_str_new(rt, s->d, (uint32_t)(c[0] < 0 ? 0 : c[0])));
+    if (magic == 12) { uint32_t e = c[1] < 0 ? s->len : (uint32_t)c[1]; return jstrv(js_str_new(rt, s->d + e, s->len - e)); }
+    if (magic == 10) g = rt->re_ung;
+    if (g < 0 || g > 9 || c[2 * g] < 0) return jstrv(rt->s_empty);
+    return jstrv(js_str_new(rt, s->d + c[2 * g], (uint32_t)(c[2 * g + 1] - c[2 * g])));
+}
 static jv regexp_ctor(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
     (void)thisv; (void)magic;
@@ -198,6 +215,11 @@ void js_regex_init(struct jrt *rt)
     js_def(rt, c, rt->s_prototype, jobjv(proto), JP_NOCONF | JP_RO); js_def(rt, proto, rt->s_constructor, jobjv(c), 0);
     js_def(rt, rt->global, js_intern_c(rt, "RegExp"), jobjv(c), 0);
     js_method(rt, c, "escape", re_escape, 1, 0);
+    {   /* SOMA_859_WEBS: propiedades estaticas heredadas */
+        static const char *const N[] = { "lastMatch", "$1", "$2", "$3", "$4", "$5", "$6", "$7", "$8", "$9", "lastParen", "leftContext", "rightContext", "input" };
+        static const char *const A[] = { "$&", 0, 0, 0, 0, 0, 0, 0, 0, 0, "$+", "$`", "$'", "$_" };
+        for (int i = 0; i < 14; i++) { js_getter(rt, c, N[i], re_estatica, 0, i); if (A[i]) js_getter(rt, c, A[i], re_estatica, 0, i); }
+    }
     js_method(rt, proto, "exec", re_exec, 1, 0); js_method(rt, proto, "test", re_test, 1, 0); js_method(rt, proto, "toString", re_tostring, 0, 0);
     js_getter(rt, proto, "source", re_getter, 0, -1); js_getter(rt, proto, "flags", re_getter, 0, -2);
     js_getter(rt, proto, "global", re_getter, 0, WRE_G); js_getter(rt, proto, "ignoreCase", re_getter, 0, WRE_I); js_getter(rt, proto, "multiline", re_getter, 0, WRE_M);

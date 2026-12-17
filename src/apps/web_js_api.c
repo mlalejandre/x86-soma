@@ -121,6 +121,7 @@ static void rep_fn(struct jrt *rt, void *u)
 }
 static void report(struct jrt *rt, jv exc)
 {
+    if (js_error_event(rt, exc, 0, jundef())) return;   /* SOMA_859_WEBS */
     char buf[400]; struct rep r; r.exc = exc; r.out = buf; r.max = sizeof buf; jv e2;
     if (try_call(rt, rep_fn, &r, &e2) != 0) wu_copy(buf, "Uncaught (excepcion no representable)", sizeof buf);
     js_log(rt, 2, buf);

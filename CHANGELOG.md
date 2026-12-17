@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_859_WEBS -->
+### Navegar por otras webs (859)
+- Fallos encontrados al pasar el navegador por vuejs.org, svelte.dev, react.dev, la BBC, Wikipedia, marca.com y rtve.es:
+  plantillas anidadas, listas de import/export de más de 64 nombres, `RegExp.$1`, `sort` genérico, `getYear`, eventos `error`
+  y `unhandledrejection`, CSSOM (`style.sheet`, `document.styleSheets`, `insertRule`), interfaces SVG y `<track>`,
+  `textTracks`, `script.innerHTML` crudo, `iframe.contentWindow` y la entrada `navigation`. Ver `docs/PARCHE_859_WEBS.md`.
+
 <!-- SOMA_858_CHATGPT -->
 ### ChatGPT arranca (858)
 - Trece arreglos del motor y de la página: regex tras `}` y `of`, `?.` que ya no se escapa de una llamada, `defineProperty`

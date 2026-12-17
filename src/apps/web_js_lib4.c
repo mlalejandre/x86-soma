@@ -38,6 +38,22 @@ static void make_resolvers(struct jrt *rt, jobj *p, jv *res, jv *rej)
     jobj *flag = js_obj_new(rt, 0);
     *res = jobjv(capture(rt, resolving_fn, 0, jobjv(p), jobjv(flag), jundef())); *rej = jobjv(capture(rt, resolving_fn, 1, jobjv(p), jobjv(flag), jundef()));
 }
+/* SOMA_859_WEBS: los errores sin capturar disparan «error» (ErrorEvent) y las promesas rechazadas sin manejar «unhandledrejection» en
+ * window, como en los navegadores (Next.js, Sentry y los avisos de los sitios los escuchan). El prologo define __errHook(exc, promesa, p);
+ * si devuelve true (preventDefault u onerror que devuelve true) no se escribe en la consola. */
+int js_error_event(struct jrt *rt, jv exc, int promesa, jv prom)
+{
+    if (rt->en_errhook || !rt->global) return 0;
+    jv h = js_get_c(rt, jobjv(rt->global), "__errHook"); if (!js_is_callable(h)) return 0;
+    struct jtry tb; tb.up = rt->try_top; tb.depth = rt->depth; tb.sstop = rt->stop; rt->try_top = &tb;
+    rt->en_errhook = 1;
+    volatile int linea = rt->cur_line; const char *volatile fuente = rt->cur_src;   /* el aviso de la consola sigue diciendo donde fue */
+    if (__builtin_setjmp(tb.jb)) { rt->depth = tb.depth; rt->stop = tb.sstop; rt->sc_flag = 0; rt->en_errhook = 0; rt->cur_line = linea; rt->cur_src = fuente; return 0; }
+    jv a[3] = { exc, jbool(promesa), prom };
+    jv r = js_call(rt, h, jundef(), a, 3);
+    rt->try_top = tb.up; rt->en_errhook = 0; rt->cur_line = linea; rt->cur_src = fuente;
+    return js_truthy(r);
+}
 static void run_job(struct jrt *rt, struct jmicro *m)
 {
     struct jtry tb; tb.up = rt->try_top; tb.depth = rt->depth; tb.sstop = rt->stop; rt->try_top = &tb;
@@ -45,7 +61,7 @@ static void run_job(struct jrt *rt, struct jmicro *m)
         rt->depth = tb.depth; rt->stop = tb.sstop;
         if (m->kind == 1 && m->prom) js_promise_reject(rt, m->prom, tb.exc);
         else if (m->kind == 2) js_promise_reject(rt, m->prom, tb.exc);
-        else { char buf[300]; exc_text(rt, tb.exc, "Uncaught (en tarea): ", buf, sizeof buf); js_log(rt, 2, buf); }
+        else if (!js_error_event(rt, tb.exc, 0, jundef())) { char buf[300]; exc_text(rt, tb.exc, "Uncaught (en tarea): ", buf, sizeof buf); js_log(rt, 2, buf); }
         return;
     }
     switch (m->kind) {
@@ -66,6 +82,7 @@ static void report_unhandled(struct jrt *rt)
     jobj *u = rt->unhandled; rt->unhandled = 0;
     for (uint32_t i = 0; i < u->alen; i++) {
         jobj *p = u->el[i].u.o; if (p->u.prom.handled & 1) continue;
+        if (js_error_event(rt, p->u.prom.value, 1, jobjv(p))) continue;
         char buf[300]; exc_text(rt, p->u.prom.value, "Uncaught (in promise) ", buf, sizeof buf); js_log(rt, 2, buf);
     }
 }
@@ -149,13 +166,39 @@ static jv finally_fn(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     jv r = js_call(rt, fn, jundef(), 0, 0); jobj *rp = to_promise(rt, r);
     return js_promise_then(rt, rp, jobjv(capture(rt, ret_const, magic, val, jundef(), jundef())), jundef());
 }
+/* SOMA_859_WEBS: then respeta constructor[Symbol.species] (SpeciesConstructor). core-js comprueba que
+ * promesa.then() es instancia de un constructor falso puesto en promesa.constructor[@@species]; si no, sustituye Promise
+ * por la suya, sin allSettled ni any (lavanguardia.com: «allSettled no es una funcion»). Tambien las subclases de Promise
+ * reciben de then una instancia de la subclase. */
+static jv cap_exec(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
+{
+    jobj *self = rt->cur_native; jobj *d = self->el[0].u.o; (void)thisv; (void)magic;
+    js_promise_then(rt, d, ARG(0), ARG(1)); return jundef();
+}
+static jv then_especie(struct jrt *rt, jv thisv, jobj *p, jv onf, jv onr, int *hecho)
+{
+    *hecho = 0;
+    jv C = js_get(rt, thisv, rt->s_constructor);
+    if (IS_UNDEF(C)) return jundef();
+    if (C.t != JT_OBJ) js_throw_err(rt, E_TYPE, "El constructor de la promesa no es un objeto");
+    jv S = js_get(rt, C, js_intern_c(rt, "@@species"));
+    if (IS_NULLISH(S)) return jundef();
+    if (S.t == JT_OBJ) { jv pr = js_get(rt, S, rt->s_prototype); if (pr.t == JT_OBJ && pr.u.o == rt->p_promise) return jundef(); }   /* Promise de siempre */
+    if (!js_is_callable(S)) js_throw_err(rt, E_TYPE, "Symbol.species no es un constructor");
+    jv d = js_promise_then(rt, p, onf, onr);
+    jv ex = jobjv(capture(rt, cap_exec, 0, d, jundef(), jundef()));
+    *hecho = 1; return js_construct(rt, S, &ex, 1, 0);
+}
 static jv promise_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
     if (thisv.t != JT_OBJ || thisv.u.o->cls != JC_PROMISE) js_throw_err(rt, E_TYPE, "Metodo de Promise llamado sobre un objeto incompatible");
     jobj *p = thisv.u.o;
     switch (magic) {
-    case P_THEN: return js_promise_then(rt, p, ARG(0), ARG(1));
-    case P_CATCH: return js_promise_then(rt, p, jundef(), ARG(0));
+    case P_THEN: case P_CATCH: {
+        jv onf = magic == P_THEN ? ARG(0) : jundef(), onr = magic == P_THEN ? ARG(1) : ARG(0);
+        if (p->proto != rt->p_promise || js_has(rt, p, rt->s_constructor)) { int hecho; jv r = then_especie(rt, thisv, p, onf, onr, &hecho); if (hecho) return r; }
+        return js_promise_then(rt, p, onf, onr);
+    }
     case P_FINALLY: {
         jv fn = ARG(0); if (!js_is_callable(fn)) return js_promise_then(rt, p, fn, fn);
         return js_promise_then(rt, p, jobjv(capture(rt, finally_fn, 0, fn, jundef(), jundef())), jobjv(capture(rt, finally_fn, 1, fn, jundef(), jundef())));
@@ -338,7 +381,7 @@ static void fire_timer(struct jrt *rt, struct jtimer *t)
 {
     struct jtry tb; tb.up = rt->try_top; tb.depth = rt->depth; tb.sstop = rt->stop; rt->try_top = &tb;
     if (__builtin_setjmp(tb.jb)) {
-        rt->depth = tb.depth; rt->stop = tb.sstop; char buf[300]; exc_text(rt, tb.exc, "Uncaught ", buf, sizeof buf); js_log(rt, 2, buf); return;
+        rt->depth = tb.depth; rt->stop = tb.sstop; if (js_error_event(rt, tb.exc, 0, jundef())) return; char buf[300]; exc_text(rt, tb.exc, "Uncaught ", buf, sizeof buf); js_log(rt, 2, buf); return;
     }
     if (t->fn.t == JT_STR) { int ok; js_eval_string(rt, t->fn.u.s->d, t->fn.u.s->len, &ok); }
     else js_call(rt, t->fn, jobjv(rt->global), t->args, t->nargs);

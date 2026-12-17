@@ -112,7 +112,7 @@ struct jrt {
 #ifdef WJS_DEBUG_COL
     int cur_col;
 #endif
-    jv retval; jstr *brk_label; int sc_flag; jobj *new_target; char *stack_lo; uint64_t task_start; uint32_t big_stack_size; char *big_stack; int in_task;
+    jv retval; jstr *brk_label; int sc_flag; jobj *new_target; char *stack_lo; uint64_t task_start; uint32_t big_stack_size; char *big_stack; int in_task; int en_errhook; jstr *re_ult; int32_t re_ucaps[20]; int re_ung;   /* SOMA_859_WEBS: ultima coincidencia (RegExp.$1..$9) */   /* SOMA_859_WEBS: dentro de __errHook (sin recursion) */
     jobj *g_console; struct jv *tmp_roots; jobj *cur_native; jobj *unhandled; int timer_depth;
     void *dom;                    /* estado del DOM (web_js_dom.c) */
     void *recache; uint32_t recache_pos;   /* cache de regex compiladas */
@@ -250,6 +250,7 @@ struct jprop *js_find_own(jobj *o, jstr *key);
 jv    js_get(struct jrt *rt, jv obj, jstr *key);
 jv    js_getv(struct jrt *rt, jv obj, jv key);
 jv    js_get_c(struct jrt *rt, jv obj, const char *key);
+int   js_error_event(struct jrt *rt, jv exc, int promesa, jv prom);   /* SOMA_859_WEBS */
 void  js_put(struct jrt *rt, jv obj, jstr *key, jv val);
 void  js_putv(struct jrt *rt, jv obj, jv key, jv val);
 void  js_set_c(struct jrt *rt, jobj *o, const char *key, jv val);

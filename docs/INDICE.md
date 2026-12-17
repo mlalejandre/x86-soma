@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-672 documentos.
+673 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 859 | [navegar por otras webs](PARCHE_859_WEBS.md) |
 | 858 | [ChatGPT arranca](PARCHE_858_CHATGPT.md) |
 | 857 | [La consola no se ralentiza al abrir una web](PARCHE_857_EMULADOR_FLUIDO.md) |
 | 856 | [La aplicación de YouTube arranca](PARCHE_856_YOUTUBE_ARRANCA.md) |

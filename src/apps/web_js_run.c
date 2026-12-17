@@ -515,6 +515,13 @@ void js_put(struct jrt *rt, jv obj, jstr *key, jv val)
     jobj *o = obj.u.o;
     if (o->cls == JC_PROXY) { js_proxy_set(rt, o, key, val, obj); return; }   /* SOMA_188 */
     if (dyn_is(rt, o, key)) { rt->dyn->put(rt, o, key, val); return; }
+    /* SOMA_859_WEBS: el "prototype" perezoso de una funcion es propio aunque aun no exista: asignarlo no mira la cadena. tslib hace
+     * Object.setPrototypeOf(Hija, Madre) y luego Hija.prototype = ...; si Madre tiene prototype de solo lectura (clases de Babel),
+     * la asignacion se perdia y ObservableQuery de Apollo (Twitch) no heredaba de Observable */
+    if (key == rt->s_prototype && o->cls == JC_FUNC && o->u.fn.node && !(o->u.fn.node->fl & (NF_ARROW | NF_METHOD | NF_GETTER | NF_SETTER)) && !js_find_own(o, key)) {
+        if (!o->frozen && o->extensible) js_def(rt, o, key, val, JP_NOCONF);
+        return;
+    }
     if (o->cls == JC_ARRAY) {
         if (key == rt->s_length) { f64 n = js_tonum(rt, val); if (!f64_is_int(n) || (n >> 63)) js_throw_err(rt, E_RANGE, "Longitud de array no valida"); if (!o->frozen) arr_set_len(rt, o, (uint32_t)f64_to_i64(n)); return; }
         int64_t ix; if (key->d[0] >= '0' && key->d[0] <= '9' && js_to_index(rt, jstrv(key), &ix)) {
@@ -558,7 +565,9 @@ int js_has(struct jrt *rt, jobj *o, jstr *key)
         if ((q->cls == JC_ARRAY || q->cls == JC_ARGS)) { if (key == rt->s_length) return 1; int64_t ix; if (key->d[0] >= '0' && key->d[0] <= '9' && js_to_index(rt, jstrv(key), &ix)) return (uint32_t)ix < q->alen && !IS_HOLE(q->el[ix]); }
         if (q->cls == JC_TYPED && key->d[0] >= '0' && key->d[0] <= '9') { int64_t ix; if (js_to_index(rt, jstrv(key), &ix)) return (uint64_t)ix < js_ta_length(q); }   /* SOMA_186 */
         if (js_find_own(q, key)) return 1;
-        if (q->cls == JC_FUNC && key == rt->s_prototype) return 1;
+        /* SOMA_859_WEBS: solo las funciones que tendran prototype perezoso; una flecha o un metodo no tienen («"prototype" in A» de
+         * Preact era cierto para un componente flecha y luego A.prototype.render fallaba: el aviso de cookies de Didomi) */
+        if (q->cls == JC_FUNC && key == rt->s_prototype && q->u.fn.node && !(q->u.fn.node->fl & (NF_ARROW | NF_METHOD | NF_GETTER | NF_SETTER))) return 1;
     }
     return 0;
 }

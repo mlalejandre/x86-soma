@@ -44,6 +44,41 @@ static struct wnode *tonode(struct jrt *rt, jv v)
     if (!n) js_throw_err(rt, E_TYPE, "El valor no es un nodo del DOM");
     return n;
 }
+/* SOMA_859_WEBS: interfaz por etiqueta para las que el prologo crea (HTMLTrackElement...) y para los hijos de <svg> (SVGAElement,
+ * SVGPathElement...): svelte.dev comprueba «e instanceof SVGAElement». Se busca el constructor global en cada envoltorio, sin cache:
+ * el prototipo vive mientras viva el global o algun envoltorio. */
+static int svg_ns(const struct wnode *n);
+static jobj *proto_global(struct jrt *rt, const char *nombre)
+{
+    jv c = js_get_c(rt, jobjv(rt->global), nombre);
+    if (c.t != JT_OBJ) return 0;
+    jv pr = js_get(rt, c, rt->s_prototype);
+    return pr.t == JT_OBJ ? pr.u.o : 0;
+}
+static jobj *proto_extra(struct jrt *rt, const struct wnode *n)
+{
+    static const struct { int tag; const char *nombre; } H[] = {
+        { WT_TRACK, "HTMLTrackElement" }, { WT_SOURCE, "HTMLSourceElement" }, { WT_PICTURE, "HTMLPictureElement" }, { WT_TIME, "HTMLTimeElement" },
+        { WT_OBJECT, "HTMLObjectElement" }, { WT_PARAM, "HTMLParamElement" }, { WT_MAP, "HTMLMapElement" }, { WT_AREA, "HTMLAreaElement" },
+        { WT_OPTGROUP, "HTMLOptGroupElement" }, { WT_OUTPUT, "HTMLOutputElement" }, { WT_METER, "HTMLMeterElement" }, { WT_DATALIST, "HTMLDataListElement" },
+        { WT_LEGEND, "HTMLLegendElement" }, { WT_MENU, "HTMLMenuElement" }, { WT_EMBED, "HTMLEmbedElement" }, { WT_CAPTION, "HTMLTableCaptionElement" },
+        { WT_THEAD, "HTMLTableSectionElement" }, { WT_TBODY, "HTMLTableSectionElement" }, { WT_TFOOT, "HTMLTableSectionElement" },
+        { WT_COL, "HTMLTableColElement" }, { WT_COLGROUP, "HTMLTableColElement" }, { WT_DL, "HTMLDListElement" }, { WT_BLOCKQUOTE, "HTMLQuoteElement" }, { WT_Q, "HTMLQuoteElement" },
+        { WT_DEL, "HTMLModElement" }, { WT_INS, "HTMLModElement" }, { WT_FRAME, "HTMLFrameElement" }, { WT_FRAMESET, "HTMLFrameSetElement" }, { 0, 0 } };
+    static const char *const SVG[][2] = {
+        { "a", "SVGAElement" }, { "path", "SVGPathElement" }, { "g", "SVGGElement" }, { "circle", "SVGCircleElement" }, { "rect", "SVGRectElement" },
+        { "text", "SVGTextElement" }, { "image", "SVGImageElement" }, { "line", "SVGLineElement" }, { "polygon", "SVGPolygonElement" },
+        { "polyline", "SVGPolylineElement" }, { "ellipse", "SVGEllipseElement" }, { "use", "SVGUseElement" }, { "symbol", "SVGSymbolElement" },
+        { "tspan", "SVGTSpanElement" }, { "foreignobject", "SVGForeignObjectElement" }, { "switch", "SVGSwitchElement" }, { 0, 0 } };
+    if (n->type != WN_ELEM || !n->name) return 0;
+    if (n->tag != WT_SVG && svg_ns(n)) {
+        for (int i = 0; SVG[i][0]; i++) if (wu_streq(n->name, SVG[i][0])) { jobj *o = proto_global(rt, SVG[i][1]); if (o) return o; break; }
+        jobj *o = proto_global(rt, "SVGGraphicsElement"); return o ? o : proto_global(rt, "SVGElement");
+    }
+    if (n->tag < WT_COUNT && DOM(rt)->p_tag[n->tag]) return 0;
+    for (int i = 0; H[i].nombre; i++) if (H[i].tag == n->tag) return proto_global(rt, H[i].nombre);
+    return 0;
+}
 static jobj *wrap(struct jrt *rt, struct wnode *n)
 {
     if (n->js) return (jobj *)n->js;
@@ -52,6 +87,7 @@ static jobj *wrap(struct jrt *rt, struct wnode *n)
     else if (n->type == WN_TEXT) proto = d->p_text;
     else if (n->type == WN_COMMENT) proto = d->p_comment;
     else if (n->name && n->name[0] == '#') proto = d->p_frag;
+    else if ((proto = proto_extra(rt, n)) != 0) {}
     else proto = (n->tag < WT_COUNT && d->p_tag[n->tag]) ? d->p_tag[n->tag] : d->p_html;
     jobj *o = hostobj(rt, proto, HK_NODE, n, 0).u.o; if (n->type == WN_DOC || (n->type == WN_ELEM && n->tag == WT_FORM)) o->flag |= 2; n->js = o;   /* SOMA_187A: flag 2 = acceso por nombre */
     if (!d->wraps) d->wraps = js_arr_new(rt, 64);
@@ -616,8 +652,12 @@ static void set_text(struct jrt *rt, struct wnode *n, jstr *s)
     else { while (n->first) wd_remove(n->first); if (s->len) wd_append(n, wd_new_text(DOC(rt), dupn(rt, s->d, s->len), s->len)); }
     touch_on(rt, n);
 }
+static void set_text(struct jrt *rt, struct wnode *n, jstr *s);
 static void set_inner_html(struct jrt *rt, struct wnode *n, jstr *s)
 {
+    /* SOMA_859_WEBS: <script> y <style> son texto crudo: script.innerHTML = '...r<t;r++...' (BBC, stub de __tcfapi) no se analiza
+     * como HTML; antes '<t' abria una etiqueta y el script quedaba roto («se esperaba ';'») */
+    if (n->type == WN_ELEM && (n->tag == WT_SCRIPT || n->tag == WT_STYLE)) { set_text(rt, n, s); return; }
     while (n->first) wd_remove(n->first);
     if (s->len) {
         wd_parse_fragment(DOC(rt), n, s->d, s->len);
@@ -726,7 +766,11 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         switch (magic) { case P_OFFSETW: case P_CLIENTW: case P_SCROLLW: return jint(w); case P_OFFSETH: case P_CLIENTH: case P_SCROLLH: return jint(h); case P_OFFSETT: return jint(y); default: return jint(x); }
     }
     case P_CLIENTT: case P_CLIENTL: return jint(0);
-    case P_OFFSETPARENT: return (n->parent && n->parent->type == WN_ELEM) ? W(rt, DOC(rt)->body) : jnull();
+    case P_OFFSETPARENT:   /* SOMA_859_WEBS: body y html no tienen (antes body.offsetParent era body: los bucles do{e=e.offsetParent}while(e)
+                            * de sticky-js en lavanguardia.com no acababan). offsetTop es respecto a la pagina, asi que el padre es body */
+        if (n == DOC(rt)->body || n == DOC(rt)->html || !DOC(rt)->body) return jnull();
+        { const struct wnode *a = n->parent; while (a && a->type == WN_ELEM) a = a->parent; if (!a || a->type != WN_DOC) return jnull(); }
+        return W(rt, DOC(rt)->body);
     case P_SCROLLT: case P_SCROLLL: if (set && magic == P_SCROLLT && n != DOC(rt)->body && n != DOC(rt)->html) { int64_t v = f64_to_i64(js_tonum(rt, a0)); n->scy = v < 0 ? 0 : v > 100000000 ? 100000000 : (int32_t)v; return jundef(); }
         if (!set && magic == P_SCROLLT && n != DOC(rt)->body && n != DOC(rt)->html) return jint(n->scy);   /* SOMA_181: scrollTop de cajas con overflow */
         if (set) { if (n == DOC(rt)->body || n == DOC(rt)->html) { int vw, vh, sx, sy; view_info(rt, &vw, &vh, &sx, &sy); if (HOST(rt)->scroll_to) HOST(rt)->scroll_to(HOST(rt)->ud, magic == P_SCROLLL ? (int)f64_to_i64(js_tonum(rt, a0)) : sx, magic == P_SCROLLT ? (int)f64_to_i64(js_tonum(rt, a0)) : sy); } return jundef(); }
