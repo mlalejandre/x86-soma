@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-679 documentos.
+680 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 866 | [El VP9 con SSE2, SSSE3 y AVX2](PARCHE_866_VP9_SIMD.md) |
 | 865 | [El VP9 en varios núcleos](PARCHE_865_VP9_HILOS.md) |
 | 864 | [El H.265 en varios núcleos (fase 2, segunda parte)](PARCHE_864_VIDEO_HILOS.md) |
 | 863 | [El vídeo con SSE4.2 y AVX2 (fase 2, primera parte)](PARCHE_863_VIDEO_SIMD.md) |

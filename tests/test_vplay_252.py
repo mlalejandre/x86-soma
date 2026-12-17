@@ -59,14 +59,27 @@ def compilar():
                 b = os.path.basename(f)
                 isa = [] if "function_selector" in b else ["-mavx2"] if "avx2" in b else ["-msse4.2"] if ("sse42" in b or "ssse3" in b) else []
                 trabajos.append((f, os.path.join(OUT, pre + b[:-2] + ".o"), ["-O2", "-w"] + isa + inc))
-    VPX_INC = ["-I" + os.path.join(T, "libvpx"), "-I" + os.path.join(T, "libvpx", "config")]   # SOMA_583_MEDIA_WEBM
+    # SOMA_583_MEDIA_WEBM; SOMA_866_VP9_SIMD: en un x86_64, la configuracion de ring 3 (config/x86_64, con sus rutinas SSE2, SSSE3 y AVX2
+    # y las mismas banderas que el Makefile, VP_VPX_*); en otro procesador (un Mac con ARM), la generica sin las carpetas x86
+    VX = os.path.join(T, "libvpx")
+    x86 = platform.machine().lower() in ("x86_64", "amd64")
+    VPX_INC = ["-I" + VX, "-I" + os.path.join(VX, "config", "x86_64" if x86 else "")]
     O = os.path.join(T, "opus")
     OPUS_INC = ["-I" + os.path.join(O, d) for d in ("include", "celt", "silk", os.path.join("silk", "float"), "src")] + ["-DOPUS_BUILD", "-DUSE_ALLOCA"]
-    for raiz, inc, pre in ((os.path.join(T, "libvpx"), VPX_INC, "vpx_"), (O, OPUS_INC, "opus_")):
+    for raiz, inc, pre in ((VX, VPX_INC, "vpx_"), (O, OPUS_INC, "opus_")):
         for d, _, fs in os.walk(raiz):
             for f in sorted(fs):
-                if f.endswith(".c"):
-                    trabajos.append((os.path.join(d, f), os.path.join(OUT, pre + f[:-2] + ".o"), ["-O2", "-w"] + inc))
+                if not f.endswith(".c"):
+                    continue
+                isa = []
+                if raiz == VX:
+                    rel = os.path.relpath(os.path.join(d, f), VX).replace(os.sep, "/")
+                    if x86 and rel == "config/vpx_config.c":
+                        continue
+                    if not x86 and (rel.startswith("config/x86_64/") or "/x86/" in rel or rel == "vpx_ports/emms_mmx.c"):
+                        continue
+                    isa = ["-mssse3"] if f.endswith("_ssse3.c") else ["-mavx2"] if f.endswith("_avx2.c") else []
+                trabajos.append((os.path.join(d, f), os.path.join(OUT, pre + f[:-2] + ".o"), ["-O2", "-w"] + isa + inc))
     estricto = ["-O2", "-g", "-Wall", "-Wextra", "-Werror"]
     trabajos.append((os.path.join(V, "vp_vdec.c"), os.path.join(OUT, "vp_vdec.o"), estricto + AVC_INC))
     trabajos.append((os.path.join(V, "vp_adec.c"), os.path.join(OUT, "vp_adec.o"), estricto + XA_INC))
@@ -86,10 +99,11 @@ def compilar():
             fh.write(HILOS)
     trabajos.append((hilos, os.path.join(OUT, "hilos.o"), ["-O2"]))
     cab = max(os.path.getmtime(p) for p in glob.glob(os.path.join(V, "*.h")))
+    cfg = max(os.path.getmtime(p) for p in glob.glob(os.path.join(VPX_INC[1][2:], "*")) if os.path.isfile(p))   # SOMA_866: si cambia la configuracion, se recompila libvpx
 
     def uno(t):
         src, obj, fl = t
-        if os.path.exists(obj) and os.path.getmtime(obj) >= max(os.path.getmtime(src), cab if src.startswith(V) else 0):
+        if os.path.exists(obj) and os.path.getmtime(obj) >= max(os.path.getmtime(src), cab if src.startswith(V) else 0, cfg if src.startswith(VX) else 0):
             return None
         r = run([CC] + fl + ["-c", src, "-o", obj])
         return None if r.returncode == 0 else "%s:\n%s" % (src, r.stdout.decode("utf-8", "replace")[-1500:])

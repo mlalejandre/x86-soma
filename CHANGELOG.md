@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_866_VP9_SIMD -->
+### El VP9 con SSE2, SSSE3 y AVX2 (866)
+- libvpx se compila para x86_64 con sus rutinas de intrínsecos (transformada inversa SSE2/SSSE3/AVX2 y filtro de bloques
+  SSE2/AVX2), elegidas al arrancar según la CPU, sin ensamblador ni herramientas nuevas: configuración en
+  `third_party/libvpx/config/x86_64`. Misma imagen bit a bit; en el anfitrión, ×1,6 con AVX2 y un hilo. La interpolación sigue en C:
+  sus versiones SIMD están en ensamblador nasm. Ver `docs/PARCHE_866_VP9_SIMD.md`.
+
 <!-- SOMA_865_VP9_HILOS -->
 ### El VP9 en varios núcleos (865)
 - El VP9 (YouTube) se decodifica por columnas de tiles y se filtra con hilos de cálculo en los núcleos secundarios: libvpx con

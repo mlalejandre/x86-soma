@@ -38,6 +38,7 @@ static uint8_t *pcm_out; static uint64_t pcm_n;
 /* SOMA_863_VIDEO_SIMD: SOMA_VP_SIMD=0|2|3 fuerza el nivel de las rutinas de video (vp_simd.h); SOMA_VP_HUELLA=1 calcula una huella
  * de TODOS los pixeles de todos los fotogramas (para comparar niveles bit a bit) */
 extern int vp_simd_forzado;
+const char *vp_vpx_mascara(void);                           /* SOMA_866_VP9_SIMD: vp_vp9.c */
 extern int vp_nucleos_video;          /* SOMA_864_VIDEO_HILOS: SOMA_VP_NUCLEOS=N decodifica con N nucleos (con hilos de verdad) */
 static int con_huella; static uint64_t huella = 1469598103934665603ULL;                   /* modo audio: lo que el "nucleo" ha recogido */
 
@@ -142,6 +143,7 @@ int main(int argc, char **argv)
     file = (uint8_t *)malloc(fsize); if (fread(file, 1, fsize, f) != fsize) return 2;
     fclose(f);
     { const char *e = getenv("SOMA_VP_SIMD"); if (e) vp_simd_forzado = atoi(e); e = getenv("SOMA_VP_NUCLEOS"); if (e) vp_nucleos_video = atoi(e); con_huella = getenv("SOMA_VP_HUELLA") != 0; }   /* SOMA_863 */
+    { const char *m = vp_vpx_mascara(); if (m) setenv("VPX_SIMD_CAPS_MASK", m, 1); }   /* SOMA_866_VP9_SIMD: la misma cota que en ring 3 */
     guion = argv[2]; int audio_mode = !strncmp(guion, "audio", 5);
     if (argc > 3 && strcmp(guion, "fotogramas")) rate_bps = (uint64_t)atoi(argv[3]) * 1024u;
     if (!strcmp(guion, "corte")) cut_at = fsize / 2;

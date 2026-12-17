@@ -1,5 +1,5 @@
 /* SOMA_583_MEDIA_WEBM: VP9 en el reproductor aislado, con libvpx (third_party/libvpx, BSD; solo el decodificador VP9, en C
- * generico, 8 bits; SOMA_865: varios hilos). La misma interfaz que vp_vdec.c: una muestra entra, como mucho un fotograma sale. VP9 no reordena:
+ * generico, 8 bits; SOMA_865: varios hilos; SOMA_866: SSE2, SSSE3 y AVX2 en x86_64). La misma interfaz que vp_vdec.c: una muestra entra, como mucho un fotograma sale. VP9 no reordena:
  * el fotograma que sale es el de la muestra que acaba de entrar (los fotogramas ocultos no salen). */
 #include <stdint.h>
 #include <stddef.h>
@@ -15,6 +15,20 @@
 #include "vp_simd.h"
 
 static vpx_codec_ctx_t v9; static int v9_on; static uint32_t v9_w, v9_h;
+
+/* SOMA_866_VP9_SIMD: libvpx elige sus rutinas SSE2, SSSE3 o AVX2 al arrancar (vpx_ports/x86.h, x86_simd_caps: CPUID y XCR0) y deja
+ * acotarlas con la variable VPX_SIMD_CAPS_MASK. Esta es la cota que corresponde al nivel de SOMA (vp_simd.h): forzado a C, ninguna
+ * (el banco compara con el C generico); sin AVX2, hasta SSE4.1; si no, todas. Aunque la CPU no llegue a SSE4.2 (el minimo de
+ * libavc y libhevc), el VP9 usa SSE2, que tiene todo x86_64. En ring 3 la lee getenv (vp_libc.c); el banco del anfitrion la pone
+ * con setenv. Vale para todo el proceso: libvpx elige una vez. */
+const char *vp_vpx_mascara(void)
+{
+#if VPX_ARCH_X86_64
+    if (vp_simd_forzado == 0 || vp_simd_forzado == 1) return "0";
+    if (vp_simd_nivel() < VP_SIMD_AVX2) return "0x3f";       /* HAS_MMX .. HAS_SSE4_1, sin HAS_AVX ni HAS_AVX2 */
+#endif
+    return 0;
+}
 static int v9_hilos = 1;                                       /* SOMA_865: los pedidos al abrir */
 
 /* ------------------------------------------------------------------ SOMA_865_VP9_HILOS: VP9 en varios nucleos

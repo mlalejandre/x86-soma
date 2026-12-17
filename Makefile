@@ -394,8 +394,13 @@ VP_HEVC_X86_SSE42 = $(filter-out $(VP_X86_SEL),$(wildcard $(VP_HEVC)/x86/*sse42*
 VP_HEVC_X86_BASE = $(filter-out $(VP_HEVC_X86_SSSE3) $(VP_HEVC_X86_SSE42),$(wildcard $(VP_HEVC)/x86/*.c))
 VP_X86_SRCS = $(wildcard $(VP_AVC)/x86/*.c $(VP_HEVC)/x86/*.c)
 VP_VPX = third_party/libvpx
-VP_VPX_SRCS = $(shell find $(VP_VPX) -name '*.c')   # SOMA_583_MEDIA_WEBM: solo el decodificador VP9, en C generico
-VP_VPX_INC = -I$(VP_VPX) -I$(VP_VPX)/config -Isrc/user/vplay/pthread   # SOMA_865_VP9_HILOS: el <pthread.h> de ring 3 (src/user/vplay/pthread)
+# SOMA_583_MEDIA_WEBM: solo el decodificador VP9. SOMA_866_VP9_SIMD: con la configuracion x86_64 (config/x86_64: intrinsecos SSE2, SSSE3 y
+# AVX2 elegidos al arrancar segun la CPU, sin ensamblador); config/vpx_config.c es la generica (el banco en un anfitrion que no es x86)
+VP_VPX_SRCS = $(filter-out $(VP_VPX)/config/vpx_config.c,$(shell find $(VP_VPX) -name '*.c'))
+VP_VPX_SSSE3 = $(filter %_ssse3.c,$(VP_VPX_SRCS))
+VP_VPX_AVX2 = $(filter %_avx2.c,$(VP_VPX_SRCS))
+VP_VPX_BASE = $(filter-out $(VP_VPX_SSSE3) $(VP_VPX_AVX2),$(VP_VPX_SRCS))
+VP_VPX_INC = -I$(VP_VPX) -I$(VP_VPX)/config/x86_64 -Isrc/user/vplay/pthread   # SOMA_865_VP9_HILOS: el <pthread.h> de ring 3 (src/user/vplay/pthread)
 VP_OPUS = third_party/opus
 VP_OPUS_SRCS = $(shell find $(VP_OPUS) -name '*.c')
 VP_OPUS_INC = -I$(VP_OPUS)/include -I$(VP_OPUS)/celt -I$(VP_OPUS)/silk -I$(VP_OPUS)/silk/float -I$(VP_OPUS)/src -DOPUS_BUILD -DUSE_ALLOCA
@@ -416,7 +421,9 @@ $(BUILD)/user/vplay.elf: $(VP_AVC_SRCS) $(VP_XAAC_SRCS) $(VP_HEVC_SRCS) $(VP_X86
 	+@$(LOTE) $(BUILD)/user/vplay hevcx hevcx_ base $(CC) $(VP_CFLAGS) $(VP_HEVC_INC) -w ::: $(VP_HEVC_X86_BASE)
 	+@$(LOTE) $(BUILD)/user/vplay hevcx3 hevcx_ base $(CC) $(VP_CFLAGS) -msse4.2 $(VP_HEVC_INC) -w ::: $(VP_HEVC_X86_SSSE3)
 	+@$(LOTE) $(BUILD)/user/vplay hevcx4 hevcx_ base $(CC) $(VP_CFLAGS) -msse4.2 $(VP_HEVC_INC) -w ::: $(VP_HEVC_X86_SSE42)
-	+@$(LOTE) $(BUILD)/user/vplay vpx vpx_ base $(CC) $(VP_CFLAGS) $(VP_VPX_INC) -w ::: $(VP_VPX_SRCS)   # SOMA_583_MEDIA_WEBM
+	+@$(LOTE) $(BUILD)/user/vplay vpx vpx_ base $(CC) $(VP_CFLAGS) $(VP_VPX_INC) -w ::: $(VP_VPX_BASE)   # SOMA_583_MEDIA_WEBM
+	+@$(LOTE) $(BUILD)/user/vplay vpx3 vpx_ base $(CC) $(VP_CFLAGS) -mssse3 $(VP_VPX_INC) -w ::: $(VP_VPX_SSSE3)   # SOMA_866_VP9_SIMD
+	+@$(LOTE) $(BUILD)/user/vplay vpx4 vpx_ base $(CC) $(VP_CFLAGS) -mavx2 $(VP_VPX_INC) -w ::: $(VP_VPX_AVX2)
 	+@$(LOTE) $(BUILD)/user/vplay opus opus_ base $(CC) $(VP_CFLAGS) $(VP_OPUS_INC) -w ::: $(VP_OPUS_SRCS)
 	+@$(LOTE) $(BUILD)/user/vplay m m_ base $(CC) $(VP_CFLAGS) -w -I$(PY_DIR)/libm_dbl/include ::: $(PY_LIBM)
 	$(CC) $(VP_CFLAGS) -Wall -Wextra $(VP_AVC_INC) -c src/user/vplay/vp_vdec.c -o $(BUILD)/user/vplay/vp_vdec.o
@@ -1450,6 +1457,7 @@ test:
 	@echo "[prueba] test_vplay_252"; if HOST_CC="$(HOST_CC)" python3 tests/test_vplay_252.py; then :; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_vplay_252: libavc (intrinsecas SSE) no compila en este equipo ($(HOST_SO) $(HOST_MACHINE)); solo se exige en Linux x86_64: SE OMITE"; fi   # SOMA_267_DISCOS
 	@echo "[prueba] test_video_simd_863"; HOST_CC="$(HOST_CC)" python3 tests/test_video_simd_863.py   # SOMA_863_VIDEO_SIMD: SSE4.2/AVX2 dan la misma imagen que C, y cuanto mas rapido (fuera de x86_64 se omite)
 	@echo "[prueba] test_video_hilos_864"; HOST_CC="$(HOST_CC)" python3 tests/test_video_hilos_864.py   # SOMA_864_VIDEO_HILOS: H.265 en varios nucleos, misma imagen (fuera de x86_64 se omite)
+	@echo "[prueba] test_vp9_simd_866"; HOST_CC="$(HOST_CC)" python3 tests/test_vp9_simd_866.py   # SOMA_866_VP9_SIMD: VP9 con SSE2/SSSE3/AVX2, misma imagen que C, y cuanto mas rapido (fuera de x86_64 se omite)
 	python3 tests/test_wavcheck.py
 	python3 tests/test_fpcheck.py
 	python3 tests/test_srcfs_pack.py

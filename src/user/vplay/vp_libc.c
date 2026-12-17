@@ -26,6 +26,37 @@ int memcmp(const void *x, const void *y, size_t n)
 size_t strlen(const char *s) { size_t n = 0; while (s[n]) n++; return n; }
 size_t strnlen(const char *s, size_t m) { size_t n = 0; while (n < m && s[n]) n++; return n; }
 int strcmp(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return (unsigned char)*a - (unsigned char)*b; }   /* SOMA_583 */
+/* SOMA_866_VP9_SIMD: libvpx lee VPX_SIMD_CAPS(_MASK) al elegir sus rutinas (vpx_ports/x86.h); aqui solo existe la cota de vp_vp9.c */
+const char *vp_vpx_mascara(void);
+char *getenv(const char *n)
+{
+    return (n && !strcmp(n, "VPX_SIMD_CAPS_MASK")) ? (char *)vp_vpx_mascara() : 0;
+}
+unsigned long strtoul(const char *s, char **fin, int base)
+{
+    unsigned long v = 0;
+    while (*s == ' ' || *s == '\t') s++;
+    if ((base == 0 || base == 16) && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) { s += 2; base = 16; }
+    else if (base == 0) base = (s[0] == '0') ? 8 : 10;
+    for (;; s++) {
+        int d = (*s >= '0' && *s <= '9') ? *s - '0' : (*s >= 'a' && *s <= 'z') ? *s - 'a' + 10 : (*s >= 'A' && *s <= 'Z') ? *s - 'A' + 10 : 99;
+        if (d >= base) break;
+        v = v * (unsigned long)base + (unsigned long)d;
+    }
+    if (fin) *fin = (char *)s;
+    return v;
+}
+long strtol(const char *s, char **fin, int base)
+{
+    while (*s == ' ' || *s == '\t') s++;
+    if (*s == '-') return -(long)strtoul(s + 1, fin, base);
+    return (long)strtoul(*s == '+' ? s + 1 : s, fin, base);
+}
+/* gcc 15 compila en C23 y, con las cabeceras de glibc 2.38 o posterior, strtoul y strtol se llaman asi (como en voz_libc.c) */
+unsigned long __isoc23_strtoul(const char *s, char **fin, int base);
+long __isoc23_strtol(const char *s, char **fin, int base);
+unsigned long __isoc23_strtoul(const char *s, char **fin, int base) { return strtoul(s, fin, base); }
+long __isoc23_strtol(const char *s, char **fin, int base) { return strtol(s, fin, base); }
 int strncmp(const char *a, const char *b, size_t n) { for (; n; n--, a++, b++) { if (*a != *b || !*a) return (unsigned char)*a - (unsigned char)*b; } return 0; }
 
 /* ---- monton: bloques con cabecera de 16 bytes; lista de libres ordenada por direccion, primer ajuste, fusion al liberar */
