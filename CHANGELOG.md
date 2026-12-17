@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_869_GRABAR_NUCLEOS -->
+### Grabar la pantalla y exportar vídeo en varios núcleos (869)
+- El codificador H.264 parte cada trama en 8 cortes (slices) que se codifican a la vez: la grabación de pantalla los reparte con
+  `smp_parallel` y la exportación del montaje (ring 3) con los hilos de cálculo. En QEMU con 2 núcleos, grabar a 1080p pasa de
+  14–15 a 6 ms por trama, y exportar codifica en 16,5 s en lugar de 38,7. ffmpeg decodifica exactamente lo que espera el
+  codificador, también con los cortes al revés. Ver `docs/PARCHE_869_GRABAR_NUCLEOS.md`.
+
 <!-- SOMA_868_USB_FLUIDO -->
 ### Escribir en el pendrive sin parar el sistema (868)
 - La espera de cada transferencia del almacenamiento USB cede la CPU al acabar la rodaja o al despertar un hilo interactivo (antes

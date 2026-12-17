@@ -14,9 +14,11 @@ def main():
                         os.path.join(RAIZ, 'src/core/h264_enc.c'), os.path.join(RAIZ, 'src/core/mp4_wr.c'), '-lm'], capture_output=True, text=True)
     if r.returncode: print(r.stderr); print('test_h264_616: no compila'); return 1
     fallos = 0
-    for w, h, qp, n, cl in [(176, 144, 22, 12, 5), (320, 184, 16, 8, 100), (640, 360, 28, 10, 4), (1920, 1080, 22, 6, 3), (208, 120, 40, 6, 2)]:
-        base = os.path.join(d, f'v{w}x{h}')
-        r = subprocess.run([exe, base, str(w), str(h), str(qp), str(n), str(cl)], capture_output=True, text=True)
+    # SOMA_869_GRABAR_NUCLEOS: tambien en varios cortes (slices), como al grabar con varios nucleos
+    for w, h, qp, n, cl, cortes in [(176, 144, 22, 12, 5, 1), (320, 184, 16, 8, 100, 1), (640, 360, 28, 10, 4, 1), (1920, 1080, 22, 6, 3, 1), (208, 120, 40, 6, 2, 1),
+                                    (176, 144, 22, 12, 5, 4), (640, 360, 28, 10, 4, 3), (1920, 1080, 22, 6, 3, 4), (1920, 1080, 22, 6, 3, 8), (208, 120, 40, 6, 2, 8)]:
+        base = os.path.join(d, f'v{w}x{h}c{cortes}')
+        r = subprocess.run([exe, base, str(w), str(h), str(qp), str(n), str(cl)], capture_output=True, text=True, env=dict(os.environ, SOMA_H264_CORTES=str(cortes)))
         info = r.stdout.strip()
         dec = base + '.dec'
         f = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'h264', '-i', base + '.h264', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', dec], capture_output=True, text=True)
@@ -30,7 +32,7 @@ def main():
             fr = w * h * 3 // 2; k = next((i for i in range(min(len(a), len(b))) if a[i] != b[i]), -1)
             info += f' | distinto desde el byte {k} (trama {k // fr if k >= 0 else "?"}), {len(a)} vs {len(b)} bytes'
         fallos += not ok
-        print(('  ok   ' if ok else '  FALLO'), f'{w}x{h} qp {qp}, clave cada {cl}: {info}', f.stderr.strip()[:300])
+        print(('  ok   ' if ok else '  FALLO'), f'{w}x{h} qp {qp}, clave cada {cl}, {cortes} corte{"s" if cortes > 1 else ""}: {info}', f.stderr.strip()[:300])
     # el MP4 (sin audio) y el MOV (con audio): ffprobe los entiende, las tramas son las mismas y el audio es el que se metio
     for con_audio in (0, 1):
         base = os.path.join(d, 'c%d' % con_audio)

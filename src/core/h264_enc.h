@@ -29,6 +29,12 @@ uint32_t h264e_pps(struct h264e *e, uint8_t *out, uint32_t cap);
 void h264e_recon(struct h264e *e, const uint8_t **y, const uint8_t **u, const uint8_t **v, uint32_t *ancho_y, uint32_t *alto_y);
 /* estadistica de la ultima trama: macrobloques codificados y saltados */
 void h264e_estad(struct h264e *e, uint32_t *codificados, uint32_t *saltados);
+/* SOMA_869_GRABAR_NUCLEOS: la trama en n cortes (slices) de filas de macrobloques que se codifican a la vez. reparte(fn, arg, ctx)
+ * tiene que llamar a fn(idx, m, arg) para idx = 0..m-1 con cualquier m >= 1 (por ejemplo, smp_parallel, uno en cada nucleo) y
+ * volver cuando acaben todos; sin reparte (0), uno detras de otro. Por defecto, 1 corte (como antes del 869). */
+#define H264E_CORTES_MAX 8
+typedef void (*h264e_reparte)(void (*fn)(int idx, int n, void *arg), void *arg, void *ctx);
+void h264e_cortes(struct h264e *e, uint32_t n, h264e_reparte reparte, void *ctx);
 /* tope razonable de bytes de una trama para w x h (para reservar el bufer de salida) */
 uint32_t h264e_max_trama(uint32_t w, uint32_t h);
 #endif

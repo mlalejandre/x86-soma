@@ -17,6 +17,9 @@ struct h264e {
     uint8_t *rbsp; uint32_t rbsp_cap;          /* la trama sin escapar */
     uint32_t cod, salt;
     int primero;
+    /* SOMA_869_GRABAR_NUCLEOS: la trama en varios cortes (slices) por franjas de filas de macrobloques, que se codifican a la vez */
+    uint32_t ncortes, corte_cap;               /* cortes (1..H264E_CORTES_MAX) y bytes de rbsp de cada uno */
+    h264e_reparte reparte; void *reparte_ctx;  /* quien los reparte entre nucleos (0 = uno detras de otro) */
 };
 
 /* ---------------------------------------------------------------- bits [7.2] */
@@ -139,7 +142,7 @@ uint64_t h264e_tam(uint32_t w, uint32_t h)
 {
     uint64_t yw = (w + 15u) & ~15u, yh = (h + 15u) & ~15u, mbs = (yw / 16) * (yh / 16);
     return al16(sizeof(struct h264e)) + al16(yw * yh) + 2 * al16(yw * yh / 4) + al16((uint64_t)w * h * 4u) + al16(mbs * 24u)
-         + al16(h264e_max_trama(w, h));
+         + al16(h264e_max_trama(w, h) + (uint64_t)H264E_CORTES_MAX * ((yw / 16) * 800u + 4096u));   /* SOMA_869: hasta H264E_CORTES_MAX cortes */
 }
 static int croma_qp(int q)
 {
@@ -160,9 +163,21 @@ struct h264e *h264e_init(void *mem, uint32_t w, uint32_t h, int qp, uint32_t cla
     e->V = m; m += al16((uint64_t)yw * yh / 4);
     e->prev = (uint32_t *)m; m += al16((uint64_t)w * h * 4u);
     e->tc = m; m += al16((uint64_t)e->mbw * e->mbh * 24u);
-    e->rbsp = m; e->rbsp_cap = h264e_max_trama(w, h);
+    e->rbsp = m; e->rbsp_cap = h264e_max_trama(w, h) + H264E_CORTES_MAX * (e->mbw * 800u + 4096u);
     e->cod = e->salt = 0;
+    e->ncortes = 1; e->corte_cap = e->rbsp_cap; e->reparte = 0; e->reparte_ctx = 0;
     return e;
+}
+/* SOMA_869_GRABAR_NUCLEOS */
+void h264e_cortes(struct h264e *e, uint32_t n, h264e_reparte reparte, void *ctx)
+{
+    if (n < 1) n = 1;
+    if (n > H264E_CORTES_MAX) n = H264E_CORTES_MAX;
+    if (n > e->mbh) n = e->mbh;
+    e->ncortes = n; e->reparte = reparte; e->reparte_ctx = ctx;
+    uint32_t filas = (e->mbh + n - 1) / n;                 /* las filas del corte mas grande */
+    e->corte_cap = filas * e->mbw * 800u + 4096u;          /* cabe: n * corte_cap <= rbsp_cap (ver h264e_tam) */
+    if ((uint64_t)e->corte_cap * n > e->rbsp_cap) e->corte_cap = e->rbsp_cap / n;
 }
 void h264e_recon(struct h264e *e, const uint8_t **y, const uint8_t **u, const uint8_t **v, uint32_t *aw, uint32_t *ah)
 { *y = e->Y; *u = e->U; *v = e->V; *aw = e->yw; *ah = e->yh; }
@@ -312,18 +327,19 @@ static void mb_yuv(const struct h264e *e, const uint32_t *rgb, uint32_t st, uint
 
 /* nC de un bloque [9.2.1]: a = izquierdo, b = de arriba (-1 = no existe) */
 static int ncomb(int a, int b) { return (a >= 0 && b >= 0) ? (a + b + 1) >> 1 : a >= 0 ? a : b >= 0 ? b : 0; }
-static int nc_luma(const struct h264e *e, uint32_t mx, uint32_t my, int bx, int by)
+/* SOMA_869_GRABAR_NUCLEOS: f0 = la primera fila del corte; el macrobloque de arriba solo existe dentro del mismo corte */
+static int nc_luma(const struct h264e *e, uint32_t f0, uint32_t mx, uint32_t my, int bx, int by)
 {
     const uint8_t *t = e->tc + ((uint64_t)my * e->mbw + mx) * 24u;
     int a = bx > 0 ? t[by * 4 + bx - 1] : mx > 0 ? (t - 24)[by * 4 + 3] : -1;
-    int b = by > 0 ? t[(by - 1) * 4 + bx] : my > 0 ? (t - (uint64_t)e->mbw * 24u)[12 + bx] : -1;
+    int b = by > 0 ? t[(by - 1) * 4 + bx] : my > f0 ? (t - (uint64_t)e->mbw * 24u)[12 + bx] : -1;
     return ncomb(a, b);
 }
-static int nc_croma(const struct h264e *e, uint32_t mx, uint32_t my, int comp, int bx, int by)
+static int nc_croma(const struct h264e *e, uint32_t f0, uint32_t mx, uint32_t my, int comp, int bx, int by)
 {
     const uint8_t *t = e->tc + ((uint64_t)my * e->mbw + mx) * 24u + 16 + comp * 4;
     int a = bx > 0 ? t[by * 2] : mx > 0 ? (t - 24)[by * 2 + 1] : -1;
-    int b = by > 0 ? t[bx] : my > 0 ? (t - (uint64_t)e->mbw * 24u)[2 + bx] : -1;
+    int b = by > 0 ? t[bx] : my > f0 ? (t - (uint64_t)e->mbw * 24u)[2 + bx] : -1;
     return ncomb(a, b);
 }
 static int cuenta(const int32_t *c, int n) { int k = 0; for (int i = 0; i < n; i++) k += c[i] != 0; return k; }
@@ -374,14 +390,14 @@ static void croma_rec(int qpc, const struct croma_mb *C, const uint8_t *p0, cons
         }
     }
 }
-static void croma_escribe(struct h264e *e, struct bw *b, uint32_t mx, uint32_t my, const struct croma_mb *C)
+static void croma_escribe(struct h264e *e, struct bw *b, uint32_t f0, uint32_t mx, uint32_t my, const struct croma_mb *C)
 {
     uint8_t *t = e->tc + ((uint64_t)my * e->mbw + mx) * 24u + 16;
     for (int i = 0; i < 8; i++) t[i] = 0;
     if (C->cbp >= 1) for (int c = 0; c < 2; c++) residuo(b, C->dc[c], 4, -1);
     if (C->cbp == 2)
         for (int c = 0; c < 2; c++) for (int k = 0; k < 4; k++) {
-            int nC = nc_croma(e, mx, my, c, k & 1, k >> 1);
+            int nC = nc_croma(e, f0, mx, my, c, k & 1, k >> 1);
             residuo(b, C->ac[c][k] + 1, 15, nC);
             t[c * 4 + k] = (uint8_t)cuenta(C->ac[c][k] + 1, 15);
         }
@@ -403,11 +419,11 @@ static void pred_croma_dc(const uint8_t *P, uint32_t st, int arriba, int izq, ui
 }
 
 /* macrobloque intra 16x16 (en cortes I y P) */
-static void mb_intra(struct h264e *e, struct bw *b, int en_p, uint32_t mx, uint32_t my, const uint8_t *sy, const uint8_t *su, const uint8_t *sv)
+static void mb_intra(struct h264e *e, struct bw *b, int en_p, uint32_t f0, uint32_t mx, uint32_t my, const uint8_t *sy, const uint8_t *su, const uint8_t *sv)
 {
     uint8_t *Y = e->Y + (uint64_t)my * 16 * e->yw + mx * 16;
     uint8_t *U = e->U + (uint64_t)my * 8 * e->cw + mx * 8, *V = e->V + (uint64_t)my * 8 * e->cw + mx * 8;
-    int arriba = my > 0, izq = mx > 0;
+    int arriba = my > f0, izq = mx > 0;                 /* SOMA_869: lo de arriba, solo si es del mismo corte */
     /* prediccion de luma: vertical (0), horizontal (1) o DC (2), la que menos se aparte */
     uint8_t pr[3][256]; int ok[3] = { arriba, izq, 1 }; uint32_t mejor = 0xFFFFFFFFu; int modo = 2;
     if (arriba) for (int j = 0; j < 16; j++) for (int i = 0; i < 16; i++) pr[0][j * 16 + i] = Y[-(int64_t)e->yw + i];
@@ -449,16 +465,16 @@ static void mb_intra(struct h264e *e, struct bw *b, int en_p, uint32_t mx, uint3
     bw_ue(b, 0);                                   /* intra_chroma_pred_mode: DC */
     bw_se(b, 0);                                   /* mb_qp_delta */
     uint8_t *t = e->tc + ((uint64_t)my * e->mbw + mx) * 24u;
-    residuo(b, dcz, 16, nc_luma(e, mx, my, 0, 0));
+    residuo(b, dcz, 16, nc_luma(e, f0, mx, my, 0, 0));
     for (int i = 0; i < 16; i++) t[i] = 0;
     if (cbpl)
         for (int i8 = 0; i8 < 4; i8++) for (int i4 = 0; i4 < 4; i4++) {
             int bx = (i8 & 1) * 2 + (i4 & 1), by = (i8 >> 1) * 2 + (i4 >> 1);
-            int nC = nc_luma(e, mx, my, bx, by);
+            int nC = nc_luma(e, f0, mx, my, bx, by);
             residuo(b, ac[by * 4 + bx] + 1, 15, nC);
             t[by * 4 + bx] = (uint8_t)cuenta(ac[by * 4 + bx] + 1, 15);
         }
-    croma_escribe(e, b, mx, my, &C);
+    croma_escribe(e, b, f0, mx, my, &C);
     /* reconstruccion [8.5.2] */
     int32_t c4[16], f4[16], dcy[16];
     for (int i = 0; i < 16; i++) c4[i] = dcl[i];   /* raster */
@@ -478,7 +494,7 @@ static void mb_intra(struct h264e *e, struct bw *b, int en_p, uint32_t mx, uint3
 }
 
 /* macrobloque P 16x16 con movimiento cero; 0 si todo queda en cero (entonces se salta: la referencia ya es la imagen) */
-static int mb_inter(struct h264e *e, struct bw *b, uint32_t *salto, uint32_t mx, uint32_t my, const uint8_t *sy, const uint8_t *su, const uint8_t *sv)
+static int mb_inter(struct h264e *e, struct bw *b, uint32_t *salto, uint32_t f0, uint32_t mx, uint32_t my, const uint8_t *sy, const uint8_t *su, const uint8_t *sv)
 {
     uint8_t *Y = e->Y + (uint64_t)my * 16 * e->yw + mx * 16;
     uint8_t *U = e->U + (uint64_t)my * 8 * e->cw + mx * 8, *V = e->V + (uint64_t)my * 8 * e->cw + mx * 8;
@@ -509,12 +525,12 @@ static int mb_inter(struct h264e *e, struct bw *b, uint32_t *salto, uint32_t mx,
         if (!(cbpl & (1 << i8))) continue;
         for (int i4 = 0; i4 < 4; i4++) {
             int bx = (i8 & 1) * 2 + (i4 & 1), by = (i8 >> 1) * 2 + (i4 >> 1);
-            int nC = nc_luma(e, mx, my, bx, by);
+            int nC = nc_luma(e, f0, mx, my, bx, by);
             residuo(b, lvz[by * 4 + bx], 16, nC);
             t[by * 4 + bx] = (uint8_t)cuenta(lvz[by * 4 + bx], 16);
         }
     }
-    croma_escribe(e, b, mx, my, &C);
+    croma_escribe(e, b, f0, mx, my, &C);
     /* reconstruccion */
     for (int k = 0; k < 16; k++) {
         int bx = k & 3, by = k >> 2;
@@ -550,6 +566,50 @@ static void mb_guarda(struct h264e *e, const uint32_t *rgb, uint32_t st, uint32_
     }
 }
 
+/* SOMA_869_GRABAR_NUCLEOS: un corte = las filas de macrobloques [f0, f1), con su cabecera [7.3.3] y su propio mb_skip_run. Lo de
+ * otro corte no esta "disponible" [6.4.x]: ni para la prediccion intra ni para nC. Cada macrobloque solo toca lo suyo (su sitio en
+ * Y/U/V, prev y tc; el movimiento es cero), asi que los cortes se pueden codificar a la vez en nucleos distintos. */
+struct h264e_trabajo {
+    struct h264e *e; const uint32_t *rgb; uint32_t st; int idr;
+    uint32_t n[H264E_CORTES_MAX], cod[H264E_CORTES_MAX], salt[H264E_CORTES_MAX]; int lleno[H264E_CORTES_MAX];
+};
+static void corte(struct h264e_trabajo *T, uint32_t k)
+{
+    struct h264e *e = T->e; int idr = T->idr;
+    uint32_t f0 = e->mbh * k / e->ncortes, f1 = e->mbh * (k + 1) / e->ncortes;
+    struct bw b = { e->rbsp + (uint64_t)k * e->corte_cap, e->corte_cap, 0, 0, 0, 0 };
+    bw_ue(&b, f0 * e->mbw);                        /* first_mb_in_slice */
+    bw_ue(&b, idr ? 7 : 5);                        /* slice_type: I o P (todos los cortes de la imagen iguales) */
+    bw_ue(&b, 0);                                  /* pic_parameter_set_id */
+    bw_put(&b, e->frame_num & 0xFFFF, 16);         /* frame_num */
+    if (idr) bw_ue(&b, e->idr_id & 1);             /* idr_pic_id: distinto en dos IDR seguidas */
+    if (!idr) { bw_put(&b, 0, 1); bw_put(&b, 0, 1); }   /* num_ref_idx_active_override_flag, ref_pic_list_modification_flag_l0 */
+    if (idr) { bw_put(&b, 0, 1); bw_put(&b, 0, 1); }    /* no_output_of_prior_pics_flag, long_term_reference_flag */
+    else bw_put(&b, 0, 1);                         /* adaptive_ref_pic_marking_mode_flag */
+    bw_se(&b, 0);                                  /* slice_qp_delta */
+    bw_ue(&b, 1);                                  /* disable_deblocking_filter_idc: sin filtro */
+    uint8_t sy[256], su[64], sv[64]; uint32_t salto = 0, cod = 0, salt = 0;
+    for (uint32_t my = f0; my < f1; my++) for (uint32_t mx = 0; mx < e->mbw; mx++) {
+        if (!idr && mb_igual(e, T->rgb, T->st, mx, my)) {
+            uint8_t *t = e->tc + ((uint64_t)my * e->mbw + mx) * 24u; for (int i = 0; i < 24; i++) t[i] = 0;
+            salto++; salt++; continue;
+        }
+        mb_guarda(e, T->rgb, T->st, mx, my);       /* primero la copia: lo que se codifica es justo lo que se recuerda (la pantalla */
+        mb_yuv(e, e->prev, e->w, mx, my, sy, su, sv);   /* puede cambiar mientras tanto) */
+        if (idr) { mb_intra(e, &b, 0, f0, mx, my, sy, su, sv); cod++; }
+        else if (mb_inter(e, &b, &salto, f0, mx, my, sy, su, sv)) cod++; else salt++;
+    }
+    if (!idr && salto) bw_ue(&b, salto);
+    bw_fin(&b);
+    T->n[k] = b.n; T->lleno[k] = b.lleno; T->cod[k] = cod; T->salt[k] = salt;
+}
+/* el trozo idx de n: los cortes idx, idx + n, ... (sirve con cualquier n, tambien 1) */
+static void h264e_cortes_parte(int idx, int n, void *arg)
+{
+    struct h264e_trabajo *T = (struct h264e_trabajo *)arg;
+    for (uint32_t k = (uint32_t)idx; k < T->e->ncortes; k += (uint32_t)(n > 0 ? n : 1)) corte(T, k);
+}
+
 /* ---------------------------------------------------------------- una trama */
 int32_t h264e_trama(struct h264e *e, const uint32_t *rgb, uint32_t st, int forzar, int anexo_b, uint8_t *out, uint32_t cap, int *es_clave)
 {
@@ -562,35 +622,16 @@ int32_t h264e_trama(struct h264e *e, const uint32_t *rgb, uint32_t st, int forza
         k = pps_rbsp(e, t, sizeof t);
         r = nal(out + p, cap - p, anexo_b, 3, 8, t, k); if (r < 0) return -1; p += (uint32_t)r;
     }
-    struct bw b = { e->rbsp, e->rbsp_cap, 0, 0, 0, 0 };
-    /* cabecera del corte [7.3.3] */
-    bw_ue(&b, 0);                                  /* first_mb_in_slice */
-    bw_ue(&b, idr ? 7 : 5);                        /* slice_type: I o P (todos los cortes de la imagen iguales) */
-    bw_ue(&b, 0);                                  /* pic_parameter_set_id */
-    bw_put(&b, e->frame_num & 0xFFFF, 16);         /* frame_num */
-    if (idr) bw_ue(&b, e->idr_id & 1);             /* idr_pic_id: distinto en dos IDR seguidas */
-    if (!idr) { bw_put(&b, 0, 1); bw_put(&b, 0, 1); }   /* num_ref_idx_active_override_flag, ref_pic_list_modification_flag_l0 */
-    if (idr) { bw_put(&b, 0, 1); bw_put(&b, 0, 1); }    /* no_output_of_prior_pics_flag, long_term_reference_flag */
-    else bw_put(&b, 0, 1);                         /* adaptive_ref_pic_marking_mode_flag */
-    bw_se(&b, 0);                                  /* slice_qp_delta */
-    bw_ue(&b, 1);                                  /* disable_deblocking_filter_idc: sin filtro */
-    /* macrobloques */
-    uint8_t sy[256], su[64], sv[64]; uint32_t salto = 0;
+    /* SOMA_869_GRABAR_NUCLEOS: cada corte en su trozo de rbsp; se codifican a la vez (e->reparte) y se escriben en orden */
+    struct h264e_trabajo T; T.e = e; T.rgb = rgb; T.st = st; T.idr = idr;   /* n, cod, salt y lleno los rellena cada corte */
+    if (e->ncortes > 1 && e->reparte) e->reparte(h264e_cortes_parte, &T, e->reparte_ctx);
+    else h264e_cortes_parte(0, 1, &T);
     e->cod = e->salt = 0;
-    for (uint32_t my = 0; my < e->mbh; my++) for (uint32_t mx = 0; mx < e->mbw; mx++) {
-        if (!idr && mb_igual(e, rgb, st, mx, my)) {
-            uint8_t *t = e->tc + ((uint64_t)my * e->mbw + mx) * 24u; for (int i = 0; i < 24; i++) t[i] = 0;
-            salto++; e->salt++; continue;
-        }
-        mb_guarda(e, rgb, st, mx, my);             /* primero la copia: lo que se codifica es justo lo que se recuerda (la pantalla */
-        mb_yuv(e, e->prev, e->w, mx, my, sy, su, sv);   /* puede cambiar mientras tanto) */
-        if (idr) { mb_intra(e, &b, 0, mx, my, sy, su, sv); e->cod++; }
-        else if (mb_inter(e, &b, &salto, mx, my, sy, su, sv)) e->cod++; else e->salt++;
+    for (uint32_t k = 0; k < e->ncortes; k++) {
+        if (T.lleno[k]) return -1;
+        e->cod += T.cod[k]; e->salt += T.salt[k];
+        r = nal(out + p, cap - p, anexo_b, 3, idr ? 5 : 1, e->rbsp + (uint64_t)k * e->corte_cap, T.n[k]); if (r < 0) return -1; p += (uint32_t)r;
     }
-    if (!idr && salto) bw_ue(&b, salto);
-    bw_fin(&b);
-    if (b.lleno) return -1;
-    r = nal(out + p, cap - p, anexo_b, 3, idr ? 5 : 1, e->rbsp, b.n); if (r < 0) return -1; p += (uint32_t)r;
     if (idr) e->idr_id++;
     e->frame_num = (e->frame_num + 1) & 0xFFFF; e->n++; e->primero = 0;
     if (es_clave) *es_clave = idr;

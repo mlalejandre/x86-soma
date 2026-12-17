@@ -12,6 +12,9 @@
 static FILE *fm;
 static int m_pon(void *u, uint64_t off, const void *b, uint32_t n) { (void)u; fseek(fm, (long)off, SEEK_SET); return fwrite(b, 1, n, fm) == n ? 0 : -1; }
 static uint32_t azar = 12345;
+/* SOMA_869_GRABAR_NUCLEOS: reparte los cortes en 3 trozos y los hace al reves (en el nucleo, cada trozo va a un nucleo a la vez):
+ * si un corte dependiera de otro, se veria aqui */
+static void al_reves(void (*fn)(int, int, void *), void *arg, void *ctx) { (void)ctx; for (int i = 2; i >= 0; i--) fn(i, 3, arg); }
 static uint32_t rnd(void) { azar = azar * 1103515245u + 12345u; return azar >> 8; }
 
 static void pinta(uint32_t *p, uint32_t w, uint32_t h, int t)
@@ -41,6 +44,7 @@ int main(int argc, char **argv)
     void *mem = aligned_alloc(16, (h264e_tam(w, h) + 15) & ~15ull);
     struct h264e *e = h264e_init(mem, w, h, qp, cl);
     if (!e) { fprintf(stderr, "init\n"); return 1; }
+    { const char *c = getenv("SOMA_H264_CORTES"); if (c && atoi(c) > 1) h264e_cortes(e, (uint32_t)atoi(c), al_reves, 0); }   /* SOMA_869 */
     uint32_t cap = h264e_max_trama(w, h); uint8_t *out = malloc(cap);
     uint32_t *img = malloc((size_t)w * h * 4);
     char nb[512]; snprintf(nb, sizeof nb, "%s.h264", argv[1]); FILE *fh = fopen(nb, "wb");

@@ -11,6 +11,28 @@ void free(void *p);
 void *memcpy(void *d, const void *s, size_t n);
 
 static struct vp_ctrl *C; static struct vp_env *E; static uint8_t *anillo;
+
+/* SOMA_869_GRABAR_NUCLEOS: los cortes de cada trama tambien en los hilos de calculo de los nucleos libres (vp_libc.c, los del 864:
+ * hasta 3 hilos). Si un hilo no se puede lanzar (ningun nucleo libre en ese momento), su parte la hace este hilo: cada corte es
+ * independiente, asi que no hay que esperar a nadie para hacerla. */
+int  vp_nucleos_libres(void);
+int  ithread_create(void *h, void *attr, void *fn, void *arg);
+int  ithread_join(void *h, void **v);
+struct vc_parte { void (*fn)(int, int, void *); void *arg; int idx, n; long h; int lanzado; };
+static void vc_corre(void *a) { struct vc_parte *p = (struct vc_parte *)a; p->fn(p->idx, p->n, p->arg); }
+static void vc_reparte(void (*fn)(int, int, void *), void *arg, void *ctx)
+{
+    (void)ctx;
+    int l = vp_nucleos_libres(), n = 1 + (l > 3 ? 3 : l < 0 ? 0 : l);
+    if (n < 2) { fn(0, 1, arg); return; }
+    static struct vc_parte P[4];
+    for (int i = 1; i < n; i++) {
+        P[i].fn = fn; P[i].arg = arg; P[i].idx = i; P[i].n = n;
+        P[i].lanzado = ithread_create(&P[i].h, 0, (void *)vc_corre, &P[i]) == 0;
+    }
+    fn(0, n, arg);
+    for (int i = 1; i < n; i++) { if (P[i].lanzado) ithread_join(&P[i].h, 0); else fn(i, n, arg); }
+}
 /* un registro al anillo de salida; espera sitio. 0 = hay que salir */
 static int pon(uint32_t tipo, const uint8_t *d, uint32_t n, uint32_t clave)
 {
@@ -45,6 +67,7 @@ int vp_codifica(void)
     uint32_t cap = h264e_max_trama(w, h); uint8_t *sal = (uint8_t *)malloc(cap);
     struct aac_enc *ae = ach ? (struct aac_enc *)malloc(sizeof *ae) : 0; uint8_t *asal = ach ? (uint8_t *)malloc(AAC_MAX_BYTES) : 0;
     if (!he || !sal || (ach && (!ae || !asal))) { falla("Sin memoria para codificar"); goto espera; }
+    h264e_cortes(he, 8, vc_reparte, 0);                         /* SOMA_869_GRABAR_NUCLEOS */
     if (ach && aac_enc_abre(ae, 48000, ach, C->enc_kbps ? C->enc_kbps : 160u) != 0) { falla("No se pudo preparar el codificador de sonido"); goto espera; }
     C->enc_sps_n = h264e_sps(he, C->enc_sps, sizeof C->enc_sps);
     C->enc_pps_n = h264e_pps(he, C->enc_pps, sizeof C->enc_pps);

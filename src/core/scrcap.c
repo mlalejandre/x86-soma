@@ -21,6 +21,7 @@
 #include "mem.h"
 #include "console.h"
 #include "idt.h"
+#include "smp.h"        /* SOMA_869_GRABAR_NUCLEOS */
 #include "gui.h"                                                 /* SOMA_614_CAPTURA_BARRA: gui_despierta */
 #include "h264_enc.h"                                              /* SOMA_616_GRABACION_HD */
 #include "mp4_wr.h"
@@ -300,6 +301,9 @@ static void hd_aac_trama(void)
     if (b) (void)mp4w_audio_aac(&hm, hd_aout, b);
     hd_an = 0;
 }
+/* SOMA_869_GRABAR_NUCLEOS: los cortes de cada trama, uno en cada nucleo libre (smp_parallel decide cuantos: con la IA o una
+ * consola en marcha, menos; con 'cpus 1', solo este). Antes toda la codificacion iba en el nucleo 0, el que pinta el escritorio. */
+static void hd_reparte(void (*fn)(int, int, void *), void *arg, void *ctx) { (void)ctx; smp_parallel(fn, arg); }
 static int hd_empieza(uint32_t mode)
 {
     uint32_t W = fb_get_width(), H = fb_get_height(), d = opt_div;
@@ -318,6 +322,7 @@ static int hd_empieza(uint32_t mode)
     if (au && aac_enc_abre(hd_aac, ARATE, 1, 96) != 0) { hd_libera(0); return -22; }
     he = h264e_init(he_mem, ow, oh, HD_QP, 0x7FFFFFFFu);
     if (!he) { hd_libera(0); return -22; }
+    h264e_cortes(he, 8, hd_reparte, 0);                          /* SOMA_869_GRABAR_NUCLEOS: 8 cortes (sirve con cualquier numero de nucleos) */
     /* el archivo: Mi unidad (Videos) si hay pendrive de SOMA; si no, /capturas del almacen */
     const char *ext = ".mp4";                                   /* SOMA_625_AAC: con sonido tambien (AAC) */
     hs.usu = acceso_usuario();

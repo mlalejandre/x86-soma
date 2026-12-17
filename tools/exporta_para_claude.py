@@ -253,8 +253,8 @@ TEMAS = {
                   "el escritorio Horizonte: barra, panel de SOMA, ventanas fluidas, movimiento, fondo, tema y cajones (468-508)"),
     # SOMA_621_GITHUB: lo nuevo de la publicacion 539-620
     "captura": (["src/core/scrcap*.[ch]", "src/core/h264_enc.[ch]", "src/core/h264_tablas.inc", "src/core/mp4_wr.[ch]", "src/apps/capapp.[ch]",
-                 "tests/test_h264_616.*", "tests/prueba_captura_614.py", "tests/prueba_grabacion_616.py", "docs/PARCHE_61[46]_*.md"],
-                "captura y grabacion de pantalla: barra, H.264, MP4/MOV y la app Captura (614, 616)"),
+                 "tests/test_h264_616.*", "tests/prueba_captura_614.py", "tests/prueba_grabacion_616.py", "docs/PARCHE_61[46]_*.md", "docs/PARCHE_869_*.md"],
+                "captura y grabacion de pantalla: barra, H.264 (en cortes por nucleos, 869), MP4/MOV y la app Captura (614, 616, 869)"),
     "equipo": (["src/core/bt*.[ch]", "src/user/btsvc.c", "src/arch/x86_64/acpi_sys.[ch]", "src/arch/x86_64/acpi_mapa.h", "tests/test_acpi_aparte_817.c", "docs/PARCHE_817_*.md", "src/ui/bateria_aviso.h", "src/core/tactil.[ch]",
                 "src/core/huella.[ch]", "src/ui/gui_bloqueo.c", "tests/*_61[579].*", "tests/*tactil_63[78]*", "tests/tactil_falso.py", "tests/huella_falsa.py",
                 "docs/PARCHE_589_*.md", "docs/PARCHE_59[0-7]_*.md", "docs/PARCHE_608_*.md", "docs/PARCHE_61[579]_*.md", "docs/PARCHE_63[78]_*.md"],
