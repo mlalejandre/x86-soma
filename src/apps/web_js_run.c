@@ -1247,7 +1247,14 @@ static void init_fields(struct jrt *rt, jobj *ctor, jv self)
 static jv construct_obj(struct jrt *rt, jv fnv, jv *args, int argc, jobj *nt)
 {
     jobj *f = fnv.u.o; js_check_stack(rt);
-    if (f->cls == JC_BOUND) return construct_obj(rt, f->el[0], args, argc, nt);
+    if (f->cls == JC_BOUND) {                                           /* SOMA_856_YOUTUBE_ARRANCA: new con una funcion ligada lleva sus argumentos */
+        uint32_t nb = f->alen > 2 ? f->alen - 2 : 0;                     /* (antes se perdian: new (G.bind(null, a, b))() daba G sin a ni b; */
+        if (!nb) return construct_obj(rt, f->el[0], args, argc, nt == f ? 0 : nt);   /* el inyector de YouTube crea asi sus servicios) */
+        jv *all = (jv *)js_alloc(rt, (nb + (uint32_t)argc + 1) * (uint32_t)sizeof(jv));
+        for (uint32_t i = 0; i < nb; i++) all[i] = f->el[2 + i];
+        for (int i = 0; i < argc; i++) all[nb + (uint32_t)i] = args[i];
+        return construct_obj(rt, f->el[0], all, (int)nb + argc, nt == f ? 0 : nt);
+    }
     if (!nt) nt = f;
     if (f->cls == JC_NATIVE) { rt->new_target = nt; rt->cur_native = f; jv r = f->u.nat.f(rt, jundef(), args, argc, f->magic); rt->new_target = 0; return r; }
     if (f->cls != JC_FUNC) js_throw_err(rt, E_TYPE, "no es un constructor");
@@ -1327,7 +1334,15 @@ static jv call_closure(struct jrt *rt, jobj *fo, jv thisv, jv *args, int argc, j
             sc->n = (uint32_t)fi->nvn;
             if (sc->n > 24) scope_index(rt, sc);
         } else for (int i = 0; i < fi->nvn; i++) scope_add(rt, sc, fi->vn[i], jundef(), 0);
-        if (fi->uses_args && !arrow) { jobj *a = js_array_from(rt, args, (uint32_t)argc); a->cls = JC_ARGS; scope_add(rt, sc, js_intern_c(rt, "arguments"), jobjv(a), 0); }
+        if (fi->uses_args && !arrow) {
+            jobj *a = js_array_from(rt, args, (uint32_t)argc); a->cls = JC_ARGS;
+            /* SOMA_856_YOUTUBE_ARRANCA: arguments no es un Array: hereda de Object y tiene su propio Symbol.iterator (antes heredaba de
+             * Array.prototype y "arguments instanceof Array" daba true: el Ew() de Closure lo devolvia tal cual y [x].concat(Ew(arguments))
+             * metia el objeto entero como un solo argumento) */
+            a->proto = rt->p_object;
+            js_def(rt, a, js_intern_c(rt, "@@iterator"), js_get_c(rt, jobjv(rt->p_array), "values"), 0);
+            scope_add(rt, sc, js_intern_c(rt, "arguments"), jobjv(a), 0);
+        }
         int i = 0;
         for (struct jn *p = fn->a; p; p = p->next, i++) {
             if (p->t == N_IDENT) { if ((uint32_t)i < sc->n && sc->vars[i].name == p->str) sc->vars[i].v = i < argc ? args[i] : jundef(); else scope_add(rt, sc, p->str, i < argc ? args[i] : jundef(), 0); }   /* SOMA_533_JS: el parametro i suele ser vn[i] */

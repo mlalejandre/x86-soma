@@ -1170,6 +1170,7 @@ static int cmd_dmesg(const char *args, char *out_buf, uint32_t max_out)
     return 1;
 }
 /* PARCHE 085: "navegador [url]" */
+static int soma_empieza(const char *s, const char *p) { while (*p) if (*s++ != *p++) return 0; return 1; }   /* SOMA_856_YOUTUBE_ARRANCA */
 static int cmd_navegador(const char *args, char *out_buf, uint32_t max_out)
 {
     if (agent_net_denied("navegador", args, out_buf, max_out)) return 1;   /* SOMA_193 */
@@ -1261,6 +1262,14 @@ static int cmd_navegador(const char *args, char *out_buf, uint32_t max_out)
         kprint("navegador ia: "); kprint(r); kprint("\n");
         soma_str_put(out_buf, max_out, &p, r);
         return 1;
+    }
+    if (args && soma_empieza(args, "consola vuelca")) {   /* SOMA_856_YOUTUBE_ARRANCA: la consola de la pagina, a la serie */
+        int browser_con_vuelca(const char *js, char *o, uint32_t cap); char r[80];
+        browser_con_vuelca(0, r, sizeof r); soma_str_put(out_buf, max_out, &p, r); return 1;
+    }
+    if (args && soma_empieza(args, "consola ejecuta ")) {   /* SOMA_856_YOUTUBE_ARRANCA: ejecutar en la pagina y volcar */
+        int browser_con_vuelca(const char *js, char *o, uint32_t cap); char r[80];
+        browser_con_vuelca(args + 16, r, sizeof r); soma_str_put(out_buf, max_out, &p, r); return 1;
     }
     if (args && args[0] == 'c' && args[1] == 'o' && args[2] == 'n') {   /* SOMA_827_CONSOLA: "navegador consola" (prueba) */
         int browser_con_prueba(char *o, uint32_t cap); char r[200];

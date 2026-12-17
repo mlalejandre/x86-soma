@@ -572,6 +572,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   (nombre de dentro por archivo); importar junta (`jt_col_mezcla`), nunca vacia. El hilo solo comprime/saca; juntar, en la ventana.  <!-- SOMA_854_JUEGOTECA_EXPORTA -->
 - **855** Tu coleccion: la pagina entera se desplaza (`BARRA_COLECCION`, `col_tecla`); quitar repetidas en hilo (`col_q_prepara` /
   `col_q_trabaja` / `col_q_acaba`, `col_tick`). Nada que tarde segundos en la ventana: el sistema la cierra a los 10 s.  <!-- SOMA_855_DUPLICADOS_FLUIDOS -->
+- **856** JS: `construct_obj` con `JC_BOUND` antepone los argumentos ligados; `arguments` hereda de Object con su `@@iterator`.
+  Para depurar una pagina real: `navegador consola vuelca` / `consola ejecuta <js>` (salen por la serie).  <!-- SOMA_856_YOUTUBE_ARRANCA -->
 - **760** carátulas al momento: el álbum (`/usuario/.consolas/caratulas.alb` + `.idx`, en `jt_caratula.c`), caché según la RAM y
   `jtc_precarga`. Regla: en Mi unidad (exFAT del pendrive) buscar un nombre recorre la carpeta entera; nada que se haga al pintar
   puede buscar en carpetas grandes ni crear un archivo por elemento (`make banco-caratulas` lo mide; `make test` lo vigila).

@@ -187,7 +187,7 @@ static int s_sug_n, s_sug_hl, s_sug_vis, s_url_comp; static uint32_t s_sug_gen;
 #define CON_H 210
 #define CON_N 200
 static int s_con_open, s_con_foco; static uint32_t s_con_gen, s_con_desde;
-static char s_con_l[CON_N][180]; static uint8_t s_con_lv[CON_N]; static uint32_t s_con_n;   /* nivel: 0 log, 1 aviso, 2 error, 8 lo escrito, 9 el resultado */
+static char s_con_l[CON_N][480]; static uint8_t s_con_lv[CON_N]; static uint32_t s_con_n;   /* nivel: 0 log, 1 aviso, 2 error, 8 lo escrito, 9 el resultado */
 static char s_con_in[512]; static int s_con_len;
 /* SOMA_828_IA: "Preguntar a SOMA" sobre la pagina: un panel a la derecha (Ctrl+Mayus+A) */
 #define IA_W 380
@@ -3866,6 +3866,24 @@ int browser_con_prueba(char *o, uint32_t cap)
     char nb[4]; nb[0] = (char)('0' + bien); nb[1] = 0; wu_copy(q, nb, r); { uint32_t k = wu_strlen(q); q += k; r -= k; }
     wu_copy(q, " de 4 (mensajes, ejecutar, ver la pagina, cerrar)", r);
     return bien == total;
+}
+
+/* SOMA_856_YOUTUBE_ARRANCA: "navegador consola vuelca" lleva a la consola serie lo que dice la consola de la pagina, y "navegador consola
+ * ejecuta <js>" ejecuta en ella (para ver desde fuera por que falla una pagina) */
+int browser_con_vuelca(const char *js, char *o, uint32_t cap)
+{
+    if (!s_con_open) { con_alterna(); thread_sleep(1500); }       /* la consola se trae de la pagina solo si esta abierta */
+    if (js && js[0]) { q_push(J_CONEVAL, 0, 0, 0, js); thread_sleep(2500); }
+    uint32_t n = 0;
+    hist_toma();
+    for (uint32_t i = s_con_n > CON_N ? s_con_n - CON_N : 0; i < s_con_n; i++) {
+        int lv = s_con_lv[i % CON_N];
+        kprint(lv == 2 ? "[consola E] " : lv == 1 ? "[consola W] " : lv == 8 ? "[consola >] " : lv == 9 ? "[consola =] " : "[consola] ");
+        kprint(s_con_l[i % CON_N]); kprint("\n"); n++;
+    }
+    hist_suelta();
+    if (cap) { o[0] = 0; wu_copy(o, n ? "consola volcada en la serie" : "la consola esta vacia", cap); }
+    return (int)n;
 }
 
 /* ------------------------------------------------------------ SOMA_828_IA: el panel */

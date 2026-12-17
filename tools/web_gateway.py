@@ -43,7 +43,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 VERSION = "6"                        # SOMA_342: conexiones reutilizadas con cada servidor; SOMA_343: keep-alive tambien con SOMA
 DEFAULT_PORT = 8096
 MAX_BODY = 24 * 1024 * 1024          # lo maximo que se lee de un servidor
-MAX_TO_GUEST = 7 * 1024 * 1024       # el navegador acepta 8 MiB por recurso
+MAX_TO_GUEST = 64 * 1024 * 1024      # SOMA_856_YOUTUBE_ARRANCA: antes 7 MiB (cortaba en seco el modulo de YouTube, de 9,5 MiB); cada recurso trae su tope
 IMG_MAX_SIDE = 1280                  # lado mayor de una imagen entregada a SOMA (menos bytes por la red emulada y menos memoria)
 IMG_MAX_PIXELS = 1280 * 960
 IMG_KEEP_BYTES = 160 * 1024          # PNG/GIF y JPEG baseline pequenos se entregan tal cual

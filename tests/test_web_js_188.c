@@ -175,6 +175,12 @@ static const struct tc CASES[] = {
     { "DOM/188B", "var s1=document.createElement('script'); s1.async=true; s1.async+':'+s1.hasAttribute('async')", 0, "true:true" },
     { "DOM/188B", "new DOMRect(1,2,3,4).right+':'+new AggregateError([1,2],'m').errors.length+':'+(new AggregateError([],'m') instanceof Error)", 0, "4:2:true" },
     { "DOM/188B", "var L1='http://h/'+'a'.repeat(5000)+'/x'; new URL('y',L1).href.length", 0, "5011" },
+    /* SOMA_856_YOUTUBE_ARRANCA: new con una funcion ligada lleva los argumentos ligados (el inyector de YouTube: new (Function.prototype.bind.apply(C, [null].concat(deps)))) */
+    { "BIND/856", "function G5(a,b){this.a=a;this.b=b} var o5=new (Function.prototype.bind.apply(G5,[null,1,2])); o5.a+':'+o5.b+':'+(o5 instanceof G5)", 0, "1:2:true" },
+    { "BIND/856", "function G6(a,b){this.s=a+b} var B6=G6.bind({x:1},'p'); var o6=new B6('q'); o6.s+':'+(o6 instanceof B6)+':'+(o6 instanceof G6)", 0, "pq:true:true" },
+    { "BIND/856", "class K7{constructor(a,b){this.v=[a,b,new.target===K7]}} var B7=K7.bind(null,'x'); new B7('y').v.join(',')", 0, "x,y,true" },
+    { "ARGS/856", "function A9(){return [arguments instanceof Array, Array.isArray(arguments), Object.prototype.toString.call(arguments), arguments.length, Array.prototype.slice.call(arguments).join('-'), [0].concat(Array.from(arguments)).join(''), typeof arguments[Symbol.iterator], Object.getPrototypeOf(arguments)===Object.prototype].join(',')} A9(1,2)", 0, "false,false,[object Arguments],2,1-2,012,function,true" },
+    { "BIND/856", "function G8(){return this} var B8=G8.bind(null,1); var B9=B8.bind(null,2); function H9(a,b,c){this.t=[a,b,c].join('')} new (H9.bind(null,1).bind(null,2))(3).t", 0, "123" },
 };
 int main(void)
 {
