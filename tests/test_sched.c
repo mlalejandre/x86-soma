@@ -293,6 +293,10 @@ static void test_prioridades(void)
     CHECK_EQ_INT(fo->prio, PRIO_FONDO); CHECK_EQ_INT(no->prio, PRIO_NORMAL); CHECK_EQ_INT(thread_current()->prio, PRIO_INTERACTIVA);
     CHECK_EQ_INT(thread_prio_de_nombre("btjob"), PRIO_NORMAL); CHECK_EQ_INT(thread_prio_de_nombre("bt"), PRIO_INTERACTIVA);
     CHECK_EQ_INT(thread_prio_de_nombre("habla_orbe"), PRIO_INTERACTIVA);
+    /* SOMA_857_EMULADOR_FLUIDO: el ritmo de la consola, interactivo; sus trabajos y las imagenes de la web, de fondo */
+    CHECK_EQ_INT(thread_prio_de_nombre("consolas"), PRIO_INTERACTIVA); CHECK_EQ_INT(thread_prio_de_nombre("consolas-rom"), PRIO_FONDO);
+    CHECK_EQ_INT(thread_prio_de_nombre("consolas-caratulas"), PRIO_FONDO); CHECK_EQ_INT(thread_prio_de_nombre("juegoteca-quita"), PRIO_FONDO);
+    CHECK_EQ_INT(thread_prio_de_nombre("web_img_io"), PRIO_FONDO); CHECK_EQ_INT(thread_prio_de_nombre("web_js_io"), PRIO_NORMAL);
     thread_yield(); CHECK_EQ_INT(cur(), rt->tid);                 /* el audio, el primero */
     thread_yield(); CHECK_EQ_INT(cur(), in->tid);                 /* luego lo interactivo (llego antes que kernel_main) */
     thread_yield(); CHECK_EQ_INT(cur(), rt->tid);                 /* el audio otra vez */

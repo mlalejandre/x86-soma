@@ -509,6 +509,8 @@ static int user_score(int c)
 {
     if (!g_smt_shift) return 2;
     if (fisico(c) == fisico(0)) return 0;
+    { int r = __atomic_load_n(&g_kres, __ATOMIC_ACQUIRE);                /* SOMA_857_EMULADOR_FLUIDO: el hermano del nucleo reservado */
+      if (r > 0 && fisico(c) == fisico(r)) return 0; }                  /* (la consola) es el ultimo recurso: le quitaria la mitad */
     for (int k = 1; k < g_ncpu; k++) if (k != c && g_ujob[k].state != 0 && fisico(k) == fisico(c)) return 1;
     return 2;
 }
@@ -627,6 +629,14 @@ int smp_kjob_reserve(void)
     if (!g_enabled || g_ncpu < 3 || __atomic_load_n(&g_kres, __ATOMIC_ACQUIRE) > 0) return -1;
     if (__atomic_exchange_n(&g_busy, 1, __ATOMIC_ACQUIRE)) return -1;  /* nada repartido ahora mismo */
     int c = -1;
+    /* SOMA_857_EMULADOR_FLUIDO: primero un nucleo fisico entero libre (sin hilos de usuario en su hermano: el navegador en el otro
+     * hilo del mismo nucleo le quitaba a la consola casi la mitad); si no lo hay, como antes */
+    if (g_smt_shift)
+        for (int k = g_ncpu - 1; k >= 2 && c < 0; k--) {
+            if (!g_slot[k].online || g_ujob[k].state != 0 || fisico(k) == fisico(0)) continue;
+            int libre = 1; for (int h = 1; h < g_ncpu; h++) if (h != k && fisico(h) == fisico(k) && g_ujob[h].state != 0) libre = 0;
+            if (libre) c = k;
+        }
     for (int k = g_ncpu - 1; k >= 2 && c < 0; k--)
         if (g_slot[k].online && g_ujob[k].state == 0 && (!g_smt_shift || fisico(k) != fisico(0))) c = k;
     if (c > 0) __atomic_store_n(&g_kres, c, __ATOMIC_RELEASE);

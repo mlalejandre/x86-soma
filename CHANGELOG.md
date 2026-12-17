@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_857_EMULADOR_FLUIDO -->
+### La consola no se ralentiza al abrir una web (857)
+- El hilo que lleva el ritmo de la consola tiene prioridad interactiva, y las imágenes de la web y los trabajos de la Juegoteca
+  van de fondo. Además el núcleo de la consola no se comparte por hyperthreading con el navegador. Ver
+  `docs/PARCHE_857_EMULADOR_FLUIDO.md`.
+
 <!-- SOMA_856_YOUTUBE_ARRANCA -->
 ### La aplicación de YouTube arranca (856)
 - `new` con funciones ligadas pasa sus argumentos y `arguments` ya no es un Array: el inyector y el DOM de YouTube funcionan

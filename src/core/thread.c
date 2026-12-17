@@ -443,9 +443,9 @@ static uint32_t sl_(const char *s) { uint32_t n = 0; while (s[n]) n++; return n;
 int thread_prio_de_nombre(const char *n)
 {
     static const char *const TR[] = { "audiod", "audioplay", "micplay", "micrec", "hdajack", "voz_grab", "mediad", 0 };
-    static const char *const IN[] = { "kernel_main", "teclas", "usbd", "her_anim", "bt", "uvcd", "habla", "lector", "aviso_voz", "scrcapd", "camdec", 0 };
+    static const char *const IN[] = { "kernel_main", "teclas", "usbd", "her_anim", "bt", "uvcd", "habla", "lector", "aviso_voz", "scrcapd", "camdec", "consolas", 0 };   /* SOMA_857: consolas, el ritmo de los cuadros (solo ese nombre: no consolas-rom...) */
     static const char *const FO[] = { "minero", "wiki-baja", "dl_t", "compresor", "informe", "selftest", "noticias-img", "coder_bg", "imprime",
-                                      "red", "horared", "memoria", "medios", "usbsync", "ia_vigia", "acpisci", "maq_export", "discos", "indice", "registro", 0 };   /* indice: SOMA_612; registro: SOMA_610 */
+                                      "red", "horared", "memoria", "medios", "usbsync", "ia_vigia", "acpisci", "maq_export", "discos", "indice", "registro", "web_img_io", "consolas-", "juegoteca-", 0 };   /* SOMA_857: las imagenes de la web y los trabajos de la Juegoteca, de fondo */   /* indice: SOMA_612; registro: SOMA_610 */
     if (!n) return PRIO_NORMAL;
     for (int i = 0; TR[i]; i++) if (empieza_(n, TR[i])) return PRIO_TIEMPO_REAL;
     for (int i = 0; IN[i]; i++) if (empieza_(n, IN[i]) && (n[sl_(IN[i])] == 0 || IN[i][0] == 'h' || IN[i][0] == 'l')) return PRIO_INTERACTIVA;

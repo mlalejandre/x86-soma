@@ -851,6 +851,7 @@ La Juegoteca encuentra y quita las ROM repetidas de un mismo juego, quedándose 
 La Juegoteca se exporta e importa en un .zip: datos escritos, lista de ROM, formatos físicos, carátulas y ROM, a elegir (854); ver `docs/PARCHE_854_JUEGOTECA_EXPORTA.md`.  <!-- SOMA_854_JUEGOTECA_EXPORTA -->
 En «Tu colección», la página se desplaza entera y quitar miles de ROM repetidas va en un hilo con progreso (855); ver `docs/PARCHE_855_DUPLICADOS_FLUIDOS.md`.  <!-- SOMA_855_DUPLICADOS_FLUIDOS -->
 La aplicación de YouTube arranca: `new` con `bind` y `arguments` como en V8 (856); ver `docs/PARCHE_856_YOUTUBE_ARRANCA.md`.  <!-- SOMA_856_YOUTUBE_ARRANCA -->
+Abrir una web ya no ralentiza la consola: prioridad interactiva para su ritmo y su núcleo sin hermano ocupado (857); ver `docs/PARCHE_857_EMULADOR_FLUIDO.md`.  <!-- SOMA_857_EMULADOR_FLUIDO -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->
