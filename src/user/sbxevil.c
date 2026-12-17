@@ -9,6 +9,48 @@ static long raw_sys(long nr, long a, long b, long c)
     return r;
 }
 
+/* SOMA_867_HILOS_MEMORIA: hilos de calculo (llamada 32) que tocan memoria del monton que aun no tiene marco */
+struct ev_hilo { uint64_t *p; uint64_t n, semilla; };
+void ev_cuerpo(struct ev_hilo *h);
+void ev_cuerpo(struct ev_hilo *h) { for (uint64_t i = 0; i < h->n; ++i) h->p[i] = h->semilla ^ (i * 0x9E3779B97F4A7C15ull); }
+__asm__(".text\n.global ev_entrada, ev_fin\n"
+        "ev_entrada:\n"                                       /* rdi = struct ev_hilo *, rsp alineada a 16 */
+        "    call ev_cuerpo\n"
+        "ev_fin:\n"
+        "    ud2\n");                                         /* el sistema lo reconoce como el final del hilo */
+extern char ev_entrada[], ev_fin[];
+static long ev_lanza(struct ev_hilo *h, uint64_t pila_tope)
+{
+    uint64_t q[4] = { (uint64_t)(uintptr_t)ev_entrada, pila_tope & ~15ull, (uint64_t)(uintptr_t)h, (uint64_t)(uintptr_t)ev_fin };
+    return raw_sys(32, 1, (long)(uintptr_t)q, 0);
+}
+static int ev_hilos_mem(const struct sbx_in *in, struct sbx_out *out, int fuera)
+{
+    static struct ev_hilo h[4];
+    uint64_t base = SBX_HEAP_VA + (in->heap_bytes / 2);           /* la mitad alta del monton: kmalloc no ha llegado ahi */
+    uint64_t pilas = SBX_HEAP_VA + in->heap_bytes - 4u * 65536u;  /* 4 pilas de 64 KiB, al final, tambien sin tocar */
+    long libres = raw_sys(32, 0, 0, 0);
+    int n = libres < 1 ? 0 : libres > 3 ? 3 : (int)libres;
+    if (fuera) n = n ? 1 : 0;
+    long nuc[4] = { 0 }; int lanzados = 0;
+    for (int i = 1; i <= n; ++i) {
+        h[i].p = (uint64_t *)(uintptr_t)(fuera ? SBX_HEAP_VA + in->heap_bytes : base + (uint64_t)(i - 1) * (4u << 20));
+        h[i].n = fuera ? 1 : (4u << 20) / 8u; h[i].semilla = 0x1234567800000000ull + (uint64_t)i;
+        nuc[i] = ev_lanza(&h[i], pilas + (uint64_t)i * 65536u);
+        if (nuc[i] > 0) lanzados++;
+    }
+    long suma = 0, st0 = 0;
+    for (int i = 1; i <= n; ++i) if (nuc[i] > 0) { long st = raw_sys(32, 2, nuc[i], 0); suma += st; if (i == 1) st0 = st; }
+    if (fuera) { out->val[0] = (int32_t)st0; out->val[1] = lanzados; return 0; }
+    int errores = 0;
+    for (int i = 1; i <= n; ++i) {
+        if (nuc[i] <= 0) continue;
+        for (uint64_t k = 0; k < h[i].n; k += 509) if (h[i].p[k] != (h[i].semilla ^ (k * 0x9E3779B97F4A7C15ull))) errores++;
+    }
+    out->val[0] = lanzados; out->val[1] = errores; out->val[2] = (int32_t)suma;
+    return 0;
+}
+
 int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
 {
     volatile uint8_t *p;
@@ -17,6 +59,8 @@ int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
         raw_sys(1, (long)"hola", 4, 0);                    /* SYS_WRITE: debe matarlo aqui */
         raw_sys(5, (long)"/x", 2, 0);
         return 0;
+    case SBX_EVIL_HILOS_MEM:  return ev_hilos_mem(in, out, 0);   /* SOMA_867_HILOS_MEMORIA */
+    case SBX_EVIL_HILO_FUERA: return ev_hilos_mem(in, out, 1);
     case SBX_EVIL_LOOP:
         for (;;) { __asm__ volatile ("" ::: "memory"); }
     case SBX_EVIL_KREAD:

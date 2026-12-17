@@ -42,6 +42,12 @@ int  smp_user_start(uint64_t cr3, uint64_t rip, uint64_t rsp, uint64_t arg, uint
 int  smp_user_poll(int core, uint32_t owner, int64_t *status);
 void smp_user_kill_owner(uint32_t owner);
 int  smp_user_fault(uint64_t vector, uint64_t rip, uint64_t cr2);
+/* SOMA_867_HILOS_MEMORIA: fallos de pagina de los hilos de calculo, servidos por el nucleo 0 (ver smp.c) */
+int  smp_user_pf(uint64_t cr2, uint64_t err);            /* en el secundario: 1 = servido (reintentar), 0 = no (termina) */
+int  smp_user_pf_hay(void);
+int  smp_user_pf_pedido(uint32_t owner, uint64_t *addr, uint64_t *err);
+void smp_user_pf_responde(int c, int ok);
+uint32_t smp_user_pf_servidos(void);
 void smp_user_info(int core, int *vec, uint64_t *rip, uint64_t *cr2);
 #endif
 #endif

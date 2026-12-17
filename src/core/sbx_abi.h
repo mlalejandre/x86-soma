@@ -153,5 +153,8 @@ struct sbx_net_req {          /* al principio de los datos; detras: url, metodo,
 #define SBX_EVIL_NET_STEAL 17   /* PARCHE 142: arg0 = descriptor de OTRO; prueba send/recv/poll/close en todos: val[0] = respuestas que no fueron EBADF */
 #define SBX_EVIL_NET_FLOOD 18   /* PARCHE 142: arg0 = ip, arg1 = puerto; abre 6: val[0] = abiertos, val[1] = codigo del 5o */
 #define SBX_EVIL_NET_DNS   19   /* PARCHE 142: nombres maliciosos: val[0] = cuantos NO fueron rechazados con EINVAL */
+/* SOMA_867_HILOS_MEMORIA (con hilos de calculo; monton de 32 MiB): */
+#define SBX_EVIL_HILOS_MEM 20   /* hasta 3 hilos llenan 4 MiB nuevos cada uno (pila tambien nueva): val[0] = hilos, val[1] = errores, val[2] = suma de estados */
+#define SBX_EVIL_HILO_FUERA 21  /* un hilo escribe tras el final del monton: val[0] = estado del hilo (-1014), val[1] = hilos lanzados */
 
 #endif

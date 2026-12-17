@@ -577,6 +577,8 @@ static int cmd_cpus(const char *args, char *out_buf, uint32_t max_out)
         if (i > 0) { kprint("  despertares "); kprint_dec((uint32_t)smp_core_wakes(i)); kprint("  arranque "); kprint_dec(smp_core_boot_ms(i)); kprint(" ms"); }
         kprint("\n");
     }
+    { uint32_t pf = smp_user_pf_servidos();                         /* SOMA_867_HILOS_MEMORIA */
+      if (pf) { kprint("  paginas nuevas servidas a hilos de calculo: "); kprint_dec(pf); kprint("\n"); } }
 #else
     for (int i = 0; i < 4; i++) {
         struct smp_core_info c;

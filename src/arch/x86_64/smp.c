@@ -464,8 +464,9 @@ int smp_found(void) { return g_found; }
 /* ================================================================ SOMA_244_HILOS: hilos de usuario en los nucleos secundarios
  * Un proceso (el reconocimiento de voz) puede ejecutar trabajos de CALCULO en los nucleos libres: cada hilo corre en ring 3 en un
  * nucleo secundario, con el CR3 del proceso y con interrupciones (solo para el aviso de parada; el LAPIC no da otras). El hilo NO
- * puede hacer llamadas al sistema (la instruccion syscall no esta activa en los secundarios: da #UD) ni provocar fallos de pagina
- * que haya que servir (el proceso toca antes su memoria). Termina ejecutando ud2 en j->exit_rip; cualquier otra excepcion lo
+ * puede hacer llamadas al sistema (la instruccion syscall no esta activa en los secundarios: da #UD). Los fallos de pagina en sus
+ * regiones bajo demanda los sirve el nucleo 0 desde el 867 (SOMA_867_HILOS_MEMORIA, mas abajo); antes el proceso tenia que tocar
+ * su memoria de antemano, y tocarla sigue siendo lo mas rapido en los bucles calientes. Termina ejecutando ud2 en j->exit_rip; cualquier otra excepcion lo
  * termina con error. smp_parallel no usa los nucleos con hilos de usuario ni sus hermanos de hyperthreading (SOMA_862_NUCLEOS:
  * antes, con un solo hilo de usuario, todo el reparto se hacia en el nucleo 0). */
 struct ujob {
@@ -477,6 +478,10 @@ struct ujob {
     uint64_t fault_rip, fault_cr2; int fault_vec;
     uint8_t *trap_stack;
     uint64_t fs;                                         /* SOMA_329_IA_LOCAL: base de FS del proceso */
+    /* SOMA_867_HILOS_MEMORIA: fallo de pagina pedido al nucleo 0. pf_estado: 0 nada, 1 pedido (pf_addr, pf_err), 2 servido (se
+     * reintenta la instruccion), 3 denegado (el hilo termina con el fallo, como antes). parar: el proceso termina mientras espera. */
+    volatile int pf_estado, parar;
+    uint64_t pf_addr, pf_err;
 };
 _Static_assert(__builtin_offsetof(struct ujob, exit_rip) == 40, "struct ujob: desplazamientos del ensamblador");
 #define UJOB_TRAP 16384
@@ -510,6 +515,60 @@ static struct ujob *this_ujob(void)
     for (int c = 1; c < g_ncpu; c++) if (g_slot[c].apic_id == id && g_ujob[c].state == 1 && g_ujob[c].in_user) return &g_ujob[c];
     return 0;
 }
+/* ================================================================ SOMA_867_HILOS_MEMORIA: fallos de pagina de los hilos de calculo
+ * Antes, un hilo que tocaba una pagina bajo demanda aun sin marco (PARCHE 138) moria: el secundario no puede servirla (el PMM y las
+ * tablas de paginas de los procesos son del nucleo 0). Ahora la pide: deja la direccion en su ujob y espera (con IF=0, en el
+ * manejador de la excepcion) a que el nucleo 0 la sirva con lo mismo que usa para el hilo principal (usermode.c, en cada llamada
+ * al sistema del proceso y en el tic del reloj que lo interrumpe en ring 3) o la deniegue (fuera de sus regiones, sin memoria: el
+ * hilo termina con el fallo, como antes). Servida, vuelve a ejecutar la instruccion. Un fallo con la pagina presente (permisos) ni
+ * se pide. Las tablas solo las cambia el nucleo 0 y solo para anadir entradas, y la TLB no guarda las ausentes: el invlpg de aqui
+ * es por prudencia. */
+static volatile int g_pf_pend;                           /* pedidos sin servir (para que mirar sea casi gratis) */
+static volatile uint32_t g_pf_servidos;                  /* contador para `cpus` */
+int smp_user_pf(uint64_t cr2, uint64_t err)
+{
+    if (g_user_cores == 0 || (err & 1)) return 0;
+    struct ujob *j = this_ujob();
+    if (!j) return 0;
+    j->pf_addr = cr2; j->pf_err = err;
+    __atomic_store_n(&j->pf_estado, 1, __ATOMIC_RELEASE);
+    __atomic_add_fetch(&g_pf_pend, 1, __ATOMIC_SEQ_CST);
+    int e;
+    while ((e = __atomic_load_n(&j->pf_estado, __ATOMIC_ACQUIRE)) == 1) {
+        if (__atomic_load_n(&j->parar, __ATOMIC_ACQUIRE)) {  /* el proceso termina: smp_user_kill_owner no puede avisar con IF=0 */
+            int uno = 1;                                     /* retira el pedido solo si el 0 no lo esta contestando ya */
+            if (__atomic_compare_exchange_n(&j->pf_estado, &uno, 0, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) __atomic_sub_fetch(&g_pf_pend, 1, __ATOMIC_SEQ_CST);
+            smp_user_resume(j, -4000);
+        }
+        __asm__ volatile ("pause");
+    }
+    j->pf_estado = 0;
+    if (e != 2) return 0;
+    __asm__ volatile ("invlpg (%0)" : : "r"(cr2) : "memory");
+    return 1;
+}
+int smp_user_pf_hay(void) { return __atomic_load_n(&g_pf_pend, __ATOMIC_ACQUIRE) != 0; }
+/* nucleo con un fallo pedido por un hilo de este dueno (o -1) */
+int smp_user_pf_pedido(uint32_t owner, uint64_t *addr, uint64_t *err)
+{
+    for (int c = 1; c < g_ncpu; c++) {
+        struct ujob *j = &g_ujob[c];
+        if (j->state != 1 || j->owner != owner || __atomic_load_n(&j->pf_estado, __ATOMIC_ACQUIRE) != 1) continue;
+        *addr = j->pf_addr; *err = j->pf_err;
+        return c;
+    }
+    return -1;
+}
+void smp_user_pf_responde(int c, int ok)
+{
+    if (c < 1 || c >= g_ncpu) return;
+    int uno = 1;                                             /* el hilo pudo retirarlo al pararse el proceso */
+    if (!__atomic_compare_exchange_n(&g_ujob[c].pf_estado, &uno, ok ? 2 : 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return;
+    if (ok) __atomic_add_fetch(&g_pf_servidos, 1, __ATOMIC_RELAXED);
+    __atomic_sub_fetch(&g_pf_pend, 1, __ATOMIC_SEQ_CST);
+}
+uint32_t smp_user_pf_servidos(void) { return g_pf_servidos; }
+
 /* Excepcion en ring 3: si es un hilo de usuario de un secundario, lo termina (0 = salida normal por ud2 en exit_rip). */
 int smp_user_fault(uint64_t vector, uint64_t rip, uint64_t cr2)
 {
@@ -576,7 +635,7 @@ int smp_user_start(uint64_t cr3, uint64_t rip, uint64_t rsp, uint64_t arg, uint6
     struct ujob *j = &g_ujob[c];
     if (!j->trap_stack) { j->trap_stack = (uint8_t *)kmalloc(UJOB_TRAP); if (!j->trap_stack) { __atomic_store_n(&g_busy, 0, __ATOMIC_RELEASE); return -12; } }
     j->cr3 = cr3; j->rip = rip; j->rsp = rsp; j->arg = arg; j->exit_rip = exit_rip; j->owner = owner;
-    j->status = 0; j->in_user = 0; j->fault_vec = -1; j->fs = fs;
+    j->status = 0; j->in_user = 0; j->fault_vec = -1; j->fs = fs; j->pf_estado = 0; j->parar = 0;   /* SOMA_867 */
     j->state = 1;
     __atomic_store_n(&g_busy, 0, __ATOMIC_RELEASE);
     __atomic_add_fetch(&g_user_cores, 1, __ATOMIC_SEQ_CST);
@@ -608,6 +667,7 @@ void smp_user_kill_owner(uint32_t owner)
         struct ujob *j = &g_ujob[c];
         if (j->state == 0 || j->owner != owner) continue;
         uint64_t end = rdtsc_() + us_ticks(200000);
+        __atomic_store_n(&j->parar, 1, __ATOMIC_RELEASE);           /* SOMA_867_HILOS_MEMORIA: por si espera un fallo de pagina */
         while (__atomic_load_n(&j->state, __ATOMIC_ACQUIRE) == 1 && rdtsc_() < end) {
             if (j->in_user) apic_send_ipi(g_slot[c].apic_id, KICK_VECTOR);
             delay_us(50);

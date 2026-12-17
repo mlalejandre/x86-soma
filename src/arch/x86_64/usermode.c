@@ -762,6 +762,7 @@ static int64_t sys_soma_vfs(uint64_t op, uint64_t ureq)
 /* SOMA_244_HILOS: hilos de usuario en los nucleos secundarios (ver smp.c). Solo para procesos con este bit (voz).
  *   op 0: nucleos libres; op 1 (a1 = {rip, rsp, arg, exit_rip}): lanza un hilo -> nucleo (>0) o <0;
  *   op 2 (a1 = nucleo): espera a que termine -> 0 bien, <0 fallo del hilo (o el proceso se para). */
+static void servir_hilos(struct uproc *up);                 /* SOMA_867_HILOS_MEMORIA */
 static int64_t sys_soma_thr(uint64_t op, uint64_t a1)
 {
     struct uproc *up = usermode_cur;
@@ -796,6 +797,7 @@ static int64_t sys_soma_thr(uint64_t op, uint64_t a1)
                 return st;
             }
             if (timer_get_uptime_ms() >= up->deadline_ms) { smp_user_kill_owner(up->tid); return -4000; }   /* se paro el proceso */
+            servir_hilos(up);                                     /* SOMA_867_HILOS_MEMORIA */
             sys_irq_window();                                     /* el reloj y el teclado siguen mientras espera */
             thread_yield();
         }
@@ -830,6 +832,7 @@ static int64_t usermode_syscall_cuerpo(uint64_t nr, uint64_t a0, uint64_t a1, ui
     /* SOMA_192: un programa NORMAL (filtro por defecto) que pide una llamada inexistente o sin capacidad recibe ENOSYS, como antes del
      * parche 138, y sigue vivo: asi lo exige el oraculo de `usfuzz` (que fallaba desde entonces: los procesos morian con DENIED).
      * Los procesos AISLADOS (filtro restringido: decodificadores, PDF, red) siguen muriendo al primer intento. */
+    servir_hilos(usermode_cur);                                    /* SOMA_867_HILOS_MEMORIA */
     if (nr == SYS_SOMA_THR && usermode_cur->may_thr) return sys_soma_thr(a0, a1);   /* SOMA_244_HILOS: solo el proceso de voz */
     if (nr == SYS_SOMA_ESPERA && usermode_cur->con_aviso) {                          /* SOMA_577_EMULADORES_FUERA */
         usermode_cur->nsys = 0;                                   /* esperar ordenes no es un bucle desbocado */
@@ -997,22 +1000,22 @@ uint64_t usermode_proc_as(int idx) { return (idx >= 0 && idx < USER_MAX_PROCS &&
  * Se ejecuta con IF=0 en el manejador de excepcion; el fallo vino de ring 3, asi que el kernel no tenia nada a medias
  * (igual que usermode_on_tick). Fuera de region, pagina ya presente (violacion de permisos), limite de la region o
  * reserva del sistema agotada -> 0 (el proceso muere; con la reserva o el limite, con USER_EXIT_NOMEM). */
-int usermode_demand_fault(uint64_t cr2, uint64_t error_code)
+/* SOMA_867_HILOS_MEMORIA: el reparto de antes, sin decidir que pasa al no haber memoria. 1 = marco nuevo, 2 = ya lo tenia (otro
+ * hilo pidio la misma pagina), 0 = no es de una region bajo demanda, -1 = sin memoria. CR3 tiene que ser el del proceso. */
+static int demand_map(struct uproc *up, uint64_t cr2)
 {
-    struct uproc *up = usermode_cur;
-    if (!up || (error_code & 1)) return 0;                     /* bit 0 = pagina presente: es una violacion, no falta */
     for (int i = 0; i < up->nregions; ++i) {
         struct uregion *r = up->regions[i];
         if (!r || !r->demand || cr2 < r->va || cr2 >= r->va + (uint64_t)r->npages * 4096) continue;
         uint32_t k = (uint32_t)((cr2 - r->va) >> 12);
-        if (r->frames[k]) return 0;
+        if (r->frames[k]) return 2;
         size_t fr, us, tot; pmm_get_stats(&fr, &us, &tot);
-        if (fr <= up->reserve_frames) goto nomem;
+        if (fr <= up->reserve_frames) return -1;
         uint64_t va = r->va + (uint64_t)k * 4096;
         if (r->demand == 2) {                                   /* SOMA_241_VOZ: marco de la reserva ALTA (no accesible por identidad) */
             uintptr_t f = pmm_alloc_frame_high();
-            if (!f) goto nomem;
-            if (vmm_as_map(up->as, va, f, r->flags) != 0) { pmm_free_frame(f); goto nomem; }
+            if (!f) return -1;
+            if (vmm_as_map(up->as, va, f, r->flags) != 0) { pmm_free_frame(f); return -1; }
             r->frames[k] = f; r->used++;
             __asm__ volatile ("invlpg (%0)" : : "r"(va) : "memory");
             /* se pone a cero a traves de la propia direccion de usuario (CR3 es el del proceso: el fallo vino de ring 3) */
@@ -1022,18 +1025,39 @@ int usermode_demand_fault(uint64_t cr2, uint64_t error_code)
             return 1;
         }
         uintptr_t f = pmm_alloc_frame();
-        if (!f) goto nomem;
+        if (!f) return -1;
         uint8_t *p = (uint8_t *)f; for (size_t b = 0; b < 4096; ++b) p[b] = 0;
-        if (vmm_as_map(up->as, va, f, r->flags) != 0) { pmm_free_frame(f); goto nomem; }
+        if (vmm_as_map(up->as, va, f, r->flags) != 0) { pmm_free_frame(f); return -1; }
         r->frames[k] = f; r->used++;
         __asm__ volatile ("invlpg (%0)" : : "r"(va) : "memory");
         return 1;
     }
     return 0;
-nomem:
+}
+int usermode_demand_fault(uint64_t cr2, uint64_t error_code)
+{
+    struct uproc *up = usermode_cur;
+    if (!up || (error_code & 1)) return 0;                     /* bit 0 = pagina presente: es una violacion, no falta */
+    int r = demand_map(up, cr2);
+    if (r == 1) return 1;
+    if (r >= 0) return 0;                                      /* fuera de region o ya presente (permisos) */
     kprint("[USER] proceso terminado: su memoria bajo demanda no puede crecer (reserva del sistema)\n");
     up->exit_code = USER_EXIT_NOMEM;
     usermode_leave(USER_EXIT_NOMEM);
+}
+/* SOMA_867_HILOS_MEMORIA: sirve los fallos de pagina que han pedido los hilos de calculo del proceso actual (smp.c). Se llama al
+ * entrar en cada llamada al sistema del proceso, en la espera de op 2 y en el tic del reloj que lo interrumpe en ring 3: en los
+ * tres casos CR3 es el del proceso y el nucleo no tiene nada a medias (como en usermode_demand_fault). Sin memoria, se deniega: el
+ * hilo termina con el fallo y el proceso lo ve en op 2/3 (antes moria igual). */
+static void servir_hilos(struct uproc *up)
+{
+    if (!up || !up->may_thr || !smp_user_pf_hay()) return;
+    uint64_t a, e; int c, vueltas = 0;
+    while (vueltas++ < 64 && (c = smp_user_pf_pedido(up->tid, &a, &e)) > 0) {
+        int r = demand_map(up, a);
+        if (r < 0) kprint("[USER] un hilo de calculo pidio memoria y no queda (reserva del sistema)\n");
+        smp_user_pf_responde(c, r > 0);
+    }
 }
 
 void usermode_on_fault(uint64_t vector, uint64_t rip, uint64_t cr2)
@@ -1057,6 +1081,7 @@ void usermode_on_tick(uint64_t now_ms, uint64_t cs)
 {
     struct uproc *up = usermode_cur;
     if (!up || (cs & 3) != 3) return;
+    servir_hilos(up);                                          /* SOMA_867_HILOS_MEMORIA: el hilo principal puede estar esperandolos sin llamar al sistema */
     if (now_ms >= up->deadline_ms) {
         kprint("[USER] proceso terminado: supero el limite de tiempo\n");
         up->exit_code = USER_EXIT_TIMEOUT;

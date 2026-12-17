@@ -26,6 +26,8 @@ int browser_prueba_cerrado(void);                           /* SOMA_318_NAVEGADO
 
 uint64_t timer_get_uptime_ms(void);
 extern uint32_t sbx_reserve_override;
+extern int sbx_hilos_override;                                   /* SOMA_867_HILOS_MEMORIA */
+#include "smp.h"
 
 #define EVIL _binary_sbxevil_elf_start, (size_t)(_binary_sbxevil_elf_end - _binary_sbxevil_elf_start)
 
@@ -511,6 +513,26 @@ int sbx_selftest(void)
         ck(evil(SBX_EVIL_HEAP_ALL, 8u << 20, 3000, &code) == SBX_E_HEAPOOM && code == USER_EXIT_NOMEM, "reserva del sistema -> muere NOMEM sin agotar la memoria");
         sbx_reserve_override = 0;
     }
+    if (smp_user_free() > 0) {                                     /* SOMA_867_HILOS_MEMORIA: hilos de calculo con memoria nueva */
+        static struct sbx_call c;
+        size_t a = free_frames();
+        uint32_t s0 = smp_user_pf_servidos();
+        sbx_hilos_override = 2;
+        sbx_prepare(&c, SBX_EVIL_HILOS_MEM, "x", 1, 32u << 20);
+        int r = sbx_run(&c, EVIL, 8000);
+        int32_t n = c.out.val[0], errores = c.out.val[1], suma = c.out.val[2]; sbx_release(&c);
+        uint32_t servidos = smp_user_pf_servidos() - s0;
+        kprint(" [hilos con memoria nueva: "); kdec64(n); kprint(" hilos, "); kdec64((int64_t)servidos); kprint(" paginas servidas por el nucleo 0]\n");
+        ck(r == 0 && n >= 1 && errores == 0 && suma == 0 && servidos >= (uint32_t)n * 1024u,
+           "hilos de calculo llenan memoria nueva de su monton (y su pila) -> OK, el nucleo 0 sirve las paginas");
+        sbx_prepare(&c, SBX_EVIL_HILO_FUERA, "x", 1, 32u << 20);
+        r = sbx_run(&c, EVIL, 8000);
+        int32_t st = c.out.val[0], l = c.out.val[1]; sbx_release(&c);
+        ck(r == 0 && l == 1 && st == -1014, "un hilo que escribe tras el final de su monton -> el hilo cae con #PF (no se queda esperando)");
+        sbx_hilos_override = 0;
+        thread_sleep(20);
+        ck(free_frames() + 8 >= a, "y la memoria de los hilos vuelve al terminar");
+    } else kprint(" [hilos con memoria nueva: sin nucleos libres, se omite]\n");
     {
         static uint8_t buf[10000]; static uint8_t got[10000];
         static struct sbx_call c;

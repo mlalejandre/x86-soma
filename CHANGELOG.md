@@ -6,6 +6,14 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_867_HILOS_MEMORIA -->
+### Los hilos de cálculo pueden usar memoria nueva (867)
+- Un hilo de cálculo (llamada 32) que toca una página bajo demanda aún sin marco ya no muere: el secundario la pide y espera, el
+  núcleo 0 la sirve (en las llamadas al sistema del proceso, en la espera de op 2 y en el tic que lo interrumpe en ring 3) y el hilo
+  reintenta la instrucción. Fuera de sus regiones, cae como antes. `cpus` cuenta las páginas servidas. `sbx test` lo prueba con
+  hilos que llenan 12 MiB nuevos y con uno que escribe fuera de su montón; `sbx_check.py` arranca QEMU con 2 núcleos. Ver
+  `docs/PARCHE_867_HILOS_MEMORIA.md`.
+
 <!-- SOMA_866_VP9_SIMD -->
 ### El VP9 con SSE2, SSSE3 y AVX2 (866)
 - libvpx se compila para x86_64 con sus rutinas de intrínsecos (transformada inversa SSE2/SSSE3/AVX2 y filtro de bloques

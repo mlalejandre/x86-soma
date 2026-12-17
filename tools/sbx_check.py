@@ -148,6 +148,7 @@ def main():
     ap.add_argument("--iso", default="build/soma.iso"); ap.add_argument("--cpu", default="qemu64")
     ap.add_argument("--timeout", type=int, default=300); ap.add_argument("--tests", default="sbx+user"); ap.add_argument("--web", action="store_true", help="anade la prueba del navegador real por red")
     ap.add_argument("--srcfs", action="store_true", help="anade la lectura de fuentes comprimidas del disco (SRCFS v03: bloques LZMA en el servicio zdec)"); ap.add_argument("--mem", default="512")
+    ap.add_argument("--smp", default="2", help="nucleos (SOMA_867_HILOS_MEMORIA: con 2, prueba los hilos de calculo con memoria nueva)")
     a = ap.parse_args()
     qemu = shutil.which("qemu-system-x86_64")
     if not qemu: print("[sbx] falta qemu-system-x86_64"); return 2
@@ -176,7 +177,7 @@ def main():
             subprocess.check_call([sys.executable, "tests/test_srcfs_pack.py", "--emit", img, os.path.join(td, "m.txt")], stdout=subprocess.DEVNULL)
             extra += ["-drive", f"file={img},format=raw,if=virtio"]
             tests += "+src"
-        cmd = [qemu, "-cpu", a.cpu, "-m", a.mem, "-cdrom", a.iso, "-smbios", "type=1,serial=soma-auto", "-display", "none", "-no-reboot", "-serial", "file:" + ser,
+        cmd = [qemu, "-cpu", a.cpu, "-m", a.mem, "-smp", a.smp, "-cdrom", a.iso, "-smbios", "type=1,serial=soma-auto", "-display", "none", "-no-reboot", "-serial", "file:" + ser,
                "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04", "-fw_cfg", "name=opt/soma/selftest,string=" + tests] + extra
         try:
             rc = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=a.timeout).returncode

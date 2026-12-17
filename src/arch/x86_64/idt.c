@@ -456,6 +456,7 @@ void isr_exception_handler(struct trap_frame *tf)
         }
     }
     /* SOMA_PARCHE_014_RING3: una excepcion en ring 3 mata el proceso de usuario, no el kernel */
+    if ((tf->cs & 3) == 3 && tf->vector == 14 && smp_user_pf(read_cr2(), tf->error_code)) return;   /* SOMA_867_HILOS_MEMORIA: servido por el 0 */
     if ((tf->cs & 3) == 3 && tf->vector < 32 && smp_user_fault(tf->vector, tf->rip, read_cr2())) return;   /* SOMA_244_HILOS (no vuelve) */
     if ((tf->cs & 3) == 3 && usermode_active()) {
         if (tf->vector == 14 && usermode_demand_fault(read_cr2(), tf->error_code)) return;   /* PARCHE 138: region bajo demanda */
