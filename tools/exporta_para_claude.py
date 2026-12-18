@@ -285,7 +285,7 @@ TEMAS = {
     # SOMA_862_NUCLEOS: el reparto entre los nucleos (modelo asimetrico: el 0 lleva el sistema, los demas calculan)
     "nucleos": (["src/core/smp.h", "src/core/smp_reparto.h", "src/arch/x86_64/smp.c", "src/arch/aarch64/smp.c", "src/arch/x86_64/cpupower.[ch]",
                  "tests/test_smp_reparto_862.c", "tests/prueba_nucleos_862.py", "docs/PARCHE_159_*.md", "docs/PARCHE_166_*.md",
-                 "docs/PARCHE_449_*.md", "docs/PARCHE_857_*.md", "docs/PARCHE_862_*.md", "docs/PARCHE_867_*.md", "docs/PARCHE_871_*.md", "docs/PARCHE_872_*.md", "docs/PARCHE_873_*.md", "docs/PARCHE_874_*.md", "docs/PARCHE_875_*.md", "docs/PARCHE_876_*.md", "docs/PARCHE_877_*.md", "docs/PARCHE_878_*.md", "tests/prueba_nucleo_propio_871.py"],
+                 "docs/PARCHE_449_*.md", "docs/PARCHE_857_*.md", "docs/PARCHE_862_*.md", "docs/PARCHE_867_*.md", "docs/PARCHE_871_*.md", "docs/PARCHE_872_*.md", "docs/PARCHE_873_*.md", "docs/PARCHE_874_*.md", "docs/PARCHE_875_*.md", "docs/PARCHE_876_*.md", "docs/PARCHE_877_*.md", "docs/PARCHE_878_*.md", "docs/PARCHE_879_*.md", "tests/prueba_nucleo_propio_871.py"],
                 "los nucleos: arranque de los secundarios, reparto de smp_parallel, hilos de usuario (y su memoria, 867), nucleo propio (871), nucleo de la consola y energia (159, 166, 449, 857, 862, 867, 871)"),
     "sistema": (["src/core/permisos.[ch]", "src/ui/avisos.[ch]", "src/core/registro.[ch]", "src/net/cortafuegos*.[ch]", "src/apps/papelera.[ch]",
                  "src/apps/copias.[ch]", "src/apps/imprime.[ch]", "src/ui/accesib.[ch]", "src/apps/smb.[ch]", "src/user/smbsvc.c", "src/net/smb*.[ch]",

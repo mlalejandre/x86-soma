@@ -91,6 +91,10 @@ struct uproc {
 };
 
 static struct uproc procs[USER_MAX_PROCS];
+/* SOMA_879_ESTABILIDAD: base de FS cargada en el nucleo 0 (el nucleo no usa FS). Antes era local de arch_thread_switch y SYS_SOMA_FS
+ * escribia el registro sin anotarlo: el siguiente proceso con la base que quedo anotada se quedaba con la del que la cambio (con el
+ * 873, el intermediario de la IA en su nucleo propio la cambia en el nucleo 0). */
+static uint64_t g_fs_actual;
 struct uproc *usermode_cur;           /* proceso en ejecucion (0 = hilo de kernel); lo lee el ensamblador */
 static uint64_t slice_start_ms;
 #define USER_SLICE_MS 10
@@ -858,7 +862,7 @@ static int64_t usermode_syscall_cuerpo(uint64_t nr, uint64_t a0, uint64_t a1, ui
         /* solo direcciones de usuario canonicas: wrmsr con una no canonica daria #GP en el nucleo */
         if (a0 < USER_BASE || a0 >= USER_BASE + 0x8000000000ULL - 4096) return -22;
         usermode_cur->fs_base = a0;
-        wrmsr(0xC0000100u, a0);
+        wrmsr(0xC0000100u, a0); g_fs_actual = a0;                  /* SOMA_879_ESTABILIDAD */
         return 0;
     }
     if ((nr >= 32 || !(usermode_cur->sysmask & (1u << nr))) && usermode_cur->sysmask == USER_SYS_DEFAULT) return SOMA_ENOSYS;
@@ -1143,8 +1147,7 @@ void arch_thread_switch(struct tcb *prev, struct tcb *next)
         if (nu) __asm__ volatile ("fxrstor64 %0" : : "m"(*(uint8_t (*)[512])nu->fpu) : "memory");
     }
     if (nu) {
-        static uint64_t fs_actual;                             /* SOMA_329_IA_LOCAL: base de FS del proceso (el nucleo no usa FS) */
-        if (nu->fs_base != fs_actual) { wrmsr(0xC0000100u, nu->fs_base); fs_actual = nu->fs_base; }
+        if (nu->fs_base != g_fs_actual) { wrmsr(0xC0000100u, nu->fs_base); g_fs_actual = nu->fs_base; }   /* SOMA_329_IA_LOCAL; SOMA_879 */
         tss_set_rsp0(nu->kstack);
         vmm_load_as(nu->as);
     } else {

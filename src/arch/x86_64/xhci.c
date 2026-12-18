@@ -97,9 +97,14 @@ static void delay_ms(uint32_t ms)
 
 /* PARCHE 049: un unico consumidor del anillo de eventos (ev_pump) para el hilo usbd y para quien espera una orden/transferencia:
  * los eventos de los extremos HID se atienden aqui mismo y los demas van a una bandeja donde wait_event los recoge. */
-#define MBOX_N 32
+/* SOMA_879_ESTABILIDAD: 256 (antes 32). Con el 868 quien espera una transferencia del pendrive cede la CPU, y mientras tanto ev_pump
+ * guarda en la bandeja todo lo que no es de HID: con 32, una rafaga (la red USB, la camara al pararse, eventos de transferencias que
+ * nadie espera ya) echaba el mas viejo, que podia ser la respuesta que alguien esperaba; esa espera acababa en error de tiempo y la
+ * escritura en el pendrive fallaba. Si aun asi se llena, se echa el mas viejo y se cuenta (mbox_perdidos, se avisa la primera vez). */
+#define MBOX_N 256
 static struct xhci_trb mbox[MBOX_N];
 static int mbox_n;
+static uint32_t mbox_perdidos;
 static int hid_event(const struct xhci_trb *t);                                      /* 1 = evento de un extremo HID, ya atendido */
 static int cam_event(const struct xhci_trb *t);                                      /* SOMA_178_T480S: 1 = evento del extremo isocrono de la camara */
 static void cam_stop_hook(void);
@@ -117,7 +122,11 @@ static void ev_pump(void)
         wr64(rt, 0x20 + 0x18, xhci_ev_deq_phys(&evr, pgp(PG_EVENT)) | (1u << 3));      /* ERDP + limpiar EHB */
         if (TRB_GET_TYPE(t.d3) == TRB_EV_TRANSFER && (hid_event(&t) || cam_event(&t) || bt_event(&t))) continue;
         if (TRB_GET_TYPE(t.d3) == TRB_EV_PORT_CHG) continue;
-        if (mbox_n == MBOX_N) { for (int i = 1; i < MBOX_N; i++) mbox[i - 1] = mbox[i]; mbox_n--; }
+        if (mbox_n == MBOX_N) {
+            for (int i = 1; i < MBOX_N; i++) mbox[i - 1] = mbox[i];
+            mbox_n--;
+            if (!mbox_perdidos++) kprint("USB: bandeja de eventos llena: se pierde el mas antiguo\n");   /* SOMA_879_ESTABILIDAD */
+        }
         mbox[mbox_n++] = t;
     }
     irq_restore(fl);
