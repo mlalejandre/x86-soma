@@ -151,6 +151,8 @@ struct fb_info { uint32_t w, h, bpp, pitch, active, hw_id; uint64_t phys, backbu
 extern uint32_t (*fb_barrido_espera)(int32_t y0, int32_t y1);
 void fb_sincro(int on);
 int  fb_sincro_activa(void);
+int  fb_juego_activo(void);        /* SOMA_886_GRABAR_60: alguien pidio fb_sincro (una partida en marcha), haya o no barrido */
+uint64_t fb_volcados(void);        /* SOMA_886_GRABAR_60: volcados hechos (fb_present) */
 uint32_t fb_hw_alto(void);
 void fb_get_info(struct fb_info *o);   /* PARCHE 089 */   /* PARCHE 086: libera las capas (opacidad 100 %) */
 void fb_tr_exclude(int32_t x, int32_t y, int32_t w, int32_t h);                /* zona opaca solo en el proximo volcado */

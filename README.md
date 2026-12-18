@@ -880,6 +880,7 @@ Escribir en el disco del sistema ya no para el escritorio: los drivers y el VFS 
 El núcleo propio respeta el filtro de llamadas del proceso (883); ver `docs/PARCHE_883_NP_FILTRO.md`.  <!-- SOMA_883_NP_LOCAL -->
 Los juegos de Neo Geo en .zip se reconocen por todos sus archivos (884); ver `docs/PARCHE_884_NEOGEO_ZIP.md`.  <!-- SOMA_884_NEOGEO_ZIP -->
 Los emuladores vuelcan sin desgarro: el volcado espera al barrido de la pantalla (885); ver `docs/PARCHE_885_SIN_DESGARRO.md`.  <!-- SOMA_885_SIN_DESGARRO -->
+Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver `docs/PARCHE_886_GRABAR_60.md`.  <!-- SOMA_886_GRABAR_60 -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

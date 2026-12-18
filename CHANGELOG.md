@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_886_GRABAR_60 -->
+### Grabar a 60 fps mientras se juega, sin frenar la partida (886)
+- La grabación en H.264 se codifica en uno o dos núcleos reservados, no en el núcleo 0. Con una partida en marcha se graba a 60
+  tramas/s, capturando cada cuadro del juego tras su volcado. `captura fps` llega a 60.
+- En QEMU: la consola pasa de 37 a 47 cuadros/s mientras se graba, y la grabación de 28,7 a 43,3 tramas/s.
 <!-- SOMA_885_SIN_DESGARRO -->
 ### Los emuladores sin desgarro: el volcado espera al barrido de la pantalla (885)
 - Con la gráfica Intel, mientras se juega, el volcado espera a que el panel no esté barriendo las líneas que se copian

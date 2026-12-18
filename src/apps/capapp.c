@@ -15,7 +15,7 @@ enum { B_PHOTO = 1, B_VIDEO, B_AUDIO, B_BOTH, B_DELAY, B_SCALE, B_FPS, B_OPEN };
 struct btn { int id, x, y, w, h; };
 struct lay { int mx, mw, hdr_y, ty, th, px, py, pw, ph, oy, sy; struct btn b[10]; int nb; };
 
-static const uint32_t DELAYS[3] = { 0, 3, 5 }, SCALES[4] = { 1, 2, 3, 4 }, FPSV[4] = { 10, 15, 24, 30 };   /* SOMA_616_GRABACION_HD: 30 */
+static const uint32_t DELAYS[3] = { 0, 3, 5 }, SCALES[4] = { 1, 2, 3, 4 }, FPSV[5] = { 10, 15, 24, 30, 60 };   /* SOMA_616_GRABACION_HD: 30; SOMA_886_GRABAR_60: y 60 */
 static int delay_i = 1, scale_i = 0, fps_i = 3;                /* SOMA_616_GRABACION_HD: por defecto, tamano real a 30 tramas/s */
 static uint64_t last_tick; static uint32_t last_sig = 0xFFFFFFFFu, last_seq_seen;
 static char shown[112]; static uint64_t shown_at;
@@ -205,7 +205,7 @@ int capapp_handle_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32
         case B_BOTH: do_mode(SC_VIDEO | SC_AUDIO); break;
         case B_DELAY: delay_i = (delay_i + 1) % 3; break;
         case B_SCALE: if (in.state != SC_REC) { scale_i = (scale_i + 1) % 4; scrcap_set_options(FPSV[fps_i], SCALES[scale_i]); } break;
-        case B_FPS: if (in.state != SC_REC) { fps_i = (fps_i + 1) % 4; scrcap_set_options(FPSV[fps_i], SCALES[scale_i]); } break;
+        case B_FPS: if (in.state != SC_REC) { fps_i = (fps_i + 1) % 5; scrcap_set_options(FPSV[fps_i], SCALES[scale_i]); } break;
         case B_OPEN:
             if (!in.last[0]) say("Aun no has guardado nada");
             else if (has_ext(in.last, ".png")) gui_open_imgview(in.last);

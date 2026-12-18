@@ -1165,6 +1165,8 @@ uint32_t (*fb_barrido_espera)(int32_t y0, int32_t y1);
 static volatile int fb_sincro_n;
 void fb_sincro(int on) { if (on) __atomic_add_fetch(&fb_sincro_n, 1, __ATOMIC_RELAXED); else if (__atomic_sub_fetch(&fb_sincro_n, 1, __ATOMIC_RELAXED) < 0) fb_sincro_n = 0; }
 int fb_sincro_activa(void) { return fb_sincro_n > 0 && fb_barrido_espera; }
+int fb_juego_activo(void) { return fb_sincro_n > 0; }                 /* SOMA_886_GRABAR_60: hay una partida en marcha */
+uint64_t fb_volcados(void) { return fb_presents; }                    /* SOMA_886_GRABAR_60: cuantos volcados van */
 uint32_t fb_hw_alto(void) { return fb_hw_h; }
 /* las lineas de la pantalla que toca este volcado (las de los rectangulos sucios, en pixeles de la pantalla) y espera a que el
  * barrido no este dentro */

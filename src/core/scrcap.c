@@ -22,6 +22,7 @@
 #include "console.h"
 #include "idt.h"
 #include "smp.h"        /* SOMA_869_GRABAR_NUCLEOS */
+#include "arch.h"       /* SOMA_886_GRABAR_60: arch_pause */
 #include "gui.h"                                                 /* SOMA_614_CAPTURA_BARRA: gui_despierta */
 #include "h264_enc.h"                                              /* SOMA_616_GRABACION_HD */
 #include "mp4_wr.h"
@@ -39,6 +40,8 @@
 static int started;
 static struct scrcap_info G;                  /* lo que ve la interfaz */
 static volatile int rec_on, saving, a_on, a_full, tap_in, busy_shot, quit_req;
+static uint32_t rec_fps = 30;                 /* SOMA_886_GRABAR_60: el de esta grabacion (60 con una partida en marcha) */
+static uint64_t ult_volcado, ult_captura;
 static uint32_t rec_mode, opt_fps = 30, opt_div = 1;   /* SOMA_616_GRABACION_HD: por defecto, tamano real y 30 tramas/s (antes 10 y la mitad) */
 static uint64_t t0, next_frame, fps_t0; static uint32_t fps_n, enc_sum, enc_cnt;
 static uint32_t ow, oh;
@@ -278,8 +281,10 @@ static int hs_reescribe(void *u, uint64_t off, const void *b, uint32_t n)
 }
 /* SOMA_625_AAC */
 static struct aac_enc *hd_aac; static int16_t *hd_abuf; static uint32_t hd_an; static uint8_t *hd_aout;
+static void hc_termina(void);
 static void hd_libera(int borra)
 {
+    hc_termina();                                                 /* SOMA_886_GRABAR_60 */
     if (borra && hs.ruta[0]) { if (hs.usu) (void)unid_borrar(hs.ruta, 0); else if (hs.fs) (void)bigfs_unlink(hs.fs, hs.ruta); }
     if (hs.buf) { kfree(hs.buf); hs.buf = 0; }
     if (he_mem) { kfree(he_mem); he_mem = 0; } he = 0;
@@ -304,6 +309,109 @@ static void hd_aac_trama(void)
 /* SOMA_869_GRABAR_NUCLEOS: los cortes de cada trama, uno en cada nucleo libre (smp_parallel decide cuantos: con la IA o una
  * consola en marcha, menos; con 'cpus 1', solo este). Antes toda la codificacion iba en el nucleo 0, el que pinta el escritorio. */
 static void hd_reparte(void (*fn)(int, int, void *), void *arg, void *ctx) { (void)ctx; smp_parallel(fn, arg); }
+
+/* ================================================================ SOMA_886_GRABAR_60: la codificacion fuera del nucleo 0
+ * Antes, cada trama se codificaba en el hilo de la grabadora (nucleo 0) repartiendo los cortes con smp_parallel: el nucleo 0 quedaba
+ * parado mientras tanto, y con eso el escritorio, el volcado de la consola y el sonido. Ahora, si hay nucleos para reservar
+ * (smp_kjob), el H.264 lo hacen uno o dos nucleos reservados mientras dura la grabacion: el nucleo 0 solo copia la imagen a una de
+ * HC_N ranuras (a trozos repartidos, smp_parallel: unos pocos ms) y despues escribe en el MP4 lo ya codificado. Las ranuras van en
+ * orden: hc_w (capturadas) >= hc_r (codificadas) >= hc_c (escritas). Sin nucleos que reservar, como antes. */
+#define HC_N 3
+struct hc_ranura { uint32_t *px; uint8_t *out; int32_t len; int clave, forzar; uint64_t ms; };
+static struct hc_ranura hc[HC_N];
+static volatile uint32_t hc_w, hc_r, hc_c;
+static volatile int hc_para;
+static int hc_on, hc_nuc = -1, hc_nuc2 = -1;
+static int hc_ult_nucleos;                                         /* la ultima grabacion: nucleos reservados (0 = en el nucleo 0) */
+static uint64_t hc_clave_ms;                                       /* la ultima trama que se pidio clave */
+struct hc_par { void (*fn)(int, int, void *); void *arg; volatile uint32_t seq, hecho; volatile int para; };
+static struct hc_par hc_p;
+static void hc_reparte(void (*fn)(int, int, void *), void *arg, void *ctx)   /* en el nucleo del codificador: la mitad en el otro */
+{
+    struct hc_par *p = (struct hc_par *)ctx;
+    if (hc_nuc2 < 1) { fn(0, 1, arg); return; }
+    p->fn = fn; p->arg = arg;
+    uint32_t s = p->seq + 1u;
+    __atomic_store_n(&p->seq, s, __ATOMIC_RELEASE);
+    fn(0, 2, arg);
+    while (__atomic_load_n(&p->hecho, __ATOMIC_ACQUIRE) != s) arch_pause();
+}
+static void hc_ayudante(int idx, int n, void *a)
+{
+    (void)idx; (void)n;
+    struct hc_par *p = (struct hc_par *)a; uint32_t visto = __atomic_load_n(&p->seq, __ATOMIC_ACQUIRE);
+    for (;;) {
+        uint32_t s = __atomic_load_n(&p->seq, __ATOMIC_ACQUIRE);
+        if (s != visto) { p->fn(1, 2, p->arg); visto = s; __atomic_store_n(&p->hecho, s, __ATOMIC_RELEASE); continue; }
+        if (__atomic_load_n(&p->para, __ATOMIC_ACQUIRE)) break;
+        arch_pause();
+    }
+}
+static void hc_codificador(int idx, int n, void *a)
+{
+    (void)idx; (void)n; (void)a;
+    for (;;) {
+        uint32_t r = hc_r;
+        if (r != __atomic_load_n(&hc_w, __ATOMIC_ACQUIRE)) {
+            struct hc_ranura *x = &hc[r % HC_N]; int clave = 0;
+            x->len = h264e_trama(he, x->px, ow, x->forzar, 0, x->out, he_cap, &clave);
+            x->clave = clave;
+            __atomic_store_n(&hc_r, r + 1u, __ATOMIC_RELEASE);
+            continue;
+        }
+        if (__atomic_load_n(&hc_para, __ATOMIC_ACQUIRE)) break;
+        arch_pause();
+    }
+}
+struct hc_copia { const uint32_t *src; uint32_t st; uint32_t *dst; };
+static void hc_copia_parte(int i, int n, void *a)
+{
+    struct hc_copia *c = (struct hc_copia *)a;
+    uint32_t y0 = oh * (uint32_t)i / (uint32_t)n, y1 = oh * (uint32_t)(i + 1) / (uint32_t)n;
+    for (uint32_t y = y0; y < y1; y++) memcpy(c->dst + (uint64_t)y * ow, c->src + (uint64_t)y * c->st, (size_t)ow * 4u);
+}
+static void hc_libera_ranuras(void)
+{
+    for (int i = 0; i < HC_N; i++) { if (hc[i].px) kfree(hc[i].px); if (hc[i].out) kfree(hc[i].out); hc[i].px = 0; hc[i].out = 0; }
+}
+/* para los nucleos del codificador (despues de que acabe lo que tenga entre manos) */
+static void hc_termina(void)
+{
+    if (!hc_on) return;
+    __atomic_store_n(&hc_para, 1, __ATOMIC_RELEASE);
+    smp_kjob_release(hc_nuc);                                       /* espera a que el codificador salga de su bucle */
+    __atomic_store_n(&hc_p.para, 1, __ATOMIC_RELEASE);
+    if (hc_nuc2 > 0) smp_kjob_release(hc_nuc2);
+    hc_nuc = hc_nuc2 = -1; hc_on = 0;
+    hc_libera_ranuras();
+}
+static int hc_empieza(void)
+{
+    hc_on = 0; hc_w = hc_r = hc_c = 0; hc_para = 0; hc_clave_ms = 0; hc_ult_nucleos = 0;
+    hc_p.seq = hc_p.hecho = 0; hc_p.para = 0;
+    for (int i = 0; i < HC_N; i++) {
+        hc[i].px = (uint32_t *)kmalloc((size_t)ow * oh * 4u); hc[i].out = (uint8_t *)kmalloc(he_cap);
+        if (!hc[i].px || !hc[i].out) { hc_libera_ranuras(); return -1; }
+    }
+    hc_nuc = smp_kjob_reserve();
+    if (hc_nuc < 1) { hc_libera_ranuras(); hc_nuc = -1; return -1; }
+    hc_nuc2 = smp_kjob_reserve();                                   /* el segundo, si lo hay (si no, un nucleo solo) */
+    h264e_cortes(he, 8, hc_reparte, &hc_p);
+    if (hc_nuc2 > 0) smp_kjob_start(hc_nuc2, hc_ayudante, &hc_p);
+    smp_kjob_start(hc_nuc, hc_codificador, 0);
+    hc_on = 1; hc_ult_nucleos = hc_nuc2 > 0 ? 2 : 1;
+    return 0;
+}
+static void hd_escribe(const uint8_t *buf, int32_t r, int clave, uint64_t a)   /* una trama codificada, al MP4 (en el nucleo 0) */
+{
+    if (r < 0) { nskip++; return; }
+    if (clave) hd_clave_ms = a;
+    if (mp4w_video(&hm, buf, (uint32_t)r, nvf ? (uint32_t)(a - hd_ult_ms) : 0, clave)) {
+        pend_stop = 1; setmsg(hm.n >= hm.c.max_tramas ? "Grabacion demasiado larga: se para y se guarda" : "No cabe mas en el disco: se para y se guarda");
+        return;
+    }
+    hd_ult_ms = a; nvf++; vbytes = hm.pos; if (r < 64) ndup++;
+}
 static int hd_empieza(uint32_t mode)
 {
     uint32_t W = fb_get_width(), H = fb_get_height(), d = opt_div;
@@ -311,7 +419,7 @@ static int hd_empieza(uint32_t mode)
     ow = (W / d) & ~1u; oh = (H / d) & ~1u;
     if (ow < 16 || oh < 16) return -19;
     for (uint32_t i = 0; i < sizeof hs; i++) ((uint8_t *)&hs)[i] = 0;
-    uint32_t maxf = opt_fps * 3600u * HD_HORAS + 64u, maxa = (uint32_t)((uint64_t)ARATE * 3600u * HD_HORAS / AAC_TRAMA + 64u);   /* SOMA_625_AAC: tramas AAC */
+    uint32_t maxf = rec_fps * 3600u * HD_HORAS + 64u, maxa = (uint32_t)((uint64_t)ARATE * 3600u * HD_HORAS / AAC_TRAMA + 64u);   /* SOMA_625_AAC: tramas AAC */
     he_mem = kmalloc((size_t)h264e_tam(ow, oh)); he_cap = h264e_max_trama(ow, oh); he_out = (uint8_t *)kmalloc(he_cap);
     hm_mem = kmalloc((size_t)mp4w_tam_indices(maxf, maxa)); hs.buf = (uint8_t *)kmalloc(HD_BUF);
     a_tmp = (int16_t *)kmalloc(ACH_SAMP * 2u);
@@ -323,6 +431,7 @@ static int hd_empieza(uint32_t mode)
     he = h264e_init(he_mem, ow, oh, HD_QP, 0x7FFFFFFFu);
     if (!he) { hd_libera(0); return -22; }
     h264e_cortes(he, 8, hd_reparte, 0);                          /* SOMA_869_GRABAR_NUCLEOS: 8 cortes (sirve con cualquier numero de nucleos) */
+    (void)hc_empieza();                                          /* SOMA_886_GRABAR_60: en nucleos reservados, si los hay */
     /* el archivo: Mi unidad (Videos) si hay pendrive de SOMA; si no, /capturas del almacen */
     const char *ext = ".mp4";                                   /* SOMA_625_AAC: con sonido tambien (AAC) */
     hs.usu = acceso_usuario();
@@ -372,20 +481,52 @@ static void hd_trama(void)
     int clave = 0, forzar = !nvf || a - hd_clave_ms >= HD_CLAVE_MS;
     int32_t r = h264e_trama(he, src, st, forzar, 0, he_out, he_cap, &clave);
     if (r < 0) { nskip++; return; }
-    if (clave) hd_clave_ms = a;
-    if (mp4w_video(&hm, he_out, (uint32_t)r, nvf ? (uint32_t)(a - hd_ult_ms) : 0, clave)) {
-        pend_stop = 1; setmsg(hm.n >= hm.c.max_tramas ? "Grabacion demasiado larga: se para y se guarda" : "No cabe mas en el disco: se para y se guarda");
-        return;
-    }
-    hd_ult_ms = a; nvf++; vbytes = hm.pos; if (r < 64) ndup++;
+    hd_escribe(he_out, r, clave, a);                              /* SOMA_886_GRABAR_60 */
+    if (pend_stop) return;
     hd_audio(0);
     uint64_t b = timer_get_uptime_ms();
     enc_sum += (uint32_t)(b - a); enc_cnt++; fps_n++;
     if (!fps_t0) fps_t0 = b;
     if (b - fps_t0 >= 1000) { G.fps_x10 = (uint32_t)((uint64_t)fps_n * 10000u / (b - fps_t0)); fps_n = 0; fps_t0 = b; }
 }
+/* SOMA_886_GRABAR_60: con la tuberia. Recoge (en orden) lo ya codificado y lo escribe; despues, si toca, captura otra trama */
+static void hd_recoge(void)
+{
+    while (hc_c != __atomic_load_n(&hc_r, __ATOMIC_ACQUIRE)) {
+        struct hc_ranura *x = &hc[hc_c % HC_N];
+        uint64_t b0 = timer_get_uptime_ms();
+        hd_escribe(x->out, x->len, x->clave, x->ms);
+        __atomic_store_n(&hc_c, hc_c + 1u, __ATOMIC_RELEASE);
+        uint64_t b = timer_get_uptime_ms();
+        enc_sum += (uint32_t)(b - b0); enc_cnt++; fps_n++;
+        if (!fps_t0) fps_t0 = b;
+        if (b - fps_t0 >= 1000) { G.fps_x10 = (uint32_t)((uint64_t)fps_n * 10000u / (b - fps_t0)); fps_n = 0; fps_t0 = b; }
+        if (pend_stop) return;
+    }
+    hd_audio(0);
+}
+static void hd_captura(void)
+{
+    uint64_t a = timer_get_uptime_ms();
+    uint32_t W = fb_get_width(), H = fb_get_height(), d = opt_div;
+    const volatile uint32_t *fbp = fb_get_buffer();
+    if (!fb_is_active() || !fbp || (W / d & ~1u) != ow || (H / d & ~1u) != oh) { nskip++; return; }   /* cambio de resolucion */
+    if (hc_w - __atomic_load_n(&hc_c, __ATOMIC_ACQUIRE) >= HC_N) { nskip++; return; }   /* el codificador no da abasto: esta se pierde */
+    struct hc_ranura *x = &hc[hc_w % HC_N];
+    if (d > 1) scrcap_box((const uint32_t *)fbp, W, ow, oh, d, x->px);
+    else { struct hc_copia c = { (const uint32_t *)fbp, W, x->px }; smp_parallel(hc_copia_parte, &c); }
+    x->ms = a; x->forzar = hc_w == 0 || a - hc_clave_ms >= HD_CLAVE_MS;
+    if (x->forzar) hc_clave_ms = a;
+    __atomic_store_n(&hc_w, hc_w + 1u, __ATOMIC_RELEASE);
+}
 static int hd_guarda(char *used, uint32_t max)
 {
+    if (hc_on) {                                                  /* SOMA_886_GRABAR_60: lo que quede por codificar y escribir */
+        uint64_t lim = timer_get_uptime_ms() + 3000;
+        while (hc_r != hc_w && timer_get_uptime_ms() < lim) thread_sleep(1);
+        pend_stop = 0; hd_recoge(); pend_stop = 0;
+        hc_termina();
+    }
     uint64_t fin = timer_get_uptime_ms();
     if (nvf < 1) { hd_libera(1); return -61; }
     if (rec_mode & SC_AUDIO) { a_on = 1; a_pad((fin - t0) * (ARATE / 1000u)); }
@@ -412,6 +553,8 @@ static int start_now(uint32_t mode)
     if (!(mode & (SC_VIDEO | SC_AUDIO))) return -22;
     if (!bigfs_sys(&(int){0}) && !((mode & SC_VIDEO) && opt_hd && acceso_usuario())) { return -19; }   /* SOMA_616: en HD basta Mi unidad */
     v_free(); a_free(); a_full = 0; a_on = 0; G.frames = 0;
+    rec_fps = opt_fps;                                           /* SOMA_886_GRABAR_60: con una partida en marcha, 60 (cada cuadro del juego) */
+    if (fb_juego_activo() && rec_fps < 60 && opt_hd) rec_fps = 60;
     if ((mode & SC_VIDEO) && opt_hd) {                       /* SOMA_616_GRABACION_HD */
         if ((mode & SC_AUDIO) && !audio_sys_available()) { mode &= ~SC_AUDIO; setmsg("No hay salida de audio: se graba solo la imagen"); }
         int r = hd_empieza(mode); if (r < 0) return r;
@@ -425,6 +568,7 @@ static int start_now(uint32_t mode)
     rec_mode = mode; scrcap_rs_reset(&rs, 0); rs.rate = 0;
     level_peak = 0; tap_calls = 0; enc_sum = enc_cnt = 0; fps_t0 = 0; fps_n = 0; G.fps_x10 = 0;
     t0 = timer_get_uptime_ms(); next_frame = t0;
+    ult_volcado = 0; ult_captura = 0;
     if (mode & SC_AUDIO) a_on = 1;
     if (mode & SC_VIDEO) rec_on = 1; else rec_on = 2;                        /* 2 = solo audio */
     return 0;
@@ -555,7 +699,7 @@ void scrcap_info_get(struct scrcap_info *o)
     G.mode = rec_on || saving ? rec_mode : 0;
     G.wait_ms = (pend_start && pend_start_at > now) ? (uint32_t)(pend_start_at - now) : (pend_shot && pend_shot_at > now) ? (uint32_t)(pend_shot_at - now) : 0;
     G.rec_ms = (rec_on || saving) ? (uint32_t)(now - t0) : 0;
-    G.w = ow; G.h = oh; G.fps = opt_fps; G.div = opt_div; G.frames = nvf; G.dup = ndup; G.skipped = nskip;
+    G.w = ow; G.h = oh; G.fps = (rec_on || saving) ? rec_fps : opt_fps;   /* SOMA_886 */ G.div = opt_div; G.frames = nvf; G.dup = ndup; G.skipped = nskip;
     G.enc_ms = enc_cnt ? enc_sum / enc_cnt : 0; G.bytes = vbytes + apos * 2u; G.audio_ms = (uint32_t)(apos / (ARATE / 1000u));
     G.level = level_peak; level_peak = level_peak > 600 ? level_peak - level_peak / 8 : 0;
     G.audio_calls = tap_calls; G.audio_rate = tap_rate; G.busy_shot = busy_shot;
@@ -571,7 +715,7 @@ int scrcap_estado(uint32_t *rec_ms)                            /* SOMA_614_CAPTU
 void scrcap_set_options(uint32_t fps, uint32_t div)
 {
     if (rec_on || saving) return;
-    if (fps >= 1 && fps <= 30) opt_fps = fps;
+    if (fps >= 1 && fps <= 60) opt_fps = fps;                   /* SOMA_886_GRABAR_60: hasta 60 (antes 30) */
     if (div >= 1 && div <= 4) opt_div = div;
 }
 
@@ -635,10 +779,25 @@ static void daemon_main(void *arg)
             setmsg("Guardando..."); gui_despierta(); int r = scrcap_stop(0, name, sizeof name);
             report((rec_mode & SC_VIDEO) ? "Video" : "Audio", r, name);
         }
-        if (rec_on == 1) {
+        if (rec_on == 1 && hd_on && hc_on) {
+            /* SOMA_886_GRABAR_60: con la tuberia. Con una partida en marcha (fb_juego_activo) se captura justo despues de cada volcado
+             * (el que trae el cuadro nuevo del juego), hasta rec_fps por segundo: cada cuadro del juego una vez, sin repetidos ni
+             * saltos por ir con otro reloj. Sin partida, con el reloj, como antes */
+            hd_recoge();
+            uint32_t periodo = 1000u / rec_fps;
+            uint64_t v = fb_volcados(), t = timer_get_uptime_ms();
+            if (fb_juego_activo()) {
+                if (v != ult_volcado && t + 1 >= ult_captura + periodo) { ult_volcado = v; ult_captura = t; hd_captura(); }
+                thread_sleep(1);
+            } else {
+                if (t >= next_frame) { hd_captura(); next_frame += periodo; if (next_frame + periodo < t) next_frame = t; }
+                uint64_t w = next_frame > timer_get_uptime_ms() ? next_frame - timer_get_uptime_ms() : 0;
+                thread_sleep(w > 5 ? 5 : (uint32_t)(w ? w : 1));
+            }
+        } else if (rec_on == 1) {
             if (now >= next_frame) {
                 if (hd_on) hd_trama(); else grab_frame();          /* SOMA_616_GRABACION_HD */
-                uint32_t period = 1000u / opt_fps; uint64_t after = timer_get_uptime_ms();
+                uint32_t period = 1000u / rec_fps; uint64_t after = timer_get_uptime_ms();
                 next_frame += period; if (next_frame + period < after) next_frame = after;
             }
             uint64_t w = next_frame > timer_get_uptime_ms() ? next_frame - timer_get_uptime_ms() : 0;
@@ -680,6 +839,8 @@ static void status_text(char *o, uint32_t max, uint32_t *p)
     ap_s(o, max, p, "\n  video: "); ap_d(o, max, p, i.w); ap_s(o, max, p, "x"); ap_d(o, max, p, i.h); ap_s(o, max, p, ", tramas "); ap_d(o, max, p, i.frames);
     ap_s(o, max, p, " (repetidas "); ap_d(o, max, p, i.dup); ap_s(o, max, p, ", perdidas "); ap_d(o, max, p, i.skipped); ap_s(o, max, p, "), ritmo "); ap_d(o, max, p, i.fps_x10 / 10u); ap_s(o, max, p, ","); ap_d(o, max, p, i.fps_x10 % 10u);
     ap_s(o, max, p, " /s, "); ap_d(o, max, p, i.enc_ms); ap_s(o, max, p, " ms por trama");
+    if (opt_hd) { ap_s(o, max, p, hc_ult_nucleos ? ", codifica en " : ", codifica en el nucleo 0");   /* SOMA_886_GRABAR_60 */
+                  if (hc_ult_nucleos) { ap_d(o, max, p, (uint64_t)hc_ult_nucleos); ap_s(o, max, p, hc_ult_nucleos == 1 ? " nucleo reservado" : " nucleos reservados"); } }
     ap_s(o, max, p, "\n  audio interno: "); ap_d(o, max, p, i.audio_ms); ap_s(o, max, p, " ms guardados, porciones "); ap_d(o, max, p, i.audio_calls); ap_s(o, max, p, ", frecuencia vista "); ap_d(o, max, p, i.audio_rate); ap_s(o, max, p, " Hz, nivel "); ap_d(o, max, p, i.level);
     ap_s(o, max, p, "\n  memoria usada: "); ap_d(o, max, p, i.bytes / 1024u); ap_s(o, max, p, " KiB");
     if (i.last[0]) { ap_s(o, max, p, "\n  ultimo archivo: "); ap_s(o, max, p, i.last); }
@@ -734,7 +895,7 @@ int scrcap_command(const char *args, char *out, uint32_t max)
     else if (seq(sub, "fps") || seq(sub, "escala")) {
         tok(&q, a1, sizeof a1); uint32_t v = num(a1);
         if (rec_on) ap_s(out, max, &p, "captura: para la grabacion antes de cambiar ajustes");
-        else if (seq(sub, "fps")) { if (v < 1 || v > 30) ap_s(out, max, &p, "uso: captura fps 1..30"); else { scrcap_set_options(v, opt_div); ap_s(out, max, &p, "captura: tramas por segundo cambiado"); } }
+        else if (seq(sub, "fps")) { if (v < 1 || v > 60) ap_s(out, max, &p, "uso: captura fps 1..60 (con una partida en marcha se graba a 60)"); else { scrcap_set_options(v, opt_div); ap_s(out, max, &p, "captura: tramas por segundo cambiado"); } }
         else { if (v < 1 || v > 4) ap_s(out, max, &p, "uso: captura escala 1..4 (1 = tamano completo, 2 = mitad...)"); else { scrcap_set_options(opt_fps, v); ap_s(out, max, &p, "captura: escala cambiada"); } }
     } else if (seq(sub, "formato")) {                                     /* SOMA_616_GRABACION_HD */
         tok(&q, a1, sizeof a1);
