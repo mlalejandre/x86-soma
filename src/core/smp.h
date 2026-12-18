@@ -40,7 +40,9 @@ int  smp_user_free_fisicos(void);      /* SOMA_361: libres en nucleos fisicos di
 int  smp_smt_shift(void);              /* SOMA_361: bits de hilo SMT en el ID de LAPIC (0 = sin SMT) */
 int  smp_user_start(uint64_t cr3, uint64_t rip, uint64_t rsp, uint64_t arg, uint64_t exit_rip, uint32_t owner, uint64_t fs);   /* SOMA_329: fs = base de FS */
 int  smp_user_poll(int core, uint32_t owner, int64_t *status);
-void smp_user_kill_owner(uint32_t owner);
+int  smp_user_kill_owner(uint32_t owner);   /* SOMA_878: devuelve cuantos hilos no se detuvieron */
+void smp_tlb_proceso(uint64_t as);          /* SOMA_878_TLB_PROCESO: tras quitar paginas de `as`, vaciar la TLB de sus hilos */
+uint32_t smp_tlb_vaciados(void);
 int  smp_user_fault(uint64_t vector, uint64_t rip, uint64_t cr2);
 /* SOMA_867_HILOS_MEMORIA: fallos de pagina de los hilos de calculo, servidos por el nucleo 0 (ver smp.c) */
 int  smp_user_pf(uint64_t cr2, uint64_t err);            /* en el secundario: 1 = servido (reintentar), 0 = no (termina) */

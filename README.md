@@ -872,6 +872,7 @@ Python en su propio núcleo: con un programa acaparando la CPU, el escritorio de
 Los hilos de cálculo empiezan con los registros SIMD limpios: ya no ven los de otro proceso (875); ver `docs/PARCHE_875_SIMD_LIMPIO.md`.  <!-- SOMA_875_SIMD_LIMPIO -->
 Los marcos de la reserva alta se ponen a cero antes de entrar en las tablas del proceso (876); ver `docs/PARCHE_876_MARCO_LIMPIO.md`.  <!-- SOMA_876_MARCO_LIMPIO -->
 El núcleo lee una sola vez lo que escriben los procesos aislados antes de validarlo (877); ver `docs/PARCHE_877_LECTURA_UNICA.md`.  <!-- SOMA_877_LECTURA_UNICA -->
+Quitar una página a un proceso vacía la TLB de los núcleos donde corren sus hilos (878); ver `docs/PARCHE_878_TLB_PROCESO.md`.  <!-- SOMA_878_TLB_PROCESO -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

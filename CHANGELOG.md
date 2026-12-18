@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_878_TLB_PROCESO -->
+### Quitar páginas a un proceso con hilos en otros núcleos (878)
+- `vmm_as_unmap` vacía la TLB de los núcleos secundarios que ejecutan hilos de ese proceso (IPI `0xF2`) antes de devolver el
+  marco. Antes el hilo podía seguir usando un marco ya devuelto. Un hilo que no se detiene al morir el proceso deja su memoria sin
+  liberar en vez de liberarla en uso. Prueba nueva en `sbx test`.
 <!-- SOMA_877_LECTURA_UNICA -->
 ### Una sola lectura de lo que escribe el proceso aislado (877)
 - Revisión de dobles lecturas de memoria compartida con procesos de ring 3. El tope del tamaño de la partida de los emuladores

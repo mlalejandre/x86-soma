@@ -12,6 +12,7 @@ uint64_t timer_get_uptime_ms(void);
 static struct sbx_stats st;
 uint32_t sbx_reserve_override;   /* solo pruebas: si no es 0, sustituye a SBX_RESERVE_FRAMES */
 int sbx_hilos_override;          /* SOMA_867_HILOS_MEMORIA, solo pruebas: may_thr de sbx_run (hilos de calculo) */
+volatile int sbx_ultimo_idx = -1; /* SOMA_878_TLB_PROCESO, solo pruebas: el proceso de la ultima sbx_run con hilos */
 static int validate_reply(struct sbx_call *c, struct uregion *out, struct uregion *heap);
 void sbx_get_stats(struct sbx_stats *s) { *s = st; }
 
@@ -157,6 +158,7 @@ static int sbx_run_impl(struct sbx_call *c, const void *elf, size_t elf_len, uin
         thread_sleep(5);
     }
     if (idx < 0) { st.spawn_fail++; return SBX_E_SPAWN; }
+    if (sbx_hilos_override) sbx_ultimo_idx = idx;            /* SOMA_878_TLB_PROCESO */
     struct sbx_pa pa = { c, prog, arg };                     /* SOMA_364_CHAT_VIVO */
     c->exit_code = usermode_wait_cancel_cb(idx, cancel, prog ? sbx_pa_cb : 0, &pa);
     uint64_t dt = timer_get_uptime_ms() - t0;

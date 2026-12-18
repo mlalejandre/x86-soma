@@ -1023,7 +1023,7 @@ static int marco_limpio(struct uproc *up, uintptr_t f)
     if (vmm_as_map_nucleo(up->as, USER_RASPA_VA, f, VMM_FLAG_PRESENT | VMM_FLAG_WRITABLE | VMM_FLAG_NX) != 0) return -1;
     __asm__ volatile ("invlpg (%0)" : : "r"(USER_RASPA_VA) : "memory");
     volatile uint64_t *z = (volatile uint64_t *)(uintptr_t)USER_RASPA_VA; for (int q = 0; q < 512; ++q) z[q] = 0;
-    (void)vmm_as_unmap(up->as, USER_RASPA_VA);
+    (void)vmm_as_unmap_nucleo(up->as, USER_RASPA_VA);          /* SOMA_878_TLB_PROCESO: sin IPI a los secundarios */
     __asm__ volatile ("invlpg (%0)" : : "r"(USER_RASPA_VA) : "memory");
     return 0;
 }
@@ -1167,10 +1167,17 @@ void arch_thread_cleanup(struct tcb *t)
     if (!up->finished) up->exit_code = USER_EXIT_KILLED;       /* matado desde fuera (thread_kill) */
     if (up->audio) { audio_sys_owner_died(up->tid); up->audio = 0; }
     if (up->fb) { fb_user_end(); up->fb = 0; }
-    smp_user_kill_owner(up->tid);                              /* SOMA_244_HILOS: antes de destruir sus tablas de paginas */
-    free_pages(up);
-    up->nregions = 0;                                          /* PARCHE 138: regiones prestadas: las libera su dueno (sandbox.c) */
-    vmm_as_destroy(up->as); up->as = 0;                        /* nunca esta cargado: este hilo ya no es el actual */
+    if (smp_user_kill_owner(up->tid) == 0) {                   /* SOMA_244_HILOS: antes de destruir sus tablas de paginas */
+        free_pages(up);
+        up->nregions = 0;                                      /* PARCHE 138: regiones prestadas: las libera su dueno (sandbox.c) */
+        vmm_as_destroy(up->as);                                /* nunca esta cargado: este hilo ya no es el actual */
+    } else {
+        /* SOMA_878_TLB_PROCESO: un hilo sigue corriendo con estas tablas en otro nucleo: sus marcos y tablas se pierden (no vuelven
+         * al PMM). Liberarlos dejaria a ese hilo escribiendo en memoria que ya seria de otro. */
+        up->nregions = 0; up->npages = 0;
+        kprint("usermode: hilo sin detener: la memoria del proceso no se libera\n");
+    }
+    up->as = 0;
     up->end_ms = timer_get_uptime_ms();
     up->state = 2;
 }

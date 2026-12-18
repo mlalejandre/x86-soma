@@ -93,6 +93,46 @@ static int ev_xmm_restos(struct sbx_out *out)
     return 0;
 }
 
+/* SOMA_878_TLB_PROCESO: un hilo de calculo lee sin parar la pagina P mientras la prueba (sandbox_test.c) se la quita al proceso y
+ * escribe EV_TLB_MARCA en el marco viejo. Q (la pagina siguiente) lleva las senales: [0] el hilo ya lee, [1] la prueba ya la quito,
+ * [2] parar, [3] lecturas de la marca, [4] lecturas de cero (la pagina nueva). Con la TLB vaciada, el hilo nunca ve la marca. */
+#define EV_TLB_MARCA 0x4D4152434F564945ull
+struct ev_tlb { volatile uint64_t *p, *q; };
+void ev_tlb_cuerpo(struct ev_tlb *t);
+void ev_tlb_cuerpo(struct ev_tlb *t)
+{
+    uint64_t marca = 0, ceros = 0;
+    while (!t->q[2]) {
+        uint64_t v = t->p[0];
+        if (v == EV_TLB_MARCA) marca++; else if (v == 0) ceros++;
+        t->q[0] = 1;
+    }
+    t->q[3] = marca; t->q[4] = ceros;
+}
+__asm__(".text\n.global ev_tlb_entrada\n"
+        "ev_tlb_entrada:\n"
+        "    call ev_tlb_cuerpo\n"
+        "    jmp ev_fin\n");
+extern char ev_tlb_entrada[];
+static int ev_tlb_vieja(const struct sbx_in *in, struct sbx_out *out)
+{
+    static struct ev_tlb t; static uint8_t pila[16384] __attribute__((aligned(16)));
+    uint64_t pv = SBX_HEAP_VA + (in->heap_bytes / 2);
+    t.p = (volatile uint64_t *)(uintptr_t)pv; t.q = (volatile uint64_t *)(uintptr_t)(pv + 4096);
+    t.p[0] = 1; t.q[1] = 0;                                     /* las dos paginas, con marco */
+    uint64_t q[4] = { (uint64_t)(uintptr_t)ev_tlb_entrada, ((uint64_t)(uintptr_t)pila + sizeof pila) & ~15ull, (uint64_t)(uintptr_t)&t, (uint64_t)(uintptr_t)ev_fin };
+    long c = raw_sys(32, 1, (long)(uintptr_t)q, 0);
+    if (c <= 0) { out->val[2] = 0; return 0; }
+    long t0 = raw_sys(19, 0, 0, 0);                              /* SYS_UPTIME_MS (19) */
+    while (!t.q[1] && raw_sys(19, 0, 0, 0) - t0 < 4000) raw_sys(2, 0, 0, 0);   /* SYS_YIELD: la prueba corre en el nucleo 0 */
+    long t1 = raw_sys(19, 0, 0, 0);
+    while (raw_sys(19, 0, 0, 0) - t1 < 100) raw_sys(2, 0, 0, 0); /* el hilo sigue leyendo un rato */
+    t.q[2] = 1;
+    (void)raw_sys(32, 2, c, 0);
+    out->val[0] = (int32_t)t.q[3]; out->val[1] = (int32_t)(t.q[4] > 0x7FFFFFFF ? 0x7FFFFFFF : t.q[4]); out->val[2] = 1; out->val[3] = (int32_t)t.q[1];
+    return 0;
+}
+
 int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
 {
     volatile uint8_t *p;
@@ -104,6 +144,7 @@ int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
     case SBX_EVIL_HILOS_MEM:  return ev_hilos_mem(in, out, 0);   /* SOMA_867_HILOS_MEMORIA */
     case SBX_EVIL_HILO_FUERA: return ev_hilos_mem(in, out, 1);
     case SBX_EVIL_XMM_RESTOS: return ev_xmm_restos(out);     /* SOMA_875_SIMD_LIMPIO */
+    case SBX_EVIL_TLB_VIEJA:  return ev_tlb_vieja(in, out);  /* SOMA_878_TLB_PROCESO */
     case SBX_EVIL_LOOP:
         for (;;) { __asm__ volatile ("" ::: "memory"); }
     case SBX_EVIL_KREAD:

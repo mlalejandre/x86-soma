@@ -36,6 +36,7 @@
 #define SMP_IST_NMI (16 * 1024)     /* SOMA_389_NUCLEO: IST2 (NMI) e IST3 (#MC) de cada nucleo; la IDT es comun y las pide */
 #define WAKE_VECTOR 0xF0
 #define KICK_VECTOR 0xF1           /* SOMA_244_HILOS: parar un hilo de usuario */
+#define TLB_VECTOR  0xF2           /* SOMA_878_TLB_PROCESO: olvidar las traducciones del proceso que ejecuta */
 #define AVISO_VECTOR 67            /* SOMA_870_NAVEGADOR_NUCLEOS: al nucleo 0, un hilo de calculo ha pedido una pagina (idt.c) */
 #define SPIN_BEFORE_HLT 400            /* pausas antes de dormir: dos volcados seguidos no pagan el despertar */
 
@@ -161,6 +162,21 @@ __asm__(
     "    popq %rax\n"
     "    iretq\n"
 
+    /* SOMA_878_TLB_PROCESO: el nucleo 0 ha quitado paginas del proceso que corre aqui: vaciar la TLB (smp_tlb_ipi) y EOI. Puede
+     * llegar en ring 3 o en ring 0 (en la espera de una llamada, con sti; mwait): guarda todos los registros que C puede tocar. */
+    ".global smp_tlb_stub\n"
+    "smp_tlb_stub:\n"
+    "    pushq %rax\n    pushq %rcx\n    pushq %rdx\n    pushq %rsi\n    pushq %rdi\n"
+    "    pushq %r8\n    pushq %r9\n    pushq %r10\n    pushq %r11\n    pushq %rbp\n"
+    "    movq %rsp, %rbp\n"
+    "    andq $-16, %rsp\n"
+    "    cld\n"
+    "    call smp_tlb_ipi\n"
+    "    movq %rbp, %rsp\n"
+    "    popq %rbp\n    popq %r11\n    popq %r10\n    popq %r9\n    popq %r8\n"
+    "    popq %rdi\n    popq %rsi\n    popq %rdx\n    popq %rcx\n    popq %rax\n"
+    "    iretq\n"
+
     /* SOMA_244_HILOS: int64_t smp_user_enter(struct ujob *j): guarda el contexto del nucleo y salta a ring 3 con el CR3 del
      * proceso (j->cr3), en j->rip con la pila j->rsp y rdi = j->arg. Vuelve por smp_user_resume(j, estado). */
     ".global smp_user_enter, smp_user_resume\n"
@@ -189,7 +205,7 @@ __asm__(
 
 extern const uint8_t smp_tramp_start[], smp_tramp_end[], smp_tr_jmp32[], smp_tr_cr3[], smp_tr_jmp64[], smp_tr_entry[];
 extern const uint8_t smp_tr_gdt[], smp_tr_gdtbase[], smp_tr_pm32[], smp_tr_lm64[];
-extern void smp_ap_entry64(void), smp_wake_stub(void), smp_kick_stub(void);
+extern void smp_ap_entry64(void), smp_wake_stub(void), smp_kick_stub(void), smp_tlb_stub(void);   /* SOMA_878 */
 extern uint64_t gdt64[];
 void smp_ap_main(uint64_t idx);
 
@@ -402,6 +418,7 @@ void smp_init(void)
     smp_eoi_mmio = (uint64_t)apic_lapic_mmio() + 0xB0;
     idt_set_vector(WAKE_VECTOR, smp_wake_stub);
     idt_set_vector(KICK_VECTOR, smp_kick_stub);              /* SOMA_244_HILOS */
+    idt_set_vector(TLB_VECTOR, smp_tlb_stub);                /* SOMA_878_TLB_PROCESO */
     build_tramp();
     int n = 1;
     for (int i = 0; i < a->nlapic && n < SMP_MAX; i++) {
@@ -537,6 +554,50 @@ static struct ujob *this_ujob(void)
  * hilo termina con el fallo, como antes). Servida, vuelve a ejecutar la instruccion. Un fallo con la pagina presente (permisos) ni
  * se pide. Las tablas solo las cambia el nucleo 0 y solo para anadir entradas, y la TLB no guarda las ausentes: el invlpg de aqui
  * es por prudencia. */
+/* ================================================================ SOMA_878_TLB_PROCESO: quitar paginas de un proceso con hilos fuera
+ * Hasta ahora las tablas de un proceso solo crecian mientras sus hilos corrian en los secundarios (867), y la TLB no guarda las
+ * entradas ausentes. Quitar una pagina (sandbox.c, svc_trim; y lo que venga: servicios aislados con nucleo propio) dejaba la
+ * traduccion vieja en la TLB del secundario: el hilo podia seguir leyendo y escribiendo un marco ya devuelto al PMM, que quiza era
+ * ya de otro proceso. Ahora vmm_as_unmap llama a smp_tlb_proceso: cada secundario que ejecuta un hilo de ese espacio recibe un IPI
+ * (TLB_VECTOR), recarga CR3 y contesta; el nucleo 0 espera las respuestas antes de devolver el marco. Con IF=0 el secundario solo
+ * espera en un sitio (el fallo de pagina pedido al 0, mas abajo), y alli mira tambien si hay vaciado pendiente. */
+static volatile uint32_t g_tlb_pide[SMP_MAX], g_tlb_hecho[SMP_MAX];
+static volatile uint32_t g_tlb_vaciados;                 /* para `cpus` y las pruebas */
+static void tlb_atiende(int c)
+{
+    uint32_t p = __atomic_load_n(&g_tlb_pide[c], __ATOMIC_ACQUIRE);
+    if (p == __atomic_load_n(&g_tlb_hecho[c], __ATOMIC_ACQUIRE)) return;
+    uint64_t c3; __asm__ volatile ("mov %%cr3, %0\n mov %0, %%cr3" : "=r"(c3) : : "memory");   /* las paginas del proceso no son globales */
+    __atomic_store_n(&g_tlb_hecho[c], p, __ATOMIC_RELEASE);
+}
+void smp_tlb_ipi(void)
+{
+    uint32_t id = apic_this_id();
+    for (int c = 1; c < g_ncpu; c++) if (g_slot[c].apic_id == id) { tlb_atiende(c); break; }
+    if (smp_eoi_x2) wrmsr_(0x80B, 0); else *(volatile uint32_t *)(uintptr_t)smp_eoi_mmio = 0;
+}
+/* En el nucleo 0, despues de cambiar las tablas del espacio `as`: espera a que ningun secundario conserve traducciones viejas. Solo
+ * el nucleo 0 pone hilos en marcha (state 0 -> 1) y no lo hace mientras esta aqui; el secundario pasa a 2 despues de cargar el CR3
+ * del nucleo, que ya vacia la TLB: un hilo que termina tampoco hace falta esperarlo. */
+void smp_tlb_proceso(uint64_t as)
+{
+    if (!as || __atomic_load_n(&g_user_cores, __ATOMIC_SEQ_CST) == 0) return;
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);                 /* la entrada borrada, antes que el aviso */
+    for (int c = 1; c < g_ncpu; c++) {
+        struct ujob *j = &g_ujob[c];
+        if (ujob_estado(c) != 1 || j->cr3 != as) continue;
+        uint32_t p = __atomic_add_fetch(&g_tlb_pide[c], 1, __ATOMIC_SEQ_CST);
+        apic_send_ipi(g_slot[c].apic_id, TLB_VECTOR);
+        uint64_t end = rdtsc_() + us_ticks(100000);
+        while (__atomic_load_n(&g_tlb_hecho[c], __ATOMIC_ACQUIRE) != p && ujob_estado(c) == 1) {
+            if (rdtsc_() > end) { kprint("SMP: un nucleo no vacio su TLB a tiempo\n"); break; }
+            __asm__ volatile ("pause");
+        }
+        __atomic_add_fetch(&g_tlb_vaciados, 1, __ATOMIC_RELAXED);
+    }
+}
+uint32_t smp_tlb_vaciados(void) { return g_tlb_vaciados; }
+
 static volatile int g_pf_pend;                           /* pedidos sin servir (para que mirar sea casi gratis) */
 static volatile uint32_t g_pf_servidos;                  /* contador para `cpus` */
 int smp_user_pf(uint64_t cr2, uint64_t err)
@@ -555,6 +616,7 @@ int smp_user_pf(uint64_t cr2, uint64_t err)
             if (__atomic_compare_exchange_n(&j->pf_estado, &uno, 0, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) __atomic_sub_fetch(&g_pf_pend, 1, __ATOMIC_SEQ_CST);
             smp_user_resume(j, -4000);
         }
+        tlb_atiende((int)(j - g_ujob));                      /* SOMA_878_TLB_PROCESO: aqui IF=0: el IPI no entraria */
         __asm__ volatile ("pause");
     }
     j->pf_estado = 0;
@@ -685,9 +747,10 @@ int smp_user_poll(int c, uint32_t owner, int64_t *st)
 }
 void smp_user_info(int c, int *vec, uint64_t *rip, uint64_t *cr2) { if (c > 0 && c < SMP_MAX) { *vec = g_ujob[c].fault_vec; *rip = g_ujob[c].fault_rip; *cr2 = g_ujob[c].fault_cr2; } }
 /* Para (y libera) todos los hilos de un dueno: el proceso termina. Espera hasta 200 ms a cada uno. */
-void smp_user_kill_owner(uint32_t owner)
+int smp_user_kill_owner(uint32_t owner)
 {
-    if (g_user_cores == 0) return;
+    int quedan = 0;                                                  /* SOMA_878_TLB_PROCESO */
+    if (g_user_cores == 0) return 0;
     for (int c = 1; c < g_ncpu; c++) {
         struct ujob *j = &g_ujob[c];
         if (j->state == 0 || j->owner != owner) continue;
@@ -698,8 +761,9 @@ void smp_user_kill_owner(uint32_t owner)
             delay_us(50);
         }
         if (j->state == 2) { int64_t st; (void)smp_user_poll(c, owner, &st); }
-        else kprint("SMP: un hilo de usuario no se detuvo (el nucleo queda fuera de servicio)\n");
+        else { kprint("SMP: un hilo de usuario no se detuvo (el nucleo queda fuera de servicio)\n"); quedan++; }
     }
+    return quedan;
 }
 
 /* ================================================================ SOMA_871_NUCLEO_PROPIO: un proceso con su propio nucleo

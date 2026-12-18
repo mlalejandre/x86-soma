@@ -27,6 +27,30 @@ int browser_prueba_cerrado(void);                           /* SOMA_318_NAVEGADO
 uint64_t timer_get_uptime_ms(void);
 extern uint32_t sbx_reserve_override;
 extern int sbx_hilos_override;                                   /* SOMA_867_HILOS_MEMORIA */
+extern volatile int sbx_ultimo_idx;                              /* SOMA_878_TLB_PROCESO */
+/* SOMA_878_TLB_PROCESO: el otro lado de SBX_EVIL_TLB_VIEJA (sbxevil.c). Espera a que el hilo de calculo lea la pagina P, se la quita
+ * al proceso como lo hace svc_trim (vmm_as_unmap y la region sin ese marco), escribe una marca en el marco viejo y avisa en Q. El
+ * marco no vuelve al PMM hasta el final (tlb_marco). */
+#include "vmm.h"
+static struct sbx_call *tlb_c; static volatile uint64_t tlb_marco; static volatile int tlb_fin;
+static void tlb_quita(void *a)
+{
+    (void)a;
+    struct uregion *r = &tlb_c->r_heap; uint32_t kp = r->npages / 2, kq = kp + 1;
+    uint64_t t0 = timer_get_uptime_ms();
+    while (timer_get_uptime_ms() - t0 < 4000 && !(r->frames && r->frames[kq] && ((volatile uint64_t *)(uintptr_t)r->frames[kq])[0])) thread_sleep(1);
+    uint64_t as = sbx_ultimo_idx >= 0 ? usermode_proc_as(sbx_ultimo_idx) : 0;
+    if (as && r->frames[kp] && r->frames[kq]) {
+        uint64_t f = vmm_as_unmap(as, r->va + (uint64_t)kp * 4096);
+        if (f == r->frames[kp]) {
+            r->frames[kp] = 0; r->used--;
+            ((volatile uint64_t *)(uintptr_t)f)[0] = 0x4D4152434F564945ull;     /* EV_TLB_MARCA */
+            tlb_marco = f;
+        }
+        ((volatile uint64_t *)(uintptr_t)r->frames[kq])[1] = 1;
+    }
+    tlb_fin = 1;
+}
 #include "smp.h"
 
 #define EVIL _binary_sbxevil_elf_start, (size_t)(_binary_sbxevil_elf_end - _binary_sbxevil_elf_start)
@@ -535,6 +559,20 @@ int sbx_selftest(void)
         int32_t restos = c.out.val[0], hx = c.out.val[1]; sbx_release(&c);
         kprint(" [registros SIMD: "); kdec64(restos); kprint(" de 16 con lo que dejo el hilo anterior]\n");
         ck(r == 0 && hx == 2 && restos == 0, "un hilo de calculo no ve lo que el anterior dejo en sus registros SIMD (xmm0-15)");
+        {                                                          /* SOMA_878_TLB_PROCESO */
+            uint32_t v0 = smp_tlb_vaciados();
+            sbx_prepare(&c, SBX_EVIL_TLB_VIEJA, "x", 1, 1u << 20);
+            tlb_c = &c; tlb_marco = 0; tlb_fin = 0; sbx_ultimo_idx = -1;
+            int lanzado = thread_create("sbx-tlb", tlb_quita, 0) != 0;
+            r = sbx_run_caps(&c, EVIL, 8000, (1u << SYS_YIELD) | (1u << SYS_UPTIME_MS));
+            while (lanzado && !tlb_fin) thread_sleep(1);
+            int32_t marca = c.out.val[0], ceros = c.out.val[1], th = c.out.val[2], quitada = c.out.val[3]; sbx_release(&c);
+            if (tlb_marco) { pmm_free_frame((uintptr_t)tlb_marco); tlb_marco = 0; }
+            kprint(" [TLB: el hilo leyo el marco viejo "); kdec64(marca); kprint(" veces, la pagina nueva "); kdec64(ceros);
+            kprint("; vaciados "); kdec64((int64_t)(smp_tlb_vaciados() - v0)); kprint("]\n");
+            ck(r == 0 && th == 1 && quitada == 1 && marca == 0 && ceros > 0,
+               "una pagina que el nucleo quita a un proceso deja de verse en los nucleos donde corren sus hilos (TLB vaciada)");
+        }
         sbx_hilos_override = 0;
         thread_sleep(20);
         ck(free_frames() + 8 >= a, "y la memoria de los hilos vuelve al terminar");

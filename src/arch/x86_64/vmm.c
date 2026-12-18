@@ -2,6 +2,11 @@
 #include "pmm.h"
 #include "console.h"
 #include "mem.h"
+#ifdef VMM_HOST_TEST
+static void smp_tlb_proceso(uint64_t as) { (void)as; }   /* SOMA_878_TLB_PROCESO: en las pruebas no hay otros nucleos */
+#else
+#include "smp.h"      /* SOMA_878_TLB_PROCESO */
+#endif
 
 #define PAGE_MASK 0x000FFFFFFFFFF000ULL
 
@@ -41,6 +46,7 @@ volatile uint64_t vmm_tlb_gen;            /* SOMA_862_NUCLEOS: ver vmm.h */
 extern uint64_t vmm_host_cr3(void);
 extern void vmm_host_loaded(uint64_t as);
 static inline void invlpg(uint64_t va) { (void)va; }
+static inline void invlpg_local(uint64_t va) { (void)va; }   /* SOMA_878_TLB_PROCESO */
 static inline uint64_t read_cr3(void) { return vmm_host_cr3(); }
 static inline uint64_t read_cr0(void) { return 0; }
 static inline void write_cr0(uint64_t val) { (void)val; }
@@ -50,6 +56,8 @@ static inline void invlpg(uint64_t va)
     __asm__ volatile ("invlpg (%0)" : : "r"(va) : "memory");
     vmm_tlb_cambio();                     /* SOMA_862_NUCLEOS: los secundarios tambien tienen que olvidarla */
 }
+/* SOMA_878_TLB_PROCESO: solo este nucleo (paginas de un proceso: los secundarios los avisa smp_tlb_proceso, sin vaciarlo todo) */
+static inline void invlpg_local(uint64_t va) { __asm__ volatile ("invlpg (%0)" : : "r"(va) : "memory"); }
 
 static inline uint64_t read_cr3(void)
 {
@@ -233,7 +241,7 @@ uint64_t vmm_as_get_pte(uint64_t as, uint64_t virt_addr)
 }
 
 /* PARCHE 139: el espacio no debe estar cargado (los servicios bloqueados en el kernel cambian de CR3 al ceder: la TLB de usuario se vacia). */
-uint64_t vmm_as_unmap(uint64_t as, uint64_t virt_addr)
+static uint64_t as_unmap(uint64_t as, uint64_t virt_addr, int avisa)
 {
     if (!as || PML4_INDEX(virt_addr) != VMM_USER_PML4_INDEX) return 0;
     uint64_t *pml4 = (uint64_t *)(uintptr_t)as, e = pml4[VMM_USER_PML4_INDEX];
@@ -245,8 +253,17 @@ uint64_t vmm_as_unmap(uint64_t as, uint64_t virt_addr)
     uint64_t *pt = (uint64_t *)(uintptr_t)(e & PAGE_MASK);
     uint64_t f = pt[PT_INDEX(virt_addr)];
     pt[PT_INDEX(virt_addr)] = 0;
-    return (f & VMM_FLAG_PRESENT) ? (f & PAGE_MASK) : 0;
+    if (!(f & VMM_FLAG_PRESENT)) return 0;
+    /* SOMA_878_TLB_PROCESO: nadie debe conservar la traduccion antes de que el marco vuelva al PMM: este nucleo, si el espacio es
+     * el cargado, y los secundarios que ejecutan hilos del proceso */
+    if (as == cur_cr3_cache) invlpg_local(virt_addr);
+    if (avisa) smp_tlb_proceso(as);
+    return f & PAGE_MASK;
 }
+uint64_t vmm_as_unmap(uint64_t as, uint64_t virt_addr) { return as_unmap(as, virt_addr, 1); }
+/* SOMA_878_TLB_PROCESO: para la pagina de raspado de usermode.c (876), que solo toca el nucleo 0 y es solo del supervisor: ningun
+ * secundario la ha podido traducir, y avisarles en cada pagina servida costaria un IPI por fallo */
+uint64_t vmm_as_unmap_nucleo(uint64_t as, uint64_t virt_addr) { return as_unmap(as, virt_addr, 0); }
 
 void vmm_as_destroy(uint64_t as)
 {
