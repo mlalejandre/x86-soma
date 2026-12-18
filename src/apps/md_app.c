@@ -1182,6 +1182,7 @@ static void emu_hilo(void *arg)
 {
     (void)arg;
     int audio = 0, salida = 0, saltar = 0, saltos = 0, cuadros = 0, saltados = 0;
+    int sincro = 0;                                                      /* SOMA_885_SIN_DESGARRO: volcado sin desgarro mientras se juega */
     uint64_t siguiente = 0, t_fps = timer_get_uptime_ms(), t_sram = 0, t_jt = 0, t_med = 0;
     er_reinicia(&g_ritmo);
     while (g_hilo_vivo) {
@@ -1196,6 +1197,9 @@ static void emu_hilo(void *arg)
         }
         if (activo && t_jt && ahora > t_jt) jt_cuenta(ahora - t_jt);    /* SOMA_696_JUEGOTECA: el tiempo jugado */
         t_jt = activo ? ahora : 0;
+#ifndef WEB_HOST_TEST
+        if (activo != sincro) { fb_sincro(activo); sincro = activo; }   /* SOMA_885_SIN_DESGARRO */
+#endif
         if (!activo) {
             emu_suelta_nucleo();                                         /* SOMA_449: el nucleo vuelve al escritorio */
             if (audio) { audio_sys_close(0); audio = 0; }
@@ -1247,6 +1251,9 @@ static void emu_hilo(void *arg)
     }
     emu_suelta_nucleo();
     if (audio) audio_sys_close(0);
+#ifndef WEB_HOST_TEST
+    if (sincro) fb_sincro(0);                                            /* SOMA_885_SIN_DESGARRO */
+#endif
 }
 static void arranca_hilo(void)
 {

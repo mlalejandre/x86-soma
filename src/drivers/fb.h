@@ -146,6 +146,12 @@ void fb_target_begin(uint32_t *buf, uint32_t w, uint32_t h);   /* PARCHE 088: di
 void fb_target_end(void);
 int  fb_target_on(void);   /* SOMA_526_CANVAS: 1 si ya se dibuja en un bufer propio (no se anida) */
 struct fb_info { uint32_t w, h, bpp, pitch, active, hw_id; uint64_t phys, backbuffer_bytes, tr_bytes, presents; const char *driver; };
+/* SOMA_885_SIN_DESGARRO: con fb_sincro activo (lo piden los emuladores mientras se juega; se cuentan las peticiones), fb_present espera
+ * a que el barrido de la pantalla no este en las lineas que va a copiar (fb_barrido_espera; solo si la plataforma la da) */
+extern uint32_t (*fb_barrido_espera)(int32_t y0, int32_t y1);
+void fb_sincro(int on);
+int  fb_sincro_activa(void);
+uint32_t fb_hw_alto(void);
 void fb_get_info(struct fb_info *o);   /* PARCHE 089 */   /* PARCHE 086: libera las capas (opacidad 100 %) */
 void fb_tr_exclude(int32_t x, int32_t y, int32_t w, int32_t h);                /* zona opaca solo en el proximo volcado */
 uint32_t *fb_rect_save(int32_t x, int32_t y, int32_t w, int32_t h);

@@ -6,6 +6,10 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_885_SIN_DESGARRO -->
+### Los emuladores sin desgarro: el volcado espera al barrido de la pantalla (885)
+- Con la gráfica Intel, mientras se juega, el volcado espera a que el panel no esté barriendo las líneas que se copian
+  (`PIPEDSL`). Se acaba la franja que se refrescaba a destiempo en los desplazamientos. `soma.barrido=off` lo desactiva.
 <!-- SOMA_884_NEOGEO_ZIP -->
 ### Los juegos de Neo Geo en .zip ya no salen como de MSX (884)
 - Se reconocen por los nombres de todos sus archivos, no solo del primero: con un texto delante o chips como `kof98_p1.rom`,

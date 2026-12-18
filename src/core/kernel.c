@@ -60,6 +60,7 @@ void xhci2_autostart(void);
 #include "acpi_sys.h"
 #include "cpupower.h"
 #include "backlight.h"                               /* SOMA_168_T480S */
+#include "barrido.h"                                 /* SOMA_885_SIN_DESGARRO */
 #endif
 #include "crypto.h"
 #include "medios.h"                                 /* SOMA_363_ACCESO */
@@ -433,6 +434,10 @@ static void step_power(void)
         kprint(ci->rapl ? " | medidor de consumo (RAPL)" : "");
         kprint(ci->msr_fix_ok ? " | MSR seguros: OK" : " | MSR seguros: FALLO");
         kprint(ci->msr_unknown_gp ? "\n" : " (esta CPU no avisa de los MSR inexistentes)\n");
+    }
+    {   /* SOMA_885_SIN_DESGARRO: la linea que barre la pantalla, para volcar sin desgarro (fb_sincro) */
+        if (barrido_init(fb_hw_alto()) == 0) fb_barrido_espera = barrido_espera_fuera;
+        else { kprint("Pantalla: sin la linea del barrido ("); kprint(barrido_estado()->why); kprint("): se vuelca sin esperar\n"); }
     }
     {   /* SOMA_168_T480S: brillo del panel y teclas Fn */
         int r = backlight_init();

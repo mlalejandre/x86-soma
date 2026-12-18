@@ -217,7 +217,9 @@ def scenario_exec(root, qemu, td) -> list:
             fails.append("un archivo largo que no es ELF no fue rechazado por su firma")
         send("exec /bin/no_existe.elf")
         time.sleep(1)
-        # dos procesos a la vez: los 'tick 1' de ambos deben salir antes del primer 'tick 2'
+        # dos procesos a la vez: el segundo empieza (su 'tick 1') antes de que el primero acabe (su 'tick 5'). SOMA_885: antes se
+        # pedia que los dos 'tick 1' salieran antes del primer 'tick 2' (100 ms): si arrancar el segundo por la consola serie tardaba
+        # mas (QEMU cargado), fallaba aunque se turnaran bien. Uno detras de otro, el segundo empezaria tras el 'tick 5' del primero
         send("exec -b /bin/ticker.elf")
         send("exec -b /bin/ticker.elf")
         t0 = time.time()
@@ -230,9 +232,10 @@ def scenario_exec(root, qemu, td) -> list:
             fails.append(f"se esperaban 2 procesos ticker, hubo {len(pids)}")
         else:
             seq = [(p, int(k)) for p, k in ticks]
-            first_tick2 = next((i for i, (p, k) in enumerate(seq) if k == 2), len(seq))
-            tick1_pids = set(p for p, k in seq[:first_tick2] if k == 1)
-            if len(tick1_pids) != 2:
+            primero = seq[0][0]
+            fin_primero = next((i for i, (p, k) in enumerate(seq) if p == primero and k == 5), len(seq))
+            empieza_otro = next((i for i, (p, k) in enumerate(seq) if p != primero and k == 1), len(seq))
+            if not empieza_otro < fin_primero:
                 fails.append("los dos procesos no se turnan (el segundo empieza tras acabar el primero)")
         send("procs")
         if not wait_for(log, "PROCESOS DE USUARIO", 10):

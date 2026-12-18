@@ -876,6 +876,7 @@ static void sc_rect(int32_t x0, int32_t y0, int32_t x1, int32_t y1)   /* rectang
 }
 static int32_t sc_cur_hx, sc_cur_hy;
 static void lupa_pinta(int escalado, int32_t cx, int32_t cy);   /* SOMA_601 */
+static void fb_barrido_antes(void);   /* SOMA_885_SIN_DESGARRO */
 static void fb_present_scaled(void)
 {
     int32_t hx = (int32_t)((int64_t)(cursor_pos_x + cursor_hot_x) * fb_hw_w / fb_cur_w) - cursor_hot_x;
@@ -886,6 +887,7 @@ static void fb_present_scaled(void)
     }
     if (dirty_count > 0) {
         fb_dirty_n++;
+        fb_barrido_antes();                                   /* SOMA_885_SIN_DESGARRO */
         for (int i = 0; i < dirty_count; ++i) sc_rect(dirty_rects[i].x0, dirty_rects[i].y0, dirty_rects[i].x1, dirty_rects[i].y1);
         dirty_count = 0;
     }
@@ -1158,6 +1160,26 @@ static volatile int fb_vram_llave;
 static void vram_toma(void) { while (__atomic_exchange_n(&fb_vram_llave, 1, __ATOMIC_ACQUIRE)) __asm__ volatile ("" ::: "memory"); }
 static void vram_suelta(void) { __atomic_store_n(&fb_vram_llave, 0, __ATOMIC_RELEASE); }
 uint32_t fb_rescates;
+/* SOMA_885_SIN_DESGARRO */
+uint32_t (*fb_barrido_espera)(int32_t y0, int32_t y1);
+static volatile int fb_sincro_n;
+void fb_sincro(int on) { if (on) __atomic_add_fetch(&fb_sincro_n, 1, __ATOMIC_RELAXED); else if (__atomic_sub_fetch(&fb_sincro_n, 1, __ATOMIC_RELAXED) < 0) fb_sincro_n = 0; }
+int fb_sincro_activa(void) { return fb_sincro_n > 0 && fb_barrido_espera; }
+uint32_t fb_hw_alto(void) { return fb_hw_h; }
+/* las lineas de la pantalla que toca este volcado (las de los rectangulos sucios, en pixeles de la pantalla) y espera a que el
+ * barrido no este dentro */
+static void fb_barrido_antes(void)
+{
+    if (fb_sincro_n <= 0 || !fb_barrido_espera || dirty_count <= 0) return;
+    int32_t y0 = 0x7FFFFFFF, y1 = -1;
+    for (int i = 0; i < dirty_count; ++i) { if (dirty_rects[i].y0 < y0) y0 = dirty_rects[i].y0; if (dirty_rects[i].y1 > y1) y1 = dirty_rects[i].y1; }
+    if (y1 <= y0) return;
+#if defined(__x86_64__)
+    if (fb_sc_on) { y0 = (int32_t)((int64_t)y0 * fb_hw_h / fb_cur_h) - 1; y1 = (int32_t)(((int64_t)y1 * fb_hw_h + fb_cur_h - 1) / fb_cur_h) + 1; }
+#endif
+    (void)fb_barrido_espera(y0, y1);
+}
+
 void fb_present(void)
 {
     if (!fb_mapped) return;
@@ -1213,6 +1235,7 @@ static void fb_present_real(void)
         /* 1. Volcar sólo los rectángulos sucios */
         if (dirty_count > 0) {
             fb_dirty_n++;
+            fb_barrido_antes();                               /* SOMA_885_SIN_DESGARRO */
             for (int i = 0; i < dirty_count; ++i) {
                 int32_t x0 = dirty_rects[i].x0;
                 int32_t y0 = dirty_rects[i].y0;
