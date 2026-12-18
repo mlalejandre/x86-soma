@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_875_SIMD_LIMPIO -->
+### Los hilos de cálculo empiezan con los registros SIMD limpios (875)
+- Sin AVX2, un hilo de cálculo veía en xmm0–15 lo que dejó el hilo anterior de ese núcleo, que podía ser de otro proceso (`sbx
+  test`: 16 de 16). Ahora cada hilo empieza con el estado inicial entero (`xrstor`/`fxrstor` desde una imagen limpia). Ver
+  `docs/PARCHE_875_SIMD_LIMPIO.md`.
+
 <!-- SOMA_874_PYTHON_NUCLEO -->
 ### Python en su propio núcleo (874)
 - Python pide núcleo propio (`usermode_exec_caps_np`). En QEMU con 4 núcleos, el retraso máximo de un hilo interactivo con

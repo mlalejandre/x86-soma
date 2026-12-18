@@ -51,6 +51,48 @@ static int ev_hilos_mem(const struct sbx_in *in, struct sbx_out *out, int fuera)
     return 0;
 }
 
+/* SOMA_875_SIMD_LIMPIO: lo que un hilo de calculo deja en los registros SIMD no lo puede ver el siguiente hilo de ese nucleo
+ * (que puede ser de otro proceso). ev_xmm_pon deja un patron en xmm0-15; ev_xmm_lee copia xmm0-15 a h->p. */
+void ev_xmm_pon(struct ev_hilo *h);
+void ev_xmm_pon(struct ev_hilo *h)
+{
+    (void)h;
+    static const uint64_t pat[2] __attribute__((aligned(16))) = { 0x5A5A5A5A12345678ull, 0xA5A5A5A587654321ull };
+    __asm__ volatile ("movdqa %0, %%xmm0\n movdqa %%xmm0, %%xmm1\n movdqa %%xmm0, %%xmm2\n movdqa %%xmm0, %%xmm3\n"
+                      "movdqa %%xmm0, %%xmm4\n movdqa %%xmm0, %%xmm5\n movdqa %%xmm0, %%xmm6\n movdqa %%xmm0, %%xmm7\n"
+                      "movdqa %%xmm0, %%xmm8\n movdqa %%xmm0, %%xmm9\n movdqa %%xmm0, %%xmm10\n movdqa %%xmm0, %%xmm11\n"
+                      "movdqa %%xmm0, %%xmm12\n movdqa %%xmm0, %%xmm13\n movdqa %%xmm0, %%xmm14\n movdqa %%xmm0, %%xmm15\n"
+                      : : "m"(pat) : "memory");
+}
+__asm__(".text\n.global ev_xmm_lee, ev_xmm_entrada_pon, ev_xmm_entrada_lee\n"
+        "ev_xmm_lee:\n"                                        /* rdi = struct ev_hilo *: p en 0(rdi); 16 x 16 bytes, sin tocar xmm antes */
+        "    movq 0(%rdi), %rax\n"
+        "    movdqu %xmm0, 0(%rax)\n movdqu %xmm1, 16(%rax)\n movdqu %xmm2, 32(%rax)\n movdqu %xmm3, 48(%rax)\n"
+        "    movdqu %xmm4, 64(%rax)\n movdqu %xmm5, 80(%rax)\n movdqu %xmm6, 96(%rax)\n movdqu %xmm7, 112(%rax)\n"
+        "    movdqu %xmm8, 128(%rax)\n movdqu %xmm9, 144(%rax)\n movdqu %xmm10, 160(%rax)\n movdqu %xmm11, 176(%rax)\n"
+        "    movdqu %xmm12, 192(%rax)\n movdqu %xmm13, 208(%rax)\n movdqu %xmm14, 224(%rax)\n movdqu %xmm15, 240(%rax)\n"
+        "    ret\n"
+        "ev_xmm_entrada_pon:\n    call ev_xmm_pon\n    jmp ev_fin\n"
+        "ev_xmm_entrada_lee:\n    call ev_xmm_lee\n    jmp ev_fin\n");
+extern char ev_xmm_entrada_pon[], ev_xmm_entrada_lee[];
+static int ev_xmm_restos(struct sbx_out *out)
+{
+    static struct ev_hilo h; static uint64_t r[32] __attribute__((aligned(16)));
+    static uint8_t pila[2][16384] __attribute__((aligned(16)));
+    h.p = r; int hilos = 0, igual = 0;
+    for (int k = 0; k < 2; k++) {
+        uint64_t q[4] = { (uint64_t)(uintptr_t)(k ? ev_xmm_entrada_lee : ev_xmm_entrada_pon), ((uint64_t)(uintptr_t)pila[k] + 16384u) & ~15ull,
+                          (uint64_t)(uintptr_t)&h, (uint64_t)(uintptr_t)ev_fin };
+        long c = raw_sys(32, 1, (long)(uintptr_t)q, 0);
+        if (c <= 0) break;
+        hilos++;
+        (void)raw_sys(32, 2, c, 0);
+    }
+    for (int i = 0; i < 16; i++) if (r[2 * i] == 0x5A5A5A5A12345678ull && r[2 * i + 1] == 0xA5A5A5A587654321ull) igual++;
+    out->val[0] = igual; out->val[1] = hilos;
+    return 0;
+}
+
 int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
 {
     volatile uint8_t *p;
@@ -61,6 +103,7 @@ int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
         return 0;
     case SBX_EVIL_HILOS_MEM:  return ev_hilos_mem(in, out, 0);   /* SOMA_867_HILOS_MEMORIA */
     case SBX_EVIL_HILO_FUERA: return ev_hilos_mem(in, out, 1);
+    case SBX_EVIL_XMM_RESTOS: return ev_xmm_restos(out);     /* SOMA_875_SIMD_LIMPIO */
     case SBX_EVIL_LOOP:
         for (;;) { __asm__ volatile ("" ::: "memory"); }
     case SBX_EVIL_KREAD:

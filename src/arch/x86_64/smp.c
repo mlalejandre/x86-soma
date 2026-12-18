@@ -502,14 +502,19 @@ extern void smp_user_resume(struct ujob *j, int64_t status) __attribute__((noret
 uint64_t vmm_kernel_as(void);
 int usermode_avx2_ok(void);
 
+/* SOMA_875_SIMD_LIMPIO: imagen del estado inicial: FCW 0x037F (como tras FNINIT), MXCSR 0x1F80, registros a cero y la cabecera
+ * XSAVE a cero (XSTATE_BV = 0: xrstor deja cada componente en su estado inicial, ymm altos incluidos) */
+static const uint8_t smp_simd_inicial[1024] __attribute__((aligned(64))) = { [0] = 0x7F, [1] = 0x03, [24] = 0x80, [25] = 0x1F };
 static void smp_user_job(int idx, int n, void *arg)
 {
     (void)n;
     struct ujob *j = (struct ujob *)arg;
     g_slot[idx].pc->tss.rsp0 = (uint64_t)(uintptr_t)(j->trap_stack + UJOB_TRAP);
-    __asm__ volatile ("fninit");
-    { uint32_t mx = 0x1F80; __asm__ volatile ("ldmxcsr %0" : : "m"(mx)); }
-    if (usermode_avx2_ok()) __asm__ volatile ("vzeroall" ::: "memory");
+    /* SOMA_875_SIMD_LIMPIO: el estado SIMD inicial ENTERO (x87, MMX, xmm0-15, MXCSR y, con AVX, la mitad alta de los ymm), desde
+     * una imagen limpia: el hilo anterior de este nucleo puede ser de otro proceso. Antes: fninit, ldmxcsr y vzeroall solo con AVX2,
+     * y sin AVX2 los xmm quedaban tal cual (sbx test lo vio: 16 de 16 con lo que dejo el otro hilo). */
+    if (g_cr4 & (1ULL << 18)) __asm__ volatile ("xrstor64 %0" : : "m"(*(const uint8_t (*)[1024])smp_simd_inicial), "a"((uint32_t)g_xcr0), "d"((uint32_t)(g_xcr0 >> 32)) : "memory");
+    else __asm__ volatile ("fxrstor64 %0" : : "m"(*(const uint8_t (*)[512])smp_simd_inicial) : "memory");
     wrmsr_(0xC0000100u, j->fs);                          /* SOMA_329_IA_LOCAL: la base de FS del proceso (0 si no tiene) */
     j->in_user = 1;
     int64_t st = smp_user_enter(j);

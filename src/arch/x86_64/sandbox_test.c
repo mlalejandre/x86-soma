@@ -530,6 +530,11 @@ int sbx_selftest(void)
         r = sbx_run(&c, EVIL, 8000);
         int32_t st = c.out.val[0], l = c.out.val[1]; sbx_release(&c);
         ck(r == 0 && l == 1 && st == -1014, "un hilo que escribe tras el final de su monton -> el hilo cae con #PF (no se queda esperando)");
+        sbx_prepare(&c, SBX_EVIL_XMM_RESTOS, "x", 1, 1u << 20);    /* SOMA_875_SIMD_LIMPIO */
+        r = sbx_run(&c, EVIL, 8000);
+        int32_t restos = c.out.val[0], hx = c.out.val[1]; sbx_release(&c);
+        kprint(" [registros SIMD: "); kdec64(restos); kprint(" de 16 con lo que dejo el hilo anterior]\n");
+        ck(r == 0 && hx == 2 && restos == 0, "un hilo de calculo no ve lo que el anterior dejo en sus registros SIMD (xmm0-15)");
         sbx_hilos_override = 0;
         thread_sleep(20);
         ck(free_frames() + 8 >= a, "y la memoria de los hilos vuelve al terminar");
