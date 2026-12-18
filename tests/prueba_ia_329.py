@@ -68,6 +68,8 @@ def main():
             pass
         sal = open(raw, 'rb').read().decode('utf-8', 'replace').replace('\r', '')
         sal = re.sub(r'\x1b\[[0-9;]*[a-zA-Z]', '', sal)
+    # SOMA_873_IA_NUCLEO: con 4 nucleos, el motor de IA corre en su propio nucleo (si no, como antes: no es un fallo de la IA)
+    print('  ' + ('nucleo propio: ' + re.search(r'\[USER\] ia: nucleo propio (\d+)', sal).group(1) if re.search(r'\[USER\] ia: nucleo propio (\d+)', sal) else 'sin nucleo propio'))
 
     def bloque(orden, n=0):
         partes = sal.split('[CMD] ' + orden + '\n')

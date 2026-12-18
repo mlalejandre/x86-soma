@@ -164,6 +164,7 @@ static int lanza(char *err, uint32_t ecap)
     sp.regions[0] = &g_heap; sp.regions[1] = &g_sh; sp.nregions = 2;
     sp.reserve_frames = 16384;                                  /* el monton no crece si al sistema le quedarian menos de 64 MiB */
     sp.may_thr = 1;                                             /* hilos de calculo y base de FS */
+    sp.nucleo_propio = 1;                                       /* SOMA_873_IA_NUCLEO: el hilo principal de la IA en su propio nucleo */
     int idx = -2, e = 0;
     struct progz pz;
     if (progz_abre(PROGZ(ia), "ia", &pz) == 0) {

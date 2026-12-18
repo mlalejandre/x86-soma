@@ -1386,6 +1386,7 @@ int usermode_exec_region(const char *name, const void *img, size_t len, uint32_t
     sp.regions[0] = r; sp.nregions = 1;
     sp.reserve_frames = 16384;                                     /* la region no crece si al sistema le quedarian menos de 64 MiB */
     sp.may_thr = 1;
+    sp.nucleo_propio = 1;                                          /* SOMA_873_IA_NUCLEO: la voz y js, en su propio nucleo si hay de sobra */
     int idx = exec_common(name, img, len, max_ms, args, &sp, err);
 
     return idx;

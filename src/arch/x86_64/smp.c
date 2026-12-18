@@ -746,6 +746,9 @@ int smp_np_syscall(uint64_t *rax, uint64_t rdi, uint64_t rsi, uint64_t rdx, uint
     }
     *rax = (uint64_t)j->sc_res; *rip += 2;
     __atomic_store_n(&j->sc_estado, 0, __ATOMIC_RELEASE);
+    /* SOMA_873_IA_NUCLEO: la base de FS (la IA y la voz la fijan para su almacenamiento por hilo): el nucleo 0 la valida y la anota
+     * en el proceso; el registro que cuenta es el de este nucleo, que es donde corre el proceso */
+    if (nr == SYS_SOMA_FS && j->sc_res == 0) { j->fs = rdi; wrmsr_(0xC0000100u, rdi); }
     return 1;
 }
 /* en el nucleo 0: 1 = llamada pedida (*nr, a), 2 = el hilo ha terminado (fallo o parado: *st), 0 = nada */

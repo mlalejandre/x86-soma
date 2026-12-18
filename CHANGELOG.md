@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_873_IA_NUCLEO -->
+### La IA, la voz y JavaScript en su propio núcleo (873)
+- La IA local, el reconocimiento de voz y `js` piden núcleo propio, como el navegador y el vídeo. La base de FS que fijan la IA y
+  la voz se escribe en el secundario donde corren. Ver `docs/PARCHE_873_IA_NUCLEO.md`.
+
 <!-- SOMA_872_VIDEO_NUCLEO -->
 ### El vídeo en su propio núcleo (872)
 - El reproductor aislado pide núcleo propio, como el navegador. Las preguntas por sus hilos de cálculo (op 0 y op 3 de la llamada
