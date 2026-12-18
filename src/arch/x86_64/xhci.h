@@ -51,6 +51,15 @@ int xhci_msc_sync_n(int i);
 int xhci_msc_primario(void);
 void xhci_msc_pon_primario(int i);
 uint32_t xhci_msc_generation(void);                                  /* cambia cada vez que el disco USB se reinicia */
+/* SOMA_890_MEDIR_LECTURA: lo que ha costado el almacenamiento USB desde el arranque (o desde xhci_msc_cuentas_cero). Una orden es una
+ * lectura, escritura o vaciado de cache (CBW + datos + CSW). Los tiempos, en ciclos del TSC (los pasa a us quien los ensena). */
+struct xhci_msc_cuentas {
+    uint64_t lecturas, sect_leidos, escrituras, sect_escritos, vaciados;
+    uint64_t ciclos_orden, ciclos_orden_max;                         /* esperando al pendrive: en total y la orden mas larga */
+    uint64_t esperas_cerrojo, ciclos_cerrojo, ciclos_cerrojo_max;    /* msc_toma: otro hilo tenia el pendrive */
+};
+void xhci_msc_cuentas(struct xhci_msc_cuentas *c);
+void xhci_msc_cuentas_cero(void);
 int xhci_rescanning(void);
 int xhci_probe(struct xhci_info *o);               /* 0 = controlador activo y puertos enumerados */
 const char *xhci_err_str(int err);

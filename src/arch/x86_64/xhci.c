@@ -1197,18 +1197,44 @@ static int msc_start_one(const struct xhci_info *o, int want, struct xhci_msc_in
     return 0;
 }
 
+/* SOMA_890_MEDIR_LECTURA: las cuentas del almacenamiento (xhci.h). Se apuntan con el cerrojo tomado, salvo la espera del cerrojo
+ * (atomica: varios hilos pueden esperar a la vez). */
+#include "medida_us.h"
+static struct xhci_msc_cuentas g_mcu;
+static uint64_t g_mcu_t0;                                                          /* cuando empezo la orden en curso */
+void xhci_msc_cuentas(struct xhci_msc_cuentas *c) { *c = g_mcu; }
+void xhci_msc_cuentas_cero(void) { struct xhci_msc_cuentas z = { 0 }; g_mcu = z; }
+static void mcu_empieza(void) { g_mcu_t0 = mus_ciclos(); }
+static void mcu_acaba(int tipo, uint32_t n)                                        /* 0 leer, 1 escribir, 2 vaciar */
+{
+    uint64_t d = mus_ciclos() - g_mcu_t0;
+    if (tipo == 0) { g_mcu.lecturas++; g_mcu.sect_leidos += n; }
+    else if (tipo == 1) { g_mcu.escrituras++; g_mcu.sect_escritos += n; }
+    else g_mcu.vaciados++;
+    g_mcu.ciclos_orden += d; if (d > g_mcu.ciclos_orden_max) g_mcu.ciclos_orden_max = d;
+}
+static void mcu_cerrojo(uint64_t d)
+{
+    __atomic_add_fetch(&g_mcu.esperas_cerrojo, 1, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&g_mcu.ciclos_cerrojo, d, __ATOMIC_RELAXED);
+    uint64_t m = __atomic_load_n(&g_mcu.ciclos_cerrojo_max, __ATOMIC_RELAXED);
+    while (d > m && !__atomic_compare_exchange_n(&g_mcu.ciclos_cerrojo_max, &m, d, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) { }
+}
 static int msc_toma(int i)
 {
     if (!msc_ready || i < 0 || i >= msc_n || !ms[i].ready) return E_XFER;
+    uint64_t c0 = 0;                                                               /* SOMA_890_MEDIR_LECTURA */
     /* SOMA_162: atomico; nada durante una reexploracion. SOMA_868_USB_FLUIDO: como la transferencia en curso ahora cede la CPU,
      * otro hilo puede llegar con el cerrojo tomado: espera (durmiendo, para que el que lo tiene avance) en vez de fallar. Sin poder
      * ceder (interrupciones desactivadas), falla como antes. */
     for (int t = 0; ; t++) {
         if (rescan_busy) return E_TIMEOUT;
         if (!__sync_lock_test_and_set(&msc_lock, 1)) break;
-        if (t >= 15000 || !xhci_puede_ceder()) return E_TIMEOUT;
+        if (!c0) c0 = mus_ciclos();                                                /* SOMA_890_MEDIR_LECTURA */
+        if (t >= 15000 || !xhci_puede_ceder()) { mcu_cerrojo(mus_ciclos() - c0); return E_TIMEOUT; }
         thread_sleep(1);
     }
+    if (c0) mcu_cerrojo(mus_ciclos() - c0);                                        /* SOMA_890_MEDIR_LECTURA */
     mc = &ms[i];
     return 0;
 }
@@ -1218,9 +1244,11 @@ int xhci_msc_read_n(int i, uint64_t lba, uint32_t n, void *buf)
     int r = msc_toma(i); if (r) return r;
     if (n == 0 || n > 128 || lba >= mc->info.sectors || n > mc->info.sectors - lba || lba > 0xFFFFFFFFu) { msc_suelta(); return E_XFER; }
     uint8_t cdb[16]; int l = msc_cdb_rw10(cdb, 0, (uint32_t)lba, (uint16_t)n);
+    mcu_empieza();                                                                                   /* SOMA_890_MEDIR_LECTURA */
     r = msc_scsi(cdb, (uint8_t)l, 1, n * 512u);
     if (r == E_XFER) { msc_sense_clear(); r = msc_scsi(cdb, (uint8_t)l, 1, n * 512u); }              /* un reintento tras limpiar el estado */
     if (r == 0) for (uint32_t k = 0; k < n * 512u; k++) ((uint8_t *)buf)[k] = ((volatile uint8_t *)mc->data)[k];
+    mcu_acaba(0, n);                                                                                 /* SOMA_890_MEDIR_LECTURA: con la copia */
     msc_suelta();
     return r;
 }
@@ -1231,9 +1259,11 @@ static int msc_write(int i, uint64_t lba, uint32_t n, const void *buf, int sync)
     if (n == 0 || n > 128 || lba >= mc->info.sectors || n > mc->info.sectors - lba || lba > 0xFFFFFFFFu) { msc_suelta(); return E_XFER; }
     for (uint32_t k = 0; k < n * 512u; k++) ((volatile uint8_t *)mc->data)[k] = ((const uint8_t *)buf)[k];
     uint8_t cdb[16]; int l = msc_cdb_rw10(cdb, 1, (uint32_t)lba, (uint16_t)n);
+    mcu_empieza();                                                                                   /* SOMA_890_MEDIR_LECTURA */
     r = msc_scsi(cdb, (uint8_t)l, 0, n * 512u);
     if (r == E_XFER) { msc_sense_clear(); r = msc_scsi(cdb, (uint8_t)l, 0, n * 512u); }
-    if (r == 0 && sync) { l = msc_cdb_sync10(cdb); msc_scsi(cdb, (uint8_t)l, 0, 0); }                 /* vaciar cache; si el dispositivo no la soporta, se ignora */
+    mcu_acaba(1, n);
+    if (r == 0 && sync) { mcu_empieza(); l = msc_cdb_sync10(cdb); msc_scsi(cdb, (uint8_t)l, 0, 0); mcu_acaba(2, 0); }   /* vaciar cache; si el dispositivo no la soporta, se ignora */
     msc_suelta();
     return r;
 }
@@ -1245,8 +1275,10 @@ int xhci_msc_sync_n(int i)
 {
     int r = msc_toma(i); if (r) return r;
     uint8_t cdb[16]; int l = msc_cdb_sync10(cdb);
+    mcu_empieza();                                                                                   /* SOMA_890_MEDIR_LECTURA */
     r = msc_scsi(cdb, (uint8_t)l, 0, 0);
     if (r == E_XFER) { msc_sense_clear(); r = 0; }                                                   /* sin cache que vaciar: no es un error */
+    mcu_acaba(2, 0);
     msc_suelta();
     return r;
 }

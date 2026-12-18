@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_890_MEDIR_LECTURA -->
+### Medir lo que cuesta leer del pendrive (890)
+- `planificador lectura [carpeta] [archivos]` hace con una muestra de la carpeta de ROM lo mismo que «Buscar ROM» y dice lo que
+  cuesta: lecturas USB por archivo, tiempo, lo que tardaría la carpeta entera, cuánto esperan el escritorio y los hilos
+  interactivos y cuánto se tienen los cerrojos del pendrive. `planificador usb cuentas [cero]` da esas cuentas para medir una
+  búsqueda de verdad. Aún no cambia cómo se lee: es la medida de partida (`docs/PARCHE_890_MEDIR_LECTURA.md`).
 <!-- SOMA_889_DECO_MD_COMPRIMIDOS -->
 ### El Deconstructor saca todos los gráficos de la Mega Drive, también los comprimidos (889)
 - Busca por toda la ROM los gráficos comprimidos con Nemesis (los de Sonic) y Kosinski y los saca descomprimidos

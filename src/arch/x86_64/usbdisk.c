@@ -34,6 +34,49 @@ static uint8_t g_sec[512] __attribute__((aligned(16)));
 static uint8_t g_zero[64 * 1024] __attribute__((aligned(16)));
 static uint64_t g_reads, g_writes, g_errors, g_retries;
 
+/* SOMA_890_MEDIR_LECTURA: lo que se tienen los dos cerrojos y lo que esperan por ellos los demas hilos (usbdisk.h). Se apunta con
+ * el cerrojo ya tomado (o al soltarlo), asi que el propio cerrojo protege las cuentas. Las tomas anidadas no cuentan. */
+#include "medida_us.h"
+struct cl_st { struct usbdisk_cerrojo c; uint64_t desde; };
+static struct cl_st g_cl_u, g_cl_g;                                    /* g_ulock (las unidades) y g_lock (el pendrive) */
+static void cl_nombre(char *d, const struct tcb *t)
+{
+    uint32_t i = 0;
+    if (t) for (; t->name[i] && i + 1 < sizeof g_cl_u.c.quien_tenido; i++) d[i] = t->name[i];
+    d[i] = 0;
+}
+static void cl_toma(struct cl_st *s, struct kmutex *m)
+{
+    struct tcb *yo = thread_current();
+    if (m->locked && m->owner == yo) { kmutex_lock(m); return; }
+    int ocupado = m->locked; uint64_t c0 = mus_ciclos();
+    kmutex_lock(m);
+    uint64_t c1 = mus_ciclos();
+    s->c.tomas++; s->desde = c1;
+    if (!ocupado) return;
+    uint64_t d = c1 - c0;
+    s->c.esperas++; s->c.ciclos_espera += d; if (d > s->c.ciclos_espera_max) s->c.ciclos_espera_max = d;
+    if (yo && yo->prio <= PRIO_INTERACTIVA) {
+        s->c.esperas_inter++; s->c.ciclos_espera_inter += d;
+        if (d > s->c.ciclos_espera_inter_max) { s->c.ciclos_espera_inter_max = d; cl_nombre(s->c.quien_espera_inter, yo); }
+    }
+}
+static void cl_suelta(struct cl_st *s, struct kmutex *m)
+{
+    if (m->depth == 1 && m->owner == thread_current()) {
+        uint64_t d = mus_ciclos() - s->desde;
+        s->c.ciclos_tenido += d;
+        if (d > s->c.ciclos_tenido_max) { s->c.ciclos_tenido_max = d; cl_nombre(s->c.quien_tenido, thread_current()); }
+    }
+    kmutex_unlock(m);
+}
+void usbdisk_cerrojos(struct usbdisk_cerrojo *unidades, struct usbdisk_cerrojo *pendrive)
+{
+    if (unidades) *unidades = g_cl_u.c;
+    if (pendrive) *pendrive = g_cl_g.c;
+}
+void usbdisk_cerrojos_cero(void) { struct usbdisk_cerrojo z = { 0 }; g_cl_u.c = z; g_cl_g.c = z; }
+
 /* Lectura/escritura en bruto del USB con reintentos (ocupado o reexplorando). */
 static int raw(int wr, uint64_t lba, uint32_t n, void *buf)
 {
@@ -54,9 +97,9 @@ static int still_ours(void);
 int usbdisk_disco_sistema(void)
 {
     if (!g.active) return -1;
-    kmutex_lock(&g_lock);
+    cl_toma(&g_cl_g, &g_lock);
     int r = still_ours() ? xhci_msc_primario() : -1;
-    kmutex_unlock(&g_lock);
+    cl_suelta(&g_cl_g, &g_lock);
     return r;
 }
 /* Tras un reinicio del controlador: sigue siendo el mismo pendrive? (llamar con g_lock) */
@@ -89,7 +132,7 @@ static int d_io(int wr, uint64_t lba, void *buf, uint32_t n)
 {
     if (!n) return 0;
     if (lba >= g.sectors || n > g.sectors - lba) { g_errors++; return -1; }      /* fuera del disco de SOMA: nunca llega al USB */
-    kmutex_lock(&g_lock);
+    cl_toma(&g_cl_g, &g_lock);
     int r = -1;
     if (still_ours() && !(wr && g.readonly)) {
         uint8_t *p = (uint8_t *)buf; r = 0;
@@ -103,20 +146,20 @@ static int d_io(int wr, uint64_t lba, void *buf, uint32_t n)
     }
     if (r) g_errors++; else if (wr) g_writes++; else g_reads++;
     if (wr) g.dirty = 1;
-    kmutex_unlock(&g_lock);
+    cl_suelta(&g_cl_g, &g_lock);
     return r ? -1 : 0;
 }
 static int d_read(uint64_t lba, void *buf, uint32_t n) { return d_io(0, lba, buf, n); }
 static int d_write(uint64_t lba, const void *buf, uint32_t n) { return d_io(1, lba, (void *)buf, n); }
 static int d_flush(void)
 {
-    kmutex_lock(&g_lock);
+    cl_toma(&g_cl_g, &g_lock);
     int r = 0;
     if (g.dirty && still_ours()) {
         for (int t = 0; t < 400; t++) { r = xhci_msc_sync(); if (r == 0 || !xhci_rescanning()) break; thread_sleep(25); }
         if (r == 0) { g.dirty = 0; g.syncs++; }
     }
-    kmutex_unlock(&g_lock);
+    cl_suelta(&g_cl_g, &g_lock);
     return r ? -1 : 0;
 }
 static struct sysdisk_ops g_ops = { d_read, d_write, d_flush, 0, "pendrive USB (SOMADATA)" };
@@ -132,7 +175,7 @@ static void syncer(void *a)
         /* el pendrive del sistema falta: reexplorar cada 10 s (la exploracion automatica pudo llegar con el pendrive a medio
          * conectar y no verlo). Si vuelve, la siguiente E/S relee la marca y recupera la escritura. */
         if (g.lost && !xhci_msc_ready() && (++n & 1) == 0 && !xhci_rescanning()) xhci_rescan();
-        if (g.lost && xhci_msc_ready()) { kmutex_lock(&g_lock); (void)still_ours(); kmutex_unlock(&g_lock); }
+        if (g.lost && xhci_msc_ready()) { cl_toma(&g_cl_g, &g_lock); (void)still_ours(); cl_suelta(&g_cl_g, &g_lock); }
     }
 }
 
@@ -300,7 +343,7 @@ int usbdisk_bootfile_write(const char *name, const char *data, uint32_t len, con
     static struct fat_vol v;
     static const char *dummy; if (!why) why = &dummy;
     if (!g.active && !xhci_msc_ready()) { *why = "SOMA no arranco desde un pendrive"; return -1; }   /* SOMA_238: tambien sin SOMADATA */
-    kmutex_lock(&g_lock);
+    cl_toma(&g_cl_g, &g_lock);
     int r = -1;
     if (g.active && !still_ours()) *why = "el pendrive del sistema no responde";
     else {
@@ -321,7 +364,7 @@ int usbdisk_bootfile_write(const char *name, const char *data, uint32_t len, con
             }
         }
     }
-    kmutex_unlock(&g_lock);
+    cl_suelta(&g_cl_g, &g_lock);
     return r;
 }
 
@@ -356,7 +399,7 @@ int usbdisk_bootfile_read(const char *name, uint32_t off, void *buf, uint32_t le
             return r;
         } }
     if (!g.active && !xhci_msc_ready()) { *why = "SOMA no arranco desde un pendrive"; return -1; }
-    kmutex_lock(&g_lock);
+    cl_toma(&g_cl_g, &g_lock);
     int r = -1;
     if (g.active && !still_ours()) *why = "el pendrive del sistema no responde";
     else {
@@ -375,7 +418,7 @@ int usbdisk_bootfile_read(const char *name, uint32_t off, void *buf, uint32_t le
             }
         }
     }
-    kmutex_unlock(&g_lock);
+    cl_suelta(&g_cl_g, &g_lock);
     return r;
 }
 /* SOMA_241_VOZ: lista una carpeta de la particion de arranque (para buscar el modelo). Devuelve las entradas escritas o <0. */
@@ -402,7 +445,7 @@ int usbdisk_bootdir(const char *path, struct fat_dirent *out, int max, const cha
             return k;
         } }
     if (!g.active && !xhci_msc_ready()) { *why = "SOMA no arranco desde un pendrive"; return -1; }
-    kmutex_lock(&g_lock);
+    cl_toma(&g_cl_g, &g_lock);
     int r = -1, total = 0;
     if (g.active && !still_ours()) *why = "el pendrive del sistema no responde";
     else {
@@ -411,7 +454,7 @@ int usbdisk_bootdir(const char *path, struct fat_dirent *out, int max, const cha
         if (e != 0) *why = "no se encontro la particion de arranque FAT";
         else { r = fat_readdir(&v, path, out, max, &total); if (r < 0) *why = r == FAT_E_NOENT ? "no existe la carpeta" : fat_err_str(r); }
     }
-    kmutex_unlock(&g_lock);
+    cl_suelta(&g_cl_g, &g_lock);
     return r;
 }
 
@@ -424,8 +467,8 @@ int usbdisk_bootdir(const char *path, struct fat_dirent *out, int max, const cha
  *   2. Se montan: /usuario (lectura y escritura) y /modelos (solo lectura desde el VFS). Cada unidad solo lee y escribe dentro de
  *      SU particion (se comprueba aqui, antes de llegar al USB) y, como DATOS, deja de escribir si el pendrive cambia. */
 static struct kmutex g_ulock __attribute__((aligned(16)));
-static void u_lock(void) { kmutex_lock(&g_ulock); }
-static void u_unlock(void) { kmutex_unlock(&g_ulock); }
+static void u_lock(void) { cl_toma(&g_cl_u, &g_ulock); }          /* SOMA_890_MEDIR_LECTURA: contando */
+static void u_unlock(void) { cl_suelta(&g_cl_u, &g_ulock); }
 struct upart { uint64_t lba, n; };
 static struct upart g_up[UNID_N];
 static uint64_t g_p3_lba;                                       /* lo prohibido en el agrandado: [1, g_p3_lba) */
@@ -434,7 +477,7 @@ static const char *g_ugrow_why = "", *g_uwhy[UNID_N] = { "no hay particion USUAR
 
 static int u_raw(int wr, uint64_t abs, uint32_t n, void *buf)
 {
-    kmutex_lock(&g_lock);
+    cl_toma(&g_cl_g, &g_lock);
     int r = -1;
     if (still_ours() && !(wr && g.readonly)) {
         r = 0;
@@ -443,7 +486,7 @@ static int u_raw(int wr, uint64_t abs, uint32_t n, void *buf)
         if (wr) g.dirty = 1;
     }
     if (r) g_errors++;
-    kmutex_unlock(&g_lock);
+    cl_suelta(&g_cl_g, &g_lock);
     return r ? -1 : 0;
 }
 static int up_rd(void *c, uint64_t lba, uint32_t n, void *b)
@@ -475,7 +518,7 @@ static int ag_wr(void *c, uint64_t lba, uint32_t n, const void *b)
     if (g.part_sectors && lba < g.part_lba + g.part_sectors && lba + n > g.part_lba) return -1;    /* nunca en DATOS */
     return u_raw(1, lba, n, (void *)b);
 }
-static int ag_sync(void *c) { (void)c; kmutex_lock(&g_lock); int r = xhci_msc_sync(); kmutex_unlock(&g_lock); return r; }
+static int ag_sync(void *c) { (void)c; cl_toma(&g_cl_g, &g_lock); int r = xhci_msc_sync(); cl_suelta(&g_cl_g, &g_lock); return r; }
 
 static void usbdisk_unidades(void)
 {

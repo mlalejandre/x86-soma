@@ -792,9 +792,223 @@ static void usb_mide(char *out_buf, uint32_t max_out, uint32_t *p)
     soma_str_put(out_buf, max_out, p, " ms (despertares: "); soma_str_put_dec(out_buf, max_out, p, g_lat_n);
     soma_str_put(out_buf, max_out, p, ", rodajas cedidas: "); soma_str_put_dec(out_buf, max_out, p, sched_preempt_count - c0); soma_str_put(out_buf, max_out, p, ")\n");
 }
+/* SOMA_890_MEDIR_LECTURA: "planificador lectura [carpeta] [archivos]": lo que cuesta LEER del pendrive una carpeta grande (la de las
+ * ROM) haciendo lo mismo que "Buscar ROM" de la Juegoteca, y lo que lo nota el resto del sistema. Un hilo de fondo lista la carpeta
+ * (dos veces, como lib_lista_unid: contar y leer) y, de una muestra de archivos repartida por toda la lista, mira el tamano, lee la
+ * cabecera y busca las 5 caratulas que podria tener al lado (jtc_lado_de). Mientras tanto: el hilo interactivo de siempre (duerme
+ * 3 ms y mide cuanto llega tarde) y otro interactivo que cada 100 ms toca Mi unidad (como el escritorio al pintar una caratula) y
+ * mide cuanto tarda. Al final, las cuentas del USB y de los cerrojos (xhci.h, usbdisk.h), que se ponen a cero al empezar.
+ * "planificador usb cuentas [cero]": esas cuentas desde el arranque (o desde el cero), para medir cualquier cosa, como Buscar ROM. */
+#if defined(__x86_64__)
+#include "xhci.h"
+#include "usbdisk.h"
+#include "medida_us.h"
+#include "medida_es.h"
+#include "exfat.h"
+#define LR_TOPE_MS 120000u                                       /* la muestra se corta a los 2 minutos (en el portatil, cada archivo puede costar segundos) */
+static struct {
+    char dir[200]; uint32_t muestra;
+    volatile int fin; int err;
+    uint32_t total, archivos, carpetas, paso, hechos, cortado;
+    uint64_t c_listar; struct xhci_msc_cuentas u_listar, u_arch;
+    struct me_acum arch, rom, car;                               /* ciclos por archivo: todo, la ROM (tamano y cabecera), las caratulas */
+    struct me_acum toque;                                        /* ciclos que tarda el hilo interactivo en tocar Mi unidad */
+    uint64_t c_arch;
+} g_lr;
+static void lr_ruta(char *o, uint32_t cap, const char *dir, const char *nom, const char *ext)
+{
+    uint32_t p = 0;
+    soma_str_put(o, cap, &p, dir); if (p && o[p - 1] != '/') soma_str_put(o, cap, &p, "/"); soma_str_put(o, cap, &p, nom);
+    if (ext) {                                                   /* nombre sin su extension + ext */
+        uint32_t k = p; while (k && o[k - 1] != '.' && o[k - 1] != '/') k--;
+        if (k && o[k - 1] == '.') { p = k - 1; o[p] = 0; }
+        soma_str_put(o, cap, &p, ext);
+    }
+}
+static void lr_resta(struct xhci_msc_cuentas *d, const struct xhci_msc_cuentas *a, const struct xhci_msc_cuentas *b)
+{
+    d->lecturas = b->lecturas - a->lecturas; d->sect_leidos = b->sect_leidos - a->sect_leidos;
+    d->escrituras = b->escrituras - a->escrituras; d->sect_escritos = b->sect_escritos - a->sect_escritos;
+    d->ciclos_orden = b->ciclos_orden - a->ciclos_orden;
+}
+static void lr_hilo(void *x)
+{
+    (void)x;
+    struct xhci_msc_cuentas c0, c1, c2;
+    xhci_msc_cuentas(&c0);
+    uint64_t t0 = mus_ciclos();
+    int tot = 0, n = 0;
+    struct exfat_dirent *d = 0;
+    if (unid_listar(g_lr.dir, 0, 0, &tot) < 0) g_lr.err = 1;
+    else if (tot > 0) {
+        int cap = tot + 16 < 20000 ? tot + 16 : 20000;
+        d = (struct exfat_dirent *)kmalloc((size_t)cap * sizeof *d);
+        if (!d) g_lr.err = 2; else if ((n = unid_listar(g_lr.dir, d, cap, &tot)) < 0) { g_lr.err = 1; n = 0; }
+    }
+    g_lr.c_listar = mus_ciclos() - t0;
+    xhci_msc_cuentas(&c1); lr_resta(&g_lr.u_listar, &c0, &c1);
+    g_lr.total = (uint32_t)tot;
+    for (int i = 0; i < n; i++) { if (d[i].is_dir) g_lr.carpetas++; else if (d[i].name[0] != '.') g_lr.archivos++; }
+    g_lr.paso = me_paso(g_lr.archivos, g_lr.muestra);
+    static const char *const X[] = { ".png", ".jpg", ".jpeg", ".webp", ".gif" };   /* los de jtc_lado_de */
+    uint64_t ta = mus_ciclos(), tope = tsc_ticks_per_ms > 1000u ? tsc_ticks_per_ms * LR_TOPE_MS : 2000000ull * LR_TOPE_MS;
+    uint32_t k = 0;
+    for (int i = 0; i < n && !g_lr.err; i++) {
+        if (d[i].is_dir || d[i].name[0] == '.') continue;
+        if (k++ % g_lr.paso) continue;
+        if (mus_ciclos() - ta > tope) { g_lr.cortado = 1; break; }
+        static char r[300]; static uint8_t cab[512];
+        lr_ruta(r, sizeof r, g_lr.dir, d[i].name, 0);
+        uint64_t a = mus_ciclos(), t = 0; int dd = 0;
+        (void)unid_tam(r, &t, &dd);
+        (void)unid_leer(r, 0, cab, sizeof cab);
+        uint64_t b = mus_ciclos();
+        for (unsigned j = 0; j < sizeof X / sizeof X[0]; j++) { lr_ruta(r, sizeof r, g_lr.dir, d[i].name, X[j]); if (unid_tam(r, &t, &dd) == 0) break; }
+        uint64_t c = mus_ciclos();
+        me_pon(&g_lr.arch, c - a); me_pon(&g_lr.rom, b - a); me_pon(&g_lr.car, c - b);
+        g_lr.hechos++;
+        thread_sleep(2);                                         /* como lib_anade_en tras una ROM nueva (no cuenta en lo de arriba) */
+    }
+    g_lr.c_arch = mus_ciclos() - ta;
+    xhci_msc_cuentas(&c2); lr_resta(&g_lr.u_arch, &c1, &c2);
+    if (d) kfree(d);
+    g_lr.fin = 1;
+}
+static volatile int g_lr_toca;
+static void lr_toque(void *x)
+{
+    (void)x;
+    while (g_lr_toca == 1) {
+        uint64_t a = mus_ciclos(), t = 0; int dd = 0;
+        (void)unid_tam("/usuario", &t, &dd);                     /* la raiz: no busca en ninguna carpeta, solo espera su turno */
+        me_pon(&g_lr.toque, mus_ciclos() - a);
+        thread_sleep(100);
+    }
+    g_lr_toca = 3;
+}
+static void lr_ms(char *o, uint32_t cap, uint32_t *p, uint64_t ciclos) { me_fmt_ms(o, cap, p, mus_us(ciclos)); }
+static void lr_cerrojo(char *o, uint32_t cap, uint32_t *p, const char *que, const struct usbdisk_cerrojo *c)
+{
+    soma_str_put(o, cap, p, "  cerrojo "); soma_str_put(o, cap, p, que); soma_str_put(o, cap, p, ": tomado ");
+    soma_str_put_dec(o, cap, p, c->tomas); soma_str_put(o, cap, p, " veces, tenido en total "); lr_ms(o, cap, p, c->ciclos_tenido);
+    soma_str_put(o, cap, p, " y como mucho "); lr_ms(o, cap, p, c->ciclos_tenido_max);
+    if (c->quien_tenido[0]) { soma_str_put(o, cap, p, " ("); soma_str_put(o, cap, p, c->quien_tenido); soma_str_put(o, cap, p, ")"); }
+    soma_str_put(o, cap, p, "; esperas: "); soma_str_put_dec(o, cap, p, c->esperas);
+    soma_str_put(o, cap, p, ", la mas larga "); lr_ms(o, cap, p, c->ciclos_espera_max);
+    soma_str_put(o, cap, p, "; de hilos interactivos: "); soma_str_put_dec(o, cap, p, c->esperas_inter);
+    soma_str_put(o, cap, p, " ("); lr_ms(o, cap, p, c->ciclos_espera_inter); soma_str_put(o, cap, p, "), la mas larga ");
+    lr_ms(o, cap, p, c->ciclos_espera_inter_max);
+    if (c->quien_espera_inter[0]) { soma_str_put(o, cap, p, " ("); soma_str_put(o, cap, p, c->quien_espera_inter); soma_str_put(o, cap, p, ")"); }
+    soma_str_put(o, cap, p, "\n");
+}
+static void lr_usb(char *o, uint32_t cap, uint32_t *p)
+{
+    struct xhci_msc_cuentas u; xhci_msc_cuentas(&u);
+    uint64_t ord = u.lecturas + u.escrituras + u.vaciados;
+    soma_str_put(o, cap, p, "  ordenes USB: "); soma_str_put_dec(o, cap, p, u.lecturas); soma_str_put(o, cap, p, " lecturas (");
+    soma_str_put_dec(o, cap, p, u.sect_leidos); soma_str_put(o, cap, p, " sectores), "); soma_str_put_dec(o, cap, p, u.escrituras);
+    soma_str_put(o, cap, p, " escrituras ("); soma_str_put_dec(o, cap, p, u.sect_escritos); soma_str_put(o, cap, p, " sectores), ");
+    soma_str_put_dec(o, cap, p, u.vaciados); soma_str_put(o, cap, p, " vaciados\n  esperando al pendrive: "); lr_ms(o, cap, p, u.ciclos_orden);
+    soma_str_put(o, cap, p, " (media por orden "); lr_ms(o, cap, p, ord ? u.ciclos_orden / ord : 0);
+    soma_str_put(o, cap, p, ", la mas larga "); lr_ms(o, cap, p, u.ciclos_orden_max);
+    soma_str_put(o, cap, p, "); el pendrive ocupado por otro hilo: "); soma_str_put_dec(o, cap, p, u.esperas_cerrojo);
+    soma_str_put(o, cap, p, " veces, la mas larga "); lr_ms(o, cap, p, u.ciclos_cerrojo_max); soma_str_put(o, cap, p, "\n");
+    struct usbdisk_cerrojo cu, cg; usbdisk_cerrojos(&cu, &cg);
+    lr_cerrojo(o, cap, p, "de las unidades", &cu);
+    lr_cerrojo(o, cap, p, "del pendrive", &cg);
+}
+static void lr_cero(void) { xhci_msc_cuentas_cero(); usbdisk_cerrojos_cero(); }
+static void lr_mide(const char *args, char *o, uint32_t cap, uint32_t *p)
+{
+    const char *a = args; while (*a && *a != ' ') a++; while (*a == ' ') a++;
+    g_lr.dir[0] = 0; g_lr.muestra = 200;
+    if (*a == '/') { uint32_t k = 0; while (*a && *a != ' ' && k + 1 < sizeof g_lr.dir) g_lr.dir[k++] = *a++; g_lr.dir[k] = 0; while (*a == ' ') a++; }
+    if (*a >= '0' && *a <= '9') { uint32_t v = 0; while (*a >= '0' && *a <= '9' && v < 100000u) v = v * 10u + (uint32_t)(*a++ - '0'); g_lr.muestra = v ? (v > 20000u ? 20000u : v) : 200; }
+    uint64_t tt = 0; int dd = 0;
+    if (!g_lr.dir[0]) {
+        static const char *const D[] = { "/modelos/roms", "/usuario/roms" };
+        for (unsigned i = 0; i < 2 && !g_lr.dir[0]; i++) if (unid_tam(D[i], &tt, &dd) == 0 && dd) { uint32_t k = 0; soma_str_put(g_lr.dir, sizeof g_lr.dir, &k, D[i]); }
+        if (!g_lr.dir[0]) { soma_str_put(o, cap, p, "No encuentro /modelos/roms ni /usuario/roms: planificador lectura <carpeta del pendrive> [archivos]\n"); return; }
+    } else if (unid_ruta(g_lr.dir, 0) < 0 || unid_tam(g_lr.dir, &tt, &dd) != 0 || !dd) {
+        soma_str_put(o, cap, p, "Esa carpeta no esta en el pendrive de SOMA (Mi unidad o /modelos): "); soma_str_put(o, cap, p, g_lr.dir); soma_str_put(o, cap, p, "\n"); return;
+    }
+    char dir[200]; { uint32_t k = 0; soma_str_put(dir, sizeof dir, &k, g_lr.dir); }
+    uint32_t muestra = g_lr.muestra;
+    memset(&g_lr, 0, sizeof g_lr);
+    { uint32_t k = 0; soma_str_put(g_lr.dir, sizeof g_lr.dir, &k, dir); } g_lr.muestra = muestra;
+    lr_cero();
+    g_lat_fin = 0; g_lr_toca = 1;
+    uint32_t c0 = sched_preempt_count;
+    struct tcb *t = thread_create("lat_prueba", lat_hilo, 0);
+    if (!t) { soma_str_put(o, cap, p, "sin hilos\n"); return; }
+    thread_set_prio(t, PRIO_INTERACTIVA);
+    struct tcb *tq = thread_create("lat_unidad", lr_toque, 0);
+    if (tq) thread_set_prio(tq, PRIO_INTERACTIVA); else g_lr_toca = 3;
+    thread_sleep(450);                                              /* que empiece a medir (lat_hilo descarta sus primeros 400 ms) */
+    struct tcb *tl = thread_create("lee_prueba", lr_hilo, 0);
+    if (tl) thread_set_prio(tl, PRIO_FONDO); else g_lr.fin = 1;      /* como el hilo "roms" de la Juegoteca */
+    while (!g_lr.fin) thread_sleep(20);
+    if (g_lr_toca == 1) { g_lr_toca = 2; while (g_lr_toca != 3) thread_sleep(5); }
+    g_lat_fin = 1; while (g_lat_fin != 2) thread_sleep(5);
+    uint32_t media10 = g_lat_n ? g_lat_sum * 10u / g_lat_n : 0;
+    soma_str_put(o, cap, p, "Leer del pendrive la carpeta "); soma_str_put(o, cap, p, g_lr.dir);
+    if (g_lr.err) { soma_str_put(o, cap, p, g_lr.err == 2 ? ": sin memoria para la lista\n" : ": no se pudo listar\n"); return; }
+    soma_str_put(o, cap, p, " (archivos: "); soma_str_put_dec(o, cap, p, g_lr.archivos);
+    soma_str_put(o, cap, p, ", carpetas: "); soma_str_put_dec(o, cap, p, g_lr.carpetas); soma_str_put(o, cap, p, ")\n");
+    soma_str_put(o, cap, p, "  listarla (contar y leer, como la Juegoteca): "); lr_ms(o, cap, p, g_lr.c_listar);
+    soma_str_put(o, cap, p, ", "); soma_str_put_dec(o, cap, p, g_lr.u_listar.lecturas); soma_str_put(o, cap, p, " lecturas USB (");
+    soma_str_put_dec(o, cap, p, g_lr.u_listar.sect_leidos); soma_str_put(o, cap, p, " sectores)\n");
+    soma_str_put(o, cap, p, "  por archivo, como Buscar ROM (tamano, cabecera y 5 caratulas a su lado): ");
+    soma_str_put_dec(o, cap, p, g_lr.hechos); soma_str_put(o, cap, p, " de "); soma_str_put_dec(o, cap, p, g_lr.archivos);
+    soma_str_put(o, cap, p, " (1 de cada "); soma_str_put_dec(o, cap, p, g_lr.paso); soma_str_put(o, cap, p, g_lr.cortado ? "; cortado a los 2 minutos)\n" : ")\n");
+    if (g_lr.hechos) {
+        uint32_t h = g_lr.hechos;
+        soma_str_put(o, cap, p, "    media "); lr_ms(o, cap, p, me_media(&g_lr.arch));
+        soma_str_put(o, cap, p, " (la ROM "); lr_ms(o, cap, p, me_media(&g_lr.rom)); soma_str_put(o, cap, p, ", las caratulas "); lr_ms(o, cap, p, me_media(&g_lr.car));
+        soma_str_put(o, cap, p, "), maxima "); lr_ms(o, cap, p, g_lr.arch.max);
+        soma_str_put(o, cap, p, "; por archivo "); soma_str_put_dec(o, cap, p, g_lr.u_arch.lecturas / h);
+        soma_str_put(o, cap, p, " lecturas USB y "); soma_str_put_dec(o, cap, p, g_lr.u_arch.sect_leidos / h); soma_str_put(o, cap, p, " sectores\n");
+        uint64_t todo_s = mus_us(me_extrapola(g_lr.arch.suma, h, g_lr.archivos)) / 1000000u;
+        soma_str_put(o, cap, p, "    los "); soma_str_put_dec(o, cap, p, g_lr.archivos); soma_str_put(o, cap, p, " archivos, como ROM nuevas: unos ");
+        soma_str_put_dec(o, cap, p, todo_s); soma_str_put(o, cap, p, " s; como ya conocidas (solo las caratulas): unos ");
+        soma_str_put_dec(o, cap, p, mus_us(me_extrapola(g_lr.car.suma, h, g_lr.archivos)) / 1000000u); soma_str_put(o, cap, p, " s\n");
+    }
+    soma_str_put(o, cap, p, "  un hilo interactivo que toca Mi unidad cada 100 ms: media "); lr_ms(o, cap, p, me_media(&g_lr.toque));
+    soma_str_put(o, cap, p, ", maxima "); lr_ms(o, cap, p, g_lr.toque.max); soma_str_put(o, cap, p, " ("); soma_str_put_dec(o, cap, p, g_lr.toque.n); soma_str_put(o, cap, p, " veces)\n");
+    soma_str_put(o, cap, p, "  retraso al despertar de un hilo interactivo mientras tanto: media ");
+    soma_str_put_dec(o, cap, p, media10 / 10); soma_str_put(o, cap, p, "."); soma_str_put_dec(o, cap, p, media10 % 10);
+    soma_str_put(o, cap, p, " ms, maxima "); soma_str_put_dec(o, cap, p, g_lat_max);
+    soma_str_put(o, cap, p, " ms (despertares: "); soma_str_put_dec(o, cap, p, g_lat_n);
+    soma_str_put(o, cap, p, ", rodajas cedidas: "); soma_str_put_dec(o, cap, p, sched_preempt_count - c0); soma_str_put(o, cap, p, ")\n");
+    lr_usb(o, cap, p);
+}
+#endif
 static int cmd_planificador(const char *args, char *out_buf, uint32_t max_out)
 {
     uint32_t p = 0; while (args && *args == ' ') args++;
+    if (args && args[0] == 'l' && args[1] == 'e' && args[2] == 'c') {                     /* SOMA_890_MEDIR_LECTURA */
+#if defined(__x86_64__)
+        if (!unid_activa(0)) soma_str_put(out_buf, max_out, &p, "Mi unidad no esta disponible (hace falta el pendrive de SOMA)\n");
+        else lr_mide(args, out_buf, max_out, &p);
+#else
+        soma_str_put(out_buf, max_out, &p, "planificador lectura: solo en x86_64 (el pendrive por xHCI)\n");
+#endif
+        kprint(out_buf); return 1;
+    }
+    if (args && args[0] == 'u' && args[1] == 's' && args[2] == 'b' && args[3] == ' ') {     /* SOMA_890_MEDIR_LECTURA: usb cuentas [cero] */
+        const char *v = args + 4; while (*v == ' ') v++;
+        if (v[0] == 'c' && v[1] == 'u') {
+#if defined(__x86_64__)
+            while (*v && *v != ' ') v++;
+            while (*v == ' ') v++;
+            if (v[0] == 'c' && v[1] == 'e') { lr_cero(); soma_str_put(out_buf, max_out, &p, "Cuentas del pendrive a cero.\n"); }
+            else { soma_str_put(out_buf, max_out, &p, "El pendrive desde el arranque (o desde planificador usb cuentas cero):\n"); lr_usb(out_buf, max_out, &p); }
+#else
+            soma_str_put(out_buf, max_out, &p, "planificador usb cuentas: solo en x86_64\n");
+#endif
+            kprint(out_buf); return 1;
+        }
+    }
     if (args && ((args[0] == 'u' && args[1] == 's' && args[2] == 'b') || (args[0] == 'd' && args[1] == 'i' && args[2] == 's' && args[3] == 'c' && args[4] == 'o'))) {   /* SOMA_868_USB_FLUIDO; SOMA_882: disco */
         g_usb_disco = args[0] == 'd';
         const char *v = args + (g_usb_disco ? 5 : 3); while (*v == ' ') v++;
@@ -820,7 +1034,7 @@ static int cmd_planificador(const char *args, char *out_buf, uint32_t max_out)
                                                        : "Planificador clasico (en turno), solo para comparar: planificador clasico off lo quita.\n");
     soma_str_put(out_buf, max_out, &p, "  elecciones: "); soma_str_put_dec(out_buf, max_out, &p, el);
     soma_str_put(out_buf, max_out, &p, ", la prioridad cambio el turno en "); soma_str_put_dec(out_buf, max_out, &p, pp);
-    soma_str_put(out_buf, max_out, &p, "\n  la prioridad de cada hilo: orden hilos (columna PRIO). Pruebas: planificador prueba | planificador usb [MiB]\n");
+    soma_str_put(out_buf, max_out, &p, "\n  la prioridad de cada hilo: orden hilos (columna PRIO). Pruebas: planificador prueba | planificador usb [MiB] | planificador lectura [carpeta] [archivos] | planificador usb cuentas [cero]\n");   /* SOMA_890 */
     kprint(out_buf);
     return 1;
 }

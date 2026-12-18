@@ -32,4 +32,6 @@
 #define xhci_msc_primario     xhci2_msc_primario
 #define xhci_msc_pon_primario xhci2_msc_pon_primario
 #define xhci_apagar           xhci2_apagar           /* SOMA_434_APAGADO */
+#define xhci_msc_cuentas      xhci2_msc_cuentas      /* SOMA_890_MEDIR_LECTURA */
+#define xhci_msc_cuentas_cero xhci2_msc_cuentas_cero
 #include "../x86_64/xhci.c"

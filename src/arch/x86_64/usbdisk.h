@@ -28,4 +28,14 @@ int usbdisk_bootdir(const char *path, struct fat_dirent *out, int max, const cha
 void usbdisk_unidades_info(void);
 /* SOMA_363_ACCESO: numero (xhci_msc_*_n) del disco USB del sistema, comprobado ahora; -1 si no hay o no responde */
 int usbdisk_disco_sistema(void);
+/* SOMA_890_MEDIR_LECTURA: los cerrojos del pendrive desde el arranque (o desde usbdisk_cerrojos_cero): el de las unidades (Mi unidad
+ * y /modelos: un archivo a la vez) y el del pendrive (las unidades y el disco del sistema). Tiempos en ciclos del TSC. "inter": los
+ * hilos interactivos (escritorio, consolas, sonido...), los que se notan si esperan. */
+struct usbdisk_cerrojo {
+    uint64_t tomas, esperas, ciclos_espera, ciclos_espera_max, ciclos_tenido, ciclos_tenido_max;
+    uint64_t esperas_inter, ciclos_espera_inter, ciclos_espera_inter_max;
+    char quien_tenido[24], quien_espera_inter[24];
+};
+void usbdisk_cerrojos(struct usbdisk_cerrojo *unidades, struct usbdisk_cerrojo *pendrive);
+void usbdisk_cerrojos_cero(void);
 #endif

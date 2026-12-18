@@ -884,6 +884,7 @@ Se graba a 60 fps mientras se juega, codificando fuera del núcleo 0 (886); ver 
 El Deconstructor saca toda la música de la Mega Drive con una prueba de sonido automática (887); ver `docs/PARCHE_887_DECO_MUSICA.md`.  <!-- SOMA_887_DECO_MUSICA -->
 El portátil ya no olvida la configuración si un archivo se pide antes de tener el disco (888); ver `docs/PARCHE_888_DISCO_TARDE.md`.  <!-- SOMA_888_DISCO_TARDE -->
 El Deconstructor saca los gráficos comprimidos de la Mega Drive (Nemesis y Kosinski), editables (889); ver `docs/PARCHE_889_DECO_MD_COMPRIMIDOS.md`.  <!-- SOMA_889_DECO_MD_COMPRIMIDOS -->
+Medir lo que cuesta leer del pendrive: `planificador lectura` (como «Buscar ROM») y `planificador usb cuentas` (890); ver `docs/PARCHE_890_MEDIR_LECTURA.md`.  <!-- SOMA_890_MEDIR_LECTURA -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->
