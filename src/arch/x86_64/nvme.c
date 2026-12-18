@@ -5,6 +5,8 @@
 #include "pmm.h"
 #include "vmm.h"
 #include "idt.h"
+#include "arch.h"       /* SOMA_882_DISCO_FLUIDO */
+#include "thread.h"
 
 #define PTE_PWT (1ULL << 3)
 #define PTE_PCD (1ULL << 4)
@@ -63,6 +65,19 @@ static int wait_rdy(uint32_t want, uint32_t ms)
     return guard ? 0 : -1;
 }
 
+/* SOMA_882_DISCO_FLUIDO: la espera de cada orden cede la CPU (thread_preempt_point) si se acabo la rodaja o despierta un hilo
+ * interactivo, como el pendrive en el 868. Por eso hace falta un cerrojo: otro hilo puede llegar mientras tanto, y la cola y el
+ * bufer DMA son uno solo. Quien llega espera durmiendo; sin poder ceder (interrupciones desactivadas) falla con E_TIMEOUT. */
+static volatile int g_cerrojo, g_cede;
+static int toma(void)
+{
+    for (int t = 0; ; t++) {
+        if (!__sync_lock_test_and_set(&g_cerrojo, 1)) { g_cede = arch_puede_ceder(); return 1; }
+        if (t >= 15000 || !arch_puede_ceder()) return 0;
+        thread_sleep(1);
+    }
+}
+static void suelta(void) { g_cede = 0; __sync_lock_release(&g_cerrojo); }
 static int run(struct nvme_q *q, uint16_t *sqhd, struct nvme_sqe *e, struct nvme_cqe *c)
 {
     int cid = nvme_submit(q, e, *sqhd);
@@ -71,6 +86,7 @@ static int run(struct nvme_q *q, uint16_t *sqhd, struct nvme_sqe *e, struct nvme
     for (;;) {
         if (nvme_poll(q, c)) break;
         if (!--guard || timer_ticks - t0 > 3000) return E_TIMEOUT;
+        if (g_cede && q == &ioq) thread_preempt_point();          /* SOMA_882_DISCO_FLUIDO */
         __asm__ volatile ("pause");
     }
     *sqhd = c->sqhd;
@@ -189,8 +205,10 @@ int nvme_read(uint64_t lba, uint32_t count, void *buf)
 {
     if (!g_ready) return E_NO_CTRL;
     if (count == 0 || count > NVME_MAX_SECTORS || lba >= g_sectors || count > g_sectors - lba) return E_ARG;
+    if (!toma()) return E_TIMEOUT;                                /* SOMA_882_DISCO_FLUIDO */
     int r = io(NVME_IO_READ, lba, count);
     if (r == 0) copy_bytes(buf, dma + OFF_DATA, count * 512u);
+    suelta();
     return r;
 }
 
@@ -198,11 +216,21 @@ int nvme_write(uint64_t lba, uint32_t count, const void *buf)
 {
     if (!g_ready) return E_NO_CTRL;
     if (count == 0 || count > NVME_MAX_SECTORS || lba >= g_sectors || count > g_sectors - lba) return E_ARG;
+    if (!toma()) return E_TIMEOUT;                                /* SOMA_882_DISCO_FLUIDO */
     copy_bytes(dma + OFF_DATA, buf, count * 512u);
-    return io(NVME_IO_WRITE, lba, count);
+    int r = io(NVME_IO_WRITE, lba, count);
+    suelta();
+    return r;
 }
 
-int nvme_flush(void) { return g_ready ? io(NVME_IO_FLUSH, 0, 0) : E_NO_CTRL; }
+int nvme_flush(void)
+{
+    if (!g_ready) return E_NO_CTRL;
+    if (!toma()) return E_TIMEOUT;                                /* SOMA_882_DISCO_FLUIDO */
+    int r = io(NVME_IO_FLUSH, 0, 0);
+    suelta();
+    return r;
+}
 
 int nvme_selftest(struct nvme_selftest *t)
 {

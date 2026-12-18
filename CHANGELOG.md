@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_882_DISCO_FLUIDO -->
+### Escribir en el disco del sistema sin parar el escritorio (882)
+- virtio-blk, NVMe y AHCI ceden la CPU mientras esperan al disco (NVMe y AHCI, con cerrojo nuevo). El VFS copia los archivos
+  grandes a trozos.
+- Escribir 16 MiB dejaba a un hilo interactivo hasta 242 ms sin CPU; ahora, 7–27 ms (QEMU). Orden nueva: `planificador disco`.
 <!-- SOMA_881_PRUEBAS_ROBUSTAS -->
 ### Pruebas que no fallan por tener la máquina cargada (881)
 - `cpu-matrix` reintenta la primera petición HTTP hasta 60 s. `prueba_nucleos_862` mide el reparto tres veces y cuenta el mayor.

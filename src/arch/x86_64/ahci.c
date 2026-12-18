@@ -4,6 +4,8 @@
 #include "pmm.h"
 #include "vmm.h"
 #include "idt.h"
+#include "arch.h"       /* SOMA_882_DISCO_FLUIDO */
+#include "thread.h"
 
 #define PTE_PWT (1ULL << 3)
 #define PTE_PCD (1ULL << 4)
@@ -69,6 +71,19 @@ static int g_port = -1, g_lba48;
 static uint64_t g_sectors;
 #define DMA_FRAMES 17
 
+/* SOMA_882_DISCO_FLUIDO: la espera de cada orden cede la CPU (thread_preempt_point) si se acabo la rodaja o despierta un hilo
+ * interactivo, como el pendrive en el 868. Por eso hace falta un cerrojo: otro hilo puede llegar mientras tanto, y la cola y el
+ * bufer DMA son uno solo. Quien llega espera durmiendo; sin poder ceder (interrupciones desactivadas) falla con E_TIMEOUT. */
+static volatile int g_cerrojo, g_cede;
+static int toma(void)
+{
+    for (int t = 0; ; t++) {
+        if (!__sync_lock_test_and_set(&g_cerrojo, 1)) { g_cede = arch_puede_ceder(); return 1; }
+        if (t >= 15000 || !arch_puede_ceder()) return 0;
+        thread_sleep(1);
+    }
+}
+static void suelta(void) { g_cede = 0; __sync_lock_release(&g_cerrojo); }
 static int issue(int n, uint8_t cmd, uint64_t lba, uint32_t count, int lba_mode48, int write, int has_data)
 {
     volatile uint32_t *clb = (volatile uint32_t *)dma_pg;
@@ -91,6 +106,7 @@ static int issue(int n, uint8_t cmd, uint64_t lba, uint32_t count, int lba_mode4
     while ((P(n, 0x38) & 1u) && --guard) {
         if (P(n, 0x10) & (1u << 30)) return E_TFES;
         if (timer_ticks - t0 > 3000) return E_TIMEOUT;
+        if (g_cede) thread_preempt_point();                       /* SOMA_882_DISCO_FLUIDO */
         __asm__ volatile ("pause");
     }
     if (!guard) return E_TIMEOUT;
@@ -178,8 +194,10 @@ int ahci_read(uint64_t lba, uint32_t count, void *buf)
     if (g_port < 0 && !(dma_pg && dma_data)) return E_NO_DISK;
     if (count == 0 || count > AHCI_MAX_SECTORS) return E_CMD;
     if (g_sectors && (lba >= g_sectors || count > g_sectors - lba)) return E_CMD;
+    if (!toma()) return E_TIMEOUT;                                                    /* SOMA_882_DISCO_FLUIDO */
     int r = issue(g_port >= 0 ? g_port : 0, 0x25, lba, count, 1, 0, 1);              /* READ DMA EXT */
     if (r == 0) copy_bytes(buf, dma_data, count * 512u);
+    suelta();
     return r;
 }
 
@@ -188,14 +206,20 @@ int ahci_write(uint64_t lba, uint32_t count, const void *buf)
     if (g_port < 0) return E_NO_DISK;
     if (count == 0 || count > AHCI_MAX_SECTORS) return E_CMD;
     if (lba >= g_sectors || count > g_sectors - lba) return E_CMD;
+    if (!toma()) return E_TIMEOUT;                                                    /* SOMA_882_DISCO_FLUIDO */
     copy_bytes(dma_data, buf, count * 512u);
-    return issue(g_port, 0x35, lba, count, 1, 1, 1);                                  /* WRITE DMA EXT */
+    int r = issue(g_port, 0x35, lba, count, 1, 1, 1);                                 /* WRITE DMA EXT */
+    suelta();
+    return r;
 }
 
 int ahci_flush(void)
 {
     if (g_port < 0) return E_NO_DISK;
-    return issue(g_port, 0xEA, 0, 0, 1, 0, 0);                                        /* FLUSH CACHE EXT */
+    if (!toma()) return E_TIMEOUT;                                                    /* SOMA_882_DISCO_FLUIDO */
+    int r = issue(g_port, 0xEA, 0, 0, 1, 0, 0);                                       /* FLUSH CACHE EXT */
+    suelta();
+    return r;
 }
 
 int ahci_selftest(struct ahci_selftest *t)

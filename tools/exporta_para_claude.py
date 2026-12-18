@@ -231,7 +231,7 @@ TEMAS = {
                     "tools/llm_server.py", "tests/test_seppia_537.py", "tests/prueba_seppia_qemu_537.py", "docs/PARCHE_53[67]_*.md", "src/agent/llm_limites*.inc"],   # SOMA_536_SEPPIA
                    "la IA de un servidor de la red: lanzador, IA.TXT y Preparar por SSH"),
     "fluidez": (["src/core/medidas.[ch]", "src/ui/gui_fotograma.c", "tests/test_medidas_396.c", "tests/test_soak_393.py",
-                 "docs/PARCHE_39[36]_*.md", "docs/PARCHE_40[4-57]_*.md", "docs/PARCHE_868_*.md", "tests/prueba_usb_fluido_868.py"],
+                 "docs/PARCHE_39[36]_*.md", "docs/PARCHE_40[4-57]_*.md", "docs/PARCHE_868_*.md", "tests/prueba_usb_fluido_868.py", "docs/PARCHE_882_*.md", "tests/prueba_disco_fluido_882.py"],
                 "fluidez del escritorio y la prueba larga; escribir en el pendrive sin parar el sistema (868)"),
     # SOMA_467_GITHUB: temas de los parches 431 a 466
     "compresor": (["src/apps/arc*.[ch]", "src/user/zdec.c", "tests/*arc*_46[0-2]*", "docs/PARCHE_46[0-2]_*.md"],

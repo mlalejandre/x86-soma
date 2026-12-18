@@ -729,9 +729,25 @@ static void lat_mide(int nuevo, uint32_t *media10, uint32_t *maxima)
 #include "unidades.h"
 static volatile int g_usb_fin; static int g_usb_err; static uint32_t g_usb_ms;
 static uint32_t g_usb_mib = 32;
+static int g_usb_disco;                                         /* SOMA_882_DISCO_FLUIDO: 1 = el disco del sistema (vfs), no Mi unidad */
 static void usb_escritor(void *a)
 {
     (void)a;
+    if (g_usb_disco) {                                             /* SOMA_882_DISCO_FLUIDO: un archivo grande de una vez */
+        static const char RD[] = "/.prueba_disco_882.bin";
+        uint32_t n = g_usb_mib << 20; uint8_t *bd = (uint8_t *)kmalloc(n);
+        g_usb_err = 0; g_usb_ms = 0;
+        if (!bd) { g_usb_err = -12; g_usb_fin = 1; return; }
+        for (uint32_t i = 0; i < n; i++) { bd[i] = (uint8_t)(i * 7u + (i >> 12)); if (!(i & 0xFFFF)) thread_preempt_point(); }   /* (preparar no cuenta) */
+        uint64_t t0 = timer_get_uptime_ms();
+        int r = vfs_write(RD, (const char *)bd, n);
+        if (r < 0) g_usb_err = r;
+        g_usb_ms = (uint32_t)(timer_get_uptime_ms() - t0);
+        (void)vfs_delete(RD);
+        kfree(bd);
+        g_usb_fin = 1;
+        return;
+    }
     static const char RUTA[] = "/usuario/.prueba_usb_868.bin";
     uint8_t *b = (uint8_t *)kmalloc(1u << 20);
     g_usb_err = 0; g_usb_ms = 0;
@@ -751,7 +767,7 @@ static void usb_escritor(void *a)
 }
 static void usb_mide(char *out_buf, uint32_t max_out, uint32_t *p)
 {
-    if (!unid_activa(0)) { soma_str_put(out_buf, max_out, p, "Mi unidad no esta disponible (hace falta el pendrive de SOMA)\n"); return; }
+    if (!g_usb_disco && !unid_activa(0)) { soma_str_put(out_buf, max_out, p, "Mi unidad no esta disponible (hace falta el pendrive de SOMA)\n"); return; }
     g_lat_fin = 0; g_usb_fin = 0;
     uint32_t c0 = sched_preempt_count;
     struct tcb *t = thread_create("lat_prueba", lat_hilo, 0);
@@ -763,7 +779,7 @@ static void usb_mide(char *out_buf, uint32_t max_out, uint32_t *p)
     g_lat_fin = 1; while (g_lat_fin != 2) thread_sleep(5);
     uint32_t media10 = g_lat_n ? g_lat_sum * 10u / g_lat_n : 0;
     soma_str_put(out_buf, max_out, p, "Escribir "); soma_str_put_dec(out_buf, max_out, p, g_usb_mib);
-    soma_str_put(out_buf, max_out, p, " MiB en Mi unidad (USB): ");
+    soma_str_put(out_buf, max_out, p, g_usb_disco ? " MiB en el disco del sistema: " : " MiB en Mi unidad (USB): ");
     if (g_usb_err) { soma_str_put(out_buf, max_out, p, "error "); soma_str_put_dec(out_buf, max_out, p, (uint32_t)-g_usb_err); soma_str_put(out_buf, max_out, p, "\n"); }
     else {
         soma_str_put_dec(out_buf, max_out, p, g_usb_ms); soma_str_put(out_buf, max_out, p, " ms (");
@@ -779,10 +795,11 @@ static void usb_mide(char *out_buf, uint32_t max_out, uint32_t *p)
 static int cmd_planificador(const char *args, char *out_buf, uint32_t max_out)
 {
     uint32_t p = 0; while (args && *args == ' ') args++;
-    if (args && args[0] == 'u' && args[1] == 's' && args[2] == 'b') {   /* SOMA_868_USB_FLUIDO */
-        const char *v = args + 3; while (*v == ' ') v++;
+    if (args && ((args[0] == 'u' && args[1] == 's' && args[2] == 'b') || (args[0] == 'd' && args[1] == 'i' && args[2] == 's' && args[3] == 'c' && args[4] == 'o'))) {   /* SOMA_868_USB_FLUIDO; SOMA_882: disco */
+        g_usb_disco = args[0] == 'd';
+        const char *v = args + (g_usb_disco ? 5 : 3); while (*v == ' ') v++;
         uint32_t n = 0; while (*v >= '0' && *v <= '9') n = n * 10u + (uint32_t)(*v++ - '0');
-        g_usb_mib = n ? (n > 1024 ? 1024 : n) : 32;
+        g_usb_mib = n ? (n > (g_usb_disco ? 64u : 1024u) ? (g_usb_disco ? 64u : 1024u) : n) : (g_usb_disco ? 16u : 32u);
         usb_mide(out_buf, max_out, &p);
         kprint(out_buf); return 1;
     }

@@ -61,6 +61,18 @@ static int fs_initialized = 0;
 static int fs_spill_warned;
 
 /* PARCHE 087: reserva exacta (con margen) para el contenido; conserva los datos si keep */
+/* SOMA_882_DISCO_FLUIDO: copia de datos de archivo a trozos de 1 MiB, cediendo la CPU entre uno y otro si toca (se acabo la rodaja o
+ * despierta un hilo interactivo). Copiar un archivo de 16 MiB de una vez dejaba a un hilo interactivo ~80 ms sin CPU en QEMU (en un
+ * equipo real, unos pocos ms). vfs_mutex duerme: ceder con el tomado no bloquea a nadie que no lo necesite. */
+static void vfs_copia(void *d, const void *s, uint32_t n)
+{
+    uint8_t *dd = (uint8_t *)d; const uint8_t *ss = (const uint8_t *)s;
+    while (n) {
+        uint32_t k = n > (1u << 20) ? (1u << 20) : n;
+        memcpy(dd, ss, k); dd += k; ss += k; n -= k;
+        if (n && arch_puede_ceder()) thread_preempt_point();
+    }
+}
 static int ensure_cap(int i, uint32_t need, int keep)
 {
     if (need > FS_FILE_MAX + 1) return -2;
@@ -71,7 +83,7 @@ static int ensure_cap(int i, uint32_t need, int keep)
     char *nd = (char *)kmalloc(c);
     kheap_owner = ow;
     if (!nd) return -1;
-    if (keep && files[i].data && files[i].size) memcpy(nd, files[i].data, files[i].size);
+    if (keep && files[i].data && files[i].size) vfs_copia(nd, files[i].data, files[i].size);   /* SOMA_882 */
     if (files[i].data) kfree(files[i].data);
     files[i].data = nd; files[i].cap = c;
     return 0;
@@ -552,7 +564,7 @@ static int vfs_create_internal(const char *name, const char *initial_data, uint3
     for (int i = 0; i < FS_MAX_FILES; ++i) {
         if (files[i].used && str_eq(files[i].name, name)) {
             { int e = ensure_cap(i, len + 1, 0); if (e) return e; }
-            if (initial_data && len > 0) memcpy(files[i].data, initial_data, len);
+            if (initial_data && len > 0) vfs_copia(files[i].data, initial_data, len);   /* SOMA_882 */
             files[i].data[len] = '\0';
             files[i].size = len;
             files[i].dirty = !is_ephemeral_path(name);
@@ -567,7 +579,7 @@ static int vfs_create_internal(const char *name, const char *initial_data, uint3
             str_copy(files[i].name, name, FS_NAME_MAX);
             files[i].size = 0;
             if (initial_data && len > 0) {
-                memcpy(files[i].data, initial_data, len);
+                vfs_copia(files[i].data, initial_data, len);   /* SOMA_882 */
                 files[i].data[len] = '\0';
                 files[i].size = len;
             } else {
@@ -882,7 +894,7 @@ static int vfs_write_core(const char *name, const char *data, uint32_t len)
         if (files[i].used && vfs_names_equal(files[i].name, name)) {
             if (len > FS_FILE_MAX) { kmutex_unlock(&vfs_mutex); return -2; }
             { int e = ensure_cap(i, len + 1, 0); if (e) { kmutex_unlock(&vfs_mutex); return e; } }
-            if (data && len > 0) memcpy(files[i].data, data, len);
+            if (data && len > 0) vfs_copia(files[i].data, data, len);   /* SOMA_882 */
             files[i].data[len] = '\0';
             files[i].size = len;
             if (!is_ephemeral_path(name)) {

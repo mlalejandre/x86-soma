@@ -52,6 +52,18 @@ static inline void arch_interrupts_disable(void)
 #endif
 }
 
+/* SOMA_882_DISCO_FLUIDO: 1 = las interrupciones estan activas (se puede ceder la CPU a otro hilo: thread_preempt_point) */
+static inline int arch_puede_ceder(void)
+{
+#if __STDC_HOSTED__
+    return 0;                       /* pruebas en el anfitrion (en macOS, leer DAIF desde un programa da SIGILL) */
+#elif defined(__x86_64__)
+    unsigned long f; __asm__ volatile ("pushfq; popq %0" : "=r"(f)); return (int)((f >> 9) & 1);
+#else
+    unsigned long f; __asm__ volatile ("mrs %0, daif" : "=r"(f)); return !(f & (1ul << 7));
+#endif
+}
+
 static inline void arch_memory_barrier(void)
 {
 #ifdef __x86_64__

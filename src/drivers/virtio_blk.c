@@ -6,6 +6,7 @@
 #include "mutex.h"
 #include "virtio_blk.h"
 #include "arch.h"
+#include "thread.h"     /* SOMA_882_DISCO_FLUIDO: thread_preempt_point */
 
 #define VIRTIO_VENDOR_ID       0x1AF4
 #define VIRTIO_BLK_LEGACY_ID   0x1001
@@ -300,6 +301,10 @@ static int virtio_blk_opn(uint64_t sector, void *buf, uint32_t nsec, int write)
             kmutex_unlock(&blk_mutex);
             return -1;
         }
+        /* SOMA_882_DISCO_FLUIDO: como el pendrive en el 868: mientras el disco trabaja, otro hilo puede usar la CPU (si se acabo la
+         * rodaja o despierta uno interactivo). blk_mutex sigue tomado: nadie mas toca la cola ni el bufer. Antes, escribir 16 MiB en
+         * el disco del sistema dejaba a un hilo interactivo hasta 242 ms sin CPU. */
+        if (arch_puede_ceder()) thread_preempt_point();
         arch_pause();
     }
     
@@ -359,6 +364,7 @@ int sysdisk_read_n(uint64_t sector, void *buf, uint32_t nsec)
         uint32_t n = nsec > BLK_MAX_SECTORS ? BLK_MAX_SECTORS : nsec;
         if (virtio_blk_opn(sector, p, n, 0) != 0) return -1;
         sector += n; p += (size_t)n * 512; nsec -= n;
+        if (arch_puede_ceder()) thread_preempt_point();        /* SOMA_882_DISCO_FLUIDO */
     }
     return 0;
 }
@@ -371,6 +377,7 @@ int sysdisk_write_n(uint64_t sector, const void *buf, uint32_t nsec)
         uint32_t n = nsec > BLK_MAX_SECTORS ? BLK_MAX_SECTORS : nsec;
         if (virtio_blk_opn(sector, (void *)p, n, 1) != 0) return -1;
         sector += n; p += (size_t)n * 512; nsec -= n;
+        if (arch_puede_ceder()) thread_preempt_point();        /* SOMA_882_DISCO_FLUIDO: entre trozos (la copia al bufer) */
     }
     return 0;
 }

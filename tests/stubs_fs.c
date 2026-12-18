@@ -98,3 +98,4 @@ int  image_create_chip_bmp(uint8_t *o, size_t m, uint32_t w, uint32_t h) { (void
 
 /* PARCHE 089: lo define mem.c, que estas pruebas no enlazan */
 volatile unsigned char kheap_owner;
+void thread_preempt_point(void) { }                                 /* SOMA_882_DISCO_FLUIDO: fs.c cede la CPU en las copias grandes */
