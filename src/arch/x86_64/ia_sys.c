@@ -212,6 +212,7 @@ int ia_orden_cb(int cmd, const char *modelo, const char *in, uint32_t in_len, ch
     uint32_t s = __atomic_add_fetch(&c->cmd_seq, 1, __ATOMIC_RELEASE);
     uint64_t t0 = timer_get_uptime_ms();
     int r = 0, cancelado = 0, vencido = 0;
+    int32_t cres = 0;                                              /* SOMA_877_LECTURA_UNICA */
     uint32_t visto = 0; uint64_t t_cb = 0; char *parc = 0;           /* SOMA_364_CHAT_VIVO: el texto que va generando */
     while (__atomic_load_n(&c->cmd_hecho, __ATOMIC_ACQUIRE) != s) {
         if (cb && cmd == IA_CMD_CHAT && timer_get_uptime_ms() - t_cb >= 40) {
@@ -241,11 +242,11 @@ int ia_orden_cb(int cmd, const char *modelo, const char *in, uint32_t in_len, ch
         para_bloqueado();                                       /* se para: no se puede saber en que estado esta */
     } else if (r == -5) {
         /* cortado por el plazo: el proceso sigue vivo y con el modelo cargado */
-    } else if (c->cmd_res != 0) {
+    } else if ((cres = c->cmd_res) != 0) {                         /* SOMA_877_LECTURA_UNICA: una sola lectura */
         char e[sizeof c->err]; for (uint32_t i = 0; i < sizeof e; ++i) e[i] = c->err[i];
         e[sizeof e - 1] = 0;
         sput(err, ecap, &p, e[0] ? e : "error en el motor de IA");
-        r = c->cmd_res < 0 ? c->cmd_res : -1;
+        r = cres < 0 ? cres : -1;
     } else {
         uint32_t n = c->out_len;
         if (n > IA_OUT_MAX) n = IA_OUT_MAX;

@@ -6,6 +6,10 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_877_LECTURA_UNICA -->
+### Una sola lectura de lo que escribe el proceso aislado (877)
+- Revisión de dobles lecturas de memoria compartida con procesos de ring 3. El tope del tamaño de la partida de los emuladores
+  y el código de error de la IA se leían dos veces; ahora se leen una vez y se valida la copia.
 <!-- SOMA_876_MARCO_LIMPIO -->
 ### Los marcos de la reserva alta, a cero antes de dárselos al proceso (876)
 - Antes se borraban a través de la dirección de usuario ya mapeada, y otro hilo del proceso podía ver en ese instante lo que dejó

@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-690 documentos.
+691 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 877 | [Una sola lectura de lo que escribe el proceso aislado](PARCHE_877_LECTURA_UNICA.md) |
 | 876 | [Los marcos de la reserva alta, a cero antes de dárselos al proceso](PARCHE_876_MARCO_LIMPIO.md) |
 | 875 | [Los hilos de cálculo empiezan con los registros SIMD limpios](PARCHE_875_SIMD_LIMPIO.md) |
 | 874 | [Python en su propio núcleo](PARCHE_874_PYTHON_NUCLEO.md) |

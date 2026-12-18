@@ -468,7 +468,7 @@ static int r_lanza(const struct emu_sis *s, const uint8_t *rom, uint32_t n, int 
         r_termina();
         return rechaza ? 1 : -1;
     }
-    g_r_est_tam = g_rctl->estado_tam > EMU_EST_MAX ? EMU_EST_MAX : g_rctl->estado_tam;   /* SOMA_715: a trozos */
+    { uint32_t et = g_rctl->estado_tam; g_r_est_tam = et > EMU_EST_MAX ? EMU_EST_MAX : et; }   /* SOMA_715: a trozos; SOMA_877_LECTURA_UNICA */
     g_r_pal = g_rctl->r[4] != 0; g_r_tv = 320; g_r_nucleo = 0;
     return 0;
 }
@@ -798,7 +798,7 @@ static int r_lanza_trozos(const struct emu_sis *s, const char *ruta, uint32_t ta
         r_termina();
         return rechaza ? 1 : -1;
     }
-    g_r_est_tam = g_rctl->estado_tam > EMU_EST_MAX ? EMU_EST_MAX : g_rctl->estado_tam;   /* SOMA_715: a trozos */
+    { uint32_t et = g_rctl->estado_tam; g_r_est_tam = et > EMU_EST_MAX ? EMU_EST_MAX : et; }   /* SOMA_715: a trozos; SOMA_877_LECTURA_UNICA */
     g_r_pal = g_rctl->r[4] != 0; g_r_tv = 320; g_r_nucleo = 0;
     return 0;
 }
