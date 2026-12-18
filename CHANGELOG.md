@@ -6,6 +6,10 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_883_NP_LOCAL -->
+### El núcleo propio respeta el filtro de llamadas del proceso (883)
+- La hora y ceder se contestaban en el núcleo propio aunque el filtro del proceso no las permitiera. Ahora solo si las permite;
+  si no, van al núcleo 0 y el filtro decide.
 <!-- SOMA_882_DISCO_FLUIDO -->
 ### Escribir en el disco del sistema sin parar el escritorio (882)
 - virtio-blk, NVMe y AHCI ceden la CPU mientras esperan al disco (NVMe y AHCI, con cerrojo nuevo). El VFS copia los archivos

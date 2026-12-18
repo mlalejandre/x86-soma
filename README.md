@@ -877,6 +877,7 @@ La bandeja de eventos USB es de 256 y la base de FS del núcleo 0 queda bien ano
 La CI prueba el núcleo propio con 4 núcleos, `make sbx-check-np` (880); ver `docs/PARCHE_880_CI_NUCLEOS.md`.  <!-- SOMA_880_CI_NUCLEOS -->
 `cpu-matrix` y `prueba_nucleos_862` ya no fallan por tener la máquina cargada (881); ver `docs/PARCHE_881_PRUEBAS_ROBUSTAS.md`.  <!-- SOMA_881_PRUEBAS_ROBUSTAS -->
 Escribir en el disco del sistema ya no para el escritorio: los drivers y el VFS ceden la CPU (882); ver `docs/PARCHE_882_DISCO_FLUIDO.md`.  <!-- SOMA_882_DISCO_FLUIDO -->
+El núcleo propio respeta el filtro de llamadas del proceso (883); ver `docs/PARCHE_883_NP_FILTRO.md`.  <!-- SOMA_883_NP_LOCAL -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

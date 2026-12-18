@@ -156,6 +156,8 @@ struct sbx_net_req {          /* al principio de los datos; detras: url, metodo,
 /* SOMA_867_HILOS_MEMORIA (con hilos de calculo; monton de 32 MiB): */
 #define SBX_EVIL_HILOS_MEM 20   /* hasta 3 hilos llenan 4 MiB nuevos cada uno (pila tambien nueva): val[0] = hilos, val[1] = errores, val[2] = suma de estados */
 #define SBX_EVIL_HILO_FUERA 21  /* un hilo escribe tras el final del monton: val[0] = estado del hilo (-1014), val[1] = hilos lanzados */
+#define SBX_EVIL_DUERME    24   /* SOMA_883: 50 veces sleep(2 ms): val[0] = ms que pasan (SYS_UPTIME_MS, dos llamadas), val[1] = veces */
+#define SBX_EVIL_HORA      25   /* SOMA_883: pide la hora (SYS_UPTIME_MS); sin esa capacidad debe morir DENIED */
 #define SBX_EVIL_TLB_VIEJA 23   /* SOMA_878: un hilo lee una pagina que el nucleo quita: val[0] = lecturas del marco viejo, val[1] = lecturas de la pagina nueva, val[2] = hilos */
 #define SBX_EVIL_XMM_RESTOS 22  /* SOMA_875: un hilo deja un patron en xmm0-15; otro (mismo nucleo) lee los suyos: val[0] = registros con el patron, val[1] = hilos */
 

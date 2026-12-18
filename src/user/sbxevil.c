@@ -145,6 +145,12 @@ int sbx_main(const struct sbx_in *in, const uint8_t *data, struct sbx_out *out)
     case SBX_EVIL_HILO_FUERA: return ev_hilos_mem(in, out, 1);
     case SBX_EVIL_XMM_RESTOS: return ev_xmm_restos(out);     /* SOMA_875_SIMD_LIMPIO */
     case SBX_EVIL_TLB_VIEJA:  return ev_tlb_vieja(in, out);  /* SOMA_878_TLB_PROCESO */
+    case SBX_EVIL_DUERME: {                                  /* SOMA_883_NP_LOCAL */
+        long t0 = raw_sys(19, 0, 0, 0);
+        for (int i = 0; i < 50; i++) raw_sys(3, 2, 0, 0);    /* SYS_SLEEP */
+        out->val[0] = (int32_t)(raw_sys(19, 0, 0, 0) - t0); out->val[1] = 50; return 0; }
+    case SBX_EVIL_HORA:
+        out->val[0] = (int32_t)raw_sys(19, 0, 0, 0); return 0;   /* SYS_UPTIME_MS */
     case SBX_EVIL_LOOP:
         for (;;) { __asm__ volatile ("" ::: "memory"); }
     case SBX_EVIL_KREAD:

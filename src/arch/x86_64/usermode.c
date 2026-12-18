@@ -1241,7 +1241,8 @@ static void proc_thread_main(void *arg)
     static int np_opcion = -1;                                     /* SOMA_871_NUCLEO_PROPIO: soma.nucleo_propio=no lo apaga */
     if (np_opcion < 0) np_opcion = !bootinfo_has_option("soma.nucleo_propio=no");
     if (up->np_quiere && usermode_np_activo && np_opcion && smp_np_elegible())
-        np = smp_np_start(up->as, up->entry, up->stack_top, up->tid, up->fs_base, &up->np_aviso, up->may_thr != 0);
+        np = smp_np_start(up->as, up->entry, up->stack_top, up->tid, up->fs_base, &up->np_aviso, up->may_thr != 0,
+                          up->sysmask & ((1u << SYS_UPTIME_MS) | (1u << SYS_YIELD)));   /* SOMA_883_NP_LOCAL */
     if (np > 0) {
         up->np_nucleo = np;
         __atomic_add_fetch(&usermode_np_lanzados, 1, __ATOMIC_RELAXED);   /* SOMA_880_CI_NUCLEOS */

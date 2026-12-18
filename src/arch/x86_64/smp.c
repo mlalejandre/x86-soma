@@ -505,6 +505,7 @@ struct ujob {
     /* SOMA_871_NUCLEO_PROPIO: el hilo principal de un proceso corre aqui y sus llamadas al sistema las ejecuta el nucleo 0.
      * sc_estado: 0 nada, 1 llamada pedida (sc_nr, sc_a), 2 contestada (sc_res). */
     int np, np_hilos;                                    /* SOMA_872: np_hilos = el proceso puede lanzar hilos de calculo */
+    uint32_t np_local;                                   /* SOMA_883_NP_LOCAL: llamadas (< 32) que su filtro permite y se hacen aqui */
     volatile uint32_t sc_estado;
     uint64_t sc_nr, sc_a[3]; int64_t sc_res;
     volatile int *aviso;                                 /* el del hilo del nucleo 0 que hace de intermediario */
@@ -512,6 +513,7 @@ struct ujob {
 _Static_assert(__builtin_offsetof(struct ujob, exit_rip) == 40, "struct ujob: desplazamientos del ensamblador");
 #define UJOB_TRAP 16384
 static struct ujob g_ujob[SMP_MAX];
+static uint32_t np_local_sig;                            /* SOMA_883_NP_LOCAL: de smp_np_start a user_start_ex (solo el nucleo 0) */
 static int ujob_estado(int c) { return __atomic_load_n(&g_ujob[c].state, __ATOMIC_ACQUIRE); }   /* SOMA_862_NUCLEOS */
 static volatile int g_user_cores;
 extern int64_t smp_user_enter(struct ujob *j);
@@ -723,6 +725,7 @@ static int user_start_ex(uint64_t cr3, uint64_t rip, uint64_t rsp, uint64_t arg,
     j->cr3 = cr3; j->rip = rip; j->rsp = rsp; j->arg = arg; j->exit_rip = exit_rip; j->owner = owner;
     j->status = 0; j->in_user = 0; j->fault_vec = -1; j->fs = fs; j->pf_estado = 0; j->parar = 0;   /* SOMA_867 */
     j->np = np; j->np_hilos = hilos; j->sc_estado = 0; j->aviso = aviso;                             /* SOMA_871; SOMA_872: hilos */
+    j->np_local = np ? np_local_sig : 0; np_local_sig = 0;                                            /* SOMA_883_NP_LOCAL */
     j->state = 1;
     __atomic_store_n(&g_busy, 0, __ATOMIC_RELEASE);
     __atomic_add_fetch(&g_user_cores, 1, __ATOMIC_SEQ_CST);
@@ -776,10 +779,13 @@ int smp_user_kill_owner(uint32_t owner)
  * usermode_cur), y contesta. Las que no necesitan al nucleo 0 (la hora y ceder) se contestan aqui mismo. Los fallos de pagina
  * en memoria bajo demanda se piden como los de cualquier hilo (867); cualquier otra excepcion termina el hilo y el intermediario
  * termina el proceso con ese fallo. */
-int smp_np_start(uint64_t cr3, uint64_t rip, uint64_t rsp, uint32_t owner, uint64_t fs, volatile int *aviso, int hilos)
+int smp_np_start(uint64_t cr3, uint64_t rip, uint64_t rsp, uint32_t owner, uint64_t fs, volatile int *aviso, int hilos, uint32_t local)
 {
+    np_local_sig = local;                                       /* SOMA_883_NP_LOCAL: lo recoge user_start_ex */
     return user_start_ex(cr3, rip, rsp, 0, 0, owner, fs, 1, aviso, hilos);   /* exit_rip 0: no tiene final propio */
 }
+static volatile uint32_t g_np_locales, g_np_reenviadas;    /* SOMA_883_NP_LOCAL: para `cpus` y las pruebas (aproximados) */
+void smp_np_cuentas(uint32_t *locales, uint32_t *reenviadas) { *locales = g_np_locales; *reenviadas = g_np_reenviadas; }
 int smp_np_syscall(uint64_t *rax, uint64_t rdi, uint64_t rsi, uint64_t rdx, uint64_t *rip)
 {
     if (g_user_cores == 0) return 0;
@@ -791,8 +797,10 @@ int smp_np_syscall(uint64_t *rax, uint64_t rdi, uint64_t rsi, uint64_t rdx, uint
       if (sm) __asm__ volatile ("clac" ::: "memory"); }
     if (op[0] != 0x0F || op[1] != 0x05) return 0;               /* un #UD de verdad: termina como cualquier fallo */
     uint64_t nr = *rax;
-    if (nr == SYS_UPTIME_MS) { *rax = timer_get_uptime_ms(); *rip += 2; return 1; }   /* la hora: aqui mismo */
-    if (nr == SYS_YIELD) { *rax = 0; *rip += 2; return 1; }             /* ceder: el nucleo es suyo */
+    /* SOMA_883_NP_LOCAL: solo si el filtro del proceso las permite (np_local). Antes la hora y ceder se contestaban aqui aunque el
+     * filtro no las dejara: un proceso aislado con nucleo propio no moria al pedirlas, como en el nucleo 0. */
+    if (nr == SYS_UPTIME_MS && (j->np_local & (1u << SYS_UPTIME_MS))) { *rax = timer_get_uptime_ms(); *rip += 2; g_np_locales++; return 1; }   /* la hora */
+    if (nr == SYS_YIELD && (j->np_local & (1u << SYS_YIELD))) { *rax = 0; *rip += 2; g_np_locales++; return 1; }   /* ceder: el nucleo es suyo */
     /* SOMA_872_VIDEO_NUCLEO: de la llamada 32 (hilos de calculo), "cuantos nucleos libres" (op 0) y "ha terminado ya?" (op 3) solo
      * leen el estado de los hilos: aqui mismo (el reproductor espera a sus hilos preguntando sin parar). Lanzar uno (op 1) y la
      * espera bloqueante (op 2) van al nucleo 0. Lo mismo que hace sys_soma_thr en usermode.c. */
@@ -805,6 +813,7 @@ int smp_np_syscall(uint64_t *rax, uint64_t rdi, uint64_t rsi, uint64_t rdx, uint
         *rip += 2; return 1;
     }
     j->sc_nr = nr; j->sc_a[0] = rdi; j->sc_a[1] = rsi; j->sc_a[2] = rdx;
+    g_np_reenviadas++;                                           /* SOMA_883_NP_LOCAL */
     __atomic_store_n(&j->sc_estado, 1, __ATOMIC_RELEASE);
     if (j->aviso) __atomic_store_n(j->aviso, 1, __ATOMIC_RELEASE);
     apic_send_ipi(g_slot[0].apic_id, AVISO_VECTOR);              /* el nucleo 0 despierta al intermediario */

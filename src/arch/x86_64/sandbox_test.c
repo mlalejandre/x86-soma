@@ -609,9 +609,22 @@ int sbx_selftest(void)
         ck(evil(SBX_EVIL_SYSCALL, 65536, 2000, &code) == SBX_E_DIED && code == USER_EXIT_DENIED, "nucleo propio: syscall prohibida -> muere DENIED");
         ck(evil(SBX_EVIL_LOOP, 65536, 300, &code) == SBX_E_DIED && code == USER_EXIT_TIMEOUT, "nucleo propio: bucle infinito -> plazo");
         ck(evil(SBX_EVIL_KREAD, 65536, 2000, &code) == SBX_E_DIED && code == USER_EXIT_FAULT_BASE - 14, "nucleo propio: lee memoria del kernel -> #PF");
+        /* SOMA_883_NP_LOCAL: la hora y ceder se contestan en su nucleo solo si su filtro los permite; dormir va al nucleo 0 */
+        ck(evil(SBX_EVIL_HORA, 65536, 2000, &code) == SBX_E_DIED && code == USER_EXIT_DENIED, "nucleo propio: pedir la hora sin la capacidad -> muere DENIED");
+        {
+            uint32_t lo0, re0, lo1, re1; smp_np_cuentas(&lo0, &re0);
+            sbx_prepare(&c, SBX_EVIL_DUERME, "x", 1, 65536);
+            int rd = sbx_run_caps(&c, EVIL, 4000, (1u << SYS_SLEEP) | (1u << SYS_UPTIME_MS));
+            int32_t ms = c.out.val[0], veces = c.out.val[1]; sbx_release(&c);
+            smp_np_cuentas(&lo1, &re1);
+            kprint(" [nucleo propio, dormir 50 x 2 ms: "); kdec64(ms); kprint(" ms; en su nucleo "); kdec64((int64_t)(lo1 - lo0));
+            kprint(", por el nucleo 0 "); kdec64((int64_t)(re1 - re0)); kprint("]\n");
+            ck(rd == 0 && veces == 50 && ms >= 50 && ms < 3000 && re1 - re0 >= 50 && lo1 - lo0 >= 2,
+               "nucleo propio: dormir dura lo pedido (por el nucleo 0) y la hora se contesta en su nucleo");
+        }
         sbx_np_override = 0;
         thread_sleep(20);
-        ck(usermode_np_lanzados - l0 == 5 && smp_np_cuantos() == 0, "nucleo propio: los cinco arrancaron en su nucleo y lo dejaron libre");
+        ck(usermode_np_lanzados - l0 == 7 && smp_np_cuantos() == 0, "nucleo propio: los siete arrancaron en su nucleo y lo dejaron libre");
         ck(free_frames() + 8 >= a, "nucleo propio: y la memoria vuelve al terminar");
     } else kprint(" [nucleo propio: hacen falta 4 nucleos o mas (make sbx-check-np), se omite]\n");
     {
