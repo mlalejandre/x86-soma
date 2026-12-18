@@ -28,6 +28,8 @@ uint64_t timer_get_uptime_ms(void);
 extern uint32_t sbx_reserve_override;
 extern int sbx_hilos_override;                                   /* SOMA_867_HILOS_MEMORIA */
 extern volatile int sbx_ultimo_idx;                              /* SOMA_878_TLB_PROCESO */
+extern int sbx_np_override;                                      /* SOMA_880_CI_NUCLEOS */
+extern volatile uint32_t usermode_np_lanzados;
 /* SOMA_878_TLB_PROCESO: el otro lado de SBX_EVIL_TLB_VIEJA (sbxevil.c). Espera a que el hilo de calculo lea la pagina P, se la quita
  * al proceso como lo hace svc_trim (vmm_as_unmap y la region sin ese marco), escribe una marca en el marco viejo y avisa en Q. El
  * marco no vuelve al PMM hasta el final (tlb_marco). */
@@ -577,6 +579,41 @@ int sbx_selftest(void)
         thread_sleep(20);
         ck(free_frames() + 8 >= a, "y la memoria de los hilos vuelve al terminar");
     } else kprint(" [hilos con memoria nueva: sin nucleos libres, se omite]\n");
+    /* SOMA_880_CI_NUCLEOS: lo mismo con el hilo principal en un nucleo propio (871), que solo se da con 4 nucleos o mas: la CI lo
+     * prueba con -smp 4 (make sbx-check-np). Sus llamadas las hace el nucleo 0 por el (intermediario), sus fallos de pagina tambien,
+     * y el plazo, los fallos y las llamadas prohibidas lo tienen que parar desde el nucleo 0. */
+    if (smp_np_elegible()) {
+        static struct sbx_call c;
+        size_t a = free_frames();
+        uint32_t l0 = usermode_np_lanzados, v0 = smp_tlb_vaciados();
+        sbx_np_override = 1; sbx_hilos_override = 2;
+        sbx_prepare(&c, SBX_EVIL_HILOS_MEM, "x", 1, 32u << 20);
+        int r = sbx_run(&c, EVIL, 8000);
+        int32_t n = c.out.val[0], errores = c.out.val[1], suma = c.out.val[2]; sbx_release(&c);
+        int np1 = usermode_np_lanzados - l0 == 1;
+        kprint(" [nucleo propio: "); kdec64(n); kprint(" hilos de calculo]\n");
+        ck(r == 0 && np1 && n >= 1 && errores == 0 && suma == 0, "nucleo propio: el proceso lanza hilos que llenan memoria nueva -> OK");
+        sbx_prepare(&c, SBX_EVIL_TLB_VIEJA, "x", 1, 1u << 20);
+        tlb_c = &c; tlb_marco = 0; tlb_fin = 0; sbx_ultimo_idx = -1;
+        int lanzado = thread_create("sbx-tlb", tlb_quita, 0) != 0;
+        r = sbx_run_caps(&c, EVIL, 8000, (1u << SYS_YIELD) | (1u << SYS_UPTIME_MS));
+        while (lanzado && !tlb_fin) thread_sleep(1);
+        int32_t marca = c.out.val[0], ceros = c.out.val[1], quitada = c.out.val[3]; sbx_release(&c);
+        if (tlb_marco) { pmm_free_frame((uintptr_t)tlb_marco); tlb_marco = 0; }
+        uint32_t vac = smp_tlb_vaciados() - v0;
+        kprint(" [nucleo propio, TLB: marco viejo "); kdec64(marca); kprint(", vaciados "); kdec64((int64_t)vac); kprint("]\n");
+        ck(r == 0 && quitada == 1 && marca == 0 && ceros > 0 && vac >= 2,
+           "nucleo propio: quitar una pagina vacia la TLB del hilo principal y la del hilo de calculo");
+        sbx_hilos_override = 0;
+        int64_t code;
+        ck(evil(SBX_EVIL_SYSCALL, 65536, 2000, &code) == SBX_E_DIED && code == USER_EXIT_DENIED, "nucleo propio: syscall prohibida -> muere DENIED");
+        ck(evil(SBX_EVIL_LOOP, 65536, 300, &code) == SBX_E_DIED && code == USER_EXIT_TIMEOUT, "nucleo propio: bucle infinito -> plazo");
+        ck(evil(SBX_EVIL_KREAD, 65536, 2000, &code) == SBX_E_DIED && code == USER_EXIT_FAULT_BASE - 14, "nucleo propio: lee memoria del kernel -> #PF");
+        sbx_np_override = 0;
+        thread_sleep(20);
+        ck(usermode_np_lanzados - l0 == 5 && smp_np_cuantos() == 0, "nucleo propio: los cinco arrancaron en su nucleo y lo dejaron libre");
+        ck(free_frames() + 8 >= a, "nucleo propio: y la memoria vuelve al terminar");
+    } else kprint(" [nucleo propio: hacen falta 4 nucleos o mas (make sbx-check-np), se omite]\n");
     {
         static uint8_t buf[10000]; static uint8_t got[10000];
         static struct sbx_call c;

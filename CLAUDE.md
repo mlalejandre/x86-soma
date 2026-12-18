@@ -74,7 +74,7 @@ python3 construyeimagen.py    # imagen del pendrive (o --carpeta para imagen/)
 make test                     # todas las pruebas del anfitrión (ASan/UBSan)
 make test-rapido              # en paralelo y con caché
 make ci                       # lo que hace la CI: make test STRICT=1 + tools/audit.py --strict
-make boot-smoke size-check cpu-matrix sbx-check idle-check fault-check soak-check   # arranques en QEMU
+make boot-smoke size-check cpu-matrix sbx-check sbx-check-np idle-check fault-check soak-check   # arranques en QEMU (sbx-check-np: 4 nucleos, 880)
 make perf-check              # reposo de la CPU, despertares/s y memoria por aplicacion (tools/perfil_reposo.py, 539)
 make pixeles-ref; make pixeles-check   # antes y despues de un cambio: ni un pixel distinto (tools/pixeles_iguales.py, 544)
 ```
@@ -84,7 +84,7 @@ Las pruebas se declaran **en el Makefile** (objetivo `test`), una línea por pru
 
 **GitHub Actions** (`.github/workflows/ci.yml`; máquinas fijas desde el 645): `make ci` en Ubuntu **y macOS** (clang), compilar x86_64 y aarch64 con
 `WERROR=1`, `size-check`, `boot-smoke`, órdenes por la consola serie en aarch64 (`tools/prueba_aarch64.py`), `cpu-matrix`,
-`sbx-check`, `idle-check`, `fault-check`, `soak-check` y compilar en el contenedor del `Dockerfile` (Debian, otro gcc).
+`sbx-check`, `sbx-check-np` (4 núcleos, núcleo propio: 880), `idle-check`, `fault-check`, `soak-check` y compilar en el contenedor del `Dockerfile` (Debian, otro gcc).
 
 ### Que GitHub no dé errores (OBLIGATORIO en cada parche)  <!-- SOMA_645_GITHUB_ESTABLE -->
 

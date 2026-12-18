@@ -12,6 +12,7 @@ uint64_t timer_get_uptime_ms(void);
 static struct sbx_stats st;
 uint32_t sbx_reserve_override;   /* solo pruebas: si no es 0, sustituye a SBX_RESERVE_FRAMES */
 int sbx_hilos_override;          /* SOMA_867_HILOS_MEMORIA, solo pruebas: may_thr de sbx_run (hilos de calculo) */
+int sbx_np_override;              /* SOMA_880_CI_NUCLEOS, solo pruebas: el proceso de sbx_run en un nucleo propio */
 volatile int sbx_ultimo_idx = -1; /* SOMA_878_TLB_PROCESO, solo pruebas: el proceso de la ultima sbx_run con hilos */
 static int validate_reply(struct sbx_call *c, struct uregion *out, struct uregion *heap);
 void sbx_get_stats(struct sbx_stats *s) { *s = st; }
@@ -144,7 +145,7 @@ static int sbx_run_impl(struct sbx_call *c, const void *elf, size_t elf_len, uin
     region_write(&c->r_in, 0, &c->in, sizeof c->in);
     if (c->len) region_write(&c->r_in, 64, c->data, c->len);
 
-    struct uexec_spec sp = {0}; sp.may_thr = sbx_hilos_override;   /* SOMA_329; SOMA_352: entera a cero (max_sockets quedaba con basura de la pila); SOMA_867: 0 salvo pruebas */
+    struct uexec_spec sp = {0}; sp.may_thr = sbx_hilos_override; sp.nucleo_propio = sbx_np_override;   /* SOMA_880_CI_NUCLEOS; SOMA_329; SOMA_352: entera a cero (max_sockets quedaba con basura de la pila); SOMA_867: 0 salvo pruebas */
     sp.sysmask = (1u << SYS_EXIT) | extra_sysmask;
     sp.regions[0] = &c->r_in; sp.regions[1] = &c->r_out; sp.regions[2] = &c->r_heap; sp.regions[3] = 0;
     sp.nregions = 3;

@@ -1703,6 +1703,10 @@ boot-smoke:
 sbx-check:
 	python3 tools/sbx_check.py --web --srcfs
 
+# SOMA_880_CI_NUCLEOS: los servicios aislados con 4 nucleos: el hilo principal en un nucleo propio (871) y la TLB (878)
+sbx-check-np:
+	python3 tools/sbx_check.py --smp 4 --tests sbx
+
 # Arranca en QEMU con varias CPU (qemu64 sin RDRAND, Nehalem, max) y comprueba que no hay panico y que HTTP responde (x86_64)
 cpu-matrix:
 	python3 tools/cpu_matrix.py

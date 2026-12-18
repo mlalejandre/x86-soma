@@ -6,6 +6,10 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_880_CI_NUCLEOS -->
+### La CI prueba el núcleo propio, con 4 núcleos (880)
+- `sbx test` con 4 núcleos o más repite las pruebas de hilos, TLB, plazo, fallos y llamadas prohibidas con el hilo principal en un
+  núcleo propio. Hay un objetivo nuevo, `make sbx-check-np`, y un paso nuevo en la CI.
 <!-- SOMA_879_ESTABILIDAD -->
 ### Bandeja de eventos USB más grande y base de FS bien anotada (879)
 - La bandeja de eventos de xHCI pasa de 32 a 256 huecos y cuenta los que pierde: con el 868, una ráfaga podía echar la respuesta

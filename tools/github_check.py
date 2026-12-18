@@ -160,7 +160,8 @@ def main():
             if oka:
                 I.paso(comp, "prueba_aarch64 (ordenes por la consola serie)", "python3 tools/prueba_aarch64.py --sin-compilar", d, path, 1800, escanear=False)
             if okx:
-                for t in ("cpu-matrix", "sbx-check", "idle-check", "fault-check", "soak-check"):
+                for t in ("cpu-matrix", "sbx-check", "sbx-check-np", "idle-check",   # SOMA_880_CI_NUCLEOS: sbx-check-np
+                           "fault-check", "soak-check"):
                     I.paso(comp, t, f"make ARCH=x86_64 {t}", d, path, 3600, escanear=False)
             if a.clang:
                 I.paso("clang", "make ci con clang (lo mas parecido a macOS)", "make ci HOST_CC=clang HOST_CXX=clang++", d, None, 4 * 3600, escanear=False)

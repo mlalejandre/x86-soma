@@ -121,6 +121,7 @@ static inline void wrmsr(uint32_t msr, uint64_t v)
 extern void usermode_syscall_entry(void);
 extern int64_t usermode_enter(struct uproc *up, uint64_t rip, uint64_t rsp);   /* vuelve con el codigo de salida */
 extern int64_t usermode_enter_np(struct uproc *up);                             /* SOMA_871_NUCLEO_PROPIO: idem, con nucleo propio */
+volatile uint32_t usermode_np_lanzados;   /* SOMA_880_CI_NUCLEOS: procesos que han arrancado en un nucleo propio (pruebas, cpus) */
 int usermode_np_activo = 1;                                                     /* SOMA_871: soma.nucleo_propio=no lo apaga */
 extern void usermode_leave(int64_t code) __attribute__((noreturn));
 
@@ -1243,6 +1244,7 @@ static void proc_thread_main(void *arg)
         np = smp_np_start(up->as, up->entry, up->stack_top, up->tid, up->fs_base, &up->np_aviso, up->may_thr != 0);
     if (np > 0) {
         up->np_nucleo = np;
+        __atomic_add_fetch(&usermode_np_lanzados, 1, __ATOMIC_RELAXED);   /* SOMA_880_CI_NUCLEOS */
         kprint("[USER] "); kprint(up->name); kprint(": nucleo propio "); kprint_dec((uint32_t)np); kprint("\n");
         (void)usermode_enter_np(up);
     } else (void)usermode_enter(up, up->entry, up->stack_top);
