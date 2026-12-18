@@ -161,6 +161,11 @@ void deco_lynx_suelta(void *captura);
 /* los datos de un sprite: px de ancho_max por fila (0xFF fuera de la linea); lq, las lineas de cada cuadrante; bytes, lo que ocupa */
 int  lnx_spr_lee(const uint8_t *d, uint32_t n, int bpp, int lit, uint8_t *px, uint32_t ancho_max, uint32_t lineas_max, uint32_t *w, uint32_t *h, int *nq, uint32_t *lq, uint32_t *bytes);
 int  lnx_spr_hace(const uint8_t *px, uint32_t w, uint32_t h, int bpp, int lit, int nq, const uint32_t *lq, uint8_t *o, uint32_t cap);
+/* SOMA_889_DECO_MD_COMPRIMIDOS: Nemesis y Kosinski (deco_md.c): leen (bytes de salida, o -1 si no es eso) y hacen (bytes, o -1) */
+int  md_nem_lee(const uint8_t *d, uint32_t n, uint8_t *o, uint32_t cap, uint32_t *usados, int estricto);
+int  md_nem_hace(const uint8_t *tejas_4bpp, uint32_t tejas, uint8_t *o, uint32_t cap);
+int  md_kos_lee(const uint8_t *d, uint32_t n, uint8_t *o, uint32_t cap, uint32_t *usados);
+int  md_kos_hace(const uint8_t *in, uint32_t n, uint8_t *o, uint32_t cap);
 uint32_t lnx_gris(int bpp, int v);                                               /* el gris de un color (0xFF: fuera de la linea) */
 /* SOMA_790_DECO_32X: el 32X (deco_32x.c; la 68000 de deco_68k.c y el SH-2 de deco_sh2.c). El SH-2: 2 bytes (big endian) o 0;
  * destino: el del salto o la llamada (0xFFFFFFFF si no se sabe); flujo: DECO_FL_*; sh2_retardo: 1 si lleva ranura de retardo */

@@ -383,6 +383,7 @@ void httpd_thread_func(void *arg)
     (void)arg;
     int said = -1;
     thread_sleep(1500);                                 /* el disco (y con el /etc/httpd.conf) se monta durante el arranque */
+    for (int i = 0; i < 600 && vfs_disco_pendiente(); i++) thread_sleep(50);   /* SOMA_889: en el portatil el pendrive tarda mas de 1,5 s (888) */
     httpd_load_conf();
     for (;;) {
         int want = httpd_mode == 1;

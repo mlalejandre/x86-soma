@@ -40,6 +40,13 @@ def abre(ruta, crudo, escribir):
             tam = os.lseek(f.fileno(), 0, os.SEEK_END)
         except OSError:
             pass
+    if tam < 1 << 20 and sys.platform == "darwin":  # SOMA_889_DECO_MD_COMPRIMIDOS: en macOS /dev/rdiskN no dice su tamano: diskutil
+        try:
+            import plistlib, subprocess
+            nom = "/dev/" + os.path.basename(ruta).lstrip("r")
+            tam = int(plistlib.loads(subprocess.run(["diskutil", "info", "-plist", nom], capture_output=True).stdout).get("TotalSize", 0))
+        except Exception:                          # noqa: BLE001
+            pass
     if tam < 1 << 20:
         sys.exit(f"{ruta}: no parece un disco ({tam} bytes)")
     dev = sd.Disco(f, tam // 512, solo_lectura=not escribir)

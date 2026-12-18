@@ -806,6 +806,7 @@ void vfs_init(void)
 /* SOMA_888_DISCO_TARDE: el arranque avisa antes de buscar el disco (vfs_espera_disco) y despues (vfs_disco_listo). Si entre tanto
  * algun hilo inicio el VFS sin disco, esos archivos provisionales se tiran y se carga el disco de verdad. */
 void vfs_espera_disco(void) { if (!fs_initialized) vfs_esperando_disco = 1; }
+int vfs_disco_pendiente(void) { return vfs_esperando_disco; }   /* SOMA_889: 1 mientras el arranque busca el disco del sistema */
 void vfs_disco_listo(void)
 {
     vfs_esperando_disco = 0;

@@ -74,6 +74,8 @@ struct cap {
     uint32_t buzon, canciones, efectos, alias; int buzon_z80, buzon_hallado;
     uint8_t *copia;                                                      /* la ROM que usa el nucleo (para volver a jugar) */
     struct mfs *pmfs; uint8_t *pinf; uint32_t npinf; int prueba_hecha;   /* lo que dio la prueba (se hace una vez para todos los intentos) */
+    /* SOMA_889_DECO_MD_COMPRIMIDOS */
+    uint32_t n_nem, n_kos, tejas_comp, vistos_comp;                      /* cuantos trozos, sus tiles y los vistos que salen de ahi */
 };
 static int bit(const uint8_t *m, uint32_t i) { return m[i >> 3] >> (i & 7) & 1; }
 static void pon_bit(uint8_t *m, uint32_t i) { m[i >> 3] |= (uint8_t)(1u << (i & 7)); }
@@ -165,7 +167,21 @@ static void foto(struct cap *c)
 {
     struct vdp *v = &c->m->vdp;
     if (!(v->reg[1] & 0x40)) return;                                     /* pantalla apagada */
-    for (uint32_t i = 0; i < 2048; i++) { const uint8_t *b = v->vram + i * 32; if (!trivial(b, 32)) tv_pon(c, b); }
+    /* SOMA_889: las tablas que se estan usando (los mapas de los planos A y B, el de la ventana si se ve, la tabla de sprites y la
+     * del scroll horizontal) no son tiles: no se cuentan como vistos (si no, salian en no_en_rom.png) */
+    uint8_t tabla[2048 / 8]; dzero(tabla, sizeof tabla);
+    {   static const uint32_t CEL[4] = { 32, 64, 32, 128 };
+        uint32_t pw = CEL[v->reg[16] & 3], ph = CEL[v->reg[16] >> 4 & 3], plano = pw * ph * 2;
+        uint32_t ini[6], lar[6], nt = 0;
+        ini[nt] = (uint32_t)(v->reg[2] & 0x38) << 10; lar[nt++] = plano;
+        ini[nt] = (uint32_t)(v->reg[4] & 7) << 13; lar[nt++] = plano;
+        if ((v->reg[17] & 0x9F) || (v->reg[18] & 0x9F)) { ini[nt] = (uint32_t)(v->reg[3] & ((v->reg[12] & 1) ? 0x3C : 0x3E)) << 10; lar[nt++] = ((v->reg[12] & 1) ? 64u : 32u) * 32 * 2; }
+        ini[nt] = (uint32_t)(v->reg[13] & 0x3F) << 10; lar[nt++] = (v->reg[11] & 3) ? 896 : 4;
+        for (uint32_t t = 0; t < nt; t++) for (uint32_t k = ini[t] / 32; k <= (ini[t] + lar[t] - 1) / 32 && k < 2048; k++) pon_bit(tabla, k);
+        uint32_t sat = (v->reg[12] & 1) ? (uint32_t)(v->reg[5] & 0x7E) << 9 : (uint32_t)(v->reg[5] & 0x7F) << 9;
+        for (uint32_t i = 0, k = 0; k < 80; k++) { uint32_t d = (sat + i * 8) & 0xFFFF; pon_bit(tabla, d / 32); uint32_t link = v->vram[d + 3] & 0x7F; if (!link || link >= 80) break; i = link; }
+    }
+    for (uint32_t i = 0; i < 2048; i++) { const uint8_t *b = v->vram + i * 32; if (!bit(tabla, i) && !trivial(b, 32)) tv_pon(c, b); }
     for (int p = 0; p < 4; p++) {
         uint8_t b[32]; for (int k = 0; k < 16; k++) { b[k * 2] = (uint8_t)(v->cram[p * 16 + k] >> 8); b[k * 2 + 1] = (uint8_t)v->cram[p * 16 + k]; }
         if (trivial(b, 32)) continue;
@@ -336,8 +352,8 @@ static int juega(struct cap *c, const struct deco_es *es)
 }
 
 /* ---------------------------------------------------------------- las regiones de la ROM que no son codigo */
-enum { RG_GRAF = 1, RG_PAL };
-struct region { uint32_t off, len; int tipo; char archivo[48]; uint32_t ntejas; };
+enum { RG_GRAF = 1, RG_PAL, RG_NEM, RG_KOS };                            /* SOMA_889: graficos con Nemesis o Kosinski */
+struct region { uint32_t off, len; int tipo; char archivo[48]; uint32_t ntejas, desde; };
 struct match { uint32_t off, tv; };
 static void ordena(struct match *m, uint32_t n)
 {
@@ -656,7 +672,7 @@ static int hace_codigo(struct cap *c, struct region *rg, uint32_t nr, struct mfs
     for (uint32_t o = 0; o < c->n; o++) if (bit(etiq, o) && !bit(codigo, o) && !bit(tini, o)) quita_bit(etiq, o);   /* etiquetas solo en inicios (y tablas) */
     for (uint32_t i = 0; i < nr; i++) for (uint32_t k = 0; k < rg[i].len; k++) quita_bit(etiq, rg[i].off + k);
     struct gen gn; dzero(&gn, sizeof gn); gn.c = c; gn.etiq = etiq; gn.intento = intento;
-    uint32_t narch = (c->n + ARCH_TAM - 1) / ARCH_TAM, ir = 0;
+    uint32_t narch = (c->n + ARCH_TAM - 1) / ARCH_TAM, ir = 0, hasta = 0;   /* hasta: donde acaba el ultimo trozo escrito */
     uint32_t *cob = (uint32_t *)deco_alloc(narch * COB_N * 4);
     if (!cob) { deco_free(codigo); deco_free(etiq); deco_free(tini); return DECO_E_MEMORIA; }
     dzero(cob, narch * COB_N * 4);
@@ -673,7 +689,10 @@ static int hace_codigo(struct cap *c, struct region *rg, uint32_t nr, struct mfs
         if (a == 0) tx_pon(&t, "    ; los vectores del 68000 ($000-$0FF: pila, arranque, interrupciones) y la cabecera de Sega ($100-$1FF)\n");
         uint8_t pend[16]; uint32_t np = 0;
         while (ir < nr && rg[ir].off + rg[ir].len <= ini) ir++;
-        for (uint32_t o = ini; o < fin; ) {
+        uint32_t o0 = ini;                                                 /* SOMA_889: un trozo que viene del archivo de antes */
+        if (hasta > ini) { o0 = hasta < fin ? hasta : fin;
+            tx_pon(&t, "    ; lo de antes de aqu\303\255 es el final de un trozo del archivo anterior\n    rom $"); tx_hex(&t, o0, 6); tx_pon(&t, "\n    org $"); tx_hex(&t, o0, 6); tx_pon(&t, "\n\n"); }
+        for (uint32_t o = o0; o < fin; ) {
             int en_rg = ir < nr && rg[ir].off == o;
             uint32_t sig = ir < nr && rg[ir].off < fin ? rg[ir].off : fin;
             int l = 0;
@@ -706,9 +725,13 @@ static int hace_codigo(struct cap *c, struct region *rg, uint32_t nr, struct mfs
                 if (q->tipo == RG_GRAF) {
                     if (q->archivo[6] == 'p') tx_pon(&t, "    ; parecen gr\303\241ficos: no se vieron al jugar\n");
                     tx_pon(&t, "    incpng \""); tx_pon(&t, q->archivo); tx_pon(&t, "\", 4bpp, "); tx_num(&t, q->ntejas); tx_c(&t, '\n'); }
+                else if (q->tipo == RG_NEM || q->tipo == RG_KOS) {          /* SOMA_889 */
+                    tx_pon(&t, q->tipo == RG_NEM ? "    ; gr\303\241ficos comprimidos (Nemesis): el PNG es lo que sale al descomprimir\n" : "    ; gr\303\241ficos comprimidos (Kosinski): el PNG es lo que sale al descomprimir\n");
+                    tx_pon(&t, "    incpng \""); tx_pon(&t, q->archivo); tx_pon(&t, q->tipo == RG_NEM ? "\", nemesis, " : "\", kosinski, ");
+                    tx_num(&t, q->len); tx_pon(&t, ", "); tx_num(&t, q->ntejas); tx_pon(&t, ", "); tx_num(&t, q->desde); tx_c(&t, '\n'); }
                 else { tx_pon(&t, "    incpal \""); tx_pon(&t, q->archivo); tx_pon(&t, "\", 16\n"); }
-                cob[a * COB_N + (q->tipo == RG_GRAF ? COB_GRAF : COB_OTRO)] += q->len;
-                o += q->len; ir++; continue;
+                cob[a * COB_N + (q->tipo != RG_PAL ? COB_GRAF : COB_OTRO)] += q->len;
+                o += q->len; hasta = o; ir++; continue;
             }
             if (l) {
                 char ins[160]; m68_dis(c->rom + o, c->n - o, o, ins, sizeof ins, etiqueta, &gn, 0);
@@ -1015,7 +1038,10 @@ static const char *const LEEME =
     "               Directivas: rom, org, dc.b/dc.w/dc.l, ds, incpng (tiles de un PNG), incpal (una paleta), incbin.\n"
     "tiles/         los gr\303\241ficos que est\303\241n en la ROM (tiles de 8x8 y 16 colores), 16 por fila, en 16 grises: cada\n"
     "               gris es un color del tile (blanco el 0, negro el 15). Ed\303\255talos sin cambiar el tama\303\261o del PNG.\n"
-    "               no_en_rom.png: los que se vieron pero no est\303\241n tal cual (comprimidos): no se pueden editar aqu\303\255.\n"
+    "               nem_XXXXXX.png y kos_XXXXXX.png: los que la ROM guarda comprimidos (Nemesis o Kosinski, XXXXXX es\n"
+    "               d\303\263nde), ya descomprimidos. Tambi\303\251n se editan: \302\253Reconstruir\302\273 los vuelve a comprimir si cambian\n"
+    "               (y tienen que caber donde estaban); comprimidos.bin guarda los bytes de verdad. No lo cambies.\n"
+    "               no_en_rom.png: los que se vieron pero no est\303\241n en la ROM ni tal cual ni en un comprimido conocido.\n"
     "sprites/       los sprites como se vieron, con sus colores. Si cambias p\303\255xeles (con los colores de su paleta),\n"
     "               \302\253Reconstruir\302\273 los lleva a su tile de la ROM. vistas.txt dice de d\303\263nde sale cada trozo.\n"
     "fondos/        el plano A de la pantalla, entero, con sus colores. Igual que los sprites.\n"
@@ -1127,6 +1153,53 @@ static void ordena32(uint32_t *a, uint32_t n)
 {
     for (uint32_t h = n / 2; h > 0; h /= 2) for (uint32_t i = h; i < n; i++) { uint32_t t = a[i], j = i; while (j >= h && a[j - h] > t) { a[j] = a[j - h]; j -= h; } a[j] = t; }
 }
+/* SOMA_889_DECO_MD_COMPRIMIDOS: se prueba en cada direccion par a descomprimir con Nemesis y con Kosinski. Vale si sale entero, sin
+ * pasar por codigo ni por otro trozo, ocupa menos que lo que da y lo que da tiene forma de tiles (como en parecen_graficos). */
+#define COMP_MAX 0x10000u
+static int comp_vale(const uint8_t *o, uint32_t n, uint32_t usados)
+{
+    if (n < 64 || (n & 31) || usados > n) return 0;
+    uint32_t si = 0, no = 0; for (uint32_t k = 0; k < n; k += 32) { int v = teja_parece4(o + k); if (v == 1) si++; else if (v == 0) no++; }
+    return si >= 1 && si * 3 >= (si + no) * 2;
+}
+static uint32_t busca_comprimidos(struct cap *c, const uint8_t *ocupa0, struct region *rg, uint32_t nr, uint32_t maxr)
+{
+    uint32_t nb = c->n / 8 + 1;
+    uint8_t *ocupa = (uint8_t *)deco_alloc(nb), *o = (uint8_t *)deco_alloc(COMP_MAX);
+    if (!ocupa || !o) { if (ocupa) deco_free(ocupa); if (o) deco_free(o); return nr; }
+    if (ocupa0) dmov(ocupa, ocupa0, nb); else dzero(ocupa, nb);
+    for (uint32_t i = 0; i < nr; i++) for (uint32_t k = 0; k < rg[i].len; k++) pon_bit(ocupa, rg[i].off + k);
+    uint32_t nuevas = 0;
+    for (uint32_t p = 0x200; p + 8 <= c->n && nr < maxr; p += 2) {
+        if (bit(ocupa, p)) continue;
+        const uint8_t *d = c->rom + p; uint32_t resto = c->n - p, u = 0;
+        int tipo = 0, x = -1;
+        uint32_t cab = (uint32_t)d[0] << 8 | d[1];
+        if ((cab & 0x7FFF) && (cab & 0x7FFF) <= COMP_MAX / 32 && d[2] >= 0x80 && d[2] < 0x90) {
+            x = md_nem_lee(d, resto, o, COMP_MAX, &u, 1);
+            if (x > 0 && comp_vale(o, (uint32_t)x, u)) tipo = RG_NEM;
+        }
+        if (!tipo) {
+            int igual = 1; for (int k = 1; k < 8; k++) if (d[k] != d[0]) { igual = 0; break; }
+            if (!igual && (d[0] & 1)) {                                    /* lo primero siempre es un byte tal cual */
+                x = md_kos_lee(d, resto, o, COMP_MAX, &u);
+                if (x > 0 && comp_vale(o, (uint32_t)x, u)) tipo = RG_KOS;
+            }
+        }
+        if (!tipo) continue;
+        int libre = 1; for (uint32_t k = 0; k < u; k++) if (bit(ocupa, p + k)) { libre = 0; break; }
+        if (!libre) continue;
+        struct region *r = &rg[nr++]; r->off = p; r->len = u; r->tipo = tipo; r->ntejas = (uint32_t)x / 32; r->desde = 0;
+        nombre_off(r->archivo, sizeof r->archivo, tipo == RG_NEM ? "tiles/nem_" : "tiles/kos_", p, ".png");
+        for (uint32_t k = 0; k < u; k++) pon_bit(ocupa, p + k);
+        if (tipo == RG_NEM) c->n_nem++; else c->n_kos++;
+        c->tejas_comp += r->ntejas; nuevas++;
+        p += (u + 1) & ~1u; p -= 2;
+    }
+    if (nuevas) for (uint32_t a = 1; a < nr; a++) { struct region t = rg[a]; uint32_t b = a; while (b > 0 && rg[b - 1].off > t.off) { rg[b] = rg[b - 1]; b--; } rg[b] = t; }
+    deco_free(ocupa); deco_free(o);
+    return nr;
+}
 static uint32_t parecen_graficos(struct cap *c, const uint8_t *ocupa0, struct region *rg, uint32_t nr, uint32_t maxr)
 {
     uint32_t nb = c->n / 8 + 1;
@@ -1218,13 +1291,33 @@ int deco_md_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
     if (!rg) { if (ocupa) deco_free(ocupa); return DECO_E_MEMORIA; }
     uint32_t nr = intento >= 2 ? 0 : busca_regiones(c, ocupa, rg, 4096);
     c->parece_zonas = c->parece_tejas = 0;
+    c->n_nem = c->n_kos = c->tejas_comp = c->vistos_comp = 0;
+    if (ocupa && intento < 2) nr = busca_comprimidos(c, ocupa, rg, nr, 4096);  /* SOMA_889 */
     if (ocupa && intento < 2) nr = parecen_graficos(c, ocupa, rg, nr, 4096);   /* SOMA_776 */
     if (ocupa) deco_free(ocupa);
     r->rom_tam = n; r->tiles_vistos = c->ntv; r->sprites = c->nspr; r->fondos = c->nfon; r->paletas = c->npal;
     int fallo = 0;
     const uint32_t *G = grises16();
+    /* SOMA_889: los comprimidos, descomprimidos (PNG); sus bytes de verdad, todos seguidos en tiles/comprimidos.bin */
+    uint32_t ncomp = 0; for (uint32_t i = 0; i < nr; i++) if (rg[i].tipo == RG_NEM || rg[i].tipo == RG_KOS) ncomp += rg[i].len;
+    uint8_t *cbin = ncomp ? (uint8_t *)deco_alloc(ncomp) : 0, *cdes = ncomp ? (uint8_t *)deco_alloc(COMP_MAX) : 0;
+    uint32_t *chash = 0, chcap = 1; while (chcap < c->tejas_comp * 2 + 2) chcap <<= 1;
+    if (ncomp) { chash = (uint32_t *)deco_alloc(chcap * 4); if (chash) dzero(chash, chcap * 4); }
+    if (ncomp && (!cbin || !cdes || !chash)) fallo = 1;
+    uint32_t cpos = 0;
     for (uint32_t i = 0; i < nr && !fallo; i++) {
         struct region *q = &rg[i];
+        if (q->tipo == RG_NEM || q->tipo == RG_KOS) {
+            int x = q->tipo == RG_NEM ? md_nem_lee(rom + q->off, q->len, cdes, COMP_MAX, 0, 1) : md_kos_lee(rom + q->off, q->len, cdes, COMP_MAX, 0);
+            if (x != (int)q->ntejas * 32) { fallo = 1; break; }
+            uint32_t w, h; uint32_t *px = hoja_hace(TEJA_4BPP, cdes, q->ntejas, G, &w, &h);
+            if (!px || mfs_png(m, q->archivo, px, w, h)) fallo = 1;
+            if (px) deco_free(px);
+            dmov(cbin + cpos, rom + q->off, q->len); q->desde = cpos; cpos += q->len;
+            for (uint32_t k = 0; k < q->ntejas; k++) { uint32_t hh = fnv(cdes + k * 32, 32) | 1, j = hh & (chcap - 1); while (chash[j] && chash[j] != hh) j = (j + 1) & (chcap - 1); chash[j] = hh; }
+            r->graficos++; r->tiles_rom += q->ntejas;
+            continue;
+        }
         if (q->tipo == RG_GRAF) {
             uint32_t w, h; uint32_t *px = hoja_hace(TEJA_4BPP, rom + q->off, q->ntejas, G, &w, &h);
             if (!px || mfs_png(m, q->archivo, px, w, h)) fallo = 1;
@@ -1238,17 +1331,26 @@ int deco_md_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
             if (mfs_texto(m, q->archivo, &t)) fallo = 1;
         }
     }
-    {   uint32_t nf = 0; for (uint32_t i = 0; i < c->ntv; i++) if (c->tv[i].off < 0) nf++;
+    if (!fallo && cbin) { if (mfs_pon(m, "tiles/comprimidos.bin", cbin, cpos)) fallo = 1; cbin = 0; }   /* SOMA_889 (mfs_pon se lo queda) */
+    if (cbin) deco_free(cbin);
+    if (cdes) deco_free(cdes);
+    {   uint32_t nf = 0;
+        for (uint32_t i = 0; i < c->ntv; i++) if (c->tv[i].off < 0) {
+            int en = 0;                                                    /* SOMA_889: los que salen de un comprimido no faltan */
+            if (chash) { uint32_t hh = fnv(c->tv[i].b, 32) | 1, j = hh & (chcap - 1); while (chash[j]) { if (chash[j] == hh) { en = 1; break; } j = (j + 1) & (chcap - 1); } }
+            if (en) { c->vistos_comp++; c->tv[i].off = -2; } else nf++;
+        }
         r->tiles_fuera = nf;
         if (nf && !fallo) {
             uint8_t *d = (uint8_t *)deco_alloc(nf * 32);
-            if (d) { uint32_t k = 0; for (uint32_t i = 0; i < c->ntv; i++) if (c->tv[i].off < 0) dmov(d + 32 * k++, c->tv[i].b, 32);
+            if (d) { uint32_t k = 0; for (uint32_t i = 0; i < c->ntv; i++) if (c->tv[i].off == -1) dmov(d + 32 * k++, c->tv[i].b, 32);
                      uint32_t w, h; uint32_t *px = hoja_hace(TEJA_4BPP, d, nf, G, &w, &h);
                      if (!px || mfs_png(m, "tiles/no_en_rom.png", px, w, h)) fallo = 1;
                      if (px) deco_free(px);
                      deco_free(d); }
         }
     }
+    if (chash) deco_free(chash);
     /* sprites/, fondos/ y vistas.txt */
     struct tx vis; dzero(&vis, sizeof vis);
     tx_pon(&vis, "# vistas.txt: de qu\303\251 tile de la ROM sale cada trozo de 8x8 de los sprites y los fondos. No lo cambies.\n");
@@ -1310,6 +1412,9 @@ int deco_md_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
         tx_num(&t, c->cuadros_expl); tx_pon(&t, " explorando por ramas ("); tx_num(&t, c->ramas); tx_pon(&t, " partidas guardadas); ver cobertura.txt\n");   /* SOMA_776 */
         tx_pon(&t, "ejecutado: "); tx_num(&t, r->ejecutado); tx_pon(&t, " bytes (inicios de instrucci\303\263n)\ninstrucciones: "); tx_num(&t, r->instrucciones); tx_pon(&t, "\ndatos: "); tx_num(&t, r->datos); tx_pon(&t, " bytes\n");
         tx_pon(&t, "graficos: "); tx_num(&t, r->graficos); tx_pon(&t, " regiones, "); tx_num(&t, r->tiles_rom); tx_pon(&t, " tiles (de "); tx_num(&t, r->tiles_vistos); tx_pon(&t, " vistos; "); tx_num(&t, r->tiles_fuera); tx_pon(&t, " no est\303\241n tal cual en la ROM)\n");
+        if (c->n_nem || c->n_kos) {                                     /* SOMA_889 */
+            tx_pon(&t, "comprimidos: "); tx_num(&t, c->n_nem); tx_pon(&t, " con Nemesis y "); tx_num(&t, c->n_kos); tx_pon(&t, " con Kosinski, ");
+            tx_num(&t, c->tejas_comp); tx_pon(&t, " tiles (est\303\241n en la cuenta de arriba); "); tx_num(&t, c->vistos_comp); tx_pon(&t, " de los vistos salen de ah\303\255\n"); }
         tx_pon(&t, "sprites: "); tx_num(&t, r->sprites); tx_pon(&t, "\nfondos: "); tx_num(&t, r->fondos); tx_pon(&t, "\npaletas: "); tx_num(&t, r->paletas); tx_pon(&t, "\nmusica: "); tx_num(&t, r->musicas - c->canciones - c->efectos); tx_pon(&t, " escenas de los 30 s; prueba de sonido: ");   /* SOMA_887 */
         if (c->buzon_hallado) { tx_num(&t, c->canciones); tx_pon(&t, " canciones y "); tx_num(&t, c->efectos); tx_pon(&t, " efectos (musica/prueba_de_sonido.txt)\n"); }
         else tx_pon(&t, "no se encontro el buzon del sonido (donde el juego pide las canciones): solo la musica de los 30 s\n");
@@ -1343,4 +1448,233 @@ int deco_md_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
     deco_free(rg);
     if (fallo) { derr(err, cap_err, "Sin memoria para la carpeta.", "", ""); return DECO_E_MEMORIA; }
     return 0;
+}
+
+/* SOMA_889_DECO_MD_COMPRIMIDOS: los dos formatos con los que la mayoria de los juegos de Mega Drive guardan los graficos (los de
+ * Sonic, por ejemplo). Nemesis: una palabra (bit 15: cada fila va con XOR de la anterior; el resto, cuantos tiles), una tabla de
+ * codigos (0x80|color, luego (veces-1)<<4|largo y el codigo; 0xFF al final) y los bits: cada codigo da "veces" pixeles del mismo
+ * color; 111111 y 7 bits ((veces-1)<<4|color) para los que no estan en la tabla. Kosinski: un LZ con una palabra de 16 bits de
+ * banderas (al reves, la de abajo primero; la siguiente se lee nada mas gastar la ultima): 1 = un byte tal cual; 00 + 2 bits + un
+ * byte = 2 a 5 bytes de hasta 256 atras; 01 + 2 bytes = 3 a 9 bytes de hasta 8 KB atras, o con un tercer byte: 0 = fin, 1 = nada,
+ * n = n+1 bytes. Lo leen y lo hacen estas funciones (deco_md.c al deconstruir y deco.c al volver a montar). */
+int md_nem_lee(const uint8_t *d, uint32_t n, uint8_t *o, uint32_t cap, uint32_t *usados, int estricto)
+{
+    if (n < 4) return -1;
+    uint32_t cab = (uint32_t)d[0] << 8 | d[1], tejas = cab & 0x7FFF; int xr = cab >> 15;
+    if (!tejas || tejas * 32 > cap) return -1;
+    uint16_t tab[256]; dzero(tab, sizeof tab);
+    uint32_t p = 2, nent = 0; int pal = -1;
+    for (;;) {
+        if (p >= n) return -1;
+        uint8_t b = d[p++];
+        if (b == 0xFF) break;
+        if (b & 0x80) { if (estricto && (b & 0x70)) return -1; pal = b & 15; continue; }
+        if (pal < 0 || p >= n) return -1;
+        uint32_t lar = b & 15, veces = (b >> 4 & 7) + 1, cod = d[p++];
+        if (lar < 1 || lar > 8 || cod >> lar) return -1;
+        uint32_t s = cod << (8 - lar), k = 1u << (8 - lar);
+        if (s + k > 0xFC) return -1;                                     /* 111111 es la salida a los de 7 bits */
+        for (uint32_t i = 0; i < k; i++) { if (tab[s + i]) return -1; tab[s + i] = (uint16_t)(0x8000u | lar << 8 | (veces - 1) << 4 | (uint32_t)pal); }
+        nent++;
+    }
+    if (estricto && !nent) return -1;
+    uint64_t bit = (uint64_t)p * 8, fin = (uint64_t)n * 8;
+    uint32_t total = tejas * 64, hechos = 0, fila = 0, nib = 0, prev = 0, w = 0;
+    while (hechos < total) {
+        uint32_t v = 0;
+        for (int i = 0; i < 8; i++) { uint64_t q = bit + (uint64_t)i; v = v << 1 | (q < fin ? (uint32_t)(d[q >> 3] >> (7 - (q & 7)) & 1) : 0u); }
+        uint32_t veces, color;
+        if (v >= 0xFC) {
+            bit += 6; uint32_t s = 0;
+            for (int i = 0; i < 7; i++) { if (bit >= fin) return -1; s = s << 1 | (uint32_t)(d[bit >> 3] >> (7 - (bit & 7)) & 1); bit++; }
+            veces = (s >> 4) + 1; color = s & 15;
+        } else {
+            uint16_t e = tab[v]; if (!e) return -1;
+            bit += (uint32_t)(e >> 8 & 15); if (bit > fin) return -1;
+            veces = (uint32_t)(e >> 4 & 7) + 1; color = e & 15;
+        }
+        for (uint32_t i = 0; i < veces && hechos < total; i++) {
+            fila = fila << 4 | color; hechos++;
+            if (++nib == 8) { if (xr) { prev ^= fila; fila = prev; } o[w] = (uint8_t)(fila >> 24); o[w + 1] = (uint8_t)(fila >> 16); o[w + 2] = (uint8_t)(fila >> 8); o[w + 3] = (uint8_t)fila; w += 4; nib = 0; fila = 0; }
+        }
+    }
+    if (usados) *usados = (uint32_t)((bit + 7) / 8);
+    return (int)w;
+}
+/* las longitudes de un Huffman (a lo sumo 129 simbolos, con pesos) */
+static void huff_largos(const uint32_t *peso, uint32_t n, uint8_t *lar)
+{
+    uint64_t pw[258]; int16_t padre[258]; uint8_t vivo[258]; uint32_t nn = n;
+    for (uint32_t i = 0; i < n; i++) { pw[i] = peso[i]; padre[i] = -1; vivo[i] = 1; }
+    if (n == 1) { lar[0] = 1; return; }
+    for (uint32_t r = 1; r < n; r++) {
+        int a = -1, b = -1;
+        for (uint32_t i = 0; i < nn; i++) if (vivo[i]) { if (a < 0 || pw[i] < pw[a]) { b = a; a = (int)i; } else if (b < 0 || pw[i] < pw[b]) b = (int)i; }
+        pw[nn] = pw[a] + pw[b]; padre[nn] = -1; vivo[nn] = 1; vivo[a] = vivo[b] = 0; padre[a] = padre[b] = (int16_t)nn; nn++;
+    }
+    for (uint32_t i = 0; i < n; i++) { uint32_t L = 0; for (int k = (int)i; padre[k] >= 0; k = padre[k]) L++; lar[i] = (uint8_t)(L > 255 ? 255 : L); }
+}
+struct nem_bits { uint8_t *o; uint32_t cap, n; uint32_t acc, nb; int mal; };
+static void nb_pon(struct nem_bits *b, uint32_t v, uint32_t nbits)
+{
+    for (uint32_t i = nbits; i-- > 0; ) {
+        b->acc = b->acc << 1 | (v >> i & 1);
+        if (++b->nb == 8) { if (b->n < b->cap) b->o[b->n++] = (uint8_t)b->acc; else b->mal = 1; b->acc = 0; b->nb = 0; }
+    }
+}
+static int nem_modo(const uint8_t *in, uint32_t tejas, int xr, uint8_t *o, uint32_t cap)
+{
+    uint32_t filas = tejas * 8, frec[128]; dzero(frec, sizeof frec);
+    /* las tiradas: (color, veces) */
+    #define NEM_FILA(i) ((uint32_t)in[(i) * 4] << 24 | (uint32_t)in[(i) * 4 + 1] << 16 | (uint32_t)in[(i) * 4 + 2] << 8 | in[(i) * 4 + 3])
+    #define NEM_RECORRE(HAZ) { uint32_t ant = 0, cur = 16, cnt = 0; \
+        for (uint32_t f = 0; f < filas; f++) { uint32_t fl = NEM_FILA(f), r = xr ? fl ^ ant : fl; ant = fl; \
+            for (int k = 7; k >= 0; k--) { uint32_t c = r >> (k * 4) & 15; \
+                if (c == cur && cnt < 8) cnt++; else { if (cnt) { uint32_t sim = cur * 8 + cnt - 1; HAZ } cur = c; cnt = 1; } } } \
+        if (cnt) { uint32_t sim = cur * 8 + cnt - 1; HAZ } }
+    NEM_RECORRE(frec[sim]++;)
+    uint32_t orden[128], ns = 0;
+    for (uint32_t s = 0; s < 128; s++) if (frec[s]) orden[ns++] = s;
+    for (uint32_t a = 1; a < ns; a++) { uint32_t t = orden[a], b = a; while (b > 0 && frec[orden[b - 1]] < frec[t]) { orden[b] = orden[b - 1]; b--; } orden[b] = t; }
+    uint8_t mejor_lar[128]; uint32_t mejor_k = 0; uint64_t mejor = ~0ull;
+    for (uint32_t k = 0; k <= ns; k++) {
+        uint32_t peso[129]; uint8_t lar[129]; uint32_t resto = 0;
+        for (uint32_t i = 0; i < k; i++) peso[i] = frec[orden[i]];
+        for (uint32_t i = k; i < ns; i++) resto += frec[orden[i]];
+        peso[k] = resto; huff_largos(peso, k + 1, lar);
+        if (lar[k] > 6) continue;
+        int vale = 1; uint64_t kraft = 0;
+        for (uint32_t i = 0; i < k; i++) { if (lar[i] > 8) { vale = 0; break; } kraft += 1u << (8 - lar[i]); }
+        if (!vale || kraft > 0xFC) continue;
+        uint64_t bits = (uint64_t)resto * 13 + 8 * (2 + 1 + (uint64_t)k * 2 + 16);
+        for (uint32_t i = 0; i < k; i++) bits += (uint64_t)frec[orden[i]] * lar[i];
+        if (bits < mejor) { mejor = bits; mejor_k = k; for (uint32_t i = 0; i < k; i++) mejor_lar[i] = lar[i]; }
+    }
+    /* codigos canonicos: de los cortos a los largos, desde 0 (quedan por debajo de 111111) */
+    uint32_t idx[128], k = mejor_k; for (uint32_t i = 0; i < k; i++) idx[i] = i;
+    for (uint32_t a = 1; a < k; a++) { uint32_t t = idx[a], b = a; while (b > 0 && mejor_lar[idx[b - 1]] > mejor_lar[t]) { idx[b] = idx[b - 1]; b--; } idx[b] = t; }
+    int16_t cod_de[128]; uint8_t lar_de[128]; for (int i = 0; i < 128; i++) cod_de[i] = -1;
+    uint32_t c = 0, lprev = 0;
+    for (uint32_t a = 0; a < k; a++) { uint32_t i = idx[a], L = mejor_lar[i]; if (a) { c++; c <<= (L - lprev); } else c = 0; lprev = L; cod_de[orden[i]] = (int16_t)c; lar_de[orden[i]] = (uint8_t)L; }
+    struct nem_bits b; dzero(&b, sizeof b); b.o = o; b.cap = cap;
+    if (cap < 3) return -1;
+    o[0] = (uint8_t)((xr ? 0x80 : 0) | tejas >> 8); o[1] = (uint8_t)tejas; b.n = 2;
+    for (uint32_t pal = 0; pal < 16; pal++) {
+        int puesto = 0;
+        for (uint32_t s = pal * 8; s < pal * 8 + 8; s++) if (cod_de[s] >= 0) {
+            if (!puesto) { if (b.n < cap) o[b.n++] = (uint8_t)(0x80 | pal); puesto = 1; }
+            if (b.n + 1 < cap) { o[b.n++] = (uint8_t)((s & 7) << 4 | lar_de[s]); o[b.n++] = (uint8_t)cod_de[s]; } else b.mal = 1;
+        }
+    }
+    if (b.n < cap) o[b.n++] = 0xFF; else b.mal = 1;
+    NEM_RECORRE(if (cod_de[sim] >= 0) nb_pon(&b, (uint32_t)cod_de[sim], lar_de[sim]); else { nb_pon(&b, 0x3F, 6); nb_pon(&b, (sim & 7) << 4 | sim >> 3, 7); })
+    #undef NEM_RECORRE
+    #undef NEM_FILA
+    if (b.nb) nb_pon(&b, 0, 8 - b.nb);
+    return b.mal ? -1 : (int)b.n;
+}
+int md_nem_hace(const uint8_t *in, uint32_t tejas, uint8_t *o, uint32_t cap)
+{
+    if (!tejas || tejas > 0x7FFF) return -1;
+    uint8_t *t = (uint8_t *)deco_alloc(cap + 16); if (!t) return -1;
+    int a = nem_modo(in, tejas, 0, o, cap), b = nem_modo(in, tejas, 1, t, cap);
+    if (b >= 0 && (a < 0 || b < a)) { dmov(o, t, (uint32_t)b); a = b; }
+    deco_free(t);
+    return a;
+}
+int md_kos_lee(const uint8_t *d, uint32_t n, uint8_t *o, uint32_t cap, uint32_t *usados)
+{
+    uint32_t p = 0, w = 0, desc, nb;
+    #define KOS_BIT(v) { if (!nb) { if (p + 2 > n) return -1; desc = (uint32_t)d[p] | (uint32_t)d[p + 1] << 8; p += 2; nb = 16; } \
+                         v = desc & 1; desc >>= 1; nb--; if (!nb) { if (p + 2 > n) return -1; desc = (uint32_t)d[p] | (uint32_t)d[p + 1] << 8; p += 2; nb = 16; } }
+    if (n < 2) return -1;
+    desc = (uint32_t)d[0] | (uint32_t)d[1] << 8; p = 2; nb = 16;
+    for (;;) {
+        uint32_t b; KOS_BIT(b);
+        if (b) { if (p >= n || w >= cap) return -1; o[w++] = d[p++]; continue; }
+        KOS_BIT(b);
+        int32_t dist; uint32_t cnt;
+        if (!b) {
+            uint32_t b1, b0; KOS_BIT(b1); KOS_BIT(b0);
+            if (p >= n) return -1;
+            cnt = (b1 << 1 | b0) + 2; dist = 0x100 - d[p++];
+        } else {
+            if (p + 2 > n) return -1;
+            uint32_t lo = d[p], hi = d[p + 1]; p += 2;
+            dist = (int32_t)(0x2000 - ((hi & 0xF8) << 5 | lo));
+            if (hi & 7) cnt = (hi & 7) + 2;
+            else { if (p >= n) return -1; uint32_t x = d[p++]; if (!x) break; if (x == 1) continue; cnt = x + 1; }
+        }
+        if ((uint32_t)dist > w || w + cnt > cap) return -1;
+        for (uint32_t i = 0; i < cnt; i++, w++) o[w] = o[w - (uint32_t)dist];
+    }
+    #undef KOS_BIT
+    if (usados) *usados = p;
+    return (int)w;
+}
+struct kos_esc { uint8_t *o; uint32_t cap, n, dpos, nb; uint32_t desc; int mal; };
+static void ke_byte(struct kos_esc *k, uint8_t v) { if (k->n < k->cap) k->o[k->n++] = v; else k->mal = 1; }
+static void ke_desc(struct kos_esc *k) { if (k->dpos + 1 < k->cap) { k->o[k->dpos] = (uint8_t)k->desc; k->o[k->dpos + 1] = (uint8_t)(k->desc >> 8); } }
+static void ke_bit(struct kos_esc *k, uint32_t b)
+{
+    k->desc |= (b & 1) << k->nb;
+    if (++k->nb == 16) { ke_desc(k); k->dpos = k->n; ke_byte(k, 0); ke_byte(k, 0); k->desc = 0; k->nb = 0; }
+}
+int md_kos_hace(const uint8_t *in, uint32_t n, uint8_t *o, uint32_t cap)
+{
+    /* el mejor camino (en bits) de atras adelante: en cada byte, tal cual (9 bits), o una copia de 2 a 256 bytes con la forma mas
+     * barata (corta: 12 bits, hasta 5 bytes de hasta 256 atras; larga: 18, hasta 9; con tercer byte: 26) */
+    struct kos_esc k; dzero(&k, sizeof k); k.o = o; k.cap = cap;
+    ke_byte(&k, 0); ke_byte(&k, 0);
+    int32_t *cab = (int32_t *)deco_alloc(65536 * 4), *sig = (int32_t *)deco_alloc((n + 1) * 4);
+    uint32_t *coste = (uint32_t *)deco_alloc((n + 1) * 4), *elige = (uint32_t *)deco_alloc((n + 1) * 4), *bestd = (uint32_t *)deco_alloc(257 * 4);
+    if (!cab || !sig || !coste || !elige || !bestd) { if (cab) deco_free(cab); if (sig) deco_free(sig); if (coste) deco_free(coste); if (elige) deco_free(elige); if (bestd) deco_free(bestd); return -1; }
+    for (int i = 0; i < 65536; i++) cab[i] = -1;
+    #define KOS_H(i) ((((uint32_t)in[i] << 8) ^ in[(i) + 1] ^ ((uint32_t)in[(i) + 2] << 5)) & 65535)
+    for (uint32_t i = 0; i + 2 < n; i++) { uint32_t h = KOS_H(i); sig[i] = cab[h]; cab[h] = (int32_t)i; }   /* sig: el anterior con el mismo hash */
+    coste[n] = 0;
+    for (uint32_t i = n; i-- > 0; ) {
+        uint32_t mejor = 9 + coste[i + 1], el = 0;                       /* el = largo<<16 | distancia (0: tal cual) */
+        uint32_t maxl = 1;
+        for (uint32_t l = 0; l <= 256; l++) bestd[l] = 0;
+        uint32_t lim = i < 256 ? i : 256;
+        for (uint32_t d = 1; d <= lim && maxl < 2; d++) if (i + 1 < n && in[i - d] == in[i] && in[i - d + 1] == in[i + 1]) { bestd[2] = d; maxl = 2; }
+        if (i + 2 < n) {
+            int vueltas = 48;
+            for (int32_t j = sig[i]; j >= 0 && vueltas-- > 0; j = sig[j]) {
+                uint32_t d = i - (uint32_t)j; if (d > 0x2000) break;
+                uint32_t L = 0; while (i + L < n && L < 256 && in[(uint32_t)j + L] == in[i + L]) L++;
+                for (uint32_t l = maxl + 1; l <= L; l++) bestd[l] = d;
+                if (L > maxl) maxl = L;
+                if (maxl == 256) break;
+            }
+        }
+        for (uint32_t l = 2; l <= maxl; l++) {
+            uint32_t d = bestd[l], b;
+            if (!d) continue;
+            if (l <= 5 && d <= 256) b = 12; else if (l < 3) continue; else if (l <= 9) b = 18; else b = 26;
+            if (l <= 5 && d > 256) {                                     /* quiza haya una mas cerca para la corta */
+                for (uint32_t q = 1; q <= lim; q++) { uint32_t L = 0; while (L < l && in[i - q + L] == in[i + L]) L++; if (L == l) { d = q; b = 12; break; } }
+            }
+            if (b + coste[i + l] < mejor) { mejor = b + coste[i + l]; el = l << 16 | d; }
+        }
+        coste[i] = mejor; elige[i] = el;
+    }
+    #undef KOS_H
+    for (uint32_t i = 0; i < n; ) {
+        uint32_t l = elige[i] >> 16, d = elige[i] & 0xFFFF;
+        if (!l) { ke_bit(&k, 1); ke_byte(&k, in[i]); i++; continue; }
+        if (l <= 5 && d <= 256) { ke_bit(&k, 0); ke_bit(&k, 0); ke_bit(&k, (l - 2) >> 1); ke_bit(&k, (l - 2) & 1); ke_byte(&k, (uint8_t)(0x100 - d)); }
+        else {
+            uint32_t x = 0x2000 - d;
+            ke_bit(&k, 0); ke_bit(&k, 1);
+            if (l <= 9) { ke_byte(&k, (uint8_t)x); ke_byte(&k, (uint8_t)((x >> 8) << 3 | (l - 2))); }
+            else { ke_byte(&k, (uint8_t)x); ke_byte(&k, (uint8_t)((x >> 8) << 3)); ke_byte(&k, (uint8_t)(l - 1)); }
+        }
+        i += l;
+    }
+    ke_bit(&k, 0); ke_bit(&k, 1); ke_byte(&k, 0x00); ke_byte(&k, 0xF0); ke_byte(&k, 0x00);
+    ke_desc(&k);
+    deco_free(cab); deco_free(sig); deco_free(coste); deco_free(elige); deco_free(bestd);
+    return k.mal ? -1 : (int)k.n;
 }

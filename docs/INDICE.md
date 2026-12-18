@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-702 documentos.
+703 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 889 | [El Deconstructor saca todos los gráficos de la Mega Drive, también los comprimidos (Nemesis y Kosinski)](PARCHE_889_DECO_MD_COMPRIMIDOS.md) |
 | 888 | [El portátil ya no olvida la configuración al arrancar (un archivo pedido antes de tener el disco)](PARCHE_888_DISCO_TARDE.md) |
 | 887 | [El Deconstructor saca toda la música (Mega Drive): una prueba de sonido automática](PARCHE_887_DECO_MUSICA.md) |
 | 886 | [Grabar a 60 fps mientras se juega, sin frenar la partida](PARCHE_886_GRABAR_60.md) |

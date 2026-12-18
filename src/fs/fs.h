@@ -27,6 +27,7 @@ struct vfs_file {
 void vfs_init(void);
 void vfs_espera_disco(void);      /* SOMA_888_DISCO_TARDE: el arranque, antes de buscar el disco del sistema */
 void vfs_disco_listo(void);       /* y despues: si el VFS se inicio sin el, se carga el de verdad */
+int  vfs_disco_pendiente(void);   /* SOMA_889_DECO_MD_COMPRIMIDOS: 1 mientras tanto (quien lee su configuracion al arrancar, espera) */
 int  vfs_create(const char *name, const char *initial_data);
 int  vfs_write(const char *name, const char *data, uint32_t len);
 
