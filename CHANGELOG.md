@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_876_MARCO_LIMPIO -->
+### Los marcos de la reserva alta, a cero antes de dárselos al proceso (876)
+- Antes se borraban a través de la dirección de usuario ya mapeada, y otro hilo del proceso podía ver en ese instante lo que dejó
+  otro proceso. Ahora se borran en una página de raspado del núcleo (solo supervisor, `vmm_as_map_nucleo`) y después se mapean.
+  Ver `docs/PARCHE_876_MARCO_LIMPIO.md`.
+
 <!-- SOMA_875_SIMD_LIMPIO -->
 ### Los hilos de cálculo empiezan con los registros SIMD limpios (875)
 - Sin AVX2, un hilo de cálculo veía en xmm0–15 lo que dejó el hilo anterior de ese núcleo, que podía ser de otro proceso (`sbx

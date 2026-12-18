@@ -187,7 +187,11 @@ uint64_t vmm_as_create(void)
     return phys;
 }
 
-int vmm_as_map(uint64_t as, uint64_t virt_addr, uint64_t phys_addr, uint64_t flags)
+/* SOMA_876_MARCO_LIMPIO: con usuario = 0 la pagina queda solo para el supervisor (vmm_as_map siempre la da al usuario) */
+static int as_map(uint64_t as, uint64_t virt_addr, uint64_t phys_addr, uint64_t flags, int usuario);
+int vmm_as_map(uint64_t as, uint64_t virt_addr, uint64_t phys_addr, uint64_t flags) { return as_map(as, virt_addr, phys_addr, flags, 1); }
+int vmm_as_map_nucleo(uint64_t as, uint64_t virt_addr, uint64_t phys_addr, uint64_t flags) { return as_map(as, virt_addr, phys_addr, flags & ~(uint64_t)VMM_FLAG_USER, 0); }
+static int as_map(uint64_t as, uint64_t virt_addr, uint64_t phys_addr, uint64_t flags, int usuario)
 {
     if (!as || PML4_INDEX(virt_addr) != VMM_USER_PML4_INDEX) return -1;
     uint64_t *pml4 = (uint64_t *)(uintptr_t)as, ph;
@@ -208,7 +212,7 @@ int vmm_as_map(uint64_t as, uint64_t virt_addr, uint64_t phys_addr, uint64_t fla
         pd[PD_INDEX(virt_addr)] = ph | tbl;
     }
     uint64_t *pt = (uint64_t *)(uintptr_t)(pd[PD_INDEX(virt_addr)] & PAGE_MASK);
-    pt[PT_INDEX(virt_addr)] = (phys_addr & PAGE_MASK) | flags | VMM_FLAG_USER;
+    pt[PT_INDEX(virt_addr)] = (phys_addr & PAGE_MASK) | flags | (usuario ? VMM_FLAG_USER : 0);
     return 0;
 }
 

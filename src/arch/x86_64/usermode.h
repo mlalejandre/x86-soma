@@ -20,6 +20,9 @@
 #define USER_WINDOW  0x2000000ULL                 /* 32 MiB: todo lo que un proceso puede tocar y pasar al kernel */
 #define USER_CODE_VA USER_BASE
 #define USER_STACK_VA (USER_BASE + 0x1000000ULL)
+/* SOMA_876_MARCO_LIMPIO: la ultima pagina de la mitad de usuario es del nucleo: alli se pone a cero cada marco de la reserva alta
+ * (mapeado solo para el supervisor) ANTES de darselo al proceso. Ninguna region puede llegar hasta ella. */
+#define USER_RASPA_VA (USER_BASE + 0x8000000000ULL - 4096ULL)
 
 #define SYS_EXIT   0
 #define SYS_WRITE  1   /* write(ptr, len) -> bytes escritos o -14 (EFAULT) */

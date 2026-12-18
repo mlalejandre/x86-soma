@@ -976,7 +976,7 @@ static int64_t usermode_syscall_cuerpo(uint64_t nr, uint64_t a0, uint64_t a1, ui
 int usermode_lee_proc(int idx, uint64_t va, void *dst, uint32_t n)
 {
     if (idx < 0 || idx >= USER_MAX_PROCS || procs[idx].state != 1 || !procs[idx].as) return -1;
-    if (va < USER_BASE || va + n < va || va + n > USER_BASE + 0x8000000000ULL) return -1;
+    if (va < USER_BASE || va + n < va || va + n > USER_RASPA_VA) return -1;   /* SOMA_876: nunca la pagina de raspado */
     uint64_t as = procs[idx].as; uint8_t *d = (uint8_t *)dst;
     while (n) {
         uint32_t c = 4096u - (uint32_t)(va & 0xFFFu); if (c > n) c = n;
@@ -1014,6 +1014,19 @@ uint64_t usermode_proc_as(int idx) { return (idx >= 0 && idx < USER_MAX_PROCS &&
  * Se ejecuta con IF=0 en el manejador de excepcion; el fallo vino de ring 3, asi que el kernel no tenia nada a medias
  * (igual que usermode_on_tick). Fuera de region, pagina ya presente (violacion de permisos), limite de la region o
  * reserva del sistema agotada -> 0 (el proceso muere; con la reserva o el limite, con USER_EXIT_NOMEM). */
+/* SOMA_876_MARCO_LIMPIO: pone a cero un marco de la reserva alta (no accesible por identidad) antes de que entre en las tablas del
+ * proceso: lo mapea, solo para el supervisor, en la pagina de raspado de SU espacio (CR3 es el del proceso), lo borra y lo quita.
+ * Antes se borraba a traves de su direccion de usuario ya mapeada: otro hilo del proceso que la tocara en ese instante veia lo que
+ * hubiera en el marco, que podia ser de otro proceso. Los secundarios nunca tocan la pagina de raspado: no hace falta vaciar su TLB. */
+static int marco_limpio(struct uproc *up, uintptr_t f)
+{
+    if (vmm_as_map_nucleo(up->as, USER_RASPA_VA, f, VMM_FLAG_PRESENT | VMM_FLAG_WRITABLE | VMM_FLAG_NX) != 0) return -1;
+    __asm__ volatile ("invlpg (%0)" : : "r"(USER_RASPA_VA) : "memory");
+    volatile uint64_t *z = (volatile uint64_t *)(uintptr_t)USER_RASPA_VA; for (int q = 0; q < 512; ++q) z[q] = 0;
+    (void)vmm_as_unmap(up->as, USER_RASPA_VA);
+    __asm__ volatile ("invlpg (%0)" : : "r"(USER_RASPA_VA) : "memory");
+    return 0;
+}
 /* SOMA_867_HILOS_MEMORIA: el reparto de antes, sin decidir que pasa al no haber memoria. 1 = marco nuevo, 2 = ya lo tenia (otro
  * hilo pidio la misma pagina), 0 = no es de una region bajo demanda, -1 = sin memoria. CR3 tiene que ser el del proceso. */
 static int demand_map(struct uproc *up, uint64_t cr2)
@@ -1029,13 +1042,10 @@ static int demand_map(struct uproc *up, uint64_t cr2)
         if (r->demand == 2) {                                   /* SOMA_241_VOZ: marco de la reserva ALTA (no accesible por identidad) */
             uintptr_t f = pmm_alloc_frame_high();
             if (!f) return -1;
+            if (marco_limpio(up, f) != 0) { pmm_free_frame(f); return -1; }   /* SOMA_876_MARCO_LIMPIO: a cero ANTES de mapearlo */
             if (vmm_as_map(up->as, va, f, r->flags) != 0) { pmm_free_frame(f); return -1; }
             r->frames[k] = f; r->used++;
             __asm__ volatile ("invlpg (%0)" : : "r"(va) : "memory");
-            /* se pone a cero a traves de la propia direccion de usuario (CR3 es el del proceso: el fallo vino de ring 3) */
-            if (smap_on) __asm__ volatile ("stac" ::: "memory");
-            uint64_t *z = (uint64_t *)va; for (int q = 0; q < 512; ++q) z[q] = 0;
-            if (smap_on) __asm__ volatile ("clac" ::: "memory");
             return 1;
         }
         uintptr_t f = pmm_alloc_frame();
@@ -1371,7 +1381,7 @@ int usermode_exec_ex(const char *name, const void *img, size_t len, uint32_t max
         const struct uregion *r = sp->regions[i];
         if (!r || !r->frames || r->npages == 0 || (r->va & 0xFFF)) return -11;
         uint64_t a = r->va, b = r->va + (uint64_t)r->npages * 4096;
-        if (a < USER_STACK_VA + (uint64_t)USER_STACK_PAGES * 4096 || b > USER_BASE + 0x8000000000ULL || b < a) return -11;
+        if (a < USER_STACK_VA + (uint64_t)USER_STACK_PAGES * 4096 || b > USER_RASPA_VA || b < a) return -11;   /* SOMA_876: sin la pagina de raspado */
         if ((r->flags & VMM_FLAG_WRITABLE) && !(r->flags & VMM_FLAG_NX)) return -11;
         for (int j = 0; j < i; ++j) {
             const struct uregion *q = sp->regions[j];
@@ -1387,7 +1397,7 @@ int usermode_exec_region(const char *name, const void *img, size_t len, uint32_t
 {
     if (!r || !r->frames || r->npages == 0 || (r->va & 0xFFF)) return -11;
     uint64_t a = r->va, b = r->va + (uint64_t)r->npages * 4096;
-    if (a < USER_BASE + USER_WINDOW || b > USER_BASE + 0x8000000000ULL || b < a) return -11;
+    if (a < USER_BASE + USER_WINDOW || b > USER_RASPA_VA || b < a) return -11;          /* SOMA_876: sin la pagina de raspado */
     if ((r->flags & VMM_FLAG_WRITABLE) && !(r->flags & VMM_FLAG_NX)) return -11;
     struct uexec_spec sp;
     uint8_t *z = (uint8_t *)&sp; for (size_t i = 0; i < sizeof sp; ++i) z[i] = 0;
