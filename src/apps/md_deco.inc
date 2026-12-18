@@ -512,7 +512,7 @@ static int dc_ordenes(const char *args, char *out, uint32_t max, uint32_t *pp)
             cat(m, "deconstruido en ", sizeof m); cat(m, g_dc.carpeta, sizeof m); cat(m, " (", sizeof m);
             num(m, sizeof m, (int)g_dc.cuenta[1]); cat(m, " instrucciones, ", sizeof m); num(m, sizeof m, (int)g_dc.cuenta[4]); cat(m, " tiles, ", sizeof m);
             num(m, sizeof m, (int)g_dc.cuenta[7]); cat(m, " sprites, ", sizeof m); num(m, sizeof m, (int)g_dc.cuenta[8]); cat(m, " fondos, ", sizeof m);
-            num(m, sizeof m, (int)g_dc.cuenta[10]); cat(m, " escenas de m\303\272sica); ida y vuelta comprobada", sizeof m);
+            num(m, sizeof m, (int)g_dc.cuenta[10]); cat(m, " piezas de m\303\272sica); ida y vuelta comprobada", sizeof m);   /* SOMA_887: escenas y la prueba de sonido */
         }
         if (g_dc.rehecha) {
             cat(m, g_dc.rehecha_r ? "; reconstruir: error: " : g_dc.rehecha_id ? "; reconstruida: id\303\251ntica a la original" : "; reconstruida con cambios", sizeof m);

@@ -53,6 +53,9 @@ struct md {
     void (*deco_traza)(void *ctx, uint32_t pc);
     void (*deco_oye)(void *ctx, int chip, int puerto, uint8_t v, int64_t mclk);   /* chip 0 YM2612 (puerto 0-3), 1 SN76489 */
     void *deco_ctx;
+    /* SOMA_887_DECO_MUSICA: cada escritura en la RAM: dir < 0x10000, la del 68000; 0x10000 + n, la del Z80 (la escriba el 68000 con
+     * el bus pedido o el propio Z80). pc: el del 68000, o 0x80000000 | el del Z80. Devuelve 1 para que no se escriba */
+    int (*deco_esc)(void *ctx, uint32_t dir, uint8_t v, uint32_t pc);
 };
 /* rom: buffer de MD_ROM_MAX bytes (se puede desentrelazar en el sitio). Devuelve 0 si es una ROM de Mega Drive. */
 int  md_carga(struct md *m, uint8_t *rom, uint32_t tam, int region);   /* region: -1 auto, 0 Japon, 1 America, 2 Europa */

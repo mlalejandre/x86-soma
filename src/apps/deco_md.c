@@ -34,6 +34,16 @@
 #define RAMAS     12
 #define QUIETOS   12
 #define TABLA_MAX 256
+/* SOMA_887_DECO_MUSICA */
+#define SNAP_CADA 60                                                     /* una partida guardada cada segundo de los 30 primeros */
+#define SNAP_N    (CUADROS / SNAP_CADA)
+#define BUZ_N     0x12000u                                               /* la RAM del 68000 (64 KB) y la del Z80 (8 KB) */
+#define PRUEBA_CUADROS 180                                               /* 3 s para ver si un numero hace algo */
+#define CANCION_MAX    3600                                              /* cada cancion, como mucho 60 s */
+#define CANCION_SIL    180                                               /* y se corta tras 3 s de silencio */
+#define WAV_MUESTRA    15                                                /* el WAV de cada una: 15 s, mono, 22050 Hz */
+#define MUSICA_PRESUP  (72u << 20)                                       /* lo que pueden ocupar todas (VGM y WAV) */
+struct buz { uint16_t nnz, ncons; uint32_t f_ult, pc_ult, f_req0; uint8_t pend, v_ult; };
 
 struct tv { uint8_t b[32]; uint32_t h; int32_t off; };
 struct celda { uint16_t x, y; uint32_t tv; uint8_t fl; uint32_t col[16]; uint32_t hash; };
@@ -56,6 +66,14 @@ struct cap {
     uint32_t nejec, ejec_base, cuadros_expl, tramos, tramos_nuevos, ramas;
     uint32_t estaticos, vectores, tablas, entradas, parece_zonas, parece_tejas;
     struct tabla *tab; uint32_t ntab, tab_cap; uint8_t *tabmap;          /* las tablas de saltos que se leyeron (y sus bytes) */
+    /* SOMA_887_DECO_MUSICA: el buzon del sonido y la prueba de sonido (ver prueba_sonido) */
+    struct buz *buz; uint32_t f_actual; int modo_buz; uint32_t buz_dir; int buz_cons;
+    uint32_t bloq[8], nbloq;                                             /* todas las candidatas: el juego no pide nada por ninguna */
+    uint8_t *snap[SNAP_N]; uint32_t tam_est;
+    struct ev *pev; uint32_t npev, cap_pev; int64_t pev_t0;               /* los eventos de una prueba (tiempos desde su principio) */
+    uint32_t buzon, canciones, efectos, alias; int buzon_z80, buzon_hallado;
+    uint8_t *copia;                                                      /* la ROM que usa el nucleo (para volver a jugar) */
+    struct mfs *pmfs; uint8_t *pinf; uint32_t npinf; int prueba_hecha;   /* lo que dio la prueba (se hace una vez para todos los intentos) */
 };
 static int bit(const uint8_t *m, uint32_t i) { return m[i >> 3] >> (i & 7) & 1; }
 static void pon_bit(uint8_t *m, uint32_t i) { m[i >> 3] |= (uint8_t)(1u << (i & 7)); }
@@ -68,6 +86,34 @@ static void oye(void *ctx, int chip, int puerto, uint8_t v, int64_t mclk)
     struct cap *c = (struct cap *)ctx;
     if (c->nev >= EV_MAX || mclk < 0) return;
     struct ev *e = &c->ev[c->nev++]; e->t = (uint32_t)((uint64_t)mclk * 44100u / MCLK); e->chip = (uint8_t)chip; e->puerto = (uint8_t)puerto; e->v = v;
+}
+/* SOMA_887_DECO_MUSICA: las escrituras en la RAM. Al jugar los 30 s (modo 1) se busca el buzon del sonido: una direccion donde una
+ * rutina deja un numero distinto de 0 y, como mucho 4 cuadros despues, OTRA rutina (el controlador de sonido) la pone a 0 al
+ * recogerlo (asi funciona SMPS, el de Sonic, y la mayoria). En la prueba de sonido (modo 2) no deja que el juego escriba ahi
+ * (solo el numero que se prueba, puesto a mano) y apunta si el controlador lo recogio. */
+static int esc_ram(void *ctx, uint32_t dir, uint8_t v, uint32_t pc)
+{
+    struct cap *c = (struct cap *)ctx;
+    if (c->modo_buz == 2) {
+        if (dir == c->buz_dir) { if (v) return 1; c->buz_cons = 1; return 0; }   /* el juego no pide nada mientras se prueba */
+        if (v) for (uint32_t i = 0; i < c->nbloq; i++) if (c->bloq[i] == dir) return 1;   /* (ni por otro hueco de la cola: en Sonic, el
+                                                                         SEGA va por uno y la musica de la portada por otro) */
+        return 0;
+    }
+    if (c->modo_buz != 1 || dir >= BUZ_N || !c->buz) return 0;
+    struct buz *b = &c->buz[dir];
+    if (v) { if (b->nnz < 65535) b->nnz++; b->f_ult = c->f_actual; b->pc_ult = pc; b->v_ult = v; b->pend = 1; }
+    else if (b->pend) {
+        b->pend = 0;
+        if (pc != b->pc_ult && c->f_actual - b->f_ult <= 4) { if (b->ncons < 65535) b->ncons++; if (!b->f_req0) b->f_req0 = b->f_ult + 1; }
+    }
+    return 0;
+}
+static void oye_prueba(void *ctx, int chip, int puerto, uint8_t v, int64_t mclk)
+{
+    struct cap *c = (struct cap *)ctx;
+    if (c->npev >= c->cap_pev || mclk < c->pev_t0) return;
+    struct ev *e = &c->pev[c->npev++]; e->t = (uint32_t)((uint64_t)(mclk - c->pev_t0) * 44100u / MCLK); e->chip = (uint8_t)chip; e->puerto = (uint8_t)puerto; e->v = v;
 }
 static uint16_t mando(uint32_t f)
 {
@@ -258,8 +304,11 @@ static int juega(struct cap *c, const struct deco_es *es)
     for (uint32_t i = 0; i < c->n; i++) if (copia[i] != c->rom[i]) { deco_free(copia); return DECO_E_FORMATO; }   /* entrelazada (.smd) */
     son_pon_salida(&m->son, 44100);
     m->deco_traza = traza; m->deco_oye = oye; m->deco_ctx = c;
+    if (c->buz) { m->deco_esc = esc_ram; c->modo_buz = 1; }               /* SOMA_887_DECO_MUSICA */
     int16_t tmp[4096];
     for (uint32_t f = 0; f < CUADROS; f++) {
+        c->f_actual = f;                                                 /* SOMA_887: y una partida guardada cada segundo */
+        if (f % SNAP_CADA == 0 && c->tam_est) { uint8_t *s = (uint8_t *)deco_alloc(c->tam_est); if (s && !md_estado_guarda(m, s, c->tam_est)) { deco_free(s); s = 0; } c->snap[f / SNAP_CADA] = s; }
         if (es->cancela && es->cancela(es->ctx)) { m->deco_traza = 0; m->deco_oye = 0; deco_free(copia); return DECO_E_CANCELA; }
         if (es->fase && f % 60 == 0) es->fase(es->ctx, DECO_F_JUEGA, (int)(f * 100 / (CUADROS + EXPLORA_CUADROS)));
         m->pad[0].botones = mando(f);
@@ -278,10 +327,11 @@ static int juega(struct cap *c, const struct deco_es *es)
         if (c->sin_mem) { deco_free(copia); return DECO_E_MEMORIA; }
     }
     m->deco_oye = 0;
+    m->deco_esc = 0; c->modo_buz = 0;                                    /* SOMA_887 */
     c->ejec_base = c->nejec;
     int x = explora(c, es);                                          /* SOMA_776 */
     m->deco_traza = 0;
-    deco_free(copia);
+    c->copia = copia;                                                /* SOMA_887: la prueba de sonido vuelve a jugar */
     return x;
 }
 
@@ -700,22 +750,24 @@ static void aplica(struct estado *s, const struct ev *e)
     if (e->v & 0x80) { s->psg_lat = e->v >> 4 & 7; s->psg[s->psg_lat] = (int16_t)((s->psg[s->psg_lat] < 0 ? 0 : s->psg[s->psg_lat] & 0x3F0) | (e->v & 15)); }
     else if (s->psg_lat >= 0) { int r = s->psg_lat; if (r & 1 || r == 6) s->psg[r] = e->v & 15; else s->psg[r] = (int16_t)(((e->v & 0x3F) << 4) | (s->psg[r] < 0 ? 0 : s->psg[r] & 15)); }
 }
-static int hace_vgm(struct cap *c, struct mfs *m, const char *ruta, uint32_t s0, uint32_t s1)
+static int hace_vgm_ev(const struct ev *ev, uint32_t nev, struct mfs *m, const char *ruta, uint32_t s0, uint32_t s1);
+static int hace_vgm(struct cap *c, struct mfs *m, const char *ruta, uint32_t s0, uint32_t s1) { return hace_vgm_ev(c->ev, c->nev, m, ruta, s0, s1); }
+static int hace_vgm_ev(const struct ev *ev, uint32_t nev, struct mfs *m, const char *ruta, uint32_t s0, uint32_t s1)   /* SOMA_887 */
 {
     struct tx t; dzero(&t, sizeof t);
     for (int i = 0; i < 0x100; i++) tx_c(&t, 0);
     struct estado st; for (int b = 0; b < 2; b++) for (int r = 0; r < 256; r++) st.ym[b][r] = -1;
     st.addr[0] = st.addr[1] = 0; for (int i = 0; i < 8; i++) st.psg[i] = -1; st.psg_lat = -1;
     uint32_t e = 0;
-    for (; e < c->nev && c->ev[e].t < s0; e++) aplica(&st, &c->ev[e]);
+    for (; e < nev && ev[e].t < s0; e++) aplica(&st, &ev[e]);
     for (int b = 0; b < 2; b++) for (int r = 0x21; r < 0xB8; r++) if (st.ym[b][r] >= 0 && r != 0x28 && r != 0x2A) { tx_c(&t, (char)(0x52 + b)); tx_c(&t, (char)r); tx_c(&t, (char)st.ym[b][r]); }
     for (int r = 0; r < 8; r++) if (st.psg[r] >= 0) {
         if (r & 1 || r == 6) { tx_c(&t, 0x50); tx_c(&t, (char)(0x80 | r << 4 | (st.psg[r] & 15))); }
         else { tx_c(&t, 0x50); tx_c(&t, (char)(0x80 | r << 4 | (st.psg[r] & 15))); tx_c(&t, 0x50); tx_c(&t, (char)(st.psg[r] >> 4 & 0x3F)); }
     }
     uint32_t ahora = s0; uint8_t addr[2] = { st.addr[0], st.addr[1] };
-    for (; e < c->nev && c->ev[e].t < s1; e++) {
-        const struct ev *v = &c->ev[e];
+    for (; e < nev && ev[e].t < s1; e++) {
+        const struct ev *v = &ev[e];
         if (v->t > ahora) { vgm_espera(&t, v->t - ahora); ahora = v->t; }
         if (v->chip == 1) { tx_c(&t, 0x50); tx_c(&t, (char)v->v); continue; }
         int b = v->puerto >> 1;
@@ -762,6 +814,193 @@ static uint32_t musica(struct cap *c, struct mfs *m)
     return nesc;
 }
 
+/* ================================================================ SOMA_887_DECO_MUSICA: la prueba de sonido
+ * Antes solo salia la musica que sonaba en los 30 s que se juegan (musica/escena_*). Ahora se piden al controlador de sonido todas
+ * sus canciones y efectos, uno a uno, como una prueba de sonido:
+ *  1. el buzon: lo apunto esc_ram al jugar (una direccion donde el juego deja un numero y el controlador lo recoge poniendola a 0);
+ *     puede haber varias candidatas: vale la primera en la que dejar su numero hace sonar algo distinto;
+ *  2. se vuelve al cuadro justo antes de la primera peticion (el controlador ya esta listo y suele estar en silencio: S) con las
+ *     partidas guardadas cada segundo y el mismo mando;
+ *  3. para cada numero de 1 a 255: desde S, se deja en el buzon (sin dejar que el juego pida nada) y se oyen 3 s. Si el
+ *     controlador lo recogio y suena distinto que sin pedir nada, es una cancion o un efecto; si suena igual que otro numero, es
+ *     el mismo (un alias);
+ *  4. cada una se graba entera (hasta 60 s, o hasta 3 s de silencio): VGM (con el estado de los chips en S delante) y WAV de muestra.
+ * Todo es la misma emulacion de siempre y sale siempre igual para la misma ROM. */
+static void drena(struct md *m) { int16_t t[2048]; while (son_saca(&m->son, t, 1024) > 0) { } }
+static int pon_snap(struct cap *c, uint32_t f_obj)                     /* el nucleo, al principio del cuadro f_obj de los 30 s */
+{
+    struct md *m = c->m;
+    uint32_t k = f_obj / SNAP_CADA; if (k >= SNAP_N) k = SNAP_N - 1;
+    while (k > 0 && !c->snap[k]) k--;
+    if (!c->snap[k] || md_estado_carga(m, c->snap[k], c->tam_est)) return -1;
+    m->deco_traza = 0; m->deco_oye = 0; m->deco_esc = 0;
+    for (uint32_t f = k * SNAP_CADA; f < f_obj; f++) { m->pad[0].botones = mando(f); md_cuadro(m); drena(m); }
+    return 0;
+}
+static void pev_pon(struct cap *c, uint8_t chip, uint8_t puerto, uint8_t v) { if (c->npev < c->cap_pev) { struct ev *e = &c->pev[c->npev++]; e->t = 0; e->chip = chip; e->puerto = puerto; e->v = v; } }
+/* el estado de los chips en S (de lo que sono en los 30 s hasta ese momento), como eventos en t = 0: el VGM empieza con los
+ * instrumentos y ajustes que el controlador habia puesto antes */
+static void siembra(struct cap *c, uint32_t t_s)
+{
+    struct estado st; for (int b = 0; b < 2; b++) for (int r = 0; r < 256; r++) st.ym[b][r] = -1;
+    st.addr[0] = st.addr[1] = 0; for (int i = 0; i < 8; i++) st.psg[i] = -1; st.psg_lat = -1;
+    for (uint32_t e = 0; e < c->nev && c->ev[e].t < t_s; e++) aplica(&st, &c->ev[e]);
+    for (int b = 0; b < 2; b++) for (int r = 0x21; r < 0xB8; r++) if (st.ym[b][r] >= 0 && r != 0x28 && r != 0x2A) { pev_pon(c, 0, (uint8_t)(b * 2), (uint8_t)r); pev_pon(c, 0, (uint8_t)(b * 2 + 1), (uint8_t)st.ym[b][r]); }
+    for (int r = 0; r < 8; r++) if (st.psg[r] >= 0) {
+        pev_pon(c, 1, 0, (uint8_t)(0x80 | r << 4 | (st.psg[r] & 15)));
+        if (!(r & 1) && r != 6) pev_pon(c, 1, 0, (uint8_t)(st.psg[r] >> 4 & 0x3F));
+    }
+}
+struct oido { uint32_t hash, sonando, cuadros; int recogido; int16_t *muestra; uint32_t nmuestra; };
+/* desde S: deja v en el buzon (0 = nada) y juega `cuadros` sin mando. Con o->muestra, guarda el WAV de muestra (mono, 22050 Hz) y
+ * para tras CANCION_SIL cuadros de silencio */
+static int oye_numero(struct cap *c, const uint8_t *S, uint32_t t_s, uint8_t v, uint32_t cuadros, struct oido *o)
+{
+    struct md *m = c->m;
+    if (md_estado_carga(m, S, c->tam_est)) return -1;
+    c->npev = 0; siembra(c, t_s);
+    uint32_t base = c->npev;
+    c->pev_t0 = m->mclk_68k; c->modo_buz = 2; c->buz_cons = 0;
+    m->deco_traza = 0; m->deco_oye = oye_prueba; m->deco_esc = esc_ram; m->deco_ctx = c;
+    if (v) { if (c->buz_dir < 0x10000u) m->ram[c->buz_dir] = v; else m->zram[c->buz_dir & 0x1FFF] = v; }
+    uint32_t sil = 0, f = 0, ult_son = 0; int16_t t[2048];
+    for (; f < cuadros; f++) {
+        m->pad[0].botones = 0;
+        md_cuadro(m);
+        int pico = 0;
+        for (;;) {
+            int k = son_saca(&m->son, t, 1024); if (k <= 0) break;
+            for (int i = 0; i < k; i++) {
+                int a = t[2 * i], b = t[2 * i + 1], x = a < 0 ? -a : a, y = b < 0 ? -b : b;
+                if (x > pico) pico = x;
+                if (y > pico) pico = y;
+                if (o->muestra && (i & 1) == 0 && o->nmuestra < WAV_MUESTRA * 22050u) o->muestra[o->nmuestra++] = (int16_t)((a + b) / 2);
+            }
+        }
+        if (pico > 300) { sil = 0; ult_son = f + 1; } else sil++;
+        if (o->muestra && f >= 120 && sil >= CANCION_SIL) { f++; break; }
+    }
+    m->deco_oye = 0; m->deco_esc = 0; c->modo_buz = 0;
+    uint32_t h = 2166136261u;
+    for (uint32_t e = base; e < c->npev; e++) { const struct ev *x = &c->pev[e]; uint32_t w = (uint32_t)x->chip << 24 | (uint32_t)x->puerto << 16 | (uint32_t)x->v << 8 | (x->t >> 7 & 0xFF);
+                                                for (int k = 0; k < 4; k++) { h ^= (w >> (8 * k)) & 0xFF; h *= 16777619u; } }
+    o->hash = h ^ (c->npev - base); o->sonando = ult_son; o->cuadros = f; o->recogido = c->buz_cons;
+    return 0;
+}
+static void hex2(struct tx *t, uint32_t v) { const char *H = "0123456789ABCDEF"; tx_c(t, H[v >> 4 & 15]); tx_c(t, H[v & 15]); }
+static int hace_wav_mono(struct mfs *m, const char *ruta, const int16_t *s, uint32_t n)
+{
+    uint32_t tam = 44 + n * 2; uint8_t *d = (uint8_t *)deco_alloc(tam); if (!d) return -1;
+    const char *cab = "RIFF"; for (int i = 0; i < 4; i++) d[i] = (uint8_t)cab[i];
+    le32(d + 4, tam - 8); d[8] = 'W'; d[9] = 'A'; d[10] = 'V'; d[11] = 'E'; d[12] = 'f'; d[13] = 'm'; d[14] = 't'; d[15] = ' ';
+    le32(d + 16, 16); d[20] = 1; d[21] = 0; d[22] = 1; d[23] = 0; le32(d + 24, 22050); le32(d + 28, 22050 * 2); d[32] = 2; d[33] = 0; d[34] = 16; d[35] = 0;
+    d[36] = 'd'; d[37] = 'a'; d[38] = 't'; d[39] = 'a'; le32(d + 40, n * 2);
+    dmov(d + 44, s, n * 2);
+    return mfs_pon(m, ruta, d, tam);
+}
+static uint32_t prueba_sonido_hace(struct cap *c, struct mfs *mf, const struct deco_es *es, struct tx *inf);
+/* la primera vez la hace (en c->pmfs); en cada intento copia sus archivos a la carpeta */
+static uint32_t prueba_sonido(struct cap *c, struct mfs *m, const struct deco_es *es)
+{
+    if (!c->prueba_hecha) {
+        c->prueba_hecha = 1;
+        c->pmfs = (struct mfs *)deco_alloc((uint32_t)sizeof(struct mfs));
+        if (!c->pmfs) return 0;
+        dzero(c->pmfs, sizeof *c->pmfs);
+        struct tx inf; dzero(&inf, sizeof inf);
+        (void)prueba_sonido_hace(c, c->pmfs, es, &inf);
+        if (inf.d && !inf.err) { c->pinf = (uint8_t *)deco_alloc(inf.n); if (c->pinf) { dmov(c->pinf, inf.d, inf.n); c->npinf = inf.n; } }
+        tx_libera(&inf);
+    }
+    if (!c->pmfs) return 0;
+    for (uint32_t i = 0; i < c->pmfs->n; i++) {
+        uint8_t *d = (uint8_t *)deco_alloc(c->pmfs->a[i].n ? c->pmfs->a[i].n : 1);
+        if (!d) return 0;
+        dmov(d, c->pmfs->a[i].d, c->pmfs->a[i].n);
+        if (mfs_pon(m, c->pmfs->a[i].ruta, d, c->pmfs->a[i].n)) return 0;
+    }
+    if (c->pinf && c->buzon_hallado) { uint8_t *d = (uint8_t *)deco_alloc(c->npinf); if (d) { dmov(d, c->pinf, c->npinf); (void)mfs_pon(m, "musica/prueba_de_sonido.txt", d, c->npinf); } }
+    return c->canciones + c->efectos;
+}
+static uint32_t prueba_sonido_hace(struct cap *c, struct mfs *mf, const struct deco_es *es, struct tx *inf)
+{
+    if (!c->buz || !c->copia || !c->tam_est) return 0;
+    /* las candidatas: alguna peticion recogida, pocas escrituras (no una variable que cambia sin parar) y casi todas recogidas */
+    uint32_t cand[8], nc = 0;
+    for (uint32_t pasada = 0; pasada < 2 && nc < 8; pasada++)
+        for (uint32_t d = 0; d < BUZ_N && nc < 8; d++) {
+            const struct buz *b = &c->buz[d];
+            if (!b->ncons || !b->f_req0 || b->nnz > 200 || (uint32_t)b->ncons * 4u < (uint32_t)b->nnz * 3u) continue;
+            if ((pasada == 0) != (b->ncons >= 2)) continue;                /* primero las que recogieron varias peticiones */
+            cand[nc++] = d;
+        }
+    for (uint32_t i = 1; i < nc; i++) for (uint32_t j = i; j > 0 && c->buz[cand[j]].f_req0 < c->buz[cand[j - 1]].f_req0; j--) { uint32_t x = cand[j]; cand[j] = cand[j - 1]; cand[j - 1] = x; }
+    for (uint32_t i = 0; i < nc; i++) c->bloq[i] = cand[i];
+    c->nbloq = nc;
+    uint8_t *S = (uint8_t *)deco_alloc(c->tam_est);
+    c->cap_pev = 1u << 21; c->pev = (struct ev *)deco_alloc(c->cap_pev * (uint32_t)sizeof(struct ev));
+    if (!S || !c->pev) { if (S) deco_free(S); return 0; }
+    struct oido o0, o; int hallado = 0; uint32_t t_s = 0;
+    for (uint32_t i = 0; i < nc && !hallado; i++) {
+        const struct buz *b = &c->buz[cand[i]];
+        if (pon_snap(c, b->f_req0 - 1) || !md_estado_guarda(c->m, S, c->tam_est)) continue;
+        t_s = (uint32_t)((uint64_t)c->m->mclk_68k * 44100u / MCLK);
+        c->buz_dir = cand[i];
+        dzero(&o0, sizeof o0); dzero(&o, sizeof o);
+        if (oye_numero(c, S, t_s, 0, PRUEBA_CUADROS, &o0) || oye_numero(c, S, t_s, b->v_ult, PRUEBA_CUADROS, &o)) continue;
+        if (o.recogido && o.hash != o0.hash && o.sonando) hallado = 1;
+    }
+    tx_pon(inf, "La prueba de sonido (SOMA_887): cada numero que acepta el controlador de sonido del juego, grabado aparte.\n");
+    if (!hallado) {
+        tx_pon(inf, "No se encontro el buzon del sonido (la direccion donde el juego pide las canciones): solo esta la musica de los 30 s (escena_*).\n");
+        deco_free(S); return 0;
+    }
+    c->buzon = c->buz_dir; c->buzon_z80 = c->buz_dir >= 0x10000u; c->buzon_hallado = 1;
+    tx_pon(inf, "buzon: "); tx_pon(inf, c->buzon_z80 ? "RAM del Z80, $A0" : "RAM del 68000, $FF");
+    { uint32_t d = c->buz_dir & 0xFFFF; hex2(inf, d >> 8); hex2(inf, d & 255); }
+    tx_pon(inf, "\nnumero  archivo                      dura    que es\n");
+    /* los numeros que hacen algo, y cuales son el mismo */
+    uint32_t hashes[256], vals[256], nd = 0;
+    for (uint32_t v = 1; v < 256; v++) {
+        if (es->cancela && es->cancela(es->ctx)) break;
+        if (es->fase && v % 8 == 0) es->fase(es->ctx, DECO_F_SONIDO, (int)(v * 50 / 255));
+        dzero(&o, sizeof o);
+        if (oye_numero(c, S, t_s, (uint8_t)v, PRUEBA_CUADROS, &o) || !o.recogido || o.hash == o0.hash || !o.sonando) continue;
+        int visto = 0; for (uint32_t k = 0; k < nd; k++) if (hashes[k] == o.hash) visto = 1;
+        if (visto) { c->alias++; continue; }
+        hashes[nd] = o.hash; vals[nd++] = v;
+    }
+    /* cada una, entera */
+    int16_t *mu = (int16_t *)deco_alloc(WAV_MUESTRA * 22050u * 2u);
+    uint32_t gastado = 0;
+    for (uint32_t k = 0; k < nd && mu; k++) {
+        if (es->cancela && es->cancela(es->ctx)) break;
+        if (es->fase) es->fase(es->ctx, DECO_F_SONIDO, (int)(50 + k * 50 / nd));
+        dzero(&o, sizeof o); o.muestra = mu;
+        if (oye_numero(c, S, t_s, (uint8_t)vals[k], CANCION_MAX, &o)) break;
+        uint32_t fin = o.sonando ? o.sonando : o.cuadros;
+        uint32_t s1 = fin * 735u + 735u;
+        char r1[48], r2[48]; struct tx t; dzero(&t, sizeof t);
+        tx_pon(&t, "musica/prueba_"); hex2(&t, vals[k]); dcp(r1, t.d ? t.d : "", sizeof r1); tx_libera(&t);
+        dcp(r2, r1, sizeof r2); { uint32_t q = dl(r1); dcp(r1 + q, ".vgm", sizeof r1 - q); dcp(r2 + q, ".wav", sizeof r2 - q); }
+        uint32_t nmu = o.nmuestra; if (nmu > fin * 368u + 368u) nmu = fin * 368u + 368u;
+        if (gastado + c->npev * 3u + nmu * 2u > MUSICA_PRESUP) { tx_pon(inf, "(no caben mas: el resto no se graba)\n"); break; }
+        if (hace_vgm_ev(c->pev, c->npev, mf, r1, 1, s1) || hace_wav_mono(mf, r2, mu, nmu)) break;
+        gastado += c->npev * 3u + nmu * 2u;
+        int corta = fin < 6u * 60u;
+        if (corta) c->efectos++; else c->canciones++;
+        tx_pon(inf, "$"); hex2(inf, vals[k]); tx_pon(inf, "     "); tx_pon(inf, r1 + 7); tx_pon(inf, "    "); tx_num(inf, fin / 60); tx_c(inf, ','); tx_num(inf, fin % 60 * 10 / 60); tx_pon(inf, " s   ");
+        tx_pon(inf, corta ? "efecto (corto)" : fin + 1 >= CANCION_MAX ? "cancion (60 s o mas: se corta ahi)" : "cancion"); tx_c(inf, '\n');
+    }
+    tx_pon(inf, "\n"); tx_num(inf, c->canciones); tx_pon(inf, " canciones y "); tx_num(inf, c->efectos); tx_pon(inf, " efectos; ");
+    tx_num(inf, c->alias); tx_pon(inf, " numeros mas suenan igual que otro (el mismo)\n");
+    tx_pon(inf, "Cada .vgm empieza con los chips como estaban (instrumentos y ajustes) y se oye con cualquier reproductor de VGM;\n"
+                "cada .wav es una muestra de 15 s (mono, 22050 Hz).\n");
+    if (mu) deco_free(mu);
+    deco_free(S);
+    return c->canciones + c->efectos;
+}
+
 /* ---------------------------------------------------------------- los textos */
 static const char *const LEEME =
     "El Deconstructor de SOMA (Mega Drive)\n"
@@ -781,7 +1020,9 @@ static const char *const LEEME =
     "               \302\253Reconstruir\302\273 los lleva a su tile de la ROM. vistas.txt dice de d\303\263nde sale cada trozo.\n"
     "fondos/        el plano A de la pantalla, entero, con sus colores. Igual que los sprites.\n"
     "paletas/       paletas.png (las que se vieron) y pal_XXXXXX.txt: las de la ROM, editables (16 colores $0BGR).\n"
-    "musica/        cada escena (lo que suena entre silencios) en VGM (YM2612 y SN76489, como la consola) y en WAV.\n"
+    "musica/        escena_*: lo que son\303\263 en los 30 s jugados, en VGM (YM2612 y SN76489, como la consola) y en WAV.\n"
+    "               prueba_XX: TODAS las canciones y efectos del juego (XX, el n\303\272mero con que se piden al controlador de\n"
+    "               sonido), en VGM y una muestra en WAV; prueba_de_sonido.txt dice cu\303\241l es cada uno.\n"
     "cobertura.txt  cu\303\241nto de la ROM es c\303\263digo, tablas de saltos, gr\303\241ficos o datos, y cu\303\241nto se ejecut\303\263 al jugar.\n"
     "               tiles/parece_*.png: gr\303\241ficos que no se vieron al jugar pero lo parecen (si no lo eran, dan igual).\n"
     "reconstruida.md  la ROM vuelta a montar (tras \302\253Reconstruir\302\273).\n\n"
@@ -813,7 +1054,13 @@ static void escala(uint32_t *d, uint32_t dw, uint32_t dx, uint32_t dy, uint32_t 
     for (uint32_t y = 0; y < h; y++) for (uint32_t x = 0; x < w; x++) { uint32_t v = s[(y * sh / h) * sw + x * sw / w]; if (v != TRANSP) d[(dy + y) * dw + dx + x] = v; }
 }
 static void libera_cap(struct cap *c)
-{
+{    if (c->copia) { deco_free(c->copia); c->copia = 0; }                 /* SOMA_887_DECO_MUSICA */
+    if (c->buz) { deco_free(c->buz); c->buz = 0; }
+    for (uint32_t i = 0; i < SNAP_N; i++) if (c->snap[i]) { deco_free(c->snap[i]); c->snap[i] = 0; }
+    if (c->pev) { deco_free(c->pev); c->pev = 0; }
+    if (c->pmfs) { mfs_libera(c->pmfs); deco_free(c->pmfs); c->pmfs = 0; }
+    if (c->pinf) { deco_free(c->pinf); c->pinf = 0; }
+
     if (c->m) deco_free(c->m);
     if (c->ini) deco_free(c->ini);
     if (c->tv) deco_free(c->tv);
@@ -946,6 +1193,9 @@ int deco_md_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
         if (!c->m || !c->ini || !c->tv || !c->tvh || !c->fon_ult || !c->ev) { libera_cap(c); deco_free(c); return DECO_E_MEMORIA; }
         dzero(c->m, sizeof(struct md)); dzero(c->ini, n / 8 + 1); dzero(c->tvh, c->tvh_cap * 4);
         for (int i = 0; i < 4096; i++) c->fon_ult[i] = 0xFFFFFFFFu;
+        c->tam_est = md_estado_tam();                                      /* SOMA_887_DECO_MUSICA: el buzon y las partidas guardadas */
+        c->buz = (struct buz *)deco_alloc(BUZ_N * (uint32_t)sizeof(struct buz));
+        if (c->buz) dzero(c->buz, BUZ_N * sizeof(struct buz));
         int x = juega(c, es);
         if (x) {
             if (x == DECO_E_ROM) derr(err, cap_err, "La Mega Drive no arranca con esta ROM.", "", "");
@@ -1031,7 +1281,7 @@ int deco_md_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
             deco_free(px);
         }
     }
-    if (!fallo) { if (es->fase) es->fase(es->ctx, DECO_F_SONIDO, 0); r->musicas = musica(c, m); }
+    if (!fallo) { if (es->fase) es->fase(es->ctx, DECO_F_SONIDO, 0); r->musicas = musica(c, m); r->musicas += prueba_sonido(c, m, es); }   /* SOMA_887 */
     struct tx mapa; dzero(&mapa, sizeof mapa);
     if (!fallo) {
         if (es->fase) es->fase(es->ctx, DECO_F_CODIGO, 0);
@@ -1060,7 +1310,9 @@ int deco_md_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
         tx_num(&t, c->cuadros_expl); tx_pon(&t, " explorando por ramas ("); tx_num(&t, c->ramas); tx_pon(&t, " partidas guardadas); ver cobertura.txt\n");   /* SOMA_776 */
         tx_pon(&t, "ejecutado: "); tx_num(&t, r->ejecutado); tx_pon(&t, " bytes (inicios de instrucci\303\263n)\ninstrucciones: "); tx_num(&t, r->instrucciones); tx_pon(&t, "\ndatos: "); tx_num(&t, r->datos); tx_pon(&t, " bytes\n");
         tx_pon(&t, "graficos: "); tx_num(&t, r->graficos); tx_pon(&t, " regiones, "); tx_num(&t, r->tiles_rom); tx_pon(&t, " tiles (de "); tx_num(&t, r->tiles_vistos); tx_pon(&t, " vistos; "); tx_num(&t, r->tiles_fuera); tx_pon(&t, " no est\303\241n tal cual en la ROM)\n");
-        tx_pon(&t, "sprites: "); tx_num(&t, r->sprites); tx_pon(&t, "\nfondos: "); tx_num(&t, r->fondos); tx_pon(&t, "\npaletas: "); tx_num(&t, r->paletas); tx_pon(&t, "\nmusica: "); tx_num(&t, r->musicas); tx_pon(&t, " escenas\n");
+        tx_pon(&t, "sprites: "); tx_num(&t, r->sprites); tx_pon(&t, "\nfondos: "); tx_num(&t, r->fondos); tx_pon(&t, "\npaletas: "); tx_num(&t, r->paletas); tx_pon(&t, "\nmusica: "); tx_num(&t, r->musicas - c->canciones - c->efectos); tx_pon(&t, " escenas de los 30 s; prueba de sonido: ");   /* SOMA_887 */
+        if (c->buzon_hallado) { tx_num(&t, c->canciones); tx_pon(&t, " canciones y "); tx_num(&t, c->efectos); tx_pon(&t, " efectos (musica/prueba_de_sonido.txt)\n"); }
+        else tx_pon(&t, "no se encontro el buzon del sonido (donde el juego pide las canciones): solo la musica de los 30 s\n");
         if (intento == 1) tx_pon(&t, "nota: los saltos van con n\303\272meros, sin etiquetas (con etiquetas no sal\303\255a la misma ROM)\n");
         if (intento >= 2) tx_pon(&t, "nota: todo el c\303\263digo va como datos (con instrucciones no sal\303\255a la misma ROM)\n");
         if (ficha && ficha[0]) { tx_pon(&t, "\n# la ficha de la Juegoteca\n"); tx_pon(&t, ficha); if (ficha[dl(ficha) - 1] != '\n') tx_c(&t, '\n'); }

@@ -125,7 +125,7 @@ static void escribe_ssf2(struct md *m, uint32_t a, uint8_t v)
 void md_esc8(struct md *m, uint32_t a, uint8_t v)
 {
     a &= 0xFFFFFF;
-    if (a >= 0xE00000) { m->ram[a & 0xFFFF] = v; return; }
+    if (a >= 0xE00000) { if (m->deco_esc && m->deco_esc(m->deco_ctx, a & 0xFFFF, v, m->cpu.pc)) return; m->ram[a & 0xFFFF] = v; return; }   /* SOMA_887 */
     if (a < 0x400000) { if (sram_en(m, a)) { m->sram[(a - (m->sram_ini & ~1u)) & 0xFFFF] = v; m->sram_sucia = 1; } return; }
     if (a >= 0xA00000 && a < 0xA10000) {
         if (!m->z80_busreq && !m->z80_reset) return;
@@ -183,7 +183,14 @@ static int64_t dma_mclk(struct md *m, uint32_t n)
 void md_esc16(struct md *m, uint32_t a, uint16_t v)
 {
     a &= 0xFFFFFE;
-    if (a >= 0xE00000) { m->ram[a & 0xFFFF] = (uint8_t)(v >> 8); m->ram[(a + 1) & 0xFFFF] = (uint8_t)v; return; }
+    if (a >= 0xE00000) {
+        if (m->deco_esc) {                                               /* SOMA_887_DECO_MUSICA: byte a byte */
+            if (!m->deco_esc(m->deco_ctx, a & 0xFFFF, (uint8_t)(v >> 8), m->cpu.pc)) m->ram[a & 0xFFFF] = (uint8_t)(v >> 8);
+            if (!m->deco_esc(m->deco_ctx, (a + 1) & 0xFFFF, (uint8_t)v, m->cpu.pc)) m->ram[(a + 1) & 0xFFFF] = (uint8_t)v;
+            return;
+        }
+        m->ram[a & 0xFFFF] = (uint8_t)(v >> 8); m->ram[(a + 1) & 0xFFFF] = (uint8_t)v; return;
+    }
     if (es_vdp(a)) {
         struct vdp *vd = &m->vdp;
         switch (a & 0x1C) {
@@ -217,7 +224,10 @@ static void z80_esc(void *ctx, uint16_t a, uint8_t v)
 {
     struct md *m = (struct md *)ctx;
     int64_t t = m->z80_busreq ? m->mclk_68k : m->mclk_z80;
-    if (a < 0x4000) { m->zram[a & 0x1FFF] = v; return; }
+    if (a < 0x4000) {
+        if (m->deco_esc && m->deco_esc(m->deco_ctx, 0x10000u | (a & 0x1FFF), v, m->z80_busreq ? m->cpu.pc : 0x80000000u | m->z.pc)) return;   /* SOMA_887 */
+        m->zram[a & 0x1FFF] = v; return;
+    }
     if (a < 0x6000) { if (!m->z80_reset) { if (m->deco_oye) m->deco_oye(m->deco_ctx, 0, a & 3, v, t); son_ym_esc(&m->son, t, a & 3, v); } return; }   /* con el Z80 en reset, el YM tambien */
     if (a < 0x6100) { m->banco = ((m->banco >> 1) | ((uint32_t)(v & 1) << 8)) & 0x1FF; return; }
     if (a == 0x7F11 || a == 0x7F13 || a == 0x7F15 || a == 0x7F17) { if (m->deco_oye) m->deco_oye(m->deco_ctx, 1, 0, v, t); son_psg_esc(&m->son, t, v); return; }

@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_887_DECO_MUSICA -->
+### El Deconstructor saca toda la música (Mega Drive): una prueba de sonido automática (887)
+- Encuentra el buzón donde el juego pide las canciones al controlador de sonido y, desde justo antes de la primera petición, pide
+  los números del 1 al 255 uno a uno. Cada canción o efecto distinto sale en `musica/prueba_XX.vgm` (entero, hasta 60 s) y en un
+  WAV de muestra, con `prueba_de_sonido.txt`. Antes solo salía lo que sonaba en los 30 s jugados.
 <!-- SOMA_886_GRABAR_60 -->
 ### Grabar a 60 fps mientras se juega, sin frenar la partida (886)
 - La grabación en H.264 se codifica en uno o dos núcleos reservados, no en el núcleo 0. Con una partida en marcha se graba a 60
