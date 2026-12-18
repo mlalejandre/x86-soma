@@ -327,8 +327,43 @@ static int persist_check(const char *img)
     TEST_MAIN_END("fs persist-check");
 }
 
+/* SOMA_888_DISCO_TARDE: un hilo pide un archivo mientras el arranque aun espera al pendrive (el disco del sistema). Antes, el VFS se
+ * iniciaba sin disco con los archivos de fabrica y, cuando el pendrive aparecia, sus guardados pisaban la configuracion en el disco.
+ * Ahora: archivos provisionales que no se escriben, y al tener el disco se carga el de verdad. (Proceso nuevo, con el disco de
+ * persist-write.) */
+void host_disk_ausente(int a);
+static int disco_tarde(const char *img)
+{
+    char b[64];
+    host_out_reset();
+    if (host_disk_load(img) != 0) { printf("  no se pudo cargar %s\n", img); return 1; }
+    host_disk_ausente(1);
+    vfs_espera_disco();                                   /* el arranque empieza a buscar el disco */
+    CHECK_EQ_INT(vfs_read("/persist/uno.txt", b, sizeof b), -1);   /* otro hilo pide un archivo: aun no hay disco */
+    CHECK(strstr(host_out(), "provisionales") != 0);
+    CHECK_EQ_INT(read_str("/etc/hostname", b, sizeof b), 11);       /* los de fabrica, en memoria */
+    CHECK_EQ_INT(vfs_write("/persist/uno.txt", "pisado", 6), 6);    /* y escribe: no debe llegar al disco */
+    host_disk_ausente(0);                                 /* aparece el pendrive (antes de que acabe la etapa) */
+    int w0 = host_disk_writes();
+    CHECK_EQ_INT(vfs_write("/persist/tres.txt", "x", 1), 1);
+    CHECK_EQ_INT(vfs_sync(), 0);
+    CHECK_EQ_INT(host_disk_writes(), w0);                 /* nada provisional se escribe en el disco */
+    vfs_disco_listo();                                    /* acaba la etapa del disco */
+    CHECK(strstr(host_out(), "persistente detectado") != 0);
+    CHECK_EQ_INT(vfs_read("/persist/uno.txt", b, sizeof b), 13);    /* el de verdad */
+    CHECK_STR(b, "contenido uno");
+    CHECK_EQ_INT(vfs_read("/persist/tres.txt", b, sizeof b), -1);
+    {   uint32_t rl = 0; char *r = vfs_read_alloc("/persist/grande.bin", &rl); int ok = r && rl == 200000;
+        for (int i = 0; ok && i < 200000; i++) if (r[i] != (char)(i * 31 + 7)) ok = 0;
+        CHECK(ok); free(r); }
+    CHECK_EQ_INT(vfs_write("/persist/cuatro.txt", "ya si", 5), 5);  /* y ya se guarda */
+    CHECK(host_disk_writes() > w0);
+    TEST_MAIN_END("fs disco-tarde");
+}
+
 int main(int argc, char **argv)
 {
+    if (argc >= 3 && strcmp(argv[1], "disco-tarde") == 0) return disco_tarde(argv[2]);
     if (argc >= 3 && strcmp(argv[1], "persist-write") == 0) return persist_write(argv[2]);
     if (argc >= 3 && strcmp(argv[1], "persist-check") == 0) return persist_check(argv[2]);
 

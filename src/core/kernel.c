@@ -310,6 +310,7 @@ static void step_acpi(void)        /* SOMA_164_T480S: interprete ACPI (uACPI): c
 
 static void step_disk(void)
 {
+    vfs_espera_disco();            /* SOMA_888_DISCO_TARDE: quien pida un archivo antes de tener disco no escribe en el */
     virtio_blk_init();
 #ifdef __x86_64__
     /* SOMA_162_T480S: sin disco virtio (el portatil), el disco del sistema es la particion SOMADATA del pendrive */
@@ -320,6 +321,7 @@ static void step_disk(void)
 #ifdef __aarch64__
     (void)rpi_fb_init();
 #endif
+    vfs_disco_listo();             /* SOMA_888_DISCO_TARDE */
 }
 
 static void step_files(void)

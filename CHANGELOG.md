@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_888_DISCO_TARDE -->
+### El portátil ya no olvida la configuración al arrancar (888)
+- Si un hilo pedía un archivo mientras el arranque aún esperaba al pendrive, el VFS se iniciaba sin disco, con los archivos de
+  fábrica, y no leía DATOS (salía el asistente de primeros pasos); al guardar, pisaba la configuración. Ahora ese VFS es
+  provisional: no escribe en el disco y, al tener el disco, se carga el de verdad.
 <!-- SOMA_887_DECO_MUSICA -->
 ### El Deconstructor saca toda la música (Mega Drive): una prueba de sonido automática (887)
 - Encuentra el buzón donde el juego pide las canciones al controlador de sonido y, desde justo antes de la primera petición, pide

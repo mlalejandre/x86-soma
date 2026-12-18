@@ -58,6 +58,13 @@ struct fs_disk_header {
 static struct vfs_file files[FS_MAX_FILES] __attribute__((aligned(8)));
 static struct kmutex vfs_mutex __attribute__((aligned(16)));
 static int fs_initialized = 0;
+/* SOMA_888_DISCO_TARDE: mientras el arranque aun no ha montado el disco del sistema (el pendrive en el portatil tarda: se espera al
+ * USB y esa espera cede la CPU), otro hilo puede tocar un archivo. Antes eso iniciaba el VFS sin disco, con los archivos de fabrica,
+ * y cuando el pendrive aparecia sus guardados escribian ESOS archivos en las ranuras del disco: se perdia la configuracion y el
+ * arranque siguiente empezaba de cero (el asistente de primeros pasos). Ahora ese VFS es provisional: no escribe nada en el disco
+ * y, al terminar la etapa del disco, se tira y se carga el de verdad (vfs_disco_listo). */
+static volatile int vfs_esperando_disco;                     /* el arranque lo pone al empezar y lo quita vfs_disco_listo */
+static int vfs_provisional;                                  /* el VFS se inicio sin disco antes de tiempo */
 static int fs_spill_warned;
 
 /* PARCHE 087: reserva exacta (con margen) para el contenido; conserva los datos si keep */
@@ -510,6 +517,7 @@ static int load_spill_slot(int i)
 
 static int vfs_sync_unlocked(void)
 {
+    if (vfs_provisional) return 0;                           /* SOMA_888_DISCO_TARDE: nunca escribir los archivos de fabrica sobre el disco */
     /* PARCHE 083: sin disco virtio (Pi 5 real o emulada) RamFS vive solo en memoria: guardar no es un error (antes cada escritura
      * en una ruta normal devolvia fallo aunque el archivo quedaba bien en RAM; Paint decia "Error al guardar"). */
     if (sysdisk_capacity() == 0) {
@@ -720,21 +728,9 @@ static void vfs_ensure_demo_files(void)
     }
 }
 
-void vfs_init(void)
+/* SOMA_888_DISCO_TARDE: lee el disco del sistema (1 = habia SOMAFS02 y se cargo); vfs_init y vfs_disco_listo */
+static int vfs_monta_disco(void)
 {
-    if (fs_initialized) return;
-
-    for (int i = 0; i < FS_MAX_FILES; ++i) {
-        files[i].used = 0;
-        files[i].size = 0;
-        files[i].dirty = 0;
-        files[i].name[0] = '\0';
-        files[i].data = 0; files[i].cap = 0; files[i].spilled = 0; files[i].ram_only = 0;
-    }
-
-    fs_initialized = 1;
-    kmutex_init(&vfs_mutex, "vfs_lock");
-
     if (sysdisk_capacity() > 0) {                              /* PARCHE 120: una restauracion de checkpoint interrumpida se completa ANTES de leer nada */
         struct ckpt_slot ca = fs_ckpt_a(), cb = fs_ckpt_b();
         int cr = ckpt_recover(&fs_dev, &ca, &cb, FS_SUPER_LBA, FS_TOTAL_SECTORS, SOMA_LBA_CKPT_INTENT, FS_JOURNAL_LBA);
@@ -762,7 +758,37 @@ void vfs_init(void)
             for (int i = FS_DISK_SLOTS; i < FS_MAX_FILES; ++i) if (load_spill_slot(i) == 0) loaded++;
         kprint("VFS: "); kprint_dec((uint32_t)loaded); kprint(" archivos cargados desde virtio-blk (KHeap dinamico).\n");
         kprint("VFS: Directorios '/workspace/' y '/mis_archivos/' activos.\n");
+        return 1;
+    }
+    return 0;
+}
 
+
+void vfs_init(void)
+{
+    if (fs_initialized) return;
+
+    for (int i = 0; i < FS_MAX_FILES; ++i) {
+        files[i].used = 0;
+        files[i].size = 0;
+        files[i].dirty = 0;
+        files[i].name[0] = '\0';
+        files[i].data = 0; files[i].cap = 0; files[i].spilled = 0; files[i].ram_only = 0;
+    }
+
+    fs_initialized = 1;
+    {   static int mutex_hecho; if (!mutex_hecho) { kmutex_init(&vfs_mutex, "vfs_lock"); mutex_hecho = 1; } }   /* SOMA_888: vfs_init puede volver a ejecutarse */
+    if (vfs_esperando_disco && sysdisk_capacity() == 0) {    /* SOMA_888_DISCO_TARDE */
+        vfs_provisional = 1;
+        kprint("VFS: un archivo se pidio antes de montar el disco (hilo ");
+        { struct tcb *t = thread_current(); kprint(t && t->name[0] ? t->name : "?"); }
+        kprint("): archivos provisionales en memoria hasta que llegue\n");
+        vfs_format_unlocked();                                 /* sin disco: las escrituras al disco no hacen nada */
+        vfs_ensure_demo_files();
+        return;
+    }
+
+    if (vfs_monta_disco()) {
         char chk_init[16];
         if (vfs_read("/etc/init.sh", chk_init, sizeof(chk_init)) <= 0) {
             const char *init_code = "#!/bin/soma\n# SOMA Init Script\nexport MOTD=\"SOMA Bare-Metal Core Activo\"\necho \"$MOTD ($HOST en $ARCH)\"\n";
@@ -774,6 +800,31 @@ void vfs_init(void)
 
     kprint("VFS: Formateando SOMAFS02 (256 archivos; los grandes van a BIGFS)...\n");
     vfs_format();
+    vfs_ensure_demo_files();
+}
+
+/* SOMA_888_DISCO_TARDE: el arranque avisa antes de buscar el disco (vfs_espera_disco) y despues (vfs_disco_listo). Si entre tanto
+ * algun hilo inicio el VFS sin disco, esos archivos provisionales se tiran y se carga el disco de verdad. */
+void vfs_espera_disco(void) { if (!fs_initialized) vfs_esperando_disco = 1; }
+void vfs_disco_listo(void)
+{
+    vfs_esperando_disco = 0;
+    if (!fs_initialized || !vfs_provisional) return;
+    kmutex_lock(&vfs_mutex);
+    for (int i = 0; i < FS_MAX_FILES; ++i) {
+        files[i].used = 0; files[i].size = 0; files[i].dirty = 0; files[i].spilled = 0; files[i].ram_only = 0; files[i].name[0] = '\0';
+        drop_data(i);
+    }
+    kprint("VFS: el disco ya esta: se descartan los archivos provisionales y se carga el disco\n");
+    vfs_provisional = 0;
+    int ok = vfs_monta_disco();                              /* con el cerrojo: nadie ve el VFS a medias */
+    if (!ok) { kprint("VFS: Formateando SOMAFS02 (256 archivos; los grandes van a BIGFS)...\n"); vfs_format_unlocked(); }
+    kmutex_unlock(&vfs_mutex);
+    char chk_init[16];
+    if (ok && vfs_read("/etc/init.sh", chk_init, sizeof(chk_init)) <= 0) {
+        const char *init_code = "#!/bin/soma\n# SOMA Init Script\nexport MOTD=\"SOMA Bare-Metal Core Activo\"\necho \"$MOTD ($HOST en $ARCH)\"\n";
+        vfs_write("/etc/init.sh", init_code, str_len(init_code));
+    }
     vfs_ensure_demo_files();
 }
 

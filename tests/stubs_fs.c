@@ -62,20 +62,22 @@ int host_disk_load(const char *path)
     return n == sizeof(g_disk) ? 0 : -1;
 }
 
+static int g_ausente;                                /* SOMA_888_DISCO_TARDE: el disco aun no ha aparecido */
+void host_disk_ausente(int a) { g_ausente = a; }
 static int g_reads;                                  /* SOMA_269_RAM */
 int host_disk_reads(void) { return g_reads; }
 int sysdisk_read(uint64_t sector, void *buf)
 {
     g_reads++;
-    if (sector >= DISK_SECTORS) return -1;
+    if (g_ausente || sector >= DISK_SECTORS) return -1;
     memcpy(buf, g_disk + sector * 512u, 512);
     return 0;
 }
-uint64_t sysdisk_capacity(void) { return DISK_SECTORS; }   /* PARCHE 083 */
+uint64_t sysdisk_capacity(void) { return g_ausente ? 0 : DISK_SECTORS; }   /* PARCHE 083 */
 int sysdisk_flush(void) { return 0; }   /* PARCHE 115 */
 int sysdisk_write(uint64_t sector, const void *buf)
 {
-    if (sector >= DISK_SECTORS) return -1;
+    if (g_ausente || sector >= DISK_SECTORS) return -1;
     if (g_fail_after == 0) return -1;
     if (g_fail_after > 0) g_fail_after--;
     memcpy(g_disk + sector * 512u, buf, 512);

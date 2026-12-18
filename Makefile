@@ -1031,6 +1031,7 @@ test:
 	./build/tests/test_fs
 	./build/tests/test_fs persist-write build/tests/disk.img
 	./build/tests/test_fs persist-check build/tests/disk.img
+	./build/tests/test_fs disco-tarde build/tests/disk.img   # SOMA_888_DISCO_TARDE: un archivo pedido antes de tener el disco no lo pisa
 	./build/tests/test_heap
 	$(HOST_CC) $(TEST_CFLAGS) tests/test_hwinfo.c src/core/hwinfo.c -o build/tests/test_hwinfo
 	./build/tests/test_hwinfo 2000
