@@ -95,7 +95,7 @@ static int chip(const char *nom, int *num)
 {
     char clave[16]; int k = 0;
     const char *pto = 0, *gui = 0;
-    for (const char *p = nom; *p; p++) { if (*p == '.') pto = p; if (*p == '-') gui = p; }
+    for (const char *p = nom; *p; p++) { if (*p == '.') pto = p; if (*p == '-' || *p == '_') gui = p; }   /* SOMA_884_NEOGEO_ZIP: "kof98_p1.rom" como "kof98-p1.rom" */
     const char *ext = pto ? pto + 1 : "";
     int ok_ext = ext[0] >= 'a' && ext[0] <= 'z';
     { const char *q = ext; while (*q >= 'a' && *q <= 'z') q++; if (!(*q >= '0' && *q <= '9')) ok_ext = 0; while (*q >= '0' && *q <= '9') q++; if (*q) ok_ext = 0; }
@@ -113,6 +113,16 @@ static int chip(const char *nom, int *num)
     if (i == 1 && clave[0] == 'v') { if (v >= 21 && v <= 29) { *num = v - 20; return 'w'; } *num = v; return 'v'; }
     if (i == 1 && clave[0] == 'c') { *num = v; return 'c'; }
     return 0;
+}
+/* SOMA_884_NEOGEO_ZIP: el tipo de chip de un nombre de archivo cualquiera (sin carpeta; mayusculas o minusculas) */
+int ngz_chip_de(const char *nombre, int *num)
+{
+    char nom[48]; uint32_t k = 0;
+    for (; nombre[k] && k + 1 < sizeof nom; k++) nom[k] = baja(nombre[k]);
+    nom[k] = 0;
+    int v = 0; int t = k ? chip(nom, &v) : 0;
+    if (num) *num = v;
+    return t;
 }
 int ngz_parece_juego(const uint8_t *z, uint32_t n)
 {

@@ -22,6 +22,7 @@ const struct ngz_ent *ngz_busca(const struct ngz_ent *e, int ne, const char *nom
 uint32_t ngz_tam_neo(const struct ngz_ent *e, int ne);
 /* el primer archivo del .zip (lo que hay en su cabecera local) es un chip de Neo Geo: 1 (MAME los guarda por orden alfabetico) */
 int  ngz_parece_juego(const uint8_t *cab, uint32_t n);
+int  ngz_chip_de(const char *nombre, int *num);   /* SOMA_884_NEOGEO_ZIP: 'p', 's', 'm', 'v', 'w', 'c' o 0 */
 /* el auxiliar que hace falta para entrelazar los chips C (el mas grande) */
 uint32_t ngz_tam_aux(const struct ngz_ent *e, int ne);
 /* monta el .neo en out (cap = ngz_tam_neo) con aux (ngz_tam_aux bytes): 0 bien; nombre: el del juego para la cabecera */

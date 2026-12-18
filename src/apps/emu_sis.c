@@ -1413,6 +1413,35 @@ int emu_zip_rom(const uint8_t *cola, uint32_t cn, uint64_t total, char *nombre, 
     uint32_t cuantas = zle16(cola + fin + 10), cd = zle32(cola + fin + 16);
     if (cd < base || cd - base > fin) return -1;                         /* el directorio central no esta en la cola */
     uint32_t p = (uint32_t)(cd - base);
+    {   /* SOMA_884_NEOGEO_ZIP: antes de mirar extensiones, un juego de Neo Geo (MAME, FBNeo...) por los nombres de TODOS sus archivos:
+         * con programa (p1, ep1, pg1...) y graficos (c1, c2...) es de Neo Geo. Antes solo se miraba el primer archivo del .zip
+         * (ngz_parece_juego, con la cabecera): si era otra cosa (un texto, una PAL, "kof98_p1.rom"), la consola salia de la extension
+         * de alguno de dentro: .rom -> MSX, .bin -> Mega Drive. */
+        int hay_p = 0, hay_c = 0; char primero[200]; primero[0] = 0;
+        uint32_t q = p;
+        for (uint32_t i = 0; i < cuantas && i < 4096; i++) {
+            if (q + 46 > fin || zle32(cola + q) != 0x02014B50u) break;
+            uint32_t nl = zle16(cola + q + 28), xl = zle16(cola + q + 30), cl = zle16(cola + q + 32);
+            if (q + 46 + nl + xl + cl > fin) break;
+            const char *nom = (const char *)cola + q + 46; uint32_t ini = 0;
+            for (uint32_t j = 0; j < nl; j++) if (nom[j] == '/' || nom[j] == '\\') ini = j + 1;
+            char n2[48]; uint32_t m = 0;
+            for (uint32_t j = ini; j < nl && m + 1 < sizeof n2; j++) n2[m++] = (uint8_t)nom[j] < 32 ? '_' : nom[j];
+            n2[m] = 0;
+            int t = m ? ngz_chip_de(n2, 0) : 0;
+            if (t == 'p') { hay_p = 1; if (!primero[0]) { uint32_t k = 0; for (; n2[k] && k + 1 < sizeof primero; k++) primero[k] = n2[k]; primero[k] = 0; } }
+            if (t == 'c') hay_c = 1;
+            q += 46 + nl + xl + cl;
+        }
+        if (hay_p && hay_c) {
+            uint32_t k = 0; for (; primero[k] && k + 1 < cap; k++) nombre[k] = primero[k];
+            nombre[k] = 0;
+            if (tam) *tam = (uint32_t)total;                             /* el .zip entero va a la Neo Geo (a trozos) */
+            if (sis) *sis = &EMU_NG;
+            if (ent) ent->nombre[0] = 0;
+            return 0;
+        }
+    }
     for (uint32_t i = 0; i < cuantas && i < 4096; i++) {
         if (p + 46 > fin || zle32(cola + p) != 0x02014B50u) return -1;
         uint32_t nl = zle16(cola + p + 28), xl = zle16(cola + p + 30), cl = zle16(cola + p + 32);

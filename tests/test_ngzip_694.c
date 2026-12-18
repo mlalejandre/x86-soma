@@ -76,6 +76,24 @@ int main(int argc, char **argv)
     CK(s->no_juega(mal, nz) && strstr(s->no_juega(mal, nz), "chips"), "y lo dice: %s", s->no_juega(mal, nz));
     CK(ngz_lista(zip, 100, e2, NGZ_MAX) < 0 && ngz_lista(zip + 1, nz - 1, e2, NGZ_MAX) <= 8, "un .zip cortado no rompe nada");
     reservas = 0; CK(s->carga_piezas(c, zip, nz, pzz, ptz, -1, "x.zip") == 0 && reservas > 0, "cargar otro suelta lo anterior y reserva de nuevo");
+    if (argc >= 7) {   /* SOMA_884_NEOGEO_ZIP: un texto delante y chips "prueba_p1.rom": de Neo Geo igual (antes: MSX por el .rom) */
+        uint32_t nv, nm; uint8_t *var = lee(argv[5], &nv), *mz = lee(argv[6], &nm);
+        CK(var && mz, "faltan las variantes del 884");
+        if (var && mz) {
+            char nom[200]; uint32_t tz = 0; const struct emu_sis *sz = 0;
+            CK(!ngz_parece_juego(var, nv), "la primera entrada (leeme.txt) no parece de Neo Geo");
+            CK(emu_zip_rom(var, nv, nv, nom, sizeof nom, &tz, &sz, 0) == 0 && sz == &EMU_NG && tz == nv, "pero el .zip entero si: %s", sz ? sz->nombre : "nada");
+            CK(emu_zip_rom(zip, nz, nz, nom, sizeof nom, &tz, &sz, 0) == 0 && sz == &EMU_NG, "el de MAME tambien");
+            CK(emu_zip_rom(mz, nm, nm, nom, sizeof nom, &tz, &sz, 0) == 0 && sz == &EMU_MSX && !strcmp(nom, "juego.rom"), "y uno de MSX sigue siendo de MSX");
+            CK(emu_zip_rom(bzip, nbz, nbz, nom, sizeof nom, &tz, &sz, 0) != 0 || sz != &EMU_NG, "la BIOS (neogeo.zip) no es un juego");
+            void *d = calloc(1, s->tam);
+            CK(s->carga_piezas(d, var, nv, pzz, ptz, -1, "/roms/prueba.zip") == 0, "y se juega");
+            for (int i = 0; i < 60; i++) s->cuadro(d, 1);
+            CK(!memcmp(((struct ng *)d)->pantalla, na->pantalla, sizeof na->pantalla), "con la misma imagen que el .neo");
+            free(d);
+        }
+        free(var); free(mz);
+    }
     {   /* SOMA_724_BARRAS_NEOGEO: neogeo.zip trae la BIOS de AES y la de MVS: se usa la que pide el usuario, y el reloj va en hora */
         emu_hora_s = 1765454400;                                         /* 11/12/2025 12:00:00 */
         void *d = calloc(1, s->tam); struct ng *nd = (struct ng *)d;

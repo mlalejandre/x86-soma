@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-697 documentos.
+698 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 884 | [Los juegos de Neo Geo en .zip ya no salen como de MSX](PARCHE_884_NEOGEO_ZIP.md) |
 | 883 | [El núcleo propio respeta el filtro de llamadas del proceso](PARCHE_883_NP_FILTRO.md) |
 | 882 | [Escribir en el disco del sistema sin parar el escritorio](PARCHE_882_DISCO_FLUIDO.md) |
 | 881 | [Pruebas que no fallan por tener la máquina cargada](PARCHE_881_PRUEBAS_ROBUSTAS.md) |

@@ -891,6 +891,7 @@ static void carga_rom(void)
             uint32_t t = 0; char nom[200];
             if (zip_mira(ruta, tt, nom, sizeof nom, &t, &zs) || !zs) { error("Ese .zip no tiene dentro ninguna ROM que sepa jugar (o est\303\241 cifrado)."); return; }
             if (t > zs->rom_max) { error("La ROM de ese .zip es demasiado grande."); return; }
+            if (zs->trozos) { carga_trozos(zs, ruta, tt); return; }      /* SOMA_884_NEOGEO_ZIP: un juego de Neo Geo, entero */
             g_zip_extra = t; s0 = zs;
         }
         if (s0 && s0->trozos) { carga_trozos(s0, ruta, tt); return; }
