@@ -48,6 +48,15 @@ int  smp_user_pf_hay(void);
 int  smp_user_pf_pedido(uint32_t owner, uint64_t *addr, uint64_t *err);
 void smp_user_pf_responde(int c, int ok);
 uint32_t smp_user_pf_servidos(void);
+/* SOMA_871_NUCLEO_PROPIO: el hilo principal de un proceso en un nucleo propio (ver smp.c) */
+int  smp_np_start(uint64_t cr3, uint64_t rip, uint64_t rsp, uint32_t owner, uint64_t fs, volatile int *aviso);
+int  smp_np_syscall(uint64_t *rax, uint64_t rdi, uint64_t rsi, uint64_t rdx, uint64_t *rip);
+int  smp_np_mira(int c, uint32_t owner, uint64_t *nr, uint64_t a[3], int64_t *st);
+void smp_np_responde(int c, int64_t r);
+void smp_np_info(int c, int *vec, uint64_t *rip, uint64_t *cr2);
+void smp_np_despierta(void);
+int  smp_np_elegible(void);
+int  smp_np_cuantos(void);
 void smp_user_info(int core, int *vec, uint64_t *rip, uint64_t *cr2);
 #endif
 #endif

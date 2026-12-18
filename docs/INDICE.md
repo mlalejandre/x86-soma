@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-684 documentos.
+685 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 871 | [El navegador en su propio núcleo](PARCHE_871_NUCLEO_PROPIO.md) |
 | 870 | [Componer el montaje en varios núcleos, y páginas servidas al momento](PARCHE_870_MONTAJE_NUCLEOS.md) |
 | 869 | [Grabar la pantalla y exportar vídeo en varios núcleos](PARCHE_869_GRABAR_NUCLEOS.md) |
 | 868 | [Escribir en el pendrive sin parar el sistema](PARCHE_868_USB_FLUIDO.md) |

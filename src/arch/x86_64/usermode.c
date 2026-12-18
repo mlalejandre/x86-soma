@@ -86,6 +86,8 @@ struct uproc {
     int      max_sockets;                   /* SOMA_345_NAVEGADOR_REAL: limite de sockets TCP de este proceso */
     int      con_aviso;                     /* SOMA_577_EMULADORES_FUERA: puede esperar un aviso (SYS_SOMA_ESPERA) */
     volatile int aviso;                     /* SOMA_577: el nucleo le ha avisado y aun no lo ha visto */
+    int      np_quiere, np_nucleo;          /* SOMA_871_NUCLEO_PROPIO: lo pidio; el nucleo secundario donde corre (0 = en este) */
+    volatile int np_aviso;                  /* SOMA_871: el secundario ha pedido algo (llamada o pagina) */
 };
 
 static struct uproc procs[USER_MAX_PROCS];
@@ -114,6 +116,8 @@ static inline void wrmsr(uint32_t msr, uint64_t v)
 
 extern void usermode_syscall_entry(void);
 extern int64_t usermode_enter(struct uproc *up, uint64_t rip, uint64_t rsp);   /* vuelve con el codigo de salida */
+extern int64_t usermode_enter_np(struct uproc *up);                             /* SOMA_871_NUCLEO_PROPIO: idem, con nucleo propio */
+int usermode_np_activo = 1;                                                     /* SOMA_871: soma.nucleo_propio=no lo apaga */
 extern void usermode_leave(int64_t code) __attribute__((noreturn));
 
 __asm__(
@@ -131,6 +135,16 @@ __asm__(
 "    pushq $0x23\n"            /* CS */
 "    pushq %rsi\n"             /* RIP */
 "    iretq\n"
+/* SOMA_871_NUCLEO_PROPIO: como usermode_enter (el mismo marco, para que usermode_leave vuelva igual), pero en vez de saltar a
+ * ring 3 este hilo se queda de intermediario (np_bucle) mientras el proceso corre en su nucleo propio */
+".global usermode_enter_np\n"
+"usermode_enter_np:\n"
+"    pushfq\n"
+"    pushq %rbx\n pushq %rbp\n pushq %r12\n pushq %r13\n pushq %r14\n pushq %r15\n"
+"    movq %rsp, 16(%rdi)\n"
+"    call np_bucle\n"
+"    movq $-4000, %rdi\n"
+"    jmp usermode_leave\n"
 ".global usermode_leave\n"
 "usermode_leave:\n"
 "    movq usermode_cur(%rip), %r10\n"
@@ -1051,11 +1065,16 @@ int usermode_demand_fault(uint64_t cr2, uint64_t error_code)
  * hilo termina con el fallo y el proceso lo ve en op 2/3 (antes moria igual). */
 static void servir_hilos(struct uproc *up)
 {
-    if (!up || !up->may_thr || !smp_user_pf_hay()) return;
+    if (!up || (!up->may_thr && !up->np_nucleo) || !smp_user_pf_hay()) return;   /* SOMA_871: y el hilo de un nucleo propio */
     uint64_t a, e; int c, vueltas = 0;
     while (vueltas++ < 64 && (c = smp_user_pf_pedido(up->tid, &a, &e)) > 0) {
         int r = demand_map(up, a);
         if (r < 0) kprint("[USER] un hilo de calculo pidio memoria y no queda (reserva del sistema)\n");
+        /* SOMA_871_NUCLEO_PROPIO: y las 15 paginas siguientes de la misma region, si les faltan (los montones crecen hacia adelante:
+         * cada pagina pedida desde otro nucleo cuesta una ida y vuelta; asi una racha de memoria nueva pide 16 veces menos). ANTES
+         * de contestar: en la reserva alta el marco se pone a cero despues de ponerlo en las tablas, y el hilo que espera no debe
+         * poder verlo a medias. */
+        if (r == 1) for (int k = 1; k < 16; k++) if (demand_map(up, (a & ~4095ull) + (uint64_t)k * 4096u) != 1) break;
         smp_user_pf_responde(c, r > 0);
     }
 }
@@ -1146,11 +1165,62 @@ void arch_thread_cleanup(struct tcb *t)
     up->state = 2;
 }
 
+/* SOMA_871_NUCLEO_PROPIO: el intermediario. El proceso corre en el nucleo up->np_nucleo; este hilo (el del proceso, con su CR3 y
+ * usermode_cur) ejecuta sus llamadas al sistema cuando las pide, le sirve las paginas nuevas y vigila su plazo. Termina como
+ * usermode_enter: con usermode_leave (exit, fallo, plazo), y al terminar el hilo smp_user_kill_owner para el nucleo propio. */
+void np_bucle(struct uproc *up);
+void np_bucle(struct uproc *up)
+{
+    uint64_t activo = timer_get_uptime_ms();                       /* la ultima vez que hubo algo que hacer */
+    for (;;) {
+        __atomic_store_n(&up->np_aviso, 0, __ATOMIC_RELEASE);
+        arch_interrupts_disable();
+        if (smp_user_pf_hay()) activo = timer_get_uptime_ms();
+        servir_hilos(up);
+        uint64_t nr = 0, a[3] = { 0, 0, 0 }; int64_t st = 0;
+        int k = smp_np_mira(up->np_nucleo, up->tid, &nr, a, &st);
+        if (k == 1) {                                              /* una llamada: como si viniera de ring 3 en este nucleo */
+            int64_t r = usermode_syscall(nr, a[0], a[1], a[2]);
+            arch_interrupts_disable();
+            smp_np_responde(up->np_nucleo, r);
+            arch_interrupts_enable();
+            activo = timer_get_uptime_ms();
+            continue;
+        }
+        if (k == 2) {                                              /* el hilo termino: fallo de la CPU o parado desde fuera */
+            if (st <= USER_EXIT_FAULT_BASE && st > USER_EXIT_FAULT_BASE - 32) {
+                int vec = -1; uint64_t rip = 0, cr2 = 0; smp_np_info(up->np_nucleo, &vec, &rip, &cr2);
+                usermode_on_fault((uint64_t)(vec >= 0 ? vec : (int)(USER_EXIT_FAULT_BASE - st)), rip, cr2);
+            }
+            up->exit_code = USER_EXIT_KILLED;
+            usermode_leave(USER_EXIT_KILLED);
+        }
+        if (timer_get_uptime_ms() >= up->deadline_ms) {
+            kprint("[USER] proceso terminado: supero el limite de tiempo\n");
+            up->exit_code = USER_EXIT_TIMEOUT;
+            usermode_leave(USER_EXIT_TIMEOUT);
+        }
+        arch_interrupts_enable();
+        /* en plena racha (paginas nuevas, llamadas seguidas) se sigue mirando, cediendo la CPU en cada vuelta: el escritorio y los
+         * demas hilos van antes; sin nada en 3 ms, a dormir hasta el aviso del secundario (vector 67) */
+        if (timer_get_uptime_ms() - activo < 3) thread_yield();
+        else thread_sleep_aviso(2, &up->np_aviso);
+    }
+}
 static void proc_thread_main(void *arg)
 {
     struct uproc *up = (struct uproc *)arg;
     up->start_ms = timer_get_uptime_ms();
-    (void)usermode_enter(up, up->entry, up->stack_top);
+    int np = 0;
+    static int np_opcion = -1;                                     /* SOMA_871_NUCLEO_PROPIO: soma.nucleo_propio=no lo apaga */
+    if (np_opcion < 0) np_opcion = !bootinfo_has_option("soma.nucleo_propio=no");
+    if (up->np_quiere && usermode_np_activo && np_opcion && smp_np_elegible())
+        np = smp_np_start(up->as, up->entry, up->stack_top, up->tid, up->fs_base, &up->np_aviso);
+    if (np > 0) {
+        up->np_nucleo = np;
+        kprint("[USER] "); kprint(up->name); kprint(": nucleo propio "); kprint_dec((uint32_t)np); kprint("\n");
+        (void)usermode_enter_np(up);
+    } else (void)usermode_enter(up, up->entry, up->stack_top);
     up->finished = 1;
     if (up->audio) { audio_sys_close(0); up->audio = 0; }       /* salio con el audio abierto (exit, fallo o plazo) */
     if (up->fb) { fb_user_end(); up->fb = 0; }                   /* y con la pantalla */
@@ -1175,6 +1245,7 @@ static struct uproc *slot_begin(void)
             up->fs_base = 0;                                                            /* SOMA_329 */
             up->max_sockets = USER_MAX_SOCKETS;                                         /* SOMA_345 */
             up->con_aviso = 0; up->aviso = 0;                                           /* SOMA_577 */
+            up->np_quiere = 0; up->np_nucleo = 0; up->np_aviso = 0;                     /* SOMA_871 */
             for (int k = 0; k < USER_MAX_REGIONS; ++k) up->regions[k] = 0;
             /* estado inicial de la FPU: FCW=0x037F (todas las excepciones enmascaradas, doble extendida), MXCSR=0x1F80
              * (idem SSE, redondeo al mas cercano), registros vacios: igual que tras FNINIT */
@@ -1375,6 +1446,7 @@ static int exec_common(const char *name, const void *img, size_t len, uint32_t m
         up->may_thr = sp->may_thr == 2 ? 2 : sp->may_thr ? 1 : 0;   /* SOMA_577: 2 = hilos solo de enteros */
                               /* SOMA_244_HILOS / SOMA_329: aun no ha corrido (planificador cooperativo) */
         up->con_aviso = sp->con_aviso ? 1 : 0;                   /* SOMA_577_EMULADORES_FUERA */
+        up->np_quiere = sp->nucleo_propio ? 1 : 0; up->np_nucleo = 0; up->np_aviso = 0;   /* SOMA_871_NUCLEO_PROPIO */
         if (sp->max_sockets > 0) up->max_sockets = sp->max_sockets < USER_MAX_SOCKETS_WEB ? sp->max_sockets : USER_MAX_SOCKETS_WEB;   /* SOMA_345 */
         for (int i = 0; i < sp->nregions; ++i) up->regions[i] = sp->regions[i];
     }

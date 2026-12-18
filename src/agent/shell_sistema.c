@@ -578,7 +578,9 @@ static int cmd_cpus(const char *args, char *out_buf, uint32_t max_out)
         kprint("\n");
     }
     { uint32_t pf = smp_user_pf_servidos();                         /* SOMA_867_HILOS_MEMORIA */
-      if (pf) { kprint("  paginas nuevas servidas a hilos de calculo: "); kprint_dec(pf); kprint("\n"); } }
+      if (pf) { kprint("  peticiones de paginas nuevas servidas a hilos de calculo (hasta 16 paginas cada una): "); kprint_dec(pf); kprint("\n"); } }
+    { int np = smp_np_cuantos();                                     /* SOMA_871_NUCLEO_PROPIO */
+      if (np) { kprint("  procesos con nucleo propio (el navegador): "); kprint_dec((uint32_t)np); kprint("\n"); } }
 #else
     for (int i = 0; i < 4; i++) {
         struct smp_core_info c;

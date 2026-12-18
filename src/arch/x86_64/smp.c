@@ -27,6 +27,8 @@
 #include "sysinfo.h"
 #include "cpupower.h"
 #include "smp_reparto.h"   /* SOMA_862_NUCLEOS */
+#include "thread.h"        /* SOMA_871_NUCLEO_PROPIO: thread_wake */
+#include "usermode.h"      /* SOMA_871_NUCLEO_PROPIO: SYS_UPTIME_MS y SYS_YIELD */
 
 #define SMP_MAX     16
 #define SMP_STACK   (32 * 1024)
@@ -483,6 +485,12 @@ struct ujob {
      * reintenta la instruccion), 3 denegado (el hilo termina con el fallo, como antes). parar: el proceso termina mientras espera. */
     volatile int pf_estado, parar;
     uint64_t pf_addr, pf_err;
+    /* SOMA_871_NUCLEO_PROPIO: el hilo principal de un proceso corre aqui y sus llamadas al sistema las ejecuta el nucleo 0.
+     * sc_estado: 0 nada, 1 llamada pedida (sc_nr, sc_a), 2 contestada (sc_res). */
+    int np;
+    volatile uint32_t sc_estado;
+    uint64_t sc_nr, sc_a[3]; int64_t sc_res;
+    volatile int *aviso;                                 /* el del hilo del nucleo 0 que hace de intermediario */
 };
 _Static_assert(__builtin_offsetof(struct ujob, exit_rip) == 40, "struct ujob: desplazamientos del ensamblador");
 #define UJOB_TRAP 16384
@@ -624,7 +632,16 @@ int smp_user_free_fisicos(void)
 }
 int smp_smt_shift(void) { return (int)g_smt_shift; }
 /* Lanza un hilo de usuario en un nucleo libre. Devuelve el nucleo (>0) o <0 (-11 = no hay nucleo libre, -12 sin memoria). */
+/* SOMA_871_NUCLEO_PROPIO: np y aviso quedan puestos ANTES de publicar el trabajo: si se ponian despues, la primera llamada al
+ * sistema de un proceso rapido (la IA) podia llegar antes y su #UD se tomaba por un fallo (la prueba del 873 lo encontro) */
+static int user_start_ex(uint64_t cr3, uint64_t rip, uint64_t rsp, uint64_t arg, uint64_t exit_rip, uint32_t owner, uint64_t fs,
+                         int np, volatile int *aviso);
 int smp_user_start(uint64_t cr3, uint64_t rip, uint64_t rsp, uint64_t arg, uint64_t exit_rip, uint32_t owner, uint64_t fs)
+{
+    return user_start_ex(cr3, rip, rsp, arg, exit_rip, owner, fs, 0, 0);
+}
+static int user_start_ex(uint64_t cr3, uint64_t rip, uint64_t rsp, uint64_t arg, uint64_t exit_rip, uint32_t owner, uint64_t fs,
+                         int np, volatile int *aviso)
 {
     if (!g_enabled || g_ncpu < 2 || __atomic_exchange_n(&g_busy, 1, __ATOMIC_ACQUIRE)) return -11;   /* SOMA_449: el reparto, tomado (ni */
     int c = -1, best = -1;                                       /* otro reparto ni una reserva a la vez); SOMA_361_HILOS_IA: el mejor nucleo libre */
@@ -638,6 +655,7 @@ int smp_user_start(uint64_t cr3, uint64_t rip, uint64_t rsp, uint64_t arg, uint6
     if (!j->trap_stack) { j->trap_stack = (uint8_t *)kmalloc(UJOB_TRAP); if (!j->trap_stack) { __atomic_store_n(&g_busy, 0, __ATOMIC_RELEASE); return -12; } }
     j->cr3 = cr3; j->rip = rip; j->rsp = rsp; j->arg = arg; j->exit_rip = exit_rip; j->owner = owner;
     j->status = 0; j->in_user = 0; j->fault_vec = -1; j->fs = fs; j->pf_estado = 0; j->parar = 0;   /* SOMA_867 */
+    j->np = np; j->sc_estado = 0; j->aviso = aviso;                                                  /* SOMA_871 */
     j->state = 1;
     __atomic_store_n(&g_busy, 0, __ATOMIC_RELEASE);
     __atomic_add_fetch(&g_user_cores, 1, __ATOMIC_SEQ_CST);
@@ -678,6 +696,91 @@ void smp_user_kill_owner(uint32_t owner)
         else kprint("SMP: un hilo de usuario no se detuvo (el nucleo queda fuera de servicio)\n");
     }
 }
+
+/* ================================================================ SOMA_871_NUCLEO_PROPIO: un proceso con su propio nucleo
+ * El hilo principal de un proceso (el navegador) corre en un nucleo secundario, entero para el, en vez de turnarse con el
+ * escritorio en el nucleo 0. Es un hilo de usuario mas (ujob, con np = 1) sin final propio: termina cuando el proceso termina.
+ * Sus llamadas al sistema: la instruccion syscall no esta activa en los secundarios y da #UD; smp_np_syscall (desde idt.c) ve
+ * que es un syscall (0F 05), deja el numero y los argumentos en el ujob, avisa al nucleo 0 (IPI, vector 67) y espera la
+ * respuesta durmiendo (MWAIT sobre sc_estado, o HLT con un IPI de despertar). En el nucleo 0, el hilo del proceso hace de
+ * intermediario (usermode.c, np_bucle): ejecuta la llamada con usermode_syscall, como si viniera de ring 3 en ese nucleo (su CR3,
+ * usermode_cur), y contesta. Las que no necesitan al nucleo 0 (la hora y ceder) se contestan aqui mismo. Los fallos de pagina
+ * en memoria bajo demanda se piden como los de cualquier hilo (867); cualquier otra excepcion termina el hilo y el intermediario
+ * termina el proceso con ese fallo. */
+int smp_np_start(uint64_t cr3, uint64_t rip, uint64_t rsp, uint32_t owner, uint64_t fs, volatile int *aviso)
+{
+    return user_start_ex(cr3, rip, rsp, 0, 0, owner, fs, 1, aviso);   /* exit_rip 0: no tiene final propio */
+}
+int smp_np_syscall(uint64_t *rax, uint64_t rdi, uint64_t rsi, uint64_t rdx, uint64_t *rip)
+{
+    if (g_user_cores == 0) return 0;
+    struct ujob *j = this_ujob();
+    if (!j || !__atomic_load_n(&j->np, __ATOMIC_ACQUIRE)) return 0;
+    uint8_t op[2];
+    { int sm = (int)((g_cr4 >> 21) & 1); if (sm) __asm__ volatile ("stac" ::: "memory");
+      op[0] = *(volatile const uint8_t *)(uintptr_t)*rip; op[1] = *(volatile const uint8_t *)(uintptr_t)(*rip + 1);
+      if (sm) __asm__ volatile ("clac" ::: "memory"); }
+    if (op[0] != 0x0F || op[1] != 0x05) return 0;               /* un #UD de verdad: termina como cualquier fallo */
+    uint64_t nr = *rax;
+    if (nr == SYS_UPTIME_MS) { *rax = timer_get_uptime_ms(); *rip += 2; return 1; }   /* la hora: aqui mismo */
+    if (nr == SYS_YIELD) { *rax = 0; *rip += 2; return 1; }             /* ceder: el nucleo es suyo */
+    j->sc_nr = nr; j->sc_a[0] = rdi; j->sc_a[1] = rsi; j->sc_a[2] = rdx;
+    __atomic_store_n(&j->sc_estado, 1, __ATOMIC_RELEASE);
+    if (j->aviso) __atomic_store_n(j->aviso, 1, __ATOMIC_RELEASE);
+    apic_send_ipi(g_slot[0].apic_id, AVISO_VECTOR);              /* el nucleo 0 despierta al intermediario */
+    for (int i = 0; i < 2000 && __atomic_load_n(&j->sc_estado, __ATOMIC_ACQUIRE) == 1; i++) __asm__ volatile ("pause");
+    while (__atomic_load_n(&j->sc_estado, __ATOMIC_ACQUIRE) == 1) {
+        if (__atomic_load_n(&j->parar, __ATOMIC_ACQUIRE)) smp_user_resume(j, -4000);
+        cpu_idle_ap(&j->sc_estado, 1);                          /* MWAIT sobre sc_estado (o HLT: el 0 manda un IPI al contestar) */
+    }
+    *rax = (uint64_t)j->sc_res; *rip += 2;
+    __atomic_store_n(&j->sc_estado, 0, __ATOMIC_RELEASE);
+    return 1;
+}
+/* en el nucleo 0: 1 = llamada pedida (*nr, a), 2 = el hilo ha terminado (fallo o parado: *st), 0 = nada */
+int smp_np_mira(int c, uint32_t owner, uint64_t *nr, uint64_t a[3], int64_t *st)
+{
+    if (c < 1 || c >= g_ncpu || g_ujob[c].owner != owner) return 2;
+    struct ujob *j = &g_ujob[c];
+    if (__atomic_load_n(&j->state, __ATOMIC_ACQUIRE) == 2) { if (st) *st = j->status; return 2; }
+    if (__atomic_load_n(&j->sc_estado, __ATOMIC_ACQUIRE) != 1) return 0;
+    *nr = j->sc_nr; a[0] = j->sc_a[0]; a[1] = j->sc_a[1]; a[2] = j->sc_a[2];
+    return 1;
+}
+void smp_np_responde(int c, int64_t r)
+{
+    if (c < 1 || c >= g_ncpu) return;
+    struct ujob *j = &g_ujob[c];
+    j->sc_res = r;
+    __atomic_store_n(&j->sc_estado, 2, __ATOMIC_RELEASE);
+    __asm__ volatile ("mfence" ::: "memory");
+    apic_send_ipi(g_slot[c].apic_id, WAKE_VECTOR);              /* por si duerme con HLT (con MWAIT ya lo desperto la escritura) */
+}
+void smp_np_info(int c, int *vec, uint64_t *rip, uint64_t *cr2) { smp_user_info(c, vec, rip, cr2); }
+/* SOMA_871: el aviso del nucleo 0 (vector 67) tambien despierta a los intermediarios con una llamada pendiente */
+void smp_np_despierta(void)
+{
+    for (int c = 1; c < g_ncpu; c++) {
+        struct ujob *j = &g_ujob[c];
+        if (j->state != 1 || !j->np) continue;
+        int hay = __atomic_load_n(&j->sc_estado, __ATOMIC_ACQUIRE) == 1;
+        for (int k = 1; k < g_ncpu && !hay; k++)                 /* o una pagina pedida por un hilo del mismo proceso (el suyo incluido) */
+            if (g_ujob[k].state == 1 && g_ujob[k].owner == j->owner && __atomic_load_n(&g_ujob[k].pf_estado, __ATOMIC_ACQUIRE) == 1) hay = 1;
+        if (!hay) continue;
+        if (j->aviso) __atomic_store_n(j->aviso, 1, __ATOMIC_RELEASE);
+        (void)thread_wake(j->owner);
+    }
+}
+/* SOMA_871: dar un nucleo propio solo si quedan otros para repartir: 4 o mas en marcha y, aparte, al menos 2 nucleos fisicos libres */
+int smp_np_elegible(void)
+{
+    if (!g_enabled) return 0;
+    int on = 1;
+    for (int c = 1; c < g_ncpu; c++) if (g_slot[c].online) on++;
+    return on >= 4 && smp_user_free_fisicos() >= 2;
+}
+/* cuantos procesos tienen ahora un nucleo propio (para cpus) */
+int smp_np_cuantos(void) { int n = 0; for (int c = 1; c < g_ncpu; c++) if (g_ujob[c].state == 1 && g_ujob[c].np) n++; return n; }
 
 int smp_parallel_n(smp_fn fn, void *arg, int n)
 {

@@ -121,6 +121,7 @@ struct uexec_spec {          /* PARCHE 138: opciones de usermode_exec_ex */
                                         * solo de registros enteros (las consolas): no hace falta AVX2 */
     int             max_sockets;       /* SOMA_345_NAVEGADOR_REAL: sockets TCP a la vez (0 = USER_MAX_SOCKETS); como mucho USER_MAX_SOCKETS_WEB */
     int             con_aviso;         /* SOMA_577_EMULADORES_FUERA: puede usar SYS_SOMA_ESPERA */
+    int             nucleo_propio;     /* SOMA_871_NUCLEO_PROPIO: su hilo principal en un nucleo secundario propio, si hay de sobra */
 };
 int usermode_exec_ex(const char *name, const void *img, size_t len, uint32_t max_ms, const struct uexec_spec *sp, int *err);
 int usermode_demand_fault(uint64_t cr2, uint64_t error_code);   /* 1 = pagina servida (reintentar la instruccion) */

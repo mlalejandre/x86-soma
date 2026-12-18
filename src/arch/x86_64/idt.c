@@ -408,7 +408,7 @@ void isr_exception_handler(struct trap_frame *tf)
     if (tf->vector == 64) { apic_timer_irq(); return; }  /* PARCHE 038: autotest del temporizador del LAPIC */
     if (tf->vector == 65) { netif_irq(); apic_eoi(); return; }   /* SOMA_575_RED_AVISA: llego algo a la tarjeta de red */
     if (tf->vector == 66) { acpi_sci_irq(); apic_eoi(); return; }   /* SOMA_576_SCI_AVISA: evento de ACPI (se atiende en su hilo) */
-    if (tf->vector == 67) { apic_eoi(); usermode_aviso_hilos(tf->cs); return; }   /* SOMA_870_NAVEGADOR_NUCLEOS: servir ya la pagina pedida */
+    if (tf->vector == 67) { apic_eoi(); usermode_aviso_hilos(tf->cs); smp_np_despierta(); return; }   /* SOMA_871: y los intermediarios */   /* SOMA_870_NAVEGADOR_NUCLEOS: servir ya la pagina pedida */
     if (tf->vector >= 32 && tf->vector < 48) {
         irq_dispatch(tf);
         return;
@@ -458,6 +458,7 @@ void isr_exception_handler(struct trap_frame *tf)
     }
     /* SOMA_PARCHE_014_RING3: una excepcion en ring 3 mata el proceso de usuario, no el kernel */
     if ((tf->cs & 3) == 3 && tf->vector == 14 && smp_user_pf(read_cr2(), tf->error_code)) return;   /* SOMA_867_HILOS_MEMORIA: servido por el 0 */
+    if ((tf->cs & 3) == 3 && tf->vector == 6 && smp_np_syscall(&tf->rax, tf->rdi, tf->rsi, tf->rdx, &tf->rip)) return;   /* SOMA_871: llamada de un nucleo propio */
     if ((tf->cs & 3) == 3 && tf->vector < 32 && smp_user_fault(tf->vector, tf->rip, read_cr2())) return;   /* SOMA_244_HILOS (no vuelve) */
     if ((tf->cs & 3) == 3 && usermode_active()) {
         if (tf->vector == 14 && usermode_demand_fault(read_cr2(), tf->error_code)) return;   /* PARCHE 138: region bajo demanda */

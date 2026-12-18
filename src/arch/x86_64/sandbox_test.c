@@ -522,8 +522,9 @@ int sbx_selftest(void)
         int r = sbx_run(&c, EVIL, 8000);
         int32_t n = c.out.val[0], errores = c.out.val[1], suma = c.out.val[2]; sbx_release(&c);
         uint32_t servidos = smp_user_pf_servidos() - s0;
-        kprint(" [hilos con memoria nueva: "); kdec64(n); kprint(" hilos, "); kdec64((int64_t)servidos); kprint(" paginas servidas por el nucleo 0]\n");
-        ck(r == 0 && n >= 1 && errores == 0 && suma == 0 && servidos >= (uint32_t)n * 1024u,
+        kprint(" [hilos con memoria nueva: "); kdec64(n); kprint(" hilos, "); kdec64((int64_t)servidos); kprint(" peticiones de paginas servidas por el nucleo 0]\n");
+        /* SOMA_871_NUCLEO_PROPIO: cada peticion trae hasta 16 paginas (las siguientes de la region): 1024 por hilo son 64 peticiones o mas */
+        ck(r == 0 && n >= 1 && errores == 0 && suma == 0 && servidos >= (uint32_t)n * 1024u / 16u,
            "hilos de calculo llenan memoria nueva de su monton (y su pila) -> OK, el nucleo 0 sirve las paginas");
         sbx_prepare(&c, SBX_EVIL_HILO_FUERA, "x", 1, 32u << 20);
         r = sbx_run(&c, EVIL, 8000);

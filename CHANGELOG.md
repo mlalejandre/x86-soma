@@ -6,6 +6,14 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_871_NUCLEO_PROPIO -->
+### El navegador en su propio núcleo (871)
+- Con 4 núcleos o más y núcleos físicos de sobra, el hilo principal del navegador aislado corre en un núcleo secundario entero
+  para él. Sus llamadas al sistema (que allí dan #UD) las ejecuta en el núcleo 0 un intermediario, el hilo de siempre del
+  proceso, con `usermode_syscall`. La hora y ceder se contestan en el secundario. Las páginas nuevas pedidas desde otro núcleo
+  llegan de 16 en 16. El núcleo 0 queda para el escritorio. `soma.nucleo_propio=no` lo apaga y `cpus` lo cuenta. Ver
+  `docs/PARCHE_871_NUCLEO_PROPIO.md`.
+
 <!-- SOMA_870_MONTAJE_NUCLEOS -->
 ### Componer el montaje en varios núcleos, y páginas servidas al momento (870)
 - Cada fotograma del montaje se compone por franjas de filas en todos los núcleos libres (`smp_parallel`), con el resultado
