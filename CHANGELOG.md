@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_870_MONTAJE_NUCLEOS -->
+### Componer el montaje en varios núcleos, y páginas servidas al momento (870)
+- Cada fotograma del montaje se compone por franjas de filas en todos los núcleos libres (`smp_parallel`), con el resultado
+  idéntico píxel a píxel. En QEMU con 2 núcleos, exportar a 1080p pasa de 45,9 a 27,1 s.
+- Un hilo de cálculo que pide una página avisa al núcleo 0 con una IPI (vector 67), y este la sirve en el acto si interrumpe al
+  proceso en ring 3 (antes, hasta el siguiente tic). Ver `docs/PARCHE_870_MONTAJE_NUCLEOS.md`.
+
 <!-- SOMA_869_GRABAR_NUCLEOS -->
 ### Grabar la pantalla y exportar vídeo en varios núcleos (869)
 - El codificador H.264 parte cada trama en 8 cortes (slices) que se codifican a la vez: la grabación de pantalla los reparte con

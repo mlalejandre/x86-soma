@@ -34,6 +34,7 @@
 #define SMP_IST_NMI (16 * 1024)     /* SOMA_389_NUCLEO: IST2 (NMI) e IST3 (#MC) de cada nucleo; la IDT es comun y las pide */
 #define WAKE_VECTOR 0xF0
 #define KICK_VECTOR 0xF1           /* SOMA_244_HILOS: parar un hilo de usuario */
+#define AVISO_VECTOR 67            /* SOMA_870_NAVEGADOR_NUCLEOS: al nucleo 0, un hilo de calculo ha pedido una pagina (idt.c) */
 #define SPIN_BEFORE_HLT 400            /* pausas antes de dormir: dos volcados seguidos no pagan el despertar */
 
 /* ---------------------------------------------------------------- trampolin (se copia a memoria baja; nunca corre aqui) */
@@ -533,6 +534,7 @@ int smp_user_pf(uint64_t cr2, uint64_t err)
     j->pf_addr = cr2; j->pf_err = err;
     __atomic_store_n(&j->pf_estado, 1, __ATOMIC_RELEASE);
     __atomic_add_fetch(&g_pf_pend, 1, __ATOMIC_SEQ_CST);
+    apic_send_ipi(g_slot[0].apic_id, AVISO_VECTOR);              /* SOMA_870_NAVEGADOR_NUCLEOS: que el 0 lo sirva ya si puede */
     int e;
     while ((e = __atomic_load_n(&j->pf_estado, __ATOMIC_ACQUIRE)) == 1) {
         if (__atomic_load_n(&j->parar, __ATOMIC_ACQUIRE)) {  /* el proceso termina: smp_user_kill_owner no puede avisar con IF=0 */

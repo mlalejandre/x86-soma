@@ -29,6 +29,7 @@
 #include "../lang/soma_str.h"
 #if defined(__x86_64__) && !defined(WEB_HOST_TEST)
 #include "idt.h"
+#include "smp.h"            /* SOMA_870_MONTAJE_NUCLEOS */
 #endif
 
 static int pre(const char *s, const char *p) { while (*p) if (*s++ != *p++) return 0; return 1; }
@@ -492,6 +493,7 @@ static void titulo_prepara(struct titulo_capa *t, const struct mj_proy *p, int i
 }
 static int motor_abre(struct mj_motor *M, uint32_t W, uint32_t H, volatile int *cancela)
 {
+    mj_pon_reparte(smp_parallel);                              /* SOMA_870_MONTAJE_NUCLEOS: componer en todos los nucleos libres */
     __builtin_memset(M, 0, sizeof *M);
     M->W = W; M->H = H; M->cancela = cancela; M->TC.de = -1;
     M->cap_px = (W < VP_MAX_W ? W : VP_MAX_W) * VP_MAX_H;          /* los fotogramas llegan con W de ancho como mucho */

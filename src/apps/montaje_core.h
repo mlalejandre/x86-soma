@@ -118,6 +118,10 @@ struct mj_img { const uint32_t *px; uint32_t w, h, stride; };   /* XRGB */
 /* lleva al fotograma de salida (W x H, XRGB) lo que hay en m: ia e ib son las imagenes de los clips a y b (px = 0: negro).
  * Los videos se ajustan sin recortar (bandas negras si hace falta); las fotos llenan la imagen y, con Ken Burns, se acercan. */
 void mj_compone(const struct mj_proy *p, const struct mj_mom *m, const struct mj_img *ia, const struct mj_img *ib, uint32_t *dst, uint32_t W, uint32_t H);
+/* SOMA_870_MONTAJE_NUCLEOS: quien reparte las franjas de mj_compone: r(fn, arg) tiene que llamar a fn(idx, n, arg) para idx = 0..n-1
+ * (cualquier n >= 1) y volver cuando acaben todas; el nucleo pone smp_parallel. Sin el (0), de una vez, como antes. */
+typedef void (*mj_reparte_fn)(void (*fn)(int idx, int n, void *arg), void *arg);
+void mj_pon_reparte(mj_reparte_fn r);
 /* pone encima una capa con alfa (0xAARRGGBB, aw x ah) en (x, y), con una opacidad extra de 0..1000 */
 void mj_capa(uint32_t *dst, uint32_t W, uint32_t H, const uint32_t *capa, uint32_t aw, uint32_t ah, int32_t x, int32_t y, uint32_t alfa);
 const char *mj_nombre_trans(int t);

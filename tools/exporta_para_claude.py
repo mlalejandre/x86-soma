@@ -261,8 +261,9 @@ TEMAS = {
                "hardware del portatil: Bluetooth, bateria, pantalla tactil y lector de huellas"),
     # SOMA_640_GITHUB: lo nuevo de la publicacion 622-639
     "montaje": (["src/apps/montaje*.[ch]", "src/core/aac_*.[ch]", "src/user/vplay/vp_cod.c", "src/user/vplay/vp_abi.h", "src/arch/x86_64/vplay_sys.c",
-                 "tests/*montaje_6[23]?.*", "tests/*aac_625*", "docs/PARCHE_62[2-9]_*.md", "docs/PARCHE_63[01]_*.md"],
-                "Montaje, el editor de video: proyecto, linea de tiempo, sonido, filtros, IA y exportar en ring 3 (622-631)"),
+                 "tests/*montaje_6[23]?.*", "tests/*aac_625*", "docs/PARCHE_62[2-9]_*.md", "docs/PARCHE_63[01]_*.md",
+                 "tests/test_montaje_870.c", "docs/PARCHE_870_*.md"],
+                "Montaje, el editor de video: proyecto, linea de tiempo, sonido, filtros, IA y exportar en ring 3 (622-631; en varios nucleos, 870)"),
     "presentaciones": (["src/apps/pres*.[ch]", "src/apps/pres*.inc", "tests/*pres_63?*", "docs/PARCHE_63[2-6]_*.md", "docs/PARCHE_639_*.md"],
                        "Presentaciones: nucleo, ventana, presentar, PowerPoint, IA, tablas, graficos y patron (632-636, 639)"),
     # SOMA_645_GITHUB_ESTABLE: lo nuevo de la publicacion 641-645

@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-683 documentos.
+684 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 870 | [Componer el montaje en varios núcleos, y páginas servidas al momento](PARCHE_870_MONTAJE_NUCLEOS.md) |
 | 869 | [Grabar la pantalla y exportar vídeo en varios núcleos](PARCHE_869_GRABAR_NUCLEOS.md) |
 | 868 | [Escribir en el pendrive sin parar el sistema](PARCHE_868_USB_FLUIDO.md) |
 | 867 | [Los hilos de cálculo pueden usar memoria nueva](PARCHE_867_HILOS_MEMORIA.md) |

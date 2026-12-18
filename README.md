@@ -864,6 +864,7 @@ El VP9 con SSE2, SSSE3 y AVX2 (intrínsecos de libvpx, sin ensamblador), misma i
 Los hilos de cálculo pueden usar memoria nueva: el núcleo 0 les sirve las páginas bajo demanda (867); ver `docs/PARCHE_867_HILOS_MEMORIA.md`.  <!-- SOMA_867_HILOS_MEMORIA -->
 Escribir mucho en el pendrive del sistema ya no para el escritorio: la espera del USB cede la CPU (868); ver `docs/PARCHE_868_USB_FLUIDO.md`.  <!-- SOMA_868_USB_FLUIDO -->
 Grabar la pantalla y exportar vídeo en varios núcleos: el H.264 en cortes que se codifican a la vez (869); ver `docs/PARCHE_869_GRABAR_NUCLEOS.md`.  <!-- SOMA_869_GRABAR_NUCLEOS -->
+Componer el montaje en todos los núcleos (idéntico píxel a píxel), y las páginas de los hilos servidas al momento (870); ver `docs/PARCHE_870_MONTAJE_NUCLEOS.md`.  <!-- SOMA_870_MONTAJE_NUCLEOS -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

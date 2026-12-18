@@ -1077,6 +1077,13 @@ void usermode_on_fault(uint64_t vector, uint64_t rip, uint64_t cr2)
 
 /* IRQ de reloj. Solo se actua si se interrumpio ring 3: ahi el kernel no tiene cerrojos ni estructuras a medias,
  * asi que ceder la CPU es seguro (el resto del kernel sigue siendo cooperativo). */
+/* SOMA_870_NAVEGADOR_NUCLEOS: el aviso (IPI, vector 67) de un hilo de calculo que acaba de pedir una pagina. Si interrumpe al
+ * proceso en ring 3 (el caso seguro del tic), se sirve ya: antes esperaba al siguiente tic (hasta 1 ms por pagina con el hilo
+ * principal calculando) o a una llamada al sistema. Si el nucleo estaba en otra cosa, se sirve como antes. */
+void usermode_aviso_hilos(uint64_t cs)
+{
+    if ((cs & 3) == 3 && usermode_cur) servir_hilos(usermode_cur);
+}
 void usermode_on_tick(uint64_t now_ms, uint64_t cs)
 {
     struct uproc *up = usermode_cur;

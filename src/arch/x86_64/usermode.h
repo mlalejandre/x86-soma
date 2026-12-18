@@ -180,4 +180,5 @@ void usermode_on_fault(uint64_t vector, uint64_t rip, uint64_t cr2);   /* no vue
 void usermode_on_tick(uint64_t now_ms, uint64_t cs);                   /* no vuelve si vencio el plazo */
 
 int usermode_lee_proc(int idx, uint64_t va, void *dst, uint32_t n);   /* SOMA_851_MEMORIA_GRANDE */
+void usermode_aviso_hilos(uint64_t cs);                       /* SOMA_870_NAVEGADOR_NUCLEOS: IPI de pagina pedida */
 #endif

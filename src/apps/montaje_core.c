@@ -395,11 +395,15 @@ static inline uint32_t color_px(const struct color *k, uint32_t v, int32_t x, in
     }
     return ((uint32_t)clampi(r, 0, 255) << 16) | ((uint32_t)clampi(g, 0, 255) << 8) | (uint32_t)clampi(b, 0, 255);
 }
-static void pinta(uint32_t *dst, uint32_t W, uint32_t H, const struct mj_img *im, int32_t rx, int32_t ry, uint32_t rw, uint32_t rh, uint32_t al, const struct color *color_pinta)
+/* SOMA_870_MONTAJE_NUCLEOS: solo las filas [fa, fb) (cada franja la pinta un nucleo; cada pixel sale igual) */
+static void pinta(uint32_t *dst, uint32_t W, uint32_t H, const struct mj_img *im, int32_t rx, int32_t ry, uint32_t rw, uint32_t rh, uint32_t al, const struct color *color_pinta,
+                  uint32_t fa, uint32_t fb)
 {
     if (!im->px || !im->w || !im->h || !rw || !rh || !al) return;
     int32_t x0 = rx < 0 ? 0 : rx, y0 = ry < 0 ? 0 : ry;
     int64_t x1 = (int64_t)rx + rw, y1 = (int64_t)ry + rh; if (x1 > (int64_t)W) x1 = W; if (y1 > (int64_t)H) y1 = H;
+    if (y0 < (int32_t)fa) y0 = (int32_t)fa;
+    if (y1 > (int64_t)fb) y1 = fb;
     if (x0 >= x1 || y0 >= y1) return;
     int exacta = rw == im->w && rh == im->h;
     for (int32_t y = y0; y < (int32_t)y1; ++y) {
@@ -449,48 +453,80 @@ static void encaja(const struct mj_clip *c, uint32_t rel, const struct mj_img *i
     }
     *rw = (uint32_t)w; *rh = (uint32_t)h; *rx = (int32_t)(((int64_t)W - (int64_t)w) / 2); *ry = (int32_t)(((int64_t)H - (int64_t)h) / 2);
 }
-void mj_compone(const struct mj_proy *p, const struct mj_mom *m, const struct mj_img *ia, const struct mj_img *ib, uint32_t *dst, uint32_t W, uint32_t H)
+/* SOMA_870_MONTAJE_NUCLEOS: el fotograma por franjas de filas, que se componen a la vez (al exportar, en todos los nucleos libres).
+ * Todo lo que hace la composicion es fila a fila (borrar, cada imagen escalada, el deslizamiento, el oscurecido del fundido, la
+ * luz), asi que cada franja es independiente y el resultado es identico pixel a pixel al de componer de una vez. */
+static mj_reparte_fn g_reparte;
+void mj_pon_reparte(mj_reparte_fn r) { g_reparte = r; }
+struct mj_trabajo {
+    const struct mj_mom *m; const struct mj_img *ia, *ib; uint32_t *dst; uint32_t W, H;
+    struct color ka, kb;
+    int32_t rxa, rya, rxb, ryb, off; uint32_t rwa, rha, rwb, rhb, al; int desliza, hay_b;
+};
+static void compone_filas(const struct mj_trabajo *T, uint32_t fa, uint32_t fb)
 {
-    for (uint64_t i = 0; i < (uint64_t)W * H; ++i) dst[i] = 0;
+    const struct mj_mom *m = T->m; uint32_t *dst = T->dst, W = T->W, H = T->H;
+    for (uint64_t i = (uint64_t)fa * W; i < (uint64_t)fb * W; ++i) dst[i] = 0;
     if (m->a < 0) return;
-    int32_t rx, ry; uint32_t rw, rh;
-    const struct mj_clip *ca = &p->c[m->a];
-    int desliza = m->b >= 0 && m->tipo == MJ_T_DESLIZA;
-    int32_t off = desliza ? -(int32_t)((uint64_t)m->mezcla * W / 1000u) : 0;
-    struct color ka, kb;                                           /* SOMA_627: el color de cada clip (las tablas, una vez por fotograma) */
-    color_prepara(ca, &ka, W, H); kb.activo = 0;
-    if (ia) { encaja(ca, m->ra, ia, W, H, &rx, &ry, &rw, &rh); pinta(dst, W, H, ia, rx + off, ry, rw, rh, 256, ka.activo ? &ka : 0); }
-    if (m->b >= 0 && ib) {
-        const struct mj_clip *cb = &p->c[m->b];
-        color_prepara(cb, &kb, W, H);
-        encaja(cb, m->rb, ib, W, H, &rx, &ry, &rw, &rh);
-        if (desliza) {
+    if (T->ia) pinta(dst, W, H, T->ia, T->rxa + T->off, T->rya, T->rwa, T->rha, 256, T->ka.activo ? &T->ka : 0, fa, fb);
+    if (T->hay_b) {
+        int32_t rx = T->rxb, ry = T->ryb; uint32_t rw = T->rwb, rh = T->rhb;
+        const struct color *kb = T->kb.activo ? &T->kb : 0;
+        if (T->desliza) {
             /* lo que deja libre la imagen que entra se pinta de negro (no se ve la anterior por las bandas) */
-            int32_t bx = (int32_t)W + off;
-            for (uint32_t y = 0; y < H; ++y) for (int32_t x = bx < 0 ? 0 : bx; x < (int32_t)W; ++x) dst[(size_t)y * W + x] = 0;
-            pinta(dst, W, H, ib, rx + bx, ry, rw, rh, 256, kb.activo ? &kb : 0);
+            int32_t bx = (int32_t)W + T->off;
+            for (uint32_t y = fa; y < fb; ++y) for (int32_t x = bx < 0 ? 0 : bx; x < (int32_t)W; ++x) dst[(size_t)y * W + x] = 0;
+            pinta(dst, W, H, T->ib, rx + bx, ry, rw, rh, 256, kb, fa, fb);
         } else {
-            uint32_t al = (uint32_t)((uint64_t)m->mezcla * 256u / 1000u);
+            uint32_t al = T->al;
             if (al) {
                 /* fundido entre las dos imagenes completas (con sus bandas negras): se mezcla con un fotograma negro debajo */
-                if (al >= 256) { for (uint64_t i = 0; i < (uint64_t)W * H; ++i) dst[i] = 0; pinta(dst, W, H, ib, rx, ry, rw, rh, 256, kb.activo ? &kb : 0); }
+                if (al >= 256) { for (uint64_t i = (uint64_t)fa * W; i < (uint64_t)fb * W; ++i) dst[i] = 0; pinta(dst, W, H, T->ib, rx, ry, rw, rh, 256, kb, fa, fb); }
                 else {
-                    for (uint32_t y = 0; y < H; ++y) {                    /* oscurece lo que no cubrira b (sus bandas) */
+                    for (uint32_t y = fa; y < fb; ++y) {                  /* oscurece lo que no cubrira b (sus bandas) */
                         int dentro_y = (int32_t)y >= ry && (int64_t)y < (int64_t)ry + rh;
                         for (uint32_t x = 0; x < W; ++x) {
                             int dentro = dentro_y && (int32_t)x >= rx && (int64_t)x < (int64_t)rx + rw;
                             if (!dentro) { uint32_t o = dst[(size_t)y * W + x], r = 0; for (int sh = 0; sh <= 16; sh += 8) r |= ((((o >> sh) & 255u) * (256u - al) + 128u) >> 8) << sh; dst[(size_t)y * W + x] = r; }
                         }
                     }
-                    pinta(dst, W, H, ib, rx, ry, rw, rh, al, kb.activo ? &kb : 0);
+                    pinta(dst, W, H, T->ib, rx, ry, rw, rh, al, kb, fa, fb);
                 }
             }
         }
     }
     if (m->luz < 1000) {
         uint32_t l = (uint32_t)m->luz * 256u / 1000u;
-        for (uint64_t i = 0; i < (uint64_t)W * H; ++i) { uint32_t o = dst[i], r = 0; for (int sh = 0; sh <= 16; sh += 8) r |= ((((o >> sh) & 255u) * l + 128u) >> 8) << sh; dst[i] = r; }
+        for (uint64_t i = (uint64_t)fa * W; i < (uint64_t)fb * W; ++i) { uint32_t o = dst[i], r = 0; for (int sh = 0; sh <= 16; sh += 8) r |= ((((o >> sh) & 255u) * l + 128u) >> 8) << sh; dst[i] = r; }
     }
+}
+static void compone_parte(int idx, int n, void *arg)
+{
+    const struct mj_trabajo *T = (const struct mj_trabajo *)arg;
+    if (n < 1) n = 1;
+    compone_filas(T, (uint32_t)((uint64_t)T->H * (uint32_t)idx / (uint32_t)n), (uint32_t)((uint64_t)T->H * (uint32_t)(idx + 1) / (uint32_t)n));
+}
+void mj_compone(const struct mj_proy *p, const struct mj_mom *m, const struct mj_img *ia, const struct mj_img *ib, uint32_t *dst, uint32_t W, uint32_t H)
+{
+    struct mj_trabajo T;
+    T.m = m; T.ia = ia; T.ib = ib; T.dst = dst; T.W = W; T.H = H; T.ka.activo = T.kb.activo = 0;
+    T.rxa = T.rya = T.rxb = T.ryb = T.off = 0; T.rwa = T.rha = T.rwb = T.rhb = T.al = 0; T.desliza = T.hay_b = 0;
+    if (m->a >= 0) {
+        const struct mj_clip *ca = &p->c[m->a];
+        T.desliza = m->b >= 0 && m->tipo == MJ_T_DESLIZA;
+        T.off = T.desliza ? -(int32_t)((uint64_t)m->mezcla * W / 1000u) : 0;
+        color_prepara(ca, &T.ka, W, H);                            /* SOMA_627: el color de cada clip (las tablas, una vez por fotograma) */
+        if (ia) encaja(ca, m->ra, ia, W, H, &T.rxa, &T.rya, &T.rwa, &T.rha);
+        if (m->b >= 0 && ib) {
+            const struct mj_clip *cb = &p->c[m->b];
+            color_prepara(cb, &T.kb, W, H);
+            encaja(cb, m->rb, ib, W, H, &T.rxb, &T.ryb, &T.rwb, &T.rhb);
+            T.hay_b = 1;
+            T.al = (uint32_t)((uint64_t)m->mezcla * 256u / 1000u);
+        }
+    }
+    if (g_reparte && H >= 64) g_reparte(compone_parte, &T);
+    else compone_filas(&T, 0, H);
 }
 void mj_capa(uint32_t *dst, uint32_t W, uint32_t H, const uint32_t *capa, uint32_t aw, uint32_t ah, int32_t x, int32_t y, uint32_t alfa)
 {
