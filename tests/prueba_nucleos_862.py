@@ -24,10 +24,13 @@ def rom_md(ruta):
 def main():
     if not os.path.exists(ISO):
         print('prueba_nucleos_862: falta', ISO, '(make ARCH=x86_64)'); return 2
-    ordenes = ['@9000', 'echo P862_A', 'cpus', 'cpus prueba',
-               'megadrive qemu', '@8000', 'megadrive', 'echo P862_B', 'cpus', 'cpus prueba',
+    # SOMA_881_PRUEBAS_ROBUSTAS: 'cpus prueba' tres veces en cada tramo y cuenta el mayor reparto. Si el reparto esta ocupado en
+    # ese instante (la consola tambien lo usa para dibujar), la prueba se hace en un solo nucleo y sale 1; con la maquina cargada
+    # pasaba alguna vez ("con la consola deberian ser 6 (1)")
+    ordenes = ['@9000', 'echo P862_A', 'cpus', 'cpus prueba', 'cpus prueba', 'cpus prueba',
+               'megadrive qemu', '@8000', 'megadrive', 'echo P862_B', 'cpus', 'cpus prueba', 'cpus prueba', 'cpus prueba',
                'energia rendimiento', 'energia equilibrado', 'uptime',
-               'megadrive para', '@2500', 'echo P862_C', 'cpus prueba', 'echo P862_FIN']
+               'megadrive para', '@2500', 'echo P862_C', 'cpus prueba', 'cpus prueba', 'cpus prueba', 'echo P862_FIN']
     with tempfile.TemporaryDirectory(prefix='soma_862_') as d:
         hdd, log, rom = (os.path.join(d, n) for n in ('hdd.img', 'serie.txt', 'rom.md'))
         open(hdd, 'wb').truncate(256 << 20)
@@ -59,7 +62,7 @@ def main():
 
     def usados(t):
         m = re.findall(r'(\d+) nucleos?: ', t)
-        return int(m[-1]) if m else 0
+        return max(int(x) for x in m) if m else 0                 # SOMA_881: el mayor de los tres
     m = re.search(r'SMP: (\d+) nucleos en marcha de (\d+)', texto)
     if not m or m.group(1) != '8':
         fallos.append('no arrancan los 8: %s' % (m.group(0) if m else 'sin linea SMP'))

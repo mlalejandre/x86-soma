@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-694 documentos.
+695 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 881 | [Pruebas que no fallan por tener la máquina cargada](PARCHE_881_PRUEBAS_ROBUSTAS.md) |
 | 880 | [La CI prueba el núcleo propio, con 4 núcleos](PARCHE_880_CI_NUCLEOS.md) |
 | 879 | [Bandeja de eventos USB más grande y base de FS bien anotada](PARCHE_879_ESTABILIDAD.md) |
 | 878 | [Quitar páginas a un proceso con hilos en otros núcleos](PARCHE_878_TLB_PROCESO.md) |

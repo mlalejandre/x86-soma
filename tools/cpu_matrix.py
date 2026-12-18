@@ -28,11 +28,16 @@ def run_cpu(qemu, iso, cpu, wait):
                 line = next((l for l in text.splitlines() if "Excepcion:" in l), "panico")
                 return False, "PANICO: " + line.strip()
             if "SSP:" not in text: return False, "no llego a kernel_main (sin linea SSP:)"
-            codes = []
-            for _ in range(3):
+            # SOMA_881_PRUEBAS_ROBUSTAS: la primera respuesta puede tardar (el servidor HTTP arranca despues de SSP: y, con la
+            # maquina cargada, QEMU sin aceleracion va lento): se reintenta hasta 60 s. Despues, tres peticiones seguidas.
+            def pide():
                 try:
-                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=15) as r: codes.append(r.status)
-                except Exception as e: codes.append(type(e).__name__)
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=15) as r: return r.status
+                except Exception as e: return type(e).__name__
+            t1 = time.time(); primera = pide()
+            while primera != 200 and time.time() - t1 < 60 and p.poll() is None:
+                time.sleep(2); primera = pide()
+            codes = [primera] if primera != 200 else [pide() for _ in range(3)]
             text = open(ser, errors="replace").read()
             if "KERNEL PANIC" in text: return False, "PANICO durante las peticiones HTTP"
             if codes != [200, 200, 200]: return False, f"HTTP: {codes}"

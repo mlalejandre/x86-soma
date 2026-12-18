@@ -875,6 +875,7 @@ El núcleo lee una sola vez lo que escriben los procesos aislados antes de valid
 Quitar una página a un proceso vacía la TLB de los núcleos donde corren sus hilos (878); ver `docs/PARCHE_878_TLB_PROCESO.md`.  <!-- SOMA_878_TLB_PROCESO -->
 La bandeja de eventos USB es de 256 y la base de FS del núcleo 0 queda bien anotada (879); ver `docs/PARCHE_879_ESTABILIDAD.md`.  <!-- SOMA_879_ESTABILIDAD -->
 La CI prueba el núcleo propio con 4 núcleos, `make sbx-check-np` (880); ver `docs/PARCHE_880_CI_NUCLEOS.md`.  <!-- SOMA_880_CI_NUCLEOS -->
+`cpu-matrix` y `prueba_nucleos_862` ya no fallan por tener la máquina cargada (881); ver `docs/PARCHE_881_PRUEBAS_ROBUSTAS.md`.  <!-- SOMA_881_PRUEBAS_ROBUSTAS -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->
