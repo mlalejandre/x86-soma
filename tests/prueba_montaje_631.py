@@ -30,7 +30,7 @@ def main():
         subprocess.run(BIG + [hdd, '--offset-lba', '16384', 'mkdir', '/montaje'], check=True, stdout=subprocess.DEVNULL)
         for f in (A, B): subprocess.run(BIG + [hdd, '--offset-lba', '16384', 'put', f, '/montaje/' + os.path.basename(f)], check=True, stdout=subprocess.DEVNULL)
         ords = ['@9000', 'montaje nuevo Grande', 'montaje anade /montaje/uno.mp4', 'montaje anade /montaje/dos.mp4', 'montaje formato horizontal 1080',
-                '@6000', 'montaje exporta /montaje/medias.mp4', '@25000', 'montaje cancela', '@5000', 'echo PS_TRAS_CANCELAR', 'ps', 'echo FIN_PS',
+                '@6000', 'montaje exporta /montaje/medias.mp4', '@12000', 'montaje cancela', '@5000', 'echo PS_TRAS_CANCELAR', 'ps', 'echo FIN_PS',
                 'montaje exporta /montaje/entera.mp4']
         q = subprocess.Popen(['qemu-system-x86_64', '-machine', 'q35', '-m', '2G', '-smp', '2', '-cdrom', ISO, '-boot', 'd',
                               '-vga', 'none', '-device', 'VGA,edid=on,xres=1920,yres=1080,vgamem_mb=16',
@@ -47,6 +47,7 @@ def main():
         except subprocess.TimeoutExpired: q.kill()
         s = leer()
         open(os.path.join(RAIZ, 'build', 'tests', 'montaje_631_serie.txt'), 'w').write(s)
+        # SOMA_872_VIDEO_NUCLEO: se cancela a los 12 s (eran 25): desde el 870 la exportacion entera ya tarda unos 27 s con 2 nucleos y 20 con 4
         pr.append(('cancelar a medias', '[MONTAJE] exportacion cancelada' in s))
         ps = s.split('PS_TRAS_CANCELAR')[-1].split('FIN_PS')[0] if 'FIN_PS' in s else ''
         pr.append(('tras cancelar no queda el proceso codificador', bool(ps) and 'vpcodifica' not in ps))

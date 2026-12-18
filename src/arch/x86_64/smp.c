@@ -487,7 +487,7 @@ struct ujob {
     uint64_t pf_addr, pf_err;
     /* SOMA_871_NUCLEO_PROPIO: el hilo principal de un proceso corre aqui y sus llamadas al sistema las ejecuta el nucleo 0.
      * sc_estado: 0 nada, 1 llamada pedida (sc_nr, sc_a), 2 contestada (sc_res). */
-    int np;
+    int np, np_hilos;                                    /* SOMA_872: np_hilos = el proceso puede lanzar hilos de calculo */
     volatile uint32_t sc_estado;
     uint64_t sc_nr, sc_a[3]; int64_t sc_res;
     volatile int *aviso;                                 /* el del hilo del nucleo 0 que hace de intermediario */
@@ -635,13 +635,13 @@ int smp_smt_shift(void) { return (int)g_smt_shift; }
 /* SOMA_871_NUCLEO_PROPIO: np y aviso quedan puestos ANTES de publicar el trabajo: si se ponian despues, la primera llamada al
  * sistema de un proceso rapido (la IA) podia llegar antes y su #UD se tomaba por un fallo (la prueba del 873 lo encontro) */
 static int user_start_ex(uint64_t cr3, uint64_t rip, uint64_t rsp, uint64_t arg, uint64_t exit_rip, uint32_t owner, uint64_t fs,
-                         int np, volatile int *aviso);
+                         int np, volatile int *aviso, int hilos);
 int smp_user_start(uint64_t cr3, uint64_t rip, uint64_t rsp, uint64_t arg, uint64_t exit_rip, uint32_t owner, uint64_t fs)
 {
-    return user_start_ex(cr3, rip, rsp, arg, exit_rip, owner, fs, 0, 0);
+    return user_start_ex(cr3, rip, rsp, arg, exit_rip, owner, fs, 0, 0, 0);
 }
 static int user_start_ex(uint64_t cr3, uint64_t rip, uint64_t rsp, uint64_t arg, uint64_t exit_rip, uint32_t owner, uint64_t fs,
-                         int np, volatile int *aviso)
+                         int np, volatile int *aviso, int hilos)
 {
     if (!g_enabled || g_ncpu < 2 || __atomic_exchange_n(&g_busy, 1, __ATOMIC_ACQUIRE)) return -11;   /* SOMA_449: el reparto, tomado (ni */
     int c = -1, best = -1;                                       /* otro reparto ni una reserva a la vez); SOMA_361_HILOS_IA: el mejor nucleo libre */
@@ -655,7 +655,7 @@ static int user_start_ex(uint64_t cr3, uint64_t rip, uint64_t rsp, uint64_t arg,
     if (!j->trap_stack) { j->trap_stack = (uint8_t *)kmalloc(UJOB_TRAP); if (!j->trap_stack) { __atomic_store_n(&g_busy, 0, __ATOMIC_RELEASE); return -12; } }
     j->cr3 = cr3; j->rip = rip; j->rsp = rsp; j->arg = arg; j->exit_rip = exit_rip; j->owner = owner;
     j->status = 0; j->in_user = 0; j->fault_vec = -1; j->fs = fs; j->pf_estado = 0; j->parar = 0;   /* SOMA_867 */
-    j->np = np; j->sc_estado = 0; j->aviso = aviso;                                                  /* SOMA_871 */
+    j->np = np; j->np_hilos = hilos; j->sc_estado = 0; j->aviso = aviso;                             /* SOMA_871; SOMA_872: hilos */
     j->state = 1;
     __atomic_store_n(&g_busy, 0, __ATOMIC_RELEASE);
     __atomic_add_fetch(&g_user_cores, 1, __ATOMIC_SEQ_CST);
@@ -707,9 +707,9 @@ void smp_user_kill_owner(uint32_t owner)
  * usermode_cur), y contesta. Las que no necesitan al nucleo 0 (la hora y ceder) se contestan aqui mismo. Los fallos de pagina
  * en memoria bajo demanda se piden como los de cualquier hilo (867); cualquier otra excepcion termina el hilo y el intermediario
  * termina el proceso con ese fallo. */
-int smp_np_start(uint64_t cr3, uint64_t rip, uint64_t rsp, uint32_t owner, uint64_t fs, volatile int *aviso)
+int smp_np_start(uint64_t cr3, uint64_t rip, uint64_t rsp, uint32_t owner, uint64_t fs, volatile int *aviso, int hilos)
 {
-    return user_start_ex(cr3, rip, rsp, 0, 0, owner, fs, 1, aviso);   /* exit_rip 0: no tiene final propio */
+    return user_start_ex(cr3, rip, rsp, 0, 0, owner, fs, 1, aviso, hilos);   /* exit_rip 0: no tiene final propio */
 }
 int smp_np_syscall(uint64_t *rax, uint64_t rdi, uint64_t rsi, uint64_t rdx, uint64_t *rip)
 {
@@ -724,6 +724,17 @@ int smp_np_syscall(uint64_t *rax, uint64_t rdi, uint64_t rsi, uint64_t rdx, uint
     uint64_t nr = *rax;
     if (nr == SYS_UPTIME_MS) { *rax = timer_get_uptime_ms(); *rip += 2; return 1; }   /* la hora: aqui mismo */
     if (nr == SYS_YIELD) { *rax = 0; *rip += 2; return 1; }             /* ceder: el nucleo es suyo */
+    /* SOMA_872_VIDEO_NUCLEO: de la llamada 32 (hilos de calculo), "cuantos nucleos libres" (op 0) y "ha terminado ya?" (op 3) solo
+     * leen el estado de los hilos: aqui mismo (el reproductor espera a sus hilos preguntando sin parar). Lanzar uno (op 1) y la
+     * espera bloqueante (op 2) van al nucleo 0. Lo mismo que hace sys_soma_thr en usermode.c. */
+    if (nr == SYS_SOMA_THR && j->np_hilos && (rdi == 0 || rdi == 3)) {
+        if (rdi == 0) *rax = (uint64_t)(int64_t)smp_user_free();
+        else {
+            int64_t st = 0; int r = smp_user_poll((int)rsi, j->owner, &st);
+            *rax = (uint64_t)(r < 0 ? -22 : r == 0 ? 1 : st == 0 ? 0 : (st < 0 ? st : -1));
+        }
+        *rip += 2; return 1;
+    }
     j->sc_nr = nr; j->sc_a[0] = rdi; j->sc_a[1] = rsi; j->sc_a[2] = rdx;
     __atomic_store_n(&j->sc_estado, 1, __ATOMIC_RELEASE);
     if (j->aviso) __atomic_store_n(j->aviso, 1, __ATOMIC_RELEASE);

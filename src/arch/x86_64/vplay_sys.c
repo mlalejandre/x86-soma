@@ -135,6 +135,7 @@ static void vplay_thread(void *arg)
          * del video usan SSE, que cada nucleo deja listo al empezar un hilo (smp.c, smp_user_job) */
         sp.sysmask = SYSMASK; sp.nregions = 2; sp.regions[0] = &heap; sp.regions[1] = &sh; sp.regions[2] = sp.regions[3] = 0;
         sp.reserve_frames = 4096;                              /* el monton no crece si quedan menos de 16 MiB libres */
+        sp.nucleo_propio = 1;                                  /* SOMA_872_VIDEO_NUCLEO: decodificar en su propio nucleo, si hay de sobra */
         int e = 0;
         pid = -1;                                              /* SOMA_314_PROGZ: se descomprime, se lanza y se libera */
         { struct progz pz; if (progz_abre(PROGZ(vplay), "vplay", &pz) == 0) { pid = usermode_exec_ex(nombre_i(idx), pz.elf, pz.len, 8u * 3600u * 1000u, &sp, &e); progz_cierra(&pz); } }

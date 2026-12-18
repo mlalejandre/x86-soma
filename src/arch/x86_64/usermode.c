@@ -1172,6 +1172,11 @@ void np_bucle(struct uproc *up);
 void np_bucle(struct uproc *up)
 {
     uint64_t activo = timer_get_uptime_ms();                       /* la ultima vez que hubo algo que hacer */
+    /* SOMA_872_VIDEO_NUCLEO: el intermediario con prioridad interactiva. Su trabajo es corto (una llamada y vuelta a esperar) y el
+     * proceso esta parado hasta que lo hace: con prioridad normal, cada llamada esperaba a que el escritorio acabara su fotograma
+     * (el nucleo es cooperativo) y el video tardaba segundos en arrancar. Asi, el aviso del secundario (thread_wake) pide turno y
+     * el escritorio cede en su siguiente punto de cesion. */
+    { struct tcb *t = thread_current(); if (t) thread_set_prio(t, PRIO_INTERACTIVA); }
     for (;;) {
         __atomic_store_n(&up->np_aviso, 0, __ATOMIC_RELEASE);
         arch_interrupts_disable();
@@ -1215,7 +1220,7 @@ static void proc_thread_main(void *arg)
     static int np_opcion = -1;                                     /* SOMA_871_NUCLEO_PROPIO: soma.nucleo_propio=no lo apaga */
     if (np_opcion < 0) np_opcion = !bootinfo_has_option("soma.nucleo_propio=no");
     if (up->np_quiere && usermode_np_activo && np_opcion && smp_np_elegible())
-        np = smp_np_start(up->as, up->entry, up->stack_top, up->tid, up->fs_base, &up->np_aviso);
+        np = smp_np_start(up->as, up->entry, up->stack_top, up->tid, up->fs_base, &up->np_aviso, up->may_thr != 0);
     if (np > 0) {
         up->np_nucleo = np;
         kprint("[USER] "); kprint(up->name); kprint(": nucleo propio "); kprint_dec((uint32_t)np); kprint("\n");

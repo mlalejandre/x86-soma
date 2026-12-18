@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_872_VIDEO_NUCLEO -->
+### El vídeo en su propio núcleo (872)
+- El reproductor aislado pide núcleo propio, como el navegador. Las preguntas por sus hilos de cálculo (op 0 y op 3 de la llamada
+  32) se contestan en el secundario. El intermediario del núcleo 0 tiene prioridad interactiva: antes, cada llamada esperaba a
+  que el escritorio acabara su fotograma. Ver `docs/PARCHE_872_VIDEO_NUCLEO.md`.
+
 <!-- SOMA_871_NUCLEO_PROPIO -->
 ### El navegador en su propio núcleo (871)
 - Con 4 núcleos o más y núcleos físicos de sobra, el hilo principal del navegador aislado corre en un núcleo secundario entero
