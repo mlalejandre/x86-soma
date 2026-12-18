@@ -66,7 +66,7 @@ def main():
     for b in bench:
         print('        ' + b.split('&', 1)[-1][:150])
     a = t[t.find('N871_A'):]
-    ck('procesos con nucleo propio (navegador, video, IA, voz, js): 1' in a, "'cpus' cuenta el nucleo propio")
+    ck('procesos con nucleo propio (navegador, video, IA, voz, js, python): 1' in a, "'cpus' cuenta el nucleo propio")
     ck('excepcion de CPU' not in t and 'PANIC' not in t, 'ningun proceso cae por una excepcion')
     ck(bool(re.search(r'\[CMD\] uptime', a)) and 'N871_FIN' in t, 'el sistema sigue respondiendo')
     print('prueba_nucleo_propio_871:', 'bien' if not fallos else 'MAL')

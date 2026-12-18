@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-687 documentos.
+688 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 874 | [Python en su propio núcleo](PARCHE_874_PYTHON_NUCLEO.md) |
 | 873 | [La IA, la voz y JavaScript en su propio núcleo](PARCHE_873_IA_NUCLEO.md) |
 | 872 | [El vídeo en su propio núcleo](PARCHE_872_VIDEO_NUCLEO.md) |
 | 871 | [El navegador en su propio núcleo](PARCHE_871_NUCLEO_PROPIO.md) |

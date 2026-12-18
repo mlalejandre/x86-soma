@@ -204,6 +204,13 @@ Las órdenes que se le den al autor, sin comentarios `#` ni `!`: su terminal es 
   núcleo físico y nunca usa el hermano de hyperthreading de uno ocupado (`smp_reparto.h`). Quien cambie una entrada presente de
   las tablas del núcleo fuera de `vmm_map_page`/`vmm_unmap_page`/`vmm_protect_page` llama a `vmm_tlb_cambio()`: los secundarios
   solo vacían la TLB cuando sube esa versión.  <!-- SOMA_862_NUCLEOS -->
+- **Procesos con núcleo propio** (`docs/PARCHE_871_NUCLEO_PROPIO.md`; navegador, vídeo, IA, voz, `js` y Python desde el 874): su
+  hilo principal corre en un secundario y sus llamadas al sistema las ejecuta en el núcleo 0 su intermediario (`np_bucle`),
+  como si vinieran de ring 3. El proceso corre a la vez que el núcleo: no se le quitan páginas mientras vive (la TLB de su
+  secundario no se vacía; el único que recorta regiones, `svc_trim`, es de los servicios de una llamada) y cualquier memoria
+  compartida con él se lee con su protocolo de secuencias, nunca suponiendo que el proceso está parado. Lo mismo vale para los
+  hilos de cálculo. Las páginas bajo demanda que piden los secundarios las sirve el núcleo 0 (867), de 16 en 16 y antes de
+  contestar.  <!-- SOMA_874_PYTHON_NUCLEO -->
 - **El tema claro lo pone `fb.c`**, no cada pantalla: las primitivas de color pasan su color por `tema_c` mientras `fb_tema_pon(1)`.
   Las imágenes (`fb_blit*`) y lo que se dibuja en un búfer propio nunca cambian. Una aplicación de contenido nueva (cuyo interior
   no debe cambiar de color) se añade a `hz_tema_tematizable` en `gui.c`. Los avisos flotantes se dibujan con el tema quitado.

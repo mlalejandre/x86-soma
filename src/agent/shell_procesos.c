@@ -133,7 +133,7 @@ static int cmd_python(const char *args, char *out_buf, uint32_t max_out)
     uint32_t ms = n == 0 ? 8u * 3600u * 1000u : 10u * 60u * 1000u;   /* interactivo: 8 h; script: 10 min */
     int err = 0;
     int idx = -2;                                                    /* SOMA_314_PROGZ: se descomprime, se lanza y se libera */
-    { struct progz pz; if (progz_abre(PROGZ(python), "python", &pz) == 0) { idx = usermode_exec_caps("python", pz.elf, pz.len, ms, a, USER_SYS_PYTHON, &err); progz_cierra(&pz); } }
+    { struct progz pz; if (progz_abre(PROGZ(python), "python", &pz) == 0) { idx = usermode_exec_caps_np("python", pz.elf, pz.len, ms, a, USER_SYS_PYTHON, &err); progz_cierra(&pz); } }
     if (idx < 0) {
         soma_str_put(out_buf, max_out, &pos, err ? "python: interprete no valido: " : "python: sin recursos (procesos o memoria)");
         if (err) soma_str_put(out_buf, max_out, &pos, elf_strerror(err));
@@ -282,7 +282,7 @@ int shell_python_source(int check, const char *src, uint32_t len, const char *in
     usermode_python_set_source(src, len);
     int err = 0;
     int idx = -2;                                                    /* SOMA_314_PROGZ */
-    { struct progz pz; if (progz_abre(PROGZ(python), "python", &pz) == 0) { idx = usermode_exec_caps("python", pz.elf, pz.len, max_ms ? max_ms : 5000, check ? "-s" : "-x", USER_SYS_PYTHON, &err); progz_cierra(&pz); } }
+    { struct progz pz; if (progz_abre(PROGZ(python), "python", &pz) == 0) { idx = usermode_exec_caps_np("python", pz.elf, pz.len, max_ms ? max_ms : 5000, check ? "-s" : "-x", USER_SYS_PYTHON, &err); progz_cierra(&pz); } }
     int64_t code = -1;
     if (idx >= 0) {                                   /* salida y entrada propias: no usa la captura de la consola (que no se anida) */
         usermode_redirect(idx, out, cap, input ? input : "");

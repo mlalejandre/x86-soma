@@ -1352,6 +1352,15 @@ int usermode_exec_caps(const char *name, const void *img, size_t len, uint32_t m
     sp.sysmask = sysmask;
     return exec_common(name, img, len, max_ms, args, &sp, err);
 }
+/* SOMA_874_PYTHON_NUCLEO: igual, pidiendo nucleo propio (Python: un programa largo no se turna con el escritorio) */
+int usermode_exec_caps_np(const char *name, const void *img, size_t len, uint32_t max_ms, const char *args, uint32_t sysmask, int *err)
+{
+    struct uexec_spec sp;
+    uint8_t *z = (uint8_t *)&sp; for (size_t i = 0; i < sizeof sp; ++i) z[i] = 0;
+    sp.sysmask = sysmask;
+    sp.nucleo_propio = 1;
+    return exec_common(name, img, len, max_ms, args, &sp, err);
+}
 
 /* PARCHE 138: igual que usermode_exec, con filtro de syscalls y regiones prestadas. Las regiones deben estar fuera del
  * codigo y la pila, alineadas, sin solaparse y sin W+X (si no, -11). */

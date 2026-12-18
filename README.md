@@ -868,6 +868,7 @@ Componer el montaje en todos los núcleos (idéntico píxel a píxel), y las pá
 El navegador en su propio núcleo: sus llamadas al sistema las hace por él el núcleo 0, que queda para el escritorio (871); ver `docs/PARCHE_871_NUCLEO_PROPIO.md`.  <!-- SOMA_871_NUCLEO_PROPIO -->
 El vídeo en su propio núcleo, con las esperas de sus hilos contestadas allí mismo (872); ver `docs/PARCHE_872_VIDEO_NUCLEO.md`.  <!-- SOMA_872_VIDEO_NUCLEO -->
 La IA, la voz y JavaScript en su propio núcleo (873); ver `docs/PARCHE_873_IA_NUCLEO.md`.  <!-- SOMA_873_IA_NUCLEO -->
+Python en su propio núcleo: con un programa acaparando la CPU, el escritorio despierta como mucho 2 ms tarde (874); ver `docs/PARCHE_874_PYTHON_NUCLEO.md`.  <!-- SOMA_874_PYTHON_NUCLEO -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

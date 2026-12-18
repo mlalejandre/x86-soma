@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_874_PYTHON_NUCLEO -->
+### Python en su propio núcleo (874)
+- Python pide núcleo propio (`usermode_exec_caps_np`). En QEMU con 4 núcleos, el retraso máximo de un hilo interactivo con
+  Python acaparando la CPU (`planificador prueba`) baja de 11 a 2 ms. Ver `docs/PARCHE_874_PYTHON_NUCLEO.md`.
+
 <!-- SOMA_873_IA_NUCLEO -->
 ### La IA, la voz y JavaScript en su propio núcleo (873)
 - La IA local, el reconocimiento de voz y `js` piden núcleo propio, como el navegador y el vídeo. La base de FS que fijan la IA y

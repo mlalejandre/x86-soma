@@ -162,6 +162,7 @@ void usermode_redirect(int idx, char *out, uint32_t cap, const char *input);   /
 int  usermode_python_window_take(void);                            /* SOMA_239: 1 si Python abrio la ventana (y lo olvida) */
 void usermode_python_set_source(const char *src, uint32_t len);   /* SOMA_239: codigo para python -s / -x (0 = ninguno) */
 int usermode_exec_caps(const char *name, const void *img, size_t len, uint32_t max_ms, const char *args, uint32_t sysmask, int *err);   /* SOMA_237 */
+int usermode_exec_caps_np(const char *name, const void *img, size_t len, uint32_t max_ms, const char *args, uint32_t sysmask, int *err);   /* SOMA_874: con nucleo propio */
 int usermode_format_table(char *out, uint32_t max, int reap);   /* lista de procesos; reap=1 libera los terminados */
 void usermode_install_programs(void);                            /* copia los ELF del kernel a /bin/ */                                                             /* espera y libera */
 
