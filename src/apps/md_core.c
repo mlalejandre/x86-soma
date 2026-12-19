@@ -194,7 +194,9 @@ void md_esc16(struct md *m, uint32_t a, uint16_t v)
     if (es_vdp(a)) {
         struct vdp *vd = &m->vdp;
         switch (a & 0x1C) {
-        case 0x00: vdp_esc_datos(vd, v); break;
+        case 0x00:
+            if (m->ti_hay_l2 && vd->ti_np == 0) { vd->ti_pend[0] = m->ti_l2[0]; vd->ti_pend[1] = m->ti_l2[1]; vd->ti_np = 2; m->ti_hay_l2 = 0; }   /* SOMA_896 */
+            vdp_esc_datos(vd, v); break;
         case 0x04: vdp_esc_ctrl(vd, v); break;
         case 0x10: case 0x14: if (m->deco_oye) m->deco_oye(m->deco_ctx, 1, 0, (uint8_t)v, m->mclk_68k); son_psg_esc(&m->son, m->mclk_68k, (uint8_t)v); return;
         default: return;
@@ -239,6 +241,38 @@ static void z80_esc(void *ctx, uint16_t a, uint8_t v)
 }
 
 /* ---------------------------------------------------------------- enganches de la 68000 */
+/* SOMA_896_DECO_ORIGEN ---------------------------------------------------------------------------------------------------------- */
+static uint32_t ti_mem(void *x, uint32_t a)
+{
+    struct md *m = (struct md *)x;
+    a &= 0xFFFFFF;
+    if (a < 0x400000) {
+        if (sram_en(m, a)) return 0;
+        if (m->hay_ssf2) { uint32_t b = a >> 19; if (b) a = (m->ssf2[b] << 19) | (a & 0x7FFFF); }
+        return a < m->rom_tam ? a + 1 : 0;
+    }
+    if (a >= 0xE00000 && m->ti_ram) return m->ti_ram[a & 0xFFFF];
+    return 0;
+}
+static void ti_esc(void *x, uint32_t a, int n, const uint32_t *t)
+{
+    struct md *m = (struct md *)x;
+    a &= 0xFFFFFF;
+    if (a >= 0xE00000) { if (m->ti_ram) for (int i = 0; i < n; i++) m->ti_ram[(a + (uint32_t)i) & 0xFFFF] = t[i]; return; }
+    if (es_vdp(a) && (a & 0x1C) == 0x00) {                               /* el puerto de datos: lo recoge el VDP al escribir */
+        struct vdp *v = &m->vdp; v->ti_np = 0;
+        for (int i = 0; i < n && i < 4; i++) v->ti_pend[v->ti_np++] = t[i];
+        if (n == 4) {                                                    /* un .l son dos palabras: la segunda la deja para despues */
+            v->ti_np = 2; m->ti_l2[0] = t[2]; m->ti_l2[1] = t[3]; m->ti_hay_l2 = 1;
+        }
+    }
+}
+void md_origen_pon(struct md *m, uint32_t *ram, uint32_t *vram, uint32_t *cram, uint32_t *regs)
+{
+    m->ti_ram = ram; m->vdp.ti_vram = vram; m->vdp.ti_cram = cram; m->vdp.ti_np = 0; m->ti_hay_l2 = 0;
+    m->vdp.ti_bus = ram ? ti_mem : 0;
+    m->cpu.ti = regs; m->cpu.ti_mem = ram ? ti_mem : 0; m->cpu.ti_esc = ram ? ti_esc : 0;
+}
 static uint8_t c_lee8(void *x, uint32_t a) { return md_lee8((struct md *)x, a); }
 static uint16_t c_lee16(void *x, uint32_t a) { return md_lee16((struct md *)x, a); }
 static void c_esc8(void *x, uint32_t a, uint8_t v) { md_esc8((struct md *)x, a, v); }

@@ -890,6 +890,7 @@ exFAT lee las carpetas a bloques de 32 KiB y las guarda en memoria: buscar ROM, 
 Buscar un nombre en una carpeta grande ya no la recorre: un índice por carpeta; 3.000 ROM en 2,5 s (893); ver `docs/PARCHE_893_EXFAT_INDICE.md`.  <!-- SOMA_893_EXFAT_INDICE -->
 La búsqueda de ROM la publica un solo hilo (antes, con Consolas abierta y la Terminal, podía caer); 15.000 ROM en 16,5 s (894); ver `docs/PARCHE_894_BUSQUEDA_UNA.md`.  <!-- SOMA_894_BUSQUEDA_UNA -->
 La lista de juegos de Consolas llega a 32.000 ROM, sin frenar el escritorio al juntarla (895); ver `docs/PARCHE_895_LISTA_32000.md`.  <!-- SOMA_895_LISTA_32000 -->
+El Deconstructor rastrea de dónde de la ROM sale cada byte que llega a la pantalla (896); ver `docs/PARCHE_896_DECO_ORIGEN.md`.  <!-- SOMA_896_DECO_ORIGEN -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

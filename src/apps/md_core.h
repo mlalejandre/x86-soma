@@ -56,7 +56,13 @@ struct md {
     /* SOMA_887_DECO_MUSICA: cada escritura en la RAM: dir < 0x10000, la del 68000; 0x10000 + n, la del Z80 (la escriba el 68000 con
      * el bus pedido o el propio Z80). pc: el del 68000, o 0x80000000 | el del Z80. Devuelve 1 para que no se escriba */
     int (*deco_esc)(void *ctx, uint32_t dir, uint8_t v, uint32_t pc);
+    /* SOMA_896_DECO_ORIGEN: el rastreo de origen (md_origen_pon). De cada byte de la RAM de la 68000, de donde vino (direccion de la
+     * ROM + 1, o 0); la VRAM y la CRAM, en el VDP; los registros, en la 68000. No va en las partidas */
+    uint32_t *ti_ram;
+    uint32_t ti_l2[2]; int ti_hay_l2;                                    /* la segunda palabra de un move.l al puerto de datos */
 };
+/* SOMA_896_DECO_ORIGEN: empieza (o, con 0, deja) el rastreo. ram: 65536 etiquetas; vram: 65536; cram: 64; regs: 64 */
+void md_origen_pon(struct md *m, uint32_t *ram, uint32_t *vram, uint32_t *cram, uint32_t *regs);
 /* rom: buffer de MD_ROM_MAX bytes (se puede desentrelazar en el sitio). Devuelve 0 si es una ROM de Mega Drive. */
 int  md_carga(struct md *m, uint8_t *rom, uint32_t tam, int region);   /* region: -1 auto, 0 Japon, 1 America, 2 Europa */
 void md_reinicia(struct md *m);

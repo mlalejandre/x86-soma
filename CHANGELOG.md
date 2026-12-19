@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_896_DECO_ORIGEN -->
+### El Deconstructor rastrea de dónde de la ROM sale cada byte que llega a la pantalla (896)
+- Cada byte de la RAM, la VRAM, la CRAM y los registros de la 68000 lleva la dirección de la ROM de la que salió (las copias la
+  conservan; lo descomprimido se queda con la del trozo que se leía). Los tiles sueltos tal cual ya salen editables, y los de una
+  compresión desconocida se apuntan con su trozo de la ROM (`tiles/origen.txt`). `juego.txt` dice cuánto de la ROM queda
+  identificado. Comprobado con Dragon's Castle (libre): sus 7 trozos SLZ, donde dice su código fuente.
 <!-- SOMA_895_LISTA_32000 -->
 ### La lista de juegos llega a 32.000 ROM (895)
 - Antes, 16.384 (las demás no salían, sin aviso); si no caben, ahora se dice. Comprobar si una ROM ya está va por un índice, y la

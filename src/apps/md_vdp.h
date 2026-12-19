@@ -25,6 +25,12 @@ struct vdp {
     void *ctx;
     uint16_t (*lee_bus)(void *ctx, uint32_t dir);   /* DMA de 68000 */
     int  hcont_ciclos;                         /* ciclos de 68000 dentro de la linea (contador H) */
+    /* SOMA_896_DECO_ORIGEN: el rastreo de origen (0 al jugar). De cada byte de la VRAM y de cada color de la CRAM, de donde vino (una
+     * direccion de la ROM + 1, o 0). Lo que escribe la 68000 por el puerto de datos trae sus etiquetas en ti_pend (md_core.c); la DMA
+     * las pide a ti_bus */
+    uint32_t *ti_vram, *ti_cram;
+    uint32_t ti_pend[4]; int ti_np;
+    uint32_t (*ti_bus)(void *ctx, uint32_t dir);
 };
 void vdp_reinicia(struct vdp *v, int pal);
 void vdp_esc_ctrl(struct vdp *v, uint16_t d);

@@ -110,8 +110,32 @@ static int ea_dec(struct m68k *c, int modo, int reg, int sz, struct ea *e)
         }
     }
 }
+/* SOMA_896_DECO_ORIGEN: las etiquetas de lo que se lee y se escribe (solo si c->ti) */
+static void ti_de_lee(struct m68k *c, const struct ea *e, int sz)
+{
+    int n = BYTES[sz];
+    for (int i = 0; i < n; i++) {
+        switch (e->t) {
+        case EA_D: c->ti_lee[i] = c->ti[e->r * 4 + (n - 1 - i)]; break;
+        case EA_A: c->ti_lee[i] = c->ti[(8 + e->r) * 4 + (n - 1 - i)]; break;
+        case EA_M: c->ti_lee[i] = c->ti_mem ? c->ti_mem(c->ctx, e->a + (uint32_t)i) : 0; break;
+        default: c->ti_lee[i] = 0; break;
+        }
+    }
+}
+static void ti_de_esc(struct m68k *c, const struct ea *e, int sz)
+{
+    int n = BYTES[sz];
+    switch (e->t) {
+    case EA_D: for (int i = 0; i < n; i++) c->ti[e->r * 4 + (n - 1 - i)] = c->ti_lee[i]; break;
+    case EA_A: for (int j = 0; j < 4; j++) c->ti[(8 + e->r) * 4 + j] = j < n ? c->ti_lee[n - 1 - j] : c->ti_lee[0]; break;
+    case EA_M: if (c->ti_esc) c->ti_esc(c->ctx, e->a, n, c->ti_lee); break;
+    default: break;
+    }
+}
 static uint32_t ea_lee(struct m68k *c, const struct ea *e, int sz)
 {
+    if (c->ti) ti_de_lee(c, e, sz);
     switch (e->t) {
     case EA_D: return c->d[e->r] & MASK[sz];
     case EA_A: return c->a[e->r] & MASK[sz];
@@ -121,6 +145,7 @@ static uint32_t ea_lee(struct m68k *c, const struct ea *e, int sz)
 }
 static void ea_esc(struct m68k *c, const struct ea *e, int sz, uint32_t v)
 {
+    if (c->ti) ti_de_esc(c, e, sz);
     switch (e->t) {
     case EA_D: c->d[e->r] = (c->d[e->r] & ~MASK[sz]) | (v & MASK[sz]); return;
     case EA_A: c->a[e->r] = v; return;

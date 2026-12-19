@@ -23,6 +23,14 @@ struct m68k {
     void     (*esc16)(void *ctx, uint32_t dir, uint16_t v);
     void     (*ack)(void *ctx, int nivel);           /* se acepto la interrupcion (puede ser 0) */
     void     (*reset_ext)(void *ctx);                /* instruccion RESET (puede ser 0) */
+    /* SOMA_896_DECO_ORIGEN: el rastreo de origen del Deconstructor (0 al jugar: no cuesta nada). Cada byte de los registros lleva de
+     * donde vino (una direccion de la ROM + 1, o 0 si no se sabe): ti[r * 4 + j], r = 0..7 los D y 8..15 los A, j = 0 el byte menos
+     * significativo. Lo que lee una instruccion por su modo de direccionamiento queda en ti_lee (en el orden de la memoria) y lo que
+     * escribe se lleva esas etiquetas: una copia las conserva; una cuenta (descomprimir) se queda con las de lo ultimo leido. */
+    uint32_t *ti;
+    uint32_t ti_lee[4];
+    uint32_t (*ti_mem)(void *ctx, uint32_t dir);                          /* la etiqueta de un byte de la memoria */
+    void     (*ti_esc)(void *ctx, uint32_t dir, int n, const uint32_t *t); /* se van a escribir n bytes con esas etiquetas */
 };
 void m68k_reinicia(struct m68k *c);        /* lee SSP y PC de los vectores 0 y 1 */
 int  m68k_paso(struct m68k *c);            /* una instruccion (o la interrupcion pendiente); devuelve los ciclos */

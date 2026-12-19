@@ -45,7 +45,10 @@
 #define MUSICA_PRESUP  (72u << 20)                                       /* lo que pueden ocupar todas (VGM y WAV) */
 struct buz { uint16_t nnz, ncons; uint32_t f_ult, pc_ult, f_req0; uint8_t pend, v_ult; };
 
-struct tv { uint8_t b[32]; uint32_t h; int32_t off; };
+/* SOMA_896_DECO_ORIGEN: de cada tile visto, de donde salio (por el rastreo): o_tipo 0 sin mirar, OR_TAL (tal cual en la ROM, desde
+ * o_dir), OR_DERIV (salio de leer la ROM entre o_lo y o_hi: descomprimido o calculado a partir de ahi), OR_NADA (no viene de la ROM) */
+enum { OR_TAL = 1, OR_DERIV, OR_NADA };
+struct tv { uint8_t b[32]; uint32_t h; int32_t off; int32_t o_dir; uint32_t o_lo, o_hi; uint8_t o_tipo; };
 struct celda { uint16_t x, y; uint32_t tv; uint8_t fl; uint32_t col[16]; uint32_t hash; };
 struct vista { uint32_t *px; uint16_t w, h; struct celda *c; uint32_t nc; uint32_t firma; };
 struct ev { uint32_t t; uint8_t chip, puerto, v; };
@@ -76,6 +79,9 @@ struct cap {
     struct mfs *pmfs; uint8_t *pinf; uint32_t npinf; int prueba_hecha;   /* lo que dio la prueba (se hace una vez para todos los intentos) */
     /* SOMA_889_DECO_MD_COMPRIMIDOS */
     uint32_t n_nem, n_kos, tejas_comp, vistos_comp;                      /* cuantos trozos, sus tiles y los vistos que salen de ahi */
+    /* SOMA_896_DECO_ORIGEN: las etiquetas del rastreo (ver md_origen_pon) y lo que dio */
+    uint32_t *ti_ram, *ti_vram, *ti_cram, *ti_reg;
+    uint32_t or_tal, or_tal_nuevos, or_comp, or_desc, or_nada, or_bloques, or_bloques_desc;
 };
 static int bit(const uint8_t *m, uint32_t i) { return m[i >> 3] >> (i & 7) & 1; }
 static void pon_bit(uint8_t *m, uint32_t i) { m[i >> 3] |= (uint8_t)(1u << (i & 7)); }
@@ -135,9 +141,27 @@ static int32_t tv_pon(struct cap *c, const uint8_t *b)
     uint32_t h = fnv(b, 32), i = h & (c->tvh_cap - 1);
     while (c->tvh[i]) { struct tv *t = &c->tv[c->tvh[i] - 1]; int ig = 1; for (int k = 0; k < 32; k++) if (t->b[k] != b[k]) { ig = 0; break; } if (ig) return (int32_t)(c->tvh[i] - 1); i = (i + 1) & (c->tvh_cap - 1); }
     if (c->ntv >= TV_MAX) return -1;
-    struct tv *t = &c->tv[c->ntv]; dmov(t->b, b, 32); t->h = h; t->off = -1;
+    struct tv *t = &c->tv[c->ntv]; dmov(t->b, b, 32); t->h = h; t->off = -1; t->o_tipo = 0; t->o_dir = -1; t->o_lo = t->o_hi = 0;
     c->tvh[i] = ++c->ntv;
     return (int32_t)(c->ntv - 1);
+}
+/* SOMA_896_DECO_ORIGEN: de las 32 etiquetas de un tile en la VRAM, de donde salio. Tal cual: las 32 seguidas (byte k desde la
+ * direccion de la ROM del byte 0 + k). Si no, de que trozo de la ROM se estaba leyendo: el grupo mas grande de etiquetas a menos de
+ * 4 KB unas de otras (las tablas que use el descompresor quedan fuera, si son pocas). */
+static void origen_tile(struct cap *c, struct tv *t, const uint32_t *g)
+{
+    (void)c;
+    int seguidas = g[0] != 0;
+    for (int k = 1; k < 32 && seguidas; k++) if (g[k] != g[0] + (uint32_t)k) seguidas = 0;
+    if (seguidas) { t->o_tipo = OR_TAL; t->o_dir = (int32_t)(g[0] - 1); return; }
+    uint32_t v[32]; int nv = 0;
+    for (int k = 0; k < 32; k++) if (g[k]) v[nv++] = g[k] - 1;
+    if (nv < 8) { if (!t->o_tipo) t->o_tipo = OR_NADA; return; }
+    for (int a = 1; a < nv; a++) { uint32_t x = v[a]; int b = a; while (b > 0 && v[b - 1] > x) { v[b] = v[b - 1]; b--; } v[b] = x; }
+    int mi = 0, mn = 0;
+    for (int a = 0, b = 0; a < nv; a++) { if (b < a) b = a; while (b + 1 < nv && v[b + 1] - v[a] <= 4096) b++; if (b - a + 1 > mn) { mn = b - a + 1; mi = a; } }
+    if (mn < 6) { if (!t->o_tipo) t->o_tipo = OR_NADA; return; }
+    t->o_tipo = OR_DERIV; t->o_lo = v[mi]; t->o_hi = v[mi + mn - 1];
 }
 static void dibuja(uint32_t *px, uint32_t w, uint32_t x0, uint32_t y0, const uint8_t *tb, int fl, const uint32_t *col, int transp)
 {
@@ -181,7 +205,11 @@ static void foto(struct cap *c)
         uint32_t sat = (v->reg[12] & 1) ? (uint32_t)(v->reg[5] & 0x7E) << 9 : (uint32_t)(v->reg[5] & 0x7F) << 9;
         for (uint32_t i = 0, k = 0; k < 80; k++) { uint32_t d = (sat + i * 8) & 0xFFFF; pon_bit(tabla, d / 32); uint32_t link = v->vram[d + 3] & 0x7F; if (!link || link >= 80) break; i = link; }
     }
-    for (uint32_t i = 0; i < 2048; i++) { const uint8_t *b = v->vram + i * 32; if (!bit(tabla, i) && !trivial(b, 32)) tv_pon(c, b); }
+    for (uint32_t i = 0; i < 2048; i++) {
+        const uint8_t *b = v->vram + i * 32; if (bit(tabla, i) || trivial(b, 32)) continue;
+        int32_t k = tv_pon(c, b);
+        if (k >= 0 && c->ti_vram && c->tv[k].o_tipo != OR_TAL) origen_tile(c, &c->tv[k], c->ti_vram + i * 32);   /* SOMA_896 */
+    }
     for (int p = 0; p < 4; p++) {
         uint8_t b[32]; for (int k = 0; k < 16; k++) { b[k * 2] = (uint8_t)(v->cram[p * 16 + k] >> 8); b[k * 2 + 1] = (uint8_t)v->cram[p * 16 + k]; }
         if (trivial(b, 32)) continue;
@@ -320,6 +348,12 @@ static int juega(struct cap *c, const struct deco_es *es)
     for (uint32_t i = 0; i < c->n; i++) if (copia[i] != c->rom[i]) { deco_free(copia); return DECO_E_FORMATO; }   /* entrelazada (.smd) */
     son_pon_salida(&m->son, 44100);
     m->deco_traza = traza; m->deco_oye = oye; m->deco_ctx = c;
+    c->ti_ram = (uint32_t *)deco_alloc(65536 * 4); c->ti_vram = (uint32_t *)deco_alloc(65536 * 4);   /* SOMA_896_DECO_ORIGEN */
+    c->ti_cram = (uint32_t *)deco_alloc(64 * 4); c->ti_reg = (uint32_t *)deco_alloc(64 * 4);
+    if (c->ti_ram && c->ti_vram && c->ti_cram && c->ti_reg) {
+        dzero(c->ti_ram, 65536 * 4); dzero(c->ti_vram, 65536 * 4); dzero(c->ti_cram, 64 * 4); dzero(c->ti_reg, 64 * 4);
+        md_origen_pon(m, c->ti_ram, c->ti_vram, c->ti_cram, c->ti_reg);
+    }
     if (c->buz) { m->deco_esc = esc_ram; c->modo_buz = 1; }               /* SOMA_887_DECO_MUSICA */
     int16_t tmp[4096];
     for (uint32_t f = 0; f < CUADROS; f++) {
@@ -1081,6 +1115,12 @@ static void escala(uint32_t *d, uint32_t dw, uint32_t dx, uint32_t dy, uint32_t 
 }
 static void libera_cap(struct cap *c)
 {    if (c->copia) { deco_free(c->copia); c->copia = 0; }                 /* SOMA_887_DECO_MUSICA */
+    if (c->m) md_origen_pon(c->m, 0, 0, 0, 0);                           /* SOMA_896_DECO_ORIGEN */
+    if (c->ti_ram) deco_free(c->ti_ram);
+    if (c->ti_vram) deco_free(c->ti_vram);
+    if (c->ti_cram) deco_free(c->ti_cram);
+    if (c->ti_reg) deco_free(c->ti_reg);
+    c->ti_ram = c->ti_vram = c->ti_cram = c->ti_reg = 0;
     if (c->buz) { deco_free(c->buz); c->buz = 0; }
     for (uint32_t i = 0; i < SNAP_N; i++) if (c->snap[i]) { deco_free(c->snap[i]); c->snap[i] = 0; }
     if (c->pev) { deco_free(c->pev); c->pev = 0; }
@@ -1152,6 +1192,84 @@ static void parecidos(const uint8_t *b, uint32_t *he, uint32_t *ve)
 static void ordena32(uint32_t *a, uint32_t n)
 {
     for (uint32_t h = n / 2; h > 0; h /= 2) for (uint32_t i = h; i < n; i++) { uint32_t t = a[i], j = i; while (j >= h && a[j - h] > t) { a[j] = a[j - h]; j -= h; } a[j] = t; }
+}
+/* SOMA_896_DECO_ORIGEN: los tiles que el rastreo vio llegar tal cual desde la ROM (por la DMA, por el puerto de datos o copiados a la
+ * RAM y de ahi a la VRAM) y que la busqueda por contenido no encontro (sueltos, o repetidos en otro sitio): su region, aunque sea de
+ * un solo tile. Los de seguido (huecos de hasta 8 tiles) van juntos. */
+static uint32_t origen_regiones(struct cap *c, const uint8_t *ocupa, struct region *rg, uint32_t nr, uint32_t maxr)
+{
+    struct match *m = (struct match *)deco_alloc(MATCH_MAX * (uint32_t)sizeof *m);
+    if (!m) return nr;
+    uint32_t nm = 0;
+    for (uint32_t i = 0; i < c->ntv && nm < MATCH_MAX; i++) {
+        struct tv *t = &c->tv[i];
+        if (t->o_tipo != OR_TAL || t->off >= 0 || t->o_dir < 0 || (uint32_t)t->o_dir + 32 > c->n || (t->o_dir & 1)) continue;
+        int ig = 1; for (int k = 0; k < 32; k++) if (c->rom[(uint32_t)t->o_dir + (uint32_t)k] != t->b[k]) { ig = 0; break; }
+        if (!ig) continue;
+        m[nm].off = (uint32_t)t->o_dir; m[nm].tv = i; nm++;
+    }
+    ordena(m, nm);
+    uint32_t nr0 = nr;
+    for (uint32_t i = 0; i < nm && nr < maxr; ) {
+        uint32_t ini = m[i].off, fin = ini + 32, j = i + 1;
+        while (j < nm && m[j].off < fin + 8 * 32) { if ((m[j].off - ini) % 32 == 0 && m[j].off >= fin) fin = m[j].off + 32; j++; }
+        int vale = !ejecutado(c, ocupa, ini, fin - ini) && !solapa(rg, nr, ini, fin - ini);
+        if (vale) {
+            struct region *r = &rg[nr++]; r->off = ini; r->len = fin - ini; r->tipo = RG_GRAF; r->ntejas = (fin - ini) / 32; r->desde = 0;
+            nombre_off(r->archivo, sizeof r->archivo, "tiles/rom_", ini, ".png");
+            for (uint32_t k = i; k < j; k++) if (m[k].off >= ini && m[k].off < fin && (m[k].off - ini) % 32 == 0 && c->tv[m[k].tv].off < 0) { c->tv[m[k].tv].off = (int32_t)m[k].off; c->or_tal_nuevos++; }
+        }
+        i = j;
+    }
+    deco_free(m);
+    if (nr > nr0) for (uint32_t a = 1; a < nr; a++) { struct region t = rg[a]; uint32_t b = a; while (b > 0 && rg[b - 1].off > t.off) { rg[b] = rg[b - 1]; b--; } rg[b] = t; }
+    return nr;
+}
+/* SOMA_896: de donde salio cada tile visto que no esta tal cual: un trozo comprimido conocido o uno que no se sabe leer (los de cerca,
+ * juntos). En tiles/origen.txt, y las cuentas en juego.txt. Devuelve los bytes de la ROM de los trozos sin leer (para la cobertura) */
+struct bloque { uint32_t lo, hi, tejas; };
+static uint32_t origen_informe(struct cap *c, const struct region *rg, uint32_t nr, struct tx *o)
+{
+    c->or_tal = c->or_comp = c->or_desc = c->or_nada = c->or_bloques = c->or_bloques_desc = 0;
+    struct bloque *b = (struct bloque *)deco_alloc(4096 * (uint32_t)sizeof *b); uint32_t nb = 0;
+    for (uint32_t i = 0; i < c->ntv; i++) {
+        struct tv *t = &c->tv[i];
+        if (t->o_tipo == OR_TAL) { c->or_tal++; continue; }
+        if (t->o_tipo != OR_DERIV) { if (t->off < 0 && t->off != -2) c->or_nada++; continue; }
+        int conocido = t->off == -2;
+        for (uint32_t k = 0; k < nr && !conocido; k++) if ((rg[k].tipo == RG_NEM || rg[k].tipo == RG_KOS) && t->o_lo + 64 >= rg[k].off && t->o_hi < rg[k].off + rg[k].len + 64) conocido = 1;
+        if (conocido) { c->or_comp++; continue; }
+        if (t->off >= 0) { c->or_tal++; continue; }                     /* esta tal cual (otra copia) */
+        c->or_desc++;
+        if (!b) continue;
+        uint32_t j = 0; for (; j < nb; j++) if (t->o_lo <= b[j].hi + 256 && b[j].lo <= t->o_hi + 256) break;
+        if (j == nb) { if (nb >= 4096) continue; b[nb].lo = t->o_lo; b[nb].hi = t->o_hi; b[nb].tejas = 0; nb++; }
+        if (t->o_lo < b[j].lo) b[j].lo = t->o_lo;
+        if (t->o_hi > b[j].hi) b[j].hi = t->o_hi;
+        b[j].tejas++;
+    }
+    uint32_t bytes = 0;
+    if (b) {
+        for (int pasa = 1; pasa; ) {                                     /* juntar los que se tocan */
+            pasa = 0;
+            for (uint32_t i = 0; i < nb; i++) for (uint32_t j = i + 1; j < nb; j++) if (b[i].lo <= b[j].hi + 256 && b[j].lo <= b[i].hi + 256) {
+                if (b[j].lo < b[i].lo) b[i].lo = b[j].lo;
+                if (b[j].hi > b[i].hi) b[i].hi = b[j].hi;
+                b[i].tejas += b[j].tejas; b[j] = b[--nb]; pasa = 1; j--;
+            }
+        }
+        for (uint32_t a = 1; a < nb; a++) { struct bloque x = b[a]; uint32_t k = a; while (k > 0 && b[k - 1].lo > x.lo) { b[k] = b[k - 1]; k--; } b[k] = x; }
+        c->or_bloques_desc = nb;
+        tx_pon(o, "# origen.txt: de d\303\263nde de la ROM sale lo que se vio en pantalla (rastreando cada byte desde la ROM hasta la memoria de\n");
+        tx_pon(o, "# v\303\255deo). Estos trozos llevan gr\303\241ficos guardados con una compresi\303\263n que el Deconstructor a\303\272n no sabe leer: se\n");
+        tx_pon(o, "# ven al jugar (en no_en_rom.png) pero no se pueden editar todav\303\255a.\n# desde hasta tiles_vistos\n");
+        for (uint32_t i = 0; i < nb; i++) {
+            tx_pon(o, "comprimido_desconocido $"); tx_hex(o, b[i].lo, 6); tx_pon(o, " $"); tx_hex(o, b[i].hi + 1, 6); tx_c(o, ' '); tx_num(o, b[i].tejas); tx_c(o, '\n');
+            bytes += b[i].hi + 1 - b[i].lo;
+        }
+        deco_free(b);
+    }
+    return bytes;
 }
 /* SOMA_889_DECO_MD_COMPRIMIDOS: se prueba en cada direccion par a descomprimir con Nemesis y con Kosinski. Vale si sale entero, sin
  * pasar por codigo ni por otro trozo, ocupa menos que lo que da y lo que da tiene forma de tiles (como en parecen_graficos). */
@@ -1290,6 +1408,9 @@ int deco_md_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
     struct region *rg = (struct region *)deco_alloc(4096 * (uint32_t)sizeof *rg);
     if (!rg) { if (ocupa) deco_free(ocupa); return DECO_E_MEMORIA; }
     uint32_t nr = intento >= 2 ? 0 : busca_regiones(c, ocupa, rg, 4096);
+    c->or_tal_nuevos = 0;
+    if (intento < 2) nr = origen_regiones(c, ocupa, rg, nr, 4096);        /* SOMA_896_DECO_ORIGEN */
+    uint32_t cob_cod = 0; if (ocupa) for (uint32_t i = 0; i < n; i++) if (bit(ocupa, i)) cob_cod++;
     c->parece_zonas = c->parece_tejas = 0;
     c->n_nem = c->n_kos = c->tejas_comp = c->vistos_comp = 0;
     if (ocupa && intento < 2) nr = busca_comprimidos(c, ocupa, rg, nr, 4096);  /* SOMA_889 */
@@ -1351,6 +1472,11 @@ int deco_md_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
         }
     }
     if (chash) deco_free(chash);
+    uint32_t cob_desc = 0;                                               /* SOMA_896_DECO_ORIGEN */
+    {   struct tx ot; dzero(&ot, sizeof ot);
+        cob_desc = origen_informe(c, rg, nr, &ot);
+        if (!fallo && ot.d && c->or_bloques_desc && mfs_texto(m, "tiles/origen.txt", &ot)) fallo = 1;
+        if (ot.d) tx_libera(&ot); }
     /* sprites/, fondos/ y vistas.txt */
     struct tx vis; dzero(&vis, sizeof vis);
     tx_pon(&vis, "# vistas.txt: de qu\303\251 tile de la ROM sale cada trozo de 8x8 de los sprites y los fondos. No lo cambies.\n");
@@ -1415,6 +1541,19 @@ int deco_md_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
         if (c->n_nem || c->n_kos) {                                     /* SOMA_889 */
             tx_pon(&t, "comprimidos: "); tx_num(&t, c->n_nem); tx_pon(&t, " con Nemesis y "); tx_num(&t, c->n_kos); tx_pon(&t, " con Kosinski, ");
             tx_num(&t, c->tejas_comp); tx_pon(&t, " tiles (est\303\241n en la cuenta de arriba); "); tx_num(&t, c->vistos_comp); tx_pon(&t, " de los vistos salen de ah\303\255\n"); }
+        if (c->ti_vram) {                                                /* SOMA_896_DECO_ORIGEN */
+            tx_pon(&t, "origen de lo visto (rastreado desde la ROM): "); tx_num(&t, c->or_tal); tx_pon(&t, " tiles tal cual en la ROM (");
+            tx_num(&t, c->or_tal_nuevos); tx_pon(&t, " encontrados solo por el rastreo), "); tx_num(&t, c->or_comp); tx_pon(&t, " de comprimidos que se saben leer, ");
+            tx_num(&t, c->or_desc); tx_pon(&t, " de "); tx_num(&t, c->or_bloques_desc); tx_pon(&t, " trozos con una compresi\303\263n que a\303\272n no se sabe leer (tiles/origen.txt), ");
+            tx_num(&t, c->or_nada); tx_pon(&t, " hechos por el juego (no vienen de la ROM)\n");
+            uint32_t cg = 0; for (uint32_t i = 0; i < nr; i++) cg += rg[i].len;
+            uint32_t pc_ = (uint32_t)((uint64_t)cob_cod * 1000 / n), pg = (uint32_t)((uint64_t)cg * 1000 / n), pd = (uint32_t)((uint64_t)cob_desc * 1000 / n);
+            uint32_t pr = pc_ + pg + pd > 1000 ? 0 : 1000 - pc_ - pg - pd;
+            tx_pon(&t, "la ROM: "); tx_num(&t, pc_ / 10); tx_c(&t, ','); tx_num(&t, pc_ % 10); tx_pon(&t, " % c\303\263digo, ");
+            tx_num(&t, pg / 10); tx_c(&t, ','); tx_num(&t, pg % 10); tx_pon(&t, " % gr\303\241ficos y paletas, ");
+            tx_num(&t, pd / 10); tx_c(&t, ','); tx_num(&t, pd % 10); tx_pon(&t, " % comprimido sin leer, ");
+            tx_num(&t, pr / 10); tx_c(&t, ','); tx_num(&t, pr % 10); tx_pon(&t, " % sin identificar (datos, sonido, niveles...)\n");
+        }
         tx_pon(&t, "sprites: "); tx_num(&t, r->sprites); tx_pon(&t, "\nfondos: "); tx_num(&t, r->fondos); tx_pon(&t, "\npaletas: "); tx_num(&t, r->paletas); tx_pon(&t, "\nmusica: "); tx_num(&t, r->musicas - c->canciones - c->efectos); tx_pon(&t, " escenas de los 30 s; prueba de sonido: ");   /* SOMA_887 */
         if (c->buzon_hallado) { tx_num(&t, c->canciones); tx_pon(&t, " canciones y "); tx_num(&t, c->efectos); tx_pon(&t, " efectos (musica/prueba_de_sonido.txt)\n"); }
         else tx_pon(&t, "no se encontro el buzon del sonido (donde el juego pide las canciones): solo la musica de los 30 s\n");

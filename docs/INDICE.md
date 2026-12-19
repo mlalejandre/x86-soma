@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-709 documentos.
+710 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 896 | [El Deconstructor rastrea de dónde de la ROM sale cada byte que llega a la pantalla](PARCHE_896_DECO_ORIGEN.md) |
 | 895 | [La lista de juegos llega a 32.000 ROM, y juntarla ya no frena el escritorio](PARCHE_895_LISTA_32000.md) |
 | 894 | [La búsqueda de ROM la publica un solo hilo, y la Juegoteca no se rehace cada segundo](PARCHE_894_BUSQUEDA_UNA.md) |
 | 893 | [Buscar un nombre en una carpeta grande ya no la recorre: un índice por carpeta](PARCHE_893_EXFAT_INDICE.md) |

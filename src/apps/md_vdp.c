@@ -19,8 +19,10 @@ static uint32_t color(uint16_t c, int modo)      /* modo 0 normal, 1 sombra, 2 b
 void vdp_reinicia(struct vdp *v, int pal)
 {
     uint32_t *p = v->pantalla; void *ctx = v->ctx; uint16_t (*lb)(void *, uint32_t) = v->lee_bus;
+    uint32_t *tv = v->ti_vram, *tc = v->ti_cram; uint32_t (*tb)(void *, uint32_t) = v->ti_bus;   /* SOMA_896 */
     uint8_t *z = (uint8_t *)v; for (unsigned i = 0; i < sizeof *v; i++) z[i] = 0;
     v->pantalla = p; v->ctx = ctx; v->lee_bus = lb;
+    v->ti_vram = tv; v->ti_cram = tc; v->ti_bus = tb;
     v->pal = pal; v->lineas_cuadro = pal ? 313 : 262;
     v->estado = 0x3400 | 0x0200 | (pal ? 1 : 0);
     v->reg[1] = 0x04;                                 /* modo 5 por defecto (el BIOS no existe aqui) */
@@ -32,9 +34,12 @@ int vdp_ancho(const struct vdp *v) { return (v->reg[12] & 0x01) ? 320 : 256; }
 /* ---------------------------------------------------------------- escribir en VRAM/CRAM/VSRAM */
 static void escribe(struct vdp *v, uint16_t d)
 {
+    uint32_t t0 = 0, t1 = 0;                                             /* SOMA_896_DECO_ORIGEN: las etiquetas de esta palabra */
+    if (v->ti_vram) { t0 = v->ti_np > 0 ? v->ti_pend[0] : 0; t1 = v->ti_np > 1 ? v->ti_pend[1] : 0; v->ti_np = 0; }
     switch (v->codigo & 0x0F) {
-    case 0x01: { uint32_t a = v->dir; if (a & 1) d = (uint16_t)(d >> 8 | d << 8); a &= 0xFFFE; v->vram[a] = (uint8_t)(d >> 8); v->vram[a + 1] = (uint8_t)d; break; }
-    case 0x03: { int i = (v->dir >> 1) & 63; v->cram[i] = d & 0x0EEE; break; }
+    case 0x01: { uint32_t a = v->dir; if (a & 1) { d = (uint16_t)(d >> 8 | d << 8); uint32_t x = t0; t0 = t1; t1 = x; } a &= 0xFFFE; v->vram[a] = (uint8_t)(d >> 8); v->vram[a + 1] = (uint8_t)d;
+                 if (v->ti_vram) { v->ti_vram[a] = t0; v->ti_vram[a + 1] = t1; } break; }
+    case 0x03: { int i = (v->dir >> 1) & 63; v->cram[i] = d & 0x0EEE; if (v->ti_cram) v->ti_cram[i] = t0; break; }
     case 0x05: { int i = (v->dir >> 1) & 63; if (i < 40) v->vsram[i] = d & 0x07FF; break; }
     default: break;
     }
@@ -59,6 +64,7 @@ static void dma_68k(struct vdp *v)
     uint32_t src = ((uint32_t)(v->reg[23] & 0x7F) << 17) | ((uint32_t)v->reg[22] << 9) | ((uint32_t)v->reg[21] << 1);
     for (uint32_t i = 0; i < n; i++) {
         uint16_t d = v->lee_bus ? v->lee_bus(v->ctx, src) : 0;
+        if (v->ti_vram && v->ti_bus) { v->ti_pend[0] = v->ti_bus(v->ctx, src); v->ti_pend[1] = v->ti_bus(v->ctx, src + 1); v->ti_np = 2; }   /* SOMA_896 */
         escribe(v, d);
         src = (src & 0xFE0000) | ((src + 2) & 0x1FFFF);
     }
@@ -74,7 +80,7 @@ static void dma_relleno(struct vdp *v, uint16_t d)
     uint32_t n = largo_dma(v);
     for (uint32_t i = 0; i < n; i++) {
         switch (v->codigo & 0x0F) {
-        case 0x01: v->vram[v->dir] = (uint8_t)(d >> 8); break;
+        case 0x01: v->vram[v->dir] = (uint8_t)(d >> 8); if (v->ti_vram) v->ti_vram[v->dir] = 0; break;
         case 0x03: v->cram[(v->dir >> 1) & 63] = d & 0x0EEE; break;
         case 0x05: { int k = (v->dir >> 1) & 63; if (k < 40) v->vsram[k] = d & 0x07FF; break; }
         default: break;
@@ -90,6 +96,7 @@ static void dma_copia(struct vdp *v)
     uint32_t src = (uint32_t)v->reg[22] << 8 | v->reg[21];
     for (uint32_t i = 0; i < n; i++) {
         v->vram[v->dir] = v->vram[src & 0xFFFF];
+        if (v->ti_vram) v->ti_vram[v->dir] = v->ti_vram[src & 0xFFFF];      /* SOMA_896 */
         src = (src + 1) & 0xFFFF;
         v->dir = (uint16_t)(v->dir + v->reg[15]);
     }
