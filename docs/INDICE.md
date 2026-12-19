@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-711 documentos.
+712 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 898 | [El Deconstructor lee la compresión propia de cada juego con el código del juego](PARCHE_898_DECO_TABLAS.md) |
 | 897 | [Los vídeos grabados de la pantalla se reproducen enteros](PARCHE_897_VIDEO_ENTERO.md) |
 | 896 | [El Deconstructor rastrea de dónde de la ROM sale cada byte que llega a la pantalla](PARCHE_896_DECO_ORIGEN.md) |
 | 895 | [La lista de juegos llega a 32.000 ROM, y juntarla ya no frena el escritorio](PARCHE_895_LISTA_32000.md) |

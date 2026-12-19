@@ -60,6 +60,10 @@ struct md {
      * ROM + 1, o 0); la VRAM y la CRAM, en el VDP; los registros, en la 68000. No va en las partidas */
     uint32_t *ti_ram;
     uint32_t ti_l2[2]; int ti_hay_l2;                                    /* la segunda palabra de un move.l al puerto de datos */
+    /* SOMA_898_DECO_TABLAS: con el rastreo puesto, cada dato que la 68000 lee de la ROM (no las instrucciones); y cada palabra que va
+     * al puerto de datos del VDP. 0 = nadie; no van en las partidas */
+    void (*deco_lee)(void *ctx, uint32_t dir);
+    void (*deco_dato)(void *ctx, uint16_t v);
 };
 /* SOMA_896_DECO_ORIGEN: empieza (o, con 0, deja) el rastreo. ram: 65536 etiquetas; vram: 65536; cram: 64; regs: 64 */
 void md_origen_pon(struct md *m, uint32_t *ram, uint32_t *vram, uint32_t *cram, uint32_t *regs);

@@ -371,6 +371,40 @@ static int incluye_lynx(struct ens *e, const char *ruta, int bpp, int lit, int32
     deco_free(ix); deco_free(o);
     return 0;
 }
+/* SOMA_898_DECO_TABLAS: graficos con la compresion propia de un juego (la leyo su propia rutina): "incpng ruta, juego, bytes, tiles,
+ * desde, firma". Si el dibujo del PNG sigue siendo el que salio (la firma), van los bytes de verdad de comprimidos.bin; esa
+ * compresion no se sabe rehacer, asi que un dibujo cambiado no se puede montar (se dice). */
+static int incluye_juego(struct ens *e, const char *ruta, int32_t n, int32_t tejas, int32_t desde, uint32_t firma)
+{
+    if (n < 1 || n > 0x100000 || tejas < 1 || tejas > 0x7FFF || desde < 0) { ens_error(e, "incpng juego: los bytes, los tiles o desde no valen"); return -1; }
+    if (e->pasada == 1) { e->rpos += (uint32_t)n; e->pc += (uint32_t)n; return 0; }
+    uint32_t tb = (uint32_t)tejas * 32;
+    uint8_t *d = 0; int dn = e->es->lee(e->es->ctx, ruta, &d);
+    if (dn < 0) { ens_error(e, "incpng: no encuentro el archivo"); return -1; }
+    uint32_t w, h; const char *pe = 0;
+    uint32_t *px = deco_png_lee(d, (uint32_t)dn, &w, &h, &pe);
+    deco_free(d);
+    if (!px) { ens_error(e, pe ? pe : "incpng: PNG que no se entiende"); return -1; }
+    if (w % 8 || h % 8 || (w / 8) * (h / 8) < (uint32_t)tejas) { deco_free(px); ens_error(e, "incpng: el PNG ha cambiado de tamano"); return -1; }
+    uint32_t col[16]; for (int i = 0; i < 16; i++) { uint32_t g = (uint32_t)(255 - i * 255 / 15); col[i] = 0xFF000000u | g << 16 | g << 8 | g; }
+    uint8_t *t = (uint8_t *)deco_alloc(tb);
+    if (!t) { deco_free(px); ens_error(e, "sin memoria"); return -1; }
+    uint32_t por_fila = w / 8;
+    for (uint32_t k = 0; k < (uint32_t)tejas; k++) {
+        uint8_t idx[64]; uint32_t x0 = (k % por_fila) * 8, y0 = (k / por_fila) * 8;
+        for (uint32_t y = 0; y < 8; y++) for (uint32_t x = 0; x < 8; x++) idx[y * 8 + x] = (uint8_t)color_cerca(px[(y0 + y) * w + x0 + x], col, 16);
+        teja_pon(TEJA_4BPP, idx, t + k * 32);
+    }
+    deco_free(px);
+    uint32_t f = fnv(t, tb); deco_free(t);
+    if (f != firma) { ens_error(e, "incpng juego: este gr\303\241fico usa la compresi\303\263n propia del juego y a\303\272n no se sabe volver a comprimir: deja el PNG como estaba"); return -1; }
+    char rb[128]; dcp(rb, ruta, sizeof rb); { uint32_t k = dl(rb); while (k && rb[k - 1] != '/') k--; const char *cb = "comprimidos.bin"; for (uint32_t i = 0; cb[i] && k + 1 < sizeof rb; i++) rb[k++] = cb[i]; rb[k] = 0; }
+    uint8_t *sb = 0; int sn = e->es->lee(e->es->ctx, rb, &sb);
+    if (sn < 0 || (uint32_t)desde + (uint32_t)n > (uint32_t)sn) { if (sb) deco_free(sb); ens_error(e, "incpng juego: falta comprimidos.bin (o no es el de esta carpeta)"); return -1; }
+    for (int32_t i = 0; i < n; i++) emite(e, sb[desde + i]);
+    deco_free(sb);
+    return 0;
+}
 /* SOMA_889_DECO_MD_COMPRIMIDOS: graficos de la Mega Drive comprimidos: "incpng ruta, nemesis|kosinski, bytes, tiles, desde". El PNG
  * es lo descomprimido (16 grises, como 4bpp); los bytes de verdad estan en comprimidos.bin (en la misma carpeta que el PNG), desde
  * "desde". Si al descomprimirlos sale el mismo dibujo, van esos; si no, se comprime de nuevo, sin pasarse de los bytes que tenia
@@ -564,6 +598,11 @@ static void linea(struct ens *e, char *l)
                 if (k < 4) { ens_error(e, "incpng lynx: faltan los bits, literal, los bytes y las lÃ­neas"); return; }
                 uint32_t lq[4] = { 0, 0, 0, 0 }; for (int q = 3; q < k; q++) lq[q - 3] = (uint32_t)v[q];
                 incluye_lynx(e, ruta, (int)v[0], (int)v[1], v[2], k - 3, lq);
+                return;
+            }
+            else if (palabra(r, "juego", &r)) {                                  /* SOMA_898_DECO_TABLAS: la compresion del juego */
+                int32_t v[4]; for (int k = 0; k < 4; k++) { r = salta(r); if (*r == ',') r++; if (deco_expr(&r, 0, 0, &v[k], 0)) { ens_error(e, "incpng juego: faltan los bytes, los tiles, desde y la firma"); return; } }
+                incluye_juego(e, ruta, v[0], v[1], v[2], (uint32_t)v[3]);
                 return;
             }
             else if (palabra(r, "nemesis", &r) || palabra(r, "kosinski", &r)) {   /* SOMA_889: la Mega Drive, comprimidos */

@@ -15,6 +15,9 @@
 #include "deco.h"
 #include "deco_int.h"
 #include "md_core.h"
+#ifdef DED_DBG
+#include <stdio.h>
+#endif
 
 
 #define CUADROS   1800
@@ -52,6 +55,27 @@ struct tv { uint8_t b[32]; uint32_t h; int32_t off; int32_t o_dir; uint32_t o_lo
 struct celda { uint16_t x, y; uint32_t tv; uint8_t fl; uint32_t col[16]; uint32_t hash; };
 struct vista { uint32_t *px; uint16_t w, h; struct celda *c; uint32_t nc; uint32_t firma; };
 struct ev { uint32_t t; uint8_t chip, puerto, v; };
+/* SOMA_898_DECO_TABLAS: la compresion propia de cada juego, leida con su propio codigo. Al jugar se apunta, de cada rutina a la que se
+ * llama (jsr/bsr), los registros de la entrada cuando alguno de a0-a6 apunta a datos de la ROM (una receta: la rutina, el registro y
+ * su valor), y de cada 64 bytes de la ROM, que rutinas los leyeron (la mas interna y las tres de fuera). Despues, para cada trozo
+ * que el rastreo (SOMA_896) vio descomprimir, se busca la rutina que lo leyo y una entrada suya con el registro apuntando al
+ * principio del trozo: se vuelve a llamar a esa rutina en una copia de la consola (sin interrupciones, hasta que vuelve) y, si da los
+ * mismos tiles que se vieron, la receta vale. Con ella se leen los demas trozos que apunten las tablas de la ROM donde esta la
+ * direccion del visto (y los lea/movea.l del codigo al mismo registro): las fases, los personajes y los fondos que no se vieron. */
+#define DED_PILA   64
+#define DED_REC    16384u
+#define DED_RH     65536u
+#define DED_RC     32
+#define DED_SENT   0x00A5A5A4u                                           /* la vuelta de la rutina en la copia: ahi se para */
+#define DED_LIM    3000000u                                              /* instrucciones como mucho por llamada */
+#define DED_SAL    (256u << 10)                                          /* lo que puede dar una llamada */
+#define DED_PRUEBAS 3000u                                                /* llamadas como mucho en total */
+struct ded_marco { uint32_t e, sp; };
+struct ded_rec { uint32_t e, v, d[8], a[8]; uint8_t r; };
+struct receta { uint32_t rec; uint32_t lo, hi; };                       /* la entrada que vale y el trozo visto con ella */
+#define DED_DAT    256
+struct ded_dato { uint32_t x, rc, n; };                                 /* un trozo que no es de graficos (niveles, mapas...) */
+
 /* SOMA_776: una tabla de saltos: de direcciones (dc.l L_x) o de desplazamientos desde base (dc.w L_x-L_base) */
 enum { TB_L = 1, TB_W };
 struct tabla { uint32_t off, n, base; int tipo; };
@@ -82,13 +106,23 @@ struct cap {
     /* SOMA_896_DECO_ORIGEN: las etiquetas del rastreo (ver md_origen_pon) y lo que dio */
     uint32_t *ti_ram, *ti_vram, *ti_cram, *ti_reg;
     uint32_t or_tal, or_tal_nuevos, or_comp, or_desc, or_nada, or_bloques, or_bloques_desc;
+    /* SOMA_898_DECO_TABLAS: las llamadas vistas, quien lee cada trozo de la ROM, las recetas y la copia de la consola donde se prueban */
+    struct ded_marco *ded_pila; uint32_t ded_np, ded_pc_ant;
+    uint32_t *ded_lect; struct ded_rec *ded_rec; uint32_t ded_nrec, *ded_rh;
+    struct receta ded_rc[DED_RC]; uint32_t ded_nrc;
+    struct md *sb; uint8_t *sb_est; int sb_on; uint32_t sb_x, sb_sp;
+    uint8_t *sb_esc, *sb_pag; uint16_t *sb_ult; uint8_t *sb_out; uint32_t sb_nout, sb_ndato, sb_nesc;
+    uint32_t ded_pruebas, ded_bloques, ded_tejas, ded_datos, ded_vistos, ded_bytes;
+    struct ded_dato ded_dat[DED_DAT];
 };
 static int bit(const uint8_t *m, uint32_t i) { return m[i >> 3] >> (i & 7) & 1; }
 static void pon_bit(uint8_t *m, uint32_t i) { m[i >> 3] |= (uint8_t)(1u << (i & 7)); }
 static void quita_bit(uint8_t *m, uint32_t i) { m[i >> 3] &= (uint8_t)~(1u << (i & 7)); }
 static uint32_t rgb9(uint16_t w) { uint32_t r = (w >> 1 & 7) * 36, g = (w >> 5 & 7) * 36, b = (w >> 9 & 7) * 36; return 0xFF000000u | r << 16 | g << 8 | b; }
 
-static void traza(void *ctx, uint32_t pc) { struct cap *c = (struct cap *)ctx; if (pc < c->n && !(pc & 1) && !bit(c->ini, pc)) { pon_bit(c->ini, pc); c->nejec++; } }
+static void ded_traza(struct cap *c, uint32_t pc);                     /* SOMA_898_DECO_TABLAS */
+static void ded_lee(void *ctx, uint32_t dir);
+static void traza(void *ctx, uint32_t pc) { struct cap *c = (struct cap *)ctx; if (pc < c->n && !(pc & 1) && !bit(c->ini, pc)) { pon_bit(c->ini, pc); c->nejec++; } if (c->ded_lect) ded_traza(c, pc); }
 static void oye(void *ctx, int chip, int puerto, uint8_t v, int64_t mclk)
 {
     struct cap *c = (struct cap *)ctx;
@@ -355,11 +389,26 @@ static int juega(struct cap *c, const struct deco_es *es)
         md_origen_pon(m, c->ti_ram, c->ti_vram, c->ti_cram, c->ti_reg);
     }
     if (c->buz) { m->deco_esc = esc_ram; c->modo_buz = 1; }               /* SOMA_887_DECO_MUSICA */
+    if (c->ti_ram) {                                                     /* SOMA_898_DECO_TABLAS: con el rastreo */
+        c->ded_pila = (struct ded_marco *)deco_alloc(DED_PILA * (uint32_t)sizeof(struct ded_marco));
+        c->ded_lect = (uint32_t *)deco_alloc((c->n / 64 + 1) * 16); c->ded_rec = (struct ded_rec *)deco_alloc(DED_REC * (uint32_t)sizeof(struct ded_rec));
+        c->ded_rh = (uint32_t *)deco_alloc(DED_RH * 4);
+        if (c->ded_pila && c->ded_lect && c->ded_rec && c->ded_rh) {
+            dzero(c->ded_lect, (c->n / 64 + 1) * 16); dzero(c->ded_rh, DED_RH * 4); c->ded_np = 0; c->ded_nrec = 0; c->ded_pc_ant = 0xFFFFFFFFu;
+            m->deco_lee = ded_lee;
+        } else {
+            if (c->ded_pila) deco_free(c->ded_pila);
+            if (c->ded_lect) deco_free(c->ded_lect);
+            if (c->ded_rec) deco_free(c->ded_rec);
+            if (c->ded_rh) deco_free(c->ded_rh);
+            c->ded_pila = 0; c->ded_lect = 0; c->ded_rec = 0; c->ded_rh = 0;
+        }
+    }
     int16_t tmp[4096];
     for (uint32_t f = 0; f < CUADROS; f++) {
         c->f_actual = f;                                                 /* SOMA_887: y una partida guardada cada segundo */
         if (f % SNAP_CADA == 0 && c->tam_est) { uint8_t *s = (uint8_t *)deco_alloc(c->tam_est); if (s && !md_estado_guarda(m, s, c->tam_est)) { deco_free(s); s = 0; } c->snap[f / SNAP_CADA] = s; }
-        if (es->cancela && es->cancela(es->ctx)) { m->deco_traza = 0; m->deco_oye = 0; deco_free(copia); return DECO_E_CANCELA; }
+        if (es->cancela && es->cancela(es->ctx)) { m->deco_traza = 0; m->deco_oye = 0; m->deco_lee = 0; deco_free(copia); return DECO_E_CANCELA; }
         if (es->fase && f % 60 == 0) es->fase(es->ctx, DECO_F_JUEGA, (int)(f * 100 / (CUADROS + EXPLORA_CUADROS)));
         m->pad[0].botones = mando(f);
         md_cuadro(m);
@@ -380,14 +429,14 @@ static int juega(struct cap *c, const struct deco_es *es)
     m->deco_esc = 0; c->modo_buz = 0;                                    /* SOMA_887 */
     c->ejec_base = c->nejec;
     int x = explora(c, es);                                          /* SOMA_776 */
-    m->deco_traza = 0;
+    m->deco_traza = 0; m->deco_lee = 0;                              /* SOMA_898 */
     c->copia = copia;                                                /* SOMA_887: la prueba de sonido vuelve a jugar */
     return x;
 }
 
 /* ---------------------------------------------------------------- las regiones de la ROM que no son codigo */
-enum { RG_GRAF = 1, RG_PAL, RG_NEM, RG_KOS };                            /* SOMA_889: graficos con Nemesis o Kosinski */
-struct region { uint32_t off, len; int tipo; char archivo[48]; uint32_t ntejas, desde; };
+enum { RG_GRAF = 1, RG_PAL, RG_NEM, RG_KOS, RG_JUEGO };                  /* SOMA_889: graficos con Nemesis o Kosinski; SOMA_898: con la del juego */
+struct region { uint32_t off, len; int tipo; char archivo[48]; uint32_t ntejas, desde; uint32_t rc, h, sal; };
 struct match { uint32_t off, tv; };
 static void ordena(struct match *m, uint32_t n)
 {
@@ -482,6 +531,99 @@ static int instr_ok(const struct cap *c, uint32_t o, uint32_t hasta, uint32_t *d
 struct reg_t { uint32_t lea[8], tw[8], tl[8], tope[8], cmp[8]; uint8_t edad_cmp[8]; };
 static uint16_t be16(const uint8_t *p) { return (uint16_t)(p[0] << 8 | p[1]); }
 static uint32_t be32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
+/* ---------------------------------------------------------------- SOMA_898_DECO_TABLAS: al jugar */
+static void ded_apunta(struct cap *c, uint32_t e, uint32_t v, int r)
+{
+    uint32_t h = (e * 2654435761u) ^ (v * 40503u) ^ (uint32_t)r, i = h & (DED_RH - 1);
+    while (c->ded_rh[i]) { const struct ded_rec *q = &c->ded_rec[c->ded_rh[i] - 1]; if (q->e == e && q->v == v && q->r == r) return; i = (i + 1) & (DED_RH - 1); }
+    if (c->ded_nrec >= DED_REC) return;
+    struct ded_rec *q = &c->ded_rec[c->ded_nrec++]; const struct m68k *k = &c->m->cpu;
+    q->e = e; q->v = v; q->r = (uint8_t)r;
+    for (int j = 0; j < 8; j++) { q->d[j] = k->d[j]; q->a[j] = k->a[j]; }
+    c->ded_rh[i] = c->ded_nrec;
+}
+static void ded_traza(struct cap *c, uint32_t pc)
+{
+    uint32_t pp = c->ded_pc_ant; c->ded_pc_ant = pc;
+    if (pp + 2 > c->n || (pp & 1)) return;
+    uint16_t op = be16(c->rom + pp);
+    if ((op & 0xFFC0) != 0x4E80 && (op & 0xFF00) != 0x6100) return;   /* jsr / bsr: pc es la entrada de una rutina */
+    const struct m68k *k = &c->m->cpu; uint32_t sp = k->a[7];
+    while (c->ded_np && c->ded_pila[c->ded_np - 1].sp <= sp) c->ded_np--;   /* las que ya volvieron */
+    if (c->ded_np < DED_PILA) { c->ded_pila[c->ded_np].e = pc; c->ded_pila[c->ded_np].sp = sp; c->ded_np++; }
+    for (int r = 0; r < 7; r++) { uint32_t v = k->a[r] & 0xFFFFFFu; if (v >= 0x200 && v < c->n && !bit(c->ini, v & ~1u)) ded_apunta(c, pc, v, r); }
+}
+static void ded_lee(void *ctx, uint32_t dir)
+{
+    struct cap *c = (struct cap *)ctx;
+    if (dir >= c->n) return;
+    if (c->sb_on) {                                                     /* en la copia: que paginas de 256 bytes desde x se leen */
+        if (dir >= c->sb_x && dir - c->sb_x < 1024u * 256u) { uint32_t o = dir - c->sb_x; pon_bit(c->sb_pag, o >> 8); if ((o & 255) + 1 > c->sb_ult[o >> 8]) c->sb_ult[o >> 8] = (uint16_t)((o & 255) + 1); }
+        return;
+    }
+    uint32_t sp = c->m->cpu.a[7];
+    while (c->ded_np && c->ded_pila[c->ded_np - 1].sp < sp) c->ded_np--;
+    uint32_t *L = c->ded_lect + (dir >> 6) * 4;
+    for (uint32_t k = 0; k < 4; k++) L[k] = k < c->ded_np ? c->ded_pila[c->ded_np - 1 - k].e + 1 : 0;
+}
+static int sb_esc(void *ctx, uint32_t dir, uint8_t v, uint32_t pc)
+{
+    (void)v; (void)pc;
+    struct cap *c = (struct cap *)ctx;
+    if (dir < 0x10000u && !(dir <= (c->sb_sp & 0xFFFFu) + 4 && dir + 4096 > (c->sb_sp & 0xFFFFu))) { pon_bit(c->sb_esc, dir); c->sb_nesc++; }   /* la pila no cuenta */
+    return 0;
+}
+static void sb_dato(void *ctx, uint16_t v)
+{
+    struct cap *c = (struct cap *)ctx;
+    if (c->sb_ndato + 2 <= DED_SAL) { c->sb_out[c->sb_ndato] = (uint8_t)(v >> 8); c->sb_out[c->sb_ndato + 1] = (uint8_t)v; }
+    c->sb_ndato += 2;
+}
+/* Llama a la rutina de la receta con el registro apuntando a x, en la copia de la consola. Lo que da queda en c->sb_out (c->sb_nout
+ * bytes: lo escrito por el puerto de datos del VDP o el trozo mas largo escrito en la RAM) y devuelve los bytes de la ROM leidos
+ * seguidos desde x; 0 si no vuelve, se cuelga o no da nada. */
+static uint32_t sb_llama(struct cap *c, const struct ded_rec *q, uint32_t x)
+{
+    struct md *s = c->sb;
+    if (!s || !c->sb_est || c->ded_pruebas >= DED_PRUEBAS) return 0;
+    c->ded_pruebas++;
+    if (md_estado_carga(s, c->sb_est, c->tam_est)) return 0;
+    uint32_t sp = q->a[7] & 0xFFFFFFu;
+    if (sp < 0xE00000u || (sp & 1)) return 0;
+    struct m68k *k = &s->cpu;
+    for (int j = 0; j < 8; j++) { k->d[j] = q->d[j]; k->a[j] = q->a[j]; }
+    k->a[q->r] = x;
+    m68k_pon_sr(k, 0x2700); k->a[7] = sp; k->ipl = 0; k->parado = 0; k->pc = q->e;
+    for (int b = 0; b < 4; b++) s->ram[(sp + (uint32_t)b) & 0xFFFF] = (uint8_t)(DED_SENT >> (24 - 8 * b));
+    dzero(c->sb_esc, 65536 / 8); dzero(c->sb_pag, 1024 / 8); dzero(c->sb_ult, 1024 * 2);
+    c->sb_ndato = 0; c->sb_nout = 0; c->sb_nesc = 0; c->sb_x = x; c->sb_sp = sp; c->sb_on = 1;
+    s->deco_traza = 0; s->deco_oye = 0; s->deco_esc = sb_esc; s->deco_dato = sb_dato; s->deco_lee = ded_lee; s->deco_ctx = c;
+    uint32_t i = 0;
+    for (; i < DED_LIM; i++) {
+        if ((k->pc & 0xFFFFFFu) == DED_SENT) break;
+        if (k->doble_fallo || k->parado || c->sb_ndato > DED_SAL) break;
+        if (i == 300000u && !c->sb_nesc && !c->sb_ndato) break;            /* sin escribir nada: no esta descomprimiendo */
+        m68k_paso(k);
+    }
+    c->sb_on = 0;
+    s->deco_esc = 0; s->deco_dato = 0; s->deco_lee = 0;
+    if ((k->pc & 0xFFFFFFu) != DED_SENT) return 0;
+    if (c->sb_ndato >= 64 && c->sb_ndato <= DED_SAL) c->sb_nout = c->sb_ndato;
+    else {                                                              /* lo escrito en la RAM: el trozo seguido mas largo */
+        uint32_t mi = 0, mn = 0;
+        for (uint32_t a = 0; a < 65536; ) {
+            if (!bit(c->sb_esc, a)) { a++; continue; }
+            uint32_t b = a, f = a; while (b < 65536 && (bit(c->sb_esc, b) || (b + 1 < 65536 && bit(c->sb_esc, b + 1)))) { if (bit(c->sb_esc, b)) f = b; b++; }
+            if (f + 1 - a > mn) { mn = f + 1 - a; mi = a; }
+            a = b;
+        }
+        if (mn < 64) return 0;
+        dmov(c->sb_out, s->ram + mi, mn); c->sb_nout = mn;
+    }
+    uint32_t pg = 0; while (pg < 1024 && bit(c->sb_pag, pg)) pg++;     /* las paginas seguidas desde x; de la ultima, hasta lo ultimo leido */
+    return pg ? (pg - 1) * 256u + c->sb_ult[pg - 1] : 0;
+}
+
 #define NADA 0xFFFFFFFFu
 struct mc { struct cap *c; uint8_t *codigo, *dentro, *etiq, *en_rg; uint32_t *pila, np, cap; };
 static int libre(struct mc *q, uint32_t o, uint32_t l)
@@ -763,6 +905,14 @@ static int hace_codigo(struct cap *c, struct region *rg, uint32_t nr, struct mfs
                     tx_pon(&t, q->tipo == RG_NEM ? "    ; gr\303\241ficos comprimidos (Nemesis): el PNG es lo que sale al descomprimir\n" : "    ; gr\303\241ficos comprimidos (Kosinski): el PNG es lo que sale al descomprimir\n");
                     tx_pon(&t, "    incpng \""); tx_pon(&t, q->archivo); tx_pon(&t, q->tipo == RG_NEM ? "\", nemesis, " : "\", kosinski, ");
                     tx_num(&t, q->len); tx_pon(&t, ", "); tx_num(&t, q->ntejas); tx_pon(&t, ", "); tx_num(&t, q->desde); tx_c(&t, '\n'); }
+                else if (q->tipo == RG_JUEGO) {                              /* SOMA_898_DECO_TABLAS */
+                    tx_pon(&t, "    ; gr\303\241ficos con la compresi\303\263n propia del juego (los descomprime su rutina $");
+                    tx_hex(&t, c->ded_rec[c->ded_rc[q->rc].rec].e, 6); tx_pon(&t, "): el PNG es lo que sale");
+                    if (q->sal) { tx_pon(&t, "\n    ; (desde el byte "); tx_num(&t, q->sal); tx_pon(&t, " de lo descomprimido: delante va otra cosa, como un mapa de tiles)"); }
+                    tx_pon(&t, ". Se ve y se\n");
+                    tx_pon(&t, "    ; puede copiar, pero esta compresi\303\263n a\303\272n no se sabe rehacer: si lo cambias, no se monta\n");
+                    tx_pon(&t, "    incpng \""); tx_pon(&t, q->archivo); tx_pon(&t, "\", juego, "); tx_num(&t, q->len); tx_pon(&t, ", "); tx_num(&t, q->ntejas);
+                    tx_pon(&t, ", "); tx_num(&t, q->desde); tx_pon(&t, ", $"); tx_hex(&t, q->h, 8); tx_c(&t, '\n'); }
                 else { tx_pon(&t, "    incpal \""); tx_pon(&t, q->archivo); tx_pon(&t, "\", 16\n"); }
                 cob[a * COB_N + (q->tipo != RG_PAL ? COB_GRAF : COB_OTRO)] += q->len;
                 o += q->len; hasta = o; ir++; continue;
@@ -1120,6 +1270,18 @@ static void libera_cap(struct cap *c)
     if (c->ti_vram) deco_free(c->ti_vram);
     if (c->ti_cram) deco_free(c->ti_cram);
     if (c->ti_reg) deco_free(c->ti_reg);
+    if (c->ded_pila) deco_free(c->ded_pila);                             /* SOMA_898_DECO_TABLAS */
+    if (c->ded_lect) deco_free(c->ded_lect);
+    if (c->ded_rec) deco_free(c->ded_rec);
+    if (c->ded_rh) deco_free(c->ded_rh);
+    c->ded_pila = 0; c->ded_lect = 0; c->ded_rec = 0; c->ded_rh = 0;
+    if (c->sb) deco_free(c->sb);
+    if (c->sb_est) deco_free(c->sb_est);
+    if (c->sb_esc) deco_free(c->sb_esc);
+    if (c->sb_pag) deco_free(c->sb_pag);
+    if (c->sb_ult) deco_free(c->sb_ult);
+    if (c->sb_out) deco_free(c->sb_out);
+    c->sb = 0; c->sb_est = 0; c->sb_esc = 0; c->sb_pag = 0; c->sb_ult = 0; c->sb_out = 0;
     c->ti_ram = c->ti_vram = c->ti_cram = c->ti_reg = 0;
     if (c->buz) { deco_free(c->buz); c->buz = 0; }
     for (uint32_t i = 0; i < SNAP_N; i++) if (c->snap[i]) { deco_free(c->snap[i]); c->snap[i] = 0; }
@@ -1237,7 +1399,7 @@ static uint32_t origen_informe(struct cap *c, const struct region *rg, uint32_t 
         if (t->o_tipo == OR_TAL) { c->or_tal++; continue; }
         if (t->o_tipo != OR_DERIV) { if (t->off < 0 && t->off != -2) c->or_nada++; continue; }
         int conocido = t->off == -2;
-        for (uint32_t k = 0; k < nr && !conocido; k++) if ((rg[k].tipo == RG_NEM || rg[k].tipo == RG_KOS) && t->o_lo + 64 >= rg[k].off && t->o_hi < rg[k].off + rg[k].len + 64) conocido = 1;
+        for (uint32_t k = 0; k < nr && !conocido; k++) if ((rg[k].tipo == RG_NEM || rg[k].tipo == RG_KOS || rg[k].tipo == RG_JUEGO) && t->o_lo + 64 >= rg[k].off && t->o_hi < rg[k].off + rg[k].len + 64) conocido = 1;   /* SOMA_898 */
         if (conocido) { c->or_comp++; continue; }
         if (t->off >= 0) { c->or_tal++; continue; }                     /* esta tal cual (otra copia) */
         c->or_desc++;
@@ -1316,6 +1478,184 @@ static uint32_t busca_comprimidos(struct cap *c, const uint8_t *ocupa0, struct r
     }
     if (nuevas) for (uint32_t a = 1; a < nr; a++) { struct region t = rg[a]; uint32_t b = a; while (b > 0 && rg[b - 1].off > t.off) { rg[b] = rg[b - 1]; b--; } rg[b] = t; }
     deco_free(ocupa); deco_free(o);
+    return nr;
+}
+/* ---------------------------------------------------------------- SOMA_898_DECO_TABLAS: deducir los trozos que no se vieron */
+static int puntero_ok(const struct cap *c, const uint8_t *ocupa, uint32_t v) { return v >= 0x200 && v < c->n && !bit(ocupa, v) && !bit(c->ini, v & ~1u); }
+static uint32_t cand_pon(uint32_t *cd, uint32_t nc, uint32_t cap, uint32_t v) { for (uint32_t i = 0; i < nc; i++) if (cd[i] == v) return nc; if (nc < cap) cd[nc++] = v; return nc; }
+/* las direcciones hermanas de v: las tablas de la ROM donde esta v (de 4 a 16 bytes por entrada, la que deje mas seguidas) y los
+ * lea (xxx).l / movea.l #xxx / lea xxx(pc) al mismo registro en el codigo */
+static uint32_t candidatos(const struct cap *c, const uint8_t *ocupa, uint32_t v, int r, uint32_t *cd, uint32_t cap)
+{
+    uint32_t nc = 0;
+    nc = cand_pon(cd, nc, cap, v);
+    for (uint32_t p = 0; p + 4 <= c->n && nc < cap; p += 2) {
+        if (be32(c->rom + p) != v) continue;
+        static const uint32_t PASOS[] = { 4, 6, 8, 10, 12, 16 };
+        uint32_t mejor = 0, mpaso = 4, mini = p;
+        for (uint32_t z = 0; z < sizeof PASOS / sizeof PASOS[0]; z++) {
+            uint32_t s_ = PASOS[z], ini = p, fin = p;
+            while (ini >= s_ && ini - s_ >= 0x200 && puntero_ok(c, ocupa, be32(c->rom + ini - s_) & 0xFFFFFFu) && be32(c->rom + ini - s_) < 0x1000000u && (p - ini) / s_ < 256) ini -= s_;
+            while (fin + s_ + 4 <= c->n && puntero_ok(c, ocupa, be32(c->rom + fin + s_) & 0xFFFFFFu) && be32(c->rom + fin + s_) < 0x1000000u && (fin - p) / s_ < 256) fin += s_;
+            uint32_t k = (fin - ini) / s_ + 1;
+            if (k > mejor) { mejor = k; mpaso = s_; mini = ini; }
+        }
+        if (mejor >= 2) for (uint32_t k = 0; k < mejor && nc < cap; k++) nc = cand_pon(cd, nc, cap, be32(c->rom + mini + k * mpaso) & 0xFFFFFFu);
+    }
+    for (uint32_t p = 0x200; p + 6 <= c->n && nc < cap; p += 2) {
+        /* en toda la ROM: tambien el codigo al que no llego ni el analisis (lo que no sea, lo descarta la prueba) */
+        uint16_t op = be16(c->rom + p); uint32_t x;
+        if (op == (uint16_t)(0x41F9 | r << 9) || op == (uint16_t)(0x207C | r << 9)) x = be32(c->rom + p + 2) & 0xFFFFFFu;
+        else if (op == (uint16_t)(0x41FA | r << 9)) x = (p + 2 + (uint32_t)(int32_t)(int16_t)be16(c->rom + p + 2)) & 0xFFFFFFu;
+        else continue;
+        if (puntero_ok(c, ocupa, x)) nc = cand_pon(cd, nc, cap, x);
+    }
+    return nc;
+}
+/* cuantos de los tiles que da la copia se vieron en pantalla (de 4 en 4 para no tardar) */
+static uint32_t vistos_en(const struct cap *c, const uint8_t *o, uint32_t n, uint32_t *tot)
+{
+    uint32_t si = 0, k = 0;
+    for (uint32_t a = 0; a + 32 <= n; a += 32, k++) {
+        uint32_t h = fnv(o + a, 32), i = h & (c->tvh_cap - 1);
+        while (c->tvh[i]) { const struct tv *t = &c->tv[c->tvh[i] - 1]; if (t->h == h) { int ig = 1; for (int z = 0; z < 32; z++) if (t->b[z] != o[a + (uint32_t)z]) { ig = 0; break; } if (ig) { si++; break; } } i = (i + 1) & (c->tvh_cap - 1); }
+    }
+    *tot = k;
+    return si;
+}
+/* lo descomprimido puede llevar otras cosas (un mapa de tiles delante, como el fondo de niebla de Dragon's Castle): el tramo seguido
+ * mas largo con forma de tiles (de 32 en 32, desde cualquier par de bytes; hasta 1 de cada 8 que no lo parezca). 0 si no hay 8 */
+static int parece_t(const uint8_t *b) { for (int k = 1; k < 32; k++) if (b[k] != b[0]) return teja_parece4(b); return -1; }   /* un tile liso: ni si ni no */
+static uint32_t tramo_tejas(const uint8_t *o, uint32_t n, uint32_t *ini)
+{
+    /* primero, los que llegan justo hasta el final (lo normal: el mapa delante y los tiles detras), contando hacia atras */
+    if (n >= 256 && n % 2 == 0) {
+        uint32_t k = n / 32, a = n % 32, si = 0, no = 0, ult = k;        /* ult: la primera (desde el final) que lo parece */
+        while (k > 0) {
+            int v = parece_t(o + a + (k - 1) * 32);
+            if (v == 1) { si++; ult = k - 1; } else if (v == 0) no++;
+            if (no * 8 > si + no + 8) break;
+            k--;
+        }
+        if (si >= 8 && (n - a) / 32 - ult >= 8) {
+            uint32_t u = ult; while (u > 0 && ult - u < 4 && parece_t(o + a + (u - 1) * 32) < 0) u--;   /* los casi vacios de delante (el tile 0 en blanco) */
+            if (u == 0 || parece_t(o + a + (u - 1) * 32) == 0) ult = u;                                 /* si detras empieza otra cosa */
+            *ini = a + ult * 32; return (n - a) / 32 - ult;
+        }
+    }
+    uint32_t mejor = 0;
+    for (uint32_t a = 0; a < 32 && a + 256 <= n; a += 2) {
+        uint32_t k0 = 0, si = 0, no = 0, ult = 0;                          /* desde la teja k0; ult: la ultima que lo parece */
+        for (uint32_t k = 0; a + (k + 1) * 32 <= n; k++) {
+            int v = parece_t(o + a + k * 32);
+            if (v == 1) { si++; ult = k + 1; }
+            else if (v == 0) no++;
+            if (no * 8 > si + no + 8) { k0 = k + 1; si = no = 0; ult = k + 1; continue; }
+            if (ult > k0 && ult - k0 > mejor && si >= 8) { mejor = ult - k0; *ini = a + k0 * 32; }
+        }
+    }
+    return mejor;
+}
+static uint32_t deduce_tablas(struct cap *c, const uint8_t *ocupa, struct region *rg, uint32_t nr, uint32_t maxr)
+{
+    c->ded_nrc = c->ded_bloques = c->ded_tejas = c->ded_datos = c->ded_vistos = c->ded_bytes = c->ded_pruebas = 0;
+    if (!c->ded_lect || !c->ded_nrec || !c->copia) return nr;
+    /* los trozos que el rastreo vio descomprimir y aun no se saben leer (como en origen_informe) */
+    struct bloque *b = (struct bloque *)deco_alloc(512 * (uint32_t)sizeof *b); uint32_t nb = 0;
+    if (!b) return nr;
+    for (uint32_t i = 0; i < c->ntv; i++) {
+        const struct tv *t = &c->tv[i];
+        if (t->o_tipo != OR_DERIV || t->off >= 0 || t->off == -2) continue;
+        int conocido = 0; for (uint32_t k = 0; k < nr && !conocido; k++) if (rg[k].tipo != RG_PAL && rg[k].tipo != RG_GRAF && t->o_lo + 64 >= rg[k].off && t->o_hi < rg[k].off + rg[k].len + 64) conocido = 1;
+        if (conocido) continue;
+        uint32_t j = 0; for (; j < nb; j++) if (t->o_lo <= b[j].hi + 256 && b[j].lo <= t->o_hi + 256) break;
+        if (j == nb) { if (nb >= 512) continue; b[nb].lo = t->o_lo; b[nb].hi = t->o_hi; b[nb].tejas = 0; nb++; }
+        if (t->o_lo < b[j].lo) b[j].lo = t->o_lo;
+        if (t->o_hi > b[j].hi) b[j].hi = t->o_hi;
+        b[j].tejas++;
+    }
+    if (!nb) { deco_free(b); return nr; }
+    /* la copia de la consola: el estado del final de la partida */
+    c->sb = (struct md *)deco_alloc((uint32_t)sizeof(struct md)); c->sb_est = (uint8_t *)deco_alloc(c->tam_est);
+    c->sb_esc = (uint8_t *)deco_alloc(65536 / 8); c->sb_pag = (uint8_t *)deco_alloc(1024 / 8); c->sb_ult = (uint16_t *)deco_alloc(1024 * 2); c->sb_out = (uint8_t *)deco_alloc(DED_SAL + 64);
+    uint32_t *cd = (uint32_t *)deco_alloc(1024 * 4);
+    int ok = c->sb && c->sb_est && c->sb_esc && c->sb_pag && c->sb_ult && c->sb_out && cd;
+    if (ok) { dzero(c->sb, sizeof(struct md)); ok = !md_carga(c->sb, c->copia, c->n, -1) && md_estado_guarda(c->m, c->sb_est, c->tam_est); }
+    if (ok && c->ti_ram) md_origen_pon(c->sb, c->ti_ram, c->ti_vram, c->ti_cram, c->ti_reg);   /* para que se vea que lee de la ROM */
+    if (!ok) { deco_free(b); if (cd) deco_free(cd); return nr; }
+    uint32_t nr0 = nr;
+    /* 1. las recetas: entradas de las rutinas que leyeron cada trozo con un registro apuntando dentro (o justo antes): la que da tiles
+     *    que se vieron vale; con una receta ya buena, las demas direcciones que recibio esa rutina en ese registro son semillas */
+    uint32_t *sem = (uint32_t *)deco_alloc(DED_RC * 64 * 4), nsem[DED_RC];
+    if (!sem) { deco_free(b); deco_free(cd); return nr; }
+    for (uint32_t z = 0; z < DED_RC; z++) nsem[z] = 0;
+    for (uint32_t bi = 0; bi < nb; bi++) {
+        uint32_t ent[16], ne = 0;
+        for (uint32_t a = b[bi].lo & ~63u; a <= b[bi].hi; a += 64) for (uint32_t k = 0; k < 4; k++) {
+            uint32_t e = c->ded_lect[(a >> 6) * 4 + k]; if (!e) continue; e--;
+            uint32_t z = 0; for (; z < ne; z++) if (ent[z] == e) break;
+            if (z == ne && ne < 16) ent[ne++] = e;
+        }
+        uint32_t intentos = 0;
+        for (uint32_t i = 0; i < c->ded_nrec && intentos < 24; i++) {
+            const struct ded_rec *q = &c->ded_rec[i];
+            if (q->v > b[bi].hi + 64 || q->v + 512 < b[bi].lo) continue;
+            uint32_t z = 0; for (; z < ne; z++) if (ent[z] == q->e) break;
+            if (z == ne) continue;
+            uint32_t k = 0; for (; k < c->ded_nrc; k++) if (c->ded_rec[c->ded_rc[k].rec].e == q->e && c->ded_rec[c->ded_rc[k].rec].r == q->r) break;
+            if (k == c->ded_nrc) {                                       /* aun no hay receta para esta rutina y registro: se prueba */
+                if (c->ded_nrc >= DED_RC) continue;
+                intentos++;
+                if (!sb_llama(c, q, q->v)) continue;
+                uint32_t tot, vis = vistos_en(c, c->sb_out, c->sb_nout & ~31u, &tot);
+#ifdef DED_DBG
+                fprintf(stderr, "  prueba rutina %06X a%u=%06X: %u bytes, %u tiles, %u vistos\n", q->e, q->r, q->v, c->sb_nout, tot, vis);
+#endif
+                if (!(vis >= 2 || (vis >= 1 && tot <= 2))) continue;  /* no da lo que se vio: no vale */
+                {   uint32_t h1 = fnv(c->sb_out, c->sb_nout), n1 = c->sb_nout;   /* y el registro manda: movido 2 bytes, sale otra cosa */
+                    uint32_t u2 = sb_llama(c, q, q->v + 2);
+                    if (u2 && c->sb_nout == n1 && fnv(c->sb_out, c->sb_nout) == h1) continue; }
+                c->ded_rc[k].rec = i; c->ded_rc[k].lo = b[bi].lo; c->ded_rc[k].hi = b[bi].hi; c->ded_nrc++;
+            }
+            if (nsem[k] < 64) { uint32_t y = 0; for (; y < nsem[k]; y++) if (sem[k * 64 + y] == q->v) break; if (y == nsem[k]) sem[k * 64 + nsem[k]++] = q->v; }
+        }
+    }
+    /* 2. con cada receta: sus semillas y las direcciones hermanas (tablas de la ROM y lea/movea.l del codigo) */
+    for (uint32_t k = 0; k < c->ded_nrc && nr < maxr; k++) {
+        const struct ded_rec *q = &c->ded_rec[c->ded_rc[k].rec];
+        uint32_t nc = 0;
+        for (uint32_t y = 0; y < nsem[k]; y++) nc = cand_pon(cd, nc, 1024, sem[k * 64 + y]);
+        for (uint32_t y = 0; y < nsem[k] && nc < 1024; y++) {
+            uint32_t tmp[256], nt = candidatos(c, ocupa, sem[k * 64 + y], q->r, tmp, 256);
+            for (uint32_t t = 0; t < nt; t++) nc = cand_pon(cd, nc, 1024, tmp[t]);
+        }
+        for (uint32_t i = 0; i < nc && nr < maxr; i++) {
+            uint32_t x = cd[i];
+            int ya = 0; for (uint32_t z = 0; z < nr; z++) if (x >= rg[z].off && x < rg[z].off + rg[z].len) { ya = 1; break; }
+            if (ya) continue;
+            uint32_t usados = sb_llama(c, q, x);
+#ifdef DED_DBG
+            fprintf(stderr, "  candidato %06X: usados %u sale %u ejec %d solapa %d\n", x, usados, c->sb_nout, usados ? ejecutado(c, ocupa, x, usados) : -1, usados ? solapa(rg, nr, x, usados) : -1);
+#endif
+            if (!usados || x + usados > c->n || ejecutado(c, ocupa, x, usados) || solapa(rg, nr, x, usados)) continue;
+            uint32_t n32 = c->sb_nout & ~31u;
+            uint32_t tot_, vis_ = n32 >= 32 ? vistos_en(c, c->sb_out, n32, &tot_) : 0;
+            int semilla = 0; for (uint32_t y = 0; y < nsem[k]; y++) if (sem[k * 64 + y] == x) semilla = 1;
+            uint32_t t0 = 0, nt = n32 / 32;
+            int es_graf = n32 >= 64 && (comp_vale(c->sb_out, n32, 0) || vis_);   /* con forma de tiles, o con tiles que se vieron */
+            if (!es_graf) { uint32_t m_ = tramo_tejas(c->sb_out, c->sb_nout, &t0); if (m_ >= 8 && m_ * 32 * 5 >= c->sb_nout * 2) { es_graf = 1; nt = m_; } else t0 = 0; }
+            if (es_graf) {
+                struct region *r = &rg[nr++]; r->off = x; r->len = usados; r->tipo = RG_JUEGO; r->ntejas = nt; r->desde = 0; r->rc = k; r->sal = t0;
+                r->h = fnv(c->sb_out + t0, nt * 32);
+                nombre_off(r->archivo, sizeof r->archivo, "tiles/juego_", x, ".png");
+                c->ded_bloques++; c->ded_tejas += r->ntejas; c->ded_bytes += usados;
+                if (semilla || vis_) c->ded_vistos++;
+            } else if (c->ded_datos < DED_DAT) { c->ded_dat[c->ded_datos].x = x; c->ded_dat[c->ded_datos].rc = k; c->ded_dat[c->ded_datos].n = usados; c->ded_datos++; }
+        }
+    }
+    deco_free(sem);
+    deco_free(b); deco_free(cd);
+    if (nr > nr0) for (uint32_t a = 1; a < nr; a++) { struct region t = rg[a]; uint32_t k = a; while (k > 0 && rg[k - 1].off > t.off) { rg[k] = rg[k - 1]; k--; } rg[k] = t; }
     return nr;
 }
 static uint32_t parecen_graficos(struct cap *c, const uint8_t *ocupa0, struct region *rg, uint32_t nr, uint32_t maxr)
@@ -1414,15 +1754,17 @@ int deco_md_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
     c->parece_zonas = c->parece_tejas = 0;
     c->n_nem = c->n_kos = c->tejas_comp = c->vistos_comp = 0;
     if (ocupa && intento < 2) nr = busca_comprimidos(c, ocupa, rg, nr, 4096);  /* SOMA_889 */
+    if (ocupa && intento < 2) nr = deduce_tablas(c, ocupa, rg, nr, 4096);      /* SOMA_898_DECO_TABLAS */
     if (ocupa && intento < 2) nr = parecen_graficos(c, ocupa, rg, nr, 4096);   /* SOMA_776 */
     if (ocupa) deco_free(ocupa);
     r->rom_tam = n; r->tiles_vistos = c->ntv; r->sprites = c->nspr; r->fondos = c->nfon; r->paletas = c->npal;
     int fallo = 0;
     const uint32_t *G = grises16();
     /* SOMA_889: los comprimidos, descomprimidos (PNG); sus bytes de verdad, todos seguidos en tiles/comprimidos.bin */
-    uint32_t ncomp = 0; for (uint32_t i = 0; i < nr; i++) if (rg[i].tipo == RG_NEM || rg[i].tipo == RG_KOS) ncomp += rg[i].len;
+    uint32_t ncomp = 0; for (uint32_t i = 0; i < nr; i++) if (rg[i].tipo == RG_NEM || rg[i].tipo == RG_KOS || rg[i].tipo == RG_JUEGO) ncomp += rg[i].len;   /* SOMA_898 */
     uint8_t *cbin = ncomp ? (uint8_t *)deco_alloc(ncomp) : 0, *cdes = ncomp ? (uint8_t *)deco_alloc(COMP_MAX) : 0;
-    uint32_t *chash = 0, chcap = 1; while (chcap < c->tejas_comp * 2 + 2) chcap <<= 1;
+    uint32_t *chash = 0, chcap = 1; while (chcap < (c->tejas_comp + c->ded_tejas) * 2 + 2) chcap <<= 1;
+    c->ded_pruebas = 0;
     if (ncomp) { chash = (uint32_t *)deco_alloc(chcap * 4); if (chash) dzero(chash, chcap * 4); }
     if (ncomp && (!cbin || !cdes || !chash)) fallo = 1;
     uint32_t cpos = 0;
@@ -1439,6 +1781,17 @@ int deco_md_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
             r->graficos++; r->tiles_rom += q->ntejas;
             continue;
         }
+        if (q->tipo == RG_JUEGO) {                                     /* SOMA_898_DECO_TABLAS: lo vuelve a descomprimir el juego */
+            uint32_t tb = q->ntejas * 32;
+            if (!sb_llama(c, &c->ded_rec[c->ded_rc[q->rc].rec], q->off) || c->sb_nout < q->sal + tb || fnv(c->sb_out + q->sal, tb) != q->h) { fallo = 1; break; }
+            uint32_t w, h; uint32_t *px = hoja_hace(TEJA_4BPP, c->sb_out + q->sal, q->ntejas, G, &w, &h);
+            if (!px || mfs_png(m, q->archivo, px, w, h)) fallo = 1;
+            if (px) deco_free(px);
+            dmov(cbin + cpos, rom + q->off, q->len); q->desde = cpos; cpos += q->len;
+            for (uint32_t k = 0; k < q->ntejas; k++) { uint32_t hh = fnv(c->sb_out + q->sal + k * 32, 32) | 1, j = hh & (chcap - 1); while (chash[j] && chash[j] != hh) j = (j + 1) & (chcap - 1); chash[j] = hh; }
+            r->graficos++; r->tiles_rom += q->ntejas;
+            continue;
+        }
         if (q->tipo == RG_GRAF) {
             uint32_t w, h; uint32_t *px = hoja_hace(TEJA_4BPP, rom + q->off, q->ntejas, G, &w, &h);
             if (!px || mfs_png(m, q->archivo, px, w, h)) fallo = 1;
@@ -1451,6 +1804,14 @@ int deco_md_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
             for (int k = 0; k < 16; k++) { uint16_t v = (uint16_t)(rom[q->off + (uint32_t)k * 2] << 8 | rom[q->off + (uint32_t)k * 2 + 1]); tx_c(&t, '$'); tx_hex(&t, v, 4); tx_pon(&t, "    ; #"); tx_hex(&t, rgb9(v) & 0xFFFFFF, 6); tx_c(&t, '\n'); }
             if (mfs_texto(m, q->archivo, &t)) fallo = 1;
         }
+    }
+    for (uint32_t i = 0; i < c->ded_datos && !fallo; i++) {             /* SOMA_898_DECO_TABLAS: los trozos que no son graficos */
+        const struct ded_dato *dd = &c->ded_dat[i];
+        if (!sb_llama(c, &c->ded_rec[c->ded_rc[dd->rc].rec], dd->x)) continue;
+        char ruta[48]; nombre_off(ruta, sizeof ruta, "datos/juego_", dd->x, ".bin");
+        uint8_t *cp = (uint8_t *)deco_alloc(c->sb_nout); if (!cp) { fallo = 1; break; }
+        dmov(cp, c->sb_out, c->sb_nout);
+        if (mfs_pon(m, ruta, cp, c->sb_nout)) fallo = 1;                  /* (mfs_pon se lo queda) */
     }
     if (!fallo && cbin) { if (mfs_pon(m, "tiles/comprimidos.bin", cbin, cpos)) fallo = 1; cbin = 0; }   /* SOMA_889 (mfs_pon se lo queda) */
     if (cbin) deco_free(cbin);
@@ -1524,7 +1885,7 @@ int deco_md_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
         tx_pon(&mapa, "\n# codigo, en este orden\n");
         tx_pon(&mapa, cod.d ? cod.d : ""); tx_libera(&cod);
         tx_pon(&mapa, "# los trozos de la ROM que no son codigo ni datos: desde hasta tipo archivo\n");
-        for (uint32_t i = 0; i < nr; i++) { tx_pon(&mapa, "trozo "); tx_hex(&mapa, rg[i].off, 6); tx_c(&mapa, ' '); tx_hex(&mapa, rg[i].off + rg[i].len, 6); tx_pon(&mapa, rg[i].tipo == RG_GRAF ? " graficos " : " paleta "); tx_pon(&mapa, rg[i].archivo); tx_c(&mapa, '\n'); }
+        for (uint32_t i = 0; i < nr; i++) { tx_pon(&mapa, "trozo "); tx_hex(&mapa, rg[i].off, 6); tx_c(&mapa, ' '); tx_hex(&mapa, rg[i].off + rg[i].len, 6); tx_pon(&mapa, rg[i].tipo == RG_PAL ? " paleta " : " graficos "); tx_pon(&mapa, rg[i].archivo); tx_c(&mapa, '\n'); }
         if (mfs_texto(m, "mapa.txt", &mapa)) fallo = 1;
     }
     if (mapa.d) tx_libera(&mapa);
@@ -1546,6 +1907,13 @@ int deco_md_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
             tx_num(&t, c->or_tal_nuevos); tx_pon(&t, " encontrados solo por el rastreo), "); tx_num(&t, c->or_comp); tx_pon(&t, " de comprimidos que se saben leer, ");
             tx_num(&t, c->or_desc); tx_pon(&t, " de "); tx_num(&t, c->or_bloques_desc); tx_pon(&t, " trozos con una compresi\303\263n que a\303\272n no se sabe leer (tiles/origen.txt), ");
             tx_num(&t, c->or_nada); tx_pon(&t, " hechos por el juego (no vienen de la ROM)\n");
+            if (c->ded_nrc) {                                            /* SOMA_898_DECO_TABLAS */
+                tx_pon(&t, "le\303\255do con el c\303\263digo del juego: "); tx_num(&t, c->ded_nrc); tx_pon(&t, c->ded_nrc == 1 ? " compresi\303\263n propia (su rutina), " : " compresiones propias (sus rutinas), ");
+                tx_num(&t, c->ded_bloques); tx_pon(&t, " trozos de gr\303\241ficos con "); tx_num(&t, c->ded_tejas); tx_pon(&t, " tiles (tiles/juego_*.png); ");
+                tx_num(&t, c->ded_bloques > c->ded_vistos ? c->ded_bloques - c->ded_vistos : 0); tx_pon(&t, " de esos trozos no se vieron al jugar (los dicen las tablas de la ROM)");
+                if (c->ded_datos) { tx_pon(&t, "; y "); tx_num(&t, c->ded_datos); tx_pon(&t, " trozos que no son gr\303\241ficos (niveles, mapas...)"); }
+                tx_c(&t, '\n');
+            }
             uint32_t cg = 0; for (uint32_t i = 0; i < nr; i++) cg += rg[i].len;
             uint32_t pc_ = (uint32_t)((uint64_t)cob_cod * 1000 / n), pg = (uint32_t)((uint64_t)cg * 1000 / n), pd = (uint32_t)((uint64_t)cob_desc * 1000 / n);
             uint32_t pr = pc_ + pg + pd > 1000 ? 0 : 1000 - pc_ - pg - pd;

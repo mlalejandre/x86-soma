@@ -196,6 +196,7 @@ void md_esc16(struct md *m, uint32_t a, uint16_t v)
         switch (a & 0x1C) {
         case 0x00:
             if (m->ti_hay_l2 && vd->ti_np == 0) { vd->ti_pend[0] = m->ti_l2[0]; vd->ti_pend[1] = m->ti_l2[1]; vd->ti_np = 2; m->ti_hay_l2 = 0; }   /* SOMA_896 */
+            if (m->deco_dato) m->deco_dato(m->deco_ctx, v);              /* SOMA_898_DECO_TABLAS */
             vdp_esc_datos(vd, v); break;
         case 0x04: vdp_esc_ctrl(vd, v); break;
         case 0x10: case 0x14: if (m->deco_oye) m->deco_oye(m->deco_ctx, 1, 0, (uint8_t)v, m->mclk_68k); son_psg_esc(&m->son, m->mclk_68k, (uint8_t)v); return;
@@ -249,6 +250,7 @@ static uint32_t ti_mem(void *x, uint32_t a)
     if (a < 0x400000) {
         if (sram_en(m, a)) return 0;
         if (m->hay_ssf2) { uint32_t b = a >> 19; if (b) a = (m->ssf2[b] << 19) | (a & 0x7FFFF); }
+        if (a < m->rom_tam && m->deco_lee) m->deco_lee(m->deco_ctx, a);   /* SOMA_898_DECO_TABLAS */
         return a < m->rom_tam ? a + 1 : 0;
     }
     if (a >= 0xE00000 && m->ti_ram) return m->ti_ram[a & 0xFFFF];

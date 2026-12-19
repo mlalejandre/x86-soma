@@ -6,6 +6,15 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_898_DECO_TABLAS -->
+### El Deconstructor lee la compresión propia de cada juego con el código del juego (898)
+- Para cada trozo comprimido que se vio descomprimir, busca la rutina del juego que lo leyó y la vuelve a llamar en una copia de la
+  consola. Con esa receta lee también los trozos que dicen las tablas de la ROM y el código: fases, personajes y fondos que no se
+  vieron al jugar. Salen como `tiles/juego_*.png`, y lo que no son gráficos como `datos/juego_*.bin`.
+- Con Dragon's Castle y Miniplanets (libres), lo que sale coincide byte a byte con los gráficos sin comprimir de su código fuente.
+  La carpeta sigue dando la misma ROM; un dibujo cambiado aún no se puede montar con esa compresión (el siguiente parche).
+  Ver `docs/PARCHE_898_DECO_TABLAS.md`.
+
 <!-- SOMA_897_VIDEO_ENTERO -->
 ### Los vídeos grabados de la pantalla se reproducen enteros (897)
 - El reproductor se colgaba a mitad de una grabación de la pantalla. Tras un rato sin sonido, el grabador dejaba todo el sonido de
