@@ -156,7 +156,7 @@ static int lib_incorpora(struct libscan *L)
         if (!ya) { g_lib[g_nlib++] = *j; nuevas++; }
     }
     for (; L->ipub < ni; L->ipub++) (void)jtc_anade(L->img[L->ipub], 1);
-    if (nuevas) { g_lib_hecha = 1; g_it_hecho = 0; ++g_ver; }
+    if (nuevas) { g_lib_hecha = 1; ++g_ver; }                           /* SOMA_894: las fichas se rehacen en lib_tick (no cada segundo) */
     return nuevas;
 }
 #ifndef WEB_HOST_TEST
@@ -186,7 +186,15 @@ static void lib_hilo(void *x)
 }
 static void lib_libera(struct libscan *L) { if (!L) return; if (L->j) kfree(L->j); if (L->img) kfree(L->img); if (L->prev) kfree(L->prev); if (L->pidx) kfree(L->pidx); kfree(L); }
 /* empieza a buscar (si no se esta buscando ya); la ventana sigue con lo que tiene */
-static void lib_busca(void)
+static void lib_busca_uno(void);
+static void lib_busca(void)                                              /* SOMA_894: y empezar, tambien uno solo */
+{
+    static volatile int arrancando;
+    if (__atomic_exchange_n(&arrancando, 1, __ATOMIC_ACQUIRE)) return;
+    lib_busca_uno();
+    __atomic_store_n(&arrancando, 0, __ATOMIC_RELEASE);
+}
+static void lib_busca_uno(void)
 {
     if (g_lb_estado) return;
     roms_prepara();                                                      /* SOMA_720_CARPETA_ROMS */
@@ -202,7 +210,20 @@ static void lib_busca(void)
     thread_set_prio(t, PRIO_FONDO);                                      /* SOMA_742: la ventana y el sonido, antes */
 }
 /* en el tick de la ventana (o al esperar): si acabo, la biblioteca nueva. 1 si cambio algo */
+/* SOMA_894_BUSQUEDA_UNA: lib_tick lo llaman el hilo de la ventana de Consolas y la orden de la Terminal ("megadrive roms busca").
+ * Si los dos llegaban a la vez al final de la busqueda, los dos publicaban la misma lista y uno la liberaba mientras el otro la
+ * leia: la lista salia con un numero de juegos sin sentido y el sistema caia. Con la busqueda en segundos (893) pasaba. Ahora lo
+ * hace uno solo; el otro vuelve sin hacer nada. */
+static volatile int g_lb_tick;
+static int lib_tick_uno(void);
 static int lib_tick(void)
+{
+    if (__atomic_exchange_n(&g_lb_tick, 1, __ATOMIC_ACQUIRE)) return 0;
+    int r = lib_tick_uno();
+    __atomic_store_n(&g_lb_tick, 0, __ATOMIC_RELEASE);
+    return r;
+}
+static int lib_tick_uno(void)
 {
     int e = __atomic_load_n(&g_lb_estado, __ATOMIC_ACQUIRE);
     if (e == 1 && g_lb) {                                                /* SOMA_742: mientras busca, cada segundo, lo nuevo a la vista */
@@ -210,6 +231,10 @@ static int lib_tick(void)
         if (ahora - g_lb_mirada < 1000) return 0;
         g_lb_mirada = ahora;
         int nuevas = lib_incorpora(g_lb);
+        /* SOMA_894_BUSQUEDA_UNA: rehacer las fichas de la Juegoteca (el catalogo y todas tus ROM, ordenadas) costaba en el escritorio
+         * hasta 160 ms con 15.000 ROM; mientras se busca, como mucho cada 4 s (y al principio, para que se vea que llegan) */
+        static uint64_t ult_fichas;
+        if (nuevas && (g_nlib <= 300 || ahora - ult_fichas >= 4000)) { g_it_hecho = 0; ult_fichas = ahora; }
         if (nuevas && ahora - g_lb_guardada >= 10000) { g_lb_guardada = ahora; lib_lista_guarda(); }   /* y a la lista, cada 10 s */
         return nuevas > 0;
     }
@@ -232,6 +257,7 @@ static void lib_busca_ya(void)
     lib_busca();
     for (int i = 0; i < 6000 && g_lb_estado == 1; i++) thread_sleep(5);
     (void)lib_tick();
+    for (int i = 0; i < 2000 && g_lb_estado == 2; i++) { thread_sleep(5); (void)lib_tick(); }   /* SOMA_894: si la publicaba la ventana, a que acabe */
 }
 #else
 static void lib_imgs(struct libscan *L, const char *dir, int prof)     /* las pruebas: las caratulas de la carpeta de ROM */

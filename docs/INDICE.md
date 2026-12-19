@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-707 documentos.
+708 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 894 | [La búsqueda de ROM la publica un solo hilo, y la Juegoteca no se rehace cada segundo](PARCHE_894_BUSQUEDA_UNA.md) |
 | 893 | [Buscar un nombre en una carpeta grande ya no la recorre: un índice por carpeta](PARCHE_893_EXFAT_INDICE.md) |
 | 892 | [exFAT lee las carpetas a bloques y las guarda en memoria](PARCHE_892_EXFAT_BLOQUES.md) |
 | 891 | [El cerrojo pasa el turno: el escritorio no se queda esperando a la búsqueda de ROM](PARCHE_891_CERROJO_TURNO.md) |

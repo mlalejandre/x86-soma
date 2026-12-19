@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_894_BUSQUEDA_UNA -->
+### La búsqueda de ROM la publica un solo hilo (894)
+- Con Consolas abierta y buscando desde la Terminal, los dos hilos publicaban la misma lista a la vez y el sistema caía (con la
+  búsqueda en segundos, coincidían). Ahora lo hace uno solo. Mientras se busca, la Juegoteca se rehace como mucho cada 4 s. En
+  QEMU, 15.000 ROM en 25 carpetas se encuentran en 16,5 s.
 <!-- SOMA_893_EXFAT_INDICE -->
 ### Buscar un nombre en una carpeta grande ya no la recorre (893)
 - Cada carpeta en la que se busca tiene un índice de sus nombres (se rehace al crear o borrar). Con 3.000 ROM, cada una cuesta

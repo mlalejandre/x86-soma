@@ -888,6 +888,7 @@ Medir lo que cuesta leer del pendrive: `planificador lectura` (como «Buscar ROM
 El cerrojo pasa el turno al que espera: el escritorio no se queda esperando a la búsqueda de ROM (891); ver `docs/PARCHE_891_CERROJO_TURNO.md`.  <!-- SOMA_891_CERROJO_TURNO -->
 exFAT lee las carpetas a bloques de 32 KiB y las guarda en memoria: buscar ROM, de 5.705 órdenes USB por ROM a 1 (892); ver `docs/PARCHE_892_EXFAT_BLOQUES.md`.  <!-- SOMA_892_EXFAT_BLOQUES -->
 Buscar un nombre en una carpeta grande ya no la recorre: un índice por carpeta; 3.000 ROM en 2,5 s (893); ver `docs/PARCHE_893_EXFAT_INDICE.md`.  <!-- SOMA_893_EXFAT_INDICE -->
+La búsqueda de ROM la publica un solo hilo (antes, con Consolas abierta y la Terminal, podía caer); 15.000 ROM en 16,5 s (894); ver `docs/PARCHE_894_BUSQUEDA_UNA.md`.  <!-- SOMA_894_BUSQUEDA_UNA -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->
