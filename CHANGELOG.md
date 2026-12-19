@@ -6,6 +6,10 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_893_EXFAT_INDICE -->
+### Buscar un nombre en una carpeta grande ya no la recorre (893)
+- Cada carpeta en la que se busca tiene un índice de sus nombres (se rehace al crear o borrar). Con 3.000 ROM, cada una cuesta
+  0,3 ms en vez de 46; una búsqueda de verdad de 3.000 ROM en QEMU, 2,5 s, sin que el escritorio pase de 100 ms por vuelta.
 <!-- SOMA_892_EXFAT_BLOQUES -->
 ### exFAT lee las carpetas a bloques y las guarda en memoria (892)
 - Las carpetas y la FAT de Mi unidad y de `/modelos` se leen a bloques de 32 KiB y se guardan (hasta 8 MiB por unidad). Buscar

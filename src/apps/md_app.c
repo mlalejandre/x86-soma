@@ -1325,7 +1325,7 @@ static void lib_anade_en(struct libscan *L, const char *r, uint64_t tam, int big
             struct juego *j = &LJ[*LN]; *j = *p; j->cat = (int16_t)jt_busca(j->jt, r); j->cov = -1; j->cov_ver = 0;
             lib_cuenta(LN);
 #ifndef WEB_HOST_TEST
-            if (!(*LN & 7)) thread_sleep(1);                             /* (y cada 8, un respiro) */
+            if (!(*LN & 63)) thread_sleep(1); else thread_preempt_point();   /* (y cada 64, un respiro; SOMA_893: antes cada 8) */
 #endif
             return;
         }
@@ -1365,7 +1365,10 @@ anade:;
     j->cov = -1; j->cov_ver = 0;
     if (L) lib_cuenta(LN); else (*LN)++;
 #ifndef WEB_HOST_TEST
-    if (L) thread_sleep(2);                                              /* SOMA_742: tras leer una ROM nueva, un respiro para el pendrive y la ventana */
+    /* SOMA_893_EXFAT_INDICE: antes, 2 ms de respiro tras cada ROM nueva (15.000 ROM: mas de medio minuto solo durmiendo). Con el
+     * cerrojo que pasa el turno (891) y el hilo de la busqueda en PRIO_FONDO, basta ceder cuando vence la rodaja y un respiro corto
+     * cada 32 */
+    if (L) { if (!(*LN & 31)) thread_sleep(1); else thread_preempt_point(); }
 #endif
 }
 #define lib_anade(r, t, b) lib_anade_en(0, r, t, b)

@@ -78,6 +78,13 @@ void unid_bloques(int u, uint32_t *aciertos, uint32_t *leidos, uint32_t *bloques
     if (!unid_activa(u)) return;
     lk(); exfat_bloques(&g_vol[u], aciertos, leidos, bloques); ulk();
 }
+void unid_indices(int u, uint32_t *hechos, uint32_t *respuestas)   /* SOMA_893_EXFAT_INDICE */
+{
+    if (hechos) *hechos = 0;
+    if (respuestas) *respuestas = 0;
+    if (!unid_activa(u)) return;
+    lk(); exfat_indices(&g_vol[u], hechos, respuestas); ulk();
+}
 int unid_activa(int u) { return u >= 0 && u < UNID_N && g_on[u]; }
 const char *unid_nombre(int u) { return u == UNID_USUARIO ? "usuario" : u == UNID_MODELOS ? "modelos" : u >= UNID_EXT0 && u < UNID_N && g_ext[u][0] ? g_ext[u] : "?"; }
 int unid_info(int u, uint64_t *libre, uint64_t *total, char *etiqueta, uint32_t cap)

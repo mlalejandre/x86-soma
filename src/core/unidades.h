@@ -41,6 +41,7 @@ int  unid_activa(int u);
 const char *unid_nombre(int u);                                          /* "usuario" / "modelos" */
 int  unid_info(int u, uint64_t *libre, uint64_t *total, char *etiqueta, uint32_t cap);
 void unid_bloques(int u, uint32_t *aciertos, uint32_t *leidos, uint32_t *bloques);   /* SOMA_892_EXFAT_BLOQUES */
+void unid_indices(int u, uint32_t *hechos, uint32_t *respuestas);                    /* SOMA_893_EXFAT_INDICE */
 
 /* ---- rutas del VFS: "/usuario", "/usuario/...", "/modelos/..." -> la unidad (o -1). *resto = la ruta dentro ("/..."). */
 int  unid_ruta(const char *ruta, const char **resto);

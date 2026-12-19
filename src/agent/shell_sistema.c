@@ -924,7 +924,10 @@ static void lr_usb(char *o, uint32_t cap, uint32_t *p)
         if (!bl) continue;
         soma_str_put(o, cap, p, u ? "  carpetas y FAT de /modelos en memoria: " : "  carpetas y FAT de Mi unidad en memoria: ");
         soma_str_put_dec(o, cap, p, ac); soma_str_put(o, cap, p, " sectores servidos desde memoria, "); soma_str_put_dec(o, cap, p, le);
-        soma_str_put(o, cap, p, " bloques de 32 KiB leidos (caben "); soma_str_put_dec(o, cap, p, bl); soma_str_put(o, cap, p, ")\n");
+        soma_str_put(o, cap, p, " bloques de 32 KiB leidos (caben "); soma_str_put_dec(o, cap, p, bl); soma_str_put(o, cap, p, ")");
+        uint32_t ih = 0, ir = 0; unid_indices(un, &ih, &ir);      /* SOMA_893_EXFAT_INDICE */
+        soma_str_put(o, cap, p, "; nombres buscados por indice: "); soma_str_put_dec(o, cap, p, ir);
+        soma_str_put(o, cap, p, " (indices de carpeta hechos: "); soma_str_put_dec(o, cap, p, ih); soma_str_put(o, cap, p, ")\n");
     }
 }
 static void lr_cero(void) { xhci_msc_cuentas_cero(); usbdisk_cerrojos_cero(); }

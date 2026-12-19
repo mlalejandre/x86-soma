@@ -400,6 +400,87 @@ static int read_set(struct dit *it, const uint8_t e0[32], const struct dpos *p0,
     return 1;
 }
 
+/* SOMA_893_EXFAT_INDICE ------------------------------------------------------------------------------------------------------
+ * Antes, buscar un nombre recorria la carpeta desde el principio hasta encontrarlo, y si no estaba (las caratulas que no existen),
+ * entera: con los bloques del 892 ya no se lee del pendrive, pero con miles de ROM seguian siendo milisegundos de CPU por nombre y
+ * el cerrojo de las unidades tomado mientras. Ahora, la primera busqueda en una carpeta la recorre una vez y apunta de cada nombre
+ * un hash (sin mayusculas) y donde empieza su juego de entradas; las siguientes miran solo los de ese hash. Crear o borrar en
+ * cualquier carpeta (create_set y delete_set, por donde pasan tambien renombrar y las carpetas nuevas) deja todos los indices sin
+ * valor: la siguiente busqueda los rehace. Cambiar el tamano o la fecha de un archivo no mueve sus entradas: el indice sigue. */
+static uint32_t nh32(const struct exfat_vol *v, const uint16_t *u, uint32_t n)
+{
+    uint32_t h = 2166136261u;
+    for (uint32_t i = 0; i < n; i++) { uint16_t c = up(v, u[i]); h = (h ^ (c & 0xFF)) * 16777619u; h = (h ^ (c >> 8)) * 16777619u; }
+    return h;
+}
+static void dix_alloc(struct exfat_vol *v)
+{
+    v->dix = (struct exfat_dix *)v->io.alloc(EXFAT_DIX_N * (uint32_t)sizeof(struct exfat_dix));
+    if (v->dix) mset(v->dix, 0, EXFAT_DIX_N * (uint32_t)sizeof(struct exfat_dix));
+    v->dix_gen = 1;
+}
+static void dix_suelta(struct exfat_vol *v, struct exfat_dix *x)
+{
+    if (x->e && v->io.free) v->io.free(x->e);
+    if (x->tab && v->io.free) v->io.free(x->tab);
+    x->e = 0; x->tab = 0; x->n = 0; x->first = 0; x->gen = 0;
+}
+static void dix_free(struct exfat_vol *v)
+{
+    if (!v->dix) return;
+    for (int i = 0; i < EXFAT_DIX_N; i++) dix_suelta(v, &v->dix[i]);
+    if (v->io.free) v->io.free(v->dix);
+    v->dix = 0;
+}
+static void dix_olvida(struct exfat_vol *v) { v->dix_gen++; }
+static int read_set(struct dit *it, const uint8_t e0[32], const struct dpos *p0, struct node *n, uint16_t *name, uint32_t *nlen);
+static uint16_t g_dixn[256];
+static struct node g_dixnode;
+/* el indice de la carpeta d (lo hace si no lo hay o ya no vale); 0 si no se pudo (entonces se busca como antes) */
+static struct exfat_dix *dix_de(struct exfat_vol *v, const struct node *d)
+{
+    if (!v->dix || d->root) return 0;
+    struct exfat_dix *x = 0; int libre = 0;
+    for (int i = 0; i < EXFAT_DIX_N; i++) {
+        if (v->dix[i].e && v->dix[i].first == d->first) { x = &v->dix[i]; break; }
+        if (v->dix[i].uso < v->dix[libre].uso) libre = i;
+    }
+    if (x && x->gen == v->dix_gen) { x->uso = ++v->dix_t; return x; }
+    if (!x) x = &v->dix[libre];
+    dix_suelta(v, x);
+    /* contar (cuantos juegos hay, como mucho) y luego llenar */
+    uint32_t cap = (uint32_t)(d->size / 64u) + 4u;                      /* un juego ocupa al menos 2 entradas de 32 bytes */
+    if (cap > 0x200000u) return 0;
+    x->e = (struct exfat_dixe *)v->io.alloc(cap * (uint32_t)sizeof(struct exfat_dixe));
+    if (!x->e) return 0;
+    struct dit it; dit_start(&it, v, d);
+    uint8_t e[32]; struct dpos p; uint32_t n = 0;
+    for (;;) {
+        struct dit antes = it;
+        int r = dit_next(&it, e, &p); if (r < 0) { dix_suelta(v, x); return 0; } if (!r || e[0] == 0x00) break;
+        if (e[0] != 0x85) continue;
+        uint32_t ln = 0;
+        r = read_set(&it, e, &p, &g_dixnode, g_dixn, &ln); if (r < 0) { dix_suelta(v, x); return 0; }
+        if (!r) continue;
+        if (n >= cap) { dix_suelta(v, x); return 0; }
+        struct exfat_dixe *q = &x->e[n++];
+        q->h = nh32(v, g_dixn, ln); q->cl = antes.cl; q->idx = antes.idx; q->sec = (uint16_t)antes.sec; q->ent = (uint8_t)antes.ent; q->pad = 0;
+    }
+    uint32_t tc = 16; while (tc < n * 2u) tc <<= 1;
+    x->tab = (int32_t *)v->io.alloc(tc * 4u);
+    if (!x->tab) { dix_suelta(v, x); return 0; }
+    for (uint32_t i = 0; i < tc; i++) x->tab[i] = -1;
+    for (uint32_t i = 0; i < n; i++) { uint32_t k = x->e[i].h & (tc - 1); while (x->tab[k] >= 0) k = (k + 1) & (tc - 1); x->tab[k] = (int32_t)i; }
+    x->tcap = tc; x->n = n; x->first = d->first; x->gen = v->dix_gen; x->uso = ++v->dix_t;
+    v->dix_hechos++;
+    return x;
+}
+void exfat_indices(const struct exfat_vol *v, uint32_t *hechos, uint32_t *respuestas)
+{
+    if (hechos) *hechos = v ? v->dix_hechos : 0;
+    if (respuestas) *respuestas = v ? v->dix_respuestas : 0;
+}
+
 static int name_eq(const struct exfat_vol *v, const uint16_t *a, uint32_t na, const uint16_t *b, uint32_t nb)
 {
     if (na != nb) return 0;
@@ -412,6 +493,25 @@ static int lookup(struct exfat_vol *v, const struct node *d, const uint16_t *nam
 {
     if (!(d->attr & 0x10) && !d->root) return EXFAT_E_NOTDIR;
     uint16_t h = name_hash(v, name, nl);
+    struct exfat_dix *x = dix_de(v, d);                               /* SOMA_893_EXFAT_INDICE */
+    if (x) {
+        uint32_t h32 = nh32(v, name, nl);
+        int raro = 0;
+        for (uint32_t k = h32 & (x->tcap - 1); x->tab[k] >= 0; k = (k + 1) & (x->tcap - 1)) {
+            const struct exfat_dixe *q = &x->e[x->tab[k]];
+            if (q->h != h32) continue;
+            struct dit it; dit_start(&it, v, d);
+            it.cl = q->cl; it.idx = q->idx; it.sec = q->sec; it.ent = q->ent; it.done = 0;
+            uint8_t e[32]; struct dpos p; uint32_t ln = 0;
+            int r = dit_next(&it, e, &p); if (r < 0) return r;
+            if (!r || e[0] != 0x85) { raro = 1; break; }
+            r = read_set(&it, e, &p, out, g_nbuf, &ln); if (r < 0) return r;
+            if (!r) { raro = 1; break; }
+            if (le16(out->set + 32 + 4) == h && name_eq(v, g_nbuf, ln, name, nl)) { v->dix_respuestas++; return 0; }
+        }
+        if (!raro) { v->dix_respuestas++; return EXFAT_E_NOENT; }
+        x->gen = 0;                                                     /* no cuadra con el disco: se busca como antes y se rehara */
+    }
     struct dit it; dit_start(&it, v, d);
     uint8_t e[32]; struct dpos p;
     for (;;) {
@@ -669,12 +769,14 @@ static int create_set(struct exfat_vol *v, struct node *d, const uint16_t *name,
     }
     n->cnt = cnt; n->attr = attr; n->first = first; n->size = n->valid = size; n->nofat = nofat && first; n->root = 0;
     set_finish(n);
+    dix_olvida(v);                                                    /* SOMA_893: un nombre nuevo: los indices ya no estan completos */
     int r = find_slots(v, d, cnt, n->pos); if (r) return r;
     return write_set(v, n);
 }
 static int delete_set(struct exfat_vol *v, struct node *n)
 {
     if (!n->cnt) return EXFAT_E_UNSUP;
+    dix_olvida(v);                                                    /* SOMA_893 */
     for (int i = 0; i < n->cnt; i++) n->set[i * 32] &= 0x7F;
     return write_set(v, n);
 }
@@ -898,6 +1000,7 @@ static void umount_mem(struct exfat_vol *v)
     if (v->upcase && v->io.free) v->io.free(v->upcase);
     v->bitmap = 0; v->upcase = 0;
     bc_free(v);                                                       /* SOMA_892 */
+    dix_free(v);                                                      /* SOMA_893 */
 }
 void exfat_umount(struct exfat_vol *v) { umount_mem(v); }
 int exfat_mount(struct exfat_vol *v, const struct exfat_io *io, uint64_t part_lba, uint64_t part_sectors)
@@ -982,6 +1085,7 @@ int exfat_mount(struct exfat_vol *v, const struct exfat_io *io, uint64_t part_lb
     }
     v->writable = io->write != 0 && v->nfats == 1 && !(flags & 4);
     bc_alloc(v);                                                      /* SOMA_892: desde aqui, carpetas y FAT a bloques */
+    dix_alloc(v);                                                     /* SOMA_893: y los indices de las carpetas */
     return 0;
 }
 

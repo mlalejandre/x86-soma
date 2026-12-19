@@ -60,7 +60,16 @@ struct exfat_vol {
      * bc_n bloques, 4 asociativos, el menos usado fuera). 0 si no hubo memoria: entonces un sector cada vez, como antes. */
     struct exfat_bc *bc; uint8_t *bcdat; uint32_t bc_n, bc_t;
     uint32_t bc_aciertos, bc_fallos;                                       /* para medir (exfat_bloques) */
+    /* SOMA_893_EXFAT_INDICE: de las carpetas en las que se busca, un indice de sus nombres (hasta EXFAT_DIX_N carpetas): buscar un
+     * nombre ya no recorre la carpeta. Vale mientras no se crea ni se borra nada (dix_gen). */
+    struct exfat_dix *dix; uint32_t dix_gen, dix_t;
+    uint32_t dix_hechos, dix_respuestas;                                    /* para medir (exfat_indices) */
 };
+#define EXFAT_DIX_N 64
+struct exfat_dix { uint32_t first, gen, n, uso, tcap; struct exfat_dixe *e; int32_t *tab; };
+struct exfat_dixe { uint32_t h, cl, idx; uint16_t sec; uint8_t ent, pad; };
+/* SOMA_893: cuantos indices de carpeta se han hecho y cuantas busquedas han contestado */
+void exfat_indices(const struct exfat_vol *v, uint32_t *hechos, uint32_t *respuestas);
 #define EXFAT_BC_SECT    64u                                               /* 32 KiB por bloque */
 #define EXFAT_BC_BLOQUES 256u                                              /* 8 MiB por volumen: la carpeta de ROM entera cabe */
 struct exfat_bc { uint64_t blk; uint32_t uso, nsec; };
