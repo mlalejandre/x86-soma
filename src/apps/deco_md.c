@@ -23,7 +23,7 @@
 #define CUADROS   1800
 #define CADA      6
 #define TV_MAX    16384
-#define SPR_MAX   120
+#define SPR_MAX   240
 #define FON_MAX   12
 #define PAL_MAX   256
 #define EV_MAX    (1u << 21)
@@ -47,6 +47,10 @@
 #define WAV_MUESTRA    15                                                /* el WAV de cada una: 15 s, mono, 22050 Hz */
 #define MUSICA_PRESUP  (72u << 20)                                       /* lo que pueden ocupar todas (VGM y WAV) */
 struct buz { uint16_t nnz, ncons; uint32_t f_ult, pc_ult, f_req0; uint8_t pend, v_ult; };
+/* SOMA_900_DECO_PERSONAJES: cada vez que se ve un grupo de sprites en una foto: donde (el centro), su tamano, su paleta y que cuadro
+ * es (el sprite de c->spr). Siguiendo los de una foto a la siguiente salen los objetos; sus cuadros, la hoja de cada personaje. */
+#define APAR_MAX 65536u
+struct apar { uint32_t foto; int16_t cx, cy; uint16_t w, h, spr; uint8_t pal; };
 
 /* SOMA_896_DECO_ORIGEN: de cada tile visto, de donde salio (por el rastreo): o_tipo 0 sin mirar, OR_TAL (tal cual en la ROM, desde
  * o_dir), OR_DERIV (salio de leer la ROM entre o_lo y o_hi: descomprimido o calculado a partir de ahi), OR_NADA (no viene de la ROM) */
@@ -114,6 +118,8 @@ struct cap {
     uint8_t *sb_esc, *sb_pag; uint16_t *sb_ult; uint8_t *sb_out; uint32_t sb_nout, sb_ndato, sb_nesc;
     uint32_t ded_pruebas, ded_bloques, ded_tejas, ded_datos, ded_vistos, ded_bytes, ded_slz;
     struct ded_dato ded_dat[DED_DAT];
+    /* SOMA_900_DECO_PERSONAJES */
+    struct apar *apar; uint32_t napar, nfotos; uint32_t personajes, pers_cuadros;
 };
 static int bit(const uint8_t *m, uint32_t i) { return m[i >> 3] >> (i & 7) & 1; }
 static void pon_bit(uint8_t *m, uint32_t i) { m[i >> 3] |= (uint8_t)(1u << (i & 7)); }
@@ -251,8 +257,9 @@ static void foto(struct cap *c)
         if (j == c->npal && c->npal < PAL_MAX) dmov(c->pal[c->npal++], b, 32);
     }
     int h40 = v->reg[12] & 1;
+    c->nfotos++;                                                         /* SOMA_900 */
     /* los sprites: la lista enlazada de la tabla; los que se tocan, juntos */
-    if (c->nspr < SPR_MAX) {
+    {
         uint32_t sat = h40 ? (uint32_t)(v->reg[5] & 0x7E) << 9 : (uint32_t)(v->reg[5] & 0x7F) << 9;
         int maxs = h40 ? 80 : 64, n = 0, x[80], y[80], w[80], hh[80], grupo[80]; uint16_t at[80];
         for (int i = 0, k = 0; k < maxs; k++) {
@@ -263,9 +270,11 @@ static void foto(struct cap *c)
             if (!link || link >= maxs) break;
             i = link;
         }
+        /* SOMA_900_DECO_PERSONAJES: juntos, los que se tocan y tienen la misma paleta: asi un texto o un efecto con otra paleta que
+         * pasa por encima ya no se pega al personaje */
         for (int i = 0; i < n; i++) for (int j = i + 1; j < n; j++)
-            if (x[i] <= x[j] + w[j] * 8 && x[j] <= x[i] + w[i] * 8 && y[i] <= y[j] + hh[j] * 8 && y[j] <= y[i] + hh[i] * 8) { int a = grupo[i], b = grupo[j]; if (a != b) for (int k = 0; k < n; k++) if (grupo[k] == b) grupo[k] = a; }
-        for (int gr = 0; gr < n && c->nspr < SPR_MAX; gr++) {
+            if ((at[i] >> 13 & 3) == (at[j] >> 13 & 3) && x[i] <= x[j] + w[j] * 8 && x[j] <= x[i] + w[i] * 8 && y[i] <= y[j] + hh[j] * 8 && y[j] <= y[i] + hh[i] * 8) { int a = grupo[i], b = grupo[j]; if (a != b) for (int k = 0; k < n; k++) if (grupo[k] == b) grupo[k] = a; }
+        for (int gr = 0; gr < n; gr++) {
             int x0 = 9999, y0 = 9999, x1 = -9999, y1 = -9999, cuantos = 0;
             for (int i = 0; i < n; i++) if (grupo[i] == gr) { cuantos++; if (x[i] < x0) x0 = x[i]; if (y[i] < y0) y0 = y[i]; if (x[i] + w[i] * 8 > x1) x1 = x[i] + w[i] * 8; if (y[i] + hh[i] * 8 > y1) y1 = y[i] + hh[i] * 8; }
             if (!cuantos || x1 - x0 > 128 || y1 - y0 > 128) continue;
@@ -288,9 +297,18 @@ static void foto(struct cap *c)
             }
             for (uint32_t k = 0; k < nc; k++) ce[k].hash = celda_hash(px, W, ce[k].x, ce[k].y, ce[k].col);
             uint32_t firma = fnv((const uint8_t *)px, W * H * 4) ^ W * 131 ^ H;
-            int repe = 0; for (uint32_t k = 0; k < c->nspr; k++) if (c->spr[k].firma == firma && c->spr[k].w == W && c->spr[k].h == H) { repe = 1; break; }
-            if (repe || !nc) { deco_free(px); deco_free(ce); continue; }
-            struct vista *vv = &c->spr[c->nspr++]; vv->px = px; vv->w = (uint16_t)W; vv->h = (uint16_t)H; vv->c = ce; vv->nc = nc; vv->firma = firma;
+            int repe = -1; for (uint32_t k = 0; k < c->nspr; k++) if (c->spr[k].firma == firma && c->spr[k].w == W && c->spr[k].h == H) { repe = (int)k; break; }
+            if (repe < 0 && nc && c->nspr < SPR_MAX) {
+                struct vista *vv = &c->spr[c->nspr]; vv->px = px; vv->w = (uint16_t)W; vv->h = (uint16_t)H; vv->c = ce; vv->nc = nc; vv->firma = firma;
+                repe = (int)c->nspr++; px = 0; ce = 0;
+            }
+            if (px) deco_free(px);
+            if (ce) deco_free(ce);
+            if (repe >= 0 && c->apar && c->napar < APAR_MAX) {               /* SOMA_900_DECO_PERSONAJES: donde se vio este cuadro */
+                int big = -1, area = -1; for (int i = 0; i < n; i++) if (grupo[i] == gr && w[i] * hh[i] > area) { area = w[i] * hh[i]; big = i; }
+                struct apar *ap = &c->apar[c->napar++]; ap->foto = c->nfotos; ap->cx = (int16_t)((x0 + x1) / 2); ap->cy = (int16_t)((y0 + y1) / 2);
+                ap->w = (uint16_t)W; ap->h = (uint16_t)H; ap->spr = (uint16_t)repe; ap->pal = (uint8_t)(big >= 0 ? at[big] >> 13 & 3 : 0);
+            }
         }
     }
     /* el plano A entero */
@@ -1233,6 +1251,8 @@ static const char *const LEEME =
     "               no_en_rom.png: los que se vieron pero no est\303\241n en la ROM ni tal cual ni en un comprimido conocido.\n"
     "sprites/       los sprites como se vieron, con sus colores. Si cambias p\303\255xeles (con los colores de su paleta),\n"
     "               \302\253Reconstruir\302\273 los lleva a su tile de la ROM. vistas.txt dice de d\303\263nde sale cada trozo.\n"
+    "personajes/    una hoja por personaje (o cosa que se mueve) con todos sus cuadros que se vieron, juntos. Se edita\n"
+    "               como los sprites; personajes.txt dice qu\303\251 sprites son.\n"
     "fondos/        el plano A de la pantalla, entero, con sus colores. Igual que los sprites.\n"
     "paletas/       paletas.png (las que se vieron) y pal_XXXXXX.txt: las de la ROM, editables (16 colores $0BGR).\n"
     "musica/        escena_*: lo que son\303\263 en los 30 s jugados, en VGM (YM2612 y SN76489, como la consola) y en WAV.\n"
@@ -1275,6 +1295,7 @@ static void libera_cap(struct cap *c)
     if (c->ti_vram) deco_free(c->ti_vram);
     if (c->ti_cram) deco_free(c->ti_cram);
     if (c->ti_reg) deco_free(c->ti_reg);
+    if (c->apar) { deco_free(c->apar); c->apar = 0; }                      /* SOMA_900_DECO_PERSONAJES */
     if (c->ded_pila) deco_free(c->ded_pila);                             /* SOMA_898_DECO_TABLAS */
     if (c->ded_lect) deco_free(c->ded_lect);
     if (c->ded_rec) deco_free(c->ded_rec);
@@ -1484,6 +1505,102 @@ static uint32_t busca_comprimidos(struct cap *c, const uint8_t *ocupa0, struct r
     if (nuevas) for (uint32_t a = 1; a < nr; a++) { struct region t = rg[a]; uint32_t b = a; while (b > 0 && rg[b - 1].off > t.off) { rg[b] = rg[b - 1]; b--; } rg[b] = t; }
     deco_free(ocupa); deco_free(o);
     return nr;
+}
+/* ---------------------------------------------------------------- SOMA_900_DECO_PERSONAJES: una hoja por personaje */
+#define PERS_MAX    48
+#define PERS_CUADROS 64
+static uint32_t uf_raiz(uint16_t *p, uint32_t i) { while (p[i] != i) { p[i] = p[p[i]]; i = p[i]; } return i; }
+/* Los grupos de sprites de una foto que en la siguiente estan casi en el mismo sitio (24 pixeles), con la misma paleta y un tamano
+ * parecido son el mismo objeto: sus cuadros son de un mismo personaje (y los que comparten un cuadro, tambien: otro enemigo igual).
+ * Cada personaje con 2 cuadros o mas va a personajes/personaje_NN.png, todos sus cuadros en una hoja, con sus colores; vistas.txt
+ * dice de que tile de la ROM sale cada trozo de 8x8, asi que se edita como los sprites. */
+static int personajes(struct cap *c, struct mfs *m, struct tx *vis)
+{
+    c->personajes = c->pers_cuadros = 0;
+    if (!c->apar || c->nspr < 2) return 0;
+    uint16_t par[SPR_MAX]; for (uint32_t i = 0; i < SPR_MAX; i++) par[i] = (uint16_t)i;
+    uint32_t ant0 = 0, ant1 = 0, act0 = 0;                               /* [ant0, ant1): las de la foto anterior */
+    for (uint32_t i = 0; i < c->napar; i++) {
+        if (i > act0 && c->apar[i].foto != c->apar[act0].foto) { ant0 = act0; ant1 = i; act0 = i; }
+        const struct apar *a = &c->apar[i];
+        if (ant1 <= ant0 || c->apar[ant0].foto + 1 != a->foto) continue;
+        int mejor = -1; uint32_t md = 24 * 24 + 1;
+        for (uint32_t k = ant0; k < ant1; k++) {
+            const struct apar *b = &c->apar[k];
+            if (b->pal != a->pal || b->w > a->w + 32 || a->w > b->w + 32 || b->h > a->h + 32 || a->h > b->h + 32) continue;
+            int dx = a->cx - b->cx, dy = a->cy - b->cy; uint32_t d2 = (uint32_t)(dx * dx + dy * dy);
+            if (d2 < md) { md = d2; mejor = (int)k; }
+        }
+        if (mejor >= 0) { uint32_t x = uf_raiz(par, a->spr), y = uf_raiz(par, c->apar[mejor].spr); if (x != y) par[x > y ? x : y] = (uint16_t)(x < y ? x : y); }
+    }
+    /* los personajes, por orden de aparicion: la raiz de cada uno y sus cuadros */
+    uint16_t raiz[PERS_MAX]; uint32_t np = 0;
+    struct tx lst; dzero(&lst, sizeof lst);
+    tx_pon(&lst, "# personajes.txt: cada personaje (o cosa que se mueve) que se vio, con todos sus cuadros en una hoja. Se sigue a cada\n");
+    tx_pon(&lst, "# objeto de una foto a la siguiente: los que comparten un cuadro son el mismo personaje (otro enemigo igual). Las hojas\n");
+    tx_pon(&lst, "# se editan como los sprites (con los colores de su paleta); \302\253Reconstruir\302\273 lleva lo cambiado a su tile de la ROM.\n");
+    int fallo = 0;
+    for (uint32_t i = 0; i < c->napar && np < PERS_MAX && !fallo; i++) {
+        uint32_t r = uf_raiz(par, c->apar[i].spr);
+        uint32_t k = 0; for (; k < np; k++) if (raiz[k] == r) break;
+        if (k < np) continue;
+        raiz[np] = (uint16_t)r;
+        uint16_t cu[PERS_CUADROS]; uint32_t nc = 0;
+        for (uint32_t j = i; j < c->napar && nc < PERS_CUADROS; j++) {     /* sus cuadros, por orden de aparicion */
+            if (uf_raiz(par, c->apar[j].spr) != r) continue;
+            uint32_t z = 0; for (; z < nc; z++) if (cu[z] == c->apar[j].spr) break;
+            if (z == nc) cu[nc++] = c->apar[j].spr;
+        }
+        {   /* los que tienen los mismos tiles en el mismo sitio y solo cambian de color (un fundido): uno, el mas claro */
+            uint32_t forma[PERS_CUADROS], luz[PERS_CUADROS];
+            for (uint32_t z = 0; z < nc; z++) {
+                const struct vista *v = &c->spr[cu[z]]; uint32_t h = 2166136261u ^ v->w * 31u ^ v->h, l = 0;
+                for (uint32_t k2 = 0; k2 < v->nc; k2++) { const struct celda *q = &v->c[k2]; h = (h ^ (q->x | (uint32_t)q->y << 10 | (uint32_t)q->fl << 20)) * 16777619u; h = (h ^ q->tv) * 16777619u; }
+                for (uint32_t k2 = 0; k2 < (uint32_t)v->w * v->h; k2++) if (v->px[k2] != TRANSP) l += (v->px[k2] >> 16 & 255) + (v->px[k2] >> 8 & 255) + (v->px[k2] & 255);
+                forma[z] = h; luz[z] = l;
+            }
+            uint32_t k3 = 0;
+            for (uint32_t z = 0; z < nc; z++) {
+                uint32_t y = 0; for (; y < k3; y++) if (forma[y] == forma[z]) break;
+                if (y < k3) { if (luz[z] > luz[y]) { cu[y] = cu[z]; luz[y] = luz[z]; } continue; }
+                cu[k3] = cu[z]; forma[k3] = forma[z]; luz[k3] = luz[z]; k3++;
+            }
+            nc = k3;
+        }
+        if (nc < 2) continue;
+        np++;
+        uint32_t cw = 0, ch = 0; for (uint32_t z = 0; z < nc; z++) { if (c->spr[cu[z]].w > cw) cw = c->spr[cu[z]].w; if (c->spr[cu[z]].h > ch) ch = c->spr[cu[z]].h; }
+        cw += 4; ch += 4;
+        uint32_t col = nc < 8 ? nc : 8, filas = (nc + col - 1) / col, W = col * cw, H = filas * ch;
+        uint32_t *px = (uint32_t *)deco_alloc(W * H * 4);
+        if (!px) { fallo = 1; break; }
+        for (uint32_t z = 0; z < W * H; z++) px[z] = TRANSP;
+        struct tx rn; dzero(&rn, sizeof rn); tx_pon(&rn, "personajes/personaje_"); dos(&rn, np); tx_pon(&rn, ".png");
+        char ruta[48]; dcp(ruta, rn.d ? rn.d : "", sizeof ruta); tx_libera(&rn);
+        tx_pon(vis, "vista \""); tx_pon(vis, ruta); tx_pon(vis, "\" 4bpp\n");
+        tx_pon(&lst, ruta); tx_pon(&lst, ": "); tx_num(&lst, nc); tx_pon(&lst, " cuadros (de los sprites");
+        for (uint32_t z = 0; z < nc; z++) {
+            const struct vista *v = &c->spr[cu[z]];
+            uint32_t ox = (z % col) * cw + 2, oy = (z / col) * ch + 2;
+            for (uint32_t y = 0; y < v->h; y++) for (uint32_t x = 0; x < v->w; x++) px[(oy + y) * W + ox + x] = v->px[y * v->w + x];
+            for (uint32_t k2 = 0; k2 < v->nc; k2++) {
+                const struct celda *q = &v->c[k2]; int32_t off = c->tv[q->tv].off;
+                if (off < 0) continue;
+                tx_pon(vis, "c "); tx_num(vis, q->x + ox); tx_c(vis, ' '); tx_num(vis, q->y + oy); tx_c(vis, ' '); tx_hex(vis, (uint32_t)off, 6); tx_c(vis, ' '); tx_num(vis, q->fl); tx_c(vis, ' ');
+                tx_hex(vis, q->hash, 8);
+                for (int zz = 0; zz < 16; zz++) { tx_c(vis, ' '); tx_hex(vis, q->col[zz] & 0xFFFFFF, 6); }
+                tx_c(vis, '\n');
+            }
+            tx_c(&lst, ' '); tx_num(&lst, cu[z] + 1u);
+        }
+        tx_pon(&lst, ")\n");
+        if (mfs_png(m, ruta, px, W, H)) fallo = 1;
+        deco_free(px);
+        c->personajes++; c->pers_cuadros += nc;
+    }
+    if (!fallo && c->personajes && mfs_texto(m, "personajes/personajes.txt", &lst)) fallo = 1;
+    if (lst.d) tx_libera(&lst);
+    return fallo;
 }
 /* ---------------------------------------------------------------- SOMA_898_DECO_TABLAS: deducir los trozos que no se vieron */
 static int puntero_ok(const struct cap *c, const uint8_t *ocupa, uint32_t v) { return v >= 0x200 && v < c->n && !bit(ocupa, v) && !bit(c->ini, v & ~1u); }
@@ -1734,6 +1851,7 @@ int deco_md_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
         dzero(c->m, sizeof(struct md)); dzero(c->ini, n / 8 + 1); dzero(c->tvh, c->tvh_cap * 4);
         for (int i = 0; i < 4096; i++) c->fon_ult[i] = 0xFFFFFFFFu;
         c->tam_est = md_estado_tam();                                      /* SOMA_887_DECO_MUSICA: el buzon y las partidas guardadas */
+        c->apar = (struct apar *)deco_alloc(APAR_MAX * (uint32_t)sizeof(struct apar)); c->napar = 0; c->nfotos = 0;   /* SOMA_900 */
         c->buz = (struct buz *)deco_alloc(BUZ_N * (uint32_t)sizeof(struct buz));
         if (c->buz) dzero(c->buz, BUZ_N * sizeof(struct buz));
         int x = juega(c, es);
@@ -1869,6 +1987,7 @@ int deco_md_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
             }
         }
     }
+    if (!fallo && personajes(c, m, &vis)) fallo = 1;                     /* SOMA_900_DECO_PERSONAJES */
     if (!fallo && mfs_texto(m, "vistas.txt", &vis)) fallo = 1;
     if (vis.d) tx_libera(&vis);
     if (!fallo && c->npal) {
@@ -1932,6 +2051,7 @@ int deco_md_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
             tx_num(&t, pd / 10); tx_c(&t, ','); tx_num(&t, pd % 10); tx_pon(&t, " % comprimido sin leer, ");
             tx_num(&t, pr / 10); tx_c(&t, ','); tx_num(&t, pr % 10); tx_pon(&t, " % sin identificar (datos, sonido, niveles...)\n");
         }
+        if (c->personajes) { tx_pon(&t, "personajes: "); tx_num(&t, c->personajes); tx_pon(&t, " con "); tx_num(&t, c->pers_cuadros); tx_pon(&t, " cuadros en total (personajes/: una hoja por personaje con todos sus cuadros)\n"); }   /* SOMA_900 */
         tx_pon(&t, "sprites: "); tx_num(&t, r->sprites); tx_pon(&t, "\nfondos: "); tx_num(&t, r->fondos); tx_pon(&t, "\npaletas: "); tx_num(&t, r->paletas); tx_pon(&t, "\nmusica: "); tx_num(&t, r->musicas - c->canciones - c->efectos); tx_pon(&t, " escenas de los 30 s; prueba de sonido: ");   /* SOMA_887 */
         if (c->buzon_hallado) { tx_num(&t, c->canciones); tx_pon(&t, " canciones y "); tx_num(&t, c->efectos); tx_pon(&t, " efectos (musica/prueba_de_sonido.txt)\n"); }
         else tx_pon(&t, "no se encontro el buzon del sonido (donde el juego pide las canciones): solo la musica de los 30 s\n");
