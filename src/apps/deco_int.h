@@ -166,6 +166,8 @@ int  md_nem_lee(const uint8_t *d, uint32_t n, uint8_t *o, uint32_t cap, uint32_t
 int  md_nem_hace(const uint8_t *tejas_4bpp, uint32_t tejas, uint8_t *o, uint32_t cap);
 int  md_kos_lee(const uint8_t *d, uint32_t n, uint8_t *o, uint32_t cap, uint32_t *usados);
 int  md_kos_hace(const uint8_t *in, uint32_t n, uint8_t *o, uint32_t cap);
+int  md_slz_lee(const uint8_t *d, uint32_t n, uint8_t *o, uint32_t cap, uint32_t *usados);   /* SOMA_899_DECO_SLZ */
+int  md_slz_hace(const uint8_t *in, uint32_t n, uint8_t *o, uint32_t cap);
 uint32_t lnx_gris(int bpp, int v);                                               /* el gris de un color (0xFF: fuera de la linea) */
 /* SOMA_790_DECO_32X: el 32X (deco_32x.c; la 68000 de deco_68k.c y el SH-2 de deco_sh2.c). El SH-2: 2 bytes (big endian) o 0;
  * destino: el del salto o la llamada (0xFFFFFFFF si no se sabe); flujo: DECO_FL_*; sh2_retardo: 1 si lleva ranura de retardo */

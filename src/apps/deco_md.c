@@ -112,7 +112,7 @@ struct cap {
     struct receta ded_rc[DED_RC]; uint32_t ded_nrc;
     struct md *sb; uint8_t *sb_est; int sb_on; uint32_t sb_x, sb_sp;
     uint8_t *sb_esc, *sb_pag; uint16_t *sb_ult; uint8_t *sb_out; uint32_t sb_nout, sb_ndato, sb_nesc;
-    uint32_t ded_pruebas, ded_bloques, ded_tejas, ded_datos, ded_vistos, ded_bytes;
+    uint32_t ded_pruebas, ded_bloques, ded_tejas, ded_datos, ded_vistos, ded_bytes, ded_slz;
     struct ded_dato ded_dat[DED_DAT];
 };
 static int bit(const uint8_t *m, uint32_t i) { return m[i >> 3] >> (i & 7) & 1; }
@@ -436,7 +436,7 @@ static int juega(struct cap *c, const struct deco_es *es)
 
 /* ---------------------------------------------------------------- las regiones de la ROM que no son codigo */
 enum { RG_GRAF = 1, RG_PAL, RG_NEM, RG_KOS, RG_JUEGO };                  /* SOMA_889: graficos con Nemesis o Kosinski; SOMA_898: con la del juego */
-struct region { uint32_t off, len; int tipo; char archivo[48]; uint32_t ntejas, desde; uint32_t rc, h, sal; };
+struct region { uint32_t off, len; int tipo; char archivo[48]; uint32_t ntejas, desde; uint32_t rc, h, sal; uint8_t fmt; };   /* SOMA_899: fmt 1 = SLZ */
 struct match { uint32_t off, tv; };
 static void ordena(struct match *m, uint32_t n)
 {
@@ -910,9 +910,14 @@ static int hace_codigo(struct cap *c, struct region *rg, uint32_t nr, struct mfs
                     tx_hex(&t, c->ded_rec[c->ded_rc[q->rc].rec].e, 6); tx_pon(&t, "): el PNG es lo que sale");
                     if (q->sal) { tx_pon(&t, "\n    ; (desde el byte "); tx_num(&t, q->sal); tx_pon(&t, " de lo descomprimido: delante va otra cosa, como un mapa de tiles)"); }
                     tx_pon(&t, ". Se ve y se\n");
+                    if (q->fmt == 1) {                                           /* SOMA_899_DECO_SLZ */
+                        tx_pon(&t, "    ; cambiar: es SLZ (la de los juegos de Sik): se vuelve a comprimir al montar, sin pasarse de lo que ocupaba\n");
+                        tx_pon(&t, "    incpng \""); tx_pon(&t, q->archivo); tx_pon(&t, "\", slz, "); tx_num(&t, q->len); tx_pon(&t, ", "); tx_num(&t, q->ntejas);
+                        tx_pon(&t, ", "); tx_num(&t, q->desde); tx_pon(&t, ", "); tx_num(&t, q->sal); tx_c(&t, '\n');
+                    } else {
                     tx_pon(&t, "    ; puede copiar, pero esta compresi\303\263n a\303\272n no se sabe rehacer: si lo cambias, no se monta\n");
                     tx_pon(&t, "    incpng \""); tx_pon(&t, q->archivo); tx_pon(&t, "\", juego, "); tx_num(&t, q->len); tx_pon(&t, ", "); tx_num(&t, q->ntejas);
-                    tx_pon(&t, ", "); tx_num(&t, q->desde); tx_pon(&t, ", $"); tx_hex(&t, q->h, 8); tx_c(&t, '\n'); }
+                    tx_pon(&t, ", "); tx_num(&t, q->desde); tx_pon(&t, ", $"); tx_hex(&t, q->h, 8); tx_c(&t, '\n'); } }
                 else { tx_pon(&t, "    incpal \""); tx_pon(&t, q->archivo); tx_pon(&t, "\", 16\n"); }
                 cob[a * COB_N + (q->tipo != RG_PAL ? COB_GRAF : COB_OTRO)] += q->len;
                 o += q->len; hasta = o; ir++; continue;
@@ -1558,7 +1563,7 @@ static uint32_t tramo_tejas(const uint8_t *o, uint32_t n, uint32_t *ini)
 }
 static uint32_t deduce_tablas(struct cap *c, const uint8_t *ocupa, struct region *rg, uint32_t nr, uint32_t maxr)
 {
-    c->ded_nrc = c->ded_bloques = c->ded_tejas = c->ded_datos = c->ded_vistos = c->ded_bytes = c->ded_pruebas = 0;
+    c->ded_nrc = c->ded_bloques = c->ded_tejas = c->ded_datos = c->ded_vistos = c->ded_bytes = c->ded_pruebas = c->ded_slz = 0;
     if (!c->ded_lect || !c->ded_nrec || !c->copia) return nr;
     /* los trozos que el rastreo vio descomprimir y aun no se saben leer (como en origen_informe) */
     struct bloque *b = (struct bloque *)deco_alloc(512 * (uint32_t)sizeof *b); uint32_t nb = 0;
@@ -1620,6 +1625,7 @@ static uint32_t deduce_tablas(struct cap *c, const uint8_t *ocupa, struct region
             if (nsem[k] < 64) { uint32_t y = 0; for (; y < nsem[k]; y++) if (sem[k * 64 + y] == q->v) break; if (y == nsem[k]) sem[k * 64 + nsem[k]++] = q->v; }
         }
     }
+    uint8_t *slz = (uint8_t *)deco_alloc(DED_SAL + 64);                 /* SOMA_899_DECO_SLZ */
     /* 2. con cada receta: sus semillas y las direcciones hermanas (tablas de la ROM y lea/movea.l del codigo) */
     for (uint32_t k = 0; k < c->ded_nrc && nr < maxr; k++) {
         const struct ded_rec *q = &c->ded_rec[c->ded_rc[k].rec];
@@ -1646,7 +1652,9 @@ static uint32_t deduce_tablas(struct cap *c, const uint8_t *ocupa, struct region
             if (!es_graf) { uint32_t m_ = tramo_tejas(c->sb_out, c->sb_nout, &t0); if (m_ >= 8 && m_ * 32 * 5 >= c->sb_nout * 2) { es_graf = 1; nt = m_; } else t0 = 0; }
             if (es_graf) {
                 struct region *r = &rg[nr++]; r->off = x; r->len = usados; r->tipo = RG_JUEGO; r->ntejas = nt; r->desde = 0; r->rc = k; r->sal = t0;
-                r->h = fnv(c->sb_out + t0, nt * 32);
+                r->h = fnv(c->sb_out + t0, nt * 32); r->fmt = 0;
+                if (slz) { uint32_t u = 0; int z = md_slz_lee(c->rom + x, x + usados + 2 <= c->n ? usados + 2 : c->n - x, slz, DED_SAL, &u);   /* SOMA_899_DECO_SLZ: es SLZ si da lo mismo */
+                           if (z == (int)c->sb_nout && u >= usados && u <= usados + 1) { int ig = 1; for (uint32_t b2 = 0; b2 < c->sb_nout && ig; b2++) if (slz[b2] != c->sb_out[b2]) ig = 0; if (ig) { r->fmt = 1; r->len = u; c->ded_slz++; } } }
                 nombre_off(r->archivo, sizeof r->archivo, "tiles/juego_", x, ".png");
                 c->ded_bloques++; c->ded_tejas += r->ntejas; c->ded_bytes += usados;
                 if (semilla || vis_) c->ded_vistos++;
@@ -1654,6 +1662,7 @@ static uint32_t deduce_tablas(struct cap *c, const uint8_t *ocupa, struct region
         }
     }
     deco_free(sem);
+    if (slz) deco_free(slz);
     deco_free(b); deco_free(cd);
     if (nr > nr0) for (uint32_t a = 1; a < nr; a++) { struct region t = rg[a]; uint32_t k = a; while (k > 0 && rg[k - 1].off > t.off) { rg[k] = rg[k - 1]; k--; } rg[k] = t; }
     return nr;
@@ -1912,6 +1921,7 @@ int deco_md_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
                 tx_num(&t, c->ded_bloques); tx_pon(&t, " trozos de gr\303\241ficos con "); tx_num(&t, c->ded_tejas); tx_pon(&t, " tiles (tiles/juego_*.png); ");
                 tx_num(&t, c->ded_bloques > c->ded_vistos ? c->ded_bloques - c->ded_vistos : 0); tx_pon(&t, " de esos trozos no se vieron al jugar (los dicen las tablas de la ROM)");
                 if (c->ded_datos) { tx_pon(&t, "; y "); tx_num(&t, c->ded_datos); tx_pon(&t, " trozos que no son gr\303\241ficos (niveles, mapas...)"); }
+                if (c->ded_slz) { tx_pon(&t, ". "); tx_num(&t, c->ded_slz); tx_pon(&t, c->ded_slz == 1 ? " es SLZ: se puede cambiar" : " son SLZ: se pueden cambiar"); }   /* SOMA_899 */
                 tx_c(&t, '\n');
             }
             uint32_t cg = 0; for (uint32_t i = 0; i < nr; i++) cg += rg[i].len;
@@ -2184,4 +2194,69 @@ int md_kos_hace(const uint8_t *in, uint32_t n, uint8_t *o, uint32_t cap)
     ke_desc(&k);
     deco_free(cab); deco_free(sig); deco_free(coste); deco_free(elige); deco_free(bestd);
     return k.mal ? -1 : (int)k.n;
+}
+
+/* SOMA_899_DECO_SLZ: SLZ, la compresion de los juegos de Sik (Dragon's Castle, Miniplanets...). 2 bytes con lo que ocupa
+ * descomprimido (big endian); despues, de 8 en 8, un byte de banderas (la de mas peso primero): 0 = un byte tal cual; 1 = una copia
+ * en 2 bytes: los 12 bits altos son la distancia hacia atras menos 3 (3 a 4098) y los 4 bajos el largo menos 3 (3 a 18). */
+int md_slz_lee(const uint8_t *d, uint32_t n, uint8_t *o, uint32_t cap, uint32_t *usados)
+{
+    if (n < 2) return -1;
+    uint32_t tam = (uint32_t)d[0] << 8 | d[1], p = 2, k = 0, quedan = 0; uint8_t tok = 0;
+    if (tam > cap) return -1;
+    while (k < tam) {
+        if (!quedan) { if (p >= n) return -1; tok = d[p++]; quedan = 8; }
+        quedan--;
+        if (tok & 0x80) {
+            if (p + 2 > n) return -1;
+            uint32_t v = (uint32_t)d[p] << 8 | d[p + 1]; p += 2;
+            uint32_t dist = (v >> 4) + 3, l = (v & 15) + 3;
+            if (dist > k || l > tam - k) return -1;
+            for (uint32_t i = 0; i < l; i++, k++) o[k] = o[k - dist];
+        } else { if (p >= n) return -1; o[k++] = d[p++]; }
+        tok = (uint8_t)(tok << 1);
+    }
+    if (usados) *usados = p;
+    return (int)k;
+}
+int md_slz_hace(const uint8_t *in, uint32_t n, uint8_t *o, uint32_t cap)
+{
+    if (n > 0xFFFF || cap < 2) return -1;
+    /* el mejor camino de atras adelante, en bits: tal cual 9, copia 17 (las banderas van de 8 en 8 en un byte) */
+    int32_t *cab = (int32_t *)deco_alloc(65536 * 4), *sig = (int32_t *)deco_alloc((n + 1) * 4);
+    uint32_t *coste = (uint32_t *)deco_alloc((n + 1) * 4), *elige = (uint32_t *)deco_alloc((n + 1) * 4);
+    if (!cab || !sig || !coste || !elige) { if (cab) deco_free(cab); if (sig) deco_free(sig); if (coste) deco_free(coste); if (elige) deco_free(elige); return -1; }
+    for (int i = 0; i < 65536; i++) cab[i] = -1;
+    #define SLZ_H(i) ((((uint32_t)in[i] << 8) ^ in[(i) + 1] ^ ((uint32_t)in[(i) + 2] << 5)) & 65535)
+    for (uint32_t i = 0; i + 2 < n; i++) { uint32_t h = SLZ_H(i); sig[i] = cab[h]; cab[h] = (int32_t)i; }
+    #undef SLZ_H
+    coste[n] = 0;
+    for (uint32_t i = n; i-- > 0; ) {
+        uint32_t mejor = 9 + coste[i + 1], el = 0, maxl = 0, md = 0;
+        int vueltas = 4096;
+        for (int32_t j = i + 2 < n ? sig[i] : -1; j >= 0 && vueltas-- > 0; j = sig[j]) {
+            uint32_t d = i - (uint32_t)j;
+            if (d < 3) continue;
+            if (d > 4098) break;
+            uint32_t L = 0; while (i + L < n && L < 18 && in[(uint32_t)j + L] == in[i + L]) L++;
+            if (L > maxl) { maxl = L; md = d; if (L == 18) break; }
+        }
+        for (uint32_t l = 3; l <= maxl; l++) if (17 + coste[i + l] < mejor) { mejor = 17 + coste[i + l]; el = l << 16 | md; }
+        coste[i] = mejor; elige[i] = el;
+    }
+    uint32_t w = 0, tp = 0, nb = 8; int mal = 0;
+    o[w++] = (uint8_t)(n >> 8); o[w++] = (uint8_t)n;
+    for (uint32_t i = 0; i < n; ) {
+        if (nb == 8) { if (w >= cap) { mal = 1; break; } tp = w; o[w++] = 0; nb = 0; }
+        uint32_t l = elige[i] >> 16, d = elige[i] & 0xFFFF;
+        if (!l) { if (w >= cap) { mal = 1; break; } o[w++] = in[i]; i++; }
+        else {
+            if (w + 2 > cap) { mal = 1; break; }
+            uint32_t v = (d - 3) << 4 | (l - 3);
+            o[tp] |= (uint8_t)(0x80 >> nb); o[w++] = (uint8_t)(v >> 8); o[w++] = (uint8_t)v; i += l;
+        }
+        nb++;
+    }
+    deco_free(cab); deco_free(sig); deco_free(coste); deco_free(elige);
+    return mal ? -1 : (int)w;
 }

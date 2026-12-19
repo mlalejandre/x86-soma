@@ -6,6 +6,14 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_899_DECO_SLZ -->
+### Gráficos en SLZ: el Deconstructor los reconoce y los vuelve a comprimir (899)
+- SLZ es la compresión de los juegos de Sik (Dragon's Castle, Miniplanets...). Un trozo leído con la rutina del juego es SLZ si
+  descomprimirlo como SLZ da lo mismo que la rutina. Entonces un dibujo cambiado se vuelve a comprimir al montar; si no cabe, se dice.
+- El compresor gana a la herramienta original en los 33 archivos de los dos juegos. Un mod de prueba con Dragon's Castle (los
+  enemigos en espejo) sale en la ROM nueva, y la rutina del propio juego lo descomprime bien.
+  Ver `docs/PARCHE_899_DECO_SLZ.md`.
+
 <!-- SOMA_898_DECO_TABLAS -->
 ### El Deconstructor lee la compresión propia de cada juego con el código del juego (898)
 - Para cada trozo comprimido que se vio descomprimir, busca la rutina del juego que lo leyó y la vuelve a llamar en una copia de la
