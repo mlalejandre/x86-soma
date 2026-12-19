@@ -96,6 +96,16 @@ uint32_t rndis_build_keepalive_cmplt(uint8_t *b, uint32_t rid)
     zero(b, 16); put32(b, RNDIS_MSG_KEEPALIVE | RNDIS_CMPLT); put32(b + 4, 16); put32(b + 8, rid); put32(b + 12, 0);
     return 16;
 }
+/* SOMA_908_ISSUES (issue #6): Android avisa con INDICATE_STATUS cuando el enlace se conecta o se cae: tipo, largo, estado */
+int rndis_indicate_link(const uint8_t *b, uint32_t len)
+{
+    if (!b || len < 12) return -1;
+    uint32_t ty = (uint32_t)b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24;
+    uint32_t ml = (uint32_t)b[4] | (uint32_t)b[5] << 8 | (uint32_t)b[6] << 16 | (uint32_t)b[7] << 24;
+    uint32_t st = (uint32_t)b[8] | (uint32_t)b[9] << 8 | (uint32_t)b[10] << 16 | (uint32_t)b[11] << 24;
+    if (ty != RNDIS_MSG_INDICATE || ml < 12 || ml > len) return -1;
+    return st == RNDIS_STATUS_MEDIA_CONNECT ? 1 : st == RNDIS_STATUS_MEDIA_DISCONNECT ? 0 : -1;
+}
 int rndis_parse_cmplt(const uint8_t *b, uint32_t len, uint32_t want, uint32_t rid, const uint8_t **info, uint32_t *ilen)
 {
     if (len < 16) return -1;

@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_908_ISSUES -->
+### El móvil por USB: el anclaje se detecta sin desenchufar y usb0 no se queda «sin conexión» (908, issues #5 y #6)
+- Pasar el móvil a anclaje de USB con el cable puesto ya se detecta (el bit CSC de los puertos y C_PORT_CONNECTION de los hubs).
+- RNDIS ya no deja usb0 sin enlace porque Android diga «desconectado» al empezar, y atiende sus avisos de enlace.
+  Ver `docs/PARCHE_908_ISSUES.md`.
+
 <!-- SOMA_907_DECO_RECORRIDO -->
 ### El Deconstructor usa tus partidas: salen las fases a las que llegaste (907)
 - Jugando él solo no pasaba de la primera pantalla. Ahora Consolas guarda una partida cada 45 s de juego de la Mega Drive (las 32

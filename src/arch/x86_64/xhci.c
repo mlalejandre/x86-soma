@@ -929,6 +929,20 @@ static uint32_t port_sig(void)
     return h;
 }
 
+/* SOMA_908_ISSUES (issue #5): al pasar el movil a anclaje de USB sin desenchufarlo, se desconecta y se vuelve a conectar solo en unos
+ * milisegundos: entre dos miradas (cada 250 ms) el puerto sigue con algo conectado (CCS a 1) y la firma no cambiaba. Pero el puerto
+ * lo apunta en CSC (cambio en la conexion, RW1C): si esta a 1 en algun puerto raiz, se limpia y cuenta como un cambio. */
+static int port_csc(void)
+{
+    if (!g_xi.ready || !op) return 0;
+    int hubo = 0;
+    for (uint32_t p = 1; p <= g_xi.max_ports; p++) {
+        uint32_t off = 0x400 + 0x10u * (p - 1u), sc = rd32(op, off);
+        if (sc & (1u << 17)) { wr32(op, off, (sc & ~0x00FE0002u) | (1u << 17)); hubo = 1; }   /* solo CSC: sin tocar PED ni los demas RW1C */
+    }
+    return hubo;
+}
+static volatile int hub_cambio;                                                     /* SOMA_908: un puerto de un hub dijo C_PORT_CONNECTION */
 int xhci_rescan(void)
 {
     if (__sync_lock_test_and_set(&rescan_busy, 1)) return -1;
@@ -957,6 +971,7 @@ static int hub_sig(uint32_t *sig)
             if (rescan_busy) return -1;
             if (ctrl_in_ex(d, hv->slot, 0xA3, 0, 0, p, 4) != 0) return -1;
             if (pg(PG_DATA)[0] & 1u) h = (h ^ (uint32_t)(d * 16 + p)) * 16777619u;
+            if (pg(PG_DATA)[2] & 1u) { (void)ctrl_nodata(d, hv->slot, 0x23, 1, 16, p); hub_cambio = 1; }   /* SOMA_908 (#5): C_PORT_CONNECTION: se limpia y cuenta */
         }
     }
     *sig = h;
@@ -968,18 +983,21 @@ static void usbmon_main(void *arg)
     (void)arg;
     mon_alive = 1;
     uint32_t hsig = 0; { uint32_t t; poll_busy = 1; if (hub_sig(&t) == 0) hsig = t; poll_busy = 0; }
+    (void)port_csc(); hub_cambio = 0;                                                /* SOMA_908: lo de antes de vigilar no cuenta */
     uint32_t last = port_sig() ^ (hsig * 2654435761u), pend = last; uint64_t t = 0; int tick = 0;
     while (mon_run) {
         thread_sleep(250);
-        if (rescan_busy) { hsig = 0; { uint32_t q; while (rescan_busy) thread_sleep(50); poll_busy = 1; if (hub_sig(&q) == 0) hsig = q; poll_busy = 0; } last = pend = port_sig() ^ (hsig * 2654435761u); continue; }
+        if (rescan_busy) { hsig = 0; { uint32_t q; while (rescan_busy) thread_sleep(50); poll_busy = 1; if (hub_sig(&q) == 0) hsig = q; poll_busy = 0; } (void)port_csc(); hub_cambio = 0; last = pend = port_sig() ^ (hsig * 2654435761u); continue; }
         uint32_t s = port_sig() ^ (hsig * 2654435761u);
         if ((++tick & 3) == 0) { uint32_t q; poll_busy = 1; if (hub_sig(&q) == 0) hsig = q; poll_busy = 0; s = port_sig() ^ (hsig * 2654435761u); }   /* los hubs se consultan cada ~1 s */
+        if (port_csc() || hub_cambio) { hub_cambio = 0; last = ~s; pend = s; t = timer_ticks; continue; }   /* SOMA_908 (#5): se desconecto y volvio a conectar */
         if (s == last) { pend = s; continue; }
         if (s != pend) { pend = s; t = timer_ticks; continue; }                      /* esperar a que se estabilice (rebotes al enchufar) */
         if (timer_ticks - t < 500) continue;
         kprint("USB: cambio en los puertos, reexplorando\n");
         xhci_rescan();
         hsig = 0; { uint32_t q; poll_busy = 1; if (hub_sig(&q) == 0) hsig = q; poll_busy = 0; }
+        (void)port_csc(); hub_cambio = 0;                                            /* SOMA_908: los de la propia reexploracion no cuentan */
         last = pend = port_sig() ^ (hsig * 2654435761u);
     }
     mon_alive = 0;
@@ -1299,6 +1317,7 @@ int xhci_msc_sync(void) { return xhci_msc_sync_n(msc_prim); }
 #define UN_PAGES (3 + 4 + 4 + UN_NRX * 4 + 4)               /* anillos, control, envio (16 KiB), recepcion y relleno para alinear */
 static struct {
     volatile int ready, busy, link;
+    volatile int media_no;                                                         /* SOMA_908_ISSUES: RNDIS dijo "sin conexion" al empezar */
     int kind, dev; uint8_t slot, in_dci, out_dci, in_addr, out_addr, comm_if, data_if, cfg_value; uint16_t mps, vid, pid;
     struct xhci_ring rin, rout; uint8_t mac[6]; uint32_t rid; struct ncm_params np; uint16_t seq;
     uint8_t *mem, *ctl, *txb, *rxb[UN_NRX]; int rx_next;
@@ -1348,7 +1367,11 @@ static int un_rndis(uint32_t len, uint32_t type, uint32_t rid, const uint8_t **i
             uint32_t n = rndis_build_keepalive_cmplt(un.ctl, rr); un_ctrl(0x21, 0x00, 0, un.comm_if, (uint16_t)n);
             continue;
         }
-        if (ty == RNDIS_MSG_INDICATE) continue;
+        if (ty == RNDIS_MSG_INDICATE) {                                            /* SOMA_908_ISSUES (#6): el aviso del enlace, ya no se tira */
+            int k = rndis_indicate_link(un.ctl, ml);
+            if (k >= 0) { un.link = k; un.media_no = !k; }
+            continue;
+        }
         return rndis_parse_cmplt(un.ctl, ml, type, rid, info, ilen);
     }
     return -2;
@@ -1368,7 +1391,7 @@ static void un_q_frame(const uint8_t *f, uint32_t n, void *u)
     unq_len[k] = (uint16_t)n; unq_n++;
 }
 
-static void un_stop(void) { un.ready = 0; un.link = 0; while (un.busy) thread_sleep(1); unq_n = 0; }
+static void un_stop(void) { un.ready = 0; un.link = 0; un.media_no = 0; while (un.busy) thread_sleep(1); unq_n = 0; }
 
 static int un_start(const struct xhci_info *o)
 {
@@ -1435,7 +1458,11 @@ static int un_start(const struct xhci_info *o)
         n = rndis_build_set32(un.ctl, ++un.rid, RNDIS_OID_FILTER, 0x0B);          /* propias, multidifusion y difusion */
         if (un_rndis(n, RNDIS_MSG_SET, un.rid, 0, 0) != 0) { un.why = "RNDIS: no acepto el filtro de paquetes"; return E_XFER; }
         n = rndis_build_query(un.ctl, ++un.rid, RNDIS_OID_MEDIA_STATUS, 4);
-        if (un_rndis(n, RNDIS_MSG_QUERY, un.rid, &info, &il) == 0 && il >= 4 && info[0] == 1) un.link = 0;   /* 0 conectado, 1 no */
+        /* SOMA_908_ISSUES (issue #6): Android (el anclaje de USB) dice a menudo "sin conexion" al empezar aunque funcione: antes eso
+         * dejaba usb0 sin enlace para siempre (no se volvia a preguntar y los avisos se tiraban) y el gestor de red no pedia DHCP. Como
+         * rndis_host de Linux, no se le hace caso: el enlace se da por bueno (si de verdad no hay conexion, DHCP no contesta y ya); solo se
+         * apunta para decirlo, y un aviso de "desconectado" (INDICATE) si lo baja */
+        un.media_no = un_rndis(n, RNDIS_MSG_QUERY, un.rid, &info, &il) == 0 && il >= 4 && info[0] == 1;   /* 0 conectado, 1 no */
     } else {
         int got_mac = 0;
         if (fn.mac_str && un_ctrl(0x80, 6, (uint16_t)(0x0300 | fn.mac_str), 0x0409, 64) == 0) got_mac = usbnet_mac_from_string(un.ctl, 64, un.mac) == 0;
@@ -1457,7 +1484,7 @@ static int un_start(const struct xhci_info *o)
     kprint("USB: red "); kprint(usbnet_kind_str(un.kind)); kprint(" en "); kprint_hex16(un.vid); kprint(":"); kprint_hex16(un.pid);
     kprint(" (configuracion "); kprint_dec(un.cfg_value); kprint(") | MAC "); 
     for (int i = 0; i < 6; i++) { kprint_hex8(un.mac[i]); if (i < 5) kprint(":"); }
-    kprint(un.link ? " | interfaz usb0 lista\n" : " | sin conexion en el dispositivo\n");
+    kprint(un.link ? (un.media_no ? " | interfaz usb0 lista (el dispositivo dice que no tiene conexion; se prueba igual)\n" : " | interfaz usb0 lista\n") : " | sin conexion en el dispositivo\n");
     return 0;
 }
 

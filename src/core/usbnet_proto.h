@@ -38,6 +38,10 @@ int usbnet_mac_from_string(const uint8_t *desc, uint32_t len, uint8_t mac[6]);
 #define RNDIS_OID_FILTER     0x0001010Eu
 #define RNDIS_OID_MEDIA_STATUS 0x00010114u
 #define RNDIS_PKT_HDR        44u
+/* SOMA_908_ISSUES: avisos del dispositivo (REMOTE_NDIS_INDICATE_STATUS_MSG) sobre el enlace */
+#define RNDIS_STATUS_MEDIA_CONNECT    0x4001000Bu
+#define RNDIS_STATUS_MEDIA_DISCONNECT 0x4001000Cu
+int rndis_indicate_link(const uint8_t *b, uint32_t len);   /* 1 conectado, 0 desconectado, -1 otro aviso o mal formado */
 uint32_t rndis_build_init(uint8_t *b, uint32_t rid, uint32_t max_transfer);
 uint32_t rndis_build_query(uint8_t *b, uint32_t rid, uint32_t oid, uint32_t in_len);
 uint32_t rndis_build_set32(uint8_t *b, uint32_t rid, uint32_t oid, uint32_t value);
