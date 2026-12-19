@@ -26,7 +26,8 @@ Cómo viaja la etiqueta:
   origen) y la copia dentro de la VRAM (se copian las etiquetas).
 
 Se hace en el emulador de siempre (`md_m68k.c`, `md_vdp.c`, `md_core.c`), solo cuando lo pide el Deconstructor
-(`md_origen_pon`). Al jugar normalmente no cuesta nada. Deconstruir tarda un 7 % más.
+(`md_origen_pon`). Al jugar normalmente no cuesta nada. Deconstruir tarda un 7 % más. Las partidas guardadas no llevan las etiquetas: cargar una deja el rastreo como estaba, puesto o quitado
+(`md_estado_carga`). Una partida rota ya no puede dejar punteros de basura.
 
 ## Lo que se saca de ahí
 

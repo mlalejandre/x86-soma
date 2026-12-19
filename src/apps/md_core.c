@@ -446,6 +446,7 @@ int md_estado_carga(struct md *m, const uint8_t *b, uint32_t n)
     uint16_t botones[2] = { m->pad[0].botones, m->pad[1].botones };
     int seis[2] = { m->pad[0].seis, m->pad[1].seis };
     int fs = m->son.frec_salida, vol = m->son.volumen;
+    uint32_t *ti_v = m->vdp.ti_vram, *ti_c = m->vdp.ti_cram, *ti_r = m->cpu.ti;   /* SOMA_896_DECO_ORIGEN: no son del estado */
     cp(&m->cpu, b + k, sizeof m->cpu); k += sizeof m->cpu;
     cp(&m->z, b + k, sizeof m->z); k += sizeof m->z;
     cp(&m->vdp, b + k, sizeof m->vdp); k += sizeof m->vdp;
@@ -469,6 +470,7 @@ int md_estado_carga(struct md *m, const uint8_t *b, uint32_t n)
     for (int i = 0; i < 2; i++) { m->pad[i].botones = botones[i]; m->pad[i].seis = seis[i]; }
     /* punteros y valores que no son del estado */
     enlaza(m);
+    md_origen_pon(m, m->ti_ram, ti_v, ti_c, ti_r);                     /* SOMA_896: el rastreo sigue como estaba (o quitado) */
     m->son.frec_salida = fs; m->son.volumen = vol; m->son.n = 0;
     m->son.paso_rs = fs ? (uint32_t)(((uint64_t)53267 << 16) / (uint64_t)fs) : 0;
     if (m->cpu.ipl < 0 || m->cpu.ipl > 7) m->cpu.ipl = 0;
