@@ -1165,7 +1165,17 @@ uint32_t fb_rescates;
 /* SOMA_885_SIN_DESGARRO */
 uint32_t (*fb_barrido_espera)(int32_t y0, int32_t y1);
 static volatile int fb_sincro_n;
-void fb_sincro(int on) { if (on) __atomic_add_fetch(&fb_sincro_n, 1, __ATOMIC_RELAXED); else if (__atomic_sub_fetch(&fb_sincro_n, 1, __ATOMIC_RELAXED) < 0) fb_sincro_n = 0; }
+int (*fb_barrido_reintenta)(void);                                    /* SOMA_904_LEER_BARRIDO */
+static int fb_barrido_intentos;
+void fb_sincro(int on)
+{
+    if (on) {
+        /* SOMA_904_LEER_BARRIDO: sin barrido al arrancar, se vuelve a probar al empezar a jugar (tres veces como mucho: cada una
+         * mira unos 60 ms) */
+        if (!fb_barrido_espera && fb_barrido_reintenta && fb_barrido_intentos < 3) { fb_barrido_intentos++; (void)fb_barrido_reintenta(); }
+        __atomic_add_fetch(&fb_sincro_n, 1, __ATOMIC_RELAXED);
+    } else if (__atomic_sub_fetch(&fb_sincro_n, 1, __ATOMIC_RELAXED) < 0) fb_sincro_n = 0;
+}
 int fb_sincro_activa(void) { return fb_sincro_n > 0 && fb_barrido_espera; }
 int fb_juego_activo(void) { return fb_sincro_n > 0; }                 /* SOMA_886_GRABAR_60: hay una partida en marcha */
 uint64_t fb_volcados(void) { return fb_presents; }                    /* SOMA_886_GRABAR_60: cuantos volcados van */

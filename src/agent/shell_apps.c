@@ -363,6 +363,7 @@ static int cmd_ejecutar(const char *args, char *out_buf, uint32_t max_out)
 }
 
 #if defined(__x86_64__)
+#include "barrido.h"                                                 /* SOMA_904_LEER_BARRIDO */
 /* SOMA_154_T480S: "pantalla" */
 static int cmd_pantalla(const char *args, char *out_buf, uint32_t max_out)
 {
@@ -370,6 +371,12 @@ static int cmd_pantalla(const char *args, char *out_buf, uint32_t max_out)
     while (args && *args == ' ') args++;
     if (args && args[0] == 'r' && args[1] == 'a' && args[2] == 's') {   /* SOMA_852_RASTRO_RATON: "pantalla rastro" */
         char r[96]; fb_rastro_prueba(r, sizeof r); kprint("pantalla rastro: "); kprint(r); kprint("\n"); soma_str_put(out_buf, max_out, &p, r); return 1;
+    }
+    if (args && args[0] == 'b' && args[1] == 'a' && args[2] == 'r' && args[3] == 'r') {   /* SOMA_904_LEER_BARRIDO: "pantalla barrido [reintenta]" */
+        const char *rr = args + 4; while (*rr && *rr != ' ') rr++; while (*rr == ' ') rr++;
+        if (studio_pal(rr, "reintenta") && fb_barrido_reintenta) { int r = fb_barrido_reintenta(); soma_str_put(out_buf, max_out, &p, r == 0 ? "Barrido: ya se puede usar.\n" : "Barrido: sigue sin poder usarse.\n"); }
+        static char d[1200]; (void)barrido_diag(d, sizeof d);
+        kprint(d); soma_str_put(out_buf, max_out, &p, d); return 1;
     }
     bootfb_print_info();
     soma_str_put(out_buf, max_out, &p, "");

@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-717 documentos.
+718 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 904 | [Leer el barrido de la pantalla en el ThinkPad](PARCHE_904_LEER_BARRIDO.md) |
 | 903 | [Medir el volcado de los juegos: desgarros, tirones y escalado](PARCHE_903_MEDIR_VOLCADO.md) |
 | 902 | [Prueba de sonido con controladores que piden la canción por su dirección](PARCHE_902_DECO_SONIDO_RUTINA.md) |
 | 901 | [El mod como parche IPS, para compartirlo sin la ROM](PARCHE_901_DECO_IPS.md) |

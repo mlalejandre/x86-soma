@@ -155,6 +155,7 @@ void fb_sincro(int on);
  * juego y, si antes se aviso con fb_juego_cuadro (la aplicacion acaba de pintar un cuadro nuevo), cuenta ese cuadro. */
 extern const struct barrido_med_ops *fb_barrido_med;
 extern const char *fb_barrido_why;                 /* por que no hay barrido (lo pone el arranque) */
+extern int (*fb_barrido_reintenta)(void);          /* SOMA_904_LEER_BARRIDO: 0 = ya se puede; fb_sincro lo llama al empezar a jugar si aun no hay barrido */
 void fb_juego_cuadro(void);
 void fb_medida_cero(void);
 int  fb_medida_lee(struct barrido_medida *o);      /* 1 = hay medidas del barrido; 0 = no (o->why dice por que si lo sabe) */

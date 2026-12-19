@@ -23,11 +23,12 @@ static volatile uint32_t *r60, *r70;            /* BAR0 + 0x60000 (PIPESRC) y BA
 static struct barrido_info g;
 
 #ifdef BARRIDO_PRUEBA
-uint32_t barrido_prueba_linea(void);                    /* tests/test_barrido_885.c: un panel simulado con el reloj */
-static inline uint32_t dsl(void) { (void)r70; return barrido_prueba_linea() & 0x1FFFu; }
+uint32_t barrido_prueba_linea_p(int tuberia);           /* tests/test_barrido_885.c y 904: un panel simulado con el reloj (una linea por tuberia) */
+static inline uint32_t dsl_p(int p) { return barrido_prueba_linea_p(p) & 0x1FFFu; }
 #else
-static inline uint32_t dsl(void) { return r70[(uint32_t)g.tuberia * 0x400u] & 0x1FFFu; }
+static inline uint32_t dsl_p(int p) { return r70[(uint32_t)p * 0x400u] & 0x1FFFu; }
 #endif
+static inline uint32_t dsl(void) { return dsl_p(g.tuberia); }
 #ifdef BARRIDO_PRUEBA
 uint64_t barrido_prueba_tsc(void);                      /* SOMA_903: el contador tambien lo pone la prueba (reloj virtual) */
 static inline uint64_t tsc(void) { return barrido_prueba_tsc(); }
@@ -60,23 +61,84 @@ static int calibra(void)
     return 0;
 }
 
-int barrido_init(uint32_t alto_pantalla)
+/* ---------------------------------------------------------------- SOMA_904_LEER_BARRIDO
+ * En el ThinkPad T480s el 903 dijo "ninguna tuberia activa": las tres tuberias salian sin el bit de activa en PIPECONF y el barrido del
+ * 885 nunca se uso. Ahora (1) se vuelve a mirar al empezar a jugar, por si al arrancar la grafica aun no estaba como luego; (2) si
+ * PIPECONF no marca ninguna activa, se mira cual de las tres lineas PIPEDSL se mueve (una tuberia encendida barre sola); y (3) la
+ * orden `pantalla barrido` vuelca los registros tal como estan para saber que pasa de verdad. */
+static volatile uint32_t *r45;                  /* BAR0 + 0x45000: DC_STATE_EN (0x45504) y los pozos de energia de la pantalla (0x45400, 0x45404) */
+static uint32_t g_alto, g_vid, g_orden_pci; static uint64_t g_bar;
+static char why_buf[200];
+static uint32_t g_dsl_mn[3], g_dsl_mx[3];       /* lo que se vio moverse en la ultima busqueda */
+
+static void ps(char *o, uint32_t cap, uint32_t *p, const char *t) { while (*t && *p + 1u < cap) o[(*p)++] = *t++; if (cap) o[*p < cap ? *p : cap - 1u] = 0; }
+static void pd(char *o, uint32_t cap, uint32_t *p, uint64_t v)
 {
-    g.ok = 0; g.why = ""; g.esperas = g.vencidas = g.max_us = 0; g.esperado_us = 0;
+    char t[24]; int n = 0; do { t[n++] = (char)('0' + v % 10u); v /= 10u; } while (v);
+    while (n && *p + 1u < cap) o[(*p)++] = t[--n];
+    if (cap) o[*p < cap ? *p : cap - 1u] = 0;
+}
+static void ph(char *o, uint32_t cap, uint32_t *p, uint64_t v)
+{
+    ps(o, cap, p, "0x");
+    int n = v > 0xFFFFFFFFull ? 16 : 8;
+    for (int i = n - 1; i >= 0 && *p + 1u < cap; i--) o[(*p)++] = "0123456789abcdef"[(v >> (i * 4)) & 15u];
+    if (cap) o[*p < cap ? *p : cap - 1u] = 0;
+}
+
+static int mapea(void)
+{
+    if (r60 && r70) return 0;
     if (bootinfo_disabled("barrido")) { g.why = "desactivado (soma.barrido=off)"; return -1; }
     uint16_t ven = pci_vendor_id(0, 2, 0);
     uint32_t cls = pci_config_read32(0, 2, 0, 0x08) >> 16;
     if (ven != 0x8086 || (cls >> 8) != 0x03) { g.why = "no hay una grafica Intel en 00:02.0"; return -1; }
-    if (!(pci_config_read32(0, 2, 0, 0x04) & 2)) { g.why = "la grafica no tiene la memoria activada"; return -1; }
+    g_orden_pci = pci_config_read32(0, 2, 0, 0x04);
+    g_vid = pci_config_read32(0, 2, 0, 0x00) >> 16;
+    if (!(g_orden_pci & 2)) { g.why = "la grafica no tiene la memoria activada"; return -1; }
     uint32_t lo = pci_config_read32(0, 2, 0, 0x10);
     if (lo & 1) { g.why = "BAR0 de la grafica no es de memoria"; return -1; }
     uint64_t bar = lo & ~0xFULL;
     if (((lo >> 1) & 3) == 2) bar |= (uint64_t)pci_config_read32(0, 2, 0, 0x14) << 32;
     if (!bar) { g.why = "BAR0 de la grafica sin asignar"; return -1; }
-    r60 = (volatile uint32_t *)acpi_sys_map_mmio(bar + 0x60000u, 0x3000);
-    r70 = (volatile uint32_t *)acpi_sys_map_mmio(bar + 0x70000u, 0x3000);
-    if (!r60 || !r70) { g.why = "no se pudieron proyectar los registros de las tuberias"; return -1; }
-    int elegida = -1, otra = -1;
+    g_bar = bar;
+    volatile uint32_t *a = (volatile uint32_t *)acpi_sys_map_mmio(bar + 0x60000u, 0x3000);
+    volatile uint32_t *b = (volatile uint32_t *)acpi_sys_map_mmio(bar + 0x70000u, 0x3000);
+    r45 = (volatile uint32_t *)acpi_sys_map_mmio(bar + 0x45000u, 0x1000);
+    if (!a || !b) { g.why = "no se pudieron proyectar los registros de las tuberias"; return -1; }
+    r60 = a; r70 = b;
+    return 0;
+}
+
+/* mira las tres lineas durante ms milisegundos: minimo y maximo de cada una */
+static void muestrea(uint32_t ms)
+{
+    uint64_t t_us = tsc_freq_mhz ? tsc_freq_mhz : 1000, lim = tsc() + (uint64_t)ms * 1000u * t_us;
+    for (int i = 0; i < 3; i++) { g_dsl_mn[i] = 0xFFFFFFFFu; g_dsl_mx[i] = 0; }
+    do {
+        for (int i = 0; i < 3; i++) { uint32_t l = dsl_p(i); if (l < g_dsl_mn[i]) g_dsl_mn[i] = l; if (l > g_dsl_mx[i]) g_dsl_mx[i] = l; }
+        __asm__ volatile ("pause");
+    } while (tsc() < lim);
+}
+
+static void why_rangos(const char *pre)
+{
+    uint32_t p = 0;
+    ps(why_buf, sizeof why_buf, &p, pre);
+    for (int i = 0; i < 3; i++) {
+        ps(why_buf, sizeof why_buf, &p, i == 0 ? " (lineas vistas A " : i == 1 ? ", B " : ", C ");
+        pd(why_buf, sizeof why_buf, &p, g_dsl_mn[i] == 0xFFFFFFFFu ? 0 : g_dsl_mn[i]); ps(why_buf, sizeof why_buf, &p, "..."); pd(why_buf, sizeof why_buf, &p, g_dsl_mx[i]);
+    }
+    ps(why_buf, sizeof why_buf, &p, "; orden: pantalla barrido)");
+    g.why = why_buf;
+}
+
+int barrido_init(uint32_t alto_pantalla)
+{
+    g.ok = 0; g.why = ""; g.esperas = g.vencidas = g.max_us = 0; g.esperado_us = 0;
+    g_alto = alto_pantalla;
+    if (mapea() != 0) return -1;
+    int elegida = -1, otra = -1, por_mov = 0;
     for (int p = 0; p < 3; p++) {
         uint32_t conf = r70[(uint32_t)p * 0x400u + 2u];            /* PIPECONF: bit 31 activa */
         if (!(conf >> 31)) continue;
@@ -86,15 +148,52 @@ int barrido_init(uint32_t alto_pantalla)
         if (alto == alto_pantalla) { elegida = p; g.activas = alto; break; }
     }
     if (elegida < 0) {
-        if (otra < 0) { g.why = "ninguna tuberia activa"; return -1; }
-        elegida = otra; g.activas = (r60[(uint32_t)otra * 0x400u + 7u] & 0xFFFu) + 1u;
+        if (otra >= 0) { elegida = otra; g.activas = (r60[(uint32_t)otra * 0x400u + 7u] & 0xFFFu) + 1u; }
+        else {                                                      /* PIPECONF no marca ninguna: la que tenga el barrido en marcha */
+            muestrea(25);
+            uint32_t mejor = 0;
+            for (int p = 0; p < 3; p++) { uint32_t r = g_dsl_mx[p] - g_dsl_mn[p]; if (g_dsl_mx[p] >= g_dsl_mn[p] && r >= 200u && r > mejor) { mejor = r; elegida = p; } }
+            if (elegida < 0) { why_rangos("ninguna tuberia activa y ninguna linea de barrido se mueve"); return -1; }
+            g.activas = alto_pantalla; por_mov = 1;                 /* PIPESRC tampoco es de fiar: la altura de la pantalla */
+        }
     }
     g.tuberia = elegida;
-    if (calibra() != 0) { g.why = "el barrido no avanza como se espera (no se usa)"; return -1; }
-    g.ok = 1; g.why = "PIPEDSL de la grafica Intel";
+    if (calibra() != 0) { why_rangos("el barrido no avanza como se espera (no se usa)"); return -1; }
+    g.ok = 1; g.why = por_mov ? "PIPEDSL de la grafica Intel (la tuberia se eligio por su movimiento: PIPECONF no marca ninguna activa)" : "PIPEDSL de la grafica Intel";
     kprint("Pantalla: barrido de la tuberia "); kputc((char)('A' + elegida)); kprint(", "); kprint_dec(g.activas); kprint(" de ");
     kprint_dec(g.totales); kprint(" lineas, "); kprint_dec(g.cuadro_us); kprint(" us por cuadro (volcado sin desgarro)\n");
     return 0;
+}
+
+/* volver a probar (al empezar a jugar, o con `pantalla barrido reintenta`): a lo mejor la grafica ya esta como hace falta */
+int barrido_reintenta(void)
+{
+    if (g.ok) return 0;
+    return barrido_init(g_alto);
+}
+
+/* los registros tal como estan ahora, en texto, para `pantalla barrido` */
+uint32_t barrido_diag(char *o, uint32_t cap)
+{
+    uint32_t p = 0;
+    if (cap) o[0] = 0;
+    if (mapea() != 0) { ps(o, cap, &p, "barrido: "); ps(o, cap, &p, g.why); ps(o, cap, &p, "\n"); return p; }
+    ps(o, cap, &p, "barrido: grafica 8086:"); ph(o, cap, &p, g_vid); ps(o, cap, &p, ", BAR0 "); ph(o, cap, &p, g_bar); ps(o, cap, &p, ", orden PCI "); ph(o, cap, &p, g_orden_pci);
+    ps(o, cap, &p, "\n  energia de la pantalla: DC_STATE_EN "); ph(o, cap, &p, r45 ? r45[0x504 / 4] : 0); ps(o, cap, &p, ", pozos CTL1 "); ph(o, cap, &p, r45 ? r45[0x400 / 4] : 0);
+    ps(o, cap, &p, " CTL2 "); ph(o, cap, &p, r45 ? r45[0x404 / 4] : 0); ps(o, cap, &p, "\n");
+    muestrea(25);
+    for (int i = 0; i < 3; i++) {
+        ps(o, cap, &p, "  tuberia "); ps(o, cap, &p, i == 0 ? "A" : i == 1 ? "B" : "C");
+        ps(o, cap, &p, ": CONF "); ph(o, cap, &p, r70[(uint32_t)i * 0x400u + 2u]); ps(o, cap, &p, " SRC "); ph(o, cap, &p, r60[(uint32_t)i * 0x400u + 7u]);
+        ps(o, cap, &p, " HTOTAL "); ph(o, cap, &p, r60[(uint32_t)i * 0x400u]); ps(o, cap, &p, " VTOTAL "); ph(o, cap, &p, r60[(uint32_t)i * 0x400u + 3u]);
+        ps(o, cap, &p, " PLANO1 "); ph(o, cap, &p, r70[(uint32_t)i * 0x400u + 0x180u / 4u]);
+        ps(o, cap, &p, " DSL "); ph(o, cap, &p, r70[(uint32_t)i * 0x400u]); ps(o, cap, &p, ", en 25 ms entre "); pd(o, cap, &p, g_dsl_mn[i] == 0xFFFFFFFFu ? 0 : g_dsl_mn[i]);
+        ps(o, cap, &p, " y "); pd(o, cap, &p, g_dsl_mx[i]); ps(o, cap, &p, "\n");
+    }
+    ps(o, cap, &p, "  estado: "); ps(o, cap, &p, g.ok ? "en uso, tuberia " : "sin usar: ");
+    if (g.ok) { ps(o, cap, &p, g.tuberia == 0 ? "A" : g.tuberia == 1 ? "B" : "C"); ps(o, cap, &p, ", "); pd(o, cap, &p, g.cuadro_us); ps(o, cap, &p, " us por cuadro, "); pd(o, cap, &p, g.totales); ps(o, cap, &p, " lineas; "); }
+    ps(o, cap, &p, g.why ? g.why : ""); ps(o, cap, &p, "\n");
+    return p;
 }
 
 const struct barrido_info *barrido_estado(void) { return &g; }

@@ -42,6 +42,7 @@ static uint64_t vt;                                     /* ns virtuales */
 void thread_sleep(uint32_t ms) { vt += (uint64_t)ms * 1000000ull; }
 uint64_t barrido_prueba_tsc(void); uint64_t barrido_prueba_tsc(void) { vt += 100; return vt; }
 uint32_t barrido_prueba_linea(void); uint32_t barrido_prueba_linea(void) { return (uint32_t)((vt % CUADRO_NS) * T / CUADRO_NS); }
+uint32_t barrido_prueba_linea_p(int p); uint32_t barrido_prueba_linea_p(int p) { (void)p; return barrido_prueba_linea(); }   /* SOMA_904 */
 
 static void avanza_us(uint64_t us) { vt += us * 1000ull; }
 /* avanza el reloj hasta que el barrido este en la linea l (la siguiente vez que pase) */

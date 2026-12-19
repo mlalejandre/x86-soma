@@ -11,6 +11,8 @@ struct barrido_info {
     const char *why;
 };
 int  barrido_init(uint32_t alto_pantalla);                 /* 0 = se puede usar */
+int  barrido_reintenta(void);                              /* SOMA_904_LEER_BARRIDO: volver a probar si no se pudo; 0 = ya se puede usar */
+uint32_t barrido_diag(char *o, uint32_t cap);              /* SOMA_904: los registros de las tuberias, en texto (pantalla barrido) */
 const struct barrido_info *barrido_estado(void);
 int  barrido_linea(void);                                  /* la linea actual (-1 sin barrido) */
 uint32_t barrido_espera_fuera(int32_t y0, int32_t y1);     /* hasta que el barrido no este en [y0, y1); us esperados */

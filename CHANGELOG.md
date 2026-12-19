@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_904_LEER_BARRIDO -->
+### El barrido de la pantalla se busca aunque `PIPECONF` no marque ninguna tubería, y `pantalla barrido` vuelca los registros (904)
+- El 903 midió en el ThinkPad: «ninguna tuberia activa». El volcado sin desgarro del 885 no se había usado nunca en ese portátil.
+  Ahora, si ninguna tubería se marca activa, se elige la línea `PIPEDSL` que se mueve; se vuelve a probar al empezar a jugar; y
+  `pantalla barrido [reintenta]` enseña la gráfica, la energía de la pantalla y los registros de las tres tuberías.
+  Ver `docs/PARCHE_904_LEER_BARRIDO.md`.
+
 <!-- SOMA_903_MEDIR_VOLCADO -->
 ### `megadrive medir` cuenta el volcado: desgarros, cuadros repetidos y perdidos, y el escalado (903)
 - Primer paso para arreglar los saltos a pantalla grande y las franjas desfasadas en los scrolls: antes de tocar nada, medir cuál de las
