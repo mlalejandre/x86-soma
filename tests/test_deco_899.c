@@ -161,6 +161,10 @@ int main(void)
         CHECK(k == 256 && !memcmp(sal, dib[1], 256) && u <= (uint32_t)nc[0]);
         int fuera = 0; for (uint32_t i = 0; i < sizeof rom; i++) if ((i < o[0] || i >= o[0] + (uint32_t)nc[0]) && i != 0x18E && i != 0x18F && rom2[i] != rom[i]) fuera++;
         CHECK(fuera == 0);
+        /* SOMA_901_DECO_IPS: y el mod como parche: original.bin es la ROM de antes y mod.ips, aplicado a ella, da la nueva */
+        { int io = busca("original.bin"), ip = busca("mod.ips"); static uint8_t c[0x20000 + 64];
+          CHECK(io >= 0 && A[io].n == sizeof rom && !memcmp(A[io].d, rom, sizeof rom));
+          CHECK(ip >= 0 && q2.ips_tam == A[ip].n && deco_ips_aplica(rom, sizeof rom, A[ip].d, A[ip].n, c, sizeof c) == (int)sizeof rom && !memcmp(c, rom2, sizeof rom)); }
     }
     deco_res_libera(&q2);
     /* y el juego, con su descompresor, pone en pantalla el dibujo nuevo */

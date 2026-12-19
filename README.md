@@ -895,6 +895,7 @@ Los vídeos grabados de la pantalla se reproducen enteros (897); ver `docs/PARCH
 El Deconstructor lee la compresión propia de cada juego con el código del juego (898); ver `docs/PARCHE_898_DECO_TABLAS.md`.  <!-- SOMA_898_DECO_TABLAS -->
 Gráficos en SLZ: el Deconstructor los reconoce y los vuelve a comprimir (899); ver `docs/PARCHE_899_DECO_SLZ.md`.  <!-- SOMA_899_DECO_SLZ -->
 Una hoja por personaje con todos sus cuadros (900); ver `docs/PARCHE_900_DECO_PERSONAJES.md`.  <!-- SOMA_900_DECO_PERSONAJES -->
+El mod como parche IPS, para compartirlo sin la ROM (901); ver `docs/PARCHE_901_DECO_IPS.md`.  <!-- SOMA_901_DECO_IPS -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

@@ -1260,7 +1260,9 @@ static const char *const LEEME =
     "               sonido), en VGM y una muestra en WAV; prueba_de_sonido.txt dice cu\303\241l es cada uno.\n"
     "cobertura.txt  cu\303\241nto de la ROM es c\303\263digo, tablas de saltos, gr\303\241ficos o datos, y cu\303\241nto se ejecut\303\263 al jugar.\n"
     "               tiles/parece_*.png: gr\303\241ficos que no se vieron al jugar pero lo parecen (si no lo eran, dan igual).\n"
-    "reconstruida.md  la ROM vuelta a montar (tras \302\253Reconstruir\302\273).\n\n"
+    "reconstruida.md  la ROM vuelta a montar (tras \302\253Reconstruir\302\273).\n"
+    "mod.ips        si cambiaste algo: el mod como parche IPS (el formato de siempre). Se comparte sin la ROM: quien tenga\n"
+    "               el juego lo aplica con cualquier programa de parches. original.bin es la ROM de partida: no la cambies.\n\n"
     "La m\303\272sica se cambia en el c\303\263digo (los datos del motor de sonido del juego); el VGM y el WAV son para escucharla.\n";
 static void texto_cab(struct tx *t, const char *et, const uint8_t *p, uint32_t n)
 {

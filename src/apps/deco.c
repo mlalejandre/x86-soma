@@ -911,10 +911,67 @@ int deco_rehace(const struct deco_es *es, struct deco_res *r, char *err, uint32_
     dcp(r->rom_nombre, nom.d ? nom.d : "reconstruida", sizeof r->rom_nombre); tx_libera(&nom);
     if (es->escribe && es->escribe(es->ctx, r->rom_nombre, e.rom, tam)) { deco_free(e.rom); ens_libera(&e); derr(err, cap, "No se pudo escribir ", r->rom_nombre, ""); return DECO_E_ESCRIBE; }
     r->rom_tam = tam;
+    if (!r->identica && es->escribe) {                                 /* SOMA_901_DECO_IPS: el mod, como parche IPS frente a la original */
+        uint8_t *orig = 0; int on = es->lee(es->ctx, "original.bin", &orig);
+        if (on > 0) {
+            uint32_t cap_ = tam + tam / 4 + 4096; uint8_t *ips = (uint8_t *)deco_alloc(cap_);
+            int k = ips ? deco_ips_hace(orig, (uint32_t)on, e.rom, tam, ips, cap_) : -1;
+            if (k > 0 && !es->escribe(es->ctx, "mod.ips", ips, (uint32_t)k)) r->ips_tam = (uint32_t)k;
+            if (ips) deco_free(ips);
+        }
+        if (orig) deco_free(orig);
+    }
     if (es->fase) es->fase(es->ctx, DECO_F_MONTA, 100);
     r->rom_hecha = e.rom;                                              /* para quien la quiera; deco_res_libera la suelta */
     ens_libera(&e);
     return 0;
+}
+/* SOMA_901_DECO_IPS: el parche IPS que lleva de a a b: "PATCH", trozos (3 bytes de direccion, 2 de largo y los bytes; o un trozo
+ * repetido: largo 0, 2 de cuantos y el byte) y "EOF"; si b es mas corta, 3 bytes con su tamano. Ningun trozo empieza en $454F46
+ * (se leeria como "EOF"): se empieza uno antes. Hasta 16 MB. Devuelve los bytes, o -1 si no cabe en cap. */
+int deco_ips_hace(const uint8_t *a, uint32_t na, const uint8_t *b, uint32_t nb, uint8_t *o, uint32_t cap)
+{
+    if (nb > 0xFFFFFF) return -1;
+    uint32_t w = 0;
+    #define IPS_PON(v) do { if (w >= cap) return -1; o[w++] = (uint8_t)(v); } while (0)
+    IPS_PON('P'); IPS_PON('A'); IPS_PON('T'); IPS_PON('C'); IPS_PON('H');
+    for (uint32_t i = 0; i < nb; ) {
+        if (i < na && a[i] == b[i]) { i++; continue; }
+        uint32_t ini = i == 0x454F46 ? i - 1 : i, fin = i;           /* hasta que haya 8 iguales seguidos (o 65535) */
+        while (fin < nb && fin - ini < 65535) {
+            uint32_t q = 0; while (q < 8 && fin + q < nb && fin + q < na && a[fin + q] == b[fin + q]) q++;
+            if (q == 8 || (fin + q >= nb && q)) break;
+            fin += q ? q : 1;
+        }
+        if (fin > nb) fin = nb;
+        uint32_t L = fin - ini, rep = 1; while (rep < L && b[ini + rep] == b[ini]) rep++;
+        IPS_PON(ini >> 16); IPS_PON(ini >> 8); IPS_PON(ini);
+        if (rep == L && L > 8) { IPS_PON(0); IPS_PON(0); IPS_PON(L >> 8); IPS_PON(L); IPS_PON(b[ini]); }
+        else { IPS_PON(L >> 8); IPS_PON(L); for (uint32_t k = 0; k < L; k++) IPS_PON(b[ini + k]); }
+        i = fin;
+    }
+    IPS_PON('E'); IPS_PON('O'); IPS_PON('F');
+    if (nb < na) { IPS_PON(nb >> 16); IPS_PON(nb >> 8); IPS_PON(nb); }
+    #undef IPS_PON
+    return (int)w;
+}
+/* y lo aplica: b (de cap bytes) sale de a. Devuelve el tamano de b o -1 si el parche no vale */
+int deco_ips_aplica(const uint8_t *a, uint32_t na, const uint8_t *p, uint32_t np, uint8_t *b, uint32_t cap)
+{
+    if (np < 8 || p[0] != 'P' || p[1] != 'A' || p[2] != 'T' || p[3] != 'C' || p[4] != 'H') return -1;
+    uint32_t nb = na < cap ? na : cap, i = 5; int corta = na > cap;      /* si a no cabe, el parche tiene que acortarla */
+    dmov(b, a, nb);
+    for (;;) {
+        if (i + 3 > np) return -1;
+        uint32_t off = (uint32_t)p[i] << 16 | (uint32_t)p[i + 1] << 8 | p[i + 2]; i += 3;
+        if (off == 0x454F46) { if (i + 3 <= np) { nb = (uint32_t)p[i] << 16 | (uint32_t)p[i + 1] << 8 | p[i + 2]; corta = 0; } return nb <= cap && !corta ? (int)nb : -1; }
+        if (i + 2 > np) return -1;
+        uint32_t L = (uint32_t)p[i] << 8 | p[i + 1]; i += 2;
+        if (L) { if (i + L > np || off + L > cap) return -1; for (uint32_t k = 0; k < L; k++) b[off + k] = p[i + k]; i += L; }
+        else { if (i + 3 > np) return -1; uint32_t R = (uint32_t)p[i] << 8 | p[i + 1]; if (off + R > cap) return -1; for (uint32_t k = 0; k < R; k++) b[off + k] = p[i + 2]; i += 3; L = R; }
+        while (nb < off) b[nb++] = 0;
+        if (off + L > nb) nb = off + L;
+    }
 }
 void deco_res_libera(struct deco_res *r)
 {
@@ -992,6 +1049,10 @@ int deco_deshace(int sis, const uint8_t *rom, uint32_t n, const char *nombre, co
         if (x) { suelta(sis, captura); mfs_libera(m); deco_free(m); deco_res_libera(r); return x; }
     }
     suelta(sis, captura);
+    {   /* SOMA_901_DECO_IPS: una copia de la ROM original, para que «Reconstruir» pueda hacer el parche del mod (mod.ips) */
+        uint8_t *o = (uint8_t *)deco_alloc(n ? n : 1);
+        if (!o || mfs_pon(m, "original.bin", (dmov(o, rom, n), o), n)) { mfs_libera(m); deco_free(m); deco_res_libera(r); return DECO_E_MEMORIA; }
+    }
     /* a la carpeta de verdad */
     if (es->fase) es->fase(es->ctx, DECO_F_GUARDA, 0);
     for (uint32_t i = 0; i < m->n; i++) {

@@ -73,8 +73,12 @@ struct deco_res {
     uint32_t prev_w, prev_h; uint32_t *previa;                        /* una vista previa (ARGB, de deco_alloc; 0 si no hay) */
     char rom_nombre[64];                                              /* rehace: el archivo que se escribio ("reconstruida.gb") */
     uint8_t *rom_hecha;                                               /* rehace: la ROM montada (de deco_alloc; deco_res_libera) */
+    uint32_t ips_tam;                                                 /* SOMA_901_DECO_IPS: rehace con cambios: bytes de mod.ips (0 sin) */
 };
 void deco_res_libera(struct deco_res *r);
+/* SOMA_901_DECO_IPS: el parche IPS de a a b (bytes, o -1), y aplicarlo (el tamano de b, o -1) */
+int deco_ips_hace(const uint8_t *a, uint32_t na, const uint8_t *b, uint32_t nb, uint8_t *o, uint32_t cap);
+int deco_ips_aplica(const uint8_t *a, uint32_t na, const uint8_t *p, uint32_t np, uint8_t *b, uint32_t cap);
 
 /* SOMA_784_DECO_MSX: de donde saca el Deconstructor una BIOS libre ("cbios_main_msx1.rom"...): cada sitio pone la suya (decosvc,
  * las incrustadas en SOMA; las pruebas, de third_party). 0: no hay */

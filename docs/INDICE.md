@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-714 documentos.
+715 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 901 | [El mod como parche IPS, para compartirlo sin la ROM](PARCHE_901_DECO_IPS.md) |
 | 900 | [Una hoja por personaje con todos sus cuadros](PARCHE_900_DECO_PERSONAJES.md) |
 | 899 | [Gráficos en SLZ: el Deconstructor los reconoce y los vuelve a comprimir](PARCHE_899_DECO_SLZ.md) |
 | 898 | [El Deconstructor lee la compresión propia de cada juego con el código del juego](PARCHE_898_DECO_TABLAS.md) |
