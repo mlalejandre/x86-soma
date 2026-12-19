@@ -919,6 +919,13 @@ static void lr_usb(char *o, uint32_t cap, uint32_t *p)
     {   uint32_t ti = 0, t = kmutex_traspasos(&ti);           /* SOMA_891_CERROJO_TURNO (desde el arranque) */
         soma_str_put(o, cap, p, "  cerrojos que pasaron al que esperaba (desde el arranque, todos): "); soma_str_put_dec(o, cap, p, t);
         soma_str_put(o, cap, p, ", a hilos interactivos "); soma_str_put_dec(o, cap, p, ti); soma_str_put(o, cap, p, "\n"); }
+    for (int u = 0; u < 2; u++) {                                  /* SOMA_892_EXFAT_BLOQUES (desde que se monto) */
+        int un = u ? UNID_MODELOS : UNID_USUARIO; uint32_t ac = 0, le = 0, bl = 0; unid_bloques(un, &ac, &le, &bl);
+        if (!bl) continue;
+        soma_str_put(o, cap, p, u ? "  carpetas y FAT de /modelos en memoria: " : "  carpetas y FAT de Mi unidad en memoria: ");
+        soma_str_put_dec(o, cap, p, ac); soma_str_put(o, cap, p, " sectores servidos desde memoria, "); soma_str_put_dec(o, cap, p, le);
+        soma_str_put(o, cap, p, " bloques de 32 KiB leidos (caben "); soma_str_put_dec(o, cap, p, bl); soma_str_put(o, cap, p, ")\n");
+    }
 }
 static void lr_cero(void) { xhci_msc_cuentas_cero(); usbdisk_cerrojos_cero(); }
 static void lr_mide(const char *args, char *o, uint32_t cap, uint32_t *p)

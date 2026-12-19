@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-705 documentos.
+706 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 892 | [exFAT lee las carpetas a bloques y las guarda en memoria](PARCHE_892_EXFAT_BLOQUES.md) |
 | 891 | [El cerrojo pasa el turno: el escritorio no se queda esperando a la búsqueda de ROM](PARCHE_891_CERROJO_TURNO.md) |
 | 890 | [Medir lo que cuesta leer del pendrive](PARCHE_890_MEDIR_LECTURA.md) |
 | 889 | [El Deconstructor saca todos los gráficos de la Mega Drive, también los comprimidos (Nemesis y Kosinski)](PARCHE_889_DECO_MD_COMPRIMIDOS.md) |

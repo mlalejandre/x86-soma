@@ -48,6 +48,82 @@ static int rd(struct exfat_vol *v, uint64_t rel, uint32_t n, void *buf)
     while (n) { uint32_t k = n > 128 ? 128 : n; if (v->io.read(v->io.ctx, v->part_lba + rel, k, b) != 0) return EXFAT_E_IO; rel += k; b += (uint64_t)k * 512; n -= k; }
     return 0;
 }
+/* SOMA_892_EXFAT_BLOQUES: antes, cada sector de una carpeta o de la FAT era una orden USB. Buscar un nombre recorre la carpeta
+ * entera (y una carpeta de 3.000 ROM son ~950 sectores): en el ThinkPad, medio millon de ordenes en un minuto de busqueda. Ahora
+ * se lee el bloque de 32 KiB alineado que lo contiene y se guarda; la carpeta, despues de la primera vez, esta en memoria. Las
+ * escrituras pasan al disco como siempre (wr) y ademas al bloque guardado, si lo esta. Los datos de los archivos (sectores
+ * enteros) no pasan por aqui: no echan a las carpetas. */
+static void bc_alloc(struct exfat_vol *v)
+{
+    v->bc = 0; v->bcdat = 0; v->bc_n = 0;
+    for (uint32_t n = EXFAT_BC_BLOQUES; n >= 16 && !v->bcdat; n /= 2) {
+        v->bc = (struct exfat_bc *)v->io.alloc(n * (uint32_t)sizeof(struct exfat_bc));
+        v->bcdat = v->bc ? (uint8_t *)v->io.alloc(n * EXFAT_BC_SECT * 512u) : 0;
+        if (!v->bcdat && v->bc) { if (v->io.free) v->io.free(v->bc); v->bc = 0; }
+        if (v->bcdat) v->bc_n = n;
+    }
+    for (uint32_t i = 0; i < v->bc_n; i++) { v->bc[i].blk = ~0ull; v->bc[i].uso = 0; v->bc[i].nsec = 0; }
+}
+static void bc_free(struct exfat_vol *v)
+{
+    if (v->bcdat && v->io.free) v->io.free(v->bcdat);
+    if (v->bc && v->io.free) v->io.free(v->bc);
+    v->bc = 0; v->bcdat = 0; v->bc_n = 0;
+}
+static uint32_t bc_set(const struct exfat_vol *v, uint64_t blk) { return (uint32_t)((blk * 0x9E3779B97F4A7C15ull) >> 40) % (v->bc_n / 4u) * 4u; }
+static int bc_busca(const struct exfat_vol *v, uint64_t blk)
+{
+    uint32_t s = bc_set(v, blk);
+    for (uint32_t w = 0; w < 4; w++) if (v->bc[s + w].blk == blk) return (int)(s + w);
+    return -1;
+}
+/* el sector rel (relativo al volumen), desde el bloque guardado (lo lee si no esta); 0 si hubo error (en *err) */
+static const uint8_t *bc_sector(struct exfat_vol *v, uint64_t rel, int *err)
+{
+    uint64_t blk = rel / EXFAT_BC_SECT;
+    int i = bc_busca(v, blk);
+    if (i < 0) {
+        uint32_t s = bc_set(v, blk), w0 = 0;
+        for (uint32_t w = 1; w < 4; w++) if (v->bc[s + w].uso < v->bc[s + w0].uso) w0 = w;
+        i = (int)(s + w0);
+        uint64_t base = blk * EXFAT_BC_SECT; uint32_t n = EXFAT_BC_SECT;
+        if (base + n > v->sectors) n = (uint32_t)(v->sectors - base);
+        v->bc[i].blk = ~0ull;
+        int e = rd(v, base, n, v->bcdat + (uint64_t)i * EXFAT_BC_SECT * 512u);
+        if (e) { *err = e; return 0; }
+        v->bc[i].blk = blk; v->bc[i].nsec = n; v->bc_fallos++;
+    } else v->bc_aciertos++;
+    v->bc[i].uso = ++v->bc_t;
+    return v->bcdat + (uint64_t)i * EXFAT_BC_SECT * 512u + (rel - blk * EXFAT_BC_SECT) * 512u;
+}
+/* lo escrito en el disco, tambien en los bloques guardados (si fallo, esos bloques se olvidan) */
+static void bc_escrito(struct exfat_vol *v, uint64_t rel, uint32_t n, const uint8_t *b, int ok)
+{
+    if (!v->bc_n || !n) return;
+    for (uint64_t blk = rel / EXFAT_BC_SECT; blk <= (rel + n - 1) / EXFAT_BC_SECT; blk++) {
+        int i = bc_busca(v, blk); if (i < 0) continue;
+        if (!ok) { v->bc[i].blk = ~0ull; continue; }
+        uint64_t a = blk * EXFAT_BC_SECT, z = a + v->bc[i].nsec;
+        uint64_t x = rel > a ? rel : a, y = rel + n < z ? rel + n : z;
+        if (x < y) mcpy(v->bcdat + (uint64_t)i * EXFAT_BC_SECT * 512u + (x - a) * 512u, b + (x - rel) * 512u, (uint32_t)(y - x) * 512u);
+    }
+}
+/* un sector de metadatos en dst (por el cache de bloques si lo hay) */
+static int rd_meta(struct exfat_vol *v, uint64_t rel, uint8_t *dst)
+{
+    if (!v->bc_n) return rd(v, rel, 1, dst);
+    if (rel >= v->sectors) return EXFAT_E_CORRUPT;
+    int e = 0; const uint8_t *s = bc_sector(v, rel, &e);
+    if (!s) return e;
+    mcpy(dst, s, 512);
+    return 0;
+}
+void exfat_bloques(const struct exfat_vol *v, uint32_t *aciertos, uint32_t *fallos, uint32_t *bloques)
+{
+    if (aciertos) *aciertos = v ? v->bc_aciertos : 0;
+    if (fallos) *fallos = v ? v->bc_fallos : 0;
+    if (bloques) *bloques = v ? v->bc_n : 0;
+}
 static int wr(struct exfat_vol *v, uint64_t rel, uint32_t n, const void *buf)
 {
     if (!v->writable) return EXFAT_E_RO;
@@ -55,13 +131,19 @@ static int wr(struct exfat_vol *v, uint64_t rel, uint32_t n, const void *buf)
     if (v->cache_lba >= rel && v->cache_lba < rel + n) v->cache_lba = ~0ull;     /* lo que habia en cache ya no vale */
     if (v->fcache_lba >= rel && v->fcache_lba < rel + n) v->fcache_lba = ~0ull;
     const uint8_t *b = buf;
-    while (n) { uint32_t k = n > 128 ? 128 : n; if (v->io.write(v->io.ctx, v->part_lba + rel, k, b) != 0) return EXFAT_E_IO; rel += k; b += (uint64_t)k * 512; n -= k; }
+    while (n) {
+        uint32_t k = n > 128 ? 128 : n;
+        int ok = v->io.write(v->io.ctx, v->part_lba + rel, k, b) == 0;
+        bc_escrito(v, rel, k, b, ok);                                 /* SOMA_892 */
+        if (!ok) return EXFAT_E_IO;
+        rel += k; b += (uint64_t)k * 512; n -= k;
+    }
     return 0;
 }
 static int sec_get(struct exfat_vol *v, uint64_t rel)
 {
     if (v->cache_lba == rel) return 0;
-    int e = rd(v, rel, 1, v->cache);
+    int e = rd_meta(v, rel, v->cache);                                /* SOMA_892 */
     v->cache_lba = e ? ~0ull : rel;
     return e;
 }
@@ -72,7 +154,7 @@ static uint32_t spc(const struct exfat_vol *v) { return 1u << v->spc_shift; }
 static int fat_get(struct exfat_vol *v, uint32_t c, uint32_t *out)
 {
     uint64_t s = v->fat_off + (uint64_t)c / 128u;
-    if (v->fcache_lba != s) { int e = rd(v, s, 1, v->fcache); if (e) { v->fcache_lba = ~0ull; return e; } v->fcache_lba = s; }
+    if (v->fcache_lba != s) { int e = rd_meta(v, s, v->fcache); if (e) { v->fcache_lba = ~0ull; return e; } v->fcache_lba = s; }
     *out = le32(v->fcache + (c % 128u) * 4u);
     return 0;
 }
@@ -81,7 +163,7 @@ static int fat_set(struct exfat_vol *v, uint32_t c, uint32_t val)
 {
     wk_olvida();                                                /* la FAT cambia: la pista ya no vale */
     uint64_t s = v->fat_off + (uint64_t)c / 128u;
-    if (v->fcache_lba != s) { int e = rd(v, s, 1, v->fcache); if (e) { v->fcache_lba = ~0ull; return e; } v->fcache_lba = s; }
+    if (v->fcache_lba != s) { int e = rd_meta(v, s, v->fcache); if (e) { v->fcache_lba = ~0ull; return e; } v->fcache_lba = s; }
     p32(v->fcache + (c % 128u) * 4u, val);
     uint8_t tmp[512]; mcpy(tmp, v->fcache, 512);
     int e = wr(v, s, 1, tmp);
@@ -815,6 +897,7 @@ static void umount_mem(struct exfat_vol *v)
     if (v->bitmap && v->io.free) v->io.free(v->bitmap);
     if (v->upcase && v->io.free) v->io.free(v->upcase);
     v->bitmap = 0; v->upcase = 0;
+    bc_free(v);                                                       /* SOMA_892 */
 }
 void exfat_umount(struct exfat_vol *v) { umount_mem(v); }
 int exfat_mount(struct exfat_vol *v, const struct exfat_io *io, uint64_t part_lba, uint64_t part_sectors)
@@ -898,6 +981,7 @@ int exfat_mount(struct exfat_vol *v, const struct exfat_io *io, uint64_t part_lb
         if (!ok) for (uint32_t i = 'a'; i <= 'z'; i++) v->upcase[i] = (uint16_t)(i - 32);
     }
     v->writable = io->write != 0 && v->nfats == 1 && !(flags & 4);
+    bc_alloc(v);                                                      /* SOMA_892: desde aqui, carpetas y FAT a bloques */
     return 0;
 }
 

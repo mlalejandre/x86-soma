@@ -56,7 +56,16 @@ struct exfat_vol {
     char label[48];
     uint64_t cache_lba; uint8_t cache[512];                                /* un sector (directorios) */
     uint64_t fcache_lba; uint8_t fcache[512];                              /* un sector de la FAT */
+    /* SOMA_892_EXFAT_BLOQUES: las carpetas y la FAT se leen a bloques de EXFAT_BC_SECT sectores (32 KiB) y se guardan (hasta
+     * bc_n bloques, 4 asociativos, el menos usado fuera). 0 si no hubo memoria: entonces un sector cada vez, como antes. */
+    struct exfat_bc *bc; uint8_t *bcdat; uint32_t bc_n, bc_t;
+    uint32_t bc_aciertos, bc_fallos;                                       /* para medir (exfat_bloques) */
 };
+#define EXFAT_BC_SECT    64u                                               /* 32 KiB por bloque */
+#define EXFAT_BC_BLOQUES 256u                                              /* 8 MiB por volumen: la carpeta de ROM entera cabe */
+struct exfat_bc { uint64_t blk; uint32_t uso, nsec; };
+/* SOMA_892: lo que ha servido el cache de bloques (aciertos, bloques leidos del disco) */
+void exfat_bloques(const struct exfat_vol *v, uint32_t *aciertos, uint32_t *fallos, uint32_t *bloques);
 
 /* un archivo abierto (para leer mucho sin resolver la ruta cada vez). Deja de valer si el archivo se reescribe o se borra. */
 struct exfat_file { uint32_t first, serial; uint64_t size, valid; uint8_t nofat; };

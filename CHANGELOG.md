@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_892_EXFAT_BLOQUES -->
+### exFAT lee las carpetas a bloques y las guarda en memoria (892)
+- Las carpetas y la FAT de Mi unidad y de `/modelos` se leen a bloques de 32 KiB y se guardan (hasta 8 MiB por unidad). Buscar
+  cada ROM pasa de 5.705 órdenes USB a 1; en QEMU, las 3.000 ROM de prueba de unos 20 minutos a unos 2, y un hilo interactivo
+  espera como mucho 1,2 ms en vez de 553.
 <!-- SOMA_891_CERROJO_TURNO -->
 ### El cerrojo pasa el turno: el escritorio no se queda esperando a la búsqueda de ROM (891)
 - Al soltar un cerrojo, si alguien espera, pasa a él (el interactivo primero; quien lleva más de 200 ms, delante de todos) en vez
