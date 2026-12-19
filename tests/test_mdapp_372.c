@@ -342,6 +342,8 @@ int main(int argc, char **argv)
         em_pinta(&g_med, 4000, 1440, 1080, 1280, 960);
         o[0] = 0; CK(md_cmd("medir", o, sizeof o) > 0 && !g_med.activa, "SOMA_903: medir informa");
         CK(strstr(o, "pantalla: 1920x1080\n") && strstr(o, "imagen en la ventana: 1440x1080 desde 1280x960 (se estira otra vez, x1,125"), "SOMA_903: el informe dice la pantalla y el segundo escalado");
+        o[0] = 0; CK(md_cmd("recorrido off", o, sizeof o) && !g_rec_on && strstr(o, "No se guardan"), "SOMA_907: megadrive recorrido off");
+        o[0] = 0; CK(md_cmd("recorrido on", o, sizeof o) && g_rec_on && strstr(o, "cada 45 segundos"), "SOMA_907: megadrive recorrido on");
         o[0] = 0; CK(md_cmd("atar off", o, sizeof o) && !g_atar && strstr(o, "por su reloj"), "SOMA_905: megadrive atar off");
         o[0] = 0; CK(md_cmd("atar on", o, sizeof o) && g_atar && strstr(o, "retrazado"), "SOMA_905: megadrive atar on");
         o[0] = 0; (void)md_cmd("medir", o, sizeof o); g_med_pide = 0; em_reinicia(&g_med); g_med.activa = 1; g_med.cuadros = 10; g_med.pintados = 10; g_med.jugado_ms = 5000;

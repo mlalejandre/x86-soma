@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_907_DECO_RECORRIDO -->
+### El Deconstructor usa tus partidas: salen las fases a las que llegaste (907)
+- Jugando él solo no pasaba de la primera pantalla. Ahora Consolas guarda una partida cada 45 s de juego de la Mega Drive (las 32
+  últimas) y, al deconstruir, el Deconstructor juega 15 s desde cada una y desde tus ranuras: los personajes, los gráficos y el código
+  de esas fases salen en la carpeta. `megadrive recorrido on|off`. Ver `docs/PARCHE_907_DECO_RECORRIDO.md`.
+
 <!-- SOMA_906_32X_JUEGOS -->
 ### 32X: ROMs sin «SEGA 32X», el sonido PWM sin saturar y `emulacion.txt` (906)
 - Las ROMs de 32X que dicen «SEGA GENESIS» en la cabecera se reconocen por su arranque en 0x3F0; la salida PWM quita la continua como

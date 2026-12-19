@@ -308,6 +308,7 @@ static int zip_mira(const char *ruta, int64_t tt, char *nom, uint32_t cap, uint3
 }
 static volatile int g_hilo_vivo, g_jugando, g_pausa, g_orden, g_orden_arg, g_ocupado;
 static char g_ruta_pedida[220], g_ruta[220], g_base[40], g_titulo[52];
+static int g_rec_k_leido;                                               /* SOMA_907_DECO_RECORRIDO: ya se leyo .rix de este juego */
 static char g_msg[200]; static volatile uint64_t g_msg_t; static volatile int g_msg_err;
 static uint32_t *g_frente; static volatile uint32_t g_seq; static volatile int g_fw = 320, g_fh = 224, g_ftv = 320;
 /* SOMA_695_FILTROS: el modo de imagen, el tamano con el que se ve el juego (lo apunta la ventana al pintar) y la imagen ya filtrada que
@@ -723,7 +724,7 @@ static void r_arrancado(const struct emu_sis *s, const char *ruta)
 {
     S = s;
     cpy(g_ruta, ruta, sizeof g_ruta);
-    md_base(ruta, g_base, sizeof g_base);
+    md_base(ruta, g_base, sizeof g_base); g_rec_k_leido = 0;              /* SOMA_907 */
     char t[64]; r_texto(t, sizeof t, g_rctl->titulo, sizeof g_rctl->titulo);
     cpy(g_titulo, t[0] ? t : g_base, sizeof g_titulo);
     carga_sram();
@@ -853,7 +854,7 @@ static void carga_trozos(const struct emu_sis *s, const char *ruta, int64_t tam)
     }
     S = s;
     cpy(g_ruta, ruta, sizeof g_ruta);
-    md_base(ruta, g_base, sizeof g_base);
+    md_base(ruta, g_base, sizeof g_base); g_rec_k_leido = 0;              /* SOMA_907 */
     const char *t = S->titulo(E);
     cpy(g_titulo, t && t[0] ? t : g_base, sizeof g_titulo);
     carga_sram();
@@ -943,7 +944,7 @@ static void carga_rom(void)
         error(m); S = 0; M = 0; return;
     }
     cpy(g_ruta, ruta, sizeof g_ruta);
-    md_base(ruta, g_base, sizeof g_base);
+    md_base(ruta, g_base, sizeof g_base); g_rec_k_leido = 0;              /* SOMA_907 */
     const char *t = S->titulo(E);
     cpy(g_titulo, t && t[0] ? t : g_base, sizeof g_titulo);
     carga_sram();
@@ -957,32 +958,79 @@ static void carga_rom(void)
     jt_empieza(S, ruta, g_titulo);                                     /* SOMA_696_JUEGOTECA */
 }
 /* SOMA_726_JUGADOR: guardar la partida en una ranura (0-9; la 9 es "donde lo dejaste": se guarda sola al cambiar de juego o pararlo) */
-static int estado_guarda_en(int ranura)
+/* el estado de la partida, entero (kmalloc; *k bytes), o 0 */
+static uint8_t *estado_saca(uint32_t *k)
 {
+    *k = 0;
 #ifdef EMU_REMOTO
     uint32_t t = g_r_est_tam ? g_r_est_tam : 1; uint8_t *b = (uint8_t *)kmalloc(t);
     if (!b) return 0;
-    uint32_t k = 0, tot = 0; int fallo = 0;
+    uint32_t tot = 0;
     for (uint32_t off = 0;;) {                                     /* SOMA_715_NEOGEO_CD: a trozos de EMU_BUF_MAX */
-        if (r_orden(EMU_C_GUARDA, off, 0, 0, 0, 0)) { fallo = 1; break; }
+        if (r_orden(EMU_C_GUARDA, off, 0, 0, 0, 0)) { kfree(b); return 0; }
         uint32_t t0 = (uint32_t)g_rctl->r[0], n = (uint32_t)g_rctl->r[1];   /* una sola lectura de cada uno */
         if (!off) tot = t0;
         if (t0 != tot || tot > t || off > tot || n > EMU_BUF_MAX || n > tot - off) break;
         if (n) r_cp(EMU_BUF_OFF, b + off, n, 0);
         off += n;
-        if (off == tot) { k = tot; break; }
+        if (off == tot) { *k = tot; break; }
         if (!n) break;
     }
-    if (fallo) { kfree(b); return 0; }
 #else
     uint32_t t = S->estado_tam(); uint8_t *b = (uint8_t *)kmalloc(t);
     if (!b) return 0;
-    uint32_t k = S->estado_guarda(E, b, t);
+    *k = S->estado_guarda(E, b, t);
 #endif
+    if (!*k) { kfree(b); return 0; }
+    return b;
+}
+static int estado_guarda_en(int ranura)
+{
+    uint32_t k = 0; uint8_t *b = estado_saca(&k);
+    if (!b) return 0;
     char n[64], e[6] = ".e0"; e[2] = (char)('0' + ranura); nombre_guardado(n, sizeof n, e);
-    int ok = k && vfs_write(n, (const char *)b, k) >= 0;
+    int ok = vfs_write(n, (const char *)b, k) >= 0;
     kfree(b);
     return ok;
+}
+/* SOMA_907_DECO_RECORRIDO: mientras juegas a la Mega Drive, una partida guardada cada REC_MS de juego (".r00" a ".r31", en el
+ * mismo sitio que las tuyas, dando la vuelta; ".rix" dice cual toca). El Deconstructor las usa (con las ranuras .e0 a .e9) para
+ * ver las fases a las que llegaste tu: el solo, jugando a ciegas, no pasa de la primera pantalla. La escribe otro hilo, como la
+ * memoria del cartucho (SOMA_796): el hilo de la partida solo copia el estado. megadrive recorrido on|off. */
+#define REC_MS  45000u
+#define REC_N   32u
+static int g_rec_on = 1; static uint32_t g_rec_k;
+static uint8_t *volatile g_rec_buf; static uint32_t g_rec_n; static char g_rec_ruta[64], g_rec_rix[64]; static uint8_t g_rec_sig; static volatile int g_rec_ocupado;
+static uint32_t g_rec_hechas;                                            /* en esta sesion (para megadrive recorrido) */
+static void rec_escribe(void *a)
+{
+    (void)a;
+    if (g_rec_buf) {
+        if (vfs_write(g_rec_ruta, (const char *)g_rec_buf, g_rec_n) >= 0) { (void)vfs_write(g_rec_rix, (const char *)&g_rec_sig, 1); g_rec_hechas++; }
+        kfree(g_rec_buf); g_rec_buf = 0;
+    }
+    __atomic_store_n(&g_rec_ocupado, 0, __ATOMIC_RELEASE);
+}
+static int rec_vale(void) { return g_rec_on && S == &EMU_MD; }          /* de momento, la Mega Drive (la que usa el Deconstructor) */
+static void rec_guarda(void)
+{
+    if (!rec_vale() || __atomic_load_n(&g_rec_ocupado, __ATOMIC_ACQUIRE) || g_rec_buf) return;
+    if (!g_rec_k_leido) {                                                 /* por donde iba (de otras veces) */
+        char rx[64]; nombre_guardado(rx, sizeof rx, ".rix"); uint32_t n = 0; char *d = vfs_read_alloc(rx, &n);
+        g_rec_k = d && n >= 1 ? (uint8_t)d[0] % REC_N : 0; if (d) kfree(d); g_rec_k_leido = 1;
+    }
+    uint32_t k = 0; uint8_t *b = estado_saca(&k);
+    if (!b) return;
+    char e[6] = ".r00"; e[2] = (char)('0' + g_rec_k / 10u); e[3] = (char)('0' + g_rec_k % 10u);
+    nombre_guardado(g_rec_ruta, sizeof g_rec_ruta, e); nombre_guardado(g_rec_rix, sizeof g_rec_rix, ".rix");
+    g_rec_k = (g_rec_k + 1u) % REC_N; g_rec_sig = (uint8_t)g_rec_k;
+    g_rec_n = k; g_rec_buf = b;
+    __atomic_store_n(&g_rec_ocupado, 1, __ATOMIC_RELEASE);
+#ifdef WEB_HOST_TEST
+    rec_escribe(0);
+#else
+    if (!thread_create("consolas-recorrido", rec_escribe, 0)) rec_escribe(0);
+#endif
 }
 static volatile int g_seguir;                                         /* SOMA_726: al cargar, volver a donde se dejo (ranura 9) */
 static void guarda_al_salir(void) { if (g_jugando && S) (void)estado_guarda_en(9); }
@@ -1265,6 +1313,10 @@ static void emu_hilo(void *arg)
         if (pinta) cuadros++; else saltados++;                           /* SOMA_718: el contador dice los que se ven, no los que se emulan */
         if (ahora - t_fps >= 1000) { g_fps = cuadros; cuadros = 0; g_saltados = saltados; saltados = 0; t_fps = ahora; }
         if (ahora - t_sram > 3000) { guarda_sram_fondo(); t_sram = ahora; }   /* SOMA_796_CAMINO: la escribe otro hilo */
+        {   static uint64_t t_rec, rec_acum;                                 /* SOMA_907_DECO_RECORRIDO: cada REC_MS de juego */
+            if (t_rec && ahora > t_rec && ahora - t_rec < 1000) rec_acum += ahora - t_rec;
+            t_rec = ahora;
+            if (rec_acum >= REC_MS) { rec_acum = 0; rec_guarda(); } }
         thread_yield();
     }
     emu_suelta_nucleo();
@@ -3001,6 +3053,13 @@ int md_cmd(const char *args, char *out, uint32_t max)
             if (!hay) cat(t, " nada", sizeof t);
             cat(t, "\n", sizeof t); put(out, max, &p, t);
         }
+        return 1;
+    }
+    if ((r = palabra(args, "recorrido"))) {                  /* SOMA_907_DECO_RECORRIDO: megadrive recorrido on|off */
+        if (r[0] == 'o' && r[1] == 'f') g_rec_on = 0; else if (r[0] == 'o' && r[1] == 'n') g_rec_on = 1;
+        put(out, max, &p, g_rec_on ? "Mientras juegas a la Mega Drive, Consolas guarda una partida cada 45 segundos de juego (las 32 \303\272ltimas, junto a las tuyas). El Deconstructor las usa para ver las fases a las que llegaste (megadrive recorrido off: no se guardan).\n"
+                                   : "No se guardan partidas por el camino (megadrive recorrido on: una cada 45 segundos de juego, para el Deconstructor).\n");
+        if (g_rec_hechas) { put(out, max, &p, "Guardadas en esta sesi\303\263n: "); char nb[12]; nb[0] = 0; num(nb, sizeof nb, (int)g_rec_hechas); put(out, max, &p, nb); put(out, max, &p, ".\n"); }
         return 1;
     }
     if ((r = palabra(args, "atar"))) {                       /* SOMA_905_ATAR_RETRAZADO: megadrive atar on|off */

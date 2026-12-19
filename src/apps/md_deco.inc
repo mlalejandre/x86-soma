@@ -29,6 +29,7 @@ struct dc {
     uint32_t cuenta[16]; int identica; uint32_t cambios, archivos, bytes;
     char rom_nombre[64];
     char carpeta[200], titulo[96], rom[224];
+    uint32_t partidas;                  /* SOMA_907_DECO_RECORRIDO: tus partidas que se copiaron a la carpeta */
     int hecho;                           /* la carpeta existe (de antes o recien hecha) */
     int rehecha, rehecha_r, rehecha_id; uint32_t rehecha_cambios; char rehecha_err[300];
     uint32_t *prev; int pw, ph;
@@ -291,6 +292,19 @@ static void dc_trabaja(void)
                 if (p) kfree(p);
             }
             if (b && bn > 12 + 16383 && (b[0] | b[1] << 8 | b[2] << 16)) { g_dc_bios = b; g_dc_bios_n = bn; } else if (b) kfree(b);
+        }
+        if (g_dc.sis == DECO_MD) {                                     /* SOMA_907_DECO_RECORRIDO: tus partidas, a la carpeta (partidas/NN.est) */
+            char b[40]; md_base(g_dc.rom, b, sizeof b);
+            static const char *const EXT[] = { ".e9", ".e0", ".e1", ".e2", ".e3", ".e4", ".e5", ".e6", ".e7", ".e8" };
+            uint32_t k = 0;
+            for (uint32_t i = 0; i < 10u + REC_N && k < 99; i++) {
+                char e[6]; if (i < 10) cpy(e, EXT[i], sizeof e); else { e[0] = '.'; e[1] = 'r'; e[2] = (char)('0' + (i - 10) / 10); e[3] = (char)('0' + (i - 10) % 10); e[4] = 0; }
+                char ru[200]; ru[0] = 0; cat(ru, EMU_MD.carpeta, sizeof ru); cat(ru, "/", sizeof ru); cat(ru, b, sizeof ru); cat(ru, e, sizeof ru);
+                uint32_t pn = 0; char *pd = vfs_read_alloc(ru, &pn);
+                if (pd && pn) { char rel[24] = "partidas/00.est"; rel[9] = (char)('0' + k / 10); rel[10] = (char)('0' + k % 10); if (!dc_guarda(rel, (const uint8_t *)pd, pn)) k++; }
+                if (pd) kfree(pd);
+            }
+            g_dc.partidas = k;
         }
         g_dc.r = dc_corre((const uint8_t *)rom, n, ficha);
         if (g_dc_bios) { kfree(g_dc_bios); g_dc_bios = 0; g_dc_bios_n = 0; }

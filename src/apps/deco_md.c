@@ -95,6 +95,7 @@ struct cap {
     int sin_mem;
     /* SOMA_776_DECO_MD_COMPLETO */
     uint32_t nejec, ejec_base, cuadros_expl, tramos, tramos_nuevos, ramas;
+    uint32_t partidas, cuadros_part, ejec_part;                        /* SOMA_907_DECO_RECORRIDO: tus partidas jugadas y lo nuevo que dieron */
     uint32_t estaticos, vectores, tablas, entradas, parece_zonas, parece_tejas;
     struct tabla *tab; uint32_t ntab, tab_cap; uint8_t *tabmap;          /* las tablas de saltos que se leyeron (y sus bytes) */
     /* SOMA_887_DECO_MUSICA: el buzon del sonido y la prueba de sonido (ver prueba_sonido) */
@@ -402,6 +403,42 @@ static int explora(struct cap *c, const struct deco_es *es)
     deco_free(hall);
     return 0;
 }
+/* SOMA_907_DECO_RECORRIDO: las partidas que guardaste tu (o Consolas por el camino, cada 45 s de juego), copiadas a la carpeta como
+ * partidas/NN.est: desde cada una, PARTIDA_CUADROS cuadros con el mando a ratos, como al explorar. Asi salen los graficos, los
+ * personajes y el codigo de las fases a las que llegaste; jugando el solo desde el principio no pasa de la primera pantalla. */
+#define PARTIDA_CUADROS 900                                              /* 15 s desde cada una */
+#define PARTIDAS_MAX    42
+static int recorre_partidas(struct cap *c, const struct deco_es *es)
+{
+    if (!es->lee) return 0;
+    struct md *m = c->m;
+    uint32_t tam = md_estado_tam(), sem = 0x51ED270Bu ^ c->n;
+    int16_t tmp[2048];
+    for (uint32_t i = 0; i < PARTIDAS_MAX; i++) {
+        char rel[24] = "partidas/00.est"; rel[9] = (char)('0' + i / 10); rel[10] = (char)('0' + i % 10);
+        uint8_t *d = 0; int n = es->lee(es->ctx, rel, &d);
+        if (n <= 0) { if (d) deco_free(d); break; }                     /* van seguidas: la primera que falta, el final */
+        int vale = (uint32_t)n == tam && !md_estado_carga(m, d, tam);
+        deco_free(d);
+        if (!vale) continue;
+        if (es->cancela && es->cancela(es->ctx)) return DECO_E_CANCELA;
+        /* el rastreo de origen (896) no va en las partidas: lo que trae esta, de origen desconocido (0); lo que cargue al jugar, con el suyo */
+        if (c->ti_ram) { dzero(c->ti_ram, 65536 * 4); dzero(c->ti_vram, 65536 * 4); dzero(c->ti_cram, 64 * 4); dzero(c->ti_reg, 64 * 4); }
+        c->partidas++;
+        uint32_t antes = c->nejec, dura = 0; uint16_t bot = 0;
+        for (uint32_t f = 0; f < PARTIDA_CUADROS; f++) {
+            if (!dura) { uint32_t r = azar(&sem); dura = 4 + r % 28; bot = COMBOS[(r >> 8) % (sizeof COMBOS / sizeof COMBOS[0])]; }
+            dura--;
+            m->pad[0].botones = bot;
+            md_cuadro(m);
+            while (son_saca(&m->son, tmp, 1024) > 0) { }
+            if (f % 12 == 0) foto(c);
+            if (c->sin_mem) return DECO_E_MEMORIA;
+        }
+        c->cuadros_part += PARTIDA_CUADROS; c->ejec_part += c->nejec - antes;
+    }
+    return 0;
+}
 static int juega(struct cap *c, const struct deco_es *es)
 {
     struct md *m = c->m;
@@ -459,6 +496,7 @@ static int juega(struct cap *c, const struct deco_es *es)
     m->deco_esc = 0; c->modo_buz = 0;                                    /* SOMA_887 */
     c->ejec_base = c->nejec;
     int x = explora(c, es);                                          /* SOMA_776 */
+    if (!x) x = recorre_partidas(c, es);                             /* SOMA_907_DECO_RECORRIDO */
     m->deco_traza = 0; m->deco_lee = 0;                              /* SOMA_898 */
     c->copia = copia;                                                /* SOMA_887: la prueba de sonido vuelve a jugar */
     return x;
@@ -2185,6 +2223,8 @@ int deco_md_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const ch
         tx_pon(&t, "titulo: "); tx_pon(&t, nombre); tx_pon(&t, "\nconsola: Mega Drive\n");
         tx_pon(&t, "tama\303\261o: "); tx_num(&t, n); tx_pon(&t, " bytes\ncrc32: "); tx_hex(&t, deco_crc32(rom, n), 8); tx_pon(&t, "\nsha256: "); tx_sha(&t, rom, n); tx_c(&t, '\n');
         cab_md(&t, rom, n);
+        if (c->partidas) { tx_pon(&t, "\n# tus partidas (SOMA_907)\npartidas: "); tx_num(&t, c->partidas); tx_pon(&t, ", jugadas "); tx_num(&t, c->cuadros_part); tx_pon(&t, " cuadros desde ellas; dieron "); tx_num(&t, c->ejec_part); tx_pon(&t, " bytes de c\303\263digo nuevo\n"); }
+        else tx_pon(&t, "\n# tus partidas (SOMA_907)\npartidas: ninguna. Juega con Consolas (guarda una cada 45 s de juego) o guarda en las ranuras y deconstruye otra vez: saldr\303\241n las fases a las que llegues\n");
         tx_pon(&t, "\n# c\303\263mo se hizo\njugado: "); tx_num(&t, CUADROS); tx_pon(&t, " cuadros (30 segundos) con pulsaciones de mando a ratos, y ");
         tx_num(&t, c->cuadros_expl); tx_pon(&t, " explorando por ramas ("); tx_num(&t, c->ramas); tx_pon(&t, " partidas guardadas); ver cobertura.txt\n");   /* SOMA_776 */
         tx_pon(&t, "ejecutado: "); tx_num(&t, r->ejecutado); tx_pon(&t, " bytes (inicios de instrucci\303\263n)\ninstrucciones: "); tx_num(&t, r->instrucciones); tx_pon(&t, "\ndatos: "); tx_num(&t, r->datos); tx_pon(&t, " bytes\n");
