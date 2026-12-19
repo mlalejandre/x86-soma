@@ -6,6 +6,14 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_905_ATAR_RETRAZADO -->
+### Un cuadro de la consola por cada retrazado de la pantalla (905)
+- Con el barrido leído, el ThinkPad no tenía desgarros: el scroll a trompicones era el ritmo (cuadros repetidos y perdidos porque la
+  consola iba por su reloj y el panel por el suyo). Ahora, si la consola va casi a la frecuencia del panel (Mega Drive, NES, Super
+  Nintendo...), cada cuadro empieza cuando el barrido pasa por la imagen y sale en su retrazado; el sonido absorbe la diferencia.
+  `megadrive atar off` vuelve al reloj. `megadrive medir` cuenta los cuadros atados y las vueltas del escritorio, y ya no confunde
+  con repetidos los cuadros copiados por encima de la imagen. Ver `docs/PARCHE_905_ATAR_RETRAZADO.md`.
+
 <!-- SOMA_904_LEER_BARRIDO -->
 ### El barrido de la pantalla se busca aunque `PIPECONF` no marque ninguna tubería, y `pantalla barrido` vuelca los registros (904)
 - El 903 midió en el ThinkPad: «ninguna tuberia activa». El volcado sin desgarro del 885 no se había usado nunca en ese portátil.

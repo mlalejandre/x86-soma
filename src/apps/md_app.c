@@ -1094,6 +1094,7 @@ static void copia_frente(void)
  * demas siguen en el 0 y ya no le quitan tiempo al juego). Las consolas solo calculan sobre su estado: se puede. Sin nucleos libres
  * (o con "megadrive nucleo off"), en este hilo, como antes. */
 static int g_nucleo = -1, g_multinucleo = 1;
+static int g_atar = 1; static volatile int g_atado, g_img_y;   /* g_img_y: la fila de arriba de la imagen del juego (la pone pinta_juego) */              /* SOMA_905_ATAR_RETRAZADO: megadrive atar on|off; si el ultimo cuadro fue atado */
 static void emu_suelta_nucleo(void) { if (g_nucleo > 0) { smp_kjob_release(g_nucleo); g_nucleo = -1; } }
 #ifndef EMU_REMOTO                                                     /* SOMA_577: con el proceso, el cuadro secundario lo pide el */
 static uint64_t g_nucleo_t, g_cuadros_nucleo;
@@ -1217,12 +1218,29 @@ static void emu_hilo(void *arg)
         /* SOMA_718_MD_FLUIDEZ: un cuadro se deja sin pintar solo si de verdad vamos atrasados (el reloj mas de un cuadro por delante
          * del que toca). SOMA_795_RITMO: con sonido tambien manda el reloj (antes, la cola de sonido: cuadros a 16, 18 o 20 ms y
          * esperas de 2 ms a la tarjeta), y en microsegundos (antes, milisegundos enteros) */
+        /* SOMA_905_ATAR_RETRAZADO: si se lee el barrido y la consola va a menos de un 0,4 % del panel, un cuadro por retrazado: cada
+         * cuadro empieza cuando el barrido pasa por la linea de arriba de la imagen y llega al volcado con casi un cuadro de margen,
+         * siempre en la misma fase. El 904 midio en el T480s, por reloj, un 69 % de cuadros a un retrazado cada uno y el resto
+         * repetidos o perdidos (el scroll a trompicones). La diferencia de ritmo la absorbe el ajuste fino del sonido (795) */
+        int atado = 0; uint32_t esp_cruce = 0;
+#ifndef WEB_HOST_TEST
+        if (g_atar && fb_barrido_med && fb_barrido_med->panel_us && g_ritmo.cuantos >= 16 && er_atable(us_cuadro, fb_barrido_med->panel_us())) {
+            atado = 1;
+            esp_cruce = fb_barrido_med->cruce(fb_linea_fisica(g_img_y > 0 ? g_img_y : 0));
+        }
+#endif
+        g_atado = atado;
         uint64_t t = ahora_us();
+        int atras = 0;
+        if (atado) { siguiente = 0; saltar = 0; }
+        else {
         if (!siguiente) siguiente = t;
         if (t + 1000 < siguiente) { thread_sleep(1); continue; }
-        int atras = t > siguiente + us_cuadro;                                                  /* mas de un cuadro tarde */
+        atras = t > siguiente + us_cuadro;                                                      /* mas de un cuadro tarde */
         siguiente += us_cuadro;
         if (t > siguiente + 100000) siguiente = t;
+        }
+        if (g_med.activa && atado) em_atado(&g_med, esp_cruce);
         int pinta = !saltar;
         uint64_t c0 = MED_CICLOS();                              /* SOMA_759_BANCO_SNES */
         int n = x_cuadro(pinta);                                         /* SOMA_577: en su proceso */
@@ -1999,6 +2017,10 @@ int md_app_tick(void)
     int r = 0;
     uint64_t ahora = timer_get_uptime_ms();
     g_ult_tick = ahora;
+    {   static uint64_t t_vuelta;                                        /* SOMA_905_ATAR_RETRAZADO: cada vuelta del escritorio, jugando */
+        uint64_t u = ahora_us();
+        if (g_med.activa && g_jugando && !g_pausa && t_vuelta && u > t_vuelta && u - t_vuelta < 2000000u) em_vuelta(&g_med, (uint32_t)(u - t_vuelta));
+        t_vuelta = g_jugando && !g_pausa ? u : 0; }
     if (g_msg[0] && ahora - g_msg_t > (g_msg_err ? 6000u : 2500u)) { g_msg[0] = 0; r = 1; }
     if (g_guia_t && (ahora - g_guia_t > 6000u || g_modo != MO_JUEGO || !g_jugando)) { g_guia_t = 0; r = 1; }   /* SOMA_747_GUIA */
     if (mandos_tick()) r = 1;                                       /* SOMA_382_MANDOS */
@@ -2092,6 +2114,7 @@ static void pinta_juego(int x, int y, int w, int h)
     int dx = x + (w - dw) / 2, dy = y + (h - dh) / 2;
     g_img_x = dx; g_img_w = dw;                                     /* SOMA_691: para los paddles */
     g_rap_dx = dx; g_rap_dy = dy; g_rap_dw = dw; g_rap_dh = dh;      /* SOMA_743: donde va la imagen */
+    g_img_y = dy;                                                   /* SOMA_905_ATAR_RETRAZADO */
     if (dw > EF_MAX_W || dh > EF_MAX_H) {                           /* SOMA_695: mas grande que lo que se filtra: a escala */
         int k1 = dw * 1024 / EF_MAX_W, k2 = dh * 1024 / EF_MAX_H, k = k1 > k2 ? k1 : k2;
         g_dest_w = dw * 1024 / k; g_dest_h = dh * 1024 / k;
@@ -2978,6 +3001,13 @@ int md_cmd(const char *args, char *out, uint32_t max)
             if (!hay) cat(t, " nada", sizeof t);
             cat(t, "\n", sizeof t); put(out, max, &p, t);
         }
+        return 1;
+    }
+    if ((r = palabra(args, "atar"))) {                       /* SOMA_905_ATAR_RETRAZADO: megadrive atar on|off */
+        if (r[0] == 'o' && r[1] == 'f') g_atar = 0; else if (r[0] == 'o' && r[1] == 'n') g_atar = 1;
+        put(out, max, &p, g_atar ? "Un cuadro de la consola por cada retrazado de la pantalla, cuando se puede leer el barrido y la consola va casi a la misma frecuencia (megadrive atar off: por su reloj, como antes).\n"
+                                 : "Las consolas van por su reloj, como antes (megadrive atar on: un cuadro por retrazado de la pantalla).\n");
+        put(out, max, &p, g_atado ? "Ahora: atada al retrazado.\n" : "Ahora: por su reloj.\n");
         return 1;
     }
     if ((r = palabra(args, "nucleo"))) {                     /* SOMA_449_CONSOLAS: megadrive nucleo on|off */

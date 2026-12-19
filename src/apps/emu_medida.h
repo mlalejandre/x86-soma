@@ -33,6 +33,11 @@ struct emu_med {
     int img_w, img_h, fil_w, fil_h;                        /* la imagen en la pantalla y la que dio el filtro (lo que se estira) */
     int pant_w, pant_h, log_w, log_h;                      /* la pantalla fisica y la resolucion del escritorio */
     struct barrido_medida bar;                             /* bar.hay = 0: sin barrido */
+    /* SOMA_905_ATAR_RETRAZADO */
+    uint32_t atados;                                       /* cuadros emulados al paso del retrazado */
+    struct em_coste cruce;                                 /* lo que espero el hilo de la partida al barrido */
+    struct em_coste vuelta;                                /* entre dos vueltas del escritorio (md_app_tick) */
+    uint32_t vuelta_largas;                                /* de mas de 25 ms */
     char titulo[64], sistema[32], filtro_txt[24];
 };
 
@@ -49,6 +54,8 @@ void em_retrazo(struct emu_med *m, uint32_t us);          /* SOMA_796_CAMINO: lo
 void em_pinta(struct emu_med *m, uint32_t us, int img_w, int img_h, int fil_w, int fil_h);   /* un blit de la imagen en la ventana */
 void em_pantalla(struct emu_med *m, int pant_w, int pant_h, int log_w, int log_h);
 void em_barrido(struct emu_med *m, const struct barrido_medida *b);                           /* 0 = sin barrido */
+void em_atado(struct emu_med *m, uint32_t espera_us);                                        /* SOMA_905 */
+void em_vuelta(struct emu_med *m, uint32_t us);
 void em_pausa(struct emu_med *m);                          /* el juego se paro: el proximo hueco no cuenta */
 uint32_t em_informe(const struct emu_med *m, char *out, uint32_t cap);
 #endif

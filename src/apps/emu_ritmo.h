@@ -92,4 +92,14 @@ static inline uint32_t er_remuestrea(struct er_ritmo *r, const int16_t *in, uint
     r->ult[0] = in[2 * (n - 1)]; r->ult[1] = in[2 * (n - 1) + 1];
     return m;
 }
+/* SOMA_905_ATAR_RETRAZADO: se puede emular un cuadro por retrazado del panel si la consola va a menos de ER_ATAR_PPM de el (Mega Drive
+ * 59,92 Hz o NES 60,10 en un panel de 60: un 0,2 %). La diferencia la absorbe el ajuste fino del sonido (er_ajusta, hasta ER_MAX_PPM).
+ * Una PAL (50 Hz) o la WonderSwan (75,5) no: siguen el reloj. */
+#define ER_ATAR_PPM 4000                                    /* 0,4 %: con margen dentro de ER_MAX_PPM */
+static inline int er_atable(uint32_t consola_us, uint32_t panel_us)
+{
+    if (!consola_us || !panel_us) return 0;
+    uint64_t d = consola_us > panel_us ? consola_us - panel_us : panel_us - consola_us;
+    return d * 1000000u <= (uint64_t)panel_us * ER_ATAR_PPM;
+}
 #endif

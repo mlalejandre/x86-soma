@@ -269,7 +269,10 @@ void barrido_copia_acaba(void)
     m_hay = 1;
     gm.margen_suma_us += m_us;
     if (margen_ns < 0) gm.desgarros++;
-    u_t1 = t1; u_l1 = l1; u_val = 1;
+    /* SOMA_905_ATAR_RETRAZADO: la fase se cuenta desde la fila de arriba de la zona, no desde la linea 0: un cuadro copiado con el barrido
+     * en la linea 50 y la imagen empezando en la 120 sale en este mismo barrido, igual que uno copiado en la 1027 sale en el siguiente.
+     * Contado desde la 0 (903), esos dos parecian dos retrazados de distancia y el siguiente cero: repetidos y perdidos que no eran */
+    u_t1 = t1; u_l1 = (l1 + g.totales - ((uint32_t)c_y0 % g.totales)) % g.totales; u_val = 1;
 }
 
 /* cuantos retrazados del panel pasaron entre la copia de ayer y la de ahora: la diferencia de lineas dice cuanto, y los cuadros
@@ -312,4 +315,32 @@ void barrido_medida_lee(struct barrido_medida *o)
     o->hay = (uint32_t)g.ok; o->cuadro_us = g.cuadro_us; o->linea_ns = g.linea_ns; o->activas = g.activas; o->totales = g.totales; o->why = g.why;
 }
 
-const struct barrido_med_ops barrido_med_ops = { barrido_copia_empieza, barrido_copia_acaba, barrido_cuadro_visto, barrido_medida_cero, barrido_medida_lee };
+/* ---------------------------------------------------------------- SOMA_905_ATAR_RETRAZADO
+ * Esperar a que el barrido pase por una linea (la de arriba de la imagen del juego): el hilo de la partida empieza cada cuadro ahi y
+ * asi cada cuadro llega al volcado con casi un cuadro del panel de margen, siempre en la misma fase (uno por retrazado). Se duerme
+ * mientras falte mucho y se espera girando el ultimo milisegundo y medio. El cruce se ve porque lo que lleva pasado de la linea
+ * (dist) se hace mas pequeno: dio la vuelta. Nunca mas de 1,5 cuadros (si el barrido se para, vencida). */
+static uint32_t dist_de(uint32_t l, uint32_t L) { return (l + g.totales - L) % g.totales; }
+uint32_t barrido_espera_cruce(int32_t linea)
+{
+    if (!g.ok || !g.totales) return 0;
+    if (linea < 0) linea = 0;
+    uint32_t L = (uint32_t)linea % g.totales;
+    uint64_t t_us = tsc_freq_mhz ? tsc_freq_mhz : 1000, t0 = tsc(), lim = t0 + (uint64_t)g.cuadro_us * 3u / 2u * t_us;
+    uint32_t prev = dsl(), dprev = dist_de(prev % g.totales, L);
+    for (;;) {
+        uint32_t l = dsl() % g.totales, d = dist_de(l, L);
+        if (d < dprev) break;                                   /* paso por la linea */
+        dprev = d;
+        uint64_t ahora = tsc();
+        if (ahora > lim) { g.vencidas++; break; }
+        uint64_t falta_ns = (uint64_t)(g.totales - d) * g.linea_ns;
+        if (falta_ns > 2500000ull && arch_puede_ceder()) thread_sleep((uint32_t)((falta_ns - 1500000ull) / 1000000ull));
+        else __asm__ volatile ("pause");
+    }
+    return (uint32_t)((tsc() - t0) / t_us);
+}
+uint32_t barrido_panel_us(void) { return g.ok ? g.cuadro_us : 0; }
+
+const struct barrido_med_ops barrido_med_ops = { barrido_copia_empieza, barrido_copia_acaba, barrido_cuadro_visto, barrido_medida_cero, barrido_medida_lee,
+                                                 barrido_espera_cruce, barrido_panel_us };

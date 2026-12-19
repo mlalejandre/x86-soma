@@ -157,6 +157,7 @@ extern const struct barrido_med_ops *fb_barrido_med;
 extern const char *fb_barrido_why;                 /* por que no hay barrido (lo pone el arranque) */
 extern int (*fb_barrido_reintenta)(void);          /* SOMA_904_LEER_BARRIDO: 0 = ya se puede; fb_sincro lo llama al empezar a jugar si aun no hay barrido */
 void fb_juego_cuadro(void);
+int32_t fb_linea_fisica(int32_t y);                /* SOMA_905_ATAR_RETRAZADO: y del escritorio -> linea del panel (si Ajustes lo estira) */
 void fb_medida_cero(void);
 int  fb_medida_lee(struct barrido_medida *o);      /* 1 = hay medidas del barrido; 0 = no (o->why dice por que si lo sabe) */
 int  fb_sincro_activa(void);

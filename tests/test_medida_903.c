@@ -165,6 +165,11 @@ int main(void)
         CK(strstr(o, "desgarros posibles: 90 de 3000 (3,0 %); con el barrido ya dentro al empezar: 40; margen de la copia: medio 8,00 ms, el peor -2,50 ms"), "desgarros");
         CK(strstr(o, "a un retrazado cada uno (bien): 2900 (96,7 %); repetidos: 60 (70 retrazados de m\303\241s, el peor 2); perdidos (dos cuadros en un retrazado): 39 (1,3 %)"), "retrazados");
         CK(strstr(o, "por minuto: 99 cuadros fuera de ritmo, 90 posibles desgarros"), "por minuto");
+        CK(strstr(o, "consola atada al retrazado: 0 de 3600 cuadros (va por su reloj"), "SOMA_905: por su reloj");
+        em_atado(&e, 1200); em_atado(&e, 3000); em_vuelta(&e, 17000); em_vuelta(&e, 40000);
+        em_informe(&e, o, sizeof o);
+        CK(strstr(o, "consola atada al retrazado: 2 de 3600 cuadros; esperando al barrido: media 2,10 ms, peor 3,00 ms"), "SOMA_905: atada");
+        CK(strstr(o, "vueltas del escritorio (jugando): media 28,50 ms, peor 40,00 ms") && strstr(o, "de m\303\241s de 25 ms: 1 (1 por minuto)"), "SOMA_905: vueltas del escritorio");
         CK(strstr(o, "pistas: la copia a la pantalla se deja alcanzar") && strstr(o, "panel.\n") && strstr(o, "la imagen se escala dos veces") && strstr(o, "no van al paso del retrazado"), "pistas");
         /* una escala entera y todo bien: sin pistas */
         em_reinicia(&e); e.activa = 1; e.jugado_ms = 60000; e.cuadros = 3600; e.pintados = 3600;

@@ -1187,6 +1187,13 @@ const char *fb_barrido_why;
 static volatile int fb_cuadro_pend;                                   /* la aplicacion pinto un cuadro nuevo del juego y aun no se volco */
 static int fb_zona_ok;                                                /* fb_barrido_antes dejo una copia en marcha */
 void fb_juego_cuadro(void) { fb_cuadro_pend = 1; }
+int32_t fb_linea_fisica(int32_t y)                                   /* SOMA_905_ATAR_RETRAZADO: la linea del panel de una y del escritorio */
+{
+#if defined(__x86_64__)
+    if (fb_sc_on && fb_cur_h) return (int32_t)((int64_t)y * fb_hw_h / fb_cur_h);
+#endif
+    return y;
+}
 void fb_medida_cero(void) { if (fb_barrido_med) fb_barrido_med->cero(); }
 int fb_medida_lee(struct barrido_medida *o)
 {

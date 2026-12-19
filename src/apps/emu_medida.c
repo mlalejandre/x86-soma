@@ -67,6 +67,8 @@ void em_barrido(struct emu_med *m, const struct barrido_medida *b)
     if (b) m->bar = *b;
     else { uint8_t *p = (uint8_t *)&m->bar; for (uint32_t i = 0; i < sizeof m->bar; i++) p[i] = 0; }
 }
+void em_atado(struct emu_med *m, uint32_t espera_us) { m->atados++; em_coste_pon(&m->cruce, espera_us); }   /* SOMA_905_ATAR_RETRAZADO */
+void em_vuelta(struct emu_med *m, uint32_t us) { em_coste_pon(&m->vuelta, us); if (us > 25000u) m->vuelta_largas++; }
 void em_pausa(struct emu_med *m) { m->t_hecho_us = 0; m->t_visto_us = 0; m->huecos_hay = 0; }
 
 /* ---------------------------------------------------------------- el informe */
@@ -152,6 +154,18 @@ static void em_informe_volcado(const struct emu_med *m, char *o, uint32_t cap, u
         }
     }
     coste(o, cap, p, "  pintar la imagen en la ventana: ", &m->pinta);
+    if (m->vuelta.n) {                                                       /* SOMA_905_ATAR_RETRAZADO */
+        coste(o, cap, p, "  vueltas del escritorio (jugando): ", &m->vuelta);
+        ps(o, cap, p, "  vueltas del escritorio de m\303\241s de 25 ms: "); pn(o, cap, p, m->vuelta_largas);
+        if (m->jugado_ms >= 10000u) { ps(o, cap, p, " ("); pn(o, cap, p, (uint64_t)m->vuelta_largas * 60000u / m->jugado_ms); ps(o, cap, p, " por minuto)"); }
+        ps(o, cap, p, "\n");
+    }
+    if (m->cuadros) {
+        ps(o, cap, p, "  consola atada al retrazado: "); pn(o, cap, p, m->atados); ps(o, cap, p, " de "); pn(o, cap, p, m->cuadros); ps(o, cap, p, " cuadros");
+        if (m->atados) { ps(o, cap, p, "; esperando al barrido: media "); pms(o, cap, p, m->cruce.suma / m->cruce.n); ps(o, cap, p, ", peor "); pms(o, cap, p, m->cruce.max); }
+        else ps(o, cap, p, " (va por su reloj: sin barrido, megadrive atar off o una frecuencia lejos de la del panel)");
+        ps(o, cap, p, "\n");
+    }
     if (!b->hay) {
         ps(o, cap, p, "  panel: no se puede leer el barrido ("); ps(o, cap, p, b->why ? b->why : "?");
         ps(o, cap, p, "): no hay datos de desgarro ni de retrazado\n");

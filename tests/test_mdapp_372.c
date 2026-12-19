@@ -254,6 +254,7 @@ int arc_extrae(const struct arc_abierto *a, const uint8_t *sel, const char *quit
 #include "../src/apps/md_app.c"
 /* SOMA_903_MEDIR_VOLCADO: lo que lee megadrive medir del volcado (aqui no hay pantalla ni barrido) */
 void fb_juego_cuadro(void) {}
+int32_t fb_linea_fisica(int32_t y) { return y; }
 uint32_t fb_hw_width(void) { return 1920; }
 uint32_t fb_hw_height(void) { return 1080; }
 void fb_get_info(struct fb_info *o) { memset(o, 0, sizeof *o); o->w = 1920; o->h = 1080; }
@@ -341,7 +342,12 @@ int main(int argc, char **argv)
         em_pinta(&g_med, 4000, 1440, 1080, 1280, 960);
         o[0] = 0; CK(md_cmd("medir", o, sizeof o) > 0 && !g_med.activa, "SOMA_903: medir informa");
         CK(strstr(o, "pantalla: 1920x1080\n") && strstr(o, "imagen en la ventana: 1440x1080 desde 1280x960 (se estira otra vez, x1,125"), "SOMA_903: el informe dice la pantalla y el segundo escalado");
+        o[0] = 0; CK(md_cmd("atar off", o, sizeof o) && !g_atar && strstr(o, "por su reloj"), "SOMA_905: megadrive atar off");
+        o[0] = 0; CK(md_cmd("atar on", o, sizeof o) && g_atar && strstr(o, "retrazado"), "SOMA_905: megadrive atar on");
+        o[0] = 0; (void)md_cmd("medir", o, sizeof o); g_med_pide = 0; em_reinicia(&g_med); g_med.activa = 1; g_med.cuadros = 10; g_med.pintados = 10; g_med.jugado_ms = 5000;
+        em_pinta(&g_med, 4000, 1440, 1080, 1280, 960); o[0] = 0; (void)md_cmd("medir", o, sizeof o);
         CK(strstr(o, "pintar la imagen en la ventana: media 4,00 ms") && strstr(o, "panel: no se puede leer el barrido (prueba del anfitrion)"), "SOMA_903: el informe dice lo que cuesta pintar y por que no hay barrido");
+        CK(strstr(o, "consola atada al retrazado: 0 de 10 cuadros (va por su reloj"), "SOMA_905: sin barrido, por su reloj");
     }
     foto("01_biblioteca");
     CK(g_modo == MO_BIBLIO && busca_hit(H_BOTON, A_JT_ABRIR, &(int){0}, &(int){0}) && !busca_hit(H_BOTON, A_ABRIR, &(int){0}, &(int){0}), "SOMA_697: la Juegoteca, con Abrir archivo");
