@@ -6,6 +6,16 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_897_VIDEO_ENTERO -->
+### Los vídeos grabados de la pantalla se reproducen enteros (897)
+- El reproductor se colgaba a mitad de una grabación de la pantalla. Tras un rato sin sonido, el grabador dejaba todo el sonido de
+  ese rato al final del archivo, lejos de su imagen, y con el anillo de 8 MiB la imagen y el sonido se esperaban el uno al otro.
+- El reproductor trae aparte (a un búfer de 2 MiB) el sonido que está lejos de la imagen: también se ven enteras las grabaciones
+  ya hechas y cualquier MP4 mal intercalado. El grabador escribe el silencio mientras graba. Una lectura que falla un momento se
+  reintenta en lugar de dejar el vídeo sin datos.
+- `tests/test_vplay_252.py` prueba una grabación con el sonido al final y otra con el sonido 12 s tarde (`tests/mp4_intercala_897.py`).
+  Ver `docs/PARCHE_897_VIDEO_ENTERO.md`.
+
 <!-- SOMA_896_DECO_ORIGEN -->
 ### El Deconstructor rastrea de dónde de la ROM sale cada byte que llega a la pantalla (896)
 - Cada byte de la RAM, la VRAM, la CRAM y los registros de la 68000 lleva la dirección de la ROM de la que salió (las copias la

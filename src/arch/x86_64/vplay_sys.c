@@ -145,7 +145,7 @@ static void vplay_thread(void *arg)
     if (why) { if (I->gen == my) { scopy(I->err, sizeof I->err, why); I->state = VPS_ERROR; } }
     else {
         struct vp_ctrl *c = (struct vp_ctrl *)(uintptr_t)sh.frames[0];
-        uint32_t fseq = 0; int feed_dead = 0;
+        uint32_t fseq = 0; int feed_dead = 0, reintentos = 0;   /* SOMA_897_VIDEO_ENTERO: un fallo de lectura suelto se reintenta */
         while (I->gen == my) {
             if (!usermode_proc_alive(pid)) {                   /* el proceso ha muerto: un video que rompe el decodificador */
                 if (c->state != VP_ST_ENDED) { scopy(I->err, sizeof I->err, "El reproductor de video se ha detenido (video no valido o sin memoria)"); I->state = VPS_ERROR; }
@@ -182,6 +182,7 @@ static void vplay_thread(void *arg)
                 uint64_t o = c->want_off;
                 c->in_base = o; c->in_end = o; c->feed_seq = fseq;
                 if (feed_dead && (!I->total || o < I->total)) { feed_dead = 0; c->feed_error = 0; }
+                reintentos = 0;
             }
             uint64_t end = c->in_end, keep = c->in_keep, total = I->total;
             if (keep > end) keep = end;                        /* el proceso no es de fiar: nunca se escribe fuera del anillo */
@@ -200,9 +201,14 @@ static void vplay_thread(void *arg)
                     sh_write(&sh, VP_IN_OFF + p, buf + done, k);
                     done += k;
                 }
-                c->in_end = end + (uint64_t)n;
+                c->in_end = end + (uint64_t)n; reintentos = 0;
             } else if (n == 0 && I->total && end >= I->total) { /* fin del archivo */ }
-            else {
+            else if (reintentos < 6 && c->state != VP_ST_START && c->state != VP_ST_LOADING) {
+                /* SOMA_897_VIDEO_ENTERO: el pendrive ocupado un momento (otra lectura, la busqueda de ROMs...) no deja el video
+                 * sin datos para siempre: se vuelve a pedir, cada vez esperando mas (40 ms ... 1,3 s, unos 2,5 s en total) */
+                thread_sleep(40u << reintentos); reintentos++;
+                continue;
+            } else {
                 feed_dead = 1; c->feed_error = 1;
                 if (c->state == VP_ST_START || c->state == VP_ST_LOADING) { scopy(I->err, sizeof I->err, ferr[0] ? ferr : "No llega el video"); I->state = VPS_ERROR; }
             }

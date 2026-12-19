@@ -208,6 +208,47 @@ static int load(void)
     return 1;
 }
 
+/* SOMA_897_VIDEO_ENTERO: el sonido lejos de la imagen dentro del archivo. Un grabador puede escribir el sonido mucho despues
+ * que la imagen del mismo instante (el de SOMA, tras un silencio largo, lo escribia todo al parar). Con un solo anillo de 8 MiB
+ * no caben las dos cosas: la imagen retenia el anillo (in_keep), el sonido esperaba unos bytes que nunca llegaban, el reloj (el
+ * del sonido) se paraba y la imagen esperaba al reloj: el video se quedaba colgado a la mitad. Ahora, si el siguiente trozo de
+ * sonido esta lejos de la imagen, se trae de una vez un bloque de sonido (hasta AQ_CAP, minutos de AAC) a su propio bufer,
+ * la descarga vuelve a la imagen y el sonido deja de contar para lo que el anillo debe guardar. */
+#define AQ_CAP        (2u << 20)
+#define CERCA_ATRAS   (VP_IN_CAP / 4u)
+#define CERCA_DELANTE (VP_IN_CAP / 2u)
+static uint8_t *aq; static uint32_t aq_ini, aq_fin, aq_pos;   /* muestras [aq_ini, aq_fin) en aq, la de ai en aq_pos */
+static uint32_t aq_bloques;                                    /* cuantas veces se ha traido sonido aparte (pruebas) */
+static int audio_lejos(void)
+{
+    if (video_eof || vi >= nv || ai >= na) return 0;
+    uint64_t v = vs[vi].off, a = as[ai].off;
+    return a + as[ai].size > v + CERCA_DELANTE || a + CERCA_ATRAS < v;
+}
+static int audio_en_aq(void) { return aq && ai >= aq_ini && ai < aq_fin; }
+static int aq_trae(void)                                      /* 1 = hay sonido en aq; 0 = hay que salir; -1 = no se pudo */
+{
+    if (!aq) { aq = (uint8_t *)malloc(AQ_CAP); if (!aq) return -1; }
+    uint32_t i = ai; uint64_t o0 = as[i].off, tot = 0;
+    while (i < na && tot + as[i].size <= AQ_CAP) {
+        if (i > ai && (as[i].off < o0 || as[i].off + as[i].size > o0 + VP_IN_CAP / 2u)) break;   /* que quepa en el anillo */
+        tot += as[i].size; i++;
+    }
+    if (i == ai) return -1;
+    uint64_t vuelta = !video_eof && vi < nv ? vs[vi].off : 0; int con_video = !video_eof && vi < nv;
+    if (!refeed(o0)) return 0;
+    uint32_t pos = 0;
+    for (uint32_t k = ai; k < i; ++k) {
+        C->in_keep = as[k].off < o0 ? as[k].off : o0;
+        if (in_wait(as[k].off, as[k].size, aq + pos) < 0) { i = k; break; }
+        pos += as[k].size;
+    }
+    aq_ini = ai; aq_fin = i; aq_pos = 0; aq_bloques++;
+    VP_DBG("audio: bloque aparte %u..%u (%u bytes) desde %llu\n", ai, i, pos, (unsigned long long)o0);
+    if (con_video && !refeed(vuelta)) return 0;
+    return i > ai ? 1 : -1;
+}
+
 /* ------------------------------------------------------------------ reloj */
 static uint64_t drained_ms;           /* cuando se acabo el audio y la cola quedo vacia (0 = aun suena) */
 static uint64_t clock_us(void)
@@ -242,9 +283,10 @@ static void seek_to(uint64_t t_us)
     target_us = t_us; pend = 0; fed_us = 0; drained_ms = 0; audio_eof = na == 0; video_eof = nv == 0; pcm_left_n = 0;
     if (audio_open_) { E->audio_close(); audio_open_ = 0; }
     wall0_ms = E->now_ms(); wall_paused_ms = 0;
+    aq_ini = aq_fin = 0;                                         /* SOMA_897_VIDEO_ENTERO */
     uint64_t lo = ~0ULL;
     if (nv && vi < nv) lo = vs[vi].off;
-    if (na && ai < na && as[ai].off < lo) lo = as[ai].off;
+    if (na && ai < na && as[ai].off < lo && !audio_lejos()) lo = as[ai].off;
     if (lo != ~0ULL) C->in_keep = lo;
     C->pos_ms = (uint32_t)(base_us / 1000u);
     C->state = VP_ST_PLAYING;
@@ -272,11 +314,21 @@ static int audio_step(uint64_t now)                             /* 1 = ha hecho 
     }
     if (ai >= na) { if (mkv_ && !mk.fin) return -1; audio_eof = 1; return 0; }   /* SOMA_583: aun no se ha explorado */
     if (base_us + fed_us > now + AHEAD_US) return 0;
-    uint8_t *b = need_scratch(as[ai].size + 16);
-    if (!b) { audio_eof = 1; return 0; }
-    int r = in_read(as[ai].off, as[ai].size, b);
-    if (r == 0) return -1;
-    if (r < 0) { audio_eof = 1; return 0; }
+    uint8_t *b;
+    if (!audio_en_aq() && audio_lejos()) {                      /* SOMA_897_VIDEO_ENTERO */
+        int t = aq_trae();
+        if (t == 0) return 0;
+        if (t < 0) { audio_eof = 1; return 0; }
+    }
+    if (audio_en_aq()) {
+        b = aq + aq_pos; aq_pos += as[ai].size;
+    } else {
+        b = need_scratch(as[ai].size + 16);
+        if (!b) { audio_eof = 1; return 0; }
+        int r = in_read(as[ai].off, as[ai].size, b);
+        if (r == 0) return -1;
+        if (r < 0) { audio_eof = 1; return 0; }
+    }
     const int16_t *pcm = 0; uint32_t bytes = adec_decode(b, as[ai].size, &pcm);
     ai++;
     if (!bytes) { if (ai > 2) C->errors = C->errors + 1; VP_DBG("audio: cuadro %u sin salida\n", ai - 1); return 1; }   /* los primeros cuadros pueden no dar salida */
@@ -630,7 +682,7 @@ int vp_run(struct vp_env *env, void *shared)
         /* lo que el nucleo puede soltar del anillo: por debajo de la siguiente muestra de cada pista */
         uint64_t lo = ~0ULL;
         if (!video_eof && vi < nv) lo = vs[vi].off;
-        if (!audio_eof && ai < na && as[ai].off < lo) lo = as[ai].off;
+        if (!audio_eof && ai < na && as[ai].off < lo && !audio_en_aq() && !audio_lejos()) lo = as[ai].off;   /* SOMA_897 */
         if (lo != ~0ULL && lo > C->in_keep) C->in_keep = lo;
         uint64_t dur = info.duration_ms;
         uint32_t pos = (uint32_t)(now / 1000u); if (dur && pos > dur) pos = (uint32_t)dur;

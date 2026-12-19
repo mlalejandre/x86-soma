@@ -86,11 +86,24 @@ static void a_put(int16_t s)
     ach[c][i % ACH_SAMP] = s; apos = i + 1;
 }
 static void a_pad(uint64_t upto) { while (apos < upto && a_on) a_put(0); }
+/* SOMA_897_VIDEO_ENTERO: el silencio se escribe mientras se graba, no de golpe al parar. Antes, tras un rato sin sonido, el
+ * audio de todo ese rato quedaba al final del archivo, lejos de su imagen, y el reproductor se colgaba a la mitad. El que graba
+ * rellena hasta 400 ms antes de ahora (lo que suene despues lo pone tap() en su sitio); tap() y el relleno no se pisan. */
+static volatile int a_cerrojo;
+#define A_MARGEN_MS 400u
+static void a_relleno_vivo(void)
+{
+    if (!a_on || __sync_lock_test_and_set(&a_cerrojo, 1)) return;   /* si tap() esta escribiendo, ya se rellenara la proxima vez */
+    uint64_t ahora = timer_get_uptime_ms();
+    if (ahora > t0 + A_MARGEN_MS) a_pad((ahora - t0 - A_MARGEN_MS) * (ARATE / 1000u));
+    __sync_lock_release(&a_cerrojo);
+}
 
 static void tap(const int16_t *st, uint32_t frames, uint32_t rate, uint32_t queued)
 {
     if (!a_on || !rate) return;
     __sync_fetch_and_add(&tap_in, 1);
+    while (__sync_lock_test_and_set(&a_cerrojo, 1)) thread_yield();   /* SOMA_897_VIDEO_ENTERO */
     if (a_on) {
         tap_calls++; tap_rate = rate;
         if (rs.rate != rate) scrcap_rs_reset(&rs, rate);
@@ -111,6 +124,7 @@ static void tap(const int16_t *st, uint32_t frames, uint32_t rate, uint32_t queu
             done += k;
         }
     }
+    __sync_lock_release(&a_cerrojo);
     __sync_fetch_and_sub(&tap_in, 1);
 }
 
@@ -458,6 +472,7 @@ static int hd_empieza(uint32_t mode)
 static void hd_audio(int todo)
 {
     if (!(rec_mode & SC_AUDIO)) return;
+    if (!todo) a_relleno_vivo();                                  /* SOMA_897_VIDEO_ENTERO */
     for (;;) {
         uint64_t hay = apos > a_hecho ? apos - a_hecho : 0;
         uint64_t ini = a_hecho % ACH_SAMP; uint32_t k = (uint32_t)(ACH_SAMP - ini);

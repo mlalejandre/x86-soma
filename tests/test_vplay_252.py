@@ -136,11 +136,21 @@ def videos():
                  "-c:v", "libx264", "-profile:v", "high", "-bf", "2", "-g", "90", "-b:v", "900k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "1", "-b:a", "64k"],
         "mudo": ["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25:duration=8", "-c:v", "libx264", "-profile:v", "main", "-g", "50", "-pix_fmt", "yuv420p", "-an", "-movflags", "+faststart"],
     }
+    # SOMA_897_VIDEO_ENTERO: una grabacion de 24 s a 4 Mb/s (12 MB, mas que el anillo de 8 MiB) con el sonido mal intercalado
+    recetas["grab897"] = ["-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=24", "-f", "lavfi", "-i", "sine=frequency=330:duration=24:sample_rate=48000",
+                          "-c:v", "libx264", "-preset", "ultrafast", "-g", "60", "-b:v", "4000k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "1", "-b:a", "96k"]
     for nombre, r in recetas.items():
         p = os.path.join(OUT, nombre + ".mp4")
         if not os.path.exists(p):
             if run(base + r + [p]).returncode != 0:
                 return None
+        out[nombre] = p
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import mp4_intercala_897
+    for nombre, ret in (("audiofinal", None), ("audiotarde", 12.0)):
+        p = os.path.join(OUT, nombre + "_897.mp4")
+        if not os.path.exists(p):
+            mp4_intercala_897.reordena(out["grab897"], p, ret)
         out[nombre] = p
     return out
 
@@ -252,10 +262,16 @@ def main():
     fallos = 0
     casos = [("yt18", "normal", None), ("yt18", "saltos", None), ("yt18", "corte", None), ("yt18", "lento", "40"),
              ("alto", "normal", None), ("alto", "saltos", None), ("alto", "corte", None), ("alto", "lento", "70"),
-             ("mudo", "normal", None), ("mudo", "saltos", None)]
+             ("mudo", "normal", None), ("mudo", "saltos", None),
+             ("audiofinal", "normal", None), ("audiofinal", "saltos", None), ("audiotarde", "normal", None), ("audiotarde", "lento", "600")]   # SOMA_897
     sumas = {}
     for nombre, guion, kib in casos:
-        r = run([exe, vs[nombre], guion] + ([kib] if kib else []), timeout=600)
+        try:                                                     # SOMA_897: un reproductor colgado es un fallo, no una espera eterna
+            r = run([exe, vs[nombre], guion] + ([kib] if kib else []), timeout=180 if nombre.startswith("audio") else 600)
+        except subprocess.TimeoutExpired:
+            fallos += 1
+            print("  FALLO %s/%s: el reproductor se queda colgado (no termina)" % (nombre, guion))
+            continue
         txt = r.stdout.decode("utf-8", "replace").strip().splitlines()
         if r.returncode != 0:
             fallos += 1
@@ -269,6 +285,9 @@ def main():
     if not r2 or r2[-1] != sumas.get("yt18"):
         fallos += 1
         print("  FALLO: dos reproducciones del mismo video no dan la misma imagen")
+    if sumas.get("audiofinal") != sumas.get("audiotarde"):           # SOMA_897: donde vaya el sonido no cambia la imagen
+        fallos += 1
+        print("  FALLO: la misma grabacion con el sonido en otro sitio da otra imagen")
     print("[vplay_252] %s (%d casos)" % ("OK" if not fallos else "%d fallos" % fallos, len(casos) + 1))
     return 1 if fallos else 0
 
