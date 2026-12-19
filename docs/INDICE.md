@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-715 documentos.
+716 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 902 | [Prueba de sonido con controladores que piden la canción por su dirección](PARCHE_902_DECO_SONIDO_RUTINA.md) |
 | 901 | [El mod como parche IPS, para compartirlo sin la ROM](PARCHE_901_DECO_IPS.md) |
 | 900 | [Una hoja por personaje con todos sus cuadros](PARCHE_900_DECO_PERSONAJES.md) |
 | 899 | [Gráficos en SLZ: el Deconstructor los reconoce y los vuelve a comprimir](PARCHE_899_DECO_SLZ.md) |

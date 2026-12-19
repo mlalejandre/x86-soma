@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_902_DECO_SONIDO_RUTINA -->
+### Prueba de sonido con controladores que piden la canción por su dirección (902)
+- Algunos controladores (Echo, el de los juegos de Sik) no piden la canción con un número sino con su dirección. El Deconstructor
+  apunta qué rutinas piden cosas al Z80, las llama con cada dirección que dicen las tablas de la ROM y graba lo que suena, en VGM y WAV.
+- Con Dragon's Castle salen sus 16 efectos, los mismos que en su código fuente (antes, ninguno). Ver
+  `docs/PARCHE_902_DECO_SONIDO_RUTINA.md`.
+
 <!-- SOMA_901_DECO_IPS -->
 ### El mod como parche IPS, para compartirlo sin la ROM (901)
 - Al deconstruir, la carpeta guarda la ROM de partida (`original.bin`). Al reconstruir con cambios sale también `mod.ips`, el parche
