@@ -900,6 +900,7 @@ Prueba de sonido con controladores que piden la canción por su dirección (902)
 `megadrive medir` cuenta el volcado: desgarros, cuadros repetidos y perdidos y el escalado (903); ver `docs/PARCHE_903_MEDIR_VOLCADO.md`.  <!-- SOMA_903_MEDIR_VOLCADO -->
 El barrido de la pantalla se busca aunque PIPECONF no marque ninguna tubería, y `pantalla barrido` vuelca los registros (904); ver `docs/PARCHE_904_LEER_BARRIDO.md`.  <!-- SOMA_904_LEER_BARRIDO -->
 Un cuadro de la consola por cada retrazado de la pantalla (905); ver `docs/PARCHE_905_ATAR_RETRAZADO.md`.  <!-- SOMA_905_ATAR_RETRAZADO -->
+32X: ROMs sin «SEGA 32X», el sonido PWM sin saturar y `emulacion.txt` (906); ver `docs/PARCHE_906_32X_JUEGOS.md`.  <!-- SOMA_906_32X_JUEGOS -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

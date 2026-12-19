@@ -36,6 +36,7 @@ struct foto { uint32_t *px; int w, h; };
 struct esp { const uint8_t *m; uint32_t tam; int32_t *mseg; uint32_t *fallo; };   /* un espacio de RAM donde se ejecuta lo copiado */
 struct cap {
     struct s32x *s; const uint8_t *rom; uint32_t n; uint8_t *copia;
+    char salud[1600];                                          /* SOMA_906_32X_JUEGOS: emulacion.txt (lo que vio el emulador al jugar) */
     uint8_t *ini_b, *ejec, *cl;                                         /* cl: el dt de cada instruccion (+1) */
     struct dt dt[DT_MAX]; uint32_t ndt;
     uint32_t *hcab, *hsig;
@@ -255,6 +256,7 @@ static int juega(struct cap *c, const struct deco_es *es)
         if (f % CADA == 0) mira_video(c);
         sonido(c);
     }
+    (void)s32x_salud_txt(s, c->salud, sizeof c->salud);                  /* SOMA_906_32X_JUEGOS: antes de explorar por ramas */
     c->ejec_base = c->nejec;
     int x = explora(c, es);
     s->md.deco_traza = 0;
@@ -598,6 +600,7 @@ static const char *const LEEME =
     "Un juego del 32X lleva dos programas en la misma ROM: el de la 68000 (la Mega Drive) y el de los dos SH-2, que casi siempre se\n"
     "copia a la SDRAM ($06000000) antes de ejecutarlo. Por eso el c\303\263digo va por trozos, cada uno con su procesador y su direcci\303\263n.\n\n"
     "juego.txt      los datos del juego (la cabecera de Sega y la del 32X) y su ficha\n"
+    "emulacion.txt  lo que vio el emulador al jugar (para encontrar fallos del emulador; no hace falta para montar la ROM)\n"
     "mapa.txt       qu\303\251 hay en cada trozo de la ROM y en qu\303\251 archivo. No lo cambies.\n"
     "codigo/        el programa: un archivo por cada 64 KB de la ROM, con \"cpu 68000\" o \"cpu sh2\" en cada trozo. Lo que se\n"
     "               ejecut\303\263 al jugar va como instrucciones; lo dem\303\241s, como datos (db). Se puede editar.\n"
@@ -628,7 +631,7 @@ static uint16_t suma_md(const uint8_t *r, uint32_t n) { uint16_t s = 0; for (uin
 int deco_32x_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const char *ficha, const struct deco_es *es,
                      struct mfs *m, struct deco_res *r, char *err, uint32_t cap_err, int intento, void **captura)
 {
-    if (n < 0x400 || n > S32X_ROM_MAX || !s32x_es_rom(rom, n)) { derr(err, cap_err, "Esta ROM no es del 32X (no dice \"SEGA 32X\" en la cabecera).", "", ""); return DECO_E_ROM; }
+    if (n < 0x400 || n > S32X_ROM_MAX || !s32x_es_rom(rom, n)) { derr(err, cap_err, "Esta ROM no es del 32X (ni dice \"SEGA 32X\" en la cabecera ni arranca en 0x3F0).", "", ""); return DECO_E_ROM; }
     struct cap *c = (struct cap *)*captura;
     if (c) for (uint32_t i = 0; i < c->ntv; i++) c->tv[i].off = -1;
     else {
@@ -718,6 +721,7 @@ int deco_32x_deshace(const uint8_t *rom, uint32_t n, const char *nombre, const c
         if (ficha && ficha[0]) { tx_pon(&x, "\n# la ficha de la Juegoteca\n"); tx_pon(&x, ficha); if (ficha[dl(ficha) - 1] != '\n') tx_c(&x, '\n'); }
         if (mfs_texto(m, "juego.txt", &x)) fallo = 1;
         struct tx l; dzero(&l, sizeof l); tx_pon(&l, LEEME); if (mfs_texto(m, "LEEME.txt", &l)) fallo = 1;
+        if (c->salud[0]) { struct tx e; dzero(&e, sizeof e); tx_pon(&e, c->salud); if (mfs_texto(m, "emulacion.txt", &e)) fallo = 1; }   /* SOMA_906 */
     }
     if (!fallo) {
         uint32_t W = 320, H = 180; uint32_t *p = (uint32_t *)deco_alloc(W * H * 4);

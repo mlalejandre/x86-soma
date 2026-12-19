@@ -1138,10 +1138,14 @@ static int s32x_reconoce(const char *r, const uint8_t *c, uint32_t n, uint32_t t
 {
     if (tam < 0x400 || tam > S32X_ROM_MAX + 512) return 0;
     if (acaba(r, ".32x")) return 3;
-    static const char M[] = "SEGA 32X";
     if (!(acaba(r, ".bin") || acaba(r, ".md") || acaba(r, ".gen")) || !c || n < 0x108) return 0;
-    for (int i = 0; i < 8; i++) if (c[0x100 + i] != (uint8_t)M[i]) return 0;
-    return 3;
+    /* SOMA_906_32X_JUEGOS: como s32x_es_rom (aqui va aparte: el nucleo enlaza este archivo sin s32x.c): "SEGA 32X", o "SEGA" y el
+     * arranque estandar del 32X en 0x3F0 (los del kit de Chilly Willy dicen "SEGA GENESIS") */
+    static const char M[] = "SEGA 32X";
+    int si = 1;
+    for (int i = 0; i < 8; i++) if (c[0x100 + i] != (uint8_t)M[i]) si = 0;
+    if (!si) si = c[0x100] == 'S' && c[0x101] == 'E' && c[0x102] == 'G' && c[0x103] == 'A' && c[4] == 0 && c[5] == 0 && c[6] == 0x03 && c[7] == 0xF0;
+    return si ? 3 : 0;
 }
 #ifndef EMU_FICHA
 static int s32x_e_carga(void *e, uint8_t *rom, uint32_t tam, int region, const char *ruta) { (void)ruta; return s32x_carga((struct s32x *)e, rom, tam, region); }

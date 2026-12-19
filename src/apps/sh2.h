@@ -45,6 +45,7 @@ struct sh2 {
     /* SOMA_790_DECO_32X: el Deconstructor mira cada instruccion (0 = nadie); no va en las partidas */
     void (*deco_traza)(void *ctx, uint32_t pc);
     void *deco_ctx;
+    uint32_t ilegales, pc_ilegal;  /* SOMA_906_32X_JUEGOS: instrucciones ilegales (y la ultima); no va en las partidas */
 };
 #define SH2_ESTADO ((uint32_t)__builtin_offsetof(struct sh2, ctx))
 

@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_906_32X_JUEGOS -->
+### 32X: ROMs sin «SEGA 32X», el sonido PWM sin saturar y `emulacion.txt` (906)
+- Las ROMs de 32X que dicen «SEGA GENESIS» en la cabecera se reconocen por su arranque en 0x3F0; la salida PWM quita la continua como
+  el condensador de la consola (un PWM quieto lejos del centro saturaba el sonido: pitido o sonido roto); la DMA de los SH-2 con TCR a 0
+  ya no se corta en la primera transferencia; y el Deconstructor escribe `emulacion.txt` con lo que vio el emulador para encontrar
+  los fallos de cada juego. Ver `docs/PARCHE_906_32X_JUEGOS.md`.
+
 <!-- SOMA_905_ATAR_RETRAZADO -->
 ### Un cuadro de la consola por cada retrazado de la pantalla (905)
 - Con el barrido leído, el ThinkPad no tenía desgarros: el scroll a trompicones era el ritmo (cuadros repetidos y perdidos porque la

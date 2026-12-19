@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-719 documentos.
+720 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 906 | [32X: juegos que no cargan, sin sonido o con un pitido](PARCHE_906_32X_JUEGOS.md) |
 | 905 | [Un cuadro de la consola por cada retrazado de la pantalla](PARCHE_905_ATAR_RETRAZADO.md) |
 | 904 | [Leer el barrido de la pantalla en el ThinkPad](PARCHE_904_LEER_BARRIDO.md) |
 | 903 | [Medir el volcado de los juegos: desgarros, tirones y escalado](PARCHE_903_MEDIR_VOLCADO.md) |

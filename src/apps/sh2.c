@@ -235,8 +235,10 @@ static void dma_una(struct sh2 *c, int k)
     if (dm == 1) c->dar[k] += (uint32_t)n; else if (dm == 2) c->dar[k] -= (uint32_t)(ts == 3 ? 4 : n);
     if (sm == 1) c->sar[k] += (uint32_t)n; else if (sm == 2) c->sar[k] -= (uint32_t)(ts == 3 ? 4 : n);
     uint32_t cuenta = ts == 3 ? 4 : 1;
-    c->tcr[k] = (c->tcr[k] - cuenta) & 0xFFFFFF;
-    if (c->tcr[k] == 0 || c->tcr[k] > 0xFFFFF0) {
+    /* SOMA_906_32X_JUEGOS: TCR a 0 son 0x1000000 transferencias (antes acababa en la primera) */
+    uint32_t antes = c->tcr[k] ? c->tcr[k] : 0x1000000u;
+    c->tcr[k] = antes > cuenta ? (antes - cuenta) & 0xFFFFFF : 0;
+    if (antes <= cuenta) {
         c->tcr[k] = 0;
         c->chcr[k] |= 2;
         reeval(c);
@@ -511,6 +513,7 @@ static void mac_w(struct sh2 *c, int n, int m)
 
 static void ilegal(struct sh2 *c, int ranura)
 {
+    c->ilegales++; c->pc_ilegal = c->pc - 2;                          /* SOMA_906_32X_JUEGOS */
     excepcion(c, ranura ? 6 : 4, c->pc - 2);
 }
 

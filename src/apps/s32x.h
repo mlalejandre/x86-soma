@@ -47,6 +47,15 @@ struct s32x {
     uint8_t hay_rom;
     /* lo que no va en las partidas */
     int16_t pwm_buf[8192]; int pwm_n;
+    /* SOMA_906_32X_JUEGOS: el condensador de la salida del PWM (quita la continua) y lo que se ve de cada juego (el Deconstructor lo
+     * escribe en emulacion.txt): accesos a direcciones que no se emulan, instrucciones ilegales, el PWM y las interrupciones */
+    int32_t pwm_dc_x[2], pwm_dc_y[2];
+    struct s32x_salud {
+        uint32_t raros_n; uint32_t raro[16]; char raro_k[16];       /* 'l'/'e' de un SH-2, 'L'/'E' de la 68000 */
+        uint32_t pwm_pulsos, pwm_vacios, pwm_llenos, pwm_dma, pwm_sin_dma;
+        uint32_t irq[4];                                            /* PWM, CMD, H, V lanzadas */
+        uint32_t cuadros;
+    } salud;
 };
 int  s32x_carga(struct s32x *s, uint8_t *rom, uint32_t tam, int region);
 void s32x_reinicia(struct s32x *s);
@@ -56,7 +65,8 @@ void s32x_pon_salida(struct s32x *s, int frec);
 uint32_t s32x_estado_tam(void);
 uint32_t s32x_estado_guarda(const struct s32x *s, uint8_t *b, uint32_t cap);
 int  s32x_estado_carga(struct s32x *s, const uint8_t *b, uint32_t n);
-int  s32x_es_rom(const uint8_t *cab, uint32_t n);          /* "SEGA 32X" en la cabecera */
+int  s32x_es_rom(const uint8_t *cab, uint32_t n);          /* "SEGA 32X" en la cabecera, o el arranque en 0x3F0 (SOMA_906) */
+uint32_t s32x_salud_txt(const struct s32x *s, char *o, uint32_t cap);   /* SOMA_906_32X_JUEGOS: lo que se vio al emular, en texto */
 /* el bus de la 68000 y el de los SH-2 (pruebas) */
 uint8_t  s32x_lee8(struct md *m, uint32_t a);
 uint16_t s32x_lee16(struct md *m, uint32_t a);

@@ -34,6 +34,14 @@ static void hace_bios(struct s32x *s)
 }
 
 /* ---------------------------------------------------------------- tiempo e interrupciones */
+/* SOMA_906_32X_JUEGOS: una direccion que no se emula (las 16 primeras distintas) */
+static void raro(struct s32x *s, uint32_t a, char k)
+{
+    struct s32x_salud *z = &s->salud;
+    for (uint32_t i = 0; i < z->raros_n && i < 16; i++) if (z->raro[i] == a && z->raro_k[i] == k) return;
+    if (z->raros_n < 16) { z->raro[z->raros_n] = a; z->raro_k[z->raros_n] = k; }
+    if (z->raros_n < 0xFFFFFFFFu) z->raros_n++;
+}
 static int64_t ahora(struct s32x *s)
 {
     if (s->actual >= 0) return s->sh[s->actual].t * 7 / 3;
@@ -49,13 +57,14 @@ static void irq(struct s32x *s)
 }
 static void lanza(struct s32x *s, int bit)
 {
+    s->salud.irq[bit == 1 ? 0 : bit == 2 ? 1 : bit == 4 ? 2 : 3]++;         /* SOMA_906_32X_JUEGOS */
     for (int k = 0; k < 2; k++) if (s->mascara[k] & bit) s->pend[k] |= (uint8_t)bit;
     irq(s);
 }
 
 /* ---------------------------------------------------------------- PWM */
 static int pwm_periodo(const struct s32x *s) { int c = s->pwm_ciclo & 0xFFF; if (c == 0) c = 4096; return c > 1 ? c - 1 : 1; }
-static void pwm_mete(uint16_t *f, int *n, uint16_t v) { if (*n < 3) f[(*n)++] = v & 0xFFF; else f[2] = v & 0xFFF; }
+static int pwm_mete(uint16_t *f, int *n, uint16_t v) { if (*n < 3) { f[(*n)++] = v & 0xFFF; return 0; } f[2] = v & 0xFFF; return 1; }   /* 1: estaba llena */
 static int32_t pwm_nivel(const struct s32x *s, uint16_t p)
 {
     int c = s->pwm_ciclo & 0xFFF; if (c < 2) c = 4096;
@@ -66,6 +75,8 @@ static void pwm_pulso(struct s32x *s)
 {
     int lm = s->pwm_ctl & 3, rm = s->pwm_ctl >> 2 & 3;
     uint16_t l = 0, r = 0; int hl = 0, hr = 0;
+    s->salud.pwm_pulsos++;
+    if (((lm == 1 || rm == 2) && !s->pwm_nl) || ((rm == 1 || lm == 2) && !s->pwm_nr)) s->salud.pwm_vacios++;   /* SOMA_906: sin muestra */
     if (s->pwm_nl) { l = s->pwm_l[0]; s->pwm_l[0] = s->pwm_l[1]; s->pwm_l[1] = s->pwm_l[2]; s->pwm_nl--; hl = 1; }
     if (s->pwm_nr) { r = s->pwm_r[0]; s->pwm_r[0] = s->pwm_r[1]; s->pwm_r[1] = s->pwm_r[2]; s->pwm_nr--; hr = 1; }
     if (lm == 1 && hl) s->pwm_sal_l = pwm_nivel(s, l); else if (lm == 2 && hr) s->pwm_sal_l = pwm_nivel(s, r); else if (lm == 0 || lm == 3) s->pwm_sal_l = 0;
@@ -74,8 +85,11 @@ static void pwm_pulso(struct s32x *s)
     if (++s->pwm_tm >= tm) {
         s->pwm_tm = 0;
         lanza(s, 1);
-        if (s->pwm_ctl & 0x80)
-            for (int k = 0; k < 2; k++) if (sh2_dma_activo(&s->sh[k], 1)) { int a = s->actual; s->actual = k; sh2_dreq(&s->sh[k], 1); s->actual = a; }
+        if (s->pwm_ctl & 0x80) {
+            int hecho = 0;
+            for (int k = 0; k < 2; k++) if (sh2_dma_activo(&s->sh[k], 1)) { int a = s->actual; s->actual = k; sh2_dreq(&s->sh[k], 1); s->actual = a; hecho = 1; }
+            if (hecho) s->salud.pwm_dma++; else s->salud.pwm_sin_dma++;
+        }
     }
 }
 static void pwm_muestras(struct s32x *s, int64_t ciclos)
@@ -86,7 +100,17 @@ static void pwm_muestras(struct s32x *s, int64_t ciclos)
     s->pwm_frac += (uint64_t)ciclos * (uint64_t)frec;
     while (s->pwm_frac >= hz) {
         s->pwm_frac -= hz;
-        if (s->pwm_n < 4096) { s->pwm_buf[s->pwm_n * 2] = (int16_t)s->pwm_sal_l; s->pwm_buf[s->pwm_n * 2 + 1] = (int16_t)s->pwm_sal_r; s->pwm_n++; }
+        /* SOMA_906_32X_JUEGOS: el condensador de la salida (paso alto de ~20 Hz): en la consola el PWM no deja pasar la continua. Sin
+         * el, un juego que deja el PWM quieto lejos del centro (en 1, por ejemplo) sumaba un nivel fijo que saturaba el sonido de la
+         * Mega Drive: un sonido estridente o roto. y = x - x_ant + y_ant * (1 - 1/512), con y en 1/256 (si no, se queda en +-511) */
+        int32_t o2[2], x2[2] = { s->pwm_sal_l, s->pwm_sal_r };
+        for (int c = 0; c < 2; c++) {
+            int32_t y = (x2[c] - s->pwm_dc_x[c]) * 256 + s->pwm_dc_y[c] - (s->pwm_dc_y[c] >= 0 ? (s->pwm_dc_y[c] + 511) / 512 : -((-s->pwm_dc_y[c] + 511) / 512));
+            s->pwm_dc_x[c] = x2[c]; s->pwm_dc_y[c] = y;
+            int32_t v = y / 256;
+            o2[c] = v > 32767 ? 32767 : v < -32768 ? -32768 : v;
+        }
+        if (s->pwm_n < 4096) { s->pwm_buf[s->pwm_n * 2] = (int16_t)o2[0]; s->pwm_buf[s->pwm_n * 2 + 1] = (int16_t)o2[1]; s->pwm_n++; }
     }
 }
 static uint16_t pwm_lee(struct s32x *s, uint32_t o)
@@ -105,9 +129,9 @@ static void pwm_esc(struct s32x *s, uint32_t o, uint16_t v)
     switch (o & 0xE) {
     case 0x0: s->pwm_ctl = v & 0x0F8F; break;
     case 0x2: s->pwm_ciclo = v & 0xFFF; break;
-    case 0x4: pwm_mete(s->pwm_l, &s->pwm_nl, v); break;
-    case 0x6: pwm_mete(s->pwm_r, &s->pwm_nr, v); break;
-    case 0x8: pwm_mete(s->pwm_l, &s->pwm_nl, v); pwm_mete(s->pwm_r, &s->pwm_nr, v); break;
+    case 0x4: s->salud.pwm_llenos += (uint32_t)pwm_mete(s->pwm_l, &s->pwm_nl, v); break;
+    case 0x6: s->salud.pwm_llenos += (uint32_t)pwm_mete(s->pwm_r, &s->pwm_nr, v); break;
+    case 0x8: s->salud.pwm_llenos += (uint32_t)(pwm_mete(s->pwm_l, &s->pwm_nl, v) | pwm_mete(s->pwm_r, &s->pwm_nr, v)); break;
     default: break;
     }
 }
@@ -287,11 +311,11 @@ static uint16_t sh_lee16_(struct s32x *s, uint32_t a)
         if (a < 0x4100) return sis_lee(s, a, k);
         if (a < 0x4200) return vdp_lee(s, a);
         if (a < 0x4400) return s->cram[(a >> 1) & 0xFF];
-        return 0;
+        raro(s, a, 'l'); return 0;
     case 0x02: case 0x03: { const uint8_t *p = rom_sh(s, a); return p ? (uint16_t)(p[0] << 8 | p[1]) : 0xFFFF; }
     case 0x04: { const uint8_t *f = fb_acceso(s); uint32_t i = a & 0x1FFFE; return (uint16_t)(f[i] << 8 | f[i + 1]); }
     case 0x06: { uint32_t i = a & 0x3FFFE; return (uint16_t)(s->sdram[i] << 8 | s->sdram[i + 1]); }
-    default: return 0;
+    default: raro(s, a, 'l'); return 0;
     }
 }
 static void fb_esc(struct s32x *s, uint32_t a, uint16_t v, int ocho)
@@ -313,7 +337,7 @@ static void sh_esc16_(struct s32x *s, uint32_t a, uint16_t v, uint16_t m)
         if (a >= 0x4000 && a < 0x4100) { sis_esc(s, a, v, m, k); return; }
         if (a >= 0x4100 && a < 0x4200) { if (m == 0xFFFF) vdp_esc(s, a, v); else { uint16_t o = vdp_lee(s, a); if ((a & 0xE) == 0xA) o = (uint16_t)s->fs_pide; vdp_esc(s, a, (uint16_t)((o & ~m) | (v & m))); } return; }
         if (a >= 0x4200 && a < 0x4400) { uint16_t *c = &s->cram[(a >> 1) & 0xFF]; *c = (uint16_t)((*c & ~m) | (v & m)); return; }
-        return;
+        raro(s, a, 'e'); return;
     case 0x04:
         if (m == 0xFFFF) fb_esc(s, a, v, 0);
         else fb_esc(s, (a & ~1u) | (m == 0x00FF ? 1u : 0u), m == 0x00FF ? (uint16_t)(v & 0xFF) : (uint16_t)(v >> 8), 1);
@@ -323,7 +347,8 @@ static void sh_esc16_(struct s32x *s, uint32_t a, uint16_t v, uint16_t m)
         if (m & 0xFF00) s->sdram[i] = (uint8_t)(v >> 8);
         if (m & 0x00FF) s->sdram[i + 1] = (uint8_t)v;
         return; }
-    default: return;
+    case 0x02: case 0x03: return;                                        /* la ROM no se escribe (algun juego lo hace: no es raro) */
+    default: raro(s, a, 'e'); return;
     }
 }
 static uint8_t sh_lee8(void *x, uint32_t a) { uint16_t w = sh_lee16_((struct s32x *)x, a & ~1u); return (a & 1) ? (uint8_t)w : (uint8_t)(w >> 8); }
@@ -390,7 +415,7 @@ uint16_t s32x_lee16(struct md *m, uint32_t a)
     if ((a & 0xFFFF00) == 0xA15100) {
         if (a < 0xA15140) return sis_lee(s, a, -1);
         if (a >= 0xA15180 && a < 0xA151A0) return vdp_lee(s, a);
-        return 0;
+        raro(s, a, 'L'); return 0;
     }
     if (a >= 0xA15200 && a < 0xA15400) return s->cram[(a >> 1) & 0xFF];
     if (a == 0xA130EC) return 0x4D41;               /* "MARS" */
@@ -421,6 +446,7 @@ static void esc68(struct md *m, uint32_t a, uint16_t v, uint16_t msk)
     if (a < 0xA15140) { sis_esc(s, a, v, msk, -1); return; }
     if (a >= 0xA15180 && a < 0xA151A0) { if (msk == 0xFFFF) vdp_esc(s, a, v); else { uint16_t o = vdp_lee(s, a); if ((a & 0xE) == 0xA) o = (uint16_t)s->fs_pide; vdp_esc(s, a, (uint16_t)((o & ~msk) | (v & msk))); } return; }
     if (a >= 0xA15200 && a < 0xA15400) { uint16_t *c = &s->cram[(a >> 1) & 0xFF]; *c = (uint16_t)((*c & ~msk) | (v & msk)); return; }
+    if ((a & 0xFFFF00) == 0xA15100) raro(s, a, 'E');                       /* SOMA_906_32X_JUEGOS */
 }
 static int es_nuestro_esc(const struct s32x *s, uint32_t a)
 {
@@ -489,8 +515,12 @@ int s32x_es_rom(const uint8_t *c, uint32_t n)
 {
     static const char M[] = "SEGA 32X";
     if (n < 0x108) return 0;
-    for (int i = 0; i < 8; i++) if (c[0x100 + i] != (uint8_t)M[i]) return 0;
-    return 1;
+    int si = 1;
+    for (int i = 0; i < 8; i++) if (c[0x100 + i] != (uint8_t)M[i]) si = 0;
+    if (si) return 1;
+    /* SOMA_906_32X_JUEGOS: no todos dicen "SEGA 32X" (los hechos con el kit de Chilly Willy dicen "SEGA GENESIS"); todos arrancan en
+     * el codigo de arranque estandar del 32X, en 0x3F0: el vector de arranque de la 68000 lo dice (con "SEGA" en la cabecera) */
+    return c[0x100] == 'S' && c[0x101] == 'E' && c[0x102] == 'G' && c[0x103] == 'A' && c[4] == 0 && c[5] == 0 && c[6] == 0x03 && c[7] == 0xF0;
 }
 void s32x_reinicia(struct s32x *s)
 {
@@ -506,6 +536,7 @@ void s32x_reinicia(struct s32x *s)
     s->vmodo = 0; s->vdesp = 0; s->vlleno_lon = s->vlleno_ini = s->vlleno_dato = 0; s->fs_ve = s->fs_pide = 0; s->vblank = 0; s->linea_mclk = 0;
     s->pwm_ctl = 0; s->pwm_ciclo = 0; s->pwm_nl = s->pwm_nr = 0; s->pwm_tm = 0; s->pwm_sig = 0; s->pwm_sal_l = s->pwm_sal_r = 0; s->pwm_frac = 0;
     s->pwm_n = 0;
+    cero(&s->salud, sizeof s->salud); cero(s->pwm_dc_x, sizeof s->pwm_dc_x); cero(s->pwm_dc_y, sizeof s->pwm_dc_y);   /* SOMA_906 */
     s->corren = 0; s->actual = -1;
     enlaza_sh(s);
     for (int k = 0; k < 2; k++) { s->sh[k].t = 0; s->actual = k; sh2_reinicia(&s->sh[k]); }
@@ -524,6 +555,7 @@ int s32x_carga(struct s32x *s, uint8_t *rom, uint32_t tam, int region)
 void s32x_cuadro(struct s32x *s)
 {
     md_cuadro(&s->md);
+    s->salud.cuadros++;                                                  /* SOMA_906_32X_JUEGOS */
     /* los SH-2 no se quedan atras ni por delante de la 68000 */
     int64_t base = a_sh((int64_t)s->md.lineas_hechas * MCLK_LINEA);
     for (int k = 0; k < 2; k++) if (s->sh[k].t < base - 100000 || s->sh[k].t > base + 100000) s->sh[k].t = base;
@@ -587,4 +619,48 @@ int s32x_estado_carga(struct s32x *s, const uint8_t *b, uint32_t n)
     if (s->pwm_sig < base - 100000 || s->pwm_sig > base + 100000) s->pwm_sig = base;
     irq(s);
     return 0;
+}
+
+/* ---------------------------------------------------------------- SOMA_906_32X_JUEGOS: lo que se vio al emular, en texto */
+static void ts_(char *o, uint32_t cap, uint32_t *p, const char *t) { while (*t && *p + 1u < cap) o[(*p)++] = *t++; if (cap) o[*p < cap ? *p : cap - 1u] = 0; }
+static void tn_(char *o, uint32_t cap, uint32_t *p, uint32_t v) { char b[12]; int n = 0; do { b[n++] = (char)('0' + v % 10u); v /= 10u; } while (v); while (n && *p + 1u < cap) o[(*p)++] = b[--n]; if (cap) o[*p < cap ? *p : cap - 1u] = 0; }
+static void th_(char *o, uint32_t cap, uint32_t *p, uint32_t v) { ts_(o, cap, p, "0x"); for (int i = 7; i >= 0 && *p + 1u < cap; i--) o[(*p)++] = "0123456789ABCDEF"[v >> (i * 4) & 15u]; if (cap) o[*p < cap ? *p : cap - 1u] = 0; }
+uint32_t s32x_salud_txt(const struct s32x *s, char *o, uint32_t cap)
+{
+    uint32_t p = 0;
+    const struct s32x_salud *z = &s->salud;
+    if (cap) o[0] = 0;
+    ts_(o, cap, &p, "# emulacion.txt: lo que vio el emulador del 32X al jugar (SOMA_906)\ncuadros: "); tn_(o, cap, &p, z->cuadros);
+    ts_(o, cap, &p, "\nlos SH-2 sueltos: "); ts_(o, cap, &p, s->corren ? "si" : "NO (la 68000 no encendio el adaptador o no los solto)");
+    for (int k = 0; k < 2; k++) {
+        ts_(o, cap, &p, k ? "\nesclavo: PC " : "\nmaestro: PC "); th_(o, cap, &p, s->sh[k].pc);
+        ts_(o, cap, &p, ", instrucciones ilegales "); tn_(o, cap, &p, s->sh[k].ilegales);
+        if (s->sh[k].ilegales) { ts_(o, cap, &p, " (la ultima en "); th_(o, cap, &p, s->sh[k].pc_ilegal); ts_(o, cap, &p, ")"); }
+    }
+    ts_(o, cap, &p, "\n68000: PC "); th_(o, cap, &p, s->md.cpu.pc);
+    ts_(o, cap, &p, "\nregistros de comunicacion:");
+    for (int i = 0; i < 8; i++) { ts_(o, cap, &p, " "); th_(o, cap, &p, s->comm[i]); }
+    ts_(o, cap, &p, "\ninterrupciones lanzadas: V "); tn_(o, cap, &p, z->irq[3]); ts_(o, cap, &p, ", H "); tn_(o, cap, &p, z->irq[2]);
+    ts_(o, cap, &p, ", CMD "); tn_(o, cap, &p, z->irq[1]); ts_(o, cap, &p, ", PWM "); tn_(o, cap, &p, z->irq[0]);
+    ts_(o, cap, &p, "\nPWM: control "); th_(o, cap, &p, s->pwm_ctl); ts_(o, cap, &p, ", ciclo "); tn_(o, cap, &p, s->pwm_ciclo);
+    ts_(o, cap, &p, ", pulsos "); tn_(o, cap, &p, z->pwm_pulsos); ts_(o, cap, &p, " (sin muestra en la cola "); tn_(o, cap, &p, z->pwm_vacios);
+    ts_(o, cap, &p, "), escrituras con la cola llena "); tn_(o, cap, &p, z->pwm_llenos); ts_(o, cap, &p, ", peticiones de DMA atendidas ");
+    tn_(o, cap, &p, z->pwm_dma); ts_(o, cap, &p, " y sin DMA preparada "); tn_(o, cap, &p, z->pwm_sin_dma);
+    ts_(o, cap, &p, "\ndirecciones que no se emulan: "); tn_(o, cap, &p, z->raros_n);
+    for (uint32_t i = 0; i < z->raros_n && i < 16; i++) {
+        ts_(o, cap, &p, i ? ", " : " (");
+        ts_(o, cap, &p, z->raro_k[i] == 'l' ? "SH-2 lee " : z->raro_k[i] == 'e' ? "SH-2 escribe " : z->raro_k[i] == 'L' ? "68000 lee " : "68000 escribe ");
+        th_(o, cap, &p, z->raro[i]);
+    }
+    if (z->raros_n) ts_(o, cap, &p, z->raros_n > 16 ? ", ...)" : ")");
+    ts_(o, cap, &p, "\n");
+    return p;
+}
+/* para las pruebas (tests/test_32x_906.c): una peticion de DMA de pedido propio en el SH-2 k, como si se escribiera CHCR */
+void s32x_prueba_dma(struct s32x *s, int k, int canal);
+void s32x_prueba_dma(struct s32x *s, int k, int canal)
+{
+    s->actual = k;
+    sh2_esc32(&s->sh[k], canal ? 0xFFFFFF9Cu : 0xFFFFFF8Cu, s->sh[k].chcr[canal]);
+    s->actual = -1;
 }
