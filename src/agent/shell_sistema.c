@@ -916,6 +916,9 @@ static void lr_usb(char *o, uint32_t cap, uint32_t *p)
     struct usbdisk_cerrojo cu, cg; usbdisk_cerrojos(&cu, &cg);
     lr_cerrojo(o, cap, p, "de las unidades", &cu);
     lr_cerrojo(o, cap, p, "del pendrive", &cg);
+    {   uint32_t ti = 0, t = kmutex_traspasos(&ti);           /* SOMA_891_CERROJO_TURNO (desde el arranque) */
+        soma_str_put(o, cap, p, "  cerrojos que pasaron al que esperaba (desde el arranque, todos): "); soma_str_put_dec(o, cap, p, t);
+        soma_str_put(o, cap, p, ", a hilos interactivos "); soma_str_put_dec(o, cap, p, ti); soma_str_put(o, cap, p, "\n"); }
 }
 static void lr_cero(void) { xhci_msc_cuentas_cero(); usbdisk_cerrojos_cero(); }
 static void lr_mide(const char *args, char *o, uint32_t cap, uint32_t *p)

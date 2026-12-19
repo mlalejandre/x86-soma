@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-704 documentos.
+705 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 891 | [El cerrojo pasa el turno: el escritorio no se queda esperando a la búsqueda de ROM](PARCHE_891_CERROJO_TURNO.md) |
 | 890 | [Medir lo que cuesta leer del pendrive](PARCHE_890_MEDIR_LECTURA.md) |
 | 889 | [El Deconstructor saca todos los gráficos de la Mega Drive, también los comprimidos (Nemesis y Kosinski)](PARCHE_889_DECO_MD_COMPRIMIDOS.md) |
 | 888 | [El portátil ya no olvida la configuración al arrancar (un archivo pedido antes de tener el disco)](PARCHE_888_DISCO_TARDE.md) |

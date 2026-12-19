@@ -10,8 +10,15 @@ static int mutex_registry_count = 0;
 
 /* SOMA_PARCHE_009_MUTEX: quien espera que mutex (para detectar interbloqueos). */
 #define MAX_WAITERS 16
-struct kmutex_wait { struct tcb *t; struct kmutex *m; };
+/* SOMA_891_CERROJO_TURNO: en_lock = la espera la apunto kmutex_lock (el hilo esta de verdad esperando: se le puede pasar el
+ * cerrojo); dado = ya se le paso (es suyo: al volver de dormir lo ve y sigue); desde y turno: cuando empezo a esperar y en que orden. */
+struct kmutex_wait { struct tcb *t; struct kmutex *m; uint8_t en_lock; volatile uint8_t dado; uint64_t desde; uint32_t turno; };
 static struct kmutex_wait waits[MAX_WAITERS];
+static uint32_t g_turno;
+static uint32_t traspasos, traspasos_inter;
+static int espera_dado(struct tcb *t, struct kmutex *m);
+int kmutex_espera_dada(struct tcb *t, struct kmutex *m) { return espera_dado(t, m); }
+uint32_t kmutex_traspasos(uint32_t *a_interactivos) { if (a_interactivos) *a_interactivos = traspasos_inter; return traspasos; }
 static uint32_t deadlocks_found, long_waits, misuse_reports;
 void (*kmutex_wait_hook)(struct kmutex *m, uint32_t iter) = 0;
 
@@ -27,14 +34,28 @@ void kmutex_wait_register(struct tcb *t, struct kmutex *m)
         if (waits[i].t == t) { waits[i].m = m; return; }
         if (!waits[i].t && free_slot < 0) free_slot = i;
     }
-    if (free_slot >= 0) { waits[free_slot].t = t; waits[free_slot].m = m; }
+    if (free_slot >= 0) { waits[free_slot].t = t; waits[free_slot].m = m; waits[free_slot].en_lock = 0; waits[free_slot].dado = 0; }
+}
+/* SOMA_891: la espera de kmutex_lock (la unica a la que se le puede pasar el cerrojo) */
+static void espera_apunta(struct tcb *t, struct kmutex *m, uint64_t ahora)
+{
+    kmutex_wait_register(t, m);
+    for (int i = 0; i < MAX_WAITERS; ++i)
+        if (waits[i].t == t) { waits[i].en_lock = 1; waits[i].dado = 0; waits[i].desde = ahora; waits[i].turno = ++g_turno; return; }
+}
+void kmutex_espera_de_lock(struct tcb *t, struct kmutex *m) { espera_apunta(t, m, timer_get_uptime_ms()); }   /* solo pruebas */
+int  kmutex_espera_dada(struct tcb *t, struct kmutex *m);
+static int espera_dado(struct tcb *t, struct kmutex *m)
+{
+    for (int i = 0; i < MAX_WAITERS; ++i) if (waits[i].t == t) return waits[i].m == m && waits[i].dado;
+    return 0;
 }
 
 void kmutex_wait_unregister(struct tcb *t)
 {
     if (!t) return;
     for (int i = 0; i < MAX_WAITERS; ++i) {
-        if (waits[i].t == t) { waits[i].t = 0; waits[i].m = 0; }
+        if (waits[i].t == t) { waits[i].t = 0; waits[i].m = 0; waits[i].en_lock = 0; waits[i].dado = 0; }
     }
 }
 
@@ -141,6 +162,10 @@ static int lock_impl(struct kmutex *m, uint32_t timeout_ms)
     int registered = 0, warned = 0, dl_reported = 0;
 
     while (1) {
+        if (registered && espera_dado(curr, m)) {        /* SOMA_891: quien lo solto nos lo paso: ya es nuestro */
+            kmutex_wait_unregister(curr);
+            return 1;
+        }
         if (!m->locked) {
             m->locked = 1;
             m->owner = curr;
@@ -157,7 +182,7 @@ static int lock_impl(struct kmutex *m, uint32_t timeout_ms)
         if (!registered) {
             registered = 1;
             start = timer_get_uptime_ms();
-            kmutex_wait_register(curr, m);
+            espera_apunta(curr, m, start);
         }
         {
             uint64_t waited = timer_get_uptime_ms() - start;
@@ -169,7 +194,7 @@ static int lock_impl(struct kmutex *m, uint32_t timeout_ms)
                 warned = 1;
                 report_long_wait(curr, m, waited);
             }
-            if (timeout_ms && waited >= timeout_ms) {
+            if (timeout_ms && waited >= timeout_ms && !espera_dado(curr, m)) {
                 kmutex_wait_unregister(curr);
                 return 0;
             }
@@ -236,6 +261,28 @@ void kmutex_unlock(struct kmutex *m)
     if (m->depth > 1) {
         m->depth--;         /* unlock interno: seguimos siendo propietarios */
         return;
+    }
+    /* SOMA_891_CERROJO_TURNO: si alguien espera, el cerrojo pasa a el sin quedar libre. Antes quedaba libre y quien lo soltaba lo
+     * volvia a coger al instante (el que espera duerme 1 ms entre intentos): con la busqueda de ROM tomando y soltando el cerrojo
+     * de las unidades miles de veces por segundo, el escritorio esperaba hasta 17 s. Se elige primero al de mas prioridad (el
+     * escritorio y la entrada antes que un trabajo de fondo) y entre iguales al que lleva mas tiempo; quien lleva mas de
+     * KMUTEX_TURNO_MAX_MS esperando pasa delante de todos (nadie se queda sin turno). */
+    if (m->locked && m->owner == thread_current()) {
+        int mejor = -1; int mejor_p = 0x7FFFFFFF;
+        uint64_t ahora = timer_get_uptime_ms();
+        for (int i = 0; i < MAX_WAITERS; ++i) {
+            struct kmutex_wait *w = &waits[i];
+            if (!w->t || w->m != m || !w->en_lock || w->dado || w->t == m->owner || w->t->state == THREAD_STATE_DEAD) continue;
+            int p = ahora - w->desde >= KMUTEX_TURNO_MAX_MS ? -1 : (sched_prioridades ? (int)w->t->prio : 0);
+            if (mejor < 0 || p < mejor_p || (p == mejor_p && (int32_t)(w->turno - waits[mejor].turno) < 0)) { mejor = i; mejor_p = p; }
+        }
+        if (mejor >= 0) {
+            struct tcb *t = waits[mejor].t;
+            m->owner = t; m->depth = 1;                  /* sigue ocupado: ya es del que esperaba */
+            waits[mejor].dado = 1;
+            traspasos++; if (t->prio <= PRIO_INTERACTIVA) traspasos_inter++;
+            return;
+        }
     }
     m->depth = 0;
     m->locked = 0;

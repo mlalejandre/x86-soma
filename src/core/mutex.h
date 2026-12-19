@@ -35,5 +35,9 @@ extern void (*kmutex_wait_hook)(struct kmutex *m, uint32_t iter);
 
 #define KMUTEX_SPIN_YIELDS  4      /* cesiones antes de empezar a dormir 1 ms */
 #define KMUTEX_WARN_MS      10000u /* aviso de espera larga (el arranque espera ~2 s a la red: es normal) */
+#define KMUTEX_TURNO_MAX_MS 200u   /* SOMA_891_CERROJO_TURNO: quien espera mas que esto pasa delante al soltarse el cerrojo */
+uint32_t kmutex_traspasos(uint32_t *a_interactivos);               /* SOMA_891: veces que el cerrojo paso al que esperaba */
+void kmutex_espera_de_lock(struct tcb *t, struct kmutex *m);       /* SOMA_891, solo pruebas: t espera m dentro de kmutex_lock */
+int  kmutex_espera_dada(struct tcb *t, struct kmutex *m);          /* SOMA_891, solo pruebas: ya se le paso m a t */
 
 #endif

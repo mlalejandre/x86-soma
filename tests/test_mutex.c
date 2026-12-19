@@ -273,6 +273,68 @@ static void test_muerte_del_hilo_limpia_esperas(void)
     CHECK_EQ_INT(kmutex_waiters(&m), 0);
 }
 
+/* SOMA_891_CERROJO_TURNO: al soltar, el cerrojo pasa al que espera (no queda libre para que quien lo solto lo coja otra vez); el
+ * interactivo antes que el de fondo; y quien lleva mas de KMUTEX_TURNO_MAX_MS esperando, delante de todos. */
+static struct tcb *hand_w, *hand_o; static struct kmutex *hand_m; static int hand_retoma;
+static void hook_suelta(struct kmutex *m, uint32_t iter)
+{
+    (void)m; tick(1);
+    if (iter == 1) {                                     /* el propietario suelta y quiere volver a cogerlo enseguida */
+        run_until(hand_o->tid);
+        kmutex_unlock(hand_m);
+        hand_retoma = kmutex_trylock(hand_m);
+        if (hand_retoma) kmutex_unlock(hand_m);
+    }
+    run_until(hand_w->tid);
+}
+static void suelta(struct kmutex *m) { sched_prioridades = 1; kmutex_unlock(m); sched_prioridades = 0; }   /* con prioridades solo al elegir */
+static void test_traspaso(void)
+{
+    static struct kmutex m;
+    uint32_t t0 = kmutex_traspasos(0);
+    kmutex_init(&m, "m_turno");
+    /* uno espera de verdad: lo recibe al soltarse, y quien lo solto no puede volver a cogerlo */
+    CHECK(run_until(A->tid)); kmutex_lock(&m);
+    CHECK(run_until(B->tid));
+    hand_w = B; hand_o = A; hand_m = &m; hand_retoma = -1;
+    kmutex_wait_hook = hook_suelta;
+    kmutex_lock(&m);
+    kmutex_wait_hook = 0;
+    CHECK(m.owner == B); CHECK_EQ_INT(m.depth, 1); CHECK_EQ_INT(m.locked, 1);
+    CHECK_EQ_INT(hand_retoma, 0);
+    CHECK_EQ_INT(kmutex_waiters(&m), 0);
+    CHECK_EQ_INT(kmutex_traspasos(0), t0 + 1);
+    suelta(&m);
+    CHECK_EQ_INT(m.locked, 0);                           /* nadie espera: queda libre */
+    /* dos esperando: el interactivo primero aunque llegue despues */
+    thread_set_prio(B, PRIO_FONDO); thread_set_prio(C, PRIO_INTERACTIVA);
+    CHECK(run_until(A->tid)); kmutex_lock(&m);
+    kmutex_espera_de_lock(B, &m); tick(5); kmutex_espera_de_lock(C, &m);
+    suelta(&m);
+    CHECK(m.owner == C); CHECK(kmutex_espera_dada(C, &m)); CHECK(!kmutex_espera_dada(B, &m));
+    kmutex_wait_unregister(C);
+    CHECK(run_until(C->tid)); suelta(&m);
+    CHECK(m.owner == B);                                 /* y despues el de fondo */
+    kmutex_wait_unregister(B);
+    CHECK(run_until(B->tid)); suelta(&m);
+    /* el que lleva demasiado esperando pasa delante del interactivo */
+    CHECK(run_until(A->tid)); kmutex_lock(&m);
+    kmutex_espera_de_lock(B, &m); tick(KMUTEX_TURNO_MAX_MS + 1); kmutex_espera_de_lock(C, &m);
+    suelta(&m);
+    CHECK(m.owner == B);
+    kmutex_wait_unregister(B); CHECK(run_until(B->tid)); suelta(&m);
+    CHECK(m.owner == C);
+    kmutex_wait_unregister(C); CHECK(run_until(C->tid)); suelta(&m);
+    CHECK_EQ_INT(m.locked, 0);
+    /* una espera apuntada a mano (no desde kmutex_lock) no recibe el cerrojo */
+    CHECK(run_until(A->tid)); kmutex_lock(&m);
+    kmutex_wait_register(B, &m);
+    suelta(&m);
+    CHECK_EQ_INT(m.locked, 0);
+    kmutex_wait_unregister(B);
+    thread_set_prio(B, PRIO_NORMAL); thread_set_prio(C, PRIO_NORMAL);
+}
+
 static void test_volcado(void)
 {
     host_out_reset();
@@ -302,6 +364,7 @@ int main(void)
     test_sin_falsos_positivos();
     test_uso_incorrecto();
     test_muerte_del_hilo_limpia_esperas();
+    test_traspaso();
     test_volcado();
     TEST_MAIN_END("mutex");
 }

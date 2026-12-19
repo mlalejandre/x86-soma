@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_891_CERROJO_TURNO -->
+### El cerrojo pasa el turno: el escritorio no se queda esperando a la búsqueda de ROM (891)
+- Al soltar un cerrojo, si alguien espera, pasa a él (el interactivo primero; quien lleva más de 200 ms, delante de todos) en vez
+  de quedar libre para que quien lo soltó lo coja otra vez. En el ThinkPad el escritorio llegó a esperar 17,7 s; en QEMU, la
+  espera media de un hilo interactivo durante la búsqueda baja de 290 a 45 ms.
 <!-- SOMA_890_MEDIR_LECTURA -->
 ### Medir lo que cuesta leer del pendrive (890)
 - `planificador lectura [carpeta] [archivos]` hace con una muestra de la carpeta de ROM lo mismo que «Buscar ROM» y dice lo que
