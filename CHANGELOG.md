@@ -6,6 +6,10 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_895_LISTA_32000 -->
+### La lista de juegos llega a 32.000 ROM (895)
+- Antes, 16.384 (las demás no salían, sin aviso); si no caben, ahora se dice. Comprobar si una ROM ya está va por un índice, y la
+  lista guardada se escribe en un hilo aparte: con 20.000 ROM, el escritorio pasa de pararse 863 ms a 190 ms (QEMU).
 <!-- SOMA_894_BUSQUEDA_UNA -->
 ### La búsqueda de ROM la publica un solo hilo (894)
 - Con Consolas abierta y buscando desde la Terminal, los dos hilos publicaban la misma lista a la vez y el sistema caía (con la

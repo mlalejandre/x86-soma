@@ -6,7 +6,8 @@ Terminal publicaban la misma lista a la vez y el sistema caia) y busca con 'mega
   - que el sistema no cae y la lista tiene las N ROM;
   - cuanto tarda la busqueda (limite LIMITE_S);
   - 'escritorio latencia' durante la busqueda: la vuelta mas larga (limite VUELTA_MAX_MS, en QEMU) ;
-  - que ningun hilo interactivo espera el cerrojo de las unidades mas de 100 ms.
+  - que ningun hilo interactivo espera el cerrojo de las unidades mas de 100 ms;
+  - SOMA_895: que la lista guardada (que se escribe en otro hilo) esta entera.
 Deja la salida en build/tests/prueba_buscar_roms_894.log. Unos 6 minutos (3 preparando el pendrive).
     make ARCH=x86_64 && python3 tests/prueba_buscar_roms_894.py [imagen.iso] [ROM]"""
 import os, re, subprocess, sys, tempfile, time
@@ -53,7 +54,8 @@ def main():
     t0 = time.time(); prepara(img)
     print('  pendrive con %d ROM en %d carpetas (%.0f s)' % (NROM, NCARP, time.time() - t0))
     ordenes = ['@12000', 'megadrive ventana', '@4000', 'escritorio latencia', 'planificador usb cuentas cero', 'echo B894_INI',
-               'megadrive roms buscar', 'echo B894_B', 'planificador usb cuentas', 'escritorio latencia', 'echo B894_FIN']
+               'megadrive roms buscar', 'echo B894_B', 'planificador usb cuentas', 'escritorio latencia', '@3000',
+               'stat /etc/juegoteca_roms.txt', 'echo B894_FIN']
     q = subprocess.Popen(['qemu-system-x86_64', '-machine', 'q35', '-m', '2G', '-smp', '2', '-cdrom', ISO, '-boot', 'd',
                           '-device', 'qemu-xhci,id=x', '-drive', f'if=none,id=u,file={img},format=raw', '-device', 'usb-storage,bus=x.0,drive=u',
                           '-fw_cfg', 'name=opt/soma/cmds,string=' + ';'.join(ordenes), '-serial', f'file:{raw}',
@@ -94,6 +96,10 @@ def main():
         if int(m.group(1)) > VUELTA_MAX_MS: fallos.append('el escritorio se paro %s ms (limite %d en QEMU)' % (m.group(1), VUELTA_MAX_MS))
     m = re.search(r'de hilos interactivos: \d+ \(([\d.]+) ms\), la mas larga ([\d.]+) ms', texto[i:] if i >= 0 else '')
     if m and float(m.group(2)) > 100: fallos.append('un hilo interactivo espero %s ms el cerrojo de las unidades' % m.group(2))
+    j = texto.find('[CMD] stat /etc/juegoteca_roms.txt')                # SOMA_895: la lista se escribe en otro hilo: tiene que estar
+    nums = [int(x) for x in re.findall(r'\b(\d{5,})\b', texto[j:texto.find('B894_FIN', j)] if j >= 0 else '')]
+    if not nums or max(nums) < NROM * 60: fallos.append('la lista guardada (/etc/juegoteca_roms.txt) no tiene las %d ROM' % NROM)
+    else: print('  lista guardada: %d bytes' % max(nums))
     for f in fallos: print('  FALLO', f)
     print('prueba_buscar_roms_894:', 'bien' if not fallos else 'MAL')
     return 1 if fallos else 0

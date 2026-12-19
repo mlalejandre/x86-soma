@@ -32,7 +32,7 @@ ck("g_d[g_dn++] = e; g_dreint++;" in c, "lo que falla por la red vuelve al final
 ck("*hechas = g_dhechas - g_dreint; *total = g_dn - g_dreint;" in c, "los reintentos no cuentan como juegos")
 ck("#define JTC_DMAX_TOPE 32768" in h and "la cola crece" in c, "la cola crece")
 ck("#define JTC_MAX     32768" in h, "indice de 32768 caratulas")
-ck("#define LIB_MAX 16384" in a and "#define LIB_IMG_MAX 32768" in a and "#define LIB_PIDX 32768" in a, "biblioteca de 16384 ROM y 32768 caratulas")
+ck("#define LIB_MAX 32000" in a and "#define LIB_IMG_MAX 32768" in a and "#define LIB_PIDX 65536" in a, "biblioteca de 32000 ROM (SOMA_895) y 32768 caratulas")
 ck("thread_sleep(ms)" in j and "jc_espera };" in j, "la pausa entre reintentos duerme el hilo de las caratulas, no la ventana")
 ck("for (uint32_t t = 0; t < ms && !g_dcancela; t += 200)" in c, "parar corta la espera")
 print("test_caratulas_todas_834: %d bien, %d fallos" % (ok, fallos))

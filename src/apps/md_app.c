@@ -1277,7 +1277,11 @@ static struct exfat_dirent *lib_lista_unid(const char *dir, int *n)    /* todas 
     if (k <= 0) { kfree(d); return 0; }
     *n = k; return d;
 }
-#define LIB_MAX 16384                                                   /* SOMA_697: una coleccion de verdad (antes 64); SOMA_739: miles (antes 512); SOMA_834: 16384 (con varias consolas de miles se llenaba y las carpetas que quedaban, con sus caratulas, no se miraban) */
+#if defined(__aarch64__)
+#define LIB_MAX 16384                                                   /* SOMA_895_LISTA_32000: en aarch64 la imagen del nucleo no tiene sitio para mas (platform.h) */
+#else
+#define LIB_MAX 32000   /* SOMA_895_LISTA_32000: 32.000 (los indices de 16 bits llegan a 32.767; antes 16384) */                                                   /* SOMA_697: una coleccion de verdad (antes 64); SOMA_739: miles (antes 512); SOMA_834: 16384 (con varias consolas de miles se llenaba y las carpetas que quedaban, con sus caratulas, no se miraban) */
+#endif
 struct juego { char ruta[220], nombre[80]; uint32_t tam; int8_t jt; int16_t cat, cov; uint32_t cov_ver, h; };   /* SOMA_739: h, el hash de la ruta (para no compararlas todas) */   /* SOMA_698: y su caratula (cov, valida mientras jtc_version() == cov_ver) */   /* SOMA_697: su consola y su ficha (o -1) */
 static struct juego g_lib[LIB_MAX]; static int g_nlib, g_lib_hecha;
 static uint32_t g_lib_medios;                                                      /* SOMA_384_ROMS_USB: los medios cuando se busco */
@@ -1289,8 +1293,21 @@ static uint32_t lib_hash(const char *r) { uint32_t h = 2166136261u; while (*r) {
 struct libscan { struct juego *j; int n; char (*img)[220]; int nimg;
                  /* SOMA_742_BUSCA_POCO_A_POCO: lo que ya se conocia (copia de la biblioteca al empezar: sus ROM no se vuelven a leer) y
                   * lo que la ventana ya ha incorporado (pub, ipub) */
-                 struct juego *prev; int nprev; int16_t *pidx; int pub, ipub; };
-#define LIB_PIDX 32768                                                  /* el indice de las conocidas (hash abierto; LIB_MAX * 2) */
+                 struct juego *prev; int nprev; int16_t *pidx; int pub, ipub;
+                 int16_t *jidx; int llena; };                          /* SOMA_895: el indice de las ya encontradas; y las que no cupieron */
+#define LIB_PIDX 65536                                                  /* el indice de las conocidas (hash abierto; LIB_MAX * 2; SOMA_895: antes 32768) */
+/* SOMA_895_LISTA_32000: en el indice de las encontradas (jidx), la de ruta r y hash hr; o -1 */
+static int lib_jidx_busca(const struct juego *J, const int16_t *ix, uint32_t hr, const char *r)
+{
+    for (uint32_t k = hr & (LIB_PIDX - 1), v = 0; v < LIB_PIDX && ix[k] >= 0; k = (k + 1) & (LIB_PIDX - 1), v++) {
+        const struct juego *p = &J[ix[k]];
+        if (p->h != hr) continue;
+        const char *a = p->ruta, *b = r; while (*a && *a == *b) { a++; b++; }
+        if (!*a && !*b) return ix[k];
+    }
+    return -1;
+}
+static void lib_jidx_pon(const struct juego *J, int16_t *ix, int i) { uint32_t k = J[i].h & (LIB_PIDX - 1); while (ix[k] >= 0) k = (k + 1) & (LIB_PIDX - 1); ix[k] = (int16_t)i; }
 /* SOMA_742: la que ya estaba en la biblioteca con esa ruta y ese tamano (o 0) */
 static const struct juego *lib_conocida(const struct libscan *L, uint32_t hr, const char *r, uint64_t tam)
 {
@@ -1314,15 +1331,18 @@ static void lib_anade_en(struct libscan *L, const char *r, uint64_t tam, int big
         else if (L->nimg < LIB_IMG_MAX && jtc_en_carpeta(r) && sl(r) < 220) { cpy(L->img[L->nimg], r, 220); lib_cuenta(&L->nimg); }   /* se anaden al publicar */
         return;
     }
-    if (*LN >= LIB_MAX || !emu_es_rom(r)) return;
+    if (!emu_es_rom(r)) return;
+    if (*LN >= LIB_MAX) { if (L) L->llena++; return; }                  /* SOMA_895: se cuentan las que no caben (se dice al acabar) */
     uint32_t hr = lib_hash(r);                                           /* SOMA_739_RAPIDO: primero el hash (miles de ROM) */
-    for (int i = 0; i < *LN; i++) { if (LJ[i].h != hr) continue; const char *a = LJ[i].ruta, *b = r; while (*a && *a == *b) { a++; b++; } if (!*a && !*b) return; }
+    if (L && L->jidx) { if (lib_jidx_busca(LJ, L->jidx, hr, r) >= 0) return; }   /* SOMA_895: por el indice (antes, todas las encontradas por cada ROM) */
+    else for (int i = 0; i < *LN; i++) { if (LJ[i].h != hr) continue; const char *a = LJ[i].ruta, *b = r; while (*a && *a == *b) { a++; b++; } if (!*a && !*b) return; }
     const struct emu_sis *s = 0;
     {   const struct juego *p = lib_conocida(L, hr, r, tam);           /* SOMA_742: ya estaba: sin leer su cabecera otra vez */
         if (p) {
             char lado[220];
             if (jtc_lado_de(r, lado, sizeof lado) && L->nimg < LIB_IMG_MAX) { cpy(L->img[L->nimg], lado, 220); lib_cuenta(&L->nimg); }
             struct juego *j = &LJ[*LN]; *j = *p; j->cat = (int16_t)jt_busca(j->jt, r); j->cov = -1; j->cov_ver = 0;
+            if (L->jidx) lib_jidx_pon(LJ, L->jidx, *LN);                  /* SOMA_895 */
             lib_cuenta(LN);
 #ifndef WEB_HOST_TEST
             if (!(*LN & 63)) thread_sleep(1); else thread_preempt_point();   /* (y cada 64, un respiro; SOMA_893: antes cada 8) */
@@ -1363,6 +1383,7 @@ anade:;
     cpy(j->ruta, r, sizeof j->ruta); md_base(r, j->nombre, sizeof j->nombre); j->tam = (uint32_t)tam;
     j->jt = (int8_t)jt_consola_por_nombre(s->nombre); j->cat = (int16_t)jt_busca(j->jt, r);   /* SOMA_697_JUEGOTECA */
     j->cov = -1; j->cov_ver = 0;
+    if (L && L->jidx) lib_jidx_pon(LJ, L->jidx, *LN);                    /* SOMA_895 */
     if (L) lib_cuenta(LN); else (*LN)++;
 #ifndef WEB_HOST_TEST
     /* SOMA_893_EXFAT_INDICE: antes, 2 ms de respiro tras cada ROM nueva (15.000 ROM: mas de medio minuto solo durmiendo). Con el

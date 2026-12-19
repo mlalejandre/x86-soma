@@ -150,11 +150,17 @@ static void lib_conocidas(struct libscan *L)
 static int lib_incorpora(struct libscan *L)
 {
     int n = __atomic_load_n(&L->n, __ATOMIC_ACQUIRE), ni = __atomic_load_n(&L->nimg, __ATOMIC_ACQUIRE), nuevas = 0;
+    /* SOMA_895_LISTA_32000: antes, cada ROM nueva se comparaba con toda la biblioteca (en el escritorio: con 32.000, cientos de
+     * millones de comparaciones). Ahora un indice de la biblioteca, hecho de nuevo en cada vuelta (por si algo la cambio entre medias) */
+    int16_t *ix = L->pub < n ? (int16_t *)kmalloc(LIB_PIDX * sizeof(int16_t)) : 0;
+    if (ix) { for (int k = 0; k < LIB_PIDX; k++) ix[k] = -1; for (int i = 0; i < g_nlib; i++) lib_jidx_pon(g_lib, ix, i); }
     for (; L->pub < n && g_nlib < LIB_MAX; L->pub++) {
         const struct juego *j = &L->j[L->pub]; int ya = 0;
-        for (int i = 0; i < g_nlib && !ya; i++) if (g_lib[i].h == j->h && iguales(g_lib[i].ruta, j->ruta)) ya = 1;
-        if (!ya) { g_lib[g_nlib++] = *j; nuevas++; }
+        if (ix) ya = lib_jidx_busca(g_lib, ix, j->h, j->ruta) >= 0;
+        else for (int i = 0; i < g_nlib && !ya; i++) if (g_lib[i].h == j->h && iguales(g_lib[i].ruta, j->ruta)) ya = 1;
+        if (!ya) { g_lib[g_nlib] = *j; if (ix) lib_jidx_pon(g_lib, ix, g_nlib); g_nlib++; nuevas++; }
     }
+    if (ix) kfree(ix);
     for (; L->ipub < ni; L->ipub++) (void)jtc_anade(L->img[L->ipub], 1);
     if (nuevas) { g_lib_hecha = 1; ++g_ver; }                           /* SOMA_894: las fichas se rehacen en lib_tick (no cada segundo) */
     return nuevas;
@@ -184,7 +190,7 @@ static void lib_hilo(void *x)
     lib_recorre(L);
     __atomic_store_n(&g_lb_estado, 2, __ATOMIC_RELEASE);
 }
-static void lib_libera(struct libscan *L) { if (!L) return; if (L->j) kfree(L->j); if (L->img) kfree(L->img); if (L->prev) kfree(L->prev); if (L->pidx) kfree(L->pidx); kfree(L); }
+static void lib_libera(struct libscan *L) { if (!L) return; if (L->j) kfree(L->j); if (L->img) kfree(L->img); if (L->prev) kfree(L->prev); if (L->pidx) kfree(L->pidx); if (L->jidx) kfree(L->jidx); kfree(L); }
 /* empieza a buscar (si no se esta buscando ya); la ventana sigue con lo que tiene */
 static void lib_busca_uno(void);
 static void lib_busca(void)                                              /* SOMA_894: y empezar, tambien uno solo */
@@ -202,6 +208,8 @@ static void lib_busca_uno(void)
     struct libscan *L = (struct libscan *)kmalloc(sizeof *L);
     if (L) { memset(L, 0, sizeof *L); L->j = (struct juego *)kmalloc(LIB_MAX * sizeof(struct juego)); L->img = (char (*)[220])kmalloc((size_t)LIB_IMG_MAX * 220); }
     if (!L || !L->j || !L->img) { lib_libera(L); return; }
+    L->jidx = (int16_t *)kmalloc(LIB_PIDX * sizeof(int16_t));            /* SOMA_895: sin el, se compara con todas (como antes) */
+    if (L->jidx) for (int k = 0; k < LIB_PIDX; k++) L->jidx[k] = -1;
     g_lib_medios = medios_version();
     lib_conocidas(L);                                                    /* SOMA_742: las que ya tienes no se vuelven a leer */
     g_lb = L; g_lb_estado = 1; g_lb_guardada = timer_get_uptime_ms(); g_lb_mirada = 0;
@@ -296,6 +304,10 @@ static void lib_publica_en(struct libscan *L)
     g_lib_hecha = 1; g_it_hecho = 0; ++g_ver;
     lib_lista_guarda();                                                  /* SOMA_737_LISTA_ROMS: la proxima vez se empieza por aqui */
     if (g_lib_aviso) lib_aviso();
+    if (L->llena) {                                                      /* SOMA_895: antes, las que no cabian no salian y no se decia */
+        char m[160]; m[0] = 0; cat(m, "Tu lista de juegos est\303\241 llena (", sizeof m); num(m, sizeof m, LIB_MAX); cat(m, "): ", sizeof m); num(m, sizeof m, L->llena);
+        cat(m, L->llena == 1 ? " ROM no cabe." : " ROM no caben.", sizeof m); avisa_t(m, 1);
+    }
 }
 static int lib_buscando(void)
 {
@@ -329,6 +341,43 @@ static void lb_num(struct lb_buf *b, int64_t v)
     if (neg) t[k++] = '-';
     while (k && b->n + 1 < b->cap) b->d[b->n++] = t[--k];
 }
+#ifndef WEB_HOST_TEST
+/* SOMA_895_LISTA_32000: la lista (con 20.000 ROM, unos 5 MB) se escribe en un hilo aparte: antes la escribia el escritorio al acabar
+ * la busqueda y cada 10 s mientras. Si llega otra antes de que acabe, se escribe solo la ultima. */
+struct lg_trozo { char *d; uint32_t n; };
+static struct lg_trozo *volatile g_lg_pend; static volatile int g_lg_hilo;
+static void lg_hilo(void *x)
+{
+    (void)x;
+    for (;;) {
+        struct lg_trozo *t = (struct lg_trozo *)__atomic_exchange_n(&g_lg_pend, (struct lg_trozo *)0, __ATOMIC_ACQ_REL);
+        if (!t) {
+            __atomic_store_n(&g_lg_hilo, 0, __ATOMIC_RELEASE);
+            if (!__atomic_load_n(&g_lg_pend, __ATOMIC_ACQUIRE) || __atomic_exchange_n(&g_lg_hilo, 1, __ATOMIC_ACQ_REL)) return;
+            continue;
+        }
+        (void)vfs_write(LISTA_ROMS, t->d, t->n);
+        kfree(t->d); kfree(t);
+    }
+}
+static void lista_escribe_fondo(char *d, uint32_t n)
+{
+    struct lg_trozo *t = (struct lg_trozo *)kmalloc(sizeof *t);
+    if (!t) { (void)vfs_write(LISTA_ROMS, d, n); kfree(d); return; }
+    t->d = d; t->n = n;
+    struct lg_trozo *viejo = (struct lg_trozo *)__atomic_exchange_n(&g_lg_pend, t, __ATOMIC_ACQ_REL);
+    if (viejo) { kfree(viejo->d); kfree(viejo); }                        /* esa ya no hace falta: va la nueva */
+    if (!__atomic_exchange_n(&g_lg_hilo, 1, __ATOMIC_ACQ_REL)) {
+        struct tcb *h = thread_create("roms-lista", lg_hilo, 0);
+        if (h) thread_set_prio(h, PRIO_FONDO);
+        else {                                                           /* sin hilo: aqui mismo */
+            struct lg_trozo *e = (struct lg_trozo *)__atomic_exchange_n(&g_lg_pend, (struct lg_trozo *)0, __ATOMIC_ACQ_REL);
+            if (e) { (void)vfs_write(LISTA_ROMS, e->d, e->n); kfree(e->d); kfree(e); }
+            __atomic_store_n(&g_lg_hilo, 0, __ATOMIC_RELEASE);
+        }
+    }
+}
+#endif
 static void lib_lista_guarda(void)
 {
     struct lb_buf b; b.n = 0; b.cap = 200u + (uint32_t)g_nlib * 250u + (uint32_t)jtc_n() * 230u;
@@ -338,8 +387,12 @@ static void lib_lista_guarda(void)
     for (int i = 0; i < g_nlib; i++) { lb_pon(&b, "R\t"); lb_num(&b, g_lib[i].tam); lb_pon(&b, "\t"); lb_num(&b, g_lib[i].jt); lb_pon(&b, "\t"); lb_pon(&b, g_lib[i].ruta); lb_pon(&b, "\n"); }
     for (int i = 0; i < jtc_n(); i++) { lb_pon(&b, "I\t"); lb_pon(&b, jtc_ruta(i)); lb_pon(&b, "\n"); }
     for (int i = 0; i < g_nvinc; i++) { lb_pon(&b, "V\t"); lb_num(&b, g_vinc[i].cat); lb_pon(&b, "\t"); lb_pon(&b, g_vinc[i].ruta); lb_pon(&b, "\n"); }   /* SOMA_738 */
+#ifndef WEB_HOST_TEST
+    lista_escribe_fondo(b.d, b.n);                                       /* SOMA_895 */
+#else
     (void)vfs_write(LISTA_ROMS, b.d, b.n);
     kfree(b.d);
+#endif
     g_lista_hay = 1;
 }
 static int64_t lb_lee_num(char **p)
