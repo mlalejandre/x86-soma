@@ -2,6 +2,7 @@
 #define SOMA_FB_H
 
 #include <stdint.h>
+#include "medida_barrido.h"   /* SOMA_903_MEDIR_VOLCADO */
 
 /* Resoluciones estándar */
 #define FB_RES_FHD_W     1920
@@ -150,6 +151,13 @@ struct fb_info { uint32_t w, h, bpp, pitch, active, hw_id; uint64_t phys, backbu
  * a que el barrido de la pantalla no este en las lineas que va a copiar (fb_barrido_espera; solo si la plataforma la da) */
 extern uint32_t (*fb_barrido_espera)(int32_t y0, int32_t y1);
 void fb_sincro(int on);
+/* SOMA_903_MEDIR_VOLCADO: megadrive medir. fb_barrido_med lo da la plataforma (barrido.c); el volcado mide cada copia de la zona del
+ * juego y, si antes se aviso con fb_juego_cuadro (la aplicacion acaba de pintar un cuadro nuevo), cuenta ese cuadro. */
+extern const struct barrido_med_ops *fb_barrido_med;
+extern const char *fb_barrido_why;                 /* por que no hay barrido (lo pone el arranque) */
+void fb_juego_cuadro(void);
+void fb_medida_cero(void);
+int  fb_medida_lee(struct barrido_medida *o);      /* 1 = hay medidas del barrido; 0 = no (o->why dice por que si lo sabe) */
 int  fb_sincro_activa(void);
 int  fb_juego_activo(void);        /* SOMA_886_GRABAR_60: alguien pidio fb_sincro (una partida en marcha), haya o no barrido */
 uint64_t fb_volcados(void);        /* SOMA_886_GRABAR_60: volcados hechos (fb_present) */

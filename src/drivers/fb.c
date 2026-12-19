@@ -877,6 +877,7 @@ static void sc_rect(int32_t x0, int32_t y0, int32_t x1, int32_t y1)   /* rectang
 static int32_t sc_cur_hx, sc_cur_hy;
 static void lupa_pinta(int escalado, int32_t cx, int32_t cy);   /* SOMA_601 */
 static void fb_barrido_antes(void);   /* SOMA_885_SIN_DESGARRO */
+static void fb_barrido_despues(void); /* SOMA_903_MEDIR_VOLCADO */
 static void fb_present_scaled(void)
 {
     int32_t hx = (int32_t)((int64_t)(cursor_pos_x + cursor_hot_x) * fb_hw_w / fb_cur_w) - cursor_hot_x;
@@ -889,6 +890,7 @@ static void fb_present_scaled(void)
         fb_dirty_n++;
         fb_barrido_antes();                                   /* SOMA_885_SIN_DESGARRO */
         for (int i = 0; i < dirty_count; ++i) sc_rect(dirty_rects[i].x0, dirty_rects[i].y0, dirty_rects[i].x1, dirty_rects[i].y1);
+        fb_barrido_despues();                                 /* SOMA_903_MEDIR_VOLCADO */
         dirty_count = 0;
     }
     if (fb_acc_lupa) lupa_pinta(1, hx + cursor_hot_x, hy + cursor_hot_y);   /* SOMA_601: la lupa, debajo del puntero */
@@ -1170,8 +1172,33 @@ uint64_t fb_volcados(void) { return fb_presents; }                    /* SOMA_88
 uint32_t fb_hw_alto(void) { return fb_hw_h; }
 /* las lineas de la pantalla que toca este volcado (las de los rectangulos sucios, en pixeles de la pantalla) y espera a que el
  * barrido no este dentro */
+const struct barrido_med_ops *fb_barrido_med;                         /* SOMA_903_MEDIR_VOLCADO */
+const char *fb_barrido_why;
+static volatile int fb_cuadro_pend;                                   /* la aplicacion pinto un cuadro nuevo del juego y aun no se volco */
+static int fb_zona_ok;                                                /* fb_barrido_antes dejo una copia en marcha */
+void fb_juego_cuadro(void) { fb_cuadro_pend = 1; }
+void fb_medida_cero(void) { if (fb_barrido_med) fb_barrido_med->cero(); }
+int fb_medida_lee(struct barrido_medida *o)
+{
+    uint8_t *b = (uint8_t *)o;
+    for (uint32_t i = 0; i < sizeof *o; i++) b[i] = 0;
+    o->why = fb_barrido_why ? fb_barrido_why : "esta plataforma no lee el barrido";
+    if (!fb_barrido_med) return 0;
+    fb_barrido_med->lee(o);
+    return o->hay != 0;
+}
+/* la copia de la zona acabo: se mide y, si era un cuadro nuevo del juego, se cuenta */
+static void fb_barrido_despues(void)
+{
+    if (!fb_zona_ok) return;
+    fb_zona_ok = 0;
+    if (!fb_barrido_med) return;
+    fb_barrido_med->fin();
+    if (fb_cuadro_pend) { fb_cuadro_pend = 0; fb_barrido_med->cuadro(); }
+}
 static void fb_barrido_antes(void)
 {
+    fb_zona_ok = 0;
     if (fb_sincro_n <= 0 || !fb_barrido_espera || dirty_count <= 0) return;
     int32_t y0 = 0x7FFFFFFF, y1 = -1;
     for (int i = 0; i < dirty_count; ++i) { if (dirty_rects[i].y0 < y0) y0 = dirty_rects[i].y0; if (dirty_rects[i].y1 > y1) y1 = dirty_rects[i].y1; }
@@ -1180,6 +1207,7 @@ static void fb_barrido_antes(void)
     if (fb_sc_on) { y0 = (int32_t)((int64_t)y0 * fb_hw_h / fb_cur_h) - 1; y1 = (int32_t)(((int64_t)y1 * fb_hw_h + fb_cur_h - 1) / fb_cur_h) + 1; }
 #endif
     (void)fb_barrido_espera(y0, y1);
+    if (fb_barrido_med) { fb_barrido_med->ini(y0, y1); fb_zona_ok = 1; }   /* SOMA_903_MEDIR_VOLCADO: desde aqui se copia */
 }
 
 void fb_present(void)
@@ -1259,6 +1287,7 @@ static void fb_present_real(void)
                     FB_SYNC(fb_vram + off, (size_t)w * 4);
                 }
             }
+            fb_barrido_despues();                             /* SOMA_903_MEDIR_VOLCADO */
             dirty_count = 0;
         }
 

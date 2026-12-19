@@ -438,8 +438,8 @@ static void step_power(void)
         kprint(ci->msr_unknown_gp ? "\n" : " (esta CPU no avisa de los MSR inexistentes)\n");
     }
     {   /* SOMA_885_SIN_DESGARRO: la linea que barre la pantalla, para volcar sin desgarro (fb_sincro) */
-        if (barrido_init(fb_hw_alto()) == 0) fb_barrido_espera = barrido_espera_fuera;
-        else { kprint("Pantalla: sin la linea del barrido ("); kprint(barrido_estado()->why); kprint("): se vuelca sin esperar\n"); }
+        if (barrido_init(fb_hw_alto()) == 0) { fb_barrido_espera = barrido_espera_fuera; fb_barrido_med = &barrido_med_ops; }   /* SOMA_903_MEDIR_VOLCADO */
+        else { fb_barrido_why = barrido_estado()->why; kprint("Pantalla: sin la linea del barrido ("); kprint(barrido_estado()->why); kprint("): se vuelca sin esperar\n"); }
     }
     {   /* SOMA_168_T480S: brillo del panel y teclas Fn */
         int r = backlight_init();

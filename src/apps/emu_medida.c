@@ -56,6 +56,17 @@ void em_ajuste(struct emu_med *m, int32_t ppm)                         /* SOMA_7
     m->aj_suma += ppm; m->aj_n++;
 }
 void em_retrazo(struct emu_med *m, uint32_t us) { em_coste_pon(&m->retrazo, us); }   /* SOMA_796_CAMINO */
+void em_pinta(struct emu_med *m, uint32_t us, int img_w, int img_h, int fil_w, int fil_h)   /* SOMA_903_MEDIR_VOLCADO */
+{
+    em_coste_pon(&m->pinta, us);
+    m->img_w = img_w; m->img_h = img_h; m->fil_w = fil_w; m->fil_h = fil_h;
+}
+void em_pantalla(struct emu_med *m, int pant_w, int pant_h, int log_w, int log_h) { m->pant_w = pant_w; m->pant_h = pant_h; m->log_w = log_w; m->log_h = log_h; }
+void em_barrido(struct emu_med *m, const struct barrido_medida *b)
+{
+    if (b) m->bar = *b;
+    else { uint8_t *p = (uint8_t *)&m->bar; for (uint32_t i = 0; i < sizeof m->bar; i++) p[i] = 0; }
+}
 void em_pausa(struct emu_med *m) { m->t_hecho_us = 0; m->t_visto_us = 0; m->huecos_hay = 0; }
 
 /* ---------------------------------------------------------------- el informe */
@@ -81,6 +92,22 @@ static void ppc(char *o, uint32_t cap, uint32_t *p, int64_t ppm)   /* SOMA_795_R
     if (c % 100u < 10u) ps(o, cap, p, "0");
     pn(o, cap, p, c % 100u); ps(o, cap, p, " %");
 }
+static void pcen(char *o, uint32_t cap, uint32_t *p, uint64_t v, uint32_t dec)   /* v en milesimas -> "1,125" (dec cifras) */
+{
+    uint32_t div = dec == 1 ? 100u : dec == 2 ? 10u : 1u;
+    uint64_t r = (v + div / 2u) / div, esc = dec == 1 ? 10u : dec == 2 ? 100u : 1000u;
+    pn(o, cap, p, r / esc); if (dec) { ps(o, cap, p, ","); uint64_t f = r % esc; for (uint64_t q = esc / 10u; q > 1 && f < q; q /= 10u) ps(o, cap, p, "0"); pn(o, cap, p, f); }
+}
+static void pmss(char *o, uint32_t cap, uint32_t *p, int64_t us)       /* con signo: "-1,23 ms" */
+{
+    if (us < 0) { ps(o, cap, p, "-"); us = -us; }
+    pms(o, cap, p, (uint64_t)us);
+}
+static void ppct(char *o, uint32_t cap, uint32_t *p, uint64_t a, uint64_t b)   /* a de b: "2,5 %" */
+{
+    if (!b) { ps(o, cap, p, "0 %"); return; }
+    pcen(o, cap, p, a * 100000u / b, 1); ps(o, cap, p, " %");
+}
 static void coste(char *o, uint32_t cap, uint32_t *p, const char *que, const struct em_coste *c)
 {
     ps(o, cap, p, que);
@@ -99,6 +126,72 @@ static void hist(char *o, uint32_t cap, uint32_t *p, const char *que, const stru
     pn(o, cap, p, largos); ps(o, cap, p, " tirones (>25 ms) y "); pn(o, cap, p, cortos); ps(o, cap, p, " seguidos (<8 ms)");
     if (s >= 10u) { ps(o, cap, p, ": "); pn(o, cap, p, (uint64_t)largos * 60u / s); ps(o, cap, p, " y "); pn(o, cap, p, (uint64_t)cortos * 60u / s); ps(o, cap, p, " por minuto"); }
     ps(o, cap, p, "\n");
+}
+
+/* SOMA_903_MEDIR_VOLCADO: la parte del informe que dice por que se ve a tirones o con desgarro: la imagen, el panel, cada copia a la
+ * pantalla y como cayeron los cuadros del juego respecto al retrazado */
+static void em_informe_volcado(const struct emu_med *m, char *o, uint32_t cap, uint32_t *p)
+{
+    const struct barrido_medida *b = &m->bar;
+    int doble = 0;
+    if (m->pant_w > 0) {
+        ps(o, cap, p, "  pantalla: "); pn(o, cap, p, (uint64_t)m->pant_w); ps(o, cap, p, "x"); pn(o, cap, p, (uint64_t)m->pant_h);
+        if (m->log_w > 0 && (m->log_w != m->pant_w || m->log_h != m->pant_h)) {
+            ps(o, cap, p, ", el escritorio a "); pn(o, cap, p, (uint64_t)m->log_w); ps(o, cap, p, "x"); pn(o, cap, p, (uint64_t)m->log_h); ps(o, cap, p, " y estirado");
+        }
+        ps(o, cap, p, "\n");
+    }
+    if (m->img_w > 0 && m->fil_w > 0) {
+        ps(o, cap, p, "  imagen en la ventana: "); pn(o, cap, p, (uint64_t)m->img_w); ps(o, cap, p, "x"); pn(o, cap, p, (uint64_t)m->img_h);
+        ps(o, cap, p, " desde "); pn(o, cap, p, (uint64_t)m->fil_w); ps(o, cap, p, "x"); pn(o, cap, p, (uint64_t)m->fil_h);
+        if (m->img_w == m->fil_w && m->img_h == m->fil_h) ps(o, cap, p, " (un solo escalado)\n");
+        else {
+            ps(o, cap, p, " (se estira otra vez, x"); pcen(o, cap, p, (uint64_t)m->img_w * 1000u / (uint64_t)m->fil_w, 3);
+            if (m->img_w % m->fil_w || m->img_h % m->fil_h) { ps(o, cap, p, ": no es entera, unas filas y columnas salen dobladas y otras no)\n"); doble = 1; }
+            else ps(o, cap, p, ": entera)\n");
+        }
+    }
+    coste(o, cap, p, "  pintar la imagen en la ventana: ", &m->pinta);
+    if (!b->hay) {
+        ps(o, cap, p, "  panel: no se puede leer el barrido ("); ps(o, cap, p, b->why ? b->why : "?");
+        ps(o, cap, p, "): no hay datos de desgarro ni de retrazado\n");
+        return;
+    }
+    ps(o, cap, p, "  panel: "); pcen(o, cap, p, b->cuadro_us ? 1000000000ull / b->cuadro_us : 0, 2);
+    ps(o, cap, p, " Hz ("); pn(o, cap, p, b->cuadro_us); ps(o, cap, p, " us por cuadro, "); pn(o, cap, p, b->activas); ps(o, cap, p, " l\303\255neas visibles de ");
+    pn(o, cap, p, b->totales); ps(o, cap, p, ")\n");
+    if (!b->copias) { ps(o, cap, p, "  volcados del juego: ninguno (la ventana de Consolas no estaba delante)\n"); return; }
+    ps(o, cap, p, "  volcados del juego: "); pn(o, cap, p, b->copias);
+    if (m->jugado_ms >= 1000u) { ps(o, cap, p, " ("); pn(o, cap, p, (uint64_t)b->copias * 1000u / m->jugado_ms); ps(o, cap, p, " por segundo)"); }
+    ps(o, cap, p, ", copia a la pantalla: media "); pms(o, cap, p, b->copia_us_suma / b->copias); ps(o, cap, p, ", peor "); pms(o, cap, p, b->copia_us_max);
+    ps(o, cap, p, ", "); pn(o, cap, p, b->filas_suma / b->copias); ps(o, cap, p, " filas\n");
+    ps(o, cap, p, "  l\303\255nea del barrido al empezar la copia, en octavos del cuadro:");
+    for (int i = 0; i < MB_CUBOS; i++) { ps(o, cap, p, " "); pn(o, cap, p, b->ini_hist[i]); }
+    ps(o, cap, p, "\n  desgarros posibles: "); pn(o, cap, p, b->desgarros); ps(o, cap, p, " de "); pn(o, cap, p, b->copias); ps(o, cap, p, " ("); ppct(o, cap, p, b->desgarros, b->copias);
+    ps(o, cap, p, "); con el barrido ya dentro al empezar: "); pn(o, cap, p, b->dentro_ini); ps(o, cap, p, "; margen de la copia: medio ");
+    pmss(o, cap, p, b->margen_suma_us / (int64_t)b->copias); ps(o, cap, p, ", el peor "); pmss(o, cap, p, b->margen_min_us); ps(o, cap, p, "\n");
+    if (b->cuadros) {
+        ps(o, cap, p, "  cuadros nuevos del juego en pantalla: "); pn(o, cap, p, b->cuadros); ps(o, cap, p, "; a un retrazado cada uno (bien): "); pn(o, cap, p, b->retr1);
+        ps(o, cap, p, " ("); ppct(o, cap, p, b->retr1, b->cuadros); ps(o, cap, p, "); repetidos: "); pn(o, cap, p, b->retr2); ps(o, cap, p, " (");
+        pn(o, cap, p, b->rep_extra); ps(o, cap, p, " retrazados de m\303\241s, el peor "); pn(o, cap, p, b->rep_max); ps(o, cap, p, "); perdidos (dos cuadros en un retrazado): ");
+        pn(o, cap, p, b->retr0); ps(o, cap, p, " ("); ppct(o, cap, p, b->retr0, b->cuadros); ps(o, cap, p, ")\n");
+        if (m->jugado_ms >= 10000u) {
+            ps(o, cap, p, "  por minuto: "); pn(o, cap, p, (uint64_t)(b->retr2 + b->retr0) * 60000u / m->jugado_ms); ps(o, cap, p, " cuadros fuera de ritmo, ");
+            pn(o, cap, p, (uint64_t)b->desgarros * 60000u / m->jugado_ms); ps(o, cap, p, " posibles desgarros\n");
+        }
+    }
+    /* lo que sugiere (hipotesis, no veredicto) */
+    int ritmo = b->cuadros && (uint64_t)(b->retr2 + b->retr0) * 50u > b->cuadros;       /* mas de un 2 % */
+    int desg = b->copias && (uint64_t)b->desgarros * 50u > b->copias;
+    if (ritmo || desg || doble) {
+        int n = 0;
+        ps(o, cap, p, "  pistas: ");
+        if (desg) { ps(o, cap, p, "la copia a la pantalla se deja alcanzar por el barrido (volcado sin hueco)"); n++; }
+        if (doble) { ps(o, cap, p, n++ ? "; la imagen se escala dos veces y la segunda no es entera" : "la imagen se escala dos veces y la segunda no es entera"); }
+        if (ritmo) { ps(o, cap, p, n++ ? "; los cuadros del juego no van al paso del retrazado del panel" : "los cuadros del juego no van al paso del retrazado del panel"); }
+        ps(o, cap, p, ".");
+        ps(o, cap, p, "\n");
+    }
 }
 
 uint32_t em_informe(const struct emu_med *m, char *o, uint32_t cap)
@@ -125,6 +218,7 @@ uint32_t em_informe(const struct emu_med *m, char *o, uint32_t cap)
     if (m->fil.n) { ps(o, cap, &p, "  modo de imagen en dos n\303\272cleos: "); pn(o, cap, &p, m->fil_dos); ps(o, cap, &p, " de "); pn(o, cap, &p, m->fil.n); ps(o, cap, &p, " cuadros\n"); }   /* SOMA_797_CRT */
     coste(o, cap, &p, "  pedir el cuadro y tenerlo (todo): ", &m->ida);
     if (m->retrazo.n) coste(o, cap, &p, "  el escritorio esperando al retrazado: ", &m->retrazo);   /* SOMA_796_CAMINO */
+    em_informe_volcado(m, o, cap, &p);                                         /* SOMA_903_MEDIR_VOLCADO */
     if (m->con_sonido) {
         coste(o, cap, &p, "  escribir el sonido: ", &m->son);
         ps(o, cap, &p, "  sonido por delante: media "); pn(o, cap, &p, m->cola_suma / m->con_sonido);   /* SOMA_795_RITMO: y la media */

@@ -2,6 +2,7 @@
 #ifndef SOMA_BARRIDO_H
 #define SOMA_BARRIDO_H
 #include <stdint.h>
+#include "medida_barrido.h"
 struct barrido_info {
     int ok, tuberia;
     uint32_t activas, totales, linea_ns, cuadro_us;
@@ -13,4 +14,12 @@ int  barrido_init(uint32_t alto_pantalla);                 /* 0 = se puede usar 
 const struct barrido_info *barrido_estado(void);
 int  barrido_linea(void);                                  /* la linea actual (-1 sin barrido) */
 uint32_t barrido_espera_fuera(int32_t y0, int32_t y1);     /* hasta que el barrido no este en [y0, y1); us esperados */
+/* SOMA_903_MEDIR_VOLCADO: medir cada copia de la zona [y0, y1) (justo despues de barrido_espera_fuera y justo al acabar), y cada cuadro
+ * nuevo del juego que ya esta en la pantalla. fb.c los llama mientras se juega; megadrive medir los lee. */
+void barrido_copia_empieza(int32_t y0, int32_t y1);
+void barrido_copia_acaba(void);
+void barrido_cuadro_visto(void);                           /* el cuadro de la ultima copia acabada era uno nuevo del juego */
+void barrido_medida_cero(void);
+void barrido_medida_lee(struct barrido_medida *o);
+extern const struct barrido_med_ops barrido_med_ops;
 #endif

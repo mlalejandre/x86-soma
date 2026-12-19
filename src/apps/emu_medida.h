@@ -8,6 +8,7 @@
 #define SOMA_EMU_MEDIDA_H
 #include <stdint.h>
 #include "medidas.h"
+#include "medida_barrido.h"                          /* SOMA_903_MEDIR_VOLCADO */
 
 struct em_coste { uint64_t suma; uint32_t n, max; };      /* microsegundos */
 
@@ -27,6 +28,11 @@ struct emu_med {
     struct med_hist hechos, vistos;                        /* ms entre dos cuadros dibujados / entre dos cuadros nuevos en la ventana */
     uint64_t t_hecho_us, t_visto_us;                       /* el ultimo de cada (0 = ninguno aun) */
     int filtro, dest_w, dest_h, sis_w, sis_h;
+    /* SOMA_903_MEDIR_VOLCADO: pintar la imagen en la ventana, su tamano, y lo que conto el volcado a la pantalla */
+    struct em_coste pinta;                                 /* fb_blit_scale del cuadro dentro de la ventana */
+    int img_w, img_h, fil_w, fil_h;                        /* la imagen en la pantalla y la que dio el filtro (lo que se estira) */
+    int pant_w, pant_h, log_w, log_h;                      /* la pantalla fisica y la resolucion del escritorio */
+    struct barrido_medida bar;                             /* bar.hay = 0: sin barrido */
     char titulo[64], sistema[32], filtro_txt[24];
 };
 
@@ -39,6 +45,10 @@ void em_sonido(struct emu_med *m, int abierto, uint32_t cola_ms, uint32_t escrib
 void em_espera(struct emu_med *m, uint32_t ms);
 void em_ajuste(struct emu_med *m, int32_t ppm);
 void em_retrazo(struct emu_med *m, uint32_t us);          /* SOMA_796_CAMINO: lo que espero el escritorio al retrazado */           /* SOMA_795_RITMO: el ajuste fino del sonido de este cuadro */            /* se espero porque la cola de sonido estaba llena */
+/* SOMA_903_MEDIR_VOLCADO */
+void em_pinta(struct emu_med *m, uint32_t us, int img_w, int img_h, int fil_w, int fil_h);   /* un blit de la imagen en la ventana */
+void em_pantalla(struct emu_med *m, int pant_w, int pant_h, int log_w, int log_h);
+void em_barrido(struct emu_med *m, const struct barrido_medida *b);                           /* 0 = sin barrido */
 void em_pausa(struct emu_med *m);                          /* el juego se paro: el proximo hueco no cuenta */
 uint32_t em_informe(const struct emu_med *m, char *out, uint32_t cap);
 #endif

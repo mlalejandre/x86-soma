@@ -6,6 +6,14 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_903_MEDIR_VOLCADO -->
+### `megadrive medir` cuenta el volcado: desgarros, cuadros repetidos y perdidos, y el escalado (903)
+- Primer paso para arreglar los saltos a pantalla grande y las franjas desfasadas en los scrolls: antes de tocar nada, medir cuál de las
+  causas sospechadas pesa en el ThinkPad. El informe añade la frecuencia real del panel, cada copia a la pantalla (cuánto tarda, dónde
+  estaba el barrido, margen antes de que la alcance), los desgarros posibles, cuántos cuadros del juego caen a un retrazado cada uno,
+  repetidos o perdidos, el tamaño de la imagen, si el segundo escalado es entero y cuánto cuesta pintarla. No cambia cómo se ve nada.
+  Ver `docs/PARCHE_903_MEDIR_VOLCADO.md`.
+
 <!-- SOMA_902_DECO_SONIDO_RUTINA -->
 ### Prueba de sonido con controladores que piden la canción por su dirección (902)
 - Algunos controladores (Echo, el de los juegos de Sik) no piden la canción con un número sino con su dirección. El Deconstructor

@@ -1189,7 +1189,7 @@ static void emu_hilo(void *arg)
         if (g_orden) { g_ocupado = 1; orden(); g_ocupado = 0; salida = 0; er_reinicia(&g_ritmo); if (audio) er_sonido_empieza(&g_ritmo); }   /* SOMA_795: otra partida o reiniciada: su sonido otra vez */
         uint64_t ahora = timer_get_uptime_ms();
         int activo = g_jugando && !g_pausa && ahora - g_ult_tick < 500;
-        if (g_med_pide) { g_med_pide = 0; em_reinicia(&g_med); g_med.activa = 1; t_med = 0; }   /* SOMA_759_BANCO_SNES */
+        if (g_med_pide) { g_med_pide = 0; em_reinicia(&g_med); g_med.activa = 1; t_med = 0; fb_medida_cero(); }   /* SOMA_903_MEDIR_VOLCADO */   /* SOMA_759_BANCO_SNES */
         if (g_med.activa) {
             if (activo && t_med && ahora > t_med && ahora - t_med < 1000) g_med.jugado_ms += ahora - t_med;
             if (!activo && t_med) em_pausa(&g_med);
@@ -2051,6 +2051,18 @@ static int pinta_interruptores(int x, int y, int w)
     return 40;
 }
 static void pinta_menu_pausa(int dx, int dy, int dw, int dh);        /* SOMA_727 */
+/* SOMA_903_MEDIR_VOLCADO: la imagen del juego en la ventana (fb_blit_scale), midiendo lo que cuesta, y avisando al volcado de que
+ * este cuadro es nuevo (para contar si cae en un retrazado propio) */
+static uint32_t g_seq_pintado;
+static void blit_juego(int dx, int dy, int dw, int dh)
+{
+    uint64_t c0 = MED_CICLOS();
+    int fiw = g_filw, fih = g_filh;
+    if (fiw > 0 && fih > 0) fb_blit_scale(dx, dy, dw, dh, g_frente, fiw, fih, fiw);   /* ya filtrada: casi siempre, 1:1 */
+    else { fiw = g_fw; fih = g_fh; fb_blit_scale(dx, dy, dw, dh, g_frente, fiw, fih, FW); }
+    if (g_med.activa) em_pinta(&g_med, us_de(MED_CICLOS() - c0), dw, dh, fiw, fih);
+    if (g_seq != g_seq_pintado) { g_seq_pintado = g_seq; fb_juego_cuadro(); }
+}
 static void pinta_juego(int x, int y, int w, int h)
 {
     rect(x, y, w, h, 0x00000000u);
@@ -2085,9 +2097,7 @@ static void pinta_juego(int x, int y, int w, int h)
         g_dest_w = dw * 1024 / k; g_dest_h = dh * 1024 / k;
     } else { g_dest_w = dw; g_dest_h = dh; }
     frente_cierra();                                                /* SOMA_718: un cuadro entero, no medio */
-    int fiw = g_filw, fih = g_filh; fw = g_fw; fh = g_fh;
-    if (fiw > 0 && fih > 0) fb_blit_scale(dx, dy, dw, dh, g_frente, fiw, fih, fiw);   /* ya filtrada: casi siempre, 1:1 */
-    else fb_blit_scale(dx, dy, dw, dh, g_frente, fw, fh, FW);
+    blit_juego(dx, dy, dw, dh);
     frente_abre();
     if (g_pausa) pinta_menu_pausa(dx, dy, dw, dh);                    /* SOMA_727_MANDO_SOFA: un menu, no un cartel */
     else if (guia_activa()) pinta_guia(dx, dy, dw, dh);                 /* SOMA_747_GUIA */
@@ -2345,9 +2355,7 @@ int md_app_render_rapido(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
     }
     fb_set_clip(x, ay, w, ah);
     frente_cierra();
-    int fiw = g_filw, fih = g_filh;
-    if (fiw > 0 && fih > 0) fb_blit_scale(g_rap_dx, g_rap_dy, dw, dh, g_frente, fiw, fih, fiw);
-    else fb_blit_scale(g_rap_dx, g_rap_dy, dw, dh, g_frente, g_fw, g_fh, FW);
+    blit_juego(g_rap_dx, g_rap_dy, dw, dh);
     frente_abre();
     fb_reset_clip();
     return 1;
@@ -2783,6 +2791,8 @@ int md_cmd(const char *args, char *out, uint32_t max)
         cat(m.titulo, g_titulo, sizeof m.titulo); cat(m.sistema, S ? S->nombre : "", sizeof m.sistema); cat(m.filtro_txt, ef_nombre(g_filtro), sizeof m.filtro_txt);
         m.filtro = g_filtro; m.dest_w = g_filtro ? g_dest_w : 0; m.dest_h = g_filtro ? g_dest_h : 0;
         m.sis_w = g_jugando ? g_fw : 0; m.sis_h = g_jugando ? g_fh : 0;   /* SOMA_795_RITMO: antes r[0] y r[1], que la memoria del cartucho pisa ("2048x0") */
+        { struct fb_info fi;   /* SOMA_903_MEDIR_VOLCADO */ fb_get_info(&fi); em_pantalla(&m, (int)fb_hw_width(), (int)fb_hw_height(), (int)fi.w, (int)fi.h); }
+        { struct barrido_medida bm; (void)fb_medida_lee(&bm); em_barrido(&m, &bm); }
         uint32_t n = em_informe(&m, out, max);
         if (n && vfs_write("/usuario/medida_consolas.txt", out, n) == (int)n)
             { p = n; put(out, max, &p, "(Guardado tambi\303\251n en /usuario/medida_consolas.txt)\n"); }

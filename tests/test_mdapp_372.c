@@ -252,6 +252,13 @@ int arc_extrae(const struct arc_abierto *a, const uint8_t *sel, const char *quit
 }
 
 #include "../src/apps/md_app.c"
+/* SOMA_903_MEDIR_VOLCADO: lo que lee megadrive medir del volcado (aqui no hay pantalla ni barrido) */
+void fb_juego_cuadro(void) {}
+uint32_t fb_hw_width(void) { return 1920; }
+uint32_t fb_hw_height(void) { return 1080; }
+void fb_get_info(struct fb_info *o) { memset(o, 0, sizeof *o); o->w = 1920; o->h = 1080; }
+void fb_medida_cero(void) {}
+int fb_medida_lee(struct barrido_medida *o) { memset(o, 0, sizeof *o); o->why = "prueba del anfitrion"; return 0; }
 #include "md_rom_prueba.h"
 #include "nes.h"
 #include "snes.h"
@@ -327,6 +334,15 @@ int main(int argc, char **argv)
     g_cap = argc > 1 ? argv[1] : 0;
     g_fbw = WW; g_fbh = HH; g_fb = calloc((size_t)1920 * 1080, 4); fb_reset_clip();   /* SOMA_746: cabe la ventana mas grande */
     md_app_init();
+    {   /* SOMA_903_MEDIR_VOLCADO: megadrive medir lleva al informe el tamano de la imagen, la pantalla y lo del barrido */
+        static char o[8192];
+        o[0] = 0; CK(md_cmd("medir", o, sizeof o) && strstr(o, "Midiendo") && g_med_pide, "SOMA_903: medir empieza");
+        g_med_pide = 0; em_reinicia(&g_med); g_med.activa = 1; g_med.cuadros = 10; g_med.pintados = 10; g_med.jugado_ms = 5000;
+        em_pinta(&g_med, 4000, 1440, 1080, 1280, 960);
+        o[0] = 0; CK(md_cmd("medir", o, sizeof o) > 0 && !g_med.activa, "SOMA_903: medir informa");
+        CK(strstr(o, "pantalla: 1920x1080\n") && strstr(o, "imagen en la ventana: 1440x1080 desde 1280x960 (se estira otra vez, x1,125"), "SOMA_903: el informe dice la pantalla y el segundo escalado");
+        CK(strstr(o, "pintar la imagen en la ventana: media 4,00 ms") && strstr(o, "panel: no se puede leer el barrido (prueba del anfitrion)"), "SOMA_903: el informe dice lo que cuesta pintar y por que no hay barrido");
+    }
     foto("01_biblioteca");
     CK(g_modo == MO_BIBLIO && busca_hit(H_BOTON, A_JT_ABRIR, &(int){0}, &(int){0}) && !busca_hit(H_BOTON, A_ABRIR, &(int){0}, &(int){0}), "SOMA_697: la Juegoteca, con Abrir archivo");
     CK(g_nit > 0 && busca_hit(H_BOTON, A_JT_ITEM0, &(int){0}, &(int){0}), "SOMA_697: las caratulas de la enciclopedia aunque no haya ROM");

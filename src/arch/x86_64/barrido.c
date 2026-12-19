@@ -28,7 +28,12 @@ static inline uint32_t dsl(void) { (void)r70; return barrido_prueba_linea() & 0x
 #else
 static inline uint32_t dsl(void) { return r70[(uint32_t)g.tuberia * 0x400u] & 0x1FFFu; }
 #endif
+#ifdef BARRIDO_PRUEBA
+uint64_t barrido_prueba_tsc(void);                      /* SOMA_903: el contador tambien lo pone la prueba (reloj virtual) */
+static inline uint64_t tsc(void) { return barrido_prueba_tsc(); }
+#else
 static inline uint64_t tsc(void) { return arch_cycle_counter(); }
+#endif
 
 static int calibra(void)
 {
@@ -116,3 +121,96 @@ uint32_t barrido_espera_fuera(int32_t y0, int32_t y1)
     g.esperas++; g.esperado_us += us; if (us > g.max_us) g.max_us = us;
     return us;
 }
+
+/* ---------------------------------------------------------------- SOMA_903_MEDIR_VOLCADO
+ * Lo que ve megadrive medir de cada volcado de la zona del juego. Un desgarro necesita que el barrido muestre unas filas de la zona
+ * antes de que la copia las cambie y otras despues. Con la copia de arriba abajo a velocidad pareja (d us en copiar [y0, y1)) y el
+ * barrido en la linea s al empezar:
+ *   - s dentro de [y0, y1): las filas de y0 a s ya salieron con lo viejo y las de debajo saldran con lo nuevo: desgarro seguro.
+ *   - s fuera: la copia va por delante mientras el barrido llegue a la fila y1 despues de acabarla, es decir, mientras
+ *     d < (lineas de s a y1) * linea_ns. La diferencia es el margen (us); si es negativa, el barrido alcanza a la copia: desgarro.
+ * Es un modelo: con la copia repartida entre nucleos no va pareja, pero si un nucleo tarda en despertar, d lo incluye. */
+static struct barrido_medida gm;
+static int32_t c_y0, c_y1; static uint64_t c_t0; static uint32_t c_l0; static int c_val;
+static uint64_t u_t1; static uint32_t u_l1; static int u_val;           /* donde y cuando acabo la ultima copia */
+static int m_hay;                                                      /* ya hay un margen (para el minimo) */
+static uint64_t v_t; static uint32_t v_l; static int v_val;             /* ... y la de la ultimo cuadro nuevo del juego contado */
+
+static uint64_t ticks_ns(uint64_t t) { return t * 1000ull / (tsc_freq_mhz ? tsc_freq_mhz : 1000); }
+
+void barrido_copia_empieza(int32_t y0, int32_t y1)
+{
+    if (!g.ok || y1 <= y0) { c_val = 0; return; }
+    if (y0 < 0) y0 = 0;
+    if (y1 > (int32_t)g.activas) y1 = (int32_t)g.activas;
+    c_y0 = y0; c_y1 = y1; c_t0 = tsc(); c_l0 = dsl(); c_val = 1;
+    gm.copias++;
+    if ((int32_t)c_l0 >= y0 && (int32_t)c_l0 < y1) gm.dentro_ini++;
+    gm.ini_hist[(uint64_t)(c_l0 < g.totales ? c_l0 : g.totales - 1u) * MB_CUBOS / g.totales]++;
+}
+
+void barrido_copia_acaba(void)
+{
+    if (!g.ok || !c_val) return;
+    c_val = 0;
+    uint64_t t1 = tsc(); uint32_t l1 = dsl();
+    uint64_t d_ns = ticks_ns(t1 - c_t0);
+    uint32_t us = (uint32_t)(d_ns / 1000ull);
+    gm.copia_us_suma += us; if (us > gm.copia_us_max) gm.copia_us_max = us;
+    gm.filas_suma += (uint32_t)(c_y1 - c_y0);
+    int64_t margen_ns;
+    int dentro = (int32_t)c_l0 >= c_y0 && (int32_t)c_l0 < c_y1;
+    if (dentro) margen_ns = -(int64_t)(c_l0 - (uint32_t)c_y0 + 1u) * (int64_t)g.linea_ns;
+    else {
+        uint32_t a = (int32_t)c_l0 < c_y1 ? (uint32_t)c_y1 - c_l0 : g.totales - c_l0 + (uint32_t)c_y1;   /* lineas hasta que el barrido llegue a y1 */
+        margen_ns = (int64_t)a * (int64_t)g.linea_ns - (int64_t)d_ns;
+    }
+    int32_t m_us = (int32_t)(margen_ns / 1000);
+    if (!m_hay || m_us < gm.margen_min_us) gm.margen_min_us = m_us;
+    m_hay = 1;
+    gm.margen_suma_us += m_us;
+    if (margen_ns < 0) gm.desgarros++;
+    u_t1 = t1; u_l1 = l1; u_val = 1;
+}
+
+/* cuantos retrazados del panel pasaron entre la copia de ayer y la de ahora: la diferencia de lineas dice cuanto, y los cuadros
+ * enteros (k) salen del tiempo que sobra */
+static uint32_t retrazos_entre(uint64_t dt_ns, uint32_t l_ant, uint32_t l_ahora)
+{
+    uint64_t cuadro_ns = (uint64_t)g.linea_ns * g.totales;
+    uint32_t dl = (l_ahora + g.totales - l_ant) % g.totales;
+    int64_t resto = (int64_t)dt_ns - (int64_t)dl * (int64_t)g.linea_ns;
+    uint32_t k = resto <= 0 ? 0u : (uint32_t)(((uint64_t)resto + cuadro_ns / 2u) / cuadro_ns);
+    return k + (l_ahora < l_ant ? 1u : 0u);
+}
+
+void barrido_cuadro_visto(void)
+{
+    if (!g.ok || !u_val) return;
+    if (v_val) {
+        uint64_t dt = ticks_ns(u_t1 - v_t);
+        if (dt < 500000000ull) {                                 /* mas de medio segundo: una pausa, no un tiron */
+            uint32_t r = retrazos_entre(dt, v_l, u_l1);
+            gm.cuadros++;
+            if (r == 0) gm.retr0++;
+            else if (r == 1) gm.retr1++;
+            else { gm.retr2++; gm.rep_extra += r - 1u; if (r - 1u > gm.rep_max) gm.rep_max = r - 1u; }
+        }
+    }
+    v_t = u_t1; v_l = u_l1; v_val = 1;
+}
+
+void barrido_medida_cero(void)
+{
+    uint8_t *b = (uint8_t *)&gm;
+    for (uint32_t i = 0; i < sizeof gm; i++) b[i] = 0;
+    v_val = 0; c_val = 0; m_hay = 0;
+}
+
+void barrido_medida_lee(struct barrido_medida *o)
+{
+    *o = gm;
+    o->hay = (uint32_t)g.ok; o->cuadro_us = g.cuadro_us; o->linea_ns = g.linea_ns; o->activas = g.activas; o->totales = g.totales; o->why = g.why;
+}
+
+const struct barrido_med_ops barrido_med_ops = { barrido_copia_empieza, barrido_copia_acaba, barrido_cuadro_visto, barrido_medida_cero, barrido_medida_lee };

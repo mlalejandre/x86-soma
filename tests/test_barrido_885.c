@@ -36,6 +36,8 @@ void thread_sleep(uint32_t ms) { usleep(ms * 1000u); }
 static double ahora_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e9 + t.tv_nsec; }
 static const double CUADRO_NS = 1e9 / 60.0; static const int TOTALES = 1125;
 static double t0; static int parado; static uint32_t linea_parada;
+uint64_t barrido_prueba_tsc(void);
+uint64_t barrido_prueba_tsc(void) { return __builtin_ia32_rdtsc(); }   /* SOMA_903: el contador, ahora tambien de la prueba */
 uint32_t barrido_prueba_linea(void);
 uint32_t barrido_prueba_linea(void)
 {
