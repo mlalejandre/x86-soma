@@ -3417,12 +3417,24 @@ static const struct her_win_node *hz_win_de(uint32_t wid)
 static int hz_pv_n(void) { int n = hz_pv_f.nm > HZ_GRUPO_MAX ? HZ_GRUPO_MAX : hz_pv_f.nm; return n < 1 ? 1 : n; }
 #define HZ_PV_CW (HZ_MINI_W + 16)
 #define HZ_PV_CH (HZ_MINI_H + 16 + 24)
+/* SOMA_924_INSTANCIAS: al final, una tarjeta estrecha «Nueva ventana» en las aplicaciones que pueden tener varias (Terminal, Bloc,
+ * Imagenes, PDF, Archivos, Paint, Programar). Mas estrecha que una tarjeta: las cuentas de cuantas tarjetas caben no cambian */
+#define HZ_PV_NW 104
+static int hz_pv_nueva(void) { return her_multi_app(hz_pv_f.app) && her_num_windows < HER_MAX_WINDOWS; }
+static struct hz_rect hz_pv_nueva_r(void)
+{
+    int n = (hz_pv_r.w - 8) / (HZ_PV_CW + 8);
+    struct hz_rect c = { hz_pv_r.x + 8 + n * (HZ_PV_CW + 8), hz_pv_r.y + 8, HZ_PV_NW, HZ_PV_CH };
+    if (!hz_pv_nueva()) c.w = 0;
+    return c;
+}
 /* donde va (centrada en la ficha, del lado del escritorio) y cuantas tarjetas caben */
 static int hz_pv_geom(const struct hz_rect *ficha, uint32_t W, uint32_t H, struct hz_rect *out)
 {
     struct hz_barra_g g; hz_geom_actual(W, H, &g);
     int n = hz_pv_n(), cabe = ((int32_t)W - 24) / (HZ_PV_CW + 8); if (cabe < 1) cabe = 1; if (n > cabe) n = cabe;
-    int32_t w = n * (HZ_PV_CW + 8) + 8, h = HZ_PV_CH + 16;
+    int32_t w = n * (HZ_PV_CW + 8) + 8 + (hz_pv_nueva() ? HZ_PV_NW + 8 : 0), h = HZ_PV_CH + 16;   /* SOMA_924 */
+    if (w > (int32_t)W - 16 && n > 1) { --n; w -= HZ_PV_CW + 8; }
     int32_t x = ficha->x + ficha->w / 2 - w / 2; if (x < 8) x = 8; if (x + w > (int32_t)W - 8) x = (int32_t)W - 8 - w;
     int32_t y = hz_barra_arriba ? g.barra.y + g.barra.h + 6 : g.barra.y - h - 6;
     out->x = x; out->y = y; out->w = w; out->h = h;
@@ -3457,6 +3469,17 @@ static void hz_previa_dibuja(uint32_t W, uint32_t H)
         si_text_fit(c.x + 10, iy + HZ_MINI_H + 4, 22, nombre, c.w - 20 - (apartada ? 70 : 0), 12, del ? 0x00FFFFFFu : 0x00C9D4E8u, del);
         if (apartada) si_text(c.x + c.w - 74, iy + HZ_MINI_H + 4, 22, "apartada", 11, 0x007F8DAAu, 0);
     }
+    struct hz_rect nv = hz_pv_nueva_r();                     /* SOMA_924_INSTANCIAS: «Nueva ventana» */
+    if (nv.w) {
+        int s = hz_pv_sobre == n;
+        fb_fill_rrect_aa(nv.x, nv.y, nv.w, nv.h, 9, s ? 0xFF1F2C4Du : 0xFF141D31u);
+        fb_stroke_rrect_aa(nv.x, nv.y, nv.w, nv.h, 9, s ? 0xFF7FB2FFu : 0xFF2F4670u);
+        int32_t cx = nv.x + nv.w / 2, cy = nv.y + 8 + HZ_MINI_H / 2;
+        fb_stroke_rrect_aa(cx - 22, cy - 22, 44, 44, 22, s ? 0xFF9CC3FFu : 0xFF5A7BB0u);
+        fb_fill_rect(cx - 10, cy - 1, 20, 3, s ? 0xFFFFFFFFu : 0xFFC9D4E8u);
+        fb_fill_rect(cx - 1, cy - 10, 3, 20, s ? 0xFFFFFFFFu : 0xFFC9D4E8u);
+        si_text_c(nv.x, nv.y + 8 + HZ_MINI_H + 4, nv.w, 22, "Nueva", 12, s ? 0x00FFFFFFu : 0x00C9D4E8u, s);
+    }
     fb_damage(R.x, R.y, R.w + 1, R.h + 1);
 }
 static void hz_previa_cierra(void)
@@ -3473,6 +3496,15 @@ static int hz_previa_clic(int32_t mx, int32_t my)
         uint32_t wid = hz_pv_f.nm >= 2 ? hz_pv_f.mw[k] : hz_pv_f.wid;
         hz_previa_cierra(); hz_pv_bloq = 1;
         if (hz_wid_existe(wid)) hz_activa_fx(wid);
+        return 1;
+    }
+    struct hz_rect nv = hz_pv_nueva_r();                     /* SOMA_924_INSTANCIAS: otra ventana de la misma aplicacion */
+    if (nv.w && hz_dentro(nv, mx, my)) {
+        enum app_mode app = hz_pv_f.app;
+        hz_previa_cierra(); hz_pv_bloq = 1;
+        uint32_t W = fb_get_width(), H = fb_get_height();
+        if (app == APP_FILE_MANAGER) her_open_app_path(APP_FILE_MANAGER, "/usuario", W, H); else her_open_app(app, W, H);
+        her_refresh_all();
         return 1;
     }
     return 1;                                                /* en el marco: nada, pero no pasa a lo de debajo */
@@ -3499,6 +3531,7 @@ static int hz_previa_tick(uint32_t W, uint32_t H)
     if (hz_pv_abierta && hz_dentro(hz_pv_r, mx, my)) {        /* dentro: solo cambia la tarjeta senalada */
         int n = (hz_pv_r.w - 8) / (HZ_PV_CW + 8), s = -1;
         for (int k = 0; k < n; ++k) if (hz_dentro(hz_pv_carta(k), mx, my)) s = k;
+        { struct hz_rect nv = hz_pv_nueva_r(); if (nv.w && hz_dentro(nv, mx, my)) s = n; }   /* SOMA_924: «Nueva ventana» */
         if (s != hz_pv_sobre) { hz_pv_sobre = s; hz_barra_dibuja(W, H); return 1; }
         return 0;
     }
@@ -3513,7 +3546,7 @@ static int hz_previa_tick(uint32_t W, uint32_t H)
     if (sobre < 0) { hz_pv_cand = 0; hz_pv_cand_app = -1; hz_pv_bloq = 0; if (hz_pv_abierta) { hz_previa_cierra(); return 1; } return 0; }
     struct hz_ficha *fi = &f[sobre];
     if (fi->nm < 2) hz_mini_de_copia(hz_win_de(fi->wid));
-    int ha_lugar = fi->nm >= 2 || hz_mini_de(fi->wid) != 0;  /* un grupo, o una sola con miniatura */
+    int ha_lugar = fi->nm >= 2 || hz_mini_de(fi->wid) != 0 || her_multi_app(fi->app);   /* un grupo, una sola con miniatura o (SOMA_924) una que puede abrir otra */
     if ((int)fi->app != hz_pv_cand_app || (fi->nm < 2 && fi->wid != hz_pv_cand)) { hz_pv_cand = fi->wid; hz_pv_cand_app = (int)fi->app; hz_pv_t0 = now; hz_pv_bloq = 0; }
     if (hz_pv_bloq) return 0;                                 /* recien pulsada: no vuelve a salir hasta que el raton se vaya */
     if (!ha_lugar) { if (hz_pv_abierta) { hz_previa_cierra(); return 1; } return 0; }

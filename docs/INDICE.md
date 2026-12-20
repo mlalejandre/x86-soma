@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-737 documentos.
+738 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 924 | [abrir más ventanas de una aplicación desde los docks (SOMA_924_INSTANCIAS)](PARCHE_924_INSTANCIAS.md) |
 | 923 | [el logo de SOMA al arrancar (SOMA_923_SPLASH)](PARCHE_923_SPLASH.md) |
 | 922 | [el Z80 ve el 32X por su ventana (SOMA_922_Z80_VENTANA)](PARCHE_922_Z80_VENTANA.md) |
 | 921 | [la barra flotante (SOMA_921_BARRA_FLOTANTE)](PARCHE_921_BARRA_FLOTANTE.md) |

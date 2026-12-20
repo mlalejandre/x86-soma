@@ -5,7 +5,8 @@
  * arriba, arriba si va abajo), en la esquina derecha, pegada a los dos bordes, con las curvas de la union como los cajones de la
  * barra (hacia el borde de abajo y hacia el de la derecha); al salir crece
  * desde el borde y al esconderse vuelve a el, y escondida deja una pestana pequena. Va por encima de las ventanas. Lleva los lanzadores que se elijan y, tras una raya, la Papelera (con un numero si tiene algo).
- *   - Un clic en un lanzador trae su ventana (la mas reciente, tambien si estaba apartada) o abre la aplicacion. Un punto debajo
+ *   - Un clic en un lanzador trae su ventana (la mas reciente, tambien si estaba apartada) o abre la aplicacion; SOMA_924: si ya
+ *     estaba delante y la aplicacion puede tener varias (Terminal, Bloc...), abre otra. Un punto debajo
  *     dice que esta abierta. Al pasar el raton, el icono crece un poco y sale su nombre.
  *   - Un clic en la Papelera la abre en Archivos. Soltar archivos sobre ella los manda a la Papelera; soltarlos sobre un lanzador
  *     los abre con esa aplicacion (si sabe abrirlos).
@@ -77,6 +78,8 @@ static void dock_abre(int k, int nueva, uint32_t W, uint32_t H)
     if (k < 0 || k >= HER_DOCK_ITEM_COUNT) return;
     enum app_mode app = her_dock_items[k].app;
     uint32_t wid = nueva ? 0 : dock_ventana(app);
+    /* SOMA_924_INSTANCIAS: si su ventana ya esta delante, otro clic abre otra (en las que pueden tener varias: Terminal, Bloc...) */
+    if (wid && her_multi_app(app) && her_num_windows > 0 && her_windows[her_num_windows - 1].wid == wid && her_wid_apartada(wid) < 0) wid = 0;
     if (wid) { hz_activa_fx(wid); return; }
     if (app == APP_FILE_MANAGER) her_open_app_path(APP_FILE_MANAGER, "/usuario", W, H);
     else if (hz_cajon_de(app, W, H)) { }                 /* Ajustes, Calendario y Monitor salen de la barra */

@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_924_INSTANCIAS -->
+### Abrir más ventanas desde los docks (924)
+- En el dock de arriba, la vista previa de una aplicación termina con una tarjeta «Nueva» que abre otra ventana. En el de abajo,
+  un clic en un lanzador con su ventana ya delante abre otra. Para Terminal, Bloc de notas, Imágenes, PDF, Archivos, Paint y
+  Programar. Prueba: `tests/prueba_instancias_924.py`. Detalle: `docs/PARCHE_924_INSTANCIAS.md`.
+
 <!-- SOMA_923_SPLASH -->
 ### El logo de SOMA al arrancar; el menú de GRUB, con la tecla m (923)
 - Nada más salir de la BIOS, el logo de SOMA (el orbe y «SOMA»), y sigue hasta el escritorio: GRUB lo pone antes de nada y el
