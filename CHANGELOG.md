@@ -6,6 +6,14 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_911_APLICAR_CONTENIDO -->
+### aplicarparches.py decide por el contenido de cada parche y ya no borra nada (911)
+- Un parche se da por aplicado solo si su contenido ya está (mismo `git patch-id` que un commit, o el cambio ya está en el código),
+  no porque su número salga en un commit: así se quedó sin aplicar la corrección del 896 y falló la CI. Con el mismo número y
+  otro contenido avisa «MISMO NÚMERO, CONTENIDO DISTINTO» y lo aplica como un commit más.
+- Los `.patch` tratados (aplicados o saltados) se guardan en `.git/soma_parches/` en vez de borrarse. Prueba: `test_aplicar_911`.
+  Detalle: `docs/PARCHE_911_APLICAR_CONTENIDO.md`.
+
 <!-- SOMA_910_TACTIL_DESLIZA -->
 ### Desplazar con un dedo en la pantalla táctil, como en un iPad (910)
 - Dentro de Archivos, el navegador, Consolas (fuera del juego), la Hoja, Documentos, Wikipedia, Correo, la Terminal y las demás

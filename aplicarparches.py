@@ -2,7 +2,7 @@
 """aplicarparches.py - aplica los parches de SOMA (*.patch) que haya en la raiz del repositorio, uno por commit.
 
 Uso (desde cualquier sitio; trabaja en la carpeta donde esta este archivo):
-    python3 aplicarparches.py            aplica los que falten y borra los .patch tratados
+    python3 aplicarparches.py            aplica los que falten y guarda los .patch tratados en .git/soma_parches/
     python3 aplicarparches.py --simular  solo dice que haria, sin tocar nada
 
 SOMA_751_PUBLICAR: cada parche entra como un commit (git am, con el autor y el mensaje que trae), asi tu copia nunca acumula
@@ -16,6 +16,12 @@ cambios sueltos y publicar en GitHub es un git push (python3 publicar.py). Las r
   - Si uno no entra, se deshace ENTERO (git am --abort): la copia queda exactamente como estaba, el .patch se conserva y no se
     sigue con los demas (suelen depender de el). Nunca deja conflictos a medias.
 Lo aplicado se apunta tambien en .git/soma_parches_aplicados.txt (no entra en los commits).
+
+SOMA_911_APLICAR_CONTENIDO: un parche suelto se da por aplicado solo si su CONTENIDO ya esta (git patch-id igual al de un commit
+del historial, o el cambio ya esta en el codigo), no solo porque su numero salga en un commit: asi se quedo sin aplicar la
+correccion del 896 y fallo la CI. Si el numero ya esta pero el contenido es otro, lo dice claro («mismo numero, contenido
+distinto») y lo aplica como un commit mas (si no entra, se queda en la carpeta como siempre). Y nada se borra: cada .patch
+tratado (aplicado o saltado) se guarda en .git/soma_parches/ por si hace falta mirarlo.
 """
 import hashlib
 import re
@@ -25,6 +31,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent
 REGISTRO = RAIZ / ".git" / "soma_parches_aplicados.txt"
+GUARDADOS = RAIZ / ".git" / "soma_parches"                 # SOMA_911_APLICAR_CONTENIDO: los .patch tratados, sin borrarlos
 SIMULAR = "--simular" in sys.argv[1:]
 WS = "--whitespace=nowarn"
 
@@ -61,8 +68,40 @@ def apunta(p, como):
 
 
 def quita(p):
-    if not SIMULAR:
-        p.unlink()
+    """SOMA_911_APLICAR_CONTENIDO: no se borra: se guarda en .git/soma_parches/ (fuera de la carpeta, para no tratarlo otra vez)."""
+    if SIMULAR:
+        return
+    GUARDADOS.mkdir(parents=True, exist_ok=True)
+    destino = GUARDADOS / p.name
+    k = 1
+    while destino.exists():
+        if destino.read_bytes() == p.read_bytes():
+            p.unlink()
+            return
+        k += 1
+        destino = GUARDADOS / f"{p.stem}.{k}{p.suffix}"
+    p.replace(destino)
+
+
+def patch_ids(texto):
+    """SOMA_911_APLICAR_CONTENIDO: los git patch-id (--stable) de un parche o de la salida de git show: no cambian con el asunto,
+    el autor, la fecha ni los numeros de linea; si cambia lo que se cambia, cambian."""
+    r = subprocess.run(["git", "patch-id", "--stable"], cwd=RAIZ, input=texto, capture_output=True, text=True)
+    return {l.split()[0] for l in r.stdout.splitlines() if l.strip()}
+
+
+def ids_del_numero(n):
+    """Los patch-id de los commits cuyo asunto lleva SOMA_n o «Parche n»."""
+    rc, out = git("log", "--format=%H %s")
+    ids = set()
+    if rc != 0:
+        return ids
+    for l in out.splitlines():
+        sha, _, asunto = l.partition(" ")
+        if re.search(rf"\bSOMA_{n}\b", asunto) or re.search(rf"\b[Pp]arche {n}\b", asunto):
+            r = subprocess.run(["git", "show", "--format=", sha], cwd=RAIZ, capture_output=True, text=True)
+            ids |= patch_ids(r.stdout)
+    return ids
 
 
 def sucio():
@@ -160,19 +199,29 @@ def main():
         a, b = rangos[p]
         nombre = p.name
         if huella(p) in hechos:
-            print(f"= {nombre}: ya estaba aplicado (registro). Lo borro.")
+            print(f"= {nombre}: ya estaba aplicado (registro). Lo guardo en .git/soma_parches/.")
             quita(p); saltados.append(nombre); continue
         mayor = next((q for q in parches if q is not p and rangos[q][0] <= a and b <= rangos[q][1]
                       and rangos[q] != (a, b) and q.exists()), None)
         if mayor is not None:
-            print(f"= {nombre}: va incluido en {mayor.name}. Lo borro.")
+            print(f"= {nombre}: va incluido en {mayor.name}. Lo guardo en .git/soma_parches/.")
             quita(p); saltados.append(nombre); continue
+        distinto = False
         if a < 10**9 and all(n in en_log for n in range(a, b + 1)):
-            print(f"= {nombre}: ya esta en tu historial (commit del parche {a if a == b else f'{a} a {b}'}). Lo borro.")
-            apunta(p, "en-historial"); quita(p); saltados.append(nombre); continue
+            if b > a:                                       # un acumulado: sus numeros, todos en el historial
+                print(f"= {nombre}: ya esta en tu historial (commits de los parches {a} a {b}). Lo guardo en .git/soma_parches/.")
+                apunta(p, "en-historial"); quita(p); saltados.append(nombre); continue
+            mios = patch_ids(p.read_text(errors="replace"))   # SOMA_911_APLICAR_CONTENIDO: el mismo numero no basta
+            if mios and mios <= ids_del_numero(a):
+                print(f"= {nombre}: ya esta en tu historial (commit del parche {a}, mismo contenido). Lo guardo en .git/soma_parches/.")
+                apunta(p, "en-historial"); quita(p); saltados.append(nombre); continue
+            distinto = True
         if git("apply", "--check", "-R", WS, nombre)[0] == 0:
-            print(f"= {nombre}: ya estaba en el codigo. Lo borro.")
+            print(f"= {nombre}: ya estaba en el codigo. Lo guardo en .git/soma_parches/.")
             apunta(p, "ya-estaba"); quita(p); saltados.append(nombre); continue
+        if distinto:
+            print(f"! {nombre}: MISMO NUMERO ({a}) QUE UN COMMIT TUYO, PERO CONTENIDO DISTINTO (una correccion o un parche nuevo).")
+            print("  No lo salto: lo aplico como un commit mas.")
         if SIMULAR:
             ok = git("apply", "--check", WS, nombre)[0] == 0
             print(f"{'+' if ok else '?'} {nombre}: " + ("se aplicaria como un commit." if ok else

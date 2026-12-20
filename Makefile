@@ -1544,6 +1544,7 @@ test:
 	python3 tests/test_dock_772.py   # SOMA_772_DOCK: el dock de la esquina
 	python3 tests/test_iret_773.py   # SOMA_773_IRET: una vuelta a ring 3 que falla termina el proceso, no el sistema
 	@echo "[prueba] test_publicar_751"; python3 tests/test_publicar_751.py   # SOMA_751_PUBLICAR: aplicarparches (un commit por parche) y publicar.py
+	@echo "[prueba] test_aplicar_911"; python3 tests/test_aplicar_911.py   # SOMA_911_APLICAR_CONTENIDO: aplicarparches decide por el contenido (patch-id) y no borra
 	python3 tests/test_srcfs_pack.py --emit build/tests/srcfs.img build/tests/srcfs.manifest
 	./build/tests/test_srcfs build/tests/srcfs.img build/tests/srcfs.manifest
 	./build/tests/test_srcfs build/tests/srcfs.img build/tests/srcfs.manifest --roto   # SOMA_453_SRCFS_LZMA: disco estropeado

@@ -194,6 +194,9 @@ python3 publicar.py            # comprueba (Docker + QEMU en el Mac), y git push
 python3 publicar.py --imagen   # además, la imagen del pendrive como Release de GitHub (no va en git)
 ```
 
+`aplicarparches.py` reconoce un parche ya aplicado por su contenido (`git patch-id`), no por su número: una corrección se puede
+entregar con el mismo número y entra como un commit más. Los `.patch` tratados quedan en `.git/soma_parches/`.  <!-- SOMA_911_APLICAR_CONTENIDO -->
+
 Las órdenes que se le den al autor, sin comentarios `#` ni `!`: su terminal es zsh y los toma como órdenes.
 
 ## Reglas de diseño que se mantienen
