@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_927_TEMA_BARRA -->
+### La barra y los iconos con el tema claro (927)
+- Con el tema claro, entre las piezas de la barra salía una franja negra, y la cámara de las capturas apenas se veía (su cuerpo
+  se pintaba sin el tema). Ahora el fondo de la barra y los rellenos de todos los iconos siguen el tema, como las líneas.
+  Prueba: `test_tema_barra_927`. Detalle: `docs/PARCHE_927_TEMA_BARRA.md`.
+
 <!-- SOMA_926_SELECTOR -->
 ### Un solo cuadro de abrir y guardar (926)
 - Bloc de notas, Procesador de textos, Hoja de cálculo, Partituras, Modelado 3D, Compresor y VPN abren y guardan con el mismo

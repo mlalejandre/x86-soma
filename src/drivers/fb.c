@@ -396,6 +396,8 @@ void fb_target_begin(uint32_t *buf, uint32_t w, uint32_t h)
 static int fb_tema;
 void fb_tema_pon(int claro) { fb_tema = claro ? 1 : 0; }
 int  fb_tema_puesto(void) { return fb_tema; }
+static uint32_t tema_c(uint32_t c, int alfa);
+uint32_t fb_tema_color(uint32_t c) { return tema_c(c, 0); }   /* SOMA_927_TEMA_BARRA */
 static uint32_t tema_c(uint32_t c, int alfa)
 {
     if (!fb_tema || tg_on) return c;
@@ -1761,6 +1763,7 @@ void fb_fondo_rect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color)
     if (x1 <= x0 || y1 <= y0) return;
     uint32_t *target = fb_target();
     int imagen = fb_fondo_vale();
+    color = tema_c(color, 0);                                          /* SOMA_927_TEMA_BARRA: sin imagen, el color del escritorio (como fb_clear) */
     for (int32_t yy = y0; yy < y1; ++yy) {
         uint32_t *d = target + (uint32_t)yy * fb_cur_w + (uint32_t)x0;
         if (imagen) memcpy(d, fb_fondo_px + (uint32_t)yy * fb_cur_w + (uint32_t)x0, (size_t)(x1 - x0) * 4u);

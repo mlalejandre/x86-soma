@@ -78,6 +78,7 @@ static int mask_ok(int mask, int32_t dx, int32_t dy)
 /* Disco (w16 = 0) o anillo de grosor w16. Todo en 1/16 px. */
 static void r_circle(int32_t cx, int32_t cy, int32_t r, int32_t w16, int mask, uint32_t rgb)
 {
+    rgb = fb_tema_color(rgb) & 0x00FFFFFFu;                    /* SOMA_927_TEMA_BARRA: con el tema claro, como las lineas (fb_line_aa) */
     int32_t ext = r + w16 / 2 + 16;
     int32_t x0 = (cx - ext) >> 4, y0 = (cy - ext) >> 4, x1 = ((cx + ext) >> 4) + 1, y1 = ((cy + ext) >> 4) + 1;
     if (!r_begin(&x0, &y0, &x1, &y1)) return;
@@ -95,6 +96,7 @@ static void r_circle(int32_t cx, int32_t cy, int32_t r, int32_t w16, int mask, u
 /* Caja redondeada con centro (cx,cy), semiejes (hx,hy) y radio rr; relleno (w16 = 0) o contorno. */
 static void r_rbox(int32_t cx, int32_t cy, int32_t hx, int32_t hy, int32_t rr, int32_t w16, uint32_t rgb)
 {
+    rgb = fb_tema_color(rgb) & 0x00FFFFFFu;                    /* SOMA_927_TEMA_BARRA */
     if (rr > hx) rr = hx;
     if (rr > hy) rr = hy;
     int32_t ext = w16 / 2 + 16;
@@ -115,6 +117,7 @@ static void r_rbox(int32_t cx, int32_t cy, int32_t hx, int32_t hy, int32_t rr, i
 /* Poligono cualquiera (par-impar), vertices en 1/16 px, 4x4 muestras por pixel. */
 static void r_poly(const int32_t *pt, int n, uint32_t rgb)
 {
+    rgb = fb_tema_color(rgb) & 0x00FFFFFFu;                    /* SOMA_927_TEMA_BARRA */
     int32_t mnx = pt[0], mxx = pt[0], mny = pt[1], mxy = pt[1];
     for (int i = 1; i < n; ++i) {
         if (pt[2 * i] < mnx) mnx = pt[2 * i];

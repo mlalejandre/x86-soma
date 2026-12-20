@@ -15,7 +15,9 @@ fallos = 0
 for n in nombres:
     if not re.search(r"\b" + n + r"\(", fbh):
         print("  FALLO: " + n + " no esta en fb.h"); fallos += 1
-pruebas = sorted(set(re.findall(r"(tests/test_[a-z0-9_]+\.c) tests/stubs_fb_nada\.c", mk)))
+# SOMA_927: la prueba de cada linea que enlaza el doble, este donde este en la linea (el 926 puso tests/stubs_selector.c en medio
+# en 16 de ellas y la cuenta bajo de 29 a 13)
+pruebas = sorted(set(m.group(1) for l in mk.split("\n") if "tests/stubs_fb_nada.c" in l for m in [re.search(r"(tests/test_[a-z0-9_]+\.c)", l)] if m))
 for t in pruebas:
     s = open(os.path.join(RAIZ, t), encoding="utf-8").read()
     for n in nombres:
