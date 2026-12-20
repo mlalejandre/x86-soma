@@ -909,6 +909,7 @@ aplicarparches.py decide por el contenido de cada parche (`git patch-id`) y guar
 Las pruebas que fallaban a ratos con la máquina cargada: fault-check repite lo de reloj y test_vplay_252 va de una en una (912); ver `docs/PARCHE_912_PRUEBAS_QUIETAS.md`.  <!-- SOMA_912_PRUEBAS_QUIETAS -->
 Agrupar y vista previa de la barra, atar al retrazado y el recorrido de Consolas se guardan al reiniciar (913); ver `docs/PARCHE_913_CONF_GUARDA.md`.  <!-- SOMA_913_CONF_GUARDA -->
 megadrive medir ya no marca tirones que no se ven: con el barrido, lo que se ve son los retrazados (914); ver `docs/PARCHE_914_MEDIR_VISTOS.md`.  <!-- SOMA_914_MEDIR_VISTOS -->
+Las partidas del recorrido del Deconstructor solo de los 3 últimos juegos: ya no llenan la memoria de archivos (915); ver `docs/PARCHE_915_RECORRIDO_TOPE.md`.  <!-- SOMA_915_RECORRIDO_TOPE -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

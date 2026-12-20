@@ -1022,9 +1022,64 @@ static int estado_guarda_en(int ranura)
 static int g_rec_on = 1; static uint32_t g_rec_k;
 static uint8_t *volatile g_rec_buf; static uint32_t g_rec_n; static char g_rec_ruta[64], g_rec_rix[64]; static uint8_t g_rec_sig; static volatile int g_rec_ocupado;
 static uint32_t g_rec_hechas;                                            /* en esta sesion (para megadrive recorrido) */
+/* SOMA_915_RECORRIDO_TOPE: las partidas del recorrido no crecen sin fin. Eran hasta 32 por juego y nadie las borraba; la memoria de
+ * archivos de SOMA (RamFS/SOMAFS) tiene 256 entradas, asi que con siete u ocho juegos se llenaba. Ahora:
+ *   - /etc/recorrido.lst apunta los juegos con recorrido, el ultimo jugado primero; solo se guardan los de los REC_JUEGOS ultimos:
+ *     al empezar con otro, se borran las partidas (.r00-.r31 y .rix) del que lleva mas tiempo sin jugarse;
+ *   - si aun asi la memoria de archivos esta muy llena (REC_LLENO de cada 4 entradas usadas), se borran las de los demas juegos y,
+ *     si no basta, esa partida no se guarda (g_rec_omitidas, lo dice megadrive recorrido).
+ * Las tuyas (.e0-.e9, la SRAM) nunca se tocan. Lo hace el hilo que escribe (rec_escribe), no el de la partida. */
+#define REC_JUEGOS 3
+#ifndef FS_MAX_FILES
+#define FS_MAX_FILES 256                                               /* (las pruebas del anfitrion no traen fs.h) */
+#endif
+#define REC_LISTA  "/etc/recorrido.lst"
+static char g_rec_juego[64];                                           /* "/md/Sonic": la partida que se escribe (sin la extension) */
+static uint32_t g_rec_omitidas, g_rec_borradas;
+static void rec_borra_juego(const char *j)
+{
+    for (uint32_t k = 0; k < REC_N; k++) {
+        char r[72]; r[0] = 0; cat(r, j, sizeof r); char e[5] = ".r00"; e[2] = (char)('0' + k / 10u); e[3] = (char)('0' + k % 10u); cat(r, e, sizeof r);
+        if (vfs_delete(r) == 0) g_rec_borradas++;
+    }
+    char r[72]; r[0] = 0; cat(r, j, sizeof r); cat(r, ".rix", sizeof r); (void)vfs_delete(r);
+}
+/* pone j delante en la lista y borra las partidas de los que sobran (con solo = 1, de todos menos j). 1 si la lista cambio */
+static int rec_lista_usa(const char *j, int solo)
+{
+    static char l[REC_JUEGOS + 8][64]; int n = 0;
+    uint32_t tn = 0; char *b = vfs_read_alloc(REC_LISTA, &tn);
+    cpy(l[n++], j, 64);
+    if (b) {
+        for (char *x = b; *x; ) {
+            char *f = x; while (*f && *f != '\n') f++;
+            char c = *f; *f = 0;
+            if (x[0] == '/' && !iguales(x, j) && n < REC_JUEGOS + 8) cpy(l[n++], x, 64);
+            *f = c; x = *f ? f + 1 : f;
+        }
+    }
+    int quedan = solo ? 1 : REC_JUEGOS;
+    for (int i = quedan; i < n; i++) rec_borra_juego(l[i]);
+    if (n > quedan) n = quedan;
+    static char t[(REC_JUEGOS + 8) * 66]; t[0] = 0;
+    for (int i = 0; i < n; i++) { cat(t, l[i], sizeof t); cat(t, "\n", sizeof t); }
+    int cambio = !b || !iguales(b, t);
+    if (b) kfree(b);
+    if (cambio) (void)vfs_write(REC_LISTA, t, sl(t));
+    return cambio;
+}
+static int rec_lleno(void)
+{
+    uint32_t f = 0, by = 0, d = 0; vfs_get_stats(&f, &by, &d);
+    return f + 2u > (uint32_t)FS_MAX_FILES * 3u / 4u;
+}
 static void rec_escribe(void *a)
 {
     (void)a;
+    if (g_rec_buf && g_rec_juego[0]) {                                   /* SOMA_915_RECORRIDO_TOPE */
+        (void)rec_lista_usa(g_rec_juego, 0);
+        if (rec_lleno()) { (void)rec_lista_usa(g_rec_juego, 1); if (rec_lleno() && vfs_size(g_rec_ruta) < 0) { g_rec_omitidas++; kfree(g_rec_buf); g_rec_buf = 0; } }
+    }
     if (g_rec_buf) {
         if (vfs_write(g_rec_ruta, (const char *)g_rec_buf, g_rec_n) >= 0) { (void)vfs_write(g_rec_rix, (const char *)&g_rec_sig, 1); g_rec_hechas++; }
         kfree(g_rec_buf); g_rec_buf = 0;
@@ -1043,6 +1098,7 @@ static void rec_guarda(void)
     if (!b) return;
     char e[6] = ".r00"; e[2] = (char)('0' + g_rec_k / 10u); e[3] = (char)('0' + g_rec_k % 10u);
     nombre_guardado(g_rec_ruta, sizeof g_rec_ruta, e); nombre_guardado(g_rec_rix, sizeof g_rec_rix, ".rix");
+    nombre_guardado(g_rec_juego, sizeof g_rec_juego, "");                /* SOMA_915_RECORRIDO_TOPE */
     g_rec_k = (g_rec_k + 1u) % REC_N; g_rec_sig = (uint8_t)g_rec_k;
     g_rec_n = k; g_rec_buf = b;
     __atomic_store_n(&g_rec_ocupado, 1, __ATOMIC_RELEASE);
@@ -3080,6 +3136,10 @@ int md_cmd(const char *args, char *out, uint32_t max)
         if (r[0] == 'o' && (r[1] == 'f' || r[1] == 'n')) conf_guarda();
         put(out, max, &p, g_rec_on ? "Mientras juegas a la Mega Drive, Consolas guarda una partida cada 45 segundos de juego (las 32 \303\272ltimas, junto a las tuyas). El Deconstructor las usa para ver las fases a las que llegaste (megadrive recorrido off: no se guardan).\n"
                                    : "No se guardan partidas por el camino (megadrive recorrido on: una cada 45 segundos de juego, para el Deconstructor).\n");
+        put(out, max, &p, "Se guardan las de los 3 \303\272ltimos juegos (las de los dem\303\241s se borran solas; las tuyas, nunca).\n");   /* SOMA_915_RECORRIDO_TOPE */
+        if (g_rec_borradas || g_rec_omitidas) { char nb[160]; nb[0] = 0; cat(nb, "En esta sesi\303\263n: ", sizeof nb); num(nb, sizeof nb, (int)g_rec_borradas); cat(nb, " borradas de otros juegos", sizeof nb);
+            if (g_rec_omitidas) { cat(nb, ", ", sizeof nb); num(nb, sizeof nb, (int)g_rec_omitidas); cat(nb, " sin guardar (memoria de archivos llena)", sizeof nb); }
+            cat(nb, ".\n", sizeof nb); put(out, max, &p, nb); }
         if (g_rec_hechas) { put(out, max, &p, "Guardadas en esta sesi\303\263n: "); char nb[12]; nb[0] = 0; num(nb, sizeof nb, (int)g_rec_hechas); put(out, max, &p, nb); put(out, max, &p, ".\n"); }
         return 1;
     }

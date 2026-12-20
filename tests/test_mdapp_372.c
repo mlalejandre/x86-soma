@@ -46,6 +46,8 @@ char *vfs_read_alloc(const char *name, uint32_t *len) { int i = busca_f(name); i
 static void borra_f(const char *s) { int i = busca_f(s); if (i >= 0) { free(F[i].d); F[i] = F[--nf]; } }   /* SOMA_724 */
 int vfs_delete(const char *s) { int i = busca_f(s); if (i < 0) return -1; free(F[i].d); F[i] = F[--nf]; return 0; }   /* SOMA_732 */
 int vfs_size(const char *name) { int i = busca_f(name); return i < 0 ? -1 : (int)F[i].n; }
+static uint32_t g_stats_extra;                                             /* SOMA_915: para simular la memoria de archivos llena */
+void vfs_get_stats(uint32_t *f, uint32_t *b, uint32_t *d) { *f = (uint32_t)nf + g_stats_extra; *b = 0; *d = 0; }
 int vfs_read_at(const char *name, uint64_t off, void *buf, uint32_t n);   /* SOMA_692_NEOGEO: las ROM grandes se leen a trozos */
 int vfs_read_at(const char *name, uint64_t off, void *buf, uint32_t n) { int i = busca_f(name); if (i < 0 || off > F[i].n) return -1; uint32_t k = F[i].n - (uint32_t)off < n ? F[i].n - (uint32_t)off : n; memcpy(buf, F[i].d + off, k); return (int)k; }
 struct tcb; typedef void (*thread_func_t)(void *);
@@ -349,6 +351,37 @@ int main(int argc, char **argv)
         b = vfs_read_alloc("/etc/consolas.conf", &n); CK(b && strstr(b, "ATAR 1\n") && strstr(b, "RECORRIDO 0\n"), "SOMA_913: atar on se guarda"); free(b);
         vfs_write("/etc/consolas.conf", "", 0);                                    /* lo demas de la prueba, con todo de fabrica */
         g_atar = 1; g_rec_on = 1; g_filtro = 0; g_ng_modo = 0; g_conf_listo = 0;
+    }
+    {   /* SOMA_915_RECORRIDO_TOPE: solo las partidas del recorrido de los 3 ultimos juegos; con la memoria de archivos llena, menos */
+        static const char *const J[4] = { "/md/A", "/md/B", "/md/C", "/md/D" };
+        for (int j = 0; j < 4; j++) for (int k = 0; k < 3; k++) { char r[40]; snprintf(r, sizeof r, "%s.r%02d", J[j], k); vfs_write(r, "x", 1); }
+        for (int j = 0; j < 4; j++) { char r[40]; snprintf(r, sizeof r, "%s.rix", J[j]); vfs_write(r, "\3", 1); snprintf(r, sizeof r, "%s.e0", J[j]); vfs_write(r, "mia", 3); }
+        for (int j = 0; j < 4; j++) (void)rec_lista_usa(J[j], 0);
+        uint32_t n = 0; char *b = vfs_read_alloc(REC_LISTA, &n);
+        CK(b && !strcmp(b, "/md/D\n/md/C\n/md/B\n"), "SOMA_915: la lista, el ultimo jugado primero y solo 3");
+        free(b);
+        CK(vfs_size("/md/A.r00") < 0 && vfs_size("/md/A.r02") < 0 && vfs_size("/md/A.rix") < 0 && vfs_size("/md/A.e0") == 3, "SOMA_915: las del cuarto juego se borran, la tuya (.e0) no");
+        CK(vfs_size("/md/B.r02") == 1 && vfs_size("/md/D.r00") == 1, "SOMA_915: las de los 3 ultimos se quedan");
+        CK(rec_lista_usa("/md/D", 0) == 0, "SOMA_915: volver a jugar al primero no cambia nada");
+        (void)rec_lista_usa("/md/B", 0); b = vfs_read_alloc(REC_LISTA, &n);
+        CK(b && !strcmp(b, "/md/B\n/md/D\n/md/C\n") && vfs_size("/md/C.r00") == 1, "SOMA_915: jugar a uno de la lista lo pone delante sin borrar nada");
+        free(b);
+        /* la memoria de archivos casi llena: se borran las de los demas; si no basta, esa partida no se guarda */
+        g_stats_extra = FS_MAX_FILES;
+        snprintf(g_rec_juego, sizeof g_rec_juego, "/md/B"); snprintf(g_rec_ruta, sizeof g_rec_ruta, "/md/B.r05"); snprintf(g_rec_rix, sizeof g_rec_rix, "/md/B.rix");
+        g_rec_buf = kmalloc(4); memcpy(g_rec_buf, "est", 4); g_rec_n = 4; g_rec_sig = 6; g_rec_ocupado = 1;
+        rec_escribe(0);
+        CK(vfs_size("/md/C.r00") < 0 && vfs_size("/md/D.r01") < 0 && vfs_size("/md/B.r00") == 1, "SOMA_915: llena, se borran las de los demas juegos");
+        CK(vfs_size("/md/B.r05") < 0 && g_rec_omitidas == 1 && !g_rec_buf && !g_rec_ocupado, "SOMA_915: y si no basta, esa no se guarda");
+        g_stats_extra = 0;
+        g_rec_buf = kmalloc(4); memcpy(g_rec_buf, "est", 4); g_rec_n = 4; g_rec_ocupado = 1;
+        rec_escribe(0);
+        CK(vfs_size("/md/B.r05") == 4, "SOMA_915: con sitio, se guarda");
+        char o[1024]; o[0] = 0; (void)md_cmd("recorrido", o, sizeof o);
+        CK(strstr(o, "3 \303\272ltimos juegos") && strstr(o, "sin guardar (memoria de archivos llena)"), "SOMA_915: megadrive recorrido lo dice");
+        for (int j = 0; j < 4; j++) { char r[40]; for (int k = 0; k < 6; k++) { snprintf(r, sizeof r, "%s.r%02d", J[j], k); vfs_delete(r); }
+            snprintf(r, sizeof r, "%s.rix", J[j]); vfs_delete(r); snprintf(r, sizeof r, "%s.e0", J[j]); vfs_delete(r); }
+        vfs_delete(REC_LISTA); g_rec_juego[0] = 0; g_rec_omitidas = g_rec_borradas = g_rec_hechas = 0;
     }
     md_app_init();
     {   /* SOMA_903_MEDIR_VOLCADO: megadrive medir lleva al informe el tamano de la imagen, la pantalla y lo del barrido */

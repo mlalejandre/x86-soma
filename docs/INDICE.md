@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-728 documentos.
+729 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 915 | [Tope para las partidas del recorrido](PARCHE_915_RECORRIDO_TOPE.md) |
 | 914 | [megadrive medir ya no marca tirones que no se ven](PARCHE_914_MEDIR_VISTOS.md) |
 | 913 | [Agrupar, vista previa, atar y recorrido se guardan](PARCHE_913_CONF_GUARDA.md) |
 | 912 | [Las pruebas que fallaban a ratos](PARCHE_912_PRUEBAS_QUIETAS.md) |

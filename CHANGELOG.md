@@ -6,6 +6,14 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_915_RECORRIDO_TOPE -->
+### Las partidas del recorrido ya no llenan la memoria de archivos (915)
+- Eran hasta 32 por juego y nadie las borraba; la memoria de archivos de SOMA tiene 256 entradas. Ahora solo se guardan las de
+  los 3 últimos juegos (`/etc/recorrido.lst`): al empezar con otro, se borran las del que lleva más tiempo sin jugarse. Si aun así
+  la memoria de archivos está casi llena (3/4), se borran las de los demás y, si no basta, esa partida no se guarda.
+- Tus partidas (`.e0`-`.e9`) y la memoria del cartucho nunca se tocan. `megadrive recorrido` dice cuántas se borraron o no se
+  guardaron. Pruebas en `test_mdapp_372`. Detalle: `docs/PARCHE_915_RECORRIDO_TOPE.md`.
+
 <!-- SOMA_914_MEDIR_VISTOS -->
 ### megadrive medir ya no marca tirones que no se ven (914)
 - Con el barrido leído (el T480s), el escritorio espera al retrazado para enseñar cada cuadro, así que la hora a la que recoge un
