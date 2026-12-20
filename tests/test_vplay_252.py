@@ -105,15 +105,23 @@ def compilar():
         src, obj, fl = t
         if os.path.exists(obj) and os.path.getmtime(obj) >= max(os.path.getmtime(src), cab if src.startswith(V) else 0, cfg if src.startswith(VX) else 0):
             return None
-        r = run([CC] + fl + ["-c", src, "-o", obj])
-        return None if r.returncode == 0 else "%s:\n%s" % (src, r.stdout.decode("utf-8", "replace")[-1500:])
+        tmp = obj + ".%d.tmp" % os.getpid()               # SOMA_912_PRUEBAS_QUIETAS: un .o a medias (prueba cortada) nunca parece hecho
+        r = run([CC] + fl + ["-c", src, "-o", tmp])
+        if r.returncode == 0:
+            os.replace(tmp, obj)
+            return None
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        return "%s:\n%s" % (src, r.stdout.decode("utf-8", "replace")[-1500:])
     with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 2) as ex:
         errores = [e for e in ex.map(uno, trabajos) if e]
     if errores:
         print("[vplay_252] FALLO al compilar:\n" + "\n".join(errores[:3]))
         return None
     exe = os.path.join(OUT, "vplay_host")
-    r = run([CC, "-O2", "-g", "-Wall", "-Wextra", "-Werror", os.path.join(RAIZ, "tests", "vplay_host_252.c")] + [t[1] for t in trabajos] + ["-lm", "-o", exe])
+    r = run([CC, "-O2", "-g", "-Wall", "-Wextra", "-Werror", os.path.join(RAIZ, "tests", "vplay_host_252.c")] + [t[1] for t in trabajos] + ["-lm", "-o", exe + ".tmp"])
+    if r.returncode == 0:
+        os.replace(exe + ".tmp", exe)                     # SOMA_912_PRUEBAS_QUIETAS
     if r.returncode != 0:
         print("[vplay_252] FALLO al enlazar:\n" + r.stdout.decode("utf-8", "replace")[-2500:])
         return None
@@ -142,15 +150,17 @@ def videos():
     for nombre, r in recetas.items():
         p = os.path.join(OUT, nombre + ".mp4")
         if not os.path.exists(p):
-            if run(base + r + [p]).returncode != 0:
+            if run(base + r + [p + ".tmp.mp4"]).returncode != 0:   # SOMA_912_PRUEBAS_QUIETAS: un video a medias nunca parece hecho
                 return None
+            os.replace(p + ".tmp.mp4", p)
         out[nombre] = p
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import mp4_intercala_897
     for nombre, ret in (("audiofinal", None), ("audiotarde", 12.0)):
         p = os.path.join(OUT, nombre + "_897.mp4")
         if not os.path.exists(p):
-            mp4_intercala_897.reordena(out["grab897"], p, ret)
+            mp4_intercala_897.reordena(out["grab897"], p + ".tmp.mp4", ret)
+            os.replace(p + ".tmp.mp4", p)                 # SOMA_912_PRUEBAS_QUIETAS
         out[nombre] = p
     return out
 
@@ -252,6 +262,15 @@ def fotogramas_622(exe, vs):
 
 
 def main():
+    # SOMA_912_PRUEBAS_QUIETAS: dos pasadas a la vez (make test-rapido y github_check, o dos make) compilaban y generaban los videos
+    # en la misma carpeta y una leia los .o o los .mp4 a medias de la otra. Una pasada cada vez: la segunda espera a la primera.
+    os.makedirs(OUT, exist_ok=True)
+    cerrojo = open(os.path.join(OUT, ".cerrojo"), "w")
+    try:
+        import fcntl
+        fcntl.flock(cerrojo, fcntl.LOCK_EX)
+    except ImportError:
+        pass
     exe = compilar()
     if not exe:
         return 1

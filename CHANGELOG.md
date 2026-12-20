@@ -6,6 +6,15 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_912_PRUEBAS_QUIETAS -->
+### Las pruebas que fallaban a ratos con la máquina cargada (912)
+- `fault-check` repite una vez un escenario si solo falla algo de reloj: los dos `ticker` de exec-elf que no llegan a turnarse
+  (el segundo `exec` tarda en llegar por la consola serie) o huecos de audio del reproductor (media, media GUI, vídeo). Un fallo
+  de verdad no se repite, y si al repetir falla otra vez, falla.
+- `test_vplay_252`: dos pasadas a la vez (test-rapido y github_check) compilaban y generaban los vídeos en la misma carpeta y una
+  leía lo de la otra a medias. Ahora una pasada cada vez (cerrojo) y los `.o`, el ejecutable y los vídeos se escriben aparte y se
+  renombran. Prueba: `test_pruebas_quietas_912`. Detalle: `docs/PARCHE_912_PRUEBAS_QUIETAS.md`.
+
 <!-- SOMA_911_APLICAR_CONTENIDO -->
 ### aplicarparches.py decide por el contenido de cada parche y ya no borra nada (911)
 - Un parche se da por aplicado solo si su contenido ya está (mismo `git patch-id` que un commit, o el cambio ya está en el código),

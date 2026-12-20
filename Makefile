@@ -1476,6 +1476,7 @@ test:
 	python3 tests/test_yt_service_251.py
 	./build/tests/test_mp4_252
 	./build/tests/test_yt_inner_252
+	@echo "[prueba] test_pruebas_quietas_912"; python3 tests/test_pruebas_quietas_912.py   # SOMA_912_PRUEBAS_QUIETAS: fault_check repite lo de reloj; vplay una pasada cada vez
 	@echo "[prueba] test_vplay_252"; if HOST_CC="$(HOST_CC)" python3 tests/test_vplay_252.py; then :; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_vplay_252: libavc (intrinsecas SSE) no compila en este equipo ($(HOST_SO) $(HOST_MACHINE)); solo se exige en Linux x86_64: SE OMITE"; fi   # SOMA_267_DISCOS
 	@echo "[prueba] test_video_simd_863"; HOST_CC="$(HOST_CC)" python3 tests/test_video_simd_863.py   # SOMA_863_VIDEO_SIMD: SSE4.2/AVX2 dan la misma imagen que C, y cuanto mas rapido (fuera de x86_64 se omite)
 	@echo "[prueba] test_video_hilos_864"; HOST_CC="$(HOST_CC)" python3 tests/test_video_hilos_864.py   # SOMA_864_VIDEO_HILOS: H.265 en varios nucleos, misma imagen (fuera de x86_64 se omite)

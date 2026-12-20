@@ -1311,6 +1311,12 @@ def scenario_deadlock(root, qemu, td) -> list:
     return fails
 
 
+def de_reloj(f: str) -> bool:
+    """SOMA_912_PRUEBAS_QUIETAS: fallos que dependen del reloj de la maquina (QEMU sin KVM y otras pruebas a la vez)."""
+    return (f.startswith("captura") or f.startswith("los dos procesos no se turnan")
+            or re.fullmatch(r"(GUI: |AVI: )?\d+ huecos de audio( durante el video| con la GUI animandose)?", f) is not None)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", type=Path, default=Path.cwd())
@@ -1335,7 +1341,11 @@ def main() -> int:
                 # Reintento unico SOLO si falla unicamente la captura de audio. El QEMU 8.2 que sirve el HDA emulado pierde a veces
                 # (~1 de cada 10 ejecuciones, mas con la maquina cargada) exactamente 8192 bytes en mitad de la salida, o el final
                 # de la pista, sin que el kernel vea nada raro (0 huecos, todo alimentado, contador del DMA normal).
-                if fails and all(f.startswith("captura") for f in fails):
+                # SOMA_912_PRUEBAS_QUIETAS: y tambien si solo falla algo de RELOJ con la maquina cargada (se vieron fallar y pasar sin
+                # cambiar nada): los dos ticker que no llegan a turnarse porque el segundo «exec» tarda en llegar por la consola
+                # serie, o huecos de audio del reproductor mientras la GUI se anima. Un fallo de verdad (cuentas, imagen, panic)
+                # no se reintenta, y si al repetir vuelve a fallar, falla.
+                if fails and all(de_reloj(f) for f in fails):
                     print(f"   (reintento: {fails[0]})")
                     fails = fn(root, qemu, Path(td))
             except (BrokenPipeError, OSError) as exc:          # QEMU murio (p. ej. panic con isa-debug-exit)

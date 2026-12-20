@@ -281,7 +281,8 @@ TEMAS = {
     "video": (["src/user/vplay/*.[ch]", "src/arch/x86_64/vplay_sys.c", "src/apps/media.c", "tests/vplay_host_252.c", "tests/test_vplay_252.py",
                "tests/test_video_simd_863.py", "tests/prueba_media_579.py", "tests/test_video_hilos_864.py", "tests/test_vp9_simd_866.py", "tests/ithread_pthread_864.c",
                "tests/prueba_video_hilos_864.py", "third_party/libavc/README_SOMA.md", "third_party/libhevc/README_SOMA.md",
-               "docs/PARCHE_252_*.md", "docs/PARCHE_58[0-3]_*.md", "docs/PARCHE_86[3-6]_*.md", "src/user/vplay/pthread/pthread.h", "third_party/libvpx/README_SOMA.md"],
+               "docs/PARCHE_252_*.md", "docs/PARCHE_58[0-3]_*.md", "docs/PARCHE_86[3-6]_*.md", "src/user/vplay/pthread/pthread.h", "third_party/libvpx/README_SOMA.md",
+               "docs/PARCHE_912_PRUEBAS_QUIETAS.md", "tests/test_pruebas_quietas_912.py", "tools/fault_check.py"],   # SOMA_912_PRUEBAS_QUIETAS
               "el reproductor de video aislado: MP4/MKV/WebM, H.264, H.265, VP9, audio, rutinas SSE4.2/AVX2 y H.265 y VP9 en varios nucleos (252, 580-583, 863-865)"),
     # SOMA_862_NUCLEOS: el reparto entre los nucleos (modelo asimetrico: el 0 lleva el sistema, los demas calculan)
     "nucleos": (["src/core/smp.h", "src/core/smp_reparto.h", "src/arch/x86_64/smp.c", "src/arch/aarch64/smp.c", "src/arch/x86_64/cpupower.[ch]",
