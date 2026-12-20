@@ -232,6 +232,7 @@ static uint8_t  con_ch[CON_MAXR][CON_MAXC];
 static uint8_t  con_at[CON_MAXR][CON_MAXC];
 static uint32_t con_cols, con_rows, con_x, con_y;
 static int con_on, con_started, con_stopped;
+static int con_splash;                                         /* SOMA_923_SPLASH: el logo en pantalla; el texto se guarda sin pintar */
 static uint8_t con_attr = 7;
 static int con_esc, con_narg; static uint32_t con_arg[4];
 static char early[16384]; static uint32_t early_len;           /* lo impreso antes de poder pintar */
@@ -248,6 +249,7 @@ static inline void px_put(volatile uint8_t *row, uint32_t x, uint32_t rgb)
 }
 static void cell_draw(uint32_t cx, uint32_t cy)
 {
+    if (con_splash) return;                                    /* SOMA_923_SPLASH */
     uint8_t c = con_ch[cy][cx], a = con_at[cy][cx];
     const uint8_t *g = font_get_glyph((char)(c >= 32 && c < 127 ? c : '?'));
     uint32_t fg = con_pal[a & 15], bg = 0x000000;
@@ -270,9 +272,10 @@ static void con_redraw(void)
 static void con_clear(void)
 {
     for (uint32_t y = 0; y < con_rows; y++) for (uint32_t x = 0; x < con_cols; x++) { con_ch[y][x] = ' '; con_at[y][x] = 7; }
+    con_x = con_y = 0;
+    if (con_splash) return;                                    /* SOMA_923_SPLASH: el logo se queda */
     volatile uint8_t *base = fbp();
     for (uint32_t y = 0; y < g_fb.height; y++) { volatile uint8_t *row = base + (uint64_t)y * g_fb.pitch; for (uint32_t x = 0; x < g_fb.width; x++) px_put(row, x, 0); }
-    con_x = con_y = 0;
 }
 /* desplazamiento "a saltos" de un tercio de pantalla: se redibuja desde las celdas (solo escrituras: leer del framebuffer
  * es muy lento en hardware real) y se hace pocas veces aunque el arranque imprima cientos de lineas */
@@ -323,6 +326,59 @@ static void con_putc(char c)
     if (con_y >= con_rows) con_scroll();
 }
 
+/* ------------------------------------------------------------------ SOMA_923_SPLASH: el logo de arranque */
+/* El mismo dibujo que GRUB ensena nada mas salir de la BIOS (grub/soma_splash.tga, de tools/splash_soma.py): GRUB estira la imagen de
+ * 1920x1080 a la pantalla, asi que aqui el recuadro del logo va al mismo sitio y a la misma escala, y el resto con el color de fondo;
+ * al pasar de GRUB a SOMA no se mueve nada. splash_logo.spl: "SPL1", ancho, alto, x0, y0 (en el dibujo), ancho y alto del dibujo,
+ * el fondo (RGB y un 0), 256 colores (RGB) y luego cada fila por tramos (cuantos, color). Sin "soma.texto" en la linea de ordenes. */
+__asm__(".section .rodata\n.balign 4\n.globl splash_logo_ini\n.globl splash_logo_fin\n"
+        "splash_logo_ini:\n.incbin \"src/arch/x86_64/splash_logo.spl\"\nsplash_logo_fin:\n.previous\n");
+extern const uint8_t splash_logo_ini[], splash_logo_fin[];
+static uint32_t le16(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8; }
+static uint8_t splash_fila[1024];
+static int splash_pinta(void)
+{
+    const uint8_t *d = splash_logo_ini, *fin = splash_logo_fin;
+    if (fin - d < 20 + 768 || d[0] != 'S' || d[1] != 'P' || d[2] != 'L' || d[3] != '1') return -1;
+    uint32_t lw = le16(d + 4), lh = le16(d + 6), x0 = le16(d + 8), y0 = le16(d + 10), rw = le16(d + 12), rh = le16(d + 14);
+    if (!lw || !lh || lw > sizeof splash_fila || !rw || !rh) return -1;
+    uint32_t fondo = (uint32_t)d[16] << 16 | (uint32_t)d[17] << 8 | d[18];
+    const uint8_t *pal = d + 20, *p = pal + 768;
+    uint32_t W = g_fb.width, H = g_fb.height, hecha = 0xFFFFFFFFu;
+    volatile uint8_t *base = fbp();
+    for (uint32_t y = 0; y < H; y++) {
+        volatile uint8_t *row = base + (uint64_t)y * g_fb.pitch;
+        uint32_t ry = (uint32_t)((uint64_t)y * rh / H);         /* la fila del dibujo de 1920x1080 que cae aqui */
+        if (ry < y0 || ry >= y0 + lh) { for (uint32_t x = 0; x < W; x++) px_put(row, x, fondo); continue; }
+        uint32_t sy = ry - y0;
+        while (hecha == 0xFFFFFFFFu || hecha < sy) {            /* las filas van en orden: se descomprime hasta la que toca */
+            uint32_t x = 0;
+            while (x < lw && p + 1 < fin) { uint32_t n = p[0], v = p[1]; p += 2; while (n-- && x < lw) splash_fila[x++] = (uint8_t)v; }
+            while (x < lw) splash_fila[x++] = 0;
+            hecha = hecha == 0xFFFFFFFFu ? 0 : hecha + 1;
+        }
+        for (uint32_t x = 0; x < W; x++) {
+            uint32_t rx = (uint32_t)((uint64_t)x * rw / W);
+            uint32_t c = fondo;
+            if (rx >= x0 && rx < x0 + lw) { const uint8_t *q = pal + 3u * splash_fila[rx - x0]; c = (uint32_t)q[0] << 16 | (uint32_t)q[1] << 8 | q[2]; }
+            px_put(row, x, c);
+        }
+    }
+    return 0;
+}
+static void pinta_negro(void)
+{
+    volatile uint8_t *base = fbp();
+    for (uint32_t y = 0; y < g_fb.height; y++) { volatile uint8_t *row = base + (uint64_t)y * g_fb.pitch; for (uint32_t x = 0; x < g_fb.width; x++) px_put(row, x, 0); }
+}
+int bootfb_splash_puesto(void) { return con_splash; }
+void bootfb_splash_quita(void)
+{
+    if (!con_splash) return;
+    con_splash = 0;
+    if (con_on) { pinta_negro(); con_redraw(); }
+}
+
 void bootfb_putc(char c)
 {
     if (con_on) { con_putc(c); return; }
@@ -336,15 +392,17 @@ void bootfb_console_start(void)
     if (con_cols > CON_MAXC) con_cols = CON_MAXC;
     if (con_rows > CON_MAXR) con_rows = CON_MAXR;
     con_started = 1; con_on = 1;
+    con_splash = !bootinfo_has_option("soma.texto") && splash_pinta() == 0;   /* SOMA_923_SPLASH */
     con_clear();
     for (uint32_t i = 0; i < early_len; i++) con_putc(early[i]);
     early_len = 0;
 }
 void bootfb_console_stop(void) { con_on = 0; con_stopped = 1; }
-void bootfb_console_resume(void) { if (con_started) { con_on = 1; con_redraw(); } }
+void bootfb_console_resume(void) { if (con_started) { con_on = 1; if (con_splash) { con_splash = 0; pinta_negro(); } con_redraw(); } }
 void bootfb_console_panic(void)
 {
-    if (!con_started) { bootfb_console_start(); return; }
+    if (!con_started) { bootfb_console_start(); bootfb_splash_quita(); return; }
+    if (con_splash) { con_splash = 0; con_on = 1; con_attr = 15; pinta_negro(); con_redraw(); return; }   /* SOMA_923_SPLASH: lo de antes del panico, a la vista */
     if (!con_on) { con_on = 1; con_attr = 15; con_clear(); }
 }
 

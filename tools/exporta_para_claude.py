@@ -275,7 +275,7 @@ TEMAS = {
                 "docs/PARCHE_861_*.md"],   # SOMA_861_CI_GITHUB
                "las comprobaciones de GitHub: maquinas fijas, aviso de compilador nuevo y github_check antes de subir (640, 642, 645)"),
     "arranque": (["src/arch/x86_64/progmod.[ch]", "src/arch/x86_64/progz.[ch]", "tools/programas_mod.py", "src/arch/x86_64/pmm_core.h",
-                  "linker_x86_64.ld", "grub/grub.cfg", "grub/grub-t480s.cfg", "tests/*programas*_643*", "docs/PARCHE_64[13]_*.md"],
+                  "linker_x86_64.ld", "grub/grub.cfg", "grub/grub-t480s.cfg", "docs/PARCHE_923_SPLASH.md", "tests/test_splash_923.py", "tools/splash_soma.py", "tests/*programas*_643*", "docs/PARCHE_64[13]_*.md"],
                  "el nucleo x86_64: zona baja de 96 MiB y los programas grandes en el modulo de arranque programas.mod (641, 643)"),
     # SOMA_863_VIDEO_SIMD: el reproductor aislado (sin las bibliotecas de terceros)
     "video": (["src/user/vplay/*.[ch]", "src/arch/x86_64/vplay_sys.c", "src/apps/media.c", "tests/vplay_host_252.c", "tests/test_vplay_252.py",

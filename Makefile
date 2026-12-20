@@ -731,6 +731,7 @@ $(BUILD)/partitura_gui.o: src/apps/partitura_dibujo.inc    # SOMA_451_PARTITURAS
 $(BUILD)/jt_consolas_img.o: $(wildcard third_party/retroarch_assets/consolas/*.png)    # SOMA_739_RAPIDO: las imagenes de las consolas van con .incbin
 $(BUILD)/emu_bios_libres.o: third_party/cbios/cbios_main_msx1.rom third_party/cbios/cbios_logo_msx1.rom    # SOMA_741_CBIOS: con .incbin
 $(BUILD)/ortografia_sis.o: third_party/ortografia_es/es.aff third_party/ortografia_es/es.dic    # SOMA_454_ORTOGRAFIA: el diccionario va con .incbin
+$(BUILD)/bootfb.o: src/arch/x86_64/splash_logo.spl    # SOMA_923_SPLASH: el logo va con .incbin
 $(BUILD)/shell.o: $(wildcard src/agent/shell_*.c)    # SOMA_233_SHELL_PARTIDO: shell.c incluye sus ordenes por temas
 $(BUILD)/agent.o: $(wildcard src/agent/lcm_*.inc)    # SOMA_257_LCM: agent.c incluye el LCM (modelo y pegamento en .inc)
 $(BUILD)/agenda_core.o: src/apps/agenda_nl.inc src/apps/agenda_ics.inc    # SOMA_272_AGENDA
@@ -763,13 +764,14 @@ FORCE_FUENTES:
 ifeq ($(ARCH),x86_64)
 SOMA_MODS = $(BUILD)/programas.mod   # SOMA_643_PROGRAMAS_MODULO
 endif
-$(BUILD)/soma.iso: $(BUILD)/soma.elf grub/grub.cfg $(BUILD)/fuentes.srcfs $(SOMA_MODS)   # SOMA_492_ARRANQUE: tambien si cambia el menu de arranque
+$(BUILD)/soma.iso: $(BUILD)/soma.elf grub/grub.cfg grub/soma_splash.tga $(BUILD)/fuentes.srcfs $(SOMA_MODS)   # SOMA_492_ARRANQUE: tambien si cambia el menu de arranque
 ifeq ($(ARCH),x86_64)
 	mkdir -p $(BUILD)/isodir/boot/grub
 	cp $(BUILD)/soma.elf $(BUILD)/isodir/boot/soma.elf
 	cp $(BUILD)/fuentes.srcfs $(BUILD)/isodir/boot/fuentes.srcfs
 	cp $(BUILD)/programas.mod $(BUILD)/isodir/boot/programas.mod   # SOMA_643_PROGRAMAS_MODULO
 	cp grub/grub.cfg $(BUILD)/isodir/boot/grub/grub.cfg
+	cp grub/soma_splash.tga $(BUILD)/isodir/boot/grub/soma_splash.tga   # SOMA_923_SPLASH
 	$(GRUB_MKRESCUE) -o $@ $(BUILD)/isodir
 	$(GRUB_FILE) --is-x86-multiboot $(BUILD)/soma.elf
 	cp $@ build/soma.iso
@@ -789,6 +791,7 @@ t480s: $(BUILD)/soma.elf $(BUILD)/fuentes.srcfs $(BUILD)/programas.mod
 	cp $(BUILD)/fuentes.srcfs $(BUILD)/isodir-t480s/boot/fuentes.srcfs   # SOMA_607_FUENTES
 	cp $(BUILD)/programas.mod $(BUILD)/isodir-t480s/boot/programas.mod   # SOMA_643_PROGRAMAS_MODULO
 	cp grub/grub-t480s.cfg $(BUILD)/isodir-t480s/boot/grub/grub.cfg
+	cp grub/soma_splash.tga $(BUILD)/isodir-t480s/boot/grub/soma_splash.tga   # SOMA_923_SPLASH
 	@# SOMA_175A_T480S: firmware de la WiFi (lo descarga el parche 175A en firmware/); GRUB lo carga como modulo
 	@rm -rf $(BUILD)/isodir-t480s/boot/firmware; if [ -f firmware/iwlwifi-8265-36.ucode ]; then mkdir -p $(BUILD)/isodir-t480s/boot/firmware && cp firmware/iwlwifi-8265-36.ucode $(BUILD)/isodir-t480s/boot/firmware/ && echo "soma-t480s.iso: con el firmware WiFi iwlwifi-8265-36.ucode"; else echo "AVISO: sin firmware/iwlwifi-8265-36.ucode: la imagen no tendra WiFi (aplica el parche 175A o ejecuta: python3 tools/firmware_wifi.py)"; fi
 	@if [ -f firmware/ibt-12-16.sfi ]; then mkdir -p $(BUILD)/isodir-t480s/boot/firmware && cp firmware/ibt-12-16.sfi firmware/ibt-12-16.ddc $(BUILD)/isodir-t480s/boot/firmware/ && echo "soma-t480s.iso: con el firmware Bluetooth ibt-12-16"; fi   # SOMA_589_BLUETOOTH
@@ -807,8 +810,8 @@ t480s-usb: $(BUILD)/soma.elf $(BUILD)/fuentes.srcfs $(BUILD)/programas.mod
 	mkdir -p build/usb/EFI/BOOT
 	@# SOMA_175B: el firmware de la WiFi tambien va dentro del BOOTX64.EFI (antes solo iba en la ISO y el pendrive no lo tenia)
 	$(GRUB_MKSTANDALONE) -O x86_64-efi -o build/usb/EFI/BOOT/BOOTX64.EFI \
-	  --modules="part_gpt part_msdos fat multiboot2 all_video gfxterm efi_gop normal test search search_fs_file loadenv chain echo sleep" \
-	  "boot/grub/grub.cfg=grub/grub-t480s.cfg" "boot/soma.elf=$(BUILD)/soma.elf" "boot/fuentes.srcfs=$(BUILD)/fuentes.srcfs" \
+	  --modules="part_gpt part_msdos fat multiboot2 all_video gfxterm efi_gop normal test search search_fs_file loadenv chain echo sleep gfxterm_background tga" \
+	  "boot/grub/grub.cfg=grub/grub-t480s.cfg" "boot/grub/soma_splash.tga=grub/soma_splash.tga" "boot/soma.elf=$(BUILD)/soma.elf" "boot/fuentes.srcfs=$(BUILD)/fuentes.srcfs" \
 	  "boot/programas.mod=$(BUILD)/programas.mod" \
 	  $$(if [ -f firmware/iwlwifi-8265-36.ucode ]; then echo "boot/firmware/iwlwifi-8265-36.ucode=firmware/iwlwifi-8265-36.ucode"; fi) \
 	  $$(if [ -f firmware/ibt-12-16.sfi ]; then echo "boot/firmware/ibt-12-16.sfi=firmware/ibt-12-16.sfi boot/firmware/ibt-12-16.ddc=firmware/ibt-12-16.ddc"; fi)
@@ -1579,6 +1582,7 @@ test:
 	@echo "[prueba] test_cola_496"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent tests/test_cola_496.c src/agent/cola.c -o build/tests/test_cola_496 && ./build/tests/test_cola_496   # SOMA_496_COLA
 	@echo "[prueba] test_pantalla_497"; $(HOST_CC) $(TEST_CFLAGS) -O1 -Isrc/agent tests/test_pantalla_497.c src/agent/agent_ruta.c -o build/tests/test_pantalla_497 && ./build/tests/test_pantalla_497   # SOMA_497_PANTALLA
 	@echo "[prueba] test_arranque_492"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_arranque_492.c -o build/tests/test_arranque_492 && ./build/tests/test_arranque_492 && python3 tests/test_grub_492.py   # SOMA_492_ARRANQUE: escritorio, terminal o a prueba de fallos (menu de GRUB)
+	@echo "[prueba] test_splash_923"; python3 tests/test_splash_923.py   # SOMA_923_SPLASH: el logo de arranque (GRUB y nucleo) y la tecla m
 	@echo "[prueba] test_perfil_539"; python3 tests/test_perfil_539.py   # SOMA_539_MEDIDA_BASE: el analisis de tools/perfil_reposo.py (la medida en QEMU es make perf-check)
 	@echo "[prueba] test_pixeles_544"; python3 tests/test_pixeles_544.py   # SOMA_544_PIXELES_IGUALES: la comparacion de tools/pixeles_iguales.py (las capturas en QEMU son make pixeles-ref / pixeles-check)
 	@echo "[prueba] fuzz_web_541"; if make --no-print-directory HOST_CC="$(HOST_CC)" fuzz-web FUZZ_ITERS=400 FUZZ_SEED=541; then :; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== fuzz_web_541: no compila o no pasa en este equipo ($(HOST_SO) $(HOST_MACHINE)); solo se exige en Linux x86_64: SE OMITE"; fi   # SOMA_541_FUZZ_WEB_ENLAZA: el fuzzer de HTML/CSS/maquetacion no enlazaba desde el 526 y nadie lo vio

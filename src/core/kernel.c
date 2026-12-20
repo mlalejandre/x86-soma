@@ -510,6 +510,7 @@ static void start_desktop(void)
     if (arranque_modo() & ARRANQUE_TERMINAL) {          /* SOMA_492_ARRANQUE: "SOMA - Terminal" en el menu de GRUB */
         /* lo que los hilos del arranque escriben al terminar (la prueba de la IA, el informe) no se mezcla con la terminal: se
          * espera a que el arranque se de por bueno (unos 7 s, como mucho 12) y se deja la pantalla limpia */
+        bootfb_splash_quita();                           /* SOMA_923_SPLASH: el logo deja paso a la terminal */
         kprint("\nPreparando la terminal de SOMA...\n");
         for (int w = 0; w < 240 && bootdiag_in_boot(); ++w) thread_sleep(50);
         thread_sleep(200);

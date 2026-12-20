@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_923_SPLASH -->
+### El logo de SOMA al arrancar; el menú de GRUB, con la tecla m (923)
+- Nada más salir de la BIOS, el logo de SOMA (el orbe y «SOMA»), y sigue hasta el escritorio: GRUB lo pone antes de nada y el
+  núcleo lo repinta igual, sin saltos ni texto. El menú de GRUB ya no sale solo: con la tecla m (o Esc) en los 2 primeros
+  segundos. La terminal del menú, un pánico o `soma.texto` enseñan el texto de siempre. Prueba: `test_splash_923`.
+  Detalle: `docs/PARCHE_923_SPLASH.md`.
+
 <!-- SOMA_922_Z80_VENTANA -->
 ### Sonido en el Spider-Man del 32X (922)
 - Los juegos de 32X con el controlador de sonido estándar de Sega (el Spider-Man, entre otros) leen la música desde el Z80 por el

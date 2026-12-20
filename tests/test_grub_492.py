@@ -24,7 +24,7 @@ def entradas(t):
 for nombre, mb in (("grub/grub.cfg", "multiboot "), ("grub/grub-t480s.cfg", "multiboot2 ")):
     t = (R / nombre).read_text()
     # SOMA_586_ACTUALIZA_SEGURA: "Version anterior" solo aparece tras una actualizacion (dentro de un if) y encadena la EFI de antes
-    e = [x for x in entradas(t) if not x[0].startswith("SOMA - Version anterior")]
+    e = [x for x in entradas(t) if not x[0].startswith("SOMA - Version anterior") and not x[0].startswith("Menu de arranque")]   # SOMA_923: la del menu (tecla m)
     top = [x for x in e if x[2] == 0]
     ck(len(top) == 3, f"{nombre}: tres entradas principales ({len(top)})")
     ck([x[0] for x in top] == ["SOMA - Escritorio", "SOMA - Terminal (modo texto)", "SOMA - Modo a prueba de fallos"], f"{nombre}: escritorio, terminal y a prueba de fallos, en ese orden")
@@ -39,7 +39,7 @@ ant = (R / "grub/grub-t480s.cfg").read_text()
 ck(re.search(r'if \[ -n "\$soma_ant" \]; then\n\s+menuentry "SOMA - Version anterior[^{]*\{[^}]*chainloader \$soma_ant', ant) is not None,
    "pendrive: la version anterior solo si la hay, y encadenando su EFI (SOMA_586)")
 qemu = (R / "grub/grub.cfg").read_text()
-ck(re.search(r"^set timeout=[1-9]$", qemu, re.M) is not None and "timeout_style=menu" in qemu, "QEMU: el menu se ve unos segundos")
+ck(re.search(r"^\s*set timeout=[1-9]$", qemu, re.M) is not None and "timeout_style=hidden" in qemu and "--hotkey=m" in qemu, "QEMU: el logo unos segundos; el menu con la tecla m (SOMA_923_SPLASH)")
 ck('smbios --type 1 --get-string 7 --set soma_serie' in qemu and '"$soma_serie" = "soma-auto"' in qemu, "QEMU: las pruebas automaticas no esperan")
 # SOMA_543_RAM_MINIMA: si el nucleo no carga (poca RAM), el menu de QEMU lo explica y no intenta arrancar
 ck("function soma_no_carga" in qemu and "64 MiB" in qemu and "terminal_output --append serial" in qemu, "QEMU: mensaje de carga fallida, tambien por la serie")
