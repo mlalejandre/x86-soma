@@ -76,6 +76,7 @@ void font_draw_string(uint32_t x, uint32_t y, const char *s, uint32_t c, int sc)
 void fb_draw_glyph8(int32_t x, int32_t y, const uint8_t *g, uint32_t fg, int sc) { (void)x; (void)y; (void)g; (void)fg; (void)sc; }
 
 #include "../src/apps/doc_gui.c"          /* incluida: la prueba pulsa las zonas de verdad (g_hit) y mira el estado */
+void selector_prueba_pon(struct selector *s, const char *ruta);   /* SOMA_926_SELECTOR: tests/stubs_selector.c (elegir en el cuadro) */
 
 static int fails, checks;
 #define CK(c, m) do { checks++; if (!(c)) { fails++; printf("FALLO %d: %s\n", __LINE__, m); } } while (0)
@@ -155,11 +156,9 @@ int main(int argc, char **argv)
     CK(D() && g_z == 100, "ventana al 100 %");
     teclea("Texto antes ");
     /* el boton Imagen: la barra con las imagenes que hay */
-    CK(boton_(B_IMAGEN) && g_barra == BA_IMAGEN && g_nsug >= 2, "el boton Imagen abre la barra con las imagenes de la carpeta");
-    { int hay = 0; for (int i = 0; i < g_nsug; i++) if (strstr(g_sug[i], "foto.png")) hay = 1; CK(hay, "foto.png, entre ellas"); }
+    CK(boton_(B_IMAGEN) && selector_activo(&g_sel) && g_sel.modo == SEL_ABRIR && sel_ext_vale("foto.png", g_sel.ext, g_sel.next) && !sel_ext_vale("nota.txt", g_sel.ext, g_sel.next), "el boton Imagen abre el cuadro comun con las imagenes (SOMA_926)");
     foto("445_01_barra");
-    int s = -1; for (int i = 0; i < g_nsug; i++) if (strstr(g_sug[i], "foto.png")) s = i;
-    CK(s >= 0 && pulsa(H_SUG, s), "un clic en ella");
+    selector_prueba_pon(&g_sel, "/usuario/Documentos/foto.png"); tecla(13);
     CK(!g_barra && D()->nimg == 1 && img_en_cur() < 0 && g_cur.o == 15 && D()->img[0].ancho == 4500 && D()->img[0].alto == 3000, "insertada en el cursor (que queda detras), a 96 ppp (300 px = 4500 twips)");
     teclea(" y despues.");
     CK(!strncmp(D()->p[0].t, "Texto antes ", 12) && dc_img_en(&D()->p[0], 12) == 1 && !strcmp(D()->p[0].t + 15, " y despues."), "escribir sigue detras de ella");
@@ -198,11 +197,11 @@ int main(int argc, char **argv)
     /* una grande: al ancho del texto; lo que no es una imagen */
     tecla(13);
     CK(boton_(B_IMAGEN), "otra");
-    tf_set(&g_tbarra, "/usuario/Documentos/panorama.png"); tecla(13);
+    selector_prueba_pon(&g_sel, "/usuario/Documentos/panorama.png"); tecla(13);
     CK(D()->nimg == 3 && D()->img[2].ancho == ancho_texto_tw() && D()->img[2].alto == ancho_texto_tw() / 2, "una de 2000 px: al ancho del texto, con su proporcion");
-    { uint32_t ni = D()->nimg; CK(boton_(B_IMAGEN), "y otra"); tf_set(&g_tbarra, "/usuario/Documentos/nota.png"); tecla(13);
-      CK(D()->nimg == ni && g_msg_err && g_barra == BA_IMAGEN, "lo que no es una imagen: un aviso, y nada mas");
-      tf_set(&g_tbarra, "/usuario/Documentos/no-existe.png"); tecla(13); CK(D()->nimg == ni && g_msg_err, "una que no esta, tampoco");
+    { uint32_t ni = D()->nimg; CK(boton_(B_IMAGEN), "y otra"); selector_prueba_pon(&g_sel, "/usuario/Documentos/nota.png"); tecla(13);
+      CK(D()->nimg == ni && g_msg_err, "lo que no es una imagen: un aviso, y nada mas");
+      boton_(B_IMAGEN); selector_prueba_pon(&g_sel, "/usuario/Documentos/no-existe.png"); tecla(13); CK(D()->nimg == ni && g_msg_err, "una que no esta, tampoco");
       tecla(27); }
     pinta(); foto("445_04_varias");
     /* el PDF */
@@ -213,7 +212,7 @@ int main(int argc, char **argv)
     struct dc_doc copia; CK(dc_copia(&copia, DM()) == 0, "copia");
     for (int v = 0; v < 2; v++) {
         const char *r = v ? "/usuario/Documentos/fotos.docx" : "/usuario/Documentos/fotos.odt";
-        CK(menu(B_ARCHIVO, A_GUARDAR_COMO), "guardar como"); tf_set(&g_tbarra, r); tecla(13);
+        CK(menu(B_ARCHIVO, A_GUARDAR_COMO), "guardar como"); selector_prueba_pon(&g_sel, r); tecla(13);
         char m[200]; int k = doc_abre(r, m, sizeof m); if (k == g_doc) { doc_cierra(k); k = doc_abre(r, m, sizeof m); }
         CK(k >= 0, m); if (k < 0) continue;
         struct dc_doc *e = doc_doc(k); dc_img_limpia(&copia);

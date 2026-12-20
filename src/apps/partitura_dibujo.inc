@@ -755,6 +755,7 @@ void partitura_gui_render(uint32_t ux, uint32_t uy, uint32_t uw, uint32_t uh, in
     if (g_cambiada || g_ruta[0]) { const char *r = g_ruta[0] ? g_ruta : "sin guardar"; char t[200] = ""; s_cat(t, r, sizeof t); if (g_cambiada && g_ruta[0]) s_cat(t, " \342\200\242", sizeof t); int ww = tw(t, 11, 0); tx(x + w - 12 - ww, fy, PIE_H, t, 11, C_FAINT, 0); }
     if (g_barra) pinta_barra(x, y + h - PIE_H - BAR_H, w);
     pinta_desplegable(y, h);
+    if (selector_activo(&g_sel)) selector_dibuja(&g_sel, x, y, w, h, g_hx, g_hy);   /* SOMA_926_SELECTOR */
 }
 
 /* ------------------------------------------------------------------------------------------------ raton */
@@ -764,6 +765,7 @@ int partitura_gui_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32
     (void)wx; (void)ww; (void)wh;
     int r = 0;
     if (mx != g_hx || my != g_hy) { g_hx = mx; g_hy = my; r = 1; }
+    if (selector_activo(&g_sel)) { (void)held; (void)rclick; if (wheel) { selector_rueda(&g_sel, -wheel); r = 1; } if (r) g_ver++; return r; }   /* SOMA_926_SELECTOR */
     if (wheel && g_menu < 0) { g_scroll -= wheel * g_sp * 4; if (g_scroll < 0) g_scroll = 0; r = 1; }
     if (held && g_arrastra_scroll >= 0 && g_vh > 0) {
         int32_t total = g_alto + 24, maxs = total - g_vh; if (maxs < 0) maxs = 0;
@@ -782,6 +784,7 @@ int partitura_gui_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32
     (void)wx; (void)ww; (void)wh;
     partitura_gui_init(); g_ver++;
     g_hx = mx; g_hy = my;
+    if (selector_activo(&g_sel)) { (void)sel_fin_pt(selector_clic(&g_sel, mx, my)); return 1; }   /* SOMA_926_SELECTOR */
     for (int i = g_nz - 1; i >= 0; i--) {
         struct zona *z = &g_z[i];
         if (!dentro(mx, my, z->x, z->y, z->w, z->h)) continue;

@@ -45,6 +45,7 @@ void fb_fill_rounded_rect(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r,
 void fb_stroke_rrect_aa(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, uint32_t argb) { (void)r; fb_fill_rect_alpha(x, y, w, 1, argb); fb_fill_rect_alpha(x, y + h - 1, w, 1, argb); fb_fill_rect_alpha(x, y, 1, h, argb); fb_fill_rect_alpha(x + w - 1, y, 1, h, argb); }
 void font_draw_string(uint32_t x, uint32_t y, const char *s, uint32_t c, int sc) { (void)x; (void)y; (void)s; (void)c; (void)sc; }
 #include "../src/apps/m3d_gui.c"
+void selector_prueba_pon(struct selector *s, const char *ruta);   /* SOMA_926_SELECTOR: tests/stubs_selector.c (elegir en el cuadro) */
 
 /* ---------------------------------------------------------------- el modelo de mentira */
 static const char *g_resp[4]; static int g_nresp, g_llamadas; static char g_ultima[8000];
@@ -352,15 +353,15 @@ static void prueba_ventana(void)
     /* copiar la pieza elegida y pegarla en la barra */
     CHECK(m3d_gui_clip_op(CLIP_OP_COPY) == 1 && !strncmp(g_clip, "cubo encimera pos=", 18));
     /* guardar (sin ruta: en Proyectos/Modelos 3D con el titulo), exportar, abrir */
-    CHECK(pulsa(A_GUARDAR, 0)); CHECK(g_barra == BM_GUARDAR && !strcmp(g_campo, "/usuario/Proyectos/Modelos 3D/Mesa.s3d"));
+    CHECK(pulsa(A_GUARDAR, 0)); CHECK(selector_activo(&g_selec) && g_selec.modo == SEL_GUARDAR && !strcmp(g_selec.carpeta, "/usuario/Proyectos/Modelos 3D") && !strcmp(g_selec.nombre, "Mesa.s3d"));   /* SOMA_926: el cuadro comun */
     m3d_gui_key('\n'); CHECK(busca("/usuario/Proyectos/Modelos 3D/Mesa.s3d") && !g_cambiada && !strcmp(g_ruta, "/usuario/Proyectos/Modelos 3D/Mesa.s3d"));
-    CHECK(pulsa(A_OBJ, 0)); CHECK(!strcmp(g_campo, "/usuario/Proyectos/Modelos 3D/Mesa.obj")); m3d_gui_key('\n');
+    CHECK(pulsa(A_OBJ, 0)); CHECK(selector_activo(&g_selec) && !strcmp(g_selec.nombre, "Mesa.obj")); m3d_gui_key('\n');
     CHECK(busca("/usuario/Proyectos/Modelos 3D/Mesa.obj") && busca("/usuario/Proyectos/Modelos 3D/Mesa.mtl"));
     CHECK(strstr(busca("/usuario/Proyectos/Modelos 3D/Mesa.obj")->d, "mtllib Mesa.mtl"));
     CHECK(pulsa(A_STL, 0)); m3d_gui_key('\n'); CHECK(busca("/usuario/Proyectos/Modelos 3D/Mesa.stl"));
     CHECK(pulsa(A_NUEVO, 0)); CHECK(g_E->n == 0 && !g_ruta[0]);
-    CHECK(pulsa(A_ABRIR, 0)); CHECK(g_barra == BM_ABRIR);
-    tf_set(&g_tf, "/usuario/Proyectos/Modelos 3D/Mesa.s3d"); m3d_gui_key('\n');
+    CHECK(pulsa(A_ABRIR, 0)); CHECK(selector_activo(&g_selec) && g_selec.modo == SEL_ABRIR);
+    selector_prueba_pon(&g_selec, "/usuario/Proyectos/Modelos 3D/Mesa.s3d"); m3d_gui_key('\n');
     CHECK(g_E->n == 10 && !strcmp(g_E->o[0].nombre, "encimera") && strstr(g_msg, "Abierto") && g_barra == BM_IA);
     m3d_gui_abre("/usuario/Proyectos/Modelos 3D/Mesa.obj"); CHECK(g_E->n == 11 && g_E->o[10].tipo == M3D_MALLA && g_sel == 10 && strstr(g_msg, "Importado"));
     m3d_gui_abre("/usuario/no-existe.s3d"); CHECK(g_msg_err && strstr(g_msg, "No encuentro") && g_E->n == 11);

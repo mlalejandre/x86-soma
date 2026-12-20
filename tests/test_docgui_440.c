@@ -76,6 +76,7 @@ void font_draw_string(uint32_t x, uint32_t y, const char *s, uint32_t c, int sc)
 void fb_draw_glyph8(int32_t x, int32_t y, const uint8_t *g, uint32_t fg, int sc) { (void)x; (void)y; (void)g; (void)fg; (void)sc; }
 
 #include "../src/apps/doc_gui.c"          /* incluida: la prueba pulsa las zonas de verdad (g_hit) y mira el estado */
+void selector_prueba_pon(struct selector *s, const char *ruta);   /* SOMA_926_SELECTOR: tests/stubs_selector.c (elegir en el cuadro) */
 
 static int fails, checks;
 #define CK(c, m) do { checks++; if (!(c)) { fails++; printf("FALLO %d: %s\n", __LINE__, m); } } while (0)
@@ -213,7 +214,7 @@ int main(int argc, char **argv)
     struct dc_doc copia; CK(dc_copia(&copia, DM()) == 0, "copia");
     for (int v = 0; v < 2; v++) {
         const char *r = v ? "/usuario/Documentos/pagina.docx" : "/usuario/Documentos/pagina.odt";
-        CK(menu(B_ARCHIVO, A_GUARDAR_COMO), "guardar como"); tf_set(&g_tbarra, r); tecla(13);
+        CK(menu(B_ARCHIVO, A_GUARDAR_COMO), "guardar como"); selector_prueba_pon(&g_sel, r); tecla(13);
         char m[200]; int k = doc_abre(r, m, sizeof m); if (k == g_doc) { doc_cierra(k); k = doc_abre(r, m, sizeof m); }
         CK(k >= 0, m); if (k < 0) continue;
         struct dc_doc *e = doc_doc(k); struct dc_pag a, b; dc_pag_de(e, &a); dc_pag_de(&copia, &b);

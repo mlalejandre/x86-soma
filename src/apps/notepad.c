@@ -12,6 +12,7 @@
 #include "settings.h"
 #include "sysicon.h"      /* SOMA_255: iconos vectoriales y botones */
 #include "textfield.h"    /* SOMA_255: campo de la barra de busqueda */
+#include "selector.h"     /* SOMA_926_SELECTOR: el cuadro de abrir y guardar de todas las aplicaciones */
 int keyboard_last_mods(void);
 
 /* SOMA_PARCHE_028_UI: el raton llega por eventos reales de la GUI (notepad_handle_click / notepad_mouse). Antes se
@@ -102,13 +103,6 @@ enum np_dialog_mode {
 };
 
 
-#define DLG_MAX_FILES 64
-struct dlg_item {
-    char name[48];
-    uint32_t size;
-    int is_dir;
-};
-static char ram_buf[4096];
 
 /* SOMA_211_NOTAS: varias ventanas del Bloc de notas. Todo lo que es de un documento (texto, ruta, cursor, seleccion, menu,
  * dialogo de abrir/guardar...) vive en una instancia; la GUI elige la de cada ventana con notepad_select() antes de dibujarla
@@ -139,12 +133,8 @@ struct np_inst {
     const char *np_live_src;
     uint32_t np_live_len, np_live_pos;
     int np_ctx_open; int32_t np_ctx_x, np_ctx_y; int np_ctx_hover;
-    enum np_dialog_mode dlg_mode;
-    char dlg_folder[128], dlg_filename[64];
-    uint32_t dlg_filename_len;
-    struct dlg_item dlg_items[DLG_MAX_FILES];
-    int dlg_item_count, dlg_sel_idx, dlg_scroll;
-    uint64_t dlg_last_click;
+    enum np_dialog_mode dlg_mode;      /* SOMA_926_SELECTOR: el cuadro abierto (lo lleva el selector comun) */
+    struct selector sel;
     uint32_t np_cols_last;
     int np_named;                      /* 1 = la ruta es la de un archivo abierto o guardado */
     struct uh_rec uh[UH_MAX]; uint32_t uh_n, uh_tot, uh_pool; int uh_link_next;
@@ -154,7 +144,7 @@ struct np_inst {
 #define NP_INST_MAX 8
 static struct np_inst np_inst1 = {
     .np_path = "/usuario/Documentos/notas.txt", .np_status = "Listo", .np_sel = -1, .np_goal_col = -1, .np_ctx_hover = -1,
-    .dlg_mode = NP_DLG_NONE, .dlg_folder = "/usuario/Documentos", .dlg_filename = "notas.txt", .dlg_filename_len = 9, .dlg_sel_idx = -1,
+    .dlg_mode = NP_DLG_NONE,
 };
 static struct np_inst *np_insts[NP_INST_MAX + 1] = { 0, &np_inst1 };
 static struct np_inst *NP = &np_inst1;
@@ -191,14 +181,6 @@ static struct np_inst *NP = &np_inst1;
 #define np_ctx_y (NP->np_ctx_y)
 #define np_ctx_hover (NP->np_ctx_hover)
 #define dlg_mode (NP->dlg_mode)
-#define dlg_folder (NP->dlg_folder)
-#define dlg_filename (NP->dlg_filename)
-#define dlg_filename_len (NP->dlg_filename_len)
-#define dlg_items (NP->dlg_items)
-#define dlg_item_count (NP->dlg_item_count)
-#define dlg_sel_idx (NP->dlg_sel_idx)
-#define dlg_scroll (NP->dlg_scroll)
-#define dlg_last_click (NP->dlg_last_click)
 #define np_cols_last (NP->np_cols_last)
 #define np_named (NP->np_named)
 #define np_uh (NP->uh)
@@ -221,20 +203,11 @@ static void str_copy(char *dst, const char *src, uint32_t max) {
     if (max > 0) dst[i] = '\0';
 }
 
-static int str_eq(const char *a, const char *b) {
-    while (*a && *b) { if (*a != *b) return 0; a++; b++; }
-    return (*a == *b);
-}
 
 static uint32_t str_len(const char *s) {
     uint32_t n = 0; while (s && s[n]) n++; return n;
 }
 
-static int str_starts_with(const char *s, const char *prefix) {
-    if (!s || !prefix) return 0;
-    while (*prefix) { if (*s++ != *prefix++) return 0; }
-    return 1;
-}
 
 static void ap(char *buf, uint32_t max, const char *s) {
     uint32_t l = str_len(buf);
@@ -258,14 +231,6 @@ static void u32_to_str(uint32_t val, char *buf) {
     buf[len] = '\0';
 }
 
-static void path_join(const char *dir, const char *file, char *out, uint32_t max) {
-    uint32_t p = 0;
-    while (dir && dir[p] && p + 1 < max) { out[p] = dir[p]; p++; }
-    if (p > 0 && out[p - 1] != '/' && p + 1 < max) out[p++] = '/';
-    uint32_t fp = 0;
-    while (file && file[fp] && p + 1 < max) out[p++] = file[fp++];
-    out[p] = '\0';
-}
 
 static int utf8_charlen(uint8_t c) {
     if (c < 0x80) return 1;
@@ -289,112 +254,7 @@ static uint32_t utf8_prev(const char *s, uint32_t pos) {
     return pos;
 }
 
-/* -------------------------------------------------------------------------
- * Gestión del Explorador de Archivos Modal
- * ------------------------------------------------------------------------- */
-static int np_es_persona(const char *f) { return acceso_ruta_ok(f); }       /* SOMA_363_ACCESO: /usuario o /usb */
-static const char *np_ram_list_begin(void) {
-    int len = vfs_format_list_ext(1, np_es_persona(dlg_folder) ? dlg_folder : 0, ram_buf, sizeof(ram_buf) - 1);
-    if (len <= 0) return 0;
-    ram_buf[len] = '\0';
-    const char *p = ram_buf;
-    if (p[0] == 'A' && p[1] == 'r') { while (*p && *p != ':') p++; if (*p == ':') p++; }
-    return p;
-}
-
-static int np_ram_next(const char **pp, char *out, uint32_t max) {
-    const char *p = *pp;
-    while (*p == ' ' || *p == ',') p++;
-    if (!*p) { *pp = p; return 0; }
-    uint32_t k = 0;
-    while (*p && *p != ',') { if (k + 1 < max) out[k++] = *p; p++; }
-    out[k] = '\0'; *pp = p;
-    return 1;
-}
-
-static void dlg_refresh_files(void) {
-    dlg_item_count = 0;
-    dlg_sel_idx = -1;
-    dlg_scroll = 0;
-
-    if (!str_eq(dlg_folder, "/") && !str_eq(dlg_folder, "/usuario") && !str_eq(dlg_folder, "/usb")) {   /* SOMA_363: no se sale de lo de la persona */
-        str_copy(dlg_items[dlg_item_count].name, "..", sizeof(dlg_items[0].name));
-        dlg_items[dlg_item_count].is_dir = 1;
-        dlg_items[dlg_item_count].size = 0;
-        dlg_item_count++;
-    }
-
-    uint32_t fol_len = str_len(dlg_folder);
-    int is_root = str_eq(dlg_folder, "/");
-    const char *p = np_ram_list_begin();
-    char fname[80];
-
-    while (p && dlg_item_count < DLG_MAX_FILES && np_ram_next(&p, fname, sizeof(fname))) {
-        const char *rel = 0;
-        if (is_root) {
-            if (fname[0] == '/') rel = fname + 1;
-        } else if (str_starts_with(fname, dlg_folder) && fname[fol_len] == '/') {
-            rel = fname + fol_len + 1;
-        }
-        if (!rel || !*rel) continue;
-
-        const char *slash = 0;
-        for (const char *s = rel; *s; ++s) { if (*s == '/') { slash = s; break; } }
-        if (slash) {
-            char dname[48];
-            uint32_t dl = (uint32_t)(slash - rel);
-            if (dl >= sizeof(dname)) dl = sizeof(dname) - 1;
-            for (uint32_t k = 0; k < dl; ++k) dname[k] = rel[k];
-            dname[dl] = '\0';
-
-            int dup = 0;
-            for (int k = 0; k < dlg_item_count; ++k) {
-                if (dlg_items[k].is_dir && str_eq(dlg_items[k].name, dname)) { dup = 1; break; }
-            }
-            if (!dup && dlg_item_count < DLG_MAX_FILES) {
-                str_copy(dlg_items[dlg_item_count].name, dname, sizeof(dlg_items[0].name));
-                dlg_items[dlg_item_count].is_dir = 1;
-                dlg_items[dlg_item_count].size = 0;
-                dlg_item_count++;
-            }
-        } else if (!str_eq(rel, ".dir")) {
-            str_copy(dlg_items[dlg_item_count].name, rel, sizeof(dlg_items[0].name));
-            dlg_items[dlg_item_count].is_dir = 0;
-            char full[128];
-            path_join(dlg_folder, rel, full, sizeof(full));
-            char tmp[8];
-            int sz = vfs_read(full, tmp, 1);
-            dlg_items[dlg_item_count].size = (sz >= 0) ? 1 : 0;
-            dlg_item_count++;
-        }
-    }
-}
-
-static void dlg_open_folder(const char *folder) {
-    str_copy(dlg_folder, folder, sizeof(dlg_folder));
-    if (!dlg_folder[0]) str_copy(dlg_folder, "/", sizeof(dlg_folder));
-    dlg_refresh_files();
-}
-
-static void dlg_go_up(void) {
-    if (str_eq(dlg_folder, "/") || str_eq(dlg_folder, "/usuario") || str_eq(dlg_folder, "/usb")) return;
-    uint32_t len = str_len(dlg_folder);
-    while (len > 1 && dlg_folder[len - 1] == '/') len--;
-    int slash = -1;
-    for (int i = (int)len - 1; i >= 0; --i) {
-        if (dlg_folder[i] == '/') { slash = i; break; }
-    }
-    if (slash <= 0) str_copy(dlg_folder, "/", sizeof(dlg_folder));
-    else { dlg_folder[slash] = '\0'; }
-    dlg_refresh_files();
-}
-
-/* Abrir por defecto la carpeta de documentos donde residen los .txt */
-static void dlg_open_documents_folder(void) {
-    if (np_es_persona(dlg_folder) && !str_eq(dlg_folder, "/usb")) { dlg_refresh_files(); return; }   /* SOMA_363_ACCESO: la ultima carpeta usada */
-    acceso_carpeta(ACC_DOCUMENTOS, dlg_folder, sizeof(dlg_folder));
-    dlg_refresh_files();
-}
+/* SOMA_926_SELECTOR: el cuadro de abrir y guardar es el comun (src/ui/selector.c); el explorador propio de antes se ha quitado */
 /* SOMA_363_ACCESO: documento nuevo: /usuario/Documentos/notas.txt (o /tmp sin unidad) */
 static void np_ruta_nueva(char *o, uint32_t cap) { acceso_carpeta(ACC_DOCUMENTOS, o, cap); ap(o, cap, "/notas.txt"); }
 
@@ -430,6 +290,7 @@ void notepad_init(void) {
     np_utf8_lead = 0;
     np_ctx_open = 0;
     np_uh_n = np_uh_tot = np_uh_pool = 0; np_uh_link_next = 0; np_find_open = 0; np_find_focus = 0;   /* SOMA_255 */
+    if (dlg_mode != NP_DLG_NONE) selector_cierra(&NP->sel);   /* SOMA_926 */
     dlg_mode = NP_DLG_NONE;
     np_text[0] = '\0';
     str_copy(np_status, "Nuevo documento", sizeof(np_status));
@@ -452,14 +313,31 @@ static void np_carga(const char *path) {                    /* SOMA_550_NOTAS_QU
     }
 }
 
-/* SOMA_255: "Guardar como": el cuadro de archivos con el nombre actual */
-static void np_saveas_dialog(void)
+/* SOMA_926_SELECTOR: abrir y "Guardar como" con el cuadro comun. Parte de la carpeta del documento (si tiene nombre) o de
+ * Documentos; al guardar propone el nombre actual. El Bloc abre texto: la lista ensena esos archivos (y todos, si se pide) */
+#define NP_EXTS "txt,md,csv,log,conf,ini,json,html,htm,css,js,c,h,py,sh,s,tex,soma,xml,yaml,yml"
+static void np_sel_abre(int modo)
 {
-    dlg_mode = NP_DLG_SAVE_AS;
-    str_copy(dlg_filename, get_filename_part(np_path), sizeof(dlg_filename));
-    dlg_filename_len = str_len(dlg_filename);
-    dlg_open_documents_folder();
+    char carpeta[SEL_RUTA_MAX];
+    if (np_named) { str_copy(carpeta, np_path, sizeof carpeta); sel_sube(carpeta); }
+    else acceso_carpeta(ACC_DOCUMENTOS, carpeta, sizeof carpeta);
+    dlg_mode = modo == SEL_GUARDAR ? NP_DLG_SAVE_AS : NP_DLG_OPEN;
+    selector_abre(&NP->sel, modo, modo == SEL_GUARDAR ? "Guardar como" : "Abrir en el Bloc de notas", carpeta,
+                  modo == SEL_GUARDAR ? get_filename_part(np_path) : 0, NP_EXTS);
 }
+static int notepad_save(void);
+/* lo que devolvio el cuadro (SEL_LISTO: abrir o guardar en la ruta elegida) */
+static void np_sel_fin(int r)
+{
+    if (r == SEL_SIGUE || r == SEL_NADA) return;
+    enum np_dialog_mode m = dlg_mode;
+    dlg_mode = NP_DLG_NONE;
+    if (r != SEL_LISTO) return;
+    char ruta[SEL_RUTA_MAX]; str_copy(ruta, selector_ruta(&NP->sel), sizeof ruta);
+    if (m == NP_DLG_OPEN) notepad_load_file(ruta);
+    else { np_named = 1; str_copy(np_path, ruta, sizeof(np_path)); notepad_save(); }
+}
+static void np_saveas_dialog(void) { np_sel_abre(SEL_GUARDAR); }
 /* SOMA_255: "Nuevo" ya no deja la ruta del documento anterior (guardar sobrescribia el archivo viejo sin avisar) y,
  * si hay cambios sin guardar, pide pulsar otra vez para descartarlos */
 static uint64_t np_new_t;
@@ -1008,116 +886,6 @@ static void draw_editor_glyph(uint32_t x, uint32_t y, const uint8_t *s, uint32_t
 /* -------------------------------------------------------------------------
  * Renderizado de Diálogos y Menús
  * ------------------------------------------------------------------------- */
-static void render_file_dialog(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h) {
-    fb_fill_rect_alpha((int32_t)win_x, (int32_t)win_y, (int32_t)win_w, (int32_t)win_h, 0xB4060910);   /* SOMA_PARCHE_028_UI: velo translucido */
-
-    uint32_t dw = 560, dh = 360;
-    uint32_t dx = win_x + (win_w > dw ? (win_w - dw) / 2 : 10);
-    uint32_t dy = win_y + (win_h > dh ? (win_h - dh) / 2 : 10);
-    int32_t mx = np_mx, my = np_my;
-
-    /* SOMA_255: mismo aspecto que el resto (iconos vectoriales, texto suavizado); las zonas de clic no cambian */
-    fb_draw_shadow((int32_t)dx, (int32_t)dy, (int32_t)dw, (int32_t)dh, 8, 22, 8, 0xB0000000u);
-    fb_fill_rounded_rect(dx, dy, dw, dh, 10, 0x00131722);
-    fb_stroke_rrect_aa((int32_t)dx, (int32_t)dy, (int32_t)dw, (int32_t)dh, 10, 0xFF334155u);
-
-    fb_fill_rounded_rect(dx, dy, dw, 34, 10, 0x001A2030);
-    fb_fill_rect(dx + 1, dy + 26, dw - 2, 8, 0x001A2030);
-    fb_fill_rect(dx, dy + 34, dw, 1, 0x002D3748);
-    si_icon(dlg_mode == NP_DLG_OPEN ? SI_FOLDER : SI_DISK, (int32_t)dx + 22, (int32_t)dy + 17, 16, 0x0038BDF8);
-    si_text((int32_t)dx + 38, (int32_t)dy, 34, dlg_mode == NP_DLG_OPEN ? "Abrir archivo" : "Guardar archivo como", 13, SI_TXT, 1);
-    int xhot = mx >= (int32_t)(dx + dw - 30) && mx <= (int32_t)(dx + dw - 10) && my >= (int32_t)(dy + 4) && my <= (int32_t)(dy + 26);
-    if (xhot) fb_fill_rounded_rect(dx + dw - 30, dy + 6, 22, 22, 6, 0x00B91C1C);
-    si_icon(SI_CLOSE, (int32_t)dx + (int32_t)dw - 19, (int32_t)dy + 17, 12, xhot ? 0x00FFFFFF : 0x0094A3B8);
-
-    /* Lugares */
-    uint32_t pw = 128;
-    fb_fill_rect(dx + 2, dy + 35, pw, dh - 37 - 52, 0x000F121C);
-    fb_fill_rect(dx + pw + 2, dy + 35, 1, dh - 35 - 52, 0x00262E3D);
-    si_text((int32_t)dx + 14, (int32_t)dy + 38, 22, "LUGARES", 10, SI_FAINT, 1);
-    static const char *const pl_name[4] = { "Documentos", "Descargas", "Mi unidad", "USB" };          /* SOMA_363_ACCESO */
-    static const char *const pl_path[4] = { "/usuario/Documentos", "/usuario/Descargas", "/usuario", "/usb" };
-    for (int k = 0; k < 4; k++) {
-        int32_t py = (int32_t)dy + 62 + 28 * k;
-        int cur = str_eq(dlg_folder, pl_path[k]);
-        int hov = mx >= (int32_t)(dx + 6) && mx <= (int32_t)(dx + pw) && my >= py && my <= py + 24;
-        if (cur) { fb_fill_rounded_rect(dx + 6, (uint32_t)py, pw - 8, 24, 5, 0x001D2D44); fb_fill_rrect_aa((int32_t)dx + 6, py + 5, 3, 14, 1, 0xFF38BDF8u); }
-        else if (hov) fb_fill_rounded_rect(dx + 6, (uint32_t)py, pw - 8, 24, 5, NC_HOVER);
-        si_icon(k == 3 ? SI_DISK : SI_FOLDER, (int32_t)dx + 22, py + 12, 14, cur ? 0x0038BDF8 : 0x0094A3B8);
-        si_text((int32_t)dx + 36, py, 24, pl_name[k], 12, cur ? 0x0038BDF8 : 0x00CBD5E1, 0);
-    }
-
-    /* Lista */
-    uint32_t fx = dx + pw + 10;
-    uint32_t fw = dw - pw - 20;
-    fb_fill_rounded_rect(fx, dy + 42, fw, 26, 6, 0x000B0E16);
-    fb_stroke_rrect_aa((int32_t)fx, (int32_t)dy + 42, (int32_t)fw, 26, 6, 0xFF242E40u);
-    si_icon(SI_FOLDER, (int32_t)fx + 17, (int32_t)dy + 55, 14, 0x0064748B);
-    si_text_fit((int32_t)fx + 32, (int32_t)dy + 42, 26, dlg_folder, (int32_t)fw - 44, 12, 0x00F8FAFC, 0);
-
-    uint32_t list_y = dy + 74;
-    uint32_t list_h = 176;
-    fb_fill_rect(fx, list_y, fw, list_h, 0x000A0D15);
-    fb_stroke_rrect_aa((int32_t)fx, (int32_t)list_y, (int32_t)fw, (int32_t)list_h, 3, 0xFF1E2738u);
-
-    uint32_t vis_rows = list_h / 22;
-    if (dlg_item_count == 0) si_text_c((int32_t)fx, (int32_t)list_y, (int32_t)fw, (int32_t)list_h, "Esta carpeta está vacía", 12, SI_FAINT, 0);
-    for (uint32_t r = 0; r < vis_rows; ++r) {
-        int idx = dlg_scroll + (int)r;
-        if (idx >= dlg_item_count) break;
-        uint32_t ry = list_y + r * 22;
-        int is_sel = (idx == dlg_sel_idx);
-        int hov = mx >= (int32_t)fx && mx < (int32_t)(fx + fw - 16) && my >= (int32_t)ry && my < (int32_t)ry + 22;
-        if (is_sel) fb_fill_rect(fx + 1, ry, fw - 16, 22, 0x001D4ED8);
-        else if (hov) fb_fill_rect(fx + 1, ry, fw - 16, 22, 0x00172033);
-        si_icon(dlg_items[idx].is_dir ? SI_FOLDER : SI_FILE, (int32_t)fx + 18, (int32_t)ry + 11, 14, dlg_items[idx].is_dir ? 0x00FBBF24 : 0x0038BDF8);
-        si_text_fit((int32_t)fx + 34, (int32_t)ry, 22, dlg_items[idx].name, (int32_t)fw - 140, 12, is_sel ? 0x00FFFFFF : 0x00E2E8F0, 0);
-        if (!dlg_items[idx].is_dir) {
-            char sz[24], nb[12];
-            sz[0] = '\0';
-            if (dlg_items[idx].size >= 1024) { u32_to_str(dlg_items[idx].size / 1024, nb); ap(sz, sizeof sz, nb); ap(sz, sizeof sz, " KB"); }
-            else { u32_to_str(dlg_items[idx].size, nb); ap(sz, sizeof sz, nb); ap(sz, sizeof sz, " B"); }
-            si_text_r((int32_t)(fx + fw - 24), (int32_t)ry, 22, sz, 11, is_sel ? 0x00D6E9FF : 0x00677489, 0);
-        }
-    }
-
-    uint32_t sb_x = fx + fw - 11;
-    uint32_t sb_y = list_y + 3;
-    uint32_t sb_w = 6;
-    uint32_t sb_h = list_h - 6;
-    fb_fill_rounded_rect(sb_x, sb_y, sb_w, sb_h, 3, 0x000F131C);
-    if (dlg_item_count > (int)vis_rows) {
-        uint32_t thumb_h = (vis_rows * sb_h) / (uint32_t)dlg_item_count;
-        if (thumb_h < 18) thumb_h = 18;
-        if (thumb_h > sb_h) thumb_h = sb_h;
-        uint32_t max_s = (uint32_t)(dlg_item_count - (int)vis_rows);
-        uint32_t thumb_y = sb_y + ((uint32_t)dlg_scroll * (sb_h - thumb_h)) / max_s;
-        fb_fill_rounded_rect(sb_x, thumb_y, sb_w, thumb_h, 3, 0x0038BDF8);
-    } else {
-        fb_fill_rounded_rect(sb_x, sb_y, sb_w, sb_h, 3, 0x00242E40);
-    }
-
-    /* Pie */
-    uint32_t by = dy + dh - 52;
-    fb_fill_rect(dx + 1, by - 4, dw - 2, 1, 0x00232B3A);
-    si_text((int32_t)dx + 16, (int32_t)by + 8, 26, "Archivo", 12, 0x0094A3B8, 0);
-    uint32_t in_box_x = dx + 84, in_box_y = by + 8, in_box_w = 230, in_box_h = 26;
-    fb_fill_rounded_rect(in_box_x, in_box_y, in_box_w, in_box_h, 6, 0x00090C14);
-    fb_stroke_rrect_aa((int32_t)in_box_x, (int32_t)in_box_y, (int32_t)in_box_w, (int32_t)in_box_h, 6, 0xFF38BDF8u);
-    si_text_fit((int32_t)in_box_x + 9, (int32_t)in_box_y, (int32_t)in_box_h, dlg_filename, (int32_t)in_box_w - 36, 12, 0x00FFFFFF, 0);
-    int32_t caret_x = (int32_t)in_box_x + 9 + si_text_w(dlg_filename, 12, 0);
-    if (caret_x < (int32_t)(in_box_x + in_box_w - 26) && ((timer_get_uptime_ms() / 400) & 1) == 0)
-        fb_fill_rect((uint32_t)caret_x, in_box_y + 5, 2, 16, 0x0038BDF8);
-    si_icon(SI_CLOSE, (int32_t)(in_box_x + in_box_w - 13), (int32_t)in_box_y + 13, 10, 0x0064748B);
-
-    uint32_t btn_main_x = dx + dw - 225;
-    int hm = mx >= (int32_t)btn_main_x && mx <= (int32_t)(btn_main_x + 105) && my >= (int32_t)(by + 8) && my <= (int32_t)(by + 34);
-    si_button((int32_t)btn_main_x, (int32_t)by + 8, 105, 26, dlg_mode == NP_DLG_OPEN ? SI_FOLDER : SI_SAVE, dlg_mode == NP_DLG_OPEN ? "Abrir" : "Guardar",
-              SIB_ACCENT, hm ? 0x0060A5FA : 0x003B82F6, 0);
-    uint32_t btn_can_x = dx + dw - 110;
-    int hc = mx >= (int32_t)btn_can_x && mx <= (int32_t)(btn_can_x + 95) && my >= (int32_t)(by + 8) && my <= (int32_t)(by + 34);
-    si_button((int32_t)btn_can_x, (int32_t)by + 8, 95, 26, SI_NONE, "Cancelar", hc ? SIB_NEUTRAL : SIB_GHOST, NC_ACCENT, 0);
-}
 
 /* -------------------------------------------------------------------------
  * SOMA_PARCHE_028_UI: texto de la interfaz (proporcional y suavizado; si no hay fuente, rejilla de 8 px)
@@ -1552,9 +1320,7 @@ void notepad_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint3
 
     /* 5. Menu contextual y dialogos modales */
     render_context_menu();
-    if (dlg_mode != NP_DLG_NONE) {
-        render_file_dialog(win_x, win_y, win_w, win_h);
-    }
+    if (dlg_mode != NP_DLG_NONE) selector_dibuja(&NP->sel, (int32_t)win_x, (int32_t)win_y, (int32_t)win_w, (int32_t)win_h, np_mx, np_my);   /* SOMA_926 */
 }
 
 /* -------------------------------------------------------------------------
@@ -1583,7 +1349,7 @@ static void np_btn_exec(int b)
     case NB_UNDO:   np_undo(); break;
     case NB_REDO:   np_redo(); break;
     case NB_FIND:   if (np_find_open) np_find_close(); else np_find_open_bar(); break;
-    case NB_OPEN:   dlg_mode = NP_DLG_OPEN; dlg_open_documents_folder(); break;
+    case NB_OPEN:   np_sel_abre(SEL_ABRIR); break;
     case NB_SAVE:   notepad_save(); break;
     case NB_SAVEAS: np_saveas_dialog(); break;
     case NB_CUT:    notepad_clip_op(CLIP_OP_CUT); break;
@@ -1604,7 +1370,7 @@ static void np_menu_exec(int id)
     case MI_DEL:   if (np_has_sel()) { uint32_t lo, hi; np_sel_range(&lo, &hi); np_delete_range(lo, hi); np_follow = 1; } break;
     case MI_ALL:   np_select_all(); break;
     case MI_LINE:  { uint32_t a, b; np_line_at(np_cursor, &a, &b); np_sel = (int)a; np_cursor = b; np_follow = 1; } break;
-    case MI_OPEN:  dlg_mode = NP_DLG_OPEN; dlg_open_documents_folder(); break;
+    case MI_OPEN:  np_sel_abre(SEL_ABRIR); break;
     case MI_SAVE:  notepad_save(); break;
     case MI_BROWSER: notepad_open_in_browser(np_path); break;
     case MI_SPEAK: np_speak_toggle(); break;
@@ -1633,127 +1399,7 @@ int notepad_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y,
         return 1;
     }
 
-    if (dlg_mode != NP_DLG_NONE) {
-        uint32_t dw = 560, dh = 360;
-        uint32_t dx = win_x + (win_w > dw ? (win_w - dw) / 2 : 10);
-        uint32_t dy = win_y + (win_h > dh ? (win_h - dh) / 2 : 10);
-
-        /* Botón cerrar [X] o Cancelar */
-        if ((mx >= (int32_t)(dx + dw - 30) && mx <= (int32_t)(dx + dw - 10) && my >= (int32_t)(dy + 4) && my <= (int32_t)(dy + 26)) ||
-            (mx >= (int32_t)(dx + dw - 110) && mx <= (int32_t)(dx + dw - 15) && my >= (int32_t)(dy + dh - 44) && my <= (int32_t)(dy + dh - 18))) {
-            dlg_mode = NP_DLG_NONE;
-            return 1;
-        }
-
-        /* Panel Lugares: Documentos, Workspace, Mis Archivos, Raíz */
-        uint32_t pw = 128;
-        if (mx >= (int32_t)(dx + 6) && mx <= (int32_t)(dx + pw)) {
-            if (my >= (int32_t)(dy + 62) && my <= (int32_t)(dy + 86)) { char d[64]; acceso_carpeta(ACC_DOCUMENTOS, d, sizeof d); dlg_open_folder(d); return 1; }   /* SOMA_363 */
-            if (my >= (int32_t)(dy + 90) && my <= (int32_t)(dy + 114)) { char d[64]; acceso_carpeta(ACC_DESCARGAS, d, sizeof d); dlg_open_folder(d); return 1; }
-            if (my >= (int32_t)(dy + 118) && my <= (int32_t)(dy + 142)) { dlg_open_folder(acceso_usuario() ? "/usuario" : "/tmp"); return 1; }
-            if (my >= (int32_t)(dy + 146) && my <= (int32_t)(dy + 170)) { dlg_open_folder("/usb"); return 1; }
-        }
-
-        /* Subir nivel al hacer clic en la barra de ruta */
-        uint32_t fx = dx + pw + 10;
-        uint32_t fw = dw - pw - 20;
-        if (mx >= (int32_t)fx && mx <= (int32_t)(fx + fw) && my >= (int32_t)(dy + 42) && my <= (int32_t)(dy + 68)) {
-            dlg_go_up();
-            return 1;
-        }
-
-        uint32_t list_y = dy + 74;
-        uint32_t list_h = 176;
-
-        /* Clic en Scrollbar del modal */
-        uint32_t sb_x = fx + fw - 16;
-        if (mx >= (int32_t)sb_x && mx <= (int32_t)(fx + fw) && my >= (int32_t)list_y && my <= (int32_t)(list_y + list_h)) {
-            uint32_t vis_rows = list_h / 22;
-            if (dlg_item_count > (int)vis_rows) {
-                int max_s = dlg_item_count - (int)vis_rows;
-                int32_t rel = my - (int32_t)list_y;
-                if (rel < 0) rel = 0;
-                dlg_scroll = (rel * max_s) / (int32_t)list_h;
-                if (dlg_scroll > max_s) dlg_scroll = max_s;
-            }
-            return 1;
-        }
-
-        /* Clic en lista de archivos */
-        if (mx >= (int32_t)fx && mx < (int32_t)sb_x && my >= (int32_t)list_y && my <= (int32_t)(list_y + list_h)) {
-            int row = (my - (int32_t)list_y) / 22;
-            int idx = dlg_scroll + row;
-            if (idx >= 0 && idx < dlg_item_count) {
-                uint64_t now = timer_get_uptime_ms();
-                int is_dbl = (dlg_sel_idx == idx && (now - dlg_last_click < 400));
-                dlg_last_click = now;
-                dlg_sel_idx = idx;
-
-                if (dlg_items[idx].is_dir) {
-                    if (is_dbl) {
-                        if (str_eq(dlg_items[idx].name, "..")) dlg_go_up();
-                        else {
-                            char sub[128];
-                            path_join(dlg_folder, dlg_items[idx].name, sub, sizeof(sub));
-                            dlg_open_folder(sub);
-                        }
-                    }
-                } else {
-                    str_copy(dlg_filename, dlg_items[idx].name, sizeof(dlg_filename));
-                    dlg_filename_len = str_len(dlg_filename);
-                    if (is_dbl) {
-                        char target[128];
-                        path_join(dlg_folder, dlg_filename, target, sizeof(target));
-                        if (dlg_mode == NP_DLG_OPEN) notepad_load_file(target);
-                        else { np_named = 1, str_copy(np_path, target, sizeof(np_path)); notepad_save(); }
-                        dlg_mode = NP_DLG_NONE;
-                    }
-                }
-            }
-            return 1;
-        }
-
-        /* Clic dentro de la caja de texto del nombre de archivo (o botón [x] de borrado) */
-        uint32_t in_box_x = dx + 84;
-        uint32_t in_box_y = dy + dh - 52 + 8;
-        uint32_t in_box_w = 230;
-        uint32_t in_box_h = 26;
-
-        if (mx >= (int32_t)in_box_x && mx <= (int32_t)(in_box_x + in_box_w) &&
-            my >= (int32_t)in_box_y && my <= (int32_t)(in_box_y + in_box_h)) {
-            /* Si pulsa sobre la [x] en el borde derecho, vacía el nombre */
-            if (mx >= (int32_t)(in_box_x + in_box_w - 22)) {
-                dlg_filename[0] = '\0';
-                dlg_filename_len = 0;
-            }
-            return 1;
-        }
-
-        /* Botón de acción (Abrir / Guardar) */
-        uint32_t btn_main_x = dx + dw - 225;
-        if (mx >= (int32_t)btn_main_x && mx <= (int32_t)(btn_main_x + 105) &&
-            my >= (int32_t)(dy + dh - 44) && my <= (int32_t)(dy + dh - 18)) {
-            char target[128];
-            char final_name[64];
-            str_copy(final_name, dlg_filename, sizeof(final_name));
-
-            /* Añadir extensión .txt automáticamente si no se ha introducido ninguna */
-            if (dlg_mode == NP_DLG_SAVE_AS && dlg_filename_len > 0) {
-                int has_dot = 0;
-                for (uint32_t k = 0; k < dlg_filename_len; ++k) {
-                    if (dlg_filename[k] == '.') { has_dot = 1; break; }
-                }
-                if (!has_dot) ap(final_name, sizeof(final_name), ".txt");
-            }
-
-            path_join(dlg_folder, final_name, target, sizeof(target));
-            if (dlg_mode == NP_DLG_OPEN) notepad_load_file(target);
-            else { np_named = 1, str_copy(np_path, target, sizeof(np_path)); notepad_save(); }
-            dlg_mode = NP_DLG_NONE;
-            return 1;
-        }
-        return 1;
-    }
+    if (dlg_mode != NP_DLG_NONE) { np_sel_fin(selector_clic(&NP->sel, mx, my)); return 1; }   /* SOMA_926_SELECTOR */
 
     struct np_geo g;
     np_geo_of(&g, win_x, win_y, win_w, win_h);
@@ -1882,16 +1528,10 @@ int notepad_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32
     np_mx = mx; np_my = my; np_prev_left = left_held;
     if (!left_held) np_swallow_click = 0;
 
-    if (dlg_mode != NP_DLG_NONE) {
+    if (dlg_mode != NP_DLG_NONE) {                                /* SOMA_926_SELECTOR: la rueda mueve su lista; el raton resalta */
         np_dragging = 0; np_sb_drag = 0;
-        if (wheel && inside) {
-            int vis = 176 / 22, max_s = dlg_item_count - vis;
-            dlg_scroll -= wheel;
-            if (dlg_scroll > max_s) dlg_scroll = max_s;
-            if (dlg_scroll < 0) dlg_scroll = 0;
-            redraw = 1;
-        }
-        return redraw;
+        if (wheel && inside) { selector_rueda(&NP->sel, -wheel); redraw = 1; }
+        return redraw || moved;
     }
 
     if (np_ctx_open) {
@@ -1936,7 +1576,7 @@ int notepad_escape(void) {
     ++np_ver;                                                     /* SOMA_550_NOTAS_QUIETAS */
 
     if (np_ctx_open) { np_ctx_open = 0; np_ctx_hover = -1; return 1; }
-    if (dlg_mode != NP_DLG_NONE) { dlg_mode = NP_DLG_NONE; return 1; }
+    if (dlg_mode != NP_DLG_NONE) { np_sel_fin(selector_tecla(&NP->sel, 27)); return 1; }   /* SOMA_926 */
     if (np_find_open) { np_find_close(); return 1; }        /* SOMA_255 */
     return 0;
 }
@@ -1947,53 +1587,7 @@ int notepad_escape(void) {
 void notepad_handle_key(char c) {
     ++np_ver;                                                     /* SOMA_550_NOTAS_QUIETAS */
 
-    /* Edición de texto activa dentro del Diálogo de Archivos */
-    if (dlg_mode != NP_DLG_NONE) {
-        if (c == 27) { dlg_mode = NP_DLG_NONE; return; }
-        if (c == '\r' || c == '\n') {
-            char target[128];
-            char final_name[64];
-            str_copy(final_name, dlg_filename, sizeof(final_name));
-
-            if (dlg_mode == NP_DLG_SAVE_AS && dlg_filename_len > 0) {
-                int has_dot = 0;
-                for (uint32_t k = 0; k < dlg_filename_len; ++k) {
-                    if (dlg_filename[k] == '.') { has_dot = 1; break; }
-                }
-                if (!has_dot) ap(final_name, sizeof(final_name), ".txt");
-            }
-
-            path_join(dlg_folder, final_name, target, sizeof(target));
-            if (dlg_mode == NP_DLG_OPEN) notepad_load_file(target);
-            else { np_named = 1, str_copy(np_path, target, sizeof(np_path)); notepad_save(); }
-            dlg_mode = NP_DLG_NONE;
-            return;
-        }
-
-        /* Borrar caracteres (Backspace, DEL y Supr) */
-        if (c == '\b' || (uint8_t)c == 127 || c == 4) {
-            if (dlg_filename_len > 0) {                 /* SOMA_255: quita un caracter UTF-8 entero */
-                uint32_t pv = utf8_prev(dlg_filename, dlg_filename_len);
-                dlg_filename_len = pv; dlg_filename[pv] = '\0';
-            }
-            return;
-        }
-
-        /* Ctrl+A dentro del modal: vaciar para escribir de nuevo */
-        if (c == 1) {
-            dlg_filename[0] = '\0';
-            dlg_filename_len = 0;
-            return;
-        }
-
-        /* Escritura de caracteres en el nombre de archivo */
-        if ((((uint8_t)c >= 32 && (uint8_t)c <= 126) || (uint8_t)c >= 0x80) && c != '/' && c != '\\' && dlg_filename_len < sizeof(dlg_filename) - 5) {
-            dlg_filename[dlg_filename_len++] = c;
-            dlg_filename[dlg_filename_len] = '\0';
-            return;
-        }
-        return;
-    }
+    if (dlg_mode != NP_DLG_NONE) { np_sel_fin(selector_tecla(&NP->sel, c)); return; }   /* SOMA_926_SELECTOR */
 
     int shift = keyboard_shift_held();
     int ctrl = keyboard_ctrl_held();
@@ -2026,7 +1620,7 @@ void notepad_handle_key(char c) {
         if (c == 'z' || c == 'Z' || c == 26) { if (shift) np_redo(); else np_undo(); return; }      /* SOMA_255 */
         if (c == 'y' || c == 'Y' || c == 25) { np_redo(); return; }
         if (c == 'f' || c == 'F' || c == 6) { np_find_open_bar(); return; }     /* Ctrl+F llega como el codigo 6 (el mismo de la flecha derecha) */
-        if (c == 'o' || c == 'O' || c == 15) { dlg_mode = NP_DLG_OPEN; dlg_open_documents_folder(); return; }
+        if (c == 'o' || c == 'O' || c == 15) { np_sel_abre(SEL_ABRIR); return; }
         if (c == 'b' || c == 'B') { notepad_open_in_browser(np_path); return; }
         if (c == 'c' || c == 'C' || c == 3)  { notepad_clip_op(CLIP_OP_COPY); return; }
         if (c == 'x' || c == 'X' || c == 24) { notepad_clip_op(CLIP_OP_CUT); return; }
@@ -2302,14 +1896,6 @@ void notepad_live_end(void) {
 #undef np_ctx_y
 #undef np_ctx_hover
 #undef dlg_mode
-#undef dlg_folder
-#undef dlg_filename
-#undef dlg_filename_len
-#undef dlg_items
-#undef dlg_item_count
-#undef dlg_sel_idx
-#undef dlg_scroll
-#undef dlg_last_click
 #undef np_cols_last
 #undef np_named
 #undef np_uh
@@ -2330,9 +1916,6 @@ static void np_inst_defaults(struct np_inst *p)
     str_copy(p->np_status, "Nuevo documento", sizeof p->np_status);
     p->np_sel = -1; p->np_goal_col = -1; p->np_ctx_hover = -1;
     p->dlg_mode = NP_DLG_NONE;
-    str_copy(p->dlg_folder, "/usuario/Documentos", sizeof p->dlg_folder);
-    str_copy(p->dlg_filename, "notas.txt", sizeof p->dlg_filename);
-    p->dlg_filename_len = 9; p->dlg_sel_idx = -1;
 }
 static int np_inst_used[NP_INST_MAX + 1];
 int notepad_inst_new(void)
@@ -2360,6 +1943,7 @@ void notepad_inst_drop(int slot)
     ++np_ver;                                                     /* SOMA_550_NOTAS_QUIETAS */
     if (slot < 1 || slot > NP_INST_MAX || !np_inst_used[slot]) return;
     np_inst_used[slot] = 0;
+    if (np_insts[slot]) selector_cierra(&np_insts[slot]->sel);   /* SOMA_926: su lista */
     if (NP == np_insts[slot]) NP = &np_inst1;
     if (slot != 1 && np_insts[slot]) { kfree(np_insts[slot]); np_insts[slot] = 0; }
 }

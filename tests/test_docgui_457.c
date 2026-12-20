@@ -75,6 +75,7 @@ void font_draw_string(uint32_t x, uint32_t y, const char *s, uint32_t c, int sc)
 void fb_draw_glyph8(int32_t x, int32_t y, const uint8_t *g, uint32_t fg, int sc) { (void)x; (void)y; (void)g; (void)fg; (void)sc; }
 
 #include "../src/apps/doc_gui.c"          /* incluida: la prueba pulsa las zonas de verdad (g_hit) y mira el estado */
+void selector_prueba_pon(struct selector *s, const char *ruta);   /* SOMA_926_SELECTOR: tests/stubs_selector.c (elegir en el cuadro) */
 
 static int fails, checks;
 #define CK(c, m) do { checks++; if (!(c)) { fails++; printf("FALLO %d: %s\n", __LINE__, m); } } while (0)
@@ -161,7 +162,7 @@ int main(int argc, char **argv)
     pulsa(H_BOTON, B_ARCHIVO); CK(pulsa(H_MENU_IT, A_MAQV) && g_maqv, "Archivo > Maquetado: informe_solar.tex");
     CK(pulsa(H_BOTON, B_MQ_VUELVE) && !g_maqv, "Volver al documento editable");
     /* --- Abrir un .tex o .html desde el procesador: a la vista de maquetacion --- */
-    ctrl(15); tf_set(&g_tbarra, "/usuario/Documentos/revista.html"); tecla(13); pinta();
+    ctrl(15); selector_prueba_pon(&g_sel, "/usuario/Documentos/revista.html"); tecla(13); pinta();
     CK(g_maqv && !strcmp(g_lh_ruta, "/usuario/Documentos/revista.html") && g_barra == BA_NADA, "Abrir un .html: la vista de maquetacion");
     /* --- Esc: sin barra, cierra la ventana (como siempre) --- */
     pulsa(H_BOTON, B_MQ_CREA); CK(doc_gui_key(27) == 1 && g_barra == BA_NADA, "Esc cierra la barra");

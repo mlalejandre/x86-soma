@@ -74,6 +74,7 @@ void font_draw_string(uint32_t x, uint32_t y, const char *s, uint32_t c, int sc)
 void fb_draw_glyph8(int32_t x, int32_t y, const uint8_t *g, uint32_t fg, int sc) { (void)x; (void)y; (void)g; (void)fg; (void)sc; }
 
 #include "../src/apps/doc_gui.c"          /* incluida: la prueba pulsa las zonas de verdad (g_hit) y mira el estado */
+void selector_prueba_pon(struct selector *s, const char *ruta);   /* SOMA_926_SELECTOR: tests/stubs_selector.c (elegir en el cuadro) */
 
 static int fails, checks;
 #define CK(c, m) do { checks++; if (!(c)) { fails++; printf("FALLO %d: %s\n", __LINE__, m); } } while (0)
@@ -181,8 +182,8 @@ int main(int argc, char **argv)
     foto("04_buscar");
     tecla(27); CK(!g_barra, "Esc cierra la barra");
     /* guardar y PDF */
-    CK(menu(B_ARCHIVO, A_GUARDAR_COMO), "guardar como");
-    tf_set(&g_tbarra, "/usuario/Documentos/informe.docx"); barra_ok(0); pinta();
+    CK(menu(B_ARCHIVO, A_GUARDAR_COMO) && selector_activo(&g_sel) && g_sel.modo == SEL_GUARDAR, "guardar como: el cuadro comun (SOMA_926)");
+    selector_prueba_pon(&g_sel, "/usuario/Documentos/informe.docx"); tecla(13); pinta();
     CK(vfs_size("/usuario/Documentos/informe.docx") > 1000 && !doc_cambiado(g_doc) && !g_barra, "guardado en DOCX");
     CK(boton_(B_PDF), "boton PDF");
     { int i = busca_f("/usuario/Documentos/informe.pdf"); CK(i >= 0 && F[i].n > 5000 && !memcmp(F[i].d, "%PDF-1.4", 8), "PDF de verdad");
@@ -190,9 +191,10 @@ int main(int argc, char **argv)
       if (i >= 0 && g_cap) { char r[300]; snprintf(r, sizeof r, "%s/informe.pdf", g_cap); FILE *f = fopen(r, "wb"); if (f) { fwrite(F[i].d, 1, F[i].n, f); fclose(f); } } }
     /* abrir desde la barra (sugerencias) */
     CK(menu(B_ARCHIVO, A_NUEVO) && doc_actual() == 1, "documento nuevo");
-    CK(menu(B_ARCHIVO, A_ABRIR) && g_nsug >= 1, "abrir: sugiere los documentos de la carpeta");
+    CK(menu(B_ARCHIVO, A_ABRIR) && selector_activo(&g_sel) && g_sel.modo == SEL_ABRIR && sel_ext_vale("x.docx", g_sel.ext, g_sel.next) && sel_ext_vale("x.odt", g_sel.ext, g_sel.next) && !sel_ext_vale("x.png", g_sel.ext, g_sel.next), "abrir: el cuadro comun, con los documentos (SOMA_926)");
     foto("05_abrir");
-    CK(pulsa(H_SUG, 0) && doc_actual() == 0, "abrir el que ya estaba abierto: vuelve a el");
+    selector_prueba_pon(&g_sel, "/usuario/Documentos/informe.docx"); tecla(13); pinta();
+    CK(doc_actual() == 0, "abrir el que ya estaba abierto: vuelve a el");
     /* la IA */
     { struct dc_pos a = { 4, 0 }, b = { 4, D()->p[4].n }; g_anc = a; g_cur = b; }
     CK(boton_(B_IA) && g_barra == BA_IA, "barra de la IA");

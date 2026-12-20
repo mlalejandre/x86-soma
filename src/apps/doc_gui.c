@@ -24,6 +24,8 @@
 #include "ortografia_sis.h"                                        /* SOMA_454_ORTOGRAFIA */
 #include "layout.h"                                                 /* SOMA_457_MAQUETA: el Maquetador, dentro */
 #include "imprime.h"                                                /* SOMA_600_IMPRESION */
+#include "selector.h"                                               /* SOMA_926_SELECTOR: abrir, guardar e insertar imagen */
+#include "doc_fmt.h"                                                /* SOMA_926: dc_formato_nombre (las extensiones que se guardan) */
 #pragma weak imp_elegida   /* SOMA_602: debiles: las pruebas de anfitrion del procesador enlazan sin el modulo de impresion */
 #pragma weak imp_busca
 #pragma weak imp_imprime_pdf
@@ -177,6 +179,7 @@ static int g_zona = -1, g_zona_pag; static struct dc_pos g_cur_c, g_anc_c;
 static int g_ort_on = 1, g_ort_teclea;
 /* SOMA_457_MAQUETA: el documento maquetado (HTML o LaTeX, el del antiguo Maquetador) se ve en esta misma ventana: g_maqv */
 static int g_maqv; static uint32_t g_maqv_ver; static int g_mq_x, g_mq_y, g_mq_w, g_mq_h;
+static int formato_guardar_gui(const char *e) { char t[16] = "x."; uint32_t k = 2; while (*e && k < 14) t[k++] = *e++; t[k] = 0; return dc_formato_nombre(t) != DCF_DESCONOCIDO || termina(t, ".pdf"); }   /* SOMA_926 */
 static int es_maquetado(const char *r) { return termina(r, ".tex") || termina(r, ".html") || termina(r, ".htm"); }
 /* SOMA_455_VINCULOS: la direccion que hay que abrir (la abre gui.c con doc_gui_url_pendiente), el vinculo que se edita en la barra
  * y, al hacer el PDF, donde estan los vinculos de la pagina (pixeles de la pagina) */
@@ -1756,8 +1759,43 @@ static void lista_archivos(int imagenes)
         }
     }
 }
+/* SOMA_926_SELECTOR: Abrir, Guardar como e Insertar imagen van con el cuadro comun (antes, una barra donde escribir la ruta) */
+static struct selector g_sel; static int g_sel_para, g_sel_mx, g_sel_my;
+static void abre(const char *r);
+static void guarda(const char *ruta);
+static void inserta_imagen(const char *ruta);
+static void sel_abre_doc(int tipo)
+{
+    char carpeta[SEL_RUTA_MAX]; const char *nom = 0; char nb[SEL_NOMBRE_MAX];
+    g_menu = M_NADA; g_sel_para = tipo;
+    if (tipo == BA_IMAGEN) { acceso_carpeta(ACC_IMAGENES, carpeta, sizeof carpeta); selector_abre(&g_sel, SEL_ABRIR, "Insertar una imagen", carpeta, 0, "png,jpg,jpeg,gif"); return; }
+    if (tipo == BA_GUARDAR) {
+        cpy(carpeta, doc_ruta(g_doc), sizeof carpeta); cpy(nb, carpeta, sizeof nb);
+        const char *b = nb; for (const char *q = nb; *q; ++q) if (*q == '/') b = q + 1;
+        nom = b; sel_sube(carpeta);
+        /* la primera extension es la que se anade si no se escribe ninguna: la del documento (o .docx) */
+        const char *e = sel_ext_de(b); char ex[80]; cpy(ex, e[0] && formato_guardar_gui(e) ? e : "docx", sizeof ex); cat(ex, ",docx,odt,pdf,md,txt,html,tex,sdoc", sizeof ex);
+        selector_abre(&g_sel, SEL_GUARDAR, "Guardar documento como", carpeta, nom, ex);
+        return;
+    }
+    cpy(carpeta, doc_carpeta(), sizeof carpeta);
+    { uint32_t n = sl(carpeta); while (n > 1 && carpeta[n - 1] == '/') carpeta[--n] = 0; }
+    selector_abre(&g_sel, SEL_ABRIR, "Abrir un documento", carpeta, 0, "docx,docm,dotx,odt,ott,md,markdown,txt,text,sdoc,html,htm,tex");
+}
+static int sel_fin_doc(int r)
+{
+    if (r == SEL_SIGUE || r == SEL_NADA) return 1;
+    if (r != SEL_LISTO) return 1;
+    char ruta[SEL_RUTA_MAX]; cpy(ruta, selector_ruta(&g_sel), sizeof ruta);
+    if (g_sel_para == BA_IMAGEN) inserta_imagen(ruta);
+    else if (g_sel_para == BA_GUARDAR) guarda(ruta);
+    else abre(ruta);
+    ++g_ver;
+    return 1;
+}
 static void abre_barra(int tipo)
 {
+    if (tipo == BA_ABRIR || tipo == BA_GUARDAR || tipo == BA_IMAGEN) { sel_abre_doc(tipo); ++g_ver; return; }   /* SOMA_926_SELECTOR */
     g_barra = tipo; g_foco = F_BARRA; g_nsug = 0; g_menu = M_NADA;
     tf_init(&g_tbarra, g_bbarra, sizeof g_bbarra, 0); tf_init(&g_tbarra2, g_bbarra2, sizeof g_bbarra2, 0);
     if (tipo == BA_ABRIR) { tf_set(&g_tbarra, doc_carpeta()); lista_archivos(0); }
@@ -3112,7 +3150,7 @@ void doc_gui_render(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int focu
     fb_fill_rect(wx, wy, ww, wh, K_WIN);
     if (asegura_doc() < 0) { tx(x + 20, y + 20, 30, "No se pudo crear el documento (sin memoria).", 14, K_RED, 0); return; }
     g_ver_doc = doc_version();
-    if (g_maqv) { g_maqv_ver = layout_version(); pinta_maquetado(x, y, w, h); return; }   /* SOMA_457_MAQUETA */
+    if (g_maqv) { g_maqv_ver = layout_version(); pinta_maquetado(x, y, w, h); if (selector_activo(&g_sel)) selector_dibuja(&g_sel, x, y, w, h, g_sel_mx, g_sel_my); return; }   /* SOMA_457_MAQUETA */
     pinta_barra_herr(x, y, w);
     int hb = alto_barra();
     int pw = g_ia_panel && w > 900 ? PANEL_W : 0;
@@ -3123,6 +3161,7 @@ void doc_gui_render(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int focu
     if (g_barra) pinta_barra(x, y + h - hb - ST_H, w);
     pinta_pie(x, y + h - ST_H, w);
     pinta_menu();
+    if (selector_activo(&g_sel)) selector_dibuja(&g_sel, x, y, w, h, g_sel_mx, g_sel_my);   /* SOMA_926_SELECTOR: encima de todo */
 }
 
 /* ---------------------------------------------------------------- raton */
@@ -3262,12 +3301,20 @@ static int doc_gui_click_(int32_t mx, int32_t my)
 int doc_gui_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
 {
     (void)wx; (void)wy; (void)ww; (void)wh;
+    if (selector_activo(&g_sel)) { ++g_ver; (void)sel_fin_doc(selector_clic(&g_sel, mx, my)); return 0; }   /* SOMA_926_SELECTOR: 0 = nada mas */
     return doc_gui_click_(mx, my);
 }
 int doc_gui_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int wheel, int held, int rclick)
 {
     int r = 0; doc_gui_init(); if (asegura_doc() < 0) return 0;
     int dentro = mx >= (int32_t)wx && my >= (int32_t)wy && mx < (int32_t)(wx + ww) && my < (int32_t)(wy + wh);
+    if (selector_activo(&g_sel)) {                                    /* SOMA_926_SELECTOR: la rueda mueve su lista; el raton resalta */
+        int mov = mx != g_sel_mx || my != g_sel_my; g_sel_mx = mx; g_sel_my = my; (void)held; (void)rclick;
+        if (wheel && dentro) { selector_rueda(&g_sel, -wheel); mov = 1; }
+        if (mov) ++g_ver;
+        return mov;
+    }
+    g_sel_mx = mx; g_sel_my = my;
     if (g_maqv) {                                                     /* SOMA_457_MAQUETA: la rueda y el arrastre de la barra */
         if (held && g_foco == F_BARRA && g_tbarra.dragging) return tf_drag(&g_tbarra, mx, my, held);
         return layout_area_raton(mx, my, g_mq_x, g_mq_y, g_mq_w, g_mq_h, wheel, held, 0);
@@ -3334,6 +3381,7 @@ int doc_gui_key(char ch)
 {
     int c = (uint8_t)ch, ctrl = keyboard_ctrl_held(), shift = keyboard_shift_held(); ++g_ver;
     doc_gui_init(); if (asegura_doc() < 0) return c != 27;
+    if (selector_activo(&g_sel)) return sel_fin_doc(selector_tecla(&g_sel, ch));   /* SOMA_926_SELECTOR */
     struct dc_doc *d = D();
     if (g_menu) { if (c == 27) { g_menu = M_NADA; return 1; } g_menu = M_NADA; }
     if (g_foco == F_BARRA || g_foco == F_BARRA2) {

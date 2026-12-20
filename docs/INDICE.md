@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-739 documentos.
+740 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 926 | [un solo cuadro de abrir y guardar para todas las aplicaciones (SOMA_926_SELECTOR)](PARCHE_926_SELECTOR.md) |
 | 925 | [el panel de SOMA empieza con el saludo (SOMA_925_PANEL_SALUDO)](PARCHE_925_PANEL_SALUDO.md) |
 | 924 | [abrir más ventanas de una aplicación desde los docks (SOMA_924_INSTANCIAS)](PARCHE_924_INSTANCIAS.md) |
 | 923 | [el logo de SOMA al arrancar (SOMA_923_SPLASH)](PARCHE_923_SPLASH.md) |

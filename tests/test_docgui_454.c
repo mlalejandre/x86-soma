@@ -77,6 +77,7 @@ void fb_draw_glyph8(int32_t x, int32_t y, const uint8_t *g, uint32_t fg, int sc)
 
 extern int g_ort_host_on;
 #include "../src/apps/doc_gui.c"          /* incluida: la prueba pulsa las zonas de verdad (g_hit) y mira el estado */
+void selector_prueba_pon(struct selector *s, const char *ruta);   /* SOMA_926_SELECTOR: tests/stubs_selector.c (elegir en el cuadro) */
 
 static int fails, checks;
 #define CK(c, m) do { checks++; if (!(c)) { fails++; printf("FALLO %d: %s\n", __LINE__, m); } } while (0)

@@ -13,6 +13,7 @@
 #include "unidades.h"
 #include "thread.h"
 #include "idt.h"
+#include "selector.h"                     /* SOMA_926_SELECTOR: «Elegir...» junto a cada ruta */
 
 extern int keyboard_ctrl_held(void);
 extern int keyboard_shift_held(void);
@@ -417,7 +418,8 @@ static void fecha_txt(uint32_t dos, char *o, uint32_t cap)
 }
 
 enum { A_ABRIR = 1, A_EXT_TODO, A_EXT_SEL, A_PROBAR, A_NUEVO, A_SUBIR, A_CANCELA_JOB, A_VER_CARPETA, A_CERRAR_ARC,
-       A_DLG_OK, A_DLG_NO, A_MOSTRAR, A_XMODO0, A_XMODO1, A_XMODO2, A_FMT0, A_FMT1, A_FMT2, A_FMT3, A_NIV0, A_NIV1, A_NIV6, A_NIV9 };
+       A_DLG_OK, A_DLG_NO, A_MOSTRAR, A_XMODO0, A_XMODO1, A_XMODO2, A_FMT0, A_FMT1, A_FMT2, A_FMT3, A_NIV0, A_NIV1, A_NIV6, A_NIV9,
+       A_EL_RUTA, A_EL_DEST, A_EL_SALIDA, A_EL_FARCH, A_EL_FCARP };   /* SOMA_926_SELECTOR */
 
 static int g_list_y, g_list_h, g_vis;
 static void pinta_lista(int x, int y, int w, int h)
@@ -534,6 +536,51 @@ static void panel(int x, int y, int w, int h, const char *titulo)
     fb_fill_rrect_aa(x, y, w, h, 12, 0xFF0F1521u);
     tx(x + 20, y + 10, 30, titulo, 15, K_TXT, 1);
 }
+/* SOMA_926_SELECTOR: «Elegir...» abre el cuadro comun y lo elegido va al campo (abrir: se abre ya) */
+static struct selector g_selec; static int g_sel_para, g_smx, g_smy;
+static void pon_ext_salida(void);
+static const char *ext_fmt_sel(void) { static const char *const E[4] = { "zip,tgz,gz,tar", "gz,tgz,zip,tar", "tar,zip,tgz,gz", "gz,zip,tgz,tar" }; return E[g_cfmt & 3]; }
+static void sel_abre_arc(int a)
+{
+    char c[SEL_RUTA_MAX]; const char *b; uint32_t n;
+    g_sel_para = a;
+    switch (a) {
+    case A_EL_RUTA: cpy(c, g_b_ruta[0] == '/' ? g_b_ruta : "/usuario/Descargas", sizeof c);
+        n = sl(c); if (n > 1 && c[n - 1] == '/') c[n - 1] = 0; else if (g_b_ruta[0] == '/') sel_sube(c);   /* una carpeta («.../») o un archivo */
+        selector_abre(&g_selec, SEL_ABRIR, "Abrir un comprimido", c, 0, "zip,rar,7z,tar,gz,tgz,xz,txz,bz2,tbz,tbz2,zst,tzst,cbz,cbr,jar,epub"); break;
+    case A_EL_DEST: cpy(c, g_b_dest[0] == '/' ? g_b_dest : "/usuario/Descargas", sizeof c);
+        selector_abre(&g_selec, SEL_CARPETA, "Extraer en la carpeta", c, 0, 0); break;
+    case A_EL_SALIDA: cpy(c, g_b_salida[0] == '/' ? g_b_salida : "/usuario/Documentos/comprimido.zip", sizeof c);
+        b = c; for (const char *q = c; *q; q++) if (*q == '/') b = q + 1;
+        { char nb[SEL_NOMBRE_MAX]; cpy(nb, b, sizeof nb); sel_sube(c);
+          selector_abre(&g_selec, SEL_GUARDAR, "Guardar el comprimido como", c, nb, ext_fmt_sel()); } break;
+    case A_EL_FARCH: selector_abre(&g_selec, SEL_ABRIR, "A\xC3\xB1" "adir un archivo", "/usuario/Documentos", 0, 0); break;
+    case A_EL_FCARP: selector_abre(&g_selec, SEL_CARPETA, "A\xC3\xB1" "adir una carpeta", "/usuario", 0, 0); break;
+    default: return;
+    }
+    ++g_ver;
+}
+static void dlg_ok(void);
+static int sel_fin_arc(int res)
+{
+    if (res != SEL_LISTO) return 1;
+    const char *r = selector_ruta(&g_selec);
+    switch (g_sel_para) {
+    case A_EL_RUTA: tf_set(&g_tf_ruta, r); dlg_ok(); break;
+    case A_EL_DEST: tf_set(&g_tf_dest, r); break;
+    case A_EL_SALIDA: tf_set(&g_tf_salida, r); pon_ext_salida(); break;   /* con la extension de su formato (.tar.gz...) */
+    case A_EL_FARCH: case A_EL_FCARP: {                           /* una linea mas en «Que comprimir» */
+        char t[sizeof g_b_fuentes]; cpy(t, g_b_fuentes, sizeof t);
+        uint32_t n = sl(t); while (n && (t[n - 1] == '\n' || t[n - 1] == ' ')) t[--n] = 0;
+        if (n) put(t, sizeof t, &n, "\n");
+        put(t, sizeof t, &n, r);
+        tf_set(&g_tf_fuentes, t); g_foco = 1; break;
+    }
+    default: break;
+    }
+    ++g_ver;
+    return 1;
+}
 static void pinta_dialogo(int x, int y, int w, int h, int focused)
 {
     fb_fill_rrect_aa(x, y, w, h, 0, 0xC8060910u);                /* lo de detras, oscurecido */
@@ -542,8 +589,9 @@ static void pinta_dialogo(int x, int y, int w, int h, int focused)
         int ph = 150, py = y + (h - ph) / 2;
         panel(px, py, pw, ph, "Abrir un comprimido");
         tx(px + 20, py + 44, 22, "Ruta del archivo (ZIP, RAR, 7Z, TAR, GZ, XZ, BZ2, ZST...):", 12, K_DIM, 0);
-        tf_render(&g_tf_ruta, px + 20, py + 68, pw - 40, 34, focused && g_foco == 0, "/usuario/Descargas/archivo.zip", K_TXT);
-        hit(px + 20, py + 68, pw - 40, 34, H_CAMPO, 0);
+        tf_render(&g_tf_ruta, px + 20, py + 68, pw - 40 - 108, 34, focused && g_foco == 0, "/usuario/Descargas/archivo.zip", K_TXT);
+        hit(px + 20, py + 68, pw - 40 - 108, 34, H_CAMPO, 0);
+        boton(px + pw - 20 - 100, py + 70, 100, "Elegir\xE2\x80\xA6", 0, 1, A_EL_RUTA);   /* SOMA_926_SELECTOR */
         boton(px + pw - 220, py + ph - 42, 100, "Abrir", 1, 1, A_DLG_OK);
         boton(px + pw - 112, py + ph - 42, 92, "Cancelar", 0, 1, A_DLG_NO);
     } else if (g_dlg == D_EXTRAER) {
@@ -554,8 +602,9 @@ static void pinta_dialogo(int x, int y, int w, int h, int focused)
         else put(t, sizeof t, &q, "Extraer todo");
         panel(px, py, pw, ph, t);
         tx(px + 20, py + 44, 22, "En la carpeta (se crea si no existe):", 12, K_DIM, 0);
-        tf_render(&g_tf_dest, px + 20, py + 68, pw - 40, 34, focused && g_foco == 0, "/usuario/Descargas", K_TXT);
-        hit(px + 20, py + 68, pw - 40, 34, H_CAMPO, 0);
+        tf_render(&g_tf_dest, px + 20, py + 68, pw - 40 - 108, 34, focused && g_foco == 0, "/usuario/Descargas", K_TXT);
+        hit(px + 20, py + 68, pw - 40 - 108, 34, H_CAMPO, 0);
+        boton(px + pw - 20 - 100, py + 70, 100, "Elegir\xE2\x80\xA6", 0, 1, A_EL_DEST);   /* SOMA_926_SELECTOR */
         tx(px + 20, py + 112, 30, "Si ya existe:", 12, K_DIM, 0);
         int bx = px + 20 + tw("Si ya existe:", 12, 0) + 12;
         bx += boton(bx, py + 112, 0, "Guardar los dos", g_xmodo == 0, 1, A_XMODO0) + 6;
@@ -574,12 +623,16 @@ static void pinta_dialogo(int x, int y, int w, int h, int focused)
     } else if (g_dlg == D_CREAR) {
         int ph = 380, py = y + (h - ph) / 2; if (py < y + 4) py = y + 4;
         panel(px, py, pw, ph, "Crear un comprimido");
-        tx(px + 20, py + 42, 22, "Qu\xC3\xA9 comprimir (archivos o carpetas; una ruta por l\xC3\xAD" "nea):", 12, K_DIM, 0);
+        tx(px + 20, py + 42, 22, "Qu\xC3\xA9 comprimir (una ruta por l\xC3\xAD" "nea):", 12, K_DIM, 0);
+        {   int b2 = px + pw - 20 - 124, b1 = b2 - 6 - 124;          /* SOMA_926_SELECTOR */
+            boton(b1, py + 34, 124, "A\xC3\xB1" "adir archivo\xE2\x80\xA6", 0, 1, A_EL_FARCH);
+            boton(b2, py + 34, 124, "A\xC3\xB1" "adir carpeta\xE2\x80\xA6", 0, 1, A_EL_FCARP); }
         tf_render(&g_tf_fuentes, px + 20, py + 64, pw - 40, 76, focused && g_foco == 1, "/usuario/Documentos", K_TXT);
         hit(px + 20, py + 64, pw - 40, 76, H_CAMPO, 1);
         tx(px + 20, py + 146, 22, "Guardar como:", 12, K_DIM, 0);
-        tf_render(&g_tf_salida, px + 20, py + 168, pw - 40, 34, focused && g_foco == 0, "/usuario/Documentos.zip", K_TXT);
-        hit(px + 20, py + 168, pw - 40, 34, H_CAMPO, 0);
+        tf_render(&g_tf_salida, px + 20, py + 168, pw - 40 - 108, 34, focused && g_foco == 0, "/usuario/Documentos.zip", K_TXT);
+        hit(px + 20, py + 168, pw - 40 - 108, 34, H_CAMPO, 0);
+        boton(px + pw - 20 - 100, py + 170, 100, "Elegir\xE2\x80\xA6", 0, 1, A_EL_SALIDA);   /* SOMA_926_SELECTOR */
         int bx = px + 20; int fy = py + 212;
         tx(bx, fy, 30, "Formato:", 12, K_DIM, 0); bx += tw("Formato:", 12, 0) + 10;
         bx += boton(bx, fy, 0, "ZIP", g_cfmt == 0, 1, A_FMT0) + 6;
@@ -668,6 +721,7 @@ void arc_gui_render(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int focu
     }
     pinta_pie(x, y + h - PIE_H, w);
     if (g_dlg) { g_nhit = 0; pinta_dialogo(x, y, w, h, focused); }
+    if (selector_activo(&g_selec)) selector_dibuja(&g_selec, x, y, w, h, g_smx, g_smy);   /* SOMA_926_SELECTOR */
 }
 
 /* ---------------------------------------------------------------- acciones */
@@ -779,6 +833,7 @@ static void accion(int a)
     case A_NIV1: g_cnivel = 1; break;
     case A_NIV6: g_cnivel = 6; break;
     case A_NIV9: g_cnivel = 9; break;
+    case A_EL_RUTA: case A_EL_DEST: case A_EL_SALIDA: case A_EL_FARCH: case A_EL_FCARP: sel_abre_arc(a); break;   /* SOMA_926_SELECTOR */
     default: break;
     }
     ++g_ver;
@@ -808,6 +863,7 @@ int arc_gui_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww,
     (void)wx; (void)wy; (void)ww; (void)wh;
     arc_gui_init();
     ++g_ver;
+    if (selector_activo(&g_selec)) return sel_fin_arc(selector_clic(&g_selec, mx, my));   /* SOMA_926_SELECTOR */
     for (int i = g_nhit - 1; i >= 0; i--) {
         struct hit *t = &g_hit[i];
         if (mx < t->x || mx >= t->x + t->w || my < t->y || my >= t->y + t->h) continue;
@@ -847,6 +903,13 @@ int arc_gui_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww,
     (void)wx; (void)wy; (void)ww; (void)wh; (void)rclick;
     if (!g_init) return 0;
     int r = 0;
+    if (selector_activo(&g_selec)) {                              /* SOMA_926_SELECTOR */
+        (void)held; if (wheel) { selector_rueda(&g_selec, -wheel); r = 1; }
+        if (mx != g_smx || my != g_smy) { g_smx = mx; g_smy = my; r = 1; }
+        if (r) ++g_ver;
+        return r;
+    }
+    g_smx = mx; g_smy = my;
     struct tfield *f = tf_foco();
     if (f && held && f->dragging && tf_drag(f, mx, my, held)) r = 1;
     if (f && !held && f->dragging) { tf_drag(f, mx, my, 0); r = 1; }
@@ -864,6 +927,7 @@ int arc_gui_key(char ch)
     int c = (uint8_t)ch, ctrl = keyboard_ctrl_held(), shift = keyboard_shift_held();
     arc_gui_init();
     ++g_ver;
+    if (selector_activo(&g_selec)) return sel_fin_arc(selector_tecla(&g_selec, ch));   /* SOMA_926_SELECTOR */
     if (g_dlg) {
         if (c == 27) { accion(A_DLG_NO); return 1; }
         if (c == 13 && !(g_dlg == D_CREAR && g_foco == 1)) { dlg_ok(); return 1; }

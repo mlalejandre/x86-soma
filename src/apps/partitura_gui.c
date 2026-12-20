@@ -19,6 +19,7 @@
 #include "audio_sys.h"
 #include "partitura_abc.h"          /* SOMA_463_PARTITURA_IA */
 #include "partitura_ia.h"
+#include "selector.h"                     /* SOMA_926_SELECTOR: abrir, guardar y exportar con el cuadro comun */
 
 int keyboard_last_mods(void);
 
@@ -633,8 +634,31 @@ static void lista(void)
         }
     }
 }
+/* SOMA_926_SELECTOR: Abrir, Guardar como y Exportar van con el cuadro comun (antes, una barra donde escribir la ruta) */
+static struct selector g_sel;
+static void sel_abre_pt(int guardar, const char *ext)               /* ext: ".spt", ".mid", ".musicxml" o ".abc" */
+{
+    char r[SEL_RUTA_MAX];
+    if (!guardar) { carpeta(r, sizeof r); selector_abre(&g_sel, SEL_ABRIR, "Abrir una partitura", r, 0, "spt,mid,midi,musicxml,xml,mxl,abc"); g_ver++; return; }
+    ruta_por_defecto(r, sizeof r, ext);
+    char nb[SEL_NOMBRE_MAX]; const char *b = r; for (const char *q = r; *q; q++) if (*q == '/') b = q + 1;
+    s_cpy(nb, b, sizeof nb); sel_sube(r);
+    char ex[48]; s_cpy(ex, ext + 1, sizeof ex); s_cat(ex, ",spt,mid,musicxml,abc", sizeof ex);
+    selector_abre(&g_sel, SEL_GUARDAR, s_eq(ext, ".spt") ? "Guardar la partitura como" : "Exportar la partitura", r, nb, ex);
+    g_ver++;
+}
+static int sel_fin_pt(int res)
+{
+    if (res != SEL_LISTO) return 1;
+    char v[SEL_RUTA_MAX]; s_cpy(v, selector_ruta(&g_sel), sizeof v);
+    if (g_sel.modo == SEL_ABRIR) (void)abre_archivo(v);
+    else if (guarda_en(v) == 0 && termina(v, ".spt")) { s_cpy(g_ruta, v, sizeof g_ruta); g_cambiada = 0; }
+    g_ver++;
+    return 1;
+}
 static void abre_barra(int tipo)
 {
+    if (tipo == BA_ABRIR || tipo == BA_GUARDAR) { sel_abre_pt(tipo == BA_GUARDAR, ".spt"); return; }   /* SOMA_926_SELECTOR */
     g_barra = tipo; g_nsug = 0;
     tf_init(&g_tb, g_bb, sizeof g_bb, 0);
     char r[200]; r[0] = 0;
@@ -832,9 +856,9 @@ static void accion(int a)
     case A_ABRIR: abre_barra(BA_ABRIR); break;
     case A_GUARDAR: if (g_ruta[0]) { if (guarda_en(g_ruta) == 0) g_cambiada = 0; } else abre_barra(BA_GUARDAR); break;
     case A_GUARDAR_COMO: abre_barra(BA_GUARDAR); break;
-    case A_EXP_MIDI: ruta_por_defecto(r, sizeof r, ".mid"); abre_barra(BA_GUARDAR); tf_set(&g_tb, r); break;
-    case A_EXP_XML: ruta_por_defecto(r, sizeof r, ".musicxml"); abre_barra(BA_GUARDAR); tf_set(&g_tb, r); break;
-    case A_EXP_ABC: ruta_por_defecto(r, sizeof r, ".abc"); abre_barra(BA_GUARDAR); tf_set(&g_tb, r); break;
+    case A_EXP_MIDI: sel_abre_pt(1, ".mid"); break;                     /* SOMA_926_SELECTOR */
+    case A_EXP_XML: sel_abre_pt(1, ".musicxml"); break;
+    case A_EXP_ABC: sel_abre_pt(1, ".abc"); break;
     case A_EXP_PARTE: {
         struct pt_part Q; if (pt_extrae(&Q, &g_P, g_s)) { error("No se pudo extraer la parte."); break; }
         char suf[48] = " ("; const char *nm = g_P.p[g_s].nombre[0] ? g_P.p[g_s].nombre : pt_instrumento(g_P.p[g_s].perc ? 128 : g_P.p[g_s].programa);   /* SOMA_483_HZ_DATOS: «Titulo (Violin).spt» */
@@ -980,6 +1004,7 @@ int partitura_gui_key(char ch)
 {
     int c = (uint8_t)ch, md = keyboard_last_mods(), ctrl = (md & 1) || keyboard_ctrl_held(), shift = (md & 2) || keyboard_shift_held();
     partitura_gui_init(); g_ver++;
+    if (selector_activo(&g_sel)) return sel_fin_pt(selector_tecla(&g_sel, ch));   /* SOMA_926_SELECTOR */
     if (g_modo == 2) { if (c == ' ' || c == 27 || c == 13 || c == 10) para(); return 1; }   /* grabando: las teclas son el piano */
     if (g_menu >= 0) {
         if (c == 27) { g_menu = -1; return 1; }

@@ -15,6 +15,7 @@
 #include "fs.h"
 #include "hoja_ia.h"                                             /* SOMA_360_HOJA_GRAFICOS */
 #include "hoja_integra.h"
+#include "selector.h"                                               /* SOMA_926_SELECTOR: abrir y guardar con el cuadro comun */
 
 extern int keyboard_ctrl_held(void);
 extern int keyboard_shift_held(void);
@@ -799,9 +800,48 @@ static void lista_archivos(void)
         }
     }
 }
+/* SOMA_926_SELECTOR: Abrir, Guardar como y Exportar van con el cuadro comun (antes, una barra donde escribir la ruta). Exportar
+ * propone su formato: es la primera extension, la que se anade si no se escribe otra */
+static struct selector g_sel; static int g_sel_mx, g_sel_my;
+static void guarda(const char *ruta);
+static void sel_abre_hoja(int guardar, const char *ext)
+{
+    char carpeta[SEL_RUTA_MAX], nb[SEL_NOMBRE_MAX];
+    g_menu = M_NADA;
+    if (!guardar) {
+        cpy(carpeta, hoja_carpeta(), sizeof carpeta);
+        { int n = sl(carpeta); while (n > 1 && carpeta[n - 1] == '/') carpeta[--n] = 0; }
+        selector_abre(&g_sel, SEL_ABRIR, "Abrir una hoja de c\303\241lculo", carpeta, 0, "xlsx,xlsm,ods,csv,tsv");
+        ++g_ver; return;
+    }
+    cpy(carpeta, hoja_ruta(g_doc), sizeof carpeta); cpy(nb, carpeta, sizeof nb);
+    const char *b = nb; for (const char *q = nb; *q; ++q) if (*q == '/') b = q + 1;
+    char nombre[SEL_NOMBRE_MAX]; cpy(nombre, b, sizeof nombre);
+    const char *e0 = sel_ext_de(nombre);
+    char ex[48];
+    if (ext) {                                                     /* exportar: el nombre con la extension pedida */
+        int n = sl(nombre); for (int i = n - 1; i > 0; --i) if (nombre[i] == '.') { nombre[i] = 0; break; }
+        cat(nombre, ".", sizeof nombre); cat(nombre, ext, sizeof nombre);
+        cpy(ex, ext, sizeof ex);
+    } else cpy(ex, e0[0] ? e0 : "xlsx", sizeof ex);
+    cat(ex, ",xlsx,ods,csv", sizeof ex);
+    sel_sube(carpeta);
+    selector_abre(&g_sel, SEL_GUARDAR, ext ? "Exportar el libro" : "Guardar el libro como", carpeta, nombre, ex);
+    ++g_ver;
+}
+static int sel_fin_hoja(int r)
+{
+    if (r != SEL_LISTO) return 1;
+    char ruta[SEL_RUTA_MAX], m[300]; cpy(ruta, selector_ruta(&g_sel), sizeof ruta);
+    if (g_sel.modo == SEL_GUARDAR) guarda(ruta);
+    else { int k = hoja_abre(ruta, m, sizeof m); if (k < 0) error(m); else { hoja_pon_actual(k); asegura_libro(); avisa("Abierto."); } }
+    ++g_ver;
+    return 1;
+}
 static void abre_barra(int tipo)
 {
     if (g_edit) { if (confirma()) return; }
+    if (tipo == BA_ABRIR || tipo == BA_GUARDAR) { sel_abre_hoja(tipo == BA_GUARDAR, 0); return; }   /* SOMA_926_SELECTOR */
     g_barra = tipo; g_foco = F_BARRA; g_nsug = 0; g_menu = M_NADA;
     tf_init(&g_tbarra, g_bbarra, sizeof g_bbarra, 0); tf_init(&g_tbarra2, g_bbarra2, sizeof g_bbarra2, 0);
     struct hj_libro *l = L(); struct vista *v = V();
@@ -1018,8 +1058,10 @@ static void accion(int a)
     case A_ABRIR: abre_barra(BA_ABRIR); break;
     case A_GUARDAR: guarda(0); break;
     case A_GUARDAR_COMO: abre_barra(BA_GUARDAR); break;
-    case A_EXP_XLSX: case A_EXP_ODS: case A_EXP_CSV: {
-        abre_barra(BA_GUARDAR); barra_ok(a - A_EXP_XLSX + 1); break; }
+    case A_EXP_XLSX: case A_EXP_ODS: case A_EXP_CSV: {               /* SOMA_926_SELECTOR: el cuadro, con ese formato */
+        static const char *const X[] = { "xlsx", "ods", "csv" };
+        if (g_edit && confirma()) break;
+        sel_abre_hoja(1, X[a - A_EXP_XLSX]); break; }
     case A_CERRAR:
         if (hoja_cambiado(g_doc) && !g_cerrar_armado) { g_cerrar_armado = 1; avisa("El libro tiene cambios sin guardar: vuelve a pulsar \302\253Cerrar\302\273 para cerrarlo igualmente."); break; }
         g_cerrar_armado = 0; hoja_cierra(g_doc); g_doc = -1; asegura_libro(); avisa("Libro cerrado."); break;
@@ -1635,6 +1677,7 @@ void hoja_gui_render(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int foc
     if (l->sin_memoria && !g_msg[0]) { rect(x, gy, w, 22, 0x003B1111u); txc(x + 16, gy, w - 32, 22, "Sin memoria: algunas f\303\263rmulas no se han podido calcular.", 12, 0x00FCA5A5u, 0); }
     pinta_sug_fx();
     pinta_menu();
+    if (selector_activo(&g_sel)) selector_dibuja(&g_sel, x, y, w, h, g_sel_mx, g_sel_my);   /* SOMA_926_SELECTOR */
 }
 
 /* ---------------------------------------------------------------- raton */
@@ -1651,6 +1694,7 @@ static int hoja_gui_click_(int32_t mx, int32_t my);
 int hoja_gui_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
 {
     (void)wx; (void)wy; (void)ww; (void)wh;
+    if (selector_activo(&g_sel)) { ++g_ver; (void)sel_fin_hoja(selector_clic(&g_sel, mx, my)); return 0; }   /* SOMA_926_SELECTOR: 0 = nada mas */
     g_pide_app = 0; int r = hoja_gui_click_(mx, my);
     if (g_pide_app) { r = g_pide_app; g_pide_app = 0; }
     return r;
@@ -1741,6 +1785,13 @@ int hoja_gui_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww
 {
     int r = 0; hoja_gui_init(); if (asegura_libro() < 0) return 0;
     int dentro = mx >= (int32_t)wx && my >= (int32_t)wy && mx < (int32_t)(wx + ww) && my < (int32_t)(wy + wh);
+    if (selector_activo(&g_sel)) {                                    /* SOMA_926_SELECTOR: la rueda mueve su lista; el raton resalta */
+        int mov = mx != g_sel_mx || my != g_sel_my; g_sel_mx = mx; g_sel_my = my; (void)held; (void)rclick;
+        if (wheel && dentro) { selector_rueda(&g_sel, -wheel); mov = 1; }
+        if (mov) ++g_ver;
+        return mov;
+    }
+    g_sel_mx = mx; g_sel_my = my;
     struct vista *v = V(); struct hj_hoja *s = S(); struct hj_libro *l = L();
     if (held) {
         switch (g_ar) {
@@ -1831,6 +1882,7 @@ int hoja_gui_key(char ch)
 {
     int c = (uint8_t)ch, ctrl = keyboard_ctrl_held(), shift = keyboard_shift_held(); ++g_ver;
     hoja_gui_init(); if (asegura_libro() < 0) return c != 27;
+    if (selector_activo(&g_sel)) return sel_fin_hoja(selector_tecla(&g_sel, ch));   /* SOMA_926_SELECTOR */
     struct vista *v = V(); struct hj_libro *l = L();
     if (g_menu) { if (c == 27) { g_menu = M_NADA; return 1; } g_menu = M_NADA; }
     if (g_foco == F_BARRA || g_foco == F_BARRA2) {

@@ -13,6 +13,7 @@
 #include "fs.h"
 #include "acceso.h"
 #include "unidades.h"
+#include "selector.h"                     /* SOMA_926_SELECTOR: abrir, guardar y exportar con el cuadro comun */
 
 extern int keyboard_shift_held(void);
 extern uint64_t timer_get_uptime_ms(void);
@@ -277,8 +278,33 @@ static void hacer(void)
     tf_set(&g_tf, ""); g_foco = 0; g_ia_seg = 0xFFFFFFFFu;
     avisa("Se lo he pedido a la IA. Puedes seguir mirando la escena mientras.", 0);
 }
+/* SOMA_926_SELECTOR: Abrir, Guardar como y Exportar OBJ/STL van con el cuadro comun (antes, la barra de abajo con la ruta) */
+static struct selector g_selec; static int g_sel_para;
+static void sel_abre_m3d(int m)
+{
+    char r[SEL_RUTA_MAX];
+    g_sel_para = m;
+    if (m == BM_ABRIR) { carpeta(r, sizeof r); selector_abre(&g_selec, SEL_ABRIR, "Abrir un modelo 3D", r, 0, "s3d,obj,stl"); g_ver++; return; }
+    const char *ext = m == BM_OBJ ? ".obj" : m == BM_STL ? ".stl" : ".s3d";
+    ruta_def(r, sizeof r, ext);
+    char nb[SEL_NOMBRE_MAX]; const char *b = r; for (const char *q = r; *q; q++) if (*q == '/') b = q + 1;
+    cpy(nb, b, sizeof nb); sel_sube(r);
+    selector_abre(&g_selec, SEL_GUARDAR, m == BM_GUARDAR ? "Guardar el modelo como" : m == BM_OBJ ? "Exportar en OBJ" : "Exportar en STL", r, nb, ext + 1);
+    g_ver++;
+}
+static int sel_fin_m3d(int res)
+{
+    if (res != SEL_LISTO) return 1;
+    char v[SEL_RUTA_MAX]; cpy(v, selector_ruta(&g_selec), sizeof v);
+    if (g_sel_para == BM_ABRIR) (void)abre_archivo(v);
+    else if (g_sel_para == BM_GUARDAR) (void)guarda(v);
+    else (void)exporta(v, g_sel_para == BM_STL);
+    g_ver++;
+    return 1;
+}
 static void barra_modo(int m)
 {
+    if (m == BM_ABRIR || m == BM_GUARDAR || m == BM_OBJ || m == BM_STL) { sel_abre_m3d(m); return; }   /* SOMA_926_SELECTOR */
     g_barra = m; g_foco = 1;
     char r[M3D_RUTA];
     if (m == BM_ABRIR) { carpeta(r, sizeof r); cat(r, "/", sizeof r); tf_set(&g_tf, r); }
@@ -582,12 +608,14 @@ void m3d_gui_render(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int focu
     dibuja_barra(x, y + h - BARRA, w, BARRA);
     dibuja_vista(x, top, w - pw, alto);
     fb_reset_clip();
+    if (selector_activo(&g_selec)) selector_dibuja(&g_selec, x, y, w, h, g_mx, g_my);   /* SOMA_926_SELECTOR */
 }
 
 /* ================================================================ raton y teclado */
 int m3d_gui_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
 {
     (void)wx; (void)wy; (void)ww; (void)wh;
+    if (selector_activo(&g_selec)) { g_mx = mx; g_my = my; g_ver++; return sel_fin_m3d(selector_clic(&g_selec, mx, my)); }   /* SOMA_926_SELECTOR */
     g_mx = mx; g_my = my;
     for (int k = g_nh - 1; k >= 0; k--) {
         const struct hit *t = &g_hit[k];
@@ -614,6 +642,12 @@ int m3d_gui_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww,
 {
     (void)wx; (void)wy; (void)ww; (void)wh; (void)rclick;
     int r = 0;
+    if (selector_activo(&g_selec)) {                                /* SOMA_926_SELECTOR: la rueda mueve su lista; el raton resalta */
+        (void)held; if (wheel) { selector_rueda(&g_selec, -wheel); r = 1; }
+        if (mx != g_mx || my != g_my) { g_mx = mx; g_my = my; r = 1; }
+        if (r) g_ver++;
+        return r;
+    }
     if (g_dr.activo) {
         if (held) {
             int dx = mx - g_dr.xl, dy = my - g_dr.yl;
@@ -666,6 +700,7 @@ int m3d_gui_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww,
 int m3d_gui_key(char ch)
 {
     int c = (uint8_t)ch; m3d_gui_init(); g_ver++;
+    if (selector_activo(&g_selec)) return sel_fin_m3d(selector_tecla(&g_selec, ch));   /* SOMA_926_SELECTOR */
     int ctrl = keyboard_ctrl_held(), shift = keyboard_shift_held();
     if (g_foco == 1) {
         if (c == 27) { if (g_barra != BM_IA) accion(A_CANCELA, 0); else g_foco = 0; return 1; }

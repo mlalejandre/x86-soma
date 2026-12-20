@@ -75,6 +75,7 @@ void font_draw_string(uint32_t x, uint32_t y, const char *s, uint32_t c, int sc)
 void fb_draw_glyph8(int32_t x, int32_t y, const uint8_t *g, uint32_t fg, int sc) { (void)x; (void)y; (void)g; (void)fg; (void)sc; }
 
 #include "../src/apps/doc_gui.c"          /* incluida: la prueba pulsa las zonas de verdad (g_hit) y mira el estado */
+void selector_prueba_pon(struct selector *s, const char *ruta);   /* SOMA_926_SELECTOR: tests/stubs_selector.c (elegir en el cuadro) */
 
 static int fails, checks;
 #define CK(c, m) do { checks++; if (!(c)) { fails++; printf("FALLO %d: %s\n", __LINE__, m); } } while (0)
@@ -210,9 +211,9 @@ int main(int argc, char **argv)
       doc_cmd("formato 99 negrita", o, sizeof o); CK(strstr(o, "Uso:") && D()->np == np, "parrafo que no existe"); }
     /* guardar en ODT y DOCX y volver a abrir */
     struct dc_doc copia; CK(dc_copia(&copia, D()) == 0, "copia");
-    CK(menu(B_ARCHIVO, A_GUARDAR_COMO), "guardar como ODT"); tf_set(&g_tbarra, "/usuario/Documentos/formato.odt"); tecla(13);
+    CK(menu(B_ARCHIVO, A_GUARDAR_COMO), "guardar como ODT"); selector_prueba_pon(&g_sel, "/usuario/Documentos/formato.odt"); tecla(13);
     CK(vfs_size("/usuario/Documentos/formato.odt") > 1000, "guardado en ODT");
-    CK(menu(B_ARCHIVO, A_GUARDAR_COMO), "guardar como DOCX"); tf_set(&g_tbarra, "/usuario/Documentos/formato.docx"); tecla(13);
+    CK(menu(B_ARCHIVO, A_GUARDAR_COMO), "guardar como DOCX"); selector_prueba_pon(&g_sel, "/usuario/Documentos/formato.docx"); tecla(13);
     CK(vfs_size("/usuario/Documentos/formato.docx") > 1000, "guardado en DOCX");
     CK(boton_(B_PDF), "PDF");
     { int i = busca_f("/usuario/Documentos/formato.pdf"); CK(i >= 0 && F[i].n > 5000, "PDF con el formato"); }

@@ -9,6 +9,7 @@
 #include "web_font.h"
 #include "gui_font.h"
 #include "textfield.h"
+#include "selector.h"                     /* SOMA_926_SELECTOR: elegir el .conf con el cuadro comun */
 #include "clipboard.h"
 #include "mem.h"
 #include "idt.h"
@@ -119,7 +120,7 @@ static int enciende(int i)
 /* ---------------------------------------------------------------- estado de la ventana */
 enum { MO_LISTA, MO_FORM, MO_PEGAR };
 enum { H_BOTON = 1, H_CAMPO };
-enum { A_LISTA = 1, A_PEGAR, A_NUEVO, A_GUARDAR, A_CANCELAR, A_DESCONECTAR, A_LEER, A_PEGAR_CLIP, A_COPIAR_PUB, A_NUEVA_CLAVE,
+enum { A_LISTA = 1, A_PEGAR, A_NUEVO, A_GUARDAR, A_CANCELAR, A_DESCONECTAR, A_LEER, A_PEGAR_CLIP, A_COPIAR_PUB, A_NUEVA_CLAVE, A_ELEGIR,
        A_CONECTAR0 = 100, A_EDITAR0 = 200, A_BORRAR0 = 300 };
 struct hit { int x, y, w, h, tipo, val; };
 #define MAXH 120
@@ -130,6 +131,7 @@ static uint32_t g_ver = 1;
 static char g_msg[240]; static uint64_t g_msg_t; static int g_msg_err;
 #define NF 10
 enum { F_NOMBRE, F_SERVIDOR, F_PUB, F_DIR, F_DNS, F_RUTAS, F_PSK, F_CONF, F_NOMBRE2, F_RUTA };
+static struct selector g_selec; static int g_smx, g_smy;   /* SOMA_926_SELECTOR */
 static struct tfield g_tf[NF]; static char g_bf[NF][128]; static char g_conf_txt[4096];
 static int g_foco, g_editando = -1, g_borrar_armado = -1;
 static uint8_t g_priv[32];                            /* la clave del perfil que se esta creando o editando */
@@ -305,7 +307,7 @@ static void pinta_pegar(int x, int y, int w, int h)
     tx(cx, yy, 30, "A\303\261adir un perfil de WireGuard", 18, K_TXT, WF_BOLD); yy += 38;
     campo(cx, yy, 240, "Nombre", F_NOMBRE2, "Casa, Mullvad\342\200\246");
     campo(cx + 256, yy, cw - 256 - 150, "Archivo .conf", F_RUTA, "/home/usuario/wg0.conf");
-    boton(cx + cw - 140, yy + 20, 140, "Leer archivo", 0, A_LEER, 0); yy += 60;
+    boton(cx + cw - 140, yy + 20, 140, "Elegir archivo\342\200\246", 0, A_ELEGIR, 0); yy += 60;   /* SOMA_926_SELECTOR (Intro en la ruta: leerla) */
     tx(cx, yy, 20, "O pega aqu\303\255 la configuraci\303\263n ([Interface] \342\200\246 [Peer] \342\200\246):", 12, K_DIM, 0);
     boton(cx + cw - 180, yy - 4, 180, "Pegar del portapapeles", 0, A_PEGAR_CLIP, 0); yy += 30;
     tf_render(&g_tf[F_CONF], cx, yy, cw, alto, g_foco == F_CONF, "[Interface]\nPrivateKey = \342\200\246\nAddress = 10.0.0.2/32\n\n[Peer]\nPublicKey = \342\200\246\nEndpoint = servidor:51820\nAllowedIPs = 0.0.0.0/0", K_TXT);
@@ -353,6 +355,7 @@ void vpn_app_render(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int focu
     else pinta_lista(x, ay, w, ah);
     fb_reset_clip();
     if (pie) { rect(x, y + h - pie, w, pie, g_msg_err ? 0x003B1111u : K_BAR); txc(x + 16, y + h - pie, w - 32, pie, g_msg, 12, g_msg_err ? 0x00FCA5A5u : K_ACC2, 0); }
+    if (selector_activo(&g_selec)) selector_dibuja(&g_selec, x, y, w, h, g_smx, g_smy);   /* SOMA_926_SELECTOR */
 }
 
 /* ---------------------------------------------------------------- acciones */
@@ -463,6 +466,11 @@ static void accion(int a)
     case A_CANCELAR: g_modo = MO_LISTA; ++g_ver; return;
     case A_GUARDAR: guarda(); return;
     case A_DESCONECTAR: vpn_apaga(); g_activo_pf = -1; g_err[0] = 0; avisa("Desconectada."); return;
+    case A_ELEGIR: {                                              /* SOMA_926_SELECTOR: el cuadro comun; al elegir, se lee */
+        char c[SEL_RUTA_MAX]; uint32_t k = 0; const char *r = g_bf[F_RUTA];
+        if (r[0] == '/') { while (r[k] && k + 1 < sizeof c) { c[k] = r[k]; k++; } c[k] = 0; sel_sube(c); } else { const char *d = "/usuario/Descargas"; while (d[k]) { c[k] = d[k]; k++; } c[k] = 0; }
+        selector_abre(&g_selec, SEL_ABRIR, "Elegir la configuraci\303\263n de WireGuard", c, 0, "conf");
+        return; }
     case A_LEER: if (!g_bf[F_RUTA][0]) { error("Escribe la ruta del archivo .conf."); return; } if (!lee_archivo(g_bf[F_RUTA], 1)) avisa("Archivo le\303\255do."); return;
     case A_PEGAR_CLIP: { uint32_t n = 0; const char *t = clip_text(&n); if (!t || !n) { error("El portapapeles est\303\241 vac\303\255o."); return; }
         static char b[4096]; if (n >= sizeof b) n = sizeof b - 1;
@@ -482,10 +490,17 @@ int vpn_app_clip_op(int op)
 }
 
 /* ---------------------------------------------------------------- raton y teclado */
+static void vpn_sel_listo(void)                                    /* SOMA_926_SELECTOR: la ruta elegida, al campo, y se lee */
+{
+    const char *r = selector_ruta(&g_selec);
+    tf_set(&g_tf[F_RUTA], r);
+    if (!lee_archivo(r, 1)) avisa("Archivo le\303\255do.");
+}
 int vpn_app_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
 {
     (void)wx; (void)wy; (void)ww; (void)wh;
     vpn_app_init(); ++g_ver;
+    if (selector_activo(&g_selec)) { if (selector_clic(&g_selec, mx, my) == SEL_LISTO) vpn_sel_listo(); return 0; }   /* SOMA_926_SELECTOR */
     for (int i = g_nh - 1; i >= 0; i--) {
         struct hit *t = &g_hit[i]; if (mx < t->x || mx >= t->x + t->w || my < t->y || my >= t->y + t->h) continue;
         if (t->tipo == H_BOTON) { accion(t->val); return 0; }
@@ -498,6 +513,13 @@ int vpn_app_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww,
 {
     (void)wx; (void)wy; (void)ww; (void)wh; (void)rclick;
     int r = 0;
+    if (selector_activo(&g_selec)) {                              /* SOMA_926_SELECTOR */
+        if (wheel) { selector_rueda(&g_selec, -wheel); r = 1; }
+        if (mx != g_smx || my != g_smy) { g_smx = mx; g_smy = my; r = 1; }
+        g_held_ant = held; if (r) ++g_ver;
+        return r;
+    }
+    g_smx = mx; g_smy = my;
     if (g_modo != MO_LISTA && g_foco >= 0 && g_foco < NF) {
         if (held && g_tf[g_foco].dragging && tf_drag(&g_tf[g_foco], mx, my, held)) r = 1;
         if (!held && g_held_ant) tf_drag(&g_tf[g_foco], mx, my, 0);
@@ -511,6 +533,7 @@ int vpn_app_key(char ch)
 {
     int c = (uint8_t)ch, ctrl = keyboard_ctrl_held(), shift = keyboard_shift_held();
     vpn_app_init(); ++g_ver;
+    if (selector_activo(&g_selec)) { if (selector_tecla(&g_selec, ch) == SEL_LISTO) vpn_sel_listo(); return 1; }   /* SOMA_926_SELECTOR */
     if (g_modo == MO_LISTA) {
         if (c == 27) return 0;
         if ((c == 13 || c == 10) && g_npf == 1 && vpn_estado() == VPN_APAGADA) enciende(0);

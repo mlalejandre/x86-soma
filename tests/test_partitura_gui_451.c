@@ -87,6 +87,7 @@ void font_draw_string(uint32_t x, uint32_t y, const char *s, uint32_t c, int sc)
 void fb_draw_glyph8(int32_t x, int32_t y, const uint8_t *g, uint32_t fg, int sc) { (void)x; (void)y; (void)g; (void)fg; (void)sc; }
 
 #include "../src/apps/partitura_gui.c"
+void selector_prueba_pon(struct selector *s, const char *ruta);   /* SOMA_926_SELECTOR: tests/stubs_selector.c (elegir en el cuadro) */
 /* SOMA_463_PARTITURA_IA: un modelo falso que tarda un poco y contesta con charla alrededor */
 static char g_ia_pet[8192]; static int g_ia_mal;
 static int ia_falsa(const char *sis, const char *pet, char *r, uint32_t cap)
@@ -205,8 +206,8 @@ int main(int argc, char **argv)
     { int i = busca_f("/usuario/Documentos/Prueba de grabado (Guitarra el\303\251ctrica).spt"); CK(i >= 0, "parte exportada (%s)", g_msg);
       if (i >= 0) { struct pt_part Q; memset(&Q, 0, sizeof Q); CK(pt_carga(&Q, FS[i].d, FS[i].n) == 0 && Q.np == 1 && Q.p[0].tab, "la parte tiene un pentagrama con tablatura"); pt_libera(&Q); } }
     /* guardar, MIDI, MusicXML y abrir */
-    accion(A_GUARDAR); CK(g_barra == BA_GUARDAR && !strcmp(g_bb, "/usuario/Documentos/Prueba de grabado.spt"), "guardar propone %s", g_bb);
-    tecla(13); CK(!g_barra && busca_f("/usuario/Documentos/Prueba de grabado.spt") >= 0 && !g_cambiada, "guardado .spt");
+    accion(A_GUARDAR); CK(selector_activo(&g_sel) && g_sel.modo == SEL_GUARDAR && !strcmp(g_sel.carpeta, "/usuario/Documentos") && !strcmp(g_sel.nombre, "Prueba de grabado.spt"), "guardar: el cuadro comun propone %s/%s (SOMA_926)", g_sel.carpeta, g_sel.nombre);
+    tecla(13); CK(!selector_activo(&g_sel) && busca_f("/usuario/Documentos/Prueba de grabado.spt") >= 0 && !g_cambiada, "guardado .spt");
     {   /* SOMA_483_HZ_DATOS: otra partitura nueva con el mismo titulo no pisa la guardada */
         char guarda_ruta[sizeof g_ruta]; memcpy(guarda_ruta, g_ruta, sizeof g_ruta); g_ruta[0] = 0;
         char r2[200]; ruta_por_defecto(r2, sizeof r2, ".spt");
@@ -216,8 +217,8 @@ int main(int argc, char **argv)
     CK(busca_f("/usuario/Documentos/Prueba de grabado.mid") >= 0 && busca_f("/usuario/Documentos/Prueba de grabado.musicxml") >= 0, "exportados MIDI y MusicXML");
     char *antes_txt = malloc(400000); int na = pt_guarda(&g_P, antes_txt, 400000);
     accion(A_NV_GUIT); CK(g_P.np == 1 && g_P.p[0].tab, "nueva de guitarra");
-    accion(A_ABRIR); CK(g_barra == BA_ABRIR && g_nsug >= 3, "abrir: sugiere los archivos (%d)", g_nsug);
-    for (int i = 0; i < g_nsug; i++) if (termina(g_sug[i], "grabado.spt")) { clic_zona(H_SUG, i); break; }
+    accion(A_ABRIR); CK(selector_activo(&g_sel) && g_sel.modo == SEL_ABRIR && sel_ext_vale("a.spt", g_sel.ext, g_sel.next) && sel_ext_vale("a.mid", g_sel.ext, g_sel.next) && sel_ext_vale("a.musicxml", g_sel.ext, g_sel.next), "abrir: el cuadro comun, con partituras, MIDI y MusicXML (SOMA_926)");
+    selector_prueba_pon(&g_sel, "/usuario/Documentos/Prueba de grabado.spt"); tecla(13);
     { char *b = malloc(400000); int nb = pt_guarda(&g_P, b, 400000); CK(nb == na && !memcmp(b, antes_txt, (size_t)na), "lo abierto es lo guardado"); free(b); }
     CK(abre_archivo("/usuario/Documentos/Prueba de grabado.mid") == 0 && g_P.np == 4 && !strcmp(g_ruta, "/usuario/Documentos/Prueba de grabado.spt"), "MIDI importado (%s)", g_msg);
     CK(abre_archivo("/usuario/Documentos/Prueba de grabado.musicxml") == 0 && g_P.np == 4, "MusicXML importado (%s)", g_msg);
@@ -295,8 +296,8 @@ int main(int argc, char **argv)
     /* la orden, sin hilo */
     partitura_cmd("ia componme un vals", out, sizeof out); CK(strstr(out, "12 compases") && g_P.nc == 12, "partitura ia: %s", out);
     /* ABC: exportar y abrir */
-    accion(A_EXP_ABC); CK(g_barra == BA_GUARDAR && strstr(g_tb.buf, ".abc"), "exportar ABC: %s", g_tb.buf);
-    { char r[200]; snprintf(r, sizeof r, "%s", g_tb.buf); tecla(13);
+    accion(A_EXP_ABC); CK(selector_activo(&g_sel) && g_sel.modo == SEL_GUARDAR && strstr(g_sel.nombre, ".abc"), "exportar ABC: %s", g_sel.nombre);
+    { char r[400]; snprintf(r, sizeof r, "%s/%s", g_sel.carpeta, g_sel.nombre); tecla(13);
       int i = busca_f(r); CK(i >= 0 && !strncmp(FS[i].d, "X:1", 3) && strstr(FS[i].d, "%%MIDI program"), "guardado %s", r);
       accion(A_NV_PIANO); CK(abre_archivo(r) == 0 && g_P.nc == 12 && g_P.np == 2, "abre el .abc (%u)", g_P.nc); }
     /* la IA falla */

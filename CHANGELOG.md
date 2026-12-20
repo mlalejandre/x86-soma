@@ -6,6 +6,14 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_926_SELECTOR -->
+### Un solo cuadro de abrir y guardar (926)
+- Bloc de notas, Procesador de textos, Hoja de cálculo, Partituras, Modelado 3D, Compresor y VPN abren y guardan con el mismo
+  cuadro: los sitios a la izquierda (Mi unidad, sus carpetas y los USB), la ruta en migas, la lista con carpetas primero y solo
+  lo que la aplicación sabe abrir, el nombre al guardar (con su extensión), «Nueva carpeta» y una pregunta antes de reemplazar.
+  Con ratón, rueda o teclado. Antes había que escribir la ruta. Pruebas: `test_selector_926`, `tests/prueba_selector_926.py`.
+  Detalle: `docs/PARCHE_926_SELECTOR.md`.
+
 <!-- SOMA_925_PANEL_SALUDO -->
 ### El panel empieza con el saludo (925)
 - Fuera del panel el orbe con «SOMA / lista para ayudarte» (ya está en el botón de la barra, justo encima); en su sitio,
