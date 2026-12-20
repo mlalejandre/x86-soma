@@ -6,6 +6,14 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_921_BARRA_FLOTANTE -->
+### La barra, en tres piezas flotantes (921)
+- La barra de arriba ya no es una franja entera: SOMA es un botón aparte en la esquina izquierda (el orbe, «SOMA» y «lista para
+  ayudarte», como la cabecera del panel), lo abierto va en un dock centrado con el estilo del dock de abajo, y el reloj, la red,
+  los avisos y demás quedan en una solapa en la derecha. Las tres con la forma de etiqueta de los cajones; entre ellas, el fondo.
+- Funciona igual que antes: el panel, las miniaturas al pasar el ratón, el apilado por programa, el menú del clic derecho y «+N».
+  Prueba: `test_hz_barra_921`. Detalle: `docs/PARCHE_921_BARRA_FLOTANTE.md`.
+
 <!-- SOMA_920_32X_DATOS -->
 ### Más datos del 32X en emulacion.txt (920)
 - Para el Spider-Man del 32X (recuadros azules, sin fondo y sin sonido): `emulacion.txt` dice ahora lo que el juego escribe en el

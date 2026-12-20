@@ -1747,6 +1747,27 @@ static int fb_clear_zona(uint32_t color, int imagen)
     fb_damage(x0, y0, x1 - x0, y1 - y0);
     return 1;
 }
+/* SOMA_921_BARRA_FLOTANTE: el fondo del escritorio (la imagen o el color) en un rectangulo, dentro del recorte de ahora: lo que se
+ * ve entre las piezas de la barra, que ya no es una franja */
+void fb_fondo_rect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color)
+{
+    if (!fb_active || w <= 0 || h <= 0) return;
+    int32_t c0, c1, c2, c3; fb_get_clip(&c0, &c1, &c2, &c3);
+    int32_t x0 = x < c0 ? c0 : x, y0 = y < c1 ? c1 : y, x1 = x + w > c2 ? c2 : x + w, y1 = y + h > c3 ? c3 : y + h;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > (int32_t)fb_cur_w) x1 = (int32_t)fb_cur_w;
+    if (y1 > (int32_t)fb_cur_h) y1 = (int32_t)fb_cur_h;
+    if (x1 <= x0 || y1 <= y0) return;
+    uint32_t *target = fb_target();
+    int imagen = fb_fondo_vale();
+    for (int32_t yy = y0; yy < y1; ++yy) {
+        uint32_t *d = target + (uint32_t)yy * fb_cur_w + (uint32_t)x0;
+        if (imagen) memcpy(d, fb_fondo_px + (uint32_t)yy * fb_cur_w + (uint32_t)x0, (size_t)(x1 - x0) * 4u);
+        else fast_fill_span(d, color, x1 - x0);
+    }
+    fb_damage(x0, y0, x1 - x0, y1 - y0);
+}
 void fb_clear_fondo(uint32_t color)
 {
     if (!fb_active) return;

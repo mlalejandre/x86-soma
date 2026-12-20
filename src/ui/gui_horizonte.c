@@ -317,9 +317,9 @@ static void hz_geom_actual(uint32_t W, uint32_t H, struct hz_barra_g *g)
     { uint32_t u = perm_en_uso(); hz_geom_priv_n = (int)((u & 1) + ((u >> 1) & 1) + ((u >> 2) & 1)); }   /* SOMA_604_PERMISOS */
     hz_geom_bat = hst.bateria >= 0;                          /* SOMA_615_BATERIA: hz_hora acaba de leer el estado */
     hz_barra_geom(W, H, hz_soma_ancho(), th, g);             /* SOMA_478_HZ_SOMA: sitio para «SOMA · respuesta lista» */
-    if (g->soma_texto) {                                     /* si las fichas no caben, el texto de SOMA cede su sitio (queda el orbe) */
-        struct hz_ficha f[HZ_FICHAS_MAX]; int n = hz_fichas_pila(f, hz_fichas_agrupa(f, hz_fichas(f, HZ_FICHAS_MAX))); int32_t total = 0;   /* SOMA_477_HZ_PILAS, SOMA_909 */
-        for (int i = 0; i < n; ++i) { int32_t d = si_text_w(f[i].nombre, 13, 0) + 44; total += (d < 72 ? 72 : d > 200 ? 200 : d) + 6; }
+    if (g->soma_texto) {                                     /* si el dock no cabe, el texto de SOMA cede su sitio (queda el orbe) */
+        struct hz_ficha f[HZ_FICHAS_MAX]; int n = hz_fichas_pila(f, hz_fichas_agrupa(f, hz_fichas(f, HZ_FICHAS_MAX)));   /* SOMA_477_HZ_PILAS, SOMA_909 */
+        int32_t total = 2 * HZ_DOCK_PAD + n * (g->fichas.h + 8 + HZ_DOCK_GAP) + 2 * HZ_SOLAPA_F;   /* SOMA_921_BARRA_FLOTANTE: los iconos del dock */
         if (total > g->fichas.w) hz_barra_geom(W, H, -1, th, g);
     }
 }
@@ -355,21 +355,17 @@ static int hz_fichas_agrupa(struct hz_ficha *f, int n)
     return m;
 }
 static int hz_ficha_tiene(const struct hz_ficha *f, uint32_t wid) { for (int k = 0; k < f->nm && k < HZ_GRUPO_MAX; ++k) if (f->mw[k] == wid) return 1; return f->wid == wid; }
-/* reparto de las fichas de ahora; devuelve cuantas hay (n) y cuantas se ven (*vis) */
+/* reparto de las fichas de ahora; devuelve cuantas hay (n) y cuantas se ven (*vis).
+ * SOMA_921_BARRA_FLOTANTE: cada ficha es un icono del dock de lo abierto, centrado en la pantalla; hz_dock_r, la solapa del dock */
+static struct hz_rect hz_dock_r;
 static int hz_fichas_geom(const struct hz_barra_g *g, struct hz_ficha *f, struct hz_rect *r, struct hz_rect *mas, int *vis)
 {
     int n = hz_fichas_pila(f, hz_fichas_agrupa(f, hz_fichas(f, HZ_FICHAS_MAX)));   /* SOMA_909_BARRA_GRUPOS: antes que las pilas (las pestanas de la Terminal tambien van juntas) */
-    int32_t des[HZ_FICHAS_MAX];
-    for (int i = 0; i < n; ++i) des[i] = si_text_w(f[i].nombre, 13, 0) + 44 + (f[i].nm >= 2 ? 24 : 0);   /* SOMA_909: y el circulo */
-    *vis = hz_fichas_reparto(g->fichas, n, des, r, mas);
+    *vis = hz_dock_reparto(g->fichas, n, g->fichas.h, g->barra.x + g->barra.w / 2, r, mas, &hz_dock_r);
+    hz_dock_r.y = g->barra.y; hz_dock_r.h = g->barra.h;        /* la solapa ocupa el alto de la barra */
     return n;
 }
 
-static void hz_borde_discontinuo(struct hz_rect r, uint32_t col)   /* contorno de una ficha apartada */
-{
-    for (int32_t x = r.x + 6; x < r.x + r.w - 6; x += 8) { fb_fill_rect((uint32_t)x, (uint32_t)r.y, 4, 1, col); fb_fill_rect((uint32_t)x, (uint32_t)(r.y + r.h - 1), 4, 1, col); }
-    for (int32_t y = r.y + 6; y < r.y + r.h - 6; y += 8) { fb_fill_rect((uint32_t)r.x, (uint32_t)y, 1, 4, col); fb_fill_rect((uint32_t)(r.x + r.w - 1), (uint32_t)y, 1, 4, col); }
-}
 
 static void hz_col_previa_dibuja(uint32_t W, uint32_t H);   /* SOMA_476_HZ_COLUMNAS, al final */
 /* SOMA_480_HZ_PULIDO: la barra ya dibujada se guarda y se reutiliza mientras no cambie nada de lo que muestra (las fichas, la hora,
@@ -383,6 +379,7 @@ static int32_t hz_tip_x, hz_tip_w;
 static void hz_tip_dibuja(const struct hz_barra_g *g, int32_t mx, int32_t my, uint32_t W);   /* al final */
 static void hz_soma_dibuja(const struct hz_barra_g *g, int32_t mx, int32_t my);   /* SOMA_478_HZ_SOMA, al final */
 static void hz_barra_dibuja_(uint32_t W, uint32_t H);
+static void hz_solapa(int32_t x, int32_t w, int32_t h, uint32_t H, int ei, int ed);   /* SOMA_921_BARRA_FLOTANTE, mas abajo */
 /* SOMA_509_TEMA_APPS: la barra (y lo que va con ella) siempre con el tema del escritorio, aunque se pinte en medio del dibujo de una
  * aplicacion (al pasar el raton por encima se repintaba con el estado de la aplicacion activa: con una de contenido, oscura) */
 static void hz_barra_dibuja(uint32_t W, uint32_t H)
@@ -411,40 +408,41 @@ static void hz_barra_dibuja_(uint32_t W, uint32_t H)
         fb_set_clip(c0, c1, c2 - c0, c3 - c1);
         return;
     }
-    fb_fill_rect((uint32_t)g.barra.x, (uint32_t)g.barra.y, (uint32_t)g.barra.w, (uint32_t)g.barra.h, 0x000B1122u);
-    fb_fill_rect((uint32_t)g.barra.x, (uint32_t)g.barra.y, (uint32_t)g.barra.w, 1, 0x00263A5Eu);
-
-    {   /* las fichas */
+    /* SOMA_921_BARRA_FLOTANTE: el fondo del escritorio y encima tres solapas: SOMA, el dock de lo abierto y la de la derecha */
+    fb_fondo_rect(g.barra.x, g.barra.y, g.barra.w, g.barra.h, 0x00000000u);
+    hz_solapa(g.soma.x, g.soma.w, g.barra.h, H, 1, 0);
+    hz_solapa(g.estado.x, g.estado.w, g.barra.h, H, 0, 1);
+    {   /* el dock de lo abierto: un icono por ficha (o grupo); apartadas, mas apagadas; la de delante, con una rayita */
         struct hz_ficha f[HZ_FICHAS_MAX]; struct hz_rect r[HZ_FICHAS_MAX], mas; int vis;
         int n = hz_fichas_geom(&g, f, r, &mas, &vis);
+        if (n > 0) hz_solapa(hz_dock_r.x, hz_dock_r.w, g.barra.h, H, 0, 0);
+        int32_t ya = hz_barra_arriba ? g.barra.y + 2 : g.barra.y + g.barra.h - 6;   /* la marca, del lado del borde (como el dock) */
         for (int i = 0; i < vis; ++i) {
             int hov = hz_dentro(r[i], mx, my);
-            uint32_t fondo = f[i].activa ? 0xFF1F2C4Du : hov ? 0xFF18213Au : 0xFF111A2Cu;
-            fb_fill_rrect_aa(r[i].x, r[i].y, r[i].w, r[i].h, 7, fondo);
-            if (f[i].apartada) hz_borde_discontinuo(r[i], 0x004A5F86u);
-            else fb_stroke_rrect_aa(r[i].x, r[i].y, r[i].w, r[i].h, 7, f[i].activa ? 0xFF7FB2FFu : 0xFF2A3552u);
-            uint32_t tc = f[i].activa ? 0x00FFFFFFu : f[i].apartada ? 0x007F8DAAu : 0x00C9D4E8u;
-            int32_t tx = r[i].x + 10;
-            if (hz_icono_app(f[i].app, r[i].x + 16, r[i].y + r[i].h / 2, 16, f[i].apartada ? 120u : 256u)) tx = r[i].x + 30;   /* SOMA_480_HZ_PULIDO */
-            else { int vi = her_app_vicon(f[i].app); if (vi >= 0) { vicon_draw(vi, r[i].x + 8, r[i].y + (r[i].h - 16) / 2, 16, f[i].activa ? 0x0038BDF8u : f[i].apartada ? 0x004A5F86u : 0x007C93B8u); tx = r[i].x + 30; } }
-            int32_t fin = r[i].x + r[i].w - 8;
-            if (f[i].nm >= 2) {                              /* SOMA_909_BARRA_GRUPOS: cuantas, en un circulo, y una raya debajo por cada una */
-                char t[4]; int m = f[i].nm > 99 ? 99 : f[i].nm, k = 0; if (m >= 10) t[k++] = (char)('0' + m / 10); t[k++] = (char)('0' + m % 10); t[k] = 0;
-                int32_t bw = m >= 10 ? 22 : 18, bx = r[i].x + r[i].w - 6 - bw, by = r[i].y + (r[i].h - 18) / 2;
-                fb_fill_rrect_aa(bx, by, bw, 18, 9, f[i].activa ? 0xFF38BDF8u : 0xFF2A3A5Cu);
-                si_text_c(bx, by, bw, 18, t, 11, f[i].activa ? 0x000B1122u : 0x00DCE6F5u, 1);
-                fin = bx - 4;
-                int vis_n = m > 4 ? 4 : m; int32_t pw = 6, px = r[i].x + r[i].w / 2 - (vis_n * (pw + 3) - 3) / 2;
-                for (int k2 = 0; k2 < vis_n; ++k2) fb_fill_rect((uint32_t)(px + k2 * (pw + 3)), (uint32_t)(r[i].y + r[i].h - 3), (uint32_t)pw, 2, f[i].activa ? 0x0038BDF8u : 0x005A6F96u);
+            int32_t cx = r[i].x + r[i].w / 2, cy = r[i].y + r[i].h / 2, lado = r[i].h;
+            if (hov) fb_fill_rrect_aa(r[i].x, r[i].y, r[i].w, r[i].h, 8, 0xFF18213Au);
+            int32_t d = lado - 4 + (hov ? 2 : 0);
+            if (!hz_icono_app(f[i].app, cx, cy, d, f[i].apartada ? 110u : 256u)) {
+                int vi = her_app_vicon(f[i].app);
+                if (vi >= 0) vicon_draw(vi, cx - 10, cy - 10, 20, f[i].apartada ? 0x004A5F86u : 0x00CFE0FFu);
+                else { char ini[2] = { f[i].nombre[0] ? f[i].nombre[0] : '?', 0 }; fb_fill_rrect_aa(cx - d / 2, cy - d / 2, d, d, 7, f[i].apartada ? 0xFF1A2236u : 0xFF2A3A5Cu);
+                       si_text_c(cx - d / 2, cy - d / 2, d, d, ini, 13, 0x00E2E8F0u, 1); }
             }
-            si_text_fit(tx, r[i].y, r[i].h, f[i].nombre, fin - tx, 13, tc, f[i].activa);
+            if (f[i].activa) fb_fill_rrect_aa(cx - 8, ya, 16, 4, 2, 0xFF7FB2FFu);              /* la de delante: una rayita */
+            else if (!f[i].apartada) fb_fill_rrect_aa(cx - 2, ya, 4, 4, 2, 0xFF7C93B8u);      /* a la vista: un punto */
+            if (f[i].nm >= 2) {                              /* SOMA_909_BARRA_GRUPOS: cuantas, en una bolita */
+                char t[4]; int m = f[i].nm > 99 ? 99 : f[i].nm, k = 0; if (m >= 10) t[k++] = (char)('0' + m / 10); t[k++] = (char)('0' + m % 10); t[k] = 0;
+                int32_t bw = m >= 10 ? 18 : 14, bx = r[i].x + r[i].w - bw + 2, by = hz_barra_arriba ? r[i].y + r[i].h - 14 : r[i].y;
+                fb_fill_rrect_aa(bx, by, bw, 14, 7, f[i].activa ? 0xFF38BDF8u : 0xFF2A3A5Cu);
+                si_text_c(bx, by, bw, 14, t, 10, f[i].activa ? 0x000B1122u : 0x00DCE6F5u, 1);
+            }
         }
         if (mas.w) {
             char t[8]; int k = 0, m = n - vis; t[k++] = '+'; if (m >= 10) t[k++] = (char)('0' + m / 10); t[k++] = (char)('0' + m % 10); t[k] = 0;
             int hov = hz_dentro(mas, mx, my);
-            fb_fill_rrect_aa(mas.x, mas.y, mas.w, mas.h, 7, hov ? 0xFF1B2644u : 0xFF141C33u);
-            fb_stroke_rrect_aa(mas.x, mas.y, mas.w, mas.h, 7, 0xFF3B5A8Cu);
-            si_text_c(mas.x, mas.y, mas.w, mas.h, t, 13, 0x00CFE0FFu, 1);
+            fb_fill_rrect_aa(mas.x + 2, mas.y + 2, mas.w - 4, mas.h - 4, 9, hov ? 0xFF1B2644u : 0xFF141C33u);
+            fb_stroke_rrect_aa(mas.x + 2, mas.y + 2, mas.w - 4, mas.h - 4, 9, 0xFF3B5A8Cu);
+            si_text_c(mas.x, mas.y, mas.w, mas.h, t, 12, 0x00CFE0FFu, 1);
         }
     }
     hz_soma_dibuja(&g, mx, my);                              /* SOMA_478_HZ_SOMA: el orbe pequeno y lo que hace SOMA */
@@ -581,6 +579,25 @@ static void hz_cj_curva(int32_t x, int32_t yb, int lado, int abajo, int32_t F, u
             if (frac) fb_fill_rect_alpha(x + lleno, py, 1, 1, ((uint32_t)(frac * 255 / 16) << 24) | rgb);
         }
     }
+}
+/* SOMA_921_BARRA_FLOTANTE: una solapa de la barra: un rectangulo del color de la barra pegado al borde de la pantalla (arriba o
+ * abajo, segun la barra), de alto h, con las esquinas de fuera redondeadas y las uniones con el borde curvadas hacia fuera, como los
+ * cajones y el dock. ei/ed: pegada tambien al borde izquierdo/derecho de la pantalla: ese lado no se redondea y la curva va contra
+ * ese borde, por fuera de la solapa. */
+static void hz_solapa(int32_t x, int32_t w, int32_t h, uint32_t H, int ei, int ed)
+{
+    if (w <= 0 || h <= 0) return;
+    int arriba = hz_barra_arriba;
+    int32_t R = h < 2 * HZ_CJ_R ? h / 2 : HZ_CJ_R, F = h < HZ_CJ_F ? h : HZ_CJ_F;
+    int32_t yb = arriba ? 0 : (int32_t)H, y = arriba ? 0 : (int32_t)H - h;
+    int32_t xr = ei ? x - R : x, wr = w + (ei ? R : 0) + (ed ? R : 0);   /* del lado del borde de la pantalla, sin redondear */
+    uint32_t c = 0xFF000000u | HZ_BARRA_FONDO;
+    if (arriba) fb_fill_rrect_aa(xr, y - R, wr, h + R, R, c);
+    else fb_fill_rrect_aa(xr, y, wr, h + R, R, c);
+    int32_t yo = arriba ? h : (int32_t)H - h;                 /* el lado de fuera de la solapa */
+    if (ei) hz_cj_curva(x, yo, 1, arriba, F, HZ_BARRA_FONDO); else hz_cj_curva(x, yb, -1, arriba, F, HZ_BARRA_FONDO);
+    if (ed) hz_cj_curva(x + w, yo, -1, arriba, F, HZ_BARRA_FONDO); else hz_cj_curva(x + w, yb, 1, arriba, F, HZ_BARRA_FONDO);
+    fb_damage(x - F - 1, arriba ? 0 : (int32_t)H - h - F, w + 2 * F + 2, h + F);
 }
 /* el cajon de un menu cuyo rectangulo final es r (pegado a la barra). Pinta la parte que se ve segun hz_cj_e y deja el recorte en
  * ella (el que llama dibuja el contenido en su sitio y lo restaura con fb_reset_clip). Devuelve el rectangulo que se ve. */
@@ -1113,7 +1130,7 @@ static int hz_barra_clic(int32_t mx, int32_t my, uint32_t W, uint32_t H)
             return 1;
         }   /* SOMA_505_GENIO */
         if (mas.w && hz_dentro(mas, mx, my)) { hz_todo_abierto(); return 1; }
-        hz_todo_abierto();                                   /* SOMA_474_HZ_ABIERTO: el hueco libre de la zona de fichas */
+        if (hz_dentro(hz_dock_r, mx, my)) hz_todo_abierto();    /* SOMA_474_HZ_ABIERTO: el hueco libre del dock (SOMA_921: fuera, el fondo: nada) */
         return 1;
     }
     if (hz_dentro(g.soma, mx, my)) {
@@ -2939,19 +2956,29 @@ static const char *hz_soma_txt(int e, int f)
 static uint32_t hz_soma_col(int e) { return e == HZS_LIBRE ? ((arranque_modo() & ARRANQUE_FALLOS) ? 0x00FBBF24u : 0x007F8DAAu) : (e == HZS_TRABAJA || e == HZS_APP) ? 0x00C4B5FDu : e == HZS_LISTA ? 0x0086EFACu : e == HZS_PARANDO ? 0x00FB7185u : 0x0067E8F9u; }
 /* SOMA_512_PANEL: el boton mide lo que dice ahora (antes, siempre lo del texto mas largo, «componiendo en Partituras»: con «libre»
  * quedaba un hueco vacio feo hasta el final del boton). Las fichas se corren un poco cuando SOMA empieza o acaba un trabajo. */
+/* SOMA_921_BARRA_FLOTANTE: el boton es como la cabecera del panel: «SOMA» y debajo lo que hace («lista para ayudarte» si nada).
+ * Mide la linea mas larga; para que el dock no salte con cada fase, nunca menos que «lista para ayudarte» */
+static const char *hz_soma_sub(int e, int f) { return e == HZS_LIBRE ? "lista para ayudarte" : hz_soma_txt(e, f); }
+static int hz_soma_icono(int e, int f) { return f >= 0 || e == HZS_LISTA || e == HZS_LEE || e == HZS_RESPONDE || e == HZS_ESCUCHA || e == HZS_PARANDO || e == HZS_APP; }
 static int32_t hz_soma_ancho(void)
 {
     int e = hz_soma_e(), f = e == HZS_TRABAJA ? hz_soma_fase() : -1;
-    int icono = f >= 0 || e == HZS_LISTA || e == HZS_LEE || e == HZS_RESPONDE || e == HZS_ESCUCHA || e == HZS_PARANDO || e == HZS_APP;
-    return si_text_w("SOMA", 13, 1) + 8 + (icono ? 18 : 0) + si_text_w(hz_soma_txt(e, f), 12, e == HZS_LISTA) + 4;   /* + 40 de la geometria: el orbe y el margen */
+    int32_t a = si_text_w("SOMA", 15, 1), b = (hz_soma_icono(e, f) ? 16 : 0) + si_text_w(hz_soma_sub(e, f), 12, e == HZS_LISTA);
+    int32_t m = si_text_w("lista para ayudarte", 12, 0);
+    if (b < m) b = m;
+    return a > b ? a : b;
 }
 static uint64_t hz_soma_pulso;                          /* hasta cuando dura el pulso del orbe al terminar */
 /* SOMA_480_HZ_PULIDO: el orbe pequeno y su pulso, encima de la barra (guardada o recien dibujada): sus orbitas se mueven */
+static void hz_soma_orbe_pos(const struct hz_rect *s, int32_t *ox, int32_t *oy, int32_t *r)   /* SOMA_921_BARRA_FLOTANTE */
+{
+    *r = (s->h - 8) / 4; if (*r < 5) *r = 5;                 /* las orbitas (2r) caben dentro de la solapa */
+    *ox = s->x + 12 + 2 * *r; *oy = s->y + s->h / 2;
+}
 static void hz_soma_orbe(const struct hz_barra_g *g)
 {
     struct hz_rect s = g->soma;
-    int32_t r = (s.h - 4) / 4; if (r < 5) r = 5;             /* SOMA_489_HZ_UNICO: las orbitas (2r) caben dentro del boton */
-    int32_t ox = s.x + s.h / 2 + 1, oy = s.y + s.h / 2;
+    int32_t r, ox, oy; hz_soma_orbe_pos(&s, &ox, &oy, &r);
     hzo_mini(ox, oy, r);
     uint64_t now = timer_get_uptime_ms();
     if (now < hz_soma_pulso) {                               /* un unico pulso: un aro que crece y se apaga */
@@ -2964,31 +2991,33 @@ static void hz_soma_orbe(const struct hz_barra_g *g)
 }
 static void hz_soma_dibuja(const struct hz_barra_g *g, int32_t mx, int32_t my)
 {
+    /* SOMA_921_BARRA_FLOTANTE: un boton aparte, en su solapa de la esquina, como la cabecera del panel: el orbe, «SOMA» y debajo lo
+     * que hace («lista para ayudarte»). Con el raton encima o el panel abierto, se ilumina */
     struct hz_rect s = g->soma;
-    int32_t r = (s.h - 4) / 4; if (r < 5) r = 5;             /* SOMA_489_HZ_UNICO: las orbitas (2r) caben dentro del boton */
+    int32_t r, ox, oy; hz_soma_orbe_pos(&s, &ox, &oy, &r);
     int e = hz_soma_e(), f = e == HZS_TRABAJA ? hz_soma_fase() : -1;
-    {   /* SOMA_489_HZ_UNICO: SOMA es el boton de inicio de la barra (antes, el campo «¿Que quieres hacer?») */
-        int hov = hz_dentro(s, mx, my);
-        fb_fill_rrect_aa(s.x, s.y, s.w, s.h, 8, hov || hzp_abierto ? 0xFF1B2644u : 0xFF141C33u);
-        fb_stroke_rrect_aa(s.x, s.y, s.w, s.h, 8, hov || hzp_abierto ? 0xFF6B93D6u : 0xFF3B5A8Cu);
+    int hov = hz_dentro(s, mx, my) || hzp_abierto;
+    if (hov) {
+        struct hz_rect b = { s.x + 4, s.y + 4, s.w - 6, s.h - 8 };
+        fb_fill_rrect_aa(b.x, b.y, b.w, b.h, 10, 0xFF18213Au);
+        fb_stroke_rrect_aa(b.x, b.y, b.w, b.h, 10, 0xFF3B5A8Cu);
     }
-    int32_t ox = s.x + s.h / 2 + 1, oy = s.y + s.h / 2;     /* el orbe (que se mueve) lo dibuja hz_soma_orbe, fuera de la barra guardada */
     if (!g->soma_texto) {                                    /* sin sitio para el texto: un punto de color dice el estado */
         if (e != HZS_LIBRE) fb_fill_rrect_aa(ox + r - 3, oy - r - 1, 7, 7, 3, 0xFF000000u | hz_soma_col(e));
         fb_damage(s.x, s.y, s.w, s.h);
         return;
     }
-    int32_t x = ox + 2 * r + 5;                              /* las orbitas del orbe pequeno llegan a 2r */
-    si_text(x, s.y, s.h, "SOMA", 13, 0x00CFE0FFu, 1);
-    x += si_text_w("SOMA", 13, 1) + 8;
-    uint32_t c = hz_soma_col(e);
-    if (f >= 0) { pr_icono(f, x + 7, oy, 12, c); x += 18; }   /* el icono de la fase (el mismo de la barra de fases del orbe) */
-    else if (e == HZS_LISTA) { si_icon(SI_CHECK, x + 7, oy, 12, c); x += 18; }
-    else if (e == HZS_LEE || e == HZS_RESPONDE) { si_icon(SI_SPEAKER, x + 7, oy, 12, c); x += 18; }
-    else if (e == HZS_ESCUCHA) { si_icon(SI_MIC, x + 7, oy, 12, c); x += 18; }
-    else if (e == HZS_PARANDO) { si_icon(SI_STOP, x + 7, oy, 12, c); x += 18; }
-    else if (e == HZS_APP) { si_icon(SI_SPARK, x + 7, oy, 12, c); x += 18; }   /* SOMA_488_HZ_IA_APPS */
-    si_text_fit(x, s.y, s.h, hz_soma_txt(e, f), s.x + s.w - 4 - x, 12, c, e == HZS_LISTA);
+    int32_t x = ox + 2 * r + 10, mitad = s.h / 2;
+    si_text(x, s.y + 2, mitad - 1, "SOMA", 15, 0x00FFFFFFu, 1);
+    uint32_t c = e == HZS_LIBRE ? 0x0094C8FFu : hz_soma_col(e);
+    int32_t y2 = s.y + mitad - 1, h2 = mitad - 1, cy2 = y2 + h2 / 2;
+    if (f >= 0) { pr_icono(f, x + 6, cy2, 11, c); x += 16; }   /* el icono de la fase (el mismo de la barra de fases del orbe) */
+    else if (e == HZS_LISTA) { si_icon(SI_CHECK, x + 6, cy2, 11, c); x += 16; }
+    else if (e == HZS_LEE || e == HZS_RESPONDE) { si_icon(SI_SPEAKER, x + 6, cy2, 11, c); x += 16; }
+    else if (e == HZS_ESCUCHA) { si_icon(SI_MIC, x + 6, cy2, 11, c); x += 16; }
+    else if (e == HZS_PARANDO) { si_icon(SI_STOP, x + 6, cy2, 11, c); x += 16; }
+    else if (e == HZS_APP) { si_icon(SI_SPARK, x + 6, cy2, 11, c); x += 16; }   /* SOMA_488_HZ_IA_APPS */
+    si_text_fit(x, y2, h2, hz_soma_sub(e, f), s.x + s.w - 6 - x, 12, c, e == HZS_LISTA);
     fb_damage(s.x, s.y, s.w, s.h);
 }
 /* cada vuelta del bucle (como mucho cada 100 ms): si cambia lo que hace SOMA, se repinta solo la barra. 1 = hay que volcar */
@@ -3191,6 +3220,7 @@ static uint32_t hz_barra_firma(const struct hz_barra_g *g, uint32_t W, uint32_t 
       if (st == SC_REC && hz_dentro(g->captura, mx, my)) h = hz_fnv(h, ms / 1000u); }
     h = hz_fnv(h, (uint32_t)hzp_abierto);                    /* SOMA_489_HZ_UNICO: el boton de SOMA se ve pulsado con el panel abierto */
     h = hz_fnv(h, (uint32_t)hz_tema_claro);                  /* SOMA_504_APARIENCIA: al cambiar de tema, la barra guardada ya no vale */
+    for (const char *t = hz_fondo_spec; *t; ++t) h = hz_fnv(h, (uint8_t)*t);   /* SOMA_921_BARRA_FLOTANTE: entre las solapas se ve el fondo */
     int e = hz_soma_e(); h = hz_fnv(h, (uint32_t)e); h = hz_fnv(h, (uint32_t)(e == HZS_TRABAJA ? hz_soma_fase() : -1));
     return h ? h : 1u;
 }
@@ -3254,7 +3284,7 @@ static void hz_tip_dibuja(const struct hz_barra_g *g, int32_t mx, int32_t my, ui
             buf[p] = 0; t = buf; r = rr[i];
         }
         if (!t && mas.w && hz_dentro(mas, mx, my)) { t = "Ver todo lo abierto"; r = mas; }
-        if (!t) { t = "Todo lo abierto (clic) \302\267 clic derecho en una ficha: m\303\241s opciones"; r = g->fichas; r.x = mx - 10; r.w = 20; }
+        if (!t && hz_dentro(hz_dock_r, mx, my)) { t = "Todo lo abierto (clic) \302\267 clic derecho en un icono: m\303\241s opciones"; r = hz_dock_r; r.x = mx - 10; r.w = 20; }   /* SOMA_921: fuera del dock, el fondo: nada */
         (void)n;
     }
     if (!t) { if (hz_tip_on) { hz_tip_on = 0; hz_tip_borra = 1; } return; }

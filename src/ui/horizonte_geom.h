@@ -7,7 +7,14 @@
  * SOMA_568_BARRA_CAJONES: el monitor del sistema tiene su icono, a la izquierda de la red.
  * SOMA_489_HZ_UNICO: el orbe de SOMA ocupa el sitio del antiguo campo «¿Que quieres hacer?» (los dos abrian el panel de SOMA).
  * El orden no cambia nunca. Si no caben las fichas, la ultima visible es «+N». Con poco ancho el texto del estado de SOMA
- * desaparece (queda el orbe); «+N» y el orbe no desaparecen nunca. Prueba del anfitrion: tests/test_hz_geom_471.c. */
+ * desaparece (queda el orbe); «+N» y el orbe no desaparecen nunca. Prueba del anfitrion: tests/test_hz_geom_471.c.
+ *
+ * SOMA_921_BARRA_FLOTANTE: la barra ya no es una franja de lado a lado. Se ve el fondo del escritorio y encima tres solapas del color
+ * de la barra, pegadas al borde de la pantalla como los cajones y el dock:
+ *   [ SOMA / lista para ayudarte ]          [ dock de lo abierto, centrado ]          [ avisos ... hora ? apagar ]
+ * La de SOMA (soma) va en la esquina y ocupa el alto de la barra: el orbe y dos lineas (SOMA y lo que hace). La de la derecha
+ * (estado) lleva lo de siempre. En medio, el dock (hz_dock_reparto): un icono por ficha, centrado en la pantalla dentro de la zona
+ * de las fichas. Lo que hace cada cosa no cambia. Prueba del anfitrion: tests/test_hz_barra_921.c. */
 #ifndef HORIZONTE_GEOM_H
 #define HORIZONTE_GEOM_H
 #include <stdint.h>
@@ -29,7 +36,9 @@ struct hz_barra_g {
     struct hz_rect captura;      /* SOMA_614_CAPTURA_BARRA: foto y video de la pantalla */
     struct hz_rect bateria;      /* SOMA_615_BATERIA: w = 0 sin bateria */
     int soma_texto;              /* 1 = cabe el texto del estado de SOMA */
+    struct hz_rect estado;       /* SOMA_921_BARRA_FLOTANTE: la solapa de la derecha (de los avisos, o la privacidad, al apagar) */
 };
+#define HZ_SOLAPA_F     14      /* SOMA_921: lo que ocupan las curvas de la union de una solapa con el borde (HZ_CJ_F) */
 
 /* alto de la barra segun el alto de la pantalla: 40 px a 720..1399, 48 desde 1400, 36 por debajo de 600 */
 static inline int32_t hz_barra_alto(uint32_t alto)
@@ -88,14 +97,50 @@ static inline void hz_barra_geom(uint32_t ancho, uint32_t alto, int32_t tw_soma,
     g->privacidad.w = hz_geom_priv_n > 0 ? hz_geom_priv_n * 20 + 12 : 0;                                   /* SOMA_604_PERMISOS */
     if (g->privacidad.w) { x -= 4; x -= g->privacidad.w; } g->privacidad.x = x; g->privacidad.y = y; g->privacidad.h = ih;
     x -= 10;
-    /* a la izquierda, SOMA (orbe y estado) */
+    /* SOMA_921_BARRA_FLOTANTE: la solapa de la derecha, hasta la esquina */
+    g->estado.x = x; g->estado.y = by; g->estado.w = W - x; g->estado.h = bh;
+    x -= HZ_SOLAPA_F + 6;                                     /* la curva de su union con el borde, y un poco de aire */
+    /* a la izquierda, SOMA: una solapa en la esquina con el orbe y dos lineas (tw_soma: lo que mide la mas larga) */
     int32_t libre = x - 8;
-    g->soma_texto = tw_soma >= 0 && libre - (tw_soma + 40) >= 220;   /* con el texto, que queden al menos 220 px para las fichas */
-    g->soma.x = 8; g->soma.y = y; g->soma.h = ih;
-    g->soma.w = g->soma_texto ? tw_soma + 40 : ih + 8;
-    g->fichas.x = g->soma.x + g->soma.w + 10; g->fichas.y = y; g->fichas.h = ih;
+    int32_t con_texto = 12 + (bh - 8) + 10 + tw_soma + 16;
+    g->soma_texto = tw_soma >= 0 && libre - con_texto - HZ_SOLAPA_F >= 220;   /* con el texto, que queden al menos 220 px para el dock */
+    g->soma.x = 0; g->soma.y = by; g->soma.h = bh;
+    g->soma.w = g->soma_texto ? con_texto : bh + 12;
+    g->fichas.x = g->soma.x + g->soma.w + HZ_SOLAPA_F + 6; g->fichas.y = y; g->fichas.h = ih;
     g->fichas.w = x - g->fichas.x;
     if (g->fichas.w < HZ_MAS_W) g->fichas.w = HZ_MAS_W;
+}
+
+/* SOMA_921_BARRA_FLOTANTE: el dock de lo abierto. n iconos de lado `lado` (el alto de la zona), centrados en cx dentro de la zona;
+ * si no caben, el ultimo hueco es «+N». En *dock, la solapa entera (con su margen; alto = zona.h, sin contar lo que ocupa la
+ * barra por encima y por debajo: lo pone quien dibuja). Devuelve cuantos iconos se ven. */
+#define HZ_DOCK_PAD     10
+#define HZ_DOCK_GAP     4
+static inline int hz_dock_reparto(struct hz_rect zona, int n, int32_t lado, int32_t cx, struct hz_rect *out, struct hz_rect *mas, struct hz_rect *dock)
+{
+    int32_t slot = lado + 8;
+    mas->x = mas->y = mas->w = mas->h = 0;
+    dock->x = dock->y = dock->w = dock->h = 0;
+    if (n <= 0 || zona.w <= 0) return 0;
+    if (n > HZ_FICHAS_MAX) n = HZ_FICHAS_MAX;
+    int vis = n, con_mas = 0;
+    int32_t ancho = 2 * HZ_DOCK_PAD + n * slot + (n - 1) * HZ_DOCK_GAP;
+    if (ancho > zona.w) {
+        con_mas = 1;
+        vis = (zona.w - 2 * HZ_DOCK_PAD - slot) / (slot + HZ_DOCK_GAP);   /* los que caben y aun el «+N» */
+        if (vis < 0) vis = 0;
+        if (vis > n - 1) vis = n - 1;
+        ancho = 2 * HZ_DOCK_PAD + (vis + 1) * slot + vis * HZ_DOCK_GAP;
+        if (ancho > zona.w) ancho = zona.w;
+    }
+    int32_t x = cx - ancho / 2;
+    if (x + ancho > zona.x + zona.w) x = zona.x + zona.w - ancho;
+    if (x < zona.x) x = zona.x;
+    dock->x = x; dock->y = zona.y; dock->w = ancho; dock->h = zona.h;
+    int32_t px = x + HZ_DOCK_PAD;
+    for (int i = 0; i < vis; ++i) { out[i].x = px; out[i].y = zona.y; out[i].w = slot; out[i].h = zona.h; px += slot + HZ_DOCK_GAP; }
+    if (con_mas) { mas->x = px; mas->y = zona.y; mas->w = slot; mas->h = zona.h; }
+    return vis;
 }
 
 /* Reparto de las fichas: `n` fichas con los anchos que querrian (deseado[i], ya con icono y margenes). Devuelve cuantas se ven;
