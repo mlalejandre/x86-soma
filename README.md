@@ -907,6 +907,7 @@ La barra junta las ventanas de la misma aplicación y enseña una vista previa (
 Desplazar con un dedo en la pantalla táctil, como en un iPad, también a los lados y con inercia (910); ver `docs/PARCHE_910_TACTIL_DESLIZA.md`.  <!-- SOMA_910_TACTIL_DESLIZA -->
 aplicarparches.py decide por el contenido de cada parche (`git patch-id`) y guarda los `.patch` tratados en vez de borrarlos (911); ver `docs/PARCHE_911_APLICAR_CONTENIDO.md`.  <!-- SOMA_911_APLICAR_CONTENIDO -->
 Las pruebas que fallaban a ratos con la máquina cargada: fault-check repite lo de reloj y test_vplay_252 va de una en una (912); ver `docs/PARCHE_912_PRUEBAS_QUIETAS.md`.  <!-- SOMA_912_PRUEBAS_QUIETAS -->
+Agrupar y vista previa de la barra, atar al retrazado y el recorrido de Consolas se guardan al reiniciar (913); ver `docs/PARCHE_913_CONF_GUARDA.md`.  <!-- SOMA_913_CONF_GUARDA -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

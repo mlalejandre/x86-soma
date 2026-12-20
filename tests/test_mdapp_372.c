@@ -334,6 +334,22 @@ int main(int argc, char **argv)
     setvbuf(stdout, 0, _IONBF, 0);                                       /* SOMA_697: que se vea el fallo aunque UBSan corte */
     g_cap = argc > 1 ? argv[1] : 0;
     g_fbw = WW; g_fbh = HH; g_fb = calloc((size_t)1920 * 1080, 4); fb_reset_clip();   /* SOMA_746: cabe la ventana mas grande */
+    {   /* SOMA_913_CONF_GUARDA: megadrive atar/recorrido se guardan en /etc/consolas.conf, sin pisar lo que ya habia (la ventana sin abrir) */
+        static char o[2048]; uint32_t n = 0; char *b;
+        vfs_write("/etc/consolas.conf", "IMAGEN 3\nNEOGEO 2\n", 18);
+        o[0] = 0; CK(md_cmd("atar off", o, sizeof o) && !g_atar, "SOMA_913: atar off sin la ventana abierta");
+        o[0] = 0; CK(md_cmd("recorrido off", o, sizeof o) && !g_rec_on, "SOMA_913: recorrido off sin la ventana abierta");
+        b = vfs_read_alloc("/etc/consolas.conf", &n);
+        CK(b && strstr(b, "IMAGEN 3\n") && strstr(b, "NEOGEO 2\n") && strstr(b, "ATAR 0\n") && strstr(b, "RECORRIDO 0\n"), "SOMA_913: se guardan y el modo de imagen y la Neo Geo de antes siguen");
+        free(b);
+        g_atar = 1; g_rec_on = 1; g_filtro = 0; g_ng_modo = 0; g_conf_listo = 0;     /* como al arrancar SOMA otra vez */
+        conf_carga();
+        CK(!g_atar && !g_rec_on && g_filtro == 3 && g_ng_modo == 2, "SOMA_913: al arrancar otra vez se leen los cuatro");
+        o[0] = 0; CK(md_cmd("atar on", o, sizeof o) && g_atar, "SOMA_913: atar on");
+        b = vfs_read_alloc("/etc/consolas.conf", &n); CK(b && strstr(b, "ATAR 1\n") && strstr(b, "RECORRIDO 0\n"), "SOMA_913: atar on se guarda"); free(b);
+        vfs_write("/etc/consolas.conf", "", 0);                                    /* lo demas de la prueba, con todo de fabrica */
+        g_atar = 1; g_rec_on = 1; g_filtro = 0; g_ng_modo = 0; g_conf_listo = 0;
+    }
     md_app_init();
     {   /* SOMA_903_MEDIR_VOLCADO: megadrive medir lleva al informe el tamano de la imagen, la pantalla y lo del barrido */
         static char o[8192];
@@ -1104,7 +1120,7 @@ int main(int argc, char **argv)
               o[0] = 0; md_cmd("neogeo", o, sizeof o); CK(strstr(o, "recreativa") != 0, "SOMA_724: megadrive neogeo lo dice");
               o[0] = 0; md_cmd("neogeo auto", o, sizeof o); CK(g_ng_modo == 0, "SOMA_724: megadrive neogeo auto"); }
             g_ng_modo = 0; { const char *b = "IMAGEN 0\nNEOGEO 2\n"; vfs_write(CONF_IMG, b, (uint32_t)strlen(b)); }
-            g_init = 0; md_app_init(); CK(g_ng_modo == 2, "SOMA_724: al abrir Consolas, el modo de la otra vez");
+            g_init = 0; g_conf_listo = 0; md_app_init(); CK(g_ng_modo == 2, "SOMA_724: al abrir Consolas, el modo de la otra vez");   /* SOMA_913: como al arrancar otra vez */
             ng_modo_pon(0);
           }
           /* SOMA_728_CAJAS: la ficha de un juego que tienes no ofrece descargarlo */

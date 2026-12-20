@@ -316,9 +316,29 @@ static uint32_t *g_frente; static volatile uint32_t g_seq; static volatile int g
 static volatile int g_filtro, g_dest_w, g_dest_h, g_filw, g_filh;
 #define CONF_IMG "/etc/consolas.conf"
 static void avisa(const char *m);
-static void conf_guarda(void)                                           /* SOMA_724: el modo de imagen y el de la Neo Geo */
+/* SOMA_913_CONF_GUARDA: tambien «megadrive atar» y «megadrive recorrido» (antes se perdian al reiniciar). Se lee antes de escribir,
+ * para que una orden de la consola con la ventana sin abrir no borre el modo de imagen guardado */
+static int g_atar, g_rec_on;                                            /* (se definen mas abajo, con su valor de fabrica) */
+static int g_conf_listo;
+static void conf_carga(void)
 {
-    char t[48]; t[0] = 0; cat(t, "IMAGEN ", sizeof t); num(t, sizeof t, g_filtro); cat(t, "\nNEOGEO ", sizeof t); num(t, sizeof t, g_ng_modo); cat(t, "\n", sizeof t);
+    if (g_conf_listo) return;
+    g_conf_listo = 1;
+    uint32_t n = 0; char *b = vfs_read_alloc(CONF_IMG, &n);             /* SOMA_695_FILTROS: el modo de imagen de la otra vez */
+    if (!b) return;
+    if (n >= 8 && b[0] == 'I' && b[6] == ' ' && b[7] >= '0' && b[7] < '0' + EF_N) g_filtro = b[7] - '0';
+    for (uint32_t i = 0; i + 8 < n; i++) if ((i == 0 || b[i - 1] == '\n') && b[i] == 'N' && b[i + 1] == 'E' && b[i + 6] == ' ' && b[i + 7] >= '0' && b[i + 7] <= '2') g_ng_modo = b[i + 7] - '0';   /* SOMA_724: NEOGEO n */
+    for (uint32_t i = 0; i < n; i++) {                                  /* SOMA_913: «ATAR 0|1», «RECORRIDO 0|1» */
+        if (i && b[i - 1] != '\n') continue;
+        if (i + 6 < n && b[i] == 'A' && b[i + 1] == 'T' && b[i + 2] == 'A' && b[i + 3] == 'R' && b[i + 4] == ' ' && (b[i + 5] == '0' || b[i + 5] == '1')) g_atar = b[i + 5] - '0';
+        if (i + 11 < n && b[i] == 'R' && b[i + 1] == 'E' && b[i + 2] == 'C' && b[i + 3] == 'O' && b[i + 9] == ' ' && (b[i + 10] == '0' || b[i + 10] == '1')) g_rec_on = b[i + 10] - '0';
+    }
+    kfree(b);
+}
+static void conf_guarda(void)                                           /* SOMA_724: el modo de imagen y el de la Neo Geo */
+{                                                                       /* (quien cambie algo sin la ventana abierta llama antes a conf_carga) */
+    char t[80]; t[0] = 0; cat(t, "IMAGEN ", sizeof t); num(t, sizeof t, g_filtro); cat(t, "\nNEOGEO ", sizeof t); num(t, sizeof t, g_ng_modo);
+    cat(t, "\nATAR ", sizeof t); num(t, sizeof t, g_atar ? 1 : 0); cat(t, "\nRECORRIDO ", sizeof t); num(t, sizeof t, g_rec_on ? 1 : 0); cat(t, "\n", sizeof t);   /* SOMA_913 */
     (void)vfs_write(CONF_IMG, t, sl(t));
 }
 static void ng_modo_pon(int m)
@@ -1789,10 +1809,7 @@ void md_app_init(void)
     g_tf.prop = 1; g_tfurl.prop = 1;
     g_tfnot.prop = 1; g_tfdesc.prop = 1;                                 /* SOMA_749_NOTAS: tus notas y tu descripcion, tambien */
     rec_carga();
-    { uint32_t n = 0; char *b = vfs_read_alloc(CONF_IMG, &n);         /* SOMA_695_FILTROS: el modo de imagen de la otra vez */
-      if (b) { if (n >= 8 && b[0] == 'I' && b[6] == ' ' && b[7] >= '0' && b[7] < '0' + EF_N) g_filtro = b[7] - '0';
-               for (uint32_t i = 0; i + 8 < n; i++) if ((i == 0 || b[i - 1] == '\n') && b[i] == 'N' && b[i + 1] == 'E' && b[i + 6] == ' ' && b[i + 7] >= '0' && b[i + 7] <= '2') g_ng_modo = b[i + 7] - '0';   /* SOMA_724: NEOGEO n */
-               kfree(b); } }
+    conf_carga();                                                       /* SOMA_695_FILTROS, SOMA_724, SOMA_913: lo de la otra vez */
 }
 uint32_t md_app_version(void) { return g_ver; }
 int md_app_sincro(void) { return g_modo == MO_JUEGO && g_jugando && !g_pausa; }   /* SOMA_725 */
@@ -3011,6 +3028,7 @@ int md_cmd(const char *args, char *out, uint32_t max)
         return 1;
     }
     if ((r = palabra(args, "neogeo"))) {                                 /* SOMA_724_BARRAS_NEOGEO: megadrive neogeo [auto|aes|mvs] */
+        conf_carga();                                                   /* SOMA_913_CONF_GUARDA: sin la ventana abierta, no pisar lo guardado */
         if (palabra(r, "auto")) ng_modo_pon(0); else if (palabra(r, "aes")) ng_modo_pon(1); else if (palabra(r, "mvs")) ng_modo_pon(2);
         else if (*r) { put(out, max, &p, "Uso: megadrive neogeo auto|aes|mvs\n"); return 1; }
         static const char *const T[3] = { "autom\303\241tico (seg\303\272n la BIOS)", "AES (consola)", "MVS (recreativa)" };
@@ -3018,6 +3036,7 @@ int md_cmd(const char *args, char *out, uint32_t max)
         put(out, max, &p, "\n"); ++g_ver; return 1;
     }
     if ((r = palabra(args, "imagen"))) {                     /* SOMA_695_FILTROS: megadrive imagen [nitida|suave|lineas|crt|lcd|pixel] */
+        conf_carga();                                                   /* SOMA_913_CONF_GUARDA */
         static const char *const M[EF_N] = { "nitida", "suave", "lineas", "crt", "lcd", "pixel" };
         int m = -1; for (int i = 0; i < EF_N; i++) if (palabra(r, M[i])) m = i;
         if (m >= 0) { g_filtro = m; conf_guarda(); ++g_ver; }
@@ -3056,14 +3075,18 @@ int md_cmd(const char *args, char *out, uint32_t max)
         return 1;
     }
     if ((r = palabra(args, "recorrido"))) {                  /* SOMA_907_DECO_RECORRIDO: megadrive recorrido on|off */
+        conf_carga();                                                   /* SOMA_913_CONF_GUARDA */
         if (r[0] == 'o' && r[1] == 'f') g_rec_on = 0; else if (r[0] == 'o' && r[1] == 'n') g_rec_on = 1;
+        if (r[0] == 'o' && (r[1] == 'f' || r[1] == 'n')) conf_guarda();
         put(out, max, &p, g_rec_on ? "Mientras juegas a la Mega Drive, Consolas guarda una partida cada 45 segundos de juego (las 32 \303\272ltimas, junto a las tuyas). El Deconstructor las usa para ver las fases a las que llegaste (megadrive recorrido off: no se guardan).\n"
                                    : "No se guardan partidas por el camino (megadrive recorrido on: una cada 45 segundos de juego, para el Deconstructor).\n");
         if (g_rec_hechas) { put(out, max, &p, "Guardadas en esta sesi\303\263n: "); char nb[12]; nb[0] = 0; num(nb, sizeof nb, (int)g_rec_hechas); put(out, max, &p, nb); put(out, max, &p, ".\n"); }
         return 1;
     }
     if ((r = palabra(args, "atar"))) {                       /* SOMA_905_ATAR_RETRAZADO: megadrive atar on|off */
+        conf_carga();                                                   /* SOMA_913_CONF_GUARDA */
         if (r[0] == 'o' && r[1] == 'f') g_atar = 0; else if (r[0] == 'o' && r[1] == 'n') g_atar = 1;
+        if (r[0] == 'o' && (r[1] == 'f' || r[1] == 'n')) conf_guarda();
         put(out, max, &p, g_atar ? "Un cuadro de la consola por cada retrazado de la pantalla, cuando se puede leer el barrido y la consola va casi a la misma frecuencia (megadrive atar off: por su reloj, como antes).\n"
                                  : "Las consolas van por su reloj, como antes (megadrive atar on: un cuadro por retrazado de la pantalla).\n");
         put(out, max, &p, g_atado ? "Ahora: atada al retrazado.\n" : "Ahora: por su reloj.\n");

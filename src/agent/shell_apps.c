@@ -664,6 +664,7 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
         if (previa) { while (*q && *q != ' ') q++; while (*q == ' ') q++; }                     /* "vista previa on|off" */
         int *x = previa ? &hz_agrupar_previa : &hz_agrupar;
         if (q[0] == 'o' && q[1] == 'f') *x = 0; else if (q[0] == 'o' && q[1] == 'n') *x = 1;
+        if (q[0] == 'o' && (q[1] == 'f' || q[1] == 'n')) { extern void gui_escritorio_guarda_pide(void); gui_escritorio_guarda_pide(); }   /* SOMA_913_CONF_GUARDA */
         if (previa) kprint(*x ? "escritorio: con el raton quieto sobre una ficha de la barra, sus ventanas en miniatura (escritorio vista previa off para quitarlo)\n"
                               : "escritorio: sin vista previa en la barra (escritorio vista previa on para volver a ponerla)\n");
         else kprint(*x ? "escritorio: las ventanas de la misma aplicacion van juntas en una ficha de la barra (escritorio agrupar off: una ficha por ventana)\n"

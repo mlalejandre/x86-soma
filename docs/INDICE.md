@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-726 documentos.
+727 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 913 | [Agrupar, vista previa, atar y recorrido se guardan](PARCHE_913_CONF_GUARDA.md) |
 | 912 | [Las pruebas que fallaban a ratos](PARCHE_912_PRUEBAS_QUIETAS.md) |
 | 911 | [aplicarparches.py decide por el contenido](PARCHE_911_APLICAR_CONTENIDO.md) |
 | 910 | [Desplazar con un dedo en la pantalla táctil](PARCHE_910_TACTIL_DESLIZA.md) |

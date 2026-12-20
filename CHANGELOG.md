@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_913_CONF_GUARDA -->
+### Agrupar, vista previa, atar y recorrido se guardan al reiniciar (913)
+- `escritorio agrupar off` y `escritorio vista previa off` se guardan en `/etc/escritorio.conf` (líneas `AGRUPAR off`,
+  `VISTAPREVIA off`); `megadrive atar` y `megadrive recorrido`, en `/etc/consolas.conf` (`ATAR 0|1`, `RECORRIDO 0|1`).
+- Las órdenes de Consolas leen antes lo guardado: `megadrive imagen`, `neogeo`, `atar` o `recorrido` con la ventana sin abrir
+  ya no borran el modo de imagen ni el de la Neo Geo. Pruebas en `test_mdapp_372`. Detalle: `docs/PARCHE_913_CONF_GUARDA.md`.
+
 <!-- SOMA_912_PRUEBAS_QUIETAS -->
 ### Las pruebas que fallaban a ratos con la máquina cargada (912)
 - `fault-check` repite una vez un escenario si solo falla algo de reloj: los dos `ticker` de exec-elf que no llegan a turnarse

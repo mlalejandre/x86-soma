@@ -1274,6 +1274,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         VRM("la cola y las Terminales");
         if (hz_fondo_tick(fb_get_width(), fb_get_height())) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }   /* SOMA_501_FONDO */
         gui_tactil_tick();                                     /* SOMA_910_TACTIL_DESLIZA: «tactil deslizar on|off» */
+        if (hz_conf_pedido) { hz_conf_pedido = 0; her_desk_save(); }   /* SOMA_913_CONF_GUARDA: escritorio agrupar, vista previa */
         if (esc_tick(fb_get_width(), fb_get_height())) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }      /* SOMA_771_ESCRITORIO */
         if (dock_tick()) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }                                     /* SOMA_772_DOCK */
         VRM("el fondo, el escritorio y el dock");

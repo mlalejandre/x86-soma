@@ -5,6 +5,9 @@
  * y, desde SOMA_501_FONDO, el fondo de pantalla («FONDO aurora», «FONDO /usuario/Imagenes/playa.jpg»).
  * Las lineas del escritorio clasico (posiciones de los iconos, TAMANO, GADGET, ORBE, HORIZONTE, PANEL) se ignoran al leer y
  * desaparecen al guardar. */
+extern int hz_agrupar, hz_agrupar_previa;                 /* SOMA_913_CONF_GUARDA (gui_horizonte.c) */
+static volatile int hz_conf_pedido;                        /* SOMA_913_CONF_GUARDA: una orden de la consola cambio algo que se guarda */
+void gui_escritorio_guarda_pide(void) { hz_conf_pedido = 1; gui_despierta(); }
 static void her_desk_save(void)
 {
     char b[700]; uint32_t n = 0;                             /* SOMA_772_DOCK: + el dock */
@@ -15,6 +18,8 @@ static void her_desk_save(void)
     for (const char *s = hz_fondo_spec; *s && n + 2 < sizeof b; s++) b[n++] = *s;
     b[n++] = '\n';
     n = dock_escribe(b, n, sizeof b);                         /* SOMA_772_DOCK: «DOCK WEB FILES TERM» y «DOCKMODO 1» */
+    if (!hz_agrupar && n + 16 < sizeof b) { t = "AGRUPAR off\n"; while (*t) b[n++] = *t++; }            /* SOMA_913_CONF_GUARDA */
+    if (!hz_agrupar_previa && n + 20 < sizeof b) { t = "VISTAPREVIA off\n"; while (*t) b[n++] = *t++; }
     if (!hz_tac_desliza && n + 24 < sizeof b) { t = "TACTIL deslizar off\n"; while (*t) b[n++] = *t++; }   /* SOMA_910_TACTIL_DESLIZA */
     (void)vfs_write("/etc/escritorio.conf", b, n);
 }
@@ -32,6 +37,11 @@ static void her_desk_load(void)
             hz_fondo_spec[k] = 0;
         }
         dock_lee_linea(l, e);                                     /* SOMA_772_DOCK */
+        {   static const char *const k913[2] = { "AGRUPAR o", "VISTAPREVIA o" };   /* SOMA_913_CONF_GUARDA: «AGRUPAR on|off», «VISTAPREVIA on|off» */
+            for (int j = 0; j < 2; j++) {
+                int i = 0; while (k913[j][i] && l + i < e && l[i] == k913[j][i]) i++;
+                if (!k913[j][i] && l + i < e) *(j ? &hz_agrupar_previa : &hz_agrupar) = l[i] == 'n';
+            } }
         {   const char *k910 = "TACTIL deslizar o"; int i910 = 0;   /* SOMA_910_TACTIL_DESLIZA: «TACTIL deslizar on|off» */
             while (k910[i910] && l + i910 < e && l[i910] == k910[i910]) i910++;
             if (!k910[i910] && l + i910 < e) hz_tac_desliza = l[i910] == 'n'; }
