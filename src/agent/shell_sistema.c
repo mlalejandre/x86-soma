@@ -639,6 +639,20 @@ static int cmd_tactil(const char *args, char *out_buf, uint32_t max_out)
 {
     (void)out_buf; (void)max_out;
     while (args && *args == ' ') args++;
+    {   /* SOMA_910_TACTIL_DESLIZA: «tactil deslizar on|off» (se guarda en /etc/escritorio.conf) */
+        extern void gui_tactil_desliza_pide(int on); extern int gui_tactil_desliza_on(void);
+        const char *q = args; const char *w = "deslizar"; int k = 0;
+        while (q && w[k] && q[k] == w[k]) k++;
+        if (q && !w[k] && (q[k] == 0 || q[k] == ' ')) {
+            q += k; while (*q == ' ') q++;
+            if (q[0] == 'o' && q[1] == 'n') gui_tactil_desliza_pide(1);
+            else if (q[0] == 'o' && q[1] == 'f') gui_tactil_desliza_pide(0);
+            int on = (q[0] == 'o' && q[1] == 'n') ? 1 : (q[0] == 'o' && q[1] == 'f') ? 0 : gui_tactil_desliza_on();
+            kprint(on ? "tactil: arrastrar un dedo desplaza el contenido (como en un iPad; tactil deslizar off para volver al arrastre)\n"
+                      : "tactil: arrastrar un dedo arrastra con el boton izquierdo (tactil deslizar on para desplazar)\n");
+            return 1;
+        }
+    }
     if (args && args[0] == 'o' && args[1] == 'n') { mouse_tactil_on = 1; kprint("tactil: activada\n"); return 1; }
     if (args && args[0] == 'o' && args[1] == 'f') { mouse_tactil_on = 0; kprint("tactil: desactivada (no se hace caso a la pantalla tactil)\n"); return 1; }
     uint32_t m, t, a, d, r; mouse_tactil_estad(&m, &t, &a, &d, &r);
@@ -649,9 +663,16 @@ static int cmd_tactil(const char *args, char *out_buf, uint32_t max_out)
     { extern int xhci_tactil_diag(char *o, uint32_t cap, int con_descriptor); static char dg[8192]; xhci_tactil_diag(dg, sizeof dg, des); kprint(dg); }
 #endif
     kprint("Fotogramas "); kprint_dec(m); kprint(" | toques "); kprint_dec(t); kprint(" | arrastres "); kprint_dec(a);
-    kprint(" | clics derechos "); kprint_dec(d); kprint(" | muescas de rueda "); kprint_dec(r); kprint("\n");
+    kprint(" | clics derechos "); kprint_dec(d); kprint(" | muescas de rueda "); kprint_dec(r);
+    kprint(" | deslizamientos "); kprint_dec(mouse_tactil_deslizes()); kprint("\n");   /* SOMA_910_TACTIL_DESLIZA */
     if (!des) kprint("Si algo no va: toca la pantalla, escribe «tactil descriptor» y manda lo que sale.\n");
     kprint("Gestos: tocar = clic; tocar y arrastrar = arrastrar; mantener 0,6 s o tocar con dos dedos = clic derecho; dos dedos arriba/abajo = desplazar.\n");
+    {   extern int gui_tactil_desliza_on(void);                          /* SOMA_910_TACTIL_DESLIZA */
+        if (gui_tactil_desliza_on())
+            kprint("Dentro de Archivos, el navegador, Consolas y demas listas: arrastrar un dedo desplaza (tambien a los lados) y sigue solo al soltar;\n"
+                   "mantener 0,6 s y soltar = clic derecho; mantener 0,6 s y arrastrar = seleccionar o llevar. tactil deslizar off lo quita.\n");
+        else kprint("Desplazar con un dedo: apagado (tactil deslizar on).\n");
+    }
     return 1;
 }
 static int cmd_smb(const char *args, char *out_buf, uint32_t max_out) { struct tcb *t = thread_current(); int r = smb_cmd(args, out_buf, max_out, t && t->agent_mode); kprint(out_buf); return r; }

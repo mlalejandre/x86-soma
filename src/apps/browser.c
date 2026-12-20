@@ -2830,6 +2830,32 @@ static void hover_thunk(void *v)
 }
 
 /* Gancho de raton para hover, rueda y arrastre de la barra (lo llama gui.c si existe; sin el, el navegador sigue funcionando) */
+/* SOMA_910_TACTIL_DESLIZA: desplazar con un dedo. browser_tactil_zona: 1 si (mx, my) cae en la pagina (no en las pestanas ni en la
+ * barra). browser_tactil_desliza: mueve la pagina (dx, dy) pixeles, pegada al dedo y sin la animacion de la rueda; 0 = que lo haga
+ * la rueda (cajas con desplazamiento propio en el proceso aislado, o fuera de la pagina). En horizontal solo donde se sabe el
+ * ancho del documento (sin el proceso aislado): ahi no se puede salir de la pagina. */
+int browser_tactil_zona(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h)
+{
+    if (!s_inited || !s_pg) return 0;
+    struct geo g; geo_of(&g, (int)win_x, (int)win_y, (int)win_w, (int)win_h);
+    return in_r(mx, my, (int)win_x, g.vy, (int)win_w, g.vh);
+}
+int browser_tactil_desliza(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int32_t dx, int32_t dy)
+{
+    if (!s_inited || !s_pg) return 0;
+    struct wpage *p = s_pg; struct geo g; geo_of(&g, (int)win_x, (int)win_y, (int)win_w, (int)win_h);
+    if (!in_r(mx, my, (int)win_x, g.vy, (int)win_w, g.vh) || s_sb_drag) return 0;
+#if defined(__x86_64__)
+    if (s_r3) { const struct w3_state *st = web_r3_state(); if (st && st->inner_scroll) return 0; dx = 0; }
+    else
+#endif
+    if (p->lay && !p->lay_busy && dy && wl_inner_scroll(p->lay, mx - g.vx + p->sx, my - g.vy + p->sy, -dy)) dy = 0;
+    else if (!p->lay) dx = 0;
+    if (dx || dy) wp_scroll_by(p, -dx, -dy);
+    s152_tgt = -1;                                                        /* la animacion de la rueda, fuera: manda el dedo */
+    s_last_render = web_now_ms(); s152_input_ms = s_last_render; s152_scroll_ms = s_last_render;
+    return 1;
+}
 void browser_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h, int wheel, int held)
 {
     if (!s_inited || !s_pg) return;

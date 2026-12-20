@@ -11,7 +11,15 @@
  *      mantener pulsado 0,6 s -> clic derecho (menus)
  *      dos dedos arriba/abajo -> rueda (desplazar)
  *      toque con dos dedos    -> clic derecho
- * Puro (sin estado global ni dependencias): tests/test_tactil_617.c lo prueba entero. */
+ * Puro (sin estado global ni dependencias): tests/test_tactil_617.c lo prueba entero.
+ *
+ * SOMA_910_TACTIL_DESLIZA: con un dedo, como en un iPad. Si el escritorio dice (zona) que donde se pone el dedo hay contenido
+ * que se desplaza (Archivos, el navegador, la biblioteca de Consolas...):
+ *      arrastrar con un dedo      -> desplazar en vertical y en horizontal, el contenido pegado al dedo (desx/desy, en pixeles),
+ *                                    y al soltar con velocidad sigue solo frenando (inercia); un toque la para sin hacer clic
+ *      mantener 0,6 s y soltar    -> clic derecho
+ *      mantener 0,6 s y arrastrar -> arrastrar con el boton izquierdo (seleccionar texto, llevar archivos)
+ * Donde no (barra de titulo, bordes, la barra de SOMA, Paint, el juego...) todo sigue como arriba. El raton no cambia. */
 #ifndef SOMA_TACTIL_H
 #define SOMA_TACTIL_H
 #include <stdint.h>
@@ -47,14 +55,28 @@ struct tactil_acum { struct tactil_marco f; uint8_t esperados; };            /* 
 int tactil_informe(const struct tactil_mapa *m, struct tactil_acum *a, const uint8_t *r, uint32_t len, struct tactil_marco *f);
 
 /* ---- gestos -> puntero ---- */
-struct tactil_ev { int32_t x, y; uint8_t botones; int8_t rueda; };       /* pixeles de pantalla; botones: 1 izq, 2 der */
+struct tactil_ev { int32_t x, y; uint8_t botones; int8_t rueda; int16_t desx, desy; };   /* pixeles de pantalla; botones: 1 izq, 2 der;
+                                                                           * SOMA_910_TACTIL_DESLIZA: desx/desy = cuanto se mueve el contenido
+                                                                           * (positivo: a la derecha / hacia abajo, con el dedo) */
+/* SOMA_910_TACTIL_DESLIZA: 1 si en (x, y) arrastrar un dedo desplaza el contenido (lo decide el escritorio) */
+typedef int (*tactil_zona_fn)(int32_t x, int32_t y);
 #define TAC_COLA 32
 struct tactil_gesto {
     uint32_t ancho, alto;
     int estado; uint64_t t0; int32_t x0, y0, ux, uy; int32_t cy0, cuy, acc; int movido; uint16_t idp;
     struct tactil_ev cola[TAC_COLA]; uint32_t ini, fin;
     uint32_t toques, arrastres, derechos, ruedas;  /* para la orden tactil */
+    /* SOMA_910_TACTIL_DESLIZA */
+    tactil_zona_fn zona;                           /* 0 = como antes (sin desplazar con un dedo) */
+    uint8_t zdes, eje, parar;                      /* este toque desplaza; eje: 0 libre, 1 solo horizontal, 2 solo vertical; el toque paro la inercia */
+    int32_t vx, vy;                                /* velocidad del dedo, px/s * 16 */
+    int32_t pdx, pdy;                              /* lo movido desde la ultima medida de velocidad */
+    uint64_t tv, ti;                               /* ultima medida de velocidad; ultimo paso de la inercia */
+    int32_t frx, fry;                              /* lo que sobra de la inercia (1/16000 de pixel) */
+    uint32_t deslizes;                             /* para la orden tactil */
 };
+int  tactil_muescas(int32_t *resto, int32_t d, int px);              /* SOMA_910: pixeles -> muescas (lo que sobra, en *resto) */
+#define TAC_INERCIA_PASO 16u                       /* ms entre pasos de la inercia */
 void tactil_gesto_init(struct tactil_gesto *g, uint32_t ancho, uint32_t alto);
 void tactil_gesto_marco(struct tactil_gesto *g, const struct tactil_marco *f, uint64_t ms);
 void tactil_gesto_reloj(struct tactil_gesto *g, uint64_t ms);          /* pulsacion larga sin informes nuevos */

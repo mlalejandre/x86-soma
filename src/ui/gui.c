@@ -205,6 +205,8 @@ static int hz_fondo_activo(void);              /* SOMA_501_FONDO: hay imagen de 
  * hoja, PDF, maquetador, imagenes, video, camara, consolas, partituras, navegador, programas SOMA) se quedan como son: su contenido
  * no debe cambiar de color. Los avisos flotantes (dictado, volumen, avisos) siempre oscuros. */
 static int hz_tema_claro;                      /* /etc/escritorio.conf «TEMA claro|oscuro» */
+static int hz_tac_desliza = 1;                     /* SOMA_910_TACTIL_DESLIZA: arrastrar un dedo desplaza (gui_tactil.c; «TACTIL deslizar off» en /etc/escritorio.conf) */
+static int hz_tac_bucle;                           /* SOMA_910_TACTIL_DESLIZA: el bucle de siempre esta leyendo el raton (no un modal, el bloqueo...) */
 static int hz_tema_tematizable(enum app_mode a)
 {
     switch (a) {
@@ -581,6 +583,7 @@ static int her_md_parcial(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
 #include "gui_arrastre.c"        /* SOMA_764_ARRASTRAR: arrastrar y soltar entre ventanas */
 #include "gui_escritorio.c"      /* SOMA_771_ESCRITORIO: archivos en el escritorio y ordenarlos */
 #include "gui_dock.c"            /* SOMA_772_DOCK: el dock de la esquina (Papelera y lanzadores) */
+#include "gui_tactil.c"          /* SOMA_910_TACTIL_DESLIZA: desplazar con un dedo en la pantalla tactil */
 #include "gui_latido.c"          /* SOMA_545_LATIDO_QUIETO: con todo quieto, el latido solo repinta la barra */
 
 static int gui_desktop_live;
@@ -1006,6 +1009,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
     memview_init();
     chat_init();                                                /* SOMA_285_CHAT */
     her_desk_load();
+    mouse_tactil_zona_pon(gui_tactil_zona);                 /* SOMA_910_TACTIL_DESLIZA */
 
     current_app = APP_DESKTOP;
     her_dragging = 0; her_resizing = 0;
@@ -1269,6 +1273,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         if (term_cola_tick()) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }      /* SOMA_679_PESTANAS_VIVAS: lo apuntado en las Terminales */
         VRM("la cola y las Terminales");
         if (hz_fondo_tick(fb_get_width(), fb_get_height())) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }   /* SOMA_501_FONDO */
+        gui_tactil_tick();                                     /* SOMA_910_TACTIL_DESLIZA: «tactil deslizar on|off» */
         if (esc_tick(fb_get_width(), fb_get_height())) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }      /* SOMA_771_ESCRITORIO */
         if (dock_tick()) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }                                     /* SOMA_772_DOCK */
         VRM("el fondo, el escritorio y el dock");
@@ -1755,6 +1760,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             acct_set_owner((uint8_t)(ACCT_APP0 + current_app));   /* PARCHE 089 */
             {   /* SOMA_PARCHE_024_TERM: rueda y boton derecho */
                 int wheel = mouse_wheel_take();
+                wheel += gui_tactil_rueda(mouse_x, mouse_y, win_x, win_y, win_w, win_h);   /* SOMA_910_TACTIL_DESLIZA: un dedo arrastrado */
                 int rclick = mouse_right_take_click();
                 if (rclick && hz_clic_derecho(mouse_x, mouse_y, cur_w, cur_h)) {   /* SOMA_473_HZ_VENTANAS: menu de la ficha o del icono */
                     rclick = 0; HER_SYNC_WIN(); her_refresh_all(); fb_present();

@@ -3137,3 +3137,13 @@ int md_cmd(const char *args, char *out, uint32_t max)
     put(out, max, &p, "Abriendo "); put(out, max, &p, ruta); put(out, max, &p, " en Consolas.\n");
     return 1;
 }
+
+/* SOMA_910_TACTIL_DESLIZA: arrastrar un dedo desplaza la biblioteca, las fichas y las listas, nunca el juego. 0 = aqui no; si no,
+ * los pixeles que mueve una muesca de rueda en (mx, my), para que el contenido vaya pegado al dedo */
+int md_app_tactil_px(int32_t mx, int32_t my)
+{
+    if (g_modo == MO_JUEGO || g_modo == MO_DECO) return 0;
+    if (g_modo == MO_BIBLIO && mx < g_lado_x1 && my >= g_lado_y0 && my < g_lado_y1) return 30;
+    if (g_modo == MO_BIBLIO) return g_fila_h / 2 > 8 ? g_fila_h / 2 : 40;
+    return 40;
+}

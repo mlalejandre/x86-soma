@@ -25,4 +25,5 @@ int  md_cmd(const char *args, char *out, uint32_t max);   /* la orden `megadrive
 int  md_es_rom(const char *nombre);               /* por la extension */
 int  md_cabecera_ok(const uint8_t *cab, uint32_t n, uint32_t tam);   /* los primeros 0x200 bytes parecen de Mega Drive (.md tambien es Markdown) */
 void md_base(const char *ruta, char *o, uint32_t cap);   /* "/usuario/roms/Sonic (W).md" -> "Sonic (W)" (para los guardados) */
+int  md_app_tactil_px(int32_t mx, int32_t my);   /* SOMA_910_TACTIL_DESLIZA: 0 = arrastrar un dedo no desplaza aqui (el juego); px por muesca */
 #endif

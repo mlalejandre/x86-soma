@@ -3283,6 +3283,15 @@ void fm_arr_suelta(int slot, const char *dest, const char *rutas, uint32_t n, in
     kfree(copia_r);
 }
 
+/* SOMA_910_TACTIL_DESLIZA: los pixeles que mueve una muesca de rueda en (mx, my): asi el contenido va pegado al dedo */
+int fm_tactil_px(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h)
+{
+    struct fl L; fl_make(&L, win_x, win_y, win_w, win_h);
+    if (mx >= L.x && mx < L.x + L.side_w && my >= L.body_y) return SIDE_ITEM_H * 2;
+    int fila = L.rows_vis > 0 ? L.items_h / L.rows_vis : 24;
+    if (fila < 8) fila = 8;
+    return fila * (fm_mode == 1 ? 1 : 3);
+}
 #undef file_list
 #undef file_count
 #undef selected_idx

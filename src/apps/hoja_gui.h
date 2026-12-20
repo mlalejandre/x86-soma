@@ -13,4 +13,5 @@ int  hoja_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, 
 int  hoja_gui_tick(void);                       /* 1 = repintar (avisos que caducan, cambios hechos por la orden `hoja` o el agente) */
 uint32_t hoja_gui_version(void);
 int  hoja_gui_clip_op(int op);                  /* Ctrl+C / Ctrl+X / Ctrl+V (CLIP_OP_*) */
+void hoja_gui_rueda_horizontal(int on);       /* SOMA_910_TACTIL_DESLIZA: 1 = la rueda que se pasa a hoja_gui_mouse mueve las columnas */
 #endif

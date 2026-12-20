@@ -1735,6 +1735,8 @@ static int hoja_gui_click_(int32_t mx, int32_t my)
     if (g_menu) { g_menu = M_NADA; }
     return 0;
 }
+static int g_rueda_h910;                                               /* SOMA_910_TACTIL_DESLIZA: la rueda que llega es horizontal */
+void hoja_gui_rueda_horizontal(int on) { g_rueda_h910 = on; }
 int hoja_gui_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int wheel, int held, int rclick)
 {
     int r = 0; hoja_gui_init(); if (asegura_libro() < 0) return 0;
@@ -1806,7 +1808,7 @@ int hoja_gui_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww
     }
     if (wheel && dentro && !g_menu) {
         int d = -wheel; if (d > 6) d = 6; if (d < -6) d = -6;
-        if (keyboard_shift_held()) { int64_t nl = (int64_t)v->left + d * 2; if (nl < (int64_t)s->inmov_c) nl = s->inmov_c; if (nl > HJ_COLS - 1) nl = HJ_COLS - 1; v->left = (uint32_t)nl; }
+        if (keyboard_shift_held() || g_rueda_h910) { int64_t nl = (int64_t)v->left + d * 2; if (nl < (int64_t)s->inmov_c) nl = s->inmov_c; if (nl > HJ_COLS - 1) nl = HJ_COLS - 1; v->left = (uint32_t)nl; }
         else if (keyboard_ctrl_held()) { g_zoom += d < 0 ? 10 : -10; if (g_zoom < 50) g_zoom = 50; if (g_zoom > 200) g_zoom = 200; char m[40]; m[0] = 0; cat(m, "Zoom: ", sizeof m); num(m, sizeof m, g_zoom); cat(m, "%", sizeof m); avisa(m); }
         else { v->top = fila_mueve(v->top, d * 3); if (v->top < s->inmov_f) v->top = s->inmov_f; }
         r = 1;

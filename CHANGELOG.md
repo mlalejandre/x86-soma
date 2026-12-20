@@ -6,6 +6,16 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_910_TACTIL_DESLIZA -->
+### Desplazar con un dedo en la pantalla táctil, como en un iPad (910)
+- Dentro de Archivos, el navegador, Consolas (fuera del juego), la Hoja, Documentos, Wikipedia, Correo, la Terminal y las demás
+  ventanas que se leen deslizando, arrastrar un dedo desplaza el contenido pegado al dedo, arriba, abajo y a los lados (la Hoja
+  mueve columnas; el navegador va píxel a píxel). Al soltar con velocidad sigue solo y frena; un toque lo para sin hacer clic.
+- Mantener 0,6 s y soltar es clic derecho; mantener 0,6 s y arrastrar es el arrastre de antes (seleccionar, llevar archivos).
+  La barra de título, los bordes, la barra de desplazamiento, Paint, Modelado, Montaje, el juego... siguen igual. El ratón no cambia.
+- `tactil deslizar on|off` (se guarda en `/etc/escritorio.conf`); `tactil` cuenta los deslizamientos. Pruebas: `test_tactil_910`
+  y `tests/prueba_tactil_910.py` (QEMU). Detalle: `docs/PARCHE_910_TACTIL_DESLIZA.md`.
+
 <!-- SOMA_909_BARRA_GRUPOS -->
 ### La barra junta las ventanas de la misma aplicación y enseña una vista previa (909)
 - Varias Terminales (o Blocs, o Visores...) van en una ficha con cuántas son; un clic pone delante la última o, si ya está delante,

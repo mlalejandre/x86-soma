@@ -26,4 +26,5 @@ int  fm_arr_destino(int slot, int32_t mx, int32_t my, uint32_t wx, uint32_t wy, 
                     char *dest, uint32_t max);
 void fm_arr_suelta(int slot, const char *dest, const char *rutas, uint32_t n, int copia);
 
+int  fm_tactil_px(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t win_h);   /* SOMA_910_TACTIL_DESLIZA */
 #endif

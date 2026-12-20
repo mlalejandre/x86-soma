@@ -15,6 +15,7 @@ static void her_desk_save(void)
     for (const char *s = hz_fondo_spec; *s && n + 2 < sizeof b; s++) b[n++] = *s;
     b[n++] = '\n';
     n = dock_escribe(b, n, sizeof b);                         /* SOMA_772_DOCK: «DOCK WEB FILES TERM» y «DOCKMODO 1» */
+    if (!hz_tac_desliza && n + 24 < sizeof b) { t = "TACTIL deslizar off\n"; while (*t) b[n++] = *t++; }   /* SOMA_910_TACTIL_DESLIZA */
     (void)vfs_write("/etc/escritorio.conf", b, n);
 }
 static void her_desk_load(void)
@@ -31,6 +32,9 @@ static void her_desk_load(void)
             hz_fondo_spec[k] = 0;
         }
         dock_lee_linea(l, e);                                     /* SOMA_772_DOCK */
+        {   const char *k910 = "TACTIL deslizar o"; int i910 = 0;   /* SOMA_910_TACTIL_DESLIZA: «TACTIL deslizar on|off» */
+            while (k910[i910] && l + i910 < e && l[i910] == k910[i910]) i910++;
+            if (!k910[i910] && l + i910 < e) hz_tac_desliza = l[i910] == 'n'; }
         if (!*e) break;
         l = e + 1;
     }

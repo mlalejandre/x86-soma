@@ -17,7 +17,7 @@ static uint32_t her_eco_period = 33u, her_eco_vn;
 /* SOMA_208: con fotogramas lentos los paquetes del raton se acumulaban y se procesaban de uno en uno por vuelta del bucle (el
  * puntero iba a trompicones y los clics llegaban tarde). Los paquetes de solo movimiento se suman en un unico evento; el primero
  * que cambia el estado del boton se entrega aparte, asi que ninguna pulsacion ni suelta se pierde. */
-static int her_mouse_poll_merged(int32_t *dx, int32_t *dy, int *clk)
+static int her_mouse_poll_merged0(int32_t *dx, int32_t *dy, int *clk)
 {
     if (hz_anim_clic) { hz_anim_clic = 0; *dx = 0; *dy = 0; *clk = 1; return 1; }   /* SOMA_510_ANIM_LIBRE: el clic de durante una animacion */
     if (!mouse_poll(dx, dy, clk)) return 0;
@@ -29,6 +29,15 @@ static int her_mouse_poll_merged(int32_t *dx, int32_t *dy, int *clk)
         if (ac || mouse_left_held() != held0) { *clk = ac; break; }
     }
     return 1;
+}
+/* SOMA_910_TACTIL_DESLIZA: solo el bucle de siempre desplaza con un dedo (en el bloqueo, los modales o el video a pantalla completa
+ * nadie recogeria los pixeles y llegarian de golpe al volver) */
+static int her_mouse_poll_merged(int32_t *dx, int32_t *dy, int *clk)
+{
+    hz_tac_bucle = 1;
+    int r = her_mouse_poll_merged0(dx, dy, clk);
+    hz_tac_bucle = 0;
+    return r;
 }
 
 static void render_desktop(void)

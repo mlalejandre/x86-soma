@@ -201,19 +201,38 @@ int tactil_informe(const struct tactil_mapa *m, struct tactil_acum *a, const uin
 #define T_DOS     350u    /* ms: un toque con dos dedos */
 #define MUEVE     14      /* px: a partir de aqui ya no es un toque sino un arrastre */
 #define PASO      40      /* px por muesca de rueda */
-enum { G_NADA = 0, G_ESPERA, G_ARRASTRE, G_LARGO, G_DOS, G_FIN };
+/* SOMA_910_TACTIL_DESLIZA: desplazar con un dedo */
+#define V_MIN     (250 * 16)    /* px/s * 16: soltar mas despacio no deja inercia */
+#define V_MAX     (6000 * 16)   /* px/s * 16: tope de la inercia */
+#define V_PARA    (25 * 16)     /* px/s * 16: la inercia se acaba */
+#define T_QUIETO  90u           /* ms: si el dedo llevaba esto parado al soltar, no hay inercia */
+enum { G_NADA = 0, G_ESPERA, G_ARRASTRE, G_LARGO, G_DOS, G_FIN, G_DESLIZA, G_LARGO_DES, G_INERCIA };
 
 void tactil_gesto_init(struct tactil_gesto *g, uint32_t ancho, uint32_t alto)
 {
     cero(g, sizeof *g);
     g->ancho = ancho ? ancho : 1; g->alto = alto ? alto : 1;
 }
-static void pon(struct tactil_gesto *g, int32_t x, int32_t y, uint8_t bt, int8_t rueda)
+static void pon_d(struct tactil_gesto *g, int32_t x, int32_t y, uint8_t bt, int8_t rueda, int32_t dx, int32_t dy)
 {
     uint32_t f = (g->fin + 1) % TAC_COLA;
-    if (f == g->ini) return;                                              /* llena: se pierde (no pasa: se vacia en cada vuelta) */
-    g->cola[g->fin].x = x; g->cola[g->fin].y = y; g->cola[g->fin].botones = bt; g->cola[g->fin].rueda = rueda; g->fin = f;
+    if (f == g->ini) {                                                    /* llena: un desplazamiento se suma al ultimo; lo demas se pierde */
+        uint32_t u = (g->fin + TAC_COLA - 1) % TAC_COLA;
+        if ((dx || dy) && (g->cola[u].desx || g->cola[u].desy) && !bt && !g->cola[u].botones) {
+            int32_t ax = g->cola[u].desx + dx, ay = g->cola[u].desy + dy;
+            g->cola[u].desx = (int16_t)(ax > 32767 ? 32767 : ax < -32767 ? -32767 : ax);
+            g->cola[u].desy = (int16_t)(ay > 32767 ? 32767 : ay < -32767 ? -32767 : ay);
+        }
+        return;
+    }
+    if (dx > 32767) dx = 32767;
+    if (dx < -32767) dx = -32767;
+    if (dy > 32767) dy = 32767;
+    if (dy < -32767) dy = -32767;
+    g->cola[g->fin].x = x; g->cola[g->fin].y = y; g->cola[g->fin].botones = bt; g->cola[g->fin].rueda = rueda;
+    g->cola[g->fin].desx = (int16_t)dx; g->cola[g->fin].desy = (int16_t)dy; g->fin = f;
 }
+static void pon(struct tactil_gesto *g, int32_t x, int32_t y, uint8_t bt, int8_t rueda) { pon_d(g, x, y, bt, rueda, 0, 0); }
 int tactil_gesto_saca(struct tactil_gesto *g, struct tactil_ev *e)
 {
     if (g->ini == g->fin) return 0;
@@ -222,7 +241,32 @@ int tactil_gesto_saca(struct tactil_gesto *g, struct tactil_ev *e)
 }
 int tactil_gesto_activo(const struct tactil_gesto *g) { return g->estado != G_NADA; }
 static int32_t px(const struct tactil_gesto *g, uint16_t v, int eje) { uint32_t t = eje ? g->alto : g->ancho; return (int32_t)(((uint32_t)v * (t - 1) + 32767u) / 65535u); }
-static int32_t dist(int32_t ax, int32_t ay, int32_t bx, int32_t by) { int32_t dx = ax - bx, dy = ay - by; dx = dx < 0 ? -dx : dx; dy = dy < 0 ? -dy : dy; return dx > dy ? dx : dy; }
+static int32_t ab(int32_t v) { return v < 0 ? -v : v; }
+static int32_t dist(int32_t ax, int32_t ay, int32_t bx, int32_t by) { int32_t dx = ab(ax - bx), dy = ab(ay - by); return dx > dy ? dx : dy; }
+static int32_t tope(int32_t v, int32_t m) { return v > m ? m : v < -m ? -m : v; }
+
+/* SOMA_910_TACTIL_DESLIZA: un dedo empieza (o vuelve a empezar tras parar la inercia) */
+static void empieza(struct tactil_gesto *g, int32_t x, int32_t y, uint16_t id, uint64_t ms, int parar)
+{
+    g->estado = G_ESPERA; g->t0 = ms; g->x0 = g->ux = x; g->y0 = g->uy = y; g->idp = id;
+    g->zdes = g->zona ? (uint8_t)(g->zona(x, y) ? 1 : 0) : 0;
+    g->parar = (uint8_t)parar; g->eje = 0; g->vx = g->vy = 0; g->pdx = g->pdy = 0; g->tv = ms;
+    pon(g, x, y, 0, 0);
+}
+/* el dedo se ha movido (dx, dy) desde la ultima vez: el contenido lo sigue, y se mide la velocidad */
+static void desliza(struct tactil_gesto *g, int32_t dx, int32_t dy, uint64_t ms)
+{
+    if (g->eje == 1) dy = 0;
+    if (g->eje == 2) dx = 0;
+    g->pdx += dx; g->pdy += dy;
+    if (ms > g->tv) {                                                     /* velocidad: media movil (pesa mas lo ultimo) */
+        uint64_t dt = ms - g->tv; if (dt > 200) dt = 200;
+        int32_t ix = tope((int32_t)((int64_t)g->pdx * 16000 / (int64_t)dt), V_MAX), iy = tope((int32_t)((int64_t)g->pdy * 16000 / (int64_t)dt), V_MAX);
+        g->vx = (g->vx + ix * 3) / 4; g->vy = (g->vy + iy * 3) / 4;
+        g->pdx = g->pdy = 0; g->tv = ms;
+    }
+    if (dx || dy) pon_d(g, g->x0, g->y0, 0, 0, dx, dy);                   /* el puntero se queda donde empezo: se desplaza lo de debajo */
+}
 
 void tactil_gesto_marco(struct tactil_gesto *g, const struct tactil_marco *f, uint64_t ms)
 {
@@ -239,14 +283,46 @@ void tactil_gesto_marco(struct tactil_gesto *g, const struct tactil_marco *f, ui
     int32_t cy = 0, cx = 0; for (int i = 0; i < n; i++) { cy += px(g, f->c[i].y, 1); cx += px(g, f->c[i].x, 0); }
     if (n) { cy /= n; cx /= n; }
     switch (g->estado) {
+    case G_INERCIA:                                                       /* SOMA_910_TACTIL_DESLIZA: un dedo la para */
+        if (n == 0) break;
+        g->estado = G_NADA;
+        if (n == 1) { empieza(g, px(g, f->c[0].x, 0), px(g, f->c[0].y, 1), f->c[0].id, ms, 1); break; }
+        g->estado = G_DOS; g->t0 = ms; g->cy0 = g->cuy = cy; g->acc = 0; g->movido = 1; g->x0 = cx; g->y0 = cy;   /* sin clic derecho */
+        break;
     case G_NADA:
-        if (n == 1) { g->estado = G_ESPERA; g->t0 = ms; g->x0 = g->ux = x; g->y0 = g->uy = y; g->idp = f->c[0].id; pon(g, x, y, 0, 0); }
+        if (n == 1) empieza(g, x, y, f->c[0].id, ms, 0);
         else if (n >= 2) { g->estado = G_DOS; g->t0 = ms; g->cy0 = g->cuy = cy; g->acc = 0; g->movido = 0; g->x0 = cx; g->y0 = cy; }
         break;
     case G_ESPERA:
-        if (n == 0) { pon(g, g->x0, g->y0, 1, 0); pon(g, g->x0, g->y0, 0, 0); g->toques++; g->estado = G_NADA; }
+        if (n == 0) {
+            if (!g->parar) { pon(g, g->x0, g->y0, 1, 0); pon(g, g->x0, g->y0, 0, 0); g->toques++; }   /* SOMA_910: el toque que paro la inercia no es un clic */
+            g->estado = G_NADA;
+        }
         else if (n >= 2) { g->estado = G_DOS; g->t0 = ms; g->cy0 = g->cuy = cy; g->acc = 0; g->movido = 0; g->x0 = cx; g->y0 = cy; }
-        else if (dist(x, y, g->x0, g->y0) > MUEVE) {                     /* arrastre: se pulsa donde empezo y se sigue al dedo */
+        else if (dist(x, y, g->x0, g->y0) > MUEVE) {
+            if (g->zdes) {                                                /* SOMA_910_TACTIL_DESLIZA: desplazar; si va claramente en un eje, solo en ese */
+                int32_t ax = ab(x - g->x0), ay = ab(y - g->y0);
+                g->eje = (uint8_t)(ax > ay * 2 ? 1 : ay > ax * 2 ? 2 : 0);
+                g->estado = G_DESLIZA; g->deslizes++; g->tv = g->t0;
+                desliza(g, x - g->x0, y - g->y0, ms); g->ux = x; g->uy = y;
+            } else {                                                      /* arrastre: se pulsa donde empezo y se sigue al dedo */
+                pon(g, g->x0, g->y0, 1, 0); pon(g, x, y, 1, 0); g->ux = x; g->uy = y; g->arrastres++; g->estado = G_ARRASTRE;
+            }
+        }
+        break;
+    case G_DESLIZA:                                                       /* SOMA_910_TACTIL_DESLIZA */
+        if (n == 1) { desliza(g, x - g->ux, y - g->uy, ms); g->ux = x; g->uy = y; }
+        else if (n == 0) {
+            if (ms > g->tv + T_QUIETO) g->vx = g->vy = 0;                 /* se paro antes de soltar */
+            int32_t v = ab(g->vx) > ab(g->vy) ? ab(g->vx) : ab(g->vy);
+            if (v >= V_MIN) { g->estado = G_INERCIA; g->ti = ms; g->frx = g->fry = 0; }
+            else g->estado = G_NADA;
+        } else g->estado = G_FIN;                                         /* otro dedo: se acaba el desplazamiento */
+        break;
+    case G_LARGO_DES:                                                     /* SOMA_910: mantenido en zona que desplaza */
+        if (n == 0) { pon(g, g->x0, g->y0, 2, 0); pon(g, g->x0, g->y0, 0, 0); g->derechos++; g->estado = G_NADA; }
+        else if (n >= 2) g->estado = G_FIN;
+        else if (dist(x, y, g->x0, g->y0) > MUEVE) {                     /* mantener y arrastrar: el arrastre de siempre */
             pon(g, g->x0, g->y0, 1, 0); pon(g, x, y, 1, 0); g->ux = x; g->uy = y; g->arrastres++; g->estado = G_ARRASTRE;
         }
         break;
@@ -275,7 +351,36 @@ void tactil_gesto_marco(struct tactil_gesto *g, const struct tactil_marco *f, ui
 }
 void tactil_gesto_reloj(struct tactil_gesto *g, uint64_t ms)
 {
-    if (g->estado == G_ESPERA && ms - g->t0 >= T_LARGO) {                /* quieto y mantenido: clic derecho */
-        pon(g, g->x0, g->y0, 2, 0); pon(g, g->x0, g->y0, 0, 0); g->derechos++; g->estado = G_LARGO;
+    if (g->estado == G_ESPERA && ms - g->t0 >= T_LARGO) {                /* quieto y mantenido */
+        if (g->zdes) { g->estado = G_LARGO_DES; return; }                 /* SOMA_910: se decide al soltar (clic derecho) o al mover (arrastre) */
+        pon(g, g->x0, g->y0, 2, 0); pon(g, g->x0, g->y0, 0, 0); g->derechos++; g->estado = G_LARGO;   /* clic derecho */
+        return;
     }
+    if (g->estado == G_INERCIA && ms >= g->ti + TAC_INERCIA_PASO) {      /* SOMA_910_TACTIL_DESLIZA: sigue solo y frena (~0,3 % por ms) */
+        uint64_t dt = ms - g->ti; if (dt > 100) dt = 100;
+        g->ti = ms;
+        int64_t sx = 0, sy = 0;
+        for (uint64_t k = 0; k < dt; k++) {
+            sx += g->vx; sy += g->vy;                                     /* px/s*16 durante 1 ms = 1/16000 px */
+            g->vx = (int32_t)((int64_t)g->vx * 997 / 1000); g->vy = (int32_t)((int64_t)g->vy * 997 / 1000);
+        }
+        sx += g->frx; sy += g->fry;
+        int32_t dx = (int32_t)(sx / 16000), dy = (int32_t)(sy / 16000);
+        g->frx = (int32_t)(sx - (int64_t)dx * 16000); g->fry = (int32_t)(sy - (int64_t)dy * 16000);
+        if (dx || dy) pon_d(g, g->x0, g->y0, 0, 0, dx, dy);
+        if (ab(g->vx) < V_PARA && ab(g->vy) < V_PARA) g->estado = G_NADA;
+    }
+}
+
+/* SOMA_910_TACTIL_DESLIZA: pixeles -> muescas de rueda de una aplicacion que mueve px por muesca, guardando lo que sobra en *resto
+ * (asi un dedo lento tambien desplaza, y el total cuadra con lo que se movio el dedo) */
+int tactil_muescas(int32_t *resto, int32_t d, int px)
+{
+    if (px <= 0) { *resto = 0; return 0; }
+    *resto += d;
+    int n = *resto / px;                                                  /* hacia cero: lo que falta se queda para la proxima */
+    *resto -= n * px;
+    if (n > 20) n = 20;
+    if (n < -20) n = -20;
+    return n;
 }

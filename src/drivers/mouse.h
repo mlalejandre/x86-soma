@@ -29,6 +29,11 @@ void mouse_sombra(int32_t *x, int32_t *y);   /* SOMA_816_RATON_PRIMERO: donde qu
 struct tactil_marco;
 void mouse_tactil_marco(const struct tactil_marco *f);   /* SOMA_617_TACTIL: un fotograma de la pantalla tactil (seguro desde interrupciones) */
 void mouse_tactil_estad(uint32_t *marcos, uint32_t *toques, uint32_t *arrastres, uint32_t *derechos, uint32_t *ruedas);
+/* SOMA_910_TACTIL_DESLIZA: desplazar con un dedo. El escritorio dice donde (zona) y recoge los pixeles (positivo: el contenido
+ * va a la derecha / hacia abajo, con el dedo) */
+void mouse_tactil_zona_pon(int (*zona)(int32_t x, int32_t y));
+int  mouse_desliza_take(int32_t *dx, int32_t *dy);   /* 1 si hay algo */
+uint32_t mouse_tactil_deslizes(void);
 extern int mouse_tactil_on;   /* PARCHE 047: raton USB (x86_64) */
 int  mouse_wheel_take(void);        /* muescas acumuladas desde la ultima llamada (positivo = hacia arriba) */
 int  mouse_right_take_click(void);  /* 1 una vez por cada pulsacion del boton derecho */

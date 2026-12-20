@@ -1448,6 +1448,7 @@ test:
 	@echo "[prueba] test_huella_619"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_HOST_TEST tests/test_huella_619.c src/core/huella.c -o build/tests/test_huella_619 && ./build/tests/test_huella_619   # SOMA_619_HUELLA: modelos y politica
 	@echo "[prueba] test_tactil_617"; $(HOST_CC) $(TEST_CFLAGS) tests/test_tactil_617.c src/core/tactil.c -o build/tests/test_tactil_617 && ./build/tests/test_tactil_617   # SOMA_617_TACTIL: descriptores, informes y gestos
 	@echo "[prueba] test_tactil_637"; $(HOST_CC) $(TEST_CFLAGS) tests/test_tactil_637.c src/core/tactil.c -o build/tests/test_tactil_637 && ./build/tests/test_tactil_637   # SOMA_637_TACTIL_REAL: Melfas (Contact ID constante) y modo raton
+	@echo "[prueba] test_tactil_910"; $(HOST_CC) $(TEST_CFLAGS) tests/test_tactil_910.c src/core/tactil.c -o build/tests/test_tactil_910 && ./build/tests/test_tactil_910   # SOMA_910_TACTIL_DESLIZA: desplazar con un dedo, inercia, mantener y arrastrar
 	@echo "[prueba] test_bateria_615"; $(HOST_CC) $(TEST_CFLAGS) tests/test_bateria_615.c -o build/tests/test_bateria_615 && ./build/tests/test_bateria_615   # SOMA_615_BATERIA: cuando avisa la bateria
 	./build/tests/test_sbx_ref
 	./build/tests/test_disk_layout

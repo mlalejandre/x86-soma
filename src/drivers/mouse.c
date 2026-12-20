@@ -453,8 +453,14 @@ void mouse_inject(int32_t dx, int32_t dy, uint8_t buttons, int wheel)
  * absoluta en el movimiento relativo que espera, sabiendo donde esta el cursor (mouse_draw_cursor). ==== */
 #define TAC_MARCOS 16
 static struct tactil_marco tac_q[TAC_MARCOS]; static volatile uint32_t tac_qi, tac_qf;
+static uint64_t tac_qt[TAC_MARCOS];                    /* SOMA_910_TACTIL_DESLIZA: cuando llego cada fotograma (la velocidad del dedo) */
+static tactil_zona_fn tac_zona;                        /* SOMA_910_TACTIL_DESLIZA: el escritorio dice donde un dedo desplaza */
+static int32_t tac_desx, tac_desy;                     /* SOMA_910_TACTIL_DESLIZA: pixeles por desplazar (los recoge el escritorio) */
 static struct tactil_gesto tac_g; static int tac_g_ok;
 static int tac_abs;                                    /* lo ultimo entregado era absoluto: sin la velocidad del puntero */
+void mouse_tactil_zona_pon(tactil_zona_fn f) { tac_zona = f; tac_g.zona = f; }
+int mouse_desliza_take(int32_t *dx, int32_t *dy) { *dx = tac_desx; *dy = tac_desy; tac_desx = tac_desy = 0; return *dx || *dy; }
+uint32_t mouse_tactil_deslizes(void) { return tac_g.deslizes; }
 int mouse_tactil_on = 1;
 uint32_t mouse_tactil_marcos;
 void mouse_tactil_marco(const struct tactil_marco *f)
@@ -463,7 +469,7 @@ void mouse_tactil_marco(const struct tactil_marco *f)
     unsigned long fl;
     MOUSE_IRQ_SAVE(fl);
     uint32_t n = (tac_qf + 1) % TAC_MARCOS;
-    if (n != tac_qi) { tac_q[tac_qf] = *f; tac_qf = n; }
+    if (n != tac_qi) { tac_q[tac_qf] = *f; tac_qt[tac_qf] = timer_get_uptime_ms(); tac_qf = n; }   /* SOMA_910 */
     mouse_tactil_marcos++;
     MOUSE_IRQ_RESTORE(fl);
     gui_despierta();
@@ -477,15 +483,18 @@ static int tac_poll(int32_t *out_dx, int32_t *out_dy, int *out_left_click)
     if (!tac_g_ok && tac_qi == tac_qf) return 0;
     uint32_t W = fb_get_width(), H = fb_get_height();
     if (!tac_g_ok || tac_g.ancho != W || tac_g.alto != H) { uint32_t t[4] = { tac_g.toques, tac_g.arrastres, tac_g.derechos, tac_g.ruedas };
-        tactil_gesto_init(&tac_g, W, H); tac_g.toques = t[0]; tac_g.arrastres = t[1]; tac_g.derechos = t[2]; tac_g.ruedas = t[3]; tac_g_ok = 1; }
+        uint32_t d910 = tac_g.deslizes;
+        tactil_gesto_init(&tac_g, W, H); tac_g.toques = t[0]; tac_g.arrastres = t[1]; tac_g.derechos = t[2]; tac_g.ruedas = t[3]; tac_g_ok = 1;
+        tac_g.deslizes = d910; tac_g.zona = tac_zona; }                /* SOMA_910_TACTIL_DESLIZA */
     uint64_t now = timer_get_uptime_ms();
     for (;;) {
         struct tactil_marco f; int hay = 0; unsigned long fl;
         MOUSE_IRQ_SAVE(fl);
-        if (tac_qi != tac_qf) { f = tac_q[tac_qi]; tac_qi = (tac_qi + 1) % TAC_MARCOS; hay = 1; }
+        uint64_t tf = now;
+        if (tac_qi != tac_qf) { f = tac_q[tac_qi]; tf = tac_qt[tac_qi]; tac_qi = (tac_qi + 1) % TAC_MARCOS; hay = 1; }
         MOUSE_IRQ_RESTORE(fl);
         if (!hay) break;
-        tactil_gesto_marco(&tac_g, &f, now);
+        tactil_gesto_marco(&tac_g, &f, tf > now ? now : tf);               /* SOMA_910: con su hora de llegada */
     }
     tactil_gesto_reloj(&tac_g, now);
     struct tactil_ev e;
@@ -497,6 +506,7 @@ static int tac_poll(int32_t *out_dx, int32_t *out_dy, int *out_left_click)
     if (right && !mouse_right_prev) mouse_right_clicks++;
     mouse_right_prev = right; mouse_right_down = right;
     mouse_wheel_acc += e.rueda;
+    tac_desx += e.desx; tac_desy += e.desy;                            /* SOMA_910_TACTIL_DESLIZA */
     tac_abs = 1;
     return 1;
 }
