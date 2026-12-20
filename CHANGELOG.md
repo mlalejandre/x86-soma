@@ -6,6 +6,14 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_919_OBJETOS -->
+### Las pruebas rápidas ya no recompilan los emuladores en cada prueba (919)
+- 52 pruebas compilaban las mismas ~55 fuentes de los emuladores con ASan; tocar un núcleo las recompilaba enteras en cada una.
+  `tools/cc_cache.py` compila ahora cada fuente a su objeto, compartido entre pruebas (la clave: compilador, banderas sin los `-I`
+  y las cabeceras que de verdad lee), y enlaza. Con un núcleo tocado, seis pruebas de consolas pasan de 144 s a 3 s de compilar.
+- La cache se poda sola (4000 objetos). `SOMA_SIN_OBJETOS=1` vuelve a lo de antes. Prueba: `test_cc_objetos_919`.
+  Detalle: `docs/PARCHE_919_OBJETOS.md`.
+
 <!-- SOMA_918_FUZZ_COBERTURA -->
 ### Qué se prueba al azar de lo que llega de fuera (918)
 - Revisada la cobertura (USB, HID, táctil, memorias USB, NVMe, red por USB, exFAT/NTFS/ext4/FAT, comprimidos, consolas, web):

@@ -79,6 +79,157 @@ def dependencias(real, args):
     return sorted(deps)
 
 
+# ---- SOMA_919_OBJETOS: un objeto por fuente, compartido entre pruebas ----
+# 52 pruebas compilan las mismas ~55 fuentes de los emuladores con las mismas banderas de ASan; con la cache de ejecutables, tocar un
+# nucleo las recompilaba todas enteras en cada prueba. Ahora, si una orden compila varias fuentes .c, cada una va a su objeto
+# (build/tests/.cc_cache/obj), con una clave que es el compilador, las banderas SIN los -I y las cabeceras que de verdad usa (rutas
+# y contenido): la misma fuente sirve a pruebas con otros -I si al final lee las mismas cabeceras. Luego se enlaza.
+SOLO_ENLACE = ('-l', '-L', '-Wl,')
+CON_ARG = ('-I', '-iquote', '-isystem', '-include', '-D', '-U', '-x', '-MF', '-MT', '-MQ')
+
+
+def separa(args):
+    """(banderas de compilar, fuentes .c, el resto para enlazar) o None si la orden no es de las que se pueden partir"""
+    flags, fuentes, enlace = [], [], []
+    i = 0
+    while i < len(args):
+        x = args[i]
+        if x == '-o':
+            i += 2
+            continue
+        if x in ('-x', '-') or x.startswith('-x'):
+            return None
+        if x in CON_ARG and i + 1 < len(args):
+            flags += [x, args[i + 1]]
+            i += 2
+            continue
+        if x.startswith(SOLO_ENLACE) or x in ('-pthread', '-lpthread', '-static', '-shared'):
+            enlace.append(x)
+            if x == '-pthread':
+                flags.append(x)
+        elif not x.startswith('-') and x.endswith('.c') and os.path.isfile(x):
+            fuentes.append(x)
+        elif not x.startswith('-'):
+            enlace.append(x)                          # .o, .a, .S...: van al enlace tal cual
+            if x.endswith(('.S', '.s', '.cc', '.cpp')):
+                return None
+        else:
+            flags.append(x)
+        i += 1
+    return (flags, fuentes, enlace) if len(fuentes) >= 2 else None
+
+
+def sin_includes(flags):
+    out, i = [], 0
+    while i < len(flags):
+        if flags[i] in ('-I', '-iquote', '-isystem'):
+            i += 2
+            continue
+        if flags[i].startswith(('-I', '-iquote', '-isystem')):
+            i += 1
+            continue
+        out.append(flags[i]); i += 1
+    return out
+
+
+def deps_de(real, flags, fuente):
+    """las cabeceras que usa esta fuente con estas banderas (con su propia pequena cache: si ninguna cambio, la lista tampoco)"""
+    kd = hashlib.sha1(('\0'.join([os.getcwd(), os.path.realpath(real), fuente] + flags)).encode()).hexdigest()
+    p = os.path.join(CACHE, 'dep', kd + '.json')
+    try:
+        with open(p) as f:
+            d = json.load(f)
+        if all(huella(x) == h for x, h in d.items()):
+            return d
+    except (OSError, ValueError):
+        pass
+    try:
+        r = subprocess.run([real] + flags + ['-MM', fuente], capture_output=True, timeout=300)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if r.returncode:
+        return None
+    lista = {fuente}
+    for tok in r.stdout.decode('utf-8', 'replace').replace('\\\n', ' ').split():
+        if not tok.endswith(':') and tok != '\\':
+            lista.add(tok)
+    extra = set()                                     # .incbin: -MM no lo ve
+    for x in lista:
+        try:
+            with open(x, 'rb') as f:
+                for m in INCBIN.finditer(f.read()):
+                    extra.add(m.group(1).decode())
+        except OSError:
+            pass
+    lista |= {e for e in extra if os.path.exists(e)}
+    d = {x: huella(x) for x in sorted(lista)}
+    if any(h is None for h in d.values()):
+        return None
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    tmp = p + '.%d' % os.getpid()
+    with open(tmp, 'w') as f:
+        json.dump(d, f)
+    os.replace(tmp, p)
+    return d
+
+
+def poda(maximo=4000):
+    """que la cache de objetos no crezca sin fin: pasado el maximo, fuera la mitad que lleva mas sin usarse"""
+    d = os.path.join(CACHE, 'obj')
+    try:
+        nombres = [x for x in os.listdir(d) if x.endswith('.o')]
+        if len(nombres) <= maximo:
+            return
+        por_fecha = sorted(nombres, key=lambda x: os.path.getmtime(os.path.join(d, x)))
+        for x in por_fecha[:len(nombres) - maximo // 2]:
+            os.remove(os.path.join(d, x))
+    except OSError:
+        pass
+
+
+def por_objetos(real, args, salida):
+    """compila cada fuente a su objeto (de la cache si ya estaba) y enlaza. None si no se puede (se compila como siempre)"""
+    s = separa(args)
+    if not s:
+        return None
+    flags, fuentes, enlace = s
+    objs, temporales = {}, []
+    for fu in fuentes:
+        d = deps_de(real, flags, fu)
+        if d is None:
+            return None
+        clave = hashlib.sha1(json.dumps([os.getcwd(), os.path.realpath(real), sin_includes(flags), fu, sorted(d.items())]).encode()).hexdigest()
+        o = os.path.join(CACHE, 'obj', clave + '.o')
+        if not os.path.exists(o):
+            os.makedirs(os.path.dirname(o), exist_ok=True)
+            tmp = o + '.%d.o' % os.getpid()
+            r = subprocess.run([real] + flags + ['-c', fu, '-o', tmp])
+            if r.returncode:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+                return r.returncode                   # el error ya salio por la pantalla, como siempre
+            if any(huella(x) != h for x, h in d.items()):
+                objs[fu] = tmp                        # algo cambio mientras compilaba: se usa, pero no se guarda
+                temporales.append(tmp)
+                continue
+            os.replace(tmp, o)
+            poda()
+        else:
+            try:
+                os.utime(o)                           # usado ahora: el ultimo en irse al podar
+            except OSError:
+                pass
+        objs[fu] = o
+    enlazar = []
+    for x in args:
+        enlazar.append(objs.get(x, x) if not x.startswith('-') else x)
+    r = subprocess.run([real] + enlazar)
+    for v in temporales:
+        if os.path.exists(v):
+            os.remove(v)
+    return r.returncode
+
+
 def main():
     nombre = os.environ.get('SOMA_CC_NOMBRE', 'cc')
     real = compilador_real(nombre)
@@ -105,9 +256,11 @@ def main():
         pass
     deps = dependencias(real, args)
     antes = {d: huella(d) for d in deps} if deps else None
-    r = subprocess.run([real] + args)
-    if r.returncode or not deps or not os.path.exists(salida):
-        return r.returncode
+    rc = por_objetos(real, args, salida) if not os.environ.get('SOMA_SIN_OBJETOS') else None   # SOMA_919_OBJETOS
+    if rc is None:
+        rc = subprocess.run([real] + args).returncode
+    if rc or not deps or not os.path.exists(salida):
+        return rc
     # si algo cambio mientras compilaba, no se guarda
     if any(huella(d) != h for d, h in antes.items()):
         return 0
