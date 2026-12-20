@@ -646,7 +646,7 @@ int wiki_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, u
     if (held && !g_arr_barra) { if (g_preg_modo) r |= tf_drag(&g_tp, mx, my, held); else r |= tf_drag(&g_tq, mx, my, held); }
     if (g_sug_on && g_q[0]) { int sy = L.y + 55; int s = dentro(mx, my, L.qx, sy, L.qw, (g_nsug + 1) * 32) ? (my - sy) / 32 : -1; if (s != g_sug_sel && s >= 0) { g_sug_sel = s; r = 1; } }
     if (wheel && my > L.cy && !g_biblio) {
-        g_scroll += wheel * 72; if (g_scroll < 0) g_scroll = 0; if (g_scroll > g_max_scroll) g_scroll = g_max_scroll; r = 1;
+        g_scroll -= wheel * 72; /* SOMA_928_RUEDA_UNICA */ if (g_scroll < 0) g_scroll = 0; if (g_scroll > g_max_scroll) g_scroll = g_max_scroll; r = 1;
     }
     if (!held && !g_biblio) {                                   /* el resalte del enlace bajo el raton */
         wiki_bloquea(); int z = zona_en(&L, mx, my); wiki_suelta();

@@ -731,7 +731,7 @@ int noticias_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t 
     if (g_ajustes) return 0;
     int r = 0, en_res = L.ancho ? (mx >= L.rx) : g_panel;
     if (wheel && my >= L.body_y && my < L.body_y + L.body_h) {
-        if (en_res) g_rscroll += wheel * 40; else g_scroll += wheel * 42;
+        if (en_res) g_rscroll -= wheel * 40; else g_scroll -= wheel * 42;   /* SOMA_928_RUEDA_UNICA: como el navegador (rueda arriba / dedo abajo: hacia el principio) */
         r = 1;
     }
     int hv = -1;

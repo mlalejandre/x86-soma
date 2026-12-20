@@ -638,13 +638,13 @@ int pdfview_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
         mouse_set_cursor(held ? CURSOR_MOVE : CURSOR_ARROW);
     }
     if (wheel) {
-        if (g_picker) { g_pick_scroll += wheel > 0 ? 1 : -1; if (g_pick_scroll < 0) g_pick_scroll = 0; if (g_pick_scroll > g_nfiles - 1) g_pick_scroll = g_nfiles > 0 ? g_nfiles - 1 : 0; return 1; }
-        if (L.side_w && in_r(mx, my, L.side_x, L.vy, L.side_w, L.vh)) { g_side_scroll += wheel * 60; if (g_side_scroll < 0) g_side_scroll = 0; return 1; }
+        if (g_picker) { g_pick_scroll -= wheel > 0 ? 1 : -1; /* SOMA_928_RUEDA_UNICA */ if (g_pick_scroll < 0) g_pick_scroll = 0; if (g_pick_scroll > g_nfiles - 1) g_pick_scroll = g_nfiles > 0 ? g_nfiles - 1 : 0; return 1; }
+        if (L.side_w && in_r(mx, my, L.side_x, L.vy, L.side_w, L.vh)) { g_side_scroll -= wheel * 60; /* SOMA_928 */ if (g_side_scroll < 0) g_side_scroll = 0; return 1; }
         if (!g_pdf) return 0;
         int maxs = g_bh + 40 - L.vh; if (maxs < 0) maxs = 0;
-        int ns = g_scroll + wheel * 80;
-        if (ns > maxs && g_scroll >= maxs && wheel > 0 && g_page + 1 < g_np) { go_page(g_page + 1); return 1; }
-        if (ns < 0 && g_scroll <= 0 && wheel < 0 && g_page > 0) { go_page(g_page - 1); g_scroll = 1 << 20; return 1; }
+        int ns = g_scroll - wheel * 80;                               /* SOMA_928_RUEDA_UNICA: como el navegador (rueda arriba: hacia el principio) */
+        if (ns > maxs && g_scroll >= maxs && wheel < 0 && g_page + 1 < g_np) { go_page(g_page + 1); return 1; }
+        if (ns < 0 && g_scroll <= 0 && wheel > 0 && g_page > 0) { go_page(g_page - 1); g_scroll = 1 << 20; return 1; }
         g_scroll = ns < 0 ? 0 : ns > maxs ? maxs : ns; r = 1;
     }
     (void)mx;

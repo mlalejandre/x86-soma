@@ -2332,7 +2332,7 @@ int coder_app_mouse(int32_t mx, int32_t my, int wheel, int held)
             return 1;
         }
         if (wheel && ide_ex_w && mx >= ide_ex_x && mx < ide_ex_x + ide_ex_w) {     /* PARCHE 101: rueda en el explorador */
-            ide_ex_scroll += wheel * 2;
+            ide_ex_scroll -= wheel * 2;   /* SOMA_928_RUEDA_UNICA: como el navegador (rueda arriba / dedo abajo: hacia el principio) */
             int mxs = project_count - ide_ex_rows; if (mxs < 0) mxs = 0;
             if (ide_ex_scroll > mxs) ide_ex_scroll = mxs;
             if (ide_ex_scroll < 0) ide_ex_scroll = 0;
@@ -2354,9 +2354,9 @@ int coder_app_mouse(int32_t mx, int32_t my, int wheel, int held)
     int r = 0;
     if (ui_focus && tf_drag(ui_focus, mx, my, held)) r = 1;
     if (wheel) {
-        if (cdr_tab_cur == CDR_TAB_PROJECTS && mx >= ui_list_x && mx < ui_list_x + ui_list_w && my >= ui_list_y && my < ui_list_y + ui_list_h) { ui_proj_scroll += wheel * 2; if (ui_proj_scroll < 0) ui_proj_scroll = 0; r = 1; }
-        if (cdr_tab_cur == CDR_TAB_LOG) { ui_log_scroll += wheel * 3; if (ui_log_scroll < 0) ui_log_scroll = 0; r = 1; }
-        if (cdr_tab_cur == CDR_TAB_NEW && tf_hit(&tf_cprompt, mx, my)) { tf_cprompt.scroll += wheel; if (tf_cprompt.scroll < 0) tf_cprompt.scroll = 0; r = 1; }
+        if (cdr_tab_cur == CDR_TAB_PROJECTS && mx >= ui_list_x && mx < ui_list_x + ui_list_w && my >= ui_list_y && my < ui_list_y + ui_list_h) { ui_proj_scroll -= wheel * 2; /* SOMA_928 */ if (ui_proj_scroll < 0) ui_proj_scroll = 0; r = 1; }
+        if (cdr_tab_cur == CDR_TAB_LOG) { ui_log_scroll -= wheel * 3; /* SOMA_928 */ if (ui_log_scroll < 0) ui_log_scroll = 0; r = 1; }
+        if (cdr_tab_cur == CDR_TAB_NEW && tf_hit(&tf_cprompt, mx, my)) { tf_cprompt.scroll -= wheel; /* SOMA_928 */ if (tf_cprompt.scroll < 0) tf_cprompt.scroll = 0; r = 1; }
     }
     return r;
 }

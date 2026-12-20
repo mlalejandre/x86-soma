@@ -531,7 +531,7 @@ int red_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
     if (held && g_edit) r |= tf_drag(&g_ta, mx, my, held);
     int hv = mx < L.px ? nodo_en(&L, mx, my) : -1;
     if (hv != g_hover) { g_hover = hv; r = 1; }
-    if (wheel && mx >= L.px) { g_lscroll += wheel > 0 ? 1 : -1; r = 1; }
+    if (wheel && mx >= L.px) { g_lscroll -= wheel > 0 ? 1 : -1; /* SOMA_928_RUEDA_UNICA */ r = 1; }
     if (r) g_ver++;
     return r;
 }

@@ -813,8 +813,8 @@ int pres_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, u
     struct pr_pres *p = P(); if (!p) return 0;
     int r = 0;
     if (wheel && !dlg) {
-        if (mx < (int)x + RAIL_W) { rail_scroll += wheel > 0 ? 90 : -90; r = 1; }
-        else if (mx >= cx && mx < cx + cw) { int n = sel + (wheel > 0 ? 1 : -1); if (n >= 0 && n < (int)p->n) { sel = n; el = -1; edita = 0; r = 1; } }
+        if (mx < (int)x + RAIL_W) { rail_scroll -= wheel > 0 ? 90 : -90; /* SOMA_928_RUEDA_UNICA */ r = 1; }
+        else if (mx >= cx && mx < cx + cw) { int n = sel - (wheel > 0 ? 1 : -1); /* SOMA_928_RUEDA_UNICA: rueda abajo, la siguiente */ if (n >= 0 && n < (int)p->n) { sel = n; el = -1; edita = 0; r = 1; } }
     }
     if (dlg == 8 && tf_ia.dragging) { if (tf_drag(&tf_ia, mx, my, held)) { ver++; r = 1; } }
     if (dlg == 9 && tf_celda.dragging) { if (tf_drag(&tf_celda, mx, my, held)) { ver++; r = 1; } }   /* SOMA_639 */

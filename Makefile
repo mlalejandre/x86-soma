@@ -1575,6 +1575,7 @@ test:
 	@echo "[prueba] test_hz_barra_921"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_hz_barra_921.c -o build/tests/test_hz_barra_921 && ./build/tests/test_hz_barra_921   # SOMA_921_BARRA_FLOTANTE: solapas de la barra y reparto del dock
 	@echo "[prueba] test_selector_926"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_selector_926.c -o build/tests/test_selector_926 && ./build/tests/test_selector_926   # SOMA_926_SELECTOR: la logica del cuadro de abrir y guardar
 	@echo "[prueba] test_tema_barra_927"; python3 tests/test_tema_barra_927.py   # SOMA_927_TEMA_BARRA: la barra y los iconos con el tema claro
+	@echo "[prueba] test_rueda_928"; python3 tests/test_rueda_928.py   # SOMA_928_RUEDA_UNICA: la rueda y el dedo como en el navegador
 	@echo "[prueba] test_hz_catalogo_472"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_hz_catalogo_472.c -o build/tests/test_hz_catalogo_472 && ./build/tests/test_hz_catalogo_472 && python3 tests/test_hz_catalogo_472.py   # SOMA_472_HZ_CAMPO: busqueda del campo y catalogo frente al escritorio y la shell
 	@echo "[prueba] test_hz_frases_485"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_hz_frases_485.c -o build/tests/test_hz_frases_485 && ./build/tests/test_hz_frases_485   # SOMA_485_HZ_FRASES: frases que nombran una aplicacion
 	@echo "[prueba] test_hz_columnas_476"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_hz_columnas_476.c -o build/tests/test_hz_columnas_476 && ./build/tests/test_hz_columnas_476   # SOMA_476_HZ_COLUMNAS: geometria de las columnas

@@ -2508,13 +2508,13 @@ int settings_wheel(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, u
     st_ver++;                                                    /* SOMA_559_AJUSTES_QUIETOS */
     if (g_dd_open != DD_NONE) {                                         /* SOMA_250_TTS: la rueda mueve la lista abierta */
         struct ddbox *b = dd_find(g_dd_open);
-        if (b && wheel) { int v = g_dd_first + (wheel > 0 ? 3 : -3), mxf = b->n - g_ddl_rows; if (v > mxf) v = mxf; if (v < 0) v = 0; if (v != g_dd_first) { g_dd_first = v; return 1; } }
+        if (b && wheel) { int v = g_dd_first - (wheel > 0 ? 3 : -3), mxf = b->n - g_ddl_rows; if (v > mxf) v = mxf; if (v < 0) v = 0; if (v != g_dd_first) { g_dd_first = v; return 1; } }
         return 0;
     }
     int pg = sc_page();
     if (!wheel || g_sc_max[pg] <= 0) return 0;
     if (mx < (int32_t)x || mx >= (int32_t)(x + w) || my < (int32_t)y || my >= (int32_t)(y + h)) return 0;
-    int v = g_sc[pg] + (wheel > 0 ? 48 : -48);
+    int v = g_sc[pg] - (wheel > 0 ? 48 : -48);                         /* SOMA_928_RUEDA_UNICA: como el navegador */
     if (v < 0) v = 0;
     if (v > g_sc_max[pg]) v = g_sc_max[pg];
     if (v == g_sc[pg]) return 0;

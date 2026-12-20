@@ -1297,7 +1297,7 @@ int memview_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, ui
         else if (g_tab == T_CAR) g_kscroll += d * 95;
         else if (g_tab == T_ARC) g_ascroll += d * 58;
         r = 1;
-    } else if (wheel && g_modal == M_EDIT && g_foco == &f_edit) { f_edit.scroll += wheel > 0 ? 2 : -2; if (f_edit.scroll < 0) f_edit.scroll = 0; r = 1; }
+    } else if (wheel && g_modal == M_EDIT && g_foco == &f_edit) { f_edit.scroll -= wheel > 0 ? 2 : -2; /* SOMA_928_RUEDA_UNICA */ if (f_edit.scroll < 0) f_edit.scroll = 0; r = 1; }
     if (r) cambia();
     return r;
 }

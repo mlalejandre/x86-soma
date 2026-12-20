@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_928_RUEDA_UNICA -->
+### La rueda y el dedo, en el mismo sentido en todas partes (928)
+- Noticias, Wikipedia y otras diez aplicaciones (Agentes, Programar, Red, Presentaciones, Memoria, Monitor, PDF, Maquetador,
+  Montaje y Ajustes) desplazaban al revés que el navegador, también con el dedo en la pantalla táctil. Ahora todas como el
+  navegador. Prueba: `test_rueda_928`. Detalle: `docs/PARCHE_928_RUEDA_UNICA.md`.
+
 <!-- SOMA_927_TEMA_BARRA -->
 ### La barra y los iconos con el tema claro (927)
 - Con el tema claro, entre las piezas de la barra salía una franja negra, y la cámara de las capturas apenas se veía (su cuerpo

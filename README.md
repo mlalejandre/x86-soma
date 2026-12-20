@@ -922,6 +922,7 @@ Más ventanas de una aplicación desde los docks: «Nueva» en la vista previa d
 El panel de SOMA empieza con «Hola. ¿Qué quieres hacer?» (sin repetir el botón de la barra) (925); ver `docs/PARCHE_925_PANEL_SALUDO.md`.  <!-- SOMA_925_PANEL_SALUDO -->
 Un solo cuadro de abrir y guardar, navegable, para todas las aplicaciones (926); ver `docs/PARCHE_926_SELECTOR.md`.  <!-- SOMA_926_SELECTOR -->
 La barra y los iconos siguen el tema claro (sin franja negra; la cámara se ve) (927); ver `docs/PARCHE_927_TEMA_BARRA.md`.  <!-- SOMA_927_TEMA_BARRA -->
+La rueda y el deslizar con el dedo, en el mismo sentido que el navegador en todas las aplicaciones (928); ver `docs/PARCHE_928_RUEDA_UNICA.md`.  <!-- SOMA_928_RUEDA_UNICA -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->
