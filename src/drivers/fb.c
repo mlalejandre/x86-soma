@@ -728,6 +728,25 @@ uint32_t *fb_rect_save(int32_t x, int32_t y, int32_t w, int32_t h)
     fb_rows_run(copy_rows, &k, y, y + h, (int64_t)w * h);
     return b;
 }
+/* SOMA_909_BARRA_GRUPOS: una miniatura (ow x oh) del rectangulo (x, y, w, h) de lo que hay en pantalla, sin copiarlo entero: cada
+ * punto es la media de 2x2 muestras. Para la vista previa de la barra: 220x138 son 30.000 puntos (unas 120.000 lecturas). 0 = no hay
+ * pantalla o el rectangulo se sale */
+int fb_rect_mini(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t *out, int32_t ow, int32_t oh)
+{
+    if (!fb_backbuffer || !out || ow <= 0 || oh <= 0 || w < ow || h < oh || x < 0 || y < 0 || x + w > (int32_t)fb_cur_w || y + h > (int32_t)fb_cur_h) return 0;
+    for (int32_t j = 0; j < oh; j++) {
+        uint32_t y0 = (uint32_t)(y + (int32_t)(((int64_t)j * 2 + 0) * h / (2 * oh))), y1 = (uint32_t)(y + (int32_t)(((int64_t)j * 2 + 1) * h / (2 * oh)));
+        const uint32_t *f0 = fb_backbuffer + y0 * fb_cur_w, *f1 = fb_backbuffer + y1 * fb_cur_w;
+        for (int32_t i = 0; i < ow; i++) {
+            uint32_t x0 = (uint32_t)(x + (int32_t)(((int64_t)i * 2) * w / (2 * ow))), x1 = (uint32_t)(x + (int32_t)(((int64_t)i * 2 + 1) * w / (2 * ow)));
+            uint32_t a = f0[x0], b = f0[x1], c = f1[x0], d = f1[x1];
+            uint32_t rb = ((a & 0xFF00FFu) + (b & 0xFF00FFu) + (c & 0xFF00FFu) + (d & 0xFF00FFu) + 0x00020002u) >> 2 & 0xFF00FFu;
+            uint32_t g = ((a & 0x00FF00u) + (b & 0x00FF00u) + (c & 0x00FF00u) + (d & 0x00FF00u) + 0x00000200u) >> 2 & 0x00FF00u;
+            out[j * ow + i] = rb | g;
+        }
+    }
+    return 1;
+}
 void fb_rect_blend_saved(uint32_t *saved, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t alpha)
 {
     if (!saved) return;

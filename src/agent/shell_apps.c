@@ -657,6 +657,18 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
                        "dire cuanto trabaja cada vuelta, que ventana se lleva mas tiempo y cuanto cuesta volcar a la pantalla.\n");
         else { kprint(inf); if (vfs_write("/usuario/medida_escritorio.txt", inf, n) == (int)n) kprint("(Guardado tambien en /usuario/medida_escritorio.txt)\n"); }
     }
+    else if (args && ((args[0] == 'a' && args[1] == 'g') || (args[0] == 'v' && args[1] == 'i' && args[2] == 's'))) {   /* SOMA_909_BARRA_GRUPOS */
+        extern int hz_agrupar, hz_agrupar_previa;
+        int previa = args[0] == 'v';
+        const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;
+        if (previa) { while (*q && *q != ' ') q++; while (*q == ' ') q++; }                     /* "vista previa on|off" */
+        int *x = previa ? &hz_agrupar_previa : &hz_agrupar;
+        if (q[0] == 'o' && q[1] == 'f') *x = 0; else if (q[0] == 'o' && q[1] == 'n') *x = 1;
+        if (previa) kprint(*x ? "escritorio: con el raton quieto sobre una ficha de la barra, sus ventanas en miniatura (escritorio vista previa off para quitarlo)\n"
+                              : "escritorio: sin vista previa en la barra (escritorio vista previa on para volver a ponerla)\n");
+        else kprint(*x ? "escritorio: las ventanas de la misma aplicacion van juntas en una ficha de la barra (escritorio agrupar off: una ficha por ventana)\n"
+                       : "escritorio: una ficha por ventana en la barra (escritorio agrupar on para juntarlas por aplicacion)\n");
+    }
     else if (args && args[0] == 'm' && args[1] == 'o') {     /* SOMA_498_MOVIMIENTO: escritorio movimiento on|off */
         extern int hz_mov_on;
         const char *q = args; while (*q && *q != ' ') q++; while (*q == ' ') q++;

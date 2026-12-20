@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_909_BARRA_GRUPOS -->
+### La barra junta las ventanas de la misma aplicación y enseña una vista previa (909)
+- Varias Terminales (o Blocs, o Visores...) van en una ficha con cuántas son; un clic pone delante la última o, si ya está delante,
+  la siguiente. Con el ratón quieto sobre una ficha, sus ventanas en miniatura; un clic en una la pone delante. Miniaturas pequeñas,
+  tomadas de la pantalla sin copiarla o de la copia que ya guarda el escritorio. `escritorio agrupar on|off`, `escritorio vista
+  previa on|off`. Ver `docs/PARCHE_909_BARRA_GRUPOS.md`.
+
 <!-- SOMA_908_ISSUES -->
 ### El móvil por USB: el anclaje se detecta sin desenchufar y usb0 no se queda «sin conexión» (908, issues #5 y #6)
 - Pasar el móvil a anclaje de USB con el cable puesto ya se detecta (el bit CSC de los puertos y C_PORT_CONNECTION de los hubs).

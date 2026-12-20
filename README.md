@@ -903,6 +903,7 @@ Un cuadro de la consola por cada retrazado de la pantalla (905); ver `docs/PARCH
 32X: ROMs sin «SEGA 32X», el sonido PWM sin saturar y `emulacion.txt` (906); ver `docs/PARCHE_906_32X_JUEGOS.md`.  <!-- SOMA_906_32X_JUEGOS -->
 El Deconstructor usa tus partidas: salen las fases a las que llegaste (907); ver `docs/PARCHE_907_DECO_RECORRIDO.md`.  <!-- SOMA_907_DECO_RECORRIDO -->
 El móvil por USB: el anclaje se detecta sin desenchufar y usb0 no se queda «sin conexión» (908, issues #5 y #6); ver `docs/PARCHE_908_ISSUES.md`.  <!-- SOMA_908_ISSUES -->
+La barra junta las ventanas de la misma aplicación y enseña una vista previa (909); ver `docs/PARCHE_909_BARRA_GRUPOS.md`.  <!-- SOMA_909_BARRA_GRUPOS -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-722 documentos.
+723 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 909 | [La barra junta las ventanas de la misma aplicación y enseña una vista previa](PARCHE_909_BARRA_GRUPOS.md) |
 | 908 | [Issues #5 y #6: el móvil por USB (anclaje de Android)](PARCHE_908_ISSUES.md) |
 | 907 | [El Deconstructor usa tus partidas: las fases a las que llegaste](PARCHE_907_DECO_RECORRIDO.md) |
 | 906 | [32X: juegos que no cargan, sin sonido o con un pitido](PARCHE_906_32X_JUEGOS.md) |

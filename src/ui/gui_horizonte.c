@@ -108,6 +108,7 @@ static void hz_put(uint32_t *p, const char *t) { while (t && *t && *p + 1 < hz_p
 static void hz_num(uint32_t *p, uint32_t v) { char b[12]; int n = 0; do { b[n++] = (char)('0' + v % 10u); v /= 10u; } while (v && n < 11); while (n) { char c[2] = { b[--n], 0 }; hz_put(p, c); } }
 
 static int hz_soma_estado(void);                         /* SOMA_474_HZ_ABIERTO: al final */
+static void hz_lista_barra(uint32_t *p);                 /* SOMA_909_BARRA_GRUPOS: al final */
 static int hz_soma_estado_c(void) { return hz_soma_estado(); }
 static void hz_lista_ventanas(void)
 {
@@ -137,6 +138,7 @@ static void hz_lista_ventanas(void)
         if (her_inst_dirty(her_minimized[i].app, her_minimized[i].term_slot)) hz_put(&p, " sin-guardar");
         hz_put(&p, "\n");
     }
+    hz_lista_barra(&p);                                      /* SOMA_909_BARRA_GRUPOS: las fichas de la barra y la vista previa */
     {   int se = hz_soma_estado_c();                         /* SOMA_474_HZ_ABIERTO */
         hz_put(&p, "  SOMA: "); hz_put(&p, se == 2 ? "leyendo en voz alta\n" : se == 1 ? "trabajando\n" : "libre\n"); }
     hz_put(&p, "  uso reciente:"); for (int i = 0; i < her_mru.n; ++i) { hz_put(&p, " #"); hz_num(&p, her_mru.id[i]); } hz_put(&p, "\n");
@@ -266,8 +268,17 @@ static int hz_rescate(uint32_t W, uint32_t H);
 static void hz_alttab(uint32_t W, uint32_t H);
 static int hz_alt_abajo(void);
 
-struct hz_ficha { uint32_t wid; int apartada, activa; enum app_mode app; char nombre[64]; };
+#define HZ_GRUPO_MAX 8                                   /* SOMA_909_BARRA_GRUPOS: ventanas de un grupo que se recuerdan (en la vista previa) */
+struct hz_ficha { uint32_t wid; int apartada, activa; enum app_mode app; char nombre[64];
+                  int nm; uint32_t mw[HZ_GRUPO_MAX]; };   /* SOMA_909: ventanas de la misma aplicacion juntas (nm >= 2), por orden de apertura */
 static void hz_deshacer_dibuja(uint32_t W, uint32_t H);  /* SOMA_473_HZ_VENTANAS, mas abajo */
+static int hz_pv_abierta;                                /* SOMA_909_BARRA_GRUPOS: la vista previa esta a la vista (al final) */
+static uint32_t hz_pv_cand; static int hz_pv_cand_app = -1, hz_pv_bloq;   /* la ficha bajo el raton (wid y aplicacion) y si se acaba de pulsar */
+static void hz_previa_cierra(void);
+static int hz_previa_clic(int32_t mx, int32_t my);
+static void hz_previa_dibuja(uint32_t W, uint32_t H);
+static int hz_previa_tick(uint32_t W, uint32_t H);
+static void hz_mini_toma(int vi);
 static int hz_deshacer_clic(int32_t mx, int32_t my, uint32_t W, uint32_t H);
 
 /* fichas de lo abierto (visibles y apartadas) en orden de apertura: el orden no cambia al usarlas */
@@ -276,10 +287,12 @@ static int hz_fichas(struct hz_ficha *f, int max)
     int n = 0;
     for (int i = 0; i < her_num_windows && n < max; ++i) {
         f[n].wid = her_windows[i].wid; f[n].apartada = 0; f[n].activa = (i == her_num_windows - 1); f[n].app = her_windows[i].app;
+        f[n].nm = 1; f[n].mw[0] = f[n].wid;
         her_win_nombre(&her_windows[i], f[n].nombre, sizeof f[n].nombre); n++;
     }
     for (int i = 0; i < her_min_count && n < max; ++i) {
         f[n].wid = her_minimized[i].wid; f[n].apartada = 1; f[n].activa = 0; f[n].app = her_minimized[i].app;
+        f[n].nm = 1; f[n].mw[0] = f[n].wid;
         her_win_nombre(&her_minimized[i], f[n].nombre, sizeof f[n].nombre); n++;
     }
     for (int i = 1; i < n; ++i) { struct hz_ficha t = f[i]; int j = i - 1; while (j >= 0 && f[j].wid > t.wid) { f[j + 1] = f[j]; --j; } f[j + 1] = t; }
@@ -295,6 +308,7 @@ static void hz_hora(char *out)                           /* HH:MM de la hora loc
 
 static int hz_fichas(struct hz_ficha *f, int max);
 static int hz_fichas_pila(struct hz_ficha *f, int n);
+static int hz_fichas_agrupa(struct hz_ficha *f, int n);   /* SOMA_909_BARRA_GRUPOS */
 static int32_t hz_soma_ancho(void);                     /* SOMA_478_HZ_SOMA, al final */   /* SOMA_477_HZ_PILAS: una ficha por pila (al final) */
 static void hz_geom_actual(uint32_t W, uint32_t H, struct hz_barra_g *g)
 {
@@ -304,18 +318,49 @@ static void hz_geom_actual(uint32_t W, uint32_t H, struct hz_barra_g *g)
     hz_geom_bat = hst.bateria >= 0;                          /* SOMA_615_BATERIA: hz_hora acaba de leer el estado */
     hz_barra_geom(W, H, hz_soma_ancho(), th, g);             /* SOMA_478_HZ_SOMA: sitio para «SOMA · respuesta lista» */
     if (g->soma_texto) {                                     /* si las fichas no caben, el texto de SOMA cede su sitio (queda el orbe) */
-        struct hz_ficha f[HZ_FICHAS_MAX]; int n = hz_fichas_pila(f, hz_fichas(f, HZ_FICHAS_MAX)); int32_t total = 0;   /* SOMA_477_HZ_PILAS */
+        struct hz_ficha f[HZ_FICHAS_MAX]; int n = hz_fichas_pila(f, hz_fichas_agrupa(f, hz_fichas(f, HZ_FICHAS_MAX))); int32_t total = 0;   /* SOMA_477_HZ_PILAS, SOMA_909 */
         for (int i = 0; i < n; ++i) { int32_t d = si_text_w(f[i].nombre, 13, 0) + 44; total += (d < 72 ? 72 : d > 200 ? 200 : d) + 6; }
         if (total > g->fichas.w) hz_barra_geom(W, H, -1, th, g);
     }
 }
 
+/* SOMA_909_BARRA_GRUPOS: las ventanas de la misma aplicacion (varias Terminales, varios Blocs...) van en una sola ficha, en el sitio
+ * de la primera que se abrio: con el nombre de la aplicacion y cuantas son. Activa si lo es alguna; apartada si lo estan todas. La
+ * ventana que la representa (wid) es la activa o, si no, la que estuvo delante mas recientemente (la mas alta de las que se ven) o,
+ * si todas estan apartadas, la ultima que se aparto. 'escritorio agrupar off' lo deja como antes (una ficha por ventana). */
+int hz_agrupar = 1, hz_agrupar_previa = 1;              /* 'escritorio agrupar on|off', 'escritorio vista previa on|off' */
+static int hz_fichas_agrupa(struct hz_ficha *f, int n)
+{
+    if (!hz_agrupar) return n;
+    int m = 0;
+    for (int i = 0; i < n; ++i) {
+        int j = 0; while (j < m && f[j].app != f[i].app) ++j;
+        if (j == m) { f[m++] = f[i]; continue; }
+        struct hz_ficha *g = &f[j];                          /* se junta con la primera de su aplicacion */
+        if (g->nm < HZ_GRUPO_MAX) g->mw[g->nm] = f[i].wid;
+        g->nm++;
+        if (f[i].activa) { g->activa = 1; g->wid = f[i].wid; }
+        else if (!g->activa) {
+            int vi = her_wid_visible(f[i].wid), vg = her_wid_visible(g->wid);
+            if (vi >= 0 && (vg < 0 || vi > vg)) g->wid = f[i].wid;           /* la que se ve mas arriba */
+            else if (vi < 0 && vg < 0) g->wid = f[i].wid;                   /* todas apartadas: la ultima */
+        }
+        g->apartada = g->apartada && f[i].apartada;
+    }
+    for (int j = 0; j < m; ++j) if (f[j].nm >= 2) {               /* el nombre: el de la aplicacion (el numero va en un circulo) */
+        const char *a = gui_app_title((int)f[j].app); uint32_t q = 0;
+        while (a && *a && q + 1 < sizeof f[j].nombre) f[j].nombre[q++] = *a++;
+        f[j].nombre[q] = 0;
+    }
+    return m;
+}
+static int hz_ficha_tiene(const struct hz_ficha *f, uint32_t wid) { for (int k = 0; k < f->nm && k < HZ_GRUPO_MAX; ++k) if (f->mw[k] == wid) return 1; return f->wid == wid; }
 /* reparto de las fichas de ahora; devuelve cuantas hay (n) y cuantas se ven (*vis) */
 static int hz_fichas_geom(const struct hz_barra_g *g, struct hz_ficha *f, struct hz_rect *r, struct hz_rect *mas, int *vis)
 {
-    int n = hz_fichas_pila(f, hz_fichas(f, HZ_FICHAS_MAX));
+    int n = hz_fichas_pila(f, hz_fichas_agrupa(f, hz_fichas(f, HZ_FICHAS_MAX)));   /* SOMA_909_BARRA_GRUPOS: antes que las pilas (las pestanas de la Terminal tambien van juntas) */
     int32_t des[HZ_FICHAS_MAX];
-    for (int i = 0; i < n; ++i) des[i] = si_text_w(f[i].nombre, 13, 0) + 44;
+    for (int i = 0; i < n; ++i) des[i] = si_text_w(f[i].nombre, 13, 0) + 44 + (f[i].nm >= 2 ? 24 : 0);   /* SOMA_909: y el circulo */
     *vis = hz_fichas_reparto(g->fichas, n, des, r, mas);
     return n;
 }
@@ -362,6 +407,7 @@ static void hz_barra_dibuja_(uint32_t W, uint32_t H)
         hz_soma_orbe(&g);
         hz_deshacer_dibuja(W, H);
         hz_tip_dibuja(&g, mx, my, W);                        /* SOMA_480_HZ_PULIDO: el nombre de lo que hay bajo el raton (encima de todo) */
+        hz_previa_dibuja(W, H);                              /* SOMA_909_BARRA_GRUPOS */
         fb_set_clip(c0, c1, c2 - c0, c3 - c1);
         return;
     }
@@ -381,7 +427,17 @@ static void hz_barra_dibuja_(uint32_t W, uint32_t H)
             int32_t tx = r[i].x + 10;
             if (hz_icono_app(f[i].app, r[i].x + 16, r[i].y + r[i].h / 2, 16, f[i].apartada ? 120u : 256u)) tx = r[i].x + 30;   /* SOMA_480_HZ_PULIDO */
             else { int vi = her_app_vicon(f[i].app); if (vi >= 0) { vicon_draw(vi, r[i].x + 8, r[i].y + (r[i].h - 16) / 2, 16, f[i].activa ? 0x0038BDF8u : f[i].apartada ? 0x004A5F86u : 0x007C93B8u); tx = r[i].x + 30; } }
-            si_text_fit(tx, r[i].y, r[i].h, f[i].nombre, r[i].x + r[i].w - tx - 8, 13, tc, f[i].activa);
+            int32_t fin = r[i].x + r[i].w - 8;
+            if (f[i].nm >= 2) {                              /* SOMA_909_BARRA_GRUPOS: cuantas, en un circulo, y una raya debajo por cada una */
+                char t[4]; int m = f[i].nm > 99 ? 99 : f[i].nm, k = 0; if (m >= 10) t[k++] = (char)('0' + m / 10); t[k++] = (char)('0' + m % 10); t[k] = 0;
+                int32_t bw = m >= 10 ? 22 : 18, bx = r[i].x + r[i].w - 6 - bw, by = r[i].y + (r[i].h - 18) / 2;
+                fb_fill_rrect_aa(bx, by, bw, 18, 9, f[i].activa ? 0xFF38BDF8u : 0xFF2A3A5Cu);
+                si_text_c(bx, by, bw, 18, t, 11, f[i].activa ? 0x000B1122u : 0x00DCE6F5u, 1);
+                fin = bx - 4;
+                int vis_n = m > 4 ? 4 : m; int32_t pw = 6, px = r[i].x + r[i].w / 2 - (vis_n * (pw + 3) - 3) / 2;
+                for (int k2 = 0; k2 < vis_n; ++k2) fb_fill_rect((uint32_t)(px + k2 * (pw + 3)), (uint32_t)(r[i].y + r[i].h - 3), (uint32_t)pw, 2, f[i].activa ? 0x0038BDF8u : 0x005A6F96u);
+            }
+            si_text_fit(tx, r[i].y, r[i].h, f[i].nombre, fin - tx, 13, tc, f[i].activa);
         }
         if (mas.w) {
             char t[8]; int k = 0, m = n - vis; t[k++] = '+'; if (m >= 10) t[k++] = (char)('0' + m / 10); t[k++] = (char)('0' + m % 10); t[k] = 0;
@@ -485,6 +541,7 @@ static void hz_barra_dibuja_(uint32_t W, uint32_t H)
     hz_soma_orbe(&g);                                        /* SOMA_480_HZ_PULIDO: el orbe, despues de guardar la barra */
     hz_deshacer_dibuja(W, H);                                /* SOMA_473_HZ_VENTANAS */
     hz_tip_dibuja(&g, mx, my, W);                            /* SOMA_480_HZ_PULIDO */
+    hz_previa_dibuja(W, H);                                  /* SOMA_909_BARRA_GRUPOS */
     fb_set_clip(c0, c1, c2 - c0, c3 - c1);
 }
 
@@ -1038,12 +1095,23 @@ static int hz_barra_clic(int32_t mx, int32_t my, uint32_t W, uint32_t H)
 {
     if (gui_bloqueo_activo || gui_pp_activo || W < 320u || H < 240u) return 0;
     if (hz_deshacer_clic(mx, my, W, H)) return 1;            /* SOMA_473_HZ_VENTANAS */
+    if (hz_previa_clic(mx, my)) return 1;                    /* SOMA_909_BARRA_GRUPOS: una miniatura de la vista previa */
     struct hz_barra_g g; hz_geom_actual(W, H, &g);
     if (!hz_dentro(g.barra, mx, my)) return 0;
     if (hz_dentro(g.fichas, mx, my)) {
         struct hz_ficha f[HZ_FICHAS_MAX]; struct hz_rect r[HZ_FICHAS_MAX], mas; int vis;
         hz_fichas_geom(&g, f, r, &mas, &vis);
-        for (int i = 0; i < vis; ++i) if (hz_dentro(r[i], mx, my)) { if (!f[i].activa) hz_activa_fx(f[i].wid); return 1; }   /* SOMA_505_GENIO */
+        for (int i = 0; i < vis; ++i) if (hz_dentro(r[i], mx, my)) {
+            hz_previa_cierra(); hz_pv_bloq = 1; hz_pv_cand_app = (int)f[i].app; hz_pv_cand = f[i].wid;   /* SOMA_909_BARRA_GRUPOS */
+            if (f[i].nm >= 2 && f[i].activa) {               /* SOMA_909: un grupo ya delante: la siguiente de las suyas (por orden de apertura) */
+                int m = f[i].nm > HZ_GRUPO_MAX ? HZ_GRUPO_MAX : f[i].nm, k = 0;
+                while (k < m && f[i].mw[k] != f[i].wid) ++k;
+                hz_activa_fx(f[i].mw[(k + 1) % m]);
+                return 1;
+            }
+            if (!f[i].activa) hz_activa_fx(f[i].wid);
+            return 1;
+        }   /* SOMA_505_GENIO */
         if (mas.w && hz_dentro(mas, mx, my)) { hz_todo_abierto(); return 1; }
         hz_todo_abierto();                                   /* SOMA_474_HZ_ABIERTO: el hueco libre de la zona de fichas */
         return 1;
@@ -1575,7 +1643,7 @@ static struct hz_rect hz_gn_ficha(uint32_t wid, uint32_t W, uint32_t H, int *aba
     int n = hz_fichas_geom(&g, f, r, &mas, &vis);
     *abajo = g.barra.y > (int32_t)H / 2;
     *yb = *abajo ? g.barra.y : g.barra.y + g.barra.h;
-    for (int i = 0; i < vis && i < n; ++i) if (f[i].wid == wid) return r[i];
+    for (int i = 0; i < vis && i < n; ++i) if (hz_ficha_tiene(&f[i], wid)) return r[i];   /* SOMA_909: tambien dentro de un grupo */
     if (mas.w > 0) return mas;
     struct hz_rect c = { g.fichas.x + g.fichas.w / 2 - 40, g.barra.y, 80, g.barra.h }; return c;
 }
@@ -1674,6 +1742,7 @@ static void hz_genio_apartar(int idx)
         her_borde_apaga();
         her_refresh_all();                                    /* la ventana tal como esta ahora */
         img = fb_rect_save(x0, y0, w, h);
+        hz_mini_toma(idx);                                    /* SOMA_909_BARRA_GRUPOS: su miniatura, tal como se aparta */
     }
     her_minimize_window(idx);
     if (!img) return;
@@ -2752,7 +2821,7 @@ static int hz_fichas_pila(struct hz_ficha *f, int n)
     int m = 0;
     for (int i = 0; i < n; ++i) {
         int vi = f[i].apartada ? -1 : her_wid_visible(f[i].wid);
-        if (vi >= 0 && her_windows[vi].col) {
+        if (vi >= 0 && her_windows[vi].col && f[i].nm < 2) {   /* SOMA_909: un grupo no se esconde en su pila (ya dice cuantas son) */
             if (hz_tapada_en_pila(vi)) continue;
             int k = hz_pila_n(her_windows[vi].col);
             if (k >= 2) {
@@ -2938,6 +3007,7 @@ static int hz_soma_tick(uint32_t W, uint32_t H)
     if (gui_bloqueo_activo || gui_pp_activo || hz_modal_abierta || her_dragging || her_resizing) return 0;
     if (hz_tip_on && !hz_y_en_barra(g_mouse_y_s, H, 0)) { hz_tip_on = 0; hz_tip_borra = 1; }   /* SOMA_480_HZ_PULIDO: el raton ha salido de la barra */
     if (hz_tip_borra) { hz_tip_borra = 0; her_refresh_all(); return 1; }
+    if (hz_previa_tick(W, H)) return 1;                      /* SOMA_909_BARRA_GRUPOS */
     int e = hz_soma_e(), f = e == HZS_TRABAJA ? hz_soma_fase() : -1;
     if (e == e0 && f == f0 && now >= hz_soma_pulso + 100u) return 0;
     e0 = e; f0 = f;
@@ -3171,7 +3241,13 @@ static void hz_tip_dibuja(const struct hz_barra_g *g, int32_t mx, int32_t my, ui
     else if (hz_dentro(g->fichas, mx, my)) {
         struct hz_ficha f[HZ_FICHAS_MAX]; struct hz_rect rr[HZ_FICHAS_MAX], mas; int vis;
         int n = hz_fichas_geom(g, f, rr, &mas, &vis);
-        for (int i = 0; i < vis; ++i) if (hz_dentro(rr[i], mx, my)) {
+        if (hz_pv_abierta) { if (hz_tip_on) { hz_tip_on = 0; hz_tip_borra = 1; } return; }   /* SOMA_909: la vista previa ya lo dice */
+        for (int i = 0; i < vis; ++i) if (hz_dentro(rr[i], mx, my) && f[i].nm >= 2) {   /* SOMA_909_BARRA_GRUPOS */
+            uint32_t p = 0; buf[0] = 0; soma_str_put(buf, sizeof buf, &p, f[i].nombre); soma_str_put(buf, sizeof buf, &p, ": ");
+            soma_str_put_dec(buf, sizeof buf, &p, (uint32_t)f[i].nm); soma_str_put(buf, sizeof buf, &p, f[i].activa ? " ventanas \302\267 clic: la siguiente" : " ventanas \302\267 clic: la \303\272ltima");
+            t = buf; r = rr[i];
+        }
+        for (int i = 0; i < vis && !t; ++i) if (hz_dentro(rr[i], mx, my)) {
             uint32_t p = 0; for (const char *s = f[i].nombre; *s && p + 1 < sizeof buf; ++s) buf[p++] = *s;
             const char *k = f[i].activa ? " \302\267 delante" : f[i].apartada ? " \302\267 apartada: clic para traerla" : " \302\267 clic para ponerla delante";
             while (*k && p + 1 < sizeof buf) buf[p++] = *k++;
@@ -3232,4 +3308,220 @@ static int term_pestana_otra(int paso)
     for (int i = 0; i < n; ++i) if (wid[i] == v->wid) k = i;
     hz_activa(wid[(k + paso + n) % n]); hz_sync_top();
     return 1;
+}
+
+/* ===================================================================================================================
+ * SOMA_909_BARRA_GRUPOS: la vista previa de la barra. Con el raton quieto un momento (450 ms) sobre una ficha, encima de la barra
+ * sale una tarjeta por cada ventana de esa ficha (todas las de un grupo; una sola si no lo es y tiene miniatura) con su miniatura y
+ * su nombre; un clic en una la pone delante. Lo que cuesta:
+ *   - las miniaturas son de 220x138 como mucho, en 16 huecos (2 MB si se llenan) que se reservan al usarlos;
+ *   - se toma la de la ventana de delante, como mucho cada 1,5 s y solo si no hay nada encima (ni la etiqueta ni la propia vista
+ *     previa): unas 120.000 lecturas de la pantalla, sin copiarla; y la de la que se aparta, justo antes de apartarla;
+ *   - nada se dibuja mientras no se abre; al cerrarla, un repintado.
+ * =================================================================================================================== */
+#define HZ_MINI_W 220
+#define HZ_MINI_H 138
+#define HZ_MINI_N 16
+#define HZ_PV_MS  450u
+struct hz_mini { uint32_t wid; int32_t w, h; uint64_t t; uint32_t *px; };
+static struct hz_mini hz_minis[HZ_MINI_N];
+static struct hz_ficha hz_pv_f;                          /* la ficha de la que sale */
+static struct hz_rect hz_pv_r;                           /* donde esta */
+static int hz_pv_sobre = -1;                             /* la tarjeta bajo el raton */
+static uint64_t hz_pv_t0;                                /* desde cuando esta el raton sobre la ficha */
+
+static struct hz_mini *hz_mini_de(uint32_t wid)
+{
+    for (int i = 0; i < HZ_MINI_N; ++i) if (hz_minis[i].px && hz_minis[i].w && hz_minis[i].wid == wid) return &hz_minis[i];
+    return 0;
+}
+static int hz_wid_existe(uint32_t wid) { return her_wid_visible(wid) >= 0 || her_wid_apartada(wid) >= 0; }
+static void hz_mini_toma(int vi)
+{
+    if (vi < 0 || vi >= her_num_windows) return;
+    const struct her_win_node *v = &her_windows[vi];
+    if (v->cajon || v->w < 64 || v->h < 48) return;
+    int32_t ow = HZ_MINI_W, oh = (int32_t)((int64_t)v->h * HZ_MINI_W / v->w);
+    if (oh > HZ_MINI_H) { oh = HZ_MINI_H; ow = (int32_t)((int64_t)v->w * HZ_MINI_H / v->h); }
+    if (ow < 16 || oh < 12) return;
+    struct hz_mini *e = hz_mini_de(v->wid);
+    if (!e) for (int i = 0; i < HZ_MINI_N && !e; ++i) if (!hz_minis[i].w || !hz_wid_existe(hz_minis[i].wid)) e = &hz_minis[i];   /* libre o de una cerrada */
+    if (!e) { e = &hz_minis[0]; for (int i = 1; i < HZ_MINI_N; ++i) if (hz_minis[i].t < e->t) e = &hz_minis[i]; }               /* la mas vieja */
+    if (!e->px) { e->px = (uint32_t *)kmalloc(HZ_MINI_W * HZ_MINI_H * 4); if (!e->px) return; }
+    if (!fb_rect_mini((int32_t)v->x, (int32_t)v->y, (int32_t)v->w, (int32_t)v->h, e->px, ow, oh)) { if (e->wid == v->wid) e->w = 0; return; }
+    e->wid = v->wid; e->w = ow; e->h = oh; e->t = timer_get_uptime_ms();
+}
+/* sin miniatura de la pantalla: de la copia que el escritorio guarda de su contenido (SOMA_216, gui_fotograma.c), si es de su tamano de
+ * ahora; asi salen tambien las que estan tapadas o no han estado delante. Solo el contenido (sin el titulo) */
+static void hz_mini_de_copia(const struct her_win_node *v)
+{
+    if (!v || hz_mini_de(v->wid)) return;
+    struct her_bc *b = her_bc_find(v->app, v->term_slot, 0);
+    if (!b || !b->px || b->w != v->w || b->h != v->h) return;
+    int32_t sw = (int32_t)HER_CLI_W(v->w), sh = (int32_t)HER_CLI_H(v->h);
+    if (sw < 64 || sh < 48 || (size_t)sw * (size_t)sh * 4u > b->cap) return;
+    int32_t ow = HZ_MINI_W, oh = (int32_t)((int64_t)sh * HZ_MINI_W / sw);
+    if (oh > HZ_MINI_H) { oh = HZ_MINI_H; ow = (int32_t)((int64_t)sw * HZ_MINI_H / sh); }
+    struct hz_mini *e = 0;
+    for (int i = 0; i < HZ_MINI_N && !e; ++i) if (!hz_minis[i].w || !hz_wid_existe(hz_minis[i].wid)) e = &hz_minis[i];
+    if (!e) return;                                          /* llenas: no se quita ninguna de pantalla por una copia */
+    if (!e->px) { e->px = (uint32_t *)kmalloc(HZ_MINI_W * HZ_MINI_H * 4); if (!e->px) return; }
+    for (int32_t j = 0; j < oh; j++) {
+        const uint32_t *f0 = b->px + (size_t)((int64_t)j * 2 * sh / (2 * oh)) * (size_t)sw, *f1 = b->px + (size_t)((int64_t)(j * 2 + 1) * sh / (2 * oh)) * (size_t)sw;
+        for (int32_t i = 0; i < ow; i++) {
+            int32_t x0 = (int32_t)((int64_t)i * 2 * sw / (2 * ow)), x1 = (int32_t)((int64_t)(i * 2 + 1) * sw / (2 * ow));
+            uint32_t a = f0[x0], c = f0[x1], d = f1[x0], g = f1[x1];
+            uint32_t rb = ((a & 0xFF00FFu) + (c & 0xFF00FFu) + (d & 0xFF00FFu) + (g & 0xFF00FFu) + 0x00020002u) >> 2 & 0xFF00FFu;
+            uint32_t gg = ((a & 0x00FF00u) + (c & 0x00FF00u) + (d & 0x00FF00u) + (g & 0x00FF00u) + 0x00000200u) >> 2 & 0x00FF00u;
+            e->px[j * ow + i] = rb | gg;
+        }
+    }
+    e->wid = v->wid; e->w = ow; e->h = oh; e->t = 1;          /* vieja a proposito: la de pantalla la sustituye en cuanto se pueda */
+}
+static const struct her_win_node *hz_win_de(uint32_t wid)
+{
+    int vi = her_wid_visible(wid); if (vi >= 0) return &her_windows[vi];
+    int mi = her_wid_apartada(wid); if (mi >= 0) return &her_minimized[mi];
+    return 0;
+}
+static int hz_pv_n(void) { int n = hz_pv_f.nm > HZ_GRUPO_MAX ? HZ_GRUPO_MAX : hz_pv_f.nm; return n < 1 ? 1 : n; }
+#define HZ_PV_CW (HZ_MINI_W + 16)
+#define HZ_PV_CH (HZ_MINI_H + 16 + 24)
+/* donde va (centrada en la ficha, del lado del escritorio) y cuantas tarjetas caben */
+static int hz_pv_geom(const struct hz_rect *ficha, uint32_t W, uint32_t H, struct hz_rect *out)
+{
+    struct hz_barra_g g; hz_geom_actual(W, H, &g);
+    int n = hz_pv_n(), cabe = ((int32_t)W - 24) / (HZ_PV_CW + 8); if (cabe < 1) cabe = 1; if (n > cabe) n = cabe;
+    int32_t w = n * (HZ_PV_CW + 8) + 8, h = HZ_PV_CH + 16;
+    int32_t x = ficha->x + ficha->w / 2 - w / 2; if (x < 8) x = 8; if (x + w > (int32_t)W - 8) x = (int32_t)W - 8 - w;
+    int32_t y = hz_barra_arriba ? g.barra.y + g.barra.h + 6 : g.barra.y - h - 6;
+    out->x = x; out->y = y; out->w = w; out->h = h;
+    return n;
+}
+static struct hz_rect hz_pv_carta(int k) { struct hz_rect c = { hz_pv_r.x + 8 + k * (HZ_PV_CW + 8), hz_pv_r.y + 8, HZ_PV_CW, HZ_PV_CH }; return c; }
+static void hz_previa_dibuja(uint32_t W, uint32_t H)
+{
+    (void)W; (void)H;
+    if (!hz_pv_abierta) return;
+    struct hz_rect R = hz_pv_r;
+    fb_fill_rrect_aa(R.x, R.y, R.w, R.h, 12, 0xF00E1626u);
+    fb_stroke_rrect_aa(R.x, R.y, R.w, R.h, 12, 0xFF2F4670u);
+    int n = (R.w - 8) / (HZ_PV_CW + 8);
+    for (int k = 0; k < n; ++k) {
+        uint32_t wid = hz_pv_f.nm >= 2 ? hz_pv_f.mw[k] : hz_pv_f.wid;
+        const struct her_win_node *v = hz_win_de(wid);
+        struct hz_rect c = hz_pv_carta(k);
+        int del = her_num_windows > 0 && her_windows[her_num_windows - 1].wid == wid;
+        fb_fill_rrect_aa(c.x, c.y, c.w, c.h, 9, k == hz_pv_sobre ? 0xFF1F2C4Du : 0xFF141D31u);
+        if (del) fb_stroke_rrect_aa(c.x, c.y, c.w, c.h, 9, 0xFF7FB2FFu);
+        int32_t ix = c.x + 8, iy = c.y + 8;
+        const struct hz_mini *m = hz_mini_de(wid);
+        if (m) fb_blit(ix + (HZ_MINI_W - m->w) / 2, iy + (HZ_MINI_H - m->h) / 2, m->px, m->w, m->h, m->w);
+        else {                                               /* sin miniatura (no ha estado delante desde que se abrio): su icono */
+            fb_fill_rrect_aa(ix, iy, HZ_MINI_W, HZ_MINI_H, 6, 0xFF0B1122u);
+            if (v && !hz_icono_app(v->app, ix + HZ_MINI_W / 2, iy + HZ_MINI_H / 2, 40, 256u)) si_text_c(ix, iy, HZ_MINI_W, HZ_MINI_H, "sin vista previa", 12, 0x007F8DAAu, 0);
+        }
+        char nombre[64]; nombre[0] = 0;
+        if (v) her_win_nombre(v, nombre, sizeof nombre);
+        int apartada = her_wid_apartada(wid) >= 0;
+        si_text_fit(c.x + 10, iy + HZ_MINI_H + 4, 22, nombre, c.w - 20 - (apartada ? 70 : 0), 12, del ? 0x00FFFFFFu : 0x00C9D4E8u, del);
+        if (apartada) si_text(c.x + c.w - 74, iy + HZ_MINI_H + 4, 22, "apartada", 11, 0x007F8DAAu, 0);
+    }
+    fb_damage(R.x, R.y, R.w + 1, R.h + 1);
+}
+static void hz_previa_cierra(void)
+{
+    if (!hz_pv_abierta) return;
+    hz_pv_abierta = 0; hz_pv_sobre = -1;
+    her_refresh_all();
+}
+static int hz_previa_clic(int32_t mx, int32_t my)
+{
+    if (!hz_pv_abierta || !hz_dentro(hz_pv_r, mx, my)) return 0;
+    int n = (hz_pv_r.w - 8) / (HZ_PV_CW + 8);
+    for (int k = 0; k < n; ++k) if (hz_dentro(hz_pv_carta(k), mx, my)) {
+        uint32_t wid = hz_pv_f.nm >= 2 ? hz_pv_f.mw[k] : hz_pv_f.wid;
+        hz_previa_cierra(); hz_pv_bloq = 1;
+        if (hz_wid_existe(wid)) hz_activa_fx(wid);
+        return 1;
+    }
+    return 1;                                                /* en el marco: nada, pero no pasa a lo de debajo */
+}
+/* cada vuelta del bucle (100 ms): la miniatura de la de delante, y abrir, cambiar o cerrar la vista previa. 1 = hay que volcar */
+static int hz_previa_tick(uint32_t W, uint32_t H)
+{
+    uint64_t now = timer_get_uptime_ms();
+    int cajon = 0; for (int i = 0; i < her_num_windows; ++i) if (her_windows[i].cajon) cajon = 1;
+    int quieto = !gui_bloqueo_activo && !gui_pp_activo && !hz_modal_abierta && !her_dragging && !her_resizing && !cajon && !hzp_abierto && W >= 320u && H >= 240u;
+    if (!quieto) { if (hz_pv_abierta) { hz_previa_cierra(); return 1; } return 0; }
+    {   static uint64_t ult_limpia;                          /* las de ventanas cerradas se sueltan (cada 2 s) */
+        if (now - ult_limpia > 2000u) {
+            ult_limpia = now;
+            for (int i = 0; i < HZ_MINI_N; ++i) if (hz_minis[i].px && (!hz_minis[i].w || !hz_wid_existe(hz_minis[i].wid))) { kfree(hz_minis[i].px); hz_minis[i].px = 0; hz_minis[i].w = 0; }
+        }
+    }
+    if (!hz_pv_abierta && !hz_tip_on && her_num_windows > 0) {   /* la de delante, sin nada encima */
+        int vi = her_num_windows - 1; const struct hz_mini *m = hz_mini_de(her_windows[vi].wid);
+        if (!m || now - m->t > 1500u) hz_mini_toma(vi);
+    }
+    if (!hz_agrupar_previa) { if (hz_pv_abierta) { hz_previa_cierra(); return 1; } return 0; }
+    int32_t mx = g_mouse_x_s, my = g_mouse_y_s;
+    if (hz_pv_abierta && hz_dentro(hz_pv_r, mx, my)) {        /* dentro: solo cambia la tarjeta senalada */
+        int n = (hz_pv_r.w - 8) / (HZ_PV_CW + 8), s = -1;
+        for (int k = 0; k < n; ++k) if (hz_dentro(hz_pv_carta(k), mx, my)) s = k;
+        if (s != hz_pv_sobre) { hz_pv_sobre = s; hz_barra_dibuja(W, H); return 1; }
+        return 0;
+    }
+    struct hz_barra_g g; hz_geom_actual(W, H, &g);
+    struct hz_ficha f[HZ_FICHAS_MAX]; struct hz_rect r[HZ_FICHAS_MAX], mas; int vis = 0, sobre = -1;
+    if (hz_dentro(g.fichas, mx, my)) { hz_fichas_geom(&g, f, r, &mas, &vis); for (int i = 0; i < vis; ++i) if (hz_dentro(r[i], mx, my)) sobre = i; }
+    /* entre la ficha y la vista previa hay un hueco de 6 px: no se cierra al cruzarlo */
+    if (sobre < 0 && hz_pv_abierta) {
+        int32_t y0 = hz_pv_r.y < g.barra.y ? hz_pv_r.y : g.barra.y, y1 = hz_pv_r.y < g.barra.y ? g.barra.y + g.barra.h : hz_pv_r.y + hz_pv_r.h;
+        if (mx >= hz_pv_r.x && mx < hz_pv_r.x + hz_pv_r.w && my >= y0 && my < y1) return 0;
+    }
+    if (sobre < 0) { hz_pv_cand = 0; hz_pv_cand_app = -1; hz_pv_bloq = 0; if (hz_pv_abierta) { hz_previa_cierra(); return 1; } return 0; }
+    struct hz_ficha *fi = &f[sobre];
+    if (fi->nm < 2) hz_mini_de_copia(hz_win_de(fi->wid));
+    int ha_lugar = fi->nm >= 2 || hz_mini_de(fi->wid) != 0;  /* un grupo, o una sola con miniatura */
+    if ((int)fi->app != hz_pv_cand_app || (fi->nm < 2 && fi->wid != hz_pv_cand)) { hz_pv_cand = fi->wid; hz_pv_cand_app = (int)fi->app; hz_pv_t0 = now; hz_pv_bloq = 0; }
+    if (hz_pv_bloq) return 0;                                 /* recien pulsada: no vuelve a salir hasta que el raton se vaya */
+    if (!ha_lugar) { if (hz_pv_abierta) { hz_previa_cierra(); return 1; } return 0; }
+    if (hz_pv_abierta && hz_pv_f.wid == fi->wid && hz_pv_f.nm == fi->nm) return 0;   /* la misma */
+    if (!hz_pv_abierta && now - hz_pv_t0 < HZ_PV_MS) return 0;
+    int cambia = hz_pv_abierta;
+    hz_pv_f = *fi; hz_pv_sobre = -1;
+    for (int k = 0; k < hz_pv_n(); ++k) hz_mini_de_copia(hz_win_de(hz_pv_f.nm >= 2 ? hz_pv_f.mw[k] : hz_pv_f.wid));   /* las que faltan */
+    (void)hz_pv_geom(&r[sobre], W, H, &hz_pv_r);
+    hz_pv_abierta = 1;
+    if (hz_tip_on) { hz_tip_on = 0; }
+    (void)cambia; her_refresh_all();                         /* lo de debajo (la otra o la etiqueta), y la vista previa encima (va con la barra) */
+    return 1;
+}
+
+/* SOMA_909_BARRA_GRUPOS: para 'escritorio ventanas' (y las pruebas): las fichas de la barra, con sus grupos y donde estan, y la vista previa */
+static void hz_lista_barra(uint32_t *p)
+{
+    uint32_t W = fb_get_width(), H = fb_get_height();
+    if (W < 320u || H < 240u) return;
+    struct hz_barra_g g; hz_geom_actual(W, H, &g);
+    struct hz_ficha f[HZ_FICHAS_MAX]; struct hz_rect r[HZ_FICHAS_MAX], mas; int vis = 0;
+    int n = hz_fichas_geom(&g, f, r, &mas, &vis);
+    hz_put(p, "Barra: "); hz_num(p, (uint32_t)n); hz_put(p, n == 1 ? " ficha" : " fichas"); hz_put(p, hz_agrupar ? " (agrupadas por aplicacion)\n" : "\n");
+    for (int i = 0; i < vis; ++i) {
+        hz_put(p, "  ficha "); hz_put(p, f[i].nombre);
+        if (f[i].nm >= 2) { hz_put(p, " x"); hz_num(p, (uint32_t)f[i].nm); }
+        hz_put(p, " ("); hz_num(p, (uint32_t)r[i].x); hz_put(p, ","); hz_num(p, (uint32_t)r[i].y); hz_put(p, " "); hz_num(p, (uint32_t)r[i].w); hz_put(p, "x"); hz_num(p, (uint32_t)r[i].h); hz_put(p, ")");
+        if (f[i].activa) hz_put(p, " activa");
+        if (f[i].apartada) hz_put(p, " apartada");
+        hz_put(p, "\n");
+    }
+    int nm = 0; for (int i = 0; i < HZ_MINI_N; ++i) if (hz_minis[i].px && hz_minis[i].w) ++nm;
+    hz_put(p, "  vista previa: ");
+    if (hz_pv_abierta) {
+        int k = (hz_pv_r.w - 8) / (HZ_PV_CW + 8), con = 0;
+        for (int j = 0; j < k; ++j) if (hz_mini_de(hz_pv_f.nm >= 2 ? hz_pv_f.mw[j] : hz_pv_f.wid)) ++con;
+        hz_put(p, "abierta sobre "); hz_put(p, hz_pv_f.nombre); hz_put(p, ", "); hz_num(p, (uint32_t)k); hz_put(p, " tarjetas ("); hz_num(p, (uint32_t)con); hz_put(p, " con miniatura)");
+    } else hz_put(p, hz_agrupar_previa ? "cerrada" : "apagada");
+    hz_put(p, "; miniaturas guardadas: "); hz_num(p, (uint32_t)nm); hz_put(p, "\n");
 }

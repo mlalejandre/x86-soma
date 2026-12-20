@@ -167,6 +167,7 @@ uint32_t fb_hw_alto(void);
 void fb_get_info(struct fb_info *o);   /* PARCHE 089 */   /* PARCHE 086: libera las capas (opacidad 100 %) */
 void fb_tr_exclude(int32_t x, int32_t y, int32_t w, int32_t h);                /* zona opaca solo en el proximo volcado */
 uint32_t *fb_rect_save(int32_t x, int32_t y, int32_t w, int32_t h);
+int fb_rect_mini(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t *out, int32_t ow, int32_t oh);   /* SOMA_909_BARRA_GRUPOS: miniatura de la pantalla */
 void fb_rect_blend_saved(uint32_t *saved, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t alpha);
 void fb_mezcla_rect(int32_t x, int32_t y, int32_t w, int32_t h, const uint32_t *de, const uint32_t *a, uint32_t alfa);   /* SOMA_567_PANEL_SUAVE */
 void fb_cursor_show(int32_t x, int32_t y);
