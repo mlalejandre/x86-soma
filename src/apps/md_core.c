@@ -219,7 +219,8 @@ static uint8_t z80_lee(void *ctx, uint16_t a)
     if (a >= 0x8000) {
         uint32_t d = (m->banco << 15) | (a & 0x7FFF);
         if (d >= 0xE00000 || es_vdp(d)) return 0xFF;               /* el Z80 no puede leer la RAM de la 68000 ni el VDP */
-        return md_lee8(m, d);
+        return m->ext ? m->ext->lee8(m, d) : md_lee8(m, d);      /* SOMA_922_Z80_VENTANA: con el 32X o el Mega-CD, el mapa de la 68000 de ellos
+                                                                   * (el 32X: el cartucho en 0x880000/0x900000, el PWM y los registros en 0xA15100) */
     }
     return 0xFF;
 }
@@ -237,7 +238,7 @@ static void z80_esc(void *ctx, uint16_t a, uint8_t v)
     if (a >= 0x8000) {
         uint32_t d = (m->banco << 15) | (a & 0x7FFF);
         if (es_vdp(d)) return;
-        md_esc8(m, d, v);
+        if (m->ext) m->ext->esc8(m, d, v); else md_esc8(m, d, v);   /* SOMA_922_Z80_VENTANA */
     }
 }
 

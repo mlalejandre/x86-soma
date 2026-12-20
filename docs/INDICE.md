@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-735 documentos.
+736 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 922 | [el Z80 ve el 32X por su ventana (SOMA_922_Z80_VENTANA)](PARCHE_922_Z80_VENTANA.md) |
 | 921 | [la barra flotante (SOMA_921_BARRA_FLOTANTE)](PARCHE_921_BARRA_FLOTANTE.md) |
 | 920 | [Más datos del 32X en emulacion.txt](PARCHE_920_32X_DATOS.md) |
 | 919 | [Las pruebas rápidas ya no recompilan los emuladores en cada prueba](PARCHE_919_OBJETOS.md) |

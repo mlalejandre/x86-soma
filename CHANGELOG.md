@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_922_Z80_VENTANA -->
+### Sonido en el Spider-Man del 32X (922)
+- Los juegos de 32X con el controlador de sonido estándar de Sega (el Spider-Man, entre otros) leen la música desde el Z80 por el
+  cartucho del 32X y hablan con los SH-2 por sus registros. El Z80 iba directo a la Mega Drive: leía 0xFF y lo que escribía se
+  perdía, así que no sonaba nada. Ahora usa el mapa del 32X (y el del Mega-CD). Prueba: `test_32x_922`.
+  Detalle: `docs/PARCHE_922_Z80_VENTANA.md`.
+
 <!-- SOMA_921_BARRA_FLOTANTE -->
 ### La barra, en tres piezas flotantes (921)
 - La barra de arriba ya no es una franja entera: SOMA es un botón aparte en la esquina izquierda (el orbe, «SOMA» y «lista para
