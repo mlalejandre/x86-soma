@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_929_TRANSICION -->
+### Del logo de arranque al escritorio, fundido (929)
+- El logo ya no desaparece de golpe: el escritorio prepara detrás lo que toca (la bienvenida, la contraseña o el escritorio) y
+  el logo se funde con ello en 0,7 s, una vez por arranque. Prueba: `test_transicion_929`. Detalle: `docs/PARCHE_929_TRANSICION.md`.
+
 <!-- SOMA_928_RUEDA_UNICA -->
 ### La rueda y el dedo, en el mismo sentido en todas partes (928)
 - Noticias, Wikipedia y otras diez aplicaciones (Agentes, Programar, Red, Presentaciones, Memoria, Monitor, PDF, Maquetador,

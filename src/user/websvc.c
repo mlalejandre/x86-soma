@@ -167,6 +167,7 @@ struct bootfb_info;
 const struct bootfb_info *bootfb_get(void) { return 0; }
 void *bootfb_map(void) { return 0; }
 void bootfb_console_stop(void) { } void bootfb_console_resume(void) { } void bootfb_swap_rb(void) { }
+int bootfb_splash_puesto(void) { return 0; } int bootfb_splash_a_bufer(uint32_t *d, uint32_t w, uint32_t h) { (void)d; (void)w; (void)h; return -1; }   /* SOMA_929_TRANSICION: aqui no hay logo */
 int bootfb_use_firmware(void) { return 0; } int bootinfo_efi(void) { return 0; }
 void clip_overlay_draw(void) { } void console_clear(void) { }
 uint32_t pci_bar0(uint8_t b, uint8_t d, uint8_t f) { (void)b; (void)d; (void)f; return 0; }

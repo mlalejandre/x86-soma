@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-742 documentos.
+743 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 929 | [del logo de arranque al escritorio, fundido (SOMA_929_TRANSICION)](PARCHE_929_TRANSICION.md) |
 | 928 | [la rueda y el dedo, en el mismo sentido en todas las aplicaciones (SOMA_928_RUEDA_UNICA)](PARCHE_928_RUEDA_UNICA.md) |
 | 927 | [la barra y los iconos con el tema claro (SOMA_927_TEMA_BARRA)](PARCHE_927_TEMA_BARRA.md) |
 | 926 | [un solo cuadro de abrir y guardar para todas las aplicaciones (SOMA_926_SELECTOR)](PARCHE_926_SELECTOR.md) |

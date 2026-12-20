@@ -798,6 +798,7 @@ static void pp_run(uint32_t w, uint32_t h)
     while (kgetc_ready()) (void)kgetc();
     int pinta = 1;
     while (e.paso != PP_FIN) {
+        fb_arranque_tick();                                       /* SOMA_929_TRANSICION: del logo a la bienvenida */
         int accion = 0;
         int32_t dx, dy; int clk = 0, guard = 0, c1;
         while (guard++ < 64 && mouse_poll(&dx, &dy, &c1)) {

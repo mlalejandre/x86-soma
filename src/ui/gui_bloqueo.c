@@ -92,6 +92,7 @@ static int blq_pide(uint32_t w, uint32_t h, const char *titulo, const char *sub,
                 if (r != HU_ESPERA) { dedo = 0; blq_dedo = 0; if (r == HU_NO_COINCIDE) { msg = "La huella no coincide"; err = 1; } pinta = 0; }
             }
         }
+        fb_arranque_tick();                                              /* SOMA_929_TRANSICION: del logo a la contrasena */
         while (guard++ < 64 && mouse_poll(&dx, &dy, &clk)) {}           /* el raton no hace nada aqui */
         int cambio = 0;
         while (kgetc_ready()) {

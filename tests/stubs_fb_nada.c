@@ -19,3 +19,6 @@ void fb_medida_cero(void) {}
 int fb_medida_lee(struct barrido_medida *o) { memset(o, 0, sizeof *o); o->why = "prueba del anfitrion"; return 0; }
 int32_t fb_linea_fisica(int32_t y) { return y; }
 uint32_t fb_tema_color(uint32_t c) { return c; }   /* SOMA_927_TEMA_BARRA: sin tema en las pruebas */
+int fb_arranque_pendiente(void) { return 0; }   /* SOMA_929_TRANSICION: en las pruebas no hay logo de arranque */
+void fb_arranque_transicion(void) {}
+void fb_arranque_tick(void) {}

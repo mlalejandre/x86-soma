@@ -53,6 +53,9 @@ void fb_clear_changed_fondo(uint32_t color);         /* SOMA_501_FONDO: como fb_
 void fb_tema_pon(int claro);                         /* SOMA_502_TEMA: 1 = las primitivas pintan con los colores del tema claro */
 int  fb_tema_puesto(void);
 uint32_t fb_tema_color(uint32_t c);   /* SOMA_927_TEMA_BARRA: el color como lo pintan las primitivas con el tema puesto (para quien escribe pixeles) */
+int  fb_arranque_pendiente(void);    /* SOMA_929_TRANSICION: 1 = el logo de arranque sigue a la vista, esperando al escritorio */
+void fb_arranque_transicion(void);   /* el escritorio ya pinto lo que toca: fundido del logo a eso (una vez) */
+void fb_arranque_tick(void);         /* en cada vuelta de los bucles que esperan: el fundido cuando toca */
 extern volatile int fb_verify_enabled;               /* depuracion: ver fb_debug_verify */
 uint32_t fb_debug_vram_diff(void);                   /* SOMA_209: pixeles de pantalla distintos del backbuffer */
 uint32_t fb_debug_verify(uint32_t bg);               /* pixeles != fondo fuera de lo marcado sucio */

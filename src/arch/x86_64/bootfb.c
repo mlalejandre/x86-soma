@@ -336,36 +336,43 @@ __asm__(".section .rodata\n.balign 4\n.globl splash_logo_ini\n.globl splash_logo
 extern const uint8_t splash_logo_ini[], splash_logo_fin[];
 static uint32_t le16(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8; }
 static uint8_t splash_fila[1024];
-static int splash_pinta(void)
+/* SOMA_929_TRANSICION: el dibujo, fila a fila, para la pantalla (splash_pinta) o para un bufer (bootfb_splash_a_bufer, la
+ * transicion del escritorio): los dos salen pixel a pixel iguales. put(fila, x, color) o, sin put, dst + y * W */
+static int splash_dibuja(uint32_t W, uint32_t H, void (*put)(uint32_t y, uint32_t x, uint32_t c), uint32_t *dst)
 {
     const uint8_t *d = splash_logo_ini, *fin = splash_logo_fin;
     if (fin - d < 20 + 768 || d[0] != 'S' || d[1] != 'P' || d[2] != 'L' || d[3] != '1') return -1;
     uint32_t lw = le16(d + 4), lh = le16(d + 6), x0 = le16(d + 8), y0 = le16(d + 10), rw = le16(d + 12), rh = le16(d + 14);
-    if (!lw || !lh || lw > sizeof splash_fila || !rw || !rh) return -1;
+    if (!lw || !lh || lw > sizeof splash_fila || !rw || !rh || !W || !H) return -1;
     uint32_t fondo = (uint32_t)d[16] << 16 | (uint32_t)d[17] << 8 | d[18];
     const uint8_t *pal = d + 20, *p = pal + 768;
-    uint32_t W = g_fb.width, H = g_fb.height, hecha = 0xFFFFFFFFu;
-    volatile uint8_t *base = fbp();
+    uint32_t hecha = 0xFFFFFFFFu;
     for (uint32_t y = 0; y < H; y++) {
-        volatile uint8_t *row = base + (uint64_t)y * g_fb.pitch;
         uint32_t ry = (uint32_t)((uint64_t)y * rh / H);         /* la fila del dibujo de 1920x1080 que cae aqui */
-        if (ry < y0 || ry >= y0 + lh) { for (uint32_t x = 0; x < W; x++) px_put(row, x, fondo); continue; }
-        uint32_t sy = ry - y0;
-        while (hecha == 0xFFFFFFFFu || hecha < sy) {            /* las filas van en orden: se descomprime hasta la que toca */
-            uint32_t x = 0;
-            while (x < lw && p + 1 < fin) { uint32_t n = p[0], v = p[1]; p += 2; while (n-- && x < lw) splash_fila[x++] = (uint8_t)v; }
-            while (x < lw) splash_fila[x++] = 0;
-            hecha = hecha == 0xFFFFFFFFu ? 0 : hecha + 1;
+        int en_logo = ry >= y0 && ry < y0 + lh;
+        if (en_logo) {
+            uint32_t sy = ry - y0;
+            while (hecha == 0xFFFFFFFFu || hecha < sy) {        /* las filas van en orden: se descomprime hasta la que toca */
+                uint32_t x = 0;
+                while (x < lw && p + 1 < fin) { uint32_t n = p[0], v = p[1]; p += 2; while (n-- && x < lw) splash_fila[x++] = (uint8_t)v; }
+                while (x < lw) splash_fila[x++] = 0;
+                hecha = hecha == 0xFFFFFFFFu ? 0 : hecha + 1;
+            }
         }
         for (uint32_t x = 0; x < W; x++) {
-            uint32_t rx = (uint32_t)((uint64_t)x * rw / W);
             uint32_t c = fondo;
-            if (rx >= x0 && rx < x0 + lw) { const uint8_t *q = pal + 3u * splash_fila[rx - x0]; c = (uint32_t)q[0] << 16 | (uint32_t)q[1] << 8 | q[2]; }
-            px_put(row, x, c);
+            if (en_logo) {
+                uint32_t rx = (uint32_t)((uint64_t)x * rw / W);
+                if (rx >= x0 && rx < x0 + lw) { const uint8_t *q = pal + 3u * splash_fila[rx - x0]; c = (uint32_t)q[0] << 16 | (uint32_t)q[1] << 8 | q[2]; }
+            }
+            if (put) put(y, x, c); else dst[(uint64_t)y * W + x] = c;
         }
     }
     return 0;
 }
+static void splash_put_pantalla(uint32_t y, uint32_t x, uint32_t c) { px_put(fbp() + (uint64_t)y * g_fb.pitch, x, c); }
+static int splash_pinta(void) { return splash_dibuja(g_fb.width, g_fb.height, splash_put_pantalla, 0); }
+int bootfb_splash_a_bufer(uint32_t *dst, uint32_t W, uint32_t H) { return dst ? splash_dibuja(W, H, 0, dst) : -1; }   /* SOMA_929 */
 static void pinta_negro(void)
 {
     volatile uint8_t *base = fbp();

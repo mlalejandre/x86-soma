@@ -1053,6 +1053,9 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
     uint64_t last_clock_time = timer_get_uptime_ms();
 
     while (1) {
+        /* SOMA_929_TRANSICION: el logo de arranque sigue a la vista (fb.c no vuelca) hasta que hay pintado lo que toca; la
+         * bienvenida y la contrasena (en la primera vuelta) lo hacen desde sus bucles; si no, aqui, al escritorio */
+        fb_arranque_tick();
         {   /* SOMA_800_ESCRITORIO_MEDIR: lo que trabajo la vuelta anterior (desde su principio, sin lo que durmio) */
             static uint64_t vt; uint64_t c = tmp_tsc();
             if (g_escm_pide) { g_escm_pide = 0; escm_reinicia(&g_escm, escm_ahora_us()); fb_vol_ciclos = 0; her_vl_vol0 = 0;   /* SOMA_811: sin esto, la vuelta salia con el volcado dado la vuelta */ fb_vol_max = 0; fb_vol_n = 0; escm_px0 = fb_dirty_px; escm_lat0[0] = hz_lq_stat[1]; escm_lat0[1] = hz_lq_stat[0]; escm_lat0[2] = hz_lq_stat_dir; g_escm.activa = 1; vt = 0; }

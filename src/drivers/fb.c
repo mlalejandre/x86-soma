@@ -1248,10 +1248,63 @@ static void fb_barrido_antes(void)
     if (fb_barrido_med) { fb_barrido_med->ini(y0, y1); fb_zona_ok = 1; }   /* SOMA_903_MEDIR_VOLCADO: desde aqui se copia */
 }
 
+/* SOMA_929_TRANSICION: del logo de arranque al escritorio sin saltos. Cuando el escritorio toma la pantalla con el logo puesto
+ * (bootfb), no se vuelca nada (el logo sigue a la vista) hasta que el escritorio dice que ya ha pintado lo que toca (la bienvenida,
+ * el escritorio o la contrasena: fb_arranque_transicion); entonces, una sola vez, se funde el logo con eso en ~0,7 s y se sueltan
+ * los bufers. Si el escritorio no llega en 4 s, se suelta sin fundido (nunca se queda colgado en el logo). */
+uint64_t timer_get_uptime_ms(void);
+static volatile int fb_tr_espera; static uint64_t fb_tr_t0;
+static void fb_present_real(void);
+int fb_arranque_pendiente(void) { return fb_tr_espera; }
+void fb_arranque_transicion(void);
+/* desde cualquier bucle que espere (el escritorio, la bienvenida, la contrasena): ya hay un fotograma entero en el bufer de
+ * atras; si el logo lleva 0,7 s retenido, el fundido. Los tres bucles empiezan antes de 0,7 s: el fundido llega a lo que toca */
+void fb_arranque_tick(void) { if (fb_tr_espera && timer_get_uptime_ms() - fb_tr_t0 >= 700u) fb_arranque_transicion(); }
+static int fb_tr_retiene(void)
+{
+    if (!fb_tr_espera) return 0;
+    if (timer_get_uptime_ms() - fb_tr_t0 > 4000u) { fb_tr_espera = 0; fb_damage(0, 0, (int32_t)fb_cur_w, (int32_t)fb_cur_h); return 0; }
+    return 1;
+}
+static inline uint32_t fb_tr_mezcla(uint32_t a, uint32_t b, uint32_t t)    /* t 0..256 */
+{
+    uint32_t u = 256u - t;
+    uint32_t rb = (((a & 0x00FF00FFu) * u + (b & 0x00FF00FFu) * t) >> 8) & 0x00FF00FFu;
+    uint32_t g = (((a & 0x0000FF00u) * u + (b & 0x0000FF00u) * t) >> 8) & 0x0000FF00u;
+    return rb | g;
+}
+void fb_arranque_transicion(void)
+{
+    if (!fb_tr_espera) return;
+    uint32_t *dst = 0, *spl = 0;
+#if defined(__x86_64__)
+    uint32_t W = fb_cur_w, H = fb_cur_h; uint64_t n = (uint64_t)W * H;
+    if (fb_backbuffer && W && H) { dst = (uint32_t *)kmalloc((size_t)n * 4u); spl = (uint32_t *)kmalloc((size_t)n * 4u); }
+    if (dst && spl && bootfb_splash_a_bufer(spl, W, H) == 0) {
+        for (uint64_t i = 0; i < n; ++i) dst[i] = fb_backbuffer[i] & 0x00FFFFFFu;
+        const uint32_t DUR = 700u;
+        uint64_t t0 = timer_get_uptime_ms();
+        for (;;) {
+            uint32_t ms = (uint32_t)(timer_get_uptime_ms() - t0);
+            if (ms >= DUR) break;
+            uint32_t x = ms * 256u / DUR;                           /* suave al empezar y al acabar (3x^2 - 2x^3) */
+            uint32_t t = (3u * x * x * 256u - 2u * x * x * x) >> 16;
+            for (uint64_t i = 0; i < n; ++i) fb_backbuffer[i] = fb_tr_mezcla(spl[i], dst[i], t);
+            fb_tr_espera = 0; fb_present_full(); fb_tr_espera = 1;
+        }
+        for (uint64_t i = 0; i < n; ++i) fb_backbuffer[i] = dst[i];
+    }
+#endif
+    if (dst) kfree(dst);
+    if (spl) kfree(spl);
+    fb_tr_espera = 0;
+    fb_present_full();
+}
 void fb_present(void)
 {
     if (!fb_mapped) return;
     if (fb_otro_hilo()) return;                                       /* SOMA_640_GITHUB */
+    if (fb_tr_retiene()) return;                                      /* SOMA_929_TRANSICION: el logo sigue a la vista */
     uint64_t t0 = fb_ciclos();
     vram_toma();                                                      /* SOMA_816_RATON_PRIMERO */
     fb_present_real();
@@ -1429,6 +1482,7 @@ int fb_cursor_rescate(int32_t x, int32_t y)
 {
     if (!fb_mapped || !fb_backbuffer || !cursor_overlay_img || !cursor_visible || cursor_overlay_w <= 0 || cursor_overlay_h <= 0) return 0;
     if (fb_user_owned || fb_acc_filtro || fb_acc_lupa) return 0;
+    if (fb_tr_espera) return 0;                                       /* SOMA_929_TRANSICION: con el logo, sin cursor */
 #if defined(__x86_64__)
     if (fb_sc_on) return 0;
 #endif
@@ -1543,6 +1597,7 @@ int fb_set_mode(uint32_t width, uint32_t height)
         fb_mapped = 1; fb_fw_mode = 1;
         fb_vram = (volatile uint32_t *)(uintptr_t)(FB_VIRT_ADDR + (bf->addr & 0xFFFull));
         width = bf->width; height = bf->height; fb_hw_bpp = bf->bpp; fb_hw_pitch = bf->pitch;
+        if (bootfb_splash_puesto() && !fb_tr_espera) { fb_tr_espera = 1; fb_tr_t0 = timer_get_uptime_ms(); }   /* SOMA_929_TRANSICION */
         bootfb_console_stop();                               /* la GUI toma la pantalla */
     } else {
     uint16_t id = bga_read(BGA_REG_ID);
