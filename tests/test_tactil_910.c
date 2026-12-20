@@ -161,6 +161,25 @@ int main(void)
         CK(tactil_muescas(&resto, 500, 0) == 0 && resto == 0, "una aplicacion sin rueda: nada");
     }
 
+    /* 15. SOMA_918_FUZZ_COBERTURA: fotogramas al azar (0 a 10 dedos, ids, posiciones y tiempos cualesquiera, a veces hacia atras),
+     * con y sin zona: nada se sale de la pantalla ni de la cola, y al soltar todo y esperar, el gesto se acaba (nada se queda activo) */
+    {   uint32_t sd = 918; int malos = 0, colgados = 0; uint64_t ms = 30000;
+        for (int it = 0; it < 200000; it++) {
+            struct tactil_marco f; memset(&f, 0, sizeof f);
+            sd = sd * 1103515245u + 12345u; f.n = (uint8_t)((sd >> 16) % 4 == 0 ? (sd >> 8) % 11 : (sd >> 8) % 3);
+            for (int k = 0; k < f.n; k++) { sd = sd * 1103515245u + 12345u; f.c[k].id = (uint16_t)(sd >> 24) % 5; f.c[k].toca = 1; f.c[k].x = (uint16_t)(sd >> 3); sd = sd * 1103515245u + 12345u; f.c[k].y = (uint16_t)(sd >> 5); }
+            sd = sd * 1103515245u + 12345u; ms += (sd >> 16) % 9 == 0 ? 2000 : (sd >> 16) % 40; if ((sd >> 12) % 97 == 0) ms -= 30;   /* a veces hacia atras */
+            G.zona = (sd >> 20) & 1 ? zona_izq : (sd >> 21) & 1 ? zona_si : 0;
+            tactil_gesto_marco(&G, &f, ms); tactil_gesto_reloj(&G, ms);
+            struct tactil_ev e; while (tactil_gesto_saca(&G, &e)) if (e.x < 0 || e.x >= 1920 || e.y < 0 || e.y >= 1080 || e.botones > 3) malos++;
+            if ((it & 1023) == 1023) {                                     /* soltar todo y esperar: se acaba */
+                suelta(ms); for (int k = 0; k < 400 && tactil_gesto_activo(&G); k++) { ms += 16; tactil_gesto_reloj(&G, ms); (void)saca(); }
+                if (tactil_gesto_activo(&G)) colgados++;
+            }
+        }
+        CK(!malos && !colgados, "SOMA_918: 200000 fotogramas al azar: ningun evento fuera de la pantalla (%d) y nada colgado (%d)", malos, colgados);
+    }
+
     printf("test_tactil_910: %s\n", fallos ? "FALLOS" : "TODO BIEN");
     return fallos ? 1 : 0;
 }

@@ -116,6 +116,8 @@ int main(void)
         usbnet_find(z, n, &ff); ncm_parse_ntb(z, n, sink, 0); rndis_unwrap(z, n, sink, 0);
         rndis_parse_cmplt(z, n, RNDIS_MSG_QUERY, 0, &ii, &ll); rndis_parse_init_cmplt(z, n, 0, &a1, &a2); ncm_parse_params(z, n, &pp);
         usbnet_mac_from_string(z, n, mac);
+        if (n > 8 && (it & 7) == 3) { z[0] = 7; z[1] = z[2] = z[3] = 0; }      /* SOMA_918_FUZZ_COBERTURA: el aviso de RNDIS (908) */
+        (void)rndis_indicate_link(z, n);
         free(z);
     }
     if (fails) { printf("usbnet: %d fallos\n", fails); return 1; }

@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-731 documentos.
+732 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 918 | [Qué se prueba al azar de lo que llega de fuera](PARCHE_918_FUZZ_COBERTURA.md) |
 | 917 | [Partidas guardadas que no pueden tocar un puntero ni colgar la consola](PARCHE_917_PARTIDAS_SEGURAS.md) |
 | 916 | [Las funciones del framebuffer que no pintan, una vez](PARCHE_916_STUBS_FB.md) |
 | 915 | [Tope para las partidas del recorrido](PARCHE_915_RECORRIDO_TOPE.md) |

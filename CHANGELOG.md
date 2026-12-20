@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_918_FUZZ_COBERTURA -->
+### Qué se prueba al azar de lo que llega de fuera (918)
+- Revisada la cobertura (USB, HID, táctil, memorias USB, NVMe, red por USB, exFAT/NTFS/ext4/FAT, comprimidos, consolas, web):
+  casi todo estaba. Se añaden los dos huecos: el aviso de enlace de RNDIS (908) en `test_usbnet_171` y 200 000 fotogramas al azar
+  de la pantalla táctil en `test_tactil_910`. Mapa completo en `docs/PARCHE_918_FUZZ_COBERTURA.md`.
+
 <!-- SOMA_917_PARTIDAS_SEGURAS -->
 ### Ninguna partida guardada puede tocar un puntero ni colgar la consola (917)
 - Barrido nuevo de las partidas de las 21 consolas (`make fuzz-partidas`, `tools/fuzz_partidas.py`): valores extremos en cada 4

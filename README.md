@@ -912,6 +912,7 @@ megadrive medir ya no marca tirones que no se ven: con el barrido, lo que se ve 
 Las partidas del recorrido del Deconstructor solo de los 3 últimos juegos: ya no llenan la memoria de archivos (915); ver `docs/PARCHE_915_RECORRIDO_TOPE.md`.  <!-- SOMA_915_RECORRIDO_TOPE -->
 Las funciones del framebuffer que no pintan, una vez para todas las pruebas del anfitrión (916); ver `docs/PARCHE_916_STUBS_FB.md`.  <!-- SOMA_916_STUBS_FB -->
 Ninguna partida guardada puede tocar un puntero ni colgar la consola: barrido de las 21 consolas y cinco arreglos (917); ver `docs/PARCHE_917_PARTIDAS_SEGURAS.md`.  <!-- SOMA_917_PARTIDAS_SEGURAS -->
+Qué se prueba al azar de lo que llega de fuera: el mapa, y los dos huecos cerrados (918); ver `docs/PARCHE_918_FUZZ_COBERTURA.md`.  <!-- SOMA_918_FUZZ_COBERTURA -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

@@ -258,7 +258,7 @@ TEMAS = {
     "equipo": (["src/core/bt*.[ch]", "src/user/btsvc.c", "src/arch/x86_64/acpi_sys.[ch]", "src/arch/x86_64/acpi_mapa.h", "tests/test_acpi_aparte_817.c", "docs/PARCHE_817_*.md", "src/ui/bateria_aviso.h", "src/core/tactil.[ch]",
                 "src/core/huella.[ch]", "src/ui/gui_bloqueo.c", "tests/*_61[579].*", "tests/*tactil_63[78]*", "tests/tactil_falso.py", "tests/huella_falsa.py",
                 "docs/PARCHE_589_*.md", "docs/PARCHE_59[0-7]_*.md", "docs/PARCHE_608_*.md", "docs/PARCHE_61[579]_*.md", "docs/PARCHE_63[78]_*.md",
-                "docs/PARCHE_910_TACTIL_DESLIZA.md", "tests/*tactil_910*", "src/ui/gui_tactil.c"],   # SOMA_910_TACTIL_DESLIZA
+                "docs/PARCHE_910_TACTIL_DESLIZA.md", "docs/PARCHE_918_FUZZ_COBERTURA.md", "tests/*tactil_910*", "src/ui/gui_tactil.c"],   # SOMA_910_TACTIL_DESLIZA
                "hardware del portatil: Bluetooth, bateria, pantalla tactil y lector de huellas"),
     # SOMA_640_GITHUB: lo nuevo de la publicacion 622-639
     "montaje": (["src/apps/montaje*.[ch]", "src/core/aac_*.[ch]", "src/user/vplay/vp_cod.c", "src/user/vplay/vp_abi.h", "src/arch/x86_64/vplay_sys.c",
