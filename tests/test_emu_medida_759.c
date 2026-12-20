@@ -57,6 +57,22 @@ int main(void)
     CK(strstr(T, "emular un cuadro: media 3,") && strstr(T, "peor 3,60 ms") && strstr(T, "modo de imagen: media 8,00 ms"), "costes:\n%s", T);
     CK(strstr(T, "entre 150 y 199 ms") && strstr(T, "1 cortes del sonido"), "sonido:\n%s", T);
     CK(strstr(T, "60 dibujados por segundo"), "por segundo:\n%s", T);
+    /* SOMA_914_MEDIR_VISTOS: con el barrido leido, la linea de los cuadros que recoge el escritorio no cuenta tirones (no es lo que
+     * se ve) y remite a la de los retrazados */
+    {   struct emu_med B = M; static char U[16384];
+        B.bar.hay = 1; B.bar.cuadros = 600; B.bar.retr1 = 600; B.bar.copias = 600; B.bar.cuadro_us = 16661; B.bar.activas = 1080; B.bar.totales = 1112;
+        em_informe(&B, U, sizeof U);
+        CK(strstr(U, "entre cuadros que recoge el escritorio: mediana ") && strstr(U, "no es lo que se ve") && !strstr(U, "llegan a la ventana (lo que se ve)"),
+           "SOMA_914: con barrido, la linea dice que no es lo que se ve:\n%s", U);
+        const char *l = strstr(U, "recoge el escritorio"); const char *e = l ? strchr(l, '\n') : 0;
+        char lin[400]; size_t ll = l && e ? (size_t)(e - l) : 0; if (ll >= sizeof lin) ll = sizeof lin - 1;
+        if (l) memcpy(lin, l, ll);
+        lin[ll] = 0;
+        CK(l && e && !strstr(lin, "tirones"), "SOMA_914: y no cuenta tirones");
+        CK(strstr(U, "cuadros nuevos del juego en pantalla: 600"), "SOMA_914: la de los retrazados sigue:\n%s", U);
+        em_informe(&M, T, sizeof T);
+        CK(strstr(T, "entre cuadros que llegan a la ventana (lo que se ve): "), "SOMA_914: sin barrido, como antes");
+    }
     /* un informe que no cabe se corta sin salirse */
     char c[40]; memset(c, 'x', sizeof c);
     n = em_informe(&M, c, 32);

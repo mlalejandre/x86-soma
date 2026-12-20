@@ -6,6 +6,14 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_914_MEDIR_VISTOS -->
+### megadrive medir ya no marca tirones que no se ven (914)
+- Con el barrido leído (el T480s), el escritorio espera al retrazado para enseñar cada cuadro, así que la hora a la que recoge un
+  cuadro no es la hora a la que se ve, y la línea «entre cuadros que llegan a la ventana» marcaba cientos de tirones que no se
+  veían. Ahora se llama «entre cuadros que recoge el escritorio», sin contar tirones, y remite a la de los retrazados
+  («cuadros nuevos del juego en pantalla»), que es la que dice lo que se ve. Sin barrido (QEMU), igual que antes.
+  Prueba en `test_emu_medida_759`. Detalle: `docs/PARCHE_914_MEDIR_VISTOS.md`.
+
 <!-- SOMA_913_CONF_GUARDA -->
 ### Agrupar, vista previa, atar y recorrido se guardan al reiniciar (913)
 - `escritorio agrupar off` y `escritorio vista previa off` se guardan en `/etc/escritorio.conf` (líneas `AGRUPAR off`,

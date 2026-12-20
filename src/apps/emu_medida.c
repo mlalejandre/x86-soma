@@ -226,7 +226,14 @@ uint32_t em_informe(const struct emu_med *m, char *o, uint32_t cap)
     if (m->jugado_ms >= 1000u) { ps(o, cap, &p, "; "); pn(o, cap, &p, (uint64_t)m->pintados * 1000u / m->jugado_ms); ps(o, cap, &p, " dibujados por segundo"); }
     ps(o, cap, &p, "\n");
     hist(o, cap, &p, "  entre cuadros dibujados: ", &m->hechos, m->jugado_ms);
-    hist(o, cap, &p, "  entre cuadros que llegan a la ventana (lo que se ve): ", &m->vistos, m->jugado_ms);
+    if (m->bar.hay && m->bar.cuadros && m->vistos.n) {
+        /* SOMA_914_MEDIR_VISTOS: con el barrido leido, el escritorio espera al retrazado para ensenar cada cuadro (796, 905): la hora a
+         * la que el escritorio recoge un cuadro nuevo no es la hora a la que se ve, y contar ahi «tirones» de mas de 25 ms marcaba
+         * cientos que no se veian. Lo que se ve de verdad es la linea de los retrazados («cuadros nuevos del juego en pantalla») */
+        ps(o, cap, &p, "  entre cuadros que recoge el escritorio: mediana "); pn(o, cap, &p, med_percentil(&m->vistos, 50));
+        ps(o, cap, &p, " ms, p95 "); pn(o, cap, &p, med_percentil(&m->vistos, 95)); ps(o, cap, &p, " ms, peor "); pn(o, cap, &p, m->vistos.max);
+        ps(o, cap, &p, " ms (no es lo que se ve: lo que se ve son los retrazados, en \"cuadros nuevos del juego en pantalla\")\n");
+    } else hist(o, cap, &p, "  entre cuadros que llegan a la ventana (lo que se ve): ", &m->vistos, m->jugado_ms);
     coste(o, cap, &p, "  emular un cuadro: ", &m->emu);
     coste(o, cap, &p, "  modo de imagen: ", &m->fil);
     if (m->fil.n) { ps(o, cap, &p, "  modo de imagen en dos n\303\272cleos: "); pn(o, cap, &p, m->fil_dos); ps(o, cap, &p, " de "); pn(o, cap, &p, m->fil.n); ps(o, cap, &p, " cuadros\n"); }   /* SOMA_797_CRT */
