@@ -84,7 +84,7 @@ int main(void)
     S.sdram[0x100] = 0xFF; S.sdram[0x101] = 0xFF; c->pc = 0x06000100; c->sr = 0xF0; c->vbr = 0x06000000;
     S.actual = 0; (void)sh2_paso(c); S.actual = -1;
     CK(c->ilegales == 1 && c->pc_ilegal == 0x06000100, "una instruccion ilegal se cuenta");
-    static char t[2000];
+    static char t[4000];
     uint32_t n = s32x_salud_txt(&S, t, sizeof t);
     if (getenv("VER")) printf("%s", t);
     CK(n == strlen(t) && n > 200, "el texto");
@@ -92,6 +92,10 @@ int main(void)
     CK(strstr(t, "maestro: PC ") && strstr(t, "instrucciones ilegales 1 (la ultima en 0x06000100)"), "las ilegales");
     CK(strstr(t, "PWM: control 0x00000005, ciclo 1047"), "el PWM");
     CK(strstr(t, "los SH-2 sueltos: NO"), "los SH-2 sin soltar");
+    /* SOMA_920_32X_DATOS: lo que escribe el juego en el PWM, el sonido que sale y como se mezcla la imagen */
+    CK(S.salud.pwm_escritas > 50 && S.salud.pwm_max > S.salud.pwm_min && S.salud.pwm_cambios > 10, "SOMA_920: las muestras escritas");
+    CK(S.salud.sal_n > 1000 && S.salud.pwm_sal_suma > 0, "SOMA_920: el sonido que sale se mide");
+    CK(strstr(t, "PWM, lo que escribe el juego: ") && strstr(t, "sonido que sale (media de |muestra|): PWM ") && strstr(t, "imagen del 32X, lineas por modo: ") && strstr(t, "puntos (de cada 1000): "), "SOMA_920: y lo dice el texto");
     s32x_reinicia(&S);
     CK(S.salud.raros_n == 0 && S.salud.pwm_pulsos == 0, "al reiniciar, de cero");
     printf("%s  32X con juegos (906): %d comprobaciones, %d fallos\n", fails ? "MAL" : "ok ", checks, fails);

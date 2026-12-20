@@ -129,6 +129,16 @@ static void pwm_esc(struct s32x *s, uint32_t o, uint16_t v)
     switch (o & 0xE) {
     case 0x0: s->pwm_ctl = v & 0x0F8F; break;
     case 0x2: s->pwm_ciclo = v & 0xFFF; break;
+    case 0x4: case 0x6: case 0x8: {                                       /* SOMA_920_32X_DATOS: lo que escribe el juego */
+        struct s32x_salud *z = &s->salud; uint16_t w = v & 0xFFF;
+        if (!z->pwm_escritas || w < z->pwm_min) z->pwm_min = w;
+        if (!z->pwm_escritas || w > z->pwm_max) z->pwm_max = w;
+        if (z->pwm_escritas && w != s->pwm_ult) z->pwm_cambios++;
+        z->pwm_escritas++; s->pwm_ult = w;
+        break; }
+    default: break;
+    }
+    switch (o & 0xE) {
     case 0x4: s->salud.pwm_llenos += (uint32_t)pwm_mete(s->pwm_l, &s->pwm_nl, v); break;
     case 0x6: s->salud.pwm_llenos += (uint32_t)pwm_mete(s->pwm_r, &s->pwm_nr, v); break;
     case 0x8: s->salud.pwm_llenos += (uint32_t)(pwm_mete(s->pwm_l, &s->pwm_nl, v) | pwm_mete(s->pwm_r, &s->pwm_nr, v)); break;
@@ -186,6 +196,7 @@ static uint32_t rgb(uint16_t p)
 static void dibuja_linea(struct s32x *s, int y)
 {
     int modo = s->vmodo & 3;
+    s->salud.modos[modo]++; s->salud.pri_vista = (uint8_t)(s->vmodo >> 7 & 1);   /* SOMA_920_32X_DATOS */
     if (!modo || !s->md.vdp.pantalla) return;
     uint32_t *out = s->md.pantalla + (uint32_t)y * VDP_ANCHO;
     const uint8_t *f = s->fb[s->fs_ve];
@@ -207,9 +218,14 @@ static void dibuja_linea(struct s32x *s, int y)
         }
         while (x < 320) linea[x++] = 0;
     }
+    struct s32x_salud *z = &s->salud;                                     /* SOMA_920_32X_DATOS: como se mezcla */
+    if (modo != 2) { z->c_cero = s->cram[0]; }
     for (int x = 0; x < ancho && x < 320; x++) {
         uint16_t p = linea[x];
-        if (vdp_fondo[x] || ((p ^ pri) & 0x8000)) out[x] = rgb(p);
+        if (vdp_fondo[x]) { out[x] = rgb(p); z->px_fondo++; }
+        else if ((p ^ pri) & 0x8000) { out[x] = rgb(p); z->px_pri++; }
+        else z->px_md++;
+        if (modo != 2 && p == s->cram[0] && (vdp_fondo[x] || ((p ^ pri) & 0x8000))) z->px_cero++;
     }
 }
 
@@ -568,7 +584,9 @@ int s32x_saca(struct s32x *s, int16_t *o, int max)
     for (int i = 0; i < n; i++) {
         int j = i < k ? i : s->pwm_n - 1;
         int32_t l = o[i * 2], r = o[i * 2 + 1];
-        if (j >= 0) { l += s->pwm_buf[j * 2]; r += s->pwm_buf[j * 2 + 1]; }
+        s->salud.md_sal_suma += (uint64_t)(l < 0 ? -l : l) + (uint64_t)(r < 0 ? -r : r);   /* SOMA_920_32X_DATOS */
+        if (j >= 0) { int32_t pl = s->pwm_buf[j * 2], pr = s->pwm_buf[j * 2 + 1]; s->salud.pwm_sal_suma += (uint64_t)(pl < 0 ? -pl : pl) + (uint64_t)(pr < 0 ? -pr : pr); l += pl; r += pr; }
+        s->salud.sal_n += 2;
         o[i * 2] = (int16_t)(l > 32767 ? 32767 : l < -32768 ? -32768 : l);
         o[i * 2 + 1] = (int16_t)(r > 32767 ? 32767 : r < -32768 ? -32768 : r);
     }
@@ -649,6 +667,18 @@ uint32_t s32x_salud_txt(const struct s32x *s, char *o, uint32_t cap)
     ts_(o, cap, &p, ", pulsos "); tn_(o, cap, &p, z->pwm_pulsos); ts_(o, cap, &p, " (sin muestra en la cola "); tn_(o, cap, &p, z->pwm_vacios);
     ts_(o, cap, &p, "), escrituras con la cola llena "); tn_(o, cap, &p, z->pwm_llenos); ts_(o, cap, &p, ", peticiones de DMA atendidas ");
     tn_(o, cap, &p, z->pwm_dma); ts_(o, cap, &p, " y sin DMA preparada "); tn_(o, cap, &p, z->pwm_sin_dma);
+    /* SOMA_920_32X_DATOS */
+    ts_(o, cap, &p, "\nPWM, lo que escribe el juego: "); tn_(o, cap, &p, z->pwm_escritas); ts_(o, cap, &p, " muestras, de ");
+    tn_(o, cap, &p, z->pwm_min); ts_(o, cap, &p, " a "); tn_(o, cap, &p, z->pwm_max); ts_(o, cap, &p, ", cambian "); tn_(o, cap, &p, z->pwm_cambios);
+    ts_(o, cap, &p, "\nsonido que sale (media de |muestra|): PWM "); tn_(o, cap, &p, z->sal_n ? (uint32_t)(z->pwm_sal_suma / z->sal_n) : 0);
+    ts_(o, cap, &p, ", Mega Drive "); tn_(o, cap, &p, z->sal_n ? (uint32_t)(z->md_sal_suma / z->sal_n) : 0); ts_(o, cap, &p, " (de "); tn_(o, cap, &p, z->sal_n / 2); ts_(o, cap, &p, " muestras)");
+    ts_(o, cap, &p, "\nimagen del 32X, lineas por modo: apagado "); tn_(o, cap, &p, z->modos[0]); ts_(o, cap, &p, ", paleta "); tn_(o, cap, &p, z->modos[1]);
+    ts_(o, cap, &p, ", directo "); tn_(o, cap, &p, z->modos[2]); ts_(o, cap, &p, ", RLE "); tn_(o, cap, &p, z->modos[3]); ts_(o, cap, &p, z->pri_vista ? "; PRI puesto" : "; PRI quitado");
+    {   uint64_t t = z->px_fondo + z->px_pri + z->px_md; if (!t) t = 1;
+        ts_(o, cap, &p, "\npuntos (de cada 1000): 32X sobre el fondo de la Mega Drive "); tn_(o, cap, &p, (uint32_t)(z->px_fondo * 1000 / t));
+        ts_(o, cap, &p, ", 32X delante por prioridad "); tn_(o, cap, &p, (uint32_t)(z->px_pri * 1000 / t));
+        ts_(o, cap, &p, ", Mega Drive "); tn_(o, cap, &p, (uint32_t)(z->px_md * 1000 / t));
+        ts_(o, cap, &p, "; del 32X con su color 0 ("); th_(o, cap, &p, z->c_cero); ts_(o, cap, &p, "): "); tn_(o, cap, &p, (uint32_t)(z->px_cero * 1000 / t)); }
     ts_(o, cap, &p, "\ndirecciones que no se emulan: "); tn_(o, cap, &p, z->raros_n);
     for (uint32_t i = 0; i < z->raros_n && i < 16; i++) {
         ts_(o, cap, &p, i ? ", " : " (");

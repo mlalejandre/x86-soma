@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_920_32X_DATOS -->
+### Más datos del 32X en emulacion.txt (920)
+- Para el Spider-Man del 32X (recuadros azules, sin fondo y sin sonido): `emulacion.txt` dice ahora lo que el juego escribe en el
+  PWM (cuántas muestras, de cuánto a cuánto, cuántas cambian), el sonido que sale del PWM y de la Mega Drive, y cómo se mezcla la
+  imagen (líneas por modo, PRI, puntos del 32X sobre el fondo, delante por prioridad o de la Mega Drive, y los del color 0).
+  Detalle: `docs/PARCHE_920_32X_DATOS.md`.
+
 <!-- SOMA_919_OBJETOS -->
 ### Las pruebas rápidas ya no recompilan los emuladores en cada prueba (919)
 - 52 pruebas compilaban las mismas ~55 fuentes de los emuladores con ASan; tocar un núcleo las recompilaba enteras en cada una.

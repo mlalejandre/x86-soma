@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-733 documentos.
+734 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 920 | [Más datos del 32X en emulacion.txt](PARCHE_920_32X_DATOS.md) |
 | 919 | [Las pruebas rápidas ya no recompilan los emuladores en cada prueba](PARCHE_919_OBJETOS.md) |
 | 918 | [Qué se prueba al azar de lo que llega de fuera](PARCHE_918_FUZZ_COBERTURA.md) |
 | 917 | [Partidas guardadas que no pueden tocar un puntero ni colgar la consola](PARCHE_917_PARTIDAS_SEGURAS.md) |

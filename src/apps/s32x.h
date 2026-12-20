@@ -47,6 +47,7 @@ struct s32x {
     uint8_t hay_rom;
     /* lo que no va en las partidas */
     int16_t pwm_buf[8192]; int pwm_n;
+    uint16_t pwm_ult;              /* SOMA_920_32X_DATOS: la ultima muestra escrita (para contar las que cambian) */
     /* SOMA_906_32X_JUEGOS: el condensador de la salida del PWM (quita la continua) y lo que se ve de cada juego (el Deconstructor lo
      * escribe en emulacion.txt): accesos a direcciones que no se emulan, instrucciones ilegales, el PWM y las interrupciones */
     int32_t pwm_dc_x[2], pwm_dc_y[2];
@@ -55,6 +56,12 @@ struct s32x {
         uint32_t pwm_pulsos, pwm_vacios, pwm_llenos, pwm_dma, pwm_sin_dma;
         uint32_t irq[4];                                            /* PWM, CMD, H, V lanzadas */
         uint32_t cuadros;
+        /* SOMA_920_32X_DATOS: lo que escribe el juego en el PWM y lo que sale; como se mezcla la imagen del 32X con la de la Mega Drive */
+        uint16_t pwm_min, pwm_max; uint32_t pwm_escritas, pwm_cambios;   /* muestras escritas (12 bits), las que cambian */
+        uint64_t pwm_sal_suma, md_sal_suma; uint32_t sal_n;            /* |muestra| de salida: del PWM y de la Mega Drive */
+        uint32_t modos[4];                                          /* lineas en cada modo del 32X (0 apagado, 1 paleta, 2 directo, 3 RLE) */
+        uint64_t px_fondo, px_pri, px_md;                           /* puntos: 32X sobre el fondo de la MD, 32X delante por prioridad, MD */
+        uint64_t px_cero; uint16_t c_cero; uint8_t pri_vista;       /* puntos del 32X con el color 0 de su paleta (modo 1 y 3) y ese color */
     } salud;
 };
 int  s32x_carga(struct s32x *s, uint8_t *rom, uint32_t tam, int region);
