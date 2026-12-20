@@ -134,6 +134,8 @@ python3 tools/github_check.py --completo --clang   # ANTES DE CADA PUBLICACION: 
   else echo "...: SE OMITE"; fi` (`audit.py --strict` lo vigila).  <!-- SOMA_756_CI_MAC_GESTOR -->
 - Lo que gcc perdona y clang no: estructuras sin inicializar que una función libera (`pt_carga` sustituye la partitura).
   Para probar sin Mac: `clang --target=aarch64-linux-gnu -fsigned-char` compila las pruebas como allí.
+- Una función nueva de `fb.h` que **no pinta** (zonas sucias, la pantalla de verdad, el barrido...) va a `tests/stubs_fb_nada.c`,
+  que enlazan las pruebas que pintan ventanas; no a cada prueba.  <!-- SOMA_916_STUBS_FB -->
 - En las pruebas, nada de `sprintf`/`vsprintf`/`gets`/`tmpnam`/`mktemp`/`vfork` (el SDK de macOS las marca obsoletas): `snprintf`.
 - Nada de `"texto" + n` (clang: `-Wstring-plus-int`): `&"texto"[n]`.
 - Nada de `__builtin_setjmp`/`__builtin_longjmp` nuevos (clang no los tiene en AArch64): `src/core/salto.h`

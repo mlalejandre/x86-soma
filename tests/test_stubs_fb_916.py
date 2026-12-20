@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""SOMA_916_STUBS_FB: las funciones del framebuffer que no pintan viven en tests/stubs_fb_nada.c, una sola vez.
+Comprueba que ninguna prueba que lo enlaza las vuelve a definir (eso rompe al enlazar, y en el Mac de GitHub) y que todas las
+funciones de stubs_fb_nada.c estan declaradas en src/drivers/fb.h con esa misma forma."""
+import os
+import re
+import sys
+
+RAIZ = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+stubs = open(os.path.join(RAIZ, "tests", "stubs_fb_nada.c"), encoding="utf-8").read()
+fbh = open(os.path.join(RAIZ, "src", "drivers", "fb.h"), encoding="utf-8").read()
+mk = open(os.path.join(RAIZ, "Makefile"), encoding="utf-8").read()
+nombres = re.findall(r"^[a-z_0-9 ]+?\b(fb_[a-z_0-9]+)\(", stubs, re.M)
+fallos = 0
+for n in nombres:
+    if not re.search(r"\b" + n + r"\(", fbh):
+        print("  FALLO: " + n + " no esta en fb.h"); fallos += 1
+pruebas = sorted(set(re.findall(r"(tests/test_[a-z0-9_]+\.c) tests/stubs_fb_nada\.c", mk)))
+for t in pruebas:
+    s = open(os.path.join(RAIZ, t), encoding="utf-8").read()
+    for n in nombres:
+        if re.search(r"^[a-z_0-9 \*]+?\b" + n + r"\([^;]*\)\s*\{", s, re.M):
+            print("  FALLO: %s define %s otra vez (ya esta en tests/stubs_fb_nada.c)" % (t, n)); fallos += 1
+print("test_stubs_fb_916: %d funciones en stubs_fb_nada.c, %d pruebas lo enlazan, %d fallos" % (len(nombres), len(pruebas), fallos))
+sys.exit(1 if fallos or len(nombres) < 8 or len(pruebas) < 28 else 0)

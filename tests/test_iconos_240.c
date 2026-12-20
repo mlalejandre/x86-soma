@@ -23,7 +23,6 @@ volatile uint32_t *fb_get_buffer(void) { return fbm; }
 int fb_is_active(void) { return 1; }
 uint32_t fb_get_width(void) { return W; }
 void fb_get_clip(int32_t *x0, int32_t *y0, int32_t *x1, int32_t *y1) { *x0 = 0; *y0 = 0; *x1 = W; *y1 = H; (void)clip_on; }
-void fb_damage(int32_t x, int32_t y, int32_t w, int32_t h) { (void)x; (void)y; (void)w; (void)h; }
 static void put(int x, int y, uint32_t c) { if (x >= 0 && y >= 0 && x < W && y < H) fbm[y * W + x] = c & 0x00FFFFFFu; }
 void fb_line_aa(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t width16, uint32_t argb)
 {   /* muestreo del segmento con un disco del grosor pedido (unidades de 1/16 px) */

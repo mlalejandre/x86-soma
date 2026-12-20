@@ -55,7 +55,6 @@ void fb_line_aa(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t w, uint3
 }
 void font_draw_string(uint32_t x, uint32_t y, const char *s, uint32_t c, int sc) { (void)x; (void)y; (void)s; (void)c; (void)sc; }
 void fb_draw_glyph8(int32_t x, int32_t y, const uint8_t *g, uint32_t fg, int sc) { (void)x; (void)y; (void)g; (void)fg; (void)sc; }
-void fb_damage(int32_t x, int32_t y, int32_t w, int32_t h) { (void)x; (void)y; (void)w; (void)h; }
 void fb_fill_circle(int32_t cx, int32_t cy, int32_t r, uint32_t c) { fb_fill_rect_alpha(cx - r, cy - r, 2 * r, 2 * r, 0xFF000000u | c); }
 
 #include "../src/apps/calc_app.c"

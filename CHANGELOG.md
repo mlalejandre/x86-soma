@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_916_STUBS_FB -->
+### Las funciones del framebuffer que no pintan, una vez para todas las pruebas (916)
+- `fb_damage` (que estaba copiada en 28 pruebas) y las de la pantalla de verdad y el barrido (`fb_hw_*`, `fb_get_info`,
+  `fb_medida_*`, `fb_juego_cuadro`, `fb_linea_fisica`) van en `tests/stubs_fb_nada.c`, que enlazan esas 28 pruebas. Una función
+  nueva de `fb.h` que no pinta se añade ahí y ya no rompe varias pruebas a la vez. `test_stubs_fb_916` vigila que ninguna la
+  vuelva a definir. Detalle: `docs/PARCHE_916_STUBS_FB.md`.
+
 <!-- SOMA_915_RECORRIDO_TOPE -->
 ### Las partidas del recorrido ya no llenan la memoria de archivos (915)
 - Eran hasta 32 por juego y nadie las borraba; la memoria de archivos de SOMA tiene 256 entradas. Ahora solo se guardan las de

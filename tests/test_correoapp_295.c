@@ -133,7 +133,6 @@ void fb_line_aa(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t width16,
         if (cov > 0) put2(i, j, argb & 0xFFFFFF, (int)(a0 * (cov > 1 ? 1 : cov)));
     }
 }
-void fb_damage(int32_t x, int32_t y, int32_t w, int32_t h) { (void)x; (void)y; (void)w; (void)h; }
 void font_draw_string(uint32_t x, uint32_t y, const char *s, uint32_t c, int sc) { (void)x; (void)y; (void)s; (void)c; (void)sc; }
 
 /* ---------------------------------------------------------------- la red: sockets y el TLS de SOMA */

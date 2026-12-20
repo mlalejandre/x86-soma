@@ -33,7 +33,6 @@ void fb_stroke_rrect_aa(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, u
     fb_fill_rect_alpha(x, y, w, 1, argb); fb_fill_rect_alpha(x, y + h - 1, w, 1, argb);
     fb_fill_rect_alpha(x, y, 1, h, argb); fb_fill_rect_alpha(x + w - 1, y, 1, h, argb);
 }
-void fb_damage(int32_t x, int32_t y, int32_t w, int32_t h) { (void)x; (void)y; (void)w; (void)h; }
 static int ascii_mal, ascii_llamadas;
 void font_draw_string(uint32_t x, uint32_t y, const char *s, uint32_t c, uint32_t scale)
 {

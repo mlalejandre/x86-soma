@@ -178,7 +178,6 @@ void fb_line_aa(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t w16, uin
 }
 void font_draw_string(uint32_t x, uint32_t y, const char *s, uint32_t c, int sc) { (void)x; (void)y; (void)s; (void)c; (void)sc; }
 void fb_draw_glyph8(int32_t x, int32_t y, const uint8_t *g, uint32_t fg, int sc) { (void)x; (void)y; (void)g; (void)fg; (void)sc; }
-void fb_damage(int32_t x, int32_t y, int32_t w, int32_t h) { (void)x; (void)y; (void)w; (void)h; }
 void fb_blit_scale(int32_t dx, int32_t dy, int32_t dw, int32_t dh, const uint32_t *src, int32_t sw, int32_t sh, int32_t stride)
 {
     for (int y = 0; y < dh; y++) for (int x = 0; x < dw; x++) {
@@ -254,14 +253,7 @@ int arc_extrae(const struct arc_abierto *a, const uint8_t *sel, const char *quit
 }
 
 #include "../src/apps/md_app.c"
-/* SOMA_903_MEDIR_VOLCADO: lo que lee megadrive medir del volcado (aqui no hay pantalla ni barrido) */
-void fb_juego_cuadro(void) {}
-int32_t fb_linea_fisica(int32_t y) { return y; }
-uint32_t fb_hw_width(void) { return 1920; }
-uint32_t fb_hw_height(void) { return 1080; }
-void fb_get_info(struct fb_info *o) { memset(o, 0, sizeof *o); o->w = 1920; o->h = 1080; }
-void fb_medida_cero(void) {}
-int fb_medida_lee(struct barrido_medida *o) { memset(o, 0, sizeof *o); o->why = "prueba del anfitrion"; return 0; }
+/* SOMA_903_MEDIR_VOLCADO; SOMA_916_STUBS_FB: lo que lee megadrive medir del volcado (sin pantalla ni barrido) va en tests/stubs_fb_nada.c */
 #include "md_rom_prueba.h"
 #include "nes.h"
 #include "snes.h"
