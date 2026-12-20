@@ -870,6 +870,7 @@ FUZZ_DISCOS ?= 100000
 FUZZ_COMPRIMIDOS ?= 2000
 FUZZ_CONSOLAS ?= 20000
 .PHONY: fuzz-archivos
+FUZZ_CONSOLAS_SRCS = src/apps/nes.c src/apps/cpu6502.c src/apps/emu_sis.c $(EMU_NUEVOS) src/apps/cpu65816.c src/apps/spc700.c src/apps/snes.c src/apps/snes_ppu.c src/apps/snes_apu.c src/apps/a26.c src/apps/ng.c src/apps/ng_son.c src/apps/ng_zip.c src/apps/arc_inflate.c src/apps/sms.c src/apps/md_z80.c src/apps/md_core.c src/apps/md_m68k.c src/apps/md_vdp.c src/apps/md_son.c src/apps/partitura.c src/apps/partitura_abc.c -lm   # SOMA_917_PARTIDAS_SEGURAS: lo que enlaza fuzz_consolas_571 (y fuzz-partidas)
 fuzz-archivos:
 	@mkdir -p build/fuzz build/tests
 	python3 -c "import base64,gzip;[open('build/fuzz/%s.img'%n,'wb').write(gzip.decompress(base64.b64decode(open('tests/%s.img.gz.b64'%n).read()))) for n in ('ntfs_408','ext4_409')]"
@@ -879,7 +880,7 @@ fuzz-archivos:
 	ASAN_OPTIONS=$(ASAN_FUGAS) ./build/fuzz/fuzz_discos_571 ext4 build/fuzz/ext4_409.img $(FUZZ_DISCOS) $(or $(FUZZ_SEED),1)
 	HOST_CC="$(HOST_CC)" python3 tests/fuzz_archivos_571.py $(FUZZ_COMPRIMIDOS) $(or $(FUZZ_SEED),1)
 	python3 tests/nes_rom_379.py build/tests/nes_prueba_379.nes >/dev/null && python3 tests/sms_rom_378.py build/tests/sms_prueba_378.sms >/dev/null && python3 tests/snes_rom_380.py build/tests/snes_prueba_380.sfc >/dev/null && python3 tests/a26_rom_690.py build/tests/a26_prueba_690.a26 && python3 tests/ng_rom_692.py build/tests/ng_prueba_692.neo build/tests/ng_bios_692.rom
-	$(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -DWEB_HOST_TEST -Itests -Isrc/apps -Isrc/core -Isrc -Isrc/agent tests/fuzz_consolas_571.c src/apps/nes.c src/apps/cpu6502.c src/apps/emu_sis.c $(EMU_NUEVOS) src/apps/cpu65816.c src/apps/spc700.c src/apps/snes.c src/apps/snes_ppu.c src/apps/snes_apu.c src/apps/a26.c src/apps/ng.c src/apps/ng_son.c src/apps/ng_zip.c src/apps/arc_inflate.c src/apps/sms.c src/apps/md_z80.c src/apps/md_core.c src/apps/md_m68k.c src/apps/md_vdp.c src/apps/md_son.c src/apps/partitura.c src/apps/partitura_abc.c -lm -o build/fuzz/fuzz_consolas_571
+	$(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -DWEB_HOST_TEST -Itests -Isrc/apps -Isrc/core -Isrc -Isrc/agent tests/fuzz_consolas_571.c $(FUZZ_CONSOLAS_SRCS) -o build/fuzz/fuzz_consolas_571
 	ASAN_OPTIONS=$(ASAN_FUGAS) ./build/fuzz/fuzz_consolas_571 abc $(FUZZ_CONSOLAS) $(or $(FUZZ_SEED),1)
 	ASAN_OPTIONS=$(ASAN_FUGAS) ./build/fuzz/fuzz_consolas_571 md $(FUZZ_CONSOLAS) $(or $(FUZZ_SEED),1)
 	ASAN_OPTIONS=$(ASAN_FUGAS) ./build/fuzz/fuzz_consolas_571 nes $(FUZZ_CONSOLAS) $(or $(FUZZ_SEED),1) build/tests/nes_prueba_379.nes
@@ -900,12 +901,23 @@ fuzz-archivos:
 	python3 tests/ngcd_disco_715.py build/tests/ngcd_715 && ASAN_OPTIONS=$(ASAN_FUGAS) ./build/fuzz/fuzz_consolas_571 ngcd $(or $(FUZZ_CONSOLAS_CD),300) $(or $(FUZZ_SEED),1) build/tests/ngcd_715/prueba_715.scd   # SOMA_715_NEOGEO_CD (menos vueltas: 8 MB de consola cada una)
 	python3 tests/mcd_disco_716.py build/tests/mcd_716 && ASAN_OPTIONS=$(ASAN_FUGAS) ./build/fuzz/fuzz_consolas_571 mcd $(or $(FUZZ_CONSOLAS_CD),300) $(or $(FUZZ_SEED),1) build/tests/mcd_716/prueba_716.scd   # SOMA_716_MEGACD
 	ASAN_OPTIONS=$(ASAN_FUGAS) ./build/fuzz/fuzz_consolas_571 ng $$(( $(FUZZ_CONSOLAS) / 10 + 1 )) $(or $(FUZZ_SEED),1) build/tests/ng_prueba_692.neo build/tests/ng_bios_692.rom   # SOMA_692_NEOGEO (cada cuadro cuesta mas)
+	python3 tests/cpc_prueba_736.py build/tests/cpc_736 && ASAN_OPTIONS=$(ASAN_FUGAS) ./build/fuzz/fuzz_consolas_571 cpc $(FUZZ_CONSOLAS) $(or $(FUZZ_SEED),1) build/tests/cpc_736/prueba_736.sna build/tests/cpc_736/sistema_736.rom   # SOMA_917_PARTIDAS_SEGURAS
+	python3 tests/c64_prueba_744.py build/tests/c64_744 && ASAN_OPTIONS=$(ASAN_FUGAS) ./build/fuzz/fuzz_consolas_571 c64 $(FUZZ_CONSOLAS) $(or $(FUZZ_SEED),1) build/tests/c64_744/prueba_744.prg build/tests/c64_744/kernal_744.rom   # SOMA_917
 	@echo "FUZZ ARCHIVOS OK"
 	@if command -v ffmpeg >/dev/null; then \
 	  ffmpeg -y -loglevel error -f lavfi -i testsrc2=size=320x180:rate=25 -f lavfi -i sine -t 4 -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -c:a libopus build/fuzz/semilla_583.webm && \
 	  $(HOST_CC) -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc/user/vplay tests/fuzz_mkv_583.c -o build/fuzz/fuzz_mkv_583 && \
 	  ASAN_OPTIONS=$(ASAN_FUGAS) ./build/fuzz/fuzz_mkv_583 build/fuzz/semilla_583.webm $(or $(FUZZ_MKV),3000); \
 	else echo "== fuzz_mkv_583: sin ffmpeg no hay semilla: SE OMITE"; fi   # SOMA_583_MEDIA_WEBM: el analizador de Matroska
+
+# SOMA_917_PARTIDAS_SEGURAS: barrido de las partidas guardadas de todas las consolas (tools/fuzz_partidas.py): en cada 4 bytes, valores
+# extremos; se carga y se juegan 2 cuadros, con ASan y UBSan y -fwrapv como en emusvc. Largo (una o dos horas con 2 nucleos);
+# FUZZ_PARTIDAS="gb nes" para unas pocas. No va en make test ni en la CI.
+fuzz-partidas:
+	@mkdir -p build/fuzz build/tests
+	python3 tools/fuzz_partidas.py --prepara
+	$(HOST_CC) -std=gnu11 -O1 -g -Wall -Wextra -fwrapv -fsanitize=address,undefined -fno-sanitize=signed-integer-overflow -fno-sanitize-recover=undefined -DWEB_HOST_TEST -Itests -Isrc/apps -Isrc/core -Isrc -Isrc/agent tests/fuzz_consolas_571.c $(FUZZ_CONSOLAS_SRCS) -o build/fuzz/fuzz_partidas_917
+	python3 tools/fuzz_partidas.py $(FUZZ_PARTIDAS)
 
 fuzz-hw:
 	@mkdir -p build/fuzz

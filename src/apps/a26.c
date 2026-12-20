@@ -362,7 +362,7 @@ static void bancos(struct a26 *a)
     case A26_E7: break;                                            /* se lee aparte */
     default: for (int i = 0; i < 4; i++) a->map[i] = (uint32_t)a->banco * 4096u + (uint32_t)i * 1024u; break;
     }
-    for (int i = 0; i < 4; i++) if (a->map[i] + 1024u > t) a->map[i] = 0;
+    for (int i = 0; i < 4; i++) if (t < 1024u || a->map[i] > t - 1024u) a->map[i] = 0;   /* SOMA_917_PARTIDAS_SEGURAS: sin desbordar (map de una partida: 0xFFFFFC00 + 1024 = 0) */
 }
 static void caliente(struct a26 *a, uint16_t off)                  /* los puntos calientes: tocar una direccion cambia el banco */
 {
@@ -607,7 +607,8 @@ int a26_estado_carga(struct a26 *a, const uint8_t *b, uint32_t len)
     pon_norma(a, a->norma);
     if (a->ystart < 0 || a->ystart > A26_LINEAS - a->alto) a->ystart = 0;
     for (int i = 0; i < 2; i++) { struct a26_canal *c = &a->son[i]; c->p4 &= 0xF; c->p5 &= 0x1F; c->p9 &= 0x1FF; if (c->c31 < 0 || c->c31 > 30) c->c31 = 0; if (c->div3 < 0 || c->div3 > 2) c->div3 = 0; if (c->div < 0 || c->div > 31) c->div = 0; }
-    if (a->tipo == A26_3F || a->tipo == A26_E0) { for (int i = 0; i < 4; i++) if (a->map[i] + 1024u > a->rom_tam) a->map[i] = 0; }
+    if (a->tipo == A26_3F || a->tipo == A26_E0) { for (int i = 0; i < 4; i++) if (a->rom_tam < 1024u || a->map[i] > a->rom_tam - 1024u) a->map[i] = 0; }   /* SOMA_917 */
+    if (a->banco < 0 || a->banco > 255) a->banco = 0;                    /* SOMA_917_PARTIDAS_SEGURAS */
     bancos(a);
     return 0;
 }

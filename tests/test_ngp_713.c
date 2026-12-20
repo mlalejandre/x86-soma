@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stddef.h>                                                 /* SOMA_917: offsetof */
 #include "ngp.h"
 
 static int checks, fails;
@@ -114,6 +115,13 @@ static void cartucho(const char *ruta)
     CK(ngp_estado_carga(&G, est, t) == 0, "cargar");
     for (int i = 0; i < 5; i++) ngp_cuadro(&G);
     CK(ram(0x5030) == v && px(100, 100) == p0, "despues de cargar sigue igual");
+    {   /* SOMA_917_PARTIDAS_SEGURAS: el reloj del Z80 de la partida enorme (2^48 instrucciones por delante: un bucle sin fin) */
+        static uint8_t e2[1 << 18]; int64_t malo = (int64_t)1 << 48; int on = 1;
+        memcpy(e2, est, t); memcpy(e2 + 8 + offsetof(struct ngp, z80_t), &malo, 8); memcpy(e2 + 8 + offsetof(struct ngp, z80_on), &on, 4);
+        CK(ngp_estado_carga(&G, e2, t) == 0 && G.z80_t <= 64 && G.z80_t >= -4096, "SOMA_917: reloj del Z80 de la partida, saneado");
+        for (int i = 0; i < 2; i++) ngp_cuadro(&G);
+        CK(ngp_estado_carga(&G, est, t) == 0, "SOMA_917: y la buena otra vez");
+    }
     est[1] ^= 1; CK(ngp_estado_carga(&G, est, t) != 0, "un estado roto no se carga");
     /* la flash por la BIOS: copiar 256 bytes y borrar el bloque */
     uint32_t st; uint8_t *s = ngp_sram(&G, &st);

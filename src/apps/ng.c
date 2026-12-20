@@ -404,6 +404,7 @@ static void c_esc16(void *x, uint32_t a, uint16_t v) { ng_esc16((struct ng *)x, 
 void ng_enlaza(struct ng *n)
 {
     n->cpu.ctx = n; n->cpu.lee8 = c_lee8; n->cpu.lee16 = c_lee16; n->cpu.esc8 = c_esc8; n->cpu.esc16 = c_esc16; n->cpu.ack = 0; n->cpu.reset_ext = 0;
+    n->cpu.ti = 0; n->cpu.ti_mem = 0; n->cpu.ti_esc = 0;                 /* SOMA_917_PARTIDAS_SEGURAS: el rastreo del 896 no es de la Neo Geo; de una partida, un puntero cualquiera */
     n->z.ctx = n; n->z.lee = z_lee; n->z.esc = z_esc; n->z.ent = z_ent; n->z.sal = z_sal;
 }
 void ng_reinicia(struct ng *n)

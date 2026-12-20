@@ -29,6 +29,8 @@
 #include "ngcd.h"                                                   /* SOMA_715_NEOGEO_CD */
 #include "ngp.h"                                                    /* SOMA_713_NGP */                                                   /* SOMA_712_LYNX */                                                   /* SOMA_711_32X */
 #include "ng.h"
+#include "cpc.h"                                                    /* SOMA_917_PARTIDAS_SEGURAS */
+#include "c64.h"
 #include "md_core.h"
 #include "partitura.h"
 #include "partitura_abc.h"
@@ -48,7 +50,7 @@ int md_cabecera_ok(const uint8_t *c, uint32_t n, uint32_t tam)   /* copia de la 
 static uint64_t rng = 0x9E3779B97F4A7C15ull;
 static long iter_actual = -1;
 static uint64_t rnd(void) { rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17; return rng; }
-static void alarma(int s) { (void)s; fprintf(stderr, "fuzz_consolas: iteracion %ld: mas de 10 s (bucle sin fin?)\n", iter_actual); _exit(3); }
+static void alarma(int s) { (void)s; fprintf(stderr, "fuzz_consolas: iteracion %ld: mas de 10 s (bucle sin fin?)\n", iter_actual); _exit(3); }   /* (en barrido: desplazamiento * 8 + caso) */
 
 static uint8_t *muestra, *buf; static uint32_t nmuestra;
 static void estropea(uint8_t *b, uint32_t n, uint32_t zona_cab)
@@ -65,7 +67,7 @@ static void estropea(uint8_t *b, uint32_t n, uint32_t zona_cab)
     }
 }
 
-static struct nes NE; static struct sms SM; static struct snes SN; static struct md MD; static struct a26 AT; static struct sg SGE; static struct coleco CVE; static struct msx MXE; static struct pce PCE_E; static struct gb GBE; static struct a78 A7E; static struct ws WSE; static struct gba GBAE; static struct s32x X32; static struct lynx LXE; static struct ngp NPE; static struct ngcd NCD; static struct mcd MCDE; static struct ng NGE; static uint8_t *g_bios; static uint32_t g_nbios;   /* SOMA_692: la Neo Geo, con la BIOS de prueba */
+static struct nes NE; static struct sms SM; static struct snes SN; static struct md MD; static struct a26 AT; static struct sg SGE; static struct coleco CVE; static struct msx MXE; static struct pce PCE_E; static struct gb GBE; static struct a78 A7E; static struct ws WSE; static struct gba GBAE; static struct s32x X32; static struct lynx LXE; static struct ngp NPE; static struct ngcd NCD; static struct mcd MCDE; static struct ng NGE; static struct cpc CPE; static struct c64 C6E; static uint8_t *g_bios; static uint32_t g_nbios;   /* SOMA_692: la Neo Geo, con la BIOS de prueba */
 static uint8_t estado_bueno[12 << 20]; static uint32_t nestado;
 static int16_t sonido[8192];
 
@@ -89,6 +91,8 @@ static int carga(const char *c, uint8_t *rom, uint32_t n)
     if (!strcmp(c, "cv")) { memset(&CVE, 0, sizeof CVE); cv_pon_salida(&CVE, 48000); int r = cv_carga(&CVE, rom, n, g_bios, g_nbios, (int)(n & 2), "x.col"); CVE.destino = CVE.pantalla; return r; }   /* SOMA_704 */
     if (!strcmp(c, "sg")) { memset(&SGE, 0, sizeof SGE); sg_pon_salida(&SGE, 48000); int r = sg_carga(&SGE, rom, n, (int)(n & 2), "x.sg"); SGE.destino = SGE.pantalla; return r; }   /* SOMA_703 */
     if (!strcmp(c, "a26")) { memset(&AT, 0, sizeof AT); a26_pon_salida(&AT, 48000); int r = a26_carga(&AT, rom, n, -1, "x.a26"); AT.destino = AT.pantalla; return r; }
+    if (!strcmp(c, "cpc")) { memset(&CPE, 0, sizeof CPE); cpc_pon_salida(&CPE, 48000); int r = cpc_carga(&CPE, rom, n, g_bios, g_nbios, 0, 0, "x.sna"); CPE.destino = CPE.pantalla; return r; }   /* SOMA_917 */
+    if (!strcmp(c, "c64")) { memset(&C6E, 0, sizeof C6E); int r = c64_carga(&C6E, rom, n, g_bios, 0, 0, "x.prg"); c64_pon_salida(&C6E, 48000); C6E.destino = C6E.pantalla; return r; }   /* SOMA_917 */
     memset(&MD, 0, sizeof MD); return md_carga(&MD, rom, n, -1);
 }
 static void cuadros(const char *c, int k)
@@ -112,11 +116,15 @@ static void cuadros(const char *c, int k)
         else if (!strcmp(c, "cv")) { CVE.botones[0] = (uint8_t)(i * 13); CVE.tecla[0] = (uint8_t)(i & 15); cv_cuadro(&CVE); (void)cv_saca(&CVE, sonido, 2048); }
         else if (!strcmp(c, "sg")) { SGE.botones[0] = (uint8_t)(i * 13); SGE.botones[1] = (uint8_t)(i * 5); sg_cuadro(&SGE); (void)sg_saca(&SGE, sonido, 2048); }
         else if (!strcmp(c, "a26")) { AT.joy[0] = (uint8_t)(i * 7); AT.consola = (uint8_t)(i & 3); a26_cuadro(&AT); (void)a26_saca(&AT, sonido, 2048); }
+        else if (!strcmp(c, "cpc")) { cpc_cuadro(&CPE); (void)cpc_saca(&CPE, sonido, 2048); }   /* SOMA_917 */
+        else if (!strcmp(c, "c64")) { c64_cuadro(&C6E); (void)c64_saca(&C6E, sonido, 2048); }
         else md_cuadro(&MD);
     }
 }
 static uint32_t guarda(const char *c, uint8_t *b, uint32_t cap)
 {
+    if (!strcmp(c, "cpc")) return cpc_estado_guarda(&CPE, b, cap);       /* SOMA_917 */
+    if (!strcmp(c, "c64")) return c64_estado_guarda(&C6E, b, cap);
     if (!strcmp(c, "nes")) return nes_estado_guarda(&NE, b, cap);
     if (!strcmp(c, "sms")) return sms_estado_guarda(&SM, b, cap);
     if (!strcmp(c, "snes")) return snes_estado_guarda(&SN, b, cap);
@@ -139,6 +147,8 @@ static uint32_t guarda(const char *c, uint8_t *b, uint32_t cap)
 }
 static int carga_estado(const char *c, const uint8_t *b, uint32_t n)
 {
+    if (!strcmp(c, "cpc")) return cpc_estado_carga(&CPE, b, n);         /* SOMA_917 */
+    if (!strcmp(c, "c64")) return c64_estado_carga(&C6E, b, n);
     if (!strcmp(c, "nes")) return nes_estado_carga(&NE, b, n);
     if (!strcmp(c, "sms")) return sms_estado_carga(&SM, b, n);
     if (!strcmp(c, "snes")) return snes_estado_carga(&SN, b, n);
@@ -171,6 +181,11 @@ int main(int argc, char **argv)
 {
     if (argc < 3) { fprintf(stderr, "uso: fuzz_consolas_571 <nes|sms|snes|md|a26|ng|abc> ITERACIONES [SEMILLA] [ROM]\n"); return 2; }
     const char *c = argv[1]; long n = atol(argv[2]);
+    /* SOMA_917_PARTIDAS_SEGURAS: «barrido[:PASO[:DESDE[:HASTA]]]» en vez de ITERACIONES: en cada PASO bytes de la partida (4 por defecto)
+     * se escriben valores extremos (0, -1, 0x80000000, 0x7FFFFFFF, 0x00010000, y el byte 0xFF), se carga con la ROM buena y se
+     * juegan 2 cuadros. Encuentra el campo que la carga se cree sin mirar (un indice, un tamano, un puntero). */
+    long b_paso = 0, b_desde = 8, b_hasta = -1;
+    if (!strncmp(argv[2], "barrido", 7)) { const char *q = argv[2] + 7; b_paso = 4; if (*q == ':') { b_paso = strtol(q + 1, (char **)&q, 0); if (*q == ':') { b_desde = strtol(q + 1, (char **)&q, 0); if (*q == ':') b_hasta = strtol(q + 1, 0, 0); } } if (b_paso < 1) b_paso = 1; n = 0; }
     if (argc > 3) rng ^= (uint64_t)strtoull(argv[3], 0, 0) * 0x2545F4914F6CDD1Dull;
     signal(SIGALRM, alarma);
     if (!strcmp(c, "abc")) {
@@ -208,6 +223,24 @@ int main(int argc, char **argv)
     uint32_t cab = !strcmp(c, "nes") ? 16u : !strcmp(c, "md") ? 0x200u : !strcmp(c, "sms") ? nmuestra : nmuestra;   /* sms y snes: la cabecera va al final o en medio */
     static uint8_t est[12 << 20];
     long cargadas = 0, estados = 0;
+    if (b_paso) {                                                         /* SOMA_917_PARTIDAS_SEGURAS */
+        static const uint32_t V[5] = { 0u, 0xFFFFFFFFu, 0x80000000u, 0x7FFFFFFFu, 0x00010000u };
+        long hasta = b_hasta < 0 || b_hasta > (long)nestado ? (long)nestado : b_hasta, casos = 0;
+        for (long off = b_desde; off + 4 <= hasta; off += b_paso) {
+            for (int v = 0; v < 6; v++) {
+                iter_actual = off * 8 + v;
+                memcpy(buf, muestra, nmuestra);
+                if (carga(c, buf, nmuestra) != 0) { fprintf(stderr, "fuzz_consolas %s: la muestra no se carga\n", c); return 1; }
+                memcpy(est, estado_bueno, nestado);
+                if (v < 5) memcpy(est + off, &V[v], 4); else est[off] = 0xFF;
+                alarm(10);
+                if (carga_estado(c, est, nestado) == 0) { estados++; cuadros(c, 2); }
+                alarm(0); casos++;
+            }
+        }
+        printf("fuzz_consolas_571 %s barrido: %ld casos limpios en %ld bytes de partida (%ld partidas tocadas que se cargan)\n", c, casos, hasta - b_desde, estados);
+        return 0;
+    }
     for (long i = 0; i < n; ++i) {
         iter_actual = i;
         alarm(10);

@@ -617,6 +617,9 @@ int s32x_estado_carga(struct s32x *s, const uint8_t *b, uint32_t n)
     int64_t base = a_sh((int64_t)s->md.lineas_hechas * MCLK_LINEA);
     for (int k2 = 0; k2 < 2; k2++) { if (s->sh[k2].t < base - 100000 || s->sh[k2].t > base + 100000) s->sh[k2].t = base; sh2_sanea(&s->sh[k2]); }
     if (s->pwm_sig < base - 100000 || s->pwm_sig > base + 100000) s->pwm_sig = base;
+    s->pwm_frac = 0;                                                      /* SOMA_917_PARTIDAS_SEGURAS: lo que sobra entre dos muestras; enorme, un bucle sin fin */
+    {   int64_t lm = (int64_t)s->md.lineas_hechas * MCLK_LINEA;          /* SOMA_917: el principio de la linea, con el reloj de la 68000 */
+        if (s->linea_mclk < lm - 4 * MCLK_LINEA || s->linea_mclk > lm + 4 * MCLK_LINEA) s->linea_mclk = lm; }
     irq(s);
     return 0;
 }

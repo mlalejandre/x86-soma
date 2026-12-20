@@ -582,6 +582,7 @@ static void sub_corre(struct mcd *c, int64_t hasta_mclk)
 static void enlaza_sub(struct mcd *c)
 {
     c->sub.ctx = c; c->sub.lee8 = s_lee8; c->sub.lee16 = s_lee16; c->sub.esc8 = s_esc8; c->sub.esc16 = s_esc16; c->sub.ack = s_ack; c->sub.reset_ext = 0;
+    c->sub.ti = 0; c->sub.ti_mem = 0; c->sub.ti_esc = 0;                 /* SOMA_917_PARTIDAS_SEGURAS: sin el rastreo del 896 (de una partida, punteros cualquiera) */
 }
 
 /* ================================================================ la CPU principal: su bus (md_ext) y su BIOS */

@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stddef.h>                                                 /* SOMA_917: offsetof */
 #include "s32x.h"
 #include "emu_sis.h"
 int md_cabecera_ok(const uint8_t *c, uint32_t n, uint32_t tam);
@@ -234,6 +235,15 @@ static void prueba_32x(const char *ruta)
     CK(s32x_estado_carga(&S, est, t) == 0, "cargar");
     for (int fr = 0; fr < 5; fr++) s32x_cuadro(&S);
     CK(hash_pantalla() == h1 && rres(8) == v1, "despues de cargar sigue igual");
+    {   /* SOMA_917_PARTIDAS_SEGURAS: lo que sobra del PWM enorme en la partida (el bucle del PWM no acababa nunca) */
+        static uint8_t e2[1 << 20]; memcpy(e2, est, t);
+        uint64_t malo = ~(uint64_t)0;
+        uint32_t o = 8u + md_estado_tam() + 2u * SH2_ESTADO + (uint32_t)(offsetof(struct s32x, pwm_frac) - offsetof(struct s32x, sdram));
+        memcpy(e2 + o, &malo, 8);
+        CK(s32x_estado_carga(&S, e2, t) == 0 && S.pwm_frac == 0, "SOMA_917: el resto del PWM de la partida, a cero");
+        s32x_cuadro(&S);
+        CK(s32x_estado_carga(&S, est, t) == 0, "SOMA_917: y la buena otra vez");
+    }
     est[3] ^= 0x55; CK(s32x_estado_carga(&S, est, t) != 0, "un estado roto no se carga");
     /* reiniciar arranca otra vez */
     s32x_reinicia(&S);

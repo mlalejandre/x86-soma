@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stddef.h>                                                 /* SOMA_917: offsetof */
 #include "lynx.h"
 
 static int checks, fails;
@@ -173,6 +174,15 @@ static void cartucho(const char *ruta)
     CK(lynx_estado_carga(&L, est, t) == 0, "cargar");
     for (int i = 0; i < 5; i++) lynx_cuadro(&L);
     CK(hash_img() == h && L.ram[0xF12] == v, "despues de cargar sigue igual");
+    {   /* SOMA_917_PARTIDAS_SEGURAS: el reloj de la partida negativo o enorme (el sonido se quedaba en un bucle sin fin) */
+        static uint8_t e2[1 << 18]; int64_t malos[2] = { -1, (int64_t)1 << 48 };
+        for (int k = 0; k < 2; k++) {
+            memcpy(e2, est, t); memcpy(e2 + 8 + offsetof(struct lynx, t), &malos[k], 8);
+            CK(lynx_estado_carga(&L, e2, t) == 0 && L.t >= 0 && L.t <= ((int64_t)1 << 46), "SOMA_917: reloj de la partida, saneado");
+            for (int i = 0; i < 2; i++) lynx_cuadro(&L);
+        }
+        CK(lynx_estado_carga(&L, est, t) == 0, "SOMA_917: y la buena otra vez");
+    }
     est[0] ^= 1; CK(lynx_estado_carga(&L, est, t) != 0, "un estado roto no se carga");
     /* la pantalla girada (byte 58 de la cabecera) */
     ROM[58] = 1; memset(&L, 0, sizeof L); lynx_carga(&L, ROM, n, "/j/g.lnx");

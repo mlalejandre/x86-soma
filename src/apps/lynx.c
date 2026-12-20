@@ -451,6 +451,7 @@ int lynx_estado_carga(struct lynx *l, const uint8_t *b, uint32_t n)
     l->linea &= 0xFF; if (l->lineas_dma < 0 || l->lineas_dma > LYNX_ALTO) l->lineas_dma = 0;
     if (l->fila < 0 || l->fila > LYNX_ALTO) l->fila = LYNX_ALTO;
     l->contador &= 0x7FF;
+    if (l->t < 0 || l->t > ((int64_t)1 << 46)) l->t = 0;               /* SOMA_917_PARTIDAS_SEGURAS: negativo, o tan grande que frac = t << 16 se sale: el sonido en un bucle sin fin (2^46: unos 50 dias de juego) */
     for (int k = 0; k < 12; k++) { int64_t *u = u_ult(l, k); if (*u > l->t || *u < l->t - (int64_t)RELOJ * 8) *u = l->t; }
     if (l->despierta > l->t + RELOJ) l->despierta = l->t;
     for (int i = 0; i < 16; i++) l->rgb[i] = color(l, i);

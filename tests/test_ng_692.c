@@ -123,6 +123,15 @@ static void prueba_juego(void)
     for (int i = 0; i < 5; i++) ng_cuadro(&N);
     CK(!memcmp(img, N.pantalla, sizeof img) && ram16(&N, 0) == v5, "mismo resultado tras cargar el estado (%d %d)", ram16(&N, 0), v5);
     CK(ng_estado_carga(&N, est, t - 1) != 0, "estado corto: no");
+    {   /* SOMA_917_PARTIDAS_SEGURAS: el rastreo de la 68000 (896) viene en la partida: punteros cualquiera, que se usaban */
+        static uint8_t e2[1 << 20]; memcpy(e2, est, t);
+        memset(e2 + 8 + offsetof(struct ng, cpu) + offsetof(struct m68k, ti), 0xFF, sizeof(uint32_t *));
+        memset(e2 + 8 + offsetof(struct ng, cpu) + offsetof(struct m68k, ti_mem), 0x41, sizeof(void *));
+        memset(e2 + 8 + offsetof(struct ng, cpu) + offsetof(struct m68k, ti_esc), 0x41, sizeof(void *));
+        CK(ng_estado_carga(&N, e2, t) == 0 && !N.cpu.ti && !N.cpu.ti_mem && !N.cpu.ti_esc, "SOMA_917: los punteros del rastreo no vienen de la partida");
+        for (int i = 0; i < 2; i++) ng_cuadro(&N);
+        CK(ng_estado_carga(&N, est, t) == 0, "SOMA_917: y la buena otra vez");
+    }
     est[8 + 100] ^= 0xFF; memset(est + 8 + offsetof(struct ng, linea), 0x7F, 16); (void)ng_estado_carga(&N, est, t);
     for (int i = 0; i < 3; i++) ng_cuadro(&N);
     /* MVS: Select es una moneda */

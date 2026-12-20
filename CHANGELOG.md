@@ -6,6 +6,16 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_917_PARTIDAS_SEGURAS -->
+### Ninguna partida guardada puede tocar un puntero ni colgar la consola (917)
+- Barrido nuevo de las partidas de las 21 consolas (`make fuzz-partidas`, `tools/fuzz_partidas.py`): valores extremos en cada 4
+  bytes, cargar y jugar, con ASan y UBSan. Salieron cinco fallos y quedan arreglados:
+  - Neo Geo y Mega CD: los punteros del rastreo de la 68000 (896) venían de la partida (escribir y llamar donde dijera el archivo);
+  - Atari 2600: el límite de los bancos daba la vuelta y se leía fuera de la ROM;
+  - Lynx, Neo Geo Pocket y 32X: relojes y restos enormes que dejaban la consola en un bucle sin fin.
+- `make fuzz-archivos` prueba también el Amstrad CPC y el Commodore 64. Cada arreglo, con su partida manipulada en la prueba de
+  su consola. Detalle: `docs/PARCHE_917_PARTIDAS_SEGURAS.md`.
+
 <!-- SOMA_916_STUBS_FB -->
 ### Las funciones del framebuffer que no pintan, una vez para todas las pruebas (916)
 - `fb_damage` (que estaba copiada en 28 pruebas) y las de la pantalla de verdad y el barrido (`fb_hw_*`, `fb_get_info`,

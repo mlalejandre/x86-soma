@@ -580,6 +580,7 @@ int ngp_estado_carga(struct ngp *g, const uint8_t *b, uint32_t n)
     enlaza(g);
     if (g->linea < 0 || g->linea > 255) g->linea = 0;
     if (g->t_linea > TICS_LINEA) g->t_linea = 0;
+    if (g->z80_t > 64 || g->z80_t < -4096) g->z80_t = 0;                  /* SOMA_917_PARTIDAS_SEGURAS: unos ciclos; de una partida, 2^47 = un bucle sin fin */
     g->cpu.pc &= 0xFFFFFF;
     g->n = 0;
     return 0;

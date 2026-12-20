@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-730 documentos.
+731 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 917 | [Partidas guardadas que no pueden tocar un puntero ni colgar la consola](PARCHE_917_PARTIDAS_SEGURAS.md) |
 | 916 | [Las funciones del framebuffer que no pintan, una vez](PARCHE_916_STUBS_FB.md) |
 | 915 | [Tope para las partidas del recorrido](PARCHE_915_RECORRIDO_TOPE.md) |
 | 914 | [megadrive medir ya no marca tirones que no se ven](PARCHE_914_MEDIR_VISTOS.md) |

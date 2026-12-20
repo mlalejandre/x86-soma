@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stddef.h>                                                 /* SOMA_917: offsetof */
 #include "a26.h"
 #include "a26_paleta.h"
 #include "emu_sis.h"
@@ -154,6 +155,15 @@ static void prueba_rom(const char *ruta)
     for (int i = 0; i < 5; i++) a26_cuadro(&A);
     CK(!memcmp(img1, A.pantalla, sizeof img1) && A.ram[4] == r4, "mismo resultado tras cargar el estado");
     CK(a26_estado_carga(&A, est, t - 1) != 0, "estado corto: no");
+    {   /* SOMA_917_PARTIDAS_SEGURAS: un banco o un desplazamiento de la ROM enormes en la partida (0xFFFFFC00 + 1024 = 0 pasaba el
+         * limite) se quedan dentro de la ROM */
+        static uint8_t e2[1 << 16]; memcpy(e2, est, t);
+        uint32_t enorme = 0xFFFFFC00u; for (int i = 0; i < 4; i++) memcpy(e2 + 8 + offsetof(struct a26, map) + 4u * (uint32_t)i, &enorme, 4);
+        int bmal = 0x7FFFFFFF; memcpy(e2 + 8 + offsetof(struct a26, banco), &bmal, 4);
+        CK(a26_estado_carga(&A, e2, t) == 0 && A.map[0] + 1024u <= A.rom_tam && A.map[3] + 1024u <= A.rom_tam && A.banco >= 0 && A.banco < 256, "SOMA_917: banco y ROM de la partida, dentro");
+        for (int i = 0; i < 3; i++) a26_cuadro(&A);
+        CK(a26_estado_carga(&A, est, t) == 0, "SOMA_917: y la buena otra vez");
+    }
     est[8 + 4] ^= 0xFF; (void)a26_estado_carga(&A, est, t);       /* basura: no debe romper nada */
     for (int i = 0; i < 3; i++) a26_cuadro(&A);
     /* PAL forzada */
