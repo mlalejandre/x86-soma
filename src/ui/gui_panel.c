@@ -183,12 +183,9 @@ static void hzp_boton(struct hz_rect b, int icono, const char *t, int fuerte, in
 static void hzp_dib_cabecera(struct hz_panel *P)
 {
     struct hz_rect r = P->r;
-    int e = hz_soma_e(), f = e == HZS_TRABAJA ? hz_soma_fase() : -1;
-    hzo_mini(r.x + 34, r.y + 34, 14);
-    si_text(r.x + 62, r.y + 14, 22, "SOMA", 17, 0x00FFFFFFu, 1);
-    uint32_t c = hz_soma_col(e);
-    const char *t = e == HZS_LIBRE ? "lista para ayudarte" : hz_soma_txt(e, f);
-    si_text_fit(r.x + 62, r.y + 36, 18, t, r.w - 130, 12, c, 0);
+    /* SOMA_925_PANEL_SALUDO: arriba, el saludo (antes iba debajo del campo). El orbe, «SOMA» y «lista para ayudarte» ya estan en el
+     * boton de la barra, justo encima (921): aqui se repetian */
+    si_text_fit(r.x + 20, r.y + 16, 34, "Hola. \302\277Qu\303\251 quieres hacer?", r.w - 80, 18, 0x00FFFFFFu, 1);
     P->cerrar.x = r.x + r.w - 46; P->cerrar.y = r.y + 16; P->cerrar.w = 34; P->cerrar.h = 34;
     if (hz_dentro(P->cerrar, mouse_x, mouse_y)) fb_fill_rrect_aa(P->cerrar.x, P->cerrar.y, P->cerrar.w, P->cerrar.h, 8, 0xFF1F2C4Du);
     si_icon(SI_CLOSE, P->cerrar.x + 17, P->cerrar.y + 17, 14, 0x00AFC2E0u);
@@ -248,8 +245,7 @@ static void hzp_dib_tabs(struct hz_panel *P, int32_t y)
 static void hzp_dib_apps(struct hz_panel *P)
 {
     int32_t x = P->r.x + 18, w = P->r.w - 36, y = P->cuerpo_y;
-    si_text(x + 2, y, 30, "Hola. \302\277Qu\303\251 quieres hacer?", 18, 0x00FFFFFFu, 1);
-    y += 42;
+    y += 4;                                                  /* SOMA_925_PANEL_SALUDO: el saludo esta ya arriba */
     int32_t tw = (w - 10) / 2, th = 58;
     for (int i = 0; i < HZC_N; ++i) {
         struct hz_rect t = { x + (i % 2) * (tw + 10), y + (i / 2) * (th + 10), tw, th };

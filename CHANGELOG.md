@@ -6,6 +6,11 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_925_PANEL_SALUDO -->
+### El panel empieza con el saludo (925)
+- Fuera del panel el orbe con «SOMA / lista para ayudarte» (ya está en el botón de la barra, justo encima); en su sitio,
+  «Hola. ¿Qué quieres hacer?», y el campo y las categorías suben. Detalle: `docs/PARCHE_925_PANEL_SALUDO.md`.
+
 <!-- SOMA_924_INSTANCIAS -->
 ### Abrir más ventanas desde los docks (924)
 - En el dock de arriba, la vista previa de una aplicación termina con una tarjeta «Nueva» que abre otra ventana. En el de abajo,
