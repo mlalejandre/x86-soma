@@ -93,6 +93,7 @@ static void her_render_app_body(enum app_mode app, uint32_t wx, uint32_t wy, uin
 {
     uint8_t own_prev = acct_set_owner((uint8_t)(ACCT_APP0 + app));   /* PARCHE 089 */
     uint64_t mide_t0 = tmp_tsc();                                   /* SOMA_800_ESCRITORIO_MEDIR */
+    fb_clip_ventana((int32_t)wx, (int32_t)wy, (int32_t)ww, (int32_t)wh);   /* SOMA_947_VENTANA_RECORTADA: pinte lo que pinte, no sale de su ventana */
     fb_set_clip((int32_t)wx, (int32_t)wy, (int32_t)ww, (int32_t)wh);
 #if defined(__x86_64__)
     if (gui_rescue_inject) {                                      /* SOMA_221_RESCATE: 'escritorio rescate memoria|cuelgue' */
@@ -151,7 +152,7 @@ static void her_render_app_body(enum app_mode app, uint32_t wx, uint32_t wy, uin
     case APP_CAPTURE:       capapp_render_window(wx, wy, ww, wh, is_focused); break;     /* SOMA_179_T480S */
     default: break;
     }
-    fb_reset_clip();
+    fb_clip_ventana_quita();                                        /* SOMA_947 */
     if (g_escm.activa) escm_pinta(&g_escm, (int)app, escm_us(tmp_tsc() - mide_t0));   /* SOMA_800_ESCRITORIO_MEDIR */
     her_vl_pinta((int)app, tmp_tsc() - mide_t0);                    /* SOMA_806_VUELTA_LENTA */
     acct_set_owner(own_prev);

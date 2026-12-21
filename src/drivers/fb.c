@@ -221,6 +221,10 @@ static int clip_lim_on; static int32_t clip_lx0, clip_ly0, clip_lx1, clip_ly1;
  * dentro de un bufer propio (fb_target_begin: ahi las coordenadas no son las de la pantalla) */
 static int zona_on, zona_fallo; static int32_t zona_x0, zona_y0, zona_x1, zona_y1;
 static int tg_on;
+/* SOMA_947_VENTANA_RECORTADA: el cuerpo de la ventana que se esta pintando. Mientras esta puesto, nada de lo que dibuje la aplicacion
+ * sale de el, tampoco si quita su recorte (fb_reset_clip) o pide uno mas grande que la ventana. Es otro limite, aparte del de las
+ * tapadas y de la zona: los tres valen a la vez. Tampoco vale dentro de un bufer propio (fb_target_begin) */
+static int ven_on; static int32_t ven_x0, ven_y0, ven_x1, ven_y1;
 static int zona_tiene(int32_t x, int32_t y) { return x >= zona_x0 && x < zona_x1 && y >= zona_y0 && y < zona_y1; }
 /* SOMA_802_JUEGOTECA_PARCIAL: el recorte que se pidio, antes de meterlo en el limite. Quien guarda el recorte para devolverlo
  * despues (o apunta sus zonas de clic segun lo que se ve) usa este: asi, pintar solo un trozo de una ventana (con el limite en ese
@@ -228,7 +232,7 @@ static int zona_tiene(int32_t x, int32_t y) { return x >= zona_x0 && x < zona_x1
 static int32_t clip_rx0, clip_ry0, clip_rx1 = FB_RES_FHD_W, clip_ry1 = FB_RES_FHD_H;
 void fb_get_clip_logico(int32_t *x0, int32_t *y0, int32_t *x1, int32_t *y1)
 {
-    if (!clip_lim_on && !zona_on) { fb_get_clip(x0, y0, x1, y1); return; }   /* SOMA_807: tambien con zona */
+    if (!clip_lim_on && !zona_on && !ven_on) { fb_get_clip(x0, y0, x1, y1); return; }   /* SOMA_807: tambien con zona; SOMA_947: y en una ventana */
     if (x0) *x0 = clip_rx0;
     if (y0) *y0 = clip_ry0;
     if (x1) *x1 = clip_rx1;
@@ -249,6 +253,12 @@ static void clip_al_limite(void)
         if (clip_x1 > clip_lx1) clip_x1 = clip_lx1;
         if (clip_y1 > clip_ly1) clip_y1 = clip_ly1;
     }
+    if (ven_on && !tg_on) {                                           /* SOMA_947_VENTANA_RECORTADA */
+        if (clip_x0 < ven_x0) clip_x0 = ven_x0;
+        if (clip_y0 < ven_y0) clip_y0 = ven_y0;
+        if (clip_x1 > ven_x1) clip_x1 = ven_x1;
+        if (clip_y1 > ven_y1) clip_y1 = ven_y1;
+    }
     if (zona_on && !tg_on) {                                          /* SOMA_807 */
         if (clip_x0 < zona_x0) clip_x0 = zona_x0;
         if (clip_y0 < zona_y0) clip_y0 = zona_y0;
@@ -258,6 +268,8 @@ static void clip_al_limite(void)
     if (clip_x1 < clip_x0) clip_x1 = clip_x0;
     if (clip_y1 < clip_y0) clip_y1 = clip_y0;
 }
+void fb_clip_ventana(int32_t x, int32_t y, int32_t w, int32_t h) { ven_on = 1; ven_x0 = x; ven_y0 = y; ven_x1 = x + w; ven_y1 = y + h; fb_reset_clip(); }   /* SOMA_947 */
+void fb_clip_ventana_quita(void) { ven_on = 0; fb_reset_clip(); }
 void fb_zona(int32_t x, int32_t y, int32_t w, int32_t h) { zona_on = 1; zona_fallo = 0; zona_x0 = x; zona_y0 = y; zona_x1 = x + w; zona_y1 = y + h; fb_reset_clip(); }
 void fb_zona_quita(void) { zona_on = 0; fb_reset_clip(); }
 int  fb_zona_fallo(void) { return zona_fallo; }                       /* 1: algo no se pudo hacer solo en la zona (hay que entera) */

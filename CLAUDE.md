@@ -523,6 +523,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   `test_fop_762.c` no renombra fuera de `/a` y `/b`, como RamFS y FAT.  <!-- SOMA_941_REEMPLAZO_SEGURO -->
 - **946** en cada vuelta de un parche, `make comprueba` (segundos); antes de entregarlo, `tools/github_check.py` una vez (ya incluye
   `mac_check` y las dos arquitecturas).  <!-- SOMA_946_COMPRUEBA_CAMBIOS -->
+- **947** el cuerpo de una ventana se pinta con `fb_clip_ventana`: aunque la aplicacion llame a `fb_reset_clip` no sale de
+  ella. Lo que tenga que verse fuera (menus, etiquetas, lo que se arrastra) lo pinta el escritorio, no la aplicacion.  <!--
+  SOMA_947_VENTANA_RECORTADA -->
 - **814** un campo nuevo en `struct her_win_node` se pone a cero en `her_open_app` (`gui_fotograma.c`): la lista de ventanas se
   compacta sin borrarse y el hueco trae lo de la ventana anterior.  <!-- SOMA_814_VENTANA_LIMPIA -->
 - **815** si `escritorio latencia` culpa a «la espera del final», mira «venía de» y la última tecla o clic: es lo que atendió una

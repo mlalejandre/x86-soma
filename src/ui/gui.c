@@ -933,6 +933,7 @@ static void her_rc_khex(uint64_t v) { char b[19]; b[0] = '0'; b[1] = 'x'; for (i
 static void her_after_rescue(void)
 {
     fb_clip_sin_limite();                                   /* SOMA_519_TAPADAS: tambien quita el limite del recorte */
+    fb_clip_ventana_quita();                                /* SOMA_947_VENTANA_RECORTADA */
     her_in_refresh = 0; her_dragging = 0; her_resizing = 0;
     acct_set_owner(ACCT_DESKTOP);
     her_rescues++;

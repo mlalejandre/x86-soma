@@ -75,6 +75,8 @@ int  fb_user_exclusive(void);
 void fb_set_clip(int32_t x, int32_t y, int32_t w, int32_t h);
 void fb_reset_clip(void);
 void fb_clip_limite(int32_t x, int32_t y, int32_t w, int32_t h);   /* SOMA_519_TAPADAS: ningun recorte sale de ahi */
+void fb_clip_ventana(int32_t x, int32_t y, int32_t w, int32_t h);  /* SOMA_947_VENTANA_RECORTADA: el cuerpo de la ventana que se pinta: ni quitando el recorte se sale */
+void fb_clip_ventana_quita(void);
 void fb_clip_sin_limite(void);
 void fb_zona(int32_t x, int32_t y, int32_t w, int32_t h);   /* SOMA_807: todo el dibujo, solo dentro de ahi */
 void fb_zona_quita(void);

@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-760 documentos.
+761 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 947 | [ninguna aplicación pinta por fuera de su ventana](PARCHE_947_VENTANA_RECORTADA.md) |
 | 946 | [`make comprueba`, una vuelta de comprobaciones en segundos](PARCHE_946_COMPRUEBA_CAMBIOS.md) |
 | 945 | [los docks escondidos salen y se meten con suavidad y cuando toca](PARCHE_945_DOCKS_SUAVES.md) |
 | 944 | [los «piquitos» de la barra siempre en su sitio](PARCHE_944_PICOS_BARRA.md) |

@@ -150,6 +150,17 @@ static uint32_t pega(uint32_t t, uint32_t extra)
 /* SOMA_626: la forma de onda con raiz cuadrada (lo flojo tambien se ve): 0..255 -> 0..255 */
 static uint32_t raiz255(uint32_t v) { if (v > 255) v = 255; uint32_t x = v * 255u, r = 0; while ((r + 1) * (r + 1) <= x) r++; return r; }
 /* ---- dibujo */
+/* SOMA_947_VENTANA_RECORTADA: el recorte de un clip, dentro del de la pista (antes iba del borde de la pista a lo que midiera el clip
+ * entero: con el zoom puesto, las miniaturas se pintaban por fuera de la ventana) */
+static void recorta_en(const struct rect *en, int x, int y, int w, int h)
+{
+    int x1 = x + w, y1 = y + h;
+    if (x < en->x) x = en->x;
+    if (y < en->y) y = en->y;
+    if (x1 > en->x + en->w) x1 = en->x + en->w;
+    if (y1 > en->y + en->h) y1 = en->y + en->h;
+    fb_set_clip(x, y, x1 - x, y1 - y);                             /* (vacio: no se pinta nada) */
+}
 static void miniatura(const char *ruta, int x, int y, int w, int h)
 {
     uint32_t d; const uint32_t *m = montaje_miniatura(ruta, &d);
@@ -565,7 +576,7 @@ static void dibuja_tl(int x, int y, int w, int h)
         if (cx > R_PISTA.x + R_PISTA.w || cx + cw < R_PISTA.x) continue;
         int cy = R_PISTA.y + 4;
         fb_fill_rrect_aa(cx + 1, cy, cw - 2, th, 8, SI_CARD2);
-        fb_set_clip(cx + 2 > R_PISTA.x ? cx + 2 : R_PISTA.x, cy, cw - 4, th);
+        recorta_en(&R_PISTA, cx + 2, cy, cw - 4, th);                 /* SOMA_947 */
         if (c->tipo != MJ_VIDEO) { for (int32_t tx = cx + 2; tx < cx + cw - 2; tx += tw) miniatura(c->ruta, tx, cy, tw, th); }
         else {                                                        /* SOMA_630: la tira: cada cuadro, el instante del archivo que le toca */
             static const uint32_t PS[] = { 1000, 2000, 5000, 10000, 30000, 60000, 120000, 300000 };
