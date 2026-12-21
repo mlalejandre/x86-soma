@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-744 documentos.
+745 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 931 | [Consolas a pantalla completa de verdad (SOMA_931_CONSOLAS_COMPLETA)](PARCHE_931_CONSOLAS_COMPLETA.md) |
 | 930 | [la Grabadora con el cuadro de abrir y guardar, que ahora se mueve (SOMA_930_GRABADORA)](PARCHE_930_GRABADORA.md) |
 | 929 | [del logo de arranque al escritorio, fundido (SOMA_929_TRANSICION)](PARCHE_929_TRANSICION.md) |
 | 928 | [la rueda y el dedo, en el mismo sentido en todas las aplicaciones (SOMA_928_RUEDA_UNICA)](PARCHE_928_RUEDA_UNICA.md) |

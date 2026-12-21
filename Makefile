@@ -1578,6 +1578,7 @@ test:
 	@echo "[prueba] test_rueda_928"; python3 tests/test_rueda_928.py   # SOMA_928_RUEDA_UNICA: la rueda y el dedo como en el navegador
 	@echo "[prueba] test_transicion_929"; python3 tests/test_transicion_929.py   # SOMA_929_TRANSICION: del logo al escritorio, fundido
 	@echo "[prueba] test_grabadora_930"; python3 tests/test_grabadora_930.py   # SOMA_930_GRABADORA: la Grabadora con el cuadro comun, y el cuadro se mueve
+	@echo "[prueba] test_consolas_931"; python3 tests/test_consolas_931.py   # SOMA_931_CONSOLAS_COMPLETA: el juego a pantalla completa
 	@echo "[prueba] test_hz_catalogo_472"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_hz_catalogo_472.c -o build/tests/test_hz_catalogo_472 && ./build/tests/test_hz_catalogo_472 && python3 tests/test_hz_catalogo_472.py   # SOMA_472_HZ_CAMPO: busqueda del campo y catalogo frente al escritorio y la shell
 	@echo "[prueba] test_hz_frases_485"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_hz_frases_485.c -o build/tests/test_hz_frases_485 && ./build/tests/test_hz_frases_485   # SOMA_485_HZ_FRASES: frases que nombran una aplicacion
 	@echo "[prueba] test_hz_columnas_476"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_hz_columnas_476.c -o build/tests/test_hz_columnas_476 && ./build/tests/test_hz_columnas_476   # SOMA_476_HZ_COLUMNAS: geometria de las columnas

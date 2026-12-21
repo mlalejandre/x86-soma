@@ -26,4 +26,13 @@ int  md_es_rom(const char *nombre);               /* por la extension */
 int  md_cabecera_ok(const uint8_t *cab, uint32_t n, uint32_t tam);   /* los primeros 0x200 bytes parecen de Mega Drive (.md tambien es Markdown) */
 void md_base(const char *ruta, char *o, uint32_t cap);   /* "/usuario/roms/Sonic (W).md" -> "Sonic (W)" (para los guardados) */
 int  md_app_tactil_px(int32_t mx, int32_t my);   /* SOMA_910_TACTIL_DESLIZA: 0 = arrastrar un dedo no desplaza aqui (el juego); px por muesca */
+/* SOMA_931_CONSOLAS_COMPLETA: pantalla completa de verdad (la atiende el escritorio: src/ui/gui_md_completa.c) */
+void md_app_pide_completa(void);
+int  md_app_completa_pedida(void);              /* 1 (y la consume) si se pidio y el juego esta en marcha */
+int  md_app_en_juego(void);
+void md_app_pinta_completa(uint32_t W, uint32_t H);   /* el juego (y el menu de pausa o la guia) en toda la pantalla */
+uint32_t md_app_cuadro(void);                   /* sube con cada cuadro del juego */
+int  md_app_pausada(void);
+void md_app_completa_raton(int32_t mx, int held);
+extern int g_completa_dentro;
 #endif

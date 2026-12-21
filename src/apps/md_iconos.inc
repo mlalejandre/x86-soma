@@ -5,7 +5,7 @@
  * globo al pasar el raton (iboton y g_tip). */
 enum { I_BIBLIO, I_PLAY, I_PAUSA, I_REINICIA, I_GUARDA, I_CARGA, I_MENOS, I_MAS, I_GLOBO, I_IMAGEN, I_AJUSTA, I_PIXEL, I_SONIDO, I_MUDO,
        I_MANDO, I_TECLADO, I_CARPETA, I_BUSCA, I_BAJA, I_FOTO, I_ATRAS, I_ADELANTE, I_ESTRELLA, I_CERRAR, I_FILTRO, I_ORDEN, I_ETIQUETA,
-       I_ABRIR, I_ORDENA, I_CHIP, I_BOT3, I_BOT6, I_CREA, I_DECO, I_VISTO, I_CAJA_FIS, I_COLECCION, I_N };   /* SOMA_835: I_CAJA_FIS, un cartucho; SOMA_853: I_COLECCION, tu coleccion (dos cajas) */
+       I_ABRIR, I_ORDENA, I_CHIP, I_BOT3, I_BOT6, I_CREA, I_DECO, I_VISTO, I_CAJA_FIS, I_COLECCION, I_COMPLETA, I_N };   /* SOMA_931: I_COMPLETA, pantalla completa (dos flechas a las esquinas) */   /* SOMA_835: I_CAJA_FIS, un cartucho; SOMA_853: I_COLECCION, tu coleccion (dos cajas) */
 /* coseno y seno de 0, 15, 30... 345 grados, por 1000 */
 static const int16_t ICO_COS[24] = { 1000, 966, 866, 707, 500, 259, 0, -259, -500, -707, -866, -966, -1000, -966, -866, -707, -500, -259, 0, 259, 500, 707, 866, 966 };
 static int g_ico_x, g_ico_y, g_ico_s, g_ico_w; static uint32_t g_ico_c;
@@ -51,6 +51,8 @@ static void icono(int ico, int x, int y, int s, uint32_t col)
     case I_IMAGEN: caja(2, 4, 20, 13); L(8, 21, 16, 21); L(12, 17, 12, 21); L(6, 13, 10, 9); L(10, 9, 13, 12); L(13, 12, 15, 10); L(15, 10, 18, 13); break;
     case I_AJUSTA: { static const int8_t A[] = { 3, 8, 3, 3, 8, 3 }, B[] = { 16, 3, 21, 3, 21, 8 }, C[] = { 21, 16, 21, 21, 16, 21 }, D[] = { 8, 21, 3, 21, 3, 16 };
                      poli(A, 3, 0); poli(B, 3, 0); poli(C, 3, 0); poli(D, 3, 0); break; }
+    case I_COMPLETA: { static const int8_t A[] = { 14, 3, 21, 3, 21, 10 }, B[] = { 10, 21, 3, 21, 3, 14 };   /* SOMA_931_CONSOLAS_COMPLETA */
+                       poli(A, 3, 0); poli(B, 3, 0); L(21, 3, 14, 10); L(3, 21, 10, 14); break; }
     case I_PIXEL: for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) if ((i + j) % 2 == 0) caja(3 + i * 6, 3 + j * 6, 5, 5); break;
     case I_SONIDO: case I_MUDO: { static const int8_t P[] = { 11, 5, 6, 9, 2, 9, 2, 15, 6, 15, 11, 19 }; poli(P, 6, 1);
                      if (ico == I_SONIDO) { arco(110, 120, 50, 21, 27); arco(110, 120, 90, 21, 27); } else { L(16, 9, 22, 15); L(22, 9, 16, 15); } break; }

@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_931_CONSOLAS_COMPLETA -->
+### Consolas a pantalla completa de verdad (931)
+- Solo el juego, sin barras ni ventana: F11, el botón de la barra, doble clic en la imagen, `megadrive completa` o el jugador
+  («en pantalla completa»). El mando sigue igual, el menú de pausa sale encima, y Esc, F11 o doble clic vuelven a la ventana.
+  Prueba: `test_consolas_931`. Detalle: `docs/PARCHE_931_CONSOLAS_COMPLETA.md`.
+
 <!-- SOMA_930_GRABADORA -->
 ### La Grabadora abre y guarda con el cuadro común, y el cuadro se mueve (930)
 - Guardar pregunta dónde y con qué nombre (propone Audio y el siguiente «grab_N.wav»); Abrir (botón, O o Ctrl+O) abre cualquier

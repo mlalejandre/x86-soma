@@ -1695,6 +1695,7 @@ enum { A_ABRIR = 1, A_PAUSA, A_REINICIO, A_GUARDA, A_CARGA, A_RMENOS, A_RMAS, A_
        A_JT_DESC_EDITA, A_JT_DESC_GUARDA, A_JT_DESC_CANCELA, A_JT_DESC_RESTAURA,   /* SOMA_732_DESCRIPCION */
        A_PK_ABRE, A_PK_CANCELA, A_PK_USA, A_PK_QUITA, A_PK_ARRIBA, A_PK_LUGAR0, A_PK_LUGAR_FIN = A_PK_LUGAR0 + 5,   /* SOMA_732_CARATULA_MANUAL */
        A_PK_ROM,                                                          /* SOMA_738_ROM_DISCO */
+       A_COMPLETA,                                                        /* SOMA_931_CONSOLAS_COMPLETA */
        A_JUEGO0 = 100, A_REC0 = 200, A_MANDO0 = 300, A_ASIG0 = 320,
        A_COL_ABRE = 3200, A_COL_QUITA, A_COL_SI, A_COL_NO, A_EX_OP0 = 3210, A_EX_EXP0 = 3216, A_EX_IMP0 = 3224, A_EX_CANCELA = 3240, A_EX_MIRA, A_COL_CANCELA = 3245, A_COL_FIN = 3250,   /* SOMA_854: exportar e importar */
          /* SOMA_853_DUPLICADOS: la pagina de tu coleccion */
@@ -2158,6 +2159,7 @@ int md_app_tick(void)
         if (recien(0x40)) accion(A_RMENOS);                  /* F6 */
         if (recien(0x41)) accion(A_RMAS);                    /* F7 */
         if (recien(0x0F)) accion(A_REINICIO);                /* Tab */
+        if (recien(0x57)) md_app_pide_completa();            /* F11: SOMA_931_CONSOLAS_COMPLETA (dentro, la sale el escritorio) */
     } else { g_botones = 0; g_teclado_juego = 0; }
     for (int i = 0; i < 256; i++) g_ant[i] = (uint8_t)pulsada((uint8_t)i);
     int rs = 0;                                                          /* SOMA_743: un cuadro nuevo del juego, y nada mas */
@@ -2198,6 +2200,23 @@ static int pinta_interruptores(int x, int y, int w)
     return 40;
 }
 static void pinta_menu_pausa(int dx, int dy, int dw, int dh);        /* SOMA_727 */
+/* SOMA_931_CONSOLAS_COMPLETA: pantalla completa de verdad (solo el juego, sin barras). La pide F11, el boton de la barra, el doble
+ * clic en la imagen, `megadrive completa` o el jugador ("en pantalla completa"); la atiende el escritorio (gui_md_completa.c),
+ * que dibuja con md_app_pinta_completa. g_completa: 1 mientras se pinta asi (sin la fila de interruptores). La peticion espera
+ * hasta 15 s a que el juego este en marcha (el jugador la hace antes de cargarlo). */
+static int g_completa; static volatile uint64_t g_completa_pide;
+int g_completa_dentro;                                                   /* 1 mientras dura (el doble clic sale, no la pide) */
+static uint64_t g_clic_juego_t;                                          /* el ultimo clic que puso o quito la pausa */
+void md_app_pide_completa(void) { uint64_t t = timer_get_uptime_ms(); g_completa_pide = t ? t : 1; }
+int  md_app_en_juego(void) { return g_modo == MO_JUEGO && g_jugando; }
+int  md_app_completa_pedida(void)
+{
+    uint64_t t = g_completa_pide;
+    if (!t) return 0;
+    if (timer_get_uptime_ms() - t > 15000u) { g_completa_pide = 0; return 0; }
+    if (!md_app_en_juego() || !g_frente) return 0;
+    g_completa_pide = 0; return 1;
+}
 /* SOMA_903_MEDIR_VOLCADO: la imagen del juego en la ventana (fb_blit_scale), midiendo lo que cuesta, y avisando al volcado de que
  * este cuadro es nuevo (para contar si cae en un retrazado propio) */
 static uint32_t g_seq_pintado;
@@ -2212,8 +2231,8 @@ static void blit_juego(int dx, int dy, int dw, int dh)
 }
 static void pinta_juego(int x, int y, int w, int h)
 {
-    rect(x, y, w, h, 0x00000000u);
-    if (g_jugando) { int k = pinta_interruptores(x, y, w); y += k; h -= k; }
+    if (!g_completa) rect(x, y, w, h, 0x00000000u);                    /* SOMA_931: a pantalla completa, el fondo lo pone el escritorio */
+    if (g_jugando && !g_completa) { int k = pinta_interruptores(x, y, w); y += k; h -= k; }
     if (!g_jugando || !g_frente) {
         if (g_orden == O_CARGA || g_ocupado) {                            /* SOMA_727_MANDO_SOFA: que se vea que juego llega */
             char b[96], t[96]; md_base(g_ruta_pedida, b, sizeof b); limpia_nombre(b, t, sizeof t);
@@ -2249,6 +2268,19 @@ static void pinta_juego(int x, int y, int w, int h)
     frente_abre();
     if (g_pausa) pinta_menu_pausa(dx, dy, dw, dh);                    /* SOMA_727_MANDO_SOFA: un menu, no un cartel */
     else if (guia_activa()) pinta_guia(dx, dy, dw, dh);                 /* SOMA_747_GUIA */
+}
+/* SOMA_931_CONSOLAS_COMPLETA: lo que usa el escritorio a pantalla completa */
+void md_app_pinta_completa(uint32_t W, uint32_t H)
+{
+    md_app_init(); g_nh = 0;
+    g_completa = 1; pinta_juego(0, 0, (int)W, (int)H); g_completa = 0;
+}
+uint32_t md_app_cuadro(void) { return g_seq; }
+int md_app_pausada(void) { return g_pausa; }
+void md_app_completa_raton(int32_t mx, int held)                         /* los paddles siguen al raton tambien asi */
+{
+    if (g_paddles && g_img_w > 0) { int p = (mx - g_img_x) * 255 / g_img_w; g_paddle_pos = p < 0 ? 0 : p > 255 ? 255 : p; g_raton_fuego = held != 0; }
+    else g_raton_fuego = 0;
 }
 /* SOMA_747_GUIA: el recuadro de los controles al empezar */
 static void guia_pon(void)
@@ -2400,6 +2432,7 @@ static void pinta_barra(int x, int y, int w)
         if (nm) { char t[4]; t[0] = 0; num(t, sizeof t, nm); fb_fill_circle(rx + 30, by + 4, 7, 0x0016A34Au); txm(rx + 23, by - 3, 14, 14, t, 9, 0x00FFFFFFu, WF_BOLD); } }
     if (!S || S->seis) { rx -= 38; ibtn(rx, by, 34, g_seis ? I_BOT6 : I_BOT3, 0, g_seis ? "Mando de 6 botones (pulsa: 3)" : "Mando de 3 botones (pulsa: 6)", 0, A_SEIS, 0); }
     rx -= 38; ibtn(rx, by, 34, g_sonido ? I_SONIDO : I_MUDO, 0, g_sonido ? "Sonido (pulsa para quitarlo)" : "Sin sonido (pulsa para ponerlo)", g_sonido, A_SONIDO, 0);
+    if (g_jugando && g_modo == MO_JUEGO) { rx -= 38; ibtn(rx, by, 34, I_COMPLETA, 0, "Pantalla completa (F11)", 0, A_COMPLETA, 0); }   /* SOMA_931 */
     rx -= 38; ibtn(rx, by, 34, g_exacta ? I_PIXEL : I_AJUSTA, 0, g_exacta ? "Tama\303\261o: p\303\255xeles exactos (pulsa: ajustar)" : "Tama\303\261o: ajustar a la ventana (pulsa: p\303\255xeles exactos)", 0, A_ESCALA, 0);
     {   const char *fn = ef_nombre(g_filtro); int bw = corto ? 34 : 18 + 8 + tw(fn, 13, 0) + 24;   /* SOMA_695_FILTROS */
         rx -= bw + 4; ibtn(rx, by, bw, I_IMAGEN, corto ? 0 : fn, "Imagen: N\303\255tida, Suave, L\303\255neas, CRT, LCD o P\303\255xel art", g_filtro != 0, A_IMAGEN, 0); }
@@ -2670,6 +2703,7 @@ static void accion(int a)
     case A_RMENOS: g_ranura = (g_ranura + 9) % 10; { char m[40]; m[0] = 0; cat(m, "Ranura ", sizeof m); num(m, sizeof m, g_ranura); avisa(m); } break;
     case A_RMAS: g_ranura = (g_ranura + 1) % 10; { char m[40]; m[0] = 0; cat(m, "Ranura ", sizeof m); num(m, sizeof m, g_ranura); avisa(m); } break;
     case A_ESCALA: g_exacta = !g_exacta; break;
+    case A_COMPLETA: md_app_pide_completa(); break;                     /* SOMA_931_CONSOLAS_COMPLETA */
     case A_SONIDO: g_sonido = !g_sonido; avisa(g_sonido ? "Sonido activado." : "Sin sonido."); break;
     case A_SEIS: g_seis = !g_seis; avisa(g_seis ? "Mando de 6 botones (X Y Z con Q W E)." : "Mando de 3 botones (el de siempre)."); break;
     case A_REGION: if (S == &EMU_NG) { ng_modo_pon((g_ng_modo + 1) % 3); break; }   /* SOMA_724 */
@@ -2716,6 +2750,17 @@ int md_app_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, 
 {
     (void)wx; (void)wy; (void)ww; (void)wh;
     md_app_init(); ++g_ver;
+    {   /* SOMA_931_CONSOLAS_COMPLETA: doble clic en el juego. El primero puso la pausa y su menu, asi que el segundo se mira antes
+         * que los botones (si no, caeria en una opcion del menu): deshace la pausa y devuelve 2 (en la ventana, pantalla completa;
+         * dentro, el escritorio sale) */
+        uint64_t t = timer_get_uptime_ms(), t0 = g_clic_juego_t;
+        g_clic_juego_t = 0;
+        if (t0 && t - t0 < 500u && g_modo == MO_JUEGO && g_jugando && !g_paddles) {
+            g_pausa = !g_pausa; g_pm_sel = 0;
+            if (!g_completa_dentro) md_app_pide_completa();
+            return 2;
+        }
+    }
     for (int i = g_nh - 1; i >= 0; i--) {
         struct hit *t = &g_hit[i]; if (mx < t->x || mx >= t->x + t->w || my < t->y || my >= t->y + t->h) continue;
         if (t->tipo == H_BOTON) { if (g_foco == 6 || g_foco == 7) fis_guarda(); g_foco = 0; accion(t->val); return 0; }   /* SOMA_835: lo escrito en la fecha o el precio, antes */
@@ -2728,7 +2773,10 @@ int md_app_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, 
     if (g_foco == 3) notas_guarda();                                    /* SOMA_697 */
     if (g_foco == 6 || g_foco == 7) fis_guarda();                       /* SOMA_835_FISICO */
     g_foco = 0;
-    if (g_modo == MO_JUEGO && g_jugando && !g_paddles) g_pausa = !g_pausa;   /* un clic en el juego: pausa (con paddles, dispara) */
+    if (g_modo == MO_JUEGO && g_jugando && !g_paddles) {               /* un clic en el juego: pausa (con paddles, dispara) */
+        g_pausa = !g_pausa;
+        g_clic_juego_t = timer_get_uptime_ms(); if (!g_clic_juego_t) g_clic_juego_t = 1;   /* SOMA_931: por si llega el segundo */
+    }
     return 0;
 }
 static int g_held_ant;
@@ -2861,7 +2909,7 @@ static void abre_creador_con(const char *m) { coder_app_crear_md_pide(m, 1); gui
 int gui_turn_begin(void); void gui_turn_end(int tok);
 static int jg_turno(void) { return gui_turn_begin(); }               /* SOMA_726: lo que toca la ventana, en su turno */
 void gui_maximiza_megadrive(void);
-static void maximiza_ventana(void) { gui_maximiza_megadrive(); }   /* SOMA_729_PANTALLA_COMPLETA */
+static void maximiza_ventana(void) { gui_maximiza_megadrive(); md_app_pide_completa(); }   /* SOMA_729_PANTALLA_COMPLETA (SOMA_931: y la de verdad) */
 static void jg_turno_fin(int t) { gui_turn_end(t); }
 void gui_open_coder_file(const char *path);
 void gui_open_coder_app(void);
@@ -2924,6 +2972,10 @@ int md_cmd(const char *args, char *out, uint32_t max)
         for (int i = 0; i < g_nlib; i++) { put(out, max, &p, "  "); put(out, max, &p, g_lib[i].ruta); put(out, max, &p, "\n"); }
         put(out, max, &p, "Consolas: Mega Drive, Master System, Game Gear, NES, Super Nintendo, Atari 2600 y Neo Geo.\nUso: megadrive <rom> | megadrive ventana | megadrive pausa | megadrive medir | megadrive guarda [n] | megadrive carga [n] | megadrive para | megadrive nucleo on|off | megadrive consola reset|select|dif1|dif2|color|paddles | megadrive ficha [juego] | megadrive caratulas [descarga]\nJuegoteca: megadrive juegoteca [consola|favoritos|recientes|tengo] | megadrive busca <texto> | megadrive nota <juego> <1-10> | megadrive favorito <juego> | megadrive estado <juego> <estado> | megadrive apunta <juego>: <texto>\nDeconstructor (Game Boy, Color, GBA, Mega Drive, NES, Master System, Game Gear, Super Nintendo, PC Engine, Atari 2600, Atari 7800, SG-1000, MSX, ColecoVision, Neo Geo, WonderSwan, Lynx, 32X, Commodore 64, Amstrad CPC y Neo Geo Pocket): megadrive deconstruye <juego> | megadrive reconstruye [juego] | megadrive deconstructor\n");   /* SOMA_731 */
         return 1;
+    }
+    if (palabra(args, "completa")) {                                    /* SOMA_931_CONSOLAS_COMPLETA */
+        if (!md_app_en_juego()) { put(out, max, &p, "No hay ning\303\272n juego en marcha."); return (int)p; }
+        md_app_pide_completa(); put(out, max, &p, "megadrive: pantalla completa (Esc o F11 para salir)"); return (int)p;
     }
     if (palabra(args, "medir")) {                                       /* SOMA_759_BANCO_SNES: la primera vez empieza, la segunda informa */
         if (!g_med.activa) {
