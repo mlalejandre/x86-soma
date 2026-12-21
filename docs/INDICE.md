@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-758 documentos.
+759 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 945 | [los docks escondidos salen y se meten con suavidad y cuando toca](PARCHE_945_DOCKS_SUAVES.md) |
 | 944 | [los «piquitos» de la barra siempre en su sitio](PARCHE_944_PICOS_BARRA.md) |
 | 943 | [entrar en modo privado sin memoria ya no borra las cookies normales](PARCHE_943_PRIVADO_SEGURO.md) |
 | 942 | [las pestañas cerradas en privado no sobreviven al modo privado](PARCHE_942_PRIVADO_CERRADAS.md) |

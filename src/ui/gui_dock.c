@@ -29,6 +29,8 @@ static int dock_llamado;                             /* el raton lo ha sacado (e
 static int dock_menu_abierto;
 static int dock_vis_obj = 1, dock_vis_de = 1;        /* se tiene que ver / se veia al empezar la animacion */
 static uint64_t dock_anim_t;                         /* cuando empezo (0 = quieta) */
+static int dock_desde = 1024; static uint32_t dock_dur;   /* SOMA_945_DOCKS_SUAVES: de donde salio y cuanto dura */
+static uint64_t dock_borde;                          /* SOMA_945: cuando llego el raton al borde (0 = no esta) */
 static int dock_pulsa = DOCK_FUERA; static int32_t dock_px, dock_py;
 static uint64_t dock_suelta_t;                       /* cuando salio el raton (para esconderse sin prisas) */
 #define DOCK_ANIM_MS 180u                            /* SOMA_794_DOCK_SOLAPA: como los cajones de la barra */
@@ -118,16 +120,18 @@ static int dock_fraccion(void)
 {
     if (!dock_anim_t) return dock_vis_obj ? 1024 : 0;
     uint64_t d = timer_get_uptime_ms() - dock_anim_t;
-    if (d >= DOCK_ANIM_MS) { dock_anim_t = 0; return dock_vis_obj ? 1024 : 0; }
-    int e = hz_cj_suave(d, DOCK_ANIM_MS);                     /* sale deprisa y frena, como los cajones */
-    return dock_vis_obj ? e : 1024 - e;
+    uint32_t dur = dock_dur ? dock_dur : DOCK_ANIM_MS;
+    if (d >= dur) { dock_anim_t = 0; return dock_vis_obj ? 1024 : 0; }
+    return hz_anim_frac(dock_desde, dock_vis_obj ? 1024 : 0, hz_cj_suave(d, dur));   /* SOMA_945: sale deprisa y frena, desde donde estaba */
 }
 /* mira si tiene que cambiar; 1 = hay que repintar */
 static int dock_actualiza(void)
 {
     int v = dock_debe_verse();
     if (v == dock_vis_obj) return dock_anim_t != 0;
+    int de = dock_fraccion();                                     /* SOMA_945_DOCKS_SUAVES: sigue desde aqui */
     dock_vis_de = dock_vis_obj; dock_vis_obj = v;
+    dock_desde = de; dock_dur = hz_anim_dur(DOCK_ANIM_MS, de, v ? 1024 : 0);
     dock_anim_t = hz_mov_on ? timer_get_uptime_ms() : 0;
     if (!v) dock_hover = DOCK_FUERA;
     return 1;
@@ -491,8 +495,10 @@ static int dock_clic_derecho(int32_t mx, int32_t my, uint32_t W, uint32_t H)
 
 /* ---- el raton ---- */
 /* un clic con el izquierdo: 1 si era en el dock */
+static int dock_toque(int32_t mx, int32_t my, uint32_t W, uint32_t H);   /* SOMA_945_DOCKS_SUAVES, mas abajo */
 static int dock_clic(int32_t mx, int32_t my, uint32_t W, uint32_t H)
 {
+    if (dock_toque(mx, my, W, H)) return 1;                       /* SOMA_945: el dedo cerca del borde lo saca */
     if (dock_fraccion() < 1024) return 0;
     struct dock_g g; dock_g_actual(&g);
     int h = dock_hit(&g, dock_n, mx, my);
@@ -527,10 +533,13 @@ static int dock_mueve(int32_t mx, int32_t my, int boton, uint32_t W, uint32_t H)
         return 0;
     }
     int r = 0;
-    int dentro = dock_hit(&g, dock_n, mx, my) != DOCK_FUERA;
+    int dentro = dock_fraccion() > 0 && dock_hit(&g, dock_n, mx, my) != DOCK_FUERA;   /* SOMA_945: escondido, su sitio es de la ventana */
     int cerca = dock_llamado && dock_cerca(&g, mx, my, 24);
     int llama = dentro || cerca || dock_llama(&g, (int32_t)W, (int32_t)H, mx, my);
     uint64_t t = timer_get_uptime_ms();
+    /* SOMA_945_DOCKS_SUAVES: escondido, para sacarlo hay que quedarse un momento en el borde y sin nada agarrado */
+    if (!dock_llamado && dock_fraccion() < 1024) llama = hz_espera_borde(&dock_borde, llama && !boton, t, HZB_ESPERA_MS);
+    else dock_borde = 0;
     if (llama) { dock_suelta_t = 0; if (!dock_llamado) { dock_llamado = 1; r |= dock_actualiza(); } }
     else if (dock_llamado) {                                      /* fuera: se esconde al rato (no al primer pixel) */
         if (!dock_suelta_t) dock_suelta_t = t;
@@ -548,8 +557,24 @@ static int dock_tick(void)
     static uint64_t ult;
     uint64_t t = timer_get_uptime_ms();
     if (dock_anim_t) return 1;                                    /* animandose: cada vuelta */
-    if (t - ult < 120u) return 0;                                 /* lo demas, unas 8 veces por segundo como mucho */
+    if (t - ult < (dock_borde ? 15u : 120u)) return 0;            /* lo demas, unas 8 veces por segundo (SOMA_945: en el borde, mas) */
     ult = t;
     if (dock_llamado && dock_suelta_t && t - dock_suelta_t > 350u) { dock_llamado = 0; dock_suelta_t = 0; }
-    return dock_actualiza();
+    /* SOMA_945_DOCKS_SUAVES: tambien con el raton quieto (como la barra): lo que hay bajo el, sin esperar a que se mueva */
+    int r = 0;
+    if (!her_dragging && !her_resizing && !arr_activo() && dock_pulsa == DOCK_FUERA)
+        r = dock_mueve(g_mouse_x_s, g_mouse_y_s, mouse_left_held(), fb_get_width(), fb_get_height());
+    return dock_actualiza() | r;
+}
+/* SOMA_945_DOCKS_SUAVES: con el dedo (como la barra, 938): un toque cerca del borde, a lo ancho del dock escondido, lo saca y el
+ * toque no sigue a la ventana de debajo. 1 = consumido */
+static int dock_toque(int32_t mx, int32_t my, uint32_t W, uint32_t H)
+{
+    if (!hzb_dedo() || gui_bloqueo_activo || gui_pp_activo || W < 480u || H < 360u || dock_fraccion() >= 1024) return 0;   /* con el raton no */
+    struct dock_g g; dock_g_actual(&g);
+    if (mx < g.x - 10 || mx >= g.x + g.w + 10) return 0;
+    if (g.abajo ? my < (int32_t)H - HZB_TOQUE : my >= HZB_TOQUE) return 0;
+    dock_llamado = 1; dock_suelta_t = 0;
+    (void)dock_actualiza();
+    return 1;
 }

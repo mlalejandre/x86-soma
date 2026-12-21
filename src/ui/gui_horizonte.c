@@ -390,6 +390,9 @@ static int32_t hz_cj_suave(uint64_t t, uint32_t dur);    /* los cajones, mas aba
 static struct hz_rect hzb_base[HZB_N];                   /* el sitio de cada solapa sin esconder (de la ultima geometria) */
 static int hzb_obj[HZB_N] = { 1, 1, 1 };                 /* se tiene que ver */
 static uint64_t hzb_anim[HZB_N];                         /* cuando empezo a salir o a meterse (0 = quieta) */
+static int hzb_desde[HZB_N]; static uint32_t hzb_dur[HZB_N];   /* SOMA_945_DOCKS_SUAVES: de donde salio y cuanto dura */
+static uint64_t hzb_borde[HZB_N];                        /* SOMA_945: cuando llego el raton al borde (0 = no esta) */
+int arr_activo(void);                                    /* gui_arrastre.c (SOMA_764) */
 static int hzb_llamado[HZB_N];                           /* el raton (o el dedo) la ha sacado */
 static uint64_t hzb_suelta[HZB_N];                       /* cuando se alejo el raton */
 static uint32_t hzb_tac_marcos; static uint64_t hzb_tac_t;   /* fotogramas de la pantalla tactil ya vistos y cuando llego el ultimo */
@@ -405,9 +408,9 @@ static int hzb_fraccion(int p)
 {
     if (!hzb_anim[p]) return hzb_obj[p] ? 1024 : 0;
     uint64_t d = timer_get_uptime_ms() - hzb_anim[p];
-    if (d >= HZB_ANIM_MS) { hzb_anim[p] = 0; return hzb_obj[p] ? 1024 : 0; }
-    int e = hz_cj_suave(d, HZB_ANIM_MS);
-    return hzb_obj[p] ? e : 1024 - e;
+    uint32_t dur = hzb_dur[p] ? hzb_dur[p] : HZB_ANIM_MS;
+    if (d >= dur) { hzb_anim[p] = 0; return hzb_obj[p] ? 1024 : 0; }
+    return hz_anim_frac(hzb_desde[p], hzb_obj[p] ? 1024 : 0, hz_cj_suave(d, dur));   /* SOMA_945: desde donde estaba */
 }
 /* las solapas van encima de las ventanas (y no hay franja de la barra debajo) */
 static int hz_barra_sobre(void) { return hz_barra_auto && her_num_windows > 0 && !gui_bloqueo_activo && !gui_pp_activo; }
@@ -478,7 +481,9 @@ static int hzb_actualiza(void)
     for (int p = 0; p < HZB_N; ++p) {
         int v = !hz_barra_auto || hzb_llamado[p] || !hzb_tapada(p) || (p == HZB_ESTADO && hz_cajon_vi() >= 0);   /* con un cajon abierto, se ve de donde sale */
         if (v == hzb_obj[p]) { if (hzb_anim[p]) r = 1; continue; }
-        hzb_obj[p] = v; hzb_anim[p] = hz_mov_on ? timer_get_uptime_ms() : 0;
+        int de = hzb_fraccion(p);                                    /* SOMA_945_DOCKS_SUAVES: sigue desde aqui */
+        hzb_obj[p] = v; hzb_desde[p] = de; hzb_dur[p] = hz_anim_dur(HZB_ANIM_MS, de, v ? 1024 : 0);
+        hzb_anim[p] = hz_mov_on ? timer_get_uptime_ms() : 0;
         r = 1;
     }
     return r;
@@ -493,6 +498,9 @@ static int hz_barra_mueve(int32_t mx, int32_t my, uint32_t W, uint32_t H)
     for (int p = 0; p < HZB_N; ++p) {
         struct hz_rect b = hzb_base[p];
         int llama = hz_pieza_llama(b, H, mx, my) || (hzb_llamado[p] && hz_pieza_cerca(b, H, mx, my, 24));
+        /* SOMA_945_DOCKS_SUAVES: para sacarla, quedarse un momento en el borde y sin nada agarrado (se arrastra algo de una ventana) */
+        if (!hzb_llamado[p]) llama = hz_espera_borde(&hzb_borde[p], llama && !mouse_left_held(), t, HZB_ESPERA_MS);
+        else hzb_borde[p] = 0;
         if (llama) { hzb_suelta[p] = 0; if (!hzb_llamado[p]) { hzb_llamado[p] = 1; r = 1; } }
         else if (hzb_llamado[p]) {                                   /* fuera: se mete al rato (no al primer pixel) */
             if (!hzb_suelta[p]) hzb_suelta[p] = t;
@@ -523,11 +531,16 @@ static int hz_barra_tick(void)
     uint64_t t = timer_get_uptime_ms();
     (void)hzb_dedo();                                             /* cuando llego el ultimo fotograma del dedo */
     for (int p = 0; p < HZB_N; ++p) if (hzb_anim[p]) return 1;  /* animandose: cada vuelta */
-    if (t - ult < 120u) return 0;                                 /* lo demas, unas 8 veces por segundo como mucho */
+    int espera = 0; for (int p = 0; p < HZB_N; ++p) if (hzb_borde[p]) espera = 1;   /* SOMA_945: en el borde: cada vuelta */
+    if (t - ult < (espera ? 15u : 120u)) return 0;                /* lo demas, unas 8 veces por segundo como mucho */
     ult = t;
     for (int p = 0; p < HZB_N; ++p) if (hzb_llamado[p] && hzb_suelta[p] && t - hzb_suelta[p] > 350u) { hzb_llamado[p] = 0; hzb_suelta[p] = 0; }
     { struct hz_barra_g g; hz_geom_actual(fb_get_width(), fb_get_height(), &g); }   /* el sitio de las solapas (las fichas cambian) */
-    return hzb_actualiza();
+    /* SOMA_945_DOCKS_SUAVES: a prueba de fallos, se mira tambien donde esta el raton aunque no se mueva (una ventana que se abre o
+     * se cierra debajo, el raton que llega al borde y se para): sin esto una solapa podia quedarse fuera o no salir hasta moverlo */
+    int r = 0;
+    if (!her_dragging && !her_resizing && !arr_activo()) r = hz_barra_mueve(g_mouse_x_s, g_mouse_y_s, fb_get_width(), fb_get_height());
+    return hzb_actualiza() | r;
 }
 /* SOMA_801/802: lo que la barra dibuja encima de la ventana w: una solapa a la vista (con sus curvas; y debajo su rotulo, si lo hay)
  * o, escondida, su pestana. Con margen, como dock_pisa: equivocarse solo cuesta un latido completo */

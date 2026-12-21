@@ -126,6 +126,31 @@ static inline int hz_pieza_tapa(struct hz_rect p, struct hz_rect r)
 {
     return p.w > 0 && r.x < p.x + p.w && r.x + r.w > p.x && r.y < p.y + p.h && r.y + r.h > p.y;
 }
+/* SOMA_945_DOCKS_SUAVES: una solapa (o el dock) que se da la vuelta a medio salir o a medio meterse sigue DESDE donde estaba, no
+ * desde el principio (antes daba un salto: medio fuera, de golpe escondida, y vuelta a salir). de y a: fraccion al empezar y la de
+ * destino (0..1024); e: lo que va de animacion (0..1024, ya suavizado). La duracion, la parte que le queda del recorrido entero. */
+static inline int hz_anim_frac(int de, int a, int e)
+{
+    if (e <= 0) return de;
+    if (e >= 1024) return a;
+    return de + (a - de) * e / 1024;
+}
+static inline uint32_t hz_anim_dur(uint32_t total, int de, int a)
+{
+    int d = a > de ? a - de : de - a;
+    uint32_t r = total * (uint32_t)d / 1024u;
+    return r < 40u ? 40u : r;
+}
+/* SOMA_945_DOCKS_SUAVES: el raton tiene que quedarse un momento en el borde (HZB_ESPERA_MS) para sacar una solapa o el dock: al ir
+ * deprisa a la esquina a cerrar una ventana maximizada, su boton esta justo debajo y la solapa se lo tapaba. *desde: cuando llego
+ * al borde (0 = no esta). 1 = ya */
+#define HZB_ESPERA_MS 140u
+static inline int hz_espera_borde(uint64_t *desde, int en_borde, uint64_t t, uint32_t ms)
+{
+    if (!en_borde) { *desde = 0; return 0; }
+    if (!*desde) *desde = t ? t : 1;
+    return t >= *desde && t - *desde >= ms;
+}
 /* cuanto se corre hacia el borde una solapa de alto h que se ve en la fraccion f (0..1024): 0 a la vista; escondida, del todo
  * fuera de la pantalla (con las curvas de su union) */
 static inline int32_t hz_pieza_corre(int32_t h, int f)

@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_945_DOCKS_SUAVES -->
+### Los docks escondidos salen y se meten con suavidad y cuando toca (945)
+- Al volver el ratón a medio camino, la barra y el dock siguen desde donde estaban, sin saltos.
+- Hay que quedarse un momento en el borde para sacarlos: ya no tapan el botón de cerrar de una ventana maximizada ni salen al
+  pasar cerca o al arrastrar algo. También responden con el ratón quieto, y el dock sale con el dedo.
+- Pruebas: `test_docks_suaves_945` (C y Python). Detalle: `docs/PARCHE_945_DOCKS_SUAVES.md`.
+
 <!-- SOMA_944_PICOS_BARRA -->
 ### Los «piquitos» de la barra siempre en su sitio (944)
 - Las curvas de abajo del botón de SOMA y de la barra del reloj desaparecían cuando el escritorio ponía la barra guardada (que es
