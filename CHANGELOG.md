@@ -6,6 +6,16 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_937_GITHUB_VERDE -->
+### Las pruebas del anfitrión de GitHub, otra vez en verde (937)
+- Desde el 863, GitHub salía en rojo en las pruebas del anfitrión (`make ci`); compilar y arrancar iban bien. En el Mac,
+  `test_arc_460` pedía al `7z` de allí una contraseña con «ñ» que no convierte como el de Linux: ahora 7-Zip tiene que leer
+  siempre nuestro AES con una clave ASCII, y la de la «ñ» se le pasa en UTF-8 (en el Mac, si aun así falla, es un aviso). Con
+  gcc 15, `test_ayuda_maquina_294` no compilaba (`fb_damage` sin declarar). `test_stubs_fb_916` dice por qué falla (en el 926
+  salía «0 fallos» con error). Nuevo `tools/pruebas_sintaxis.py`: compila las 414 órdenes de las pruebas con gcc 15 en menos
+  de un minuto, y `github_check.py` lo pasa en cada parche. Prueba: `test_github_verde_937`. Detalle:
+  `docs/PARCHE_937_GITHUB_VERDE.md`.
+
 <!-- SOMA_936_CACHE_ATOMICA -->
 ### La cache de las pruebas no sirve ejecutables vacios (936)
 - Las cuatro pruebas de vídeo hacen el mismo ejecutable; en paralelo, `tools/cc_cache.py` podía guardar uno vacío (el que la otra

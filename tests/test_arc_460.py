@@ -227,8 +227,20 @@ if pyzipper:
         got = {zi.filename: (None if zi.is_dir() else z.read(zi)) for zi in z.infolist()}
         ck(got == ORIG, "pyzipper lee nuestro AES-256")
 if hay("7z"):
-    t = subprocess.run(["7z", "t", "-pClave ñ 123", p], capture_output=True, text=True)
-    ck(t.returncode == 0, "7z prueba nuestro AES")
+    # SOMA_937_GITHUB_VERDE: el 7z del Mac de GitHub rechazaba la clave con "ñ" (no la pasa a UTF-8 como el 7-Zip de Linux).
+    # Siempre: 7z lee nuestro AES con una clave ASCII. Con la "ñ" se le da un entorno UTF-8; si aun asi falla, solo en el Mac
+    # es un aviso (es como ese 7z convierte la clave, no nuestro cifrado: en Linux el mismo archivo pasa y se exige).
+    utf8 = dict(os.environ, LC_ALL="en_US.UTF-8" if sys.platform == "darwin" else "C.UTF-8")
+    pa = os.path.join(d, "nuestro_aes_ascii.zip")
+    q = run("crea", "zip", pa, 6, "Clave n 123", src, "texto.txt")
+    ck(q.returncode == 0, "crea zip con AES y clave ASCII")
+    t = subprocess.run(["7z", "t", "-pClave n 123", pa], capture_output=True, text=True, env=utf8)
+    ck(t.returncode == 0, "7z prueba nuestro AES (clave ASCII): " + (t.stdout + t.stderr)[-300:])
+    t = subprocess.run(["7z", "t", "-pClave ñ 123", p], capture_output=True, text=True, env=utf8)
+    if t.returncode != 0 and sys.platform == "darwin":
+        print("AVISO: el 7z de este Mac no acepta la clave con \u00f1 (como convierte la clave; con clave ASCII si lee nuestro AES)")
+    else:
+        ck(t.returncode == 0, "7z prueba nuestro AES (clave con \u00f1): " + (t.stdout + t.stderr)[-300:])
 for fmt, modo in (("tar", "r:"), ("tgz", "r:gz")):
     p = os.path.join(d, "nuestro." + fmt)
     q = run("crea", fmt, p, 6, "-", src, *tops)

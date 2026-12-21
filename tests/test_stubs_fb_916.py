@@ -23,5 +23,11 @@ for t in pruebas:
     for n in nombres:
         if re.search(r"^[a-z_0-9 \*]+?\b" + n + r"\([^;]*\)\s*\{", s, re.M):
             print("  FALLO: %s define %s otra vez (ya esta en tests/stubs_fb_nada.c)" % (t, n)); fallos += 1
+# SOMA_937_GITHUB_VERDE: los minimos tambien se dicen (en el 926 salia "0 fallos" y la prueba fallaba sin decir por que)
+if len(nombres) < 8:
+    print("  FALLO: solo %d funciones en stubs_fb_nada.c (minimo 8): la busqueda de nombres no las encuentra" % len(nombres)); fallos += 1
+if len(pruebas) < 28:
+    print("  FALLO: solo %d lineas del Makefile enlazan tests/stubs_fb_nada.c con su prueba (minimo 28): la busqueda no las encuentra"
+          % len(pruebas)); fallos += 1
 print("test_stubs_fb_916: %d funciones en stubs_fb_nada.c, %d pruebas lo enlazan, %d fallos" % (len(nombres), len(pruebas), fallos))
-sys.exit(1 if fallos or len(nombres) < 8 or len(pruebas) < 28 else 0)
+sys.exit(1 if fallos else 0)

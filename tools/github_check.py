@@ -153,6 +153,9 @@ def main():
         # SOMA_933_COPIAS_QUIETAS: todos los pasos con WERROR=1. El Makefile reescribe build/<arch>/.cflags al leerse, sea cual sea
         # el objetivo; size-check y boot-smoke sin WERROR=1 lo cambiaban y la vez siguiente cada compilador recompilaba x86_64 y
         # aarch64 enteros (unos 26 de los ~40 min).
+        if comp == "gcc15":                                   # SOMA_937_GITHUB_VERDE: lo que gcc 15 no perdona en las pruebas (< 1 min)
+            I.paso(comp, "pruebas del anfitrion compiladas con gcc 15 (tools/pruebas_sintaxis.py)",
+                   f"{sys.executable} tools/pruebas_sintaxis.py", d, path, 1800, escanear=False)
         okx = I.paso(comp, "x86_64 WERROR=1", f"{mk} ARCH=x86_64 WERROR=1", d, path)
         oka = I.paso(comp, "aarch64 WERROR=1", f"{mk} ARCH=aarch64 WERROR=1", d, path)
         if okx:
