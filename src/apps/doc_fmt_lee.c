@@ -676,7 +676,10 @@ static int lee_docx(struct dc_doc *d, const uint8_t *s, uint32_t n, char *err, u
 /* ---------------------------------------------------------------- ODT */
 #define OST_MAX 1024
 struct ost { char nom[48]; char padre[48]; struct dc_atr a; struct dc_pfmt pf; uint8_t alin, lista, comun; int8_t estilo; char maestra[48]; int32_t num_pag; int32_t ancho_col; uint32_t fondo_celda; uint8_t bordes; };   /* SOMA_444_TABLAS: columna y celda */   /* SOMA_440_PAGINA: pagina maestra y numero (-1 = no lo dice) */   /* SOMA_439_PARRAFO: pf, con las tabulaciones desde la sangria */   /* SOMA_431_FORMATO: a = formato de letra */   /* comun: de styles.xml */   /* lista: 1 viñetas, 2 numerada */
-struct odt { struct ost *e; uint32_t n; const uint8_t *zip; uint32_t nzip; struct dc_marca *mar; uint32_t nmar; int tabs_margen; };   /* tabs_margen: SOMA_456_INDICE, ver lee_odt */   /* SOMA_445_IMAGENES: el ZIP, para Pictures/; SOMA_456_INDICE: las marcas */
+struct odt_an { char nom[64]; int k; struct dc_pos a; int cerrado; };   /* SOMA_935_ODT_COMENTARIOS: cada office:annotation del cuerpo */
+#define ODT_AN_MAX 2000u
+struct odt { struct ost *e; uint32_t n; const uint8_t *zip; uint32_t nzip; struct dc_marca *mar; uint32_t nmar; int tabs_margen;
+             struct odt_an *an; uint32_t nan; };   /* tabs_margen: SOMA_456_INDICE, ver lee_odt */   /* SOMA_445_IMAGENES: el ZIP, para Pictures/; SOMA_456_INDICE: las marcas */
 static struct ost *ost_busca(struct odt *o, const char *nom) { for (uint32_t i = 0; i < o->n; i++) if (igual(o->e[i].nom, nom)) return &o->e[i]; return 0; }
 static int odt_estilo_nombre(const char *v)
 {
@@ -857,6 +860,34 @@ static void odt_parrafos(struct dc_doc *d, struct odt *o, const char *xml, uint3
         if (!en_cuerpo) { if (igual(g, "text") && !x.cierra && !x.vacia) en_cuerpo = 1; continue; }
         if (cuerpo && igual(g, "text") && x.cierra) break;
         int sv = fr_dentro && (igual(g, "title") || igual(g, "desc"));  /* SOMA_445_IMAGENES: el titulo y la descripcion de un marco */
+        if (cuerpo && o->an && en_p && !salta && !campo && igual(g, "annotation") && !x.cierra && !x.vacia) {   /* SOMA_935_ODT_COMENTARIOS */
+            char au[DC_COM_AUTOR], fe[40], nom[64], rs[8], *tx = (char *)hj_alloc(DC_COM_TXT + 1), *w = (char *)hj_alloc(DC_COM_TXT + 1);
+            uint32_t nt = 0, pars = 0, fin = 0; int prof = 1; au[0] = fe[0] = 0;
+            if (!xr_attr(&x, "name", nom, sizeof nom)) nom[0] = 0;
+            int hecho = xr_attr(&x, "resolved", rs, sizeof rs) && igual(rs, "true");
+            struct xr y = x;
+            while (xr_sig(&y)) {
+                if (igual(y.tag, "annotation") && !y.vacia) { prof += y.cierra ? -1 : 1; if (!prof) { fin = y.p; break; } continue; }
+                if (y.cierra || y.vacia) continue;
+                if (igual(y.tag, "creator")) (void)xr_texto(&y, "creator", au, sizeof au);
+                else if (igual(y.tag, "date")) (void)xr_texto(&y, "date", fe, sizeof fe);
+                else if (igual(y.tag, "p") && tx && w) { uint32_t m = xr_texto(&y, "p", w, DC_COM_TXT); if (pars++ && nt < DC_COM_TXT) tx[nt++] = '\n'; for (uint32_t q = 0; q < m && nt < DC_COM_TXT; q++) tx[nt++] = w[q]; }
+            }
+            if (tx && o->nan < ODT_AN_MAX) {
+                int k = dc_com_nuevo(d, tx, nt, au, fe);
+                if (k >= 0) { struct odt_an *n_ = &o->an[o->nan++]; d->com[k].hecho = (uint8_t)hecho; cpy(n_->nom, sizeof n_->nom, nom); n_->k = k; n_->a = dc_fin(d); n_->cerrado = 0; }
+            }
+            if (tx) hj_free(tx);
+            if (w) hj_free(w);
+            x.p = fin ? fin : x.n;
+            continue;
+        }
+        if (cuerpo && o->an && igual(g, "annotation-end") && !x.cierra) {   /* SOMA_935: donde acaba el suyo */
+            char nom[64];
+            if (xr_attr(&x, "name", nom, sizeof nom) && nom[0])
+                for (uint32_t z = o->nan; z-- > 0; ) if (!o->an[z].cerrado && igual(o->an[z].nom, nom)) { dc_com_pon(d, o->an[z].a, dc_fin(d), o->an[z].k); o->an[z].cerrado = 1; break; }
+            continue;
+        }
         if (cuerpo && en_p && !salta && !campo && igual(g, "note") && !x.cierra && !x.vacia) {   /* SOMA_459_NOTAS: la nota, con su texto (text:note-body) */
             int k = dc_nota_nueva(d);
             struct xr y = x; uint32_t bi = 0, bf = 0, fin = 0; int prof = 1;
@@ -1079,7 +1110,16 @@ static int lee_odt(struct dc_doc *d, const uint8_t *s, uint32_t n, char *err, ui
     odt_estilos(&o, (const char *)xml, len, 0);
     const char *maestra = 0; int32_t num_pag = -1;
     o.mar = (struct dc_marca *)hj_alloc(512u * (uint32_t)sizeof *o.mar); o.nmar = 0;   /* SOMA_456_INDICE */
+    o.an = (struct odt_an *)hj_alloc(ODT_AN_MAX * (uint32_t)sizeof *o.an); o.nan = 0;   /* SOMA_935_ODT_COMENTARIOS */
     odt_parrafos(d, &o, (const char *)xml, 0, len, 1, t, &maestra, &num_pag);
+    for (uint32_t z = 0; o.an && z < o.nan; z++) {                    /* SOMA_935: uno sin fin (un punto): la palabra de detras o la de delante */
+        if (o.an[z].cerrado) continue;
+        struct dc_pos a = dc_ajusta(d, o.an[z].a), b = a; const struct dc_par *p = &d->p[a.p];
+        while (b.o < p->n && p->t[b.o] != ' ' && p->t[b.o] != '\t') b.o++;
+        if (b.o == a.o) { while (a.o > 0 && p->t[a.o - 1] == ' ') a.o--; b = a; while (a.o > 0 && p->t[a.o - 1] != ' ' && p->t[a.o - 1] != '\t') a.o--; }
+        if (b.o > a.o) dc_com_pon(d, dc_ajusta(d, a), dc_ajusta(d, b), o.an[z].k);
+    }
+    if (o.an) { hj_free(o.an); o.an = 0; }
     if (o.mar) { dc_marcas_resuelve(d, o.mar, o.nmar); hj_free(o.mar); o.mar = 0; }
     /* SOMA_440_PAGINA: la pagina: la maestra del primer parrafo (si tiene otra siguiente, es la de la primera pagina) o "Standard" */
     struct opag *pg = sty ? (struct opag *)hj_alloc((uint32_t)sizeof *pg) : 0;

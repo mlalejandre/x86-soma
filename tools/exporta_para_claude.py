@@ -127,7 +127,8 @@ TEMAS = {
     "textos": (["src/apps/doc.[ch]", "src/apps/doc_*.[ch]", "src/apps/oficina.[ch]", "src/agent/shell_textos.c", "tests/*doc*_368*", "tests/*textos_368*",
                 "tests/*oficina_369*", "tests/*doc*_431*", "tests/*doc*_439*", "tests/*doc*_440*", "tests/*doc*_444*", "tests/*doc*_445*", "tests/stubs_textos/*", "docs/PARCHE_368_PROCESADOR.md", "docs/PARCHE_369_OFICINA.md", "docs/PARCHE_431_FORMATO.md", "docs/PARCHE_439_PARRAFO.md",
                 "docs/PARCHE_440_PAGINA.md", "docs/PARCHE_444_TABLAS.md", "docs/PARCHE_445_IMAGENES.md",
-                "docs/PARCHE_934_COMENTARIOS.md", "tests/test_comentarios_934.c"],   # SOMA_934_COMENTARIOS
+                "docs/PARCHE_934_COMENTARIOS.md", "tests/test_comentarios_934.c",
+                "docs/PARCHE_935_ODT_COMENTARIOS.md", "tests/test_odt_comentarios_935.c"],   # SOMA_934_COMENTARIOS
                "el Procesador de textos y la oficina con IA"),
     "ssh": (["src/apps/ssh_*.[ch]", "src/apps/vt_core.[ch]", "src/net/ssh_proto.[ch]", "src/core/ssh_abi.h", "src/agent/shell_ssh.c", "tests/*ssh*_370*",
              "tests/test_vt_370.c", "docs/PARCHE_370_SSH.md"],

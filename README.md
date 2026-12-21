@@ -929,6 +929,7 @@ Consolas a pantalla completa de verdad: solo el juego, con F11, un botón o dobl
 Recientes en el cuadro de abrir y guardar: lo último abierto o guardado, en cualquier aplicación (932); ver `docs/PARCHE_932_RECIENTES.md`.  <!-- SOMA_932_RECIENTES -->
 github_check ya no recompila todo en cada ejecución: de ~40 min a unos pocos sin cambios (933); ver `docs/PARCHE_933_COPIAS_QUIETAS.md`.  <!-- SOMA_933_COPIAS_QUIETAS -->
 Comentarios en el Procesador de textos, como en Word (934); ver `docs/PARCHE_934_COMENTARIOS.md`.  <!-- SOMA_934_COMENTARIOS -->
+Los comentarios también en ODT, como LibreOffice (935); ver `docs/PARCHE_935_ODT_COMENTARIOS.md`.  <!-- SOMA_935_ODT_COMENTARIOS -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

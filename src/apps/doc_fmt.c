@@ -625,6 +625,23 @@ static int g_odt_nota;                                              /* SOMA_459_
 static struct odt_q *g_odt_qn; static uint32_t g_odt_n, g_odt_nn;  /* los de cada nota (por orden), la ultima escrita y cuantas */
 static void pre_nota(char *pn, uint32_t k) { uint32_t z = 0; char t2[12]; int m = 0; pn[z++] = 'N'; do { t2[m++] = (char)('0' + k % 10); k /= 10; } while (k); while (m) pn[z++] = t2[--m]; pn[z++] = '_'; pn[z] = 0; }
 static void odt_cuerpo(struct gb *b, const struct dc_doc *d, const char *pre, const struct odt_q *q, int pm);
+/* SOMA_935_ODT_COMENTARIOS: un comentario en ODT es <office:annotation office:name> (con dc:creator, dc:date y sus text:p) donde
+ * empieza el tramo y <office:annotation-end office:name/> donde acaba; resuelto, loext:resolved="true" (LibreOffice). g_odt_com: el
+ * abierto (numero + 1), que puede seguir en el parrafo siguiente */
+static uint32_t g_odt_com;
+static void odt_com_nombre(struct gb *b, uint32_t k) { gb_s(b, "__Annotation__"); gb_n(b, k); }
+static void odt_com_abre(struct gb *b, const struct dc_doc *d, uint32_t c)
+{
+    const struct dc_com *m = &d->com[c - 1];
+    gb_s(b, "<office:annotation office:name=\""); odt_com_nombre(b, c - 1); gb_s(b, m->hecho ? "\" loext:resolved=\"true\">" : "\">");
+    gb_s(b, "<dc:creator>"); gb_esc(b, m->autor[0] ? m->autor : "SOMA"); gb_s(b, "</dc:creator>");
+    if (m->fecha[0]) { char f[24]; uint32_t k = 0; while (m->fecha[k] && m->fecha[k] != 'Z' && k < sizeof f - 1) { f[k] = m->fecha[k]; k++; } f[k] = 0; gb_s(b, "<dc:date>"); gb_esc(b, f); gb_s(b, "</dc:date>"); }
+    uint32_t a = 0;
+    do { uint32_t e = a; while (e < m->n && m->t[e] != '\n') e++; gb_s(b, "<text:p>"); esc_n(b, m->t + a, e - a); gb_s(b, "</text:p>"); a = e + 1; } while (a <= m->n && !b->err);
+    gb_s(b, "</office:annotation>");
+    g_odt_com = c;
+}
+static void odt_com_cierra(struct gb *b) { if (!g_odt_com) return; gb_s(b, "<office:annotation-end office:name=\""); odt_com_nombre(b, g_odt_com - 1); gb_s(b, "\"/>"); g_odt_com = 0; }
 static void odt_par(struct gb *b, const struct dc_doc *d, const struct dc_par *p, uint32_t q, const char *pre, int pm)
 {
     int h = p->estilo == DCE_T1 ? 1 : p->estilo == DCE_T2 ? 2 : p->estilo == DCE_T3 ? 3 : 0;
@@ -638,6 +655,14 @@ static void odt_par(struct gb *b, const struct dc_doc *d, const struct dc_par *p
     int esp = 1; uint16_t ve = 0;
     for (uint32_t i = 0; i <= p->n; ) {
         uint16_t e = i < p->n ? dc_atr_de(d, p->f[i])->enl : 0;    /* SOMA_455_VINCULOS: <text:a> alrededor de sus tramos */
+        if (d->ncom && i < p->n) {                                       /* SOMA_935_ODT_COMENTARIOS: empieza o acaba uno */
+            uint32_t c = dc_atr_de(d, p->f[i])->com; if (c > d->ncom) c = 0;
+            if (c != g_odt_com) { if (ve) { gb_s(b, "</text:a>"); ve = 0; } odt_com_cierra(b); if (c) odt_com_abre(b, d, c); }
+        }
+        if (d->ncom && i == p->n && g_odt_com) {                         /* se cierra si el parrafo siguiente no sigue con el */
+            const struct dc_par *sg = p + 1 < d->p + d->np ? p + 1 : 0;
+            if (!(sg && sg->n && dc_atr_de(d, sg->f[0])->com == g_odt_com)) { if (ve) { gb_s(b, "</text:a>"); ve = 0; } odt_com_cierra(b); }
+        }
         if (e != ve) {
             if (ve) gb_s(b, "</text:a>");
             if (e && dc_url(e)[0] == '#') { char nm[16]; dc_ancla_nombre(dc_url(e), nm); gb_s(b, "<text:a xlink:type=\"simple\" xlink:href=\"#"); gb_s(b, nm); gb_s(b, "\" text:style-name=\"Index_20_Link\">"); }   /* SOMA_456_INDICE */
@@ -867,10 +892,11 @@ uint8_t *dc_escribe_odt(const struct dc_doc *d, const char *titulo, uint32_t *no
 #define FUENTES_ODT "<office:font-face-decls><style:font-face style:name=\"Liberation Sans\" svg:font-family=\"&apos;Liberation Sans&apos;\" style:font-family-generic=\"swiss\" style:font-pitch=\"variable\"/>" \
     "<style:font-face style:name=\"Liberation Serif\" svg:font-family=\"&apos;Liberation Serif&apos;\" style:font-family-generic=\"roman\" style:font-pitch=\"variable\"/>" \
     "<style:font-face style:name=\"Liberation Mono\" svg:font-family=\"&apos;Liberation Mono&apos;\" style:font-family-generic=\"modern\" style:font-pitch=\"fixed\"/>" FUENTES_ODT_X "</office:font-face-decls>"
-#define NS " xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" office:version=\"1.2\""
+#define NS " xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" office:version=\"1.2\""
     if (!mal) {
         gb_s(&b, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-content" NS ">" FUENTES_ODT "<office:automatic-styles>");
         if (odt_auto(&b, d, "", &q, pm && d->p[0].tabla ? (primera ? "First_20_Page" : "Standard") : 0, g.inicio)) mal = 1;   /* SOMA_444_TABLAS: si empieza con una tabla, la abre ella */
+        g_odt_com = 0;                                                     /* SOMA_935_ODT_COMENTARIOS */
         g_odt_nn = dc_notas_hay(d); g_odt_n = 0; g_odt_qn = 0;            /* SOMA_459_NOTAS: los estilos de cada nota, N<k>_... */
         if (!mal && g_odt_nn) {
             g_odt_qn = (struct odt_q *)hj_alloc(g_odt_nn * (uint32_t)sizeof *g_odt_qn);

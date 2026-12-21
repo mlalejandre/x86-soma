@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_935_ODT_COMENTARIOS -->
+### Los comentarios también en ODT (935)
+- Los del Procesador de textos (934) se guardan y se leen en `.odt` como LibreOffice: `office:annotation` (autor, fecha y texto)
+  donde empieza el tramo, `office:annotation-end` donde acaba y, si está resuelto, `loext:resolved`. Los de un punto (sin fin)
+  van sobre la palabra de detrás. Prueba: `test_odt_comentarios_935`. Detalle: `docs/PARCHE_935_ODT_COMENTARIOS.md`.
+
 <!-- SOMA_934_COMENTARIOS -->
 ### Comentarios en el Procesador de textos (934)
 - Se elige el texto y **Comentario** (o el botón derecho): lo comentado en amarillo y, a la derecha de la página, un globo a su

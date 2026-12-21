@@ -34,7 +34,7 @@ notas ya estaban (459); este parche trae los **comentarios**, como en Word y Lib
   `w:commentReference`; el texto en `word/comments.xml` (cada línea, un párrafo; autor y fecha) y si está resuelto en
   `word/commentsExtended.xml` (`w15:done`, por el `w14:paraId` de su último párrafo), como lo escribe Word. Al leer, los de Word
   y LibreOffice, con sus varias líneas; uno dentro de otro se queda en el de dentro.
-- Los demás formatos (ODT, Markdown, HTML, LaTeX, texto) no los llevan todavía: se guarda el texto, sin los comentarios.
+- Los demás formatos (Markdown, HTML, LaTeX, texto) no los llevan: se guarda el texto, sin los comentarios. ODT, desde el 935.
 - **Ventana** (`doc_gui`): `pinta_linea` pinta el amarillo y apunta dónde empieza cada comentario a la vista; `com_panel` pone los
   globos en orden, sin que se monten. La página se corre a la izquierda para dejar sitio a la columna si cabe.
 
