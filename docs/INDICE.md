@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-757 documentos.
+758 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 944 | [los «piquitos» de la barra siempre en su sitio](PARCHE_944_PICOS_BARRA.md) |
 | 943 | [entrar en modo privado sin memoria ya no borra las cookies normales](PARCHE_943_PRIVADO_SEGURO.md) |
 | 942 | [las pestañas cerradas en privado no sobreviven al modo privado](PARCHE_942_PRIVADO_CERRADAS.md) |
 | 941 | [reemplazar un archivo nunca pierde el original](PARCHE_941_REEMPLAZO_SEGURO.md) |

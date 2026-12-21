@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_944_PICOS_BARRA -->
+### Los «piquitos» de la barra siempre en su sitio (944)
+- Las curvas de abajo del botón de SOMA y de la barra del reloj desaparecían cuando el escritorio ponía la barra guardada (que es
+  solo su franja) y volvían al cambiar la hora. Ahora se pintan siempre.
+- Prueba: `test_picos_barra_944`. Detalle: `docs/PARCHE_944_PICOS_BARRA.md`.
+
 <!-- SOMA_943_PRIVADO_SEGURO -->
 ### Entrar en modo privado sin memoria ya no borra las cookies normales (943)
 - Si no había memoria para guardar aparte las cookies o el almacenamiento normales, se entraba igual en privado y se perdían al

@@ -591,6 +591,7 @@ static void hz_soma_dibuja(const struct hz_barra_g *g, int32_t mx, int32_t my); 
 static void hz_barra_dibuja_(uint32_t W, uint32_t H);
 static void hz_solapa(int32_t x, int32_t w, int32_t h, int32_t hv, uint32_t H, int ei, int ed);   /* SOMA_921_BARRA_FLOTANTE, mas abajo (SOMA_938: hv, lo que asoma) */
 static void hz_pestana(struct hz_rect b, uint32_t H);   /* SOMA_938_BARRA_ESCONDIDA, mas abajo */
+static void hz_solapa_picos(const struct hz_barra_g *g, uint32_t H);   /* SOMA_944_PICOS_BARRA, mas abajo */
 static void hz_cajon_banda(uint32_t W, uint32_t H);     /* SOMA_938_BARRA_ESCONDIDA: gui_cajon.c */
 /* SOMA_509_TEMA_APPS: la barra (y lo que va con ella) siempre con el tema del escritorio, aunque se pinte en medio del dibujo de una
  * aplicacion (al pasar el raton por encima se repintaba con el estado de la aplicacion activa: con una de contenido, oscura) */
@@ -619,6 +620,7 @@ static void hz_barra_dibuja_(uint32_t W, uint32_t H)
     if (firma && firma == hz_bc_firma && hz_bc && hz_bc_w == g.barra.w && hz_bc_h == g.barra.h) {
         fb_blit(g.barra.x, g.barra.y, hz_bc, g.barra.w, g.barra.h, g.barra.w);
         fb_damage(g.barra.x, g.barra.y, g.barra.w, g.barra.h);
+        hz_solapa_picos(&g, H);                              /* SOMA_944_PICOS_BARRA: quedan fuera de la barra guardada */
         hz_soma_orbe(&g);
         hz_deshacer_dibuja(W, H);
         hz_tip_dibuja(&g, mx, my, W);                        /* SOMA_480_HZ_PULIDO: el nombre de lo que hay bajo el raton (encima de todo) */
@@ -634,6 +636,7 @@ static void hz_barra_dibuja_(uint32_t W, uint32_t H)
     else if (hz_barra_auto && !hzp_abierto) hz_pestana(hzb_base[HZB_SOMA], H);   /* SOMA_938: escondida, su pestana */
     if (ve > 0) hz_solapa(g.estado.x, g.estado.w, bh, ve, H, 0, 1);
     else if (hz_barra_auto) hz_pestana(hzb_base[HZB_ESTADO], H);
+    if (hz_barra_auto && her_num_windows == 0) hz_solapa_picos(&g, H);   /* SOMA_944_PICOS_BARRA: sobre el fondo repuesto (si no, ya las pinto hz_solapa) */
     if (vd > 0) {   /* el dock de lo abierto: un icono por ficha (o grupo); apartadas, mas apagadas; la de delante, con una rayita */
         struct hz_ficha f[HZ_FICHAS_MAX]; struct hz_rect r[HZ_FICHAS_MAX], mas; int vis;
         int n = hz_fichas_geom(&g, f, r, &mas, &vis);
@@ -824,6 +827,27 @@ static void hz_solapa(int32_t x, int32_t w, int32_t h, int32_t hv, uint32_t H, i
     if (ei) hz_cj_curva(x, yo, 1, arriba, F, HZ_BARRA_FONDO); else hz_cj_curva(x, yb, -1, arriba, F, HZ_BARRA_FONDO);
     if (ed) hz_cj_curva(x + w, yo, -1, arriba, F, HZ_BARRA_FONDO); else hz_cj_curva(x + w, yb, 1, arriba, F, HZ_BARRA_FONDO);
     fb_damage(x - F - 1, arriba ? 0 : (int32_t)H - hv - F, w + 2 * F + 2, hv + F);
+}
+/* SOMA_944_PICOS_BARRA: los "piquitos" de fuera de las solapas pegadas a un lado de la pantalla (SOMA a la izquierda, la del reloj a
+ * la derecha): la curva que une su lado de fuera con el borde de la pantalla queda DEBAJO de la franja de la barra, asi que la barra
+ * guardada (480, que es solo la franja) no la lleva. Antes: tras pintar el fondo (al volver al escritorio, al recomponer una zona)
+ * salia la barra guardada y los piquitos no; al cambiar la hora (barra entera) volvian. Ahora se pintan en los dos caminos. Sin
+ * ventanas, lo de debajo es el fondo del escritorio: se repone antes, para que el borde suavizado no se oscurezca pintando encima. */
+static void hz_solapa_picos(const struct hz_barra_g *g, uint32_t H)
+{
+    int32_t bh = g->barra.h;
+    int arriba = hz_barra_arriba, fondo = hz_barra_auto && her_num_windows == 0;
+    for (int k = 0; k < 2; ++k) {
+        int32_t hv = hzb_visible(k ? HZB_ESTADO : HZB_SOMA, bh);
+        if (hv <= 0) continue;
+        if (hv > bh) hv = bh;
+        int32_t F = hv < HZ_CJ_F ? hv : HZ_CJ_F;
+        int32_t x = k ? g->estado.x + g->estado.w : g->soma.x, yo = arriba ? hv : (int32_t)H - hv;
+        int32_t bx = k ? x - F : x, by = arriba ? yo : yo - F;
+        if (fondo) fb_fondo_rect(bx, by, F, F, 0x00000000u);
+        hz_cj_curva(x, yo, k ? -1 : 1, arriba, F, HZ_BARRA_FONDO);
+        fb_damage(bx, by, F, F);
+    }
 }
 /* SOMA_938_BARRA_ESCONDIDA: la pestana de una solapa escondida (b: su sitio), como la del dock de abajo: una solapa pequena con un asa */
 static void hz_pestana(struct hz_rect b, uint32_t H)
