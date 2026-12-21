@@ -6,6 +6,15 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_941_REEMPLAZO_SEGURO -->
+### Reemplazar un archivo nunca pierde el original (941)
+- Al pegar encima de otro archivo y elegir «Reemplazar», el original se borraba antes de poner el nuevo. En RamFS y en los
+  pendrives FAT, donde no se puede renombrar, eso fallaba siempre: el original se perdía y el nuevo se quedaba como
+  `.~nombre.soma-tmp`. Ahora el viejo se aparta (o se copia aparte) y solo se borra cuando el nuevo está en su sitio; si algo
+  falla, vuelve.
+- Los nombres temporales ya no borran un archivo que existiera con ese nombre: se busca uno libre.
+- Prueba: `test_fop_762` (sección 17). Detalle: `docs/PARCHE_941_REEMPLAZO_SEGURO.md`.
+
 <!-- SOMA_940_KPTI -->
 ### KPTI: el núcleo fuera de las tablas de los procesos, contra Meltdown (940)
 - Cada proceso tiene dos PML4: la del núcleo y una de usuario que solo tiene su región y lo imprescindible para entrar y salir del

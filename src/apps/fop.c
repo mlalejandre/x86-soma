@@ -234,20 +234,26 @@ static int copia_archivo(struct fop_trabajo *t, const char *de, const char *a, u
     return 0;
 }
 
-/* rd = ".~nombre.tmp" en la misma carpeta (para reemplazar sin perder el original si algo falla) */
-static int nombre_temporal(struct fop_trabajo *t, char *out)
+/* SOMA_941_REEMPLAZO_SEGURO: un nombre LIBRE junto a rd para apartar algo al reemplazar: ".~nombre<suf>" y, si ya existe (de
+ * otra vez que se corto, o de la persona), ".~nombre.2<suf>", ".~nombre.3<suf>"... Nunca se borra lo que ya hubiera con ese nombre. */
+static int nombre_aparte(struct fop_trabajo *t, const char *suf, char *out)
 {
     uint32_t p = padre_len(t->rd);
-    cpy(out, t->rd, FOP_RUTA);
-    out[p] = 0;
-    char nom[96]; uint32_t k = 0;
     const char *b = fop_base(t->rd);
-    nom[k++] = '.'; nom[k++] = '~';
-    for (uint32_t i = 0; b[i] && k < 80; i++) nom[k++] = b[i];
-    const char *e = ".soma-tmp";
-    while (*e) nom[k++] = *e++;
-    nom[k] = 0;
-    return une(out, p ? p : 0, nom) ? 0 : -1;
+    for (int n = 1; n < 100; n++) {
+        cpy(out, t->rd, FOP_RUTA);
+        out[p] = 0;
+        char nom[112]; uint32_t k = 0;
+        nom[k++] = '.'; nom[k++] = '~';
+        for (uint32_t i = 0; b[i] && k < 80; i++) nom[k++] = b[i];
+        if (n > 1) { nom[k++] = '.'; if (n >= 10) nom[k++] = (char)('0' + n / 10); nom[k++] = (char)('0' + n % 10); }
+        for (const char *e = suf; *e; ) nom[k++] = *e++;
+        nom[k] = 0;
+        if (!une(out, p ? p : 0, nom)) return -1;
+        uint64_t tam; int dir;
+        if (t->o->info(t->o->ctx, out, &tam, &dir) != 0) return 0;
+    }
+    return -1;
 }
 
 static int elemento(struct fop_trabajo *t, uint32_t ls, uint32_t ld, int prof);
@@ -315,25 +321,53 @@ static int elemento(struct fop_trabajo *t, uint32_t ls, uint32_t ld, int prof)
         if (r == FOP_E_CANCELADO) return r;
         if (r) { t->fallos++; return 0; }
     } else {
-        char *tmp = (char *)o->reserva(o->ctx, FOP_RUTA);
-        if (!tmp || nombre_temporal(t, tmp)) { if (tmp) o->libera(o->ctx, tmp); t->fallos++; err(t, "Memoria insuficiente", 0); return 0; }
+        /* SOMA_941_REEMPLAZO_SEGURO: el original no se borra hasta que el nuevo esta en su sitio. Antes se borraba el destino y
+         * luego se renombraba el temporal: en RamFS y en los pendrives (FAT), donde no se puede renombrar, eso fallaba SIEMPRE y
+         * el original se perdia (y el nuevo se quedaba como ".~nombre.soma-tmp"). */
+        char *tmp = (char *)o->reserva(o->ctx, FOP_RUTA), *viejo = (char *)o->reserva(o->ctx, FOP_RUTA);
+        if (!tmp || !viejo || nombre_aparte(t, ".soma-tmp", tmp) || nombre_aparte(t, ".soma-viejo", viejo)) {
+            if (tmp) o->libera(o->ctx, tmp);
+            if (viejo) o->libera(o->ctx, viejo);
+            t->fallos++; err(t, tmp && viejo ? "No hay un nombre libre para reemplazar " : "Memoria insuficiente", tmp && viejo ? t->rd : 0); return 0;
+        }
         int r;
         if (t->modo == FOP_MOVER && o->mismo_vol(o->ctx, t->rs, t->rd)) {
             /* mover encima de otro en el mismo volumen: el viejo se aparta, el nuevo ocupa su sitio y el viejo se borra */
-            r = o->renombra(o->ctx, t->rd, tmp) ? -1 : 0;
-            if (!r && o->renombra(o->ctx, t->rs, t->rd)) { o->renombra(o->ctx, tmp, t->rd); r = -1; }
+            r = o->renombra(o->ctx, t->rd, viejo) ? -1 : 0;
+            if (!r && o->renombra(o->ctx, t->rs, t->rd)) { o->renombra(o->ctx, viejo, t->rd); r = -1; }
             if (r) { t->fallos++; err(t, "No se pudo reemplazar ", t->rd); }
-            else { o->borra(o->ctx, tmp, 0); cuenta_hecho(t, tam); }
-            o->libera(o->ctx, tmp);
+            else { o->borra(o->ctx, viejo, 0); cuenta_hecho(t, tam); }
+            o->libera(o->ctx, tmp); o->libera(o->ctx, viejo);
             return 0;
         }
-        o->borra(o->ctx, tmp, 0);
-        r = copia_archivo(t, t->rs, tmp, tam);
-        if (r == 0 && (o->borra(o->ctx, t->rd, 0) || o->renombra(o->ctx, tmp, t->rd))) {
-            if (o->info(o->ctx, t->rd, &dtam, &ddir) == 0) o->borra(o->ctx, tmp, 0);   /* el viejo sigue: no se toca */
-            err(t, "No se pudo reemplazar ", t->rd); r = 1;
+        if (o->mismo_vol(o->ctx, tmp, t->rd)) {
+            /* se puede renombrar en la carpeta de destino: el nuevo entero en el temporal, el viejo se aparta, el nuevo a su sitio */
+            r = copia_archivo(t, t->rs, tmp, tam);
+            if (r == 0) {
+                if (o->renombra(o->ctx, t->rd, viejo)) { o->borra(o->ctx, tmp, 0); err(t, "No se pudo reemplazar ", t->rd); r = 1; }
+                else if (o->renombra(o->ctx, tmp, t->rd)) {
+                    if (o->renombra(o->ctx, viejo, t->rd) == 0) { o->borra(o->ctx, tmp, 0); err(t, "No se pudo reemplazar ", t->rd); }
+                    else { t->error[0] = 0; err(t, "No se pudo reemplazar; el original esta en ", viejo); }
+                    r = 1;
+                } else o->borra(o->ctx, viejo, 0);
+            }
+        } else {
+            /* sin renombrar (RamFS, pendrive FAT): una copia del original aparte, el nuevo encima y, si falla o se cancela, el
+             * original vuelve desde la copia. La copia se borra al final. */
+            r = copia_archivo(t, t->rd, viejo, dtam);
+            if (r == 1) { t->error[0] = 0; err(t, "No se pudo apartar una copia del original (\302\277sin espacio?): ", t->rd); }
+            else if (r == 0) {
+                r = copia_archivo(t, t->rs, t->rd, tam);         /* si falla o se cancela, borra lo que escribio en t->rd */
+                if (r) {
+                    int c = t->cancelar; t->cancelar = 0;
+                    int v = copia_archivo(t, viejo, t->rd, dtam);
+                    t->cancelar = c;
+                    if (v == 0) o->borra(o->ctx, viejo, 0);
+                    else { t->error[0] = 0; err(t, "No se pudo reemplazar; el original esta en ", viejo); }
+                } else o->borra(o->ctx, viejo, 0);
+            }
         }
-        o->libera(o->ctx, tmp);
+        o->libera(o->ctx, tmp); o->libera(o->ctx, viejo);
         if (r == FOP_E_CANCELADO) return r;
         if (r) { t->fallos++; return 0; }
     }

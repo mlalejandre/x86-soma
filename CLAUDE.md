@@ -518,6 +518,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   salta a `kpti_iret` (o al `sysretq` de `usermode.c`). Una puerta nueva de la IDT que pueda llegar desde ring 3 entra por un stub
   de `boot.s` (o una `KPTI_IPI`); un vector IST nuevo se anade a `KPTI_ES_IST`. La pila de entrada de un nucleo se pone con
   `kpti_pon_rsp0`, nunca escribiendo `tss.rsp0`. Lo vigila `test_kpti_940.py`.  <!-- SOMA_940_KPTI -->
+- **941** en `fop.c` nada se borra antes de que lo nuevo este en su sitio: el viejo se aparta (renombrado o copia) con un nombre de
+  `nombre_aparte` (nunca se borra un temporal que ya estuviera) y vuelve si algo falla. El sistema de archivos de
+  `test_fop_762.c` no renombra fuera de `/a` y `/b`, como RamFS y FAT.  <!-- SOMA_941_REEMPLAZO_SEGURO -->
 - **814** un campo nuevo en `struct her_win_node` se pone a cero en `her_open_app` (`gui_fotograma.c`): la lista de ventanas se
   compacta sin borrarse y el hueco trae lo de la ventana anterior.  <!-- SOMA_814_VENTANA_LIMPIA -->
 - **815** si `escritorio latencia` culpa a «la espera del final», mira «venía de» y la última tecla o clic: es lo que atendió una

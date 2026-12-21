@@ -16,6 +16,10 @@ static uint64_t espacio = (uint64_t)-1;   /* bytes que caben en /b */
 static int renombres, escrituras;
 static int cancela_tras = -1;             /* cancelar tras tantas escrituras */
 static struct fop_trabajo *actual;
+/* SOMA_941_REEMPLAZO_SEGURO: fallos a proposito en una ruta concreta */
+static const char *falla_escribe_en;      /* escribir en esta ruta falla a partir de la escritura falla_tras (0 = la primera) */
+static int falla_tras, escritas_en, falla_veces = 1;   /* cuantas escrituras fallan (luego vuelven a ir) */
+static const char *falla_renombra_a;      /* renombrar a esta ruta falla una vez */
 
 static struct nodo *busca(const char *r) { for (int i = 0; i < NMAX; i++) if (fs[i].usado && !strcmp(fs[i].ruta, r)) return &fs[i]; return 0; }
 static int vol(const char *r) { return !strncmp(r, "/a", 2) ? 1 : !strncmp(r, "/b", 2) ? 2 : 3; }
@@ -27,7 +31,7 @@ static struct nodo *nuevo(const char *r, int dir)
     return 0;
 }
 static void borra_nodo(struct nodo *x) { free(x->d); x->d = 0; x->usado = 0; }
-static void limpia(void) { for (int i = 0; i < NMAX; i++) if (fs[i].usado) borra_nodo(&fs[i]); espacio = (uint64_t)-1; renombres = escrituras = 0; cancela_tras = -1; }
+static void limpia(void) { for (int i = 0; i < NMAX; i++) if (fs[i].usado) borra_nodo(&fs[i]); espacio = (uint64_t)-1; renombres = escrituras = 0; cancela_tras = -1; falla_escribe_en = falla_renombra_a = 0; falla_tras = escritas_en = 0; falla_veces = 1; }
 static void mkd(const char *r) { nuevo(r, 1); }
 static void mkf(const char *r, const char *txt) { struct nodo *x = nuevo(r, 0); x->n = (uint32_t)strlen(txt); x->d = malloc(x->n + 1); memcpy(x->d, txt, x->n); }
 static void mkf_n(const char *r, uint32_t n, unsigned semilla)
@@ -38,7 +42,7 @@ static void mkf_n(const char *r, uint32_t n, unsigned semilla)
 static int es(const char *r, const char *txt) { struct nodo *x = busca(r); return x && !x->dir && x->n == strlen(txt) && !memcmp(x->d, txt, x->n); }
 static int iguales(const char *a, const char *b) { struct nodo *x = busca(a), *y = busca(b); return x && y && !x->dir && x->n == y->n && !memcmp(x->d, y->d, x->n); }
 static int cuantos(const char *pre) { int k = 0; size_t l = strlen(pre); for (int i = 0; i < NMAX; i++) if (fs[i].usado && !strncmp(fs[i].ruta, pre, l)) k++; return k; }
-static int hay_tmp(void) { for (int i = 0; i < NMAX; i++) if (fs[i].usado && strstr(fs[i].ruta, ".soma-tmp")) return 1; return 0; }
+static int hay_tmp(void) { for (int i = 0; i < NMAX; i++) if (fs[i].usado && (strstr(fs[i].ruta, ".soma-tmp") || strstr(fs[i].ruta, ".soma-viejo"))) return 1; return 0; }
 
 static void *o_reserva(void *c, uint32_t n) { (void)c; reservas++; return malloc(n); }
 static void o_libera(void *c, void *p) { (void)c; if (p) { reservas--; free(p); } }
@@ -69,6 +73,7 @@ static int o_escribe(void *c, const char *r, uint64_t off, const void *buf, uint
     (void)c; (void)fin; (void)total; char p[1100]; padre(r, p);
     struct nodo *pd = busca(p); if (!pd || !pd->dir || !strncmp(r, "/ro", 3)) return -1;
     if (++escrituras == cancela_tras && actual) actual->cancelar = 1;
+    if (falla_escribe_en && !strcmp(r, falla_escribe_en) && escritas_en++ >= falla_tras && falla_veces > 0) { falla_veces--; return -1; }
     if (vol(r) == 2 && usado_b() + n > espacio) return -1;
     struct nodo *x = busca(r);
     if (off == 0) { if (x && x->dir) return -1; if (!x) x = nuevo(r, 0); free(x->d); x->d = 0; x->n = 0; }
@@ -86,7 +91,8 @@ static int o_borra(void *c, const char *r, int dir)
 }
 static int o_renombra(void *c, const char *de, const char *a)
 {
-    (void)c; if (vol(de) != vol(a) || busca(a) || !busca(de)) return -1;
+    (void)c; if (vol(de) != vol(a) || vol(a) == 3 || busca(a) || !busca(de)) return -1;   /* SOMA_941: fuera de /a y /b no se renombra (como RamFS) */
+    if (falla_renombra_a && !strcmp(a, falla_renombra_a)) { falla_renombra_a = 0; return -1; }
     char dd[1100], aa[1100]; strcpy(dd, de); strcpy(aa, a); size_t l = strlen(dd);
     for (int i = 0; i < NMAX; i++) if (fs[i].usado && !strncmp(fs[i].ruta, dd, l) && (fs[i].ruta[l] == '/' || !fs[i].ruta[l])) {
         char t[1100]; snprintf(t, sizeof t, "%s%s", aa, fs[i].ruta + l); strcpy(fs[i].ruta, t);
@@ -319,6 +325,45 @@ int main(void)
         CK(r == FOP_E_CANCELADO && n_vistos == 0, "cancelar");
         CK(reservas == 0, "sin fugas (%ld)", reservas);
     }
+    /* 17. SOMA_941_REEMPLAZO_SEGURO: reemplazar nunca pierde el original. /c no sabe renombrar (como RamFS y los pendrives FAT) */
+    respuesta = FOP_D_REEMPLAZAR;
+    base(); mkd("/c"); mkf("/c/nota.txt", "vieja");
+    r = haz(FOP_COPIAR, "/a/Docs/nota.txt", "/c", &t);
+    CK(r == FOP_BIEN && es("/c/nota.txt", "hola") && !hay_tmp() && cuantos("/c/") == 1, "reemplazar donde no se renombra: %d %s", r, t.error);
+    base(); mkd("/c"); mkf("/c/nota.txt", "vieja"); falla_escribe_en = "/c/nota.txt"; falla_veces = 1000;
+    r = haz(FOP_COPIAR, "/a/Docs/nota.txt", "/c", &t);
+    CK(r == FOP_E_ALGUNOS && t.fallos == 1 && !busca("/c/nota.txt") && es("/c/.~nota.txt.soma-viejo", "vieja") && strstr(t.error, "el original esta en .~nota.txt.soma-viejo"),
+       "sin poder escribir el destino ni devolverlo: el original queda aparte y se dice donde (%s)", t.error);
+    base(); mkd("/c"); mkf("/c/grande.bin", "vieja"); falla_escribe_en = "/c/grande.bin"; falla_tras = 3;
+    r = haz(FOP_COPIAR, "/a/Docs/Sub/grande.bin", "/c", &t);
+    CK(r == FOP_E_ALGUNOS && t.fallos == 1 && es("/c/grande.bin", "vieja") && !hay_tmp(), "falla a mitad del nuevo: vuelve el original (%s)", t.error);
+    base(); mkd("/c"); mkf_n("/c/grande.bin", 300000, 3); mkf_n("/c/copia_vieja", 300000, 3); cancela_tras = 90;
+    r = haz(FOP_COPIAR, "/a/Docs/Sub/grande.bin", "/c", &t);
+    CK(r == FOP_E_CANCELADO && iguales("/c/grande.bin", "/c/copia_vieja") && !hay_tmp(), "cancelar a mitad donde no se renombra: el original vuelve entero");
+    base(); mkd("/c"); mkf("/c/nota.txt", "vieja"); falla_escribe_en = "/c/.~nota.txt.soma-viejo";
+    r = haz(FOP_COPIAR, "/a/Docs/nota.txt", "/c", &t);
+    CK(r == FOP_E_ALGUNOS && es("/c/nota.txt", "vieja") && !hay_tmp() && strstr(t.error, "apartar una copia"), "sin sitio para la copia del original: no se toca (%s)", t.error);
+    /* donde se renombra: el ultimo paso falla y el original sigue */
+    base(); mkf("/b/nota.txt", "vieja"); falla_renombra_a = "/b/nota.txt";
+    r = haz(FOP_COPIAR, "/a/Docs/nota.txt", "/b", &t);
+    CK(r == FOP_E_ALGUNOS && es("/b/nota.txt", "vieja") && !hay_tmp(), "falla el renombrado final: el original sigue (%s)", t.error);
+    base(); mkf("/b/nota.txt", "vieja"); falla_renombra_a = "/b/.~nota.txt.soma-viejo";
+    r = haz(FOP_COPIAR, "/a/Docs/nota.txt", "/b", &t);
+    CK(r == FOP_E_ALGUNOS && es("/b/nota.txt", "vieja") && !hay_tmp(), "no se puede apartar el viejo: no se toca");
+    /* un temporal que ya estaba (de otro, o de una vez que se corto) no se borra: se usa otro nombre */
+    base(); mkf("/b/nota.txt", "vieja"); mkf("/b/.~nota.txt.soma-tmp", "ajeno"); mkf("/b/.~nota.txt.soma-viejo", "ajeno 2");
+    r = haz(FOP_COPIAR, "/a/Docs/nota.txt", "/b", &t);
+    CK(r == FOP_BIEN && es("/b/nota.txt", "hola") && es("/b/.~nota.txt.soma-tmp", "ajeno") && es("/b/.~nota.txt.soma-viejo", "ajeno 2") && cuantos("/b/") == 3,
+       "los temporales ajenos siguen (%d en /b)", cuantos("/b/"));
+    base(); mkd("/c"); mkf("/c/nota.txt", "vieja"); mkf("/c/.~nota.txt.soma-viejo", "ajeno");
+    r = haz(FOP_COPIAR, "/a/Docs/nota.txt", "/c", &t);
+    CK(r == FOP_BIEN && es("/c/nota.txt", "hola") && es("/c/.~nota.txt.soma-viejo", "ajeno") && cuantos("/c/") == 2, "y donde no se renombra");
+    /* mover encima en el mismo volumen con el ultimo paso fallando */
+    base(); mkd("/a/Dest"); mkf("/a/Dest/nota.txt", "vieja"); falla_renombra_a = "/a/Dest/nota.txt";
+    r = haz(FOP_MOVER, "/a/Docs/nota.txt", "/a/Dest", &t);
+    CK(r == FOP_E_ALGUNOS && es("/a/Dest/nota.txt", "vieja") && es("/a/Docs/nota.txt", "hola") && !hay_tmp(), "mover encima falla: los dos siguen");
+    CK(reservas == 0, "sin fugas (%ld)", reservas);
+
     limpia();
     printf("test_fop_762: %d comprobaciones, %d fallos\n", ok_n + fallos_n, fallos_n);
     return fallos_n ? 1 : 0;
