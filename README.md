@@ -924,6 +924,7 @@ Un solo cuadro de abrir y guardar, navegable, para todas las aplicaciones (926);
 La barra y los iconos siguen el tema claro (sin franja negra; la cámara se ve) (927); ver `docs/PARCHE_927_TEMA_BARRA.md`.  <!-- SOMA_927_TEMA_BARRA -->
 La rueda y el deslizar con el dedo, en el mismo sentido que el navegador en todas las aplicaciones (928); ver `docs/PARCHE_928_RUEDA_UNICA.md`.  <!-- SOMA_928_RUEDA_UNICA -->
 Del logo de arranque a la bienvenida, la contraseña o el escritorio, con un fundido (929); ver `docs/PARCHE_929_TRANSICION.md`.  <!-- SOMA_929_TRANSICION -->
+La Grabadora abre y guarda con el cuadro común, y el cuadro de abrir y guardar se puede mover (930); ver `docs/PARCHE_930_GRABADORA.md`.  <!-- SOMA_930_GRABADORA -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

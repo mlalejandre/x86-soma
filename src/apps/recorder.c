@@ -17,6 +17,8 @@
 #include "sysicon.h"     /* SOMA_210_SYSICON */
 #include "thread.h"
 #include "clipboard.h"
+#include "selector.h"     /* SOMA_930_GRABADORA: guardar y abrir con el cuadro comun */
+static struct selector g_selec; static int g_smx, g_smy;   /* SOMA_930_GRABADORA */
 #ifdef __x86_64__
 #include "voz_sys.h"     /* SOMA_241_VOZ: transcripcion de las grabaciones */
 #include "usermode.h"
@@ -240,7 +242,8 @@ static void draw_list(const struct lay *L)
     fb_fill_rect((uint32_t)L->lx, (uint32_t)L->ly, (uint32_t)L->lw, (uint32_t)L->lh, SI_SIDE);
     fb_fill_rect((uint32_t)(L->lx + L->lw - 1), (uint32_t)L->ly, 1, (uint32_t)L->lh, SI_LINE);
     si_text(L->lx + 18, L->ly + 16, 24, "Grabaciones", 14, SI_TXT, 1);
-    if (nrec) { char n[12]; uint32_t p = 0; put_d(n, sizeof n, &p, (uint64_t)nrec); si_chip(L->lx + L->lw - 18 - si_chip_w(20, n, 0), L->ly + 18, 20, n, SI_DIM, 0); }
+    si_button(L->lx + L->lw - 14 - 78, L->ly + 14, 78, 28, SI_FOLDER, "Abrir", SIB_NEUTRAL, ACCENT, 0);   /* SOMA_930_GRABADORA */
+    if (nrec) { char n[12]; uint32_t p = 0; put_d(n, sizeof n, &p, (uint64_t)nrec); si_chip(L->lx + L->lw - 14 - 78 - 8 - si_chip_w(20, n, 0), L->ly + 18, 20, n, SI_DIM, 0); }
     if (nrec == 0) {
         int cy = L->row_y + 60;
         si_icon(SI_WAVE, L->lx + L->lw / 2, cy, 40, SI_FAINT);
@@ -427,10 +430,11 @@ void recorder_render_window(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, 
         else if (in.mode == MR_REC) { put_s(fb, sizeof fb, &p, "Grabando  -  saturadas "); put_d(fb, sizeof fb, &p, in.clipped); put_s(fb, sizeof fb, &p, ", perdidas "); put_d(fb, sizeof fb, &p, in.overruns); }
         else if (in.mode == MR_MON) put_s(fb, sizeof fb, &p, "Habla y mira la barra. Cambia de fuente con las flechas si no se mueve.");
         else if (in.mode == MR_PROBE) put_s(fb, sizeof fb, &p, "Probando las entradas... habla un poco.");
-        else put_s(fb, sizeof fb, &p, "Espacio grabar  -  P escuchar  -  S guardar  -  N nueva  -  T transcribir");
+        else put_s(fb, sizeof fb, &p, "Espacio grabar  -  P escuchar  -  S guardar  -  O abrir  -  N nueva  -  T transcribir");
         fb_fill_rect((uint32_t)mx, (uint32_t)L.status_y, (uint32_t)mw, 1, SI_LINE);
         si_text_fit(mx, L.status_y + 1, 30, fb, mw, 12, (in.msg[0] || umsg[0]) ? SI_AMBER : SI_FAINT, 0);
     }
+    if (selector_activo(&g_selec)) selector_dibuja(&g_selec, (int32_t)wx, (int32_t)wy, (int32_t)ww, (int32_t)wh, g_smx, g_smy);   /* SOMA_930 */
 }
 
 static int inside(int32_t x, int32_t y, int rx, int ry, int rw, int rh) { return x >= rx && x < rx + rw && y >= ry && y < ry + rh; }
@@ -452,10 +456,46 @@ static void do_record(void)
     int r = micrec_record(RATES[rate_i]);
     if (r == -19) setu("No hay microfono utilizable"); else if (r == -16) setu("Ocupado: espera a que termine la prueba"); else if (r != 0) setu("No se pudo empezar a grabar");
 }
-static void do_save(void)
+/* SOMA_930_GRABADORA: Guardar elige donde y con que nombre (el cuadro comun; propone Audio y el siguiente «grab_N.wav» libre);
+ * Abrir... (en la lista, o la tecla O) abre cualquier .wav de Mi unidad o de un USB. Antes se guardaba siempre con nombre
+ * automatico y solo se abria lo de la lista. */
+static void save_en(const char *ruta);
+static void sel_abre_rec(int guardar)
 {
-    char used[96]; used[0] = 0;
-    int r = micrec_save(0, used, sizeof used);
+    char dir[SEL_RUTA_MAX]; acceso_carpeta(ACC_AUDIO, dir, sizeof dir);
+    if (!guardar) { selector_abre(&g_selec, SEL_ABRIR, "Abrir una grabaci\303\263n", dir, 0, "wav"); return; }
+    struct micrec_info in; micrec_info(&in);
+    if (!in.unsaved) { setu("No hay nada que guardar"); return; }
+    char nm[SEL_RUTA_MAX]; const char *b = "grabacion.wav";
+    if (acceso_libre(dir, "grab_", ".wav", nm, sizeof nm) == 0) { b = nm; for (const char *q = nm; *q; ++q) if (*q == '/') b = q + 1; }
+    selector_abre(&g_selec, SEL_GUARDAR, "Guardar la grabaci\303\263n", dir, b, "wav");
+}
+static void sel_fin_rec(int r)
+{
+    if (r != SEL_LISTO) return;
+    const char *ruta = selector_ruta(&g_selec);
+    if (g_selec.modo == SEL_GUARDAR) { save_en(ruta); return; }
+    if (!guard_unsaved()) return;
+    int k = micrec_load(ruta);
+    if (k == 0) { char m[130]; uint32_t p = 0; put_s(m, sizeof m, &p, "Abierta "); put_s(m, sizeof m, &p, ruta); setu(m); rescan(); }
+    else if (k == -2) setu("No encuentro ese archivo");
+    else if (k != -22) setu("No se pudo abrir");
+}
+int recorder_dialogo(void) { return selector_activo(&g_selec); }
+int recorder_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int wheel, int held)
+{
+    (void)wx; (void)wy; (void)ww; (void)wh;
+    if (!selector_activo(&g_selec)) { g_smx = mx; g_smy = my; return 0; }
+    int r = selector_arrastra(&g_selec, mx, my, held);
+    if (wheel) { selector_rueda(&g_selec, -wheel); r = 1; }
+    if (mx != g_smx || my != g_smy) { g_smx = mx; g_smy = my; r = 1; }
+    return r;
+}
+static void do_save(void) { sel_abre_rec(1); }
+static void save_en(const char *ruta)
+{
+    char used[SEL_RUTA_MAX]; used[0] = 0;
+    int r = micrec_save(ruta, used, sizeof used);
     if (r == 0) { char m[130]; uint32_t p = 0; put_s(m, sizeof m, &p, "Guardado en "); put_s(m, sizeof m, &p, used); setu(m); rescan(); sel = nrec - 1; discard_armed = 0; }
     else if (r == -61) setu("No hay nada que guardar");
     else if (r == -19) setu("No hay unidad del usuario ni almacen BIGFS donde guardar");
@@ -464,7 +504,9 @@ static void do_save(void)
 
 int recorder_handle_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
 {
+    if (selector_activo(&g_selec)) { g_smx = mx; g_smy = my; sel_fin_rec(selector_clic(&g_selec, mx, my)); return 1; }   /* SOMA_930 */
     struct lay L; make_layout(wx, wy, ww, wh, &L);
+    if (L.lw && inside(mx, my, L.lx + L.lw - 14 - 78, L.ly + 14, 78, 28)) { sel_abre_rec(0); return 1; }   /* SOMA_930: Abrir... */
     struct micrec_info in; micrec_info(&in);
     if (L.lw && inside(mx, my, L.lx, L.row_y, L.lw, L.rows * L.row_h)) {
         int i = scroll + (my - L.row_y) / L.row_h;
@@ -520,6 +562,7 @@ int recorder_handle_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint
 
 void recorder_handle_key(char c)
 {
+    if (selector_activo(&g_selec)) { sel_fin_rec(selector_tecla(&g_selec, c)); return; }   /* SOMA_930_GRABADORA */
     struct micrec_info in; micrec_info(&in);
     if (c == ' ') do_record();
     else if (c == 'p' || c == 'P') {
@@ -527,6 +570,7 @@ void recorder_handle_key(char c)
         else if (micrec_play() != 0) setu("No hay nada que reproducir");
     }
     else if (c == 's' || c == 'S') do_save();
+    else if (c == 'o' || c == 'O' || c == 15) sel_abre_rec(0);             /* SOMA_930: O o Ctrl+O, abrir */
     else if (c == 'n' || c == 'N') { if (guard_unsaved()) { micrec_clear(); umsg[0] = 0; } }
     else if (c == 'l' || c == 'L') { if (in.mode == MR_MON) micrec_stop(); else micrec_monitor(); }
     else if (c == 'r' || c == 'R') rescan();
@@ -575,5 +619,10 @@ uint32_t recorder_version(void)
     h = rec_mezcla(h, umsg, sizeof umsg);
     h = rec_mezcla(h, vz_name, sizeof vz_name);
     h = rec_mezcla(h, vz_info, sizeof vz_info);
-    return rec_mezcla(h, vz_text, sizeof vz_text);
+    h = rec_mezcla(h, vz_text, sizeof vz_text);
+    if (selector_activo(&g_selec)) {                             /* SOMA_930: el cuadro de abrir/guardar y el raton sobre el */
+        int q[4] = { (int)selector_gen(), g_smx, g_smy, 1 };
+        h = rec_mezcla(h, q, sizeof q);
+    }
+    return h;
 }

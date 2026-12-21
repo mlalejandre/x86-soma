@@ -765,7 +765,7 @@ int partitura_gui_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32
     (void)wx; (void)ww; (void)wh;
     int r = 0;
     if (mx != g_hx || my != g_hy) { g_hx = mx; g_hy = my; r = 1; }
-    if (selector_activo(&g_sel)) { (void)held; (void)rclick; if (wheel) { selector_rueda(&g_sel, -wheel); r = 1; } if (r) g_ver++; return r; }   /* SOMA_926_SELECTOR */
+    if (selector_activo(&g_sel)) { (void)rclick; if (selector_arrastra(&g_sel, mx, my, held)) r = 1; /* SOMA_930 */ if (wheel) { selector_rueda(&g_sel, -wheel); r = 1; } if (r) g_ver++; return r; }   /* SOMA_926_SELECTOR */
     if (wheel && g_menu < 0) { g_scroll -= wheel * g_sp * 4; if (g_scroll < 0) g_scroll = 0; r = 1; }
     if (held && g_arrastra_scroll >= 0 && g_vh > 0) {
         int32_t total = g_alto + 24, maxs = total - g_vh; if (maxs < 0) maxs = 0;

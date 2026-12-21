@@ -132,6 +132,7 @@ static char g_msg[240]; static uint64_t g_msg_t; static int g_msg_err;
 #define NF 10
 enum { F_NOMBRE, F_SERVIDOR, F_PUB, F_DIR, F_DNS, F_RUTAS, F_PSK, F_CONF, F_NOMBRE2, F_RUTA };
 static struct selector g_selec; static int g_smx, g_smy;   /* SOMA_926_SELECTOR */
+static uint32_t sel_ver930(void) { return selector_activo(&g_selec) ? selector_gen() * 31u + 1u : 0u; }   /* SOMA_930 */
 static struct tfield g_tf[NF]; static char g_bf[NF][128]; static char g_conf_txt[4096];
 static int g_foco, g_editando = -1, g_borrar_armado = -1;
 static uint8_t g_priv[32];                            /* la clave del perfil que se esta creando o editando */
@@ -175,7 +176,8 @@ void vpn_app_init(void)
     tf_init(&g_tf[F_CONF], g_conf_txt, sizeof g_conf_txt, 1);
     pf_carga();
 }
-uint32_t vpn_app_version(void) { return g_ver; }
+static uint32_t sel_ver930(void);   /* SOMA_930_GRABADORA: el cuadro de abrir/guardar cuenta en la version */
+uint32_t vpn_app_version(void) { return sel_ver930() + g_ver; }
 
 int vpn_app_tick(void)
 {
@@ -514,6 +516,7 @@ int vpn_app_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww,
     (void)wx; (void)wy; (void)ww; (void)wh; (void)rclick;
     int r = 0;
     if (selector_activo(&g_selec)) {                              /* SOMA_926_SELECTOR */
+        if (selector_arrastra(&g_selec, mx, my, held)) r = 1;         /* SOMA_930: se mueve arrastrando la cabecera */
         if (wheel) { selector_rueda(&g_selec, -wheel); r = 1; }
         if (mx != g_smx || my != g_smy) { g_smx = mx; g_smy = my; r = 1; }
         g_held_ant = held; if (r) ++g_ver;

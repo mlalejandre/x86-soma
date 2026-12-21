@@ -1530,6 +1530,7 @@ int notepad_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint32
 
     if (dlg_mode != NP_DLG_NONE) {                                /* SOMA_926_SELECTOR: la rueda mueve su lista; el raton resalta */
         np_dragging = 0; np_sb_drag = 0;
+        if (selector_arrastra(&NP->sel, mx, my, left_held)) redraw = 1;   /* SOMA_930: se mueve arrastrando la cabecera */
         if (wheel && inside) { selector_rueda(&NP->sel, -wheel); redraw = 1; }
         return redraw || moved;
     }

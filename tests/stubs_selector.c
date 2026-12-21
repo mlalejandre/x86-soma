@@ -40,3 +40,5 @@ int selector_tecla(struct selector *s, char c)
     s->activo = 0;
     return SEL_LISTO;
 }
+int selector_arrastra(struct selector *s, int32_t mx, int32_t my, int held) { (void)s; (void)mx; (void)my; (void)held; return 0; }   /* SOMA_930 */
+uint32_t selector_gen(void) { return 0; }   /* SOMA_930 */

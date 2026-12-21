@@ -1053,9 +1053,6 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
     uint64_t last_clock_time = timer_get_uptime_ms();
 
     while (1) {
-        /* SOMA_929_TRANSICION: el logo de arranque sigue a la vista (fb.c no vuelca) hasta que hay pintado lo que toca; la
-         * bienvenida y la contrasena (en la primera vuelta) lo hacen desde sus bucles; si no, aqui, al escritorio */
-        fb_arranque_tick();
         {   /* SOMA_800_ESCRITORIO_MEDIR: lo que trabajo la vuelta anterior (desde su principio, sin lo que durmio) */
             static uint64_t vt; uint64_t c = tmp_tsc();
             if (g_escm_pide) { g_escm_pide = 0; escm_reinicia(&g_escm, escm_ahora_us()); fb_vol_ciclos = 0; her_vl_vol0 = 0;   /* SOMA_811: sin esto, la vuelta salia con el volcado dado la vuelta */ fb_vol_max = 0; fb_vol_n = 0; escm_px0 = fb_dirty_px; escm_lat0[0] = hz_lq_stat[1]; escm_lat0[1] = hz_lq_stat[0]; escm_lat0[2] = hz_lq_stat_dir; g_escm.activa = 1; vt = 0; }
@@ -1064,6 +1061,10 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         }
         gui_vuelta_ms = timer_get_uptime_ms();                 /* SOMA_816_RATON_PRIMERO: el escritorio esta vivo */
         gui_rescate_paron();                                   /* SOMA_816: 'escritorio rescate prueba' */
+        /* SOMA_929_TRANSICION: el logo de arranque sigue a la vista (fb.c no vuelca) hasta que hay pintado lo que toca; la
+         * bienvenida y la contrasena (en la primera vuelta) lo hacen desde sus bucles; si no, aqui, al escritorio. SOMA_930: despues de la
+         * medida y del aviso de vida (816), que las pruebas 811/812/816 esperan al principio de la vuelta */
+        fb_arranque_tick();
         {   /* SOMA_515_FLUIDEZ: cuanto tarda cada vuelta del escritorio (lo que no responde el raton): 'escritorio latencia' */
             uint64_t ahora = timer_get_uptime_ms();
             VRM("la espera del final");                                /* SOMA_811_RESTO_DONDE */
@@ -1852,7 +1853,8 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     if (camapp_tick()) { her_pinta_app(APP_CAMERA); fb_present(); }
                 }
                 if (current_app == APP_RECORDER && !her_dragging && !her_resizing) {   /* SOMA_177_T480S: nivel y tiempo en vivo */
-                    if (recorder_tick()) { her_pinta_app(APP_RECORDER); fb_present(); }
+                    int rm = recorder_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held());   /* SOMA_930: el cuadro */
+                    if (recorder_tick() || rm) { her_pinta_app(APP_RECORDER); fb_present(); }
                 }
                 if (current_app == APP_YOUTUBE && !her_dragging && !her_resizing) {    /* SOMA_250_YOUTUBE: rueda, resaltado y seleccion en la busqueda */
                     if (youtube_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { her_pinta_app(APP_YOUTUBE); fb_present(); }
@@ -2343,7 +2345,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 camapp_handle_key(c); her_pinta_app(APP_CAMERA); fb_present(); continue;
             }
             if (current_app == APP_RECORDER) {                   /* SOMA_177_T480S */
-                if (c == 27) { micrec_stop(); her_aparta_activa(); continue; }
+                if (c == 27 && !recorder_dialogo()) { micrec_stop(); her_aparta_activa(); continue; }   /* SOMA_930: con el cuadro abierto, Esc es suyo */
                 recorder_handle_key(c); her_pinta_app(APP_RECORDER); fb_present(); continue;
             }
             if (current_app == APP_CORREO) {                     /* SOMA_295_CORREO: Esc ya se atendio arriba */

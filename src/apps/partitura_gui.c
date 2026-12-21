@@ -636,6 +636,7 @@ static void lista(void)
 }
 /* SOMA_926_SELECTOR: Abrir, Guardar como y Exportar van con el cuadro comun (antes, una barra donde escribir la ruta) */
 static struct selector g_sel;
+static uint32_t sel_ver930(void) { return selector_activo(&g_sel) ? selector_gen() * 31u + 1u : 0u; }   /* SOMA_930 */
 static void sel_abre_pt(int guardar, const char *ext)               /* ext: ".spt", ".mid", ".musicxml" o ".abc" */
 {
     char r[SEL_RUTA_MAX];
@@ -979,7 +980,8 @@ void partitura_gui_init(void)
     g_ini = 1;
     if (!g_hay) nueva(NV_PIANO, 0);
 }
-uint32_t partitura_gui_version(void) { return g_ver; }
+static uint32_t sel_ver930(void);   /* SOMA_930_GRABADORA: el cuadro de abrir/guardar cuenta en la version */
+uint32_t partitura_gui_version(void) { return sel_ver930() + g_ver; }
 int partitura_gui_ocupada(void) { return g_modo != 0; }
 void partitura_gui_cierra(void) { para(); }
 void partitura_gui_abre(const char *ruta) { partitura_gui_init(); if (ruta && ruta[0]) (void)abre_archivo(ruta); }

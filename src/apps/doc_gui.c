@@ -1275,7 +1275,8 @@ void doc_gui_init(void)
     g_init = 1; memset(g_vista, 0, sizeof g_vista);
     tf_init(&g_tbarra, g_bbarra, sizeof g_bbarra, 0); tf_init(&g_tbarra2, g_bbarra2, sizeof g_bbarra2, 0);
 }
-uint32_t doc_gui_version(void) { return g_ver + doc_version() * 7u + doc_ia_version() * 13u + (g_maqv ? layout_version() * 17u : 0); }   /* SOMA_457_MAQUETA */
+static uint32_t sel_ver930(void);   /* SOMA_930_GRABADORA: el cuadro de abrir/guardar cuenta en la version */
+uint32_t doc_gui_version(void) { return sel_ver930() + g_ver + doc_version() * 7u + doc_ia_version() * 13u + (g_maqv ? layout_version() * 17u : 0); }   /* SOMA_457_MAQUETA */
 int doc_gui_tick(void)
 {
     int r = 0;
@@ -1761,6 +1762,7 @@ static void lista_archivos(int imagenes)
 }
 /* SOMA_926_SELECTOR: Abrir, Guardar como e Insertar imagen van con el cuadro comun (antes, una barra donde escribir la ruta) */
 static struct selector g_sel; static int g_sel_para, g_sel_mx, g_sel_my;
+static uint32_t sel_ver930(void) { return selector_activo(&g_sel) ? selector_gen() * 31u + 1u : 0u; }   /* SOMA_930 */
 static void abre(const char *r);
 static void guarda(const char *ruta);
 static void inserta_imagen(const char *ruta);
@@ -3309,7 +3311,8 @@ int doc_gui_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww,
     int r = 0; doc_gui_init(); if (asegura_doc() < 0) return 0;
     int dentro = mx >= (int32_t)wx && my >= (int32_t)wy && mx < (int32_t)(wx + ww) && my < (int32_t)(wy + wh);
     if (selector_activo(&g_sel)) {                                    /* SOMA_926_SELECTOR: la rueda mueve su lista; el raton resalta */
-        int mov = mx != g_sel_mx || my != g_sel_my; g_sel_mx = mx; g_sel_my = my; (void)held; (void)rclick;
+        int mov = mx != g_sel_mx || my != g_sel_my; g_sel_mx = mx; g_sel_my = my; (void)rclick;
+        if (selector_arrastra(&g_sel, mx, my, held)) mov = 1;          /* SOMA_930: se mueve arrastrando la cabecera */
         if (wheel && dentro) { selector_rueda(&g_sel, -wheel); mov = 1; }
         if (mov) ++g_ver;
         return mov;

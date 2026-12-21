@@ -125,7 +125,8 @@ static uint32_t g_pasos_bytes;
 /* estado de la suma de la seleccion */
 static uint32_t g_st_ver = 0xFFFFFFFFu, g_st_key; static char g_st[160];
 
-uint32_t hoja_gui_version(void) { return g_ver + hoja_version() * 7u; }
+static uint32_t sel_ver930(void);   /* SOMA_930_GRABADORA: el cuadro de abrir/guardar cuenta en la version */
+uint32_t hoja_gui_version(void) { return sel_ver930() + g_ver + hoja_version() * 7u; }
 
 /* ---------------------------------------------------------------- texto */
 static int sl(const char *s) { int n = 0; while (s && s[n]) n++; return n; }
@@ -803,6 +804,7 @@ static void lista_archivos(void)
 /* SOMA_926_SELECTOR: Abrir, Guardar como y Exportar van con el cuadro comun (antes, una barra donde escribir la ruta). Exportar
  * propone su formato: es la primera extension, la que se anade si no se escribe otra */
 static struct selector g_sel; static int g_sel_mx, g_sel_my;
+static uint32_t sel_ver930(void) { return selector_activo(&g_sel) ? selector_gen() * 31u + 1u : 0u; }   /* SOMA_930 */
 static void guarda(const char *ruta);
 static void sel_abre_hoja(int guardar, const char *ext)
 {
@@ -1786,7 +1788,8 @@ int hoja_gui_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww
     int r = 0; hoja_gui_init(); if (asegura_libro() < 0) return 0;
     int dentro = mx >= (int32_t)wx && my >= (int32_t)wy && mx < (int32_t)(wx + ww) && my < (int32_t)(wy + wh);
     if (selector_activo(&g_sel)) {                                    /* SOMA_926_SELECTOR: la rueda mueve su lista; el raton resalta */
-        int mov = mx != g_sel_mx || my != g_sel_my; g_sel_mx = mx; g_sel_my = my; (void)held; (void)rclick;
+        int mov = mx != g_sel_mx || my != g_sel_my; g_sel_mx = mx; g_sel_my = my; (void)rclick;
+        if (selector_arrastra(&g_sel, mx, my, held)) mov = 1;          /* SOMA_930: se mueve arrastrando la cabecera */
         if (wheel && dentro) { selector_rueda(&g_sel, -wheel); mov = 1; }
         if (mov) ++g_ver;
         return mov;

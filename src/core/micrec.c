@@ -445,9 +445,12 @@ int micrec_save(const char *path, char *used, uint32_t max)
 {
     if (rec_bytes < 2) return -61;
     int e = 0; struct bigfs *fs = bigfs_sys(&e);
-    if ((!path || !*path) && acceso_usuario()) {                  /* SOMA_363_ACCESO: las grabaciones, a /usuario/Audio */
-        char dir[64], nm[128]; struct acc_sec as; acceso_carpeta(ACC_AUDIO, dir, sizeof dir);
-        if (acceso_libre(dir, "grab_", ".wav", nm, sizeof nm) != 0 || acceso_sec_abre(&as, nm) != 0) return -28;
+    int elegida = path && *path && acceso_ruta_ok(path);           /* SOMA_930_GRABADORA: la ruta del cuadro de guardar (Mi unidad o un USB) */
+    if (((!path || !*path) && acceso_usuario()) || elegida) {      /* SOMA_363_ACCESO: las grabaciones, a /usuario/Audio */
+        char dir[64], nm[256]; struct acc_sec as; acceso_carpeta(ACC_AUDIO, dir, sizeof dir);
+        if (elegida) { uint32_t q = 0; nm[0] = 0; ap_s(nm, sizeof nm, &q, path); }
+        else if (acceso_libre(dir, "grab_", ".wav", nm, sizeof nm) != 0) return -28;
+        if (acceso_sec_abre(&as, nm) != 0) return -28;
         uint8_t hdr[44]; wav_make_header(hdr, 1, rec_rate, (uint32_t)rec_bytes);
         int rc = acceso_sec_pon(&as, 0, hdr, 44) ? -28 : 0;
         uint8_t *buf = (uint8_t *)kmalloc(65536); if (!buf) rc = -12;

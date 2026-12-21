@@ -97,7 +97,8 @@ void arc_gui_init(void)
     tf_init(&g_tf_cclave, g_b_cclave, sizeof g_b_cclave, 0);
     g_init = 1;
 }
-uint32_t arc_gui_version(void) { return g_ver; }
+static uint32_t sel_ver930(void);   /* SOMA_930_GRABADORA: el cuadro de abrir/guardar cuenta en la version */
+uint32_t arc_gui_version(void) { return sel_ver930() + g_ver; }
 int arc_gui_ocupada(void) { return g_job == 1; }
 
 /* ---------------------------------------------------------------- filas de la carpeta que se ve */
@@ -538,6 +539,7 @@ static void panel(int x, int y, int w, int h, const char *titulo)
 }
 /* SOMA_926_SELECTOR: «Elegir...» abre el cuadro comun y lo elegido va al campo (abrir: se abre ya) */
 static struct selector g_selec; static int g_sel_para, g_smx, g_smy;
+static uint32_t sel_ver930(void) { return selector_activo(&g_selec) ? selector_gen() * 31u + 1u : 0u; }   /* SOMA_930 */
 static void pon_ext_salida(void);
 static const char *ext_fmt_sel(void) { static const char *const E[4] = { "zip,tgz,gz,tar", "gz,tgz,zip,tar", "tar,zip,tgz,gz", "gz,zip,tgz,tar" }; return E[g_cfmt & 3]; }
 static void sel_abre_arc(int a)
@@ -904,7 +906,8 @@ int arc_gui_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww,
     if (!g_init) return 0;
     int r = 0;
     if (selector_activo(&g_selec)) {                              /* SOMA_926_SELECTOR */
-        (void)held; if (wheel) { selector_rueda(&g_selec, -wheel); r = 1; }
+        if (selector_arrastra(&g_selec, mx, my, held)) r = 1;          /* SOMA_930: se mueve arrastrando la cabecera */
+        if (wheel) { selector_rueda(&g_selec, -wheel); r = 1; }
         if (mx != g_smx || my != g_smy) { g_smx = mx; g_smy = my; r = 1; }
         if (r) ++g_ver;
         return r;

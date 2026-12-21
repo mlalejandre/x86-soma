@@ -280,6 +280,7 @@ static void hacer(void)
 }
 /* SOMA_926_SELECTOR: Abrir, Guardar como y Exportar OBJ/STL van con el cuadro comun (antes, la barra de abajo con la ruta) */
 static struct selector g_selec; static int g_sel_para;
+static uint32_t sel_ver930(void) { return selector_activo(&g_selec) ? selector_gen() * 31u + 1u : 0u; }   /* SOMA_930 */
 static void sel_abre_m3d(int m)
 {
     char r[SEL_RUTA_MAX];
@@ -643,7 +644,8 @@ int m3d_gui_mouse(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32_t ww,
     (void)wx; (void)wy; (void)ww; (void)wh; (void)rclick;
     int r = 0;
     if (selector_activo(&g_selec)) {                                /* SOMA_926_SELECTOR: la rueda mueve su lista; el raton resalta */
-        (void)held; if (wheel) { selector_rueda(&g_selec, -wheel); r = 1; }
+        if (selector_arrastra(&g_selec, mx, my, held)) r = 1;          /* SOMA_930: se mueve arrastrando la cabecera */
+        if (wheel) { selector_rueda(&g_selec, -wheel); r = 1; }
         if (mx != g_mx || my != g_my) { g_mx = mx; g_my = my; r = 1; }
         if (r) g_ver++;
         return r;
@@ -791,7 +793,8 @@ int m3d_gui_tick(void)
     if (g_msg[0] && g_msg_t && timer_get_uptime_ms() - g_msg_t >= 7000) { g_msg_t = 0; g_ver++; return 1; }   /* el aviso se va */
     return 0;
 }
-uint32_t m3d_gui_version(void) { return g_ver; }
+static uint32_t sel_ver930(void);   /* SOMA_930_GRABADORA: el cuadro de abrir/guardar cuenta en la version */
+uint32_t m3d_gui_version(void) { return sel_ver930() + g_ver; }
 int m3d_gui_clip_op(int op)
 {
     if (g_foco == 1) return tf_clip(&g_tf, op);

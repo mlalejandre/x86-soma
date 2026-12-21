@@ -156,9 +156,14 @@ static void lugares(struct selector *s)
 }
 
 /* ---------------------------------------------------------------- abrir y cerrar */
+/* SOMA_930_GRABADORA: sube con cada cambio de cualquier cuadro (abrir, cerrar, clic, tecla, rueda, arrastre). Las aplicaciones que
+ * solo se repintan cuando cambia su version (gui_fotograma) la mezclan en ella; sin esto, abrir el cuadro no se veia. */
+static uint32_t g_sel_gen;
+uint32_t selector_gen(void) { return g_sel_gen; }
 void selector_abre(struct selector *s, int modo, const char *titulo, const char *carpeta, const char *nombre, const char *exts)
 {
     struct sel_item *it = s->it; int cap = s->cap;
+    ++g_sel_gen;
     for (uint32_t i = 0; i < sizeof *s; ++i) ((uint8_t *)s)[i] = 0;
     s->it = it; s->cap = cap;                                  /* la lista se reutiliza */
     s->activo = 1; s->modo = modo;
@@ -180,7 +185,7 @@ int selector_activo(const struct selector *s) { return s && s->activo; }
 const char *selector_ruta(const struct selector *s) { return s->ruta; }
 void selector_cierra(struct selector *s)
 {
-    s->activo = 0;
+    s->activo = 0; ++g_sel_gen;
     if (s->it) { kfree(s->it); s->it = 0; s->cap = 0; }
     s->n = 0;
 }
@@ -311,8 +316,14 @@ void selector_dibuja(struct selector *s, int32_t x, int32_t y, int32_t w, int32_
     int32_t cw = w - 32 < 820 ? w - 32 : 820, ch = h - 32 < 560 ? h - 32 : 560;
     if (cw < 360) cw = w;
     if (ch < 300) ch = h;
-    struct sel_r c = { x + (w - cw) / 2, y + (h - ch) / 2, cw, ch };
+    struct sel_r c = { x + (w - cw) / 2 + s->off_x, y + (h - ch) / 2 + s->off_y, cw, ch };
+    if (c.x + c.w > x + w) c.x = x + w - c.w;                 /* SOMA_930: movido, pero siempre dentro de la ventana */
+    if (c.y + c.h > y + h) c.y = y + h - c.h;
+    if (c.x < x) c.x = x;
+    if (c.y < y) c.y = y;
+    s->off_x = c.x - (x + (w - cw) / 2); s->off_y = c.y - (y + (h - ch) / 2);
     s->caja = c;
+    { struct sel_r cab = { c.x, c.y, c.w - 48, 44 }; s->cabecera = cab; }
     fb_fill_rrect_aa(c.x, c.y, c.w, c.h, 12, C_FONDO);
     fb_stroke_rrect_aa(c.x, c.y, c.w, c.h, 12, C_BORDE);
     /* cabecera */
@@ -469,6 +480,7 @@ void selector_dibuja(struct selector *s, int32_t x, int32_t y, int32_t w, int32_
 /* ---------------------------------------------------------------- raton */
 int selector_clic(struct selector *s, int32_t mx, int32_t my)
 {
+    ++g_sel_gen;
     if (!s->activo) return SEL_NADA;
     if (s->confirma) {
         if (dentro(s->si, mx, my)) { char r[SEL_RUTA_MAX]; sel_cpy(r, s->ruta, sizeof r); s->confirma = 0; return termina(s, r); }
@@ -480,6 +492,10 @@ int selector_clic(struct selector *s, int32_t mx, int32_t my)
         s->ruta[0] = 0; selector_cierra(s); return SEL_CANCELADO;
     }
     if (!dentro(s->caja, mx, my)) return SEL_SIGUE;           /* fuera del cuadro: nada (es modal) */
+    if (dentro(s->cabecera, mx, my)) {                        /* SOMA_930: agarrar la cabecera para moverlo */
+        s->arr = 1; s->arr_mx = mx; s->arr_my = my; s->arr_ox = s->off_x; s->arr_oy = s->off_y;
+        return SEL_SIGUE;
+    }
     s->aviso[0] = 0;
     if (dentro(s->ok, mx, my)) return acepta(s);
     if (dentro(s->subir, mx, my)) { sube(s); return SEL_SIGUE; }
@@ -519,8 +535,18 @@ int selector_clic(struct selector *s, int32_t mx, int32_t my)
     }
     return SEL_SIGUE;
 }
+int selector_arrastra(struct selector *s, int32_t mx, int32_t my, int held)
+{
+    if (!s->activo || !s->arr) return 0;
+    if (!held) { s->arr = 0; return 0; }
+    int32_t ox = s->arr_ox + (mx - s->arr_mx), oy = s->arr_oy + (my - s->arr_my);
+    if (ox == s->off_x && oy == s->off_y) return 0;
+    s->off_x = ox; s->off_y = oy; ++g_sel_gen;                            /* selector_dibuja lo deja dentro de la ventana */
+    return 1;
+}
 int selector_rueda(struct selector *s, int pasos)
 {
+    ++g_sel_gen;
     if (!s->activo) return SEL_NADA;
     s->desde += pasos * 3;
     if (s->desde > s->n - s->caben) s->desde = s->n - s->caben;
@@ -542,6 +568,7 @@ static void mueve(struct selector *s, int d)
 }
 int selector_tecla(struct selector *s, char c)
 {
+    ++g_sel_gen;
     if (!s->activo) return SEL_NADA;
     uint8_t u = (uint8_t)c;
     if (s->confirma) {

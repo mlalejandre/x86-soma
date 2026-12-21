@@ -37,6 +37,9 @@ struct selector {
     struct sel_r caja, cerrar, subir, nueva, lugares, lista, campo, todos_r, ok, cancelar, si, no;
     struct sel_r miga[10]; char miga_ruta[10][SEL_RUTA_MAX]; int nmigas;
     int32_t fila_h, caben;
+    /* SOMA_930_GRABADORA: se mueve arrastrando la cabecera; off: lo desplazado desde el centro de la ventana */
+    int32_t off_x, off_y, arr, arr_mx, arr_my, arr_ox, arr_oy;
+    struct sel_r cabecera;
 };
 
 /* modo SEL_ABRIR o SEL_GUARDAR; carpeta de partida (0: /usuario/Documentos); nombre propuesto al guardar (0: vacio); exts: las que
@@ -50,4 +53,9 @@ void selector_dibuja(struct selector *s, int32_t x, int32_t y, int32_t w, int32_
 int  selector_clic(struct selector *s, int32_t mx, int32_t my);
 int  selector_tecla(struct selector *s, char c);
 int  selector_rueda(struct selector *s, int pasos);      /* pasos > 0: hacia abajo */
+/* SOMA_930: el raton con el boton (held) y sin el: si se pulso en la cabecera, el cuadro la sigue; al soltar se queda ahi.
+ * 1 = hay que repintar. Las aplicaciones lo llaman desde su funcion de raton (la que recibe los movimientos) */
+int  selector_arrastra(struct selector *s, int32_t mx, int32_t my, int held);
+/* SOMA_930: contador de cambios de los cuadros, para la version de las ventanas que se guardan en copia */
+uint32_t selector_gen(void);
 #endif
