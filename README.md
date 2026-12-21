@@ -937,6 +937,7 @@ GitHub pasa las pruebas del anfitrión en paralelo (`make ci-rapido`) y el resum
 Los procesos ya no tienen el núcleo en sus tablas de páginas (KPTI, contra Meltdown; `soma.kpti=off` la quita) (940); ver `docs/PARCHE_940_KPTI.md`.  <!-- SOMA_940_KPTI -->
 Reemplazar un archivo nunca pierde el original, tampoco en RamFS ni en un pendrive (941); ver `docs/PARCHE_941_REEMPLAZO_SEGURO.md`.  <!-- SOMA_941_REEMPLAZO_SEGURO -->
 Las pestañas cerradas en modo privado ya no se pueden reabrir después de salir (942); ver `docs/PARCHE_942_PRIVADO_CERRADAS.md`.  <!-- SOMA_942_PRIVADO_CERRADAS -->
+Entrar en modo privado con poca memoria ya no borra las cookies normales (943); ver `docs/PARCHE_943_PRIVADO_SEGURO.md`.  <!-- SOMA_943_PRIVADO_SEGURO -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

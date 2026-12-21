@@ -1191,12 +1191,12 @@ static void vid_para(void) { }
 #define PRIV_URL "file:///sys/privado_web.html"
 static struct tab *s_priv_tabs[MAX_TABS]; static int s_priv_n, s_priv_cur;
 static uint32_t s_priv_veces;                                     /* para las pruebas: entradas y salidas */
-static void priv_motor(struct wpage *p, int on)                     /* hilo trabajador */
+static int priv_motor(struct wpage *p, int on)                      /* hilo trabajador; 1 = el motor quedo en ese modo (SOMA_943) */
 {
 #if defined(__x86_64__)
-    if (s_r3) { int32_t a[1] = { on }, m = -1; if (web_r3_alive() || r3_ensure(p)) (void)web_r3_call(W3C_PRIVADO, a, 1, 0, 0, &m, 4, 3000); return; }
+    if (s_r3) { int32_t a[1] = { on }, m = -1; if (web_r3_alive() || r3_ensure(p)) (void)web_r3_call(W3C_PRIVADO, a, 1, 0, 0, &m, 4, 3000); return m == on; }
 #endif
-    (void)wp_privado(p, on);
+    return wp_privado(p, on) == on;
 }
 static void priv_pagina(void)
 {
@@ -1230,10 +1230,15 @@ static void priv_entra(struct wpage *p, const char *url)           /* hilo traba
     struct tab *t = tab_new(); if (!t) return;
     s_job_busy = 1;
     ses_guarda(); tab_save();
+    if (!priv_motor(p, 1)) {                                       /* SOMA_943: sin memoria para guardar lo normal: no se entra */
+        kfree(t); s_job_busy = 0;
+        kprint("[navegador] no hay memoria para guardar las cookies normales: no se abre el modo privado\n");
+        return;
+    }
     for (int i = 0; i < s_ntabs; i++) { s_priv_tabs[i] = s_tabs[i]; s_tabs[i] = 0; }
     s_priv_n = s_ntabs; s_priv_cur = s_cur;
     nc_entra_privado(&s_cer);                                      /* SOMA_942: la lista de cerradas en privado empieza vacia */
-    priv_motor(p, 1); s_priv = 1; s_priv_veces++;
+    s_priv = 1; s_priv_veces++;
     priv_pagina();
     s_tabs[0] = t; s_ntabs = 1; s_cur = 0;
     p->hn = 0; p->hpos = -1;
@@ -1249,7 +1254,7 @@ static void priv_sale(struct wpage *p, int cargar)                 /* hilo traba
     s_job_busy = 1;
     for (int i = 0; i < s_ntabs; i++) { kfree(s_tabs[i]); s_tabs[i] = 0; }
     nc_sale_privado(&s_cer, tab_suelta);                           /* SOMA_942: las cerradas en privado fuera; vuelven las normales */
-    priv_motor(p, 0); s_priv = 0; s_priv_veces++;
+    (void)priv_motor(p, 0); s_priv = 0; s_priv_veces++;
     for (int i = 0; i < s_priv_n; i++) { s_tabs[i] = s_priv_tabs[i]; s_priv_tabs[i] = 0; }
     s_ntabs = s_priv_n; s_cur = s_priv_cur; s_priv_n = 0;
     if (s_ntabs <= 0) { s_tabs[0] = tab_new(); s_ntabs = 1; s_cur = 0; }

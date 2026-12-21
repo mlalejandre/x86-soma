@@ -3656,9 +3656,17 @@ int wp_privado(struct wpage *p, int on)
     on = on ? 1 : 0;
     if (on == g_priv) return g_priv;
     if (on) {
+        /* SOMA_943_PRIVADO_SEGURO: solo se borra lo normal si quedo guardado entero (cookies y almacenamiento). Antes, sin memoria
+         * para la copia, se entraba igual: se borraban las cookies normales y al salir no habia nada que devolver. */
         g_priv_ck = (uint8_t *)kmalloc(64u << 10);
         g_priv_ckn = g_priv_ck ? wn_cookie_export(g_priv_ck, 64u << 10) : 0;
-        memset(&g_priv_st, 0, sizeof g_priv_st); wp_store_export(p, &g_priv_st);
+        memset(&g_priv_st, 0, sizeof g_priv_st);
+        if (g_priv_ckn) wp_store_export(p, &g_priv_st);
+        if (!g_priv_ckn || g_priv_st.err) {
+            if (g_priv_ck) kfree(g_priv_ck);
+            g_priv_ck = 0; g_priv_ckn = 0; wb_free(&g_priv_st);
+            return g_priv;                                             /* sigue en normal: quien llama ve que no entro */
+        }
         wn_cookie_clear(); store_clear(&g_local); if (p && p->ss) store_clear(p->ss);
     } else {
         wn_cookie_clear(); store_clear(&g_local); if (p && p->ss) store_clear(p->ss);

@@ -1546,7 +1546,7 @@ test:
 	python3 tests/test_caratulas_todas_834.py   # SOMA_834_CARATULAS_TODAS: la busqueda de caratulas sigue hasta el final
 	python3 tests/test_wasm_833.py   # SOMA_833_WASM: WebAssembly en el navegador
 	python3 tests/test_video_832.py   # SOMA_832_VIDEO_EN_PAGINA: el video dentro de la pagina
-	python3 tests/test_privado_831.py   # SOMA_831_PRIVADO: modo privado del navegador
+	python3 tests/test_privado_831.py   # SOMA_831_PRIVADO: modo privado del navegador; SOMA_943_PRIVADO_SEGURO: sin guardar lo normal no se entra
 	@echo "[prueba] test_privado_cerradas_942"; $(HOST_CC) $(TEST_CFLAGS) tests/test_privado_cerradas_942.c -o build/tests/test_privado_cerradas_942 && ./build/tests/test_privado_cerradas_942   # SOMA_942_PRIVADO_CERRADAS: las cerradas en privado, en su propia lista
 	python3 tests/test_buscar_830.py   # SOMA_830_BUSCAR: buscar en la pagina
 	python3 tests/test_lectura_829.py   # SOMA_829_LECTURA: modo lectura

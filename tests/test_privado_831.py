@@ -41,6 +41,12 @@ ck("    s_cl_seq = sq; if (!sq) return;\n    if (s_priv) return;" in br, "ni se 
 ck("if (s_priv) priv_sale(p, 0);" in br, "cerrar la ventana acaba el modo privado")
 ck("nc_entra_privado(&s_cer);" in br and "nc_sale_privado(&s_cer, tab_suelta);" in br and "s_cerr" not in br,
    "las pestanas cerradas en privado van en su lista y no se pueden reabrir despues (942; la logica, en test_privado_cerradas_942.c)")
+# SOMA_943_PRIVADO_SEGURO: sin la copia entera de lo normal no se entra (ni se borra nada)
+i_ret = c.find("return g_priv;")
+ck("if (!g_priv_ckn || g_priv_st.err)" in c and 0 <= i_ret < c.find("wn_cookie_clear();"), "943: sin guardar lo normal no se borra nada")
+ck("if (!priv_motor(p, 1)) {" in br and "return m == on;" in br and "return wp_privado(p, on) == on;" in br, "943: el navegador no entra si el motor no pudo")
+i_e = br.find("static void priv_entra(")
+ck(0 <= br.find("if (!priv_motor(p, 1))", i_e) < br.find("s_priv_tabs[i] = s_tabs[i]", i_e), "943: se comprueba antes de apartar las pestanas")
 ck("if (s_priv) { int32_t a1[1] = { 1 }" in br, "si el proceso del motor se reinicia, se vuelve a apartar lo normal")
 ck("keyboard_ctrl_held() && keyboard_shift_held()) { q_push(J_PRIVADO, !s_priv" in br, "Ctrl+Mayus+N")
 ck('"Abrir enlace en modo privado"' in br and '"Salir del modo privado"' in br, "en el menu del boton derecho")
