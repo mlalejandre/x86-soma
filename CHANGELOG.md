@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_942_PRIVADO_CERRADAS -->
+### Las pestañas cerradas en privado no sobreviven al modo privado (942)
+- El modo privado compartía con el normal la lista de 10 pestañas cerradas (Ctrl+Mayús+T). Con la lista llena, una privada echaba
+  a una normal y, al salir, alguna privada seguía ahí y se podía reabrir. Ahora cada modo tiene su lista: al salir se tiran todas
+  las privadas y vuelven las normales tal cual.
+- Prueba: `test_privado_cerradas_942`. Detalle: `docs/PARCHE_942_PRIVADO_CERRADAS.md`.
+
 <!-- SOMA_941_REEMPLAZO_SEGURO -->
 ### Reemplazar un archivo nunca pierde el original (941)
 - Al pegar encima de otro archivo y elegir «Reemplazar», el original se borraba antes de poner el nuevo. En RamFS y en los

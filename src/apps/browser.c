@@ -810,16 +810,16 @@ static void tab_load(int i)
 /* SOMA_822_PESTANAS: las cerradas se guardan (Ctrl+Mayus+T las reabre, con su historial); una pestana de fondo (Ctrl+clic en un
  * enlace) se crea sin cargarla: se carga al ir a ella, como las demas de detras. La sesion (las pestanas abiertas y cual se ve) se
  * guarda en /etc/navegador_sesion.txt y vuelve al abrir el navegador. */
-#define CERR_MAX 10
+#include "nav_cerradas.h"        /* SOMA_942_PRIVADO_CERRADAS */
 #define SES_RUTA "/etc/navegador_sesion.txt"
-static struct tab *s_cerr[CERR_MAX]; static int s_ncerr;
+static struct nav_cerradas s_cer;                                 /* SOMA_942: las normales y las privadas, aparte */
+static void tab_suelta(void *t) { kfree(t); }
 static uint32_t s_ses_firma, s_ses_guardadas; static int s_ses_lista;
 static void cerr_pon(struct tab *t)
 {
     if (!t) return;
     if (!t->url[0] || wu_startsi(t->url, "about:")) { kfree(t); return; }
-    if (s_ncerr == CERR_MAX) { kfree(s_cerr[0]); for (int k = 1; k < CERR_MAX; k++) s_cerr[k - 1] = s_cerr[k]; s_ncerr--; }
-    s_cerr[s_ncerr++] = t;
+    nc_pon(&s_cer, t, tab_suelta);
 }
 static void tab_inserta(int pos, struct tab *t)                    /* en pos, corriendo las de detras */
 {
@@ -1189,7 +1189,7 @@ static void vid_para(void) { }
  * los pidio el usuario. */
 #define PRIV_PAG "/sys/privado_web.html"
 #define PRIV_URL "file:///sys/privado_web.html"
-static struct tab *s_priv_tabs[MAX_TABS]; static int s_priv_n, s_priv_cur, s_priv_ncerr;
+static struct tab *s_priv_tabs[MAX_TABS]; static int s_priv_n, s_priv_cur;
 static uint32_t s_priv_veces;                                     /* para las pruebas: entradas y salidas */
 static void priv_motor(struct wpage *p, int on)                     /* hilo trabajador */
 {
@@ -1231,7 +1231,8 @@ static void priv_entra(struct wpage *p, const char *url)           /* hilo traba
     s_job_busy = 1;
     ses_guarda(); tab_save();
     for (int i = 0; i < s_ntabs; i++) { s_priv_tabs[i] = s_tabs[i]; s_tabs[i] = 0; }
-    s_priv_n = s_ntabs; s_priv_cur = s_cur; s_priv_ncerr = s_ncerr;
+    s_priv_n = s_ntabs; s_priv_cur = s_cur;
+    nc_entra_privado(&s_cer);                                      /* SOMA_942: la lista de cerradas en privado empieza vacia */
     priv_motor(p, 1); s_priv = 1; s_priv_veces++;
     priv_pagina();
     s_tabs[0] = t; s_ntabs = 1; s_cur = 0;
@@ -1247,8 +1248,7 @@ static void priv_sale(struct wpage *p, int cargar)                 /* hilo traba
     if (!s_priv) return;
     s_job_busy = 1;
     for (int i = 0; i < s_ntabs; i++) { kfree(s_tabs[i]); s_tabs[i] = 0; }
-    while (s_ncerr > s_priv_ncerr) kfree(s_cerr[--s_ncerr]);            /* las cerradas en privado, fuera */
-    if (s_ncerr > s_priv_ncerr) s_ncerr = s_priv_ncerr;
+    nc_sale_privado(&s_cer, tab_suelta);                           /* SOMA_942: las cerradas en privado fuera; vuelven las normales */
     priv_motor(p, 0); s_priv = 0; s_priv_veces++;
     for (int i = 0; i < s_priv_n; i++) { s_tabs[i] = s_priv_tabs[i]; s_priv_tabs[i] = 0; }
     s_ntabs = s_priv_n; s_cur = s_priv_cur; s_priv_n = 0;
@@ -1286,8 +1286,8 @@ static void run_job(struct job *j)
     case J_MARC: marc_alterna(p); break;                                      /* SOMA_821_MARCADORES */
     case J_MARCPAG: hist_carga(); marc_pagina(); break;
     case J_REABRE:                                                            /* SOMA_822_PESTANAS: Ctrl+Mayus+T */
-        if (s_ncerr > 0 && s_ntabs < MAX_TABS) {
-            struct tab *t = s_cerr[--s_ncerr]; s_job_busy = 1; tab_save();
+        if (s_cer.n > 0 && s_ntabs < MAX_TABS) {
+            struct tab *t = (struct tab *)nc_saca(&s_cer); s_job_busy = 1; tab_save();
             tab_inserta(s_cur + 1, t); tab_load(s_cur + 1); s_job_busy = 0;
         }
         break;
@@ -3295,10 +3295,10 @@ int browser_pest_prueba(char *o, uint32_t cap)
     q_push(J_NEWTAB, 0, 0, 0, "file:///tmp/t822c.html"); sp_espera_url("t822c", 15000);
     total++; if (s_ntabs == n0 + 1) bien++; else kprint("[822] pestana nueva\n");
     q_push(J_CLOSE, s_cur, 0, 0, 0); sp_cola(); sp_espera_url("t822a", 15000);
-    int nc = s_ncerr;
-    total++; if (s_ntabs == n0 && nc >= 1 && wu_find(s_cerr[nc - 1]->url, "t822c")) bien++; else kprint("[822] cerrar guarda la pestana\n");
+    int nc = s_cer.n;
+    total++; if (s_ntabs == n0 && nc >= 1 && wu_find(((struct tab *)nc_ultima(&s_cer))->url, "t822c")) bien++; else kprint("[822] cerrar guarda la pestana\n");
     q_push(J_REABRE, 0, 0, 0, 0); sp_cola();
-    total++; if (sp_espera_url("t822c", 15000) && s_ntabs == n0 + 1 && s_ncerr == nc - 1) bien++; else kprint("[822] Ctrl+Mayus+T no la reabrio\n");
+    total++; if (sp_espera_url("t822c", 15000) && s_ntabs == n0 + 1 && s_cer.n == nc - 1) bien++; else kprint("[822] Ctrl+Mayus+T no la reabrio\n");
     q_push(J_SWITCH, s_cur - 1, 0, 0, 0); sp_cola(); sp_espera_url("t822a", 15000);
     /* el enlace de la pagina, en una de fondo (lo mismo que Ctrl+clic y el menu) */
     char u[WH_URL]; int hay = 0;

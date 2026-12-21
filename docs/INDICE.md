@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-755 documentos.
+756 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 942 | [las pestañas cerradas en privado no sobreviven al modo privado](PARCHE_942_PRIVADO_CERRADAS.md) |
 | 941 | [reemplazar un archivo nunca pierde el original](PARCHE_941_REEMPLAZO_SEGURO.md) |
 | 940 | [KPTI, el núcleo fuera de las tablas de los procesos (contra Meltdown)](PARCHE_940_KPTI.md) |
 | 939 | [GitHub pasa las pruebas en paralelo y dice qué ha fallado](PARCHE_939_CI_RAPIDA.md) |
