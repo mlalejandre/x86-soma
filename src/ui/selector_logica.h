@@ -16,6 +16,7 @@ struct sel_item {
     uint64_t tam;
     uint32_t fecha;        /* la del medio (0 = no se sabe) */
     char destino[64];      /* en lo mas alto ("Mi unidad", cada USB): adonde lleva; vacio = carpeta + nombre */
+    uint8_t rec;           /* SOMA_932_RECIENTES: en Recientes, el numero (desde 1) de su ruta en la lista; 0 = no */
 };
 
 /* ---------------------------------------------------------------- texto */
@@ -206,5 +207,76 @@ static inline int sel_desde_para(int sel, int desde, int caben, int n)
     if (desde > n - caben) desde = n - caben;
     if (desde < 0) desde = 0;
     return desde;
+}
+/* ---------------------------------------------------------------- SOMA_932_RECIENTES */
+/* Lo ultimo abierto o guardado con el cuadro, de mas a menos reciente. Se guarda en texto, una ruta por linea; al leerlo solo entran
+ * rutas absolutas de un largo valido, sin repetir y sin caracteres de control (el archivo puede estar roto o tocado a mano). */
+#define SEL_REC_MAX 12
+#define SEL_RECIENTES "recientes:"           /* la "carpeta" de Recientes en el cuadro (no es una ruta) */
+struct sel_rec { char r[SEL_REC_MAX][SEL_RUTA_MAX]; int n; };
+
+static inline int sel_rec_pos(const struct sel_rec *l, const char *ruta)
+{
+    for (int i = 0; i < l->n; ++i) if (sel_igual_ci(l->r[i], ruta)) return i;
+    return -1;
+}
+static inline int sel_rec_valida(const char *r, uint32_t n)
+{
+    if (n < 2 || n >= SEL_RUTA_MAX || r[0] != '/') return 0;
+    for (uint32_t i = 0; i < n; ++i) if ((uint8_t)r[i] < 0x20 || r[i] == 0x7F) return 0;
+    return r[n - 1] != '/';
+}
+/* ruta se acaba de usar: pasa la primera (si no estaba, entra; si no cabe, sale la mas antigua) */
+static inline void sel_rec_usa(struct sel_rec *l, const char *ruta)
+{
+    if (!ruta || !sel_rec_valida(ruta, sel_len(ruta))) return;
+    int p = sel_rec_pos(l, ruta);
+    if (p == 0) { sel_cpy(l->r[0], ruta, SEL_RUTA_MAX); return; }
+    if (p < 0) p = l->n < SEL_REC_MAX ? l->n++ : SEL_REC_MAX - 1;
+    for (int i = p; i > 0; --i) sel_cpy(l->r[i], l->r[i - 1], SEL_RUTA_MAX);
+    sel_cpy(l->r[0], ruta, SEL_RUTA_MAX);
+}
+static inline void sel_rec_quita(struct sel_rec *l, const char *ruta)
+{
+    int p = sel_rec_pos(l, ruta);
+    if (p < 0) return;
+    for (int i = p; i + 1 < l->n; ++i) sel_cpy(l->r[i], l->r[i + 1], SEL_RUTA_MAX);
+    l->n--;
+}
+static inline int sel_rec_lee(struct sel_rec *l, const char *t, uint32_t len)
+{
+    l->n = 0;
+    uint32_t i = 0;
+    while (i < len && l->n < SEL_REC_MAX) {
+        uint32_t a = i; while (i < len && t[i] != '\n') ++i;
+        uint32_t b = i; if (b > a && t[b - 1] == '\r') --b;
+        ++i;
+        if (!sel_rec_valida(t + a, b - a)) continue;
+        char r[SEL_RUTA_MAX]; for (uint32_t k = 0; k < b - a; ++k) r[k] = t[a + k]; r[b - a] = 0;
+        if (sel_rec_pos(l, r) >= 0) continue;
+        sel_cpy(l->r[l->n++], r, SEL_RUTA_MAX);
+    }
+    return l->n;
+}
+static inline uint32_t sel_rec_escribe(const struct sel_rec *l, char *o, uint32_t cap)
+{
+    uint32_t p = 0;
+    for (int i = 0; i < l->n; ++i) {
+        uint32_t n = sel_len(l->r[i]);
+        if (p + n + 2 > cap) break;
+        for (uint32_t k = 0; k < n; ++k) o[p++] = l->r[i][k];
+        o[p++] = '\n';
+    }
+    if (p < cap) o[p] = 0;
+    return p;
+}
+/* el nombre (lo que va tras la ultima barra) y la carpeta de una ruta */
+static inline const char *sel_rec_nombre(const char *r) { const char *n = r; for (const char *q = r; *q; ++q) if (*q == '/') n = q + 1; return n; }
+static inline void sel_rec_carpeta(const char *r, char *o, uint32_t cap)
+{
+    sel_cpy(o, r, cap);
+    uint32_t n = sel_len(o), k = 0;
+    for (uint32_t i = 0; i < n; ++i) if (o[i] == '/') k = i;
+    o[k ? k : 1] = 0;
 }
 #endif

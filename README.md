@@ -926,6 +926,7 @@ La rueda y el deslizar con el dedo, en el mismo sentido que el navegador en toda
 Del logo de arranque a la bienvenida, la contraseña o el escritorio, con un fundido (929); ver `docs/PARCHE_929_TRANSICION.md`.  <!-- SOMA_929_TRANSICION -->
 La Grabadora abre y guarda con el cuadro común, y el cuadro de abrir y guardar se puede mover (930); ver `docs/PARCHE_930_GRABADORA.md`.  <!-- SOMA_930_GRABADORA -->
 Consolas a pantalla completa de verdad: solo el juego, con F11, un botón o doble clic (931); ver `docs/PARCHE_931_CONSOLAS_COMPLETA.md`.  <!-- SOMA_931_CONSOLAS_COMPLETA -->
+Recientes en el cuadro de abrir y guardar: lo último abierto o guardado, en cualquier aplicación (932); ver `docs/PARCHE_932_RECIENTES.md`.  <!-- SOMA_932_RECIENTES -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

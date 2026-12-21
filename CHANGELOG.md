@@ -6,6 +6,12 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_932_RECIENTES -->
+### Recientes en el cuadro de abrir y guardar (932)
+- El primer sitio del cuadro común enseña lo último abierto o guardado con él, en cualquier aplicación (solo lo que esa
+  aplicación sabe abrir y que sigue existiendo). Al guardar, uno de ellos lleva a su carpeta con su nombre. Se guarda en
+  `/etc/recientes.conf`. Prueba: `test_selector_932`. Detalle: `docs/PARCHE_932_RECIENTES.md`.
+
 <!-- SOMA_931_CONSOLAS_COMPLETA -->
 ### Consolas a pantalla completa de verdad (931)
 - Solo el juego, sin barras ni ventana: F11, el botón de la barra, doble clic en la imagen, `megadrive completa` o el jugador

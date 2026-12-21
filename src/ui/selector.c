@@ -29,6 +29,23 @@ static int dentro(struct sel_r r, int32_t x, int32_t y) { return r.w > 0 && x >=
 static int empieza(const char *s, const char *p) { while (*p) if (*s++ != *p++) return 0; return 1; }
 static int es_usuario(const char *r) { return empieza(r, "/usuario") && (r[8] == 0 || r[8] == '/'); }
 static int es_raiz(const char *r) { return r[0] == '/' && r[1] == 0; }
+/* SOMA_932_RECIENTES: lo ultimo abierto o guardado con el cuadro (en cualquier aplicacion), en /etc/recientes.conf */
+static struct sel_rec g_rec; static int g_rec_leido;
+static int es_recientes(const char *r) { return sel_igual_ci(r, SEL_RECIENTES); }
+static void rec_lee(void)
+{
+    if (g_rec_leido) return;
+    g_rec_leido = 1;
+    static char b[SEL_REC_MAX * (SEL_RUTA_MAX + 1) + 1];
+    int n = vfs_read("/etc/recientes.conf", b, sizeof b - 1);
+    if (n > 0) sel_rec_lee(&g_rec, b, (uint32_t)n);
+}
+static void rec_guarda(void)
+{
+    static char b[SEL_REC_MAX * (SEL_RUTA_MAX + 1) + 1];
+    uint32_t n = sel_rec_escribe(&g_rec, b, sizeof b);
+    (void)vfs_write("/etc/recientes.conf", b, n);
+}
 static void pon_aviso(struct selector *s, const char *t, int malo) { sel_cpy(s->aviso, t, sizeof s->aviso); s->aviso_malo = malo; }
 
 /* ---------------------------------------------------------------- leer una carpeta */
@@ -50,6 +67,7 @@ static void anade(struct selector *s, const char *nombre, int carpeta, uint64_t 
     sel_cpy(it->nombre, nombre, sizeof it->nombre);
     it->carpeta = (uint8_t)(carpeta != 0); it->tam = tam; it->fecha = fecha;
     sel_cpy(it->destino, destino ? destino : "", sizeof it->destino);
+    it->rec = 0;
     if (s->modo == SEL_CARPETA && !carpeta) return;           /* eligiendo carpeta: solo carpetas */
     it->vale = (uint8_t)(carpeta || s->todos || sel_ext_vale(nombre, s->ext, s->next));
     if (!carpeta && !it->vale) return;                        /* los que la aplicacion no sabe abrir no se ensenan */
@@ -61,6 +79,19 @@ static void carga(struct selector *s)
 {
     s->n = 0; s->sel = -1; s->desde = 0; s->busca[0] = 0;
     s->total = 0;
+    if (es_recientes(s->carpeta)) {                           /* SOMA_932: los que siguen existiendo y la aplicacion sabe abrir */
+        rec_lee();
+        if (!reserva(s, SEL_REC_MAX + 4)) return;
+        for (int k = 0; k < g_rec.n; ++k) {
+            const char *r = g_rec.r[k];
+            if (!es_usuario(r) && !vfs_es_usb(r)) continue;   /* solo lo tuyo (el archivo se puede tocar a mano) */
+            int t = vfs_size(r); if (t < 0) continue;          /* borrado, o el USB no esta */
+            int antes = s->n;
+            anade(s, sel_rec_nombre(r), 0, (uint64_t)t, 0, 0);
+            if (s->n > antes) s->it[antes].rec = (uint8_t)(k + 1);
+        }
+        return;
+    }
     if (es_raiz(s->carpeta)) {                                /* lo mas alto: Mi unidad y los USB */
         if (!reserva(s, 16)) return;
         anade(s, "Mi unidad", 1, 0, 0, "/usuario");
@@ -137,6 +168,7 @@ static void lugar(struct selector *s, const char *nombre, const char *ruta, int 
 static void lugares(struct selector *s)
 {
     s->nlug = 0;
+    if (s->modo != SEL_CARPETA) lugar(s, "Recientes", SEL_RECIENTES, SI_TIMER);   /* SOMA_932_RECIENTES */
     lugar(s, "Mi unidad", "/usuario", SI_DISK);
     static struct exfat_dirent d[32]; int total = 0;
     int n = unid_listar("/usuario", d, 32, &total);
@@ -199,6 +231,7 @@ static void ve_a(struct selector *s, const char *ruta)
 static void sube(struct selector *s)
 {
     if (es_raiz(s->carpeta)) return;
+    if (es_recientes(s->carpeta)) { ve_a(s, "/usuario"); return; }   /* SOMA_932 */
     char r[SEL_RUTA_MAX]; sel_cpy(r, s->carpeta, sizeof r);
     if (sel_igual_ci(r, "/usuario") || medios_es_raiz(r)) { ve_a(s, "/"); return; }
     for (int i = 0; i < medios_n(); ++i) {                    /* la raiz de un USB: arriba, lo mas alto */
@@ -219,6 +252,7 @@ static int puede_guardar_en(const char *carpeta)
 static int existe(const char *ruta) { return vfs_size(ruta) >= 0; }
 static int termina(struct selector *s, const char *ruta)
 {
+    if (s->modo != SEL_CARPETA) { rec_lee(); sel_rec_usa(&g_rec, ruta); rec_guarda(); }   /* SOMA_932_RECIENTES */
     sel_cpy(s->ruta, ruta, sizeof s->ruta);
     selector_cierra(s);
     return SEL_LISTO;
@@ -244,6 +278,16 @@ static int crea_carpeta(struct selector *s)
     pon_aviso(s, "Carpeta creada", 0);
     return SEL_SIGUE;
 }
+/* SOMA_932: al guardar, uno de Recientes lleva a su carpeta con su nombre puesto (y elegido en la lista) */
+static void rec_a_su_carpeta(struct selector *s, int i)
+{
+    int k = s->it[i].rec - 1; if (k < 0 || k >= g_rec.n) return;
+    char car[SEL_RUTA_MAX], nom[SEL_NOMBRE_MAX];
+    sel_rec_carpeta(g_rec.r[k], car, sizeof car); sel_cpy(nom, sel_rec_nombre(g_rec.r[k]), sizeof nom);
+    ve_a(s, car);
+    sel_cpy(s->nombre, nom, sizeof s->nombre); s->nlen = sel_len(s->nombre);
+    for (int j = 0; j < s->n; ++j) if (sel_igual_ci(s->it[j].nombre, nom)) { s->sel = j; s->desde = sel_desde_para(j, s->desde, s->caben, s->n); break; }
+}
 static int acepta(struct selector *s)
 {
     if (s->carpeta_nueva) return crea_carpeta(s);
@@ -257,9 +301,14 @@ static int acepta(struct selector *s)
     if (s->modo == SEL_ABRIR) {
         if (s->sel < 0 || s->sel >= s->n) { pon_aviso(s, "Elige un archivo", 0); return SEL_SIGUE; }
         if (s->it[s->sel].carpeta) { abre_carpeta(s, s->sel); return SEL_SIGUE; }
+        if (s->it[s->sel].rec && s->it[s->sel].rec <= g_rec.n) return termina(s, g_rec.r[s->it[s->sel].rec - 1]);   /* SOMA_932 */
         char r[SEL_RUTA_MAX];
         if (!sel_une(s->carpeta, s->it[s->sel].nombre, r, sizeof r)) { pon_aviso(s, "La ruta es demasiado larga", 1); return SEL_SIGUE; }
         return termina(s, r);
+    }
+    if (es_recientes(s->carpeta)) {                           /* SOMA_932: guardar aqui no: a la carpeta del elegido, con su nombre */
+        if (s->sel >= 0 && s->sel < s->n && s->it[s->sel].rec) { rec_a_su_carpeta(s, s->sel); return SEL_SIGUE; }
+        pon_aviso(s, "Elige uno de la lista o una carpeta de Mi unidad", 0); return SEL_SIGUE;
     }
     /* guardar: con la lista en una carpeta elegida y el nombre vacio, Intro entra en ella */
     if (!s->foco_nombre && s->sel >= 0 && s->sel < s->n && s->it[s->sel].carpeta) { abre_carpeta(s, s->sel); return SEL_SIGUE; }
@@ -351,7 +400,8 @@ void selector_dibuja(struct selector *s, int32_t x, int32_t y, int32_t w, int32_
     struct sel_r mg = { up.x + up.w + 8, by, mig_fin - (up.x + up.w + 8), bh };
     fb_fill_rrect_aa(mg.x, mg.y, mg.w, mg.h, 8, 0xFF0A1020u);
     fb_stroke_rrect_aa(mg.x, mg.y, mg.w, mg.h, 8, C_BORDE);
-    {   /* las migas: «Equipo › Mi unidad › Documentos»; si no caben, las primeras se cambian por «…» */
+    if (es_recientes(s->carpeta)) { s->nmigas = 0; si_text_fit(mg.x + 13, mg.y, mg.h, "Recientes", mg.w - 20, 13, T_BLANCO, 1); }   /* SOMA_932 */
+    else {   /* las migas: «Equipo › Mi unidad › Documentos»; si no caben, las primeras se cambian por «…» */
         uint32_t ini[10], fin[10]; int m = sel_migas(s->carpeta, 10, ini, fin);
         const char *nom[10]; char buf[10][SEL_NOMBRE_MAX]; int32_t ancho[10], total = 0;
         for (int i = 0; i < m; ++i) {
@@ -405,7 +455,8 @@ void selector_dibuja(struct selector *s, int32_t x, int32_t y, int32_t w, int32_
     if (s->desde > s->n - s->caben) s->desde = s->n - s->caben;
     if (s->desde < 0) s->desde = 0;
     fb_set_clip(ls.x + 1, ls.y + 1, ls.w - 2, ls.h - 2);
-    if (!s->n) si_text_c(ls.x, ls.y, ls.w, ls.h, s->next && !s->todos && !es_raiz(s->carpeta) ? "Aqu\303\255 no hay carpetas ni archivos de este tipo" : "Carpeta vac\303\255a", 13, T_TENUE, 0);
+    if (!s->n && es_recientes(s->carpeta)) si_text_c(ls.x, ls.y, ls.w, ls.h, "A\303\272n no has abierto ni guardado nada de este tipo", 13, T_TENUE, 0);   /* SOMA_932 */
+    else if (!s->n) si_text_c(ls.x, ls.y, ls.w, ls.h, s->next && !s->todos && !es_raiz(s->carpeta) ? "Aqu\303\255 no hay carpetas ni archivos de este tipo" : "Carpeta vac\303\255a", 13, T_TENUE, 0);
     for (int k = 0; k < s->caben + 1; ++k) {
         int i = s->desde + k; if (i >= s->n) break;
         const struct sel_item *it = &s->it[i];
@@ -522,6 +573,7 @@ int selector_clic(struct selector *s, int32_t mx, int32_t my)
         uint64_t now = timer_get_uptime_ms();
         int doble = i == s->ult_i && now - s->ult_clic < 450u;
         s->ult_i = i; s->ult_clic = now; s->sel = i;
+        if (s->modo == SEL_GUARDAR && s->it[i].rec && !s->carpeta_nueva) { rec_a_su_carpeta(s, i); return SEL_SIGUE; }   /* SOMA_932 */
         if (s->modo == SEL_GUARDAR && !s->it[i].carpeta && !s->carpeta_nueva) {   /* un archivo: su nombre, para pisarlo */
             sel_cpy(s->nombre, s->it[i].nombre, sizeof s->nombre); s->nlen = sel_len(s->nombre);
         }
