@@ -189,9 +189,15 @@ static void test_src_tool(void)
 {
     static char out[8192];
 
+    /* SOMA_934_COMENTARIOS: una carpeta que este en la imagen (net/ si esta). La region del disco es un respaldo "lo que quepa"
+     * (836): cuando el codigo crece, se quedan fuera carpetas enteras del final (net/ fue la primera en irse), y eso no es un fallo */
+    char dir[64] = "net/", orden[80];
+    int hay_net = 0; for (int i = 0; i < nent; i++) if (!strncmp(ent[i].name, "net/", 4)) hay_net = 1;
+    if (!hay_net) for (int i = 0; i < nent; i++) { const char *b = strchr(ent[i].name, '/'); if (b && strncmp(ent[i].name, "core/", 5)) { size_t l = (size_t)(b - ent[i].name) + 1; memcpy(dir, ent[i].name, l); dir[l] = 0; break; } }
+    snprintf(orden, sizeof orden, "src_ls %s", dir);
     host_out_reset();
-    CHECK_EQ_INT(src_tool("src_ls net/", out, sizeof(out)), 1);
-    CHECK(strstr(host_out(), "net/") != 0);
+    CHECK_EQ_INT(src_tool(orden, out, sizeof(out)), 1);
+    CHECK(strstr(host_out(), dir) != 0);
     CHECK(strstr(host_out(), "core/") == 0);
 }
 

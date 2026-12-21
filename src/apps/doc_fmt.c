@@ -131,6 +131,17 @@ static void docx_ppr(struct gb *b, const struct dc_pfmt *pf)
 /* SOMA_445_IMAGENES: una imagen en linea (w:drawing / wp:inline), con r:embed="rIdI<k>" en las relaciones de su parte */
 static uint32_t g_docpr;
 static const char *g_rid_img = "";                                 /* SOMA_459_NOTAS: el prefijo de las relaciones de las imagenes (las de cada nota) */
+/* SOMA_934_COMENTARIOS: el comentario abierto en el cuerpo (numero + 1): sus marcas pueden ir de un parrafo a otro. En Word, el
+ * tramo va entre <w:commentRangeStart w:id/> y <w:commentRangeEnd w:id/>, con una llamada (w:commentReference) detras; su texto,
+ * en word/comments.xml (w:id = su numero en d->com) y, si esta resuelto, w15:done en word/commentsExtended.xml */
+static uint32_t g_docx_com;
+static void docx_com_cierra(struct gb *b)
+{
+    if (!g_docx_com) return;
+    gb_s(b, "<w:commentRangeEnd w:id=\""); gb_n(b, g_docx_com - 1); gb_s(b, "\"/><w:r><w:rPr><w:rStyle w:val=\"CommentReference\"/></w:rPr><w:commentReference w:id=\"");
+    gb_n(b, g_docx_com - 1); gb_s(b, "\"/></w:r>");
+    g_docx_com = 0;
+}
 static uint32_t g_docx_nota, g_docx_ref;                           /* SOMA_459_NOTAS: la ultima nota escrita; 1 = la primera linea de una nota (lleva su numero) */
 static const char *img_ext(int fmt) { return fmt == DCIM_PNG ? "png" : fmt == DCIM_GIF ? "gif" : "jpeg"; }
 static void docx_img(struct gb *b, const struct dc_doc *d, int k, uint16_t f)
@@ -161,8 +172,17 @@ static void docx_runs(struct gb *b, const struct dc_doc *d, const struct dc_par 
     uint16_t ve = 0; g_en_indice = DCE_ES_INDICE(p->estilo);
     for (uint32_t i = 0; i <= p->n; ) {
         uint16_t e = i < p->n ? dc_atr_de(d, p->f[i])->enl : 0;
+        if (i < p->n) {                                                  /* SOMA_934_COMENTARIOS: empieza o acaba uno */
+            uint32_t c = dc_atr_de(d, p->f[i])->com; if (c > d->ncom) c = 0;
+            if (c != g_docx_com) { if (ve) { gb_s(b, "</w:hyperlink>"); ve = 0; } docx_com_cierra(b); if (c) { gb_s(b, "<w:commentRangeStart w:id=\""); gb_n(b, c - 1); gb_s(b, "\"/>"); g_docx_com = c; } }
+        }
         if (e != ve) { if (ve) gb_s(b, "</w:hyperlink>"); if (e) docx_enl_abre(b, e); ve = e; }
-        if (i == p->n) break;
+        if (i == p->n) {                                                 /* SOMA_934: se cierra si el parrafo siguiente no sigue con el */
+            const struct dc_par *sg = p + 1 < d->p + d->np ? p + 1 : 0;
+            uint32_t c2 = sg && sg->n ? dc_atr_de(d, sg->f[0])->com : 0;
+            if (g_docx_com && c2 != g_docx_com) docx_com_cierra(b);
+            break;
+        }
         uint16_t f = p->f[i];
         uint32_t j = i; while (j < p->n && p->f[j] == f) j++;
         /* el tramo [i, j) con el mismo formato; dentro, los tabuladores son <w:tab/> y los campos, un w:fldSimple aparte */
@@ -319,6 +339,7 @@ static void nota_pre(char *o, uint32_t n) { char t[12]; int k = 0; uint32_t q = 
 uint8_t *dc_escribe_docx(const struct dc_doc *d, const char *titulo, uint32_t *nout)
 {
     uint32_t nnotas = dc_notas_hay(d);                                  /* SOMA_459_NOTAS */
+    int lcom[1]; uint32_t ncoms = dc_com_lista(d, lcom, 0);             /* SOMA_934_COMENTARIOS */
     *nout = 0;
     struct zw *z = zw_nuevo(); if (!z) return 0;
     int mal = 0; struct gb b; zero(&b, sizeof b);
@@ -338,6 +359,8 @@ uint8_t *dc_escribe_docx(const struct dc_doc *d, const char *titulo, uint32_t *n
         "<Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>"
         "<Override PartName=\"/word/numbering.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml\"/>");
     if (nnotas) gb_s(&b, "<Override PartName=\"/word/footnotes.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml\"/>");   /* SOMA_459_NOTAS */
+    if (ncoms) gb_s(&b, "<Override PartName=\"/word/comments.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml\"/>"
+                        "<Override PartName=\"/word/commentsExtended.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml\"/>");   /* SOMA_934_COMENTARIOS */
     for (int k = 0; k < DCZ_N; k++) if (sale[k]) {
         gb_s(&b, "<Override PartName=\"/"); gb_s(&b, ZONA_DOCX[k]); gb_s(&b, k & 1 ? "\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>" : "\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>");
     }
@@ -377,6 +400,8 @@ uint8_t *dc_escribe_docx(const struct dc_doc *d, const char *titulo, uint32_t *n
         docx_rels_img(&b, d, "");
         docx_rels_enl(&b, d);                                            /* SOMA_455_VINCULOS */
         if (nnotas) gb_s(&b, "<Relationship Id=\"rIdF\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes\" Target=\"footnotes.xml\"/>");   /* SOMA_459_NOTAS */
+        if (ncoms) gb_s(&b, "<Relationship Id=\"rIdC\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments\" Target=\"comments.xml\"/>"
+                            "<Relationship Id=\"rIdCE\" Type=\"http://schemas.microsoft.com/office/2011/relationships/commentsExtended\" Target=\"commentsExtended.xml\"/>");   /* SOMA_934 */
         gb_s(&b, "</Relationships>");
         if (pon(z, "word/_rels/document.xml.rels", &b)) mal = 1;
     }
@@ -414,7 +439,9 @@ uint8_t *dc_escribe_docx(const struct dc_doc *d, const char *titulo, uint32_t *n
     if (!mal) {
         gb_s(&b, "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:document " XW "><w:body>");
         g_docx_nota = 0;                                                   /* SOMA_459_NOTAS */
+        g_docx_com = 0;                                                    /* SOMA_934_COMENTARIOS */
         docx_parrafos(&b, d, &lista);
+        docx_com_cierra(&b);
         gb_s(&b, "<w:sectPr>");                                            /* SOMA_440_PAGINA: la pagina */
         static const char *const TIPO[DCZ_N] = { "<w:headerReference w:type=\"default\" r:id=\"rId", "<w:footerReference w:type=\"default\" r:id=\"rId", "<w:headerReference w:type=\"first\" r:id=\"rId", "<w:footerReference w:type=\"first\" r:id=\"rId" };
         for (int k = 0; k < DCZ_N; k++) if (sale[k]) { gb_s(&b, TIPO[k]); gb_n(&b, 10 + k); gb_s(&b, "\"/>"); }
@@ -467,6 +494,43 @@ uint8_t *dc_escribe_docx(const struct dc_doc *d, const char *titulo, uint32_t *n
             if (pon(z, "word/_rels/footnotes.xml.rels", &b)) mal = 1;
         }
         for (uint32_t k = 1; k <= nnotas && !mal; k++) { const struct dc_doc *x = nota_n(d, k); char pre[16]; nota_pre(pre, k); for (uint32_t m = 0; x && m < x->nimg && !mal; m++) if (docx_media(z, x, pre, m)) mal = 1; }
+    }
+    if (!mal && ncoms) {                                                /* SOMA_934_COMENTARIOS: word/comments.xml y commentsExtended.xml */
+        int *lista_c = (int *)hj_alloc(ncoms * (uint32_t)sizeof(int)); if (!lista_c) mal = 1;
+        if (!mal) {
+            dc_com_lista(d, lista_c, ncoms);
+            gb_s(&b, "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:comments xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\">");
+            for (uint32_t z_ = 0; z_ < ncoms && !b.err; z_++) {
+                const struct dc_com *c = &d->com[lista_c[z_]];
+                gb_s(&b, "<w:comment w:id=\""); gb_n(&b, lista_c[z_]); gb_s(&b, "\" w:author=\""); gb_esc(&b, c->autor[0] ? c->autor : "SOMA"); gb_s(&b, "\"");
+                if (c->fecha[0]) { gb_s(&b, " w:date=\""); gb_esc(&b, c->fecha); gb_s(&b, "\""); }
+                gb_s(&b, ">");
+                uint32_t a = 0, linea = 0;
+                do {                                                        /* una linea, un parrafo; el ultimo lleva el w14:paraId */
+                    uint32_t e = a; while (e < c->n && c->t[e] != '\n') e++;
+                    if (e >= c->n) { gb_s(&b, "<w:p w14:paraId=\""); char h[9]; uint32_t v = 0x10000000u + (uint32_t)lista_c[z_]; for (int q = 7; q >= 0; q--) { h[q] = "0123456789ABCDEF"[v & 15]; v >>= 4; } h[8] = 0; gb_s(&b, h); gb_s(&b, "\">"); }
+                    else gb_s(&b, "<w:p>");
+                    gb_s(&b, "<w:pPr><w:pStyle w:val=\"CommentText\"/></w:pPr>");
+                    if (!linea) gb_s(&b, "<w:r><w:rPr><w:rStyle w:val=\"CommentReference\"/></w:rPr><w:annotationRef/></w:r>");
+                    if (e > a) { gb_s(&b, "<w:r><w:t xml:space=\"preserve\">"); esc_n(&b, c->t + a, e - a); gb_s(&b, "</w:t></w:r>"); }
+                    gb_s(&b, "</w:p>");
+                    a = e + 1; linea++;
+                } while (a <= c->n && !b.err);
+                gb_s(&b, "</w:comment>");
+            }
+            gb_s(&b, "</w:comments>");
+            if (pon(z, "word/comments.xml", &b)) mal = 1;
+        }
+        if (!mal) {
+            gb_s(&b, "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w15:commentsEx xmlns:w15=\"http://schemas.microsoft.com/office/word/2012/wordml\">");
+            for (uint32_t z_ = 0; z_ < ncoms; z_++) {
+                char h[9]; uint32_t v = 0x10000000u + (uint32_t)lista_c[z_]; for (int q = 7; q >= 0; q--) { h[q] = "0123456789ABCDEF"[v & 15]; v >>= 4; } h[8] = 0;
+                gb_s(&b, "<w15:commentEx w15:paraId=\""); gb_s(&b, h); gb_s(&b, d->com[lista_c[z_]].hecho ? "\" w15:done=\"1\"/>" : "\" w15:done=\"0\"/>");
+            }
+            gb_s(&b, "</w15:commentsEx>");
+            if (pon(z, "word/commentsExtended.xml", &b)) mal = 1;
+        }
+        if (lista_c) hj_free(lista_c);
     }
 #undef XW
     gb_libera(&b);

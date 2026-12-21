@@ -410,7 +410,8 @@ static const char *AYUDA =
     "  textos ortografia [palabra...] | ortografia anadir|quitar <palabra> | ortografia personal\n"   /* SOMA_454_ORTOGRAFIA */
     "  textos vinculos               los vinculos (con textos escribe: [texto](https://...))\n"   /* SOMA_455_VINCULOS */
     "  textos indice [n]             el indice de los titulos (delante del parrafo n; si ya hay uno, lo actualiza)\n"   /* SOMA_456_INDICE */
-    "  textos nota <n> <texto>       una nota al pie al final del parrafo n (con textos escribe: texto[^1] y [^1]: la nota)\n";   /* SOMA_459_NOTAS */
+    "  textos nota <n> <texto>       una nota al pie al final del parrafo n (con textos escribe: texto[^1] y [^1]: la nota)\n"   /* SOMA_459_NOTAS */
+    "  textos comentarios            los comentarios del documento (con su texto y su autor)\n";   /* SOMA_934_COMENTARIOS */
 static const char *ruta_entera(const char *r, char *b, uint32_t cap)
 {
     if (!*r || *r == '/') return r;
@@ -591,6 +592,19 @@ int doc_cmd(const char *args, char *out, uint32_t max)
         }
         uint32_t nn = x.np; dc_libera(&x); doc_toca(i);
         put(out, max, &p, cambiar ? "Cambiado (" : "Insertado ("); putn(out, max, &p, nn); put(out, max, &p, nn == 1 ? " p\303\241rrafo).\n" : " p\303\241rrafos).\n");
+        return 1;
+    }
+    if (palabra(args, "comentarios")) {                                 /* SOMA_934_COMENTARIOS: la lista (se ponen en la ventana) */
+        int lista[200]; uint32_t nc = dc_com_lista(d, lista, 200);
+        if (!nc) { put(out, max, &p, "No hay comentarios. Se ponen en la ventana: elige el texto y pulsa Comentario.\n"); return 1; }
+        for (uint32_t z = 0; z < nc && z < 200 && p + 400 < max; z++) {
+            const struct dc_com *c = &d->com[lista[z]]; struct dc_pos a0, b0; char tro[120]; tro[0] = 0;
+            if (dc_com_rango(d, lista[z], &a0, &b0)) { struct dc_pos b1 = b0; if (b1.p != a0.p || b1.o - a0.o > 60) { b1.p = a0.p; b1.o = a0.o + 60 < d->p[a0.p].n ? a0.o + 60 : d->p[a0.p].n; } b1 = dc_ajusta(d, b1); (void)dc_texto(d, a0, b1, tro, sizeof tro); }
+            put(out, max, &p, "["); putn(out, max, &p, (int64_t)z + 1); put(out, max, &p, "] (p\303\241rrafo "); putn(out, max, &p, (int64_t)a0.p + 1); put(out, max, &p, c->hecho ? ", resuelto) \"" : ") \"");
+            put(out, max, &p, tro); put(out, max, &p, "\" \342\200\224 "); put(out, max, &p, c->autor[0] ? c->autor : "t\303\272"); put(out, max, &p, ": ");
+            for (uint32_t q = 0; q < c->n && p + 8 < max && q < 300; q++) { char ch[2] = { c->t[q] == '\n' ? ' ' : c->t[q], 0 }; put(out, max, &p, ch); }
+            put(out, max, &p, "\n");
+        }
         return 1;
     }
     if ((r = palabra(args, "nota")) || (r = palabra(args, "notas"))) {     /* SOMA_459_NOTAS */

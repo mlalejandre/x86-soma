@@ -737,10 +737,10 @@ Para trabajar en Consolas:
 - Las capturas de `test_mdapp_372` (en el directorio que se le pase) son la forma rápida de ver la interfaz: mirarlas antes de
   entregar un cambio visual.
 
-Ideas pendientes que ha pedido el autor: notas al final, comentarios y control de cambios en el Procesador de textos; seguir
-ampliando la Calculadora (más tipos de figura, explicaciones por paso) y las demás aplicaciones con IA. Del plan del navegador
-(`docs/NAVEGADOR_ANALISIS_523.md`) quedan `@container`, `writing-mode`, consola de JavaScript, selección de texto, marcadores e
-historial, más de 6 pestañas, y WebAssembly, MediaSource y Service Workers.
+Ideas pendientes que ha pedido el autor: el control de cambios en el Procesador de textos (las notas son del 459 y los
+comentarios del 934); seguir ampliando la Calculadora (más tipos de figura, explicaciones por paso) y las demás aplicaciones con
+IA. Del plan del navegador (`docs/NAVEGADOR_ANALISIS_523.md`) quedan `@container`, `writing-mode`, consola de JavaScript,
+MediaSource y Service Workers (selección de texto 818, historial 820, marcadores 821, 20 pestañas 822 y WebAssembly ya están).  <!-- SOMA_934_COMENTARIOS -->
 De la valoración de la 0.3 (`docs/` y el documento de valoración) quedan: varios monitores y HiDPI fraccional (hace falta el
 controlador de pantalla de Intel), punto de acceso Wi-Fi (modo AP de iwlwifi, autenticador WPA y NAT) y el protocolo del lector de
 huellas 06cb:009a (con el portátil delante; emparejar y cargar firmware solo con una orden explícita del autor).  <!-- SOMA_621_GITHUB -->

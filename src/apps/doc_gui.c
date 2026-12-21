@@ -21,6 +21,11 @@
 #include "pdfw.h"
 #include "web_img.h"                                                /* SOMA_445_IMAGENES: los decodificadores (aislados en x86_64) */
 #include "acceso.h"
+#ifdef WEB_HOST_TEST
+#include "rtc.h"
+#else
+#include "hora.h"                                                   /* SOMA_934_COMENTARIOS: la fecha de cada uno */
+#endif
 #include "ortografia_sis.h"                                        /* SOMA_454_ORTOGRAFIA */
 #include "layout.h"                                                 /* SOMA_457_MAQUETA: el Maquetador, dentro */
 #include "imprime.h"                                                /* SOMA_600_IMPRESION */
@@ -78,7 +83,8 @@ enum { H_NADA, H_BOTON, H_MENU_IT, H_PAG, H_BARRA, H_BARRA2, H_BARRA_OK, H_BARRA
        H_ZONA_BTN,                                                      /* SOMA_440_PAGINA: los botones de la pestana del encabezado o pie */
        H_TB_COL,                                                        /* SOMA_444_TABLAS: el borde derecho de una columna (se arrastra) */
        H_IMG_ASA,                                                       /* SOMA_445_IMAGENES: la esquina de la imagen elegida (se arrastra) */
-       H_NOTA };                                                        /* SOMA_459_NOTAS: una nota en el pie de su pagina */
+       H_NOTA,                                                          /* SOMA_459_NOTAS: una nota en el pie de su pagina */
+       H_COM, H_COM_BTN };                                              /* SOMA_934_COMENTARIOS: un globo y sus botones */
 struct hit { int x, y, w, h, tipo, val; };
 #define MAXH 900                                                  /* SOMA_444_TABLAS: 300 + los bordes de las columnas */
 static struct hit g_hit[MAXH]; static int g_nh;
@@ -94,7 +100,7 @@ enum { B_ARCHIVO = 1, B_DESHACER, B_REHACER, B_ESTILO, B_NEGRITA, B_CURSIVA, B_S
        B_INDICE,                                                                                                /* SOMA_456_INDICE */
        B_MAQUETA, B_MQ_DOC, B_MQ_SRC, B_MQ_ZM, B_MQ_ZP, B_MQ_RECARGA, B_MQ_EDITA, B_MQ_COPIA, B_MQ_PDF, B_MQ_HTML, B_MQ_REVISA, B_MQ_CREA, B_MQ_VUELVE,   /* SOMA_457_MAQUETA */
        B_MQ_EDITABLE, B_MQ_DESDE,
-       B_NOTA };                                                                                                /* SOMA_459_NOTAS */                                                                                         /* SOMA_458_CONVIERTE */
+       B_NOTA, B_COMENT };   /* SOMA_934_COMENTARIOS: B_COMENT */                                                                                                /* SOMA_459_NOTAS */                                                                                         /* SOMA_458_CONVIERTE */
 enum { M_NADA, M_ARCHIVO, M_ESTILO, M_CTX, M_FUENTE, M_TAM, M_COLOR, M_FONDO, M_INTER, M_PARRAFO, M_PAGINA, M_TABLA };
 enum { A_NUEVO = 1, A_ABRIR, A_GUARDAR, A_GUARDAR_COMO, A_PDF, A_EXP_DOCX, A_EXP_ODT, A_EXP_MD, A_EXP_TXT, A_CERRAR, A_DOC0 = 20,
        A_ESTILO0 = 40, A_CORTAR = 60, A_COPIAR, A_PEGAR, A_TODO, A_IA_CORRIGE, A_QUITA_FMT, A_BROCHA,
@@ -123,12 +129,13 @@ enum { A_VINCULO = 470, A_VIN_ABRE, A_VIN_COPIA, A_VIN_QUITA };
 enum { A_INDICE = 480, A_IND_ACT };
 enum { A_FUENTEX0 = 500 };                                         /* SOMA_517_FUENTES: 500..519, las familias anadidas */
 enum { A_MAQV = 490, A_MQ_SALE, A_MQ_PDF, A_MQ_HTML, A_MQ_CREA, A_MQ_EDITABLE, A_EXP_HTML, A_EXP_TEX, A_IMPRIMIR };   /* SOMA_600: A_IMPRIMIR */
-enum { A_NOTA = 500, A_NOTA_SAL, A_NOTA_IR };                       /* SOMA_459_NOTAS */   /* SOMA_458_CONVIERTE: los tres ultimos */       /* SOMA_457_MAQUETA */                                  /* SOMA_456_INDICE: insertar el indice, actualizarlo */
+enum { A_NOTA = 500, A_NOTA_SAL, A_NOTA_IR };
+enum { A_COM = 520, A_COM_HECHO, A_COM_QUITA };                   /* SOMA_934_COMENTARIOS */                       /* SOMA_459_NOTAS */   /* SOMA_458_CONVIERTE: los tres ultimos */       /* SOMA_457_MAQUETA */                                  /* SOMA_456_INDICE: insertar el indice, actualizarlo */
 #define TB_REJ_F 8
 static int g_tb_rej = -1;                                          /* la casilla de la rejilla bajo el raton */
 #define TB_REJ_C 10
 static const uint32_t TB_FONDOS[10] = { 0xD9E2F3, 0xDEEAF6, 0xE2EFD9, 0xFFF2CC, 0xFBE4D5, 0xF2F2F2, 0xD9D9D9, 0x1F4E79, 0x548235, 0xC00000 };
-enum { BA_NADA, BA_ABRIR, BA_GUARDAR, BA_BUSCAR, BA_IA, BA_COLOR, BA_IMAGEN, BA_VINCULO, BA_CREA };   /* SOMA_457_MAQUETA: crear un documento maquetado con IA */   /* SOMA_445_IMAGENES: insertar una imagen; SOMA_455_VINCULOS: un vinculo */
+enum { BA_NADA, BA_ABRIR, BA_GUARDAR, BA_BUSCAR, BA_IA, BA_COLOR, BA_IMAGEN, BA_VINCULO, BA_CREA, BA_COMENT };   /* SOMA_934_COMENTARIOS: BA_COMENT */   /* SOMA_457_MAQUETA: crear un documento maquetado con IA */   /* SOMA_445_IMAGENES: insertar una imagen; SOMA_455_VINCULOS: un vinculo */
 /* SOMA_431_FORMATO: las paletas (los resaltados son los de Word, que asi van y vuelven igual en DOCX) */
 static const uint32_t COLORES[20] = { 0x000000, 0x595959, 0x7F7F7F, 0xBFBFBF, 0xFFFFFF, 0xC00000, 0xFF0000, 0xFFC000, 0xFFFF00, 0x92D050,
                                       0x00B050, 0x00B0F0, 0x0070C0, 0x002060, 0x7030A0, 0x1F4E79, 0x833C0B, 0x375623, 0x7F6000, 0xC55A11 };
@@ -158,7 +165,13 @@ struct mitem { char t[72]; int id; int on; int fl; };
 static struct mitem g_mi[48]; static int g_nmi;
 static int g_barra, g_foco;
 static struct tfield g_tbarra, g_tbarra2;
-static char g_bbarra[DC_URL_MAX + 100], g_bbarra2[400];          /* SOMA_455_VINCULOS: cabe una direccion larga */
+static char g_bbarra[DC_URL_MAX + 100], g_bbarra2[400];
+/* SOMA_934_COMENTARIOS: el que se edita en la barra (-1: uno nuevo sobre [g_com_a, g_com_b)), el del cursor (numero + 1) y, de cada
+ * uno a la vista, donde empieza (lo apunta pinta_linea; con eso se ponen los globos a su altura) */
+static int g_com_edita = -1, g_com_act; static struct dc_pos g_com_a, g_com_b;
+#define COM_VIS 96
+static int g_com_k[COM_VIS], g_com_y[COM_VIS], g_ncom_vis;
+static void com_ancla(int k, int y) { for (int i = 0; i < g_ncom_vis; i++) if (g_com_k[i] == k) { if (y < g_com_y[i]) g_com_y[i] = y; return; } if (g_ncom_vis < COM_VIS) { g_com_k[g_ncom_vis] = k; g_com_y[g_ncom_vis++] = y; } }          /* SOMA_455_VINCULOS: cabe una direccion larga */
 static char g_sug[10][160]; static int g_nsug;
 static int g_cerrar_armado;
 static int g_racha = 1;                                 /* deshacer: cada palabra que se escribe es un paso */
@@ -858,6 +871,14 @@ static void pinta_linea(const struct dc_doc *d, const struct maq *m, const struc
         for (uint32_t a = l->o0; a < fin; ) {
             uint16_t f = p->f[a]; uint32_t e = a; while (e < fin && p->f[e] == f) e++;
             const struct dc_atr *at = dc_atr_de(d, f);
+            if (at->com && at->com <= d->ncom && !g_en_pdf && d == DM()) {   /* SOMA_934_COMENTARIOS: lo comentado, en amarillo (el del cursor, mas) */
+                int act = at->com == g_com_act;
+                if (!d->com[at->com - 1].hecho || act) {
+                    int x0 = ox + pos_x(p, l, a), x1 = ox + pos_x(p, l, e);
+                    rect(x0, oy + l->y, x1 - x0, l->h, act ? 0x00FFD966u : 0x00FFF0B3u); hay_fondo = 1;
+                }
+                com_ancla(at->com - 1, oy + l->y);
+            }
             if (at->fondo) {
                 int x0 = ox + pos_x(p, l, a), x1 = ox + pos_x(p, l, e), px = px_lleno(d, f, p->estilo, m->z);
                 int asc = has_wf() ? wf_ascent(px) : px, des = has_wf() ? wf_descent(px) : px / 4;
@@ -1127,6 +1148,104 @@ static int prepara(int z)
     }
     return zona_activa(z);
 }
+/* SOMA_934_COMENTARIOS: la columna de los globos, a la derecha de las paginas (si caben; si no, solo el del cursor, encima) */
+#define COM_W 250
+static int com_hay(void) { struct dc_doc *d = DM(); int t[1]; return d && d->ncom && dc_com_lista(d, t, 0) > 0; }
+static int px0_de(int x, int w, int PW)
+{
+    if (com_hay() && w >= PW + COM_W + 16 + 2 * GAP) return x + (w - PW - COM_W - 16) / 2;
+    return x + (w - PW) / 2;
+}
+static void com_fecha(char *o)                                        /* "2026-12-21T10:30:00Z" */
+{
+#ifdef WEB_HOST_TEST
+    struct rtc_time t = { 2026, 12, 21, 10, 30, 0 };                 /* (las pruebas del anfitrion: una fecha fija) */
+#else
+    struct rtc_time t; hora_utc(&t);
+#endif
+    uint32_t v[6] = { t.year, t.month, t.day, t.hour, t.min, t.sec }; int an[6] = { 4, 2, 2, 2, 2, 2 }; const char sep[6] = { '-', '-', 'T', ':', ':', 'Z' };
+    int k = 0; for (int i = 0; i < 6; i++) { for (int q = an[i] - 1; q >= 0; q--) { uint32_t d = v[i]; for (int z = 0; z < q; z++) d /= 10; o[k++] = (char)('0' + d % 10); } o[k++] = sep[i]; }
+    o[k] = 0;
+}
+/* el texto de un globo, en lineas de w (como mucho maxl; la ultima, con "..." si no cabe); devuelve cuantas. y < 0: solo cuenta */
+static int com_lineas(int x, int y, int w, const char *t, uint32_t n, int px, uint32_t col, int maxl)
+{
+    char ln[260]; int nl = 0; uint32_t i = 0;
+    while (i < n && nl < maxl) {
+        uint32_t k = 0, ult_esp = 0, j = i; int hay_esp = 0;
+        while (j < n && t[j] != '\n' && k + 4 < sizeof ln) {
+            ln[k] = t[j] == '\t' ? ' ' : t[j]; ln[k + 1] = 0;
+            if (k && tw(ln, px, 0) > w) break;
+            if (t[j] == ' ') { ult_esp = k; hay_esp = 1; }
+            k++; j++;
+        }
+        if (j < n && t[j] != '\n' && hay_esp && ult_esp) { j = i + ult_esp + 1; k = ult_esp; }   /* se parte por el ultimo espacio */
+        while (k && ((uint8_t)ln[k - 1] & 0xC0) == 0xC0) k--;           /* sin dejar media letra */
+        ln[k] = 0;
+        int mas = j < n && nl + 1 == maxl;
+        if (mas) { while (k && tw(ln, px, 0) + tw("\342\200\246", px, 0) > w) { k--; while (k && ((uint8_t)ln[k] & 0xC0) == 0x80) k--; ln[k] = 0; } cat(ln, "\342\200\246", sizeof ln); }
+        if (y >= 0) tx(x, y + nl * (px + 5), px + 5, ln, px, col, 0);
+        nl++;
+        i = j; if (i < n && t[i] == '\n') i++;
+    }
+    return nl ? nl : 1;
+}
+static int com_globo(const struct dc_doc *d, int k, int bx, int by, int bw, int dibuja)   /* su alto */
+{
+    const struct dc_com *c = &d->com[k]; int act = k + 1 == g_com_act;
+    int pad = 10, h;
+    if (c->hecho && !act) h = 30;
+    else h = pad + 18 + com_lineas(0, -1, bw - 2 * pad, c->t, c->n, 12, 0, act ? 12 : 4) * 17 + pad + (act ? 30 : 0);
+    if (!dibuja) return h;
+    fb_fill_rrect_aa(bx, by, bw, h, 8, act ? 0xFF2F6FDEu : 0xFFD5DAE1u);
+    fb_fill_rrect_aa(bx + 1 + act, by + 1 + act, bw - 2 - 2 * act, h - 2 - 2 * act, 7, c->hecho ? 0xFFF4F5F7u : 0xFFFFFFFFu);
+    hit(bx, by, bw, h, H_COM, k);
+    const char *au = c->autor[0] ? c->autor : "T\303\272";
+    if (c->hecho && !act) {
+        char r[96]; cpy(r, "\342\234\223 Resuelto \302\267 ", sizeof r); cat(r, au, sizeof r);
+        txc(bx + pad, by, bw - 2 * pad, h, r, 12, 0x00707A88u, 0);
+        return h;
+    }
+    txc(bx + pad, by + pad, bw - 2 * pad - 70, 16, au, 12, 0x00202630u, WF_BOLD);
+    if (c->fecha[0] >= '0' && c->fecha[0] <= '9' && sl(c->fecha) >= 10) {   /* "dd/mm/aaaa" */
+        char f[12] = { c->fecha[8], c->fecha[9], '/', c->fecha[5], c->fecha[6], '/', c->fecha[0], c->fecha[1], c->fecha[2], c->fecha[3], 0, 0 };
+        tx(bx + bw - pad - tw(f, 11, 0), by + pad, 16, f, 11, 0x00808894u, 0);
+    }
+    fb_set_clip(bx + pad, by + pad + 18, bw - 2 * pad, h - 2 * pad - 18);
+    com_lineas(bx + pad, by + pad + 18, bw - 2 * pad, c->t, c->n, 12, c->hecho ? 0x00707A88u : 0x00303640u, act ? 12 : 4);
+    fb_reset_clip();
+    if (act) {                                                         /* Editar, Resolver (o Reabrir) y Borrar */
+        static const char *const B[3] = { "Editar", "Resolver", "Borrar" };
+        int x0 = bx + pad, yb = by + h - pad - 24;
+        for (int b = 0; b < 3; b++) {
+            const char *t = b == 1 && c->hecho ? "Reabrir" : B[b]; int wb = tw(t, 12, 0) + 18;
+            fb_fill_rrect_aa(x0, yb, wb, 24, 6, b == 2 ? 0xFFFCE8E8u : 0xFFEAF1FCu);
+            tx(x0 + 9, yb, 24, t, 12, b == 2 ? 0x00B42318u : 0x001F4FAAu, 0);
+            hit(x0, yb, wb, 24, H_COM_BTN, k * 4 + b);
+            x0 += wb + 6;
+        }
+    }
+    return h;
+}
+static void com_panel(int x, int y, int w, int h, int PW)
+{
+    struct dc_doc *d = DM(); if (!d || !g_ncom_vis) return;
+    int bx = g_px0 + PW + 16, bw = x + w - 12 - bx; if (bw > COM_W) bw = COM_W;
+    int solo_act = bw < 170;
+    if (solo_act) { bw = COM_W < w - 24 ? COM_W : w - 24; bx = x + w - bw - 16; }
+    for (int i = 1; i < g_ncom_vis; i++) for (int j = i; j > 0 && g_com_y[j] < g_com_y[j - 1]; j--) { int t = g_com_y[j]; g_com_y[j] = g_com_y[j - 1]; g_com_y[j - 1] = t; t = g_com_k[j]; g_com_k[j] = g_com_k[j - 1]; g_com_k[j - 1] = t; }
+    int ult = y + 6;
+    for (int i = 0; i < g_ncom_vis; i++) {
+        int k = g_com_k[i]; if (k < 0 || (uint32_t)k >= d->ncom) continue;
+        int act = k + 1 == g_com_act;
+        if (solo_act && !act) continue;
+        int gh = com_globo(d, k, bx, 0, bw, 0), gy = g_com_y[i] - 4 < ult ? ult : g_com_y[i] - 4;
+        if (gy > y + h) break;
+        if (act && !solo_act) rect(g_px0 + PW, g_com_y[i] + 9, bx - g_px0 - PW, 1, 0x002F6FDEu);   /* del texto a su globo */
+        com_globo(d, k, bx, gy, bw, 1);
+        ult = gy + gh + 8;
+    }
+}
 static void pinta_documento(int x, int y, int w, int h, int focused)
 {
     struct dc_doc *d = DM();
@@ -1141,14 +1260,16 @@ static void pinta_documento(int x, int y, int w, int h, int focused)
     /* el cursor a la vista */
     if (g_seguir) {
         g_seguir = 0;
-        int cx, cy, chh; g_px0 = x + (w - PW) / 2; int sy = g_scroll; g_scroll = 0; cursor_xy(D(), &cx, &cy, &chh); g_scroll = sy;
+        int cx, cy, chh; g_px0 = px0_de(x, w, PW); int sy = g_scroll;   /* SOMA_934: con sitio para los globos */ g_scroll = 0; cursor_xy(D(), &cx, &cy, &chh); g_scroll = sy;
         int top = cy - y;
         if (top - 40 < g_scroll) g_scroll = top - 40;
         if (top + chh + 40 > g_scroll + h) g_scroll = top + chh + 40 - h;
     }
     if (g_scroll > total - h) g_scroll = total - h;
     if (g_scroll < 0) g_scroll = 0;
-    g_px0 = x + (w - PW) / 2;
+    g_px0 = px0_de(x, w, PW);                                         /* SOMA_934_COMENTARIOS */
+    g_ncom_vis = 0; g_com_act = g_zona < 0 && com_hay() ? dc_com_en(DM(), g_cur) : 0;
+    { struct dc_pos sa, sb; if (g_com_act && sel(&sa, &sb) && dc_com_en(DM(), sa) != g_com_act) g_com_act = 0; }
     fb_set_clip(x, y, w, h);
     for (int pg = 0; pg < g_maq.npag; pg++) {
         int py = y - g_scroll + pag_y(pg);
@@ -1164,6 +1285,7 @@ static void pinta_documento(int x, int y, int w, int h, int focused)
             pinta_pestana(pg, g_px0, py);
         }
     }
+    com_panel(x, y, w, h, PW);                                       /* SOMA_934_COMENTARIOS: los globos */
     /* cursor (sin foco, gris) */
     { int cx, cy, chh; cursor_xy(D(), &cx, &cy, &chh); if (chh) rect(cx, cy + 1, g_z >= 150 ? 2 : 1 + (g_z >= 100), chh - 2, focused ? 0x00101010u : 0x00A0A0A0u); }
     /* barra de desplazamiento */
@@ -2055,11 +2177,64 @@ static void vinculo_abre(uint16_t e)                                   /* lo pid
 }
 const char *doc_gui_url_pendiente(void) { if (!g_url_hay) return 0; g_url_hay = 0; return g_url_pend; }
 static uint16_t vin_cursor(struct dc_pos *a, struct dc_pos *b) { struct dc_pos x, y; if (sel(&x, &y)) return 0; return dc_enlace_rango(D(), g_cur, a, b); }
+/* SOMA_934_COMENTARIOS: nuevo (sobre lo elegido o, sin nada elegido, la palabra del cursor), editar, resolver y borrar */
+static int com_letra(uint8_t c) { return c >= 0x80 || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '-'; }
+static void com_abre(void)
+{
+    if (g_zona >= 0) { avisa("Los comentarios van en el texto, no en el encabezado, el pie ni las notas."); return; }
+    struct dc_doc *d = D(); struct dc_pos a, b; int haysel = sel(&a, &b);
+    int k = haysel ? 0 : dc_com_en(d, g_cur);
+    if (k && (uint32_t)k <= d->ncom) {
+        abre_barra(BA_COMENT); g_com_edita = k - 1;
+        char t[sizeof g_bbarra]; uint32_t n = d->com[k - 1].n < sizeof t - 1 ? d->com[k - 1].n : (uint32_t)sizeof t - 1;
+        for (uint32_t i = 0; i < n; i++) t[i] = d->com[k - 1].t[i] == '\n' ? ' ' : d->com[k - 1].t[i];
+        t[n] = 0; tf_set(&g_tbarra, t); ++g_ver; return;
+    }
+    if (!haysel) {                                                    /* la palabra del cursor */
+        const struct dc_par *p = &d->p[g_cur.p]; uint32_t i = g_cur.o, j = g_cur.o;
+        while (i > 0 && com_letra((uint8_t)p->t[i - 1])) i--;
+        while (j < p->n && com_letra((uint8_t)p->t[j])) j++;
+        a.p = b.p = g_cur.p; a.o = i; b.o = j;
+        if (i == j) { error("Elige el texto que quieres comentar."); return; }
+    }
+    g_com_a = a; g_com_b = b;
+    abre_barra(BA_COMENT); g_com_edita = -1; tf_set(&g_tbarra, "");   /* vacia (no lo de la vez anterior) */
+}
+static void com_ok(void)
+{
+    struct dc_doc *d = D(); uint32_t n = sl(g_bbarra);
+    while (n && g_bbarra[n - 1] == ' ') n--;
+    if (!n) { error(g_com_edita >= 0 ? "Escribe el comentario (o b\303\263rralo con el bot\303\263n derecho)." : "Escribe el comentario."); return; }
+    if (g_com_edita >= 0) {
+        if ((uint32_t)g_com_edita < d->ncom) { paso(0); dc_com_texto(d, g_com_edita, g_bbarra, n); cambio(); }
+        cierra_barra(); g_com_edita = -1; return;
+    }
+    char fe[24]; com_fecha(fe);
+    paso(0);
+    int k = dc_com_nuevo(d, g_bbarra, n, "", fe);
+    if (k < 0) { error("No caben m\303\241s comentarios en este documento."); return; }
+    g_com_a = dc_ajusta(d, g_com_a); g_com_b = dc_ajusta(d, g_com_b);
+    dc_com_pon(d, g_com_a, g_com_b, k);
+    g_cur = g_anc = g_com_a;                                          /* el cursor, en lo comentado: su globo sale activo */
+    cierra_barra(); cambio();
+}
+static void com_hecho(int k)
+{
+    struct dc_doc *d = D(); if (g_zona >= 0 || k < 0 || (uint32_t)k >= d->ncom) return;
+    paso(0); d->com[k].hecho = !d->com[k].hecho; cambio();
+    avisa(d->com[k].hecho ? "Comentario resuelto." : "Comentario abierto otra vez.");
+}
+static void com_quita(int k)
+{
+    struct dc_doc *d = D(); if (g_zona >= 0 || k < 0 || (uint32_t)k >= d->ncom) return;
+    paso(0); if (dc_com_quita(d, k)) { cambio(); avisa("Comentario borrado (Ctrl+Z lo recupera)."); }
+}
 static void barra_ok(int alt)
 {
     if (g_barra == BA_ABRIR) { if (g_bbarra[0]) abre(g_bbarra); return; }
     if (g_barra == BA_IMAGEN) { if (g_bbarra[0]) inserta_imagen(g_bbarra); return; }   /* SOMA_445_IMAGENES */
     if (g_barra == BA_VINCULO) { vinculo_ok(alt); return; }            /* SOMA_455_VINCULOS */
+    if (g_barra == BA_COMENT) { com_ok(); return; }                   /* SOMA_934_COMENTARIOS */
     if (g_barra == BA_CREA) { if (layout_generar(g_bbarra) == 0) { cierra_barra(); avisa("El documento se est\303\241 creando (el progreso, en el panel de SOMA); se abrir\303\241 aqu\303\255."); } else { int ok; error(layout_estado(&ok)); } return; }   /* SOMA_457_MAQUETA */
     if (g_barra == BA_GUARDAR) {
         if (alt) { static const char *const X[] = { ".docx", ".odt", ".pdf", ".md", ".txt" }; char r[400]; cpy(r, g_bbarra, sizeof r); int n = (int)sl(r); for (int i = n - 1; i > 0 && r[i] != '/'; --i) if (r[i] == '.') { r[i] = 0; break; } cat(r, X[alt - 1], sizeof r); tf_set(&g_tbarra, r); ++g_ver; return; }
@@ -2207,7 +2382,10 @@ static void abre_menu(int m, int x, int y)
         if (g_zona >= DCZ_N) menu_add("Volver al texto   (Esc)", A_NOTA_SAL, 0);   /* SOMA_459_NOTAS */
         else if (g_zona < 0) { struct dc_pos x = g_cur; const struct dc_par *q = d ? &d->p[x.p] : 0; int nk = q && x.o >= 3 ? dc_nota_en(q, x.o - 3) : 0; if (!nk && q) nk = dc_nota_en(q, x.o);
             if (nk) menu_add("Ir a la nota", A_NOTA_IR, 0);
-            menu_add("Insertar una nota al pie", A_NOTA, 0); }
+            menu_add("Insertar una nota al pie", A_NOTA, 0);
+            int ck = d ? dc_com_en(d, g_cur) : 0;                          /* SOMA_934_COMENTARIOS */
+            if (ck && (uint32_t)ck <= d->ncom) { menu_add("Editar el comentario", A_COM, 0); menu_add(d->com[ck - 1].hecho ? "Volver a abrir el comentario" : "Resolver el comentario", A_COM_HECHO, 0); menu_add("Borrar el comentario", A_COM_QUITA, 0); }
+            else menu_add("Nuevo comentario", A_COM, 0); }
         if (g_zona >= DCZ_N) {}
         else if (g_zona >= 0) {                                             /* SOMA_440_PAGINA */
             menu_add("Insertar el n\303\272mero de p\303\241gina", A_CAMPO_PAG, 0); menu_add("Insertar el n\303\272mero de p\303\241ginas", A_CAMPO_NPAG, 0);
@@ -2373,6 +2551,9 @@ static void accion(int a)
     case A_MQ_CREA: g_maqv = 1; abre_barra(BA_CREA); return;
     case A_MQ_EDITABLE: a_editable(); return;                         /* SOMA_458_CONVIERTE */
     case A_NOTA: inserta_nota(); return;                              /* SOMA_459_NOTAS */
+    case A_COM: com_abre(); return;                                   /* SOMA_934_COMENTARIOS */
+    case A_COM_HECHO: com_hecho(dc_com_en(D(), g_cur) - 1); return;
+    case A_COM_QUITA: com_quita(dc_com_en(D(), g_cur) - 1); return;
     case A_NOTA_SAL: sale_zona(); return;
     case A_NOTA_IR: { struct dc_doc *d = D(); const struct dc_par *q = &d->p[g_cur.p]; int nk = g_cur.o >= 3 ? dc_nota_en(q, g_cur.o - 3) : 0; if (!nk) nk = dc_nota_en(q, g_cur.o); if (nk) entra_nota((uint32_t)nk - 1, 1); return; }
     case A_EXP_HTML: a_maquetado(".html"); return;
@@ -2481,6 +2662,7 @@ static void boton_accion(int b, int x, int y)
     case B_MAQUETA: doc_gui_maquetado(0); return;                      /* SOMA_457_MAQUETA */
     case B_MQ_EDITABLE: a_editable(); return;                         /* SOMA_458_CONVIERTE */
     case B_NOTA: inserta_nota(); return;                              /* SOMA_459_NOTAS */
+    case B_COMENT: if (g_barra == BA_COMENT) cierra_barra(); else com_abre(); return;   /* SOMA_934_COMENTARIOS */
     case B_MQ_DESDE: a_maquetado(".html"); return;
     case B_MQ_DOC: layout_ver(0); return;
     case B_MQ_SRC: layout_ver(1); return;
@@ -2646,6 +2828,7 @@ static void pinta_barra_herr(int x, int y, int w)
             bx += boton(bx, by, tw("Maquetaci\303\263n", 13, 0) + 22, "Maquetaci\303\263n", 0, B_MAQUETA, 0, 0) + 4;   /* SOMA_457_MAQUETA */
             bx += boton(bx, by, tw("\303\215ndice", 13, 0) + 22, "\303\215ndice", g_zona < 0 && d && DCE_ES_INDICE(d->p[g_cur.p].estilo), B_INDICE, 0, 0) + 4;   /* SOMA_456_INDICE */
             bx += boton(bx, by, tw("Nota al pie", 13, 0) + 22, "Nota al pie", g_zona >= DCZ_N, B_NOTA, 0, 0) + 4;   /* SOMA_459_NOTAS */
+            bx += boton(bx, by, tw("Comentario", 13, 0) + 22, "Comentario", g_barra == BA_COMENT || g_com_act, B_COMENT, 0, 0) + 4;   /* SOMA_934_COMENTARIOS */
             bx += boton(bx, by, tw("Buscar", 13, 0) + 22, "Buscar", g_barra == BA_BUSCAR, B_BUSCAR, 0, 0) + 4;
             bx += boton(bx, by, 40, "IA", g_barra == BA_IA || g_ia_panel, B_IA, WF_BOLD, g_barra == BA_IA || g_ia_panel ? 0 : 0x00A78BFAu) + 4;
             boton(bx, by, tw("PDF", 13, 0) + 20, "PDF", 0, B_PDF, 0, 0);
@@ -2762,7 +2945,7 @@ static void pinta_barra(int x, int y, int w)
             sx += cw + 6;
         }
     }
-    const char *lab = g_barra == BA_CREA ? "Crear con IA:" : g_barra == BA_VINCULO ? "Texto:" : g_barra == BA_IMAGEN ? "Imagen (PNG, JPEG o GIF):" : g_barra == BA_ABRIR ? "Abrir:" : g_barra == BA_GUARDAR ? "Guardar como:" : g_barra == BA_BUSCAR ? "Buscar:" : g_barra == BA_COLOR ? (g_color_campo == DCC_FONDO ? "Resaltado (#RRGGBB):" : "Color de letra (#RRGGBB):") : "Pide a la IA:";
+    const char *lab = g_barra == BA_CREA ? "Crear con IA:" : g_barra == BA_VINCULO ? "Texto:" : g_barra == BA_COMENT ? (g_com_edita >= 0 ? "Comentario:" : "Nuevo comentario:") : g_barra == BA_IMAGEN ? "Imagen (PNG, JPEG o GIF):" : g_barra == BA_ABRIR ? "Abrir:" : g_barra == BA_GUARDAR ? "Guardar como:" : g_barra == BA_BUSCAR ? "Buscar:" : g_barra == BA_COLOR ? (g_color_campo == DCC_FONDO ? "Resaltado (#RRGGBB):" : "Color de letra (#RRGGBB):") : "Pide a la IA:";
     int lw = tw(lab, 13, 0); tx(x + 14, fy, 30, lab, 13, K_DIM, 0);
     int fx = x + 24 + lw, bw = 0;
     if (g_barra == BA_VINCULO) {                                       /* SOMA_455_VINCULOS: el texto y la direccion */
@@ -2789,11 +2972,11 @@ static void pinta_barra(int x, int y, int w)
     }
     if (g_barra == BA_GUARDAR) bw = 5 * 52 + 8;
     int okw = 96, fw = w - (fx - x) - okw - bw - 30; if (fw < 120) fw = 120;
-    tf_render(&g_tbarra, fx, fy, fw, 30, g_foco == F_BARRA, g_barra == BA_CREA ? "p. ej. \302\253un informe de 4 p\303\241ginas sobre la energ\303\255a solar, para el ayuntamiento\302\273" : g_barra == BA_IA ? "p. ej. \302\253escribe una carta para pedir un presupuesto\302\273" : g_barra == BA_COLOR ? "#1F4E79" : g_barra == BA_IMAGEN ? "/usuario/Im\303\241genes/foto.jpg" : "/usuario/Documentos/...", K_TXT);
+    tf_render(&g_tbarra, fx, fy, fw, 30, g_foco == F_BARRA, g_barra == BA_CREA ? "p. ej. \302\253un informe de 4 p\303\241ginas sobre la energ\303\255a solar, para el ayuntamiento\302\273" : g_barra == BA_IA ? "p. ej. \302\253escribe una carta para pedir un presupuesto\302\273" : g_barra == BA_COLOR ? "#1F4E79" : g_barra == BA_IMAGEN ? "/usuario/Im\303\241genes/foto.jpg" : g_barra == BA_COMENT ? "Escribe el comentario e Intro" : "/usuario/Documentos/...", K_TXT);   /* SOMA_934: el del comentario */
     hit(fx, fy, fw, 30, H_BARRA, 0);
     int bx = fx + fw + 8;
     if (g_barra == BA_GUARDAR) { static const char *const X[] = { ".docx", ".odt", ".pdf", ".md", ".txt" }; for (int i = 0; i < 5; ++i) { int on = termina(g_bbarra, X[i]); fb_fill_rrect_aa(bx, fy, 48, 30, 8, on ? 0xFF1A3558u : 0xFF151E2Eu); tx(bx + (48 - tw(X[i], 12, 0)) / 2, fy, 30, X[i], 12, on ? K_ACC2 : K_TXT, 0); hit(bx, fy, 48, 30, H_BARRA_ALT, i + 1); bx += 52; } bx += 4; }
-    boton(bx, fy, okw, g_barra == BA_CREA ? "Crear" : g_barra == BA_IMAGEN ? "Insertar" : g_barra == BA_ABRIR ? "Abrir" : g_barra == BA_GUARDAR ? "Guardar" : g_barra == BA_COLOR ? "Aplicar" : "Pedir", 1, 0, 0, 0); g_hit[g_nh - 1].tipo = H_BARRA_OK;
+    boton(bx, fy, okw, g_barra == BA_CREA ? "Crear" : g_barra == BA_IMAGEN ? "Insertar" : g_barra == BA_ABRIR ? "Abrir" : g_barra == BA_GUARDAR ? "Guardar" : g_barra == BA_COLOR ? "Aplicar" : g_barra == BA_COMENT ? (g_com_edita >= 0 ? "Guardar" : "Comentar") : "Pedir", 1, 0, 0, 0); g_hit[g_nh - 1].tipo = H_BARRA_OK;
 }
 /* texto con ajuste de linea en el panel de la IA; devuelve la altura */
 static int texto_ajustado(int x, int y, int w, int y0, int y1, const char *s, int px, uint32_t col)
@@ -3255,6 +3438,14 @@ static int doc_gui_click_(int32_t mx, int32_t my)
             if (g_foco) g_foco = F_NADA;
             if (g_zona != DCZ_N + t->val) { entra_nota((uint32_t)t->val, 1); prepara(g_z); }
             struct dc_pos x; if (pos_en(mx, my, &x)) { g_cur = x; if (!shift) g_anc = x; g_fmt_ok = 0; g_xdeseado = -1; g_arrastra = 1; ++g_ver; }
+            return 0; }
+        case H_COM: case H_COM_BTN: {                                  /* SOMA_934_COMENTARIOS: un globo: el cursor a lo comentado */
+            int k = t->tipo == H_COM ? t->val : t->val / 4, b = t->tipo == H_COM ? -1 : t->val % 4;
+            if (g_zona >= 0) sale_zona();
+            struct dc_pos a2, b2; if (!dc_com_rango(D(), k, &a2, &b2)) return 0;
+            if (g_foco == F_BARRA && g_barra == BA_COMENT && b < 0) return 0;
+            g_cur = g_anc = a2; g_fmt_ok = 0; g_xdeseado = -1; g_foco = F_NADA; ++g_ver;
+            if (b == 0) com_abre(); else if (b == 1) com_hecho(k); else if (b == 2) com_quita(k);
             return 0; }
         case H_ZONA_BTN:                                               /* SOMA_440_PAGINA */
             if (t->val == ZB_PAG) escribe(DC_CAMPO_PAG, 3); else if (t->val == ZB_NPAG) escribe(DC_CAMPO_NPAG, 3); else sale_zona();

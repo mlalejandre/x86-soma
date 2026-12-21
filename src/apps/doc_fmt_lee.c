@@ -163,7 +163,8 @@ static void tablas_fuera(struct dc_doc *d)
 struct docx_ctx { struct dc_marca *mar; uint32_t nmar;               /* SOMA_456_INDICE: las marcas de los titulos */
                   struct numdef *nd; uint32_t nn; int abs_bullet[256]; struct dst *de; uint32_t nde; char *t;
                   const uint8_t *zip; uint32_t nzip; const char *rels; uint32_t nrels; const char *dir;   /* SOMA_445_IMAGENES: el ZIP y las relaciones de la parte */
-                  int32_t *fn_id; uint32_t fn_cap; };                 /* SOMA_459_NOTAS: el id (en footnotes.xml) de cada nota del cuerpo */
+                  int32_t *fn_id; uint32_t fn_cap;                    /* SOMA_459_NOTAS: el id (en footnotes.xml) de cada nota del cuerpo */
+                  int32_t *cm_id; uint32_t cm_cap; uint16_t cm_act; };   /* SOMA_934_COMENTARIOS: el w:id de cada comentario (en d->com) y el abierto (+1) */
 static int docx_rel(const char *rels, uint32_t n, const char *id, char *ruta, uint32_t cap);
 /* SOMA_455_VINCULOS: la direccion de un vinculo: su relacion (Target, tal cual) o la marca (#marca) */
 static uint16_t docx_enl(const char *rels, uint32_t n, const char *id)
@@ -406,7 +407,16 @@ static void docx_parrafos(struct dc_doc *d, const char *xml, uint32_t len, struc
             if (!hl) { char an[200]; if (xr_attr(&x, "anchor", an, sizeof an) && an[0]) hl = docx_ancla(an); }
             continue;
         }
-        if (igual(g, "r") && !x.cierra) { zero(&ra, sizeof ra); ra.enl = ENL_AHORA(); f = ra.enl ? dc_atr_id(d, &ra) : 0; continue; }
+        if (c->cm_id && (igual(g, "commentRangeStart") || igual(g, "commentRangeEnd")) && !x.cierra) {   /* SOMA_934_COMENTARIOS */
+            char vi[16]; if (!xr_attr(&x, "id", vi, sizeof vi) || !vi[0]) continue;
+            int32_t id = num(vi); int k = -1;
+            for (uint32_t z = 0; z < d->ncom && z < c->cm_cap; z++) if (c->cm_id[z] == id) { k = (int)z; break; }
+            if (igual(g, "commentRangeEnd")) { if (k >= 0 && c->cm_act == (uint16_t)(k + 1)) c->cm_act = 0; continue; }
+            if (k < 0 && d->ncom < c->cm_cap) { k = dc_com_nuevo(d, "", 0, "", ""); if (k >= 0) c->cm_id[k] = id; }
+            if (k >= 0) c->cm_act = (uint16_t)(k + 1);                  /* (uno dentro de otro: el de dentro) */
+            continue;
+        }
+        if (igual(g, "r") && !x.cierra) { zero(&ra, sizeof ra); ra.enl = ENL_AHORA(); ra.com = c->cm_act; f = ra.enl || ra.com ? dc_atr_id(d, &ra) : 0; continue; }   /* SOMA_934: y su comentario */
         if (igual(g, "footnoteReference") && !x.cierra && c->fn_id && d->np) {   /* SOMA_459_NOTAS: la llamada; su texto, al final (lee_docx) */
             char vi[16]; int k = xr_attr(&x, "id", vi, sizeof vi) && vi[0] != '-' ? dc_nota_nueva(d) : -1;
             if (k >= 0 && (uint32_t)k < c->fn_cap) { c->fn_id[k] = num(vi); struct dc_atr na = ra; na.fl &= (uint8_t)~(DCF_SUP | DCF_SUB); dc_inserta_nota(d, dc_fin(d), k, dc_atr_id(d, &na)); }
@@ -518,6 +528,55 @@ static int docx_rel(const char *rels, uint32_t n, const char *id, char *ruta, ui
     }
     return 0;
 }
+/* SOMA_934_COMENTARIOS: el texto, el autor y la fecha de cada comentario del cuerpo (word/comments.xml: sus parrafos, una linea
+ * cada uno) y si esta resuelto (word/commentsExtended.xml: w15:done del w14:paraId de su ultimo parrafo) */
+static void docx_comentarios(struct dc_doc *d, const uint8_t *s, uint32_t n, const int32_t *ids)
+{
+    if (!d->ncom) return;
+    uint32_t cl = 0; uint8_t *cx = zr_lee(s, n, "word/comments.xml", &cl);
+    uint32_t el = 0; uint8_t *ex = zr_lee(s, n, "word/commentsExtended.xml", &el);
+    char *t = (char *)hj_alloc(DC_COM_TXT + 1), *w = (char *)hj_alloc(DC_COM_TXT + 1);
+    uint32_t *pid = (uint32_t *)hj_alloc(d->ncom * 4u);                 /* el paraId del ultimo parrafo de cada uno */
+    if (cx && t && w && pid) {
+        for (uint32_t k = 0; k < d->ncom; k++) pid[k] = 0;
+        struct xr x; zero(&x, sizeof x); x.s = (const char *)cx; x.n = cl;
+        int k = -1; uint32_t nt = 0, pars = 0; char au[DC_COM_AUTOR], fe[24], v[64];
+        while (xr_sig(&x)) {
+            if (igual(x.tag, "comment")) {
+                if (x.cierra) { if (k >= 0) { dc_com_texto(d, k, t, nt); dc_com_meta(d, k, au, fe); } k = -1; continue; }
+                if (x.vacia) continue;
+                char vi[16]; k = -1; nt = 0; pars = 0;
+                if (xr_attr(&x, "id", vi, sizeof vi) && vi[0]) { int32_t id = num(vi); for (uint32_t z = 0; z < d->ncom; z++) if (ids[z] == id) { k = (int)z; break; } }
+                if (!xr_attr(&x, "author", au, sizeof au)) au[0] = 0;
+                if (!xr_attr(&x, "date", fe, sizeof fe)) fe[0] = 0;
+                continue;
+            }
+            if (k < 0 || x.cierra) continue;
+            if (igual(x.tag, "p")) {
+                if (pars++ && nt < DC_COM_TXT) t[nt++] = '\n';
+                if (xr_attr(&x, "paraId", v, sizeof v)) { uint32_t h = 0; for (int q = 0; v[q]; q++) { char ch = v[q]; h = h << 4 | (uint32_t)(ch >= '0' && ch <= '9' ? ch - '0' : ch >= 'A' && ch <= 'F' ? ch - 'A' + 10 : ch >= 'a' && ch <= 'f' ? ch - 'a' + 10 : 0); } pid[k] = h; }
+                continue;
+            }
+            if (igual(x.tag, "t") && !x.vacia) { uint32_t m = xr_texto(&x, "t", w, DC_COM_TXT); for (uint32_t q = 0; q < m && nt < DC_COM_TXT; q++) t[nt++] = w[q]; }
+            else if (igual(x.tag, "tab") && nt < DC_COM_TXT) t[nt++] = '\t';
+            else if ((igual(x.tag, "br") || igual(x.tag, "cr")) && nt < DC_COM_TXT) t[nt++] = '\n';
+        }
+        if (ex) {
+            struct xr y; zero(&y, sizeof y); y.s = (const char *)ex; y.n = el;
+            while (xr_sig(&y)) {
+                if (y.cierra || !igual(y.tag, "commentEx") || !xr_attr(&y, "paraId", v, sizeof v)) continue;
+                uint32_t h = 0; for (int q = 0; v[q]; q++) { char ch = v[q]; h = h << 4 | (uint32_t)(ch >= '0' && ch <= '9' ? ch - '0' : ch >= 'A' && ch <= 'F' ? ch - 'A' + 10 : ch >= 'a' && ch <= 'f' ? ch - 'a' + 10 : 0); }
+                char dn[8]; int hecho = xr_attr(&y, "done", dn, sizeof dn) && dn[0] == '1';
+                for (uint32_t z = 0; z < d->ncom; z++) if (pid[z] && pid[z] == h) d->com[z].hecho = (uint8_t)hecho;
+            }
+        }
+    }
+    if (cx) hj_free(cx);
+    if (ex) hj_free(ex);
+    if (t) hj_free(t);
+    if (w) hj_free(w);
+    if (pid) hj_free(pid);
+}
 static int lee_docx(struct dc_doc *d, const uint8_t *s, uint32_t n, char *err, uint32_t cap)
 {
     uint32_t len = 0; uint8_t *xml = zr_lee(s, n, "word/document.xml", &len);
@@ -552,8 +611,10 @@ static int lee_docx(struct dc_doc *d, const uint8_t *s, uint32_t n, char *err, u
     c.zip = s; c.nzip = n; c.rels = (const char *)rels; c.nrels = rl;
     c.mar = (struct dc_marca *)hj_alloc(512u * (uint32_t)sizeof *c.mar); c.nmar = 0;   /* SOMA_456_INDICE */
     c.fn_cap = DC_NOTA_MAX; c.fn_id = (int32_t *)hj_alloc(c.fn_cap * 4u); if (!c.fn_id) c.fn_cap = 0;   /* SOMA_459_NOTAS */
+    c.cm_cap = DC_COM_MAX; c.cm_id = (int32_t *)hj_alloc(c.cm_cap * 4u); if (!c.cm_id) c.cm_cap = 0;   /* SOMA_934_COMENTARIOS */
     docx_parrafos(d, (const char *)xml, len, &c, &sec);
     hj_free(xml);
+    if (c.cm_id) { docx_comentarios(d, s, n, c.cm_id); hj_free(c.cm_id); c.cm_id = 0; c.cm_cap = 0; } c.cm_act = 0;   /* (los encabezados, pies y notas, sin comentarios) */
     if (c.fn_id && d->nnota) {                                          /* SOMA_459_NOTAS: el texto de cada nota, de word/footnotes.xml */
         uint32_t fl = 0, frl = 0; uint8_t *fx = zr_lee(s, n, "word/footnotes.xml", &fl), *fr = zr_lee(s, n, "word/_rels/footnotes.xml.rels", &frl);
         uint32_t nnota = d->nnota; int32_t *ids = c.fn_id; c.fn_id = 0;

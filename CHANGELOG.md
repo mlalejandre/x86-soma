@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_934_COMENTARIOS -->
+### Comentarios en el Procesador de textos (934)
+- Se elige el texto y **Comentario** (o el botón derecho): lo comentado en amarillo y, a la derecha de la página, un globo a su
+  altura con autor, fecha y texto; el activo con Editar, Resolver y Borrar. Los resueltos quedan en una línea gris. Se guardan en
+  `.sdoc` («SOMA-DOC 9») y en Word (`comments.xml` y, el resuelto, `commentsExtended.xml`), y se leen los de Word y LibreOffice.
+  `textos comentarios` los lista. Prueba: `test_comentarios_934`. Detalle: `docs/PARCHE_934_COMENTARIOS.md`.
+
 <!-- SOMA_933_COPIAS_QUIETAS -->
 ### github_check ya no recompila todo en cada ejecución (933)
 - `size-check` y `boot-smoke` iban sin `WERROR=1`, cambiaban las opciones guardadas (`build/<arch>/.cflags`) y la vez siguiente

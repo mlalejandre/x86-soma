@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-747 documentos.
+748 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 934 | [comentarios en el Procesador de textos (SOMA_934_COMENTARIOS)](PARCHE_934_COMENTARIOS.md) |
 | 933 | [github_check ya no recompila todo en cada ejecución (SOMA_933_COPIAS_QUIETAS)](PARCHE_933_COPIAS_QUIETAS.md) |
 | 932 | [Recientes en el cuadro de abrir y guardar (SOMA_932_RECIENTES)](PARCHE_932_RECIENTES.md) |
 | 931 | [Consolas a pantalla completa de verdad (SOMA_931_CONSOLAS_COMPLETA)](PARCHE_931_CONSOLAS_COMPLETA.md) |

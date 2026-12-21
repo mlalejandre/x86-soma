@@ -40,8 +40,8 @@ enum { DCL_ESTILO = 0, DCL_SANS, DCL_SERIF, DCL_MONO, DCL_X0, DCL_N = DCL_X0 + F
 #ifndef DC_MAXATR
 #define DC_MAXATR 60000u                  /* (las pruebas lo bajan para ver la compactacion) */
 #endif
-struct dc_atr { uint8_t fl, fuente; uint16_t tam; uint32_t color, fondo; uint16_t enl; };   /* tam en medios puntos (0 = el del estilo); enl: SOMA_455 */
-enum { DCC_FUENTE = 1, DCC_TAM = 2, DCC_COLOR = 4, DCC_FONDO = 8, DCC_VERT = 16, DCC_ENL = 32 };   /* campos (y bits de "mezclado") */
+struct dc_atr { uint8_t fl, fuente; uint16_t tam; uint32_t color, fondo; uint16_t enl, com; };   /* tam en medios puntos (0 = el del estilo); enl: SOMA_455; com: SOMA_934 */
+enum { DCC_FUENTE = 1, DCC_TAM = 2, DCC_COLOR = 4, DCC_FONDO = 8, DCC_VERT = 16, DCC_ENL = 32, DCC_COM = 64 };   /* campos (y bits de "mezclado") */
 /* SOMA_455_VINCULOS: un vinculo (hipervinculo) es un campo mas del atributo: enl = el numero de su direccion en una tabla comun a
  * todos los documentos (las direcciones se guardan una vez: "https://...", "mailto:..." o "#marca"), 0 = sin vinculo. Quitar el
  * formato (dc_aplica) no quita el vinculo; dc_pon(DCC_ENL, 0) si. */
@@ -103,11 +103,21 @@ struct dc_img { struct dc_imgdat *dat; uint16_t pw, ph; int32_t ancho, alto; uin
 
 struct dc_par { char *t; uint16_t *f; uint32_t n, cap; uint8_t estilo, alin; uint16_t fm; struct dc_pfmt pf;
                 uint16_t tabla, fila; uint8_t col; uint32_t fondo; };   /* SOMA_444_TABLAS: su celda y el sombreado (DC_RGB) */   /* fm: el formato de la marca de parrafo (lo que se escribe si esta vacio) */
+/* SOMA_934_COMENTARIOS: un comentario va sobre un tramo del texto como un campo mas del atributo (como un vinculo): com = su numero
+ * en d->com + 1 (0 = sin comentario). Asi sigue al texto en todo lo que se edite (escribir dentro, borrar, partir parrafos, deshacer).
+ * Un caracter lleva como mucho un comentario. Escribir justo detras del tramo no lo alarga; quitar el formato no lo quita. Copiar y
+ * pegar no lleva los comentarios (los de otro documento se quitan). La tabla solo crece: los que ya no estan en el texto no se
+ * ven ni se guardan. */
+#define DC_COM_MAX   4000u                /* comentarios por documento */
+#define DC_COM_TXT   8000u                /* bytes del texto de uno */
+#define DC_COM_AUTOR 64u
+struct dc_com { char *t; uint32_t n; char autor[DC_COM_AUTOR]; char fecha[24]; uint8_t hecho; };   /* fecha: "2026-12-21T10:30:00Z" o "" */
 struct dc_doc { struct dc_par *p; uint32_t np, cap; struct dc_atr *at; uint32_t nat, capat;   /* at[k] = atributo DC_ATR_FIJOS + k */
                 struct dc_pag pag; struct dc_doc *zona[DCZ_N];                        /* SOMA_440_PAGINA (0 = no hay) */
                 struct dc_tbl *tb; uint32_t ntb, captb;                             /* SOMA_444_TABLAS */
                 struct dc_img *img; uint32_t nimg, capimg;                          /* SOMA_445_IMAGENES */
-                struct dc_doc **nota; uint32_t nnota, capnota; };                   /* SOMA_459_NOTAS */
+                struct dc_doc **nota; uint32_t nnota, capnota;                      /* SOMA_459_NOTAS */
+                struct dc_com *com; uint32_t ncom, capcom; };                       /* SOMA_934_COMENTARIOS */
 struct dc_pos { uint32_t p, o; };
 
 int  dc_nuevo(struct dc_doc *d);                                  /* un parrafo vacio. 0 = bien */
@@ -196,6 +206,15 @@ int  dc_nota_copia(struct dc_doc *d, const struct dc_doc *src, int k);   /* una 
 int  dc_nota_orden(const struct dc_doc *d, int k);                 /* su numero en el texto (1, 2...) o 0 si no esta */
 uint32_t dc_notas_hay(const struct dc_doc *d);                     /* cuantas notas hay en el texto */
 void dc_notas_limpia(struct dc_doc *d);                            /* fuera las que ya no estan; en d->nota por orden; una vez cada una */
+/* SOMA_934_COMENTARIOS */
+int  dc_com_nuevo(struct dc_doc *d, const char *t, uint32_t n, const char *autor, const char *fecha);   /* su numero (0..) o -1 */
+int  dc_com_texto(struct dc_doc *d, int k, const char *t, uint32_t n);   /* 0 bien */
+void dc_com_meta(struct dc_doc *d, int k, const char *autor, const char *fecha);   /* el autor y la fecha (una linea cada uno) */
+int  dc_com_pon(struct dc_doc *d, struct dc_pos a, struct dc_pos b, int k);   /* el comentario k sobre [a, b) (quita el que hubiera); 1 si cambio */
+int  dc_com_quita(struct dc_doc *d, int k);                         /* lo quita del texto; 1 si estaba */
+int  dc_com_en(const struct dc_doc *d, struct dc_pos x);            /* el del caracter de x (o, al final de un tramo, el de antes): numero + 1 o 0 */
+int  dc_com_rango(const struct dc_doc *d, int k, struct dc_pos *a, struct dc_pos *b);   /* de su primer caracter a detras del ultimo; 0 si no esta */
+uint32_t dc_com_lista(const struct dc_doc *d, int *o, uint32_t cap);   /* los que estan en el texto, por donde empiezan */
 /* SOMA_456_INDICE: el indice (tabla de contenido). Cada titulo (1 a 3) tiene una marca, "#" + su texto (los espacios y lo que no
  * cabe en una direccion, con %XX; el segundo titulo igual, "#texto#2"...); las lineas del indice (estilos Indice 1 a 3) son
  * vinculos a esas marcas con el texto del titulo, un tabulador a la derecha con puntos y su pagina. */
