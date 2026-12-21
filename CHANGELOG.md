@@ -6,6 +6,17 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_940_KPTI -->
+### KPTI: el núcleo fuera de las tablas de los procesos, contra Meltdown (940)
+- Cada proceso tiene dos PML4: la del núcleo y una de usuario que solo tiene su región y lo imprescindible para entrar y salir del
+  núcleo (código de entrada, GDT, IDT, TSS, pilas IST y una pila trampolín por núcleo). En ring 3 el resto del núcleo no está
+  mapeado: Meltdown (CVE-2017-5754) no puede leerlo, tampoco en el T480s.
+- Se enciende sola en las CPU Intel con el fallo; `soma.kpti=off` la quita y `soma.kpti=on` la fuerza. Antes de encenderla
+  comprueba en un espacio de prueba que la vista de usuario no ve el núcleo. Cuesta dos vaciados de TLB por entrada al núcleo
+  (sin PCID todavía).
+- `sbx-check`, `sbx-check-np`, `soak-check` y los escenarios SMEP/SMAP de `fault-check` arrancan ahora con una CPU Intel y
+  exigen `KPTI: activa`. Pruebas: `test_kpti_940` (C y Python). Detalle: `docs/PARCHE_940_KPTI.md`.
+
 <!-- SOMA_939_CI_RAPIDA -->
 ### GitHub pasa las pruebas en paralelo y dice qué ha fallado (939)
 - `make ci-rapido`: las mismas pruebas que `make ci` (STRICT=1 y la auditoría), en paralelo y con la caché de compilación. GitHub

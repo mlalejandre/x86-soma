@@ -9,6 +9,12 @@ SECTIONS
         __text_start = .;
         . = ALIGN(4);
         KEEP(*(.multiboot))
+        /* SOMA_940_KPTI: el codigo de entrada y salida del nucleo, en paginas suyas: es lo unico ejecutable de la vista de usuario */
+        . = ALIGN(4096);
+        __kpti_texto_start = .;
+        KEEP(*(.kpti_texto))
+        . = ALIGN(4096);
+        __kpti_texto_end = .;
         *(.text*)
         __text_end = .;
     }
@@ -23,6 +29,11 @@ SECTIONS
     .data ALIGN(4096) :
     {
         __data_start = .;
+        /* SOMA_940_KPTI: la bandera kpti_on, sola en su pagina (la vista de usuario la ve de solo lectura) */
+        __kpti_datos_start = .;
+        KEEP(*(.kpti_datos))
+        . = ALIGN(4096);
+        __kpti_datos_end = .;
         *(.data*)
         __data_end = .;
     }

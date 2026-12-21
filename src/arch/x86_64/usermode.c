@@ -139,7 +139,7 @@ __asm__(
 "    pushq $0x202\n"           /* RFLAGS: IF=1 */
 "    pushq $0x23\n"            /* CS */
 "    pushq %rsi\n"             /* RIP */
-"    iretq\n"
+"    jmp kpti_iret\n"          /* SOMA_940_KPTI: el iretq (con KPTI, desde el trampolin y con la PML4 de usuario) */
 /* SOMA_871_NUCLEO_PROPIO: como usermode_enter (el mismo marco, para que usermode_leave vuelva igual), pero en vez de saltar a
  * ring 3 este hilo se queda de intermediario (np_bucle) mientras el proceso corre en su nucleo propio */
 ".global usermode_enter_np\n"
@@ -159,9 +159,17 @@ __asm__(
 "    popq %r15\n popq %r14\n popq %r13\n popq %r12\n popq %rbp\n popq %rbx\n"
 "    popfq\n"
 "    ret\n"
+/* SOMA_940_KPTI: la entrada de syscall empieza con el CR3 del proceso (su PML4 de usuario): va en .kpti_texto y lo primero es
+ * poner la del nucleo; a la vuelta, la de usuario justo antes de sysretq (ya con la pila del usuario, mapeada en las dos) */
+".pushsection .kpti_texto, \"ax\", @progbits\n"
 ".global usermode_syscall_entry\n"
 "usermode_syscall_entry:\n"
-"    movq usermode_cur(%rip), %r10\n"
+"    testb $1, kpti_on(%rip)\n"
+"    jz 1f\n"
+"    movq %cr3, %r10\n"
+"    btrq $12, %r10\n"
+"    movq %r10, %cr3\n"
+"1:  movq usermode_cur(%rip), %r10\n"
 "    movq %rsp, 0(%r10)\n"
 "    movq 8(%r10), %rsp\n"
 "    pushq 0(%r10)\n"
@@ -179,8 +187,16 @@ __asm__(
 "    addq $8, %rsp\n"
 "    popq %r11\n"
 "    popq %rcx\n"
-"    popq %rsp\n"
+"    popq %r10\n"             /* RSP de usuario (r10 ya volvia sin valor util: la entrada lo pisa) */
+"    testb $1, kpti_on(%rip)\n"
+"    jz 2f\n"
+"    movq %cr3, %rdi\n"       /* rdi tampoco vuelve con valor util (lo pisa la llamada en C) */
+"    orq $0x1000, %rdi\n"
+"    movq %rdi, %cr3\n"       /* SOMA_940_KPTI: desde aqui la pila del nucleo ya no esta mapeada */
+"    xorl %edi, %edi\n"
+"2:  movq %r10, %rsp\n"
 "    sysretq\n"
+".popsection\n"
 );
 
 static int smap_on, smep_on;

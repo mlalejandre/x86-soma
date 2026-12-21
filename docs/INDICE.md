@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-753 documentos.
+754 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 940 | [KPTI, el núcleo fuera de las tablas de los procesos (contra Meltdown)](PARCHE_940_KPTI.md) |
 | 939 | [GitHub pasa las pruebas en paralelo y dice qué ha fallado](PARCHE_939_CI_RAPIDA.md) |
 | 938 | [la barra se esconde como el dock, el panel tapa el botón de SOMA y los cajones cuelgan del borde](PARCHE_938_BARRA_ESCONDIDA.md) |
 | 937 | [las pruebas del anfitrión de GitHub, otra vez en verde](PARCHE_937_GITHUB_VERDE.md) |

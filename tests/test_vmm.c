@@ -36,6 +36,9 @@ void pmm_free_frame(uintptr_t f)
     printf("  FALLO: se libero un marco que no estaba vivo 0x%lx\n", (unsigned long)f); soma_t_fails++;
 }
 
+/* SOMA_940_KPTI: vmm.c pide tres marcos seguidos para el par de PML4 solo con KPTI encendida (vmm_kpti_pon); aqui nunca */
+uintptr_t pmm_alloc_contig(size_t n) { (void)n; printf("  FALLO: pmm_alloc_contig con KPTI apagada\n"); soma_t_fails++; return 0; }
+
 #define UB VMM_USER_REGION_BASE
 #define RW (VMM_FLAG_PRESENT | VMM_FLAG_WRITABLE)
 

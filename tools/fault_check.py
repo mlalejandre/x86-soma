@@ -166,6 +166,8 @@ def scenario_ring3(root, qemu, td, extra=(), tag="ring3", expect_feat=None) -> l
         t = text(log)
         if expect_feat and expect_feat not in text(log):
             fails.append(f"no se activo la caracteristica esperada: {expect_feat!r}")
+        if any("GenuineIntel" in x for x in extra) and "KPTI: activa" not in text(log):     # SOMA_940_KPTI
+            fails.append("KPTI no se encendio con una CPU Intel")
         for needle in ("PML4 del kernel sin entradas de usuario", "hola desde ring 3", "vector 14", "vector 13", "limite de tiempo", "B: vivo mientras", "relee su valor 0xAA", "marcos libres antes/despues"):
             if needle not in t:
                 fails.append(f"falta en la salida: {needle!r}")
@@ -1331,11 +1333,11 @@ def main() -> int:
         for name, fn in (("crash", scenario_crash), ("pila desbordada", scenario_stack), ("hang/watchdog", scenario_hang),
                          ("interbloqueo", scenario_deadlock), ("ring3", scenario_ring3), ("exec-elf", scenario_exec), ("bigfs", scenario_bigfs), ("big-exec", scenario_bigexec), ("audio", scenario_audio), ("fpu", scenario_fpu), ("pantalla", scenario_fb), ("video", scenario_video), ("media", scenario_media), ("media GUI", scenario_media_gui), ("terminal GUI", scenario_terminal),
                          ("audio sin dispositivo", lambda r, q, t: scenario_audio(r, q, t, (), "audionodev", False)),
-                         ("ring3+SMEP/SMAP", lambda r, q, t: scenario_ring3(r, q, t, ("-cpu", "qemu64,+smep,+smap"), "ring3smap", "SMEP activo, SMAP activo")),
-                         ("big-exec+SMEP/SMAP", lambda r, q, t: scenario_bigexec(r, q, t, ("-cpu", "qemu64,+smep,+smap"), "bigexecsmap", "SMEP activo, SMAP activo")),
-                         ("audio+SMEP/SMAP", lambda r, q, t: scenario_audio(r, q, t, ("-cpu", "qemu64,+smep,+smap"), "audiosmap", True, "SMEP activo, SMAP activo")),
-                         ("pantalla+SMEP/SMAP", lambda r, q, t: scenario_fb(r, q, t, ("-cpu", "qemu64,+smep,+smap"), "fbsmap", "SMEP activo, SMAP activo")),
-                         ("video+SMEP/SMAP", lambda r, q, t: scenario_video(r, q, t, ("-cpu", "qemu64,+smep,+smap"), "videosmap", "SMEP activo, SMAP activo"))):
+                         ("ring3+SMEP/SMAP", lambda r, q, t: scenario_ring3(r, q, t, ("-cpu", "qemu64,+smep,+smap,vendor=GenuineIntel"), "ring3smap", "SMEP activo, SMAP activo")),
+                         ("big-exec+SMEP/SMAP", lambda r, q, t: scenario_bigexec(r, q, t, ("-cpu", "qemu64,+smep,+smap,vendor=GenuineIntel"), "bigexecsmap", "SMEP activo, SMAP activo")),
+                         ("audio+SMEP/SMAP", lambda r, q, t: scenario_audio(r, q, t, ("-cpu", "qemu64,+smep,+smap,vendor=GenuineIntel"), "audiosmap", True, "SMEP activo, SMAP activo")),
+                         ("pantalla+SMEP/SMAP", lambda r, q, t: scenario_fb(r, q, t, ("-cpu", "qemu64,+smep,+smap,vendor=GenuineIntel"), "fbsmap", "SMEP activo, SMAP activo")),
+                         ("video+SMEP/SMAP", lambda r, q, t: scenario_video(r, q, t, ("-cpu", "qemu64,+smep,+smap,vendor=GenuineIntel"), "videosmap", "SMEP activo, SMAP activo"))):
             try:
                 fails = fn(root, qemu, Path(td))
                 # Reintento unico SOLO si falla unicamente la captura de audio. El QEMU 8.2 que sirve el HDA emulado pierde a veces

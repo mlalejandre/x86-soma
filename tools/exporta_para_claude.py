@@ -279,6 +279,11 @@ TEMAS = {
     "arranque": (["src/arch/x86_64/progmod.[ch]", "src/arch/x86_64/progz.[ch]", "tools/programas_mod.py", "src/arch/x86_64/pmm_core.h",
                   "linker_x86_64.ld", "grub/grub.cfg", "grub/grub-t480s.cfg", "docs/PARCHE_923_SPLASH.md", "tests/test_splash_923.py", "tools/splash_soma.py", "tests/*programas*_643*", "docs/PARCHE_64[13]_*.md"],
                  "el nucleo x86_64: zona baja de 96 MiB y los programas grandes en el modulo de arranque programas.mod (641, 643)"),
+    # SOMA_940_KPTI: la vista de usuario de las tablas de paginas (contra Meltdown) y los caminos de entrada y salida del nucleo
+    "kpti": (["src/arch/x86_64/kpti.[ch]", "src/arch/x86_64/boot.s", "src/arch/x86_64/idt.c", "src/arch/x86_64/vmm.c", "src/arch/x86_64/usermode.c",
+              "src/arch/x86_64/smp.c", "linker_x86_64.ld", "tests/test_kpti_940.c", "tests/test_kpti_940.py", "tests/test_vmm.c", "tools/sbx_check.py",
+              "docs/PARCHE_940_KPTI.md"],
+             "KPTI: dos PML4 por proceso, la sombra con el codigo de entrada y los trampolines, kpti_iret (940)"),
     # SOMA_863_VIDEO_SIMD: el reproductor aislado (sin las bibliotecas de terceros)
     "video": (["src/user/vplay/*.[ch]", "src/arch/x86_64/vplay_sys.c", "src/apps/media.c", "tests/vplay_host_252.c", "tests/test_vplay_252.py",
                "tests/test_video_simd_863.py", "tests/prueba_media_579.py", "tests/test_video_hilos_864.py", "tests/test_vp9_simd_866.py", "tests/ithread_pthread_864.c",

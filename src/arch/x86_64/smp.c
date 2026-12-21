@@ -29,6 +29,7 @@
 #include "smp_reparto.h"   /* SOMA_862_NUCLEOS */
 #include "thread.h"        /* SOMA_871_NUCLEO_PROPIO: thread_wake */
 #include "usermode.h"      /* SOMA_871_NUCLEO_PROPIO: SYS_UPTIME_MS y SYS_YIELD */
+#include "kpti.h"          /* SOMA_940_KPTI */
 
 #define SMP_MAX     16
 #define SMP_STACK   (32 * 1024)
@@ -134,7 +135,7 @@ __asm__(
     "3:  popq %rdx\n"
     "    popq %rcx\n"
     "    popq %rax\n"
-    "    iretq\n"
+    "    jmp kpti_iret\n"                         /* SOMA_940_KPTI */
 
     /* SOMA_244_HILOS: aviso para que un nucleo deje el hilo de usuario que ejecuta (proceso que muere). Si interrumpio a
      * ring 3, smp_user_kicked vuelve al bucle del nucleo (no regresa aqui); si no, solo EOI. */
@@ -160,7 +161,7 @@ __asm__(
     "6:  popq %rdx\n"
     "    popq %rcx\n"
     "    popq %rax\n"
-    "    iretq\n"
+    "    jmp kpti_iret\n"                         /* SOMA_940_KPTI */
 
     /* SOMA_878_TLB_PROCESO: el nucleo 0 ha quitado paginas del proceso que corre aqui: vaciar la TLB (smp_tlb_ipi) y EOI. Puede
      * llegar en ring 3 o en ring 0 (en la espera de una llamada, con sti; mwait): guarda todos los registros que C puede tocar. */
@@ -175,7 +176,7 @@ __asm__(
     "    movq %rbp, %rsp\n"
     "    popq %rbp\n    popq %r11\n    popq %r10\n    popq %r9\n    popq %r8\n"
     "    popq %rdi\n    popq %rsi\n    popq %rdx\n    popq %rcx\n    popq %rax\n"
-    "    iretq\n"
+    "    jmp kpti_iret\n"                         /* SOMA_940_KPTI */
 
     /* SOMA_244_HILOS: int64_t smp_user_enter(struct ujob *j): guarda el contexto del nucleo y salta a ring 3 con el CR3 del
      * proceso (j->cr3), en j->rip con la pila j->rsp y rdi = j->arg. Vuelve por smp_user_resume(j, estado). */
@@ -194,7 +195,7 @@ __asm__(
     "    xorl %eax, %eax\n xorl %ebx, %ebx\n xorl %ecx, %ecx\n xorl %edx, %edx\n xorl %esi, %esi\n xorl %ebp, %ebp\n"
     "    xorl %r8d, %r8d\n xorl %r9d, %r9d\n xorl %r10d, %r10d\n xorl %r11d, %r11d\n"
     "    xorl %r12d, %r12d\n xorl %r13d, %r13d\n xorl %r14d, %r14d\n xorl %r15d, %r15d\n"
-    "    iretq\n"
+    "    jmp kpti_iret\n"                         /* SOMA_940_KPTI */
     "smp_user_resume:\n"                           /* (rdi = j, rsi = estado) */
     "    movq 0(%rdi), %rsp\n"
     "    movq %rsi, %rax\n"
@@ -206,6 +207,7 @@ __asm__(
 extern const uint8_t smp_tramp_start[], smp_tramp_end[], smp_tr_jmp32[], smp_tr_cr3[], smp_tr_jmp64[], smp_tr_entry[];
 extern const uint8_t smp_tr_gdt[], smp_tr_gdtbase[], smp_tr_pm32[], smp_tr_lm64[];
 extern void smp_ap_entry64(void), smp_wake_stub(void), smp_kick_stub(void), smp_tlb_stub(void);   /* SOMA_878 */
+extern void kpti_smp_wake(void), kpti_smp_kick(void), kpti_smp_tlb(void);                         /* SOMA_940_KPTI: boot.s */
 extern uint64_t gdt64[];
 void smp_ap_main(uint64_t idx);
 
@@ -364,9 +366,18 @@ static int boot_one(int idx, uint32_t apic_id)
     pc = (struct apcpu *)(((uintptr_t)pc + 15) & ~(uintptr_t)15);
     for (unsigned i = 0; i < sizeof *pc; i++) ((uint8_t *)pc)[i] = 0;
     for (int i = 0; i < 5; i++) pc->gdt[i] = gdt64[i];
-    pc->tss.ist[0] = (uint64_t)(uintptr_t)(ist + SMP_IST) & ~15ULL;
-    pc->tss.ist[1] = (uint64_t)(uintptr_t)(ist_nmi + SMP_IST_NMI) & ~15ULL;   /* SOMA_389_NUCLEO: sin ellas, una NMI aqui saltaria a la pila 0 */
-    pc->tss.ist[2] = (uint64_t)(uintptr_t)(ist_mc + SMP_IST_NMI) & ~15ULL;
+    /* SOMA_940_KPTI: 16 bytes libres encima de cada marco IST (ahi se guarda el CR3 de entrada, como en idt.c) */
+    pc->tss.ist[0] = ((uint64_t)(uintptr_t)(ist + SMP_IST) & ~15ULL) - 16;
+    pc->tss.ist[1] = ((uint64_t)(uintptr_t)(ist_nmi + SMP_IST_NMI) & ~15ULL) - 16;   /* SOMA_389_NUCLEO: sin ellas, una NMI aqui saltaria a la pila 0 */
+    pc->tss.ist[2] = ((uint64_t)(uintptr_t)(ist_mc + SMP_IST_NMI) & ~15ULL) - 16;
+    if (kpti_activa()) {                                     /* SOMA_940_KPTI: lo que este nucleo toca con el CR3 de un proceso */
+        uint64_t t = kpti_trampolin();
+        if (!t || kpti_mapea(pc, sizeof *pc, KPTI_LEE) != 0 || kpti_mapea(ist, SMP_IST, KPTI_ESCRIBE) != 0 ||
+            kpti_mapea(ist_nmi, SMP_IST_NMI, KPTI_ESCRIBE) != 0 || kpti_mapea(ist_mc, SMP_IST_NMI, KPTI_ESCRIBE) != 0) {
+            g_why = "KPTI: sin la vista de usuario de este nucleo"; return -1;
+        }
+        pc->tss.rsp0 = t;                                    /* los hilos de usuario ponen su pila en [t] (smp_user_job) */
+    }
     pc->tss.iomap = (uint16_t)sizeof pc->tss;
     uint64_t base = (uint64_t)(uintptr_t)&pc->tss, limit = sizeof pc->tss - 1;
     pc->gdt[5] = (limit & 0xFFFFULL) | ((base & 0xFFFFFFULL) << 16) | (0x89ULL << 40) | (((limit >> 16) & 0x0FULL) << 48) | (((base >> 24) & 0xFFULL) << 56);
@@ -416,9 +427,10 @@ void smp_init(void)
     if (g_cr4 & (1ULL << 18)) { uint32_t lo, hi; __asm__ volatile ("xgetbv" : "=a"(lo), "=d"(hi) : "c"(0)); g_xcr0 = (uint64_t)hi << 32 | lo; }
     smp_eoi_x2 = (uint8_t)apic_lapic_x2();
     smp_eoi_mmio = (uint64_t)apic_lapic_mmio() + 0xB0;
-    idt_set_vector(WAKE_VECTOR, smp_wake_stub);
-    idt_set_vector(KICK_VECTOR, smp_kick_stub);              /* SOMA_244_HILOS */
-    idt_set_vector(TLB_VECTOR, smp_tlb_stub);                /* SOMA_878_TLB_PROCESO */
+    /* SOMA_940_KPTI: por las entradas de boot.s (.kpti_texto), que ponen el CR3 del nucleo y saltan a cada stub */
+    idt_set_vector(WAKE_VECTOR, kpti_smp_wake);
+    idt_set_vector(KICK_VECTOR, kpti_smp_kick);              /* SOMA_244_HILOS */
+    idt_set_vector(TLB_VECTOR, kpti_smp_tlb);                /* SOMA_878_TLB_PROCESO */
     build_tramp();
     int n = 1;
     for (int i = 0; i < a->nlapic && n < SMP_MAX; i++) {
@@ -530,7 +542,7 @@ static void smp_user_job(int idx, int n, void *arg)
 {
     (void)n;
     struct ujob *j = (struct ujob *)arg;
-    g_slot[idx].pc->tss.rsp0 = (uint64_t)(uintptr_t)(j->trap_stack + UJOB_TRAP);
+    kpti_pon_rsp0(&g_slot[idx].pc->tss.rsp0, (uint64_t)(uintptr_t)(j->trap_stack + UJOB_TRAP));   /* SOMA_940_KPTI */
     /* SOMA_875_SIMD_LIMPIO: el estado SIMD inicial ENTERO (x87, MMX, xmm0-15, MXCSR y, con AVX, la mitad alta de los ymm), desde
      * una imagen limpia: el hilo anterior de este nucleo puede ser de otro proceso. Antes: fninit, ldmxcsr y vzeroall solo con AVX2,
      * y sin AVX2 los xmm quedaban tal cual (sbx test lo vio: 16 de 16 con lo que dejo el otro hilo). */

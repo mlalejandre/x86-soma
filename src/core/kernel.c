@@ -236,6 +236,7 @@ static void boot_early(void)
 #ifdef __x86_64__
     memprot_apply();               /* SOMA_192: el resto del espacio del nucleo, no ejecutable; pagina 0 protegida */
     { void kpilas_guarda(void); kpilas_guarda(); }   /* SOMA_606_KASLR: tras memprot (que reescribe entradas) */
+    { int kpti_iniciar(void); kpti_iniciar(); }      /* SOMA_940_KPTI: antes del primer proceso y de los demas nucleos */
     bootfb_console_start();        /* SOMA_154_T480S: consola en la pantalla del firmware (portatil: sin serie ni modo texto) */
     if (bootfb_use_firmware()) { kprint("PANTALLA: framebuffer del firmware "); kprint_dec(bootfb_get()->width); kprint("x"); kprint_dec(bootfb_get()->height);
         kprint(bootinfo_efi() ? " (UEFI GOP)\n" : " (VBE)\n"); }

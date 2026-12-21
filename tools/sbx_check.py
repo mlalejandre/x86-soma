@@ -2,7 +2,7 @@
 """PARCHE 138: pruebas de los SERVICIOS AISLADOS en QEMU, sin intervencion.
 Arranca la imagen con -fw_cfg name=opt/soma/selftest,string=sbx: el kernel ejecuta sbx_selftest() (ataques al aislamiento,
 decodificadores de imagen aislados comparados con la referencia de host, fuzzing, concurrencia, fugas) y sale de QEMU con
-el resultado (isa-debug-exit: 97 = bien, 99 = fallo). Uso: python3 tools/sbx_check.py [--iso build/soma.iso] [--cpu qemu64] [--timeout 300]"""
+el resultado (isa-debug-exit: 97 = bien, 99 = fallo). Uso: python3 tools/sbx_check.py [--iso build/soma.iso] [--cpu qemu64,vendor=GenuineIntel] [--timeout 300]"""
 import argparse, functools, http.server, os, re, shutil, subprocess, sys, tempfile, threading
 
 EXT = lambda n: ".png" if n[0] == "p" else ".gif" if n[0] == "g" else ".jpg" if n[0] == "j" else ".bmp" if n.startswith("bm") else ".bin"
@@ -145,7 +145,7 @@ def serve(d, port=0, tls=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--iso", default="build/soma.iso"); ap.add_argument("--cpu", default="qemu64")
+    ap.add_argument("--iso", default="build/soma.iso"); ap.add_argument("--cpu", default="qemu64,vendor=GenuineIntel", help="SOMA_940_KPTI: con un fabricante Intel SOMA enciende KPTI (qemu64 a secas dice AMD y la deja apagada)")
     ap.add_argument("--timeout", type=int, default=300); ap.add_argument("--tests", default="sbx+user"); ap.add_argument("--web", action="store_true", help="anade la prueba del navegador real por red")
     ap.add_argument("--srcfs", action="store_true", help="anade la lectura de fuentes comprimidas del disco (SRCFS v03: bloques LZMA en el servicio zdec)"); ap.add_argument("--mem", default="512")
     ap.add_argument("--smp", default="2", help="nucleos (SOMA_867_HILOS_MEMORIA: con 2, prueba los hilos de calculo con memoria nueva)")
@@ -187,6 +187,10 @@ def main():
     i = min([k for k in (text.find("SBX: servicios aislados"), text.find("USERMODE: prueba"), text.find("SBXWEB:"), text.find("SBXSRC:"), text.find("SBXNET:"), text.find("SBXWREF:"), text.find("SBXTLS:")) if k >= 0], default=-1)
     print(text[i:] if i >= 0 else text[-3000:])
     if "KERNEL PANIC" in text: print("[sbx] PANICO del kernel"); return 1
+    # SOMA_940_KPTI: con una CPU Intel todo lo de arriba ha pasado con KPTI (cada entrada y salida del nucleo cambia de PML4)
+    if "GenuineIntel" in a.cpu and "KPTI: activa" not in text:
+        k = text.find("KPTI:"); print("[sbx] FALLO: KPTI no se encendio con una CPU Intel: " + (text[k:text.find("\n", k)] if k >= 0 else "sin linea KPTI")); return 1
+    if "GenuineIntel" in a.cpu: print("[sbx] con KPTI activa")
     if rc == 97: print("[sbx] todo bien"); return 0
     print(f"[sbx] FALLO (codigo de QEMU {rc})"); return 1
 

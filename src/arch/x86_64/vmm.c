@@ -6,6 +6,7 @@
 static void smp_tlb_proceso(uint64_t as) { (void)as; }   /* SOMA_878_TLB_PROCESO: en las pruebas no hay otros nucleos */
 #else
 #include "smp.h"      /* SOMA_878_TLB_PROCESO */
+#include "kpti.h"     /* SOMA_940_KPTI */
 #endif
 
 #define PAGE_MASK 0x000FFFFFFFFFF000ULL
@@ -184,14 +185,37 @@ int vmm_kernel_user_region_empty(void)
     return kernel_pml4[VMM_USER_PML4_INDEX] == 0;
 }
 
+/* SOMA_940_KPTI: con KPTI (kpti.c) cada espacio son dos PML4 contiguas alineadas a 8 KiB: la del nucleo (la que se devuelve y se
+ * guarda como "as") y la de usuario (as | 0x1000), que solo tiene la region del proceso (la MISMA PDPT, creada aqui para que las
+ * dos la compartan) y, en PML4[0], la PDPT sombra comun. vmm_kpti_sombra = 0: KPTI apagada, una sola PML4 como siempre. */
+static uint64_t vmm_kpti_sombra;
+void vmm_kpti_pon(uint64_t sombra_pdpt) { vmm_kpti_sombra = sombra_pdpt; }
+static uint64_t *kpti_par(uint64_t *phys_out)
+{
+    uintptr_t f = pmm_alloc_contig(3);                       /* tres seguidas: dos de ellas empiezan en 8 KiB */
+    if (!f) return 0;
+    uintptr_t par = (f & 0x1000) ? f + 0x1000 : f;
+    pmm_free_frame(par == f ? f + 0x2000 : f);
+    memset((void *)par, 0, 8192);
+    *phys_out = (uint64_t)par;
+    return (uint64_t *)par;
+}
+
 uint64_t vmm_as_create(void)
 {
     if (!kernel_pml4) vmm_init();
     uint64_t phys;
-    uint64_t *pml4 = zeroed_frame(&phys);
+    uint64_t *pml4 = vmm_kpti_sombra ? kpti_par(&phys) : zeroed_frame(&phys);
     if (!pml4) return 0;
     for (uint64_t i = 0; i < 512; ++i)
         if (i != VMM_USER_PML4_INDEX) pml4[i] = kernel_pml4[i];
+    if (vmm_kpti_sombra) {                                   /* SOMA_940_KPTI */
+        uint64_t ph, *usr = pml4 + 512;
+        if (!zeroed_frame(&ph)) { pmm_free_frame((uintptr_t)phys); pmm_free_frame((uintptr_t)phys + 0x1000); return 0; }
+        pml4[VMM_USER_PML4_INDEX] = ph | VMM_FLAG_PRESENT | VMM_FLAG_WRITABLE | VMM_FLAG_USER;
+        usr[VMM_USER_PML4_INDEX] = pml4[VMM_USER_PML4_INDEX];
+        usr[0] = vmm_kpti_sombra | VMM_FLAG_PRESENT | VMM_FLAG_WRITABLE;
+    }
     return phys;
 }
 
@@ -283,6 +307,7 @@ void vmm_as_destroy(uint64_t as)
         pmm_free_frame((uintptr_t)(pml4[VMM_USER_PML4_INDEX] & PAGE_MASK));                      /* PDPT */
     }
     pmm_free_frame((uintptr_t)as);                                                               /* PML4 */
+    if (vmm_kpti_sombra) pmm_free_frame((uintptr_t)as + 0x1000);                                 /* SOMA_940_KPTI: la de usuario */
 }
 
 void vmm_load_as(uint64_t as)

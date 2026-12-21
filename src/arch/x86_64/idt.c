@@ -1,6 +1,7 @@
 #include "bootfb.h"
 #include "idt.h"
 #include "vmm.h"   /* SOMA_606_KASLR */
+#include "kpti.h"  /* SOMA_940_KPTI */
 #include "smp.h"
 #include "web_fault.h"
 int gui_fault_recover(int vector, uint64_t fault_rip, uint64_t fault_addr, uint64_t *rip, uint64_t *rsp);   /* SOMA_221_RESCATE (gui.c) */
@@ -128,10 +129,11 @@ void tss_init(void)
     for (uint32_t i = 0; i < sizeof(kernel_tss); ++i) {
         ((uint8_t *)&kernel_tss)[i] = 0;
     }
-    uint64_t ist1_top = (uint64_t)&ist1_emergency_stack[sizeof(ist1_emergency_stack)];
+    /* SOMA_940_KPTI: 16 bytes libres encima de cada marco IST: isr_common_stub guarda ahi el CR3 con el que entro (kpti.c) */
+    uint64_t ist1_top = (uint64_t)&ist1_emergency_stack[sizeof(ist1_emergency_stack)] - 16;
     kernel_tss.ist1 = ist1_top;
-    kernel_tss.ist2 = (uint64_t)&ist2_nmi_stack[sizeof(ist2_nmi_stack)];   /* SOMA_389_NUCLEO */
-    kernel_tss.ist3 = (uint64_t)&ist3_mc_stack[sizeof(ist3_mc_stack)];
+    kernel_tss.ist2 = (uint64_t)&ist2_nmi_stack[sizeof(ist2_nmi_stack)] - 16;   /* SOMA_389_NUCLEO */
+    kernel_tss.ist3 = (uint64_t)&ist3_mc_stack[sizeof(ist3_mc_stack)] - 16;
     kernel_tss.iomap_base = sizeof(kernel_tss);
 
     uint64_t base = (uint64_t)&kernel_tss;
@@ -150,7 +152,23 @@ void tss_init(void)
 }
 
 /* SOMA_PARCHE_014_RING3: pila a la que salta la CPU al entrar desde ring 3 (interrupciones) */
-void tss_set_rsp0(uint64_t rsp0) { kernel_tss.rsp0 = rsp0; }
+/* SOMA_940_KPTI: con KPTI la TSS apunta siempre al trampolin del nucleo 0 y la pila del hilo va encima de el (kpti_pon_rsp0) */
+void tss_set_rsp0(uint64_t rsp0) { kpti_pon_rsp0(&kernel_tss.rsp0, rsp0); }
+
+/* SOMA_940_KPTI: lo del nucleo 0 que la CPU toca con el CR3 de usuario (IDT, TSS, pilas IST) a la vista de usuario, y su trampolin */
+uint64_t idt_kpti(void)
+{
+    if (kpti_mapea(idt, sizeof idt, KPTI_LEE) != 0 || kpti_mapea(&kernel_tss, sizeof kernel_tss, KPTI_LEE) != 0 ||
+        kpti_mapea(ist1_emergency_stack, sizeof ist1_emergency_stack, KPTI_ESCRIBE) != 0 ||
+        kpti_mapea(ist2_nmi_stack, sizeof ist2_nmi_stack, KPTI_ESCRIBE) != 0 ||
+        kpti_mapea(ist3_mc_stack, sizeof ist3_mc_stack, KPTI_ESCRIBE) != 0) return 0;
+    return kpti_trampolin();
+}
+void idt_kpti_rsp0(uint64_t t)
+{
+    *(volatile uint64_t *)(uintptr_t)t = kernel_tss.rsp0;      /* la pila que hubiera: ahora va encima del trampolin */
+    kernel_tss.rsp0 = t;
+}
 
 static void idt_set_gate(uint8_t num, uint64_t base, uint16_t sel, uint8_t flags)
 {

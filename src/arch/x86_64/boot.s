@@ -189,7 +189,10 @@ halt:
 
 /* ====================================================================
  * Stubs de Interrupcion y Excepciones x86_64
+ * SOMA_940_KPTI: todo esto va en .kpti_texto (mapeado tambien en la vista de usuario: se ejecuta con el CR3 de un proceso
+ * hasta que isr_common_stub pone el del nucleo). Ver kpti.c.
  * ==================================================================== */
+.section .kpti_texto, "ax", @progbits
 .macro ISR_NOERR index
 .global isr_stub_\index
 isr_stub_\index:
@@ -262,7 +265,64 @@ ISR_NOERR 255     /* PARCHE 038: vector espurio del LAPIC (SVR = 0x1FF) */
 
 .extern isr_exception_handler
 
+/* SOMA_940_KPTI: vectores con pila IST (NMI, #DF, #PF, #MC): su marco esta siempre en la cima de la IST y la ranura de 8 bytes
+ * de encima (la TSS deja 16 libres, idt.c) guarda el CR3 con el que se entro */
+.macro KPTI_ES_IST reg, si
+    cmpq $2, \reg
+    je \si
+    cmpq $8, \reg
+    je \si
+    cmpq $14, \reg
+    je \si
+    cmpq $18, \reg
+    je \si
+.endm
+
 isr_common_stub:
+    /* SOMA_940_KPTI: entrada. rsp: vector(0) error(8) rip(16) cs(24) rflags rsp ss */
+    testb $1, kpti_on(%rip)
+    jz 8f
+    pushq %rax                          /* rax(0) vector(8) error(16) rip(24) cs(32) ... ss(56) [ranura IST o T](64) */
+    movq 8(%rsp), %rax
+    KPTI_ES_IST %rax, 5f
+    movq %cr3, %rax
+    btrq $12, %rax
+    jnc 3f                              /* ya estaba el del nucleo */
+    movq %rax, %cr3
+3:  testb $3, 32(%rsp)
+    jz 7f                               /* ring 0 con el CR3 de usuario (un iretq de kpti_iret que fallo): sigue en esta pila */
+    /* desde ring 3 por el trampolin: rsp = T - 64 y en [T] esta la pila de verdad del hilo; se copia el marco alli */
+    pushq %rbx
+    movq 72(%rsp), %rbx
+    subq $72, %rbx
+    movq 0(%rsp), %rax
+    movq %rax, 0(%rbx)
+    movq 8(%rsp), %rax
+    movq %rax, 8(%rbx)
+    movq 16(%rsp), %rax
+    movq %rax, 16(%rbx)
+    movq 24(%rsp), %rax
+    movq %rax, 24(%rbx)
+    movq 32(%rsp), %rax
+    movq %rax, 32(%rbx)
+    movq 40(%rsp), %rax
+    movq %rax, 40(%rbx)
+    movq 48(%rsp), %rax
+    movq %rax, 48(%rbx)
+    movq 56(%rsp), %rax
+    movq %rax, 56(%rbx)
+    movq 64(%rsp), %rax
+    movq %rax, 64(%rbx)
+    movq %rbx, %rsp
+    popq %rbx
+    jmp 7f
+5:  movq %cr3, %rax                     /* IST: se guarda el CR3 de entrada y se pone el del nucleo */
+    movq %rax, 64(%rsp)
+    btrq $12, %rax
+    jnc 7f
+    movq %rax, %cr3
+7:  popq %rax
+8:
     pushq %r15
     pushq %r14
     pushq %r13
@@ -299,10 +359,122 @@ isr_common_stub:
     popq %r14
     popq %r15
 
+    /* SOMA_940_KPTI: vuelta a ring 0 desde un vector IST que interrumpio con el CR3 de usuario (NMI en una ventana): se repone */
+    testb $1, kpti_on(%rip)
+    jz 9f
+    testb $3, 24(%rsp)
+    jnz 9f
+    pushq %rax
+    movq 8(%rsp), %rax
+    KPTI_ES_IST %rax, 6f
+    jmp 7f
+6:  movq 64(%rsp), %rax
+    btq $12, %rax
+    jnc 7f
+    movq %rax, %cr3
+7:  popq %rax
+9:  addq $16, %rsp
+    /* sigue en kpti_iret */
+
+/* SOMA_940_KPTI: vuelta comun de interrupcion (isr_common_stub, los stubs de smp.c, usermode_enter, smp_user_enter): rsp apunta
+ * al marco de iretq y los registros ya son los de vuelta. A ring 3 con KPTI: el marco va al trampolin de este nucleo (T, el
+ * TSS.rsp0 que se lee con str/sgdt) y se pone la PML4 de usuario (CR3 | 0x1000) antes del iretq. */
+.global kpti_iret
+kpti_iret:
+    testb $3, 8(%rsp)
+    jz isr_vuelta_iretq
+    testb $1, kpti_on(%rip)
+    jz isr_vuelta_iretq
+    cli
+    pushq %rax
+    pushq %rbx
+    pushq %rcx
+    subq $16, %rsp
+    sgdt (%rsp)
+    movq 2(%rsp), %rbx                  /* base de la GDT de este nucleo */
     addq $16, %rsp
+    xorl %eax, %eax
+    str %ax
+    andl $0xFFF8, %eax
+    addq %rax, %rbx                     /* su descriptor de TSS */
+    movl 8(%rbx), %ecx
+    shlq $32, %rcx
+    movzbl 7(%rbx), %eax
+    shll $24, %eax
+    orq %rax, %rcx
+    movzbl 4(%rbx), %eax
+    shll $16, %eax
+    orq %rax, %rcx
+    movzwl 2(%rbx), %eax
+    orq %rax, %rcx                      /* la TSS */
+    movq 4(%rcx), %rbx                  /* T = TSS.rsp0 */
+    subq $64, %rbx                      /* rcx rbx rax rip cs rflags rsp ss */
+    movq 0(%rsp), %rax
+    movq %rax, 0(%rbx)
+    movq 8(%rsp), %rax
+    movq %rax, 8(%rbx)
+    movq 16(%rsp), %rax
+    movq %rax, 16(%rbx)
+    movq 24(%rsp), %rax
+    movq %rax, 24(%rbx)
+    movq 32(%rsp), %rax
+    movq %rax, 32(%rbx)
+    movq 40(%rsp), %rax
+    movq %rax, 40(%rbx)
+    movq 48(%rsp), %rax
+    movq %rax, 48(%rbx)
+    movq 56(%rsp), %rax
+    movq %rax, 56(%rbx)
+    movq %rbx, %rsp
+    movq %cr3, %rax
+    orq $0x1000, %rax
+    movq %rax, %cr3                     /* desde aqui solo esta mapeado lo de la sombra */
+    popq %rcx
+    popq %rbx
+    popq %rax
     .global isr_vuelta_iretq            /* SOMA_773_IRET: si esta vuelta falla, idt.c sabe que es aqui */
 isr_vuelta_iretq:
     iretq
+
+/* SOMA_940_KPTI: entradas de las IPI de smp.c (sin vector ni codigo de error: rip(0) cs(8) ...). Desde ring 3 llegan al trampolin:
+ * pone el CR3 del nucleo y copia el marco a la pila de verdad ([T]); luego el stub de siempre, que vuelve por kpti_iret. */
+.macro KPTI_IPI nombre, destino
+.global \nombre
+\nombre:
+    testb $1, kpti_on(%rip)
+    jz \destino
+    pushq %rax                          /* rax(0) rip(8) cs(16) rflags rsp ss(40) [T](48) */
+    movq %cr3, %rax
+    btrq $12, %rax
+    jnc 2f
+    movq %rax, %cr3
+2:  testb $3, 16(%rsp)
+    jz 1f
+    pushq %rbx
+    movq 56(%rsp), %rbx
+    subq $56, %rbx
+    movq 0(%rsp), %rax
+    movq %rax, 0(%rbx)
+    movq 8(%rsp), %rax
+    movq %rax, 8(%rbx)
+    movq 16(%rsp), %rax
+    movq %rax, 16(%rbx)
+    movq 24(%rsp), %rax
+    movq %rax, 24(%rbx)
+    movq 32(%rsp), %rax
+    movq %rax, 32(%rbx)
+    movq 40(%rsp), %rax
+    movq %rax, 40(%rbx)
+    movq 48(%rsp), %rax
+    movq %rax, 48(%rbx)
+    movq %rbx, %rsp
+    popq %rbx
+1:  popq %rax
+    jmp \destino
+.endm
+KPTI_IPI kpti_smp_wake, smp_wake_stub
+KPTI_IPI kpti_smp_kick, smp_kick_stub
+KPTI_IPI kpti_smp_tlb, smp_tlb_stub
 
 .section .rodata
 .align 8
@@ -349,7 +521,8 @@ stack_bottom:
 
 stack_top:
 
-.align 4096
+/* SOMA_940_KPTI: la PML4 del nucleo en una frontera de 8 KiB (bit 12 a 0): con KPTI ese bit dice "PML4 de usuario" */
+.align 8192
 
 pml4_table:
     .skip 4096
