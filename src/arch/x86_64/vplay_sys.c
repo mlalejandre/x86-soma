@@ -194,6 +194,8 @@ static void vplay_thread(void *arg)
             if (I->gen != my) break;
             if (tot && !I->total) { I->total = tot; c->file_size = tot; }
             if (c->want_seq != fseq) continue;                 /* ha saltado mientras llegaba: este trozo ya no vale */
+            /* SOMA_948_VIDEO_REBOBINA: ha vuelto atras (sin salir de lo que hay) mientras llegaba: escribirlo taparia lo que va a leer */
+            if (n > 0 && c->in_keep < keep && c->in_keep + VP_IN_CAP < end + (uint64_t)n) { thread_yield(); continue; }
             if (n > 0) {
                 uint64_t done = 0;
                 while (done < (uint64_t)n) {                    /* el anillo da la vuelta */

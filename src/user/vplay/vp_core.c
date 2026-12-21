@@ -73,7 +73,10 @@ static int in_read(uint64_t off, uint32_t len, uint8_t *dst)
 {
     uint64_t base = C->in_base, end = C->in_end, fs = C->file_size;
     if (fs && off + len > fs) return -1;
-    if (off < base || off > end + FAR_BYTES) {                 /* lejos de lo que hay: salto de la descarga */
+    /* SOMA_948_VIDEO_REBOBINA: el anillo guarda los ultimos VP_IN_CAP bytes que han llegado, no todo desde in_base: lo de antes ya se ha
+     * escrito encima. Sin mirarlo, al volver atras en un video de mas de 8 MiB se decodificaba lo que hubiera ahi (otro trozo del
+     * archivo): errores e imagen parada o verde hasta el fotograma clave siguiente */
+    if (off < base || off > end + FAR_BYTES || (end > VP_IN_CAP && off < end - VP_IN_CAP)) {   /* lejos de lo que hay: salto de la descarga */
         if (!refeed(off)) return -1;
         return 0;
     }

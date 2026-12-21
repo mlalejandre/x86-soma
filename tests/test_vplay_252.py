@@ -261,6 +261,26 @@ def fotogramas_622(exe, vs):
     return fallos
 
 
+def rebobina_948(exe, vs):
+    """SOMA_948_VIDEO_REBOBINA: saltos adelante y atras con el mismo decodificador en un video mayor que el anillo de entrada (12 MB frente
+    a 8 MiB). Al volver atras se leia lo ya sobrescrito: errores e imagen de otro sitio. El primer fotograma de cada salto, contra ffmpeg."""
+    import math
+    ff = shutil.which("ffmpeg"); fallos = 0; vol = os.path.join(OUT, "rebobina"); ms = [0, 1000, 23000, 12000, 3000, 500, 22000, 8000, 200]
+    r = run([exe, vs["grab897"], "fotogramas", "0", vol, ",".join(map(str, ms))], timeout=600)
+    txt = r.stdout.decode("utf-8", "replace").strip().splitlines()
+    if r.returncode != 0 or not any("errores 0," in l for l in txt):
+        fallos += 1; print("  FALLO rebobinar:\n    " + "\n    ".join(txt[-8:]))
+    peor = 99.0
+    for i, t in enumerate(ms):
+        d = open("%s.%d" % (vol, i), "rb").read(); w, h = (int.from_bytes(d[k:k + 4], "little") for k in (0, 4))
+        ref = run([ff, "-nostdin", "-loglevel", "error", "-ss", "%.3f" % (t / 1000), "-i", vs["grab897"], "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "bgr0", "-"]).stdout
+        a = d[8:]; q = [k for k in range(0, min(len(a), len(ref)), 7) if k % 4 != 3]
+        se = sum((a[k] - ref[k]) ** 2 for k in q); peor = min(peor, 10 * math.log10(255 * 255 / max(se / max(len(q), 1), 1e-9)))
+    print("[vplay_948] %d saltos en un video de %d MB: el que menos se parece a ffmpeg, %.1f dB" % (len(ms), os.path.getsize(vs["grab897"]) >> 20, peor))
+    if peor < 35: fallos += 1; print("  FALLO: tras un salto sale la imagen de otro sitio")
+    return fallos
+
+
 def main():
     # SOMA_912_PRUEBAS_QUIETAS: dos pasadas a la vez (make test-rapido y github_check, o dos make) compilaban y generaban los videos
     # en la misma carpeta y una leia los .o o los .mp4 a medias de la otra. Una pasada cada vez: la segunda espera a la primera.
@@ -297,6 +317,7 @@ def main():
             print("  FALLO %s/%s:\n    %s" % (nombre, guion, "\n    ".join(txt[-6:])))
         elif guion == "normal":
             sumas[nombre] = txt[-1]
+    fallos += rebobina_948(exe, vs)
     fallos += audio_253(exe, vs)
     fallos += fotogramas_622(exe, vs)
     # determinismo: dos pasadas iguales dan exactamente la misma imagen

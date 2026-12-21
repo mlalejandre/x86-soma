@@ -285,7 +285,7 @@ TEMAS = {
               "docs/PARCHE_940_KPTI.md"],
              "KPTI: dos PML4 por proceso, la sombra con el codigo de entrada y los trampolines, kpti_iret (940)"),
     # SOMA_863_VIDEO_SIMD: el reproductor aislado (sin las bibliotecas de terceros)
-    "video": (["src/user/vplay/*.[ch]", "src/arch/x86_64/vplay_sys.c", "src/apps/media.c", "tests/vplay_host_252.c", "tests/test_vplay_252.py",
+    "video": (["tests/test_vplay_252.py", "tests/vplay_host_252.c", "docs/PARCHE_948_VIDEO_REBOBINA.md", "src/user/vplay/*.[ch]", "src/arch/x86_64/vplay_sys.c", "src/apps/media.c", "tests/vplay_host_252.c", "tests/test_vplay_252.py",
                "tests/test_video_simd_863.py", "tests/prueba_media_579.py", "tests/test_video_hilos_864.py", "tests/test_vp9_simd_866.py", "tests/ithread_pthread_864.c",
                "tests/prueba_video_hilos_864.py", "third_party/libavc/README_SOMA.md", "third_party/libhevc/README_SOMA.md",
                "docs/PARCHE_252_*.md", "docs/PARCHE_58[0-3]_*.md", "docs/PARCHE_86[3-6]_*.md", "src/user/vplay/pthread/pthread.h", "third_party/libvpx/README_SOMA.md",

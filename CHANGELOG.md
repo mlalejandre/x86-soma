@@ -5,7 +5,14 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_947_VENTANA_RECORTADA -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_948_VIDEO_REBOBINA -->
+### Rebobinar un vídeo de más de 8 MB ya no lo rompe (948)
+- Al volver atrás en un vídeo de más de 8 MB (casi cualquiera), el decodificador podía leer datos de otro sitio del archivo: la
+  imagen se quedaba parada, verde o de otro momento hasta varios segundos después. Pasaba en el reproductor y en Montaje.
+- Prueba: `test_vplay_252` (rebobinar, contra ffmpeg).
+- Detalle: `docs/PARCHE_948_VIDEO_REBOBINA.md`.
+
+<!-- SOMA_947_VENTANA_RECORTADA -->
 ### Ninguna aplicación pinta por fuera de su ventana (947)
 - Montaje pintaba las miniaturas de la línea de tiempo por fuera de su ventana al ampliar. La causa valía para todas las
   aplicaciones: bastaba quitar el recorte, o pedir uno más grande que la ventana, para pintar encima del escritorio.

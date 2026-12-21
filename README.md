@@ -942,6 +942,7 @@ Las curvas de abajo del botón de SOMA y de la barra del reloj ya no aparecen y 
 La barra y el dock escondidos salen sin saltos y solo cuando se les llama desde el borde (945); ver `docs/PARCHE_945_DOCKS_SUAVES.md`.  <!-- SOMA_945_DOCKS_SUAVES -->
 `make comprueba` pasa en segundos solo las pruebas que un cambio puede romper (946); ver `docs/PARCHE_946_COMPRUEBA_CAMBIOS.md`.  <!-- SOMA_946_COMPRUEBA_CAMBIOS -->
 Lo que pinta una aplicación ya no puede salirse de su ventana (947); ver `docs/PARCHE_947_VENTANA_RECORTADA.md`.  <!-- SOMA_947_VENTANA_RECORTADA -->
+Volver atrás en un vídeo grande ya no deja la imagen parada o verde (948); ver `docs/PARCHE_948_VIDEO_REBOBINA.md`.  <!-- SOMA_948_VIDEO_REBOBINA -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

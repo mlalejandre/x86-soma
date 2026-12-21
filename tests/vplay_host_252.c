@@ -46,8 +46,26 @@ static int con_huella; static uint64_t huella = 1469598103934665603ULL;         
 static uint32_t fr_ancho; static const char *fr_volcado; static uint32_t fr_want = 1;   /* el primer salto (al 0) lo pide main */
 static int fr_paso, fr_n, fr_total; static uint32_t fr_ult, fr_desde, fr_paso_ms = 41;   /* hasta 25 fps: un hueco de un fotograma a 30 fps (66 ms) se nota igual */
 static void fr_pide(uint32_t ms) { C->cmd = VP_CMD_SEEK; C->cmd_arg = ms; C->cmd_seq++; fr_want = C->cmd_seq; fr_n = 0; fr_desde = ms; fr_paso++; }
+/* SOMA_948_VIDEO_REBOBINA: el guion "lista": saltos seguidos con el mismo decodificador (ms separados por comas); de cada uno, el primer
+ * fotograma se vuelca en <volcado>.<n>. Es lo que hace el editor de video al mover el cabezal y con la tira de miniaturas */
+static const char *fr_lista; static int fr_li;
+static int fr_lista_sig(uint32_t *ms) { if (!fr_lista || !*fr_lista) return 0; *ms = (uint32_t)strtoul(fr_lista, (char **)&fr_lista, 10); if (*fr_lista == ',') fr_lista++; return 1; }
+static void fr_lista_tick(void)
+{
+    static int pedido; uint32_t ms;
+    if (!pedido) { if (!fr_lista_sig(&ms)) { C->quit = 1; return; } C->cmd = VP_CMD_SEEK; C->cmd_arg = ms; C->cmd_seq++; fr_desde = ms; pedido = 1; return; }
+    if (C->cmd_ack != C->cmd_seq || C->frame_seq == C->frame_ack) { if (C->state == VP_ST_ERROR) C->quit = 1; return; }
+    if (C->frame_gen == C->cmd_seq) {
+        const uint32_t *px = (const uint32_t *)(sh + VP_FR_OFF + (size_t)C->frame_buf * VP_FR_BYTES); uint32_t w = C->w, h = C->h; char n[256];
+        CHECK(C->frame_pts_ms >= fr_desde && C->frame_pts_ms <= fr_desde + 45, "salto %d: tras pedir %u ms sale el de %u ms", fr_li, fr_desde, C->frame_pts_ms);
+        snprintf(n, sizeof n, "%s.%d", fr_volcado, fr_li++); FILE *o = fopen(n, "wb"); if (o) { fwrite(&w, 4, 1, o); fwrite(&h, 4, 1, o); fwrite(px, 4, (size_t)w * h, o); fclose(o); }
+        shown++; pedido = 0;
+    }
+    C->frame_ack = C->frame_seq;
+}
 static void fr_tick(void)
 {
+    if (fr_lista) { fr_lista_tick(); return; }
     if (C->state == VP_ST_ERROR) { C->quit = 1; return; }
     if (C->cmd_ack != fr_want) return;
     if (C->frame_seq != C->frame_ack) {
@@ -154,6 +172,7 @@ int main(int argc, char **argv)
     if (fr_mode) {
         C->mode = VP_MODE_FRAMES; fr_ancho = argc > 3 ? (uint32_t)atoi(argv[3]) : 0; C->max_w = fr_ancho; rate_bps = 0;
         fr_volcado = argc > 4 ? argv[4] : 0; C->cmd = VP_CMD_SEEK; C->cmd_arg = 0; C->cmd_seq = 1; fr_paso = 1;
+        if (argc > 5) { fr_lista = argv[5]; C->cmd_seq = 0; }          /* SOMA_948 */
     }
     C->magic = VP_MAGIC; C->version = VP_VERSION; C->file_size = fsize;
     struct vp_env env = { e_now, e_sleep, e_aopen, e_awrite, e_astatus, e_aclose };
@@ -176,7 +195,7 @@ int main(int argc, char **argv)
         return fallos ? 1 : 0;
     }
     if (fr_mode) {                                                 /* SOMA_622 */
-        CHECK(fr_paso == 4, "el guion de fotogramas se quedo en el paso %d (%d fotogramas)", fr_paso, fr_total);
+        if (!fr_volcado || argc < 6) CHECK(fr_paso == 4, "el guion de fotogramas se quedo en el paso %d (%d fotogramas)", fr_paso, fr_total);
         CHECK(C->errors == 0, "errores de decodificacion: %u", C->errors);
         CHECK(!a_open && a_total_written == 0, "el modo fotogramas no debe abrir el audio del sistema");
         printf("[vplay_host_252 fotogramas %u] %d fotogramas, %s (suma de imagen %llu)\n", fr_ancho, fr_total, fallos ? "FALLOS" : "OK", (unsigned long long)frame_sum);
