@@ -1591,6 +1591,7 @@ test:
 	@echo "[prueba] test_hz_mru_470"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_hz_mru_470.c -o build/tests/test_hz_mru_470 && ./build/tests/test_hz_mru_470   # SOMA_470_HZ_IDENT: registro de uso reciente de las ventanas
 	@echo "[prueba] test_hz_geom_471"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_hz_geom_471.c -o build/tests/test_hz_geom_471 && ./build/tests/test_hz_geom_471   # SOMA_471_HZ_BARRA: geometria de la barra y del area util
 	@echo "[prueba] test_hz_barra_921"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_hz_barra_921.c -o build/tests/test_hz_barra_921 && ./build/tests/test_hz_barra_921   # SOMA_921_BARRA_FLOTANTE: solapas de la barra y reparto del dock
+	@echo "[prueba] test_barra_escondida_938"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_barra_escondida_938.c -o build/tests/test_barra_escondida_938 && ./build/tests/test_barra_escondida_938   # SOMA_938_BARRA_ESCONDIDA: la barra que se esconde como el dock (area util, pestanas, raton, dedo)
 	@echo "[prueba] test_selector_926"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_selector_926.c -o build/tests/test_selector_926 && ./build/tests/test_selector_926   # SOMA_926_SELECTOR: la logica del cuadro de abrir y guardar
 	@echo "[prueba] test_tema_barra_927"; python3 tests/test_tema_barra_927.py   # SOMA_927_TEMA_BARRA: la barra y los iconos con el tema claro
 	@echo "[prueba] test_rueda_928"; python3 tests/test_rueda_928.py   # SOMA_928_RUEDA_UNICA: la rueda y el dedo como en el navegador

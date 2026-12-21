@@ -68,12 +68,71 @@ static inline int32_t hz_junto_barra_y(uint32_t alto, int32_t h, int32_t sep)
     return hz_barra_arriba ? hz_barra_alto(alto) + sep : (int32_t)alto - hz_barra_alto(alto) - h - sep;
 }
 
-/* area util para las ventanas con la barra puesta (toda la pantalla menos la barra) */
-static inline struct hz_rect hz_area_util(uint32_t ancho, uint32_t alto)
+/* SOMA_938_BARRA_ESCONDIDA: la barra se esconde como el dock de abajo (hz_barra_auto = 1, lo de siempre en el escritorio): las
+ * ventanas tienen toda la pantalla y cada solapa de la barra (SOMA, el dock de lo abierto, el estado) se mete en el borde cuando
+ * una ventana le tapa el sitio; acercar el raton al borde (o tocarlo con el dedo) la saca por encima. Con 0, la barra fija de antes:
+ * las ventanas no suben a su franja. Aqui vale 0 para que las pruebas de geometria de siempre sigan igual; gui.c lo pone a 1. */
+static int hz_barra_auto = 0;
+
+/* la pantalla sin la franja de la barra (la de siempre: los iconos del escritorio y los cajones nunca van debajo de la barra) */
+static inline struct hz_rect hz_area_barra(uint32_t ancho, uint32_t alto)
 {
     struct hz_rect r = { 0, hz_barra_arriba ? hz_barra_alto(alto) : 0, (int32_t)ancho, (int32_t)alto - hz_barra_alto(alto) };
     if (r.h < 0) r.h = 0;
     return r;
+}
+/* area util para las ventanas: toda la pantalla menos la barra; SOMA_938_BARRA_ESCONDIDA: con la barra que se esconde, toda */
+static inline struct hz_rect hz_area_util(uint32_t ancho, uint32_t alto)
+{
+    if (hz_barra_auto) { struct hz_rect t = { 0, 0, (int32_t)ancho, (int32_t)alto }; return t; }
+    return hz_area_barra(ancho, alto);
+}
+
+/* SOMA_938_BARRA_ESCONDIDA: las tres solapas de la barra, cada una con su estado (como el dock de abajo) */
+enum { HZB_SOMA = 0, HZB_DOCK, HZB_ESTADO, HZB_N };
+#define HZB_PEST_W  56      /* la pestana que queda en el borde con la solapa escondida */
+#define HZB_PEST_H  8
+#define HZB_TOQUE   24      /* con el dedo, tocar a menos de esto del borde la saca */
+/* la pestana de la solapa p (su sitio sin esconder), centrada en ella y pegada al borde de la barra */
+static inline struct hz_rect hz_pieza_pestana(struct hz_rect p, uint32_t alto)
+{
+    struct hz_rect t = { p.x + p.w / 2 - HZB_PEST_W / 2, hz_barra_arriba ? 0 : (int32_t)alto - HZB_PEST_H, HZB_PEST_W, HZB_PEST_H };
+    if (p.w <= 0) t.w = 0;
+    return t;
+}
+/* el raton llama a la solapa escondida: en el borde (los 3 px de fuera) a lo ancho de su sitio, con 30 px de margen, o sobre su
+ * pestana (6 px de margen) */
+static inline int hz_pieza_llama(struct hz_rect p, uint32_t alto, int32_t x, int32_t y)
+{
+    if (p.w <= 0 || x < p.x - 30 || x >= p.x + p.w + 30) return 0;
+    struct hz_rect t = hz_pieza_pestana(p, alto);
+    if (x >= t.x - 6 && x < t.x + t.w + 6 && (hz_barra_arriba ? y < t.y + t.h + 6 : y >= t.y - 6)) return 1;
+    return hz_barra_arriba ? y <= 2 : y >= (int32_t)alto - 3;
+}
+/* el dedo la llama: un toque a menos de HZB_TOQUE px del borde, a lo ancho de su sitio */
+static inline int hz_pieza_toque(struct hz_rect p, uint32_t alto, int32_t x, int32_t y)
+{
+    if (p.w <= 0 || x < p.x - 10 || x >= p.x + p.w + 10) return 0;
+    return hz_barra_arriba ? y < HZB_TOQUE : y >= (int32_t)alto - HZB_TOQUE;
+}
+/* el raton sigue cerca de la solapa ya sacada (m px de margen hacia el escritorio y a los lados): no se esconde todavia */
+static inline int hz_pieza_cerca(struct hz_rect p, uint32_t alto, int32_t x, int32_t y, int32_t m)
+{
+    if (p.w <= 0 || x < p.x - m || x >= p.x + p.w + m) return 0;
+    return hz_barra_arriba ? y < p.y + p.h + m : y >= (int32_t)alto - p.h - m;
+}
+/* la solapa p (su sitio sin esconder) esta tapada por el rectangulo r */
+static inline int hz_pieza_tapa(struct hz_rect p, struct hz_rect r)
+{
+    return p.w > 0 && r.x < p.x + p.w && r.x + r.w > p.x && r.y < p.y + p.h && r.y + r.h > p.y;
+}
+/* cuanto se corre hacia el borde una solapa de alto h que se ve en la fraccion f (0..1024): 0 a la vista; escondida, del todo
+ * fuera de la pantalla (con las curvas de su union) */
+static inline int32_t hz_pieza_corre(int32_t h, int f)
+{
+    if (f >= 1024) return 0;
+    if (f < 0) f = 0;
+    return (h + HZ_SOLAPA_F + 4) * (1024 - f) / 1024;
 }
 
 /* tw_soma: ancho del texto del estado de SOMA (negativo = sin texto: solo el orbe); tw_hora: ancho de la hora (px) */

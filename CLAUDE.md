@@ -506,6 +506,11 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   Sin `float` ni `double` (milimetros enteros y Q16; lo vigila `test_modelado_813.py`). El formato `.s3d` es el que escribe la IA:
   una clave nueva se anade en `atributo()` de `m3d.c`, en `m3d_escribe_obj` y en el prompt (`M3D_IA_SISTEMA`); una pieza nueva, en
   `enum m3d_tipo`, `TIPO[]`, `prim_init` y el prompt. Lo que la IA debe cumplir lo comprueba `m3d_problemas`.  <!-- SOMA_813_MODELADO_3D -->
+- **938** la barra se esconde como el dock (`hz_barra_auto`): las ventanas tienen toda la pantalla (`hz_area_util`); lo que no debe
+  ir nunca debajo de la barra (iconos del escritorio, cajones) usa `hz_area_barra`. Una solapa escondida tiene su geometria fuera
+  de la pantalla (`hz_geom_actual` la corre): saber si un punto cae en la barra es `hz_en_barra`/`hz_raton_barra`, nunca
+  `hz_dentro(g.barra, ...)` ni `hz_y_en_barra`. Repintar la barra sola es `hz_barra_repinta` (encima de las ventanas recompone su
+  franja); lo que se pinte solo sobre la ventana de arriba mira `hz_barra_pisa` como `dock_pisa`.  <!-- SOMA_938_BARRA_ESCONDIDA -->
 - **814** un campo nuevo en `struct her_win_node` se pone a cero en `her_open_app` (`gui_fotograma.c`): la lista de ventanas se
   compacta sin borrarse y el hueco trae lo de la ventana anterior.  <!-- SOMA_814_VENTANA_LIMPIA -->
 - **815** si `escritorio latencia` culpa a «la espera del final», mira «venía de» y la última tecla o clic: es lo que atendió una

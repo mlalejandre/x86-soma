@@ -80,7 +80,7 @@ static void render_desktop(void)
 
     if (current_app != APP_DESKTOP)
         her_draw_window_chrome(cur_w, cur_h);
-    hz_barra_dibuja(cur_w, cur_h);                           /* SOMA_471_HZ_BARRA */
+    if (!hz_barra_sobre()) hz_barra_dibuja(cur_w, cur_h);    /* SOMA_471_HZ_BARRA (SOMA_938: encima de las ventanas, despues de ellas, una vez) */
     tmp_rd[5] += tmp_tsc() - r5;
 
     if (fb_verify_enabled && desktop_only && partial_frames > 0 && !hz_fondo_activo())   /* SOMA_501_FONDO: con imagen, no es de un color */
@@ -689,13 +689,13 @@ static int her_refresh_zona(int32_t x, int32_t y, int32_t w, int32_t h)
     her_refresh_all_real();
     her_vl_dentro--;
     her_zona_on = 0; fb_zona_quita();
-    if (!fb_zona_fallo()) hz_barra_dibuja((uint32_t)W, (uint32_t)H);   /* la barra, como en un latido de solo la barra (la hora, las fichas) */
+    if (!fb_zona_fallo() && !hz_barra_sobre()) hz_barra_dibuja((uint32_t)W, (uint32_t)H);   /* la barra, como en un latido de solo la barra (la hora, las fichas). SOMA_938: encima de las ventanas ya se pinto en la zona */
     her_vl[VL_RECOMPONE] += tmp_tsc() - t0;
     if (g_escm.activa) escm_recompone(&g_escm, escm_us(tmp_tsc() - t0));
     if (fb_zona_fallo()) { her_zona_stat[1]++; her_refresh_all(); return 1; }
     her_zona_stat[0]++; her_zona_stat[5] += (uint32_t)(((int64_t)w * h) >> 10); her_zona_stat[6] += (uint32_t)(((int64_t)W * H) >> 10);
     if (her_zona_comprueba) {                                    /* lo mismo que recomponiendo entero? (tras volcar: la transparencia) */
-        struct hz_rect u = hz_area_util((uint32_t)W, (uint32_t)H);   /* sin la barra: el orbe y el reloj cambian solos */
+        struct hz_rect u = hz_area_barra((uint32_t)W, (uint32_t)H);   /* sin la barra: el orbe y el reloj cambian solos (SOMA_938: aunque se esconda) */
         fb_present();
         uint32_t *a = fb_rect_save(u.x, u.y, u.w, u.h);
         her_refresh_all_real(); fb_present();

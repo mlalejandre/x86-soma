@@ -198,6 +198,7 @@ static uint32_t her_wid_next;   /* SOMA_470_HZ_IDENT */
  * y tambien lo que quedaba de su codigo. */
 static int hzp_abierto;          /* SOMA_484_HZ_PANEL: el panel esta a la vista (gui_panel.c) */
 static int32_t hzp_w;            /* ancho del panel abierto (SOMA_498_MOVIMIENTO: aqui, para que el destello del borde lo evite) */
+static int32_t hzp_vis_x1;       /* SOMA_938_BARRA_ESCONDIDA: donde acaba ahora el panel (se mueve al entrar y salir): la barra no lo pisa */
 static char hz_fondo_spec[200] = "ninguno";   /* SOMA_501_FONDO: el fondo elegido (gui_fondo.c; se guarda en /etc/escritorio.conf) */
 static int hz_fondo_activo(void);              /* SOMA_501_FONDO: hay imagen de fondo puesta */
 /* SOMA_502_TEMA: tema claro (de dia) u oscuro (de noche, el de siempre). Lo aplica fb.c a los colores de las primitivas; aqui se
@@ -244,6 +245,15 @@ static int  dock_arr_de;
 static void her_hint_dibuja(uint32_t W, uint32_t H);   /* SOMA_489_HZ_UNICO: gui_panel.c */
 static void hzp_pide_letra(char c);               /* SOMA_484_HZ_PANEL: gui_panel.c */
 static void hz_barra_dibuja(uint32_t W, uint32_t H);   /* gui_horizonte.c */
+struct her_win_node;
+/* SOMA_938_BARRA_ESCONDIDA (gui_horizonte.c): las solapas de la barra que se esconden como el dock */
+static int  hz_barra_sobre(void);                      /* las solapas van encima de las ventanas */
+static void hz_barra_repinta(uint32_t W, uint32_t H);  /* repintar la barra sola */
+static int  hz_raton_barra(int32_t x, int32_t y, int32_t m);
+static int  hz_barra_mueve(int32_t mx, int32_t my, uint32_t W, uint32_t H);
+static int  hz_barra_tick(void);
+static int  hz_barra_pisa(const struct her_win_node *w);
+static void hz_barra_modo(int autom, uint32_t W, uint32_t H);
 struct her_win_node;
 static void hz_botones_titulo(struct her_win_node *win, int activa);   /* SOMA_473_HZ_VENTANAS: gui_horizonte.c */
 static int hz_arr_max; static int32_t hz_arr_x, hz_arr_y;              /* SOMA_473_HZ_VENTANAS: arrastre de una ventana maximizada */
@@ -555,7 +565,7 @@ static void her_md_pinto(void)
 }
 static int her_md_parcial(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
 {
-    if (!her_es_arriba(APP_MEGADRIVE, wx, wy, ww, wh) || dock_pisa(&her_windows[her_num_windows - 1])) return 0;
+    if (!her_es_arriba(APP_MEGADRIVE, wx, wy, ww, wh) || dock_pisa(&her_windows[her_num_windows - 1]) || hz_barra_pisa(&her_windows[her_num_windows - 1])) return 0;   /* SOMA_938: ni la barra */
     if (!HER_MIDE(APP_MEGADRIVE, md_app_render_parcial(wx, wy, ww, wh))) return 0;
     her_md_pinto();                                                     /* SOMA_808 */
     hz_lq_arriba_pintada(timer_get_uptime_ms());
@@ -1009,6 +1019,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
     notepad_init();
     memview_init();
     chat_init();                                                /* SOMA_285_CHAT */
+    hz_barra_auto = 1;                                      /* SOMA_938_BARRA_ESCONDIDA: lo de siempre (escritorio.conf puede decir «BARRAMODO fija») */
     her_desk_load();
     mouse_tactil_zona_pon(gui_tactil_zona);                 /* SOMA_910_TACTIL_DESLIZA */
 
@@ -1282,6 +1293,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         if (hz_conf_pedido) { hz_conf_pedido = 0; her_desk_save(); }   /* SOMA_913_CONF_GUARDA: escritorio agrupar, vista previa */
         if (esc_tick(fb_get_width(), fb_get_height())) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }      /* SOMA_771_ESCRITORIO */
         if (dock_tick()) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }                                     /* SOMA_772_DOCK */
+        if (hz_barra_tick()) { HER_SYNC_WIN(); her_refresh_all(); fb_present(); }                                 /* SOMA_938_BARRA_ESCONDIDA */
         VRM("el fondo, el escritorio y el dock");
         {   /* SOMA_649_TERMINAL_VIVA: mientras SOMA (pedida desde la Terminal) o una orden lenta trabajan, la linea dice que pasa */
             static uint64_t tv_t, tv_ini; static int tv_on;
@@ -1382,7 +1394,9 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         if (her_borde_tick()) fb_present();                     /* SOMA_452_BORDE_VIVO: el destello del borde avanza (sin repintar) */
         if (hz_soma_tick(cur_w, cur_h)) fb_present();           /* SOMA_478_HZ_SOMA: solo la barra (no se abre nada ni cambia el foco) */
         if (hz_barra_pedida) {                                  /* SOMA_489_HZ_UNICO: la barra arriba o abajo (Ajustes, 'escritorio barra') */
-            hz_barra_cambia(hz_barra_pedida == 1, cur_w, cur_h); hz_barra_pedida = 0;
+            if (hz_barra_pedida >= 3) hz_barra_modo(hz_barra_pedida == 3, cur_w, cur_h);   /* SOMA_938_BARRA_ESCONDIDA: auto o fija */
+            else hz_barra_cambia(hz_barra_pedida == 1, cur_w, cur_h);
+            hz_barra_pedida = 0;
             HER_SYNC_WIN(); her_refresh_all();
             mouse_draw_cursor(mouse_x, mouse_y);
             fb_present();
@@ -1522,7 +1536,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             her_last_anim = now;
             her_reveal_step();                                  /* SOMA_489_HZ_UNICO: sin particulas del orbe */
             if (!her152_full && hz_lq_basta_barra(now)) {       /* SOMA_545_LATIDO_QUIETO: nada mas ha cambiado: solo la barra (gui_latido.c) */
-                hz_barra_dibuja(fb_get_width(), fb_get_height());
+                hz_barra_repinta(fb_get_width(), fb_get_height());   /* SOMA_938: encima de las ventanas, recomponiendo su franja */
                 mouse_draw_cursor(mouse_x, mouse_y);
                 fb_present();
                 her_cede();                                     /* SOMA_812; el coste del latido (h155_cost) se queda el del ultimo completo: el ritmo no cambia */
@@ -1702,6 +1716,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 if (!her_dragging && !her_resizing && !hz_sep_k) {   /* SOMA_772_DOCK: resaltar, sacarlo del borde, arrastrar un lanzador */
                     int d772 = dock_mueve(mouse_x, mouse_y, mouse_left_held(), cur_w, cur_h);
                     if (arr_activo()) continue;
+                    if (hz_barra_mueve(mouse_x, mouse_y, cur_w, cur_h)) d772 = 1;   /* SOMA_938_BARRA_ESCONDIDA: sacar o meter las solapas */
                     if (d772) { her_refresh_all(); fb_present(); }
                 }
                 if (!her_dragging && !her_resizing && !hz_sep_k && esc_mueve(mouse_x, mouse_y, mouse_left_held(), cur_w, cur_h)) {   /* SOMA_771_ESCRITORIO */
@@ -1756,8 +1771,8 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     }
                 }
 
-                if (!her_dragging && !her_resizing && hz_y_en_barra(mouse_y, cur_h, 2))
-                    hz_barra_dibuja(cur_w, cur_h);                  /* SOMA_471_HZ_BARRA: resaltado al pasar el raton (la barra no la tapa nada) */
+                if (!her_dragging && !her_resizing && hz_raton_barra(mouse_x, mouse_y, 2))
+                    hz_barra_repinta(cur_w, cur_h);                 /* SOMA_471_HZ_BARRA: resaltado al pasar el raton (SOMA_938: solo sobre una solapa a la vista) */
                 if (current_app == APP_TERMINAL_SHELL && !her_dragging && !her_resizing)
                     term_mouse_move(mouse_x, mouse_y, mouse_left_held());
 

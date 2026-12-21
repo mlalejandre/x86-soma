@@ -45,7 +45,8 @@ static int gui_tactil_zona(int32_t x, int32_t y)
 {
     if (!hz_tac_desliza || !hz_tac_bucle || hz_modal_abierta || hzp_abierto || her_num_windows <= 0) return 0;
     uint32_t W = fb_get_width(), H = fb_get_height();
-    if (hz_y_en_barra(y, H, 0)) return 0;
+    if (hz_raton_barra(x, y, 0)) return 0;                     /* SOMA_938_BARRA_ESCONDIDA: una solapa a la vista */
+    (void)H;
     if (dock_fraccion() >= 1024) { struct dock_g g; dock_g_actual(&g); if (dock_hit(&g, dock_n, x, y) != DOCK_FUERA) return 0; }   /* el dock, a la vista */
     int top = her_num_windows - 1, hit = -1, edge = 0;
     for (int wi = top; wi >= 0; --wi) { int h = her_win_hit_target(&her_windows[wi], x, y, &edge); if (h > 0) { hit = wi; if (h != 4) return 0; break; } }

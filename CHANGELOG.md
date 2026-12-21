@@ -6,6 +6,16 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_938_BARRA_ESCONDIDA -->
+### La barra se esconde como el dock; el panel tapa el botón de SOMA; los cajones cuelgan del borde (938)
+- Las ventanas tienen toda la pantalla (maximizar = pantalla entera). Cada solapa de la barra (SOMA, lo abierto, el estado) se
+  mete en el borde cuando una ventana le tapa el sitio, como el dock de abajo, y deja una pestaña; el ratón en el borde o sobre la
+  pestaña la saca por encima de la ventana, y con el dedo basta tocar cerca del borde. `escritorio barra fija|auto` (línea
+  `BARRAMODO fija` en `/etc/escritorio.conf`) elige entre la barra fija de antes y la que se esconde.
+- El panel de SOMA sale del borde de la pantalla y tapa el botón de SOMA. Ajustes, el Calendario y el Monitor cuelgan del borde de
+  la pantalla con una banda del color de la barra (antes, de una franja que ya no existía).
+- Prueba: `test_barra_escondida_938`. Detalle: `docs/PARCHE_938_BARRA_ESCONDIDA.md`.
+
 <!-- SOMA_937_GITHUB_VERDE -->
 ### Las pruebas del anfitrión de GitHub, otra vez en verde (937)
 - Desde el 863, GitHub salía en rojo en las pruebas del anfitrión (`make ci`); compilar y arrancar iban bien. En el Mac,

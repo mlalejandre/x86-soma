@@ -734,9 +734,19 @@ static int cmd_escritorio(const char *args, char *out_buf, uint32_t max_out)
     else if (args && args[0] == 'b' && args[1] == 'a') {     /* SOMA_489_HZ_UNICO: escritorio barra [arriba|abajo] */
         extern int gui_barra_arriba(void); extern void gui_barra_pon(int arriba);
         const char *q = args; while (*q && *q != ' ') ++q; while (*q == ' ') ++q;
+        extern int gui_barra_auto(void); extern void gui_barra_auto_pon(int autom);   /* SOMA_938_BARRA_ESCONDIDA */
+        if ((q[0] == 'a' && q[1] == 'u') || q[0] == 'f') {       /* escritorio barra auto|fija */
+            int au = q[0] == 'a';
+            gui_barra_auto_pon(au);
+            for (int k = 0; k < 100 && gui_barra_auto() != au; ++k) thread_sleep(5);
+            kprint(gui_barra_auto() ? "escritorio: la barra se esconde cuando una ventana la tapa (como el dock) | escritorio barra fija para dejarla quieta\n"
+                                    : "escritorio: la barra esta fija (las ventanas no suben a su franja) | escritorio barra auto para que se esconda\n");
+            if (out_buf && max_out) out_buf[0] = 0;
+            return 1;
+        }
         if (q[0] == 'a' && q[1] == 'r') gui_barra_pon(1);
         else if (q[0] == 'a' && q[1] == 'b') gui_barra_pon(0);
-        else if (q[0]) { kprint("uso: escritorio barra [arriba | abajo]\n"); if (out_buf && max_out) out_buf[0] = 0; return 1; }
+        else if (q[0]) { kprint("uso: escritorio barra [arriba | abajo | auto | fija]\n"); if (out_buf && max_out) out_buf[0] = 0; return 1; }
         int arriba = q[0] ? q[1] == 'r' : gui_barra_arriba();
         if (q[0]) for (int k = 0; k < 100 && gui_barra_arriba() != arriba; ++k) thread_sleep(5);
         kprint(arriba ? "escritorio: la barra esta arriba | escritorio barra abajo para bajarla (o en Ajustes)\n"

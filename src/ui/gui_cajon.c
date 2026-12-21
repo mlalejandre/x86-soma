@@ -25,24 +25,44 @@ static void hz_cajon_marco(struct her_win_node *win, int activa)
     }
     fb_fill_rect((uint32_t)(x + 12), (uint32_t)(y + HER_TITLE_H - 1), (uint32_t)(w - 24), 1, 0x00172033);   /* una linea muy tenue bajo el titulo */
 }
-/* despues de pintar la ventana: las curvas hacia dentro donde se une a la barra (fuera de la ventana) */
+/* despues de pintar la ventana: lo de su union con la barra (fuera de la ventana).
+ * SOMA_938_BARRA_ESCONDIDA: la union la hace ahora la banda que va del cajon al borde de la pantalla (hz_cajon_banda, con la barra);
+ * aqui solo quedan, con la barra abajo, las esquinas de la union rectas, del color de la ventana */
 static void hz_cajon_union(const struct her_win_node *win)
 {
-    struct hz_barra_g g; hz_geom_actual(fb_get_width(), fb_get_height(), &g);
     int abajo = !hz_barra_arriba;
-    int32_t yb = abajo ? g.barra.y : g.barra.y + g.barra.h;
+    if (!abajo) return;
+    struct hz_rect a = hz_area_barra(fb_get_width(), fb_get_height());
+    int32_t yb = a.y + a.h;
     int32_t x = (int32_t)win->x, w = (int32_t)win->w;
-    if (!abajo && (int32_t)win->y != yb) return;                 /* ya no esta pegada */
-    if (abajo && (int32_t)(win->y + win->h) != yb) return;
+    if ((int32_t)(win->y + win->h) != yb) return;                /* ya no esta pegada */
     int tema = fb_tema_puesto(); hz_tema_shell();
-    if (abajo) {                                                 /* con la barra abajo, las esquinas de la union, rectas, del color de la ventana */
-        fb_fill_rect((uint32_t)x, (uint32_t)(yb - HER_WIN_R), HER_WIN_R, HER_WIN_R, 0x000B1220);
-        fb_fill_rect((uint32_t)(x + w - HER_WIN_R), (uint32_t)(yb - HER_WIN_R), HER_WIN_R, HER_WIN_R, 0x000B1220);
-    }
-    hz_cj_curva(x, yb, -1, !abajo, HZ_CJ_F, HZ_BARRA_FONDO);
-    hz_cj_curva(x + w, yb, 1, !abajo, HZ_CJ_F, HZ_BARRA_FONDO);
-    fb_damage(x - HZ_CJ_F - 1, abajo ? yb - HZ_CJ_F : yb, w + 2 * HZ_CJ_F + 2, HZ_CJ_F);
+    fb_fill_rect((uint32_t)x, (uint32_t)(yb - HER_WIN_R), HER_WIN_R, HER_WIN_R, 0x000B1220);
+    fb_fill_rect((uint32_t)(x + w - HER_WIN_R), (uint32_t)(yb - HER_WIN_R), HER_WIN_R, HER_WIN_R, 0x000B1220);
+    fb_damage(x, yb - HER_WIN_R, w, HER_WIN_R);
     fb_tema_pon(tema);
+}
+/* SOMA_938_BARRA_ESCONDIDA: el cajon abierto y pegado cuelga del borde de la pantalla, no de la franja de la barra (que ya no es
+ * solida: entre las solapas se ve el fondo o la ventana de debajo). Una banda del color de la barra del ancho del cajon va de su
+ * titulo al borde, con las uniones con el borde curvadas hacia fuera como las solapas. La dibuja la barra, antes que las solapas
+ * (la del estado, de donde sale, queda encima) */
+static int hz_cajon_vi(void);
+static void hz_cajon_banda(uint32_t W, uint32_t H)
+{
+    int vi = hz_cajon_vi();
+    if (vi < 0 || W < 320u || H < 240u) return;
+    const struct her_win_node *v = &her_windows[vi];
+    struct hz_rect a = hz_area_barra(W, H);
+    int32_t x = (int32_t)v->x, w = (int32_t)v->w;
+    int arriba = hz_barra_arriba;
+    if (arriba ? (int32_t)v->y != a.y : (int32_t)(v->y + v->h) != a.y + a.h) return;   /* despegado: una ventana mas */
+    int32_t y0 = arriba ? 0 : a.y + a.h, bh = arriba ? a.y : (int32_t)H - (a.y + a.h);
+    if (bh <= 0) return;
+    fb_fill_rect((uint32_t)x, (uint32_t)y0, (uint32_t)w, (uint32_t)bh, HZ_BARRA_FONDO);
+    int32_t yb = arriba ? 0 : (int32_t)H;
+    hz_cj_curva(x, yb, -1, arriba, HZ_CJ_F, HZ_BARRA_FONDO);
+    hz_cj_curva(x + w, yb, 1, arriba, HZ_CJ_F, HZ_BARRA_FONDO);
+    fb_damage(x - HZ_CJ_F - 1, arriba ? 0 : y0 - HZ_CJ_F, w + 2 * HZ_CJ_F + 2, bh + HZ_CJ_F);
 }
 /* la ventana visible que es cajon (-1 si no hay) */
 static int hz_cajon_vi(void)
@@ -114,7 +134,7 @@ static void hz_cajon_recoge(void)
 /* el sitio del cajon: debajo de su icono (centrado en el, sin salirse), pegado a la barra */
 static void hz_cajon_sitio(struct her_win_node *v, struct hz_rect ancla, uint32_t W, uint32_t H)
 {
-    struct hz_rect a = hz_area_util(W, H);
+    struct hz_rect a = hz_area_barra(W, H);                      /* SOMA_938_BARRA_ESCONDIDA: debajo de la barra aunque se esconda */
     int32_t w = v->app == APP_SETTINGS ? 1000 : 900, h = v->app == APP_SETTINGS ? 700 : v->app == APP_SYSMON ? 660 : 640;   /* SOMA_568_BARRA_CAJONES */
     int32_t mw = (int32_t)her_app_min_w(v->app);
     if (w < mw) w = mw;

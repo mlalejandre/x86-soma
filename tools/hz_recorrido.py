@@ -27,10 +27,12 @@ ESCENARIOS = [
     ("rendimiento", "@6000;rendimiento reinicia;@8000;rendimiento",
      ["fotogramas:"], []),
     # SOMA_489_HZ_UNICO: el orbe de fondo ya no existe (la orden lo dice); la barra arriba (por defecto) y abajo, con las ventanas dentro
+    # SOMA_938_BARRA_ESCONDIDA: la barra se esconde como el dock: maximizada = la pantalla entera; con 'escritorio barra fija', la de antes
     ("orbe", "@8000;escritorio orbe;escritorio barra;monitor;calculadora;@2000;escritorio ventanas 2 maximizar;escritorio ventanas;"
-             "escritorio barra abajo;escritorio ventanas;escritorio barra arriba;escritorio ventanas",
-     ["el orbe de fondo ya no existe", "la barra esta arriba", "(0,40 1920x1040) activa maximizada", "la barra esta abajo",
-      "(0,0 1920x1040) activa maximizada", "todas las ventanas en el area util"],
+             "escritorio barra fija;escritorio ventanas;escritorio barra abajo;escritorio ventanas;escritorio barra arriba;escritorio barra auto;escritorio ventanas",
+     ["el orbe de fondo ya no existe", "la barra esta arriba", "(0,0 1920x1080) activa maximizada", "la barra esta fija",
+      "(0,40 1920x1040) activa maximizada", "la barra esta abajo", "(0,0 1920x1040) activa maximizada", "la barra se esconde",
+      "todas las ventanas en el area util"],
      ["NO VUELVE", "NO SE ABRIO", "DANADA", "bajo la barra", "WATCHDOG"]),
     # SOMA_470_HZ_IDENT: las 35 aplicaciones (todas menos el asistente) se abren, se apartan, se traen y se cierran; numeros de ventana
     ("todas", "@9000;escritorio prueba todas;monitor;terminal;terminal;@1500;escritorio ventanas",
@@ -50,7 +52,7 @@ ESCENARIOS = [
     # SOMA_473_HZ_VENTANAS: apartar y deshacer, maximizar (area util) y restaurar, cerrar; con Horizonte
     ("botones", "@8000;escritorio barra abajo;monitor;calculadora;@1500;escritorio ventanas 2 apartar;escritorio ventanas deshacer;"
                 "escritorio ventanas 1 maximizar;escritorio ventanas;escritorio ventanas 1 maximizar;escritorio ventanas 2 cerrar;escritorio ventanas",
-     ["Apartada", "Deshecho: Has apartado Calculadora", "Maximizada", "(0,0 1920x1040) activa maximizada", "Restaurada", "Cerrada", "Ventanas: 1 a la vista"],
+     ["Apartada", "Deshecho: Has apartado Calculadora", "Maximizada", "(0,0 1920x1080) activa maximizada", "Restaurada", "Cerrada", "Ventanas: 1 a la vista"],
      ["WATCHDOG", "bajo la barra"]),
     # SOMA_474_HZ_ABIERTO: «Todo lo abierto» (sin Horizonte no se abre), estado de SOMA, cerrar una apartada desde la consola
     ("abierto", "@8000;youtube;calculadora;@1500;escritorio ventanas 1 apartar;escritorio ventanas;"

@@ -577,8 +577,9 @@ static void hzp_dibuja(struct hz_panel *P, int32_t dx, uint32_t W, uint32_t H)
 {
     hz_tema_shell();                                         /* SOMA_502_TEMA: el panel es del escritorio */
     struct hz_rect a = hz_area_util(W, H);
-    struct hz_rect r = { a.x + dx, a.y, hzp_w, a.h };
+    struct hz_rect r = { a.x + dx, 0, hzp_w, (int32_t)H };   /* SOMA_938_BARRA_ESCONDIDA: del borde de la pantalla al otro: tapa el boton de SOMA */
     P->r = r;
+    hzp_vis_x1 = r.x + r.w;
     fb_set_clip(r.x < 0 ? 0 : r.x, r.y, r.x < 0 ? r.w + r.x : r.w, r.h);
     /* SOMA_503_CAJONES: sin borde, del color de la barra y con la esquina de fuera redondeada: un cajon que sale de la barra */
     if (hz_barra_arriba) fb_fill_rrect_aa(r.x - 40, r.y - 40, r.w + 40, r.h + 40, 22, HZP_FONDO);
@@ -837,6 +838,8 @@ static void hzp_anima_paso(struct hz_panel *P, uint32_t W, uint32_t H, int32_t e
         fb_blit(a.x, a.y, franja, hzp_w + 10, a.h, hzp_w + 10);
         fb_damage(a.x, a.y, hzp_w + 10, a.h);
     }
+    hzp_vis_x1 = pv;
+    if (!hz_barra_auto) hz_barra_dibuja(W, H);               /* SOMA_938: la franja de la barra que el panel destapa al moverse */
     if (pv > 0) hzp_dibuja(P, pv - hzp_w, W, H);
     mouse_draw_cursor(mouse_x, mouse_y);
     fb_present();
@@ -883,6 +886,8 @@ static void hzp_paso2(struct hz_panel *P, uint32_t W, uint32_t H, int32_t e, con
     hzp_ventanas_paso(img, a, e, apartadas);
     hzp_sombra(a.x + pv, a);
     fb_damage(a.x, a.y, a.w, a.h);
+    hzp_vis_x1 = pv;
+    if (!hz_barra_auto) hz_barra_dibuja(W, H);               /* SOMA_938: la franja de la barra que el panel destapa al moverse */
     if (pv > 0) hzp_dibuja(P, pv - hzp_w, W, H);
     mouse_draw_cursor(mouse_x, mouse_y);
     fb_present();
@@ -1088,7 +1093,7 @@ static int hz_panel(uint32_t W, uint32_t H)
             int e = hz_soma_e(), f = e == HZS_TRABAJA ? hz_soma_fase() : -1;
             if (e != barra_e || f != barra_f) {
                 barra_e = e; barra_f = f;
-                hz_tip_on = 0; hz_barra_dibuja(W, H);
+                hz_tip_on = 0; hz_barra_repinta(W, H);       /* SOMA_938_BARRA_ESCONDIDA */
                 fb_damage(0, hz_barra_y(H), (int32_t)W, hz_barra_alto(H));
                 sucio = 1;
             }

@@ -127,7 +127,7 @@ static const char *arr_app_accion(enum app_mode app)
 static void arr_mira(int32_t x, int32_t y)
 {
     g_arr.dest = -1; g_arr.acepta = 0; g_arr.carpeta[0] = 0; g_arr.accion = 0;
-    if (hz_y_en_barra(y, fb_get_height(), 2)) return;               /* la barra de abajo no es un destino */
+    if (hz_raton_barra(x, y, 2)) return;                             /* la barra no es un destino (SOMA_938: sus solapas a la vista) */
     {   int ac = 0; const char *a = 0;                                  /* SOMA_772_DOCK: el dock va encima de todo */
         if (dock_arr_mira(g_arr.tipo, g_arr.datos, g_arr.n, x, y, &ac, &a)) { g_arr.dest = ARR_DEST_DOCK; g_arr.acepta = ac; g_arr.accion = a; g_arr.copia = 0; return; }
     }

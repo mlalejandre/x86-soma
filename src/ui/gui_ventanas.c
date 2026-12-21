@@ -21,6 +21,7 @@ static void her_desk_save(void)
     if (!hz_agrupar && n + 16 < sizeof b) { t = "AGRUPAR off\n"; while (*t) b[n++] = *t++; }            /* SOMA_913_CONF_GUARDA */
     if (!hz_agrupar_previa && n + 20 < sizeof b) { t = "VISTAPREVIA off\n"; while (*t) b[n++] = *t++; }
     if (!hz_tac_desliza && n + 24 < sizeof b) { t = "TACTIL deslizar off\n"; while (*t) b[n++] = *t++; }   /* SOMA_910_TACTIL_DESLIZA */
+    if (!hz_barra_auto && n + 16 < sizeof b) { t = "BARRAMODO fija\n"; while (*t) b[n++] = *t++; }   /* SOMA_938_BARRA_ESCONDIDA */
     (void)vfs_write("/etc/escritorio.conf", b, n);
 }
 static void her_desk_load(void)
@@ -31,6 +32,9 @@ static void her_desk_load(void)
     for (char *l = b; *l; ) {
         char *e = l; while (*e && *e != '\n') ++e;
         if (l[0] == 'B' && l[1] == 'A' && l[2] == 'R' && l[3] == 'R' && l[4] == 'A' && l[5] == ' ') hz_barra_arriba = l[6] != 'a' || l[7] != 'b';   /* «BARRA arriba|abajo» */
+        {   const char *k938 = "BARRAMODO "; int i938 = 0;            /* SOMA_938_BARRA_ESCONDIDA: «BARRAMODO fija|auto» */
+            while (k938[i938] && l + i938 < e && l[i938] == k938[i938]) i938++;
+            if (!k938[i938] && l + i938 < e) hz_barra_auto = l[i938] != 'f'; }
         if (l[0] == 'T' && l[1] == 'E' && l[2] == 'M' && l[3] == 'A' && l[4] == ' ') hz_tema_claro = l[5] == 'c';   /* SOMA_502_TEMA: «TEMA claro|oscuro» */
         if (l[0] == 'F' && l[1] == 'O' && l[2] == 'N' && l[3] == 'D' && l[4] == 'O' && l[5] == ' ') {   /* SOMA_501_FONDO: «FONDO aurora» o «FONDO /ruta.jpg» */
             uint32_t k = 0; for (char *s = l + 6; s < e && *s != '\r' && k + 1 < sizeof hz_fondo_spec; s++) hz_fondo_spec[k++] = *s;

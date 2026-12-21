@@ -310,7 +310,15 @@ static int hz_fichas(struct hz_ficha *f, int max);
 static int hz_fichas_pila(struct hz_ficha *f, int n);
 static int hz_fichas_agrupa(struct hz_ficha *f, int n);   /* SOMA_909_BARRA_GRUPOS */
 static int32_t hz_soma_ancho(void);                     /* SOMA_478_HZ_SOMA, al final */   /* SOMA_477_HZ_PILAS: una ficha por pila (al final) */
+static void hz_geom_base(uint32_t W, uint32_t H, struct hz_barra_g *g);
+static void hz_barra_corre(uint32_t W, uint32_t H, struct hz_barra_g *g);   /* SOMA_938_BARRA_ESCONDIDA, mas abajo */
+/* la barra de ahora: SOMA_938_BARRA_ESCONDIDA: con cada solapa donde se ve (escondida, fuera de la pantalla: no se puede pulsar) */
 static void hz_geom_actual(uint32_t W, uint32_t H, struct hz_barra_g *g)
+{
+    hz_geom_base(W, H, g);
+    hz_barra_corre(W, H, g);
+}
+static void hz_geom_base(uint32_t W, uint32_t H, struct hz_barra_g *g)
 {
     char hora[6]; hz_hora(hora);
     int32_t th = si_text_w(hora, 13, 1);
@@ -362,8 +370,210 @@ static int hz_fichas_geom(const struct hz_barra_g *g, struct hz_ficha *f, struct
 {
     int n = hz_fichas_pila(f, hz_fichas_agrupa(f, hz_fichas(f, HZ_FICHAS_MAX)));   /* SOMA_909_BARRA_GRUPOS: antes que las pilas (las pestanas de la Terminal tambien van juntas) */
     *vis = hz_dock_reparto(g->fichas, n, g->fichas.h, g->barra.x + g->barra.w / 2, r, mas, &hz_dock_r);
-    hz_dock_r.y = g->barra.y; hz_dock_r.h = g->barra.h;        /* la solapa ocupa el alto de la barra */
+    hz_dock_r.y = g->fichas.y - (g->barra.h - g->fichas.h) / 2; hz_dock_r.h = g->barra.h;   /* la solapa ocupa el alto de la barra (SOMA_938: y se corre con las fichas) */
     return n;
+}
+
+/* ==== SOMA_938_BARRA_ESCONDIDA: las solapas de la barra se esconden como el dock de abajo ====
+ * Con hz_barra_auto (lo de siempre), las ventanas tienen toda la pantalla. Cada solapa (SOMA, el dock de lo abierto, el estado) se
+ * ve mientras ninguna ventana le tape el sitio (como el dock de abajo con «Ocultar si una ventana lo tapa»; los cajones de la barra
+ * no cuentan: cuelgan de ella); si la tapan, se mete en el borde y queda una pestana pequena. El raton en el borde, a lo ancho de su
+ * sitio, o sobre la pestana la saca por encima de la ventana (y se vuelve a meter 350 ms despues de que el raton se aleje); con el
+ * dedo, tocar cerca del borde. Sale y se mete en 180 ms (sin animacion si «movimiento» esta apagado).
+ * Con el panel de SOMA abierto, la solapa de SOMA se esconde siempre (tambien con la barra fija): el panel sale del borde y la tapa.
+ * La barra se dibuja encima de las ventanas, sin el fondo entre las solapas y sin guardar copia (lo de debajo es una ventana); lo
+ * que la repinta sola (la hora, el raton por encima) recompone su franja (hz_barra_repinta). */
+#define HZB_ANIM_MS 180u
+extern int hz_mov_on;                                    /* SOMA_498_MOVIMIENTO, mas abajo */
+extern uint32_t mouse_tactil_marcos;                     /* SOMA_617_TACTIL (mouse.c): fotogramas del dedo */
+static int32_t hz_cj_suave(uint64_t t, uint32_t dur);    /* los cajones, mas abajo */
+static struct hz_rect hzb_base[HZB_N];                   /* el sitio de cada solapa sin esconder (de la ultima geometria) */
+static int hzb_obj[HZB_N] = { 1, 1, 1 };                 /* se tiene que ver */
+static uint64_t hzb_anim[HZB_N];                         /* cuando empezo a salir o a meterse (0 = quieta) */
+static int hzb_llamado[HZB_N];                           /* el raton (o el dedo) la ha sacado */
+static uint64_t hzb_suelta[HZB_N];                       /* cuando se alejo el raton */
+static uint32_t hzb_tac_marcos; static uint64_t hzb_tac_t;   /* fotogramas de la pantalla tactil ya vistos y cuando llego el ultimo */
+/* el dedo esta (o acaba de estar) en la pantalla tactil: un clic de ahora es suyo */
+static int hzb_dedo(void)
+{
+    uint32_t m = mouse_tactil_marcos; uint64_t t = timer_get_uptime_ms();
+    if (m != hzb_tac_marcos) { hzb_tac_marcos = m; hzb_tac_t = t; }
+    return hzb_tac_t && t - hzb_tac_t < 500u;
+}
+/* 0..1024: cuanto se ve la solapa p */
+static int hzb_fraccion(int p)
+{
+    if (!hzb_anim[p]) return hzb_obj[p] ? 1024 : 0;
+    uint64_t d = timer_get_uptime_ms() - hzb_anim[p];
+    if (d >= HZB_ANIM_MS) { hzb_anim[p] = 0; return hzb_obj[p] ? 1024 : 0; }
+    int e = hz_cj_suave(d, HZB_ANIM_MS);
+    return hzb_obj[p] ? e : 1024 - e;
+}
+/* las solapas van encima de las ventanas (y no hay franja de la barra debajo) */
+static int hz_barra_sobre(void) { return hz_barra_auto && her_num_windows > 0 && !gui_bloqueo_activo && !gui_pp_activo; }
+static void hz_barra_corre(uint32_t W, uint32_t H, struct hz_barra_g *g)
+{
+    hzb_base[HZB_SOMA] = g->soma; hzb_base[HZB_ESTADO] = g->estado;
+    {   struct hz_ficha f[HZ_FICHAS_MAX]; struct hz_rect r[HZ_FICHAS_MAX], mas; int vis;
+        int n = hz_fichas_geom(g, f, r, &mas, &vis);
+        struct hz_rect z = { 0, 0, 0, 0 };
+        hzb_base[HZB_DOCK] = n > 0 ? hz_dock_r : z; }
+    (void)W; (void)H;
+    int32_t bh = g->barra.h;
+    int32_t off[HZB_N];
+    for (int p = 0; p < HZB_N; ++p) off[p] = hz_barra_auto ? hz_pieza_corre(bh, hzb_fraccion(p)) : 0;
+    if (hzp_abierto) off[HZB_SOMA] = hz_pieza_corre(bh, 0);   /* el panel sale del borde y tapa el boton de SOMA */
+    int32_t s = hz_barra_arriba ? -1 : 1;
+#define HZB_CORRE(r, o) ((r).y += s * (o))
+    HZB_CORRE(g->soma, off[HZB_SOMA]);
+    HZB_CORRE(g->fichas, off[HZB_DOCK]);
+    HZB_CORRE(g->estado, off[HZB_ESTADO]); HZB_CORRE(g->avisos, off[HZB_ESTADO]); HZB_CORRE(g->captura, off[HZB_ESTADO]);
+    HZB_CORRE(g->monitor, off[HZB_ESTADO]); HZB_CORRE(g->red, off[HZB_ESTADO]); HZB_CORRE(g->bateria, off[HZB_ESTADO]);
+    HZB_CORRE(g->hora, off[HZB_ESTADO]); HZB_CORRE(g->ayuda, off[HZB_ESTADO]); HZB_CORRE(g->apagar, off[HZB_ESTADO]);
+    HZB_CORRE(g->privacidad, off[HZB_ESTADO]);
+#undef HZB_CORRE
+}
+/* cuanto se ve ahora la solapa p (0..alto), con lo que ya ha calculado hz_geom_actual */
+static int32_t hzb_visible(int p, int32_t bh)
+{
+    if (p == HZB_SOMA && hzp_abierto) return 0;
+    if (!hz_barra_auto) return bh;
+    int32_t v = bh - hz_pieza_corre(bh, hzb_fraccion(p));
+    return v < 0 ? 0 : v;
+}
+/* (x, y) cae en una solapa a la vista (o en la barra fija, de lado a lado) */
+static int hz_en_barra(const struct hz_barra_g *g, int32_t x, int32_t y)
+{
+    if (!hz_barra_auto) return hz_dentro(g->barra, x, y);
+    if (hz_dentro(g->soma, x, y) || hz_dentro(g->estado, x, y)) return 1;
+    if (hzb_base[HZB_DOCK].w > 0) { struct hz_rect d = hz_dock_r; d.y = g->fichas.y - (g->barra.h - g->fichas.h) / 2; d.h = g->barra.h; return hz_dentro(d, x, y); }
+    return 0;
+}
+/* para el resto del escritorio: el raton en (x, y) esta sobre la barra (m: margen hacia el escritorio, solo con la barra fija) */
+static int hz_raton_barra(int32_t x, int32_t y, int32_t m)
+{
+    uint32_t W = fb_get_width(), H = fb_get_height();
+    if (!hz_barra_auto) return hz_y_en_barra(y, H, m);
+    struct hz_barra_g g; hz_geom_actual(W, H, &g);
+    return hz_en_barra(&g, x, y);
+}
+/* una ventana (que no sea un cajon) tapa el sitio de la solapa p */
+static int hzb_tapada(int p)
+{
+    struct hz_rect b = hzb_base[p];
+    if (b.w <= 0) return 0;
+    for (int i = 0; i < her_num_windows; ++i) {
+        const struct her_win_node *w = &her_windows[i];
+        if (w->cajon || hz_tapada_en_pila(i)) continue;
+        struct hz_rect r = { (int32_t)w->x, (int32_t)w->y, (int32_t)w->w, (int32_t)w->h };
+        if (hz_pieza_tapa(b, r)) return 1;
+    }
+    return 0;
+}
+/* mira si cada solapa tiene que cambiar; 1 = hay que repintar */
+static int hz_cajon_vi(void);                            /* gui_cajon.c */
+static int hzb_actualiza(void)
+{
+    int r = 0;
+    for (int p = 0; p < HZB_N; ++p) {
+        int v = !hz_barra_auto || hzb_llamado[p] || !hzb_tapada(p) || (p == HZB_ESTADO && hz_cajon_vi() >= 0);   /* con un cajon abierto, se ve de donde sale */
+        if (v == hzb_obj[p]) { if (hzb_anim[p]) r = 1; continue; }
+        hzb_obj[p] = v; hzb_anim[p] = hz_mov_on ? timer_get_uptime_ms() : 0;
+        r = 1;
+    }
+    return r;
+}
+/* el raton se ha movido: sacar o volver a meter las solapas. 1 = repintar */
+static int hz_barra_mueve(int32_t mx, int32_t my, uint32_t W, uint32_t H)
+{
+    if (!hz_barra_auto || gui_bloqueo_activo || gui_pp_activo || W < 320u || H < 240u) return 0;
+    struct hz_barra_g g; hz_geom_actual(W, H, &g);
+    uint64_t t = timer_get_uptime_ms();
+    int r = 0;
+    for (int p = 0; p < HZB_N; ++p) {
+        struct hz_rect b = hzb_base[p];
+        int llama = hz_pieza_llama(b, H, mx, my) || (hzb_llamado[p] && hz_pieza_cerca(b, H, mx, my, 24));
+        if (llama) { hzb_suelta[p] = 0; if (!hzb_llamado[p]) { hzb_llamado[p] = 1; r = 1; } }
+        else if (hzb_llamado[p]) {                                   /* fuera: se mete al rato (no al primer pixel) */
+            if (!hzb_suelta[p]) hzb_suelta[p] = t;
+            else if (t - hzb_suelta[p] > 350u) { hzb_llamado[p] = 0; hzb_suelta[p] = 0; r = 1; }
+        }
+    }
+    if (r) (void)hzb_actualiza();
+    return r;
+}
+/* un clic (del dedo) cerca del borde sobre una solapa escondida: la saca y el clic no sigue. 1 = consumido */
+static int hz_barra_toque(int32_t mx, int32_t my, uint32_t W, uint32_t H)
+{
+    if (!hz_barra_auto || !hzb_dedo() || W < 320u || H < 240u) return 0;   /* con el raton no: un clic arriba es de la ventana */
+    struct hz_barra_g g; hz_geom_actual(W, H, &g);
+    for (int p = 0; p < HZB_N; ++p) {
+        if (hzb_fraccion(p) >= 1024 || !hz_pieza_toque(hzb_base[p], H, mx, my)) continue;
+        hzb_llamado[p] = 1; hzb_suelta[p] = 0;
+        (void)hzb_actualiza();
+        return 1;
+    }
+    return 0;
+}
+/* cada vuelta del bucle: la animacion, y si una ventana tapa o destapa una solapa. 1 = repintar */
+static int hz_barra_tick(void)
+{
+    if (!hz_barra_auto || gui_bloqueo_activo) return 0;
+    static uint64_t ult;
+    uint64_t t = timer_get_uptime_ms();
+    (void)hzb_dedo();                                             /* cuando llego el ultimo fotograma del dedo */
+    for (int p = 0; p < HZB_N; ++p) if (hzb_anim[p]) return 1;  /* animandose: cada vuelta */
+    if (t - ult < 120u) return 0;                                 /* lo demas, unas 8 veces por segundo como mucho */
+    ult = t;
+    for (int p = 0; p < HZB_N; ++p) if (hzb_llamado[p] && hzb_suelta[p] && t - hzb_suelta[p] > 350u) { hzb_llamado[p] = 0; hzb_suelta[p] = 0; }
+    { struct hz_barra_g g; hz_geom_actual(fb_get_width(), fb_get_height(), &g); }   /* el sitio de las solapas (las fichas cambian) */
+    return hzb_actualiza();
+}
+/* SOMA_801/802: lo que la barra dibuja encima de la ventana w: una solapa a la vista (con sus curvas; y debajo su rotulo, si lo hay)
+ * o, escondida, su pestana. Con margen, como dock_pisa: equivocarse solo cuesta un latido completo */
+static int hz_tip_on;                                    /* SOMA_480_HZ_PULIDO, mas abajo */
+static int hz_barra_pisa(const struct her_win_node *w)
+{
+    if (!hz_barra_sobre()) return 0;
+    uint32_t H = fb_get_height();
+    struct hz_rect r = { (int32_t)w->x, (int32_t)w->y, (int32_t)w->w, (int32_t)w->h };
+    int32_t bh = hz_barra_alto(H), F = HZ_SOLAPA_F + 2;
+    for (int p = 0; p < HZB_N; ++p) {
+        struct hz_rect b = hzb_base[p], z;
+        if (b.w <= 0 || (p == HZB_SOMA && hzp_abierto)) continue;
+        if (hzb_fraccion(p) <= 0 && !hzb_anim[p]) {             /* escondida: solo su pestana */
+            struct hz_rect t = hz_pieza_pestana(b, H);
+            z.x = t.x - 8; z.w = t.w + 16; z.h = t.h + 8; z.y = hz_barra_arriba ? 0 : (int32_t)H - z.h;
+        } else {
+            int32_t alto = bh + F + (hz_tip_on ? 72 : 0);
+            z.x = b.x - F; z.w = b.w + 2 * F; z.h = alto; z.y = hz_barra_arriba ? 0 : (int32_t)H - alto;
+        }
+        if (hz_pieza_tapa(z, r)) return 1;
+    }
+    return 0;
+}
+/* la franja de la barra (con sus rotulos): lo que hay que recomponer para repintarla sola encima de las ventanas */
+static int her_refresh_zona(int32_t x, int32_t y, int32_t w, int32_t h);   /* gui_fotograma.c */
+static void hz_barra_dibuja(uint32_t W, uint32_t H);
+/* repintar la barra sola (la hora, el raton por encima, lo que hace SOMA): con las solapas encima de las ventanas no basta con
+ * pintarlas otra vez (las curvas y lo de fuera se mezclarian con lo que ya habia): se recompone lo que ocupan las que se ven (y su
+ * rotulo). Escondidas todas, sus pestanas no cambian: nada que hacer. Con ventanas translucidas, la de arriba se mezcla al volcar
+ * con lo que tiene encima: entonces se recompone entero (como un latido completo) */
+static void hz_barra_repinta(uint32_t W, uint32_t H)
+{
+    if (!hz_barra_sobre()) { hz_barra_dibuja(W, H); return; }
+    int32_t bh = hz_barra_alto(H), F = HZ_SOLAPA_F + 2, x0 = 1 << 30, x1 = -1;
+    for (int p = 0; p < HZB_N; ++p) {
+        struct hz_rect b = hzb_base[p];
+        if (b.w <= 0 || hzb_visible(p, bh) <= 0) continue;
+        if (b.x - F < x0) x0 = b.x - F;
+        if (b.x + b.w + F > x1) x1 = b.x + b.w + F;
+    }
+    if (x1 < 0) return;                                          /* todas escondidas */
+    if (settings_opacity() < 100) { her_refresh_all(); return; }
+    if (hz_tip_on) { x0 = 0; x1 = (int32_t)W; }                    /* el rotulo puede salirse de la solapa a los lados */
+    int32_t alto = bh + F + (hz_tip_on ? 72 : 0);
+    if (!her_refresh_zona(x0, hz_barra_arriba ? 0 : (int32_t)H - alto, x1 - x0, alto)) her_refresh_all();
 }
 
 
@@ -374,12 +584,14 @@ static uint32_t *hz_bc; static int32_t hz_bc_w, hz_bc_h; static uint32_t hz_bc_f
 static uint32_t hz_fnv(uint32_t h, uint32_t v) { for (int k = 0; k < 4; ++k) { h ^= (v >> (8 * k)) & 0xFFu; h *= 16777619u; } return h; }
 static uint32_t hz_barra_firma(const struct hz_barra_g *g, uint32_t W, uint32_t H, int32_t mx, int32_t my);   /* al final */
 static void hz_soma_orbe(const struct hz_barra_g *g);   /* SOMA_478/480, al final */
-static int hz_tip_on, hz_tip_borra;                      /* SOMA_480_HZ_PULIDO: hay una etiqueta encima de la barra / hay que quitarla */
+static int hz_tip_borra;                                 /* SOMA_480_HZ_PULIDO: hay que quitar la etiqueta (hz_tip_on, arriba: SOMA_938) */
 static int32_t hz_tip_x, hz_tip_w;
 static void hz_tip_dibuja(const struct hz_barra_g *g, int32_t mx, int32_t my, uint32_t W);   /* al final */
 static void hz_soma_dibuja(const struct hz_barra_g *g, int32_t mx, int32_t my);   /* SOMA_478_HZ_SOMA, al final */
 static void hz_barra_dibuja_(uint32_t W, uint32_t H);
-static void hz_solapa(int32_t x, int32_t w, int32_t h, uint32_t H, int ei, int ed);   /* SOMA_921_BARRA_FLOTANTE, mas abajo */
+static void hz_solapa(int32_t x, int32_t w, int32_t h, int32_t hv, uint32_t H, int ei, int ed);   /* SOMA_921_BARRA_FLOTANTE, mas abajo (SOMA_938: hv, lo que asoma) */
+static void hz_pestana(struct hz_rect b, uint32_t H);   /* SOMA_938_BARRA_ESCONDIDA, mas abajo */
+static void hz_cajon_banda(uint32_t W, uint32_t H);     /* SOMA_938_BARRA_ESCONDIDA: gui_cajon.c */
 /* SOMA_509_TEMA_APPS: la barra (y lo que va con ella) siempre con el tema del escritorio, aunque se pinte en medio del dibujo de una
  * aplicacion (al pasar el raton por encima se repintaba con el estado de la aplicacion activa: con una de contenido, oscura) */
 static void hz_barra_dibuja(uint32_t W, uint32_t H)
@@ -397,7 +609,13 @@ static void hz_barra_dibuja_(uint32_t W, uint32_t H)
     fb_reset_clip();
     struct hz_barra_g g; hz_geom_actual(W, H, &g);
     int32_t mx = g_mouse_x_s, my = g_mouse_y_s;
-    uint32_t firma = hz_barra_firma(&g, W, H, mx, my);       /* SOMA_480_HZ_PULIDO: si nada ha cambiado, la barra guardada */
+    int sobre = hz_barra_sobre();                            /* SOMA_938_BARRA_ESCONDIDA: encima de las ventanas: sin fondo ni copia */
+    if (hzp_abierto && hzp_vis_x1 > 0) {                     /* SOMA_938: el panel sale del borde: la barra no lo pisa */
+        int32_t x0 = hzp_vis_x1 + HZ_SOLAPA_F + 1, zx0, zy0, zx1, zy1;
+        if (fb_zona_rect(&zx0, &zy0, &zx1, &zy1)) { if (x0 < zx0) x0 = zx0; fb_set_clip(x0, zy0, zx1 - x0, zy1 - zy0); }   /* SOMA_807 */
+        else fb_set_clip(x0, 0, (int32_t)W - x0, (int32_t)H);
+    }
+    uint32_t firma = sobre ? 0 : hz_barra_firma(&g, W, H, mx, my);   /* SOMA_480_HZ_PULIDO: si nada ha cambiado, la barra guardada */
     if (firma && firma == hz_bc_firma && hz_bc && hz_bc_w == g.barra.w && hz_bc_h == g.barra.h) {
         fb_blit(g.barra.x, g.barra.y, hz_bc, g.barra.w, g.barra.h, g.barra.w);
         fb_damage(g.barra.x, g.barra.y, g.barra.w, g.barra.h);
@@ -409,14 +627,19 @@ static void hz_barra_dibuja_(uint32_t W, uint32_t H)
         return;
     }
     /* SOMA_921_BARRA_FLOTANTE: el fondo del escritorio y encima tres solapas: SOMA, el dock de lo abierto y la de la derecha */
-    fb_fondo_rect(g.barra.x, g.barra.y, g.barra.w, g.barra.h, 0x00000000u);
-    hz_solapa(g.soma.x, g.soma.w, g.barra.h, H, 1, 0);
-    hz_solapa(g.estado.x, g.estado.w, g.barra.h, H, 0, 1);
-    {   /* el dock de lo abierto: un icono por ficha (o grupo); apartadas, mas apagadas; la de delante, con una rayita */
+    if (!sobre) fb_fondo_rect(g.barra.x, g.barra.y, g.barra.w, g.barra.h, 0x00000000u);
+    hz_cajon_banda(W, H);                                    /* SOMA_938_BARRA_ESCONDIDA: el cajon abierto cuelga del borde de la pantalla */
+    int32_t bh = g.barra.h, vs = hzb_visible(HZB_SOMA, bh), ve = hzb_visible(HZB_ESTADO, bh), vd = hzb_visible(HZB_DOCK, bh);
+    if (vs > 0) hz_solapa(g.soma.x, g.soma.w, bh, vs, H, 1, 0);
+    else if (hz_barra_auto && !hzp_abierto) hz_pestana(hzb_base[HZB_SOMA], H);   /* SOMA_938: escondida, su pestana */
+    if (ve > 0) hz_solapa(g.estado.x, g.estado.w, bh, ve, H, 0, 1);
+    else if (hz_barra_auto) hz_pestana(hzb_base[HZB_ESTADO], H);
+    if (vd > 0) {   /* el dock de lo abierto: un icono por ficha (o grupo); apartadas, mas apagadas; la de delante, con una rayita */
         struct hz_ficha f[HZ_FICHAS_MAX]; struct hz_rect r[HZ_FICHAS_MAX], mas; int vis;
         int n = hz_fichas_geom(&g, f, r, &mas, &vis);
-        if (n > 0) hz_solapa(hz_dock_r.x, hz_dock_r.w, g.barra.h, H, 0, 0);
-        int32_t ya = hz_barra_arriba ? g.barra.y + 2 : g.barra.y + g.barra.h - 6;   /* la marca, del lado del borde (como el dock) */
+        if (n > 0) hz_solapa(hz_dock_r.x, hz_dock_r.w, bh, vd, H, 0, 0);
+        int32_t dy0 = g.fichas.y - (bh - g.fichas.h) / 2;    /* SOMA_938: lo de arriba de la solapa del dock (se corre con ella) */
+        int32_t ya = hz_barra_arriba ? dy0 + 2 : dy0 + bh - 6;   /* la marca, del lado del borde (como el dock) */
         for (int i = 0; i < vis; ++i) {
             int hov = hz_dentro(r[i], mx, my);
             int32_t cx = r[i].x + r[i].w / 2, cy = r[i].y + r[i].h / 2, lado = r[i].h;
@@ -444,8 +667,9 @@ static void hz_barra_dibuja_(uint32_t W, uint32_t H)
             fb_stroke_rrect_aa(mas.x + 2, mas.y + 2, mas.w - 4, mas.h - 4, 9, 0xFF3B5A8Cu);
             si_text_c(mas.x, mas.y, mas.w, mas.h, t, 12, 0x00CFE0FFu, 1);
         }
-    }
-    hz_soma_dibuja(&g, mx, my);                              /* SOMA_478_HZ_SOMA: el orbe pequeno y lo que hace SOMA */
+    } else if (hz_barra_auto && hzb_base[HZB_DOCK].w > 0) hz_pestana(hzb_base[HZB_DOCK], H);   /* SOMA_938: escondido, su pestana */
+    if (vs > 0) hz_soma_dibuja(&g, mx, my);                  /* SOMA_478_HZ_SOMA: el orbe pequeno y lo que hace SOMA */
+    if (ve > 0) {   /* SOMA_938_BARRA_ESCONDIDA: lo de la solapa del estado, solo si se ve */
     {   /* red: tres barras (verde con IP, ambar con enlace sin IP, gris sin enlace) */
         uint32_t c = hst.red == 3 ? 0x0086EFACu : (hst.red == 2 || hst.red == 4) ? 0x00FBBF24u : 0x005A6782u;
         if (hz_dentro(g.red, mx, my)) fb_fill_rrect_aa(g.red.x, g.red.y, g.red.w, g.red.h, 7, 0xFF18213Au);
@@ -528,6 +752,7 @@ static void hz_barra_dibuja_(uint32_t W, uint32_t H)
         if (hz_dentro(g.apagar, mx, my)) fb_fill_rrect_aa(g.apagar.x, g.apagar.y, g.apagar.w, g.apagar.h, 7, 0xFF2A1A26u);
         si_icon(SI_POWER, g.apagar.x + g.apagar.w / 2, g.apagar.y + g.apagar.h / 2, 18, 0x00FB7185u);
     }
+    }   /* SOMA_938: el estado */
     fb_damage(g.barra.x, g.barra.y, g.barra.w, g.barra.h);
     { int32_t za, zb, zc, zd; if (fb_zona_rect(&za, &zb, &zc, &zd)) firma = 0; }   /* SOMA_807: en una zona no se ve entera: no se guarda */
     if (firma) {                                             /* SOMA_480_HZ_PULIDO: se guarda para el siguiente fotograma */
@@ -584,20 +809,29 @@ static void hz_cj_curva(int32_t x, int32_t yb, int lado, int abajo, int32_t F, u
  * abajo, segun la barra), de alto h, con las esquinas de fuera redondeadas y las uniones con el borde curvadas hacia fuera, como los
  * cajones y el dock. ei/ed: pegada tambien al borde izquierdo/derecho de la pantalla: ese lado no se redondea y la curva va contra
  * ese borde, por fuera de la solapa. */
-static void hz_solapa(int32_t x, int32_t w, int32_t h, uint32_t H, int ei, int ed)
+static void hz_solapa(int32_t x, int32_t w, int32_t h, int32_t hv, uint32_t H, int ei, int ed)
 {
-    if (w <= 0 || h <= 0) return;
+    if (w <= 0 || h <= 0 || hv <= 0) return;
+    if (hv > h) hv = h;
     int arriba = hz_barra_arriba;
-    int32_t R = h < 2 * HZ_CJ_R ? h / 2 : HZ_CJ_R, F = h < HZ_CJ_F ? h : HZ_CJ_F;
-    int32_t yb = arriba ? 0 : (int32_t)H, y = arriba ? 0 : (int32_t)H - h;
+    int32_t R = h < 2 * HZ_CJ_R ? h / 2 : HZ_CJ_R, F = hv < HZ_CJ_F ? hv : HZ_CJ_F;   /* SOMA_938: las curvas, como mucho lo que asoma */
+    int32_t yb = arriba ? 0 : (int32_t)H, y = arriba ? hv - h : (int32_t)H - hv;   /* SOMA_938_BARRA_ESCONDIDA: sale de detras del borde */
     int32_t xr = ei ? x - R : x, wr = w + (ei ? R : 0) + (ed ? R : 0);   /* del lado del borde de la pantalla, sin redondear */
     uint32_t c = 0xFF000000u | HZ_BARRA_FONDO;
     if (arriba) fb_fill_rrect_aa(xr, y - R, wr, h + R, R, c);
     else fb_fill_rrect_aa(xr, y, wr, h + R, R, c);
-    int32_t yo = arriba ? h : (int32_t)H - h;                 /* el lado de fuera de la solapa */
+    int32_t yo = arriba ? hv : (int32_t)H - hv;               /* el lado de fuera de la solapa */
     if (ei) hz_cj_curva(x, yo, 1, arriba, F, HZ_BARRA_FONDO); else hz_cj_curva(x, yb, -1, arriba, F, HZ_BARRA_FONDO);
     if (ed) hz_cj_curva(x + w, yo, -1, arriba, F, HZ_BARRA_FONDO); else hz_cj_curva(x + w, yb, 1, arriba, F, HZ_BARRA_FONDO);
-    fb_damage(x - F - 1, arriba ? 0 : (int32_t)H - h - F, w + 2 * F + 2, h + F);
+    fb_damage(x - F - 1, arriba ? 0 : (int32_t)H - hv - F, w + 2 * F + 2, hv + F);
+}
+/* SOMA_938_BARRA_ESCONDIDA: la pestana de una solapa escondida (b: su sitio), como la del dock de abajo: una solapa pequena con un asa */
+static void hz_pestana(struct hz_rect b, uint32_t H)
+{
+    struct hz_rect t = hz_pieza_pestana(b, H);
+    if (t.w <= 0) return;
+    hz_solapa(t.x, t.w, t.h, t.h, H, 0, 0);
+    fb_fill_rrect_aa(t.x + t.w / 2 - 11, hz_barra_arriba ? t.y + t.h - 5 : t.y + 3, 22, 2, 1, 0xFF3A4866u);   /* un asa */
 }
 /* el cajon de un menu cuyo rectangulo final es r (pegado a la barra). Pinta la parte que se ve segun hz_cj_e y deja el recorte en
  * ella (el que llama dibuja el contenido en su sitio y lo restaura con fb_reset_clip). Devuelve el rectangulo que se ve. */
@@ -1114,7 +1348,8 @@ static int hz_barra_clic(int32_t mx, int32_t my, uint32_t W, uint32_t H)
     if (hz_deshacer_clic(mx, my, W, H)) return 1;            /* SOMA_473_HZ_VENTANAS */
     if (hz_previa_clic(mx, my)) return 1;                    /* SOMA_909_BARRA_GRUPOS: una miniatura de la vista previa */
     struct hz_barra_g g; hz_geom_actual(W, H, &g);
-    if (!hz_dentro(g.barra, mx, my)) return 0;
+    if (hz_barra_toque(mx, my, W, H)) return 1;              /* SOMA_938_BARRA_ESCONDIDA: el dedo cerca del borde saca la solapa */
+    if (!hz_en_barra(&g, mx, my)) return 0;                  /* SOMA_938: con la barra escondida, solo las solapas a la vista */
     if (hz_dentro(g.fichas, mx, my)) {
         struct hz_ficha f[HZ_FICHAS_MAX]; struct hz_rect r[HZ_FICHAS_MAX], mas; int vis;
         hz_fichas_geom(&g, f, r, &mas, &vis);
@@ -1178,6 +1413,35 @@ static void hz_barra_cambia(int arriba, uint32_t W, uint32_t H)
 
 int gui_barra_arriba(void) { return hz_barra_arriba; }                 /* SOMA_489_HZ_UNICO: Ajustes y 'escritorio barra' */
 void gui_barra_pon(int arriba) { hz_barra_pedida = arriba ? 1 : 2; }
+/* SOMA_938_BARRA_ESCONDIDA: la barra que se esconde (auto) o la fija. Las ventanas maximizadas o en columnas ocupan la nueva area
+ * util entera; las demas se encajan en ella. En el hilo del escritorio ('escritorio barra auto|fija'; «BARRAMODO fija» en
+ * /etc/escritorio.conf). */
+static void hz_barra_modo(int autom, uint32_t W, uint32_t H)
+{
+    autom = autom ? 1 : 0;
+    if (autom == hz_barra_auto) return;
+    struct hz_rect a0 = hz_area_util(W, H);
+    hz_barra_auto = autom;
+    struct hz_rect a = hz_area_util(W, H);
+    for (int i = 0; i < her_num_windows; ++i) {
+        struct her_win_node *v = &her_windows[i];
+        if (v->cajon) continue;
+        int32_t x = (int32_t)v->x, y = (int32_t)v->y, w = (int32_t)v->w, h = (int32_t)v->h;
+        if (v->max || v->col) {                                    /* lo que ocupaba el area entera (alto), la nueva entera */
+            if (y == a0.y) y = a.y;
+            if (y + h == a0.y + a0.h || h > a.h) h = a.y + a.h - y;
+        }
+        hz_encaja(a, (int32_t)her_app_min_w(v->app), HER_MIN_H, &x, &y, &w, &h);
+        v->x = (uint32_t)x; v->y = (uint32_t)y; v->w = (uint32_t)w; v->h = (uint32_t)h;
+    }
+    for (int p = 0; p < HZB_N; ++p) { hzb_obj[p] = 1; hzb_anim[p] = 0; hzb_llamado[p] = 0; hzb_suelta[p] = 0; }
+    if (her_num_windows > 0) { const struct her_win_node *t = &her_windows[her_num_windows - 1]; her_win_x = t->x; her_win_y = t->y; her_win_w = t->w; her_win_h = t->h; }
+    if (hz_bc) { kfree(hz_bc); hz_bc = 0; } hz_bc_firma = 0;
+    (void)hzb_actualiza();
+    her_desk_save();
+}
+int gui_barra_auto(void) { return hz_barra_auto; }
+void gui_barra_auto_pon(int autom) { hz_barra_pedida = autom ? 3 : 4; }
 void gui_horizonte_abierto(void) { hz_abierto_pedido = 1; }   /* SOMA_474_HZ_ABIERTO */
 void gui_horizonte_ayuda(void) { hz_ayuda_pedida = 1; }        /* SOMA_475_HZ_TECLAS */
 
@@ -1982,7 +2246,7 @@ static int hz_clic_derecho(int32_t mx, int32_t my, uint32_t W, uint32_t H)
     if (dock_clic_derecho(mx, my, W, H)) return 1;           /* SOMA_772_DOCK: su menu */
     uint32_t wid = 0;
     struct hz_barra_g g; hz_geom_actual(W, H, &g);
-    if (hz_dentro(g.barra, mx, my)) {
+    if (hz_en_barra(&g, mx, my)) {                           /* SOMA_938_BARRA_ESCONDIDA */
         struct hz_ficha f[HZ_FICHAS_MAX]; struct hz_rect r[HZ_FICHAS_MAX], mas; int vis;
         hz_fichas_geom(&g, f, r, &mas, &vis);
         for (int i = 0; i < vis; ++i) if (hz_dentro(r[i], mx, my)) wid = f[i].wid;
@@ -2978,6 +3242,7 @@ static void hz_soma_orbe_pos(const struct hz_rect *s, int32_t *ox, int32_t *oy, 
 static void hz_soma_orbe(const struct hz_barra_g *g)
 {
     struct hz_rect s = g->soma;
+    if (hzb_visible(HZB_SOMA, g->barra.h) <= 0) return;       /* SOMA_938_BARRA_ESCONDIDA: escondida (o tapada por el panel) */
     int32_t r, ox, oy; hz_soma_orbe_pos(&s, &ox, &oy, &r);
     hzo_mini(ox, oy, r);
     uint64_t now = timer_get_uptime_ms();
@@ -3034,13 +3299,13 @@ static int hz_soma_tick(uint32_t W, uint32_t H)
     if (!busy) hz_soma_parando = 0;                          /* ya ha parado */
     if (hz_soma_lista && (agent_global_focus || current_app == APP_AGENT_CHAT || 0)) hz_soma_lista = 0;   /* ya se esta mirando */
     if (gui_bloqueo_activo || gui_pp_activo || hz_modal_abierta || her_dragging || her_resizing) return 0;
-    if (hz_tip_on && !hz_y_en_barra(g_mouse_y_s, H, 0)) { hz_tip_on = 0; hz_tip_borra = 1; }   /* SOMA_480_HZ_PULIDO: el raton ha salido de la barra */
+    if (hz_tip_on && !hz_raton_barra(g_mouse_x_s, g_mouse_y_s, 0)) { hz_tip_on = 0; hz_tip_borra = 1; }   /* SOMA_938 */   /* SOMA_480_HZ_PULIDO: el raton ha salido de la barra */
     if (hz_tip_borra) { hz_tip_borra = 0; her_refresh_all(); return 1; }
     if (hz_previa_tick(W, H)) return 1;                      /* SOMA_909_BARRA_GRUPOS */
     int e = hz_soma_e(), f = e == HZS_TRABAJA ? hz_soma_fase() : -1;
     if (e == e0 && f == f0 && now >= hz_soma_pulso + 100u) return 0;
     e0 = e; f0 = f;
-    hz_barra_dibuja(W, H);
+    hz_barra_repinta(W, H);                                  /* SOMA_938_BARRA_ESCONDIDA: encima de las ventanas, recomponiendo su franja */
     return 1;
 }
 static void hz_soma_menu(int32_t mx, int32_t my)
@@ -3219,6 +3484,8 @@ static uint32_t hz_barra_firma(const struct hz_barra_g *g, uint32_t W, uint32_t 
     { uint32_t ms = 0; int st = scrcap_estado(&ms); h = hz_fnv(h, (uint32_t)st);   /* SOMA_614_CAPTURA_BARRA: con el raton encima, el rotulo dice el tiempo */
       if (st == SC_REC && hz_dentro(g->captura, mx, my)) h = hz_fnv(h, ms / 1000u); }
     h = hz_fnv(h, (uint32_t)hzp_abierto);                    /* SOMA_489_HZ_UNICO: el boton de SOMA se ve pulsado con el panel abierto */
+    for (int p = 0; p < HZB_N; ++p) h = hz_fnv(h, (uint32_t)hzb_visible(p, g->barra.h));   /* SOMA_938_BARRA_ESCONDIDA */
+    for (int i = 0; i < her_num_windows; ++i) if (her_windows[i].cajon) { h = hz_fnv(h, her_windows[i].x); h = hz_fnv(h, her_windows[i].w); h = hz_fnv(h, her_windows[i].y); }   /* SOMA_938: su banda */
     h = hz_fnv(h, (uint32_t)hz_tema_claro);                  /* SOMA_504_APARIENCIA: al cambiar de tema, la barra guardada ya no vale */
     for (const char *t = hz_fondo_spec; *t; ++t) h = hz_fnv(h, (uint8_t)*t);   /* SOMA_921_BARRA_FLOTANTE: entre las solapas se ve el fondo */
     int e = hz_soma_e(); h = hz_fnv(h, (uint32_t)e); h = hz_fnv(h, (uint32_t)(e == HZS_TRABAJA ? hz_soma_fase() : -1));
@@ -3230,7 +3497,7 @@ static void hz_tip_dibuja(const struct hz_barra_g *g, int32_t mx, int32_t my, ui
 {
     const char *t = 0; struct hz_rect r = { 0, 0, 0, 0 }; char buf[96];
     int cajon = 0; for (int i = 0; i < her_num_windows; ++i) if (her_windows[i].cajon) cajon = 1;   /* SOMA_507_CAJONES: ni con un cajon abierto */
-    if (!hz_dentro(g->barra, mx, my) || hz_modal_abierta || cajon) { if (hz_tip_on) { hz_tip_on = 0; hz_tip_borra = 1; } return; }   /* SOMA_503_CAJONES: con un menu abierto, sin rotulo */
+    if (!hz_en_barra(g, mx, my) || hz_modal_abierta || cajon) { if (hz_tip_on) { hz_tip_on = 0; hz_tip_borra = 1; } return; }   /* SOMA_503_CAJONES: con un menu abierto, sin rotulo */
     if (hz_dentro(g->soma, mx, my)) { t = "SOMA: abrir lo que necesites o preguntarle (tecla Windows) \302\267 clic derecho: parar"; r = g->soma; }   /* SOMA_489_HZ_UNICO */
     else if (hz_dentro(g->red, mx, my)) { t = hst.red == 3 ? "Red: conectada \302\267 clic: Ajustes" : (hst.red == 2 || hst.red == 4) ? "Red: enlace sin direcci\303\263n \302\267 clic: Ajustes" : "Red: sin conexi\303\263n \302\267 clic: Ajustes"; r = g->red; }
     else if (hz_dentro(g->hora, mx, my)) { t = "Calendario"; r = g->hora; }
@@ -3532,7 +3799,7 @@ static int hz_previa_tick(uint32_t W, uint32_t H)
         int n = (hz_pv_r.w - 8) / (HZ_PV_CW + 8), s = -1;
         for (int k = 0; k < n; ++k) if (hz_dentro(hz_pv_carta(k), mx, my)) s = k;
         { struct hz_rect nv = hz_pv_nueva_r(); if (nv.w && hz_dentro(nv, mx, my)) s = n; }   /* SOMA_924: «Nueva ventana» */
-        if (s != hz_pv_sobre) { hz_pv_sobre = s; hz_barra_dibuja(W, H); return 1; }
+        if (s != hz_pv_sobre) { hz_pv_sobre = s; hz_barra_repinta(W, H); return 1; }   /* SOMA_938 */
         return 0;
     }
     struct hz_barra_g g; hz_geom_actual(W, H, &g);

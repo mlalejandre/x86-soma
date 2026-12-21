@@ -136,6 +136,7 @@ static void hz_lq_arriba_pintada(uint64_t now)
     uint32_t v; uint64_t ka, kn;
     if (t->wid != hz_lq_arriba_wid || !her_app_version(t->app, &v)) { hz_lq_dir_porque = "otra ventana arriba"; hz_lq_fallo[1]++; return; }
     if (dock_pisa(t)) { hz_lq_dir_porque = "el dock cae encima"; hz_lq_fallo[2]++; return; }
+    if (hz_barra_pisa(t)) { hz_lq_dir_porque = "la barra cae encima"; hz_lq_fallo[2]++; return; }   /* SOMA_938_BARRA_ESCONDIDA */
     /* SOMA_803_LATIDO_TRANSPARENTE: translucida, la ventana que se pinta sola deja en el bufer la mezcla a medias (fb_tr la rehace solo
      * donde cambia el valor, y con las esquinas redondeadas; diferencias de 1 o 2 tonos): el latido siguiente la recompone entera, como
      * antes. Con transparencia, solo se ahorra el latido cuando de verdad no cambio nada */

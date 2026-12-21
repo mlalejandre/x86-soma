@@ -66,7 +66,7 @@ static int esc_relee(int forzar)                    /* 1 si ha cambiado */
 struct esc_geom { int32_t x0, y0, filas, cols; };
 static void esc_geom(uint32_t W, uint32_t H, struct esc_geom *g)
 {
-    struct hz_rect a = hz_area_util(W, H);
+    struct hz_rect a = hz_area_barra(W, H);                             /* SOMA_938_BARRA_ESCONDIDA: nunca debajo de la barra */
     g->x0 = a.x + 12; g->y0 = a.y + 12;
     g->filas = (a.h - 24) / ESC_CH; if (g->filas < 1) g->filas = 1;
     g->cols = (a.w - 24) / ESC_CW; if (g->cols < 1) g->cols = 1;
@@ -234,7 +234,7 @@ static int esc_mueve(int32_t mx, int32_t my, int boton, uint32_t W, uint32_t H)
     if (!boton) {
         int encima = 0;
         for (int k = 0; k < her_num_windows; ++k) { const struct her_win_node *w = &her_windows[k]; if (mx >= (int32_t)w->x && mx < (int32_t)(w->x + w->w) && my >= (int32_t)w->y && my < (int32_t)(w->y + w->h)) { encima = 1; break; } }
-        if (!encima && !hz_y_en_barra(my, H, 0)) h = esc_en(mx, my, W, H);
+        if (!encima && !hz_raton_barra(mx, my, 0)) h = esc_en(mx, my, W, H);   /* SOMA_938 */
     }
     if (h != esc_hover) { esc_hover = h; return 1; }
     return 0;

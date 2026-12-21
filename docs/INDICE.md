@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-751 documentos.
+752 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 938 | [la barra se esconde como el dock, el panel tapa el botón de SOMA y los cajones cuelgan del borde](PARCHE_938_BARRA_ESCONDIDA.md) |
 | 937 | [las pruebas del anfitrión de GitHub, otra vez en verde](PARCHE_937_GITHUB_VERDE.md) |
 | 936 | [la cache de las pruebas no sirve ejecutables vacíos (SOMA_936_CACHE_ATOMICA)](PARCHE_936_CACHE_ATOMICA.md) |
 | 935 | [los comentarios también en ODT (SOMA_935_ODT_COMENTARIOS)](PARCHE_935_ODT_COMENTARIOS.md) |
