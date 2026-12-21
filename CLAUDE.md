@@ -82,7 +82,7 @@ make pixeles-ref; make pixeles-check   # antes y despues de un cambio: ni un pix
 Las pruebas se declaran **en el Makefile** (objetivo `test`), una línea por prueba: `@echo "[prueba] nombre"; $(HOST_CC) ... &&
 ./build/tests/nombre`. Las que dependen de un programa del equipo (LibreOffice, sympy, unrar...) lo buscan y, si falta, se omiten.
 
-**GitHub Actions** (`.github/workflows/ci.yml`; máquinas fijas desde el 645): `make ci` en Ubuntu **y macOS** (clang), compilar x86_64 y aarch64 con
+**GitHub Actions** (`.github/workflows/ci.yml`; máquinas fijas desde el 645): `make ci-rapido` (lo mismo que `make ci`, en paralelo; 939) en Ubuntu **y macOS** (clang), compilar x86_64 y aarch64 con
 `WERROR=1`, `size-check`, `boot-smoke`, órdenes por la consola serie en aarch64 (`tools/prueba_aarch64.py`), `cpu-matrix`,
 `sbx-check`, `sbx-check-np` (4 núcleos, núcleo propio: 880), `idle-check`, `fault-check`, `soak-check` y compilar en el contenedor del `Dockerfile` (Debian, otro gcc).
 
@@ -105,6 +105,8 @@ python3 tools/github_check.py --completo --clang   # ANTES DE CADA PUBLICACION: 
 ```
 
 - Solo vale «`github_check: TODO BIEN`» (salida 0). Si falta un compilador sale 2: no es un aprobado.
+- Si GitHub sale en rojo, el resumen público de la ejecución (sin iniciar sesión) trae una anotación «prueba X» con su primera línea
+  de error (939, `make ci-rapido`): con eso basta para empezar. Con gcc 15, `github_check` pasa `tools/pruebas_sintaxis.py` (937).  <!-- SOMA_939_CI_RAPIDA -->
 - No dar nunca por bueno un compilado mirando solo la última línea: `github_check` busca en **toda** la salida `error:`,
   `undefined reference`, `multiple definition`, `Error:` del ensamblador y `ERROR al compilar` (en el 637-639 se escaparon
   errores del enlazador de aarch64 por mirar mal).

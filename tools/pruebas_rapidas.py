@@ -8,7 +8,12 @@ no se recompila. Lo que falla en paralelo se repite despues SOLO, para separar u
 (puertos, archivos temporales).
 
     python3 tools/pruebas_rapidas.py [-j N] [--sin-cache] [--filtro texto] [--lista]
-    make test-rapido"""
+    make test-rapido
+
+SOMA_939_CI_RAPIDA: es tambien lo que pasa GitHub (make ci-rapido, con STRICT=1). De cada fallo de verdad imprime el final de su
+registro y, en GitHub Actions, una anotacion «::error» con la prueba y su primera linea de error: el resumen de la ejecucion (que
+se ve sin iniciar sesion) dice que fallo. Si la propia herramienta no puede ir (no lee la receta, una excepcion), sale con 3 y la
+CI repite en serie con make ci."""
 import argparse, os, re, shutil, subprocess, sys, tempfile, threading, time
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -21,7 +26,7 @@ VARS = []                                           # SOMA_377_GITHUB: variables
 def receta():
     r = subprocess.run(['make', '-n', 'test', 'MAKE=true'] + VARS, cwd=RAIZ, capture_output=True, text=True)
     if r.returncode:
-        sys.exit('no puedo leer la receta de make test:\n' + r.stderr[-2000:])
+        print('no puedo leer la receta de make test:\n' + r.stderr[-2000:]); sys.exit(3)   # SOMA_939_CI_RAPIDA: la herramienta, no una prueba
     lineas = []
     for l in r.stdout.split('\n'):
         if not l.strip() or l.startswith('make['):
@@ -134,19 +139,51 @@ def main():
         h.join()
     t_par = time.time() - t0
     malos = [i for i in res if not res[i][0]]
-    reales = []
+    reales = []; reales_log = []
     for i in sorted(malos):
         g = grupos[i]
         log = os.path.join(logs, '%03d_%s.solo.log' % (i, re.sub(r'[^A-Za-z0-9_]', '_', nombre_de(g))))
         ok, _ = corre(g, entorno, log)
         print('  repetida sola: %s -> %s' % (nombre_de(g), 'bien (era un choque en paralelo)' if ok else 'FALLA TAMBIEN SOLA  (' + log + ')'), flush=True)
         if not ok:
-            reales.append(nombre_de(g))
+            reales.append(nombre_de(g)); reales_log.append((nombre_de(g), log))
     shutil.rmtree(envoltorio, ignore_errors=True)
     print('pruebas rapidas: %d grupos en %.0f s con %d hilos; %d fallos de verdad%s' %
           (len(grupos), t_par, o.j, len(reales), (': ' + ', '.join(reales)) if reales else ''))
+    for nombre, log in reales_log:                           # SOMA_939_CI_RAPIDA: lo que dijo cada una (en la CI no hay otra forma de verlo)
+        print('\n==== %s: final de su registro (%s) ====' % (nombre, log))
+        lineas = open(log, errors='replace').read().splitlines()
+        print('\n'.join(lineas[-80:]))
+        if os.environ.get('GITHUB_ACTIONS'):
+            motivo = primera_linea_mala(lineas)
+            print('::error title=prueba %s::%s' % (nombre, motivo.replace('%', '%25').replace('\r', '').replace('\n', ' ')[:300]))
     return 1 if reales else 0
 
 
+MALA = re.compile(r'(FALLO|FALLA|error:|Error \d|AddressSanitizer|runtime error|Traceback|Assertion|undefined reference|ERROR)')
+
+
+def primera_linea_mala(lineas):
+    """SOMA_939_CI_RAPIDA: la primera linea que dice que algo fue mal (sin las ordenes del compilador, que llevan -Werror)"""
+    for l in lineas:
+        if l.startswith('$ ') or re.match(r'^\s*(\S*/)?(cc|gcc|clang)\s', l):
+            continue
+        if MALA.search(l):
+            return l.strip()
+    return lineas[-1].strip() if lineas else 'sin salida'
+
+
+def principal():
+    try:
+        return main()
+    except SystemExit:
+        raise
+    except Exception as e:                                   # SOMA_939_CI_RAPIDA: la herramienta, no una prueba: que la CI repita en serie
+        import traceback
+        traceback.print_exc()
+        print('pruebas rapidas: la herramienta ha fallado (%s): no es una prueba; sale con 3' % e)
+        return 3
+
+
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(principal())

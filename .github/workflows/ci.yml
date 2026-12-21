@@ -24,8 +24,9 @@ jobs:
       - name: 'Herramientas de ntfs-3g (solo Ubuntu)'
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ntfs-3g
-      - name: make ci (tests con ASan/UBSan, -Werror y auditoria estricta)
-        run: make ci
+      # SOMA_939_CI_RAPIDA: las mismas pruebas que make ci, en paralelo (antes, unas 2 horas en serie); lo que falla sale en el resumen
+      - name: make ci-rapido (tests con ASan/UBSan, -Werror y auditoria estricta, en paralelo)
+        run: make ci-rapido
 
   kernel-boot:
     name: Compilar y arrancar (${{ matrix.arch }})
@@ -107,5 +108,5 @@ jobs:
       - name: 'Compilar x86_64 y aarch64 (sin warnings: -Werror)'
         if: runner.os == 'Linux'
         run: make ARCH=x86_64 WERROR=1 && make ARCH=aarch64 WERROR=1
-      - name: make ci
-        run: make ci
+      - name: make ci-rapido
+        run: make ci-rapido   # SOMA_939_CI_RAPIDA

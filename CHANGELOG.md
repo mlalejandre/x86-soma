@@ -6,6 +6,14 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_939_CI_RAPIDA -->
+### GitHub pasa las pruebas en paralelo y dice qué ha fallado (939)
+- `make ci-rapido`: las mismas pruebas que `make ci` (STRICT=1 y la auditoría), en paralelo y con la caché de compilación. GitHub
+  lo usa en Ubuntu y en el Mac. Aquí, con 2 núcleos, 36 minutos en vez de unas 2 h 30 min.
+- De cada fallo de verdad sale el final de su registro y, en GitHub, una anotación con la prueba y su primera línea de error, que
+  se ve en el resumen de la ejecución sin iniciar sesión. Si la herramienta no puede ir, se repite en serie con `make ci`.
+- Prueba: `test_ci_rapida_939`. Detalle: `docs/PARCHE_939_CI_RAPIDA.md`.
+
 <!-- SOMA_938_BARRA_ESCONDIDA -->
 ### La barra se esconde como el dock; el panel tapa el botón de SOMA; los cajones cuelgan del borde (938)
 - Las ventanas tienen toda la pantalla (maximizar = pantalla entera). Cada solapa de la barra (SOMA, lo abierto, el estado) se

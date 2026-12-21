@@ -1171,6 +1171,7 @@ test:
 	@echo "[prueba] test_comentarios_934"; if $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DWEB_HOST_TEST -Isrc/apps -Isrc/core tests/test_comentarios_934.c src/apps/doc_core.c src/apps/doc_fmt.c src/apps/doc_fmt_lee.c src/apps/hoja_zip.c src/apps/hoja_zip_lee.c src/apps/web_f64.c src/apps/web_inflate.c src/core/png_enc.c -o build/tests/test_comentarios_934; then ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_comentarios_934; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_comentarios_934: no compila en este equipo ($(HOST_SO) $(HOST_MACHINE)); solo se exige en Linux x86_64: SE OMITE"; fi   # SOMA_934_COMENTARIOS: comentarios del Procesador de textos (modelo, SOMA-DOC 9 y Word)
 	@echo "[prueba] test_odt_comentarios_935"; if $(HOST_CC) -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -DWEB_HOST_TEST -Isrc/apps -Isrc/core tests/test_odt_comentarios_935.c src/apps/doc_core.c src/apps/doc_fmt.c src/apps/doc_fmt_lee.c src/apps/hoja_zip.c src/apps/hoja_zip_lee.c src/apps/web_f64.c src/apps/web_inflate.c src/core/png_enc.c -o build/tests/test_odt_comentarios_935; then ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_odt_comentarios_935; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_odt_comentarios_935: no compila en este equipo ($(HOST_SO) $(HOST_MACHINE)); solo se exige en Linux x86_64: SE OMITE"; fi   # SOMA_935_ODT_COMENTARIOS: los comentarios en ODT (LibreOffice)
 	@echo "[prueba] test_cc_atomica_936"; HOST_CC="$(HOST_CC)" python3 tests/test_cc_atomica_936.py   # SOMA_936_CACHE_ATOMICA: la cache de compilacion no guarda ni sirve un ejecutable vacio
+	@echo "[prueba] test_ci_rapida_939"; python3 tests/test_ci_rapida_939.py   # SOMA_939_CI_RAPIDA: GitHub pasa las pruebas en paralelo y dice que falla
 	@echo "[prueba] test_github_verde_937"; python3 tests/test_github_verde_937.py   # SOMA_937_GITHUB_VERDE: gcc 15 en las pruebas (pruebas_sintaxis), 7z con clave ASCII, 916 dice por que falla
 	@echo "[prueba] test_brcm"; if $(HOST_CC) $(TEST_CFLAGS) tests/test_brcm.c src/core/brcm_proto.c src/net/dhcp_proto.c -o build/tests/test_brcm; then ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_brcm; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_brcm: no compila en este equipo ($(HOST_SO) $(HOST_MACHINE)); solo se exige en Linux x86_64: SE OMITE"; fi   # SOMA_267_DISCOS
 	@echo "[prueba] test_png"; if $(HOST_CC) $(TEST_CFLAGS) tests/test_png.c src/core/png_enc.c -o build/tests/test_png; then ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_png; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_png: no compila en este equipo ($(HOST_SO) $(HOST_MACHINE)); solo se exige en Linux x86_64: SE OMITE"; fi   # SOMA_267_DISCOS
@@ -1670,6 +1671,16 @@ fuzz:
 ci:
 	$(MAKE) test STRICT=1
 	python3 tools/audit.py --strict
+
+# SOMA_939_CI_RAPIDA: lo mismo que make ci (las mismas ordenes de make test con STRICT=1 y la auditoria), en paralelo y con la cache de
+# compilacion: lo que pasa GitHub. Lo que falla en paralelo se repite solo; de lo que falla de verdad sale su registro y, en GitHub,
+# una anotacion con la prueba. Si la herramienta no puede ir (salida 3), make ci en serie.
+ci-rapido:
+	@python3 tools/pruebas_rapidas.py STRICT=1 $(RAPIDO); r=$$?; \
+	if [ $$r -ge 3 ]; then echo "ci-rapido: la herramienta de pruebas rapidas no ha podido ir: make ci en serie"; $(MAKE) ci; exit $$?; fi; \
+	if [ $$r -ne 0 ]; then exit $$r; fi
+	python3 tools/audit.py --strict
+.PHONY: ci-rapido
 
 # SOMA_689_CI: lo mismo que el trabajo «Compilar y arrancar (x86_64)» de GitHub (.github/workflows/ci.yml), con una orden.
 # make test no arranca el sistema: lo que solo se ve en QEMU (como fault-check, que usa la Terminal de verdad) se comprueba aqui.
