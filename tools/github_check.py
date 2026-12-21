@@ -14,7 +14,8 @@ Compiladores (los instala sin tocar el del sistema: sh tools/compiladores_github
     gcc15    gcc 15 + binutils 2.46 de Ubuntu 26.04 = la comprobacion «aviso» de GitHub (ubuntu-latest)
     gcc12    gcc 12 = el del contenedor Debian del Dockerfile (o el propio contenedor, si hay docker)
 Cada uno compila en su propia copia del arbol (/tmp/soma-ghc/<nombre>), que se actualiza solo con lo que cambia: la segunda vez
-compila solo lo necesario. El arbol de trabajo no se toca. Devuelve 0 solo si todo pasa; un compilador que falta NO cuenta como
+compila solo lo necesario (SOMA_933: se compara el contenido, no la fecha: un clon nuevo o un cambio de rama no lo recompila
+todo). El arbol de trabajo no se toca. Devuelve 0 solo si todo pasa; un compilador que falta NO cuenta como
 pasado (se dice, y la salida es 2). Informe: build/github_check.txt."""
 import argparse, filecmp, os, re, shutil, subprocess, sys, time
 
@@ -53,7 +54,10 @@ def sincroniza(dest):
             if sd.st_size == so.st_size and int(sd.st_mtime) == int(so.st_mtime):
                 continue
             if sd.st_size == so.st_size and filecmp.cmp(o, d, shallow=False):   # lo mismo: solo la fecha
-                os.utime(d, (so.st_atime, so.st_mtime))
+                # SOMA_933_COPIAS_QUIETAS: la fecha de la copia NO se cambia. Antes se le ponia la del arbol: tras clonar, cambiar
+                # de rama o deshacer un rebase todo el arbol tiene fecha nueva, la copia quedaba mas nueva que sus objetos y make
+                # recompilaba entero cada compilador (~6,5 min cada uno) sin que hubiera cambiado nada. El objeto se hizo con este
+                # mismo contenido: dejar la fecha vieja es correcto (y la proxima vez se vuelve a comparar el contenido).
                 continue
         except FileNotFoundError:
             pass
@@ -146,16 +150,19 @@ def main():
             else:
                 I.paso(comp, "x86_64 WERROR=1 (como el contenedor Debian)", f"{mk} ARCH=x86_64 WERROR=1", d, path)
             continue
+        # SOMA_933_COPIAS_QUIETAS: todos los pasos con WERROR=1. El Makefile reescribe build/<arch>/.cflags al leerse, sea cual sea
+        # el objetivo; size-check y boot-smoke sin WERROR=1 lo cambiaban y la vez siguiente cada compilador recompilaba x86_64 y
+        # aarch64 enteros (unos 26 de los ~40 min).
         okx = I.paso(comp, "x86_64 WERROR=1", f"{mk} ARCH=x86_64 WERROR=1", d, path)
         oka = I.paso(comp, "aarch64 WERROR=1", f"{mk} ARCH=aarch64 WERROR=1", d, path)
         if okx:
-            I.paso(comp, "size-check (falla desde el 90 %)", "make ARCH=x86_64 size-check SIZE_FALLAR=90", d, path, escanear=False)
-            I.paso(comp, "boot-smoke x86_64", "make ARCH=x86_64 boot-smoke BOOT_MAX_S=30", d, path, 600, escanear=False)
+            I.paso(comp, "size-check (falla desde el 90 %)", "make ARCH=x86_64 WERROR=1 size-check SIZE_FALLAR=90", d, path, escanear=False)
+            I.paso(comp, "boot-smoke x86_64", "make ARCH=x86_64 WERROR=1 boot-smoke BOOT_MAX_S=30", d, path, 600, escanear=False)
         if oka:
-            I.paso(comp, "boot-smoke aarch64", "make ARCH=aarch64 boot-smoke BOOT_MAX_S=30", d, path, 600, escanear=False)
+            I.paso(comp, "boot-smoke aarch64", "make ARCH=aarch64 WERROR=1 boot-smoke BOOT_MAX_S=30", d, path, 600, escanear=False)
         if not a.completo:
             continue
-        I.paso(comp, "make ci (pruebas con ASan/UBSan, -Werror, auditoria)", "make ci", d, path, 4 * 3600, escanear=False)
+        I.paso(comp, "make ci (pruebas con ASan/UBSan, -Werror, auditoria)", "make ci WERROR=1", d, path, 4 * 3600, escanear=False)
         if comp == "sistema":                                 # las pruebas en QEMU de GitHub, con la imagen del compilador de GitHub
             if oka:
                 I.paso(comp, "prueba_aarch64 (ordenes por la consola serie)", "python3 tools/prueba_aarch64.py --sin-compilar", d, path, 1800, escanear=False)
@@ -164,7 +171,7 @@ def main():
                            "fault-check", "soak-check"):
                     I.paso(comp, t, f"make ARCH=x86_64 {t}", d, path, 3600, escanear=False)
             if a.clang:
-                I.paso("clang", "make ci con clang (lo mas parecido a macOS)", "make ci HOST_CC=clang HOST_CXX=clang++", d, None, 4 * 3600, escanear=False)
+                I.paso("clang", "make ci con clang (lo mas parecido a macOS)", "make ci WERROR=1 HOST_CC=clang HOST_CXX=clang++", d, None, 4 * 3600, escanear=False)
     return I.cierra()
 
 

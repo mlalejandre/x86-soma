@@ -6,6 +6,14 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_933_COPIAS_QUIETAS -->
+### github_check ya no recompila todo en cada ejecución (933)
+- `size-check` y `boot-smoke` iban sin `WERROR=1`, cambiaban las opciones guardadas (`build/<arch>/.cflags`) y la vez siguiente
+  cada compilador recompilaba x86_64 y aarch64 enteros (~26 de los ~40 min). Ahora sin cambios cada compilación tarda segundos.
+  Y sus copias del árbol se ponen al día por contenido, no por fecha (un clon nuevo o un cambio de rama no lo recompila todo).
+  Fuera de él, `make test`, `make test-rapido` y `make ci` ya no tocan esas opciones: el `make WERROR=1` siguiente, de 2 min a 5 s.
+  Prueba: `test_copias_933`. Detalle: `docs/PARCHE_933_COPIAS_QUIETAS.md`.
+
 <!-- SOMA_932_RECIENTES -->
 ### Recientes en el cuadro de abrir y guardar (932)
 - El primer sitio del cuadro común enseña lo último abierto o guardado con él, en cualquier aplicación (solo lo que esa

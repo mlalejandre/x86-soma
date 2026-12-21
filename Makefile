@@ -673,9 +673,23 @@ all: $(BUILD)/soma.iso
 CFLAGS += -MMD -MP
 KDEPS = $(BUILD)/.cflags
 SOMA_KFLAGS := $(CC) $(CFLAGS) $(UACPI_DEFS)
+# SOMA_933_COPIAS_QUIETAS: solo se apuntan si lo pedido puede compilar el nucleo. `make test`, `make test-rapido` y `make ci`
+# (las pruebas del anfitrion, con sus propias opciones en build/tests/) las reescribian sin WERROR=1 y el `make WERROR=1` siguiente
+# recompilaba el nucleo entero (unos 2 min) sin que hubiera cambiado nada. `make test` llama a otros make (pruebas-lcm,
+# pruebas-discos, fuzz-archivos...) que tampoco tocan el nucleo: heredan SOMA_SOLO_ANFITRION por el entorno.
+SOMA_SIN_NUCLEO := test test-rapido ci
+ifeq ($(MAKELEVEL),0)
+ifneq ($(MAKECMDGOALS),)
+ifeq ($(filter-out $(SOMA_SIN_NUCLEO),$(MAKECMDGOALS)),)
+export SOMA_SOLO_ANFITRION := 1
+endif
+endif
+endif
+ifeq ($(SOMA_SOLO_ANFITRION),)
 ifneq ($(strip $(SOMA_KFLAGS)),$(strip $(file < $(BUILD)/.cflags)))
 $(shell mkdir -p $(BUILD))
 $(file > $(BUILD)/.cflags,$(SOMA_KFLAGS))
+endif
 endif
 $(BUILD)/.cflags: | $(BUILD)
 	@touch $@
@@ -1580,6 +1594,7 @@ test:
 	@echo "[prueba] test_grabadora_930"; python3 tests/test_grabadora_930.py   # SOMA_930_GRABADORA: la Grabadora con el cuadro comun, y el cuadro se mueve
 	@echo "[prueba] test_consolas_931"; python3 tests/test_consolas_931.py   # SOMA_931_CONSOLAS_COMPLETA: el juego a pantalla completa
 	@echo "[prueba] test_selector_932"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_selector_932.c -o build/tests/test_selector_932 && ./build/tests/test_selector_932   # SOMA_932_RECIENTES: la lista de Recientes del cuadro
+	@echo "[prueba] test_copias_933"; python3 tests/test_copias_933.py   # SOMA_933_COPIAS_QUIETAS: github_check, las copias por contenido
 	@echo "[prueba] test_hz_catalogo_472"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_hz_catalogo_472.c -o build/tests/test_hz_catalogo_472 && ./build/tests/test_hz_catalogo_472 && python3 tests/test_hz_catalogo_472.py   # SOMA_472_HZ_CAMPO: busqueda del campo y catalogo frente al escritorio y la shell
 	@echo "[prueba] test_hz_frases_485"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_hz_frases_485.c -o build/tests/test_hz_frases_485 && ./build/tests/test_hz_frases_485   # SOMA_485_HZ_FRASES: frases que nombran una aplicacion
 	@echo "[prueba] test_hz_columnas_476"; $(HOST_CC) $(TEST_CFLAGS) -O1 tests/test_hz_columnas_476.c -o build/tests/test_hz_columnas_476 && ./build/tests/test_hz_columnas_476   # SOMA_476_HZ_COLUMNAS: geometria de las columnas
@@ -1654,15 +1669,17 @@ ci:
 # SOMA_689_CI: lo mismo que el trabajo «Compilar y arrancar (x86_64)» de GitHub (.github/workflows/ci.yml), con una orden.
 # make test no arranca el sistema: lo que solo se ve en QEMU (como fault-check, que usa la Terminal de verdad) se comprueba aqui.
 .PHONY: ci-nucleo
+# SOMA_933_COPIAS_QUIETAS: todos los pasos con WERROR=1 (sin el, size-check y boot-smoke recompilaban el nucleo sin -Werror y el
+# siguiente make WERROR=1 otra vez)
 ci-nucleo:
 	$(MAKE) ARCH=x86_64 WERROR=1
-	$(MAKE) ARCH=x86_64 size-check SIZE_FALLAR=90
-	$(MAKE) ARCH=x86_64 boot-smoke BOOT_MAX_S=30
-	$(MAKE) ARCH=x86_64 cpu-matrix
-	$(MAKE) ARCH=x86_64 sbx-check
-	$(MAKE) ARCH=x86_64 idle-check
-	$(MAKE) ARCH=x86_64 fault-check
-	$(MAKE) ARCH=x86_64 soak-check
+	$(MAKE) ARCH=x86_64 WERROR=1 size-check SIZE_FALLAR=90
+	$(MAKE) ARCH=x86_64 WERROR=1 boot-smoke BOOT_MAX_S=30
+	$(MAKE) ARCH=x86_64 WERROR=1 cpu-matrix
+	$(MAKE) ARCH=x86_64 WERROR=1 sbx-check
+	$(MAKE) ARCH=x86_64 WERROR=1 idle-check
+	$(MAKE) ARCH=x86_64 WERROR=1 fault-check
+	$(MAKE) ARCH=x86_64 WERROR=1 soak-check
 
 # SOMA_759_BANCO_SNES: cuanto cuesta un cuadro de la Super Nintendo y cada modo de imagen, con el codigo compilado como en el proceso
 # de la partida (emusvc: -O2 -mgeneral-regs-only, sin SSE). make banco-emu [BANCO_ROM=juego.sfc] [BANCO_N=600]. No cuenta como

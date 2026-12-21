@@ -74,7 +74,7 @@ python3 construyeimagen.py    # imagen del pendrive (o --carpeta para imagen/)
 make test                     # todas las pruebas del anfitrión (ASan/UBSan)
 make test-rapido              # en paralelo y con caché
 make ci                       # lo que hace la CI: make test STRICT=1 + tools/audit.py --strict
-make boot-smoke size-check cpu-matrix sbx-check sbx-check-np idle-check fault-check soak-check   # arranques en QEMU (sbx-check-np: 4 nucleos, 880)
+make WERROR=1 boot-smoke size-check cpu-matrix sbx-check sbx-check-np idle-check fault-check soak-check   # arranques en QEMU (sbx-check-np: 4 nucleos, 880)
 make perf-check              # reposo de la CPU, despertares/s y memoria por aplicacion (tools/perfil_reposo.py, 539)
 make pixeles-ref; make pixeles-check   # antes y despues de un cambio: ni un pixel distinto (tools/pixeles_iguales.py, 544)
 ```
