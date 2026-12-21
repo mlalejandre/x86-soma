@@ -246,7 +246,7 @@ def main():
     try:
         with open(man_p) as f:
             man = json.load(f)
-        if os.path.exists(bin_p) and all(huella(d) == h for d, h in man['deps'].items()):
+        if os.path.exists(bin_p) and os.path.getsize(bin_p) > 0 and all(huella(d) == h for d, h in man['deps'].items()):   # SOMA_936: uno vacio no vale
             tmp = salida + '.cache.%d' % os.getpid()
             shutil.copyfile(bin_p, tmp)
             os.chmod(tmp, 0o755)
@@ -256,16 +256,30 @@ def main():
         pass
     deps = dependencias(real, args)
     antes = {d: huella(d) for d in deps} if deps else None
-    rc = por_objetos(real, args, salida) if not os.environ.get('SOMA_SIN_OBJETOS') else None   # SOMA_919_OBJETOS
+    # SOMA_936_CACHE_ATOMICA: se compila a una salida propia y se pone en su sitio de una vez. Varias pruebas en paralelo hacen el
+    # mismo ejecutable (las cuatro de video, build/tests/vplay252/vplay_host): escribiendo las dos en la misma ruta, una copiaba a la
+    # cache el archivo que la otra acababa de vaciar, y ese ejecutable vacio se servia desde entonces en cada ejecucion.
+    propia = salida + '.cc.%d' % os.getpid()
+    args2 = list(args)
+    args2[args2.index('-o') + 1] = propia
+    rc = por_objetos(real, args2, propia) if not os.environ.get('SOMA_SIN_OBJETOS') else None   # SOMA_919_OBJETOS
     if rc is None:
-        rc = subprocess.run([real] + args).returncode
-    if rc or not deps or not os.path.exists(salida):
+        rc = subprocess.run([real] + args2).returncode
+    if os.path.exists(propia):
+        if rc or os.path.getsize(propia) == 0:
+            os.remove(propia)
+        else:
+            os.replace(propia, salida)
+    if rc or not deps or not os.path.exists(salida) or os.path.getsize(salida) == 0:
         return rc
     # si algo cambio mientras compilaba, no se guarda
     if any(huella(d) != h for d, h in antes.items()):
         return 0
     tmp = bin_p + '.%d' % os.getpid()
     shutil.copyfile(salida, tmp)
+    if os.path.getsize(tmp) == 0:                     # SOMA_936: nunca se guarda uno vacio
+        os.remove(tmp)
+        return 0
     os.replace(tmp, bin_p)
     tmpm = man_p + '.%d' % os.getpid()
     with open(tmpm, 'w') as f:

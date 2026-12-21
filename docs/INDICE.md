@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-749 documentos.
+750 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 936 | [la cache de las pruebas no sirve ejecutables vacíos (SOMA_936_CACHE_ATOMICA)](PARCHE_936_CACHE_ATOMICA.md) |
 | 935 | [los comentarios también en ODT (SOMA_935_ODT_COMENTARIOS)](PARCHE_935_ODT_COMENTARIOS.md) |
 | 934 | [comentarios en el Procesador de textos (SOMA_934_COMENTARIOS)](PARCHE_934_COMENTARIOS.md) |
 | 933 | [github_check ya no recompila todo en cada ejecución (SOMA_933_COPIAS_QUIETAS)](PARCHE_933_COPIAS_QUIETAS.md) |

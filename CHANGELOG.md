@@ -6,6 +6,13 @@ Primera versión que se publica como **pre-beta**: el sistema es usable a diario
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
 servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_339_GITHUB -->
+<!-- SOMA_936_CACHE_ATOMICA -->
+### La cache de las pruebas no sirve ejecutables vacios (936)
+- Las cuatro pruebas de vídeo hacen el mismo ejecutable; en paralelo, `tools/cc_cache.py` podía guardar uno vacío (el que la otra
+  acababa de vaciar al enlazar) y servirlo desde entonces: «Exec format error» en cada `make test-rapido`. Ahora se compila a una
+  salida propia que se pone en su sitio de una vez, y una salida vacía ni se guarda ni se sirve. Prueba: `test_cc_atomica_936`.
+  Detalle: `docs/PARCHE_936_CACHE_ATOMICA.md`.
+
 <!-- SOMA_935_ODT_COMENTARIOS -->
 ### Los comentarios también en ODT (935)
 - Los del Procesador de textos (934) se guardan y se leen en `.odt` como LibreOffice: `office:annotation` (autor, fecha y texto)
