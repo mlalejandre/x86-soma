@@ -7,8 +7,9 @@ corre en orden y se para en su primer fallo, como make. Las compilaciones pasan 
 no se recompila. Lo que falla en paralelo se repite despues SOLO, para separar un fallo de verdad de un choque entre pruebas
 (puertos, archivos temporales).
 
-    python3 tools/pruebas_rapidas.py [-j N] [--sin-cache] [--filtro texto] [--lista]
+    python3 tools/pruebas_rapidas.py [-j N] [--sin-cache] [--filtro texto] [--cambios [REF]] [--lista]
     make test-rapido
+    make comprueba        (SOMA_946_COMPRUEBA_CAMBIOS: compila y pasa solo las pruebas que el cambio puede romper)
 
 SOMA_939_CI_RAPIDA: es tambien lo que pasa GitHub (make ci-rapido, con STRICT=1). De cada fallo de verdad imprime el final de su
 registro y, en GitHub Actions, una anotacion «::error» con la prueba y su primera linea de error: el resumen de la ejecucion (que
@@ -90,12 +91,21 @@ def main():
     ap.add_argument('--sin-cache', action='store_true')
     ap.add_argument('--filtro', default='')
     ap.add_argument('--lista', action='store_true')
+    ap.add_argument('--cambios', nargs='?', const='HEAD', default='', metavar='REF', help='solo las que puede romper lo cambiado desde REF (HEAD)')   # SOMA_946_COMPRUEBA_CAMBIOS
     ap.add_argument('vars', nargs='*', help='variables de make: STRICT=1 HOST_CC=clang (como en make ci)')
     o = ap.parse_args()
     VARS[:] = [v for v in o.vars if "=" in v]
     grupos = agrupa(receta())
     if o.filtro:
         grupos = [g for g in grupos if any(o.filtro in l for l in g)]
+    if o.cambios:                                            # SOMA_946_COMPRUEBA_CAMBIOS
+        sys.path.insert(0, os.path.join(RAIZ, 'tools'))
+        import prueba_cambios
+        archivos, todos = prueba_cambios.cambiados(o.cambios), len(grupos)
+        grupos = [g for g, _ in prueba_cambios.elige(grupos, archivos, o.cambios)]
+        print('cambios desde %s: %d archivos; %d de %d grupos de pruebas afectados (los que recorren todo el arbol, con make test-rapido)' %
+              (o.cambios, len(archivos), len(grupos), todos), flush=True)
+        if not grupos: return 0
     if o.lista:
         for g in grupos:
             print('%-40s %d ordenes' % (nombre_de(g), len(g)))

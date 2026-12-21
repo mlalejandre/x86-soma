@@ -678,7 +678,7 @@ SOMA_KFLAGS := $(CC) $(CFLAGS) $(UACPI_DEFS)
 # (las pruebas del anfitrion, con sus propias opciones en build/tests/) las reescribian sin WERROR=1 y el `make WERROR=1` siguiente
 # recompilaba el nucleo entero (unos 2 min) sin que hubiera cambiado nada. `make test` llama a otros make (pruebas-lcm,
 # pruebas-discos, fuzz-archivos...) que tampoco tocan el nucleo: heredan SOMA_SOLO_ANFITRION por el entorno.
-SOMA_SIN_NUCLEO := test test-rapido ci
+SOMA_SIN_NUCLEO := test test-rapido comprueba ci
 ifeq ($(MAKELEVEL),0)
 ifneq ($(MAKECMDGOALS),)
 ifeq ($(filter-out $(SOMA_SIN_NUCLEO),$(MAKECMDGOALS)),)
@@ -948,6 +948,16 @@ fuzz-hw:
 test-rapido:
 	python3 tools/pruebas_rapidas.py $(RAPIDO)
 
+# SOMA_946_COMPRUEBA_CAMBIOS: para cada vuelta mientras se hace un parche: el nucleo x86_64 (con avisos como errores), la auditoria y
+# solo las pruebas que lo cambiado puede romper. DESDE=origin/main mira todo lo que falta por publicar. Antes de entregar,
+# tools/github_check.py como siempre.
+DESDE ?= HEAD
+.PHONY: comprueba
+comprueba:
+	env -u SOMA_SOLO_ANFITRION $(MAKE) ARCH=x86_64 WERROR=1
+	python3 tools/pruebas_rapidas.py --cambios $(DESDE)
+	python3 tools/audit.py --strict
+
 # SOMA_374_PRUEBAS_RAPIDAS: compila la imagen aarch64 (QEMU virt), la arranca y le escribe ordenes por la consola serie
 test-aarch64:
 	python3 tools/prueba_aarch64.py
@@ -1176,6 +1186,7 @@ test:
 	@echo "[prueba] test_kpti_940"; $(HOST_CC) $(TEST_CFLAGS) -DVMM_HOST_TEST tests/test_kpti_940.c tests/stubs_common.c src/arch/x86_64/vmm.c -o build/tests/test_kpti_940 && ./build/tests/test_kpti_940 && python3 tests/test_kpti_940.py   # SOMA_940_KPTI: el par de PML4 de cada proceso y los caminos de entrada y salida del nucleo
 	python3 tests/test_picos_barra_944.py   # SOMA_944_PICOS_BARRA: las curvas de fuera de la barra tambien con la barra guardada
 	@echo "[prueba] test_docks_suaves_945"; $(HOST_CC) $(TEST_CFLAGS) tests/test_docks_suaves_945.c -o build/tests/test_docks_suaves_945 && ./build/tests/test_docks_suaves_945 && python3 tests/test_docks_suaves_945.py   # SOMA_945_DOCKS_SUAVES: la barra y el dock salen sin saltos y cuando se les llama
+	python3 tests/test_comprueba_cambios_946.py   # SOMA_946_COMPRUEBA_CAMBIOS: make comprueba elige las pruebas que un cambio puede romper
 	@echo "[prueba] test_github_verde_937"; python3 tests/test_github_verde_937.py   # SOMA_937_GITHUB_VERDE: gcc 15 en las pruebas (pruebas_sintaxis), 7z con clave ASCII, 916 dice por que falla
 	@echo "[prueba] test_brcm"; if $(HOST_CC) $(TEST_CFLAGS) tests/test_brcm.c src/core/brcm_proto.c src/net/dhcp_proto.c -o build/tests/test_brcm; then ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_brcm; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_brcm: no compila en este equipo ($(HOST_SO) $(HOST_MACHINE)); solo se exige en Linux x86_64: SE OMITE"; fi   # SOMA_267_DISCOS
 	@echo "[prueba] test_png"; if $(HOST_CC) $(TEST_CFLAGS) tests/test_png.c src/core/png_enc.c -o build/tests/test_png; then ASAN_OPTIONS=detect_leaks=0 ./build/tests/test_png; elif [ -n "$(HOST_REF)" ]; then exit 1; else echo "== test_png: no compila en este equipo ($(HOST_SO) $(HOST_MACHINE)); solo se exige en Linux x86_64: SE OMITE"; fi   # SOMA_267_DISCOS

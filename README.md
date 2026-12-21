@@ -940,6 +940,7 @@ Las pestañas cerradas en modo privado ya no se pueden reabrir después de salir
 Entrar en modo privado con poca memoria ya no borra las cookies normales (943); ver `docs/PARCHE_943_PRIVADO_SEGURO.md`.  <!-- SOMA_943_PRIVADO_SEGURO -->
 Las curvas de abajo del botón de SOMA y de la barra del reloj ya no aparecen y desaparecen (944); ver `docs/PARCHE_944_PICOS_BARRA.md`.  <!-- SOMA_944_PICOS_BARRA -->
 La barra y el dock escondidos salen sin saltos y solo cuando se les llama desde el borde (945); ver `docs/PARCHE_945_DOCKS_SUAVES.md`.  <!-- SOMA_945_DOCKS_SUAVES -->
+`make comprueba` pasa en segundos solo las pruebas que un cambio puede romper (946); ver `docs/PARCHE_946_COMPRUEBA_CAMBIOS.md`.  <!-- SOMA_946_COMPRUEBA_CAMBIOS -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->
