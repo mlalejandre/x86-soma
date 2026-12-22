@@ -19,7 +19,7 @@ void __asan_handle_no_return(void);
 struct pjmp { struct pjmp *up; void *jb[5]; };
 struct tok { int type; char op[5]; jstr *str; f64 num; int nl; const char *start; int line; int kw; int big; };
 enum { TK_EOF = 0, TK_NUM, TK_STR, TK_TPL, TK_ID, TK_PUNCT, TK_REGEX };
-struct jfc { struct jfc *up; struct jfi *fi; int is_arrow; };
+struct jfc { struct jfc *up; struct jfi *fi; int is_arrow; int *top; };   /* top: el contador (bcap) del cuerpo de la funcion; otro distinto = dentro de un bloque */
 struct ps {
     struct jrt *rt; const char *s, *e, *cur; struct tok tok; int line; int prev_regex_ok;
     struct jfc *fc; struct pjmp *jmp; int *bcap; int no_in; int in_async; int in_gen; int in_fn; int nfunc; int strict;
@@ -195,6 +195,10 @@ static void lex(struct ps *p)
     }
     if (wu_isdigit(c) || (c == '.' && wu_isdigit((unsigned char)p->cur[1]))) {
         const char *s = p->cur; t->type = TK_NUM; p->prev_regex_ok = 0;
+        if (c == '0' && !p->strict && p->cur + 1 < p->e && p->cur[1] >= '0' && p->cur[1] <= '7') {   /* SOMA_968: 010 vale 8 fuera del modo estricto */
+            const char *q = p->cur + 1; uint32_t v = 0; while (q < p->e && *q >= '0' && *q <= '7') v = v * 8 + (uint32_t)(*q++ - '0');
+            if (q >= p->e || !(wu_isdigit(*q) || *q == '.')) { p->cur = q; t->type = TK_NUM; t->num = f64_from_i32((int32_t)v); p->prev_regex_ok = 0; return; }
+        }
         if (c == '0' && (p->cur[1] == 'x' || p->cur[1] == 'X' || p->cur[1] == 'o' || p->cur[1] == 'O' || p->cur[1] == 'b' || p->cur[1] == 'B')) {
             int base = (p->cur[1] | 32) == 'x' ? 16 : (p->cur[1] | 32) == 'o' ? 8 : 2; p->cur += 2; f64 v = 0; f64 fb = f64_from_i32(base);
             while (p->cur < p->e) { int d = *p->cur == '_' ? -2 : hexd(*p->cur); if (d == -2) { p->cur++; continue; } if (d < 0 || d >= base) break; v = f64_add(f64_mul(v, fb), f64_from_i32(d)); p->cur++; }
@@ -371,13 +375,15 @@ static struct jn *parse_template(struct ps *p, jstr *raw)
     struct jn *n = mk(p, N_TPL); struct jn *tail = 0, *etail = 0;
     const char *s = raw->d, *e = raw->d + raw->len; struct wb cur = {0};
     struct jn *strs = 0, *exprs = 0; (void)tail;
-    struct ps save_ps = *p;
+    struct ps save_ps = *p; const char *ini = s; int con_barra = 0;   /* SOMA_968: el texto sin interpretar de cada trozo (strings.raw) */
     while (s < e) {
         if (*s == '\\') {
+            if (!con_barra) con_barra = 1;
             struct ps tmp = *p; tmp.cur = s + 1; tmp.e = e; read_escape(&tmp, &cur); s = tmp.cur; continue;
         }
         if (*s == '$' && s + 1 < e && s[1] == '{') {
             struct jn *sn = mk(p, N_STR); sn->str = mkstr(p, cur.p ? cur.p : "", cur.len); wb_clear(&cur);
+            if (con_barra) { sn->p = mkstr(p, ini, (uint32_t)(s - ini)); con_barra = 0; }
             if (!strs) strs = sn; else { struct jn *q = strs; while (q->next) q = q->next; q->next = sn; }
             s += 2; const char *st = s;
             s = tpl_fin_expr(s, e);                                    /* SOMA_523_NAVEGADOR */
@@ -389,10 +395,11 @@ static struct jn *parse_template(struct ps *p, jstr *raw)
             if (p->tok.type != TK_EOF) perr(p, "plantilla invalida");
             p->cur = ocur; p->e = oe; p->s = os; p->line = oline; restore(p, &ls); p->prev_start = ops; p->prev2_start = ops2; p->prev_end = ope;
             if (!exprs) exprs = ex; else etail->next = ex; etail = ex;
-            s++;
+            s++; ini = s;
         } else wb_addc(&cur, *s++);
     }
     struct jn *sn = mk(p, N_STR); sn->str = mkstr(p, cur.p ? cur.p : "", cur.len); wb_free(&cur);
+    if (con_barra) sn->p = mkstr(p, ini, (uint32_t)(e - ini));
     if (!strs) strs = sn; else { struct jn *q = strs; while (q->next) q = q->next; q->next = sn; }
     n->a = strs; n->b = exprs; (void)save_ps; return n;
 }
@@ -437,6 +444,13 @@ static struct jn *parse_array_lit_in(struct ps *p)
 }
 static struct jn *parse_object_lit_in(struct ps *p);
 static struct jn *parse_object_lit(struct ps *p) { int sn = p->no_in; p->no_in = 0; struct jn *r = parse_object_lit_in(p); p->no_in = sn; return r; }   /* SOMA_188 */
+/* SOMA_968_NOMBRES: una funcion o clase sin nombre toma el de la variable o la propiedad donde se guarda (React, los registros de error y
+ * las trazas lo usan). Va aparte de str: str ademas crea la variable con su nombre dentro de la funcion. */
+static void pon_nombre(struct jn *v, jstr *nom)
+{
+    if (!v || !nom || v->str || (v->fl & NF_PAREN)) return;
+    if ((v->t == N_FUNC || v->t == N_CLASS) && v->p && !((struct jfi *)v->p)->name) ((struct jfi *)v->p)->name = nom;
+}
 static struct jn *parse_object_lit_in(struct ps *p)
 {
     struct jn *n = mk(p, N_OBJECT), *tail = 0; expectp(p, "{");
@@ -453,11 +467,11 @@ static struct jn *parse_object_lit_in(struct ps *p)
         if (computed) fl |= NF_COMPUTED;
         if (isp(p, "(")) { struct jn *f = parse_function(p, NF_METHOD | (is_async ? NF_ASYNC : 0) | (is_gen ? NF_GEN : 0), 0); if (pr->a->t == N_STR && !computed) f->str = pr->a->str; pr->b = f; fl |= NF_METHOD; }
         else if (fl & (NF_GETTER | NF_SETTER)) perr(p, "accessor invalido");
-        else if (eatp(p, ":")) pr->b = parse_assign(p);
+        else if (eatp(p, ":")) { pr->b = parse_assign(p); if (!computed) pon_nombre(pr->b, pr->a->str); }
         else {
             if (pr->a->t != N_STR || computed) perr(p, "se esperaba ':'");
             struct jn *id = mk(p, N_IDENT); id->str = pr->a->str; pr->b = id; fl |= NF_SHORT;
-            if (isp(p, "=")) { next(p); struct jn *as = mk(p, N_ASSIGN); as->op = 0; as->a = id; as->b = parse_assign(p); pr->b = as; }
+            if (isp(p, "=")) { next(p); struct jn *as = mk(p, N_ASSIGN); as->op = 0; as->a = id; as->b = parse_assign(p); pon_nombre(as->b, id->str); pr->b = as; }
         }
         pr->fl = (uint16_t)fl;
     add:
@@ -474,22 +488,22 @@ static struct jn *parse_binding(struct ps *p)
 }
 static struct jn *parse_params(struct ps *p, int *count)
 {
-    struct jn *head = 0, *tail = 0; int n = 0; expectp(p, "(");
+    struct jn *head = 0, *tail = 0; int n = 0, fin = 0; expectp(p, "(");
     while (!isp(p, ")")) {
         struct jn *prm;
         if (eatp(p, "...")) { prm = mk(p, N_SPREAD); prm->a = parse_binding(p); }
         else {
             prm = parse_binding(p);
-            if (isp(p, "=")) { next(p); struct jn *as = mk(p, N_ASSIGN); as->a = prm; as->b = parse_assign(p); prm = as; }
+            if (isp(p, "=")) { next(p); struct jn *as = mk(p, N_ASSIGN); as->a = prm; as->b = parse_assign(p); if (prm->t == N_IDENT) pon_nombre(as->b, prm->str); prm = as; }
         }
-        if (!head) head = prm; else tail->next = prm; tail = prm; n++;
+        if (!head) head = prm; else tail->next = prm; tail = prm; if (!fin && prm->t != N_ASSIGN && prm->t != N_SPREAD) n++; else fin = 1;   /* SOMA_968: length cuenta hasta el primero con valor por defecto */
         if (!eatp(p, ",")) break;
     }
     expectp(p, ")"); *count = n; return head;
 }
 static void begin_fn(struct ps *p, struct jfc *fc, struct jfi *fi, int arrow)
 {
-    fc->up = p->fc; fc->fi = fi; fc->is_arrow = arrow;
+    fc->up = p->fc; fc->top = 0; fc->fi = fi; fc->is_arrow = arrow;
     if (p->fc) p->fc->fi->has_closure = 1;
     p->fc = fc; p->nfunc++;
 }
@@ -521,7 +535,7 @@ static struct jn *parse_function(struct ps *p, int flags, int is_decl)
     struct jfc fc; begin_fn(p, &fc, fi, 0);
     int save_async = p->in_async; p->in_async = (flags & NF_ASYNC) != 0; int save_inf = p->in_fn; p->in_fn = 1; int save_gen = p->in_gen; p->in_gen = (f->fl & NF_GEN) != 0;
     int cnt = 0; f->a = parse_params(p, &cnt); fi->nparams = cnt; declare_params(p, f->a);
-    int *sb = p->bcap; int lcap = 0; p->bcap = &lcap; int save_strict = p->strict;
+    int *sb = p->bcap; int lcap = 0; p->bcap = fc.top = &lcap; int save_strict = p->strict;
     f->b = parse_fn_body(p); fi->strict = p->strict; p->strict = save_strict;
     fi->srclen = (uint32_t)((p->prev_end > src0 ? p->prev_end : p->cur) - src0); fi->ncap += lcap;
     p->bcap = sb; p->in_async = save_async; p->in_fn = save_inf; p->in_gen = save_gen; p->fc = fc.up;
@@ -531,7 +545,7 @@ static struct jn *make_arrow(struct ps *p, struct jn *params, int cnt, int flags
 {
     struct jn *f = mk(p, N_FUNC); f->fl = (uint16_t)(flags | NF_ARROW); f->a = params; f->p = fi; fi->nparams = cnt; fi->src = src0;
     declare_params(p, params);
-    int save_async = p->in_async; p->in_async = (flags & NF_ASYNC) != 0; int save_gen = p->in_gen; p->in_gen = 0; int *sb = p->bcap; int lcap = 0; p->bcap = &lcap;
+    int save_async = p->in_async; p->in_async = (flags & NF_ASYNC) != 0; int save_gen = p->in_gen; p->in_gen = 0; int *sb = p->bcap; int lcap = 0; p->bcap = fc->top = &lcap;
     if (isp(p, "{")) { int ss = p->strict; f->b = parse_fn_body(p); fi->strict = p->strict; p->strict = ss; }
     else { f->fl |= NF_EXPRBODY; int sn = p->no_in; f->b = parse_assign(p); p->no_in = sn; }
     fi->srclen = (uint32_t)((p->prev_end > src0 ? p->prev_end : p->cur) - src0); fi->ncap += lcap;
@@ -554,7 +568,7 @@ static struct jn *parse_class(struct ps *p, int is_decl)
             struct jfi *fi = (struct jfi *)pal(p, sizeof *fi); f->p = fi; fi->src = p->tok.start;
             struct jfc fc; begin_fn(p, &fc, fi, 0);
             int sa = p->in_async, sf = p->in_fn, sg = p->in_gen; p->in_async = 0; p->in_fn = 1; p->in_gen = 0;
-            int *sb = p->bcap; int lcap = 0; p->bcap = &lcap;
+            int *sb = p->bcap; int lcap = 0; p->bcap = fc.top = &lcap;
             f->b = parse_fn_body(p);
             fi->srclen = (uint32_t)(p->cur - fi->src); fi->ncap += lcap;
             p->bcap = sb; p->in_async = sa; p->in_fn = sf; p->in_gen = sg; p->fc = fc.up;
@@ -573,7 +587,7 @@ static struct jn *parse_class(struct ps *p, int is_decl)
         } else {
             fl |= NF_FIELD; if (eatp(p, "=")) {
                 struct jfi *fi = (struct jfi *)pal(p, sizeof *fi); struct jfc fc; begin_fn(p, &fc, fi, 1);
-                m->b = parse_assign(p); p->fc = fc.up; m->c = (struct jn *)fi;
+                m->b = parse_assign(p); if (!computed) pon_nombre(m->b, m->a->str); p->fc = fc.up; m->c = (struct jn *)fi;
             }
             asi(p);
         }
@@ -788,7 +802,7 @@ static struct jn *parse_assign(struct ps *p)
     int code = assign_code(p);
     if (code >= 0) {
         if (!(l->t == N_IDENT || l->t == N_MEMBER || l->t == N_ARRAY || l->t == N_OBJECT)) perr(p, "destino de asignacion invalido");
-        struct jn *n = mk(p, N_ASSIGN); n->op = (uint8_t)code; n->a = l; next(p); n->b = parse_assign(p); return n;
+        struct jn *n = mk(p, N_ASSIGN); n->op = (uint8_t)code; n->a = l; next(p); n->b = parse_assign(p); if (l->t == N_IDENT) pon_nombre(n->b, l->str); return n;
     }
     return l;
 }
@@ -820,11 +834,18 @@ static struct jn *parse_var(struct ps *p, int kind, int need_init)
     do {
         struct jn *d = mk(p, N_DECL); d->a = parse_binding(p);
         collect_names(p, d->a, kind == 0);
-        if (eatp(p, "=")) d->b = parse_assign(p);
+        if (eatp(p, "=")) { d->b = parse_assign(p); if (d->a->t == N_IDENT) pon_nombre(d->b, d->a->str); }
         else if (need_init && !(isid(p, "of") || isid(p, "in")) && kind == 2 && d->a->t == N_IDENT) perr(p, "const requiere inicializador");
         if (!v->a) v->a = d; else tail->next = d; tail = d;
     } while (eatp(p, ","));
     return v;
+}
+/* SOMA_968: una funcion declarada dentro de un bloque es del bloque; solo fuera del modo estricto se ve tambien fuera (NF_SHORT: ver N_FUNCDECL) */
+static void decl_fn(struct ps *p, struct jn *n)
+{
+    int bloque = p->fc && p->fc->top && p->bcap != p->fc->top; note_lex(p); if (!n->str) return;
+    if (!bloque) { add_var(p, n->str); return; }
+    if (!p->strict && !(n->fl & (NF_ASYNC | NF_GEN))) { n->fl |= NF_SHORT; add_var(p, n->str); }
 }
 static struct jn *parse_stmt(struct ps *p)
 {
@@ -840,7 +861,7 @@ static struct jn *parse_stmt(struct ps *p)
             if (wu_streq(s, "var") || wu_streq(s, "const") || (wu_streq(s, "let"))) {
                 next(p); n = parse_var(p, s[0] == 'v' ? 0 : s[0] == 'l' ? 1 : 2, 1); asi(p); return n;
             }
-            if (wu_streq(s, "function")) { next(p); n = parse_function(p, 0, 1); n->t = N_FUNCDECL; note_lex(p); if (n->str) add_var(p, n->str), p->fc->fi->ncap += 0; return n; }
+            if (wu_streq(s, "function")) { next(p); n = parse_function(p, 0, 1); n->t = N_FUNCDECL; decl_fn(p, n); return n; }
             if (wu_streq(s, "class")) { next(p); return parse_class(p, 1); }
             if (wu_streq(s, "return")) {
                 next(p); n = mk(p, N_RETURN); if (!isp(p, ";") && !isp(p, "}") && p->tok.type != TK_EOF && !p->tok.nl) n->a = parse_expr(p); asi(p); return n;
@@ -848,6 +869,8 @@ static struct jn *parse_stmt(struct ps *p)
             if (wu_streq(s, "if")) {
                 next(p); n = mk(p, N_IF); expectp(p, "("); n->a = parse_expr(p); cierra_cabecera(p); n->b = parse_stmt(p);
                 if (eatid(p, "else")) n->c = parse_stmt(p);
+                if (!p->strict && n->b && n->b->t == N_FUNCDECL) n->b->fl |= NF_SHORT;
+                if (!p->strict && n->c && n->c->t == N_FUNCDECL) n->c->fl |= NF_SHORT;
                 return n;
             }
             if (wu_streq(s, "with")) { next(p); n = mk(p, N_WITH); expectp(p, "("); n->a = parse_expr(p); cierra_cabecera(p); n->b = parse_stmt(p); return n; }   /* SOMA_188 */
@@ -906,7 +929,7 @@ static struct jn *parse_stmt(struct ps *p)
         } else {
             if (wu_streq(s, "async")) {
                 struct lstate ls; save(p, &ls); next(p);
-                if (isid(p, "function") && !p->tok.nl) { next(p); n = parse_function(p, NF_ASYNC, 1); n->t = N_FUNCDECL; note_lex(p); if (n->str) add_var(p, n->str); return n; }
+                if (isid(p, "function") && !p->tok.nl) { next(p); n = parse_function(p, NF_ASYNC, 1); n->t = N_FUNCDECL; decl_fn(p, n); return n; }
                 restore(p, &ls);
             }
             /* etiqueta */
@@ -933,7 +956,7 @@ struct jn *js_parse(struct jrt *rt, const char *src, uint32_t len, int *err_line
     if (__builtin_setjmp(jb.jb)) { struct ps *q = vp; if (vel) *vel = q->err_line; if (vmsg) wu_copy(vmsg, q->err, vmax); return 0; }
     p->tok.type = TK_PUNCT; next(p);
     if (p->tok.type == TK_STR && p->tok.str && wu_streq(p->tok.str->d, "use strict")) p->strict = 1;
-    int cap = 0; p->bcap = &cap; struct jn *head = 0, *tail = 0;
+    int cap = 0; p->bcap = fc.top = &cap; struct jn *head = 0, *tail = 0;
     while (p->tok.type != TK_EOF) { struct jn *s = parse_stmt(p); if (!head) head = s; else tail->next = s; tail = s; }
     p->jmp = 0; prog->b = head; prog->ival = cap; fi->ncap += cap; fi->src = src; fi->srclen = len;
     return prog;

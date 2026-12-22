@@ -348,7 +348,7 @@ static jv ta_ctor(struct jrt *rt, jv thisv, jv *args, int argc, int kind)
     if (src->cls == JC_DVIEW) js_throw_err(rt, E_TYPE, "No se puede construir un array tipado a partir de un DataView");
     /* iterable o tipo array */
     jobj *items; uint32_t n;
-    jv itf = js_get_c(rt, a0, "@@iterator");
+    jv itf = js_get_c(rt, a0, "\377\376iterator");
     if (src->cls == JC_ARRAY) { items = src; }
     else if (js_is_callable(itf)) { struct cb_collect cc; cc.arr = js_arr_new(rt, 8); js_iterate(rt, a0, collect_cb, &cc); items = cc.arr; }
     else {
@@ -531,7 +531,7 @@ static jv ta_static(struct jrt *rt, jv thisv, jv *args, int argc, int magic)    
     if (fn.t != JT_UNDEF && !js_is_callable(fn)) js_throw_err(rt, E_TYPE, "La funcion de mapeo no es una funcion");
     jobj *items;
     if (src.t == JT_STR) { struct cb_collect cc; cc.arr = js_arr_new(rt, 8); js_iterate(rt, src, collect_cb, &cc); items = cc.arr; }
-    else if (src.t == JT_OBJ && js_is_callable(js_get_c(rt, src, "@@iterator"))) { struct cb_collect cc; cc.arr = js_arr_new(rt, 8); js_iterate(rt, src, collect_cb, &cc); items = cc.arr; }
+    else if (src.t == JT_OBJ && js_is_callable(js_get_c(rt, src, "\377\376iterator"))) { struct cb_collect cc; cc.arr = js_arr_new(rt, 8); js_iterate(rt, src, collect_cb, &cc); items = cc.arr; }
     else if (src.t == JT_OBJ) { int64_t ln = f64_to_i64(js_tonum(rt, js_get(rt, src, rt->s_length))); if (ln < 0) ln = 0; if (ln * TA_SZ[kind] > MAXBUF) js_throw_err(rt, E_RANGE, "Longitud no valida"); items = js_arr_new(rt, (uint32_t)ln); for (int64_t i = 0; i < ln; i++) js_arr_push(rt, items, js_getv(rt, src, jint(i))); }
     else js_throw_err(rt, E_TYPE, "el valor no es iterable");
     (void)thisv;
@@ -692,7 +692,7 @@ static const char B64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0
 static jv n_b64enc(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
     (void)thisv; (void)magic; const uint8_t *p; uint32_t n; bytes_arg(rt, ARG(0), &p, &n);
-    uint32_t ol = (n + 2) / 3 * 4; jstr *r = (jstr *)js_alloc(rt, (uint32_t)sizeof(jstr) + ol + 1); r->len = ol; uint32_t j = 0;
+    uint32_t ol = (n + 2) / 3 * 4; jstr *r = (jstr *)js_alloc(rt, (uint32_t)sizeof(jstr) + ol + 1); r->d = (char *)(r + 1); r->len = ol; uint32_t j = 0;
     for (uint32_t i = 0; i < n; i += 3) {
         uint32_t v = (uint32_t)p[i] << 16 | (i + 1 < n ? (uint32_t)p[i + 1] << 8 : 0) | (i + 2 < n ? p[i + 2] : 0u);
         r->d[j++] = B64[v >> 18 & 63]; r->d[j++] = B64[v >> 12 & 63]; r->d[j++] = i + 1 < n ? B64[v >> 6 & 63] : '='; r->d[j++] = i + 2 < n ? B64[v & 63] : '=';
@@ -747,9 +747,9 @@ void js_bin_init(struct jrt *rt)
     js_getter(rt, rt->p_abuf, "resizable", abuf_proto, 0, AB_RESIZABLE); js_getter(rt, rt->p_abuf, "detached", abuf_proto, 0, AB_DETACHED);
     js_method(rt, rt->p_abuf, "slice", abuf_proto, 2, AB_SLICE); js_method(rt, rt->p_abuf, "resize", abuf_proto, 1, AB_RESIZE);
     js_method(rt, rt->p_abuf, "transfer", abuf_proto, 0, AB_TRANSFER); js_method(rt, rt->p_abuf, "transferToFixedLength", abuf_proto, 0, AB_TRANSFERFIXED);
-    js_def(rt, rt->p_abuf, js_intern_c(rt, "@@toStringTag"), jstrv(js_intern_c(rt, "ArrayBuffer")), 0);
+    js_def(rt, rt->p_abuf, js_intern_c(rt, "\377\376toStringTag"), jstrv(js_intern_c(rt, "ArrayBuffer")), 0);
     js_getter(rt, rt->p_sabuf, "byteLength", abuf_proto, 0, AB_BYTELENGTH); js_method(rt, rt->p_sabuf, "slice", abuf_proto, 2, AB_SLICE);
-    js_def(rt, rt->p_sabuf, js_intern_c(rt, "@@toStringTag"), jstrv(js_intern_c(rt, "SharedArrayBuffer")), 0);
+    js_def(rt, rt->p_sabuf, js_intern_c(rt, "\377\376toStringTag"), jstrv(js_intern_c(rt, "SharedArrayBuffer")), 0);
     /* %TypedArray%.prototype */
     jobj *tp = js_obj_new(rt, rt->p_object); rt->p_typed = tp;
     static const struct { const char *n; int m; int a; } TM[] = {
@@ -761,8 +761,8 @@ void js_bin_init(struct jrt *rt)
         { "toString", T_TOSTRING, 0 }, { "toLocaleString", T_TOSTRING, 0 }, { 0, 0, 0 } };
     for (int i = 0; TM[i].n; i++) js_method(rt, tp, TM[i].n, ta_proto, TM[i].a, TM[i].m);
     js_getter(rt, tp, "buffer", ta_proto, 0, T_BUFFER); js_getter(rt, tp, "byteLength", ta_proto, 0, T_BYTELENGTH); js_getter(rt, tp, "byteOffset", ta_proto, 0, T_BYTEOFFSET);
-    js_getter(rt, tp, "length", ta_proto, 0, T_LENGTH); js_getter(rt, tp, "@@toStringTag", ta_proto, 0, T_TAG);
-    js_def(rt, tp, js_intern_c(rt, "@@iterator"), js_get_c(rt, jobjv(tp), "values"), 0);
+    js_getter(rt, tp, "length", ta_proto, 0, T_LENGTH); js_getter(rt, tp, "\377\376toStringTag", ta_proto, 0, T_TAG);
+    js_def(rt, tp, js_intern_c(rt, "\377\376iterator"), js_get_c(rt, jobjv(tp), "values"), 0);
     for (int k = 0; k < TA_N; k++) {
         jobj *pr = js_obj_new(rt, tp); rt->p_ta[k] = pr;
         jobj *c = bin_ctor(rt, TA_NAME[k], ta_ctor, 3, k, pr);
@@ -771,7 +771,7 @@ void js_bin_init(struct jrt *rt)
     }
     /* DataView */
     jobj *dp = js_obj_new(rt, rt->p_object); rt->p_dview = dp; bin_ctor(rt, "DataView", dv_ctor, 1, 0, dp);
-    js_getter(rt, dp, "buffer", dv_prop, 0, DV_BUFFER); js_getter(rt, dp, "byteLength", dv_prop, 0, DV_BYTELENGTH); js_getter(rt, dp, "byteOffset", dv_prop, 0, DV_BYTEOFFSET); js_getter(rt, dp, "@@toStringTag", dv_prop, 0, DV_TAG);
+    js_getter(rt, dp, "buffer", dv_prop, 0, DV_BUFFER); js_getter(rt, dp, "byteLength", dv_prop, 0, DV_BYTELENGTH); js_getter(rt, dp, "byteOffset", dv_prop, 0, DV_BYTEOFFSET); js_getter(rt, dp, "\377\376toStringTag", dv_prop, 0, DV_TAG);
     static const struct { const char *g, *s; int k; } DV[] = { { "getInt8", "setInt8", TA_I8 }, { "getUint8", "setUint8", TA_U8 }, { "getInt16", "setInt16", TA_I16 }, { "getUint16", "setUint16", TA_U16 },
         { "getInt32", "setInt32", TA_I32 }, { "getUint32", "setUint32", TA_U32 }, { "getFloat32", "setFloat32", TA_F32 }, { "getFloat64", "setFloat64", TA_F64 }, { 0, 0, 0 } };
     for (int i = 0; DV[i].g; i++) { js_method(rt, dp, DV[i].g, dv_get, 1, DV[i].k); js_method(rt, dp, DV[i].s, dv_set, 2, DV[i].k); }

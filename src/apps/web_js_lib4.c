@@ -181,7 +181,7 @@ static jv then_especie(struct jrt *rt, jv thisv, jobj *p, jv onf, jv onr, int *h
     jv C = js_get(rt, thisv, rt->s_constructor);
     if (IS_UNDEF(C)) return jundef();
     if (C.t != JT_OBJ) js_throw_err(rt, E_TYPE, "El constructor de la promesa no es un objeto");
-    jv S = js_get(rt, C, js_intern_c(rt, "@@species"));
+    jv S = js_get(rt, C, js_intern_c(rt, "\377\376species"));
     if (IS_NULLISH(S)) return jundef();
     if (S.t == JT_OBJ) { jv pr = js_get(rt, S, rt->s_prototype); if (pr.t == JT_OBJ && pr.u.o == rt->p_promise) return jundef(); }   /* Promise de siempre */
     if (!js_is_callable(S)) js_throw_err(rt, E_TYPE, "Symbol.species no es un constructor");
@@ -207,6 +207,12 @@ static jv promise_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     return jundef();
 }
 /* combinadores: estado en un array [resultados, pendientes, promesa, modo] */
+static jobj *error_varios(struct jrt *rt)                              /* SOMA_968: AggregateError */
+{
+    jobj *e = js_make_error(rt, E_ERROR, "All promises were rejected"); jv C = js_get_c(rt, jobjv(rt->global), "AggregateError"), p = C.t == JT_OBJ ? js_get(rt, C, rt->s_prototype) : jundef();
+    if (p.t == JT_OBJ) e->proto = p.u.o;
+    return e;
+}
 static jv combo_item(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
     jobj *self = rt->cur_native; jobj *st = self->el[0].u.o; uint32_t idx = (uint32_t)f64_to_i64(self->el[1].u.n); jobj *flag = self->el[2].u.o;
@@ -219,7 +225,7 @@ static jv combo_item(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     int rem = (int)f64_to_i64(st->el[1].u.n) - 1; st->el[1] = jint(rem);
     if (mode == P_ANY) {
         if (!magic) { js_promise_resolve(rt, rp, v); return jundef(); }
-        if (rem == 0) { jobj *e = js_make_error(rt, E_ERROR, "Todas las promesas fueron rechazadas"); js_def(rt, e, js_intern_c(rt, "errors"), jobjv(res), 0); js_promise_reject(rt, rp, jobjv(e)); }
+        if (rem == 0) { jobj *e = error_varios(rt); js_def(rt, e, js_intern_c(rt, "errors"), jobjv(res), 0); js_promise_reject(rt, rp, jobjv(e)); }
         return jundef();
     }
     if (mode == P_ALL && magic) { js_promise_reject(rt, rp, v); return jundef(); }
@@ -237,19 +243,30 @@ static int combo_cb(struct jrt *rt, jv item, void *ud)
     js_promise_then(rt, p, ok, bad);
     return 1;
 }
+/* SOMA_968: class P extends Promise {}: P.resolve(), P.all()... dan una P */
+static jobj *prom_de(struct jrt *rt, jv C, jobj *p)
+{
+    if (C.t == JT_OBJ && p->proto == rt->p_promise) { jv pr = js_get(rt, C, rt->s_prototype); if (pr.t == JT_OBJ && pr.u.o != rt->p_promise) for (jobj *q = pr.u.o; q; q = q->proto) if (q == rt->p_promise) { p->proto = pr.u.o; break; } }
+    return p;
+}
 static jv promise_static(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
     switch (magic) {
-    case P_RESOLVE: return jobjv(to_promise(rt, ARG(0)));
-    case P_REJECT: { jobj *p = js_promise_new(rt); js_promise_reject(rt, p, ARG(0)); return jobjv(p); }
+    case P_RESOLVE: {
+        jobj *q = to_promise(rt, ARG(0)); if (ARG(0).t != JT_OBJ || q != ARG(0).u.o) return jobjv(prom_de(rt, thisv, q));
+        jv pr = thisv.t == JT_OBJ ? js_get(rt, thisv, rt->s_prototype) : jundef(); if (pr.t != JT_OBJ || pr.u.o == q->proto) return jobjv(q);
+        jobj *p = prom_de(rt, thisv, js_promise_new(rt)); if (p->proto == rt->p_promise) return jobjv(q);
+        js_promise_resolve(rt, p, ARG(0)); return jobjv(p);
+    }
+    case P_REJECT: { jobj *p = js_promise_new(rt); js_promise_reject(rt, p, ARG(0)); return jobjv(prom_de(rt, thisv, p)); }
     case P_WITHRESOLVERS: { jobj *p = js_promise_new(rt); jv res, rej; make_resolvers(rt, p, &res, &rej); jobj *o = js_obj_new(rt, rt->p_object); js_set_c(rt, o, "promise", jobjv(p)); js_set_c(rt, o, "resolve", res); js_set_c(rt, o, "reject", rej); return jobjv(o); }
     default: {
-        jobj *rp = js_promise_new(rt); jobj *st = js_arr_new(rt, 4); js_arr_push(rt, st, jobjv(js_arr_new(rt, 4))); js_arr_push(rt, st, jint(1)); js_arr_push(rt, st, jobjv(rp)); js_arr_push(rt, st, jint(magic));
+        jobj *rp = prom_de(rt, thisv, js_promise_new(rt)); jobj *st = js_arr_new(rt, 4); js_arr_push(rt, st, jobjv(js_arr_new(rt, 4))); js_arr_push(rt, st, jint(1)); js_arr_push(rt, st, jobjv(rp)); js_arr_push(rt, st, jint(magic));
         struct comboctx c = { st, magic, 0 };
         js_iterate(rt, ARG(0), combo_cb, &c);
         int rem = (int)f64_to_i64(st->el[1].u.n) - 1; st->el[1] = jint(rem);
         if (rem == 0) {
-            if (magic == P_ANY) { jobj *e = js_make_error(rt, E_ERROR, "Todas las promesas fueron rechazadas"); js_def(rt, e, js_intern_c(rt, "errors"), st->el[0], 0); js_promise_reject(rt, rp, jobjv(e)); }
+            if (magic == P_ANY) { jobj *e = error_varios(rt); js_def(rt, e, js_intern_c(rt, "errors"), st->el[0], 0); js_promise_reject(rt, rp, jobjv(e)); }
             else if (magic != P_RACE) js_promise_resolve(rt, rp, st->el[0]);
         }
         return jobjv(rp);
@@ -297,19 +314,48 @@ static uint32_t key_hash(jv k)
     default: return k.t * 0x9E3779B1u;
     }
 }
+struct jhueco *js_map_mira(struct jrt *rt, jobj *m) { if (!m->u.map.cam) m->u.map.cam = (struct jhueco *)js_alloc(rt, (uint32_t)sizeof(struct jhueco)); return m->u.map.cam; }
+uint32_t js_map_sitio(struct jrt *rt, jobj *m, struct jhueco **c, uint32_t i)
+{
+    (void)rt;
+    while (*c && (*c)->sig) {
+        struct jhueco *h = *c; if (h->n == ~0u) i = 0;
+        else { uint32_t lo = 0, hi = h->n; while (lo < hi) { uint32_t k = (lo + hi) / 2; if (h->q[k] < i) lo = k + 1; else hi = k; } i -= lo; }
+        *c = h->sig;
+    }
+    uint32_t st = m->cls == JC_MAP ? 2 : 1, n = m->alen / st; while (i < n && m->el[i * st].t == JT_HUECO) i++;
+    return i;
+}
+static void map_junta(struct jrt *rt, jobj *m, uint32_t st)
+{
+    uint32_t n = m->alen / st, w = 0, k = 0; struct jhueco *c = m->u.map.cam; uint32_t *q = c ? (uint32_t *)js_alloc_atomic(rt, (m->u.map.huecos + 1) * 4u) : 0;
+    for (uint32_t i = 0; i < n; i++) {
+        if (m->el[i * st].t == JT_HUECO) { if (q) q[k++] = i; continue; }
+        if (w != i) { m->el[w * st] = m->el[i * st]; if (st == 2) m->el[w * st + 1] = m->el[i * st + 1]; }
+        w++;
+    }
+    m->alen = w * st; m->u.map.huecos = 0; m->u.map.hcount = 0xFFFFFFFFu;
+    if (c) { c->q = q; c->n = k; c->sig = (struct jhueco *)js_alloc(rt, (uint32_t)sizeof *c); m->u.map.cam = c->sig; }
+}
 static int find_key(struct jrt *rt, jobj *m, jv k, int stride)
 {
     uint32_t n = m->alen / (uint32_t)stride;
-    if (n <= 16) { m->u.map.h = 0; for (uint32_t i = 0; i < m->alen; i += (uint32_t)stride) if (js_same_zero(m->el[i], k)) return (int)i; return -1; }
+    if (n <= 16) { m->u.map.h = 0; for (uint32_t i = 0; i < m->alen; i += (uint32_t)stride) if (m->el[i].t != JT_HUECO && js_same_zero(m->el[i], k)) return (int)i; return -1; }
     if (!m->u.map.h || m->u.map.hcap < n * 2u) {
         uint32_t hc = 64; while (hc < n * 4u) hc *= 2;
-        m->u.map.h = (uint32_t *)js_alloc(rt, hc * (uint32_t)sizeof(uint32_t)); m->u.map.hcap = hc; m->u.map.hcount = 0;
-    } else if (m->u.map.hcount > n) { memset(m->u.map.h, 0, (size_t)m->u.map.hcap * sizeof(uint32_t)); m->u.map.hcount = 0; }   /* hubo un borrado: se rehace */
+        m->u.map.h = (uint32_t *)js_alloc_atomic(rt, hc * (uint32_t)sizeof(uint32_t)); m->u.map.hcap = hc; m->u.map.hcount = 0;
+    } else if (m->u.map.hcount > n) { memset(m->u.map.h, 0, (size_t)m->u.map.hcap * sizeof(uint32_t)); m->u.map.hcount = 0; }   /* se juntaron: se rehace */
     uint32_t *h = m->u.map.h, mask = m->u.map.hcap - 1;
-    for (uint32_t e = m->u.map.hcount; e < n; e++) { uint32_t p = key_hash(m->el[e * (uint32_t)stride]) & mask; while (h[p]) p = (p + 1) & mask; h[p] = e + 1; }
+    for (uint32_t e = m->u.map.hcount; e < n; e++) { jv q = m->el[e * (uint32_t)stride]; if (q.t == JT_HUECO) continue; uint32_t p = key_hash(q) & mask; while (h[p]) p = (p + 1) & mask; h[p] = e + 1; }
     m->u.map.hcount = n;
-    for (uint32_t p = key_hash(k) & mask; h[p]; p = (p + 1) & mask) { uint32_t i = (h[p] - 1) * (uint32_t)stride; if (js_same_zero(m->el[i], k)) return (int)i; }
+    for (uint32_t p = key_hash(k) & mask; h[p]; p = (p + 1) & mask) { uint32_t i = (h[p] - 1) * (uint32_t)stride; if (m->el[i].t != JT_HUECO && js_same_zero(m->el[i], k)) return (int)i; }
     return -1;
+}
+static void map_mete(struct jrt *rt, jobj *m, jv k, jv v, int st)
+{
+    if (k.t == JT_NUM && f64_abs(k.u.n) == 0) k.u.n = 0;              /* -0 y 0 son la misma clave, y se guarda 0 */
+    if (m->alen == m->acap && m->u.map.huecos * 2u > m->alen / (uint32_t)st) map_junta(rt, m, (uint32_t)st);
+    js_arr_push(rt, m, k); if (st == 2) js_arr_push(rt, m, v);
 }
 jv js_make_iterator(struct jrt *rt, jv src, int kind);
 struct mapinit { jobj *m; int is_map; };
@@ -319,8 +365,8 @@ static int mapinit_cb(struct jrt *rt, jv item, void *ud)
     if (mi->is_map) {
         if (item.t != JT_OBJ) js_throw_err(rt, E_TYPE, "El elemento del iterable no es un par clave-valor");
         jv k = js_getv(rt, item, jint(0)), v = js_getv(rt, item, jint(1)); int ix = find_key(rt, mi->m, k, 2);
-        if (ix >= 0) mi->m->el[ix + 1] = v; else { js_arr_push(rt, mi->m, k); js_arr_push(rt, mi->m, v); }
-    } else if (find_key(rt, mi->m, item, 1) < 0) js_arr_push(rt, mi->m, item);
+        if (ix >= 0) mi->m->el[ix + 1] = v; else map_mete(rt, mi->m, k, v, 2);
+    } else if (find_key(rt, mi->m, item, 1) < 0) map_mete(rt, mi->m, item, item, 1);
     return 1;
 }
 static jv mapset_ctor(struct jrt *rt, jv thisv, jv *args, int argc, int magic)   /* 0 Map, 1 Set, 2 WeakMap, 3 WeakSet */
@@ -337,16 +383,28 @@ static jv mapset_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     jobj *m = thisv.u.o; int is_map = m->cls == JC_MAP; int st = is_map ? 2 : 1;
     switch (magic) {
     case MP_GET: { int i = find_key(rt, m, ARG(0), st); return i >= 0 ? m->el[i + 1] : jundef(); }
-    case MP_SET: { if (m->flag && ARG(0).t != JT_OBJ) js_throw_err(rt, E_TYPE, "Clave de WeakMap no valida"); int i = find_key(rt, m, ARG(0), 2); if (i >= 0) m->el[i + 1] = ARG(1); else { js_arr_push(rt, m, ARG(0)); js_arr_push(rt, m, ARG(1)); } return thisv; }
-    case SP_ADD: if (find_key(rt, m, ARG(0), 1) < 0) js_arr_push(rt, m, ARG(0)); return thisv;
+    case MP_SET: { if (m->flag && ARG(0).t != JT_OBJ) js_throw_err(rt, E_TYPE, "Clave de WeakMap no valida"); int i = find_key(rt, m, ARG(0), 2); if (i >= 0) m->el[i + 1] = ARG(1); else map_mete(rt, m, ARG(0), ARG(1), 2); return thisv; }
+    case SP_ADD: if (find_key(rt, m, ARG(0), 1) < 0) map_mete(rt, m, ARG(0), ARG(0), 1); return thisv;
     case MP_HAS: return jbool(find_key(rt, m, ARG(0), st) >= 0);
-    case MP_DELETE: { int i = find_key(rt, m, ARG(0), st); if (i < 0) return jbool(0); m->u.map.hcount = 0xFFFFFFFFu; memmove(&m->el[i], &m->el[i + st], (m->alen - (uint32_t)i - (uint32_t)st) * sizeof(jv)); m->alen -= (uint32_t)st; return jbool(1); }
-    case MP_CLEAR: m->alen = 0; m->u.map.h = 0; m->u.map.hcount = 0; return jundef();
-    case MP_SIZE: return jint(m->alen / (uint32_t)st);
-    case MP_FOREACH:
-        if (!js_is_callable(ARG(0))) js_throw_err(rt, E_TYPE, "El callback no es una funcion");
-        for (uint32_t i = 0; i < m->alen; i += (uint32_t)st) { jv cb[3] = { is_map ? m->el[i + 1] : m->el[i], m->el[i], thisv }; js_call(rt, args[0], ARG(1), cb, 3); }
+    case MP_DELETE: {
+        int i = find_key(rt, m, ARG(0), st); if (i < 0) return jbool(0);
+        m->el[i] = jundef(); m->el[i].t = JT_HUECO; if (is_map) m->el[i + 1] = jundef();
+        m->u.map.huecos++; uint32_t n = m->alen / (uint32_t)st;
+        if (m->u.map.huecos > 32 && m->u.map.huecos * 4u > n * 3u) map_junta(rt, m, (uint32_t)st);
+        return jbool(1);
+    }
+    case MP_CLEAR: {
+        struct jhueco *c = m->u.map.cam; m->alen = 0; m->acap = 0; m->el = 0; m->u.map.h = 0; m->u.map.hcount = 0; m->u.map.huecos = 0;
+        if (c) { c->n = ~0u; c->sig = (struct jhueco *)js_alloc(rt, (uint32_t)sizeof *c); m->u.map.cam = c->sig; }
         return jundef();
+    }
+    case MP_SIZE: return jint(JS_MAP_N(m));
+    case MP_FOREACH: {
+        if (!js_is_callable(ARG(0))) js_throw_err(rt, E_TYPE, "El callback no es una funcion");
+        struct jhueco *c = js_map_mira(rt, m);
+        for (uint32_t i = 0; (i = js_map_sitio(rt, m, &c, i)) < m->alen / (uint32_t)st; i++) { jv *e = &m->el[i * (uint32_t)st], cb[3] = { is_map ? e[1] : e[0], e[0], thisv }; js_call(rt, args[0], ARG(1), cb, 3); }
+        return jundef();
+    }
     case MP_KEYS: return js_make_iterator(rt, thisv, 1);
     case MP_VALUES: return js_make_iterator(rt, thisv, 0);
     case MP_ENTRIES: return js_make_iterator(rt, thisv, 2);
@@ -424,10 +482,10 @@ void js_lib_async_init(struct jrt *rt)
     static const struct { const char *n; int m; } MM[] = { { "get", MP_GET }, { "set", MP_SET }, { "has", MP_HAS }, { "delete", MP_DELETE }, { "clear", MP_CLEAR }, { "forEach", MP_FOREACH }, { "keys", MP_KEYS }, { "values", MP_VALUES }, { "entries", MP_ENTRIES }, { 0, 0 } };
     for (int i = 0; MM[i].n; i++) js_method(rt, rt->p_map, MM[i].n, mapset_proto, 1, MM[i].m);
     js_getter(rt, rt->p_map, "size", mapset_proto, 0, MP_SIZE);
-    js_def(rt, rt->p_map, js_intern_c(rt, "@@iterator"), js_get_c(rt, jobjv(rt->p_map), "entries"), 0);
+    js_def(rt, rt->p_map, js_intern_c(rt, "\377\376iterator"), js_get_c(rt, jobjv(rt->p_map), "entries"), 0);
     js_method(rt, rt->p_set, "add", mapset_proto, 1, SP_ADD); js_method(rt, rt->p_set, "has", mapset_proto, 1, MP_HAS); js_method(rt, rt->p_set, "delete", mapset_proto, 1, MP_DELETE); js_method(rt, rt->p_set, "clear", mapset_proto, 0, MP_CLEAR);
     js_method(rt, rt->p_set, "forEach", mapset_proto, 1, MP_FOREACH); js_method(rt, rt->p_set, "values", mapset_proto, 0, MP_VALUES); js_method(rt, rt->p_set, "keys", mapset_proto, 0, MP_VALUES); js_method(rt, rt->p_set, "entries", mapset_proto, 0, MP_ENTRIES);
-    js_getter(rt, rt->p_set, "size", mapset_proto, 0, MP_SIZE); js_def(rt, rt->p_set, js_intern_c(rt, "@@iterator"), js_get_c(rt, jobjv(rt->p_set), "values"), 0);
+    js_getter(rt, rt->p_set, "size", mapset_proto, 0, MP_SIZE); js_def(rt, rt->p_set, js_intern_c(rt, "\377\376iterator"), js_get_c(rt, jobjv(rt->p_set), "values"), 0);
     js_method(rt, wm, "get", mapset_proto, 1, MP_GET); js_method(rt, wm, "set", mapset_proto, 2, MP_SET); js_method(rt, wm, "has", mapset_proto, 1, MP_HAS); js_method(rt, wm, "delete", mapset_proto, 1, MP_DELETE);
     js_method(rt, ws, "add", mapset_proto, 1, SP_ADD); js_method(rt, ws, "has", mapset_proto, 1, MP_HAS); js_method(rt, ws, "delete", mapset_proto, 1, MP_DELETE);
     static const struct { const char *n; int m; } TS[] = { { "setTimeout", T_TIMEOUT }, { "setInterval", T_INTERVAL }, { "clearTimeout", T_CLEAR }, { "clearInterval", T_CLEAR }, { "requestAnimationFrame", T_RAF }, { "cancelAnimationFrame", T_CLEAR }, { "requestIdleCallback", T_IDLE }, { "cancelIdleCallback", T_CLEAR }, { "setImmediate", T_IDLE }, { 0, 0 } };

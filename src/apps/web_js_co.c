@@ -25,17 +25,16 @@
 #endif
 #define CO_STACK (CO_ESCALA * (web_big_mem() ? (1024u * 1024u) : (512u * 1024u)))
 #define CO_SLACK (56u * 1024u)            /* margen bajo stack_lo para funciones nativas (regex, JSON, DOM) */
-#define CO_POOL_MAX 16
-#define CO_BYTES_CAP (web_big_mem() ? (384u << 20) : (192u << 20))
 
 enum { CS_NEW = 0, CS_SUSP, CS_RUN, CS_DONE };
 enum { RES_YIELD = 0, RES_DONE, RES_THROW, RES_AWAIT };
 
 struct jco {
-    struct jco *next, *prev;            /* lista de corrutinas con pila */
+    uintptr_t sig, ant;                 /* lista de corrutinas con pila (punteros del reves: ver CO_P) */
     struct jrt *rt;
     char *stack; void *sp, *caller_sp;
-    uint8_t state, kind, unwinding, busy;
+    char *img; uint32_t nimg, cimg; int hueco; char *viva;    /* SOMA_968: su pila guardada (nimg bytes) mientras otra usa el mismo sitio */
+    uint8_t state, kind, unwinding, busy, visto;
     struct jtry *try_top; int depth; char *stop, *send;     /* contexto de la corrutina mientras esta suspendida */
     jobj *fn; jv thisv; jv *args; int argc;
     jv xfer; int xmode;                 /* lo que recibe al reanudarse */
@@ -67,64 +66,134 @@ __asm__(".pushsection .text\n"
 #endif
 
 /* ------------------------------ pilas ------------------------------ */
+/* SOMA_968_CORRUTINAS: cada funcion async a medias y cada generador tenia su propia pila de 1 MiB: con unos cientos a la vez (una pagina que
+ * pide 1000 cosas) ya no habia para mas y salia "demasiados generadores". Ahora hay CO_HUECOS pilas para todas. Una corrutina siempre corre en
+ * la misma direccion (sus marcos se apuntan entre si); si alli hay otra esperando, la parte usada de esa se guarda aparte (unos KiB) y se le
+ * devuelve cuando le toca. */
+#define CO_P(x) ((struct jco *)~(x))
+#define CO_U(p) (~(uintptr_t)(p))
+#define CO_CADA(rt, c) for (struct jco *c = (rt)->co_lista ? CO_P((rt)->co_lista) : 0; c; c = c->sig ? CO_P(c->sig) : 0)
+#define CO_TOPE(co) ((char *)(((uintptr_t)(co)->stack + CO_STACK) & ~(uintptr_t)15))
+#if SOMA_CO
+#if defined(WEB_HOST_TEST) && defined(__SANITIZE_ADDRESS__)
+/* pruebas con ASan: los marcos llevan zonas marcadas; se copian sin mirar y lo que se repone queda sin marcas */
+void __asan_unpoison_memory_region(void const volatile *addr, size_t size);
+__attribute__((no_sanitize_address, noinline)) static void co_copia(char *a, const char *b, uint32_t n)
+{ __asan_unpoison_memory_region(a, n); for (uint32_t i = 0; i < n; i++) ((volatile char *)a)[i] = ((const volatile char *)b)[i]; }
+#define CO_LIMPIA(co) __asan_unpoison_memory_region((co)->stack, CO_STACK)
+#else
+#define CO_LIMPIA(co) ((void)0)
+static inline void co_copia(char *a, const char *b, uint32_t n) { memcpy(a, b, n); }
+#endif
+static int co_guarda(struct jco *d, const char *desde)                 /* 0: sin memoria */
+{
+    uint32_t n = (uint32_t)(CO_TOPE(d) - desde);
+    if (n > d->cimg) { if (d->img) kfree(d->img); d->cimg = 0; d->img = (char *)kmalloc((n + 4095u) & ~4095u); if (!d->img) return 0; d->cimg = (n + 4095u) & ~4095u; }
+    co_copia(d->img, desde, n); d->nimg = n; return 1;
+}
+static void co_pone(struct jco *d)
+{
+    CO_LIMPIA(d); if (!d->nimg) return;
+    co_copia(CO_TOPE(d) - d->nimg, d->img, d->nimg); d->nimg = 0;
+    if (d->cimg > (64u << 10)) { kfree(d->img); d->img = 0; d->cimg = 0; }
+}
+/* cambio con el sitio ocupado por una que esta en marcha (la que reanuda, o una de mas arriba): lo hace otra pila, pequena */
+struct trueque { struct jco *co, *due; void *vuelta, *aqui; int mal; };
+static void trueque_main(struct trueque *t)
+{
+    if (!co_guarda(t->due, t->due->viva)) t->mal = 1;
+    else {
+        co_pone(t->co); soma_co_switch(&t->co->caller_sp, t->co->sp);
+        if (t->co->state != CS_DONE && !co_guarda(t->co, (char *)t->co->sp)) t->mal = 1;
+        co_pone(t->due);
+    }
+    soma_co_switch(&t->aqui, t->vuelta);
+}
+void soma_co_tramp2(void);
+__asm__(".pushsection .text\n.globl soma_co_tramp2\nsoma_co_tramp2:\n  movq %r12, %rdi\n  andq $-16, %rsp\n  call *%r13\n  ud2\n.popsection\n");
+#endif
+static void co_suelta(struct jrt *rt, struct jco *co)
+{
+    if (!co->stack) return;
+    if (co->ant) CO_P(co->ant)->sig = co->sig; else rt->co_lista = co->sig;
+    if (co->sig) CO_P(co->sig)->ant = co->ant;
+    co->sig = co->ant = 0;
+    if (rt->co_hueco[co->hueco].due == CO_U(co)) rt->co_hueco[co->hueco].due = 0;
+    if (co->img) kfree(co->img);
+    co->img = 0; co->nimg = co->cimg = 0; co->stack = 0;
+}
 static int co_alloc_stack(struct jrt *rt, struct jco *co)
 {
 #if SOMA_CO
-    if (rt->co_npool) co->stack = rt->co_pool[--rt->co_npool];
-    else {
-        if (rt->co_bytes + CO_STACK > CO_BYTES_CAP) return 0;
-        co->stack = (char *)kmalloc(CO_STACK); if (!co->stack) return 0;
-        rt->co_bytes += CO_STACK;
-    }
-    co->prev = 0; co->next = rt->co_live; if (rt->co_live) rt->co_live->prev = co; rt->co_live = co;
-    uintptr_t top = ((uintptr_t)co->stack + CO_STACK) & ~(uintptr_t)15;
-    uint64_t *sp = (uint64_t *)(top - 64);          /* r15 r14 r13 r12 rbx rbp ret pad */
-    for (int i = 0; i < 8; i++) sp[i] = 0;
-    sp[3] = (uint64_t)(uintptr_t)co; sp[6] = (uint64_t)(uintptr_t)soma_co_tramp;
-    co->sp = sp; co->stop = co->send = co->stack;   /* sin pila de ambitos propia: todos los ambitos van al monton */
+    int h = -1;
+    for (int i = 0; i < rt->co_nh && h < 0; i++) if (!rt->co_hueco[i].due) h = i;
+    if (h < 0 && rt->co_nh < CO_REPARTE) { char *p = (char *)kmalloc(CO_STACK); if (p) { h = rt->co_nh++; rt->co_hueco[h].pila = p; rt->co_hueco[h].due = 0; } }
+    for (int i = 0; i < rt->co_nh && h < 0; i++) { int k = rt->co_turno++ % rt->co_nh; if (CO_P(rt->co_hueco[k].due)->state != CS_RUN) h = k; }
+    /* todas en marcha (una dentro de otra, muchas veces): se piden mas */
+    if (h < 0 && rt->co_nh < CO_HUECOS) { char *p = (char *)kmalloc(CO_STACK); if (p) { h = rt->co_nh++; rt->co_hueco[h].pila = p; rt->co_hueco[h].due = 0; } }
+    if (h < 0) return 0;
+    co->stack = rt->co_hueco[h].pila; co->hueco = h;
+    co->ant = 0; co->sig = rt->co_lista; if (rt->co_lista) CO_P(rt->co_lista)->ant = CO_U(co);
+    rt->co_lista = CO_U(co);
+    /* el marco del que arranca: si el sitio esta ocupado, espera en su imagen */
+    uint64_t m[8]; memset(m, 0, sizeof m); m[3] = (uint64_t)(uintptr_t)co; m[6] = (uint64_t)(uintptr_t)soma_co_tramp;   /* r15 r14 r13 r12 rbx rbp ret pad */
+    co->sp = CO_TOPE(co) - 64;
+    if (rt->co_hueco[h].due) { co->img = (char *)kmalloc(4096); if (!co->img) { co_suelta(rt, co); return 0; } co->cimg = 4096; co->nimg = 64; memcpy(co->img, m, 64); }
+    else { CO_LIMPIA(co); memcpy(co->sp, m, 64); rt->co_hueco[h].due = CO_U(co); }
+    co->stop = co->send = co->stack;                /* sin pila de ambitos propia: todos los ambitos van al monton */
     co->try_top = 0; co->depth = 0;
     return 1;
 #else
     (void)rt; (void)co; return 0;
 #endif
 }
-static void co_release(struct jrt *rt, struct jco *co)
-{
-    if (!co->stack) return;
-    if (co->prev) co->prev->next = co->next; else rt->co_live = co->next;
-    if (co->next) co->next->prev = co->prev;
-    co->next = co->prev = 0;
-    if (rt->co_npool < CO_POOL_MAX) rt->co_pool[rt->co_npool++] = co->stack;
-    else { kfree(co->stack); rt->co_bytes -= CO_STACK; }
-    co->stack = 0;
-}
+static void co_release(struct jrt *rt, struct jco *co) { co_suelta(rt, co); }
 void js_co_free_all(struct jrt *rt)
 {
-    while (rt->co_live) { struct jco *c = rt->co_live; rt->co_live = c->next; if (c->stack) kfree(c->stack); c->stack = 0; }
-    for (int i = 0; i < rt->co_npool; i++) kfree(rt->co_pool[i]);
-    rt->co_npool = 0; rt->co_bytes = 0; rt->cur_co = 0;
+    while (rt->co_lista) co_suelta(rt, CO_P(rt->co_lista));
+    for (int i = 0; i < rt->co_nh; i++) kfree(rt->co_hueco[i].pila);
+    for (int i = 0; i < 8; i++) if (rt->co_aux[i]) kfree(rt->co_aux[i]);
+    memset(rt->co_aux, 0, sizeof rt->co_aux); rt->co_nh = 0; rt->co_naux = 0; rt->cur_co = 0;
 }
-/* SOMA 189: raices del recolector que viven en pilas de C. Entrega la pila en curso (desde cur_sp) y las suspendidas: las
- * corrutinas que esperan (desde su sp guardado) y quien reanudo a una corrutina en marcha (desde caller_sp). Devuelve 0 si no
- * reconoce la pila en curso (entonces no se libera nada). */
+#if SOMA_CO
+/* pasa a la pila de co y vuelve cuando ceda; 0 si no se pudo (sin memoria) */
+static int co_salta(struct jrt *rt, struct jco *co, struct jco *quien)
+{
+    { char *v = (char *)__builtin_frame_address(0) - 1024; if (quien) quien->viva = v; else rt->co_principal = v; }   /* lo que hay desde aqui hacia arriba sigue en uso */
+    struct jco *d = rt->co_hueco[co->hueco].due ? CO_P(rt->co_hueco[co->hueco].due) : 0;
+    if (d == co) { co->state = CS_RUN; soma_co_switch(&co->caller_sp, co->sp); return 1; }
+    if (!d || d->state != CS_RUN) {
+        if (d && !co_guarda(d, (char *)d->sp)) return 0;
+        co_pone(co); rt->co_hueco[co->hueco].due = CO_U(co); co->state = CS_RUN;
+        soma_co_switch(&co->caller_sp, co->sp); return 1;
+    }
+    if (rt->co_naux >= 8) return 0;
+    if (!rt->co_aux[rt->co_naux]) { rt->co_aux[rt->co_naux] = (char *)kmalloc(16384); if (!rt->co_aux[rt->co_naux]) return 0; }
+    struct trueque t; memset(&t, 0, sizeof t); t.co = co; t.due = d;
+    uint64_t *sp = (uint64_t *)((((uintptr_t)rt->co_aux[rt->co_naux++] + 16384) & ~(uintptr_t)15) - 64); memset(sp, 0, 64);
+    sp[3] = (uint64_t)(uintptr_t)&t; sp[2] = (uint64_t)(uintptr_t)trueque_main; sp[6] = (uint64_t)(uintptr_t)soma_co_tramp2;
+    rt->co_hueco[co->hueco].due = CO_U(co); co->state = CS_RUN;
+    soma_co_switch(&t.vuelta, sp);
+    rt->co_hueco[co->hueco].due = CO_U(d); rt->co_naux--;
+    return !t.mal;
+}
+#endif
+/* SOMA 189: raices del recolector que viven en pilas de C: la pila en curso (desde cur_sp) y las de quienes esperan a que vuelva. Devuelve 0
+ * si no reconoce la pila en curso (entonces no se libera nada). SOMA_968: las suspendidas no son raices por si mismas: ver js_co_gc_vivas. */
 int js_co_gc_roots(struct jrt *rt, const char *cur_sp)
 {
     const char *main_hi = rt->gc_main_hi; if (!main_hi) return 0;
 #if SOMA_CO
-    struct jco *in = 0;
-    for (struct jco *c = rt->co_live; c; c = c->next) if (c->stack && cur_sp >= c->stack && cur_sp < c->stack + CO_STACK) { in = c; break; }
-    if (in) js_gc_scan_stack(rt, cur_sp, in->stack + CO_STACK);
-    else { if (!(cur_sp < main_hi && (size_t)(main_hi - cur_sp) < ((size_t)64 << 20))) return 0; js_gc_scan_stack(rt, cur_sp, main_hi); }
-    for (struct jco *c = rt->co_live; c; c = c->next) {
-        if (!c->stack) continue;
-        if (c->state == CS_RUN) {
-            const char *s = (const char *)c->caller_sp; if (!s) continue;
-            struct jco *o = 0; for (struct jco *d = rt->co_live; d; d = d->next) if (d->stack && s >= d->stack && s < d->stack + CO_STACK) { o = d; break; }
-            if (o) js_gc_scan_stack(rt, s, o->stack + CO_STACK);
-            else if (s < main_hi && (size_t)(main_hi - s) < ((size_t)64 << 20)) js_gc_scan_stack(rt, s, main_hi);
-        } else if (c->state == CS_SUSP || c->state == CS_NEW) {
-            const char *s = (const char *)c->sp; if (s && s >= c->stack && s < c->stack + CO_STACK) js_gc_scan_stack(rt, s, c->stack + CO_STACK);
-        }
+    struct jco *in = rt->cur_co;
+    if (in) {
+        if (!(cur_sp >= in->stack && cur_sp < in->stack + CO_STACK)) return 0;
+        js_gc_scan_stack(rt, cur_sp, in->stack + CO_STACK); js_gc_scan_stack(rt, rt->co_principal, main_hi);
+    } else { if (!(cur_sp < main_hi && (size_t)(main_hi - cur_sp) < ((size_t)64 << 20))) return 0; js_gc_scan_stack(rt, cur_sp, main_hi); }
+    CO_CADA(rt, c) {
+        if (c->state != CS_RUN) continue;
+        js_gc_scan_stack(rt, (const char *)&c, (const char *)(&c + 1));
+        if (c == in) continue;
+        if (c->nimg) js_gc_scan_stack(rt, c->img, c->img + c->nimg); else js_gc_scan_stack(rt, c->viva, c->stack + CO_STACK);
     }
     return 1;
 #else
@@ -132,7 +201,30 @@ int js_co_gc_roots(struct jrt *rt, const char *cur_sp)
     js_gc_scan_stack(rt, cur_sp, main_hi); return 1;
 #endif
 }
-void js_co_reset(struct jrt *rt) { rt->cur_co = 0; rt->gen_unwind = 0; rt->co_body = 0; rt->co_sync = 0; g_co_lo = g_co_hi = 0; }
+/* SOMA_968: una corrutina suspendida esta viva si alguien puede reanudarla (llega a su objeto self): entonces se recorre su pila. Devuelve
+ * cuantas se han anadido (el recolector repite hasta que no salga ninguna). Con fin = 1 se sueltan las demas: generadores abandonados a
+ * medias y funciones que esperan una promesa que ya no existe. Antes duraban hasta cerrar la pagina. */
+int js_co_gc_vivas(struct jrt *rt, int fin)
+{
+    int n = 0;
+#if SOMA_CO
+    for (struct jco *c = rt->co_lista ? CO_P(rt->co_lista) : 0, *sg; c; c = sg) {
+        sg = c->sig ? CO_P(c->sig) : 0; if (c->state == CS_RUN) continue;
+        if (fin) { if (!c->visto) { c->state = CS_DONE; co_suelta(rt, c); } c->visto = 0; continue; }
+        if (c->visto || !js_gc_marcado(rt, c->self)) continue;
+        c->visto = 1; n++; js_gc_scan_stack(rt, (const char *)&c, (const char *)(&c + 1));
+        if (c->nimg) js_gc_scan_stack(rt, c->img, c->img + c->nimg); else js_gc_scan_stack(rt, (const char *)c->sp, c->stack + CO_STACK);
+    }
+#else
+    (void)rt; (void)fin;
+#endif
+    return n;
+}
+void js_co_reset(struct jrt *rt)
+{
+    rt->cur_co = 0; rt->gen_unwind = 0; rt->co_body = 0; rt->co_sync = 0; g_co_lo = g_co_hi = 0; rt->co_naux = 0;
+    for (struct jco *c = rt->co_lista ? CO_P(rt->co_lista) : 0, *sg; c; c = sg) { sg = c->sig ? CO_P(c->sig) : 0; if (c->state == CS_RUN) { c->state = CS_DONE; co_suelta(rt, c); } }   /* las que quedaron a medias al parar el script */
+}
 /* soma.jsco=off (y el modo seguro): sin corrutinas; el motor se comporta como antes del parche 183 (await en sincrono, sin generadores) */
 int js_co_available(void)
 {
@@ -187,11 +279,11 @@ static void co_enter(struct jrt *rt, struct jco *co, int mode, jv val)
     rt->cur_co = co; rt->try_top = co->try_top; rt->depth = co->depth; rt->stop = co->stop; rt->send = co->send;
     rt->stack_lo = co->stack + CO_SLACK; rt->gen_unwind = co->unwinding; rt->co_body = 0; rt->co_sync = 0;
     g_co_lo = co->stack; g_co_hi = co->stack + CO_STACK;
-    co->state = CS_RUN;
-    soma_co_switch(&co->caller_sp, co->sp);
+    int bien = co_salta(rt, co, s_cur);
     rt->cur_co = s_cur; rt->try_top = s_try; rt->depth = s_depth; rt->stop = s_stop; rt->send = s_send; rt->stack_lo = s_lo;
     rt->retval = s_ret; rt->brk_label = s_brk; rt->sc_flag = s_scf; rt->gen_unwind = s_gu; rt->co_body = s_body; rt->co_sync = s_sync;
     rt->new_target = s_nt; rt->cur_native = s_nat; g_co_lo = s_glo; g_co_hi = s_ghi;
+    if (!bien) { co->state = CS_DONE; co->out_kind = RES_THROW; co->out = jobjv(js_make_error(rt, E_RANGE, "memoria del script agotada")); }
 #else
     (void)rt; (void)co; (void)mode; (void)val;
 #endif
@@ -217,7 +309,9 @@ jv js_gen_create(struct jrt *rt, jobj *fo, jv thisv, jv *args, int argc)
     if (!SOMA_CO) js_throw_err(rt, E_ERROR, "los generadores no estan disponibles en esta arquitectura");
     int async = (fo->u.fn.node->fl & NF_ASYNC) != 0;
     struct jco *co = co_new(rt, async ? 2 : 0, fo, thisv, args, argc);
-    jobj *g = js_obj_new(rt, async ? rt->p_asyncgen : rt->p_generator); g->cls = JC_GEN; g->u.host.p = co; g->u.host.kind = co->kind; co->self = g;
+    jobj *gp = async ? rt->p_asyncgen : rt->p_generator;
+    { struct jprop *pp = js_find_own(fo, rt->s_prototype); if (pp && pp->val.t == JT_OBJ) gp = pp->val.u.o; }   /* SOMA_968: function* f() {}; f.prototype.x = ... */
+    jobj *g = js_obj_new(rt, gp); g->cls = JC_GEN; g->u.host.p = co; g->u.host.kind = co->kind; co->self = g;
     return jobjv(g);
 }
 static jv gen_resume(struct jrt *rt, struct jco *co, int mode, jv v)
@@ -279,7 +373,7 @@ static void async_after(struct jrt *rt, struct jco *co)
 /* 0 si no hay pila disponible (demasiadas funciones async vivas): el llamador la ejecuta como antes (await en sincrono) */
 int js_async_try(struct jrt *rt, jobj *fo, jv thisv, jv *args, int argc, jv *out)
 {
-    if (!SOMA_CO || (rt->co_bytes + CO_STACK > CO_BYTES_CAP && !rt->co_npool)) return 0;
+    if (!SOMA_CO) return 0;
     struct jco *co = co_new(rt, 1, fo, thisv, args, argc);
     jobj *p = js_promise_new(rt); co->prom = p;
     jobj *g = js_obj_new(rt, 0); g->cls = JC_GEN; g->u.host.p = co; g->u.host.kind = 1; co->self = g;
@@ -321,11 +415,38 @@ jv js_co_yield(struct jrt *rt, jv v)
     if (co->kind == 2) v = js_await(rt, v);
     return co_suspend(rt, co, RES_YIELD, v);
 }
-static int yield_item(struct jrt *rt, jv item, void *ud) { (void)ud; js_co_yield(rt, item); return 1; }
-jv js_co_yield_star(struct jrt *rt, jv iterable)
+/* SOMA_968: yield* de verdad: next(v), throw(e) y return(v) llegan al iterador de dentro, y su valor de retorno es el de la expresion
+ * (const r = yield* tarea()). Antes solo se cedian los valores uno a uno: redux-saga, Effect y los analizadores escritos con
+ * generadores perdian el resultado de cada paso. */
+static jv estrella_llama(struct jrt *rt, jv f, jv iter, jv v, int async) { jv r = js_call(rt, f, iter, &v, 1); if (async) r = js_await(rt, r); if (r.t != JT_OBJ) js_throw_err(rt, E_TYPE, "el resultado del iterador no es un objeto"); return r; }
+jv js_co_yield_star(struct jrt *rt, jv it)
 {
-    js_iterate(rt, iterable, yield_item, 0);
-    return jundef();
+    struct jco *co = rt->cur_co; if (!co) js_throw_err(rt, E_SYNTAX, "yield fuera de un generador");
+    int async = co->kind == 2; jv m = jundef(), itv = it.t == JT_STR ? jobjv(js_toobj(rt, it)) : it;
+    if (itv.t != JT_OBJ) js_throw_err(rt, E_TYPE, "el valor no es iterable");
+    if (async) m = js_get(rt, itv, js_intern_c(rt, "\377\376asyncIterator"));
+    if (!js_is_callable(m)) m = js_get(rt, itv, js_intern_c(rt, "\377\376iterator"));
+    if (!js_is_callable(m)) js_throw_err(rt, E_TYPE, "el valor no es iterable");
+    jv iter = js_call(rt, m, itv, 0, 0), nx = js_get(rt, iter, rt->s_next); jv r = estrella_llama(rt, nx, iter, jundef(), async);
+    for (;;) {
+        JS_STEP(rt);
+        if (js_truthy(js_get(rt, r, rt->s_done))) return js_get(rt, r, rt->s_value);
+        jv v = js_get(rt, r, rt->s_value), env = jundef(); int modo = 0;
+        struct jtry tb; tb.up = rt->try_top; tb.depth = rt->depth; tb.sstop = rt->stop; rt->try_top = &tb;
+        if (__builtin_setjmp(tb.jb)) { rt->depth = tb.depth; rt->stop = tb.sstop; modo = rt->gen_unwind ? 2 : 1; env = tb.exc; }
+        else { env = co_suspend(rt, co, RES_YIELD, v); rt->try_top = tb.up; }
+        if (!modo) { r = estrella_llama(rt, nx, iter, env, async); continue; }
+        if (modo == 1) {
+            jv f = js_get(rt, iter, js_intern_c(rt, "throw"));
+            if (!js_is_callable(f)) { js_cierra_iter(rt, iter); js_throw_err(rt, E_TYPE, "el iterador no tiene el metodo throw"); }
+            r = estrella_llama(rt, f, iter, env, async); continue;
+        }
+        /* return(v): se cierra el de dentro; si ya ha acabado, sigue el desenrollado de este con el valor que de */
+        jv ret = co->ret_val; rt->gen_unwind = 0;
+        jv f = js_get(rt, iter, js_intern_c(rt, "return"));
+        if (js_is_callable(f)) { r = estrella_llama(rt, f, iter, ret, async); if (!js_truthy(js_get(rt, r, rt->s_done))) continue; ret = js_get(rt, r, rt->s_value); }
+        co->ret_val = ret; rt->gen_unwind = 1; js_throw(rt, jundef());
+    }
 }
 
 /* ------------------------------ objetos Generator / AsyncGenerator ------------------------------ */
@@ -345,10 +466,10 @@ void js_co_init(struct jrt *rt)
 {
     jobj *g = js_obj_new(rt, rt->p_object); rt->p_generator = g;
     js_method(rt, g, "next", gen_native, 1, 0); js_method(rt, g, "throw", gen_native, 1, 1); js_method(rt, g, "return", gen_native, 1, 2);
-    js_method(rt, g, "@@iterator", gen_self, 0, 0);
-    js_def(rt, g, js_intern_c(rt, "@@toStringTag"), jstrv(js_str_cstr(rt, "Generator")), JP_RO);
+    js_method(rt, g, "\377\376iterator", gen_self, 0, 0);
+    js_def(rt, g, js_intern_c(rt, "\377\376toStringTag"), jstrv(js_str_cstr(rt, "Generator")), JP_RO);
     jobj *a = js_obj_new(rt, rt->p_object); rt->p_asyncgen = a;
     js_method(rt, a, "next", gen_native, 1, 0); js_method(rt, a, "throw", gen_native, 1, 1); js_method(rt, a, "return", gen_native, 1, 2);
-    js_method(rt, a, "@@asyncIterator", gen_self, 0, 0);
-    js_def(rt, a, js_intern_c(rt, "@@toStringTag"), jstrv(js_str_cstr(rt, "AsyncGenerator")), JP_RO);
+    js_method(rt, a, "\377\376asyncIterator", gen_self, 0, 0);
+    js_def(rt, a, js_intern_c(rt, "\377\376toStringTag"), jstrv(js_str_cstr(rt, "AsyncGenerator")), JP_RO);
 }

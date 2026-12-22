@@ -182,6 +182,13 @@ static void drain(struct jgc *g)
 /* la usa web_js_co.c para entregar las pilas de las corrutinas */
 void js_gc_scan_stack(struct jrt *rt, const char *lo, const char *hi) { struct jgc *g = (struct jgc *)rt->gc; if (g && lo && hi > lo) scan_range(g, lo, hi, 1); }
 
+int js_gc_marcado(struct jrt *rt, const void *p)
+{
+    struct jgc *g = (struct jgc *)rt->gc; uintptr_t w = (uintptr_t)p; if (!g || !p || w < g->lo || w > g->hi) return 0;
+    struct gchunk *c = find_chunk(g, w); if (c) { uint32_t i = (uint32_t)(((const char *)p - gc_data(c)) / c->bsize); return i < c->nblocks && (c->mark[i >> 6] >> (i & 63) & 1); }
+    struct glarge *L = find_large(g, w, 0); return L && L->mark;
+}
+
 /* ------------------------------ barrido ------------------------------ */
 static void sweep(struct jgc *g)
 {
@@ -254,6 +261,8 @@ void js_gc_collect(struct jrt *rt)
         g->msp = 0; g->overflow = 0; g->alloc_since = 0; g->running = 0; return;
     }
     drain(g);
+    while (js_co_gc_vivas(rt, 0)) drain(g);                    /* SOMA_968: las corrutinas suspendidas que alguien puede reanudar */
+    (void)js_co_gc_vivas(rt, 1);
     sweep(g);
     g->collections++; g->alloc_since = 0;
     g->live_last = g->committed - g->free_bytes + g->large_bytes;

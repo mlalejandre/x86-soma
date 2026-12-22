@@ -184,11 +184,12 @@ static void jquote(struct wb *b, jstr *s)
     for (uint32_t i = 0; i < s->len; i++) {
         unsigned char c = (unsigned char)s->d[i];
         switch (c) { case '"': wb_add(b, "\\\""); break; case '\\': wb_add(b, "\\\\"); break; case '\n': wb_add(b, "\\n"); break; case '\r': wb_add(b, "\\r"); break; case '\t': wb_add(b, "\\t"); break; case '\b': wb_add(b, "\\b"); break; case '\f': wb_add(b, "\\f"); break;
-        default: if (c < 0x20) { char t[8]; static const char hx[] = "0123456789abcdef"; t[0] = '\\'; t[1] = 'u'; t[2] = '0'; t[3] = '0'; t[4] = hx[c >> 4]; t[5] = hx[c & 15]; wb_addn(b, t, 6); } else wb_addc(b, (char)c); }
+        default: if (c == 0xED && i + 2 < s->len && ((uint8_t)s->d[i + 1] & 0xE0) == 0xA0) { static const char hx[] = "0123456789abcdef"; uint32_t cu = 0xD000u | ((uint32_t)((uint8_t)s->d[i + 1] & 0x3F) << 6) | ((uint8_t)s->d[i + 2] & 0x3Fu); char t[6] = { '\\', 'u', 'd', hx[(cu >> 8) & 15], hx[(cu >> 4) & 15], hx[cu & 15] }; wb_addn(b, t, 6); i += 2; }   /* SOMA_968: media pareja suelta */
+        else if (c < 0x20) { char t[8]; static const char hx[] = "0123456789abcdef"; t[0] = '\\'; t[1] = 'u'; t[2] = '0'; t[3] = '0'; t[4] = hx[c >> 4]; t[5] = hx[c & 15]; wb_addn(b, t, 6); } else wb_addc(b, (char)c); }
     }
     wb_addc(b, '"');
 }
-struct js_ctx { struct jrt *rt; struct wb b; jv replacer; jstr *gap; jobj *stack[64]; int depth; jobj *allow; };
+struct js_ctx { struct jrt *rt; struct wb b; jv replacer; jstr *gap; jobj **stack; int depth, cab; jobj *allow; };
 static int jser(struct js_ctx *c, jv holder, jstr *key, jv v, jstr *indent)
 {
     struct jrt *rt = c->rt; js_check_stack(rt);
@@ -199,14 +200,15 @@ static int jser(struct js_ctx *c, jv holder, jstr *key, jv v, jstr *indent)
     case JT_NULL: wb_add(&c->b, "null"); return 1;
     case JT_BOOL: wb_add(&c->b, v.u.b ? "true" : "false"); return 1;
     case JT_NUM: if (f64_is_finite(v.u.n)) { jstr *s = js_num_to_str(rt, v.u.n); wb_addn(&c->b, s->d, s->len); } else wb_add(&c->b, "null"); return 1;
-    case JT_STR: if (v.u.s->len > 1 && v.u.s->d[0] == '@' && v.u.s->d[1] == '@') return 0; jquote(&c->b, v.u.s); return 1;
+    case JT_STR: if (v.u.s->len > 1 && v.u.s->d[0] == '\377' && v.u.s->d[1] == '\376') return 0; jquote(&c->b, v.u.s); return 1;
     case JT_OBJ: break;
     default: return 0;
     }
     if (js_is_callable(v)) return 0;
     jobj *o = v.u.o;
     for (int i = 0; i < c->depth; i++) if (c->stack[i] == o) js_throw_err(rt, E_TYPE, "Conversion de estructura circular a JSON");
-    if (c->depth >= 60) js_throw_err(rt, E_RANGE, "JSON demasiado profundo");
+    js_check_stack(rt);                                                /* SOMA_968: sin mas limite que la pila (antes, 60 niveles) */
+    if (c->depth == c->cab) { int nc = c->cab ? c->cab * 2 : 32; jobj **ns = (jobj **)js_alloc(rt, (uint32_t)nc * (uint32_t)sizeof(jobj *)); if (c->depth) memcpy(ns, c->stack, (size_t)c->depth * sizeof(jobj *)); c->stack = ns; c->cab = nc; }
     c->stack[c->depth++] = o;
     jstr *ni = c->gap->len ? js_str_concat(rt, indent, c->gap) : indent;
     if (o->cls == JC_ARRAY) {
@@ -488,7 +490,7 @@ void js_lib_numbers_init(struct jrt *rt)
     js_def(rt, nc, js_intern_c(rt, "parseFloat"), js_get_c(rt, jobjv(rt->global), "parseFloat"), 0); js_def(rt, nc, js_intern_c(rt, "parseInt"), js_get_c(rt, jobjv(rt->global), "parseInt"), 0);
     js_method(rt, rt->p_number, "toString", number_proto, 1, N_TOSTRING); js_method(rt, rt->p_number, "toFixed", number_proto, 1, N_TOFIXED); js_method(rt, rt->p_number, "toPrecision", number_proto, 1, N_TOPRECISION);
     js_method(rt, rt->p_number, "toExponential", number_proto, 1, N_TOEXP); js_method(rt, rt->p_number, "valueOf", number_proto, 0, N_VALUEOF); js_method(rt, rt->p_number, "toLocaleString", number_proto, 0, N_TOLOCALE);
-    jobj *m = js_obj_new(rt, rt->p_object); js_def(rt, rt->global, js_intern_c(rt, "Math"), jobjv(m), 0); js_def(rt, m, js_intern_c(rt, "@@toStringTag"), jstrv(js_intern_c(rt, "Math")), 0);
+    jobj *m = js_obj_new(rt, rt->p_object); js_def(rt, rt->global, js_intern_c(rt, "Math"), jobjv(m), 0); js_def(rt, m, js_intern_c(rt, "\377\376toStringTag"), jstrv(js_intern_c(rt, "Math")), 0);
     static const struct { const char *n; int m; } MF[] = { { "abs", M_ABS }, { "ceil", M_CEIL }, { "floor", M_FLOOR }, { "round", M_ROUND }, { "trunc", M_TRUNC }, { "sign", M_SIGN }, { "sqrt", M_SQRT }, { "cbrt", M_CBRT }, { "pow", M_POW }, { "exp", M_EXP }, { "expm1", M_EXPM1 },
         { "log", M_LOG }, { "log2", M_LOG2 }, { "log10", M_LOG10 }, { "log1p", M_LOG1P }, { "sin", M_SIN }, { "cos", M_COS }, { "tan", M_TAN }, { "asin", M_ASIN }, { "acos", M_ACOS }, { "atan", M_ATAN }, { "atan2", M_ATAN2 }, { "sinh", M_SINH }, { "cosh", M_COSH },
         { "tanh", M_TANH }, { "asinh", M_ASINH }, { "acosh", M_ACOSH }, { "atanh", M_ATANH }, { "min", M_MIN }, { "max", M_MAX }, { "random", M_RANDOM }, { "hypot", M_HYPOT }, { "fround", M_FROUND }, { "clz32", M_CLZ32 }, { "imul", M_IMUL }, { 0, 0 } };
@@ -508,6 +510,6 @@ void js_lib_numbers_init(struct jrt *rt)
         { "getTimezoneOffset", DT_TZO }, { "toUTCString", DT_UTCSTR }, { "toGMTString", DT_UTCSTR }, { 0, 0 } };
     for (int i = 0; DM[i].n; i++) js_method(rt, rt->p_date, DM[i].n, date_proto, 1, DM[i].m);
     js_method(rt, rt->global, "__tz", zona_fn, 2, 0);
-    js_def(rt, rt->p_date, js_intern_c(rt, "@@toPrimitive"), jobjv(js_native(rt, "[Symbol.toPrimitive]", date_toprim, 1, 0)), 0);
+    js_def(rt, rt->p_date, js_intern_c(rt, "\377\376toPrimitive"), jobjv(js_native(rt, "[Symbol.toPrimitive]", date_toprim, 1, 0)), 0);
     (void)intl_nf_ctor; (void)intl_format; (void)MONES; (void)DAYES;
 }

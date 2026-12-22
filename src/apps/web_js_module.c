@@ -273,7 +273,7 @@ int js_module_transform(const char *src, uint32_t len, struct wb *out, int async
     addn(&S.body, copy, m.e);
     int err = S.body.err || S.get.err || S.imp.err || S.bind.err || S.tail.err;
     if (!err) {
-        wb_add(out, async_wrap ? "(async function(__exp,__imp,__meta,__dimp){" : "(function(__exp,__imp,__meta,__dimp){");
+        wb_add(out, async_wrap ? "(async function(__exp,__imp,__meta,__dimp){\"use strict\";" : "(function(__exp,__imp,__meta,__dimp){\"use strict\";");
         if (S.get.p) wb_addn(out, S.get.p, S.get.len);
         if (S.imp.p) wb_addn(out, S.imp.p, S.imp.len);
         if (S.bind.p) wb_addn(out, S.bind.p, S.bind.len);

@@ -556,6 +556,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **967** flex y rejilla están en `web_flex.inc`: cada elemento se mide (`mide`) y luego se coloca (`coloca`), y las dos cosas
   se recuerdan. Las pistas se leen en `web_pistas.inc`. Un fallo de colocación se arregla añadiendo su caso a
   `tests/web/967_maqueta.html` con lo que mide Chrome.  <!-- SOMA_967_MAQUETA -->
+- **968** lo que falta del lenguaje y se puede escribir en JavaScript va en `src/apps/web_js_base.js` (se carga el primero).
+  Los símbolos son cadenas que empiezan por los bytes `\377\376`: nunca se comparan con `@@`. Una corrutina suspendida no es
+  raíz del recolector (`js_co_gc_vivas`). Un fallo del lenguaje se arregla añadiendo su fila a `tests/web/968_lengua.html` con
+  lo que da Chrome.  <!-- SOMA_968_LENGUA -->
 - **964** lo que cambia con el tiempo lo lleva `web_anim.inc` (reloj, tramos y avisos) y lo mezcla `web_mueve.inc` (grupos
   `AG_*`). Una propiedad CSS nueva que se pueda animar se añade en `ag_de`, `wc_mezcla` y `wc_difiere`.  <!--
   SOMA_964_ANIMACIONES -->

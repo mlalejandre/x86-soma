@@ -183,6 +183,6 @@ void js_atomics_init(struct jrt *rt)
     static const uint8_t NA[] = { 2, 3, 3, 3, 3, 3, 3, 3, 4, 1, 4, 3, 4, 0 };
     jobj *o = js_obj_new(rt, rt->p_object);
     for (int i = 0; i <= A_PAUSE; i++) js_method(rt, o, N[i], atomics, NA[i], i);
-    js_def(rt, o, js_intern_c(rt, "@@toStringTag"), jstrv(js_intern_c(rt, "Atomics")), 0);
+    js_def(rt, o, js_intern_c(rt, "\377\376toStringTag"), jstrv(js_intern_c(rt, "Atomics")), 0);
     js_def(rt, rt->global, js_intern_c(rt, "Atomics"), jobjv(o), 0);
 }

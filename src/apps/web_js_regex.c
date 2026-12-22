@@ -13,21 +13,23 @@ static int parse_flags(struct jrt *rt, jstr *f)
     for (uint32_t i = 0; i < f->len; i++) {
         int b = 0;
         switch (f->d[i]) { case 'g': b = WRE_G; break; case 'i': b = WRE_I; break; case 'm': b = WRE_M; break; case 's': b = WRE_S; break;
-                           case 'u': case 'v': b = WRE_U; break; case 'y': b = WRE_Y; break; case 'd': b = RF_D; break; default: break; }
+                           case 'u': b = WRE_U; break; case 'v': b = WRE_V; break; case 'y': b = WRE_Y; break; case 'd': b = RF_D; break; default: break; }
         if (!b || (fl & b)) js_throw_err(rt, E_SYNTAX, "Flags de expresion regular invalidos: '%s'", f->d);
         fl |= b;
     }
+    if (fl & WRE_V) { if (fl & WRE_U) js_throw_err(rt, E_SYNTAX, "Flags de expresion regular invalidos: '%s'", f->d); fl |= WRE_U; }
     return fl;
 }
 static jstr *flags_str(struct jrt *rt, int fl)
 {
-    char b[8]; int n = 0;
+    char b[12]; int n = 0;
     if (fl & RF_D) b[n++] = 'd';
     if (fl & WRE_G) b[n++] = 'g';
     if (fl & WRE_I) b[n++] = 'i';
     if (fl & WRE_M) b[n++] = 'm';
     if (fl & WRE_S) b[n++] = 's';
-    if (fl & WRE_U) b[n++] = 'u';
+    if ((fl & WRE_U) && !(fl & WRE_V)) b[n++] = 'u';
+    if (fl & WRE_V) b[n++] = 'v';
     if (fl & WRE_Y) b[n++] = 'y';
     return js_str_new(rt, b, (uint32_t)n);
 }
@@ -107,6 +109,7 @@ static jv groups_obj(struct jrt *rt, jobj *re, jstr *s, const int32_t *caps)
     for (int g = 1; g <= ng; g++) { const char *nm = wre_group_name(p, g); if (nm) js_set_c(rt, o, nm, group_val(rt, s, caps, g)); }
     return jobjv(o);
 }
+static int js_regex_con_indices(jobj *re) { jstr *f = re->u.re.flags; for (uint32_t i = 0; i < f->len; i++) if (f->d[i] == 'd') return 1; return 0; }
 static jv build_result(struct jrt *rt, jobj *re, jstr *s, const int32_t *caps)
 {
     int ng = wre_ngroups(prog(re));
@@ -114,6 +117,16 @@ static jv build_result(struct jrt *rt, jobj *re, jstr *s, const int32_t *caps)
     for (int g = 0; g <= ng; g++) js_arr_push(rt, a, group_val(rt, s, caps, g));
     js_set_c(rt, a, "index", jint(js_byte_to_u16(rt, s, (uint32_t)caps[0]))); js_set_c(rt, a, "input", jstrv(s));
     js_set_c(rt, a, "groups", groups_obj(rt, re, s, caps));
+    if (js_regex_con_indices(re)) {                                    /* SOMA_968: bandera d: donde empieza y acaba cada grupo */
+        jobj *ix = js_arr_new(rt, (uint32_t)ng + 1), *gr = 0;
+        for (int g = 0; g <= ng; g++) {
+            jv par = jundef();
+            if (caps[2 * g] >= 0) { jv t[2] = { jint(js_byte_to_u16(rt, s, (uint32_t)caps[2 * g])), jint(js_byte_to_u16(rt, s, (uint32_t)caps[2 * g + 1])) }; par = jobjv(js_array_from(rt, t, 2)); }
+            js_arr_push(rt, ix, par);
+            const char *nm = g ? wre_group_name(prog(re), g) : 0; if (nm) { if (!gr) gr = js_obj_new(rt, 0); js_set_c(rt, gr, nm, par); }
+        }
+        js_set_c(rt, ix, "groups", gr ? jobjv(gr) : jundef()); js_set_c(rt, a, "indices", jobjv(ix));
+    }
     return jobjv(a);
 }
 /* RegExpBuiltinExec */

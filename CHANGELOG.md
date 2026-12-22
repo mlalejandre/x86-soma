@@ -5,7 +5,18 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_967_MAQUETA -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_968_LENGUA -->
+### JavaScript habla como los demás navegadores (968)
+- Muchas webs hechas con React y Redux se paraban al arrancar porque un texto suyo, "@@redux/INIT", se confundía con otra cosa. Ya arrancan.
+- Montar textos largos a trozos (lo que hacen los chats y las listas) agotaba la memoria de la página. Ahora se hace sin copiar: 20.000 trozos en 13 ms.
+- Una página puede tener miles de tareas a medias a la vez. Antes, con unos cientos salía "demasiados generadores".
+- Las tablas con números como clave salen en su orden, y borrar en un mapa grande ya no se hace cada vez más lento.
+- Las claves y firmas de más de 128 bits se calculan bien.
+- Prueba: `tests/web/968_lengua.html`, 869 comprobaciones con lo que da Chrome (que también la pasa).
+- `test_lexer_846` tiene huella nueva: los árboles de algunos programas cambian a propósito (y 15 como `x = 012.5;` ahora son un error, igual que en Chrome).
+- Detalle: `docs/PARCHE_968_LENGUA.md`.
+
+<!-- SOMA_967_MAQUETA -->
 ### Cada cosa en su sitio (967)
 - Las páginas se colocan como en Safari: columnas, barras laterales que llegan abajo, botones centrados, tarjetas a la misma altura, menús en su sitio. De 176 casos comparados con Chrome coincidían 108; ahora, todos los que lleva la prueba (196).
 - Los clics ya no atraviesan las zonas sin color de fondo. Era lo que impedía abrir algunos menús.

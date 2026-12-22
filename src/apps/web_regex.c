@@ -49,9 +49,12 @@ static int is_word(uint32_t c) { return (c >= '0' && c <= '9') || (c >= 'a' && c
 
 static void add_rng(struct rp *p, struct rnode *n, uint32_t lo, uint32_t hi)
 {
-    struct rng *nr = (struct rng *)wa_alloc(p->ar, (uint32_t)(n->nrs + 1) * (uint32_t)sizeof(struct rng));
-    if (!nr) { fail(p, "memoria agotada"); return; }
-    if (n->nrs) memcpy(nr, n->rs, (uint32_t)n->nrs * sizeof(struct rng));
+    struct rng *nr = n->rs;                                            /* SOMA_968: sitio para 4, 8, 16... (pedia una lista nueva por tramo) */
+    if (!n->nrs || (n->nrs >= 4 && !(n->nrs & (n->nrs - 1)))) {
+        nr = (struct rng *)wa_alloc(p->ar, (uint32_t)(n->nrs ? n->nrs * 2 : 4) * (uint32_t)sizeof(struct rng));
+        if (!nr) { fail(p, "memoria agotada"); return; }
+        if (n->nrs) memcpy(nr, n->rs, (uint32_t)n->nrs * sizeof(struct rng));
+    }
     nr[n->nrs].lo = lo; nr[n->nrs].hi = hi; n->rs = nr; n->nrs++;
 }
 static void class_esc(struct rp *p, struct rnode *n, char c)
@@ -149,8 +152,63 @@ static uint32_t read_escape(struct rp *p, int in_class, char *cls, struct rnode 
     if ((uint8_t)c >= 0x80) { p->cur--; return read_cp(p); }
     return (uint32_t)(uint8_t)c;
 }
+/* SOMA_968: clases de la bandera v: [\p{L}--[a-z]], [[a-z]&&[aeiou]]. Un conjunto es una lista de tramos ordenados y sin solapes */
+static void cl_ordena(struct rnode *n)
+{
+    for (int i = 1; i < n->nrs; i++) { struct rng t = n->rs[i]; int j = i; while (j > 0 && n->rs[j - 1].lo > t.lo) { n->rs[j] = n->rs[j - 1]; j--; } n->rs[j] = t; }
+    int w = 0;
+    for (int i = 0; i < n->nrs; i++) { if (w && n->rs[i].lo <= n->rs[w - 1].hi + 1) { if (n->rs[i].hi > n->rs[w - 1].hi) n->rs[w - 1].hi = n->rs[i].hi; } else n->rs[w++] = n->rs[i]; }
+    n->nrs = w;
+}
+static struct rnode *cl_contrario(struct rp *p, struct rnode *n)
+{
+    struct rnode *r = nn(p, R_CLASS); cl_ordena(n); uint32_t d = 0;
+    for (int i = 0; i < n->nrs; i++) { if (n->rs[i].lo > d) add_rng(p, r, d, n->rs[i].lo - 1); d = n->rs[i].hi + 1; }
+    if (d <= 0x10FFFF) add_rng(p, r, d, 0x10FFFF);
+    return r;
+}
+static struct rnode *cl_comun(struct rp *p, struct rnode *a, struct rnode *b)
+{
+    struct rnode *r = nn(p, R_CLASS); cl_ordena(a); cl_ordena(b);
+    for (int i = 0, j = 0; i < a->nrs && j < b->nrs; ) {
+        uint32_t lo = a->rs[i].lo > b->rs[j].lo ? a->rs[i].lo : b->rs[j].lo, hi = a->rs[i].hi < b->rs[j].hi ? a->rs[i].hi : b->rs[j].hi;
+        if (lo <= hi) add_rng(p, r, lo, hi);
+        if (a->rs[i].hi < b->rs[j].hi) i++; else j++;
+    }
+    return r;
+}
+static struct rnode *parse_class_v(struct rp *p)
+{
+    struct rnode *n = nn(p, R_CLASS); int neg = 0, op = 0, hay = 0;
+    if (++p->depth > 100) { fail(p, "clase demasiado anidada"); return n; }
+    if (p->cur < p->e && *p->cur == '^') { neg = 1; p->cur++; }
+    while (p->cur < p->e && *p->cur != ']' && !p->failed) {
+        if (hay && p->cur + 1 < p->e && ((p->cur[0] == '-' && p->cur[1] == '-') || (p->cur[0] == '&' && p->cur[1] == '&'))) { op = p->cur[0]; p->cur += 2; continue; }
+        struct rnode *o = nn(p, R_CLASS);
+        if (*p->cur == '[') { p->cur++; o = parse_class_v(p); }
+        else {
+            uint32_t lo, hi; char cls = 0;
+            if (*p->cur == '\\') {
+                p->cur++; if (p->cur >= p->e) { fail(p, "escape al final"); break; }
+                if (*p->cur == 'q' && p->cur + 1 < p->e && p->cur[1] == '{') { p->cur += 2; while (p->cur < p->e && *p->cur != '}') { uint32_t q = read_cp(p); if (q != '|') add_rng(p, o, q, q); } if (p->cur < p->e) p->cur++; goto junta; }
+                lo = read_escape(p, 1, &cls, o); if (cls) { if (cls != 'p') class_esc(p, o, cls); goto junta; }
+            } else lo = read_cp(p);
+            hi = lo;
+            if (p->cur + 1 < p->e && *p->cur == '-' && p->cur[1] != '-' && p->cur[1] != ']') { p->cur++; char c2 = 0; if (*p->cur == '\\') { p->cur++; hi = read_escape(p, 1, &c2, o); } else hi = read_cp(p); if (hi < lo) { fail(p, "rango invalido en la clase"); break; } }
+            add_rng(p, o, lo, hi);
+        }
+    junta:
+        if (!op) for (int i = 0; i < o->nrs; i++) add_rng(p, n, o->rs[i].lo, o->rs[i].hi);
+        else n = cl_comun(p, n, op == '-' ? cl_contrario(p, o) : o);
+        op = 0; hay = 1;
+    }
+    if (p->cur >= p->e) fail(p, "clase sin cerrar"); else p->cur++;
+    p->depth--;
+    return neg ? cl_contrario(p, n) : n;
+}
 static struct rnode *parse_class(struct rp *p)
 {
+    if (p->re->flags & WRE_V) return parse_class_v(p);
     struct rnode *n = nn(p, R_CLASS);
     if (p->cur < p->e && *p->cur == '^') { n->neg = 1; p->cur++; }
     while (p->cur < p->e && *p->cur != ']' && !p->failed) {

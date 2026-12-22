@@ -36,7 +36,7 @@ static jv trap(struct jrt *rt, jobj *h, const char *name)
 }
 static jv keyv(struct jrt *rt, jstr *k)
 {
-    if (k->len > 2 && k->d[0] == '@' && k->d[1] == '@') return jstrv(k);   /* simbolo (representacion interna) */
+    if (k->len > 2 && k->d[0] == '\377' && k->d[1] == '\376') return jstrv(k);   /* simbolo (representacion interna) */
     (void)rt; return jstrv(k);
 }
 
@@ -96,7 +96,7 @@ jobj *js_proxy_own_keys(struct jrt *rt, jobj *p, int all)
     if (all) return ks;
     jobj *out = js_arr_new(rt, ks->alen + 1);
     for (uint32_t i = 0; i < ks->alen; i++) {
-        jstr *k = ks->el[i].u.s; if (k->len > 2 && k->d[0] == '@' && k->d[1] == '@') continue;
+        jstr *k = ks->el[i].u.s; if (k->len > 2 && k->d[0] == '\377' && k->d[1] == '\376') continue;
         jv d = own_desc(rt, p, k);
         if (d.t == JT_OBJ && js_truthy(js_get(rt, d, js_intern_c(rt, "enumerable")))) js_arr_push(rt, out, ks->el[i]);
     }
@@ -154,7 +154,7 @@ static jv proxy_revoke(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
     (void)args; (void)argc; (void)magic;
     (void)thisv; jobj *self = rt->cur_native; if (!self) return jundef();
-    jv p = js_get(rt, jobjv(self), js_intern_c(rt, "@@proxy"));
+    jv p = js_get(rt, jobjv(self), js_intern_c(rt, "\377\376proxy"));
     if (p.t == JT_OBJ && p.u.o->cls == JC_PROXY) { p.u.o->el[1] = jnull(); }
     return jundef();
 }
@@ -164,7 +164,7 @@ static jv proxy_revocable(struct jrt *rt, jv thisv, jv *args, int argc, int magi
     jv p = make_proxy(rt, ARG(0), ARG(1));
     jobj *r = js_obj_new(rt, rt->p_object);
     jobj *rv = js_native(rt, "revoke", proxy_revoke, 0, 0);
-    js_def(rt, rv, js_intern_c(rt, "@@proxy"), p, 0);
+    js_def(rt, rv, js_intern_c(rt, "\377\376proxy"), p, 0);
     js_put(rt, jobjv(r), js_intern_c(rt, "proxy"), p);
     js_put(rt, jobjv(r), js_intern_c(rt, "revoke"), jobjv(rv));
     return jobjv(r);

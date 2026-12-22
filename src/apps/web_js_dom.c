@@ -12,6 +12,7 @@ void wc_set_inline(struct wdoc *d, struct wnode *n, const char *prop, const char
 const char *wc_get_inline(struct wnode *n, const char *prop, char *out, uint32_t max);
 #include "web_js_prelude.h"
 #include "web_js_vista.h"   /* SOMA_962 */
+#include "web_js_base.h"    /* SOMA_968 */
 #include "web_js_anima.h"   /* SOMA_964 */
 #include "web_js_red.h"     /* SOMA_960: generado desde web_js_red.js (tools/js_a_h.py) */
 #include "web_diag.h"
@@ -260,7 +261,7 @@ static jobj *dyn_keys(struct jrt *rt, jobj *o)
 static jv dyn_named(struct jrt *rt, jobj *o, jstr *key, int *found)
 {
     struct wnode *d = (struct wnode *)o->u.host.p;
-    if (!d || !key->len || key->d[0] == '@') return jundef();
+    if (!d || !key->len || key->d[0] == '\377') return jundef();
     int doc = d->type == WN_DOC;
     if (!doc && !(d->type == WN_ELEM && d->tag == WT_FORM)) return jundef();
     for (struct wnode *n = d->first; n; ) {
@@ -282,7 +283,7 @@ static jv dyn_named(struct jrt *rt, jobj *o, jstr *key, int *found)
 /* SOMA_959_POR_ID: un elemento con id es tambien una variable global (y window.id), si nada mas se llama asi */
 static jv dyn_global(struct jrt *rt, jstr *key, int *found)
 {
-    if (!key->len || key->len > 60 || key->d[0] == '@' || (key->d[0] == '_' && key->d[1] == '_')) return jundef();
+    if (!key->len || key->len > 60 || key->d[0] == '\377' || (key->d[0] == '_' && key->d[1] == '_')) return jundef();
     struct wdoc *d = DOC(rt); struct wnode *n = d ? wd_by_id(d->root, key->d) : 0; if (!n) return jundef();
     *found = 1; return W(rt, n);
 }
@@ -762,16 +763,16 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
             wd_remove(n); touch(rt); return jundef();
         }
         { struct wb b = {0}; wd_outer_html(n, &b, 0); jv r = Sn(rt, b.p ? b.p : "", b.len); wb_free(&b); return r; }
-    case P_CLASSLIST: { jobj *w = n->js; jv c = js_get(rt, jobjv(w), Kc(rt, "@@cl")); if (c.t == JT_OBJ) return c; c = hostobj(rt, dm->p_classlist, HK_CLASSLIST, n, 0); js_def(rt, w, Kc(rt, "@@cl"), c, 0); return c; }
+    case P_CLASSLIST: { jobj *w = n->js; jv c = js_get(rt, jobjv(w), Kc(rt, "\377\376cl")); if (c.t == JT_OBJ) return c; c = hostobj(rt, dm->p_classlist, HK_CLASSLIST, n, 0); js_def(rt, w, Kc(rt, "\377\376cl"), c, 0); return c; }
     case P_STYLE: {
         jobj *w = n->js;
         if (set) { jstr *s = js_tostr(rt, a0); const char *old = wd_attr(n, "style");
             wd_set_attr(DOC(rt), n, "style", dupn(rt, s->d, s->len));
             mo148_emit(rt, n, "attributes", "style", old); if (mo148_diff(old, wd_attr(n, "style"))) touch_on(rt, n);
             return jundef(); }
-        jv c = js_get(rt, jobjv(w), Kc(rt, "@@st")); if (c.t == JT_OBJ) return c; c = hostobj(rt, dm->p_style, HK_STYLE, n, 1); js_def(rt, w, Kc(rt, "@@st"), c, 0); return c;
+        jv c = js_get(rt, jobjv(w), Kc(rt, "\377\376st")); if (c.t == JT_OBJ) return c; c = hostobj(rt, dm->p_style, HK_STYLE, n, 1); js_def(rt, w, Kc(rt, "\377\376st"), c, 0); return c;
     }
-    case P_DATASET: { jobj *w = n->js; jv c = js_get(rt, jobjv(w), Kc(rt, "@@ds")); if (c.t == JT_OBJ) return c; c = hostobj(rt, dm->p_dataset, HK_DATASET, n, 1); js_def(rt, w, Kc(rt, "@@ds"), c, 0); return c; }
+    case P_DATASET: { jobj *w = n->js; jv c = js_get(rt, jobjv(w), Kc(rt, "\377\376ds")); if (c.t == JT_OBJ) return c; c = hostobj(rt, dm->p_dataset, HK_DATASET, n, 1); js_def(rt, w, Kc(rt, "\377\376ds"), c, 0); return c; }
     case P_ATTRIBUTES: {
         jobj *a = js_arr_new(rt, 8); a->proto = dm->p_nodelist;
         for (struct wattr *t = n->attrs; t; t = t->next) { jobj *o = js_obj_new(rt, dm->p_node ? rt->p_object : rt->p_object); js_set_c(rt, o, "name", S(rt, t->name)); js_set_c(rt, o, "nodeName", S(rt, t->name)); js_set_c(rt, o, "value", S(rt, t->val)); js_set_c(rt, o, "nodeValue", S(rt, t->val)); js_set_c(rt, o, "specified", jbool(1)); js_arr_push(rt, a, jobjv(o)); }
@@ -913,7 +914,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case P_COOKIE:
         if (set) { if (HOST(rt)->set_cookie) HOST(rt)->set_cookie(HOST(rt)->ud, js_tostr(rt, a0)->d); return jundef(); }
         { static char buf[16384]; buf[0] = 0; const char *c = HOST(rt)->get_cookie ? HOST(rt)->get_cookie(HOST(rt)->ud, buf, sizeof buf) : 0; return S(rt, c ? c : buf); }
-    case P_READYSTATE: { jv v = js_get(rt, jobjv(n->js), Kc(rt, "@@rs")); return IS_UNDEF(v) ? S(rt, "loading") : v; }
+    case P_READYSTATE: { jv v = js_get(rt, jobjv(n->js), Kc(rt, "\377\376rs")); return IS_UNDEF(v) ? S(rt, "loading") : v; }
     case P_CHARSET: return S(rt, "UTF-8");
     case P_CONTENTTYPE: return S(rt, "text/html");
     case P_COMPAT: return S(rt, "CSS1Compat");
@@ -926,7 +927,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case P_ALL: return doc_collect(rt, 4);
     case P_EMBEDS: return doc_collect(rt, 5);
     case P_STYLESHEETS: return jobjv(js_arr_new(rt, 0));
-    case P_FONTS: { jv f = js_get(rt, jobjv(n->js), Kc(rt, "@@fonts")); if (f.t == JT_OBJ) return f; return jundef(); }
+    case P_FONTS: { jv f = js_get(rt, jobjv(n->js), Kc(rt, "\377\376fonts")); if (f.t == JT_OBJ) return f; return jundef(); }
     case P_DOCHIDDEN: return jbool(0);
     case P_VISIBILITY: return S(rt, "visible");
     case P_LASTMOD: return S(rt, "01/01/2026 00:00:00");
@@ -1148,7 +1149,7 @@ static jv g_diag(struct jrt *rt, jv t, jv *args, int argc, int magic)
     return Sn(rt, b + d, e - (uint32_t)d);
 }
 /* SOMA_960_FETCH: __net(url, metodo, cuerpo, cabeceras, tipo, modo, cred, redir, simple) -> numero de la peticion (-1: por el camino de
- * siempre); __net2(op, id): 1 cancelar, 2 esperar. Lo que llega entra por la funcion que el prelude deja en "@@net". */
+ * siempre); __net2(op, id): 1 cancelar, 2 esperar. Lo que llega entra por la funcion que el prelude deja en "\377\376net". */
 static jv g_net(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
     const struct wjs_host *h = HOST(rt); if (!h || !h->red) return jint(-1);
@@ -1159,7 +1160,7 @@ static jv g_net(struct jrt *rt, jv t, jv *args, int argc, int magic)
 }
 int js_dom_red_ev(struct jrt *rt, int id, int clase, int num, const char *a, uint32_t an, const char *b)
 {
-    jv f = js_get(rt, jobjv(rt->global), Kc(rt, "@@net")); if (!js_is_callable(f)) return 0;
+    jv f = js_get(rt, jobjv(rt->global), Kc(rt, "\377\376net")); if (!js_is_callable(f)) return 0;
     jv v[5] = { jint(id), jint(clase), jint(num), Sn(rt, a ? a : "", an), S(rt, b ? b : "") };
     (void)js_call(rt, f, jundef(), v, 5); return 1;
 }
@@ -1187,7 +1188,7 @@ static jv g_anima(struct jrt *rt, jv t, jv *args, int argc, int magic)
 }
 void js_dom_cuadro(struct jrt *rt, int que)
 {
-    jv f = js_get(rt, jobjv(rt->global), Kc(rt, "@@cuadro")); if (!js_is_callable(f)) return;
+    jv f = js_get(rt, jobjv(rt->global), Kc(rt, "\377\376cuadro")); if (!js_is_callable(f)) return;
     jv v[1] = { jint(que) }; (void)js_call(rt, f, jundef(), v, 1);
 }
 static jv g_cstyle(struct jrt *rt, jv t, jv *args, int argc, int magic) { struct wnode *n = tonode(rt, ARG(0)); return hostobj(rt, DOM(rt)->p_cstyle, HK_CSTYLE, n, 1); }
@@ -1196,7 +1197,7 @@ static jv g_attrfn(struct jrt *rt, jv t, jv *args, int argc, int magic)
     struct wnode *n = tonode(rt, ARG(0)); jstr *ty = js_tostr(rt, ARG(1)); char an[80], key[96];
     wu_copy(an, "on", sizeof an); wu_copy(an + 2, ty->d, sizeof an - 2);
     const char *code = wd_attr(n, an); if (!code) return jnull();
-    wu_copy(key, "@@", sizeof key); wu_copy(key + 2, an, sizeof key - 2);
+    wu_copy(key, "\377\376", sizeof key); wu_copy(key + 2, an, sizeof key - 2);
     jv c = js_get(rt, jobjv(n->js), Kc(rt, key)); if (c.t == JT_OBJ) return c;
     struct wb b = {0}; wb_add(&b, "(function(event){"); wb_add(&b, code); wb_add(&b, "\n})");
     int ok = 0; jv f = js_eval_string(rt, b.p, b.len, &ok); wb_free(&b);
@@ -1240,7 +1241,7 @@ static jv g_focus(struct jrt *rt, jv t, jv *args, int argc, int magic)
 }
 static jv g_setready(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
-    js_def(rt, DOC(rt)->root->js, Kc(rt, "@@rs"), ARG(0), 0); return jundef();
+    js_def(rt, DOC(rt)->root->js, Kc(rt, "\377\376rs"), ARG(0), 0); return jundef();
 }
 static jv win_prop(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
@@ -1321,7 +1322,7 @@ static jobj *mkclass(struct jrt *rt, const char *name, jobj *parent_proto)
     jobj *c = js_native(rt, name, illegal_ctor, 0, 0);
     js_def(rt, c, rt->s_prototype, jobjv(proto), JP_NOCONF | JP_RO); js_def(rt, proto, rt->s_constructor, jobjv(c), 0);
     js_def(rt, rt->global, js_intern_c(rt, name), jobjv(c), 0);
-    js_def(rt, proto, js_intern_c(rt, "@@toStringTag"), S(rt, name), 0);
+    js_def(rt, proto, js_intern_c(rt, "\377\376toStringTag"), S(rt, name), 0);
     return proto;
 }
 static void reg_props(struct jrt *rt, jobj *proto, const struct pdef *t)
@@ -1396,7 +1397,7 @@ void js_dom_init(struct jrt *rt)
     js_method(rt, d->p_classlist, "add", node_method, 1, M_CL_ADD); js_method(rt, d->p_classlist, "remove", node_method, 1, M_CL_REMOVE); js_method(rt, d->p_classlist, "toggle", node_method, 2, M_CL_TOGGLE);
     js_method(rt, d->p_classlist, "contains", node_method, 1, M_CL_CONTAINS); js_method(rt, d->p_classlist, "replace", node_method, 2, M_CL_REPLACE); js_method(rt, d->p_classlist, "item", node_method, 1, M_CL_ITEM);
     js_method(rt, d->p_classlist, "toString", node_method, 0, M_CL_STR); js_method(rt, d->p_classlist, "forEach", node_method, 1, M_CL_FOREACH);
-    js_def(rt, d->p_classlist, js_intern_c(rt, "@@iterator"), jobjv(js_native(rt, "values", node_method, 0, M_CL_ITER)), 0);
+    js_def(rt, d->p_classlist, js_intern_c(rt, "\377\376iterator"), jobjv(js_native(rt, "values", node_method, 0, M_CL_ITER)), 0);
     js_getter(rt, d->p_classlist, "length", node_method, 0, M_CL_LENGTH); js_getter(rt, d->p_classlist, "value", node_method, node_method, M_CL_VALUE);
     js_method(rt, d->p_storage, "getItem", node_method, 1, M_ST_GETITEM); js_method(rt, d->p_storage, "setItem", node_method, 2, M_ST_SETITEM); js_method(rt, d->p_storage, "removeItem", node_method, 1, M_ST_REMOVEITEM);
     js_method(rt, d->p_storage, "clear", node_method, 0, M_ST_CLEAR); js_method(rt, d->p_storage, "key", node_method, 1, M_ST_KEY); js_getter(rt, d->p_storage, "length", node_method, 0, M_ST_LENGTH);
@@ -1423,16 +1424,17 @@ void js_dom_init(struct jrt *rt)
     /* prelude en JS */
     reg_g(rt, "__diag", g_diag, 1);
     if (HOST(rt) && HOST(rt)->red) { js_def(rt, rt->global, js_intern_c(rt, "__net"), jobjv(js_native(rt, "__net", g_net, 9, 0)), 0); js_def(rt, rt->global, js_intern_c(rt, "__net2"), jobjv(js_native(rt, "__net2", g_net, 2, 1)), 0); }
-    int ok = 0; jv r = js_eval_string(rt, WEB_PRELUDE, (uint32_t)wu_strlen(WEB_PRELUDE), &ok);
+    int ok = 0; jv r = js_eval_string(rt, WEB_BASE, (uint32_t)wu_strlen(WEB_BASE), &ok);   /* SOMA_968: src/apps/web_js_base.js */
+    if (ok) r = js_eval_string(rt, WEB_PRELUDE, (uint32_t)wu_strlen(WEB_PRELUDE), &ok);
     if (ok) r = js_eval_string(rt, WEB_RED, (uint32_t)wu_strlen(WEB_RED), &ok);             /* SOMA_960_FETCH: src/apps/web_js_red.js */
     if (HOST(rt) && HOST(rt)->caja) {                                                      /* SOMA_962_VISTA: src/apps/web_js_vista.js */
         reg_g2(rt, "__caja", g_vista, 1, VG_CAJA); reg_g2(rt, "__medios", g_vista, 1, VG_MEDIOS); reg_g2(rt, "__cuadro", g_vista, 1, VG_CUADRO); reg_g2(rt, "__rodo", g_vista, 0, VG_RODO);
         if (ok) r = js_eval_string(rt, WEB_VISTA, (uint32_t)wu_strlen(WEB_VISTA), &ok);
         if (HOST(rt)->anima) { reg_g2(rt, "__anima", g_anima, 6, 0); reg_g2(rt, "__animas", g_anima, 1, 1); if (ok) r = js_eval_string(rt, WEB_ANIMA, (uint32_t)wu_strlen(WEB_ANIMA), &ok); }   /* SOMA_964: src/apps/web_js_anima.js */
-        jv f = js_get_c(rt, jobjv(rt->global), "__cuadroEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "@@cuadro"), f, 0);
+        jv f = js_get_c(rt, jobjv(rt->global), "__cuadroEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376cuadro"), f, 0);
         (void)js_delete(rt, rt->global, Kc(rt, "__cuadroEv"));
     }
-    { jv f = js_get_c(rt, jobjv(rt->global), "__netEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "@@net"), f, 0); (void)js_delete(rt, rt->global, Kc(rt, "__netEv")); } web_diag_quieto--;
+    { jv f = js_get_c(rt, jobjv(rt->global), "__netEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376net"), f, 0); (void)js_delete(rt, rt->global, Kc(rt, "__netEv")); } web_diag_quieto--;
     /* SOMA 148: capturar callback privado y borrar el gancho global. */
     if (ok) { jv mo = js_get_c(rt, jobjv(rt->global), "__soma148MutationNotify");
         if (js_is_callable(mo)) d->mo148_cb = mo.u.o;
@@ -1476,7 +1478,7 @@ int js_dom_dispatch(struct jrt *rt, struct wnode *target, const char *type, int 
 {
     const char *cls = event_class(type);
     if ((cls[0] == 'T' && cls[1] == 'r') || cls[0] == 'A') {      /* SOMA_964: puede haber miles y casi nunca los escucha nadie */
-        if (!js_truthy(js_get(rt, jobjv(rt->global), Kc(rt, "@@oa")))) { char at[40]; wu_copy(at, "on", sizeof at); wu_copy(at + 2, type, sizeof at - 2); const struct wnode *q = target; while (q && !(q->type == WN_ELEM && wd_attr(q, at))) q = q->parent; if (!q) return 0; }
+        if (!js_truthy(js_get(rt, jobjv(rt->global), Kc(rt, "__oa")))) { char at[40]; wu_copy(at, "on", sizeof at); wu_copy(at + 2, type, sizeof at - 2); const struct wnode *q = target; while (q && !(q->type == WN_ELEM && wd_attr(q, at))) q = q->parent; if (!q) return 0; }
     }
     int nobub = wu_streq(type, "focus") || wu_streq(type, "blur") || wu_streq(type, "mouseenter") || wu_streq(type, "mouseleave") || wu_streq(type, "load") || wu_streq(type, "scroll") || wu_streq(type, "error");
     int nocancel = wu_streq(type, "focus") || wu_streq(type, "blur") || wu_streq(type, "focusin") || wu_streq(type, "focusout") || wu_streq(type, "load") || wu_streq(type, "scroll") || wu_streq(type, "input") || wu_streq(type, "change");
@@ -1516,7 +1518,7 @@ static void fire_simple(struct jrt *rt, jv target, const char *type, int bubbles
 void js_dom_fire_load(struct jrt *rt)
 {
     jv doc = jobjv(DOC(rt)->root->js), win = jobjv(rt->global); jv a = S(rt, "interactive");
-    jv cur = js_get(rt, doc, Kc(rt, "@@rs"));   /* SOMA_347: si ya es "interactive" (scripts diferidos), no se repite */
+    jv cur = js_get(rt, doc, Kc(rt, "\377\376rs"));   /* SOMA_347: si ya es "interactive" (scripts diferidos), no se repite */
     if (!(IS_STR(cur) && cur.u.s->len == 11 && !memcmp(cur.u.s->d, "interactive", 11))) { g_setready(rt, jundef(), &a, 1, 0); fire_simple(rt, doc, "readystatechange", 0); }
     fire_simple(rt, doc, "DOMContentLoaded", 1);
     a = S(rt, "complete"); g_setready(rt, jundef(), &a, 1, 0); fire_simple(rt, doc, "readystatechange", 0);

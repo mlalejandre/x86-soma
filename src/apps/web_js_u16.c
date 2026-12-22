@@ -130,9 +130,9 @@ jstr *js_u16_slice(struct jrt *rt, jstr *s, uint32_t a, uint32_t b)
         while (b < s->len && ((uint8_t)s->d[b] & 0xC0) == 0x80) b++;
         return js_str_new(rt, s->d + a, b - a);
     }
-    if (n16 == s->len) return js_str_new(rt, s->d + a, b - a);
+    if (n16 == s->len) { if (b != n16) return js_str_new(rt, s->d + a, b - a); jstr *r = js_str_cola(rt, s, a); r->u16 = r->len + 1; return r; }
     int ma, mb; uint32_t ba = js_u16_to_byte(rt, s, a, &ma), bb = js_u16_to_byte(rt, s, b, &mb);
-    if (!ma && !mb) return js_str_new(rt, s->d + ba, bb - ba);
+    if (!ma && !mb) { if (b != n16) return js_str_new(rt, s->d + ba, bb - ba); jstr *r = js_str_cola(rt, s, ba); r->u16 = n16 - a + 1; return r; }
     struct wb w = {0};
     if (ma) { uint32_t adv; uint32_t cp = wu_utf8_next(s->d + ba, &adv) - 0x10000; put_surrogate(&w, 0xDC00 + (cp & 0x3FF)); ba += 4; }
     if (bb > ba) wb_addn(&w, s->d + ba, bb - ba);

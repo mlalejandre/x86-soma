@@ -14,26 +14,29 @@ static jobj *mkctor2(struct jrt *rt, const char *name, jnative f, int nargs, int
 enum { IT_VALUES, IT_KEYS, IT_ENTRIES };
 static jv make_iter(struct jrt *rt, jv src, int kind)
 {
-    jobj *it = js_obj_new(rt, rt->p_iter); it->el = (jv *)js_alloc(rt, 3 * (uint32_t)sizeof(jv)); it->alen = 3; it->el[0] = src; it->el[1] = jint(0); it->magic = (int16_t)kind; return jobjv(it);
+    jobj *it = js_obj_new(rt, rt->p_iter); it->el = (jv *)js_alloc(rt, 3 * (uint32_t)sizeof(jv)); it->alen = 3; it->el[0] = src; it->el[1] = jint(0); it->magic = (int16_t)kind;
+    if (src.t == JT_OBJ && (src.u.o->cls == JC_MAP || src.u.o->cls == JC_SET)) it->u.host.p = js_map_mira(rt, src.u.o);   /* SOMA_968 */
+    return jobjv(it);
 }
 static jv iter_next(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
     if (thisv.t != JT_OBJ || !thisv.u.o->el) js_throw_err(rt, E_TYPE, "next llamado sobre un valor que no es iterador");
     jobj *it = thisv.u.o; jv src = it->el[0]; uint32_t i = (uint32_t)f64_to_i64(it->el[1].u.n); int kind = it->magic;
-    if (src.t == JT_OBJ && (src.u.o->cls == JC_ARRAY || src.u.o->cls == JC_ARGS || src.u.o->cls == JC_SET)) {
+    if (src.t == JT_OBJ && (src.u.o->cls == JC_ARRAY || src.u.o->cls == JC_ARGS)) {
         jobj *a = src.u.o; if (i >= a->alen) { return js_make_iter_result(rt, jundef(), 1); }
         it->el[1] = jint(i + 1); jv v = a->el[i];
-        if (a->cls == JC_SET) { if (kind == IT_ENTRIES) { jv pr[2] = { v, v }; return js_make_iter_result(rt, jobjv(js_array_from(rt, pr, 2)), 0); } return js_make_iter_result(rt, v, 0); }
         if (kind == IT_KEYS) return js_make_iter_result(rt, jint(i), 0);
         if (kind == IT_ENTRIES) { jv pr[2] = { jint(i), v }; return js_make_iter_result(rt, jobjv(js_array_from(rt, pr, 2)), 0); }
         return js_make_iter_result(rt, v, 0);
     }
-    if (src.t == JT_OBJ && src.u.o->cls == JC_MAP) {
-        jobj *m = src.u.o; uint32_t p = i * 2; if (p + 1 >= m->alen) return js_make_iter_result(rt, jundef(), 1);
-        it->el[1] = jint(i + 1);
-        if (kind == IT_KEYS) return js_make_iter_result(rt, m->el[p], 0);
-        if (kind == IT_VALUES) return js_make_iter_result(rt, m->el[p + 1], 0);
-        jv pr[2] = { m->el[p], m->el[p + 1] }; return js_make_iter_result(rt, jobjv(js_array_from(rt, pr, 2)), 0);
+    if (src.t == JT_OBJ && (src.u.o->cls == JC_MAP || src.u.o->cls == JC_SET)) {   /* SOMA_968 */
+        jobj *m = src.u.o; uint32_t st = m->cls == JC_MAP ? 2 : 1; struct jhueco *c = (struct jhueco *)it->u.host.p;
+        i = js_map_sitio(rt, m, &c, i); it->u.host.p = c;
+        if (i >= m->alen / st) { it->el[0] = jundef(); return js_make_iter_result(rt, jundef(), 1); }
+        it->el[1] = jint(i + 1); jv k = m->el[i * st], v = st == 2 ? m->el[i * 2 + 1] : k;
+        if (kind == IT_KEYS) return js_make_iter_result(rt, k, 0);
+        if (kind == IT_VALUES) return js_make_iter_result(rt, v, 0);
+        jv pr[2] = { k, v }; return js_make_iter_result(rt, jobjv(js_array_from(rt, pr, 2)), 0);
     }
     if (src.t == JT_OBJ && src.u.o->cls == JC_TYPED) {                          /* SOMA_186 */
         jobj *a = src.u.o; if (i >= js_ta_length(a)) return js_make_iter_result(rt, jundef(), 1);
@@ -150,7 +153,19 @@ static jv array_generic_mut(struct jrt *rt, jv t, jv *args, int argc, int magic)
     }
     }
 }
+static jv array_proto1(struct jrt *rt, jv thisv, jv *args, int argc, int magic);
+/* SOMA_968: map, filter, slice... de una clase que hereda de Array dan otra de esa clase */
 static jv array_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
+{
+    jv r = array_proto1(rt, thisv, args, argc, magic);
+    if (thisv.t == JT_OBJ && thisv.u.o->cls == JC_ARRAY && thisv.u.o->proto != rt->p_array && r.t == JT_OBJ && r.u.o != thisv.u.o && r.u.o->cls == JC_ARRAY && r.u.o->proto == rt->p_array
+        && (magic == A_MAP || magic == A_FILTER || magic == A_SLICE || magic == A_SPLICE || magic == A_CONCAT || magic == A_FLAT || magic == A_FLATMAP)) {
+        jv c = js_get(rt, thisv, rt->s_constructor), sp = c.t == JT_OBJ ? js_get(rt, c, js_intern_c(rt, "\377\376species")) : jundef();
+        if (c.t == JT_OBJ && (IS_UNDEF(sp) || (sp.t == JT_OBJ && sp.u.o == c.u.o))) r.u.o->proto = thisv.u.o->proto;
+    }
+    return r;
+}
+static jv array_proto1(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
     JS_STEP(rt);
     if ((magic == A_PUSH || magic == A_POP || magic == A_SHIFT || magic == A_UNSHIFT || magic == A_SPLICE) && !(thisv.t == JT_OBJ && (thisv.u.o->cls == JC_ARRAY || thisv.u.o->cls == JC_ARGS)))
@@ -181,8 +196,14 @@ static jv array_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         return jobjv(rem);
     }
     case A_CONCAT: {
-        jobj *a = as_array(rt, thisv, 0), *r = js_arr_new(rt, a->alen + 4); for (uint32_t i = 0; i < a->alen; i++) js_arr_push_raw(rt, r, a->el[i]);
-        for (int k = 0; k < argc; k++) { if (args[k].t == JT_OBJ && args[k].u.o->cls == JC_ARRAY) for (uint32_t i = 0; i < args[k].u.o->alen; i++) js_arr_push_raw(rt, r, args[k].u.o->el[i]); else js_arr_push(rt, r, args[k]); }
+        jobj *a = thisv.t == JT_OBJ && (thisv.u.o->cls == JC_ARRAY || thisv.u.o->cls == JC_PROXY) ? as_array(rt, thisv, 0) : js_array_from(rt, &thisv, 1), *r = js_arr_new(rt, a->alen + 4); for (uint32_t i = 0; i < a->alen; i++) js_arr_push_raw(rt, r, a->el[i]);
+        for (int k = 0; k < argc; k++) {
+            if (args[k].t == JT_OBJ && args[k].u.o->cls != JC_ARRAY && js_truthy(js_get(rt, args[k], js_intern_c(rt, "\377\376isConcatSpreadable")))) {   /* SOMA_968 */
+                int64_t cn = f64_to_i64(js_tonum(rt, js_get(rt, args[k], rt->s_length))); for (int64_t i = 0; i < cn && i < (4 << 20); i++) js_arr_push(rt, r, js_getv(rt, args[k], jint(i)));
+                continue;
+            }
+            if (args[k].t == JT_OBJ && args[k].u.o->cls == JC_PROXY && js_proxy_is_array(args[k].u.o)) { int64_t cn = f64_to_i64(js_tonum(rt, js_get(rt, args[k], rt->s_length))); for (int64_t i = 0; i < cn; i++) js_arr_push(rt, r, js_getv(rt, args[k], jint(i))); continue; }
+            if (args[k].t == JT_OBJ && args[k].u.o->cls == JC_ARRAY) for (uint32_t i = 0; i < args[k].u.o->alen; i++) js_arr_push_raw(rt, r, args[k].u.o->el[i]); else js_arr_push(rt, r, args[k]); }
         return jobjv(r);
     }
     case A_JOIN: return jstrv(join_arr(rt, as_array(rt, thisv, 0), IS_UNDEF(ARG(0)) ? js_intern_c(rt, ",") : js_tostr(rt, args[0]), 0));
@@ -233,7 +254,11 @@ static jv array_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         }
         switch (magic) { case A_FIND: case A_FINDLAST: case A_FOREACH: return jundef(); case A_FINDINDEX: case A_FINDLASTINDEX: return jint(-1); case A_SOME: return jbool(0); case A_EVERY: return jbool(1); default: return jobjv(out); }
     }
-    case A_COPYWITHIN: return thisv;
+    case A_COPYWITHIN: {
+        jobj *a = as_array(rt, thisv, 1); int64_t n = a->alen, to = rel_index(rt, ARG(0), n, 0), s = rel_index(rt, ARG(1), n, 0), e = rel_index(rt, ARG(2), n, n), c = e - s; if (c > n - to) c = n - to;
+        if (c > 0 && !a->frozen) memmove(a->el + to, a->el + s, (size_t)c * sizeof(jv));
+        return thisv;
+    }
     }
     return jundef();
 }
@@ -248,15 +273,15 @@ static jv array_ctor(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     } else for (int i = 0; i < argc; i++) js_arr_push(rt, a, args[i]);
     return jobjv(a);
 }
-struct fromctx { jobj *out; jv fn; struct jrt *rt; };
-static int from_cb(struct jrt *rt, jv item, void *ud) { struct fromctx *c = (struct fromctx *)ud; if (c->fn.t != JT_UNDEF) { jv a[2] = { item, jint(c->out->alen) }; item = js_call(rt, c->fn, jundef(), a, 2); } js_arr_push(rt, c->out, item); return 1; }
+struct fromctx { jobj *out; jv fn; struct jrt *rt; jv este; };
+static int from_cb(struct jrt *rt, jv item, void *ud) { struct fromctx *c = (struct fromctx *)ud; if (c->fn.t != JT_UNDEF) { jv a[2] = { item, jint(c->out->alen) }; item = js_call(rt, c->fn, c->este, a, 2); } js_arr_push(rt, c->out, item); return 1; }
 static jv array_static(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
     if (magic == 0) return jbool(ARG(0).t == JT_OBJ && (args[0].u.o->cls == JC_ARRAY || (args[0].u.o->cls == JC_PROXY && js_proxy_is_array(args[0].u.o))));   /* SOMA_188 */
     if (magic == 2) return jobjv(js_array_from(rt, args, (uint32_t)argc));
-    jv src = ARG(0); jobj *out = js_arr_new(rt, 8); struct fromctx c = { out, ARG(1), rt };
+    jv src = ARG(0); jobj *out = js_arr_new(rt, 8); struct fromctx c = { out, ARG(1), rt, ARG(2) };
     if (IS_NULLISH(src)) js_throw_err(rt, E_TYPE, "undefined o null no es iterable");
-    if (src.t == JT_STR || (src.t == JT_OBJ && (src.u.o->cls == JC_ARRAY || src.u.o->cls == JC_ARGS || src.u.o->cls == JC_SET || src.u.o->cls == JC_MAP || js_is_callable(js_get(rt, src, js_intern_c(rt, "@@iterator")))))) { js_iterate(rt, src, from_cb, &c); return jobjv(out); }
+    if (src.t == JT_STR || (src.t == JT_OBJ && (src.u.o->cls == JC_ARRAY || src.u.o->cls == JC_ARGS || src.u.o->cls == JC_SET || src.u.o->cls == JC_MAP || js_is_callable(js_get(rt, src, js_intern_c(rt, "\377\376iterator")))))) { js_iterate(rt, src, from_cb, &c); return jobjv(out); }
     if (src.t == JT_OBJ) { int64_t n = f64_to_i64(js_tonum(rt, js_get(rt, src, rt->s_length))); if (n > (4 << 20)) n = 4 << 20; for (int64_t i = 0; i < n; i++) from_cb(rt, js_getv(rt, src, jint(i)), &c); }
     return jobjv(out);
 }
@@ -303,11 +328,24 @@ static const char *find_sub(const char *h, uint32_t hl, const char *n, uint32_t 
     for (uint32_t i = from; i + nl <= hl; i++) if (h[i] == n[0] && !memcmp(h + i, n, nl)) return h + i;
     return 0;
 }
+/* SOMA_968: bytes del espacio que empieza en p (los de Unicode tambien: fijo, fino, de anchura cero al principio de un archivo...), 0 si no lo es */
+static uint32_t blanco(const char *p, uint32_t n)
+{
+    uint8_t c = (uint8_t)p[0]; if (c == ' ' || (c >= 9 && c <= 13)) return 1;
+    if (c < 0xC2 || n < 2) return 0;
+    uint8_t d = (uint8_t)p[1]; if (c == 0xC2) return d == 0xA0 ? 2 : 0;
+    if (n < 3) return 0;
+    uint8_t e = (uint8_t)p[2];
+    if (c == 0xE1) return d == 0x9A && e == 0x80 ? 3 : 0;
+    if (c == 0xE2) return (d == 0x80 && (e <= 0x8A || e == 0xA8 || e == 0xA9 || e == 0xAF)) || (d == 0x81 && e == 0x9F) ? 3 : 0;
+    if (c == 0xE3) return d == 0x80 && e == 0x80 ? 3 : 0;
+    return c == 0xEF && d == 0xBB && e == 0xBF ? 3 : 0;
+}
 static jv string_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
     jstr *s = this_str(rt, thisv); int64_t len = js_u16len(s);      /* SOMA_185: indices y longitudes en unidades UTF-16 */
     switch (magic) {
-    case S_TOSTRING: if (s->len > 2 && s->d[0] == '@' && s->d[1] == '@') return jstrv(js_sym_tostring(rt, s)); return jstrv(s);   /* SOMA_187: Symbol(a) */
+    case S_TOSTRING: if (s->len > 2 && s->d[0] == '\377' && s->d[1] == '\376') return jstrv(js_sym_tostring(rt, s)); return jstrv(s);   /* SOMA_187: Symbol(a) */
     case S_CHARAT: { int64_t i = str_index(rt, ARG(0), len, 0, 1); if (i >= len) return jstrv(rt->s_empty); return jstrv(js_u16_char(rt, s, (uint32_t)i)); }
     case S_AT: { int64_t i = f64_to_i64(js_tonum(rt, ARG(0))); if (i < 0) i += len; if (i < 0 || i >= len) return jundef(); return jstrv(js_u16_char(rt, s, (uint32_t)i)); }
     case S_CHARCODEAT: case S_CODEPOINTAT: {
@@ -322,7 +360,12 @@ static jv string_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         if (ARG(0).t == JT_OBJ && args[0].u.o->cls == JC_REGEXP && (magic == S_INCLUDES || magic == S_STARTSWITH || magic == S_ENDSWITH)) js_throw_err(rt, E_TYPE, "El argumento no puede ser una expresion regular");
         jstr *n = js_tostr(rt, ARG(0));
         if (magic == S_INDEXOF || magic == S_INCLUDES) { int64_t from = str_index(rt, ARG(1), len, 0, 1); int mid; uint32_t fb = js_u16_to_byte(rt, s, (uint32_t)from, &mid); if (mid) fb += 4; const char *p = find_sub(s->d, s->len, n->d, n->len, fb); if (magic == S_INCLUDES) return jbool(p != 0); return jint(p ? (int64_t)js_byte_to_u16(rt, s, (uint32_t)(p - s->d)) : -1); }
-        if (magic == S_LASTINDEXOF) { for (int64_t i = (int64_t)s->len - (int64_t)n->len; i >= 0; i--) if (!memcmp(s->d + i, n->d, n->len)) return jint(js_byte_to_u16(rt, s, (uint32_t)i)); return jint(-1); }
+        if (magic == S_LASTINDEXOF) {
+            int64_t i = (int64_t)s->len - (int64_t)n->len; f64 pf = IS_UNDEF(ARG(1)) ? F64_NAN : js_tonum(rt, args[1]);   /* SOMA_968: el segundo argumento, desde donde se busca hacia atras */
+            if (!f64_is_nan(pf) && !(f64_is_inf(pf) && !(pf >> 63))) { int64_t from = f64_is_inf(pf) ? 0 : f64_to_i64(pf); if (from < 0) from = 0; if (from < len) { int mid; int64_t fb = js_u16_to_byte(rt, s, (uint32_t)from, &mid); if (fb < i) i = fb; } }
+            for (; i >= 0; i--) if (!memcmp(s->d + i, n->d, n->len)) return jint(js_byte_to_u16(rt, s, (uint32_t)i));
+            return jint(-1);
+        }
         if (magic == S_STARTSWITH) { int64_t from = str_index(rt, ARG(1), len, 0, 1); int mid; uint32_t fb = js_u16_to_byte(rt, s, (uint32_t)from, &mid); return jbool(!mid && (uint64_t)fb + n->len <= s->len && !memcmp(s->d + fb, n->d, n->len)); }
         { int64_t end = str_index(rt, ARG(1), len, len, 1); int mid; uint32_t eb = js_u16_to_byte(rt, s, (uint32_t)end, &mid); return jbool(!mid && eb >= n->len && !memcmp(s->d + eb - n->len, n->d, n->len)); }
     }
@@ -336,9 +379,11 @@ static jv string_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     }
     case S_UPPER: return jstrv(map_case(rt, s, 1)); case S_LOWER: return jstrv(map_case(rt, s, 0));
     case S_TRIM: case S_TRIMSTART: case S_TRIMEND: {
-        uint32_t a = 0, b = s->len;
-        if (magic != S_TRIMEND) while (a < b && (wu_isspace(s->d[a]) || ((uint8_t)s->d[a] == 0xC2 && a + 1 < b && (uint8_t)s->d[a + 1] == 0xA0 && (a++, 1)))) a++;
-        if (magic != S_TRIMSTART) while (b > a && wu_isspace(s->d[b - 1])) b--;
+        uint32_t a = 0, b = s->len, q;
+        if (magic != S_TRIMEND) while (a < b && (q = blanco(s->d + a, b - a))) a += q;
+        if (magic != S_TRIMSTART) while (b > a) { q = b - 1; while (q > a && ((uint8_t)s->d[q] & 0xC0) == 0x80) q--; if (blanco(s->d + q, b - q) != b - q) break; b = q; }
+        if (b == s->len && a) return jstrv(js_str_cola(rt, s, a));
+        if (!a && b == s->len) return jstrv(s);
         return jstrv(js_str_new(rt, s->d + a, b - a));
     }
     case S_PADSTART: case S_PADEND: {
@@ -363,6 +408,7 @@ static jv string_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case S_SPLIT: {
         jv sep = ARG(0); int64_t lim = IS_UNDEF(ARG(1)) ? 0x7fffffff : f64_to_i64(js_tonum(rt, args[1]));
         if (sep.t == JT_OBJ && sep.u.o->cls == JC_REGEXP) return js_regex_string_op(rt, S_SPLIT, s, args, argc);
+        if (sep.t == JT_OBJ) { jv f = js_get(rt, sep, js_intern_c(rt, "\377\376split")); if (js_is_callable(f)) { jv a2[2] = { jstrv(s), ARG(1) }; return js_call(rt, f, sep, a2, 2); } }   /* SOMA_968 */
         jobj *out = js_arr_new(rt, 4); if (IS_UNDEF(sep)) { js_arr_push(rt, out, jstrv(s)); return jobjv(out); }
         jstr *sp = js_tostr(rt, sep);
         if (!sp->len) {
@@ -376,6 +422,11 @@ static jv string_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case S_REPLACE: case S_REPLACEALL: case S_MATCH: case S_MATCHALL: case S_SEARCH: {
         jv pat = ARG(0);
         if (pat.t == JT_OBJ && pat.u.o->cls == JC_REGEXP) return js_regex_string_op(rt, magic, s, args, argc);
+        if (pat.t == JT_OBJ) {                                         /* SOMA_968: un objeto con Symbol.replace, Symbol.match... manda el */
+            static const char *const SS[] = { "\377\376replace", "\377\376match", "\377\376matchAll", "\377\376search" };
+            jv f = js_get(rt, pat, js_intern_c(rt, SS[magic == S_MATCH ? 1 : magic == S_MATCHALL ? 2 : magic == S_SEARCH ? 3 : 0]));
+            if (js_is_callable(f)) { jv a2[2] = { jstrv(s), ARG(1) }; return js_call(rt, f, pat, a2, magic == S_REPLACE || magic == S_REPLACEALL ? 2 : 1); }
+        }
         if (magic == S_MATCH || magic == S_SEARCH || magic == S_MATCHALL) {
             jobj *re = js_regex_new(rt, IS_UNDEF(pat) ? rt->s_empty : js_tostr(rt, pat), magic == S_MATCHALL ? js_intern_c(rt, "g") : rt->s_empty); jv a2[2] = { jobjv(re), ARG(1) };
             return js_regex_string_op(rt, magic, s, a2, 1);
@@ -398,7 +449,7 @@ static jv string_proto(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 }
 static jv string_ctor(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
-    jv v = argc ? (args[0].t == JT_STR && args[0].u.s->len > 2 && args[0].u.s->d[0] == '@' && args[0].u.s->d[1] == '@' ? jstrv(js_tostr(rt, js_call(rt, js_get(rt, jobjv(rt->p_symbol), js_intern_c(rt, "toString")), args[0], 0, 0))) : jstrv(js_tostr(rt, args[0]))) : jstrv(rt->s_empty);
+    jv v = argc ? (args[0].t == JT_STR && args[0].u.s->len > 2 && args[0].u.s->d[0] == '\377' && args[0].u.s->d[1] == '\376' ? jstrv(js_tostr(rt, js_call(rt, js_get(rt, jobjv(rt->p_symbol), js_intern_c(rt, "toString")), args[0], 0, 0))) : jstrv(js_tostr(rt, args[0]))) : jstrv(rt->s_empty);
     if (rt->new_target) { rt->new_target = 0; return jobjv(js_toobj(rt, v)); } return v;
 }
 static jv string_static(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
@@ -424,8 +475,8 @@ void js_lib_arrays_init(struct jrt *rt)
         { "filter", A_FILTER, 1 }, { "map", A_MAP, 1 }, { "forEach", A_FOREACH, 1 }, { "reduce", A_REDUCE, 1 }, { "reduceRight", A_REDUCERIGHT, 1 }, { "some", A_SOME, 1 }, { "every", A_EVERY, 1 }, { "sort", A_SORT, 1 }, { "flat", A_FLAT, 0 },
         { "flatMap", A_FLATMAP, 1 }, { "fill", A_FILL, 1 }, { "keys", A_KEYS, 0 }, { "values", A_VALUES, 0 }, { "entries", A_ENTRIES, 0 }, { "at", A_AT, 1 }, { "toString", A_TOSTRING, 0 }, { "toSorted", A_TOSORTED, 1 }, { "toReversed", A_TOREVERSED, 0 }, { "with", A_WITH, 2 }, { "copyWithin", A_COPYWITHIN, 2 }, { 0, 0, 0 } };
     for (int i = 0; AM[i].n; i++) js_method(rt, rt->p_array, AM[i].n, array_proto, AM[i].a, AM[i].m);
-    js_def(rt, rt->p_array, js_intern_c(rt, "@@iterator"), js_get_c(rt, jobjv(rt->p_array), "values"), 0);
-    js_method(rt, rt->p_iter, "next", iter_next, 0, 0); js_def(rt, rt->p_iter, js_intern_c(rt, "@@iterator"), jobjv(js_native(rt, "[Symbol.iterator]", iter_self, 0, 0)), 0);
+    js_def(rt, rt->p_array, js_intern_c(rt, "\377\376iterator"), js_get_c(rt, jobjv(rt->p_array), "values"), 0);
+    js_method(rt, rt->p_iter, "next", iter_next, 0, 0); js_def(rt, rt->p_iter, js_intern_c(rt, "\377\376iterator"), jobjv(js_native(rt, "[Symbol.iterator]", iter_self, 0, 0)), 0);
     jobj *sc = mkctor2(rt, "String", string_ctor, 1, 0, rt->p_string);
     js_method(rt, sc, "fromCharCode", string_static, 1, 0); js_method(rt, sc, "fromCodePoint", string_static, 1, 1); js_method(rt, sc, "raw", string_static, 1, 2);
     static const struct { const char *n; int m; int a; } SM[] = { { "charAt", S_CHARAT, 1 }, { "charCodeAt", S_CHARCODEAT, 1 }, { "codePointAt", S_CODEPOINTAT, 1 }, { "at", S_AT, 1 }, { "indexOf", S_INDEXOF, 1 }, { "lastIndexOf", S_LASTINDEXOF, 1 },
@@ -434,5 +485,5 @@ void js_lib_arrays_init(struct jrt *rt)
         { "replace", S_REPLACE, 2 }, { "replaceAll", S_REPLACEALL, 2 }, { "match", S_MATCH, 1 }, { "matchAll", S_MATCHALL, 1 }, { "search", S_SEARCH, 1 }, { "padStart", S_PADSTART, 2 }, { "padEnd", S_PADEND, 2 }, { "repeat", S_REPEAT, 1 }, { "concat", S_CONCAT, 1 },
         { "localeCompare", S_LOCALECMP, 1 }, { "normalize", S_NORMALIZE, 0 }, { "toString", S_TOSTRING, 0 }, { "valueOf", S_TOSTRING, 0 }, { 0, 0, 0 } };
     for (int i = 0; SM[i].n; i++) js_method(rt, rt->p_string, SM[i].n, string_proto, SM[i].a, SM[i].m);
-    js_def(rt, rt->p_string, js_intern_c(rt, "@@iterator"), jobjv(js_native(rt, "[Symbol.iterator]", string_proto, 0, S_ITER)), 0);
+    js_def(rt, rt->p_string, js_intern_c(rt, "\377\376iterator"), jobjv(js_native(rt, "[Symbol.iterator]", string_proto, 0, S_ITER)), 0);
 }

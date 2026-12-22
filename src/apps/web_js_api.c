@@ -55,7 +55,7 @@ void js_run_big(struct jrt *rt, void (*fn)(void *), void *arg)
     rt->stack_lo = (char *)__builtin_frame_address(0) - WJS_HOST_STACK;
 #if defined(WEB_HOST_TEST) && defined(__linux__)
     { extern void *__libc_stack_end __attribute__((weak));   /* SOMA 189: tope de la pila que recorre el recolector (glibc lo publica) */
-      rt->gc_main_hi = &__libc_stack_end && __libc_stack_end ? (char *)__libc_stack_end : (char *)(((uintptr_t)__builtin_frame_address(0) + 1024) & ~(uintptr_t)15); }
+      rt->gc_main_hi = &__libc_stack_end && __libc_stack_end && (char *)__libc_stack_end - (char *)__builtin_frame_address(0) < (ptrdiff_t)(64 << 20) && (char *)__libc_stack_end > (char *)__builtin_frame_address(0) ? (char *)__libc_stack_end : (char *)(((uintptr_t)__builtin_frame_address(0) + 1024) & ~(uintptr_t)15); }
 #elif defined(WEB_HOST_TEST)
     rt->gc_main_hi = (char *)(((uintptr_t)__builtin_frame_address(0) + 1024) & ~(uintptr_t)15);   /* otros anfitriones: los marcos de quien llama */
 #else
@@ -77,12 +77,13 @@ void js_run_big(struct jrt *rt, void (*fn)(void *), void *arg)
 /* ------------------------------------------------------------ excepciones */
 static int try_call(struct jrt *rt, void (*fn)(struct jrt *, void *), void *ud, jv *exc)
 {
-    struct jtry tb; int depth = rt->depth; char *stop = rt->stop; int root = rt->try_top == 0;
+    struct jtry tb; int depth = rt->depth; char *stop = rt->stop; int root = rt->try_top == 0; struct jco *co0 = rt->cur_co; int sinc0 = rt->co_sync;
     tb.up = rt->try_top; tb.depth = depth; tb.sstop = stop; tb.scope = 0; tb.exc = jundef();
     if (root) rt->base_try = &tb;
     rt->try_top = &tb;
     if (__builtin_setjmp(tb.jb)) {
-        rt->try_top = tb.up; rt->depth = depth; rt->stop = stop; rt->sc_flag = 0; rt->new_target = 0; js_co_reset(rt);   /* SOMA_183 */
+        rt->try_top = tb.up; rt->depth = depth; rt->stop = stop; rt->sc_flag = 0; rt->new_target = 0;
+        if (co0 && rt->cur_co == co0) { rt->gen_unwind = 0; rt->co_body = 0; rt->co_sync = sinc0; } else js_co_reset(rt);   /* SOMA_183. SOMA_968: un fallo en un evento que lanza una funcion async no la da por terminada */
         if (root) rt->base_try = 0;
         *exc = tb.exc; return -1;
     }

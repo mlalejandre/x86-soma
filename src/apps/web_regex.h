@@ -9,6 +9,7 @@
 #define WRE_S 8
 #define WRE_U 16
 #define WRE_Y 32
+#define WRE_V 128                      /* SOMA_968: bandera v: clases dentro de clases, resta (--) e interseccion (&&); 64 es la de los indices (d) */
 #define WRE_MAXG 255                     /* grupos de captura maximos */
 struct wre;
 /* NULL si hay error (mensaje en err). El programa vive en el arena. */

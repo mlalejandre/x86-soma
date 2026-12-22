@@ -5,8 +5,13 @@
 #include "web_util.h"
 
 typedef struct jstr { uint32_t len, hash; uint32_t u16; /* SOMA_185: unidades UTF-16 + 1 (0 = sin calcular) */ uint8_t interned;
-    uint8_t solo; uint32_t cap;   /* SOMA_524_CADENAS: solo = la tiene una sola variable y nadie mas la ha visto; cap = bytes de d (0 = justos) */
-    char d[1]; } jstr;
+    uint8_t solo, comp; uint32_t cap;   /* SOMA_524_CADENAS: solo = la tiene una sola variable y nadie mas la ha visto; cap = bytes de d (0 = justos) */
+    char *d;   /* SOMA_968_CADENAS: el texto va justo detras (casi siempre) o en un bufer compartido (struct jcomp) */
+    } jstr;
+/* SOMA_968_CADENAS: bufer que comparten las cadenas largas que crecen por el final: s, s + x, s + x + y... son cabeceras de 48 bytes
+ * que miran a los mismos bytes. El texto de una cadena nunca cambia: solo se escribe detras de lo usado. */
+struct jcbuf { uint32_t usado, cap; char d[1]; };
+struct jcomp { jstr s; struct jcbuf *b; };
 typedef struct jobj jobj;
 typedef struct jv { uint8_t t; union { f64 n; int b; jstr *s; jobj *o; } u; } jv;
 enum { JT_UNDEF = 0, JT_NULL, JT_BOOL, JT_NUM, JT_STR, JT_OBJ };
@@ -29,6 +34,11 @@ struct jdyn {
 };
 struct scope;
 struct jn;
+/* SOMA_968_MAPAS: borrar en un Map o un Set deja un hueco (clave JT_HUECO) y, cuando hay demasiados, se juntan las entradas. Quien iba por la
+ * mitad (for-of, forEach, un iterador guardado) sabe donde queda su sitio por esta cadena de cambios: cada uno apunta al cambio que aun no
+ * ha pasado; al pasar se rellena y sigue el siguiente. Los viejos se van con el ultimo iterador que los mira. */
+struct jhueco { struct jhueco *sig; uint32_t *q; uint32_t n; };   /* q: que entradas (en orden) se quitaron; n = ~0: todas (clear) */
+#define JT_HUECO 0x7F
 struct jobj {
     uint8_t cls, frozen, extensible, flag; int16_t magic;
     jobj *proto; struct jprop *props; uint32_t np, cap; uint32_t *idx; uint32_t icap;
@@ -38,8 +48,8 @@ struct jobj {
         struct { jnative f; } nat;
         struct { void *p; int kind; } host;
         struct { f64 t; } date;
-        struct { uint32_t *h; uint32_t hcap, hcount; } map;   /* SOMA 189: indice de claves de Map/Set (hcount = entradas indexadas; ~0 = rehacer) */
-        struct { uint64_t lo, hi; } big;                  /* SOMA 188B: BigInt (128 bits con signo) */
+        struct { uint32_t *h; struct jhueco *cam; uint32_t hcap, hcount, huecos; } map;   /* SOMA 189: indice de claves de Map/Set (hcount = entradas indexadas; ~0 = rehacer) */
+        struct { uint32_t *d; uint32_t n; int neg; } big;   /* SOMA_968: BigInt sin limite (web_js_big.c) */
         struct { void *prog; jstr *src; jstr *flags; } re;
         struct { int state; jv value; void *react; int handled; } prom;
     } u;
@@ -82,6 +92,18 @@ struct jmicro { struct jmicro *next; jv fn; jv a, b; int kind; jobj *prom; };
 /* interrupcion estructurada */
 struct jtry { struct jtry *up; void *jb[5]; jv exc; int depth; char *sstop; struct scope *scope; };
 
+/* SOMA_968_CORRUTINAS: cuantas pilas (CO_REPARTE; hasta CO_HUECOS si estan todas en marcha a la vez) de corrutina hay de verdad. Se reparten: la que no cabe espera con su parte usada guardada aparte */
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer) && !defined(__SANITIZE_ADDRESS__)
+#define __SANITIZE_ADDRESS__ 1                /* clang no lo define */
+#endif
+#endif
+#if defined(__SANITIZE_ADDRESS__)
+#define CO_REPARTE 256
+#else
+#define CO_REPARTE 32
+#endif
+#define CO_HUECOS 400
 struct jrt {
     struct wjs *js;
     struct wa_arena ar; uint32_t heap_cap;
@@ -125,13 +147,15 @@ struct jrt {
     void *gc; const char *gc_root_lo, *gc_root_hi; char *gc_main_hi, *gc_outer_sp; uint32_t gc_sstack_size;
     struct jtry *base_try;        /* marco de excepcion mas externo (para abortar scripts detenidos) */
     /* SOMA_183: corrutinas (generadores, async/await real) */
-    struct jco *cur_co, *co_live; int co_npool; uint32_t co_bytes; char *co_pool[16];
+    struct jco *cur_co; uintptr_t co_lista;   /* SOMA_968: la lista de las que tienen pila, con los punteros del reves: el recolector no las da por vivas solo por estar en ella */
+    struct { char *pila; uintptr_t due; } co_hueco[CO_HUECOS]; int co_nh, co_turno; char *co_aux[8]; int co_naux; const char *co_principal;
     int gen_unwind;               /* return() de un generador desenrollando try/finally (los catch no lo atrapan) */
     int co_sync;                  /* >0: funcion async ejecutada en sincrono (sin pila de corrutina disponible) */
     struct { jstr *s; uint32_t *tab; } u16t[4]; uint32_t u16t_next;   /* SOMA 189: tablas de puntos de control indice UTF-16 -> byte de las ultimas cadenas largas */
     jstr *u16c_s; uint32_t u16c_idx, u16c_off;   /* SOMA_185: cursor de la ultima conversion indice UTF-16 <-> byte (recorridos secuenciales en O(1)) */
     int co_body;                  /* la siguiente call_closure es el cuerpo de una corrutina: ejecutar como funcion normal */
     jobj *p_generator, *p_asyncgen;
+    jobj *p_genfn, *p_agenfn;          /* SOMA_968: GeneratorFunction.prototype y AsyncGeneratorFunction.prototype */
     jobj *p_asyncfn;                   /* SOMA_531: AsyncFunction.prototype (las funciones async heredan de aqui y luego de Function.prototype) */
     jobj *p_abuf, *p_sabuf, *p_typed, *p_dview, *p_ta[9];   /* SOMA_186: ArrayBuffer, SharedArrayBuffer, %TypedArray%, DataView y los 9 arrays tipados */
 };
@@ -174,6 +198,7 @@ jstr *js_str_new(struct jrt *rt, const char *s, uint32_t n);
 /* SOMA_188: Proxy (web_js_proxy.c) y modulos ES (web_js_module.c) */
 void     js_module_init(struct jrt *rt);
 int      js_module_transform(const char *src, uint32_t len, struct wb *out, int async_wrap);
+void     js_ordena_indices(jobj *ks, uint32_t desde);
 jobj    *js_own_keys(struct jrt *rt, jv v, int all);
 int      js_user_sym(const jstr *k);
 void     js_fn_proto_ensure(struct jrt *rt, jv v);   /* SOMA_345_NAVEGADOR_REAL: crea el "prototype" de una funcion si aun no se habia leido */   /* SOMA_345_NAVEGADOR_REAL: clave "@@..." que es un simbolo de verdad (no una ranura interna) */
@@ -240,6 +265,7 @@ jstr *js_str_cstr(struct jrt *rt, const char *s);
 jstr *js_intern(struct jrt *rt, jstr *s);
 jstr *js_intern_c(struct jrt *rt, const char *s);
 jstr *js_intern_n(struct jrt *rt, const char *s, uint32_t n);
+jstr *js_str_cola(struct jrt *rt, jstr *s, uint32_t o);
 jstr *js_str_concat(struct jrt *rt, jstr *a, jstr *b);
 uint32_t js_str_hash(jstr *s);   /* SOMA_344_JS: huella de la cadena (se calcula la primera vez y se guarda) */
 int   js_str_eq(const jstr *a, const jstr *b);
@@ -284,6 +310,12 @@ void js_stack_trace(struct jrt *rt, const char *head, struct wb *b);   /* SOMA_1
 jobj *js_make_error(struct jrt *rt, int kind, const char *msg);
 int   js_instanceof(struct jrt *rt, jv v, jv ctor);
 /* iteracion */
+uint32_t js_map_sitio(struct jrt *rt, jobj *m, struct jhueco **c, uint32_t i);   /* SOMA_968: la entrada viva desde i (o el final), al dia de los cambios */
+struct jhueco *js_map_mira(struct jrt *rt, jobj *m);
+#define JS_MAP_N(m) (((m)->alen / ((m)->cls == JC_MAP ? 2u : 1u)) - (m)->u.map.huecos)
+int   js_co_gc_vivas(struct jrt *rt, int fin);
+int   js_gc_marcado(struct jrt *rt, const void *p);
+void  js_cierra_iter(struct jrt *rt, jv iter);
 int   js_iterate(struct jrt *rt, jv iterable, int (*cb)(struct jrt *rt, jv item, void *ud), void *ud);
 jv    js_make_iter_result(struct jrt *rt, jv value, int done);
 jv    js_sym_description(struct jrt *rt, jstr *s);                               /* SOMA_187 */
