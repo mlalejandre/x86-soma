@@ -436,6 +436,7 @@ static void run_scripts(struct jrt *rt, struct wnode *n)
 {
     if (!(n->flags & WNF_INDOC)) return;
     if (n->tag == WT_SCRIPT && n->type == WN_ELEM) { run_script_node(rt, n); return; }
+    if (n->tag == WT_LINK && n->type == WN_ELEM && HOST(rt) && HOST(rt)->load_script) { const char *r = wd_attr(n, "rel"); if (r && wu_strieq(r, "modulepreload")) HOST(rt)->load_script(HOST(rt)->ud, n); return; }   /* SOMA_999 */
     for (struct wnode *c = n->first; c; c = c->next) run_scripts(rt, c);
 }
 /* SOMA_146: scripts parseados desde cadenas HTML son inertes; los scripts

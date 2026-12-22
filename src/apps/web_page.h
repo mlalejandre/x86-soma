@@ -63,6 +63,7 @@ struct wpage {
     int img_ev_done; uint32_t img_ev_gen; uint64_t img_ev_t;   /* SOMA_346: cuando se repasaron por ultima vez las <img> del documento */
     uint32_t link_ev_gen; int link_ev_pend; uint64_t link_ev_t;  /* SOMA_858: y los <link rel=stylesheet> (su load) */
     struct wnode *dynq[64]; int dynq_h, dynq_n;   /* SOMA_152C: <script src> insertados por JS, pendientes (async) */
+    struct wnode *mod_de; uint64_t mod_t0; int mod_n, mod_async, mod_esp, mod_visto;   /* SOMA_999: el <script type=module> cuyos imports se estan pidiendo */
     struct wnode *script_wait;                    /* SOMA_152D: script del HTML cuya descarga esta en el hilo de E/S */
     int img_ok, img_fail, img_logged; char img_why[72];
     uint32_t svg_color;                    /* SOMA_180: color actual mientras se dibuja un <svg> en linea */

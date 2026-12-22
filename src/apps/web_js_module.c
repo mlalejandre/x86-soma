@@ -289,6 +289,27 @@ int js_module_transform(const char *src, uint32_t len, struct wb *out, int async
     return err || out->err ? -1 : 0;
 }
 
+/* SOMA_999: __modDeps(fuente): de que otros modulos tira (import y export ... from del nivel superior), tal como los nombra */
+static jv n_moddeps(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
+{
+    (void)thisv; (void)magic; jstr *s = js_tostr(rt, ARG(0)); jobj *a = js_arr_new(rt, 4); struct mstate S; memset(&S, 0, sizeof S);
+    struct mtx m; memset(&m, 0, sizeof m); m.s = m.p = s->d; m.e = s->d + s->len; int depth = 0, punto = 0; struct mtok k;
+    for (;;) {
+        m_next(&m, &k); if (!k.t) break;
+        if (k.t == 'p') { char c = *k.a; if (c == '(' || c == '[' || c == '{') depth++; else if ((c == ')' || c == ']' || c == '}') && depth > 0) depth--; }
+        int tras = punto; punto = tpc(&k, '.'); if (depth || tras || k.t != 'i') continue;
+        struct mtok spec; memset(&spec, 0, sizeof spec);
+        if (tis(&k, "import")) { struct mtx sm = m; struct mtok n; m_next(&m, &n); if (tpc(&n, '(') || tpc(&n, '.')) { m = sm; continue; } imp_lista(&m, n, &spec, &S, -1); }
+        else if (tis(&k, "export")) {
+            struct mtx sm = m; struct mtok n; m_next(&m, &n);
+            if (tpc(&n, '{')) { exp_lista(&m, &S, -1, 0); sm = m; m_next(&m, &n); if (tis(&n, "from")) m_next(&m, &spec); else m = sm; }
+            else if (tpc(&n, '*')) { m_next(&m, &n); if (tis(&n, "as")) { m_next(&m, &n); m_next(&m, &n); } m_next(&m, &spec); }
+            else m = sm;
+        }
+        if (spec.t == 's' && spec.b - spec.a >= 2) js_arr_push(rt, a, jstrv(js_str_new(rt, spec.a + 1, (uint32_t)(spec.b - spec.a - 2))));
+    }
+    return jobjv(a);
+}
 /* __modTransform(fuente, asincrono) -> fuente de la funcion envoltorio */
 static jv n_modtransform(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
@@ -330,6 +351,7 @@ void js_module_init(struct jrt *rt)
 {
     if (!js_module_on()) return;
     js_def(rt, rt->global, js_intern_c(rt, "__modTransform"), jobjv(js_native(rt, "__modTransform", n_modtransform, 2, 0)), 0);
+    js_def(rt, rt->global, js_intern_c(rt, "__modDeps"), jobjv(js_native(rt, "__modDeps", n_moddeps, 1, 0)), 0);
     js_def(rt, rt->global, js_intern_c(rt, "__enlace"), jobjv(js_native(rt, "__enlace", n_enlace, 2, 0)), 0);
     js_def(rt, rt->global, js_intern_c(rt, "__evalNombre"), jobjv(js_native(rt, "__evalNombre", n_evalnombre, 2, 0)), 0);   /* SOMA_858 */
 }

@@ -65,11 +65,17 @@ static int parte_es(const struct wnode *n, const char *quiere)           /* ::pa
     }
     return 1;
 }
+/* SOMA_999: el <slot> del arbol de h en el que acaba n: puede ir metido en un <slot> que a su vez va metido en otro (un componente dentro de otro) */
+static struct wnode *ranura(const struct wnode *n, const struct wnode *h)
+{
+    for (int k = 0; k < 12 && n && n->parent && n->parent->shadow; k++) { const struct wnode *z = slot_for(n->parent, n); if (n->parent == h) return (struct wnode *)(uintptr_t)z; n = z; }
+    return 0;
+}
 /* casa el selector con n, contando con que su ultima parte puede hablar de otro nodo */
 static int casa(const struct wsel *sel, struct wnode *n)
 {
     const struct wsimple *s = &sel->parts[0];
-    if (s->esp & ESP_SLOT) { struct wnode *h = n->parent; if (!h || !h->shadow || !s->arg || !match_from(s->arg, 0, n)) return 0; n = (struct wnode *)(uintptr_t)slot_for(h, n); if (!n) return 0; }
+    if (s->esp & ESP_SLOT) { struct wnode *z = n->parent && n->parent->shadow ? ranura(n, s_anfi) : 0; if (!s->arg || !match_from(s->arg, 0, n)) return 0; n = z ? z : (struct wnode *)(uintptr_t)(n->parent && n->parent->shadow ? slot_for(n->parent, n) : 0); if (!n) return 0; }
     else if (s->esp & ESP_PART) { struct wnode *r = raiz_sombra(n); if (!r || !parte_es(n, s->parte)) return 0; n = r->parent; if (!n) return 0; }
     return match_from(sel, 0, n);
 }
@@ -78,7 +84,7 @@ static int amb_vale(const struct wcss *c, const struct wrule *r, struct wnode *n
 {
     int e = r->sel->parts[0].esp;
     if (!e) { s_anfi = raiz ? raiz->parent : 0; return r->origin == 0 || (r->amb ? mapa && mapa->raiz && (mapa->b[r->amb >> 5] >> (r->amb & 31) & 1) : !raiz); }
-    if (e & ESP_SLOT) { s_anfi = n->parent; return s_anfi && s_anfi->shadow && amb_tiene(c, s_anfi->shadow, r->amb); }
+    if (e & ESP_SLOT) { const struct wnode *q = n; for (int k = 0; k < 12 && q && q->parent && q->parent->shadow; k++) { s_anfi = q->parent; if (amb_tiene(c, s_anfi->shadow, r->amb)) return 1; q = slot_for(q->parent, q); } return 0; }
     if (e & ESP_PART) { if (!raiz) return 0; struct wnode *f = raiz_sombra(raiz->parent); s_anfi = f ? f->parent : 0; return f ? r->amb && amb_tiene(c, f, r->amb) : !r->amb || amb_tiene(c, c->d->root, r->amb); }
     s_anfi = n; return n->shadow && amb_tiene(c, n->shadow, r->amb);     /* :host */
 }

@@ -1226,6 +1226,7 @@ static void dl_prefetch_scripts(struct wpage *p, struct wnode *from)
     int lanzados = 0;
     for (struct wnode *n = wd_walk_next(from, 0); n && lanzados < 3 && dl_free_slots() > 1; n = wd_walk_next(n, 0)) {
         if (n->type != WN_ELEM || n->tag != WT_SCRIPT || n->sel || under_template(n)) continue;
+        { const char *t = wd_attr(n, "type"); if (t && wu_strieq(t, "module")) continue; }      /* SOMA_999: esos los pide su registro */
         const char *src = wd_attr(n, "src");
         if (!src || !*src || !script_is_classic_or_module(n)) continue;
         if (dl_find_script(p, n)) { lanzados++; continue; }
@@ -1964,7 +1965,7 @@ static int host_computed188(struct wpage *p, struct wnode *n, const struct wstyl
     if (wu_streq(prop, "align-self")) { wu_copy(out, s->align_self == AI_AUTO ? "auto" : s->align_self < 6 ? AI[s->align_self] : "auto", max); return 0; }
     if (wu_streq(prop, "align-content")) { wu_copy(out, s->align_content ? (s->align_content < 6 ? JC[s->align_content] : "normal") : "normal", max); return 0; }
     if (wu_streq(prop, "flex-grow") || wu_streq(prop, "flex-shrink")) { int v = prop[5] == 'g' ? s->flex_grow : s->flex_shrink; struct wb b = {0}; wb_addint(&b, v / 100); if (v % 100) { wb_addc(&b, '.'); int f = v % 100; if (f < 10) wb_addc(&b, '0'); if (f % 10 == 0) f /= 10; wb_addint(&b, f); } wu_copy(out, b.p ? b.p : "0", max); wb_free(&b); return 0; }
-    if (wu_streq(prop, "flex-basis")) { fmt_len188(&s->flex_basis, pw, "auto", out, max); return 0; }
+    if (wu_streq(prop, "flex-basis")) { fmt_len188(&s->flex_basis, s->flex_basis.pct && !s->flex_basis.px ? -1 : pw, "auto", out, max); return 0; }
     if (wu_streq(prop, "order")) { char t[16]; int k = wu_itoa(s->order, t); t[k] = 0; wu_copy(out, t, max); return 0; }
     if (wu_streq(prop, "gap") || wu_streq(prop, "row-gap") || wu_streq(prop, "column-gap")) { const struct wlen *l = prop[0] == 'r' ? &s->gap_r : &s->gap_c; if (l->kind == LK_VAL && !l->px && !l->pct) wu_copy(out, "normal", max); else fmt_len188(l, pw, "normal", out, max); return 0; }
     if (wu_streq(prop, "white-space")) { wu_copy(out, s->white_space < 5 ? WS[s->white_space] : "normal", max); return 0; }
@@ -2182,10 +2183,11 @@ static void dyn_script_run(struct wpage *p, struct wnode *s);
  * despues, por turnos, como hacen los navegadores (los scripts dinamicos son async por defecto). Ademas pasan por la
  * misma lista de bloqueo de rastreadores que los del HTML, que antes se saltaban. */
 static int es_modulo(const struct wnode *s) { const char *t = wd_attr(s, "type"); return t && wu_strieq(t, "module"); }
-static void run_module(struct wpage *p, struct wnode *s, const char *url, const char *src, uint32_t len);
+static void run_module(struct wpage *p, struct wnode *s, const char *url, const char *src, uint32_t len); static int js_modules_on(struct wpage *p);
+static void mod_llama(struct wpage *p, struct wnode *s, const char *fn, const char *url, const char *src, uint32_t len, const char *cola);
 static void host_load_script(void *ud, struct wnode *s)
 {
-    struct wpage *p = (struct wpage *)ud; const char *src = wd_attr(s, "src"); if ((!src && !es_modulo(s)) || !p->js) return;
+    struct wpage *p = (struct wpage *)ud; const char *src = wd_attr(s, "src"); if ((!src && !es_modulo(s) && s->tag != WT_LINK) || !p->js) return;
 #if SOMA_WEB_ASYNC_DYN_SCRIPTS
     if (p->dynq_n < (int)(sizeof p->dynq / sizeof p->dynq[0])) {
         p->dynq[(p->dynq_h + p->dynq_n) % (int)(sizeof p->dynq / sizeof p->dynq[0])] = s; p->dynq_n++;
@@ -2195,15 +2197,22 @@ static void host_load_script(void *ud, struct wnode *s)
     dyn_script_run(p, s);                                   /* cola llena (o desactivado): como antes */
 }
 /* SOMA_152D: async = 1 -> la descarga puede ir al hilo de E/S; devuelve 0 si hay que volver mas tarde, 1 si termino */
+/* SOMA_999: <link rel=modulepreload> y los <script type=module> que aun no tocan: se van pidiendo ya */
+static void mod_pre(struct wpage *p, struct wnode *s)
+{
+    int sc = s->tag == WT_SCRIPT; const char *h = wd_attr(s, sc ? "src" : "href"); char u[WN_URL_MAX]; if (!h || !*h || !js_modules_on(p)) return;
+    abs_url(p, h, u, sizeof u); if (!url_blocked(u)) mod_llama(p, 0, "__modPre", u, 0, 0, sc ? ",1" : 0);
+}
 static int dyn_script_step(struct wpage *p, struct wnode *s, int async);
 static void dyn_script_run(struct wpage *p, struct wnode *s) { (void)dyn_script_step(p, s, 0); }
 static int dyn_script_step(struct wpage *p, struct wnode *s, int async)
 {
     const char *src = wd_attr(s, "src"); if (!p->js || wjs_halted(p->js)) return 1;
+    if (s->tag == WT_LINK) { mod_pre(p, s); return 1; }                  /* SOMA_999 */
     if (!src || !*src) {                                                 /* SOMA_993: modulo en linea */
         if (!es_modulo(s)) return 1;
         struct wb mb = {0}; wd_text_content(s, &mb); static int nm; char mu[WN_URL_MAX + 32]; uint32_t k = wu_copy(mu, p->url, sizeof mu - 24); wu_copy(mu + k, "#modulo-din-", 14); k = wu_strlen(mu); k += (uint32_t)wu_itoa(++nm, mu + k); mu[k] = 0;
-        if (mb.len) run_module(p, s, mu, mb.p, mb.len);
+        if (mb.len) mod_llama(p, s, "__modDin", mu, mb.p, mb.len, 0);
         wb_free(&mb); return 1;                                          /* sin aviso load: es solo de los que vienen de fuera */
     }
     char u[WN_URL_MAX]; abs_url(p, src, u, sizeof u); struct wn_resp rs; int ok = 0, lrc = 0;
@@ -2216,6 +2225,7 @@ static int dyn_script_step(struct wpage *p, struct wnode *s, int async)
 #endif
         wjs_dispatch(p->js, s, "error", 0, 0, 0, 0, 0); return 1;
     }
+    if (es_modulo(s) && js_modules_on(p)) { mod_llama(p, s, "__modDin", u, 0, 0, ",undefined,document.currentScript"); return 1; }   /* SOMA_999 */
     int af = async ? script_fetch152(p, s, u, &rs, &lrc) : -1;
     if (af == 0) return 0;
     if (af < 0) lrc = load_sub(p, u, 0, 0, 0, 0, 0, WP_MAX_SCRIPT, 12000, &rs);   /* SOMA_191 */
@@ -2245,7 +2255,7 @@ static int dyn_scripts_pump(struct wpage *p, uint32_t budget_ms)
         int orden = 0, baja = 0; cual = -1;
         for (int i = 0; i < p->dynq_n && i < 16; i++) {
             struct wnode *q = p->dynq[(p->dynq_h + i) % cap]; const char *sr = wd_attr(q, "src"); int suelto = wd_attr(q, "async") || (q->f2 & F2_DIN); struct dlimg *j = dl_find_script(p, q);
-            int listo = !sr || !*sr || (j && j->done);
+            int listo = !sr || !*sr || es_modulo(q) || (j && j->done);
             if (!j && !listo) {
                 char u[WN_URL_MAX]; abs_url(p, sr, u, sizeof u);
                 if (url_blocked(u) || (!wu_startsi(u, "http://") && !wu_startsi(u, "https://"))) listo = 1;
@@ -2417,7 +2427,7 @@ static void reset_doc(struct wpage *p)
     p->njsimg = 0; p->img_ev_done = 0; p->img_ev_gen = 0; p->img_ev_t = 0;   /* SOMA_346 */
     p->dynq_h = p->dynq_n = 0;                                          /* SOMA_152C */
     p->nhoja = 0;                                                       /* SOMA_986 */
-    p->script_wait = 0; script_io_reset152();                           /* SOMA_152D */
+    p->mod_de = 0; p->mod_async = p->mod_esp = p->mod_visto = 0; p->script_wait = 0; script_io_reset152();                           /* SOMA_152D */
 }
 static void check_meta_refresh(struct wpage *p)
 {
@@ -2524,24 +2534,38 @@ static int bootinfo_disabled_188(const char *n) { (void)n; return 0; }
 #endif
 /* SOMA_188: ejecuta un modulo ES por el registro del preludio (__modEvalSrc(url, fuente)): la fuente va como cadena JS */
 static int js_modules_on(struct wpage *p) { (void)p; return !bootinfo_disabled_188("jsmodule"); }
-static void run_module(struct wpage *p, struct wnode *s, const char *url, const char *src, uint32_t len)
+static void cad_js(struct wb *b, const char *src, uint32_t len)          /* un texto como cadena de JavaScript */
 {
-    struct wb b = {0}; wb_add(&b, "__modEvalSrc(\"");
-    for (const char *c = url; *c; c++) { if (*c == '"' || *c == '\\') wb_addc(&b, '\\'); wb_addc(&b, *c); }
-    wb_add(&b, "\",\"");
-    for (uint32_t i = 0; i < len && !b.err; i++) {
+    wb_addc(b, '"');
+    for (uint32_t i = 0; i < len && !b->err; i++) {
         unsigned char c = (unsigned char)src[i];
-        if (c == '"' || c == '\\') { wb_addc(&b, '\\'); wb_addc(&b, (char)c); }
-        else if (c == '\n') wb_add(&b, "\\n"); else if (c == '\r') wb_add(&b, "\\r"); else if (c == '\t') wb_add(&b, "\\t");
-        else if (c < 32) { char h[8] = { '\\', 'x', "0123456789abcdef"[c >> 4], "0123456789abcdef"[c & 15], 0 }; wb_add(&b, h); }
-        else if (c == 0xE2 && i + 2 < len && (unsigned char)src[i + 1] == 0x80 && ((unsigned char)src[i + 2] == 0xA8 || (unsigned char)src[i + 2] == 0xA9)) { wb_add(&b, (unsigned char)src[i + 2] == 0xA8 ? "\\u2028" : "\\u2029"); i += 2; }
-        else wb_addc(&b, (char)c);
+        if (c == '"' || c == '\\') { wb_addc(b, '\\'); wb_addc(b, (char)c); }
+        else if (c == '\n') wb_add(b, "\\n"); else if (c == '\r') wb_add(b, "\\r"); else if (c == '\t') wb_add(b, "\\t");
+        else if (c < 32) { char h[8] = { '\\', 'x', "0123456789abcdef"[c >> 4], "0123456789abcdef"[c & 15], 0 }; wb_add(b, h); }
+        else if (c == 0xE2 && i + 2 < len && (unsigned char)src[i + 1] == 0x80 && ((unsigned char)src[i + 2] == 0xA8 || (unsigned char)src[i + 2] == 0xA9)) { wb_add(b, (unsigned char)src[i + 2] == 0xA8 ? "\\u2028" : "\\u2029"); i += 2; }
+        else wb_addc(b, (char)c);
     }
-    wb_add(&b, "\");");
+    wb_addc(b, '"');
+}
+/* llama a una funcion del registro de modulos con la direccion y, si hay, la fuente; cola: lo que va detras */
+static void mod_llama(struct wpage *p, struct wnode *s, const char *fn, const char *url, const char *src, uint32_t len, const char *cola)
+{
+    struct wb b = {0}; wb_add(&b, fn); wb_addc(&b, '('); cad_js(&b, url, wu_strlen(url)); if (src) { wb_addc(&b, ','); cad_js(&b, src, len); } if (cola) wb_add(&b, cola); wb_add(&b, ");");
     if (!b.err && b.p) { wjs_set_script(p->js, s); wjs_eval(p->js, b.p, b.len, url); wjs_set_script(p->js, 0); }
     else wlog(2, "modulo ES demasiado grande");
     wb_free(&b);
 }
+static void run_module(struct wpage *p, struct wnode *s, const char *url, const char *src, uint32_t len) { (void)s; mod_llama(p, 0, "__modEvalSrc", url, src, len, 0); }
+/* SOMA_999_MODULOS: 1 = ya ha llegado el modulo con todos los que importa. La primera vez los pide */
+static int mod_listo(struct wpage *p, struct wnode *s, const char *url, const char *src, uint32_t len)
+{
+    if (p->mod_de != s) { p->mod_de = s; p->mod_t0 = now_ms(); mod_llama(p, 0, "__modPrep", url, src, len, 0); return 0; }
+    if (now_ms() - p->mod_t0 > 30000) { p->mod_de = 0; return 1; }        /* lo que falte, se pide al ejecutar */
+    struct wb b = {0}; wb_add(&b, "__modListo("); cad_js(&b, url, wu_strlen(url)); wb_addc(&b, ')'); char o[8]; o[0] = 0; (void)wjs_eval_str(p->js, b.p ? b.p : "1", o, sizeof o); wb_free(&b);
+    if (o[0] != '1') return 0;
+    p->mod_de = 0; return 1;
+}
+static int mod_vivos(struct wpage *p) { char o[8]; o[0] = 0; if (now_ms() - p->load_t0 > 30000) return 0; (void)wjs_eval_str(p->js, "__modVivos()", o, sizeof o); return o[0] && o[0] != '0'; }
 static int has_module_syntax(const char *s, uint32_t n)
 {
     for (uint32_t i = 0; i + 7 < n; i++) {
@@ -2556,7 +2580,8 @@ static int run_scripts_budget(struct wpage *p, uint32_t budget_ms)
 {
     if (!p->js) return 0;
     uint64_t t_start = now_ms(); int more = 0;
-    p->in_script = 1;
+    p->in_script = 1; p->mod_esp = 0;
+    if (budget_ms && !p->mod_visto && js_modules_on(p)) { p->mod_visto = 1; int k = 0; for (struct wnode *n = p->doc->root; n && k < 600; n = wd_walk_next(n, 0)) if (n->type == WN_ELEM && ((n->tag == WT_LINK && rel_has(wd_attr(n, "rel"), "modulepreload")) || (n->tag == WT_SCRIPT && es_modulo(n) && wd_attr(n, "src")))) { mod_pre(p, n); k++; } }
     for (; p->script_guard < 400 && !p->stop; p->script_guard++) {
         if (budget_ms && now_ms() - t_start >= budget_ms) { more = 1; break; }
         struct wnode *s = p->script_wait ? p->script_wait : next_script(p->doc->root, p->defer_ph347 ? 0 : (js_modules_on(p) ? 1 : 2));
@@ -2564,7 +2589,7 @@ static int run_scripts_budget(struct wpage *p, uint32_t budget_ms)
             p->defer_ph347 = 1; wjs_set_ready(p->js, "interactive");
             s = next_script(p->doc->root, 0);
         }
-        if (!s) break;
+        if (!s) { if (budget_ms && p->mod_async && mod_vivos(p)) { p->mod_esp = 1; more = 1; } else p->mod_async = 0; break; }      /* SOMA_999: los async tambien retrasan el final de la carga */
         int resumed = p->script_wait != 0; p->script_wait = 0;
 #if SOMA_WEB_PERF_LOG
         uint64_t ts0 = now_ms(); const char *slog = wd_attr(s, "src");
@@ -2586,6 +2611,12 @@ static int run_scripts_budget(struct wpage *p, uint32_t budget_ms)
             char u[WN_URL_MAX]; abs_url(p, src, u, sizeof u);
             if (url_blocked(u)) continue;
             if (wd_attr(s, "nomodule") && 0) continue;
+            if (module && mods && budget_ms) {                           /* SOMA_999: cuando este todo lo que importa */
+                if (wd_attr(s, "async")) { p->mod_async = 1; mod_llama(p, s, "__modDin", u, 0, 0, ",undefined,document.currentScript"); continue; }      /* cada uno cuando llegue, sin parar a los demas */
+                p->phase = WP_SCRIPT; if (!mod_listo(p, s, u, 0, 0)) { p->script_wait = s; more = 1; break; }
+                set_status(p, WPS_BUSY, "Ejecutando modulos..."); char o[8]; o[0] = 0; mod_llama(p, 0, "__modEvalSrc", u, 0, 0, 0); struct wb q = {0}; wb_add(&q, "__modEsta("); cad_js(&q, u, wu_strlen(u)); wb_addc(&q, ')'); (void)wjs_eval_str(p->js, q.p ? q.p : "1", o, sizeof o); wb_free(&q);
+                wjs_dispatch(p->js, s, o[0] == '1' ? "load" : "error", 0, 0, 0, 0, 0); continue;
+            }
             struct wn_resp rs; int lrc = 0; set_status(p, WPS_BUSY, "Descargando script..."); p->phase = WP_SCRIPT;
             /* SOMA_152D: si se puede, la descarga va al hilo de E/S y este turno termina; se retoma al llegar */
             int af = budget_ms ? script_fetch152(p, s, u, &rs, &lrc) : -1;
@@ -2601,7 +2632,8 @@ static int run_scripts_budget(struct wpage *p, uint32_t budget_ms)
             wn_free(&rs);
         } else {
             if (module && mods) {   /* SOMA_188: modulo en linea */
-                struct wb mb = {0}; wd_text_content(s, &mb); char mu[WN_URL_MAX + 32]; static int seq; uint32_t k = wu_copy(mu, p->url, sizeof mu - 24); wu_copy(mu + k, "#modulo-", sizeof mu - k); k += 8; k += (uint32_t)wu_itoa(++seq, mu + k); mu[k] = 0;
+                struct wb mb = {0}; wd_text_content(s, &mb); char mu[WN_URL_MAX + 32]; static int seq; uint32_t k = wu_copy(mu, p->url, sizeof mu - 24); wu_copy(mu + k, "#modulo-", sizeof mu - k); k += 8; if (p->mod_de != s) p->mod_n = ++seq; k += (uint32_t)wu_itoa(p->mod_n, mu + k); mu[k] = 0;
+                if (mb.len && budget_ms && !mod_listo(p, s, mu, mb.p, mb.len)) { wb_free(&mb); p->script_wait = s; more = 1; break; }      /* SOMA_999 */
                 if (mb.len) run_module(p, s, mu, mb.p, mb.len);
                 wb_free(&mb); continue;
             }
@@ -3607,7 +3639,7 @@ static int wp_tick0(struct wpage *p, uint64_t now)
     if (p->script_phase && p->doc && !p->in_script) {         /* SOMA_152B: scripts por turnos de ~25 ms */
         if (!p->stop && run_scripts_budget(p, 25)) {
             if (p->nav_pending) { flush_nav(p); return 1; }
-            scripting = 1;                                        /* quedan: las imagenes siguen cargando en paralelo */
+            scripting = !p->script_wait && !p->mod_esp;           /* quedan: las imagenes siguen cargando en paralelo. SOMA_999: si solo se espera a la red, lo demas sigue (temporizadores, respuestas y pintado) */
         } else {
             p->script_phase = 0;
             if (p->nav_pending) { flush_nav(p); return 1; }
@@ -3704,7 +3736,8 @@ static int wp_tick0(struct wpage *p, uint64_t now)
     if (p->nav_at && (int)(p->nav_at - now) < next) next = (int)(p->nav_at - now) > 0 ? (int)(p->nav_at - now) : 1;
     if (p->an_nueva && next > 16) next = 16;                  /* SOMA_964: ha empezado alguna */
     if (netwait && next > 4) next = 4;                        /* SOMA_152D: volver pronto a recoger la descarga */
-    return scripting ? (p->script_wait ? 4 : 1) : next;
+    if ((p->script_wait || p->mod_esp) && next > 4) next = 4;
+    return scripting ? 1 : next;
 }
 
 /* SOMA_818_SELECCION */

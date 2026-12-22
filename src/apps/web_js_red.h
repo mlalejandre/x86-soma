@@ -233,6 +233,7 @@ static const char WEB_RED[] =
 "  }\n"
 "  var fetch = { fetch(x, i) { try { return trae(new Request(x, i)); } catch (e) { return Promise.reject(e); } } }.fetch;\n"
 "  Object.defineProperty(g, 'fetch', { value: fetch, writable: true, configurable: true, enumerable: true });\n"
+"  if (g.__modRed) g.__modRed(fetch);                                     // SOMA_999: los modulos se piden con el de verdad, no con el que ponga la pagina\n"
 "\n"
 "\n"
 "  class XMLHttpRequestEventTarget extends g.EventTarget {}\n"

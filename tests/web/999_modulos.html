@@ -1,0 +1,20 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><title>999</title><script src="comun.js"></script><!-- espera 3000 -->
+<link rel="modulepreload" href="/mod?i=p">
+<body><div id="t"></div>
+<script>var S = [], T0 = performance.now(), T1 = 0; addEventListener('load', function () { S.push('load ' + (window.L || []).length); }); document.addEventListener('DOMContentLoaded', function () { S.push('dcl'); });</script>
+<script type="module" src="/mod?i=1&h=2,3,4,5,6,7,8" onload="S.push('uno')"></script>
+<script type="module">import { v } from '/mod?i=9&h=2,a,b&na=3'; S.push('linea ' + v); T1 = performance.now() - T0;</script>
+<script type="module" src="/mod?i=1&h=2,3,4,5,6,7,8"></script>
+<script type="module" src="/mod?i=mal" onerror="S.push('error')"></script>
+<script>
+customElements.define('x-in', class extends HTMLElement { constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<style>.b{display:flex}.b ::slotted(p){color:rgb(1,2,3);flex:0 0 50%}::slotted(*){margin:0}</style><div class=b><slot></slot></div>'; } });
+customElements.define('x-out', class extends HTMLElement { constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<style>::slotted(p){border-left:3px solid}</style><x-in><slot></slot></x-in>'; } });
+A('modulos', async function () {
+  for (var n = 0; n < 150 && S.indexOf('load 11') < 0; n++) await new Promise(function (r) { setTimeout(r, 20); });
+  IG('orden', L.join(''), '23456781ab9'.replace('ab', 'ab')); IG('avisos', S.join('|'), 'uno|linea 92a3b|error|dcl|load 11'); T('a la vez: ' + Math.round(T1) + ' ms', T1 < 1100);
+  var m = await import('/mod?i=c&h=d,e,p,2'); IG('import()', m.v, 'cdep2'); IG('un modulo que no esta', await import('/mod?i=mal').then(function () { return 'si'; }, function (e) { return e.name; }), 'TypeError');
+  var s = document.createElement('script'); s.type = 'module'; s.src = '/mod?i=f&h=g'; IG('uno metido por un script', await new Promise(function (r) { s.onload = function () { r('ya ' + L.slice(-2).join('')); }; s.onerror = r; document.body.append(s); }), 'ya gf');
+  var k = await fetch('/modveces').then(function (r) { return r.json(); }); delete k.mal; IG('cada uno, una vez', Object.keys(k).filter(function (x) { return k[x] != 1; }).join(), '');
+  document.getElementById('t').innerHTML = '<x-out style="display:block;width:200px"><p>hola</p></x-out>'; var c = getComputedStyle(document.querySelector('#t p')); IG('::slotted a traves de dos componentes', [c.color, c.flexBasis, c.borderLeftWidth, c.marginTop].join(' '), 'rgb(1, 2, 3) 50% 3px 0px');
+}, 8000);
+</script></body></html>

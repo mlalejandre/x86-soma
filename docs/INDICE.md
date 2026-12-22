@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-812 documentos.
+813 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 999 | [los módulos de una web se piden todos a la vez, y cada uno una sola vez](PARCHE_999_MODULOS.md) |
 | 998 | [seis fallos encontrados comparando webs reales con Chrome](PARCHE_998_REMATES.md) |
 | 997 | [lo que un módulo importa es la variable del otro, no una copia](PARCHE_997_ENLACES.md) |
 | 996 | [cada letra, a su distancia: pares que se acercan, ligaduras y los iconos que se escriben con palabras](PARCHE_996_PARES.md) |

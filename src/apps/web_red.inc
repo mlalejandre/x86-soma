@@ -4,7 +4,7 @@
  * el bucle de la pagina, se lo entrega al JavaScript (wjs_red_ev): 1 cabeceras, 2 un trozo del cuerpo, 3 fin, 4 error.
  *
  * Al poder llevar cabeceras propias hace falta la consulta previa (CORS, OPTIONS) a otro origen, que antes no hacia falta. */
-#define RED_N 96
+#define RED_N 512                  /* SOMA_999: con 96, la que hacia 97 fallaba */
 #define RED_VIVAS 5                /* a la vez: el proceso tiene 8 conexiones y las comparte con imagenes, hojas y scripts */
 #define RED_MAX_JUNTO (4u << 20)
 struct redj {

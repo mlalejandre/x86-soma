@@ -242,7 +242,7 @@ int wj_decode(const uint8_t *d, uint32_t n, struct wimg *o, int scale)
                 struct jc *c = &J->c[i]; c->bw = J->mcux * c->h; c->bh = J->mcuy * c->v; c->w = (J->W * c->h + J->hmax - 1) / J->hmax; c->hh = (J->H * c->v + J->vmax - 1) / J->vmax;
                 tot += (uint64_t)c->bw * c->bh * 64;
             }
-            if (tot > (24u << 20)) goto out;
+            if (tot > (80u << 20)) goto out;
             for (int i = 0; i < J->ncomp; i++) { struct jc *c = &J->c[i]; c->coef = (int16_t *)kmalloc((size_t)c->bw * c->bh * 64 * 2); if (!c->coef) goto out; memset(c->coef, 0, (size_t)c->bw * c->bh * 64 * 2); }
             got_sof = 1;
         } else if (m == 0xC3 || (m >= 0xC5 && m <= 0xCF && m != 0xC8 && m != 0xCC && m != 0xC4)) goto out;

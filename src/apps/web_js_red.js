@@ -234,6 +234,7 @@
   }
   var fetch = { fetch(x, i) { try { return trae(new Request(x, i)); } catch (e) { return Promise.reject(e); } } }.fetch;
   Object.defineProperty(g, 'fetch', { value: fetch, writable: true, configurable: true, enumerable: true });
+  if (g.__modRed) g.__modRed(fetch);                                     // SOMA_999: los modulos se piden con el de verdad, no con el que ponga la pagina
 
   // ------------------------------------------------------------ XMLHttpRequest
   class XMLHttpRequestEventTarget extends g.EventTarget {}

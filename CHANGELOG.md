@@ -5,7 +5,21 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_998_REMATES -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_999_MODULOS -->
+### Los módulos de una web se piden todos a la vez, y cada uno una sola vez (999)
+- Cada `import` se pedía al llegar a él y con la página parada: uno, esperar, el siguiente. Ahora, antes de ejecutar un módulo, se piden a la vez todos los que necesita, y los que necesitan esos. Con ocho módulos que tardan 0,15 s cada uno, el conjunto llega en menos de 1,1 s aunque unos cuelguen de otros.
+- Cada dirección se pide una sola vez. microsoft.com pedía seis veces el módulo de los iconos.
+- `modulepreload`: la página dice de antemano qué módulos va a usar y se van pidiendo. La portada de linear.app lleva 265.
+- Los módulos `async` se ejecutan según llegan, sin parar a los demás, y uno que no se encuentra avisa con `error`.
+- Mientras se esperan módulos, la página ya se pinta y responde.
+- microsoft.com salía sin cabecera ni estilos: sus piezas no llegaban a tiempo. Ahora sale entera (1.019 elementos y 4.348 px de alto, como en Chrome). Con la red lenta tarda todavía unos 10 segundos.
+- Un componente metido dentro de otro recibe los estilos del de dentro (`::slotted` a través de varios `<slot>`): el carrusel de esa portada salía a la mitad de ancho.
+- Fotos de hasta 24 megapíxeles. El tope era 6 y las WebP grandes daban «dañada».
+- Una página puede tener 512 peticiones en espera; con 96, la siguiente fallaba.
+- **Cómo se ha comprobado**: la prueba nueva cuenta en el servidor lo que se pide y mira el orden, los avisos y el tiempo. Da lo mismo en SOMA y en Chrome.
+- Detalle: `docs/PARCHE_999_MODULOS.md`.
+
+<!-- SOMA_998_REMATES -->
 ### Seis fallos encontrados comparando webs reales con Chrome (998)
 - figma.com se quedaba en blanco (148 elementos; Chrome, 1.672). Una biblioteca comprueba si el `JSON` y las fechas del navegador siguen la norma y, si no, pone los suyos, que fallaban. SOMA daba por bueno `01` y escribía mal los años de más de cuatro cifras. Ahora se abre y mide de alto lo mismo que en Chrome (8.184 px).
 - También en Figma, la fila de tarjetas de la portada medía cero: su ancho era un `calc()` con ocho niveles y SOMA paraba en seis.

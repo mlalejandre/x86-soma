@@ -12,6 +12,7 @@ arg = [a for a in sys.argv[1:] if not a.startswith("--")]
 subprocess.run(["sh", str(R / "tools/banco_web/motor.sh")], check=True)
 MOTOR = R / ("build/banco_san/motor" if os.environ.get("SAN") else "build/banco/motor")        # SAN=1: con los comprobadores de memoria
 class H(http.server.SimpleHTTPRequestHandler):
+    veces = {}
     def __init__(self, *a, **k): super().__init__(*a, directory=str(R / "tests/web"), **k)
     protocol_version = "HTTP/1.1"
     def log_message(self, *a): pass
@@ -70,6 +71,12 @@ class H(http.server.SimpleHTTPRequestHandler):
         if u.path == "/chat": return self._trozos("text/event-stream", [("data: {\"n\":%d}\n\n" % i).encode() for i in range(int(q.get("n", 5)))], float(q.get("p", 0.12)))
         if u.path == "/sucesos": return self._trozos("text/event-stream", [b"retry: 50\n: nota\ndata: a\ndata: b\nid: 7\n\n", b"event: otro\nda", b"ta: \xc3\xb1\n\n", ("data: ult=%s\n\n" % self.headers.get("Last-Event-ID")).encode()], 0.02)
         if u.path == "/gz": return self._r(200, gzip.compress(b"hola comprimida " * 50), Content_Encoding="gzip", Content_Type="text/plain", **co)
+        if u.path == "/mod":                                    # SOMA_999_MODULOS: un modulo que tarda, con los que importa (h=2,3) y lo que se ha pedido cada uno
+            H.veces[q["i"]] = H.veces.get(q["i"], 0) + 1; time.sleep(float(q.get("s", .15)))
+            if q["i"] == "mal": return self._r(404, b"no", Content_Type="text/plain")
+            h = [x for x in q.get("h", "").split(",") if x]; b = "".join("import {v as v%s} from '/mod?i=%s%s';" % (x, x, "&h=" + q["n" + x] if "n" + x in q else "") for x in h) + "(window.L=window.L||[]).push('%s');export const v='%s'%s;" % (q["i"], q["i"], "".join("+v" + x for x in h))
+            return self._r(200, b.encode(), Content_Type="text/javascript")
+        if u.path == "/modveces": b = json.dumps(H.veces).encode(); H.veces = {}; return self._r(200, b, Content_Type="application/json", Cache_Control="no-store")
         if u.path == "/lenta": time.sleep(float(q.get("s", 1))); return self._r(200, b"lenta", Content_Type="text/plain")
         if self.command in ("GET", "HEAD"): return getattr(super(), "do_" + self.command)()
         return self._r(405)

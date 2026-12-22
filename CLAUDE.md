@@ -647,6 +647,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **998** lo que va pegado (una palabra y la nota de detrás, «hardware,[2]») pasa junto a la otra línea: `il_pega` mira lo que
   ocupa hasta el siguiente sitio donde se puede cortar, y `pegado` impide cortar ahí. Un valor de CSS largo no se copia a un
   búfer corto para mirarlo: así se perdían los `calc()` de `flex`.  <!-- SOMA_998_REMATES -->
+- **999** un `<script type=module>` no lo descarga `script_fetch152`: lo pide el registro del preludio (`grafo`: él y todos
+  los que importa) y `run_scripts_budget` espera con `mod_listo`. Mientras solo se espera a la red (`script_wait`, `mod_esp`),
+  los temporizadores, las respuestas y el pintado siguen. Un módulo de más en la página se pide con `propia`, nunca con
+  `__fetch`, que para todo.  <!-- SOMA_999_MODULOS -->
 - **991** lo de dentro de un `<iframe>` es otra `struct wpage` con `marco_de`; al recorrer `s_pags` decide si quieres pestañas
   (sáltate las que tengan `marco_de`) o todas, y nunca guardes el nodo del marco sin protegerlo (`marcos_protege`)  <!--
   SOMA_991_MARCOS -->
