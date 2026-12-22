@@ -199,7 +199,8 @@ static void fill_state(void)
     S->hn = P->hn; S->hpos = P->hpos; S->can_back = wp_can_back(P); S->can_fwd = wp_can_fwd(P);
     S->focus_text = P->focus != 0; S->alert_pending = P->alert_pending;
     if (P->scroll_req) { S->scroll_req += P->scroll_req; P->scroll_req = 0; }   /* SOMA_203: suma acumulada; el nucleo aplica la diferencia (antes se repetia la ultima peticion con cada estado) */
-    S->inner_scroll = !P->lay_busy && (scan_flags() & 2) != 0;
+    S->inner_scroll = !P->lay_busy && ((scan_flags() & 2) != 0 || (P->js && (wjs_escucha(P->js, "wheel") || wjs_escucha(P->js, "mousewheel"))));   /* SOMA_970: si la pagina escucha la rueda, decide ella */
+    S->raton_no = P->rat_no;
     S->sel_on = P->lay && !P->lay_busy && wl_sel_has(P->lay);                        /* SOMA_818_SELECCION */
     S->cl_seq = P->cl_seq; scopy(S->cl_origen, P->cl_origen, sizeof S->cl_origen); scopy(S->cl_usuario, P->cl_usuario, sizeof S->cl_usuario); scopy(S->cl_clave, P->cl_clave, sizeof S->cl_clave);   /* SOMA_824 */
     S->copia_seq = P->copia_seq; S->pide_seq = P->pide_seq; S->pide_multi = P->pide_multi; scopy(S->pide_acepta, P->pide_acepta, sizeof S->pide_acepta);   /* SOMA_823_SUBIR */
@@ -431,8 +432,11 @@ static void run_cmd(void)
     case W3C_HISTORY: P->stop = 0; wp_history_go(P, a[0]); break;
     case W3C_VIEWPORT: if (a[0] > 0 && a[1] > 0 && a[0] <= W3_MAX_W && a[1] <= W3_MAX_H) wp_set_viewport(P, a[0], a[1]); break;
     case W3C_SCROLL: { int m = wp_doc_height(P) - P->vh; if (m < 0) m = 0; P->sx = a[0] < 0 ? 0 : a[0]; P->sy = a[1] < 0 ? 0 : a[1] > m ? m : a[1]; break; }
-    case W3C_MOVE: s_mx = a[0]; s_my = a[1]; if (P->lay) wp_mouse_move(P, a[0], a[1]); break;
-    case W3C_CLICK: s_mx = a[0]; s_my = a[1]; wp_mouse_click(P, a[0], a[1], a[2], a[3], a[4]); break;
+    case W3C_MOVE: s_mx = a[0]; s_my = a[1]; if (P->lay) (void)wp_raton(P, 0, a[0], a[1], 0, a[2], 0); break;
+    case W3C_CLICK: s_mx = a[0]; s_my = a[1]; 
+        if (a[5]) { int32_t r = wp_raton(P, a[5], a[0], a[1], a[2], a[3], a[4]); if (a[5] == 5) reply(1, &r, sizeof r); }   /* SOMA_970 */
+        else wp_mouse_click(P, a[0], a[1], a[2], a[3], a[4]);
+        break;
     case W3C_KEY: wp_key(P, a[0], d, a[1]); break;
     case W3C_SELECT: if (P->dd_sel) { if (a[0] >= 0) wp_select_choose(P, P->dd_sel, a[0]); else P->dd_sel = 0; } break;
     case W3C_EVAL: { char o[64]; wp_eval_js(P, d, o, sizeof o); break; }
@@ -467,7 +471,7 @@ static void run_cmd(void)
         reply(n > 0 ? 1 : 0, t, n > 0 ? (uint32_t)n : 0); break;
     }
     case W3C_INNER_SCROLL:                             /* SOMA_203: si ninguna caja bajo el cursor puede moverse mas, la rueda es de la pagina */
-        if (P->lay && !P->lay_busy && wl_inner_scroll(P->lay, a[0], a[1], a[2])) reply(1, 0, 0);
+        if (P->lay && wp_rueda(P, a[0], a[1], a[3], a[2], a[4])) reply(1, 0, 0);
         else __atomic_add_fetch(&P->scroll_req, a[2], __ATOMIC_RELEASE);
         break;
     case W3C_GET_TEXT: {

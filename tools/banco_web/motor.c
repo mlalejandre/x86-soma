@@ -136,14 +136,27 @@ static void teclas(const char *s)
         corre(8);
     }
 }
-static void pulsa(int x, int y) { wp_mouse_move(P, x, y); wp_mouse_click(P, x, y, 0, 0, 0); wp_sel(P, WSEL_START, x, y); }
-static int orden(const char *v)                                       /* "k texto", "c x y", "d x y x2 y2" (arrastrar), "2 x y" (doble clic) */
+static void pulsa_n(int x, int y, int n)
+{
+    wp_mouse_move(P, x, y); (void)wp_raton(P, 1, x, y, 0, 0, n); if (n == 1) wp_sel(P, WSEL_START, x, y); else wp_sel(P, WSEL_WORD, x, y); (void)wp_raton(P, 2, x, y, 0, 0, n);
+}
+static void pulsa(int x, int y) { pulsa_n(x, y, 1); }
+static int orden(const char *v)   /* "k texto", "c x y" (clic), "d x y x2 y2" (arrastrar), "2 x y" (doble clic), "m x y" (mover), "r x y dy" (rueda), "b x y" (boton derecho) */
 {
     int x = 0, y = 0, x2 = 0, y2 = 0; if (v[0] == 'k') { teclas(v + 2); return 1; }
     int sy = 0; { char r[32] = ""; wp_eval_js(P, "scrollY|0", r, sizeof r); sy = atoi(r); }
     if (sscanf(v + 1, "%d %d %d %d", &x, &y, &x2, &y2) < 2) return 0;
-    y += sy; y2 += sy; pulsa(x, y); if (v[0] == 'd') wp_sel(P, WSEL_EXTEND, x2, y2);
-    if (v[0] == '2') wp_sel(P, WSEL_WORD, x, y);
+    y += sy;
+    if (v[0] == 'c') pulsa(x, y);
+    if (v[0] == '2') { pulsa(x, y); pulsa_n(x, y, 2); }
+    if (v[0] == 'm') wp_mouse_move(P, x, y);
+    if (v[0] == 'r') { if (!wp_rueda(P, x, y, 0, x2, 0)) wp_scroll_by(P, 0, x2); }
+    if (v[0] == 'b') { wp_mouse_move(P, x, y); wp_mouse_click(P, x, y, 2, 0, 0); }
+    if (v[0] == 'd') {
+        y2 += sy; wp_mouse_move(P, x, y); (void)wp_raton(P, 1, x, y, 0, 0, 1); wp_sel(P, WSEL_START, x, y); corre(5);
+        for (int i = 1; i <= 4; i++) { int a = x + (x2 - x) * i / 4, b = y + (y2 - y) * i / 4; wp_mouse_move(P, a, b); wp_sel(P, WSEL_EXTEND, a, b); corre(5); }
+        (void)wp_raton(P, 2, x2, y2, 0, 0, 1);
+    }
     return 1;
 }
 static void captura(const char *f, int w, int h)

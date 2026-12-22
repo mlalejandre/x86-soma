@@ -350,7 +350,7 @@ int g_wc351_off;                         /* SOMA_351: 1 = calcula los estilos si
  X(TRANSFORM,"transform") X(TRANSLATE,"translate") X(ROTATE,"rotate") X(SCALE,"scale") X(TRANSFORM_ORIGIN,"transform-origin") X(BACKFACE,"backface-visibility") X(ASPECT_RATIO,"aspect-ratio") X(OBJECT_FIT,"object-fit") X(OBJECT_POSITION,"object-position") X(LINE_CLAMP,"line-clamp") \
  X(GRID_TEMPLATE_ROWS,"grid-template-rows") X(GRID_AUTO_ROWS,"grid-auto-rows") X(GRID_AUTO_COLUMNS,"grid-auto-columns") X(GRID_TEMPLATE_AREAS,"grid-template-areas") X(GRID_AREA,"grid-area") X(GRID_ROW,"grid-row") \
  X(GRID_COLUMN_START,"grid-column-start") X(GRID_COLUMN_END,"grid-column-end") X(GRID_ROW_START,"grid-row-start") X(GRID_ROW_END,"grid-row-end") \
- X(JUSTIFY_ITEMS,"justify-items") X(JUSTIFY_SELF,"justify-self") X(PLACE_SELF,"place-self") X(CLIP,"clip") X(CLIP_PATH,"clip-path") X(POINTER_EVENTS,"pointer-events") X(CONTENT,"content") X(COUNTER_RESET,"counter-reset") X(COUNTER_INCREMENT,"counter-increment") X(COUNTER_SET,"counter-set") X(FILL,"fill") X(STROKE,"stroke") X(STROKE_WIDTH,"stroke-width") X(GRID_TEMPLATE,"grid-template") X(TABLE_LAYOUT_,"table-layout") X(GRID,"grid") X(GRID_AUTO_FLOW,"grid-auto-flow") X(TRANSITION,"transition") X(TRANSITION_PROPERTY,"transition-property") X(TRANSITION_DURATION,"transition-duration") X(TRANSITION_DELAY,"transition-delay") X(ANIMATION,"animation") X(ANIMATION_NAME,"animation-name") X(ANIMATION_DURATION,"animation-duration") X(ANIMATION_DELAY,"animation-delay") X(ANIMATION_ITER,"animation-iteration-count") X(ANIMATION_TIMING,"animation-timing-function") X(ANIMATION_DIRECTION,"animation-direction") X(ANIMATION_FILL,"animation-fill-mode") X(ANIMATION_PLAY,"animation-play-state") X(TRANSITION_TIMING,"transition-timing-function") X(PLACE_CONTENT,"place-content") X(INSET_INLINE,"inset-inline") X(INSET_BLOCK,"inset-block") \
+ X(JUSTIFY_ITEMS,"justify-items") X(JUSTIFY_SELF,"justify-self") X(PLACE_SELF,"place-self") X(CLIP,"clip") X(CLIP_PATH,"clip-path") X(POINTER_EVENTS,"pointer-events") X(USER_SELECT,"user-select") X(CONTENT,"content") X(COUNTER_RESET,"counter-reset") X(COUNTER_INCREMENT,"counter-increment") X(COUNTER_SET,"counter-set") X(FILL,"fill") X(STROKE,"stroke") X(STROKE_WIDTH,"stroke-width") X(GRID_TEMPLATE,"grid-template") X(TABLE_LAYOUT_,"table-layout") X(GRID,"grid") X(GRID_AUTO_FLOW,"grid-auto-flow") X(TRANSITION,"transition") X(TRANSITION_PROPERTY,"transition-property") X(TRANSITION_DURATION,"transition-duration") X(TRANSITION_DELAY,"transition-delay") X(ANIMATION,"animation") X(ANIMATION_NAME,"animation-name") X(ANIMATION_DURATION,"animation-duration") X(ANIMATION_DELAY,"animation-delay") X(ANIMATION_ITER,"animation-iteration-count") X(ANIMATION_TIMING,"animation-timing-function") X(ANIMATION_DIRECTION,"animation-direction") X(ANIMATION_FILL,"animation-fill-mode") X(ANIMATION_PLAY,"animation-play-state") X(TRANSITION_TIMING,"transition-timing-function") X(PLACE_CONTENT,"place-content") X(INSET_INLINE,"inset-inline") X(INSET_BLOCK,"inset-block") \
  X(COLUMN_COUNT,"column-count") X(COLUMN_WIDTH,"column-width") X(COLUMNS,"columns") X(COLUMN_RULE,"column-rule") X(COLUMN_RULE_WIDTH,"column-rule-width") \
  X(COLUMN_RULE_STYLE,"column-rule-style") X(COLUMN_RULE_COLOR,"column-rule-color") X(COLUMN_FILL,"column-fill") X(BREAK_INSIDE,"break-inside")   /* SOMA_534_COLUMNAS */
 static const char *findn(const char *h, uint32_t hl, const char *n);   /* SOMA_PARCHE_028_UI (definida mas abajo) */
@@ -860,6 +860,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
             case PR_BACKGROUND_COLOR: st->bg_color = par->bg_color; return;
             case PR_VISIBILITY: st->visibility = par->visibility; return;
             case PR_POINTER_EVENTS: st->no_ptr = par->no_ptr; return;
+            case PR_USER_SELECT: st->no_sel = par->no_sel; return;
             case PR_LINE_HEIGHT: st->lh_mode = par->lh_mode; st->lh_val = par->lh_val; return;
             case PR_DISPLAY: st->display = par->display; return;
             case PR_WIDTH: st->width = par->width; return;
@@ -1194,6 +1195,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
     case PR_BORDER_SPACING: if (parse_len(v, vl, &a->lc, &l, 0) && l.kind == LK_VAL) { st->spacing_h = (int16_t)l.px; st->spacing_v = (int16_t)l.px;
             const char *p = next_tok(v, v + vl, &ts, &tl); if (p && next_tok(p, v + vl, &ts, &tl) && parse_len(ts, tl, &a->lc, &l, 0)) st->spacing_v = (int16_t)l.px; } return;
     case PR_CURSOR: st->pointer = is_kw(v, vl, "pointer"); return;
+    case PR_USER_SELECT: st->no_sel = is_kw(v, vl, "none"); return;   /* SOMA_970 */
     case PR_POINTER_EVENTS: st->no_ptr = is_kw(v, vl, "none"); return;   /* SOMA_188 */
     case PR_FILL: case PR_STROKE: {   /* SOMA_188: color de iconos SVG desde CSS */
         uint32_t *dst = prop == PR_FILL ? &st->svg_fill : &st->svg_stroke;
@@ -2299,7 +2301,7 @@ static void init_style(struct wstyle *st, const struct wstyle *par)
     st->text_align = par->text_align; st->text_decor = par->text_decor; st->text_transform = par->text_transform; st->white_space = par->white_space;
     st->list_style = par->list_style; st->list_inside = par->list_inside; st->visibility = par->visibility; st->letter_sp = par->letter_sp;
     st->word_break = par->word_break; st->lh_mode = par->lh_mode; st->lh_val = par->lh_val; st->border_collapse = par->border_collapse;
-    st->spacing_h = par->spacing_h; st->spacing_v = par->spacing_v; st->pointer = par->pointer; st->no_ptr = par->no_ptr; st->vars = par->vars_h; st->cont_t = 0; st->cqn = par->cqn; st->svg_fill = par->svg_fill; st->svg_stroke = par->svg_stroke; st->svg_sw = par->svg_sw;
+    st->spacing_h = par->spacing_h; st->spacing_v = par->spacing_v; st->pointer = par->pointer; st->no_ptr = par->no_ptr; st->no_sel = par->no_sel; st->vars = par->vars_h; st->cont_t = 0; st->cqn = par->cqn; st->svg_fill = par->svg_fill; st->svg_stroke = par->svg_stroke; st->svg_sw = par->svg_sw;
     st->text_indent = par->text_indent; st->vertical_align = 0;
     st->obj_pos_x = st->obj_pos_y = 50;   /* SOMA_181 */
     for (int i = 0; i < 8; i++) st->rad[i >> 2][i & 3].kind = LK_VAL;   /* SOMA_965 */

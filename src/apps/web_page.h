@@ -70,6 +70,7 @@ struct wpage {
     uint8_t an_vivas, an_nueva, an_maq, an_pinta, an_mira;
     int cd_pedido, cd_mira, cd_sx, cd_sy; uint32_t cd_gen; uint64_t cd_t;   /* SOMA_962_VISTA: ver cuadro() */
     struct wnode *fdrag;                          /* SOMA_819_CAMPOS: campo de texto en el que se esta arrastrando para seleccionar */
+    struct wnode *rat_en, *rat_bajo, *rat_cap; int rat_x, rat_y, rat_xa, rat_ya, rat_px, rat_py, rat_dx, rat_dy, rat_bot; uint8_t rat_hay, rat_pdn, rat_no, rat_arr;   /* SOMA_970: web_raton.inc */
     char *copia; uint32_t copia_seq; uint64_t t_gesto;   /* SOMA_969: texto que la pagina manda al portapapeles, y cuando toco algo la persona */
     struct wnode *pide_archivo; uint32_t pide_seq; char pide_acepta[96]; int pide_multi;   /* SOMA_823_SUBIR: un <input type=file> pide archivo */
     uint32_t cl_seq; char cl_origen[128], cl_usuario[128], cl_clave[128];   /* SOMA_824_CLAVES: una contrasena enviada (se ofrece guardarla) */
@@ -97,6 +98,8 @@ int  wp_doc_height(const struct wpage *p);
 /* eventos (hilo trabajador) */
 void wp_mouse_click(struct wpage *p, int px, int py, int button, int mods, int dbl);
 void wp_mouse_move(struct wpage *p, int px, int py);
+int  wp_raton(struct wpage *p, int que, int px, int py, int boton, int mods, int n_clics);   /* SOMA_970: que: 0 mover, 1 pulsar, 2 soltar, 4 salir, 5 menu; 1 = la pagina se lo queda */
+int  wp_rueda(struct wpage *p, int px, int py, int dx, int dy, int mods);
 void wp_key(struct wpage *p, int key, const char *utf8, int mods);
 void wp_select_choose(struct wpage *p, struct wnode *sel, int index);
 void wp_eval_js(struct wpage *p, const char *code, char *out, uint32_t max);

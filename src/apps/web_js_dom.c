@@ -14,6 +14,7 @@ const char *wc_get_inline(struct wnode *n, const char *prop, char *out, uint32_t
 #include "web_js_vista.h"   /* SOMA_962 */
 #include "web_js_base.h"    /* SOMA_968 */
 #include "web_js_edita.h"   /* SOMA_969 */
+#include "web_js_raton.h"   /* SOMA_970 */
 #include "web_js_anima.h"   /* SOMA_964 */
 #include "web_js_red.h"     /* SOMA_960: generado desde web_js_red.js (tools/js_a_h.py) */
 #include "web_diag.h"
@@ -1428,16 +1429,18 @@ void js_dom_init(struct jrt *rt)
     if (HOST(rt) && HOST(rt)->red) { js_def(rt, rt->global, js_intern_c(rt, "__net"), jobjv(js_native(rt, "__net", g_net, 9, 0)), 0); js_def(rt, rt->global, js_intern_c(rt, "__net2"), jobjv(js_native(rt, "__net2", g_net, 2, 1)), 0); }
     int ok = 0; jv r = js_eval_string(rt, WEB_BASE, (uint32_t)wu_strlen(WEB_BASE), &ok);   /* SOMA_968: src/apps/web_js_base.js */
     if (ok) r = js_eval_string(rt, WEB_PRELUDE, (uint32_t)wu_strlen(WEB_PRELUDE), &ok);
+    { jv tp = js_get_c(rt, jobjv(rt->global), "__tipos"); if (tp.t == JT_OBJ) js_def(rt, rt->global, Kc(rt, "\377\376tipos"), tp, 0); (void)js_delete(rt, rt->global, Kc(rt, "__tipos")); }   /* SOMA_970 */
     if (ok) r = js_eval_string(rt, WEB_RED, (uint32_t)wu_strlen(WEB_RED), &ok);             /* SOMA_960_FETCH: src/apps/web_js_red.js */
     if (HOST(rt) && HOST(rt)->caja) {                                                      /* SOMA_962_VISTA: src/apps/web_js_vista.js */
         reg_g2(rt, "__caja", g_vista, 1, VG_CAJA); reg_g2(rt, "__medios", g_vista, 1, VG_MEDIOS); reg_g2(rt, "__cuadro", g_vista, 1, VG_CUADRO); reg_g2(rt, "__rodo", g_vista, 0, VG_RODO);
         if (ok) r = js_eval_string(rt, WEB_VISTA, (uint32_t)wu_strlen(WEB_VISTA), &ok);
         if (HOST(rt)->anima) { reg_g2(rt, "__anima", g_anima, 6, 0); reg_g2(rt, "__animas", g_anima, 1, 1); if (ok) r = js_eval_string(rt, WEB_ANIMA, (uint32_t)wu_strlen(WEB_ANIMA), &ok); }   /* SOMA_964: src/apps/web_js_anima.js */
         {   /* SOMA_969: src/apps/web_js_edita.js */
-            static const char *const SN[] = { "__rnew", "__rget", "__rset", "__rcmp", "__rtxt", "__sget", "__sset", "__rmide", "__rpunto", "__rhijo", "__clip" };
-            for (int i = 0; i < 11; i++) reg_g2(rt, SN[i], g_sel, 2, i);
+            static const char *const SN[] = { "__rnew", "__rget", "__rset", "__rcmp", "__rtxt", "__sget", "__sset", "__rmide", "__rpunto", "__rhijo", "__clip", "__captura" };
+            for (int i = 0; i < 12; i++) reg_g2(rt, SN[i], g_sel, 2, i);
             rt->al_podar = rangos_poda; if (ok) r = js_eval_string(rt, WEB_EDITA, (uint32_t)wu_strlen(WEB_EDITA), &ok);
-            for (int i = 0; i < 11; i++) (void)js_delete(rt, rt->global, Kc(rt, SN[i]));
+            if (ok) r = js_eval_string(rt, WEB_RATON, (uint32_t)wu_strlen(WEB_RATON), &ok);
+            for (int i = 0; i < 12; i++) (void)js_delete(rt, rt->global, Kc(rt, SN[i]));
             jv e = js_get_c(rt, jobjv(rt->global), "__editaEv"); if (js_is_callable(e)) js_def(rt, rt->global, Kc(rt, "\377\376edita"), e, 0);
             (void)js_delete(rt, rt->global, Kc(rt, "__editaEv"));
         }
@@ -1456,8 +1459,9 @@ void js_dom_init(struct jrt *rt)
 /* ------------------------------------------------------------ eventos desde el navegador */
 static const char *event_class(const char *t)
 {
-    if (wu_streq(t, "click") || wu_streq(t, "dblclick") || wu_streq(t, "mousedown") || wu_streq(t, "mouseup") || wu_streq(t, "mousemove") || wu_streq(t, "mouseover") || wu_streq(t, "mouseout") ||
-        wu_streq(t, "mouseenter") || wu_streq(t, "mouseleave") || wu_streq(t, "contextmenu") || wu_streq(t, "auxclick")) return "MouseEvent";
+    if (wu_streq(t, "click") || wu_streq(t, "contextmenu") || wu_streq(t, "auxclick") || wu_streq(t, "gotpointercapture") || wu_streq(t, "lostpointercapture")) return "PointerEvent";
+    if (wu_streq(t, "dblclick") || wu_streq(t, "mousedown") || wu_streq(t, "mouseup") || wu_streq(t, "mousemove") || wu_streq(t, "mouseover") || wu_streq(t, "mouseout") ||
+        wu_streq(t, "mouseenter") || wu_streq(t, "mouseleave") || 0) return "MouseEvent";
     if (wu_starts(t, "pointer")) return "PointerEvent";
     if (wu_streq(t, "keydown") || wu_streq(t, "keyup") || wu_streq(t, "keypress")) return "KeyboardEvent";
     if (wu_streq(t, "focus") || wu_streq(t, "blur") || wu_streq(t, "focusin") || wu_streq(t, "focusout")) return "FocusEvent";
@@ -1484,13 +1488,21 @@ static void key_code_name(const char *k, char *out, uint32_t max)
     }
     wu_copy(out, k, max);   /* Enter, Tab, Escape, ArrowUp... coinciden con key */
 }
+int js_dom_escucha(struct jrt *rt, const char *tipo) { jv tp = js_get(rt, jobjv(rt->global), Kc(rt, "\377\376tipos")); return tp.t == JT_OBJ && js_find_own(tp.u.o, Kc(rt, tipo)) != 0; }   /* SOMA_970 */
 int js_dom_dispatch(struct jrt *rt, struct wnode *target, const char *type, int x, int y, int key, const char *keystr, int mods)
 {
     const char *cls = event_class(type);
-    if ((cls[0] == 'T' && cls[1] == 'r') || cls[0] == 'A') {      /* SOMA_964: puede haber miles y casi nunca los escucha nadie */
-        if (!js_truthy(js_get(rt, jobjv(rt->global), Kc(rt, "__oa")))) { char at[40]; wu_copy(at, "on", sizeof at); wu_copy(at + 2, type, sizeof at - 2); const struct wnode *q = target; while (q && !(q->type == WN_ELEM && wd_attr(q, at))) q = q->parent; if (!q) return 0; }
+    int hay_rat = rt->rat.hay; rt->rat.hay = 0;
+    if ((cls[0] == 'T' && cls[1] == 'r') || cls[0] == 'A' || (hay_rat && (cls[0] == 'M' || cls[0] == 'P' || cls[0] == 'W'))) {      /* SOMA_964, SOMA_970: puede haber miles y casi nunca los escucha nadie */
+        jv tp = js_get(rt, jobjv(rt->global), Kc(rt, "\377\376tipos"));   /* lo que alguien ha pedido escuchar alguna vez (web_js_prelude.h) */
+        if (tp.t == JT_OBJ && !js_find_own(tp.u.o, Kc(rt, type))) {
+            char at[40]; wu_copy(at, "on", sizeof at); wu_copy(at + 2, type, sizeof at - 2);
+            const struct wnode *q = target; while (q && !(q->type == WN_ELEM && wd_attr(q, at))) q = q->parent;
+            if (!q) return 0;
+        }
     }
     int nobub = wu_streq(type, "focus") || wu_streq(type, "blur") || wu_streq(type, "mouseenter") || wu_streq(type, "mouseleave") || wu_streq(type, "load") || wu_streq(type, "scroll") || wu_streq(type, "error");
+    if (hay_rat && (wu_streq(type, "pointerenter") || wu_streq(type, "pointerleave"))) nobub = 1;
     int nocancel = wu_streq(type, "focus") || wu_streq(type, "blur") || wu_streq(type, "focusin") || wu_streq(type, "focusout") || wu_streq(type, "load") || wu_streq(type, "scroll") || wu_streq(type, "input") || wu_streq(type, "change");
     jobj *init = js_obj_new(rt, rt->p_object); int vw, vh, sx, sy; view_info(rt, &vw, &vh, &sx, &sy);
     js_set_c(rt, init, "bubbles", jbool(!nobub)); js_set_c(rt, init, "cancelable", jbool(!nocancel));
@@ -1509,7 +1521,14 @@ int js_dom_dispatch(struct jrt *rt, struct wnode *target, const char *type, int 
     } else if (cls[0] == 'I') {   /* SOMA_187A: InputEvent con data e inputType */
         if (keystr) js_set_c(rt, init, "data", S(rt, keystr));
         js_set_c(rt, init, "inputType", S(rt, !keystr ? "deleteContentBackward" : (keystr[0] == '\n' || keystr[0] == '\r') ? "insertLineBreak" : "insertText"));
-    } else if (cls[0] == 'M' || cls[0] == 'P') { js_set_c(rt, init, "button", jint(wu_streq(type, "contextmenu") ? 2 : 0)); js_set_c(rt, init, "buttons", jint(wu_streq(type, "mousedown") ? 1 : 0)); js_set_c(rt, init, "detail", jint(wu_streq(type, "dblclick") ? 2 : 1)); }
+    } else if (cls[0] == 'M' || cls[0] == 'P' || cls[0] == 'W') {
+        js_set_c(rt, init, "button", jint(hay_rat ? key : wu_streq(type, "contextmenu") ? 2 : 0)); js_set_c(rt, init, "buttons", jint(hay_rat ? rt->rat.bot : wu_streq(type, "mousedown") ? 1 : 0));
+        js_set_c(rt, init, "detail", jint(hay_rat ? rt->rat.det : wu_streq(type, "dblclick") ? 2 : 1));
+        if (hay_rat) {                                               /* SOMA_970_RATON */
+            js_set_c(rt, init, "relatedTarget", rt->rat.rel ? W(rt, rt->rat.rel) : jnull()); js_set_c(rt, init, "movementX", jint(rt->rat.mvx)); js_set_c(rt, init, "movementY", jint(rt->rat.mvy));
+            js_set_c(rt, init, "deltaX", jint(rt->rat.dx)); js_set_c(rt, init, "deltaY", jint(rt->rat.dy)); if (rt->rat.bot) js_set_c(rt, init, "pressure", jnum(0x3FE0000000000000ULL));
+        }
+    }
     jv ctor = js_get_c(rt, jobjv(rt->global), cls);
     jv targs[2] = { S(rt, type), jobjv(init) };
     jv ev = js_construct(rt, ctor, targs, 2, 0);

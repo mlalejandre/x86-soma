@@ -2894,7 +2894,7 @@ int wl_sel(struct wlay *L, int kind, int px, int py)
 /* el texto de un fragmento que cae dentro de la seleccion: [*lo, *hi) en bytes del fragmento; 0 = nada */
 static int sw_frag_sel(const struct wdoc *d, const struct wfrag *f, uint32_t fo, uint32_t *lo, uint32_t *hi)
 {
-    if (!d->sel_on || !f->node || !(f->node->flags & WNF_SEL)) return 0;
+    if (!d->sel_on || !f->node || !(f->node->flags & WNF_SEL) || (f->st->no_sel && !wl_editable(f->node))) return 0;
     uint32_t a = 0, b = f->len;
     if (f->node == d->sel_sn) { if (d->sel_so >= fo + f->len) return 0; if (d->sel_so > fo) a = d->sel_so - fo; }
     if (f->node == d->sel_en) { if (d->sel_eo <= fo) return 0; if (d->sel_eo < fo + f->len) b = d->sel_eo - fo; }

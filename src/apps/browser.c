@@ -155,7 +155,7 @@ static void on_gui_stack(void (*fn)(void *), void *arg)
 
 /* ------------------------------------------------------------ estado */
 struct tab { char url[2048]; char title[64]; int scroll; struct wp_hist hist[WP_HIST]; int hn, hpos; };
-enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST, J_MARC, J_MARCPAG, J_MARCQ, J_REABRE, J_FONDO, J_SESION, J_PRUEBA_SES, J_PKDIR, J_FILES, J_CLESCRIBE, J_CLPAG, J_IMPRIME, J_CONEVAL, J_IA, J_LECTURA, J_BUSCA, J_PRIVADO, J_VIDEO, J_DIAG };   /* SOMA_959: J_DIAG */   /* SOMA_832: J_VIDEO */   /* SOMA_831: J_PRIVADO */   /* SOMA_830: J_BUSCA */   /* SOMA_829: J_LECTURA */   /* SOMA_828: J_IA */   /* SOMA_827: J_CONEVAL */   /* SOMA_826: J_IMPRIME */   /* SOMA_823: J_PKDIR, J_FILES; SOMA_824: J_CLESCRIBE, J_CLPAG */   /* SOMA_822: J_REABRE, J_FONDO, J_SESION */   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST; SOMA_821: J_MARC, J_MARCPAG */
+enum { J_LOAD = 1, J_BACK, J_FWD, J_RELOAD, J_CLICK, J_KEY, J_SELECT, J_SWITCH, J_NEWTAB, J_CLOSE, J_EVAL, J_FIND, J_HOME, J_VISOR, J_SHUT, J_SEL, J_COPY, J_HIST, J_MARC, J_MARCPAG, J_MARCQ, J_REABRE, J_FONDO, J_SESION, J_PRUEBA_SES, J_PKDIR, J_FILES, J_CLESCRIBE, J_CLPAG, J_IMPRIME, J_CONEVAL, J_IA, J_LECTURA, J_BUSCA, J_PRIVADO, J_VIDEO, J_DIAG, J_RATON };   /* SOMA_959: J_DIAG */   /* SOMA_832: J_VIDEO */   /* SOMA_831: J_PRIVADO */   /* SOMA_830: J_BUSCA */   /* SOMA_829: J_LECTURA */   /* SOMA_828: J_IA */   /* SOMA_827: J_CONEVAL */   /* SOMA_826: J_IMPRIME */   /* SOMA_823: J_PKDIR, J_FILES; SOMA_824: J_CLESCRIBE, J_CLPAG */   /* SOMA_822: J_REABRE, J_FONDO, J_SESION */   /* SOMA_818: J_SEL, J_COPY; SOMA_820: J_HIST; SOMA_821: J_MARC, J_MARCPAG */
 struct job { int type, a, b, c; char *s; };
 
 static struct wpage *s_pg;
@@ -439,8 +439,16 @@ static void bx_set_viewport(struct wpage *p, int vw, int vh)
 }
 static void bx_select_choose(struct wpage *p, struct wnode *sel, int index) { if (!s_r3) { wp_select_choose(p, sel, index); return; } int32_t a[1] = { index }; (void)web_r3_send(W3C_SELECT, a, 1, 0, 0); r3_dd_shown = 2; p->dd_sel = 0; }
 static void bx_paint(struct wpage *p, int sx, int sy, int sw, int sh) { if (!s_r3) { wp_paint(p, sx, sy, sw, sh); return; } web_r3_blit(sx, sy, sw, sh, p->sx, p->sy); }
-static void bx_mouse_move(struct wpage *p, int px, int py) { if (!s_r3) { wp_mouse_move(p, px, py); return; } int32_t a[2] = { px, py }; (void)web_r3_send(W3C_MOVE, a, 2, 0, 0); }
+static void bx_mouse_move(struct wpage *p, int px, int py) { int m = (keyboard_shift_held() ? 1 : 0) | (keyboard_ctrl_held() ? 2 : 0); if (!s_r3) { (void)wp_raton(p, 0, px, py, 0, m, 0); return; } int32_t a[3] = { px, py, m }; (void)web_r3_send(W3C_MOVE, a, 3, 0, 0); }
 static void bx_mouse_click(struct wpage *p, int px, int py, int button, int mods, int dbl) { if (!s_r3) { wp_mouse_click(p, px, py, button, mods, dbl); return; } int32_t a[5] = { px, py, button, mods, dbl }; (void)web_r3_send(W3C_CLICK, a, 5, 0, 0); }
+/* SOMA_970_RATON: fase 1 pulsar, 2 soltar, 4 salir de la vista, 5 menu (espera la respuesta: 1 = la pagina pone el suyo) */
+static int bx_raton(struct wpage *p, int fase, int px, int py, int boton, int mods, int n)
+{
+#if defined(__x86_64__)
+    if (s_r3) { int32_t a[6] = { px, py, boton, mods, n, fase }; if (fase == 5) { int32_t r = 0; return web_r3_call(W3C_CLICK, a, 6, 0, 0, &r, sizeof r, 400) == (int)sizeof r && r; } (void)web_r3_send(W3C_CLICK, a, 6, 0, 0); return 0; }
+#endif
+    return wp_raton(p, fase, px, py, boton, mods, n);
+}
 static void bx_key(struct wpage *p, int key, const char *utf8, int mods) { if (!s_r3) { wp_key(p, key, utf8, mods); return; } int32_t a[2] = { key, mods }; (void)web_r3_send(W3C_KEY, a, 2, utf8, utf8 ? wu_strlen(utf8) : 0); }
 static int bx_hit_cursor(struct wpage *p, int px, int py) { if (!s_r3) return wp_hit_cursor(p, px, py); const struct w3_state *st = web_r3_state(); return st ? st->cursor : WPK_NONE; }
 static void bx_find_scroll(struct wpage *p, const char *text) { if (!s_r3) { wp_find_scroll(p, text); return; } (void)web_r3_send(W3C_FIND, 0, 0, text, wu_strlen(text)); }
@@ -483,11 +491,11 @@ static uint32_t bx_inner_gen(struct wlay *L) { if (!s_r3) return wl_inner_gen(L)
  * rueda sigue moviendo la pagina aqui mismo, sin esperar a nadie. */
 static int bx_inner_scroll(struct wlay *L, int x, int y, int dy)
 {
-    if (!s_r3) return wl_inner_scroll(L, x, y, dy);
+    if (!s_r3) return s_pg ? wp_rueda(s_pg, x, y, 0, dy, (keyboard_shift_held() ? 1 : 0)) : 0;   /* SOMA_970 */
     const struct w3_state *st = web_r3_state(); (void)L;
     if (!st || !st->inner_scroll || !dy) return 0;
-    int32_t a[3] = { x, y, dy };
-    return web_r3_send(W3C_INNER_SCROLL, a, 3, 0, 0) != 0;
+    int32_t a[5] = { x, y, dy, 0, keyboard_shift_held() ? 1 : 0 };
+    return web_r3_send(W3C_INNER_SCROLL, a, 5, 0, 0) != 0;
 }
 static int bx_node_rect(struct wlay *L, struct wnode *n, int *x, int *y, int *w, int *h)
 {
@@ -552,6 +560,7 @@ static void bx_set_text(struct wdoc *d, struct wnode *n, const char *text)
 #define wd_set_text     bx_set_text
 #else
 #define s_r3 0
+#define bx_raton(p, f, x, y, b, m, n) wp_raton(p, f, x, y, b, m, n)   /* SOMA_970 */
 static struct wnode *r3_right_hit(struct wpage *p, int x, int y, struct wnode **link) { (void)p; (void)x; (void)y; *link = 0; return 0; }
 static void web_r3_image_free(void) { }
 static void web_r3_liberar(void) { }
@@ -567,6 +576,15 @@ static void r3_pull_hist(struct wpage *p) { (void)p; }
  * piden los cambios al hilo trabajador, como el resto de eventos. */
 static volatile int s_sel_arm, s_sel_drag, s_sel_ext, s_sel_ex, s_sel_ey;   /* el boton sigue pulsado; ya se arrastra; extension pendiente */
 static int s_sel_mx0, s_sel_my0, s_clicks;
+static volatile int s_rat_pulsado, s_rat_dentro;                  /* SOMA_970_RATON */
+static int rat_mods(void) { return (keyboard_shift_held() ? 1 : 0) | (keyboard_ctrl_held() ? 2 : 0); }
+static int rat_de_la_pagina(void)                                 /* la pagina se ha quedado con el arrastre */
+{
+#if defined(__x86_64__)
+    if (s_r3) { const struct w3_state *st = web_r3_state(); return st && st->raton_no; }
+#endif
+    return s_pg && s_pg->rat_no;
+}
 static uint32_t s_sel_copias;                                    /* para las pruebas: textos copiados */
 static void sel_cmd(struct wpage *p, int kind, int x, int y)    /* hilo trabajador */
 {
@@ -1334,6 +1352,7 @@ static void run_job(struct job *j)
     case J_BACK: s_job_busy = 1; wp_history_go(p, -1); s_job_busy = 0; break;
     case J_FWD: s_job_busy = 1; wp_history_go(p, 1); s_job_busy = 0; break;
     case J_RELOAD: s_job_busy = 1; wp_navigate(p, p->url, WPN_RELOAD); s_job_busy = 0; break;
+    case J_RATON: (void)bx_raton(p, j->c >> 12, j->a, j->b, j->c & 15, (j->c >> 4) & 15, (j->c >> 8) & 15); break;   /* SOMA_970_RATON */
     case J_CLICK: wp_mouse_click(p, j->a, j->b, j->c & 15, (j->c >> 4) & 15, (j->c >> 8) & 1); break;
     case J_KEY: wp_key(p, j->a, j->s ? j->s : "", j->c); break;
     case J_SEL: sel_cmd(p, j->a, j->b, j->c); break;                         /* SOMA_818_SELECCION */
@@ -1998,6 +2017,11 @@ int browser_right_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, 
     if (mb_clic(&g, mx, my, 1)) {                                         /* SOMA_821_MARCADORES: sobre un marcador de la barra */
         s_cm_items[s_cm_n++] = CM_M_TAB; s_cm_items[s_cm_n++] = CM_M_QUITA;
         s_cm_open = 1; s_cm_x = mx + 2; s_cm_y = my + 2; return 1;
+    }
+    if (s_r3 && !wv_activo() && p->lay && !p->lay_busy && p->phase == WP_IDLE && in_r(mx, my, g.vx, g.vy, g.vw - SB_W, g.vh)) {   /* SOMA_970: primero la pagina, que puede poner su propio menu */
+        int px = mx - g.vx + p->sx, py = my - g.vy + p->sy, m = rat_mods();
+        (void)bx_raton(p, 1, px, py, 2, m, 1); int suyo = bx_raton(p, 5, px, py, 2, m, 1); (void)bx_raton(p, 2, px, py, 2, m, 1);
+        if (suyo) return 1;
     }
     if (campo_activo(p) && !wv_activo() && in_r(mx, my, g.vx, g.vy, g.vw - SB_W, g.vh)) {   /* SOMA_819_CAMPOS: en un campo, lo de editar */
         s_cm_items[s_cm_n++] = CM_F_CUT; s_cm_items[s_cm_n++] = CM_F_COPY; s_cm_items[s_cm_n++] = CM_F_PASTE; s_cm_items[s_cm_n++] = CM_F_ALL;
@@ -2877,7 +2901,7 @@ int browser_handle_click(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y,
     if (keyboard_ctrl_held() && !dbl && s_ntabs < MAX_TABS) {            /* SOMA_822_PESTANAS: Ctrl+clic en un enlace: pestana de fondo */
         char u[WH_URL]; if (enlace_en(p, dx, dy, u, sizeof u)) { q_push(J_FONDO, 0, 0, 0, u); return 0; }
     }
-    q_push(J_CLICK, dx, dy, 0 | (dbl << 8), 0);
+    q_push(J_RATON, dx, dy, (1 << 12) | (s_clicks << 8) | (rat_mods() << 4), 0); s_rat_pulsado = 1;   /* SOMA_970: pulsar ahora; soltar, en browser_mouse */
     if (s_clicks == 1 && keyboard_shift_held() && sel_hay(p)) q_push(J_SEL, WSEL_EXTEND, dx, dy, 0);
     else q_push(J_SEL, s_clicks == 3 ? WSEL_PARA : s_clicks == 2 ? WSEL_WORD : WSEL_START, dx, dy, 0);
     s_sel_arm = 1; s_sel_drag = 0; s_sel_mx0 = mx; s_sel_my0 = my;
@@ -2923,7 +2947,7 @@ void browser_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint3
 {
     if (!s_inited || !s_pg) return;
     static int32_t lx = -1, ly = -1; static uint32_t lsy = 0xFFFFFFFFu;
-    if (mx == lx && my == ly && !wheel && !held && !s_sb_drag && (uint32_t)s_pg->sy == lsy) return;
+    if (mx == lx && my == ly && !wheel && !held && !s_sb_drag && !s_rat_pulsado && (uint32_t)s_pg->sy == lsy) return;
     lx = mx; ly = my; lsy = (uint32_t)s_pg->sy;
     struct wpage *p = s_pg; struct geo g; geo_of(&g, (int)win_x, (int)win_y, (int)win_w, (int)win_h);
 #if defined(__x86_64__)
@@ -2963,6 +2987,10 @@ void browser_mouse(int32_t mx, int32_t my, uint32_t win_x, uint32_t win_y, uint3
         return;
     }
     int inview = in_r(mx, my, g.vx, g.vy, g.vw - SB_W, g.vh) && !p->alert_pending;
+    if (s_rat_pulsado && !held) { s_rat_pulsado = 0; q_push(J_RATON, mx - g.vx + p->sx, my - g.vy + p->sy, (2 << 12) | (s_clicks << 8) | (rat_mods() << 4), 0); }   /* SOMA_970_RATON */
+    if (s_rat_pulsado && held && p->lay) { s_move_x = mx - g.vx; s_move_y = my - g.vy; s_move_pending = 1; }
+    if (inview) s_rat_dentro = 1; else if (s_rat_dentro && !held) { s_rat_dentro = 0; q_push(J_RATON, 0, 0, 4 << 12, 0); }
+    if (s_sel_arm && s_sel_drag && held && rat_de_la_pagina()) { s_last_render = web_now_ms(); s152_input_ms = s_last_render; return; }
     if (s_sel_arm) {                                                      /* SOMA_818_SELECCION: arrastre que selecciona */
         if (!held) { s_sel_arm = 0; s_sel_drag = 0; }
         else {

@@ -76,13 +76,13 @@ enum {                     /* ordenes nucleo -> motor (w3_cmd.op) */
     W3C_VIEWPORT,          /* a = {vw, vh} */
     W3C_SCROLL,            /* a = {sx, sy} posicion absoluta */
     W3C_MOVE,              /* a = {x, y} en coordenadas de documento */
-    W3C_CLICK,             /* a = {x, y, boton, mods, doble} */
+    W3C_CLICK,             /* a = {x, y, boton, mods, doble (o clics seguidos), fase}; fase (SOMA_970): 0 el clic entero, 1 pulsar, 2 soltar, 4 salir de la vista, 5 menu -> respuesta: {la pagina pone el suyo} */
     W3C_KEY,               /* a = {tecla, mods}; datos = UTF-8 */
     W3C_SELECT,            /* a = {indice} elige en el <select> desplegado; -1 = cerrar */
     W3C_EVAL,              /* datos = codigo JS */
     W3C_FIND,              /* datos = texto */
     W3C_ALERT_ACK,
-    W3C_INNER_SCROLL,      /* a = {x, y, dy} rueda sobre una caja con desplazamiento propio */
+    W3C_INNER_SCROLL,      /* a = {x, y, dy, dx, mods} rueda sobre una caja con desplazamiento propio */
     W3C_GET_TEXT,          /* datos = id del elemento -> respuesta: su texto */
     W3C_SET_TEXT,          /* datos = id \0 texto */
     W3C_GET_HIST,          /* respuesta: struct wp_hist[WP_HIST] */
@@ -137,7 +137,8 @@ struct w3_state {          /* al principio de W3_OUT_VA */
     uint32_t blob_len; uint64_t blob_va; /* SOMA_203: datos grandes de la ultima respuesta, dentro del monton del proceso */
     int32_t  sel_on; uint32_t copia_seq;   /* SOMA_969: sube cuando la pagina quiere copiar algo (W3C_SEL_TEXT con a[0] = 1 lo da) */          /* SOMA_818_SELECCION: hay texto seleccionado */
     uint32_t pide_seq; int32_t pide_multi; char pide_acepta[96];   /* SOMA_823_SUBIR: un <input type=file> pide archivo (sube con cada clic) */
-    uint32_t cl_seq, cl_pad; char cl_origen[128], cl_usuario[128], cl_clave[128];   /* SOMA_824_CLAVES: contrasena enviada (sube con cada una) */
+    uint32_t cl_seq, raton_no;   /* SOMA_970: la pagina se ha quedado con el raton: arrastrar no selecciona ni desplaza */
+    char cl_origen[128], cl_usuario[128], cl_clave[128];   /* SOMA_824_CLAVES: contrasena enviada (sube con cada una) */
     int32_t  media_x, media_y, media_w, media_h;   /* SOMA_832_VIDEO_EN_PAGINA: el <video> del clic (coordenadas del documento) */
     char     url[4096];
     char     title[160];

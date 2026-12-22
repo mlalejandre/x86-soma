@@ -5,7 +5,18 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_969_EDITAR -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_970_RATON -->
+### El ratón de las páginas, de verdad (970)
+- Las páginas se enteran de cuándo pulsas, mueves y sueltas el ratón. Antes solo recibían el clic ya terminado, y por eso no iban los deslizadores, los mapas ni dibujar con el ratón.
+- Se pueden arrastrar tarjetas y soltarlas en otro sitio (tableros, listas ordenables).
+- Los menús que se abren al pasar por encima se abren y se cierran como en Chrome.
+- La rueda llega a la página: ampliar un mapa con ella funciona.
+- Si la página tiene su propio menú del botón derecho, sale el suyo y no el de SOMA.
+- El texto marcado como no seleccionable (botones, menús) ya no se selecciona al arrastrar.
+- Prueba: `tests/web/970_raton.html`, con ratón de verdad (también la pasa Chrome).
+- Detalle: `docs/PARCHE_970_RATON.md`.
+
+<!-- SOMA_969_EDITAR -->
 ### Escribir, seleccionar y copiar en cualquier página (969)
 - Las cajas donde se escribe en Claude, ChatGPT, Gmail o Notion ya se pueden usar: antes no se podía escribir nada en ellas. Cinco editores de los más usados (ProseMirror, Lexical, CodeMirror, Quill y Slate) dejan el mismo texto que en Chrome con las mismas teclas.
 - Mayúsculas y las flechas seleccionan en la página; Ctrl+B, Ctrl+I, Ctrl+Z y Ctrl+Y funcionan.

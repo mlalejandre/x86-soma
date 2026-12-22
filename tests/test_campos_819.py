@@ -24,7 +24,7 @@ def lee(r):
 
 
 dom = lee("src/apps/web_dom.h")
-pg = lee("src/apps/web_page.c")
+pg = lee("src/apps/web_page.c") + lee("src/apps/web_raton.inc")   # SOMA_970: el raton de la pagina
 ph = lee("src/apps/web_page.h")
 lay = lee("src/apps/web_layout.c")
 br = lee("src/apps/browser.c")

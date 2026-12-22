@@ -564,6 +564,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   `wl_sel_al_dom` al revés. Los trozos vivos (`Range`) se ponen al día en `web_html.c`: quien cambie el texto de un nodo por
   otra vía tiene que llamar a `wd_texto_cambia`. Lo que hace cada tecla está en `src/apps/web_js_edita.js`. Una prueba puede
   pedir teclas y ratón de verdad con `ORDEN()` (`tests/web/comun.js`).  <!-- SOMA_969_EDITAR -->
+- **970** el ratón de una página entra por `wp_raton` (`src/apps/web_raton.inc`): mover, pulsar, soltar, salir y menú; la
+  rueda, por `wp_rueda`. `p->rat_no` a 1 significa que la página se ha quedado con el arrastre y no se selecciona texto. Un
+  suceso que nadie escucha no llega a JavaScript (`js_dom_escucha`)  <!-- SOMA_970_RATON -->
 - **964** lo que cambia con el tiempo lo lleva `web_anim.inc` (reloj, tramos y avisos) y lo mezcla `web_mueve.inc` (grupos
   `AG_*`). Una propiedad CSS nueva que se pueda animar se añade en `ag_de`, `wc_mezcla` y `wc_difiere`.  <!--
   SOMA_964_ANIMACIONES -->

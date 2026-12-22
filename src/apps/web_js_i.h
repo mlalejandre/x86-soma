@@ -144,6 +144,7 @@ struct jrt {
     int timed_out;                /* halted por tiempo (se puede reanudar con la siguiente tarea) */
     int heap_over;                /* SOMA 188B: ya se supero una vez el tope de memoria (queda la reserva para los manejadores) */
     /* SOMA 189: recolector de basura (web_js_gc.c) */
+    struct { struct wnode *rel; int bot, det, mvx, mvy, dx, dy, hay; } rat;   /* SOMA_970_RATON */
     void (*al_podar)(struct jrt *rt);   /* SOMA_969: tras marcar y antes de barrer: quien guarda punteros flojos */
     void *gc; const char *gc_root_lo, *gc_root_hi; char *gc_main_hi, *gc_outer_sp; uint32_t gc_sstack_size;
     struct jtry *base_try;        /* marco de excepcion mas externo (para abortar scripts detenidos) */
@@ -366,6 +367,7 @@ void  js_run_big(struct jrt *rt, void (*fn)(void *), void *arg);
 /* puente DOM (web_js_dom.c) */
 int   js_dom_dispatch(struct jrt *rt, struct wnode *target, const char *type, int x, int y, int key, const char *keystr, int mods);
 void  js_dom_fire_load(struct jrt *rt);
+int   js_dom_escucha(struct jrt *rt, const char *tipo);   /* SOMA_970: alguien ha pedido ese evento alguna vez */
 int   js_dom_edita(struct jrt *rt, int que, struct wnode *n, int key, const char *txt, int mods, char **out);   /* SOMA_969_EDITAR */
 void  js_dom_cuadro(struct jrt *rt, int que);                     /* SOMA_962_VISTA */
 int   js_dom_red_ev(struct jrt *rt, int id, int clase, int num, const char *a, uint32_t an, const char *b);   /* SOMA_960_FETCH */

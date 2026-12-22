@@ -56,7 +56,7 @@ c = m.group(0) if m else ""
 ck("s_clicks >= 3 ? 1 : s_clicks + 1" in c, "uno, dos o tres clics (el cuarto vuelve a uno)")
 ck("WSEL_PARA" in c and "WSEL_WORD" in c and "WSEL_START" in c, "triple clic: parrafo; doble: palabra; uno: el ancla")
 ck("keyboard_shift_held() && sel_hay(p)" in c, "Mayus+clic alarga la seleccion")
-ck(0 <= c.find("q_push(J_CLICK") < c.find("q_push(J_SEL, "), "el clic de la pagina va antes (sus scripts lo reciben igual)")
+ck(0 <= c.find("q_push(J_RATON") < c.find("q_push(J_SEL, "), "el clic de la pagina va antes (sus scripts lo reciben igual)")
 m = re.search(r"void browser_mouse\(.*?\n\}\n", br, re.S)
 c = m.group(0) if m else ""
 ck("ddx * ddx + ddy * ddy > 16" in c, "el arrastre empieza pasados 4 px (un clic con temblor no selecciona)")

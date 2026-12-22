@@ -1,6 +1,6 @@
 /* SOMA_969_EDITAR: lo que web_js_edita.js necesita de aqui dentro: trozos vivos del documento (Range), la seleccion de la pagina, el texto de
  * los nodos por posiciones y las medidas de la maquetacion. Se incluye en web_js_dom.c. */
-enum { SG_NUEVO, SG_LEE, SG_PON, SG_CMP, SG_TXT, SG_SEL, SG_SELPON, SG_MIDE, SG_PUNTO, SG_HIJO, SG_COPIA };
+enum { SG_NUEVO, SG_LEE, SG_PON, SG_CMP, SG_TXT, SG_SEL, SG_SELPON, SG_MIDE, SG_PUNTO, SG_HIJO, SG_COPIA, SG_CAPTURA };
 static struct wrango *rango_de(struct jrt *rt, jv v)
 {
     if (v.t != JT_OBJ || v.u.o->cls != JC_HOST || v.u.o->u.host.kind != HK_RANGO) js_throw_err(rt, E_TYPE, "Illegal invocation");
@@ -27,6 +27,7 @@ static jv g_sel(struct jrt *rt, jv t, jv *args, int argc, int magic)
         return W(rt, c);
     }
     case SG_COPIA: { jstr *s = js_tostr(rt, ARG(0)); return jbool(h && h->copia && h->copia(h->ud, s->d, s->len)); }
+    case SG_CAPTURA: if (h && h->captura) h->captura(h->ud, node_or_null(ARG(0))); return jundef();   /* SOMA_970 */
     case SG_CMP: return jint(wd_cmp_pos(tonode(rt, ARG(0)), entero(rt, ARG(1)), tonode(rt, ARG(2)), entero(rt, ARG(3))));
     case SG_TXT: {                                                      /* (nodo, op, desde, cuantos, texto): 0 replaceData, 1 splitText, 2 substringData */
         struct wnode *n = tonode(rt, ARG(0)); if (n->type != WN_TEXT && n->type != WN_COMMENT) js_throw_err(rt, E_TYPE, "Illegal invocation");

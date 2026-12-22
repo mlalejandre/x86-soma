@@ -1,0 +1,114 @@
+/* SOMA_970_RATON: el raton de la pagina. Se incluye en web_page.c.
+ *
+ * Antes la pagina solo se enteraba del clic, ya terminado. Ahora recibe cada cosa cuando pasa: moverse, pulsar, soltar, la rueda y salir de la
+ * ventana, en el orden de los navegadores (pointer* antes que mouse*, out/leave/over/enter al cambiar de elemento), con los botones pulsados y
+ * con captura (setPointerCapture). Con eso funcionan deslizadores, mapas, dibujo a mano, menus que se abren al pasar y arrastrar tarjetas. */
+enum { RAT_MUEVE = 0, RAT_PULSA, RAT_SUELTA, RAT_RUEDA, RAT_FUERA, RAT_MENU };
+static struct wnode *rat_elem(struct wnode *n) { while (n && n->type != WN_ELEM) n = n->parent; return n; }
+static struct wnode *rat_hit(struct wpage *p, int px, int py)          /* bajo el contenido sigue estando <html>, como en los navegadores */
+{
+    struct wnode *n = rat_elem(wl_hit(p->lay, px, py, 0, 0)); return n || !p->doc ? n : p->doc->html;
+}
+static int rat_ev(struct wpage *p, struct wnode *n, const char *tipo, int boton, int mods, int detalle, struct wnode *rel)
+{
+    if (!p->js || p->in_script || !n || p->dead) return 0;
+    wjs_raton(p->js, rel, p->rat_bot, detalle, p->rat_x - p->rat_xa, p->rat_y - p->rat_ya, p->rat_dx, p->rat_dy);
+    return fire(p, n, tipo, p->rat_x, p->rat_y, boton, 0, mods);
+}
+static int contiene(const struct wnode *a, const struct wnode *n) { for (; n; n = n->parent) if (n == a) return 1; return 0; }
+/* el puntero pasa de estar sobre `v` a estar sobre `n` (0 = fuera) */
+static void rat_cambia(struct wpage *p, struct wnode *v, struct wnode *n, int mods)
+{
+    static const char *const T[2][4] = { { "pointerout", "pointerleave", "pointerover", "pointerenter" }, { "mouseout", "mouseleave", "mouseover", "mouseenter" } };
+    for (int k = 0; k < 2; k++) {
+        if (v) rat_ev(p, v, T[k][0], -1, mods, 0, n);
+        for (struct wnode *a = v; a && a->type == WN_ELEM; a = a->parent) if (!contiene(a, n)) rat_ev(p, a, T[k][1], -1, mods, 0, n);
+        if (n) rat_ev(p, n, T[k][2], -1, mods, 0, v);
+        struct wnode *c[64]; int nc = 0; for (struct wnode *a = n; a && a->type == WN_ELEM && nc < 64; a = a->parent) if (!contiene(a, v)) c[nc++] = a;
+        while (nc > 0) rat_ev(p, c[--nc], T[k][3], -1, mods, 0, v);
+    }
+}
+static void rat_sobre(struct wpage *p, struct wnode *n)                /* :hover */
+{
+    struct wnode *old = p->hover; if (n == old) return;
+    for (struct wnode *a = old; a; a = a->parent) a->flags &= (uint16_t)~WNF_HOVER;
+    for (struct wnode *a = n; a; a = a->parent) a->flags |= WNF_HOVER;
+    p->hover = n; if (p->lay) p->lay->hover = n;
+    if (p->hover_rules && wc_hover_affects(p->css, old, n)) p->need_style = 1;   /* SOMA_152: solo si alguna regla :hover cambia */
+}
+static int rat_vivo(const struct wnode *n) { return n && (n->flags & WNF_INDOC); }
+int wp_raton(struct wpage *p, int que, int px, int py, int boton, int mods, int n_clics)
+{
+    if (!p->lay || p->dead) return 0;
+    if ((que == RAT_PULSA || que == RAT_SUELTA) && p->rat_hay && (px - p->sx != p->rat_x || py - p->sy != p->rat_y)) { (void)wp_raton(p, RAT_MUEVE, px, py, 0, mods, 0); if (!p->lay || p->dead) return 0; }   /* nunca se pulsa ni se suelta sin haber llegado */
+    if (que == RAT_PULSA || que == RAT_SUELTA) { p->user_acted = 1; p->t_gesto = now_ms(); }
+    if (que != RAT_FUERA) { p->rat_xa = p->rat_hay ? p->rat_x : px - p->sx; p->rat_ya = p->rat_hay ? p->rat_y : py - p->sy; p->rat_x = px - p->sx; p->rat_y = py - p->sy; p->rat_hay = 1; }
+    p->rat_dx = p->rat_dy = 0;
+    if (!rat_vivo(p->rat_cap)) p->rat_cap = 0;
+    if (!rat_vivo(p->rat_en)) p->rat_en = 0;
+    if (que == RAT_FUERA) { rat_sobre(p, 0); if (p->rat_en) rat_cambia(p, p->rat_en, 0, mods); p->rat_en = 0; p->rat_hay = 0; flush_nav(p); return 0; }
+    if (que != RAT_MUEVE) { p->forced = 0; ensure_layout(p); }
+    struct wnode *n = rat_hit(p, px, py), *t = p->rat_cap ? p->rat_cap : n;
+    rat_sobre(p, n);
+    if (t != p->rat_en) { struct wnode *v = p->rat_en; p->rat_en = t; rat_cambia(p, v, t, mods); }
+    if (que == RAT_MUEVE) {
+        if (p->rat_arr && p->js) { if (p->rat_arr == 1) { int dx = p->rat_x - p->rat_px, dy = p->rat_y - p->rat_py; if (dx * dx + dy * dy > 16) p->rat_arr = wjs_edita(p->js, 3, p->rat_bajo, p->rat_x, 0, p->rat_y, 0) ? 2 : 0; } else (void)wjs_edita(p->js, 4, n, p->rat_x, 0, p->rat_y, 0); if (p->rat_arr == 2) { flush_nav(p); return 0; } }
+        int pd = rat_ev(p, t, "pointermove", -1, mods, 0, 0); if (!pd) rat_ev(p, t, "mousemove", 0, mods, 0, 0);
+        flush_nav(p); return 0;
+    }
+    if (!n) { if (que == RAT_PULSA) { set_focus(p, 0); p->rat_bajo = 0; } return 0; }
+    if (que == RAT_PULSA) {
+        p->dd_sel = 0; p->rat_bot |= boton == 2 ? 2 : boton == 1 ? 4 : 1; p->rat_bajo = n; p->rat_px = p->rat_x; p->rat_py = p->rat_y; p->rat_arr = 0;
+        /* SOMA_188: pointerdown, mousedown (su preventDefault deja el foco donde estaba), foco */
+        p->rat_pdn = rat_ev(p, t, "pointerdown", boton, mods, 0, 0);
+        int mdn = p->rat_pdn ? 0 : rat_ev(p, t, "mousedown", boton, mods, n_clics, 0); p->rat_no = (uint8_t)(mdn || p->rat_cap);
+        if (p->dead || !n->parent) { flush_nav(p); return 0; }
+        struct wnode *f = focusable(n);
+        if (!f || !is_text_ctl(f)) { struct wnode *tc = (f && f->tag != WT_A && f->tag != WT_BUTTON) || !f ? text_ctl_at(p, n, px, py) : 0; if (tc) { int inside = !f; for (struct wnode *a = tc->parent; a && !inside; a = a->parent) if (a == f) inside = 1; if (inside) f = tc; } }
+        if (!mdn) set_focus(p, f);
+        if (f && is_text_ctl(f) && p->focus == f && !mdn) { f->sel = caret_from_click(p, f, px, py); f->flags |= WNF_EDITED; caret_reset(p); f->sel_anc = 0; }   /* SOMA_819: un clic quita la seleccion del campo */
+        if (!mdn && boton == 0) for (struct wnode *a = n; a && a->type == WN_ELEM && !is_text_ctl(a); a = a->parent) {
+            const char *v = wd_attr(a, "draggable"); if (v && wu_strieq(v, "true")) { p->rat_arr = 1; p->rat_bajo = n; p->rat_no = 1; break; }
+            if (a->st && a->st->no_sel && !wl_editable(n)) { p->rat_no = 1; break; }
+        }
+        flush_nav(p); return mdn;
+    }
+    if (que == RAT_SUELTA) {
+        struct wnode *b = rat_vivo(p->rat_bajo) ? p->rat_bajo : 0; int arr = p->rat_arr; p->rat_arr = 0; p->rat_bajo = 0; p->rat_bot &= ~(boton == 2 ? 2 : boton == 1 ? 4 : 1);
+        if (arr == 2) { if (p->js) (void)wjs_edita(p->js, 5, n, p->rat_x, 0, p->rat_y, 0); p->rat_no = 0; flush_nav(p); return 0; }
+        rat_ev(p, t, "pointerup", boton, mods, 0, 0); if (!p->rat_pdn) rat_ev(p, t, "mouseup", boton, mods, n_clics, 0);
+        if (p->rat_cap) { struct wnode *c = p->rat_cap; p->rat_cap = 0; rat_ev(p, c, "lostpointercapture", 0, mods, 0, 0); if (rat_vivo(n) && n != p->rat_en) { struct wnode *v = p->rat_en; p->rat_en = n; rat_cambia(p, rat_vivo(v) ? v : 0, n, mods); } }
+        p->rat_pdn = 0;
+        while (b && !contiene(b, n)) b = b->parent;                      /* el clic es del elemento comun a donde se pulso y donde se solto */
+        if (b && b->type == WN_ELEM && !p->dead) {
+            int pr = rat_ev(p, b, boton ? "auxclick" : "click", boton, mods, n_clics, 0);
+            if (!pr && boton == 0 && !p->dead) activate_node(p, b, px, py);
+            if (boton == 0 && n_clics == 2 && rat_vivo(b)) rat_ev(p, b, "dblclick", 0, mods, 2, 0);
+        }
+        flush_nav(p); return 0;
+    }
+    if (que == RAT_MENU) { int pr = rat_ev(p, n, "contextmenu", 2, mods, 0, 0); flush_nav(p); return pr; }
+    return 0;
+}
+/* la rueda: primero la pagina (que puede quedarsela), luego la caja que haya debajo, luego la pagina entera. 1 = ya esta */
+int wp_rueda(struct wpage *p, int px, int py, int dx, int dy, int mods)
+{
+    if (!p->lay || p->dead) return 0;
+    struct wnode *n = rat_hit(p, px, py); if (!n) return 0;
+    p->rat_x = px - p->sx; p->rat_y = py - p->sy; p->rat_xa = p->rat_x; p->rat_ya = p->rat_y; p->rat_dx = dx; p->rat_dy = dy;
+    int r = rat_ev(p, n, "wheel", 0, mods, 0, 0); p->rat_dx = p->rat_dy = 0; flush_nav(p);
+    return r || (!p->lay_busy && p->lay && wl_inner_scroll(p->lay, px, py, dy));
+}
+void wp_mouse_click(struct wpage *p, int px, int py, int button, int mods, int dbl)   /* de una vez (pruebas y teclado) */
+{
+    (void)wp_raton(p, RAT_PULSA, px, py, button, mods, dbl ? 2 : 1);
+    if (button == 2) (void)wp_raton(p, RAT_MENU, px, py, 2, mods, 1);
+    (void)wp_raton(p, RAT_SUELTA, px, py, button, mods, dbl ? 2 : 1);
+}
+void wp_mouse_move(struct wpage *p, int px, int py) { (void)wp_raton(p, RAT_MUEVE, px, py, 0, 0, 0); }
+/* setPointerCapture (n) y releasePointerCapture (0) */
+static void host_captura(void *ud, struct wnode *n)
+{
+    struct wpage *p = (struct wpage *)ud; struct wnode *v = p->rat_cap; if (v == n || (n && !p->rat_bot)) return;
+    p->rat_cap = n; if (n) p->rat_no = 1;
+}

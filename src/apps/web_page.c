@@ -2045,7 +2045,7 @@ static int host_computed188(struct wpage *p, struct wnode *n, const struct wstyl
     if (wu_streq(prop, "direction")) { wu_copy(out, "ltr", max); return 0; }
     if (wu_streq(prop, "writing-mode")) { wu_copy(out, "horizontal-tb", max); return 0; }
     if (wu_streq(prop, "content")) { wu_copy(out, "normal", max); return 0; }
-    if (wu_streq(prop, "user-select") || wu_streq(prop, "-webkit-user-select")) { wu_copy(out, "auto", max); return 0; }
+    if (wu_streq(prop, "user-select") || wu_streq(prop, "-webkit-user-select")) { wu_copy(out, s->no_sel ? "none" : "auto", max); return 0; }
     if (wu_streq(prop, "background-image")) {
         if (s->fo[0] && (s->fon || !s->bg_image)) return lista188(s->fo[0], out, max);   /* SOMA_965 */
         if (!s->bg_image) { wu_copy(out, "none", max); return 0; }
@@ -2293,6 +2293,7 @@ static int host_copia(void *ud, const char *t, uint32_t n)
     memcpy(c, t, n); c[n] = 0; if (p->copia) kfree(p->copia);
     p->copia = c; p->copia_seq++; return 1;
 }
+static void host_captura(void *ud, struct wnode *n);
 static void host_cuadro(void *ud, int que) { struct wpage *p = (struct wpage *)ud; if (que == 1) p->cd_pedido = 1; else p->cd_mira = que == 2; }
 static int host_medios(void *ud, const char *q) { struct wpage *p = (struct wpage *)ud; return wc_media(q, wu_strlen(q), p->vw, p->vh); }
 static void host_viewport(void *ud, int *w, int *h, int *sx, int *sy) { struct wpage *p = (struct wpage *)ud; *w = p->vw; *h = p->vh; *sx = p->sx; *sy = p->sy; }
@@ -2372,7 +2373,7 @@ static void host_init(struct wpage *p)
     h->focus = host_focus; h->load_script = host_load_script; h->history = host_history; h->alert = host_alert; h->get_cookie = host_get_cookie; h->set_cookie = host_set_cookie;
     h->storage = host_storage; h->layout_rect = host_layout_rect; h->viewport = host_viewport; h->scroll_to = host_scroll_to; h->computed = host_computed;
     h->img_src = host_img_src; h->img_info = host_img_info;   /* SOMA_346 */
-    h->url = p->url; h->ua = WP_UA; h->red = host_red; h->caja = host_caja; h->cuadro = host_cuadro; h->medios = host_medios; h->bajo = host_bajo; h->sel = host_sel; h->copia = host_copia; h->anima = host_anima; h->animas = host_animas;
+    h->url = p->url; h->ua = WP_UA; h->red = host_red; h->caja = host_caja; h->cuadro = host_cuadro; h->medios = host_medios; h->bajo = host_bajo; h->sel = host_sel; h->copia = host_copia; h->captura = host_captura; h->anima = host_anima; h->animas = host_animas;
 }
 
 /* ------------------------------------------------------------ documento */
@@ -2386,6 +2387,7 @@ static void reset_doc(struct wpage *p)
     an_olvida(p);
     if (p->doc) { sub_olvida(p->doc); wd_free(p->doc); p->doc = 0; }   /* SOMA_823_SUBIR: los archivos elegidos eran de ese documento */
     img_free_all(p); p->img_ok = p->img_fail = p->img_logged = 0; p->img_why[0] = 0;
+    p->rat_en = p->rat_bajo = p->rat_cap = 0; p->rat_arr = p->rat_no = p->rat_hay = 0; p->rat_bot = 0;
     p->focus = p->hover = 0; p->dd_sel = 0; p->focus_orig = 0; p->hover_rules = 0; p->styles_pending = 0; p->need_style = 0; p->caret_on = 0; p->nav_at = 0; p->forced = 0;
     p->cd_pedido = p->cd_mira = 0; p->cd_sx = p->cd_sy = 0;               /* SOMA_962_VISTA */
     p->script_phase = 0; p->script_guard = 0; p->img_relayout_due = 0;   /* SOMA_152B */
@@ -3188,40 +3190,7 @@ static struct wnode *text_ctl_at(struct wpage *p, struct wnode *hit, int px, int
     }
     return 0;
 }
-void wp_mouse_click(struct wpage *p, int px, int py, int button, int mods, int dbl)
-{
-    if (!p->lay || p->dead) return;
-    p->user_acted = 1; p->t_gesto = now_ms();
-    p->forced = 0; ensure_layout(p);
-    struct wnode *link; struct wnode *n = wl_hit(p->lay, px, py, &link, 0); int cx = px - p->sx, cy = py - p->sy;
-    if (!n) { set_focus(p, 0); return; }
-    p->dd_sel = 0;
-    /* SOMA_188: orden de los navegadores: pointerdown, mousedown (su preventDefault deja el foco donde estaba), foco, pointerup, mouseup, click */
-    int pdn = fire(p, n, "pointerdown", cx, cy, button, 0, mods);
-    int mdn = pdn ? 0 : fire(p, n, "mousedown", cx, cy, button, 0, mods);
-    struct wnode *f = focusable(n);
-    if (!f || !is_text_ctl(f)) { struct wnode *tc = (f && f->tag != WT_A && f->tag != WT_BUTTON) || !f ? text_ctl_at(p, n, px, py) : 0; if (tc) { int inside = !f; for (struct wnode *a = tc->parent; a && !inside; a = a->parent) if (a == f) inside = 1; if (inside) f = tc; } }
-    if (!mdn && !p->dead && n->parent) set_focus(p, f);
-    if (f && is_text_ctl(f) && p->focus == f) { f->sel = caret_from_click(p, f, px, py); f->flags |= WNF_EDITED; f->sel_anc = 0; }   /* SOMA_819: un clic quita la seleccion del campo */
-    if (f && is_text_ctl(f) && p->focus == f) caret_reset(p);
-    fire(p, n, "pointerup", cx, cy, button, 0, mods);
-    if (!pdn) fire(p, n, "mouseup", cx, cy, button, 0, mods);
-    int prevented = fire(p, n, button == 2 ? "contextmenu" : button == 1 ? "auxclick" : "click", cx, cy, button, 0, mods);
-    if (!prevented && button == 0) { activate_node(p, n, px, py); if (dbl) fire(p, n, "dblclick", cx, cy, 0, 0, mods); }
-    flush_nav(p);
-}
-void wp_mouse_move(struct wpage *p, int px, int py)
-{
-    if (!p->lay || p->dead) return;
-    struct wnode *n = wl_hit(p->lay, px, py, 0, 0);
-    if (n == p->hover) return;
-    struct wnode *old = p->hover;
-    for (struct wnode *a = old; a; a = a->parent) a->flags &= (uint16_t)~WNF_HOVER;
-    for (struct wnode *a = n; a; a = a->parent) a->flags |= WNF_HOVER;
-    p->hover = n; p->lay->hover = n;
-    if (p->js && !p->in_script) { if (old) fire(p, old, "mouseout", px - p->sx, py - p->sy, 0, 0, 0); if (n) fire(p, n, "mouseover", px - p->sx, py - p->sy, 0, 0, 0); }
-    if (p->hover_rules && wc_hover_affects(p->css, old, n)) p->need_style = 1;   /* SOMA_152: solo si alguna regla :hover cambia */
-}
+#include "web_raton.inc"   /* SOMA_970_RATON */
 int wp_hit_cursor(struct wpage *p, int px, int py)
 {
     if (!p->lay || p->dead) return WPK_NONE;
@@ -3633,6 +3602,7 @@ static int sel_campo(struct wpage *p, int kind, int px, int py)
 int wp_sel(struct wpage *p, int kind, int px, int py)
 {
     if (!p || !p->lay || p->lay_busy) return 0;
+    if (p->rat_no && kind != WSEL_ALL && kind != WSEL_CLEAR) return 0;   /* SOMA_970: la pagina se ha quedado con el raton (o es un texto que no se selecciona) */
     if (sel_campo(p, kind, px, py)) { (void)wl_sel(p->lay, WSEL_CLEAR, 0, 0); return 1; }   /* SOMA_819_CAMPOS */
     /* SOMA_969_EDITAR: el script ve la misma seleccion (getSelection, selectionchange) y, en lo editable, el cursor va donde se pulsa */
     struct wdoc *d = p->doc; struct wnode *ed = p->focus ? wl_editable(p->focus) : 0; int r;

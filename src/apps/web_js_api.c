@@ -271,6 +271,11 @@ static void do_cuadro(struct jrt *rt, void *u) { js_dom_cuadro(rt, *(int *)u); j
 struct edita { int que, key, mods, r; struct wnode *n; const char *txt; char **out; };   /* SOMA_969_EDITAR */
 static void do_edita(struct jrt *rt, void *u) { struct edita *e = (struct edita *)u; e->r = js_dom_edita(rt, e->que, e->n, e->key, e->txt, e->mods, e->out); if (!rt->cur_co) js_run_micro(rt); }
 int wjs_edita(struct wjs *js, int que, struct wnode *n, int key, const char *txt, int mods, char **out) { struct edita e = { que, key, mods, 0, n, txt, out }; if (js && js->rt.doc) (void)pcall(js, do_edita, &e); return e.r; }
+int wjs_escucha(struct wjs *js, const char *tipo) { return js && js->rt.doc && !js->rt.in_task && js_dom_escucha(&js->rt, tipo); }
+void wjs_raton(struct wjs *js, struct wnode *rel, int botones, int detalle, int mvx, int mvy, int dx, int dy)
+{
+    struct jrt *r = &js->rt; r->rat.rel = rel; r->rat.bot = botones; r->rat.det = detalle; r->rat.mvx = mvx; r->rat.mvy = mvy; r->rat.dx = dx; r->rat.dy = dy; r->rat.hay = 1;
+}
 void wjs_cuadro(struct wjs *js, int que) { if (js && js->rt.doc) (void)pcall(js, do_cuadro, &que); }
 static void do_load(struct jrt *rt, void *u) { (void)u; js_dom_fire_load(rt); js_run_micro(rt); }
 void wjs_fire_load(struct wjs *js) { pcall(js, do_load, 0); }
