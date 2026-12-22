@@ -5,7 +5,21 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_971_COMPAT -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_972_CONTROLES -->
+### Los formularios se comportan como en cualquier navegador (972)
+- Un texto largo en un área de texto (el cuadro de un chat, por ejemplo) se parte en líneas, se desplaza y el cursor sube y baja por lo que se ve. Antes seguía recto y se perdía.
+- Los formularios avisan de lo que falta o está mal en vez de enviarse: campo obligatorio, correo, formato, mínimo y máximo. Con mensaje en español y el foco en el campo.
+- Casillas, botones de opción, deslizadores, listas, barras de progreso y fechas se ven como en Chrome (diferencia de imagen: del 7,1 % al 0,9 %).
+- Los deslizadores se arrastran, las fechas se escriben por partes, los números suben y bajan con las flechas, y las listas múltiples se eligen con Ctrl y Mayús.
+- Ctrl con las flechas salta palabras; Ctrl con borrar quita una palabra; el tabulador selecciona lo que hay en el campo.
+- Pulsar el nombre de una casilla la marca, y las páginas que lo vigilan (React, Vue) se enteran bien.
+- Las secciones desplegables (`<details>`) se abren y cierran, y avisan.
+- Corregido: al cambiar de página después de seleccionar texto por script, el navegador podía escribir en memoria que ya no era suya.
+- Corregido: quitar el `#` de la dirección desde un script recargaba la página.
+- Prueba: `tests/web/972_controles.html` (también la pasa Chrome).
+- Detalle: `docs/PARCHE_972_CONTROLES.md`.
+
+<!-- SOMA_971_COMPAT -->
 ### Lo que las páginas esperan encontrar (971)
 - Muchas páginas se quedaban a medias porque SOMA no tenía algo que daban por hecho. Se ha comparado con Chrome todo lo que ofrece un navegador, nombre a nombre, y se ha añadido lo que faltaba y se usa de verdad.
 - El limpiador de HTML que usan los chats y foros (DOMPurify) devolvía la página entera en vez del mensaje. Arreglado.

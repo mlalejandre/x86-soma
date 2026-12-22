@@ -19,7 +19,7 @@ enum { FL_NONE = 0, FL_LEFT, FL_RIGHT };
 enum { TA_LEFT = 0, TA_CENTER, TA_RIGHT, TA_JUSTIFY };
 enum { WS_NORMAL = 0, WS_NOWRAP, WS_PRE, WS_PRE_WRAP, WS_PRE_LINE };
 enum { VA_BASELINE = 0, VA_TOP, VA_MIDDLE, VA_BOTTOM, VA_SUB, VA_SUPER, VA_TEXT_TOP, VA_TEXT_BOTTOM };
-enum { LS_DISC = 0, LS_CIRCLE, LS_SQUARE, LS_DECIMAL, LS_NONE, LS_ALPHA, LS_ROMAN, LS_UALPHA };
+enum { LS_DISC = 0, LS_CIRCLE, LS_SQUARE, LS_DECIMAL, LS_NONE, LS_ALPHA, LS_ROMAN, LS_UALPHA, LS_UROMAN, LS_DZ, LS_CIERRA, LS_ABRE };   /* los 4 ultimos: SOMA_972 */
 enum { JC_START = 0, JC_END, JC_CENTER, JC_BETWEEN, JC_AROUND, JC_EVENLY };
 enum { AI_STRETCH = 0, AI_START, AI_END, AI_CENTER, AI_BASELINE, AI_AUTO };
 
@@ -65,6 +65,7 @@ struct wstyle {
     uint8_t grad_dir, has_grad, pointer, clearfix;
     uint8_t serif;                /* SOMA_347_NAVEGADOR_SERIF: font-family con serifa (heredado) */
     uint8_t wfam, wface;          /* SOMA_348_FUENTES_WEB: familia de @font-face (1..N, 0 = ninguna; heredada) y cara cargada que le toca (0 = aun no) */
+    uint8_t sin_ap, resize, campo_auto; uint32_t acento;   /* SOMA_972: appearance:none; resize (1 none, 2 vertical, 3 horizontal); field-sizing:content; accent-color (heredado; 0 = el de siempre) */
     uint8_t no_sel;               /* SOMA_970: user-select:none (heredado) */
     uint8_t no_ptr;               /* SOMA_188: pointer-events:none (heredado): el elemento no recibe clics; sus hijos con auto si */
     struct wnode *pse[2];
@@ -185,6 +186,10 @@ void wc_set_inline(struct wdoc *d, struct wnode *n, const char *prop, const char
 const char *wc_get_inline(struct wnode *n, const char *prop, char *out, uint32_t max);
 int wc_tf_matriz(const struct wstyle *s, int w, int h, int origen, struct wmat *o);   /* SOMA_963: 0 = identidad */
 int64_t wc_seno(int64_t g); int64_t wc_atan2(int64_t y, int64_t x);   /* 1/1000 de grado; Q16 */
+/* SOMA_972 (web_valida.inc): ValidityState */
+enum { WFV_FALTA = 1, WFV_TIPO = 2, WFV_PATRON = 4, WFV_LARGO = 8, WFV_CORTO = 16, WFV_POCO = 32, WFV_MUCHO = 64, WFV_PASO = 128, WFV_ENTRADA = 256, WFV_PROPIO = 512 };
+int wc_cambia_estado(struct wcss *c, int que, struct wnode *v, struct wnode *n); int wc_mira_valor(struct wcss *c);
+int wf_validez(const struct wnode *n); void wf_mensaje(const struct wdoc *d, const struct wnode *n, int v, struct wb *b); int wf_candidato(const struct wnode *n); int wf_deshabilitado(const struct wnode *n); int wf_numero(const struct wnode *n, const char *v, int64_t *r);
 int wc_numero(const char **p, int32_t *mil);                         /* un numero en milesimas; 0 = no hay */
 int wc_mat_inv(const struct wmat *m, struct wmat *o);
 uint32_t wc_parse_color(const char *s, int *ok);

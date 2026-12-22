@@ -7,6 +7,8 @@ static struct wrango *rango_de(struct jrt *rt, jv v)
     return (struct wrango *)v.u.o->u.host.p;
 }
 static int rango_vivo(void *ud, void *r) { int e = js_gc_suya((struct jrt *)ud, r); return e != 1; }
+static int rango_ajeno(void *ud, void *r) { return js_gc_suya((struct jrt *)ud, r) == 0; }
+void js_dom_rangos_fuera(struct jrt *rt) { wd_rangos_poda(rango_ajeno, rt); }   /* SOMA_972: al cerrar la pagina; antes quedaban apuntando a memoria devuelta */
 static void rangos_poda(struct jrt *rt) { wd_rangos_poda(rango_vivo, rt); }
 static uint32_t entero(struct jrt *rt, jv v) { f64 d = js_tonum(rt, v); return f64_is_nan(d) || (d >> 63) ? 0 : f64_to_u32(d); }
 static jv g_sel(struct jrt *rt, jv t, jv *args, int argc, int magic)

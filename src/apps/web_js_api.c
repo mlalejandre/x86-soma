@@ -210,6 +210,7 @@ void wjs_free(struct wjs *js)
     js_worker_free_all(rt);   /* SOMA_840_WEB_WORKERS: sus workers primero (viven fuera del arena) */
     js_atomics_olvida(rt); js_sab_suelta_todo(rt);   /* SOMA_841_HILOS: sus esperas y sus bloques compartidos */
     js_co_free_all(rt);   /* SOMA_183: pilas de las corrutinas (viven fuera del arena) */
+    js_dom_rangos_fuera(rt);
     wa_free_all(&rt->ar); js_gc_free_all(rt);
     if (rt->sstack) kfree(rt->sstack);
     if (rt->big_stack) kfree(rt->big_stack);
@@ -272,6 +273,8 @@ struct edita { int que, key, mods, r; struct wnode *n; const char *txt; char **o
 static void do_edita(struct jrt *rt, void *u) { struct edita *e = (struct edita *)u; e->r = js_dom_edita(rt, e->que, e->n, e->key, e->txt, e->mods, e->out); if (!rt->cur_co) js_run_micro(rt); }
 int wjs_edita(struct wjs *js, int que, struct wnode *n, int key, const char *txt, int mods, char **out) { struct edita e = { que, key, mods, 0, n, txt, out }; if (js && js->rt.doc) (void)pcall(js, do_edita, &e); return e.r; }
 int wjs_escucha(struct wjs *js, const char *tipo) { return js && js->rt.doc && !js->rt.in_task && js_dom_escucha(&js->rt, tipo); }
+void wjs_conmuta(struct wjs *js, struct wnode *d) { (void)wjs_edita(js, 6, d, 0, 0, 0, 0); }   /* SOMA_972 */
+void wjs_envia(struct wjs *js, struct wnode *boton) { if (js) js->rt.envia = boton; }
 void wjs_raton(struct wjs *js, struct wnode *rel, int botones, int detalle, int mvx, int mvy, int dx, int dy)
 {
     struct jrt *r = &js->rt; r->rat.rel = rel; r->rat.bot = botones; r->rat.det = detalle; r->rat.mvx = mvx; r->rat.mvy = mvy; r->rat.dx = dx; r->rat.dy = dy; r->rat.hay = 1;

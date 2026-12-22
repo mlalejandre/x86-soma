@@ -21,6 +21,7 @@
   var arr = null;                                                              // { de, dt, en, vale }
   function ev(t, n, x, y, rel) { var e = new g.DragEvent(t, { bubbles: true, cancelable: t != 'dragend' && t != 'dragleave', composed: true, clientX: x, clientY: y, x: x, y: y, screenX: x, screenY: y, pageX: x + g.scrollX, pageY: y + g.scrollY, buttons: t == 'drop' || t == 'dragend' ? 0 : 1, relatedTarget: rel || null, dataTransfer: arr.dt }); return n.dispatchEvent(e); }
   Object.defineProperty(g, '__editaEv', { configurable: true, writable: true, enumerable: false, value: function (que, n, x, txt, y) {
+    if (que == 6) { n.toggleAttribute('open'); return true; }   // SOMA_972: <summary>
     if (que < 3) return prev(que, n, x, txt, y);
     if (que == 3) { for (var s = n; s && !(s.nodeType == 1 && s.getAttribute('draggable') == 'true'); s = s.parentNode); if (!s) return false; arr = { de: s, dt: new g.DataTransfer(), en: null, vale: false }; arr.dt.effectAllowed = 'uninitialized'; if (!ev('dragstart', s, x, y)) { arr = null; return false; } return true; }
     if (!arr) return false;

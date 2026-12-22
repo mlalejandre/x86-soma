@@ -37,6 +37,7 @@ struct wpage {
     struct wnode *focus, *hover; const char *focus_orig;
     char nav_url[WN_URL_MAX]; int nav_mode, nav_pending, nav_delta; char *nav_post; uint32_t nav_plen; char nav_ctype[64];
     char alert_msg[200]; int alert_pending;
+    struct wnode *destino, *activo, *rango; int rango_v, col, fecha_dig;   /* SOMA_972: :target, :active, el deslizador que se arrastra (y si ha cambiado) y la columna al subir y bajar */
     struct wnode *dd_sel;                         /* <select> con la lista desplegada */
     volatile int stop; int dead; int scripts_run; int in_script;
     struct wp_store *ss;                          /* sessionStorage */

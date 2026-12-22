@@ -1718,7 +1718,8 @@ static void relayout_x(struct wpage *p, int allow_net, int cajas)
     prep_svg(p);                 /* necesita el estilo calculado (color actual) */
     struct wlay *nl = wl_new(p->doc, p->css, img_cb, p);
     if (!nl) { p->lay_busy = 0; return; }
-    nl->ar.limit = web_big_mem() ? (48u << 20) : (14u << 20); nl->focus = p->focus; nl->hover = p->hover; nl->caret_on = p->caret_on;
+    nl->ar.limit = web_big_mem() ? (48u << 20) : (14u << 20); if (p->lay) { nl->fecha_n = p->lay->fecha_n; memcpy(nl->fecha, p->lay->fecha, sizeof nl->fecha); nl->fecha_parte = p->lay->fecha_parte; nl->pop = p->lay->pop; }   /* SOMA_972 */
+    nl->focus = p->focus; nl->hover = p->hover; nl->caret_on = p->caret_on;
     wl_layout(nl, p->vw, p->vh);
 #if SOMA_WEB_PERF_LOG
     { uint64_t tc = now_ms(); kprint("[web152] maquetacion: estilos="); kprint_dec((uint32_t)(tb - ta)); kprint("ms cajas="); kprint_dec((uint32_t)(tc - tb)); kprint("ms\n"); }
@@ -1744,7 +1745,7 @@ static void ensure_layout(struct wpage *p)
 }
 
 /* ------------------------------------------------------------ formularios */
-static int ctl_disabled(const struct wnode *n) { return (n->flags & WNF_DISABLED) || wd_attr(n, "disabled"); }
+static int ctl_disabled(const struct wnode *n) { return wf_deshabilitado(n) || ((n->flags & WNF_DISABLED) && wd_attr(n, "disabled")); }   /* SOMA_972: tambien por su <fieldset> */
 /* SOMA_823_SUBIR: los archivos elegidos en los <input type=file> (todos los de la pagina, como mucho 16). La ruta la elige la persona
  * en el selector de la interfaz; el contenido se lee al enviar el formulario (con el motor aislado, por SYS_WEB_FS, que solo deja
  * leer las rutas que la persona eligio). Se olvidan al cambiar de pagina. */
@@ -1834,9 +1835,10 @@ static void add_pair(struct wb *q, const char *name, const char *val, int multip
 static void crlf_text(struct wb *o, const char *s) { for (; *s; s++) { if (*s == '\r') continue; if (*s == '\n') wb_add(o, "\r\n"); else wb_addc(o, *s); } }
 static void form_data(struct wnode *form, struct wnode *submitter, struct wb *q, int multipart, const char *boundary)
 {
-    struct wnode *n = form->first;
+    const struct wnode *lim = form; { const char *id = wd_attr(form, "id"); if (id && *id) while (lim->parent) lim = lim->parent; }   /* SOMA_972: puede tener campos fuera, con form="id" */
+    struct wnode *n = lim->first;
     while (n) {
-        if (n->type == WN_ELEM && !ctl_disabled(n)) {
+        if (n->type == WN_ELEM && !ctl_disabled(n) && (n->tag == WT_INPUT || n->tag == WT_SELECT || n->tag == WT_TEXTAREA || n->tag == WT_BUTTON) && wd_formulario(n) == form) {
             const char *name = wd_attr(n, "name");
             if (name && *name) {
                 if (n->tag == WT_INPUT) {
@@ -1850,14 +1852,14 @@ static void form_data(struct wnode *form, struct wnode *submitter, struct wb *q,
                     struct wb t = {0}; crlf_text(&t, wl_ctl_text(n)); add_pair(q, name, t.p ? t.p : "", multipart, boundary); wb_free(&t);
                 } else if (n->tag == WT_SELECT) {
                     int cnt = wl_select_count(n); int si = wl_select_index(n);
-                    if (wd_attr(n, "multiple")) { for (int i = 0; i < cnt; i++) { struct wnode *o = wl_select_option(n, i); if (o && wd_attr(o, "selected")) { const char *v = wd_attr(o, "value"); struct wb tx = {0}; if (!v) { wd_text_content(o, &tx); v = tx.p; } add_pair(q, name, v ? v : "", multipart, boundary); wb_free(&tx); } } }
-                    else if (cnt > 0) { struct wnode *o = wl_select_option(n, si); if (o) { const char *v = wd_attr(o, "value"); struct wb tx = {0}; if (!v) { wd_text_content(o, &tx); v = tx.p; } add_pair(q, name, v ? v : "", multipart, boundary); wb_free(&tx); } }
+                    if (wd_attr(n, "multiple")) { for (int i = 0; i < cnt; i++) { struct wnode *o = wl_select_option(n, i); if (o && wl_opt_elegida(n, o) && !ctl_disabled(o)) { const char *v = wd_attr(o, "value"); struct wb tx = {0}; if (!v) { wd_text_content(o, &tx); v = tx.p; } add_pair(q, name, v ? v : "", multipart, boundary); wb_free(&tx); } } }
+                    else if (cnt > 0) { struct wnode *o = wl_select_option(n, si); if (o && !ctl_disabled(o)) { const char *v = wd_attr(o, "value"); struct wb tx = {0}; if (!v) { wd_text_content(o, &tx); v = tx.p; } add_pair(q, name, v ? v : "", multipart, boundary); wb_free(&tx); } }
                 } else if (n->tag == WT_BUTTON) { if (n == submitter) { const char *v = wd_attr(n, "value"); add_pair(q, name, v ? v : "", multipart, boundary); } }
             }
         }
         if (n->first) { n = n->first; continue; }
-        while (n && n != form && !n->next) n = n->parent;
-        if (!n || n == form) break;
+        while (n && n != lim && !n->next) n = n->parent;
+        if (!n || n == lim) break;
         n = n->next;
     }
     if (multipart) { wb_add(q, "--"); wb_add(q, boundary); wb_add(q, "--\r\n"); }
@@ -1956,10 +1958,13 @@ static void form_submit(struct wpage *p, struct wnode *form, struct wnode *submi
 }
 static void form_reset(struct wpage *p, struct wnode *form)
 {
+    if (fire(p, form, "reset", 0, 0, 0, 0, 0)) return;                    /* SOMA_972 */
+    p->need_style = 1;
     struct wnode *n = form->first;
     while (n) {
         if (n->type == WN_ELEM) {
-            if (n->tag == WT_INPUT || n->tag == WT_TEXTAREA || n->tag == WT_SELECT) { n->value = 0; n->flags &= (uint16_t)~(WNF_EDITED | WNF_CHECKED); n->sel = 0; if (n->tag == WT_INPUT && wd_attr(n, "checked")) n->flags |= WNF_CHECKED; }
+            if (n->tag == WT_OPTION) n->flags &= (uint16_t)~(WNF_EDITED | WNF_CHECKED);
+            if (n->tag == WT_INPUT || n->tag == WT_TEXTAREA || n->tag == WT_SELECT) { n->f2 &= (uint16_t)~F2_TOCADO; n->sel_anc = 0; n->value = 0; n->flags &= (uint16_t)~(WNF_EDITED | WNF_CHECKED); n->sel = 0; if (n->tag == WT_INPUT && wd_attr(n, "checked")) n->flags |= WNF_CHECKED; }
         }
         if (n->first) { n = n->first; continue; }
         while (n && n != form && !n->next) n = n->parent;
@@ -1968,7 +1973,7 @@ static void form_reset(struct wpage *p, struct wnode *form)
     }
     (void)p;
 }
-static struct wnode *enclosing_form(struct wnode *n) { for (; n; n = n->parent) if (n->type == WN_ELEM && n->tag == WT_FORM) return n; return 0; }
+static struct wnode *enclosing_form(struct wnode *n) { return wd_formulario(n); }   /* SOMA_972: tambien form="id" */
 
 /* ------------------------------------------------------------ estilo calculado para getComputedStyle */
 static void fmt_color(uint32_t c, char *out, uint32_t max)
@@ -2058,6 +2063,8 @@ static int host_computed188(struct wpage *p, struct wnode *n, const struct wstyl
         int ig = 1; for (int i = 1; i < 4; i++) if (s->rad[0][i].px != s->rad[0][0].px || s->rad[0][i].pct != s->rad[0][0].pct) ig = 0;
         uint32_t k = 0; for (int i = 0; i < (ig ? 1 : 4); i++) { char t[24]; fmt_len188(&s->rad[0][i], -1, "0px", t, sizeof t); if (k && k + 1 < max) out[k++] = ' '; k += wu_copy(out + k, t, max - k); } return 0; }
     if (wu_streq(prop, "outline-style")) { wu_copy(out, s->ol_s ? BS[s->ol_s & 3] : "none", max); return 0; }
+    if (wu_streq(prop, "outline-color")) { fmt_color(!s->ol_s || s->ol_c == 1 ? s->color : s->ol_c, out, max); return 0; }   /* SOMA_972 */
+    if (wu_streq(prop, "text-indent")) { fmt_len188(&s->text_indent, -1, "0px", out, max); return 0; }
     if (wu_streq(prop, "outline-width")) { fmt_px(s->ol_s ? s->ol_w : 0, out, max); return 0; }
     if (wu_startsi(prop, "border-") && (wu_find(prop, "-style") || wu_find(prop, "-color"))) {
         int i = side188(prop + 7); if (i < 0) i = 0;
@@ -2185,11 +2192,14 @@ static int host_fetch(void *ud, const char *method, const char *url, const char 
 #include "web_red.inc"   /* SOMA_960_FETCH */
 static void host_submit(void *ud, struct wnode *form) { form_submit((struct wpage *)ud, form, 0); }
 static void activate_node(struct wpage *p, struct wnode *n, int x, int y);
+static void clic_en(struct wpage *p, struct wnode *n); static void campo_cambia(struct wpage *p);
+static int host_clic(void *ud, struct wnode *n, int fase);
 static void host_activate(void *ud, struct wnode *n) { activate_node((struct wpage *)ud, n, 0, 0); }
 static void blur_focus(struct wpage *p);
 static void host_focus(void *ud, struct wnode *n)
 {
-    struct wpage *p = (struct wpage *)ud; p->focus = n; p->focus_orig = n ? (n->value ? n->value : wd_attr(n, "value")) : 0;
+    struct wpage *p = (struct wpage *)ud; if (n) n->f2 |= F2_FOCO_V;   /* SOMA_972: el foco que pone el script se ve */
+    p->focus = n; p->focus_orig = n ? (n->value ? n->value : wd_attr(n, "value")) : 0;
     if (p->lay) p->lay->focus = n;
 }
 static int url_blocked(const char *u);
@@ -2369,7 +2379,7 @@ static void host_scroll_to(void *ud, int x, int y) { struct wpage *p = (struct w
 static void host_init(struct wpage *p)
 {
     struct wjs_host *h = &p->host; memset(h, 0, sizeof *h);
-    h->ud = p; h->log = host_log; h->dirty = host_dirty; h->navigate = host_navigate; h->fetch = host_fetch; h->submit = host_submit; h->activate = host_activate;
+    h->ud = p; h->log = host_log; h->dirty = host_dirty; h->navigate = host_navigate; h->fetch = host_fetch; h->submit = host_submit; h->activate = host_activate; h->clic = host_clic;
     h->focus = host_focus; h->load_script = host_load_script; h->history = host_history; h->alert = host_alert; h->get_cookie = host_get_cookie; h->set_cookie = host_set_cookie;
     h->storage = host_storage; h->layout_rect = host_layout_rect; h->viewport = host_viewport; h->scroll_to = host_scroll_to; h->computed = host_computed;
     h->img_src = host_img_src; h->img_info = host_img_info;   /* SOMA_346 */
@@ -2388,7 +2398,7 @@ static void reset_doc(struct wpage *p)
     if (p->doc) { sub_olvida(p->doc); wd_free(p->doc); p->doc = 0; }   /* SOMA_823_SUBIR: los archivos elegidos eran de ese documento */
     img_free_all(p); p->img_ok = p->img_fail = p->img_logged = 0; p->img_why[0] = 0;
     p->rat_en = p->rat_bajo = p->rat_cap = 0; p->rat_arr = p->rat_no = p->rat_hay = 0; p->rat_bot = 0;
-    p->focus = p->hover = 0; p->dd_sel = 0; p->focus_orig = 0; p->hover_rules = 0; p->styles_pending = 0; p->need_style = 0; p->caret_on = 0; p->nav_at = 0; p->forced = 0;
+    p->destino = p->activo = 0; p->rango = 0; p->focus = p->hover = 0; p->dd_sel = 0; p->focus_orig = 0; p->hover_rules = 0; p->styles_pending = 0; p->need_style = 0; p->caret_on = 0; p->nav_at = 0; p->forced = 0;
     p->cd_pedido = p->cd_mira = 0; p->cd_sx = p->cd_sy = 0;               /* SOMA_962_VISTA */
     p->script_phase = 0; p->script_guard = 0; p->img_relayout_due = 0;   /* SOMA_152B */
     p->defer_ph347 = 0;                                                 /* SOMA_347_NAVEGADOR_DEFER */
@@ -2637,16 +2647,25 @@ static int kind_of(const char *ct, const char *b, uint32_t n)
 }
 
 /* ------------------------------------------------------------ navegacion */
+static void pon_destino(struct wpage *p, struct wnode *t)               /* SOMA_972: :target */
+{
+    if (p->destino == t) return;
+    if (p->destino) p->destino->f2 &= (uint16_t)~F2_DESTINO;
+    p->destino = t; if (t) t->f2 |= F2_DESTINO;
+    p->need_style = 1;
+}
 static void anchor_scroll(struct wpage *p, const char *frag)
 {
     if (!p->doc || !p->lay) return;
+    if (!frag || !*frag) pon_destino(p, 0);
     if (!frag || !*frag) { p->sy = 0; return; }
     char id[200]; uint32_t k = 0;
     for (const char *s = frag; *s && k + 1 < sizeof id; s++) { if (*s == '%' && wu_ishex(s[1]) && wu_ishex(s[2])) { id[k++] = (char)(wu_hexval(s[1]) * 16 + wu_hexval(s[2])); s += 2; } else id[k++] = *s; }
     id[k] = 0;
     struct wnode *t = wd_by_id(p->doc->root, id);
     if (!t) { for (struct wnode *n = p->doc->root; n; ) { if (n->type == WN_ELEM && n->tag == WT_A && wd_attr(n, "name") && wu_streq(wd_attr(n, "name"), id)) { t = n; break; } if (n->first) { n = n->first; continue; } while (n && !n->next) n = n->parent; if (n) n = n->next; } }
-    if (!t) { if (wu_strieq(id, "top")) p->sy = 0; return; }
+    pon_destino(p, t); if (!t) { if (wu_strieq(id, "top")) p->sy = 0; return; }
+    ensure_layout(p);
     int x, y, w, h; if (wl_node_rect(p->lay, t, &x, &y, &w, &h)) p->sy = y > 8 ? y - 8 : 0;
 }
 static void hist_push(struct wpage *p, const char *url)
@@ -2991,6 +3010,7 @@ static struct wnode *focusable(struct wnode *n)
         switch (n->tag) {
         case WT_INPUT: { const char *t = wd_attr(n, "type"); if (t && wu_strieq(t, "hidden")) return 0; return n; }
         case WT_TEXTAREA: case WT_SELECT: case WT_BUTTON: return n;
+        case WT_SUMMARY: if (n->parent && n->parent->tag == WT_DETAILS) return n; break;
         case WT_A: if (wd_attr(n, "href")) return n; break;
         default: break;
         }
@@ -3000,6 +3020,8 @@ static struct wnode *focusable(struct wnode *n)
     return 0;
 }
 static void blur_focus(struct wpage *p) { (void)p; }
+static void fecha_abre(struct wpage *p, struct wnode *n);
+static void campo_cambia(struct wpage *p) { if (wc_mira_valor(p->css)) p->need_style = 1; }   /* SOMA_972: :invalid, :placeholder-shown, :checked... */
 static void set_focus(struct wpage *p, struct wnode *n)
 {
     if (p->focus == n) return;
@@ -3008,17 +3030,22 @@ static void set_focus(struct wpage *p, struct wnode *n)
     if (p->fdrag && p->fdrag != n) p->fdrag = 0;
     if (old) {
         const char *cur = old->value ? old->value : wd_attr(old, "value");
-        if (is_text_ctl(old) && cur != p->focus_orig && (old->flags & WNF_EDITED)) fire(p, old, "change", 0, 0, 0, 0, 0);
-        old->flags &= (uint16_t)~WNF_FOCUS; fire(p, old, "blur", 0, 0, 0, 0, 0); fire(p, old, "focusout", 0, 0, 0, 0, 0);
+        if (is_text_ctl(old) && cur != p->focus_orig && (old->flags & WNF_EDITED) && !(cur && p->focus_orig && wu_streq(cur, p->focus_orig))) { old->f2 |= F2_TOCADO; campo_cambia(p); fire(p, old, "change", 0, 0, 0, 0, 0); }
+        wd_foco(p->doc, 0); fire(p, old, "blur", 0, 0, 0, 0, 0); fire(p, old, "focusout", 0, 0, 0, 0, 0);
     }
     p->focus = n; p->focus_orig = 0;
+    if (p->css && wc_cambia_estado(p->css, 2, old, n)) p->need_style = 1;
     if (n) {
-        n->flags |= WNF_FOCUS; p->focus_orig = n->value ? n->value : wd_attr(n, "value");
+        wd_foco(p->doc, n); p->focus_orig = n->value ? n->value : wd_attr(n, "value");
         if (is_text_ctl(n) && !(n->flags & WNF_EDITED)) n->sel = (int32_t)wu_strlen(wl_ctl_text(n));
         fire(p, n, "focus", 0, 0, 0, 0, 0); fire(p, n, "focusin", 0, 0, 0, 0, 0);
     }
-    if (p->doc) p->doc->focus = n;
+    if (p->focus != n) return;                                            /* un aviso lo ha movido a otro sitio */
+    if (p->doc && p->doc->focus != n) wd_foco(p->doc, n);
     if (p->lay) p->lay->focus = n;
+    if (n && is_text_ctl(n)) wl_campo_ve(n);
+    if (p->lay) p->lay->fecha_n = 0;
+    if (wl_tipo_fecha(n)) fecha_abre(p, n);
     caret_reset(p);
 }
 static void scroll_into_view(struct wpage *p, struct wnode *n)
@@ -3027,28 +3054,11 @@ static void scroll_into_view(struct wpage *p, struct wnode *n)
     if (y < p->sy + 8) p->sy = y > 40 ? y - 40 : 0; else if (y + h > p->sy + p->vh - 8) p->sy = y + h - p->vh + 40;
     wp_scroll_by(p, 0, 0);
 }
-static int caret_from_click(struct wpage *p, struct wnode *n, int px, int py)
-{
-    const char *t = wl_ctl_text(n); int x, y, w, h; uint32_t len = wu_strlen(t);
-    if (!p->lay || !wl_node_rect(p->lay, n, &x, &y, &w, &h)) return (int)len;
-    const struct wstyle *s = n->st; int fpx = s && s->font_px ? s->font_px : 14; int fl = (s && s->bold ? WF_BOLD : 0) | (s && s->mono ? WF_MONO : 0) | (s && s->serif ? WF_SERIF : 0) | WF_WEB;   /* SOMA_182, SOMA_347 */
-    int lh = fpx + fpx / 4 + 2, line = 0; uint32_t start = 0;
-    if (n->tag == WT_TEXTAREA) {
-        line = (py - y - 3) / (lh > 0 ? lh : 16); if (line < 0) line = 0;
-        for (uint32_t i = 0; i < len && line > 0; i++) if (t[i] == '\n') { start = i + 1; line--; }
-    }
-    int rel = (px - x - 5) * 64, acc = 0; uint32_t i = start;
-    while (i < len && t[i] != '\n') {
-        uint32_t adv; uint32_t cp = wu_utf8_next(t + i, &adv); int cw = wf_cp_adv64(cp, fpx, fl);
-        if (acc + cw / 2 > rel) break;
-        acc += cw; i += adv ? adv : 1;
-    }
-    return (int)i;
-}
+static int caret_from_click(struct wpage *p, struct wnode *n, int px, int py) { return wl_campo_en(p->lay, n, px, py); }   /* SOMA_972: web_campo.inc */
 static void set_value(struct wpage *p, struct wnode *n, const char *s, uint32_t len, int caret)
 {
     char *v = wa_strndup(&p->doc->ar, s, len); if (!v) return;
-    n->value = v; n->flags |= WNF_EDITED; n->sel = caret;
+    n->value = v; n->flags |= WNF_EDITED; n->sel = caret; campo_cambia(p); wl_campo_ve(n);
     caret_reset(p);
 }
 static void radio_select(struct wpage *p, struct wnode *r)
@@ -3062,23 +3072,40 @@ static void radio_select(struct wpage *p, struct wnode *r)
     }
     r->flags |= WNF_CHECKED;
 }
+/* SOMA_972: ensena por que no vale un campo: le da el foco y lo dice */
+static void campo_avisa(struct wpage *p, struct wnode *n)
+{
+    struct wb b = {0}; wf_mensaje(p->doc, n, wf_validez(n), &b); n->f2 |= F2_TOCADO; p->need_style = 1;
+    set_focus(p, n); scroll_into_view(p, n); set_status(p, WPS_ERR, b.p ? b.p : "Revisa este campo"); wb_free(&b);
+}
+/* 1 si se puede enviar; si no, avisa del primero que la pagina no atienda */
+static int form_vale(struct wpage *p, struct wnode *form)
+{
+    const struct wnode *lim = form; const char *id = wd_attr(form, "id"); if (id && *id) while (lim->parent) lim = lim->parent;
+    int ok = 1; struct wnode *malo = 0;
+    for (struct wnode *n = lim->first; n; n = wd_walk_next(n, lim)) {
+        if (n->type != WN_ELEM || !wf_candidato(n) || wd_formulario(n) != form) continue;
+        n->f2 |= F2_TOCADO; if (!wf_validez(n)) continue;
+        ok = 0; if (!fire(p, n, "invalid", 0, 0, 0, 0, 0) && !malo) malo = n;
+        if (p->dead) return 0;
+    }
+    if (malo) campo_avisa(p, malo);
+    campo_cambia(p); return ok;
+}
 static void do_submit(struct wpage *p, struct wnode *form, struct wnode *submitter)
 {
     if (!form) return;
-    if (fire(p, form, "submit", 0, 0, 0, 0, 0)) return;
+    if (!wd_attr(form, "novalidate") && !(submitter && wd_attr(submitter, "formnovalidate")) && !form_vale(p, form)) return;
+    if (p->js) wjs_envia(p->js, submitter);
+    int no = fire(p, form, "submit", 0, 0, 0, 0, 0); if (p->js) wjs_envia(p->js, 0);
+    if (no) return;
     form_submit(p, form, submitter);
 }
 static struct wnode *default_button(struct wnode *form)
 {
-    for (struct wnode *n = form->first; n; ) {
-        if (n->type == WN_ELEM && !ctl_disabled(n)) {
-            if (n->tag == WT_BUTTON) { const char *t = wd_attr(n, "type"); if (!t || wu_strieq(t, "submit")) return n; }
-            if (n->tag == WT_INPUT) { const char *t = wd_attr(n, "type"); if (t && (wu_strieq(t, "submit") || wu_strieq(t, "image"))) return n; }
-        }
-        if (n->first) { n = n->first; continue; }
-        while (n && n != form && !n->next) n = n->parent;
-        if (!n || n == form) break;
-        n = n->next;
+    const struct wnode *lim = form; const char *id = wd_attr(form, "id"); if (id && *id) while (lim->parent) lim = lim->parent;
+    for (struct wnode *n = lim->first; n; n = wd_walk_next(n, lim)) if (n->type == WN_ELEM && (n->tag == WT_BUTTON || n->tag == WT_INPUT) && !ctl_disabled(n) && wd_formulario(n) == form) {
+        const char *t = wd_attr(n, "type"); if (n->tag == WT_BUTTON ? !t || !*t || wu_strieq(t, "submit") : t && (wu_strieq(t, "submit") || wu_strieq(t, "image"))) return n;
     }
     return 0;
 }
@@ -3119,8 +3146,46 @@ static void video_play350(struct wpage *p, struct wnode *v)
     wu_copy(p->media_url, u, sizeof p->media_url); p->media_seq++;
     set_status(p, WPS_OK, p->media_w ? "Reproduciendo el video..." : "Abriendo el video en el reproductor de SOMA...");
 }
+/* SOMA_972: las casillas cambian ANTES de avisar del clic y vuelven a como estaban si la pagina lo anula */
+struct clic_era { struct wnode *n, *otro; uint16_t fl, f2; };
+static struct wnode *radio_puesto(struct wpage *p, struct wnode *r)
+{
+    const char *nm = wd_attr(r, "name"); struct wnode *f = enclosing_form(r); if (!nm || !*nm) return 0;
+    for (struct wnode *n = p->doc->root; n; n = wd_walk_next(n, p->doc->root)) if (n->type == WN_ELEM && n->tag == WT_INPUT && n != r && (n->flags & WNF_CHECKED)) { const char *t = wd_attr(n, "type"), *m = wd_attr(n, "name"); if (t && wu_strieq(t, "radio") && m && wu_streq(m, nm) && enclosing_form(n) == f) return n; }
+    return 0;
+}
+static void clic_antes(struct wpage *p, struct wnode *n, struct clic_era *e)
+{
+    e->n = e->otro = 0; if (!n || n->type != WN_ELEM || n->tag != WT_INPUT || ctl_disabled(n)) return;
+    const char *t = wd_attr(n, "type"); int c = t && wu_strieq(t, "checkbox"), r = t && wu_strieq(t, "radio"); if (!c && !r) return;
+    e->n = n; e->fl = n->flags; e->f2 = n->f2;
+    if (c) { n->flags ^= WNF_CHECKED; n->f2 &= (uint16_t)~F2_MEDIAS; } else { e->otro = radio_puesto(p, n); radio_select(p, n); }
+    n->flags |= WNF_EDITED; p->need_style = 1;
+}
+static void clic_despues(struct wpage *p, struct clic_era *e, int anulado)
+{
+    struct wnode *n = e->n; if (!n) return;
+    if (anulado) { n->flags = (uint16_t)((n->flags & ~WNF_CHECKED) | (e->fl & WNF_CHECKED)); n->f2 = (uint16_t)((n->f2 & ~F2_MEDIAS) | (e->f2 & F2_MEDIAS)); if (e->otro) radio_select(p, e->otro); p->need_style = 1; return; }
+    if ((e->fl & WNF_CHECKED) == (n->flags & WNF_CHECKED) || !(n->flags & WNF_INDOC)) return;
+    n->f2 |= F2_TOCADO; fire(p, n, "input", 0, 0, 0, 0, 0); fire(p, n, "change", 0, 0, 0, 0, 0);
+}
+static void clic_en(struct wpage *p, struct wnode *n)                    /* un clic que no viene del raton (teclado, etiqueta) */
+{
+    struct clic_era e; clic_antes(p, n, &e); int pr = fire(p, n, "click", 0, 0, 0, 0, 0); if (p->dead) return;
+    clic_despues(p, &e, pr); if (!pr) activate_node(p, n, 0, 0);
+}
+static struct clic_era s_clic[8]; static int s_nclic;                    /* el.click(), que puede llamar a otro click() */
+static int host_clic(void *ud, struct wnode *n, int fase)
+{
+    struct wpage *p = (struct wpage *)ud;
+    if (fase == 0) { if (s_nclic < 8) clic_antes(p, n, &s_clic[s_nclic]); s_nclic++; return 1; }
+    if (fase == 1 || fase == 2) { if (s_nclic > 0) s_nclic--; if (s_nclic < 8) clic_despues(p, &s_clic[s_nclic], fase == 2); if (fase == 1 && !p->dead) activate_node(p, n, 0, 0); return 1; }
+    if (fase == 3) { campo_avisa(p, n); return 1; }
+    return 0;
+}
 static void activate_node(struct wpage *p, struct wnode *n, int px, int py)
 {
+    (void)px; (void)py;
     for (struct wnode *a = n; a; a = a->parent) {
         if (a->type != WN_ELEM) continue;
         switch (a->tag) {
@@ -3134,8 +3199,7 @@ static void activate_node(struct wpage *p, struct wnode *n, int px, int py)
         case WT_INPUT: {
             if (ctl_disabled(a)) return;
             const char *t = wd_attr(a, "type"); char tl[16]; wu_copy(tl, t ? t : "text", sizeof tl); for (char *c = tl; *c; c++) *c = (char)wu_lower(*c);
-            if (wu_streq(tl, "checkbox")) { a->flags ^= WNF_CHECKED; fire(p, a, "input", 0, 0, 0, 0, 0); fire(p, a, "change", 0, 0, 0, 0, 0); }
-            else if (wu_streq(tl, "radio")) { if (!(a->flags & WNF_CHECKED)) { radio_select(p, a); fire(p, a, "input", 0, 0, 0, 0, 0); fire(p, a, "change", 0, 0, 0, 0, 0); } }
+            if (wu_streq(tl, "checkbox") || wu_streq(tl, "radio")) { }      /* SOMA_972: ya lo ha hecho clic_antes */
             else if (wu_streq(tl, "submit") || wu_streq(tl, "image")) do_submit(p, enclosing_form(a), a);
             else if (wu_streq(tl, "reset")) { struct wnode *f = enclosing_form(a); if (f) form_reset(p, f); }
             else if (wu_streq(tl, "button") || wu_streq(tl, "hidden") || wu_streq(tl, "color")) { }
@@ -3144,22 +3208,22 @@ static void activate_node(struct wpage *p, struct wnode *n, int px, int py)
                 const char *ac = wd_attr(a, "accept"); wu_copy(p->pide_acepta, ac ? ac : "", sizeof p->pide_acepta);
                 p->pide_multi = wd_attr(a, "multiple") != 0;
             }
-            else if (wu_streq(tl, "range")) {
-                int x, y, w, h; if (p->lay && px && wl_node_rect(p->lay, a, &x, &y, &w, &h) && w > 8) {
-                    const char *mn = wd_attr(a, "min"), *mx = wd_attr(a, "max"); int lo = mn ? wu_atoi(mn) : 0, hi = mx ? wu_atoi(mx) : 100; int v = lo + (px - x) * (hi - lo) / w; if (v < lo) v = lo; if (v > hi) v = hi;
-                    char b[24]; int k = wu_itoa(v, b); set_value(p, a, b, (uint32_t)k, 0); fire(p, a, "input", 0, 0, 0, 0, 0); fire(p, a, "change", 0, 0, 0, 0, 0);
-                } }
-            else { set_focus(p, a); if (px) { a->sel = caret_from_click(p, a, px, py); a->flags |= WNF_EDITED; caret_reset(p); } }
+            else if (wu_streq(tl, "range")) { }                             /* rango_en, al pulsar */
+            else set_focus(p, a);
             return; }
-        case WT_TEXTAREA: if (!ctl_disabled(a)) { set_focus(p, a); if (px) { a->sel = caret_from_click(p, a, px, py); a->flags |= WNF_EDITED; } } return;
-        case WT_SELECT: if (!ctl_disabled(a)) { set_focus(p, a); p->dd_sel = a; } return;
+        case WT_TEXTAREA: if (!ctl_disabled(a)) set_focus(p, a); return;
+        case WT_SELECT: if (!ctl_disabled(a)) { set_focus(p, a); if (!wl_es_lista(a)) p->dd_sel = a; } return;
         case WT_LABEL: {
             const char *f = wd_attr(a, "for"); struct wnode *t = 0;
             if (f && *f) t = wd_by_id(p->doc->root, f);
             else for (struct wnode *c = a->first; c && !t; ) { if (c->type == WN_ELEM && (c->tag == WT_INPUT || c->tag == WT_SELECT || c->tag == WT_TEXTAREA || c->tag == WT_BUTTON)) t = c; else if (c->first) { c = c->first; continue; } while (c && c != a && !c->next) c = c->parent; if (!c || c == a) break; c = c->next; }
-            if (t && t != n) activate_node(p, t, 0, 0);
+            if (t && t != n && !ctl_disabled(t)) { if (is_text_ctl(t) || t->tag == WT_SELECT) set_focus(p, t); clic_en(p, t); }   /* SOMA_972: con su suceso click, como en los navegadores */
             return; }
-        case WT_SUMMARY: if (a->parent && a->parent->tag == WT_DETAILS) { a->parent->flags ^= WNF_OPEN; p->need_style = 1; return; } break;
+        case WT_SUMMARY: if (a->parent && a->parent->tag == WT_DETAILS) {   /* SOMA_972: el atributo es lo que manda (details[open], el.open) */
+            struct wnode *d = a->parent, *q = d->first; while (q && !(q->type == WN_ELEM && q->tag == WT_SUMMARY)) q = q->next;
+            if (q != a) break;
+            if (p->js) wjs_conmuta(p->js, d); else if (wd_attr(d, "open")) wd_del_attr(d, "open"); else wd_set_attr(p->doc, d, "open", "");
+            p->need_style = 1; return; } break;
         default: break;
         }
     }
@@ -3190,6 +3254,8 @@ static struct wnode *text_ctl_at(struct wpage *p, struct wnode *hit, int px, int
     }
     return 0;
 }
+static int es_tipo_de(const struct wnode *n, const char *t) { const char *v = wd_attr(n, "type"); return v && wu_strieq(v, t); }
+#include "web_teclas.inc"   /* SOMA_972_CONTROLES */
 #include "web_raton.inc"   /* SOMA_970_RATON */
 int wp_hit_cursor(struct wpage *p, int px, int py)
 {
@@ -3246,9 +3312,20 @@ static int fsel(const struct wnode *n, int len, int *a, int *b)
     *a = x < y ? x : y; *b = x < y ? y : x; return 1;
 }
 static int es_clave(const struct wnode *n) { const char *t = n ? wd_attr(n, "type") : 0; return n && n->tag == WT_INPUT && t && wu_strieq(t, "password"); }
+static int palabra_ch(const char *t, int i);
+static int palabra_a(const char *t, int len, int i, int dir)             /* al principio de la palabra de antes o al final de la que viene */
+{
+    if (dir < 0) { while (i > 0 && !palabra_ch(t, i - 1)) i--; while (i > 0 && palabra_ch(t, i - 1)) i--; return i; }
+    while (i < len && !palabra_ch(t, i)) i++;
+    while (i < len && palabra_ch(t, i)) i++;
+    return i;
+}
 static int text_edit(struct wpage *p, struct wnode *n, int key, const char *utf8, int mods)
 {
-    if (wd_attr(n, "readonly")) return key == 13 || key == 10 ? 0 : (key == 16 || key == 14 ? 0 : 1);
+    if (wl_tipo_fecha(n)) return fecha_tecla(p, n, key, utf8, mods);
+    if ((key == 16 || key == 14) && n->tag == WT_INPUT && es_tipo_de(n, "number")) return numero_paso(p, n, key == 16 ? 1 : -1);
+    if (key != 16 && key != 14) p->col = -1;
+    if (wd_attr(n, "readonly") && !(key == 2 || key == 6 || key == 1 || key == 5 || key == 16 || key == 14)) return key == 13 || key == 10 ? 0 : (key == 16 || key == 14 ? 0 : 1);
     const char *cur = wl_ctl_text(n); int len = (int)wu_strlen(cur); int c = n->sel < 0 ? 0 : n->sel > len ? len : n->sel; int multi = n->tag == WT_TEXTAREA;
     char *buf = (char *)kmalloc((uint32_t)len + 8 + (utf8 ? wu_strlen(utf8) : 0)); if (!buf) return 1;
     memcpy(buf, cur, (uint32_t)len + 1);
@@ -3288,17 +3365,15 @@ static int text_edit(struct wpage *p, struct wnode *n, int key, const char *utf8
             kfree(buf); return 1;
         }
     }
-    if (key == 8 || key == 127) { if (c > 0) { int pc = utf8_prev(buf, c); memmove(buf + pc, buf + c, (uint32_t)(len - c + 1)); len -= c - pc; nc = pc; edit = 1; } }
-    else if (key == 4) { if (c < len) { int nx = utf8_next(buf, len, c); memmove(buf + c, buf + nx, (uint32_t)(len - nx + 1)); len -= nx - c; edit = 1; } }
-    else if (key == 2) { nc = utf8_prev(buf, c); n->sel = nc; caret_reset(p); kfree(buf); return 1; }
-    else if (key == 6) { nc = utf8_next(buf, len, c); n->sel = nc; caret_reset(p); kfree(buf); return 1; }
-    else if (key == 1) { n->sel = multi ? line_start(buf, c) : 0; kfree(buf); return 1; }
-    else if (key == 5) { n->sel = multi ? line_end(buf, len, c) : len; kfree(buf); return 1; }
+    if (key == 8 || key == 127) { if (c > 0) { int pc = (mods & 2) ? palabra_a(buf, len, c, -1) : utf8_prev(buf, c); memmove(buf + pc, buf + c, (uint32_t)(len - c + 1)); len -= c - pc; nc = pc; edit = 1; } }
+    else if (key == 4) { if (c < len) { int nx = (mods & 2) ? palabra_a(buf, len, c, 1) : utf8_next(buf, len, c); memmove(buf + c, buf + nx, (uint32_t)(len - nx + 1)); len -= nx - c; edit = 1; } }
+    else if (key == 2) { nc = (mods & 2) ? palabra_a(buf, len, c, -1) : utf8_prev(buf, c); n->sel = nc; wl_campo_ve(n); caret_reset(p); kfree(buf); return 1; }
+    else if (key == 6) { nc = (mods & 2) ? palabra_a(buf, len, c, 1) : utf8_next(buf, len, c); n->sel = nc; wl_campo_ve(n); caret_reset(p); kfree(buf); return 1; }
+    else if (key == 1) { int q = -1; n->sel = multi && !(mods & 2) ? wl_campo_sube(n, c, -2, &q) : 0; wl_campo_ve(n); caret_reset(p); kfree(buf); return 1; }
+    else if (key == 5) { int q = -1; n->sel = multi && !(mods & 2) ? wl_campo_sube(n, c, 2, &q) : len; wl_campo_ve(n); caret_reset(p); kfree(buf); return 1; }
     else if (key == 16 || key == 14) {
         if (!multi) { kfree(buf); return 0; }
-        int ls = line_start(buf, c), col = c - ls;
-        if (key == 16) { if (ls > 0) { int ps = line_start(buf, ls - 1); int pl = ls - 1 - ps; n->sel = ps + (col < pl ? col : pl); } }
-        else { int le = line_end(buf, len, c); if (le < len) { int ns = le + 1, ne = line_end(buf, len, ns); n->sel = ns + (col < ne - ns ? col : ne - ns); } }
+        n->sel = wl_campo_sube(n, c, key == 16 ? -1 : 1, &p->col); wl_campo_ve(n); caret_reset(p);   /* SOMA_972: por las lineas que se ven */
         kfree(buf); return 1;
     }
     else if (key == 13 || key == 10) {
@@ -3324,6 +3399,7 @@ static int tab_stop(const struct wnode *n)
     if (n->tag == WT_A) return wd_attr(n, "href") != 0 && n->box != 0;
     if (n->tag == WT_INPUT) { const char *t = wd_attr(n, "type"); if (t && wu_strieq(t, "hidden")) return 0; return n->box != 0; }
     if (n->tag == WT_BUTTON || n->tag == WT_SELECT || n->tag == WT_TEXTAREA) return n->box != 0;
+    if (n->tag == WT_SUMMARY && n->parent && n->parent->tag == WT_DETAILS) return n->box != 0;
     const char *ti = wd_attr(n, "tabindex"); return ti && wu_atoi(ti) >= 0 && n->box != 0;
 }
 static void focus_move(struct wpage *p, int dir)
@@ -3341,12 +3417,12 @@ static void focus_move(struct wpage *p, int dir)
         if (n) n = n->next;
     }
     struct wnode *t = dir > 0 ? (found ? found : first) : (prev ? prev : last);
-    if (t) { set_focus(p, t); scroll_into_view(p, t); }
+    if (t) { set_focus(p, t); if (p->focus == t) { t->f2 |= F2_FOCO_V; if (t->tag == WT_INPUT && is_text_ctl(t)) { int l = (int)wu_strlen(wl_ctl_text(t)); t->sel_anc = l ? 1 : 0; t->sel = l; } } scroll_into_view(p, t); }   /* SOMA_972: con el tabulador se selecciona lo escrito */
 }
 /* SOMA_188: "focus fixup": si el elemento enfocado ya no esta en el documento, nadie tiene el foco (como Chrome) */
 static void focus_fixup(struct wpage *p)
 {
-    if (p->focus && !(p->focus->flags & WNF_INDOC)) { p->focus->flags &= (uint16_t)~WNF_FOCUS; p->focus = 0; if (p->doc) p->doc->focus = 0; if (p->lay) p->lay->focus = 0; p->caret_on = 0; }
+    if (p->focus && !(p->focus->flags & WNF_INDOC)) { wd_foco(p->doc, 0); p->focus = 0; if (p->lay) p->lay->focus = 0; p->caret_on = 0; }
 }
 void wp_key(struct wpage *p, int key, const char *utf8, int mods)
 {
@@ -3379,10 +3455,14 @@ void wp_key(struct wpage *p, int key, const char *utf8, int mods)
             done = wjs_edita(p->js, 1, f, key, utf8, mods, 0);
         } else if (f && (key == 13 || key == 10 || key == ' ')) {
             int chk = f->tag == WT_INPUT && wd_attr(f, "type") && (wu_strieq(wd_attr(f, "type"), "checkbox") || wu_strieq(wd_attr(f, "type"), "radio"));
-            if (f->tag == WT_A) { if (key != ' ') { activate_node(p, f, 0, 0); done = 1; } }
-            else if (chk) { if (key == ' ') { activate_node(p, f, 0, 0); } done = 1; }
-            else { activate_node(p, f, 0, 0); done = 1; }
-        } else if (f && f->tag == WT_SELECT && (key == 16 || key == 14)) {
+            if (f->tag == WT_A) { if (key != ' ') { clic_en(p, f); done = 1; } }
+            else if (chk) { if (key == ' ') clic_en(p, f); else { struct wnode *fo = enclosing_form(f); if (fo) do_submit(p, fo, default_button(fo)); } done = 1; }
+            else if (f->tag == WT_SELECT && wl_es_lista(f)) done = lista_tecla(p, f, key, mods);
+            else if (f->tag == WT_BUTTON || f->tag == WT_INPUT || f->tag == WT_SELECT || f->tag == WT_SUMMARY) { clic_en(p, f); done = 1; }
+        } else if (f && f->tag == WT_SELECT && wl_es_lista(f)) done = lista_tecla(p, f, key, mods);
+        else if (f && f->tag == WT_INPUT && es_tipo_de(f, "range")) done = rango_tecla(p, f, key);
+        else if (f && f->tag == WT_INPUT && es_tipo_de(f, "radio") && (key == 16 || key == 14 || key == 2 || key == 6)) done = radio_tecla(p, f, key == 14 || key == 6 ? 1 : -1);
+        else if (f && f->tag == WT_SELECT && (key == 16 || key == 14)) {
             int cnt = wl_select_count(f), cur = wl_select_index(f), t = cur + (key == 14 ? 1 : -1); if (t >= 0 && t < cnt) wp_select_choose(p, f, t); done = 1;
         }
         if (!done) {
@@ -3575,9 +3655,10 @@ static int sel_campo(struct wpage *p, int kind, int px, int py)
     if (kind == WSEL_EXTEND && p->fdrag && p->fdrag == f) {
         int c = caret_from_click(p, f, px, py);
         if (c == f->sel) return 1;
-        f->sel = c; caret_reset(p); return 1;
+        f->sel = c; wl_campo_ve(f); caret_reset(p); return 1;
     }
     if (!f || !is_text_ctl(f)) return 0;
+    if (wl_tipo_fecha(f)) return campo_bajo(p, f, px, py) || kind == WSEL_ALL;
     const char *t = wl_ctl_text(f); int len = (int)wu_strlen(t);
     if (kind == WSEL_ALL) { f->sel_anc = 1; f->sel = len; if (!len) f->sel_anc = 0; caret_reset(p); return 1; }
     if (!campo_bajo(p, f, px, py)) return 0;

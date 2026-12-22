@@ -132,7 +132,8 @@ struct wd_canvas_hooks wd_canvas;   /* SOMA_526_CANVAS */
 int (*wd_archivo)(const struct wnode *n, int i, const char **nombre, uint32_t *tam, const char **tipo);   /* SOMA_823_SUBIR */
 void (*wd_al_liberar)(struct wdoc *d);   /* SOMA_830_BUSCAR: quien guarde punteros a nodos de un documento se entera de que se va */
 static void id_cache_vacia(void);
-void wd_free(struct wdoc *d) { if (!d) return; if (wd_canvas.doc_free) wd_canvas.doc_free(d); if (wd_al_liberar) wd_al_liberar(d); wa_free_all(&d->ar); kfree(d); id_cache_vacia(); }
+static void rango_olvida(const struct wrango *r);
+void wd_free(struct wdoc *d) { if (!d) return; rango_olvida(&d->rsel); if (wd_canvas.doc_free) wd_canvas.doc_free(d); if (wd_al_liberar) wd_al_liberar(d); wa_free_all(&d->ar); kfree(d); id_cache_vacia(); }
 
 static struct wnode *new_node(struct wdoc *d, int type)
 {
@@ -183,6 +184,7 @@ int wd_rango_mete(struct wrango *r)
     s_rg[s_nrg++] = r; return 1;
 }
 void wd_rangos_poda(int (*vivo)(void *ud, void *r), void *ud) { int w = 0; for (int i = 0; i < s_nrg; i++) if (vivo(ud, s_rg[i])) s_rg[w++] = s_rg[i]; s_nrg = w; }
+static void rango_olvida(const struct wrango *r) { int w = 0; for (int i = 0; i < s_nrg; i++) if (s_rg[i] != r) s_rg[w++] = s_rg[i]; s_nrg = w; }   /* SOMA_972 */
 void wd_rsel_viva(struct wdoc *d) { d->rsel.d = d; if (!d->rsel_lista && wd_rango_mete(&d->rsel)) d->rsel_lista = 1; }
 uint32_t wd_indice(const struct wnode *n) { uint32_t i = 0; for (const struct wnode *k = n->prev; k; k = k->prev) i++; return i; }
 int wd_cmp_pos(const struct wnode *a, uint32_t ao, const struct wnode *b, uint32_t bo)
@@ -813,4 +815,29 @@ struct wnode *wd_doc_nuevo(struct wdoc *d, const char *t, uint32_t len, int xml)
     wd_parse(o, t ? t : "", len);
     d->ar = o->ar; d->nodes = o->nodes; d->next_uid = o->next_uid; kfree(o);
     return r;
+}
+
+/* ------------------------------------------------------------ SOMA_972_CONTROLES */
+void wd_foco(struct wdoc *d, struct wnode *n)
+{
+    struct wnode *v = d->focus; if (v) v->flags &= (uint16_t)~WNF_FOCUS;
+    for (struct wnode *a = v; a; a = a->parent) a->f2 &= (uint16_t)~(F2_FOCO_D | F2_FOCO_V);
+    d->focus = n; if (n) n->flags |= WNF_FOCUS;
+    for (struct wnode *a = n; a; a = a->parent) a->f2 |= F2_FOCO_D;
+}
+const char *wd_aviso(const struct wdoc *d, const struct wnode *n) { if (n->f2 & F2_MALO) for (const struct waviso *a = d->avisos; a; a = a->next) if (a->n == n) return a->txt ? a->txt : ""; return ""; }
+void wd_aviso_pon(struct wdoc *d, struct wnode *n, const char *txt)
+{
+    struct waviso *a = d->avisos; while (a && a->n != n) a = a->next;
+    if (!txt || !*txt) { n->f2 &= (uint16_t)~F2_MALO; return; }
+    if (a && a->txt && wu_streq(a->txt, txt)) { n->f2 |= F2_MALO; return; }
+    if (!a) { a = (struct waviso *)wa_alloc(&d->ar, sizeof *a); if (!a) return; a->n = n; a->next = d->avisos; d->avisos = a; }
+    a->txt = wa_strndup(&d->ar, txt, wu_strlen(txt)); n->f2 |= F2_MALO;
+}
+struct wnode *wd_formulario(struct wnode *n)
+{
+    const char *f = n && n->type == WN_ELEM ? wd_attr(n, "form") : 0;
+    if (f && *f) { struct wnode *r = n; while (r->parent) r = r->parent; struct wnode *q = wd_by_id(r, f); return q && q->tag == WT_FORM ? q : 0; }
+    for (; n; n = n->parent) if (n->type == WN_ELEM && n->tag == WT_FORM) return n;
+    return 0;
 }

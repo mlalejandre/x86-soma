@@ -121,10 +121,13 @@ static int edisp(const struct wnode *n)
     if (is_float(s) || is_abs(s)) { if (d == D_INLINE || d == D_INLINE_BLOCK) d = D_BLOCK; else if (d == D_INLINE_FLEX) d = D_FLEX; else if (d == D_INLINE_TABLE) d = D_TABLE; else if (d == D_INLINE_GRID) d = D_GRID; }
     return d;
 }
+/* SOMA_972 (web_campo.inc) */
+struct cmp_lin; static const struct cmp_lin *campo_lineas(const struct wnode *n, const char *t, int cw); static int campo_filas(const struct wnode *n, const char *t, int cw);
+static int campo_alto(const struct wbox *b); static int lista_alto(const struct wbox *b); static void lista_mide(struct wnode *n, const struct wstyle *s, int *w, int *h); static int fecha_ancho(int tipo, const struct wstyle *s);
 static int is_replaced(const struct wnode *n)
 {
     switch (n->tag) {
-    case WT_IMG: case WT_SELECT: case WT_TEXTAREA: case WT_IFRAME: case WT_EMBED: case WT_VIDEO: case WT_AUDIO: case WT_CANVAS: case WT_SVG: case WT_OBJECT: return 1;
+    case WT_IMG: case WT_SELECT: case WT_TEXTAREA: case WT_IFRAME: case WT_EMBED: case WT_VIDEO: case WT_AUDIO: case WT_CANVAS: case WT_SVG: case WT_OBJECT: case WT_PROGRESS: case WT_METER: return 1;
     case WT_INPUT: { const char *t = wd_attr(n, "type"); return !(t && wu_strieq(t, "hidden")); }
     default: return 0;
     }
@@ -272,12 +275,29 @@ static struct wnode *pse_of(const struct wnode *n, int k)
     struct wnode *p = n->st->pse[k];
     return p && p->st && p->st->display != D_NONE ? p : 0;
 }
+/* SOMA_972: la marca de una lista por dentro (list-style-position: inside, y el triangulo de <summary>) es texto de la primera linea */
+static void roman_str(int n, char *o, int upper);
+static uint32_t marca_num(const struct wstyle *s, int n, char *t)
+{
+    if (s->list_style == LS_ALPHA || s->list_style == LS_UALPHA) { char q[12]; int k = 0; uint32_t o = 0; for (int v = n > 0 ? n : 1; v > 0 && k < 10; v = (v - 1) / 26) q[k++] = (char)((s->list_style == LS_ALPHA ? 'a' : 'A') + (v - 1) % 26); while (k > 0) t[o++] = q[--k]; t[o] = 0; return o; }
+    if (s->list_style == LS_ROMAN || s->list_style == LS_UROMAN) { roman_str(n, t, s->list_style == LS_UROMAN); return wu_strlen(t); }
+    uint32_t o = 0; if (s->list_style == LS_DZ && n >= 0 && n < 10) t[o++] = '0';
+    o += (uint32_t)wu_itoa(n, t + o); t[o] = 0; return o;
+}
+static void marca_dentro(struct wcont *C, struct wnode *n)
+{
+    const struct wstyle *s = n->st; char t[48]; if (s->list_style == LS_NONE) return;
+    const char *f = s->list_style == LS_DISC ? "\342\200\242 " : s->list_style == LS_CIRCLE ? "\342\227\246 " : s->list_style == LS_SQUARE ? "\342\226\252 " : s->list_style == LS_CIERRA ? "\342\226\270 " : s->list_style == LS_ABRE ? "\342\226\276 " : 0;
+    if (!f) { int k = 1; const char *v = wd_attr(n, "value"); if (v) k = wu_atoi(v); else { for (const struct wnode *q = n->prev; q; q = q->prev) if (q->type == WN_ELEM && q->tag == WT_LI) k++; const char *z = n->parent ? wd_attr(n->parent, "start") : 0; if (z) k += wu_atoi(z) - 1; } uint32_t l = marca_num(s, k, t); t[l++] = '.'; t[l++] = ' '; t[l] = 0; f = t; }
+    struct wii it; memset(&it, 0, sizeof it); it.type = II_TEXT; it.st = s; it.txt = wa_strndup(&C->B->L->ar, f, wu_strlen(f)); it.len = wu_strlen(f); if (it.txt) ia_push(&C->run, &it);
+}
 static void emit_children(struct wcont *C, struct wnode *n, struct wnode *link)
 {
     struct wbld *B = C->B;
     if (B->depth > MAXD || web_stack_left() < 6000) return;
     B->depth++;
     struct wnode *pb = pse_of(n, 0), *pa = pse_of(n, 1);
+    if (n->type == WN_ELEM && n->st && n->st->list_inside && n == C->host && edisp(n) == D_LIST_ITEM && !C->run.n && !C->b->first) marca_dentro(C, n);
     if (pb) emit_node(C, pb, link);
     if (n->type == WN_ELEM && n->shadow && !wl181_off()) {   /* SOMA_188: shadow DOM: se dibuja el arbol sombra */
         for (struct wnode *c = n->shadow->first; c; c = c->next) emit_node(C, c, link);
@@ -286,7 +306,8 @@ static void emit_children(struct wcont *C, struct wnode *n, struct wnode *link)
         for (struct wnode *c = h->first; c; c = c->next) if (slot_takes(c, nm)) { emit_node(C, c, link); any = 1; }
         if (!any) for (struct wnode *c = n->first; c; c = c->next) emit_node(C, c, link);
     } else
-    for (struct wnode *c = n->first; c; c = c->next) emit_node(C, c, link);
+    { int cerr = n->tag == WT_DETAILS && !wd_attr(n, "open");             /* SOMA_972: un <details> cerrado solo ensena su <summary> */
+      for (struct wnode *c = n->first; c; c = c->next) { if (cerr && !(c->type == WN_ELEM && c->tag == WT_SUMMARY)) continue; emit_node(C, c, link); if (cerr) break; } }
     if (pa) emit_node(C, pa, link);
     B->depth--;
 }
@@ -444,7 +465,8 @@ static struct wbox *build_elem(struct wbld *B, struct wnode *n, struct wbox *par
         case WT_IMG: b->ctl = CTL_IMG; break;
         case WT_SVG: b->ctl = CTL_IMG; break;       /* SOMA_PARCHE_028_UI: <svg> en linea, rasterizado por la pasarela */
         case WT_CANVAS: b->ctl = CTL_CANVAS; break;  /* SOMA_526_CANVAS */
-        case WT_SELECT: b->ctl = CTL_SELECT; break;
+        case WT_SELECT: b->ctl = wl_es_lista(n) ? CTL_LISTA : CTL_SELECT; break;
+        case WT_PROGRESS: case WT_METER: b->ctl = CTL_BARRA; break;
         case WT_TEXTAREA: b->ctl = CTL_TEXTAREA; break;
         case WT_INPUT: {
             const char *t = wd_attr(n, "type"); b->ctl = CTL_TEXT;
@@ -453,6 +475,7 @@ static struct wbox *build_elem(struct wbld *B, struct wnode *n, struct wbox *par
                 else if (wu_strieq(t, "submit") || wu_strieq(t, "button") || wu_strieq(t, "reset")) b->ctl = CTL_BTN_INPUT;
                 else if (wu_strieq(t, "image")) b->ctl = CTL_IMG; else if (wu_strieq(t, "range")) b->ctl = CTL_RANGE;
                 else if (wu_strieq(t, "color")) b->ctl = CTL_COLOR; else if (wu_strieq(t, "file")) b->ctl = CTL_FILE;
+                else if (wl_tipo_fecha(n)) b->ctl = CTL_FECHA;
             }
             break; }
         default: b->ctl = CTL_PLACEHOLDER; break;
@@ -623,7 +646,10 @@ static void repl_size(struct wlay *L, struct wbox *b, int cbw, int cbh, int *pw,
         /* SOMA_188: como Chrome (LayoutTextControlSingleLine): size x ancho medio + (ancho maximo - ancho medio), medido con Liberation Sans */
         if (s->mono) nw = ((c - 1) * px * 602 + px * 1700 + 500) / 1000; else nw = ((c - 1) * px * 574 + px * 2190 + 500) / 1000;
         nh = lh; break; }
-    case CTL_CHECK: case CTL_RADIO: nw = 13; nh = 13; break;
+    case CTL_CHECK: case CTL_RADIO: nw = nh = s->sin_ap ? 0 : 13; break;
+    case CTL_LISTA: lista_mide(n, s, &nw, &nh); break;
+    case CTL_FECHA: nw = fecha_ancho(wl_tipo_fecha(n), s); nh = lh + 2; break;
+    case CTL_BARRA: nw = n->tag == WT_PROGRESS ? px * 10 : px * 5; nh = px; break;
     case CTL_BTN_INPUT: { const char *t = wl_ctl_text(n); nw = textw(s, t, wu_strlen(t)); nh = lh; break; }
     case CTL_RANGE: nw = 129; nh = 16; break;
     case CTL_COLOR: nw = 38; nh = 15; break;
@@ -636,7 +662,9 @@ static void repl_size(struct wlay *L, struct wbox *b, int cbw, int cbh, int *pw,
     case CTL_TEXTAREA: {
         const char *cs = wd_attr(n, "cols"), *rs = wd_attr(n, "rows"); int cols = cs ? wclamp(wu_atoi(cs), 1, 300) : 20, rows = rs ? wclamp(wu_atoi(rs), 1, 100) : 2;
         if (wl181_off()) { nw = cols * ((wf_cp_adv64('0', px, fontfl(s)) * 87 / 100 + 32) >> 6); nh = rows * lh; break; }
-        nw = cols * (s->mono ? (px * 602 + 500) / 1000 : (px * 574 + 500) / 1000) + 15; nh = rows * lh; break; }   /* SOMA_188: cols x ancho medio (entero) + barra de 15px (como Chrome) */
+        nw = cols * (s->mono ? (px * 602 + 500) / 1000 : (px * 574 + 500) / 1000) + 15; nh = rows * lh;
+        if (s->campo_auto) { const char *t = wl_ctl_text(n); if (!*t && wd_attr(n, "placeholder")) t = wd_attr(n, "placeholder"); int k = campo_filas(n, t, wmax(8, w >= 0 ? w : cbw > 0 ? cbw - b->pl - b->pr - b->bl - b->br : nw)); nh = wmax(1, rs ? wmax(rows, k) : k) * lh; }
+        break; }   /* SOMA_188: cols x ancho medio (entero) + barra de 15px (como Chrome) */
     default:
         nw = (n->tag == WT_AUDIO) ? 300 : 300; nh = (n->tag == WT_AUDIO) ? 32 : 150;
         if (n->tag == WT_EMBED || n->tag == WT_OBJECT) { nw = 0; nh = 0; }
@@ -2078,7 +2106,7 @@ static void roman_str(int n, char *o, int upper)
 }
 static void paint_marker(struct wpt *P, struct wbox *b, int x, int y, int alpha)
 {
-    const struct wstyle *s = b->st; if (s->list_style == LS_NONE) return;
+    const struct wstyle *s = b->st; if (s->list_style == LS_NONE || s->list_inside) return;
     int px = s->font_px, fb = first_baseline(b, 0); if (fb < 0) fb = b->pt + b->bt + asc_de(s);
     int base = y + fb; uint32_t col = mul_alpha(s->color, alpha);
     int right = x - px / 3 - 2; if (s->list_inside) right = x + b->bl + b->pl - 2;
@@ -2090,9 +2118,8 @@ static void paint_marker(struct wpt *P, struct wbox *b, int x, int y, int alpha)
         return;
     }
     char t[40]; int n = b->list_n;
-    if (s->list_style == LS_DECIMAL) wu_itoa(n, t);
-    else if (s->list_style == LS_ALPHA || s->list_style == LS_UALPHA) { int a = n > 0 ? (n - 1) % 26 : 0; t[0] = (char)((s->list_style == LS_ALPHA ? 'a' : 'A') + a); t[1] = 0; }
-    else roman_str(n, t, 0);
+    if (s->list_style == LS_CIERRA || s->list_style == LS_ABRE) { const char *f = s->list_style == LS_ABRE ? "\342\226\276" : "\342\226\270"; wf_draw(right - textw(s, f, 3), base, f, 3, px, s->color & 0xFFFFFF, fontfl(s), alpha); return; }
+    (void)marca_num(s, n, t);
     int len = wu_strlen(t); t[len++] = '.'; t[len] = 0;
     int w = textw(s, t, len); wf_draw(right - w, base, t, len, px, s->color & 0xFFFFFF, fontfl(s), alpha);
 }
@@ -2104,6 +2131,7 @@ static uint32_t parse_hex_attr(const char *v)
 }
 static void line_h(struct wpt *P, int x0, int x1, int y, uint32_t c) { fillr(P, x0, y, x1 - x0, 1, c); }
 
+#include "web_campo.inc"   /* SOMA_972_CONTROLES */
 static void paint_ctl(struct wpt *P, struct wbox *b, int x, int y, int alpha)
 {
     const struct wstyle *s = b->st; struct wnode *n = b->node; struct wlay *L = P->L;
@@ -2173,29 +2201,10 @@ static void paint_ctl(struct wpt *P, struct wbox *b, int x, int y, int alpha)
             }
         }
         if (b->ctl == CTL_TEXTAREA) {
-            int lh = wc_line_px(s), line = 0; uint32_t ls = 0;
-            if (fs_on) {                                         /* SOMA_819_CAMPOS: linea a linea */
-                int ln2 = 0; uint32_t l0 = 0;
-                for (uint32_t i = 0; i <= tl; i++) {
-                    if (i == tl || t[i] == '\n') {
-                        int a2 = fs_a > (int)l0 ? fs_a : (int)l0, b2 = fs_b < (int)i ? fs_b : (int)i;
-                        int fin = fs_b > (int)i && i < tl;          /* la seleccion sigue en la linea de abajo: el salto se ve */
-                        if (b2 > a2 || (fin && a2 <= (int)i)) {
-                            int xa = textw(s, t + l0, (uint32_t)(a2 - (int)l0)), xb = b2 > a2 ? textw(s, t + l0, (uint32_t)(b2 - (int)l0)) : xa;
-                            if (fin) xb += wmax(4, px / 3);
-                            fillr(&Q, cx_ + xa, cy_ + ln2 * lh, xb - xa, lh, SEL_FONDO_CAMPO);
-                        }
-                        ln2++; l0 = i + 1; if (ln2 * lh > ch + lh) break;
-                    }
-                }
-            }
-            for (uint32_t i = 0; i <= tl; i++) {
-                if (i == tl || t[i] == '\n') { if (i > ls) wf_draw(cx_, cy_ + line * lh + asc, t + ls, i - ls, px, tc & 0xFFFFFF, fl, tal); line++; ls = i + 1; if (line * lh > ch + lh) break; }
-            }
-            if (is_focus && L->caret_on) { int cur = n->sel < 0 ? 0 : (n->sel > (int)tl ? (int)tl : n->sel); int ln = 0; uint32_t st0 = 0; for (int i = 0; i < cur; i++) if (t[i] == '\n') { ln++; st0 = i + 1; } int cxp = textw(s, t + st0, cur - st0); fillr(&Q, cx_ + cxp, cy_ + ln * lh + 1, 1, lh - 2, col); }
+            pinta_area(P, b, cx_, cy_, cw, ch, t, tl, fs_on ? fs_a : 0, fs_on ? fs_b : 0, showph, tc, fl, tal, col);
         } else {
             int cur = n->sel < 0 ? 0 : (n->sel > (int)tl ? (int)tl : n->sel); if (showph) cur = 0;
-            int carx = textw(s, t, cur), off = carx > cw - 3 ? carx - cw + 3 : 0;
+            int carx = textw(s, t, cur), off = showph ? 0 : n->scy; if (is_focus && !showph && (carx - off > cw || carx < off)) off = wmax(0, carx - cw + 3);
             int ty = cy_ + (ch - (asc + dsc)) / 2 + asc;
             if (fs_on) {                                         /* SOMA_819_CAMPOS */
                 int xa = textw(s, t, (uint32_t)fs_a), xb = textw(s, t, (uint32_t)fs_b);
@@ -2207,16 +2216,10 @@ static void paint_ctl(struct wpt *P, struct wbox *b, int x, int y, int alpha)
         if (pw) kfree(pw);
         clip_apply(P);
         break; }
-    case CTL_CHECK: case CTL_RADIO: {
-        int checked = (n->flags & WNF_CHECKED) != 0, rad = b->ctl == CTL_RADIO;
-        uint32_t bc = disabled ? 0xFFBBBBBBu : 0xFF767676u;
-        rrect(P, cx_, cy_, 13, 13, rad ? 6 : 2, mul_alpha(checked ? 0xFF2563EBu : bc, alpha));
-        rrect(P, cx_ + 1, cy_ + 1, 11, 11, rad ? 5 : 1, mul_alpha(checked ? 0xFF2563EBu : 0xFFFFFFFFu, alpha));
-        if (checked) {
-            if (rad) rrect(P, cx_ + 4, cy_ + 4, 5, 5, 2, mul_alpha(0xFFFFFFFFu, alpha));
-            else { for (int i = 0; i < 3; i++) { fillr(P, cx_ + 3 + i, cy_ + 6 + i, 2, 2, mul_alpha(0xFFFFFFFFu, alpha)); } for (int i = 0; i < 5; i++) fillr(P, cx_ + 5 + i, cy_ + 8 - i, 2, 2, mul_alpha(0xFFFFFFFFu, alpha)); }
-        }
-        break; }
+    case CTL_CHECK: case CTL_RADIO: if (!s->sin_ap) pinta_casilla(P, b, cx_, cy_, cw, ch, b->ctl == CTL_RADIO, disabled, alpha); break;   /* SOMA_972 (web_campo.inc) */
+    case CTL_LISTA: pinta_lista(P, b, cx_, cy_, cw, ch, alpha); break;
+    case CTL_FECHA: pinta_fecha(P, b, cx_, cy_, cw, ch, wl_tipo_fecha(n), col, alpha); break;
+    case CTL_BARRA: pinta_barra(P, b, x, y, alpha); break;
     case CTL_BTN_INPUT: {
         const char *t = wl_ctl_text(n); int tl = wu_strlen(t), tw_ = textw(s, t, tl);
         wf_draw(cx_ + (cw - tw_) / 2, cy_ + (ch - (asc + dsc)) / 2 + asc, t, tl, px, col & 0xFFFFFF, fl, alpha); break; }
@@ -2226,15 +2229,9 @@ static void paint_ctl(struct wpt *P, struct wbox *b, int x, int y, int alpha)
         struct wpt Q = *P; clip_isect(&Q, cx_, cy_, cw - 14 + sx0 / 2, ch);
         wf_draw(cx_ + sx0, cy_ + (ch - (asc + dsc)) / 2 + asc, t, tl, px, col & 0xFFFFFF, fl, alpha);
         clip_apply(P);
-        int ax = cx_ + cw - 12, ay = cy_ + ch / 2 - 2;
-        for (int i = 0; i < 4; i++) fillr(P, ax + i, ay + i, 9 - 2 * i, 1, col);
+        if (!s->sin_ap) { int ax = cx_ + cw - 11, ay = cy_ + ch / 2 - 2; for (int i = 0; i < 4; i++) { fillr(P, ax + i, ay + i, 2, 1, col); fillr(P, ax + 7 - i, ay + i, 2, 1, col); } }
         break; }
-    case CTL_RANGE: {
-        const char *mn = wd_attr(n, "min"), *mx = wd_attr(n, "max"); int lo = mn ? wu_atoi(mn) : 0, hi = mx ? wu_atoi(mx) : 100; const char *v = n->value ? n->value : wd_attr(n, "value");
-        int val = v ? wu_atoi(v) : (lo + hi) / 2; if (hi <= lo) hi = lo + 1;
-        int kx = cx_ + 6 + (cw - 12) * wclamp(val - lo, 0, hi - lo) / (hi - lo);
-        rrect(P, cx_, cy_ + ch / 2 - 2, cw, 4, 2, mul_alpha(0xFFC8CCD2u, alpha)); rrect(P, cx_, cy_ + ch / 2 - 2, kx - cx_, 4, 2, mul_alpha(0xFF2563EBu, alpha));
-        rrect(P, kx - 6, cy_ + ch / 2 - 6, 12, 12, 6, mul_alpha(0xFF2563EBu, alpha)); break; }
+    case CTL_RANGE: if (!s->sin_ap) pinta_rango(P, b, cx_, cy_, cw, ch, disabled, alpha); break;
     case CTL_COLOR: { const char *v = n->value ? n->value : wd_attr(n, "value"); rrect(P, cx_, cy_, cw, ch, 2, mul_alpha(parse_hex_attr(v), alpha)); break; }
     case CTL_FILE: {
         /* SOMA_823_SUBIR: en espanol, como Chrome en espanol, y con lo elegido */
@@ -2337,6 +2334,7 @@ static void paint_text_lines(struct wpt *P, struct wbox *b, int x, int y, int al
 static int box_scroll_max(const struct wbox *b)
 {
     const struct wstyle *s = b->st;
+    if (s && b->kind == BK_REPL && b->node && !wl181_off()) { int m = b->ctl == CTL_TEXTAREA ? campo_alto(b) - b->cont_h : b->ctl == CTL_LISTA ? lista_alto(b) - b->cont_h : 0; return m > 0 ? m : 0; }   /* SOMA_972 */
     if (!s || (b->flags & BF_ANON) || b->kind == BK_REPL || s->overflow_y == 0 || b->node == 0 || wl181_off()) return 0;
     int m = b->sch - b->cont_h; return m > 0 ? m : 0;
 }
@@ -2583,7 +2581,7 @@ int wl_inner_scroll(struct wlay *L, int px, int py, int dy)
     struct wbox *b = bx; if (!b && n && (n->flags & WNF_INDOC)) { struct wnode *e = n; while (e && !e->box) e = e->parent; b = e ? e->box : 0; }   /* SOMA_188: solo nodos del documento */
     for (int guard = 0; b && guard < 200; guard++) {
         int m = box_scroll_max(b);
-        if (m > 0 && b->st->overflow_y == 2 && b->node) {
+        if (m > 0 && (b->st->overflow_y == 2 || b->kind == BK_REPL) && b->node) {
             int cur = box_scroll(b), nv = cur + dy; if (nv < 0) nv = 0; if (nv > m) nv = m;
             if (nv != cur) { b->node->scy = nv; L->inner_gen++; wd_rodo(L->d, b->node); return 1; }
         }
@@ -2600,7 +2598,7 @@ int wl_scan_flags(struct wlay *L)
     if (!L || !L->d || !L->d->root) return 0;
     for (struct wnode *n = L->d->root; n && f != 3;) {
         if (n->st && (n->st->position == P_FIXED || n->st->position == P_STICKY)) f |= 1;
-        if ((n->flags & WNF_INDOC) && n->box && n->st && n->st->overflow_y == 2 && box_scroll_max(n->box) > 0) f |= 2;
+        if ((n->flags & WNF_INDOC) && n->box && n->st && (n->st->overflow_y == 2 || n->tag == WT_TEXTAREA || n->tag == WT_SELECT) && box_scroll_max(n->box) > 0) f |= 2;
         if (n->first) { n = n->first; continue; }
         while (n && !n->next) n = n->parent;
         if (n) n = n->next;
@@ -3126,7 +3124,7 @@ int wl_caja(struct wlay *L, struct wnode *n, int sx, int sy, struct wlcaja *c)
     if (e == n) {
         c->bl = b->bl; c->bt = b->bt; c->br = b->br; c->bb = b->bb; c->pl = b->pl; c->pt = b->pt; c->pr = b->pr; c->pb = b->pb;
         c->cw = w - b->bl - b->br; c->ch = h - b->bt - b->bb; if (c->cw < 0) c->cw = 0; if (c->ch < 0) c->ch = 0;
-        int nat = b->sch + b->pt + b->pb; c->sw = c->cw; c->sh = nat > c->ch && b->sch > b->cont_h ? nat : c->ch;
+        int nat = b->sch + b->pt + b->pb; if (b->kind == BK_REPL && b->ctl == CTL_TEXTAREA) { nat = campo_alto(b) + b->pt + b->pb; c->sh = nat > c->ch ? nat : c->ch; c->sw = c->cw; } else { c->sw = c->cw; c->sh = nat > c->ch && b->sch > b->cont_h ? nat : c->ch; }
     }
     int lx = c->x, ly = c->y;                                          /* offsetLeft y offsetTop no cuentan las transformaciones */
     /* SOMA_963_TRANSFORMA: el propio elemento y sus antepasados girados o escalados */

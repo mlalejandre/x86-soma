@@ -540,7 +540,7 @@ const char WEB_PRELUDE[] =
 "  g.location = {};\n"
 "  locAcc('href', function () { return g.__url(); }, function (v) { g.__nav(g.__resolve(g.__url(), String(v)), 0); });\n"
 "  ['protocol', 'host', 'hostname', 'port', 'pathname', 'search', 'hash', 'origin'].forEach(function (k) {\n"
-"    locAcc(k, function () { return curUrl()[k]; }, k === 'origin' ? function () {} : function (v) { var u = curUrl(); u[k] = v; g.__nav(u.href, 0); });\n"
+"    locAcc(k, function () { return curUrl()[k]; }, k === 'origin' ? function () {} : function (v) { var u = curUrl(), a = u.href; u[k] = v; if (k == 'hash') { if (u.href == a) return; g.__nav(u.href + (u._hash ? '' : '#'), 0); return; } g.__nav(u.href, 0); });   /* SOMA_972: quitar el # no recarga la pagina */\n"
 "  });\n"
 "  defs(g.location, {\n"
 "    assign: function (u) { g.__nav(g.__resolve(g.__url(), String(u)), 0); }, replace: function (u) { g.__nav(g.__resolve(g.__url(), String(u)), 1); },\n"

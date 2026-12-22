@@ -570,6 +570,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **971** lo que un navegador actual ofrece y no es de otra parte va en `src/apps/web_js_apis.js`, y solo si funciona (no se
   anuncia WebGL, WebRTC ni audio). Las listas del DOM (`children`, `getElementsBy...`) son `JC_ARGS` con `flag 4`: antes de
   mirar `el[]` hay que llamar a `LISTA_AL_DIA`. Todo cambio del árbol o de un atributo sube `wd_gen`  <!-- SOMA_971_COMPAT -->
+- **972** la validez de un campo se calcula en un solo sitio (`wf_validez`, `src/apps/web_valida.inc`): la usan el script, el
+  CSS (`:invalid`) y el envío. Los estados nuevos de un nodo van en `f2` (`F2_*`), porque `flags` está llena. Quien cambie lo
+  escrito o elegido en un campo llama a `campo_cambia`; quien cambie el foco, a `wd_foco`  <!-- SOMA_972_CONTROLES -->
 - **964** lo que cambia con el tiempo lo lleva `web_anim.inc` (reloj, tramos y avisos) y lo mezcla `web_mueve.inc` (grupos
   `AG_*`). Una propiedad CSS nueva que se pueda animar se añade en `ag_de`, `wc_mezcla` y `wc_difiere`.  <!--
   SOMA_964_ANIMACIONES -->

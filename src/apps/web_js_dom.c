@@ -15,6 +15,7 @@ const char *wc_get_inline(struct wnode *n, const char *prop, char *out, uint32_t
 #include "web_js_base.h"    /* SOMA_968 */
 #include "web_js_edita.h"   /* SOMA_969 */
 #include "web_js_raton.h"   /* SOMA_970 */
+#include "web_js_formas.h"   /* SOMA_972 */
 #include "web_js_apis.h"    /* SOMA_971 */
 #include "web_js_anima.h"   /* SOMA_964 */
 #include "web_js_red.h"     /* SOMA_960: generado desde web_js_red.js (tools/js_a_h.py) */
@@ -147,6 +148,7 @@ static void collect_tag(struct wnode *root, const char *tag, int all, struct wno
 static void collect_class(struct wnode *root, const char *list, struct wnode **out, int *n, int max);
 static void collect_name(struct wnode *root, const char *nm, struct wnode **out, int *n, int max);
 static void collect_controls(struct wnode *root, struct wnode **out, int *n, int max);
+static void controles_de(struct wnode *f, struct wnode **out, int *n, int max); static int op_elegida(const struct wnode *sel, const struct wnode *o);
 static int sel_index(struct wnode *n);
 static void lista_rehace(struct jrt *rt, jobj *a)
 {
@@ -158,9 +160,9 @@ static void lista_rehace(struct jrt *rt, jobj *a)
     case HK_L_TAG: collect_tag(n, q, wu_streq(q, "*"), b, &c, cap); break;
     case HK_L_CLASE: collect_class(n, q, b, &c, cap); break;
     case HK_L_NOMBRE: collect_name(n, q, b, &c, cap); break;
-    case HK_L_CONTROLES: collect_controls(n, b, &c, cap); break;
+    case HK_L_CONTROLES: controles_de(n, b, &c, cap); break;
     case HK_L_OPCIONES: opt_collect(n, b, &c, cap); break;
-    case HK_L_ELEGIDAS: { opt_collect(n, b, &c, cap); int si = sel_index(n); if (si >= 0 && si < c) { b[0] = b[si]; c = 1; } else c = 0; break; }
+    case HK_L_ELEGIDAS: { opt_collect(n, b, &c, cap); int q = 0, si = wd_attr(n, "multiple") ? -1 : sel_index(n); for (int i = 0; i < c; i++) if (si < 0 ? op_elegida(n, b[i]) == 1 : i == si) b[q++] = b[i]; c = q; break; }
     default: break;
     }
     a->alen = 0; for (int i = 0; i < c; i++) js_arr_push(rt, a, W(rt, b[i]));
@@ -454,16 +456,29 @@ static void opt_collect(struct wnode *n, struct wnode **o, int *c, int max)
 {
     for (struct wnode *k = n->first; k && *c < max; k = k->next) { if (k->tag == WT_OPTION) o[(*c)++] = k; else if (k->tag == WT_OPTGROUP) opt_collect(k, o, c, max); }
 }
+static int op_elegida(const struct wnode *sel, const struct wnode *o) { return wd_attr(sel, "multiple") ? ((o->flags & WNF_EDITED) ? (o->flags & WNF_CHECKED) != 0 : wd_attr(o, "selected") != 0) : -1; }   /* SOMA_972: en una multiple cada opcion lleva lo suyo */
+static void op_elige(struct wnode *o, int si) { o->flags = (uint16_t)((o->flags & ~WNF_CHECKED) | WNF_EDITED | (si ? WNF_CHECKED : 0)); }
 static int sel_index(struct wnode *n)
 {
     struct wnode *o[1024]; int c = 0; opt_collect(n, o, &c, 1024);
+    if (wd_attr(n, "multiple")) { for (int i = 0; i < c; i++) if (op_elegida(n, o[i])) return i; return -1; }
     if (n->flags & WNF_EDITED) return n->sel < c ? n->sel : (c ? 0 : -1);
-    for (int i = 0; i < c; i++) if (wd_attr(o[i], "selected")) return i;
-    return c ? 0 : -1;
+    for (int i = c - 1; i >= 0; i--) if (wd_attr(o[i], "selected")) return i;
+    const char *z = wd_attr(n, "size"); if (z && wu_atoi(z) > 1) return -1;
+    for (int i = 0; i < c; i++) if (!wd_attr(o[i], "disabled")) return i;
+    return -1;
 }
 static jv opt_text(struct jrt *rt, struct wnode *o) { struct wb b = {0}; wd_text_content(o, &b); jv r = Sn(rt, b.p ? b.p : "", b.len); wb_free(&b); return r; }
 static jv opt_value(struct jrt *rt, struct wnode *o) { const char *v = wd_attr(o, "value"); return v ? S(rt, v) : opt_text(rt, o); }
-static struct wnode *form_of(struct wnode *n) { for (struct wnode *p = n->parent; p; p = p->parent) if (p->tag == WT_FORM) return p; return 0; }
+static struct wnode *form_of(struct wnode *n) { return n->tag == WT_FORM ? 0 : wd_formulario(n); }   /* SOMA_972: tambien form="id" */
+static void collect_controls(struct wnode *root, struct wnode **out, int *n, int max);
+static void controles_de(struct wnode *f, struct wnode **out, int *n, int max)   /* los de un formulario: tambien los de fuera con form="id" y sin los de dentro que son de otro */
+{
+    struct wnode *r = f; const char *id = wd_attr(f, "id"); if (f->tag == WT_FORM && id && *id) while (r->parent) r = r->parent;
+    collect_controls(r, out, n, max); if (f->tag != WT_FORM) return;
+    int c = 0; for (int i = 0; i < *n; i++) if (form_of(out[i]) == f) out[c++] = out[i];
+    *n = c;
+}
 static void collect_controls(struct wnode *root, struct wnode **out, int *n, int max)
 {
     for (struct wnode *c = root->first; c && *n < max; c = c->next) {
@@ -491,11 +506,39 @@ static void set_ctl_value(struct jrt *rt, struct wnode *n, jstr *s)
 {
     if (n->tag == WT_SELECT) {
         struct wnode *o[1024]; int c = 0; opt_collect(n, o, &c, 1024); n->sel = -1;
-        for (int i = 0; i < c; i++) { jv v = opt_value(rt, o[i]); if (v.u.s->len == s->len && !memcmp(v.u.s->d, s->d, s->len)) { n->sel = i; break; } }
+        for (int i = 0; i < c; i++) op_elige(o[i], 0);
+        for (int i = 0; i < c; i++) { jv v = opt_value(rt, o[i]); if (v.u.s->len == s->len && !memcmp(v.u.s->d, s->d, s->len)) { n->sel = i; op_elige(o[i], 1); break; } }
         n->flags |= WNF_EDITED; touch(rt); return;
     }
     if (n->tag == WT_OPTION) { wd_set_attr(DOC(rt), n, "value", dupn(rt, s->d, s->len)); return; }
-    n->value = dupn(rt, s->d, s->len); n->flags |= WNF_EDITED; touch(rt);
+    if (n->value && wu_strlen(n->value) == s->len && !memcmp(n->value, s->d, s->len)) { n->flags |= WNF_EDITED; return; }   /* lo mismo que habia: el cursor no se mueve */
+    n->value = dupn(rt, s->d, s->len); n->flags |= WNF_EDITED; n->sel = (int32_t)s->len; n->sel_anc = 0; touch(rt);
+}
+/* SOMA_972: la seleccion de un campo, para el script (en unidades UTF-16) */
+static int con_seleccion(const struct wnode *n)
+{
+    if (n->tag == WT_TEXTAREA) return 1;
+    if (n->tag != WT_INPUT) return 0;
+    const char *t = wd_attr(n, "type"); if (!t) return 1;
+    static const char *const NO[] = { "checkbox", "radio", "submit", "button", "reset", "image", "file", "range", "color", "hidden", "number", "email", "date", "time", "month", "week", "datetime-local", 0 };
+    for (int i = 0; NO[i]; i++) if (wu_strieq(t, NO[i])) return 0;
+    return 1;
+}
+static int a16(const char *v, int b) { return (int)js_u16len_n(v, (uint32_t)b); }
+static int de16(const char *v, int u) { int k = 0, i = 0; while (v[i] && k < u) { uint8_t c = (uint8_t)v[i]; k += c >= 0xF0 ? 2 : 1; i++; while (((uint8_t)v[i] & 0xC0) == 0x80) i++; } return i; }
+static void campo_sel(struct wnode *n, const char *v, int *a, int *b)
+{
+    int len = (int)wu_strlen(v), x = n->sel < 0 ? 0 : n->sel > len ? len : n->sel, y = n->sel_anc > 0 ? n->sel_anc - 1 : x; if (y > len) y = len;
+    *a = x < y ? x : y; *b = x < y ? y : x;
+}
+static void campo_sel_pon(struct jrt *rt, struct wnode *n, const char *v, int a, int b, int atras)   /* unidades UTF-16 */
+{
+    if (b < 0) b = 0;
+    if (a < 0) a = 0;
+    if (a > b) a = b;
+    int x = de16(v, a), y = de16(v, b); n->sel = atras ? x : y; n->sel_anc = x == y ? 0 : (atras ? y : x) + 1; n->flags |= WNF_EDITED;
+    if (!n->value && n->tag != WT_SELECT) n->value = dupn(rt, v, wu_strlen(v));
+    touch_on(rt, n);
 }
 static void set_checked(struct jrt *rt, struct wnode *n, int on)
 {
@@ -516,7 +559,7 @@ static void reset_form(struct wnode *f)
 {
     for (struct wnode *c = f->first; c; c = c->next) {
         if (c->type != WN_ELEM) continue;
-        c->value = 0; c->flags &= (uint16_t)~WNF_EDITED;
+        c->value = 0; c->sel_anc = 0; c->flags &= (uint16_t)~(c->tag == WT_OPTION ? WNF_EDITED | WNF_CHECKED : WNF_EDITED); c->f2 &= (uint16_t)~F2_TOCADO;
         if (is_checkable(c)) { if (wd_attr(c, "checked")) c->flags |= WNF_CHECKED; else c->flags &= (uint16_t)~WNF_CHECKED; }
         reset_form(c);
     }
@@ -624,11 +667,12 @@ static const struct attrdef ATTRS[] = {
     { 0, 0, 0 }
 };
 #define ATTR_BASE 1000
+static void node_changed_attr(struct jrt *rt, struct wnode *n, const char *name, int on);
 static jv attr_prop(struct jrt *rt, struct wnode *n, const struct attrdef *a, int argc, jv *args)
 {
     if (argc > 0) {
         const char *old = wd_attr(n, a->attr);
-        if (a->kind == AK_BOOL) { if (js_truthy(args[0])) wd_set_attr(DOC(rt), n, a->attr, ""); else wd_del_attr(n, a->attr); }
+        if (a->kind == AK_BOOL) { if (js_truthy(args[0])) wd_set_attr(DOC(rt), n, a->attr, ""); else wd_del_attr(n, a->attr); if (!old != !js_truthy(args[0])) node_changed_attr(rt, n, a->attr, js_truthy(args[0])); }   /* SOMA_972: disabled = false tambien quita lo del nodo */
         else { jstr *s = js_tostr(rt, args[0]); wd_set_attr(DOC(rt), n, a->attr, dupn(rt, s->d, s->len)); }
         if (old || wd_attr(n, a->attr)) mo148_emit(rt, n, "attributes", a->attr, old);
         if (mo148_diff(old, wd_attr(n, a->attr))) touch_on(rt, n);
@@ -896,15 +940,16 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case P_DEFVALUE: { const char *v = wd_attr(n, "value"); if (n->tag == WT_TEXTAREA) return text_of(rt, n); return S(rt, v ? v : ""); }
     case P_CHECKED: if (set) { set_checked(rt, n, js_truthy(a0)); return jundef(); } if (n->flags & WNF_CHECKED) return jbool(1); return jbool(!(n->flags & WNF_EDITED) && wd_attr(n, "checked") != 0 && 0);
     case P_DEFCHECKED: return jbool(wd_attr(n, "checked") != 0);
-    case P_INDETERMINATE: if (set) { n->sel = js_truthy(a0); return jundef(); } return jbool(n->tag == WT_INPUT && n->sel == 1);
+    case P_INDETERMINATE: if (set) { n->f2 = (uint16_t)(js_truthy(a0) ? n->f2 | F2_MEDIAS : n->f2 & ~F2_MEDIAS); touch_on(rt, n); return jundef(); } return jbool((n->f2 & F2_MEDIAS) != 0);
     case P_SELECTED: {
         if (n->tag != WT_OPTION) return jbool(0);
         struct wnode *sel = n->parent; while (sel && sel->tag != WT_SELECT) sel = sel->parent;
         struct wnode *o[1024]; int c = 0, idx = -1; if (sel) { opt_collect(sel, o, &c, 1024); for (int i = 0; i < c; i++) if (o[i] == n) idx = i; }
+        if (sel && wd_attr(sel, "multiple")) { if (set) { op_elige(n, js_truthy(a0)); touch(rt); return jundef(); } return jbool(op_elegida(sel, n)); }
         if (set) { if (sel && idx >= 0 && js_truthy(a0)) { sel->sel = idx; sel->flags |= WNF_EDITED; } else if (!sel) { if (js_truthy(a0)) wd_set_attr(DOC(rt), n, "selected", ""); else wd_del_attr(n, "selected"); } touch(rt); return jundef(); }
         return jbool(sel ? sel_index(sel) == idx : wd_attr(n, "selected") != 0);
     }
-    case P_SELINDEX: if (set) { n->sel = (int32_t)f64_to_i64(js_tonum(rt, a0)); n->flags |= WNF_EDITED; touch(rt); return jundef(); } return jint(n->tag == WT_SELECT ? sel_index(n) : -1);
+    case P_SELINDEX: if (set) { n->sel = (int32_t)f64_to_i64(js_tonum(rt, a0)); if (wd_attr(n, "multiple")) { struct wnode *o[1024]; int c = 0; opt_collect(n, o, &c, 1024); for (int i = 0; i < c; i++) op_elige(o[i], i == n->sel); } n->flags |= WNF_EDITED; touch(rt); return jundef(); } return jint(n->tag == WT_SELECT ? sel_index(n) : -1);
     case P_INDEX: { struct wnode *sel = n->parent; while (sel && sel->tag != WT_SELECT) sel = sel->parent; if (!sel) return jint(0); struct wnode *o[1024]; int c = 0; opt_collect(sel, o, &c, 1024); for (int i = 0; i < c; i++) if (o[i] == n) return jint(i); return jint(0); }
     case P_OPTIONS: return lista_viva(rt, n, HK_L_OPCIONES, 0, "\377\376lo"); case P_SELECTEDOPTIONS: return lista_viva(rt, n, HK_L_ELEGIDAS, 0, "\377\376le");
     case P_FORM: return W(rt, form_of(n));
@@ -912,7 +957,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case P_LENGTH:
         if (n->type == WN_TEXT || n->type == WN_COMMENT) return jint(js_u16len_n(n->name, n->tlen));      /* SOMA_185: unidades UTF-16 */
         if (n->tag == WT_SELECT) { struct wnode *o[1024]; int c = 0; opt_collect(n, o, &c, 1024); return jint(c); }
-        { struct wnode *buf[512]; int c = 0; collect_controls(n, buf, &c, 512); return jint(c); }
+        { struct wnode *buf[512]; int c = 0; controles_de(n, buf, &c, 512); return jint(c); }
     case P_FILES: {                                                /* SOMA_823_SUBIR: los elegidos (nombre, tamano, tipo) */
         jobj *a = js_arr_new(rt, 0); const char *nom, *tipo; uint32_t tam;
         for (int i = 0; wd_archivo && i < 16 && wd_archivo(n, i, &nom, &tam, &tipo); i++) {
@@ -922,9 +967,13 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
             js_arr_push(rt, a, jobjv(o));
         }
         return jobjv(a); }
-    case P_SELSTART: case P_SELEND: { jv tmp = jundef(); const char *v = ctl_value(rt, n, &tmp); int len = (int)wu_strlen(v); if (set) { n->sel = (int32_t)f64_to_i64(js_tonum(rt, a0)); return jundef(); } return jint(n->sel > 0 && n->sel <= len ? n->sel : (magic == P_SELEND ? len : len)); }
-    case P_VALIDITY: { jobj *o = js_obj_new(rt, rt->p_object); js_set_c(rt, o, "valid", jbool(1)); js_set_c(rt, o, "valueMissing", jbool(0)); return jobjv(o); }
-    case P_WILLVALIDATE: return jbool(1);
+    case P_SELSTART: case P_SELEND: {                              /* SOMA_972: de verdad, con principio y fin */
+        if (!con_seleccion(n)) { if (set && !(n->tag == WT_INPUT || n->tag == WT_TEXTAREA)) return jundef(); if (set) js_throw_err(rt, E_ERROR, "InvalidStateError: este campo no tiene seleccion"); return n->tag == WT_INPUT ? jnull() : jundef(); }
+        jv tmp = jundef(); const char *v = ctl_value(rt, n, &tmp); int a, b; campo_sel(n, v, &a, &b); a = a16(v, a); b = a16(v, b); if (!set) return jint(magic == P_SELEND ? b : a);
+        int q = IS_NULLISH(a0) ? 0 : (int)f64_to_i64(js_tonum(rt, a0)); if (magic == P_SELSTART) { a = q; if (b < a) b = a; } else { b = q; if (a > b) a = b; }
+        campo_sel_pon(rt, n, v, a, b, 0); return jundef(); }
+    case P_VALIDITY: return jundef();                              /* web_js_formas.js */
+    case P_WILLVALIDATE: return jbool(wf_candidato(n));
     case P_TEXT:
         if (n->type == WN_ELEM && n->tag != WT_A && n->tag != WT_SCRIPT && n->tag != WT_OPTION && n->tag != WT_TITLE && !web_feat_off("webcomp")) {
             /* SOMA_188: 'text' solo existe en <a>, <script>, <option> y <title>; en otros es una propiedad normal
@@ -1043,6 +1092,7 @@ static void node_changed_attr(struct jrt *rt, struct wnode *n, const char *name,
     else if (wu_streq(name, "disabled")) { if (on) n->flags |= WNF_DISABLED; else n->flags &= (uint16_t)~WNF_DISABLED; }
     else if (wu_streq(name, "value") && !(n->flags & WNF_EDITED)) n->value = 0;
     touch_on(rt, n);
+    if (n->tag == WT_DETAILS && wu_streq(name, "open")) { jv f = js_get(rt, jobjv(rt->global), Kc(rt, "\377\376alterna")); if (js_is_callable(f)) { jv v[2] = { W(rt, n), jbool(on) }; js_call(rt, f, jundef(), v, 2); } }   /* SOMA_972: suceso toggle y grupos con name */
 }
 static void clear_js(struct wnode *n) { n->js = 0; for (struct wnode *c = n->first; c; c = c->next) clear_js(c); }
 static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic);
@@ -1085,7 +1135,7 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case M_BYNAME: return lista_viva(rt, n, HK_L_NOMBRE, js_tostr(rt, ARG(0)), 0);
     case M_RESET: reset_form(n); touch(rt); return jundef();
     case M_SUBMIT: if (HOST(rt)->submit) HOST(rt)->submit(HOST(rt)->ud, n); return jundef();
-    case M_SELECT: n->sel = 0; return jundef();
+    case M_SELECT: { if (n->tag != WT_INPUT && n->tag != WT_TEXTAREA) return jundef(); jv tmp = jundef(); const char *v = ctl_value(rt, n, &tmp); campo_sel_pon(rt, n, v, 0, 1 << 30, 0); return jundef(); }
     case M_RECT: if (HOST(rt) && HOST(rt)->caja) { struct wlcaja c; if (!HOST(rt)->caja(HOST(rt)->ud, n, &c)) return make_rect(rt, 0, 0, 0, 0); return make_rect(rt, c.x, c.y, c.w, c.h); }   /* SOMA_962_VISTA */
     { int x, y, w, h, vw, vh, sx, sy; node_rect(rt, n, &x, &y, &w, &h); view_info(rt, &vw, &vh, &sx, &sy); return make_rect(rt, x - sx, y - sy, w, h); }
     case M_BYID: { jstr *s = js_tostr(rt, ARG(0)); struct wnode *r = wd_by_id(n, s->d);   /* SOMA_971: en este arbol (un fragmento, otro documento) */
@@ -1334,11 +1384,24 @@ static jv g_feat(struct jrt *rt, jv t, jv *args, int argc, int magic) { jstr *n 
 static jv g_shadowhost(struct jrt *rt, jv t, jv *args, int argc, int magic) { struct wnode *n = node_or_null(ARG(0)); return n && wd_is_shadow_root(n) ? W(rt, n->parent) : jnull(); }
 static jv g_focus(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
-    struct wnode *n = node_or_null(ARG(0)), *old = DOC(rt)->focus;
-    if (old) old->flags &= (uint16_t)~WNF_FOCUS;
-    DOC(rt)->focus = n; if (n) n->flags |= WNF_FOCUS;
+    struct wnode *n = node_or_null(ARG(0)); wd_foco(DOC(rt), n);          /* SOMA_972 */
     if (HOST(rt)->focus) HOST(rt)->focus(HOST(rt)->ud, n);
     touch(rt); return jundef();
+}
+/* SOMA_972_CONTROLES: __cam(nodo, que, a, b, c), para web_js_formas.js */
+static jv g_campo(struct jrt *rt, jv t, jv *args, int argc, int magic)
+{
+    struct wnode *n = tonode(rt, ARG(0)); int que = (int)f64_to_i64(js_tonum(rt, ARG(1)));
+    switch (que) {
+    case 0: return jint(wf_validez(n));
+    case 1: { struct wb b = {0}; wf_mensaje(DOC(rt), n, wf_validez(n), &b); jv r = Sn(rt, b.p ? b.p : "", b.len); wb_free(&b); return r; }
+    case 2: { jstr *m = js_tostr(rt, ARG(2)); wd_aviso_pon(DOC(rt), n, m->d); touch_on(rt, n); return jundef(); }
+    case 3: { int b = (int)f64_to_i64(js_tonum(rt, ARG(2))); if (argc > 3) { n->f2 = (uint16_t)(js_truthy(ARG(3)) ? n->f2 | b : n->f2 & ~b); touch_on(rt, n); } return jbool((n->f2 & b) != 0); }
+    case 4: { if (!con_seleccion(n)) return jbool(0); jv tmp = jundef(); const char *v = ctl_value(rt, n, &tmp); campo_sel_pon(rt, n, v, (int)f64_to_i64(js_tonum(rt, ARG(2))), (int)f64_to_i64(js_tonum(rt, ARG(3))), js_truthy(ARG(4))); return jbool(1); }
+    case 5: return jbool(n->sel_anc > 0 && n->sel < n->sel_anc - 1);
+    case 6: return jint(HOST(rt)->clic ? HOST(rt)->clic(HOST(rt)->ud, n, (int)f64_to_i64(js_tonum(rt, ARG(2)))) : 0);
+    }
+    return jundef();
 }
 static jv g_setready(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
@@ -1410,7 +1473,7 @@ static const struct mdef ELEM_M[] = {
     { "getAttributeNS", M_GETATTR, 2 }, { "setAttributeNS", M_SETATTR, 3 }, { "removeAttributeNS", M_REMOVEATTR, 2 },
     { "querySelector", M_QS, 1 }, { "querySelectorAll", M_QSA, 1 }, { "matches", M_MATCHES, 1 }, { "webkitMatchesSelector", M_MATCHES, 1 }, { "msMatchesSelector", M_MATCHES, 1 }, { "closest", M_CLOSEST, 1 },
     { "getElementsByTagName", M_BYTAG, 1 }, { "getElementsByClassName", M_BYCLASS, 1 }, { "getElementsByTagNameNS", M_BYTAG, 2 }, { "reset", M_RESET, 0 }, { "submit", M_SUBMIT, 0 }, { "select", M_SELECT, 0 },
-    { "setSelectionRange", M_NOP, 2 }, { "getBoundingClientRect", M_RECT, 0 }, { "setCustomValidity", M_NOP, 1 }, { "checkValidity", M_FALSE + 0, 0 }, { 0, 0, 0 }
+    { "getBoundingClientRect", M_RECT, 0 }, { 0, 0, 0 }
 };
 static const struct mdef DOC_M[] = {
     { "getElementById", M_BYID, 1 }, { "getElementsByName", M_BYNAME, 1 }, { "createElement", M_CREATEELEM, 1 }, { "createTextNode", M_CREATETEXT, 1 }, { "createComment", M_CREATECOMMENT, 1 },
@@ -1526,7 +1589,7 @@ void js_dom_init(struct jrt *rt)
     wcv_js_register(rt);   /* SOMA_526_CANVAS */
     reg_g(rt, "__csssup", g_csssup, 2);   /* SOMA_530_CSS */
     reg_g(rt, "__alert", g_alert, 1); reg_g(rt, "__now", g_now, 0); reg_g(rt, "__scrollTo", g_scroll, 2); reg_g(rt, "__fetch", g_fetch, 5); reg_g(rt, "__cstyle", g_cstyle, 1);
-    reg_g(rt, "__attrfn", g_attrfn, 2); reg_g(rt, "__parseFrag", g_parsefrag, 1); reg_g(rt, "__activate", g_activate, 1); reg_g(rt, "__docNuevo", g_docnuevo, 2); reg_g(rt, "__xmlElem", g_xmlelem, 2); reg_g(rt, "__focus", g_focus, 1); reg_g(rt, "__attachShadow", g_attachshadow, 2); reg_g(rt, "__shadowHost", g_shadowhost, 1); reg_g(rt, "__adoptCss", g_adoptcss, 2); reg_g(rt, "__feat", g_feat, 1); reg_g(rt, "__setready", g_setready, 1);
+    reg_g(rt, "__attrfn", g_attrfn, 2); reg_g(rt, "__parseFrag", g_parsefrag, 1); reg_g(rt, "__activate", g_activate, 1); reg_g(rt, "__cam", g_campo, 2); reg_g(rt, "__docNuevo", g_docnuevo, 2); reg_g(rt, "__xmlElem", g_xmlelem, 2); reg_g(rt, "__focus", g_focus, 1); reg_g(rt, "__attachShadow", g_attachshadow, 2); reg_g(rt, "__shadowHost", g_shadowhost, 1); reg_g(rt, "__adoptCss", g_adoptcss, 2); reg_g(rt, "__feat", g_feat, 1); reg_g(rt, "__setready", g_setready, 1);
     js_worker_init(rt);   /* SOMA_840_WEB_WORKERS: __wk antes del prelude */
     /* prelude en JS */
     reg_g(rt, "__diag", g_diag, 1);
@@ -1552,6 +1615,8 @@ void js_dom_init(struct jrt *rt)
         (void)js_delete(rt, rt->global, Kc(rt, "__cuadroEv"));
     }
     if (ok) r = js_eval_string(rt, WEB_APIS, (uint32_t)wu_strlen(WEB_APIS), &ok);          /* SOMA_971_COMPAT: src/apps/web_js_apis.js */
+    if (ok) r = js_eval_string(rt, WEB_FORMAS, (uint32_t)wu_strlen(WEB_FORMAS), &ok);      /* SOMA_972_CONTROLES: src/apps/web_js_formas.js */
+    { jv f = js_get_c(rt, jobjv(rt->global), "__alterna"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376alterna"), f, 0); (void)js_delete(rt, rt->global, Kc(rt, "__alterna")); (void)js_delete(rt, rt->global, Kc(rt, "__cam")); }
     { jv f = js_get_c(rt, jobjv(rt->global), "__netEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376net"), f, 0); (void)js_delete(rt, rt->global, Kc(rt, "__netEv")); } web_diag_quieto--;
     /* SOMA 148: capturar callback privado y borrar el gancho global. */
     if (ok) { jv mo = js_get_c(rt, jobjv(rt->global), "__soma148MutationNotify");
@@ -1634,6 +1699,7 @@ int js_dom_dispatch(struct jrt *rt, struct wnode *target, const char *type, int 
             js_set_c(rt, init, "deltaX", jint(rt->rat.dx)); js_set_c(rt, init, "deltaY", jint(rt->rat.dy)); if (rt->rat.bot) js_set_c(rt, init, "pressure", jnum(0x3FE0000000000000ULL));
         }
     }
+    if (cls[0] == 'S' && cls[1] == 'u') js_set_c(rt, init, "submitter", rt->envia ? W(rt, rt->envia) : jnull());   /* SOMA_972 */
     jv ctor = js_get_c(rt, jobjv(rt->global), cls);
     jv targs[2] = { S(rt, type), jobjv(init) };
     jv ev = js_construct(rt, ctor, targs, 2, 0);

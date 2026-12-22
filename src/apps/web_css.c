@@ -350,7 +350,7 @@ int g_wc351_off;                         /* SOMA_351: 1 = calcula los estilos si
  X(TRANSFORM,"transform") X(TRANSLATE,"translate") X(ROTATE,"rotate") X(SCALE,"scale") X(TRANSFORM_ORIGIN,"transform-origin") X(BACKFACE,"backface-visibility") X(ASPECT_RATIO,"aspect-ratio") X(OBJECT_FIT,"object-fit") X(OBJECT_POSITION,"object-position") X(LINE_CLAMP,"line-clamp") \
  X(GRID_TEMPLATE_ROWS,"grid-template-rows") X(GRID_AUTO_ROWS,"grid-auto-rows") X(GRID_AUTO_COLUMNS,"grid-auto-columns") X(GRID_TEMPLATE_AREAS,"grid-template-areas") X(GRID_AREA,"grid-area") X(GRID_ROW,"grid-row") \
  X(GRID_COLUMN_START,"grid-column-start") X(GRID_COLUMN_END,"grid-column-end") X(GRID_ROW_START,"grid-row-start") X(GRID_ROW_END,"grid-row-end") \
- X(JUSTIFY_ITEMS,"justify-items") X(JUSTIFY_SELF,"justify-self") X(PLACE_SELF,"place-self") X(CLIP,"clip") X(CLIP_PATH,"clip-path") X(POINTER_EVENTS,"pointer-events") X(USER_SELECT,"user-select") X(CONTENT,"content") X(COUNTER_RESET,"counter-reset") X(COUNTER_INCREMENT,"counter-increment") X(COUNTER_SET,"counter-set") X(FILL,"fill") X(STROKE,"stroke") X(STROKE_WIDTH,"stroke-width") X(GRID_TEMPLATE,"grid-template") X(TABLE_LAYOUT_,"table-layout") X(GRID,"grid") X(GRID_AUTO_FLOW,"grid-auto-flow") X(TRANSITION,"transition") X(TRANSITION_PROPERTY,"transition-property") X(TRANSITION_DURATION,"transition-duration") X(TRANSITION_DELAY,"transition-delay") X(ANIMATION,"animation") X(ANIMATION_NAME,"animation-name") X(ANIMATION_DURATION,"animation-duration") X(ANIMATION_DELAY,"animation-delay") X(ANIMATION_ITER,"animation-iteration-count") X(ANIMATION_TIMING,"animation-timing-function") X(ANIMATION_DIRECTION,"animation-direction") X(ANIMATION_FILL,"animation-fill-mode") X(ANIMATION_PLAY,"animation-play-state") X(TRANSITION_TIMING,"transition-timing-function") X(PLACE_CONTENT,"place-content") X(INSET_INLINE,"inset-inline") X(INSET_BLOCK,"inset-block") \
+ X(JUSTIFY_ITEMS,"justify-items") X(JUSTIFY_SELF,"justify-self") X(PLACE_SELF,"place-self") X(CLIP,"clip") X(CLIP_PATH,"clip-path") X(POINTER_EVENTS,"pointer-events") X(USER_SELECT,"user-select") X(APPEARANCE,"appearance") X(ACCENT_COLOR,"accent-color") X(RESIZE,"resize") X(FIELD_SIZING,"field-sizing") X(CONTENT,"content") X(COUNTER_RESET,"counter-reset") X(COUNTER_INCREMENT,"counter-increment") X(COUNTER_SET,"counter-set") X(FILL,"fill") X(STROKE,"stroke") X(STROKE_WIDTH,"stroke-width") X(GRID_TEMPLATE,"grid-template") X(TABLE_LAYOUT_,"table-layout") X(GRID,"grid") X(GRID_AUTO_FLOW,"grid-auto-flow") X(TRANSITION,"transition") X(TRANSITION_PROPERTY,"transition-property") X(TRANSITION_DURATION,"transition-duration") X(TRANSITION_DELAY,"transition-delay") X(ANIMATION,"animation") X(ANIMATION_NAME,"animation-name") X(ANIMATION_DURATION,"animation-duration") X(ANIMATION_DELAY,"animation-delay") X(ANIMATION_ITER,"animation-iteration-count") X(ANIMATION_TIMING,"animation-timing-function") X(ANIMATION_DIRECTION,"animation-direction") X(ANIMATION_FILL,"animation-fill-mode") X(ANIMATION_PLAY,"animation-play-state") X(TRANSITION_TIMING,"transition-timing-function") X(PLACE_CONTENT,"place-content") X(INSET_INLINE,"inset-inline") X(INSET_BLOCK,"inset-block") \
  X(COLUMN_COUNT,"column-count") X(COLUMN_WIDTH,"column-width") X(COLUMNS,"columns") X(COLUMN_RULE,"column-rule") X(COLUMN_RULE_WIDTH,"column-rule-width") \
  X(COLUMN_RULE_STYLE,"column-rule-style") X(COLUMN_RULE_COLOR,"column-rule-color") X(COLUMN_FILL,"column-fill") X(BREAK_INSIDE,"break-inside")   /* SOMA_534_COLUMNAS */
 static const char *findn(const char *h, uint32_t hl, const char *n);   /* SOMA_PARCHE_028_UI (definida mas abajo) */
@@ -402,6 +402,7 @@ struct wrule { struct wsel *sel; struct wdecl *decls; uint16_t nd; uint8_t origi
 
 struct wmq { const char *s; uint32_t n; int padre; uint8_t ok, cq, hay_cq; };   /* SOMA_962: una condicion de @media (web_media.inc) */
 struct wcss {
+    int val_n, val;                                                      /* SOMA_972: wc_mira_valor, ya mirado */
     struct wmq *mq; int nmq, capmq, ini;
     struct wcapan *capas; int ncapas, capa_act; struct wpreg **preg; int usa_cq;   /* SOMA_966 (web_capasl.inc) */
     void *fns[128], *fks[128], *sns[128], *pks[64]; struct wpistas *pi_mz[64]; struct wfondo *fo_mz[64]; struct wsombras *so_mz[64]; unsigned mz_i;   /* SOMA_965 */
@@ -861,6 +862,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
             case PR_VISIBILITY: st->visibility = par->visibility; return;
             case PR_POINTER_EVENTS: st->no_ptr = par->no_ptr; return;
             case PR_USER_SELECT: st->no_sel = par->no_sel; return;
+            case PR_ACCENT_COLOR: st->acento = par->acento; return;
             case PR_LINE_HEIGHT: st->lh_mode = par->lh_mode; st->lh_val = par->lh_val; return;
             case PR_DISPLAY: st->display = par->display; return;
             case PR_WIDTH: st->width = par->width; return;
@@ -1101,9 +1103,9 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
         const char *p = v, *e = v + vl;
         while ((p = next_tok(p, e, &ts, &tl))) {
             if (is_kw(ts, tl, "none")) st->list_style = LS_NONE; else if (is_kw(ts, tl, "disc")) st->list_style = LS_DISC; else if (is_kw(ts, tl, "circle")) st->list_style = LS_CIRCLE;
-            else if (is_kw(ts, tl, "square")) st->list_style = LS_SQUARE; else if (is_kw(ts, tl, "decimal") || is_kw(ts, tl, "decimal-leading-zero")) st->list_style = LS_DECIMAL;
+            else if (is_kw(ts, tl, "square")) st->list_style = LS_SQUARE; else if (is_kw(ts, tl, "decimal")) st->list_style = LS_DECIMAL; else if (is_kw(ts, tl, "decimal-leading-zero")) st->list_style = LS_DZ; else if (is_kw(ts, tl, "disclosure-closed")) st->list_style = LS_CIERRA; else if (is_kw(ts, tl, "disclosure-open")) st->list_style = LS_ABRE;
             else if (is_kw(ts, tl, "lower-alpha") || is_kw(ts, tl, "lower-latin")) st->list_style = LS_ALPHA; else if (is_kw(ts, tl, "upper-alpha") || is_kw(ts, tl, "upper-latin")) st->list_style = LS_UALPHA;
-            else if (is_kw(ts, tl, "lower-roman") || is_kw(ts, tl, "upper-roman")) st->list_style = LS_ROMAN;
+            else if (is_kw(ts, tl, "lower-roman")) st->list_style = LS_ROMAN; else if (is_kw(ts, tl, "upper-roman")) st->list_style = LS_UROMAN;
             else if (is_kw(ts, tl, "inside")) st->list_inside = 1; else if (is_kw(ts, tl, "outside")) st->list_inside = 0;
         }
         return; }
@@ -1195,6 +1197,10 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
     case PR_BORDER_SPACING: if (parse_len(v, vl, &a->lc, &l, 0) && l.kind == LK_VAL) { st->spacing_h = (int16_t)l.px; st->spacing_v = (int16_t)l.px;
             const char *p = next_tok(v, v + vl, &ts, &tl); if (p && next_tok(p, v + vl, &ts, &tl) && parse_len(ts, tl, &a->lc, &l, 0)) st->spacing_v = (int16_t)l.px; } return;
     case PR_CURSOR: st->pointer = is_kw(v, vl, "pointer"); return;
+    case PR_APPEARANCE: st->sin_ap = is_kw(v, vl, "none"); return;   /* SOMA_972: el control lo pinta la pagina */
+    case PR_ACCENT_COLOR: { int ok; char t[64]; uint32_t k = vl < sizeof t - 1 ? vl : sizeof t - 1; memcpy(t, v, k); t[k] = 0; uint32_t q = wc_parse_color(t, &ok); st->acento = ok && !is_kw(v, vl, "auto") ? q | 0xFF000000u : 0; return; }
+    case PR_RESIZE: st->resize = is_kw(v, vl, "none") ? 1 : is_kw(v, vl, "vertical") ? 2 : is_kw(v, vl, "horizontal") ? 3 : 0; return;
+    case PR_FIELD_SIZING: st->campo_auto = is_kw(v, vl, "content"); return;
     case PR_USER_SELECT: st->no_sel = is_kw(v, vl, "none"); return;   /* SOMA_970 */
     case PR_POINTER_EVENTS: st->no_ptr = is_kw(v, vl, "none"); return;   /* SOMA_188 */
     case PR_FILL: case PR_STROKE: {   /* SOMA_188: color de iconos SVG desde CSS */
@@ -1279,7 +1285,7 @@ struct wsimple {
     uint8_t comb, tag, ncls, nattr, nth_kind;
     const char *name, *id, *cls[8];                    /* SOMA_967: antes 3 clases y 2 atributos, y el resto se olvidaba: la regla valia para quien no debia */
     struct wattrsel at[6];
-    uint32_t pseudo;
+    uint32_t pseudo, estado;   /* estado: SOMA_972, web_valida.inc */
     int16_t nth_a, nth_b;
     struct wsimple *not_;
     struct wlist *lists;                 /* SOMA 144: grupos funcionales :is/:where/:not */
@@ -1290,6 +1296,7 @@ struct wsimple {
 struct wlist { struct wlist *next; struct wsimple *items; uint8_t count, mode; struct wsel **hsel; };   /* SOMA_188: mode 3..6 = :has() (descendiente, hijo, +, ~) con hsel[count] */
 struct wsel { struct wsimple *parts; uint8_t n; uint32_t spec; uint8_t pe; uint8_t ah_ok, nah; uint32_t ah[6]; };   /* SOMA_351: claves que deben estar en los antepasados */
 
+#include "web_valida.inc"   /* SOMA_972 */
 static int is_ident_ch(int c) { return wu_isalnum(c) || c == '-' || c == '_' || (unsigned char)c >= 0x80 || c == '\\'; }
 
 static const char *read_ident(const char *p, const char *e, char *out, uint32_t max)
@@ -1379,10 +1386,11 @@ static const char *parse_compound(struct wcss *c, const char *p, const char *e, 
             else if (wu_streq(nm, "last-of-type")) s->pseudo |= PF_LAST_T; else if (wu_streq(nm, "only-of-type")) s->pseudo |= PF_ONLY_T;
             else if (wu_streq(nm, "root")) s->pseudo |= PF_ROOT; else if (wu_streq(nm, "empty")) s->pseudo |= PF_EMPTY;
             else if (wu_streq(nm, "link") || wu_streq(nm, "any-link")) s->pseudo |= PF_LINK;
-            else if (wu_streq(nm, "hover")) s->pseudo |= PF_HOVER; else if (wu_streq(nm, "focus") || wu_streq(nm, "focus-visible") || wu_streq(nm, "focus-within")) s->pseudo |= PF_FOCUS;
+            else if (wu_streq(nm, "hover")) s->pseudo |= PF_HOVER; else if (wu_streq(nm, "focus")) s->pseudo |= PF_FOCUS;
+            else if (pseudo_estado(nm)) s->estado |= (uint32_t)pseudo_estado(nm);   /* SOMA_972 */
             else if (wu_streq(nm, "checked")) s->pseudo |= PF_CHECKED; else if (wu_streq(nm, "disabled")) s->pseudo |= PF_DISABLED; else if (wu_streq(nm, "enabled")) s->pseudo |= PF_ENABLED;
-            else if (wu_streq(nm, "visited") || wu_streq(nm, "active") || wu_streq(nm, "target") || wu_streq(nm, "invalid") || wu_streq(nm, "placeholder-shown") || wu_streq(nm, "read-only") || wu_streq(nm, "out-of-range") || wu_streq(nm, "indeterminate")) s->pseudo |= PF_NEVER;
-            else if (wu_streq(nm, "required") || wu_streq(nm, "optional") || wu_streq(nm, "valid") || wu_streq(nm, "in-range") || wu_streq(nm, "read-write") || wu_streq(nm, "defined") || wu_streq(nm, "scope")) { /* aceptadas sin efecto */ }
+            else if (wu_streq(nm, "visited") || wu_streq(nm, "autofill") || wu_streq(nm, "fullscreen") || wu_streq(nm, "picture-in-picture") || wu_streq(nm, "seeking") || wu_streq(nm, "blank")) s->pseudo |= PF_NEVER;
+            else if (wu_streq(nm, "defined") || wu_streq(nm, "scope")) { /* aceptadas sin efecto */ }
             else if (wu_streq(nm, "nth-child") || wu_streq(nm, "nth-last-child") || wu_streq(nm, "nth-of-type") || wu_streq(nm, "nth-last-of-type")) {
                 char tmp[32]; if (!arg || argl >= sizeof(tmp)) return 0; memcpy(tmp, arg, argl); tmp[argl] = 0;
                 char *of = (char *)wu_find(tmp, " of "); if (of) *of = 0;
@@ -1562,6 +1570,7 @@ static int match_simple(const struct wsimple *s, struct wnode *n)
     for (int i = 0; i < s->ncls; i++) if (!wd_has_class(n, s->cls[i])) return 0;
     for (int i = 0; i < s->nattr; i++) if (!attr_match(&s->at[i], n)) return 0;
     uint32_t pf = s->pseudo;
+    if (s->estado && !ps_cumple(s->estado, n)) return 0;                 /* SOMA_972 */
     if (pf) {
         if (pf & PF_NEVER) return 0;
         if ((pf & PF_FIRST) && prev_elem(n)) return 0;
@@ -1580,9 +1589,9 @@ static int match_simple(const struct wsimple *s, struct wnode *n)
         if ((pf & PF_LINK) && !((n->tag == WT_A || n->tag == WT_AREA) && wd_attr(n, "href"))) return 0;
         if ((pf & PF_HOVER) && !(n->flags & WNF_HOVER)) return 0;
         if ((pf & PF_FOCUS) && !(n->flags & WNF_FOCUS)) return 0;
-        if ((pf & PF_CHECKED) && !((n->flags & WNF_CHECKED) || (n->tag == WT_OPTION && wd_attr(n, "selected")))) return 0;
-        if ((pf & PF_DISABLED) && !(wd_attr(n, "disabled") || (n->flags & WNF_DISABLED))) return 0;
-        if ((pf & PF_ENABLED) && (wd_attr(n, "disabled") || (n->flags & WNF_DISABLED))) return 0;
+        if ((pf & PF_CHECKED) && !((n->flags & WNF_CHECKED) || (n->tag == WT_OPTION && !(n->flags & WNF_EDITED) && wd_attr(n, "selected")))) return 0;
+        if ((pf & PF_DISABLED) && !wf_deshabilitado(n)) return 0;
+        if ((pf & PF_ENABLED) && (wf_deshabilitado(n) || !(n->tag == WT_INPUT || n->tag == WT_BUTTON || n->tag == WT_SELECT || n->tag == WT_TEXTAREA || n->tag == WT_OPTION || n->tag == WT_OPTGROUP || n->tag == WT_FIELDSET))) return 0;
         if (pf & PF_NTH) {
             int idx = 1, k = s->nth_kind;
             if (k == 1 || k == 3) { for (struct wnode *q = n->prev; q; q = q->prev) if (q->type == WN_ELEM && (k == 1 || (q->tag == n->tag && wu_streq(q->name, n->name)))) idx++; }
@@ -1637,22 +1646,25 @@ static int match_from(const struct wsel *sel, int i, struct wnode *n)
  * maquetaba el documento entero (decenas de ms en paginas con Bootstrap). Un compuesto con :hover solo puede cambiar su
  * resultado en un nodo cuyo estado hover cambio; si ninguno de esos nodos encaja con el compuesto (sin contar el propio
  * :hover), ninguna regla cambia y no hace falta reestilar. Ante :hover dentro de :not()/:is() se responde "si". */
+/* SOMA_972: lo mismo para :active, :focus y :focus-within: que se mira en este momento */
+static uint32_t s_mira_pf = PF_HOVER, s_mira_est; static uint16_t s_mira_fl = WNF_HOVER, s_mira_f2;
+#define MIRA(s) (((s)->pseudo & s_mira_pf) || ((s)->estado & s_mira_est))
 static int hover_nested152(const struct wsimple *s, int depth)
 {
     if (!s || depth > 6) return 1;
-    if (s->not_ && ((s->not_->pseudo & PF_HOVER) || hover_nested152(s->not_, depth + 1))) return 1;
+    if (s->not_ && (MIRA(s->not_) || hover_nested152(s->not_, depth + 1))) return 1;
     for (const struct wlist *l = s->lists; l; l = l->next) {
         /* SOMA_204: las listas de :has() (modo >= 3, parche 188) no tienen `items` sino `hsel`: selectores completos. Aqui se leia
          * items[0] siendo NULL: bastaba una hoja con :has() y mover el raton para tumbar el motor (fallo de pagina en 0x61). */
         if (l->mode >= 3) {
             for (uint8_t i = 0; l->hsel && i < l->count; i++) {
                 const struct wsel *hs = l->hsel[i]; if (!hs || !hs->parts) continue;
-                for (int k = 0; k < hs->n; k++) if ((hs->parts[k].pseudo & PF_HOVER) || hover_nested152(&hs->parts[k], depth + 1)) return 1;
+                for (int k = 0; k < hs->n; k++) if (MIRA(&hs->parts[k]) || hover_nested152(&hs->parts[k], depth + 1)) return 1;
             }
             continue;
         }
         for (uint8_t i = 0; l->items && i < l->count; i++)
-            if ((l->items[i].pseudo & PF_HOVER) || hover_nested152(&l->items[i], depth + 1)) return 1;
+            if (MIRA(&l->items[i]) || hover_nested152(&l->items[i], depth + 1)) return 1;
     }
     return 0;
 }
@@ -1661,9 +1673,9 @@ static int compound_hits152(const struct wsimple *s, struct wnode *a, struct wno
 {
     for (struct wnode *n = a; n; n = n->parent) {
         if (n->type != WN_ELEM || on_chain152(b, n)) continue;    /* solo los nodos cuyo estado hover cambio */
-        uint16_t f = n->flags; n->flags = (uint16_t)(n->flags | WNF_HOVER);
+        uint16_t f = n->flags, g = n->f2; n->flags = (uint16_t)(n->flags | s_mira_fl); n->f2 = (uint16_t)(n->f2 | s_mira_f2);
         int m = match_simple(s, n);
-        n->flags = f;
+        n->flags = f; n->f2 = g;
         if (m) return 1;
     }
     return 0;
@@ -1678,11 +1690,27 @@ int wc_hover_affects(struct wcss *c, struct wnode *old_hover, struct wnode *new_
         for (int k = 0; k < sel->n; k++) {
             const struct wsimple *s = &sel->parts[k];
             if (hover_nested152(s, 0)) return 1;
-            if (!(s->pseudo & PF_HOVER)) continue;
+            if (!MIRA(s)) continue;
             if (compound_hits152(s, old_hover, new_hover) || compound_hits152(s, new_hover, old_hover)) return 1;
         }
     }
     return 0;
+}
+
+/* SOMA_972: que = 1 :active, 2 el foco. 1 si alguna regla puede cambiar al pasar de un nodo a otro */
+int wc_cambia_estado(struct wcss *c, int que, struct wnode *v, struct wnode *n)
+{
+    s_mira_pf = que == 2 ? PF_FOCUS : 0; s_mira_est = que == 2 ? PS_FOCO_D | PS_FOCO_V : PS_ACTIVE; s_mira_fl = que == 2 ? WNF_FOCUS : 0; s_mira_f2 = que == 2 ? F2_FOCO_D | F2_FOCO_V : F2_ACTIVO;
+    int r = wc_hover_affects(c, v, n); s_mira_pf = PF_HOVER; s_mira_est = 0; s_mira_fl = WNF_HOVER; s_mira_f2 = 0; return r;
+}
+/* 1 si alguna regla depende de lo que hay escrito o elegido en un campo */
+int wc_mira_valor(struct wcss *c)
+{
+    if (!c) return 0;
+    if (c->val_n == c->nrules + 1) return c->val;
+    s_mira_pf = PF_CHECKED; s_mira_est = PS_INVALID | PS_VALID | PS_VACIO | PS_FUERA | PS_DENTRO | PS_MEDIAS | PS_UINV | PS_UVAL; int r = 0;
+    for (int i = 0; i < c->nrules && !r; i++) { const struct wsel *l = c->rules[i]->sel; for (int k = 0; l && k < l->n && !r; k++) r = MIRA(&l->parts[k]) || hover_nested152(&l->parts[k], 0); }
+    s_mira_pf = PF_HOVER; s_mira_est = 0; c->val_n = c->nrules + 1; c->val = r; return r;
 }
 
 /* ============================ hojas ============================ */
@@ -2301,7 +2329,7 @@ static void init_style(struct wstyle *st, const struct wstyle *par)
     st->text_align = par->text_align; st->text_decor = par->text_decor; st->text_transform = par->text_transform; st->white_space = par->white_space;
     st->list_style = par->list_style; st->list_inside = par->list_inside; st->visibility = par->visibility; st->letter_sp = par->letter_sp;
     st->word_break = par->word_break; st->lh_mode = par->lh_mode; st->lh_val = par->lh_val; st->border_collapse = par->border_collapse;
-    st->spacing_h = par->spacing_h; st->spacing_v = par->spacing_v; st->pointer = par->pointer; st->no_ptr = par->no_ptr; st->no_sel = par->no_sel; st->vars = par->vars_h; st->cont_t = 0; st->cqn = par->cqn; st->svg_fill = par->svg_fill; st->svg_stroke = par->svg_stroke; st->svg_sw = par->svg_sw;
+    st->spacing_h = par->spacing_h; st->spacing_v = par->spacing_v; st->pointer = par->pointer; st->no_ptr = par->no_ptr; st->no_sel = par->no_sel; st->acento = par->acento; st->sin_ap = st->resize = st->campo_auto = 0; st->vars = par->vars_h; st->cont_t = 0; st->cqn = par->cqn; st->svg_fill = par->svg_fill; st->svg_stroke = par->svg_stroke; st->svg_sw = par->svg_sw;
     st->text_indent = par->text_indent; st->vertical_align = 0;
     st->obj_pos_x = st->obj_pos_y = 50;   /* SOMA_181 */
     for (int i = 0; i < 8; i++) st->rad[i >> 2][i & 3].kind = LK_VAL;   /* SOMA_965 */

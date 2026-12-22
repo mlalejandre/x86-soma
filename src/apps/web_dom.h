@@ -35,11 +35,21 @@ enum wtag {
 #define WNF_SEL      0x800  /* SOMA_818_SELECCION: texto con parte seleccionada (web_layout.c, wl_sel) */
 #define WNF_IMGEV    0x400  /* SOMA_346: ya se le disparo load/error a esta <img> con su src actual */  /* SOMA_188: ::before/::after sintetico (fuera de la lista de hijos; invisible para el DOM de JS) */
 
+/* SOMA_972: mas estado de un elemento (f2) */
+#define F2_ACTIVO    1      /* :active */
+#define F2_MALO      2      /* setCustomValidity con mensaje */
+#define F2_TOCADO    4      /* el usuario lo ha cambiado (:user-invalid) */
+#define F2_POP       8      /* popover abierto */
+#define F2_MODAL     16     /* <dialog> abierto con showModal */
+#define F2_FOCO_V    32     /* el foco llego con el teclado (:focus-visible) */
+#define F2_FOCO_D    64     /* el foco esta en el o dentro (:focus-within) */
+#define F2_DESTINO   128    /* :target */
+#define F2_MEDIAS    256    /* casilla a medias (indeterminate) */
 struct wattr { struct wattr *next; const char *name; const char *val; };
 
 struct wnode {
     uint8_t  type, tag;
-    uint16_t flags;
+    uint16_t flags, f2;
     struct wnode *parent, *first, *last, *next, *prev;
     const char *name;              /* elemento: nombre en minusculas; texto/comentario: datos */
     uint32_t tlen;                 /* longitud del texto */
@@ -92,9 +102,16 @@ struct wdoc {
     uint32_t sel_ao, sel_bo, sel_so, sel_eo;
     int sel_on, sel_gran; uint32_t sel_gen;
     struct wrango rsel; uint8_t rsel_hay, rsel_atras, rsel_lista;   /* SOMA_969: la seleccion para el script; atras: el foco es el principio */
+    struct waviso { struct waviso *next; struct wnode *n; char *txt; } *avisos;   /* SOMA_972: lo de setCustomValidity */
     struct wnode *rodo[16]; int nrodo;   /* SOMA_962_VISTA: cajas que se han desplazado y a las que hay que avisar con "scroll" */
 };
 static inline void wd_rodo(struct wdoc *d, struct wnode *n) { if (!d) return; for (int i = 0; i < d->nrodo; i++) if (d->rodo[i] == n) return; if (d->nrodo < 16) d->rodo[d->nrodo++] = n; }
+
+/* SOMA_972_CONTROLES: el foco (WNF_FOCUS en el, F2_FOCO_D en el y en lo que lo contiene) y los avisos propios de un campo */
+void wd_foco(struct wdoc *d, struct wnode *n);
+const char *wd_aviso(const struct wdoc *d, const struct wnode *n);
+void wd_aviso_pon(struct wdoc *d, struct wnode *n, const char *txt);
+struct wnode *wd_formulario(struct wnode *n);                           /* el suyo: el de form="id" o el que lo contiene */
 
 /* creacion / DOM */
 struct wdoc *wd_new(void);

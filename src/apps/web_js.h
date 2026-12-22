@@ -53,11 +53,16 @@ struct wjs_host {
     int  (*red)(void *ud, int op, int id, const struct wjs_red *q);
     /* SOMA_964_ANIMACIONES: ver host_anima y host_animas en web_anim.inc */
     int  (*anima)(void *ud, struct wnode *n, int op, int id, const char *txt, const char *curva, const int64_t *v);
+    /* SOMA_972_CONTROLES: fase 0: antes de el.click(); 1: despues; 2: despues, anulado; 3: ensena por que no vale el campo; 4 y 5: envia (5: con el boton envia) */
+    int  (*clic)(void *ud, struct wnode *n, int fase);
     void (*animas)(void *ud, struct wnode *n, struct wb *o);
 };
+void wjs_hoy(int *a, int *m, int *d, int *h, int *mi);   /* SOMA_972: la fecha y la hora de aqui */
 void wjs_zona_pon(int i, int manual);   /* SOMA_961: zona horaria (indice de zona.h o ZONA_MANUAL con sus minutos) */
 /* un cuadro: que = 1 la pagina se ha desplazado, 2 cambio la ventana, 4 cambio la maquetacion, 8 se ha desplazado algo de dentro */
 void wjs_cuadro(struct wjs *js, int que);
+void wjs_envia(struct wjs *js, struct wnode *boton);                     /* SOMA_972: el submitter del proximo submit */
+void wjs_conmuta(struct wjs *js, struct wnode *d);   /* SOMA_972: abre o cierra un <details>, con su suceso toggle */
 int  wjs_escucha(struct wjs *js, const char *tipo);
 void wjs_raton(struct wjs *js, struct wnode *rel, int botones, int detalle, int mvx, int mvy, int dx, int dy);   /* SOMA_970: para el proximo evento de raton */
 int wjs_edita(struct wjs *js, int que, struct wnode *n, int key, const char *txt, int mods, char **out);   /* SOMA_969: ver js_dom_edita */

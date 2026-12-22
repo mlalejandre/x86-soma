@@ -275,6 +275,8 @@ static void dt_from_ms(int64_t t, struct dt *o)
     civil_from_days(days, &o->y, &o->mo, &o->d); o->h = (int)(rem / 3600000); o->mi = (int)(rem / 60000 % 60); o->s = (int)(rem / 1000 % 60); o->ms = (int)(rem % 1000);
     int64_t wd = (days + 4) % 7; if (wd < 0) wd += 7; o->wd = (int)wd;
 }
+/* SOMA_972: hoy, en la zona de la persona (para los campos de fecha) */
+void wjs_hoy(int *a, int *m, int *d, int *h, int *mi) { struct dt o; int b = 0; int64_t t = (int64_t)web_epoch_ms(); dt_from_ms(t + js_zona_ms(t, 0, &b), &o); *a = (int)o.y; *m = o.mo; *d = o.d; *h = o.h; *mi = o.mi; }
 static int64_t ms_from_parts(int64_t y, int64_t mo, int64_t d, int64_t h, int64_t mi, int64_t s, int64_t ms)
 {
     y += mo / 12; mo %= 12; if (mo < 0) { mo += 12; y--; }

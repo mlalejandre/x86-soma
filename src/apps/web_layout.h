@@ -8,7 +8,7 @@ struct wimginfo { int w, h; const uint32_t *px; int state; int has_alpha; int pw
                                               * atributos; -1 = lo decide la imagen; 0 = sin informacion (al pintar) */   /* SOMA_188: painting (entrada): se pide al pintar (esta a la vista) */   /* SOMA_188: ratio_only = SVG con viewBox y sin width/height (ocupa el ancho disponible) */   /* SOMA_152B: need_size (entrada): la maquetacion necesita el tamano natural */   /* SOMA_152: serial unico por mapa de bits decodificado (0 = desconocido) */   /* w,h: tamano natural; pw,ph: pixeles guardados (0 = iguales) */   /* state: 0 desconocida, 1 cargando, 2 lista, 3 fallo */
 typedef int (*wl_img_cb)(void *ud, const char *url, struct wimginfo *out);
 
-enum { CTL_NONE = 0, CTL_IMG, CTL_TEXT, CTL_PASSWORD, CTL_CHECK, CTL_RADIO, CTL_BUTTON, CTL_BTN_INPUT, CTL_SELECT, CTL_TEXTAREA, CTL_PLACEHOLDER, CTL_RANGE, CTL_COLOR, CTL_FILE, CTL_CANVAS };
+enum { CTL_NONE = 0, CTL_IMG, CTL_TEXT, CTL_PASSWORD, CTL_CHECK, CTL_RADIO, CTL_BUTTON, CTL_BTN_INPUT, CTL_SELECT, CTL_TEXTAREA, CTL_PLACEHOLDER, CTL_RANGE, CTL_COLOR, CTL_FILE, CTL_CANVAS, CTL_LISTA, CTL_FECHA, CTL_BARRA };
 enum { BF_FLOAT = 1, BF_ABS = 2, BF_FIXED = 4, BF_BFC = 8, BF_ANON = 16, BF_REL = 32, BF_INLINE = 64, BF_BLOCKIFIED = 128 };
 
 enum { II_TEXT = 1, II_OPEN, II_CLOSE, II_BR, II_ATOM, II_FLOAT, II_ABS };
@@ -56,6 +56,8 @@ struct wlay {
     struct wbox **deferred; int ndef, capdef;
     int link_color_ok;
     struct wnode *hover;
+    struct wnode *fecha_n; int fecha[5], fecha_parte;   /* SOMA_972: el campo de fecha que se esta escribiendo: lo puesto (-1 = nada) y en que parte */
+    const struct wpop *pop;                             /* SOMA_972: lo que sale por encima de la pagina (web_selector.inc) */
     struct wnode *focus;
     int caret_on;
     uint32_t canvas_bg; int depth; int scroll_x, scroll_y;
@@ -99,6 +101,17 @@ int wl_sel_has(const struct wlay *L);
 int wl_rects(struct wlay *L, struct wnode *sn, uint32_t so, struct wnode *en, uint32_t eo, int *out, int max);   /* x, y, w, h por trozo de linea */
 int wl_cursor(struct wlay *L, struct wnode *n, uint32_t off, int *out);
 struct wnode *wl_punto(struct wlay *L, int x, int y, struct wnode *dentro, uint32_t *off);
+/* SOMA_972 (web_campo.inc) */
+int  wl_campo_en(struct wlay *L, struct wnode *n, int px, int py);
+int  wl_campo_sube(struct wnode *n, int off, int dir, int *col);          /* -1/1: linea de arriba o de abajo; -2/2: principio o final de la linea que se ve; 0: que linea es */
+void wl_campo_ve(struct wnode *n);
+int  wl_texto_ancho(const struct wstyle *s, const char *t, uint32_t n);
+int  wl_es_lista(const struct wnode *n);
+int  wl_opt_elegida(const struct wnode *sel, const struct wnode *o);
+struct wnode *wl_lista_en(struct wlay *L, struct wnode *n, int py);
+int  wl_tipo_fecha(const struct wnode *n);                              /* 1 date, 2 time, 3 datetime-local, 4 month, 5 week; 0 = otra cosa */
+void wl_fecha_lee(const char *v, int tipo, int f[5]);
+void wl_fecha_texto(int tipo, const int f[5], struct wb *b, int parte, int *ini, int *fin);
 struct wnode *wl_editable(struct wnode *n);                             /* el contenteditable mas de fuera que lo contiene, o 0 */
 void wl_sel_del_dom(struct wlay *L);
 int  wl_sel_al_dom(struct wlay *L);
