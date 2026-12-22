@@ -249,6 +249,7 @@ struct her_win_node;
 /* SOMA_938_BARRA_ESCONDIDA (gui_horizonte.c): las solapas de la barra que se esconden como el dock */
 static int  hz_barra_sobre(void);                      /* las solapas van encima de las ventanas */
 static void hz_barra_repinta(uint32_t W, uint32_t H);  /* repintar la barra sola */
+static void hz_barra_late(uint32_t W, uint32_t H);     /* SOMA_949: la del latido */
 static int  hz_raton_barra(int32_t x, int32_t y, int32_t m);
 static int  hz_barra_mueve(int32_t mx, int32_t my, uint32_t W, uint32_t H);
 static int  hz_barra_tick(void);
@@ -1157,7 +1158,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
         } else if (current_app != APP_COMPRESOR) (void)arc_gui_tick();
         VRM("el tic del Compresor");
         if (current_app == APP_MONTAJE && !her_dragging && !her_resizing && montaje_gui_tick()) {   /* SOMA_624_MONTAJE_APP: vista previa, miniaturas, exportar */
-            HER_SYNC_WIN(); her_pinta_app(APP_MONTAJE); fb_present();
+            HER_SYNC_WIN(); montaje_gui_parcial(); her_pinta_app(APP_MONTAJE); fb_present();   /* SOMA_949_MONTAJE_AGIL */
         } else if (current_app != APP_MONTAJE) {
             static int mj_abierta;                               /* cerrada (no apartada): la vista previa suelta el decodificador */
             int hay = her_find_window(APP_MONTAJE) >= 0;
@@ -1537,7 +1538,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             her_last_anim = now;
             her_reveal_step();                                  /* SOMA_489_HZ_UNICO: sin particulas del orbe */
             if (!her152_full && hz_lq_basta_barra(now)) {       /* SOMA_545_LATIDO_QUIETO: nada mas ha cambiado: solo la barra (gui_latido.c) */
-                hz_barra_repinta(fb_get_width(), fb_get_height());   /* SOMA_938: encima de las ventanas, recomponiendo su franja */
+                hz_barra_late(fb_get_width(), fb_get_height());      /* SOMA_938: encima de las ventanas, recomponiendo su franja; SOMA_949: si algo cambio */
                 mouse_draw_cursor(mouse_x, mouse_y);
                 fb_present();
                 her_cede();                                     /* SOMA_812; el coste del latido (h155_cost) se queda el del ultimo completo: el ritmo no cambia */
@@ -1806,7 +1807,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                     if (contactos_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held())) { her_pinta_app(APP_CONTACTOS); fb_present(); }
                 }
                 if (current_app == APP_MONTAJE && !her_dragging && !her_resizing) {   /* SOMA_624_MONTAJE_APP: rueda, arrastres en la linea de tiempo */
-                    if (montaje_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { her_pinta_app(APP_MONTAJE); fb_present(); }
+                    if (montaje_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { montaje_gui_parcial(); her_pinta_app(APP_MONTAJE); fb_present(); }
                 }
                 if (current_app == APP_PRESENTA && !her_dragging && !her_resizing) {   /* SOMA_633_PRES_VENTANA: arrastrar elementos y diapositivas, rueda */
                     if (pres_gui_mouse(mouse_x, mouse_y, win_x, win_y, win_w, win_h, wheel, mouse_left_held(), rclick)) { her_pinta_app(APP_PRESENTA); fb_present(); }

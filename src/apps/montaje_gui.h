@@ -8,6 +8,8 @@ int  montaje_gui_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t 
 int  montaje_gui_key(char c);                         /* 0 = Esc sin nada que cerrar (cerrar la ventana) */
 int  montaje_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w, uint32_t h, int wheel, int held, int rclick);
 int  montaje_gui_tick(void);                          /* 1 = redibujar */
+void montaje_gui_parcial(void);                       /* SOMA_949: la proxima vez, si se puede, solo la imagen y el cabezal */
+int  montaje_gui_arrastrando(void);
 uint32_t montaje_gui_version(void);
 int  montaje_gui_ocupada(void);                       /* exportando: no se cierra sin preguntar */
 int  montaje_gui_clip_op(int op);

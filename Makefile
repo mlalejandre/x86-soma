@@ -1186,6 +1186,7 @@ test:
 	@echo "[prueba] test_kpti_940"; $(HOST_CC) $(TEST_CFLAGS) -DVMM_HOST_TEST tests/test_kpti_940.c tests/stubs_common.c src/arch/x86_64/vmm.c -o build/tests/test_kpti_940 && ./build/tests/test_kpti_940 && python3 tests/test_kpti_940.py   # SOMA_940_KPTI: el par de PML4 de cada proceso y los caminos de entrada y salida del nucleo
 	python3 tests/test_picos_barra_944.py   # SOMA_944_PICOS_BARRA: las curvas de fuera de la barra tambien con la barra guardada
 	@echo "[prueba] test_docks_suaves_945"; $(HOST_CC) $(TEST_CFLAGS) tests/test_docks_suaves_945.c -o build/tests/test_docks_suaves_945 && ./build/tests/test_docks_suaves_945 && python3 tests/test_docks_suaves_945.py   # SOMA_945_DOCKS_SUAVES: la barra y el dock salen sin saltos y cuando se les llama
+	@echo "[prueba] test_montaje_agil_949"; HOST_CC="$(HOST_CC)" python3 tests/test_montaje_agil_949.py || exit 1
 	python3 tests/test_comprueba_cambios_946.py   # SOMA_946_COMPRUEBA_CAMBIOS: make comprueba elige las pruebas que un cambio puede romper
 	@echo "[prueba] test_ventana_recortada_947"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_WEBSVC tests/test_ventana_recortada_947.c -o build/tests/test_ventana_recortada_947 && ./build/tests/test_ventana_recortada_947   # SOMA_947_VENTANA_RECORTADA: lo que pinta una aplicacion no sale de su ventana
 	@echo "[prueba] test_github_verde_937"; python3 tests/test_github_verde_937.py   # SOMA_937_GITHUB_VERDE: gcc 15 en las pruebas (pruebas_sintaxis), 7z con clave ASCII, 916 dice por que falla

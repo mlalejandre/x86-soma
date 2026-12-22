@@ -3529,6 +3529,22 @@ static uint32_t hz_barra_firma(const struct hz_barra_g *g, uint32_t W, uint32_t 
     return h ? h : 1u;
 }
 
+/* SOMA_949_MONTAJE_AGIL: la barra en un latido en el que nada mas ha cambiado. Encima de las ventanas, repintarla es recomponer su
+ * franja de lado a lado (mas caro que pintar el video de Montaje) y se hacia 10 veces por segundo aunque dijera lo mismo: con la misma
+ * firma solo se mueve el orbe, y basta con recomponer el boton de SOMA (o nada, si esta escondido) */
+static uint32_t hz_late_firma;
+static void hz_barra_late(uint32_t W, uint32_t H)
+{
+    if (!hz_barra_sobre() || settings_opacity() < 100 || hz_tip_on || hz_tip_borra || hz_pv_abierta || hz_dh.tipo) { hz_late_firma = 0; hz_barra_repinta(W, H); return; }
+    struct hz_barra_g g; hz_geom_actual(W, H, &g);
+    uint32_t f = hz_barra_firma(&g, W, H, g_mouse_x_s, g_mouse_y_s);
+    if (f != hz_late_firma) { hz_late_firma = f; hz_barra_repinta(W, H); return; }
+    int32_t bh = hz_barra_alto(H), F = HZ_SOLAPA_F + 2, alto = bh + F;
+    struct hz_rect b = hzb_base[HZB_SOMA];
+    if (b.w <= 0 || hzb_visible(HZB_SOMA, bh) <= 0) return;
+    if (!her_refresh_zona(b.x - F, hz_barra_arriba ? 0 : (int32_t)H - alto, b.w + 2 * F, alto)) hz_barra_repinta(W, H);
+}
+
 /* SOMA_480_HZ_PULIDO: con el raton sobre un elemento de la barra, una etiqueta encima dice que es y que hace */
 static void hz_tip_dibuja(const struct hz_barra_g *g, int32_t mx, int32_t my, uint32_t W)
 {

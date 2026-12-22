@@ -224,7 +224,13 @@ static uint8_t *lee_todo(const char *ruta, uint32_t max, uint32_t *n, char *err,
 }
 /* duracion de un video: se abre el decodificador (instancia 1, a 64 de ancho) hasta que la sabe */
 static volatile int dec2_ocupado;                      /* SOMA_624: la instancia 2 (duraciones y miniaturas), de uno en uno */
-static void dec2_toma(void) { while (__sync_lock_test_and_set(&dec2_ocupado, 1)) thread_sleep(2); }
+static volatile int dec2_espera;                       /* SOMA_949_MONTAJE_AGIL: alguien la quiere (las miniaturas la dejan abierta entre una y otra) */
+static void dec2_toma(void)
+{
+    __sync_fetch_and_add(&dec2_espera, 1);
+    while (__sync_lock_test_and_set(&dec2_ocupado, 1)) thread_sleep(2);
+    __sync_fetch_and_sub(&dec2_espera, 1);
+}
 static void dec2_deja(void) { __sync_lock_release(&dec2_ocupado); }
 static uint32_t duracion(const char *ruta, char *err, uint32_t emax)
 {
@@ -367,14 +373,25 @@ static void es_borra(const char *ruta) { if (ES.usu) (void)unid_borrar(ruta, 0);
 
 /* ---- SOMA_624_MONTAJE_APP: el "motor" que da el fotograma de cualquier instante del proyecto. Lo usan la exportacion y la vista
  * previa de la ventana (nunca a la vez: las dos usan las instancias 0 y 1 del decodificador). */
-struct ranura { int clip; int foto; uint32_t *cur, *sig; uint32_t cw, ch, cpts, sw, sh, spts; int hay_cur, hay_sig, fin; struct wimg im; };
+/* SOMA_949_MONTAJE_AGIL: ruta, lo que tiene abierto (ya no el numero del clip: al cortar, mover o ajustar un clip el archivo es el mismo y
+ * no hace falta otro proceso); pedido y primero: el ultimo salto y el primer fotograma que dio */
+struct ranura { int clip; char ruta[MJ_RUTA]; uint32_t pedido, primero; int foto; uint32_t *cur, *sig; uint32_t cw, ch, cpts, sw, sh, spts; int hay_cur, hay_sig, fin; struct wimg im; };
 struct titulo_capa { int de; uint32_t *txt, *sombra; uint32_t w, h; int32_t x, y; uint32_t pw, ph; int banda, cred; };   /* SOMA_630: banda, creditos */
 struct mj_motor { struct ranura R[2]; struct titulo_capa TC; uint32_t W, H, cap_px; char err[160]; volatile int *cancela; int abierto; };
 static void ranura_suelta(struct ranura *r, int k)
 {
     if (!r->foto && r->clip >= 0) vpf_stop(k);
     if (r->foto) wi_free(&r->im);
-    r->clip = -1; r->foto = 0; r->hay_cur = r->hay_sig = r->fin = 0;
+    r->clip = -1; r->foto = 0; r->hay_cur = r->hay_sig = r->fin = 0; r->ruta[0] = 0;
+}
+static int igual_r(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return *a == *b; }
+static void ranura_ruta(struct ranura *r, const char *ruta) { uint32_t p = 0; r->ruta[0] = 0; soma_str_put(r->ruta, sizeof r->ruta, &p, ruta); }
+/* hay que saltar para llegar a ta: hacia atras (salvo si lo primero que dio el ultimo salto ya caia despues) o lejos hacia delante */
+static int ranura_salta(const struct ranura *r, uint32_t ta)
+{
+    if (!r->hay_cur) return ta + 40u < r->pedido;
+    if (ta + 40u < r->cpts) return !(ta >= r->pedido && r->cpts == r->primero);
+    return r->cpts + 3000u < ta;
 }
 static void m_err(struct mj_motor *M, const char *ruta, const char *e)
 {
@@ -399,7 +416,7 @@ static int ranura_pon(struct mj_motor *M, int k, const struct mj_clip *c, int id
     struct ranura *r = &M->R[k];
     o->px = 0;
     if (c->tipo == MJ_FOTO) {
-        if (r->clip != idx || !r->foto) {
+        if (!r->foto || !igual_r(r->ruta, c->ruta)) {                /* SOMA_949: la foto ya abierta vale para otro clip */
             ranura_suelta(r, k);
             uint32_t n = 0; char e[96]; e[0] = 0;
             uint8_t *d = lee_todo(c->ruta, 48u << 20, &n, e, sizeof e);
@@ -407,22 +424,32 @@ static int ranura_pon(struct mj_motor *M, int k, const struct mj_clip *c, int id
             int rr = wi_decode_fit(d, n, &r->im, (int)(M->W * 112u / 100u) + 2, (int)(M->H * 112u / 100u) + 2);
             kfree(d);
             if (rr != 0 || !r->im.px) { wi_free(&r->im); m_err(M, c->ruta, "no es una imagen que SOMA sepa abrir"); return -1; }
-            r->clip = idx; r->foto = 1;
+            r->foto = 1; ranura_ruta(r, c->ruta);
         }
+        r->clip = idx;
         o->px = r->im.px; o->w = (uint32_t)r->im.w; o->h = (uint32_t)r->im.h; o->stride = (uint32_t)r->im.w;
         return 0;
     }
-    if (r->clip != idx || r->foto || (r->hay_cur && ta + 1500u < r->cpts) || (r->hay_cur && r->cpts + 3000u < ta)) {
-        ranura_suelta(r, k);                                       /* otro clip, o un salto (atras, o lejos hacia delante) */
-        struct vps_source src; char e[128];
-        if (!montaje_fuente(c->ruta, &src, 0, e, sizeof e) || !vpf_start(k, &src, M->W, ta > 120u ? ta - 120u : 0, e, sizeof e)) { m_err(M, c->ruta, e); return -1; }   /* SOMA_627: un poco antes (el ultimo fotograma de un video, tambien) */
-        r->clip = idx; r->hay_cur = r->hay_sig = r->fin = 0;
+    /* SOMA_949_MONTAJE_AGIL: el mismo archivo en otro instante es un salto del decodificador ya abierto (vpf_seek), no otro proceso:
+     * antes cada movimiento del cabezal, y cada cambio del proyecto, lo cerraba y lo volvia a lanzar (descomprimir el programa, cargarlo,
+     * leer el indice del video): cientos de ms cada vez, y casi todo en el nucleo del escritorio */
+    int abierto = r->clip >= 0 && !r->foto && igual_r(r->ruta, c->ruta);
+    if (!abierto || ranura_salta(r, ta)) {
+        uint32_t desde = ta > 120u ? ta - 120u : 0;               /* SOMA_627: un poco antes (el ultimo fotograma de un video, tambien) */
+        if (!abierto || !vpf_seek(k, desde)) {
+            ranura_suelta(r, k);
+            struct vps_source src; char e[128];
+            if (!montaje_fuente(c->ruta, &src, 0, e, sizeof e) || !vpf_start(k, &src, M->W, desde, e, sizeof e)) { m_err(M, c->ruta, e); return -1; }
+            ranura_ruta(r, c->ruta);
+        }
+        r->hay_cur = r->hay_sig = r->fin = 0; r->pedido = desde;
     }
+    r->clip = idx;
     int q;
     for (;;) {
         if (!r->hay_cur) {
             q = siguiente(M, k, r->cur, &r->cw, &r->ch, &r->cpts);
-            if (q == 1) { r->hay_cur = 1; continue; }
+            if (q == 1) { r->hay_cur = 1; r->primero = r->cpts; continue; }
             if (q == -1) { r->fin = 1; break; }
             goto fallo;
         }
@@ -935,6 +962,7 @@ static struct {
     volatile uint32_t pedido_t, t_mostrado, seq, ver_hecha, play_desde_t; uint64_t play_desde_ms;
     uint32_t *buf[2]; volatile int frente;
     char err[160]; volatile int hay_err;
+    volatile uint32_t hecho_p; volatile uint64_t pedido_ms;    /* SOMA_949: el ultimo instante pedido que ya se ve, y cuando se pidio el de ahora */
 } V;
 static void vista_suelta(void)
 {
@@ -975,28 +1003,33 @@ static void vista_hilo(void *arg)
         uint32_t ver = P_ver;
         if (ver != mi_ver) {                                     /* el proyecto ha cambiado: copia nueva y nada de lo de antes vale */
             proy(); *E = P; mi_ver = ver; ult_t = 0xFFFFFFFFu;
-            for (int k = 0; k < 2; k++) ranura_suelta(&M->R[k], k);
-            motor_olvida_titulo(M);
+            motor_olvida_titulo(M);                              /* SOMA_949: los archivos abiertos siguen valiendo (ranura_pon mira la ruta) */
         }
         uint32_t total = mj_total(E), t;
         if (V.jugando) {
             t = reloj_vista();
             if (!total || t >= total) { V.jugando = 0; montaje_sonido_calla(); t = total ? total - 1 : 0; V.pedido_t = t; }
         } else t = V.pedido_t;
+        uint32_t pd = V.pedido_t;                                /* SOMA_949 */
         if (total && t >= total) t = total - 1;
         if (!E->n) {                                             /* nada que ver: negro */
             if (ult_t != 0) { int b = V.frente ^ 1; for (uint32_t i = 0; i < VISTA_W * VISTA_H; i++) V.buf[b][i] = 0; while (V.leyendo) thread_sleep(1); V.frente = b; V.fw = V.vw; V.fh = V.vh; V.seq++; ult_t = 0; V.t_mostrado = 0; }
             thread_sleep(30); continue;
         }
-        if (t == ult_t && !V.jugando) { thread_sleep(15); continue; }
+        /* SOMA_949_MONTAJE_AGIL: reproduciendo, un fotograma por cuadro del montaje (30 por segundo como mucho en la vista). Antes el
+         * bucle no paraba: componia y publicaba el mismo cuadro una y otra vez, y cada uno repintaba la ventana entera */
+        uint32_t paso = 1000u / (E->fps ? E->fps : 30u); if (paso < 33u) paso = 33u;
+        if (V.jugando) t = t / paso * paso;
+        if (t == ult_t) { V.hecho_p = pd; thread_sleep(V.jugando ? 4 : 15); continue; }
         int b = V.frente ^ 1;
         int r = motor_fotograma(M, E, t, V.buf[b]);
         if (r == -1) { uint32_t p = 0; V.err[0] = 0; soma_str_put(V.err, sizeof V.err, &p, M->err); V.hay_err = 1; V.jugando = 0; ult_t = t; thread_sleep(50); continue; }
         if (r != 0) continue;
         while (V.leyendo) thread_sleep(1);
-        V.frente = b; V.fw = V.vw; V.fh = V.vh; V.t_mostrado = t; V.seq++; ult_t = t; V.hay_err = 0;
+        V.frente = b; V.fw = V.vw; V.fh = V.vh; V.t_mostrado = t; V.hecho_p = pd; V.seq++; ult_t = t; V.hay_err = 0;
         gui_despierta();
         if (!V.jugando) thread_sleep(5);
+        else { uint32_t ya = reloj_vista(), sig = t + paso; if (sig > ya + 1u && sig - ya <= paso) thread_sleep((sig - ya) / (V.mult ? V.mult : 1u)); else thread_yield(); }
     }
 fin:
     if (M && M->abierto) motor_cierra(M);
@@ -1008,6 +1041,7 @@ void montaje_vista_pide(uint32_t t_ms, int reproducir)
 {
     if (!V.buf[0]) { V.buf[0] = (uint32_t *)kmalloc(VISTA_W * VISTA_H * 4u); V.buf[1] = (uint32_t *)kmalloc(VISTA_W * VISTA_H * 4u); }
     if (!V.buf[0] || !V.buf[1]) return;
+    if (V.pedido_t != t_ms) V.pedido_ms = timer_get_uptime_ms();
     V.pedido_t = t_ms;
     if (reproducir) { V.play_desde_t = t_ms; V.play_desde_ms = timer_get_uptime_ms(); V.mult = 1; V.jugando = 1; montaje_sonido_toca(t_ms); }   /* SOMA_626: con sonido */
     else { if (V.jugando) montaje_sonido_calla(); V.jugando = 0; }
@@ -1027,6 +1061,8 @@ uint32_t montaje_vista_copia(uint32_t *dst, uint32_t *t_ms)
     return q;
 }
 uint32_t montaje_vista_seq(void) { return V.seq; }
+/* SOMA_949: cuantos ms lleva esperando el instante pedido (0 = el que se ve es ese, o se esta reproduciendo) */
+uint32_t montaje_vista_pendiente(void) { return V.jugando || V.hay_err || V.hecho_p == V.pedido_t ? 0 : (uint32_t)(timer_get_uptime_ms() - V.pedido_ms) + 1u; }
 void montaje_vista_dim(uint32_t *w, uint32_t *h) { *w = V.copia_w ? V.copia_w : VISTA_W; *h = V.copia_h ? V.copia_h : VISTA_H; }   /* SOMA_628 */
 void montaje_vista_rapido(uint32_t mult)                         /* SOMA_628: L dos y cuatro veces mas deprisa (sin sonido) */
 {
@@ -1044,6 +1080,28 @@ void montaje_vista_apaga(void) { montaje_sonido_calla(); V.salir = 1; V.jugando 
 static struct mini { char ruta[MJ_RUTA]; volatile uint8_t estado; uint32_t dur; uint32_t *px; uint32_t ms; uint64_t uso; } MI[MINI_N];   /* estado: 0 libre 1 pendiente 2 lista 3 error */
 static volatile int mini_vivo; static volatile uint32_t mini_listas;
 static int scmp(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return (unsigned char)*a - (unsigned char)*b; }
+/* la duracion de un video si alguna miniatura suya ya la sabe (0 = no) */
+static uint32_t dur_sabida(const char *ruta)
+{
+    for (int i = 0; i < MINI_N; i++) if (MI[i].estado && MI[i].dur && !scmp(MI[i].ruta, ruta)) return MI[i].dur;
+    return 0;
+}
+/* SOMA_949_MONTAJE_AGIL: el decodificador de las miniaturas (la instancia 2) se queda abierto mientras toquen del mismo video: la tira
+ * de un clip son diez o veinte instantes del mismo archivo, y cada una era un proceso nuevo */
+static char md_ruta[MJ_RUTA]; static uint32_t *md_px;
+static void md_cierra(void) { if (!md_ruta[0]) return; vpf_stop(2); md_ruta[0] = 0; if (md_px) kfree(md_px); md_px = 0; dec2_deja(); }
+static uint32_t *md_abre(const char *ruta)
+{
+    if (md_ruta[0] && !scmp(md_ruta, ruta)) return md_px;
+    md_cierra();
+    struct vps_source src; char e[128];
+    if (!montaje_fuente(ruta, &src, 0, e, sizeof e)) return 0;
+    dec2_toma();
+    md_px = (uint32_t *)kmalloc((size_t)MINI_W * 2u * VP_MAX_H * 4u);
+    if (!md_px || !vpf_start(2, &src, MINI_W * 2u, 0, e, sizeof e)) { if (md_px) kfree(md_px); md_px = 0; dec2_deja(); return 0; }
+    uint32_t p = 0; soma_str_put(md_ruta, sizeof md_ruta, &p, ruta);
+    return md_px;
+}
 static void mini_hace(struct mini *m)
 {
     uint32_t *px = (uint32_t *)kmalloc(MINI_W * MINI_H * 4u);
@@ -1062,16 +1120,19 @@ static void mini_hace(struct mini *m)
         }
         wi_free(&im); if (d) kfree(d);
     } else {
-        char e[128]; uint32_t dur = 0;
-        for (int i = 0; i < MINI_N && !dur; i++) if (&MI[i] != m && MI[i].estado == 2 && MI[i].dur && !scmp(MI[i].ruta, m->ruta)) dur = MI[i].dur;   /* SOMA_630: ya sabida */
-        if (!dur) dur = duracion(m->ruta, e, sizeof e);
-        if (dur) {
-            m->dur = dur;
-            (void)mj_anade(T, m->ruta, MJ_VIDEO, dur);
-            struct vps_source src; uint32_t *f = (uint32_t *)kmalloc((size_t)MINI_W * 2u * VP_MAX_H * 4u);
-            dec2_toma();
-            if (f && montaje_fuente(m->ruta, &src, 0, e, sizeof e) && vpf_start(2, &src, MINI_W * 2u, m->ms != MINI_PRIMERA ? (m->ms + 200u < dur ? m->ms : (dur > 200u ? dur - 200u : 0u)) : dur > 2000u ? 1000u : 0u, e, sizeof e)) {
-                uint64_t t0 = timer_get_uptime_ms(); uint32_t w, h, pts;
+        uint32_t dur = dur_sabida(m->ruta);                      /* SOMA_630: ya sabida */
+        uint32_t *f = md_abre(m->ruta);
+        if (f) {
+            uint64_t t0 = timer_get_uptime_ms(); uint32_t w, h, pts;
+            while (!dur && timer_get_uptime_ms() - t0 < 15000u) {  /* SOMA_949: la duracion, del mismo decodificador (antes, un proceso para ella y otro para la imagen) */
+                struct vps_info vi; vpf_get_info(2, &vi); dur = vi.dur_ms;
+                if (!dur) { int r = vpf_next(2, f, MINI_W * 2u * VP_MAX_H, &w, &h, &pts); if (r < 0 && r != -1) break; thread_sleep(3); }
+            }
+            if (dur) {
+                m->dur = dur;
+                (void)mj_anade(T, m->ruta, MJ_VIDEO, dur);
+                uint32_t en = m->ms != MINI_PRIMERA ? (m->ms + 200u < dur ? m->ms : (dur > 200u ? dur - 200u : 0u)) : dur > 2000u ? 1000u : 0u;
+                (void)vpf_seek(2, en); t0 = timer_get_uptime_ms();
                 while (timer_get_uptime_ms() - t0 < 20000u) {
                     int r = vpf_next(2, f, MINI_W * 2u * VP_MAX_H, &w, &h, &pts);
                     if (r == 1) {
@@ -1081,10 +1142,8 @@ static void mini_hace(struct mini *m)
                     if (r < 0) break;
                     thread_sleep(3);
                 }
-                vpf_stop(2);
             }
-            dec2_deja();
-            if (f) kfree(f);
+            if (!ok || dec2_espera) md_cierra();                 /* un fallo no se arrastra a la siguiente; y si alguien la quiere, se deja */
         }
     }
     kfree(T);
@@ -1095,11 +1154,19 @@ static void mini_hilo(void *arg)
 {
     (void)arg;
     for (int vacio = 0; vacio < 3000; ) {
-        int hecho = 0;
-        int j = -1; for (int i = 0; i < MINI_N; i++) if (MI[i].estado == 1 && (j < 0 || MI[i].uso > MI[j].uso)) j = i;   /* SOMA_630: lo ultimo pedido, antes */
-        if (j >= 0) { mini_hace(&MI[j]); hecho = 1; }
-        if (!hecho) { vacio++; thread_sleep(20); } else vacio = 0;
+        if (V.jugando) { md_cierra(); thread_sleep(60); continue; }   /* SOMA_949: reproduciendo, la CPU es de la vista; ya se haran */
+        /* SOMA_630: lo ultimo pedido, antes; SOMA_949: con un video abierto, primero las suyas */
+        int j = -1, mia = 0;
+        for (int i = 0; i < MINI_N; i++) {
+            if (MI[i].estado != 1) continue;
+            int m = md_ruta[0] && !scmp(MI[i].ruta, md_ruta);
+            if (j < 0 || m > mia || (m == mia && MI[i].uso > MI[j].uso)) { j = i; mia = m; }
+        }
+        if (j >= 0) { mini_hace(&MI[j]); vacio = 0; thread_sleep(2); continue; }
+        if (++vacio > 25 || dec2_espera) md_cierra();                 /* medio segundo sin nada que hacer: fuera */
+        thread_sleep(20);
     }
+    md_cierra();
     mini_vivo = 0;
 }
 /* la miniatura de una ruta (MINI_W x MINI_H) o 0 si aun no esta (se pide); *dur = duracion del video si se sabe.
@@ -1122,12 +1189,76 @@ static const uint32_t *mini_pide(const char *ruta, uint32_t ms, uint32_t *dur)
     uint32_t p = 0; MI[libre].ruta[0] = 0; soma_str_put(MI[libre].ruta, sizeof MI[libre].ruta, &p, ruta); MI[libre].dur = 0; MI[libre].px = 0;
     MI[libre].ms = ms; MI[libre].uso = ahora;
     MI[libre].estado = 1;
-    if (!mini_vivo) { mini_vivo = 1; if (!thread_create("montaje_mini", mini_hilo, 0)) mini_vivo = 0; }
+    if (!mini_vivo) { mini_vivo = 1; struct tcb *t = thread_create("montaje_mini", mini_hilo, 0); if (t) thread_set_prio(t, PRIO_FONDO); else mini_vivo = 0; }   /* SOMA_949: de fondo */
     return 0;
 }
 const uint32_t *montaje_miniatura(const char *ruta, uint32_t *dur) { return mini_pide(ruta, MINI_PRIMERA, dur); }
 const uint32_t *montaje_miniatura_en(const char *ruta, uint32_t ms) { return mini_pide(ruta, ms, 0); }
 uint32_t montaje_miniaturas_listas(void) { return mini_listas; }
+/* SOMA_949: la miniatura ya hecha de ese video mas cercana a ms (a menos de 3 s), sin pedir ninguna; 0 = no hay */
+const uint32_t *montaje_miniatura_cerca(const char *ruta, uint32_t ms)
+{
+    const uint32_t *m = 0; uint32_t mejor = 3000;
+    for (int i = 0; i < MINI_N; i++) {
+        if (MI[i].estado != 2) continue;
+        uint32_t t = MI[i].ms == MINI_PRIMERA ? (MI[i].dur > 2000u ? 1000u : 0u) : MI[i].ms, d = t > ms ? t - ms : ms - t;
+        if (d < mejor && !scmp(MI[i].ruta, ruta)) { mejor = d; m = MI[i].px; MI[i].uso = timer_get_uptime_ms(); }
+    }
+    return m;
+}
+
+/* ---- SOMA_949_MONTAJE_AGIL: anadir al montaje sin parar el escritorio. Saber cuanto dura un video es arrancar el decodificador y
+ * esperarlo; antes esperaba el hilo del escritorio (el raton, las teclas y las demas ventanas, parados). Lo que ya se sabe entra en el
+ * acto; lo demas, en un hilo, por orden, y la ventana recoge el resultado. pos: delante de que clip (negativo = al final) */
+#define AN_N 16
+static struct { char ruta[MJ_RUTA]; int pos; } AN[AN_N]; static volatile uint32_t an_mete, an_saca; static volatile int an_vivo;
+static struct { int clip; char msg[160]; } AR_[AN_N]; static volatile uint32_t ar_mete, ar_saca;
+static int an_inserta(const char *ruta, uint32_t dur, int pos, char *err, uint32_t emax)
+{
+    proy(); uint32_t p = 0, n = P.n;
+    if (mj_anade(&P, ruta, dur ? MJ_VIDEO : MJ_FOTO, dur) != 0) { err[0] = 0; soma_str_put(err, emax, &p, n >= MJ_MAX ? "El proyecto est\303\241 lleno (64 clips)" : "El v\303\255" "deo es demasiado corto"); return -1; }
+    if (pos >= 0 && (uint32_t)pos < n) (void)mj_mueve(&P, n, (uint32_t)pos); else pos = (int)n;
+    montaje_tocado();
+    return pos;
+}
+static void an_hilo(void *arg)
+{
+    (void)arg;
+    while (an_saca != an_mete) {
+        char ruta[MJ_RUTA]; uint32_t q = 0; ruta[0] = 0; soma_str_put(ruta, sizeof ruta, &q, AN[an_saca % AN_N].ruta); int pos = AN[an_saca % AN_N].pos;
+        char e[160]; e[0] = 0; int r = -1;
+        if (es_foto(ruta)) { uint32_t n = 0; uint8_t *d = lee_todo(ruta, 48u << 20, &n, e, sizeof e); if (d) { kfree(d); r = an_inserta(ruta, 0, pos, e, sizeof e); } }
+        else { uint32_t d = dur_sabida(ruta); if (!d) d = duracion(ruta, e, sizeof e); if (d) r = an_inserta(ruta, d, pos, e, sizeof e); }
+        if (ar_mete - ar_saca < AN_N) {
+            uint32_t k = ar_mete % AN_N, z = 0; AR_[k].clip = r; AR_[k].msg[0] = 0;
+            if (r < 0) soma_str_put(AR_[k].msg, sizeof AR_[k].msg, &z, e[0] ? e : "No se pudo a\303\261" "adir");
+            else { const char *nom = ruta; for (const char *c = ruta; *c; c++) if (*c == '/') nom = c + 1; soma_str_put(AR_[k].msg, sizeof AR_[k].msg, &z, nom); }
+            ar_mete++;
+        }
+        an_saca++; gui_despierta();
+    }
+    an_vivo = 0;
+}
+/* >= 0: puesto ya en ese sitio; -1: error (err); -2: en marcha (montaje_anade_fin lo dira) */
+int montaje_anade_en(const char *ruta, int pos, char *err, uint32_t emax)
+{
+    uint32_t d = es_foto(ruta) ? 0 : dur_sabida(ruta), p = 0; int lista = 0;
+    if (es_foto(ruta)) for (int i = 0; i < MINI_N && !lista; i++) lista = MI[i].estado == 2 && !scmp(MI[i].ruta, ruta);   /* su miniatura ya esta: se sabe leer */
+    if ((d || lista) && an_saca == an_mete) return an_inserta(ruta, d, pos, err, emax);
+    err[0] = 0;
+    if (an_mete - an_saca >= AN_N) { soma_str_put(err, emax, &p, "Espera a que acaben los anteriores"); return -1; }
+    { uint32_t k = an_mete % AN_N, z = 0; AN[k].ruta[0] = 0; soma_str_put(AN[k].ruta, sizeof AN[k].ruta, &z, ruta); AN[k].pos = pos; an_mete++; }
+    if (!an_vivo) { an_vivo = 1; if (!thread_create("montaje_mete", an_hilo, 0)) { an_vivo = 0; an_mete--; soma_str_put(err, emax, &p, "Sin memoria para a\303\261" "adirlo"); return -1; } }
+    return -2;
+}
+int montaje_anadiendo(void) { return (int)(an_mete - an_saca); }
+/* 1 = ha acabado uno de los que iban en marcha: su sitio (o -1) y su nombre (o el error) */
+int montaje_anade_fin(int *clip, char *msg, uint32_t max)
+{
+    if (ar_saca == ar_mete) return 0;
+    uint32_t k = ar_saca % AN_N, p = 0; *clip = AR_[k].clip; msg[0] = 0; soma_str_put(msg, max, &p, AR_[k].msg); ar_saca++;
+    return 1;
+}
 
 /* ---- la biblioteca: lo que se puede anadir (videos, fotos) o abrir (proyectos) */
 static int ext_video(const char *r)

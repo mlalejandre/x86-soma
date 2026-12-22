@@ -18,6 +18,8 @@
 #include "fb.h"
 #include "sysicon.h"
 #include "gui.h"
+#include "accesib.h"
+#include "settings.h"
 #include "mem.h"
 #include "textfield.h"
 #include "clipboard.h"
@@ -56,6 +58,12 @@ static const uint16_t FADES[4] = { 0, 500, 1000, 2000 };
 struct rect { int x, y, w, h; };
 static struct rect BT[B_N];
 static struct rect RS[S_N];                                               /* SOMA_627: deslizadores de color */
+/* SOMA_949_MONTAJE_AGIL: la ventana sin lo que se mueve (la imagen con sus mandos y el cabezal), ya pintada: mientras no cambie, solo se
+ * pinta eso. ver sube con lo que cambia el resto; din, con lo que no (el cabezal). pide_parcial: lo pone la ventana antes de pintarse
+ * ella sola (con todo lo demas intacto en pantalla) */
+static uint32_t *base; static size_t base_cap; static uint32_t base_firma; static struct rect base_r; static int base_ok;
+static uint32_t *img; static size_t img_cap; static uint32_t img_seq; static struct rect img_r;   /* la imagen de la vista ya ampliada */
+static int pide_parcial, pend_pinta, mini_puesta; static uint64_t ult_pinta, ult_tic; static uint32_t din;
 static int ini, tab, sel_bib = -1, scroll_bib, sel_clip = -1, dlg;          /* dlg: 0 nada, 1 titulo, 2 exportar, 3 hecho, 4 sonido */
 static int sel_mus = -1;                                                  /* SOMA_626: musica elegida (y entonces sel_clip = -1) */
 static struct rect R_MUS, R_VOL, R_ATN; static int arr_vol;               /* pista de musica; deslizadores del dialogo de sonido */
@@ -108,8 +116,17 @@ void montaje_gui_init(void)
     recarga_bib();
     montaje_vista_pide(cabezal, 0);
 }
-void montaje_gui_cierra(void) { if (montaje_voz_grabando(0, 0)) { char m[192]; (void)montaje_voz_termina(m, sizeof m); } montaje_vista_apaga(); ini = 0; }   /* SOMA_630: lo grabado no se pierde */
-uint32_t montaje_gui_version(void) { return ver + montaje_version() * 7u + montaje_miniaturas_listas() * 13u + montaje_vista_seq() * 31u + montaje_sonido_version() * 61u; }
+void montaje_gui_cierra(void) { if (montaje_voz_grabando(0, 0)) { char m[192]; (void)montaje_voz_termina(m, sizeof m); } montaje_vista_apaga(); ini = 0;   /* SOMA_630: lo grabado no se pierde */
+    if (base) kfree(base);
+    if (img) kfree(img);
+    base = img = 0; base_cap = img_cap = 0; base_ok = 0; }          /* SOMA_949 */
+/* SOMA_949: con la ventana delante su tic la pinta en cuanto hay algo nuevo: la version es la de lo ultimo que recogio el tic, no la de
+ * ahora mismo; si no, entre un tic y el latido siempre habia un fotograma mas y el escritorio lo recomponia todo 10 veces por segundo */
+uint32_t montaje_gui_version(void)
+{
+    int tic = timer_get_uptime_ms() - ult_tic < 300u;
+    return ver + din * 101u + (tic ? ult_proy_ver : montaje_version()) * 7u + (tic ? ult_mini : montaje_miniaturas_listas()) * 13u + (tic ? ult_vista_seq : montaje_vista_seq()) * 31u + montaje_sonido_version() * 61u;
+}
 int montaje_gui_ocupada(void) { int e; uint32_t h, t; const char *r, *er; montaje_exporta_estado(&e, &h, &t, &r, &er); return e == 1; }
 int montaje_gui_clip_op(int op) { if (dlg == 1) { int r = tf_clip(&tf, op); ver++; return r; } return 0; }
 
@@ -133,7 +150,7 @@ static uint32_t t_de(int32_t x)
 static void pon_cabezal(uint32_t t, int jugar)
 {
     uint32_t tot = mj_total(P()); if (tot && t >= tot) t = tot - 1;
-    cabezal = t; montaje_vista_pide(t, jugar); ver++;
+    cabezal = t; montaje_vista_pide(t, jugar); din++;             /* SOMA_949: solo se mueve el cabezal */
 }
 static void cambiado(void) { montaje_tocado(); ver++; }
 /* SOMA_628: el imán: a menos de 10 px de un borde, un marcador, la musica o el cabezal, se pega */
@@ -232,6 +249,12 @@ static void dibuja_bib(int x, int y, int w, int h)
     fb_reset_clip();
     boton(B_ANADIR, x + 12, y + h - 44, w - 24, 34, tab == 2 ? SI_FOLDER : tab == 3 ? SI_MUSIC : SI_PLUS, tab == 2 ? "Abrir proyecto" : tab == 3 ? "Poner en el cabezal" : "A\xc3\xb1" "adir al montaje", SIB_ACCENT, sel_bib < 0);
 }
+/* todo r cae dentro del recorte de ahora (lo pintado en r esta entero en el bufer) */
+static int recorte_tiene(const struct rect *r)
+{
+    int32_t x0, y0, x1, y1; fb_get_clip(&x0, &y0, &x1, &y1);
+    return !fb_target_on() && r->x >= x0 && r->y >= y0 && r->x + r->w <= x1 && r->y + r->h <= y1;
+}
 static void dibuja_visor(int x, int y, int w, int h)
 {
     R_VISOR.x = x; R_VISOR.y = y; R_VISOR.w = w; R_VISOR.h = h;
@@ -240,8 +263,26 @@ static void dibuja_visor(int x, int y, int w, int h)
     uint32_t pw = P()->w ? P()->w : 16, ph = P()->h ? P()->h : 9;        /* SOMA_628: con la forma del montaje */
     int iw = aw, ih = (int)((int64_t)iw * ph / pw); if (ih > ah) { ih = ah; iw = (int)((int64_t)ih * pw / ph); }
     R_IMG.x = x + (w - iw) / 2; R_IMG.y = y + 12; R_IMG.w = iw; R_IMG.h = ih;
-    fb_fill_rect((uint32_t)R_IMG.x, (uint32_t)R_IMG.y, (uint32_t)iw, (uint32_t)ih, 0);
-    if (vista && vista_seq) { uint32_t fw, fh; montaje_vista_dim(&fw, &fh); fb_blit_scale_suave(R_IMG.x, R_IMG.y, iw, ih, vista, (int)fw, (int)fh, (int)fw); }
+    const uint32_t *mini = 0;
+    {   /* SOMA_949: al mover el cabezal el fotograma exacto tarda (hay que decodificar desde el clave anterior): mientras llega, la
+         * miniatura mas cercana de la tira, en el acto. Borrosa, pero se ve por donde se va */
+        uint32_t esp = montaje_vista_pendiente(), rel; int ci;
+        mini_puesta = 0;
+        if (esp && ((ar == AR_CABEZAL && ar_activo) || esp > 150u) && (ci = mj_clip_en(P(), cabezal, &rel)) >= 0 && P()->c[ci].tipo == MJ_VIDEO && pw * 9u / 16u + 2u > ph && pw * 9u / 16u < ph + 2u)
+            mini = montaje_miniatura_cerca(P()->c[ci].ruta, P()->c[ci].ent + (uint32_t)((uint64_t)rel * mj_vel(&P()->c[ci]) / 100u));
+        if (esp > 150u) mini_puesta = 1;
+    }
+    if (mini) fb_blit_scale_suave(R_IMG.x, R_IMG.y, iw, ih, mini, MINI_W, MINI_H, MINI_W);
+    else if (vista && vista_seq) {
+        int vale = img && img_seq == vista_seq && img_r.x == R_IMG.x && img_r.y == R_IMG.y && img_r.w == iw && img_r.h == ih;
+        if (vale) fb_blit(R_IMG.x, R_IMG.y, img, iw, ih, iw);       /* SOMA_949: ya ampliada (solo se ha movido el cabezal, o el raton) */
+        else {
+            uint32_t fw, fh; montaje_vista_dim(&fw, &fh); fb_blit_scale_suave(R_IMG.x, R_IMG.y, iw, ih, vista, (int)fw, (int)fh, (int)fw);
+            size_t nb = (size_t)iw * (size_t)ih * 4u;
+            if (nb > img_cap) { if (img) kfree(img); img = (uint32_t *)kmalloc(nb); img_cap = img ? nb : 0; }
+            if (img && recorte_tiene(&R_IMG) && fb_read_rect(R_IMG.x, R_IMG.y, iw, ih, img)) { img_r = R_IMG; img_seq = vista_seq; } else img_seq = 0;
+        }
+    } else fb_fill_rect((uint32_t)R_IMG.x, (uint32_t)R_IMG.y, (uint32_t)iw, (uint32_t)ih, 0);
     if (!P()->n) {
         si_text_c(R_IMG.x, R_IMG.y + ih / 2 - 24, iw, 24, "A\xc3\xb1" "ade v\xc3\xad" "deos y fotos desde la biblioteca", 16, SI_DIM, 1);
         si_text_c(R_IMG.x, R_IMG.y + ih / 2 + 4, iw, 20, "o con la orden montaje anade <ruta>", 12, SI_FAINT, 0);
@@ -642,7 +683,7 @@ static void dibuja_tl(int x, int y, int w, int h)
         fb_fill_rect_alpha(mxk, R_PISTA.y, 1, R_MUS.y + R_MUS.h - R_PISTA.y, 0x90F59E0Bu);
         fb_fill_rrect_aa(mxk - 1, R_REGLA.y + 2, 10, 9, 2, SI_AMBER); fb_fill_rect((uint32_t)mxk - 1u, (uint32_t)R_REGLA.y + 2u, 2, 20, SI_AMBER);
     }
-    if (pegado_ui && ar_activo) { int32_t gx = x_de(pegado_t); fb_fill_rect((uint32_t)gx, (uint32_t)R_REGLA.y, 1, (uint32_t)(R_MUS.y + R_MUS.h - R_REGLA.y), 0x00FDE047u); }
+    if (pegado_ui && ar_activo && ar != AR_CABEZAL) { int32_t gx = x_de(pegado_t); fb_fill_rect((uint32_t)gx, (uint32_t)R_REGLA.y, 1, (uint32_t)(R_MUS.y + R_MUS.h - R_REGLA.y), 0x00FDE047u); }
     /* SOMA_626_MONTAJE_SONIDO: la pista de musica */
     fb_fill_rrect_aa(R_MUS.x, R_MUS.y, R_MUS.w, R_MUS.h, 8, si_mix(SI_CARD, SI_GREEN, 18));
     if (!p->nm) si_text(R_MUS.x + 12, R_MUS.y, R_MUS.h, "M\xc3\xbasica: elige una en la pesta\xc3\xb1" "a M\xc3\xbasica y p\xc3\xb3nla en el cabezal", 12, SI_FAINT, 0);
@@ -679,22 +720,71 @@ static void dibuja_tl(int x, int y, int w, int h)
     { uint32_t vms; if (montaje_voz_grabando(&vms, 0)) {                /* SOMA_630: lo que se va grabando */
         int32_t vx = x_de(montaje_voz_inicio()), vw = (int32_t)((uint64_t)vms * pp / 1000u); if (vw < 4) vw = 4;
         fb_fill_rrect_aa(vx, R_MUS.y + 3, vw, R_MUS.h - 6, 8, 0xC0DC2626u); si_icon(SI_MIC, vx + 12, R_MUS.y + R_MUS.h / 2, 12, 0x00FFFFFFu); } }
-    /* cabezal */
-    uint32_t tj; int32_t hx = x_de(montaje_vista_jugando(&tj) ? tj : cabezal);
-    if (hx >= R_REGLA.x && hx < R_REGLA.x + R_REGLA.w) {
-        fb_fill_rect((uint32_t)hx, (uint32_t)R_REGLA.y, 2, (uint32_t)(R_MUS.y + R_MUS.h - R_REGLA.y), SI_RED);
-        fb_fill_rrect_aa(hx - 6, R_REGLA.y, 14, 10, 3, SI_RED);
-    }
     fb_reset_clip();
     if (!p->n) si_text_c(R_PISTA.x, R_PISTA.y + R_PISTA.h / 2 - 10, R_PISTA.w, 20, "Arrastra aqu\xc3\xad tu historia: elige en la biblioteca y pulsa A\xc3\xb1" "adir", 13, SI_FAINT, 0);
 }
+/* SOMA_949: el cabezal, aparte: es lo que mas se mueve */
+static void dibuja_cabezal(void)
+{
+    uint32_t tj; int32_t hx = x_de(montaje_vista_jugando(&tj) ? tj : cabezal);
+    if (hx < R_REGLA.x || hx >= R_REGLA.x + R_REGLA.w) return;
+    int alto = R_MUS.y + R_MUS.h - R_REGLA.y;
+    fb_set_clip(R_REGLA.x, R_REGLA.y, R_REGLA.w, alto);
+    if (pegado_ui && ar_activo && ar == AR_CABEZAL) fb_fill_rect((uint32_t)(hx - 2), (uint32_t)R_REGLA.y, 6, (uint32_t)alto, 0x00FDE047u);   /* pegado al iman */
+    fb_fill_rect((uint32_t)hx, (uint32_t)R_REGLA.y, 2, (uint32_t)alto, SI_RED);
+    fb_fill_rrect_aa(hx - 6, R_REGLA.y, 14, 10, 3, SI_RED);
+    fb_reset_clip();
+}
+/* un trozo de la ventana, de la copia */
+static void repon(const struct rect *r)
+{
+    struct rect q = *r;
+    if (q.x < base_r.x) { q.w -= base_r.x - q.x; q.x = base_r.x; }
+    if (q.y < base_r.y) { q.h -= base_r.y - q.y; q.y = base_r.y; }
+    if (q.x + q.w > base_r.x + base_r.w) q.w = base_r.x + base_r.w - q.x;
+    if (q.y + q.h > base_r.y + base_r.h) q.h = base_r.y + base_r.h - q.y;
+    if (q.w > 0 && q.h > 0) fb_blit(q.x, q.y, base + (size_t)(q.y - base_r.y) * (size_t)base_r.w + (size_t)(q.x - base_r.x), q.w, q.h, base_r.w);
+}
+static uint32_t firma(void)
+{
+    int pu, pr; montaje_historia(&pu, &pr);
+    uint32_t h = 2166136261u;
+    const uint32_t v[] = { ver, montaje_version(), montaje_miniaturas_listas(), montaje_sonido_version(), (uint32_t)pu << 1 | (uint32_t)pr, (uint32_t)fb_tema_puesto(), (uint32_t)nbib };
+    for (unsigned i = 0; i < sizeof v / sizeof *v; i++) h = (h ^ v[i]) * 16777619u;
+    return h;
+}
+/* solo la parte que se mueve: vale si todo lo demas es lo de siempre (sin dialogos, sin nada a medio arrastrar...) */
+static int solo_mueve(void) { return !dlg && (!ar_activo || ar == AR_CABEZAL) && !montaje_gui_ocupada() && !montaje_voz_grabando(0, 0) && montaje_ia_estado(0, 0, 0, 0) != 1 && !acc_texto_hook; }
+static void render_todo(int x, int y, int w, int h);
 void montaje_gui_render(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int focused)
 {
     (void)focused; montaje_gui_init();
+    int parcial = pide_parcial; pide_parcial = 0;
+    struct rect W = { (int)wx, (int)wy, (int)ww, (int)wh };
+    if (vista && (vista_seq != montaje_vista_seq() || !vista_seq)) { uint32_t t; uint32_t s = montaje_vista_copia(vista, &t); if (s) vista_seq = s; }
+    uint32_t f = firma(); int movil = solo_mueve();
+    if (movil && base_ok && base && base_firma == f && base_r.x == W.x && base_r.y == W.y && base_r.w == W.w && base_r.h == W.h) {
+        if (parcial) repon(&R_TL);                                 /* lo demas ya esta en pantalla */
+        else repon(&W);
+        struct rect v = R_VISOR; dibuja_visor(v.x, v.y, v.w, v.h);
+        dibuja_cabezal();
+        ult_pinta = timer_get_uptime_ms();
+        return;
+    }
+    base_ok = 0;
     for (int i = 0; i < B_N; i++) BT[i].w = 0;
-    int x = (int)wx, y = (int)wy, w = (int)ww, h = (int)wh;
-    fb_fill_rect(wx, wy, ww, wh, SI_WIN);
-    if (vista) { uint32_t t; uint32_t s = montaje_vista_copia(vista, &t); if (s) vista_seq = s; }
+    render_todo(W.x, W.y, W.w, W.h);
+    if (movil && recorte_tiene(&W)) {
+        size_t nb = (size_t)W.w * (size_t)W.h * 4u;
+        if (nb > base_cap) { if (base) kfree(base); base = (uint32_t *)kmalloc(nb); base_cap = base ? nb : 0; }
+        if (base && fb_read_rect(W.x, W.y, W.w, W.h, base)) { base_ok = 1; base_r = W; base_firma = f; }
+    }
+    dibuja_cabezal();
+    ult_pinta = timer_get_uptime_ms();
+}
+static void render_todo(int x, int y, int w, int h)
+{
+    fb_fill_rect((uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h, SI_WIN);
     dibuja_barra(x, y, w);
     int lw = w * 30 / 100; if (lw < 280) lw = 280; if (lw > 420) lw = 420;
     int my = y + TB_H + 10, mh = h - TB_H - 10 - TL_H - 10;
@@ -702,8 +792,22 @@ void montaje_gui_render(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int 
     dibuja_visor(x + 10 + lw + 10, my, w - lw - 30, mh);
     dibuja_tl(x + 10, y + h - TL_H - 8, w - 20, TL_H);
 }
+/* SOMA_949: antes de pintarse sola (el tic, el raton): si lo unico nuevo es la imagen o el cabezal, no se toca lo demas */
+void montaje_gui_parcial(void) { pide_parcial = settings_opacity() >= 100; }
+int montaje_gui_arrastrando(void) { return ar != AR_NADA && ar_activo; }   /* con el boton apretado, moviendo algo suyo */
 
 /* ---- acciones */
+static void anadido(int clip, const char *nombre)
+{
+    sel_clip = clip; sel_mus = -1; dice("A\xc3\xb1" "adido: ", nombre); pon_cabezal(mj_inicio(P(), (uint32_t)clip), 0);
+}
+/* SOMA_949: en el acto si ya se sabe cuanto dura; si no, en segundo plano (el tic recoge el final) */
+static void anade_ruta(const char *ruta, const char *nombre, int pos)
+{
+    char e[160]; e[0] = 0;
+    int r = montaje_anade_en(ruta, pos, e, sizeof e);
+    if (r >= 0) anadido(r, nombre); else if (r == -2) dice("A\xc3\xb1" "adiendo ", nombre); else dice(e, 0);
+}
 static void anade_sel(void)
 {
     if (sel_bib < 0 || sel_bib >= nbib) return;
@@ -719,11 +823,7 @@ static void anade_sel(void)
         sel_mus = k; sel_clip = -1; cambiado(); dice("M\xc3\xbasica puesta: ", bib[sel_bib].nombre);
         return;
     }
-    dice("A\xc3\xb1" "adiendo ", bib[sel_bib].nombre);
-    char e[160]; e[0] = 0;
-    uint32_t antes = P()->n;
-    if (montaje_anade(bib[sel_bib].ruta, e, sizeof e) == 0) { sel_clip = (int)antes; dice("A\xc3\xb1" "adido: ", bib[sel_bib].nombre); pon_cabezal(mj_inicio(P(), antes), 0); }
-    else dice(e, 0);
+    anade_ruta(bib[sel_bib].ruta, bib[sel_bib].nombre, -1);
 }
 static void corta(void)
 {
@@ -958,8 +1058,8 @@ int montaje_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w
     if (wheel) {
         if (dentro(&R_LISTA, mx, my)) { scroll_bib -= wheel * FILA_H; /* SOMA_928_RUEDA_UNICA (la linea de tiempo, horizontal, como estaba) */ r = 1; }
         else if (dentro(&R_TL, mx, my)) {
-            if (keyboard_ctrl_held()) { if (wheel < 0) zoom = zoom < 3000 ? zoom * 3 / 2 : zoom; else zoom = zoom > 25 ? zoom * 2 / 3 : zoom; }
-            else tl_scroll += wheel * 60;
+            if (keyboard_ctrl_held()) { if (wheel > 0) zoom = zoom < 3000 ? zoom * 3 / 2 : zoom; else zoom = zoom > 25 ? zoom * 2 / 3 : zoom; }   /* SOMA_949: hacia arriba acerca, como en el navegador y Documentos */
+            else tl_scroll -= wheel * 90;                          /* SOMA_949: hacia abajo avanza, como en todas las listas (928) */
             r = 1;
         }
         if (r) ver++;
@@ -992,7 +1092,8 @@ int montaje_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w
                     ar_ent = c->ent; ar_sal = (uint32_t)v;
                 }
             }
-            ver++; r = 1;
+            if (ar != AR_CABEZAL) ver++;                          /* SOMA_949: el cabezal no cambia lo demas (pon_cabezal ya lo cuenta) */
+            r = 1;
         }
     } else if (ar && !held) {                                        /* se suelta */
         struct mj_proy *p = P();
@@ -1011,7 +1112,10 @@ int montaje_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w
             }
         }
         ar = AR_NADA; ar_activo = 0; pegado_ui = 0; ver++; r = 1;
+        return r;
     }
+    /* SOMA_949: el raton llega cientos de veces por segundo; la pantalla cambia 60: se pinta con el tic lo que falte */
+    if (r && timer_get_uptime_ms() - ult_pinta < 14u) { pend_pinta = 1; r = 0; }
     return r;
 }
 int montaje_gui_key(char ch)
@@ -1071,9 +1175,16 @@ int montaje_gui_tick(void)
     int r = 0;
     uint32_t pv = montaje_version();
     if (pv != ult_proy_ver) { ult_proy_ver = pv; if (sel_clip >= (int)P()->n) sel_clip = (int)P()->n - 1; montaje_vista_pide(cabezal, 0); r = 1; }
+    ult_tic = timer_get_uptime_ms();
+    if (!mini_puesta && montaje_vista_pendiente() > 150u) r = 1;   /* el fotograma tarda: la miniatura mientras */
+    if (pend_pinta) { pend_pinta = 0; r = 1; }                     /* SOMA_949: el raton pidio pintar hace nada */
+    { int cl; char m[160]; while (montaje_anade_fin(&cl, m, sizeof m)) { if (cl >= 0 && cl < (int)P()->n) anadido(cl, m); else dice(m, 0); r = 1; } }
     uint32_t ml = montaje_miniaturas_listas(); if (ml != ult_mini) { ult_mini = ml; r = 1; }
     uint32_t vs = montaje_vista_seq(); if (vs != ult_vista_seq) { ult_vista_seq = vs; r = 1; }
-    uint32_t t; if (montaje_vista_jugando(&t)) { uint32_t tot = mj_total(P()); cabezal = tot && t >= tot ? tot - 1 : t; r = 1; }
+    uint32_t t; if (montaje_vista_jugando(&t)) { uint32_t tot = mj_total(P()); cabezal = tot && t >= tot ? tot - 1 : t;
+        /* SOMA_949: con el zoom puesto, la linea de tiempo sigue al cabezal (antes se salia de la vista y seguia solo) */
+        if (!ar && R_PISTA.w > 100) { int32_t hx = x_de(cabezal); if (hx > R_PISTA.x + R_PISTA.w - 24 || hx < R_PISTA.x) { tl_scroll += hx - R_PISTA.x - R_PISTA.w / 8; ver++; r = 1; } }
+        if (r || timer_get_uptime_ms() - ult_pinta >= 66u) r = 1; }   /* SOMA_949: el cabezal, con cada fotograma */
     if (montaje_gui_ocupada()) {                                      /* SOMA_631: exportando, se repinta solo cuando avanza (no en cada vuelta) */
         static uint32_t ult_h, ult_f; int e; uint32_t h, tt; const char *ru, *er; montaje_exporta_estado(&e, &h, &tt, &ru, &er);
         uint32_t f = (uint32_t)montaje_exporta_fase(); uint32_t paso = tt > 200u ? tt / 200u : 1u;
@@ -1112,4 +1223,6 @@ uint32_t montaje_gui_version(void) { return 1; }
 int  montaje_gui_ocupada(void) { return 0; }
 int  montaje_gui_clip_op(int op) { (void)op; return 0; }
 void montaje_gui_cierra(void) {}
+void montaje_gui_parcial(void) {}
+int montaje_gui_arrastrando(void) { return 0; }
 #endif

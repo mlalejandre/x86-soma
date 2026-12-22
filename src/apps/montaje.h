@@ -26,6 +26,12 @@ void montaje_tocado(void);                      /* quien cambia el proyecto lo a
 #define MINI_H 90u
 const uint32_t *montaje_miniatura(const char *ruta, uint32_t *dur);   /* MINI_W x MINI_H o 0 (se pide y llegara) */
 uint32_t montaje_miniaturas_listas(void);
+/* SOMA_949_MONTAJE_AGIL: anadir sin esperar (la duracion de un video se mide en un hilo) */
+int  montaje_anade_en(const char *ruta, int pos, char *err, uint32_t emax);   /* >= 0 puesto; -1 error; -2 en marcha */
+int  montaje_anade_fin(int *clip, char *msg, uint32_t max);
+int  montaje_anadiendo(void);
+uint32_t montaje_vista_pendiente(void);                       /* ms que lleva esperando el instante pedido; 0 = ya se ve */
+const uint32_t *montaje_miniatura_cerca(const char *ruta, uint32_t ms);   /* la ya hecha mas cercana, o 0 */
 /* ---- SOMA_630_MONTAJE_ACABADO */
 const uint32_t *montaje_miniatura_en(const char *ruta, uint32_t ms);  /* la de un instante de un video (tira de la linea de tiempo) */
 int  montaje_voz_empieza(uint32_t t_ms, char *err, uint32_t emax);     /* graba la voz en off desde t_ms */

@@ -106,8 +106,12 @@ static int dock_pisa(const struct her_win_node *w)
     uint32_t W = fb_get_width(), H = fb_get_height();
     if (gui_bloqueo_activo || gui_pp_activo || W < 480u || H < 360u) return 0;   /* entonces no se dibuja */
     struct dock_g g; dock_g_actual(&g);
-    int32_t x0 = g.x - 40, x1 = g.x + g.w + 40, y0 = g.y - 72, y1 = g.y + g.h + 72;
-    if (dock_fraccion() <= 0 && !dock_anim_t) { int32_t px, py, pw, ph; dock_pestana(&g, (int32_t)H, &px, &py, &pw, &ph); x0 = px - 32; x1 = px + pw + 32; y0 = py - 32; y1 = py + ph + 32; }
+    /* SOMA_949_MONTAJE_AGIL: lo que de verdad dibuja: con las curvas de la union (HZ_CJ_F) y, solo si hay un icono senalado (o se
+     * esta moviendo), la etiqueta. El margen fijo de antes (40 y 72) contaba como tapada la ventana que se abre al lado del dock */
+    int quieto = dock_hover == DOCK_FUERA && !dock_menu_abierto && !arr_activo();
+    int32_t F = HZ_CJ_F + 2, ex = quieto ? F : 120, ey = quieto ? F : 72;
+    int32_t x0 = g.x - ex, x1 = g.x + g.w + ex, y0 = g.y - ey, y1 = g.y + g.h + ey;
+    if (dock_fraccion() <= 0 && !dock_anim_t) { int32_t px, py, pw, ph; dock_pestana(&g, (int32_t)H, &px, &py, &pw, &ph); x0 = px - F; x1 = px + pw + F; y0 = py - F; y1 = py + ph + F; }
     return (int32_t)w->x < x1 && (int32_t)(w->x + w->w) > x0 && (int32_t)w->y < y1 && (int32_t)(w->y + w->h) > y0;
 }
 static int dock_debe_verse(void)

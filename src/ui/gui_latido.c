@@ -66,7 +66,9 @@ static int hz_lq_firma(uint64_t *k, uint64_t now) { return hz_lq_firma_(k, now, 
 static int hz_lq_firma_(uint64_t *k, uint64_t now, int sust, uint32_t sust_wid, uint32_t sust_ver)
 {
     if (!hz_lq_on || !her_eco_on || !her_bc_on || her_eco_verify) { hz_lq_porque = "apagado"; return 0; }
-    if (her_dragging || her_resizing || mouse_left_held()) { hz_lq_porque = "arrastrando"; return 0; }
+    /* SOMA_949_MONTAJE_AGIL: mover el cabezal o un clip dentro de Montaje lo pinta el sola en cada movimiento: con el boton apretado
+     * ahi, el latido tampoco tiene que recomponer el escritorio 10 veces por segundo */
+    if (her_dragging || her_resizing || (mouse_left_held() && !(current_app == APP_MONTAJE && montaje_gui_arrastrando()))) { hz_lq_porque = "arrastrando"; return 0; }
     if (gui_bloqueo_activo || gui_pp_activo || hzp_abierto || hz_mov_ocultando) { hz_lq_porque = gui_bloqueo_activo ? "bloqueo" : gui_pp_activo ? "primeros pasos" : hzp_abierto ? "panel de SOMA" : "apartando"; return 0; }
     /* SOMA_803_LATIDO_TRANSPARENTE: con transparencia tambien hay firma (antes no: cada latido recomponia todas las ventanas, aunque
      * nada cambiara). La ventana activa se mezcla al volcar con el fondo guardado en la ultima recomposicion (fb_tr), que no cambia si

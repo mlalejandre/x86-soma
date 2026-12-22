@@ -5,7 +5,19 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_948_VIDEO_REBOBINA -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_949_MONTAJE_AGIL -->
+### Montaje ya no frena el sistema (949)
+- Reproducir en Montaje, recorrer la línea de tiempo o añadir un vídeo frenaba todo el sistema: el ratón iba a saltos y se
+  perdían clics. Reproduciendo, el escritorio pasa de 19 a 93 vueltas por segundo (de 43 a 4 ms de trabajo en cada una).
+- Al mover el cabezal la imagen lo sigue en el acto: primero la miniatura de ese momento y enseguida el fotograma exacto.
+- Añadir vídeos y sacar miniaturas va por detrás, con menos prioridad que lo que haces.
+- La rueda del ratón mueve la línea de tiempo en el mismo sentido que el resto del sistema (y con Ctrl, hacia arriba acerca); la línea sigue al cabezal al reproducir.
+- En todo el sistema: con una ventana abierta, la barra de arriba se rehacía de lado a lado 10 veces por segundo aunque dijera lo
+  mismo; ahora solo se mueve el orbe.
+- Prueba: `test_montaje_agil_949`.
+- Detalle: `docs/PARCHE_949_MONTAJE_AGIL.md`.
+
+<!-- SOMA_948_VIDEO_REBOBINA -->
 ### Rebobinar un vídeo de más de 8 MB ya no lo rompe (948)
 - Al volver atrás en un vídeo de más de 8 MB (casi cualquiera), el decodificador podía leer datos de otro sitio del archivo: la
   imagen se quedaba parada, verde o de otro momento hasta varios segundos después. Pasaba en el reproductor y en Montaje.
