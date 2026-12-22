@@ -265,10 +265,12 @@ static void rangos_pone(struct wnode *c)
     for (int i = 0; i < s_nrg; i++) for (int k = 0; k < 2; k++) { struct wrango *r = s_rg[i]; if (r->n[k] != c->parent) continue; if (ix < 0) ix = wd_indice(c); if (r->o[k] > (uint32_t)ix) r->o[k]++; }
 }
 
+void (*wd_cambio)(struct wdoc *d, struct wnode *n, int que, const char *nom, const char *v0, const char *v1);   /* SOMA_994: lo pone web_page.c */
+static void avisa(struct wnode *n, int que, const char *nom, const char *v0, const char *v1) { if (wd_cambio && (n->flags & WNF_INDOC)) { struct wdoc *d = doc_de(n); if (d) { wd_cambio(d, n, que, nom, v0, v1); wd_gen++; } } }   /* wd_gen: lo que se mire al avisar es de antes del cambio */
 void wd_remove(struct wnode *c)
 {
     if (!c || !c->parent) return;
-    wd_gen++;
+    wd_gen++; avisa(c, 3, 0, 0, 0);
     if (s_nrg) rangos_quita(c);
     struct wnode *p = c->parent;
     if (c->prev) c->prev->next = c->next; else p->first = c->next;
@@ -286,12 +288,13 @@ void wd_insert_before(struct wnode *p, struct wnode *c, struct wnode *ref)
     s_id_gen++; wd_gen++;
     if (!p || !c || c == ref) return;
     if (c->parent) wd_remove(c);
+    avisa(p, 5, 0, (const char *)c, 0);
     c->parent = p;
     if (!ref) { c->prev = p->last; c->next = 0; if (p->last) p->last->next = c; else p->first = c; p->last = c; }
     else { c->next = ref; c->prev = ref->prev; if (ref->prev) ref->prev->next = c; else p->first = c; ref->prev = c; }
     if (p->flags & WNF_INDOC) mark_indoc(c, 1);
     if (s_nrg) rangos_pone(c);
-    p->flags |= WNF_DIRTY;
+    p->flags |= WNF_DIRTY; avisa(c, 2, 0, 0, 0);
 }
 
 void wd_append(struct wnode *p, struct wnode *c) { wd_insert_before(p, c, 0); }
@@ -310,7 +313,8 @@ void wd_set_attr(struct wdoc *d, struct wnode *n, const char *name, const char *
     if (name[0] == 'i' && name[1] == 'd' && !name[2]) s_id_gen++;                              /* SOMA_959_POR_ID */
     const char *v = wd_cad(d, val ? val : "", val ? wu_strlen(val) : 0);
     if (n->tag == WT_IMG && (wu_streq(name, "src") || wu_streq(name, "srcset"))) n->flags &= (uint16_t)~WNF_IMGEV;   /* SOMA_346: otro load/error */
-    for (struct wattr *a = n->attrs; a; a = a->next) if (wu_streq(a->name, name)) { if (name[0] != '#' && (!wu_streq(name, "style") || !wu_find(a->val, "url("))) wd_cad_tira(d, a->val); a->val = v; n->flags |= WNF_DIRTY; return; }
+    for (struct wattr *a = n->attrs; a; a = a->next) if (wu_streq(a->name, name)) { avisa(n, 1, name, a->val, v); if (name[0] != '#' && (!wu_streq(name, "style") || !wu_find(a->val, "url("))) wd_cad_tira(d, a->val); a->val = v; n->flags |= WNF_DIRTY; return; }
+    avisa(n, 1, name, 0, v);
     struct wattr *a = d->atrs; if (a) d->atrs = a->next; else a = (struct wattr *)wa_alloc(&d->ar, sizeof(*a));
     if (!a) return;
     a->name = atomo(d, name, wu_strlen(name)); a->val = v; a->next = 0;
@@ -321,7 +325,7 @@ void wd_set_attr(struct wdoc *d, struct wnode *n, const char *name, const char *
 void wd_del_attr(struct wnode *n, const char *name)
 {
     struct wattr **pp = &n->attrs; wd_gen++;
-    while (*pp) { if (wu_streq((*pp)->name, name)) { *pp = (*pp)->next; n->flags |= WNF_DIRTY; return; } pp = &(*pp)->next; }
+    while (*pp) { if (wu_streq((*pp)->name, name)) { avisa(n, 1, name, (*pp)->val, 0); *pp = (*pp)->next; n->flags |= WNF_DIRTY; return; } pp = &(*pp)->next; }
 }
 
 /* recorrido en preorden sin recursion */
@@ -390,7 +394,7 @@ void wd_text_content(const struct wnode *n, struct wb *out)
 void wd_set_text(struct wdoc *d, struct wnode *n, const char *s)
 {
     if (!n) return;
-    if (n->type == WN_TEXT || n->type == WN_COMMENT) { wd_cad_tira(d, n->name); n->name = wd_cad(d, s, wu_strlen(s)); n->tlen = wu_strlen(s); n->flags |= WNF_DIRTY; if (n->parent) n->parent->flags |= WNF_DIRTY; return; }
+    if (n->type == WN_TEXT || n->type == WN_COMMENT) { if (n->type == WN_TEXT) avisa(n, 4, 0, 0, 0); wd_cad_tira(d, n->name); n->name = wd_cad(d, s, wu_strlen(s)); n->tlen = wu_strlen(s); n->flags |= WNF_DIRTY; if (n->parent) n->parent->flags |= WNF_DIRTY; return; }
     while (n->first) wd_remove(n->first);
     if (s && *s) { struct wnode *t = wd_new_text(d, s, wu_strlen(s)); if (t) wd_append(n, t); }
 }
@@ -888,7 +892,8 @@ struct wnode *wd_doc_nuevo(struct wdoc *d, const char *t, uint32_t len, int xml)
 /* ------------------------------------------------------------ SOMA_972_CONTROLES */
 void wd_foco(struct wdoc *d, struct wnode *n)
 {
-    struct wnode *v = d->focus; if (v) v->flags &= (uint16_t)~WNF_FOCUS;
+    struct wnode *v = d->focus; if (wd_cambio && v != n && (v || n)) wd_cambio(d, v ? v : n, 8, 0, (const char *)(v ? n : 0), 0);   /* SOMA_994 */
+    if (v) v->flags &= (uint16_t)~WNF_FOCUS;
     for (struct wnode *a = v; a; a = a->parent) a->f2 &= (uint16_t)~(F2_FOCO_D | F2_FOCO_V);
     d->focus = n; if (n) n->flags |= WNF_FOCUS;
     for (struct wnode *a = n; a; a = a->parent) a->f2 |= F2_FOCO_D;

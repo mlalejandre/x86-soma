@@ -80,13 +80,15 @@ srv2 = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(ta
 if "--sirve" in sys.argv:                                 # para verlas en SOMA (QEMU): navegador http://10.0.2.2:PUERTO/960_fetch.html?otro=PUERTO2
     print("puertos", srv.server_port, srv2.server_port, flush=True); threading.Event().wait()
 B = "http://127.0.0.1:%d/" % srv.server_port
-bien = mal = 0
+bien = mal = 0; INC_ = ""
 def di(ok, n, d=""):
     global bien, mal
     if ok: bien += 1
     else: mal += 1; print("MAL", n, d)
 def motor(pag, *a):
-    r = subprocess.run([str(MOTOR), B + pag + "?otro=%d" % srv2.server_port, *a], capture_output=True, text=True, errors="replace", timeout=180, env=dict(os.environ, ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0"))
+    r = subprocess.run([str(MOTOR), B + pag + "?otro=%d" % srv2.server_port, *a], capture_output=True, text=True, errors="replace", timeout=180, env=dict(os.environ, BANCO_INC="1", ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0"))
+    global INC_                                                 # SOMA_994: tras cada pasada corta de estilos el banco hace la entera, y tienen que coincidir
+    if "distintos 0;" not in r.stderr: INC_ += "\n".join(l for l in r.stderr.split("\n") if l.startswith("INC"))[:600]
     return r.stdout + ("" if r.returncode == 0 else "\nSALIDA %d %s" % (r.returncode, r.stderr[-300:]))
 for f in sorted((R / "tests/web").glob("[0-9]*.html")):
     if arg and arg[0] not in f.name: continue
@@ -98,6 +100,7 @@ for f in sorted((R / "tests/web").glob("[0-9]*.html")):
         o = subprocess.run(["node", "-e", js, B + f.name + "?otro=%d" % srv2.server_port], capture_output=True, text=True, cwd=os.environ.get("SOMA_PUPPETEER", ".")); o = o.stdout + o.stderr[:700]
     else: o = motor(f.name, "-q", "-A", dg, "-t", ms, "-f", "!(window.PEND_ > 0)", "-e", "fin()")
     di(o.strip().startswith("BIEN") or "\nBIEN " in o, f.name, o.strip()[:1500])
+    if INC_: di(False, f.name + " (estilos)", INC_); INC_ = ""
     px = re.search(r"<!--\s*pixeles ([^>]*)-->", t)          # SOMA_965: colores que da Chrome en unos puntos (x,y,rrggbb): SOMA, casi iguales
     if px and "--chrome" not in sys.argv:
         ppm = R / "build/banco/pixeles.ppm"; ppm.parent.mkdir(parents=True, exist_ok=True); motor(f.name, "-q", "-t", ms, "-o", str(ppm)); d = ppm.read_bytes(); w, h = map(int, d[:40].split()[1:3]); b = d[-w * h * 3:]; m = []

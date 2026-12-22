@@ -626,6 +626,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **993** un valor de CSS que no se conoce se ignora (`valor_vale`), nunca devuelve la propiedad a su inicio; los atributos de
   aspecto (`align`, `cellpadding`, `hidden`…) se añaden en `ph_texto`, que los escribe como CSS y pesan menos que cualquier
   regla; `BANCO_RED=1` saca cada petición del banco  <!-- SOMA_993_MASREALES -->
+- **994** los cambios del árbol avisan solos (`wd_cambio`, en web_html.c, ANTES de hacer el cambio) y marcan a quién afectan
+  (`F2_E_YO`, `F2_E_SUB`); si cambias un estado que miran las reglas (`:hover`, el foco, un valor), llama antes a `wc_estado`
+  y pon `need_style = 2`; `need_style = 1` rehace todo. Con `BANCO_INC=1` el banco compara cada pasada corta con la entera
+  <!-- SOMA_994_ALMOMENTO -->
 - **991** lo de dentro de un `<iframe>` es otra `struct wpage` con `marco_de`; al recorrer `s_pags` decide si quieres pestañas
   (sáltate las que tengan `marco_de`) o todas, y nunca guardes el nodo del marco sin protegerlo (`marcos_protege`)  <!--
   SOMA_991_MARCOS -->

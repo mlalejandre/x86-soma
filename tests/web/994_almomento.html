@@ -1,0 +1,41 @@
+<!DOCTYPE html><html lang=es><meta charset=utf-8><title>994 al momento</title><script src=comun.js></script>
+<!-- espera 3000 -->
+<style>
+body { margin: 0; font: 16px Arial } .a { color: rgb(1,0,0) } .a .b { color: rgb(2,0,0) } .a > .c + .d { color: rgb(3,0,0) } .e ~ .f .b { color: rgb(4,0,0) } .g:not(.a) { padding-left: 5px }
+li:first-child { color: rgb(5,0,0) } li:last-child { margin-top: 3px } li:nth-child(2n) { padding-top: 2px } li:nth-last-child(2) { padding-bottom: 7px } p:only-child { border-top: 1px solid } i:empty { width: 9px; display: block }
+.h:has(.x) { background: rgb(0,0,1) } .h:has(> .y) .b { color: rgb(6,0,0) } .h:has(+ .z) { margin-left: 4px } body:has(#dlg[open]) { overflow: hidden } .j:has(:checked) b { color: rgb(7,0,0) }
+[data-k] { color: rgb(8,0,0) } [data-k="2"] b { color: rgb(9,0,0) } #uno .b { letter-spacing: 1px } :is(.a .c) b { word-break: break-all } .v { --t: 3px } .w { padding-right: var(--t, 1px) } .q { height: 10px } .q > div { height: inherit }
+.s { transition: color .2s } .s.a { color: rgb(200,0,0) } input:placeholder-shown { outline: 1px solid red } fieldset:disabled b { color: gray } .t1 { font-size: 2em } .m::before { content: 'x'; color: green } .a.m::before { content: 'yy' }
+@media (min-width: 100px) { .n { margin-top: 6px } } .g:hover .b, .g:focus-within { text-indent: 2px } :host { color: red }
+.cn { counter-reset: k } .cn p { counter-increment: k } .cn u::after { content: counter(k) }
+</style>
+<div id=z><div id=dlg class="h g">x</div><fieldset id=fs class=j><b>b</b><input id=ck type=checkbox><input id=tx placeholder=p></fieldset><ul id=ul><li>1<li>2<li>3</ul></div><div id=fz></div>
+<script>
+var $ = function (i) { return document.getElementById(i); }, g = function (e, k) { return getComputedStyle(e)[k]; }, H = function (t) { var d = document.createElement('div'); d.innerHTML = t; return d.firstChild; };
+var z = $('z'), c = function (e) { return g(e, 'color').replace(/\D+/g, ' ').trim(); };
+z.appendChild(H('<div class=A1><div class=b id=b1>b</div><div class=c></div><div class=d id=d1>d</div></div>')); var Z = z.lastChild; g(Z, 'color');
+Z.className = 'a'; IG('una clase del padre', [c($('b1')), c($('d1'))], ['2 0 0', '3 0 0']); Z.querySelector('.c').className = ''; IG('un hermano', c($('d1')), '1 0 0'); Z.className = ''; IG('y fuera', c($('b1')), '0 0 0');
+var L = $('ul'), q = function () { return [].map.call(L.children, function (l) { return [c(l)[0], g(l, 'marginTop'), g(l, 'paddingTop'), g(l, 'paddingBottom')].join(); }).join(' '); };
+IG('lista', q(), '5,0px,0px,0px 0,0px,2px,7px 0,3px,0px,0px'); L.appendChild(document.createElement('li')); IG('uno mas detras', q(), '5,0px,0px,0px 0,0px,2px,0px 0,0px,0px,7px 0,3px,2px,0px'); L.removeChild(L.firstElementChild); IG('uno menos delante', q(), '5,0px,0px,0px 0,0px,2px,7px 0,3px,0px,0px');
+var h = H('<div class=h><div class=b>b</div></div>'); z.appendChild(h); IG('has', g(h, 'backgroundColor'), 'rgba(0, 0, 0, 0)'); var x = H('<span class=x></span>'); h.firstChild.appendChild(x); IG('has: entra', g(h, 'backgroundColor'), 'rgb(0, 0, 1)'); x.className = 'y'; IG('has: cambia', g(h, 'backgroundColor'), 'rgba(0, 0, 0, 0)'); h.appendChild(x); IG('has: mas arriba', c(h.firstChild), '6 0 0'); x.remove(); IG('has: sale', c(h.firstChild), '0 0 0');
+var zz = H('<div class=z></div>'); z.appendChild(zz); IG('has: el de al lado', g(h, 'marginLeft'), '4px'); $('dlg').setAttribute('open', ''); IG('has: desde body', g(document.body, 'overflowX'), 'hidden'); $('dlg').removeAttribute('open'); IG('has: y vuelta', g(document.body, 'overflowX'), 'visible');
+$('ck').checked = true; IG('has: casilla', c($('fs').firstChild), '7 0 0'); $('ck').checked = false; $('fs').disabled = true; IG('fieldset', c($('fs').firstChild), '128 128 128'); $('fs').disabled = false; IG('campo vacio', g($('tx'), 'outlineWidth'), '1px'); $('tx').value = 'a'; IG('campo escrito', g($('tx'), 'outlineStyle'), 'none');
+var v = H('<div class=q><div class=w>w</div></div>'); z.appendChild(v); IG('hereda a mano', g(v.firstChild, 'height'), '10px'); v.style.height = '20px'; IG('y sigue al padre', g(v.firstChild, 'height'), '20px'); v.className = 'q v'; IG('una variable del padre', g(v.firstChild, 'paddingRight'), '3px'); v.style.setProperty('--t', '8px'); IG('puesta a mano', g(v.firstChild, 'paddingRight'), '8px');
+var st = document.createElement('style'); st.textContent = '.w { margin-left: 11px }'; document.head.appendChild(st); IG('una hoja mas', g(v.firstChild, 'marginLeft'), '11px'); st.sheet.insertRule('.w { margin-right: 12px }', 1); IG('una regla mas', g(v.firstChild, 'marginRight'), '12px'); st.remove(); IG('una hoja menos', g(v.firstChild, 'marginLeft'), '0px');
+var i = H('<i></i>'); z.appendChild(i); IG('vacio', g(i, 'width'), '9px'); i.textContent = 'a'; IG('lleno', g(i, 'display'), 'inline'); document.documentElement.style.fontSize = '20px'; v.style.width = '2rem'; IG('rem', g(v, 'width'), '40px'); document.documentElement.style.fontSize = ''; IG('rem de vuelta', g(v, 'width'), '32px');
+var cn = H('<div class=cn><p>a</p><u></u><p>b</p><u></u></div>'); z.appendChild(cn); var an = function () { return [].map.call(cn.querySelectorAll('u'), function (u) { return Math.round(u.getBoundingClientRect().width) > 0 ? u.offsetWidth : 0; }); }; T('contadores', an()[1] > 0);
+var hs = H('<div><b slot=s>t</b></div>'); z.appendChild(hs); var sr = hs.attachShadow({ mode: 'open' }); sr.innerHTML = '<style>div { color: rgb(20,0,0) } ::slotted(b) { letter-spacing: 3px }</style><div></div>'; g(hs, 'color'); sr.lastChild.innerHTML = '<slot name=s></slot>'; IG('un slot nuevo', [c(hs.firstChild), g(hs.firstChild, 'letterSpacing')], ['20 0 0', '3px']); hs.firstChild.slot = ''; hs.firstChild.slot = 's'; sr.lastChild.style.color = 'rgb(21,0,0)'; IG('lo metido hereda del slot', c(hs.firstChild), '21 0 0');
+/* cambios al azar: el banco (BANCO_INC=1) compara cada pasada corta con la entera */
+A('al azar', async function () {
+  var s = 7, R = function (n) { s = (s * 1103515245 + 12345) % 2147483648; return Math.floor(s / 65536) % n; }, K = 'a b c d e f g h j m n q s v w x y z t1'.split(' '), T = 'div p b i li ul span'.split(' '), F = $('fz'), todo = function () { return F.getElementsByTagName('*'); };
+  var uno = function () { var l = todo(); return l.length ? l[R(l.length)] : F; }, nuevo = function () { var e = document.createElement(T[R(T.length)]); if (R(3)) e.className = K[R(K.length)] + ' ' + K[R(K.length)]; if (R(2)) e.textContent = 't'; return e; };
+  for (var n = 0; n < 700; n++) {
+    var e = uno(), o = R(12); if (e.contains(F)) o = 0;
+    if (o < 3 && todo().length < 160) e.appendChild(nuevo()); else if (o == 3) e.parentNode.insertBefore(nuevo(), e); else if (o == 4 && e != F) e.remove(); else if (o < 8) e.classList.toggle(K[R(K.length)]); else if (o == 8) e.setAttribute('data-k', R(3)); else if (o == 9) e.removeAttribute('data-k');
+    else if (o == 10) { var d = uno(); if (!d.contains(e) && !e.contains(d)) d.appendChild(e); } else e.style.color = R(2) ? 'red' : '';
+    if (R(3) == 0) g(uno(), 'color'); if (n % 100 == 99) await new Promise(function (r) { setTimeout(r, 0); });
+  }
+  T_('acaba', todo().length > 20);
+});
+function T_(n, v) { T(n, v); }
+</script>

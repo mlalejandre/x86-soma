@@ -1033,7 +1033,7 @@ static void font_done(struct wpage *p, struct dlimg *j)
         if (!wu_streq(u, j->url)) continue;
         f[i].state = face ? 2 : 3; f[i].face = (uint8_t)face;
     }
-    p->need_style = 1;                                                   /* se vuelve a maquetar con la fuente (font-display: swap) */
+    wc_inc_fuentes(p->css); if (!p->need_style) p->need_style = 2;       /* se vuelve a maquetar con la fuente (font-display: swap) */
 }
 static int dl_free_slots(void);
 static int dl_font_inflight(const struct wpage *p) { int k = 0; for (int i = 0; i < WDL_RES; i++) if (dl_jobs[i].used && dl_jobs[i].kind == DLK_FONT && dl_jobs[i].p == p) k++; return k; }
@@ -1061,7 +1061,7 @@ static void fonts_scan(struct wpage *p)
         if (wdl_start(dl_font_job, j) != 0) { kfree(j->url); kfree(j->ref); j->url = j->ref = 0; j->used = 0; break; }
         f[i].state = 1; pedidas++;
     }
-    if (changed) p->need_style = 1;
+    if (changed) { wc_inc_fuentes(p->css); if (!p->need_style) p->need_style = 2; }
 }
 static int dl_busy(const struct wpage *p) { for (int i = 0; i < WDL_RES; i++) if (dl_jobs[i].used && !dl_jobs[i].done && dl_jobs[i].p == p && dl_jobs[i].kind == DLK_IMG) return 1; return 0; }
 static void dl_job_free(struct dlimg *j) { wn_free(&j->rs); kfree(j->url); kfree(j->ref); j->url = j->ref = 0; j->used = j->done = 0; }
@@ -1540,6 +1540,13 @@ static void relayout_cajas(struct wpage *p) { relayout_x(p, 0, 1); }      /* SOM
 static void ensure_layout(struct wpage *p);
 #include "web_anim.inc"   /* SOMA_964_ANIMACIONES */
 #include "web_smil.inc"   /* SOMA_987_TRAZOS */
+static void cambio(struct wdoc *d, struct wnode *n, int que, const char *nom, const char *v0, const char *v1) { if (d->css_de) wc_cambio((struct wcss *)d->css_de, n, que, nom, v0, v1); }   /* SOMA_994 */
+#ifdef WEB_HOST_TEST
+void (*web_comprueba)(struct wpage *p);                                   /* SOMA_994: el banco compara la pasada corta con la entera */
+static void calcula(struct wpage *p) { p->doc->css_de = p->css; wd_cambio = cambio; wc_compute(p->css, p->vw, p->vh); if (web_comprueba) web_comprueba(p); }
+#else
+static void calcula(struct wpage *p) { p->doc->css_de = p->css; wd_cambio = cambio; wc_compute(p->css, p->vw, p->vh); }
+#endif
 static void relayout_x(struct wpage *p, int allow_net, int cajas)
 {
     if (!p->doc || !p->css || p->vw < 16) return;
@@ -1552,7 +1559,7 @@ static void relayout_x(struct wpage *p, int allow_net, int cajas)
 #if SOMA_WEB_PERF_LOG
     uint64_t ta = now_ms();
 #endif
-    if (!cajas) { wc_compute(p->css, p->vw, p->vh); an_despues(p); }
+    if (!cajas) { if (p->need_style != 1) wc_inc_pide(p->css); calcula(p); an_despues(p); }
 #if SOMA_WEB_PERF_LOG
     uint64_t tb = now_ms();
 #endif
@@ -1571,7 +1578,7 @@ static void relayout_x(struct wpage *p, int allow_net, int cajas)
     if (p->doc->rsel_hay || p->doc->sel_on) wl_sel_del_dom(nl);       /* SOMA_969: la seleccion y el cursor, en su sitio nuevo */
     if (wc_usa_contenedores(p->css) && !cajas) {                    /* SOMA_966: @container depende de lo que acaba de medir: si algo cambia, otra vez (como mucho dos) */
         static int vez; int otra = 0;
-        for (struct wnode *n = p->doc->root; n; n = wd_walk_next(n, 0)) if (n->type == WN_ELEM && n->st && n->st->cont_t && n->box) { const struct wbox *b = n->box; if (wc_contenedor(n, b->w - b->bl - b->br - b->pl - b->pr, b->h - b->bt - b->bb - b->pt - b->pb)) otra = 1; }
+        for (struct wnode *n = p->doc->root; n; n = wd_walk_next(n, 0)) if (n->type == WN_ELEM && n->st && n->st->cont_t && n->box) { const struct wbox *b = n->box; if (wc_contenedor(n, b->w - b->bl - b->br - b->pl - b->pr, b->h - b->bt - b->bb - b->pt - b->pb)) { otra = 1; wc_inc_marca(n, 1); } }
         if (otra && vez < 2) { vez++; relayout_x(p, 0, 0); vez--; return; }
     }
     update_title(p);
@@ -2008,7 +2015,7 @@ static int host_computed(void *ud, struct wnode *n, const char *prop, char *out,
 
 /* ------------------------------------------------------------ servicios para el motor JS */
 static void host_log(void *ud, int level, const char *msg) { (void)ud; wlog(level, msg); }
-static void host_dirty(void *ud, int what) { struct wpage *p = (struct wpage *)ud; if (what == 1) p->need_style = 1; }
+static void host_dirty(void *ud, int what) { struct wpage *p = (struct wpage *)ud; if (what == 1) p->need_style = 1; else if (what == 2 && !p->need_style) p->need_style = 2; }
 static void same_doc_nav(struct wpage *p, const char *url, int replace);
 static void host_navigate(void *ud, const char *url, int mode)
 {
@@ -2300,7 +2307,7 @@ static void reset_doc(struct wpage *p)
     red_olvida(p);                                                      /* SOMA_960_FETCH */
     if (p->js) { wjs_free(p->js); p->js = 0; }
     if (l) wl_free(l);
-    if (p->css) { wc_free(p->css); p->css = 0; }
+    if (p->css) { { if (p->doc) p->doc->css_de = 0; wc_free(p->css); } p->css = 0; }
     an_olvida(p);
     if (p->doc) { sub_olvida(p->doc); wd_free(p->doc); p->doc = 0; }   /* SOMA_823_SUBIR: los archivos elegidos eran de ese documento */
     img_free_all(p); p->img_ok = p->img_fail = p->img_logged = 0; p->img_why[0] = 0;
@@ -2961,7 +2968,7 @@ static void set_focus(struct wpage *p, struct wnode *n)
         wd_foco(p->doc, 0); fire(p, old, "blur", 0, 0, 0, 0, 0); fire(p, old, "focusout", 0, 0, 0, 0, 0);
     }
     p->focus = n; foco_orig(p, 0);
-    if (p->css && wc_cambia_estado(p->css, 2, old, n)) p->need_style = 1;
+    if (p->css && wc_cambia_estado(p->css, 2, old, n) && !p->need_style) p->need_style = 2;
     if (n) {
         wd_foco(p->doc, n); foco_orig(p, n->value ? n->value : wd_attr(n, "value"));
         if (is_text_ctl(n) && !(n->flags & WNF_EDITED)) n->sel = (int32_t)wu_strlen(wl_ctl_text(n));

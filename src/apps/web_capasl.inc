@@ -39,6 +39,7 @@ static struct wpreg *preg_de(struct wpreg **t, const char *n, uint32_t nl) { if 
 static void preg_pon(struct wcss *c, const char *n, uint32_t nl, const char *val, uint32_t vl, int hereda, int hay)
 {
     if (nl < 3) return;
+    c->npreg++;
     if (!c->preg) { c->preg = (struct wpreg **)wa_zalloc(&c->d->ar, sizeof(void *) * 64u); if (!c->preg) return; s_preg = c->preg; }
     struct wpreg *q = preg_de(c->preg, n, nl); if (!q) { q = (struct wpreg *)wa_zalloc(&c->d->ar, sizeof *q); if (!q) return; q->v.name = wa_strndup(&c->d->ar, n, nl); q->nl = nl; struct wpreg **k = &c->preg[wu_hash(n, nl) & 63]; q->sig = *k; *k = q; }
     q->v.val = wa_strndup(&c->d->ar, val ? val : "", vl); q->hereda = (uint8_t)hereda; q->hay = (uint8_t)hay;

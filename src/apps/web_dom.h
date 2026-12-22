@@ -45,6 +45,8 @@ enum wtag {
 #define F2_FOCO_D    64     /* el foco esta en el o dentro (:focus-within) */
 #define F2_DESTINO   128    /* :target */
 #define F2_DIN       4096   /* SOMA_993: <script> hecho por el script y sin tocarle async: se ejecuta en cuanto llega */
+#define F2_E_YO      8192   /* SOMA_994: su estilo hay que rehacerlo (web_incr.inc) */
+#define F2_E_SUB     16384  /* y el de todo lo de dentro */
 #define F2_SVG       512    /* SOMA_979: creado con el espacio de nombres de SVG */
 #define F2_VISTO     1024   /* SOMA_980: ya mirado en esta vuelta de wd_recicla */
 #define F2_SUELTO    2048   /* apuntado en la lista de sueltos */
@@ -93,6 +95,7 @@ static inline struct wnode *wd_walk_next(struct wnode *n, const struct wnode *st
 struct wrango { struct wnode *n[2]; uint32_t o[2]; struct wdoc *d; };
 struct wtira { const void **p; uint32_t n, cap; };
 struct wdoc {
+    void *css_de;                          /* SOMA_994: a quien se avisa de los cambios (struct wcss) */
     uint8_t hay_marco;             /* SOMA_991: algun <iframe> */
     uint8_t hay_smil;              /* SOMA_987: algun <animate>, <set>... */
     struct wa_arena ar;
@@ -169,6 +172,7 @@ struct wnode *xml_elem(struct wdoc *d, const char *nm, uint32_t l);
 const char *wd_cad(struct wdoc *d, const char *s, uint32_t n); void wd_cad_tira(struct wdoc *d, const char *s); void *wd_estilo_libre(struct wdoc *d); void wd_valor(struct wdoc *d, struct wnode *n, const char *s, uint32_t len);   /* SOMA_980 */
 void wd_protege(struct wdoc *d, const struct wnode *n); int wd_por_reciclar(const struct wdoc *d); void wd_recicla(struct wdoc *d, void (*protege)(void *ud), void *ud);
 int wd_es_svg(const struct wnode *n); const char *wd_nombre(const struct wnode *n); const char *wd_nombre_atr(const struct wnode *n, const char *a);   /* SOMA_979 */
+extern void (*wd_cambio)(struct wdoc *d, struct wnode *n, int que, const char *nom, const char *v0, const char *v1);   /* SOMA_994: 1 atributo, 2 entra, 3 sale, 4 texto */
 extern uint32_t wd_gen;                                                /* SOMA_971 */
 struct wnode *wd_by_id(struct wnode *root, const char *id);
 int  wd_has_class(const struct wnode *n, const char *cls);

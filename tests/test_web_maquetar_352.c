@@ -15,7 +15,7 @@ void web_yield(void) {}
 uint32_t web_stack_left(void) { return 1024u * 1024u; }
 static int errors, fails, checks, dirties;
 static void jlog(void *ud, int level, const char *msg) { (void)ud; fprintf(stderr, "JS [%d] %s\n", level, msg); if (level >= 2) errors++; }
-static void dirty(void *ud, int val) { (void)ud; if (val == 1) dirties++; }
+static void dirty(void *ud, int val) { (void)ud; if (val == 1 || val == 2) dirties++; }   /* SOMA_994: 2 = recalcular solo lo que ha cambiado */
 /* maqueta = 1: el codigo debe pedir maquetar (al menos una vez); 0: no debe pedirlo */
 static void caso(struct wjs *j, const char *nombre, const char *src, int maqueta)
 {

@@ -76,7 +76,7 @@ struct wmzb { char *p; uint32_t cap; };                                 /* SOMA_
 enum { PT_BOTON = 0, PT_CARRIL, PT_ARCHIVO, PT_MARCA, PT_SELEC, PT_BARRA, PT_BARRA_B, PT_PROG, PT_PROG_V, PT_N };   /* SOMA_990 (web_partes.inc) */
 struct wstyle {
     uint16_t par[PT_N];           /* SOMA_990: el estilo de cada parte del control (wc_parte), 0 = no tiene */
-    uint8_t display, position, floating, clear, visibility, overflow_x, overflow_y, white_space, text_align, ta_kw;
+    uint8_t display, position, floating, clear, visibility, overflow_x, overflow_y, white_space, text_align, ta_kw, her_raro, cnt;
     uint8_t text_decor;           /* bit0 underline, bit1 line-through, bit2 overline */
     uint8_t text_transform;       /* 0 none, 1 upper, 2 lower, 3 capitalize */
     uint8_t vertical_align, italic, bold, mono, list_style, list_inside, box_sizing;
@@ -188,6 +188,15 @@ int wc_subst_vars(const struct wvar *vars, const char *in, char *out, uint32_t m
 #define WC_MAXFAM  32
 struct wcfont { const char *url; int16_t w0, w1; uint8_t fam, italic, state, face, want, latin; };
 struct wcfont *wc_fonts(struct wcss *c, int *n);
+/* SOMA_994_ALMOMENTO (web_incr.inc) */
+void wc_cambio(struct wcss *c, struct wnode *n, int que, const char *nom, const char *v0, const char *v1);
+void wc_inc_no(struct wcss *c);                                          /* la proxima pasada, entera */
+void wc_inc_pide(struct wcss *c);                                        /* la proxima puede ser solo de lo marcado */
+void wc_estado(struct wcss *c, struct wnode *n, uint32_t pf, uint32_t es);
+void wc_estado_cadena(struct wcss *c, struct wnode *v, struct wnode *n, int que);   /* que: 0 :hover, 1 :active, 2 :focus; antes de cambiarlo */
+void wc_inc_fuentes(struct wcss *c);
+extern int (*wc_mov_quieto)(void *ud, struct wnode *n);
+void wc_inc_marca(struct wnode *n, int sub);
 void wc_free(struct wcss *c);
 /* anade una hoja (origin 0 = UA, 1 = autor) */
 void wc_add_sheet(struct wcss *c, const char *css, uint32_t len, int origin);

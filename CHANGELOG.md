@@ -5,7 +5,18 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_993_MASREALES -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_994_ALMOMENTO -->
+### Solo se recalcula lo que cambia (994)
+- Hasta ahora, cambiar una clase o preguntar una medida recalculaba los estilos de toda la página. Ahora cada cambio marca solo a los elementos a los que puede afectar, mirando qué usan las reglas de esa página.
+- Estilos calculados al abrir cada sitio, antes y ahora: Stripe, de 403.000 a 31.000; Marca, de 399.000 a 81.000; YouTube, de 146.000 a 34.000; Vercel, de 65.000 a 24.000.
+- Tiempo de procesador en esos sitios (contando el JavaScript y la maquetación): YouTube, de 8,8 a 4,3 segundos; Marca, de 5,6 a 3,6; Stripe, de 7,8 a 5,3.
+- Vale también al pasar el ratón, mover el foco, escribir en un campo, llegar una tipografía o añadir reglas nuevas.
+- Un elemento con muchas clases (Airbnb pone más de cien) se compara de golpe, y valen todas: el tope era 96.
+- **Cómo se ha comprobado**: el banco hace, tras cada pasada corta, la entera, y compara todos los elementos. Ninguna diferencia en 5.000 cambios al azar, en las 48 páginas de prueba ni en una docena de sitios reales. Esa comparación queda puesta en la prueba.
+- La prueba test_web_maquetar_352 contaba solo el aviso 1 («recalcúlalo todo»); ahora cuenta también el 2 («recalcula lo que ha cambiado»), que es nuevo. Lo que exige, cuándo se pide y cuándo no, es lo mismo.
+- Detalle: `docs/PARCHE_994_ALMOMENTO.md`.
+
+<!-- SOMA_993_MASREALES -->
 ### Más webs de verdad (BBC, Python, Hacker News, IKEA, Airbnb) (993)
 - **Fotos**: una con `display: block` dentro de un enlace no se veía (el logotipo de la BBC, por ejemplo). Es de lo más corriente en la web.
 - **Selectores**: `[src^="…"]` recortaba el valor a 95 letras y acertaba con quien no era; por eso la BBC no terminaba de arrancar. También las clases de más de 63 letras y los escapes (`.\31 0px`).

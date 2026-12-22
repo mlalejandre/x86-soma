@@ -28,15 +28,16 @@ static void rat_cambia(struct wpage *p, struct wnode *v, struct wnode *n, int mo
         while (nc > 0) rat_ev(p, c[--nc], T[k][3], -1, mods, 0, v);
     }
 }
+static int rat_vivo(const struct wnode *n) { return n && (n->flags & WNF_INDOC); }
 static void rat_sobre(struct wpage *p, struct wnode *n)                /* :hover */
 {
     struct wnode *old = p->hover; if (n == old) return;
+    if (p->hover_rules) wc_estado_cadena(p->css, rat_vivo(old) ? old : 0, n, 0);                    /* SOMA_994 */
     for (struct wnode *a = old; a; a = a->parent) a->flags &= (uint16_t)~WNF_HOVER;
     for (struct wnode *a = n; a; a = a->parent) a->flags |= WNF_HOVER;
     p->hover = n; if (p->lay) p->lay->hover = n;
-    if (p->hover_rules && wc_hover_affects(p->css, old, n)) p->need_style = 1;   /* SOMA_152: solo si alguna regla :hover cambia */
+    if (p->hover_rules && wc_hover_affects(p->css, old, n) && !p->need_style) p->need_style = 2;   /* SOMA_152: solo si alguna regla :hover cambia */
 }
-static int rat_vivo(const struct wnode *n) { return n && (n->flags & WNF_INDOC); }
 int wp_raton(struct wpage *p, int que, int px, int py, int boton, int mods, int n_clics)
 {
     if (!p->lay || p->dead) return 0;
@@ -77,7 +78,7 @@ int wp_raton(struct wpage *p, int que, int px, int py, int boton, int mods, int 
         if (p->dead || !n->parent) { flush_nav(p); return 0; }
         struct wnode *f = focusable(n);
         if (!f || !is_text_ctl(f)) { struct wnode *tc = (f && f->tag != WT_A && f->tag != WT_BUTTON) || !f ? text_ctl_at(p, n, px, py) : 0; if (tc) { int inside = !f; for (struct wnode *a = tc->parent; a && !inside; a = a->parent) if (a == f) inside = 1; if (inside) f = tc; } }
-        if (boton == 0) { p->activo = n; for (struct wnode *a = n; a; a = a->parent) a->f2 |= F2_ACTIVO; if (p->css && wc_cambia_estado(p->css, 1, 0, n)) p->need_style = 1; }
+        if (boton == 0) { wc_estado_cadena(p->css, 0, n, 1); p->activo = n; for (struct wnode *a = n; a; a = a->parent) a->f2 |= F2_ACTIVO; if (p->css && wc_cambia_estado(p->css, 1, 0, n) && !p->need_style) p->need_style = 2; }
         if (!mdn) set_focus(p, f);
         if (!mdn && boton == 0 && f && p->focus == f && !ctl_disabled(f)) {
             if (f->tag == WT_INPUT && es_tipo_de(f, "range")) { p->rango = f; p->rango_v = 0; p->rat_no = 1; rango_en(p, f, px); }
@@ -97,7 +98,7 @@ int wp_raton(struct wpage *p, int que, int px, int py, int boton, int mods, int 
         rat_ev(p, t, "pointerup", boton, mods, 0, 0); if (!p->rat_pdn) rat_ev(p, t, "mouseup", boton, mods, n_clics, 0);
         if (p->rat_cap) { struct wnode *c = p->rat_cap; p->rat_cap = 0; rat_ev(p, c, "lostpointercapture", 0, mods, 0, 0); if (rat_vivo(n) && n != p->rat_en) { struct wnode *v = p->rat_en; p->rat_en = n; rat_cambia(p, rat_vivo(v) ? v : 0, n, mods); } }
         p->rat_pdn = 0;
-        if (p->activo) { struct wnode *v = p->activo; for (struct wnode *a = v; a; a = a->parent) a->f2 &= (uint16_t)~F2_ACTIVO; p->activo = 0; if (p->css && wc_cambia_estado(p->css, 1, v, 0)) p->need_style = 1; }   /* SOMA_972: :active */
+        if (p->activo) { struct wnode *v = p->activo; wc_estado_cadena(p->css, v, 0, 1); for (struct wnode *a = v; a; a = a->parent) a->f2 &= (uint16_t)~F2_ACTIVO; p->activo = 0; if (p->css && wc_cambia_estado(p->css, 1, v, 0) && !p->need_style) p->need_style = 2; }   /* SOMA_972: :active */
         if (p->rango) { struct wnode *q = p->rango; p->rango = 0; q->f2 |= F2_TOCADO; if (p->rango_v) fire(p, q, "change", 0, 0, 0, 0, 0); }
         while (b && !contiene(b, n)) b = b->parent;                      /* el clic es del elemento comun a donde se pulso y donde se solto */
         if (b && b->type == WN_ELEM && !p->dead) {

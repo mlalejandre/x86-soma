@@ -17,7 +17,7 @@ void wc_amb_vacia(struct wcss *c)
     if (c->ambs && c->n_amb) memset(c->ambs, 0, sizeof(struct wambr) * c->cap_amb);
     if (!c->amb_ord) c->amb_ord = (uint16_t *)kmalloc(sizeof(uint16_t) * AMB_N);
     if (c->amb_ord) memset(c->amb_ord, 0, sizeof(uint16_t) * AMB_N);
-    c->n_amb = 0; c->amb_k = 0;
+    c->n_amb = 0; c->amb_k = 0; c->amb_firma = 2166136261u; c->nsec1 = 0;
 }
 int wc_amb_viva(const struct wcss *c, uint32_t id) { return c && c->amb_ord && id < AMB_N && c->amb_ord[id]; }
 /* reglas de hojas que ya no estan; con quita, las tira (las demas siguen en su orden) */
@@ -25,7 +25,7 @@ int wc_amb_muertas(struct wcss *c, int quita)
 {
     int n = 0, k = 0;
     for (int i = 0; i < c->nrules; i++) { struct wrule *r = c->rules[i]; int m = r->amb && !wc_amb_viva(c, r->amb); n += m; if (quita && !m) c->rules[k++] = r; }
-    if (quita) { c->nrules = k; c->val_n = 0; }
+    if (quita) { c->nrules = k; c->val_n = 0; c->indice = 0; c->inc_quita = 1; }
     return n;
 }
 /* tarde: hojas adoptadas, que van detras de las del arbol */
@@ -33,6 +33,9 @@ void wc_amb_pon(struct wcss *c, const struct wnode *raiz, uint32_t id, int tarde
 {
     if (!c || !id || id >= AMB_N || !c->amb_ord) return;
     if (c->amb_k < 0x7FFE) c->amb_k++;
+    if (!c->sec1) c->sec1 = (struct wsec *)kmalloc(sizeof(struct wsec) * AMB_N * 2);
+    if (c->sec1 && c->nsec1 < AMB_N * 2) { struct wsec *q = &c->sec1[c->nsec1++]; q->raiz = raiz; q->id = (uint16_t)id; q->tarde = (uint8_t)(tarde != 0); }
+    c->amb_firma = ((c->amb_firma ^ id) * 16777619u ^ (uint32_t)((uintptr_t)raiz >> 4)) * 16777619u ^ (uint32_t)tarde;
     c->amb_ord[id] = (uint16_t)(c->amb_k | (tarde ? 0x8000u : 0));       /* si hay dos iguales, vale el sitio de la ultima */
     if (c->n_amb * 2 >= c->cap_amb) {
         uint32_t v = c->cap_amb, k = v ? v * 2 : 64; struct wambr *t = (struct wambr *)kmalloc(sizeof *t * k), *a = (struct wambr *)c->ambs; if (!t) return;

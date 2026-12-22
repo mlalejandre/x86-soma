@@ -417,7 +417,7 @@ static int prop_id(const char *n, uint32_t l)
 }
 
 struct wdecl { uint16_t prop, vlen; uint8_t imp; const char *val; const char *name; uint16_t nlen; };
-#define WC_HB351 1024u
+#define WC_HB351 4096u
 
 struct wsel;
 struct wrule { struct wsel *sel; struct wdecl *decls; uint16_t nd, amb; uint8_t traida;   /* SOMA_986: de que hoja es; vino por @import */ uint8_t origin, ini, capa; uint16_t mq; uint32_t order; struct wrule *bnext; uint32_t khash; };   /* SOMA_351: khash = hash completo de la clave del cubo */
@@ -430,6 +430,7 @@ struct wcss {
     void *ambs; uint32_t cap_amb, n_amb; uint16_t amb_act; uint8_t trae_act; uint16_t *amb_ord; uint32_t amb_k; int sel_prof; struct wrule *espl;   /* SOMA_986_AMBITOS (web_ambito.inc); sel_prof: selectores dentro de selectores; espl: las reglas con :host, ::slotted o ::part */
     int val_n, val;                                                      /* SOMA_972: wc_mira_valor, ya mirado */
     struct wmq *mq; int nmq, capmq, ini;
+    struct wincr *inc; struct wsec { const struct wnode *raiz; uint16_t id; uint8_t tarde; } *sec0, *sec1; int nsec0, nsec1, inc_nr, inc_nmq, npreg; uint32_t inc_ot; uint8_t inc_quita, inc_listo, inc_todo, inc_si, usa_cnt, indice, cnt_ve, usa_li; uint32_t inc_firma, inc_reglas, amb_firma;   /* SOMA_994 */
     struct wcapan *capas; int ncapas, capa_act; struct wpreg **preg; int usa_cq;   /* SOMA_966 (web_capasl.inc) */
     void *fns[128], *fks[128], *sns[128], *pks[64]; struct wpistas *pi_mz[64]; struct wfondo *fo_mz[64]; struct wsombras *so_mz[64]; unsigned mz_i; void *igs[128]; struct wfilt *fi_mz[64]; struct wclipf *cl_mz[64];   /* SOMA_965 */
     struct wkfs *kfs; struct wgx *gx_mz[64]; unsigned gx_i; void (*anima)(void *ud, struct wnode *n, struct wstyle *st, const struct wstyle *par, const struct wstyle *ini); void *anima_ud;   /* SOMA_964: @keyframes y quien anima (web_anim.inc) */
@@ -903,12 +904,12 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
     if (st->en_svg) { int k = svp_de(prop); if (k >= 0) svp_pon(a, st, k, v, vl); }
     if (prop == PR_CONTENT) { struct wcss *cc = a->c; uint32_t n = vl < sizeof cc->pc - 1 ? vl : (uint32_t)sizeof cc->pc - 1; memcpy(cc->pc, v, n); cc->pc[n] = 0; cc->pc_len = (int)n; return; }   /* SOMA_188 */
     if (prop == PR_COUNTER_RESET || prop == PR_COUNTER_INCREMENT || prop == PR_COUNTER_SET) {
-        struct wcss *cc = a->c; char *dst = prop == PR_COUNTER_RESET ? cc->creset : prop == PR_COUNTER_SET ? cc->cset : cc->cinc;
+        struct wcss *cc = a->c; cc->usa_cnt = 1; char *dst = prop == PR_COUNTER_RESET ? cc->creset : prop == PR_COUNTER_SET ? cc->cset : cc->cinc;
         uint32_t n = vl < 159 ? vl : 159; memcpy(dst, v, n); dst[n] = 0; return;
     }
     const struct wstyle *par = a->par;
     struct wlen l; const char *ts; uint32_t tl; int ok;
-    int inherit = is_kw(v, vl, "inherit");
+    int inherit = is_kw(v, vl, "inherit"); if (inherit) st->her_raro = 1;   /* SOMA_994 */
     if (is_kw(v, vl, "initial") || is_kw(v, vl, "unset") || inherit) {
         /* soporte limitado: inherit/unset de las propiedades mas comunes */
         /* SOMA_347_NAVEGADOR_INHERIT: "unset" es inherit en las propiedades heredadas e initial en las demas (antes, inherit en
@@ -1420,7 +1421,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
 struct wattrsel { const char *n; const char *v; uint8_t op; uint8_t ci; };
 struct wsimple {
     uint8_t comb, tag, ncls, nattr, nth_kind;
-    const char *name, *id, *cls[8];                    /* SOMA_967: antes 3 clases y 2 atributos, y el resto se olvidaba: la regla valia para quien no debia */
+    const char *name, *id, *cls[8]; uint32_t ch[8];                    /* SOMA_967: antes 3 clases y 2 atributos, y el resto se olvidaba: la regla valia para quien no debia */
     struct wattrsel at[6];
     uint32_t pseudo, estado;   /* estado: SOMA_972, web_valida.inc */
     int16_t nth_a, nth_b;
@@ -1490,7 +1491,7 @@ static const char *parse_compound(struct wcss *c, const char *p, const char *e, 
             *spec += 1; continue;
         }
         if (ch == '#') { p = read_ident(p + 1, e, id, sizeof(id)); s->id = wa_strdup(&c->d->ar, id); *spec += 0x10000; any = 1; continue; }
-        if (ch == '.') { p = read_ident(p + 1, e, id, sizeof(id)); int ya = 0; for (int q = 0; q < s->ncls; q++) ya |= wu_streq(s->cls[q], id); if (!ya) { if (s->ncls >= 8) return 0; s->cls[s->ncls++] = wa_strdup(&c->d->ar, id); } *spec += 0x100; any = 1; continue; }
+        if (ch == '.') { p = read_ident(p + 1, e, id, sizeof(id)); int ya = 0; for (int q = 0; q < s->ncls; q++) ya |= wu_streq(s->cls[q], id); if (!ya) { if (s->ncls >= 8) return 0; s->ch[s->ncls] = wu_hash(id, wu_strlen(id)); s->cls[s->ncls++] = wa_strdup(&c->d->ar, id); } *spec += 0x100; any = 1; continue; }
         if (ch == '[') {
             p++; while (p < e && wu_isspace(*p)) p++;
             char *nm = id; p = read_ident(p, e, nm, sizeof id); while (p < e && wu_isspace(*p)) p++;
@@ -1671,6 +1672,27 @@ static uint64_t node_bloom152(struct wnode *n)
     n->cbloom = b; n->cbloom_gen = s_cb_gen152;
     return b;
 }
+/* SOMA_994: las clases de los ultimos elementos mirados, ya partidas y con su resumen. Con 40 clases por elemento, el filtro de arriba no filtra nada y
+ * buscar cada una recorria la lista entera (600 letras) por cada regla candidata y cada antepasado */
+#define CLC_N 512
+#define CLC_K 512
+#define CLC_P 24576
+static struct clc { const struct wnode *n; uint32_t gen, k, p; } s_clc[CLC_N]; static uint32_t s_clp[CLC_P], s_clp_n;
+static int clases_tiene(struct wnode *n, const struct wsimple *s)
+{
+    struct clc *q = &s_clc[((uint32_t)((uintptr_t)n >> 4) * 2654435761u) >> 23];
+    if (q->n != n || q->gen != s_cb_gen152) {
+        if (s_clp_n + CLC_K > CLC_P) { memset(s_clc, 0, sizeof s_clc); s_clp_n = 0; }
+        q->n = n; q->gen = s_cb_gen152; q->k = 0; q->p = s_clp_n; const char *c = wd_attr(n, "class");
+        if (c) while (*c) { while (wu_isspace(*c)) c++; const char *t = c; while (*c && !wu_isspace(*c)) c++; if (c > t) { if (q->k >= CLC_K) { q->k = CLC_K + 1; break; } s_clp[q->p + q->k++] = wu_hash(t, (uint32_t)(c - t)); } }
+        s_clp_n += q->k <= CLC_K ? q->k : 0;
+    }
+    for (int i = 0; i < s->ncls; i++) {
+        if (q->k <= CLC_K) { int j = 0; uint32_t h = s->ch[i], k = q->k; const uint32_t *v = &s_clp[q->p]; while (j < (int)k && v[j] != h) j++; if (j == (int)k) return 0; }
+        else if (!wd_has_class(n, s->cls[i])) return 0;
+    }
+    return 1;
+}
 static uint64_t simple_mask152(const struct wsimple *s)
 {
     if (!s->cmask_ok) {
@@ -1680,7 +1702,7 @@ static uint64_t simple_mask152(const struct wsimple *s)
     }
     return s->cmask;
 }
-static void cbloom_new_gen152(void) { if (++s_cb_gen152 == 0) s_cb_gen152 = 1; }
+static void cbloom_new_gen152(void) { static uint32_t g; if (g == wd_gen && s_cb_gen152 > 1) return; g = wd_gen; if (++s_cb_gen152 == 0) s_cb_gen152 = 2; }   /* SOMA_994: solo si el arbol ha cambiado */
 
 static int match_from(const struct wsel *sel, int i, struct wnode *n);
 #include "web_ambito.inc"   /* SOMA_986_AMBITOS */
@@ -1691,7 +1713,7 @@ static int match_simple(const struct wsimple *s, struct wnode *n)
     else if (s->name && !((n->flags & WNF_XML) ? wu_strieq(n->name, s->name) : wu_streq(n->name, s->name))) return 0;
     if (s->ncls) { uint64_t m = simple_mask152(s); if ((node_bloom152(n) & m) != m) return 0; }   /* SOMA_152 */
     if (s->id) { const char *v = wd_attr(n, "id"); if (!v || !wu_streq(v, s->id)) return 0; }
-    for (int i = 0; i < s->ncls; i++) if (!wd_has_class(n, s->cls[i])) return 0;
+    if (s->ncls && !clases_tiene(n, s)) return 0;                         /* SOMA_994 */
     for (int i = 0; i < s->nattr; i++) if (!attr_match(&s->at[i], n)) return 0;
     uint32_t pf = s->pseudo;
     if (s->estado && !ps_cumple(s->estado, n)) return 0;                 /* SOMA_972 */
@@ -1888,6 +1910,9 @@ void wc_free(struct wcss *c)
     if (!c) return;
     vcache_clear152();
     if (c->vtab) kfree(c->vtab);
+    if (c->inc) kfree(c->inc);
+    if (c->sec0) kfree(c->sec0);
+    if (c->sec1) kfree(c->sec1);
     if (c->stab) kfree(c->stab);
     if (c->stab_key) kfree(c->stab_key);
     if (c->rules) kfree(c->rules);
@@ -2521,7 +2546,7 @@ static void cascade_pass(struct wcss *c, struct wstyle *st, struct actx *a, stru
     }
     if (ti >= 0) {
         const struct wdecl *d = ti < nm ? &m[ti]->decls[tk] : &inl[tk]; static struct wstyle V; V = *st; rev = is_kw(d->val, d->vlen, "revert") || is_kw(d->val, d->vlen, "revert-layer");
-        if (is_kw(d->val, d->vlen, "inherit")) *st = *a->par; else init_style(st, a->par);
+        if (is_kw(d->val, d->vlen, "inherit")) { *st = *a->par; st->her_raro = 1; } else init_style(st, a->par);
         st->vars = V.vars; st->pse[0] = V.pse[0]; st->pse[1] = V.pse[1]; st->svp = V.svp; st->svp_hay = 0; st->en_svg = V.en_svg; st->cqn = V.cqn; a->lc.font_px = st->font_px;
     }
     for (int sweep = 0, vi = 0; sweep < 3; sweep++) {                     /* vi: SOMA_989: las variables con !important, antes de usar ninguna */
@@ -2663,6 +2688,7 @@ static int *cnt_slot(struct wcss *c, const char *nm, uint32_t nl, int create)
 static void cnt_apply(struct wcss *c, const char *s, int op)
 {
     if (!s[0] || wu_strnieq(s, "none", 4)) return;
+    c->cnt_ve |= 1;
     const char *p = s;
     while (*p) {
         while (*p && wu_isspace(*p)) p++;
@@ -2742,6 +2768,7 @@ static int eval_content(struct wcss *c, struct wnode *n, const char *v, int vl, 
                 int ne = cm; while (ne > a0 && wu_isspace(v[ne - 1])) ne--;
                 const char *sty = 0; uint32_t syl = 0;
                 if (cm < e1) { int ss = cm + 1; if (is_kw(w, wl, "counters")) { /* separador entre comillas: se salta */ while (ss < e1 && v[ss] != ',') ss++; ss++; } while (ss < e1 && wu_isspace(v[ss])) ss++; if (ss < e1) { sty = v + ss; syl = (uint32_t)(e1 - ss); } }
+                c->cnt_ve |= 2; if (is_kw(v + a0, (uint32_t)(ne - a0), "list-item")) c->usa_li = 1;   /* SOMA_994 */
                 int *cv = cnt_slot(c, v + a0, (uint32_t)(ne - a0), 0);
                 fmt_counter(o, &k, max, cv ? *cv : 0, sty, syl);
             }
@@ -2861,6 +2888,7 @@ static void abl_push351(struct wcss *c, struct wnode *n)
     c->ast[c->nast++] = n; abl_node351(c->abl, n, 1);
 }
 
+#include "web_incr.inc"   /* SOMA_994_ALMOMENTO */
 #include "web_partes.inc"   /* SOMA_990_PARTES */
 static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *par, struct wdecl *tmpd)
 {
@@ -2885,8 +2913,8 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
     const char *id = wd_attr(n, "id");
     if (id && *id) { uint32_t h = wu_hash(id, wu_strlen(id)); lists[nl] = c->idt[h & (WC_HB351 - 1)]; lkey[nl++] = h; }
     const char *cl = wd_attr(n, "class");
-    struct wrule *clists[96]; uint32_t ckey[96]; int ncl = 0;      /* SOMA_992: eran 16: con mas clases (Tailwind) las ultimas no valian */
-    if (cl) { const char *p = cl; while (*p && ncl < 96) { while (wu_isspace(*p)) p++; const char *s = p; while (*p && !wu_isspace(*p)) p++; if (p > s) { uint32_t h = wu_hash(s, (uint32_t)(p - s)); int dup = 0; for (int q = 0; q < ncl; q++) if (ckey[q] == h) dup = 1; if (!dup) { ckey[ncl] = h; clists[ncl++] = c->clst[h & (WC_HB351 - 1)]; } } } }
+    struct wrule *clists[256]; uint32_t ckey[256]; int ncl = 0;      /* SOMA_992: eran 16: con mas clases (Tailwind) las ultimas no valian */
+    if (cl) { const char *p = cl; while (*p && ncl < 256) { while (wu_isspace(*p)) p++; const char *s = p; while (*p && !wu_isspace(*p)) p++; if (p > s) { uint32_t h = wu_hash(s, (uint32_t)(p - s)); int dup = 0; for (int q = 0; q < ncl; q++) if (ckey[q] == h) dup = 1; if (!dup) { ckey[ncl] = h; clists[ncl++] = c->clst[h & (WC_HB351 - 1)]; } } } }
     for (int li = 0; li < nl + ncl; li++) {
         struct wrule *r = li < nl ? lists[li] : clists[li - nl];
         uint32_t key = li < nl ? lkey[li] : ckey[li - nl];
@@ -3004,14 +3032,26 @@ static const struct wnode *slot_for(const struct wnode *h, const struct wnode *n
     return 0;
 }
 void wc_vista(struct wcss *c, int vw, int vh) { if (c) { c->vw = vw; c->vh = vh; } }
+int g_inc_no; uint32_t g_inc_n, g_inc_pasadas[2], g_inc_porque[16];                         /* SOMA_994: para comprobar y medir */
+void wc_inc_pide(struct wcss *c) { if (c) c->inc_si = 1; }
 void wc_compute(struct wcss *c, int vw, int vh)
 {
     if (!c) return;
     c->vw = vw; c->vh = vh; mq_repasa(c);
-    c->root_px = 0;   /* SOMA_346: se fija al calcular <html> */
+    if (c->inc_listo && !c->inc_todo) has_acaba(c); else if (c->inc) { c->inc->npen = 0; c->inc->obra = 0; memset(c->inc->tab, 0, sizeof c->inc->tab); }
+    uint32_t fr = inc_firma(c), rg = (uint32_t)c->nrules * 31u + (uint32_t)c->order;
+    int puede = c->inc_si && c->inc && c->inc_listo && !c->inc_todo && !g_inc_no && c->npar < 800, inc = puede && fr == c->inc_firma, mas = 0;
+    if (puede && !inc && !c->inc_quita && c->nrules >= c->inc_nr && inc_otros(c) == c->inc_ot) inc = mas = inc_solo_mas(c);      /* solo hay reglas de mas */
+    if (!inc) g_inc_porque[!c->inc_si ? 0 : !c->inc_listo ? 1 : c->inc_todo ? c->inc_todo : c->inc_reglas != rg ? 4 : 5]++;
+    c->inc_si = 0; int root_px = c->root_px;
+    uint32_t rg0 = c->inc_reglas; if (mas) { for (int i = c->inc_nr; i < c->nrules; i++) inc_sel(c->inc, c->rules[i]->sel, 0, 0); c->inc_reglas = rg; }
+    else if (!c->inc || rg != c->inc_reglas) { inc_prepara(c); c->inc_reglas = rg; }
+    if (!inc) c->inc_nmq = c->nmq;
+otra:
+    c->root_px = inc ? root_px : 0;   /* SOMA_346: se fija al calcular <html> */
     vcache_clear152(); cbloom_new_gen152(); s_preg = c->preg;
-    build_index(c);
-    c->ncnt = 0; c->npar = 0;   /* SOMA_188 */
+    if (!c->indice || fr != c->inc_firma || rg0 != rg) { build_index(c); c->indice = 1; }   /* SOMA_994: con las mismas reglas, el mismo indice */
+    c->ncnt = 0; if (!inc) c->npar = 0;   /* SOMA_188; SOMA_994: los que no se rehacen siguen usando las suyas */
     struct wstyle *root = (struct wstyle *)kmalloc(sizeof(struct wstyle));
     struct wdecl *tmpd = (struct wdecl *)kmalloc(sizeof(struct wdecl) * 96);
     if (!root || !tmpd) { if (root) kfree(root); if (tmpd) kfree(tmpd); return; }
@@ -3023,13 +3063,20 @@ void wc_compute(struct wcss *c, int vw, int vh)
     memset(root, 0, sizeof(*root)); root->font_px = (int)WZ(16); root->color = 0xFF000000u; root->spacing_h = root->spacing_v = g_wl181_off ? 2 : 0;   /* SOMA_181: border-spacing inicial 0 (la hoja base lo pone a 2px en <table>) */
     struct wnode *docn = c->d->root;
     for (struct wnode *n = docn->first; n; ) {
-        if (n->type == WN_ELEM) {
+        if (n->type == WN_ELEM && !(inc && inc_salta(c, n))) {
             const struct wnode *pn = n->parent; if (wd_is_shadow_root(pn)) pn = pn->parent;   /* SOMA_188: el arbol sombra hereda del anfitrion */
             else if (pn && pn->shadow) { const struct wnode *sl = slot_for(pn, n); if (sl && sl->st) pn = sl; }   /* un hijo asignado a un <slot> hereda del slot */
             const struct wstyle *par = (pn && pn->st) ? pn->st : root;
             if (c->abl) abl_enter351(c, n);
-            compute_node(c, n, par, tmpd);
+            static struct wstyle antes; int habia = inc && n->st != 0; if (habia) antes = *n->st;
+            int sub = n->f2 & F2_E_SUB; n->f2 &= (uint16_t)~(F2_E_YO | F2_E_SUB);
+            c->cnt_ve = 0; compute_node(c, n, par, tmpd); g_inc_n++; n->st->cnt = c->cnt_ve;
+            if (inc && (((habia ? antes.cnt : 0) | c->cnt_ve) || (c->usa_li && n->st->display == D_LIST_ITEM))) { inc = 0; g_inc_porque[3]++; goto rehaz; }     /* los contadores van en orden: si toca a uno que cuenta o que lo ensena, todo */
             if (c->abl) abl_push351(c, n);
+            if (inc) {
+                if (sub) im_hijos(n, 1); else if (!habia || !hereda_igual(&antes, n->st)) im_hijos(n, 0); else if (memcmp(&antes, n->st, sizeof antes)) for (struct wnode *h = n->first; h; h = h->next) if (h->type == WN_ELEM && h->st && h->st->her_raro) im(h, 0);
+                if (n->tag == WT_HTML && n->st && (n->st->font_px > 0 ? n->st->font_px : (int)WZ(16)) != root_px) { inc = 0; goto rehaz; }      /* cambia lo que vale un rem: todo */
+            }
             /* SOMA_346_NAVEGADOR_RENDER: rem se mide con la letra calculada de <html>, no con 16 px fijos. 20minutos pone
              * html{font-size:10px} y todo en rem: en SOMA la pagina salia un 60 % mas grande. */
             if (n->tag == WT_HTML && n->st && !c->root_px) c->root_px = n->st->font_px > 0 ? n->st->font_px : (int)WZ(16);
@@ -3037,6 +3084,8 @@ void wc_compute(struct wcss *c, int vw, int vh)
         if (n->type == WN_ELEM && (n->first || (n->shadow && n->shadow->first))) { n = wd_walk_next(n, docn); continue; }
         n = wd_walk_next(n, docn);
     }
+    if (0) { rehaz: if (c->abl) kfree(c->abl); if (c->ast) kfree(c->ast); c->abl = 0; c->ast = 0; c->nast = c->cast = 0; kfree(root); kfree(tmpd); goto otra; }
+    c->inc_nmq = c->nmq; c->inc_firma = fr; inc_guarda(c); c->inc_quita = 0; c->inc_listo = c->inc != 0; c->inc_todo = 0; g_inc_pasadas[inc]++;
     kfree(root); kfree(tmpd);
     if (c->abl) kfree(c->abl);
     if (c->ast) kfree(c->ast);

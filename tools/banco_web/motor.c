@@ -3,6 +3,7 @@
  * un JavaScript. Sirve para ver en un segundo lo que en SOMA costaria compilar la ISO y arrancar.
  *   motor <url> [-w ancho] [-h alto] [-t ms] [-o captura.ppm] [-e js] [-c "x y"]... [-k texto] [-D (diagnostico)] [-q] */
 #include <stdio.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
@@ -191,6 +192,23 @@ int __wrap_wn_fetch(const struct wn_req *q, struct wn_resp *r)
     if (m && fread(m, 1, (size_t)n, a) == (size_t)n) { m[n] = 0; kfree(r->body); r->body = m; r->len = (uint32_t)n; } else kfree(m);
     fclose(a); return rc;
 }
+/* SOMA_994: BANCO_INC=1: tras cada pasada corta de estilos se hace la entera y se comparan; BANCO_INC=2 solo cuenta; BANCO_INC=0 las hace todas enteras */
+extern int g_inc_no; extern uint32_t g_inc_n, g_inc_pasadas[2], g_inc_porque[16]; extern void (*web_comprueba)(struct wpage *p); static uint32_t s_malos;
+static void comprueba(struct wpage *p)
+{
+    static uint32_t antes; static int dentro; if (dentro || g_inc_pasadas[1] == antes) return;
+    antes = g_inc_pasadas[1]; int k = 0; struct wnode *n; for (n = p->doc->root; n; n = wd_walk_next(n, 0)) if (n->type == WN_ELEM && n->st) k++;
+    struct wstyle *A = malloc(sizeof *A * (size_t)(k + 1)); int i = 0; for (n = p->doc->root; n; n = wd_walk_next(n, 0)) if (n->type == WN_ELEM && n->st) A[i++] = *n->st;
+    dentro = 1; g_inc_no = 1; wc_compute(p->css, p->vw, p->vh); g_inc_no = 0; dentro = 0; i = 0;
+    for (n = p->doc->root; n; n = wd_walk_next(n, 0)) if (n->type == WN_ELEM && n->st) {
+        const uint8_t *a = (const uint8_t *)&A[i++], *b = (const uint8_t *)n->st; int mov = 0; for (struct wnode *q = n; q; q = q->parent) mov |= q->mov != 0;
+        if (mov) continue;
+        for (size_t o = 20; o < sizeof *A; o += 4) if (memcmp(a + o, b + o, 4) && !(o >= offsetof(struct wstyle, svp) && o < offsetof(struct wstyle, svp_hay) + 8)) {      /* esos se rellenan cuando hacen falta */
+            uint32_t x = *(uint32_t *)(a + o), y = *(uint32_t *)(b + o), z = *(uint32_t *)(a + (o & ~(size_t)7) + 4), w = *(uint32_t *)(b + (o & ~(size_t)7) + 4);
+            if (!((x ^ y) & 0xFFFF00FFu) || (z == w && z >= 0x5000 && z < 0x8000)) continue;                 /* relleno, o un puntero a lo mismo rehecho */ if (s_malos++ < 12) fprintf(stderr, "INC distinto en %zu: <%s id=%s class=%.60s> %08x %08x\n", o, n->name, wd_attr(n, "id") ? wd_attr(n, "id") : "", wd_attr(n, "class") ? wd_attr(n, "class") : "", *(uint32_t *)(a + o), *(uint32_t *)(b + o)); break; }
+    }
+    free(A);
+}
 static void uso(void) { fprintf(stderr, "motor <url|archivo> [-w ancho] [-h alto] [-t ms] [-f js_que_diga_cuando] [-y scroll] [-o captura.ppm] [-e js] [-c 'x y'] [-s selector] [-k texto] [-D] [-q]\n"); exit(2); }
 static struct wpage *P; static int s_q; static uint32_t s_con;
 static void consola(void)
@@ -310,7 +328,9 @@ static int g_ac; static char **g_av; static int g_r;
 static void *hilo(void *a) { char c; (void)a; s_lo = &c - (64 << 20) + 65536; g_r = real(g_ac, g_av); return 0; }
 int main(int argc, char **argv)
 {
+    { const char *e = getenv("BANCO_INC"); if (e && *e == '1') web_comprueba = comprueba; g_inc_no = e && *e == '0'; }
     pthread_attr_t at; pthread_t t; s_t0 = mono(); g_ac = argc; g_av = argv;
     pthread_attr_init(&at); pthread_attr_setstacksize(&at, 65 << 20); pthread_create(&t, &at, hilo, 0); pthread_join(t, 0);
+    if (getenv("BANCO_INC")) fprintf(stderr, "INC pasadas enteras %u, cortas %u, elementos %u, distintos %u; porque:", g_inc_pasadas[0], g_inc_pasadas[1], g_inc_n, s_malos), ({ for (int i = 0; i < 16; i++) if (g_inc_porque[i]) fprintf(stderr, " %d:%u", i, g_inc_porque[i]); fputc('\n', stderr); });
     fflush(stdout); _exit(g_r);
 }

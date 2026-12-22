@@ -48,7 +48,9 @@ static void touch(struct jrt *rt) { if (HOST(rt) && HOST(rt)->dirty) HOST(rt)->d
 /* SOMA_352_MENOS_MAQUETAR: un cambio en un nodo que no esta en el documento (new Image().src de un contador de visitas, un <div>
  * suelto usado de plantilla con innerHTML) no cambia nada de lo que se ve: no hace falta recalcular estilos ni maquetar. Al meterlo
  * en el documento, appendChild/insertBefore avisan como siempre. */
-static void touch_on(struct jrt *rt, const struct wnode *n) { if (n && !(n->flags & WNF_INDOC)) return; touch(rt); }
+static void touch_dom(struct jrt *rt) { if (HOST(rt) && HOST(rt)->dirty) HOST(rt)->dirty(HOST(rt)->ud, 2); }   /* SOMA_994: un cambio del arbol: web_html.c ya ha dicho cual */
+static void touch_on(struct jrt *rt, const struct wnode *n) { if (n && !(n->flags & WNF_INDOC)) return; touch_dom(rt); }
+static void touch_es(struct jrt *rt, const struct wnode *n) { if (n && !(n->flags & WNF_INDOC)) return; touch(rt); }   /* de otra cosa: valor, estado, seleccion */
 /* SOMA_980_MEMORIA: que envoltorios siguen haciendo falta. Un nodo cuelga de su arbol: si el script tiene cualquiera de sus nodos, los tiene todos (puede
  * llegar a ellos), con lo que les haya puesto. El arbol del documento, siempre. Los demas se sueltan: el nodo se queda sin envoltorio y wd_recicla lo libera. */
 static void env_mete(struct jrt *rt, jobj *o)
@@ -456,12 +458,12 @@ static void insert_node(struct jrt *rt, struct wnode *parent, struct wnode *c, s
     if (ref && ref->parent != parent) js_throw_err(rt, E_ERROR, "NotFoundError: el nodo de referencia no es hijo de este nodo");
     if (is_frag(c)) {
         while (c->first) { struct wnode *k = c->first; wd_remove(k); if (ref) wd_insert_before(parent, k, ref); else wd_append(parent, k); run_scripts(rt, k); }
-        touch(rt); return;
+        touch_dom(rt); return;
     }
     if (c == ref) return;
     if (c->parent) wd_remove(c);
     if (ref) wd_insert_before(parent, c, ref); else wd_append(parent, c);
-    run_scripts(rt, c); touch(rt);
+    run_scripts(rt, c); touch_dom(rt);
 }
 static struct wnode *to_node_or_text(struct jrt *rt, jv v)
 {
@@ -570,7 +572,8 @@ static void set_ctl_value(struct jrt *rt, struct wnode *n, jstr *s)
     }
     if (n->tag == WT_OPTION) { wd_set_attr(DOC(rt), n, "value", dupn(rt, s->d, s->len)); return; }
     if (n->value && wu_strlen(n->value) == s->len && !memcmp(n->value, s->d, s->len)) { n->flags |= WNF_EDITED; return; }   /* lo mismo que habia: el cursor no se mueve */
-    wd_valor(DOC(rt), n, s->d, s->len); n->flags |= WNF_EDITED; n->sel = (int32_t)s->len; n->sel_anc = 0; touch(rt);
+    if (wd_cambio && (n->flags & WNF_INDOC)) wd_cambio(DOC(rt), n, 7, 0, 0, 0);
+    wd_valor(DOC(rt), n, s->d, s->len); n->flags |= WNF_EDITED; n->sel = (int32_t)s->len; n->sel_anc = 0; touch_on(rt, n);
 }
 /* SOMA_972: la seleccion de un campo, para el script (en unidades UTF-16) */
 static int con_seleccion(const struct wnode *n)
@@ -596,7 +599,7 @@ static void campo_sel_pon(struct jrt *rt, struct wnode *n, const char *v, int a,
     if (a > b) a = b;
     int x = de16(v, a), y = de16(v, b); n->sel = atras ? x : y; n->sel_anc = x == y ? 0 : (atras ? y : x) + 1; n->flags |= WNF_EDITED;
     if (!n->value && n->tag != WT_SELECT) wd_valor(DOC(rt), n, v, wu_strlen(v));
-    touch_on(rt, n);
+    touch_es(rt, n);
 }
 static void set_checked(struct jrt *rt, struct wnode *n, int on)
 {
@@ -933,7 +936,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
             if (!tmp) js_throw_err(rt, E_RANGE, "memoria agotada");
             wd_parse_fragment(DOC(rt), tmp, s->d, s->len); mark_fragment_scripts_inert(tmp);
             while (tmp->first) { struct wnode *k = tmp->first; wd_remove(k); wd_insert_before(p, k, n); }
-            wd_remove(n); touch(rt); return jundef();
+            wd_remove(n); touch_dom(rt); return jundef();
         }
         { struct wb b = {0}; wd_outer_html(n, &b, 0); jv r = Sn(rt, b.p ? b.p : "", b.len); wb_free(&b); return r; }
     case P_CLASSLIST: { jobj *w = n->js; jv c = js_get(rt, jobjv(w), Kc(rt, "\377\376cl")); if (c.t == JT_OBJ) return c; c = hostobj(rt, dm->p_classlist, HK_CLASSLIST, n, 0); js_def(rt, w, Kc(rt, "\377\376cl"), c, 0); return c; }
@@ -1003,7 +1006,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case P_DEFVALUE: { const char *v = wd_attr(n, "value"); if (n->tag == WT_TEXTAREA) return text_of(rt, n); return S(rt, v ? v : ""); }
     case P_CHECKED: if (set) { set_checked(rt, n, js_truthy(a0)); return jundef(); } if (n->flags & WNF_CHECKED) return jbool(1); return jbool(!(n->flags & WNF_EDITED) && wd_attr(n, "checked") != 0 && 0);
     case P_DEFCHECKED: return jbool(wd_attr(n, "checked") != 0);
-    case P_INDETERMINATE: if (set) { n->f2 = (uint16_t)(js_truthy(a0) ? n->f2 | F2_MEDIAS : n->f2 & ~F2_MEDIAS); touch_on(rt, n); return jundef(); } return jbool((n->f2 & F2_MEDIAS) != 0);
+    case P_INDETERMINATE: if (set) { n->f2 = (uint16_t)(js_truthy(a0) ? n->f2 | F2_MEDIAS : n->f2 & ~F2_MEDIAS); touch_es(rt, n); return jundef(); } return jbool((n->f2 & F2_MEDIAS) != 0);
     case P_SELECTED: {
         if (n->tag != WT_OPTION) return jbool(0);
         struct wnode *sel = n->parent; while (sel && sel->tag != WT_SELECT) sel = sel->parent;
@@ -1048,7 +1051,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case P_TYPE: {
         if (set) { jstr *s = js_tostr(rt, a0); const char *old = wd_attr(n, "type");
             wd_set_attr(DOC(rt), n, "type", dupn(rt, s->d, s->len));
-            mo148_emit(rt, n, "attributes", "type", old); touch(rt); return jundef(); }
+            mo148_emit(rt, n, "attributes", "type", old); touch_on(rt, n); return jundef(); }
         const char *v = wd_attr(n, "type"); char low[40]; if (v) lower_copy(v, wu_strlen(v), low, sizeof low);
         if (n->tag == WT_INPUT) return S(rt, v && *v ? low : "text");
         if (n->tag == WT_BUTTON) return S(rt, v && *v ? low : "submit");
@@ -1098,7 +1101,7 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
             jstr *s = js_tostr(rt, a0);
             if (!t && d->head) { t = wd_new_elem(d, "title", 5); wd_append(d->head, t); }
             if (t) set_text(rt, t, s);
-            d->title = wd_cad(DOC(rt), s->d, s->len); touch(rt); return jundef();
+            d->title = wd_cad(DOC(rt), s->d, s->len); touch_dom(rt); return jundef();
         }
         if (!t) return S(rt, d->title ? d->title : "");
         { struct wb b = {0}; wd_text_content(t, &b); uint32_t i = 0, o = 0; char *p = b.p ? b.p : ""; jstr *tmp = js_str_new(rt, p, b.len); char *w = tmp->d; int sp = 1;
@@ -1154,7 +1157,7 @@ static void node_changed_attr(struct jrt *rt, struct wnode *n, const char *name,
     if (wu_streq(name, "checked") && !(n->flags & WNF_EDITED)) { if (on) n->flags |= WNF_CHECKED; else n->flags &= (uint16_t)~WNF_CHECKED; }
     else if (wu_streq(name, "disabled")) { if (on) n->flags |= WNF_DISABLED; else n->flags &= (uint16_t)~WNF_DISABLED; }
     else if (wu_streq(name, "value") && !(n->flags & WNF_EDITED)) wd_valor(DOC(rt), n, 0, 0);
-    touch_on(rt, n);
+    if (wu_streq(name, "checked") || wu_streq(name, "disabled") || wu_streq(name, "value")) touch_es(rt, n); else touch_on(rt, n);
     if (n->tag == WT_DETAILS && wu_streq(name, "open")) { jv f = js_get(rt, jobjv(rt->global), Kc(rt, "\377\376alterna")); if (js_is_callable(f)) { jv v[2] = { W(rt, n), jbool(on) }; js_call(rt, f, jundef(), v, 2); } }   /* SOMA_972: suceso toggle y grupos con name */
 }
 static void clear_js(struct wnode *n) { n->js = 0; for (struct wnode *c = n->first; c; c = c->next) clear_js(c); }
@@ -1168,8 +1171,8 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     switch (magic) {
     case M_APPEND: insert_node(rt, n, tonode(rt, ARG(0)), 0); return ARG(0);
     case M_INSBEFORE: insert_node(rt, n, tonode(rt, ARG(0)), IS_NULLISH(ARG(1)) ? 0 : tonode(rt, ARG(1))); return ARG(0);
-    case M_REMOVECHILD: { struct wnode *c = tonode(rt, ARG(0)); if (c->parent != n) js_throw_err(rt, E_ERROR, "NotFoundError: el nodo no es hijo de este nodo"); wd_remove(c); touch(rt); return ARG(0); }
-    case M_REPLACECHILD: { struct wnode *nc = tonode(rt, ARG(0)), *old = tonode(rt, ARG(1)); if (old->parent != n) js_throw_err(rt, E_ERROR, "NotFoundError: el nodo no es hijo de este nodo"); if (nc == old) return ARG(1); insert_node(rt, n, nc, old); if (old->parent == n) wd_remove(old); touch(rt); return ARG(1); }
+    case M_REMOVECHILD: { struct wnode *c = tonode(rt, ARG(0)); if (c->parent != n) js_throw_err(rt, E_ERROR, "NotFoundError: el nodo no es hijo de este nodo"); wd_remove(c); touch_dom(rt); return ARG(0); }
+    case M_REPLACECHILD: { struct wnode *nc = tonode(rt, ARG(0)), *old = tonode(rt, ARG(1)); if (old->parent != n) js_throw_err(rt, E_ERROR, "NotFoundError: el nodo no es hijo de este nodo"); if (nc == old) return ARG(1); insert_node(rt, n, nc, old); if (old->parent == n) wd_remove(old); touch_dom(rt); return ARG(1); }
     case M_CLONE: case M_IMPORT: { struct wnode *src = magic == M_CLONE ? n : tonode(rt, ARG(0)); struct wnode *c = wd_clone(DOC(rt), src, magic == M_CLONE ? js_truthy(ARG(0)) : js_truthy(ARG(1))); if (!c) return jnull(); clear_js(c); return W(rt, c); }
     case M_CONTAINS: { struct wnode *o = node_or_null(ARG(0)); return jbool(o && (o == n || wd_is_ancestor(n, o))); }
     case M_HASCHILD: return jbool(n->first != 0);
@@ -1456,7 +1459,8 @@ static jv g_attachshadow(struct jrt *rt, jv t, jv *args, int argc, int magic)
     struct wnode *sr = wd_new_elem(DOC(rt), "#shadow-root", 12); if (!sr) js_throw_err(rt, E_RANGE, "memoria agotada");
     sr->parent = h; h->shadow = sr; if (h->flags & WNF_INDOC) sr->flags |= WNF_INDOC;
     wd_set_attr(DOC(rt), sr, "mode", dupn(rt, mode->d, mode->len));
-    touch(rt); return W(rt, sr);
+    if (wd_cambio && (h->flags & WNF_INDOC)) wd_cambio(DOC(rt), h, 6, 0, 0, 0);
+    touch_on(rt, h); return W(rt, sr);
 }
 /* SOMA_188: CSS de adoptedStyleSheets: se guarda en la raiz (sombra o documento) y scan_styles lo aplica (sin <style> visible en el DOM) */
 static jv g_adoptcss(struct jrt *rt, jv t, jv *args, int argc, int magic)
@@ -1464,7 +1468,7 @@ static jv g_adoptcss(struct jrt *rt, jv t, jv *args, int argc, int magic)
     struct wnode *n = node_or_null(ARG(0)); if (!n) return jundef();
     jstr *css = js_tostr(rt, ARG(1));
     wd_set_attr(DOC(rt), n, "#adopted", dupn(rt, css->d, css->len)); n->sel_anc = 0;   /* SOMA_986 */
-    touch(rt); return jundef();
+    touch_dom(rt); return jundef();
 }
 static jv g_feat(struct jrt *rt, jv t, jv *args, int argc, int magic) { jstr *n = js_tostr(rt, ARG(0)); char b[32]; uint32_t k = n->len < 31 ? n->len : 31; memcpy(b, n->d, k); b[k] = 0; return jbool(!web_feat_off(b)); }   /* SOMA_188 */
 static jv g_shadowhost(struct jrt *rt, jv t, jv *args, int argc, int magic) { struct wnode *n = node_or_null(ARG(0)); return n && wd_is_shadow_root(n) ? W(rt, n->parent) : jnull(); }
@@ -1473,7 +1477,7 @@ static jv g_focus(struct jrt *rt, jv t, jv *args, int argc, int magic)
     struct wnode *n = node_or_null(ARG(0)); if (argc > 1 || (n && wl_inerte(DOC(rt), n))) return jbool(n && wl_inerte(DOC(rt), n));   /* SOMA_978: con un 1 detras, solo lo mira */
     wd_foco(DOC(rt), n);                                                 /* SOMA_972 */
     if (HOST(rt)->focus) HOST(rt)->focus(HOST(rt)->ud, n);
-    touch(rt); return jundef();
+    touch_dom(rt); return jundef();
 }
 static jv g_svgelem(struct jrt *rt, jv t, jv *args, int argc, int magic) { (void)t; (void)magic; jstr *s = js_tostr(rt, ARG(0)); struct wnode *e = wd_new_elem(DOC(rt), s->d, s->len); if (e) e->f2 |= F2_SVG; return W(rt, e); }
 /* SOMA_979_SVG: __svg(nodo, que, a, b): enteros en 16.16, o null */
@@ -1490,8 +1494,8 @@ static jv g_campo(struct jrt *rt, jv t, jv *args, int argc, int magic)
     switch (que) {
     case 0: return jint(wf_validez(n));
     case 1: { struct wb b = {0}; wf_mensaje(DOC(rt), n, wf_validez(n), &b); jv r = Sn(rt, b.p ? b.p : "", b.len); wb_free(&b); return r; }
-    case 2: { jstr *m = js_tostr(rt, ARG(2)); wd_aviso_pon(DOC(rt), n, m->d); touch_on(rt, n); return jundef(); }
-    case 3: { int b = (int)f64_to_i64(js_tonum(rt, ARG(2))); if (argc > 3) { if (b & (F2_POP | F2_MODAL)) wd_encima(DOC(rt), n, js_truthy(ARG(3)));   /* SOMA_978 */ n->f2 = (uint16_t)(js_truthy(ARG(3)) ? n->f2 | b : n->f2 & ~b); touch_on(rt, n); } return jbool((n->f2 & b) != 0); }
+    case 2: { jstr *m = js_tostr(rt, ARG(2)); wd_aviso_pon(DOC(rt), n, m->d); touch_es(rt, n); return jundef(); }
+    case 3: { int b = (int)f64_to_i64(js_tonum(rt, ARG(2))); if (argc > 3) { if (b & (F2_POP | F2_MODAL)) wd_encima(DOC(rt), n, js_truthy(ARG(3)));   /* SOMA_978 */ n->f2 = (uint16_t)(js_truthy(ARG(3)) ? n->f2 | b : n->f2 & ~b); touch_es(rt, n); } return jbool((n->f2 & b) != 0); }
     case 4: { if (!con_seleccion(n)) return jbool(0); jv tmp = jundef(); const char *v = ctl_value(rt, n, &tmp); campo_sel_pon(rt, n, v, (int)f64_to_i64(js_tonum(rt, ARG(2))), (int)f64_to_i64(js_tonum(rt, ARG(3))), js_truthy(ARG(4))); return jbool(1); }
     case 5: return jbool(n->sel_anc > 0 && n->sel < n->sel_anc - 1);
     case 6: return jint(HOST(rt)->clic ? HOST(rt)->clic(HOST(rt)->ud, n, (int)f64_to_i64(js_tonum(rt, ARG(2)))) : 0);
