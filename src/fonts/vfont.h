@@ -21,7 +21,7 @@ struct vf_font {
     const uint8_t *d;
     uint32_t len;
     uint32_t glyf, loca, head, hhea, hmtx, cmap, maxp;
-    uint32_t cmap_off;
+    uint32_t cmap_off, cmap12;
     uint32_t upem, nglyphs, nhm;
     int loc_fmt;
     int ready;
@@ -49,6 +49,11 @@ VF_FN uint32_t vf_u32(uint32_t o) { return (vf_u16(o) << 16) | vf_u16(o + 2); }
 /* ---- cmap formato 4 ---- */
 VF_FN uint32_t vf_lookup(uint32_t cp)
 {
+    if (vf.cmap12) {                                                     /* SOMA_996: cmap de formato 12 (iconos en los planos altos, y las fuentes que solo traen este) */
+        uint32_t a = 0, b = vf_u32(vf.cmap12 + 12); if (b > 0x10000u) b = 0x10000u;
+        while (a < b) { uint32_t m = (a + b) / 2, r = vf.cmap12 + 16 + m * 12, s = vf_u32(r); if (cp < s) b = m; else if (cp > vf_u32(r + 4)) a = m + 1; else return (vf_u32(r + 8) + cp - s) & 0xFFFFu; }
+        return 0;
+    }
     if (cp > 0xFFFFu) return 0;
     uint32_t base = vf.cmap_off;
     uint32_t segx2 = vf_u16(base + 6);
@@ -111,11 +116,12 @@ VF_FN int vfont_init(const uint8_t *data, uint32_t len)
         uint32_t rec = vf.cmap + 4 + i * 8;
         uint32_t pid = vf_u16(rec), eid = vf_u16(rec + 2);
         uint32_t sub = vf.cmap + vf_u32(rec + 4);
+        if (vf_u16(sub) == 12) { if ((pid == 3 && eid == 10) || pid == 0) vf.cmap12 = sub; continue; }
         if (vf_u16(sub) != 4) continue;
         int score = (pid == 3 && eid == 1) ? 3 : (pid == 0 ? 2 : 1);
         if (score > best_score) { best = sub; best_score = score; }
     }
-    if (!best) return 0;
+    if (!best && !vf.cmap12) return 0;
     vf.cmap_off = best;
     vf.ready = 1;
     for (uint32_t c = 0; c < 256; ++c) vf_ascii[c] = (uint16_t)vf_lookup(c);

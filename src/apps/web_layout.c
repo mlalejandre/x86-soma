@@ -24,7 +24,7 @@ static int lenv(const struct wlen *l, int base, int def)
     if (l->kind == LK_VAL) return l->ex ? wc_expr_eval(l->ex, base) : l->px + (int)(((int64_t)base * l->pct) / 10000);   /* SOMA_530_CSS */
     return def;
 }
-static int fontfl(const struct wstyle *s) { return (s->bold ? WF_BOLD : 0) | (s->italic ? WF_ITALIC : 0) | (s->mono ? WF_MONO : 0) | (s->serif ? WF_SERIF : 0) | WF_FACE(s->wface); }   /* SOMA_348: cara de @font-face */
+static int fontfl(const struct wstyle *s) { return (s->bold ? WF_BOLD : 0) | (s->italic ? WF_ITALIC : 0) | (s->mono ? WF_MONO : 0) | (s->serif ? WF_SERIF : 0) | WF_FACE(s->wface) | WF_RAS(s->fras); }   /* SOMA_348: cara de @font-face */
 /* SOMA_967_MAQUETA: lo que la letra sube y baja, de las medidas de su propia fuente y redondeado como en Chrome */
 static int asc_de(const struct wstyle *s) { int a, d, g; wf_medidas(s->font_px, fontfl(s) | WF_WEB, &a, &d, &g); return a; }
 static int dsc_de(const struct wstyle *s) { int a, d, g; wf_medidas(s->font_px, fontfl(s) | WF_WEB, &a, &d, &g); return d; }

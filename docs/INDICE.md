@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-809 documentos.
+810 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 996 | [cada letra, a su distancia: pares que se acercan, ligaduras y los iconos que se escriben con palabras](PARCHE_996_PARES.md) |
 | 995 | [las letras de las webs, con su grosor: fuentes variables, contornos PostScript, fuentes dentro de la hoja y por trozos](PARCHE_995_LETRAS.md) |
 | 994 | [solo se recalcula lo que cambia](PARCHE_994_ALMOMENTO.md) |
 | 993 | [más webs de verdad (BBC, Python, Hacker News, IKEA, Airbnb)](PARCHE_993_MASREALES.md) |

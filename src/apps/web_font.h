@@ -22,6 +22,9 @@ int wf_web_eje(int face, uint32_t tag, int *mn, int *mx);              /* 1 si l
 int wf_web_inst(int face, const uint32_t *tag, const int32_t *val, int n);   /* la cara con los ejes en esos valores (16.16); la misma si no es variable */
 void wf_web_une(int a, int b);                                         /* dos trozos (unicode-range) de la misma letra: lo que no tenga uno lo pone el otro */
 extern uint32_t wf_falta[512]; extern int wf_nfalta;                   /* signos que no tiene ninguna: cara << 24 | signo */
+/* SOMA_996_PARES: rasgos de la letra (font-feature-settings...): un juego numerado (1 a 127), que va en los bits 3 a 5 y 12 a 15 */
+#define WF_RAS(k) (((int)(k) & 7) << 3 | ((int)(k) >> 3 & 15) << 12)
+int wf_rasgos(const uint32_t *tag, const uint8_t *v, int n);
 int wf_web_find(uint32_t key);                                       /* cara ya cargada con esa clave (hash de la URL) o 0 */
 extern int g_wf182_on;   /* SOMA_182: definido en web_css.c; lo fija web_page.c segun soma.webfont=off */
 int  wf_init(void);                                             /* 1 si hay fuente */

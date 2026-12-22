@@ -990,6 +990,7 @@ YouTube, Vercel, React, Anthropic, Apple, Stripe, la BBC y la Wikipedia, compara
 fotos dentro de enlaces, tablas de las antiguas, selectores largos y scripts que bajan a la vez (993); ver `docs/PARCHE_993_MASREALES.md`.  <!-- SOMA_993_MASREALES -->
 las webs con mucho JavaScript responden antes: tocar una cosa ya no obliga a repasar la página entera (994); ver `docs/PARCHE_994_ALMOMENTO.md`.  <!-- SOMA_994_ALMOMENTO -->
 las letras de cada web, con su grosor justo (fuentes variables), también las de contornos PostScript y las que van dentro de la hoja (995); ver `docs/PARCHE_995_LETRAS.md`.  <!-- SOMA_995_LETRAS -->
+el texto de las webs ocupa lo mismo que en los demás navegadores: pares de letras que se acercan, ligaduras e iconos escritos con palabras (996); ver `docs/PARCHE_996_PARES.md`.  <!-- SOMA_996_PARES -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

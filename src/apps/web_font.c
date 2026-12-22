@@ -92,7 +92,7 @@ static inline int wf_web_serif(int fl) { return (fl & WF_SERIF) && (((fl & WF_WE
 #define WF_WEB_BYTES (96u << 20)
 static uint32_t wf_web_key[WF_NFACE]; static uint8_t wf_web_bold[WF_NFACE]; static int wf_nweb; static uint32_t wf_web_bytes;
 #include "web_wfont.h"
-struct wf_ej { int n; uint32_t tag[16]; int32_t mn[16], df[16], mx[16], v[16]; };      /* SOMA_995: ejes de cada cara; v: donde esta */
+struct wf_ej { int n; uint32_t tag[16]; int32_t mn[16], df[16], mx[16], v[16], c[16]; };      /* SOMA_995: ejes de cada cara; v: donde esta; c: lo mismo, de -1 a 1 en 2.14 */
 static struct wf_ej wf_ejs[WF_NFACE]; static uint8_t wf_web_ital[WF_NFACE], wf_base[WF_NFACE], wf_sig_c[WF_NFACE];
 int wf_web_find(uint32_t key) { for (int i = WF_WEB0; i < WF_WEB0 + wf_nweb; i++) if (wf_web_key[i] == key && wf_faces[i].ok) return i; return 0; }
 int wf_web_add(uint8_t *sfnt, uint32_t n, uint32_t key, int bold)
@@ -137,15 +137,15 @@ int wf_web_inst(int f, const uint32_t *tag, const int32_t *val, int n)
     uint8_t *o; uint32_t on; int g;
     if (wf_nweb >= WF_MAXWEB || wff_instancia(wf_faces[f].f.d, wf_faces[f].f.len, e->tag, v, e->n, &o, &on) != 0) return c ? c : f;
     if (!(g = wf_web_add(o, on, key, (peso >= 0 ? v[peso] >= 600 << 16 : wf_web_bold[f]) | wf_web_ital[f] << 1))) { kfree(o); return c ? c : f; }
-    wf_base[g] = (uint8_t)f; memcpy(wf_ejs[g].v, v, sizeof v); return g;
+    wf_base[g] = (uint8_t)f; memcpy(wf_ejs[g].v, v, sizeof v); wff_norma(wf_faces[f].f.d, wf_faces[f].f.len, v, wf_ejs[g].c); return g;
 }
 /* los trozos de una letra hacen un anillo entre las caras de partida */
-uint32_t wf_falta[512]; int wf_nfalta;
+uint32_t wf_falta[512]; int wf_nfalta; static uint32_t wf_trozos;         /* wf_trozos: cambia al unir (lo guardado con fuentes de respaldo ya no vale) */
 void wf_web_une(int a, int b)
 {
     if (a < WF_WEB0 || b < WF_WEB0 || a == b || a >= WF_WEB0 + wf_nweb || b >= WF_WEB0 + wf_nweb) return;
     for (int i = wf_sig_c[a], k = 0; i && i != a && k < 256; i = wf_sig_c[i], k++) if (i == b) return;
-    uint8_t x = wf_sig_c[a] ? wf_sig_c[a] : (uint8_t)a, y = wf_sig_c[b] ? wf_sig_c[b] : (uint8_t)b; wf_sig_c[a] = y; wf_sig_c[b] = x;
+    uint8_t x = wf_sig_c[a] ? wf_sig_c[a] : (uint8_t)a, y = wf_sig_c[b] ? wf_sig_c[b] : (uint8_t)b; wf_sig_c[a] = y; wf_sig_c[b] = x; wf_trozos++;
 }
 static inline int wf_webface(int fl) { int f = (fl >> 16) & 0xFF; return (f >= WF_WEB0 && f < WF_WEB0 + wf_nweb && wf_faces[f].ok) ? f : 0; }
 /* SOMA_995: la cara web que tiene el signo (la pedida u otro trozo suyo) y su glifo; 0 = ninguna. La deja activa */
@@ -214,6 +214,7 @@ static void ui_adj(int *px, int *fl) { if (*fl & WF_RAW) { *fl &= ~WF_RAW; retur
 static int clamp_px(int px) { return px < 5 ? 5 : (px > VF_MAX_EM ? VF_MAX_EM : px); }
 
 __attribute__((weak)) int wff_ejes(const uint8_t *d, uint32_t n, uint32_t *t, int32_t *a, int32_t *b, int32_t *c, int m) { (void)d; (void)n; (void)t; (void)a; (void)b; (void)c; (void)m; return 0; }   /* SOMA_995: lo que no lleva web_wfont.c (el nucleo y varias pruebas) se queda sin variables */
+__attribute__((weak)) void wff_norma(const uint8_t *d, uint32_t n, const int32_t *v, int32_t *c) { (void)d; (void)n; (void)v; (void)c; }
 __attribute__((weak)) int wff_instancia(const uint8_t *d, uint32_t n, const uint32_t *t, const int32_t *v, int k, uint8_t **o, uint32_t *on) { (void)d; (void)n; (void)t; (void)v; (void)k; (void)o; (void)on; return -1; }
 #if defined(WEB_HOST_TEST) && defined(__GNUC__)
 /* las pruebas que enlazan esta letra sin el escritorio ni la pantalla: ninguna pinta emoji */
@@ -299,6 +300,7 @@ int wf_cp_adv64(uint32_t cp, int px, int fl)
     return w;
 }
 
+#include "web_forma.inc"   /* SOMA_996_PARES */
 /* SOMA_976_EMOJI: lo que ocupa el siguiente signo (un emoji compuesto es uno) y sus bytes */
 int wf_sig(const char *s, uint32_t n, int px, int fl, uint32_t *bytes)
 {
@@ -307,13 +309,17 @@ int wf_sig(const char *s, uint32_t n, int px, int fl, uint32_t *bytes)
         uint32_t c[16]; int k, u; uint32_t b = em_grupo(s, n, c, &k), g = em_dibujo(c, k, &u);
         if (g) { if (u < k) { b = 0; for (int i = 0; i < u; i++) { wu_utf8_next(s + b, &adv); b += adv; } } *bytes = b; return em_avance(clamp_px(px)); }
     }
+    { const struct wf_run *r = wf_forma(s, n, fl); if (r) { int k = 1; while (k < r->ng && !r->q[k].b) k++; int w = 0; for (int i = 0; i < k; i++) w += fo_av(&r->q[i], clamp_px(px)); *bytes = r->q[0].b ? r->q[0].b : 1; return w; } }   /* SOMA_996 */
     cp = wu_utf8_next(s, &adv); *bytes = adv ? adv : 1; return wf_cp_adv64(cp, px, fl);
 }
 int wf_width64(const char *s, uint32_t n, int px, int fl)
 {
     ui_adj(&px, &fl);
     int w = 0; uint32_t i = 0;
-    while (i < n && s[i]) { uint32_t adv; w += wf_sig(s + i, n - i, px, fl, &adv); i += adv; }
+    while (i < n && s[i]) {
+        const struct wf_run *r = em_quiza(s + i, n - i) ? 0 : wf_forma(s + i, n - i, fl); if (r) { wf_use(r->face); for (int k = 0; k < r->ng; k++) w += fo_av(&r->q[k], clamp_px(px)); i += r->nb; continue; }   /* SOMA_996 */
+        uint32_t adv; w += wf_sig(s + i, n - i, px, fl, &adv); i += adv;
+    }
     return w;
 }
 
@@ -374,6 +380,18 @@ void wf_draw(int32_t x, int32_t baseline_y, const char *s, uint32_t n, int px, u
                 em_pinta((int32_t)((pen + 32) >> 6) + ((a >> 6) - t) / 2, baseline_y + t / 16, t, g, rgb, (uint32_t)(alpha > 255 ? 255 : alpha)); pen += a; i += b; pen0 += pen - p1; ls += wf_ls; continue;
             }
         }
+        { const struct wf_run *r = wf_forma(s + i, n - i, fl);              /* SOMA_996: la palabra entera, con su forma */
+          if (r) {
+              int neg = (fl & WF_BOLD) && !wf_real_bold(r->face), cur = (fl & WF_ITALIC) && !(r->face >= WF_WEB0 && wf_web_ital[r->face]) ? 4 : 0; int64_t w = 0;
+              for (int k = 0; k < r->ng; k++) {
+                  const struct fo_g *q = &r->q[k]; wf_use(r->face); if (ls && q->b) pen = pen0 + w + (ls >> 4);
+                  int a = fo_av(q, px), dx = 0, dy = 0; if (q->dx || q->dy) { struct fo_g t = *q; t.ax = q->dx; dx = fo_av(&t, px); t.ax = q->dy; dy = fo_av(&t, px); }
+                  int64_t z = (pen + dx + 8) >> 4; int32_t gx = (int32_t)(z >> 2); struct vf_ce *ce = vf_get_fase(q->g, px, (int)(z & 3) | cur);
+                  draw_glyph(gx, baseline_y - (dy >> 6), ce, rgb, alpha, fl & ~WF_ITALIC, px); if (neg) draw_glyph(gx + (px >= 20 ? 2 : 1), baseline_y - (dy >> 6), ce, rgb, alpha, fl & ~WF_ITALIC, px);
+                  pen += a; w += a; if (q->b) ls += wf_ls;
+              }
+              pen0 += w; i += r->nb; continue;
+          } }
         uint32_t cp = wu_utf8_next(s + i, &adv); i += adv;
         int a64 = wf_cp_adv64(cp, px, fl);
         int32_t gx = (int32_t)((pen + 32) >> 6);

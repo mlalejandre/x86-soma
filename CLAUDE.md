@@ -635,6 +635,11 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   (`src/apps/web_wvar.inc`) y la guarda. Una propiedad de letra nueva que cambie la cara tiene que entrar en la clave de
   `fcache`. Las letras de la prueba las hace `tools/fuentes_prueba_995.py`; quien enlace `web_font.c` sin `web_wfont.c` se
   queda sin variables, no sin compilar.  <!-- SOMA_995_LETRAS -->
+- **996** el texto de las webs se mide y se pinta por palabras, ya con su forma (`wf_forma`, en `src/apps/web_forma.inc`):
+  GSUB, y GPOS o kern. Para medir usa siempre `wf_width64` o `wf_sig`, no sumes `wf_cp_adv64` signo a signo. Los rasgos de
+  cada estilo (`font-feature-settings`, `font-variant-*`, `font-kerning`, y sin ligaduras si hay `letter-spacing`) son un
+  juego numerado que va en los bits de `WF_RAS`. Fuera de las webs (editores, documentos, escritorio) no cambia nada. La tabla
+  de pares de las cuatro Liberation la pone `tools/kern_996.py`.  <!-- SOMA_996_PARES -->
 - **991** lo de dentro de un `<iframe>` es otra `struct wpage` con `marco_de`; al recorrer `s_pags` decide si quieres pestañas
   (sáltate las que tengan `marco_de`) o todas, y nunca guardes el nodo del marco sin protegerlo (`marcos_protege`)  <!--
   SOMA_991_MARCOS -->

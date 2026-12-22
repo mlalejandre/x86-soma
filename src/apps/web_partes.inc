@@ -24,7 +24,7 @@ static void parte_haz(struct wcss *c, struct wnode *n, struct wstyle *st, int k,
     uint64_t h = 1469598103934665603ull ^ (uint64_t)k;
 #define PM(x) (h = (h ^ (uint64_t)(x)) * 1099511628211ull, h ^= h >> 31)
     for (int i = 0; i < nm; i++) PM((uintptr_t)m[i]);
-    PM(st->color); PM(st->font_px); PM((uintptr_t)st->vars); PM(st->bold | st->italic << 1 | st->mono << 2 | st->serif << 3 | st->wfam << 8); PM(st->peso); PM(st->fvar | st->fancho << 8); PM(st->acento); PM(st->lh_val); PM(st->lh_mode); PM(st->width.px); PM(st->sin_ap);
+    PM(st->color); PM(st->font_px); PM((uintptr_t)st->vars); PM(st->bold | st->italic << 1 | st->mono << 2 | st->serif << 3 | st->wfam << 8); PM(st->peso); PM(st->fvar | st->fancho << 8); PM(st->frasg | st->fr_num << 8 | st->fr_lig << 16); PM(st->fr_caps | st->fr_kern << 8); PM(st->letter_sp); PM(st->acento); PM(st->lh_val); PM(st->lh_mode); PM(st->width.px); PM(st->sin_ap);
 #undef PM
     for (int i = 0; i < c->npar; i++) if (c->par[i]->clave == h) { st->par[k] = (uint16_t)(i + 1); return; }
     if (c->npar >= 1000) return;

@@ -1,0 +1,24 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>996</title><script src="comun.js"></script>
+<!-- espera 3000 -->
+<style>
+@font-face{font-family:For;src:url(996/formas.ttf)}
+span{font:100px/1 For;display:inline-block;white-space:pre}
+</style></head><body><div id="z"></div><canvas id="k" width="200" height="120"></canvas>
+<script>
+function an(t, css){ var s = document.createElement('span'); s.textContent = t; s.style.cssText = css || ''; document.getElementById('z').appendChild(s); return Math.round(s.getBoundingClientRect().width * 10) / 10; }
+A('formas', async function () {
+  for (var n = 0; n < 60 && an('f') != 30; n++) { document.getElementById('z').textContent = ''; await new Promise(function (r) { setTimeout(r, 50); }); }
+  IG('un par', an('AV'), 110); IG('y al reves', an('VA'), 112); IG('por clases', an('A\u00c1f'), 142); IG('tres', an('AVA'), 162);
+  IG('ligadura', an('fi'), 45); IG('un icono con su nombre', an('casa'), 100); IG('segun lo que tenga delante', an('ix'), 90); IG('y si no', an('x'), 40);
+  IG('sin ligaduras', an('ficasa', 'font-variant-ligatures:none'), 250); IG('sin ligaduras, a mano', an('fi', 'font-feature-settings:"liga" 0'), 50);
+  IG('con separacion no hay ligaduras', an('fi', 'letter-spacing:1px'), 52); IG('sin pares', an('AV', 'font-kerning:none'), 120); IG('sin pares, a mano', an('AV', 'font-feature-settings:"kern" off'), 120);
+  IG('cifras', an('11'), 60); IG('cifras del mismo ancho', an('11', 'font-variant-numeric:tabular-nums'), 100); IG('con su rasgo', an('11', "font-feature-settings:'tnum'"), 100); IG('font-variant', an('11', 'font-variant:tabular-nums'), 100);
+  IG('planos altos', an('\u{F0001}'), 80);
+  IG('se hereda', (function () { var d = document.createElement('div'); d.style.cssText = 'font:100px For;font-variant-numeric:tabular-nums'; document.body.appendChild(d); var s = document.createElement('b'); s.style.cssText = 'display:inline-block;font-weight:400'; s.textContent = '1'; d.appendChild(s); return s.getBoundingClientRect().width; })(), 50);
+  var s = document.createElement('p'); s.style.cssText = "font-feature-settings:'tnum','ss01' 2;font-variant-numeric:slashed-zero tabular-nums;font-kerning:none;font-variant-caps:small-caps;font-variant-ligatures:none"; document.body.appendChild(s); var c = getComputedStyle(s);
+  IG('calculados', [c.fontFeatureSettings, c.fontVariantNumeric, c.fontKerning, c.fontVariantCaps, c.fontVariantLigatures].join('|'), '"ss01" 2, "tnum"|tabular-nums slashed-zero|none|small-caps|none');
+  /* el dibujo: en AV la segunda empieza en 50 + 5, no en 60 + 5 */
+  var x = document.getElementById('k').getContext('2d'); x.font = '100px For'; x.fillText('AV', 0, 100); var d = x.getImageData(0, 60, 200, 1).data, i = 57; IG('canvas: se pinta junta', [d[53 * 4 + 3] > 200, d[57 * 4 + 3] > 200, d[103 * 4 + 3] > 200, d[107 * 4 + 3] < 50, Math.round(x.measureText('AV').width)].join(), 'true,true,true,true,110');
+  x.clearRect(0, 0, 200, 120); x.fillText('casa', 0, 100); d = x.getImageData(0, 60, 200, 1).data; IG('canvas: el icono', [d[50 * 4 + 3], d[90 * 4 + 3], d[97 * 4 + 3], d[120 * 4 + 3]].join(), '255,255,0,0');
+});
+</script></body></html>

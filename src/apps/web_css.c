@@ -352,7 +352,7 @@ int g_wc351_off;                         /* SOMA_351: 1 = calcula los estilos si
  X(FLEX_DIRECTION,"flex-direction") X(FLEX_WRAP,"flex-wrap") X(FLEX_FLOW,"flex-flow") X(JUSTIFY_CONTENT,"justify-content") X(ALIGN_ITEMS,"align-items") \
  X(ALIGN_SELF,"align-self") X(ALIGN_CONTENT,"align-content") X(ORDER,"order") X(GAP,"gap") X(GRID_GAP,"grid-gap") X(ROW_GAP,"row-gap") X(COLUMN_GAP,"column-gap") \
  X(GRID_TEMPLATE_COLUMNS,"grid-template-columns") X(GRID_COLUMN,"grid-column") X(COLOR,"color") X(FONT_SIZE,"font-size") X(FONT_WEIGHT,"font-weight") \
- X(FONT_STYLE,"font-style") X(FONT_VARIATION_SETTINGS,"font-variation-settings") X(FONT_STRETCH,"font-stretch") X(FONT_OPTICAL_SIZING,"font-optical-sizing") X(FONT_FAMILY,"font-family") X(FONT,"font") X(LINE_HEIGHT,"line-height") X(TEXT_ALIGN,"text-align") X(TEXT_DECORATION,"text-decoration") \
+ X(FONT_STYLE,"font-style") X(FONT_VARIATION_SETTINGS,"font-variation-settings") X(FONT_STRETCH,"font-stretch") X(FONT_FEATURE_SETTINGS,"font-feature-settings") X(FONT_KERNING,"font-kerning") X(FONT_VARIANT,"font-variant") X(FONT_VARIANT_NUMERIC,"font-variant-numeric") X(FONT_VARIANT_LIGATURES,"font-variant-ligatures") X(FONT_VARIANT_CAPS,"font-variant-caps") X(FONT_OPTICAL_SIZING,"font-optical-sizing") X(FONT_FAMILY,"font-family") X(FONT,"font") X(LINE_HEIGHT,"line-height") X(TEXT_ALIGN,"text-align") X(TEXT_DECORATION,"text-decoration") \
  X(TEXT_DECORATION_LINE,"text-decoration-line") X(TEXT_TRANSFORM,"text-transform") X(TEXT_INDENT,"text-indent") X(LETTER_SPACING,"letter-spacing") \
  X(WHITE_SPACE,"white-space") X(VERTICAL_ALIGN,"vertical-align") X(TEXT_OVERFLOW,"text-overflow") X(WORD_BREAK,"word-break") X(OVERFLOW_WRAP,"overflow-wrap") \
  X(WORD_WRAP,"word-wrap") X(LIST_STYLE,"list-style") X(LIST_STYLE_TYPE,"list-style-type") X(LIST_STYLE_POSITION,"list-style-position") \
@@ -799,7 +799,7 @@ static void apply_lh(struct actx *a, struct wstyle *st, const char *t, uint32_t 
 static void apply_font_shorthand(struct actx *a, struct wstyle *st, const char *v, uint32_t vl)
 {
     const char *p = v, *e = v + vl, *ts; uint32_t tl; int got_size = 0;
-    st->italic = 0; peso_pon(st, 400); st->fancho = 1000; st->fvar = 0; st->lh_mode = 0;
+    st->italic = 0; peso_pon(st, 400); st->fancho = 1000; st->fvar = 0; st->frasg = st->fr_num = st->fr_lig = st->fr_caps = st->fr_kern = 0; st->lh_mode = 0;
     while ((p = next_tok(p, e, &ts, &tl))) {
         if (is_kw(ts, tl, "italic") || is_kw(ts, tl, "oblique")) { st->italic = 1; continue; }
         if (is_kw(ts, tl, "normal") || is_kw(ts, tl, "small-caps")) continue;
@@ -931,7 +931,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
          * todas: width:unset copiaba el ancho del padre). Y "inherit" en mas propiedades: *,*::before,*::after{box-sizing:inherit}
          * (Bootstrap y muchos temas de WordPress) dejaba todo en content-box y las cajas con relleno salian mas grandes. */
         int unset_inh = is_kw(v, vl, "unset") && (prop == PR_COLOR || prop == PR_FONT_SIZE || prop == PR_FONT_WEIGHT || prop == PR_FONT_FAMILY ||
-            prop == PR_FONT_STYLE || prop == PR_FONT_VARIATION_SETTINGS || prop == PR_FONT_STRETCH || prop == PR_FONT_OPTICAL_SIZING || prop == PR_FONT || prop == PR_TEXT_ALIGN || prop == PR_VISIBILITY || prop == PR_POINTER_EVENTS || prop == PR_LINE_HEIGHT ||
+            prop == PR_FONT_STYLE || prop == PR_FONT_VARIATION_SETTINGS || prop == PR_FONT_STRETCH || (prop >= PR_FONT_FEATURE_SETTINGS && prop <= PR_FONT_VARIANT_CAPS) || prop == PR_FONT_OPTICAL_SIZING || prop == PR_FONT || prop == PR_TEXT_ALIGN || prop == PR_VISIBILITY || prop == PR_POINTER_EVENTS || prop == PR_LINE_HEIGHT ||
             prop == PR_LETTER_SPACING || prop == PR_WHITE_SPACE || prop == PR_WORD_BREAK || prop == PR_TEXT_TRANSFORM || prop == PR_LIST_STYLE ||
             prop == PR_LIST_STYLE_TYPE || prop == PR_LIST_STYLE_POSITION || prop == PR_CURSOR || prop == PR_TEXT_INDENT || prop == PR_BORDER_COLLAPSE ||
             prop == PR_FILL || prop == PR_STROKE || prop == PR_STROKE_WIDTH);
@@ -942,6 +942,12 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
             case PR_FONT_STYLE: st->italic = par->italic; return;
             case PR_FONT_VARIATION_SETTINGS: st->fvar = par->fvar; return;
             case PR_FONT_STRETCH: st->fancho = par->fancho; return;
+            case PR_FONT_FEATURE_SETTINGS: st->frasg = par->frasg; return;
+            case PR_FONT_KERNING: st->fr_kern = par->fr_kern; return;
+            case PR_FONT_VARIANT: st->fr_num = par->fr_num; st->fr_lig = par->fr_lig; st->fr_caps = par->fr_caps; return;
+            case PR_FONT_VARIANT_NUMERIC: st->fr_num = par->fr_num; return;
+            case PR_FONT_VARIANT_LIGATURES: st->fr_lig = par->fr_lig; return;
+            case PR_FONT_VARIANT_CAPS: st->fr_caps = par->fr_caps; return;
             case PR_FONT_OPTICAL_SIZING: st->fopt = par->fopt; return;
             case PR_FONT: st->font_px = par->font_px; st->fs_zero = par->fs_zero; peso_pon(st, par->peso); st->fvar = par->fvar; st->fancho = par->fancho; st->italic = par->italic; st->mono = par->mono; st->serif = par->serif; st->wfam = par->wfam; st->ffam = par->ffam; st->lh_mode = par->lh_mode; st->lh_val = par->lh_val; return;
             case PR_TEXT_TRANSFORM: st->text_transform = par->text_transform; return;
@@ -993,6 +999,9 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
         if (prop == PR_FONT_WEIGHT) { peso_pon(st, 400); return; }
         if (prop == PR_FONT_VARIATION_SETTINGS) { st->fvar = 0; return; }
         if (prop == PR_FONT_STRETCH) { st->fancho = 1000; return; }
+        if (prop == PR_FONT_FEATURE_SETTINGS) { st->frasg = 0; return; }
+        if (prop == PR_FONT_KERNING) { st->fr_kern = 0; return; }
+        if (prop >= PR_FONT_VARIANT && prop <= PR_FONT_VARIANT_CAPS) { v = "normal"; vl = 6; }
         if (prop == PR_FONT_OPTICAL_SIZING) { st->fopt = 0; return; }
         if (prop == PR_TEXT_TRANSFORM) { st->text_transform = 0; return; }
         if (prop == PR_POSITION) { st->position = P_STATIC; return; }
@@ -1226,11 +1235,24 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
         for (int i = 0; i < 9; i++) if (is_kw(v, vl, K[i])) { st->fancho = V[i]; return; }
         char b[24]; if (vl >= sizeof b || vl < 2 || v[vl - 1] != '%') return;
         memcpy(b, v, vl); b[vl] = 0; const char *p = b; int32_t x; if (parse_num(&p, &x) && x >= 0 && x <= 320000) st->fancho = (int16_t)(x / 10); return; }
+    case PR_FONT_KERNING: st->fr_kern = is_kw(v, vl, "none"); return;
+    case PR_FONT_VARIANT: case PR_FONT_VARIANT_NUMERIC: case PR_FONT_VARIANT_LIGATURES: case PR_FONT_VARIANT_CAPS: {      /* SOMA_996: cada palabra, un bit */
+        static const struct { const char *k; uint8_t q, b; } K[] = { { "lining-nums", 0, 1 }, { "oldstyle-nums", 0, 2 }, { "proportional-nums", 0, 4 }, { "tabular-nums", 0, 8 }, { "diagonal-fractions", 0, 16 }, { "stacked-fractions", 0, 32 }, { "ordinal", 0, 64 }, { "slashed-zero", 0, 128 },
+            { "no-common-ligatures", 1, 1 }, { "discretionary-ligatures", 1, 2 }, { "historical-ligatures", 1, 4 }, { "no-contextual", 1, 8 }, { "common-ligatures", 1, 0 }, { "contextual", 1, 0 }, { "none", 1, 9 },
+            { "small-caps", 2, 1 }, { "all-small-caps", 2, 3 }, { "petite-caps", 2, 4 }, { "all-petite-caps", 2, 12 }, { "unicase", 2, 16 }, { "titling-caps", 2, 32 } };
+        uint8_t x[3] = { 0, 0, 0 }; const char *p = v, *t; uint32_t l;
+        while ((p = next_tok(p, v + vl, &t, &l))) { if (is_kw(t, l, "normal")) continue; unsigned i = 0; while (i < sizeof K / sizeof *K && !is_kw(t, l, K[i].k)) i++; if (i == sizeof K / sizeof *K) return; x[K[i].q] |= K[i].b; }
+        if (prop != PR_FONT_VARIANT_LIGATURES && prop != PR_FONT_VARIANT_CAPS) st->fr_num = x[0];
+        if (prop != PR_FONT_VARIANT_NUMERIC && prop != PR_FONT_VARIANT_CAPS) st->fr_lig = x[1];
+        if (prop != PR_FONT_VARIANT_NUMERIC && prop != PR_FONT_VARIANT_LIGATURES) st->fr_caps = x[2];
+        return; }
+    case PR_FONT_FEATURE_SETTINGS:
     case PR_FONT_VARIATION_SETTINGS: {
-        if (is_kw(v, vl, "normal")) { st->fvar = 0; return; }
+        uint8_t *fv = prop == PR_FONT_FEATURE_SETTINGS ? &st->frasg : &st->fvar;
+        if (is_kw(v, vl, "normal")) { *fv = 0; return; }
         if (*v != '"' && *v != '\'') return;
-        struct wcss *c = a->c; for (int i = 0; i < c->nfvar; i++) if (wu_strlen(c->fvars[i]) == vl && !memcmp(c->fvars[i], v, vl)) { st->fvar = (uint8_t)(i + 1); return; }
-        const char *t; if (c->nfvar < 64 && vl < 300 && (t = wa_strndup(&c->d->ar, v, vl))) { c->fvars[c->nfvar++] = t; st->fvar = (uint8_t)c->nfvar; }
+        struct wcss *c = a->c; for (int i = 0; i < c->nfvar; i++) if (wu_strlen(c->fvars[i]) == vl && !memcmp(c->fvars[i], v, vl)) { *fv = (uint8_t)(i + 1); return; }
+        const char *t; if (c->nfvar < 64 && vl < 300 && (t = wa_strndup(&c->d->ar, v, vl))) { c->fvars[c->nfvar++] = t; *fv = (uint8_t)c->nfvar; }
         return; }
     case PR_FONT_STYLE: st->italic = is_kw(v, vl, "italic") || is_kw(v, vl, "oblique"); return;
     case PR_FONT_FAMILY: set_family_c(a->c, st, v, vl); return;
@@ -2131,13 +2153,41 @@ static int peso_lejos(int w, int a, int b)
     return a > w ? a - w : 1000 + w - b;
 }
 int (*wc_instancia)(const struct wcss *c, const struct wcfont *f, const struct wstyle *st);
+const char *wc_ftexto(const struct wcss *c, int i) { return i > 0 && i <= c->nfvar ? c->fvars[i - 1] : 0; }
 const char *wc_ffam(const struct wcss *c, const struct wstyle *st) { return st->ffam > 0 && st->ffam <= c->nffam ? c->ffams[st->ffam - 1] : 0; }
 const char *wc_fvar(const struct wcss *c, const struct wstyle *st) { return st->fvar && st->fvar <= c->nfvar ? c->fvars[st->fvar - 1] : 0; }
 /* SOMA_348_FUENTES_WEB: la @font-face de la familia que mejor casa con grosor y cursiva (CSS Fonts 4: cursiva primero, luego el grosor; solo las
  * que cubren el latin). Marca want para que la pagina la pida; devuelve la cara si ya esta. SOMA_995: con las variables, la de su grosor justo. */
+int (*wc_rasgos)(const uint32_t *tag, const uint8_t *v, int n);            /* wf_rasgos: lo pone web_page.c */
+/* SOMA_996: el juego de rasgos de un estilo: lo de font-variant, lo de font-kerning y, con mas peso, lo de font-feature-settings */
+static void rasgos_fija(struct wcss *c, struct wstyle *st)
+{
+#define RG(s) ((uint32_t)(s)[0] << 24 | (uint32_t)(s)[1] << 16 | (uint32_t)(s)[2] << 8 | (uint32_t)(s)[3])
+    st->fras = 0; if (!(st->frasg | st->fr_num | st->fr_lig | st->fr_caps | st->fr_kern | (st->letter_sp != 0)) || !wc_rasgos) return;
+    uint32_t t[24]; uint8_t v[24]; int n = 0;
+#define PON(s, x) do { if (n < 12) { t[n] = RG(s); v[n++] = (uint8_t)(x); } } while (0)
+    static const char NU[8][5] = { "lnum", "onum", "pnum", "tnum", "frac", "afrc", "ordn", "zero" }, CA[6][5] = { "smcp", "c2sc", "pcap", "c2pc", "unic", "titl" };
+    if (st->letter_sp || (st->fr_lig & 1)) { PON("liga", 0); PON("clig", 0); }
+    if (st->letter_sp) PON("calt", 0);
+    if (st->fr_lig & 2) PON("dlig", 1);
+    if (st->fr_lig & 4) PON("hlig", 1);
+    if (st->fr_lig & 8) PON("calt", 0);
+    if (st->fr_kern) PON("kern", 0);
+    for (int i = 0; i < 8; i++) if (st->fr_num >> i & 1) PON(NU[i], 1);
+    for (int i = 0; i < 6; i++) if (st->fr_caps >> i & 1) PON(CA[i], 1);
+    for (const char *p = st->frasg && st->frasg <= c->nfvar ? c->fvars[st->frasg - 1] : ""; *p && n < 12;) {      /* "tnum", "ss01" 1, "liga" off */
+        while (*p && *p != '"' && *p != '\'') p++;
+        if (!*p || !p[1] || !p[2] || !p[3] || !p[4] || p[5] != *p) break;
+        uint32_t g = RG(p + 1); p += 6; while (wu_isspace(*p)) p++;
+        t[n] = g; v[n++] = wu_isdigit(*p) ? (uint8_t)wu_atoi(p) : !(p[0] == 'o' && p[1] == 'f'); while (*p && *p != ',') p++;
+    }
+#undef PON
+#undef RG
+    st->fras = (uint8_t)wc_rasgos(t, v, n);
+}
 static void font_resolve(struct wcss *c, struct wstyle *st)
 {
-    st->wface = 0;
+    st->wface = 0; rasgos_fija(c, st);
     if (!st->wfam || !c->nfont) return;
     uint32_t k0 = (uint32_t)st->peso << 16 | (uint16_t)st->font_px, k1 = (uint32_t)(uint16_t)st->fancho << 16 | (uint32_t)st->fvar << 8 | (uint32_t)(st->italic ? 2 : 0) | st->fopt, h = ((k0 ^ k1 * 31u ^ st->wfam) * 2654435761u) >> 26;
     if (c->fcache[h].fam == st->wfam && c->fcache[h].k0 == k0 && c->fcache[h].k1 == k1) { st->wface = c->fcache[h].cara; if (st->wface) st->bold = c->fcache[h].neg; return; }
@@ -2547,7 +2597,7 @@ static void init_style(struct wstyle *st, const struct wstyle *par)
     st->top.kind = st->right.kind = st->bottom.kind = st->left.kind = LK_AUTO;
     st->gap_r.kind = st->gap_c.kind = LK_VAL; st->text_indent.kind = LK_VAL; st->bg_w.kind = st->bg_h.kind = LK_AUTO;
     st->z_index = 0; st->z_hay = 0; st->aisla = 0; st->bd_col = 0; st->inerte = par->inerte; st->par[PT_SELEC] = par->par[PT_SELEC]; st->spacing_h = st->spacing_v = 2; st->align_self = AI_AUTO;
-    st->fmono = par->fmono; st->fs_abs = par->fs_abs; st->tsom = par->tsom; st->color = par->color; st->font_px = par->font_px; st->fs_zero = par->fs_zero; st->bold = par->bold; st->peso = par->peso; st->fvar = par->fvar; st->fancho = par->fancho; st->fopt = par->fopt; st->italic = par->italic; st->mono = par->mono; st->serif = par->serif; st->wfam = par->wfam; st->ffam = par->ffam; st->wface = 0;
+    st->fmono = par->fmono; st->fs_abs = par->fs_abs; st->tsom = par->tsom; st->color = par->color; st->font_px = par->font_px; st->fs_zero = par->fs_zero; st->bold = par->bold; st->peso = par->peso; st->fvar = par->fvar; st->fancho = par->fancho; st->fopt = par->fopt; st->frasg = par->frasg; st->fr_num = par->fr_num; st->fr_lig = par->fr_lig; st->fr_caps = par->fr_caps; st->fr_kern = par->fr_kern; st->italic = par->italic; st->mono = par->mono; st->serif = par->serif; st->wfam = par->wfam; st->ffam = par->ffam; st->wface = 0;
     st->text_align = par->text_align; st->ta_kw = par->ta_kw; st->text_decor = par->text_decor; st->text_transform = par->text_transform; st->white_space = par->white_space;
     st->list_style = par->list_style; st->list_inside = par->list_inside; st->visibility = par->visibility; st->letter_sp = par->letter_sp;
     st->word_break = par->word_break; st->lh_mode = par->lh_mode; st->lh_val = par->lh_val; st->border_collapse = par->border_collapse;

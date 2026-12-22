@@ -1023,12 +1023,12 @@ static void familia_txt(const char *v, char *o, uint32_t max)
     o[k < max ? k : max - 1] = 0;
 }
 /* como lo devuelve getComputedStyle: por orden de eje, y el ultimo de cada uno */
-static void fvar_txt(const char *v, char *o, uint32_t max)
+static void fvar_txt(const char *v, char *o, uint32_t max, int ras)      /* ras: los de font-feature-settings (el 1 no se escribe) */
 {
     const char *t[16]; int n = 0; uint32_t k = 0; if (!v) { wu_copy(o, "normal", max); return; }
     for (const char *p = v; *p && n < 16;) { while (*p && *p != '"' && *p != '\'') p++; if (!*p || wu_strlen(p) < 6) break; int i = 0; while (i < n && memcmp(t[i] + 1, p + 1, 4) < 0) i++; if (i == n || memcmp(t[i] + 1, p + 1, 4)) { for (int j = n++; j > i; j--) t[j] = t[j - 1]; } t[i] = p; while (*p && *p != ',') p++; }
     o[0] = 0;
-    for (int i = 0; i < n; i++) { const char *p = t[i] + 6; while (wu_isspace(*p)) p++; const char *e = p; while (*e && *e != ',' && !wu_isspace(*e)) e++; if (k + 12 + (uint32_t)(e - p) > max) break; if (i) k += wu_copy(o + k, ", ", max - k); o[k++] = '"'; memcpy(o + k, t[i] + 1, 4); k += 4; o[k++] = '"'; o[k++] = ' '; memcpy(o + k, p, (size_t)(e - p)); k += (uint32_t)(e - p); o[k] = 0; }
+    for (int i = 0; i < n; i++) { const char *p = t[i] + 6; while (wu_isspace(*p)) p++; const char *e = p; while (*e && *e != ',' && !wu_isspace(*e)) e++; if (k + 12 + (uint32_t)(e - p) > max) break; if (i) k += wu_copy(o + k, ", ", max - k); o[k++] = '"'; memcpy(o + k, t[i] + 1, 4); k += 4; o[k++] = '"'; if (ras && (e == p || (e == p + 1 && *p == '1') || (e == p + 2 && p[1] == 'n'))) { o[k] = 0; continue; } o[k++] = ' '; if (ras && *p == 'o') { p = "0"; e = p + 1; } memcpy(o + k, p, (size_t)(e - p)); k += (uint32_t)(e - p); o[k] = 0; }
 }
 #if defined(SOMA_WEBSVC) && defined(__x86_64__)
 /* SOMA_343_DESCARGAS: en el proceso del navegador las imagenes se descargan de WDL_RES en WDL_RES, cada una en su corrutina (web_dl.h).
@@ -1621,9 +1621,9 @@ static void ensure_layout(struct wpage *p);
 static void cambio(struct wdoc *d, struct wnode *n, int que, const char *nom, const char *v0, const char *v1) { if (d->css_de) wc_cambio((struct wcss *)d->css_de, n, que, nom, v0, v1); }   /* SOMA_994 */
 #ifdef WEB_HOST_TEST
 void (*web_comprueba)(struct wpage *p);                                   /* SOMA_994: el banco compara la pasada corta con la entera */
-static void calcula(struct wpage *p) { p->doc->css_de = p->css; wd_cambio = cambio; wc_instancia = instancia; wc_compute(p->css, p->vw, p->vh); if (web_comprueba) web_comprueba(p); }
+static void calcula(struct wpage *p) { p->doc->css_de = p->css; wd_cambio = cambio; wc_instancia = instancia; wc_rasgos = wf_rasgos; wc_compute(p->css, p->vw, p->vh); if (web_comprueba) web_comprueba(p); }
 #else
-static void calcula(struct wpage *p) { p->doc->css_de = p->css; wd_cambio = cambio; wc_instancia = instancia; wc_compute(p->css, p->vw, p->vh); }
+static void calcula(struct wpage *p) { p->doc->css_de = p->css; wd_cambio = cambio; wc_instancia = instancia; wc_rasgos = wf_rasgos; wc_compute(p->css, p->vw, p->vh); }
 #endif
 static void relayout_x(struct wpage *p, int allow_net, int cajas)
 {
@@ -2064,7 +2064,15 @@ static int host_computed(void *ud, struct wnode *n, const char *prop, char *out,
     else if (wu_streq(prop, "height")) { if (nbox) fmt_px(bh, out, max); else wu_copy(out, "auto", max); }
     else if (wu_streq(prop, "font-size")) fmt_px(s->font_px, out, max);
     else if (wu_streq(prop, "font-weight")) { char t[16]; t[wu_itoa(s->peso, t)] = 0; wu_copy(out, t, max); }
-    else if (wu_streq(prop, "font-variation-settings")) fvar_txt(wc_fvar(p->css, s), out, max);
+    else if (wu_streq(prop, "font-variation-settings")) fvar_txt(wc_fvar(p->css, s), out, max, 0);
+    else if (wu_streq(prop, "font-feature-settings")) fvar_txt(s->frasg ? wc_ftexto(p->css, s->frasg) : 0, out, max, 1);   /* SOMA_996 */
+    else if (wu_streq(prop, "font-kerning")) wu_copy(out, s->fr_kern ? "none" : "auto", max);
+    else if (wu_streq(prop, "font-variant-numeric") || wu_streq(prop, "font-variant-ligatures") || wu_streq(prop, "font-variant-caps")) {
+        static const char *const N[] = { "lining-nums", "oldstyle-nums", "proportional-nums", "tabular-nums", "diagonal-fractions", "stacked-fractions", "ordinal", "slashed-zero" }, *const Li[] = { "no-common-ligatures", "discretionary-ligatures", "historical-ligatures", "no-contextual" }; uint32_t k = 0; out[0] = 0;
+        if (prop[13] == 'c') { int c = s->fr_caps; wu_copy(out, c == 1 ? "small-caps" : c == 3 ? "all-small-caps" : c == 4 ? "petite-caps" : c == 12 ? "all-petite-caps" : c == 16 ? "unicase" : c == 32 ? "titling-caps" : "normal", max); return 0; }
+        if (prop[13] == 'l' && s->fr_lig == 9) { wu_copy(out, "none", max); return 0; }
+        int b = prop[13] == 'n' ? s->fr_num : s->fr_lig, m = prop[13] == 'n' ? 8 : 4; for (int i = 0; i < m; i++) if (b >> i & 1) { if (k) k += wu_copy(out + k, " ", max - k); k += wu_copy(out + k, m == 8 ? N[i] : Li[i], max - k); }
+        if (!k) wu_copy(out, "normal", max); }
     else if (wu_streq(prop, "font-optical-sizing")) wu_copy(out, s->fopt ? "none" : "auto", max);
     else if (wu_streq(prop, "font-stretch")) { char t[24]; int k = wu_itoa(s->fancho / 10, t); if (s->fancho % 10) { t[k++] = '.'; t[k++] = (char)('0' + s->fancho % 10); } t[k++] = '%'; t[k] = 0; wu_copy(out, t, max); }
     else if (wu_streq(prop, "font")) {                                   /* SOMA_995: la forma corta: es lo que se le pone a un canvas para medir */

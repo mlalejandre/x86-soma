@@ -5,7 +5,18 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_995_LETRAS -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_996_PARES -->
+### Cada letra, a su distancia: pares que se acercan, ligaduras y los iconos que se escriben con palabras (996)
+- Las letras de cada par se acercan lo que dice su fuente («AV», «To», «P.»). Antes el texto salía algo más ancho que en los demás navegadores, y con eso las líneas partían por otro sitio. Con «AVAVATo.Ty,WaLT» en Arial a 40 px: 353 px antes, 325 ahora, 324,5 en Chrome.
+- Ligaduras («fi», «ffi»), flechas y demás formas que dependen de lo que hay al lado.
+- Los iconos que se escriben con palabras (Material Icons y Material Symbols: `arrow_forward`, `home`) salen como iconos; antes se leía la palabra.
+- `font-variant-numeric` (las cifras del mismo ancho de tablas y relojes), `font-variant-ligatures`, `font-variant-caps`, `font-feature-settings` y `font-kerning`.
+- Iconos en la zona alta de Unicode, y fuentes que solo traen esa clase de tabla.
+- Arial y Times llevan ahora los pares de la Liberation original: 5 KB más cada una.
+- **Cómo se ha comprobado**: 168 textos con nueve letras distintas, medidos en SOMA y en Chrome: 150 quedan a menos de un píxel. Los otros se apartan entre 1 y 12 px; casi todos llevan una letra que la fuente no trae (Ĺ) o un par con espacio. La portada de Marca mide 11.533 px de alto, y en Chrome 11.535. 1.500 fuentes estropeadas a propósito, con los detectores de memoria puestos: ningún fallo.
+- Detalle: `docs/PARCHE_996_PARES.md`.
+
+<!-- SOMA_995_LETRAS -->
 ### Las letras de las webs, con su grosor: fuentes variables, contornos PostScript, fuentes dentro de la hoja y por trozos (995)
 - Casi todas las webs de hoy traen un solo archivo de letra con todos los grosores dentro (fuentes variables). SOMA enseñaba siempre el de partida y, si pedían negrita, lo engordaba a mano. Ahora saca el grosor exacto que pide cada texto: 300, 450, 600…, y también la anchura, el tamaño óptico y los demás ejes.
 - Se ven las fuentes con contornos PostScript (`.otf`, y las WOFF que las llevan dentro), que antes se cambiaban por la de siempre. Por ejemplo, el código de react.dev.

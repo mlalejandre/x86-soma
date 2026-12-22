@@ -46,6 +46,7 @@ static void ejes_norma(struct sf *s, const struct ejes *e, const uint32_t *tag, 
         if (!r.err && k) c[i] = res;
     }
 }
+void wff_norma(const uint8_t *d, uint32_t n, const int32_t *v, int32_t *c) { struct sf s; struct ejes e; if (sf_abre(&s, d, n) && ejes_lee(&s, &e)) ejes_norma(&s, &e, e.tag, v, e.n, c); }
 /* cuanto pesa una zona (pico, y principio y fin si los trae) en el sitio c: 16.16 */
 static int64_t zona_peso(const int32_t *pico, const int32_t *ini, const int32_t *fin, const int32_t *c, int n)
 {
