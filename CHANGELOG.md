@@ -5,7 +5,15 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_986_AMBITOS -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_987_TRAZOS -->
+### Los dibujos SVG se mueven: ruedas de espera, trazos y formas (987)
+- Se animan con CSS las propiedades de los dibujos: `stroke-dasharray` y `stroke-dashoffset` (casi todas las ruedas de espera, como la de Material), `fill`, `stroke`, `r`, `cx`, `d`, opacidades... Antes saltaban de golpe o no se movían.
+- Funcionan las animaciones escritas dentro del dibujo: `<animate>`, `<animateTransform>`, `<animateMotion>` y `<set>`, con comienzos encadenados (`a.end+0.2s`), al pulsar, curvas, repeticiones y `beginElement()`.
+- `getComputedStyle` da los valores de dibujo (antes, casi siempre 0): lo usan las bibliotecas de gráficas y de iconos animados.
+- Comprobado contra Chrome, fotograma a fotograma.
+- Detalle: `docs/PARCHE_987_TRAZOS.md`.
+
+<!-- SOMA_986_AMBITOS -->
 ### Los selectores modernos y las hojas de estilo que cambian, como en Chrome (986)
 - `:is()`, `:where()`, `:not()` y `:has()` admiten selectores enteros y unos dentro de otros. Tailwind escribe así el modo oscuro (`.dark\:x:is(.dark *)`), los espacios entre elementos (`:where(.s > :not(:last-child))`) y los textos largos: esas reglas se perdían enteras.
 - También valen `:nth-child(2 of .x)`, `:lang()`, `:scope` y `:dir()`.

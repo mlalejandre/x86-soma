@@ -7,8 +7,10 @@ struct wtramo {
     uint64_t g; int64_t t0, local, local0; int32_t ms, delay, fin; int64_t veces, vez, vel; const char *cv, *ecv; uint32_t cn, ecn;   /* t0: hora en que local = 0; vel: Q16 */
     const char *nom; const struct wkfs *K; struct wa_arena ar; int32_t rf; uint32_t id; struct wstyle *A, *B, *R;
 };
-struct wmov { struct wnode *n; struct wmov *sig, *ant; struct wtramo *t; uint32_t vuelta; uint8_t visto, toco; struct wstyle base; };
-enum { AV_TRUN = 0, AV_TSTART, AV_TEND, AV_TCANCEL, AV_ASTART, AV_AITER, AV_AEND, AV_ACANCEL };
+struct wmov { struct wnode *n; struct wmov *sig, *ant; struct wtramo *t; uint32_t vuelta; uint8_t visto, toco; struct wstyle base; struct wsvgp bsv; struct wmzb txt[SVP_N]; };   /* SOMA_987: bsv, los textos de base; txt, donde van los mezclados */
+struct west2 { struct wstyle s; struct wsvgp v; };
+static struct wstyle *est_nuevo(const struct wstyle *s) { struct west2 *e = (struct west2 *)kmalloc(sizeof *e); if (!e) return 0; memset(&e->v, 0, sizeof e->v); wc_est_copia(&e->s, &e->v, s); return &e->s; }
+enum { AV_TRUN = 0, AV_TSTART, AV_TEND, AV_TCANCEL, AV_ASTART, AV_AITER, AV_AEND, AV_ACANCEL, AV_SBEGIN, AV_SEND };
 struct wanev { struct wnode *n; uint8_t que; const char *nom; int32_t ms; };
 #define AN_MAX 6000
 
@@ -35,9 +37,12 @@ static void mov_quita(struct wpage *p, struct wmov *m, int avisa)
     while (m->t) tr_quita(p, m, m->t, avisa);
     if (m->ant) m->ant->sig = m->sig; else p->movs = m->sig;
     if (m->sig) m->sig->ant = m->ant;
+    struct wstyle *st = m->n->st;
+    for (int k = 0; k < SVP_N; k++) if (m->txt[k].p) { if (st && st->svp && (st->svp_hay >> k & 1) && st->svp->v[k] == m->txt[k].p) { if (m->base.svp_hay >> k & 1) st->svp->v[k] = m->bsv.v[k]; else st->svp_hay &= ~(1ull << k); } kfree(m->txt[k].p); }
     m->n->mov = 0; p->nmov--; kfree(m);
 }
-static void an_olvida(struct wpage *p) { while (p->movs) mov_quita(p, p->movs, 0); if (p->anev) kfree(p->anev); p->anev = 0; p->nanev = p->capanev = 0; p->an_vivas = 0; p->an_maq = 0; }
+static void smil_olvida(struct wpage *p); static void smil_mira(struct wpage *p); static int smil_paso(struct wpage *p, int64_t ya, int64_t *luego);   /* SOMA_987 (web_smil.inc) */
+static void an_olvida(struct wpage *p) { smil_olvida(p); while (p->movs) mov_quita(p, p->movs, 0); if (p->anev) kfree(p->anev); p->anev = 0; p->nanev = p->capanev = 0; p->an_vivas = 0; p->an_maq = 0; }
 static struct wmov *mov_de(struct wpage *p, struct wnode *n)
 {
     if (n->mov) return n->mov;
@@ -67,7 +72,9 @@ static int tr_fase(struct wtramo *t, int64_t now, int64_t *x)
 static uint64_t tr_pone(struct wpage *p, struct wmov *m, struct wtramo *t, int64_t now, struct wstyle *st, const struct wstyle *par, int otra)
 {
     int64_t x; (void)tr_fase(t, now, &x); if (x == AN_NADA) return 0;
+    wc_mz_buf = st == m->n->st ? m->txt : 0;
     if (t->clase == 1) wc_mezcla(p->css, st, t->A, t->B, wc_curva(t->cv, t->cn, x), t->g); else wc_kf_aplica(p->css, t->K, x, &m->base, par, t->cv, t->cn, st, otra);
+    wc_mz_buf = 0;
     return t->g;
 }
 static void an_lee(struct wtramo *t, const struct wstyle *st, int i, int64_t now)     /* los datos de la animacion i de la lista (pueden cambiar en marcha) */
@@ -84,13 +91,13 @@ static void an_nodo(void *ud, struct wnode *n, struct wstyle *st, const struct w
     struct wpage *p = (struct wpage *)ud; struct wmov *m = n->mov; int64_t now = p->an_ahora; int na = wc_an_n(st), tr = wc_tr_hay(st);
     if (!m && !na && !tr) return;
     if (an_off()) return;
-    if (st->oculto) { if (m) { m->vuelta = p->an_vuelta; m->visto = 0; m->base = *st; for (struct wtramo *t = m->t, *s; t; t = s) { s = t->sig; if (t->clase != 3) tr_quita(p, m, t, 1); } } return; }
+    if (st->oculto) { if (m) { m->vuelta = p->an_vuelta; m->visto = 0; wc_est_copia(&m->base, &m->bsv, st); for (struct wtramo *t = m->t, *s; t; t = s) { s = t->sig; if (t->clase != 3) tr_quita(p, m, t, 1); } } return; }
     if (!m && !(m = mov_de(p, n))) return;
     m->vuelta = p->an_vuelta;
-    static struct wstyle V; int antes = m->visto; uint64_t g = antes ? wc_difiere(&m->base, st) : ini ? wc_difiere(ini, st) : 0;
+    static struct wstyle V; static struct wsvgp VS; int antes = m->visto; wc_svp_atributos(p->css, n, st); uint64_t g = antes ? wc_difiere(&m->base, st) : ini ? wc_difiere(ini, st) : 0;
     p->an_nueva = 1;
     if (g) {                                                             /* algo ha cambiado: lo que tenga transicion va desde lo que se ve ahora */
-        V = antes ? m->base : *ini; uint64_t van = wc_mezclable(&V, st, g); struct wtramo *ult = 0; for (struct wtramo *t = m->t; t; t = t->sig) if (t->clase == 1) ult = t;
+        wc_est_copia(&V, &VS, antes ? &m->base : ini); uint64_t van = wc_mezclable(&V, st, g); struct wtramo *ult = 0; for (struct wtramo *t = m->t; t; t = t->sig) if (t->clase == 1) ult = t;
         for (struct wtramo *t = m->t; t && t->clase == 1; t = t->sig) if (t->g & g) (void)tr_pone(p, m, t, now, &V, par, 0);
         uint32_t tope = ult ? ult->id : 0;                             /* los de despues son los que empiezan ahora */
         for (int k = 0; k < 64; k++) {
@@ -102,9 +109,8 @@ static void an_nodo(void *ud, struct wnode *n, struct wstyle *st, const struct w
             struct wtramo *t = m->t; for (; t && t->clase == 1; t = t->sig) if (t->id > tope && t->ms == ms && t->delay == de && t->cv == cv && t->rf == rf && (rf == 65536) == (t->R == t->A)) break;
             if (!t || t->clase != 1) {
                 if (!(t = tr_nuevo(m, 1))) break;
-                t->A = (struct wstyle *)kmalloc(sizeof V); t->B = (struct wstyle *)kmalloc(sizeof V); if (r) t->R = (struct wstyle *)kmalloc(sizeof V); else t->R = t->A;
+                t->A = est_nuevo(&V); t->B = est_nuevo(st); t->R = r ? est_nuevo(r->B) : t->A;
                 if (!t->A || !t->B || !t->R) { tr_quita(p, m, t, 0); break; }
-                *t->A = V; *t->B = *st; if (r) *t->R = *r->B;
                 t->ms = ms; t->delay = de; t->cv = cv; t->cn = cn; t->rf = rf; t->fill = 3; t->t0 = now; t->nuevo = 1;
             }
             t->g |= b;
@@ -114,7 +120,7 @@ static void an_nodo(void *ud, struct wnode *n, struct wstyle *st, const struct w
             uint64_t q = t->g & g; if (!q) continue;
             if (q == t->g) tr_quita(p, m, t, 1); else { an_avisa_g(p, n, AV_TCANCEL, q, t->local - t->delay); t->g &= ~q; } }
     }
-    m->base = *st; m->visto = 1;
+    wc_est_copia(&m->base, &m->bsv, st); m->visto = 1;
     /* @keyframes: las que siguen en la lista siguen donde iban; las nuevas empiezan ahora */
     for (struct wtramo *t = m->t; t; t = t->sig) if (t->clase == 2) t->ini_ok = 0;
     for (int i = 0; i < na && i < 24; i++) {
@@ -134,6 +140,7 @@ static void an_antes(struct wpage *p) { p->an_vuelta++; p->an_ahora = (int64_t)n
 static void an_despues(struct wpage *p)
 {
     for (struct wmov *m = p->movs, *s; m; m = s) { s = m->sig; if (m->vuelta != p->an_vuelta) { struct wnode *n = m->n; if (!(n->flags & WNF_INDOC)) { for (struct wtramo *t = m->t; t; t = t->sig) if (t->clase == 3) { m->visto = 0; n = 0; break; } } if (n) mov_quita(p, m, 1); } }   /* ya no esta, o ya no tiene nada */
+    smil_mira(p);
 }
 /* color y visibilidad: los hijos que lo heredaban llevan el mismo valor que tenia el padre (al acabar se recalcula todo, por si alguno coincidia) */
 static int an_hereda(struct wpage *p, struct wnode *n, const struct wstyle *a, const struct wstyle *b, uint64_t g, int prof, int *svg)
@@ -182,7 +189,7 @@ static int an_paso(struct wpage *p, uint64_t ahora)
         wc_mezcla(p->css, st, &m->base, &m->base, 0, g & ~wc_ag_clase(5));
         const struct wnode *pn = n->parent; if (wd_is_shadow_root(pn)) pn = pn->parent;
         for (struct wtramo *t = m->t, *s; t; t = s) { s = t->sig; if (t->clase == 1 && t->acabado) { fin |= t->g; tr_quita(p, m, t, 0); } else if (tr_pone(p, m, t, now, st, pn && pn->st ? pn->st : &m->base, 0) & wc_ag_clase(5)) { if (!t->acabado) { if (now - p->last_layout_ms >= 90) p->need_style = 1; } else p->need_style = 1; } else if (t->acabado) fin |= t->g; }
-        uint64_t d = wc_difiere(&V, st) & ~wc_ag_clase(5);
+        uint64_t d = (wc_difiere(&V, st) | (g & wc_ag_clase(6))) & ~wc_ag_clase(5);   /* los textos se escriben en el mismo sitio: no se comparan */
         if (d & wc_ag_clase(4)) { if (n->tag == WT_SVG) svg = 1; m->toco |= (uint8_t)an_hereda(p, n, &V, st, d, 0, &svg); }
         if (m->toco && (fin & wc_ag_clase(1))) { m->toco = 0; p->need_style = 1; }
         if (d & wc_ag_clase(3)) p->need_style = 1; else if (d & wc_ag_clase(0)) p->an_maq = 1;
@@ -191,6 +198,7 @@ static int an_paso(struct wpage *p, uint64_t ahora)
             int x, y, w, h; if (!p->an_pinta && (!wl_node_rect(p->lay, n, &x, &y, &w, &h) || !w || !h || (d & wc_ag_clase(2)) || (y < p->sy + p->vh + 80 && y + h > p->sy - 80))) p->an_pinta = 1;
         }
     }
+    { int z = smil_paso(p, now, &luego); if (z > vivas) vivas = z; }
     p->an_vivas = vivas != 0;
     (void)svg;
     if (p->need_style) { }                                            /* la maquetacion entera, en wp_tick */
@@ -201,7 +209,7 @@ static int an_paso(struct wpage *p, uint64_t ahora)
 }
 static int an_dispara(struct wpage *p)                                /* los avisos, fuera de todo calculo */
 {
-    static const char *const T[] = { "transitionrun", "transitionstart", "transitionend", "transitioncancel", "animationstart", "animationiteration", "animationend", "animationcancel" };
+    static const char *const T[] = { "transitionrun", "transitionstart", "transitionend", "transitioncancel", "animationstart", "animationiteration", "animationend", "animationcancel", "beginEvent", "endEvent" };
     if (!p->nanev) return 0;
     struct wanev *l = p->anev; int n = p->nanev; p->anev = 0; p->nanev = p->capanev = 0;
     for (int i = 0; i < n && !p->dead && !p->nav_pending; i++) {
@@ -219,7 +227,7 @@ static int host_anima(void *ud, struct wnode *n, int op, int id, const char *txt
     struct wmov *m = n->mov; struct wtramo *t = 0; if (m && id) for (t = m->t; t && t->id != (uint32_t)id; t = t->sig) { }
     if (op == 1) { if (t) { uint64_t g = t->g; tr_quita(p, m, t, 0); if (n->st) wc_mezcla(p->css, n->st, &m->base, &m->base, 0, g & ~wc_ag_clase(5)); p->need_style = 1; } return 0; }
     if (op == 2) { if (!t) return 0; int64_t fin = t->delay + (t->veces < 0 ? 0 : (int64_t)t->ms * t->veces / 65536); if (v[0]) { t->nuevo = 0; t->quieto = 0; t->t0 = (int64_t)now_ms() - fin; } else tr_quita(p, m, t, 1); p->an_vivas = 1; p->an_t = 0; if (!v[0]) p->need_style = 1; return 1; }
-    if (!m) { if (!(m = mov_de(p, n))) return 0; if (n->st) { m->base = *n->st; m->visto = !n->st->oculto && (n->flags & WNF_INDOC); } m->vuelta = p->an_vuelta; }
+    if (!m) { if (!(m = mov_de(p, n))) return 0; if (n->st) { wc_svp_atributos(p->css, n, n->st); wc_est_copia(&m->base, &m->bsv, n->st); m->visto = !n->st->oculto && (n->flags & WNF_INDOC); } m->vuelta = p->an_vuelta; }
     int nueva = !t; if (!t) { if (!txt || !(t = tr_nuevo(m, 3))) return 0; }
     if (txt) {
         wa_free_all(&t->ar); memset(&t->ar, 0, sizeof t->ar); t->ecv = 0; uint32_t k = wu_strlen(txt), d = 2; for (const char *q = txt; *q; q++) if (*q == ';' || *q == '}') d++;

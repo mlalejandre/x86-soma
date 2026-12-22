@@ -24,6 +24,9 @@ __attribute__((weak)) int svgd_dentro(struct svg *S, int n, const int64_t v[2], 
 static void svg_suelta(struct wlay *L);
 struct wsvgc { int espera; struct wsvgc *sig; struct wnode *n; struct svg *S; uint32_t g1, g2, h, ph, uso; int w, hh, px0, py0, pw, phh; uint32_t *px; int64_t m[6], v[2]; };
 static struct wnode *svg_raiz(struct wnode *n) { struct wnode *r = 0; for (; n && n->type == WN_ELEM; n = n->parent) if (n->tag == WT_SVG && !(n->parent && n->parent->st && n->parent->st->en_svg)) { r = n; break; } return r; }
+struct wnode *wl_svg_raiz(struct wnode *n) { return svg_raiz(n); }
+__attribute__((weak)) const char *wl_smil(const struct wnode *n, int i, const char **nom) { (void)n; (void)i; (void)nom; return 0; }
+static const char *smil_de(const struct wnode *n, const char *k) { const char *m = 0, *v, *r = 0; for (int i = 0; (v = wl_smil(n, i, &m)) != 0; i++) if (wu_streq(m, k)) r = v; return r; }   /* SOMA_987: lo que pone una <animate>; vale la ultima */
 static int es_fuera(const struct wnode *n) { return n->type == WN_ELEM && n->name && wu_strieq(n->name, "foreignobject"); }
 /* ---------------- lo que pregunta el dibujante ---------------- */
 static int gs_ancho(const char *t, uint32_t n, int px, int fl) { return wf_width64(t, n, px, fl | WF_WEB); }
@@ -74,12 +77,13 @@ static int gs_prop0(const void *dom, const char *nom, const char **v, int *vl, i
     unsigned h = (unsigned)((uintptr_t)nom >> 1) & 63; int k;
     if (H[h].p == nom) k = H[h].k; else { for (k = 0; N[k] && !wu_streq(N[k], nom); k++) { } if (!N[k]) k = -1; H[h].p = nom; H[h].k = k; }
     if (k < 0) return -1;
+    { const char *z = smil_de(n, nom); if (z) { *es_color = k == SVP_FILL || k == SVP_STROKE || k == SVP_STOPC || k == SVP_N + 2; *v = z; *vl = (int)wu_strlen(z); return 1; } }
     *es_color = k == SVP_FILL || k == SVP_STROKE || k == SVP_STOPC; char *t = B[bi++ & 3];
     if (k < SVP_N) {
         int raiz = n->tag == WT_SVG && !(n->parent && n->parent->st && n->parent->st->en_svg);
         uint32_t c = k == SVP_FILL ? s->svg_fill : k == SVP_STROKE ? s->svg_stroke : 0;
         if (s->svp_hay >> k & 1) {
-            if (n->mov && c >> 24) *v = hex_txt(t, c & 0xFFFFFF); else if (n->mov && k == SVP_STROKE_WIDTH && s->svg_sw) *v = num_txt(t, s->svg_sw * 10); else *v = s->svp->v[k];
+            *v = s->svp->v[k];
             *vl = (int)wu_strlen(*v); return 1;
         }
         if (raiz) {                                                        /* lo que hereda de fuera del dibujo */
@@ -113,7 +117,8 @@ static void svg_ganchos_pon(void) { svg_g.ancho = gs_ancho; svg_g.masc = gs_masc
 static int svg_mete(struct svg *S, int pa, const struct wnode *n, int prof)
 {
     int id = svgd_nodo(S, pa, n->name ? n->name : "", n); if (id < 0 || prof > 60) return id;
-    for (const struct wattr *a = n->attrs; a; a = a->next) svgd_atr(S, a->name, a->val);
+    const char *sn = 0, *sv; int hs = wl_smil(n, 0, &sn) != 0; for (int i = 0; hs && (sv = wl_smil(n, i, &sn)) != 0; i++) if (smil_de(n, sn) == sv) svgd_atr(S, sn, sv);
+    for (const struct wattr *a = n->attrs; a; a = a->next) if (!hs || !smil_de(n, a->name)) svgd_atr(S, a->name, a->val);
     if (es_fuera(n)) return id;
     const char *nm = n->name; int txt = nm && (wu_streq(nm, "text") || wu_streq(nm, "tspan") || wu_strieq(nm, "textpath") || wu_streq(nm, "a"));
     for (const struct wnode *c = n->first; c; c = c->next) { if (c->type == WN_ELEM) (void)svg_mete(S, id, c, prof + 1); else if (txt && c->type == WN_TEXT) svgd_texto(S, id, c->name, c->tlen, c); }
@@ -130,7 +135,7 @@ static void svg_ref(struct wlay *L, struct svg *S, int *defs, const char *v)
 }
 static struct svg *svg_arbol(struct wlay *L, struct wnode *n)
 {
-    int nn = 1, na = 0; for (const struct wnode *c = n; c;) { nn++; for (const struct wattr *a = c->attrs; a; a = a->next) na++; if (c->first && !es_fuera(c)) { c = c->first; continue; } while (c && c != n && !c->next) c = c->parent; if (!c || c == n) break; c = c->next; }
+    int nn = 1, na = 0; for (const struct wnode *c = n; c;) { nn++; for (const struct wattr *a = c->attrs; a; a = a->next) na++; const char *sn; for (int i = 0; wl_smil(c, i, &sn); i++) na++; if (c->first && !es_fuera(c)) { c = c->first; continue; } while (c && c != n && !c->next) c = c->parent; if (!c || c == n) break; c = c->next; }
     struct svg *S = svgd_abre(nn, na, L); if (!S) return 0;
     if (svg_mete(S, -1, n, 0) < 0) { svgd_cierra(S); return 0; }
     /* <use>, degradados y recortes que estan en otro <svg> de la pagina (hojas de iconos) */
@@ -150,10 +155,11 @@ static uint32_t svg_huella(const struct svg *S)
         const struct wnode *n = (const struct wnode *)svgd_dom(S, i); ME((uintptr_t)n); if (!n) continue;
         if (n->type != WN_ELEM) { ME((uintptr_t)n->name); ME(n->tlen); for (uint32_t j = 0; j < n->tlen && j < 200; j++) ME((uint8_t)n->name[j]); continue; }
         for (const struct wattr *a = n->attrs; a; a = a->next) { ME((uintptr_t)a->name); const char *q = a->val; uint32_t l = q ? wu_strlen(q) : 0, j = 0; ME(l); for (; j + 8 <= l; j += 8) { uint64_t v; memcpy(&v, q + j, 8); ME(v); } for (; j < l; j++) ME((uint8_t)q[j]); }   /* SOMA_980: el contenido: la memoria se reutiliza */
+        const char *sn, *sv; for (int j = 0; (sv = wl_smil(n, j, &sn)) != 0; j++) for (ME((uintptr_t)sn); *sv; sv++) ME((uint8_t)*sv);
         const struct wstyle *s = n->st; if (!s) continue;
         ME(s->color); ME(s->svg_fill); ME(s->svg_stroke); ME((uint32_t)s->svg_sw << 16 | s->opacity << 8 | s->visibility << 1 | (s->display == D_NONE)); ME((uint64_t)(uint32_t)s->font_px << 32 | (uint32_t)fontfl(s)); ME(s->letter_sp);
         ME((uint64_t)(uint32_t)s->width.px << 32 | (uint32_t)s->height.px);
-        for (uint64_t q = s->svp_hay; q; q &= q - 1) ME((uintptr_t)s->svp->v[__builtin_ctzll(q)]);
+        for (uint64_t q = s->svp_hay; q; q &= q - 1) { const char *x = s->svp->v[__builtin_ctzll(q)]; if (n->mov) for (; *x; x++) ME((uint8_t)*x); else ME((uintptr_t)x); }   /* SOMA_987: lo que se mueve se reescribe en el mismo sitio */
         if (s->tf_hay) { struct wmat m; (void)wc_tf_matriz(s, 100, 100, 1, &m); ME(m.a); ME(m.b); ME(m.c); ME(m.d); ME(m.e); ME(m.f); }
     }
 #undef ME

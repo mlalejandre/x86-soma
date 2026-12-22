@@ -1,0 +1,25 @@
+<!DOCTYPE html><meta charset=utf-8><title>987 trazos</title><script src=comun.js></script>
+<style>
+@keyframes d{0%{stroke-dasharray:1px,200px;stroke-dashoffset:0}50%{stroke-dasharray:100px,200px;stroke-dashoffset:-15px}100%{stroke-dasharray:100px,200px;stroke-dashoffset:-125px}}
+@keyframes c{from{fill:rgb(255,0,0)}to{fill:rgb(0,0,255)}} @keyframes r{from{r:5px}to{r:25px}} @keyframes dd{to{d:path("M0 20L20 0")}} @keyframes o{from{stroke-opacity:0}}
+svg{width:80px;height:80px} .m{stroke:#06c;fill:none;stroke-width:4;animation:d 2s infinite linear paused;animation-delay:-.5s} .c{animation:c 2s paused linear;animation-delay:-1s} .r{animation:r 2s paused linear;animation-delay:-1s}
+.at{animation:r2 2s paused linear;animation-delay:-1s} @keyframes r2{to{r:20px}} .d{animation:dd 2s paused linear;animation-delay:-1s} .o{animation:o 2s paused linear;animation-delay:-.5s}
+.t{transition:stroke-dashoffset .4s linear,fill .1s linear;stroke-dasharray:100;stroke-dashoffset:100;stroke:green;fill:none;stroke-width:4} .t.ya{stroke-dashoffset:0}
+g{stroke:teal;stroke-width:3} .u{stroke:currentColor;color:rgb(9,8,7)}
+</style><svg viewBox="22 22 44 44"><circle class=m cx=44 cy=44 r=20.2 /></svg><svg viewBox="0 0 60 60"><circle class=c cx=30 cy=30 r=20 /></svg><svg viewBox="0 0 60 60"><circle class=r cx=30 cy=30 r=10 /></svg>
+<svg viewBox="0 0 60 60"><path id=t class=t d="M5 30h50"/><circle class=at r=10 /><path class=d d="M0 0L20 20"/><path class=o d="M0 0"/><g><path id=h d="M0 0h9" stroke-dasharray="5 2.5"/></g><path class=u d="M0 0"/></svg>
+<svg viewBox="0 0 60 60"><circle id=k cx=40 cy=30 r=5><animate id=a1 attributeName=cx to=50 dur=.2s fill=freeze begin="0s" /><animate id=a2 attributeName=r to=10 dur=.2s fill=freeze begin="a1.end+.1s" /><set id=a3 attributeName=fill to=red begin=indefinite /></circle></svg>
+<script>
+var $ = function (s) { return document.querySelector(s); }, v = function (s, k) { return getComputedStyle(typeof s == 'string' ? $(s) : s)[k]; };
+IG('lista de trazos', [v('.m', 'strokeDasharray'), v('.m', 'strokeDashoffset')], ['50.5px, 200px', '-7.5px']); IG('color', v('.c', 'fill'), 'rgb(128, 0, 128)'); IG('radio', v('.r', 'r'), '15px'); IG('desde el atributo', v('.at', 'r'), '15px'); IG('d', v('.d', 'd'), 'path("M 0 10 L 20 10")'); IG('opacidad', v('.o', 'strokeOpacity'), '0.25');
+IG('heredado', [v(h, 'stroke'), v(h, 'strokeWidth'), v(h, 'strokeDasharray'), v(h, 'fill'), v(h, 'strokeLinecap')], ['rgb(0, 128, 128)', '3px', '5px, 2.5px', 'rgb(0, 0, 0)', 'butt']); IG('currentColor', v('.u', 'stroke'), 'rgb(9, 8, 7)');
+A('transicion del trazo', async function () {
+  var ev = []; t.addEventListener('transitionend', function (e) { ev.push(e.propertyName); }); IG('antes', v(t, 'strokeDashoffset'), '100px'); t.classList.add('ya'); 
+  await new Promise(function (s) { setTimeout(s, 900); }); IG('al final', v(t, 'strokeDashoffset'), '0px'); IG('avisa', ev, ['stroke-dashoffset']);
+});
+A('animate con JavaScript', async function () { var a = k.animate([{ strokeDashoffset: 0, fill: 'red' }, { strokeDashoffset: 50, fill: 'blue' }], { duration: 1000 }); a.pause(); a.currentTime = 500; IG('mitad', [v(k, 'strokeDashoffset'), v(k, 'fill')], ['25px', 'rgb(128, 0, 128)']); a.cancel(); IG('quitada', v(k, 'strokeDashoffset'), '0px'); });
+A('dentro del dibujo', async function () {
+  T('clases', a1 instanceof SVGAnimateElement && a3 instanceof SVGSetElement && a1 instanceof SVGAnimationElement); IG('dura', a1.getSimpleDuration().toFixed(3), '0.200'); T('objetivo', a1.targetElement === k);
+  var n = 0; a3.addEventListener('beginEvent', function () { n++; }); a3.beginElement(); await new Promise(function (s) { setTimeout(s, 200); }); IG('beginElement', n, 1);
+});
+</script>

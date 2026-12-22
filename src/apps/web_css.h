@@ -72,6 +72,7 @@ SVPLIST(X)
 #undef X
     SVP_N };
 struct wsvgp { const char *v[SVP_N]; };
+struct wmzb { char *p; uint32_t cap; };                                 /* SOMA_987 (web_trazo.inc) */
 struct wstyle {
     uint8_t display, position, floating, clear, visibility, overflow_x, overflow_y, white_space, text_align;
     uint8_t text_decor;           /* bit0 underline, bit1 line-through, bit2 overline */
@@ -235,4 +236,6 @@ extern int (*wc_lh_normal)(const struct wstyle *s);              /* SOMA_967: li
 int wc_parse_length_px(const char *s, int base);   /* "12px", "1.5em" -> px (em = 16) */
 void wc_fil_txt(const struct wfilt *f, struct wb *b, void (*color)(uint32_t c, char *o, uint32_t max)); int wc_fil_matriz(const struct wfiop *o, int32_t *m); const char *wc_mez_nom(int i);   /* SOMA_981 */
 void wc_amb_vacia(struct wcss *c); void wc_amb_pon(struct wcss *c, const struct wnode *raiz, uint32_t id, int tarde); int wc_amb_viva(const struct wcss *c, uint32_t id); int wc_amb_muertas(struct wcss *c, int quita); void wc_amb_act(struct wcss *c, uint32_t id);   /* SOMA_986 (web_ambito.inc) */
+extern struct wmzb *wc_mz_buf; void wc_est_copia(struct wstyle *o, struct wsvgp *sv, const struct wstyle *s); void wc_svp_atributos(struct wcss *c, struct wnode *n, struct wstyle *st); int wc_svp_calculado(const struct wnode *n, const char *prop, char *out, uint32_t max);   /* SOMA_987 */
+int wc_txt_mezcla(const char *nom, const char *a, const char *b, const struct wstyle *st, int64_t t, struct wb *o); const char *wc_svp_defecto(const char *nom);
 #endif

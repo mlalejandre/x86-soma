@@ -1,13 +1,15 @@
 /* SOMA_964_ANIMACIONES, la parte de estilos (incluido en web_css.c): @keyframes, las listas de transition y animation, las curvas y la mezcla
  * entre dos estilos ya calculados. Quien lleva el tiempo es web_anim.inc (web_page.c). */
 /* grupos de propiedades que se mezclan juntas. AG_MAQ: cambian la maquetacion; AG_HER: las heredan los hijos (hay que recalcular estilos) */
-enum { AG_OPACITY, AG_TRANSFORM, AG_TRANSLATE, AG_ROTATE, AG_SCALE, AG_COLOR, AG_BG, AG_BCOLOR, AG_RADIUS, AG_SHADOW, AG_BGPOS, AG_ORIGIN, AG_VISIBLE, AG_FILL, AG_STROKE, AG_SW, AG_FILTRO, AG_DETRAS, AG_RECORTE, AG_TSOM,
+enum { AG_OPACITY, AG_TRANSFORM, AG_TRANSLATE, AG_ROTATE, AG_SCALE, AG_COLOR, AG_BG, AG_BCOLOR, AG_RADIUS, AG_SHADOW, AG_BGPOS, AG_ORIGIN, AG_VISIBLE, AG_FILL, AG_STROKE, AG_SW, AG_FILTRO, AG_DETRAS, AG_RECORTE, AG_TSOM, AG_DASH, AG_DASHO, AG_GEO, AG_TINTA,   /* SOMA_987: las de los dibujos */
        AG_WIDTH, AG_HEIGHT, AG_MINW, AG_MAXW, AG_MINH, AG_MAXH, AG_TOP, AG_RIGHT, AG_BOTTOM, AG_LEFT, AG_MT, AG_MR, AG_MB, AG_ML, AG_PT, AG_PR, AG_PB, AG_PL, AG_BW, AG_FONT, AG_LH, AG_LS,
        AG_GROW, AG_SHRINK, AG_BASIS, AG_GAP, AG_TRACKS, AG_ZI, AG_OTRA };
 #define AB(x) (1ull << (x))
 #define AG_MAQ (~(AB(AG_WIDTH) - 1) & (AB(AG_OTRA + 1) - 1))
 #define AG_HER (AB(AG_COLOR) | AB(AG_VISIBLE) | AB(AG_FILL) | AB(AG_STROKE) | AB(AG_SW) | AB(AG_TSOM) | AB(AG_FONT) | AB(AG_LH) | AB(AG_LS) | AB(AG_OTRA))
 #define AG_TODO (AB(AG_OTRA) - 1)
+static uint32_t mz_color(uint32_t a, uint32_t b, int64_t k); static int64_t mz_n(int64_t a, int64_t b, int64_t k);
+#include "web_trazo.inc"   /* SOMA_987_TRAZOS */
 static uint64_t ag_de(int prop)
 {
     switch (prop) {
@@ -25,7 +27,7 @@ static uint64_t ag_de(int prop)
     case PR_PADDING: return AB(AG_PT) | AB(AG_PR) | AB(AG_PB) | AB(AG_PL); case PR_PADDING_TOP: return AB(AG_PT); case PR_PADDING_RIGHT: return AB(AG_PR); case PR_PADDING_BOTTOM: return AB(AG_PB); case PR_PADDING_LEFT: return AB(AG_PL); case PR_PADDING_INLINE: return AB(AG_PL) | AB(AG_PR); case PR_PADDING_BLOCK: return AB(AG_PT) | AB(AG_PB);
     case PR_FONT_SIZE: return AB(AG_FONT); case PR_LINE_HEIGHT: return AB(AG_LH); case PR_LETTER_SPACING: return AB(AG_LS); case PR_FLEX: return AB(AG_GROW) | AB(AG_SHRINK) | AB(AG_BASIS); case PR_FLEX_GROW: return AB(AG_GROW); case PR_FLEX_SHRINK: return AB(AG_SHRINK); case PR_FLEX_BASIS: return AB(AG_BASIS);
     case PR_GAP: case PR_GRID_GAP: case PR_ROW_GAP: case PR_COLUMN_GAP: return AB(AG_GAP); case PR_GRID_TEMPLATE_ROWS: case PR_GRID_TEMPLATE_COLUMNS: return AB(AG_TRACKS); case PR_Z_INDEX: return AB(AG_ZI);
-    default: return AB(AG_OTRA);
+    default: { int k = svp_de(prop); k = k >= 0 ? svp_grupo(k) : -1; return k >= 0 ? AB(k) : AB(AG_OTRA); }
     }
 }
 static uint32_t mz_color(uint32_t a, uint32_t b, int64_t k)            /* con el alfa multiplicado, como la norma */
@@ -161,6 +163,7 @@ void wc_mezcla(struct wcss *c, struct wstyle *o, const struct wstyle *A, const s
     SI(AG_ZI) MZI(z_index, -32000, 32000);
     SI(AG_TRACKS) for (int i = 0; i < 2; i++) o->gt[i] = mz_pis(c, A->gt[i], B->gt[i], k);
 #undef SI
+    svp_mezcla(c, o, A, B, k, g);
     tf_fija(o);
 }
 /* los grupos en que dos estilos se diferencian */
@@ -183,7 +186,7 @@ uint64_t wc_difiere(const struct wstyle *A, const struct wstyle *B)
     D(AG_TRACKS, gt[1]);
 #undef D
 #undef DL
-    return g;
+    return g | svp_difiere(A, B);
 }
 /* de longitud automatica a fija no hay mezcla posible: ese cambio es de golpe, y no empieza ninguna transicion */
 uint64_t wc_mezclable(const struct wstyle *A, const struct wstyle *B, uint64_t g)
@@ -193,7 +196,7 @@ uint64_t wc_mezclable(const struct wstyle *A, const struct wstyle *B, uint64_t g
 #undef L
     return g & ~AB(AG_OTRA);
 }
-static const struct { uint8_t g; const char *n; } AG_NOM[] = { { AG_OPACITY, "opacity" }, { AG_FILTRO, "filter" }, { AG_DETRAS, "backdrop-filter" }, { AG_RECORTE, "clip-path" }, { AG_TSOM, "text-shadow" }, { AG_TRANSFORM, "transform" }, { AG_TRANSLATE, "translate" }, { AG_ROTATE, "rotate" }, { AG_SCALE, "scale" }, { AG_COLOR, "color" }, { AG_BG, "background-color" }, { AG_BCOLOR, "border-color" }, { AG_RADIUS, "border-radius" }, { AG_SHADOW, "box-shadow" }, { AG_BGPOS, "background-position" }, { AG_ORIGIN, "transform-origin" }, { AG_VISIBLE, "visibility" }, { AG_FILL, "fill" }, { AG_STROKE, "stroke" }, { AG_SW, "stroke-width" },
+static const struct { uint8_t g; const char *n; } AG_NOM[] = { { AG_OPACITY, "opacity" }, { AG_FILTRO, "filter" }, { AG_DETRAS, "backdrop-filter" }, { AG_RECORTE, "clip-path" }, { AG_TSOM, "text-shadow" }, { AG_DASH, "stroke-dasharray" }, { AG_DASHO, "stroke-dashoffset" }, { AG_GEO, "r" }, { AG_TINTA, "fill-opacity" }, { AG_TRANSFORM, "transform" }, { AG_TRANSLATE, "translate" }, { AG_ROTATE, "rotate" }, { AG_SCALE, "scale" }, { AG_COLOR, "color" }, { AG_BG, "background-color" }, { AG_BCOLOR, "border-color" }, { AG_RADIUS, "border-radius" }, { AG_SHADOW, "box-shadow" }, { AG_BGPOS, "background-position" }, { AG_ORIGIN, "transform-origin" }, { AG_VISIBLE, "visibility" }, { AG_FILL, "fill" }, { AG_STROKE, "stroke" }, { AG_SW, "stroke-width" },
     { AG_WIDTH, "width" }, { AG_HEIGHT, "height" }, { AG_MINW, "min-width" }, { AG_MAXW, "max-width" }, { AG_MINH, "min-height" }, { AG_MAXH, "max-height" }, { AG_TOP, "top" }, { AG_RIGHT, "right" }, { AG_BOTTOM, "bottom" }, { AG_LEFT, "left" }, { AG_MT, "margin-top" }, { AG_MR, "margin-right" }, { AG_MB, "margin-bottom" }, { AG_ML, "margin-left" }, { AG_PT, "padding-top" }, { AG_PR, "padding-right" }, { AG_PB, "padding-bottom" }, { AG_PL, "padding-left" },
     { AG_BW, "border-width" }, { AG_FONT, "font-size" }, { AG_LH, "line-height" }, { AG_LS, "letter-spacing" }, { AG_GROW, "flex-grow" }, { AG_SHRINK, "flex-shrink" }, { AG_BASIS, "flex-basis" }, { AG_GAP, "gap" }, { AG_TRACKS, "grid-template-rows" }, { AG_ZI, "z-index" } };
 /* el nombre de la propiedad i del grupo g (los eventos van por propiedad suelta: border-color son cuatro); 0 = no hay mas */
@@ -205,7 +208,7 @@ const char *wc_ag_nombre(int g, int i)
     for (unsigned k = 0; k < sizeof AG_NOM / sizeof AG_NOM[0]; k++) if (AG_NOM[k].g == g) return AG_NOM[k].n;
     return "all";
 }
-uint64_t wc_ag_clase(int que) { return que == 0 ? AG_MAQ : que == 1 ? AG_HER : que == 2 ? AB(AG_OPACITY) | AB(AG_TRANSFORM) | AB(AG_TRANSLATE) | AB(AG_ROTATE) | AB(AG_SCALE) : que == 3 ? AB(AG_FONT) | AB(AG_LH) | AB(AG_LS) : que == 4 ? AB(AG_COLOR) | AB(AG_FILL) | AB(AG_STROKE) | AB(AG_SW) | AB(AG_VISIBLE) : AB(AG_OTRA); }
+uint64_t wc_ag_clase(int que) { return que == 0 ? AG_MAQ : que == 1 ? AG_HER : que == 2 ? AB(AG_OPACITY) | AB(AG_TRANSFORM) | AB(AG_TRANSLATE) | AB(AG_ROTATE) | AB(AG_SCALE) : que == 6 ? AB(AG_DASH) | AB(AG_DASHO) | AB(AG_GEO) | AB(AG_TINTA) | AB(AG_FILL) | AB(AG_STROKE) | AB(AG_SW) : que == 3 ? AB(AG_FONT) | AB(AG_LH) | AB(AG_LS) : que == 4 ? AB(AG_COLOR) | AB(AG_FILL) | AB(AG_STROKE) | AB(AG_SW) | AB(AG_VISIBLE) : AB(AG_OTRA); }
 
 /* ------------------------------------------------------------ listas: el elemento i (vuelve a empezar si es mas corta) */
 static const char *lista_i(const char *l, int i, uint32_t *n)
@@ -335,7 +338,7 @@ const struct wkfs *wc_kf_texto(struct wcss *c, struct wa_arena *ar, const char *
 /* o = lo que toca en el punto x (Q16) de la animacion, sobre el estilo base. par: el del padre */
 void wc_kf_aplica(struct wcss *c, const struct wkfs *K, int64_t x, const struct wstyle *base, const struct wstyle *par, const char *cv, uint32_t cn, struct wstyle *o, int otra)
 {
-    uint64_t falta = K->g & (otra ? ~0ull : ~AB(AG_OTRA)); static struct wstyle A, B;
+    uint64_t falta = K->g & (otra ? ~0ull : ~AB(AG_OTRA)); static struct wstyle A, B; static struct wsvgp SA, SB;
     struct actx a; a.par = par ? par : base; a.c = c; a.lc.root_px = c->root_px ? c->root_px : (int)WZ(16); a.lc.vw = c->vw; a.lc.vh = c->vh; a.lc.font_px = base->font_px;
     while (falta) {
         int g0 = 0; while (!(falta & AB(g0))) g0++;
@@ -347,12 +350,12 @@ void wc_kf_aplica(struct wcss *c, const struct wkfs *K, int64_t x, const struct 
         uint64_t g = falta & ((p ? p->g : ~0ull) & (q ? q->g : ~0ull)); if (!p || !q) { for (const struct wkf *f = K->k; f; f = f->sig) if ((!p && f != q && f->pct <= x) || (!q && f != p && f->pct > x)) g &= ~f->g; }
         for (const struct wkf *f = K->k; f; f = f->sig) if (f != p && f != q && (!p || f->pct > p->pct) && (!q || f->pct < q->pct)) g &= ~f->g;   /* otro fotograma en medio que si tiene ese grupo */
         g |= AB(g0); falta &= ~g;
-        A = *base; B = *base;
+        wc_est_copia(&A, &SA, base); wc_est_copia(&B, &SB, base);
         for (int r = 0; r < 2; r++) { const struct wkf *f = r ? q : p; if (!f) continue; struct wstyle *s = r ? &B : &A; for (int im = 0; im < 2; im++) for (int i = 0; i < f->nd; i++) if (f->d[i].prop != PR_ANIMATION_TIMING && (f->d[i].prop == PR_CUSTOM) == !im) apply_decl(c, s, &a, &f->d[i]); for (int i = 0; i < 4; i++) if (s->border_color[i] == 1) s->border_color[i] = s->color;
             fo_fija(&a, s); ef_fija(&a, s); }
         int x0 = p ? p->pct : 0, x1 = q ? q->pct : Q1; int64_t t = x1 > x0 ? (x - x0) * Q1 / (x1 - x0) : x >= x1 ? Q1 : 0;
         if (g & AB(AG_OTRA)) { /* lo que no se mezcla (display, background-image...): el estilo entero del fotograma mas cercano, y encima lo demas */
-            struct wstyle s = *o, *w = t < 32768 ? &A : &B; *o = *w; o->pse[0] = s.pse[0]; o->pse[1] = s.pse[1]; wc_mezcla(c, o, &s, &s, 0, AG_TODO & ~g); }
+            struct wstyle s = *o, *w = t < 32768 ? &A : &B; *o = *w; o->pse[0] = s.pse[0]; o->pse[1] = s.pse[1]; o->svp = s.svp; if (o->svp && w->svp) *o->svp = *w->svp; else o->svp_hay = 0; wc_mezcla(c, o, &s, &s, 0, AG_TODO & ~g); }
         const char *cu = p && p->cv ? p->cv : cv; uint32_t cl = p && p->cv ? p->cn : cn;
         wc_mezcla(c, o, &A, &B, fuera ? t : wc_curva(cu, cl, t), g & ~AB(AG_OTRA));
     }

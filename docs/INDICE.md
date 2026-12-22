@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-800 documentos.
+801 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 987 | [los dibujos SVG se mueven: ruedas de espera, trazos y formas](PARCHE_987_TRAZOS.md) |
 | 986 | [los selectores modernos y las hojas de estilo que cambian, como en Chrome](PARCHE_986_AMBITOS.md) |
 | 985 | [las piezas de JavaScript que las webs buscan, cada una en su sitio](PARCHE_985_CLASES.md) |
 | 984 | [las pestañas siguen vivas al cambiar de una a otra, y las webs pueden abrir ventanas](PARCHE_984_PESTANAS.md) |

@@ -1534,6 +1534,7 @@ static void relayout(struct wpage *p, int allow_net) { relayout_x(p, allow_net, 
 static void relayout_cajas(struct wpage *p) { relayout_x(p, 0, 1); }      /* SOMA_964: solo las cajas: los estilos ya estan */
 static void ensure_layout(struct wpage *p);
 #include "web_anim.inc"   /* SOMA_964_ANIMACIONES */
+#include "web_smil.inc"   /* SOMA_987_TRAZOS */
 static void relayout_x(struct wpage *p, int allow_net, int cajas)
 {
     if (!p->doc || !p->css || p->vw < 16) return;
@@ -1959,6 +1960,7 @@ static int host_computed(void *ud, struct wnode *n, const char *prop, char *out,
     static const char *OVF[] = { "visible", "hidden", "scroll", "auto" };
     static const char *TA[] = { "left", "center", "right", "justify" };
     int bw = nbox ? nbox->w : 0, bh = nbox ? nbox->h : 0;
+    if (n->type == WN_ELEM && wc_svp_calculado(n, prop, out, max)) return 0;   /* SOMA_987 */
     if (wu_streq(prop, "display")) wu_copy(out, s->display < 16 ? DISP[s->display] : "block", max);
     else if (wu_streq(prop, "visibility")) wu_copy(out, s->visibility ? "hidden" : "visible", max);
     else if (wu_streq(prop, "position")) wu_copy(out, s->position < 5 ? POS[s->position] : "static", max);
@@ -2135,7 +2137,7 @@ static void host_layout_rect(void *ud, struct wnode *n, int *x, int *y, int *w, 
     struct wpage *p = (struct wpage *)ud; *x = *y = *w = *h = 0; ensure_layout(p);
     if (p->lay) wl_node_rect(p->lay, n, x, y, w, h);
 }
-static int host_svg(void *ud, struct wnode *n, int que, int64_t a, int64_t b, int64_t *r) { struct wpage *p = (struct wpage *)ud; ensure_layout(p); return p->lay ? wl_svg(p->lay, n, que, a, b, r) : 0; }   /* SOMA_979 */
+static int host_svg(void *ud, struct wnode *n, int que, int64_t a, int64_t b, int64_t *r) { struct wpage *p = (struct wpage *)ud; if (que >= 20) { r[0] = smil_orden(p, n, que - 20, a); return 1; } ensure_layout(p); return p->lay ? wl_svg(p->lay, n, que, a, b, r) : 0; }   /* SOMA_979 */
 static int host_caja(void *ud, struct wnode *n, struct wlcaja *c) { struct wpage *p = (struct wpage *)ud; ensure_layout(p); return p->lay ? wl_caja(p->lay, n, p->sx, p->sy, c) : 0; }   /* SOMA_962_VISTA */
 static struct wnode *host_bajo(void *ud, int x, int y) { struct wpage *p = (struct wpage *)ud; ensure_layout(p); return p->lay ? wl_hit(p->lay, x + p->sx, y + p->sy, 0, 0) : 0; }   /* SOMA_963 */
 #define CLIP_MAX_WEB (156u * 1024u)
@@ -2847,6 +2849,7 @@ void wp_scroll_by(struct wpage *p, int dx, int dy)
 /* ------------------------------------------------------------ eventos */
 static int fire(struct wpage *p, struct wnode *t, const char *type, int x, int y, int key, const char *ks, int mods)
 {
+    if (p->smil_n && !(type[0] == 'm' && type[5] == 'm') && !wu_starts(type, "pointer")) smil_suceso(p, t, type);
     if (!p->js || wjs_halted(p->js)) return 0;
     return wjs_dispatch(p->js, t, type, x, y, key, ks, mods);
 }

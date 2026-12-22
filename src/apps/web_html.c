@@ -167,6 +167,7 @@ struct wnode *wd_new_elem(struct wdoc *d, const char *name, uint32_t nlen)
     nm[nlen] = 0; n->name = nm == tmp ? atomo(d, tmp, nlen) : nm; n->tlen = nlen; if (!n->name) return 0;
     n->tag = (uint8_t)wd_tag_of(nm, nlen);
     if (is_void_tag(n->tag)) n->flags |= WNF_VOID;
+    if ((nlen == 3 && wu_streq(nm, "set")) || (nlen >= 7 && nm[0] == 'a' && wu_strneq(nm, "animate", 7))) d->hay_smil = 1;   /* SOMA_987 */
     n->flags |= WNF_DIRTY;
     return n;
 }

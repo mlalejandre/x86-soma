@@ -12,6 +12,13 @@
   clase('SVGGraphicsElement', 'SVGElement'); clase('SVGGeometryElement', 'SVGGraphicsElement'); clase('SVGTextContentElement', 'SVGGraphicsElement'); clase('SVGTextPositioningElement', 'SVGTextContentElement'); clase('SVGGradientElement', 'SVGElement');
   ['Path', 'Rect', 'Circle', 'Ellipse', 'Line', 'Polyline', 'Polygon'].forEach(function (n) { clase('SVG' + n + 'Element', 'SVGGeometryElement'); }); ['Text', 'TSpan'].forEach(function (n) { clase('SVG' + n + 'Element', 'SVGTextPositioningElement'); }); clase('SVGTextPathElement', 'SVGTextContentElement');
   ['LinearGradient', 'RadialGradient'].forEach(function (n) { clase('SVG' + n + 'Element', 'SVGGradientElement'); }); ['Stop', 'ClipPath', 'Mask', 'Pattern', 'Marker', 'Title', 'Desc', 'Style', 'Script', 'Metadata', 'Filter', 'Symbol', 'View'].forEach(function (n) { clase('SVG' + n + 'Element', 'SVGElement'); });
+  /* SOMA_987: <animate> y compania (web_smil.inc) */
+  clase('SVGAnimationElement', 'SVGElement'); ['Animate', 'AnimateTransform', 'AnimateMotion', 'Set'].forEach(function (n) { clase('SVG' + n + 'Element', 'SVGAnimationElement'); }); clase('SVGMPathElement', 'SVGElement');
+  pon(P('SVGAnimationElement'), { beginElement: function beginElement() { Q(this, 20, 0, 0); }, beginElementAt: function beginElementAt(s) { Q(this, 20, Math.round(s * 1000), 0); }, endElement: function endElement() { Q(this, 21, 0, 0); }, endElementAt: function endElementAt(s) { Q(this, 21, Math.round(s * 1000), 0); },
+    getStartTime: function getStartTime() { var r = Q(this, 22, 0, 0); if (!r || r[0] < 0) throw new DOMException('No current interval', 'InvalidStateError'); return r[0] / 1000; }, getCurrentTime: function getCurrentTime() { var r = Q(this, 23, 0, 0); return r && r[0] > 0 ? r[0] / 1000 : 0; },
+    getSimpleDuration: function getSimpleDuration() { var m = /^([\d.]+)(ms|s|min|h)?$/.exec((this.getAttribute('dur') || '').trim()); if (!m) throw new DOMException('No simple duration', 'NotSupportedError'); return m[1] * ({ ms: .001, min: 60, h: 3600 }[m[2]] || 1); } });
+  acc(P('SVGAnimationElement'), 'targetElement', function () { var h = this.getAttribute('href') || this.getAttribute('xlink:href'); return h ? doc.getElementById(h.slice(1)) : this.parentElement; });
+  ['begin', 'end', 'repeat'].forEach(function (k) { hide(P('SVGAnimationElement'), 'on' + k, null); });
   ['G', 'Defs', 'Use', 'Image', 'A', 'Switch', 'ForeignObject', 'SVG'].forEach(function (n) { clase('SVG' + n + 'Element', 'SVGGraphicsElement'); });
   clase('SVGNumber'); clase('SVGLength'); clase('SVGAngle'); clase('SVGTransform'); clase('SVGPreserveAspectRatio');
 
