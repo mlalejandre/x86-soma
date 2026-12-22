@@ -49,6 +49,7 @@ static uint32_t hsl_to_rgb(int h, int s, int l)   /* h 0..359, s,l 0..1000 */
     return ((uint32_t)clamp255((r + m) * 255 / 1000) << 16) | ((uint32_t)clamp255((g + m) * 255 / 1000) << 8) | (uint32_t)clamp255((b + m) * 255 / 1000);
 }
 
+struct lctx { int font_px, root_px, vw, vh, cqw, cqh; };
 #include "web_color.inc"
 static uint32_t wc_parse_color_ex(const char *s, int *ok)
 {
@@ -113,7 +114,6 @@ static uint32_t wc_parse_color_ex(const char *s, int *ok)
 uint32_t wc_parse_color(const char *s, int *ok) { return wc_parse_color_ex(s, ok); }
 
 /* ============================ tokens y longitudes ============================ */
-struct lctx { int font_px, root_px, vw, vh, cqw, cqh; };
 
 /* extrae un token (palabra con parentesis anidados, cadena, o separador ,/) */
 static const char *next_tok(const char *p, const char *end, const char **ts, uint32_t *tl)
@@ -353,7 +353,10 @@ int g_wc351_off;                         /* SOMA_351: 1 = calcula los estilos si
  X(JUSTIFY_ITEMS,"justify-items") X(JUSTIFY_SELF,"justify-self") X(PLACE_SELF,"place-self") X(CLIP,"clip") X(CLIP_PATH,"clip-path") X(POINTER_EVENTS,"pointer-events") X(USER_SELECT,"user-select") X(APPEARANCE,"appearance") X(ACCENT_COLOR,"accent-color") X(RESIZE,"resize") X(FIELD_SIZING,"field-sizing") X(CONTENT,"content") X(COUNTER_RESET,"counter-reset") X(COUNTER_INCREMENT,"counter-increment") X(COUNTER_SET,"counter-set") X(FILL,"fill") X(STROKE,"stroke") X(STROKE_WIDTH,"stroke-width") X(GRID_TEMPLATE,"grid-template") X(TABLE_LAYOUT_,"table-layout") X(GRID,"grid") X(GRID_AUTO_FLOW,"grid-auto-flow") X(TRANSITION,"transition") X(TRANSITION_PROPERTY,"transition-property") X(TRANSITION_DURATION,"transition-duration") X(TRANSITION_DELAY,"transition-delay") X(ANIMATION,"animation") X(ANIMATION_NAME,"animation-name") X(ANIMATION_DURATION,"animation-duration") X(ANIMATION_DELAY,"animation-delay") X(ANIMATION_ITER,"animation-iteration-count") X(ANIMATION_TIMING,"animation-timing-function") X(ANIMATION_DIRECTION,"animation-direction") X(ANIMATION_FILL,"animation-fill-mode") X(ANIMATION_PLAY,"animation-play-state") X(TRANSITION_TIMING,"transition-timing-function") X(PLACE_CONTENT,"place-content") X(INSET_INLINE,"inset-inline") X(INSET_BLOCK,"inset-block") \
  X(COLUMN_COUNT,"column-count") X(COLUMN_WIDTH,"column-width") X(COLUMNS,"columns") X(COLUMN_RULE,"column-rule") X(COLUMN_RULE_WIDTH,"column-rule-width") \
  X(COLUMN_RULE_STYLE,"column-rule-style") X(COLUMN_RULE_COLOR,"column-rule-color") X(COLUMN_FILL,"column-fill") X(BREAK_INSIDE,"break-inside") \
- X(ISOLATION,"isolation") X(MIX_BLEND_MODE,"mix-blend-mode") X(WILL_CHANGE,"will-change") X(CONTAIN,"contain") X(FILTER,"filter") X(BACKDROP_FILTER,"backdrop-filter") X(PERSPECTIVE,"perspective") X(MASK,"mask") X(MASK_IMAGE,"mask-image")   /* SOMA_534_COLUMNAS */
+ X(ISOLATION,"isolation") X(MIX_BLEND_MODE,"mix-blend-mode") X(WILL_CHANGE,"will-change") X(CONTAIN,"contain") X(FILTER,"filter") X(BACKDROP_FILTER,"backdrop-filter") X(PERSPECTIVE,"perspective") X(MASK,"mask") X(MASK_IMAGE,"mask-image") \
+ X(FILL_OPACITY,"fill-opacity") X(STROKE_OPACITY,"stroke-opacity") X(STROKE_LINECAP,"stroke-linecap") X(STROKE_LINEJOIN,"stroke-linejoin") X(STROKE_MITERLIMIT,"stroke-miterlimit") X(STROKE_DASHARRAY,"stroke-dasharray") X(STROKE_DASHOFFSET,"stroke-dashoffset") \
+ X(FILL_RULE,"fill-rule") X(CLIP_RULE,"clip-rule") X(TEXT_ANCHOR,"text-anchor") X(DOMINANT_BASELINE,"dominant-baseline") X(ALIGNMENT_BASELINE,"alignment-baseline") X(STOP_COLOR,"stop-color") X(STOP_OPACITY,"stop-opacity") X(PAINT_ORDER,"paint-order") \
+ X(VECTOR_EFFECT,"vector-effect") X(MARKER_START,"marker-start") X(MARKER_MID,"marker-mid") X(MARKER_END,"marker-end") X(MARKER,"marker") X(SVG_D,"d") X(SVG_R,"r") X(SVG_CX,"cx") X(SVG_CY,"cy") X(SVG_X,"x") X(SVG_Y,"y") X(SVG_RX,"rx") X(SVG_RY,"ry") X(TRANSFORM_BOX,"transform-box")   /* SOMA_979_SVG */   /* SOMA_534_COLUMNAS */
 static const char *findn(const char *h, uint32_t hl, const char *n);   /* SOMA_PARCHE_028_UI (definida mas abajo) */
 enum { PR_NONE = 0,
 #define X(a, b) PR_##a,
@@ -801,11 +804,30 @@ static void grid_place(const char *v, uint32_t vl, int16_t *gs, int16_t *ge, int
     }
 }
 
+/* SOMA_979: cual de las de un dibujo es, o -1 */
+static int svp_de(int prop)
+{
+    static const struct { uint16_t p; uint8_t k; } T[] = { { PR_FILL, SVP_FILL }, { PR_STROKE, SVP_STROKE }, { PR_STROKE_WIDTH, SVP_STROKE_WIDTH }, { PR_FILL_OPACITY, SVP_FILL_OPACITY }, { PR_STROKE_OPACITY, SVP_STROKE_OPACITY },
+        { PR_STROKE_LINECAP, SVP_LINECAP }, { PR_STROKE_LINEJOIN, SVP_LINEJOIN }, { PR_STROKE_MITERLIMIT, SVP_MITER }, { PR_STROKE_DASHARRAY, SVP_DASH }, { PR_STROKE_DASHOFFSET, SVP_DASHOFF }, { PR_FILL_RULE, SVP_FILL_RULE }, { PR_CLIP_RULE, SVP_CLIP_RULE },
+        { PR_CLIP_PATH, SVP_CLIP_PATH }, { PR_MASK, SVP_MASK }, { PR_FILTER, SVP_FILTER }, { PR_TEXT_ANCHOR, SVP_ANCHOR }, { PR_DOMINANT_BASELINE, SVP_DBASE }, { PR_ALIGNMENT_BASELINE, SVP_ABASE }, { PR_STOP_COLOR, SVP_STOPC }, { PR_STOP_OPACITY, SVP_STOPO },
+        { PR_PAINT_ORDER, SVP_PAINTO }, { PR_VECTOR_EFFECT, SVP_VEFF }, { PR_MARKER_START, SVP_MSTART }, { PR_MARKER_MID, SVP_MMID }, { PR_MARKER_END, SVP_MEND }, { PR_MARKER, SVP_MARK }, { PR_SVG_D, SVP_D }, { PR_SVG_R, SVP_R }, { PR_SVG_CX, SVP_CX }, { PR_SVG_CY, SVP_CY },
+        { PR_SVG_X, SVP_X }, { PR_SVG_Y, SVP_Y }, { PR_SVG_RX, SVP_RX }, { PR_SVG_RY, SVP_RY }, { PR_TRANSFORM_BOX, SVP_TBOX }, { PR_POINTER_EVENTS, SVP_PTR } };
+    if (prop < PR_FILL && prop != PR_CLIP_PATH && prop != PR_POINTER_EVENTS) return -1;
+    for (unsigned i = 0; i < sizeof T / sizeof *T; i++) if (T[i].p == prop) return T[i].k;
+    return -1;
+}
+static void svp_pon(struct actx *a, struct wstyle *st, int k, const char *v, uint32_t vl)
+{
+    if (is_kw(v, vl, "inherit") || is_kw(v, vl, "unset") || is_kw(v, vl, "initial") || is_kw(v, vl, "revert")) { st->svp_hay &= ~(1ull << k); return; }
+    if (!st->svp) { st->svp = (struct wsvgp *)wa_zalloc(&a->c->d->ar, sizeof(struct wsvgp)); if (!st->svp) return; }
+    st->svp->v[k] = css_guarda(a->c, v, vl); if (st->svp->v[k]) st->svp_hay |= 1ull << k;
+}
 static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *v, uint32_t vl, const char *cname, uint32_t cnl)
 {
     while (vl && wu_isspace(v[0])) { v++; vl--; }
     while (vl && wu_isspace(v[vl - 1])) vl--;
     if (!vl && prop != PR_CUSTOM) return;
+    if (st->en_svg) { int k = svp_de(prop); if (k >= 0) svp_pon(a, st, k, v, vl); }
     if (prop == PR_CONTENT) { struct wcss *cc = a->c; uint32_t n = vl < sizeof cc->pc - 1 ? vl : (uint32_t)sizeof cc->pc - 1; memcpy(cc->pc, v, n); cc->pc[n] = 0; cc->pc_len = (int)n; return; }   /* SOMA_188 */
     if (prop == PR_COUNTER_RESET || prop == PR_COUNTER_INCREMENT || prop == PR_COUNTER_SET) {
         struct wcss *cc = a->c; char *dst = prop == PR_COUNTER_RESET ? cc->creset : prop == PR_COUNTER_SET ? cc->cset : cc->cinc;
@@ -2303,7 +2325,8 @@ static int expand_vars(struct wcss *c, const struct wvar *vars, const char *in, 
             while (j < n && d && in[j] != ')') j++;
             const struct wvar *v = find_var(vars, in + ns, nl);
             if (depth > 20) return 0;   /* SOMA_188: antes 6 (los sistemas de diseno encadenan muchas variables) */
-            if (v) { int r = expand_vars(c, vars, v->val, wu_strlen(v->val), out + o, max - o, depth + 1); if (!r) return 0; o += (uint32_t)r - 1; }
+            int r0 = v && !wu_strieq(v->val, "initial") ? expand_vars(c, vars, v->val, wu_strlen(v->val), out + o, max - o, depth + 1) : 0;   /* SOMA_979: --x: initial, o que no se puede resolver: vale lo de detras de la coma (tablas de Bootstrap) */
+            if (r0) o += (uint32_t)r0 - 1;
             else if (fb) { int r = expand_vars(c, vars, fb, fl, out + o, max - o, depth + 1); if (!r) return 0; o += (uint32_t)r - 1; }
             else return 0;
             i = j + 1; continue;
@@ -2380,17 +2403,15 @@ static void apply_decl(struct wcss *c, struct wstyle *st, struct actx *a, const 
         h ^= (uint32_t)((uintptr_t)st->vars >> 3); h *= 16777619u; h ^= h >> 15;
         if (!c->vtab) { c->vtab = (struct wvar **)kmalloc(sizeof(struct wvar *) * 16384u); if (c->vtab) memset(c->vtab, 0, sizeof(struct wvar *) * 16384u); }
         struct wvar **slot = c->vtab ? &c->vtab[h & 16383u] : 0;
-        if (slot && *slot) {
-            struct wvar *e = *slot;
+        for (struct wvar *e = slot ? *slot : 0; e; e = e->hsig)          /* SOMA_979: en cadena: al chocar dos se rehacian las dos para siempre */
             if (e->next == st->vars && wu_strneq(e->name, d->name, d->nlen) && e->name[d->nlen] == 0 &&
                 wu_strneq(e->val, v + s, vl - s) && e->val[vl - s] == 0) { st->vars = e; return; }
-        }
         struct wvar *nv = (struct wvar *)wa_alloc(&c->d->ar, sizeof(*nv)); if (!nv) return;
         nv->name = wa_strndup(&c->d->ar, d->name, d->nlen);
         nv->val = wa_strndup(&c->d->ar, v + s, vl - s);
         if (!nv->name || !nv->val) return;
         nv->next = st->vars; st->vars = nv;
-        if (slot) *slot = nv;
+        nv->hsig = 0; if (slot) { nv->hsig = *slot; *slot = nv; }
         return;
     }
     if (vl > 4 && findn(v, vl, "var(")) {
@@ -2741,9 +2762,10 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
     struct wstyle *st = n->st; int fresh = 0;
     if (!st) { st = (struct wstyle *)wa_alloc(&c->d->ar, sizeof(*st)); if (!st) return; n->st = st; fresh = 1; }
     /* SOMA_188: un estilo recien reservado no esta a cero (en el kernel kmalloc no limpia): sus pse[] son basura */
-    struct wnode *keep_pse[2] = { fresh ? 0 : st->pse[0], fresh ? 0 : st->pse[1] };
+    struct wnode *keep_pse[2] = { fresh ? 0 : st->pse[0], fresh ? 0 : st->pse[1] }; struct wsvgp *keep_svp = fresh ? 0 : st->svp;
     init_style(st, par); { const struct wnode *q = n->parent; if (q && q->st == par && par->cont_t) st->cqn = q; }
-    st->pse[0] = keep_pse[0]; st->pse[1] = keep_pse[1];
+    st->pse[0] = keep_pse[0]; st->pse[1] = keep_pse[1]; st->svp = keep_svp; st->svp_hay = 0;
+    st->en_svg = n->tag == WT_SVG || (par->en_svg && !(n->parent && n->parent->name && wu_strieq(n->parent->name, "foreignobject")));   /* SOMA_979 */
     struct wrule *pm[3][24]; int npm[3] = { 0, 0, 0 };
     /* reglas coincidentes */
     int nm = 0; struct wrule **m = c->match; struct wrule *ri[16]; int nini = 0; struct wrule *rbd[12]; int nbd = 0;
@@ -2778,6 +2800,16 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
     struct actx a; a.par = par; a.c = c; a.lc.root_px = (n->tag == WT_HTML || !c->root_px) ? (int)WZ(16) : c->root_px; a.lc.vw = c->vw;   /* SOMA_346: rem = letra de <html> */ a.lc.vh = c->vh; a.lc.font_px = par->font_px;
     c->creset[0] = c->cinc[0] = c->cset[0] = 0;
     if (c->usa_cq && st->cqn && st->cqn->cq_ok) { a.lc.cqw = st->cqn->cqw; a.lc.cqh = st->cqn->cqh; } else { a.lc.cqw = c->vw; a.lc.cqh = c->vh; }
+    if (st->en_svg && nm < c->match_cap) {                               /* SOMA_979: en un dibujo, los atributos valen como la regla de menos peso de la pagina */
+        static const struct { const char *k; int p; } AT[] = { { "font-size", PR_FONT_SIZE }, { "font-family", PR_FONT_FAMILY }, { "font-weight", PR_FONT_WEIGHT }, { "font-style", PR_FONT_STYLE }, { "letter-spacing", PR_LETTER_SPACING }, { "color", PR_COLOR },
+            { "display", PR_DISPLAY }, { "visibility", PR_VISIBILITY }, { "opacity", PR_OPACITY }, { "pointer-events", PR_POINTER_EVENTS }, { "text-decoration", PR_TEXT_DECORATION }, { "cursor", PR_CURSOR } };
+        static struct wrule R; static struct wdecl AD[12]; static char px[24]; int k = 0;
+        for (const struct wattr *t = n->attrs; t && k < 12; t = t->next) for (unsigned i = 0; i < sizeof AT / sizeof *AT; i++) if (t->val && wu_streq(t->name, AT[i].k)) {
+            struct wdecl *d = &AD[k++]; memset(d, 0, sizeof *d); d->prop = AT[i].p; d->val = t->val; d->vlen = wu_strlen(t->val);
+            if (d->prop == PR_FONT_SIZE && d->vlen && d->vlen < 20 && wu_isdigit(t->val[d->vlen - 1])) { memcpy(px, t->val, d->vlen); memcpy(px + d->vlen, "px", 3); d->val = px; d->vlen += 2; }
+            break; }
+        if (k) { memset(&R, 0, sizeof R); R.decls = AD; R.nd = k; R.origin = 1; int en = 0; while (en < nm && m[en]->origin == 0) en++; for (int i = nm; i > en; i--) m[i] = m[i - 1]; m[en] = &R; nm++; }
+    }
     cascade_pass(c, st, &a, m, nm, tmpd, ninl, 0);
     if (c->ncapas) reglas_ordena(c, m, nm, 1);                    /* con !important, las capas mandan al reves */
     cascade_pass(c, st, &a, m, nm, tmpd, ninl, 1);

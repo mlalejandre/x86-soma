@@ -44,6 +44,7 @@ enum wtag {
 #define F2_FOCO_V    32     /* el foco llego con el teclado (:focus-visible) */
 #define F2_FOCO_D    64     /* el foco esta en el o dentro (:focus-within) */
 #define F2_DESTINO   128    /* :target */
+#define F2_SVG       512    /* SOMA_979: creado con el espacio de nombres de SVG */
 #define F2_MEDIAS    256    /* casilla a medias (indeterminate) */
 struct wattr { struct wattr *next; const char *name; const char *val; };
 
@@ -156,6 +157,7 @@ void wd_del_attr(struct wnode *n, const char *name);
 int  wd_tag_of(const char *name, uint32_t n);
 struct wnode *wd_doc_nuevo(struct wdoc *d, const char *t, uint32_t len, int xml);   /* SOMA_971: otro documento (DOMParser, createHTMLDocument) en la misma memoria; 0 = XML mal formado */
 struct wnode *xml_elem(struct wdoc *d, const char *nm, uint32_t l);
+int wd_es_svg(const struct wnode *n); const char *wd_nombre(const struct wnode *n); const char *wd_nombre_atr(const struct wnode *n, const char *a);   /* SOMA_979 */
 extern uint32_t wd_gen;                                                /* SOMA_971 */
 struct wnode *wd_by_id(struct wnode *root, const char *id);
 int  wd_has_class(const struct wnode *n, const char *cls);

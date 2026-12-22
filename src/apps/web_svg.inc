@@ -54,12 +54,13 @@ static int sm_inv(struct smat m, struct smat *o)
 }
 
 struct sattr { char *k, *v; };
-struct snode { char *name; int at, nat, parent, first, last, next; };
+struct snode { char *name; int at, nat, parent, first, last, next; const void *dom; const char *txt; int tl; };   /* SOMA_979: dom: el nodo de la pagina; txt: un trozo de texto (name = "#text") */
 struct srule { const char *sel; int sl; const char *decl; int dl; };
 struct sedge { int32_t x0, y0, x1, y1; int32_t dir; };
 struct sstop { fx off; uint32_t argb; };
-struct spaint { int kind; uint32_t rgb; int alpha; int node; };       /* kind: 0 nada, 1 color, 2 degradado (node) */
-struct sstyle { struct spaint fill, stroke; fx fill_op, stroke_op, sw, opacity; int cap, evenodd, hidden; uint32_t color; };
+struct spaint { int kind; uint32_t rgb; int alpha; int node; };       /* kind: 0 nada, 1 color, 2 degradado (node), 3 dibujo repetido (pattern) */
+struct sstyle { struct spaint fill, stroke; fx fill_op, stroke_op, sw, opacity; int cap, evenodd, hidden; uint32_t color;
+    int join; fx miter, dashoff; const char *dash; int dashl; fx fs, ls; int fl, ancla, base, clip_eo, noesc, sinp; const char *mk[3]; int mkl[3]; };   /* SOMA_979: uniones, rayas, letra, puntas; noesc: 1 trazo que no escala, 2 blancos tal cual; sinp: el trazo debajo */
 struct ssub { int start, n, closed; };
 struct svg {
     char *buf; struct snode *nd; int nn, ncap; struct sattr *at; int na, acap;
@@ -69,7 +70,12 @@ struct svg {
     fx *pts; int np, pcap; struct ssub *sub; int nsub, scap;        /* camino aplanado en coordenadas de usuario */
     fx bx0, by0, bx1, by1; int nodes_drawn;
     int32_t *part, *diff;
+    /* SOMA_979 */
+    int cx0, cy0, cx1, cy1;                                         /* recorte, en pixeles */
+    int modo; int32_t hx, hy; int hit, hit_de; fx qx0, qy0, qx1, qy1; int hayq;   /* 0 pinta; 1 busca que hay en (hx, hy), 24.8; 2 mide */
+    int capas, enclip, curva; uint8_t *vt; void *ud;                  /* vt: 1 = vertice de verdad (no un punto de una curva) */
 };
+struct svg_ganchos svg_g;                                            /* letras, imagenes y estilos de la pagina: los pone web_svgdom.inc */
 #define SV_MAX_EDGES 600000
 #define SV_MAX_PTS   400000
 
@@ -83,11 +89,13 @@ static int sv_eq(const char *a, const char *b) { while (*a && sv_lc(*a) == sv_lc
 static int sv_eqn(const char *a, int al, const char *b) { int i = 0; for (; i < al && b[i]; i++) if (sv_lc(a[i]) != sv_lc(b[i])) return 0; return i == al && !b[i]; }
 
 /* ---------------- XML ---------------- */
+#include "web_svg1.inc"
 static int sv_parse(struct svg *S, uint32_t n)
 {
     char *p = S->buf, *end = S->buf + n; int cur = -1;
     while (p < end) {
         char *lt = p; while (lt < end && *lt != '<') lt++;
+        if (cur >= 0 && lt > p && (sv_eq(S->nd[cur].name, "text") || sv_eq(S->nd[cur].name, "tspan") || sv_eq(S->nd[cur].name, "textPath"))) sv_hijo_texto(S, cur, p, sv_entidades(p, (int)(lt - p)), 0);   /* SOMA_979 */
         if (lt >= end) break;
         p = lt + 1;
         if (p + 2 < end && p[0] == '!' && p[1] == '-' && p[2] == '-') { p += 3; while (p + 2 < end && !(p[0] == '-' && p[1] == '-' && p[2] == '>')) p++; p += 3; continue; }
@@ -97,9 +105,7 @@ static int sv_parse(struct svg *S, uint32_t n)
         char *nm = p; while (p < end && !sv_sp(*p) && *p != '>' && *p != '/') p++;
         char *nme = p; if (nme >= end || nme == nm) break;
         if (S->nn >= S->ncap) return -1;
-        int id = S->nn++; struct snode *N = &S->nd[id];
-        N->at = S->na; N->nat = 0; N->parent = cur; N->first = N->last = N->next = -1;
-        if (cur >= 0) { if (S->nd[cur].last >= 0) S->nd[S->nd[cur].last].next = id; else S->nd[cur].first = id; S->nd[cur].last = id; }
+        int id = sv_nodo(S, cur, "", 0); struct snode *N = &S->nd[id];
         int selfc = 0, done = 0; char nmc = *nme;
         if (nmc == '>') done = 1; else if (nmc == '/') selfc = 1;
         p = nme + 1;
@@ -213,6 +219,12 @@ static int sv_sel_match(const struct svg *S, int n, const char *sel, int sl)
 /* propiedad de presentacion: style="" > hoja de estilos > atributo */
 static int sv_prop(const struct svg *S, int n, const char *name, const char **v, int *vl)
 {
+    if (S->nd[n].dom && svg_g.prop) {                                 /* SOMA_979: el estilo ya calculado de la pagina, o el atributo */
+        int r = svg_g.prop(S->nd[n].dom, name, v, vl); if (r >= 0) return r;
+        const char *a = sv_attr(S, n, name); if (!a) return 0;
+        while (sv_sp(*a)) a++;
+        *v = a; *vl = (int)sv_strlen(a); return 1;
+    }
     const char *st = sv_attr(S, n, "style");
     if (st && sv_decl(st, (int)sv_strlen(st), name, v, vl)) return 1;
     int found = 0;
@@ -313,6 +325,7 @@ static void sv_paint(const struct svg *S, int n, const char *name, struct spaint
     else if (k == 2) { P->kind = 1; P->rgb = cur; P->alpha = 255; }
     else if (k == 3) {
         int g = sv_find_id(S, ref, rl);
+        if (g >= 0 && sv_eq(S->nd[g].name, "pattern")) { P->kind = 3; P->node = g; P->alpha = 255; return; }
         if (g >= 0 && (sv_eq(S->nd[g].name, "linearGradient") || sv_eq(S->nd[g].name, "radialGradient"))) { P->kind = 2; P->node = g; P->alpha = 255; }
         else { const char *p = ref + rl; const char *e = v + vl; while (p < e && *p != ')') p++; if (p < e) p++; while (p < e && sv_sp(*p)) p++;      /* color de reserva tras url() */
                if (p < e) { k = sv_color(p, (int)(e - p), &rgb, &a, &ref, &rl); if (k == 1) { P->kind = 1; P->rgb = rgb; P->alpha = a; } else if (k == 2) { P->kind = 1; P->rgb = cur; P->alpha = 255; } else P->kind = 0; } else P->kind = 0; }
@@ -358,9 +371,11 @@ static void sv_pt(struct svg *S, fx x, fx y)
         int nc = S->pcap ? S->pcap * 2 : 1024; if (nc > SV_MAX_PTS) { S->fail = 1; return; }
         fx *np = (fx *)kmalloc((size_t)nc * 2 * sizeof(fx)); if (!np) { S->fail = 1; return; }
         if (S->pts) { memcpy(np, S->pts, (size_t)S->np * 2 * sizeof(fx)); kfree(S->pts); }
-        S->pts = np; S->pcap = nc;
+        uint8_t *nv = (uint8_t *)kmalloc((size_t)nc); if (!nv) { S->pts = np; S->fail = 1; return; }
+        if (S->vt) { memcpy(nv, S->vt, (size_t)S->np); kfree(S->vt); }
+        S->vt = nv; S->pts = np; S->pcap = nc;
     }
-    S->pts[S->np * 2] = x; S->pts[S->np * 2 + 1] = y; S->np++;
+    S->vt[S->np] = (uint8_t)!S->curva; S->pts[S->np * 2] = x; S->pts[S->np * 2 + 1] = y; S->np++;
     if (S->nsub) S->sub[S->nsub - 1].n++;
     if (x < S->bx0) S->bx0 = x;
     if (x > S->bx1) S->bx1 = x;
@@ -384,7 +399,7 @@ static void sv_cubic(struct svg *S, fx res, fx x0, fx y0, fx x1, fx y1, fx x2, f
     for (int i = 1; i <= n; i++) {
         fx t = (fx)i * FX1 / n, u = FX1 - t, uu = fxmul(u, u), tt = fxmul(t, t);
         fx b0 = fxmul(uu, u), b1 = 3 * fxmul(uu, t), b2 = 3 * fxmul(u, tt), b3 = fxmul(tt, t);
-        if (i == n) sv_pt(S, x3, y3); else sv_pt(S, fxmul(b0, x0) + fxmul(b1, x1) + fxmul(b2, x2) + fxmul(b3, x3), fxmul(b0, y0) + fxmul(b1, y1) + fxmul(b2, y2) + fxmul(b3, y3));
+        S->curva = i < n; if (i == n) sv_pt(S, x3, y3); else sv_pt(S, fxmul(b0, x0) + fxmul(b1, x1) + fxmul(b2, x2) + fxmul(b3, x3), fxmul(b0, y0) + fxmul(b1, y1) + fxmul(b2, y2) + fxmul(b3, y3));
     }
 }
 static int sv_circ_n(fx r_user, fx res) { fx rpx = fxmul(r_user, res) / FX1; int n = 7 * (int)sv_isqrt((uint64_t)(rpx < 0 ? 0 : rpx)) + 10; return n > 400 ? 400 : n; }
@@ -407,10 +422,10 @@ static void sv_arc(struct svg *S, fx res, fx x1, fx y1, fx rx, fx ry, fx phi, in
     fx mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
     for (int i = 1; i < n; i++) {
         fx sn, cs; sv_sincos(th1 + dth * i / n, &sn, &cs);
-        fx ex = fxmul(rx, cux + cs), ey = fxmul(ry, cuy + sn);
+        fx ex = fxmul(rx, cux + cs), ey = fxmul(ry, cuy + sn); S->curva = 1;
         sv_pt(S, fxmul(cp, ex) - fxmul(sp, ey) + mx, fxmul(sp, ex) + fxmul(cp, ey) + my);
     }
-    sv_pt(S, x2, y2);
+    S->curva = 0; sv_pt(S, x2, y2);
 }
 static void sv_ellipse(struct svg *S, fx res, fx cx, fx cy, fx rx, fx ry)
 {
@@ -492,35 +507,21 @@ static void sv_disc(struct svg *S, int32_t cx, int32_t cy, int32_t r)
     int32_t px = cx + r, py = cy;
     for (int i = 1; i <= n; i++) { fx sn, cs; sv_sincos(FXI(360) * i / n, &sn, &cs); int32_t x = i == n ? cx + r : cx + (int32_t)(((fx)r * cs) / FX1), y = i == n ? cy : cy + (int32_t)(((fx)r * sn) / FX1); sv_edge(S, px, py, x, y); px = x; py = y; }
 }
-static void sv_stroke_edges(struct svg *S, const struct smat *m, fx sw, int cap)
-{
-    fx det = fxmul(m->a, m->d) - fxmul(m->b, m->c); if (det < 0) det = -det;
-    fx sc = fxsqrt(det); int32_t hw = sv_dev(fxmul(sw, sc)) / 2; if (hw < 64) hw = 64;      /* minimo medio pixel de ancho */
-    for (int s = 0; s < S->nsub; s++) {
-        const struct ssub *U = &S->sub[s]; int cnt = U->n + (U->closed ? 1 : 0); if (U->n < 1) continue;
-        int32_t px = 0, py = 0, drew = 0;
-        for (int i = 0; i < cnt; i++) {
-            int idx = U->start + (i % U->n); int32_t x, y; sv_xf(m, S->pts[idx * 2], S->pts[idx * 2 + 1], &x, &y);
-            if (i > 0 && (x != px || y != py)) {
-                int64_t dx = x - px, dy = y - py; int64_t len = (int64_t)sv_isqrt((uint64_t)(dx * dx + dy * dy)); if (len < 1) len = 1;
-                int32_t nx = (int32_t)(dy * hw / len), ny = (int32_t)(-dx * hw / len), ax = px, ay = py, bx = x, by = y;
-                if (cap == 2 && !U->closed) { int32_t ex = (int32_t)(dx * hw / len), ey = (int32_t)(dy * hw / len); if (i == 1) { ax -= ex; ay -= ey; } if (i == cnt - 1) { bx += ex; by += ey; } }
-                sv_edge(S, ax + nx, ay + ny, bx + nx, by + ny); sv_edge(S, bx + nx, by + ny, bx - nx, by - ny); sv_edge(S, bx - nx, by - ny, ax - nx, ay - ny); sv_edge(S, ax - nx, ay - ny, ax + nx, ay + ny);
-                drew = 1;
-            }
-            int interior = U->closed ? 1 : (i > 0 && i < cnt - 1);
-            if (i < U->n && (interior || cap == 1)) sv_disc(S, x, y, hw);
-            px = x; py = y;
-        }
-        if (!drew && cap == 1) sv_disc(S, px, py, hw);
-    }
-}
-struct sgrad { int radial; int ns; struct sstop st[24]; struct smat inv; fx x1, y1, x2, y2, r, len2; };
+struct sgrad { int spread; uint32_t *px; int tw, th; fx pw, ph; int radial; int ns; struct sstop st[24]; struct smat inv; fx x1, y1, x2, y2, r, len2; };
 static uint32_t sv_grad_at(const struct sgrad *G, int px, int py)
 {
     fx X = FXI(px) + FX1 / 2, Y = FXI(py) + FX1 / 2, gx = fxmul(G->inv.a, X) + fxmul(G->inv.c, Y) + G->inv.e, gy = fxmul(G->inv.b, X) + fxmul(G->inv.d, Y) + G->inv.f, t;
+    if (G->px) {                                                    /* SOMA_979: pattern */
+        gx = (gx - G->x1) % G->pw; if (gx < 0) gx += G->pw;
+        gy = (gy - G->y1) % G->ph; if (gy < 0) gy += G->ph;
+        int ix = (int)(gx * G->tw / G->pw), iy = (int)(gy * G->th / G->ph); if (ix >= G->tw) ix = G->tw - 1;
+        if (iy >= G->th) iy = G->th - 1;
+        uint32_t c = G->px[iy * G->tw + ix], a = c >> 24; if (a == 0 || a == 255) return c;
+        uint32_t r = ((c >> 16) & 255) * 255 / a, g = ((c >> 8) & 255) * 255 / a, b = (c & 255) * 255 / a; return a << 24 | (r > 255 ? 255 : r) << 16 | (g > 255 ? 255 : g) << 8 | (b > 255 ? 255 : b);
+    }
     if (G->radial) { fx dx = gx - G->x1, dy = gy - G->y1; t = G->r > 0 ? fxdiv(fxsqrt(fxmul(dx, dx) + fxmul(dy, dy)), G->r) : FX1; }
     else t = G->len2 > 0 ? fxdiv(fxmul(gx - G->x1, G->x2 - G->x1) + fxmul(gy - G->y1, G->y2 - G->y1), G->len2) : FX1;
+    if (G->spread) { fx u = t % (2 * FX1); if (u < 0) u += 2 * FX1; if (G->spread == 1) t = u % FX1; else t = u > FX1 ? 2 * FX1 - u : u; }
     if (t > 2 * FX1) t = 2 * FX1;
     if (t <= G->st[0].off) return G->st[0].argb;
     for (int i = 1; i < G->ns; i++) {
@@ -569,6 +570,8 @@ static int sv_grad_prep(struct svg *S, int g, const struct smat *ctm, struct sgr
     if (!user) { struct smat b = { bw, 0, 0, bh, S->bx0, S->by0 }; m = sm_mul(m, b); }
     const char *gt = sv_attr(S, geo, "gradientTransform"); if (!gt) gt = sv_attr(S, g, "gradientTransform");
     if (gt) m = sm_mul(m, sv_transform(gt, (int)sv_strlen(gt)));
+    const char *sp = sv_attr(S, geo, "spreadMethod"); if (!sp) sp = sv_attr(S, g, "spreadMethod");
+    G->spread = sp && sv_eq(sp, "repeat") ? 1 : sp && sv_eq(sp, "reflect") ? 2 : 0;
     if (!sm_inv(m, &G->inv)) return -1;
     return 1;
 }
@@ -584,8 +587,8 @@ static void sv_raster(struct svg *S, int evenodd, const struct spaint *P, const 
     int n = S->ne; if (!n || S->fail) { S->ne = 0; return; }
     sv_sort_edges(S->ed, n);
     int32_t ymin = S->ed[0].y0, ymax = ymin; for (int i = 0; i < n; i++) if (S->ed[i].y1 > ymax) ymax = S->ed[i].y1;
-    int r0 = ymin >> 8, r1 = (ymax + 255) >> 8; if (r0 < 0) r0 = 0;
-    if (r1 > S->H) r1 = S->H;
+    int r0 = ymin >> 8, r1 = (ymax + 255) >> 8; if (r0 < S->cy0) r0 = S->cy0;
+    if (r1 > S->cy1) r1 = S->cy1;
     int SSN = S->H <= 600 ? 8 : 4, W = S->W;
     int *act = (int *)kmalloc((size_t)n * sizeof(int)); struct sxing *xs = (struct sxing *)kmalloc((size_t)(n + 1) * sizeof(struct sxing));
     if (!act || !xs) { if (act) kfree(act); if (xs) kfree(xs); S->fail = 1; S->ne = 0; return; }
@@ -626,7 +629,7 @@ static void sv_raster(struct svg *S, int evenodd, const struct spaint *P, const 
             run += S->diff[x]; S->diff[x] = 0;
             if (x >= W) break;
             int cov = (S->part[x] + run) / SSN; S->part[x] = 0;
-            if (cov <= 0) continue;
+            if (cov <= 0 || x < S->cx0 || x >= S->cx1) continue;
             if (cov > 256) cov = 256;
             uint32_t a = base_a, r = cr, g = cg, b = cb;
             if (G) { uint32_t c = sv_grad_at(G, x, row); a = (uint32_t)((c >> 24) * opacity / FX1); r = (c >> 16) & 255; g = (c >> 8) & 255; b = c & 255; }
@@ -639,100 +642,18 @@ static void sv_raster(struct svg *S, int evenodd, const struct spaint *P, const 
     for (int x = 0; x <= W; x++) { S->diff[x] = 0; S->part[x] = 0; }
     kfree(act); kfree(xs); S->ne = 0;
 }
-static void sv_shape_paint(struct svg *S, const struct smat *m, const struct sstyle *st)
-{
-    if (st->hidden || S->np < 1) return;
-    for (int pass = 0; pass < 2 && !S->fail; pass++) {
-        const struct spaint *P = pass ? &st->stroke : &st->fill; if (!P->kind) continue;
-        if (pass && st->sw <= 0) continue;
-        fx op = fxmul(st->opacity, pass ? st->stroke_op : st->fill_op); if (op <= 0) continue;
-        struct sgrad G; const struct sgrad *gp = 0; struct spaint solid = *P;
-        if (P->kind == 2) { int r = sv_grad_prep(S, P->node, m, &G, st->color); if (r <= 0) continue; if (G.ns == 1) { solid.kind = 1; solid.rgb = G.st[0].argb & 0xFFFFFF; solid.alpha = (int)(G.st[0].argb >> 24); } else gp = &G; }
-        S->ne = 0;
-        if (pass) sv_stroke_edges(S, m, st->sw, st->cap); else sv_fill_edges(S, m);
-        sv_raster(S, pass ? 0 : st->evenodd, &solid, gp, op);
-    }
-}
-static fx sv_res(const struct smat *m) { fx det = fxmul(m->a, m->d) - fxmul(m->b, m->c); if (det < 0) det = -det; return fxsqrt(det); }
-static void sv_draw(struct svg *S, int n, struct smat m, struct sstyle st, int depth, fx vw, fx vh);
-static void sv_children(struct svg *S, int n, struct smat m, const struct sstyle *st, int depth, fx vw, fx vh)
-{
-    for (int c = S->nd[n].first; c >= 0 && !S->fail; c = S->nd[c].next) sv_draw(S, c, m, *st, depth + 1, vw, vh);
-}
-static void sv_draw(struct svg *S, int n, struct smat m, struct sstyle st, int depth, fx vw, fx vh)
-{
-    const char *nm = S->nd[n].name, *v; int vl;
-    if (depth > 24 || ++S->nodes_drawn > 200000) return;
-    if (sv_eq(nm, "defs") || sv_eq(nm, "symbol") || sv_eq(nm, "clipPath") || sv_eq(nm, "mask") || sv_eq(nm, "linearGradient") || sv_eq(nm, "radialGradient") || sv_eq(nm, "style") ||
-        sv_eq(nm, "title") || sv_eq(nm, "desc") || sv_eq(nm, "metadata") || sv_eq(nm, "pattern") || sv_eq(nm, "filter") || sv_eq(nm, "marker") || sv_eq(nm, "script") || sv_eq(nm, "text") ||
-        sv_eq(nm, "foreignObject") || sv_eq(nm, "image")) return;
-    if (sv_prop(S, n, "display", &v, &vl) && sv_eqn(v, vl, "none")) return;
-    if (sv_prop(S, n, "visibility", &v, &vl)) st.hidden = sv_eqn(v, vl, "hidden") || sv_eqn(v, vl, "collapse");
-    if (sv_prop(S, n, "color", &v, &vl)) { uint32_t rgb; int a, rl; const char *ref; if (sv_color(v, vl, &rgb, &a, &ref, &rl) == 1) st.color = rgb; }
-    sv_paint(S, n, "fill", &st.fill, st.color); sv_paint(S, n, "stroke", &st.stroke, st.color);
-    st.fill_op = sv_opac(S, n, "fill-opacity", st.fill_op); st.stroke_op = sv_opac(S, n, "stroke-opacity", st.stroke_op);
-    st.opacity = fxmul(st.opacity, sv_opac(S, n, "opacity", FX1));
-    st.sw = sv_alen(S, n, "stroke-width", (vw + vh) / 2, st.sw);
-    if (sv_prop(S, n, "stroke-linecap", &v, &vl)) st.cap = sv_eqn(v, vl, "round") ? 1 : sv_eqn(v, vl, "square") ? 2 : 0;
-    if (sv_prop(S, n, "fill-rule", &v, &vl)) st.evenodd = sv_eqn(v, vl, "evenodd");
-    if (sv_prop(S, n, "transform", &v, &vl)) m = sm_mul(m, sv_transform(v, vl));
-    if (st.opacity <= 0) return;
-    fx res = sv_res(&m);
-    if (sv_eq(nm, "g") || sv_eq(nm, "a") || sv_eq(nm, "switch")) { sv_children(S, n, m, &st, depth, vw, vh); return; }
-    if (sv_eq(nm, "svg")) {                                       /* svg anidado: posicion y viewBox propios */
-        struct smat t = { FX1, 0, 0, FX1, sv_alen(S, n, "x", vw, 0), sv_alen(S, n, "y", vh, 0) }; m = sm_mul(m, t);
-        const char *vb = sv_attr(S, n, "viewBox"); fx w = sv_alen(S, n, "width", vw, vw), h = sv_alen(S, n, "height", vh, vh);
-        if (vb) { const char *p = vb, *e = vb + sv_strlen(vb); int o1, o2, o3, o4; fx bx = sv_num(&p, e, &o1), by = sv_num(&p, e, &o2), bw = sv_num(&p, e, &o3), bh = sv_num(&p, e, &o4);
-            if (o1 && o2 && o3 && o4 && bw > 0 && bh > 0) { fx sx = fxdiv(w, bw), sy = fxdiv(h, bh), s = sx < sy ? sx : sy; struct smat t2 = { s, 0, 0, s, (w - fxmul(bw, s)) / 2 - fxmul(bx, s), (h - fxmul(bh, s)) / 2 - fxmul(by, s) }; m = sm_mul(m, t2); w = bw; h = bh; } }
-        sv_children(S, n, m, &st, depth, w, h); return;
-    }
-    if (sv_eq(nm, "use")) {
-        const char *h = sv_attr(S, n, "href"); if (!h || *h != '#') return;
-        int t = sv_find_id(S, h + 1, (int)sv_strlen(h + 1)); if (t < 0 || t == n) return;
-        struct smat tr = { FX1, 0, 0, FX1, sv_alen(S, n, "x", vw, 0), sv_alen(S, n, "y", vh, 0) }; m = sm_mul(m, tr);
-        if (sv_eq(S->nd[t].name, "symbol") || sv_eq(S->nd[t].name, "svg")) {
-            const char *vb = sv_attr(S, t, "viewBox"); fx w = sv_alen(S, n, "width", vw, -1), hh = sv_alen(S, n, "height", vh, -1);
-            if (vb) { const char *p = vb, *e = vb + sv_strlen(vb); int o1, o2, o3, o4; fx bx = sv_num(&p, e, &o1), by = sv_num(&p, e, &o2), bw = sv_num(&p, e, &o3), bh = sv_num(&p, e, &o4);
-                if (o1 && o2 && o3 && o4 && bw > 0 && bh > 0) { if (w < 0) w = bw; if (hh < 0) hh = bh; fx sx = fxdiv(w, bw), sy = fxdiv(hh, bh), s = sx < sy ? sx : sy; struct smat t2 = { s, 0, 0, s, (w - fxmul(bw, s)) / 2 - fxmul(bx, s), (hh - fxmul(bh, s)) / 2 - fxmul(by, s) }; m = sm_mul(m, t2); } }
-            sv_children(S, t, m, &st, depth, vw, vh);
-        } else sv_draw(S, t, m, st, depth + 1, vw, vh);
-        return;
-    }
-    sv_begin(S);
-    if (sv_eq(nm, "path")) { const char *d = sv_attr(S, n, "d"); if (!d) { if (sv_prop(S, n, "d", &v, &vl)) d = 0; } if (d) sv_path(S, res, d); }
-    else if (sv_eq(nm, "rect")) {
-        fx x = sv_alen(S, n, "x", vw, 0), y = sv_alen(S, n, "y", vh, 0), w = sv_alen(S, n, "width", vw, 0), h = sv_alen(S, n, "height", vh, 0), rx = sv_alen(S, n, "rx", vw, -1), ry = sv_alen(S, n, "ry", vh, -1);
-        if (w <= 0 || h <= 0) return;
-        if (rx < 0 && ry < 0) rx = ry = 0; else if (rx < 0) rx = ry; else if (ry < 0) ry = rx;
-        if (rx > w / 2) rx = w / 2;
-        if (ry > h / 2) ry = h / 2;
-        if (rx <= 0 || ry <= 0) { sv_move(S, x, y); sv_pt(S, x + w, y); sv_pt(S, x + w, y + h); sv_pt(S, x, y + h); }
-        else { sv_move(S, x + rx, y); sv_pt(S, x + w - rx, y); sv_arc(S, res, x + w - rx, y, rx, ry, 0, 0, 1, x + w, y + ry); sv_pt(S, x + w, y + h - ry); sv_arc(S, res, x + w, y + h - ry, rx, ry, 0, 0, 1, x + w - rx, y + h);
-               sv_pt(S, x + rx, y + h); sv_arc(S, res, x + rx, y + h, rx, ry, 0, 0, 1, x, y + h - ry); sv_pt(S, x, y + ry); sv_arc(S, res, x, y + ry, rx, ry, 0, 0, 1, x + rx, y); }
-        if (S->nsub) S->sub[S->nsub - 1].closed = 1;
-    }
-    else if (sv_eq(nm, "circle")) { fx r = sv_alen(S, n, "r", (vw + vh) / 2, 0); sv_ellipse(S, res, sv_alen(S, n, "cx", vw, 0), sv_alen(S, n, "cy", vh, 0), r, r); }
-    else if (sv_eq(nm, "ellipse")) sv_ellipse(S, res, sv_alen(S, n, "cx", vw, 0), sv_alen(S, n, "cy", vh, 0), sv_alen(S, n, "rx", vw, 0), sv_alen(S, n, "ry", vh, 0));
-    else if (sv_eq(nm, "line")) { sv_move(S, sv_alen(S, n, "x1", vw, 0), sv_alen(S, n, "y1", vh, 0)); sv_pt(S, sv_alen(S, n, "x2", vw, 0), sv_alen(S, n, "y2", vh, 0)); st.fill.kind = 0; }
-    else if (sv_eq(nm, "polyline") || sv_eq(nm, "polygon")) {
-        const char *p = sv_attr(S, n, "points"); if (!p) return;
-        const char *e = p + sv_strlen(p); int first = 1;
-        for (;;) { int o1, o2; fx x = sv_num(&p, e, &o1), y = sv_num(&p, e, &o2); if (!o1 || !o2) break; if (first) { sv_move(S, x, y); first = 0; } else sv_pt(S, x, y); if (S->fail) break; }
-        if (nm[4] == 'g' && S->nsub) S->sub[S->nsub - 1].closed = 1;
-    }
-    else { sv_children(S, n, m, &st, depth, vw, vh); return; }      /* elemento desconocido: se tratan sus hijos */
-    sv_shape_paint(S, &m, &st);
-}
+#include "web_svg2.inc"   /* SOMA_979_SVG: recorrer y pintar */
+#include "web_svgd.inc"   /* SOMA_979_SVG: el <svg> de una pagina */
 
 static int svg_render(const uint8_t *d, uint32_t n, struct wimg *o, int dw, int dh, uint32_t color)
 {
     if (n < 10 || n > (8u << 20)) return -1;
     struct svg *S = (struct svg *)kmalloc(sizeof *S); if (!S) return -1;
-    memset(S, 0, sizeof *S);
+    memset(S, 0, sizeof *S); S->hit_de = -1;
     int rc = -1; uint32_t lt = 0, eq = 0;
     for (uint32_t i = 0; i < n; i++) { if (d[i] == '<') lt++; else if (d[i] == '=') eq++; }
-    S->ncap = (int)lt + 2; S->acap = (int)eq + (int)lt + 8;
-    if (S->ncap > 300000 || S->acap > 2000000) goto out;
+    S->ncap = (int)lt * 2 + 4; S->acap = (int)eq + (int)lt + 8;
+    if (S->ncap > 600000 || S->acap > 2000000) goto out;
     S->buf = (char *)kmalloc(n + 2); S->nd = (struct snode *)kmalloc((size_t)S->ncap * sizeof(struct snode)); S->at = (struct sattr *)kmalloc((size_t)S->acap * sizeof(struct sattr));
     if (!S->buf || !S->nd || !S->at) goto out;
     memcpy(S->buf, d, n); S->buf[n] = 0; S->buf[n + 1] = 0;
@@ -772,16 +693,7 @@ static int svg_render(const uint8_t *d, uint32_t n, struct wimg *o, int dw, int 
     else { fx s = (par && sv_strstr(par, "slice")) ? (sx > sy ? sx : sy) : (sx < sy ? sx : sy); fx ax = 2, ay = 2;        /* cuartos: 0 min, 2 mid, 4 max */
         if (par) { if (sv_strstr(par, "xMin") || sv_strstr(par, "xmin")) ax = 0; else if (sv_strstr(par, "xMax") || sv_strstr(par, "xmax")) ax = 4; if (sv_strstr(par, "YMin") || sv_strstr(par, "ymin")) ay = 0; else if (sv_strstr(par, "YMax") || sv_strstr(par, "ymax")) ay = 4; }
         m.a = s; m.b = 0; m.c = 0; m.d = s; m.e = (FXI(W) - fxmul(bw, s)) * ax / 4 - fxmul(bx, s); m.f = (FXI(H) - fxmul(bh, s)) * ay / 4 - fxmul(by, s); }
-    struct sstyle st; memset(&st, 0, sizeof st);
-    st.fill.kind = 1; st.fill.rgb = 0; st.fill.alpha = 255; st.fill_op = st.stroke_op = st.opacity = FX1; st.sw = FX1; st.color = color & 0xFFFFFF;
-    /* el propio <svg>: sus propiedades heredables y luego los hijos */
-    { const char *v; int vl;
-      if (sv_prop(S, root, "color", &v, &vl)) { uint32_t rgb; int al, rl; const char *ref; if (sv_color(v, vl, &rgb, &al, &ref, &rl) == 1) st.color = rgb; }
-      sv_paint(S, root, "fill", &st.fill, st.color); sv_paint(S, root, "stroke", &st.stroke, st.color);
-      st.fill_op = sv_opac(S, root, "fill-opacity", FX1); st.stroke_op = sv_opac(S, root, "stroke-opacity", FX1); st.opacity = sv_opac(S, root, "opacity", FX1);
-      st.sw = sv_alen(S, root, "stroke-width", (bw + bh) / 2, FX1);
-      if (sv_prop(S, root, "stroke-linecap", &v, &vl)) st.cap = sv_eqn(v, vl, "round") ? 1 : sv_eqn(v, vl, "square") ? 2 : 0;
-      if (sv_prop(S, root, "fill-rule", &v, &vl)) st.evenodd = sv_eqn(v, vl, "evenodd"); }
+    struct sstyle st; S->cx1 = W; S->cy1 = H; sv_raiz(S, root, color, bw, bh, &st);
     sv_children(S, root, m, &st, 0, bw, bh);
     if (S->fail && wi_oom) goto out;
     for (size_t i = 0; i < (size_t)W * H; i++) {                  /* quitar la premultiplicacion */
@@ -790,16 +702,6 @@ static int svg_render(const uint8_t *d, uint32_t n, struct wimg *o, int dw, int 
     }
     o->px = S->px; S->px = 0; o->w = W; o->h = H; o->nw = natw; o->nh = nath; rc = 0;
 out:
-    if (S->px) kfree(S->px);
-    if (S->part) kfree(S->part);
-    if (S->diff) kfree(S->diff);
-    if (S->ed) kfree(S->ed);
-    if (S->pts) kfree(S->pts);
-    if (S->sub) kfree(S->sub);
-    if (S->rules) kfree(S->rules);
-    if (S->nd) kfree(S->nd);
-    if (S->at) kfree(S->at);
-    if (S->buf) kfree(S->buf);
-    kfree(S);
+    sv_suelta(S);
     return rc;
 }

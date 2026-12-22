@@ -1547,106 +1547,6 @@ static void lazy_promote(struct wpage *p, struct wnode *n)
         if (v && *v && srcset_pick(v, pick, sizeof pick) && !ext_unsupported(pick)) { wd_set_attr(p->doc, n, "src", wa_strdup(&p->doc->ar, pick)); return; }
     }
 }
-/* SOMA_PARCHE_028_UI: <svg> en linea (iconos y logotipos). El motor no dibuja vectores: se guarda el marcado de cada
- * <svg> visible y la pasarela lo rasteriza; el elemento se maqueta como una imagen con la clave "soma-svg:<hash>". */
-/* SOMA_188: SVG en linea con el CSS de la pagina. fill/stroke/stroke-width de CSS (heredados, con currentColor) se
- * vuelcan como atributos de cada elemento; los elementos con display:none no se copian. */
-static int svg_css_overrides(const struct wnode *n, const char *an)
-{
-    const struct wstyle *s = n->st; if (!s) return 0;
-    return (wu_streq(an, "fill") && s->svg_fill) || (wu_streq(an, "stroke") && s->svg_stroke) || (wu_streq(an, "stroke-width") && s->svg_sw);
-}
-static void svg_color_attr(struct wb *b, const char *nm, uint32_t v, const struct wnode *n)
-{
-    char t[16]; wb_addc(b, ' '); wb_add(b, nm); wb_add(b, "=\"");
-    if (v == 1) wb_add(b, "none");
-    else { uint32_t c = v == 2 ? (n->st->color & 0xFFFFFF) : (v & 0xFFFFFF); static const char hx[] = "0123456789abcdef"; t[0] = '#'; for (int i = 0; i < 6; i++) t[1 + i] = hx[(c >> (20 - 4 * i)) & 15]; t[7] = 0; wb_add(b, t); }
-    wb_addc(b, '"');
-}
-/* valor de atributo escapado; SOMA_347: con var(--x) resueltas con las variables del elemento */
-static void svg_attr_val(struct wb *b, const struct wnode *n, const char *v)
-{
-    char t[256]; if (!v) v = "";
-    if (n && n->st && wc_subst_vars(n->st->vars, v, t, sizeof t)) v = t;
-    for (const char *s = v; *s; s++) { if (*s == '"') wb_add(b, "&quot;"); else if (*s == '&') wb_add(b, "&amp;"); else if (*s == '<') wb_add(b, "&lt;"); else wb_addc(b, *s); }
-}
-static void svg_paint_attrs(struct wb *b, const struct wnode *n, int root)
-{
-    const struct wstyle *s = n->st; (void)root; if (!s) return;
-    if (s->svg_fill) svg_color_attr(b, "fill", s->svg_fill, n);
-    if (s->svg_stroke) svg_color_attr(b, "stroke", s->svg_stroke, n);
-    if (s->svg_sw) { char t[24]; int k = wu_itoa(s->svg_sw / 100, t); if (s->svg_sw % 100) { t[k++] = '.'; t[k++] = (char)('0' + (s->svg_sw % 100) / 10); t[k++] = (char)('0' + s->svg_sw % 10); } t[k] = 0; wb_add(b, " stroke-width=\""); wb_add(b, t); wb_addc(b, '"'); }
-}
-static void svg_ser_kids(struct wb *b, const struct wnode *n, int depth)
-{
-    if (depth > 40) return;
-    for (const struct wnode *c = n->first; c; c = c->next) {
-        if (c->type == WN_TEXT) { for (uint32_t i = 0; i < c->tlen; i++) { char ch = c->name[i]; if (ch == '<') wb_add(b, "&lt;"); else if (ch == '&') wb_add(b, "&amp;"); else wb_addc(b, ch); } continue; }
-        if (c->type != WN_ELEM || !c->name) continue;
-        if (c->st && c->st->display == D_NONE) continue;
-        wb_addc(b, '<'); wb_add(b, c->name);
-        for (const struct wattr *a = c->attrs; a; a = a->next) {
-            if (svg_css_overrides(c, a->name) || wu_streq(a->name, "class")) continue;
-            wb_addc(b, ' '); wb_add(b, a->name); wb_add(b, "=\""); svg_attr_val(b, c, a->val); wb_addc(b, '"');
-        }
-        svg_paint_attrs(b, c, 0);
-        wb_addc(b, '>'); svg_ser_kids(b, c, depth + 1); wb_add(b, "</"); wb_add(b, c->name); wb_addc(b, '>');
-    }
-}
-static void prep_svg(struct wpage *p)
-{
-    /* SOMA_180: ya no hace falta la pasarela: lo dibuja el rasterizador propio (web_svg.inc) */
-    if (fmt180_off() && !(wn_gateway_caps() & WN_GW_SVG)) return;
-    struct wnode *n = p->doc->root;
-    while (n) {
-        int skip = 0;
-        if (n->type == WN_ELEM && n->tag == WT_SVG) {
-            skip = 1;
-            if (n->st && n->st->display != D_NONE) {
-                struct wb b = {0}; uint32_t col = n->st->color & 0xFFFFFF;
-                wb_add(&b, "<svg");
-                for (struct wattr *a = n->attrs; a; a = a->next) {
-                    if (wu_streq(a->name, "data-soma-svg") || wu_streq(a->name, "class") || wu_streq(a->name, "id") || wu_starts(a->name, "aria-") || wu_starts(a->name, "data-")) continue;
-                    if (svg_css_overrides(n, a->name)) continue;   /* SOMA_188: el CSS manda sobre el atributo */
-                    wb_addc(&b, ' '); wb_add(&b, a->name); wb_add(&b, "=\""); svg_attr_val(&b, n, a->val); wb_addc(&b, '"');
-                }
-                svg_paint_attrs(&b, n, 1); wb_addc(&b, '>'); svg_ser_kids(&b, n, 0);
-                {   /* SOMA_180: <use href="#id"> que apunta a un simbolo de OTRO <svg> de la pagina (hojas de iconos): se copia dentro */
-                    int added = 0;
-                    for (struct wnode *u = n->first; u && added < 8; ) {
-                        if (u->type == WN_ELEM && u->name && wu_streq(u->name, "use")) {
-                            const char *h = wd_attr(u, "href"); if (!h) h = wd_attr(u, "xlink:href");
-                            if (h && h[0] == '#' && h[1] && !wd_by_id(n, h + 1)) { struct wnode *t = wd_by_id(p->doc->root, h + 1); if (t && t != n) { wb_add(&b, "<defs>"); wd_outer_html(t, &b, 0); wb_add(&b, "</defs>"); added++; } }
-                        }
-                        if (u->first) { u = u->first; continue; }
-                        while (u && u != n && !u->next) u = u->parent;
-                        if (!u || u == n) break;
-                        u = u->next;
-                    }
-                }
-                wb_add(&b, "</svg>");
-                if (!b.err && b.p && b.len > 24 && b.len <= WP_SVG_MAX_BYTES) {
-                    uint32_t h = wu_hash(b.p, b.len) ^ (col * 2654435761u); if (!h) h = 1;
-                    static const char hx[] = "0123456789abcdef"; char key[24]; uint32_t k = wu_copy(key, "soma-svg:", sizeof key);
-                    for (int sh = 28; sh >= 0; sh -= 4) key[k++] = hx[(h >> sh) & 15];
-                    key[k] = 0;
-                    const char *cur = wd_attr(n, "data-soma-svg");
-                    if (!cur || !wu_streq(cur, key)) {
-                        int found = 0; for (int i = 0; i < p->nsvg; i++) if (p->svgs[i].hash == h) { found = 1; break; }
-                        if (!found && p->nsvg < WP_MAX_SVG) {
-                            if (!p->svgs) { p->svgs = (struct wp_svg *)kmalloc(WP_MAX_SVG * sizeof(struct wp_svg)); if (p->svgs) memset(p->svgs, 0, WP_MAX_SVG * sizeof(struct wp_svg)); }
-                            if (p->svgs) { struct wp_svg *sv = &p->svgs[p->nsvg++]; sv->hash = h; sv->markup = b.p; sv->len = b.len; sv->color = col; b.p = 0; found = 1; }
-                        }
-                        if (found) wd_set_attr(p->doc, n, "data-soma-svg", wa_strdup(&p->doc->ar, key));
-                    }
-                }
-                wb_free(&b);
-            }
-        }
-        if (skip) { struct wnode *q = n; n = 0; while (q) { if (q->next) { n = q->next; break; } struct wnode *pp = q->parent; if (wd_is_shadow_root(pp)) { if (pp->parent->first) { n = pp->parent->first; break; } q = pp->parent; continue; } q = pp; } continue; }
-        n = wd_walk_next(n, 0);
-    }
-}
 static void set_src_once(struct wpage *p, struct wnode *n, const char *v)
 {
     const char *cur = wd_attr(n, "src"); if (cur && wu_streq(cur, v)) return;
@@ -1715,7 +1615,6 @@ static void relayout_x(struct wpage *p, int allow_net, int cajas)
 #if SOMA_WEB_PERF_LOG
     uint64_t tb = now_ms();
 #endif
-    prep_svg(p);                 /* necesita el estilo calculado (color actual) */
     struct wlay *nl = wl_new(p->doc, p->css, img_cb, p);
     if (!nl) { p->lay_busy = 0; return; }
     nl->ar.limit = web_big_mem() ? (48u << 20) : (14u << 20); if (p->lay) { nl->fecha_n = p->lay->fecha_n; memcpy(nl->fecha, p->lay->fecha, sizeof nl->fecha); nl->fecha_parte = p->lay->fecha_parte; nl->pop = p->lay->pop; }   /* SOMA_972 */
@@ -2284,6 +2183,7 @@ static void host_layout_rect(void *ud, struct wnode *n, int *x, int *y, int *w, 
     struct wpage *p = (struct wpage *)ud; *x = *y = *w = *h = 0; ensure_layout(p);
     if (p->lay) wl_node_rect(p->lay, n, x, y, w, h);
 }
+static int host_svg(void *ud, struct wnode *n, int que, int64_t a, int64_t b, int64_t *r) { struct wpage *p = (struct wpage *)ud; ensure_layout(p); return p->lay ? wl_svg(p->lay, n, que, a, b, r) : 0; }   /* SOMA_979 */
 static int host_caja(void *ud, struct wnode *n, struct wlcaja *c) { struct wpage *p = (struct wpage *)ud; ensure_layout(p); return p->lay ? wl_caja(p->lay, n, p->sx, p->sy, c) : 0; }   /* SOMA_962_VISTA */
 static struct wnode *host_bajo(void *ud, int x, int y) { struct wpage *p = (struct wpage *)ud; ensure_layout(p); return p->lay ? wl_hit(p->lay, x + p->sx, y + p->sy, 0, 0) : 0; }   /* SOMA_963 */
 #define CLIP_MAX_WEB (156u * 1024u)
@@ -2387,7 +2287,7 @@ static void host_init(struct wpage *p)
     h->focus = host_focus; h->load_script = host_load_script; h->history = host_history; h->alert = host_alert; h->get_cookie = host_get_cookie; h->set_cookie = host_set_cookie;
     h->storage = host_storage; h->layout_rect = host_layout_rect; h->viewport = host_viewport; h->scroll_to = host_scroll_to; h->computed = host_computed;
     h->img_src = host_img_src; h->img_info = host_img_info;   /* SOMA_346 */
-    h->url = p->url; h->ua = WP_UA; h->red = host_red; h->caja = host_caja; h->cuadro = host_cuadro; h->medios = host_medios; h->bajo = host_bajo; h->sel = host_sel; h->copia = host_copia; h->captura = host_captura; h->anima = host_anima; h->animas = host_animas;
+    h->url = p->url; h->ua = WP_UA; h->red = host_red; h->caja = host_caja; h->svg = host_svg; h->cuadro = host_cuadro; h->medios = host_medios; h->bajo = host_bajo; h->sel = host_sel; h->copia = host_copia; h->captura = host_captura; h->anima = host_anima; h->animas = host_animas;
 }
 
 /* ------------------------------------------------------------ documento */

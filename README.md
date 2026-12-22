@@ -973,6 +973,7 @@ al pulsar en un campo y escribir ya no se pierde la primera letra, y los campos 
 las webs muestran los emoji en color (3720, con familias, banderas y tonos de piel) y miles de símbolos que antes salían como «?» (976); ver `docs/PARCHE_976_EMOJI.md`.  <!-- SOMA_976_EMOJI -->
 las webs disponen de `crypto.subtle` entero, contrastado con OpenSSL: lo piden los inicios de sesión modernos, los gestores de contraseñas y los chats cifrados (977); ver `docs/PARCHE_977_CRIPTO.md`.  <!-- SOMA_977_CRIPTO -->
 el orden de las capas (`z-index`), los `<dialog>` y los popover se comportan como en Chrome (978); ver `docs/PARCHE_978_ORDEN.md`.  <!-- SOMA_978_ORDEN -->
+los dibujos SVG de las webs llevan texto, rayas, recortes, flechas e imágenes; se pueden pulsar y los scripts los miden, así que funcionan ApexCharts, Plotly, D3, Mermaid o Leaflet (979); ver `docs/PARCHE_979_SVG.md`.  <!-- SOMA_979_SVG -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

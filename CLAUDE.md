@@ -589,6 +589,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **978** el orden de pintado lo decide `web_orden.inc` (contextos de apilamiento); `pinta_capas` y `mira_capas` recorren la
   misma lista, una para pintar y otra para el clic. Lo que tenga que salir por encima de toda la página va en `d->sup`
   (`wd_encima`), nunca con un z-index grande. Si algo puede recibir clic o foco se pregunta a `wl_inerte`  <!-- SOMA_978_ORDEN
+- **979** un `<svg>` de la página se dibuja desde sus nodos (`web_svgdom.inc`), no desde un texto. El dibujante
+  (`web_svg2.inc`) no sabe de páginas: todo lo que necesita se lo da `svg_ganchos`. Pintar, buscar qué hay en un punto y medir
+  usan el mismo recorrido (`S->modo`)  <!-- SOMA_979_SVG -->
   -->
 - **964** lo que cambia con el tiempo lo lleva `web_anim.inc` (reloj, tramos y avisos) y lo mezcla `web_mueve.inc` (grupos
   `AG_*`). Una propiedad CSS nueva que se pueda animar se añade en `ag_de`, `wc_mezcla` y `wc_difiere`.  <!--

@@ -74,6 +74,7 @@ static const char web_ua_css[] =
     "[popover]:not(:popover-open){display:none}\n"
     "dialog{position:absolute;left:0;right:0;width:fit-content;height:fit-content;margin:auto;border:3px solid;padding:1em;background:#fff;color:#000}dialog:not([open]){display:none}\n"   /* SOMA_978 */
     "dialog:modal{position:fixed;top:0;bottom:0;overflow:auto;max-width:calc(100% - 2em - 6px);max-height:calc(100% - 2em - 6px)}\n"
+    "svg:not(:root),foreignObject{overflow:hidden}\n"   /* SOMA_979 */
     ":focus-visible{outline:2px solid #101010}dialog:focus-visible{outline:none}\n"
     "[inert]{user-select:none}\n"   /* SOMA_188 */
 ;

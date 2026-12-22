@@ -192,7 +192,7 @@ static int an_paso(struct wpage *p, uint64_t ahora)
         }
     }
     p->an_vivas = vivas != 0;
-    if (svg && !p->need_style) prep_svg(p);
+    (void)svg;
     if (p->need_style) { }                                            /* la maquetacion entera, en wp_tick */
     else if (p->an_maq) { uint64_t t0 = now_ms(); relayout_cajas(p); p->an_maq_ms = (uint32_t)(now_ms() - t0); }
     else if (p->an_pinta) { p->anim_tick++; }

@@ -16,6 +16,7 @@ const char *wc_get_inline(struct wnode *n, const char *prop, char *out, uint32_t
 #include "web_js_edita.h"   /* SOMA_969 */
 #include "web_js_raton.h"   /* SOMA_970 */
 #include "web_js_cripto.h"   /* SOMA_977 */
+#include "web_js_svg.h"   /* SOMA_979 */
 #include "web_js_formas.h"   /* SOMA_972 */
 #include "web_js_apis.h"    /* SOMA_971 */
 #include "web_js_anima.h"   /* SOMA_964 */
@@ -80,10 +81,12 @@ static jobj *proto_extra(struct jrt *rt, const struct wnode *n)
         { "a", "SVGAElement" }, { "path", "SVGPathElement" }, { "g", "SVGGElement" }, { "circle", "SVGCircleElement" }, { "rect", "SVGRectElement" },
         { "text", "SVGTextElement" }, { "image", "SVGImageElement" }, { "line", "SVGLineElement" }, { "polygon", "SVGPolygonElement" },
         { "polyline", "SVGPolylineElement" }, { "ellipse", "SVGEllipseElement" }, { "use", "SVGUseElement" }, { "symbol", "SVGSymbolElement" },
-        { "tspan", "SVGTSpanElement" }, { "foreignobject", "SVGForeignObjectElement" }, { "switch", "SVGSwitchElement" }, { 0, 0 } };
+        { "tspan", "SVGTSpanElement" }, { "foreignobject", "SVGForeignObjectElement" }, { "switch", "SVGSwitchElement" }, { "defs", "SVGDefsElement" }, { "lineargradient", "SVGLinearGradientElement" }, { "radialgradient", "SVGRadialGradientElement" }, { "stop", "SVGStopElement" }, { "clippath", "SVGClipPathElement" }, { "mask", "SVGMaskElement" }, { "pattern", "SVGPatternElement" }, { "marker", "SVGMarkerElement" },   /* SOMA_979 */
+        { "title", "SVGTitleElement" }, { "desc", "SVGDescElement" }, { "style", "SVGStyleElement" }, { "script", "SVGScriptElement" }, { "metadata", "SVGMetadataElement" }, { "filter", "SVGFilterElement" }, { "textpath", "SVGTextPathElement" }, { 0, 0 } };
     if (n->type != WN_ELEM || !n->name) return 0;
+    if (n->tag == WT_SVG) { jobj *o = proto_global(rt, "SVGSVGElement"); if (o) return o; }   /* SOMA_979 */
     if (n->tag != WT_SVG && svg_ns(n)) {
-        for (int i = 0; SVG[i][0]; i++) if (wu_streq(n->name, SVG[i][0])) { jobj *o = proto_global(rt, SVG[i][1]); if (o) return o; break; }
+        for (int i = 0; SVG[i][0]; i++) if (wu_strieq(n->name, SVG[i][0])) { jobj *o = proto_global(rt, SVG[i][1]); if (o) return o; break; }
         jobj *o = proto_global(rt, "SVGGraphicsElement"); return o ? o : proto_global(rt, "SVGElement");
     }
     if (n->tag < WT_COUNT && DOM(rt)->p_tag[n->tag]) return 0;
@@ -807,7 +810,7 @@ static jv doc_collect(struct jrt *rt, int kind)
     jv v = nodelist_free(rt, buf, c); v.u.o->proto = DOM(rt)->p_coleccion; return v;
 }
 /* SOMA_188: elemento del espacio de nombres SVG (<svg> o dentro, salvo <foreignObject>) */
-static int svg_ns(const struct wnode *n) { for (const struct wnode *a = n; a && a->type == WN_ELEM; a = a->parent) { if (a->tag == WT_SVG) return 1; if (a->name && wu_streq(a->name, "foreignobject")) return 0; } return 0; }
+static int svg_ns(const struct wnode *n) { return wd_es_svg(n); }
 static jv nodelist_free(struct jrt *rt, struct wnode **ns, int n) { jv r = nodelist(rt, ns, n); kfree(ns); return r; }
 static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
@@ -823,13 +826,13 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     if (magic >= P_LINK0 && magic < P_LINK0 + 8) { if (set) { wd_set_attr(DOC(rt), n, "href", dupn(rt, js_tostr(rt, a0)->d, js_tostr(rt, a0)->len)); touch(rt); return jundef(); } return link_part(rt, n, magic - P_LINK0); }
     switch (magic) {
     case P_NODETYPE: return jint(n == DOC(rt)->root ? 9 : is_frag(n) ? 11 : n->type);
-    case P_NODENAME: if (n->type == WN_ELEM && !is_frag(n) && ((n->flags & WNF_XML) || svg_ns(n))) return S(rt, n->name);
+    case P_NODENAME: if (n->type == WN_ELEM && !is_frag(n) && ((n->flags & WNF_XML) || svg_ns(n))) return S(rt, wd_nombre(n));
         if (n->type == WN_ELEM && !is_frag(n)) { char u[64]; uint32_t i = 0; for (; n->name[i] && i < 62; i++) u[i] = (char)((n->name[i] >= 'a' && n->name[i] <= 'z') ? n->name[i] - 32 : n->name[i]); u[i] = 0; return S(rt, u); }
         return S(rt, n->type == WN_TEXT ? "#text" : n->type == WN_COMMENT ? "#comment" : n->type == WN_DOC ? "#document" : "#document-fragment");
     case P_NS: if (n->type != WN_ELEM || is_frag(n)) return jnull();
         if (n->flags & WNF_XML) { const char *dp = wu_strchr(n->name, ':'); char k[80]; wu_copy(k, "xmlns", sizeof k); if (dp) { k[5] = ':'; uint32_t l = (uint32_t)(dp - n->name); if (l > 60) l = 60; memcpy(k + 6, n->name, l); k[6 + l] = 0; } for (const struct wnode *a = n; a; a = a->parent) { const char *v = a->type == WN_ELEM ? wd_attr(a, k) : 0; if (v) return *v ? S(rt, v) : jnull(); } return jnull(); } return S(rt, svg_ns(n) ? "http://www.w3.org/2000/svg" : "http://www.w3.org/1999/xhtml");   /* SOMA_188 */
-    case P_TAGNAME: if (svg_ns(n) || (n->flags & WNF_XML)) return S(rt, n->name); { char u[64]; uint32_t i = 0; for (; n->name[i] && i < 62; i++) u[i] = (char)((n->name[i] >= 'a' && n->name[i] <= 'z') ? n->name[i] - 32 : n->name[i]); u[i] = 0; return S(rt, u); }
-    case P_LOCALNAME: { const char *dp = (n->flags & WNF_XML) ? wu_strchr(n->name, ':') : 0; return S(rt, dp ? dp + 1 : n->name); }
+    case P_TAGNAME: if (svg_ns(n) || (n->flags & WNF_XML)) return S(rt, wd_nombre(n)); { char u[64]; uint32_t i = 0; for (; n->name[i] && i < 62; i++) u[i] = (char)((n->name[i] >= 'a' && n->name[i] <= 'z') ? n->name[i] - 32 : n->name[i]); u[i] = 0; return S(rt, u); }
+    case P_LOCALNAME: { const char *dp = (n->flags & WNF_XML) ? wu_strchr(n->name, ':') : 0; return S(rt, dp ? dp + 1 : wd_nombre(n)); }
     case P_NODEVALUE: if (set) { if (n->type == WN_TEXT || n->type == WN_COMMENT) {
             const char *old = n->name; jstr *nv = IS_NULLISH(a0) ? rt->s_empty : js_tostr(rt, a0); wd_texto_cambia(n, 0, js_u16len_n(old ? old : "", n->tlen), js_u16len(nv)); set_text(rt, n, nv);
             mo148_emit(rt, n, "characterData", 0, old);
@@ -1395,6 +1398,14 @@ static jv g_focus(struct jrt *rt, jv t, jv *args, int argc, int magic)
     if (HOST(rt)->focus) HOST(rt)->focus(HOST(rt)->ud, n);
     touch(rt); return jundef();
 }
+static jv g_svgelem(struct jrt *rt, jv t, jv *args, int argc, int magic) { (void)t; (void)magic; jstr *s = js_tostr(rt, ARG(0)); struct wnode *e = wd_new_elem(DOC(rt), s->d, s->len); if (e) e->f2 |= F2_SVG; return W(rt, e); }
+/* SOMA_979_SVG: __svg(nodo, que, a, b): enteros en 16.16, o null */
+static jv g_svg(struct jrt *rt, jv t, jv *args, int argc, int magic)
+{
+    (void)t; (void)magic; struct wnode *n = node_or_null(ARG(0)); int64_t r[8]; int k = n ? HOST(rt)->svg(HOST(rt)->ud, n, (int)f64_to_i64(js_tonum(rt, ARG(1))), f64_to_i64(js_tonum(rt, ARG(2))), f64_to_i64(js_tonum(rt, ARG(3))), r) : 0;
+    if (k <= 0) return jnull();
+    jobj *a = js_arr_new(rt, (uint32_t)k); for (int i = 0; i < k; i++) js_arr_push(rt, a, jnum(f64_from_i64(r[i]))); return jobjv(a);
+}
 /* SOMA_972_CONTROLES: __cam(nodo, que, a, b, c), para web_js_formas.js */
 static jv g_campo(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
@@ -1623,6 +1634,7 @@ void js_dom_init(struct jrt *rt)
         (void)js_delete(rt, rt->global, Kc(rt, "__cuadroEv"));
     }
     if (ok) r = js_eval_string(rt, WEB_APIS, (uint32_t)wu_strlen(WEB_APIS), &ok);          /* SOMA_971_COMPAT: src/apps/web_js_apis.js */
+    if (HOST(rt) && HOST(rt)->svg) { reg_g(rt, "__svg", g_svg, 4); reg_g(rt, "__svgElem", g_svgelem, 1); if (ok) r = js_eval_string(rt, WEB_SVG, (uint32_t)wu_strlen(WEB_SVG), &ok); (void)js_delete(rt, rt->global, Kc(rt, "__svg")); (void)js_delete(rt, rt->global, Kc(rt, "__svgElem")); }   /* SOMA_979_SVG: src/apps/web_js_svg.js */
     if (ok) r = js_eval_string(rt, WEB_FORMAS, (uint32_t)wu_strlen(WEB_FORMAS), &ok);      /* SOMA_972_CONTROLES: src/apps/web_js_formas.js */
     { jv f = js_get_c(rt, jobjv(rt->global), "__alterna"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376alterna"), f, 0); (void)js_delete(rt, rt->global, Kc(rt, "__alterna")); (void)js_delete(rt, rt->global, Kc(rt, "__cam")); }
     { jv f = js_get_c(rt, jobjv(rt->global), "__netEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "\377\376net"), f, 0); (void)js_delete(rt, rt->global, Kc(rt, "__netEv")); } web_diag_quieto--;

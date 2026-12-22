@@ -23,7 +23,7 @@ enum { LS_DISC = 0, LS_CIRCLE, LS_SQUARE, LS_DECIMAL, LS_NONE, LS_ALPHA, LS_ROMA
 enum { JC_START = 0, JC_END, JC_CENTER, JC_BETWEEN, JC_AROUND, JC_EVENLY };
 enum { AI_STRETCH = 0, AI_START, AI_END, AI_CENTER, AI_BASELINE, AI_AUTO };
 
-struct wvar { struct wvar *next; const char *name; const char *val; };
+struct wvar { struct wvar *hsig; struct wvar *next; const char *name; const char *val; };
 
 #define GRID_MAX_TRACKS 12   /* SOMA_181 (antes 8) */
 #define GRID_MAX_ROWS 10
@@ -53,6 +53,17 @@ struct wsombras { uint32_t n; struct wsombra s[WF_SOM]; };
 #define WP_N 48
 struct wpista { struct wlen mn, mx; };
 struct wpistas { int16_t n, rep_at, rep_n, rep_fit; const char *nom; struct wpista p[WP_N]; };
+/* SOMA_979_SVG: propiedades de los dibujos. Ni se heredan ni se interpretan aqui: eso lo hace web_svg2.inc */
+#define SVPLIST(X) X(FILL,"fill") X(STROKE,"stroke") X(STROKE_WIDTH,"stroke-width") X(FILL_OPACITY,"fill-opacity") X(STROKE_OPACITY,"stroke-opacity") X(LINECAP,"stroke-linecap") X(LINEJOIN,"stroke-linejoin") \
+ X(MITER,"stroke-miterlimit") X(DASH,"stroke-dasharray") X(DASHOFF,"stroke-dashoffset") X(FILL_RULE,"fill-rule") X(CLIP_RULE,"clip-rule") X(CLIP_PATH,"clip-path") X(MASK,"mask") X(FILTER,"filter") X(ANCHOR,"text-anchor") \
+ X(DBASE,"dominant-baseline") X(ABASE,"alignment-baseline") X(STOPC,"stop-color") X(STOPO,"stop-opacity") X(PAINTO,"paint-order") X(VEFF,"vector-effect") X(MSTART,"marker-start") X(MMID,"marker-mid") X(MEND,"marker-end") X(MARK,"marker") \
+ X(D,"d") X(R,"r") X(CX,"cx") X(CY,"cy") X(X,"x") X(Y,"y") X(RX,"rx") X(RY,"ry") X(TBOX,"transform-box") X(PTR,"pointer-events")
+enum {
+#define X(a, b) SVP_##a,
+SVPLIST(X)
+#undef X
+    SVP_N };
+struct wsvgp { const char *v[SVP_N]; };
 struct wstyle {
     uint8_t display, position, floating, clear, visibility, overflow_x, overflow_y, white_space, text_align;
     uint8_t text_decor;           /* bit0 underline, bit1 line-through, bit2 overline */
@@ -78,6 +89,7 @@ struct wstyle {
     uint8_t lh_mode;              /* 0 normal, 1 multiplicador (lh_val x100), 2 px */
     int16_t lh_val;
     int16_t border_w[4];          /* top right bottom left */
+    struct wsvgp *svp; uint64_t svp_hay; uint8_t en_svg;      /* SOMA_979: dentro de un <svg>: lo que dice el CSS de sus propiedades, como texto (SVP_) */
     uint8_t z_hay, inerte; uint16_t aisla; uint32_t bd_col;   /* SOMA_978: z-index que no es auto; inert (heredado); lo que hace contexto de apilamiento (AISLA_); color de ::backdrop */
     int32_t z_index; int16_t radius, letter_sp, order, spacing_h, spacing_v;
     int16_t flex_grow, flex_shrink;   /* x100 */

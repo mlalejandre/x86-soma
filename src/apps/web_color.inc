@@ -241,6 +241,7 @@ static uint32_t c181_hwb(int32_t h, int32_t w, int32_t bk, int alpha)       /* w
 }
 static uint32_t wc_parse_color_ex(const char *s, int *ok);
 /* una expresion de color dentro de color-mix()/light-dark(): llega hasta la coma o el parentesis de cierre de nivel 0 */
+static int parse_len(const char *t, uint32_t n, const struct lctx *cx, struct wlen *o, int allow_num_as_px);
 static const char *c181_sub(const char *p, uint32_t *col, int *pctv, int *okk)
 {
     while (wu_isspace(*p)) p++;
@@ -256,6 +257,7 @@ static const char *c181_sub(const char *p, uint32_t *col, int *pctv, int *okk)
         while (q < end && !(d2 == 0 && wu_isspace(*q))) { if (*q == '(') d2++; else if (*q == ')') d2--; q++; }
         uint32_t tl = (uint32_t)(q - t); if (!tl) break;
         if (t[tl - 1] == '%' && (wu_isdigit(t[0]) || t[0] == '.')) { const char *r = t; int32_t nv; if (parse_num(&r, &nv)) *pctv = nv / 100; }
+        else if (tl > 6 && wu_startsi(t, "calc(")) { struct lctx cx = { 16, 16, 0, 0, 0, 0 }; struct wlen l; if (parse_len(t, tl, &cx, &l, 0) && l.kind == LK_VAL) *pctv = l.pct / 10; }   /* SOMA_979: Bootstrap y Tailwind: calc(var(--tw-opacity) * 100%) */
         else { if (bn + tl + 1 < sizeof buf) { memcpy(buf + bn, t, tl); bn += tl; buf[bn++] = ' '; } }
     }
     buf[bn] = 0;

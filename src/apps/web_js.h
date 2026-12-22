@@ -30,6 +30,7 @@ struct wjs_host {
     void (*layout_rect)(void *ud, struct wnode *n, int *x, int *y, int *w, int *h);          /* pagina, px */
     void (*viewport)(void *ud, int *w, int *h, int *sx, int *sy);
     void (*scroll_to)(void *ud, int x, int y);
+    int  (*svg)(void *ud, struct wnode *n, int que, int64_t a, int64_t b, int64_t *r);   /* SOMA_979 */
     int  (*computed)(void *ud, struct wnode *n, const char *prop, char *out, uint32_t max); /* estilo calculado */
     const char *url;      /* URL del documento */
     const char *ua;

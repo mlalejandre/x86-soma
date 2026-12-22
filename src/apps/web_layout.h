@@ -55,6 +55,7 @@ struct wlay {
     int capa, nfij, fij_mal; int32_t fij[16][4];
     int capa_dv, capa_vh, fij_lo, fij_hi;   /* borde de la vista real respecto a la pintada; alto; margen de desplazamiento valido */
     struct wbox **deferred; int ndef, capdef;
+    struct wsvgc *svgs; int svg_img;                       /* SOMA_979 (web_svgdom.inc): los <svg> de la pagina, con lo ya dibujado */
     struct wbox *todas, *ultima, **ord; struct wcapa *ordt; int nord, ordcap, ord_ok, vista_h, hit_vt, hit_vb; uint32_t ord_est;   /* SOMA_978 */
     int link_color_ok;
     int op_linea;                                       /* SOMA_976: hay elementos de linea con opacity */
@@ -81,6 +82,7 @@ struct wnode *wl_hit(struct wlay *L, int px, int py, struct wnode **link, struct
  * pegajoso en su sitio. x, y: respecto a la ventana. cw, ch: por dentro del borde; sw, sh: el contenido entero; cx..cy1: lo que se ve de el
  * tras recortarlo sus antepasados; padre, px, py: offsetParent, offsetLeft y offsetTop. */
 struct wlcaja { int x, y, w, h, bl, bt, br, bb, pl, pt, pr, pb, cw, ch, sw, sh, propia; struct wnode *padre; int px, py; int cx, cy, cx1, cy1; };
+int  wl_svg(struct wlay *L, struct wnode *n, int que, int64_t a, int64_t b, int64_t *r);   /* SOMA_979 */
 int  wl_caja(struct wlay *L, struct wnode *n, int sx, int sy, struct wlcaja *c);
 void wl_mueve(struct wlay *L, struct wnode *n, const struct wstyle *a, const struct wstyle *b);   /* SOMA_964: el desplazamiento de transform ha pasado de a a b, sin maquetar */
 int wl_node_rect(struct wlay *L, struct wnode *n, int *x, int *y, int *w, int *h);

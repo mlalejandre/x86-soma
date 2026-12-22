@@ -200,8 +200,10 @@ int wd_cmp_pos(const struct wnode *a, uint32_t ao, const struct wnode *b, uint32
     for (const struct wnode *k = hx->next; k; k = k->next) if (k == hy) return -1;
     return 1;
 }
+uint32_t wd_gen;                                                       /* SOMA_971: sube con cada cambio del arbol o de un atributo (listas vivas) */
 void wd_texto_cambia(struct wnode *n, uint32_t desde, uint32_t quita, uint32_t pone)
 {
+    wd_gen++;
     for (int i = 0; i < s_nrg; i++) for (int k = 0; k < 2; k++) { struct wrango *r = s_rg[i]; if (r->n[k] != n || r->o[k] <= desde) continue; r->o[k] = r->o[k] <= desde + quita ? desde : r->o[k] + pone - quita; }
 }
 void wd_texto_parte(struct wnode *n, uint32_t en, struct wnode *nuevo)   /* tras insertar nuevo detras de n y antes de recortar n */
@@ -223,7 +225,6 @@ static void rangos_pone(struct wnode *c)
     for (int i = 0; i < s_nrg; i++) for (int k = 0; k < 2; k++) { struct wrango *r = s_rg[i]; if (r->n[k] != c->parent) continue; if (ix < 0) ix = wd_indice(c); if (r->o[k] > (uint32_t)ix) r->o[k]++; }
 }
 
-uint32_t wd_gen;                                                       /* SOMA_971: sube con cada cambio del arbol o de un atributo (listas vivas) */
 void wd_remove(struct wnode *c)
 {
     if (!c || !c->parent) return;
@@ -364,6 +365,28 @@ static void esc_text(struct wb *o, const char *s, uint32_t n, int attr)
     }
 }
 
+/* SOMA_979_SVG: el analizador guarda todos los nombres en minusculas; los de los dibujos llevan mayusculas dentro y asi hay que darlos */
+int wd_es_svg(const struct wnode *n)
+{
+    for (const struct wnode *a = n; a && a->type == WN_ELEM; a = a->parent) { if (a->tag == WT_SVG || (a->f2 & F2_SVG)) return 1; if (a != n && a->name && wu_streq(a->name, "foreignobject")) return 0; }
+    return 0;
+}
+static const char *con_mayusculas(const char *n, const char *const *T) { uint32_t l = wu_strlen(n); if (l < 5) return n; for (int i = 0; T[i]; i++) if (wu_strieq(T[i], n)) return T[i]; return n; }
+const char *wd_nombre(const struct wnode *n)
+{
+    static const char *const T[] = { "linearGradient", "radialGradient", "clipPath", "foreignObject", "textPath", "animateMotion", "animateTransform", "feBlend", "feColorMatrix", "feComponentTransfer", "feComposite", "feConvolveMatrix", "feDiffuseLighting", "feDisplacementMap", "feDistantLight", "feDropShadow",
+        "feFlood", "feFuncA", "feFuncB", "feFuncG", "feFuncR", "feGaussianBlur", "feImage", "feMerge", "feMergeNode", "feMorphology", "feOffset", "fePointLight", "feSpecularLighting", "feSpotLight", "feTile", "feTurbulence", 0 };
+    return n->tag || (n->flags & WNF_XML) || !n->name || !wd_es_svg(n) ? n->name : con_mayusculas(n->name, T);
+}
+const char *wd_nombre_atr(const struct wnode *n, const char *a)
+{
+    static const char *const T[] = { "viewBox", "preserveAspectRatio", "gradientUnits", "gradientTransform", "spreadMethod", "patternUnits", "patternContentUnits", "patternTransform", "clipPathUnits", "maskUnits", "maskContentUnits", "markerWidth", "markerHeight", "markerUnits", "pathLength", "textLength", "lengthAdjust", "startOffset",
+        "stdDeviation", "filterUnits", "primitiveUnits", "baseFrequency", "numOctaves", "tableValues", "attributeName", "attributeType", "repeatCount", "repeatDur", "calcMode", "keyTimes", "keySplines", "keyPoints", "xChannelSelector", "yChannelSelector", "refX", "refY", 0 };
+    if ((n->flags & WNF_XML) || !wd_es_svg(n)) return a;
+    if (wu_streq(a, "refx")) return "refX";
+    if (wu_streq(a, "refy")) return "refY";
+    return con_mayusculas(a, T);
+}
 void wd_outer_html(const struct wnode *n, struct wb *o, int inner_only)
 {
     if (!n) return;
@@ -374,21 +397,21 @@ void wd_outer_html(const struct wnode *n, struct wb *o, int inner_only)
         if (c->type == WN_TEXT) { if (raw) wb_addn(o, c->name, c->tlen); else esc_text(o, c->name, c->tlen, 0); }
         else if (c->type == WN_COMMENT) { wb_add(o, "<!--"); wb_addn(o, c->name, c->tlen); wb_add(o, "-->"); }
         else if (c->type == WN_ELEM) {
-            wb_addc(o, '<'); wb_add(o, c->name);
-            for (struct wattr *a = c->attrs; a; a = a->next) { wb_addc(o, ' '); wb_add(o, a->name); wb_add(o, "=\""); esc_text(o, a->val, wu_strlen(a->val), 1); wb_addc(o, '"'); }
+            wb_addc(o, '<'); wb_add(o, wd_nombre(c));
+            for (struct wattr *a = c->attrs; a; a = a->next) { wb_addc(o, ' '); wb_add(o, wd_nombre_atr(c, a->name)); wb_add(o, "=\""); esc_text(o, a->val, wu_strlen(a->val), 1); wb_addc(o, '"'); }
             if ((c->flags & WNF_XML) && !c->first) { wb_add(o, "/>"); solo = 1; } else wb_addc(o, '>');
         }
         /* siguiente en preorden emitiendo cierres */
         if (c->type == WN_ELEM && c->first) { c = c->first; continue; }
         for (;;) {
-            if (c->type == WN_ELEM && !(c->flags & WNF_VOID) && !solo) { wb_add(o, "</"); wb_add(o, c->name); wb_addc(o, '>'); }
+            if (c->type == WN_ELEM && !(c->flags & WNF_VOID) && !solo) { wb_add(o, "</"); wb_add(o, wd_nombre(c)); wb_addc(o, '>'); }
             solo = 0;
             if (c == root) { c = 0; break; }
             if (inner_only && c->parent == root && !c->next) { c = 0; break; }
             if (c->next) { c = c->next; break; }
             c = c->parent;
             if (!c) break;
-            if (c == root) { if (!inner_only && c->type == WN_ELEM && !(c->flags & WNF_VOID)) { wb_add(o, "</"); wb_add(o, c->name); wb_addc(o, '>'); } c = 0; break; }
+            if (c == root) { if (!inner_only && c->type == WN_ELEM && !(c->flags & WNF_VOID)) { wb_add(o, "</"); wb_add(o, wd_nombre(c)); wb_addc(o, '>'); } c = 0; break; }
         }
     }
 }
@@ -401,6 +424,7 @@ struct wnode *wd_clone(struct wdoc *d, const struct wnode *n, int deep)
     if (n->flags & WNF_XML) { memcpy((char *)c->name, n->name, n->tlen); c->flags = (uint16_t)((c->flags & ~WNF_VOID) | WNF_XML); }
     for (const struct wattr *a = n->attrs; a; a = a->next) wd_set_attr(d, c, a->name, a->val);
     c->value = n->value; c->flags |= (n->flags & WNF_CHECKED);
+    c->f2 |= (uint16_t)(n->f2 & F2_SVG);
     if (deep) for (const struct wnode *k = n->first; k; k = k->next) { struct wnode *kc = wd_clone(d, k, 1); if (kc) wd_append(c, kc); }
     return c;
 }

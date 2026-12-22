@@ -98,6 +98,7 @@ static int ia_push(struct iarr *a, const struct wii *it)
 }
 static int en_sup(const struct wdoc *d, const struct wnode *n);
 static int atrapa(const struct wstyle *s);
+struct wsvgc; static void svg_suelta(struct wlay *L); static void svg_ganchos_pon(void); struct wbld; static void svg_fuera_haz(struct wbld *B, struct wbox *b, struct wnode *n, int prof); static void svg_fuera_pon(struct wlay *L);
 struct wbld { struct wlay *L; struct wbox *cb, *cbf; int depth; int nboxes; };   /* cbf: SOMA_978: lo que contiene a los fijos (0 = la ventana) */
 
 static struct wbox *mkbox(struct wbld *B, struct wnode *n, const struct wstyle *st, uint8_t kind)
@@ -467,7 +468,7 @@ static struct wbox *build_elem(struct wbld *B, struct wnode *n, struct wbox *par
         b->flags |= BF_BFC;
         switch (n->tag) {
         case WT_IMG: b->ctl = CTL_IMG; break;
-        case WT_SVG: b->ctl = CTL_IMG; break;       /* SOMA_PARCHE_028_UI: <svg> en linea, rasterizado por la pasarela */
+        case WT_SVG: b->ctl = CTL_IMG; b->parent = parent; if (s->en_svg) svg_fuera_haz(B, b, n, 0); break;       /* SOMA_PARCHE_028_UI: <svg> en linea, rasterizado por la pasarela */
         case WT_CANVAS: b->ctl = CTL_CANVAS; break;  /* SOMA_526_CANVAS */
         case WT_SELECT: b->ctl = wl_es_lista(n) ? CTL_LISTA : CTL_SELECT; break;
         case WT_PROGRESS: case WT_METER: b->ctl = CTL_BARRA; break;
@@ -1787,7 +1788,7 @@ static int cv526_page_img(struct wdoc *d, struct wnode *img, const uint32_t **px
 }
 struct wlay *wl_new(struct wdoc *d, struct wcss *css, wl_img_cb cb, void *ud)
 {
-    wc_lh_normal = lh_normal;
+    wc_lh_normal = lh_normal; svg_ganchos_pon();
     struct wlay *L = (struct wlay *)kmalloc(sizeof(*L)); if (!L) return 0;
     memset(L, 0, sizeof *L); L->d = d; L->css = css; L->img_cb = cb; L->img_ud = ud; L->ar.limit = 48u << 20; L->zoom = 100;
     for (int i = 0; i < CV526_NL; i++) if (!g_cv526_lay[i]) { g_cv526_lay[i] = L; break; }
@@ -1801,7 +1802,7 @@ void wl_free(struct wlay *L)
     wa_free_all(&L->ar); if (L->deferred) kfree(L->deferred);
     if (L->ord) kfree(L->ord);
     if (L->ordt) kfree(L->ordt);
-    kfree(L);
+    svg_suelta(L); kfree(L);
 }
 static void clear_boxes(struct wnode *n)
 {
@@ -1845,6 +1846,7 @@ void wl_layout(struct wlay *L, int vw, int vh)
     root->w = vw - root->ml - root->mr; root->x = root->ml; root->y = root->mt;
     root->mt_eff = root->mt; root->top_abs = 0;
     lay_bfc(L, root);
+    svg_fuera_pon(L);                                                 /* SOMA_979 */
     extent(L, root, 0, 0, 0);
     if (root->y + root->h + root->mb > L->doc_h) L->doc_h = root->y + root->h + root->mb;
     /* fondo del lienzo: el del html o, si no tiene, el del body */
@@ -2155,6 +2157,7 @@ static void paint_marker(struct wpt *P, struct wbox *b, int x, int y, int alpha)
     int w = textw(s, t, len); wf_draw(right - w, base, t, len, px, s->color & 0xFFFFFF, fontfl(s), alpha);
 }
 
+#include "web_svgdom.inc"   /* SOMA_979_SVG */
 static uint32_t parse_hex_attr(const char *v)
 {
     if (!v) return 0xFF000000u;
@@ -2173,6 +2176,7 @@ static void paint_ctl(struct wpt *P, struct wbox *b, int x, int y, int alpha)
     if (disabled) col = (col & 0xFF000000u) | 0x00808080u;
     switch (b->ctl) {
     case CTL_IMG: {
+        if (n->tag == WT_SVG && s->en_svg && !wd_attr(n, "data-soma-svg")) { svg_pinta(P, n, cx_, cy_, cw, ch, alpha); break; }   /* SOMA_979 */
         struct wimginfo ii; const char *src = wl_img_src(n);
         if (src && img_info(L, src, &ii) && ii.state == 2) {
             if (s->obj_fit && !wl181_off() && ii.w > 0 && ii.h > 0 && cw > 0 && ch > 0) {   /* SOMA_181: object-fit / object-position */
@@ -2556,7 +2560,7 @@ static struct wnode *hit_box(struct wlay *L, struct wbox *b, int px, int py, int
     if (s && !anon && s->visibility && !b->first && !b->items && !b->ln) return 0;
     struct wnode *r; if (b->ln && (r = mira_capas(L, b, 0, px, py, bo, depth))) return r;   /* SOMA_978: al reves de como se pinta */
     if (s && !anon && b != L->root && box_scroll_max(b)) { L->hit_vt = y + box_scroll(b) + b->bt; L->hit_vb = L->hit_vt + b->h - b->bt - b->bb; }
-    if (b->kind == BK_REPL) { if (inside && ptr_ok(b->node) && !(s && s->visibility)) { if (bo) *bo = b; return b->node; } return 0; }
+    if (b->kind == BK_REPL) { if (inside && ptr_ok(b->node) && !(s && s->visibility)) { if (bo) *bo = b; if (b->node->tag == WT_SVG && s->en_svg) { int sw, sh; svg_caja(b, &sw, &sh); return svg_toca(L, b->node, sw, sh, px - x - b->bl - b->pl, py - y - b->bt - b->pt); } return b->node; } return 0; }
     if (b->items) {
         for (int i = b->nitems - 1; i >= 0; i--) { struct wii *it = &b->items[i]; if ((it->type == II_ATOM || it->type == II_FLOAT) && it->box && !it->box->ci && (r = hit_box(L, it->box, px, py, x, y, bo, depth + 1))) return r; }
         for (int i = b->nfrags - 1; i >= 0; i--) {
@@ -2638,6 +2642,15 @@ int wl_node_rect(struct wlay *L, struct wnode *n, int *x, int *y, int *w, int *h
     if (!(n->flags & WNF_INDOC) && !(n->flags & WNF_PSEUDO)) return 0;   /* SOMA_188: nodo fuera del documento: su caja puede ser de una maquetacion liberada */
     struct wnode *e = n; while (e && !e->box) e = e->parent;
     if (!e) return 0;
+    if (e != n && e->tag == WT_SVG && n->type == WN_ELEM && n->st && n->st->en_svg) {      /* SOMA_979: una figura de un dibujo */
+        int ex, ey, ew, eh, qx, qy, qw, qh; if (!wl_node_rect(L, e, &ex, &ey, &ew, &eh)) return 0;
+        if (svg_rect(L, n, e, &qx, &qy, &qw, &qh) < 0) { qx = qy = qw = qh = 0; }
+        if (x) *x = ex + qx;
+        if (y) *y = ey + qy;
+        if (w) *w = qw;
+        if (h) *h = qh;
+        return 1;
+    }
     struct wbox *b = e->box; int ax = 0, ay = 0;
     for (struct wbox *p = b; p; ) {
         ax += p->x + p->rdx; ay += p->y + p->rdy;

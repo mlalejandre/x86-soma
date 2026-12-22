@@ -5,7 +5,20 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_978_ORDEN -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_979_SVG -->
+### Gráficas, mapas e iconos de las webs, como en Chrome (979)
+- Las gráficas salen completas: ejes con sus textos, líneas de puntos, zonas recortadas. Probado con ApexCharts, Plotly, ECharts, D3 y Mermaid.
+- Se puede pulsar y pasar el ratón por cada parte de un dibujo: barras, puntos de una gráfica, países de un mapa.
+- Los scripts pueden medir y mover las figuras (`getBBox`, `getCTM`, `getTotalLength`, `viewBox.baseVal`…). Antes daba error y la gráfica no salía.
+- HTML dentro de un dibujo (`foreignObject`), flechas, tramas, máscaras, texto girado y alineado.
+- Un dibujo que cambia muchas veces sigue dibujándose. Antes, a partir de 256 cambios en la página, se quedaba parado.
+- Las tablas de Bootstrap ya no salen en negro.
+- Los colores con transparencia calculada de Bootstrap y Tailwind (`color-mix` con `calc`) salen con su fuerza. Antes, a la mitad.
+- Las páginas que cambian mucho de estilo ya no llenan la memoria con variables CSS repetidas.
+- Prueba: `tests/web/979_svg.html` (también la pasa Chrome).
+- Detalle: `docs/PARCHE_979_SVG.md`.
+
+<!-- SOMA_978_ORDEN -->
 ### Menús, ventanas y avisos de las webs salen encima de lo que deben (978)
 - Los menús, avisos y ventanas de las webs ya no quedan tapados por otras partes de la página, ni tapan lo que no deben.
 - Los `<dialog>` funcionan: antes se veían aunque estuvieran cerrados. Ahora salen centrados, con el fondo oscurecido; Escape los cierra, lo de detrás no responde y el foco vuelve a donde estaba.

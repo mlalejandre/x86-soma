@@ -114,8 +114,10 @@ static void consola(void)
     static char b[1 << 16]; uint32_t h = s_con;
     while (wp_consola(s_con, b, sizeof b, &h) && h != s_con) { s_con = h; if (!s_q) { fputs(b, stdout); fflush(stdout); } }
 }
+static void pinta_nada(void);
 static void corre(uint64_t ms)
 {
+    if (ms > 600) { corre(ms / 2); pinta_nada(); ms -= ms / 2; }          /* SOMA_979: lo que se ve pide sus imagenes de fondo, como en la ventana */
     uint64_t fin = mono() + ms;
     while (mono() < fin) { int n = wp_tick(P, web_now_ms()); consola(); if (n > 0) { uint64_t q = fin > mono() ? fin - mono() : 0; if ((uint64_t)n > q) n = (int)q; usleep((unsigned)(n > 16 ? 16 : n) * 1000); } }
 }
@@ -159,6 +161,8 @@ static int orden(const char *v)   /* "k texto", "c x y" (clic), "d x y x2 y2" (a
     }
     return 1;
 }
+
+static void pinta_nada(void) { if (!P || !g_fb) return; fb_target_begin(g_fb, (uint32_t)g_fbw, (uint32_t)g_fbh); fb_set_clip(0, 0, g_fbw, g_fbh); wp_paint(P, 0, 0, g_fbw, g_fbh); fb_target_end(); }
 static void captura(const char *f, int w, int h)
 {
     for (int i = 0; i < w * h; i++) g_fb[i] = 0xFFFFFFFF;

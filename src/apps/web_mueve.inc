@@ -108,6 +108,7 @@ static const struct wpistas *mz_pis(struct wcss *c, const struct wpistas *a, con
 /* o = mezcla de A y B en k (Q16; puede salirse de 0..1 con las curvas que rebotan) para los grupos de g; lo demas de o no se toca */
 void wc_mezcla(struct wcss *c, struct wstyle *o, const struct wstyle *A, const struct wstyle *B, int64_t k, uint64_t g)
 {
+    wc_est_gen++;                                                        /* SOMA_979: los dibujos se miran otra vez */
 #define SI(x) if (g & AB(x))
     int med = k < 32768;
     SI(AG_OPACITY) MZI(opacity, 0, 255);

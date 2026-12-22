@@ -412,6 +412,7 @@ int wi_decode_fit_local(const uint8_t *d, uint32_t n, struct wimg *o, int maxw, 
 }
 #ifndef WI_NO_WEB_FORMATS
 static int png_decode(const uint8_t *d, uint32_t n, struct wimg *o);
+#include "web_svg.h"   /* SOMA_979 */
 #include "web_svg.inc"                                                          /* SOMA_180: rasterizador SVG */
 /* SOMA_180: ICO/CUR: la entrada mas grande; dentro hay un PNG o un BMP sin cabecera de fichero (con mascara AND) */
 static int ico_decode(const uint8_t *d, uint32_t n, struct wimg *o)
