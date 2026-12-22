@@ -317,7 +317,7 @@ static int pv_abre_datos(const char *name, uint8_t *data, uint32_t len)   /* SOM
     pv_boot();
     close_doc();
     s_cpy(g_path, name ? name : "documento.pdf", sizeof g_path);
-    if (!data || !len) { s_cpy(g_err, "Documento vacio", sizeof g_err); say(g_err, 0); if (data) kfree(data); return -1; }
+    if (!data || !len) { s_cpy(g_err, "Documento vac\303\255o", sizeof g_err); say(g_err, 0); if (data) kfree(data); return -1; }
     g_data = data; g_len = len;
     g_pdf = pdf_open(data, len, g_err, sizeof g_err);
     if (!g_pdf) { say(g_err, 0); kfree(g_data); g_data = 0; g_len = 0; return -1; }
@@ -356,11 +356,11 @@ static void ensure_page(int scale)
     if (!g_pdf || (g_bpage == g_page && g_bscale == scale && g_buf)) return;
     uint64_t t0 = timer_get_uptime_ms();
     struct pdf_page pg;
-    if (pdf_render_page(g_pdf, g_page, scale, &pg) != 0) { say("No se pudo dibujar la pagina", 0); return; }
+    if (pdf_render_page(g_pdf, g_page, scale, &pg) != 0) { say("No se pudo dibujar la p\303\241gina", 0); return; }
     if (pg.w < 1) pg.w = 1;
     if (pg.h < 1) pg.h = 1;
     if (!g_buf || g_bw * g_bh < pg.w * pg.h) { if (g_buf) kfree(g_buf); g_buf = (uint32_t *)kmalloc((size_t)pg.w * pg.h * 4); }
-    if (!g_buf) { pdf_page_free(&pg); say("Sin memoria para la pagina", 0); g_bpage = -1; return; }
+    if (!g_buf) { pdf_page_free(&pg); say("Sin memoria para la p\303\241gina", 0); g_bpage = -1; return; }
     g_bw = pg.w; g_bh = pg.h;
     raster(&pg, g_buf, g_bw, g_bh, 0);
     g_unknown = pg.unknown;
@@ -416,7 +416,7 @@ static int bar_buttons(const struct lay *L, struct btn *b)
     b[n++] = (struct btn){ B_NEXT, x, 34, 0 }; x += 34 + 14;
     int r = L->x + L->w - 12;
     r -= 92; b[n++] = (struct btn){ B_COPY, r, 92, "Copiar texto" }; r -= 10;
-    r -= 72; b[n++] = (struct btn){ B_FITP, r, 72, "Pagina" }; r -= 6;
+    r -= 72; b[n++] = (struct btn){ B_FITP, r, 72, "P\303\241gina" }; r -= 6;
     r -= 72; b[n++] = (struct btn){ B_FITW, r, 72, "Ancho" }; r -= 10;
     r -= 34; b[n++] = (struct btn){ B_ZIN, r, 34, 0 }; r -= 64;
     r -= 34; b[n++] = (struct btn){ B_ZOUT, r, 34, 0 };
@@ -476,7 +476,7 @@ void pdfview_render_window(uint32_t x, uint32_t y, uint32_t w, uint32_t h, int f
     if (!g_pdf) {
         int cx = L.vx + L.vw / 2, cy = L.vy + L.vh / 2 - 40;
         pdf_glyph(cx - 30, cy - 70, 60);
-        const char *t1 = g_err[0] ? g_err : "Ningun documento abierto";
+        const char *t1 = g_err[0] ? g_err : "Ning\303\272n documento abierto";
         tx(cx - tw(t1, 18, 1) / 2, cy + 20, 30, t1, 18, g_err[0] ? 0x00F87171 : KC_TXT, 1);
         const char *t2 = "Pulsa Abrir, haz doble clic en un PDF en el explorador o usa: pdf <archivo>";
         tx(cx - tw(t2, 13, 0) / 2, cy + 52, 24, t2, 13, KC_DIM, 0);
@@ -524,7 +524,7 @@ void pdfview_render_window(uint32_t x, uint32_t y, uint32_t w, uint32_t h, int f
             yy += th + 34;
         }
         pv_pend = made > 0;                                       /* SOMA_549_PDF_QUIETO: quedan miniaturas por hacer */
-        if (g_np > MAXTH) { char t[48] = "+ "; s_num(t, sizeof t, g_np - MAXTH); s_cat(t, " paginas", sizeof t); tx(L.side_x + 10, yy, 20, t, 11, KC_FAINT, 0); }
+        if (g_np > MAXTH) { char t[48] = "+ "; s_num(t, sizeof t, g_np - MAXTH); s_cat(t, " p\303\241ginas", sizeof t); tx(L.side_x + 10, yy, 20, t, 11, KC_FAINT, 0); }
         fb_reset_clip();
     }
     /* estado */
@@ -554,7 +554,7 @@ void pdfview_render_window(uint32_t x, uint32_t y, uint32_t w, uint32_t h, int f
         tx(px + 22, py + 44, 20, t, 12, KC_DIM, 0);
         int ly = py + 74, lh = 40, vis = (ph - 74 - 16) / lh;
         if (!g_nfiles) {
-            tx(px + 22, ly + 10, 24, "No hay ningun .pdf en RamFS.", 13, KC_TXT, 0);
+            tx(px + 22, ly + 10, 24, "No hay ning\303\272n .pdf en RamFS.", 13, KC_TXT, 0);
             tx(px + 22, ly + 38, 22, "Descarga uno con:  descargar <url> /workspace/doc.pdf", 12, KC_DIM, 0);
             tx(px + 22, ly + 62, 22, "o abrelo desde BIGFS con doble clic en el explorador.", 12, KC_DIM, 0);
         }
@@ -585,7 +585,7 @@ static void copy_text(void)
     if (!g_pdf) return;
     struct pdf_page pg; if (pdf_render_page(g_pdf, g_page, 256, &pg) != 0) return;
     int cap = 256 * 1024; char *t = (char *)kmalloc((size_t)cap);
-    if (t) { int n = pdf_page_text(&pg, t, cap); if (n > 0) { clip_set_text(t, (uint32_t)n); clip_toast("Texto de la pagina copiado"); say("Texto de la pagina copiado al portapapeles", 1); } else say("Esta pagina no tiene texto (puede ser una imagen escaneada)", 0); kfree(t); }
+    if (t) { int n = pdf_page_text(&pg, t, cap); if (n > 0) { clip_set_text(t, (uint32_t)n); clip_toast("Texto de la p\303\241gina copiado"); say("Texto de la p\303\241gina copiado al portapapeles", 1); } else say("Esta p\303\241gina no tiene texto (puede ser una imagen escaneada)", 0); kfree(t); }
     pdf_page_free(&pg);
 }
 static void open_picker(void) { scan_files(); g_picker = 1; g_pick_sel = 0; g_pick_scroll = 0; }

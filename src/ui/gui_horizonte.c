@@ -175,7 +175,7 @@ static void hz_prueba_todas(uint32_t cw, uint32_t ch)
             if (her_num_windows != antes + 1) { fallo = "NO SE ABRIO"; break; }
             int idx = her_num_windows - 1;
             uint32_t wid = her_windows[idx].wid;
-            if (!wid || her_windows[idx].app != app) { fallo = "sin numero de ventana"; break; }
+            if (!wid || her_windows[idx].app != app) { fallo = "sin n\303\272mero de ventana"; break; }
             her_refresh_all();
             her_minimize_window(idx);
             int mi = her_wid_apartada(wid);
@@ -1198,8 +1198,8 @@ static void hz_menu_captura(void)
     switch (M.elegida) {                                     /* el cajon ya esta cerrado: lo que se guarde es el escritorio */
     case HZC_FOTO:     r = scrcap_shot_async(0, 300); break;
     case HZC_FOTO5:    r = scrcap_shot_async(0, 5000); if (!r) clip_toast("Foto dentro de 5 segundos"); break;
-    case HZC_VIDEO_AV: r = scrcap_start(SC_VIDEO | SC_AUDIO, 300); if (!r) clip_toast("Grabando la pantalla y el sonido: la camara de la barra (o Control+ImprPant) para parar"); break;
-    case HZC_VIDEO:    r = scrcap_start(SC_VIDEO, 300); if (!r) clip_toast("Grabando la pantalla: la camara de la barra (o Control+ImprPant) para parar"); break;
+    case HZC_VIDEO_AV: r = scrcap_start(SC_VIDEO | SC_AUDIO, 300); if (!r) clip_toast("Grabando la pantalla y el sonido: la c\303\241mara de la barra (o Control+ImprPant) para parar"); break;
+    case HZC_VIDEO:    r = scrcap_start(SC_VIDEO, 300); if (!r) clip_toast("Grabando la pantalla: la c\303\241mara de la barra (o Control+ImprPant) para parar"); break;
     case HZC_PARAR:    r = scrcap_stop_async(); break;
     case HZC_APP:      gui_open_capture(); break;
     }

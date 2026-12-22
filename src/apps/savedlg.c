@@ -184,7 +184,7 @@ static void do_save(void)
             if (bigfs_create(fs, path, &ino) >= 0 && bigfs_write(fs, ino, 0, b, len) == (int64_t)len) ok = 1;
         }
     } else {
-        if (len > FS_FILE_MAX) { kfree(b); s_cpy(g_msg, "Demasiado grande (maximo 32 MiB por archivo)", sizeof g_msg); g_msg_ok = 0; return; }
+        if (len > FS_FILE_MAX) { kfree(b); s_cpy(g_msg, "Demasiado grande (m\303\241ximo 32 MiB por archivo)", sizeof g_msg); g_msg_ok = 0; return; }
         ok = vfs_write(path, (const char *)b, len) >= 0;
     }
     kfree(b);
@@ -270,19 +270,19 @@ void savedlg_render(int wx, int wy, int ww, int wh)
     tx(L.fx, L.fmt_y - 22, 18, "FORMATO", 11, KC_FAINT, 1);
     static const char *const F[2] = { "PNG", "BMP" };
     seg(L.fx, L.fmt_y, L.fw, 2, g_fmt, F);
-    tx(L.fx, L.sc_y - 22, 18, "TAMANO", 11, KC_FAINT, 1);
+    tx(L.fx, L.sc_y - 22, 18, "TAMA\303\221O", 11, KC_FAINT, 1);
     static const char *const S[4] = { "100 %", "75 %", "50 %", "25 %" };
     seg(L.fx, L.sc_y, L.fw, 4, g_scale_i, S);
     /* peso estimado */
     estimate();
     b[0] = 0;
     int fits = g_est >= 0 && (uint32_t)g_est <= FS_FILE_MAX;
-    if (g_est < 0) s_cat(b, "No se pudo calcular el tamano", sizeof b);
+    if (g_est < 0) s_cat(b, "No se pudo calcular el tama\303\261o", sizeof b);
     else {
         s_cat(b, "Ocupara ", sizeof b); s_num(b, sizeof b, (g_est + 1023) / 1024); s_cat(b, " KiB (", sizeof b);
         s_num(b, sizeof b, g_w * SC[g_scale_i] / 100); s_cat(b, " x ", sizeof b); s_num(b, sizeof b, g_h * SC[g_scale_i] / 100); s_cat(b, " px)  -  ", sizeof b);
         { int pers = vfs_big_persist();
-          s_cat(b, to_big() ? "almacen BIGFS" : !fits ? "demasiado grande (max. 32 MiB)" : (g_est < FS_DATA_MAX || pers > 0) ? "se guarda en disco" : pers < 0 ? "en memoria (sin disco)" : "en memoria (BIGFS sin formatear)", sizeof b); }
+          s_cat(b, to_big() ? "almac\303\251n BIGFS" : !fits ? "demasiado grande (max. 32 MiB)" : (g_est < FS_DATA_MAX || pers > 0) ? "se guarda en disco" : pers < 0 ? "en memoria (sin disco)" : "en memoria (BIGFS sin formatear)", sizeof b); }
     }
     fb_fill_rrect_aa(L.x + 24, L.info_y + 8, 8, 8, 4, fits ? 0xFF34D399u : 0xFFF87171u);
     fb_set_clip(L.x + 40, L.info_y, L.w - 64, 24);

@@ -771,14 +771,14 @@ static const char *escm_nombre(int app) { return gui_app_title(app); }
 void gui_vl_texto(char *o, uint32_t max)
 {
     static const char *const N[VL_N] = { "esperando al agente", "esperando a otro hilo que dibuja", "durmiendo", "recomponiendo el escritorio",
-                                         "pintando ventanas", "volcando a la pantalla", "cediendo la CPU a otros hilos", "el resto (teclado, raton, tics de las aplicaciones)" };
+                                         "pintando ventanas", "volcando a la pantalla", "cediendo la CPU a otros hilos", "el resto (teclado, rat\303\263n, tics de las aplicaciones)" };
     uint32_t p = 0;
     #define VLP(t) do { const char *s_ = (t); while (s_ && *s_ && p + 1 < max) o[p++] = *s_++; o[p] = 0; } while (0)
     #define VLN(v) do { char b_[12]; int n_ = 0; uint32_t v_ = (v); do { b_[n_++] = (char)('0' + v_ % 10u); v_ /= 10u; } while (v_ && n_ < 11); while (n_ && p + 1 < max) o[p++] = b_[--n_]; o[p] = 0; } while (0)
     if (!max) return;
     o[0] = 0;
     if (!gui_vl_total) return;
-    VLP("  la mas larga ("); VLN(gui_vl_total); VLP(" ms, hace "); VLN((uint32_t)((timer_get_uptime_ms() - gui_vl_cuando) / 1000u)); VLP(" s):");
+    VLP("  la m\303\241s larga ("); VLN(gui_vl_total); VLP(" ms, hace "); VLN((uint32_t)((timer_get_uptime_ms() - gui_vl_cuando) / 1000u)); VLP(" s):");
     int k0 = 1;
     for (int k = 0; k < VL_N; ++k) {
         if (!gui_vl_ms[k]) continue;
@@ -793,7 +793,7 @@ void gui_vl_texto(char *o, uint32_t max)
                 VLP("; la \303\272ltima tecla: ");
                 int t = gui_vr_tecla;
                 if (t == 10 || t == 13) VLP("Intro"); else if (t == 27) VLP("Esc"); else if (t == 9) VLP("Tab"); else if (t == 8) VLP("Retroceso");
-                else if (t == ' ') VLP("Espacio"); else if (t > 32 && t < 127) { char k[2] = { (char)t, 0 }; VLP(k); } else { VLP("codigo "); VLN((uint32_t)t); }
+                else if (t == ' ') VLP("Espacio"); else if (t > 32 && t < 127) { char k[2] = { (char)t, 0 }; VLP(k); } else { VLP("c\303\263digo "); VLN((uint32_t)t); }
                 if (gui_vr_tecla_app >= 0) { VLP(" en "); VLP(gui_vr_tecla_app == APP_DESKTOP ? "el escritorio" : gui_app_title(gui_vr_tecla_app)); }
             }
             if (gui_vr_clic) { VLP("; hubo un clic"); if (gui_vr_clic_app >= 0) { VLP(" en "); VLP(gui_vr_clic_app == APP_DESKTOP ? "el escritorio" : gui_app_title(gui_vr_clic_app)); } }
@@ -843,7 +843,7 @@ static void soma_clip_agent(int op)
 {
     if (op == CLIP_OP_PASTE) {
         uint32_t n = 0; const char *t = clip_text(&n);
-        if (!t || n == 0) { clip_toast("El portapapeles esta vacio"); return; }
+        if (!t || n == 0) { clip_toast("El portapapeles est\303\241 vac\303\255o"); return; }
         char one[2] = { 0, 0 }; uint32_t put = 0;
         for (uint32_t i = 0; i < n && put < 1500; i++) {
             char ch = t[i];
@@ -854,7 +854,7 @@ static void soma_clip_agent(int op)
         clip_toast("Pegado en la barra del agente");
         return;
     }
-    if (agent_global_len == 0) { clip_toast("La barra del agente esta vacia"); return; }
+    if (agent_global_len == 0) { clip_toast("La barra del agente est\303\241 vac\303\255a"); return; }
     clip_set_text(agent_global_cmd, agent_global_len);
     if (op == CLIP_OP_CUT) { agent_global_len = 0; agent_global_cursor = 0; agent_global_cmd[0] = '\0'; clip_toast("Texto cortado"); }
     else clip_toast("Texto copiado");
@@ -902,10 +902,10 @@ static int soma_clip_apply(int op)
         }
         return op == CLIP_OP_CUT ? 1 : 0;                /* Ctrl+C / Ctrl+V los resuelve el propio terminal */
     case APP_DESKTOP:
-        clip_toast("Abre una aplicacion para usar el portapapeles");
+        clip_toast("Abre una aplicaci\303\263n para usar el portapapeles");
         return 1;
     default:
-        clip_toast("Esta aplicacion no usa el portapapeles");
+        clip_toast("Esta aplicaci\303\263n no usa el portapapeles");
         return 1;
     }
 }
@@ -944,7 +944,7 @@ static void her_after_rescue(void)
     if (her_rescue_kind == 2) her_rc_cat(" no respondia (10 s sin soltar el procesador) y se ha cerrado");
     else {
         her_rc_cat(" ha fallado (");
-        her_rc_cat(her_rescue_vec == 14 ? "acceso a memoria no valido" : her_rescue_vec == 13 ? "fallo de proteccion" : her_rescue_vec == 6 ? "instruccion no valida" : her_rescue_vec == 0 ? "division por cero" : "pila desbordada");
+        her_rc_cat(her_rescue_vec == 14 ? "acceso a memoria no v\303\241lido" : her_rescue_vec == 13 ? "fallo de protecci\303\263n" : her_rescue_vec == 6 ? "instrucci\303\263n no v\303\241lida" : her_rescue_vec == 0 ? "divisi\303\263n por cero" : "pila desbordada");
         her_rc_cat(") y se ha cerrado");
     }
     kprint("\n[ESCRITORIO] "); kprint(her_rescue_msg); kprint(" | rip "); her_rc_khex(her_rescue_rip);
@@ -1276,7 +1276,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
             if (tbg_start(rc) == 0) {
                 her_tbg_slot = her_term_live;
                 if (tbg_live) term_set_prompt(tbg_ui_slot(), "");
-                term_print(tbg_live ? "Python en marcha: lo que escribas aqui es para el; Esc lo para." : "En marcha en segundo plano.");
+                term_print(tbg_live ? "Python en marcha: lo que escribas aqu\303\255 es para \303\251l; Esc lo para." : "En marcha en segundo plano.");
             } else term_print("No se pudo lanzar: el terminal ya tiene una orden en marcha.");
             her_refresh_all(); fb_present();
         }
@@ -2515,7 +2515,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                 else if (g_term_mis_slot == aqui && g_agent_thr_on && !g_agent_thr_done) { term_print("^C"); gui_agent_cancel(); }
                 else if (tbg_state == 1 && tbg_ui_slot() != aqui) { term_print("^C"); cur_cmd_len = 0; cur_cursor_pos = 0; cur_cmd[0] = 0; }
                 else if (tbg_state == 1 && shell_progreso_cancela()) term_print("^C  \033[1;30m(parando...)\033[0m");   /* SOMA_659_PROGRESO */
-                else if (tbg_state == 1) term_print("^C  \033[1;30m(esta orden no se puede cortar a medias; su resultado saldra aqui)\033[0m");
+                else if (tbg_state == 1) term_print("^C  \033[1;30m(esta orden no se puede cortar a medias; su resultado saldr\303\241 aqu\303\255)\033[0m");
                 else {
                     static char e[320]; uint32_t q = 0; e[0] = 0;
                     soma_str_put(e, sizeof e, &q, g_term_ind[0] ? g_term_ind : term_indicador());
@@ -2791,23 +2791,23 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                         const char *ms = cmd_run + 5; while (*ms == ' ') ms++;
                         { int tm = term_mision(ms); if (tm == 1) term_add_line("\033[1;30mSOMA est\303\241 con otra cosa: lo apunto y lo hace en cuanto acabe (aqu\303\255 saldr\303\241).\033[0m", max_visible_terminal);   /* SOMA_679 */
                           else if (tm != 0) term_add_line("SOMA tiene ya demasiadas cosas apuntadas: espera a que termine alguna (Esc para la que est\303\241 en marcha).", max_visible_terminal);
-                          else term_add_line("\033[1;30mSOMA trabaja en ello; lo que haga y su respuesta saldran aqui. Puedes seguir usando el sistema.\033[0m", max_visible_terminal); }
+                          else term_add_line("\033[1;30mSOMA trabaja en ello; lo que haga y su respuesta saldr\303\241n aqu\303\255. Puedes seguir usando el sistema.\033[0m", max_visible_terminal); }
                     }
                     else if (ar_frase_tras_orden(cmd_run)) {   /* SOMA_646_ORQUESTA: "copia la receta a Proyectos" es una frase, no la orden copia */
                         { int tm = term_mision(cmd_run); if (tm == 1) term_add_line("\033[1;30mSOMA est\303\241 con otra cosa: lo apunto y lo hace en cuanto acabe (aqu\303\255 saldr\303\241).\033[0m", max_visible_terminal);   /* SOMA_679 */
                           else if (tm != 0) term_add_line("SOMA tiene ya demasiadas cosas apuntadas: espera a que termine alguna (Esc para la que est\303\241 en marcha).", max_visible_terminal);
-                          else term_add_line("\033[1;30mSe lo pido a SOMA; lo que haga y su respuesta saldran aqui.\033[0m", max_visible_terminal); }
+                          else term_add_line("\033[1;30mSe lo pido a SOMA; lo que haga y su respuesta saldr\303\241n aqu\303\255.\033[0m", max_visible_terminal); }
                     }
                     else if (tbg_state) {
-                        term_add_line("Espera: la orden anterior sigue en marcha; su resultado saldra aqui.", max_visible_terminal);
+                        term_add_line("Espera: la orden anterior sigue en marcha; su resultado saldr\303\241 aqu\303\255.", max_visible_terminal);
                     }
                     else if (tbg_is_slow(cmd_run) && tbg_start(cmd_run) == 0) {
                         her_tbg_slot = her_term_live;
                         if (tbg_live) term_set_prompt(tbg_ui_slot(), "");      /* SOMA_239: sin "soma>": lo que se escriba es para python */
                         extern int shell_tuberia_ia(const char *linea);
-                        term_add_line(tbg_live ? "Python en marcha: lo que escribas aqui es para el; Esc lo para." :
+                        term_add_line(tbg_live ? "Python en marcha: lo que escribas aqu\303\255 es para \303\251l; Esc lo para." :
                                       shell_tuberia_ia(cmd_run) ? "\033[1;30mSe lo paso al modelo con lo que ha salido; el resultado saldr\303\241 aqu\303\255.\033[0m" :   /* SOMA_656_TUBERIA */
-                                      "En marcha en segundo plano: puedes seguir usando el sistema; el resultado saldra aqui.", max_visible_terminal);
+                                      "En marcha en segundo plano: puedes seguir usando el sistema; el resultado saldr\303\241 aqu\303\255.", max_visible_terminal);
                     }
                     else {
                         static char cmd_out[4096]; cmd_out[0] = '\0';
@@ -2881,7 +2881,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                         } else if (!ret && ar_es_frase(cmd_run)) {             /* SOMA_646_ORQUESTA: una frase, no una orden: para SOMA */
                             { int tm = term_mision(cmd_run); if (tm == 1) term_add_line("\033[1;30mSOMA est\303\241 con otra cosa: lo apunto y lo hace en cuanto acabe (aqu\303\255 saldr\303\241).\033[0m", max_visible_terminal);   /* SOMA_679 */
                               else if (tm != 0) term_add_line("SOMA tiene ya demasiadas cosas apuntadas: espera a que termine alguna (Esc para la que est\303\241 en marcha).", max_visible_terminal);
-                              else term_add_line("\033[1;30mSe lo pido a SOMA; lo que haga y su respuesta saldran aqui.\033[0m", max_visible_terminal); }
+                              else term_add_line("\033[1;30mSe lo pido a SOMA; lo que haga y su respuesta saldr\303\241n aqu\303\255.\033[0m", max_visible_terminal); }
                         } else if (!ret) {                                  /* SOMA_647_TERMINAL: ¿que orden se queria escribir? */
                             static const char *nombres[400]; const char *sg[3];
                             char w0[40]; uint32_t k = 0; while (cmd_run[k] && cmd_run[k] != ' ' && k + 1 < sizeof w0) { w0[k] = cmd_run[k]; k++; } w0[k] = 0;
@@ -2894,7 +2894,7 @@ int cmd_vsoma(const char *args, char *out_buf, uint32_t max_out)
                                 soma_str_put(m, sizeof m, &q, "?");
                             }
                             term_add_line(m, max_visible_terminal);
-                            term_add_line("\033[1;30m(help ve las ordenes; Tab completa; o p\303\255deselo a SOMA con una frase)\033[0m", max_visible_terminal);
+                            term_add_line("\033[1;30m(help ve las \303\263rdenes; Tab completa; o p\303\255deselo a SOMA con una frase)\033[0m", max_visible_terminal);
                         }
                     }
                     if (!tbg_live) (void)term_indicador();                /* SOMA_647_TERMINAL: cd puede haberla cambiado */

@@ -79,7 +79,7 @@ int montaje_fuente(const char *ruta, struct vps_source *src, uint64_t *tam, char
     if (unid_ruta(ruta, &resto) >= 0) {
         if (unid_abrir(ruta, &f->fd) != 0) { kfree(f); soma_str_put(err, emax, &p, "No se encuentra el archivo"); return 0; }
         int64_t t = unid_fd_tam(&f->fd);
-        if (t <= 0) { kfree(f); soma_str_put(err, emax, &p, "Archivo vacio"); return 0; }
+        if (t <= 0) { kfree(f); soma_str_put(err, emax, &p, "Archivo vac\303\255o"); return 0; }
         f->tipo = 1; f->tam = (uint64_t)t;
     } else {
         int e = 0; f->fs = bigfs_sys(&e);
@@ -139,8 +139,8 @@ static int fotogramas(const char *args, char *out, uint32_t max)
     soma_str_put(out, max, &p, "[MONTAJE] ");
     soma_str_put_dec(out, max, &p, n); soma_str_put(out, max, &p, " fotogramas en "); soma_str_put_dec(out, max, &p, ms); soma_str_put(out, max, &p, " ms");
     soma_str_put(out, max, &p, orden ? ", en orden" : ", DESORDENADOS");
-    soma_str_put(out, max, &p, ", duracion "); soma_str_put_dec(out, max, &p, vi.dur_ms); soma_str_put(out, max, &p, " ms");
-    if (r == -1) soma_str_put(out, max, &p, ", fin del video");
+    soma_str_put(out, max, &p, ", duraci\303\263n "); soma_str_put_dec(out, max, &p, vi.dur_ms); soma_str_put(out, max, &p, " ms");
+    if (r == -1) soma_str_put(out, max, &p, ", fin del v\303\255deo");
     if (r == -2) { soma_str_put(out, max, &p, ", error: "); soma_str_put(out, max, &p, vi.err); }
     if (r == -3) soma_str_put(out, max, &p, ", sin respuesta del decodificador");
     soma_str_put(out, max, &p, "\n");
@@ -212,7 +212,7 @@ static uint8_t *lee_todo(const char *ruta, uint32_t max, uint32_t *n, char *err,
     struct vps_source src; uint64_t tam = 0;
     if (!montaje_fuente(ruta, &src, &tam, err, emax)) return 0;
     uint8_t *b = 0; uint32_t p = 0;
-    if (!tam || tam > max) { soma_str_put(err, emax, &p, tam ? "El archivo es demasiado grande" : "Archivo vacio"); }
+    if (!tam || tam > max) { soma_str_put(err, emax, &p, tam ? "El archivo es demasiado grande" : "Archivo vac\303\255o"); }
     else if ((b = (uint8_t *)kmalloc((size_t)tam + 1)) != 0) {
         uint64_t off = 0, t2;
         while (off < tam) { int64_t r = src.fetch(src.ctx, off, b + off, (uint32_t)(tam - off > (1u << 20) ? (1u << 20) : tam - off), &t2, err, emax); if (r <= 0) break; off += (uint64_t)r; }
@@ -246,11 +246,11 @@ static uint32_t duracion(const char *ruta, char *err, uint32_t emax)
         struct vps_info vi; vpf_get_info(2, &vi);
         if (vi.dur_ms) { d = vi.dur_ms; break; }
         uint32_t w, h, pts; int r = vpf_next(2, px, 64 * VP_MAX_H, &w, &h, &pts);
-        if (r < 0 && r != -1) { vpf_get_info(2, &vi); uint32_t p = 0; soma_str_put(err, emax, &p, vi.err[0] ? vi.err : "No se puede abrir el video"); break; }
+        if (r < 0 && r != -1) { vpf_get_info(2, &vi); uint32_t p = 0; soma_str_put(err, emax, &p, vi.err[0] ? vi.err : "No se puede abrir el v\303\255deo"); break; }
         thread_sleep(5);
     }
     vpf_stop(2); dec2_deja(); kfree(px);
-    if (!d && !err[0]) { uint32_t p = 0; soma_str_put(err, emax, &p, "No se sabe cuanto dura el video"); }
+    if (!d && !err[0]) { uint32_t p = 0; soma_str_put(err, emax, &p, "No se sabe cu\303\241nto dura el v\303\255deo"); }
     return d;
 }
 
@@ -660,7 +660,7 @@ static void exporta_hilo(void *arg)
         X.hechos = n + 1;
     }
     { uint32_t a1, a2, a3; vpc_estad(&a1, &a2, &a3); char l[128]; uint32_t q = 0; soma_str_put(l, sizeof l, &q, "[MONTAJE] ring 3: codificando ");
-      soma_str_put_dec(l, sizeof l, &q, a1); soma_str_put(l, sizeof l, &q, " ms, esperando "); soma_str_put_dec(l, sizeof l, &q, a2); soma_str_put(l, sizeof l, &q, " ms; el nucleo espera ");
+      soma_str_put_dec(l, sizeof l, &q, a1); soma_str_put(l, sizeof l, &q, " ms, esperando "); soma_str_put_dec(l, sizeof l, &q, a2); soma_str_put(l, sizeof l, &q, " ms; el n\303\272cleo espera ");
       soma_str_put_dec(l, sizeof l, &q, a3); soma_str_put(l, sizeof l, &q, " ms\n"); kprint(l); }
     { int rr = vpc_cierra(1, sumidero, &su, &X.cancela); co = 0;
       if (rr) { if (rr == -1) { p0 = 0; X.err[0] = 0; soma_str_put(X.err, sizeof X.err, &p0, vpc_error()); } goto fin; } }
@@ -691,7 +691,7 @@ int montaje_exporta(const char *ruta, char *err, uint32_t emax)
 {
     uint32_t p = 0; proy();
     if (X.estado == EX_EN_CURSO) { soma_str_put(err, emax, &p, "Ya se esta exportando"); return -1; }
-    if (!P.n) { soma_str_put(err, emax, &p, "El proyecto esta vacio"); return -1; }
+    if (!P.n) { soma_str_put(err, emax, &p, "El proyecto est\303\241 vac\303\255o"); return -1; }
     X.cancela = 0; X.hechos = 0; X.total = 0; X.err[0] = 0; X.ruta[0] = 0;
     if (ruta && *ruta) { uint32_t q = 0; soma_str_put(X.ruta, sizeof X.ruta, &q, ruta); }
     X.t0 = timer_get_uptime_ms(); X.estado = EX_EN_CURSO;
@@ -743,7 +743,7 @@ int montaje_abre(const char *ruta, char *err, uint32_t emax)
     static struct mj_proy q;
     int r = mj_lee(&q, (const char *)d, n);
     kfree(d);
-    if (r != 0) { uint32_t p = 0; err[0] = 0; soma_str_put(err, emax, &p, "No es un proyecto de Montaje valido"); return -1; }
+    if (r != 0) { uint32_t p = 0; err[0] = 0; soma_str_put(err, emax, &p, "No es un proyecto de Montaje v\303\241lido"); return -1; }
     P = q; P_ok = 1; montaje_tocado();
     return 0;
 }
@@ -754,13 +754,13 @@ int montaje_anade(const char *ruta, char *err, uint32_t emax)
         uint32_t n = 0; uint8_t *d = lee_todo(ruta, 48u << 20, &n, err, emax);
         if (!d) return -1;
         kfree(d);
-        if (mj_anade(&P, ruta, MJ_FOTO, 0) != 0) { soma_str_put(err, emax, &p, "El proyecto esta lleno (64 clips)"); return -1; }
+        if (mj_anade(&P, ruta, MJ_FOTO, 0) != 0) { soma_str_put(err, emax, &p, "El proyecto est\303\241 lleno (64 clips)"); return -1; }
         montaje_tocado();
         return 0;
     }
     uint32_t d = duracion(ruta, err, emax);
     if (!d) return -1;
-    if (mj_anade(&P, ruta, MJ_VIDEO, d) != 0) { soma_str_put(err, emax, &p, P.n >= MJ_MAX ? "El proyecto esta lleno (64 clips)" : "El video es demasiado corto"); return -1; }
+    if (mj_anade(&P, ruta, MJ_VIDEO, d) != 0) { soma_str_put(err, emax, &p, P.n >= MJ_MAX ? "El proyecto est\303\241 lleno (64 clips)" : "El v\303\255deo es demasiado corto"); return -1; }
     montaje_tocado();
     return 0;
 }

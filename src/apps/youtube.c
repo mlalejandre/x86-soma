@@ -188,7 +188,7 @@ static int y_get_buf(uint8_t *nb, uint32_t ncap, const char *path, char **body, 
     uint32_t ep = 0; err[0] = 0;
     int h = y_connect(err, emax);
     if (h < 0) return -1;
-    if (y_send_get(h, path) != 0) { yc_fin(h, 0); yt_put(err, emax, &ep, "No se pudo enviar la peticion al servicio"); return -1; }
+    if (y_send_get(h, path) != 0) { yc_fin(h, 0); yt_put(err, emax, &ep, "No se pudo enviar la petici\303\263n al servicio"); return -1; }
     uint32_t total = 0; uint64_t t_start = ms(); int r = 0;
     while (total < ncap - 1) {
         if (*gen != my) { r = -2; break; }
@@ -202,7 +202,7 @@ static int y_get_buf(uint8_t *nb, uint32_t ncap, const char *path, char **body, 
     if (r == -2) return -2;
     if (r == -3) { yt_put(err, emax, &ep, "El servicio YouTube no responde (tiempo agotado)"); return -1; }
     int status = 0; uint32_t off = 0;
-    if (yt_http_head((const char *)nb, total, &status, &off) != 1) { yt_put(err, emax, &ep, "Respuesta no valida del servicio YouTube"); return -1; }
+    if (yt_http_head((const char *)nb, total, &status, &off) != 1) { yt_put(err, emax, &ep, "Respuesta no v\303\241lida del servicio YouTube"); return -1; }
     nb[total] = 0;
     *body = (char *)nb + off; *len = total - off;
     if (status != 200) y_errtext(err, emax, *body, *len > 150 ? 150 : *len, status);
@@ -354,26 +354,26 @@ static void stream_job(uint32_t g)
     media_release();
     ring_eof = 1; str_bytes = 0;
     if (!id[0]) return;                                          /* "parar": solo habia que soltar el flujo */
-    if (!ring_alloc()) { str_fail(g, "Sin memoria para el video (cierra alguna aplicacion)"); return; }
+    if (!ring_alloc()) { str_fail(g, "Sin memoria para el v\303\255deo (cierra alguna aplicaci\303\263n)"); return; }
     yt_ring_reset(&ring, ms()); ring_eof = 0;
     yt_path_video(path, sizeof path, &conf, id, t);
     int h = y_connect(err, sizeof err);
     if (h < 0) { ring_eof = 1; str_fail(g, err); return; }
-    if (y_send_get(h, path) != 0) { yc_fin(h, 0); ring_eof = 1; str_fail(g, "No se pudo enviar la peticion al servicio"); return; }
+    if (y_send_get(h, path) != 0) { yc_fin(h, 0); ring_eof = 1; str_fail(g, "No se pudo enviar la petici\303\263n al servicio"); return; }
 
     /* cabeceras HTTP: el servicio no contesta hasta tener el video abierto (resolver la direccion tarda unos segundos) */
     char hd[2048]; uint32_t hn = 0; int status = 0; uint32_t off = 0, got_head = 0; uint64_t t_start = ms();
     while (!got_head) {
         if (str_req != g || ui_gone()) { yc_fin(h, 1); ring_eof = 1; return; }
         if (ms() - t_start > 120000u) { yc_fin(h, 1); ring_eof = 1; str_fail(g, "El servicio YouTube no responde (tiempo agotado)"); return; }
-        if (hn >= sizeof hd - 1) { yc_fin(h, 1); ring_eof = 1; str_fail(g, "Respuesta no valida del servicio YouTube"); return; }
+        if (hn >= sizeof hd - 1) { yc_fin(h, 1); ring_eof = 1; str_fail(g, "Respuesta no v\303\241lida del servicio YouTube"); return; }
         int n = yc_recv(h, hd + hn, (uint16_t)(sizeof hd - 1 - hn), 60);
         if (n > 0) {
             hn += (uint32_t)n;
             int r = yt_http_head(hd, hn, &status, &off);
-            if (r < 0) { yc_fin(h, 1); ring_eof = 1; str_fail(g, "Respuesta no valida del servicio YouTube"); return; }
+            if (r < 0) { yc_fin(h, 1); ring_eof = 1; str_fail(g, "Respuesta no v\303\241lida del servicio YouTube"); return; }
             got_head = r == 1;
-        } else if (n == TCP_EOF || n == TCP_ERR) { yc_fin(h, 0); ring_eof = 1; str_fail(g, "El servicio YouTube ha cortado la conexion"); return; }
+        } else if (n == TCP_EOF || n == TCP_ERR) { yc_fin(h, 0); ring_eof = 1; str_fail(g, "El servicio YouTube ha cortado la conexi\303\263n"); return; }
     }
     if (status != 200) {
         for (int k = 0; k < 20 && hn < sizeof hd - 1; ++k) { int n = yc_recv(h, hd + hn, (uint16_t)(sizeof hd - 1 - hn), 50); if (n > 0) hn += (uint32_t)n; else if (n < 0) break; }
@@ -384,7 +384,7 @@ static void stream_job(uint32_t g)
     }
     if (hn > off) { yt_ring_put(&ring, (const uint8_t *)hd + off, hn - off); str_bytes = ring.end; }
 
-    int started = 0, cut = 1; uint64_t last_data = ms(); const char *why = "fin del video";
+    int started = 0, cut = 1; uint64_t last_data = ms(); const char *why = "fin del v\303\255deo";
     for (;;) {
         if (str_req != g) { why = "sustituido"; break; }
         if (ui_gone()) { why = "ventana cerrada"; break; }
@@ -400,12 +400,12 @@ static void stream_job(uint32_t g)
             if (!started && ring.end >= 4096 && str_req == g) {
                 static struct media_stream src;
                 src.read = src_read; src.avail = src_avail; src.eof = src_eof; src.ctx = 0;
-                if (media_play_stream(&src, title) != 0) { str_fail(g, "El reproductor no ha aceptado el video"); why = "reproductor ocupado"; break; }
+                if (media_play_stream(&src, title) != 0) { str_fail(g, "El reproductor no ha aceptado el v\303\255deo"); why = "reproductor ocupado"; break; }
                 started = 1; str_live = g;
             }
         } else if (n == TCP_EOF) { cut = 0; break; }
-        else if (n == TCP_ERR) { why = "conexion cortada"; break; }
-        else if (ms() - last_data > 45000u) { if (!started) str_fail(g, "El video no llega (el servicio se ha quedado parado)"); why = "sin datos durante 45 s"; break; }
+        else if (n == TCP_ERR) { why = "conexi\303\263n cortada"; break; }
+        else if (ms() - last_data > 45000u) { if (!started) str_fail(g, "El v\303\255deo no llega (el servicio se ha quedado parado)"); why = "sin datos durante 45 s"; break; }
     }
     ring_eof = 1;                                                /* antes de cerrar: tcp_close cede la CPU y el reproductor debe saberlo ya */
     if (cut) yc_fin(h, 1); else yc_fin(h, 0);                    /* cancelado a medias: sin esperar al servicio, que sigue enviando */
@@ -415,7 +415,7 @@ static void stream_job(uint32_t g)
         yt_put(l, sizeof l, &q, " s: "); yt_put_dec(l, sizeof l, &q, ring.end / 1024u); yt_put(l, sizeof l, &q, " KiB recibidos, "); yt_put(l, sizeof l, &q, why); yt_put(l, sizeof l, &q, "\n");
         kprint(l);
     }
-    if (!started && str_req == g && str_errgen != g && !ui_gone()) str_fail(g, "El servicio no ha enviado ningun video");
+    if (!started && str_req == g && str_errgen != g && !ui_gone()) str_fail(g, "El servicio no ha enviado ning\303\272n v\303\255deo");
 }
 
 static void ytstream_main(void *arg)
@@ -456,7 +456,7 @@ static void stream_request(const char *id, uint32_t t, const char *title)
     str_req++;
     if (media_stream_busy()) media_stop();                       /* lo que sonaba se calla ya, sin esperar al hilo del video */
     nat_stop();
-    if (!str_alive) { str_alive = 1; if (!thread_create("ytstream", ytstream_main, 0)) { str_alive = 0; yt_scopy(note, sizeof note, "No se pudo crear el hilo del video"); } }
+    if (!str_alive) { str_alive = 1; if (!thread_create("ytstream", ytstream_main, 0)) { str_alive = 0; yt_scopy(note, sizeof note, "No se pudo crear el hilo del v\303\255deo"); } }
 }
 static void play_at(uint32_t t)
 {
@@ -487,14 +487,14 @@ static void do_search(const char *q)
     conf_load();
     if (yt_starts(q, "servidor ")) {                             /* atajo: configurar sin salir de la ventana */
         char h[64]; uint16_t po;
-        if (yt_host_port(q + 9, h, sizeof h, &po)) { yt_scopy(conf.host, sizeof conf.host, h); conf.port = po; conf_save(); yt_scopy(note, sizeof note, "Servicio YouTube cambiado. Escribe una busqueda."); }
-        else yt_scopy(note, sizeof note, "Direccion no valida. Ejemplo: servidor 192.168.1.20:8097");
+        if (yt_host_port(q + 9, h, sizeof h, &po)) { yt_scopy(conf.host, sizeof conf.host, h); conf.port = po; conf_save(); yt_scopy(note, sizeof note, "Servicio YouTube cambiado. Escribe una b\303\272squeda."); }
+        else yt_scopy(note, sizeof note, "Direcci\303\263n no v\303\241lida. Ejemplo: servidor 192.168.1.20:8097");
         return;
     }
     if (yt_starts(q, "clave ")) { yt_scopy(conf.key, sizeof conf.key, q + 6); conf_save(); yt_scopy(note, sizeof note, "Clave guardada."); return; }
     if (yt_seq(q, "modo nativo") || yt_seq(q, "modo servicio")) {                                   /* SOMA_252 */
         conf.native = q[5] == 'n'; conf_save(); stop_playback();
-        yt_scopy(note, sizeof note, conf.native ? "Modo nativo: SOMA habla con YouTube directamente (360p)." : "Modo servicio: el video lo prepara tools/yt_service.py en otro equipo.");
+        yt_scopy(note, sizeof note, conf.native ? "Modo nativo: SOMA habla con YouTube directamente (360p)." : "Modo servicio: el v\303\255deo lo prepara tools/yt_service.py en otro equipo.");
         return;
     }
     if (yt_seq(q, "ia on") || yt_seq(q, "ia off")) {             /* SOMA_251 */
@@ -620,7 +620,7 @@ static void adopt_results(void)
     scroll_px = 0; side_scroll = 0; hover = -1;
     cur_idx = -1;
     for (int i = 0; i < nitems; ++i) if (now_it.id[0] && yt_seq(items[i].id, now_it.id)) cur_idx = i;
-    if (!nitems) yt_scopy(note, sizeof note, "No hay resultados para esa busqueda.");
+    if (!nitems) yt_scopy(note, sizeof note, "No hay resultados para esa b\303\272squeda.");
     if (voz_busqueda) voz_gen = items_gen;                     /* SOMA_286_YOUTUBE: se leera en youtube_tick */
 }
 
@@ -643,7 +643,7 @@ int youtube_tick(void)
             ended_gen = str_req;
             uint32_t p = t0 + (uint32_t)(mi.pos_us / 1000000u);
             if (now_it.dur && p + 4 < now_it.dur) {              /* se ha cortado antes del final (red o servicio) */
-                held = 1; held_t = p; yt_scopy(note, sizeof note, "El video se ha interrumpido. Pulsa reproducir para continuar.");
+                held = 1; held_t = p; yt_scopy(note, sizeof note, "El v\303\255deo se ha interrumpido. Pulsa reproducir para continuar.");
             } else if (cur_idx >= 0 && cur_idx + 1 < nitems && tab == T_NEXT && !ia_busy()) play_item(cur_idx + 1);   /* SOMA_251: leyendo la ficha, el texto o la IA de este video no se salta al siguiente */
             else { held = 1; held_t = 0; last_pos = now_it.dur; }
         } else if (str_live == str_req && str_errgen != str_req && !mi.stream) {
@@ -918,7 +918,7 @@ static void draw_browse(const struct ylay *L)
             char sn[96]; server_name(sn, sizeof sn);
             si_text_c(L->x, cy + 46, L->w, 24, "No se puede hablar con el servicio YouTube", 16, SI_TXT, 1);
             si_text_c(L->x, cy + 76, L->w, 20, "1. En tu Mac o PC:  python3 tools/yt_service.py --bind 0.0.0.0", 12, SI_DIM, 0);
-            si_text_c(L->x, cy + 96, L->w, 20, "2. Aqui, en la caja de busqueda:  servidor <IP de ese equipo>", 12, SI_DIM, 0);
+            si_text_c(L->x, cy + 96, L->w, 20, "2. Aqu\303\255, en la caja de b\303\272squeda:  servidor <IP de ese equipo>", 12, SI_DIM, 0);
             char l3[140]; uint32_t q = 0; yt_put(l3, sizeof l3, &q, "Ahora se busca en "); yt_put(l3, sizeof l3, &q, sn);
             si_text_c(L->x, cy + 120, L->w, 20, l3, 12, SI_FAINT, 0);
         } else if (ai_state == AI_THINK) {
@@ -927,8 +927,8 @@ static void draw_browse(const struct ylay *L)
         } else if (net_state == NS_SEARCH) {
             si_text_c(L->x, cy + 46, L->w, 24, "Buscando en YouTube", 16, SI_TXT, 1);
         } else {
-            si_text_c(L->x, cy + 46, L->w, 24, "Busca un video para empezar", 16, SI_TXT, 1);
-            si_text_c(L->x, cy + 74, L->w, 20, conf.ai ? "Describe arriba con tus palabras lo que quieres ver y pulsa Intro: la IA lo busca por ti." : "Escribe arriba y pulsa Intro. Los videos se ven aqui mismo, mientras llegan.", 12, SI_FAINT, 0);
+            si_text_c(L->x, cy + 46, L->w, 24, "Busca un v\303\255deo para empezar", 16, SI_TXT, 1);
+            si_text_c(L->x, cy + 74, L->w, 20, conf.ai ? "Describe arriba con tus palabras lo que quieres ver y pulsa Intro: la IA lo busca por ti." : "Escribe arriba y pulsa Intro. Los v\303\255deos se ven aqu\303\255 mismo, mientras llegan.", 12, SI_FAINT, 0);
         }
         return;
     }
@@ -1114,16 +1114,16 @@ static int draw_ia_status(const struct ylay *L, int y)
 static void draw_side_info(const struct ylay *L)
 {
     int y = L->ly;
-    if (vd_state == 0) { char t[60]; uint32_t p = 0; yt_put(t, sizeof t, &p, "Cargando la ficha del video"); yt_put(t, sizeof t, &p, dots()); si_text(L->sx, y, 20, t, 12, SI_DIM, 0); return; }
+    if (vd_state == 0) { char t[60]; uint32_t p = 0; yt_put(t, sizeof t, &p, "Cargando la ficha del v\303\255deo"); yt_put(t, sizeof t, &p, dots()); si_text(L->sx, y, 20, t, 12, SI_DIM, 0); return; }
     if (vd_state == 2) { draw_wrap(L->sx, y, L->sw, vd_desc, 12, 0x00FDA4AFu, 0, 5, 17); return; }
     char t[200]; uint32_t p = 0; char vv[64];
     if (vd_info.date[0]) yt_put(t, sizeof t, &p, vd_info.date);
     if (vd_info.views || now_it.views) { yt_fmt_views(vv, sizeof vv, vd_info.views ? vd_info.views : now_it.views); if (p) yt_put(t, sizeof t, &p, "  -  "); yt_put(t, sizeof t, &p, vv); }
     if (p) { si_text_fit(L->sx, y, 18, t, L->sw, 11, SI_DIM, 1); y += 20; }
-    p = 0; yt_put(t, sizeof t, &p, vd_info.subs[0] ? "Subtitulos en YouTube: " : "Sin subtitulos en YouTube"); yt_put(t, sizeof t, &p, vd_info.subs);
+    p = 0; yt_put(t, sizeof t, &p, vd_info.subs[0] ? "Subt\303\255tulos en YouTube: " : "Sin subt\303\255tulos en YouTube"); yt_put(t, sizeof t, &p, vd_info.subs);
     si_text_fit(L->sx, y, 18, t, L->sw, 11, SI_FAINT, 0); y += 24;
     int h = L->ly + L->lh - y;
-    if (!vd_desc[0]) { si_text(L->sx, y, 20, "Este video no tiene descripcion.", 12, SI_FAINT, 0); return; }
+    if (!vd_desc[0]) { si_text(L->sx, y, 20, "Este v\303\255deo no tiene descripci\303\263n.", 12, SI_FAINT, 0); return; }
     wrap_build(&wc_desc, vd_desc, vd_ver, L->sw - 4, 12);
     int maxs = wrap_clamp(&wc_desc, h, 17, &info_scroll);
     wrap_draw(&wc_desc, L->sx, y, h, info_scroll, 17, SI_TXT);
@@ -1136,17 +1136,17 @@ static void draw_side_text(const struct ylay *L)
     if (working) si_button(L->sx, L->bt_y, L->sw, L->bt_h, SI_CLOSE, "Cancelar", SIB_NEUTRAL, YT_RED, 0);
     else {
         si_button(L->sx, L->bt_y, L->bt_w, L->bt_h, SI_WAVE, "Transcribir", SIB_ACCENT, YT_RED, 0);
-        si_button(L->sx + L->bt_w + 8, L->bt_y, L->bt_w, L->bt_h, SI_COMMENT, "Subtitulos", SIB_NEUTRAL, YT_RED, 0);
+        si_button(L->sx + L->bt_w + 8, L->bt_y, L->bt_w, L->bt_h, SI_COMMENT, "Subt\303\255tulos", SIB_NEUTRAL, YT_RED, 0);
     }
     int y = text_top(L);
     y += draw_ia_status(L, y);
     int h = L->ly + L->lh - y;
     if (!tx_len) {
-        if (!working) draw_wrap(L->sx, y, L->sw, "Transcribir pasa el sonido del video por whisper en este equipo (tarda; mientras, el video puede ir a saltos). "
-                                "Subtitulos pide a YouTube los que tenga el video: es inmediato. Con el texto, en la pestana IA puedes pedir un resumen y preguntar por lo que se dice.", 12, SI_FAINT, 0, 9, 17);
+        if (!working) draw_wrap(L->sx, y, L->sw, "Transcribir pasa el sonido del v\303\255deo por whisper en este equipo (tarda; mientras, el v\303\255deo puede ir a saltos). "
+                                "Subt\303\255tulos pide a YouTube los que tenga el v\303\255deo: es inmediato. Con el texto, en la pesta\303\261a IA puedes pedir un resumen y preguntar por lo que se dice.", 12, SI_FAINT, 0, 9, 17);
         return;
     }
-    char t[160]; uint32_t p = 0; yt_put(t, sizeof t, &p, "Fuente: "); yt_put(t, sizeof t, &p, tx_src); yt_put(t, sizeof t, &p, ". Pulsa una linea para ir a ese momento.");
+    char t[160]; uint32_t p = 0; yt_put(t, sizeof t, &p, "Fuente: "); yt_put(t, sizeof t, &p, tx_src); yt_put(t, sizeof t, &p, ". Pulsa una l\303\255nea para ir a ese momento.");
     y += draw_wrap(L->sx, y, L->sw, t, 11, SI_FAINT, 0, 2, 15) * 15 + 6; h = L->ly + L->lh - y;
     tx_y0 = y;
     wrap_build(&wc_tx, tx, tx_ver, L->sw - 4, 12);
@@ -1168,7 +1168,7 @@ static void draw_side_ai(const struct ylay *L)
 {
     int working = ia_run == J_SUM || ia_run == J_ASK;
     if (working) si_button(L->sx, L->bt_y, L->sw, L->bt_h, SI_CLOSE, "Cancelar", SIB_NEUTRAL, YT_RED, 0);
-    else si_button(L->sx, L->bt_y, L->sw, L->bt_h, SI_LIST, tx_len ? "Resumir el video" : "Resumir el video (busca subtitulos)", SIB_ACCENT, YT_RED, 0);
+    else si_button(L->sx, L->bt_y, L->sw, L->bt_h, SI_LIST, tx_len ? "Resumir el v\303\255deo" : "Resumir el v\303\255deo (busca subt\303\255tulos)", SIB_ACCENT, YT_RED, 0);
     int y = text_top(L);
     y += draw_ia_status(L, y);
     /* atajos */
@@ -1186,8 +1186,8 @@ static void draw_side_ai(const struct ylay *L)
     int h = ychip_y - 8 - y;
     ym_ay0 = ym_ay1 = 0;
     if (!chat_len) {
-        draw_wrap(L->sx, y, L->sw, tx_len ? "Pregunta abajo lo que quieras sobre el video: las respuestas salen de su transcripcion y sus minutos se pueden pulsar."
-                  : "Pregunta abajo lo que quieras sobre el video. Si no hay transcripcion, SOMA intenta traer sus subtitulos; si no, usa el titulo y la descripcion.", 12, SI_FAINT, 0, 6, 17);
+        draw_wrap(L->sx, y, L->sw, tx_len ? "Pregunta abajo lo que quieras sobre el v\303\255deo: las respuestas salen de su transcripci\303\263n y sus minutos se pueden pulsar."
+                  : "Pregunta abajo lo que quieras sobre el v\303\255deo. Si no hay transcripci\303\263n, SOMA intenta traer sus subt\303\255tulos; si no, usa el t\303\255tulo y la descripci\303\263n.", 12, SI_FAINT, 0, 6, 17);
     } else if (h > 20) {
         ym_build(L->sw - 6);
         if (ym_ok) {
@@ -1209,7 +1209,7 @@ static void draw_side_ai(const struct ylay *L)
         }
     }
     if (!tfq_ready) { tf_init(&tfq, qbuf, sizeof qbuf, 0); tfq_ready = 1; }
-    tf_render(&tfq, L->qf_x, L->qf_y, L->qf_w, L->qf_h, q_focus, "Pregunta sobre el video", SI_TXT);
+    tf_render(&tfq, L->qf_x, L->qf_y, L->qf_w, L->qf_h, q_focus, "Pregunta sobre el v\303\255deo", SI_TXT);
     si_round(L->qs_cx, L->qs_cy, 14, SI_NEXT, SIB_ON, YT_RED, 0);
 }
 
@@ -1243,7 +1243,7 @@ static void draw_watch(const struct ylay *L)
         si_text(cx - tw / 2, cy - 18, 36, m, 14, 0x00FFFFFFu, 1);
     } else if (ph == PH_ERROR) {
         si_icon(SI_CLOSE, cx, cy - 22, 44, si_mix(YT_STAGE, SI_RED, 190));
-        const char *em = str_errgen == str_req ? str_err : (mi.msg && mi.msg[0] ? mi.msg : "No se pudo reproducir el video");
+        const char *em = str_errgen == str_req ? str_err : (mi.msg && mi.msg[0] ? mi.msg : "No se pudo reproducir el v\303\255deo");
         int32_t c[4]; clip_push(c, L->vx + 10, L->vy, L->vw - 20, L->vh);
         draw_wrap(L->vx + 24, cy + 12, L->vw - 48, em, 13, 0x00FDA4AFu, 1, 3, 20);
         clip_pop(c);
@@ -1359,21 +1359,21 @@ static void seek_rel(int d)
 }
 static void cycle_quality(void)
 {
-    if (native_mode()) { yt_scopy(note, sizeof note, "En modo nativo YouTube solo entrega 360p. Mas calidad: con el servicio externo (youtube modo servicio)."); return; }
+    if (native_mode()) { yt_scopy(note, sizeof note, "En modo nativo YouTube solo entrega 360p. M\303\241s calidad: con el servicio externo (youtube modo servicio)."); return; }
     conf.height = conf.height == 240 ? 360 : conf.height == 360 ? 480 : 240;
     conf_save();
     if (now_it.id[0] && view == V_WATCH && !held) play_at(last_pos);
 }
 
 /* ---- SOMA_251: acciones del panel */
-static void ia_note_busy(void) { ia_set("Espera a que termine lo que esta en marcha (o pulsa Cancelar).", 1); }
+static void ia_note_busy(void) { ia_set("Espera a que termine lo que est\303\241 en marcha (o pulsa Cancelar).", 1); }
 static void do_transcribe(int subs)
 {
     if (!now_it.id[0]) return;
     ia_video_reset(now_it.id);
     if (ia_heavy() || ia_next >= J_SUM) { ia_note_busy(); return; }
     tx_scroll = 0;
-    ia_set(subs ? "Pidiendo los subtitulos a YouTube" : "Preparando la transcripcion", 0);
+    ia_set(subs ? "Pidiendo los subt\303\255tulos a YouTube" : "Preparando la transcripci\303\263n", 0);
     (void)ia_start(subs ? J_SUBS : J_WHISPER, 0, 0);
 }
 static void do_summary(void)
@@ -1449,7 +1449,7 @@ static int side_click(const struct ylay *L, int32_t mx, int32_t my)       /* 1 =
                 const struct md_zone *q = &ym_o.z[z];
                 const char *u = ym_o.pool + q->s;
                 if (q->kind == MDZ_LINK && q->n > 3 && u[0] == '#' && u[1] == 't' && u[2] == '=') { uint32_t k2 = 0; play_at(yt_num(u + 3, 7, &k2)); }
-                else if (q->kind == MDZ_COPY) { (void)clip_set_text(u, q->n); yt_scopy(note, sizeof note, "Codigo copiado al portapapeles."); }
+                else if (q->kind == MDZ_COPY) { (void)clip_set_text(u, q->n); yt_scopy(note, sizeof note, "C\303\263digo copiado al portapapeles."); }
                 else if (q->kind == MDZ_LINK) { char l[200]; uint32_t n = q->n < 150 ? q->n : 150, pp = 0; yt_put(l, sizeof l, &pp, "Enlace copiado: "); for (uint32_t k3 = 0; k3 < n; ++k3) l[pp++] = u[k3]; l[pp] = 0; (void)clip_set_text(u, q->n); yt_scopy(note, sizeof note, l); }
             }
         }
@@ -1552,11 +1552,11 @@ int youtube_clip_op(int op)                          /* Ctrl+C / Ctrl+X / Ctrl+V
     if (!tf_ready_) { tf_init(&tf, query, sizeof query, 0); tf_ready_ = 1; }
     if (q_focus && tfq_ready) { tf_clip(&tfq, op); return 1; }   /* SOMA_251: la caja de preguntas */
     if (!tf_focus && op == CLIP_OP_COPY && view == V_WATCH && now_it.id[0]) {              /* copiar lo que se esta leyendo en el panel */
-        if (tab == T_TEXT && tx_len) { clip_set_text(tx, tx_len); clip_toast("Transcripcion copiada"); return 1; }
-        if (tab == T_INFO && vd_desc[0]) { clip_set_text(vd_desc, 0); clip_toast("Descripcion copiada"); return 1; }
+        if (tab == T_TEXT && tx_len) { clip_set_text(tx, tx_len); clip_toast("Transcripci\303\263n copiada"); return 1; }
+        if (tab == T_INFO && vd_desc[0]) { clip_set_text(vd_desc, 0); clip_toast("Descripci\303\263n copiada"); return 1; }
         if (tab == T_AI && chat_len) {
             char *b = (char *)kmalloc(chat_len + 1);
-            if (b) { uint32_t n = 0; for (uint32_t i = 0; i < chat_len; ++i) if ((unsigned char)chat[i] >= 4) b[n++] = chat[i]; b[n] = 0; clip_set_text(b, n); kfree(b); clip_toast("Conversacion copiada"); }
+            if (b) { uint32_t n = 0; for (uint32_t i = 0; i < chat_len; ++i) if ((unsigned char)chat[i] >= 4) b[n++] = chat[i]; b[n] = 0; clip_set_text(b, n); kfree(b); clip_toast("Conversaci\303\263n copiada"); }
             return 1;
         }
     }
@@ -1624,7 +1624,7 @@ int youtube_command(const char *args, char *out, uint32_t max)
     if (yt_starts(args, "servidor ") || yt_seq(args, "servidor")) {
         const char *v = args + 8; while (*v == ' ') v++;
         char h[64]; uint16_t po;
-        if (yt_seq(v, "auto")) { conf.host[0] = 0; conf.port = YT_PORT; conf_save(); yt_put(out, max, &p, "youtube: se usara el equipo anfitrion (puerta de enlace), puerto 8097"); }
+        if (yt_seq(v, "auto")) { conf.host[0] = 0; conf.port = YT_PORT; conf_save(); yt_put(out, max, &p, "youtube: se usar\303\241 el equipo anfitri\303\263n (puerta de enlace), puerto 8097"); }
         else if (*v && yt_host_port(v, h, sizeof h, &po)) { yt_scopy(conf.host, sizeof conf.host, h); conf.port = po; conf_save(); yt_put(out, max, &p, "youtube: servicio en "); yt_put(out, max, &p, h); yt_put(out, max, &p, ":"); yt_put_dec(out, max, &p, po); }
         else yt_put(out, max, &p, "uso: youtube servidor <ip o nombre>[:puerto] | youtube servidor auto");
     } else if (yt_starts(args, "clave ")) {
@@ -1650,7 +1650,7 @@ int youtube_command(const char *args, char *out, uint32_t max)
         const char *v = args + 3; while (*v == ' ') v++;
         struct yh_url u;
         if (yt_seq(v, "auto") || yt_seq(v, "youtube")) { conf.api[0] = 0; conf_save(); yt_put(out, max, &p, "youtube: se habla con https://www.youtube.com"); }
-        else if (yh_parse_url(v, &u) && yt_slen(v) < sizeof conf.api && yt_seq(u.path, "/")) { yt_scopy(conf.api, sizeof conf.api, v); conf_save(); yt_put(out, max, &p, "youtube: la busqueda y los videos se piden a "); yt_put(out, max, &p, conf.api); }
+        else if (yh_parse_url(v, &u) && yt_slen(v) < sizeof conf.api && yt_seq(u.path, "/")) { yt_scopy(conf.api, sizeof conf.api, v); conf_save(); yt_put(out, max, &p, "youtube: la b\303\272squeda y los v\303\255deos se piden a "); yt_put(out, max, &p, conf.api); }
         else { yt_put(out, max, &p, "uso: youtube api auto | http(s)://equipo[:puerto]   (ahora: "); yt_put(out, max, &p, conf.api[0] ? conf.api : "https://www.youtube.com"); yt_put(out, max, &p, ")"); }
     } else if (yt_starts(args, "mp4 ")) {                                                     /* SOMA_252: un MP4 de cualquier direccion */
         const char *v = args + 4; while (*v == ' ') v++;
@@ -1673,25 +1673,25 @@ int youtube_command(const char *args, char *out, uint32_t max)
         if (out[0] != 'u') { conf_save(); yt_put(out, max, &p, conf.ai ? "youtube: el buscador entiende lenguaje natural (usa el LLM del sistema)" : "youtube: el buscador busca el texto tal cual"); }
     } else if (yt_starts(args, "idioma ")) {
         const char *v = args + 7; while (*v == ' ') v++;
-        if (yt_lang_ok(v)) { yt_scopy(conf.lang, sizeof conf.lang, v); conf_save(); yt_put(out, max, &p, "youtube: idioma de la transcripcion: "); yt_put(out, max, &p, conf.lang); }
+        if (yt_lang_ok(v)) { yt_scopy(conf.lang, sizeof conf.lang, v); conf_save(); yt_put(out, max, &p, "youtube: idioma de la transcripci\303\263n: "); yt_put(out, max, &p, conf.lang); }
         else yt_put(out, max, &p, "uso: youtube idioma auto|es|en|fr|...");
     } else if (yt_starts(args, "minutos ")) {
         int m = (int)yt_num(args + 8, 4, 0);
-        if (m >= 1 && m <= 120) { conf.max_min = m; conf_save(); yt_put(out, max, &p, "youtube: whisper transcribe como mucho "); yt_put_dec(out, max, &p, (uint64_t)m); yt_put(out, max, &p, " min de cada video"); }
+        if (m >= 1 && m <= 120) { conf.max_min = m; conf_save(); yt_put(out, max, &p, "youtube: whisper transcribe como mucho "); yt_put_dec(out, max, &p, (uint64_t)m); yt_put(out, max, &p, " min de cada v\303\255deo"); }
         else yt_put(out, max, &p, "uso: youtube minutos 1..120");
     } else if (yt_starts(args, "contexto ")) {
         uint32_t c = yt_num(args + 9, 7, 0);
-        if (c >= 2000 && c <= 120000) { conf.ctx = (int)c; conf_save(); yt_put(out, max, &p, "youtube: se pasan al LLM hasta "); yt_put_dec(out, max, &p, c); yt_put(out, max, &p, " caracteres de transcripcion"); }
+        if (c >= 2000 && c <= 120000) { conf.ctx = (int)c; conf_save(); yt_put(out, max, &p, "youtube: se pasan al LLM hasta "); yt_put_dec(out, max, &p, c); yt_put(out, max, &p, " caracteres de transcripci\303\263n"); }
         else yt_put(out, max, &p, "uso: youtube contexto 2000..120000   (caracteres de transcripcion que caben en tu modelo)");
     } else if (yt_starts(args, "ver ")) {
         int n = (int)yt_num(args + 4, 3, 0);
         if (n == 0 && (yt_seq(args + 4, "ultimo") || yt_seq(args + 4, "último"))) n = nitems;     /* SOMA_286_YOUTUBE */
         voz_pend = 0;
         if (n >= 1 && n <= nitems) { play_item(n - 1); yt_put(out, max, &p, "youtube: "); yt_put(out, max, &p, now_it.title); ret = 3; }
-        else yt_put(out, max, &p, nitems ? "youtube: no hay un resultado con ese numero" : "youtube: no hay resultados: busca antes (youtube <busqueda>)");
+        else yt_put(out, max, &p, nitems ? "youtube: no hay un resultado con ese n\303\272mero" : "youtube: no hay resultados: busca antes (youtube <busqueda>)");
     } else if (yt_seq(args, "pausa") || yt_seq(args, "sigue") || yt_seq(args, "siguiente") || yt_seq(args, "anterior")) {   /* SOMA_286_YOUTUBE: para la voz */
         voz_pend = 0;
-        if (!now_it.id[0]) yt_put(out, max, &p, "youtube: no hay ningun video abierto");
+        if (!now_it.id[0]) yt_put(out, max, &p, "youtube: no hay ning\303\272n v\303\255deo abierto");
         else {
             struct media_info mi; pl_get_info(&mi); int ph = phase_of(&mi);
             if (args[0] == 'p') { if (ph == PH_PLAY && !mi.paused) pl_pause_toggle(); yt_put(out, max, &p, "youtube: en pausa"); }
@@ -1701,7 +1701,7 @@ int youtube_command(const char *args, char *out, uint32_t max)
             ret = 3;
         }
     } else if (yt_seq(args, "transcribir") || yt_seq(args, "subtitulos") || yt_seq(args, "resumen") || yt_starts(args, "pregunta ")) {
-        if (!now_it.id[0]) { voz_pend = 0; yt_put(out, max, &p, "youtube: antes hay que abrir un video (youtube ver <n>)"); }
+        if (!now_it.id[0]) { voz_pend = 0; yt_put(out, max, &p, "youtube: antes hay que abrir un v\303\255deo (youtube ver <n>)"); }
         else {
             ia_voz = (args[0] == 'r' || args[0] == 'p') ? voz_pend : 0; voz_pend = 0;       /* SOMA_286_YOUTUBE: la respuesta, en voz alta */
             if (args[0] == 't') { tab = T_TEXT; do_transcribe(0); }
@@ -1718,7 +1718,7 @@ int youtube_command(const char *args, char *out, uint32_t max)
         yt_put(out, max, &p, "youtube: servicio "); yt_put(out, max, &p, sn);
         yt_put(out, max, &p, conf.key[0] ? " (con clave), " : ", "); yt_put_dec(out, max, &p, (uint64_t)conf.height); yt_put(out, max, &p, "p a ");
         yt_put_dec(out, max, &p, (uint64_t)conf.fps); yt_put(out, max, &p, " fps\n  resultados: "); yt_put_dec(out, max, &p, (uint64_t)nitems);
-        yt_put(out, max, &p, ", video: "); yt_put(out, max, &p, now_it.id[0] ? now_it.id : "ninguno");
+        yt_put(out, max, &p, ", v\303\255deo: "); yt_put(out, max, &p, now_it.id[0] ? now_it.id : "ninguno");
         yt_put(out, max, &p, ", recibido "); yt_put_dec(out, max, &p, str_bytes / 1024u); yt_put(out, max, &p, " KiB, en memoria ");
         yt_put_dec(out, max, &p, (ring.end - ring.base) / 1024u); yt_put(out, max, &p, " KiB de "); yt_put_dec(out, max, &p, yt_ring_cap(&ring) / 1024u);
         yt_put(out, max, &p, "\n  reproductor: fotogramas "); yt_put_dec(out, max, &p, mi.frames); yt_put(out, max, &p, ", saltados "); yt_put_dec(out, max, &p, mi.dropped);
@@ -1730,7 +1730,7 @@ int youtube_command(const char *args, char *out, uint32_t max)
         yt_put(out, max, &p, "\n  IA: buscador "); yt_put(out, max, &p, conf.ai ? "on" : "off"); yt_put(out, max, &p, ", idioma "); yt_put(out, max, &p, conf.lang);
         yt_put(out, max, &p, ", "); yt_put_dec(out, max, &p, (uint64_t)conf.max_min); yt_put(out, max, &p, " min, contexto "); yt_put_dec(out, max, &p, (uint64_t)conf.ctx);
         yt_put(out, max, &p, "\n  transcripcion: "); if (tx_len) { yt_put_dec(out, max, &p, tx_len); yt_put(out, max, &p, " caracteres ("); yt_put(out, max, &p, tx_src); yt_put(out, max, &p, ")"); } else yt_put(out, max, &p, "no");
-        yt_put(out, max, &p, ", ficha: "); yt_put(out, max, &p, vd_state == 1 ? "si" : "no"); yt_put(out, max, &p, ", conversacion: "); yt_put_dec(out, max, &p, chat_len);
+        yt_put(out, max, &p, ", ficha: "); yt_put(out, max, &p, vd_state == 1 ? "si" : "no"); yt_put(out, max, &p, ", conversaci\303\263n: "); yt_put_dec(out, max, &p, chat_len);
         yt_put(out, max, &p, ", trabajo: "); yt_put_dec(out, max, &p, (uint64_t)ia_run);
         if (ia_status[0]) { yt_put(out, max, &p, "\n  "); yt_put(out, max, &p, ia_status); }
         if (ai_state != AI_OFF) { yt_put(out, max, &p, "\n  busqueda IA ("); yt_put_dec(out, max, &p, (uint64_t)ai_state); yt_put(out, max, &p, "):"); for (int i = 0; i < ai_nq; ++i) { yt_put(out, max, &p, " ["); yt_put(out, max, &p, ai_q[i]); yt_put(out, max, &p, "]"); } }

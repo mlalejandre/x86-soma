@@ -515,8 +515,8 @@ static void pinta_resumen(const struct lay *L)
         return;
     }
     if (v.res_estado != NTE_BIEN) {
-        lineas(x + 18, cy + 4, 22, v.n ? "Pulsa Resumir: el modelo de lenguaje lee los titulares de esta categoria y escribe lo m\303\241s importante, citando cada medio."
-                                     : "Cuando lleguen los titulares, podras pedir un resumen.", 13, 0, C_DIM, w - 36, 4);
+        lineas(x + 18, cy + 4, 22, v.n ? "Pulsa Resumir: el modelo de lenguaje lee los titulares de esta categor\303\255a y escribe lo m\303\241s importante, citando cada medio."
+                                     : "Cuando lleguen los titulares, podr\303\241s pedir un resumen.", 13, 0, C_DIM, w - 36, 4);
         return;
     }
     if (!rm_maqueta(g_cat, v.res_ver, w - 40)) { tx(x + 18, cy + 4, 24, "(sin fuente vectorial: mira el resumen con la orden noticias resumen)", 12, C_DIM, 0); return; }

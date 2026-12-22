@@ -167,21 +167,21 @@ static void pinta_detalle(const struct disco_info *d, int x, int y, int w, int h
     t[0] = 0; s_cat(t, sz, sizeof t); s_cat(t, "  -  ", sizeof t); s_cat(t, d->driver, sizeof t); s_cat(t, "  -  ", sizeof t);
     s_cat(t, d->tabla.esquema == DC_GPT ? "tabla GPT" : d->tabla.esquema == DC_MBR ? "tabla MBR" : "sin tabla", sizeof t);
     tx(x, y + 30, 22, t, 12, C_DIM, 0);
-    if (d->sistema) tx(x, y + 52, 22, "Es el disco del sistema: se puede mirar, pero SOMA no lo modifica desde aqui.", 12, C_AMBAR, 0);
+    if (d->sistema) tx(x, y + 52, 22, "Es el disco del sistema: se puede mirar, pero SOMA no lo modifica desde aqu\303\255.", 12, C_AMBAR, 0);
     else if (!d->escribible) tx(x, y + 52, 22, "Protegido: para cambiar algo hay que desbloquearlo antes.", 12, C_DIM, 0);
     else tx(x, y + 52, 22, "Desbloqueado: las operaciones pueden BORRAR datos de este disco.", 12, C_ROJO, 0);
     if (d->tabla.aviso[0]) tx(x, y + 74, 22, d->tabla.aviso, 12, C_AMBAR, 0);
     pinta_barra(d, x, y + 100, w);
     /* lista de particiones */
     int ly = y + 170;
-    tx(x, ly, 22, "Particion", 11, C_FAINT, 1); tx(x + 120, ly, 22, "Tamano", 11, C_FAINT, 1); tx(x + 220, ly, 22, "Tipo", 11, C_FAINT, 1);
+    tx(x, ly, 22, "Partici\303\263n", 11, C_FAINT, 1); tx(x + 120, ly, 22, "Tama\303\261o", 11, C_FAINT, 1); tx(x + 220, ly, 22, "Tipo", 11, C_FAINT, 1);
     tx(x + 390, ly, 22, "Formato", 11, C_FAINT, 1); tx(x + 500, ly, 22, "Etiqueta", 11, C_FAINT, 1);
     ly += 24;
     for (int i = 0; i < d->tabla.n && ly < y + h - 150; i++) {
         const struct dc_part *p = &d->tabla.p[i];
         if (i == g_part) fb_fill_rrect_aa(x - 8, ly, w + 16, 28, 7, 0xFF1A3558u);
         fb_fill_circle(x + 6, ly + 14, 5, color_fs(d->fs[i]));
-        t[0] = 0; s_num(t, sizeof t, (uint64_t)i + 1); if (p->logica) s_cat(t, " (logica)", sizeof t);
+        t[0] = 0; s_num(t, sizeof t, (uint64_t)i + 1); if (p->logica) s_cat(t, " (l\303\263gica)", sizeof t);
         tx(x + 18, ly, 28, t, 12, C_TXT, i == g_part);
         discos_tam(sz, sizeof sz, p->n); tx(x + 120, ly, 28, sz, 12, C_TXT, 0);
         tx(x + 220, ly, 28, dc_tipo_nombre(&d->tabla, p), 12, C_DIM, 0);
@@ -190,9 +190,9 @@ static void pinta_detalle(const struct disco_info *d, int x, int y, int w, int h
         fb_set_clip(x + 500, ly, w - 500, 28); tx(x + 500, ly, 28, t, 12, C_DIM, 0); fb_reset_clip();
         ly += 30;
     }
-    if (!d->tabla.n && d->tabla.esquema != DC_NADA) tx(x, ly, 28, "Sin particiones: todo el disco esta libre.", 12, C_DIM, 0);
+    if (!d->tabla.n && d->tabla.esquema != DC_NADA) tx(x, ly, 28, "Sin particiones: todo el disco est\303\241 libre.", 12, C_DIM, 0);
     /* acciones */
-    static const char *const nom[] = { "Desbloquear...", "Formatear todo...", "Nueva particion...", "Formatear particion...", "Borrar particion", "Grabar imagen..." };
+    static const char *const nom[] = { "Desbloquear...", "Formatear todo...", "Nueva partici\303\263n...", "Formatear partici\303\263n...", "Borrar partici\303\263n", "Grabar imagen..." };
     int desb = !d->sistema && !d->escribible, total = 0;
     for (int k = desb ? 0 : 1; k < 6; k++) total += tw(nom[k], 12, 1) + 38;
     int ax = x, ay = y + h - (total - 10 > w ? 136 : 96); bn = 0;
@@ -228,15 +228,15 @@ static void pinta_dialogo(int wx, int wy, int ww, int wh)
     dlg_w = ww - 160 < 560 ? ww - 160 : 560; dlg_h = g_dlg == D_GRABA ? 420 : 300; dlg_x = wx + (ww - dlg_w) / 2; dlg_y = wy + (wh - dlg_h) / 2;
     fb_fill_rrect_aa(dlg_x, dlg_y, dlg_w, dlg_h, 14, 0xFF111827u); fb_stroke_rrect_aa(dlg_x, dlg_y, dlg_w, dlg_h, 14, 0xFF334155u);
     int x = dlg_x + 24, y = dlg_y + 18, w = dlg_w - 48;
-    static const char *const tit[] = { "", "Desbloquear el disco", "Formatear todo el disco", "Nueva particion", "Formatear la particion", "Borrar la particion", "Grabar una imagen en el disco" };
+    static const char *const tit[] = { "", "Desbloquear el disco", "Formatear todo el disco", "Nueva partici\303\263n", "Formatear la partici\303\263n", "Borrar la partici\303\263n", "Grabar una imagen en el disco" };
     tx(x, y, 28, tit[g_dlg], 16, C_TXT, 1); y += 36;
     char t[160]; t[0] = 0;
     switch (g_dlg) {
-    case D_DESBLOQUEA: s_cat(t, "Despues podras cambiar este disco hasta reiniciar SOMA.", sizeof t); break;
-    case D_DISCO: s_cat(t, "Se BORRA TODO lo que hay en el disco y queda una sola particion.", sizeof t); break;
-    case D_NUEVA: s_cat(t, "En el espacio libre mas grande del disco.", sizeof t); break;
-    case D_FORMATEA: s_cat(t, "Se BORRA todo lo que hay en la particion ", sizeof t); s_num(t, sizeof t, (uint64_t)g_part + 1); s_cat(t, ".", sizeof t); break;
-    case D_BORRA: s_cat(t, "La particion ", sizeof t); s_num(t, sizeof t, (uint64_t)g_part + 1); s_cat(t, " desaparece con todo lo que tiene.", sizeof t); break;
+    case D_DESBLOQUEA: s_cat(t, "Despu\303\251s podr\303\241s cambiar este disco hasta reiniciar SOMA.", sizeof t); break;
+    case D_DISCO: s_cat(t, "Se BORRA TODO lo que hay en el disco y queda una sola partici\303\263n.", sizeof t); break;
+    case D_NUEVA: s_cat(t, "En el espacio libre m\303\241s grande del disco.", sizeof t); break;
+    case D_FORMATEA: s_cat(t, "Se BORRA todo lo que hay en la partici\303\263n ", sizeof t); s_num(t, sizeof t, (uint64_t)g_part + 1); s_cat(t, ".", sizeof t); break;
+    case D_BORRA: s_cat(t, "La partici\303\263n ", sizeof t); s_num(t, sizeof t, (uint64_t)g_part + 1); s_cat(t, " desaparece con todo lo que tiene.", sizeof t); break;
     case D_GRABA: s_cat(t, "La imagen se copia TAL CUAL desde el principio del disco (se borra todo) y se comprueba.", sizeof t); break;
     }
     tx(x, y, 22, t, 12, g_dlg == D_DESBLOQUEA || g_dlg == D_NUEVA ? C_DIM : C_ROJO, 0); y += 32;
@@ -251,12 +251,12 @@ static void pinta_dialogo(int wx, int wy, int ww, int wh)
         }
         y += 42;
         tx(x, y, 30, "Etiqueta", 12, C_DIM, 0); f_y[f_n++] = y; campo(x + 110, y, w - 110, g_f_etq, g_foco == 0, "SOMA"); y += 40;
-        if (g_dlg == D_NUEVA) { tx(x, y, 30, "Tamano (MiB)", 12, C_DIM, 0); f_y[f_n++] = y; campo(x + 110, y, w - 110, g_f_tam, g_foco == 1, "vacio = todo el espacio libre"); y += 40; }
+        if (g_dlg == D_NUEVA) { tx(x, y, 30, "Tama\303\261o (MiB)", 12, C_DIM, 0); f_y[f_n++] = y; campo(x + 110, y, w - 110, g_f_tam, g_foco == 1, "vac\303\255o = todo el espacio libre"); y += 40; }
     }
     if (g_dlg == D_GRABA) {
         tx(x, y, 30, "Imagen", 12, C_DIM, 0); f_y[f_n++] = y; campo(x + 110, y, w - 110, g_f_ruta, g_foco == 0, "/usuario/... .img o .iso"); y += 40;
         img_y = y;
-        if (!g_nimg) tx(x, y, 22, "No hay imagenes .img/.iso en /usuario (ni en sus carpetas).", 12, C_FAINT, 0);
+        if (!g_nimg) tx(x, y, 22, "No hay im\303\241genes .img/.iso en /usuario (ni en sus carpetas).", 12, C_FAINT, 0);
         for (int i = 0; i < g_nimg && i < 5; i++) {
             int on = s_eq(g_img[i], g_f_ruta);
             if (on) fb_fill_rrect_aa(x - 6, y + i * 28, w + 12, 26, 6, 0xFF1A3558u);

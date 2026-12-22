@@ -131,7 +131,7 @@ int main(int argc, char **argv)
     CK(pulsa(A_NUEVO_REC, (int)nsub)); CKE(g_modal, M_EDIT); CK(!strcmp(b_ruta, "Proyectos/SOMA-kernel"));
     escribe("El usuario programa SOMA en C"); pulsa(A_ED_IMP, 1); pulsa(A_ED_IMP, 1); pinta("04b_nuevo_en_tema");
     CK(pulsa(A_ED_GUARDA, ANY)); CKE(g_modal, M_NO);
-    const struct mc_item *ns = busca_celda("programa SOMA"); CK(ns && ns->nodo == nsub && ns->imp == 9 && !strcmp(ns->fuente, "Anotado a mano en la aplicacion Memoria"));
+    const struct mc_item *ns = busca_celda("programa SOMA"); CK(ns && ns->nodo == nsub && ns->imp == 9 && !strcmp(ns->fuente, "Anotado a mano en la aplicaci\303\263n Memoria"));
     uint32_t idn = ns->id;
     pinta("03_explorador_tema");
     /* ---- abrir, editar texto, importancia y tema */

@@ -52,7 +52,7 @@ static void make_layout(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, stru
     addb(L, B_OPEN, x, L->oy, bw, 34);
 }
 
-static const char *mode_name(uint32_t m) { return (m == (SC_VIDEO | SC_AUDIO)) ? "Video con audio" : (m & SC_VIDEO) ? "Video de pantalla" : "Audio interno"; }
+static const char *mode_name(uint32_t m) { return (m == (SC_VIDEO | SC_AUDIO)) ? "V\303\255deo con audio" : (m & SC_VIDEO) ? "V\303\255deo de pantalla" : "Audio interno"; }
 
 /* Tarjeta de modo: icono, nombre y formato. Si ese modo esta grabando, se vuelve el boton de parar. */
 static void tile(const struct btn *b, int icon, const char *name, const char *sub, uint32_t col, int active, int other_busy, uint32_t rec_ms)
@@ -95,7 +95,7 @@ void capapp_render_window(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, in
     {
         const char *st = "Lista"; uint32_t sc = SI_DIM; int dot = 0;
         if (in.state == SC_REC) { st = "Grabando"; sc = SI_RED; dot = 1; }
-        else if (in.state == SC_WAIT) { st = "Cuenta atras"; sc = SI_AMBER; dot = 1; }
+        else if (in.state == SC_WAIT) { st = "Cuenta atr\303\241s"; sc = SI_AMBER; dot = 1; }
         else if (in.state == SC_SAVING) { st = "Guardando"; sc = SI_AMBER; dot = 1; }
         int cw = si_chip_w(26, st, dot);
         si_chip(L.mx + L.mw - cw, L.hdr_y + 9, 26, st, sc, dot);
@@ -122,7 +122,7 @@ void capapp_render_window(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, in
         si_text_fit(x0, y, 18, t, w0, 12, SI_DIM, 0); y += 24;
         if ((in.mode & SC_AUDIO) && y + 30 < L.py + L.ph - 24) {
             si_meter(x0, y, w0, 10, (int)((uint64_t)in.level * 100u / 32768u), 0, 1); y += 18;
-            if (!in.audio_calls) si_text_fit(x0, y, 18, "Aun no ha sonado nada: reproduce algo (Media, audio tone...)", w0, 12, SI_AMBER, 0);
+            if (!in.audio_calls) si_text_fit(x0, y, 18, "A\303\272n no ha sonado nada: reproduce algo (Media, audio tone...)", w0, 12, SI_AMBER, 0);
             else { p = 0; put_s(t, sizeof t, &p, "Sonido detectado a "); put_d(t, sizeof t, &p, in.audio_rate); put_s(t, sizeof t, &p, " Hz"); si_text_fit(x0, y, 18, t, w0, 12, SI_DIM, 0); }
         }
         si_text_fit(x0, L.py + L.ph - 28, 18, "Puedes cerrar esta ventana: sigue grabando. Para parar: Control+ImprPant o vuelve a Captura.", w0, 12, SI_FAINT, 0);
@@ -131,16 +131,16 @@ void capapp_render_window(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, in
         int hh = L.ph - 56; if (hh > 80) hh = 80;
         si_icon(SI_TIMER, L.px + L.pw / 2 - si_text_w(t, 56, 1) / 2 - 34, L.py + 14 + hh / 2, 30, SI_AMBER);
         si_text_c(L.px, L.py + 14, L.pw, hh, t, 56, SI_AMBER, 1);
-        si_text_c(L.px, L.py + L.ph - 34, L.pw, 18, "Cambia a lo que quieras capturar: esta ventana saldra si sigue visible", 12, SI_DIM, 0);
+        si_text_c(L.px, L.py + L.ph - 34, L.pw, 18, "Cambia a lo que quieras capturar: esta ventana saldr\303\241 si sigue visible", 12, SI_DIM, 0);
     } else if (in.state == SC_SAVING) {
         si_icon(SI_SAVE, L.px + L.pw / 2 - 70, L.py + L.ph / 2, 26, SI_AMBER);
         si_text(L.px + L.pw / 2 - 48, L.py + L.ph / 2 - 14, 28, "Guardando...", 18, SI_AMBER, 1);
     } else {
         si_text(x0, y, 20, "Atajos en cualquier momento", 13, SI_TXT, 1); y += 28;
         if (y + 20 <= L.py + L.ph - 8) { help_row(x0, y, w0, SI_IMAGE, 0x0034D399u, "ImprPant: captura de imagen de la pantalla"); y += 26; }
-        if (y + 20 <= L.py + L.ph - 8) { help_row(x0, y, w0, SI_VIDEO, 0x00FB7185u, "Control+ImprPant: empezar o parar video con audio"); y += 26; }
+        if (y + 20 <= L.py + L.ph - 8) { help_row(x0, y, w0, SI_VIDEO, 0x00FB7185u, "Control+ImprPant: empezar o parar v\303\255deo con audio"); y += 26; }
         if (y + 20 <= L.py + L.ph - 8) { help_row(x0, y, w0, SI_FOLDER, SI_DIM, "Se guardan en Mi unidad: Im\303\241genes/Capturas, V\303\255deos y Audio"); y += 26; }
-        if (y + 20 <= L.py + L.ph - 8) help_row(x0, y, w0, SI_NEXT, SI_FAINT, "Teclas en esta ventana: P imagen, V video, A audio, B video con audio");
+        if (y + 20 <= L.py + L.ph - 8) help_row(x0, y, w0, SI_NEXT, SI_FAINT, "Teclas en esta ventana: P imagen, V v\303\255deo, A audio, B v\303\255deo con audio");
     }
 
     for (int i = 0; i < L.nb; ++i) {
@@ -148,18 +148,18 @@ void capapp_render_window(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, in
         int busy = in.state != SC_IDLE;
         switch (b->id) {
         case B_PHOTO: tile(b, SI_IMAGE, "Imagen", "PNG de la pantalla", 0x0034D399u, 0, busy, 0); break;
-        case B_VIDEO: tile(b, SI_VIDEO, "Video", scrcap_formato_hd() ? "Pantalla en MP4 (H.264)" : "Pantalla en AVI", 0x00FB7185u, act == SC_VIDEO, busy && act != SC_VIDEO, in.rec_ms); break;
+        case B_VIDEO: tile(b, SI_VIDEO, "V\303\255deo", scrcap_formato_hd() ? "Pantalla en MP4 (H.264)" : "Pantalla en AVI", 0x00FB7185u, act == SC_VIDEO, busy && act != SC_VIDEO, in.rec_ms); break;
         case B_AUDIO: tile(b, SI_SPEAKER, "Audio", "Sonido en WAV", 0x0060A5FAu, act == SC_AUDIO, busy && act != SC_AUDIO, in.rec_ms); break;
-        case B_BOTH:  tile(b, SI_SCREEN_AUDIO, "Video y audio", scrcap_formato_hd() ? "MOV (H.264) con sonido" : "AVI con sonido", ACCENT, act == (SC_VIDEO | SC_AUDIO), busy && act != (SC_VIDEO | SC_AUDIO), in.rec_ms); break;
+        case B_BOTH:  tile(b, SI_SCREEN_AUDIO, "V\303\255deo y audio", scrcap_formato_hd() ? "MOV (H.264) con sonido" : "AVI con sonido", ACCENT, act == (SC_VIDEO | SC_AUDIO), busy && act != (SC_VIDEO | SC_AUDIO), in.rec_ms); break;
         case B_DELAY: { char l[24]; p = 0; put_s(l, sizeof l, &p, "Retardo "); put_d(l, sizeof l, &p, DELAYS[delay_i]); put_s(l, sizeof l, &p, " s"); si_button(b->x, b->y, b->w, b->h, SI_TIMER, l, delay_i ? SIB_ON : SIB_NEUTRAL, ACCENT, 0); break; }
         case B_SCALE: { char l[24]; p = 0; put_s(l, sizeof l, &p, "Escala 1/"); put_d(l, sizeof l, &p, SCALES[scale_i]); si_button(b->x, b->y, b->w, b->h, SI_SCALE, l, SIB_NEUTRAL, ACCENT, act != 0); break; }
         case B_FPS: { char l[24]; p = 0; put_d(l, sizeof l, &p, FPSV[fps_i]); put_s(l, sizeof l, &p, " img/s"); si_button(b->x, b->y, b->w, b->h, SI_GAUGE, l, SIB_NEUTRAL, ACCENT, act != 0); break; }
-        case B_OPEN: si_button(b->x, b->y, b->w, b->h, SI_FOLDER, "Abrir ultimo", SIB_NEUTRAL, ACCENT, !in.last[0]); break;
+        case B_OPEN: si_button(b->x, b->y, b->w, b->h, SI_FOLDER, "Abrir \303\272ltimo", SIB_NEUTRAL, ACCENT, !in.last[0]); break;
         default: break;
         }
     }
     const char *m = shown[0] ? shown : "";
-    char s[130]; p = 0; put_s(s, sizeof s, &p, m[0] ? m : in.last[0] ? "Ultimo archivo: " : "Lista para capturar");
+    char s[130]; p = 0; put_s(s, sizeof s, &p, m[0] ? m : in.last[0] ? "\303\232ltimo archivo: " : "Lista para capturar");
     if (!m[0] && in.last[0]) put_s(s, sizeof s, &p, in.last);
     fb_fill_rect((uint32_t)L.mx, (uint32_t)L.sy, (uint32_t)L.mw, 1, SI_LINE);
     si_text_fit(L.mx, L.sy + 1, 30, s, L.mw, 12, m[0] ? SI_AMBER : SI_FAINT, 0);
@@ -174,11 +174,11 @@ static void do_mode(uint32_t mode)
     struct scrcap_info in; scrcap_info_get(&in);
     if (in.state == SC_SAVING) return;
     if (in.state == SC_REC) { say("Guardando..."); scrcap_stop_async(); return; }
-    if (in.state == SC_WAIT) { scrcap_stop_async(); say("Cuenta atras cancelada"); return; }
+    if (in.state == SC_WAIT) { scrcap_stop_async(); say("Cuenta atr\303\241s cancelada"); return; }
     scrcap_set_options(FPSV[fps_i], SCALES[scale_i]);
     int r = scrcap_start(mode, DELAYS[delay_i] * 1000u);
     if (r == -16) say("Ya hay una captura en marcha");
-    else if (r == -19) say("Captura no disponible (soma.scrcap=off) o sin almacen BIGFS: big format yes");
+    else if (r == -19) say("Captura no disponible (soma.scrcap=off) o sin almac\303\251n BIGFS: big format yes");
     else if (r == -1018) say("No hay salida de audio en este equipo");
     else if (r < 0) say("No se pudo empezar a grabar");
     else shown[0] = 0;
@@ -207,7 +207,7 @@ int capapp_handle_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32
         case B_SCALE: if (in.state != SC_REC) { scale_i = (scale_i + 1) % 4; scrcap_set_options(FPSV[fps_i], SCALES[scale_i]); } break;
         case B_FPS: if (in.state != SC_REC) { fps_i = (fps_i + 1) % 5; scrcap_set_options(FPSV[fps_i], SCALES[scale_i]); } break;
         case B_OPEN:
-            if (!in.last[0]) say("Aun no has guardado nada");
+            if (!in.last[0]) say("A\303\272n no has guardado nada");
             else if (has_ext(in.last, ".png")) gui_open_imgview(in.last);
             else gui_open_media(in.last);
             break;

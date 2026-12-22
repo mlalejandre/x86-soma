@@ -165,8 +165,8 @@ static void carga(int cat)
     if (nt_cat_url(cat, g_c.lugar, urls[0], NT_FURL)) nu = 1;
     if (cat == NTC_PORTADA) for (int i = 0; i < g_c.nextra && nu < 1 + NT_EXTRA; i++) scpy(urls[nu++], g_c.extra[i], NT_FURL);
     e->estado = NTE_CARGANDO; ulk(); g_ver++;
-    if (!nu) { lk(); e->estado = NTE_ERROR; scpy(e->err, "Para las noticias locales, escribe arriba tu ciudad, provincia o region.", sizeof e->err); ulk(); g_ver++; return; }
-    if (!hay_red()) { lk(); e->estado = NTE_ERROR; scpy(e->err, "Sin conexion a Internet.", sizeof e->err); ulk(); g_ver++; return; }
+    if (!nu) { lk(); e->estado = NTE_ERROR; scpy(e->err, "Para las noticias locales, escribe arriba tu ciudad, provincia o regi\303\263n.", sizeof e->err); ulk(); g_ver++; return; }
+    if (!hay_red()) { lk(); e->estado = NTE_ERROR; scpy(e->err, "Sin conexi\303\263n a Internet.", sizeof e->err); ulk(); g_ver++; return; }
     struct nt_item *tmp = (struct nt_item *)kmalloc(NT_TMP * sizeof *tmp);
     if (!tmp) { lk(); e->estado = NTE_ERROR; scpy(e->err, "Sin memoria.", sizeof e->err); ulk(); g_ver++; return; }
     int n = 0, fallos = 0, intentos = 0; char err[120]; err[0] = 0;
@@ -231,7 +231,7 @@ static int ab_resuelve(const char *url, char *o, uint32_t cap, char *err, uint32
     static char id[NT_GN_ID], pag[NT_URL], fs[NT_GN_SG + NT_GN_TS + 4];
     uint32_t p = 0; err[0] = 0; o[0] = 0;
     if (!nt_gn_id(url, id, sizeof id) || !nt_gn_pagina(id, pag, sizeof pag)) { put(err, ecap, &p, "el enlace no es de una noticia de Google Noticias"); return -1; }
-    if (!hay_red()) { put(err, ecap, &p, "sin conexion a Internet"); return -1; }
+    if (!hay_red()) { put(err, ecap, &p, "sin conexi\303\263n a Internet"); return -1; }
     static struct wn_resp rs; struct wn_req rq;
     /* 1) la pagina del articulo: su firma y su hora */
     memset(&rq, 0, sizeof rq); memset(&rs, 0, sizeof rs);
@@ -243,12 +243,12 @@ static int ab_resuelve(const char *url, char *o, uint32_t cap, char *err, uint32
     if (!ok) return -1;
     const char *sg = fs, *ts = fs; while (*ts) ts++;
     ts++;
-    if (ts >= fs + sizeof fs) { put(err, ecap, &p, "respuesta de Google no valida"); return -1; }
+    if (ts >= fs + sizeof fs) { put(err, ecap, &p, "respuesta de Google no v\303\241lida"); return -1; }
     /* 2) la direccion, por batchexecute */
     char *cuerpo = (char *)kmalloc(8192);
     if (!cuerpo) { put(err, ecap, &p, "sin memoria"); return -1; }
     uint32_t bl = nt_gn_peticion(id, ts, sg, cuerpo, 8192);
-    if (!bl) { kfree(cuerpo); put(err, ecap, &p, "respuesta de Google no valida"); return -1; }
+    if (!bl) { kfree(cuerpo); put(err, ecap, &p, "respuesta de Google no v\303\241lida"); return -1; }
     memset(&rq, 0, sizeof rq); memset(&rs, 0, sizeof rs);
     rq.url = "https://news.google.com/_/DotsSplashUi/data/batchexecute?rpcids=Fbv4je"; rq.method = "POST";
     rq.body = cuerpo; rq.body_len = bl; rq.ctype = "application/x-www-form-urlencoded;charset=UTF-8";
@@ -258,7 +258,7 @@ static int ab_resuelve(const char *url, char *o, uint32_t cap, char *err, uint32
     if (!ok) { if (rs.status > 0) { put(err, ecap, &p, "Google Noticias respondio "); putd(err, ecap, &p, rs.status); } else put(err, ecap, &p, "Google Noticias no responde"); }
     wn_free_isolated(&rs); kfree(cuerpo);
     if (!ok) { o[0] = 0; return -1; }
-    if (!nt_url_medio(o) || nt_gn_id(o, id, sizeof id)) { o[0] = 0; p = 0; put(err, ecap, &p, "Google no dio la direccion del medio"); return -1; }   /* el nucleo lo vuelve a mirar */
+    if (!nt_url_medio(o) || nt_gn_id(o, id, sizeof id)) { o[0] = 0; p = 0; put(err, ecap, &p, "Google no dio la direcci\303\263n del medio"); return -1; }   /* el nucleo lo vuelve a mirar */
     return 0;
 }
 #else
@@ -516,7 +516,7 @@ static void bus_ejecuta(const char *pide)
 {
     struct cat_est *e = &g_cat[NTC_BUSCA];
     static struct nt_plan pl; static char rep[3000], url[NT_URL], pr[900];
-    if (!hay_red()) { lk(); e->estado = NTE_ERROR; scpy(e->err, "Sin conexion a Internet.", sizeof e->err); e->fase[0] = 0; ulk(); g_ver++; return; }
+    if (!hay_red()) { lk(); e->estado = NTE_ERROR; scpy(e->err, "Sin conexi\303\263n a Internet.", sizeof e->err); e->fase[0] = 0; ulk(); g_ver++; return; }
     /* 1) el plan, con el modelo (si no contesta, de la propia frase) */
     bus_fase("La IA prepara las b\303\272squedas", 0, 0, 0);
     int con_ia = 0;
@@ -635,7 +635,7 @@ int noticias_guarda(int cat, char *msg, uint32_t cap)
             else { uint32_t c = b; while (c > a + 300u && !(res[c] == '\n' && res[c - 1] == '\n')) c--; if (c > a + 300u) b = c; else { while (b > a && ((unsigned char)res[b] & 0xC0) == 0x80) b--; } }
             char t[1100]; uint32_t k = 0; for (uint32_t i = a; i < b && k + 1 < sizeof t; i++) t[k++] = res[i]; t[k] = 0;
             uint32_t z = 0; while (t[z] == '\n' || t[z] == ' ') z++;
-            if (t[z]) { if (memoria_guarda_en_cartucho("Noticias", "Noticias guardadas desde la aplicacion Noticias", t + z, fuente, m, sizeof m) == 0) guardados++; else fallos++; }
+            if (t[z]) { if (memoria_guarda_en_cartucho("Noticias", "Noticias guardadas desde la aplicaci\303\263n Noticias", t + z, fuente, m, sizeof m) == 0) guardados++; else fallos++; }
             a = b;
         }
     }
@@ -646,7 +646,7 @@ int noticias_guarda(int cat, char *msg, uint32_t cap)
         put(t, sizeof t, &q, x.tit); put(t, sizeof t, &q, " ("); put(t, sizeof t, &q, x.fuente); put(t, sizeof t, &q, ")");
         if (x.desc[0]) { put(t, sizeof t, &q, ": "); put(t, sizeof t, &q, x.desc); }
         if (x.url[0]) { put(t, sizeof t, &q, " "); put(t, sizeof t, &q, x.url); }
-        if (memoria_guarda_en_cartucho("Noticias", "Noticias guardadas desde la aplicacion Noticias", t, fuente, m, sizeof m) == 0) guardados++; else fallos++;
+        if (memoria_guarda_en_cartucho("Noticias", "Noticias guardadas desde la aplicaci\303\263n Noticias", t, fuente, m, sizeof m) == 0) guardados++; else fallos++;
     }
     if (!guardados) { put(msg, cap, &p, m[0] ? m : "No hay nada que guardar: actualiza y resume primero."); return -1; }
     put(msg, cap, &p, "Guardado en el cartucho de memoria Noticias: "); putd(msg, cap, &p, guardados); put(msg, cap, &p, " recuerdos.");

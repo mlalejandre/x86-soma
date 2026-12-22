@@ -54,7 +54,7 @@ def main():
         med = os.path.join(d, 'medias.mp4')
         subprocess.run(BIG + [hdd, '--offset-lba', '16384', 'get', '/montaje/medias.mp4', med], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         pr.append(('y el archivo a medias se borra', not os.path.exists(med)))
-        r3 = re.search(r'\[MONTAJE\] ring 3: codificando (\d+) ms, esperando (\d+) ms; el nucleo espera (\d+) ms', s)
+        r3 = re.search(r'\[MONTAJE\] ring 3: codificando (\d+) ms, esperando (\d+) ms; el n(?:u|\u00fa)cleo espera (\d+) ms', s)
         m = re.search(r'\[MONTAJE\] exportacion terminada: (\S+) \((\d+) fotogramas con sonido en (\d+) ms\)', s)
         print('  ', r3.group(0) if r3 else '-', '|', m.group(0) if m else s[-600:])
         pr.append(('codifica ring 3 (lo dice el registro)', bool(r3) and int(r3.group(1)) > 0))

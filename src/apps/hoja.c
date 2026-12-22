@@ -83,7 +83,7 @@ static int a_texto_propio(const uint8_t *d, uint32_t n, int tipo, char **txt, ui
             char *b = (char *)kmalloc((size_t)c->out.data_len + 1u);
             if (b && sbx_copy_data(c, b, c->out.data_len) == 0) { b[c->out.data_len] = 0; *txt = b; *tn = (uint32_t)c->out.data_len; res = 0; }
             else { if (b) kfree(b); cpy(err, cap, "Sin memoria."); }
-        } else cpy(err, cap, "El lector aislado no devolvio nada.");
+        } else cpy(err, cap, "El lector aislado no devolvi\303\263 nada.");
     } else cpy(err, cap, "El lector aislado no responde.");
     sbx_release(c); kfree(c);
     return res;
@@ -148,7 +148,7 @@ int hoja_abre(const char *ruta, char *msg, uint32_t cap)
     memset(doc, 0, sizeof *doc);
     r = hj_carga(&doc->l, txt, tn);                              /* lo que vuelve del servicio se vuelve a validar aqui */
     kfree(txt);
-    if (r) { kfree(doc); cpy(msg, cap, r == -1 ? "El lector aislado devolvio algo que no es una hoja." : "Sin memoria para el libro."); return -2; }
+    if (r) { kfree(doc); cpy(msg, cap, r == -1 ? "El lector aislado devolvi\303\263 algo que no es una hoja." : "Sin memoria para el libro."); return -2; }
     cpy(doc->ruta, sizeof doc->ruta, ruta); doc->formato = tipo ? tipo : HJF_XLSX; doc->ver_guardada = doc->l.version;
     g_doc[i] = doc; g_actual = i; ++g_ver;
     return i;
@@ -156,7 +156,7 @@ int hoja_abre(const char *ruta, char *msg, uint32_t cap)
 int hoja_guarda(int i, const char *ruta, char *msg, uint32_t cap)
 {
     struct hj_libro *l = hoja_libro(i); if (cap) msg[0] = 0;
-    if (!l) { cpy(msg, cap, "No hay ningun libro abierto."); return -1; }
+    if (!l) { cpy(msg, cap, "No hay ning\303\272n libro abierto."); return -1; }
     const char *dst = ruta && ruta[0] ? ruta : g_doc[i]->ruta;
     int f = hoja_formato_ruta(dst);
     if (!f) { cpy(msg, cap, "Pon la extensi\303\263n: .xlsx (Excel), .ods (LibreOffice), .csv o .hoja."); return -1; }

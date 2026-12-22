@@ -358,7 +358,7 @@ static int notepad_save(void) {
     if (!np_named) { np_saveas_dialog(); return 0; }          /* SOMA_255: sin nombre aun: se pregunta donde guardar */
     if (vfs_write(np_path, np_text, np_len) >= 0) {
         np_dirty = 0;
-        str_copy(np_status, "Guardado con exito", sizeof(np_status));
+        str_copy(np_status, "Guardado con \303\251xito", sizeof(np_status));
         return 1;
     } else {
         str_copy(np_status, "Error al guardar archivo", sizeof(np_status));
@@ -1338,7 +1338,7 @@ static void np_speak_toggle(void)
     uint32_t k = lo; while (k < hi && (np_text[k] == ' ' || np_text[k] == '\n' || np_text[k] == '\t' || np_text[k] == '\r')) k++;
     if (k >= hi) { clip_toast("No hay texto que leer"); return; }
     int r = voz_speak_start(np_text + lo, hi - lo);
-    clip_toast(r == 0 ? (np_has_sel() ? "Leyendo la seleccion en voz alta..." : "Leyendo en voz alta...") : "No se pudo empezar a leer");
+    clip_toast(r == 0 ? (np_has_sel() ? "Leyendo la selecci\303\263n en voz alta..." : "Leyendo en voz alta...") : "No se pudo empezar a leer");
 #endif
 }
 
@@ -1772,7 +1772,7 @@ int notepad_clip_op(int op) {
     if (op == CLIP_OP_PASTE) {
         uint32_t n = 0;
         const char *t = clip_text(&n);
-        if (!t || n == 0) { clip_toast("Portapapeles vacio"); return 1; }
+        if (!t || n == 0) { clip_toast("Portapapeles vac\303\255o"); return 1; }
         uint32_t room = NP_MAX_SIZE - 2 - np_len;
         if (np_has_sel()) { uint32_t lo, hi; np_sel_range(&lo, &hi); room += hi - lo; }
         static char tmp[NP_MAX_SIZE]; uint32_t k = 0;

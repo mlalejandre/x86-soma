@@ -48,7 +48,7 @@ uint64_t timer_get_uptime_ms(void);
 #define UNDO_N 12
 
 enum { T_PENCIL = 0, T_BRUSH, T_SPRAY, T_ERASER, T_BUCKET, T_PICKER, T_LINE, T_RECT, T_RECTF, T_ELL, T_ELLF, T_HAND, T_N };
-static const char *const tool_name[T_N] = { "Lapiz", "Pincel", "Aerografo", "Goma", "Cubo de pintura", "Cuentagotas", "Linea",
+static const char *const tool_name[T_N] = { "L\303\241piz", "Pincel", "Aerografo", "Goma", "Cubo de pintura", "Cuentagotas", "L\303\255nea",
                                             "Rectangulo", "Rectangulo relleno", "Elipse", "Elipse rellena", "Mano" };
 static const char tool_key[T_N] = { 'p', 'b', 'a', 'e', 'g', 'i', 'l', 'r', 'f', 'o', 'u', 'h' };
 
@@ -360,7 +360,7 @@ void paint_open_file(const char *p)
     s_cpy(path, p, sizeof path); p_named = 1;
     int r = load_file(path);
     if (r == 0) { p_dirty = 0; char m[96] = "Abierto: "; s_cat(m, path, sizeof m); say(m, 1); }
-    else say(r == -2 ? "Formato no reconocido (PNG, BMP, JPEG o GIF)" : "No existe todavia: se guardara con ese nombre", r == -1);
+    else say(r == -2 ? "Formato no reconocido (PNG, BMP, JPEG o GIF)" : "No existe todav\303\255a: se guardar\303\241 con ese nombre", r == -1);
     ++pt_ver;                                                     /* SOMA_549_PDF_QUIETO: decodificar cede la CPU: tambien al terminar */
 }
 
@@ -670,7 +670,7 @@ static void begin_canvas(const struct pl *L, int mx, int my)
     int x, y; int in = to_canvas(L, mx, my, &x, &y);
     if (tool == T_HAND) { drag = D_HAND; hand_mx = mx; hand_my = my; if (!zoom) zoom = L->z; return; }
     if (!in) return;
-    if (ia_ocupado_aqui() == 2) { say("Espera: la IA esta terminando el dibujo", 0); return; }   /* SOMA_292_PAINT_IA */
+    if (ia_ocupado_aqui() == 2) { say("Espera: la IA est\303\241 terminando el dibujo", 0); return; }   /* SOMA_292_PAINT_IA */
     cur_x = x; cur_y = y;
     if (tool == T_PICKER) { set_color(cv[y * cw + x], 1); push_recent(color); tool = prev_tool; say("Color tomado del lienzo", 1); return; }
     undo_push();
@@ -832,7 +832,7 @@ void paint_handle_key(char c)
 int paint_clip_op(int op)
 {
     ++pt_ver;                                                     /* SOMA_546_APPS_QUIETAS */
-    if (!cv) { clip_toast("El lienzo no esta listo"); return 1; }
+    if (!cv) { clip_toast("El lienzo no est\303\241 listo"); return 1; }
     if (op == CLIP_OP_PASTE) {
         int w = 0, h = 0; const uint32_t *px = clip_image(&w, &h);
         if (!px) { clip_toast("No hay ninguna imagen en el portapapeles"); return 1; }

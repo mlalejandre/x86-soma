@@ -101,7 +101,7 @@ int discos_desbloquea(int i, const char *confirmacion, const char **why)
     static const char *d; if (!why) why = &d;
     *why = "";
     if (i < 0 || i >= g_n) { *why = "no existe ese disco"; return -1; }
-    if (g_d[i].sistema) { *why = "es el disco del sistema: SOMA no lo modifica desde aqui"; return -1; }
+    if (g_d[i].sistema) { *why = "es el disco del sistema: SOMA no lo modifica desde aqu\303\255"; return -1; }
     if (!confirmacion || !seq(confirmacion, g_d[i].nombre)) { *why = "para confirmarlo hay que escribir el nombre del disco"; return -1; }
     if (blk_desbloquea(i) != 0) { *why = "este disco no admite escritura"; return -1; }
     g_d[i].escribible = 1; g_ver++;
@@ -125,8 +125,8 @@ static uint32_t x_now(void) { return 0; }
  * una particion a medias. NULL = vale; si no, la razon */
 static const char *fs_no_cabe(int fs, uint64_t n)
 {
-    if (fs == DC_FS_FAT32 && (n < DC_FAT32_MIN || n > 0xFFFFFFFFull)) return n < DC_FAT32_MIN ? "demasiado pequena para FAT32 (minimo unos 33 MiB): usa exFAT" : "demasiado grande para FAT32 (maximo 2 TiB): usa exFAT";
-    if (fs == DC_FS_EXFAT && n < 8192) return "demasiado pequena para exFAT (minimo 4 MiB)";
+    if (fs == DC_FS_FAT32 && (n < DC_FAT32_MIN || n > 0xFFFFFFFFull)) return n < DC_FAT32_MIN ? "demasiado peque\303\261a para FAT32 (m\303\255nimo unos 33 MiB): usa exFAT" : "demasiado grande para FAT32 (m\303\241ximo 2 TiB): usa exFAT";
+    if (fs == DC_FS_EXFAT && n < 8192) return "demasiado peque\303\261a para exFAT (m\303\255nimo 4 MiB)";
     return 0;
 }
 
@@ -140,7 +140,7 @@ static int formatea(int dev, struct dc_tabla *t, int p, int fs, const char *etiq
         if (!b) { *why = "sin memoria"; return -1; }
         int r = dc_fat32(wr, (void *)(intptr_t)dev, lba, n, etiqueta, serie, b);
         kfree(b);
-        if (r == -2) { *why = fs_no_cabe(fs, n) ? fs_no_cabe(fs, n) : "ese tamano no sirve para FAT32: usa exFAT"; return -1; }
+        if (r == -2) { *why = fs_no_cabe(fs, n) ? fs_no_cabe(fs, n) : "ese tama\303\261o no sirve para FAT32: usa exFAT"; return -1; }
         if (r) { *why = "error de escritura en el disco"; return -1; }
         if (t->esquema == DC_MBR && t->p[p].mbr_tipo != 0x0C && t->p[p].mbr_tipo != 0xEF) { t->p[p].mbr_tipo = 0x0C; if (dc_escribe(wr, (void *)(intptr_t)dev, t, g_buf)) { *why = "no se pudo actualizar la tabla"; return -1; } }
         return 0;
@@ -190,7 +190,7 @@ static void trabajo(void *arg)
     case DISCOS_OP_DISCO: {                              /* todo el disco: tabla nueva con una sola particion formateada */
         dc_nueva(&t, o.esquema, d->sectores, rng_u32());
         g_pct = 5; g_ver++;
-        if (dc_anade(&t, 0, DC_TIPO_DATOS, o.etiqueta, rng_u32()) < 0) { fin(0, "no cabe una particion en este disco", ""); break; }
+        if (dc_anade(&t, 0, DC_TIPO_DATOS, o.etiqueta, rng_u32()) < 0) { fin(0, "no cabe una partici\303\263n en este disco", ""); break; }
         if ((why = fs_no_cabe(o.fs, t.p[0].n)) != 0) { fin(0, "el disco es ", why); break; }
         /* se borra el principio del disco (restos de otras tablas y sistemas de archivos) */
         uint8_t *z = (uint8_t *)kmalloc(65536);
@@ -201,31 +201,31 @@ static void trabajo(void *arg)
         if (!ok || dc_escribe(wr, ctx, &t, g_buf) != 0) { fin(0, "error de escritura en el disco", ""); break; }
         g_pct = 30; g_ver++;
         if (formatea(o.dev, &t, 0, o.fs, o.etiqueta, &why) != 0) { fin(0, why, ""); break; }
-        fin(1, "disco listo: una particion ", dc_fs_nombre(o.fs));
+        fin(1, "disco listo: una partici\303\263n ", dc_fs_nombre(o.fs));
         break;
     }
     case DISCOS_OP_NUEVA: {
         if (t.esquema == DC_NADA) dc_nueva(&t, d->sectores > 0xFFFFFFFFull ? DC_GPT : DC_MBR, d->sectores, rng_u32());
         int p = dc_anade(&t, o.mib * 2048, DC_TIPO_DATOS, o.etiqueta, rng_u32());
-        if (p < 0) { fin(0, p == -1 ? "no caben mas particiones en esta tabla" : "no hay espacio libre suficiente", ""); break; }
-        if ((why = fs_no_cabe(o.fs, t.p[p].n)) != 0) { fin(0, "la particion seria ", why); break; }
+        if (p < 0) { fin(0, p == -1 ? "no caben m\303\241s particiones en esta tabla" : "no hay espacio libre suficiente", ""); break; }
+        if ((why = fs_no_cabe(o.fs, t.p[p].n)) != 0) { fin(0, "la partici\303\263n ser\303\255a ", why); break; }
         if (dc_escribe(wr, ctx, &t, g_buf) != 0) { fin(0, "error de escritura en el disco", ""); break; }
         g_pct = 30; g_ver++;
         if (formatea(o.dev, &t, p, o.fs, o.etiqueta, &why) != 0) { fin(0, why, ""); break; }
-        fin(1, "particion creada y formateada en ", dc_fs_nombre(o.fs));
+        fin(1, "partici\303\263n creada y formateada en ", dc_fs_nombre(o.fs));
         break;
     }
     case DISCOS_OP_BORRA:
-        if (o.part < 0 || o.part >= t.n || t.p[o.part].logica) { fin(0, "esa particion no se puede borrar desde aqui", ""); break; }
+        if (o.part < 0 || o.part >= t.n || t.p[o.part].logica) { fin(0, "esa partici\303\263n no se puede borrar desde aqu\303\255", ""); break; }
         dc_quita(&t, o.part);
         if (dc_escribe(wr, ctx, &t, g_buf) != 0) { fin(0, "error de escritura en el disco", ""); break; }
-        fin(1, "particion borrada", "");
+        fin(1, "partici\303\263n borrada", "");
         break;
     case DISCOS_OP_FORMATEA:
-        if (o.part < 0 || o.part >= t.n) { fin(0, "no existe esa particion", ""); break; }
+        if (o.part < 0 || o.part >= t.n) { fin(0, "no existe esa partici\303\263n", ""); break; }
         g_pct = 10; g_ver++;
         if (formatea(o.dev, &t, o.part, o.fs, o.etiqueta, &why) != 0) { fin(0, why, ""); break; }
-        fin(1, "particion formateada en ", dc_fs_nombre(o.fs));
+        fin(1, "partici\303\263n formateada en ", dc_fs_nombre(o.fs));
         break;
     case DISCOS_OP_GRABA: {                              /* la imagen, tal cual, desde el sector 0, y se comprueba al final */
         struct origen org; int64_t tam = origen_abre(o.ruta, &org);
@@ -245,7 +245,7 @@ static void trabajo(void *arg)
                 if (pasada == 0) { if (blk_write(o.dev, off / 512, ns, a) != 0) { malo = 1; fin(0, "error de escritura en el disco", ""); break; } }
                 else {
                     if (blk_read(o.dev, off / 512, ns, b) != 0) { malo = 1; fin(0, "error leyendo el disco para comprobarlo", ""); break; }
-                    for (uint32_t k = 0; k < n; k++) if (a[k] != b[k]) { malo = 1; fin(0, "la comprobacion ha fallado: el disco no guarda bien lo escrito", ""); break; }
+                    for (uint32_t k = 0; k < n; k++) if (a[k] != b[k]) { malo = 1; fin(0, "la comprobaci\303\263n ha fallado: el disco no guarda bien lo escrito", ""); break; }
                 }
                 g_pct = (int)(pasada * 50 + (off + n) * 50 / (uint64_t)tam); g_ver++;
                 thread_yield();
@@ -255,7 +255,7 @@ static void trabajo(void *arg)
         if (!malo) { static char m[64]; discos_tam(m, sizeof m, sec); fin(1, "imagen grabada y comprobada: ", m); }
         break;
     }
-    default: fin(0, "operacion desconocida", "");
+    default: fin(0, "operaci\303\263n desconocida", "");
     }
     lee_disco(o.dev);
     g_ver++;
@@ -265,10 +265,10 @@ int discos_op(int tipo, int dev, int part, int esquema, int fs, uint64_t mib, co
 {
     static const char *d; if (!why) why = &d;
     *why = "";
-    if (g_estado == DISCOS_TRABAJANDO) { *why = "ya hay una operacion en marcha"; return -1; }
+    if (g_estado == DISCOS_TRABAJANDO) { *why = "ya hay una operaci\303\263n en marcha"; return -1; }
     if (dev < 0 || dev >= g_n) { *why = "no existe ese disco"; return -1; }
-    if (g_d[dev].sistema) { *why = "es el disco del sistema: SOMA no lo modifica desde aqui"; return -1; }
-    if (!g_d[dev].escribible) { *why = "el disco esta protegido: desbloquealo antes (escribiendo su nombre)"; return -1; }
+    if (g_d[dev].sistema) { *why = "es el disco del sistema: SOMA no lo modifica desde aqu\303\255"; return -1; }
+    if (!g_d[dev].escribible) { *why = "el disco est\303\241 protegido: desbloqu\303\251alo antes (escribiendo su nombre)"; return -1; }
     struct op o; uint8_t *z = (uint8_t *)&o; for (uint32_t i = 0; i < sizeof o; i++) z[i] = 0;
     o.tipo = tipo; o.dev = dev; o.part = part; o.esquema = esquema == DC_MBR ? DC_MBR : DC_GPT; o.fs = fs == DC_FS_FAT32 ? DC_FS_FAT32 : DC_FS_EXFAT; o.mib = mib;
     for (uint32_t i = 0; etiqueta && etiqueta[i] && i + 1 < sizeof o.etiqueta; i++) o.etiqueta[i] = etiqueta[i];
@@ -333,7 +333,7 @@ int discos_cmd(const char *args, char *out, uint32_t cap)
     r = palabra(r, dn, sizeof dn);
     int i = disco_por_nombre(dn);
     if (i < 0) {
-        if (dn[0]) { sput(out, cap, &p, "discos: no hay ningun disco llamado "); sput(out, cap, &p, dn); sput(out, cap, &p, " (discos lista)\n"); }
+        if (dn[0]) { sput(out, cap, &p, "discos: no hay ning\303\272n disco llamado "); sput(out, cap, &p, dn); sput(out, cap, &p, " (discos lista)\n"); }
         sput(out, cap, &p, "uso: discos [lista] | desbloquear <disco> <disco> | formatear <disco> [gpt|mbr] [exfat|fat32] [etiqueta]\n"
                            "      nueva <disco> <MiB|0=todo> [exfat|fat32] [etiqueta] | borrar <disco> <n> | formatear-part <disco> <n> [exfat|fat32] [etiqueta]\n"
                            "      grabar <disco> <imagen (.img/.iso en /usuario o en el almacen)>\n");

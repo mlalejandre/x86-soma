@@ -155,7 +155,7 @@ static void clave_asegura(void)
 static void clave_publica(char *o, uint32_t cap)
 {
     clave_asegura();
-    if (!g_hay_semilla) { cpy(o, "(la clave de SOMA esta en el llavero: desbloquea la sesion)", (int)cap); return; }   /* SOMA_397_CLAVES_RED */
+    if (!g_hay_semilla) { cpy(o, "(la clave de SOMA est\303\241 en el llavero: desbloquea la sesi\303\263n)", (int)cap); return; }   /* SOMA_397_CLAVES_RED */
     uint8_t pub[32]; ed25519_publica(g_semilla, pub);
     ssh_linea_publica(pub, "soma@SOMA", o, cap);
 }

@@ -5,7 +5,14 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_951_USO_DIARIO -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_952_TILDES -->
+### Los textos de las ventanas, con sus tildes (952)
+- Cerca de 500 textos de las ventanas salían sin tildes: «Nueva particion», «Camara apagada», «Tamano», «Codigo»... Corregidos en Ajustes,
+  Discos, Cámara, Grabadora, Captura, Media, Monitor, PDF, Archivos, Paint, YouTube, Programador, El Minero y los avisos del escritorio.
+- Prueba: `test_tildes_952` mira los textos que se dibujan y falla si vuelve a entrar alguno sin su tilde.
+- Detalle: `docs/PARCHE_952_TILDES.md`.
+
+<!-- SOMA_951_USO_DIARIO -->
 ### Detalles del día a día (951)
 - **Alt+F4** cierra la ventana de delante, con el mismo aviso que la × si hay cambios sin guardar.
 - **Imágenes** se abre con tus fotos, y «siguiente» recorre la carpeta de la que estás viendo. Antes pasaba siempre a las imágenes de

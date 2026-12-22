@@ -96,7 +96,7 @@ static int consulta(const char *uri, struct ipp_resp *r, char *err, uint32_t eca
 {
     static uint8_t q[1024]; char ui[140]; uri_ipp(uri, ui, sizeof ui);
     int n = ipp_pide_atributos(q, sizeof q, ui, g_req++);
-    if (n < 0) { cpy(err, ecap, "direccion demasiado larga"); return -1; }
+    if (n < 0) { cpy(err, ecap, "direcci\303\263n demasiado larga"); return -1; }
     if (post_ipp(uri, q, (uint32_t)n, 8000, r, err, ecap) != 0) return -1;
     if (r->estado > 0xFF) { cpy(err, ecap, ipp_estado_texto(r->estado)); return -1; }
     return 0;
@@ -163,9 +163,9 @@ static uint8_t *a_raster(const uint8_t *pdf, uint32_t pn, int ppp, int gris, con
     for (int i = 0; i < np && !w.err; i++) {
         g_e.pagina = i + 1; g_e.ver++;
         struct pdf_page pg;
-        if (pdf_render_page(p, i, ppp * 256 / 72, &pg) != 0) { cpy(err, ecap, "no se pudo dibujar la pagina "); catn(err, ecap, i + 1); w.err = 2; break; }
+        if (pdf_render_page(p, i, ppp * 256 / 72, &pg) != 0) { cpy(err, ecap, "no se pudo dibujar la p\303\241gina "); catn(err, ecap, i + 1); w.err = 2; break; }
         uint32_t *px = (uint32_t *)kmalloc((uint32_t)pg.w * (uint32_t)pg.h * 4u);
-        if (!px) { pdf_page_free(&pg); cpy(err, ecap, "sin memoria para dibujar la pagina"); w.err = 2; break; }
+        if (!px) { pdf_page_free(&pg); cpy(err, ecap, "sin memoria para dibujar la p\303\241gina"); w.err = 2; break; }
         pdfview_rasteriza(&pg, px, pg.w, pg.h);
         uint32_t pw = (uint32_t)pg.w, ph = (uint32_t)pg.h;
         pdf_page_free(&pg);                                   /* (deja pg a cero) */
@@ -212,7 +212,7 @@ static void trabajo_hilo(void *a)
             int ppp = 300; if (r.nres) { ppp = r.res_x[0]; for (int k = 0; k < r.nres; k++) if (r.res_x[k] == 300) ppp = 300; }
             if (ppp < 150 || ppp > 600) ppp = 300;
             int gris = g_op.gris || (!r.raster_srgb8 && r.raster_sgray8) || r.color == 0;
-            estado(IMP_PREPARANDO, "Dibujando las paginas para la impresora...");
+            estado(IMP_PREPARANDO, "Dibujando las p\303\241ginas para la impresora...");
             doc = a_raster(g_pdf, g_pdf_n, ppp, gris, r.papel[0] ? r.papel : "iso_a4_210x297mm", &dn, err, sizeof err);
             fmt = "image/pwg-raster";
         } else cpy(err, sizeof err, "la impresora no acepta PDF ni PWG Raster (no es IPP Everywhere)");
@@ -325,7 +325,7 @@ int imp_cmd(const char *a, char *out, uint32_t max)
     if (pal(a, "usar")) {
         a += 4; while (*a == ' ') a++;
         int r = imp_elige(a);
-        if (r == -1) { soma_str_put(out, max, &p, "Esa direccion no vale. Ejemplo: imprimir usar 192.168.1.30"); return 1; }
+        if (r == -1) { soma_str_put(out, max, &p, "Esa direcci\303\263n no vale. Ejemplo: imprimir usar 192.168.1.30"); return 1; }
         struct ipp_resp rr; char err[128];
         if (consulta(imp_elegida(), &rr, err, sizeof err) != 0) { soma_str_put(out, max, &p, "Guardada, pero ahora no contesta: "); soma_str_put(out, max, &p, err); return 1; }
         soma_str_put(out, max, &p, "Impresora elegida: "); soma_str_put(out, max, &p, rr.modelo[0] ? rr.modelo : imp_elegida());
@@ -335,8 +335,8 @@ int imp_cmd(const char *a, char *out, uint32_t max)
         return 1;
     }
     if (pal(a, "estado")) {
-        soma_str_put(out, max, &p, g_e.msg[0] ? g_e.msg : "No se ha impreso nada todavia.");
-        if (g_e.paginas && (g_e.fase == IMP_PREPARANDO)) { soma_str_put(out, max, &p, " Pagina "); soma_str_put_dec(out, max, &p, (uint32_t)g_e.pagina); soma_str_put(out, max, &p, " de "); soma_str_put_dec(out, max, &p, (uint32_t)g_e.paginas); }
+        soma_str_put(out, max, &p, g_e.msg[0] ? g_e.msg : "No se ha impreso nada todav\303\255a.");
+        if (g_e.paginas && (g_e.fase == IMP_PREPARANDO)) { soma_str_put(out, max, &p, " P\303\241gina "); soma_str_put_dec(out, max, &p, (uint32_t)g_e.pagina); soma_str_put(out, max, &p, " de "); soma_str_put_dec(out, max, &p, (uint32_t)g_e.paginas); }
         return 1;
     }
     /* imprimir <archivo> [copias N] [doble] [gris] */

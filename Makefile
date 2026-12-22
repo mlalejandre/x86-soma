@@ -1189,6 +1189,7 @@ test:
 	@echo "[prueba] test_montaje_agil_949"; HOST_CC="$(HOST_CC)" python3 tests/test_montaje_agil_949.py || exit 1
 	@echo "[prueba] test_montaje_arrastra_950"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_HOST_TEST tests/test_montaje_arrastra_950.c src/apps/montaje_core.c -o build/tests/test_montaje_arrastra_950 -lm && ./build/tests/test_montaje_arrastra_950 && HOST_CC="$(HOST_CC)" python3 tests/test_montaje_arrastra_950.py
 	@echo "[prueba] test_uso_diario_951"; HOST_CC="$(HOST_CC)" python3 tests/test_uso_diario_951.py
+	python3 tests/test_tildes_952.py   # SOMA_952_TILDES: lo que se dibuja en las ventanas, con sus tildes
 	python3 tests/test_comprueba_cambios_946.py   # SOMA_946_COMPRUEBA_CAMBIOS: make comprueba elige las pruebas que un cambio puede romper
 	@echo "[prueba] test_ventana_recortada_947"; $(HOST_CC) $(TEST_CFLAGS) -DSOMA_WEBSVC tests/test_ventana_recortada_947.c -o build/tests/test_ventana_recortada_947 && ./build/tests/test_ventana_recortada_947   # SOMA_947_VENTANA_RECORTADA: lo que pinta una aplicacion no sale de su ventana
 	@echo "[prueba] test_github_verde_937"; python3 tests/test_github_verde_937.py   # SOMA_937_GITHUB_VERDE: gcc 15 en las pruebas (pruebas_sintaxis), 7z con clave ASCII, 916 dice por que falla

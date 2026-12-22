@@ -35,7 +35,7 @@ static int nat_search(const char *q, struct yt_item *out, int max, const volatil
 {
     const uint32_t CAP = 900u * 1024u;
     uint8_t *b = (uint8_t *)kmalloc(CAP); char body[900]; uint32_t len = 0, ep = 0;
-    if (!b) { yt_put(err, emax, &ep, "Sin memoria para la busqueda"); return -1; }
+    if (!b) { yt_put(err, emax, &ep, "Sin memoria para la b\303\272squeda"); return -1; }
     uint32_t bl = yti_body_search(body, sizeof body, q);
     char url[160]; uint32_t up = 0;
     yt_put(url, sizeof url, &up, conf.api[0] ? conf.api : YTI_HOST); yt_put(url, sizeof url, &up, "/youtubei/v1/search?prettyPrint=false");
@@ -47,7 +47,7 @@ static int nat_search(const char *q, struct yt_item *out, int max, const volatil
         n = yti_busca_aislado((const char *)b, len, out, max, &estimado);                  /* SOMA_315_YOUTUBE_AISLADO */
         if (n < 0) { yt_put(err, emax, &ep, "No se ha podido leer la respuesta de YouTube"); n = -1; }
         else if (n == 0 && !estimado) { yt_put(err, emax, &ep, "YouTube ha respondido algo que SOMA no entiende (puede haber cambiado: hace falta actualizar)"); n = -1; }
-    } else if (st > 0) { yt_put(err, emax, &ep, "YouTube ha rechazado la busqueda (HTTP "); yt_put_dec(err, emax, &ep, (uint64_t)st); yt_put(err, emax, &ep, ")"); }
+    } else if (st > 0) { yt_put(err, emax, &ep, "YouTube ha rechazado la b\303\272squeda (HTTP "); yt_put_dec(err, emax, &ep, (uint64_t)st); yt_put(err, emax, &ep, ")"); }
     kfree(b);
     return n;
 }
@@ -76,7 +76,7 @@ static int nat_player(const char *id, struct yti_player *o, char *err, uint32_t 
         if (ok < 0) { yt_put(err, emax, &ep, "No se ha podido leer la respuesta de YouTube"); ok = 0; }        /* SOMA_315_YOUTUBE_AISLADO */
         else if (!ok) yt_put(err, emax, &ep, "YouTube ha respondido algo que SOMA no entiende (puede haber cambiado: hace falta actualizar)");
         else { yt_scopy(nat_desc, sizeof nat_desc, d); yt_scopy(nat_desc_id, sizeof nat_desc_id, id); nat_views = o->views; }
-    } else if (st > 0) { yt_put(err, emax, &ep, "YouTube ha rechazado la peticion del video (HTTP "); yt_put_dec(err, emax, &ep, (uint64_t)st); yt_put(err, emax, &ep, ")"); }
+    } else if (st > 0) { yt_put(err, emax, &ep, "YouTube ha rechazado la petici\303\263n del v\303\255deo (HTTP "); yt_put_dec(err, emax, &ep, (uint64_t)st); yt_put(err, emax, &ep, ")"); }
     kfree(b);
     return ok;
 }
@@ -97,7 +97,7 @@ static int64_t nsrc_fetch(void *ctx, uint64_t off, uint8_t *buf, uint32_t max, u
         if (st == 416) { yh_close(&s->c, 1); if (!s->total) s->total = off; *total = s->total; return 0; }
         if ((st != 206 && st != 200) || (st == 200 && off)) {
             yh_close(&s->c, 1);
-            yt_put(err, emax, &ep, st == 403 ? "YouTube ha rechazado la descarga del video (403: la direccion ha caducado o no vale para este equipo)" : "El servidor del video ha respondido HTTP ");
+            yt_put(err, emax, &ep, st == 403 ? "YouTube ha rechazado la descarga del v\303\255deo (403: la direcci\303\263n ha caducado o no vale para este equipo)" : "El servidor del v\303\255deo ha respondido HTTP ");
             if (st != 403) yt_put_dec(err, emax, &ep, (uint64_t)st);
             return -1;
         }
@@ -109,9 +109,9 @@ static int64_t nsrc_fetch(void *ctx, uint64_t off, uint8_t *buf, uint32_t max, u
         int r = yh_read(&s->c, buf + got, max - got, 120);
         if (r > 0) { got += (uint32_t)r; if (got >= 65536u || ms() - t0 > 400u) break; }
         else if (r == -1) { yh_close(&s->c, 0); s->open = 0; if (!s->total) s->total = s->pos + got; break; }
-        else if (r == -2) { yh_close(&s->c, 1); s->open = 0; if (!got) { yt_put(err, emax, &ep, "La descarga del video se ha cortado"); return -1; } break; }
+        else if (r == -2) { yh_close(&s->c, 1); s->open = 0; if (!got) { yt_put(err, emax, &ep, "La descarga del v\303\255deo se ha cortado"); return -1; } break; }
         else if (got) break;
-        else if (ms() - t0 > 25000u) { yh_close(&s->c, 1); s->open = 0; yt_put(err, emax, &ep, "El video no llega (la red se ha quedado parada)"); return -1; }
+        else if (ms() - t0 > 25000u) { yh_close(&s->c, 1); s->open = 0; yt_put(err, emax, &ep, "El v\303\255deo no llega (la red se ha quedado parada)"); return -1; }
     }
     s->pos += got; *total = s->total;
     return (int64_t)got;
@@ -144,12 +144,12 @@ static void native_job(uint32_t g, const char *id, uint32_t t)
     if (yt_seq(id, NAT_DIRECT_ID)) { yt_scopy(s->url, sizeof s->url, nat_direct_url); s->hdr = "User-Agent: SOMA-Video/1\r\n"; }
     else {
         static struct yti_player pl;
-        if (!nat_player(id, &pl, err, sizeof err, &str_req, g)) { kfree(s); if (str_req == g) str_fail(g, err[0] ? err : "No se pudo pedir el video a YouTube"); return; }
+        if (!nat_player(id, &pl, err, sizeof err, &str_req, g)) { kfree(s); if (str_req == g) str_fail(g, err[0] ? err : "No se pudo pedir el v\303\255deo a YouTube"); return; }
         if (str_req != g) { kfree(s); return; }
         if (!pl.url[0]) {
             uint32_t p = 0;
-            if (!pl.playable) { yt_put(err, sizeof err, &p, "YouTube no deja ver este video: "); yt_put(err, sizeof err, &p, pl.reason[0] ? pl.reason : pl.status); }
-            else yt_put(err, sizeof err, &p, "YouTube no ha dado este video en un formato que SOMA sepa pedir (360p directo). Con el servicio externo si se puede: youtube modo servicio");
+            if (!pl.playable) { yt_put(err, sizeof err, &p, "YouTube no deja ver este v\303\255deo: "); yt_put(err, sizeof err, &p, pl.reason[0] ? pl.reason : pl.status); }
+            else yt_put(err, sizeof err, &p, "YouTube no ha dado este v\303\255deo en un formato que SOMA sepa pedir (360p directo). Con el servicio externo s\303\255 se puede: youtube modo servicio");
             kfree(s); str_fail(g, err); return;
         }
         yt_scopy(s->url, sizeof s->url, pl.url);
@@ -166,10 +166,10 @@ static void native_job(uint32_t g, const char *id, uint32_t t)
         if (ui_gone()) { why = "ventana cerrada"; break; }
         if (vps_gen() != mi_gen) { why = "otro reproductor"; break; }
         struct vps_info vi; vps_get_info(&vi);
-        if (vi.state == VPS_ERROR) { str_fail(g, vi.err[0] ? vi.err : "El video no se puede reproducir"); why = "error"; break; }
+        if (vi.state == VPS_ERROR) { str_fail(g, vi.err[0] ? vi.err : "El v\303\255deo no se puede reproducir"); why = "error"; break; }
         if (vi.state == VPS_IDLE) { why = "parado"; break; }
         if (!seeked && vi.state == VPS_PLAYING) { vps_seek(nat_seek_ms); seeked = 1; }
-        if (vi.state == VPS_LOADING && ms() - t0 > 60000u) { str_fail(g, "El video no arranca (la red va muy lenta o YouTube no responde)"); why = "sin datos"; break; }
+        if (vi.state == VPS_LOADING && ms() - t0 > 60000u) { str_fail(g, "El v\303\255deo no arranca (la red va muy lenta o YouTube no responde)"); why = "sin datos"; break; }
         thread_sleep(40);
     }
     {

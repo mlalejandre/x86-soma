@@ -529,6 +529,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **951** los avisos (`clip_toast`) y todo lo que se ve van con `si_text*` (tildes y simbolos), nunca con `font_draw_string`.
   Una palabra recortada se corta por letras, no por bytes. Una aplicacion se llama igual en el panel, en su titulo y en los
   avisos.  <!-- SOMA_951_USO_DIARIO -->
+- **952** los textos que se ven en una ventana o en un aviso van con tildes y enes (`"p\303\241gina"`); los comentarios, los
+  nombres de ordenes, las claves de archivos y los registros siguen en ASCII. Lo mira `test_tildes_952`.  <!-- SOMA_952_TILDES
+  -->
 - **947** el cuerpo de una ventana se pinta con `fb_clip_ventana`: aunque la aplicacion llame a `fb_reset_clip` no sale de
   ella. Lo que tenga que verse fuera (menus, etiquetas, lo que se arrastra) lo pinta el escritorio, no la aplicacion.  <!--
   SOMA_947_VENTANA_RECORTADA -->

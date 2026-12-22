@@ -43,7 +43,7 @@ struct lay {
 };
 
 static const uint32_t RATES[] = { 8000, 16000, 22050, 44100, 48000 };
-static const char *const RATE_NAME[] = { "8 kHz (llamada)", "16 kHz (voz)", "22 kHz", "44,1 kHz (musica)", "48 kHz (maxima)" };
+static const char *const RATE_NAME[] = { "8 kHz (llamada)", "16 kHz (voz)", "22 kHz", "44,1 kHz (m\303\272sica)", "48 kHz (maxima)" };
 static int rate_i = 1;
 
 static char names[MAXREC][40]; static uint32_t sizes[MAXREC];
@@ -152,14 +152,14 @@ static void vz_thread(void *arg)
     if (r == 0 && vz_text[0]) { vz_save_txt(); vz_state = 2; }
     else vz_state = 3;
 #else
-    put_s(vz_info, sizeof vz_info, &(uint32_t){0}, "La transcripcion solo existe en x86_64");
+    put_s(vz_info, sizeof vz_info, &(uint32_t){0}, "La transcripci\303\263n solo existe en x86_64");
     vz_state = 3;
 #endif
 }
 static void vz_start(void)
 {
-    if (vz_state == 1) { setu("Ya se esta transcribiendo una grabacion"); return; }
-    if (sel < 0 || sel >= nrec) { setu("Elige una grabacion guardada de la lista"); return; }
+    if (vz_state == 1) { setu("Ya se est\303\241 transcribiendo una grabaci\303\263n"); return; }
+    if (sel < 0 || sel >= nrec) { setu("Elige una grabaci\303\263n guardada de la lista"); return; }
 #ifdef __x86_64__
     if (!usermode_avx2_ok()) { setu("Este procesador no tiene AVX2: no se puede transcribir"); return; }   /* SOMA_243: el modelo se instala solo */
 #endif
@@ -247,7 +247,7 @@ static void draw_list(const struct lay *L)
     if (nrec == 0) {
         int cy = L->row_y + 60;
         si_icon(SI_WAVE, L->lx + L->lw / 2, cy, 40, SI_FAINT);
-        si_text_c(L->lx, cy + 30, L->lw, 20, "Aun no hay grabaciones", 13, SI_DIM, 1);
+        si_text_c(L->lx, cy + 30, L->lw, 20, "A\303\272n no hay grabaciones", 13, SI_DIM, 1);
         si_text_c(L->lx, cy + 50, L->lw, 18, "Graba y pulsa Guardar", 12, SI_FAINT, 0);
         return;
     }
@@ -282,7 +282,7 @@ void recorder_render_window(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, 
     /* cabecera */
     {
         char sub[120]; uint32_t p = 0;
-        if (!in.available) put_s(sub, sizeof sub, &p, "Sin entrada de microfono");
+        if (!in.available) put_s(sub, sizeof sub, &p, "Sin entrada de micr\303\263fono");
         else {
             char d[96]; micrec_source_name(in.src < 0 ? 0 : in.src, d, sizeof d);
             put_s(sub, sizeof sub, &p, "Fuente "); put_d(sub, sizeof sub, &p, (uint64_t)(in.src + 1)); put_s(sub, sizeof sub, &p, " de ");
@@ -295,7 +295,7 @@ void recorder_render_window(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, 
     si_card(mx, L.card_y, mw, L.card_h, SI_CARD);
     if (!in.available) {
         si_icon(SI_MIC_OFF, mx + 34, L.card_y + L.card_h / 2, 26, 0x00FB7185u);
-        si_text(mx + 60, L.card_y + 18, 22, "No hay entrada de microfono", 14, SI_TXT, 1);
+        si_text(mx + 60, L.card_y + 18, 22, "No hay entrada de micr\303\263fono", 14, SI_TXT, 1);
         si_text_fit(mx + 60, L.card_y + 42, 20, "Comprueba soma.audio, soma.mic o que el equipo tenga codec de audio.", mw - 76, 12, SI_DIM, 0);
     } else {
         int r1 = L.card_y + 14;
@@ -350,7 +350,7 @@ void recorder_render_window(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, 
             }
             if (!used) {
                 si_icon(SI_WAVE, mx + mw / 2, mid - 10, 30, 0x00334155u);
-                si_text_c(mx, mid + 14, mw, 18, "Pulsa el boton rojo para empezar a grabar", 12, SI_FAINT, 0);
+                si_text_c(mx, mid + 14, mw, 18, "Pulsa el bot\303\263n rojo para empezar a grabar", 12, SI_FAINT, 0);
             }
         }
     }
@@ -361,12 +361,12 @@ void recorder_render_window(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, 
         si_card(mx, y0, mw, h0, 0x000A0F18u);
         fb_fill_rrect_aa(mx + 14, y0 + 12, 30, 30, 9, si_mix(0x000A0F18u, 0x00A78BFAu, 60));
         si_icon(SI_COMMENT, mx + 29, y0 + 27, 18, 0x00C4B5FDu);
-        si_text(mx + 54, y0 + 8, 20, "Transcripcion", 14, SI_TXT, 1);
+        si_text(mx + 54, y0 + 8, 20, "Transcripci\303\263n", 14, SI_TXT, 1);
         si_text_fit(mx + 54, y0 + 27, 18, vz_name, mw - 54 - 170, 11, SI_FAINT, 0);
         int ty = y0 + 54, tb = y0 + h0 - 30;
         if (vz_state == 1) {
             uint32_t el = (uint32_t)((timer_get_uptime_ms() - vz_t0) / 1000);
-            char m[96]; uint32_t p = 0; put_s(m, sizeof m, &p, "Escuchando y escribiendo en espanol... ");
+            char m[96]; uint32_t p = 0; put_s(m, sizeof m, &p, "Escuchando y escribiendo en espa\303\261ol... ");
             put_d(m, sizeof m, &p, el); put_s(m, sizeof m, &p, " s");
             int ph = (int)((timer_get_uptime_ms() / 150) % 8);
             for (int k = 0; k < 8; ++k) fb_fill_rrect_aa(mx + 18 + k * 12, ty + 6, 8, 8, 4, k == ph ? 0x00C4B5FDu : 0x00334155u);
@@ -444,7 +444,7 @@ static int guard_unsaved(void)
     struct micrec_info in; micrec_info(&in);
     if (!in.unsaved) { discard_armed = 0; return 1; }
     if (discard_armed) { discard_armed = 0; return 1; }
-    discard_armed = 1; setu("Hay una grabacion SIN GUARDAR: pulsa GUARDAR, o repite la accion para descartarla");
+    discard_armed = 1; setu("Hay una grabaci\303\263n SIN GUARDAR: pulsa GUARDAR, o repite la acci\303\263n para descartarla");
     return 0;
 }
 static void do_record(void)
@@ -454,7 +454,7 @@ static void do_record(void)
     if (!guard_unsaved()) return;
     umsg[0] = 0;
     int r = micrec_record(RATES[rate_i]);
-    if (r == -19) setu("No hay microfono utilizable"); else if (r == -16) setu("Ocupado: espera a que termine la prueba"); else if (r != 0) setu("No se pudo empezar a grabar");
+    if (r == -19) setu("No hay micr\303\263fono utilizable"); else if (r == -16) setu("Ocupado: espera a que termine la prueba"); else if (r != 0) setu("No se pudo empezar a grabar");
 }
 /* SOMA_930_GRABADORA: Guardar elige donde y con que nombre (el cuadro comun; propone Audio y el siguiente «grab_N.wav» libre);
  * Abrir... (en la lista, o la tecla O) abre cualquier .wav de Mi unidad o de un USB. Antes se guardaba siempre con nombre
@@ -498,7 +498,7 @@ static void save_en(const char *ruta)
     int r = micrec_save(ruta, used, sizeof used);
     if (r == 0) { char m[130]; uint32_t p = 0; put_s(m, sizeof m, &p, "Guardado en "); put_s(m, sizeof m, &p, used); setu(m); rescan(); sel = nrec - 1; discard_armed = 0; }
     else if (r == -61) setu("No hay nada que guardar");
-    else if (r == -19) setu("No hay unidad del usuario ni almacen BIGFS donde guardar");
+    else if (r == -19) setu("No hay unidad del usuario ni almac\303\251n BIGFS donde guardar");
     else { char m[130]; uint32_t p = 0; put_s(m, sizeof m, &p, "No se pudo guardar: "); put_s(m, sizeof m, &p, bigfs_strerror(r)); setu(m); }
 }
 
@@ -515,7 +515,7 @@ int recorder_handle_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint
             sel = i; del_armed = 0;
             char path[80]; full_path(i, path, sizeof path);
             int r = micrec_load(path);
-            setu(r == 0 ? "Cargada: pulsa ESCUCHAR" : "No se pudo cargar (formato no valido)");
+            setu(r == 0 ? "Cargada: pulsa ESCUCHAR" : "No se pudo cargar (formato no v\303\241lido)");
         }
         return 0;
     }
@@ -527,14 +527,14 @@ int recorder_handle_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint
         case B_REC: do_record(); break;
         case B_PLAY:
             if (in.mode == MR_PLAY) micrec_stop();
-            else { int r = micrec_play(); if (r == -61) setu("No hay nada grabado"); else if (r == -16) setu("Ya esta sonando"); else if (r != 0) setu("No se pudo reproducir"); else umsg[0] = 0; }
+            else { int r = micrec_play(); if (r == -61) setu("No hay nada grabado"); else if (r == -16) setu("Ya est\303\241 sonando"); else if (r != 0) setu("No se pudo reproducir"); else umsg[0] = 0; }
             break;
         case B_NEW: if (guard_unsaved()) { micrec_clear(); umsg[0] = 0; } break;
         case B_SAVE: do_save(); break;
         case B_MON: if (in.mode == MR_MON) micrec_stop(); else { int r = micrec_monitor(); if (r != 0) setu("No se puede medir ahora"); else umsg[0] = 0; } break;
         case B_SRC_NEXT: if (in.nsrc > 0) micrec_set_source((in.src + 1) % in.nsrc); break;
         case B_SRC_PREV: if (in.nsrc > 0) micrec_set_source((in.src + in.nsrc - 1) % in.nsrc); break;
-        case B_AUTO: { int r = micrec_probe(); setu(r == 0 ? "Probando todas las entradas: habla un poco..." : "Para la grabacion antes de probar"); break; }
+        case B_AUTO: { int r = micrec_probe(); setu(r == 0 ? "Probando todas las entradas: habla un poco..." : "Para la grabaci\303\263n antes de probar"); break; }
         case B_G_UP: micrec_set_gain(in.hw_gain + 10); break;
         case B_G_DN: micrec_set_gain(in.hw_gain - 10); break;
         case B_S_UP: micrec_set_sw(in.sw_x10 + 10); break;
@@ -549,7 +549,7 @@ int recorder_handle_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint
             break;
         case B_VZ_COPY: clip_set_text(vz_text, 0); setu("Texto copiado al portapapeles"); break;
         case B_DEL:
-            if (sel < 0 || sel >= nrec) { setu("Elige una grabacion de la lista"); break; }
+            if (sel < 0 || sel >= nrec) { setu("Elige una grabaci\303\263n de la lista"); break; }
             if (!del_armed) { del_armed = 1; break; }
             { char path[80]; full_path(sel, path, sizeof path); int r = micrec_delete(path); setu(r == 0 ? "Borrada" : "No se pudo borrar"); rescan(); }
             break;

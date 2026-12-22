@@ -65,9 +65,9 @@ static void her_voz_thread(void *arg)
 static const char *her_voz_why_not(void)
 {
     struct micrec_info in; micrec_info(&in);
-    if (her_voz_state == 2 || her_voz_state == 3) return "Espera: todavia estoy transcribiendo el dictado anterior";
-    if (in.mode != MR_IDLE) return "El microfono esta ocupado (Grabadora)";
-    if (in.unsaved) return "La Grabadora tiene una grabacion sin guardar: guardala o descartala antes de dictar";
+    if (her_voz_state == 2 || her_voz_state == 3) return "Espera: todav\303\255a estoy transcribiendo el dictado anterior";
+    if (in.mode != MR_IDLE) return "El micr\303\263fono est\303\241 ocupado (Grabadora)";
+    if (in.unsaved) return "La Grabadora tiene una grabaci\303\263n sin guardar: gu\303\241rdala o desc\303\241rtala antes de dictar";
     return 0;
 }
 static void her_voz_wait_idle(void)
@@ -85,7 +85,7 @@ static void her_voz_stop_and_transcribe(void)
     struct micrec_info in; micrec_info(&in);
     if (in.ms < 400) { micrec_clear(); her_voz_state = 0; her_voz_say("Demasiado corto: mantén Alt pulsada mientras hablas"); return; }
     int e = 0; struct bigfs *fs = bigfs_sys(&e);
-    if (!fs) { micrec_clear(); her_voz_state = 0; her_voz_say("No hay almacen BIGFS para el audio (big format yes)"); return; }
+    if (!fs) { micrec_clear(); her_voz_state = 0; her_voz_say("No hay almac\303\251n BIGFS para el audio (big format yes)"); return; }
     uint32_t ino;
     if (bigfs_lookup(fs, "/voz", &ino) != (int)BIGFS_T_DIR) (void)bigfs_mkdir(fs, "/voz");
     if (bigfs_lookup(fs, HER_VOZ_PATH, &ino) >= 0) (void)bigfs_unlink(fs, HER_VOZ_PATH);
@@ -163,7 +163,7 @@ static int her_voz_tick_ptt(void)
             her_voz_say(her_voz_block); her_voz_block = 0;
         } else if (her_voz_state == 1 && now - her_voz_t0 > HER_VOZ_MAX_MS) {
             her_voz_press_live = 0; her_voz_stop_and_transcribe();
-            her_voz_say("Maximo 2 minutos por dictado: lo grabado se esta transcribiendo");
+            her_voz_say("M\303\241ximo 2 minutos por dictado: lo grabado se est\303\241 transcribiendo");
         }
     }
     if (her_voz_state == 3) { her_voz_state = 0; her_voz_type_text(); }

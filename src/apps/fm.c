@@ -53,8 +53,12 @@ enum { FC_IMG = 0, FC_VID, FC_AUD, FC_DOC, FC_TXT, FC_PRG, FC_WEB, FC_ZIP, FC_OT
 static const char *const cat_name[FM_NCAT] = {
     "Imagenes", "Video", "Audio", "Documentos", "Textos", "Programas", "Web", "Comprimidos", "Otros"
 };
+/* SOMA_952_TILDES: como se ven (cat_name es ademas el nombre de la carpeta al organizar: no se toca) */
+static const char *const cat_ver[FM_NCAT] = {
+    "Im\303\241genes", "V\303\255deo", "Audio", "Documentos", "Textos", "Programas", "Web", "Comprimidos", "Otros"
+};
 static const char *const cat_kind[FM_NCAT] = {
-    "Imagen", "Video", "Audio", "Documento", "Texto", "Programa", "Web", "Comprimido", "Archivo"
+    "Imagen", "V\303\255deo", "Audio", "Documento", "Texto", "Programa", "Web", "Comprimido", "Archivo"
 };
 static const uint32_t cat_col[FM_NCAT] = {
     0x00F59E0B, 0x00EF4444, 0x00A78BFA, 0x0038BDF8, 0x00818CF8, 0x00EC4899, 0x0010B981, 0x0094A3B8, 0x0064748B
@@ -717,7 +721,7 @@ static void fm_reload_usb(void) {
         if (!it->is_dir) { it->size = d[i].size; it->cat = (uint8_t)fm_cat_of(d[i].name); }
     }
     fm_di_largos(largos);
-    if (total > n) fm_say("Hay mas elementos de los que caben en la vista");
+    if (total > n) fm_say("Hay m\303\241s elementos de los que caben en la vista");
     kfree(d);
 }
 /* SOMA_951_USO_DIARIO: la carpeta no se pudo leer (el pendrive no esta): no es lo mismo que una carpeta vacia */
@@ -748,7 +752,7 @@ static void fm_reload_unid(void) {
             if (unid_listar(it->full_path, &uno, 1, &tot) >= 0) it->sub_count = (uint16_t)(tot > 65535 ? 65535 : tot);
         }
     }
-    if (total > n) fm_say("Hay mas elementos de los que caben en la vista");
+    if (total > n) fm_say("Hay m\303\241s elementos de los que caben en la vista");
     fm_di_largos(largos);
     kfree(d);
 }
@@ -938,15 +942,15 @@ static void fm_update_preview(int idx) {
     if (it->is_dir) {
         if (it->store == ST_VIRT) {
             ap_u(preview_text, sizeof(preview_text), it->sub_count);
-            ap(preview_text, sizeof(preview_text), " archivos en esta categoria (");
+            ap(preview_text, sizeof(preview_text), " archivos en esta categor\303\255a (");
             ap_size(preview_text, sizeof(preview_text), it->size); ap(preview_text, sizeof(preview_text), ")");
-            str_copy(preview_extra, "Categoria", sizeof(preview_extra));
+            str_copy(preview_extra, "Categor\303\255a", sizeof(preview_extra));
         } else {
             if (fm_es_unid(it->full_path)) {                          /* SOMA_483_HZ_DATOS: una carpeta tuya, no «del sistema» */
                 ap_u(preview_text, sizeof(preview_text), it->sub_count);
                 ap(preview_text, sizeof(preview_text), it->sub_count == 1 ? " elemento dentro" : " elementos dentro");
             } else
-            str_copy(preview_text, it->store == ST_BIG ? "Carpeta del almacen BIGFS" : "Carpeta de archivos del sistema", sizeof(preview_text));
+            str_copy(preview_text, it->store == ST_BIG ? "Carpeta del almac\303\251n BIGFS" : "Carpeta de archivos del sistema", sizeof(preview_text));
             str_copy(preview_extra, "Carpeta", sizeof(preview_extra));
         }
         return;
@@ -956,10 +960,10 @@ static void fm_update_preview(int idx) {
     if (r < 0) r = 0;
     raw[r] = '\0';
     str_copy(preview_extra, fm_kind(it), sizeof(preview_extra));
-    if (r == 0) { str_copy(preview_text, "(Archivo vacio)", sizeof(preview_text)); return; }
+    if (r == 0) { str_copy(preview_text, "(Archivo vac\303\255o)", sizeof(preview_text)); return; }
     if (str_starts_with(raw, "SOMA-PARTITURA")) {                      /* SOMA_483_HZ_DATOS: el titulo y el autor, no el formato interno */
         const char *t = 0, *a = 0;
-        for (int64_t k = 0; k + 7 < r; ++k) if (raw[k] == '\n') { if (!t && str_starts_with(raw + k + 1, "titulo ")) t = raw + k + 8; if (!a && str_starts_with(raw + k + 1, "autor ")) a = raw + k + 7; }
+        for (int64_t k = 0; k + 7 < r; ++k) if (raw[k] == '\n') { if (!t && str_starts_with(raw + k + 1, "t\303\255tulo ")) t = raw + k + 8; if (!a && str_starts_with(raw + k + 1, "autor ")) a = raw + k + 7; }
         ap(preview_text, sizeof(preview_text), "Partitura");
         if (t) { ap(preview_text, sizeof(preview_text), " \xC2\xAB"); uint32_t q = str_len(preview_text); for (const char *z = t; *z && *z != '\n' && q + 4 < sizeof(preview_text); ++z) preview_text[q++] = *z; preview_text[q] = 0; ap(preview_text, sizeof(preview_text), "\xC2\xBB"); }
         if (a) { ap(preview_text, sizeof(preview_text), " de "); uint32_t q = str_len(preview_text); for (const char *z = a; *z && *z != '\n' && q + 2 < sizeof(preview_text); ++z) preview_text[q++] = *z; preview_text[q] = 0; }
@@ -985,7 +989,7 @@ static void fm_update_preview(int idx) {
     }
     if (it->cat == FC_VID && r >= 72 && str_starts_with(raw, "RIFF") && raw[8] == 'A' && raw[9] == 'V' && raw[24] == 'a') {
         uint32_t us = rd32(raw + 32), fr = rd32(raw + 48), w = rd32(raw + 64), h = rd32(raw + 68);
-        ap(preview_text, sizeof(preview_text), "Video AVI ");
+        ap(preview_text, sizeof(preview_text), "V\303\255deo AVI ");
         ap_u(preview_text, sizeof(preview_text), w); ap(preview_text, sizeof(preview_text), "x"); ap_u(preview_text, sizeof(preview_text), h);
         uint64_t s = ((uint64_t)fr * us) / 1000000ull;
         ap(preview_text, sizeof(preview_text), ", "); ap_u(preview_text, sizeof(preview_text), s / 60); ap(preview_text, sizeof(preview_text), ":");
@@ -1020,7 +1024,7 @@ static const char *fm_kind(const struct fm_item *it)
 static const char *fm_almacen(const struct fm_item *it)
 {
     if (it->store == ST_BIG) return "Disco de SOMA (DATOS)";
-    if (it->store == ST_VIRT) return "Indice";
+    if (it->store == ST_VIRT) return "\303\215ndice";
     if (str_starts_with(it->full_path, "/usuario")) return "Tu unidad USUARIO";
     if (str_starts_with(it->full_path, "/usb")) return "Memoria USB";
     if (str_starts_with(it->full_path, "/modelos")) return "Unidad MODELOS";
@@ -1430,7 +1434,7 @@ static void fm_build_crumbs(const struct fl *L) {
     #define CR_ADD(v, ct, lab, ll, pl) do { if (ncr < 24) { c = &crumbs[ncr++]; c->view = (v); c->cat = (uint8_t)(ct); c->label = (lab); c->llen = (uint8_t)(ll); c->plen = (uint16_t)(pl); c->x = 0; c->w = 0; } } while (0)
     if (fm_view == FV_LIB || fm_view == FV_CAT) {
         CR_ADD(FV_LIB, 0, "Biblioteca", 10, 0);
-        if (fm_view == FV_CAT) CR_ADD(FV_CAT, fm_cat, cat_name[fm_cat], str_len(cat_name[fm_cat]), 0);
+        if (fm_view == FV_CAT) CR_ADD(FV_CAT, fm_cat, cat_ver[fm_cat], str_len(cat_ver[fm_cat]), 0);
     } else {
         int vw = fm_view == FV_BUSCA ? (FMI->busca_vista == FV_BIG ? FV_BIG : FV_RAM) : fm_view;   /* SOMA_767: los resultados, en su carpeta */
         int usb = vw == FV_RAM && vfs_es_usb(current_folder);                     /* SOMA_363_ACCESO */
@@ -1711,12 +1715,12 @@ static void fm_draw_modal(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32
     }
     if (modal_mode == FM_MODAL_LOTE) fm_lote_dibuja(mx, my, mw, now);                 /* SOMA_769_RENOMBRAR_LOTE */
     else {
-    const char *t = "Accion";
+    const char *t = "Acci\303\263n";
     if (modal_mode == FM_MODAL_NEW_FILE)            t = "Nuevo archivo";
     else if (modal_mode == FM_MODAL_NEW_FOLDER)     t = "Nueva carpeta";
     else if (modal_mode == FM_MODAL_RENAME)         t = "Renombrar";
     else if (modal_mode == FM_MODAL_DELETE_CONFIRM) t = "Eliminar";
-    else if (modal_mode == FM_MODAL_ORGANIZE)       t = "Organizar por categorias";
+    else if (modal_mode == FM_MODAL_ORGANIZE)       t = "Organizar por categor\303\255as";
     ftx((int32_t)mx + 22, (int32_t)my + 14, 24, t, 16, 0x00F8FAFC, 1);
     int32_t y = (int32_t)my + 50;
     if (modal_mode == FM_MODAL_DELETE_CONFIRM) {
@@ -1825,7 +1829,7 @@ static void fm_draw_details(const struct fl *L) {
     ftx_fit(px, ty, 22, it->name, 15, KC_TXT, 1, pw);
     ty += 26;
     /* etiqueta del tipo */
-    const char *kind = it->is_dir ? (it->store == ST_VIRT ? "Categoria" : "Carpeta") : fm_kind(it);   /* SOMA_483_HZ_DATOS */
+    const char *kind = it->is_dir ? (it->store == ST_VIRT ? "Categor\303\255a" : "Carpeta") : fm_kind(it);   /* SOMA_483_HZ_DATOS */
     uint32_t kc = it->is_dir && it->store != ST_VIRT ? 0x00E9B949 : cat_col[it->cat];
     int kw = ftw(kind, 11) + 16;
     fb_fill_rounded_rect(px, ty + 2, kw, 20, 10, fm_mix(kc, 0x00000000, 175));
@@ -1999,7 +2003,7 @@ void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t w
         uint32_t tc = cur ? 0x00FFFFFF : 0x00C9D2DF;
         if (s->kind == 4) {
             fb_fill_rrect_aa(L.x + 20, y + SIDE_ITEM_H / 2 - 4, 8, 8, 4, 0xFF000000u | cat_col[s->cat]);
-            ftx(L.x + 36, y, SIDE_ITEM_H, cat_name[s->cat], 13, tc, 0);
+            ftx(L.x + 36, y, SIDE_ITEM_H, cat_ver[s->cat], 13, tc, 0);
             if (lib_built) { char cb[12]; cb[0] = '\0'; ap_u(cb, sizeof(cb), (uint64_t)lib_cnt[s->cat]); ftx(L.x + L.side_w - 18 - ftw(cb, 11), y, SIDE_ITEM_H, cb, 11, KC_FAINT, 0); }
         } else {
             int ic = s->kind == 3 ? FC_DOC : FC_OTR;
@@ -2064,9 +2068,9 @@ void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t w
         fm_icon2(mx0 + mw / 2 - 32, cy, 64, FC_OTR, 1, 0, 0);
         const char *a = "Esta carpeta est\xC3\xA1 vac\xC3\xAD" "a", *b = "Clic derecho para crear una carpeta o un archivo";
         if (fm_view == FV_BUSCA) { int busy = fm_busca_ocupada(); a = busy ? "Buscando..." : "No hay nada que se llame as\xC3\xAD"; b = busy ? "Los resultados aparecen seg\xC3\xBAn se encuentran" : "Prueba con otra palabra o busca desde una carpeta m\xC3\xA1s arriba"; }   /* SOMA_767 */
-        if (fm_view == FV_BIG && fm_big_state == 2) { a = "El almacen BIGFS no esta formateado"; b = "En el terminal ejecuta:  big format yes"; }
+        if (fm_view == FV_BIG && fm_big_state == 2) { a = "El almac\303\251n BIGFS no est\303\241 formateado"; b = "En el terminal ejecuta:  big format yes"; }
         else if (fm_view == FV_BIG && fm_big_state == 3) { a = "BIGFS no disponible"; b = bigfs_strerror(fm_big_err); }
-        else if (fm_filter_len) { a = "Sin resultados"; b = "Prueba con otro texto de busqueda"; }
+        else if (fm_filter_len) { a = "Sin resultados"; b = "Prueba con otro texto de b\303\272squeda"; }
         else if (!fm_real()) b = "No hay archivos de este tipo";
         else if (fm_sin_medio && unid_ruta(current_folder, 0) >= 0) { a = "Esta unidad no est\303\241 conectada"; b = "Conecta el pendrive y pulsa Recargar"; }   /* SOMA_951_USO_DIARIO */
         ftx(mx0 + (mw - ftw(a, 15)) / 2, cy + 78, 22, a, 15, KC_TXT, 1);
@@ -2087,7 +2091,7 @@ void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t w
             if (L.has_type) {
                 char tb[FM_PATH + 8]; tb[0] = '\0';
                 if (bib) { if (it->store == ST_BIG) ap(tb, sizeof(tb), "BIGFS:"); char dir[FM_PATH]; fm_get_parent_folder(it->full_path, dir, sizeof(dir)); ap(tb, sizeof(tb), dir); }
-                else if (it->is_dir) ap(tb, sizeof(tb), it->store == ST_VIRT ? "Categoria" : "Carpeta");
+                else if (it->is_dir) ap(tb, sizeof(tb), it->store == ST_VIRT ? "Categor\303\255a" : "Carpeta");
                 else ap(tb, sizeof(tb), fm_kind(it));               /* SOMA_483_HZ_DATOS */
                 ftx_fit(L.col_type, ry, FM_ROW, tb, 12, sel ? 0x00C8D7EA : KC_DIM, 0, L.col_fecha - L.col_type - 12);
             }
@@ -2177,7 +2181,7 @@ void fm_render_window(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t w
                 it = 0;
             }
             if (it) { ap(sb, sizeof(sb), "   -   "); ap(sb, sizeof(sb), it->name); if (!it->is_dir) { ap(sb, sizeof(sb), " ("); ap_size(sb, sizeof(sb), it->size); ap(sb, sizeof(sb), ")"); } }
-            if (lib_truncated && (fm_view == FV_LIB || fm_view == FV_CAT)) ap(sb, sizeof(sb), "   (indice limitado)");
+            if (lib_truncated && (fm_view == FV_LIB || fm_view == FV_CAT)) ap(sb, sizeof(sb), "   (\303\255ndice limitado)");
         }
         ftx_fit(L.x + 14, L.st_y, FM_ST_H, sb, 12, col, 0, right - L.x - 20);
     }
@@ -2242,7 +2246,7 @@ static int fm_ejecuta(struct fm_item *it)
     if (fm_stage(it, p, sizeof(p)) < 0) return 0;
     gui_open_coder_file(p);
     int r = coder_app_run_path(p);
-    if (r == -1) fm_say("Ya hay un programa en marcha: paralo en el editor de codigo (Esc o Parar) y vuelve a probar");
+    if (r == -1) fm_say("Ya hay un programa en marcha: p\303\241ralo en el editor de c\303\263digo (Esc o Parar) y vuelve a probar");
     else if (r < 0) fm_say("No se puede ejecutar ahora: el Terminal tiene una orden en marcha");
     return FM_ACT_EXT;
 }
@@ -2256,7 +2260,7 @@ static int fm_compresor(struct fm_item *it, int id)
             str_copy(d, it->full_path, sizeof(d));
             uint32_t n = str_len(d); while (n && d[n - 1] != '/') n--;
             if (n > 1) d[n - 1] = '\0'; else d[0] = '\0';
-            if (!d[0] || !arc_puede_escribir(d)) { fm_say("Aqui no se puede escribir: usa Extraer en una carpeta (se crea en Mi unidad)"); return 0; }
+            if (!d[0] || !arc_puede_escribir(d)) { fm_say("Aqu\303\255 no se puede escribir: usa Extraer en una carpeta (se crea en Mi unidad)"); return 0; }
         } else d[0] = '\0';                                      /* la decide el Compresor: <nombre> al lado (o en Mi unidad) */
         gui_compresor_extrae(it->full_path, d[0] ? d : 0);
         return FM_ACT_EXT;
@@ -2314,7 +2318,7 @@ static int fm_open_item(struct fm_item *it, char *out_path, uint32_t max_out) {
     case FC_AUD:
     case FC_VID:
         /* SOMA_435_MEDIA: tambien desde /usuario (Videos, Descargas...) y desde los archivos del sistema, no solo del almacen BIGFS */
-        if (!fm_has_ext(it->name, "avi") && !fm_has_ext(it->name, "wav")) { fm_say("SOMA Media reproduce video AVI (MJPEG + PCM) y audio WAV: este formato todavia no"); return 0; }
+        if (!fm_has_ext(it->name, "avi") && !fm_has_ext(it->name, "wav")) { fm_say("SOMA Media reproduce v\303\255deo AVI (MJPEG + PCM) y audio WAV: este formato todav\303\255a no"); return 0; }
         gui_open_media(it->full_path);
         return FM_ACT_EXT;
     case FC_PRG: {
@@ -2330,7 +2334,7 @@ static int fm_open_item(struct fm_item *it, char *out_path, uint32_t max_out) {
             str_copy(cmd, "exec /big", sizeof(cmd)); ap(cmd, sizeof(cmd), it->full_path);
             dispatch_command(cmd, dummy, sizeof(dummy));
             fm_say(dummy[0] ? dummy : "Programa ejecutado");
-        } else fm_say("Solo se pueden ejecutar desde aqui los .soma y los ELF de BIGFS");
+        } else fm_say("Solo se pueden ejecutar desde aqu\303\255 los .soma y los ELF de BIGFS");
         return 0;
     }
     case FC_ZIP:                                                    /* SOMA_460_COMPRESOR: con el Compresor */
@@ -2416,14 +2420,14 @@ static void fm_ask_delete(void) {
             if (k++ < 4) { if (k > 1) ap(modal_target, sizeof(modal_target), ", "); ap(modal_target, sizeof(modal_target), file_list[i].name); }
             else if (k == 5) ap(modal_target, sizeof(modal_target), "...");
         }
-        if (virt) { fm_say("Las categorias de la Biblioteca no se pueden borrar"); return; }
+        if (virt) { fm_say("Las categor\303\255as de la Biblioteca no se pueden borrar"); return; }
         fm_del_siempre = (keyboard_last_mods() & 2) || keyboard_shift_held() || fuera;
         modal_mode = FM_MODAL_DELETE_CONFIRM;
         return;
     }
     if (!it) return;
     fm_del_siempre = (keyboard_last_mods() & 2) || keyboard_shift_held() || !pap_admite(it->full_path);
-    if (it->store == ST_VIRT) { fm_say("Las categorias de la Biblioteca no se pueden borrar"); return; }
+    if (it->store == ST_VIRT) { fm_say("Las categor\303\255as de la Biblioteca no se pueden borrar"); return; }
     modal_mode = FM_MODAL_DELETE_CONFIRM;
     if (it->store == ST_BIG) { str_copy(modal_target, "BIGFS:", sizeof(modal_target)); ap(modal_target, sizeof(modal_target), it->full_path); }
     else str_copy(modal_target, it->full_path, sizeof(modal_target));
@@ -2434,7 +2438,7 @@ static void fm_ask_rename(void) {
     if (fm_n_sel() > 1) { fm_ask_lote(); return; }                  /* SOMA_769_RENOMBRAR_LOTE: varios a la vez */
     struct fm_item *it = fm_sel_item();
     if (!it) return;
-    if (it->store == ST_VIRT) { fm_say("Las categorias de la Biblioteca no se pueden renombrar"); return; }
+    if (it->store == ST_VIRT) { fm_say("Las categor\303\255as de la Biblioteca no se pueden renombrar"); return; }
     modal_mode = FM_MODAL_RENAME;
     { struct fm_ed e; fm_ed_set(&e, modal_input, sizeof(modal_input), it->name); fm_ed_select_base(&e, it->is_dir); fm_ed_store(&e); modal_err[0] = '\0'; }
     str_copy(modal_target, it->full_path, sizeof(modal_target));
@@ -3147,7 +3151,7 @@ int fm_clip_op(int op) {
     char dest[FM_PATH]; dest[0] = 0;
     if (kind == FMC_KIND_FILE) {                                  /* SOMA_762_MOTOR_ARCHIVOS: archivos y carpetas, en segundo plano */
         uint32_t n = 0; const char *clip = clip_text ? clip_text(&n) : 0;
-        if (!clip || !n) { fmc_toast("El portapapeles esta vacio"); return 1; }
+        if (!clip || !n) { fmc_toast("El portapapeles est\303\241 vac\303\255o"); return 1; }
         char dst[FM_PATH + 8]; dst[0] = 0;
         if (dstore == ST_BIG) ap(dst, sizeof(dst), "/big");
         ap(dst, sizeof(dst), current_folder);
@@ -3157,7 +3161,7 @@ int fm_clip_op(int op) {
         uint8_t *bmp = (uint8_t *)kmalloc(FMC_MAX);
         if (!bmp) { fmc_toast("Memoria insuficiente"); return 1; }
         int bn = clip_image_to_bmp ? clip_image_to_bmp(bmp, FMC_MAX) : -1;
-        if (bn < 0) { kfree(bmp); fmc_toast("Imagen demasiado grande para guardarla aqui"); return 1; }
+        if (bn < 0) { kfree(bmp); fmc_toast("Imagen demasiado grande para guardarla aqu\303\255"); return 1; }
         fmc_dest(dest, sizeof(dest), dstore, "portapapeles.bmp");
         int ok = 0;
         if (dstore == ST_RAM) ok = (fm_escribible(dest) && str_len(dest) < (fm_es_unid(dest) ? FM_PATH : FS_NAME_MAX) && vfs_write(dest, (const char *)bmp, (uint32_t)bn) >= 0);   /* SOMA_268_ACCESO */
@@ -3175,7 +3179,7 @@ int fm_clip_op(int op) {
         }
         if (!ok) { fmc_toast("No se pudo guardar el texto"); return 1; }
         fmc_toast("Texto guardado en un archivo");
-    } else { fmc_toast("El portapapeles esta vacio"); return 1; }
+    } else { fmc_toast("El portapapeles est\303\241 vac\303\255o"); return 1; }
     lib_dirty = 1;
     fm_reload();
     return 1;
@@ -3386,7 +3390,7 @@ const char *fm_inst_name(int slot)
     if (p->fm_view == FV_LIB || p->fm_view == FV_CAT) return "Biblioteca";
     const char *s = p->current_folder, *n = s;
     for (; *s; ++s) if (*s == '/' && s[1]) n = s + 1;
-    if (p->fm_view == FV_BIG && (!n[0] || (n[0] == '/' && !n[1]))) return "Almacen";
+    if (p->fm_view == FV_BIG && (!n[0] || (n[0] == '/' && !n[1]))) return "Almac\303\251n";
     return n[0] == '/' && !n[1] ? "/" : n;
 }
 

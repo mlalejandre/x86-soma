@@ -186,7 +186,7 @@ static void rescan(void)
     int e; struct bigfs *fs = bigfs_sys(&e);
     uint32_t root;
     if (fs && bigfs_lookup(fs, "/", &root) == (int)BIGFS_T_DIR) { int a = nfiles; scan_dir(fs, root, "", 0); for (int i = a; i < nfiles; i++) files[i].usu = 0; }
-    if (!fs && !nfiles) setmsg("No hay videos: copia tus .avi a la carpeta Videos (o al almacen BIGFS)", "");
+    if (!fs && !nfiles) setmsg("No hay v\303\255deos: copia tus .avi a la carpeta V\303\255deos (o al almac\303\251n BIGFS)", "");
     if (sel >= nfiles) sel = nfiles ? nfiles - 1 : 0;
 }
 
@@ -451,7 +451,7 @@ static void apply_pause_flush(void)             /* pausa: descarta la FIFO y reb
 static int service_commands(int *paused_state)
 {
     if (cmd_stop || cmd_open) return 1;
-    if (gui_seen && timer_get_uptime_ms() - last_render_ms > IDLE_STOP_MS) { setmsg("Ventana cerrada: reproduccion detenida", ""); return 1; }
+    if (gui_seen && timer_get_uptime_ms() - last_render_ms > IDLE_STOP_MS) { setmsg("Ventana cerrada: reproducci\303\263n detenida", ""); return 1; }
     if (cmd_pause != *paused_state) {
         *paused_state = cmd_pause;
         if (cmd_pause) {
@@ -563,7 +563,7 @@ static void run_session(const char *path)
         src_kind = 1;
         if (unid_abrir(path, &ufd_) != 0) { setmsg("No se encuentra el archivo", ""); state = ST_ERROR; return; }
         int64_t t = unid_fd_tam(&ufd_);
-        if (t <= 0) { setmsg("Archivo vacio", ""); state = ST_ERROR; return; }
+        if (t <= 0) { setmsg("Archivo vac\303\255o", ""); state = ST_ERROR; return; }
         fsize_ = (uint64_t)t;
     } else {
     int e; fs_ = bigfs_sys(&e); src_kind = 0;
@@ -596,22 +596,22 @@ static void run_session(const char *path)
             r = n >= 12 && rd(0, hdrbuf, (uint32_t)n) ? avi_parse(hdrbuf, (size_t)n, &av) : AVI_E_TRUNC;
             if (r != AVI_E_TRUNC) break;
             if (cmd_stop || cmd_open) goto done;
-            if (ses_stream.eof(ses_stream.ctx) || timer_get_uptime_ms() - t0 > 30000u) { setmsg("El video no ha llegado", ""); state = ST_ERROR; goto done; }
+            if (ses_stream.eof(ses_stream.ctx) || timer_get_uptime_ms() - t0 > 30000u) { setmsg("El v\303\255deo no ha llegado", ""); state = ST_ERROR; goto done; }
             if (gui_seen && timer_get_uptime_ms() - last_render_ms > IDLE_STOP_MS) goto done;
             thread_sleep(20);
         }
-        if (r != AVI_OK) { setmsg("Flujo no valido: ", avi_strerror(r)); state = ST_ERROR; goto done; }
+        if (r != AVI_OK) { setmsg("Flujo no v\303\241lido: ", avi_strerror(r)); state = ST_ERROR; goto done; }
         fsize_ = (uint64_t)n;
     } else {
     n = src_read(0, hdrbuf, 65536);                      /* SOMA_435_MEDIA */
-    if (n <= 0) { setmsg("Archivo vacio", ""); state = ST_ERROR; goto done; }
+    if (n <= 0) { setmsg("Archivo vac\303\255o", ""); state = ST_ERROR; goto done; }
     r = avi_parse(hdrbuf, (size_t)n, &av);
     }
     if (r == AVI_OK) {
         movi_decl = av.movi_end;
         if (stream_on) src_refresh();
         else if ((uint64_t)av.movi_end > fsize_) av.movi_end = (uint32_t)fsize_;
-        if ((uint64_t)av.width * av.height > MAXPIX) { setmsg("Video demasiado grande (maximo 1280x720)", ""); state = ST_ERROR; goto done; }
+        if ((uint64_t)av.width * av.height > MAXPIX) { setmsg("V\303\255deo demasiado grande (m\303\241ximo 1280x720)", ""); state = ST_ERROR; goto done; }
         fbuf_px = av.width * av.height;
         fbuf[0] = (uint32_t *)kmalloc((size_t)fbuf_px * 4); fbuf[1] = (uint32_t *)kmalloc((size_t)fbuf_px * 4);
         if (!fbuf[0] || !fbuf[1]) { setmsg("Sin memoria para los fotogramas", ""); state = ST_ERROR; goto done; }
@@ -878,9 +878,9 @@ static void draw_library(const struct lay *L)
     if (nfiles == 0) {
         int cy = L->row_y + 70;
         si_icon(SI_FILM, L->lx + L->lw / 2, cy, 44, SI_FAINT);
-        si_text_c(L->lx, cy + 34, L->lw, 20, "Biblioteca vacia", 13, SI_DIM, 1);
+        si_text_c(L->lx, cy + 34, L->lw, 20, "Biblioteca vac\303\255a", 13, SI_DIM, 1);
         si_text_c(L->lx, cy + 54, L->lw, 18, "Pon tus .avi y .wav en la", 12, SI_FAINT, 0);   /* SOMA_435_MEDIA */
-        si_text_c(L->lx, cy + 72, L->lw, 18, "carpeta Videos o Audio", 12, SI_FAINT, 0);
+        si_text_c(L->lx, cy + 72, L->lw, 18, "carpeta V\303\255deos o Audio", 12, SI_FAINT, 0);
         return;
     }
     if (sel < list_scroll) list_scroll = sel;
@@ -925,12 +925,12 @@ void media_render_window(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int
         const char *t = cur_path[0] && state != ST_IDLE ? (is_stream_path(cur_path) ? cur_path + 3 : base_name(cur_path)) : nfiles ? base_name(files[sel < nfiles ? sel : 0].path) : "Sin archivos";
         char sub[96]; uint32_t p = 0;
         int wav = cur_path[0] && (has_ext(cur_path, ".wav") || (media_ext(cur_path) == 4 && !media_ext_video(cur_path)));
-        char tipo[16]; { char tg[8]; ext_tag(cur_path, tg, sizeof tg); uint32_t q = 0; put_str(tipo, sizeof tipo, &q, wav || is_audio_only ? "Audio " : "Video "); put_str(tipo, sizeof tipo, &q, tg); }   /* SOMA_580 */
+        char tipo[16]; { char tg[8]; ext_tag(cur_path, tg, sizeof tg); uint32_t q = 0; put_str(tipo, sizeof tipo, &q, wav || is_audio_only ? "Audio " : "V\303\255deo "); put_str(tipo, sizeof tipo, &q, tg); }   /* SOMA_580 */
         if (state == ST_ERROR || state == ST_LOADING) put_str(sub, sizeof sub, &p, media_ext(cur_path) == 3 ? "Formato no compatible" : tipo);
         else if (state != ST_IDLE && cur_path[0]) { put_str(sub, sizeof sub, &p, tipo);
             if (!is_audio_only && fw) { put_str(sub, sizeof sub, &p, "  -  "); put_dec(sub, sizeof sub, &p, fw); put_str(sub, sizeof sub, &p, " x "); put_dec(sub, sizeof sub, &p, fh); }
             else if (is_audio_only && a_rate) { put_str(sub, sizeof sub, &p, "  -  "); put_dec(sub, sizeof sub, &p, a_rate); put_str(sub, sizeof sub, &p, " Hz"); } }
-        else put_str(sub, sizeof sub, &p, nfiles ? "Listo para reproducir" : "Copia videos .avi o audio .wav al almacen");
+        else put_str(sub, sizeof sub, &p, nfiles ? "Listo para reproducir" : "Copia v\303\255deos .avi o audio .wav al almac\303\251n");
         static const char *const sn[] = { "Listo", "Cargando", "Reproduciendo", "En pausa", "Terminado", "Error" };
         static const uint32_t sc[] = { SI_DIM, 0x0093C5FDu, SI_GREEN, SI_AMBER, SI_DIM, SI_RED };
         int cw = si_chip_w(26, sn[state], 1);
@@ -972,13 +972,13 @@ void media_render_window(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int
         else if (state == ST_ENDED) {
             fb_fill_rrect_aa(cx - r, cy - r, 2 * r, 2 * r, r, si_mix(0x00060910u, SI_GREEN, 34));
             si_icon(SI_CHECK, cx, cy, r, si_mix(0x00060910u, SI_GREEN, 210));
-            si_text_c(L.vx, cy + r + 12, L.vw, 24, "Reproduccion terminada", 16, SI_TXT, 1);
+            si_text_c(L.vx, cy + r + 12, L.vw, 24, "Reproducci\303\263n terminada", 16, SI_TXT, 1);
             si_text_c(L.vx, cy + r + 36, L.vw, 20, "Pulsa Reproducir para empezar de nuevo o elige otro archivo", 12, SI_FAINT, 0);
         } else {
             fb_fill_rrect_aa(cx - r, cy - r, 2 * r, 2 * r, r, si_mix(0x00060910u, ACCENT, 40));
             si_icon(SI_PLAY, cx + r / 10, cy, r, si_mix(0x00060910u, ACCENT, 200));
             si_text_c(L.vx, cy + r + 12, L.vw, 24, "SOMA Media", 16, SI_TXT, 1);
-            si_text_c(L.vx, cy + r + 36, L.vw, 20, nfiles ? "Elige un video o una cancion de la biblioteca" : "La biblioteca esta vacia", 12, SI_FAINT, 0);
+            si_text_c(L.vx, cy + r + 36, L.vw, 20, nfiles ? "Elige un v\303\255deo o una canci\303\263n de la biblioteca" : "La biblioteca est\303\241 vac\303\255a", 12, SI_FAINT, 0);
         }
     }
 

@@ -77,9 +77,9 @@ static void mira(struct mvol *m)
     for (uint32_t s = 0; s < MN_CAB / 512u && ok; s++) ok = lee_parte(&m->p, s, 1, c + s * 512u) == 0;
     if (ok) m->info.tipo = mn_detecta(c, MN_CAB);
     kfree(c);
-    if (m->info.tipo == MN_BITLOCKER) cpy(m->info.aviso, "cifrado con BitLocker: sin la clave de recuperacion no se puede leer", sizeof m->info.aviso);
-    else if (m->info.tipo == MN_LUKS) cpy(m->info.aviso, "cifrado con LUKS: no se puede leer sin la contrasena", sizeof m->info.aviso);
-    else if (m->info.tipo == MN_LVM) cpy(m->info.aviso, "volumen fisico LVM: SOMA aun no lee LVM", sizeof m->info.aviso);
+    if (m->info.tipo == MN_BITLOCKER) cpy(m->info.aviso, "cifrado con BitLocker: sin la clave de recuperaci\303\263n no se puede leer", sizeof m->info.aviso);
+    else if (m->info.tipo == MN_LUKS) cpy(m->info.aviso, "cifrado con LUKS: no se puede leer sin la contrase\303\261a", sizeof m->info.aviso);
+    else if (m->info.tipo == MN_LVM) cpy(m->info.aviso, "volumen f\303\255sico LVM: SOMA a\303\272n no lee LVM", sizeof m->info.aviso);
     else if (m->info.tipo > MN_EXFAT) { cpy(m->info.aviso, mn_tipo_nombre(m->info.tipo), sizeof m->info.aviso); cat(m->info.aviso, ": SOMA no lo lee", sizeof m->info.aviso); }
 }
 /* abrir (con el cerrojo del volumen tomado) */
@@ -96,13 +96,13 @@ static int abre(struct mvol *m)
     cpy(m->info.etiqueta, v->etiqueta, sizeof m->info.etiqueta);
     m->info.total = v->total; m->info.libre = v->libre;
     m->info.aviso[0] = 0;
-    if (v->aviso & MN_AVISO_DIARIO) cpy(m->info.aviso, "no se apago bien: el diario se ha repasado en memoria (no se escribe nada)", sizeof m->info.aviso);
-    if (v->aviso & MN_AVISO_PENDIENTE) cpy(m->info.aviso, "no se apago bien y el diario no se pudo repasar: puede faltar lo ultimo", sizeof m->info.aviso);
+    if (v->aviso & MN_AVISO_DIARIO) cpy(m->info.aviso, "no se apag\303\263 bien: el diario se ha repasado en memoria (no se escribe nada)", sizeof m->info.aviso);
+    if (v->aviso & MN_AVISO_PENDIENTE) cpy(m->info.aviso, "no se apag\303\263 bien y el diario no se pudo repasar: puede faltar lo \303\272ltimo", sizeof m->info.aviso);
     if (v->tipo == MN_NTFS) {                                              /* Windows hibernado o con inicio rapido */
         struct mn_ent e; struct mn_arch *a = kmalloc(sizeof *a); uint8_t h[8];
         if (a && mn_stat(v, "/hiberfil.sys", &e) == 0 && e.tam >= 4096u && mn_abre_arch(v, "/hiberfil.sys", a) == 0 && mn_lee(v, a, 0, h, 8) == 8 &&
             ((h[0] == 'h' && h[1] == 'i' && h[2] == 'b' && h[3] == 'r') || (h[0] == 'H' && h[1] == 'I' && h[2] == 'B' && h[3] == 'R')))
-            cpy(m->info.aviso, "Windows esta hibernado (o con inicio rapido): lo ultimo que se hizo puede no estar en el disco", sizeof m->info.aviso);
+            cpy(m->info.aviso, "Windows est\303\241 hibernado (o con inicio r\303\241pido): lo \303\272ltimo que se hizo puede no estar en el disco", sizeof m->info.aviso);
         if (a) kfree(a);
     }
     return 0;
@@ -424,7 +424,7 @@ static int x_abre(int vol, char *err, uint32_t cap)
     x_fin();
     struct mvol *m = &g_v[vol];
     if (m->info.tipo == MN_NTFS) return n_abre(m, err, cap);          /* SOMA_429_MINERO */
-    if (m->info.tipo != MN_EXT) { cpy(err, m->info.tipo == MN_NTFS ? "en NTFS todavia no se escribe: de momento solo en ext4 (Linux)" : "de momento solo se escribe en discos internos con ext4 (Linux)", cap); return -1; }
+    if (m->info.tipo != MN_EXT) { cpy(err, m->info.tipo == MN_NTFS ? "en NTFS todav\303\255a no se escribe: de momento solo en ext4 (Linux)" : "de momento solo se escribe en discos internos con ext4 (Linux)", cap); return -1; }
     for (uint32_t k = 0; k < sizeof X.ev; k++) ((uint8_t *)&X.ev)[k] = 0;
     X.p = m->p; X.dev = m->info.dev; cpy(X.id, m->info.id, sizeof X.id); X.abierto = 0; X.err = 0;
     struct ext4_io io = { lee_parte, &X.p, al, li };
@@ -442,7 +442,7 @@ int minero_escribible(int vol, char *motivo, uint32_t cap)
     motivo[0] = 0;
     if (vol < 0 || vol >= g_nv) { cpy(motivo, "no conozco ese volumen (minero discos)", cap); return -1; }
     if (X.activo && igual_id(X.id, g_v[vol].info.id)) return 0;         /* es el que se esta escribiendo */
-    if (X.activo) { cpy(motivo, "se esta escribiendo en otro disco: espera a que termine", cap); return -1; }
+    if (X.activo) { cpy(motivo, "se est\303\241 escribiendo en otro disco: espera a que termine", cap); return -1; }
     if (x_abre(vol, motivo, cap)) return -1;
     if (XN.ntfs) { n_cierra(); X.activo = 0; return 0; }               /* SOMA_429_MINERO: solo era para mirar */
     ext4w_cierra(&X.w); ext4_unmount(&X.ev); X.activo = 0;              /* solo era para mirar */
@@ -467,10 +467,10 @@ static int x_valida(const char *destino, int origen_vol, int origen_dev, char *e
 {
     int v = x_vol(destino);
     if (v < 0) { if (destino[0] != '/') { cpy(err, "no conozco ese volumen de destino (minero discos)", cap); return -2; } return -1; }
-    if (!minero_desbloqueado(v)) { cpy(err, "ese disco interno esta bloqueado: para escribir en el, minero desbloquea ", cap); cat(err, g_v[v].info.id, cap); cat(err, " (o en la ventana, Permitir escribir)", cap); return -2; }
+    if (!minero_desbloqueado(v)) { cpy(err, "ese disco interno est\303\241 bloqueado: para escribir en \303\251l, minero desbloquea ", cap); cat(err, g_v[v].info.id, cap); cat(err, " (o en la ventana, Permitir escribir)", cap); return -2; }
     if (v == origen_vol) { cpy(err, "no se copia dentro del mismo volumen: elige otro destino", cap); return -2; }
     if (origen_dev >= 0 && g_v[v].info.dev == origen_dev) { cpy(err, "lo recuperado no va al mismo disco de donde sale (pisaria lo que se busca): elige otro disco", cap); return -2; }
-    if (minero_imagen_activa()) { cpy(err, "se esta haciendo una imagen: espera a que termine", cap); return -2; }
+    if (minero_imagen_activa()) { cpy(err, "se est\303\241 haciendo una imagen: espera a que termine", cap); return -2; }
     return v;
 }
 static void x_pon(struct mn_dest *d)
@@ -575,7 +575,7 @@ static void corta_origen(int r)
     else {
         cpy(J.corte, J.cortados ? "Cortado a medias: " : "No se ha quitado nada del origen: ", sizeof J.corte); cat(J.corte, por, sizeof J.corte);
         if (J.cortados) cat(J.corte, " (lo que ya estaba copiado y comprobado si se quito)", sizeof J.corte);
-        else cat(J.corte, ". Lo copiado esta en el destino; el origen sigue entero.", sizeof J.corte);
+        else cat(J.corte, ". Lo copiado est\303\241 en el destino; el origen sigue entero.", sizeof J.corte);
         log_pon("-- ", J.corte);
     }
     g_ver++;
@@ -610,7 +610,7 @@ int minero_copia_varias(int vol, const char *const *rutas, int n, const char *de
     err[0] = 0;
     if (J.estado == MINERO_CONTANDO || J.estado == MINERO_COPIANDO) { cpy(err, "ya hay una copia en marcha (minero estado)", cap); return -1; }
     J.cortar = g_pide_cortar; g_pide_cortar = 0; J.corte[0] = 0;      /* SOMA_423_MINERO */
-    if (minero_imagen_activa()) { cpy(err, "se esta haciendo una imagen (minero estado); espera a que termine o cancelala", cap); return -1; }   /* SOMA_416_MINERO */
+    if (minero_imagen_activa()) { cpy(err, "se est\303\241 haciendo una imagen (minero estado); espera a que termine o canc\303\251lala", cap); return -1; }   /* SOMA_416_MINERO */
     if (minero_borrados_activo()) { cpy(err, "se estan buscando o recuperando borrados (minero estado); espera a que termine", cap); return -1; }   /* SOMA_417_MINERO */
     if (minero_clon_activo()) { cpy(err, "se esta restaurando o clonando un disco (minero estado); espera a que termine", cap); return -1; }   /* SOMA_427_MINERO */
     g_ultimo = 1;
@@ -671,7 +671,7 @@ int minero_corta_varias(int vol, const char *const *rutas, int n, const char *de
     err[0] = 0;
     if (vol < 0 || vol >= g_nv) { cpy(err, "no conozco ese volumen (minero discos)", cap); return -1; }
     if (!minero_desbloqueado(vol)) { cpy(err, "para cortar, el disco de origen tiene que estar desbloqueado (minero desbloquea ", cap); cat(err, g_v[vol].info.id, cap); cat(err, ", o Permitir escribir en la ventana); si no, copia", cap); return -1; }
-    if (g_v[vol].info.tipo == MN_NTFS) { cpy(err, "cortar de un disco con NTFS todavia no se puede (no se borra nada de Windows): copia", cap); return -1; }   /* SOMA_429_MINERO */
+    if (g_v[vol].info.tipo == MN_NTFS) { cpy(err, "cortar de un disco con NTFS todav\303\255a no se puede (no se borra nada de Windows): copia", cap); return -1; }   /* SOMA_429_MINERO */
     for (int i = 0; i < n; i++) if (!rutas[i][0] || (rutas[i][0] == '/' && !rutas[i][1])) { cpy(err, "no se corta un volumen entero: elige carpetas o archivos", cap); return -1; }
     g_pide_cortar = 1;
     if (minero_copia_varias(vol, rutas, n, destino, err, cap)) { g_pide_cortar = 0; if (!(J.estado == MINERO_CONTANDO || J.estado == MINERO_COPIANDO)) J.cortar = 0; return -1; }
@@ -694,7 +694,7 @@ void minero_estado(struct minero_estado *e)
     e->saltados = J.c.saltados; e->verificados = J.c.verificados;
     e->ms = J.t0 ? (J.t1 ? J.t1 : timer_get_uptime_ms()) - J.t0 : 0;
     cpy(e->origen, J.vol, sizeof e->origen); cat(e->origen, ":", sizeof e->origen); cat(e->origen, J.ruta, sizeof e->origen);
-    if (J.n_items > 1) { cat(e->origen, " y ", sizeof e->origen); num(e->origen, sizeof e->origen, (uint32_t)(J.n_items - 1)); cat(e->origen, " mas", sizeof e->origen); }
+    if (J.n_items > 1) { cat(e->origen, " y ", sizeof e->origen); num(e->origen, sizeof e->origen, (uint32_t)(J.n_items - 1)); cat(e->origen, " m\303\241s", sizeof e->origen); }
     cpy(e->actual, J.c.actual, sizeof e->actual); cpy(e->destino, J.destino, sizeof e->destino); cpy(e->informe, J.informe, sizeof e->informe);
 }
 void minero_cancela(void) { if (J.estado == MINERO_CONTANDO || J.estado == MINERO_COPIANDO) J.c.cancelar = 1; }
@@ -784,7 +784,7 @@ static void i_informe(void)
     }
     if (vistos == 100) cat(s, "  (y mas: estan todos en el .mapa)\r\n", sizeof s);
     cat(s, "\r\nPara devolverla: la de un disco entero, en SOMA con Discos > Grabar imagen (escribe desde el principio del disco). "
-           "Una particion sola, por ahora desde Linux: dd if=\"", sizeof s); cat(s, I.nombre, sizeof s);
+           "Una partici\303\263n sola, por ahora desde Linux: dd if=\"", sizeof s); cat(s, I.nombre, sizeof s);
     cat(s, "\" of=/dev/... bs=1M (con cuidado: borra lo que haya).\r\nPara comprobarla en otro equipo: sha256sum -c \"", sizeof s); cat(s, I.nombre, sizeof s); cat(s, ".sha256\"\r\n", sizeof s);
     (void)unid_escribir(I.informe, s, sl(s), 0);
     if (!I.resultado) {
@@ -815,7 +815,7 @@ int minero_imagen(const char *fuente, const char *destino, char *err, uint32_t c
 {
     inicia();
     err[0] = 0; if (aviso && acap) aviso[0] = 0;
-    if (minero_imagen_activa()) { cpy(err, "ya se esta haciendo una imagen (minero estado)", cap); return -1; }
+    if (minero_imagen_activa()) { cpy(err, "ya se est\303\241 haciendo una imagen (minero estado)", cap); return -1; }
     if (J.estado == MINERO_CONTANDO || J.estado == MINERO_COPIANDO) { cpy(err, "hay una copia en marcha: espera a que termine", cap); return -1; }
     if (minero_borrados_activo()) { cpy(err, "se estan buscando o recuperando borrados: espera a que termine", cap); return -1; }   /* SOMA_417_MINERO */
     if (minero_clon_activo()) { cpy(err, "se esta restaurando o clonando un disco: espera a que termine", cap); return -1; }   /* SOMA_427_MINERO */
@@ -836,11 +836,11 @@ int minero_imagen(const char *fuente, const char *destino, char *err, uint32_t c
         for (int i = 0; i < nd; i++) { const struct disco_info *di = discos_info(i); if (di && igual_txt(di->nombre, fuente)) d = i; }
         if (d < 0) { cpy(err, "no conozco ese disco ni ese volumen (minero discos)", cap); return -1; }
         const struct disco_info *di = discos_info(d);
-        if (di->sistema) { cpy(err, "es el disco del sistema (o el pendrive de SOMA): de ese no se hace imagen aqui", cap); return -1; }
+        if (di->sistema) { cpy(err, "es el disco del sistema (o el pendrive de SOMA): de ese no se hace imagen aqu\303\255", cap); return -1; }
         I.p.dev = di->dev; I.p.lba = 0; I.p.n = di->sectores; cpy(I.origen, di->nombre, sizeof I.origen);
         I.desc[0] = 0; cat(I.desc, "el disco entero ", sizeof I.desc); cat(I.desc, di->nombre, sizeof I.desc); cat(I.desc, " (", sizeof I.desc); cat(I.desc, di->driver, sizeof I.desc); cat(I.desc, ")", sizeof I.desc);
     }
-    if (I.p.n < 8) { cpy(err, "ese origen esta vacio", cap); return -1; }
+    if (I.p.n < 8) { cpy(err, "ese origen est\303\241 vac\303\255o", cap); return -1; }
     if (mkdir_p(destino)) { cpy(err, "no se pudo crear la carpeta de destino", cap); return -1; }
     char ident[128]; i_ident(ident, sizeof ident);
     char base[MN_RUTA]; cpy(base, destino, sizeof base);
@@ -1007,7 +1007,7 @@ static void hilo_borrados(void *arg)
 static int r_ocupado(char *err, uint32_t cap)
 {
     if (minero_borrados_activo()) { cpy(err, "ya se estan buscando o recuperando borrados (minero estado)", cap); return 1; }
-    if (minero_imagen_activa()) { cpy(err, "se esta haciendo una imagen: espera a que termine", cap); return 1; }
+    if (minero_imagen_activa()) { cpy(err, "se est\303\241 haciendo una imagen: espera a que termine", cap); return 1; }
     if (minero_clon_activo()) { cpy(err, "se esta restaurando o clonando un disco: espera a que termine", cap); return 1; }   /* SOMA_427_MINERO */
     if (J.estado == MINERO_CONTANDO || J.estado == MINERO_COPIANDO) { cpy(err, "hay una copia en marcha: espera a que termine", cap); return 1; }
     return 0;
@@ -1020,7 +1020,7 @@ int minero_borrados_busca(int vol, char *err, uint32_t cap)
     if (vol < 0 || vol >= g_nv) { cpy(err, "no conozco ese volumen (minero discos)", cap); return -1; }
     const struct minero_vol *x = &g_v[vol].info;
     if (x->tipo != MN_NTFS && x->tipo != MN_FAT && x->tipo != MN_EXFAT) {
-        cpy(err, x->tipo == MN_EXT ? "en ext4 los borrados no se pueden recuperar asi (al borrar se pierde donde estaban): queda la busqueda por firmas" :
+        cpy(err, x->tipo == MN_EXT ? "en ext4 los borrados no se pueden recuperar as\303\255 (al borrar se pierde donde estaban): queda la b\303\272squeda por firmas" :
                  x->aviso[0] ? x->aviso : "en este volumen no se pueden buscar borrados", cap);
         return -1;
     }
@@ -1143,7 +1143,7 @@ int minero_firmas_libre(const char *fuente, const char *tipos, char *err, uint32
     inicia();
     if (!g_nv) (void)minero_volumenes();
     int v = minero_busca(fuente);
-    if (v < 0) { cpy(err, "solo en lo libre hace falta un volumen (como sda1), no el disco entero: su sistema de archivos dice que esta libre", cap); return -1; }
+    if (v < 0) { cpy(err, "solo en lo libre hace falta un volumen (como sda1), no el disco entero: su sistema de archivos dice que est\303\241 libre", cap); return -1; }
     int t = g_v[v].info.tipo;
     if (t < MN_NTFS || t > MN_EXFAT) { cpy(err, "ese volumen no se puede leer: busca en todo (sin libre)", cap); return -1; }
     g_pide_libre = 1;
@@ -1241,7 +1241,7 @@ int minero_clona(int que, const char *origen, const char *destino, const char *c
     if (que == 1) {
         uint64_t b; int dir;
         if (unid_tam(origen, &b, &dir) || dir) { cpy(err, "no encuentro esa imagen (tiene que estar en el pendrive o en un USB: /usuario/... o /usb/...)", cap); return -1; }
-        if (!b || b & 511u) { cpy(err, "eso no parece una imagen de disco (su tamano no es de sectores enteros)", cap); return -1; }
+        if (!b || b & 511u) { cpy(err, "eso no parece una imagen de disco (su tama\303\261o no es de sectores enteros)", cap); return -1; }
         if (origen[0] == '/' && origen[1] == 'u' && origen[2] == 's' && origen[3] == 'b' && dusb) { cpy(err, "el destino es un USB y la imagen esta en un USB: por si es el mismo, no se deja (copia antes la imagen al pendrive)", cap); return -1; }
         sectores = b / 512u;
         cpy(K.img, origen, sizeof K.img);
@@ -1254,12 +1254,12 @@ int minero_clona(int que, const char *origen, const char *destino, const char *c
     } else {
         char sdesc[160]; int susb = 0;
         if (k_destino(origen, &K.src, sdesc, sizeof sdesc, &susb, err, cap)) return -1;
-        if (K.src.dev == K.dst.dev && K.src.lba < K.dst.lba + K.dst.n && K.dst.lba < K.src.lba + K.src.n) { cpy(err, "el destino se pisa con el origen: elige otro disco o particion", cap); return -1; }
+        if (K.src.dev == K.dst.dev && K.src.lba < K.dst.lba + K.dst.n && K.dst.lba < K.src.lba + K.src.n) { cpy(err, "el destino se pisa con el origen: elige otro disco o partici\303\263n", cap); return -1; }
         sectores = K.src.n;
         cpy(K.desc, sdesc, sizeof K.desc);
         K.t.lee = k_lee_src; K.t.ctx = &K.src;
     }
-    if (sectores > K.dst.n) { cpy(err, "no cabe: el destino es mas pequeno que el origen", cap); return -1; }
+    if (sectores > K.dst.n) { cpy(err, "no cabe: el destino es m\303\241s peque\303\261o que el origen", cap); return -1; }
     if (!confirma || !igual_txt(confirma, destino)) {                    /* sin confirmar: se dice lo que se va a perder */
         cpy(err, "CUIDADO: se borra todo lo que hay en ", cap); cat(err, ddesc, cap); cat(err, ". Para hacerlo, repite el nombre del destino al final: ", cap); cat(err, destino, cap);
         return -2;

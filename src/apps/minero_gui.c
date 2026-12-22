@@ -664,7 +664,7 @@ static int pie_imagen(int x, int y, int w)
     if (g_msg[0]) return 0;
     int bien = e.estado == MINERO_HECHO && e.sha_igual == 1, avisos = e.estado == MINERO_HECHO && !bien;
     if (e.estado == MINERO_HECHO) {
-        cpy(l, bien ? "Imagen terminada y comprobada" : e.sha_igual == 0 ? "Imagen terminada, pero NO coincide con lo leido: el destino falla" : "Imagen terminada", sizeof l);
+        cpy(l, bien ? "Imagen terminada y comprobada" : e.sha_igual == 0 ? "Imagen terminada, pero NO coincide con lo le\303\255do: el destino falla" : "Imagen terminada", sizeof l);
         if (e.ilegibles) { cat(l, "  \302\267  sectores ilegibles (a ceros): ", sizeof l); num(l, sizeof l, e.ilegibles); }
     } else { cpy(l, "Imagen parada: ", sizeof l); cat(l, mi_error(e.resultado), sizeof l); }
     tx(x, cy, 22, l, 12, bien ? C_VERDE : avisos && e.sha_igual != 0 ? C_AMBAR : C_ROJO, 1);

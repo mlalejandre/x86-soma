@@ -43,7 +43,7 @@
 #define HN 120
 
 enum { S_SUM, S_PROC, S_MEM, S_CPU, S_GPU, S_DISK, S_NET, S_HW, S_LOG, S_N };   /* S_LOG: SOMA_610_REGISTRO */
-static const char *const SEC_NAME[S_N] = { "Resumen", "Procesos", "Memoria", "CPU", "Graficos", "Almacenamiento", "Red", "Hardware", "Registro" };
+static const char *const SEC_NAME[S_N] = { "Resumen", "Procesos", "Memoria", "CPU", "Gr\303\241ficos", "Almacenamiento", "Red", "Hardware", "Registro" };
 static int g_sec, g_ptab, g_sort = 1, g_sel = -1, g_scroll, g_inited;
 static char g_msg[100];
 
@@ -87,7 +87,7 @@ static void txr(int32_t right, int32_t top, int32_t h, const char *s, int px, ui
 static const char *owner_name(int o)
 {
     switch (o) {
-    case ACCT_SYSTEM: return "Nucleo del sistema"; case ACCT_RAMFS: return "RamFS (archivos)"; case ACCT_SCREEN: return "Pantalla (bufferes)";
+    case ACCT_SYSTEM: return "N\303\272cleo del sistema"; case ACCT_RAMFS: return "RamFS (archivos)"; case ACCT_SCREEN: return "Pantalla (bufferes)";
     case ACCT_NET: return "Red"; case ACCT_AGENT: return "Agente"; case ACCT_DESKTOP: return "Escritorio"; case ACCT_WEB: return "Navegador (descargas)";
     case ACCT_IDLE: return "Inactivo";
     default: return o >= ACCT_APP0 && o < ACCT_IDLE ? gui_app_title(o - ACCT_APP0) : "Otro";
@@ -246,20 +246,20 @@ static void build_rows(void)
             int dup = 0; for (int k = 0; k < g_nrows; k++) if (g_rows[k].id == ACCT_APP0 + apps[i]) dup = 1;
             if (dup) continue;
             struct prow *r = &g_rows[g_nrows++]; memset(r, 0, sizeof *r);
-            r->kind = 0; r->id = ACCT_APP0 + apps[i]; r->name = gui_app_title(apps[i]); r->what = "Aplicacion";
+            r->kind = 0; r->id = ACCT_APP0 + apps[i]; r->name = gui_app_title(apps[i]); r->what = "Aplicaci\303\263n";
         }
         for (int o = 0; o < 255 && g_nrows < 96; o++) {
             if (o >= ACCT_APP0) { int open = 0; for (int k = 0; k < g_nrows; k++) if (g_rows[k].id == o) open = 1; if (open || !own_mem[o]) continue; }
             else if (!own_mem[o] && !own_pct[o]) continue;
             struct prow *r = &g_rows[g_nrows++]; memset(r, 0, sizeof *r);
-            r->kind = 1; r->id = o; r->name = owner_name(o); r->what = o >= ACCT_APP0 ? "Aplicacion (cerrada)" : "Servicio del sistema";
+            r->kind = 1; r->id = o; r->name = owner_name(o); r->what = o >= ACCT_APP0 ? "Aplicaci\303\263n (cerrada)" : "Servicio del sistema";
         }
         for (int i = 0; i < g_nrows; i++) { g_rows[i].cpu = own_pct[g_rows[i].id]; g_rows[i].mem = own_mem[g_rows[i].id]; }
     } else {
         for (int i = 0; i < g_nthr && g_nrows < 96; i++) {
             struct prow *r = &g_rows[g_nrows++]; memset(r, 0, sizeof *r);
             r->kind = 2; r->id = i; r->name = g_thr[i].name; r->cpu = thr_pct[i]; r->mem = (uint64_t)g_thr[i].stack_kb * 1024; r->tid = g_thr[i].tid; r->state = (int)g_thr[i].state; r->sw = g_thr[i].switches; r->user = g_thr[i].user;
-            r->what = g_thr[i].user ? "Proceso de usuario" : g_thr[i].owner == ACCT_IDLE ? "Inactivo" : "Hilo del nucleo";
+            r->what = g_thr[i].user ? "Proceso de usuario" : g_thr[i].owner == ACCT_IDLE ? "Inactivo" : "Hilo del n\303\272cleo";
         }
     }
     for (int i = 1; i < g_nrows; i++) {   /* orden */
@@ -332,7 +332,7 @@ static void log_carga(void)
 static void sec_log(int x, int y, int w, int h)
 {
     if (!g_log || (!g_log_ant && timer_get_uptime_ms() - g_log_t > 2000)) log_carga();
-    hdr(x, y, "Registro", g_log_ant && registro_fallo_anterior() ? "El arranque anterior no se cerro bien (fallo, corte de luz o se colgo): lo ultimo que conto esta abajo"
+    hdr(x, y, "Registro", g_log_ant && registro_fallo_anterior() ? "El arranque anterior no se cerr\303\263 bien (fallo, corte de luz o se colg\303\263): lo \303\272ltimo que cont\303\263 est\303\241 abajo"
                                                           : "Lo que va contando el sistema; se guarda cada minuto y al apagar (orden: registro)");
     static const char *const T[2] = { "Este arranque", "Anterior" };
     for (int i = 0; i < 2; i++) {
@@ -353,7 +353,7 @@ static void sec_log(int x, int y, int w, int h)
     char b[96]; b[0] = 0;
     if (g_log_busca[0]) { s_cpy(b, g_log_busca, sizeof b); s_cat(b, "_", sizeof b); tx(x + 12, fy, 30, b, 12, KC_TXT, 0); }
     else tx(x + 12, fy, 30, "Escribe para buscar (Esc borra)", 12, KC_FAINT, 0);
-    b[0] = 0; s_num(b, sizeof b, (uint64_t)g_ln); s_cat(b, g_ln == 1 ? " linea" : " lineas", sizeof b); txr(x + w - 12, fy, 30, b, 11, KC_DIM, 0);
+    b[0] = 0; s_num(b, sizeof b, (uint64_t)g_ln); s_cat(b, g_ln == 1 ? " l\303\255nea" : " l\303\255neas", sizeof b); txr(x + w - 12, fy, 30, b, 11, KC_DIM, 0);
     int ly = fy + 40, lh = 19, vis = (y + h - ly) / lh;
     if (vis < 1) return;
     card(x, ly - 4, w, vis * lh + 8);
@@ -380,7 +380,7 @@ static void sec_summary(int x, int y, int w, int h)
     int cy = y + 66, cw = (w - 36) / 4, ch = 200;
     if (cw < 150) cw = (w - 12) / 2;
     char b1[32] = "", s1[64] = "", b2[32] = "", s2[64] = "", b3[32] = "", s3[64] = "", b4[32] = "", s4[64] = "";
-    s_pct(b1, sizeof b1, cpu_pct); s_num(s1, sizeof s1, (uint64_t)ncores); s_cat(s1, ncores == 1 ? " nucleo" : " nucleos", sizeof s1);
+    s_pct(b1, sizeof b1, cpu_pct); s_num(s1, sizeof s1, (uint64_t)ncores); s_cat(s1, ncores == 1 ? " n\303\272cleo" : " nucleos", sizeof s1);
     if (cur_mhz || g_cpu.mhz) { s_cat(s1, "  -  ", sizeof s1); s_num(s1, sizeof s1, cur_mhz ? cur_mhz : g_cpu.mhz); s_cat(s1, " MHz", sizeof s1); }
     s_bytes(b2, sizeof b2, g_ram.footprint); s_cat(s2, "de ", sizeof s2); s_bytes(s2, sizeof s2, g_ram.total); s_cat(s2, "  -  ", sizeof s2); s_pct(s2, sizeof s2, g_ram.total ? (int)(g_ram.footprint * 1000 / g_ram.total) : 0);
     s_bytes(b3, sizeof b3, rx_rate + tx_rate); s_cat(b3, "/s", sizeof b3); s_cat(s3, "bajada ", sizeof s3); s_bytes(s3, sizeof s3, rx_rate); s_cat(s3, "/s  subida ", sizeof s3); s_bytes(s3, sizeof s3, tx_rate); s_cat(s3, "/s", sizeof s3);
@@ -392,7 +392,7 @@ static void sec_summary(int x, int y, int w, int h)
     stat_card(pos[3][0], pos[3][1], cw, ch, "PANTALLA", b4, s4, h_fps, 0, 0, C_GPU);
     int ty = pos[3][1] + ch + 16, th = y + h - ty; if (th < 120) return;
     int lw = (w - 12) * 6 / 10, rw = w - 12 - lw;
-    card(x, ty, lw, th); tx(x + 16, ty + 8, 28, "Lo que mas consume ahora", 13, KC_TXT, 1);
+    card(x, ty, lw, th); tx(x + 16, ty + 8, 28, "Lo que m\303\241s consume ahora", 13, KC_TXT, 1);
     int save = g_ptab; g_ptab = 0; int ss = g_sort; g_sort = 1; build_rows(); g_ptab = save; g_sort = ss;
     int ry = ty + 42;
     for (int i = 0; i < g_nrows && ry + 30 < ty + th; i++) {
@@ -409,13 +409,13 @@ static void sec_summary(int x, int y, int w, int h)
     kv(kx, ky, kw, "Procesador", g_cpu.brand); ky += 28;
     t[0] = 0; s_num(t, sizeof t, (uint64_t)g_cpu.cores); s_cat(t, " nucleos / ", sizeof t); s_num(t, sizeof t, (uint64_t)g_cpu.threads); s_cat(t, " hilos", sizeof t); kv(kx, ky, kw, "Nucleos", t); ky += 28;
     t[0] = 0; s_bytes(t, sizeof t, g_ram.total); kv(kx, ky, kw, "Memoria RAM", t); ky += 28;
-    kv(kx, ky, kw, "Graficos", g_gpu.name); ky += 28;
+    kv(kx, ky, kw, "Gr\303\241ficos", g_gpu.name); ky += 28;
     kv(kx, ky, kw, "Placa", g_board.model); ky += 28;
     if (temp_mc >= 0 && ky + 28 < ty + th) { t[0] = 0; s_num(t, sizeof t, (uint64_t)(temp_mc / 1000)); s_cat(t, ",", sizeof t); s_num(t, sizeof t, (uint64_t)(temp_mc % 1000 / 100)); s_cat(t, " C", sizeof t); kv(kx, ky, kw, "Temperatura", t); }
 }
 static void sec_proc(int x, int y, int w, int h)
 {
-    hdr(x, y, "Procesos", g_ptab == 0 ? "Aplicaciones y servicios: CPU y memoria repartidas por dueno (aunque compartan hilo)" : "Hilos del nucleo y procesos de usuario: tiempo de CPU propio de cada hilo");
+    hdr(x, y, "Procesos", g_ptab == 0 ? "Aplicaciones y servicios: CPU y memoria repartidas por dueno (aunque compartan hilo)" : "Hilos del n\303\272cleo y procesos de usuario: tiempo de CPU propio de cada hilo");
     /* pestanas */
     const char *tabs[2] = { "Aplicaciones", "Hilos" };
     for (int i = 0; i < 2; i++) { int bx = x + i * 130, by = y + 62; fb_fill_rounded_rect(bx, by, 122, 30, 9, g_ptab == i ? KC_SELBG : 0x00182133); fb_stroke_rrect_aa(bx, by, 122, 30, 9, g_ptab == i ? 0xFF2B5C8Au : 0xFF263142u); tx(bx + (122 - tw(tabs[i], 12, 0)) / 2, by, 30, tabs[i], 12, KC_TXT, 0); }
@@ -451,14 +451,14 @@ static void sec_proc(int x, int y, int w, int h)
     tx(x + 16, fy, 34, g_msg[0] ? g_msg : t, 12, g_msg[0] ? 0x00FBBF24 : KC_DIM, 0);
     if (g_sel >= 0 && g_sel < g_nrows) {
         struct prow *r = &g_rows[g_sel]; const char *lbl = 0;
-        if (r->kind == 0 && r->id != ACCT_APP0 + gui_app_sysmon) lbl = "Cerrar aplicacion";
+        if (r->kind == 0 && r->id != ACCT_APP0 + gui_app_sysmon) lbl = "Cerrar aplicaci\303\263n";
         if (r->kind == 2 && r->user) lbl = "Terminar proceso";
         if (lbl) { int bw = tw(lbl, 12, 1) + 32; fb_fill_rounded_rect(x + w - 16 - bw, fy + 2, bw, 30, 15, 0x00B91C1C); tx(x + w - 16 - bw + 16, fy + 2, 30, lbl, 12, 0x00FFFFFF, 1); }
     }
 }
 static void sec_mem(int x, int y, int w, int h)
 {
-    char sub[120] = ""; s_bytes(sub, sizeof sub, g_ram.footprint); s_cat(sub, " en uso de ", sizeof sub); s_bytes(sub, sizeof sub, g_ram.total); s_cat(sub, "  -  heap del nucleo: ", sizeof sub); s_bytes(sub, sizeof sub, g_heap.used_bytes); s_cat(sub, " de ", sizeof sub); s_bytes(sub, sizeof sub, kheap_max_bytes()); s_cat(sub, " maximo", sizeof sub);
+    char sub[120] = ""; s_bytes(sub, sizeof sub, g_ram.footprint); s_cat(sub, " en uso de ", sizeof sub); s_bytes(sub, sizeof sub, g_ram.total); s_cat(sub, "  -  heap del n\303\272cleo: ", sizeof sub); s_bytes(sub, sizeof sub, g_heap.used_bytes); s_cat(sub, " de ", sizeof sub); s_bytes(sub, sizeof sub, kheap_max_bytes()); s_cat(sub, " m\303\241ximo", sizeof sub);
     hdr(x, y, "Memoria", sub);
     int ty = y + 66, lw = 360 < w / 2 ? 360 : w / 2, ch = 300;
     card(x, ty, lw, ch);
@@ -470,7 +470,7 @@ static void sec_mem(int x, int y, int w, int h)
     uint64_t img = g_ram.image, other = g_ram.footprint > img + apps + fs + scr + sys ? g_ram.footprint - img - apps - fs - scr - sys : 0;
     uint64_t parts[6] = { img, sys, scr, fs, apps, other };
     static const uint32_t cols[6] = { 0x0064748B, 0x0038BDF8, 0x00F472B6, 0x0034D399, 0x00A78BFA, 0x00F59E0B };
-    static const char *const names[6] = { "Imagen del nucleo", "Nucleo (heap)", "Pantalla", "RamFS (archivos)", "Aplicaciones", "Pilas, tablas y reservas" };
+    static const char *const names[6] = { "Imagen del n\303\272cleo", "N\303\272cleo (heap)", "Pantalla", "RamFS (archivos)", "Aplicaciones", "Pilas, tablas y reservas" };
     int fr[6], sum = 0; for (int i = 0; i < 6; i++) { fr[i] = (int)(parts[i] * 1000 / tot); sum += fr[i]; }
     int dcx = x + 100, dcy = ty + 120;
     donut(dcx, dcy, 80, 54, fr, cols, 6, 0x00243042);
@@ -493,7 +493,7 @@ static void sec_mem(int x, int y, int w, int h)
     { char t[120] = "Heap mapeado: "; s_bytes(t, sizeof t, g_heap.mapped_bytes); s_cat(t, "   Corrupciones detectadas: ", sizeof t); s_num(t, sizeof t, g_heap.corruptions); tx(gx + 16, ty + ch - 28, 20, t, 11, g_heap.corruptions ? 0x00F87171 : KC_DIM, 0); }
     /* tabla por dueno */
     int by = ty + ch + 12, bh = y + h - by; if (bh < 80) return;
-    card(x, by, w, bh); tx(x + 16, by + 8, 26, "Memoria del heap por aplicacion y servicio", 13, KC_TXT, 1);
+    card(x, by, w, bh); tx(x + 16, by + 8, 26, "Memoria del heap por aplicaci\303\263n y servicio", 13, KC_TXT, 1);
     int idx[64], n = 0; for (int o = 0; o < 256 && n < 64; o++) if (own_mem[o]) idx[n++] = o;
     for (int i = 1; i < n; i++) { int t = idx[i], j = i - 1; while (j >= 0 && own_mem[idx[j]] < own_mem[t]) { idx[j + 1] = idx[j]; j--; } idx[j + 1] = t; }
     uint64_t mx = n ? own_mem[idx[0]] : 1;
@@ -517,7 +517,7 @@ static void sec_cpu(int x, int y, int w, int h)
     if (ncores > 1 && cw > 90) {
         for (int c = 0; c < ncores; c++) {
             int cx = x + c * (cw + 12); card(cx, cy, cw, ch);
-            char n[32] = "Nucleo "; s_num(n, sizeof n, (uint64_t)c); tx(cx + 12, cy + 6, 24, n, 11, KC_DIM, 1);
+            char n[32] = "N\303\272cleo "; s_num(n, sizeof n, (uint64_t)c); tx(cx + 12, cy + 6, 24, n, 11, KC_DIM, 1);
             char p[16] = ""; s_pct(p, sizeof p, core_pct[c]); txr(cx + cw - 12, cy + 6, 24, p, 11, KC_TXT, 1);
             graph(cx + 10, cy + 34, cw - 20, ch - 46, h_core[c], 0, 1000, C_CPU, 0);
         }
@@ -540,7 +540,7 @@ static void sec_cpu(int x, int y, int w, int h)
     kv(kx, ky, kw, "Caches", v);
     v[0] = 0; if (temp_mc >= 0) { s_num(v, sizeof v, (uint64_t)(temp_mc / 1000)); s_cat(v, ",", sizeof v); s_num(v, sizeof v, (uint64_t)(temp_mc % 1000 / 100)); s_cat(v, " C", sizeof v); if (g_cpu.volt_mv > 0) { s_cat(v, "  -  ", sizeof v); s_num(v, sizeof v, (uint64_t)g_cpu.volt_mv); s_cat(v, " mV", sizeof v); } } else s_cpy(v, "no disponible", sizeof v);
     kv(k2, ky, kw, "Temperatura", v); ky += 30;
-    kv(kx, ky, kw, "Virtualizacion", g_cpu.hyper[0] ? g_cpu.hyper : "no (hardware real)");
+    kv(kx, ky, kw, "Virtualizaci\303\263n", g_cpu.hyper[0] ? g_cpu.hyper : "no (hardware real)");
     v[0] = 0; s_num(v, sizeof v, (uint64_t)sched_preempt_count); kv(k2, ky, kw, "Cambios por rodaja", v); ky += 30;
     if (ky + 40 < cy + dh) { tx(kx, ky, 24, "Extensiones", 12, KC_DIM, 0); fb_set_clip(kx, ky + 22, w - 40, 40); tx(kx, ky + 22, 22, g_cpu.feats[0] ? g_cpu.feats : "-", 12, KC_TXT, 0); fb_reset_clip(); }
 }
@@ -548,7 +548,7 @@ static void sec_gpu(int x, int y, int w, int h)
 {
     struct fb_info fi; fb_get_info(&fi);
     char sub[120] = ""; s_cat(sub, g_gpu.name, sizeof sub); s_cat(sub, "  -  ", sizeof sub); s_num(sub, sizeof sub, (uint64_t)fps); s_cat(sub, " fotogramas por segundo", sizeof sub);
-    hdr(x, y, "Graficos y pantalla", sub);
+    hdr(x, y, "Gr\303\241ficos y pantalla", sub);
     int ty = y + 66, gh = 220;
     card(x, ty, w, gh); tx(x + 16, ty + 8, 26, "Fotogramas por segundo (volcados a pantalla)", 13, KC_TXT, 1);
     char t[24] = ""; s_num(t, sizeof t, (uint64_t)fps); s_cat(t, " fps", sizeof t); txr(x + w - 16, ty + 6, 30, t, 18, C_GPU, 1);
@@ -556,21 +556,21 @@ static void sec_gpu(int x, int y, int w, int h)
     int cy = ty + gh + 12, dh = y + h - cy; if (dh < 80) return;
     card(x, cy, w, dh);
     int kx = x + 20, kw = (w - 60) / 2, ky = cy + 14, k2 = x + 40 + kw; char v[96];
-    kv(kx, ky, kw, "Procesador grafico", g_gpu.name); kv(k2, ky, kw, "Fabricante", g_gpu.vendor[0] ? g_gpu.vendor : "-"); ky += 30;
-    v[0] = 0; s_num(v, sizeof v, fi.w); s_cat(v, " x ", sizeof v); s_num(v, sizeof v, fi.h); s_cat(v, " a ", sizeof v); s_num(v, sizeof v, fi.bpp); s_cat(v, " bits", sizeof v); kv(kx, ky, kw, "Resolucion", v);
+    kv(kx, ky, kw, "Procesador gr\303\241fico", g_gpu.name); kv(k2, ky, kw, "Fabricante", g_gpu.vendor[0] ? g_gpu.vendor : "-"); ky += 30;
+    v[0] = 0; s_num(v, sizeof v, fi.w); s_cat(v, " x ", sizeof v); s_num(v, sizeof v, fi.h); s_cat(v, " a ", sizeof v); s_num(v, sizeof v, fi.bpp); s_cat(v, " bits", sizeof v); kv(kx, ky, kw, "Resoluci\303\263n", v);
     kv(k2, ky, kw, "Controlador", fi.driver ? fi.driver : "-"); ky += 30;
     v[0] = 0; s_bytes(v, sizeof v, fi.backbuffer_bytes); s_cat(v, " (doble bufer)", sizeof v); kv(kx, ky, kw, "Memoria de pantalla", v);
     v[0] = 0; if (fi.tr_bytes) s_bytes(v, sizeof v, fi.tr_bytes); else s_cpy(v, "0 (opacas)", sizeof v); kv(k2, ky, kw, "Capas de transparencia", v); ky += 30;
     v[0] = 0; s_num(v, sizeof v, fi.presents); kv(kx, ky, kw, "Fotogramas desde el arranque", v);
-    v[0] = 0; s_num(v, sizeof v, fi.pitch); s_cat(v, " bytes por linea", sizeof v); kv(k2, ky, kw, "Paso", v); ky += 30;
-    v[0] = 0; if (g_gpu.core_mhz) { s_num(v, sizeof v, g_gpu.core_mhz); s_cat(v, " MHz nucleo  -  ", sizeof v); s_num(v, sizeof v, g_gpu.v3d_mhz); s_cat(v, " MHz V3D", sizeof v); } else s_cpy(v, "-", sizeof v);
+    v[0] = 0; s_num(v, sizeof v, fi.pitch); s_cat(v, " bytes por l\303\255nea", sizeof v); kv(k2, ky, kw, "Paso", v); ky += 30;
+    v[0] = 0; if (g_gpu.core_mhz) { s_num(v, sizeof v, g_gpu.core_mhz); s_cat(v, " MHz n\303\272cleo  -  ", sizeof v); s_num(v, sizeof v, g_gpu.v3d_mhz); s_cat(v, " MHz V3D", sizeof v); } else s_cpy(v, "-", sizeof v);
     kv(kx, ky, kw, "Frecuencias", v);
     v[0] = 0; if (g_gpu.mem_mb) { s_num(v, sizeof v, g_gpu.mem_mb); s_cat(v, " MiB", sizeof v); } else s_cpy(v, "-", sizeof v); kv(k2, ky, kw, "Memoria de la GPU", v); ky += 30;
-    tx(kx, ky + 4, 22, "SOMA dibuja por software (sin aceleracion 3D): la GPU solo muestra el bufer final.", 11, KC_FAINT, 0);
+    tx(kx, ky + 4, 22, "SOMA dibuja por software (sin aceleraci\303\263n 3D): la GPU solo muestra el bufer final.", 11, KC_FAINT, 0);
 }
 static void sec_disk(int x, int y, int w, int h)
 {
-    hdr(x, y, "Almacenamiento", "Sistema de archivos en memoria, almacen grande y discos");
+    hdr(x, y, "Almacenamiento", "Sistema de archivos en memoria, almac\303\251n grande y discos");
     uint32_t files = 0, bytes = 0, dirty = 0; vfs_get_stats(&files, &bytes, &dirty);
     int ty = y + 66, cw = (w - 12) / 2, ch = 170;
     card(x, ty, cw, ch); sec_icon(S_DISK, x + 28, ty + 24, C_NETR); tx(x + 46, ty + 10, 28, "RamFS", 14, KC_TXT, 1);
@@ -637,10 +637,10 @@ static void sec_hw(int x, int y, int w, int h)
     v[0] = 0; s_bytes(v, sizeof v, (uint64_t)g_board.ram_mb << 20); kv(kx, ky, kw, "Memoria instalada", v); ky += 30;
     if (g_board.gpu_mem_mb) { v[0] = 0; s_num(v, sizeof v, g_board.gpu_mem_mb); s_cat(v, " MiB", sizeof v); kv(kx, ky, kw, "Reservada a la GPU", v); ky += 30; }
     kv(kx, ky, kw, "Firmware", g_board.firmware[0] ? g_board.firmware : "-"); ky += 30;
-    if (g_board.revision) { v[0] = 0; const char *hx = "0123456789abcdef"; char r[11] = "0x"; for (int i = 0; i < 8; i++) r[2 + i] = hx[(g_board.revision >> (28 - 4 * i)) & 15]; r[10] = 0; s_cat(v, r, sizeof v); kv(kx, ky, kw, "Revision", v); ky += 30; }
-    if (g_board.serial[0]) { kv(kx, ky, kw, "Numero de serie", g_board.serial); ky += 30; }
+    if (g_board.revision) { v[0] = 0; const char *hx = "0123456789abcdef"; char r[11] = "0x"; for (int i = 0; i < 8; i++) r[2 + i] = hx[(g_board.revision >> (28 - 4 * i)) & 15]; r[10] = 0; s_cat(v, r, sizeof v); kv(kx, ky, kw, "Revisi\303\263n", v); ky += 30; }
+    if (g_board.serial[0]) { kv(kx, ky, kw, "N\303\272mero de serie", g_board.serial); ky += 30; }
     kv(kx, ky, kw, "Procesador", g_cpu.brand); ky += 30;
-    kv(kx, ky, kw, "Graficos", g_gpu.name); ky += 30;
+    kv(kx, ky, kw, "Gr\303\241ficos", g_gpu.name); ky += 30;
     v[0] = 0; s_cat(v, "SOMA 0.3 pre-beta ", sizeof v); s_cat(v, g_cpu.arch, sizeof v); kv(kx, ky, kw, "Sistema", v); ky += 30;
     v[0] = 0; s_uptime(v, sizeof v); kv(kx, ky, kw, "Tiempo encendido", v);
     int dx = x + lw + 12, dw = w - lw - 12;

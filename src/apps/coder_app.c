@@ -972,7 +972,7 @@ static void coder_worker_thread(void *arg)
         cdr_publish_lint();
         ok = cr.ok && vr > 0;
         if (!ok && cr.wrote && backup_state > 0) {            /* no deberia pasar: escrito pero no verifica en el kernel */
-            cdr_log("La verificacion final no coincide: se restaura la copia.");
+            cdr_log("La verificaci\303\263n final no coincide: se restaura la copia.");
             cdr_backup_restore(cdr_w_target);
         }
         if (!ok && !cr.wrote) {
@@ -1003,24 +1003,24 @@ done:
         cdr_write_report(cdr_w_target, 0, attempt, "Cancelado.");
     } else if (ok) {
         desc[0] = '\0';
-        if (cdr_is_py(cdr_w_target)) cdr_copy(desc, sizeof(desc), "Fase 6/6: Programa Python verificado con exito (compila en SOMA, 0 errores).");
-        else if (cdr_is_c(cdr_w_target)) cdr_copy(desc, sizeof(desc), "Fase 6/6: Programa en C verificado con exito (compila en SOMA, 0 errores).");
-        else if (cdr_is_js(cdr_w_target)) cdr_copy(desc, sizeof(desc), "Fase 6/6: Programa en JavaScript verificado con exito (sin errores de sintaxis).");
-        else if (cdr_is_html(cdr_w_target)) cdr_copy(desc, sizeof(desc), "Fase 6/6: Pagina web verificada con exito (etiquetas, enlaces y scripts correctos).");
+        if (cdr_is_py(cdr_w_target)) cdr_copy(desc, sizeof(desc), "Fase 6/6: Programa Python verificado con \303\251xito (compila en SOMA, 0 errores).");
+        else if (cdr_is_c(cdr_w_target)) cdr_copy(desc, sizeof(desc), "Fase 6/6: Programa en C verificado con \303\251xito (compila en SOMA, 0 errores).");
+        else if (cdr_is_js(cdr_w_target)) cdr_copy(desc, sizeof(desc), "Fase 6/6: Programa en JavaScript verificado con \303\251xito (sin errores de sintaxis).");
+        else if (cdr_is_html(cdr_w_target)) cdr_copy(desc, sizeof(desc), "Fase 6/6: P\303\241gina web verificada con \303\251xito (etiquetas, enlaces y scripts correctos).");
         else {
-        cdr_copy(desc, sizeof(desc), "Fase 6/6: Programa verificado con exito (");
+        cdr_copy(desc, sizeof(desc), "Fase 6/6: Programa verificado con \303\251xito (");
         cdr_cat_u32(desc, sizeof(desc), cdr_bc_len);
         cdr_cat(desc, sizeof(desc), " B bytecode, 0 errores).");
         }
         cdr_set_state(CODER_JOB_SUCCESS, 6, desc,
-                      "Codigo valido en Ring 0. Listo para ejecutar con '> PROBAR AHORA'.");
-        cdr_log("Programa compilado y listo para produccion.");
+                      "C\303\263digo v\303\241lido en Ring 0. Listo para ejecutar con '> PROBAR AHORA'.");
+        cdr_log("Programa compilado y listo para producci\303\263n.");
         cdr_write_report(cdr_w_target, 1, attempt, "Compilado sin errores.");
     } else {
         tmp[0] = '\0';
         cdr_diag_text(tmp, sizeof(tmp));
         cdr_set_state(CODER_JOB_ERROR, 6, tmp,
-                      "No se pudo compilar el resultado tras las rondas de reparacion.");
+                      "No se pudo compilar el resultado tras las rondas de reparaci\303\263n.");
         cdr_log("El programa no compila.");
         cdr_write_report(cdr_w_target, 0, attempt, tmp);
     }
@@ -1054,7 +1054,7 @@ static void cdr_run_app(const char *path)
         const char *nm = path; for (const char *q = path; *q; q++) if (*q == '/') nm = q + 1;
         cdr_copy(ide_out_path, sizeof ide_out_path, path);
         int r = crun_start(cmd, nm);
-        if (r == -1) ide_say("Ya hay un programa en marcha: paralo (Esc o Parar en el panel Salida) antes de lanzar otro.", CDR_C_AMBER);
+        if (r == -1) ide_say("Ya hay un programa en marcha: p\303\241ralo (Esc o Parar en el panel Salida) antes de lanzar otro.", CDR_C_AMBER);
         else if (r < 0) ide_say("No se puede ejecutar ahora: el Terminal tiene una orden en marcha.", CDR_C_RED);
         else { ide_focus = 3; ide_out_in_len = 0; ide_out_in[0] = 0; ide_out_scroll = 0; }
         return;
@@ -1071,7 +1071,7 @@ static void cdr_launch_job(const char *target, const char *mission)
     struct tcb *t;
 
     r = cdr_normalize_target(target, norm, sizeof(norm));
-    if (r == -1) { cdr_set_check("Ruta de archivo vacia.", CDR_C_RED); return; }
+    if (r == -1) { cdr_set_check("Ruta de archivo vac\303\255a.", CDR_C_RED); return; }
     if (r == -2) { cdr_set_check("Ruta demasiado larga para VFS.", CDR_C_RED); return; }
     if (r == -3) { cdr_set_check("Ruta protegida del sistema.", CDR_C_RED); return; }
 
@@ -1092,7 +1092,7 @@ static void cdr_launch_job(const char *target, const char *mission)
     t = thread_create("coder_bg", coder_worker_thread, 0);
     if (!t) {
         cdr_set_state(CODER_JOB_ERROR, 0,
-                      "Error: no se pudo instanciar hilo de ejecucion.",
+                      "Error: no se pudo instanciar hilo de ejecuci\303\263n.",
                       "Tabla de hilos saturada.");
     }
 }
@@ -1287,8 +1287,8 @@ static void ide_open(const char *path)
 {
     int r = ce_load(path);
     ide_prob_n = 0; ide_prob_ok = -1; ce_set_error(0, 0);
-    if (r < 0) { ide_say("Archivo demasiado grande para el editor (maximo 256 KiB).", CDR_C_RED); return; }
-    char m[160]; cdr_copy(m, sizeof m, r ? "Abierto " : "Nuevo archivo (aun no existe): "); cdr_cat(m, sizeof m, path);
+    if (r < 0) { ide_say("Archivo demasiado grande para el editor (m\303\241ximo 256 KiB).", CDR_C_RED); return; }
+    char m[160]; cdr_copy(m, sizeof m, r ? "Abierto " : "Nuevo archivo (a\303\272n no existe): "); cdr_cat(m, sizeof m, path);
     ide_say(m, r ? CDR_C_GRAY : CDR_C_AMBER);
     cdr_copy(mod_current_file, sizeof mod_current_file, path);
     ide_focus = 0;
@@ -1304,19 +1304,19 @@ static int ide_verify(void)
         ide_prob_n = 0; ce_set_error(0, 0);
         int pr = cdr_ext_src(ce_path(), t, len, o, sizeof o);
         ide_prob_ok = pr == 0;
-        if (ide_prob_ok) { static char okm[48]; cdr_copy(okm, sizeof okm, cdr_lang_label(ce_path())); cdr_cat(okm, sizeof okm, cdr_is_html(ce_path()) ? ": la pagina es correcta." : ": sin errores."); ide_say(okm, CDR_C_GREEN); return 1; }
+        if (ide_prob_ok) { static char okm[48]; cdr_copy(okm, sizeof okm, cdr_lang_label(ce_path())); cdr_cat(okm, sizeof okm, cdr_is_html(ce_path()) ? ": la p\303\241gina es correcta." : ": sin errores."); ide_say(okm, CDR_C_GREEN); return 1; }
         uint32_t ln = 0; char m[96]; m[0] = 0; cdr_ext_err(ce_path(), o, &ln, m, sizeof m);
-        char mm[112]; cdr_copy(mm, sizeof mm, "Linea "); cdr_cat_u32(mm, sizeof mm, ln); cdr_cat(mm, sizeof mm, ": "); cdr_cat(mm, sizeof mm, m[0] ? m : "no se pudo comprobar");
+        char mm[112]; cdr_copy(mm, sizeof mm, "L\303\255nea "); cdr_cat_u32(mm, sizeof mm, ln); cdr_cat(mm, sizeof mm, ": "); cdr_cat(mm, sizeof mm, m[0] ? m : "no se pudo comprobar");
         cdr_copy(ide_prob[0], sizeof ide_prob[0], mm); ide_prob_line[0] = (int)ln; ide_prob_n = 1;
         ce_set_error((int)ln, m);
         if (ln) ce_goto_line((int)ln);
         { static char em[96]; const char *lb = cdr_lang_label(ce_path());   /* SOMA_275_HTML */
           if (pr < 0) { cdr_copy(em, sizeof em, "No se pudo comprobar "); cdr_cat(em, sizeof em, lb); cdr_cat(em, sizeof em, " ahora (otra orden en marcha); prueba de nuevo."); }
-          else { cdr_copy(em, sizeof em, "Error de "); cdr_cat(em, sizeof em, lb); cdr_cat(em, sizeof em, ": revisa la linea marcada."); }
+          else { cdr_copy(em, sizeof em, "Error de "); cdr_cat(em, sizeof em, lb); cdr_cat(em, sizeof em, ": revisa la l\303\255nea marcada."); }
           ide_say(em, CDR_C_RED); }
         return 0;
     }
-    if (sn.state == CODER_JOB_WORKING) { ide_say("El compilador esta ocupado con la tarea de SOMA; espera a que termine.", CDR_C_AMBER); return -1; }
+    if (sn.state == CODER_JOB_WORKING) { ide_say("El compilador est\303\241 ocupado con la tarea de SOMA; espera a que termine.", CDR_C_AMBER); return -1; }
     uint8_t *bc = (uint8_t *)kmalloc(262144); uint32_t bl = 0;   /* SOMA_264_LANG */
     if (!bc) { ide_say("Sin memoria para compilar.", CDR_C_RED); return -1; }
     ide_rep.count = ide_rep.hard = 0;
@@ -1326,15 +1326,15 @@ static int ide_verify(void)
     ide_prob_n = 0; ce_set_error(0, 0);
     if (bad) {
         struct soma_compile_diag d; lang_get_diagnostic(&d);
-        char m[112]; cdr_copy(m, sizeof m, "Linea "); cdr_cat_u32(m, sizeof m, d.line); cdr_cat(m, sizeof m, ": "); cdr_cat(m, sizeof m, d.msg);
+        char m[112]; cdr_copy(m, sizeof m, "L\303\255nea "); cdr_cat_u32(m, sizeof m, d.line); cdr_cat(m, sizeof m, ": "); cdr_cat(m, sizeof m, d.msg);
         cdr_copy(ide_prob[0], sizeof ide_prob[0], m); ide_prob_line[0] = (int)d.line; ide_prob_n = 1;
         ce_set_error((int)d.line, d.msg);
         if (d.line) ce_goto_line((int)d.line);
     }
     for (uint32_t i = 0; i < ide_rep.count && ide_prob_n < 4; i++) { cdr_copy(ide_prob[ide_prob_n], sizeof ide_prob[0], ide_rep.msg[i]); ide_prob_line[ide_prob_n++] = 0; }
     ide_prob_ok = (!bad && ide_rep.hard == 0);
-    if (ide_prob_ok) { char m[96]; cdr_copy(m, sizeof m, "Compilacion correcta: "); cdr_cat_u32(m, sizeof m, bl); cdr_cat(m, sizeof m, " bytes de bytecode, 0 errores."); ide_say(m, CDR_C_GREEN); }
-    else ide_say(bad ? "Error de compilacion: revisa la linea marcada." : "El analisis estatico encontro errores graves.", CDR_C_RED);
+    if (ide_prob_ok) { char m[96]; cdr_copy(m, sizeof m, "Compilaci\303\263n correcta: "); cdr_cat_u32(m, sizeof m, bl); cdr_cat(m, sizeof m, " bytes de bytecode, 0 errores."); ide_say(m, CDR_C_GREEN); }
+    else ide_say(bad ? "Error de compilaci\303\263n: revisa la l\303\255nea marcada." : "El an\303\241lisis est\303\241tico encontro errores graves.", CDR_C_RED);
     return ide_prob_ok;
 }
 static int ide_save(void)
@@ -1421,7 +1421,7 @@ static void ide_render(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t 
         static const struct { const char *t; int id, icon, grp; } tb[] = {
             { "Nuevo", IB_NEW, SI_NEW, 0 }, { "Abrir", IB_OPEN, SI_FOLDER, 0 }, { "Guardar", IB_SAVE, SI_DISK, 0 }, { "Guardar como", IB_SAVEAS, SI_SAVE, 2 },
             { 0, 0, 0, 0 }, { "Deshacer", IB_UNDO, SI_UNDO, 1 }, { "Rehacer", IB_REDO, SI_REDO, 1 },
-            { 0, 0, 0, 0 }, { "Buscar", IB_FIND, SI_SEARCH, 2 }, { "Reemplazar", IB_REPL, SI_REPLACE, 2 }, { "Ir a la linea", IB_GOTO, SI_GOTO, 1 }, { "Comentar", IB_COMMENT, SI_COMMENT, 1 } };
+            { 0, 0, 0, 0 }, { "Buscar", IB_FIND, SI_SEARCH, 2 }, { "Reemplazar", IB_REPL, SI_REPLACE, 2 }, { "Ir a la l\303\255nea", IB_GOTO, SI_GOTO, 1 }, { "Comentar", IB_COMMENT, SI_COMMENT, 1 } };
         int ntb = (int)(sizeof tb / sizeof tb[0]);
         int rw = ide_btn_w("Verificar", SI_CHECK, 0) + 6 + ide_btn_w("Ejecutar", SI_PLAY, 0);
         int avail = w - rw - 16, level;
@@ -1479,7 +1479,7 @@ static void ide_render(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t 
             fb_reset_clip();
             ry += 26;
         }
-        if (project_count == 0) font_draw_string((uint32_t)(x0 + 16), (uint32_t)(body_y + 40), "Sin archivos .soma todavia", CDR_C_DIM, 1);
+        if (project_count == 0) font_draw_string((uint32_t)(x0 + 16), (uint32_t)(body_y + 40), "Sin archivos .soma todav\303\255a", CDR_C_DIM, 1);
         if (ide_ex_armed >= 0) {
             fb_fill_rounded_rect(x0 + 8, ed_bottom - 50, ex_w - 16, 42, 8, 0x002A1F0Au);
             font_draw_string((uint32_t)(x0 + 16), (uint32_t)(ed_bottom - 44), "Hay cambios sin guardar.", CDR_C_AMBER, 1);
@@ -1567,9 +1567,9 @@ static void ide_render(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t 
         fb_set_clip(x0 + 10, ty, w - 20, rows * 17);
         for (int i = first; i < n && i < first + rows; i++)
             font_draw_string((uint32_t)(x0 + 14), (uint32_t)(ty + (i - first) * 17), crun_linea(i), 0x00D7DEE8u, 1);
-        if (!n) font_draw_string((uint32_t)(x0 + 14), (uint32_t)ty, run ? "(todavia no ha escrito nada)" : "(no escribio nada)", 0x00566479u, 1);
+        if (!n) font_draw_string((uint32_t)(x0 + 14), (uint32_t)ty, run ? "(todav\303\255a no ha escrito nada)" : "(no escribio nada)", 0x00566479u, 1);
         fb_reset_clip();
-        if (ide_out_scroll) { const char *m = "rueda: mas abajo"; font_draw_string((uint32_t)(x0 + w - 20 - cdr_tw(m)), (uint32_t)(ty), m, 0x00566479u, 1); }
+        if (ide_out_scroll) { const char *m = "rueda: m\303\241s abajo"; font_draw_string((uint32_t)(x0 + w - 20 - cdr_tw(m)), (uint32_t)(ty), m, 0x00566479u, 1); }
         if (run) {                                                       /* lo que se escribe para el programa (input, scanf) */
             int iy = oy + out_h - in_h - 2;
             fb_fill_rounded_rect(x0 + 8, iy, w - 16, 28, 8, ide_focus == 3 ? 0x000B1A33u : 0x00090F1Bu);
@@ -1579,7 +1579,7 @@ static void ide_render(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t 
             int ix = x0 + 16; const char *pr = crun_prompt();
             if (pr[0]) { font_draw_string((uint32_t)ix, (uint32_t)(iy + 8), pr, 0x0093C5FDu, 1); ix += cdr_tw(pr) + 4; }
             if (ide_out_in_len) { font_draw_string((uint32_t)ix, (uint32_t)(iy + 8), ide_out_in, CDR_C_WHITE, 1); ix += cdr_tw(ide_out_in); }
-            else if (!pr[0]) font_draw_string((uint32_t)ix, (uint32_t)(iy + 8), ide_focus == 3 ? "" : "Haz clic aqui para escribirle al programa (Intro envia la linea, Esc lo para)", 0x00566479u, 1);
+            else if (!pr[0]) font_draw_string((uint32_t)ix, (uint32_t)(iy + 8), ide_focus == 3 ? "" : "Haz clic aqu\303\255 para escribirle al programa (Intro env\303\255a la l\303\255nea, Esc lo para)", 0x00566479u, 1);
             if (ide_focus == 3 && (timer_get_uptime_ms() / 500) % 2 == 0) fb_fill_rect((uint32_t)(ix + 1), (uint32_t)(iy + 6), 2, 16, 0x0093C5FDu);
             fb_reset_clip();
         }
@@ -1601,7 +1601,7 @@ static void ide_render(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t 
             fb_set_clip(fx + 6, ia_y + 7, fw - 12, 26);
             font_draw_string((uint32_t)(fx + 12), (uint32_t)(ia_y + 15), sn->live_thought[0] ? sn->live_thought : sn->phase_desc, 0x0093C5FDu, 1);
             fb_reset_clip();
-        } else tf_render(&tf_ia, fx, ia_y + 7, fw, 26, ide_focus == 1, "Pide un cambio sobre este archivo: anade un boton de reset, explica y comenta el codigo...", CDR_C_WHITE);
+        } else tf_render(&tf_ia, fx, ia_y + 7, fw, 26, ide_focus == 1, "Pide un cambio sobre este archivo: a\303\261ade un bot\303\263n de reset, explica y comenta el c\303\263digo...", CDR_C_WHITE);
         int bxx = fx + fw + 8;
         if (working) ide_add_btn_i(&bxx, ia_y + 7, "Cancelar", IB_IA_CANCEL, SI_CLOSE, 0, 0x003A121Du, CDR_C_RED, 0x00FECDD3u);
         else ide_add_btn_i(&bxx, ia_y + 7, "Aplicar con IA", IB_IA, SI_AUTO, 0, 0x00065F46u, CDR_C_GREEN, CDR_C_WHITE);
@@ -1617,7 +1617,7 @@ static void ide_render(uint32_t win_x, uint32_t win_y, uint32_t win_w, uint32_t 
         cdr_cat(st, sizeof st, ", Col "); cdr_cat_u32(st, sizeof st, (uint32_t)col);
         if (sc) { cdr_cat(st, sizeof st, "  ("); cdr_cat_u32(st, sizeof st, (uint32_t)sc); cdr_cat(st, sizeof st, " sel.)"); }
         cdr_cat(st, sizeof st, "   \xC2\xB7   "); cdr_cat_u32(st, sizeof st, (uint32_t)lines);
-        cdr_cat(st, sizeof st, " lineas   \xC2\xB7   UTF-8   \xC2\xB7   "); cdr_cat(st, sizeof st, cdr_lang_label(ce_path()));   /* SOMA_275_HTML */
+        cdr_cat(st, sizeof st, " l\303\255neas   \xC2\xB7   UTF-8   \xC2\xB7   "); cdr_cat(st, sizeof st, cdr_lang_label(ce_path()));   /* SOMA_275_HTML */
         int sw = cdr_tw(st);
         font_draw_string((uint32_t)(x0 + w - sw - 14), (uint32_t)(status_y + 7), st, 0x008391A7u, 1);
         uint32_t dot = ide_prob_ok == 1 ? CDR_C_GREEN : ide_prob_ok == 0 ? CDR_C_RED : 0x00475569u;
@@ -1651,7 +1651,7 @@ static void ide_action(int act)
     case CE_ACT_SAVE: ide_save(); break;
     case CE_ACT_RUN: ide_run(); break;
     case CE_ACT_VERIFY: ide_verify(); break;
-    case CE_ACT_NEW: { char t[96]; cdr_copy(t, sizeof t, cdr_base()); cdr_cat(t, sizeof t, "nuevo.soma"); ce_new(t); } ce_prompt(CE_PR_SAVEAS); ide_say("Archivo nuevo: escribe la ruta y pulsa Intro (o Esc y guardalo mas tarde).", CDR_C_AMBER); break;
+    case CE_ACT_NEW: { char t[96]; cdr_copy(t, sizeof t, cdr_base()); cdr_cat(t, sizeof t, "nuevo.soma"); ce_new(t); } ce_prompt(CE_PR_SAVEAS); ide_say("Archivo nuevo: escribe la ruta y pulsa Intro (o Esc y gu\303\241rdalo m\303\241s tarde).", CDR_C_AMBER); break;
     case CE_ACT_OPEN: { char p[128]; cdr_copy(p, sizeof p, ce_prompt_value()); if (p[0] != '/') { ide_say("La ruta debe empezar por /", CDR_C_RED); break; } ide_open(p); break; }
     case CE_ACT_SAVEAS: {
         char p[128]; cdr_copy(p, sizeof p, ce_prompt_value());
@@ -1794,13 +1794,13 @@ static void ui_card_i(int x, int y, int w, int h, int icon, uint32_t accent, con
 /* ---- CREAR CON IA ---- */
 static const char *const ui_tpl_name[] = { "Calculadora", "Snake", "Pong", "Contador", "Reloj", "Lista de tareas", "Paint", "Conversor" };
 static const char *const ui_tpl_text[] = {
-    "Una calculadora con ventana, display grande y botones para numeros, + - * / y C, que se usan con el raton",
+    "Una calculadora con ventana, display grande y botones para n\303\272meros, + - * / y C, que se usan con el rat\303\263n",
     "El juego Snake: la serpiente se mueve con W A S D, come manzanas, crece, cuenta puntos y termina al chocar consigo misma",
     "Pong para un jugador contra el ordenador: pala con W y S, pelota que rebota y marcador",
-    "Un contador grafico con botones +1, -1 y Reset, con el numero bien grande en el centro",
+    "Un contador gr\303\241fico con botones +1, -1 y Reset, con el n\303\272mero bien grande en el centro",
     "Un reloj y cronometro en ventana: muestra el tiempo desde el arranque y tiene botones Iniciar, Parar y Reiniciar",
-    "Una lista de tareas por consola: anadir, listar, marcar como hecha y borrar tareas, guardandolas en /workspace/tareas.txt",
-    "Un programa de dibujo: pintar con el raton en la ventana, paleta de 6 colores y boton para borrar el lienzo",
+    "Una lista de tareas por consola: a\303\261adir, listar, marcar como hecha y borrar tareas, guard\303\241ndolas en /workspace/tareas.txt",
+    "Un programa de dibujo: pintar con el rat\303\263n en la ventana, paleta de 6 colores y bot\303\263n para borrar el lienzo",
     "Un conversor de unidades por consola: kilometros a millas, grados Celsius a Fahrenheit y kilos a libras" };
 #define UI_NTPL 8
 /* SOMA_725_CONSOLAS_REVISION: con Mega Drive, ideas de juegos de la consola */
@@ -1813,13 +1813,13 @@ static const char *const ui_tpl_md_text[UI_NTPL] = {
     "Un laberinto dibujado con el fondo: el jugador busca la salida y recoge llaves mientras unos fantasmas lo persiguen; tres niveles",
     "Rompeladrillos: la pala abajo con la cruceta, la pelota rompe filas de ladrillos de colores; vidas, puntos y nivel siguiente al acabarlos",
     "Carreras vistas desde arriba: la carretera hace scroll hacia abajo, el coche esquiva a otros con la cruceta y acelera con A; distancia y tiempo",
-    "Esquivar: cosas caen del cielo cada vez mas rapido y el personaje las esquiva con la cruceta; cuenta los segundos que aguantas" };
+    "Esquivar: cosas caen del cielo cada vez m\303\241s r\303\241pido y el personaje las esquiva con la cruceta; cuenta los segundos que aguantas" };
 #define TPL_NOMBRE(i) (cdr_lang == CC_LANG_MD ? ui_tpl_md_name[i] : ui_tpl_name[i])
 #define TPL_TEXTO(i) (cdr_lang == CC_LANG_MD ? ui_tpl_md_text[i] : ui_tpl_text[i])
 
 static void ui_stepper(int x, int y, int w, int phase, int state)
 {
-    static const char *const lab[6] = { "Analisis", "Codigo", "Verificar", "Reparar", "Revision", "Entrega" };
+    static const char *const lab[6] = { "An\303\241lisis", "C\303\263digo", "Verificar", "Reparar", "Revisi\303\263n", "Entrega" };
     int step = w / 6;
     for (int i = 0; i < 6; i++) {
         int cx = x + step * i + step / 2, cy = y + 12;
@@ -1848,9 +1848,9 @@ static void ui_render_new(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, co
     int lw = wide ? (w * 52) / 100 : w;
     /* tarjeta de la orden */
     int ch = 336;                                       /* SOMA_239: +36 por la fila del lenguaje */
-    ui_card_i(x0, y0, lw, ch, SI_EDIT, CDR_C_GREEN, "DESCRIBE LA APLICACION");
+    ui_card_i(x0, y0, lw, ch, SI_EDIT, CDR_C_GREEN, "DESCRIBE LA APLICACI\303\223N");
     tf_render(&tf_cprompt, x0 + 16, y0 + 36, lw - 32, 104, ui_focus == &tf_cprompt,
-              cdr_lang == CC_LANG_MD ? "Ejemplo: un matamarcianos; la nave se mueve con la cruceta y dispara con A..." : "Ejemplo: un juego de Snake con puntuacion que se maneja con W A S D...", CDR_C_WHITE);
+              cdr_lang == CC_LANG_MD ? "Ejemplo: un matamarcianos; la nave se mueve con la cruceta y dispara con A..." : "Ejemplo: un juego de Snake con puntuaci\303\263n que se maneja con W A S D...", CDR_C_WHITE);
     /* plantillas */
     int cx = x0 + 16, cy = y0 + 152;
     si_icon(SI_AUTO, cx + 6, cy + 6, 13, CDR_C_AMBER);
@@ -1877,11 +1877,11 @@ static void ui_render_new(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, co
         if (lx + 130 > x0 + lw - 16) { lx = x0 + 86; fy += 34; }          /* SOMA_725: si no cabe, en otra fila */
         lx += ui_btn_i(lx, fy, sm ? SI_CHECK : SI_PLAY, "Mega Drive", UB_LMD, sm ? 0x00350A14u : CDR_C_PANEL, sm ? 0x00F43F5Eu : CDR_C_BORDER2, sm ? 0x00FECDD3u : CDR_C_SOFT) + 10;
         if (lx + 200 > x0 + lw - 16) { lx = x0 + 86; fy += 30; }
-        font_draw_string((uint32_t)lx, (uint32_t)(fy + 12), sp ? ".py: ventanas con soma.win" : sc ? ".c: TinyCC; ventanas con soma.h" : sj ? ".js: ventanas con win.*" : sh ? ".html: pagina web de un archivo" : sm ? ".py: juegos de Mega Drive (en roms/megadrive)" : ".soma: el lenguaje de SOMA", 0x00475569u, 1);
+        font_draw_string((uint32_t)lx, (uint32_t)(fy + 12), sp ? ".py: ventanas con soma.win" : sc ? ".c: TinyCC; ventanas con soma.h" : sj ? ".js: ventanas con win.*" : sh ? ".html: p\303\241gina web de un archivo" : sm ? ".py: juegos de Mega Drive (en roms/megadrive)" : ".soma: el lenguaje de SOMA", 0x00475569u, 1);
         fy += 36;
     }
     font_draw_string((uint32_t)(x0 + 16), (uint32_t)(fy + 11), "Archivo", CDR_C_DIM, 1);
-    tf_render(&tf_cfile, x0 + 86, fy, lw - 102 - 70, 30, ui_focus == &tf_cfile, "automatico (se deduce de la descripcion)", CDR_C_AMBER);
+    tf_render(&tf_cfile, x0 + 86, fy, lw - 102 - 70, 30, ui_focus == &tf_cfile, "autom\303\241tico (se deduce de la descripci\303\263n)", CDR_C_AMBER);
     { int bw = 64; cdr_draw_btn_i((uint32_t)(x0 + lw - 16 - bw), (uint32_t)fy, (uint32_t)bw, 30, SI_RESTART, "Auto", CDR_C_PANEL, CDR_C_BORDER2, CDR_C_SOFT, 0); ui_reg(x0 + lw - 16 - bw, fy, bw, 30, UB_AUTO); }
     int by = fy + 44, bx = x0 + 16;
     if (running) {
@@ -1896,7 +1896,7 @@ static void ui_render_new(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, co
             bx += ui_btn_i(bx, by, SI_EDIT, "Abrir en el editor", UB_EDIT, CDR_C_PANEL, CDR_C_BORDER2, CDR_C_SOFT) + 8;
         }
     }
-    font_draw_string((uint32_t)bx + 6, (uint32_t)(by + 10), running ? "" : "Ctrl+Intro tambien genera", 0x00475569u, 1);
+    font_draw_string((uint32_t)bx + 6, (uint32_t)(by + 10), running ? "" : "Ctrl+Intro tambi\303\251n genera", 0x00475569u, 1);
     if (by + 44 > y0 + ch) ch = by + 44 - y0;   /* (la tarjeta ya se pinto con altura fija; los botones caben) */
 
     if (wide && y1 - (y0 + ch + 10) > 150) {                     /* consejos */
@@ -1905,7 +1905,7 @@ static void ui_render_new(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, co
         static const char *const tips[] = {
             "Di QUE hace y COMO se usa: teclas, botones, que se ve en pantalla.",
             "Si es un juego, explica cuando se gana o se pierde y que puntua.",
-            "Puedes dejar el archivo en blanco: se elige un nombre que no pisa ningun programa.",
+            "Puedes dejar el archivo en blanco: se elige un nombre que no pisa ning\303\272n programa.",
             "Al terminar: Probar lo ejecuta en su ventana y Abrir en el editor te deja retocarlo.",
             "Atajos: Tab cambia de campo, Ctrl+Intro genera, doble clic selecciona una palabra." };
         int yy = ty + 42;
@@ -1987,7 +1987,7 @@ static void ui_render_projects(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t w
         ui_reg(ui_list_x, ry, ui_list_w, 36, UB_PROW0 + i);
         ry += 40;
     }
-    if (!vis) font_draw_string((uint32_t)(ui_list_x + 12), (uint32_t)(ui_list_y + 8), ui_search[0] ? "Ningun programa coincide." : "Aun no hay programas .soma, .py, .c, .js ni .html", CDR_C_DIM, 1);
+    if (!vis) font_draw_string((uint32_t)(ui_list_x + 12), (uint32_t)(ui_list_y + 8), ui_search[0] ? "Ning\303\272n programa coincide." : "A\303\272n no hay programas .soma, .py, .c, .js ni .html", CDR_C_DIM, 1);
     if (w < 760) return;
     /* detalle */
     int dx = x0 + lw + 10, dw = w - lw - 10;
@@ -1996,7 +1996,7 @@ static void ui_render_projects(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t w
         int cy = y0 + (y1 - y0) / 2 - 40;
         si_icon(SI_FILE_CODE, dx + dw / 2, cy, 56, 0x00334155u);
         const char *t = "Selecciona un programa de la lista."; font_draw_string((uint32_t)(dx + dw / 2 - cdr_tw(t) / 2), (uint32_t)(cy + 44), t, CDR_C_DIM, 1);
-        t = "Desde aqui puedes ejecutarlo, abrirlo en el editor, duplicarlo, moverlo o borrarlo.";
+        t = "Desde aqu\303\255 puedes ejecutarlo, abrirlo en el editor, duplicarlo, moverlo o borrarlo.";
         font_draw_string((uint32_t)(dx + dw / 2 - cdr_tw(t) / 2), (uint32_t)(cy + 64), t, 0x00475569u, 1);
         return; }
     struct cdr_proj *it = &projects[project_selected];
@@ -2004,8 +2004,8 @@ static void ui_render_projects(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t w
     si_badge(dx + 16, ty, 48, cdr_is_ext(it->path) ? SI_TERMINAL : it->is_gui ? SI_SCREEN : SI_FILE_CODE, cdr_file_col(it, 1));
     font_draw_string((uint32_t)(dx + 80), (uint32_t)(ty + 10), it->name, CDR_C_WHITE, 1);
     { char inf[96]; inf[0] = 0; cdr_cat(inf, sizeof inf, cdr_lang_label(it->path)); cdr_cat(inf, sizeof inf, "  \xC2\xB7  ");
-      cdr_cat(inf, sizeof inf, cdr_is_html(it->path) ? "Pagina web" : it->is_gui ? "Aplicacion con ventana" : "Programa de consola");
-      cdr_cat(inf, sizeof inf, "  \xC2\xB7  "); cdr_cat_u32(inf, sizeof inf, it->lines); cdr_cat(inf, sizeof inf, " lineas  \xC2\xB7  ");
+      cdr_cat(inf, sizeof inf, cdr_is_html(it->path) ? "P\303\241gina web" : it->is_gui ? "Aplicaci\303\263n con ventana" : "Programa de consola");
+      cdr_cat(inf, sizeof inf, "  \xC2\xB7  "); cdr_cat_u32(inf, sizeof inf, it->lines); cdr_cat(inf, sizeof inf, " l\303\255neas  \xC2\xB7  ");
       cdr_fmt_size(inf + cdr_len(inf), sizeof inf - cdr_len(inf), it->size);
       font_draw_string((uint32_t)(dx + 80), (uint32_t)(ty + 30), inf, CDR_C_GRAY, 1); }
     ty += 70;
@@ -2020,7 +2020,7 @@ static void ui_render_projects(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t w
       tf_render(&tf_rename, dx + 16, ty, dw - 32 - bw - 8, 32, ui_focus == &tf_rename, "/workspace/nombre.soma", CDR_C_AMBER);
       ui_btn_i(dx + dw - 16 - bw, ty, SI_EDIT, "Renombrar / mover", UB_PREN, CDR_C_PANEL, CDR_C_BORDER2, CDR_C_SOFT); }
     ty += 44;
-    font_draw_string((uint32_t)(dx + 16), (uint32_t)ty, "Edita la ruta (doble clic selecciona una palabra) y pulsa Intro o el boton.", 0x00475569u, 1);
+    font_draw_string((uint32_t)(dx + 16), (uint32_t)ty, "Edita la ruta (doble clic selecciona una palabra) y pulsa Intro o el bot\303\263n.", 0x00475569u, 1);
     ty += 30;
     if (proj_del_armed == project_selected) {
         int w1 = ui_btn_i(dx + 16, ty, SI_TRASH, "Si, borrar definitivamente", UB_PDELOK, 0x007F1D1Du, CDR_C_RED, CDR_C_WHITE);
@@ -2037,7 +2037,7 @@ static void ui_render_log(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, co
     int x0 = (int)wx + 12, w = (int)ww - 24, y0 = (int)wy + 54, y1 = (int)(wy + wh) - 10;
     ui_tf_init(); ui_nh = 0;
     int lh = (y1 - y0) * 62 / 100;
-    ui_card_i(x0, y0, w, lh, SI_LIST, 0x0060A5FAu, "BITACORA DEL ULTIMO TRABAJO");
+    ui_card_i(x0, y0, w, lh, SI_LIST, 0x0060A5FAu, "BIT\303\201CORA DEL \303\232LTIMO TRABAJO");
     int bx = x0 + w - 16;
     { int bw = ui_btn_w("Copiar", SI_COPY); bx -= bw; ui_btn_i(bx, y0 + 6, SI_COPY, "Copiar", UB_LCOPY, CDR_C_PANEL, CDR_C_BORDER2, CDR_C_SOFT); }
     { int bw = ui_btn_w("Traza completa", SI_LIST); bx -= bw + 8; ui_btn_i(bx, y0 + 6, SI_LIST, "Traza completa", UB_LTRACE, CDR_C_PANEL, CDR_C_BORDER2, CDR_C_SOFT); }
@@ -2059,16 +2059,16 @@ static void ui_render_log(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, co
     if (!sn->log_n) {
         int cy = y0 + lh / 2 - 20;
         si_icon(SI_LIST, x0 + w / 2, cy, 44, 0x00334155u);
-        const char *t = "Todavia no hay ningun trabajo registrado."; font_draw_string((uint32_t)(x0 + w / 2 - cdr_tw(t) / 2), (uint32_t)(cy + 36), t, CDR_C_DIM, 1);
-        t = "Aqui aparece paso a paso lo que hace SOMA al crear o modificar un programa.";
+        const char *t = "Todav\303\255a no hay ning\303\272n trabajo registrado."; font_draw_string((uint32_t)(x0 + w / 2 - cdr_tw(t) / 2), (uint32_t)(cy + 36), t, CDR_C_DIM, 1);
+        t = "Aqu\303\255 aparece paso a paso lo que hace SOMA al crear o modificar un programa.";
         font_draw_string((uint32_t)(x0 + w / 2 - cdr_tw(t) / 2), (uint32_t)(cy + 56), t, 0x00475569u, 1);
     }
     if (sn->log_n > rows) { int th = (lh - 56) * rows / sn->log_n, tyy = y0 + 46 + (lh - 56 - th) * ui_log_scroll / (sn->log_n - rows); fb_fill_rounded_rect(x0 + w - 10, tyy, 3, th, 1, 0x00334155u); }
     /* lint */
     int ly = y0 + lh + 10;
-    ui_card_i(x0, ly, w, y1 - ly, SI_SEARCH, CDR_C_AMBER, "ANALISIS ESTATICO DEL ULTIMO PROGRAMA");
+    ui_card_i(x0, ly, w, y1 - ly, SI_SEARCH, CDR_C_AMBER, "AN\303\201LISIS EST\303\201TICO DEL \303\232LTIMO PROGRAMA");
     int yy = ly + 42;
-    if (!sn->lint_n) { si_icon(SI_CHECK, x0 + 24, yy + 4, 13, 0x0086EFACu); font_draw_string((uint32_t)(x0 + 38), (uint32_t)yy, "Sin avisos: codigo limpio.", 0x0086EFACu, 1); }
+    if (!sn->lint_n) { si_icon(SI_CHECK, x0 + 24, yy + 4, 13, 0x0086EFACu); font_draw_string((uint32_t)(x0 + 38), (uint32_t)yy, "Sin avisos: c\303\263digo limpio.", 0x0086EFACu, 1); }
     for (int i = 0; i < sn->lint_n && yy + 18 < y1; i++) {
         uint32_t c = sn->lint[i][0] == 'E' ? 0x00FDA4AFu : CDR_C_AMBER;
         fb_fill_rounded_rect(x0 + 18, yy + 5, 7, 7, 3, c);
@@ -2135,9 +2135,9 @@ static int ui_click(int mx, int my, const struct cdr_snap *sn)
         }
         case UB_CVIS:                                                     /* SOMA_365_CODER_VISUAL */
             coder_cv_pon(!coder_cv_activa());
-            cm_log(coder_cv_activa() ? "Comprobacion visual por IA ACTIVADA: tras compilar, SOMA abre el programa, lo prueba con clics y teclas, "
-                                       "y si algo falla lo corrige (hasta 3 rondas). Necesita un modelo con vision."
-                                     : "Comprobacion visual por IA desactivada (queda la revision de diseno de siempre).");
+            cm_log(coder_cv_activa() ? "Comprobaci\303\263n visual por IA ACTIVADA: tras compilar, SOMA abre el programa, lo prueba con clics y teclas, "
+                                       "y si algo falla lo corrige (hasta 3 rondas). Necesita un modelo con visi\303\263n."
+                                     : "Comprobaci\303\263n visual por IA desactivada (queda la revisi\303\263n de dise\303\261o de siempre).");
             return 1;
         case UB_AUTO: { char t[96]; cdr_sync_inputs(); coder_pick_target(input_create_prompt[0] ? input_create_prompt : "app", t, sizeof t); tf_set(&tf_cfile, t); ui_focus = &tf_cfile; return 1; }
         case UB_PRUN: if (pp) cdr_run_app(pp); return 1;
@@ -2475,14 +2475,14 @@ static void coder_ui_review(struct cc_env *env, const char *target, const char *
 {
     extern int gui_is_running(void);
     if (!cr->ok || cdr_is_ext(target) || !cc_mission_is_gui(mission) || !gui_is_running() || llm_vision_unsupported()) return;
-    cm_log("Revision visual: abro el programa y capturo su ventana");
+    cm_log("Revisi\303\263n visual: abro el programa y capturo su ventana");
     uint8_t *png; uint32_t pn;
-    if (coder_ui_snapshot(target, &png, &pn) != 0) { cm_log("Revision visual: no se pudo capturar la ventana"); return; }
+    if (coder_ui_snapshot(target, &png, &pn) != 0) { cm_log("Revisi\303\263n visual: no se pudo capturar la ventana"); return; }
     static char crit[2048];
     int r = docagent_ui_review(mission, png, pn, crit, sizeof crit);
     kfree(png);
-    if (r == -2) { cm_log("Revision visual: el modelo no admite imagenes (se omite)"); return; }
-    if (r <= 0) { cm_log(r == 0 ? "Revision visual: la interfaz esta bien" : "Revision visual: sin respuesta del modelo"); return; }
+    if (r == -2) { cm_log("Revisi\303\263n visual: el modelo no admite im\303\241genes (se omite)"); return; }
+    if (r <= 0) { cm_log(r == 0 ? "Revisi\303\263n visual: la interfaz est\303\241 bien" : "Revisi\303\263n visual: sin respuesta del modelo"); return; }
     cm_tr_add("\nRevision visual de la captura:\n", 40); cm_tr_add(crit, 2048);
     static char m2[3072]; m2[0] = 0;
     cdr_cat(m2, sizeof m2, "modifica el programa para mejorar su diseno visual segun esta revision de una captura de su ventana (no cambies lo que funciona):\n");
@@ -2492,8 +2492,8 @@ static void coder_ui_review(struct cc_env *env, const char *target, const char *
     int fn = env->force_new; env->force_new = 0;
     cc_run(env, target, m2, &cr2);
     env->force_new = fn;
-    if (cr2.ok) { cr2.llm_calls += cr->llm_calls; cr2.repairs += cr->repairs; cr2.auto_fixes += cr->auto_fixes; *cr = cr2; cm_log("Revision visual: diseno mejorado"); }
-    else cm_log("Revision visual: la mejora no compilo; se queda la version anterior");
+    if (cr2.ok) { cr2.llm_calls += cr->llm_calls; cr2.repairs += cr->repairs; cr2.auto_fixes += cr->auto_fixes; *cr = cr2; cm_log("Revisi\303\263n visual: dise\303\261o mejorado"); }
+    else cm_log("Revisi\303\263n visual: la mejora no compil\303\263; se queda la versi\303\263n anterior");
 }
 
 /* ---------------------------------------------------------------- SOMA_365_CODER_VISUAL: comprobacion visual por IA (opcional) */
@@ -2550,55 +2550,55 @@ static void cv_hace(const struct cv_paso *p, int n)
     }
     thread_sleep(250);
 }
-static void cv_paso_log(int ronda, const char *t) { char b[160] = "Comprobacion visual "; char r[4] = { (char)('0' + ronda), 0 }; cdr_cat(b, sizeof b, r); cdr_cat(b, sizeof b, "/"); r[0] = (char)('0' + CV_RONDAS); cdr_cat(b, sizeof b, r); cdr_cat(b, sizeof b, ": "); cdr_cat(b, sizeof b, t); cm_log(b); }
+static void cv_paso_log(int ronda, const char *t) { char b[160] = "Comprobaci\303\263n visual "; char r[4] = { (char)('0' + ronda), 0 }; cdr_cat(b, sizeof b, r); cdr_cat(b, sizeof b, "/"); r[0] = (char)('0' + CV_RONDAS); cdr_cat(b, sizeof b, r); cdr_cat(b, sizeof b, ": "); cdr_cat(b, sizeof b, t); cm_log(b); }
 static void coder_visual_check(struct cc_env *env, const char *target, const char *mission, struct cc_result *cr)
 {
     extern int gui_is_running(void);
     if (!cr->ok) return;
-    if (cdr_is_ext(target) || !cc_mission_is_gui(mission)) { cm_log("Comprobacion visual: el programa no abre ventana (se omite)"); return; }
+    if (cdr_is_ext(target) || !cc_mission_is_gui(mission)) { cm_log("Comprobaci\303\263n visual: el programa no abre ventana (se omite)"); return; }
     if (!gui_is_running()) return;
-    if (llm_vision_unsupported()) { cm_log("Comprobacion visual: el modelo actual no ve imagenes (elige uno con vision en Ajustes > IA)"); return; }
+    if (llm_vision_unsupported()) { cm_log("Comprobaci\303\263n visual: el modelo actual no ve im\303\241genes (elige uno con visi\303\263n en Ajustes > IA)"); return; }
     static char plan_r[4096], juicio[4096], prob[2048], prompt[6000], m2[6144], verse[400];
     struct cv_paso pasos[CV_PASOS];
     for (int ronda = 1; ronda <= CV_RONDAS; ronda++) {
         int np = 0;
         cv_paso_log(ronda, "abro el programa");
         int a = cv_abre(target);
-        if (a == -1) { cm_log("Comprobacion visual: hay otro programa abierto; cierralo y vuelve a probar"); return; }
-        if (a == -2) { prob[0] = 0; cdr_cat(prob, sizeof prob, "- el programa no llega a abrir su ventana (o se cierra nada mas abrirse)"); goto corrige; }
+        if (a == -1) { cm_log("Comprobaci\303\263n visual: hay otro programa abierto; ci\303\251rralo y vuelve a probar"); return; }
+        if (a == -2) { prob[0] = 0; cdr_cat(prob, sizeof prob, "- el programa no llega a abrir su ventana (o se cierra nada m\303\241s abrirse)"); goto corrige; }
         uint8_t *png0 = 0, *png1 = 0; uint32_t n0 = 0, n1 = 0; int w = 0, h = 0, w1 = 0, h1 = 0;
-        if (cv_captura("/agent/coder_prueba_antes.png", &png0, &n0, &w, &h) != 0) { cv_cierra(); cm_log("Comprobacion visual: no se pudo capturar la ventana"); return; }
+        if (cv_captura("/agent/coder_prueba_antes.png", &png0, &n0, &w, &h) != 0) { cv_cierra(); cm_log("Comprobaci\303\263n visual: no se pudo capturar la ventana"); return; }
         cv_prompt_plan(prompt, sizeof prompt, mission, w, h);
         struct llm_img im[2] = { { png0, n0, "image/png" }, { 0, 0, "image/png" } };
         cv_paso_log(ronda, "el probador mira la ventana y prepara la prueba");
         int r = llm_chat_ex(CV_SYS_PROBADOR, prompt, im, 1, 900, plan_r, sizeof plan_r, 180000);
-        if (r != 1) { cv_cierra(); kfree(png0); cm_log(r == -2 ? "Comprobacion visual: el modelo no admite imagenes (se omite)" : "Comprobacion visual: el modelo no contesta (se omite)"); return; }
+        if (r != 1) { cv_cierra(); kfree(png0); cm_log(r == -2 ? "Comprobaci\303\263n visual: el modelo no admite im\303\241genes (se omite)" : "Comprobaci\303\263n visual: el modelo no contesta (se omite)"); return; }
         np = cv_plan(plan_r, w, h, pasos, CV_PASOS, verse, sizeof verse);
         cm_tr_add("\nComprobacion visual, prueba:\n", 40); cm_tr_add(plan_r, 1200);
         cv_paso_log(ronda, np ? "hago la prueba (clics y teclas)" : "miro la ventana");
         cv_hace(pasos, np);
         if (!gui_soma_win_is_active()) { kfree(png0); prob[0] = 0; cdr_cat(prob, sizeof prob, "- el programa se cierra (o falla) durante la prueba"); cv_cierra(); goto corrige; }
-        if (cv_captura("/agent/coder_prueba_despues.png", &png1, &n1, &w1, &h1) != 0) { cv_cierra(); kfree(png0); cm_log("Comprobacion visual: no se pudo capturar la ventana"); return; }
+        if (cv_captura("/agent/coder_prueba_despues.png", &png1, &n1, &w1, &h1) != 0) { cv_cierra(); kfree(png0); cm_log("Comprobaci\303\263n visual: no se pudo capturar la ventana"); return; }
         cv_cierra();
         cv_prompt_juicio(prompt, sizeof prompt, mission, pasos, np, verse);
         im[1].data = png1; im[1].len = n1;
         r = llm_chat_ex(CV_SYS_JUEZ, prompt, im, 2, 900, juicio, sizeof juicio, 180000);
         kfree(png0); kfree(png1);
-        if (r != 1) { cm_log("Comprobacion visual: el modelo no contesta al juzgar (se omite)"); return; }
+        if (r != 1) { cm_log("Comprobaci\303\263n visual: el modelo no contesta al juzgar (se omite)"); return; }
         cm_tr_add("\nComprobacion visual, veredicto:\n", 40); cm_tr_add(juicio, 1600);
         {   int v = cv_veredicto(juicio, prob, sizeof prob);
             if (v == 1) { cv_paso_log(ronda, "FUNCIONA (capturas en /agent/coder_prueba_*.png)"); return; }
-            if (v < 0) { cm_log("Comprobacion visual: el veredicto no esta claro (se deja asi; mira /agent/coder_ultimo.txt)"); return; } }
+            if (v < 0) { cm_log("Comprobaci\303\263n visual: el veredicto no est\303\241 claro (se deja as\303\255; mira /agent/coder_ultimo.txt)"); return; } }
     corrige:
         {   char l[200] = "FALLA: "; uint32_t k = 7; for (const char *s = prob; *s && *s != '\n' && k + 1 < sizeof l; s++) l[k++] = *s; l[k] = 0; cv_paso_log(ronda, l); }
-        if (ronda == CV_RONDAS) { cm_log("Comprobacion visual: tras las correcciones aun quedan problemas (detalles en /agent/coder_ultimo.txt)"); return; }
+        if (ronda == CV_RONDAS) { cm_log("Comprobaci\303\263n visual: tras las correcciones a\303\272n quedan problemas (detalles en /agent/coder_ultimo.txt)"); return; }
         cv_mision_arreglo(m2, sizeof m2, mission, prob, pasos, np);
         {   static struct cc_result cr2;
             int fn = env->force_new; env->force_new = 0;
             cv_paso_log(ronda, "el programador corrige lo que fallo");
             cc_run(env, target, m2, &cr2);
             env->force_new = fn;
-            if (!cr2.ok) { cm_log("Comprobacion visual: la correccion no compilo; se queda la version anterior"); return; }
+            if (!cr2.ok) { cm_log("Comprobaci\303\263n visual: la correcci\303\263n no compil\303\263; se queda la versi\303\263n anterior"); return; }
             cr2.llm_calls += cr->llm_calls; cr2.repairs += cr->repairs; cr2.auto_fixes += cr->auto_fixes; *cr = cr2; }
     }
 }

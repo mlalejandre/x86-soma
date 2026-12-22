@@ -74,18 +74,18 @@ void camapp_render_window(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, in
     char t[80]; uint32_t p = 0;
     if (in.hw_present || in.running) {
         static const char H[] = "0123456789ABCDEF";
-        put_s(t, sizeof t, &p, "Camara USB  ");
+        put_s(t, sizeof t, &p, "C\303\241mara USB  ");
         for (int i = 3; i >= 0; i--) { char c[2] = { H[(in.vid >> (4 * i)) & 15], 0 }; put_s(t, sizeof t, &p, c); }
         put_s(t, sizeof t, &p, ":");
         for (int i = 3; i >= 0; i--) { char c[2] = { H[(in.pid >> (4 * i)) & 15], 0 }; put_s(t, sizeof t, &p, c); }
-    } else put_s(t, sizeof t, &p, "Sin camara detectada aun");
+    } else put_s(t, sizeof t, &p, "Sin c\303\241mara detectada a\303\272n");
     {
         const char *st = in.running ? "En directo" : "Apagada"; uint32_t sc = in.running ? SI_GREEN : SI_DIM;
         char rt[24]; if (in.recording) { char r[10]; fmt_time(r, in.rec_ms); uint32_t q = 0; put_s(rt, sizeof rt, &q, "Grabando "); put_s(rt, sizeof rt, &q, r); st = rt; sc = SI_RED; }
         else if (in.saving) { st = "Guardando"; sc = SI_AMBER; }
         int cw = si_chip_w(26, st, 1);
         si_chip(L.mx + L.mw - cw, L.hdr_y + 9, 26, st, sc, 1);
-        si_header(L.mx, L.hdr_y, L.mw - cw - 16, in.running ? SI_CAMERA : SI_CAMERA_OFF, ACCENT, "Camara", t);
+        si_header(L.mx, L.hdr_y, L.mw - cw - 16, in.running ? SI_CAMERA : SI_CAMERA_OFF, ACCENT, "C\303\241mara", t);
     }
 
     /* vista previa (se conserva la proporcion) */
@@ -103,7 +103,7 @@ void camapp_render_window(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, in
         }
     } else {
         int cy = L.py + L.ph / 2;
-        const char *m = in.running ? "Esperando imagen de la camara..." : "Pulsa Encender para ver la camara";
+        const char *m = in.running ? "Esperando imagen de la c\303\241mara..." : "Pulsa Encender para ver la c\303\241mara";
         si_icon(in.running ? SI_CAMERA : SI_CAMERA_OFF, L.px + L.pw / 2, cy - 18, 52, 0x00334155u);
         si_text_c(L.px, cy + 16, L.pw, 20, m, 13, SI_DIM, 1);
         if (!in.running) si_text_c(L.px, cy + 36, L.pw, 18, "Las fotos van a Im\303\241genes/Fotos y los v\303\255deos a V\303\255deos (Mi unidad)", 12, SI_FAINT, 0);
@@ -123,11 +123,11 @@ void camapp_render_window(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, in
             if (in.recording) si_round(cx, cy, r, SI_STOP, SIB_DANGER, ACCENT, 0);
             else si_round(cx, cy, r, in.running && !in.saving ? 0 : SI_REC, SIB_NEUTRAL, ACCENT, !in.running || in.saving);
             if (!in.recording && in.running && !in.saving) si_icon(SI_REC, cx, cy, r * 11 / 10, SI_RED);
-            si_round_label(cx, cy, r, in.recording ? "Parar" : in.saving ? "Guardando" : "Video", in.recording ? 0x00FDA4AFu : in.running ? SI_DIM : SI_FAINT);
+            si_round_label(cx, cy, r, in.recording ? "Parar" : in.saving ? "Guardando" : "V\303\255deo", in.recording ? 0x00FDA4AFu : in.running ? SI_DIM : SI_FAINT);
             break;
-        case B_SIZE: { char l[24]; uint32_t q = 0; if (mode_i >= 0 && mode_i < nmodes) { put_d(l, sizeof l, &q, modes[mode_i].w); put_s(l, sizeof l, &q, "x"); put_d(l, sizeof l, &q, modes[mode_i].h); } else put_s(l, sizeof l, &q, "Tamano"); si_button(b->x, b->y, b->w, b->h, SI_SCALE, l, SIB_NEUTRAL, ACCENT, in.recording); break; }
+        case B_SIZE: { char l[24]; uint32_t q = 0; if (mode_i >= 0 && mode_i < nmodes) { put_d(l, sizeof l, &q, modes[mode_i].w); put_s(l, sizeof l, &q, "x"); put_d(l, sizeof l, &q, modes[mode_i].h); } else put_s(l, sizeof l, &q, "Tama\303\261o"); si_button(b->x, b->y, b->w, b->h, SI_SCALE, l, SIB_NEUTRAL, ACCENT, in.recording); break; }
         case B_AUDIO: si_button(b->x, b->y, b->w, b->h, want_audio ? SI_MIC : SI_MIC_OFF, want_audio ? "Audio" : "Sin audio", want_audio ? SIB_ON : SIB_NEUTRAL, SI_GREEN, in.recording); break;
-        case B_VIEW: si_button(b->x, b->y, b->w, b->h, SI_PLAY, "Ver video", SIB_NEUTRAL, ACCENT, !last_video[0]); break;
+        case B_VIEW: si_button(b->x, b->y, b->w, b->h, SI_PLAY, "Ver v\303\255deo", SIB_NEUTRAL, ACCENT, !last_video[0]); break;
         default: break;
         }
     }
@@ -140,8 +140,8 @@ void camapp_render_window(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, in
         if (in.fr_bad) { put_s(s, sizeof s, &p, " (malas "); put_d(s, sizeof s, &p, in.fr_bad); put_s(s, sizeof s, &p, ")"); }
         if (in.dec_err) { put_s(s, sizeof s, &p, "  -  errores de imagen "); put_d(s, sizeof s, &p, in.dec_err); }
         if (in.recording) { put_s(s, sizeof s, &p, "  -  grabado "); put_d(s, sizeof s, &p, in.rec_bytes / 1048576u); put_s(s, sizeof s, &p, " MB"); }
-        else put_s(s, sizeof s, &p, "  -  Espacio foto  -  V video  -  C apagar");
-    } else put_s(s, sizeof s, &p, "Espacio foto  -  V video  -  C encender  -  Esc cerrar");
+        else put_s(s, sizeof s, &p, "  -  Espacio foto  -  V v\303\255deo  -  C apagar");
+    } else put_s(s, sizeof s, &p, "Espacio foto  -  V v\303\255deo  -  C encender  -  Esc cerrar");
     fb_fill_rect((uint32_t)L.mx, (uint32_t)L.sy, (uint32_t)L.mw, 1, SI_LINE);
     si_text_fit(L.mx, L.sy + 1, 30, s, L.mw, 12, umsg[0] ? SI_AMBER : SI_FAINT, 0);
 }
@@ -151,23 +151,23 @@ static int inside(int32_t x, int32_t y, int rx, int ry, int rw, int rh) { return
 static void do_power(void)
 {
     struct camera_info in; camera_info(&in);
-    if (in.running) { if (in.recording) camera_rec_discard(); camera_stop(); setu("Camara apagada"); return; }
+    if (in.running) { if (in.recording) camera_rec_discard(); camera_stop(); setu("C\303\241mara apagada"); return; }
     load_modes();
     uint32_t w = 640, h = 480;
     if (mode_i >= 0 && mode_i < nmodes) { w = modes[mode_i].w; h = modes[mode_i].h; }
-    setu("Encendiendo la camara...");
+    setu("Encendiendo la c\303\241mara...");
     int r = camera_start(w, h, 30);
-    if (r != 0) { struct camera_info e; camera_info(&e); setu(e.msg[0] ? e.msg : "No se pudo encender la camara"); } else umsg[0] = 0;
+    if (r != 0) { struct camera_info e; camera_info(&e); setu(e.msg[0] ? e.msg : "No se pudo encender la c\303\241mara"); } else umsg[0] = 0;
 }
 static void do_photo(void)
 {
     struct camera_info in; camera_info(&in);
-    if (!in.running) { setu("Enciende la camara primero"); return; }
+    if (!in.running) { setu("Enciende la c\303\241mara primero"); return; }
     char used[96]; used[0] = 0;
     int r = camera_photo(0, used, sizeof used);
     if (r == 0) { char m[130]; uint32_t p = 0; put_s(m, sizeof m, &p, "Foto guardada en "); put_s(m, sizeof m, &p, used); setu(m); cpy(last_photo, sizeof last_photo, used); }
-    else if (r == -61) setu("Aun no ha llegado ninguna imagen");
-    else if (r == -19) setu("Almacen BIGFS no disponible: usa 'big format yes'");
+    else if (r == -61) setu("A\303\272n no ha llegado ninguna imagen");
+    else if (r == -19) setu("Almac\303\251n BIGFS no disponible: usa 'big format yes'");
     else { char m[130]; uint32_t p = 0; put_s(m, sizeof m, &p, "No se pudo guardar: "); put_s(m, sizeof m, &p, bigfs_strerror(r)); setu(m); }
 }
 static void do_video(void)
@@ -175,16 +175,16 @@ static void do_video(void)
     struct camera_info in; camera_info(&in);
     if (in.saving) return;
     if (in.recording) {
-        setu("Guardando el video...");
+        setu("Guardando el v\303\255deo...");
         char used[96]; used[0] = 0;
         int r = camera_rec_stop(0, used, sizeof used);
-        if (r == 0) { char m[130]; uint32_t p = 0; put_s(m, sizeof m, &p, "Video guardado en "); put_s(m, sizeof m, &p, used); setu(m); cpy(last_video, sizeof last_video, used); }
-        else if (r == -61) setu("Video demasiado corto");
-        else if (r == -19) setu("Almacen BIGFS no disponible: usa 'big format yes'");
+        if (r == 0) { char m[130]; uint32_t p = 0; put_s(m, sizeof m, &p, "V\303\255deo guardado en "); put_s(m, sizeof m, &p, used); setu(m); cpy(last_video, sizeof last_video, used); }
+        else if (r == -61) setu("V\303\255deo demasiado corto");
+        else if (r == -19) setu("Almac\303\251n BIGFS no disponible: usa 'big format yes'");
         else { char m[130]; uint32_t p = 0; put_s(m, sizeof m, &p, "No se pudo guardar el video: "); put_s(m, sizeof m, &p, bigfs_strerror(r)); setu(m); }
         return;
     }
-    if (!in.running) { setu("Enciende la camara primero"); return; }
+    if (!in.running) { setu("Enciende la c\303\241mara primero"); return; }
     int r = camera_rec_start(want_audio);
     if (r != 0) setu("No se pudo empezar a grabar"); else umsg[0] = 0;
 }
@@ -202,11 +202,11 @@ int camapp_handle_click(int32_t mx, int32_t my, uint32_t wx, uint32_t wy, uint32
         case B_VIDEO: do_video(); break;
         case B_SIZE:
             load_modes();
-            if (in.recording) { setu("Para el video antes de cambiar el tamano"); break; }
+            if (in.recording) { setu("Para el v\303\255deo antes de cambiar el tama\303\261o"); break; }
             if (nmodes) { mode_i = (mode_i + 1) % nmodes; if (in.running) { do_power(); do_power(); } }
             break;
         case B_AUDIO: if (!in.recording) want_audio = !want_audio; break;
-        case B_VIEW: if (last_video[0]) gui_open_media(last_video); else setu("Aun no has grabado ningun video"); break;
+        case B_VIEW: if (last_video[0]) gui_open_media(last_video); else setu("A\303\272n no has grabado ning\303\272n v\303\255deo"); break;
         default: break;
         }
         return 0;

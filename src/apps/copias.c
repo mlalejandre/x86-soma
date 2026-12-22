@@ -166,7 +166,7 @@ int copia_hacer(const char *destino, const char *clave, char *msg, uint32_t cap)
 {
     if (cap) msg[0] = 0;
     if (!destino || !empieza(destino, "/usb/")) { cpy(msg, cap, "El destino tiene que ser una memoria USB: /usb/<nombre>."); return -1; }
-    if (!clave || sl(clave) < 6) { cpy(msg, cap, "Hace falta una contrasena de al menos 6 caracteres (sin ella no se puede recuperar nada)."); return -1; }
+    if (!clave || sl(clave) < 6) { cpy(msg, cap, "Hace falta una contrase\303\261a de al menos 6 caracteres (sin ella no se puede recuperar nada)."); return -1; }
     if (unid_ruta("/usuario", 0) < 0) { cpy(msg, cap, "No hay Mi unidad que copiar."); return -1; }
     struct cp_ctx *c = (struct cp_ctx *)kmalloc(sizeof *c);
     if (!c) { cpy(msg, cap, "Sin memoria."); return -1; }
@@ -242,7 +242,7 @@ int copia_restaura(const char *destino, const char *conjunto, const char *que, i
     kfree(idx);
     for (int i = 0; i < 16; i++) c->mk[i] = 0;
     kfree(c);
-    if (!hechos && !mal) { cpy(msg, cap, "Eso no esta en la copia "); cat(msg, cap, conj); cat(msg, cap, "."); return -4; }
+    if (!hechos && !mal) { cpy(msg, cap, "Eso no est\303\241 en la copia "); cat(msg, cap, conj); cat(msg, cap, "."); return -4; }
     cpy(msg, cap, "Restaurados "); catn(msg, cap, hechos); cat(msg, cap, " archivos de la copia "); cat(msg, cap, conj);
     cat(msg, cap, en_su_sitio ? " en su sitio" : " en /usuario/Restaurado "); if (!en_su_sitio) cat(msg, cap, conj);
     if (mal) { cat(msg, cap, " ("); catn(msg, cap, mal); cat(msg, cap, " no se pudieron)"); }
@@ -290,7 +290,7 @@ int copia_cmd(const char *a, char *out, uint32_t max)
             "  copia estado\n  (sin en-su-sitio, lo restaurado va a /usuario/Restaurado <copia>)");
         return 1;
     }
-    if (pal(a, "estado")) { soma_str_put(out, max, &p, g_ocupado ? "Trabajando: " : ""); soma_str_put(out, max, &p, g_msg[0] ? g_msg : "No se ha hecho ninguna copia todavia."); return 1; }
+    if (pal(a, "estado")) { soma_str_put(out, max, &p, g_ocupado ? "Trabajando: " : ""); soma_str_put(out, max, &p, g_msg[0] ? g_msg : "No se ha hecho ninguna copia todav\303\255a."); return 1; }
     if (pal(a, "lista")) { char d[200]; tok(a + 5, d, sizeof d); copia_lista(d, out, max); return 1; }
     int hacer = pal(a, "hacer"), rest = pal(a, "restaura");
     if (!hacer && !rest) { soma_str_put(out, max, &p, "Uso: copia hacer | lista | restaura | estado (copia ayuda)"); return 1; }

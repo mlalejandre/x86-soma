@@ -52,7 +52,7 @@ static void iv_defaults(struct iv_inst *p)
 {
     char *b = (char *)p; for (size_t i = 0; i < sizeof *p; ++i) b[i] = 0;
     p->g_strip = 1; p->g_st_ok = 1; p->g_gi = -1; p->g_last_vw = 800; p->g_last_vh = 600;
-    const char *t = "Visor de imagenes"; int k = 0; while (t[k] && k < 139) { p->g_status[k] = t[k]; k++; } p->g_status[k] = 0;
+    const char *t = "Visor de im\303\241genes"; int k = 0; while (t[k] && k < 139) { p->g_status[k] = t[k]; k++; } p->g_status[k] = 0;
 }
 static int iv_ready;
 static void iv_boot(void) { if (!iv_ready) { iv_ready = 1; iv_defaults(&iv_insts[1]); } }
@@ -156,7 +156,7 @@ static void iv_carga(const char *path)                     /* SOMA_549_PDF_QUIET
     kfree(d);
     if (r != 0 || !im.px) {
         wi_free(&im);
-        status(r == -2 ? "Sin memoria para decodificar la imagen" : g_fmt[0] == 'W' ? "WebP no soportado (descargala desde el navegador, que la convierte)" : "No se pudo decodificar la imagen", 0);
+        status(r == -2 ? "Sin memoria para decodificar la imagen" : g_fmt[0] == 'W' ? "WebP no soportado (desc\303\241rgala desde el navegador, que la convierte)" : "No se pudo decodificar la imagen", 0);
         return;
     }
     g_px = im.px; g_w = im.w; g_h = im.h; g_nw = im.nw ? im.nw : im.w; g_nh = im.nh ? im.nh : im.h;
@@ -387,7 +387,7 @@ void imgview_render_window(uint32_t x, uint32_t y, uint32_t w, uint32_t h, int s
         fb_fill_rrect_aa(cx - 22, cy - 56, 14, 14, 7, 0xFF475569u);
         fb_line_aa((cx - 36) * 16, (cy - 16) * 16, (cx - 10) * 16, (cy - 40) * 16, 32, 0xFF475569u); fb_line_aa((cx - 10) * 16, (cy - 40) * 16, (cx + 36) * 16, (cy - 16) * 16, 32, 0xFF475569u);
         tx(cx - tw(g_status, 15, 1) / 2, cy + 4, 28, g_status, 15, g_st_ok ? KC_TXT : 0x00F87171, 1);
-        const char *t2 = "PNG, JPEG, GIF y BMP de cualquier tamano. Descarga con: descargar <url>";
+        const char *t2 = "PNG, JPEG, GIF y BMP de cualquier tama\303\261o. Descarga con: descargar <url>";
         tx(cx - tw(t2, 12, 0) / 2, cy + 34, 22, t2, 12, KC_DIM, 0);
     }
     fb_reset_clip();
@@ -422,7 +422,7 @@ void imgview_render_window(uint32_t x, uint32_t y, uint32_t w, uint32_t h, int s
         else { s_num(st, sizeof st, (int)((g_fsize + 1023) / 1024)); s_cat(st, " KiB", sizeof st); }
         if (g_alpha) s_cat(st, "   |   con transparencia", sizeof st);
         if (g_nw != g_w) { s_cat(st, "   |   vista a ", sizeof st); s_num(st, sizeof st, g_w); s_cat(st, " px", sizeof st); }
-    } else s_cpy(st, "Visor de imagenes de SOMA", sizeof st);
+    } else s_cpy(st, "Visor de im\303\241genes de SOMA", sizeof st);
     tx(L.x + 12, L.st_y, ST_H, st, 11, KC_DIM, 0);
     if (g_px && g_status[0]) { int mw = tw(g_status, 11, 0); tx(L.x + L.w - 14 - mw, L.st_y, ST_H, g_status, 11, g_st_ok ? KC_DIM : 0x00F87171, 0); }
 }

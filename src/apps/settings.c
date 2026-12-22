@@ -56,12 +56,12 @@ static char g_desk[40];                           /* SOMA_184: fuente del escrit
 static int g_drag;
 static char g_msg[96] = "Los cambios se aplican al momento y se guardan en /etc/ui.conf";
 static const int SCALES[4] = { 90, 100, 110, 120 };
-static const char *const SCALE_NAME[4] = { "Pequena", "Normal", "Grande", "Muy grande" };
+static const char *const SCALE_NAME[4] = { "Peque\303\261a", "Normal", "Grande", "Muy grande" };
 /* SOMA_225_AJUSTES: pagina Pantalla (resolucion de trabajo y velocidad del puntero) */
 static int g_res;                                  /* 0 nativa, 1 = 5/6, 2 = 2/3, 3 = 1/2 de la pantalla, 4 = 1920x1080 (SOMA_432_PANTALLA) */
 static int g_speed = 100;                          /* % */
 static const int SPEEDS[6] = { 50, 75, 100, 140, 180, 240 };
-static const char *const SPEED_NAME[6] = { "Muy lenta", "Lenta", "Normal", "Rapida", "Muy rapida", "Maxima" };
+static const char *const SPEED_NAME[6] = { "Muy lenta", "Lenta", "Normal", "R\303\241pida", "Muy r\303\241pida", "Maxima" };
 static int g_icon_tab;                             /* pagina Iconos: 0 del sistema, 1 de las aplicaciones */
 static uint32_t st_ver = 1, st_anima;                     /* SOMA_559_AJUSTES_QUIETOS: la version de la ventana */
 void gui_request_resolution(uint32_t w, uint32_t h);   /* gui.c: se aplica en el bucle del escritorio */
@@ -356,7 +356,7 @@ static void ia_load(void)
 }
 static int ia_fields_to(int report)                    /* 1 = todo valido */
 {
-    static const char *const bad[4] = { "El servidor no es valido (ejemplos: 192.168.1.200:8087, https://api.openai.com)", "El nombre del modelo no es valido", "La clave no es valida", "La clave del lanzador no es valida" };
+    static const char *const bad[4] = { "El servidor no es valido (ejemplos: 192.168.1.200:8087, https://api.openai.com)", "El nombre del modelo no es v\303\241lido", "La clave no es v\303\241lida", "La clave del lanzador no es v\303\241lida" };
     for (int k = 0; k < 4; k++) if (llm_conf_set(&g_ia, g_ia.prov, IA_FIELD[k], g_ia_f[k]) != 0) { if (report) { g_ia_msg[0] = 0; s_cat(g_ia_msg, bad[k], sizeof g_ia_msg); g_ia_msg_ok = 0; } return 0; }
     return 1;
 }
@@ -376,7 +376,7 @@ static void ia_sin_servidor(int con_lista)
         int n = llm_launcher_models(g_ia_models, sizeof g_ia_models);
         if (n > 0) {
             g_ia_nmodels = n; g_ia_first = 0; g_ia_listmode = 1;
-            s_cat(g_ia_msg, "El servidor de IA esta apagado. Pulsa el modelo que quieres arrancar en el (cargarlo tarda un poco).", sizeof g_ia_msg);
+            s_cat(g_ia_msg, "El servidor de IA est\303\241 apagado. Pulsa el modelo que quieres arrancar en el (cargarlo tarda un poco).", sizeof g_ia_msg);
             g_ia_msg_ok = -1;
             return;
         }
@@ -423,7 +423,7 @@ static void ia_worker(void *arg)                       /* la red va en su hilo: 
         int ok = llm_chat("Responde unicamente con estas tres palabras: SOMA TEST OK", reply, sizeof reply, 60000);
         g_ia_msg[0] = 0;
         if (ok) { s_cat(g_ia_msg, "Funciona (", sizeof g_ia_msg); s_num(g_ia_msg, sizeof g_ia_msg, (int)(timer_get_uptime_ms() - t0)); s_cat(g_ia_msg, " ms). El modelo responde: ", sizeof g_ia_msg); s_cat(g_ia_msg, reply, sizeof g_ia_msg); }
-        else { s_cat(g_ia_msg, "No funciona. ", sizeof g_ia_msg); s_cat(g_ia_msg, llm_last_error, sizeof g_ia_msg); if (g_ia.prov == LLM_LOCAL) s_cat(g_ia_msg, ". Si esta apagado: Arrancar servidor.", sizeof g_ia_msg); }   /* SOMA_329: el motor local explica que falta en llm_last_error */
+        else { s_cat(g_ia_msg, "No funciona. ", sizeof g_ia_msg); s_cat(g_ia_msg, llm_last_error, sizeof g_ia_msg); if (g_ia.prov == LLM_LOCAL) s_cat(g_ia_msg, ". Si est\303\241 apagado: Arrancar servidor.", sizeof g_ia_msg); }   /* SOMA_329: el motor local explica que falta en llm_last_error */
         if (!ok && g_ia.prov == LLM_LOCAL) {                                     /* SOMA_410_IA_EQUIPO: el motivo de verdad */
             static char d[400]; int k = llm_diagnostico(d, sizeof d);
             if (k != LLM_D_LISTO) { g_ia_msg[0] = 0; s_cat(g_ia_msg, "No funciona. ", sizeof g_ia_msg); s_cat(g_ia_msg, d, sizeof g_ia_msg); }
@@ -434,10 +434,10 @@ static void ia_worker(void *arg)                       /* la red va en su hilo: 
         int n = llm_list_models(g_ia_models, sizeof g_ia_models);
         g_ia_nmodels = n > 0 ? n : 0; g_ia_first = 0; g_ia_msg[0] = 0;
         if (n < 0 && g_ia.prov == LLM_LOCAL) { ia_sin_servidor(1); g_ia_busy = 0; g_ia_ver++; thread_exit(); }   /* SOMA_410_IA_EQUIPO */
-        if (n < 0 && g_ia.prov == LLM_LOCAL) { s_cat(g_ia_msg, "El servidor no responde. Si esta apagado, pulsa Arrancar servidor.", sizeof g_ia_msg); g_ia_msg_ok = 0; }
+        if (n < 0 && g_ia.prov == LLM_LOCAL) { s_cat(g_ia_msg, "El servidor no responde. Si est\303\241 apagado, pulsa Arrancar servidor.", sizeof g_ia_msg); g_ia_msg_ok = 0; }
         else if (n < 0) { s_cat(g_ia_msg, "No se pudo pedir la lista. ", sizeof g_ia_msg); s_cat(g_ia_msg, llm_last_error, sizeof g_ia_msg); g_ia_msg_ok = 0; }
-        else if (!n) { s_cat(g_ia_msg, "El servidor no devolvio ningun modelo: escribe el nombre a mano.", sizeof g_ia_msg); g_ia_msg_ok = 0; }
-        else { s_num(g_ia_msg, sizeof g_ia_msg, n); s_cat(g_ia_msg, " modelos. Pulsa uno para elegirlo y despues Guardar y probar.", sizeof g_ia_msg); g_ia_msg_ok = -1; }
+        else if (!n) { s_cat(g_ia_msg, "El servidor no devolvi\303\263 ning\303\272n modelo: escribe el nombre a mano.", sizeof g_ia_msg); g_ia_msg_ok = 0; }
+        else { s_num(g_ia_msg, sizeof g_ia_msg, n); s_cat(g_ia_msg, " modelos. Pulsa uno para elegirlo y despu\303\251s Guardar y probar.", sizeof g_ia_msg); g_ia_msg_ok = -1; }
     }
     g_ia_busy = 0; g_ia_ver++;
     thread_exit();
@@ -486,14 +486,14 @@ static void render_redes(const struct sl *L)
 {
     char b[140];
     tx(L->cx, L->y + 18, 30, "Redes", 20, KC_TXT, 1);
-    tx(L->cx, L->y + 46, 22, "Cable, movil por USB y WiFi. Se usa la primera con enlace (cable > movil > WiFi).", 12, KC_DIM, 0);
+    tx(L->cx, L->y + 46, 22, "Cable, m\303\263vil por USB y WiFi. Se usa la primera con enlace (cable > m\303\263vil > WiFi).", 12, KC_DIM, 0);
     /* tarjeta 1: conexiones */
     int y1 = L->y + 84, h1 = 128;
     card(L->cx, y1, L->cw, h1);
     tx(L->cx + 20, y1 + 10, 22, "Conexiones", 14, KC_TXT, 1);
     const struct netif_ops *act = netif_active();
     static const char *const names[3] = { "eth0", "usb0", "wlan0" };
-    static const char *const label[3] = { "Cable", "Movil por USB", "WiFi" };
+    static const char *const label[3] = { "Cable", "M\303\263vil por USB", "WiFi" };
     for (int k = 0; k < 3; k++) {
         int ry = y1 + 36 + k * 22, link = 0, found = 0, up = 0;
         const struct netif_ops *o = 0;
@@ -506,7 +506,7 @@ static void render_redes(const struct sl *L)
         else if (k == 0 && !up) s_cat(b, "no detectado", sizeof b);
         else if (active) s_cat(b, "en uso", sizeof b);
         else if (link) s_cat(b, "con enlace (en reserva)", sizeof b);
-        else s_cat(b, k == 0 ? "sin cable" : k == 1 ? "sin movil (activa compartir conexion por USB)" : "sin conectar", sizeof b);
+        else s_cat(b, k == 0 ? "sin cable" : k == 1 ? "sin m\303\263vil (activa compartir conexi\303\263n por USB)" : "sin conectar", sizeof b);
         tx(L->cx + 170, ry, 22, b, 12, active ? 0x0022C55E : KC_DIM, 0);
     }
     b[0] = 0; s_cat(b, "IP ", sizeof b); { char ip[20]; ip_str(ip, sizeof ip, net_ip); s_cat(b, ip, sizeof b); }
@@ -588,7 +588,7 @@ static void render_redes(const struct sl *L)
             fb_fill_rounded_rect(g_pw_x, g_pw_y, g_pw_w, 30, 8, 0x00090D15);
             fb_stroke_rrect_aa(g_pw_x, g_pw_y, g_pw_w, 30, 8, g_pw_focus ? (0xFF000000u | KC_ACC) : 0xFF263142u);
             char shown[70]; int k = 0;
-            if (!g_pw_len) { s_cpy(shown, "Contrasena de la red", sizeof shown); }
+            if (!g_pw_len) { s_cpy(shown, "Contrase\303\261a de la red", sizeof shown); }
             else { for (int i = 0; i < g_pw_len && k < 64; i++) shown[k++] = g_pw_show ? g_pw[i] : '*'; shown[k] = 0; }
             if (g_pw_focus && g_pw_len) { shown[k] = '_'; shown[k + 1] = 0; }
             fb_set_clip(g_pw_x + 8, g_pw_y, g_pw_w - 50, 30);
@@ -598,7 +598,7 @@ static void render_redes(const struct sl *L)
             tx(g_eye_x, g_pw_y, 30, g_pw_show ? "ocultar" : "ver", 10, KC_ACC, 0);
         } else {
             g_eye_x = -1;
-            tx(x0, g_pw_y, 30, g_rows[si].sec == SEC_OPEN ? "Red abierta (sin contrasena)" : "Red guardada: se usara la contrasena guardada", 12, KC_DIM, 0);
+            tx(x0, g_pw_y, 30, g_rows[si].sec == SEC_OPEN ? "Red abierta (sin contrase\303\261a)" : "Red guardada: se usar\303\241 la contrase\303\261a guardada", 12, KC_DIM, 0);
         }
         g_conn_x = L->cx + L->cw - 20 - 120;
         g_forget_x = g_rows[si].saved ? g_conn_x - 112 : -1;
@@ -619,7 +619,7 @@ static int click_redes(const struct sl *L, int32_t mx, int32_t my)
     if (my >= g_btn_y && my < g_btn_y + 30) {
         if (mx >= g_scan_x && mx < g_scan_x + 130) {
             int r = iwl_wifi_request_scan();
-            s_cpy(g_nmsg, r == 0 ? "" : r == -2 ? "Desconecta primero para buscar otras redes" : "La WiFi no esta lista", sizeof g_nmsg);
+            s_cpy(g_nmsg, r == 0 ? "" : r == -2 ? "Desconecta primero para buscar otras redes" : "La WiFi no est\303\241 lista", sizeof g_nmsg);
             return 0;
         }
         if (g_disc_x >= 0 && mx >= g_disc_x && mx < g_disc_x + 120) { iwl_wifi_request_disconnect(); s_cpy(g_nmsg, "Desconectando...", sizeof g_nmsg); return 0; }
@@ -639,7 +639,7 @@ static int click_redes(const struct sl *L, int32_t mx, int32_t my)
         if (mx >= g_conn_x && mx < g_conn_x + 120) {
             g_pw[g_pw_len] = 0;
             int r = iwl_wifi_request_connect(g_sel, g_pw_len ? g_pw : 0, 1);
-            s_cpy(g_nmsg, r ? "Espera: ya hay una conexion en curso" : "", sizeof g_nmsg);
+            s_cpy(g_nmsg, r ? "Espera: ya hay una conexi\303\263n en curso" : "", sizeof g_nmsg);
             if (!r) { for (int i = 0; i < 65; i++) g_pw[i] = 0; g_pw_len = 0; g_pw_focus = 0; }
             return 0;
         }
@@ -758,7 +758,7 @@ static int click_ia(const struct sl *L, int32_t mx, int32_t my)
         int p = seg_index(L, mx, 5);
         if (p != g_ia.prov) { (void)ia_fields_to(0); g_ia.prov = p; ia_fields_from(); g_ia_nmodels = 0; g_ia_listmode = 0; g_ia_show = 0;
             g_ia_msg[0] = 0; s_cat(g_ia_msg, p == LLM_LOCAL ? "Servidor de tu equipo o de tu red local (llama.cpp, Ollama, LM Studio...). Pulsa Guardar y probar."
-                                         : p == LLM_SOMA ? "El modelo corre aqui, sin servidor ni red (modelos pequenos, p. ej. LFM2.5 350M). Copia el .gguf en la carpeta MODELOS del pendrive."
+                                         : p == LLM_SOMA ? "El modelo corre aqu\303\255, sin servidor ni red (modelos peque\303\261os, p. ej. LFM2.5 350M). Copia el .gguf en la carpeta MODELOS del pendrive."
                                          : "Hace falta la clave de la API de ese proveedor. Lo que preguntes viajara a sus servidores.", sizeof g_ia_msg); g_ia_msg_ok = -1; }
         return 1;
     }
@@ -957,14 +957,14 @@ static void render_pantalla(const struct sl *L)
 {
     if (g_barra_pend >= 0 && g_barra_pend == !gui_barra_arriba()) g_barra_pend = -1;
     char b[140];
-    tx(L->cx, L->y + 18, 30, "Pantalla y raton", 20, KC_TXT, 1);
-    tx(L->cx, L->y + 46, 22, "Resolucion de trabajo y velocidad del puntero. Se aplican al momento y se guardan.", 12, KC_DIM, 0);
+    tx(L->cx, L->y + 18, 30, "Pantalla y rat\303\263n", 20, KC_TXT, 1);
+    tx(L->cx, L->y + 46, 22, "Resoluci\303\263n de trabajo y velocidad del puntero. Se aplican al momento y se guardan.", 12, KC_DIM, 0);
     struct pant_lay P; pant_lay(L, &P);
     int y1 = P.y1, h1 = P.h1;
     card(L->cx, y1, L->cw, h1);
-    tx(L->cx + 20, y1 + 14, 22, "Resolucion", 14, KC_TXT, 1);
+    tx(L->cx + 20, y1 + 14, 22, "Resoluci\303\263n", 14, KC_TXT, 1);
     b[0] = 0; s_cat(b, "Pantalla: ", sizeof b); s_num(b, sizeof b, (int)fb_hw_width()); s_cat(b, " x ", sizeof b); s_num(b, sizeof b, (int)fb_hw_height());
-    s_cat(b, ". Menos resolucion = todo mas grande y menos trabajo para el procesador.", sizeof b);
+    s_cat(b, ". Menos resoluci\303\263n = todo m\303\241s grande y menos trabajo para el procesador.", sizeof b);
     tx(L->cx + 20, y1 + 34, 18, b, 11, KC_DIM, 0);
     int ks[5], n = res_opts(ks); char lab[5][24]; const char *lp[5];   /* SOMA_432_PANTALLA */
     for (int i = 0; i < n; i++) { uint32_t w, h; res_of(ks[i], &w, &h); lab[i][0] = 0; s_num(lab[i], 24, (int)w); s_cat(lab[i], "x", 24); s_num(lab[i], 24, (int)h); lp[i] = lab[i]; }
@@ -976,7 +976,7 @@ static void render_pantalla(const struct sl *L)
     int y2 = P.y2, h2 = P.h2;
     card(L->cx, y2, L->cw, h2);
     tx(L->cx + 20, y2 + 14, 22, "Velocidad del puntero", 14, KC_TXT, 1);
-    tx(L->cx + 20, y2 + 34, 18, "Raton, trackpad y raton USB. Los movimientos lentos se conservan (no se pierden fracciones).", 11, KC_DIM, 0);
+    tx(L->cx + 20, y2 + 34, 18, "Rat\303\263n, trackpad y rat\303\263n USB. Los movimientos lentos se conservan (no se pierden fracciones).", 11, KC_DIM, 0);
     int si = 2; for (int k = 0; k < 6; k++) if (SPEEDS[k] == g_speed) si = k;
     seg(L->cx + 20, P.seg2_y, L->seg_w, 6, si, SPEED_NAME);
     b[0] = 0; s_num(b, sizeof b, g_speed); s_cat(b, " % de la velocidad normal", sizeof b);
@@ -999,28 +999,28 @@ static int click_pantalla(const struct sl *L, int32_t mx, int32_t my)
     if (mx < L->cx + 20 || mx >= L->cx + 20 + L->seg_w) return 0;
     if (my >= P.seg1_y && my < P.seg1_y + 32) {
         int ks[5], n = res_opts(ks), k = ks[seg_index(L, mx, n)];   /* SOMA_432_PANTALLA */
-        if (k != g_res) { g_res = k; res_apply(); save(); g_msg[0] = 0; s_cat(g_msg, "Resolucion cambiada", sizeof g_msg); }
+        if (k != g_res) { g_res = k; res_apply(); save(); g_msg[0] = 0; s_cat(g_msg, "Resoluci\303\263n cambiada", sizeof g_msg); }
         return 1;
     }
     if (my >= P.seg2_y && my < P.seg2_y + 32) { g_speed = mouse_set_speed(SPEEDS[seg_index(L, mx, 6)]); save(); return 1; }
     if (my >= P.seg3_y && my < P.seg3_y + 32) { g_barra_pend = seg_index(L, mx, 2); gui_barra_pon(g_barra_pend == 0); return 1; }   /* SOMA_489_HZ_UNICO */
     return 0;
 }
-static const char *const SI_NAMES[SI_COUNT] = { "", "Grabar", "Detener", "Reproducir", "Pausa", "Microfono", "Mic. apagado", "Camara",
-    "Cam. apagada", "Video", "Guardar", "Nuevo", "Papelera", "Nivel", "Pantalla", "Altavoz", "Pantalla y audio", "Temporizador",
-    "Escala", "Indicador", "Carpeta", "Anterior", "Siguiente", "Automatico", "Apagar", "Menos", "Mas", "Imagen", "Onda", "Aceptar",
+static const char *const SI_NAMES[SI_COUNT] = { "", "Grabar", "Detener", "Reproducir", "Pausa", "Micr\303\263fono", "Mic. apagado", "C\303\241mara",
+    "Cam. apagada", "V\303\255deo", "Guardar", "Nuevo", "Papelera", "Nivel", "Pantalla", "Altavoz", "Pantalla y audio", "Temporizador",
+    "Escala", "Indicador", "Carpeta", "Anterior", "Siguiente", "Autom\303\241tico", "Apagar", "Menos", "Mas", "Imagen", "Onda", "Aceptar",
     "Disparador", "Reiniciar",
-    "Musica", "Pelicula", "Retroceder", "Avanzar", "Pista anterior", "Pista siguiente", "Lista", "Codigo", "Deshacer", "Rehacer",
-    "Buscar", "Reemplazar", "Ir a la linea", "Comentario", "Documento", "Codigo fuente", "Disco", "Editar", "Cuadricula", "Copiar",
+    "M\303\272sica", "Pelicula", "Retroceder", "Avanzar", "Pista anterior", "Pista siguiente", "Lista", "C\303\263digo", "Deshacer", "Rehacer",
+    "Buscar", "Reemplazar", "Ir a la l\303\255nea", "Comentario", "Documento", "C\303\263digo fuente", "Disco", "Editar", "Cuadricula", "Copiar",
     "Cerrar", "Sin sonido", "Repetir", "Terminal" };   /* SOMA_240_ICONOS */
-static const char *const VI_NAMES[VICON_COUNT] = { "Agente", "Agentes", "Terminal", "Navegador", "Archivos", "Imagenes", "Notas", "Paint",
-    "Maquetacion", "Memoria" };
+static const char *const VI_NAMES[VICON_COUNT] = { "Agente", "Agentes", "Terminal", "Navegador", "Archivos", "Im\303\241genes", "Notas", "Paint",
+    "Maquetaci\303\263n", "Memoria" };
 static int icon_tabs_y(const struct sl *L) { return L->y + 76; }   /* pestanas "Del sistema" / "De las aplicaciones" */
 static void render_iconos(const struct sl *L)
 {
     char b[96];
     tx(L->cx, L->y + 18, 30, "Iconos del sistema", 20, KC_TXT, 1);
-    tx(L->cx, L->y + 46, 22, "Vectoriales: se dibujan a cualquier tamano. Las aplicaciones los usan con su nombre.", 12, KC_DIM, 0);
+    tx(L->cx, L->y + 46, 22, "Vectoriales: se dibujan a cualquier tama\303\261o. Las aplicaciones los usan con su nombre.", 12, KC_DIM, 0);
     static const char *const tabs[2] = { "Del sistema", "De las aplicaciones" };
     seg(L->cx, icon_tabs_y(L), L->cw, 2, g_icon_tab, tabs);
     int n = g_icon_tab ? VICON_COUNT : SI_COUNT - 1;
@@ -1098,13 +1098,13 @@ static void render_sistema(const struct sl *L)
     char v[96];
     hw_load();
     tx(L->cx, L->y + 18, 30, "Sistema", 20, KC_TXT, 1);
-    tx(L->cx, L->y + 46, 22, "Version de SOMA y equipo en el que funciona. El detalle esta en el Monitor del sistema.", 12, KC_DIM, 0);
+    tx(L->cx, L->y + 46, 22, "Versi\303\263n de SOMA y equipo en el que funciona. El detalle est\303\241 en el Monitor del sistema.", 12, KC_DIM, 0);
     struct sis_lay S; sis_lay(L, &S);
     int y1 = S.y1, h1 = S.h1;
     card(L->cx, y1, L->cw, h1);
     tx(L->cx + 20, y1 + 12, 24, "SOMA", 14, KC_TXT, 1);
     int kx = L->cx + 20, kw = L->cw - 40, ky = y1 + 44;
-    kvrow(kx, ky, kw, "Version", "0.3 pre-beta"); ky += 30;
+    kvrow(kx, ky, kw, "Versi\303\263n", "0.3 pre-beta"); ky += 30;
     v[0] = 0; s_cat(v, g_hcpu.arch[0] ? g_hcpu.arch : "-", sizeof v); s_cat(v, "  (compilado el " __DATE__ ")", sizeof v); kvrow(kx, ky, kw, "Arquitectura", v); ky += 30;
     { uint64_t sec = timer_get_uptime_ms() / 1000; v[0] = 0; s_num(v, sizeof v, (int)(sec / 3600)); s_cat(v, " h ", sizeof v); s_num(v, sizeof v, (int)(sec / 60 % 60)); s_cat(v, " min", sizeof v); kvrow(kx, ky, kw, "Encendido", v); ky += 30; }
     { int p = vfs_big_persist(); kvrow(kx, ky, kw, "Almacenamiento", p > 0 ? "En disco (se conserva al apagar)" : p == 0 ? "En disco (archivos grandes en memoria)" : "Solo en memoria"); }
@@ -1114,7 +1114,7 @@ static void render_sistema(const struct sl *L)
     ky = y2 + 44;
     kvrow(kx, ky, kw, "Modelo", g_hbrd.model[0] ? g_hbrd.model : "-"); ky += 30;
     kvrow(kx, ky, kw, "Procesador", g_hcpu.brand[0] ? g_hcpu.brand : "-"); ky += 30;
-    kvrow(kx, ky, kw, "Graficos", g_hgpu.name[0] ? g_hgpu.name : "-"); ky += 30;
+    kvrow(kx, ky, kw, "Gr\303\241ficos", g_hgpu.name[0] ? g_hgpu.name : "-"); ky += 30;
     v[0] = 0; s_num(v, sizeof v, (int)g_hbrd.ram_mb); s_cat(v, " MiB", sizeof v); kvrow(kx, ky, kw, "Memoria", v); ky += 30;
     v[0] = 0; s_num(v, sizeof v, (int)fb_hw_width()); s_cat(v, " x ", sizeof v); s_num(v, sizeof v, (int)fb_hw_height());
     if (fb_scaled()) { s_cat(v, "  (trabajo ", sizeof v); s_num(v, sizeof v, (int)fb_get_width()); s_cat(v, " x ", sizeof v); s_num(v, sizeof v, (int)fb_get_height()); s_cat(v, ")", sizeof v); }
@@ -1129,7 +1129,7 @@ static void render_sistema(const struct sl *L)
         if (bootdiag_in_boot()) kvrow(kx, ky, kw, "Este arranque", "en curso");
         else { uint32_t ms = bootdiag_boot_ms(); v[0] = 0; s_cat(v, "completo en ", sizeof v); s_num(v, sizeof v, (int)(ms / 1000)); s_cat(v, ",", sizeof v); s_num(v, sizeof v, (int)(ms % 1000 / 100)); s_cat(v, " s", sizeof v); kvrow(kx, ky, kw, "Este arranque", v); }
         ky += 30;
-        { const char *pf = bootdiag_prev_failure(); kvrow(kx, ky, kw, "Arranque anterior", pf[0] ? pf : "termino bien"); ky += 30; }
+        { const char *pf = bootdiag_prev_failure(); kvrow(kx, ky, kw, "Arranque anterior", pf[0] ? pf : "termin\303\263 bien"); ky += 30; }
         {
             const struct usbdisk_info *u = usbdisk_info();
             v[0] = 0;
@@ -1176,7 +1176,7 @@ static int click_sistema(const struct sl *L, int32_t mx, int32_t my)
     g_res = 0; res_apply(); g_speed = mouse_set_speed(100);
     gui_desktop_layout_reset();
     save();
-    g_msg[0] = 0; s_cat(g_msg, "Todo restablecido: apariencia, fuentes, pantalla, raton y escritorio", sizeof g_msg);
+    g_msg[0] = 0; s_cat(g_msg, "Todo restablecido: apariencia, fuentes, pantalla, rat\303\263n y escritorio", sizeof g_msg);
     return 1;
 }
 static int32_t her_sin1024(int a)                         /* seno * 1024, a en 1/1024 de vuelta (aproximacion de Bhaskara) */
@@ -1209,7 +1209,7 @@ static void render_acerca(const struct sl *L)
     int lx = L->cx + 70;
     about_logo(L->cx + 34, L->y + 52, 32);
     tx(lx + 20, L->y + 22, 34, "SOMA", 26, KC_TXT, 1);
-    tx(lx + 20, L->y + 58, 22, "Sistema operativo para agentes de IA  -  version 0.3 pre-beta", 12, KC_DIM, 0);
+    tx(lx + 20, L->y + 58, 22, "Sistema operativo para agentes de IA  -  versi\303\263n 0.3 pre-beta", 12, KC_DIM, 0);
     int y1 = L->y + 100, h1 = 4 * 30 + 78;
     card(L->cx, y1, L->cw, h1);
     tx(L->cx + 20, y1 + 12, 22, "Dise\xC3\xB1o y desarrollo", 11, KC_ACC, 1);
@@ -1227,7 +1227,7 @@ static void render_acerca(const struct sl *L)
     {
         card(L->cx, y3, L->cw, h3);
         tx(L->cx + 20, y3 + 12, 22, "Componentes de terceros", 13, KC_TXT, 1);
-        tx_wrap(L->cx + 20, y3 + 38, L->cw - 40, "uACPI (MIT), whisper.cpp y ggml (MIT, voz a texto), voces de Piper (las instala el usuario; cada voz tiene su licencia), fuentes DejaVu (licencia libre Bitstream Vera) y Liberation Sans (SIL OFL 1.1), firmware WiFi de Intel (licencia de redistribucion de Intel). SOMA Orbital y SOMA Tecnica son propias (MIT).", 11, KC_DIM, 18);
+        tx_wrap(L->cx + 20, y3 + 38, L->cw - 40, "uACPI (MIT), whisper.cpp y ggml (MIT, voz a texto), voces de Piper (las instala el usuario; cada voz tiene su licencia), fuentes DejaVu (licencia libre Bitstream Vera) y Liberation Sans (SIL OFL 1.1), firmware WiFi de Intel (licencia de redistribuci\303\263n de Intel). SOMA Orbital y SOMA Tecnica son propias (MIT).", 11, KC_DIM, 18);
     }
 }
 static void render_apariencia(const struct sl *L)
@@ -1235,7 +1235,7 @@ static void render_apariencia(const struct sl *L)
     char b[96];
     /* cabecera */
     tx(L->cx, L->y + 18, 30, "Apariencia", 20, KC_TXT, 1);
-    tx(L->cx, L->y + 46, 22, "Transparencia de las ventanas (las fuentes estan en la pagina Fuentes)", 12, KC_DIM, 0);
+    tx(L->cx, L->y + 46, 22, "Transparencia de las ventanas (las fuentes est\303\241n en la p\303\241gina Fuentes)", 12, KC_DIM, 0);
 
     /* tarjeta 1: transparencia */
     card(L->cx, L->c1_y, L->cw, L->c1_h);
@@ -1754,20 +1754,20 @@ static void render_lcm(const struct sl *L)
 {
     char b[200]; struct lcml A; lcm_lay(L, &A);
     tx(L->cx, L->y + 18, 30, "LCM: SOMA entiende lo que le pides", 20, KC_TXT, 1);
-    tx(L->cx, L->y + 46, 22, "Un modelo pequeno, dentro del nucleo, convierte tus frases en ordenes. Lo que no entiende va al modelo de lenguaje.", 12, KC_DIM, 0);
+    tx(L->cx, L->y + 46, 22, "Un modelo peque\303\261o, dentro del n\303\272cleo, convierte tus frases en \303\263rdenes. Lo que no entiende va al modelo de lenguaje.", 12, KC_DIM, 0);
     card(L->cx, A.c1_y, L->cw, A.c1_h);
     b[0] = 0; s_cat(b, "Traductor", sizeof b);
     tx(L->cx + 20, A.c1_y + 14, 22, b, 14, KC_TXT, 1);
     b[0] = 0;
-    if (!lcm_cfg_get(3)) s_cat(b, "El modelo no es valido: esta desactivado.", sizeof b);
-    else { s_num(b, sizeof b, lcm_cfg_get(5)); s_cat(b, " ordenes que sabe hacer. Si se apaga, todo va como antes (mayordomo y LLM).", sizeof b); }
+    if (!lcm_cfg_get(3)) s_cat(b, "El modelo no es v\303\241lido: est\303\241 desactivado.", sizeof b);
+    else { s_num(b, sizeof b, lcm_cfg_get(5)); s_cat(b, " \303\263rdenes que sabe hacer. Si se apaga, todo va como antes (mayordomo y LLM).", sizeof b); }
     tx(L->cx + 20, A.c1_y + 32, 18, b, 11, KC_DIM, 0);
     static const char *const onoff[2] = { "Apagado", "Encendido" };
     seg(L->cx + 20, A.s1_y, L->seg_w, 2, lcm_cfg_get(0) ? 1 : 0, onoff);
     tx(L->cx + 20, A.s2_y - 28, 22, "Respuestas: naturales para la voz (una frase) o tecnicas (la orden y su salida)", 12, KC_TXT, 0);
     static const char *const voz[2] = { "Tecnicas", "Naturales (voz)" };
     seg(L->cx + 20, A.s2_y, L->seg_w, 2, lcm_cfg_get(1) ? 1 : 0, voz);
-    tx(L->cx + 20, A.s4_y - 28, 22, "Letra de las respuestas de SOMA (se desplazan con el raton o la rueda)", 12, KC_TXT, 0);   /* SOMA_259_ORBE */
+    tx(L->cx + 20, A.s4_y - 28, 22, "Letra de las respuestas de SOMA (se desplazan con el rat\303\263n o la rueda)", 12, KC_TXT, 0);   /* SOMA_259_ORBE */
     static const char *const letra[3] = { "Compacta", "Mediana", "Grande" };
     seg(L->cx + 20, A.s4_y, L->seg_w, 3, lcm_cfg_get(6), letra);
     tx(L->cx + 20, A.s5_y - 28, 22, "Antes de usar el modelo de IA, avisar de lo que va a hacer y de cuanto suele tardar", 12, KC_TXT, 0);   /* SOMA_266_AVISO */
@@ -1775,14 +1775,14 @@ static void render_lcm(const struct sl *L)
     seg(L->cx + 20, A.s5_y, L->seg_w, 2, lcm_cfg_get(7) ? 1 : 0, aviso);
     card(L->cx, A.c2_y, L->cw, A.c2_h);
     tx(L->cx + 20, A.c2_y + 14, 22, "Seguridad", 14, KC_TXT, 1);
-    tx(L->cx + 20, A.c2_y + 34, 18, "Cuanto mas alta, menos veces actua solo y menos se equivoca. Lo que borra, mueve o apaga siempre pregunta.", 11, KC_DIM, 0);
+    tx(L->cx + 20, A.c2_y + 34, 18, "Cuanto m\303\241s alta, menos veces act\303\272a solo y menos se equivoca. Lo que borra, mueve o apaga siempre pregunta.", 11, KC_DIM, 0);
     static const char *const um[4] = { "60 %", "70 % (normal)", "80 %", "90 %" };
     int u = lcm_cfg_get(2), su = 1; for (int k = 0; k < 4; k++) if (u == LCM_UMB[k]) su = k;
     seg(L->cx + 20, A.s3_y, L->seg_w, 4, su, um);
     card(L->cx, A.c3_y, L->cw, A.c3_h);
     tx(L->cx + 20, A.c3_y + 14, 22, "Probar una frase (no se ejecuta nada)", 14, KC_TXT, 1);
     fb_fill_rounded_rect(L->cx + 20, A.f_y, L->cw - 40, 32, 8, g_lcm_focus ? 0x00222E44 : 0x000C1119);
-    b[0] = 0; s_cat(b, g_lcm_f[0] ? g_lcm_f : (g_lcm_focus ? "" : "Pulsa aqui y escribe, p. ej.: borra el archivo notas.txt"), sizeof b);
+    b[0] = 0; s_cat(b, g_lcm_f[0] ? g_lcm_f : (g_lcm_focus ? "" : "Pulsa aqu\303\255 y escribe, p. ej.: borra el archivo notas.txt"), sizeof b);
     if (g_lcm_focus) s_cat(b, "_", sizeof b);
     tx(L->cx + 30, A.f_y + 2, 28, b, 12, g_lcm_f[0] || g_lcm_focus ? KC_TXT : KC_DIM, 0);
     lcm_wrap2(L->cx + 20, A.f_y + 44, L->cw - 40, g_lcm_res[0] ? g_lcm_res : "Pulsa Intro para ver que haria.", g_lcm_res[0] ? KC_TXT : KC_DIM);
@@ -1796,7 +1796,7 @@ static void render_lcm(const struct sl *L)
     card(L->cx, A.c5_y, L->cw, A.c5_h);
     tx(L->cx + 20, A.c5_y + 14, 22, "Desde que se encendio el equipo", 14, KC_TXT, 1);
     uint32_t st[6] = { 0 }; lcm_estadistica(st, 6);
-    b[0] = 0; s_num(b, sizeof b, (int)st[0]); s_cat(b, " ordenes, ", sizeof b); s_num(b, sizeof b, (int)st[5]); s_cat(b, " de charla, ", sizeof b);
+    b[0] = 0; s_num(b, sizeof b, (int)st[0]); s_cat(b, " \303\263rdenes, ", sizeof b); s_num(b, sizeof b, (int)st[5]); s_cat(b, " de charla, ", sizeof b);
     s_num(b, sizeof b, (int)(st[1] + st[2])); s_cat(b, " al LLM, ", sizeof b); s_num(b, sizeof b, (int)st[3]); s_cat(b, " confirmadas, ", sizeof b);
     s_num(b, sizeof b, (int)st[4]); s_cat(b, " canceladas", sizeof b);
     tx(L->cx + 20, A.c5_y + 40, 22, b, 12, KC_DIM, 0);
@@ -1810,7 +1810,7 @@ static void render_lcm(const struct sl *L)
             s_cat(b, nom[k], sizeof b); s_cat(b, " ", sizeof b);
             if (sg < 120) { s_num(b, sizeof b, sg); s_cat(b, " s", sizeof b); } else { s_num(b, sizeof b, (sg + 30) / 60); s_cat(b, " min", sizeof b); }
         }
-        if (!hay) s_cat(b, "aun no hay medidas (se apuntan solas cada vez que se usa el modelo)", sizeof b);
+        if (!hay) s_cat(b, "a\303\272n no hay medidas (se apuntan solas cada vez que se usa el modelo)", sizeof b);
         tx(L->cx + 20, A.c5_y + 62, 22, b, 12, KC_DIM, 0);
     }
 }
@@ -1854,11 +1854,11 @@ static void render_avisos(const struct sl *L)
     tx(L->cx + 20, c + 14, 22, "Avisar de los eventos que van a empezar", 13, KC_TXT, 0);
     seg(L->cx + 20, s1, L->seg_w, 2, cf.avisos ? 1 : 0, onoff);
     static const char *const sn[2] = { "No", "Si" };
-    tx(L->cx + 20, s2 - 28, 22, "Aviso hablado (necesita la voz instalada, en la pagina Voz)", 13, KC_TXT, 0);
+    tx(L->cx + 20, s2 - 28, 22, "Aviso hablado (necesita la voz instalada, en la p\303\241gina Voz)", 13, KC_TXT, 0);
     seg(L->cx + 20, s2, L->seg_w, 2, cf.voz ? 1 : 0, sn);
     tx(L->cx + 20, s3 - 28, 22, "Aviso en pantalla", 13, KC_TXT, 0);
     seg(L->cx + 20, s3, L->seg_w, 2, cf.visual ? 1 : 0, sn);
-    tx(L->cx + 20, s4 - 28, 22, "Con cuanta antelacion (cada evento puede tener la suya)", 13, KC_TXT, 0);
+    tx(L->cx + 20, s4 - 28, 22, "Con cu\303\241nta antelaci\303\263n (cada evento puede tener la suya)", 13, KC_TXT, 0);
     static const char *const an[5] = { "5 min", "10 min", "15 min", "30 min", "1 hora" };
     int sa = 1; for (int k = 0; k < 5; k++) if (cf.antes == AV_ANTES[k]) sa = k;
     seg(L->cx + 20, s4, L->seg_w, 5, sa, an);
@@ -1959,7 +1959,7 @@ static void render_hora(const struct sl *L)
     /* el reloj del equipo */
     card(L->cx, H.c3, L->cw, 150);
     tx(L->cx + 20, H.c3 + 12, 24, "El reloj del equipo guarda", 14, KC_TXT, 1);
-    tx(L->cx + 20, H.c3 + 38, 22, "Linux y macOS lo ponen en UTC; Windows, en hora local. Si el equipo tambien arranca Windows y la hora sale corrida, elige Hora local.", 11, KC_DIM, 0);
+    tx(L->cx + 20, H.c3 + 38, 22, "Linux y macOS lo ponen en UTC; Windows, en hora local. Si el equipo tambi\303\251n arranca Windows y la hora sale corrida, elige Hora local.", 11, KC_DIM, 0);
     static const char *const rl[2] = { "UTC (recomendado)", "Hora local (Windows)" };
     seg(L->cx + 20, H.rel_y, L->seg_w, 2, hora_reloj_local(), rl);
     cbot(H.c3 + 150);
@@ -2124,7 +2124,7 @@ static void bt_icono(int x, int y, const char *tipo, uint32_t c)
         fb_line_aa(cx * 16, (y + 19) * 16, (cx + 5) * 16, (y + 14) * 16, 20, a); fb_line_aa((cx + 5) * 16, (y + 14) * 16, (cx - 5) * 16, (y + 5) * 16, 20, a);
     }
 }
-static const char *bt_tipo_vinc(uint8_t hid) { return hid == 1 ? "teclado" : hid == 2 ? "raton" : hid == 3 ? "teclado y raton" : hid == 4 ? "auriculares" : ""; }   /* SOMA_608: 4 auriculares */
+static const char *bt_tipo_vinc(uint8_t hid) { return hid == 1 ? "teclado" : hid == 2 ? "raton" : hid == 3 ? "teclado y rat\303\263n" : hid == 4 ? "auriculares" : ""; }   /* SOMA_608: 4 auriculares */
 static const char *bt_tipo_bonito(const char *t)                     /* con acentos, para ensenar */
 {
     if (t[0] == 'r' && t[1] == 'a') return "rat\xC3\xB3n";
@@ -2284,7 +2284,7 @@ static int click_bt(const struct sl *L, int32_t mx, int32_t my)
     const struct bt_ui_estado *u = &g_bu;
     g_bt_nota[0] = 0;
     if (u->presente && mx >= g_bt_tg_x && mx < g_bt_tg_x + 44 && my >= g_bt_tg_y && my < g_bt_tg_y + 24) {
-        if (u->ocupado) { s_cpy(g_bt_nota, "Espera a que termine lo que esta haciendo", sizeof g_bt_nota); return 1; }
+        if (u->ocupado) { s_cpy(g_bt_nota, "Espera a que termine lo que est\303\241 haciendo", sizeof g_bt_nota); return 1; }
         (void)bt_ui_pide(u->encendido ? BT_UI_APAGA : BT_UI_ENCIENDE, 0); return 1;
     }
     for (int i = 0; i < g_bt_vn; i++) {

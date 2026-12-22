@@ -45,15 +45,15 @@ static const char *const TAB_NOM[T_N] = { "Monitor", "Explorador", "Buscar", "Ca
 static const char *const TAREA_NOM[9] = { "Repair", "Embed", "Decay", "Ordena", "Describe", "Dedupe", "Reeval", "Split", "Merge" };
 static const char *const TAREA_SUB[9] = { "Estructura", "Vectores", "Olvido", "Clasificar", "S\303\255ntesis", "Fusi\303\263n", "Importancia", "Divisi\303\263n", "Ramas" };
 static const char *const TAREA_DESC[9] = {
-    "Revisa contadores, poda ramas vacias y deshace sustituciones rotas.",
+    "Revisa contadores, poda ramas vac\303\255as y deshace sustituciones rotas.",
     "Calcula los vectores que faltan con el servidor de embeddings.",
     "Archiva lo que la curva del olvido deja por debajo de 0,5.",
     "Coloca en el \303\241rbol hasta 8 hechos sin tema (pregunta al LLM).",
     "Escribe la descripci\303\263n de 2 ramas pendientes (LLM).",
     "Busca dos hechos redundantes del mismo tema y decide si fusionarlos (LLM).",
     "Rescata hechos a punto de olvidarse si merecen la pena (LLM).",
-    "Parte en dos una rama con mas de 12 hechos (LLM).",
-    "Une ramas hoja casi vacias y muy parecidas (LLM)." };
+    "Parte en dos una rama con m\303\241s de 12 hechos (LLM).",
+    "Une ramas hoja casi vac\303\255as y muy parecidas (LLM)." };
 static const uint32_t TAREA_COL[9] = { C_MU, C_CYAN, C_AMBER, C_BLUE, C_PURPLE, C_GREEN, C_AMBER, C_RED, C_CYAN };
 
 /* ---------------------------------------------------------------- estado */
@@ -328,7 +328,7 @@ static void pide(int op, uint32_t a, uint32_t b, const char *s1, const char *s2)
     p.op = op; p.a = a; p.b = b; p.gen = memoria_gui_gen();
     if (s1) scpy(p.s1, s1, sizeof p.s1);
     if (s2) scpy(p.s2, s2, sizeof p.s2);
-    if (!memoria_gui_pide(&p)) aviso("Espera: la memoria est\303\241 terminando otra operacion.", 1);
+    if (!memoria_gui_pide(&p)) aviso("Espera: la memoria est\303\241 terminando otra operaci\303\263n.", 1);
     else { g_msg[0] = 0; cambia(); }
 }
 static void pide_ids(int op, uint32_t a, const uint32_t *ids, uint32_t n)
@@ -336,7 +336,7 @@ static void pide_ids(int op, uint32_t a, const uint32_t *ids, uint32_t n)
     struct mem_pet p; uint8_t *z = (uint8_t *)&p; for (uint32_t i = 0; i < sizeof p; i++) z[i] = 0;
     p.op = op; p.a = a; p.gen = g_ed_gen ? g_ed_gen : memoria_gui_gen();
     for (uint32_t i = 0; i < n && i < 64; i++) p.ids[p.nids++] = ids[i];
-    if (!memoria_gui_pide(&p)) aviso("Espera: la memoria est\303\241 terminando otra operacion.", 1);
+    if (!memoria_gui_pide(&p)) aviso("Espera: la memoria est\303\241 terminando otra operaci\303\263n.", 1);
     else { g_msg[0] = 0; cambia(); }
 }
 
@@ -606,7 +606,7 @@ static void sec_monitor(int x, int y, int w, int h)
     int sy2 = ly + lgh + gap;
     panel(rx, sy2, rw, sh);
     tx(rx + 14, sy2 + 10, 20, "SERVIDOR DE EMBEDDINGS", 12, C_TX, WF_BOLD);
-    { char c[160] = ""; scat(c, v->modelo, sizeof c); scat(c, " en ", sizeof c); scat(c, v->srv ? v->url : "(sin direccion: Ajustes)", sizeof c);
+    { char c[160] = ""; scat(c, v->modelo, sizeof c); scat(c, " en ", sizeof c); scat(c, v->srv ? v->url : "(sin direcci\303\263n: Ajustes)", sizeof c);
       if (v->srv_dim) { scat(c, " \302\267 ", sizeof c); snum(c, sizeof c, (uint32_t)v->srv_dim); scat(c, " dim", sizeof c); }
       txe(rx + 14, sy2 + 32, 18, c, 11, C_MU, WF_MONO, rw - 28);
       c[0] = 0; snum(c, sizeof c, v->emb_ok); scat(c, " vectores calculados \302\267 ", sizeof c); snum(c, sizeof c, v->emb_mal); scat(c, " fallos", sizeof c);
@@ -647,7 +647,7 @@ static void tarjeta_rec(int x, int y, int w, const struct vcel *c)
 static void sec_explorador(int x, int y, int w, int h)
 {
     struct mc *m = memoria_gui_entra();
-    if (!m) { tx(x, y, 30, "La memoria no esta lista.", 13, C_MU, 0); return; }
+    if (!m) { tx(x, y, 30, "La memoria no est\303\241 lista.", 13, C_MU, 0); return; }
     arbol_filas(m);
     lista_rehace(m);
     int lw = w >= 1000 ? 320 : w * 34 / 100; if (lw < 220) lw = 220;
@@ -1134,7 +1134,7 @@ static void guarda_editor(void)
     if (g_ed_id && g_ed_gen != memoria_gui_gen()) { memoria_gui_sale(0); aviso("La memoria cambi\303\263 (borrado o cambio de cartucho): vuelve a abrir el recuerdo.", 1); g_modal = M_NO; g_foco = 0; return; }
     uint32_t id = g_ed_id; int nuevo = !id, cambio = 0;
     if (nuevo) {
-        id = mc_add(m, MC_CELDA, MC_ROL_USUARIO, t, "Anotado a mano en la aplicacion Memoria", g_ed_imp, memoria_gui_ahora(), m->tick, 0, 0);
+        id = mc_add(m, MC_CELDA, MC_ROL_USUARIO, t, "Anotado a mano en la aplicaci\303\263n Memoria", g_ed_imp, memoria_gui_ahora(), m->tick, 0, 0);
         if (!id) { memoria_gui_sale(0); aviso("La memoria est\303\241 llena.", 1); return; }
         cambio = 1;
     } else {
@@ -1227,7 +1227,7 @@ static void accion(const struct hit *z, int mx, int my)
     case A_ED_MUEVE: g_pick = PK_MUEVE_CEL; g_pick_a = g_ed_id; g_modal = M_PICK; break;
     case A_PICK:
         if (g_pick == PK_COPIA_RAMA) { struct mem_pet p; uint8_t *q = (uint8_t *)&p; for (uint32_t i = 0; i < sizeof p; i++) q[i] = 0; p.op = MEMP_COPIA; p.a = (uint32_t)z->a; p.b = g_pick_a; p.gen = g_ed_gen;
-                                       if (!memoria_gui_pide(&p)) aviso("Espera: la memoria est\303\241 terminando otra operacion.", 1); }
+                                       if (!memoria_gui_pide(&p)) aviso("Espera: la memoria est\303\241 terminando otra operaci\303\263n.", 1); }
         else pide_ids(g_pick == PK_MUEVE_CEL ? MEMP_MUEVE : MEMP_COPIA, (uint32_t)z->a, &g_pick_a, 1);
         g_modal = M_NO; g_foco = 0; break;
     case A_PICK_NO: g_modal = g_pick == PK_COPIA_RAMA ? M_NO : M_EDIT; break;
@@ -1256,7 +1256,7 @@ static void accion(const struct hit *z, int mx, int my)
     case A_C_BORRA: { const struct mem_cart *c = cart_de(z->a); char t[200] = "Borrar el cartucho \""; if (c) scat(t, c->nombre, sizeof t); scat(t, "\" con todo lo que contiene? No se puede deshacer.", sizeof t); confirma(CF_C_BORRA, (uint32_t)z->a, t); break; }
     case A_CFG: memoria_gui_config((const char *)z->f, (int)z->b, 0); aviso("Ajuste guardado en /etc/memoria.conf", 0); break;
     case A_CFG_PASO: memoria_gui_config((const char *)z->f, (int)z->a, 0); break;
-    case A_CFG_SRV: memoria_gui_config("emb_url", 0, b_url); memoria_gui_config("emb_modelo", 0, b_mod); aviso("Servidor guardado. Prueba la conexion en Monitor.", 0); g_foco = 0; break;
+    case A_CFG_SRV: memoria_gui_config("emb_url", 0, b_url); memoria_gui_config("emb_modelo", 0, b_mod); aviso("Servidor guardado. Prueba la conexi\303\263n en Monitor.", 0); g_foco = 0; break;
     case A_BUSCA: { const char *q = b_busca; while (*q == ' ') q++; if (*q) pide(MEMP_BUSCAR, 0, 0, q, 0); else aviso("Escribe algo que buscar.", 1); break; }
     case A_ARCH: scpy(g_sel_path, ARCH[z->a][1], sizeof g_sel_path); break;
     default: break;
