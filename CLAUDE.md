@@ -610,6 +610,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **985** una propiedad nueva de un elemento se puede añadir a `ATTRS` o a Element, pero tiene que salir en la lista de su
   clase en `web_js_clases.js` (las saca de Chrome `tools/banco_web/clases.py`); lo que no es de esa clase se quita de Element
   al final del arranque  <!-- SOMA_985_CLASES -->
+- **986** una hoja de estilo solo vale si `scan_styles` la apunta en esta pasada (`hoja_pon`); no añadas reglas de una página
+  con `wc_add_sheet` sin pasar antes por `hoja_nueva` (`web_hojas.inc`)  <!-- SOMA_986_AMBITOS -->
   -->
 - **964** lo que cambia con el tiempo lo lleva `web_anim.inc` (reloj, tramos y avisos) y lo mezcla `web_mueve.inc` (grupos
   `AG_*`). Una propiedad CSS nueva que se pueda animar se añade en `ag_de`, `wc_mezcla` y `wc_difiere`.  <!--

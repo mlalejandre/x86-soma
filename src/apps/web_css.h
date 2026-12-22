@@ -234,4 +234,5 @@ int wc_line_px(const struct wstyle *s);
 extern int (*wc_lh_normal)(const struct wstyle *s);              /* SOMA_967: line-height: normal, de las medidas de la fuente (web_layout.c) */
 int wc_parse_length_px(const char *s, int base);   /* "12px", "1.5em" -> px (em = 16) */
 void wc_fil_txt(const struct wfilt *f, struct wb *b, void (*color)(uint32_t c, char *o, uint32_t max)); int wc_fil_matriz(const struct wfiop *o, int32_t *m); const char *wc_mez_nom(int i);   /* SOMA_981 */
+void wc_amb_vacia(struct wcss *c); void wc_amb_pon(struct wcss *c, const struct wnode *raiz, uint32_t id, int tarde); int wc_amb_viva(const struct wcss *c, uint32_t id); int wc_amb_muertas(struct wcss *c, int quita); void wc_amb_act(struct wcss *c, uint32_t id);   /* SOMA_986 (web_ambito.inc) */
 #endif

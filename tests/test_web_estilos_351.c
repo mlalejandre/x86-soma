@@ -132,11 +132,11 @@ int main(void)
         esperar("cubos compartidos", h, css, "cub", 0x0a0b0c);
         comparar("cubos compartidos", h, css);
     }
-    /* raiz sombra: '>' desde un hijo de la sombra llega al anfitrion */
+    /* raiz sombra: '>' desde un hijo de la sombra llega al anfitrion. SOMA_986: con las hojas de la propia sombra (:host); las del documento no entran */
     {
         struct wdoc *d = wd_new(); const char *h = "<div class='host' id='hs'></div><div class='a'><div class='host' id='hs2'></div></div>";
         wd_parse(d, h, (uint32_t)strlen(h));
-        const char *css = ".host > .s{color:#112233} .a .s{color:#445566}";
+        const char *css = ":host(.host) > .s{color:#112233} :host-context(.a) .s{color:#445566}", *fuera = ".host > .s, .a .s, .s{color:#ff0000 !important}";
         struct wnode *hs = wd_by_id(d->root, "hs"), *hs2 = wd_by_id(d->root, "hs2");
         struct wnode *t1 = 0, *t2 = 0;
         if (hs && hs2) {
@@ -149,7 +149,8 @@ int main(void)
             }
             t1 = tt[0]; t2 = tt[1];
         }
-        struct wcss *c = wc_new(d); wc_add_sheet(c, web_ua_css, (uint32_t)(sizeof web_ua_css - 1), 0); wc_add_sheet(c, css, (uint32_t)strlen(css), 1);
+        struct wcss *c = wc_new(d); wc_add_sheet(c, web_ua_css, (uint32_t)(sizeof web_ua_css - 1), 0); wc_add_sheet(c, fuera, (uint32_t)strlen(fuera), 1); wc_amb_act(c, 1); wc_add_sheet(c, css, (uint32_t)strlen(css), 1);
+        wc_amb_vacia(c); if (hs && hs2) { wc_amb_pon(c, hs->shadow, 1, 0); wc_amb_pon(c, hs2->shadow, 1, 0); }
         g_wc351_off = 1; wc_compute(c, 1000, 600); uint32_t a1 = t1 && t1->st ? t1->st->color : 1, a2 = t2 && t2->st ? t2->st->color : 1;
         g_wc351_off = 0; wc_compute(c, 1000, 600); uint32_t b1 = t1 && t1->st ? t1->st->color : 2, b2 = t2 && t2->st ? t2->st->color : 2;
         checks++;

@@ -258,12 +258,12 @@ static const char WK_GLOBAL[] =
 static void wk_arranca(struct jrt *rt, struct wkr *w)
 {
     (void)rt;
-    w->host = *wjs_rt(w->padre)->host;
+    /* SOMA_986: solo lo que un worker sabe hacer. Antes se copiaba todo lo del padre y se quitaba parte: lo que se fue anadiendo despues (red, ventanas,
+     * medidas...) recibia el worker creyendo que era la pagina y leia memoria ajena (monaco) */
+    memset(&w->host, 0, sizeof w->host); w->host.ua = wjs_rt(w->padre)->host->ua;
     w->host.ud = w; w->host.log = wh_log; w->host.dirty = wh_dirty; w->host.fetch = wh_fetch;
-    w->host.navigate = 0; w->host.submit = 0; w->host.activate = 0; w->host.focus = 0; w->host.load_script = 0; w->host.history = 0; w->host.alert = 0;
     w->host.get_cookie = wh_get_cookie; w->host.set_cookie = wh_set_cookie; w->host.storage = wh_storage;
-    w->host.layout_rect = wh_rect; w->host.viewport = wh_viewport; w->host.scroll_to = 0; w->host.computed = wh_computed;
-    w->host.img_src = 0; w->host.img_info = wh_img_info;
+    w->host.layout_rect = wh_rect; w->host.viewport = wh_viewport; w->host.computed = wh_computed; w->host.img_info = wh_img_info;
     w->host.url = w->url;
     static const char H[] = "<!doctype html><html><head></head><body></body></html>";
     w->doc = wd_new(); if (w->doc) wd_parse(w->doc, H, sizeof H - 1);

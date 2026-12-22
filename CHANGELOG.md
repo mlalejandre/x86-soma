@@ -5,7 +5,19 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_985_CLASES -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_986_AMBITOS -->
+### Los selectores modernos y las hojas de estilo que cambian, como en Chrome (986)
+- `:is()`, `:where()`, `:not()` y `:has()` admiten selectores enteros y unos dentro de otros. Tailwind escribe así el modo oscuro (`.dark\:x:is(.dark *)`), los espacios entre elementos (`:where(.s > :not(:last-child))`) y los textos largos: esas reglas se perdían enteras.
+- También valen `:nth-child(2 of .x)`, `:lang()`, `:scope` y `:dir()`.
+- Una hoja de estilo que se quita, se cambia o se desactiva después de cargar la página deja de valer al momento. Antes, lo leído una vez valía para siempre y un `<style>` cambiado no se volvía a leer: por eso fallaban muchos cambios de tema.
+- `insertRule`, `sheet.disabled`, `media` y las hojas adoptadas se notan en el acto, y el orden es el que tienen en la página.
+- Los componentes web tienen su propio ámbito: sus estilos no salen, los de la página no entran, y funcionan `:host()`, `:host-context()`, `::slotted()` y `::part()`. Antes se imitaba reescribiendo los nombres y se colaban de un lado a otro.
+- Lo que se mete en un `<slot>` toma el estilo de su hueco y ocupa su sitio: el contenido de pestañas y desplegables de Shoelace, que no se veía, se ve.
+- Los *workers* reciben solo lo que saben hacer. Desde el 960 podían leer memoria que no era suya; con Monaco (el editor de VS Code) la pestaña podía cerrarse.
+- La prueba `test_web_estilos_351` daba por buena la imitación antigua (reglas de la página que entraban en un árbol sombra). Ahora usa `:host()` y `:host-context()`, y además comprueba que las de la página no entran, como en Chrome.
+- Detalle: `docs/PARCHE_986_AMBITOS.md`.
+
+<!-- SOMA_985_CLASES -->
 ### Las piezas de JavaScript que las webs buscan, cada una en su sitio (985)
 - Cada propiedad está en su clase, como en Chrome: `value` en los campos, `href` en los enlaces. Antes, cualquier `<div>` decía tener `value`, `href` o `width`, y Vue y Preact, que lo miran para decidir cómo poner cada dato, se equivocaban.
 - Las webs que envuelven o leen las propiedades desde la clase (`Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')`) las encuentran. Son 575 más.

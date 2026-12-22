@@ -1307,66 +1307,6 @@ static void fetch_sheet(struct wpage *p, const char *url, const char *media)
     } else { char m[160] = "CSS no disponible: "; wu_copy(m + 19, url, sizeof m - 19); wlog(1, m); }
     wn_free(&rs);
 }
-/* SOMA_188: CSS de un arbol sombra acotado a su anfitrion (como ShadyCSS): ":host" -> anfitrion, ":host(X)" -> anfitrionX,
- * ":host-context(X)" -> "X anfitrion", "::slotted(X)" -> "anfitrion X", el resto -> "anfitrion selector". */
-static const char *css_skip_block(const char *p, const char *e)   /* p en '{': devuelve tras su '}' */
-{
-    int d = 0;
-    while (p < e) {
-        char c = *p;
-        if (c == '"' || c == '\'') { p++; while (p < e && *p != c) { if (*p == '\\') p++; p++; } p++; continue; }
-        if (c == '/' && p + 1 < e && p[1] == '*') { p += 2; while (p + 1 < e && !(p[0] == '*' && p[1] == '/')) p++; p += 2; continue; }
-        if (c == '{') d++; else if (c == '}') { d--; if (d == 0) return p + 1; }
-        p++;
-    }
-    return e;
-}
-static void scope_selector(struct wb *o, const char *a, const char *z, const char *tag)
-{
-    while (a < z && wu_isspace(*a)) a++;
-    while (z > a && wu_isspace(z[-1])) z--;
-    if (a >= z) return;
-    const char *sl = 0; for (const char *q = a; q + 9 < z; q++) if (wu_strnieq(q, "::slotted(", 10)) { sl = q; break; }
-    if (sl) { const char *x = sl + 10, *y = x; int d = 1; while (y < z && d) { if (*y == '(') d++; else if (*y == ')') d--; if (d) y++; } wb_add(o, tag); wb_addc(o, ' '); wb_addn(o, x, (uint32_t)(y - x)); return; }
-    if (z - a >= 14 && wu_strnieq(a, ":host-context(", 14)) {
-        const char *x = a + 14, *y = x; int d = 1; while (y < z && d) { if (*y == '(') d++; else if (*y == ')') d--; if (d) y++; }
-        wb_addn(o, x, (uint32_t)(y - x)); wb_addc(o, ' '); wb_add(o, tag); if (y < z) wb_addn(o, y + 1, (uint32_t)(z - y - 1)); return;
-    }
-    if (z - a >= 5 && wu_strnieq(a, ":host", 5)) {
-        const char *r = a + 5; wb_add(o, tag);
-        if (r < z && *r == '(') { const char *x = r + 1, *y = x; int d = 1; while (y < z && d) { if (*y == '(') d++; else if (*y == ')') d--; if (d) y++; } wb_addn(o, x, (uint32_t)(y - x)); r = y < z ? y + 1 : z; }
-        wb_addn(o, r, (uint32_t)(z - r)); return;
-    }
-    wb_add(o, tag); wb_addc(o, ' '); wb_addn(o, a, (uint32_t)(z - a));
-}
-static void scope_css(struct wb *o, const char *p, const char *e, const char *tag, int depth)
-{
-    while (p < e && depth < 8) {
-        while (p < e && (wu_isspace(*p) || *p == ';')) p++;
-        if (p + 1 < e && p[0] == '/' && p[1] == '*') { p += 2; while (p + 1 < e && !(p[0] == '*' && p[1] == '/')) p++; p += 2; continue; }
-        if (p >= e) break;
-        const char *st = p;
-        while (p < e && *p != '{' && *p != ';') { if (*p == '"' || *p == '\'') { char c = *p++; while (p < e && *p != c) { if (*p == '\\') p++; p++; } } p++; }
-        if (p >= e) break;
-        if (*st == '@') {
-            int nest = wu_strnieq(st, "@media", 6) || wu_strnieq(st, "@supports", 9) || wu_strnieq(st, "@layer", 6) || wu_strnieq(st, "@container", 10) || wu_strnieq(st, "@document", 9);
-            if (*p == ';') { wb_addn(o, st, (uint32_t)(p + 1 - st)); p++; continue; }
-            const char *be = css_skip_block(p, e);
-            if (nest) { wb_addn(o, st, (uint32_t)(p + 1 - st)); scope_css(o, p + 1, be - 1, tag, depth + 1); wb_addc(o, '}'); }
-            else wb_addn(o, st, (uint32_t)(be - st));
-            p = be; continue;
-        }
-        if (*p == ';') { p++; continue; }
-        const char *a = st; int d = 0;
-        for (const char *q = st; q < p; q++) {
-            if (*q == '(' || *q == '[') d++; else if (*q == ')' || *q == ']') d--;
-            else if (*q == ',' && d == 0) { scope_selector(o, a, q, tag); wb_addc(o, ','); a = q + 1; }
-        }
-        scope_selector(o, a, p, tag);
-        const char *be = css_skip_block(p, e); wb_addn(o, p, (uint32_t)(be - p)); p = be;
-    }
-}
-static struct wnode *shadow_host_of(struct wnode *n) { for (struct wnode *a = n->parent; a; a = a->parent) if (wd_is_shadow_root(a)) return a->parent; return 0; }
 #if defined(SOMA_DL)
 /* SOMA_352_MENOS_MAQUETAR: las hojas de estilo enlazadas se piden todas a la vez (hasta WDL_RES, en las corrutinas de web_dl) y se
  * anaden en el orden del documento, que es el de la cascada. Antes se bajaban una detras de otra: con 8 hojas a 300 ms, 2,4 s
@@ -1430,6 +1370,7 @@ static int css_take(struct wpage *p, struct wnode *n, const char *url, const cha
 }
 static void css_jobs_release(struct wpage *p) { for (int i = 0; i < WDL_RES; i++) { struct cssjob *j = &css_jobs[i]; if (j->used && j->p == p) { if (j->done) css_job_free(j); else j->orphan = 1; } } }
 #endif
+#include "web_hojas.inc"   /* SOMA_986_AMBITOS */
 static void scan_styles(struct wpage *p, int allow_net)
 {
     if (!p->doc || !p->css) return;
@@ -1437,39 +1378,28 @@ static void scan_styles(struct wpage *p, int allow_net)
     if (allow_net && !p->stop) css_prefetch(p);
 #endif
     struct wnode *n = p->doc->root; int nlinks = 0;
+    hojas_empieza(p);
     while (n) {
         struct wnode *adn = n == p->doc->root ? n : (n->type == WN_ELEM && n->shadow && (n->flags & WNF_INDOC)) ? n->shadow : 0;
         if (adn) {   /* SOMA_188: adoptedStyleSheets (del documento o de la raiz sombra del anfitrion n) */
-            const char *ad = wd_attr(adn, "#adopted");
-            if (ad && *ad) {
-                struct wnode *host = adn == p->doc->root ? 0 : n; const char *hn = host && host->name ? host->name : "";
-                uint32_t al = wu_strlen(ad), h = wu_hash(ad, al) ^ (wu_hash(hn, wu_strlen(hn)) * 2654435761u) ^ 0x5a5au; int seen = 0;
-                for (int i = 0; i < p->nshcss; i++) if (p->shcss[i] == h) { seen = 1; break; }
-                if (!seen) { if (p->nshcss < 256) p->shcss[p->nshcss++] = h;
-                    if (host && *hn) { struct wb sc = {0}; scope_css(&sc, ad, ad + al, hn, 0); if (sc.p) add_sheet_text(p, sc.p, sc.len, 0, 0); wb_free(&sc); }
-                    else add_sheet_text(p, ad, al, 0, 0); }
-            }
+            const char *ad = wd_attr(adn, "#adopted"); if (ad && *ad) hoja_adoptada(p, adn, ad);
         }
-        if (n->type == WN_ELEM && n->sel != 7 && (n->flags & WNF_INDOC || n->parent)) {
-            if (n->tag == WT_STYLE) {
-                n->sel = 7; const char *ty = wd_attr(n, "type");
-                if (!ty || !*ty || wu_findi(ty, "css")) { struct wb t = {0}; wd_text_content(n, &t);
-                    struct wnode *host = shadow_host_of(n);
-                    if (host && t.len && host->name) {   /* SOMA_188: hoja de un arbol sombra: acotada al anfitrion y sin repetir */
-                        uint32_t h = wu_hash(t.p, t.len) ^ (wu_hash(host->name, wu_strlen(host->name)) * 2654435761u); int seen = 0;
-                        for (int i = 0; i < p->nshcss; i++) if (p->shcss[i] == h) { seen = 1; break; }
-                        if (!seen) { if (p->nshcss < 256) p->shcss[p->nshcss++] = h; struct wb sc = {0}; scope_css(&sc, t.p, t.p + t.len, host->name, 0); if (sc.p) add_sheet_text(p, sc.p, sc.len, wd_attr(n, "media"), 0); wb_free(&sc); }
-                    } else if (t.len) add_sheet_text(p, t.p, t.len, wd_attr(n, "media"), 0);
-                    wb_free(&t); }
-            } else if (n->tag == WT_LINK && (rel_has(wd_attr(n, "rel"), "stylesheet") || css_deferida348(n)) && !rel_has(wd_attr(n, "rel"), "alternate")) {
+        if (n->type == WN_ELEM && (n->flags & WNF_INDOC || n->parent)) {
+            if (n->tag == WT_STYLE) hoja_style(p, n);
+            else if (n->tag == WT_LINK && (rel_has(wd_attr(n, "rel"), "stylesheet") || css_deferida348(n)) && !rel_has(wd_attr(n, "rel"), "alternate")) {
                 const char *href = wd_attr(n, "href");
                 if (href && *href) {
-                    if (!allow_net && !wu_startsi(href, "data:")) { p->styles_pending = 1; }
-                    else { n->sel = 7; if (nlinks++ < 30 && !p->stop) { char u[WN_URL_MAX]; abs_url(p, href, u, sizeof u);
+                    char u[WN_URL_MAX]; abs_url(p, href, u, sizeof u); const char *med = media_deferida348(n);
+                    uint32_t len = wu_strlen(u), h = wu_hash(u, len) ^ 0x1e55u ^ (med ? wu_hash(med, wu_strlen(med)) * 2654435761u : 0); int id = hoja_busca(p, h, len);
+                    if (wd_attr(n, "disabled")) { n->sel = 7; id = 0; }
+                    else if (id) n->sel = 7;
+                    else if (!allow_net && !wu_startsi(href, "data:")) { p->styles_pending = 1; id = n->sel_anc; }   /* mientras llega la nueva, la de antes */
+                    else { n->sel = 7; if (nlinks++ < 60 && !p->stop) { id = hoja_nueva(p, h, len, 0);
 #if defined(SOMA_DL)
-                        if (!css_take(p, n, u, media_deferida348(n)))
+                        if (!css_take(p, n, u, med))
 #endif
-                        fetch_sheet(p, u, media_deferida348(n)); } }
+                        fetch_sheet(p, u, med); } }
+                    n->sel_anc = id; hoja_pon(p, n, id, 0);
                 } else n->sel = 7;
             }
         }
@@ -2330,7 +2260,7 @@ static void reset_doc(struct wpage *p)
     p->defer_ph347 = 0;                                                 /* SOMA_347_NAVEGADOR_DEFER */
     p->njsimg = 0; p->img_ev_done = 0; p->img_ev_gen = 0; p->img_ev_t = 0;   /* SOMA_346 */
     p->dynq_h = p->dynq_n = 0;                                          /* SOMA_152C */
-    p->nshcss = 0;                                                      /* SOMA_188 */
+    p->nhoja = 0;                                                       /* SOMA_986 */
     p->script_wait = 0; script_io_reset152();                           /* SOMA_152D */
 }
 static void check_meta_refresh(struct wpage *p)

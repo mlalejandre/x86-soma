@@ -1458,7 +1458,7 @@ static jv g_adoptcss(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
     struct wnode *n = node_or_null(ARG(0)); if (!n) return jundef();
     jstr *css = js_tostr(rt, ARG(1));
-    wd_set_attr(DOC(rt), n, "#adopted", dupn(rt, css->d, css->len));
+    wd_set_attr(DOC(rt), n, "#adopted", dupn(rt, css->d, css->len)); n->sel_anc = 0;   /* SOMA_986 */
     touch(rt); return jundef();
 }
 static jv g_feat(struct jrt *rt, jv t, jv *args, int argc, int magic) { jstr *n = js_tostr(rt, ARG(0)); char b[32]; uint32_t k = n->len < 31 ? n->len : 31; memcpy(b, n->d, k); b[k] = 0; return jbool(!web_feat_off(b)); }   /* SOMA_188 */
@@ -1474,7 +1474,7 @@ static jv g_svgelem(struct jrt *rt, jv t, jv *args, int argc, int magic) { (void
 /* SOMA_979_SVG: __svg(nodo, que, a, b): enteros en 16.16, o null */
 static jv g_svg(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
-    (void)t; (void)magic; struct wnode *n = node_or_null(ARG(0)); int64_t r[8]; int k = n ? HOST(rt)->svg(HOST(rt)->ud, n, (int)f64_to_i64(js_tonum(rt, ARG(1))), f64_to_i64(js_tonum(rt, ARG(2))), f64_to_i64(js_tonum(rt, ARG(3))), r) : 0;
+    (void)t; (void)magic; struct wnode *n = node_or_null(ARG(0)); int64_t r[8]; int k = n && HOST(rt)->svg ? HOST(rt)->svg(HOST(rt)->ud, n, (int)f64_to_i64(js_tonum(rt, ARG(1))), f64_to_i64(js_tonum(rt, ARG(2))), f64_to_i64(js_tonum(rt, ARG(3))), r) : 0;
     if (k <= 0) return jnull();
     jobj *a = js_arr_new(rt, (uint32_t)k); for (int i = 0; i < k; i++) js_arr_push(rt, a, jnum(f64_from_i64(r[i]))); return jobjv(a);
 }

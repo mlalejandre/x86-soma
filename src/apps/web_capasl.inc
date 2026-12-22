@@ -18,11 +18,18 @@ static void capa_rango(struct wcss *c, int padre, int *r) { for (int i = 1; i < 
 static uint64_t regla_clave(const struct wcss *c, const struct wrule *r, int imp)
 {
     uint32_t k = r->capa ? c->capas[r->capa].rk : 255; if (imp) k = 255 - k;
-    return ((uint64_t)r->origin << 57) | ((uint64_t)k << 49) | ((uint64_t)r->sel->spec << 24) | (r->order & 0xFFFFFF);
+    int fuera = !(r->sel->parts[0].esp & (ESP_HOST | ESP_SLOT)); if (imp) fuera = !fuera;      /* SOMA_986: lo de fuera gana a lo que el componente dice de su anfitrion */
+    return ((uint64_t)r->origin << 58) | ((uint64_t)fuera << 57) | ((uint64_t)k << 49) | ((uint64_t)r->sel->spec << 24);
 }
+/* a igual peso: el sitio de su hoja en la pagina, lo que trae con @import antes que lo suyo, y el orden dentro de ella */
+static uint64_t regla_sitio(const struct wcss *c, const struct wrule *r) { return ((uint64_t)(r->amb && c->amb_ord ? c->amb_ord[r->amb] : 0) << 33) | ((uint64_t)!r->traida << 32) | (uint32_t)r->order; }
 static void reglas_ordena(const struct wcss *c, struct wrule **m, int nm, int imp)     /* insercion: las listas vienen casi en orden */
 {
-    for (int i = 1; i < nm; i++) { struct wrule *x = m[i]; int j = i - 1; uint64_t kx = regla_clave(c, x, imp); while (j >= 0 && regla_clave(c, m[j], imp) > kx) { m[j + 1] = m[j]; j--; } m[j + 1] = x; }
+    for (int i = 1; i < nm; i++) {
+        struct wrule *x = m[i]; int j = i - 1; uint64_t kx = regla_clave(c, x, imp), sx = regla_sitio(c, x);
+        for (; j >= 0; j--) { uint64_t kj = regla_clave(c, m[j], imp); if (kj < kx || (kj == kx && regla_sitio(c, m[j]) <= sx)) break; m[j + 1] = m[j]; }
+        m[j + 1] = x;
+    }
 }
 
 /* ---- @property: valor inicial y si se hereda */

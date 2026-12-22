@@ -404,10 +404,11 @@ struct wdecl { uint16_t prop, vlen; uint8_t imp; const char *val; const char *na
 #define WC_HB351 1024u
 
 struct wsel;
-struct wrule { struct wsel *sel; struct wdecl *decls; uint16_t nd; uint8_t origin, ini, capa; uint16_t mq; uint32_t order; struct wrule *bnext; uint32_t khash; };   /* SOMA_351: khash = hash completo de la clave del cubo */
+struct wrule { struct wsel *sel; struct wdecl *decls; uint16_t nd, amb; uint8_t traida;   /* SOMA_986: de que hoja es; vino por @import */ uint8_t origin, ini, capa; uint16_t mq; uint32_t order; struct wrule *bnext; uint32_t khash; };   /* SOMA_351: khash = hash completo de la clave del cubo */
 
 struct wmq { const char *s; uint32_t n; int padre; uint8_t ok, cq, hay_cq; };   /* SOMA_962: una condicion de @media (web_media.inc) */
 struct wcss {
+    void *ambs; uint32_t cap_amb, n_amb; uint16_t amb_act; uint8_t trae_act; uint16_t *amb_ord; uint32_t amb_k; int sel_prof; struct wrule *espl;   /* SOMA_986_AMBITOS (web_ambito.inc); sel_prof: selectores dentro de selectores; espl: las reglas con :host, ::slotted o ::part */
     int val_n, val;                                                      /* SOMA_972: wc_mira_valor, ya mirado */
     struct wmq *mq; int nmq, capmq, ini;
     struct wcapan *capas; int ncapas, capa_act; struct wpreg **preg; int usa_cq;   /* SOMA_966 (web_capasl.inc) */
@@ -1321,6 +1322,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
 #define PF_ENABLED 8192u
 #define PF_NEVER 16384u
 #define PF_NTH 32768u
+#define PF_SCOPE 65536u
 
 struct wattrsel { const char *n; const char *v; uint8_t op; uint8_t ci; };
 struct wsimple {
@@ -1329,13 +1331,14 @@ struct wsimple {
     struct wattrsel at[6];
     uint32_t pseudo, estado;   /* estado: SOMA_972, web_valida.inc */
     int16_t nth_a, nth_b;
-    struct wsimple *not_;
     struct wlist *lists;                 /* SOMA 144: grupos funcionales :is/:where/:not */
-    uint8_t list_calls;                 /* max 4 por compuesto */
+    struct wsel *arg, *nth_de; const char *parte, *lang; uint8_t esp;   /* SOMA_986: ::slotted(arg), :nth-child(n of nth_de), ::part(parte), :lang(), ESP_* */
+    uint8_t list_calls;
     uint8_t cmask_ok;                   /* SOMA_152: cmask calculada */
     uint64_t cmask;                     /* SOMA_152: bits de Bloom de sus clases */
 };
-struct wlist { struct wlist *next; struct wsimple *items; uint8_t count, mode; struct wsel **hsel; };   /* SOMA_188: mode 3..6 = :has() (descendiente, hijo, +, ~) con hsel[count] */
+enum { ESP_HOST = 1, ESP_SLOT = 2, ESP_PART = 4 };                      /* SOMA_986: :host, ::slotted(x), ::part(p) */
+struct wlist { struct wlist *next; uint8_t count, mode; struct wsel **hsel; uint8_t *hm; };   /* mode: 1 :is, 2 :not, 3 :has (hm: 3..6 = descendiente, hijo, +, ~), 7 :host-context. SOMA_986: hsel, selectores enteros */
 struct wsel { struct wsimple *parts; uint8_t n; uint32_t spec; uint8_t pe; uint8_t ah_ok, nah; uint32_t ah[6]; };   /* SOMA_351: claves que deben estar en los antepasados */
 
 #include "web_valida.inc"   /* SOMA_972 */
@@ -1416,12 +1419,17 @@ static const char *parse_compound(struct wcss *c, const char *p, const char *e, 
             if (wu_streq(nm, "before") || wu_streq(nm, "after")) { c->pe_seen = nm[0] == 'b' ? 1 : 2; any = 1; continue; }
             if (wu_streq(nm, "placeholder") || wu_streq(nm, "-webkit-input-placeholder") || wu_streq(nm, "-moz-placeholder") || wu_streq(nm, "-ms-input-placeholder")) { c->pe_seen = 3; any = 1; continue; }   /* SOMA_188: ::placeholder */
             if (dbl && wu_streq(nm, "backdrop")) { c->pe_seen = 8; any = 1; continue; }   /* SOMA_978 */
-            if (dbl) return 0;
             const char *arg = 0; uint32_t argl = 0;
             if (p < e && *p == '(') {
                 int d = 1; const char *a0 = ++p;
                 while (p < e && d) { if (*p == '(') d++; else if (*p == ')') d--; if (d) p++; }
                 arg = a0; argl = (uint32_t)(p - a0); if (p < e) p++;
+            }
+            if (dbl) {                                                       /* SOMA_986 */
+                if (!arg || c->sel_prof >= 5) return 0;
+                if (wu_streq(nm, "slotted")) { int spe = c->pe_seen; c->sel_prof++; s->arg = compile_selector(c, arg, argl); c->sel_prof--; c->pe_seen = spe; if (!s->arg) return 0; s->esp |= ESP_SLOT; *spec += s->arg->spec + 1; any = 1; continue; }
+                if (wu_streq(nm, "part")) { s->parte = wa_strndup(&c->d->ar, arg, argl); s->esp |= ESP_PART; *spec += 1; any = 1; continue; }
+                return 0;
             }
             *spec += 0x100; any = 1;
             if (wu_streq(nm, "first-child")) s->pseudo |= PF_FIRST; else if (wu_streq(nm, "last-child")) s->pseudo |= PF_LAST;
@@ -1433,18 +1441,26 @@ static const char *parse_compound(struct wcss *c, const char *p, const char *e, 
             else if (pseudo_estado(nm)) s->estado |= (uint32_t)pseudo_estado(nm);   /* SOMA_972 */
             else if (wu_streq(nm, "checked")) s->pseudo |= PF_CHECKED; else if (wu_streq(nm, "disabled")) s->pseudo |= PF_DISABLED; else if (wu_streq(nm, "enabled")) s->pseudo |= PF_ENABLED;
             else if (wu_streq(nm, "visited") || wu_streq(nm, "autofill") || wu_streq(nm, "fullscreen") || wu_streq(nm, "picture-in-picture") || wu_streq(nm, "seeking") || wu_streq(nm, "blank")) s->pseudo |= PF_NEVER;
-            else if (wu_streq(nm, "defined") || wu_streq(nm, "scope")) { /* aceptadas sin efecto */ }
+            else if (wu_streq(nm, "defined")) { /* aceptada sin efecto */ }
+            else if (wu_streq(nm, "scope")) s->pseudo |= PF_SCOPE;           /* SOMA_986 */
+            else if (wu_streq(nm, "dir")) { if (!arg || !(argl == 3 && wu_strnieq(arg, "ltr", 3))) s->pseudo |= PF_NEVER; }
+            else if (wu_streq(nm, "lang")) { if (!arg) return 0; const char *q0 = arg; uint32_t ql = argl; if (ql > 1 && (*q0 == '"' || *q0 == '\'')) { q0++; ql -= 2; } s->lang = wa_strndup(&c->d->ar, q0, ql); }
             else if (wu_streq(nm, "nth-child") || wu_streq(nm, "nth-last-child") || wu_streq(nm, "nth-of-type") || wu_streq(nm, "nth-last-of-type")) {
-                char tmp[32]; if (!arg || argl >= sizeof(tmp)) return 0; memcpy(tmp, arg, argl); tmp[argl] = 0;
-                char *of = (char *)wu_find(tmp, " of "); if (of) *of = 0;
+                uint32_t al = argl; for (uint32_t k = 0; arg && k + 4 < argl; k++) if (wu_strnieq(arg + k, " of ", 4)) { int spe = c->pe_seen; if (c->sel_prof >= 5) return 0; c->sel_prof++; s->nth_de = compile_selector(c, arg + k + 4, argl - k - 4); c->sel_prof--; c->pe_seen = spe; if (!s->nth_de) return 0; al = k; break; }
+                char tmp[32]; if (!arg || al >= sizeof(tmp)) return 0; memcpy(tmp, arg, al); tmp[al] = 0;
                 if (!parse_nth(tmp, &s->nth_a, &s->nth_b)) return 0;
                 s->pseudo |= PF_NTH; s->nth_kind = (uint8_t)(wu_streq(nm, "nth-child") ? 1 : wu_streq(nm, "nth-last-child") ? 2 : wu_streq(nm, "nth-of-type") ? 3 : 4);
-            } else if (wu_streq(nm, "has") && !g_wl181_off) {
-                /* SOMA_188: :has() con selectores relativos completos: "x" (descendiente), "> x", "+ x", "~ x" */
-                if (!arg || !argl || in_not || s->list_calls >= 4) return 0;
-                struct wsel **hs = (struct wsel **)wa_zalloc(&c->d->ar, sizeof(*hs) * 8u); if (!hs) return 0;
-                const char *q = arg, *qe = arg + argl; uint8_t count = 0, mode = 0; int spe = c->pe_seen;
-                while (q < qe && count < 8) {
+            } else if (wu_streq(nm, "not") || wu_streq(nm, "is") || wu_streq(nm, "where") || wu_streq(nm, "matches") || wu_streq(nm, "has") || wu_streq(nm, "host") || wu_streq(nm, "host-context") || wu_streq(nm, "-webkit-any")) {
+                /* SOMA_986: selectores enteros dentro (":is(.dark *)", ":where(.a > :not(:last-child))": todo Tailwind). Antes solo valian compuestos sueltos y
+                 * sin otra funcion dentro, y la regla entera se perdia */
+                int has = nm[0] == 'h' && nm[1] == 'a', not = nm[0] == 'n', host = nm[0] == 'h' && !has, ctx = host && nm[4] == '-';
+                if (host) { s->esp = ESP_HOST; if (!arg && !ctx) continue; }
+                if (!arg || s->list_calls >= 12 || c->sel_prof >= 5) return 0;
+                int cab = 1; for (uint32_t k = 0; k < argl; k++) cab += arg[k] == ',';
+                if (cab > 200) return 0;
+                struct wsel **hs = (struct wsel **)wa_zalloc(&c->d->ar, (uint32_t)sizeof(*hs) * (uint32_t)cab); uint8_t *hm = has ? (uint8_t *)wa_zalloc(&c->d->ar, (uint32_t)cab) : 0; if (!hs || (has && !hm)) return 0;
+                const char *q = arg, *qe = arg + argl; int count = 0, spe = c->pe_seen; uint32_t mx = 0;
+                while (q <= qe && count < cab) {
                     while (q < qe && wu_isspace(*q)) q++;
                     const char *end = q; int depth = 0; char quote = 0;
                     for (; end < qe; end++) {
@@ -1452,60 +1468,18 @@ static const char *parse_compound(struct wcss *c, const char *p, const char *e, 
                         if (*end == '\'' || *end == '"') { quote = *end; continue; }
                         if (*end == '[' || *end == '(') depth++; else if (*end == ']' || *end == ')') depth--; else if (*end == ',' && !depth) break;
                     }
-                    uint8_t m = 3; if (q < end && (*q == '>' || *q == '+' || *q == '~')) { m = *q == '>' ? 4 : *q == '+' ? 5 : 6; q++; }
-                    if (count && m != mode) return 0;   /* modos mezclados: no soportado */
-                    mode = m;
-                    struct wsel *sl = compile_selector(c, q, (uint32_t)(end - q)); if (!sl || sl->pe) return 0;
-                    hs[count++] = sl;
+                    uint8_t m = 3; if (has && q < end && (*q == '>' || *q == '+' || *q == '~')) { m = *q == '>' ? 4 : *q == '+' ? 5 : 6; q++; }
+                    c->sel_prof++; struct wsel *sl = q < end ? compile_selector(c, q, (uint32_t)(end - q)) : 0; c->sel_prof--; c->pe_seen = spe;
+                    if (sl && !sl->pe) { if (sl->spec > mx) mx = sl->spec; if (hm) hm[count] = m; hs[count++] = sl; }
+                    else if (has || not || host) return 0;               /* :is y :where perdonan lo que no se entiende */
                     if (end >= qe) break;
                     q = end + 1;
                 }
-                c->pe_seen = spe;
-                if (!count) return 0;
                 struct wlist *l = (struct wlist *)wa_zalloc(&c->d->ar, sizeof(*l)); if (!l) return 0;
-                l->hsel = hs; l->count = count; l->mode = mode;
+                l->hsel = hs; l->hm = hm; l->count = (uint8_t)count; l->mode = has ? 3 : not ? 2 : ctx ? 7 : 1;
                 l->next = s->lists; s->lists = l; s->list_calls++;
-            } else if (wu_streq(nm, "not") || wu_streq(nm, "is") || wu_streq(nm, "where") || wu_streq(nm, "matches")) {
-                /* SOMA 144: listas de compuestos de CSS Selectors Level 4.
-                 * Hasta cuatro llamadas por compuesto mantienen acotadas
-                 * memoria y recursion. No admitimos selectores relativos. */
-                if (!arg || !argl || in_not || s->list_calls >= 4) return 0;
-                struct wsimple *lst = (struct wsimple *)wa_zalloc(&c->d->ar, sizeof(*lst) * 8u);
-                if (!lst) return 0;
-                const char *q = arg, *qe = arg + argl;
-                uint32_t max_sp = 0; uint8_t count = 0;
-                while (q < qe) {
-                    while (q < qe && wu_isspace(*q)) q++;
-                    if (q >= qe || count >= 8) return 0;
-                    const char *end = q; int depth = 0; char quote = 0;
-                    for (; end < qe; end++) {
-                        if (quote) { if (*end == '\\' && end + 1 < qe) { end++; continue; } if (*end == quote) quote = 0; continue; }
-                        if (*end == '\'' || *end == '"') { quote = *end; continue; }
-                        if (*end == '[' || *end == '(') depth++;
-                        else if (*end == ']' || *end == ')') { if (depth == 0) return 0; depth--; }
-                        else if (*end == ',' && !depth) break;
-                    }
-                    if (quote || depth) return 0;
-                    uint32_t sp2 = 0;
-                    const char *r = parse_compound(c, q, end, &lst[count], &sp2, 1);
-                    if (!r) return 0;
-                    while (r < end && wu_isspace(*r)) r++;
-                    if (r != end) return 0;
-                    if (sp2 > max_sp) max_sp = sp2;
-                    count++;
-                    if (end == qe) break;
-                    q = end + 1;
-                    if (q == qe) return 0; /* coma terminal */
-                }
-                if (!count) return 0;
-                struct wlist *l = (struct wlist *)wa_zalloc(&c->d->ar, sizeof(*l));
-                if (!l) return 0;
-                l->items = lst; l->count = count;
-                l->mode = (uint8_t)(wu_streq(nm, "not") ? 2 : 1);
-                l->next = s->lists; s->lists = l; s->list_calls++;
-                /* Quitar especificidad de la pseudoclase funcional. */
-                *spec -= 0x100;
-                if (!wu_streq(nm, "where")) *spec += max_sp;
+                if (!host) *spec -= 0x100;
+                if (!wu_streq(nm, "where")) *spec += mx;
             } else return 0;
             continue;
         }
@@ -1604,8 +1578,10 @@ static uint64_t simple_mask152(const struct wsimple *s)
 static void cbloom_new_gen152(void) { if (++s_cb_gen152 == 0) s_cb_gen152 = 1; }
 
 static int match_from(const struct wsel *sel, int i, struct wnode *n);
+#include "web_ambito.inc"   /* SOMA_986_AMBITOS */
 static int match_simple(const struct wsimple *s, struct wnode *n)
 {
+    if ((s->esp & ESP_HOST) && n != s_anfi) return 0;
     if (s->tag) { if (n->tag != s->tag) return 0; }
     else if (s->name && !((n->flags & WNF_XML) ? wu_strieq(n->name, s->name) : wu_streq(n->name, s->name))) return 0;
     if (s->ncls) { uint64_t m = simple_mask152(s); if ((node_bloom152(n) & m) != m) return 0; }   /* SOMA_152 */
@@ -1628,6 +1604,7 @@ static int match_simple(const struct wsimple *s, struct wnode *n)
             if ((pf & PF_ONLY_T) && (before || after)) return 0;
         }
         if ((pf & PF_ROOT) && n->tag != WT_HTML) return 0;
+        if ((pf & PF_SCOPE) && (s_ambito ? n != s_ambito : n->tag != WT_HTML)) return 0;
         if ((pf & PF_EMPTY)) { for (struct wnode *q = n->first; q; q = q->next) if (q->type == WN_ELEM || (q->type == WN_TEXT && q->tlen)) return 0; }
         if ((pf & PF_LINK) && !((n->tag == WT_A || n->tag == WT_AREA) && wd_attr(n, "href"))) return 0;
         if ((pf & PF_HOVER) && !(n->flags & WNF_HOVER)) return 0;
@@ -1637,32 +1614,30 @@ static int match_simple(const struct wsimple *s, struct wnode *n)
         if ((pf & PF_ENABLED) && (wf_deshabilitado(n) || !(n->tag == WT_INPUT || n->tag == WT_BUTTON || n->tag == WT_SELECT || n->tag == WT_TEXTAREA || n->tag == WT_OPTION || n->tag == WT_OPTGROUP || n->tag == WT_FIELDSET))) return 0;
         if (pf & PF_NTH) {
             int idx = 1, k = s->nth_kind;
+            if (s->nth_de) { if (!match_from(s->nth_de, 0, n)) return 0; for (struct wnode *q = k == 1 ? n->prev : n->next; q; q = k == 1 ? q->prev : q->next) if (q->type == WN_ELEM && match_from(s->nth_de, 0, q)) idx++; }
+            else
             if (k == 1 || k == 3) { for (struct wnode *q = n->prev; q; q = q->prev) if (q->type == WN_ELEM && (k == 1 || (q->tag == n->tag && wu_streq(q->name, n->name)))) idx++; }
             else { for (struct wnode *q = n->next; q; q = q->next) if (q->type == WN_ELEM && (k == 2 || (q->tag == n->tag && wu_streq(q->name, n->name)))) idx++; }
             if (!nth_ok(idx, s->nth_a, s->nth_b)) return 0;
         }
     }
-    if (s->not_ && match_simple(s->not_, n)) return 0;
+    if (s->lang) { const struct wnode *q = n; const char *v = 0; while (q && !(v = wd_attr(q, "lang"))) q = q->parent; uint32_t l = wu_strlen(s->lang); if (!v || !wu_strnieq(v, s->lang, l) || (v[l] && v[l] != '-')) return 0; }
     for (const struct wlist *l = s->lists; l; l = l->next) {
         int any = 0;
-        if (l->mode >= 3) {   /* SOMA_188: :has() */
-            for (uint8_t i = 0; i < l->count && !any; i++) {
-                const struct wsel *hs = l->hsel[i];
-                if (l->mode == 4) { for (struct wnode *k = n->first; k && !any; k = k->next) if (k->type == WN_ELEM && match_from(hs, 0, k)) any = 1; }
-                else if (l->mode == 5) { struct wnode *k = n->next; while (k && k->type != WN_ELEM) k = k->next; if (k && match_from(hs, 0, k)) any = 1; }
-                else if (l->mode == 6) { for (struct wnode *k = n->next; k && !any; k = k->next) if (k->type == WN_ELEM && match_from(hs, 0, k)) any = 1; }
-                else { int budget = 4000; for (struct wnode *k = n->first; k && budget-- > 0 && !any; ) {
-                        if (k->type == WN_ELEM && match_from(hs, 0, k)) any = 1;
-                        if (k->first) { k = k->first; continue; }
-                        while (k && k != n && !k->next) k = k->parent;
-                        if (!k || k == n) break;
-                        k = k->next; } }
-            }
-            if (!any) return 0;
-            continue;
-        }
-        for (uint8_t i = 0; i < l->count; i++) {
-            if (l->items && match_simple(&l->items[i], n)) { any = 1; break; }
+        for (int i = 0; i < l->count && !any; i++) {
+            const struct wsel *hs = l->hsel[i];
+            if (l->mode < 3) { any = match_from(hs, 0, n); continue; }
+            if (l->mode == 7) { for (struct wnode *q = n; q && !any; q = q->parent) any = !wd_is_shadow_root(q) && q->type == WN_ELEM && match_from(hs, 0, q); continue; }   /* :host-context */
+            int m = l->hm[i];
+            if (m == 4) { for (struct wnode *k = n->first; k && !any; k = k->next) if (k->type == WN_ELEM && match_from(hs, 0, k)) any = 1; }
+            else if (m == 5) { struct wnode *k = n->next; while (k && k->type != WN_ELEM) k = k->next; if (k && match_from(hs, 0, k)) any = 1; }
+            else if (m == 6) { for (struct wnode *k = n->next; k && !any; k = k->next) if (k->type == WN_ELEM && match_from(hs, 0, k)) any = 1; }
+            else { int budget = 4000; for (struct wnode *k = n->first; k && budget-- > 0 && !any; ) {
+                    if (k->type == WN_ELEM && match_from(hs, 0, k)) any = 1;
+                    if (k->first) { k = k->first; continue; }
+                    while (k && k != n && !k->next) k = k->parent;
+                    if (!k || k == n) break;
+                    k = k->next; } }
         }
         if (l->mode == 2 ? any : !any) return 0;
     }
@@ -1676,11 +1651,14 @@ static int match_from(const struct wsel *sel, int i, struct wnode *n)
     uint8_t cb = sel->parts[i].comb;
     struct wnode *q;
     switch (cb) {
-    case '>': q = n->parent; if (wd_is_shadow_root(q)) q = q->parent;   /* SOMA_188: CSS acotado: el hijo directo de la raiz sombra cuelga del anfitrion */
+    /* de un arbol sombra no se sale: solo hasta su anfitrion, y si el selector lo nombra (:host > x, :host x) */
+#define SALE(q) return sel->parts[i + 1].esp & ESP_HOST ? match_from(sel, i + 1, (q)->parent) : 0
+    case '>': q = n->parent; if (q && wd_is_shadow_root(q)) SALE(q);
               return q && q->type == WN_ELEM && match_from(sel, i + 1, q);
     case '+': q = prev_elem(n); return q && match_from(sel, i + 1, q);
     case '~': for (q = prev_elem(n); q; q = prev_elem(q)) if (match_from(sel, i + 1, q)) return 1; return 0;
-    default: for (q = n->parent; q && q->type == WN_ELEM; q = q->parent) if (!wd_is_shadow_root(q) && match_from(sel, i + 1, q)) return 1; return 0;
+    default: for (q = n->parent; q && q->type == WN_ELEM; q = q->parent) { if (wd_is_shadow_root(q)) SALE(q); if (match_from(sel, i + 1, q)) return 1; } return 0;
+#undef SALE
     }
 }
 
@@ -1695,20 +1673,10 @@ static uint32_t s_mira_pf = PF_HOVER, s_mira_est; static uint16_t s_mira_fl = WN
 static int hover_nested152(const struct wsimple *s, int depth)
 {
     if (!s || depth > 6) return 1;
-    if (s->not_ && (MIRA(s->not_) || hover_nested152(s->not_, depth + 1))) return 1;
-    for (const struct wlist *l = s->lists; l; l = l->next) {
-        /* SOMA_204: las listas de :has() (modo >= 3, parche 188) no tienen `items` sino `hsel`: selectores completos. Aqui se leia
-         * items[0] siendo NULL: bastaba una hoja con :has() y mover el raton para tumbar el motor (fallo de pagina en 0x61). */
-        if (l->mode >= 3) {
-            for (uint8_t i = 0; l->hsel && i < l->count; i++) {
-                const struct wsel *hs = l->hsel[i]; if (!hs || !hs->parts) continue;
-                for (int k = 0; k < hs->n; k++) if (MIRA(&hs->parts[k]) || hover_nested152(&hs->parts[k], depth + 1)) return 1;
-            }
-            continue;
-        }
-        for (uint8_t i = 0; l->items && i < l->count; i++)
-            if (MIRA(&l->items[i]) || hover_nested152(&l->items[i], depth + 1)) return 1;
-    }
+    if (s->esp && MIRA(s)) return 1;
+    if (s->arg) for (int k = 0; k < s->arg->n; k++) if (MIRA(&s->arg->parts[k]) || hover_nested152(&s->arg->parts[k], depth + 1)) return 1;
+    for (const struct wlist *l = s->lists; l; l = l->next)
+        for (int i = 0; i < l->count; i++) { const struct wsel *hs = l->hsel[i]; for (int k = 0; k < hs->n; k++) if (MIRA(&hs->parts[k]) || hover_nested152(&hs->parts[k], depth + 1)) return 1; }
     return 0;
 }
 static int on_chain152(struct wnode *chain, struct wnode *n) { for (; chain; chain = chain->parent) if (chain == n) return 1; return 0; }
@@ -1818,6 +1786,8 @@ void wc_free(struct wcss *c)
     if (c->stab) kfree(c->stab);
     if (c->stab_key) kfree(c->stab_key);
     if (c->rules) kfree(c->rules);
+    if (c->ambs) kfree(c->ambs);
+    if (c->amb_ord) kfree(c->amb_ord);
     if (c->match) kfree(c->match);
     if (c->mq) kfree(c->mq);
     if (c->capas) kfree(c->capas);
@@ -1878,9 +1848,15 @@ static void add_import(struct wcss *c, const char *u, uint32_t n)
         if (c->imports) { memcpy(ni, c->imports, sizeof(char *) * (uint32_t)c->nimp); kfree(c->imports); }
         c->imports = ni; c->cimp = nc;
     }
-    c->imports[c->nimp++] = wa_strndup(&c->d->ar, u, n);
+    char *g = (char *)wa_alloc(&c->d->ar, n + 3); if (!g) return;         /* SOMA_986: delante, de que hoja es */
+    g[0] = (char)c->amb_act; g[1] = (char)(c->amb_act >> 8); memcpy(g + 2, u, n); g[n + 2] = 0; c->imports[c->nimp++] = g + 2;
 }
-const char *wc_next_import(struct wcss *c) { return c->imp_next < c->nimp ? c->imports[c->imp_next++] : 0; }
+const char *wc_next_import(struct wcss *c)
+{
+    c->trae_act = 0; if (c->imp_next >= c->nimp) return 0;
+    const char *u = c->imports[c->imp_next++]; if (!u) return "";
+    c->amb_act = (uint16_t)((uint8_t)u[-2] | (uint8_t)u[-1] << 8); c->trae_act = 1; return u;   /* SOMA_986: sus reglas son de la hoja que la pide, y van antes que las de ella */
+}
 
 /* SOMA_348_FUENTES_WEB: @font-face { font-family; src; font-weight; font-style; unicode-range }. Se guarda la primera url() de
  * src en un formato que SOMA convierte (woff2, woff, truetype, opentype con contornos TrueType); las local(), eot y svg no. */
@@ -2244,7 +2220,7 @@ static void parse_rules(struct wcss *c, const char *s, const char *e, int origin
                 struct wrule *ru = (struct wrule *)wa_zalloc(&c->d->ar, sizeof(*ru));
                 if (!ru) return;
                 ru->sel = sel; ru->decls = dl; ru->nd = (uint16_t)nd; ru->origin = (uint8_t)origin;
-                ru->mq = (uint16_t)mq; ru->order = ++c->order; ru->ini = (uint8_t)(c->ini > 0); ru->capa = (uint8_t)c->capa_act;
+                ru->mq = (uint16_t)mq; ru->order = ++c->order; ru->ini = (uint8_t)(c->ini > 0); ru->capa = (uint8_t)c->capa_act; ru->amb = c->amb_act; ru->traida = c->trae_act;
                 add_rule_ptr(c, ru);
             }
             q = r + 1;
@@ -2275,18 +2251,16 @@ static void add_sheet(struct wcss *c, const char *css, uint32_t len, int origin)
 static void build_index(struct wcss *c)
 {
     if (c->ncapas) { int k = 0; capa_rango(c, 0, &k); }   /* SOMA_966 */
-    c->univ = 0; memset(c->tagt, 0, sizeof(c->tagt)); memset(c->idt, 0, sizeof(c->idt)); memset(c->clst, 0, sizeof(c->clst));
-    for (int i = 0; i < c->nrules; i++) {
-        struct wrule *r = c->rules[i]; const struct wsimple *s = &r->sel->parts[0];
-        r->bnext = 0;
-        struct wrule **slot;
-        r->khash = 0;
-        if (s->id) { r->khash = wu_hash(s->id, wu_strlen(s->id)); slot = &c->idt[r->khash & (WC_HB351 - 1)]; }
+    c->univ = c->espl = 0; memset(c->tagt, 0, sizeof(c->tagt)); memset(c->idt, 0, sizeof(c->idt)); memset(c->clst, 0, sizeof(c->clst));
+    for (int i = c->nrules - 1; i >= 0; i--) {                            /* del final al principio: cada lista queda en orden de aparicion sin recorrerla */
+        struct wrule *r = c->rules[i], **slot; const struct wsimple *s = sel_clave(r->sel, 0); r->khash = 0;
+        if (r->amb && !(c->amb_ord && c->amb_ord[r->amb])) continue;      /* SOMA_986: su hoja ya no esta (quitada, cambiada o desactivada) */
+        if (r->sel->parts[0].esp) slot = &c->espl;
+        else if (s->id) { r->khash = wu_hash(s->id, wu_strlen(s->id)); slot = &c->idt[r->khash & (WC_HB351 - 1)]; }
         else if (s->ncls) { r->khash = wu_hash(s->cls[0], wu_strlen(s->cls[0])); slot = &c->clst[r->khash & (WC_HB351 - 1)]; }
         else if (s->tag) slot = &c->tagt[s->tag];
         else slot = &c->univ;
-        /* conserva el orden de aparicion */
-        struct wrule **pp = slot; while (*pp) pp = &(*pp)->bnext; *pp = r;
+        r->bnext = *slot; *slot = r;
     }
 }
 
@@ -2731,7 +2705,7 @@ static int anc_may351(struct wcss *c, struct wsel *sel)
 {
     if (!sel->ah_ok) {
         int k = 0;
-        for (int i = 1; i < sel->n && k < 6; i++) {
+        for (int i = 1; i < sel->n && k < 6 && !(sel->parts[0].esp & (ESP_SLOT | ESP_PART)); i++) {   /* SOMA_986: esos no cuelgan de su cadena */
             uint8_t cb = sel->parts[i - 1].comb; if (cb == '+' || cb == '~') continue;   /* hermano; el resto, como en match_from: padre o antepasado */
             const struct wsimple *q = &sel->parts[i];
             if (q->id && k < 6) sel->ah[k++] = akey_id351(wu_hash(q->id, wu_strlen(q->id)));
@@ -2777,6 +2751,8 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
      * compartido por otra clase se descarta sin mirar el selector, y las clases repetidas no recorren su cubo dos veces. */
     struct wrule *lists[8]; uint32_t lkey[8]; int nl = 0;
     lists[nl] = c->univ; lkey[nl++] = 0;
+    struct wnode *raiz = c->n_amb ? raiz_sombra(n) : 0; const struct wambr *mapa = c->n_amb ? amb_en(c, raiz ? raiz : c->d->root) : 0;   /* SOMA_986 */
+    if (c->espl && (n->shadow || (n->parent && n->parent->shadow) || (raiz && wd_attr(n, "part")))) { lists[nl] = c->espl; lkey[nl++] = 0; }
     if (n->tag) { lists[nl] = c->tagt[n->tag]; lkey[nl++] = 0; }
     const char *id = wd_attr(n, "id");
     if (id && *id) { uint32_t h = wu_hash(id, wu_strlen(id)); lists[nl] = c->idt[h & (WC_HB351 - 1)]; lkey[nl++] = h; }
@@ -2790,7 +2766,7 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
             if (key && r->khash != key) continue;
             if (r->mq && !(c->mq[r->mq].hay_cq ? mq_vale(c, r->mq, st->cqn) : c->mq[r->mq].ok)) continue;
             if (c->abl && !anc_may351(c, r->sel)) continue;
-            if (!match_from(r->sel, 0, n)) continue;
+            if (!amb_vale(c, r, n, raiz, mapa) || !casa(r->sel, n)) continue;
             if (r->ini) { if (!r->sel->pe && nini < 16) ri[nini++] = r; continue; }   /* SOMA_964 */
             if (r->sel->pe == 8) { if (nbd < 12) rbd[nbd++] = r; continue; }   /* SOMA_978: ::backdrop */
             if (r->sel->pe) { if (r->sel->pe & 4) st->clearfix = 1; int pk = (r->sel->pe & 3) - 1; if (pk >= 0 && pk < 3 && npm[pk] < 24) pm[pk][npm[pk]++] = r; continue; }   /* SOMA_188 */
@@ -2902,6 +2878,7 @@ void wc_compute(struct wcss *c, int vw, int vh)
     struct wstyle *root = (struct wstyle *)kmalloc(sizeof(struct wstyle));
     struct wdecl *tmpd = (struct wdecl *)kmalloc(sizeof(struct wdecl) * 96);
     if (!root || !tmpd) { if (root) kfree(root); if (tmpd) kfree(tmpd); return; }
+    s_ambito = 0;
     c->cast = 2048; c->nast = 0;   /* SOMA_351: filtro de antepasados; sin memoria se calcula sin el */
     c->abl = g_wc351_off ? 0 : (uint16_t *)kmalloc(sizeof(uint16_t) * ABL_N351); c->ast = (struct wnode **)kmalloc(sizeof(struct wnode *) * (size_t)c->cast);
     if (!c->abl || !c->ast) { if (c->abl) kfree(c->abl); c->abl = 0; }
@@ -2952,8 +2929,8 @@ static struct wsel *cached_sel(struct wcss *c, const char *sel, uint32_t n)
 static int query_one(struct wcss *c, struct wnode *root, const char *sel, struct wnode **out, int max, int first_only, int *count)
 {
     const char *p = sel, *e = sel + wu_strlen(sel);
-    struct wsel *list[8]; int nl = 0;
-    while (p < e && nl < 8) {
+    struct wsel *list[64]; int nl = 0; s_anfi = 0; s_ambito = root->type == WN_ELEM && root->tag != WT_HTML && !wd_is_shadow_root(root) && root->parent ? root : 0;   /* SOMA_986 */
+    while (p < e && nl < 64) {
         const char *r = p; int d = 0; while (r < e && !(*r == ',' && !d)) { if (*r == '(' || *r == '[') d++; else if (*r == ')' || *r == ']') d--; r++; }
         struct wsel *s = cached_sel(c, p, (uint32_t)(r - p));
         if (!s) return 0;
@@ -2983,7 +2960,7 @@ int wc_query(struct wcss *c, struct wnode *root, const char *sel, struct wnode *
 
 int wc_matches(struct wcss *c, struct wnode *n, const char *sel)
 {
-    cbloom_new_gen152();
+    cbloom_new_gen152(); s_anfi = 0; s_ambito = n;
     const char *p = sel, *e = sel + wu_strlen(sel);
     while (p < e) {
         const char *r = p; int d = 0; while (r < e && !(*r == ',' && !d)) { if (*r == '(' || *r == '[') d++; else if (*r == ')' || *r == ']') d--; r++; }

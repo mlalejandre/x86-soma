@@ -1,0 +1,47 @@
+<!DOCTYPE html><meta charset=utf-8><title>986 ambitos</title><script src=comun.js></script>
+<style>
+.dk .a1:is(.dk *){color:rgb(1,0,0)} .a2:where(.s>:not(:last-child)){color:rgb(2,0,0)} .pr :where(p):not(:where([class~="np"],[class~="np"] *)){color:rgb(3,0,0)}
+.a4:is(:where(.g):not(.z) *){color:rgb(4,0,0)} .a5:is(:zz-no,.m5){color:rgb(5,0,0)} .a6:not(.q .o){color:rgb(6,0,0)} .a7{&:is(.dk *){color:rgb(7,0,0)}}
+.a8:nth-child(2 of .v){color:rgb(8,0,0)} .a9:has(> .h:not(.dk .y)){color:rgb(9,0,0)} .a0:where(.dk,.dk *){color:rgb(10,0,0)} .a0{color:rgb(11,0,0)}
+.a1:is(#nadie,.a1){background:rgb(1,1,1)} .a1.a1.a1{background:rgb(2,2,2)} p:lang(gl){color:rgb(12,0,0)}
+</style>
+<div class=dk><i class=a1></i><i class="a0"></i><div class=s><i class=a2></i><i class=a2></i></div><div class=g><i class=a4></i></div><i class=a7></i></div>
+<div class=pr><p></p><p class=np></p><div class=np><p></p></div></div><i class="a5 m5"></i><i class=a6></i><div class=q><i class="a6 o"></i></div>
+<div><i class=a8></i><i class="a8 v"></i><i></i><i class="a8 v"></i></div><i class=a9><b class=h></b></i><div lang=gl-ES><p id=gl></p></div>
+<div id=zona></div>
+<script>
+var $ = function (s) { return document.querySelector(s); }, col = function (e, p) { return getComputedStyle(e)[p || 'color'].replace(/rgba?\(|\)| /g, ''); }, N = '0,0,0';
+var cs = function (s) { return [].map.call(document.querySelectorAll(s), function (e) { return col(e); }); };
+IG('is con antepasado', cs('.a1'), ['1,0,0']); IG('where con not dentro', cs('.a2'), ['2,0,0', N]); IG('tipografia', cs('.pr p'), ['3,0,0', N, N]); IG('anidado', cs('.a4'), ['4,0,0']);
+IG('perdona', cs('.a5'), ['5,0,0']); IG('not entero', cs('.a6'), ['6,0,0', N]); IG('&:is', cs('.a7'), ['7,0,0']); IG('nth of', cs('.a8'), [N, N, '8,0,0']); IG('has con not', cs('.a9'), ['9,0,0']);
+IG('where no pesa', cs('.a0'), ['11,0,0']); IG('is pesa lo mayor', col($('.a1'), 'backgroundColor'), '1,1,1'); IG('lang', cs('#gl'), ['12,0,0']);
+IG('scope', [$('.dk').querySelectorAll(':scope > i').length, $('.dk').querySelectorAll('i').length, $('.dk').matches(':scope')], [3, 6, true]);
+// hojas que cambian
+(function () {
+  var p = document.createElement('p'), a = document.createElement('style'), b = document.createElement('style'), g = function () { return col(p); }; p.className = 'x'; zona.append(p); document.head.append(a, b);
+  a.textContent = '.x{color:red}'; b.textContent = '.x{color:blue}'; IG('dos hojas', g(), '0,0,255'); b.remove(); IG('quitada', g(), '255,0,0'); a.textContent = '.x{color:lime}'; IG('cambiada', g(), '0,255,0');
+  a.disabled = true; IG('desactivada', g(), N); a.disabled = false; IG('activada', g(), '0,255,0'); a.sheet.disabled = true; IG('sheet.disabled', g(), N); a.sheet.disabled = false;
+  b.textContent = '.x{color:teal}'; document.head.prepend(b); IG('delante pierde', g(), '0,255,0'); a.append('.x{color:navy}'); IG('un trozo mas', g(), '0,0,128');
+  a.sheet.insertRule('.x{color:gold}', 2); IG('insertRule al momento', g(), '255,215,0'); a.sheet.deleteRule(2); IG('deleteRule', g(), '0,0,128'); a.media = 'print'; IG('media', g(), '0,128,128');
+  var s = new CSSStyleSheet(); s.replaceSync('.x{color:rgb(9,9,9)}'); document.adoptedStyleSheets = [s]; IG('adoptada', g(), '9,9,9'); s.disabled = true; IG('adoptada desactivada', g(), '0,128,128'); s.disabled = false; document.adoptedStyleSheets = []; IG('sin adoptar', g(), '0,128,128');
+  a.remove(); b.remove(); IG('sin hojas', g(), N);
+})();
+// arboles sombra
+(function () {
+  var fuera = document.createElement('style'); fuera.textContent = 'p.s1{color:rgb(1,2,3)} x-a{border-top:3px solid;color:rgb(50,0,0)} x-a::part(caja){color:rgb(60,0,0)} x-b.of{color:rgb(70,0,0)}'; document.head.append(fuera);
+  var haz = function (n, css, html, luz) { var h = document.createElement(n); h.innerHTML = luz || ''; zona.append(h); h.attachShadow({ mode: 'open' }).innerHTML = '<style>' + css + '</style>' + html; return h; };
+  var a = haz('x-a', ':host{display:block;color:rgb(1,1,1);padding-left:7px} :host(.act) p{color:rgb(5,5,5)} :host([k]) .n{color:rgb(6,6,6)} p{margin:0} .n{color:rgb(7,7,7)} ::slotted(p){color:rgb(8,8,8)} ::slotted(.fuerte){font-weight:700} div ::slotted(b){color:rgb(9,9,9)} :host-context(.tema) .n{letter-spacing:2px} slot[name=t]{color:rgb(44,0,0)} .n:hover{color:red}',
+    '<p class=s1>a</p><i class=n>b</i><span part="caja otra">c</span><div><slot></slot></div><slot name=t></slot>', '<p id=l1 class="s1 fuerte">luz</p><b id=l2>b</b><em slot=t id=l3>t</em>');
+  var r = a.shadowRoot, q = function (s) { return r.querySelector(s); };
+  IG('lo de fuera gana a :host', [col(a), getComputedStyle(a).paddingLeft, getComputedStyle(a).borderTopWidth, getComputedStyle(a).display], ['50,0,0', '7px', '3px', 'block']);
+  IG('el documento no entra', col(q('p')), '50,0,0'); IG('suyo', col(q('.n')), '7,7,7'); IG('part', col(q('span')), '60,0,0');
+  IG('no sale', [col(l1), getComputedStyle(l1).marginTop != '0px'], ['1,2,3', true]); IG('slotted', [getComputedStyle(l1).fontWeight, col(l2)], ['700', '9,9,9']); IG('hereda del slot', col(l3), '44,0,0');
+  a.className = 'act'; a.setAttribute('k', ''); IG(':host()', [col(q('p')), col(q('.n'))], ['5,5,5', '6,6,6']); IG('host-context', getComputedStyle(q('.n')).letterSpacing, 'normal'); document.body.classList.add('tema'); IG('host-context si', getComputedStyle(q('.n')).letterSpacing, '2px');
+  var b1 = haz('x-b', ':host{color:rgb(3,3,3)} .n{color:rgb(31,0,0)}', '<i class=n>1</i>'), b2 = haz('x-b', '.n{color:rgb(32,0,0)}', '<i class=n>2</i>');
+  IG('cada uno la suya', [col(b1.shadowRoot.querySelector('i')), col(b2.shadowRoot.querySelector('i')), col(b1), col(b2)], ['31,0,0', '32,0,0', '3,3,3', N]); b1.className = 'of'; IG('fuera si', col(b1), '70,0,0');
+  var s = new CSSStyleSheet(); s.replaceSync('.n{color:rgb(77,0,0)}'); b1.shadowRoot.adoptedStyleSheets = [s]; b2.shadowRoot.adoptedStyleSheets = [s]; IG('adoptada en los dos', [col(b1.shadowRoot.querySelector('i')), col(b2.shadowRoot.querySelector('i'))], ['77,0,0', '77,0,0']);
+  s.replaceSync('.n{color:rgb(78,0,0)}'); b2.shadowRoot.adoptedStyleSheets = []; IG('y se quita de uno', [col(b1.shadowRoot.querySelector('i')), col(b2.shadowRoot.querySelector('i'))], ['78,0,0', '32,0,0']);
+  var e = haz('x-c', '.c{display:block;padding:10px;line-height:20px}', '<div><slot class=c></slot></div><div><slot class=c></slot></div>', 'uno'); IG('slot de bloque, y el primero se lo queda', [].map.call(e.shadowRoot.querySelectorAll('div'), function (d) { return d.offsetHeight; }), [40, 20]);
+  var c = haz('x-c', ':host{display:block} slot{font-size:30px;line-height:40px;display:block}', '<slot></slot>', 'texto suelto'); IG('el texto suelto toma el estilo del slot', c.offsetHeight, 40);
+})();
+</script>

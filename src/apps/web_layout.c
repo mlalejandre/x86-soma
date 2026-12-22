@@ -138,18 +138,25 @@ static int is_replaced(const struct wnode *n)
     }
 }
 static int blocklevel(int d) { return d == D_BLOCK || d == D_LIST_ITEM || d == D_FLEX || d == D_GRID || d == D_TABLE || d == D_TABLE_ROW || d == D_TABLE_CELL || d == D_TABLE_GROUP || d == D_TABLE_CAPTION; }
+static struct wnode *slot_host(const struct wnode *n);
+static int slot_takes(const struct wnode *c, const char *slotname);
+static int has_block_desc(const struct wnode *n, int depth);
+static int bloque_sale(const struct wnode *c, int depth)                 /* c, puesto en su sitio, da un bloque? */
+{
+    if (c->type != WN_ELEM || !c->st) return 0;
+    int d = edisp(c); if (d == D_NONE || is_float(c->st) || is_abs(c->st)) return 0;
+    if (d == D_CONTENTS) return has_block_desc(c, depth + 1);
+    if (is_replaced(c)) return depth < 0 && blocklevel(d) && !wl181_off();   /* SOMA_526_CANVAS: img/canvas con display:block junto a texto (aunque sea un espacio) quedaban a 0x0 */
+    return blocklevel(d) || (d == D_INLINE && has_block_desc(c, depth + 1));
+}
+/* SOMA_986: por dentro de los arboles sombra y con lo que toma cada <slot> */
 static int has_block_desc(const struct wnode *n, int depth)
 {
-    if (depth > 6) return 0;
-    for (const struct wnode *c = n->first; c; c = c->next) {
-        if (c->type != WN_ELEM || !c->st) continue;
-        int d = edisp(c); if (d == D_NONE) continue;
-        if (is_float(c->st) || is_abs(c->st)) continue;
-        if (d == D_CONTENTS) { if (has_block_desc(c, depth + 1)) return 1; continue; }
-        if (is_replaced(c)) continue;
-        if (blocklevel(d)) return 1;
-        if (d == D_INLINE && has_block_desc(c, depth + 1)) return 1;
-    }
+    if (depth > 9) return 0;
+    if (n->shadow && !wl181_off()) { for (const struct wnode *c = n->shadow->first; c; c = c->next) if (bloque_sale(c, depth)) return 1; return 0; }
+    const struct wnode *h = slot_host(n);
+    if (h) { const char *nm = wd_attr(n, "name"); int hay = 0; for (const struct wnode *c = h->first; c; c = c->next) if (slot_takes(c, nm)) { hay = 1; if (bloque_sale(c, depth)) return 1; } if (hay) return 0; }
+    for (const struct wnode *c = n->first; c; c = c->next) if (bloque_sale(c, depth)) return 1;
     return 0;
 }
 /* tratamiento de espacios y mayusculas */
@@ -203,7 +210,7 @@ static int img_info(struct wlay *L, const char *url, struct wimginfo *o)
     return L->img_cb(L->img_ud, url, o);
 }
 
-struct wcont {
+struct wcont { const struct wnode *hueco;
     struct wbld *B; struct wbox *b; struct wnode *host;
     struct iarr run; int need_blocks, flexlike, lcount, lstart, is_list;
     int tmp_depth;
@@ -262,8 +269,17 @@ static void emit_node(struct wcont *C, struct wnode *c, struct wnode *link);
 static struct wnode *slot_host(const struct wnode *n)
 {
     if (!n || n->type != WN_ELEM || !n->name || !wu_streq(n->name, "slot")) return 0;
-    for (const struct wnode *a = n->parent; a; a = a->parent) if (wd_is_shadow_root(a)) return a->parent;
-    return 0;
+    const struct wnode *a = n->parent; while (a && !wd_is_shadow_root(a)) a = a->parent;
+    if (!a) return 0;
+    const char *nm = wd_attr(n, "name"); if (nm && !*nm) nm = 0;         /* SOMA_986: si hay dos <slot> con el mismo nombre, el primero se lo queda todo */
+    for (const struct wnode *q = a->first; q && q != n;) {
+        if (q->type == WN_ELEM && q->name && wu_streq(q->name, "slot")) { const char *m = wd_attr(q, "name"); if (m && !*m) m = 0; if (m == nm || (m && nm && wu_streq(m, nm))) return 0; }
+        if (q->first) { q = q->first; continue; }
+        while (q && q != a && !q->next) q = q->parent;
+        if (!q || q == a) break;
+        q = q->next;
+    }
+    return a->parent;
 }
 static int slot_takes(const struct wnode *c, const char *slotname)
 {
@@ -308,7 +324,7 @@ static void emit_children(struct wcont *C, struct wnode *n, struct wnode *link)
         for (struct wnode *c = n->shadow->first; c; c = c->next) emit_node(C, c, link);
     } else if (slot_host(n)) {   /* <slot>: nodos asignados del anfitrion o, si no hay, su contenido por defecto */
         struct wnode *h = slot_host(n); const char *nm = wd_attr(n, "name"); int any = 0;
-        for (struct wnode *c = h->first; c; c = c->next) if (slot_takes(c, nm)) { emit_node(C, c, link); any = 1; }
+        for (struct wnode *c = h->first; c; c = c->next) if (slot_takes(c, nm)) { C->hueco = c->type == WN_TEXT ? n : 0; emit_node(C, c, link); C->hueco = 0; any = 1; }
         if (!any) for (struct wnode *c = n->first; c; c = c->next) emit_node(C, c, link);
     } else
     { int cerr = n->tag == WT_DETAILS && !wd_attr(n, "open");             /* SOMA_972: un <details> cerrado solo ensena su <summary> */
@@ -323,7 +339,7 @@ static void emit_node(struct wcont *C, struct wnode *c, struct wnode *link)
     struct wbld *B = C->B; struct wlay *L = B->L; struct wii it;
     memset(&it, 0, sizeof it);
     if (c->type == WN_TEXT) {
-        const struct wnode *p = c->parent; const struct wstyle *ps = p && p->st ? p->st : C->b->st;
+        const struct wnode *p = C->hueco ? C->hueco : c->parent; const struct wstyle *ps = p && p->st ? p->st : C->b->st;   /* SOMA_986: el texto metido en un <slot> es del slot */
         if (!ps || !c->tlen) return;
         uint32_t nl; const char *t = norm_text(L, c->name, c->tlen, ps, &nl);
         if (!nl) return;
@@ -378,16 +394,7 @@ static void build_content(struct wbld *B, struct wbox *b, struct wnode *n, int f
     /* decide si hay hijos de nivel bloque */
     C.need_blocks = flexlike;
     if (!C.need_blocks) {
-        struct wnode *stack[MAXD + 2]; int sp = 0; (void)stack; (void)sp;
-        for (struct wnode *c = (n->shadow && !wl181_off()) ? n->shadow->first : n->first; c && !C.need_blocks; c = c->next) {
-            if (c->type != WN_ELEM || !c->st) continue;
-            if (slot_host(c)) { struct wnode *h = slot_host(c); const char *nm = wd_attr(c, "name"); for (struct wnode *k = h->first; k; k = k->next) if (k->type == WN_ELEM && k->st && slot_takes(k, nm) && blocklevel(edisp(k)) && !is_float(k->st) && !is_abs(k->st)) C.need_blocks = 1; continue; }
-            int d = edisp(c); if (d == D_NONE) continue;
-            if (is_float(c->st) || is_abs(c->st)) continue;
-            if (d == D_CONTENTS) { if (has_block_desc(c, 0)) C.need_blocks = 1; continue; }
-            if (is_replaced(c)) { if (blocklevel(d) && !wl181_off()) C.need_blocks = 1; continue; }   /* SOMA_526_CANVAS: img/canvas con display:block junto a texto (aunque sea un espacio) quedaban a 0x0 */
-            if (blocklevel(d)) C.need_blocks = 1; else if (d == D_INLINE && has_block_desc(c, 0)) C.need_blocks = 1;
-        }
+        if (has_block_desc(n, -1)) C.need_blocks = 1;
         for (int k = 0; k < 2 && !C.need_blocks; k++) { struct wnode *ps = pse_of(n, k); if (ps && !is_float(ps->st) && !is_abs(ps->st) && blocklevel(edisp(ps))) C.need_blocks = 1; }   /* SOMA_188 */
     }
     emit_children(&C, n, n->tag == WT_A && wd_attr(n, "href") ? n : 0);

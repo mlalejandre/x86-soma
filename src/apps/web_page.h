@@ -68,7 +68,7 @@ struct wpage {
     uint32_t anim_tick;                    /* SOMA_180: cambia cuando alguna imagen animada visible pasa de fotograma (entra en la clave de repintado) */
     int img_dirty;
     uint32_t img_scan_key; int img_waiting;       /* SOMA_PARCHE_028_UI: carga diferida de imagenes fuera de la pantalla */                                /* SOMA_PARCHE_028_UI: han llegado imagenes desde la ultima maquetacion */
-    uint32_t shcss[256]; int nshcss;              /* SOMA_188: hojas de arboles sombra ya anadidas (hash) */
+    struct { uint32_t h, len; uint16_t antes; } hoja[1024]; int nhoja;   /* SOMA_986: las hojas de estilo leidas, por su texto o su direccion (web_hojas.inc) */
     uint64_t af_until, af_next; int user_acted;  /* SOMA_188: autofocus de elementos que llegan tarde (insertados por JS) */
     struct wp_svg *svgs; int nsvg;                /* SOMA_PARCHE_028_UI: <svg> en linea pendientes de rasterizar en la pasarela */
     /* SOMA_188: cola de transitionend/animationstart/animationend (no se anima; se avisa a su tiempo) */
