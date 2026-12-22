@@ -2386,6 +2386,7 @@ static void apply_decl(struct wcss *c, struct wstyle *st, struct actx *a, const 
 static void cascade_pass(struct wcss *c, struct wstyle *st, struct actx *a, struct wrule **m, int nm, const struct wdecl *inl, int ninl, int important)
 {
     /* barrido 0: propiedades personalizadas, 1: fuente, 2: el resto */
+    int fi = -1, fk = -1;                                                /* SOMA_975: la ultima `font:`; lo que se dijo antes de la familia, el grosor o el interlineado ya no cuenta */
     for (int sweep = 0; sweep < 3; sweep++) {
         for (int i = 0; i < nm + 1; i++) {
             const struct wdecl *dl; int nd;
@@ -2398,6 +2399,8 @@ static void cascade_pass(struct wcss *c, struct wstyle *st, struct actx *a, stru
                 if ((sweep == 0) != is_custom) { if (sweep == 0 || is_custom) continue; }
                 if (sweep == 1 && !is_font) continue;
                 if (sweep == 2 && (is_font || is_custom)) continue;
+                if (sweep == 1 && d->prop == PR_FONT) { fi = i; fk = k; }
+                if (sweep == 2 && fi >= 0 && (i < fi || (i == fi && k < fk)) && (d->prop == PR_FONT_FAMILY || d->prop == PR_FONT_WEIGHT || d->prop == PR_FONT_STYLE || d->prop == PR_LINE_HEIGHT)) continue;
                 if (sweep == 0 && !is_custom) continue;
                 a->lc.font_px = sweep == 1 ? a->par->font_px : st->font_px;
                 if (sweep == 1) { apply_decl(c, st, a, d); }

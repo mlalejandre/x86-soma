@@ -1,0 +1,13 @@
+<!DOCTYPE html><meta charset=utf-8><title>975 retoques</title><script src=comun.js></script>
+<style>body{margin:0;font:16px/20px sans-serif}*{box-sizing:border-box}#g,#c,#r{width:300px}#g{display:grid}#c{display:flex;flex-direction:column}#r{display:flex;height:60px}input,textarea,select{font:inherit}#m{font-family:monospace;line-height:40px}#m2{font:20px/30px serif;font-weight:700}p{font:italic 14px sans-serif}</style>
+<div id=g><input id=g1><textarea id=g2></textarea><input type=checkbox id=g3><select id=g4><option>a</select><input id=g5 style="justify-self:start;width:auto"><img id=g6 width=20 height=10></div>
+<div id=c><input id=c1><textarea id=c2></textarea><input type=date id=c3><input type=checkbox id=c4><input id=c5 style="max-width:120px"></div>
+<div id=r><input id=r1 size=5><input id=r2 size=5 style="height:20px"></div>
+<textarea id=ta></textarea><p id=m>x</p><p id=m2>x</p><input id=es value=""><form id=f><output id=o>50</output></form>
+<script>
+var $ = function (i) { return document.getElementById(i); }, w = function (i) { return Math.round($(i).getBoundingClientRect().width); }, h = function (i) { return Math.round($(i).getBoundingClientRect().height); }, cs = function (i, p) { return getComputedStyle($(i))[p]; };
+IG('rejilla', [w('g1'), w('g2'), w('g3'), w('g4'), w('g5') < 300, w('g6')], [300, 300, 293, 300, true, 20]); IG('columna', [w('c1'), w('c2'), w('c3'), w('c4'), w('c5')], [300, 300, 300, 293, 120]); IG('fila', [h('r1'), h('r2')], [60, 20]);
+T('font: inherit quita la letra de la hoja del navegador', !/mono/.test(cs('ta', 'fontFamily'))); IG('la familia despues de font', [cs('m', 'fontStyle'), cs('m', 'lineHeight'), cs('m2', 'fontWeight'), cs('m2', 'lineHeight')], ['italic', '40px', '700', '30px']);
+$('o').value = 7; IG('output', [$('o').value, $('o').textContent, $('o').defaultValue], ['7', '7', '50']);
+A('tras un clic se escribe todo', async function () { var r = $('es').getBoundingClientRect(); await ORDEN('c ' + Math.round(r.left + 20) + ' ' + Math.round(r.top + 8)); await ORDEN('k hola'); IG('hola', $('es').value, 'hola'); await ORDEN('c ' + Math.round(r.left + 100) + ' ' + Math.round(r.top + 8)); await ORDEN('k  que tal'); IG('sigue', $('es').value, 'hola que tal'); });
+</script>

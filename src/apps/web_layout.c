@@ -287,7 +287,7 @@ static uint32_t marca_num(const struct wstyle *s, int n, char *t)
 static void marca_dentro(struct wcont *C, struct wnode *n)
 {
     const struct wstyle *s = n->st; char t[48]; if (s->list_style == LS_NONE) return;
-    const char *f = s->list_style == LS_DISC ? "\342\200\242 " : s->list_style == LS_CIRCLE ? "\342\227\246 " : s->list_style == LS_SQUARE ? "\342\226\252 " : s->list_style == LS_CIERRA ? "\342\226\270 " : s->list_style == LS_ABRE ? "\342\226\276 " : 0;
+    const char *f = s->list_style == LS_DISC ? "\342\200\242 " : s->list_style == LS_CIRCLE ? "\342\227\246 " : s->list_style == LS_SQUARE ? "\342\226\252 " : s->list_style == LS_CIERRA ? "\342\226\272 " : s->list_style == LS_ABRE ? "\342\226\274 " : 0;
     if (!f) { int k = 1; const char *v = wd_attr(n, "value"); if (v) k = wu_atoi(v); else { for (const struct wnode *q = n->prev; q; q = q->prev) if (q->type == WN_ELEM && q->tag == WT_LI) k++; const char *z = n->parent ? wd_attr(n->parent, "start") : 0; if (z) k += wu_atoi(z) - 1; } uint32_t l = marca_num(s, k, t); t[l++] = '.'; t[l++] = ' '; t[l] = 0; f = t; }
     struct wii it; memset(&it, 0, sizeof it); it.type = II_TEXT; it.st = s; it.txt = wa_strndup(&C->B->L->ar, f, wu_strlen(f)); it.len = wu_strlen(f); if (it.txt) ia_push(&C->run, &it);
 }
@@ -2118,7 +2118,11 @@ static void paint_marker(struct wpt *P, struct wbox *b, int x, int y, int alpha)
         return;
     }
     char t[40]; int n = b->list_n;
-    if (s->list_style == LS_CIERRA || s->list_style == LS_ABRE) { const char *f = s->list_style == LS_ABRE ? "\342\226\276" : "\342\226\270"; wf_draw(right - textw(s, f, 3), base, f, 3, px, s->color & 0xFFFFFF, fontfl(s), alpha); return; }
+    if (s->list_style == LS_CIERRA || s->list_style == LS_ABRE) {        /* SOMA_975: el triangulo se dibuja: no todas las letras lo tienen */
+        int a = s->list_style == LS_ABRE, t2 = wmax(4, px * 9 / 16), m = t2 / 2 + 1, cy = base - px * 5 / 14; right -= px / 8;
+        for (int k = 0; k < m; k++) { int l = t2 - 2 * k; if (l < 1) l = 1; if (a) fillr(P, right - t2 + k, cy - m / 2 + k, l, 1, col); else fillr(P, right - m + k, cy - t2 / 2 + k, 1, l, col); }
+        return;
+    }
     (void)marca_num(s, n, t);
     int len = wu_strlen(t); t[len++] = '.'; t[len] = 0;
     int w = textw(s, t, len); wf_draw(right - w, base, t, len, px, s->color & 0xFFFFFF, fontfl(s), alpha);
@@ -2439,7 +2443,8 @@ static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, 
         int skipbg = (b->node && (b->node == L->canvas_nodes[0]));
         int onscreen = !s_solo_texto && !(y - SOM_MAX(s) > P->cy1 || y + b->h + SOM_MAX(s) < P->cy0 || x - SOM_MAX(s) > P->cx1 || x + b->w + SOM_MAX(s) < P->cx0);
         if (onscreen) {
-            if (!skipbg) {
+            int propio = b->kind == BK_REPL && (b->ctl == CTL_CHECK || b->ctl == CTL_RADIO || b->ctl == CTL_RANGE) && !s->sin_ap;   /* SOMA_975: con su aspecto propio, ni fondo ni borde de la pagina */
+            if (!skipbg && !propio) {
                 const int gb[4] = { b->bt, b->br, b->bb, b->bl };           /* SOMA_965_PINTURA */
                 if (s->som) pinta_sombras(P, s, x, y, b->w, b->h, gb, 0, a2);
                 pinta_fondo(P, b, x, y, b->w, b->h, a2);
@@ -2447,7 +2452,7 @@ static void paint_box(struct wpt *P, struct wbox *b, int ox, int oy, int alpha, 
                 if (s->som) pinta_sombras(P, s, x, y, b->w, b->h, gb, 1, a2);
             }
             if (s->bg_color && (s->bg_color >> 24) == 255) P->bg = s->bg_color & 0xFFFFFF;
-            draw_border(P, x, y, b->w, b->h, b, a2);
+            if (!propio) draw_border(P, x, y, b->w, b->h, b, a2);
             /* SOMA_347: un <li> elemento de un contenedor flex o grid no lleva vineta (Chrome y Safari: ul{display:flex} quita los puntos) */
             if (s->display == D_LIST_ITEM && !(b->parent && (b->parent->kind == BK_FLEX || b->parent->kind == BK_GRID) && !wl181_off())) paint_marker(P, b, x, y, a2);
             if (b->mc_n > 1 && s->crule_s && s->crule_w) {   /* SOMA_534_COLUMNAS: column-rule, en medio de cada separacion */

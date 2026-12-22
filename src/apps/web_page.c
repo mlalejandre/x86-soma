@@ -3058,7 +3058,8 @@ static int caret_from_click(struct wpage *p, struct wnode *n, int px, int py) { 
 static void set_value(struct wpage *p, struct wnode *n, const char *s, uint32_t len, int caret)
 {
     char *v = wa_strndup(&p->doc->ar, s, len); if (!v) return;
-    n->value = v; n->flags |= WNF_EDITED; n->sel = caret; campo_cambia(p); wl_campo_ve(n);
+    n->value = v; n->flags |= WNF_EDITED; n->sel = caret; n->sel_anc = 0; campo_cambia(p);   /* SOMA_975: al escribir ya no hay seleccion (tras un clic, la primera letra se perdia al llegar la segunda) */
+    wl_campo_ve(n);
     caret_reset(p);
 }
 static void radio_select(struct wpage *p, struct wnode *r)

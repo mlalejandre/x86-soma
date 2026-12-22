@@ -52,6 +52,13 @@
     var envia = function (f, b) { var h = null; if (b.name) { h = doc.createElement('input'); h.type = 'hidden'; h.name = b.name; h.value = b.value; f.appendChild(h); } var a = b.getAttribute('formaction'), v = f.getAttribute('action'), m = b.getAttribute('formmethod'), w = f.getAttribute('method'); if (a !== null) f.setAttribute('action', a); if (m !== null) f.setAttribute('method', m); f.submit(); if (a !== null) { if (v === null) f.removeAttribute('action'); else f.setAttribute('action', v); } if (m !== null) { if (w === null) f.removeAttribute('method'); else f.setAttribute('method', w); } if (h) h.remove(); };
   }
 
+  // <output>: su valor es su texto
+  var O = P('HTMLOutputElement'); if (O && !('value' in O && Object.getOwnPropertyDescriptor(O, 'value'))) {
+    acc(O, 'value', function () { return this.textContent; }, function (v) { if (this.__def === U) hide(this, '__def', this.textContent); this.textContent = v; });
+    acc(O, 'defaultValue', function () { return this.__def === U ? this.textContent : this.__def; }, function (v) { if (this.__def === U) this.textContent = v; else hide(this, '__def', String(v)); }); acc(O, 'type', function () { return 'output'; });
+    acc(O, 'htmlFor', function () { return this.getAttribute('for') || ''; }, function (v) { this.setAttribute('for', v); });
+  }
+
   // ------------------------------------------------------------ seleccion dentro de un campo
   [P('HTMLInputElement'), P('HTMLTextAreaElement')].forEach(function (o) {
     if (!o) return;

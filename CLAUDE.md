@@ -579,6 +579,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **974** un ámbito nace con todo lo que va a declarar (`struct jlx`): nadie añade variables después, salvo `eval` directo
   (`fi->dinamico`) y `with`. Los identificadores recuerdan cuántos ámbitos hay que subir y en qué posición están
   (`ident_local`). Quien cree un ámbito en la pila deja `rt->stop` como estaba  <!-- SOMA_974_AMBITOS -->
+- **975** quien ponga el valor de un campo desde el teclado pasa por `set_value`, que deja la selección a cero. Los campos de
+  formulario se estiran en flex y grid (`estirable`); las imágenes, no  <!-- SOMA_975_RETOQUES -->
 - **964** lo que cambia con el tiempo lo lleva `web_anim.inc` (reloj, tramos y avisos) y lo mezcla `web_mueve.inc` (grupos
   `AG_*`). Una propiedad CSS nueva que se pueda animar se añade en `ag_de`, `wc_mezcla` y `wc_difiere`.  <!--
   SOMA_964_ANIMACIONES -->

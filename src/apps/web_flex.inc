@@ -7,6 +7,12 @@ static int relv(const struct wbox *c) { return c->pt + c->pb + c->bt + c->bb; }
 static int relh(const struct wbox *c) { return c->pl + c->pr + c->bl + c->br; }
 static int recorta(const struct wbox *c) { return c->st && !(c->flags & BF_ANON) && (c->st->overflow_x || c->st->overflow_y); }
 static const struct wstyle *estilo(const struct wbox *c) { return c->flags & BF_ANON ? 0 : c->st; }
+/* SOMA_975_RETOQUES: los campos de formulario se estiran como una caja normal; las imagenes y el selector de color no */
+static int estirable(const struct wbox *c)
+{
+    if (c->kind != BK_REPL) return 1;
+    const struct wnode *n = c->node; return n && (n->tag == WT_INPUT || n->tag == WT_SELECT || n->tag == WT_TEXTAREA) && c->ctl != CTL_COLOR && c->ctl != CTL_IMG;
+}
 static int alinea(const struct wstyle *s, const struct wbox *c) { return (c->flags & BF_ANON) || c->st->align_self == AI_AUTO ? s->align_items : c->st->align_self; }
 /* minimo y maximo del contenido en alto (cbh < 0: los % no cuentan) y en ancho */
 static void lim_v(const struct wbox *c, int cbh, int *mn, int *mx)
@@ -175,7 +181,7 @@ static int lay_flex(struct wlay *L, struct wbox *b, int cw)
                 int px = (int)((x + 128) >> 8); c->x = left + (inv ? cw - px - c->w - c->mr : px + c->ml); x += (int64_t)(c->ml + c->w + c->mr + hueco) * 256 + extra;
                 int al = alinea(s, c), h = c->h, fuera = alto - h - c->mt - c->mb; const struct wstyle *cs = estilo(c);
                 if (c->mauto & 12) { if (fuera > 0) { if ((c->mauto & 12) == 12) { c->mt += fuera / 2; c->mb += fuera - fuera / 2; } else if (c->mauto & 4) c->mt += fuera; else c->mb += fuera; } c->y = yl + c->mt; coloca(L, c, h, cbh); continue; }
-                if (al == AI_STRETCH && !(cs && cs->height.kind == LK_VAL && !(cs->height.pct && cbh < 0)) && c->kind != BK_REPL && !(cs && cs->ar_w && cs->width.kind == LK_VAL)) { int mn, mx; lim_v(c, cbh, &mn, &mx); h = wclamp(wmax(0, alto - c->mt - c->mb - relv(c)), mn, mx) + relv(c); }
+                if (al == AI_STRETCH && !(cs && cs->height.kind == LK_VAL && !(cs->height.pct && cbh < 0)) && estirable(c) && !(cs && cs->ar_w && cs->width.kind == LK_VAL)) { int mn, mx; lim_v(c, cbh, &mn, &mx); h = wclamp(wmax(0, alto - c->mt - c->mb - relv(c)), mn, mx) + relv(c); }
                 c->y = yl + c->mt + (al == AI_END ? alto - h - c->mt - c->mb : al == AI_CENTER ? (alto - h - c->mt - c->mb) / 2 : al == AI_BASELINE ? asc - c->mt - (c->baseline >= 0 ? c->baseline : c->h) : 0);
                 coloca(L, c, h, cbh);
             }
@@ -186,7 +192,7 @@ static int lay_flex(struct wlay *L, struct wbox *b, int cw)
     } else {
         for (int i = 0; i < n; i++) {
             struct wbox *c = it[i].b; const struct wstyle *cs = estilo(c); int al = alinea(s, c), mn, mx, w; lim_h(c, cw, &mn, &mx); int rw = 0, rh = 0, hueco_w = wmax(0, cw - c->ml - c->mr - relh(c)), altof = alto_css(c, cbh);
-            if (c->kind == BK_REPL) { repl_size(L, c, cw, cbh, &rw, &rh); w = cs->width.kind != LK_VAL && al == AI_STRETCH && !(c->mauto & 3) && c->ctl == CTL_IMG && c->node && c->node->tag == WT_SVG && wd_attr(c->node, "width") == 0 ? hueco_w : rw; }
+            if (c->kind == BK_REPL) { repl_size(L, c, cw, cbh, &rw, &rh); w = cs->width.kind != LK_VAL && al == AI_STRETCH && !(c->mauto & 3) && ((c->ctl == CTL_IMG && c->node && c->node->tag == WT_SVG && wd_attr(c->node, "width") == 0) || (estirable(c) && cs->width.kind != LK_FIT)) ? hueco_w : rw; }
             else if (cs && cs->width.kind == LK_VAL) w = wmax(0, lenv(&cs->width, cw, 0) - (cs->box_sizing ? relh(c) : 0));
             else if (cs && cs->width.kind == LK_MINC) w = c->imin; else if (altof >= 0 && cs && cs->ar_w) w = ancho_prop(c, altof);
             else if (al == AI_STRETCH && !(c->mauto & 3) && !(cs && cs->width.kind == LK_FIT)) w = hueco_w; else w = wmin(wmax(c->imin, hueco_w), c->imax);
@@ -378,7 +384,7 @@ static int lay_grid(struct wlay *L, struct wbox *b, int cw)
     for (int q = 0; q < R.n; q++) {
         struct wbox *c = R.it[q].b; const struct wstyle *cs = estilo(c); int x0 = (int)((X[R.it[q].c0] + 32) >> 6), x1 = (int)((FIN_C(R.it[q].c0 + R.it[q].cs - 1) + 32) >> 6), an = x1 - x0, js = cs && cs->justify_self ? cs->justify_self : s->justify_items, rw, rh;
         edges(c, an); rel_pon(c, an, -1); int mn, mx, w, hw = wmax(0, an - c->ml - c->mr - relh(c)), altof = alto_css(c, -1); lim_h(c, an, &mn, &mx);
-        if (c->kind == BK_REPL) { repl_size(L, c, an, -1, &rw, &rh); w = rw; }
+        if (c->kind == BK_REPL) { repl_size(L, c, an, -1, &rw, &rh); w = estirable(c) && !js && !(c->mauto & 3) && cs->width.kind != LK_VAL && cs->width.kind != LK_FIT ? hw : rw; }
         else if (cs && cs->width.kind == LK_VAL) w = wmax(0, lenv(&cs->width, an, 0) - (cs->box_sizing ? relh(c) : 0)); else if (cs && cs->width.kind == LK_MINC) w = c->imin;
         else if (altof >= 0 && cs && cs->ar_w) w = ancho_prop(c, altof);
         else if (js || (c->mauto & 3) || (cs && cs->width.kind == LK_FIT)) w = wmin(wmax(c->imin, hw), c->imax); else w = hw;
@@ -395,7 +401,7 @@ static int lay_grid(struct wlay *L, struct wbox *b, int cw)
     for (int q = 0; q < R.n; q++) {
         struct wbox *c = R.it[q].b; const struct wstyle *cs = estilo(c); int ul = R.it[q].r0 + R.it[q].rs - 1, y0 = (int)((Y[R.it[q].r0] + 32) >> 6), y1 = (int)((Y[ul] + R.fil[ul].base + 32) >> 6), al = alinea(s, c), hh = y1 - y0, h = c->h;
         if (cs && cs->height.kind == LK_VAL && cs->height.pct) h = alto_css(c, hh) + relv(c);
-        else if (al == AI_STRETCH && !(c->mauto & 12) && c->kind != BK_REPL && !(cs && cs->height.kind == LK_VAL) && !(cs && cs->ar_w)) { int mn, mx; lim_v(c, hh, &mn, &mx); h = wclamp(wmax(0, hh - c->mt - c->mb - relv(c)), mn, mx) + relv(c); }
+        else if (al == AI_STRETCH && !(c->mauto & 12) && estirable(c) && !(cs && cs->height.kind == LK_VAL) && !(cs && cs->ar_w)) { int mn, mx; lim_v(c, hh, &mn, &mx); h = wclamp(wmax(0, hh - c->mt - c->mb - relv(c)), mn, mx) + relv(c); }
         else { int mn, mx; lim_v(c, hh, &mn, &mx); h = wclamp(h - relv(c), mn, mx) + relv(c); }
         coloca(L, c, h, hh); int fuera = hh - h - c->mt - c->mb; if ((c->mauto & 12) && fuera > 0) { if ((c->mauto & 12) == 12) c->mt += fuera / 2; else if (c->mauto & 4) c->mt += fuera; fuera = 0; }
         c->y = top + y0 + c->mt + (c->mauto & 12 ? 0 : al == AI_END ? fuera : al == AI_CENTER ? fuera / 2 : 0);

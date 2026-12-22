@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-788 documentos.
+789 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 975 | [escribir en los campos sin perder letras](PARCHE_975_RETOQUES.md) |
 | 974 | [variables de JavaScript en su sitio](PARCHE_974_AMBITOS.md) |
 | 973 | [las webs grandes abren antes y con la mitad de memoria](PARCHE_973_PEREZOSO.md) |
 | 972 | [los formularios se comportan como en cualquier navegador](PARCHE_972_CONTROLES.md) |
