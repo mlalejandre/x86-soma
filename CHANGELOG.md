@@ -5,7 +5,15 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_965_PINTURA -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_966_HOJAS -->
+### Las hojas de estilo modernas se entienden enteras (966)
+- Las webs hechas con herramientas actuales (Tailwind 4 y parecidas) recuperan sus degradados, sombras y centrados: dependían de variables que SOMA no conocía.
+- Cuando una hoja reparte sus reglas en capas, gana la que tiene que ganar. Antes mandaba la última escrita.
+- Los bloques que cambian según el sitio que tienen, y no según el tamaño de la ventana, ya lo hacen.
+- Prueba: `tests/web/966_hojas.html` (que también pasa Chrome).
+- Detalle: `docs/PARCHE_966_HOJAS.md`.
+
+<!-- SOMA_965_PINTURA -->
 ### Fondos, bordes y sombras como en Safari (965)
 - Los degradados salen como los pensó quien hizo la página: varios colores, en ángulo, radiales y cónicos. Antes se quedaban en dos colores, en vertical u horizontal.
 - La rueda de carga más habitual (un anillo con un trozo de otro color) ya se ve; antes era un anillo liso.

@@ -960,6 +960,7 @@ medidas exactas, avisos de desplazamiento, observadores, 60 cuadros por segundo 
 `transform` completo (girar, escalar, sesgar, matrices, giros en 3D), grupos medio transparentes y `elementFromPoint` exacto (963); ver `docs/PARCHE_963_TRANSFORMA.md`.  <!-- SOMA_963_TRANSFORMA -->
 transiciones, `@keyframes` y `element.animate()` de verdad, a 60 cuadros por segundo: menús que se despliegan, ruedas de carga, tarjetas que aparecen (964); ver `docs/PARCHE_964_ANIMACIONES.md`.  <!-- SOMA_964_ANIMACIONES -->
 degradados completos (varios colores, en ángulo, radiales y cónicos), varias capas de fondo, esquinas distintas, sombras suaves, letras con degradado y `outline` (965); ver `docs/PARCHE_965_PINTURA.md`.  <!-- SOMA_965_PINTURA -->
+`@layer`, `@property`, `@container` y sus medidas (`cqw`), que es como se escriben hoy las hojas de estilo (Tailwind 4) (966); ver `docs/PARCHE_966_HOJAS.md`.  <!-- SOMA_966_HOJAS -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

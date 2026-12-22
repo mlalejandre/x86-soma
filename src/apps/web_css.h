@@ -111,6 +111,7 @@ struct wstyle {
      * las esquinas ([horizontal, vertical][arriba izq., arriba der., abajo der., abajo izq.]) y outline */
     const char *fo[7]; const struct wfondo *fon; const struct wsombras *som; struct wlen rad[2][4];
     int16_t ol_w, ol_off; uint8_t ol_s; uint32_t ol_c, tfill; uint8_t tfill_hay;   /* tfill: -webkit-text-fill-color (se hereda) */
+    struct wvar *vars_h; const char *cont_n; const struct wnode *cqn; uint8_t cont_t, vni;   /* SOMA_966: las variables que heredan los hijos; container-name, el contenedor mas cercano y container-type (1 ancho, 2 los dos) */
     uint8_t oculto, capa;         /* el o alguno de sus padres con display: none; se esta animando su opacidad o su transformacion */
     uint8_t fs_zero;              /* SOMA_188: font-size: 0 (se guarda 1px para no dividir por cero; el texto no se pinta) */
     /* SOMA_534_COLUMNAS: column-count (0 = auto), column-width (px, 0 = auto), column-rule (ancho, estilo como border, color; 0 = el
@@ -144,6 +145,8 @@ int  wc_media(const char *q, uint32_t n, int vw, int vh);        /* SOMA_962_VIS
 void wc_vista(struct wcss *c, int vw, int vh);                 /* tamano de la ventana antes de leer hojas (los @import con condicion) */
 extern int g_wc_oscuro, g_wc_quieto;                            /* prefers-color-scheme: dark y prefers-reduced-motion: reduce */
 void wc_compute(struct wcss *c, int vw, int vh);
+int wc_usa_contenedores(const struct wcss *c);                   /* SOMA_966: hay @container */
+int wc_contenedor(struct wnode *n, int w, int h);                /* su tamano por dentro; 1 = ha cambiado */
 /* SOMA_964_ANIMACIONES (web_mueve.inc): f se llama con el estilo recien calculado de cada elemento con transition, animation o ->mov */
 struct wkf { struct wkf *sig; int pct; uint64_t g; struct wdecl *d; int nd; const char *cv; uint32_t cn; };   /* un fotograma: pct en Q16 */
 struct wkfs { struct wkfs *sig; struct wa_arena *ar; const char *nom; struct wkf *k; int n; uint64_t g; };

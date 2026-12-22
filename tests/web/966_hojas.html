@@ -1,0 +1,21 @@
+<!DOCTYPE html><meta charset=utf-8><title>hojas 966</title><script src=comun.js></script><!-- espera 50 -->
+<style>
+@property --a{syntax:"*";inherits:false;initial-value:20px}@property --c{syntax:"<color>";inherits:true;initial-value:rgb(1, 2, 3)}@property --sin{syntax:"*";inherits:false}
+.v{width:var(--a)}.c{color:var(--c)}.s{width:var(--sin,33px)}
+@layer base,tema,util;@layer util{.l{color:rgb(0,0,3)}.i{color:rgb(0,0,3)!important}}@layer base{#l1{color:rgb(0,0,1)}.i{color:rgb(0,0,1)!important}}@layer tema{.l{color:rgb(0,0,2)}@layer dentro{.l,.d{color:rgb(9,9,9)}}.d{color:rgb(0,0,4)}}.n{color:rgb(0,0,5)}@layer util{#n1{color:rgb(0,0,6)}}
+.k{container-type:inline-size;width:500px}.k2{container:lado / inline-size;width:250px}.q{width:10px;height:10px}
+@container (min-width:400px){.q{width:20px}}@container (min-width:600px){.q{width:30px}}@container lado (width < 300px){.q{height:44px}}@container lado (width > 300px){.q{height:55px}}.u{width:10cqw;height:5cqi}
+.p{color:rgb(1,1,1);@container (min-width:400px){color:rgb(7,7,7)}@layer x{color:rgb(8,8,8)}}
+@supports (color:rgb(from red r g b)) or (display:grid){.z{color:rgb(5,5,5)}}
+</style>
+<div class=v id=v1></div><div class=v id=v2 style="--a:50px"><div class=v id=v3></div></div><div style="--c:rgb(4, 5, 6)"><i class=c id=c1></i></div><i class=c id=c2></i><div class=s id=s1></div><div class=s id=s2 style="--sin:12px"></div>
+<i class=l id=l1></i><i class=i id=i1></i><i class=d id=d1></i><i class=n id=n1></i>
+<div class=k id=k><div class=q id=q1></div><div class=u id=u1></div><p class=p id=p1></p><div class=k2><div class=q id=q2></div></div></div><div class=q id=q3></div><i class=z id=z1></i>
+<script>
+var g=function(e,p){return getComputedStyle(document.getElementById(e))[p]};
+IG('@property',[g('v1','width'),g('v2','width'),g('v3','width'),g('c1','color'),g('c2','color'),g('s1','width'),g('s2','width')],['20px','50px','20px','rgb(4, 5, 6)','rgb(1, 2, 3)','33px','12px']);
+IG('valor inicial',getComputedStyle(v1).getPropertyValue('--a'),'20px');
+IG('@layer',[g('l1','color'),g('i1','color'),g('d1','color'),g('n1','color')],['rgb(0, 0, 3)','rgb(0, 0, 1)','rgb(0, 0, 4)','rgb(0, 0, 5)']);
+IG('@container',[g('q1','width'),g('q1','height'),g('q2','width'),g('q2','height'),g('q3','width'),g('u1','width'),g('u1','height'),g('p1','color')],['20px','10px','10px','44px','10px','50px','25px','rgb(7, 7, 7)']);
+k.style.width='650px';IG('al cambiar el contenedor',[g('q1','width'),g('u1','width')],['30px','65px']);k.style.width='100px';IG('y al encoger',[g('q1','width'),g('p1','color')],['10px','rgb(1, 1, 1)']);
+</script>

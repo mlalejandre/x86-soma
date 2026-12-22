@@ -551,6 +551,8 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **965** fondos, bordes, esquinas y sombras se dibujan en `web_fondo.inc` (por filas, con `fb_mezcla_pre`); lo que se lee de
   la hoja, en `web_pintura.inc` (`st->fo` son los textos, `st->fon` lo ya convertido). Una prueba de dibujo se hace con `<!--
   pixeles x,y,rrggbb -->` en su página de `tests/web`, con los colores que da Chrome.  <!-- SOMA_965_PINTURA -->
+- **966** las capas, las variables declaradas y los contenedores están en `web_capasl.inc`; el orden de dos reglas lo decide
+  solo `regla_clave`.  <!-- SOMA_966_HOJAS -->
 - **964** lo que cambia con el tiempo lo lleva `web_anim.inc` (reloj, tramos y avisos) y lo mezcla `web_mueve.inc` (grupos
   `AG_*`). Una propiedad CSS nueva que se pueda animar se añade en `ag_de`, `wc_mezcla` y `wc_difiere`.  <!--
   SOMA_964_ANIMACIONES -->

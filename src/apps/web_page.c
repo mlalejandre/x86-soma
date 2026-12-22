@@ -1727,6 +1727,11 @@ static void relayout_x(struct wpage *p, int allow_net, int cajas)
     p->lay_busy = 0; p->gen++; p->layout_dur = (uint32_t)(now_ms() - t0);
     p->img_relayout_due = 0;
     p->need_style = 0; p->last_layout_ms = now_ms();
+    if (wc_usa_contenedores(p->css) && !cajas) {                    /* SOMA_966: @container depende de lo que acaba de medir: si algo cambia, otra vez (como mucho dos) */
+        static int vez; int otra = 0;
+        for (struct wnode *n = p->doc->root; n; n = wd_walk_next(n, 0)) if (n->type == WN_ELEM && n->st && n->st->cont_t && n->box) { const struct wbox *b = n->box; if (wc_contenedor(n, b->w - b->bl - b->br - b->pl - b->pr, b->h - b->bt - b->bb - b->pt - b->pb)) otra = 1; }
+        if (otra && vez < 2) { vez++; relayout_x(p, 0, 0); vez--; return; }
+    }
     update_title(p);
     int mx = nl->doc_h - p->vh; if (mx < 0) mx = 0; if (p->sy > mx) p->sy = mx;
     mx = nl->doc_w - p->vw; if (mx < 0) mx = 0; if (p->sx > mx) p->sx = mx;

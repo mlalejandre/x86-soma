@@ -113,7 +113,7 @@ static uint32_t wc_parse_color_ex(const char *s, int *ok)
 uint32_t wc_parse_color(const char *s, int *ok) { return wc_parse_color_ex(s, ok); }
 
 /* ============================ tokens y longitudes ============================ */
-struct lctx { int font_px, root_px, vw, vh; };
+struct lctx { int font_px, root_px, vw, vh, cqw, cqh; };
 
 /* extrae un token (palabra con parentesis anidados, cadena, o separador ,/) */
 static const char *next_tok(const char *p, const char *end, const char **ts, uint32_t *tl)
@@ -184,6 +184,8 @@ static int calc_factor(const char **pp, const char *end, const struct lctx *cx, 
     else if (ul == 2 && wu_strnieq(p, "vh", 2)) o->px = (int64_t)v * cx->vh / 100;
     else if (ul == 4 && wu_strnieq(p, "vmin", 4)) o->px = (int64_t)v * (cx->vw < cx->vh ? cx->vw : cx->vh) / 100;
     else if (ul == 4 && wu_strnieq(p, "vmax", 4)) o->px = (int64_t)v * (cx->vw > cx->vh ? cx->vw : cx->vh) / 100;
+    else if (ul == 3 && wu_strnieq(p, "cq", 2)) o->px = (int64_t)v * (wu_lower(p[2]) == 'w' || wu_lower(p[2]) == 'i' ? cx->cqw : cx->cqh) / 100;   /* SOMA_966 */
+    else if (ul == 5 && wu_strnieq(p, "cqm", 3)) o->px = (int64_t)v * ((cx->cqw < cx->cqh) == (wu_lower(p[3]) == 'i') ? cx->cqw : cx->cqh) / 100;
     else if (ul == 2 && wu_strnieq(p, "ch", 2)) o->px = (int64_t)v * cx->font_px * (g_wl181_off ? 500 : 636) / 1000;   /* SOMA_181: ancho del 0 de la fuente (antes media em) */
     else if (ul == 2 && wu_strnieq(p, "ex", 2)) o->px = (int64_t)v * cx->font_px / 2;
     else if (ul == 2 && wu_strnieq(p, "cm", 2)) o->px = WZ((int64_t)v * 3780 / 100);
@@ -302,7 +304,7 @@ static int parse_len(const char *t, uint32_t n, const struct lctx *cx, struct wl
 
 int wc_parse_length_px(const char *s, int base)
 {
-    struct lctx cx = { 16, 16, 1024, 768 }; struct wlen l;
+    struct lctx cx = { 16, 16, 1024, 768, 0, 0 }; struct wlen l;
     if (!parse_len(s, wu_strlen(s), &cx, &l, 1) || l.kind != LK_VAL) return 0;
     return l.px + (int)((int64_t)base * l.pct / 10000);
 }
@@ -341,7 +343,7 @@ int g_wc351_off;                         /* SOMA_351: 1 = calcula los estilos si
  X(BACKGROUND_SIZE,"background-size") X(BACKGROUND_POSITION,"background-position") X(BORDER_COLLAPSE,"border-collapse") X(BORDER_SPACING,"border-spacing") \
  X(CURSOR,"cursor") X(TOP_LEFT_RADIUS,"border-top-left-radius") X(TOP_RIGHT_RADIUS,"border-top-right-radius") X(BOTTOM_LEFT_RADIUS,"border-bottom-left-radius") \
  X(BOTTOM_RIGHT_RADIUS,"border-bottom-right-radius") X(PLACE_ITEMS,"place-items") X(INSET_BLOCK_START,"inset-block-start") X(MARGIN_INLINE,"margin-inline") \
- X(MARGIN_BLOCK,"margin-block") X(PADDING_INLINE,"padding-inline") X(PADDING_BLOCK,"padding-block") X(BACKGROUND_POSITION_X,"background-position-x") X(BACKGROUND_POSITION_Y,"background-position-y") X(BACKGROUND_ATTACHMENT,"background-attachment") X(BACKGROUND_ORIGIN,"background-origin") X(BACKGROUND_CLIP,"background-clip") X(OUTLINE,"outline") X(OUTLINE_WIDTH,"outline-width") X(OUTLINE_STYLE,"outline-style") X(OUTLINE_COLOR,"outline-color") X(OUTLINE_OFFSET,"outline-offset") X(TEXT_FILL,"text-fill-color") \
+ X(MARGIN_BLOCK,"margin-block") X(PADDING_INLINE,"padding-inline") X(PADDING_BLOCK,"padding-block") X(BACKGROUND_POSITION_X,"background-position-x") X(BACKGROUND_POSITION_Y,"background-position-y") X(BACKGROUND_ATTACHMENT,"background-attachment") X(BACKGROUND_ORIGIN,"background-origin") X(BACKGROUND_CLIP,"background-clip") X(OUTLINE,"outline") X(CONTAINER,"container") X(CONTAINER_TYPE,"container-type") X(CONTAINER_NAME,"container-name") X(OUTLINE_WIDTH,"outline-width") X(OUTLINE_STYLE,"outline-style") X(OUTLINE_COLOR,"outline-color") X(OUTLINE_OFFSET,"outline-offset") X(TEXT_FILL,"text-fill-color") \
  X(BOX_SHADOW,"box-shadow") \
  X(TRANSFORM,"transform") X(TRANSLATE,"translate") X(ROTATE,"rotate") X(SCALE,"scale") X(TRANSFORM_ORIGIN,"transform-origin") X(BACKFACE,"backface-visibility") X(ASPECT_RATIO,"aspect-ratio") X(OBJECT_FIT,"object-fit") X(OBJECT_POSITION,"object-position") X(LINE_CLAMP,"line-clamp") \
  X(GRID_TEMPLATE_ROWS,"grid-template-rows") X(GRID_AUTO_ROWS,"grid-auto-rows") X(GRID_AUTO_COLUMNS,"grid-auto-columns") X(GRID_TEMPLATE_AREAS,"grid-template-areas") X(GRID_AREA,"grid-area") X(GRID_ROW,"grid-row") \
@@ -394,11 +396,12 @@ struct wdecl { uint16_t prop, vlen; uint8_t imp; const char *val; const char *na
 #define WC_HB351 1024u
 
 struct wsel;
-struct wrule { struct wsel *sel; struct wdecl *decls; uint16_t nd; uint8_t origin, ini; uint16_t mq; uint32_t order; struct wrule *bnext; uint32_t khash; };   /* SOMA_351: khash = hash completo de la clave del cubo */
+struct wrule { struct wsel *sel; struct wdecl *decls; uint16_t nd; uint8_t origin, ini, capa; uint16_t mq; uint32_t order; struct wrule *bnext; uint32_t khash; };   /* SOMA_351: khash = hash completo de la clave del cubo */
 
-struct wmq { const char *s; uint32_t n; int padre; uint8_t ok; };   /* SOMA_962: una condicion de @media (web_media.inc) */
+struct wmq { const char *s; uint32_t n; int padre; uint8_t ok, cq, hay_cq; };   /* SOMA_962: una condicion de @media (web_media.inc) */
 struct wcss {
     struct wmq *mq; int nmq, capmq, ini;
+    struct wcapan *capas; int ncapas, capa_act; struct wpreg **preg; int usa_cq;   /* SOMA_966 (web_capasl.inc) */
     void *fns[128], *fks[128], *sns[128]; struct wfondo *fo_mz[64]; struct wsombras *so_mz[64]; unsigned mz_i;   /* SOMA_965 */
     struct wkfs *kfs; struct wgx *gx_mz[64]; unsigned gx_i; void (*anima)(void *ud, struct wnode *n, struct wstyle *st, const struct wstyle *par, const struct wstyle *ini); void *anima_ud;   /* SOMA_964: @keyframes y quien anima (web_anim.inc) */
     struct wtf *tfs[256]; void *txs[256];                         /* SOMA_963: listas de transformaciones y textos ya guardados (en la arena del documento) */
@@ -1283,6 +1286,9 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
             if (nl < 4 && parse_len(ts, tl, &a->lc, &l, 1) && l.kind == LK_VAL) { vals[nl++] = l.px; got = 1; }
         }
         return; }
+    case PR_CONTAINER_TYPE: st->cont_t = is_kw(v, vl, "inline-size") ? 1 : is_kw(v, vl, "size") ? 2 : 0; return;
+    case PR_CONTAINER_NAME: st->cont_n = is_kw(v, vl, "none") ? 0 : css_guarda(a->c, v, vl); return;
+    case PR_CONTAINER: { const char *b = v; while (b < v + vl && *b != '/') b++; uint32_t n = (uint32_t)(b - v); while (n && wu_isspace(v[n - 1])) n--; st->cont_n = is_kw(v, n, "none") ? 0 : css_guarda(a->c, v, n); st->cont_t = b >= v + vl ? 0 : findn(b, (uint32_t)(v + vl - b), "inline-size") ? 1 : findn(b, (uint32_t)(v + vl - b), "size") ? 2 : 0; return; }
     /* SOMA_965_PINTURA */
     case PR_OUTLINE: case PR_OUTLINE_STYLE: case PR_OUTLINE_WIDTH: case PR_OUTLINE_COLOR: {
         const char *p = v, *e = v + vl; if (prop == PR_OUTLINE) { st->ol_w = (int16_t)WZ(3); st->ol_s = 0; st->ol_c = 1; }
@@ -1784,7 +1790,7 @@ struct wcss *wc_new(struct wdoc *d)
     if (!c->match || !c->scratch) { wc_free(c); return 0; }
     return c;
 }
-static void vcache_clear152(void);
+static void vcache_clear152(void); static struct wpreg **s_preg;
 void wc_free(struct wcss *c)
 {
     if (!c) return;
@@ -1795,6 +1801,8 @@ void wc_free(struct wcss *c)
     if (c->rules) kfree(c->rules);
     if (c->match) kfree(c->match);
     if (c->mq) kfree(c->mq);
+    if (c->capas) kfree(c->capas);
+    s_preg = 0;
     if (c->scratch) kfree(c->scratch);
     if (c->imports) kfree(c->imports);
     kfree(c);
@@ -1842,6 +1850,7 @@ static int parse_decls(struct wcss *c, const char *s, const char *e, struct wdec
 }
 
 #include "web_media.inc"   /* SOMA_962_VISTA */
+#include "web_capasl.inc"   /* SOMA_966_HOJAS */
 
 static void add_import(struct wcss *c, const char *u, uint32_t n)
 {
@@ -2112,9 +2121,11 @@ static void regla_anidada(struct wcss *c, const char *ss, const char *se, const 
             nb_pon(c, &o, ss, (uint32_t)(se - ss)); nb_pon(c, &o, "{", 1); nb_pon(c, &o, hijos[i].bs, (uint32_t)(hijos[i].be - hijos[i].bs)); nb_pon(c, &o, "}", 1);
             if (o.err) continue;
             if (nl == 5 && wu_strnieq(ns, "media", 5)) {
-                parse_rules(c, o.p, o.p + o.n, origin, mq_pon(c, q, (uint32_t)(hijos[i].se - q), mq), depth + 1);
+                parse_rules(c, o.p, o.p + o.n, origin, mq_pon(c, q, (uint32_t)(hijos[i].se - q), mq, 0), depth + 1);
+            } else if (nl == 9 && wu_strnieq(ns, "container", 9)) { parse_rules(c, o.p, o.p + o.n, origin, mq_pon(c, q, (uint32_t)(hijos[i].se - q), mq, 1), depth + 1);
+            } else if (nl == 14 && wu_strnieq(ns, "starting-style", 14)) { c->ini++; parse_rules(c, o.p, o.p + o.n, origin, mq, depth + 1); c->ini--;
             } else if (nl == 8 && wu_strnieq(ns, "supports", 8)) { if (sup_cond(c, q, hijos[i].se, 0)) parse_rules(c, o.p, o.p + o.n, origin, mq, depth + 1); }
-            else if (nl == 5 && wu_strnieq(ns, "layer", 5)) parse_rules(c, o.p, o.p + o.n, origin, mq, depth + 1);
+            else if (nl == 5 && wu_strnieq(ns, "layer", 5)) { int a = c->capa_act; c->capa_act = capa_pon(c, q, (uint32_t)(hijos[i].se - q), a); parse_rules(c, o.p, o.p + o.n, origin, mq, depth + 1); c->capa_act = a; }
             continue;
         }
         combina(c, &o, ss, se, hijos[i].ss, hijos[i].se);
@@ -2150,6 +2161,7 @@ static void parse_rules(struct wcss *c, const char *s, const char *e, int origin
             if (p >= e) break;
             if (*p == ';') {
                 p++;
+                if (nl == 5 && wu_strnieq(ns, "layer", 5)) { for (const char *q = pre; q < pre_e;) { const char *a = q; while (q < pre_e && *q != ',') q++; if (q > a) (void)capa_pon(c, a, (uint32_t)(q - a), c->capa_act); q++; } }   /* SOMA_966: @layer a, b; fija el orden */
                 if (nl == 6 && wu_strnieq(ns, "import", 6) && depth == 0) {
                     const char *u = pre; while (u < pre_e && wu_isspace(*u)) u++;
                     const char *us; uint32_t ul = 0;
@@ -2157,6 +2169,7 @@ static void parse_rules(struct wcss *c, const char *s, const char *e, int origin
                     else if (*u == '"' || *u == '\'') { char q = *u++; us = u; while (u < pre_e && *u != q) u++; ul = (uint32_t)(u - us); if (u < pre_e) u++; }
                     else continue;
                     int ok = 1; while (u < pre_e && wu_isspace(*u)) u++;
+                    if (pre_e - u >= 5 && wu_strnieq(u, "layer", 5)) { u += 5; if (u < pre_e && *u == '(') { const char *a = ++u; while (u < pre_e && *u != ')') u++; (void)capa_pon(c, a, (uint32_t)(u - a), c->capa_act); if (u < pre_e) u++; } while (u < pre_e && wu_isspace(*u)) u++; }
                     if (u < pre_e) ok = wc_media(u, (uint32_t)(pre_e - u), c->vw, c->vh);
                     if (ok && ul) add_import(c, us, ul);
                 }
@@ -2166,7 +2179,13 @@ static void parse_rules(struct wcss *c, const char *s, const char *e, int origin
             p = be < e ? be + 1 : e;
             if (depth > 4) continue;
             if (nl == 5 && wu_strnieq(ns, "media", 5)) {
-                parse_rules(c, bs, be, origin, mq_pon(c, pre, (uint32_t)(pre_e - pre), mq), depth + 1);
+                parse_rules(c, bs, be, origin, mq_pon(c, pre, (uint32_t)(pre_e - pre), mq, 0), depth + 1);
+            } else if (nl == 9 && wu_strnieq(ns, "container", 9)) {      /* SOMA_966_HOJAS */
+                parse_rules(c, bs, be, origin, mq_pon(c, pre, (uint32_t)(pre_e - pre), mq, 1), depth + 1);
+            } else if (nl == 8 && wu_strnieq(ns, "property", 8)) {
+                preg_lee(c, pre, pre_e, bs, be);
+            } else if (nl == 5 && wu_strnieq(ns, "layer", 5)) {
+                int a = c->capa_act; c->capa_act = capa_pon(c, pre, (uint32_t)(pre_e - pre), a); parse_rules(c, bs, be, origin, mq, depth + 1); c->capa_act = a;
             } else if (nl >= 9 && wu_strnieq(ns + nl - 9, "keyframes", 9)) {   /* SOMA_964: @keyframes y @-webkit-keyframes; la ultima con ese nombre gana */
                 while (pre < pre_e && wu_isspace(*pre)) pre++;
                 while (pre_e > pre && wu_isspace(pre_e[-1])) pre_e--;
@@ -2178,7 +2197,7 @@ static void parse_rules(struct wcss *c, const char *s, const char *e, int origin
                 parse_font_face(c, bs, be);
             } else if (nl == 8 && wu_strnieq(ns, "supports", 8)) {     /* SOMA_530_CSS: antes se aplicaba siempre (tambien el camino de emergencia) */
                 if (g_wl181_off || sup_cond(c, pre, pre_e, 0)) parse_rules(c, bs, be, origin, mq, depth + 1);
-            } else if ((nl == 5 && wu_strnieq(ns, "layer", 5)) || (nl == 8 && wu_strnieq(ns, "document", 8))) {
+            } else if (nl == 8 && wu_strnieq(ns, "document", 8)) {
                 parse_rules(c, bs, be, origin, mq, depth + 1);
             }
             continue;
@@ -2206,7 +2225,7 @@ static void parse_rules(struct wcss *c, const char *s, const char *e, int origin
                 struct wrule *ru = (struct wrule *)wa_zalloc(&c->d->ar, sizeof(*ru));
                 if (!ru) return;
                 ru->sel = sel; ru->decls = dl; ru->nd = (uint16_t)nd; ru->origin = (uint8_t)origin;
-                ru->mq = (uint16_t)mq; ru->order = ++c->order; ru->ini = (uint8_t)(c->ini > 0);
+                ru->mq = (uint16_t)mq; ru->order = ++c->order; ru->ini = (uint8_t)(c->ini > 0); ru->capa = (uint8_t)c->capa_act;
                 add_rule_ptr(c, ru);
             }
             q = r + 1;
@@ -2236,6 +2255,7 @@ static void add_sheet(struct wcss *c, const char *css, uint32_t len, int origin)
 /* ============================ calculo de estilos ============================ */
 static void build_index(struct wcss *c)
 {
+    if (c->ncapas) { int k = 0; capa_rango(c, 0, &k); }   /* SOMA_966 */
     c->univ = 0; memset(c->tagt, 0, sizeof(c->tagt)); memset(c->idt, 0, sizeof(c->idt)); memset(c->clst, 0, sizeof(c->clst));
     for (int i = 0; i < c->nrules; i++) {
         struct wrule *r = c->rules[i]; const struct wsimple *s = &r->sel->parts[0];
@@ -2266,12 +2286,12 @@ static struct vc152 s_vc152[VC152];
 static void vcache_clear152(void) { memset(s_vc152, 0, sizeof s_vc152); }
 static const struct wvar *find_var(const struct wvar *v, const char *name, uint32_t nl)
 {
-    if (!v) return 0;
+    if (!v) { struct wpreg *q = preg_de(s_preg, name, nl); return q && q->hay ? &q->v : 0; }
     uint64_t h = 1469598103934665603ull;
     for (uint32_t i = 0; i < nl; i++) { h ^= (uint8_t)name[i]; h *= 1099511628211ull; }
     struct vc152 *e = &s_vc152[(h ^ ((uint64_t)(uintptr_t)v >> 4) ^ ((uint64_t)(uintptr_t)v >> 15)) & (VC152 - 1)];
     if (e->head == v && e->h == h && e->nl == nl && (!e->res || (wu_strneq(e->res->name, name, nl) && e->res->name[nl] == 0))) return e->res;
-    const struct wvar *r = find_var_slow(v, name, nl);
+    const struct wvar *r = find_var_slow(v, name, nl); if (!r) { struct wpreg *q = preg_de(s_preg, name, nl); if (q && q->hay) r = &q->v; }   /* SOMA_966: @property */
     e->head = v; e->res = r; e->h = h; e->nl = nl;
     return r;
 }
@@ -2304,7 +2324,7 @@ static int expand_vars(struct wcss *c, const struct wvar *vars, const char *in, 
 int wc_custom_prop(const struct wstyle *st, const char *name, char *out, uint32_t max)
 {
     out[0] = 0; if (!st || max < 2) return -1;
-    uint32_t nl = wu_strlen(name); const struct wvar *v = find_var_slow(st->vars, name, nl);
+    uint32_t nl = wu_strlen(name); const struct wvar *v = find_var_slow(st->vars, name, nl); if (!v) { struct wpreg *q = preg_de(s_preg, name, nl); if (q && q->hay) v = &q->v; }
     if (!v || !v->val) return -1;
     int r = expand_vars(0, st->vars, v->val, wu_strlen(v->val), out, max, 0);
     if (!r) { wu_copy(out, v->val, max); }
@@ -2333,7 +2353,7 @@ static void init_style(struct wstyle *st, const struct wstyle *par)
     st->text_align = par->text_align; st->text_decor = par->text_decor; st->text_transform = par->text_transform; st->white_space = par->white_space;
     st->list_style = par->list_style; st->list_inside = par->list_inside; st->visibility = par->visibility; st->letter_sp = par->letter_sp;
     st->word_break = par->word_break; st->lh_mode = par->lh_mode; st->lh_val = par->lh_val; st->border_collapse = par->border_collapse;
-    st->spacing_h = par->spacing_h; st->spacing_v = par->spacing_v; st->pointer = par->pointer; st->no_ptr = par->no_ptr; st->vars = par->vars; st->svg_fill = par->svg_fill; st->svg_stroke = par->svg_stroke; st->svg_sw = par->svg_sw;
+    st->spacing_h = par->spacing_h; st->spacing_v = par->spacing_v; st->pointer = par->pointer; st->no_ptr = par->no_ptr; st->vars = par->vars_h; st->cont_t = 0; st->cqn = par->cqn; st->svg_fill = par->svg_fill; st->svg_stroke = par->svg_stroke; st->svg_sw = par->svg_sw;
     st->text_indent = par->text_indent; st->vertical_align = 0;
     st->obj_pos_x = st->obj_pos_y = 50;   /* SOMA_181 */
     for (int i = 0; i < 8; i++) st->rad[i >> 2][i & 3].kind = LK_VAL;   /* SOMA_965 */
@@ -2353,6 +2373,7 @@ static void apply_decl(struct wcss *c, struct wstyle *st, struct actx *a, const 
 {
     const char *v = d->val; uint32_t vl = d->vlen;
     if (d->prop == PR_CUSTOM) {
+        if (s_preg && !st->vni) { const struct wpreg *q = preg_de(s_preg, d->name, d->nlen); if (q && !q->hereda) st->vni = 1; }
         uint32_t s = 0; while (s < vl && wu_isspace(v[s])) s++;
         /* SOMA_152_WEB_FLUIDO: antes cada recalculo de estilos creaba de nuevo TODAS las variables (--bs-*) de cada
          * elemento en el arena del documento, que nunca se libera hasta cambiar de pagina: con Bootstrap eran cientos de
@@ -2414,6 +2435,15 @@ static void cascade_pass(struct wcss *c, struct wstyle *st, struct actx *a, stru
 #include "web_mueve.inc"   /* SOMA_964_ANIMACIONES */
 void wc_anima(struct wcss *c, void (*f)(void *, struct wnode *, struct wstyle *, const struct wstyle *, const struct wstyle *), void *ud) { c->anima = f; c->anima_ud = ud; }
 
+/* SOMA_966: la lista de variables que ven los hijos: sin las que @property declara "inherits: false" */
+static void vars_hijos(struct wcss *c, struct wstyle *st, const struct wstyle *par)
+{
+    st->vars_h = st->vars; if (!st->vni) return;
+    const struct wvar *l[256]; int n = 0; struct wstyle t; t.vars = par->vars_h; t.vni = 1;
+    for (const struct wvar *v = st->vars; v && v != par->vars_h; v = v->next) { if (n >= 256) return; const struct wpreg *q = preg_de(s_preg, v->name, wu_strlen(v->name)); if (!q || q->hereda) l[n++] = v; }
+    while (n > 0) { struct wdecl d; memset(&d, 0, sizeof d); d.prop = PR_CUSTOM; n--; d.name = l[n]->name; d.nlen = (uint16_t)wu_strlen(d.name); d.val = l[n]->val; d.vlen = (uint16_t)wu_strlen(d.val); apply_decl(c, &t, 0, &d); }
+    st->vars_h = t.vars;
+}
 /* atributos de presentacion HTML heredados (bgcolor, width, align, border, cellpadding, font...) */
 static int attr_len(const char *v, struct wlen *o)
 {
@@ -2602,15 +2632,7 @@ static int eval_content(struct wcss *c, struct wnode *n, const char *v, int vl, 
     if (!any) return -1;
     o[k < max ? k : max - 1] = 0; return k;
 }
-static void sort_rules(struct wrule **m, int nm)
-{
-    for (int i = 1; i < nm; i++) {
-        struct wrule *x = m[i]; int j = i - 1;
-        uint64_t kx = ((uint64_t)x->origin << 56) | ((uint64_t)x->sel->spec << 24) | (x->order & 0xFFFFFF);
-        while (j >= 0) { struct wrule *y = m[j]; uint64_t ky = ((uint64_t)y->origin << 56) | ((uint64_t)y->sel->spec << 24) | (y->order & 0xFFFFFF); if (ky <= kx) break; m[j + 1] = y; j--; }
-        m[j + 1] = x;
-    }
-}
+static void sort_rules(struct wcss *c, struct wrule **m, int nm) { reglas_ordena(c, m, nm, 0); }
 static void counters_after_cascade(struct wcss *c)
 {
     if (c->creset[0]) cnt_apply(c, c->creset, 0);
@@ -2629,12 +2651,12 @@ static void compute_pseudo(struct wcss *c, struct wnode *n, struct wstyle *st, s
     ps->parent = n; ps->next = ps->prev = 0;
     struct wstyle *pst = ps->st;
     if (!pst) { pst = (struct wstyle *)wa_alloc(&c->d->ar, sizeof *pst); if (!pst) return; ps->st = pst; }
-    init_style(pst, st);
-    sort_rules(m, nm);
+    init_style(pst, st); if (st->cont_t) pst->cqn = n;
+    sort_rules(c, m, nm);
     c->pc_len = -1; c->creset[0] = c->cinc[0] = c->cset[0] = 0;
-    struct actx a; a.par = st; a.c = c; a.lc.root_px = c->root_px ? c->root_px : (int)WZ(16); a.lc.vw = c->vw; a.lc.vh = c->vh; a.lc.font_px = st->font_px;
+    struct actx a; a.par = st; a.c = c; a.lc.root_px = c->root_px ? c->root_px : (int)WZ(16); a.lc.vw = c->vw; a.lc.vh = c->vh; a.lc.font_px = st->font_px; a.lc.cqw = c->vw; a.lc.cqh = c->vh;
     cascade_pass(c, pst, &a, m, nm, 0, 0, 0);
-    cascade_pass(c, pst, &a, m, nm, 0, 0, 1);
+    cascade_pass(c, pst, &a, m, nm, 0, 0, 1); pst->vars_h = pst->vars;
     for (int i = 0; i < 4; i++) if (pst->border_color[i] == 1) pst->border_color[i] = pst->color;
     if ((pst->floating || pst->position == P_ABSOLUTE || pst->position == P_FIXED) && pst->display != D_NONE) {
         if (pst->display == D_INLINE || pst->display == D_INLINE_BLOCK) pst->display = D_BLOCK;
@@ -2722,7 +2744,7 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
     if (!st) { st = (struct wstyle *)wa_alloc(&c->d->ar, sizeof(*st)); if (!st) return; n->st = st; fresh = 1; }
     /* SOMA_188: un estilo recien reservado no esta a cero (en el kernel kmalloc no limpia): sus pse[] son basura */
     struct wnode *keep_pse[2] = { fresh ? 0 : st->pse[0], fresh ? 0 : st->pse[1] };
-    init_style(st, par);
+    init_style(st, par); { const struct wnode *q = n->parent; if (q && q->st == par && par->cont_t) st->cqn = q; }
     st->pse[0] = keep_pse[0]; st->pse[1] = keep_pse[1];
     struct wrule *pm[3][24]; int npm[3] = { 0, 0, 0 };
     /* reglas coincidentes */
@@ -2742,7 +2764,7 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
         uint32_t key = li < nl ? lkey[li] : ckey[li - nl];
         for (; r; r = r->bnext) {
             if (key && r->khash != key) continue;
-            if (r->mq && !c->mq[r->mq].ok) continue;
+            if (r->mq && !(c->mq[r->mq].hay_cq ? mq_vale(c, r->mq, st->cqn) : c->mq[r->mq].ok)) continue;
             if (c->abl && !anc_may351(c, r->sel)) continue;
             if (!match_from(r->sel, 0, n)) continue;
             if (r->ini) { if (!r->sel->pe && nini < 16) ri[nini++] = r; continue; }   /* SOMA_964 */
@@ -2751,25 +2773,23 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
         }
     }
     /* orden: origen, especificidad, aparicion (insercion; listas casi ordenadas) */
-    for (int i = 1; i < nm; i++) {
-        struct wrule *x = m[i]; int j = i - 1;
-        uint64_t kx = ((uint64_t)x->origin << 56) | ((uint64_t)x->sel->spec << 24) | (x->order & 0xFFFFFF);
-        while (j >= 0) { struct wrule *y = m[j]; uint64_t ky = ((uint64_t)y->origin << 56) | ((uint64_t)y->sel->spec << 24) | (y->order & 0xFFFFFF); if (ky <= kx) break; m[j + 1] = y; j--; }
-        m[j + 1] = x;
-    }
+    reglas_ordena(c, m, nm, 0);
     int ninl = 0; const char *sty = wd_attr(n, "style");
     if (sty && *sty) { uint32_t sl = wu_strlen(sty); ninl = parse_decls(c, sty, sty + sl, tmpd, 96); }
     struct actx a; a.par = par; a.c = c; a.lc.root_px = (n->tag == WT_HTML || !c->root_px) ? (int)WZ(16) : c->root_px; a.lc.vw = c->vw;   /* SOMA_346: rem = letra de <html> */ a.lc.vh = c->vh; a.lc.font_px = par->font_px;
     c->creset[0] = c->cinc[0] = c->cset[0] = 0;
+    if (c->usa_cq && st->cqn && st->cqn->cq_ok) { a.lc.cqw = st->cqn->cqw; a.lc.cqh = st->cqn->cqh; } else { a.lc.cqw = c->vw; a.lc.cqh = c->vh; }
     cascade_pass(c, st, &a, m, nm, tmpd, ninl, 0);
+    if (c->ncapas) reglas_ordena(c, m, nm, 1);                    /* con !important, las capas mandan al reves */
     cascade_pass(c, st, &a, m, nm, tmpd, ninl, 1);
+    vars_hijos(c, st, par);
     for (int i = 0; i < 4; i++) if (st->border_color[i] == 1) st->border_color[i] = st->color;
     apply_presentational(n, st);
     font_resolve(c, st);         /* SOMA_348_FUENTES_WEB */
     tf_fija(st); fo_fija(&a, st);
     st->oculto = par->oculto || st->display == D_NONE;
     if (c->anima && (n->mov || st->tr[1] || st->an[0])) {      /* SOMA_964: antes de seguir, para que los hijos hereden lo que se ve */
-        if (nini) { static struct wstyle I; I = *st; sort_rules(ri, nini); a.lc.font_px = st->font_px; cascade_pass(c, &I, &a, ri, nini, 0, 0, 0); cascade_pass(c, &I, &a, ri, nini, 0, 0, 1); for (int i = 0; i < 4; i++) if (I.border_color[i] == 1) I.border_color[i] = I.color; tf_fija(&I); fo_fija(&a, &I); c->anima(c->anima_ud, n, st, par, &I); }
+        if (nini) { static struct wstyle I; I = *st; sort_rules(c, ri, nini); a.lc.font_px = st->font_px; cascade_pass(c, &I, &a, ri, nini, 0, 0, 0); cascade_pass(c, &I, &a, ri, nini, 0, 0, 1); for (int i = 0; i < 4; i++) if (I.border_color[i] == 1) I.border_color[i] = I.color; tf_fija(&I); fo_fija(&a, &I); c->anima(c->anima_ud, n, st, par, &I); }
         else c->anima(c->anima_ud, n, st, par, 0);
     }
     counters_after_cascade(c);   /* SOMA_188 */
@@ -2785,7 +2805,7 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
         struct wstyle *ph = c->phst;
         if (ph) {
             init_style(ph, st); ph->color = 0x01000000u; ph->italic = 2; ph->bold = 2;
-            sort_rules(pm[2], npm[2]); c->pc_len = -1;
+            sort_rules(c, pm[2], npm[2]); c->pc_len = -1;
             struct actx pa; pa.par = st; pa.c = c; pa.lc.root_px = c->root_px ? c->root_px : (int)WZ(16); pa.lc.vw = c->vw; pa.lc.vh = c->vh; pa.lc.font_px = st->font_px;
             cascade_pass(c, ph, &pa, pm[2], npm[2], 0, 0, 0); cascade_pass(c, ph, &pa, pm[2], npm[2], 0, 0, 1);
             if (ph->color != 0x01000000u) st->ph_color = ph->color ? ph->color : 0x00000001u;
@@ -2827,7 +2847,7 @@ void wc_compute(struct wcss *c, int vw, int vh)
     if (!c) return;
     c->vw = vw; c->vh = vh; mq_repasa(c);
     c->root_px = 0;   /* SOMA_346: se fija al calcular <html> */
-    vcache_clear152(); cbloom_new_gen152();
+    vcache_clear152(); cbloom_new_gen152(); s_preg = c->preg;
     build_index(c);
     c->ncnt = 0;   /* SOMA_188 */
     struct wstyle *root = (struct wstyle *)kmalloc(sizeof(struct wstyle));

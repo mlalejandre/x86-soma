@@ -138,21 +138,22 @@ int wc_media(const char *s, uint32_t n, int vw, int vh)
     return 0;
 }
 /* las condiciones de las reglas: indice en c->mq (0 = siempre); `padre` = la de fuera (@media dentro de @media) */
-static int mq_pon(struct wcss *c, const char *s, uint32_t n, int padre)
+static int mq_pon(struct wcss *c, const char *s, uint32_t n, int padre, int cq)
 {
     while (n && wu_isspace(*s)) { s++; n--; }
     while (n && wu_isspace(s[n - 1])) n--;
     if (!n) return padre;
-    for (int i = c->nmq - 1; i > 0 && i > c->nmq - 400; i--) if (c->mq[i].n == n && c->mq[i].padre == padre && !memcmp(c->mq[i].s, s, n)) return i;
+    for (int i = c->nmq - 1; i > 0 && i > c->nmq - 400; i--) if (c->mq[i].n == n && c->mq[i].padre == padre && c->mq[i].cq == cq && !memcmp(c->mq[i].s, s, n)) return i;
     if (c->nmq >= 60000) return padre;
     if (c->nmq + 1 >= c->capmq) {
         int k = c->capmq ? c->capmq * 2 : 64; struct wmq *q = (struct wmq *)kmalloc(sizeof *q * (uint32_t)k); if (!q) return padre;
         memset(q, 0, sizeof *q * (uint32_t)k); if (c->mq) { memcpy(q, c->mq, sizeof *q * (uint32_t)c->nmq); kfree(c->mq); } c->mq = q; c->capmq = k;
     }
     if (!c->nmq) { c->mq[0].ok = 1; c->nmq = 1; }
-    struct wmq *q = &c->mq[c->nmq]; q->s = s; q->n = n; q->padre = padre; q->ok = (uint8_t)((!padre || c->mq[padre].ok) && wc_media(s, n, c->vw, c->vh)); return c->nmq++;
+    struct wmq *q = &c->mq[c->nmq]; q->s = s; q->n = n; q->padre = padre; q->cq = (uint8_t)cq; q->hay_cq = (uint8_t)(cq || (padre && c->mq[padre].hay_cq)); if (cq) c->usa_cq = 1;
+    q->ok = (uint8_t)((!padre || c->mq[padre].ok) && (cq || wc_media(s, n, c->vw, c->vh))); return c->nmq++;
 }
 static void mq_repasa(struct wcss *c)                                  /* al calcular los estilos */
 {
-    for (int i = 1; i < c->nmq; i++) c->mq[i].ok = (uint8_t)((!c->mq[i].padre || c->mq[c->mq[i].padre].ok) && wc_media(c->mq[i].s, c->mq[i].n, c->vw, c->vh));
+    for (int i = 1; i < c->nmq; i++) c->mq[i].ok = (uint8_t)((!c->mq[i].padre || c->mq[c->mq[i].padre].ok) && (c->mq[i].cq || wc_media(c->mq[i].s, c->mq[i].n, c->vw, c->vh)));
 }
