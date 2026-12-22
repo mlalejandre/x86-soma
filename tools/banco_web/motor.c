@@ -184,7 +184,8 @@ const char *tls13_err_name(int e) { (void)e; return "este banco se ha compilado 
 int __real_wn_fetch(const struct wn_req *q, struct wn_resp *r);
 int __wrap_wn_fetch(const struct wn_req *q, struct wn_resp *r)
 {
-    const char *d = getenv("BANCO_CAMBIA"), *b = strrchr(q->url, '/'); char f[900]; FILE *a; int rc = __real_wn_fetch(q, r);
+    const char *d = getenv("BANCO_CAMBIA"), *b = strrchr(q->url, '/'); char f[900]; FILE *a; static uint64_t s_t00; uint64_t t0 = mono(); if (!s_t00) s_t00 = t0; int rc = __real_wn_fetch(q, r);
+    if (getenv("BANCO_RED")) fprintf(stderr, "RED %6d +%5d ms %3d %7u %s %s %s\n", (int)(t0 - s_t00), (int)(mono() - t0), rc ? rc : r->status, r->len, q->method ? q->method : "GET", q->url, rc ? r->err : "");   /* BANCO_RED=1: cada peticion */
     if (!d || !b || !b[1] || rc || snprintf(f, sizeof f, "%s/%.*s", d, (int)strcspn(b + 1, "?#"), b + 1) >= (int)sizeof f || !(a = fopen(f, "rb"))) return rc;
     fseek(a, 0, SEEK_END); long n = ftell(a); rewind(a); char *m = kmalloc((size_t)n + 1);
     if (m && fread(m, 1, (size_t)n, a) == (size_t)n) { m[n] = 0; kfree(r->body); r->body = m; r->len = (uint32_t)n; } else kfree(m);

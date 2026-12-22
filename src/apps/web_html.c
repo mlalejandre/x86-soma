@@ -76,29 +76,51 @@ static int ent_lookup(const char *s, uint32_t n, uint32_t *cp)
     return 0;
 }
 
-void wd_decode_entities(const char *s, uint32_t n, struct wb *out)
+#include "web_entidades.inc"
+/* SOMA_993: con el nombre exacto y su punto y coma, cualquiera de los 2125 de HTML; sin el, solo los viejos (&copy, &amp...), y en un atributo tampoco
+ * esos si detras viene = o una letra: en "?a=1&or=2" no hay ningun "o" logico */
+static int ent_escribe(const char *s, uint32_t n, struct wb *out)
 {
+    uint32_t cp = 0; if (ent_lookup(s, n, &cp)) { char u[4]; wb_addn(out, u, (uint32_t)wu_utf8_put(cp, u)); return 1; }
+    for (const char *p = ENT_TODAS; *p; ) {
+        uint32_t l = 0; while (p[l] != '=') l++;
+        const char *v = p + l + 1; uint32_t m = 0; while (v[m] != 1) m++;
+        if (l == n && !memcmp(p, s, n)) { wb_addn(out, v, m); return 1; }
+        p = v + m + 1;
+    }
+    return 0;
+}
+static uint32_t ent_vieja(const char *s, uint32_t n)                      /* la mas larga de las viejas con que empieza */
+{
+    for (const char *p = ENT_VIEJAS; *p; ) { uint32_t l = 0; while (p[l] != ' ') l++; if (l <= n && !memcmp(p, s, l)) return l; p += l + 1; }
+    return 0;
+}
+static void entidades(const char *s, uint32_t n, struct wb *out, int atr)
+{
+    static const uint16_t W[32] = { 0x20AC, 0x81, 0x201A, 0x192, 0x201E, 0x2026, 0x2020, 0x2021, 0x2C6, 0x2030, 0x160, 0x2039, 0x152, 0x8D, 0x17D, 0x8F, 0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x2DC, 0x2122, 0x161, 0x203A, 0x153, 0x9D, 0x17E, 0x178 };
     uint32_t i = 0;
     while (i < n) {
         if (s[i] != '&') { uint32_t j = i; while (j < n && s[j] != '&') j++; wb_addn(out, s + i, j - i); i = j; continue; }
-        uint32_t j = i + 1, cp = 0; int ok = 0;
+        uint32_t j = i + 1;
         if (j < n && s[j] == '#') {
             j++; uint32_t v = 0; int any = 0;
-            if (j < n && (s[j] == 'x' || s[j] == 'X')) { j++; while (j < n && wu_ishex(s[j]) && v < 0x110000) { v = v * 16 + (uint32_t)wu_hexval(s[j]); j++; any = 1; } }
-            else { while (j < n && wu_isdigit(s[j]) && v < 0x110000) { v = v * 10 + (uint32_t)(s[j] - '0'); j++; any = 1; } }
+            if (j < n && (s[j] == 'x' || s[j] == 'X')) { j++; while (j < n && wu_ishex(s[j])) { if (v < 0x110000) v = v * 16 + (uint32_t)wu_hexval(s[j]); j++; any = 1; } }
+            else { while (j < n && wu_isdigit(s[j])) { if (v < 0x110000) v = v * 10 + (uint32_t)(s[j] - '0'); j++; any = 1; } }
             if (any) {
                 if (j < n && s[j] == ';') j++;
-                if (v == 0 || v > 0x10FFFF || (v >= 0xD800 && v < 0xE000)) v = 0xFFFD;
-                cp = v; ok = 1;
+                if (v == 0 || v > 0x10FFFF || (v >= 0xD800 && v < 0xE000)) v = 0xFFFD; else if (v >= 0x80 && v < 0xA0) v = W[v - 0x80];
+                char u[4]; wb_addn(out, u, (uint32_t)wu_utf8_put(v, u)); i = j; continue;
             }
         } else {
-            uint32_t k = j; while (k < n && k - j < 10 && wu_isalnum(s[k])) k++;
-            if (k > j && ent_lookup(s + j, k - j, &cp)) { j = k; if (j < n && s[j] == ';') j++; ok = 1; }
+            uint32_t k = j; while (k < n && k - j < 32 && wu_isalnum(s[k])) k++;
+            if (k > j && k < n && s[k] == ';' && ent_escribe(s + j, k - j, out)) { i = k + 1; continue; }
+            uint32_t l = k > j ? ent_vieja(s + j, k - j) : 0;
+            if (l && !(atr && j + l < n && (s[j + l] == '=' || wu_isalnum(s[j + l]))) && ent_escribe(s + j, l, out)) { i = j + l; continue; }
         }
-        if (ok) { char u[4]; int l = wu_utf8_put(cp, u); wb_addn(out, u, (uint32_t)l); i = j; }
-        else { wb_addc(out, '&'); i++; }
+        wb_addc(out, '&'); i++;
     }
 }
+void wd_decode_entities(const char *s, uint32_t n, struct wb *out) { entidades(s, n, out, 0); }
 
 uint32_t wd_latin1_to_utf8(const uint8_t *in, uint32_t n, char *out, uint32_t max)
 {
@@ -615,7 +637,7 @@ static void add_attr_raw(struct ps *s, struct wnode *n, const char *nm, uint32_t
     name[k] = 0;
     if (wd_attr(n, name)) return;
     struct wb dec = {0, 0, 0, 0};
-    if (has_v) wd_decode_entities(v, vl, &dec);
+    if (has_v) entidades(v, vl, &dec, 1);
     wd_set_attr(s->d, n, name, dec.p ? dec.p : "");
     wb_free(&dec);
 }

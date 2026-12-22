@@ -1156,7 +1156,7 @@ const char WEB_PRELUDE[] =
 "  g.requestAnimationFrame = g.requestAnimationFrame || function (f) { return setTimeout(function () { f(g.performance.now()); }, 16); };\n"
 "  g.cancelAnimationFrame = g.cancelAnimationFrame || g.clearTimeout;\n"
 "  g.reportError = report; g.addEventListener = EventTarget.prototype.addEventListener; g.removeEventListener = EventTarget.prototype.removeEventListener; g.dispatchEvent = EventTarget.prototype.dispatchEvent;\n"
-"  g.CSS = { supports: function (a, b) { return arguments.length > 1 ? g.__csssup(String(a), String(b)) : g.__csssup(String(a)); }, escape: function (s) { return String(s).replace(/[^\\w-]/g, function (c) { return '\\\\' + c; }); } };\n"
+"  g.CSS = { supports: function (a, b) { return arguments.length > 1 ? g.__csssup(String(a), String(b)) : g.__csssup(String(a)); }, escape: function (s) { return String(s).replace(/^-$|^(-?)([0-9])|[\\0-\\x1f\\x7f]|[^\\w\\-\\u0080-\\uffff]/g, function (c, g, d) { return d ? g + '\\\\3' + d + ' ' : c == '\\0' ? '\\ufffd' : c < ' ' || c == '\\x7f' ? '\\\\' + c.charCodeAt(0).toString(16) + ' ' : '\\\\' + c; }); } };\n"
 "  /* SOMA_833_WASM: WebAssembly encima del interprete de C (__wasm, web_js_wasm.c). Con soma.wasm=off no hay __wasm y queda undefined. */\n"
 "  (function () {\n"
 "    var W = g.__wasm; if (!W) { g.WebAssembly = undefined; return; }\n"

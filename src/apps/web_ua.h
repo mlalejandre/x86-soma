@@ -39,7 +39,7 @@ static const char web_ua_css[] =
     "li{display:list-item}\n"
     "dd{margin-left:40px}\n"
     "dl{margin:1em 0}\n"
-    "center{text-align:center}\n"
+    "center{text-align:-webkit-center}\n"
     "summary{display:list-item;list-style:disclosure-closed inside}details[open]>summary{list-style-type:disclosure-open}\n"
     "table{display:table;border-collapse:separate;border-spacing:2px;box-sizing:border-box}\n"
     "thead,tbody,tfoot{display:table-row-group}\n"

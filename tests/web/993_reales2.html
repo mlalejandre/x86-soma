@@ -1,0 +1,37 @@
+<!DOCTYPE html><html lang=es><meta charset=utf-8><title>993 mas webs de verdad</title><script src=comun.js></script>
+<!-- espera 2500 -->
+<style>
+body { margin: 0; font: 16px Arial } td { padding: 0 } table { border-spacing: 0 } img { background: teal }
+#pre { white-space: pre-wrap; white-space: -moz-pre-wrap !important; white-space: -o-pre-wrap; float: left; float: loquesea; position: relative; position: device-fixed }
+.\31 0px { color: rgb(1,1,1) } .caf\e9 s { color: rgb(2,2,2) } .bg-\[linear-gradient\(to_right\,rgba\(255\,255\,255\,0\.123456789\)_0\%\,rgba\(0\,0\,0\,1\)_100\%\)\] { color: rgb(3,3,3) } [data-un-atributo-con-un-nombre-largo-de-verdad="x"] { color: rgb(4,4,4) } [data-q="a\"b"] { color: rgb(5,5,5) }
+.izq { text-align: left } .ver { display: block }
+</style>
+<div id=pre>a
+b</div><div style="clear:both"></div>
+<div style="float:left"><a href=x><img id=f1 style="display:block;width:18px;height:18px"></a></div><div style="clear:both"></div>
+<center><table id=t1 width=300><tr><td id=c1>a</td></tr></table></center><div align=right><table id=t2 width=300><tr><td>a</td></tr></table></div>
+<table id=t3 cellpadding=7><tr><td id=c2 align=right>a</td><td id=c3 align=right class=izq>a</td></tr></table>
+<table id=t4 width=200><tr id=f2 style="height:5px"></tr><tr id=f3 height=30></tr></table><table id=t5 style="height:200px"><tr id=f4><td>a</td></tr></table>
+<p id=h1 hidden>x</p><p id=h2 hidden class=ver>x</p>
+<p class="p 10px">1<p class="p cafés">2<p class="p bg-[linear-gradient(to_right,rgba(255,255,255,0.123456789)_0%,rgba(0,0,0,1)_100%)]">3<p class=p data-un-atributo-con-un-nombre-largo-de-verdad=x>4<p class=p data-q='a"b'>5
+<a id=e1 href="?a=1&or=2&copy=3&copyx=1&amp=2&amp;b&lt;&notin;&#150;&copy">&copy 2026 &notit; &notin; &or=2 &NotEqualTilde; &amp;amp; &hellip; &unknown; &</a>
+<script>
+var $ = function (i) { return document.getElementById(i); }, q = function (i) { return $(i).getBoundingClientRect(); }, g = function (e, k) { return getComputedStyle(e)[k]; }, W = innerWidth;
+IG('un valor que no se conoce no cuenta', [g($('pre'), 'whiteSpace'), g($('pre'), 'float'), g($('pre'), 'position')], ['pre-wrap', 'left', 'relative']);
+IG('foto en bloque dentro de un enlace', [q('f1').width, q('f1').height], [18, 18]);
+IG('center y align', [q('t1').x, g($('c1'), 'textAlign'), q('t2').x], [(W - 300) / 2, 'start', W - 300]);
+IG('los atributos pesan menos que la hoja', [g($('c2'), 'textAlign'), g($('c3'), 'textAlign'), g($('c2'), 'paddingLeft'), g($('h1'), 'display'), g($('h2'), 'display')], ['-webkit-right', 'left', '0px', 'none', 'block']);
+IG('altura de las filas', [q('f2').height, q('f3').height, q('f4').height], [5, 30, 200]);
+IG('selectores largos y con escapes', [].map.call(document.querySelectorAll('.p'), function (e) { return g(e, 'color'); }), [1, 2, 3, 4, 5].map(function (n) { return 'rgb(' + n + ', ' + n + ', ' + n + ')'; }));
+var L = 'https://static.files.bbci.co.uk/bbcdotcom/web/20261214-134836-85fa41079a-web-3.33.0-1/_next/static/chunks/', d = document.createElement('i'); d.setAttribute('src', L + '1.js'); document.body.appendChild(d);
+IG('[src^=] con una direccion larga', [document.querySelectorAll('[src^="' + L + '1.js"]').length, document.querySelectorAll('[src^="' + L + '1.js?"]').length, document.querySelectorAll('[src="' + L + '2.js"]').length], [1, 0, 0]);
+IG('entidades', [$('e1').getAttribute('href'), $('e1').textContent], ['?a=1&or=2&copy=3&copyx=1&amp=2&b<\u2209\u2013\u00a9', '\u00a9 2026 \u00acit; \u2209 &or=2 \u2242\u0338 &amp; \u2026 &unknown; &']);
+IG('CSS.escape', ['1a', '-1b', '-', 'a b', 'é.x', '--x'].map(CSS.escape), ['\\31 a', '-\\31 b', '\\-', 'a\\ b', 'é\\.x', '--x']);
+IG('script.async', (function () { var s = document.createElement('script'), r = [s.async]; s.async = false; r.push(s.async); return r; })(), [true, false]);
+A('modulos y scripts puestos por el script', async function () {
+  var o = window.ORDEN_ = [], pon = function (t, f) { return new Promise(function (s) { var e = document.createElement('script'); f(e); e.onload = e.onerror = function (v) { s(v.type); }; document.head.appendChild(e); }); };
+  var u = function (n) { return 'data:text/javascript,ORDEN_.push(' + n + ')'; };
+  var r = await Promise.all([(pon(0, function (e) { e.type = 'module'; e.textContent = 'ORDEN_.push("m"); export default 1'; }), new Promise(function (s) { setTimeout(s, 100); })), pon(0, function (e) { e.async = false; e.src = u(1); }), pon(0, function (e) { e.async = false; e.src = u(2); })]);
+  IG('avisos', r.slice(1), ['load', 'load']); IG('orden', o.filter(function (x) { return x !== 'm'; }), [1, 2]); T('el modulo', o.indexOf('m') >= 0);
+});
+</script>

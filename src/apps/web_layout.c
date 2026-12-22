@@ -147,7 +147,7 @@ static int bloque_sale(const struct wnode *c, int depth)                 /* c, p
     if (c->type != WN_ELEM || !c->st) return 0;
     int d = edisp(c); if (d == D_NONE || is_float(c->st) || is_abs(c->st)) return 0;
     if (d == D_CONTENTS) return has_block_desc(c, depth + 1);
-    if (is_replaced(c)) return depth < 0 && blocklevel(d) && !wl181_off();   /* SOMA_526_CANVAS: img/canvas con display:block junto a texto (aunque sea un espacio) quedaban a 0x0 */
+    if (is_replaced(c)) return blocklevel(d) && !wl181_off();   /* SOMA_993: tambien dentro de un enlace: <a><img style="display:block"></a> salia a 0x0 */   /* SOMA_526_CANVAS: img/canvas con display:block junto a texto (aunque sea un espacio) quedaban a 0x0 */
     return blocklevel(d) || (d == D_INLINE && has_block_desc(c, depth + 1));
 }
 /* SOMA_986: por dentro de los arboles sombra y con lo que toma cada <slot> */
@@ -956,6 +956,7 @@ static void size_block_w(struct wlay *L, struct wbox *b, int cbw, int cbh, int f
         if (free_ > 0) {
             if ((b->mauto & 3) == 3) { b->ml = free_ / 2; b->mr = free_ - b->ml; }
             else if (b->mauto & 1) b->ml = free_; else if (b->mauto & 2) b->mr = free_;
+            else if (b->parent && b->parent->st && b->parent->st->ta_kw >= 7 && !(b->flags & (BF_ABS | BF_FLOAT | BF_ANON))) { b->ml += b->parent->st->ta_kw == 7 ? free_ / 2 : free_; b->mr = cbw - b->w - b->ml; }   /* SOMA_993: <center> y align= centran tambien las cajas */
         }
     } else if (unconstrained == 2 && cbw - b->w - b->ml - b->mr > 0 && (b->mauto & 3) && s->max_w.kind == LK_VAL) {
         int free_ = cbw - b->w - b->ml - b->mr;
@@ -1687,6 +1688,8 @@ static int lay_table(struct wlay *L, struct wbox *b, int cw)
             if (c->h < mh) { c->cont_h = c->h; c->h = mh; }
             if (c->rowspan == 1 && c->h > h) h = c->h;
         }
+        const struct wlen *rl = rows[r]->flags & BF_ANON || !rows[r]->st ? 0 : &rows[r]->st->height;                 /* SOMA_993: la altura de la fila */
+        if (rl && rl->kind == LK_VAL && (!rl->pct || b->def_h > 0)) h = wmax(h, lenv(rl, wmax(0, b->def_h), 0));
         rh[r] = h;
     }
     for (int r = 0; r < nr; r++) for (struct wbox *c = rows[r]->first; c; c = c->next) {
@@ -1695,6 +1698,12 @@ static int lay_table(struct wlay *L, struct wbox *b, int cw)
         if (c->h > tot) rh[r + span - 1] += c->h - tot;
     }
     int ycur = y + sp;
+    if (nr && b->def_h > 0) {                                           /* SOMA_993: una tabla con altura reparte lo que sobra entre sus filas (primero, las que no dicen la suya) */
+        int tot = ycur - top + sp * nr, base = 0, solo = 0; for (int r = 0; r < nr; r++) tot += rh[r];
+        for (int r = 0; r < nr; r++) if (rh[r] && (rows[r]->flags & BF_ANON || !rows[r]->st || rows[r]->st->height.kind != LK_VAL)) { solo = 1; base += rh[r]; }
+        if (!solo) for (int r = 0; r < nr; r++) base += rh[r];
+        int sobra = b->def_h - tot, falta = sobra, bs = base; if (sobra > 0 && base > 0) for (int r = 0; r < nr && bs > 0; r++) if (!solo || (rh[r] && (rows[r]->flags & BF_ANON || !rows[r]->st || rows[r]->st->height.kind != LK_VAL))) { int q = (int)((int64_t)falta * rh[r] / bs); bs -= rh[r]; falta -= q; rh[r] += q; }
+    }
     for (int r = 0; r < nr; r++) { rowy[r] = ycur; ycur += rh[r] + sp; }
     for (int r = 0; r < nr; r++) {
         struct wbox *row = rows[r]; row->x = left; row->y = rowy[r]; row->w = totw; row->h = rh[r]; row->kind = BK_TROW;

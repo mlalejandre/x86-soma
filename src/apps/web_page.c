@@ -1966,7 +1966,7 @@ static int host_computed(void *ud, struct wnode *n, const char *prop, char *out,
     struct wbox *nbox = (n->flags & WNF_INDOC) ? n->box : 0;   /* SOMA_188: nodos fuera del documento no tienen caja valida */
     static const char *DISP[] = { "none", "block", "inline", "inline-block", "list-item", "flex", "inline-flex", "table", "table-row", "table-cell", "table-row-group", "table-caption", "grid", "contents", "inline-table", "inline-grid" };
     static const char *POS[] = { "static", "relative", "absolute", "fixed", "sticky" };
-    static const char *TA[] = { "left", "center", "right", "justify" };
+    static const char *TA[] = { "start", "left", "right", "center", "justify", "end", "-webkit-left", "-webkit-center", "-webkit-right" };
     int bw = nbox ? nbox->w : 0, bh = nbox ? nbox->h : 0;
     if (n->type == WN_ELEM && wc_svp_calculado(n, prop, out, max)) return 0;   /* SOMA_987 */
     if (wu_streq(prop, "display")) wu_copy(out, s->display < 16 ? DISP[s->display] : "block", max);
@@ -1993,7 +1993,7 @@ static int host_computed(void *ud, struct wnode *n, const char *prop, char *out,
         else if (wu_streq(prop, "scroll-snap-align")) { static const char *A[] = { "none", "start", "center", "end" }; uint32_t k = wu_copy(out, A[s->snap_al >> 2 & 3], max); if ((s->snap_al & 3) != (s->snap_al >> 2 & 3)) { out[k++] = ' '; wu_copy(out + k, A[s->snap_al & 3], max - k); } }
         else if (wu_streq(prop, "scroll-behavior")) wu_copy(out, s->suave ? "smooth" : "auto", max);
         else return -1; }
-    else if (wu_streq(prop, "text-align")) wu_copy(out, s->text_align < 4 ? TA[s->text_align] : "left", max);
+    else if (wu_streq(prop, "text-align")) wu_copy(out, s->ta_kw < 9 ? TA[s->ta_kw] : "start", max);
     else if (wu_streq(prop, "z-index")) { if (s->z_index) { char t[16]; int k = wu_itoa(s->z_index, t); t[k] = 0; wu_copy(out, t, max); } else wu_copy(out, "auto", max); }
     else if (wu_streq(prop, "cursor")) wu_copy(out, s->pointer ? "pointer" : "auto", max);
     else if (wu_streq(prop, "box-sizing")) wu_copy(out, s->box_sizing ? "border-box" : "content-box", max);
@@ -2076,9 +2076,11 @@ static void dyn_script_run(struct wpage *p, struct wnode *s);
  * "cargadores") ya no se descarga y ejecuta DENTRO del appendChild del script que lo inserto: se encola y se ejecuta
  * despues, por turnos, como hacen los navegadores (los scripts dinamicos son async por defecto). Ademas pasan por la
  * misma lista de bloqueo de rastreadores que los del HTML, que antes se saltaban. */
+static int es_modulo(const struct wnode *s) { const char *t = wd_attr(s, "type"); return t && wu_strieq(t, "module"); }
+static void run_module(struct wpage *p, struct wnode *s, const char *url, const char *src, uint32_t len);
 static void host_load_script(void *ud, struct wnode *s)
 {
-    struct wpage *p = (struct wpage *)ud; const char *src = wd_attr(s, "src"); if (!src || !p->js) return;
+    struct wpage *p = (struct wpage *)ud; const char *src = wd_attr(s, "src"); if ((!src && !es_modulo(s)) || !p->js) return;
 #if SOMA_WEB_ASYNC_DYN_SCRIPTS
     if (p->dynq_n < (int)(sizeof p->dynq / sizeof p->dynq[0])) {
         p->dynq[(p->dynq_h + p->dynq_n) % (int)(sizeof p->dynq / sizeof p->dynq[0])] = s; p->dynq_n++;
@@ -2092,7 +2094,13 @@ static int dyn_script_step(struct wpage *p, struct wnode *s, int async);
 static void dyn_script_run(struct wpage *p, struct wnode *s) { (void)dyn_script_step(p, s, 0); }
 static int dyn_script_step(struct wpage *p, struct wnode *s, int async)
 {
-    const char *src = wd_attr(s, "src"); if (!src || !p->js || wjs_halted(p->js)) return 1;
+    const char *src = wd_attr(s, "src"); if (!p->js || wjs_halted(p->js)) return 1;
+    if (!src || !*src) {                                                 /* SOMA_993: modulo en linea */
+        if (!es_modulo(s)) return 1;
+        struct wb mb = {0}; wd_text_content(s, &mb); static int nm; char mu[WN_URL_MAX + 32]; uint32_t k = wu_copy(mu, p->url, sizeof mu - 24); wu_copy(mu + k, "#modulo-din-", 14); k = wu_strlen(mu); k += (uint32_t)wu_itoa(++nm, mu + k); mu[k] = 0;
+        if (mb.len) run_module(p, s, mu, mb.p, mb.len);
+        wb_free(&mb); return 1;                                          /* sin aviso load: es solo de los que vienen de fuera */
+    }
     char u[WN_URL_MAX]; abs_url(p, src, u, sizeof u); struct wn_resp rs; int ok = 0, lrc = 0;
 #if SOMA_WEB_PERF_LOG
     uint64_t t0 = now_ms();
@@ -2107,7 +2115,7 @@ static int dyn_script_step(struct wpage *p, struct wnode *s, int async)
     if (af == 0) return 0;
     if (af < 0) lrc = load_sub(p, u, 0, 0, 0, 0, 0, WP_MAX_SCRIPT, 12000, &rs);   /* SOMA_191 */
     if (lrc == 0 && rs.body && rs.status >= 200 && rs.status < 300 && !script_cortado(&rs, u)) {
-        to_utf8(&rs, 0); wjs_set_script(p->js, s); wjs_eval(p->js, rs.body, rs.len, u); wjs_set_script(p->js, 0); ok = 1;
+        to_utf8(&rs, 0); if (es_modulo(s)) run_module(p, s, u, rs.body, rs.len); else { wjs_set_script(p->js, s); wjs_eval(p->js, rs.body, rs.len, u); wjs_set_script(p->js, 0); } ok = 1;
     }
     wn_free(&rs);
     wjs_dispatch(p->js, s, ok ? "load" : "error", 0, 0, 0, 0, 0);
@@ -2121,12 +2129,33 @@ static int dyn_script_step(struct wpage *p, struct wnode *s, int async)
 static int dyn_scripts_pump(struct wpage *p, uint32_t budget_ms)
 {
     uint64_t t0 = now_ms(); int cap = (int)(sizeof p->dynq / sizeof p->dynq[0]);
+#if defined(SOMA_DL)
+    wdl_pump();
+#endif
     while (p->dynq_n > 0 && !p->stop && !p->nav_pending) {
         if (now_ms() - t0 >= budget_ms) return 1;
-        struct wnode *s = p->dynq[p->dynq_h];
+        int cual = 0;
+#if defined(SOMA_DL)
+        /* SOMA_993: los primeros de la cola bajan a la vez (antes, de uno en uno) y se ejecuta el que llegue; los de async = false, en su orden */
+        int orden = 0, baja = 0; cual = -1;
+        for (int i = 0; i < p->dynq_n && i < 16; i++) {
+            struct wnode *q = p->dynq[(p->dynq_h + i) % cap]; const char *sr = wd_attr(q, "src"); int suelto = wd_attr(q, "async") || (q->f2 & F2_DIN); struct dlimg *j = dl_find_script(p, q);
+            int listo = !sr || !*sr || (j && j->done);
+            if (!j && !listo) {
+                char u[WN_URL_MAX]; abs_url(p, sr, u, sizeof u);
+                if (url_blocked(u) || (!wu_startsi(u, "http://") && !wu_startsi(u, "https://"))) listo = 1;
+                else if (baja < WDL_RES - 1 && (dl_free_slots() > 1 || (!baja && dl_free_slots())) && dl_submit_script(p, q, u)) baja++;
+            } else if (j && !j->done) baja++;
+            if (listo && cual < 0 && (suelto || !orden)) cual = i;
+            if (!suelto) orden = 1;
+        }
+        if (cual < 0) { if (baja) return 2; if (dl_free_slots() < WDL_RES) return 2; cual = 0; }
+#endif
+        struct wnode *s = p->dynq[(p->dynq_h + cual) % cap];
         p->in_script = 1; int done = dyn_script_step(p, s, 1); p->in_script = 0;
         if (!done) return 2;
-        p->dynq_h = (p->dynq_h + 1) % cap; p->dynq_n--;
+        for (int i = 0, ya = 0; i < p->dynq_n; i++) { int k = (p->dynq_h + i) % cap; if (ya) p->dynq[(k + cap - 1) % cap] = p->dynq[k]; else if (p->dynq[k] == s) ya = 1; }
+        p->dynq_n--;
     }
     return p->dynq_n > 0;
 }
@@ -3463,7 +3492,8 @@ static int wp_tick0(struct wpage *p, uint64_t now)
     }
     int scripting = 0;
     int netwait = 0;
-    if (p->dynq_n > 0 && p->doc && !p->in_script && p->js) {  /* SOMA_152C: scripts insertados por JS, por turnos */
+    /* SOMA_993: mientras a la pagina le queden scripts suyos listos, van ellos primero (los insertados llegan por la red; Bing contaba con ello) */
+    if (p->dynq_n > 0 && p->doc && !p->in_script && p->js && !(p->script_phase && !p->stop && !p->script_wait)) {  /* SOMA_152C: scripts insertados por JS, por turnos */
         int r = dyn_scripts_pump(p, 25);
         if (p->nav_pending) { flush_nav(p); return 1; }
         if (r == 1) return 1;

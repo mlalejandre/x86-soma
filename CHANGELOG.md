@@ -5,7 +5,19 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_992_REALES -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_993_MASREALES -->
+### Más webs de verdad (BBC, Python, Hacker News, IKEA, Airbnb) (993)
+- **Fotos**: una con `display: block` dentro de un enlace no se veía (el logotipo de la BBC, por ejemplo). Es de lo más corriente en la web.
+- **Selectores**: `[src^="…"]` recortaba el valor a 95 letras y acertaba con quien no era; por eso la BBC no terminaba de arrancar. También las clases de más de 63 letras y los escapes (`.\31 0px`).
+- Un valor de CSS que no se conoce se ignora. Antes `white-space: -o-pre-wrap` borraba el `pre-wrap` de la línea anterior y el código de python.org salía en una sola línea.
+- **Direcciones**: `?a=1&or=2` se leía como `?a=1∨=2`; los scripts de Bing no cargaban. Ahora están las 2125 entidades de HTML, con sus reglas.
+- Páginas de las de antes (Hacker News): `<center>` y `align` centran las cajas, las filas y las tablas respetan su altura, y los atributos de aspecto pesan menos que la hoja de estilo.
+- **Rapidez**: los scripts que la página pide sobre la marcha bajan hasta cinco a la vez, y no de uno en uno; se ejecuta el que llega, salvo los de `async = false`, que van en su orden.
+- Los módulos (`type="module"`) que pone el propio JavaScript se ejecutan; antes se ignoraban.
+- Comprobado en el banco, con la página de prueba en SOMA y en Chrome, y mirando los sitios lado a lado.
+- Detalle: `docs/PARCHE_993_MASREALES.md`.
+
+<!-- SOMA_992_REALES -->
 ### Las webs de verdad se ven como deben (992)
 - El banco de pruebas abre por primera vez sitios reales, con su cifrado y sus certificados comprobados. De ahí sale todo lo demás.
 - **Tipografías**: las de la web solo se pedían si a la página le quedaban fotos por cargar; sin ellas no llegaban nunca.

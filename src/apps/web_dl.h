@@ -5,7 +5,7 @@
 #ifndef SOMA_WEB_DL_H
 #define SOMA_WEB_DL_H
 
-#define WDL_RES 4                  /* SOMA_960_FETCH: imagenes, fuentes, scripts y hojas a la vez; el resto de huecos, para lo que pide el JavaScript */
+#define WDL_RES 6                  /* SOMA_960_FETCH: imagenes, fuentes, scripts y hojas a la vez; el resto de huecos, para lo que pide el JavaScript */
 #define WDL_N 12                   /* descargas a la vez (el nucleo tiene 16 conexiones TCP para todo el sistema) */
 
 int  wdl_start(void (*fn)(void *), void *arg);   /* 0 = en marcha; -1 = no hay hueco o no hay memoria (hazlo en sincrono) */

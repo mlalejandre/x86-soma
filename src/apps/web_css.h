@@ -76,7 +76,7 @@ struct wmzb { char *p; uint32_t cap; };                                 /* SOMA_
 enum { PT_BOTON = 0, PT_CARRIL, PT_ARCHIVO, PT_MARCA, PT_SELEC, PT_BARRA, PT_BARRA_B, PT_PROG, PT_PROG_V, PT_N };   /* SOMA_990 (web_partes.inc) */
 struct wstyle {
     uint16_t par[PT_N];           /* SOMA_990: el estilo de cada parte del control (wc_parte), 0 = no tiene */
-    uint8_t display, position, floating, clear, visibility, overflow_x, overflow_y, white_space, text_align;
+    uint8_t display, position, floating, clear, visibility, overflow_x, overflow_y, white_space, text_align, ta_kw;
     uint8_t text_decor;           /* bit0 underline, bit1 line-through, bit2 overline */
     uint8_t text_transform;       /* 0 none, 1 upper, 2 lower, 3 capitalize */
     uint8_t vertical_align, italic, bold, mono, list_style, list_inside, box_sizing;

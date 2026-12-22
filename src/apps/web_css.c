@@ -727,6 +727,38 @@ static int font_size_of(struct actx *a, const char *t, uint32_t n, int *out)
     *out = px; return 1;
 }
 
+/* SOMA_993: las propiedades de una sola palabra. Un valor que no se conoce no cuenta y queda el de antes ("white-space: -o-pre-wrap" detras de
+ * pre-wrap es lo que hace media web); antes devolvia la propiedad a su valor inicial */
+static int k_en(const char *lista, const char *v, uint32_t n)             /* en que puesto (desde 0) de "a b c" esta la palabra; -1 = no esta */
+{
+    int k = 0; if (!n) return -1;
+    for (const char *p = lista; *p; k++) { const char *q = p; while (*q && *q != ' ') q++; if ((uint32_t)(q - p) == n && wu_strnieq(p, v, n)) return k; p = *q ? q + 1 : q; }
+    return -1;
+}
+#define TA_K "start left right center justify end -webkit-left -webkit-center -webkit-right"
+static void ta_pon(struct wstyle *st, int k) { static const uint8_t T[] = { TA_LEFT, TA_LEFT, TA_RIGHT, TA_CENTER, TA_JUSTIFY, TA_RIGHT, TA_LEFT, TA_CENTER, TA_RIGHT }; if (k >= 0) { st->ta_kw = (uint8_t)k; st->text_align = T[k]; } }
+static int valor_vale(int prop, const char *v, uint32_t vl)
+{
+    const char *l = 0;
+    switch (prop) {
+    case PR_POSITION: l = "static relative absolute fixed sticky -webkit-sticky"; break;
+    case PR_FLOAT: l = "none left right inline-start inline-end"; break;
+    case PR_CLEAR: l = "none left right both inline-start inline-end"; break;
+    case PR_FLEX_DIRECTION: l = "row row-reverse column column-reverse"; break;
+    case PR_FLEX_WRAP: l = "nowrap wrap wrap-reverse"; break;
+    case PR_TEXT_ALIGN: l = TA_K; break;
+    case PR_TEXT_TRANSFORM: l = "none uppercase lowercase capitalize full-width full-size-kana math-auto"; break;
+    case PR_WHITE_SPACE: l = "normal nowrap pre pre-wrap pre-line break-spaces"; break;
+    case PR_WORD_BREAK: l = "normal break-all keep-all break-word auto-phrase"; break;
+    case PR_OVERFLOW_WRAP: case PR_WORD_WRAP: l = "normal break-word anywhere"; break;
+    case PR_OBJECT_FIT: l = "fill contain cover none scale-down"; break;
+    case PR_VISIBILITY: l = "visible hidden collapse"; break;
+    case PR_BOX_SIZING: l = "content-box border-box"; break;
+    case PR_RESIZE: l = "none both vertical horizontal block inline"; break;
+    default: return 1;
+    }
+    return k_en(l, v, vl) >= 0;
+}
 /* SOMA_992: un numero (o un %) suelto, tambien con calc() y las demas funciones: en milesimas */
 static int num_de(const struct actx *a, const char *v, uint32_t n, int32_t *o, int *pc)
 {
@@ -923,7 +955,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
             case PR_COLOR: st->color = par->color; return;
             case PR_FONT_SIZE: st->font_px = par->font_px; st->fs_zero = par->fs_zero; return;
             case PR_FONT_WEIGHT: st->bold = par->bold; return;
-            case PR_TEXT_ALIGN: st->text_align = par->text_align; return;
+            case PR_TEXT_ALIGN: st->text_align = par->text_align; st->ta_kw = par->ta_kw; return;
             case PR_BACKGROUND_COLOR: st->bg_color = par->bg_color; return;
             case PR_VISIBILITY: st->visibility = par->visibility; return;
             case PR_POINTER_EVENTS: st->no_ptr = par->no_ptr; return;
@@ -966,6 +998,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
         if (prop == PR_BORDER) { for (int i = 0; i < 4; i++) { st->bw_e[i] = 3; st->border_w[i] = 0; st->border_style[i] = 0; } return; }
         return;
     }
+    if (!valor_vale(prop, v, vl)) return;
     switch (prop) {
     case PR_DISPLAY: {
         static const struct { const char *k; uint8_t d; } dk[] = { {"none", D_NONE}, {"block", D_BLOCK}, {"inline", D_INLINE}, {"inline-block", D_INLINE_BLOCK}, {"list-item", D_LIST_ITEM},
@@ -1169,7 +1202,7 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
     case PR_FONT_FAMILY: set_family_c(a->c, st, v, vl); return;
     case PR_FONT: apply_font_shorthand(a, st, v, vl); return;
     case PR_LINE_HEIGHT: apply_lh(a, st, v, vl); return;
-    case PR_TEXT_ALIGN: st->text_align = is_kw(v, vl, "center") || is_kw(v, vl, "-webkit-center") ? TA_CENTER : is_kw(v, vl, "right") || is_kw(v, vl, "end") ? TA_RIGHT : is_kw(v, vl, "justify") ? TA_JUSTIFY : TA_LEFT; return;
+    case PR_TEXT_ALIGN: ta_pon(st, k_en(TA_K, v, vl)); return;                 /* SOMA_993 */
     case PR_TEXT_DECORATION: case PR_TEXT_DECORATION_LINE: {
         uint8_t d = 0; const char *p = v, *e = v + vl;
         while ((p = next_tok(p, e, &ts, &tl))) { if (is_kw(ts, tl, "underline")) d |= 1; else if (is_kw(ts, tl, "line-through")) d |= 2; else if (is_kw(ts, tl, "overline")) d |= 4; }
@@ -1404,11 +1437,20 @@ struct wsel { struct wsimple *parts; uint8_t n; uint32_t spec; uint8_t pe; uint8
 #include "web_valida.inc"   /* SOMA_972 */
 static int is_ident_ch(int c) { return wu_isalnum(c) || c == '-' || c == '_' || (unsigned char)c >= 0x80 || c == '\\'; }
 
+/* SOMA_993: lo que va detras de una barra: hasta seis cifras hexadecimales (y un blanco), o la letra tal cual */
+static const char *css_escape(const char *p, const char *e, char *out, uint32_t *n, uint32_t max)
+{
+    uint32_t cp = 0; int k = 0; while (p < e && k < 6 && (wu_isdigit(*p) || (wu_lower(*p) >= 'a' && wu_lower(*p) <= 'f'))) { cp = cp * 16 + (uint32_t)wu_hexval(*p++); k++; }
+    if (!k) { if (*n + 1 < max) out[(*n)++] = *p; return p + 1; }
+    if (p < e && wu_isspace(*p)) p++;
+    char t[5]; int l = wu_utf8_put(cp ? cp : 0xFFFD, t); for (int i = 0; i < l; i++) if (*n + 1 < max) out[(*n)++] = t[i];
+    return p;
+}
 static const char *read_ident(const char *p, const char *e, char *out, uint32_t max)
 {
     uint32_t n = 0;
     while (p < e && is_ident_ch(*p)) {
-        if (*p == '\\' && p + 1 < e) p++;
+        if (*p == '\\' && p + 1 < e) { p = css_escape(p + 1, e, out, &n, max); continue; }
         if (n + 1 < max) out[n++] = *p;
         p++;
     }
@@ -1434,7 +1476,7 @@ static struct wsel *compile_selector(struct wcss *c, const char *s, uint32_t n);
 static int parte_de(const char *nm); static void parte_haz(struct wcss *c, struct wnode *n, struct wstyle *st, int k, struct wrule **m, int nm);
 static const char *parse_compound(struct wcss *c, const char *p, const char *e, struct wsimple *s, uint32_t *spec, int in_not)
 {
-    char id[64]; int any = 0;
+    char id[400]; int any = 0;                                          /* SOMA_993: eran 64: hay clases de Tailwind mas largas */
     memset(s, 0, sizeof(*s));
     for (;;) {
         if (p >= e) break;
@@ -1448,10 +1490,10 @@ static const char *parse_compound(struct wcss *c, const char *p, const char *e, 
             *spec += 1; continue;
         }
         if (ch == '#') { p = read_ident(p + 1, e, id, sizeof(id)); s->id = wa_strdup(&c->d->ar, id); *spec += 0x10000; any = 1; continue; }
-        if (ch == '.') { p = read_ident(p + 1, e, id, sizeof(id)); if (s->ncls < 8) s->cls[s->ncls++] = wa_strdup(&c->d->ar, id); *spec += 0x100; any = 1; continue; }
+        if (ch == '.') { p = read_ident(p + 1, e, id, sizeof(id)); int ya = 0; for (int q = 0; q < s->ncls; q++) ya |= wu_streq(s->cls[q], id); if (!ya) { if (s->ncls >= 8) return 0; s->cls[s->ncls++] = wa_strdup(&c->d->ar, id); } *spec += 0x100; any = 1; continue; }
         if (ch == '[') {
             p++; while (p < e && wu_isspace(*p)) p++;
-            char nm[40]; p = read_ident(p, e, nm, sizeof(nm)); while (p < e && wu_isspace(*p)) p++;
+            char *nm = id; p = read_ident(p, e, nm, sizeof id); while (p < e && wu_isspace(*p)) p++;
             struct wattrsel at; memset(&at, 0, sizeof(at));
             for (char *q = nm; *q; q++) *q = (char)wu_lower(*q);
             at.n = wa_strdup(&c->d->ar, nm);
@@ -1460,10 +1502,11 @@ static const char *parse_compound(struct wcss *c, const char *p, const char *e, 
                 if (*p != '=') { op = (uint8_t)*p; p++; }
                 if (p >= e || *p != '=') return 0;
                 p++; while (p < e && wu_isspace(*p)) p++;
-                char val[96]; uint32_t n = 0;
-                if (p < e && (*p == '"' || *p == '\'')) { char q = *p++; while (p < e && *p != q) { if (n < 95) val[n++] = *p; p++; } if (p < e) p++; }
-                else { while (p < e && *p != ']' && !wu_isspace(*p)) { if (n < 95) val[n++] = *p; p++; } }
-                val[n] = 0; at.v = wa_strdup(&c->d->ar, val); at.op = op;
+                uint32_t n = 0, mv = (uint32_t)(e - p) + 5; if (mv > 65536) mv = 65536; char *val = (char *)wa_alloc(&c->d->ar, mv); if (!val) return 0;   /* SOMA_993: entero; a 95 letras, script[src^="..."] casaba con cualquiera */
+                char q = p < e && (*p == '"' || *p == '\'') ? *p++ : 0;
+                while (p < e && (q ? *p != q : (*p != ']' && !wu_isspace(*p)))) { if (*p == '\\' && p + 1 < e) { p = css_escape(p + 1, e, val, &n, mv); continue; } if (n + 1 < mv) val[n++] = *p; p++; }
+                if (q && p < e) p++;
+                val[n] = 0; at.v = val; at.op = op;
                 while (p < e && wu_isspace(*p)) p++;
                 if (p < e && (*p == 'i' || *p == 'I')) { at.ci = 1; p++; }
             }
@@ -2411,7 +2454,7 @@ static void init_style(struct wstyle *st, const struct wstyle *par)
     st->gap_r.kind = st->gap_c.kind = LK_VAL; st->text_indent.kind = LK_VAL; st->bg_w.kind = st->bg_h.kind = LK_AUTO;
     st->z_index = 0; st->z_hay = 0; st->aisla = 0; st->bd_col = 0; st->inerte = par->inerte; st->par[PT_SELEC] = par->par[PT_SELEC]; st->spacing_h = st->spacing_v = 2; st->align_self = AI_AUTO;
     st->fmono = par->fmono; st->fs_abs = par->fs_abs; st->tsom = par->tsom; st->color = par->color; st->font_px = par->font_px; st->fs_zero = par->fs_zero; st->bold = par->bold; st->italic = par->italic; st->mono = par->mono; st->serif = par->serif; st->wfam = par->wfam; st->wface = 0;
-    st->text_align = par->text_align; st->text_decor = par->text_decor; st->text_transform = par->text_transform; st->white_space = par->white_space;
+    st->text_align = par->text_align; st->ta_kw = par->ta_kw; st->text_decor = par->text_decor; st->text_transform = par->text_transform; st->white_space = par->white_space;
     st->list_style = par->list_style; st->list_inside = par->list_inside; st->visibility = par->visibility; st->letter_sp = par->letter_sp;
     st->word_break = par->word_break; st->lh_mode = par->lh_mode; st->lh_val = par->lh_val; st->border_collapse = par->border_collapse;
     st->spacing_h = par->spacing_h; st->spacing_v = par->spacing_v; st->pointer = par->pointer; st->no_ptr = par->no_ptr; st->no_sel = par->no_sel; st->barra_c = par->barra_c; st->acento = par->acento; st->sin_ap = st->resize = st->campo_auto = 0; st->vars = par->vars_h; st->cont_t = 0; st->cqn = par->cqn; st->svg_fill = par->svg_fill; st->svg_stroke = par->svg_stroke; st->svg_sw = par->svg_sw;
@@ -2540,69 +2583,72 @@ static uint32_t attr_color(const char *v)
     b[0] = '#'; memcpy(b + 1, v, l); b[l + 1] = 0;
     c = wc_parse_color(b, &ok); return ok ? c : 0;
 }
+/* SOMA_993: los atributos de aspecto (align, bgcolor, cellpadding, hidden...) valen como la primera regla de la pagina: cualquier regla suya les gana, y
+ * ellos ganan a la hoja del navegador. Antes se ponian al final, por encima de todo. Se escriben como CSS */
+struct ph { char *b; uint32_t n, max; };
+static void ph_s(struct ph *h, const char *t) { while (*t && h->n + 1 < h->max) h->b[h->n++] = *t++; h->b[h->n] = 0; }
+static void ph_n(struct ph *h, int v) { char t[16]; int k = wu_itoa(v, t); t[k] = 0; ph_s(h, t); }
+static void ph_col(struct ph *h, const char *prop, const char *v) { uint32_t c = v ? attr_color(v) : 0; if (!c) return; char t[10]; for (int i = 0; i < 6; i++) t[i] = "0123456789abcdef"[c >> (20 - 4 * i) & 15]; t[6] = ';'; t[7] = 0; ph_s(h, prop); ph_s(h, ":#"); ph_s(h, t); }
+static int ph_len(struct ph *h, const char *prop, const char *v) { struct wlen l; if (!v || !attr_len(v, &l)) return 0; ph_s(h, prop); ph_s(h, ":"); ph_n(h, l.pct ? l.pct / 100 : l.px); ph_s(h, l.pct ? "%;" : "px;"); return 1; }
+static void ph_uno(struct ph *h, const char *prop, const char *v, const char *lista) { if (v && *v) { uint32_t n = 0; while (v[n]) n++; if (k_en(lista, v, n) >= 0) { ph_s(h, prop); ph_s(h, ":"); for (uint32_t i = 0; i < n && i < 20; i++) { char t[2] = { (char)wu_lower(v[i]), 0 }; ph_s(h, t); } ph_s(h, ";"); } } }
+static uint32_t ph_texto(struct wnode *n, char *b, uint32_t max)
+{
+    struct ph h = { b, 0, max }; const char *v; int t = n->tag; b[0] = 0;
+    int celda = t == WT_TD || t == WT_TH, fila = celda || t == WT_TR || t == WT_TBODY || t == WT_THEAD || t == WT_TFOOT;
+    if (n->attrs) {
+        if (wd_attr(n, "hidden")) ph_s(&h, "display:none;");
+        if (fila || t == WT_TABLE || t == WT_BODY) ph_col(&h, "background-color", wd_attr(n, "bgcolor"));
+        if ((v = wd_attr(n, "align"))) {
+            int a = wu_strieq(v, "center") || wu_strieq(v, "middle") ? 1 : wu_strieq(v, "right") ? 2 : wu_strieq(v, "left") ? 3 : wu_strieq(v, "justify") ? 4 : 0;
+            if (t == WT_TABLE) ph_s(&h, a == 1 ? "margin-left:auto;margin-right:auto;" : a == 2 ? "float:right;" : a == 3 ? "float:left;" : "");
+            else if (t == WT_IMG || t == WT_IFRAME || t == WT_EMBED || t == WT_OBJECT) ph_s(&h, a == 2 ? "float:right;" : a == 3 ? "float:left;" : a == 1 ? "vertical-align:middle;" : wu_strieq(v, "top") ? "vertical-align:top;" : "");
+            else if (t == WT_HR) ph_s(&h, a == 2 ? "margin-left:auto;margin-right:0;" : a == 3 ? "margin-left:0;margin-right:auto;" : "");
+            else if (t == WT_P || (t >= WT_H1 && t <= WT_H6) || t == WT_CAPTION || t == WT_LEGEND) ph_s(&h, a == 1 ? "text-align:center;" : a == 2 ? "text-align:right;" : a == 3 ? "text-align:left;" : a == 4 ? "text-align:justify;" : "");
+            else if (fila || t == WT_DIV || t == WT_CENTER) ph_s(&h, a == 1 ? "text-align:-webkit-center;" : a == 2 ? "text-align:-webkit-right;" : a == 3 ? "text-align:-webkit-left;" : a == 4 ? "text-align:justify;" : "");
+        }
+        if (fila) ph_uno(&h, "vertical-align", wd_attr(n, "valign"), "top middle bottom baseline");
+        if (celda && wd_attr(n, "nowrap")) ph_s(&h, "white-space:nowrap;");
+        if (t == WT_IMG) { v = wd_attr(n, "border"); if (v && *v >= '0' && *v <= '9') { ph_s(&h, "border:"); ph_n(&h, wu_atoi(v)); ph_s(&h, "px solid;"); }
+            if (ph_len(&h, "margin-left", wd_attr(n, "hspace"))) (void)ph_len(&h, "margin-right", wd_attr(n, "hspace"));
+            if (ph_len(&h, "margin-top", wd_attr(n, "vspace"))) (void)ph_len(&h, "margin-bottom", wd_attr(n, "vspace")); }
+        if (t == WT_TABLE) {
+            if ((v = wd_attr(n, "border"))) { int k = *v ? wu_atoi(v) : 1; if (!k && *v != '0') k = 1; ph_s(&h, "border:"); ph_n(&h, k); ph_s(&h, "px outset gray;"); }
+            (void)ph_len(&h, "border-spacing", wd_attr(n, "cellspacing")); ph_col(&h, "border-color", wd_attr(n, "bordercolor"));
+        }
+        if (t == WT_BODY) {
+            ph_col(&h, "color", wd_attr(n, "text"));
+            static const char *const M[][2] = { { "leftmargin", "margin-left" }, { "rightmargin", "margin-right" }, { "topmargin", "margin-top" }, { "bottommargin", "margin-bottom" }, { "marginwidth", "margin-left" }, { "marginwidth", "margin-right" }, { "marginheight", "margin-top" }, { "marginheight", "margin-bottom" } };
+            for (int i = 0; i < 8; i++) (void)ph_len(&h, M[i][1], wd_attr(n, M[i][0]));
+        }
+        if (t == WT_FONT) {
+            ph_col(&h, "color", wd_attr(n, "color"));
+            if ((v = wd_attr(n, "size"))) { static const char *const FS[] = { "x-small", "small", "medium", "large", "x-large", "xx-large", "xxx-large" }; int k = wu_atoi(v); if (*v == '+' || *v == '-') k += 3; k = k < 1 ? 1 : k > 7 ? 7 : k; ph_s(&h, "font-size:"); ph_s(&h, FS[k - 1]); ph_s(&h, ";"); }
+            if ((v = wd_attr(n, "face")) && !wu_strchr(v, ';') && !wu_strchr(v, '}')) { ph_s(&h, "font-family:"); ph_s(&h, v); ph_s(&h, ";"); }
+        }
+        if (t == WT_HR) { ph_col(&h, "border-color", wd_attr(n, "color")); if (wd_attr(n, "color")) ph_col(&h, "background-color", wd_attr(n, "color")); if ((v = wd_attr(n, "size")) && wu_atoi(v) > 1) { ph_s(&h, "height:"); ph_n(&h, wu_atoi(v) - 2); ph_s(&h, "px;"); } }
+        if (t == WT_BR && (v = wd_attr(n, "clear"))) ph_s(&h, wu_strieq(v, "all") || wu_strieq(v, "both") ? "clear:both;" : wu_strieq(v, "left") ? "clear:left;" : wu_strieq(v, "right") ? "clear:right;" : "");
+        if ((t == WT_UL || t == WT_OL || t == WT_LI) && (v = wd_attr(n, "type"))) ph_s(&h, wu_streq(v, "1") ? "list-style-type:decimal;" : wu_streq(v, "a") ? "list-style-type:lower-alpha;" : wu_streq(v, "A") ? "list-style-type:upper-alpha;" : wu_streq(v, "i") ? "list-style-type:lower-roman;" :
+            wu_streq(v, "I") ? "list-style-type:upper-roman;" : wu_strieq(v, "disc") ? "list-style-type:disc;" : wu_strieq(v, "circle") ? "list-style-type:circle;" : wu_strieq(v, "square") ? "list-style-type:square;" : "");
+    }
+    if (celda) {
+        struct wnode *tb = n->parent; int g = 0; while (tb && tb->tag != WT_TABLE && g++ < 4) tb = tb->parent;
+        if (tb && tb->tag == WT_TABLE && tb->attrs) {
+            if ((v = wd_attr(tb, "border")) && !(*v == '0' && !wu_atoi(v))) ph_s(&h, "border:1px inset gray;");
+            (void)ph_len(&h, "padding", wd_attr(tb, "cellpadding"));
+        }
+    }
+    if (t == WT_A && wd_attr(n, "href")) { struct wnode *bd = n->parent; for (int g = 0; bd && bd->tag != WT_BODY && g < 64; g++) bd = bd->parent; if (bd && bd->tag == WT_BODY && bd->attrs) ph_col(&h, "color", wd_attr(bd, "link")); }
+    return h.n;
+}
 static void apply_presentational(struct wnode *n, struct wstyle *st)
 {
     if (!n->attrs) return;
     const char *v; struct wlen l; int t = n->tag;
-    if (wd_attr(n, "hidden")) { st->display = D_NONE; return; }   /* SOMA_187A: tambien en <input hidden> (Google oculta asi el input de archivos del menu "+") */
-    if ((v = wd_attr(n, "bgcolor")) && !st->bg_color) { uint32_t c = attr_color(v); if (c) st->bg_color = c; }
-    if (t == WT_BODY) { if ((v = wd_attr(n, "text"))) { uint32_t c = attr_color(v); if (c) st->color = c; } }
-    if (t == WT_TABLE || t == WT_TD || t == WT_TH || t == WT_IMG || t == WT_IFRAME || t == WT_CANVAS || t == WT_VIDEO || t == WT_SVG || t == WT_EMBED || t == WT_OBJECT || t == WT_HR || t == WT_COL || t == WT_COLGROUP || t == WT_INPUT) {
-        /* SOMA_PARCHE_028_UI: en imagenes y videos, si el autor fija solo una dimension por CSS (width:100%; height:auto),
-         * el atributo de la otra no se aplica: queda como proporcion (lo usa la maquetacion), igual que en los navegadores actuales */
-        int media = (t == WT_IMG || t == WT_VIDEO || t == WT_CANVAS || t == WT_SVG);
-        int css_w = st->width.kind != LK_AUTO, css_h = st->height.kind != LK_AUTO;
-        (void)css_w; (void)css_h; (void)media;                       /* SOMA_967: el atributo cuenta salvo que la hoja diga algo de esa medida (aunque sea auto) */
+    if (t == WT_TABLE || t == WT_TR || t == WT_TD || t == WT_TH || t == WT_IMG || t == WT_IFRAME || t == WT_CANVAS || t == WT_VIDEO || t == WT_SVG || t == WT_EMBED || t == WT_OBJECT || t == WT_HR || t == WT_COL || t == WT_COLGROUP || t == WT_INPUT) {
+        /* SOMA_967: el atributo cuenta salvo que la hoja diga algo de esa medida (aunque sea auto) */
         if (st->width.kind == LK_AUTO && !st->w_hay && (v = wd_attr(n, "width")) && attr_len(v, &l)) st->width = l;
         if (st->height.kind == LK_AUTO && !st->h_hay && (v = wd_attr(n, "height")) && attr_len(v, &l)) st->height = l;
     }
-    if ((v = wd_attr(n, "align"))) {
-        int a = wu_strieq(v, "center") ? 1 : (wu_strieq(v, "right") ? 2 : (wu_strieq(v, "left") ? 3 : 0));
-        if (t == WT_TABLE) { if (a == 1) { st->margin[1].kind = st->margin[3].kind = LK_AUTO; } else if (a == 2) st->floating = FL_RIGHT; else if (a == 3) st->floating = FL_LEFT; }
-        else if (t == WT_IMG) { if (a == 2) st->floating = FL_RIGHT; else if (a == 3) st->floating = FL_LEFT; }
-        else if (t == WT_DIV || t == WT_P || (t >= WT_H1 && t <= WT_H6) || t == WT_TD || t == WT_TH || t == WT_TR || t == WT_TBODY || t == WT_CAPTION || t == WT_CENTER || t == WT_THEAD || t == WT_TFOOT || t == WT_LEGEND) {
-            if (a == 1) st->text_align = TA_CENTER; else if (a == 2) st->text_align = TA_RIGHT; else if (a == 3) st->text_align = TA_LEFT; else if (wu_strieq(v, "justify")) st->text_align = TA_JUSTIFY;
-        }
-    }
-    if ((t == WT_TD || t == WT_TH || t == WT_TR || t == WT_TBODY) && (v = wd_attr(n, "valign"))) {
-        st->vertical_align = wu_strieq(v, "top") ? VA_TOP : (wu_strieq(v, "bottom") ? VA_BOTTOM : (wu_strieq(v, "middle") ? VA_MIDDLE : st->vertical_align));
-    }
-    if (t == WT_TD || t == WT_TH) {
-        if (wd_attr(n, "nowrap")) st->white_space = WS_NOWRAP;
-        struct wnode *tb = n->parent; int guard = 0;
-        while (tb && tb->tag != WT_TABLE && guard++ < 4) tb = tb->parent;
-        if (tb && tb->tag == WT_TABLE) {
-            int b = 0; if ((v = wd_attr(tb, "border"))) b = *v ? wu_atoi(v) : 1;
-            if (b > 0) for (int i = 0; i < 4; i++) if (!st->border_style[i] && !st->border_w[i]) { st->border_style[i] = 1; st->border_w[i] = 1; st->border_color[i] = 0xFF808080u; }
-            if ((v = wd_attr(tb, "cellpadding")) && attr_len(v, &l)) {
-                int all0 = 1; for (int i = 0; i < 4; i++) if (st->padding[i].px || st->padding[i].pct) all0 = 0;
-                if (all0) for (int i = 0; i < 4; i++) st->padding[i] = l;
-            }
-        }
-    }
-    if (t == WT_TABLE) {
-        if ((v = wd_attr(n, "border")) ) { int b = *v ? wu_atoi(v) : 1; if (b > 0) for (int i = 0; i < 4; i++) if (!st->border_style[i] && !st->border_w[i]) { st->border_style[i] = 1; st->border_w[i] = (int16_t)b; st->border_color[i] = 0xFF808080u; } }
-        if ((v = wd_attr(n, "cellspacing")) && attr_len(v, &l)) { st->spacing_h = st->spacing_v = (int16_t)l.px; }
-    }
-    if (t == WT_FONT) {
-        if ((v = wd_attr(n, "color"))) { uint32_t c = attr_color(v); if (c) st->color = c; }
-        if ((v = wd_attr(n, "size"))) {
-            static const int fs[8] = { 13, 10, 13, 16, 18, 24, 32, 48 };
-            int sz = wu_atoi(v); int rel = (v[0] == '+' || v[0] == '-');
-            if (rel) sz = 3 + sz;
-            if (sz < 1) sz = 1;
-            if (sz > 7) sz = 7;
-            st->font_px = (int16_t)WZ(fs[sz]);
-        }
-        if ((v = wd_attr(n, "face"))) set_family(st, v, wu_strlen(v));
-    }
-    if (t == WT_UL || t == WT_OL || t == WT_LI) {
-        if ((v = wd_attr(n, "type"))) {
-            if (v[0] == '1') st->list_style = LS_DECIMAL; else if (v[0] == 'a') st->list_style = LS_ALPHA; else if (v[0] == 'A') st->list_style = LS_UALPHA;
-            else if (v[0] == 'i' || v[0] == 'I') st->list_style = LS_ROMAN; else if (wu_strieq(v, "disc")) st->list_style = LS_DISC; else if (wu_strieq(v, "circle")) st->list_style = LS_CIRCLE; else if (wu_strieq(v, "square")) st->list_style = LS_SQUARE;
-        }
-    }
-    if (t == WT_A && wd_attr(n, "href") && n->parent && n->parent->tag == WT_BODY) { /* link=... del body */ const char *lc = wd_attr(n->parent, "link"); if (lc) { uint32_t c = attr_color(lc); if (c && st->color == 0xFF0000EEu) st->color = c; } }
 }
 
 static int wu_isxdigit(int ch) { return (ch >= '0' && ch <= '9') || ((ch | 32) >= 'a' && (ch | 32) <= 'f'); }
@@ -2873,10 +2919,15 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
             break; }
         if (k) { memset(&R, 0, sizeof R); R.decls = AD; R.nd = k; R.origin = 1; int en = 0; while (en < nm && m[en]->origin == 0) en++; for (int i = nm; i > en; i--) m[i] = m[i - 1]; m[en] = &R; nm++; }
     }
+    if ((n->attrs || n->tag == WT_TD || n->tag == WT_TH) && !st->en_svg && nm < c->match_cap) {   /* SOMA_993 */
+        static struct wrule R; static struct wdecl PD[24]; static char tx[1200]; uint32_t tn = ph_texto(n, tx, sizeof tx);
+        if (tn) { int k = parse_decls(c, tx, tx + tn, PD, 24); if (k > 0) { memset(&R, 0, sizeof R); R.decls = PD; R.nd = k; R.origin = 1; int en = 0; while (en < nm && m[en]->origin == 0) en++; for (int i = nm; i > en; i--) m[i] = m[i - 1]; m[en] = &R; nm++; } }
+    }
     cascade_pass(c, st, &a, m, nm, tmpd, ninl, 0);
     if (c->ncapas) reglas_ordena(c, m, nm, 1);                    /* con !important, las capas mandan al reves */
     cascade_pass(c, st, &a, m, nm, tmpd, ninl, 1);
     vars_hijos(c, st, par);
+    if (st->display == D_TABLE && st->ta_kw >= 6) ta_pon(st, 0);  /* SOMA_993: una tabla no hereda el centrado de <center>: ella se centra, su texto no */
     for (int i = 0; i < 4; i++) if (st->border_color[i] == 1) st->border_color[i] = st->color;
     apply_presentational(n, st);
     font_resolve(c, st);         /* SOMA_348_FUENTES_WEB */

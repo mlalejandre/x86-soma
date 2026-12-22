@@ -623,6 +623,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
 - **992** el banco abre ya sitios `https://` de verdad (`build/banco/motor https://…`; con `HTTPS_PROXY`, por él) y
   `BANCO_CAMBIA=carpeta` cambia un script de la web por el tuyo para ponerle chivatos; `letter_sp` va en 1/1024 px y quien
   pinte texto pone antes `wf_ls`  <!-- SOMA_992_REALES -->
+- **993** un valor de CSS que no se conoce se ignora (`valor_vale`), nunca devuelve la propiedad a su inicio; los atributos de
+  aspecto (`align`, `cellpadding`, `hidden`…) se añaden en `ph_texto`, que los escribe como CSS y pesan menos que cualquier
+  regla; `BANCO_RED=1` saca cada petición del banco  <!-- SOMA_993_MASREALES -->
 - **991** lo de dentro de un `<iframe>` es otra `struct wpage` con `marco_de`; al recorrer `s_pags` decide si quieres pestañas
   (sáltate las que tengan `marco_de`) o todas, y nunca guardes el nodo del marco sin protegerlo (`marcos_protege`)  <!--
   SOMA_991_MARCOS -->

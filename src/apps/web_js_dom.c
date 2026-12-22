@@ -422,6 +422,7 @@ static void run_script_node(struct jrt *rt, struct wnode *n)
 {
     if (n->sel) return;
     n->sel = 1;
+    { const char *t = wd_attr(n, "type"); if (t && wu_strieq(t, "module")) { if (HOST(rt)->load_script) HOST(rt)->load_script(HOST(rt)->ud, n); return; } if (wd_attr(n, "nomodule")) return; }   /* SOMA_993: los modulos que pone el script no se ejecutaban */
     if (!script_is_js(n)) return;
     const char *src = wd_attr(n, "src");
     if (src && *src) { if (HOST(rt)->load_script) HOST(rt)->load_script(HOST(rt)->ud, n); return; }
@@ -729,6 +730,7 @@ static jv attr_prop(struct jrt *rt, struct wnode *n, const struct attrdef *a, in
 {
     if (argc > 0) {
         const char *old = wd_attr(n, a->attr);
+        if (n->tag == WT_SCRIPT && wu_streq(a->attr, "async")) n->f2 &= (uint16_t)~F2_DIN;   /* SOMA_993: async = false: en el orden en que se pusieron */
         if (a->kind == AK_BOOL) { if (js_truthy(args[0])) wd_set_attr(DOC(rt), n, a->attr, ""); else wd_del_attr(n, a->attr); if (!old != !js_truthy(args[0])) node_changed_attr(rt, n, a->attr, js_truthy(args[0])); }   /* SOMA_972: disabled = false tambien quita lo del nodo */
         else { jstr *s = js_tostr(rt, args[0]); wd_set_attr(DOC(rt), n, a->attr, dupn(rt, s->d, s->len)); }
         if (old || wd_attr(n, a->attr)) mo148_emit(rt, n, "attributes", a->attr, old);
@@ -742,7 +744,7 @@ static jv attr_prop(struct jrt *rt, struct wnode *n, const struct attrdef *a, in
         int iw = 0, ih = 0; if (HOST(rt) && HOST(rt)->img_info && HOST(rt)->img_info(HOST(rt)->ud, n, &iw, &ih) == 2) return jint(wu_streq(a->attr, "width") ? iw : ih);
     }
     switch (a->kind) {
-    case AK_BOOL: return jbool(v != 0);
+    case AK_BOOL: return jbool(v != 0 || (n->tag == WT_SCRIPT && (n->f2 & F2_DIN) && wu_streq(a->attr, "async")));
     case AK_URL: return v ? abs_url(rt, v) : S(rt, "");
     case AK_INT: if (!v) return jint(a->attr[0] == 'c' && a->attr[1] == 'o' && a->attr[2] == 'l' && a->attr[3] == 's' ? 20 : (a->attr[0] == 'r' ? 2 : (a->attr[0] == 's' ? (n->tag == WT_SELECT ? 0 : 20) : (a->attr[0] == 'm' ? -1 : 0)))); return jint(wu_atoi(v));
     default: return S(rt, v ? v : "");
@@ -1201,7 +1203,7 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     { int x, y, w, h, vw, vh, sx, sy; node_rect(rt, n, &x, &y, &w, &h); view_info(rt, &vw, &vh, &sx, &sy); return make_rect(rt, x - sx, y - sy, w, h); }
     case M_BYID: { jstr *s = js_tostr(rt, ARG(0)); struct wnode *r = wd_by_id(n, s->d);   /* SOMA_971: en este arbol (un fragmento, otro documento) */
         return W(rt, r); }
-    case M_CREATEELEM: { jstr *s = js_tostr(rt, ARG(0)); lower_copy(s->d, s->len, low, sizeof low); struct wnode *e = wd_new_elem(DOC(rt), low, (uint32_t)wu_strlen(low)); return W(rt, e); }
+    case M_CREATEELEM: { jstr *s = js_tostr(rt, ARG(0)); lower_copy(s->d, s->len, low, sizeof low); struct wnode *e = wd_new_elem(DOC(rt), low, (uint32_t)wu_strlen(low)); if (e && e->tag == WT_SCRIPT) e->f2 |= F2_DIN; return W(rt, e); }
     case M_CREATETEXT: case M_CREATECOMMENT: { jstr *s = js_tostr(rt, ARG(0)); struct wnode *t = wd_new_text(DOC(rt), s->d, s->len); if (magic == M_CREATECOMMENT) t->type = WN_COMMENT; return W(rt, t); }
     case M_CREATEFRAG: return W(rt, wd_new_elem(DOC(rt), "#document-fragment", 18));
     case M_HASFOCUS: return jbool(1);

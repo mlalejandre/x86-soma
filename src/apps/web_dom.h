@@ -44,6 +44,7 @@ enum wtag {
 #define F2_FOCO_V    32     /* el foco llego con el teclado (:focus-visible) */
 #define F2_FOCO_D    64     /* el foco esta en el o dentro (:focus-within) */
 #define F2_DESTINO   128    /* :target */
+#define F2_DIN       4096   /* SOMA_993: <script> hecho por el script y sin tocarle async: se ejecuta en cuanto llega */
 #define F2_SVG       512    /* SOMA_979: creado con el espacio de nombres de SVG */
 #define F2_VISTO     1024   /* SOMA_980: ya mirado en esta vuelta de wd_recicla */
 #define F2_SUELTO    2048   /* apuntado en la lista de sueltos */
