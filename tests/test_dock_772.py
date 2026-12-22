@@ -53,7 +53,7 @@ ck("pap_mueve(r, m, sizeof m)" in su and "arr_entrega(app)" in su and "dock_pon(
 ck("hzp_fila_app(&P, lista_x0, lista_y0)" in pa and "dock_arrastra_app(k, 0)" in pa, "desde el menu de SOMA")
 ck("dock_escribe(b, n, sizeof b)" in ve and "dock_lee_linea(l, e)" in ve, "se guarda en /etc/escritorio.conf")
 ck("Ocultar autom\\303\\241ticamente" in dk and "Ocultar si una ventana lo tapa" in dk and "Siempre visible" in dk, "los tres modos")
-ck("DOCK_ANIM_MS 180u" in dk and "t - ult < 120u" in dk, "poco gasto: animacion corta y mirar pocas veces")
+ck("DOCK_ANIM_MS 180u" in dk and "t - ult < (dock_borde ? 15u : 120u)" in dk, "poco gasto: animacion corta y mirar pocas veces (SOMA_945: en el borde, mas)")
 ck("pap_vacia(" in funcion(dk, "static void dock_vacia(void)"), "vaciar la Papelera (preguntando)")
 fo794 = funcion(dk, "static void dock_forma(")
 ck("hz_cj_curva(x, yb, -1, !abajo" in fo794 and "HZ_BARRA_FONDO" in fo794, "SOMA_794_DOCK_SOLAPA: la solapa, del color de la barra con las curvas de la union")
