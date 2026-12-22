@@ -13,6 +13,9 @@ int  partitura_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_
 int  partitura_gui_key(char c);                   /* 0 = Esc sin nada que cerrar (cerrar la ventana) */
 int  partitura_gui_tick(void);                    /* 1 = redibujar (reproduciendo o grabando) */
 uint32_t partitura_gui_version(void);
+int  partitura_gui_cambiada(void);                /* SOMA_953_A_SALVO */
+const char *partitura_gui_ruta(void);
+int  partitura_gui_salva(const char *ruta);
 int  partitura_gui_clip_op(int op);
 int  partitura_gui_ocupada(void);                 /* reproduciendo o grabando (para el borde animado) */
 void partitura_gui_cierra(void);                  /* la ventana se ha cerrado: para lo que suene */

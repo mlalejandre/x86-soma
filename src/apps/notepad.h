@@ -36,6 +36,8 @@ void notepad_inst_drop(int slot);
 int  notepad_inst_find(const char *path);
 const char *notepad_inst_name(int slot);
 int  notepad_inst_dirty(int slot);
+const char *notepad_inst_ruta(int slot);        /* SOMA_953_A_SALVO */
+int  notepad_inst_salva(int slot, const char *ruta);
 
 /* Operaciones de portapapeles y navegador */
 int  notepad_clip_op(int op);

@@ -1015,6 +1015,13 @@ const char *ce_inst_path(int slot)
     if (slot < 1 || slot > CE_INST_MAX || !ce_iused[slot] || !ce_insts[slot]) return "";
     return ce_insts[slot]->path_;
 }
+int ce_inst_salva(int slot, const char *ruta)                   /* SOMA_953_A_SALVO: 0 = guardado; ruta 0 = donde esta */
+{
+    if (slot < 1 || slot > CE_INST_MAX || !ce_iused[slot] || !ce_insts[slot]) return -1;
+    struct ce_inst *antes = CE; CE = ce_insts[slot];
+    int r = ruta && *ruta ? ce_save_as(ruta) : ce_save();
+    CE = antes; return r ? 0 : -1;
+}
 int ce_inst_dirty(int slot)                                     /* SOMA_219_AVISO */
 {
     if (slot < 1 || slot > CE_INST_MAX || !ce_iused[slot] || !ce_insts[slot]) return 0;

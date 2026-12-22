@@ -93,7 +93,8 @@ static int cmd_listar(const char *args, char *out_buf, uint32_t max_out)
             continue;
         }
         int glob = 0; for (uint32_t i = 0; tok[i]; i++) if (tok[i] == '*' || tok[i] == '?') glob = 1;
-        if (npos == 0 && !glob) { shell_copy(carpeta, tok, sizeof carpeta); npos = 1; continue; }
+        int barra = 0; for (uint32_t i = 0; tok[i]; i++) if (tok[i] == '/') barra = 1;
+        if (npos == 0 && (!glob || barra)) {   /* SOMA_953: la carpeta y el filtro en un argumento: se separan abajo */ shell_copy(carpeta, tok, sizeof carpeta); npos = 1; continue; }
         if (!patron[0]) shell_copy(patron, tok, sizeof patron);
         npos = 2;
     }

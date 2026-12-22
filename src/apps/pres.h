@@ -8,6 +8,8 @@
 struct pr_pres *pres_actual(void);               /* la presentacion abierta (se crea la primera vez; 0 sin memoria) */
 void pres_tocada(void);                          /* avisa de un cambio (sube la version) */
 uint32_t pres_version(void);
+int  pres_cambiada(void);                                        /* SOMA_953_A_SALVO: hay cambios sin guardar */
+void pres_como_guardada(void);
 /* dibuja la diapositiva d en buf (W x H); modo PR_MODO_*; an = 0 sin animaciones. Desde cualquier hilo. */
 void pres_pinta(const struct pr_pres *p, int d, uint32_t *buf, int W, int H, uint32_t modo, const struct pr_anim *an);
 int  pres_guarda(const char *ruta, char *usada, uint32_t ucap);   /* 0 bien; ruta 0 = Documentos/<nombre>.pres */

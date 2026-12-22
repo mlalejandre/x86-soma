@@ -111,7 +111,12 @@ static void her_close_window(int win_idx)
  * si se vuelve a cerrar en los 8 s siguientes, se cierra sin guardar. */
 static int her_inst_dirty(enum app_mode app, int slot)
 {
-    switch (app) { case APP_NOTEPAD: return notepad_inst_dirty(slot); case APP_PAINT: return paint_inst_dirty(slot); case APP_CODER_APP: return ce_inst_dirty(slot); default: return 0; }
+    switch (app) { case APP_NOTEPAD: return notepad_inst_dirty(slot); case APP_PAINT: return paint_inst_dirty(slot); case APP_CODER_APP: return ce_inst_dirty(slot);
+    /* SOMA_953_A_SALVO: y las que guardan lo suyo en memoria (cualquiera de sus documentos abiertos) */
+    case APP_DOCUMENTO: for (int k = 0; k < DOC_ABIERTOS; ++k) if (doc_doc(k) && doc_cambiado(k)) return 1; return 0;
+    case APP_HOJA: for (int k = 0; k < HOJA_LIBROS; ++k) if (hoja_libro(k) && hoja_cambiado(k)) return 1; return 0;
+    case APP_PRESENTA: return pres_cambiada(); case APP_PARTITURA: return partitura_gui_cambiada(); case APP_MODELADO: return m3d_gui_cambiada();
+    default: return 0; }
 }
 static int her_kill_armed_app = -1, her_kill_armed_slot;
 static uint64_t her_kill_armed_until;

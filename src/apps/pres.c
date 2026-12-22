@@ -40,6 +40,9 @@ struct pr_pres *pres_actual(void)
 }
 void pres_tocada(void) { P_ver++; }
 uint32_t pres_version(void) { return P_ver; }
+static uint32_t P_guardada = 1;                                 /* SOMA_953_A_SALVO: la version guardada o recien abierta */
+int pres_cambiada(void) { return P && P_ver != P_guardada; }
+void pres_como_guardada(void) { P_guardada = P_ver; }           /* recien nueva: nada que perder */
 
 /* ---- archivos: Mi unidad (/usuario), el almacen BIGFS o el sistema */
 uint8_t *pres_lee_archivo(const char *ruta, uint32_t max, uint32_t *n)
@@ -154,6 +157,7 @@ int pres_guarda(const char *ruta, char *usada, uint32_t ucap)
     int n = pr_guarda(P, t, TXT_MAX), r = n < 0 ? -1 : pres_escribe_archivo(ruta, t, (uint32_t)n);
     kfree(t);
     if (r == 0 && ruta != ruta_ult) { uint32_t q = 0; ruta_ult[0] = 0; soma_str_put(ruta_ult, sizeof ruta_ult, &q, ruta); }
+    if (r == 0) P_guardada = P_ver;                              /* SOMA_953 */
     if (usada) { uint32_t q = 0; usada[0] = 0; soma_str_put(usada, ucap, &q, ruta); }
     char l[PR_RUTA + 48]; uint32_t q = 0; soma_str_put(l, sizeof l, &q, r == 0 ? "[PRESENTA] guardada " : "[PRESENTA] no se pudo guardar "); soma_str_put(l, sizeof l, &q, ruta); soma_str_put(l, sizeof l, &q, "\n"); kprint(l);
     return r;
@@ -168,7 +172,7 @@ int pres_abre(const char *ruta, char *err, uint32_t emax)
     int r = q ? pr_lee(q, (const char *)d, n) : -2;
     kfree(d);
     if (r != 0) { if (q) kfree(q); soma_str_put(err, emax, &p, r == -2 ? "Sin memoria" : "No es una presentaci\xc3\xb3n de SOMA v\xc3\xa1lida"); return -1; }
-    *P = *q; kfree(q); pres_tocada();
+    *P = *q; kfree(q); pres_tocada(); P_guardada = P_ver;
     if (ruta != ruta_ult) { uint32_t q2 = 0; ruta_ult[0] = 0; soma_str_put(ruta_ult, sizeof ruta_ult, &q2, ruta); }
     return 0;
 }
@@ -409,6 +413,7 @@ int cmd_presenta(const char *args, char *out, uint32_t max)
 #undef MAL
     if (r != 0) { soma_str_put(out, max, &p, "presenta: no se puede\n"); return 1; }
     pres_tocada();
+    if (soma_sbuf_eq(w, "nueva")) pres_como_guardada();         /* SOMA_953_A_SALVO: vacia: nada que perder */
     lista(out, max, &p);
     return 0;
 }

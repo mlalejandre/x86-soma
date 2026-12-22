@@ -1019,11 +1019,16 @@ static void hz_activa(uint32_t wid)
 static void hz_todo_abierto(void);                      /* SOMA_474_HZ_ABIERTO: al final */
 
 /* ---- menu de apagar: Apagar / Reiniciar / Bloquear, con confirmacion (segundo clic en 5 s, como las tarjetas de siempre) ---- */
-struct hz_menu_ap { int n, accion[3], armada; uint64_t hasta; struct hz_rect r; int32_t fila; };
-static const char *hz_ap_txt(int a, int armada) { return a == 1 ? (armada ? "Pulsa otra vez: apagar" : "Apagar") : a == 2 ? (armada ? "Pulsa otra vez: reiniciar" : "Reiniciar") : "Bloquear la pantalla"; }
+struct hz_menu_ap { int n, accion[4], armada; uint64_t hasta; struct hz_rect r; int32_t fila; int ns; int32_t cab; char sg[140]; };   /* SOMA_953_A_SALVO: ns, lo que hay sin guardar */
+static const char *hz_ap_txt(int a, int armada, int ns)
+{
+    if (a == 4) return "Guardar todo y apagar";
+    return a == 1 ? (armada ? (ns ? "Pulsa otra vez: apagar sin guardar" : "Pulsa otra vez: apagar") : "Apagar") :
+           a == 2 ? (armada ? (ns ? "Pulsa otra vez: reiniciar sin guardar" : "Pulsa otra vez: reiniciar") : "Reiniciar") : "Bloquear la pantalla";
+}
 static void hz_ap_geom(struct hz_menu_ap *M, uint32_t W, uint32_t H)
 {
-    M->fila = 40; M->r.w = 260; M->r.h = M->n * M->fila + 16;
+    M->fila = 40; M->cab = M->ns ? 56 : 0; M->r.w = M->ns ? 330 : 260; M->r.h = M->n * M->fila + 16 + M->cab;
     M->r.x = (int32_t)W - M->r.w - 18; M->r.y = hz_junto_barra_y(H, M->r.h, 0);   /* SOMA_503_CAJONES: pegado a la barra */
 }
 static void hz_ap_dib(void *ctx, uint32_t W, uint32_t H)
@@ -1032,12 +1037,17 @@ static void hz_ap_dib(void *ctx, uint32_t W, uint32_t H)
     hz_ap_geom(M, W, H);
     if (M->armada && timer_get_uptime_ms() > M->hasta) M->armada = 0;
     (void)hz_cajon(M->r, W, H);                              /* SOMA_503_CAJONES */
+    if (M->ns) {                                             /* SOMA_953_A_SALVO: lo primero que se lee */
+        si_icon(SI_SAVE, M->r.x + 26, M->r.y + 36, 18, 0x00FBBF24u);
+        si_text(M->r.x + 46, M->r.y + 14, 22, M->ns == 1 ? "Hay algo sin guardar" : "Hay trabajo sin guardar", 14, 0x00FBBF24u, 1);
+        si_text_fit(M->r.x + 46, M->r.y + 36, 20, M->sg, M->r.w - 62, 12, 0x00B8C4DAu, 0);
+    }
     for (int i = 0; i < M->n; ++i) {
-        struct hz_rect f = { M->r.x + 8, M->r.y + 8 + i * M->fila, M->r.w - 16, M->fila - 4 };
+        struct hz_rect f = { M->r.x + 8, M->r.y + 8 + M->cab + i * M->fila, M->r.w - 16, M->fila - 4 };
         int arm = M->armada == M->accion[i];
         if (hz_dentro(f, mouse_x, mouse_y) || arm) fb_fill_rrect_aa(f.x, f.y, f.w, f.h, 6, arm ? 0xFF4A1D2Bu : 0xFF1B2644u);
-        si_icon(M->accion[i] == 1 ? SI_POWER : M->accion[i] == 2 ? SI_RESTART : SI_STOP, f.x + 18, f.y + f.h / 2, 16, M->accion[i] == 1 ? 0x00FB7185u : 0x0067E8F9u);
-        si_text(f.x + 38, f.y, f.h, hz_ap_txt(M->accion[i], arm), 14, 0x00E8EEF8u, arm);
+        si_icon(M->accion[i] == 1 ? SI_POWER : M->accion[i] == 2 ? SI_RESTART : M->accion[i] == 4 ? SI_SAVE : SI_STOP, f.x + 18, f.y + f.h / 2, 16, M->accion[i] == 1 ? 0x00FB7185u : M->accion[i] == 4 ? 0x0086EFACu : 0x0067E8F9u);
+        si_text(f.x + 38, f.y, f.h, hz_ap_txt(M->accion[i], arm, M->ns), 14, 0x00E8EEF8u, arm || M->accion[i] == 4);
     }
     fb_reset_clip();
 }
@@ -1046,9 +1056,17 @@ static int hz_ap_cli(void *ctx, int32_t mx, int32_t my, uint32_t W, uint32_t H)
     struct hz_menu_ap *M = (struct hz_menu_ap *)ctx;
     hz_ap_geom(M, W, H);
     if (!hz_dentro(M->r, mx, my)) return 1;
-    int i = (my - M->r.y - 8) / M->fila;
+    if (my < M->r.y + 8 + M->cab) return 0;
+    int i = (my - M->r.y - 8 - M->cab) / M->fila;
     if (i < 0 || i >= M->n) return 0;
     int a = M->accion[i];
+    if (a == 4) {                                            /* SOMA_953_A_SALVO: si algo no se puede guardar, no se apaga */
+        char mal[64], av[160]; uint32_t p = 0;
+        if (salvo_todo(0, mal, sizeof mal) == 0) { shell_system_poweroff(); return 1; }
+        av[0] = 0; soma_str_put(av, sizeof av, &p, "No se pudo guardar "); soma_str_put(av, sizeof av, &p, mal); soma_str_put(av, sizeof av, &p, ": no se apaga. Gu\303\241rdalo desde su ventana"); clip_toast_ms(av, 8000);
+        M->ns = salvo_frase(M->sg, sizeof M->sg);
+        return 1;
+    }
     if (a == 3) { gui_bloqueo_req = GUI_BLQ_BLOQUEAR; return 1; }
     uint64_t now = timer_get_uptime_ms();
     if (M->armada == a && now <= M->hasta) { if (a == 1) shell_system_poweroff(); else shell_system_reboot(); return 1; }
@@ -1060,6 +1078,8 @@ static void hz_menu_apagar(void)
 {
     static struct hz_menu_ap M;
     M.n = 0; M.armada = 0;
+    M.ns = salvo_frase(M.sg, sizeof M.sg);                   /* SOMA_953_A_SALVO */
+    if (M.ns) M.accion[M.n++] = 4;
     M.accion[M.n++] = 1; M.accion[M.n++] = 2;
     if (gui_bloqueo_hay_clave()) M.accion[M.n++] = 3;
     hz_cj_anima = 1;                                         /* SOMA_503_CAJONES */

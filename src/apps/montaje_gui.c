@@ -838,6 +838,8 @@ static void render_todo(int x, int y, int w, int h)
 }
 /* SOMA_949: antes de pintarse sola (el tic, el raton): si lo unico nuevo es la imagen o el cabezal, no se toca lo demas */
 void montaje_gui_parcial(void) { pide_parcial = settings_opacity() >= 100; }
+/* SOMA_953_A_SALVO: lo que aun no ha guardado el autoguardado (8 s). 0 = guardado o nada que guardar */
+int montaje_gui_salva(void) { char u[192]; if (!ini || !P()->n || montaje_version() == ver_guardada || montaje_gui_ocupada()) return 0; ver_guardada = montaje_version(); return montaje_guarda(0, u, sizeof u); }
 int montaje_gui_arrastrando(void) { return ar != AR_NADA && ar_activo; }   /* con el boton apretado, moviendo algo suyo */
 
 /* SOMA_950: algo arrastrado desde Archivos o el escritorio (rutas, una por linea) esta encima, en (mx, my): lo que pasaria al
@@ -1326,6 +1328,7 @@ int  montaje_gui_clip_op(int op) { (void)op; return 0; }
 void montaje_gui_cierra(void) {}
 void montaje_gui_parcial(void) {}
 int montaje_gui_arrastrando(void) { return 0; }
+int montaje_gui_salva(void) { return 0; }
 void montaje_gui_fuera(void) {}
 const char *montaje_gui_encima(const char *d, uint32_t n, int32_t mx, int32_t my) { (void)d; (void)n; (void)mx; (void)my; return 0; }
 void montaje_gui_suelta(const char *d, uint32_t n, int32_t mx, int32_t my) { (void)d; (void)n; (void)mx; (void)my; }

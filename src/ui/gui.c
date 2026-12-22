@@ -576,7 +576,9 @@ static int her_md_parcial(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh)
 #include "gui_orbe_min.c"        /* SOMA_469_HZ_ORBE: el orbe minimo (disco, aro, halo y tres orbitas) */
 #include "gui_fotograma.c"       /* dibujo de cada fotograma */
 #include "gui_borde.c"           /* SOMA_452_BORDE_VIVO: el destello que recorre el borde de las ventanas que trabajan */
+int pres_cambiada(void); const char *pres_ruta(void); int pres_guarda(const char *ruta, char *usada, uint32_t ucap);   /* SOMA_953_A_SALVO (pres.h choca con los nombres del escritorio) */
 #include "gui_minimizar.c"       /* minimizar */
+#include "gui_salvo.c"           /* SOMA_953_A_SALVO: el trabajo sin guardar */
 #include "gui_lang.c"            /* pintado en vivo y ventana estandar de SOMA-LANG */
 #include "gui_abrir.c"           /* abrir aplicaciones */
 #include "gui_prueba.c"          /* SOMA_489_HZ_UNICO: la prueba de ventanas (antes en gui_orbe_frente.c) */

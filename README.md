@@ -947,6 +947,7 @@ El editor de vídeo ya no frena el ratón ni el resto del sistema al reproducir,
 En Montaje, vídeos, fotos y música se arrastran con el ratón a la línea de tiempo, también desde Archivos (950); ver `docs/PARCHE_950_MONTAJE_ARRASTRA.md`.  <!-- SOMA_950_MONTAJE_ARRASTRA -->
 Alt+F4 cierra la ventana, las fotos se recorren por carpeta y los avisos usan la letra del sistema (951); ver `docs/PARCHE_951_USO_DIARIO.md`.  <!-- SOMA_951_USO_DIARIO -->
 Los textos de las aplicaciones llevan sus tildes y sus eñes (952); ver `docs/PARCHE_952_TILDES.md`.  <!-- SOMA_952_TILDES -->
+Al apagar, SOMA dice qué hay sin guardar y lo guarda todo; con el botón de encendido deja copias (953); ver `docs/PARCHE_953_A_SALVO.md`.  <!-- SOMA_953_A_SALVO -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

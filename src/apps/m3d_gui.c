@@ -808,3 +808,7 @@ int m3d_gui_clip_op(int op)
 }
 int m3d_gui_ocupada(void) { return m3d_ia_estado() == M3D_IA_PENSANDO; }
 void m3d_gui_abre(const char *ruta) { m3d_gui_init(); if (g_init && ruta && ruta[0]) (void)abre_archivo(ruta); }
+/* SOMA_953_A_SALVO */
+int m3d_gui_cambiada(void) { return g_E && g_cambiada; }
+const char *m3d_gui_ruta(void) { return g_ruta; }
+int m3d_gui_salva(const char *ruta) { return guarda(ruta); }

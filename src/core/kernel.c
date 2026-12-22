@@ -291,10 +291,15 @@ static void step_apic(void)        /* SOMA_158_T480S: APIC + IOAPIC + reloj por 
     kprint("\n");
 }
 
+/* SOMA_953_A_SALVO: el boton de encendido no pregunta: copias de lo que no este guardado y se apaga */
+static void boton_apaga(void)
+{
+    extern void shell_poweroff_from_button(void), gui_salvo_copias(void);
+    gui_salvo_copias(); shell_poweroff_from_button();
+}
 static void step_acpi(void)        /* SOMA_164_T480S: interprete ACPI (uACPI): controlador embebido, apagado S5, bateria y tapa */
 {
-    extern void shell_poweroff_from_button(void);
-    acpi_set_power_button_action(shell_poweroff_from_button);   /* SOMA_165: el boton apaga limpiamente */
+    acpi_set_power_button_action(boton_apaga);   /* SOMA_165: el boton apaga limpiamente */
     int r = acpi_sys_init();
     const struct acpi_sys_info *ai = acpi_sys_info();
     kprint("ACPI: ");

@@ -5,7 +5,19 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_952_TILDES -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_953_A_SALVO -->
+### El trabajo sin guardar no se pierde (953)
+- **Al apagar no se miraba si había trabajo sin guardar.** Ahora el menú lo dice («Hay trabajo sin guardar: carta.docx, Libro1.xlsx y 1 más») y
+  ofrece **«Guardar todo y apagar»**. Si algo no se puede guardar, no apaga y dice qué.
+- **El botón de encendido** y la orden de apagar no pueden preguntar: dejan una copia de cada cosa en `Documentos/Sin guardar`, sin tocar
+  los archivos originales.
+- **Cerrar una ventana** avisa también en Procesador de textos, Hoja de cálculo, Presentaciones, Partituras y Modelado 3D. Antes solo en
+  Notas, Paint y el Programador.
+- En el Terminal, `ls 'carpeta con espacios'` y `ls *.txt` no encontraban nada, y `ls` de una carpeta que no existe no lo decía.
+- Prueba: `test_salvo_953`.
+- Detalle: `docs/PARCHE_953_A_SALVO.md`.
+
+<!-- SOMA_952_TILDES -->
 ### Los textos de las ventanas, con sus tildes (952)
 - Cerca de 500 textos de las ventanas salían sin tildes: «Nueva particion», «Camara apagada», «Tamano», «Codigo»... Corregidos en Ajustes,
   Discos, Cámara, Grabadora, Captura, Media, Monitor, PDF, Archivos, Paint, YouTube, Programador, El Minero y los avisos del escritorio.

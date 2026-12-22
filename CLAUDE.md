@@ -531,6 +531,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   avisos.  <!-- SOMA_951_USO_DIARIO -->
 - **952** los textos que se ven en una ventana o en un aviso van con tildes y enes (`"p\303\241gina"`); los comentarios, los
   nombres de ordenes, las claves de archivos y los registros siguen en ASCII. Lo mira `test_tildes_952`.  <!-- SOMA_952_TILDES
+- **953** una aplicacion con documentos propios da `X_cambiada()`, `X_ruta()` y `X_salva(ruta)` y se apunta en
+  `salvo_lista`/`salvo_uno` (`gui_salvo.c`) y en `her_inst_dirty`. Guardar sin preguntar nunca pisa un archivo que no sea el
+  suyo.  <!-- SOMA_953_A_SALVO -->
   -->
 - **947** el cuerpo de una ventana se pinta con `fb_clip_ventana`: aunque la aplicacion llame a `fb_reset_clip` no sale de
   ella. Lo que tenga que verse fuera (menus, etiquetas, lo que se arrastra) lo pinta el escritorio, no la aplicacion.  <!--

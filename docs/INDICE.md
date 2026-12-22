@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-766 documentos.
+767 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 953 | [el trabajo sin guardar no se pierde](PARCHE_953_A_SALVO.md) |
 | 952 | [los textos de las ventanas, con sus tildes](PARCHE_952_TILDES.md) |
 | 951 | [detalles del día a día](PARCHE_951_USO_DIARIO.md) |
 | 950 | [arrastrar los vídeos a la línea de tiempo](PARCHE_950_MONTAJE_ARRASTRA.md) |

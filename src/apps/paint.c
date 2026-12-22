@@ -932,6 +932,17 @@ void paint_inst_drop(int slot)
 }
 static const char *pt_path_of(int k) { return k == pt_live ? path : pt_insts[k].path; }
 static int pt_named_of(int k) { return k == pt_live ? p_named : pt_insts[k].p_named; }
+/* SOMA_953_A_SALVO: guardar el de una ventana sin tenerlo delante. ruta 0 = donde esta (0 = guardado) */
+const char *paint_inst_ruta(int slot) { return slot >= 1 && slot <= PT_INST_MAX && pt_used[slot] ? pt_path_of(slot) : ""; }
+int paint_inst_salva(int slot, const char *ruta)
+{
+    if (slot < 1 || slot > PT_INST_MAX || !pt_used[slot]) return -1;
+    int antes = pt_live; ++pt_ver; paint_select(slot);
+    if (ruta && *ruta) s_cpy(path, ruta, sizeof path);
+    do_save(); int r = p_dirty ? -1 : 0;
+    if (antes && antes != slot) paint_select(antes);
+    return r;
+}
 int paint_inst_dirty(int slot) { return slot >= 1 && slot <= PT_INST_MAX && pt_used[slot] ? (slot == pt_live ? p_dirty : pt_insts[slot].p_dirty) : 0; }   /* SOMA_219_AVISO */
 int paint_inst_find(const char *file)
 {

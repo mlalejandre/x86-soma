@@ -679,6 +679,7 @@ static int cmd_time(const char *args, char *out_buf, uint32_t max_out)
 static int cmd_reboot(const char *args, char *out_buf, uint32_t max_out)
 {
     (void)args; (void)out_buf; (void)max_out;
+    { extern void gui_salvo_copias(void); gui_salvo_copias(); }   /* SOMA_953_A_SALVO */
     system_reboot();
     return 1;
 }
@@ -686,6 +687,7 @@ static int cmd_reboot(const char *args, char *out_buf, uint32_t max_out)
 static int cmd_poweroff(const char *args, char *out_buf, uint32_t max_out)
 {
     (void)args; (void)out_buf; (void)max_out;
+    { extern void gui_salvo_copias(void); gui_salvo_copias(); }   /* SOMA_953_A_SALVO */
     system_poweroff();
     return 1;
 }

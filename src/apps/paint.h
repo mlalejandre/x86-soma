@@ -16,6 +16,8 @@ void paint_select(int slot);
 void paint_inst_drop(int slot);
 int  paint_inst_find(const char *path);
 const char *paint_inst_name(int slot);
+const char *paint_inst_ruta(int slot);            /* SOMA_953_A_SALVO */
+int  paint_inst_salva(int slot, const char *ruta);
 int  paint_inst_dirty(int slot);                 /* SOMA_219_AVISO: 1 = cambios sin guardar */
 
 /* SOMA_292_PAINT_IA: dibujar con el modelo de lenguaje (boton IA de la barra, o desde el orbe).

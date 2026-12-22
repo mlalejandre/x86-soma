@@ -1965,6 +1965,18 @@ const char *notepad_inst_name(int slot)
     for (; *p; ++p) if (*p == '/') n = p + 1;
     return n;
 }
+/* SOMA_953_A_SALVO: guardar la de una ventana sin tenerla delante. ruta 0 = donde esta (0 = guardada) */
+const char *notepad_inst_ruta(int slot) { return slot >= 1 && slot <= NP_INST_MAX && np_insts[slot] ? np_insts[slot]->np_path : ""; }
+int notepad_inst_salva(int slot, const char *ruta)
+{
+    if (slot < 1 || slot > NP_INST_MAX || !np_insts[slot]) return -1;
+    struct np_inst *q = np_insts[slot]; const char *r = ruta && *ruta ? ruta : q->np_path;
+    ++np_ver;
+    if (vfs_write(r, q->np_text, q->np_len) < 0) return -1;
+    if (r != q->np_path) str_copy(q->np_path, r, sizeof q->np_path);
+    q->np_named = 1; q->np_dirty = 0; str_copy(q->np_status, "Guardado con \303\251xito", sizeof q->np_status);
+    return 0;
+}
 int notepad_inst_dirty(int slot) { return slot >= 1 && slot <= NP_INST_MAX && np_insts[slot] ? np_insts[slot]->np_dirty : 0; }
 
 /* SOMA_550_NOTAS_QUIETAS */

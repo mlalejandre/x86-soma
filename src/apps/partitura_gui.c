@@ -1108,3 +1108,12 @@ int partitura_cmd(const char *args, char *out, uint32_t max)
     s_cpy(out, t, (int)max);
     return 1;
 }
+/* SOMA_953_A_SALVO */
+int partitura_gui_cambiada(void) { return g_hay && g_cambiada; }
+const char *partitura_gui_ruta(void) { return g_ruta; }
+int partitura_gui_salva(const char *ruta)
+{
+    if (guarda_en(ruta) != 0) return -1;
+    if (ruta != g_ruta) s_cpy(g_ruta, ruta, sizeof g_ruta);
+    g_cambiada = 0; return 0;
+}

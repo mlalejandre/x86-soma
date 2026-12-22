@@ -25,40 +25,43 @@ static int arch_en_mi_unidad(const char *nombre, char *ruta, uint32_t cap)
     arch_trabajo_suelta(&w);
     return r == 0 ? 0 : -1;
 }
+static const char *shell_next_arg(const char *s, char *out, uint32_t max);   /* shell_utilidades.c */
 static int cmd_ls(const char *args, char *out_buf, uint32_t max_out)
 {
     while (*args == ' ') args++;
     int show_all = 0, por_tam = 0;
-    char filter[64]; filter[0] = '\0';
-    uint32_t fp = 0;
-
+    /* SOMA_953_A_SALVO: la ruta puede llevar espacios, entre comillas (o sin ellas: las palabras se unen con uno). Antes se pegaban
+     * («Sin guardar» -> «Singuardar») y a los 63 bytes se cortaba: no encontraba nada y no lo decia */
+    char filter[512], tok[256]; uint32_t fp = 0; filter[0] = 0;
     while (*args) {
-        while (*args == ' ') args++;
-        if (*args == '-') {
-            while (*args && *args != ' ') {
-                if (*args == 'a' || *args == 'A') show_all = 1;
-                if (*args == 'S') por_tam = 1;                            /* SOMA_687_UNIX2: ls -S, por tamano */
-                args++;
-            }
-        } else if (*args) {
-            while (*args && *args != ' ' && fp < sizeof(filter) - 1) {
-                filter[fp++] = *args++;
-            }
-            filter[fp] = '\0';
+        args = shell_next_arg(args, tok, sizeof tok);
+        if (!tok[0]) { if (!*args) break; continue; }
+        if (tok[0] == '-') {
+            for (const char *o = tok; *o; ++o) { if (*o == 'a' || *o == 'A') show_all = 1; if (*o == 'S') por_tam = 1; }   /* SOMA_687_UNIX2: ls -S, por tamano */
+            continue;
+        }
+        if (fp) soma_str_put(filter, sizeof filter, &fp, " ");
+        soma_str_put(filter, sizeof filter, &fp, tok);
+    }
+    int persona = !agent_dispatch_mode;
+    if (persona && filter[0] != '/') {                                   /* sin ruta o relativa: desde la carpeta en la que esta */
+        const char *c = shell_cwd_get();
+        if (c && c[0] && unid_ruta(c, 0) >= 0) {
+            char r[512]; uint32_t q = 0; r[0] = 0; soma_str_put(r, sizeof r, &q, c); if (filter[0]) { soma_str_put(r, sizeof r, &q, "/"); soma_str_put(r, sizeof r, &q, filter); }
+            fp = 0; filter[0] = 0; soma_str_put(filter, sizeof filter, &fp, r);
         }
     }
 
     {   /* SOMA_646_ORQUESTA: "ls /usuario/Documentos/a*" o "ls *.txt": con comodines, la lista filtrada de listar */
         int glob = 0; for (uint32_t i = 0; filter[i]; i++) if (filter[i] == '*' || filter[i] == '?') glob = 1;
-        if (glob || por_tam) {                                            /* SOMA_687: -S se lo pasa a listar */
-            static char fa[96]; uint32_t q = 0; fa[0] = 0;
-            if (glob || filter[0]) soma_str_put(fa, sizeof fa, &q, filter); else { const char *c = shell_cwd_get(); soma_str_put(fa, sizeof fa, &q, c && c[0] ? c : "/usuario"); }
-            if (por_tam) soma_str_put(fa, sizeof fa, &q, " -S");
-            if (glob || por_tam) return cmd_listar(fa, out_buf, max_out);
-        }
         /* SOMA_647_TERMINAL: una carpeta de Mi unidad, pedida por una persona: la tabla de listar (carpetas primero, tamanos, total).
          * Los agentes siguen recibiendo la lista de siempre ("Archivos: a, b, ...") */
-        if (!agent_dispatch_mode && filter[0] && unid_ruta(filter, 0) >= 0) return cmd_listar(filter, out_buf, max_out);
+        if (glob || por_tam || (persona && filter[0] && unid_ruta(filter, 0) >= 0)) {
+            static char fa[560]; uint32_t q = 0; fa[0] = 0;
+            const char *c = shell_cwd_get(), *f = filter[0] ? filter : c && c[0] ? c : "/usuario";
+            soma_str_put(fa, sizeof fa, &q, "\""); soma_str_put(fa, sizeof fa, &q, f); soma_str_put(fa, sizeof fa, &q, por_tam ? "\" -S" : "\"");
+            return cmd_listar(fa, out_buf, max_out);
+        }
     }
     vfs_list_ext(show_all, filter[0] ? filter : 0);
     vfs_format_list_ext(show_all, filter[0] ? filter : 0, out_buf, max_out);
