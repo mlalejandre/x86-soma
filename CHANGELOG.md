@@ -5,7 +5,18 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_949_MONTAJE_AGIL -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_950_MONTAJE_ARRASTRA -->
+### Arrastrar los vídeos a la línea de tiempo (950)
+- Vídeos y fotos de la biblioteca de Montaje se arrastran a la línea de tiempo: la miniatura va con el ratón y una marca enseña entre
+  qué clips entrará. Soltados sobre la imagen, van al final. La música cae en su pista, en ese instante. Esc lo deja como estaba.
+- Mover un clip de sitio usa la misma marca; el clip se queda apagado en su sitio mientras tanto.
+- Junto al borde de la línea de tiempo, esta corre sola.
+- También se puede arrastrar desde Archivos o el escritorio, uno o varios a la vez.
+- Al añadir un vídeo la vista previa ya no se queda en negro varios segundos: sale su miniatura en el acto.
+- Prueba: `test_montaje_arrastra_950`.
+- Detalle: `docs/PARCHE_950_MONTAJE_ARRASTRA.md`.
+
+<!-- SOMA_949_MONTAJE_AGIL -->
 ### Montaje ya no frena el sistema (949)
 - Reproducir en Montaje, recorrer la línea de tiempo o añadir un vídeo frenaba todo el sistema: el ratón iba a saltos y se
   perdían clics. Reproduciendo, el escritorio pasa de 19 a 93 vueltas por segundo (de 43 a 4 ms de trabajo en cada una).

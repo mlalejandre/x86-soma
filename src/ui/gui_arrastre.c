@@ -127,6 +127,7 @@ static const char *arr_app_accion(enum app_mode app)
 static void arr_mira(int32_t x, int32_t y)
 {
     g_arr.dest = -1; g_arr.acepta = 0; g_arr.carpeta[0] = 0; g_arr.accion = 0;
+    montaje_gui_fuera();                                             /* SOMA_950_MONTAJE_ARRASTRA */
     if (hz_raton_barra(x, y, 2)) return;                             /* la barra no es un destino (SOMA_938: sus solapas a la vista) */
     {   int ac = 0; const char *a = 0;                                  /* SOMA_772_DOCK: el dock va encima de todo */
         if (dock_arr_mira(g_arr.tipo, g_arr.datos, g_arr.n, x, y, &ac, &a)) { g_arr.dest = ARR_DEST_DOCK; g_arr.acepta = ac; g_arr.accion = a; g_arr.copia = 0; return; }
@@ -149,7 +150,7 @@ static void arr_mira(int32_t x, int32_t y)
                 g_arr.accion = g_arr.copia ? "Copiar aqu\303\255" : "Mover aqu\303\255";
             }
         } else if (g_arr.tipo == ARR_RUTAS) {                             /* SOMA_765_SOLTAR: las demas aplicaciones */
-            g_arr.accion = arr_app_accion(w->app);
+            g_arr.accion = w->app == APP_MONTAJE ? montaje_gui_encima(g_arr.datos, g_arr.n, x, y) : arr_app_accion(w->app);   /* SOMA_950 */
             g_arr.acepta = g_arr.accion != 0;
         }
         return;
@@ -278,6 +279,7 @@ static void arr_suelta(void)
         struct her_win_node *w = &her_windows[her_num_windows - 1];
         her_win_x = w->x; her_win_y = w->y; her_win_w = w->w; her_win_h = w->h;   /* el bucle hace HER_SYNC_WIN */
         if (w->app == APP_FILE_MANAGER) fm_arr_suelta(w->term_slot, g_arr.carpeta, g_arr.datos, g_arr.n, g_arr.copia);
+        else if (w->app == APP_MONTAJE) montaje_gui_suelta(g_arr.datos, g_arr.n, mouse_x, mouse_y);   /* SOMA_950 */
         else arr_entrega(w->app);                                       /* SOMA_765_SOLTAR */
     } else if (acepta && dest == ARR_DEST_DOCK) {                     /* SOMA_772_DOCK */
         dock_arr_suelta(g_arr.tipo, g_arr.datos, g_arr.n);

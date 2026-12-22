@@ -962,6 +962,7 @@ static struct {
     volatile uint32_t pedido_t, t_mostrado, seq, ver_hecha, play_desde_t; uint64_t play_desde_ms;
     uint32_t *buf[2]; volatile int frente;
     char err[160]; volatile int hay_err;
+    volatile uint32_t hecho_h;                               /* SOMA_950: de que archivo es lo que se ve (0 = el negro de no tener nada) */
     volatile uint32_t hecho_p; volatile uint64_t pedido_ms;    /* SOMA_949: el ultimo instante pedido que ya se ve, y cuando se pidio el de ahora */
 } V;
 static void vista_suelta(void)
@@ -978,6 +979,13 @@ static uint32_t reloj_vista(void)
     /* el del sonido solo si avanza (una tarjeta parada o sin sonido no deja la imagen quieta) y no se separa mas de medio segundo */
     if (montaje_sonido_reloj(&ms) && ms && ms + 500u > tm && ms < tm + 500u) return V.play_desde_t + ms;
     return V.play_desde_t + tm;
+}
+/* SOMA_950: el archivo que se ve en t (para saber si lo que hay en pantalla es del clip de ahora) */
+static uint32_t clip_h(const struct mj_proy *p, uint32_t t)
+{
+    int k = mj_clip_en(p, t, 0); if (k < 0) return 0;
+    uint32_t h = 2166136261u; for (const char *r = p->c[k].ruta; *r; ++r) h = (h ^ (uint8_t)*r) * 16777619u;
+    return h ? h : 1u;
 }
 static void vista_hilo(void *arg)
 {
@@ -1013,6 +1021,7 @@ static void vista_hilo(void *arg)
         uint32_t pd = V.pedido_t;                                /* SOMA_949 */
         if (total && t >= total) t = total - 1;
         if (!E->n) {                                             /* nada que ver: negro */
+            V.hecho_h = 0;
             if (ult_t != 0) { int b = V.frente ^ 1; for (uint32_t i = 0; i < VISTA_W * VISTA_H; i++) V.buf[b][i] = 0; while (V.leyendo) thread_sleep(1); V.frente = b; V.fw = V.vw; V.fh = V.vh; V.seq++; ult_t = 0; V.t_mostrado = 0; }
             thread_sleep(30); continue;
         }
@@ -1026,7 +1035,7 @@ static void vista_hilo(void *arg)
         if (r == -1) { uint32_t p = 0; V.err[0] = 0; soma_str_put(V.err, sizeof V.err, &p, M->err); V.hay_err = 1; V.jugando = 0; ult_t = t; thread_sleep(50); continue; }
         if (r != 0) continue;
         while (V.leyendo) thread_sleep(1);
-        V.frente = b; V.fw = V.vw; V.fh = V.vh; V.t_mostrado = t; V.hecho_p = pd; V.seq++; ult_t = t; V.hay_err = 0;
+        V.frente = b; V.fw = V.vw; V.fh = V.vh; V.t_mostrado = t; V.hecho_h = clip_h(E, t); V.hecho_p = pd; V.seq++; ult_t = t; V.hay_err = 0;
         gui_despierta();
         if (!V.jugando) thread_sleep(5);
         else { uint32_t ya = reloj_vista(), sig = t + paso; if (sig > ya + 1u && sig - ya <= paso) thread_sleep((sig - ya) / (V.mult ? V.mult : 1u)); else thread_yield(); }
@@ -1062,7 +1071,7 @@ uint32_t montaje_vista_copia(uint32_t *dst, uint32_t *t_ms)
 }
 uint32_t montaje_vista_seq(void) { return V.seq; }
 /* SOMA_949: cuantos ms lleva esperando el instante pedido (0 = el que se ve es ese, o se esta reproduciendo) */
-uint32_t montaje_vista_pendiente(void) { return V.jugando || V.hay_err || V.hecho_p == V.pedido_t ? 0 : (uint32_t)(timer_get_uptime_ms() - V.pedido_ms) + 1u; }
+uint32_t montaje_vista_pendiente(void) { if (P.n && !V.jugando && !V.hay_err && V.hecho_h != clip_h(&P, V.pedido_t)) return 1000u; return V.jugando || V.hay_err || V.hecho_p == V.pedido_t ? 0 : (uint32_t)(timer_get_uptime_ms() - V.pedido_ms) + 1u; }
 void montaje_vista_dim(uint32_t *w, uint32_t *h) { *w = V.copia_w ? V.copia_w : VISTA_W; *h = V.copia_h ? V.copia_h : VISTA_H; }   /* SOMA_628 */
 void montaje_vista_rapido(uint32_t mult)                         /* SOMA_628: L dos y cuatro veces mas deprisa (sin sonido) */
 {
@@ -1154,7 +1163,7 @@ static void mini_hilo(void *arg)
 {
     (void)arg;
     for (int vacio = 0; vacio < 3000; ) {
-        if (V.jugando) { md_cierra(); thread_sleep(60); continue; }   /* SOMA_949: reproduciendo, la CPU es de la vista; ya se haran */
+        if (V.jugando || (V.vivo && montaje_vista_pendiente())) { md_cierra(); thread_sleep(60); continue; }   /* SOMA_949: reproduciendo, la CPU es de la vista; ya se haran */
         /* SOMA_630: lo ultimo pedido, antes; SOMA_949: con un video abierto, primero las suyas */
         int j = -1, mia = 0;
         for (int i = 0; i < MINI_N; i++) {
@@ -1276,6 +1285,7 @@ static int ext_musica(const char *r)                          /* SOMA_626_MONTAJ
     for (int k = 0; E[k]; k++) { uint32_t m = 0; while (E[k][m]) m++; if (n < m) continue; int ok = 1; for (uint32_t i = 0; i < m; i++) { char c = r[n - m + i]; if (c >= 'A' && c <= 'Z') c = (char)(c + 32); if (c != E[k][i]) { ok = 0; break; } } if (ok) return 1; }
     return 0;
 }
+int montaje_que_es(const char *r) { return ext_video(r) ? 0 : es_foto(r) ? 1 : ext_proy(r) ? 2 : ext_musica(r) ? 3 : -1; }
 static int quiere(int tipo, const char *nombre) { return tipo == 0 ? ext_video(nombre) : tipo == 1 ? es_foto(nombre) : tipo == 3 ? ext_musica(nombre) : ext_proy(nombre); }
 static void bib_mete(struct montaje_bib *b, int max, int *n, const char *dir, const char *nombre, uint64_t tam)
 {

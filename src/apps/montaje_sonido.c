@@ -201,7 +201,8 @@ void montaje_sonido_despierta(void)
         if (!H) H = (struct mj_proy *)kmalloc(sizeof *H);
         if (!H) return;
         vivo = 1;
-        if (!thread_create("montaje_sonido", hilo, 0)) vivo = 0;
+        struct tcb *th = thread_create("montaje_sonido", hilo, 0);
+        if (th) thread_set_prio(th, PRIO_FONDO); else vivo = 0;   /* SOMA_950: la onda, por detras: antes la imagen */
     }
 }
 int montaje_sonido_listo(const struct mj_proy *p, uint32_t *hechos, uint32_t *total)

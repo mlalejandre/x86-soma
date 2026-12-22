@@ -944,6 +944,7 @@ La barra y el dock escondidos salen sin saltos y solo cuando se les llama desde 
 Lo que pinta una aplicación ya no puede salirse de su ventana (947); ver `docs/PARCHE_947_VENTANA_RECORTADA.md`.  <!-- SOMA_947_VENTANA_RECORTADA -->
 Volver atrás en un vídeo grande ya no deja la imagen parada o verde (948); ver `docs/PARCHE_948_VIDEO_REBOBINA.md`.  <!-- SOMA_948_VIDEO_REBOBINA -->
 El editor de vídeo ya no frena el ratón ni el resto del sistema al reproducir, recorrer o añadir vídeos (949); ver `docs/PARCHE_949_MONTAJE_AGIL.md`.  <!-- SOMA_949_MONTAJE_AGIL -->
+En Montaje, vídeos, fotos y música se arrastran con el ratón a la línea de tiempo, también desde Archivos (950); ver `docs/PARCHE_950_MONTAJE_ARRASTRA.md`.  <!-- SOMA_950_MONTAJE_ARRASTRA -->
 Una vuelta a ring 3 que falla ya no detiene el sistema (773, issue #1); ver `docs/PARCHE_773_IRET.md`.  <!-- SOMA_773_IRET -->
 El Deconstructor de Game Boy explora por ramas, sigue todo el código y cuenta su cobertura (774); ver `docs/PARCHE_774_DECO_COMPLETO.md`.  <!-- SOMA_774_DECO_COMPLETO -->
 El Deconstructor de Game Boy saca también los gráficos que no se vieron al jugar (775); ver `docs/PARCHE_775_DECO_GRAFICOS.md`.  <!-- SOMA_775_DECO_GRAFICOS -->

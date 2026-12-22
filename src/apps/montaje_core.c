@@ -36,6 +36,13 @@ uint32_t mj_inicio(const struct mj_proy *p, uint32_t i)
     return t;
 }
 uint32_t mj_total(const struct mj_proy *p) { return p->n ? mj_inicio(p, p->n - 1) + mj_dur_clip(&p->c[p->n - 1]) : 0; }
+/* SOMA_950_MONTAJE_ARRASTRA: antes de un clip si se suelta en su primera mitad, detras si en la segunda */
+uint32_t mj_hueco(const struct mj_proy *p, uint32_t t)
+{
+    uint32_t k = 0;
+    for (uint32_t i = 0; i < p->n; ++i) if (mj_inicio(p, i) + mj_dur_clip(&p->c[i]) / 2u < t) k = i + 1;
+    return k;
+}
 int mj_clip_en(const struct mj_proy *p, uint32_t t, uint32_t *rel)
 {
     if (!p->n) { if (rel) *rel = 0; return -1; }

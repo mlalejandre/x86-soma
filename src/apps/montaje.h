@@ -54,6 +54,7 @@ void montaje_historia(int *puede_deshacer, int *puede_rehacer);
 int  montaje_nota_video(const char *ruta, uint32_t paso_ms, uint32_t max_ms, uint16_t *nota, uint32_t max, uint32_t *nn, uint32_t *dur, volatile int *cancela);
 int  montaje_nota_foto(const char *ruta, uint16_t *nota);
 struct montaje_bib { char ruta[192]; const char *nombre; uint64_t tam; };
+int  montaje_que_es(const char *ruta);                 /* SOMA_950: 0 video, 1 foto, 2 proyecto, 3 musica (por el nombre); -1 otra cosa */
 int  montaje_biblioteca(int tipo, struct montaje_bib *b, int max);   /* tipo 0 videos, 1 fotos, 2 proyectos, 3 musica (SOMA_626) */
 #endif
 int cmd_montaje(const char *args, char *out, uint32_t max);

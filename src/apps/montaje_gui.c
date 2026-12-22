@@ -77,9 +77,13 @@ static int ex_fmt = 1, ex_fps = 30;
 static int iman = 1, pegado_ui; static uint32_t pegado_t;               /* SOMA_628: imán (N) y donde ha pegado lo ultimo */
 static uint32_t jkl = 0; static uint64_t ult_cambio, guardado_ver; static uint32_t ver_guardada;   /* J/K/L; autoguardado */
 /* arrastre en la linea de tiempo */
-enum { AR_NADA = 0, AR_CABEZAL, AR_MOVER, AR_IZQ, AR_DER, AR_MUSICA };   /* SOMA_626: mover una musica */
+enum { AR_NADA = 0, AR_CABEZAL, AR_MOVER, AR_IZQ, AR_DER, AR_MUSICA, AR_BIB };   /* SOMA_626: mover una musica; SOMA_950: algo de la biblioteca */
 static int ar, ar_clip, ar_activo; static int32_t ar_x0, ar_x; static uint32_t ar_ent, ar_sal;
 static uint64_t ult_clic; static int ult_fila = -1;
+/* SOMA_950_MONTAJE_ARRASTRA: el elemento de la biblioteca que se lleva, el raton, y lo que se dibuja encima de la copia para poder
+ * quitarlo (R_FANT); ext_*: algo que viene de Archivos o del escritorio (gui_arrastre.c) y esta encima de la ventana */
+static int ar_bib = -1, ext_en, ext_mus; static int32_t ar_y0, ar_y, ext_x, ext_y, tl_max; static uint64_t ult_corre;
+static struct rect R_FANT;
 /* geometria de la ultima vez */
 static struct rect R_BIB, R_LISTA, R_VISOR, R_IMG, R_TL, R_PISTA, R_REGLA;
 
@@ -499,7 +503,7 @@ static void dibuja_visor(int x, int y, int w, int h)
             { "Inicio  Fin", "al principio o al final" }, { "S", "cortar en el cabezal" }, { "Supr", "quitar el clip o la m\xc3\xbasica" },
             { "T  A  V", "t\xc3\xadtulo, ajustes, sonido" }, { "M", "silenciar el clip" }, { "B", "marcador (otra vez: quitarlo)" },
             { "[  ]", "al marcador anterior o siguiente" }, { "N", "im\xc3\xa1n" }, { "R", "grabar la voz en off (otra vez: parar)" }, { "Ctrl+Z  Ctrl+Y", "deshacer, rehacer" },
-            { "Ctrl+S  Ctrl+E", "guardar, exportar" }, { "Esc", "cerrar el di\xc3\xa1logo o quitar la selecci\xc3\xb3n" } };
+            { "Ctrl+S  Ctrl+E", "guardar, exportar" }, { "Rat\xc3\xb3n", "arrastra v\xc3\xad" "deos y m\xc3\xbasica a la l\xc3\xadnea de tiempo; Esc lo deja" }, { "Esc", "cerrar el di\xc3\xa1logo o quitar la selecci\xc3\xb3n" } };
         int n = (int)(sizeof AT / sizeof *AT), dw = 560, dh = 56 + n * 24 + 50, dx = R_VISOR.x + (R_VISOR.w - dw) / 2, dy = R_VISOR.y + 8;
         if (dh > R_VISOR.h - 16) dh = R_VISOR.h - 16;
         fb_fill_rrect_aa(dx, dy, dw, dh, 14, 0xF4101826u); fb_stroke_rrect_aa(dx, dy, dw, dh, 14, ACC);
@@ -593,6 +597,7 @@ static void dibuja_tl(int x, int y, int w, int h)
     R_MUS.x = R_PISTA.x; R_MUS.y = R_PISTA.y + R_PISTA.h + 4; R_MUS.w = R_PISTA.w; R_MUS.h = 44;   /* SOMA_626: la pista de musica */
     uint32_t pp = pxps(), tot = mj_total(p);
     int32_t maxs = (int32_t)((uint64_t)tot * pp / 1000u) + 20 - (R_PISTA.w - 20); if (maxs < 0) maxs = 0;
+    tl_max = maxs;
     if (tl_scroll > maxs) tl_scroll = maxs;
     if (tl_scroll < 0) tl_scroll = 0;
     fb_set_clip(R_REGLA.x, R_REGLA.y, R_REGLA.w, R_MUS.y + R_MUS.h - R_REGLA.y);
@@ -613,7 +618,6 @@ static void dibuja_tl(int x, int y, int w, int h)
         if (ar_activo && (ar == AR_IZQ || ar == AR_DER) && ar_clip == (int)i) { ent = ar_ent; sal = ar_sal; }
         uint32_t d = c->tipo == MJ_FOTO ? sal : (uint32_t)((uint64_t)(sal - ent) * 100u / mj_vel(c));   /* SOMA_627: con su velocidad */
         int32_t cx = x_de(mj_inicio(p, i)), cw = (int32_t)((uint64_t)d * pp / 1000u);
-        if (ar_activo && ar == AR_MOVER && ar_clip == (int)i) continue;     /* se dibuja donde va el raton */
         if (cx > R_PISTA.x + R_PISTA.w || cx + cw < R_PISTA.x) continue;
         int cy = R_PISTA.y + 4;
         fb_fill_rrect_aa(cx + 1, cy, cw - 2, th, 8, SI_CARD2);
@@ -666,15 +670,11 @@ static void dibuja_tl(int x, int y, int w, int h)
         fb_set_clip(R_REGLA.x, R_REGLA.y, R_REGLA.w, R_MUS.y + R_MUS.h - R_REGLA.y);
         fb_stroke_rrect_aa(cx + 1, cy, cw - 2, th, 8, (int)i == sel_clip ? ACC : SI_LINE);
         if ((int)i == sel_clip) { fb_stroke_rrect_aa(cx + 2, cy + 1, cw - 4, th - 2, 7, ACC); fb_fill_rrect_aa(cx + 2, cy + th / 2 - 14, 5, 28, 2, ACC); fb_fill_rrect_aa(cx + cw - 7, cy + th / 2 - 14, 5, 28, 2, ACC); }
+        if (ar_activo && ar == AR_MOVER && ar_clip == (int)i) fb_fill_rrect_aa(cx + 1, cy, cw - 2, th, 8, 0xB0000000u | (SI_CARD & 0xFFFFFFu));   /* SOMA_950: el que se lleva, apagado en su sitio */
         if (i && c->trans != MJ_T_CORTE) {                  /* la transicion, en la junta */
             static const char *const L[4] = { "", "F", "N", "D" };
             fb_fill_circle(cx, cy + th / 2, 13, si_mix(SI_CARD, ACC, 200)); si_text_c(cx - 13, cy + th / 2 - 13, 26, 26, L[c->trans & 3], 12, 0x00FFFFFFu, 1);
         }
-    }
-    if (ar_activo && ar == AR_MOVER && ar_clip >= 0 && ar_clip < (int)p->n) {      /* el clip que se arrastra */
-        const struct mj_clip *c = &p->c[ar_clip];
-        int32_t cw = (int32_t)((uint64_t)mj_dur_clip(c) * pp / 1000u), cx = x_de(mj_inicio(p, (uint32_t)ar_clip)) + (ar_x - ar_x0);
-        fb_fill_rrect_aa(cx, R_PISTA.y, cw, th + 8, 8, 0x80F472B6u); fb_stroke_rrect_aa(cx, R_PISTA.y, cw, th + 8, 8, ACC);
     }
     /* SOMA_628: marcadores (banderitas en la regla y una linea fina por la pista) y la guia del iman */
     for (uint32_t k = 0; k < p->nmarca; k++) {
@@ -721,7 +721,7 @@ static void dibuja_tl(int x, int y, int w, int h)
         int32_t vx = x_de(montaje_voz_inicio()), vw = (int32_t)((uint64_t)vms * pp / 1000u); if (vw < 4) vw = 4;
         fb_fill_rrect_aa(vx, R_MUS.y + 3, vw, R_MUS.h - 6, 8, 0xC0DC2626u); si_icon(SI_MIC, vx + 12, R_MUS.y + R_MUS.h / 2, 12, 0x00FFFFFFu); } }
     fb_reset_clip();
-    if (!p->n) si_text_c(R_PISTA.x, R_PISTA.y + R_PISTA.h / 2 - 10, R_PISTA.w, 20, "Arrastra aqu\xc3\xad tu historia: elige en la biblioteca y pulsa A\xc3\xb1" "adir", 13, SI_FAINT, 0);
+    if (!p->n) si_text_c(R_PISTA.x, R_PISTA.y + R_PISTA.h / 2 - 10, R_PISTA.w, 20, "Arrastra aqu\xc3\xad v\xc3\xad" "deos y fotos, de la biblioteca o de Archivos", 13, SI_FAINT, 0);
 }
 /* SOMA_949: el cabezal, aparte: es lo que mas se mueve */
 static void dibuja_cabezal(void)
@@ -734,6 +734,50 @@ static void dibuja_cabezal(void)
     fb_fill_rect((uint32_t)hx, (uint32_t)R_REGLA.y, 2, (uint32_t)alto, SI_RED);
     fb_fill_rrect_aa(hx - 6, R_REGLA.y, 14, 10, 3, SI_RED);
     fb_reset_clip();
+}
+/* ---- SOMA_950_MONTAJE_ARRASTRA: lo que se lleva con el raton (de la biblioteca, un clip de sitio, o de fuera) */
+static int musica_viene(void) { return ext_en ? ext_mus : ar == AR_BIB && tab == 3; }
+static int lleva_algo(void) { return ext_en || (ar_activo && (ar == AR_BIB || ar == AR_MOVER)); }
+/* donde caeria: el sitio entre los clips (0..n) o, con musica, 0 y el instante en *t; -1 = ahi no se suelta. En el visor, al final */
+static int sitio_en(int32_t mx, int32_t my, int musica, uint32_t *t)
+{
+    *t = 0;
+    if (dentro(&R_VISOR, mx, my) && ar != AR_MOVER) { if (musica) { *t = cabezal; return 0; } return (int)P()->n; }
+    if (!dentro(&R_TL, mx, my) && ar != AR_MOVER) return -1;
+    if (musica) { *t = pega(t_de(mx), cabezal); return 0; }
+    return (int)mj_hueco(P(), t_de(mx));
+}
+static void dibuja_lleva(void)
+{
+    R_FANT.w = 0;
+    if (!lleva_algo()) return;
+    struct mj_proy *p = P(); int32_t mx = ext_en ? ext_x : ar_x, my = ext_en ? ext_y : ar_y; uint32_t t; int mus = musica_viene();
+    int k = sitio_en(mx, my, mus, &t);
+    if (k >= 0 && !mus && !(ar == AR_MOVER && (k == ar_clip || k == ar_clip + 1))) {       /* la marca: entre que clips entra */
+        int32_t gx = p->n ? x_de(k < (int)p->n ? mj_inicio(p, (uint32_t)k) : mj_total(p)) : R_PISTA.x + 10;
+        if (gx > R_PISTA.x + R_PISTA.w - 6) gx = R_PISTA.x + R_PISTA.w - 6;
+        if (gx < R_PISTA.x + 4) gx = R_PISTA.x + 4;
+        fb_stroke_rrect_aa(R_PISTA.x, R_PISTA.y, R_PISTA.w, R_PISTA.h, 8, ACC);
+        fb_fill_rrect_aa(gx - 3, R_PISTA.y, 6, R_PISTA.h, 3, 0xFFFFFFFFu); fb_fill_rrect_aa(gx - 2, R_PISTA.y + 1, 4, R_PISTA.h - 2, 2, ACC);
+        fb_fill_circle(gx, R_PISTA.y + 2, 9, ACC); si_icon(SI_PLUS, gx, R_PISTA.y + 2, 12, 0x00FFFFFFu);
+    } else if (k >= 0 && mus) {                                    /* con musica: en su pista, desde ese instante */
+        int32_t gx = x_de(t); fb_stroke_rrect_aa(R_MUS.x, R_MUS.y, R_MUS.w, R_MUS.h, 8, SI_GREEN);
+        if (gx >= R_MUS.x && gx < R_MUS.x + R_MUS.w) { fb_fill_rect((uint32_t)gx, (uint32_t)R_REGLA.y, 2, (uint32_t)(R_MUS.y + R_MUS.h - R_REGLA.y), SI_GREEN); fb_fill_rrect_aa(gx, R_MUS.y + 3, 60, R_MUS.h - 6, 6, 0x9022C55Eu); }
+    }
+    if (ext_en) return;                                             /* la tarjeta la dibuja el escritorio */
+    const char *ruta = ar == AR_BIB ? bib[ar_bib].ruta : p->c[ar_clip].ruta, *nombre = ar == AR_BIB ? bib[ar_bib].nombre : 0;
+    int fw = 148, fh = 84 + (nombre ? 24 : 0), fx = mx - 40, fy = my - 30;
+    if (fx + fw > base_r.x + base_r.w - 4) fx = base_r.x + base_r.w - 4 - fw;
+    if (fy + fh > base_r.y + base_r.h - 4) fy = base_r.y + base_r.h - 4 - fh;
+    if (fx < base_r.x + 4) fx = base_r.x + 4;
+    if (fy < base_r.y + 4) fy = base_r.y + 4;
+    fb_fill_rrect_aa(fx, fy, fw, fh, 10, 0xFF000000u | (SI_CARD2 & 0xFFFFFFu));
+    if (mus) si_icon(SI_MUSIC, fx + fw / 2, fy + 42, 34, SI_GREEN);
+    else { const uint32_t *m = ar == AR_MOVER && p->c[ar_clip].tipo == MJ_VIDEO ? montaje_miniatura_cerca(ruta, p->c[ar_clip].ent) : 0;
+           if (m) fb_blit_scale_suave(fx + 4, fy + 4, 140, 78, m, MINI_W, MINI_H, MINI_W); else miniatura(ruta, fx + 4, fy + 4, 140, 78); }
+    if (nombre) si_text_fit(fx + 8, fy + 82, 22, nombre, fw - 16, 12, SI_TXT, 0);
+    fb_stroke_rrect_aa(fx, fy, fw, fh, 10, k >= 0 ? ACC : SI_LINE); fb_stroke_rrect_aa(fx + 1, fy + 1, fw - 2, fh - 2, 9, k >= 0 ? ACC : SI_LINE);
+    R_FANT.x = fx; R_FANT.y = fy; R_FANT.w = fw; R_FANT.h = fh;
 }
 /* un trozo de la ventana, de la copia */
 static void repon(const struct rect *r)
@@ -754,7 +798,7 @@ static uint32_t firma(void)
     return h;
 }
 /* solo la parte que se mueve: vale si todo lo demas es lo de siempre (sin dialogos, sin nada a medio arrastrar...) */
-static int solo_mueve(void) { return !dlg && (!ar_activo || ar == AR_CABEZAL) && !montaje_gui_ocupada() && !montaje_voz_grabando(0, 0) && montaje_ia_estado(0, 0, 0, 0) != 1 && !acc_texto_hook; }
+static int solo_mueve(void) { return !dlg && (!ar_activo || ar == AR_CABEZAL || ar == AR_BIB || ar == AR_MOVER) && !montaje_gui_ocupada() && !montaje_voz_grabando(0, 0) && montaje_ia_estado(0, 0, 0, 0) != 1 && !acc_texto_hook; }
 static void render_todo(int x, int y, int w, int h);
 void montaje_gui_render(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int focused)
 {
@@ -764,10 +808,10 @@ void montaje_gui_render(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int 
     if (vista && (vista_seq != montaje_vista_seq() || !vista_seq)) { uint32_t t; uint32_t s = montaje_vista_copia(vista, &t); if (s) vista_seq = s; }
     uint32_t f = firma(); int movil = solo_mueve();
     if (movil && base_ok && base && base_firma == f && base_r.x == W.x && base_r.y == W.y && base_r.w == W.w && base_r.h == W.h) {
-        if (parcial) repon(&R_TL);                                 /* lo demas ya esta en pantalla */
+        if (parcial) { if (R_FANT.w) repon(&R_FANT); repon(&R_TL); }   /* lo demas ya esta en pantalla */
         else repon(&W);
         struct rect v = R_VISOR; dibuja_visor(v.x, v.y, v.w, v.h);
-        dibuja_cabezal();
+        dibuja_cabezal(); dibuja_lleva();
         ult_pinta = timer_get_uptime_ms();
         return;
     }
@@ -779,7 +823,7 @@ void montaje_gui_render(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh, int 
         if (nb > base_cap) { if (base) kfree(base); base = (uint32_t *)kmalloc(nb); base_cap = base ? nb : 0; }
         if (base && fb_read_rect(W.x, W.y, W.w, W.h, base)) { base_ok = 1; base_r = W; base_firma = f; }
     }
-    dibuja_cabezal();
+    base_r = W; dibuja_cabezal(); dibuja_lleva();
     ult_pinta = timer_get_uptime_ms();
 }
 static void render_todo(int x, int y, int w, int h)
@@ -796,6 +840,43 @@ static void render_todo(int x, int y, int w, int h)
 void montaje_gui_parcial(void) { pide_parcial = settings_opacity() >= 100; }
 int montaje_gui_arrastrando(void) { return ar != AR_NADA && ar_activo; }   /* con el boton apretado, moviendo algo suyo */
 
+/* SOMA_950: algo arrastrado desde Archivos o el escritorio (rutas, una por linea) esta encima, en (mx, my): lo que pasaria al
+ * soltarlo, o 0. La marca se ve en la linea de tiempo como con lo de la biblioteca */
+static void anade_ruta(const char *ruta, const char *nombre, int pos);
+static uint32_t ruta_n(const char *d, uint32_t n, uint32_t *i, char *r, uint32_t max)
+{
+    while (*i < n && d[*i] == '\n') ++*i;
+    uint32_t k = 0; int larga = 0;
+    for (; *i < n && d[*i] != '\n'; ++*i) { if (k + 1 < max) r[k++] = d[*i]; else larga = 1; }
+    r[k] = 0; if (larga) { r[0] = '?'; r[1] = 0; }
+    if (r[0] == '/' && r[1] == 'b' && r[2] == 'i' && r[3] == 'g' && r[4] == '/') { uint32_t q = 0; do r[q] = r[q + 4]; while (r[q++]); }   /* las del almacen, con /big */
+    return k;
+}
+void montaje_gui_fuera(void) { if (ext_en) { ext_en = 0; din++; pend_pinta = 1; } }
+const char *montaje_gui_encima(const char *d, uint32_t n, int32_t mx, int32_t my)
+{
+    char r[192]; int clips = 0, mus = 0, proy = 0;
+    if (dlg || montaje_gui_ocupada() || montaje_ia_estado(0, 0, 0, 0) == 1) return 0;
+    for (uint32_t i = 0; ruta_n(d, n, &i, r, sizeof r); ) switch (montaje_que_es(r)) { case 0: case 1: clips++; break; case 3: mus++; break; case 2: proy++; break; default: return 0; }
+    if (clips + mus + proy > 16 || (proy && (proy > 1 || clips || mus)) || !(clips + mus + proy)) return 0;
+    ext_en = !proy; ext_mus = mus && !clips; ext_x = mx; ext_y = my; din++;
+    return proy ? "Abrir proyecto" : ext_mus ? "Poner de m\xc3\xbasica" : "A\xc3\xb1" "adir al montaje";
+}
+void montaje_gui_suelta(const char *d, uint32_t n, int32_t mx, int32_t my)
+{
+    char r[192], e[160]; uint32_t t; ext_en = 0;
+    int k = sitio_en(mx, my, 0, &t), hay = (int)P()->n; if (k < 0) k = hay;    /* en cualquier otra parte de la ventana: al final */
+    (void)sitio_en(mx, my, 1, &t); if (!dentro(&R_TL, mx, my)) t = cabezal;
+    for (uint32_t i = 0; ruta_n(d, n, &i, r, sizeof r); ) {
+        const char *nom = r; for (const char *q = r; *q; q++) if (*q == '/') nom = q + 1;
+        int que = montaje_que_es(r);
+        if (que == 2) { e[0] = 0; if (montaje_abre(r, e, sizeof e) == 0) { sel_clip = -1; dice("Abierto: ", nom); pon_cabezal(0, 0); } else dice(e, 0); }
+        else if (que == 3) { int q = mj_musica_pon(P(), r, t, montaje_sonido_dur(r)); if (q < 0) dice("Caben 8 m\xc3\xbasicas", 0); else { sel_mus = q; sel_clip = -1; cambiado(); dice("M\xc3\xbasica puesta: ", nom); } }
+        else anade_ruta(r, nom, k++);
+    }
+    pegado_ui = 0; ver++;
+}
+
 /* ---- acciones */
 static void anadido(int clip, const char *nombre)
 {
@@ -808,6 +889,12 @@ static void anade_ruta(const char *ruta, const char *nombre, int pos)
     int r = montaje_anade_en(ruta, pos, e, sizeof e);
     if (r >= 0) anadido(r, nombre); else if (r == -2) dice("A\xc3\xb1" "adiendo ", nombre); else dice(e, 0);
 }
+static void musica_en(int b, uint32_t t)
+{
+    int k = mj_musica_pon(P(), bib[b].ruta, t, montaje_sonido_dur(bib[b].ruta));
+    if (k < 0) { dice("Caben 8 m\xc3\xbasicas", 0); return; }
+    sel_mus = k; sel_clip = -1; cambiado(); dice("M\xc3\xbasica puesta: ", bib[b].nombre);
+}
 static void anade_sel(void)
 {
     if (sel_bib < 0 || sel_bib >= nbib) return;
@@ -818,9 +905,7 @@ static void anade_sel(void)
         return;
     }
     if (tab == 3) {                                               /* SOMA_626: la musica, en el cabezal */
-        int k = mj_musica_pon(P(), bib[sel_bib].ruta, cabezal, montaje_sonido_dur(bib[sel_bib].ruta));
-        if (k < 0) { dice("Caben 8 m\xc3\xbasicas", 0); return; }
-        sel_mus = k; sel_clip = -1; cambiado(); dice("M\xc3\xbasica puesta: ", bib[sel_bib].nombre);
+        musica_en(sel_bib, cabezal);
         return;
     }
     anade_ruta(bib[sel_bib].ruta, bib[sel_bib].nombre, -1);
@@ -987,7 +1072,7 @@ int montaje_gui_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w
         if (f >= 0 && f < nbib) {
             uint64_t ahora = timer_get_uptime_ms();
             if (f == ult_fila && ahora - ult_clic < 450u) { sel_bib = f; anade_sel(); ult_fila = -1; }
-            else { sel_bib = f; ult_fila = f; ult_clic = ahora; }
+            else { sel_bib = f; ult_fila = f; ult_clic = ahora; if (tab != 2) { ar = AR_BIB; ar_bib = f; ar_clip = -1; ar_activo = 0; ar_x0 = ar_x = mx; ar_y0 = ar_y = my; } }   /* SOMA_950 */
             ver++;
         }
         return 1;
@@ -1006,7 +1091,7 @@ int montaje_gui_click(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w
     if (dentro(&R_PISTA, mx, my) || dentro(&R_REGLA, mx, my)) {
         sel_mus = -1;
         struct mj_proy *p = P(); uint32_t pp = pxps();
-        ar = AR_CABEZAL; ar_clip = -1; ar_activo = 0; ar_x0 = ar_x = mx;
+        ar = AR_CABEZAL; ar_clip = -1; ar_activo = 0; ar_x0 = ar_x = mx; ar_y0 = ar_y = my;
         if (dentro(&R_PISTA, mx, my)) for (uint32_t i = 0; i < p->n; i++) {
             int32_t cx = x_de(mj_inicio(p, i)), cw = (int32_t)((uint64_t)mj_dur_clip(&p->c[i]) * pp / 1000u);
             if (mx < cx || mx >= cx + cw) continue;
@@ -1065,8 +1150,10 @@ int montaje_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w
         if (r) ver++;
     }
     if (ar && held) {
-        ar_x = mx;
-        if (!ar_activo && (ar_x - ar_x0 > 5 || ar_x0 - ar_x > 5)) ar_activo = 1;
+        if (ar_activo && ar_x == mx && ar_y == my && !r) return 0;   /* SOMA_950: sin moverse no hay nada que pintar */
+        ar_x = mx; ar_y = my;
+        if (!ar_activo && (ar_x - ar_x0 > 5 || ar_x0 - ar_x > 5 || (ar == AR_BIB && (ar_y - ar_y0 > 5 || ar_y0 - ar_y > 5)))) { ar_activo = 1; ver++; if (ar == AR_BIB) ult_fila = -1; }
+        if (ar_activo && ar == AR_BIB && (ar_bib < 0 || ar_bib >= nbib)) { ar = AR_NADA; ar_activo = 0; return 1; }
         if (ar_activo) {
             struct mj_proy *p = P();
             int64_t dms = (int64_t)(ar_x - ar_x0) * 1000 / (int64_t)pxps();
@@ -1092,11 +1179,19 @@ int montaje_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w
                     ar_ent = c->ent; ar_sal = (uint32_t)v;
                 }
             }
-            if (ar != AR_CABEZAL) ver++;                          /* SOMA_949: el cabezal no cambia lo demas (pon_cabezal ya lo cuenta) */
+            if (ar == AR_BIB || ar == AR_MOVER) din++;            /* SOMA_950: lo que se lleva va encima de la copia */
+            else if (ar != AR_CABEZAL) ver++;                     /* SOMA_949: el cabezal no cambia lo demas (pon_cabezal ya lo cuenta) */
             r = 1;
         }
     } else if (ar && !held) {                                        /* se suelta */
         struct mj_proy *p = P();
+        if (ar == AR_BIB) {                                          /* SOMA_950: soltar algo de la biblioteca */
+            uint32_t t; int k = ar_activo ? sitio_en(mx, my, tab == 3, &t) : -1, b = ar_bib; ar = AR_NADA; ar_activo = 0; ar_bib = -1; pegado_ui = 0; ver++;
+            if (k >= 0 && b >= 0 && b < nbib) {
+                if (tab == 3) musica_en(b, t); else anade_ruta(bib[b].ruta, bib[b].nombre, k);
+            }
+            return 1;
+        }
         if (ar_activo && ar_clip >= 0 && (ar == AR_MUSICA || ar_clip < (int)p->n)) {
             if (ar == AR_IZQ || ar == AR_DER) {
                 if (mj_recorta(p, (uint32_t)ar_clip, ar_ent, ar_sal) == 0) { cambiado(); pon_cabezal(ar == AR_IZQ ? mj_inicio(p, (uint32_t)ar_clip) : mj_inicio(p, (uint32_t)ar_clip) + mj_dur_clip(&p->c[ar_clip]) - 1u, 0); }
@@ -1104,8 +1199,7 @@ int montaje_gui_mouse(int32_t mx, int32_t my, uint32_t x, uint32_t y, uint32_t w
                 int64_t ni = (int64_t)p->m[ar_clip].ini + (int64_t)(ar_x - ar_x0) * 1000 / (int64_t)pxps(); if (ni < 0) ni = 0;   /* SOMA_628: ar_x ya lleva el imán */
                 if (mj_musica_ajusta(p, (uint32_t)ar_clip, (uint32_t)ni, p->m[ar_clip].ent, p->m[ar_clip].dur) == 0) cambiado();
             } else if (ar == AR_MOVER) {
-                uint32_t t = t_de(mx), dest = 0;
-                for (uint32_t i = 0; i < p->n; i++) if (mj_inicio(p, i) + mj_dur_clip(&p->c[i]) / 2u < t) dest = i + 1;
+                uint32_t dest = mj_hueco(p, t_de(mx));
                 if (dest > (uint32_t)ar_clip) dest--;
                 if (dest >= p->n) dest = p->n - 1;
                 if (dest != (uint32_t)ar_clip && mj_mueve(p, (uint32_t)ar_clip, dest) == 0) { sel_clip = (int)dest; cambiado(); pon_cabezal(mj_inicio(p, dest), 0); }
@@ -1130,6 +1224,7 @@ int montaje_gui_key(char ch)
         return 1;
     }
     if (dlg) { if (c == 27) { dlg = 0; return 1; } if (c == 13 && dlg == 2) { exporta(); return 1; } return 1; }
+    if (c == 27 && ar && ar_activo) { ar = AR_NADA; ar_activo = 0; ar_bib = -1; pegado_ui = 0; return 1; }   /* SOMA_950: Esc: se deja como estaba */
     if (c == 27) { if (sel_clip >= 0 || sel_mus >= 0) { sel_clip = -1; sel_mus = -1; return 1; } return 0; }
     if (ctrl && (c == 'z' || c == 'Z' || c == 26)) { accion(shift ? B_REHACER : B_DESHACER); return 1; }   /* SOMA_628 */
     if (ctrl && (c == 'y' || c == 'Y' || c == 25)) { accion(B_REHACER); return 1; }
@@ -1176,6 +1271,12 @@ int montaje_gui_tick(void)
     uint32_t pv = montaje_version();
     if (pv != ult_proy_ver) { ult_proy_ver = pv; if (sel_clip >= (int)P()->n) sel_clip = (int)P()->n - 1; montaje_vista_pide(cabezal, 0); r = 1; }
     ult_tic = timer_get_uptime_ms();
+    if (lleva_algo() && ult_tic - ult_corre >= 30u) {              /* SOMA_950: junto a un borde de la pista, la linea de tiempo corre */
+        int32_t mx = ext_en ? ext_x : ar_x, my = ext_en ? ext_y : ar_y, d = 0; ult_corre = ult_tic;
+        if (dentro(&R_TL, mx, my)) { if (mx > R_PISTA.x + R_PISTA.w - 36) d = 16; else if (mx < R_PISTA.x + 36) d = -16; }
+        int32_t s = tl_scroll + d; if (s > tl_max) s = tl_max; if (s < 0) s = 0;
+        if (s != tl_scroll) { tl_scroll = s; ver++; r = 1; }
+    }
     if (!mini_puesta && montaje_vista_pendiente() > 150u) r = 1;   /* el fotograma tarda: la miniatura mientras */
     if (pend_pinta) { pend_pinta = 0; r = 1; }                     /* SOMA_949: el raton pidio pintar hace nada */
     { int cl; char m[160]; while (montaje_anade_fin(&cl, m, sizeof m)) { if (cl >= 0 && cl < (int)P()->n) anadido(cl, m); else dice(m, 0); r = 1; } }
@@ -1225,4 +1326,7 @@ int  montaje_gui_clip_op(int op) { (void)op; return 0; }
 void montaje_gui_cierra(void) {}
 void montaje_gui_parcial(void) {}
 int montaje_gui_arrastrando(void) { return 0; }
+void montaje_gui_fuera(void) {}
+const char *montaje_gui_encima(const char *d, uint32_t n, int32_t mx, int32_t my) { (void)d; (void)n; (void)mx; (void)my; return 0; }
+void montaje_gui_suelta(const char *d, uint32_t n, int32_t mx, int32_t my) { (void)d; (void)n; (void)mx; (void)my; }
 #endif

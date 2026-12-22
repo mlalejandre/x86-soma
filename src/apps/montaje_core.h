@@ -80,6 +80,7 @@ struct mj_proy {
 void     mj_nuevo(struct mj_proy *p, const char *nombre);
 uint32_t mj_dur_clip(const struct mj_clip *c);
 uint32_t mj_solape(const struct mj_proy *p, uint32_t i);        /* lo que el clip i se solapa con el anterior (0 si no) */
+uint32_t mj_hueco(const struct mj_proy *p, uint32_t t);         /* SOMA_950: soltando algo en t, el sitio en que entraria (0..n) */
 uint32_t mj_inicio(const struct mj_proy *p, uint32_t i);        /* instante del montaje en que empieza el clip i */
 uint32_t mj_total(const struct mj_proy *p);
 /* el clip que esta en pantalla en el instante t del montaje (el de delante si dos se solapan) y la posicion dentro de el (0..dur) */
