@@ -3,6 +3,7 @@
 #include "web_net.h"
 #include "rng.h"
 #include "web_css.h"   /* SOMA_188: innerText usa el estilo calculado */
+#include "web_layout.h"   /* SOMA_962: struct wlcaja (solo la estructura) */
 
 struct wcss;
 int wc_query(struct wcss *c, struct wnode *root, const char *sel, struct wnode **out, int max, int first_only);
@@ -10,6 +11,7 @@ int wc_matches(struct wcss *c, struct wnode *n, const char *sel);
 void wc_set_inline(struct wdoc *d, struct wnode *n, const char *prop, const char *val);
 const char *wc_get_inline(struct wnode *n, const char *prop, char *out, uint32_t max);
 #include "web_js_prelude.h"
+#include "web_js_vista.h"   /* SOMA_962 */
 #include "web_js_red.h"     /* SOMA_960: generado desde web_js_red.js (tools/js_a_h.py) */
 #include "web_diag.h"
 
@@ -499,6 +501,11 @@ static void node_rect(struct jrt *rt, struct wnode *n, int *x, int *y, int *w, i
     *x = *y = *w = *h = 0;
     if (HOST(rt) && HOST(rt)->layout_rect) HOST(rt)->layout_rect(HOST(rt)->ud, n, x, y, w, h);
 }
+static int doc_alto(struct jrt *rt, int vh)                                /* alto del documento entero */
+{
+    struct wlcaja c; int a = HOST(rt)->caja(HOST(rt)->ud, DOC(rt)->html, &c) ? c.sh > c.h ? c.sh : c.h : 0;
+    return a > vh ? a : vh;
+}
 static void view_info(struct jrt *rt, int *w, int *h, int *sx, int *sy)
 {
     *w = 800; *h = 600; *sx = *sy = 0;
@@ -770,17 +777,31 @@ static jv node_prop(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
         return jobjv(a);
     }
     case P_OFFSETW: case P_OFFSETH: case P_OFFSETT: case P_OFFSETL: case P_CLIENTW: case P_CLIENTH: case P_SCROLLW: case P_SCROLLH: {
+        struct wlcaja c;                                                  /* SOMA_962_VISTA: medidas de verdad (antes las tres anchuras eran la misma) */
+        if (HOST(rt) && HOST(rt)->caja) {
+            int hay = HOST(rt)->caja(HOST(rt)->ud, n, &c), html = n == DOC(rt)->html;
+            if (html && magic != P_OFFSETW && magic != P_OFFSETH && magic != P_OFFSETT && magic != P_OFFSETL) {
+                int vw, vh, sx, sy; view_info(rt, &vw, &vh, &sx, &sy);
+                return jint(magic == P_CLIENTW ? vw : magic == P_CLIENTH ? vh : magic == P_SCROLLW ? (hay && c.w > vw ? c.w : vw) : doc_alto(rt, vh));
+            }
+            if (!hay) return jint(0);
+            switch (magic) { case P_OFFSETW: return jint(c.w); case P_OFFSETH: return jint(c.h); case P_OFFSETT: return jint(c.py); case P_OFFSETL: return jint(c.px);
+                             case P_CLIENTW: return jint(c.cw); case P_CLIENTH: return jint(c.ch); case P_SCROLLW: return jint(c.sw); default: return jint(c.sh); }
+        }
         int x, y, w, h; node_rect(rt, n, &x, &y, &w, &h);
         if (n == DOC(rt)->body || n == DOC(rt)->html) { int vw, vh, sx, sy; view_info(rt, &vw, &vh, &sx, &sy); if (magic == P_CLIENTW) return jint(vw); if (magic == P_CLIENTH) return jint(vh); }
         switch (magic) { case P_OFFSETW: case P_CLIENTW: case P_SCROLLW: return jint(w); case P_OFFSETH: case P_CLIENTH: case P_SCROLLH: return jint(h); case P_OFFSETT: return jint(y); default: return jint(x); }
     }
-    case P_CLIENTT: case P_CLIENTL: return jint(0);
+    case P_CLIENTT: case P_CLIENTL: { struct wlcaja c; if (HOST(rt) && HOST(rt)->caja && HOST(rt)->caja(HOST(rt)->ud, n, &c)) return jint(magic == P_CLIENTT ? c.bt : c.bl); return jint(0); }
     case P_OFFSETPARENT:   /* SOMA_859_WEBS: body y html no tienen (antes body.offsetParent era body: los bucles do{e=e.offsetParent}while(e)
                             * de sticky-js en lavanguardia.com no acababan). offsetTop es respecto a la pagina, asi que el padre es body */
         if (n == DOC(rt)->body || n == DOC(rt)->html || !DOC(rt)->body) return jnull();
         { const struct wnode *a = n->parent; while (a && a->type == WN_ELEM) a = a->parent; if (!a || a->type != WN_DOC) return jnull(); }
+        { struct wlcaja c; if (HOST(rt) && HOST(rt)->caja) return HOST(rt)->caja(HOST(rt)->ud, n, &c) && c.padre ? W(rt, c.padre) : jnull(); }   /* SOMA_962_VISTA */
         return W(rt, DOC(rt)->body);
-    case P_SCROLLT: case P_SCROLLL: if (set && magic == P_SCROLLT && n != DOC(rt)->body && n != DOC(rt)->html) { int64_t v = f64_to_i64(js_tonum(rt, a0)); n->scy = v < 0 ? 0 : v > 100000000 ? 100000000 : (int32_t)v; return jundef(); }
+    case P_SCROLLT: case P_SCROLLL: if (set && magic == P_SCROLLT && n != DOC(rt)->body && n != DOC(rt)->html) { int64_t v = f64_to_i64(js_tonum(rt, a0)); { int32_t antes = n->scy, nv = v < 0 ? 0 : v > 100000000 ? 100000000 : (int32_t)v; struct wlcaja c;
+            if (HOST(rt) && HOST(rt)->caja) { int m = HOST(rt)->caja(HOST(rt)->ud, n, &c) ? c.sh - c.ch : 0; if (nv > m) nv = m; }   /* SOMA_962: como mucho hasta el final, y avisa con "scroll" */
+            n->scy = nv; if (nv != antes) wd_rodo(DOC(rt), n); } return jundef(); }
         if (!set && magic == P_SCROLLT && n != DOC(rt)->body && n != DOC(rt)->html) return jint(n->scy);   /* SOMA_181: scrollTop de cajas con overflow */
         if (set) { if (n == DOC(rt)->body || n == DOC(rt)->html) { int vw, vh, sx, sy; view_info(rt, &vw, &vh, &sx, &sy); if (HOST(rt)->scroll_to) HOST(rt)->scroll_to(HOST(rt)->ud, magic == P_SCROLLL ? (int)f64_to_i64(js_tonum(rt, a0)) : sx, magic == P_SCROLLT ? (int)f64_to_i64(js_tonum(rt, a0)) : sy); } return jundef(); }
         { int vw, vh, sx, sy; view_info(rt, &vw, &vh, &sx, &sy); if (n == DOC(rt)->body || n == DOC(rt)->html) return jint(magic == P_SCROLLT ? sy : sx); return jint(0); }
@@ -976,7 +997,8 @@ static jv node_method(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
     case M_RESET: reset_form(n); touch(rt); return jundef();
     case M_SUBMIT: if (HOST(rt)->submit) HOST(rt)->submit(HOST(rt)->ud, n); return jundef();
     case M_SELECT: n->sel = 0; return jundef();
-    case M_RECT: { int x, y, w, h, vw, vh, sx, sy; node_rect(rt, n, &x, &y, &w, &h); view_info(rt, &vw, &vh, &sx, &sy); return make_rect(rt, x - sx, y - sy, w, h); }
+    case M_RECT: if (HOST(rt) && HOST(rt)->caja) { struct wlcaja c; if (!HOST(rt)->caja(HOST(rt)->ud, n, &c)) return make_rect(rt, 0, 0, 0, 0); return make_rect(rt, c.x, c.y, c.w, c.h); }   /* SOMA_962_VISTA */
+    { int x, y, w, h, vw, vh, sx, sy; node_rect(rt, n, &x, &y, &w, &h); view_info(rt, &vw, &vh, &sx, &sy); return make_rect(rt, x - sx, y - sy, w, h); }
     case M_BYID: { jstr *s = js_tostr(rt, ARG(0)); struct wnode *r = wd_by_id(DOC(rt)->root, s->d); return W(rt, r); }
     case M_CREATEELEM: { jstr *s = js_tostr(rt, ARG(0)); lower_copy(s->d, s->len, low, sizeof low); struct wnode *e = wd_new_elem(DOC(rt), low, (uint32_t)wu_strlen(low)); return W(rt, e); }
     case M_CREATETEXT: case M_CREATECOMMENT: { jstr *s = js_tostr(rt, ARG(0)); struct wnode *t = wd_new_text(DOC(rt), dupn(rt, s->d, s->len), s->len); if (magic == M_CREATECOMMENT) t->type = WN_COMMENT; return W(rt, t); }
@@ -1137,6 +1159,24 @@ int js_dom_red_ev(struct jrt *rt, int id, int clase, int num, const char *a, uin
     jv v[5] = { jint(id), jint(clase), jint(num), Sn(rt, a ? a : "", an), S(rt, b ? b : "") };
     (void)js_call(rt, f, jundef(), v, 5); return 1;
 }
+/* SOMA_962_VISTA: __caja(el) -> [x, y, ancho, alto, dentroAncho, dentroAlto, rellenoIzq, rellenoArr, x0, y0, x1, y1 visibles] o null;
+ * __medios(consulta); __cuadro(que); __rodo() -> las cajas que se han desplazado desde la ultima vez */
+enum { VG_CAJA, VG_MEDIOS, VG_CUADRO, VG_RODO };
+static jv g_vista(struct jrt *rt, jv t, jv *args, int argc, int magic)
+{
+    const struct wjs_host *h = HOST(rt); if (!h || !h->caja) return jnull();
+    if (magic == VG_MEDIOS) return jbool(h->medios(h->ud, js_tostr(rt, ARG(0))->d));
+    if (magic == VG_CUADRO) { h->cuadro(h->ud, f64_to_i32(js_tonum(rt, ARG(0)))); return jundef(); }
+    if (magic == VG_RODO) { struct wdoc *d = DOC(rt); jobj *a = js_arr_new(rt, 4); for (int i = 0; i < d->nrodo; i++) js_arr_push(rt, a, W(rt, d->rodo[i])); d->nrodo = 0; return jobjv(a); }
+    struct wlcaja c; if (!h->caja(h->ud, tonode(rt, ARG(0)), &c)) return jnull();
+    int v[12] = { c.x, c.y, c.w, c.h, c.propia ? c.cw - c.pl - c.pr : 0, c.propia ? c.ch - c.pt - c.pb : 0, c.pl, c.pt, c.cx, c.cy, c.cx1, c.cy1 };
+    jobj *a = js_arr_new(rt, 12); for (int i = 0; i < 12; i++) js_arr_push(rt, a, jint(v[i])); return jobjv(a);
+}
+void js_dom_cuadro(struct jrt *rt, int que)
+{
+    jv f = js_get(rt, jobjv(rt->global), Kc(rt, "@@cuadro")); if (!js_is_callable(f)) return;
+    jv v[1] = { jint(que) }; (void)js_call(rt, f, jundef(), v, 1);
+}
 static jv g_cstyle(struct jrt *rt, jv t, jv *args, int argc, int magic) { struct wnode *n = tonode(rt, ARG(0)); return hostobj(rt, DOM(rt)->p_cstyle, HK_CSTYLE, n, 1); }
 static jv g_attrfn(struct jrt *rt, jv t, jv *args, int argc, int magic)
 {
@@ -1288,6 +1328,7 @@ static jv g_csssup(struct jrt *rt, jv t, jv *args, int argc, int magic)
     return jbool(wc_supports(css(rt), a->d, a->len, 0, 0) != 0);
 }
 static void reg_g(struct jrt *rt, const char *name, jnative f, int nargs) { js_def(rt, rt->global, js_intern_c(rt, name), jobjv(js_native(rt, name, f, nargs, 0)), 0); }
+static void reg_g2(struct jrt *rt, const char *name, jnative f, int nargs, int magic) { js_def(rt, rt->global, js_intern_c(rt, name), jobjv(js_native(rt, name, f, nargs, magic)), 0); }
 
 void js_dom_init(struct jrt *rt)
 {
@@ -1371,6 +1412,12 @@ void js_dom_init(struct jrt *rt)
     if (HOST(rt) && HOST(rt)->red) { js_def(rt, rt->global, js_intern_c(rt, "__net"), jobjv(js_native(rt, "__net", g_net, 9, 0)), 0); js_def(rt, rt->global, js_intern_c(rt, "__net2"), jobjv(js_native(rt, "__net2", g_net, 2, 1)), 0); }
     int ok = 0; jv r = js_eval_string(rt, WEB_PRELUDE, (uint32_t)wu_strlen(WEB_PRELUDE), &ok);
     if (ok) r = js_eval_string(rt, WEB_RED, (uint32_t)wu_strlen(WEB_RED), &ok);             /* SOMA_960_FETCH: src/apps/web_js_red.js */
+    if (HOST(rt) && HOST(rt)->caja) {                                                      /* SOMA_962_VISTA: src/apps/web_js_vista.js */
+        reg_g2(rt, "__caja", g_vista, 1, VG_CAJA); reg_g2(rt, "__medios", g_vista, 1, VG_MEDIOS); reg_g2(rt, "__cuadro", g_vista, 1, VG_CUADRO); reg_g2(rt, "__rodo", g_vista, 0, VG_RODO);
+        if (ok) r = js_eval_string(rt, WEB_VISTA, (uint32_t)wu_strlen(WEB_VISTA), &ok);
+        jv f = js_get_c(rt, jobjv(rt->global), "__cuadroEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "@@cuadro"), f, 0);
+        (void)js_delete(rt, rt->global, Kc(rt, "__cuadroEv"));
+    }
     { jv f = js_get_c(rt, jobjv(rt->global), "__netEv"); if (js_is_callable(f)) js_def(rt, rt->global, Kc(rt, "@@net"), f, 0); (void)js_delete(rt, rt->global, Kc(rt, "__netEv")); } web_diag_quieto--;
     /* SOMA 148: capturar callback privado y borrar el gancho global. */
     if (ok) { jv mo = js_get_c(rt, jobjv(rt->global), "__soma148MutationNotify");

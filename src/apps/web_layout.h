@@ -70,6 +70,11 @@ void wl_paint(struct wlay *L, int sx, int sy, int sw, int sh, int scroll_x, int 
 /* busqueda de elemento en coordenadas de pagina */
 struct wnode *wl_hit(struct wlay *L, int px, int py, struct wnode **link, struct wbox **boxout);
 /* rectangulo de pagina de un elemento (primera caja); devuelve 0 si no tiene */
+/* SOMA_962_VISTA: lo que el JavaScript pregunta de una caja, ya con el desplazamiento de la pagina y de las cajas de dentro, y con lo
+ * pegajoso en su sitio. x, y: respecto a la ventana. cw, ch: por dentro del borde; sw, sh: el contenido entero; cx..cy1: lo que se ve de el
+ * tras recortarlo sus antepasados; padre, px, py: offsetParent, offsetLeft y offsetTop. */
+struct wlcaja { int x, y, w, h, bl, bt, br, bb, pl, pt, pr, pb, cw, ch, sw, sh, propia; struct wnode *padre; int px, py; int cx, cy, cx1, cy1; };
+int  wl_caja(struct wlay *L, struct wnode *n, int sx, int sy, struct wlcaja *c);
 int wl_node_rect(struct wlay *L, struct wnode *n, int *x, int *y, int *w, int *h);
 /* SOMA_181: desplaza la caja con overflow bajo (px,py) (coordenadas de pagina); 1 si consumio el gesto */
 int wl_inner_scroll(struct wlay *L, int px, int py, int dy);

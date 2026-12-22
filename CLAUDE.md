@@ -546,6 +546,9 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   comprueba sola (`tests/test_motor_web_959.py [filtro] [--chrome]`). Del 959 en adelante, los parches del navegador tocan
   `web_net.c`, `web_page.c`, `websvc.c`, `web_r3.c/.h` y `web_r3_abi.h` (protegidos) con permiso del autor (22/12/2026); los
   demás protegidos, no.  <!-- SOMA_959_NAVEGADOR_DIAGNOSTICO -->
+- **962** `cuadro()` (web_page.c) es el pulso de la página: lo que deba pasar una vez por cuadro va en `__cuadroEv`
+  (`web_js_vista.js`). Las condiciones de `@media` se evalúan en `web_media.inc`; no volver a los rangos de anchura.  <!--
+  SOMA_962_VISTA -->
 - **960** el JavaScript del navegador que se escribe nuevo va en `src/apps/web_js_*.js` y `python3 tools/js_a_h.py` lo pasa a
   su `.h` (no se edita). Para ver una página de `tests/web` en SOMA: `python3 tests/test_motor_web_959.py --sirve`.  <!--
   SOMA_960_FETCH -->

@@ -3,10 +3,11 @@
 Un documento por parche, de los más nuevos a los más viejos (lo genera `python3 tools/indice_docs.py`). El historial
 resumido está en [CHANGELOG.md](../CHANGELOG.md) y la guía para trabajar en el proyecto en [CLAUDE.md](../CLAUDE.md).
 
-775 documentos.
+776 documentos.
 
 | Parche | Qué trae |
 |---:|---|
+| 962 | [las páginas saben dónde está cada cosa y cuándo te desplazas](PARCHE_962_VISTA.md) |
 | 961 | [las sesiones de las webs caben y la hora es la buena](PARCHE_961_GALLETAS.md) |
 | 960 | [las webs hablan con su servidor como deben](PARCHE_960_FETCH.md) |
 | 959 | [qué le falta a cada web](PARCHE_959_NAVEGADOR_DIAGNOSTICO.md) |

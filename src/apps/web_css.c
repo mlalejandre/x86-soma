@@ -394,9 +394,11 @@ struct wdecl { uint16_t prop, vlen; uint8_t imp; const char *val; const char *na
 #define WC_HB351 1024u
 
 struct wsel;
-struct wrule { struct wsel *sel; struct wdecl *decls; uint16_t nd; uint8_t origin; uint16_t minw, maxw; uint32_t order; struct wrule *bnext; uint32_t khash; };   /* SOMA_351: khash = hash completo de la clave del cubo */
+struct wrule { struct wsel *sel; struct wdecl *decls; uint16_t nd; uint8_t origin; uint16_t mq; uint32_t order; struct wrule *bnext; uint32_t khash; };   /* SOMA_351: khash = hash completo de la clave del cubo */
 
+struct wmq { const char *s; uint32_t n; int padre; uint8_t ok; };   /* SOMA_962: una condicion de @media (web_media.inc) */
 struct wcss {
+    struct wmq *mq; int nmq, capmq;
     struct wdoc *d;
     int root_px;           /* SOMA_346: tamano de letra calculado de <html> (base de rem); 0 = aun no calculado */
     struct wstyle *phst;   /* SOMA_188: estilo temporal de ::placeholder */
@@ -1829,6 +1831,7 @@ void wc_free(struct wcss *c)
     if (c->stab_key) kfree(c->stab_key);
     if (c->rules) kfree(c->rules);
     if (c->match) kfree(c->match);
+    if (c->mq) kfree(c->mq);
     if (c->scratch) kfree(c->scratch);
     if (c->imports) kfree(c->imports);
     kfree(c);
@@ -1875,46 +1878,7 @@ static int parse_decls(struct wcss *c, const char *s, const char *e, struct wdec
     return n;
 }
 
-static void media_eval(struct wcss *c, const char *s, uint32_t n, int *minw, int *maxw, int *ok)
-{
-    /* devuelve el rango de ancho en que la consulta es verdadera */
-    int lo_any = 65535, hi_any = 0, any_ok = 0;
-    const char *p = s, *e = s + n;
-    while (p <= e) {
-        const char *q = p; int d = 0; while (q < e && !(*q == ',' && !d)) { if (*q == '(') d++; else if (*q == ')') d--; q++; }
-        int lo = 0, hi = 65535, good = 1, neg = 0;
-        const char *r = p;
-        while (r < q) {
-            while (r < q && wu_isspace(*r)) r++;
-            if (r >= q) break;
-            if (*r == '(') {
-                const char *f = r + 1, *fe = f; int dd = 1; while (fe < q && dd) { if (*fe == '(') dd++; else if (*fe == ')') dd--; if (dd) fe++; }
-                char b[64]; uint32_t fl = (uint32_t)(fe - f); if (fl >= sizeof(b)) fl = sizeof(b) - 1; memcpy(b, f, fl); b[fl] = 0;
-                for (char *t = b; *t; t++) *t = (char)wu_lower(*t);
-                const char *colon = b; while (*colon && *colon != ':') colon++;
-                if (wu_startsi(b, "min-width") && *colon) { int v = wc_parse_length_px(colon + 1, 0); if (v > lo) lo = v; }
-                else if (wu_startsi(b, "max-width") && *colon) { int v = wc_parse_length_px(colon + 1, 0); if (v < hi) hi = v; }
-                else if (wu_startsi(b, "width") && !*colon) { const char *o = b + 5; while (wu_isspace(*o)) o++; int ge = (o[0] == '>'), le = (o[0] == '<'); if (ge || le) { o++; int eq = (*o == '='); if (eq) o++; int v = wc_parse_length_px(o, 0); if (ge) lo = v + (eq ? 0 : 1); else hi = v - (eq ? 0 : 1); } }
-                else if (wu_find(b, "prefers-color-scheme") && wu_find(b, "dark")) good = 0;
-                else if (wu_find(b, "prefers-reduced-motion") && wu_find(b, "reduce")) good = 0;
-                else if (wu_find(b, "resolution") || wu_find(b, "pixel-ratio")) { if (wu_find(b, "min-") && !wu_find(b, "1")) good = 0; if (wu_find(b, "min-") && (wu_find(b, "1.5") || wu_find(b, "2") || wu_find(b, "192"))) good = 0; }
-                else if (wu_find(b, "hover") && wu_find(b, "none")) good = 0;
-                else if (wu_find(b, "pointer") && wu_find(b, "coarse")) good = 0;
-                else if (wu_find(b, "orientation") && wu_find(b, "portrait") && c->vw > c->vh) good = 0;
-                else if (wu_find(b, "min-aspect") || wu_find(b, "forced-colors") || wu_find(b, "prefers-contrast")) good = 0;
-                r = fe < q ? fe + 1 : q; continue;
-            }
-            const char *w = r; while (r < q && !wu_isspace(*r) && *r != '(') r++;
-            uint32_t wl = (uint32_t)(r - w);
-            if (wl == 3 && wu_strnieq(w, "not", 3)) neg = 1;
-            else if ((wl == 5 && wu_strnieq(w, "print", 5)) || (wl == 6 && wu_strnieq(w, "speech", 6))) good = 0;
-        }
-        if (neg) { if (lo == 0 && hi == 65535) good = !good; else good = 0; lo = 0; hi = 65535; }
-        if (good) { any_ok = 1; if (lo < lo_any) lo_any = lo; if (hi > hi_any) hi_any = hi; }
-        p = q + 1;
-    }
-    *ok = any_ok; *minw = any_ok ? lo_any : 0; *maxw = any_ok ? hi_any : 0;
-}
+#include "web_media.inc"   /* SOMA_962_VISTA */
 
 static void add_import(struct wcss *c, const char *u, uint32_t n)
 {
@@ -2102,7 +2066,7 @@ int wc_supports(struct wcss *c, const char *a, uint32_t an, const char *b, uint3
 }
 
 /* ---------------------------------------------------------------- SOMA_530_CSS: CSS anidado */
-static void parse_rules(struct wcss *c, const char *s, const char *e, int origin, int minw, int maxw, int depth);
+static void parse_rules(struct wcss *c, const char *s, const char *e, int origin, int mq, int depth);
 /* hay un bloque { } dentro (a profundidad 0, fuera de cadenas) */
 static int tiene_bloque(const char *p, const char *e)
 {
@@ -2152,7 +2116,7 @@ static void combina(struct wcss *c, struct nbuf *o, const char *ps, const char *
     }
 }
 /* regla con reglas dentro: las declaraciones propias van como una regla normal, y cada regla de dentro con su selector combinado */
-static void regla_anidada(struct wcss *c, const char *ss, const char *se, const char *bs, const char *be, int origin, int minw, int maxw, int depth)
+static void regla_anidada(struct wcss *c, const char *ss, const char *se, const char *bs, const char *be, int origin, int mq, int depth)
 {
     if (depth > 8) return;
     while (ss < se && wu_isspace(*ss)) ss++;
@@ -2176,7 +2140,7 @@ static void regla_anidada(struct wcss *c, const char *ss, const char *se, const 
             p = he < be ? he + 1 : be;
         } else { nb_pon(c, &decl, ini, (uint32_t)(p - ini)); nb_pon(c, &decl, ";", 1); if (p < be) p++; }
     }
-    if (decl.n > decl0 && !decl.err) { nb_pon(c, &decl, "}", 1); if (!decl.err) parse_rules(c, decl.p, decl.p + decl.n, origin, minw, maxw, depth + 1); }
+    if (decl.n > decl0 && !decl.err) { nb_pon(c, &decl, "}", 1); if (!decl.err) parse_rules(c, decl.p, decl.p + decl.n, origin, mq, depth + 1); }
     for (int i = 0; i < nh; i++) {
         struct nbuf o = { 0 };
         if (hijos[i].at) {                              /* @media (...) { decl } dentro: el mismo selector, con esa condicion */
@@ -2185,19 +2149,18 @@ static void regla_anidada(struct wcss *c, const char *ss, const char *se, const 
             nb_pon(c, &o, ss, (uint32_t)(se - ss)); nb_pon(c, &o, "{", 1); nb_pon(c, &o, hijos[i].bs, (uint32_t)(hijos[i].be - hijos[i].bs)); nb_pon(c, &o, "}", 1);
             if (o.err) continue;
             if (nl == 5 && wu_strnieq(ns, "media", 5)) {
-                int mn, mx, ok; media_eval(c, q, (uint32_t)(hijos[i].se - q), &mn, &mx, &ok);
-                if (ok) parse_rules(c, o.p, o.p + o.n, origin, mn > minw ? mn : minw, (mx && (!maxw || mx < maxw)) ? mx : maxw, depth + 1);
-            } else if (nl == 8 && wu_strnieq(ns, "supports", 8)) { if (sup_cond(c, q, hijos[i].se, 0)) parse_rules(c, o.p, o.p + o.n, origin, minw, maxw, depth + 1); }
-            else if (nl == 5 && wu_strnieq(ns, "layer", 5)) parse_rules(c, o.p, o.p + o.n, origin, minw, maxw, depth + 1);
+                parse_rules(c, o.p, o.p + o.n, origin, mq_pon(c, q, (uint32_t)(hijos[i].se - q), mq), depth + 1);
+            } else if (nl == 8 && wu_strnieq(ns, "supports", 8)) { if (sup_cond(c, q, hijos[i].se, 0)) parse_rules(c, o.p, o.p + o.n, origin, mq, depth + 1); }
+            else if (nl == 5 && wu_strnieq(ns, "layer", 5)) parse_rules(c, o.p, o.p + o.n, origin, mq, depth + 1);
             continue;
         }
         combina(c, &o, ss, se, hijos[i].ss, hijos[i].se);
         nb_pon(c, &o, "{", 1); nb_pon(c, &o, hijos[i].bs, (uint32_t)(hijos[i].be - hijos[i].bs)); nb_pon(c, &o, "}", 1);
-        if (!o.err) parse_rules(c, o.p, o.p + o.n, origin, minw, maxw, depth + 1);
+        if (!o.err) parse_rules(c, o.p, o.p + o.n, origin, mq, depth + 1);
     }
 }
 
-static void parse_rules(struct wcss *c, const char *s, const char *e, int origin, int minw, int maxw, int depth)
+static void parse_rules(struct wcss *c, const char *s, const char *e, int origin, int mq, int depth)
 {
     const char *p = s;
     while (p < e) {
@@ -2229,8 +2192,8 @@ static void parse_rules(struct wcss *c, const char *s, const char *e, int origin
                     if (wu_startsi(u, "url(")) { u += 4; while (wu_isspace(*u)) u++; char q = (*u == '"' || *u == '\'') ? *u++ : 0; us = u; while (u < pre_e && (q ? *u != q : (*u != ')' && !wu_isspace(*u)))) u++; ul = (uint32_t)(u - us); while (u < pre_e && *u != ')') u++; if (u < pre_e) u++; }
                     else if (*u == '"' || *u == '\'') { char q = *u++; us = u; while (u < pre_e && *u != q) u++; ul = (uint32_t)(u - us); if (u < pre_e) u++; }
                     else continue;
-                    int ok = 1, mn = 0, mx = 0; while (u < pre_e && wu_isspace(*u)) u++;
-                    if (u < pre_e) media_eval(c, u, (uint32_t)(pre_e - u), &mn, &mx, &ok);
+                    int ok = 1; while (u < pre_e && wu_isspace(*u)) u++;
+                    if (u < pre_e) ok = wc_media(u, (uint32_t)(pre_e - u), c->vw, c->vh);
                     if (ok && ul) add_import(c, us, ul);
                 }
                 continue;
@@ -2239,14 +2202,13 @@ static void parse_rules(struct wcss *c, const char *s, const char *e, int origin
             p = be < e ? be + 1 : e;
             if (depth > 4) continue;
             if (nl == 5 && wu_strnieq(ns, "media", 5)) {
-                int mn, mx, ok; media_eval(c, pre, (uint32_t)(pre_e - pre), &mn, &mx, &ok);
-                if (ok) parse_rules(c, bs, be, origin, mn > minw ? mn : minw, (mx && (!maxw || mx < maxw)) ? mx : maxw, depth + 1);
+                parse_rules(c, bs, be, origin, mq_pon(c, pre, (uint32_t)(pre_e - pre), mq), depth + 1);
             } else if (nl == 9 && wu_strnieq(ns, "font-face", 9)) {   /* SOMA_348_FUENTES_WEB */
                 parse_font_face(c, bs, be);
             } else if (nl == 8 && wu_strnieq(ns, "supports", 8)) {     /* SOMA_530_CSS: antes se aplicaba siempre (tambien el camino de emergencia) */
-                if (g_wl181_off || sup_cond(c, pre, pre_e, 0)) parse_rules(c, bs, be, origin, minw, maxw, depth + 1);
+                if (g_wl181_off || sup_cond(c, pre, pre_e, 0)) parse_rules(c, bs, be, origin, mq, depth + 1);
             } else if ((nl == 5 && wu_strnieq(ns, "layer", 5)) || (nl == 8 && wu_strnieq(ns, "document", 8))) {
-                parse_rules(c, bs, be, origin, minw, maxw, depth + 1);
+                parse_rules(c, bs, be, origin, mq, depth + 1);
             }
             continue;
         }
@@ -2255,7 +2217,7 @@ static void parse_rules(struct wcss *c, const char *s, const char *e, int origin
         if (p >= e) break;
         const char *se = p; const char *bs = p + 1, *be = skip_to_block_end(bs, e);
         p = be < e ? be + 1 : e;
-        if (!g_wl181_off && tiene_bloque(bs, be)) { regla_anidada(c, ss, se, bs, be, origin, minw, maxw, depth); continue; }   /* SOMA_530_CSS */
+        if (!g_wl181_off && tiene_bloque(bs, be)) { regla_anidada(c, ss, se, bs, be, origin, mq, depth); continue; }   /* SOMA_530_CSS */
         /* declaraciones */
         int maxd = 1; for (const char *t = bs; t < be; t++) if (*t == ';') maxd++;
         struct wdecl *dl = (struct wdecl *)wa_alloc(&c->d->ar, (uint32_t)maxd * (uint32_t)sizeof(struct wdecl));
@@ -2273,7 +2235,7 @@ static void parse_rules(struct wcss *c, const char *s, const char *e, int origin
                 struct wrule *ru = (struct wrule *)wa_zalloc(&c->d->ar, sizeof(*ru));
                 if (!ru) return;
                 ru->sel = sel; ru->decls = dl; ru->nd = (uint16_t)nd; ru->origin = (uint8_t)origin;
-                ru->minw = (uint16_t)minw; ru->maxw = (uint16_t)(maxw ? maxw : 65535); ru->order = ++c->order;
+                ru->mq = (uint16_t)mq; ru->order = ++c->order;
                 add_rule_ptr(c, ru);
             }
             q = r + 1;
@@ -2297,7 +2259,7 @@ static void add_sheet(struct wcss *c, const char *css, uint32_t len, int origin)
         cp[o++] = css[i];
     }
     cp[o] = 0;
-    parse_rules(c, cp, cp + o, origin, 0, 0, 0);
+    parse_rules(c, cp, cp + o, origin, 0, 0);
 }
 
 /* ============================ calculo de estilos ============================ */
@@ -2801,7 +2763,7 @@ static void compute_node(struct wcss *c, struct wnode *n, const struct wstyle *p
         uint32_t key = li < nl ? lkey[li] : ckey[li - nl];
         for (; r; r = r->bnext) {
             if (key && r->khash != key) continue;
-            if (c->vw < r->minw || c->vw > r->maxw) continue;
+            if (r->mq && !c->mq[r->mq].ok) continue;
             if (c->abl && !anc_may351(c, r->sel)) continue;
             if (!match_from(r->sel, 0, n)) continue;
             if (r->sel->pe) { if (r->sel->pe & 4) st->clearfix = 1; int pk = (r->sel->pe & 3) - 1; if (pk >= 0 && pk < 3 && npm[pk] < 24) pm[pk][npm[pk]++] = r; continue; }   /* SOMA_188 */
@@ -2873,10 +2835,11 @@ static const struct wnode *slot_for(const struct wnode *h, const struct wnode *n
     }
     return 0;
 }
+void wc_vista(struct wcss *c, int vw, int vh) { if (c) { c->vw = vw; c->vh = vh; } }
 void wc_compute(struct wcss *c, int vw, int vh)
 {
     if (!c) return;
-    c->vw = vw; c->vh = vh;
+    c->vw = vw; c->vh = vh; mq_repasa(c);
     c->root_px = 0;   /* SOMA_346: se fija al calcular <html> */
     vcache_clear152(); cbloom_new_gen152();
     build_index(c);

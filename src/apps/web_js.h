@@ -8,6 +8,7 @@ struct wjs;
 
 /* Servicios que aporta el navegador al motor */
 /* modo: 0 cors, 1 no-cors, 2 same-origin. cred: 0 omit, 1 same-origin, 2 include. redir: 0 follow, 1 error, 2 manual. simple: sin consulta previa */
+struct wlcaja;
 struct wjs_red { const char *url, *metodo, *cuerpo, *cab, *tipo; uint32_t cuerpo_n; int modo, cred, redir, simple; };
 struct wjs_host {
     void *ud;
@@ -38,9 +39,16 @@ struct wjs_host {
     int  (*img_info)(void *ud, struct wnode *img, int *w, int *h);
     /* SOMA_960_FETCH: peticiones sin esperar. op 0: pide (url, metodo, cuerpo, cabeceras "n: v\r\n", tipo) y devuelve su numero (>0) o -1;
      * 1: cancela la `id`; 2: espera a que acabe (XMLHttpRequest sincrono). Lo que llega entra por wjs_red_ev. */
+    /* SOMA_962_VISTA: caja: medidas de un elemento (web_layout.h); 0 = no se pinta. cuadro: que: 1 quiero un cuadro (requestAnimationFrame),
+     * 2 avisame si cambia la maquetacion, 3 ya no hace falta. medios: 1 si se cumple la consulta de medios */
+    int  (*caja)(void *ud, struct wnode *n, struct wlcaja *c);
+    void (*cuadro)(void *ud, int que);
+    int  (*medios)(void *ud, const char *q);
     int  (*red)(void *ud, int op, int id, const struct wjs_red *q);
 };
 void wjs_zona_pon(int i, int manual);   /* SOMA_961: zona horaria (indice de zona.h o ZONA_MANUAL con sus minutos) */
+/* un cuadro: que = 1 la pagina se ha desplazado, 2 cambio la ventana, 4 cambio la maquetacion, 8 se ha desplazado algo de dentro */
+void wjs_cuadro(struct wjs *js, int que);
 int wjs_red_ev(struct wjs *js, int id, int clase, int num, const char *a, uint32_t an, const char *b);
 
 struct wjs *wjs_new(struct wdoc *doc, const struct wjs_host *host);

@@ -3208,7 +3208,7 @@ int wl_inner_scroll(struct wlay *L, int px, int py, int dy)
         int m = box_scroll_max(b);
         if (m > 0 && b->st->overflow_y == 2 && b->node) {
             int cur = box_scroll(b), nv = cur + dy; if (nv < 0) nv = 0; if (nv > m) nv = m;
-            if (nv != cur) { b->node->scy = nv; L->inner_gen++; return 1; }
+            if (nv != cur) { b->node->scy = nv; L->inner_gen++; wd_rodo(L->d, b->node); return 1; }
         }
         b = (b->flags & BF_ABS) && b->abs_cb ? b->abs_cb : b->parent;
     }
@@ -3708,4 +3708,60 @@ static void bus_pinta(struct wpt *P, const struct wbox *b, const struct wfrag *f
         int x0 = lo ? textw(f->st, f->txt, lo) : 0, x1 = hi >= f->len ? f->w : textw(f->st, f->txt, hi);
         if (x1 > x0) fillr(P, x + x0, by - f->asc, x1 - x0, f->asc + f->dsc, i == g_bus_cur ? 0xFFFF9632u : 0xFFFFE066u);
     }
+}
+
+/* SOMA_962_VISTA. Donde esta el borde de b, en coordenadas de pagina (o de ventana si algo de arriba es fijo: *fijo) */
+static void caja_pos(struct wlay *L, struct wbox *b, int sy, int *x, int *y, int *fijo, int prof)
+{
+    if (!b || b == L->root || prof > 600) { *x = b ? b->x : 0; *y = b ? b->y : 0; return; }
+    if (b->flags & BF_FIXED) { *x = b->x + b->rdx; *y = b->y + b->rdy; *fijo = 1; return; }
+    struct wbox *p = (b->flags & BF_ABS) ? (b->abs_cb ? b->abs_cb : L->root) : b->parent;
+    if (!p) { *x = b->x; *y = b->y; return; }
+    caja_pos(L, p, sy, x, y, fijo, prof + 1);
+    *x += b->x + b->rdx; *y += b->y + b->rdy - (p == L->root ? 0 : box_scroll(p));
+    if (b->st && b->st->position == P_STICKY && !(b->flags & BF_ANON)) {
+        struct wbox *s = p; int vy = *fijo ? 0 : sy; while (s && s != L->root && !box_scroll_max(s)) s = (s->flags & BF_ABS) ? s->abs_cb : s->parent;
+        if (s && s != L->root) { int ax, ay, f2 = 0; caja_pos(L, s, sy, &ax, &ay, &f2, prof + 1); vy = ay + s->bt; }
+        *y += sticky_dy(L, b, *y, vy);
+    }
+}
+int wl_caja(struct wlay *L, struct wnode *n, int sx, int sy, struct wlcaja *c)
+{
+    memset(c, 0, sizeof *c);
+    int x, y, w, h; if (!wl_node_rect(L, n, &x, &y, &w, &h)) return 0;
+    struct wnode *e = n; while (e && !e->box) e = e->parent;
+    if (!e || (n->st && n->st->display == D_NONE)) return 0;
+    struct wbox *b = e->box; int bx, by, fijo = 0; caja_pos(L, b, sy, &bx, &by, &fijo, 0);
+    /* wl_node_rect no cuenta desplazamientos: la diferencia entre su origen y el de aqui vale para lo que haya dentro */
+    int ox, oy, ow, oh; (void)wl_node_rect(L, e, &ox, &oy, &ow, &oh); int dy = by - oy, dx = bx - ox;
+    if (e != n) dy -= box_scroll(b);
+    c->x = x + dx - (fijo ? 0 : sx); c->y = y + dy - (fijo ? 0 : sy); c->w = w; c->h = h; c->propia = e == n;
+    if (e == n) {
+        c->bl = b->bl; c->bt = b->bt; c->br = b->br; c->bb = b->bb; c->pl = b->pl; c->pt = b->pt; c->pr = b->pr; c->pb = b->pb;
+        c->cw = w - b->bl - b->br; c->ch = h - b->bt - b->bb; if (c->cw < 0) c->cw = 0; if (c->ch < 0) c->ch = 0;
+        int nat = b->sch + b->pt + b->pb; c->sw = c->cw; c->sh = nat > c->ch && b->sch > b->cont_h ? nat : c->ch;
+    }
+    /* lo que se ve de el: se recorta con cada antepasado que esconde o desplaza lo que sobra */
+    c->cx = c->x; c->cy = c->y; c->cx1 = c->x + w; c->cy1 = c->y + h;
+    struct wbox *q = b; int g = 0;
+    while (q && q != L->root && g++ < 600) {
+        if (q->flags & BF_FIXED) break;
+        q = (q->flags & BF_ABS) ? q->abs_cb : q->parent;
+        if (!q || q == L->root || !q->st || (q->flags & BF_ANON) || (!q->st->overflow_x && !q->st->overflow_y)) continue;
+        if (q->node && (q->node->tag == WT_HTML || q->node->tag == WT_BODY)) continue;
+        int qx, qy, f2 = 0; caja_pos(L, q, sy, &qx, &qy, &f2, 0); if (!f2) { qx -= sx; qy -= sy; }
+        if (q->st->overflow_x) { if (c->cx < qx + q->bl) c->cx = qx + q->bl; if (c->cx1 > qx + q->w - q->br) c->cx1 = qx + q->w - q->br; }
+        if (q->st->overflow_y) { if (c->cy < qy + q->bt) c->cy = qy + q->bt; if (c->cy1 > qy + q->h - q->bb) c->cy1 = qy + q->h - q->bb; }
+    }
+    /* offsetParent: el antepasado posicionado mas cercano (o td, th, table), y si no, body */
+    if (!(b->flags & BF_FIXED)) for (struct wnode *a = n->parent; a && a->type == WN_ELEM; a = a->parent) {
+        if (a->tag == WT_BODY || (a->st && a->st->position != P_STATIC) || ((!n->st || n->st->position == P_STATIC) && (a->tag == WT_TD || a->tag == WT_TH || a->tag == WT_TABLE))) {
+            c->padre = a; int ax = 0, ay = 0, f2 = 0; if (a->box) caja_pos(L, a->box, sy, &ax, &ay, &f2, 0);
+            if (a->tag == WT_BODY && (!a->st || a->st->position == P_STATIC)) { ax = ay = 0; f2 = 0; }
+            else if (a->box) { ax += a->box->bl; ay += a->box->bt - box_scroll(a->box); }
+            if (!f2) { ax -= sx; ay -= sy; }
+            c->px = c->x - ax; c->py = c->y - ay; return 1;
+        }
+    }
+    c->px = c->x + (fijo ? 0 : sx); c->py = c->y + (fijo ? 0 : sy); return 1;
 }

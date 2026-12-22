@@ -67,6 +67,7 @@ struct wpage {
     /* SOMA_188: cola de transitionend/animationstart/animationend (no se anima; se avisa a su tiempo) */
     struct { struct wnode *n; uint64_t at; const char *name; uint16_t ms; uint8_t kind; } aq188[48];
     int naq188;
+    int cd_pedido, cd_mira, cd_sx, cd_sy; uint32_t cd_gen; uint64_t cd_t;   /* SOMA_962_VISTA: ver cuadro() */
     struct wnode *fdrag;                          /* SOMA_819_CAMPOS: campo de texto en el que se esta arrastrando para seleccionar */
     struct wnode *pide_archivo; uint32_t pide_seq; char pide_acepta[96]; int pide_multi;   /* SOMA_823_SUBIR: un <input type=file> pide archivo */
     uint32_t cl_seq; char cl_origen[128], cl_usuario[128], cl_clave[128];   /* SOMA_824_CLAVES: una contrasena enviada (se ofrece guardarla) */

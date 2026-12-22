@@ -87,7 +87,9 @@ struct wdoc {
     struct wnode *sel_an, *sel_bn, *sel_sn, *sel_en;
     uint32_t sel_ao, sel_bo, sel_so, sel_eo;
     int sel_on, sel_gran; uint32_t sel_gen;
+    struct wnode *rodo[16]; int nrodo;   /* SOMA_962_VISTA: cajas que se han desplazado y a las que hay que avisar con "scroll" */
 };
+static inline void wd_rodo(struct wdoc *d, struct wnode *n) { if (!d) return; for (int i = 0; i < d->nrodo; i++) if (d->rodo[i] == n) return; if (d->nrodo < 16) d->rodo[d->nrodo++] = n; }
 
 /* creacion / DOM */
 struct wdoc *wd_new(void);

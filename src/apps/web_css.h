@@ -116,6 +116,9 @@ void wc_add_sheet(struct wcss *c, const char *css, uint32_t len, int origin);
 /* @import pendientes: devuelve la siguiente URL pendiente o NULL */
 const char *wc_next_import(struct wcss *c);
 /* calcula el estilo de todo el arbol para un viewport */
+int  wc_media(const char *q, uint32_t n, int vw, int vh);        /* SOMA_962_VISTA: 1 si la consulta de medios se cumple */
+void wc_vista(struct wcss *c, int vw, int vh);                 /* tamano de la ventana antes de leer hojas (los @import con condicion) */
+extern int g_wc_oscuro, g_wc_quieto;                            /* prefers-color-scheme: dark y prefers-reduced-motion: reduce */
 void wc_compute(struct wcss *c, int vw, int vh);
 int wc_custom_prop(const struct wstyle *st, const char *name, char *out, uint32_t max);   /* SOMA_188 */
 /* devuelve la primera coincidencia / llena un array. */

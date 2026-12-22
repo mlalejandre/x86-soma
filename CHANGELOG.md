@@ -5,7 +5,17 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_961_GALLETAS -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_962_VISTA -->
+### Las páginas saben dónde está cada cosa y cuándo te desplazas (962)
+- **Páginas que cargan al bajar, cabeceras que se encogen, imágenes que aparecen**: al desplazarte no se avisaba a la página, y a los observadores se les decía siempre "se ve". Ahora funcionan.
+- **Menús y globos en su sitio**: las medidas que pide la página eran aproximadas (el borde no contaba, lo fijo se movía, lo de dentro de una caja desplazada estaba mal colocado). Ahora son las de Chrome.
+- **Animaciones hechas con JavaScript**: la hora que recibían no era la misma que la del reloj de la página y muchas saltaban al final. Van a 60 cuadros por segundo si el equipo puede (antes, 30).
+- Desplazamiento suave (`behavior: smooth`) e ir a un elemento concreto dentro de una caja.
+- El diseño según el tamaño de la ventana: alturas, proporción, `or`, `not` y rangos, también al cambiar el tamaño.
+- Prueba: `tests/web/962_vista.html` (que también pasa Chrome).
+- Detalle: `docs/PARCHE_962_VISTA.md`.
+
+<!-- SOMA_961_GALLETAS -->
 ### Las sesiones de las webs caben y la hora es la buena (961)
 - **Entrar en una web y seguir dentro**: el navegador cortaba las cookies a 255 letras y enviaba como mucho 900 en total. La sesión de Claude, ChatGPT, Google o Microsoft ocupa varios miles, así que se perdía. Ahora cabe.
 - Las cookies caducan cuando toca y respetan las reglas de seguridad de hoy (`SameSite`, `__Host-`, `__Secure-`, dominios como `github.io`).

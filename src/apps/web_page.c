@@ -2285,6 +2285,9 @@ static void host_layout_rect(void *ud, struct wnode *n, int *x, int *y, int *w, 
     struct wpage *p = (struct wpage *)ud; *x = *y = *w = *h = 0; ensure_layout(p);
     if (p->lay) wl_node_rect(p->lay, n, x, y, w, h);
 }
+static int host_caja(void *ud, struct wnode *n, struct wlcaja *c) { struct wpage *p = (struct wpage *)ud; ensure_layout(p); return p->lay ? wl_caja(p->lay, n, p->sx, p->sy, c) : 0; }   /* SOMA_962_VISTA */
+static void host_cuadro(void *ud, int que) { struct wpage *p = (struct wpage *)ud; if (que == 1) p->cd_pedido = 1; else p->cd_mira = que == 2; }
+static int host_medios(void *ud, const char *q) { struct wpage *p = (struct wpage *)ud; return wc_media(q, wu_strlen(q), p->vw, p->vh); }
 static void host_viewport(void *ud, int *w, int *h, int *sx, int *sy) { struct wpage *p = (struct wpage *)ud; *w = p->vw; *h = p->vh; *sx = p->sx; *sy = p->sy; }
 /* SOMA_346_NAVEGADOR_RENDER: load/error de las imagenes. Antes no se disparaban nunca: ni en las de la pagina (las webs que las tienen
  * transparentes hasta su onload, o que las marcan "cargada" ahi, no las mostraban) ni en las de new Image() (deteccion de WebP de EWWW
@@ -2352,7 +2355,8 @@ static int img_events(struct wpage *p, uint64_t now)
     }
     return fired;
 }
-static void host_scroll_to(void *ud, int x, int y) { struct wpage *p = (struct wpage *)ud; p->sx = x < 0 ? 0 : x; p->sy = y < 0 ? 0 : y; }
+static void host_scroll_to(void *ud, int x, int y) { struct wpage *p = (struct wpage *)ud; p->sx = x < 0 ? 0 : x; p->sy = y < 0 ? 0 : y; ensure_layout(p);
+    if (p->lay) { int m = p->lay->doc_h - p->vh, mx = p->lay->doc_w - p->vw; if (m < 0) m = 0; if (mx < 0) mx = 0; if (p->sy > m) p->sy = m; if (p->sx > mx) p->sx = mx; } }   /* SOMA_962: no mas alla del final */
 
 static void host_init(struct wpage *p)
 {
@@ -2361,7 +2365,7 @@ static void host_init(struct wpage *p)
     h->focus = host_focus; h->load_script = host_load_script; h->history = host_history; h->alert = host_alert; h->get_cookie = host_get_cookie; h->set_cookie = host_set_cookie;
     h->storage = host_storage; h->layout_rect = host_layout_rect; h->viewport = host_viewport; h->scroll_to = host_scroll_to; h->computed = host_computed;
     h->img_src = host_img_src; h->img_info = host_img_info;   /* SOMA_346 */
-    h->url = p->url; h->ua = WP_UA; h->red = host_red;
+    h->url = p->url; h->ua = WP_UA; h->red = host_red; h->caja = host_caja; h->cuadro = host_cuadro; h->medios = host_medios;
 }
 
 /* ------------------------------------------------------------ documento */
@@ -2375,6 +2379,7 @@ static void reset_doc(struct wpage *p)
     if (p->doc) { sub_olvida(p->doc); wd_free(p->doc); p->doc = 0; }   /* SOMA_823_SUBIR: los archivos elegidos eran de ese documento */
     img_free_all(p); p->img_ok = p->img_fail = p->img_logged = 0; p->img_why[0] = 0;
     p->focus = p->hover = 0; p->dd_sel = 0; p->focus_orig = 0; p->hover_rules = 0; p->styles_pending = 0; p->need_style = 0; p->caret_on = 0; p->nav_at = 0; p->forced = 0; p->naq188 = 0;
+    p->cd_pedido = p->cd_mira = 0; p->cd_sx = p->cd_sy = 0;               /* SOMA_962_VISTA */
     p->script_phase = 0; p->script_guard = 0; p->img_relayout_due = 0;   /* SOMA_152B */
     p->defer_ph347 = 0;                                                 /* SOMA_347_NAVEGADOR_DEFER */
     p->njsimg = 0; p->img_ev_done = 0; p->img_ev_gen = 0; p->img_ev_t = 0;   /* SOMA_346 */
@@ -2407,6 +2412,7 @@ static int build_document(struct wpage *p, const char *html, uint32_t len, const
         if (n->type == WN_ELEM && n->tag == WT_BASE && wd_attr(n, "href")) { char b[WN_URL_MAX]; if (wn_url_resolve(url, wd_attr(n, "href"), b, sizeof b) == 0) wu_copy(p->doc->base, b, sizeof p->doc->base); break; }
     }
     p->css = wc_new(p->doc); if (!p->css) return -1;
+    wc_vista(p->css, p->vw, p->vh);                                     /* SOMA_962_VISTA */
     wc_add_sheet(p->css, web_ua_css, (uint32_t)(sizeof web_ua_css - 1), 0);
     (void)wf182_off();
     if (lay181_off()) wc_add_sheet(p->css, web_ua_css_legacy, (uint32_t)(sizeof web_ua_css_legacy - 1), 0);   /* SOMA_181 */
@@ -3436,6 +3442,22 @@ void wp_find_scroll(struct wpage *p, const char *text)
 }
 
 /* ------------------------------------------------------------ latido */
+/* SOMA_962_VISTA: un cuadro de la pagina (60 por segundo como mucho, y solo si hace falta): avisa del desplazamiento y del cambio de
+ * tamano, ejecuta los requestAnimationFrame y mira los observadores. En ms, cuando volver; -1 si no hay nada. */
+static int cuadro(struct wpage *p, uint64_t now)
+{
+    int que = 0;
+    if (p->sx != p->cd_sx || p->sy != p->cd_sy) que |= 1;
+    if (p->resized) que |= 2;
+    if (p->cd_mira && p->gen != p->cd_gen) que |= 4;
+    if (p->doc->nrodo) que |= 8;
+    if (!que && !p->cd_pedido) return -1;
+    if (now - p->cd_t < 16) return (int)(16 - (now - p->cd_t));
+    p->cd_t = now; p->cd_sx = p->sx; p->cd_sy = p->sy; p->cd_gen = p->gen; p->cd_pedido = 0; p->resized = 0; p->forced = 0;
+    wjs_cuadro(p->js, que);
+    if (!p->dead && !p->nav_pending && p->doc && p->need_style && p->layout_dur < 8) { uint64_t t0 = now_ms(); relayout(p, 0); p->layout_dur = (uint32_t)(now_ms() - t0); }   /* lo que cambio el cuadro se ve en este cuadro */
+    return p->cd_pedido ? 16 : 1;
+}
 int wp_tick(struct wpage *p, uint64_t now)
 {
     int next = 120;
@@ -3479,12 +3501,12 @@ int wp_tick(struct wpage *p, uint64_t now)
         if (p->nav_pending) { flush_nav(p); return 1; }
     }
     if (!scripting && p->doc && p->styles_pending) { p->styles_pending = 0; relayout(p, 1); }
-    if (!scripting && p->doc && p->resized && p->js) { p->resized = 0; wjs_dispatch(p->js, 0, "resize", 0, 0, 0, 0, 0); }
-    uint32_t gap = 33; if (p->layout_dur * 3 > gap) gap = p->layout_dur * 3;
+    if (!scripting && p->doc && p->js && !p->in_script) { int t = cuadro(p, now); if (t >= 0 && t < next) next = t; if (p->dead) return 1; if (p->nav_pending) { flush_nav(p); return 1; } }   /* SOMA_962_VISTA (el "resize" sale de ahi) */
+    uint32_t gap = 16; if (p->layout_dur * 3 > gap) gap = p->layout_dur * 3;
     if (scripting) { }                                            /* SOMA_152B: se maqueta al acabar los scripts */
     else if (p->doc && p->need_style && now - p->last_layout_ms >= gap) {
         uint64_t t0 = now_ms(); relayout(p, 0); p->layout_dur = (uint32_t)(now_ms() - t0);
-    } else if (p->need_style) next = 10;
+    } else if (p->need_style) { int f = (int)(gap - (uint32_t)(now - p->last_layout_ms)); if (f < 1) f = 1; if (f > 10) f = 10; if (f < next) next = f; }
 #if SOMA_WEB_ASYNC_IMAGES
     /* Una respuesta antigua puede terminar cuando la pagina nueva no tiene imagenes. */
     if (__atomic_load_n(&soma151_io.state, __ATOMIC_ACQUIRE) == SOMA151_READY &&
