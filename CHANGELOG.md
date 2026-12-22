@@ -5,7 +5,15 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_957_MAC_947 -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_958_CI_MAKE -->
+### La CI de GitHub compilaba el núcleo en mitad de las pruebas (958)
+- En GitHub, «Pruebas en host (ubuntu)» fallaba con `grub-mkrescue: error: xorriso not found`: una de las pruebas rápidas era un `make` sin
+  objetivo, que compilaba el núcleo entero e intentaba hacer la ISO. Era `fuzz-archivos`, mal leído; ahora se pasa de verdad.
+- En el Mac de GitHub, `make ci-rapido` paraba en el primer segundo («Apple clang no puede generar el núcleo») sin pasar ninguna prueba.
+- Prueba: `test_ci_rapida_939`.
+- Detalle: `docs/PARCHE_958_CI_MAKE.md`.
+
+<!-- SOMA_957_MAC_947 -->
 ### La prueba del 947 no compilaba en el Mac (957)
 - `test_ventana_recortada_947` no compilaba en el Mac y `publicar.py` no dejaba subir nada. En ARM se omite, como las otras pruebas atadas a x86.
 - Detalle: `docs/PARCHE_957_MAC_947.md`.

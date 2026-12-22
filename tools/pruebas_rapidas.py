@@ -24,6 +24,16 @@ REF = re.compile(r'build/tests/([A-Za-z0-9_.\-]+)')
 VARS = []                                           # SOMA_377_GITHUB: variables de make (STRICT=1, HOST_CC=clang...)
 
 
+def orden_make(l):
+    """SOMA_958_CI_MAKE: la linea `true [opciones] objetivo [VAR=valor...]` de la receta (MAKE=true), como orden de make con las variables
+    pedidas. Antes se cogia la primera palabra como objetivo y se tiraba lo demas: de `$(MAKE) --no-print-directory fuzz-archivos FUZZ_...`
+    quedaba `make --no-print-directory`, sin objetivo: compilaba el nucleo y la ISO en mitad de las pruebas (y no pasaba el fuzz)."""
+    resto = l.split('#')[0].split()[1:]
+    if not any(not p.startswith('-') and '=' not in p for p in resto):
+        print('pruebas_rapidas: un $(MAKE) sin objetivo en la receta de make test: ' + l); sys.exit(3)
+    return ' '.join(['make'] + resto + VARS)
+
+
 def receta():
     r = subprocess.run(['make', '-n', 'test', 'MAKE=true'] + VARS, cwd=RAIZ, capture_output=True, text=True)
     if r.returncode:
@@ -32,9 +42,8 @@ def receta():
     for l in r.stdout.split('\n'):
         if not l.strip() or l.startswith('make['):
             continue
-        m = re.match(r'^true\s+([A-Za-z0-9_\-]+)', l)
-        if m:                                       # $(MAKE) objetivo: su propio grupo
-            lineas.append(' '.join(['make', m.group(1)] + VARS))
+        if re.match(r'^true\s', l):                 # $(MAKE) objetivo: su propio grupo
+            lineas.append(orden_make(l))
             continue
         lineas.append(l)
     return lineas

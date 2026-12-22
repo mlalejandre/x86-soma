@@ -58,6 +58,22 @@ with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
 pr.main = orig
 ck(r == 3 and "sale con 3" in buf.getvalue(), "una excepcion de la herramienta sale con 3")
 
+# SOMA_958_CI_MAKE: cada $(MAKE) de la receta conserva su objetivo y sus variables (uno sin objetivo compilaba el nucleo y la ISO en GitHub),
+# y en un Mac sin compilador cruzado el Makefile deja pasar ci-rapido y test-rapido
+pr.VARS = ["STRICT=1"]
+ck(pr.orden_make("true --no-print-directory fuzz-archivos FUZZ_DISCOS=1500   # nota") == "make --no-print-directory fuzz-archivos FUZZ_DISCOS=1500 STRICT=1", "un $(MAKE) con opciones delante")
+ck(pr.orden_make("true pruebas-lcm") == "make pruebas-lcm STRICT=1", "y uno sencillo")
+try: pr.orden_make("true --no-print-directory X=1"); ck(False, "un $(MAKE) sin objetivo se rechaza")
+except SystemExit as e: ck(e.code == 3, "un $(MAKE) sin objetivo se rechaza (salida 3)")
+pr.VARS = []
+mks = [l for l in pr.receta() if l.startswith("make ")]
+ck(len(mks) >= 7 and all(any(not q.startswith("-") and "=" not in q for q in l.split()[1:]) for l in mks), "todos los make de la receta llevan objetivo: %s" % mks)
+mkf = open(os.path.join(RAIZ, "Makefile"), encoding="utf-8").read()
+guarda = [l for l in mkf.split("\n") if l.startswith("ifneq ($(filter-out clean test ")][0].split(",")[0].split()
+ck("ci-rapido" in guarda and "test-rapido" in guarda, "el Mac sin compilador cruzado deja pasar ci-rapido y test-rapido")
+for obj in ["fuzz-archivos"] + [l.split()[-1] for l in mks if l.split()[-1].startswith("pruebas-")]:
+    ck(obj in guarda or any(g.endswith("%") and obj.startswith(g[:-1]) for g in guarda), "y lo que llama por dentro: " + obj)
+
 # de punta a punta, con una prueba que falla de verdad: el final de su registro y la anotacion de GitHub
 d = os.path.join(RAIZ, "build", "tests", "ci939")
 os.makedirs(d, exist_ok=True)

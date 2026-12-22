@@ -58,8 +58,9 @@ GRUB_FILE = i686-elf-grub-file
 endif
 endif
 ifdef SOMA_MAC_NO_TOOLCHAIN
+# SOMA_958_CI_MAKE: + test-rapido y ci-rapido (lo que pasa GitHub desde el 939: en el Mac paraba aqui sin pasar ni una prueba)
 # SOMA_263_ARREGLO: + pruebas-lcm (pruebas del anfitrion: no necesitan el compilador cruzado; make test la llama). SOMA_265_CC: + pruebas-cc
-ifneq ($(filter-out clean test ci audit fuzz fuzz-% docker-make docker-image web152-test browser-boundary-test pruebas-lcm pruebas-lang pruebas-cc pruebas-js pruebas-memoria pruebas-chat pruebas-discos run-t480s-uefi run-t480s-bios size-check,$(or $(MAKECMDGOALS),all)),)
+ifneq ($(filter-out clean test test-rapido ci ci-rapido audit fuzz fuzz-% docker-make docker-image web152-test browser-boundary-test pruebas-lcm pruebas-lang pruebas-cc pruebas-js pruebas-memoria pruebas-chat pruebas-discos run-t480s-uefi run-t480s-bios size-check,$(or $(MAKECMDGOALS),all)),)
 $(error macOS: el compilador del sistema (Apple clang) no puede generar el nucleo x86_64. Opcion 1: brew install x86_64-elf-gcc x86_64-elf-binutils x86_64-elf-grub xorriso  (y repetir make). Opcion 2 (solo Docker): make docker-make ARCH=$(ARCH) PLATFORM=$(PLATFORM) EXTRA_CFLAGS='$(EXTRA_CFLAGS)')
 endif
 endif
