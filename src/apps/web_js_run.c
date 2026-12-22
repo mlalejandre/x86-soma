@@ -762,12 +762,39 @@ static jobj *with_target(struct jrt *rt, struct scope *s, jstr *name)
     return 0;
 }
 static jv ident_global(struct jrt *rt, jstr *name, int for_typeof);
-#define VACIA(v) ((v)->v.t == JT_UNDEF && (v)->v.u.b == VAR_VACIA && (v)->kind)   /* let, const o class antes de su linea */
+#define VACIA(x) (((x)->v.t == JT_UNDEF && (x)->v.u.b == VAR_VACIA && (x)->kind) || (x)->v.t == JT_ENLACE)   /* let, const o class antes de su linea; o un import (SOMA_997) */
+/* SOMA_997: el valor de un import. La primera vez se busca de que variable sale (el export es un getter que solo devuelve esa variable, o el import de otro
+ * modulo que la pasa); despues se lee de su sitio */
+static jv enlace_lee(struct jrt *rt, struct jenl *e, jstr *name)
+{
+    for (int v = 0; v < 64; v++) {
+        if (e->s) {
+            struct jvar *q = &e->s->vars[e->i]; if (q->v.t == JT_ENLACE) { e = (struct jenl *)q->v.u.o; continue; }
+            if (VACIA(q)) js_throw_err(rt, E_REFERENCE, "No se puede acceder a '%s' antes de su inicializacion", name->d);
+            if (q->v.t == JT_STR) q->v.u.s->solo = 0;
+            return q->v;
+        }
+        struct jprop *p = js_find_own(e->ns, e->key); if (!p) return js_get(rt, jobjv(e->ns), e->key);
+        if (!(p->flags & JP_ACC)) return p->val;
+        if (p->val.t != JT_OBJ) return jundef();
+        jobj *f = p->val.u.o; if (f->cls != JC_FUNC) return js_call(rt, p->val, jobjv(e->ns), 0, 0);
+        struct jn *fn = f->u.fn.node, *b; struct jfi *fi = (struct jfi *)fn->p; if (fi && fi->pz) js_analiza(rt, fn);
+        b = fn->b && fn->b->t == N_BLOCK ? fn->b->a : fn->b; struct jn *x = b && b->t == N_RETURN ? b->a : 0;
+        if (x && x->t == N_IDENT) {
+            for (struct scope *s = f->u.fn.env; s; s = s->parent) { struct jvar *q = scope_find(s, x->str); if (!q) continue; if (!s->heap) break; e->i = (uint32_t)(q - s->vars); e->s = s; break; }
+            if (e->s) continue;
+        }
+        return js_call(rt, p->val, jobjv(e->ns), 0, 0);
+    }
+    js_throw_err(rt, E_REFERENCE, "'%s': los modulos se la pasan en redondo", name->d); return jundef();
+}
+jv js_enlace(struct jrt *rt, jobj *ns, jstr *key) { struct jenl *e = (struct jenl *)js_alloc(rt, (uint32_t)sizeof *e); e->ns = ns; e->key = key; e->s = 0; e->i = 0; jv v = jundef(); v.t = JT_ENLACE; v.u.o = (jobj *)(void *)e; return v; }
 static jv lookup_ident(struct jrt *rt, jstr *name, struct scope *sc, int for_typeof)
 {
     if (sc && sc->has_with) { jobj *w = with_target(rt, sc, name); if (w) return js_get(rt, jobjv(w), name); }
     struct jvar *v = js_scope_lookup(sc, name);
-    if (v) { if (VACIA(v)) js_throw_err(rt, E_REFERENCE, "No se puede acceder a '%s' antes de su inicializacion", name->d);
+    if (v) { if (v->v.t == JT_ENLACE) return enlace_lee(rt, (struct jenl *)v->v.u.o, name);
+             if (VACIA(v)) js_throw_err(rt, E_REFERENCE, "No se puede acceder a '%s' antes de su inicializacion", name->d);
              if (v->v.t == JT_STR) v->v.u.s->solo = 0;          /* SOMA_524_CADENAS: alguien mas la ve: ya no se puede alargar en su sitio */
              return v->v; }
     return ident_global(rt, name, for_typeof);
@@ -825,7 +852,7 @@ static void assign_ident(struct jrt *rt, jstr *name, jv val, struct scope *sc)
 {
     if (sc && sc->has_with) { jobj *w = with_target(rt, sc, name); if (w) { js_put(rt, jobjv(w), name, val); return; } }
     struct jvar *v = js_scope_lookup(sc, name);
-    if (v) { if (VACIA(v)) js_throw_err(rt, E_REFERENCE, "No se puede acceder a '%s' antes de su inicializacion", name->d); if (v->kind == 2) js_throw_err(rt, E_TYPE, "Asignacion a una variable constante '%s'", name->d); v->v = val; return; }
+    if (v) { if (v->v.t != JT_ENLACE && VACIA(v)) js_throw_err(rt, E_REFERENCE, "No se puede acceder a '%s' antes de su inicializacion", name->d); if (v->kind == 2) js_throw_err(rt, E_TYPE, "Asignacion a una variable constante '%s'", name->d); v->v = val; return; }
     js_put(rt, jobjv(rt->global), name, val);
 }
 static void declare(struct jrt *rt, struct scope *sc, jstr *name, jv val, int kind)

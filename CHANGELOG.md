@@ -5,7 +5,18 @@
 Primera versión que se publica como **pre-beta**: el sistema es usable a diario en el emulador y en el ThinkPad T480s, pero
 todavía es software experimental. Esta fase sirve para encontrar fallos con más gente y más hardware antes de una beta.
 Desde el parche 311, lo que llega de Internet (páginas, correo, YouTube, noticias, TLS) y el motor de IA se procesan en
-servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_996_PARES -->
+servicios aislados de ring 3; el escritorio y las aplicaciones siguen en ring 0.  <!-- SOMA_997_ENLACES -->
+### Lo que un módulo importa es la variable del otro, no una copia (997)
+- SOMA copiaba el valor de cada `import` al empezar. Las herramientas nuevas (Rolldown, Vite 8) reparten el programa en trozos cuyas variables se llenan más tarde, así que el otro trozo se quedaba con «indefinido» y la página se paraba («… no es una función»).
+- Ahora un `import` lee siempre la variable del otro módulo, también si pasa por un tercero. Los módulos que se importan entre sí funcionan como en los demás navegadores: las funciones se pueden usar ya, y leer una constante antes de su línea es un error.
+- La portada de linear.app pasa de 1.335 elementos a 3.917 (Chrome, 3.899) y mide de alto lo mismo que en Chrome: 8.731 px.
+- Leer un `import` dentro de un bucle no cuesta una llamada: la primera vez se busca la variable y después se va derecho a ella.
+- Un `font-variation-settings` mal escrito (`"opsz" auto`) no cuenta y queda el de antes. Con él, el titular de Linear salía más ancho.
+- La prueba test_web_js_188 contaba los `var` que salían de un `import`; ahora son `const` (no se pueden asignar, como dice la norma) y se cuentan así.
+- **Cómo se ha comprobado**: 16 casos de módulos en la prueba nueva, iguales en SOMA y en Chrome.
+- Detalle: `docs/PARCHE_997_ENLACES.md`.
+
+<!-- SOMA_996_PARES -->
 ### Cada letra, a su distancia: pares que se acercan, ligaduras y los iconos que se escriben con palabras (996)
 - Las letras de cada par se acercan lo que dice su fuente («AV», «To», «P.»). Antes el texto salía algo más ancho que en los demás navegadores, y con eso las líneas partían por otro sitio. Con «AVAVATo.Ty,WaLT» en Arial a 40 px: 353 px antes, 325 ahora, 324,5 en Chrome.
 - Ligaduras («fi», «ffi»), flechas y demás formas que dependen de lo que hay al lado.

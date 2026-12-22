@@ -1251,6 +1251,15 @@ static void apply_prop(struct actx *a, struct wstyle *st, int prop, const char *
         uint8_t *fv = prop == PR_FONT_FEATURE_SETTINGS ? &st->frasg : &st->fvar;
         if (is_kw(v, vl, "normal")) { *fv = 0; return; }
         if (*v != '"' && *v != '\'') return;
+        for (const char *q = v, *e = v + vl; q < e;) {                   /* SOMA_997: "opsz" auto no vale, y entonces no cuenta nada */
+            while (q < e && (wu_isspace(*q) || *q == ',')) q++;
+            if (q >= e) break;
+            if (e - q < 6 || (*q != '"' && *q != '\'') || q[5] != *q) return;
+            q += 6; while (q < e && wu_isspace(*q)) q++;
+            if (prop == PR_FONT_VARIATION_SETTINGS) { if (q >= e || !(wu_isdigit(*q) || *q == '-' || *q == '+' || *q == '.')) return; }
+            else if (q < e && *q != ',' && !wu_isdigit(*q) && !(e - q >= 2 && q[0] == 'o' && (q[1] == 'n' || q[1] == 'f'))) return;
+            while (q < e && *q != ',') q++;
+        }
         struct wcss *c = a->c; for (int i = 0; i < c->nfvar; i++) if (wu_strlen(c->fvars[i]) == vl && !memcmp(c->fvars[i], v, vl)) { *fv = (uint8_t)(i + 1); return; }
         const char *t; if (c->nfvar < 64 && vl < 300 && (t = wa_strndup(&c->d->ar, v, vl))) { c->fvars[c->nfvar++] = t; *fv = (uint8_t)c->nfvar; }
         return; }

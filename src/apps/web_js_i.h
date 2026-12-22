@@ -86,6 +86,9 @@ struct jn {
 
 #define NB_PILA 1                       /* SOMA_974: (fl de un bloque, bucle o try) nadie de dentro crea funciones: su ambito puede ir en la pila */
 #define VAR_VACIA 0x5A5A                /* let, const o class antes de su linea */
+/* SOMA_997_ENLACES: lo que un modulo importa es la variable del otro, no una copia: en su sitio hay un enlace (JT_ENLACE; nunca sale de ahi) */
+#define JT_ENLACE 0x7E
+struct jenl { jobj *ns; jstr *key; struct scope *s; uint32_t i; };       /* de que modulo y con que nombre; donde esta la variable, cuando se sabe */
 enum { B_ADD = 1, B_SUB, B_MUL, B_DIV, B_MOD, B_EXP, B_EQ, B_NE, B_SEQ, B_SNE, B_LT, B_GT, B_LE, B_GE, B_SHL, B_SHR, B_USHR, B_AND, B_OR, B_XOR, B_INSTANCEOF, B_IN, B_LAND, B_LOR, B_NULLISH };
 
 /* ---------- ambito ---------- */

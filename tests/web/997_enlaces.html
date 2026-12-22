@@ -1,0 +1,22 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><title>997</title><script src="comun.js"></script>
+<!-- espera 2000 -->
+<body><script>var L = {}; A('modulos', async function () {
+  for (var n = 0; n < 80 && !L.fin; n++) await new Promise(function (r) { setTimeout(r, 25); });
+  IG('antes de arrancar', L.t0, 'undefined'); IG('despues', L.t1, 'function'); IG('se usa', L.une, '{"a":1,"b":2}'); IG('pasada por otro modulo', L.otro, 'function');
+  IG('un contador', L.cuenta, '0 1 2 2'); IG('un let que cambia', L.viva, 'antes ahora ahora ahora'); IG('el de por defecto no cambia', L.def, 'antes'); IG('por el espacio de nombres', L.ns, 'ahora function');
+  IG('no se puede asignar', L.asigna, 'TypeError'); IG('dentro de una funcion y con sombra', L.sombra, '5 ahora'); IG('typeof', L.tipo, 'string');
+  IG('en redondo: funcion de quien se esta cargando', L.redondo, 'AB AB! 7 lista'); IG('en redondo: const sin valor', L.error, 'ReferenceError'); IG('en redondo: var sin valor', L.sinValor, true);
+  IG('import() da el mismo modulo', L.din, 'otra'); IG('un bucle', L.bucle, 5000);
+});</script>
+<script type="module">
+import def, { u as une, arranca, cuenta, suma, viva, cambia } from './997/init.js'; import * as todo from './997/init.js'; import { otro, c2, v3, viva as v4 } from './997/pasa.js';
+import { visto, tarde } from './997/a.js'; import { alEntrar, error, sinValor, lee } from './997/b.js';
+L.t0 = typeof une; arranca(); L.t1 = typeof une; L.une = JSON.stringify(une({ a: 1 }, { b: 2 })); L.otro = typeof otro;
+L.cuenta = cuenta; suma(); L.cuenta += ' ' + cuenta; suma(); L.cuenta += ' ' + cuenta + ' ' + c2;
+L.viva = viva; cambia('ahora'); L.viva += ' ' + viva + ' ' + v3 + ' ' + v4; L.def = def; L.ns = todo.viva + ' ' + typeof todo.u;
+try { (0, eval)('0'); cambia.call; (function () { viva = 3; })(); } catch (e) { L.asigna = e.name; }
+L.sombra = (function (viva) { return viva; })(5) + ' ' + (function () { return viva; })(); L.tipo = typeof viva;
+L.redondo = [alEntrar, visto, lee()].join(' '); L.error = error; L.sinValor = sinValor;
+var k = 0; for (var i = 0; i < 5000; i++) if (typeof une === 'function' && viva === 'ahora') k++; L.bucle = k;
+import('./997/init.js').then(function (m) { m.cambia('otra'); L.din = viva; L.fin = 1; });
+</script></body></html>

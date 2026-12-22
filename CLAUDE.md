@@ -640,6 +640,10 @@ Versión **0.3 pre-beta**. Lo último (ver `CHANGELOG.md`):
   cada estilo (`font-feature-settings`, `font-variant-*`, `font-kerning`, y sin ligaduras si hay `letter-spacing`) son un
   juego numerado que va en los bits de `WF_RAS`. Fuera de las webs (editores, documentos, escritorio) no cambia nada. La tabla
   de pares de las cuatro Liberation la pone `tools/kern_996.py`.  <!-- SOMA_996_PARES -->
+- **997** un `import` es un enlace (`JT_ENLACE` en el sitio de la variable; `enlace_lee` en web_js_run.c), no su valor de
+  entonces. Ese tipo no sale nunca de ahí: quien lea `vars[i].v` directamente tiene que mirar `VACIA` antes. En
+  `web_js_module.c`, los enlaces de un módulo se ponen antes de ejecutar los que importa (`__ins` da el espacio de nombres sin
+  ejecutar; `__imp` ejecuta).  <!-- SOMA_997_ENLACES -->
 - **991** lo de dentro de un `<iframe>` es otra `struct wpage` con `marco_de`; al recorrer `s_pags` decide si quieres pestañas
   (sáltate las que tengan `marco_de`) o todas, y nunca guardes el nodo del marco sin protegerlo (`marcos_protege`)  <!--
   SOMA_991_MARCOS -->

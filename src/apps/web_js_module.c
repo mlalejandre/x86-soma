@@ -90,11 +90,12 @@ static void getter(struct wb *g, const struct mtok *ename, const char *expr_a, c
     if (pre) wb_add(g, pre);
     addn(g, expr_a, expr_b); wb_add(g, "}});");
 }
-struct mstate { struct wb body, get, imp, bind, tail; int nimp; };
+struct mstate { struct wb body, get, imp, bind, tail; int nimp; };   /* SOMA_997: bind: de donde viene cada import; imp: que se ejecute */
 static int import_var(struct mstate *S, const struct mtok *spec)
 {
     int id = ++S->nimp; char t[16]; int l = wu_itoa(id, t); t[l] = 0;
-    wb_add(&S->imp, "var __i"); wb_add(&S->imp, t); wb_add(&S->imp, "=__imp("); addn(&S->imp, spec->a, spec->b); wb_add(&S->imp, ");");
+    wb_add(&S->bind, "var __i"); wb_add(&S->bind, t); wb_add(&S->bind, "=__ins("); addn(&S->bind, spec->a, spec->b); wb_add(&S->bind, ");");
+    wb_add(&S->imp, "__imp("); addn(&S->imp, spec->a, spec->b); wb_add(&S->imp, ");");
     return id;
 }
 static void ivar(struct wb *b, int id) { char t[16]; int l = wu_itoa(id, t); t[l] = 0; wb_add(b, "__i"); wb_add(b, t); }
@@ -148,9 +149,9 @@ static void decl_names(struct mtx *m, struct mstate *S)
    Dos pasadas: la primera busca el especificador, la segunda emite. */
 static void imp_bind(struct mstate *S, int id, int kind, const struct mtok *nm, const struct mtok *al)
 {
-    wb_add(&S->bind, "var "); addn(&S->bind, al->a, al->b); wb_addc(&S->bind, '='); ivar(&S->bind, id);
-    if (kind == 0) wb_add(&S->bind, ".default");
-    else if (kind == 1) { wb_addc(&S->bind, '['); qname(&S->bind, nm); wb_addc(&S->bind, ']'); }
+    wb_add(&S->bind, "const "); addn(&S->bind, al->a, al->b); wb_addc(&S->bind, '=');      /* SOMA_997: un enlace a la variable del otro modulo, no su valor de ahora */
+    if (kind == 2) ivar(&S->bind, id);
+    else { wb_add(&S->bind, "__enlace("); ivar(&S->bind, id); wb_addc(&S->bind, ','); if (kind == 0) wb_add(&S->bind, "\"default\""); else qname(&S->bind, nm); wb_addc(&S->bind, ')'); }
     wb_addc(&S->bind, ';');
 }
 static void imp_lista(struct mtx *m, struct mtok cur, struct mtok *spec, struct mstate *S, int id)
@@ -276,10 +277,10 @@ int js_module_transform(const char *src, uint32_t len, struct wb *out, int async
     addn(&S.body, copy, m.e);
     int err = S.body.err || S.get.err || S.imp.err || S.bind.err || S.tail.err;
     if (!err) {
-        wb_add(out, async_wrap ? "(async function(__exp,__imp,__meta,__dimp){\"use strict\";" : "(function(__exp,__imp,__meta,__dimp){\"use strict\";");
+        wb_add(out, async_wrap ? "(async function(__exp,__imp,__meta,__dimp,__ins){\"use strict\";" : "(function(__exp,__imp,__meta,__dimp,__ins){\"use strict\";");
         if (S.get.p) wb_addn(out, S.get.p, S.get.len);
-        if (S.imp.p) wb_addn(out, S.imp.p, S.imp.len);
         if (S.bind.p) wb_addn(out, S.bind.p, S.bind.len);
+        if (S.imp.p) wb_addn(out, S.imp.p, S.imp.len);
         if (S.tail.p) wb_addn(out, S.tail.p, S.tail.len);
         if (S.body.p) wb_addn(out, S.body.p, S.body.len);
         wb_add(out, "\n})");
@@ -299,6 +300,8 @@ static jv n_modtransform(struct jrt *rt, jv thisv, jv *args, int argc, int magic
     if (js_module_transform(s->d, s->len, &o, js_truthy(ARG(1))) != 0) { wb_free(&o); js_throw_err(rt, E_SYNTAX, "modulo ES no valido"); }
     jv r = jstrv(js_str_new(rt, o.p ? o.p : "", o.len)); wb_free(&o); return r;
 }
+jv js_enlace(struct jrt *rt, jobj *ns, jstr *key);                       /* web_js_run.c */
+static jv n_enlace(struct jrt *rt, jv thisv, jv *args, int argc, int magic) { (void)thisv; (void)magic; if (ARG(0).t != JT_OBJ) return jundef(); jstr *k = js_intern(rt, js_tostr(rt, ARG(1))); return js_enlace(rt, args[0].u.o, k); }
 /* SOMA_858_CHATGPT: __evalNombre(fuente, url): eval indirecto que apunta de que archivo es el texto (las trazas de los modulos) */
 static jv n_evalnombre(struct jrt *rt, jv thisv, jv *args, int argc, int magic)
 {
@@ -327,5 +330,6 @@ void js_module_init(struct jrt *rt)
 {
     if (!js_module_on()) return;
     js_def(rt, rt->global, js_intern_c(rt, "__modTransform"), jobjv(js_native(rt, "__modTransform", n_modtransform, 2, 0)), 0);
+    js_def(rt, rt->global, js_intern_c(rt, "__enlace"), jobjv(js_native(rt, "__enlace", n_enlace, 2, 0)), 0);
     js_def(rt, rt->global, js_intern_c(rt, "__evalNombre"), jobjv(js_native(rt, "__evalNombre", n_evalnombre, 2, 0)), 0);   /* SOMA_858 */
 }
